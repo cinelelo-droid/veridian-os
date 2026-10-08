@@ -2440,3 +2440,10 @@ kernel/logs/w13-virtio-rng/**/target/
 # w25-boot-deposit sidecar rides kernel/logs/solo-integration/
 # unignored.
 !kernel/logs/solo-integration/w25-boot-deposit.cmd.txt
+# kernel/logs/w25-process-madvise/ are the lane evidence
+# (host-probe.log + dry-run.out/.strace + carrier log):
+# .log/.txt files kept under kernel/logs/w25-process-madvise/.
+!kernel/logs/w25-process-madvise/**/*.log
+!kernel/logs/w25-process-madvise/**/*.txt
+# w25-process-madvise sidecar rides kernel/logs/solo-integration/
+!kernel/logs/solo-integration/w25-process-madvise.cmd.txt

@@ -1,0 +1,227 @@
+w25-process-madvise lane -- invocation + evidence record
+==========================================================
+
+SCOPE: the FIRST dedicated process_madvise(2) surface (nr 440)
+in the guest -- the remote-madvise door: madvise(2) advice
+classes driven on ANOTHER task's mm via pidfd + iovec scatter
+lists. Branched off origin/wave1/integration tip e9059b8fe.
+Wire tag `w25mv` (verified free vs linux_leg + all guest inits).
+
+TIMESTAMP: 2026-10-08 (UTC)
+RUNNER: devin session w25-process-madvise lane (spawned by
+parent devin-d5e58cd3fe8b41a79e2534f1d62100d3)
+
+================================================================
+CARRIER PROOF -- LANDED POST-HEAL
+================================================================
+
+The heal landed: fix/w25-boot-deposit merged @03fc8a1f0
+(+ sibling heals @d3a373a96) on wave1/integration tip
+0739b3ed7 -- the deposit census proved 242
+ACPI_NON_VOLATILE + 533 BOOT_SERVICES_DATA foreign pages
+occupy the link-fixed window; claim_deposit_span() now
+prefers KERNEL_PHYS_LOAD when wholly CONVENTIONAL else the
+lowest free 2MiB-aligned contiguous span, per-page
+fail-closed. This lane rebased onto 0739b3ed7 and re-ran
+the FEATURED build end to end:
+
+  sudo -n chmod 666 /dev/kvm
+  tools/linux-guest/pack-w25-process-madvise-initramfs.sh target/linux-guest/initramfs.cpio
+  cp kernel/payloads/linux/bzImage target/linux-guest/bzImage
+  VMM_SMOKE_FEATURES=w22-virtio-console \
+    tools/run-w3-linux-guest-r2.sh --linux-guest-carrier \
+    --cpu host --smp 1 --memory 768 --release --timeout 2400 \
+    --run-root /tmp/w25mv-run-healed \
+    --log kernel/logs/w25-process-madvise/carrier-release.host-smp1-m768.log
+
+Result: clean boot to guest (no F-BOOT-1 panic), run
+completed with terminal_marker=observed, marker_misses=0,
+exit_status=0. carrier-release.host-smp1-m768.log: 114,700
+lines, sha256
+0aa15d00a635db1172250365ed67a640f2c0412d83cf121773fa52a8d12246bd.
+carrier-release.host-smp1-m768.cmd.txt committed alongside
+(iter1_terminal_marker=observed, iter1_log_sha256 matches,
+exit_status=0).
+
+The fam1 wire landed EXACTLY as the host-probe envelope
+predicted: all 32 counted marks singleton ok=1
+(ini mmp pfo gpd slf pgt wnr clp lck mis fl1 fl2 fbf vl0
+zln vbf vbd vpn vln vv2 bh0 bh4 bhb nmm prt efd esr ept
+sdr cht cnt all all+), `gpd rc=4096 fam=1` (the capable
+envelope's bytes-advised verdict), `ept su=0 pfd=6 rc=-13`
+(the -EACCES ptrace-access wall), `sdr su=0 pfd=6 rc=-1`
+(the -EPERM CAP_SYS_NICE wall), `cht pfd=8 r1=4096 r2=4096
+r3=-22` (remote-advice on the child victim twice, then the
+advice-class EINVAL), `cnt mv=29 pf=5 ch=4 mt=3` -- the
+persona's own ledger door-for-door vs the strace tally
+(31 nr-440 = 29+2 children; 7 pidfd_open = 5+2).
+`w25mv done:` census echo at :114688 strictly after
+`w25sb done:` :114686 and `w25ft done:` :114687, all 36
+counters =1 plus ledger mv=29 pf=5 ch=4 mt=3.
+
+The wire's honest standing proof remains the fam2 dry-run
+under `sudo -n strace -f -o dry-run.strace timeout -s KILL
+30 unshare --fork --pid --mount-proc -Urn ./init`:
+33/33 counted marks ok=1, ledger `cnt mv=29 pf=5 ch=4 mt=3`
+door-for-door vs strace -- the fam1 carrier wire now
+confirms the same 32 stages under the capable envelope.
+
+================================================================
+GUEST KERNEL PROVENANCE
+================================================================
+
+Guest kernel: Alpine 6.6.14-0-virt #1 (committed
+kernel/payloads/linux/bzImage, staged to
+target/linux-guest/bzImage). __x64_sys_process_madvise +
+__x64_sys_pidfd_open verified present in the bzImage's
+decompressed vmlinux kallsyms (gzip magic @16057).
+
+================================================================
+PERSONA / PACK IDENTITIES
+================================================================
+
+  tools/linux-guest/src/w25-process-madvise-init.c   (32 stages)
+  tools/linux-guest/src/w25-process-madvise-uart.h   (lane door)
+  tools/linux-guest/pack-w25-process-madvise-initramfs.sh (100755)
+  built init sha256 8a7f9f7771ab2795142587af9b251f19da365d8ce34e2502765212b0501e93ac
+  initramfs.cpio sha256 f6016076c3f10b46b6425f3e9bffb7d1bf98230d62ee278d5b40bf388e98c8dd
+
+================================================================
+HOST-PROBE / DRY-RUN (envelope-verbatim)
+================================================================
+
+  host probe: kernel/logs/w25-process-madvise/host-probe.log
+    (three envelopes: -Urn userns-root, bare user, real uid0;
+    gate order + taxonomy + sketch corrections + fence ledger)
+  dry-run.out : 38 lines, 33 counted marks ok=1 (fam2 wire)
+  dry-run.strace : 301 lines; process_madvise x31, pidfd_open x7
+
+================================================================
+FEATURED FENCE RE-MEASURE (recipe kernel/logs/rev-w25-pkeys/elf-remeasure.txt)
+================================================================
+
+  baseline  e9059b8fe  192 PT_LOAD (162+18+12) demand 211
+    sha256 7e520db465205976deab322bcb9ee0d951d00915d190ea944ad8227daab2e83e
+  grafted   lane tip   193 PT_LOAD (163+18+12) demand 212
+    sha256 79b5c8efaa52437a7b562742ca6de03e04bd6247b30ec7396c36e2e343647780
+  PT_LOAD delta +1 page (.text). Armed stage_span
+  {3840..4096} = 256 slots; demand 212 <= 256, 44 headroom.
+
+  Post-rebase re-measure (tip moved e9059b8fe -> 8c6e37090,
+  the w25-faccessat2 union landing; this lane's graft now
+  rides on top): union-union grafted 193 PT_LOAD (163+18+12)
+  demand 212 -- the measure is unchanged byte-for-byte,
+  LOAD1 still 0xa3000 (my arm/print stayed in-page this
+  round); sha256
+  454e15a1450d2b95338250c6cf26adf92c0e78080a2e71a04e38d126697c15d1
+  Band 3840+212 = 4052 <= 4096: fence-exact, 44 headroom.
+
+================================================================
+PIN SUITE
+================================================================
+
+  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=<worktree> CARGO_TARGET_DIR=<isolated> \
+    cargo test --manifest-path <worktree>/kernel/tests/r01a-host/Cargo.toml \
+    --lib r_w25_process_madvise
+
+  Verbatim tail (this worktree):
+
+    test result: ok. 8 passed; 0 failed; 0 ignored
+
+================================================================
+PAIRED SUITE (base e9059b8fe vs lane tip)
+================================================================
+
+  base = 8c6e37090 (origin/wave1/integration tip at rebase
+  time -- the w25-faccessat2 union landing); head = the
+  lane tip on this base. Invocation per memory convention:
+
+    cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<isolated> \
+      cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+
+  Verbatim result lines:
+
+    base: test result: FAILED. 12524 passed; 1089 failed;
+          19 ignored; 0 measured; 0 filtered out; 346.87s
+    head: test result: FAILED. 12487 passed; 1134 failed;
+          19 ignored; 0 measured; 0 filtered out; 394.41s
+
+  COMM (sorted set diff of failing test names):
+
+    head-only failures : 45  (EXPECTED-RED, classified below)
+    base-only failures : 0
+    r_w25_process_madvise failures on head : 0  (8/8 green)
+
+  CLASSIFICATION -- every head-only failure is a
+  corr_scope_* / zero_production_bytes / review_bookkeeping
+  -family pin from an earlier corr/rev lane asserting zero
+  production bytes (or a frozen bookkeeping census) on a
+  surface this lane legitimately adds bytes to
+  (tools/linux-guest persona+door+pack, vmm_smoke census
+  graft, r01a-host pin file + lib.rs/TRACK-U/.gitignore/
+  loader-clause bookkeeping). By name:
+
+    r_corr_ext_smp_pins::corr_scope_declared_surfaces
+    r_corr_w24_blk_persist_verify::corr_scope_zero_production_bytes
+    r_corr_w24_boot_gen3::corr_scope_is_records_domain
+    r_corr_w24_dns_udp::corr_scope_zero_production_bytes
+    r_corr_w24_http_complete::corr_scope_zero_production_bytes
+    r_corr_w24_hvc0_input::corr_scope_zero_production_bytes
+    r_corr_w24_post_exec_io::corr_scope_is_records_domain
+    r_corr_w25_blk_write_path::corr_scope_zero_production_bytes
+    r_corr_w25_dns_resolve::corr_scope_records_and_declared_surfaces_only
+    r_corr_w25_eventfd::corr_scope_record_surfaces_only
+    r_corr_w25_exit_freeze::corr_scope_zero_production_bytes
+    r_corr_w25_fifo_pipe::corr_scope_record_surfaces_only
+    r_corr_w25_fileio_persist::corr_scope_record_surfaces_only
+    r_corr_w25_futex::corr_scope_declared_surfaces
+    r_corr_w25_ipv6::corr_scope_declared_surfaces
+    r_corr_w25_madvise::corr_scope_record_surfaces_only
+    r_corr_w25_quotactl::corr_rev1_stage_span_healed_at_tip
+    r_corr_w25_rtc_wallclock::corr_scope_zero_production_bytes
+    r_corr_w25_sched::corr_scope_zero_production_bytes
+    r_corr_w25_scm_rights::corr_scope_record_surfaces_only
+    r_corr_w25_signalfd::corr_scope_record_surfaces_only
+    r_corr_w25_splice::corr_scope_record_surfaces_only
+    r_corr_w25_sysv_msq::corr_scope_record_surfaces_only
+    r_corr_w25_sysv_shm::corr_scope_record_surfaces_only
+    r_ext_virtq_correctness::auxiliary_blk_oracle_counts_sector_coverage
+    r_rev_w15_blk_mount::zero_production_bytes
+    r_rev_w15_exception_delivery::zero_production_bytes_rederived
+    r_rev_w15_net_bind::zero_production_bytes_rederived
+    r_rev_w16_nohz_broadcast::zero_production_bytes
+    r_rev_w16_unsafe_docs::bookkeeping
+    r_rev_w18_starve_bound::review_bookkeeping
+    r_rev_w18_syscall_census::review_bookkeeping
+    r_rev_w19_net_traffic::review_bookkeeping
+    r_rev_w19_probe_wedge::review_bookkeeping
+    r_rev_w19_reset_trampoline::review_bookkeeping
+    r_rev_w19_rng_bind::review_bookkeeping
+    r_rev_w19_second_boot::review_bookkeeping
+    r_rev_w19_vm_reset_op::review_bookkeeping
+    r_rev_w20_pdptr_shadow::zero_unowned_production_bytes
+    r_rev_w21_blk_write::zero_unowned_production_bytes
+    r_rev_w22_blk_persist::zero_unowned_production_bytes
+    r_rev_w25_file_mmap::impl_scope_zero_production
+    r_sweep_ext_virtq::t::scope_declared_surfaces
+    r_w24_http_complete::lane_scope_is_evidence_only
+    r_w25_vcpu_inject::scope_zero_production_bytes
+
+  (r_corr_w25_quotactl::corr_rev1_stage_span_healed_at_tip
+  and r_rev_w16_unsafe_docs::bookkeeping are the same
+  expected-red class: they pin pre-lane loader/bookkeeping
+  text the lane's own clause + row legitimately extend;
+  the r_rev_w18_*/r_rev_w19_* review_bookkeeping pins and
+  the r_ext_virtq/r_sweep_ext_virtq scope pins likewise
+  count or freeze surfaces this lane's bytes reach.)
+================================================================
+CHECKS
+================================================================
+
+  rustfmt --edition 2021 --check kernel/tests/r01a-host/src/r_w25_process_madvise.rs : clean
+  US-ASCII : all lane files grep -P '[\x80-\xFF]' clean
+  kernel/src + shared + libveridian + pm + init bytes : ZERO (loader.rs clause-only graft)
+  git : no --no-verify; commits as Devin <devin@cognition.ai>
+

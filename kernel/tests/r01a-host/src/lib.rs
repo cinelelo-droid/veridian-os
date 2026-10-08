@@ -12633,6 +12633,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_posix_timer", /* Re-aim (w25-posix-timer): this lane's pin mod admitted sorted */
         "r_w25_ppoll", /* Re-aim (w25-ppoll): this lane's pin mod admitted sorted */
         "r_w25_process_lifecycle", /* Re-aim (w25-process-lifecycle): this lane's pin mod admitted sorted */
+        "r_w25_process_madvise", /* Re-aim (w25-process-madvise): this lane's pin mod admitted sorted */
         "r_w25_process_mrelease", /* Re-aim (w25-process-mrelease): this lane's pin mod admitted sorted */
         "r_w25_process_vm", /* Re-aim (w25-process-vm): this lane's pin mod admitted sorted */
         "r_w25_pthread", /* Re-aim (w25-pthread): this lane's pin mod admitted sorted */
@@ -13800,6 +13801,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-ppoll |", /* Re-aim (corr-w25-ppoll): corr ledger row admitted pair-adjacent to the review row */
         "| w25-process-lifecycle |", /* Re-aim (w25-process-lifecycle): this lane's ledger row admitted sorted */
         "| w25-process-lifecycle-rev |", /* Re-aim (rev-w25-process-lifecycle): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-process-madvise |", /* Re-aim (w25-process-madvise): this lane's ledger row admitted sorted */
         "| w25-process-mrelease |", /* Re-aim (w25-process-mrelease): this lane's ledger row admitted sorted */
         "| w25-process-mrelease-rev |", /* Re-aim (rev-w25-process-mrelease): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-process-mrelease |", /* Re-aim (corr-w25-process-mrelease): corr ledger row admitted sorted (pair-adjacent to the review row) */
@@ -28685,3 +28687,15 @@ pub mod r_corr_w25_faccessat2;
 // reader carries the successor_admits hatch.
 /* Re-aim (w25-boot-deposit): this lane's END decl */
 pub mod r_fix_boot_deposit;
+
+// w25-process-madvise: FIRST dedicated process_madvise(2)
+// surface (nr 440) -- the pidfd + iovec remote-advice door
+// driven on another task's mm. Persona + pack +
+// lane-local uart door over pt-uart/proc-uart + compact
+// census graft (W25MV_CTRS/STAGES/w25mv_arm x2 + w25mv
+// done print) + host-probe/dry-run/carrier evidence under
+// kernel/logs/w25-process-madvise/; TRACK-U +1 END row
+// | w25-process-madvise |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (w25-process-madvise): this lane's END decl */
+pub mod r_w25_process_madvise;
