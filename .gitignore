@@ -2249,3 +2249,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # per the lane brief's "+2 negations ... + your
 # solo-integration sidecar".
 !kernel/logs/solo-integration/corr-w25-restart-syscall.cmd.txt
+
+# w25-map-shadow-stack lane evidence dir (host probe + dry-run
+# + paired suite logs + carrier log) live under
+# kernel/logs/w25-map-shadow-stack/.
+!kernel/logs/w25-map-shadow-stack/**/*.log
+!kernel/logs/w25-map-shadow-stack/**/*.txt

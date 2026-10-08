@@ -12551,6 +12551,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_keyctl", /* Re-aim (w25-keyctl): this lane's pin mod admitted sorted */
         "r_w25_landlock", /* Re-aim (w25-landlock): this lane's pin mod admitted sorted */
         "r_w25_madvise", /* Re-aim (w25-madvise): this lane's pin mod admitted sorted */
+        "r_w25_map_shadow_stack", /* Re-aim (w25-map-shadow-stack): this lane's pin mod admitted sorted */
         "r_w25_membarrier", /* Re-aim (w25-membarrier): this lane's pin mod admitted sorted */
         "r_w25_memfd_seal", /* Re-aim (w25-memfd-seal): this lane's pin mod admitted sorted */
         "r_w25_memfd_secret", /* Re-aim (w25-memfd-secret): this lane's pin mod admitted sorted */
@@ -13668,6 +13669,7 @@ pub fn successor_admits(label: &str) -> bool {
         /* Re-aim (corr-w25-madvise): pair moved to sorted position (F-W25MAD-REV-3) */
         "| w25-madvise-rev |", /* Re-aim (rev-w25-madvise): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-madvise |", /* Re-aim (corr-w25-madvise): corr ledger row admitted sorted (pair-adjacent to the review row) */
+        "| w25-map-shadow-stack |", /* Re-aim (w25-map-shadow-stack): this lane's ledger row admitted sorted */
         "| w25-membarrier |", /* Re-aim (w25-membarrier): this lane's ledger row admitted sorted */
         "| w25-membarrier-rev |", /* Re-aim (rev-w25-membarrier): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-membarrier |", /* Re-aim (corr-w25-membarrier): corr ledger row admitted sorted (pair-adjacent to the review row) */
@@ -28065,3 +28067,23 @@ pub mod r_w25_cachestat;
 // TRACK-U +1 END row | corr-w25-restart-syscall |.
 /* Re-aim (corr-w25-restart-syscall): this lane's END decl */
 pub mod r_corr_w25_restart_syscall;
+
+// Re-aim (w25-map-shadow-stack): the first dedicated
+// map_shadow_stack(2) surface (nr 453) -- the x86 CET user
+// shadow-stack map door added in kernel 6.6; the measured
+// taxonomy is the flag/size/addr refusal ladder plus the
+// restore-token write ((base+size)|1 at base+size-8) plus
+// the VM_SHADOW_STACK store-fault semantics (plain stores
+// SIGSEGV, mprotect(PROT_WRITE) does not lift it). The
+// persona (tools/linux-guest/src/w25-map-shadow-stack-init.c)
+// emits 20 counted `w25hs` marks under the vmm_smoke KVM
+// carrier (the dispatch tag `w25ss` collided with
+// w25-sysvshm's live census; the wire rides `w25hs`);
+// evidence tails
+// kernel/logs/solo-integration/w25-map-shadow-stack.cmd.txt
+// + kernel/logs/w25-map-shadow-stack/ (host-probe +
+// dry-run + carrier). TRACK-U +1 END row
+// | w25-map-shadow-stack |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (w25-map-shadow-stack): this lane's END decl */
+pub mod r_w25_map_shadow_stack;
