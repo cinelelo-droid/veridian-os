@@ -74,12 +74,21 @@ pub fn copy_from_user(user_ptr: u64, dst: &mut [u8]) -> Result<(), UserCopyError
             // rep movsb region are redirected. `gs:[16]` is the recovery RIP,
             // `gs:[96]` is the start (inclusive) and `gs:[104]` the end
             // (exclusive). Cleared on every exit path.
-            "lea rdx, [rip + 3f]",
-            "mov gs:[16], rdx",
+            // F-PU-3 (w25-ucv-aliasing): publication order — the bounds
+            // [start, end) store FIRST and `recover_rip` LAST. Each `mov`
+            // is an atomic machine store on x86_64 (TSO gives the ordering
+            // the Rust model calls release on the recover store), so a
+            // remote CPU that reads a nonzero gs:[16] with acquire
+            // semantics provably reads the bounds stored before it.
+            // `recover_rip == 0` is the disarmed sentinel; disarm clears
+            // it first so no reader ever sees armed bounds with a stale
+            // recover.
             "lea r8, [rip + 5f]",
             "mov gs:[96], r8",
             "lea r9, [rip + 2f]",
             "mov gs:[104], r9",
+            "lea rdx, [rip + 3f]",
+            "mov gs:[16], rdx",
 
             "5:",
             "mov rcx, {len}",
@@ -140,13 +149,14 @@ pub fn copy_to_user(user_ptr: u64, src: &[u8]) -> Result<(), UserCopyError> {
         core::arch::asm!(
             "mov rax, 0",
             // Arm the per-CPU recovery window so only faults inside the
-            // rep movsb region are redirected. See `copy_from_user`.
-            "lea rdx, [rip + 3f]",
-            "mov gs:[16], rdx",
+            // rep movsb region are redirected. See `copy_from_user` — same
+            // F-PU-3 publication order (bounds first, recover_rip last).
             "lea r8, [rip + 5f]",
             "mov gs:[96], r8",
             "lea r9, [rip + 2f]",
             "mov gs:[104], r9",
+            "lea rdx, [rip + 3f]",
+            "mov gs:[16], rdx",
 
             "5:",
             "mov rcx, {len}",

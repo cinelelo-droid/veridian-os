@@ -352,17 +352,29 @@ pub extern "C" fn stack_segment_handler(frame: &InterruptFrame) {
 /// recovery label, every CPU), so a match in ANY CPU's slot is a valid
 /// armed window: scan all four slots rather than the faulting CPU's.
 fn usercopy_redirect_target(cpu: usize, rip: u64) -> Option<u64> {
+    use core::sync::atomic::Ordering;
+
     if cpu >= 4 {
         return None;
     }
     // SAFETY: `&raw` takes the address of the live static/table object only.
+    // Every field read below is an atomic load on a UsercopyRecoveryCell —
+    // remote CPUs publish the same bytes via `mov gs:[..]` machine stores,
+    // which are already atomic on x86_64; the atomic typing makes the
+    // Rust side honest (F-PU-3, w25-ucv-aliasing).
     let locals = unsafe { &*(&raw const crate::arch::x86_64::syscall::CPU_LOCAL) };
     for cl in locals.iter() {
-        if cl.usercopy_recover_rip != 0
-            && rip >= cl.usercopy_start_rip
-            && rip < cl.usercopy_end_rip
+        // Publication contract: a CPU arms its slot by storing the bounds
+        // [start_rip, end_rip) first and `recover_rip` LAST (release).
+        // `recover_rip == 0` is the disarmed sentinel — a reader that
+        // observes a nonzero recover_rip (acquire) provably observes the
+        // bounds that were stored before it.
+        let recover_rip = cl.usercopy_recover_rip.load(Ordering::Acquire);
+        if recover_rip != 0
+            && rip >= cl.usercopy_start_rip.load(Ordering::Acquire)
+            && rip < cl.usercopy_end_rip.load(Ordering::Acquire)
         {
-            return Some(cl.usercopy_recover_rip);
+            return Some(recover_rip);
         }
     }
     None
@@ -372,21 +384,30 @@ fn usercopy_redirect_target(cpu: usize, rip: u64) -> Option<u64> {
 /// copy window. Verifies the decision semantics without staging a real fault.
 #[cfg(feature = "bringup-self-tests")]
 pub fn usercopy_recovery_self_test() {
+    use core::sync::atomic::Ordering;
+
     let cpu = crate::mm::tlb::current_cpu_index();
     if cpu >= 4 {
         return;
     }
     // SAFETY: `CPU_LOCAL` is the per-CPU static table; the `cpu` bound above keeps the index in range.
     let (saved_r, saved_s, saved_e) = unsafe {
-        let cl = &mut crate::arch::x86_64::syscall::CPU_LOCAL[cpu];
-        (cl.usercopy_recover_rip, cl.usercopy_start_rip, cl.usercopy_end_rip)
+        let cl = &crate::arch::x86_64::syscall::CPU_LOCAL[cpu];
+        (
+            cl.usercopy_recover_rip.load(Ordering::Relaxed),
+            cl.usercopy_start_rip.load(Ordering::Relaxed),
+            cl.usercopy_end_rip.load(Ordering::Relaxed),
+        )
     };
     // SAFETY: `CPU_LOCAL` is the per-CPU static table; the `cpu` bound above keeps the index in range.
+    // Arm in the same publication order the copy routines use: bounds
+    // first, recover_rip last (release) so a remote Acquire observer of
+    // the sentinel sees the bounds.
     unsafe {
-        let cl = &mut crate::arch::x86_64::syscall::CPU_LOCAL[cpu];
-        cl.usercopy_recover_rip = 0x1000;
-        cl.usercopy_start_rip = 0x2000;
-        cl.usercopy_end_rip = 0x3000;
+        let cl = &crate::arch::x86_64::syscall::CPU_LOCAL[cpu];
+        cl.usercopy_start_rip.store(0x2000, Ordering::Relaxed);
+        cl.usercopy_end_rip.store(0x3000, Ordering::Relaxed);
+        cl.usercopy_recover_rip.store(0x1000, Ordering::Release);
     }
     // (a) armed window, RIP outside -> NOT redirected (normal kernel fault path)
     assert_eq!(usercopy_redirect_target(cpu, 0x4000), None);
@@ -399,14 +420,18 @@ pub fn usercopy_recovery_self_test() {
     assert_eq!(usercopy_redirect_target(cpu, 0x2800), Some(0x1000));
     // disarmed -> never redirect
     // SAFETY: `CPU_LOCAL` indexes the per-CPU static table; bounds on this path keep the index in range.
-    unsafe { crate::arch::x86_64::syscall::CPU_LOCAL[cpu].usercopy_recover_rip = 0 };
+    unsafe {
+        crate::arch::x86_64::syscall::CPU_LOCAL[cpu]
+            .usercopy_recover_rip
+            .store(0, Ordering::Relaxed)
+    };
     assert_eq!(usercopy_redirect_target(cpu, 0x2800), None);
     // SAFETY: `CPU_LOCAL` indexes the per-CPU static table; bounds on this path keep the index in range.
     unsafe {
-        let cl = &mut crate::arch::x86_64::syscall::CPU_LOCAL[cpu];
-        cl.usercopy_recover_rip = saved_r;
-        cl.usercopy_start_rip = saved_s;
-        cl.usercopy_end_rip = saved_e;
+        let cl = &crate::arch::x86_64::syscall::CPU_LOCAL[cpu];
+        cl.usercopy_start_rip.store(saved_s, Ordering::Relaxed);
+        cl.usercopy_end_rip.store(saved_e, Ordering::Relaxed);
+        cl.usercopy_recover_rip.store(saved_r, Ordering::Release);
     }
     crate::serial_println!(
         "[B011] usercopy recovery window: PASS (outside no-redirect, inside redirect, half-open, disarmed)"
@@ -414,7 +439,14 @@ pub fn usercopy_recovery_self_test() {
 }
 
 /// General Protection Fault (#GP, vector 13)
-pub extern "C" fn general_protection_handler(frame: &InterruptFrame) {
+///
+/// `frame` is `&mut` (not `&`): the IDT asm stub pushes this frame onto a
+/// stack location unique to this interrupt and hands it to us exactly
+/// once via `interrupt_dispatch` — exclusive ownership is established at
+/// that asm boundary, so the usercopy-recovery path may rewrite
+/// `frame.rip` through real mutability instead of re-deriving a `*mut`
+/// write handle from a live shared reference (F-PU-2, w25-ucv-aliasing).
+pub extern "C" fn general_protection_handler(frame: &mut InterruptFrame) {
     // DEBUG: Unconditional print to catch ALL #GP faults
     crate::serial_println!(
         "[#GP DEBUG] RIP={:#x} CS={:#x} err={:#x} RSP={:#x}",
@@ -432,11 +464,9 @@ pub extern "C" fn general_protection_handler(frame: &InterruptFrame) {
         if let Some(recover_rip) =
             usercopy_redirect_target(crate::mm::tlb::current_cpu_index(), frame.rip)
         {
-            // SAFETY: `mutable_frame` aliases the live handler `frame` this path owns.
-            unsafe {
-                let mutable_frame = frame as *const InterruptFrame as *mut InterruptFrame;
-                (*mutable_frame).rip = recover_rip;
-            }
+            // Redirect by rewriting the faulting RIP through the &mut
+            // frame handle owned since the dispatch boundary.
+            frame.rip = recover_rip;
             return;
         }
     }
@@ -466,7 +496,10 @@ pub extern "C" fn general_protection_handler(frame: &InterruptFrame) {
 }
 
 /// Page Fault (#PF, vector 14)
-pub extern "C" fn page_fault_handler(frame: &InterruptFrame) {
+///
+/// `frame` is `&mut` for the same dispatch contract as
+/// `general_protection_handler` (F-PU-2, w25-ucv-aliasing).
+pub extern "C" fn page_fault_handler(frame: &mut InterruptFrame) {
     // CR2 contains the faulting virtual address
     let faulting_address: u64;
     // SAFETY: `mov {}, cr2` -- privileged op; operands/options declare the effects.
@@ -508,11 +541,9 @@ pub extern "C" fn page_fault_handler(frame: &InterruptFrame) {
         if let Some(recover_rip) =
             usercopy_redirect_target(crate::mm::tlb::current_cpu_index(), frame.rip)
         {
-            // SAFETY: `mutable_frame` aliases the live handler `frame` this path owns.
-            unsafe {
-                let mutable_frame = frame as *const InterruptFrame as *mut InterruptFrame;
-                (*mutable_frame).rip = recover_rip;
-            }
+            // Redirect by rewriting the faulting RIP through the &mut
+            // frame handle owned since the dispatch boundary.
+            frame.rip = recover_rip;
             crate::syscall::record_page_fault();
             return;
         }
