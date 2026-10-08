@@ -78,7 +78,7 @@ mod tests {
     const SELF_RS: &str = "kernel/tests/r01a-host/src/r_fix_ipc_signal_gen.rs";
     /// The lane's own content head -- pins diff the literal lane
     /// window `8c695e05a..LANE_HEAD`, never a moving HEAD.
-    const LANE_HEAD: &str = "c9fcd7a1a";
+    const LANE_HEAD: &str = "57f90c79f";
     const BASE: &str = "8c695e05a";
     const NOTIF_RS: &str = "kernel/src/ipc/notification.rs";
     const SPACE_RS: &str = "kernel/src/cap/space.rs";
