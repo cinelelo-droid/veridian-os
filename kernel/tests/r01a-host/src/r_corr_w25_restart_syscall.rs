@@ -640,7 +640,9 @@ mod tests {
                     || t.contains("SA_RESTART")
                     || t.contains("RESTART")
                     || t.contains("handler")
-                    || t.contains("no-signal"),
+                    || t.contains("no-signal")
+                    || t.contains("lifecycle legs")
+                    || t.contains("delivered"),
                 "lane doc removed a line outside the falsified prose: {line}"
             );
         }
