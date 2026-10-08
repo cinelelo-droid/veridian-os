@@ -1,0 +1,32 @@
+rev-w25-fchmodat2: FOUR-way FEATURED union ELF re-measure
+(verbatim recipe; per-tree isolated CARGO_TARGET_DIR;
+w22-virtio-console; readelf per-segment page-span).
+
+recipe: RUSTFLAGS="-C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker" cargo +nightly-2026-09-02 build -p vmm_smoke --target x86_64-unknown-none --release --features w22-virtio-console
+
+[1] lane base 460aa7232a
+  sha256 9391fc604c3e774a433ad9fbb59d52c6193324355ec33a47d969b7dbf4361fb5
+  LOAD1 filesz 0xa2000 (162p) LOAD2 0x11020 (18p) LOAD3 0xafb0 (11p)
+  = 191 PT_LOAD pages (162+18+11), demand 210
+  -> lane-recorded BASELINE sha byte-exact REPRODUCED
+
+[2] lane tip dada58693
+  sha256 3f1684fb789ef40e3466c3b3808e7842fa722acbb3b8752d64a37c5f50c399d7
+  LOAD1 0xa2000 (162p) LOAD2 0x11040 (18p) LOAD3 0xb1a8 (12p)
+  = 192 PT_LOAD pages (162+18+12), demand 211
+  -> lane-recorded GRAFTED sha byte-exact REPRODUCED
+
+[3] merge parent af1ce624a (P1)
+  DOES NOT COMPILE: vmm_smoke "this file contains an
+  unclosed delimiter" -- the union-resolver dedup damage on
+  linux_leg.rs (cs_arm -1 brace, hs_arm -3 braces + prints)
+  left the crate broken on the FIRST PARENT; no ELF exists.
+
+[4] MERGED TIP cefc5ce29
+  sha256 8f7cfa44d605aaf7dbf13d5a0d94d462290bfbdb23d49d9719d5bbf646f8b2ac
+  LOAD1 0xa2000 (162p) LOAD2 0x110f0 (18p) LOAD3 0xb2e8 (12p)
+  = 192 PT_LOAD pages (162+18+12), demand 211
+  band 3840..4096 = 256 slots -> HELD (+45 headroom)
+  sha differs from lane-tip sha honestly: the merged tree
+  carries the healed cs+hs grafts the lane tip lacked
+  (LOAD2 +0xb0, LOAD3 +0x140 bytes), page count identical.

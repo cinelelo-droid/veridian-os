@@ -1,0 +1,22 @@
+merge cefc5ce29: linux_leg.rs heal verification (disclosed
+damage on parent af1ce624a claimed healed)
+
+method: byte-diff of each graft region, merged tree vs the
+owning lane tips (cs=w25-cachestat tip, hs=w25-map-shadow-stack
+tip, f2=dada58693).
+
+W25CS_CTRS @ merged:15281; arm calls @21835/@29238; done print
+@33465 -- byte-identical to cachestat lane tip graft.
+W25HS_CTRS @ merged:15314; arm calls @21836/@29239; done print
+@33488 -- byte-identical to map-shadow-stack lane tip graft
+(incl. the `[vmm_smoke]` prefix + `\n` prints the damage had
+dropped).
+W25F2_CTRS @ merged:15339; arm calls @21837/@29240; done print
+@33500 strictly after w25rs @33450 -- byte-identical to f2
+lane tip graft.
+
+verdict: HEAL VERIFIED for linux_leg.rs -- but INCOMPLETE:
+the same union resolve left raw diff3 markers in
+init/src/loader.rs (see merge-marker-evidence.txt), and the
+P1-side damage it healed had left vmm_smoke uncompilable on
+af1ce624a (cargo check -> unclosed delimiter).

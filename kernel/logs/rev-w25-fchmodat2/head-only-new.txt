@@ -1,0 +1,2 @@
+r_audit_merge31::tests::defect_m_am31_1_loader_census_arm_stale
+r_rev_w13_guest_oom::tests::merge_surface_and_anchors

@@ -1,0 +1,154 @@
+================================================================
+rev-w25-fchmodat2 -- hostile independent review of merge
+cefc5ce29 (feat/w25-fchmodat2 -> wave1/integration)
+================================================================
+
+TIMESTAMP: 2026-10-08 (UTC)
+
+RUNNER: rev-w25-fchmodat2 lane (Devin session, hostile-review
+role; own probes, own rebuilds, none of the lane's numbers
+trusted).
+
+BASE: merge first-parent af1ce624a (paired suite base);
+reviewed merge cefc5ce29 = af1ce624a + dada58693,
+merge-base 460aa7232a, lane tip dada58693.
+
+BRANCH: rev/w25-fchmodat2 (cut at the merge tip +
+review deliverables only; ZERO production bytes).
+
+PR: https://github.com/cinelelo-droid/veridian-os/pull/667
+  (rev/w25-fchmodat2 -> wave1/integration)
+
+VERDICT: REVISE -- 1C/0M/1m/0nn.
+  F-W25F2-REV-1 (C): init/src/loader.rs :2837-2843 carries
+    raw unresolved diff3 markers BORN IN THIS MERGE
+    (clean on both parents + base); `cargo check -p init`
+    fails on the merged tip.
+  F-W25F2-REV-2 (m): the lane's pin class is marker-blind
+    (stage_span_held green inside the conflict block).
+
+HOSTILE METHOD: every claim re-derived from committed bytes
+and fresh runs. (1) merge identity + parents + base
+re-verified via git. (2) linux_leg.rs heal byte-compared per
+graft vs owning lane tips (cs/hs/f2 all identical; arm calls
+at both uart sites; done prints ordered rs<cs<hs<f2).
+(3) committed carrier log recounted verbatim (119,655
+lines; 40/40 singleton ok=1; done echo ordering; zero fail;
+ledger vs dry-run.strace door tally). (4) FOUR-way FEATURED
+union ELF rebuild on isolated target dirs (lane base + lane
+tip sha byte-exact reproduced; P1 shown uncompilable;
+merged tip re-measured). (5) host semantics re-probed with
+THIS lane's own probes (libc syscall(2), not the persona's
+asm; the CWD-inode leg only inside sacrificial dirs in
+forked children; EROFS leg inside a private mountns; EPERM
+leg as real-root->nobody). (6) scope audit (zero
+kernel/src/shared/libveridian/pm bytes; marker-stray sweep;
+US-ASCII; rustfmt; firstness; bookkeeping admits).
+(7) paired suite base af1ce624a vs this head.
+
+REVIEW INVOCATION (pin suite, verbatim):
+  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=<worktree> \
+    CARGO_TARGET_DIR=<isolated> \
+    cargo test --manifest-path \
+    <worktree>/kernel/tests/r01a-host/Cargo.toml --lib \
+    r_rev_w25_fchmodat2
+
+EVIDENCE: kernel/logs/rev-w25-fchmodat2/
+  elf-remeasure-4way.txt  -- 4-way FEATURED union rebuild
+  merge-marker-evidence.txt -- F-1 residue + provenance +
+                             compile failure + escape analysis
+  heal-verify.txt         -- cs/hs/f2 graft byte-identity
+  carrier-recount.txt     -- 40/40 ok=1 + done-echo ordering
+  scope-audit.txt         -- file census, ASCII, markers, sha
+  host-reprobe.c          -- this lane's probe (libc, boxed
+                             children, sacrificial dirs)
+  host-reprobe-priv.c     -- rom (ro mountns) + cld (setuid)
+                             boxed legs
+  host-reprobe.log        -- full verdict transcript
+  base-failed.txt / head-failed.txt / comm / headonly /
+  healed lists            -- paired suite attribution
+  base-suite.log / head-suite.log -- verbatim tails
+
+GATES (verbatim tails):
+  pin suite: 8/8 impl pins green on merged tip;
+    r_rev_w25_fchmodat2: 8 re-derivation green + 2
+    expected-red defect_* (F-1 marker absence, F-2 guard)
+    -- EXPECTED-RED until the heal lands.
+  abi-freeze: `bash tools/check-abi-freeze.sh` -> PASS
+    (all 74 manifest-touching transitions amendment-covered;
+    frozen surface identical; one ambient mid-stream FAIL on
+    evidence-resolution @240cc1078e09, pre-existing).
+  cargo check -p vmm_smoke (FEATURED): PASS on merged tip;
+    FAIL on P1 af1ce624a (unclosed delimiter, pre-existing).
+  cargo check -p init: FAIL on merged tip (F-1 evidence).
+  gcc persona: rc=0, ambient warnings only.
+  pack determinism: cpio sha256
+    1c9a2b1105d15916d1d23f3f69e8e979bb41e0ca01fa8f2507fd742f3f7a6a34
+    byte-exact on rerun; init sha256
+    9d6255f9877df67c37971887f82b774a1bc1c356c2f11c07b8b0a560fc036348
+    byte-exact vs impl sidecar.
+  rustfmt --edition 2021 --check: own pin file clean.
+  US-ASCII: all authored files byte-clean (0 non-ASCII
+    lines on every authored surface incl. this review's).
+
+PAIRED ATTRIBUTION:
+  base af1ce624a  : 12369 passed / 1021 failed
+  head (merged tip + rev files): 12386 passed / 1024 failed
+    (= merged tip 12380/1018 + this lane's 10 green
+    + 2 expected-red defect_* + 4 committed-window flips
+    already counted inside the ambient comm class)
+  comm (both red) : 1016 -- ambient committed-window class
+  healed          : 5 (linux_leg heal flips corr/audit pins
+    green: corr_rev5_w25fn_braces_held,
+    corr_rev6_merge_heal_integrity_verified,
+    defect_union_fanotify_census_blocks_close_before_relay,
+    zero_unowned_production_bytes, healed_union_complete)
+  head-only (vs base) : 2 -- committed-delta-window class
+    (r_audit_merge31::defect_m_am31_1_loader_census_arm_stale
+    -- integrator-owned census arm stale on the merge's own
+    loader.rs line-count delta; r_rev_w13_guest_oom::
+    merge_surface_and_anchors -- merge-surface census flip);
+    + this lane's 2 expected-red defect_* pins at rev head.
+  No fchmodat2-owned pin regresses.
+
+RESIDUALS:
+  - P1 af1ce624a itself uncompilable in vmm_smoke
+    (pre-existing dedup damage; this merge healed it) --
+    context for F-1.
+  - abi-freeze ambient mid-stream FAIL (evidence-resolution
+    @240cc1078e09) -- pre-existing, covered, final PASS.
+  - cnt ledger counts door usage (fa=28) not raw syscalls
+    (32) -- honest, narrated.
+  - `>>>>>>>`-looking lines elsewhere in the tree: quoted
+    evidence in rev-w25-pkeys.cmd.txt + a binary fuzz blob
+    -- ambient.
+  - Em-dash bytes inside loader.rs/linux_leg.rs comments:
+    ambient on both parents (418 -> 416 merged).
+
+POST-PUSH CI NOTE (2026-10-08): every GitHub Actions job on
+this repo fails in ~3s before starting -- billing/spending
+limit at the account level ("The job was not started
+because recent account payments have failed or your
+spending limit needs to be increased"), never reaching
+checkout or build. Ambient, org-level, identical signature
+on the merge tip and sibling lanes (w25-mount-setattr
+recorded the same). The gates above are the authoritative
+host-side evidence; CI will replay green once billing is
+unblocked.
+
+MERGE-FORWARD NOTE (2026-10-08): after push, this branch
+merged origin/wave1/integration @00cd0e573 to absorb the
+integrator heal 63e8ef7ba ("heals loader.rs marker debris
++ E0062 dup-limit from f2 merge") + w25-mount-setattr.
+On the merged head: `cargo check -p init` PASSES (F-1's
+compile break gone) and the pin file runs 11 green + 1
+expected-red -- defect_F_w25f2_rev1 flipped GREEN (the
+integrator's heal matches the asserted fixed state exactly:
+zero marker lines in loader.rs) while
+defect_F_w25f2_rev2 stays red (the marker-guard in
+r_w25_fchmodat2.rs is still unlanded -- the live finding).
+Three append-region conflicts resolved union-wise:
+.gitignore negations, TRACK-U END rows, lib.rs END decls
+(chronological order kept: cachestat -> mount_setattr ->
+fchmodat2-rev).
