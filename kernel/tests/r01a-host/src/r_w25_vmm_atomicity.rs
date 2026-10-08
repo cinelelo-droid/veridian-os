@@ -143,7 +143,7 @@ mod tests {
         // A second acknowledged pass covers a remote CPU that briefly
         // cached the fresh entry.
         assert!(
-            mpf.contains("map rollback shootdown failed"),
+            mpf.contains("maprollbackshootdownfailed"),
             "the post-restore shootdown is absent"
         );
     }
@@ -169,9 +169,9 @@ mod tests {
         }
         // All four install walks journal their allocations.
         for f in [
-            "fnmap_page_install",
-            "fnmap_huge_install",
-            "fnmap_gigantic_install",
+            "fn map_page_install",
+            "fn map_huge_install",
+            "fn map_gigantic_install",
         ] {
             let b = flat(&body(&text, f));
             assert!(
@@ -230,7 +230,7 @@ mod tests {
             "no remote invalidation on the MMIO rollback"
         );
         assert!(
-            rb.contains("mmio rollback shootdown failed"),
+            rb.contains("mmiorollbackshootdownfailed"),
             "the rollback shootdown's failure is silent"
         );
     }
