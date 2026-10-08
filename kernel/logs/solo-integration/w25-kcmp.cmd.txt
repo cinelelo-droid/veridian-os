@@ -89,7 +89,8 @@ kernel/logs/w25-kcmp/carrier-release.host-smp1-m768.log
 -- the guest's own marks):
   :32908 w25kp ini pid=1 ppid=0 ok=1
   :33789 w25kp dck rc=0 ok=1 (live-syscall detector)
-  :34781+ w25kp slf..fsv -- self battery rc=0 x8,
+  :34781+ w25kp slf..fsv -- self battery 7-type
+      rc=0 (t=0000000),
       post-fork fvm=1 fif=2 ffs=1 fsh=1 ordering vs
       fio=0 fsv=0 (NULL==NULL), clone battery
       cvm..csv all rc=0

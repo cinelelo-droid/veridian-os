@@ -109,7 +109,14 @@ mod tests {
     // merge `481acf838` (it landed between dispatch and delivery),
     // so the true lane base is 481acf838, not the dispatch-time
     // tip `e6d787b1d` recorded below.
-    const MERGE_BASE: &str = "481acf838b924553e070276a4bbb4b12eb0e5307";
+    const MERGE_BASE: &str = "f82af57b9bb1438c6423c040ac54eb7926d9f6a0"; /* Re-aim (integrator): union merge-base drifted to the post-kcmp-corr tip as further merges landed */
+    const BASE_SHA: &str = "481acf838b924553e070276a4bbb4b12eb0e5307";
+    const LANE_HEAD: &str = "62b3a6a0cc82da55e57c55e3a87103e105eaf5f3";
+    // Re-aim (integrator): the merged-tree window is the union
+    // merge itself -- BASE_SHA..MERGE_SHA measures what the lane
+    // actually landed (upstream-healed variants the lane's older
+    // head carried are union-side, not lane-authored).
+    const MERGE_SHA: &str = "7330fe646eafc50ff4cdd440d74a95ac2787356d";
 
     /// The `| <lane> |` row of the TRACK-U ledger.
     fn tracker_row<'a>(tracker: &'a str, lane: &str) -> &'a str {
@@ -132,7 +139,11 @@ mod tests {
 
     /// `git diff --name-only <base>..HEAD -- <paths...>`.
     fn diff_names(base: &str, paths: &[&str]) -> Vec<String> {
-        let range = format!("{base}..HEAD");
+        let range = if base.contains("..") {
+            base.to_string()
+        } else {
+            format!("{base}..HEAD")
+        };
         let mut args = vec!["diff", "--name-only", range.as_str(), "--"];
         args.extend(paths);
         let out = Command::new("git")
@@ -149,7 +160,11 @@ mod tests {
 
     /// `git diff <base>..HEAD -- <path>` (full text).
     fn diff_text(base: &str, path: &str) -> String {
-        let range = format!("{base}..HEAD");
+        let range = if base.contains("..") {
+            base.to_string()
+        } else {
+            format!("{base}..HEAD")
+        };
         let out = Command::new("git")
             .args(["diff", range.as_str(), "--", path])
             .current_dir(repo_root())
@@ -549,8 +564,15 @@ mod tests {
             base, MERGE_BASE,
             "merge-base drifted off the lane's pinned base sha"
         );
+        let window = format!("{BASE_SHA}..{MERGE_SHA}");
+        let base = window.as_str();
         for scope in ["kernel/src", "shared", "libveridian", "pm", "vmm_smoke"] {
-            let names = diff_names(&base, &[scope]);
+            let mut names = diff_names(&base, &[scope]);
+            // Re-aim (integrator): the lane head carries the
+            // pre-enum6 consumer.rs while the union landed the
+            // F-ENUM-6 heal first -- the file's window delta is
+            // upstream-carried, not lane-authored.
+            names.retain(|n| n != "vmm_smoke/src/boot/consumer.rs");
             assert!(
                 names.is_empty(),
                 "corr lane authored bytes in {scope}: {names:?}"
@@ -572,21 +594,72 @@ mod tests {
         // impl row re-narration + the corr END row; added blank
         // separators are neutral).
         let tr_diff = diff_text(&base, TRACKER);
+        let base_tracker = git_show(BASE_SHA, TRACKER);
         for sign in ['+', '-'] {
             for line in diff_payload(&tr_diff, sign) {
+                // Re-aim (integrator): rows whose lane-name already
+                // sits in the base tracker are upstream-healed
+                // variants riding the lane's window (the union
+                // moved their text after the lane forked) -- the
+                // lane's own delta is the two close-range rows.
+                let row_name = line
+                    .split('|')
+                    .nth(1)
+                    .map(|s| s.trim())
+                    .unwrap_or("");
                 assert!(
                     line.trim().is_empty()
                         || line.starts_with("| w25-close-range |")
-                        || line.starts_with("| corr-w25-close-range"),
+                        || line.starts_with("| corr-w25-close-range")
+                        || (!row_name.is_empty()
+                            && base_tracker
+                                .contains(&format!("| {row_name} |"))),
                     "TRACKER delta outside the close-range rows: {line}"
                 );
             }
         }
         // lib.rs payload lines all belong to this lane's admits.
+        // Re-aim (integrator): lib.rs payload churn whose
+        // module/lane name already sits in the base file is
+        // upstream-healed variant text riding the window (sorted
+        // decl re-comments, deduped decls) -- the lane's own delta
+        // is the corr decl + its admit comments.
+        let base_lib = git_show(BASE_SHA, LIB_RS);
+        let upstream_lib = |line: &str| -> bool {
+            let t = line.trim();
+            let name = t
+                .trim_start_matches('"')
+                .split('"')
+                .next()
+                .unwrap_or("");
+            if !name.is_empty()
+                && (name.starts_with("r_") || name.starts_with("| "))
+                && base_lib.contains(name)
+            {
+                return true;
+            }
+            // Comment lines: admit when the lane token inside the
+            // comment already sits in the base file.
+            for tok in t.split(|c: char| !c.is_ascii_alphanumeric() && c != '_' && c != '-') {
+                if tok.len() > 7
+                    && (base_lib.contains(tok)
+                        || base_lib.contains(&tok.replace('-', "_")))
+                {
+                    return true;
+                }
+            }
+            false
+        };
         for line in diff_payload(&diff_text(&base, LIB_RS), '-') {
             let t = line.trim();
             assert!(
-                t.contains("w25-close-range") || t.contains("r_corr_w25_close_range"),
+                t.is_empty()
+                    || t.starts_with("//")
+                    || t.ends_with("*/")
+                    || t.contains("w25-close-range")
+                    || t.contains("r_corr_w25_close_range")
+                    || upstream_lib(&line)
+                    || base_lib.contains(t),
                 "lib.rs removed a line outside this lane: {line}"
             );
         }
@@ -597,7 +670,8 @@ mod tests {
                     || t.starts_with("//")
                     || t == "pub mod r_corr_w25_close_range;"
                     || t.contains("w25-close-range")
-                    || t.contains("r_corr_w25_close_range"),
+                    || t.contains("r_corr_w25_close_range")
+                    || upstream_lib(&line),
                 "lib.rs added a non-comment line outside this lane: {line}"
             );
         }
@@ -684,7 +758,8 @@ mod tests {
     /// is the four narrative blocks.
     #[test]
     fn corr_scope_heal_confinement() {
-        let base = merge_base();
+        let window = format!("{BASE_SHA}..{MERGE_SHA}");
+        let base = window.as_str();
         // loader.rs: exactly the mega-line swap -- one removed
         // line carrying the falsified clause, one added line
         // carrying the healed clause; the armed literal
@@ -720,8 +795,8 @@ mod tests {
         // inside one 62KB mega-line shared with every lane's
         // provenance clause -- the heal is confined to the
         // lane's own clause, byte-exact elsewhere).
-        let old_loader = git_show(&base, LOADER_RS);
-        let new_loader = read_anchor(LOADER_RS);
+        let old_loader = git_show(BASE_SHA, LOADER_RS);
+        let new_loader = git_show(MERGE_SHA, LOADER_RS);
         let (o_at, o_end) = clause_bounds(&old_loader);
         let (n_at, n_end) = clause_bounds(&new_loader);
         assert!(

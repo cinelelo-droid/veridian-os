@@ -1,0 +1,49 @@
+corr-w25-kcmp paired r01a-host suite -- FAILED comm
+================================================================
+base = detached c7bbb9b83 (worktree /tmp/corr-w25kp-base)
+head = lane tip (worktree /home/ubuntu/repos/veridian-os-corr-w25-kcmp)
+env  = cd /tmp && RUST_MIN_STACK=16777216
+       R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<isolated>
+       cargo test --manifest-path <wt>/kernel/tests/r01a-host/
+       Cargo.toml --lib   (sequential legs -- never
+       concurrent: shared /tmp scratch + lld flake)
+
+base: 12237 passed / 1011 failed / 19 ignored (230.87s)
+head: 12233 passed / 1024 failed / 19 ignored (223.65s)
+
+BASE-ONLY (flipped green at head -- the defect closures):
+  r_rev_w25_kcmp::tests::defect_F_w25kp_rev1_ctrs_atomic_width
+  r_rev_w25_kcmp::tests::defect_F_w25kp_rev2_slf_eight_types
+  r_rev_w25_kcmp::tests::defect_F_w25kp_rev3_strace_family_decomposition
+  r_rev_w25_kcmp::tests::defect_F_w25kp_rev4_strace_filtered_and_narrated
+  r_rev_w25_kcmp::tests::defect_F_w25kp_rev5_epc_epoll_ctl_misnarration
+
+HEAD-ONLY (18):
+  * this lane's three scope/bookkeeping pins pending the
+    LANE_HEAD const (frozen window resolves once the
+    evidence commit lands -- they read `git diff
+    BASE..LANE_HEAD`):
+    r_corr_w25_kcmp::tests::corr_bookkeeping
+    r_corr_w25_kcmp::tests::corr_scope_declared_surfaces
+    r_corr_w25_kcmp::tests::corr_scope_heal_confinement
+  * 15 foreign successor-scope reds (integrator-owned
+    re-aim class, same as corr-w25-bpf's 35): frozen
+    "only my declared files changed" scans of
+    kernel/tests/r01a-host/src + the TRACKER trip on this
+    lane's lib.rs admits / new pin / impl-pin comment /
+    new ledger row:
+    r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces
+    r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only
+    r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only
+    r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
+    r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+    r_corr_w25_futex::tests::corr_scope_declared_surfaces
+    r_corr_w25_ipv6::tests::corr_scope_declared_surfaces
+    r_corr_w25_madvise::tests::corr_scope_record_surfaces_only
+    r_corr_w25_scm_rights::tests::corr_scope_record_surfaces_only
+    r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only
+    r_corr_w25_splice::tests::corr_scope_record_surfaces_only
+    r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only
+    r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only
+    r_rev_w16_unsafe_docs::tests::bookkeeping
+    r_sweep_ext_virtq::tests::t::scope_declared_surfaces

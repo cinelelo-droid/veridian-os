@@ -1,0 +1,59 @@
+rev-w25-futex-waitv: FEATURED union ELF re-measure
+==================================================
+
+Recipe (verbatim, run from repo root):
+  RUSTFLAGS="-C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker" \
+    cargo build -p vmm_smoke --target x86_64-unknown-none --release --features w22-virtio-console
+Demand = per-segment ceil((vaddr%4096 + filesz)/4096) page-span sum + 18 stack + 1 DDENV.
+Frozen armed band: stage_span { base: 3888, limit: 4096 } -> capacity 208.
+
+
+MERGE TIP 3eb23469d (the tree under review)
+-----------------------------------------
+sha256 98246861aa3968470f48355d2d4a6e8d359af3131de89b26f74dc6c71d45fa71
+  LOAD 0x001000 0x400000 filesz 0x0a2000 -> ceil((0+0xa2000)/4096)  = 162
+  LOAD 0x0a3000 0x4a2000 filesz 0x011008 -> ceil((0x008+0x11008)/4096) = 18  (vaddr%4096 = 0x008)
+  LOAD 0x0b5000 0x4b4000 filesz 0x00b010 -> ceil((0+0xb010)/4096)  = 12
+  PT_LOAD pages = 192 ; demand = 192 + 18 + 1 = 211  *** BREACH +3 ***
+
+
+FIRST PARENT c224467a2 (wave1/integration pre-merge)
+--------------------------------------------------
+sha256 65bf9c7852aa846c2e7e970c7eac6c217bdd8ec1c41f979185cb84e13b894bd5
+  LOAD 0x001000 0x400000 filesz 0x0a1000 -> 161
+  LOAD 0x0a2000 0x4a1000 filesz 0x010fe0 -> ceil((0x000+0x10fe0)/4096) = 17
+  LOAD 0x0b3000 0x4b2000 filesz 0x00adf0 -> 11
+  PT_LOAD pages = 189 ; demand = 189 + 18 + 1 = 208  (fence-exact)
+
+
+LANE TIP 9e97529b3 (feat/w25-futex-waitv head)
+----------------------------------------------
+sha256 5cdeed63eed1948bab2f764fab33fd3ffc4bdb34ab3cddf03445f0125308e48d
+  LOAD 0x001000 0x400000 filesz 0x0a1000 -> 161
+  LOAD 0x0a2000 0x4a1000 filesz 0x010fe0 -> 17
+  LOAD 0x0b3000 0x4b2000 filesz 0x00af48 -> 11
+  PT_LOAD pages = 189 ; demand = 208
+
+
+VERDICT ON THE CLAUSE
+---------------------
+Loader clause / TRACK-U :1496 / docs/tracku/W25_FUTEX_WAITV.md claim:
+  "graft union ELF 189 PT_LOAD (161+17+11) = demand 208 = the healed
+   baseline sha 7bc1571e reproduced byte-exact, PT_LOAD delta 0, band
+   3888..4096 held fence-exact, graft sha256 5cdeed63.."
+
+Re-derived:
+  * sha 5cdeed63.. IS the lane-tip measure -- it reproduces byte-exact
+    on 9e97529b3, NOT on the merged tree (graft-attach class defect:
+    the recorded "union" number was measured on the lane branch).
+  * sha 7bc1571e.. (the corr-w25-pkeys healed baseline) does NOT
+    reproduce at first parent c224467a2 -- the parent measures
+    65bf9c78.. at the same 189/208 counts (the GpaMap-diet tree sha
+    is a stale stash-build reference).
+  * The merged tree itself measures 192 PT_LOAD (162+18+12) =
+    demand 211 -- the union splice added one page to each LOAD over
+    the lane tip. The armed band {3888,4096} stages 208 slots;
+    `stage_demand_fits` (init/src/loader/claim_span.rs:186) refuses
+    the domain spawn at boot: C-class breach, F-W25PK-REV-1 precedent.
+  * "PT_LOAD delta 0 / band HELD fence-exact" is falsified on the
+    merged tree.

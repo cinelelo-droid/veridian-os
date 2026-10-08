@@ -1,0 +1,64 @@
+== rev-w25-futex-waitv source audit (merged tree 3eb23469d) ==
+
+-- firstness: git grep futex_waitv at first parent c224467a2 --
+zero hits (no futex_waitv call-site anywhere in the pre-merge corpus)
+
+-- bzImage kallsyms --
+gzip@ 16057 decompressed 33856000 __x64_sys_futex_waitv x 1
+
+-- emit chain (w25-proc-uart.h) --
+/* Emit the marker raw on COM1 with ioperm -- reaches the carrier's
+ * serial log regardless of the tty/console plumbing state (the
+ * whole point of the park-side evidence: a console path the
+ * persona never plumbed cannot hide the line). COM1-raw ONLY:
+ * mirroring to /dev/console doubles the byte stream onto the
+ * same UART and the carrier's [guest] line assembler merges the
+ * two writes byte-interleaved (the w19p discipline). */
+static void w25_com1_raw(const char *s)
+{
+    int spin;
+    if (w25_ioperm(0x3f8, 8, 1) != 0)
+        return;
+    while (*s) {
+        spin = 1 << 18;
+        while ((w25_inb(0x3f8 + 5) & 0x20) == 0 && --spin)
+            ;
+        w25_outb((unsigned char)*s++, 0x3f8);
+    }
+    w25_ioperm(0x3f8, 8, 0);
+}
+
+/* One whole marker line, COM1 raw only. */
+static void w25_mark(const char *s)
+{
+    w25_com1_raw(s);
+}
+
+-- w25fv_all presence-conditional (init.c:299-305) --
+static void w25fv_all(struct w25_ln *l, const char *name, int v)
+{
+    if (!v)
+        return;
+    w25_ln_str(l, " ");
+    w25_ln_str(l, name);
+}
+
+-- census machinery (linux_leg.rs:15106-15130) --
+15118:    static W25FV_CTRS: [AtomicU64; 47] = [const { AtomicU64::new(0) }; 47];
+15119:    static mut W25FV_STAGES: [u8; 167] =
+15125:    fn w25fv_stages() -> impl Iterator<Item = &'static str> {
+15127:            unsafe { &*core::ptr::addr_of!(W25FV_STAGES) };
+21619:                                                    W25FV_CTRS[i].fetch_add(1, Ordering::Relaxed);
+
+-- committed strace envelope (plain, non-namespaced) --
+8
+145:36047 open("/dev/ttyS0", O_RDWR|O_NOCTTY|O_NONBLOCK) = -1 EACCES (Permission denied)
+153:36047 write(1, "veridian-ldd guest: w25fv ini pi"..., 56) = 56
+
+-- strace tallies --
+"futex_waitv "0
+"FUTEX_WAKE "0
+"clock_gettime "0
+"tgkill "0
+"clone "0
+"fork "0

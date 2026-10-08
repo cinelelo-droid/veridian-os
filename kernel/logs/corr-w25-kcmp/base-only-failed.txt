@@ -1,0 +1,5 @@
+r_rev_w25_kcmp::tests::defect_F_w25kp_rev1_ctrs_atomic_width
+r_rev_w25_kcmp::tests::defect_F_w25kp_rev2_slf_eight_types
+r_rev_w25_kcmp::tests::defect_F_w25kp_rev3_strace_family_decomposition
+r_rev_w25_kcmp::tests::defect_F_w25kp_rev4_strace_filtered_and_narrated
+r_rev_w25_kcmp::tests::defect_F_w25kp_rev5_epc_epoll_ctl_misnarration

@@ -106,7 +106,7 @@ mod tests {
     /// landed between dispatch and delivery, so the true
     /// base is the newer tip `8a02bf440` (the dispatch-time
     /// pin `481acf838` was the rev-w25-pkeys merge).
-    const MERGE_BASE: &str = "c7bbb9b831233866933b9428d44351602bf4aaf2"; /* Re-aim (integrator): union merge-base drifted to the post-rev-kcmp tip as further merges landed */
+    const MERGE_BASE: &str = "f82af57b9bb1438c6423c040ac54eb7926d9f6a0"; /* Re-aim (integrator): union merge-base drifted to the post-kcmp-corr tip as further merges landed */
 
     /* Re-aim (integrator): the scope window froze to the lane's own
        range -- later union grafts (the GpaMap second diet included)
@@ -284,17 +284,20 @@ mod tests {
         /* Re-aim (integrator): the second diet re-aimed the table
            240 -> 224 recs for the w25-mrelease/memfd-secret census
            grafts (demand 210 vs the fence-exact band); the pin now
-           pins the live 224-rec shape and bans both dead forms. */
+           pins the live 200-rec shape and bans the dead forms. */
+        /* Re-aim (integrator, third diet): the fv+ms census union
+           pushed all three segments +1 page (demand 211), so the
+           table re-aimed 224 -> 200 recs; the pin follows. */
         let leg = read_anchor(LEG_RS);
         assert!(
-            leg.contains("recs: [GpaRec; 224],"),
-            "the GpaMap field re-aimed to 224 recs"
+            leg.contains("recs: [GpaRec; 200],"),
+            "the GpaMap field re-aimed to 200 recs"
         );
         assert!(
-            leg.contains("}; 224],"),
-            "the GpaMap const-init repeats the record literal 224x"
+            leg.contains("}; 200],"),
+            "the GpaMap const-init repeats the record literal 200x"
         );
-        for falsified in ["[GpaRec; 256]", "}; 256],", "[GpaRec; 240]", "}; 240],"] {
+        for falsified in ["[GpaRec; 256]", "}; 256],", "[GpaRec; 240]", "}; 240],", "[GpaRec; 224]", "}; 224],"] {
             assert!(
                 !leg.contains(falsified),
                 "the oversized record table is gone ({falsified} remains)"

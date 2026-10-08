@@ -1,0 +1,50 @@
+corr-w25-kcmp -- dry-run.strace re-capture receipt
+================================================================
+F-W25KP-REV-4 closure evidence: the committed
+kernel/logs/w25-kcmp/dry-run.strace is now the RAW envelope
+output of the documented dry-run, re-captured 2026-10-08 on
+the same kernel the impl + review probed:
+
+  host kernel : 6.8.0-1061-aws (uname -r on this box)
+  persona     : tools/linux-guest/src/w25-kcmp-init.c +
+                w25-kcmp-uart.h + w25-proc-uart.h, built with
+                the documented dry patch (w25_com1_raw ->
+                dup2(1,300) once + w25_write(300,...)) at
+                gcc -static -nostdlib -ffreestanding
+                -fno-stack-protector -fno-pie -no-pie -Os
+                -fno-builtin -> 15560B /init
+  envelope    : sudo -n strace -f -e trace=kcmp,
+                epoll_create1,epoll_ctl,openat,open,clone,
+                fork,dup2,pipe,wait4,write,exit_group -o
+                dry-run.strace timeout 15 unshare --fork
+                --pid --mount-proc ./init
+  tail        : the persona's own marks end at `w25kp all`;
+                the pid-1-in-namespace init cannot be
+                SIGTERM'd (same as the original capture's
+                SIGTERM/SIGCONT dance), so the run ends with
+                timeout's `exit_group(124)` + `+++ killed by
+                SIGKILL +++` -- the abrupt-tail shape the
+                committed artifact already recorded.
+
+Raw-capture invariants (vs the previously committed
+post-filtered skeleton):
+  kcmp( lines            : 37 (== cnt kc=37)
+  KCMP_EPOLL_TFD lines   : 9  (eph/epm/ept/epn/epc/epb/epe/
+                               epx/epz -- NOT the falsified 8)
+  dead-pid -ESRCH lines  : 1  (ded -- NOT the falsified 2)
+  open("/dev/null"       : 3  (frk d0 =7; fdl pf =8; child
+                               served =4 -- the open the old
+                               capture stripped while its
+                               own dup2(7,20) presupposed it)
+  open("/dev/ttyS0"      : 1  (=3)
+  write(3, "0"           : 1  (printk mute)
+  dup2(1, 300)           : 1  (COM1 redirect -- the dry patch)
+  write(300, ... mark emits : 35 (3 w25xz preamble + 32 w25kp
+                               counted marks)
+  dup2(7, 20)            : 1  (pipe read end)
+  exit_group(0)          : 1  (child exit -- atomic print)
+
+Persona wire (dry-run.out, same run): all 32 marks ok=1,
+cnt ledger kc=37 ep=2 op=2 ch=2; the ordering rcs rotate
+1<->2 per boot exactly as the ordering-verdicts note in
+W25_KCMP.md discloses.
