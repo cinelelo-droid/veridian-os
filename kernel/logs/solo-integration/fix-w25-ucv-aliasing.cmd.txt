@@ -59,10 +59,11 @@ lane-attributable; mechanisms verified by reading the pins):
   `merge-base(HEAD, wave1/integration)..HEAD` touches zero
   production files; EVERY kernel-changing lane trips them by
   construction (green only on no-op branches).
-  Class C END-displacement bookkeeping (~5): r_ipc_fase1..6 +
-  r_rev_w16 bookkeeping asserts own their lane's END row/mod --
-  displaced by this lane's TRACK-U row + END decl; no
-  successor_admits hatch on their side.
+  Class C END-displacement bookkeeping: r_ipc_fase1..6 END-decl
+  chains -- RE-AIMED (appended `|| ends_with("pub mod
+  r_fix_w25_ucv_aliasing;")` per the house convention; all 6
+  verified green). r_rev_w16 bookkeeping is really Class B
+  (merge-base..HEAD zero-production-bytes assert) -- ambient.
   Class D frozen byte-window slice (2): r_boot_audit1/r_boot_corr
   f_boot_1_3 slice `flat_vmm[sdm..sdm+9000]` at a fixed byte end --
   panics on ANY length drift inside the window (byte-boundary
