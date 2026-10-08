@@ -2216,3 +2216,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # under kernel/logs/rev-w25-process-mrelease/.
 !kernel/logs/rev-w25-process-mrelease/**/*.log
 !kernel/logs/rev-w25-process-mrelease/**/*.txt
+# corr-w25-process-mrelease lane evidence dir (paired suite
+# logs + failed lists + comm classification) under
+# kernel/logs/corr-w25-process-mrelease/.
+!kernel/logs/corr-w25-process-mrelease/**/*.log
+!kernel/logs/corr-w25-process-mrelease/**/*.txt

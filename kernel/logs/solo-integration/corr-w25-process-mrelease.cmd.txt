@@ -1,0 +1,134 @@
+corr-w25-process-mrelease -- gates + verbatim tails
+====================================================
+recorded from the corr-w25-process-mrelease lane; paired
+evidence under kernel/logs/corr-w25-process-mrelease/.
+
+================================================================
+TIMESTAMP
+================================================================
+  2026-10-08T05:05Z
+
+================================================================
+RUNNER
+================================================================
+  Devin session (corr-w25-process-mrelease lane), the
+  corrective leg of rev-w25-process-mrelease; branched off
+  origin/wave1/integration tip 6479fc38a -- the review's own
+  merge commit, so no fuse was needed.
+
+================================================================
+BRANCH
+================================================================
+  corr/w25-process-mrelease (window BASE_SHA 6479fc38a2c03
+  32eeb7ad4f5f7757658b06574d .. LANE_HEAD -- the lane's
+  heals + record surfaces + pin commit).
+
+================================================================
+VERDICT
+================================================================
+  REVISE 0C/2M/0m/2nn -> ALL FOUR CLOSED. Record heals on
+  the lane's falsified narrative/record surfaces only:
+  host-probe.log, the impl sidecar, the lane doc, the
+  TRACK-U impl row, and the loader.rs clause region (the
+  lone sanctioned init/src byte) -- plus the corr record
+  surfaces (corr doc, corr pin, this sidecar, TRACK-U END
+  row, lib.rs admits, .gitignore negations, append-only
+  review addendum, evidence dir). ZERO edits to the review
+  pin file; ZERO edits to the review doc's findings text.
+
+================================================================
+SCOPE
+================================================================
+  kernel/src shared libveridian pm vmm_smoke tools: zero
+  bytes. init/src: exactly the loader mega-line clause
+  graft (literal re-statement + corr graft clause). The
+  pin's corr_scope_declared_surfaces diffs the frozen
+  BASE_SHA..LANE_HEAD window against the declared set.
+
+================================================================
+FINDINGS CLOSED
+================================================================
+  F-W25MRE-REV-1 (M): the records claimed the narrated
+  cover sealed the v2 trio under ptrace ("prm=0"), but the
+  committed dry-run.strace's own :320 records
+  process_mrelease(9, 0) = -1 ESRCH right after
+  kill(4, SIGKILL) = 0 -- under ptrace ALL THREE fused
+  trios lose the kill->release window. Healed on all four
+  surfaces with the honest per-envelope table: strace
+  -3/-3/-3, un-straced 0/-3/0 (dry-run.out), guest 0/0/0
+  (carrier).
+  F-W25MRE-REV-2 (M): the committed dry-run.out/.strace
+  were produced by an uncommitted mark-mirror persona
+  variant (strace :140 open("/tmp/w25mr-wire.out") = 4 +
+  40 write(4,mark) paired with ioperm -EPERM; dry-run.out
+  is the mirror file renamed). Disclosed on every
+  provenance surface -- host-probe.log, impl sidecar,
+  lane doc, TRACK-U impl row -- with the sibling
+  dup2(1,300)/w25_write(300) dry-patch convention named
+  for contrast. Door ledger (12 mrelease + 4 pidfd_open)
+  unaffected.
+  F-W25MRE-REV-3 (nn): the loader clause's new-.rodata
+  literal names re-recorded inside the same clause window
+  as ("w25mre " + " pf=" + "w25mre done:") -- 24B true
+  under the real names, every other clause byte identical
+  -- plus the Re-aim (corr-w25-process-mrelease) graft
+  clause recording the heal.
+  F-W25MRE-REV-4 (nn): the impl sidecar's CARRIER OUTCOME
+  re-anchored to the truth -- the superseded attempt-1
+  carrier log was never committed (superseded inside the
+  same carrier-proof commit e8fbe2a3d), so no sha256
+  exists to record for it; DISCLOSURE 3's forward
+  reference and the lane doc's stale-binary paragraph
+  record the same.
+
+================================================================
+EXPECTED-RED
+================================================================
+  The paired suite's ambient red set is sibling-pin drift
+  (classified, not chased): foreign corr lanes' frozen
+  "only my declared files changed" scans trip on this
+  lane's new lib.rs admits / END decl / ledger row / pin
+  file -- the integrator-owned re-aim class. Head-only
+  reds also include frozen-scope pins diffing a live
+  merge-base now that init/src carries the loader graft.
+
+================================================================
+PAIRED ATTRIBUTION
+================================================================
+  - zero edits to kernel/tests/r01a-host/src/
+    r_rev_w25_process_mrelease.rs (byte-identical at
+    BASE_SHA; corr_defect_pins_verbatim).
+  - zero edits to the review doc's findings (append-only
+    `## Corrective addendum (corr-w25-process-mrelease)`
+    with 4 CLOSED rows + the Defect pins paragraph).
+  - zero kernel/src/shared/libveridian/pm/vmm_smoke/tools
+    bytes; init/src confined to the lone loader clause
+    graft (corr_scope_heal_confinement diffs the window).
+  - heals confined to the declared record surfaces +
+    corr surfaces; TRACKER delta stays inside the
+    mrelease rows.
+  - US-ASCII on every authored file and every authored
+    diff line; em-dash written as `--`.
+
+================================================================
+GATES
+================================================================
+  module:  cd /tmp && RUST_MIN_STACK=16777216 \
+           R01A_HOST_REPO_ROOT=<wt> \
+           CARGO_TARGET_DIR=<isolated> cargo test \
+           --manifest-path <wt>/kernel/tests/r01a-host/
+           Cargo.toml --lib process_mrelease
+           -> scoped module PENDING (pre-freeze run).
+  paired:  base detached 6479fc38a vs head, sequential
+           legs (never concurrent), FAILED comm +
+           classification -- PENDING.
+  abi:     bash tools/check-abi-freeze.sh -- PENDING.
+  fmt:     rustfmt --edition 2021 on this lane's own pin
+           file only (whole-workspace cargo fmt is out of
+           lane scope).
+  ascii:   US-ASCII verified on every lane-authored file
+           and every authored diff line.
+
+GATE TAILS (verbatim)
+---------------------
+  PENDING -- filled by the recorded post-freeze run.

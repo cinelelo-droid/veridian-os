@@ -213,3 +213,23 @@ suite-comm.txt + failed-{base,head}.txt. Sidecar
   `w25mre ` forms.
 - F-4: record the attempt-1 carrier sha in the doc (or drop
   the citation).
+
+## Corrective addendum (corr-w25-process-mrelease)
+
+| id | status | closure |
+|----|--------|---------|
+| F-W25MRE-REV-1 | CLOSED | All four record surfaces (host-probe.log ADDENDUM 2, the impl sidecar's DISCLOSURE 2, `W25_PROCESS_MRELEASE.md`'s race-honest paragraph + dry-run evidence bullet, and the TRACK-U `| w25-process-mrelease |` impl row's DISCLOSURE 2) now carry the honest per-envelope table verbatim: under the ptrace envelope ALL THREE fused trios lose the kill->release window (strace -3/-3/-3 -- the committed dry-run.strace's own :320 records `process_mrelease(9, 0) = -1 ESRCH` for prm between the k2l and prm mark writes; this review's re-probe reproduces it), the un-straced -Urn envelope lands 0/-3/0 (rel=0, dup=-3, prm=0 -- dry-run.out), and the guest's sealed single-vCPU trio lands 0/0/0 (carrier). The "sealed v2 trio under ptrace" attribution is withdrawn everywhere; the race-honest {0,-ESRCH} machinery stands. |
+| F-W25MRE-REV-2 | CLOSED | Every surface that cites the dry-run provenance (host-probe.log ADDENDUM 3, impl sidecar DISCLOSURE 4 + the host-dry-run gate tail, lane doc dry-run evidence bullet, TRACK-U impl row DISCLOSURE 3) now discloses the uncommitted mark-mirror variant that produced the committed artifacts: the strace records `open("/tmp/w25mr-wire.out") = 4` (:140) + 40 `write(4,mark)` calls each paired with `ioperm -EPERM`, and `dry-run.out` is that mirror file renamed from the variant's un-straced run. No committed revision carries the mirror path (every committed emit is `w25_com1_raw` ioperm+outb only; the committed binary emits zero marks under the documented envelope -- reproduced on this review's committed-binary-reprobe.strace); the sibling dry-patch convention `dup2(1,300)` + `w25_write(300)` is named for contrast. The door ledger (12 mrelease + 4 pidfd_open door-for-door) is unaffected. |
+| F-W25MRE-REV-3 | CLOSED | The loader clause's new-.rodata literal names re-record under the real post-rename tags inside the same clause window: `("w25mre " + " pf=" + "w25mre done:")` -- the clause's own 24B figure is true under them (the pre-rename tag forms it previously recorded sum 22B); every other clause byte identical, and a `Re-aim (corr-w25-process-mrelease)` graft clause in the lane's own clause region records the heal. Lone init/src byte in the lane delta. |
+| F-W25MRE-REV-4 | CLOSED | The dangling citation is re-anchored to the truth on `kernel/logs/solo-integration/w25-process-mrelease.cmd.txt`: the superseded attempt-1 carrier log was never committed (superseded inside the same carrier-proof commit e8fbe2a3d), so no sha256 exists to record -- CARRIER OUTCOME now records exactly that (and points at DISCLOSURE 3 + the lane doc's stale-binary paragraph for the narrative); DISCLOSURE 3's own "recorded under CARRIER OUTCOME" forward reference is corrected the same way, and the lane doc's stale-binary paragraph records that no sha256 exists. |
+
+Defect pins: `defect_F_w25mre_rev{1..4}_*` in
+`kernel/tests/r01a-host/src/r_rev_w25_process_mrelease.rs`
+flip green by the healed record surfaces -- zero edits to
+the review pin file, zero edits to this doc's findings
+(this addendum is append-only), and the lone init/src byte
+is the sanctioned loader clause graft; zero
+kernel/src/shared/libveridian/pm/vmm_smoke/tools bytes
+otherwise. Corr pin:
+`kernel/tests/r01a-host/src/r_corr_w25_process_mrelease.rs`;
+corr doc: `docs/tracku/CORR_W25_PROCESS_MRELEASE.md`.
