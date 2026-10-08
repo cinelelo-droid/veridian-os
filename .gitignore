@@ -2538,3 +2538,11 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/w25-ambient-inventory/**/*.log
 !kernel/logs/w25-ambient-inventory/**/*.txt
 !kernel/logs/solo-integration/w25-ambient-inventory.cmd.txt
+
+# corr-w25-pidfd corrective-lane evidence dir
+# (paired suite tails -- see kernel/logs/corr-w25-pidfd/).
+!kernel/logs/corr-w25-pidfd/**/*.log
+!kernel/logs/corr-w25-pidfd/**/*.txt
+# corr-w25-pidfd sidecar rides kernel/logs/
+# solo-integration/ (not the lane's own dir).
+!kernel/logs/solo-integration/corr-w25-pidfd.cmd.txt

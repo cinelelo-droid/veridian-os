@@ -203,3 +203,31 @@ RESIDUALS: none owed by the lane. For the integrator: M-1 clause
 correction (and the pin re-aim it gates); nn-1 tracker line fix;
 nn-2 arm clause optional. For the corr lane that picks this up: the
 truth is demand 165 / required limit 4053 against the armed 4059.
+
+## Corrective addendum (corr-w25-pidfd)
+
+Corrective lane `corr/w25-pidfd` closing all three
+findings, branched off `origin/wave1/integration` tip
+`a4483279b`. M-1 is a provenance-surface defect on the
+committed union clause; nn-1/nn-2 were healed
+integrator-side ahead of this lane (`51524dbfd` +
+`8a1268a14`) and are pinned here in their healed state;
+the disclosed re-aim rides with M-1 as the review's
+EXPECTED-RED note prescribed. Zero edits to the findings
+above.
+
+| id | status | closure |
+| --- | --- | --- |
+| M-1 | CLOSED | The falsified union re-measure clause is healed by a `SUPERSEDED (corr-w25-pidfd heal, F-W25PF-REV-1)` append inside the same `init/src/loader.rs` clause mega-line -- the recorded "154 PT_LOAD pages (122+21+11) + 16 stack + DDENV = demand 171" stays verbatim (the frozen `r_audit_merge39::stage_span_chain_verified` pin requires it in the `[union_heal..fm1)` span) and the appended clause records the true measure: LOAD2's 21-page figure read the vaddr-to-end span rather than the recorded ceil(filesz/4096) convention's 15, the "+7 pages" union growth is really +1 (LOAD1 121 -> 122), FEATURED union ELF sha256 `d11fec225f5496b80a872e32e73b7f8a65d2b73ea6631361eddaa07e39030c4e` = 148 PT_LOAD pages (122+15+11) + 16 stack + DDENV = demand 165, required limit 4053 -- the armed era band 3888..4059 carried +6 phantom headroom, direction SAFE (4053 <= 4059, no denial class). |
+| nn-1 | CLOSED | TRACK-U `| w25-pidfd |` carries the true `:44349` (integrator heal `51524dbfd` landed ahead of this lane); re-derived against the committed carrier wire (line 44349 holds `ver1idian`) and the impl sidecar. `| w25-signalfd |` keeps its own `:44346` -- the m-AM39-2 wrong-row class is not re-introduced. |
+| nn-2 | CLOSED | The lib.rs loader-arm chain carries `Re-aim (w25-pidfd union): arm cell holds 5_260 at +0 loader lines (union heal added no lines; live recount confirms)` on every `5_402` cell, seated after the integrator `Re-aim (integrator, union heals w25-timerfd + w25-pidfd + rev-w25-pidfd F-nn-2)` clause. |
+
+Re-aim disclosure: `r_w25_pidfd::tests::stage_span_reaimed`'s
+needle was superseded twice over (4052 -> 4059 era heal ->
+4096 at the radix-12 repartition `b1b2f4102`, band
+3840..4096); re-anchored to `limit: 4096` with a heal
+comment noting the doc-pinned 154/171 measure is F-1
+corrected to 148/165. The corr module
+`kernel/tests/r01a-host/src/r_corr_w25_pidfd.rs` re-derives
+the healed states host-side; evidence under
+`kernel/logs/corr-w25-pidfd/`.

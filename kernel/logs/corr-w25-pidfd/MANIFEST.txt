@@ -1,0 +1,32 @@
+corr-w25-pidfd paired-suite evidence
+=====================================
+Base (a4483279b, detached worktree /tmp/wt-pidfd-base) vs
+head (corr/w25-pidfd tip after the LANE_HEAD freeze
+commit) -- full --lib suite on both legs, verbatim logs:
+
+  paired-suite-base.log   (base leg, FAILED set incl.
+                           r_w25_pidfd::tests::
+                           stage_span_reaimed -- the
+                           disclosed superseded needle)
+  paired-suite-head.log   (head leg -- lands above
+                           LANE_HEAD as declared gate
+                           evidence)
+  paired-suite-diff.txt   (FAILED-set comm diff
+                           base->head: the impl pin's
+                           stage_span_reaimed flips
+                           red->green; the corr module's
+                           own tests are head-only greens;
+                           foreign scope/census reds are
+                           ambient -- integrator-owned,
+                           grow as lanes land)
+
+Invocations verbatim (one per leg; full logs from start):
+
+  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<iso> \
+    cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml \
+    --lib > <wt>/kernel/logs/corr-w25-pidfd/paired-suite-{base,head}.log 2>&1
+
+Filtered gate runs (per dispatch, one filter per run) land
+in the corr sidecar kernel/logs/solo-integration/
+corr-w25-pidfd.cmd.txt GATES section.
