@@ -223,15 +223,19 @@ struct GpaRec {
 /// recs (~7.5 KiB); the carrier's own `w4 gmem recs=133 dropped=0`
 /// line measures this image at 133 committed records, so 240 keeps
 /// ~80% headroom with zero coverage delta (the `dropped` overflow
-/// accounting below still reports any overflow).
+/// accounting below still reports any overflow). Integrator second
+/// diet: 224 recs (~7 KiB) -- the w25-mrelease/memfd-secret census
+/// grafts measure demand 210 against the fence-exact band, so the
+/// shared table gives back 512 B and still keeps ~68% headroom over
+/// the same 133 live records.
 struct GpaMap {
     // W21 (cf9-reset): 64 slots provably under-covers a 256 MiB
     // guest -- the zero-window pushes alone batch ~128 recs, so
     // top-of-RAM records (percpu image, late task stacks) silently
-    // dropped and every census read there short-stopped. 240 slots
-    // (corr-w25-pkeys re-aim from 256) covers the measured 133 with
-    // room for the authored/pinned pages.
-    recs: [GpaRec; 240],
+    // dropped and every census read there short-stopped. 224 slots
+    // (integrator second diet, 256->240->224) still covers the
+    // measured 133 with ~68% headroom for the authored/pinned pages.
+    recs: [GpaRec; 224],
     len: usize,
     /// Pushes past `recs` capacity land here instead of vanishing
     /// silently -- reported on the `w4 gmem` census line so the next
@@ -267,7 +271,7 @@ impl GpaMap {
                 pages: 0,
                 cptr: 0,
                 cap_pages: 0,
-            }; 240],
+            }; 224],
             len: 0,
             dropped: 0,
             win_base: 0,
@@ -24690,9 +24694,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                     w17r_pending = true;
                                     if w17r_req_log < 8 {
                                         w17r_req_log += 1;
-                                        print(
-                                            "[vmm_smoke] w17r reset req triple @exits=",
-                                        );
+                                        print("[vmm_smoke] w17r reset req triple @exits=");
                                         print_u64(exits);
                                         print("\n");
                                     }
@@ -24753,9 +24755,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                     w17r_pending = true;
                                     if w17r_req_log < 8 {
                                         w17r_req_log += 1;
-                                        print(
-                                            "[vmm_smoke] w17r reset req triple @exits=",
-                                        );
+                                        print("[vmm_smoke] w17r reset req triple @exits=");
                                         print_u64(exits);
                                         print("\n");
                                     }
