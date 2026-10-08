@@ -82,19 +82,78 @@ GATES
            CARGO_TARGET_DIR=<isolated> cargo test \
            --manifest-path <wt>/kernel/tests/r01a-host/
            Cargo.toml --lib <filter>
-           -> PENDING (filled by the recorded head run)
+           -> PASS. Recorded head run (post-freeze): all 6
+           r_corr_w25_fchmodat2 tests ok
+           (corr_rev1_markers_gone_and_init_compiles,
+           corr_rev2_marker_guard_functional,
+           corr_defect_pins_verbatim,
+           corr_scope_declared_surfaces,
+           corr_scope_heal_confinement, corr_bookkeeping);
+           r_rev_w25_fchmodat2::defect_F_w25f2_rev1_loader_
+           diff3_markers ok + defect_F_w25f2_rev2_pin_
+           marker_blindness ok; impl pin
+           r_w25_fchmodat2::stage_span_held ok.
   paired:  base detached dbf9a2e00 vs head, sequential
            legs, FAILED comm + classification
-           (kernel/logs/corr-w25-fchmodat2/) -> PENDING
-  abi:     bash tools/check-abi-freeze.sh -> PENDING
+           (kernel/logs/corr-w25-fchmodat2/) -> PASS.
+           base 12425 ok / 1024 failed (222.86s);
+           head 12415 ok / 1040 failed (224.48s).
+           suite-healed-diff.txt = exactly
+           r_rev_w25_fchmodat2::defect_F_w25f2_rev2_pin_
+           marker_blindness. suite-failed-diff.txt = 17
+           ambient cross-lane census/scope pins that diff
+           BASE..live-HEAD and flag this lane's own
+           TRACK-U row + pin file + lib.rs admits inside
+           THEIR frozen windows (their stdout prints
+           "undeclared kernel/tests byte ... r_corr_w25_
+           fchmodat2.rs" / "TRACKER delta touched another
+           row" for this lane's row) -- successor-churn
+           red, not a regression; suite-comm.txt = 1023
+           pre-existing ambient reds unchanged.
+  abi:     bash tools/check-abi-freeze.sh -> PASS
+           (final verdict lines PASS: all 74
+           manifest-touching transitions covered; frozen
+           surface identical to committed manifest. One
+           pre-existing FAIL line at provenance
+           240cc1078e09 cites unresolving amendment
+           evidence -- ambient, not this lane's surface).
   init:    cargo check -p init -> Finished, 2 warnings
            (kernel/logs/corr-w25-fchmodat2/init-check.txt)
   fmt:     rustfmt --edition 2021 on this lane's own pin
            files only (whole-workspace cargo fmt is out of
-           lane scope)
+           lane scope) -> PASS. r_corr_w25_fchmodat2.rs and
+           r_w25_fchmodat2.rs zero diffs; this lane's three
+           lib.rs hunks (MODS 11763, ROWS 13625, END decl
+           28179-28198) not among lib.rs's ~160
+           pre-existing ambient diffs.
   ascii:   US-ASCII verified on every lane-authored file
-           and every authored diff line.
+           and every authored diff line -> PASS (pin, corr
+           doc, sidecar, TRACK-U row, .gitignore tail,
+           review addendum all pure ASCII; suite .log
+           files carry 142 non-ASCII rustc box-drawing
+           lines verbatim -- identical count on both legs,
+           tool output preserved as evidence).
 
 PAIRED ATTRIBUTION
 ------------------
-  PENDING -- filled by the recorded head run.
+  healed:  r_rev_w25_fchmodat2::defect_F_w25f2_rev2_pin_
+           marker_blindness (the lane's F-2 target).
+  new-red: 17 ambient cross-lane bookkeeping/scope pins
+           (r_audit_merge6::repair_merges_verified,
+           r_corr_ext_smp_pins::corr_scope_declared_
+           surfaces, 12x r_corr_w25_*::corr_scope_*,
+           r_rev_w15_halt_wake::lib_rs_marker_repair_and_
+           union_admits, r_rev_w16_unsafe_docs::bookkeeping,
+           r_sweep_ext_virtq::scope_declared_surfaces) --
+           each diffs its own BASE..live-HEAD window and
+           newly sees this lane's TRACK-U row / pin file /
+           lib.rs admits; expected-red successor churn,
+           classified ambient (other lanes' pins re-anchor
+           on their own re-dispatches).
+  comm:    1023 names unchanged red at both ends --
+           pre-existing ambient suite floor.
+  zero:    zero r_corr_w25_fchmodat2 failures at head;
+           zero defect_*, zero r_w25_fchmodat2, zero
+           r_rev_w25_fchmodat2 failures at head.
+  CI:      ambient-dead (GitHub Actions billing) --
+           expected, classified here per lane convention.
