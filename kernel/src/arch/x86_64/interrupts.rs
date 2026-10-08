@@ -49,6 +49,42 @@ pub struct InterruptFrame {
     pub ss: u64,
 }
 
+// --- F-ARCH-A2 (w25-arch-diag): bounded fault-path stack dump ---
+//
+/// Diagnostic stack walk bounded to provably-mapped bytes.
+///
+/// The only addresses a fault-path dump may dereference are the ones
+/// sharing the live `InterruptFrame`'s own stack page: the CPU pushed
+/// the frame there and the handler reads it, so that page is mapped by
+/// construction. Any other `frame.rsp`-derived address -- including a
+/// canonical higher-half one sitting in an unmapped hole -- is report-
+/// only. The raw `*(addr as *const u64)` the old loop ran under a bare
+/// `addr >= 0xffff_8000_0000_0000` numeric check was a #PF inside the
+/// fault handler, i.e. a double fault with every diagnostic lost.
+///
+/// Residual risk class (accepted, documented): no exported helper
+/// exposes the current kernel stack's full mapped bounds (KERNEL_STACKS
+/// / CORE_IST_STACKS / CORE_KERNEL_STACKS are module-private), so the
+/// bound is the frame's page rather than the whole stack -- a faulting
+/// `rsp` near a page boundary yields a truncated dump, and an `rsp`
+/// naming anything other than the handler's own stack page yields no
+/// rows at all. Both lose diagnostics but never raise a second fault.
+fn bounded_stack_dump(frame: &InterruptFrame) {
+    crate::serial_println!("[DEBUG] Stack dump from RSP:");
+    let frame_page = (frame as *const InterruptFrame as u64) & !0xfff;
+    let rsp_aligned = frame.rsp & !7;
+    for i in -8i64..24i64 {
+        let addr = rsp_aligned.wrapping_add((i * 8) as u64);
+        if addr >= 0xffff_8000_0000_0000 && (addr & !0xfff) == frame_page {
+            // SAFETY: `addr` names a byte of the live InterruptFrame's own
+            // stack page, which the CPU provably mapped pushing the frame.
+            let val = unsafe { *(addr as *const u64) };
+            let marker = if addr == frame.rsp { "=>" } else { "  " };
+            crate::serial_println!("{} {:#018x}: {:#018x}", marker, addr, val);
+        }
+    }
+}
+
 // ─── Exception Handlers ─────────────────────────────────────────────────
 
 /// Division Error (#DE, vector 0)
@@ -77,9 +113,15 @@ pub extern "C" fn debug_handler(frame: &InterruptFrame) {
 
 /// Non-Maskable Interrupt (NMI, vector 2)
 pub extern "C" fn nmi_handler(frame: &InterruptFrame) {
-    crate::serial_println!("[EXCEPTION] NMI at RIP={:#018x}", frame.rip);
-    // NMI can indicate hardware failure — log but continue
-    // F-ARCH-REV-1-1 (arch-r1-corr): kernel-only — NMI is hardware-
+    // F-ARCH-A3 (w25-arch-diag): NMI lands on its IST stack and may
+    // preempt a context holding the SERIAL mutex -- the locked
+    // `serial_println!` path would deadlock mid-NMI, so the record
+    // rides the lock-free emergency write end to end.
+    crate::serial::emergency_write_str("\n[NMI] rip=0x");
+    crate::serial::emergency_write_hex(frame.rip);
+    crate::serial::emergency_write_str("\n");
+    // NMI can indicate hardware failure -- log but continue
+    // F-ARCH-REV-1-1 (arch-r1-corr): kernel-only -- NMI is hardware-
     // sourced; no ring-3 instruction raises it.
 }
 
@@ -145,17 +187,7 @@ pub extern "C" fn invalid_opcode_handler(frame: &InterruptFrame) {
     crate::serial_println!("║ R15:    {:#018x}             ║", frame.r15);
     crate::serial_println!("╚══════════════════════════════════════════╝");
 
-    crate::serial_println!("[DEBUG] Stack dump from RSP:");
-    let rsp_aligned = frame.rsp & !7;
-    for i in -8i64..24i64 {
-        let addr = rsp_aligned.wrapping_add((i * 8) as u64);
-        if addr >= 0xffff_8000_0000_0000 {
-            // SAFETY: the canonical higher-half check above bounds the debug read.
-            let val = unsafe { *(addr as *const u64) };
-            let marker = if addr == frame.rsp { "=>" } else { "  " };
-            crate::serial_println!("{} {:#018x}: {:#018x}", marker, addr, val);
-        }
-    }
+    bounded_stack_dump(frame);
     halt_loop();
 }
 
@@ -236,16 +268,17 @@ pub extern "C" fn double_fault_handler(frame: &InterruptFrame) {
     crate::serial::emergency_write_str(" rsp=0x");
     crate::serial::emergency_write_hex(frame.rsp);
     crate::serial::emergency_write_str("\n");
-    crate::serial_println!("╔══════════════════════════════════════════╗");
-    crate::serial_println!("║         DOUBLE FAULT EXCEPTION           ║");
-    crate::serial_println!("╠══════════════════════════════════════════╣");
-    crate::serial_println!("║ RIP:    {:#018x}             ║", frame.rip);
-    crate::serial_println!("║ RSP:    {:#018x}             ║", frame.rsp);
-    crate::serial_println!("║ CS:     {:#06x}                         ║", frame.cs);
-    crate::serial_println!("║ RFLAGS: {:#018x}             ║", frame.rflags);
-    crate::serial_println!("║ Error:  {:#018x}             ║", frame.error_code);
-    crate::serial_println!("╚══════════════════════════════════════════╝");
-    crate::serial_println!("[FATAL] Double Fault is unrecoverable — halting.");
+    // F-ARCH-A3 (w25-arch-diag): the full frame record rides the same
+    // lock-free path -- the locked `serial_println!` box that used to
+    // follow deadlocked whenever #DF landed inside a serial critical
+    // section, discarding every diagnostic after the preamble.
+    crate::serial::emergency_write_str("[#DF] cs=0x");
+    crate::serial::emergency_write_hex(frame.cs);
+    crate::serial::emergency_write_str(" rflags=0x");
+    crate::serial::emergency_write_hex(frame.rflags);
+    crate::serial::emergency_write_str(" err=0x");
+    crate::serial::emergency_write_hex(frame.error_code);
+    crate::serial::emergency_write_str("\n[#DF] fatal -- unrecoverable, halting\n");
     // F-ARCH-REV-1-1 (arch-r1-corr): kernel-only door — #DF is a
     // compound exception delivered while dispatching a prior fault,
     // so the pushed frame's cs is already kernel; by the time we are
@@ -419,17 +452,10 @@ pub extern "C" fn general_protection_handler(frame: &InterruptFrame) {
     crate::serial_println!("║ RDX:    {:#018x}             ║", frame.rdx);
     crate::serial_println!("╚══════════════════════════════════════════╝");
 
-    crate::serial_println!("[DEBUG] Stack dump from RSP:");
-    let rsp_aligned = frame.rsp & !7;
-    for i in -8..24 {
-        let addr = rsp_aligned.wrapping_add((i * 8) as u64);
-        if addr >= 0xffff_8000_0000_0000 {
-            // SAFETY: the canonical higher-half check above bounds the debug read.
-            let val = unsafe { *(addr as *const u64) };
-            let marker = if addr == frame.rsp { "=>" } else { "  " };
-            crate::serial_println!("{} {:#018x}: {:#018x}", marker, addr, val);
-        }
-    }
+    // F-ARCH-A2 (w25-arch-diag): the dump walks only bytes sharing the
+    // live InterruptFrame's own stack page -- an unbounded rsp-derived
+    // deref was a #PF inside #GP, i.e. a double fault.
+    bounded_stack_dump(frame);
 
     halt_loop();
 }
@@ -527,17 +553,9 @@ pub extern "C" fn page_fault_handler(frame: &InterruptFrame) {
     crate::serial_println!("║ RSP:     {:#018x}             ║", frame.rsp);
     crate::serial_println!("╚══════════════════════════════════════════╝");
 
-    crate::serial_println!("[DEBUG] Stack dump from RSP:");
-    let rsp_aligned = frame.rsp & !7;
-    for i in -8..24 {
-        let addr = rsp_aligned.wrapping_add((i * 8) as u64);
-        if addr >= 0xffff_8000_0000_0000 {
-            // SAFETY: the canonical higher-half check above bounds the debug read.
-            let val = unsafe { *(addr as *const u64) };
-            let marker = if addr == frame.rsp { "=>" } else { "  " };
-            crate::serial_println!("{} {:#018x}: {:#018x}", marker, addr, val);
-        }
-    }
+    // F-ARCH-A2 (w25-arch-diag): same bounded walk -- an unbounded
+    // rsp-derived deref here is a second #PF, i.e. a double fault.
+    bounded_stack_dump(frame);
 
     halt_loop();
 }
@@ -570,8 +588,12 @@ pub extern "C" fn alignment_check_handler(frame: &InterruptFrame) {
 
 /// Machine Check (#MC, vector 18)
 pub extern "C" fn machine_check_handler(frame: &InterruptFrame) {
-    crate::serial_println!("[EXCEPTION] #MC Machine Check at RIP={:#018x}", frame.rip);
-    crate::serial_println!("[FATAL] Machine Check — possible hardware failure. Halting.");
+    // F-ARCH-A3 (w25-arch-diag): #MC is IST-delivered like NMI/#DF --
+    // it may preempt a serial-print critical section, so the record is
+    // lock-free only; a locked print here would deadlock with no record.
+    crate::serial::emergency_write_str("\n[#MC] machine check rip=0x");
+    crate::serial::emergency_write_hex(frame.rip);
+    crate::serial::emergency_write_str(" -- possible hardware failure, halting\n");
     // F-ARCH-REV-1-1 (arch-r1-corr): kernel-only — #MC is hardware-
     // sourced (MCE banks), never a ring-3 instruction's exception.
     halt_loop();
