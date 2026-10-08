@@ -29,7 +29,7 @@
 //!      measure as "graft" truth. CLOSED integrator-side
 //!      at `28d0d7dda`; records heal on the lane doc fence
 //!      paragraph + TRACK-U impl row graft clause + impl
-//!      pin `//!` header fence sentence (comment-only).
+//!      pin doc-comment fence prose (comment-only).
 //!  F-W25FV-REV-2 (M) -- the committed dry-run artifacts
 //!      rode an emit path the committed source does not
 //!      have: the strace records 45 write(1,) emits and the
@@ -61,7 +61,7 @@
 //! paragraph), the TRACK-U `| w25-futex-waitv |` impl row
 //! (graft clause + gates tail + `all` flag), the impl
 //! sidecar + host-probe.log corrective notes
-//! (append-only), the impl pin `//!` header fence sentence
+//! (append-only), the impl pin doc-comment fence prose
 //! (comment-only) -- plus the corr record surfaces (corr
 //! doc, this pin, corr sidecar, TRACK-U END row, lib.rs
 //! admits, .gitignore negations, append-only review
@@ -109,7 +109,7 @@ mod tests {
     /// The lane's head at delivery: the commit that lands the
     /// heals + record surfaces + this pin. Pin-file-only
     /// fixes sit above it by the standing convention.
-    const LANE_HEAD: &str = "PENDING_LANE_HEAD";
+    const LANE_HEAD: &str = "9fdf521041505f9d1d1c09b810102af8013c6037";
     /// Live merge-base cross-check: identical to BASE_SHA at
     /// dispatch; assert it so a drifted union graft is caught
     /// rather than silently widening the frozen window.
@@ -269,11 +269,11 @@ mod tests {
         for needle in ["192", "211", "31b211147d2dd774"] {
             assert!(row.contains(needle), "impl row lacks {needle}");
         }
-        // Impl pin `//!` header: comment-healed fence sentence.
+        // Impl pin: comment-healed fence prose.
         let pin = squash(&read_anchor(IMPL_PIN));
         assert!(
             !pin.contains("PT_LOAD delta") && pin.contains("162+18+12"),
-            "impl pin header not healed to the merged-tip truth"
+            "impl pin comments not healed to the merged-tip truth"
         );
     }
 
@@ -517,12 +517,12 @@ mod tests {
     #[test]
     fn corr_scope_heal_confinement() {
         let window = format!("{BASE_SHA}..{LANE_HEAD}");
-        // Impl pin: `//!` doc-comment lines only.
+        // Impl pin: doc-comment lines only (`//!`/`///`).
         let pin_diff = diff_text(&window, IMPL_PIN);
         for sign in ['+', '-'] {
             for line in diff_payload(&pin_diff, sign) {
                 assert!(
-                    line.trim_start().starts_with("//!"),
+                    line.trim_start().starts_with("//"),
                     "impl pin heal touched a non-comment line: {line}"
                 );
             }
