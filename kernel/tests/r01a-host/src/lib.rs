@@ -12559,6 +12559,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_mmap_fault", /* Re-aim (w25-mmap-fault): this lane's pin mod admitted sorted */
         "r_w25_mount_api", /* Re-aim (w25-mount-api): this lane's pin mod admitted sorted */
         "r_w25_mount_fs", /* Re-aim (w25-mount-fs): this lane's pin mod admitted sorted */
+        "r_w25_mount_setattr", /* Re-aim (w25-mount-setattr): this lane's pin mod admitted sorted */
         "r_w25_mremap", /* Re-aim (w25-mremap): this lane's pin mod admitted sorted */
         "r_w25_netlink_route", /* Re-aim (w25-netlink-route): this lane's pin mod admitted sorted */
         "r_w25_openat2", /* Re-aim (w25-openat2): this lane's pin mod admitted sorted */
@@ -13689,6 +13690,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-mount-api |", /* Re-aim (corr-w25-mount-api): corr ledger row admitted sorted (pair-adjacent to the rev row) */
         "| w25-mount-fs |", /* Re-aim (w25-mount-fs): this lane's ledger row admitted sorted */
         "| w25-mount-fs-rev |", /* Re-aim (rev-w25-mount-fs): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-mount-setattr |", /* Re-aim (w25-mount-setattr): this lane's ledger row admitted sorted */
         "| w25-mremap |", /* Re-aim (w25-mremap): this lane's ledger row admitted sorted -- stale pair-adjacent copies of w25-madvise/w25-fadvise/w25-fadvise-rev deduplicated from this block by integrator at the rev-w25-fadvise union (F-W25FA-REV-3 class); sorted seats at the fadvise/madvise slots */
         "| w25-mremap-rev |", /* Re-aim (rev-w25-mremap): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-mremap |", /* Re-aim (corr-w25-mremap): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -28065,3 +28067,5 @@ pub mod r_w25_cachestat;
 // TRACK-U +1 END row | corr-w25-restart-syscall |.
 /* Re-aim (corr-w25-restart-syscall): this lane's END decl */
 pub mod r_corr_w25_restart_syscall;
+/* Re-aim (w25-mount-setattr): this lane's END decl */
+pub mod r_w25_mount_setattr;

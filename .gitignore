@@ -2249,3 +2249,16 @@ kernel/logs/w13-virtio-rng/**/target/
 # per the lane brief's "+2 negations ... + your
 # solo-integration sidecar".
 !kernel/logs/solo-integration/corr-w25-restart-syscall.cmd.txt
+
+# w25-mount-setattr lane gate logs (paired suite tails +
+# host dry-run + carrier) + evidence -- keep files under
+# kernel/logs/w25-mount-setattr/.
+!kernel/logs/w25-mount-setattr/**/*.log
+!kernel/logs/w25-mount-setattr/**/*.txt
+!kernel/logs/w25-mount-setattr/**/*.strace
+!kernel/logs/w25-mount-setattr/**/*.out
+# w25-mount-setattr sidecar rides
+# kernel/logs/solo-integration/ unignored; explicit negation
+# per the lane brief's "+2 negations ... + your
+# solo-integration sidecar".
+!kernel/logs/solo-integration/w25-mount-setattr.cmd.txt

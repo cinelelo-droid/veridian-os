@@ -15303,6 +15303,41 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
             }
         }
     }
+    // W25 (mount-setattr): the nr-442 leg's census -- every
+    // `w25sb <stage>` mark counted, plus the cnt ledger's
+    // verbatim sa/st/rf/mt/ch door-call tallies. u8
+    // counters suffice: every stage mark is a singleton
+    // per run and the biggest ledger field measures sa=63
+    // on the dry-run wire. The byte blob rides .rodata
+    // (LOAD2's tail-page slack) while the 43B of u8
+    // counters ride .data/.bss -- the same placement split
+    // as w25cs, the graft shape the healed tip measured at
+    // zero PT_LOAD growth.
+    static W25SB_CTRS: [AtomicU8; 43] = [const { AtomicU8::new(0) }; 43];
+    static W25SB_STAGES_B: [u8; 150] = *b"ini uns dir dck mnt att rw sro cro sfl cfl sxo atm atx suk idc prp prx pxc flg lnk siz pth dfd otr det urn idm id2 idx sny sub rec nrc upr um2 cnt all";
+    // One shared prefix-scan arm for both uart sites (the
+    // line scan + cnt ledger live once here, the two arms
+    // are bare calls).
+    fn w25sb_arm(line: &str) {
+        if let Some(p) = line.find("w25sb ") {
+            let rest = &line.as_bytes()[p + 6..];
+            for (i, name) in W25SB_STAGES_B.split(|b| *b == b' ').enumerate() {
+                if rest.starts_with(name)
+                    && rest.get(name.len()) == Some(&b' ')
+                {
+                    W25SB_CTRS[i].fetch_add(1, Ordering::Relaxed);
+                    break;
+                }
+            }
+            if rest.starts_with(b"cnt ") {
+                W25SB_CTRS[38].fetch_add(w25qc_dec_field(line, " sa=") as u8, Ordering::Relaxed);
+                W25SB_CTRS[39].fetch_add(w25qc_dec_field(line, " st=") as u8, Ordering::Relaxed);
+                W25SB_CTRS[40].fetch_add(w25qc_dec_field(line, " rf=") as u8, Ordering::Relaxed);
+                W25SB_CTRS[41].fetch_add(w25qc_dec_field(line, " mt=") as u8, Ordering::Relaxed);
+                W25SB_CTRS[42].fetch_add(w25qc_dec_field(line, " ch=") as u8, Ordering::Relaxed);
+            }
+        }
+    }
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -21779,6 +21814,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         w25mre_arm(uart.line(n));
                                         w25rs_arm(uart.line(n));
                                         w25cs_arm(uart.line(n));
+                                        w25sb_arm(uart.line(n));
                                         print("[guest] ");
                                         print(uart.line(n));
                                         if !uart.line(n).ends_with('\n') {
@@ -29180,6 +29216,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         w25mre_arm(uart.line(uart.pending()));
         w25rs_arm(uart.line(uart.pending()));
         w25cs_arm(uart.line(uart.pending()));
+        w25sb_arm(uart.line(uart.pending()));
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -33421,6 +33458,31 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(W25CS_CTRS[40].load(Ordering::Relaxed) as u64);
     print(" ch=");
     print_u64(W25CS_CTRS[41].load(Ordering::Relaxed) as u64);
+    print("\n");
+
+    // W25 (mount-setattr): the nr-442 leg's census -- every
+    // `w25sa <stage>` mark counted, plus the cnt ledger's
+    // verbatim sa/st/rf/mt/ch door-call tallies. The
+    // pooled "[vmm_smoke] " prefix is reused; the only new
+    // literal here is "w25sb done:".
+    print("[vmm_smoke] ");
+    print("w25sb done:");
+    for (i, name) in W25SB_STAGES_B.split(|b| *b == b' ').enumerate() {
+        print(" ");
+        print(core::str::from_utf8(name).unwrap_or(""));
+        print("=");
+        print_u64(W25SB_CTRS[i].load(Ordering::Relaxed) as u64);
+    }
+    print(" sa=");
+    print_u64(W25SB_CTRS[38].load(Ordering::Relaxed) as u64);
+    print(" st=");
+    print_u64(W25SB_CTRS[39].load(Ordering::Relaxed) as u64);
+    print(" rf=");
+    print_u64(W25SB_CTRS[40].load(Ordering::Relaxed) as u64);
+    print(" mt=");
+    print_u64(W25SB_CTRS[41].load(Ordering::Relaxed) as u64);
+    print(" ch=");
+    print_u64(W25SB_CTRS[42].load(Ordering::Relaxed) as u64);
     print("\n");
 
     // samples, slots, per-nr seen/done/err, the first staged
