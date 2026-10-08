@@ -125,3 +125,30 @@ RESIDUALS:
     -- ambient.
   - Em-dash bytes inside loader.rs/linux_leg.rs comments:
     ambient on both parents (418 -> 416 merged).
+
+POST-PUSH CI NOTE (2026-10-08): every GitHub Actions job on
+this repo fails in ~3s before starting -- billing/spending
+limit at the account level ("The job was not started
+because recent account payments have failed or your
+spending limit needs to be increased"), never reaching
+checkout or build. Ambient, org-level, identical signature
+on the merge tip and sibling lanes (w25-mount-setattr
+recorded the same). The gates above are the authoritative
+host-side evidence; CI will replay green once billing is
+unblocked.
+
+MERGE-FORWARD NOTE (2026-10-08): after push, this branch
+merged origin/wave1/integration @00cd0e573 to absorb the
+integrator heal 63e8ef7ba ("heals loader.rs marker debris
++ E0062 dup-limit from f2 merge") + w25-mount-setattr.
+On the merged head: `cargo check -p init` PASSES (F-1's
+compile break gone) and the pin file runs 11 green + 1
+expected-red -- defect_F_w25f2_rev1 flipped GREEN (the
+integrator's heal matches the asserted fixed state exactly:
+zero marker lines in loader.rs) while
+defect_F_w25f2_rev2 stays red (the marker-guard in
+r_w25_fchmodat2.rs is still unlanded -- the live finding).
+Three append-region conflicts resolved union-wise:
+.gitignore negations, TRACK-U END rows, lib.rs END decls
+(chronological order kept: cachestat -> mount_setattr ->
+fchmodat2-rev).
