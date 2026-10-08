@@ -1,0 +1,8 @@
+DRIFT: init/src/loader.rs (73 hunks)
+CLEAN: init/src/tar.rs
+DRIFT: bootloader/src/main.rs (3 hunks)
+DRIFT: kernel/tests/r01a-host/src/r_fix_loader_harden.rs (6 hunks)
+--- base-vs-head provenance ---
+init/src/loader.rs: base (e18cb3b84, fmt'd with loader/claim_span.rs sibling) = 75 drift hunks; head = 73 -- ALL pre-existing repo drift; the lane's own hunks carry no new rustfmt diffs (verified per-hunk: the lines rustfmt rewrites adjacent to the lane hunks are old long-line wraps present at base).
+bootloader/src/main.rs: base = 3 drift hunks, head = 3 -- identical hunks shifted +4 lines by the lane's added panic block (all pre-existing: allocate_pages wrap @118, PixelFormat::Bitmask match @444/448, GOP width/height/stride wrap @494/498).
+init/src/tar.rs: CLEAN. kernel/tests/r01a-host/src/r_fix_loader_harden.rs: fmt'd in-place, now CLEAN.

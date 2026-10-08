@@ -426,7 +426,7 @@ mod tests {
     fn a_i1_2_elf_file_bounds_anchors() {
         let loader = flat(&read_anchor(LOADER));
         for needle in [
-            "letfile_off_base=phdr.p_offset+(page_vaddr-phdr.p_vaddr)",
+            "checked_add(vaddr_here-phdr.p_vaddr)else{continue;};", // Re-aim (w25-loader-harden): F-ELF-1 closed -- the A-I1-2 site now derives file_pos via checked_add + head-skip
             "letcopy_file_end=phdr.p_offset+phdr.p_filesz",
             "iffile_pos<copy_file_end",
             "elf_data.as_ptr().add(file_posasusize)",

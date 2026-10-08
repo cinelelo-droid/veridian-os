@@ -200,10 +200,12 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) {
 
     if retype_tcb(tcb_slot) == u64::MAX {
         print("[loader] Failed to allocate TCB\n");
+        virtio_unwind(cnode_slot, tcb_slot, frame_alloc_start, false);
         return;
     }
     if retype_cnode_into(cnode_slot, 12) == u64::MAX {
         print("[loader] Failed to allocate CNode\n");
+        virtio_unwind(cnode_slot, tcb_slot, frame_alloc_start, false);
         return;
     }
 
@@ -217,6 +219,7 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) {
     .is_err()
     {
         print("[loader] virtio broker bind unavailable; skipping driver spawn\n");
+        virtio_unwind(cnode_slot, tcb_slot, frame_alloc_start, false);
         return;
     }
 
@@ -229,6 +232,7 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) {
     ) == u64::MAX
     {
         print("[loader] Failed to inject TCB\n");
+        virtio_unwind(cnode_slot, tcb_slot, frame_alloc_start, false);
         return;
     }
     let registry_rights = libveridian::types::CapRights::WRITE.0;
@@ -241,6 +245,7 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) {
     ) == u64::MAX
     {
         print("[loader] Failed to inject Registry Endpoint\n");
+        virtio_unwind(cnode_slot, tcb_slot, frame_alloc_start, false);
         return;
     }
 
@@ -253,6 +258,7 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) {
     let provider_endpoint_slot = 300 + VIRTIO_DRIVER_AGENT_IDX * 10;
     if crate::runtime::retype_endpoint(provider_endpoint_slot) == u64::MAX {
         print("[loader] Failed to allocate driver self endpoint\n");
+        virtio_unwind(cnode_slot, tcb_slot, frame_alloc_start, false);
         return;
     }
     if cnode_mint(
@@ -264,11 +270,13 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) {
     ) == u64::MAX
     {
         print("[loader] Failed to inject driver self endpoint\n");
+        virtio_unwind(cnode_slot, tcb_slot, frame_alloc_start, false);
         return;
     }
     let provider_tcb_root_slot = AGENT_TCB_SLOT + VIRTIO_DRIVER_AGENT_IDX * 10 + 1;
     if retype_tcb(provider_tcb_root_slot) == u64::MAX {
         print("[loader] Failed to allocate driver provider TCB\n");
+        virtio_unwind(cnode_slot, tcb_slot, frame_alloc_start, false);
         return;
     }
     if cnode_mint(
@@ -280,6 +288,7 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) {
     ) == u64::MAX
     {
         print("[loader] Failed to inject driver provider TCB\n");
+        virtio_unwind(cnode_slot, tcb_slot, frame_alloc_start, false);
         return;
     }
     // The driver's client-role receive endpoint (the main thread receives
@@ -288,6 +297,7 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) {
     let client_endpoint_slot = provider_endpoint_slot + 1;
     if crate::runtime::retype_endpoint(client_endpoint_slot) == u64::MAX {
         print("[loader] Failed to allocate driver client endpoint\n");
+        virtio_unwind(cnode_slot, tcb_slot, frame_alloc_start, false);
         return;
     }
     if cnode_mint(
@@ -299,6 +309,7 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) {
     ) == u64::MAX
     {
         print("[loader] Failed to inject driver client endpoint\n");
+        virtio_unwind(cnode_slot, tcb_slot, frame_alloc_start, false);
         return;
     }
 
@@ -312,6 +323,7 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) {
     // iterating program headers.
     if !phdr_table_in_bounds(ehdr, elf_data.len()) {
         print("[loader] Invalid program header table\n");
+        virtio_unwind(cnode_slot, tcb_slot, frame_alloc_start, false);
         return;
     }
     for i in 0..phnum {
@@ -321,14 +333,17 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) {
             phoff.checked_add(i.checked_mul(size_of::<Elf64_Phdr>()).unwrap_or(usize::MAX))
         else {
             print("[loader] Invalid program header offset\n");
+            virtio_unwind(cnode_slot, tcb_slot, current_frame_slot, false);
             return;
         };
         let Some(phdr_end) = phdr_offset.checked_add(size_of::<Elf64_Phdr>()) else {
             print("[loader] Invalid program header offset\n");
+            virtio_unwind(cnode_slot, tcb_slot, current_frame_slot, false);
             return;
         };
         if phdr_end > elf_data.len() {
             print("[loader] Invalid program header offset\n");
+            virtio_unwind(cnode_slot, tcb_slot, current_frame_slot, false);
             return;
         }
         let phdr = unsafe { &*(elf_data.as_ptr().add(phdr_offset) as *const Elf64_Phdr) };
@@ -346,6 +361,7 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) {
             .map(|end| end & !0xFFF)
         else {
             print("[loader] Invalid program header extent\n");
+            virtio_unwind(cnode_slot, tcb_slot, current_frame_slot, false);
             return;
         };
         let pages = ((end_page - start_page) / 4096) as u64;
@@ -355,6 +371,7 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) {
             // past it rather than retype a neighbouring domain's slot.
             if current_frame_slot >= VIRTIO_DRIVER_FRAME_END {
                 print("[loader] driver frame window exhausted\n");
+                virtio_unwind(cnode_slot, tcb_slot, current_frame_slot, false);
                 return;
             }
             if retype_frame_4k_into(current_frame_slot) == u64::MAX
@@ -365,6 +382,7 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) {
                 ) == u64::MAX
             {
                 print("[loader] failed scratch frame\n");
+                virtio_unwind(cnode_slot, tcb_slot, current_frame_slot + 1, false);
                 return;
             }
             unsafe {
@@ -375,6 +393,7 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) {
                 // out-of-bounds data into the spawned pages.
                 let Some(copy_file_end) = phdr.p_offset.checked_add(phdr.p_filesz) else {
                     print("[loader] Invalid segment file range\n");
+                    virtio_unwind(cnode_slot, tcb_slot, current_frame_slot + 1, false);
                     return;
                 };
                 for byte in 0..4096usize {
@@ -399,6 +418,7 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) {
             }
             if frame_unmap(current_frame_slot) == u64::MAX {
                 print("[loader] failed unmap scratch\n");
+                virtio_unwind(cnode_slot, tcb_slot, current_frame_slot + 1, false);
                 return;
             }
             let mut flags = 0;
@@ -410,6 +430,7 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) {
             }
             if vspace_map_frame(current_frame_slot, vspace_phys, page_vaddr, flags) == u64::MAX {
                 print("[loader] failed child mapping\n");
+                virtio_unwind(cnode_slot, tcb_slot, current_frame_slot + 1, false);
                 return;
             }
             current_frame_slot += 1;
@@ -424,10 +445,12 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) {
         let page_vaddr = stack_start + p * 4096;
         if current_frame_slot >= VIRTIO_DRIVER_FRAME_END {
             print("[loader] driver frame window exhausted\n");
+            virtio_unwind(cnode_slot, tcb_slot, current_frame_slot, false);
             return;
         }
         if retype_frame_4k_into(current_frame_slot) == u64::MAX {
             print("[loader] failed stack frame\n");
+            virtio_unwind(cnode_slot, tcb_slot, current_frame_slot, false);
             return;
         }
         if vspace_map_frame(
@@ -438,20 +461,60 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) {
         ) == u64::MAX
         {
             print("[loader] failed stack mapping\n");
+            virtio_unwind(cnode_slot, tcb_slot, current_frame_slot + 1, false);
             return;
         }
         current_frame_slot += 1;
     }
 
-    if tcb_create(tcb_slot, VIRTIO_DRIVER_AGENT_IDX) == u64::MAX
+    // F-VIRTIO-1: the bind flag feeds the unwind — a failed
+    // tcb_create left no bound thread to delete.
+    let tcb_bound = tcb_create(tcb_slot, VIRTIO_DRIVER_AGENT_IDX) != u64::MAX;
+    if !tcb_bound
         || tcb_configure(tcb_slot, ehdr.e_entry, stack_top, vspace_phys, cnode_slot) == u64::MAX
         || tcb_set_priority(tcb_slot, 128) == u64::MAX
         || tcb_start(tcb_slot) == u64::MAX
     {
         print("[loader] Failed to start virtio-blk driver TCB\n");
+        virtio_unwind(cnode_slot, tcb_slot, current_frame_slot, tcb_bound);
         return;
     }
     print("[loader] virtio-blk driver spawned successfully!\n");
+}
+
+/// F-VIRTIO-1: the post-`vspace_create` abort ladder for
+/// `spawn_virtio_driver` — every early `return` past the VSpace
+/// mint calls this first so a failed spawn leaves zero allocated
+/// state. Order: staged frame caps (`frame_hi` is the in-flight
+/// staging cursor — pass it `+1` when the failing step may have
+/// left the in-flight slot populated), both endpoints, the
+/// provider TCB, the driver TCB (`tcb_delete` only once a thread
+/// was bound), then the child CNode last — its revoke cascades
+/// every minted member (self/registry/provider/client caps AND
+/// the broker-minted VirtioDevice). A failed retype leaves its
+/// slot free; the revokes are idempotent on empties.
+///
+/// Documented residual: the phys-addressed VSpace has no destroy
+/// verb — the syscall surface's only VSpace reclamation is
+/// TCB_DELETE's last-binder teardown, and no thread is ever bound
+/// on any path that reaches this ladder (tcb_create's own failure
+/// arm passes `tcb_bound=false`), so the VSpace stays spend-once
+/// — the same residual `spawn_unwind` documents pre-bind.
+fn virtio_unwind(cnode_slot: u64, tcb_slot: u64, frame_hi: u64, tcb_bound: bool) {
+    let provider_endpoint_slot = 300 + VIRTIO_DRIVER_AGENT_IDX * 10;
+    let client_endpoint_slot = provider_endpoint_slot + 1;
+    let provider_tcb_root_slot = tcb_slot + 1;
+    for slot in VIRTIO_DRIVER_FRAME_BASE..frame_hi {
+        let _ = cnode_revoke(slot);
+    }
+    let _ = cnode_revoke(provider_tcb_root_slot);
+    let _ = cnode_revoke(client_endpoint_slot);
+    let _ = cnode_revoke(provider_endpoint_slot);
+    if tcb_bound {
+        let _ = tcb_delete(tcb_slot);
+    }
+    let _ = cnode_revoke(tcb_slot);
+    let _ = cnode_revoke(cnode_slot);
 }
 
 /// G8 (architect ruling): probe the agent-memory pool for a source that
@@ -3891,6 +3954,25 @@ fn spawn_unwind(spec: &DriverDomainSpec, stage_hi: u64, claimed: usize, tcb_crea
         cnode_revoke(AGENT_MEM_GRANT_SLOT);
         revoke_grant_stores(GRANT_STORE_CNODE_SLOTS.len());
     }
+    // F-SPAWN-2: the payload leg's init-root slots get the same
+    // revoke pass — the window park (staged frame caps only until
+    // the move into the child root), the transient stage frame, and
+    // the info/hdr frames parked live for their child mappings'
+    // lifetimes. A spec that declared payload slots and failed
+    // anywhere past staging leaves whichever of the four it
+    // populated; revoking the band is idempotent on the empties.
+    // Payload state inside the CHILD — the moved window cap, the
+    // grant-band copies — dies with `spec.cnode_slot`'s cascade at
+    // the bottom of this ladder; the phys-addressed VSpace stays
+    // the documented pre-bind residual (only TCB_DELETE's
+    // last-binder teardown reclaims it — the `tcb_delete` leg
+    // below covers post-bind aborts; a pre-bind abort leaves it).
+    if spec.payload.is_some() {
+        let _ = cnode_revoke(PAYLOAD_WINDOW_PARK);
+        let _ = cnode_revoke(PAYLOAD_STAGE_FRAME);
+        let _ = cnode_revoke(PAYLOAD_INFO_FRAME);
+        let _ = cnode_revoke(PAYLOAD_HDR_FRAME);
+    }
     for slot in spec.stage_span.base..stage_hi {
         let _ = cnode_revoke(slot);
     }
@@ -4304,10 +4386,27 @@ pub fn spawn_driver_domain(
             }
             unsafe {
                 core::ptr::write_bytes(SCRATCH as *mut u8, 0, 4096);
-                let file_off_base = phdr.p_offset + (page_vaddr - phdr.p_vaddr);
+                // F-ELF-1: derive each byte's file offset from the
+                // VIRTUAL address — `start_page` rounds `p_vaddr`
+                // down to its page, so a `page_vaddr - p_vaddr`
+                // base underflows (u64) on an unaligned segment's
+                // head page and wraps into an in-bounds-but-wrong
+                // offset that passed both bound checks (wrong bytes
+                // staged, silently). The `vaddr_here < p_vaddr`
+                // skip keeps the head fragment zeroed; the
+                // checked_add keeps a hostile offset a skip, never
+                // a wrap — the same shape pm_loader's F-PMINT-1
+                // arm carries.
                 let copy_file_end = phdr.p_offset + phdr.p_filesz;
                 for byte in 0..4096usize {
-                    let file_pos = file_off_base + byte as u64;
+                    let vaddr_here = page_vaddr + byte as u64;
+                    if vaddr_here < phdr.p_vaddr {
+                        continue;
+                    }
+                    let Some(file_pos) = phdr.p_offset.checked_add(vaddr_here - phdr.p_vaddr)
+                    else {
+                        continue;
+                    };
                     // a-i1-corr/A-I1-2 belt: the member-bounds clamp
                     // (same shape as the `spawn_agent` PT_LOAD loop) —
                     // the phdr validator above makes the second
@@ -4828,13 +4927,18 @@ pub fn spawn_driver_domain(
                     PayloadStage::Staged => true,
                     // Absent — this profile's tar carries no member:
                     // silent by contract (non-carrier byte streams
-                    // stay identical). Failed — the marker the K
-                    // evidence names; the domain still spawns so the
-                    // leg's refusal is its own record.
+                    // stay identical).
                     PayloadStage::Absent => false,
+                    // F-SPAWN-1 (contract ruling): a spec that
+                    // declared tar-member payload slots MUST stage
+                    // them — running payload-less with declared
+                    // slots is a contract violation, not a degraded
+                    // spawn. Unwind like every other post-mint
+                    // abort; the TCB never starts.
                     PayloadStage::Failed => {
-                        print("[loader] payload staging FAILED — domain runs payload-less\n");
-                        false
+                        print("[loader] payload staging FAILED -- spawn denied\n");
+                        spawn_unwind(spec, stage + 1, claimed, true);
+                        return false;
                     }
                 };
                 if !staged {
@@ -4867,7 +4971,13 @@ pub fn spawn_driver_domain(
                 }
             }
             _ => {
-                print("[loader] payload spec lacks an archive or grant band; skipped\n");
+                // F-SPAWN-1 (contract ruling): the spec declared
+                // payload slots but there is nothing to stage them
+                // from — same violation class as a mid-stage
+                // failure: refuse rather than run payload-less.
+                print("[loader] payload spec lacks an archive or grant band; spawn denied\n");
+                spawn_unwind(spec, stage + 1, claimed, true);
+                return false;
             }
         }
     }

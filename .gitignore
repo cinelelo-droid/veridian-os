@@ -2382,3 +2382,10 @@ kernel/logs/w13-virtio-rng/**/target/
 # w25-arch-diag sidecar rides kernel/logs/solo-integration/
 # unignored.
 !kernel/logs/solo-integration/w25-arch-diag.cmd.txt
+# kernel/logs/w25-loader-harden/ are the lane gate evidence
+# (cargo checks, paired-suite tails, abi-freeze, fmt + scope
+# receipts) and kernel/logs/solo-integration/ the cmd sidecar;
+# kept under kernel/logs/w25-loader-harden/.
+!kernel/logs/w25-loader-harden/**/*.log
+!kernel/logs/w25-loader-harden/**/*.txt
+!kernel/logs/solo-integration/w25-loader-harden.cmd.txt

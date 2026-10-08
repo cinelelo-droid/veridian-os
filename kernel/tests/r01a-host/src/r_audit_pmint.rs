@@ -310,11 +310,24 @@ mod tests {
         let serve_pos = main.find("spawn_door::serve").expect("door serve missing");
         assert!(mount_pos < serve_pos, "seed replay must precede door serve");
 
-        // tar twins remain byte-identical (bounded ustar reader).
+        // Re-aim (w25-loader-harden): the tar twins DIVERGED by lane
+        // grant — F-TAR-1 hardened init/src/tar.rs inside the init
+        // grant only (checked octal/span arithmetic); pm/src/tar.rs
+        // is outside the lane's file surface, so it must hold its
+        // lane-base bytes verbatim until its own grant lands.
+        let base_blob = {
+            let out = std::process::Command::new("git")
+                .args(["show", "e18cb3b84e39087bd7cc5b94d35ef471f65deb2b:pm/src/tar.rs"])
+                .current_dir(repo_root())
+                .output()
+                .expect("git show runs");
+            assert!(out.status.success(), "git show lane-base tar.rs failed");
+            String::from_utf8_lossy(&out.stdout).to_string()
+        };
         assert_eq!(
             read_anchor(TAR),
-            read_anchor("init/src/tar.rs"),
-            "pm tar.rs diverged from the audited init twin"
+            base_blob,
+            "pm tar.rs drifted from its lane-base blob"
         );
     }
 

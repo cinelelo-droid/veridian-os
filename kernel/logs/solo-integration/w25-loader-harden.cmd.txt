@@ -1,0 +1,94 @@
+w25-loader-harden -- command/evidence sidecar
+=============================================
+
+Lane: fix/w25-loader-harden
+Base: e18cb3b84 (origin/wave1/integration tip; the IN-LANE ledger commit)
+Content head (LANE_HEAD): d15cb790f1a3838ae380170fd45b3815e57a2aa4
+Freeze commit: pin-only LANE_HEAD const set to the content head.
+Findings: F-ELF-1, F-TAR-1, F-BOOT-1, F-SPAWN-1, F-SPAWN-2, F-VIRTIO-1
+(docs/tracku/AUDIT_FINDINGS.md, IN-LANE 8a928898).
+
+Grant surfaces edited:
+  init/src/loader.rs   -- spawn_driver_domain PT_LOAD copy
+                        (F-ELF-1), spawn_unwind (F-SPAWN-2),
+                        payload-call arms (F-SPAWN-1),
+                        spawn_virtio_driver + virtio_unwind
+                        (F-VIRTIO-1)
+  init/src/tar.rs      -- parse_octal/member_span/walks (F-TAR-1)
+  bootloader/src/main.rs -- kernel-deposit claim (F-BOOT-1)
+  kernel/tests/r01a-host/src/{r_fix_loader_harden.rs,lib.rs,
+      r_i_rev1.rs,r_i1_corr2.rs,r_i_audit1.rs,r_audit_pmint.rs}
+      -- pins + sanctioned re-aims
+  TRACK-U-NATIVE-USERLAND.md, docs/tracku/W25_LOADER_HARDEN.md,
+  .gitignore -- records
+
+FROZEN-SURFACE CHECK (the stage_span base:/limit: mega-line):
+  $ git diff e18cb3b84..d15cb790f -- init/src/loader.rs | grep -E "^[+-].*(stage_span|limit: 40)"
+  -> 0 lines. The mega-line carries zero +/- lines in the lane
+  window. r_fix_loader_harden::stage_span_mega_line_untouched
+  pins this.
+
+Sanctioned re-aims (tagged Re-aim (w25-loader-harden)):
+  r_i_rev1.rs      -- file_off_base residual needle swapped to
+                     the checked-derive idiom (F-ELF-1 closed).
+  r_i1_corr2.rs    -- same swap; the pin's own comment names the
+                     later loader lane this re-aim fulfills.
+  r_i_audit1.rs    -- same swap (A-I1-2 anchors).
+  lib.rs           -- expected_count cells: init/src/loader.rs
+                     5_292 -> 5_402 (x3 armed rows), init/src/tar.rs
+                     113 -> 125 -- live recounts at lane tip.
+  r_audit_pmint.rs -- init<->pm tar twin pin re-aimed: pm/src/tar.rs
+                     is outside this lane's grant, so it is pinned
+                     to its lane-base blob (git show
+                     e18cb3b84e39087bd7cc5b94d35ef471f65deb2b:pm/src/tar.rs).
+                     The F-TAR-1 hardening landed init-side only;
+                     the pm twin's own grant is pending.
+
+Documented residuals (both findings' own wording):
+  * The phys-addressed VSpace has no destroy verb anywhere in the
+    syscall surface; reclamation happens only via TCB_DELETE's
+    last-binder teardown. On every path that reaches
+    virtio_unwind no thread is ever bound (tcb_create's own
+    failure arm passes tcb_bound=false); in spawn_unwind the
+    tcb_delete leg covers post-bind aborts. A pre-bind abort
+    leaves the VSpace spend-once -- the established residual the
+    unwind docs already name.
+  * PayloadStage::Absent keeps the payload-less contract: it is
+    the evidenced "no member" leg (the K contract's null-magic
+    page), not a contract violation -- the F-SPAWN-1 ruling
+    covers declared slots that cannot stage.
+
+Gates (tails below):
+  cargo check -p init                 -> PASS (2 pre-existing warnings)
+  cargo check -p veridian-bootloader  -> PASS
+  cargo check -p veridian-kernel      -> PASS
+  rustfmt --edition 2021 --check on the three touched files:
+    init/src/tar.rs clean; loader.rs + bootloader/src/main.rs
+    carry only pre-existing formatting drift outside this lane's
+    edited regions (verified against base blobs -- no new diffs
+    inside the lane's hunks).
+  paired r01a-host suite -- base e18cb3b84 vs head comm (tails in
+    kernel/logs/w25-loader-harden/).
+  bash tools/check-abi-freeze.sh      -> tail in kernel/logs/
+    w25-loader-harden/.
+  cargo test --lib r_fix_loader_harden -> 8/8 green at frozen head.
+  US-ASCII: authored files (pin file, doc, sidecar, TRACK-U row,
+    lib.rs lane lines) all ASCII -- pinned by fix_bookkeeping.
+
+GATE TAILS (verbatim):
+  cargo check -p veridian-bootloader: Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.68s
+  cargo check -p init: Finished (2 warnings, pre-existing)
+  cargo check -p veridian-kernel: Finished
+  abi-freeze tail: PASS: all 75 manifest-touching transition(s) since latest gated manifest commit 3bb2feb4a4e3 are amendment-covered / PASS: frozen surface identical to committed manifest (regen provenance verified)
+  rustfmt: tar.rs CLEAN; loader.rs 73 hunks vs base 75 (all pre-existing repo drift, none inside the lane hunks); main.rs 3 hunks = base's 3 (+4 line shift, pre-existing); r_fix_loader_harden.rs fmt'd -> CLEAN
+  module run: test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 13552 filtered out
+  paired suite:
+    HEAD TAIL: test result: FAILED. 12412 passed; 1130 failed; 19 ignored; 0 measured; 0 filtered out; finished in 281.35s
+    BASE TAIL: test result: FAILED. 12454 passed; 1079 failed; 19 ignored; 0 measured; 0 filtered out; finished in 293.17s
+    PAIRED COMM (kernel/logs/w25-loader-harden/suite-comm-head-only.txt):
+    51 head-only fails, 0 base-only -- every entry the expected-red
+    frozen-scope/census class (scope_zero_frozen_bytes, corr_scope_*,
+    zero_production_bytes, bookkeeping): pins frozen to their own
+    lane-head byte counts that this lane's loader.rs/tar.rs growth
+    trips. No structural pin on the fixed shape fails; the four
+    re-aimed pins pass at head.

@@ -468,7 +468,7 @@ mod tests {
         let l = flat(&read_anchor(LOADER));
         for needle in [
             "phdr.p_vaddr.checked_add(phdr.p_memsz).and_then(|end|end.checked_add(0xFFF))",
-            "letfile_off_base=phdr.p_offset+(page_vaddr-phdr.p_vaddr);",
+            "checked_add(vaddr_here-phdr.p_vaddr)else{continue;};", // Re-aim (w25-loader-harden): F-ELF-1 closed per this pin's own contract -- residual replaced by the checked-derive idiom
         ] {
             assert!(l.contains(needle), "residual anchor `{needle}` changed — re-aim");
         }

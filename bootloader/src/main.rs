@@ -124,9 +124,13 @@ fn main() -> Status {
             unclaimed += 1;
         }
     }
+    // F-BOOT-1: fail-closed — a pre-owned deposit page is
+    // firmware-owned: the copy would write the kernel over whatever
+    // lives there, and the pending-reserved push only shields OUR
+    // later allocations. Refuse to boot on any unclaimed page.
     if unclaimed != 0 {
-        log::warn!(
-            "[BOOT] {unclaimed}/{kernel_pages} kernel deposit pages pre-owned — coverage via pending-reserved only"
+        panic!(
+            "[BOOT] {unclaimed}/{kernel_pages} kernel deposit pages pre-owned — refusing to boot (F-BOOT-1 fail-closed)"
         );
     }
     PendingReservedSink::push(
