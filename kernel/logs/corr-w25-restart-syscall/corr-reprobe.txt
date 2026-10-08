@@ -1,0 +1,50 @@
+corr-w25-restart-syscall host re-probe (this box:
+6.8.0-1061-aws, uid=1000; probes written fresh for the corr
+lane -- sources committed alongside as corr-probe-*.c, built
+`gcc -O2 -Wall`, run bare on the host; the strace leg under
+`strace -f -o corr-probe-blocked.strace`). Envelope
+disclosure: NO /dev/kvm carrier leg -- per the F-W25FV-REV-2
+class precedent, host-side re-probe evidence is the accepted
+substitute for the handler-window/blocked-signal truths
+(both are host-kernel facts; the lane's own dry-run envelope
+`sudo -n unshare --fork --pid --mount-proc` is not needed
+here because neither probe requires pid-1 staging).
+
+probe 1 -- in-handler armed-block replay
+(corr-probe-inhandler.c / .out): SIGALRM delivered ~80ms
+into a 2000ms nanosleep (the kernel arms
+hrtimer_nanosleep_restart, then runs the handler). INSIDE
+the delivered handler -- pre-rt_sigreturn, the window the
+lane's persona never staged -- a raw syscall(219) REPLAYED
+the armed block: rst1=0 elapsed=1919ms (the full
+remainder), a second in-handler call rst2=0. Post-handler
+the same raw door answers -EINTR again (post-handler
+raw219=-4). The handler-window replay is REAL and
+user-invoked: F-W25RS-REV-2's falsification reproduces
+(1ms envelope jitter vs the rev's 1920ms).
+
+probe 2 -- SIG_BLOCK-staged kernel-internal replay
+(corr-probe-blocked.c / .out / .strace): SIG_BLOCK [ALRM]
+before a 2000ms nanosleep, a forked child kill()s ~80ms in
+-> no deliverable signal -> the kernel's own ax=219 rewind
+fires. strace records verbatim:
+
+  rt_sigprocmask(SIG_BLOCK, [ALRM], NULL, 8) = 0
+  clock_nanosleep(CLOCK_REALTIME, 0, {tv_sec=2, tv_nsec=0},  <unfinished ...>
+  kill(6185, SIGALRM)               = 0
+  <... clock_nanosleep resumed>{tv_sec=1, tv_nsec=919453295}) = ? ERESTART_RESTARTBLOCK (Interrupted by signal)
+  restart_syscall(<... resuming interrupted clock_nanosleep ...>) = 0
+  --- SIGALRM {si_signo=SIGALRM, si_code=SI_USER, si_pid=6186, si_uid=1000} ---
+
+-- a real nr-219 dispatch invoked by nobody by name,
+normalized: restart_syscall(...) = 0 -- and the sleep
+completes rc=0 over the full duration (el=2000ms); the
+pending SIGALRM delivers on unblock (hit_at=2000ms,
+post-expiry). Ordinary userspace stages the
+no-deliverable condition on demand: F-W25RS-REV-3's
+falsification reproduces. Note: this run's blocked leg
+populated rmtp at the ERESTART copyout (rm=1919ms) --
+the rev's probe3 measured rm=0; the invariant is the
+restart_syscall rc=0 dispatch, not the rmtp field (the
+"replay vs post-expiry indistinguishable" hedge is
+unaffected: rm distinguishes neither path on this wire).

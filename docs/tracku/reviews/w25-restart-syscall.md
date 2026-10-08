@@ -253,3 +253,56 @@ strace-skeleton-diff.txt). Sidecar
 TRACK-U +1 END row `| w25-restart-syscall-rev |`; lib.rs x3
 (sorted MODS + pair-adjacent ROWS + END decl); .gitignore +2
 negations. Zero production bytes touched.
+
+## Corrective addendum (corr-w25-restart-syscall)
+
+The corr lane closed the findings; pin
+`kernel/tests/r01a-host/src/r_corr_w25_restart_syscall.rs`
+asserts the FIXED states live, corr doc
+`docs/tracku/CORR_W25_RESTART_SYSCALL.md`, evidence
+`kernel/logs/corr-w25-restart-syscall/`.
+
+- F-W25RS-REV-1 (C): ALREADY CLOSED integrator-side --
+  `b1b2f4102` re-based `stage_span` 3888..4096 -> 3840..4096
+  (256 slots) with the loader clause carrying the merged-tip
+  truth (191 PT_LOAD = 162+18+11, demand 210, sha256
+  `9391fc60..`); the defect pin was green at the corr lane's
+  base. The corr lane's own FEATURED re-measure on the healed
+  merged tree reproduces 191 PT_LOAD = demand 210 sha256
+  `9391fc60..` -- zero growth (corr heals are comments/docs/
+  evidence only).
+- F-W25RS-REV-2 (M): CLOSED -- the falsified universals are
+  off every surface (lane doc, uart.h, impl pin docstring)
+  and the in-handler replay is committed host-side (the
+  /dev/kvm-absent substitute per the brief): the SIGALRM
+  handler's raw nr-219 replays the armed block
+  (`rst1=0 elapsed=1919ms rst2=0`), recorded in
+  `kernel/logs/corr-w25-restart-syscall/
+  corr-probe-inhandler.{c,out}` + `corr-reprobe.txt`; the
+  host-probe.log CORR ADDENDUM carries the `in-handler`
+  token.
+- F-W25RS-REV-3 (M): CLOSED -- the internal-only
+  attribution is off uart.h + the lane doc, and
+  `corr-probe-blocked.{c,out,strace}` records the
+  SIG_BLOCK-staged kernel-internal replay
+  (`restart_syscall(<... resuming interrupted
+  clock_nanosleep ...>) = 0`, sleep completes rc=0, pending
+  SIGALRM delivers post-expiry).
+- F-W25RS-REV-4 (m): CLOSED -- `[AtomicU64; 23]` narrated
+  on all three surfaces (linux_leg comment, impl pin
+  docstring, TRACK-U impl row). The defect literal is
+  file-flat, so the w25kp/w25ms sibling comments (genuinely
+  u16 counters) were re-worded "in u16 counters".
+- F-W25RS-REV-5 (m): CLOSED -- the impl pin docstring
+  records the measured ~80ms-into-2000ms kill -> rmtp
+  ~=1915-1920ms; "60ms"/"rmtp~220ms" removed.
+- F-W25RS-REV-6 (nn): record corrections only -- (a) the
+  doc's "strictly after w25ms's" ordering claim is
+  lane-vintage: on the merged tree the w25mre census prints
+  between w25ms's done and w25rs's; (b) the rev sidecar's
+  mark cites :32904/:38194 vs the committed carrier's
+  :32920/:38232 (the :97293 `w25rs done:` cite is correct);
+  (c) the dispatch's second-parent tag `72067a7d2` names a
+  w25-process-mrelease merge -- the real second parent of
+  `da2d1b9f7` is lane tip `94d4b7731` (parents `7ac2d94b4`
+  + `94d4b7731`, as the rev pin docstring records).

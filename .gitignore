@@ -2222,3 +2222,19 @@ kernel/logs/w13-virtio-rng/**/target/
 # under kernel/logs/rev-w25-restart-syscall/.
 !kernel/logs/rev-w25-restart-syscall/**/*.log
 !kernel/logs/rev-w25-restart-syscall/**/*.txt
+
+# corr-w25-restart-syscall lane evidence dir (paired suite
+# tails + host re-probe legs + elf-remeasure receipt) under
+# kernel/logs/corr-w25-restart-syscall/. Explicit
+# .strace/.out/.c negations keep the corr evidence inside
+# the negation convention (F-W25MS-REV-6 class).
+!kernel/logs/corr-w25-restart-syscall/**/*.log
+!kernel/logs/corr-w25-restart-syscall/**/*.txt
+!kernel/logs/corr-w25-restart-syscall/**/*.strace
+!kernel/logs/corr-w25-restart-syscall/**/*.out
+!kernel/logs/corr-w25-restart-syscall/**/*.c
+# corr-w25-restart-syscall sidecar rides
+# kernel/logs/solo-integration/ unignored; explicit negation
+# per the lane brief's "+2 negations ... + your
+# solo-integration sidecar".
+!kernel/logs/solo-integration/corr-w25-restart-syscall.cmd.txt
