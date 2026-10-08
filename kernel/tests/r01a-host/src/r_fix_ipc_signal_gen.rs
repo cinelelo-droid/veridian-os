@@ -177,8 +177,7 @@ mod tests {
 
     /// `path` holds only US-ASCII bytes.
     fn assert_ascii(path: &str) {
-        let bytes =
-            std::fs::read(repo_root().join(path)).unwrap_or_else(|e| panic!("{path}: {e}"));
+        let bytes = std::fs::read(repo_root().join(path)).unwrap_or_else(|e| panic!("{path}: {e}"));
         let bad = bytes.iter().filter(|b| !b.is_ascii()).count();
         assert_eq!(bad, 0, "{path} carries {bad} non-ASCII bytes");
     }
@@ -217,7 +216,8 @@ mod tests {
     fn f_ipc_1_delivery_carries_generation() {
         let notif = flat(&read_anchor(NOTIF_RS));
         // Both SignalConsume waiter variants declare the field.
-        let consume = &notif[pos(&notif, "pubenumSignalConsume{")..pos(&notif, "implNotification{")];
+        let consume =
+            &notif[pos(&notif, "pubenumSignalConsume{")..pos(&notif, "implNotification{")];
         assert_eq!(
             consume.matches("generation:u64").count(),
             2,
@@ -243,8 +243,8 @@ mod tests {
         );
         // The delivery enum carries it on both variants too.
         let space = flat(&read_anchor(SPACE_RS));
-        let delivery =
-            &space[pos(&space, "pub(crate)enumSignalDelivery{")..pos(&space, "pubstructCapabilitySpace{")];
+        let delivery = &space[pos(&space, "pub(crate)enumSignalDelivery{")
+            ..pos(&space, "pubstructCapabilitySpace{")];
         assert_eq!(
             delivery.matches("generation:u64").count(),
             2,
@@ -272,7 +272,8 @@ mod tests {
         let f = flat(&read_anchor(SYSCALL_MOD_RS));
         let arm = hunk(&f, "SYS_SIGNAL=>{", "SYS_WAIT=>{");
         assert_eq!(
-            arm.matches("scheduler::with_tcb_mut_if_generation(").count(),
+            arm.matches("scheduler::with_tcb_mut_if_generation(")
+                .count(),
             2,
             "a SYS_SIGNAL waiter arm lost its gen-checked write"
         );
@@ -357,7 +358,11 @@ mod tests {
         // The unchecked entry point stays the legacy door; the
         // gen-checked door delegates into the same inner.
         assert!(f.contains("pubfnunblock_thread_if_generation(thread_idx:usize,generation:u64)"));
-        let door = hunk(&f, "pubfnunblock_thread_if_generation(", "fnunblock_thread_inner(");
+        let door = hunk(
+            &f,
+            "pubfnunblock_thread_if_generation(",
+            "fnunblock_thread_inner(",
+        );
         assert!(
             door.contains("unblock_thread_inner(thread_idx,Some(generation))"),
             "the gen door lost its delegation"
@@ -419,7 +424,9 @@ mod tests {
         let sched = flat(&read_anchor(SCHED_RS));
         // The IPC-timeout collect tuple carries (idx, blocked_on, seq).
         assert!(
-            sched.contains("ipc_timeouts[*ipc_timeout_count]=(thread_idx,marked_blocked_on,marked_block_seq);"),
+            sched.contains(
+                "ipc_timeouts[*ipc_timeout_count]=(thread_idx,marked_blocked_on,marked_block_seq);"
+            ),
             "the ipc timeout tuple lost the wait-instance capture"
         );
         // The deferred purge entry carries (idx, expected, seq).
@@ -540,10 +547,7 @@ mod tests {
         let notif_id = space
             .test_create_notification(root, 11)
             .expect("create notification");
-        space
-            .notification_mut(notif_id)
-            .expect("notif")
-            .wait(0);
+        space.notification_mut(notif_id).expect("notif").wait(0);
         let mut cap = space.test_slot_cap(root, 11).expect("notification cap");
         cap.badge = 0xB;
         match space.signal_notification_deliver(&cap) {
@@ -708,9 +712,15 @@ mod tests {
         for (path, needle) in [
             ("kernel/tests/r01a-host/src/r20_f20_7.rs", "QueueWaiter"),
             ("kernel/tests/r01a-host/src/r_ipc_fase0.rs", "QueueWaiter"),
-            ("kernel/tests/r01a-host/src/r_rev_ipc_fase0.rs", "QueueWaiter"),
+            (
+                "kernel/tests/r01a-host/src/r_rev_ipc_fase0.rs",
+                "QueueWaiter",
+            ),
             ("kernel/tests/r01a-host/src/r_ipc_fase4.rs", "generation"),
-            ("kernel/tests/r01a-host/src/r_corr_ipc_fase4.rs", "generation"),
+            (
+                "kernel/tests/r01a-host/src/r_corr_ipc_fase4.rs",
+                "generation",
+            ),
         ] {
             let src = read_anchor(path);
             assert!(

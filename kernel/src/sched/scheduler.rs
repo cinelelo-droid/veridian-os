@@ -642,9 +642,7 @@ pub fn r01c2_note_notification_signal(waiter: Option<(usize, u64)>) {
         idx == R01C2_RX_TCB.load(Ordering::Acquire)
             && THREADS
                 .get(idx)
-                .and_then(|slot| {
-                    slot.lock().as_ref().map(|entry| entry.tcb.generation)
-                })
+                .and_then(|slot| slot.lock().as_ref().map(|entry| entry.tcb.generation))
                 == Some(generation)
     });
     if accepted {
