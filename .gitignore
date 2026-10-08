@@ -2487,7 +2487,31 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/rev-w25-process-madvise/**/*.txt
 # rev-w25-process-madvise sidecar rides kernel/logs/solo-integration/
 !kernel/logs/solo-integration/rev-w25-process-madvise.cmd.txt
+# kernel/logs/rev-w25-epoll-pwait2/ are the rev lane's gate
+# evidence (scope audit, recounts, host re-probe, elf
+# re-measure, paired-suite tails): .log/.txt/.strace/.c files
+# kept under kernel/logs/rev-w25-epoll-pwait2/.
+!kernel/logs/rev-w25-epoll-pwait2/**/*
+# rev-w25-epoll-pwait2 sidecar rides kernel/logs/solo-integration/
+!kernel/logs/solo-integration/rev-w25-epoll-pwait2.cmd.txt
+# rev-w25-mempolicy-home lane evidence dir (the hostile
+# review's remeasure/reprobe/suite files) lives under
+# kernel/logs/rev-w25-mempolicy-home/.
+!kernel/logs/rev-w25-mempolicy-home/**/*.log
+!kernel/logs/rev-w25-mempolicy-home/**/*.txt
+# rev-w25-mempolicy-home sidecar rides kernel/logs/
+# solo-integration/ (not the lane's own dir).
+!kernel/logs/solo-integration/rev-w25-mempolicy-home.cmd.txt
 
+# corr-w25-fspick evidence dir (corr-probe source/log/strace +
+# elf-reverify + paired suite tails) --
+# kernel/logs/corr-w25-fspick/.
+!kernel/logs/corr-w25-fspick/**/*.log
+!kernel/logs/corr-w25-fspick/**/*.txt
+!kernel/logs/corr-w25-fspick/**/*.c
+!kernel/logs/corr-w25-fspick/**/*.strace
+# corr-w25-fspick sidecar rides kernel/logs/solo-integration/
+!kernel/logs/solo-integration/corr-w25-fspick.cmd.txt
 # kernel/logs/corr-w25-process-madvise/ are this lane's
 # paired-suite gate logs: .log/.txt kept under
 # kernel/logs/corr-w25-process-madvise/.

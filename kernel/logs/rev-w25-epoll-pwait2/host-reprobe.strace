@@ -1,0 +1,70 @@
+9943  clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x783135440a10) = 9944
+9943  wait4(9944,  <unfinished ...>
+9944  epoll_ctl(3, EPOLL_CTL_ADD, 4, {events=EPOLLIN, data={u32=4, u64=4}}) = 0
+9944  epoll_ctl(3, EPOLL_CTL_ADD, 6, {events=EPOLLIN, data={u32=6, u64=6}}) = 0
+9944  epoll_ctl(3, EPOLL_CTL_ADD, 7, {events=EPOLLIN, data={u32=7, u64=7}}) = 0
+9944  epoll_wait(3, [{events=EPOLLIN, data={u32=4, u64=4}}, {events=EPOLLIN, data={u32=6, u64=6}}], 4, 1500) = 2
+9944  epoll_pwait2(3, [{events=EPOLLIN, data={u32=4, u64=4}}, {events=EPOLLIN, data={u32=6, u64=6}}], 4, {tv_sec=1, tv_nsec=0}, NULL, 8) = 2
+9944  epoll_pwait2(3, [{events=EPOLLIN, data={u32=4, u64=4}}, {events=EPOLLIN, data={u32=6, u64=6}}], 4, NULL, NULL, 8) = 2
+9944  timerfd_settime(7, 0, {it_interval={tv_sec=0, tv_nsec=0}, it_value={tv_sec=0, tv_nsec=80000000}}, NULL) = 0
+9944  epoll_pwait2(3, [{events=EPOLLIN, data={u32=7, u64=7}}], 4, {tv_sec=4, tv_nsec=0}, NULL, 8) = 1
+9944  epoll_pwait2(3, 0x7ffe8ba5cb20, 4, 0x7ffe8ba5ca70, NULL, 8) = -1 EINVAL (Invalid argument)
+9944  epoll_pwait2(3, 0x7ffe8ba5cb20, 4, 0x7ffe8ba5ca70, NULL, 8) = -1 EINVAL (Invalid argument)
+9944  epoll_pwait2(3, 0x7ffe8ba5cb20, 4, 0x7ffe8ba5ca70, NULL, 8) = -1 EINVAL (Invalid argument)
+9944  epoll_pwait2(3, 0x7ffe8ba5cb20, 4, 0x7ffe8ba5ca60, 0x7ffe8ba5cb90, 0) = -1 EINVAL (Invalid argument)
+9944  epoll_pwait2(3, 0x7ffe8ba5cb20, 4, 0x7ffe8ba5ca60, 0x7ffe8ba5cb90, 4) = -1 EINVAL (Invalid argument)
+9944  epoll_pwait2(3, 0x7ffe8ba5cb20, 4, 0x7ffe8ba5ca60, 0x7ffe8ba5cb90, 7) = -1 EINVAL (Invalid argument)
+9944  epoll_pwait2(3, 0x7ffe8ba5cb20, 4, 0x7ffe8ba5ca60, 0x7ffe8ba5cb90, 9) = -1 EINVAL (Invalid argument)
+9944  epoll_pwait2(3, 0x7ffe8ba5cb20, 4, 0x7ffe8ba5ca60, 0x7ffe8ba5cb90, 16) = -1 EINVAL (Invalid argument)
+9944  epoll_pwait2(3, 0x7ffe8ba5cb20, 4, 0x7ffe8ba5ca60, 0x7ffe8ba5cb90, 128) = -1 EINVAL (Invalid argument)
+9944  epoll_pwait2(3, [], 4, {tv_sec=0, tv_nsec=1000000}, [USR1], 8) = 0
+9944  epoll_pwait2(3, [], 4, {tv_sec=0, tv_nsec=1000000}, NULL, 999) = 0
+9944  epoll_pwait2(3, 0x7ffe8ba5cb20, 4, 0x7ffe8ba5ca60, 0x7ffe8ba5cb90, 0) = -1 EINVAL (Invalid argument)
+9944  epoll_pwait2(3, 0x7ffe8ba5cb20, 4, 0x7ffe8ba5ca60, 0x7ffe8ba5cb90, 1) = -1 EINVAL (Invalid argument)
+9944  epoll_pwait2(3, 0x7ffe8ba5cb20, 4, 0x7ffe8ba5ca60, 0x7ffe8ba5cb90, 2) = -1 EINVAL (Invalid argument)
+9944  epoll_pwait2(3, 0x7ffe8ba5cb20, 4, 0x7ffe8ba5ca60, 0x7ffe8ba5cb90, 3) = -1 EINVAL (Invalid argument)
+9944  epoll_pwait2(3, 0x7ffe8ba5cb20, 4, 0x7ffe8ba5ca60, 0x7ffe8ba5cb90, 4) = -1 EINVAL (Invalid argument)
+9944  epoll_pwait2(3, 0x7ffe8ba5cb20, 4, 0x7ffe8ba5ca60, 0x7ffe8ba5cb90, 5) = -1 EINVAL (Invalid argument)
+9944  epoll_pwait2(3, 0x7ffe8ba5cb20, 4, 0x7ffe8ba5ca60, 0x7ffe8ba5cb90, 6) = -1 EINVAL (Invalid argument)
+9944  epoll_pwait2(3, 0x7ffe8ba5cb20, 4, 0x7ffe8ba5ca60, 0x7ffe8ba5cb90, 7) = -1 EINVAL (Invalid argument)
+9944  epoll_pwait2(3, [], 4, {tv_sec=0, tv_nsec=1000000}, [USR1], 8) = 0
+9944  epoll_pwait2(3, 0x7ffe8ba5cb20, 4, 0x7ffe8ba5ca60, 0x7ffe8ba5cb90, 9) = -1 EINVAL (Invalid argument)
+9944  epoll_pwait2(3, 0x7ffe8ba5cb20, 4, 0x7ffe8ba5ca60, 0x7ffe8ba5cb90, 10) = -1 EINVAL (Invalid argument)
+9944  epoll_pwait2(3, 0x7ffe8ba5cb20, 4, 0x7ffe8ba5ca60, 0x7ffe8ba5cb90, 11) = -1 EINVAL (Invalid argument)
+9944  epoll_pwait2(3, 0x7ffe8ba5cb20, 4, 0x7ffe8ba5ca60, 0x7ffe8ba5cb90, 12) = -1 EINVAL (Invalid argument)
+9944  epoll_pwait2(3, 0x7ffe8ba5cb20, 4, 0x7ffe8ba5ca60, 0x7ffe8ba5cb90, 13) = -1 EINVAL (Invalid argument)
+9944  epoll_pwait2(3, 0x7ffe8ba5cb20, 4, 0x7ffe8ba5ca60, 0x7ffe8ba5cb90, 14) = -1 EINVAL (Invalid argument)
+9944  epoll_pwait2(3, 0x7ffe8ba5cb20, 4, 0x7ffe8ba5ca60, 0x7ffe8ba5cb90, 15) = -1 EINVAL (Invalid argument)
+9944  epoll_pwait2(3, 0x7ffe8ba5cb20, 4, 0x7ffe8ba5ca60, 0x7ffe8ba5cb90, 16) = -1 EINVAL (Invalid argument)
+9944  epoll_pwait2(3, 0x7ffe8ba5cb20, 4, 0x7ffe8ba5ca60, 0x7ffe8ba5cb90, 17) = -1 EINVAL (Invalid argument)
+9944  epoll_pwait2(3, 0x7ffe8ba5cb20, 0, 0x7ffe8ba5ca60, NULL, 8) = -1 EINVAL (Invalid argument)
+9944  epoll_pwait2(3, 0x7ffe8ba5cb20, -1, 0x7ffe8ba5ca60, NULL, 8) = -1 EINVAL (Invalid argument)
+9944  epoll_pwait2(3, 0xdeadbee0, 4, 0x7ffe8ba5ca60, NULL, 8) = -1 EFAULT (Bad address)
+9944  epoll_pwait2(3, 0x7ffe8ba5cb20, 4, 0xdeadbee0, NULL, 8) = -1 EFAULT (Bad address)
+9944  epoll_pwait2(3, 0x7ffe8ba5cb20, 4, 0x7ffe8ba5ca60, 0xdeadbee0, 8) = -1 EFAULT (Bad address)
+9944  epoll_pwait2(3, [], 4, {tv_sec=0, tv_nsec=1000000}, NULL, 8) = 0
+9944  epoll_pwait2(8, 0x7ffe8ba5cb20, 4, 0x7ffe8ba5ca60, NULL, 8) = -1 EBADF (Bad file descriptor)
+9944  epoll_pwait2(-1, 0x7ffe8ba5cb20, 4, 0x7ffe8ba5ca60, NULL, 8) = -1 EBADF (Bad file descriptor)
+9944  epoll_pwait2(99999, 0x7ffe8ba5cb20, 4, 0x7ffe8ba5ca60, NULL, 8) = -1 EBADF (Bad file descriptor)
+9944  epoll_pwait2(8, 0x7ffe8ba5cb20, 4, 0x7ffe8ba5ca70, NULL, 8) = -1 EINVAL (Invalid argument)
+9944  epoll_pwait2(4, 0x7ffe8ba5cb20, 4, 0x7ffe8ba5ca60, NULL, 8) = -1 EINVAL (Invalid argument)
+9944  clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x72ab7df42a10) = 2
+9944  epoll_pwait2(3,  <unfinished ...>
+9945  kill(1, SIGUSR1)                  = 0
+9945  +++ exited with 0 +++
+9944  <... epoll_pwait2 resumed>[], 4, {tv_sec=0, tv_nsec=300000000}, [USR1 CHLD], 8) = 0
+9944  --- SIGUSR1 {si_signo=SIGUSR1, si_code=SI_USER, si_pid=2, si_uid=0} ---
+9944  --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=2, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+9944  wait4(2, NULL, 0, NULL)           = 2
+9944  clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x72ab7df42a10) = 3
+9944  epoll_pwait2(3,  <unfinished ...>
+9946  kill(1, SIGUSR1)                  = 0
+9946  +++ exited with 0 +++
+9944  <... epoll_pwait2 resumed>0x7ffe8ba5cb20, 4, 0x7ffe8ba5ca60, NULL, 8) = -1 EINTR (Interrupted system call)
+9944  --- SIGUSR1 {si_signo=SIGUSR1, si_code=SI_USER, si_pid=3, si_uid=0} ---
+9944  --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=3, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+9944  wait4(3, NULL, 0, NULL)           = 3
+9944  +++ exited with 0 +++
+9943  <... wait4 resumed>[{WIFEXITED(s) && WEXITSTATUS(s) == 0}], 0, NULL) = 9944
+9943  --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=9944, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+9943  +++ exited with 0 +++

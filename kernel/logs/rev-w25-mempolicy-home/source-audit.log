@@ -1,0 +1,99 @@
+SOURCE AUDIT (rev-w25-mempolicy-home) -- every number
+re-derived on this box, nothing trusted from the lane.
+
+MERGE IDENTITY + WINDOW
+  e1adbd4d9 merge commit; parents 580f72c15 (integration) +
+  0e079cb97 (lane tip); merge-base 580f72c15; tree of merged
+  tip == tree of lane tip (clean graft).
+  Merge-side file set == lane window, 18 files, +118997/-1:
+    .gitignore, TRACK-U-NATIVE-USERLAND.md,
+    docs/tracku/W25_MEMPOLICY_HOME.md, init/src/loader.rs,
+    kernel/logs/solo-integration/w25-mempolicy-home.cmd.txt,
+    kernel/logs/w25-mempolicy-home/{carrier-release.
+    host-smp1-m768.cmd.txt,carrier-release.host-smp1-m768.log,
+    dry-run.out,dry-run.strace,elf-measure.txt,host-probe.log,
+    paired-suite-head.log}, kernel/tests/r01a-host/src/lib.rs,
+    kernel/tests/r01a-host/src/r_w25_mempolicy_home.rs,
+    tools/linux-guest/pack-w25-mempolicy-home-initramfs.sh,
+    tools/linux-guest/src/w25-mempolicy-home-init.c,
+    tools/linux-guest/src/w25-mempolicy-home-uart.h,
+    vmm_smoke/src/linux_leg.rs.
+  ZERO kernel/src/shared/libveridian/init-src bytes outside
+  the loader clause comment graft.
+
+CARRIER LOG (re-derived on committed bytes)
+  116,924 lines; sha256
+  143d0a4e038ddcced4ae4aaa0e03404d468b5e66a64b088fb3a4542454bbc39d
+  == carrier cmd.txt iter1_log_sha256; exit_status=0;
+  marker_misses=0; terminal marker observed; smp 1 / m768 /
+  cpu host / nested-VMX-KVM; `features=` line is the runner's
+  fixed kernel-feature string (sibling convention -- not
+  VMM_SMOKE_FEATURES; the invocation's env var carries it).
+  All 37 `w25hn <stage>` marks singleton + ok=1 (uniq count
+  1 each over the wire); zero `w25hn fail`, zero ok=0.
+  w25xz hush lines x3 (:30162/:31077/:31849) BEFORE first
+  mark :32907 -- uncounted (no `w25hn ` prefix).
+  `w25hn done:` :116916 strictly after `w25pw done:` :116915
+  (w25pw is the immediate predecessor census); teardown
+  `[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT` :116924.
+
+FIELD DECODES (wire, ENOSYS family -- Alpine has no
+CONFIG_NUMA): every measured door rc=-38; s= fields: dfl
+s=-38,-38; loc/ilv/prf/pmy s=-38,0; hol s=0,-76 (munmap ok,
+two mbind -38s); mix s=-38,-38; prc s=-38,0; pmyr pol=-1
+(rc=-38 leaves the -1 init); ini pid=1 ppid=0. cnt ledger
+hn=32 mb=11 mm=10 gp=1 sp=2 == init.c tallied-door call-site
+recount (hn 32 / mb 11 / mm 10 / gp 1 / sp 2) == dry-run
+strace on the persona pid (32 syscall_0x1c2 + 11 mbind + 10
+mmap + 1 get_mempolicy + 2 set_mempolicy; the strace's
+surplus mmap/munmap rows are the unshare parent pid).
+
+EMIT-AFTER-CHECK + FAIL NON-ALIASING: line-by-line read of
+init.c -- every `rc = w25hn_hn/mb/mm/gp/sp(...)` precedes its
+`w25hn_mark_rc*` emit; ok computed inside mark_rc before the
+line flush; parks on mismatch. `w25hn fail <s>` keeps `fail`
+between prefix and stage; the arm's stage scan
+(`rest.starts_with(name) && rest[name.len()]==' '`) cannot
+alias `fail`, and stage "arm" never aliases the `arm` fn name
+(the arm reads the mark's stage field, not code). The `all`
+presence line matches stage `all` once -- the arm checks only
+rest's leading token.
+
+CENSUS MACHINERY (vmm_smoke/src/linux_leg.rs):
+  `static W25HN_CTRS: [AtomicU8; 42]` :15535 (37 stage slots
+  + 5 ledger fields; hn=32<256) + `#[unsafe(link_section=
+  ".data")] static W25HN_STAGES_B: [u8; 148]` :15537 packed
+  37-name blob in wire order + ONE `fn w25hn_arm` :15541
+  bare-called at BOTH uart sites (:22044 after w25pw_arm
+  :22043 THR-line; :29453 tail-flush) + `w25qc_dec_field`
+  reuse (no w25hn_dec_field twin) + loop-driven
+  `w25hn done:` print :33851 strictly after `w25pw done:`
+  :33822 (and w25ft's earlier block). Census == wire per
+  stage; done-line ledger == cnt mark fields.
+
+NOVELTY: `set_mempolicy_home_node`/`home_node`/`nr 450`/
+`0x1c2` ZERO hits at merge base 580f72c15 across
+tools/vmm_smoke/kernel/tests/shared/libveridian/kernel/src/
+docs/tracku (one unrelated `+0x1c2` kallsyms offset string);
+FIRST dedicated nr-450 surface claim holds.
+
+CONFLICT RESIDUE: zero `^<<<<<<<|^=======$|^>>>>>>>|^\|\|\|\|\|\|\|`
+on lane-authored surfaces; the carrier log's `|||||||` runs are
+guest-UART kallsyms-dump noise (sibling precedent).
+
+AMBIENT CENSUS DISCLOSURE: every foreign w25 census done line
+reads all-zero on this wire (their personas were not booted)
+EXCEPT ambient nonzeros on `w25rtc done:` (idx=21 drd=19
+dwr=2 uip=4 bcd=11 sts=4 -- RTC device boot traffic) and
+`w25mf done:` (u64::MAX = -1 sentinel fields, honest not-run
+sentinels); non-w25 ambient lines (w13/w14/w15/w17/w18/w20/
+w21/w22/w23/w24) carry their own machinery counters. None
+pollute the w25hn census (per-line `w25hn ` prefix + leading-
+token match).
+
+DENIAL RESIDUE: the F-BOOT-1 denial is recorded verbatim in
+host-probe.log + sidecar (776/2326 pre-owned panic at
+bootloader/src/main.rs:132, pre-heal base 7219eae5b); NO
+denial log committed (file set carries only the landed
+carrier log); all landed surfaces read post-heal LANDED --
+the denial record is fully superseded by committed proof.

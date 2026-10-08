@@ -32,24 +32,36 @@ DISCLOSURES:
       makes init pid 4 and the ini mark reads ok=0). The
       parked ns-init ignores SIGTERM; harness SIGKILLs it
       after the wire completes.
-  (5) FENCE: FEATURED union re-measure on the merged tip
-      (verbatim RUSTFLAGS recipe, kernel/logs/
-      w25-fspick/elf-measure.txt):
+  (5) FENCE: FEATURED union re-measure per tree -- the
+      grafted sha below was originally recorded "on the
+      merged tip" but is the LANE TIP's build (heal
+      corr-w25-fspick, F-W25PI-REV-1; verbatim RUSTFLAGS
+      recipe, kernel/logs/w25-fspick/elf-measure.txt):
         BASELINE (pre-graft, stash-verified): 193 PT_LOAD
           (163+18+12) = demand 212 sha256
           b2c17f4f4f5b1325979424a5a42c8b1a95ecffbdd566c9f55dce40ebc94cbf04
-        GRAFTED: 193 PT_LOAD (163+18+12) = demand 212
-          sha256
+          -- reproduces byte-exact at the merge base
+          0739b3ed7
+        GRAFTED (lane tip 91aa2920b): 193 PT_LOAD
+          (163+18+12) = demand 212 sha256
           76401d0ab9eadaf20d37649086225a2ee74a3f84aa0343ea3da37696f0f66d12
-          -- DELTA ZERO pages: the w25pi_arm prefix-scan fn
-          + the two bare call sites + the loop-driven done
-          print fit inside LOAD1's 163rd page (0xa3000
-          unchanged); LOAD2 0x111b0->0x111c8 (+24B
-          .rodata literals) and LOAD3 0xb428->0xb4f8 (+208B:
-          135B .data stage blob + 78B [AtomicU16;39] .bss
-          counters) stay in-page; demand 212 -> 212 sits
-          inside the armed 3840..4096 = 256-slot band with
-          +44 headroom; `limit: 4096` untouched.
+        GRAFTED (merged tip 44a513b88, w25mv graft
+          present): 193 PT_LOAD (163+18+12) = demand 212
+          sha256
+          1b24dde5b3191d28623f429100083796e1406b52f26783e12d09ea20c66467db
+          -- DELTA ZERO pages on every measured tree: the
+          w25pi_arm prefix-scan fn + the two bare call
+          sites + the loop-driven done print fit inside
+          LOAD1's 163rd page (0xa3000 unchanged); lane-tip
+          LOAD2 0x111b0->0x111c8 (+24B .rodata literals)
+          and LOAD3 0xb428->0xb4f8 (+208B: 135B .data stage
+          blob + 78B [AtomicU16;39] .bss counters); merged
+          tip LOAD2 0x111d8 / LOAD3 0xb5c0 (the w25mv
+          graft rides the same pages); demand 212 -> 212
+          sits inside the armed 3840..4096 = 256-slot band
+          with +44 headroom on every tree; `limit: 4096`
+          untouched. Per-tree shas re-verified byte-exact
+          in kernel/logs/corr-w25-fspick/elf-reverify.txt.
   This file is the lane's own sidecar: the exact runner
   invocation, persona/carrier identities, gate tails,
   and the paired-suite comm classification.

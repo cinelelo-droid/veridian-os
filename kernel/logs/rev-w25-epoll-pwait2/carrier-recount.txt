@@ -1,0 +1,70 @@
+rev-w25-epoll-pwait2 carrier recount -- every needle
+re-derived at its own line number in
+kernel/logs/w25-epoll-pwait2/carrier-release.host-smp1-m768.log
+on this box (wc -l + sha256sum + per-mark grep -n).
+
+LOG SIZE/SHA:
+  lines: 103805
+  sha256: 8e7455ed8382105adb4bfd990f4e458d2907c655fa37cbf70216166ab9a122cc
+  == `iter1_log_sha256` recorded in
+  kernel/logs/w25-epoll-pwait2/carrier-release.host-smp1-m768.cmd.txt
+  byte-exact.
+
+STAGE MARKS (grep -n "w25pw <stage> ", first hit each; every
+mark a singleton -- count==1 for all 21):
+   32908  w25pw ini pid=1 ppid=0 ok=1
+   33789  w25pw ins rc=0 ok=1
+   34671  w25pw epc rc=3 ok=1
+   35729  w25pw pip rc=0 r=4 w=5 ok=1
+   36610  w25pw efd rc=6 ok=1
+   37492  w25pw tfd rc=7 ok=1
+   38638  w25pw add rc=0 rc2=0 rc3=0 ok=1
+   39850  w25pw par n1=2 n2=2 pr=1 ef=1 ok=1
+   40731  w25pw nil rc=2 ok=1
+   42473  w25pw twf rc=1 ev=00000001 el=2488 exp=1 ok=1
+   43696  w25pw ns1 rc=0 el_ns=38469928 ok=1
+   44732  w25pw tmo rc=0 el=68 ok=1
+   45966  w25pw eiv n1=-22 n2=-22 s1=-22 ok=1
+   47739  w25pw ssz s0=-22 s4=-22 s7=-22 s9=-22 s16=-22 s128=-22 ok=1
+   48819  w25pw mxz m0=-22 mn=-22 ok=1
+   50096  w25pw efa ev=-14 ts=-14 ms=-14 ok=1
+   51863  w25pw msk rc=0 el=355 hit=1 sig=10 sno=10 code=0 ok=1
+   52968  w25pw ein rc=-4 hit=2 ok=1
+   53827  w25pw cls u=5 ok=1
+   55281  w25pw cnt pw=22 ew=1 ct=3 tm=1 fr=2 kl=2 dl=2
+          ^^ LEDGER-ONLY MARK: carries NO `ok=` field (the
+          20 siblings all carry ok=1; cnt does not).
+   58563  w25pw all ini=1 ins=1 epc=1 pip=1 efd=1 tfd=1 add=1
+          par=1 nil=1 twf=1 ns1=1 tmo=1 eiv=1 ssz=1 mxz=1 efa=1
+          msk=1 ein=1 cls=1 ok=1
+
+FAIL/TEARDOWN:
+  `w25pw fail` occurrences: 0. `ok=0` occurrences: 0.
+  103794  [vmm_smoke] w25sb done: ... (predecessor)
+  103796  [vmm_smoke] w25pw done: ini=1 ... all=1 pw=22 ew=1
+          ct=3 tm=1 fr=2 kl=2 dl=2
+          (strictly after w25sb done:, stage fields all 1,
+          ledger echo identical to cnt)
+  103805  [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+          (terminal line of the 103,805-line log)
+
+FIELD DECODES vs the persona's own grammar:
+  raw -errno returns (nostdlib persona prints negative errno
+  verbatim): -22 = -EINVAL, -14 = -EFAULT, -4 = -EINTR.
+  par n1=2 n2=2 pr=1 ef=1 -- epoll_wait/epoll_pwait2 parity on
+    the same ready set, pr/ef the pipe/eventfd hit flags.
+  twf rc=1 ev=00000001 exp=1 -- timerfd EPOLLIN, one expiry.
+  ns1 rc=0 el_ns=38469928 -- nsec-granularity wait timed out.
+  eiv n1=-22 n2=-22 s1=-22 -- {0,1e9},{0,-1},{-1,0} -EINVAL.
+  ssz s0/s4/s7/s9/s16/s128=-22 -- sigsetsize gate; only
+    sizeof(sigset_t)=8 proceeds (proceed call unprinted, the
+    ledger still counts it).
+  mxz m0=-22 mn=-22 -- maxevents grammar.
+  efa ev=-14 ts=-14 ms=-14 -- EFAULT on bogus events/timespec/
+    sigmask pointers (the ready set forces the copy).
+  msk rc=0 el=355 hit=1 sig=10 sno=10 code=0 -- masked wait
+    elapses the full window; SIGUSR1 pending-delivered on
+    restore with SI_USER provenance.
+  ein rc=-4 hit=2 -- unmasked wait cut by -EINTR (second
+    handler delivery, dl=2 total).
+  cls u=5 -- five closes, no residual marks.

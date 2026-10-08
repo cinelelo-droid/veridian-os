@@ -2924,17 +2924,25 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
                 0xa3000, LOAD2 +0x10, LOAD3 +0xc0); band 3840..4096 covers
                 fence-exact -- the armed literals stay frozen, untouched */
              /* Re-aim (w25-fspick, FEATURED re-measure): this lane's census graft
-                re-measured on the merged tip -- BASELINE pre-graft sha256
-                b2c17f4f4f5b1325979424a5a42c8b1a95ecffbdd566c9f55dce40ebc94cbf04 (193
-                PT_LOAD 163+18+12, demand 212), GRAFTED sha256
-                76401d0ab9eadaf20d37649086225a2ee74a3f84aa0343ea3da37696f0f66d12 (193
-                PT_LOAD 163+18+12, demand 212) -- the w25pi_arm fn + call sites +
-                done print code fit inside LOAD1's 163rd page (0xa3000
-                unchanged); LOAD2 +24B (0x111b0->0x111c8, the "w25pi "/"w25pi
-                done:" literals) and LOAD3 +208B (0xb428->0xb4f8: the 135B .data
-                stage blob + 78B [AtomicU16;39] .bss ledger) stay in-page; band
-                3840..4096 covering with +44 headroom; armed limit untouched
-                (kernel/logs/w25-fspick/elf-measure.txt) */
+                union ELF measured per-tree (heal corr-w25-fspick, F-W25PI-REV-1:
+                the grafted sha was recorded "on the merged tip" but it is the
+                LANE TIP's build) -- BASELINE pre-graft sha256
+                b2c17f4f4f5b1325979424a5a42c8b1a95ecffbdd566c9f55dce40ebc94cbf04 at
+                the merge base 0739b3ed7 (193 PT_LOAD 163+18+12, demand 212);
+                GRAFTED sha256
+                76401d0ab9eadaf20d37649086225a2ee74a3f84aa0343ea3da37696f0f66d12 on
+                the LANE TIP 91aa2920b (193 PT_LOAD 163+18+12, demand 212 -- the
+                w25pi_arm fn + call sites + done print code fit inside LOAD1's
+                163rd page, 0xa3000 unchanged; LOAD2 +24B 0x111b0->0x111c8, the
+                "w25pi "/"w25pi done:" literals, and LOAD3 +208B 0xb428->0xb4f8:
+                the 135B .data stage blob + 78B [AtomicU16;39] .bss ledger, stay
+                in-page); the merged tip 44a513b88 (w25mv graft present) builds
+                sha256 1b24dde5b3191d28623f429100083796e1406b52f26783e12d09ea20c66467db
+                -- same 193 PT_LOAD 163+18+12 demand 212 (LOAD1 0xa3000, LOAD2
+                0x111d8, LOAD3 0xb5c0 -- re-verified byte-exact in
+                kernel/logs/corr-w25-fspick/elf-reverify.txt); band 3840..4096
+                covering every measured tree with +44 headroom; armed limit
+                untouched (kernel/logs/w25-fspick/elf-measure.txt) */
              /* Re-aim (w25-epoll-pwait2, FEATURED re-measure): the w25pw
                 compact census graft (83B .data packed stage blob +
                 [AtomicU16;28] ctrs + one w25pw_arm prefix-scan x2 sites +

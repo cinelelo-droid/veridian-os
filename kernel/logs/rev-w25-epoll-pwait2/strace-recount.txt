@@ -1,0 +1,44 @@
+rev-w25-epoll-pwait2 dry-run.strace recount --
+kernel/logs/w25-epoll-pwait2/dry-run.strace (256 lines; last line truncated mid-`pause(` -- wc -l reports 255 newline-terminated lines),
+grep -oE tallies re-run on this box.
+
+RAW CALL-SITE LINES:
+  epoll_pwait2(    x22   == ledger pw=22 (persona doors)
+  epoll_wait(      x1    == ledger ew=1
+  epoll_ctl(       x3    == ledger ct=3
+  timerfd_settime( x1    == ledger tm=1
+  fork(            x2    == ledger fr=2  (:211 fork()=2,
+                                          :228 fork()=3)
+  kill(            x2    == ledger kl=2  (the two killer
+                                          children asked for)
+  wait4(           x4 text lines = 3 LOGICAL calls:
+                   :226 wait4(2) + :240 wait4(3) -- the
+                     persona's two reaps (dl-side),
+                   envelope wait4(10191): :120 unfinished -> :251 resumed (= ? ERESTARTSYS, restarted) -> :255 re-issued unfinished
+                     <resumed> -- ONE envelope wait on the
+                     unshare'd userns init, rendered as two
+                     strace lines.
+                   The sidecar's "2 wait4" is persona-scoped
+                   (persona doors only); the envelope
+                   clone(:119) + wait4(10191) :120 unfinished -> :251 resumed ERESTARTSYS -> :255 re-issued unfinished (file truncated :256)
+                   is unshare harness, not a persona door --
+                   disclosed here because the itemization
+                   reads as a strace total.
+  clone(           x1    :119 -- the unshare --fork envelope
+                           child, not the persona.
+  clock_gettime(   x8    -- the persona's el/el_ns timing
+                           reads (not a counted door).
+  nanosleep(       x2    -- the two killer children's sleeps.
+  epoll_pwait2 text hits incl. `resumed`/`unfinished`
+                   context: 24 total == sidecar's "24 grep
+                   hits incl. resumed/unfinished".
+
+PERSONA DOOR-ORDER (first occurrences): the strace sequence
+par(n=2)->nil->twf->ns1->tmo->eiv x3->ssz x7->mxz x2->efa x3
+->msk->ein == 22 epoll_pwait2 calls, call-for-call vs the
+init.c n_pw++ sites (17 source sites; the ssz loop iterates
+6 + one proceed call + 14 singles).
+
+LEDGER CLOSURE: pw=22 ew=1 ct=3 tm=1 fr=2 kl=2 dl=2 == the
+`w25pw cnt` mark (:55281) and the `w25pw done:` echo
+(:103796) byte-identical.
