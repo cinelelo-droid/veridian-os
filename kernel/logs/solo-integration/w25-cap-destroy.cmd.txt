@@ -32,8 +32,63 @@ EVIDENCE: kernel/logs/w25-cap-destroy/
   - abi-freeze.txt -- `bash tools/check-abi-freeze.sh`
   - rustfmt.txt -- rustfmt receipts on authored files
 
-GATES:
-  [PENDING -- verbatim tails appended after the runs]
+GATES (verbatim tails -- evidence in kernel/logs/w25-cap-destroy/):
+
+1) cargo check -p veridian-kernel .................. CHECK EXIT: 0
+   (565 pre-existing warnings; zero errors)
+
+2) Paired r01a-host suite (isolated CARGO_TARGET_DIRs, RUST_MIN_STACK=16777216,
+   run from /tmp per lane convention):
+     base 698d7e72f (detached worktree):
+       test result: FAILED. 12468 passed; 1022 failed; 19 ignored
+       (BASE EXIT: 101 -- the suite's ambient expected-red wall)
+     head (lane tip):
+       test result: FAILED. 12428 passed; 1073 failed; 19 ignored
+       (HEAD EXIT: 101)
+     comm-base-only.txt: 0 lines (zero healed-verification claims)
+     comm-head-only.txt: 51 lines -- ALL sibling lanes'
+       scope pins (scope_zero_production_bytes /
+       scope_zero_frozen_bytes / *_scope_declared_surfaces /
+       *_scope_record_surfaces_only / zero_unowned_production_bytes /
+       bookkeeping) tripping on this lane's committed production
+       footprint (kernel/src/cap/space.rs + lib.rs admits + TRACK-U
+       row + .gitignore negations). This is the sanctioned ambient
+       red wall for a kernel/src-granted fix lane: the sibling pins
+       assert a frozen production surface that this class is
+       permitted to move. Zero real regressions.
+     Own pins: 11/11 green at head (fix_phase1_guards_present,
+       fix_boundary_parity_with_reaches,
+       fix_foreign_registered_root_survives_destroy,
+       fix_stale_gen_cap_not_followed,
+       fix_dead_edge_cap_not_followed,
+       fix_registered_target_still_destroys_own_tree,
+       fix_reaches_stays_conservative, fix_findings_verbatim,
+       fix_scope_cited_functions_only, fix_declared_files_only,
+       fix_bookkeeping).
+     Mid-lane heal: the four behavioral fixtures first used
+       TEST_LOCK.lock().unwrap() and died on PoisonError in the
+       full suite (a panicking sibling poisons the shared
+       HARNESS_TEST_LOCK); switched to the r06_iommu_b1
+       convention .unwrap_or_else(|e| e.into_inner()). Green in
+       the re-run above.
+
+3) bash tools/check-abi-freeze.sh .................. ABI EXIT: 0
+   PASS (bound proof @ 3553a7e24ba7) (amendment-backed drift):
+     8 drifted row(s) covered by 1 new marker(s)
+   PASS: no manifest-touching commits since latest gated
+     manifest commit 3553a7e24ba7 -- provenance walk empty
+   PASS: frozen surface identical to committed manifest
+
+4) rustfmt --edition 2021:
+   r_fix_cap_destroy.rs ............................. CLEAN (0 hunks)
+   kernel/src/cap/space.rs: the lane hunk (:14816-14859) carries
+     ZERO rustfmt drift; the 164 hunks rustfmt reports are
+     pre-existing at base and a whole-file reformat is outside
+     this lane's grant (scope pin would also flip red).
+
+5) US-ASCII: authored surfaces all-ASCII; the space.rs lane
+   diff carries 0 non-ASCII bytes (348 pre-existing non-ASCII
+   lines elsewhere in the 17k-line file, untouched).
 
 NOTE: lane-PR CI is an ambient red wall (account billing-block
 since 2026-10-08 -- "recent account payments have failed"); not

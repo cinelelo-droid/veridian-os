@@ -237,7 +237,7 @@ mod tests {
     /// target's own tree is gone.
     #[test]
     fn fix_foreign_registered_root_survives_destroy() {
-        let _g = TEST_LOCK.lock().unwrap();
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let mut space = fresh_space();
         let (root, interior) = target_tree(&mut space);
 
@@ -303,7 +303,7 @@ mod tests {
     /// traversal -- the recycled occupant survives intact.
     #[test]
     fn fix_stale_gen_cap_not_followed() {
-        let _g = TEST_LOCK.lock().unwrap();
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let mut space = fresh_space();
         let (root, interior) = target_tree(&mut space);
 
@@ -362,7 +362,7 @@ mod tests {
     /// matches -- the victim survives intact.
     #[test]
     fn fix_dead_edge_cap_not_followed() {
-        let _g = TEST_LOCK.lock().unwrap();
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let mut space = fresh_space();
         let (root, interior) = target_tree(&mut space);
 
@@ -406,7 +406,7 @@ mod tests {
     /// itself -- registering the target must not break teardown.
     #[test]
     fn fix_registered_target_still_destroys_own_tree() {
-        let _g = TEST_LOCK.lock().unwrap();
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let mut space = fresh_space();
         let (root, interior) = target_tree(&mut space);
         let handle = crate::cnode_h(&space, root);
