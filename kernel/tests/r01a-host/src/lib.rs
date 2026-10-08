@@ -11791,6 +11791,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_copy_file_range", /* Re-aim (corr-w25-copy-file-range): corr pin mod admitted sorted */
         "r_corr_w25_dns_resolve", /* Re-aim (corr-w25-dns-resolve): corr pin mod admitted sorted */
         "r_corr_w25_epoll", /* Re-aim (corr-w25-epoll): corr pin mod admitted sorted */
+        "r_corr_w25_epoll_pwait2", /* Re-aim (corr-w25-epoll-pwait2): corr pin mod admitted sorted */
         "r_corr_w25_ept_fixes", /* Re-aim (corr-w25-ept-fixes): corr pin mod admitted sorted */
         "r_corr_w25_eventfd", /* Re-aim (corr-w25-eventfd): corr pin mod admitted sorted */
         "r_corr_w25_exit_freeze", /* Re-aim (corr-w25-exit-freeze): corr pin mod admitted sorted */
@@ -11802,6 +11803,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_fileio_persist", /* Re-aim (corr-w25-fileio-persist): corr pin mod admitted sorted */
         "r_corr_w25_fifo_pipe", /* Re-aim (corr-w25-fifo-pipe): corr pin mod admitted sorted */
         "r_corr_w25_fork_exec", /* Re-aim (corr-w25-fork-exec): corr pin mod admitted sorted */
+        "r_corr_w25_fspick", /* Re-aim (corr-w25-fspick): corr pin mod admitted sorted */
         "r_corr_w25_fsync_dir", /* Re-aim (corr-w25-fsync-dir): corr pin mod admitted sorted */
         "r_corr_w25_futex", /* Re-aim (corr-w25-futex): corr pin mod admitted sorted */
         "r_corr_w25_futex_waitv", /* Re-aim (corr-w25-futex-waitv): corr pin mod admitted sorted */
@@ -13678,6 +13680,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-epoll-rev |", /* Re-aim (rev-w25-epoll): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-epoll-pwait2 |", /* Re-aim (w25-epoll-pwait2): this lane's ledger row admitted sorted */
         "| w25-epoll-pwait2-rev |", /* Re-aim (rev-w25-epoll-pwait2): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-epoll-pwait2-corr |", /* Re-aim (corr-w25-epoll-pwait2): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-ept-fixes |", /* Re-aim (w25-ept-fixes): this lane's ledger row admitted sorted */
         "| w25-ept-fixes-rev |", /* Re-aim (rev-w25-ept-fixes): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-ept-fixes |", /* Re-aim (corr-w25-ept-fixes): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -13711,6 +13714,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-fork-exec-rev |", /* Re-aim (rev-w25-fork-exec): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-fspick |", /* Re-aim (w25-fspick): this lane's ledger row admitted sorted */
         "| w25-fspick-rev |", /* Re-aim (rev-w25-fspick): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-fspick-corr |", /* Re-aim (corr-w25-fspick): corr ledger row admitted sorted (pair-adjacent to the review row) */
         "| w25-fsync-dir |", /* Re-aim (w25-fsync-dir): this lane's ledger row admitted sorted */
         "| w25-fsync-dir-rev |", /* Re-aim (rev-w25-fsync-dir): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-futex |", /* Re-aim (w25-futex): this lane's ledger row admitted sorted */
@@ -28812,6 +28816,19 @@ pub mod r_rev_w25_epoll_pwait2;
 // | w25-mempolicy-home-rev |. Decl at END.
 /* Re-aim (rev-w25-mempolicy-home): this review's END decl */
 pub mod r_rev_w25_mempolicy_home;
+
+// ==== corr-w25-fspick -- END decl ==================/* Re-aim (corr-w25-fspick): this lane's END decl */
+pub mod r_corr_w25_fspick;
+
+// corr-w25-epoll-pwait2: the corrective lane's pin mod.
+// Corr doc docs/tracku/CORR_W25_EPOLL_PWAIT2.md; sidecar
+// kernel/logs/solo-integration/corr-w25-epoll-pwait2.cmd.txt;
+// evidence kernel/logs/corr-w25-epoll-pwait2/; TRACK-U +1 row
+// | w25-epoll-pwait2-corr | (pair-adjacent after the rev row).
+// Decl at END -- every prior END-reaching reader carries
+// the successor_admits hatch.
+/* Re-aim (corr-w25-epoll-pwait2): this lane's END decl */
+pub mod r_corr_w25_epoll_pwait2;
 
 // Lane `corr-w25-mempolicy-home`: corrective leg closing the
 // two findings of `rev-w25-mempolicy-home` (report

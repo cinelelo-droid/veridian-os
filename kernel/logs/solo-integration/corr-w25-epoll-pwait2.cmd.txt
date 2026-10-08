@@ -1,0 +1,178 @@
+LANE:      corr-w25-epoll-pwait2 (corr/w25-epoll-pwait2)
+           -- the corrective lane closing the two
+           findings of the hostile review
+           rev-w25-epoll-pwait2
+           (docs/tracku/reviews/w25-epoll-pwait2.md,
+           REVISE 0C/0M/1m/1n; the review merged at
+           96630cbde and this lane branched off
+           origin/wave1/integration tip 96630cbde --
+           the review's own merge, no fuse needed).
+           The frozen defect_F_w25pw_rev{1,2}_* pins
+           in kernel/tests/r01a-host/src/
+           r_rev_w25_epoll_pwait2.rs assert the
+           corrected states; this lane's
+           record-surface fixes close the findings.
+TIMESTAMP: 2026-10-08 UTC
+RUNNER:    worktree /home/ubuntu/repos/
+           veridian-os-corr-w25-epoll-pwait2
+           (lane branched off origin/wave1/integration
+           tip 96630cbde)
+BASE:      wave1/integration @96630cbde (paired
+           worktree /tmp/corr-w25pw-base, detached)
+BRANCH:    corr/w25-epoll-pwait2 (lane
+           corr-w25-epoll-pwait2)
+PR:        base wave1/integration, title
+           `corr-w25-epoll-pwait2: heal rev findings`
+VERDICT:   both findings closed by real
+           record-surface fixes.
+
+           Closure:
+           (1) F-W25PW-REV-1 (m): the impl sidecar
+               claimed all 21 counted marks ok=1
+               while `w25pw cnt` (carrier wire
+               :55281, dry-run.out :23) is the
+               ledger line and carries no `ok=`
+               field (20 marks carry ok=1; the 21st
+               is the ledger). Fixed: every
+               overclaiming surface now records the
+               scoped claim -- the impl sidecar's
+               dry-run + CARRIER PROOF sentences,
+               the lane doc's dry-run.out bullet,
+               and host-probe.log's PERSONA DRY-RUN
+               paragraph all state 20 marks carry
+               ok=1 + the cnt ledger line carries
+               no `ok=` field. Flips
+               defect_F_w25pw_rev1_cnt_mark_ok1_
+               overclaim.
+           (2) F-W25PW-REV-2 (n): the strace
+               itemization presented `2 wait4`
+               without disclosing the unshare-
+               envelope's wait4(10191)
+               unfinished/resumed pair -- 4 `wait4(`
+               text lines, 3 logical calls. Fixed:
+               the impl sidecar + host-probe.log
+               itemizations now disclose the pair
+               (:120 unfinished -> :251 resumed
+               ERESTARTSYS -> :255 re-issued
+               unfinished, behind clone(:119))
+               alongside the persona's two reaps
+               (:226 wait4(2) + :240 wait4(3) ==
+               ledger dl=2). Flips
+               defect_F_w25pw_rev2_wait4_envelope_
+               undisclosed.
+
+FINDINGS CLOSED: 2 / 2 (two lane-fixed defect flips)
+  F-W25PW-REV-1 (m)  lane-side -- ok=1 claim scoped
+    to the 20 ok-carrying marks + the cnt ledger
+    line's no-`ok=` shape on sidecar/doc/probe-log
+  F-W25PW-REV-2 (n)  lane-side -- the wait4
+    itemization discloses the envelope pair on the
+    sidecar + probe log (4 text lines = 3 logical
+    calls)
+
+SCOPE: record surfaces only. Zero kernel/src /
+  shared / libveridian / vmm_smoke / init / pm /
+  bootloader / crates / tools bytes; the review pin
+  (r_rev_w25_epoll_pwait2.rs), the impl pin
+  (r_w25_epoll_pwait2.rs), the review doc's
+  findings, the review sidecar, and both
+  kernel/logs/{w25,rev-w25}-epoll-pwait2/ evidence
+  dirs are byte-identical. The healed surfaces are
+  the dispatch's own named set: the impl sidecar
+  (two sentences), host-probe.log (the PERSONA
+  DRY-RUN paragraph), the lane doc (the dry-run
+  evidence bullets). The loader clause-comment
+  grant went unneeded -- no finding touches
+  init/src/loader.rs. The TRACKER delta is the pure
+  END append of `| w25-epoll-pwait2-corr |`;
+  lib.rs and .gitignore deltas are add-only. The
+  corr record surfaces (corr doc, corr pin, this
+  sidecar, the gate logs under
+  kernel/logs/corr-w25-epoll-pwait2/, the
+  append-only review addendum) carry the rest. No
+  carrier re-run is owed: the findings are record
+  misstatements, and the corrected text describes
+  the committed wire verbatim.
+
+EXPECTED-RED (integrator-owned, not chased):
+  * head-relative self-purity pins on prior lanes
+    reading this lane's committed bytes inside
+    their frozen scopes (corr_scope_* /
+    zero_production_bytes /
+    lane_scope_is_evidence_only / bookkeeping
+    classes) -- a prior lane's frozen scope cannot
+    name a successor lane's files; the new
+    docs/TRACK-U/lib.rs/kernel-tests entries trip
+    them by construction. Named in the paired
+    attribution under kernel/logs/
+    corr-w25-epoll-pwait2/.
+
+GATES (verbatim tails):
+
+  $ cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-corr-w25-epoll-pwait2 \
+      cargo test --manifest-path /home/ubuntu/repos/veridian-os-corr-w25-epoll-pwait2/kernel/tests/r01a-host/Cargo.toml \
+      --lib defect_F_w25pw
+  running 2 tests
+  test r_rev_w25_epoll_pwait2::tests::defect_F_w25pw_rev2_wait4_envelope_undisclosed ... ok
+  test r_rev_w25_epoll_pwait2::tests::defect_F_w25pw_rev1_cnt_mark_ok1_overclaim ... ok
+
+  test result: ok. 2 passed; 0 failed; 0 ignored; 0
+  measured; 13716 filtered out; finished in 0.00s
+
+  $ cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-corr-w25-epoll-pwait2 \
+      cargo test --manifest-path /home/ubuntu/repos/veridian-os-corr-w25-epoll-pwait2/kernel/tests/r01a-host/Cargo.toml \
+      --lib r_corr_w25_epoll_pwait2
+  running 6 tests
+  test r_corr_w25_epoll_pwait2::tests::corr_rev1_cnt_mark_ok1_scoped ... ok
+  test r_corr_w25_epoll_pwait2::tests::corr_rev2_wait4_envelope_disclosed ... ok
+  test r_corr_w25_epoll_pwait2::tests::corr_defect_pins_verbatim ... ok
+  test r_corr_w25_epoll_pwait2::tests::corr_scope_declared_surfaces ... ok
+  test r_corr_w25_epoll_pwait2::tests::corr_scope_heal_confinement ... ok
+  test r_corr_w25_epoll_pwait2::tests::corr_bookkeeping ... ok
+
+  test result: ok. 6 passed; 0 failed; 0 ignored; 0
+  measured; 13712 filtered out; finished in 0.12s
+
+  $ cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=/tmp/corr-w25pw-base \
+      cargo test --manifest-path /tmp/corr-w25pw-base/kernel/tests/r01a-host/Cargo.toml \
+      --lib            # BASE LEG (96630cbde, detached)
+  test result: FAILED. 12601 passed; 1092 failed; 19
+  ignored; 0 measured; 0 filtered out; finished in
+  280.04s
+  (ambient red wall -- expected-red defect pins +
+  successor-scope pins corpus-wide; full log +
+  base-failed.txt under kernel/logs/
+  corr-w25-epoll-pwait2/)
+
+  $ cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-corr-w25-epoll-pwait2 \
+      cargo test --manifest-path /home/ubuntu/repos/veridian-os-corr-w25-epoll-pwait2/kernel/tests/r01a-host/Cargo.toml \
+      --lib            # HEAD LEG (recorded)
+  test result: FAILED. 12594 passed; 1105 failed; 19
+  ignored; 0 measured; 0 filtered out; finished in
+  282.43s
+  (base-only reds == exactly the two own defect pins;
+  head-only reds = 15 foreign scope/bookkeeping
+  cascades, integrator-owned; comm classified in
+  kernel/logs/corr-w25-epoll-pwait2/
+  suite-failed-diff.txt)
+
+  $ bash tools/check-abi-freeze.sh
+  PASS: all 76 manifest-touching transition(s) since
+  latest gated manifest commit 3bb2feb4a4e3 are
+  amendment-covered
+  PASS: frozen surface identical to committed
+  manifest (regen provenance verified)
+
+  Paired suite comm: base-failed.txt vs
+  head-failed.txt -- the only red->green flips are
+  the two own defect pins
+  (defect_F_w25pw_rev1_cnt_mark_ok1_overclaim,
+  defect_F_w25pw_rev2_wait4_envelope_undisclosed);
+  head-only reds classified by pin class in
+  kernel/logs/corr-w25-epoll-pwait2/
+  suite-failed-diff.txt (foreign scope/bookkeeping
+  cascades only, integrator-owned).

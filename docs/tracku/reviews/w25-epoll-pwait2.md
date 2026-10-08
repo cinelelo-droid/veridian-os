@@ -206,3 +206,25 @@ carries every gate's verbatim tail + EXPECTED-RED + paired
 base(=merge tip 580f72c15)-vs-head suite comm classified.
 `.gitignore` +2 negations. Zero production bytes and zero
 lane-byte edits anywhere in this lane's diff.
+
+## Corrective addendum (corr-w25-epoll-pwait2)
+
+Corrective lane `corr/w25-epoll-pwait2` closing the two
+findings, branched off `origin/wave1/integration` tip
+`96630cbde` (this review's own merge). Both record-grade
+wording defects are healed verbatim on their record
+surfaces; the committed wire bytes and the ledger math
+stand untouched. Zero edits to the findings above.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W25PW-REV-1 (m) | CLOSED | the impl sidecar's CARRIER PROOF sentence now reads "all 21 counted marks present exactly once; 20 carry ok=1 -- the `w25pw cnt` ledger line carries no `ok=` field" and its dry-run twin "20 counted marks ok=1 (the 21st mark, `w25pw cnt`, is the ledger line and carries no `ok=` field)"; the lane doc's dry-run.out bullet and host-probe.log's PERSONA DRY-RUN paragraph carry the same scoped claim. |
+| F-W25PW-REV-2 (n) | CLOSED | the impl sidecar's strace itemization now discloses the unshare-envelope's wait4(10191) -- "4 wait4( text lines = 3 logical calls: the persona's two reaps (:226 wait4(2), :240 wait4(3) == ledger dl=2) plus the unshare-envelope's wait4(10191) rendered as an unfinished+resumed pair (:120 unfinished -> :251 resumed ERESTARTSYS -> :255 re-issued unfinished)"; host-probe.log's itemization names the same envelope clone(:119) + wait4(10191) decomposition. |
+
+Defect pins: `defect_F_w25pw_rev1_cnt_mark_ok1_overclaim`
+and `defect_F_w25pw_rev2_wait4_envelope_undisclosed`
+(both flipped green by this lane's heals) in the frozen
+`kernel/tests/r01a-host/src/r_rev_w25_epoll_pwait2.rs`.
+The corr module
+`kernel/tests/r01a-host/src/r_corr_w25_epoll_pwait2.rs`
+re-derives the healed states host-side.

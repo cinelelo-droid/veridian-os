@@ -1,0 +1,106 @@
+corr-w25-fspick cmd.txt -- corrective leg healing the
+rev-w25-fspick findings (review merged 2324b0e99; doc
+docs/tracku/reviews/w25-fspick.md; lane branched off
+origin/wave1/integration tip f934b5f80).
+
+Surface heals (lane's own record surfaces only):
+  init/src/loader.rs -- w25-fspick clause comment records
+    per-tree shas (BASELINE b2c17f4f.. at merge base
+    0739b3ed7; GRAFTED 76401d0a.. on the LANE TIP
+    91aa2920b; merged tip 44a513b88 builds 1b24dde5..).
+    Comment text only; armed literals + `limit:` line
+    shape untouched.
+  kernel/logs/solo-integration/w25-fspick.cmd.txt --
+    (5) FENCE section re-narrated per tree; same sha set.
+  kernel/logs/w25-fspick/host-probe.log -- the teardown
+    block now attributes -EBUSY to the held O_PATH dir
+    fds and records pick-fd-alone -> 0.
+  docs/tracku/W25_FSPICK.md -- the Pinned-teardown
+    bullet carries the same corrected attribution.
+  docs/tracku/reviews/w25-fspick.md -- append-only
+    `## Corrective addendum (corr-w25-fspick)` CLOSED
+    rows + Defect pins paragraph at file END.
+Re-probe evidence: kernel/logs/corr-w25-fspick/
+  corr-probe.{c,log,strace} -- this lane's own glibc
+  syscall() isolation probe under `sudo -n unshare
+  --fork --pid --mount-proc` on 6.8.0-1061-aws
+  (scratch /tmp/corr-pi-probe): pick fd alone ->
+  umount2 = 0; O_PATH/O_RDONLY|O_DIRECTORY dir fd ->
+  -EBUSY; cwd inside -> -EBUSY; pick fd still held
+  while the O_PATH fd closes -> 0.
+ELF re-verification: kernel/logs/corr-w25-fspick/
+  elf-reverify.txt -- verbatim RUSTFLAGS recipe on
+  detached worktrees; merged tip 1b24dde5.. + lane tip
+  76401d0a.. reproduce byte-exact; current tip
+  f934b5f80 builds 1db528ca.. (w25mh graft drift,
+  disclosed; band +43).
+
+GATES (at head = freeze commit 148b86aa3, content commit
+dfe915779 + evidence commit ddaad0a53 = LANE_HEAD, on
+corr/w25-fspick off wave1/integration @f934b5f80; ONE
+filter per run):
+  $ cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=<wt> \
+      CARGO_TARGET_DIR=/tmp/ct-pi-head \
+      cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml \
+      --lib defect_F_w25pi
+    test r_rev_w25_fspick::tests::defect_F_w25pi_rev2_pickfd_pin_attribution ... ok
+    test r_rev_w25_fspick::tests::defect_F_w25pi_rev1_elf_sha_provenance ... ok
+    test result: ok. 2 passed; 0 failed; 0 ignored; 0
+      measured; 13699 filtered out
+  $ same cmd --lib r_w25_fspick   (substring match:
+      impl r_w25_fspick x8 + corr r_corr_w25_fspick x6)
+    test result: ok. 14 passed; 0 failed; 0 ignored; 0
+      measured; 13687 filtered out
+  $ bash tools/check-abi-freeze.sh
+    PASS: all 76 manifest-touching transition(s) since
+      latest gated manifest commit 3bb2feb4a4e3 are
+      amendment-covered
+    PASS: frozen surface identical to committed manifest
+      (regen provenance verified)
+  $ cargo check -p init
+    Finished `dev` profile [unoptimized + debuginfo] --
+      2 pre-existing dead-code warnings, zero errors
+  $ gcc -Wall -Wextra corr-probe.c: clean (no warnings)
+  $ rustfmt --edition 2021 --check r_corr_w25_fspick.rs:
+    clean; US-ASCII on all authored surfaces.
+
+PAIRED ATTRIBUTION (full --lib suite, base detached at
+f934b5f80 vs head = this lane's committed tip; failed-name
+lists + comms in kernel/logs/corr-w25-fspick/):
+  base-failed 1091 vs head-failed 1124. Healed direction
+  (red at base -> green at head) is exactly the own
+  defect pair PLUS two ambient turnovers:
+    defect_F_w25pi_rev1_elf_sha_provenance   RED->GREEN
+    defect_F_w25pi_rev2_pickfd_pin_attribution RED->GREEN
+    r_rev_w25_sched::impl_bookkeeping_verbatim -- ambient:
+      TRACK-U END row turnover (base tail admitted no
+      successor row; this lane's END row is admitted).
+    r_w25_exit4713_wedge::scope_zero_production_bytes --
+      ambient: its live-window assert EXPECTS init/src to
+      carry exactly loader.rs; base showed [], head shows
+      the sanctioned clause heal.
+  Head-only reds (37): foreign corr/rev scope guards whose
+  live BASE..HEAD windows see this lane's sanctioned
+  record-surface touches (init/src/loader.rs, TRACK-U,
+  lib.rs, .gitignore) -- the integrator-owned ambient
+  class every corr lane emits -- PLUS:
+    r_corr_w25_fspick::tests::corr_* x3 -- own pins, red
+      only while LANE_HEAD was PENDING (bootstrap);
+      verified green at the freeze commit.
+    r_rev_w25_fspick::tests::rev_bookkeeping_landed --
+      inherent collision: the dispatch-mandated ROWS name
+      `| w25-fspick-corr |` matches the frozen rev pin's
+      `"| w25-fspick` impl+rev pair filter (asserts
+      exactly 2). The frozen pin file is uneditable and
+      the row name is verbatim from dispatch; classified
+      ambient turnover, not a healed-surface regression.
+      Its 13 sibling asserts in r_rev_w25_fspick stay
+      green, both defect pins included.
+
+EXPECTED-RED (by design): none self-authored beyond the
+bootstrap above.
+
+This file is the corr lane's own sidecar: healed-surface
+inventory, gate tails, and the paired-suite comm
+classification.

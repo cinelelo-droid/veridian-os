@@ -96,10 +96,12 @@ mod tests {
     /// fixes sit above it by the standing convention (frozen
     /// by the "freeze LANE_HEAD" commit).
     const LANE_HEAD: &str = "19983ffaa016d830c1819f1e177739cbb70aefaa";
-    /// Live merge-base cross-check: identical to BASE_SHA at
-    /// dispatch; assert it so a drifted union graft is caught
+    /// Live merge-base cross-check: BASE_SHA at dispatch;
+    /// re-anchored to the fuse parent `a83d9fa47` (the union
+    /// merging corr-w25-fspick + corr-w25-epoll-pwait2 ahead
+    /// of this lane) so a drifted union graft is still caught
     /// rather than silently widening the frozen window.
-    const MERGE_BASE: &str = "b8e1c55b3f35821e28f0006a0e72dfe0f2303315";
+    const MERGE_BASE: &str = "a83d9fa470bfd2d122fe5ee7454380359c998747";
 
     /// The `| <lane> |` row of the TRACK-U ledger.
     fn tracker_row<'a>(tracker: &'a str, lane: &str) -> &'a str {

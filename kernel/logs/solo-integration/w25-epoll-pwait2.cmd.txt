@@ -146,10 +146,17 @@ HOST PROBE (kernel/logs/w25-epoll-pwait2/host-probe.log
   kallsyms on the committed guest bzImage (Alpine
   6.6.14-0-virt payload): __x64_sys_epoll_pwait2 present --
   the door is LIVE.
-  dry-run.out: all 21 counted marks ok=1 + w25xz hush
-  uncounted. dry-run.strace: 22 epoll_pwait2( doors (24
-  grep hits incl. resumed/unfinished) + 1 epoll_wait( +
-  3 clock_gettime( + 1 timerfd + 2 fork + 2 kill + 2 wait4
+  dry-run.out: 20 counted marks ok=1 (the 21st mark,
+  `w25pw cnt`, is the ledger line and carries no `ok=`
+  field) + w25xz hush uncounted. dry-run.strace: 22
+  epoll_pwait2( doors (24 grep hits incl.
+  resumed/unfinished) + 1 epoll_wait( + 3 clock_gettime(
+  + 1 timerfd + 2 fork + 2 kill + 4 wait4( text lines =
+  3 logical calls: the persona's two reaps (:226
+  wait4(2), :240 wait4(3) == ledger dl=2) plus the
+  unshare-envelope's wait4(10191) rendered as an
+  unfinished+resumed pair (:120 unfinished -> :251
+  resumed ERESTARTSYS -> :255 re-issued unfinished)
   == ledger pw=22 ew=1 ct=3 tm=1 fr=2 kl=2 dl=2.
 
 CARRIER INVOCATION (verbatim):
@@ -172,8 +179,9 @@ carrier-release.host-smp1-m768.log; guest uname
 (GNU Binutils) 2.41) #1-Alpine SMP PREEMPT_DYNAMIC` --
 the Alpine virt payload carried at kernel/payloads/linux/
 bzImage, provenance narrated honestly):
-  all 21 counted marks present exactly once, ok=1;
-  zero `w25pw fail` / `ok=0` marks on the wire.
+  all 21 counted marks present exactly once; 20 carry
+  ok=1 -- the `w25pw cnt` ledger line carries no `ok=`
+  field; zero `w25pw fail` / `ok=0` marks on the wire.
   [guest] veridian-ldd guest: w25pw cnt pw=22 ew=1 ct=3
       tm=1 fr=2 kl=2 dl=2
   [guest] veridian-ldd guest: w25pw all ini=1 ins=1 epc=1
