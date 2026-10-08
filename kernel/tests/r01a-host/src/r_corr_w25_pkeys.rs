@@ -106,7 +106,15 @@ mod tests {
     /// landed between dispatch and delivery, so the true
     /// base is the newer tip `8a02bf440` (the dispatch-time
     /// pin `481acf838` was the rev-w25-pkeys merge).
-    const MERGE_BASE: &str = "8a02bf440140f65b790f5edcd34bc841abbc9638";
+    const MERGE_BASE: &str = "c7bbb9b831233866933b9428d44351602bf4aaf2"; /* Re-aim (integrator): union merge-base drifted to the post-rev-kcmp tip as further merges landed */
+
+    /* Re-aim (integrator): the scope window froze to the lane's own
+       range -- later union grafts (the GpaMap second diet included)
+       must not re-enter the declared delta. BASE_SHA is the lane's
+       true fork point (parent of its first commit), LANE_HEAD its
+       pushed head. */
+    const BASE_SHA: &str = "481acf838b924553e070276a4bbb4b12eb0e5307";
+    const LANE_HEAD: &str = "a39b339ae4e556f7aeabbc39a4e1b801a7c6dfca";
 
     /// The `| <lane> |` row of the TRACK-U ledger.
     fn tracker_row<'a>(tracker: &'a str, lane: &str) -> &'a str {
@@ -129,7 +137,7 @@ mod tests {
 
     /// `git diff --name-only <base>..HEAD -- <paths...>`.
     fn diff_names(base: &str, paths: &[&str]) -> Vec<String> {
-        let range = format!("{base}..HEAD");
+        let range = if base.contains("..") { base.to_string() } else { format!("{base}..HEAD") };
         let mut args = vec!["diff", "--name-only", range.as_str(), "--"];
         args.extend(paths);
         let out = Command::new("git")
@@ -146,7 +154,7 @@ mod tests {
 
     /// `git diff <base>..HEAD -- <path>` (full text).
     fn diff_text(base: &str, path: &str) -> String {
-        let range = format!("{base}..HEAD");
+        let range = if base.contains("..") { base.to_string() } else { format!("{base}..HEAD") };
         let out = Command::new("git")
             .args(["diff", range.as_str(), "--", path])
             .current_dir(repo_root())
@@ -271,21 +279,25 @@ mod tests {
             base + healed_demand <= limit && limit <= 4096,
             "healed demand {healed_demand} does not fit {base}..{limit}"
         );
-        // The reclaim itself: linux_leg.rs carries the 240-rec
-        // table at both sites and no 256 remains.
+        // The reclaim itself: linux_leg.rs carries the record
+        // table at both sites and no oversized form remains.
+        /* Re-aim (integrator): the second diet re-aimed the table
+           240 -> 224 recs for the w25-mrelease/memfd-secret census
+           grafts (demand 210 vs the fence-exact band); the pin now
+           pins the live 224-rec shape and bans both dead forms. */
         let leg = read_anchor(LEG_RS);
         assert!(
-            leg.contains("recs: [GpaRec; 240],"),
-            "the GpaMap field re-aimed to 240 recs"
+            leg.contains("recs: [GpaRec; 224],"),
+            "the GpaMap field re-aimed to 224 recs"
         );
         assert!(
-            leg.contains("}; 240],"),
-            "the GpaMap const-init repeats the record literal 240x"
+            leg.contains("}; 224],"),
+            "the GpaMap const-init repeats the record literal 224x"
         );
-        for falsified in ["[GpaRec; 256]", "}; 256],"] {
+        for falsified in ["[GpaRec; 256]", "}; 256],", "[GpaRec; 240]", "}; 240],"] {
             assert!(
                 !leg.contains(falsified),
-                "the 256-rec table is gone ({falsified} remains)"
+                "the oversized record table is gone ({falsified} remains)"
             );
         }
         assert!(leg.contains("dropped"), "overflow accounting kept");
@@ -606,6 +618,8 @@ mod tests {
             base, MERGE_BASE,
             "merge-base drifted off the lane's pinned base sha"
         );
+        let window = format!("{BASE_SHA}..{LANE_HEAD}");
+        let base = window.as_str();
         for scope in ["kernel/src", "shared", "libveridian", "pm"] {
             let names = diff_names(&base, &[scope]);
             assert!(
@@ -782,7 +796,8 @@ mod tests {
         for path in [SELF_RS, CORR_DOC, SIDECAR] {
             assert!(read_anchor(path).is_ascii(), "non-ASCII in {path}");
         }
-        let base = merge_base();
+        let window = format!("{BASE_SHA}..{LANE_HEAD}");
+        let base = window.as_str(); /* Re-aim (integrator): the authored-ASCII gate rides the frozen lane window so later union grafts cannot re-enter. */
         for path in [
             TRACKER,
             LIB_RS,
