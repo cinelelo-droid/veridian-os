@@ -122,9 +122,13 @@ slack it created.)
   host-measured BEFORE the guest run (truth table + kallsyms +
   the ptrace/SIGCHLD disclosure).
 - `kernel/logs/w25-epoll-pwait2/dry-run.out` -- the persona on the
-  host kernel, all 21 marks ok=1.
-- `kernel/logs/w25-epoll-pwait2/dry-run.strace` -- the door ledger
-  door-for-door with `cnt`.
+  host kernel, 20 marks ok=1 (the `w25pw cnt` ledger
+  mark carries no `ok=` field).
+- `kernel/logs/w25-epoll-pwait2/dry-run.strace` -- the persona door
+  ledger door-for-door with `cnt`; the strace also
+  carries the unshare-envelope's clone(:119) +
+  wait4(10191) unfinished/resumed lines (:120/:251/:255)
+  -- harness-side, not a persona door.
 - `kernel/logs/w25-epoll-pwait2/carrier-release.host-smp1-m768.log`
   -- the FEATURED carrier run under KVM.
 - `kernel/logs/solo-integration/w25-epoll-pwait2.cmd.txt` -- the

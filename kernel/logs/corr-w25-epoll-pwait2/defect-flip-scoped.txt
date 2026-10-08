@@ -1,0 +1,10 @@
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-corr-w25-epoll-pwait2 CARGO_TARGET_DIR=/tmp/corr-w25pw-target-head cargo test --manifest-path /home/ubuntu/repos/veridian-os-corr-w25-epoll-pwait2/kernel/tests/r01a-host/Cargo.toml --lib defect_F_w25pw
+
+     Running unittests src/lib.rs (corr-w25pw-target-head/debug/deps/r01a_host_invariants-f4ffa4d7d73a06cc)
+
+running 2 tests
+test r_rev_w25_epoll_pwait2::tests::defect_F_w25pw_rev2_wait4_envelope_undisclosed ... ok
+test r_rev_w25_epoll_pwait2::tests::defect_F_w25pw_rev1_cnt_mark_ok1_overclaim ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 13716 filtered out; finished in 0.00s
+
