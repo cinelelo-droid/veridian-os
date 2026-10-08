@@ -99,7 +99,9 @@ mod tests {
     /// addrs, PDE-absent refuse, edit lock + shootdown + rollback);
     /// `unmap_page_no_flush` clears huge leaves at both leaf levels;
     /// `destroy_vspace` skips cap-owned 2 MiB leaves instead of
-    /// refusing them (a huge leaf nobody owns stays fail-closed).
+    /// refusing them. Re-aim (w25-vmm-destroy): F-VMM-5 ruling — a
+    /// huge leaf nobody owns counts deferred-leak, never a mid-walk
+    /// `Err` (fail-closed, still walked past).
     #[test]
     fn vmm_huge_surface() {
         let vmm = flat(&read_anchor(KERNEL_VMM));
@@ -143,7 +145,9 @@ mod tests {
             &[
                 "pt_entry&PTE_PS_BIT!=0",
                 "cap_space.cap_owns_phys(leaf_phys)",
-                "Err(\"hugeleafinuserhalf(unsupported)\")",
+                // Re-aim (w25-vmm-destroy): the refuse arm is now a
+                // deferred-leak count — the walk keeps going.
+                "report.deferred_leaks+=1;",
             ],
         );
     }

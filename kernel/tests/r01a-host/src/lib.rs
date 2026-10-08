@@ -11877,6 +11877,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_fabric_hygiene", /* Re-aim (fabric-hygiene): this lane's mod admitted sorted */
         "r_fix_w25_dma_record", /* Re-aim (dma-record-fix): sorted module admit */
         "r_fix_w25_irq_kick_wedge", /* Re-aim (irq-kick-wedge-fix): sorted module admit */
+        "r_fix_vmm_destroy", /* Re-aim (w25-vmm-destroy): sorted module admit */
         "r_fp1",
         "r_fp1_corr",
         "r_fp_rev1",
@@ -13829,6 +13830,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-vfs-links-rev |", /* Re-aim (rev-w25-vfs-links): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-vfs-links |", /* Re-aim (corr-w25-vfs-links): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-vmm-atomicity |", /* Re-aim (w25-vmm-atomicity): this lane's ledger row admitted sorted */
+        "| w25-vmm-destroy |", /* Re-aim (w25-vmm-destroy): this lane's ledger row admitted sorted */
         "| w25-xattr |", /* Re-aim (w25-xattr): this lane's ledger row admitted sorted */
         "| w25-xattr-rev |", /* Re-aim (rev-w25-xattr): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-xattr |", /* Re-aim (corr-w25-xattr): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -28369,3 +28371,25 @@ pub mod r_fix_w25_dma_record;
 // reader carries the successor_admits hatch.
 /* Re-aim (w25-vmm-atomicity): this lane's END decl */
 pub mod r_w25_vmm_atomicity;
+
+// LANE w25-vmm-destroy -- the kernel-src grant closing
+// F-VMM-5 (P2), the destroy_vspace defect the static audit
+// ledger (docs/tracku/AUDIT_FINDINGS.md) assigned
+// `w25-vmm-destroy`: the destroy tombstoned FIRST (registry
+// release + note_vspace_destroyed) then walked the tables,
+// and a mid-walk `return Err` left a tombstoned root whose
+// un-walked tail was unresumable -- a retried destroy
+// refused at the tombstone gate, so the tail LEAKED.
+// Ruling: never bail mid-walk -- pre-tombstone refusals
+// stay Err; once the tombstone commits the walk runs to
+// completion and unrecoverable entries count the new
+// DestroyVSpaceReport.deferred_leaks (the 1 GiB arm gains
+// the cap_owns_phys consult the 2 MiB arm had). kernel/src
+// bytes limited to mm/vmm.rs. Doc
+// docs/tracku/W25_VMM_DESTROY.md; sidecar
+// kernel/logs/solo-integration/w25-vmm-destroy.cmd.txt;
+// evidence kernel/logs/w25-vmm-destroy/; TRACK-U +1 END
+// row | w25-vmm-destroy |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (w25-vmm-destroy): this lane's END decl */
+pub mod r_fix_vmm_destroy;

@@ -2221,6 +2221,13 @@ pub struct DestroyVSpaceReport {
     /// conservation check sees the shortfall instead of an attempted
     /// free masquerading as a completed one.
     pub free_failures: usize,
+    /// F-VMM-5: entries the walk could not classify and so could not
+    /// reclaim — a PS-marked PML4E (architecturally invalid under
+    /// 4-level paging) or a huge leaf no capability owns. Each counts
+    /// once whatever it covers; the walk continues past every one, so
+    /// the counter bounds the resident-set tail the deferred recovery
+    /// class still owes — reported, never silently dropped.
+    pub deferred_leaks: usize,
 }
 
 /// The shared kernel telemetry mapping installed by `create_new_vspace`.
@@ -2231,8 +2238,9 @@ pub struct DestroyVSpaceReport {
 const TELEMETRY_USER_VA: u64 = crate::loader::TELEMETRY_USER_VA;
 
 /// Page-size bit (PS) in PD/PDPT entries: a huge leaf in the user half is
-/// not creatable by the in-tree map path, so treat it as a fail-closed
-/// unknown rather than guessing its allocation order.
+/// not creatable by the in-tree map path for 4 KiB/2 MiB arms, and a
+/// PS-marked PML4E is architecturally invalid — each is a deferred-leak
+/// unknown rather than an allocation order the walk may guess.
 const PTE_PS_BIT: u64 = 1 << 7;
 
 /// Destroy a VSpace: full user-half PML4 walk, every leaf frame and every
@@ -2255,6 +2263,12 @@ const PTE_PS_BIT: u64 = 1 << 7;
 /// the full local flush is complete; a multi-CPU destroyer must first
 /// broadcast an acknowledged shootdown via the TLB coordinator — that
 /// wiring lands with the process-exit path (A3) which is its only caller.
+///
+/// F-VMM-5 contract: `Err` names only a pre-tombstone refusal. Once the
+/// tombstone commits the walk runs to completion — entries it cannot
+/// classify land in the report's `deferred_leaks`, frees the PMM
+/// refuses in `free_failures`, and the caller reads completeness from
+/// the counters, never from `Err`.
 pub fn destroy_vspace(
     root: PhysAddr,
     generation: u64,
@@ -2336,13 +2350,18 @@ pub fn destroy_vspace(
     // `destroy_vspace` refuses instead of re-walking frames this pass
     // already freed.
     //
-    // F-MEM-REV-1-5 (claim-vs-shape, named honestly): a mid-walk `Err`
-    // returns `Err` with the tombstone already committed — there is no
-    // resumable cursor, and a retried `destroy_vspace` refuses at the
-    // incarnation/tombstone gate above. The un-walked tail LEAKS
-    // (bounded by the VSpace's resident set) — deferred recovery
-    // bookkeeping records the incompleteness instead of a retry that
-    // can never fire.
+    // F-MEM-REV-1-5 → F-VMM-5 (ruling, w25-vmm-destroy): the
+    // tombstone already committed is never followed by an `Err` — the
+    // mid-walk `return Err` arms this comment documented are gone.
+    // An unrecoverable entry (a PS-marked PML4E under 4-level paging, a
+    // huge leaf no capability owns) is not an `Err`: it counts in the
+    // report's `deferred_leaks` and the walk continues, so the tail it
+    // once stranded (bounded by the resident set — the LEAKS class this
+    // comment named honestly) is now walked and the residue reported.
+    // `Err` therefore names only a pre-tombstone refusal — nothing
+    // reclaimed, which is what every caller already assumed; an `Ok`
+    // report's counters (`deferred_leaks`, `free_failures`) carry the
+    // completeness accounting instead.
     // Releasing the record is best-effort — unregistered roots (e.g.
     // VSpaces created before the registry gained a writer for their
     // spawn path) simply have no record; the incarnation is tombstoned
@@ -2369,6 +2388,7 @@ pub fn destroy_vspace(
         leaf_frames: 0,
         table_frames: 0,
         free_failures: 0,
+        deferred_leaks: 0,
     };
 
     // SAFETY: `phys`+`DIRECT_MAP_OFFSET` names a PMM-owned frame/table page; checked above.
@@ -2386,7 +2406,12 @@ pub fn destroy_vspace(
                 continue;
             }
             if pdpt_entry & PTE_PS_BIT != 0 {
-                return Err("huge leaf in user half (unsupported)");
+                // F-VMM-5: a PS-marked PML4E names no leaf under 4-level
+                // paging — the entry is malformed and its subtree
+                // unwalkable. Deferred-leak: counted and skipped, never
+                // a mid-walk `Err`.
+                report.deferred_leaks += 1;
+                continue;
             }
             let pdpt_phys = PhysAddr::new(pdpt_entry & PTE_ADDR_MASK);
             let pdpt = &*((pdpt_phys.as_u64() + DIRECT_MAP_OFFSET) as *const PageTable);
@@ -2397,7 +2422,19 @@ pub fn destroy_vspace(
                     continue;
                 }
                 if pd_entry & PTE_PS_BIT != 0 {
-                    return Err("huge leaf in user half (unsupported)");
+                    // A-D1-5 leg: a 1 GiB leaf is creatable in-tree
+                    // (SharedFrame gigantic install). A leaf whose base
+                    // the capability system owns is skipped — the
+                    // mapping dies with the tables, the owning cap
+                    // manages the page (the 2 MiB arm's convention).
+                    // An unowned one is unrecoverable: F-VMM-5 counts it
+                    // deferred-leak and keeps walking.
+                    let leaf_phys = PhysAddr::new(pd_entry & PTE_ADDR_MASK);
+                    if cap_space.cap_owns_phys(leaf_phys) {
+                        continue;
+                    }
+                    report.deferred_leaks += 1;
+                    continue;
                 }
                 let pd_phys = PhysAddr::new(pd_entry & PTE_ADDR_MASK);
                 let pd = &*((pd_phys.as_u64() + DIRECT_MAP_OFFSET) as *const PageTable);
@@ -2419,7 +2456,10 @@ pub fn destroy_vspace(
                         if cap_space.cap_owns_phys(leaf_phys) {
                             continue;
                         }
-                        return Err("huge leaf in user half (unsupported)");
+                        // F-VMM-5: a huge leaf nobody owns is
+                        // unrecoverable — deferred-leak, keep walking.
+                        report.deferred_leaks += 1;
+                        continue;
                     }
                     let pt_phys = PhysAddr::new(pt_entry & PTE_ADDR_MASK);
                     let pt = &*((pt_phys.as_u64() + DIRECT_MAP_OFFSET) as *const PageTable);
