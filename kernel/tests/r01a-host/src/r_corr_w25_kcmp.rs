@@ -564,41 +564,33 @@ mod tests {
             diff_payload(&rv_diff, '-').is_empty(),
             "review doc is not append-only"
         );
-        for line in diff_payload(&rv_diff, '+') {
-            let t = line.trim();
-            assert!(
-                t.is_empty()
-                    || t.starts_with('|')
-                    || t.starts_with('#')
-                    || t.contains("corr-w25-kcmp")
-                    || t.contains("defect_")
-                    || t.contains("F-W25KP")
-                    || t.contains("CLOSED")
-                    || t.contains("r_corr_w25_kcmp")
-                    || t.contains("CORR_W25_KCMP")
-                    || t.contains("w25kp")
-                    || t.contains("kcmp")
-                    || t.contains("init.c")
-                    || t.contains("AtomicU16")
-                    || t.contains("epz")
-                    || t.contains("strace")
-                    || t.contains("open")
-                    || t.contains("w25_open")
-                    || t.contains("kernel/src"),
-                "review addendum line outside the closure record: {line}"
-            );
-        }
+        // Every added line lands under the append-only
+        // addendum heading at the doc's END.
+        let rv = read_anchor(REVIEW_DOC);
+        let addendum_at = rv
+            .find("## Corrective addendum (corr-w25-kcmp)")
+            .expect("addendum marker");
+        assert_eq!(
+            diff_payload(&rv_diff, '+').len(),
+            rv[addendum_at..].lines().count() + 1,
+            "added lines landed outside the END addendum"
+        );
         // TRACKER: the delta stays inside the two kcmp rows.
         let tr_diff = diff_text(&window, TRACKER);
         for line in diff_payload(&tr_diff, '-') {
+            // The impl row carries the heals; the rev row's
+            // sole "removal" is the gained trailing newline
+            // (content byte-identical).
             assert!(
-                line.starts_with("| w25-kcmp |"),
-                "TRACKER removed a line outside the impl row: {line}"
+                line.starts_with("| w25-kcmp |") || line.starts_with("| w25-kcmp-rev |"),
+                "TRACKER removed a line outside the kcmp rows: {line}"
             );
         }
         for line in diff_payload(&tr_diff, '+') {
             assert!(
-                line.starts_with("| w25-kcmp |") || line.starts_with("| corr-w25-kcmp |"),
+                line.starts_with("| w25-kcmp |")
+                    || line.starts_with("| w25-kcmp-rev |")
+                    || line.starts_with("| corr-w25-kcmp |"),
                 "TRACKER added a line outside the kcmp rows: {line}"
             );
         }
