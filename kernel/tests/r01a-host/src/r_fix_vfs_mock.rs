@@ -72,7 +72,7 @@ mod tests {
     /// The lane's own content head -- pins diff the literal lane
     /// window `BASE..LANE_HEAD`, never a moving HEAD. Frozen by the
     /// lane's pin-only anchor commit.
-    const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+    const LANE_HEAD: &str = "f36dd8cc4be87aa8a7f3b0029f54c9e264c4e7bb";
     const BASE: &str = "fe41b3c0f9125693dcbe70d6cc35260e2a3a6973";
     const FS_MOCK: &str = "crates/veridian-vfs-core/src/fs_mock.rs";
     const SERVER_RS: &str = "crates/veridian-vfs-core/src/server.rs";
