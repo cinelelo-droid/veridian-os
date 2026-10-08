@@ -21,7 +21,7 @@ Consolidated defect queue from the external static-audit agents (gpt6.1 sol), ve
 | F-VMM-2 | P2 | intermediate page-table frames orphaned on mid-walk OOM | kernel/src/mm/vmm.rs:625-683 | w25-vmm-atomicity | MERGED @f9071a0f9 (w25-vmm-atomicity) |
 | F-VMM-3 | P2 | usercopy validate->copy TOCTOU: partial transfer on concurrent unmap (documented in-source) | kernel/src/mm/usercopy.rs:59-187,289-347 | -- | BENIGN (ruling 2026-10-08): contract already documented in-source (F-MM-1-10) and matches the Linux model -- non-atomic validate-then-copy, Err on fault, partial-prefix possible; safety enforced by the per-CPU recovery window; Err semantics honest (caller must not trust dst). Hardening note: optional caller-audit for dst-use-after-Err; bytes-copied return would improve diagnostics but Err is correct |
 | F-VMM-4 | P1 | MMIO rollback clears new leaves but never restores prior leaf/attrs nor remote-invalidates | kernel/src/mm/vmm.rs:198-328 | w25-vmm-atomicity | MERGED @f9071a0f9 (w25-vmm-atomicity) |
-| F-VMM-5 | P2 | destroy_vspace tombstones before walk; mid-walk Err leaves unresumable partial reclaim (documented F-MEM-REV-1-5) | kernel/src/mm/vmm.rs:1987-2137 | fix queue (vmm-destroy) | CONFIRMED + contract ruled 2026-10-08: never bail mid-walk -- unrecoverable entries classify as deferred-leak and walk continues to completion; Err only for pre-tombstone refusals (active-CPU check). Unresumable-partial becomes bounded-leak-with-accounting, matching existing deferred recovery bookkeeping |
+| F-VMM-5 | P2 | destroy_vspace tombstones before walk; mid-walk Err leaves unresumable partial reclaim (documented F-MEM-REV-1-5) | kernel/src/mm/vmm.rs:1987-2137 | fix queue (vmm-destroy) | IN-LANE (33a3c2c9) |
 
 ## Capabilities / CNode (audit 2026-10-08, 3 findings — all verified)
 
@@ -35,14 +35,14 @@ Consolidated defect queue from the external static-audit agents (gpt6.1 sol), ve
 
 | ID | Sev | Finding | Site | Fix lane | Status |
 |----|-----|---------|------|----------|--------|
-| F-IPC-1 | P1 | notification delivery carries thread_idx only; generation dropped before write+wake | kernel/src/ipc/notification.rs:245-306,423-445; kernel/src/cap/space.rs:14049-14117; kernel/src/syscall/mod.rs:3684-3738 | w25-ipc-signal-gen | QUEUED (brief staged) |
+| F-IPC-1 | P1 | notification delivery carries thread_idx only; generation dropped before write+wake | kernel/src/ipc/notification.rs:245-306,423-445; kernel/src/cap/space.rs:14049-14117; kernel/src/syscall/mod.rs:3684-3738 | w25-ipc-signal-gen | IN-LANE (0bb81b6c) |
 
 ## Scheduler / SMP / timer (audit 2026-10-08, 3 findings — verified)
 
 | ID | Sev | Finding | Site | Fix lane | Status |
 |----|-----|---------|------|----------|--------|
-| F-SCHED-1 | P1 | idle loop lost wakeup: has_ready check -> restore_interrupts -> hlt with no atomic recheck | kernel/src/sched/scheduler.rs:4916-4964 | w25-sched-idle | QUEUED (brief staged) |
-| F-SCHED-2 | P2 | lock-fail timer rearm skips last_programmed_delay update; next tick charges stale elapsed | kernel/src/sched/scheduler.rs:2282-2322 | w25-sched-idle | QUEUED (brief staged) |
+| F-SCHED-1 | P1 | idle loop lost wakeup: has_ready check -> restore_interrupts -> hlt with no atomic recheck | kernel/src/sched/scheduler.rs:4916-4964 | w25-sched-idle | IN-LANE (d045ae5b) |
+| F-SCHED-2 | P2 | lock-fail timer rearm skips last_programmed_delay update; next tick charges stale elapsed | kernel/src/sched/scheduler.rs:2282-2322 | w25-sched-idle | IN-LANE (d045ae5b) |
 | F-SCHED-3 | P2 | migration deadline measured in aggregate cross-CPU timer ticks (MIGRATION_EPOCH), not monotonic time | kernel/src/sched/scheduler.rs:471,1187-1193,2255-2270,1297-1350 | -- | BENIGN (ruling 2026-10-08): contract is a bounded-handoff budget, not real-time (in-source comment: 'not wall-clock time, no ABI meaning'); aggregate ticks only TIGHTEN the bound -- rollback earlier, never later; any CPU sweeps all expired migrations so a stalled source tick cannot strand a handoff. Hardening note: effective bound scales ~128/N_cpus; optional re-scale of MIGRATION_TIMEOUT_TICKS if CPU count grows |
 
 ## Arch / exceptions (audit 2026-10-08, 3 findings — verified)
@@ -83,7 +83,7 @@ Consolidated defect queue from the external static-audit agents (gpt6.1 sol), ve
 
 | ID | Sev | Finding | Site | Fix lane | Status |
 |----|-----|---------|------|----------|--------|
-| F-SYS-POLICY-02 | P2 | SYS_POLICY_INJECT commits budget/period/remaining then set_thread_priority()? can fail -> partial commit | kernel/src/syscall/mod.rs:9163-9176 | w25-sched-idle | QUEUED (folded) |
+| F-SYS-POLICY-02 | P2 | SYS_POLICY_INJECT commits budget/period/remaining then set_thread_priority()? can fail -> partial commit | kernel/src/syscall/mod.rs:9163-9176 | w25-sched-idle | IN-LANE (d045ae5b) |
 
 ## PMM / CDT (round 2, verified)
 
@@ -96,8 +96,8 @@ Consolidated defect queue from the external static-audit agents (gpt6.1 sol), ve
 
 | ID | Sev | Finding | Site | Fix lane | Status |
 |----|-----|---------|------|----------|--------|
-| F-INT-01 | P1 | = F-SCHED-1 | scheduler.rs:4920-4965 | w25-sched-idle | QUEUED (dup) |
-| F-INT-02 | P1 | = F-SCHED-2 | scheduler.rs:2290-2330 | w25-sched-idle | QUEUED (dup) |
+| F-INT-01 | P1 | = F-SCHED-1 | scheduler.rs:4920-4965 | w25-sched-idle | IN-LANE (d045ae5b) |
+| F-INT-02 | P1 | = F-SCHED-2 | scheduler.rs:2290-2330 | w25-sched-idle | IN-LANE (d045ae5b) |
 | F-INT-03 | P1 | = F-ARCH-A3 (+ MCE :572-577 same class, already in arch-diag brief) | interrupts.rs:78-84 | w25-arch-diag | QUEUED (dup) |
 
 ## VFS core (round 2, verified — all in mock backend + server)
@@ -113,7 +113,7 @@ Consolidated defect queue from the external static-audit agents (gpt6.1 sol), ve
 
 | ID | Sev | Finding | Site | Fix lane | Status |
 |----|-----|---------|------|----------|--------|
-| F-TCB-DEEP-1 | P1 | wake_reply_waiters_of collects idx-only woken list; unblock_thread rechecks state+dying but not generation -> stale wake on recycled slot | kernel/src/sched/scheduler.rs:3138-3175,3266-3303,4717 | w25-ipc-signal-gen | QUEUED (folded — same missing-generation class as F-IPC-1) |
+| F-TCB-DEEP-1 | P1 | wake_reply_waiters_of collects idx-only woken list; unblock_thread rechecks state+dying but not generation -> stale wake on recycled slot | kernel/src/sched/scheduler.rs:3138-3175,3266-3303,4717 | w25-ipc-signal-gen | IN-LANE (0bb81b6c) |
 
 ## Prior kernel-defect queue (closed)
 
