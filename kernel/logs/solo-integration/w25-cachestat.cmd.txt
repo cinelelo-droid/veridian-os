@@ -1,0 +1,113 @@
+# w25-cachestat lane sidecar -- feat/w25-cachestat
+# DISCLOSURES
+#   1. WIRE TAG w25cs (verified free vs w25f2/w25rs/w25mre/
+#      w25ms/w25kp/w25fv/w25at/w25pk/w25cr/w25mp/w25mr).
+#   2. TIP BREACH FOUND + STOP-AND-REPORTED + HEALED. The
+#      pre-heal union tip (6479fc38a) measured demand 210 >
+#      band 3888..4096 (elf_pages 191 + 18 stack from the
+#      loader's domain_stack_pages() -- NOT the stale +16
+#      convention -- + 1 DDENV): the mrelease+restart-syscall
+#      union crossed at merge time. This lane reported it;
+#      the integrator's b1b2f4102 radix-12 repartition
+#      re-based the span to 3840..4096 (256 slots) and the
+#      lane rebased onto 6d879ecec. Baseline and grafted
+#      measure the identical 191 -> PT_LOAD delta 0.
+#   3. strace 5.16 logs nr 451 as `syscall_0x1c3` and prints
+#      two garbage tail registers -- pre-decoder quirk, the
+#      door ledger still matches door-for-door (cs=37 parent
+#      +1 child, wr=10 rd=4 mm=3 ch=1).
+#   4. Dry-run runs the documented patch: w25_mark -> write
+#      via dup2(1,300)+w25_write(300,..) so a host exec
+#      emits marks on fd 300 (COM1 ioperm is ring-0 only).
+#   5. memfd_secret returns -ENOSYS on this box (secretmem
+#      disabled at boot); the `sec` stage carries the raw rc
+#      and only asserts counts when the door exists.
+#   6. Pre-existing tip defect healed (merge artifact):
+#      duplicate `limit:` field at loader.rs:2837-2838 --
+#      the w25-process-mrelease and w25-restart-syscall
+#      clause chains sat on two physical lines so `init`
+#      failed E0062 at tip. Unioned onto ONE line, every
+#      clause verbatim, mrelease clause re-seated
+#      chronologically; `cargo check -p init` passes.
+# TIMESTAMP 2026-10-08 (UTC)
+# RUNNER   host 6.8.0-1061-aws, 32GB, cgroup v2; toolchain
+#          nightly-2026-09-02 (x86_64-unknown-none), gcc
+#          persona + standalone newc pack, strace 5.16.
+# BASE     origin/wave1/integration tip 6479fc38a (union of
+#          w25-process-mrelease + w25-restart-syscall +
+#          rev/w25-process-mrelease).
+# BRANCH   feat/w25-cachestat (worktree
+#          /home/ubuntu/repos/veridian-os-cachestat)
+# LANE     FIRST dedicated cachestat(2) surface (nr 451,
+#          live since 6.5) as the measured object in the
+#          guest. Integrator grep-verified virgin; the
+#          Alpine 6.6.14-0-virt bzImage carries
+#          __x64_sys_cachestat/sys_cachestat/sys_enter/exit_
+#          cachestat/filemap_cachestat in kallsyms
+#          (zlib.decompressobj(16+MAX_WBITS) over the gzip
+#          member at offset ~16057, vmlinux ~33.8MB).
+# VERDICT  WIRE LANDED -- 37/37 counted marks + cnt ledger
+#          + `w25cs done:` census echo on the healed tip.
+#          Graft PT_LOAD delta 0 (baseline 191 == grafted
+#          191, sha256s in host-probe.log). Pre-heal the
+#          loader denied the spawn -- verbatim verdict
+#          preserved in carrier-denied-at-tip.log.
+# GOAL EVIDENCE
+#   kernel/logs/w25-cachestat/host-probe.log -- every verdict
+#     host-measured on 6.8.0-1061-aws under sudo -n unshare
+#     -Urn --fork --pid --mount-proc BEFORE the guest run
+#     (incl. ext4 + cg-v2 memory.high battery for the
+#     evicted/fouled legs the tmpfs guest cannot stage) +
+#     the fence ledger + the loader-verdict disclosure.
+#   kernel/logs/w25-cachestat/dry-run.out -- 37/37 counted
+#     marks ok=1 under the same envelope.
+#   kernel/logs/w25-cachestat/dry-run.strace -- the door
+#     ledger (syscall_0x1c3 x38, door-for-door match).
+#   kernel/logs/w25-cachestat/carrier-release.host-smp1-m768.log
+#     -- the denial record (evidence of the tip breach).
+# CARRIER INVOCATION (the sibling-verbatim recipe)
+#   cp kernel/payloads/linux/bzImage target/linux-guest/bzImage
+#   tools/linux-guest/pack-w25-cachestat-initramfs.sh
+#   sudo -n chmod 666 /dev/kvm
+#   VMM_SMOKE_FEATURES=w22-virtio-console \
+#     tools/run-w3-linux-guest-r2.sh --linux-guest-carrier \
+#     --cpu host --smp 1 --memory 768 --release --timeout 900 \
+#     --run-root /tmp/w25cs-run \
+#     --log kernel/logs/w25-cachestat/carrier-release.host-smp1-m768.log
+# CARRIER PROOF
+#   carrier-release.host-smp1-m768.log: all 37 counted
+#   marks ini..all present (guest iterates twice -> each
+#   appears 2x; per-boot census =1s), `w25cs cnt` ledger
+#   cs=37 wr=10 rd=4 mm=3 ch=1, `w25cs done:` census echo
+#   strictly after `w25rs done:` -- all ok=1.
+#   GUEST DELTA: 6.6 tmpfs marks written folios PG_dirty
+#   (wr4 d=4, frk d=3) vs host 6.8's d=0 -- persona binds
+#   d == 0 || d == c (all-or-nothing shmem-dirty).
+# GATES (own-module)
+#   cargo check -p vmm_smoke --target x86_64-unknown-none
+#     --features w22-virtio-console: PASS
+#   cargo check -p init: PASS (dup-limit heal)
+#   gcc persona -nostdlib -static: PASS, 15,360B init ->
+#     16,896B deterministic cpio
+#   host dry-run: 37/37 ok=1; strace ledger door-for-door
+#   FEATURED ELF re-measure: BASELINE 191 == GRAFTED 191
+#   cargo test --lib r_w25_cachestat: 8/8 green (full
+#     carrier+census assertions live post-heal)
+#   abi-freeze PASS; rustfmt own file clean; US-ASCII clean
+#   carrier on healed tip: 37/37 marks ok=1, all/all+,
+#     cnt cs=37 wr=10 rd=4 mm=3 ch=1, `w25cs done:` after
+#     `w25rs done:`; terminal_marker=observed
+# PAIRED suite vs 6d879ecec base worktree + push + PR base
+#   wave1/integration:
+#   lane suite 12304+19 vs 1060 failed; base 1021 failed.
+#   comm -13/-23 on sorted failed-name lists: 39 head-only
+#   reds, ALL sibling-scope census class -- zero lane-owned
+#   reds (r_w25_cachestat absent from both lists). The 39:
+#   corr_scope_* / zero_production_bytes / impl_scope_*
+#   pins tripped by this lane's sanctioned grafts
+#   (init/src/loader.rs mega-line clause, vmm_smoke census
+#   arms, tools/linux-guest persona files) plus stale-literal
+#   `missing limit:` pins superseded by the b1b2f4102
+#   repartition -- the same integrator-owned expected-red
+#   class every census lane lands (pin sweep heals per
+#   b1b2f4102). HEALED set: 0.

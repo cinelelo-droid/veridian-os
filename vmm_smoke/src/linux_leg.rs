@@ -45,7 +45,7 @@ use crate::virtio::pci::{InjectDecision, VirtioPciDevice, VirtioPciError, MSIX_V
 use crate::virtio::rng::{self, RngBackend};
 use crate::virtio::queue::ValidatedDesc;
 use crate::{print, print_hex, print_u64};
-use core::sync::atomic::{AtomicU16, AtomicU64, Ordering};
+use core::sync::atomic::{AtomicU8, AtomicU16, AtomicU64, Ordering};
 use libveridian::syscalls::{
     cnode_move, cnode_revoke, frame_unmap, gmem_map, gmem_map_range, gmem_unmap, retype,
     sched_now_us, tcb_configure, tcb_create, tcb_start, thread_arg0, vcpu_kick,
@@ -15265,6 +15265,42 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
             }
         }
     }
+    // W25 (cachestat): the nr-451 leg's census -- every
+    // `w25cs <stage>` mark counted, plus the cnt ledger's
+    // verbatim cs/wr/rd/mm/ch door-call tallies. u8
+    // counters suffice: every stage mark is a singleton
+    // per run and the biggest ledger field measures cs=37
+    // on the dry-run wire. The byte blob rides .rodata
+    // (LOAD2's tail-page slack is ~4K on this tip) while
+    // the 42B of u8 counters ride .data/.bss (LOAD3's
+    // tail-page slack is ~80B -- an AtomicU64[42] would
+    // burst it) -- the graft holds the merged tree at
+    // zero PT_LOAD growth.
+    static W25CS_CTRS: [AtomicU8; 42] = [const { AtomicU8::new(0) }; 42];
+    static W25CS_STAGES_B: [u8; 147] = *b"ini mnt opn dck flg nll nls bmp pmx pmr wr4 ln1 ln2 of1 of2 oe1 lw1 lwr rd4 dn4 mmf mmw mfd sec pip dir nul skt prf bad opt own cln trn frk cnt all";
+    // One shared prefix-scan arm for both uart sites (the
+    // line scan + cnt ledger live once here, the two arms
+    // are bare calls).
+    fn w25cs_arm(line: &str) {
+        if let Some(p) = line.find("w25cs ") {
+            let rest = &line.as_bytes()[p + 6..];
+            for (i, name) in W25CS_STAGES_B.split(|b| *b == b' ').enumerate() {
+                if rest.starts_with(name)
+                    && rest.get(name.len()) == Some(&b' ')
+                {
+                    W25CS_CTRS[i].fetch_add(1, Ordering::Relaxed);
+                    break;
+                }
+            }
+            if rest.starts_with(b"cnt ") {
+                W25CS_CTRS[37].fetch_add(w25qc_dec_field(line, " cs=") as u8, Ordering::Relaxed);
+                W25CS_CTRS[38].fetch_add(w25qc_dec_field(line, " wr=") as u8, Ordering::Relaxed);
+                W25CS_CTRS[39].fetch_add(w25qc_dec_field(line, " rd=") as u8, Ordering::Relaxed);
+                W25CS_CTRS[40].fetch_add(w25qc_dec_field(line, " mm=") as u8, Ordering::Relaxed);
+                W25CS_CTRS[41].fetch_add(w25qc_dec_field(line, " ch=") as u8, Ordering::Relaxed);
+            }
+        }
+    }
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -21740,6 +21776,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         w25ms_arm(uart.line(n));
                                         w25mre_arm(uart.line(n));
                                         w25rs_arm(uart.line(n));
+                                        w25cs_arm(uart.line(n));
                                         print("[guest] ");
                                         print(uart.line(n));
                                         if !uart.line(n).ends_with('\n') {
@@ -29140,6 +29177,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         w25ms_arm(uart.line(uart.pending()));
         w25mre_arm(uart.line(uart.pending()));
         w25rs_arm(uart.line(uart.pending()));
+        w25cs_arm(uart.line(uart.pending()));
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -33356,6 +33394,31 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     w25_tail(" cn=", W25RS_CTRS[20].load(Ordering::Relaxed));
     w25_tail(" sg=", W25RS_CTRS[21].load(Ordering::Relaxed));
     w25_tail(" ch=", W25RS_CTRS[22].load(Ordering::Relaxed));
+    print("\n");
+
+    // W25 (cachestat): the nr-451 leg's census -- every
+    // `w25cs <stage>` mark counted, plus the cnt ledger's
+    // verbatim cs/wr/rd/mm/ch door-call tallies. The
+    // pooled "[vmm_smoke] " prefix is reused; the only new
+    // literal here is "w25cs done:".
+    print("[vmm_smoke] ");
+    print("w25cs done:");
+    for (i, name) in W25CS_STAGES_B.split(|b| *b == b' ').enumerate() {
+        print(" ");
+        print(core::str::from_utf8(name).unwrap_or(""));
+        print("=");
+        print_u64(W25CS_CTRS[i].load(Ordering::Relaxed) as u64);
+    }
+    print(" cs=");
+    print_u64(W25CS_CTRS[37].load(Ordering::Relaxed) as u64);
+    print(" wr=");
+    print_u64(W25CS_CTRS[38].load(Ordering::Relaxed) as u64);
+    print(" rd=");
+    print_u64(W25CS_CTRS[39].load(Ordering::Relaxed) as u64);
+    print(" mm=");
+    print_u64(W25CS_CTRS[40].load(Ordering::Relaxed) as u64);
+    print(" ch=");
+    print_u64(W25CS_CTRS[41].load(Ordering::Relaxed) as u64);
     print("\n");
 
     // samples, slots, per-nr seen/done/err, the first staged

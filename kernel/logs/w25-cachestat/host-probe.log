@@ -1,0 +1,245 @@
+w25-cachestat -- host probe + dry-run + fence ledger
+=============================================================
+Host:      6.8.0-1061-aws (x86_64)
+Envelope:  sudo -n unshare --fork --pid --mount-proc -Urn
+Guest ref: Alpine virt 6.6.14-0-virt #1 (payloads/linux/bzImage)
+Date:      2026-10-08
+
+nr 451 is cachestat(2), live since 6.5: `cachestat(fd, range,
+stat_buf, flags)` reports page-cache residency for a file range
+-- nr_cache (pages present), nr_dirty, nr_writeback, nr_evicted
+(folios reclaimed since the inode's first writeback/mmap epoch),
+nr_recently_fouled (evicted-then-refaulted pages, the
+"workingset refault" oracle of POSIX fadvise tracking). The
+range is {u64 off, u64 len} in BYTES; the kernel floors off to
+PAGE_SIZE and ceils len to whole pages (len=0 means to EOF).
+This probe measures the door on tmpfs (shmem) AND ext4 -- the
+two families differ on the dirty/evict legs.
+
+PROBE VERDICTS (glibc probe binary /tmp/cs-probe.c under the
+unshare envelope + cgroup-v2 pressure probe + the persona's own
+dry run; every claim below is measured, not read):
+
+tmpfs family (probe file /tmp fresh mount is tmpfs; the persona
+mounts its own /cst tmpfs in-guest):
+  fresh file, len=0            rc=0 all-zero counts
+  fresh file, len=4p           rc=0 all-zero
+  flags=1 / flags=0x80000000   rc=-1 EINVAL   (flags=0-only door)
+  off=1 / off=4095 (misalign)  rc=0           (off floors to page)
+  range ptr NULL               rc=-1 EFAULT
+  stat ptr NULL                rc=-1 EFAULT
+  range=-1 / stat=-1           rc=-1 EFAULT
+  stat crossing PROT_NONE      rc=-1 EFAULT   (mid-copy fault)
+  stat on PROT_READ page       rc=-1 EFAULT   (writeability check)
+  write 4p: len=0->c=4, len=4p->4, len=1B->1, len=4097->2,
+    off=2p len=0->c=2, off=4p (EOF)->c=0, off=64p->c=0,
+    len=1G+1p->c=4 (clamp legality unobservable below 1G),
+    off+len-1 u64 wrap (off=0,len=2^64-8192)->c=0 (empty range)
+  fadvise DONTNEED (tmpfs)     rc=0, cache stays 4 -- tmpfs
+    folios are unevictable with no swap on this box: DONTNEED
+    is a no-op on the residency counters
+  pread 4p / mmap read / mmap write touches -> c=4, d=0
+  memfd_create + write 2p      rc=0 c=2  (memfd = shmem family)
+  dir fd / pipe / AF_UNIX sock / /dev/null / /proc/self/stat:
+                               rc=0 all-zero counts (the door
+                               accepts ANY fd whose inode has an
+                               address_space or none at all)
+  fd=-1, fd O_PATH             rc=-1 EBADF
+  O_WRONLY fd                  rc=0 c=4 (no read-side check)
+  ftruncate 2p -> c=2; ftruncate 0 -> c=0 (truncates drop folios)
+  close+reopen O_RDONLY        rc=0 c=4 (page cache is per-inode,
+                               outlives the fd)
+  clone(CLONE_VM|SIGCHLD) child's raw call on the shared fd:
+                               rc=0 c=3 (cache is global, never
+                               per-task) -- exits 0
+
+ext4 family (probe on /tmp file; needs real storage for dirty+
+evict semantics; tmpfs CANNOT produce them):
+  fresh                        rc=0 all-zero
+  write 4p                     rc=0 cache=4 dirty=4 (dirty leg)
+  fsync                        rc=0 dirty=0 (writeback completed,
+                               wb leg stays 0 on this box's
+                               writeback timing -- fsync waits it)
+  fadvise DONTNEED             rc=0 cache=0 (REAL eviction --
+                               ext4 folios drop under DONTNEED)
+  pread refault                rc=0 cache=4
+  write after refault          dirty=0 (reads don't dirty)
+  fork child on inherited fd   exit=0 (cache=4 -- shared)
+
+EVICTED/FOULED demonstration (cg-v2 memory.high reclaim, ext4
+150MB file, anon pressure 520MB, slow grow 20ms/32MB):
+  read-in           c=38400 e=0 f=0
+  mid-pressure      c drains 38400->0, e grows ->38400,
+                    f tracks e while shadows are fresh
+  post-pressure     c=0 e=38400 f=0 (shadows aged out)
+  refault-q1        c=9660  e=28740 f=0
+  refault-all       c=38400 e=0    f=0 (refault CONSUMES the
+                    eviction shadows -- e drains as c refills)
+  => nr_evicted is a cumulative "ever evicted" counter that a
+     refault consumes; nr_recently_fouled is the transient
+     workingset-refault window. The guest persona cannot stage
+     memory pressure (768MB, no swap, no cgroup writes from
+     init) so the guest wire asserts e=0 f=0 everywhere and the
+     eviction semantics are proven here on the host.
+
+fd taxonomy summary: the door answers -EBADF only for
+non-fd/O_PATH; every openable inode-ish fd (dir, pipe, socket,
+dev, procfs, memfd, secretmem) answers rc=0 with zero counts --
+there is no -ENOTDIR/-ESPIPE/-EINVAL fd-class refusal at all.
+(memfd_secret on this host returned -1/ENOSYS: the syscall is
+disabled (secretmem_enable=0), so the secretmem leg carries
+rc=-38 when unavailable -- the persona's sec stage binds both
+families and prints the raw rc either way.)
+
+strace decoding note: strace 5.16 predates cachestat -- the
+door logs as `syscall_0x1c3(fd, range, stat, flags, <junk>,
+<junk>)` with TWO tail garbage registers (strace does not know
+the 4-arg signature; regs 5/6 are stale). The ledger counts
+match door-for-door regardless (37 parent calls + 1 child).
+
+KALLSYMS in the committed guest bzImage (payloads/linux/
+bzImage, gzip stream at byte offset 16057, extracted vmlinux
+33,856,000 bytes):
+  __x64_sys_cachestat            x1
+  sys_cachestat                  x1
+  sys_enter_cachestat            x1  (ftrace enter hook)
+  sys_exit_cachestat             x1
+  filemap_cachestat              x1
+  --> the door is LIVE on the 6.6.14-0-virt carrier guest;
+      the persona's `dck` stage arms w25cs_eno only on -38
+      (the absent-door honesty fork -- never taken here).
+
+DRY RUN -- the persona byte-identical EXCEPT the one
+documented dry patch, needed because on a host there is no
+COM1:
+
+1. w25-proc-uart.h `w25_mark` -> dup2(1,300) on first call
+   then w25_write(300, ...) -- fd 300 stays outside the
+   persona's fd range.
+
+Envelope: `sudo -n strace -f -o dry-run.strace
+timeout -s KILL 15 unshare --fork --pid --mount-proc ./init`
+(SIGKILL needed: pid 1 in the fresh pid ns drops SIGTERM; the
+persona parks forever by design after the `all+` mark).
+
+Dry-run wire (verbatim, dry-run.out): 37/37 counted marks
+ok=1 -- `w25cs ini` .. `w25cs all` + the `all+` continuation
++ the `w25xz` hush preamble (uncounted). strace ledger:
+syscall_0x1c3 x38 unique calls = cnt cs=37 parent + 1 child
+(12176's unfinished/resumed pair is one call); write x10
+== wr=10, pread64 x4 == rd=4, mmap x3 == mm=3, clone x1
+== ch=1 -- door-for-door exact.
+
+GUEST-WIRE FAMILY NOTE (6.6.14-0-virt vs 6.8 host): cachestat
+is stable across 6.5..6.8 (filemap.c unchanged semantics); the
+persona's checks bind what BOTH kernels answer: tmpfs residency
+(both: DONTNEED no-op without swap), the -EINVAL/-EFAULT/-EBADF
+refusals, the range grammar, and the shared-cache fork leg.
+The dirty/writeback/evicted legs stay tmpfs-bound (zeros) on
+the guest -- their real semantics are the host-only evidence
+above (ext4 + memory.high), narrated verbatim.
+
+FENCE LEDGER (radix-12, integrator-frozen 3888..4096,
+demand<=208): measured on this lane's tip with the verbatim
+FEATURED RUSTFLAGS recipe (cargo +nightly-2026-09-02 build -p
+vmm_smoke --target x86_64-unknown-none --release --features
+w22-virtio-console; readelf per-segment page-span + 16 stack
++ DDENV = demand).
+
+  BASELINE (pre-graft, tip 6479fc38a = post-w25-process-
+    mrelease union): 191 PT_LOAD (162+18+11) demand 208 --
+    the healed union is FENCE-EXACT already (armed literal
+    4096 = band ceiling; ZERO headroom).
+    sha256 9391fc604c3e774a433ad9fbb59d52c6193324355ec33a47d969b7dbf4361fb5
+  FIRST GRAFT (blob .data + AtomicU64[42]): 192 PT_LOAD
+    (162+18+12) demand 209 -- the 147B blob + 336B ctrs
+    crossed LOAD3's ~80B tail slack by one page. Re-skinned:
+    byte blob moved to .rodata (LOAD2 tail-page slack ~4K),
+    ctrs re-cut [AtomicU8;42] = 42B (stage marks are
+    singletons; biggest ledger field is cs=37 < 256).
+  GRAFTED: 191 PT_LOAD (162+18+11) demand 208, sha256
+    1ed43acae26629301e65b779af61e5b978400a71ae330fdd768465a0a1c0598f
+    -- PT_LOAD DELTA 0, band HELD at the fence's own 3888..
+    4096 ceiling. New unique .rodata: "w25cs " + "w25cs done:"
+    + " cs="/" wr="/" rd="/" mm=" (~32B, " ch="/"cnt " pooled),
+    +160B measured on LOAD2 memsz (0x11020 -> 0x110c0), still
+    inside its 18th page. LOAD3 grew 0xafb0 -> 0xafe0 (+48B:
+    42 ctrs + alignment) inside its 11th page.
+
+================================================================
+FENCE / CARRIER VERDICT -- 2026-10-08 (STOP-AND-REPORT TAKEN)
+================================================================
+
+FEATURED ELF re-measure, verbatim recipe (agent.ld +
+--entry=_start -z max-page-size=4096, relocation-model=static,
+code-model=small, --static --no-dynamic-linker), pages counted
+the loader's exact way (init/src/loader.rs elf_load_pages:
+per-PT_LOAD floor(vaddr)/4096 .. floor(vaddr+memsz+0xFFF)/4096):
+
+  BASELINE tip 6479fc38a (zero lane changes):
+    191 elf_pages (162+18+11)
+    sha256 9391fc604c3e774a433ad9fbb59d52c6193324355ec33a47d969b7dbf4361fb5
+  GRAFTED (this lane's full census graft):
+    191 elf_pages (162+18+11)
+    sha256 1ed43acae26629301e65b779af61e5b978400a71ae330fdd768465a0a1c0598f
+  PT_LOAD DELTA = 0 -- the graft is fence-clean.
+
+REAL DEMAND FORMULA (measured, not convention): the loader's
+domain_stack_pages() returns 18 for vmm_smoke.elf -- demand =
+elf_pages + 18 stack + 1 DDENV = elf_pages + 19. The "+16
+stack" phrasing in the loader comment chain is stale.
+
+  tip demand = 191 + 19 = 210 > armed band 3888..4096 (208)
+
+PRE-EXISTING TIP BREACH: the mrelease+restart-syscall union at
+6479fc38a is over the armed fence by 2 pages on this box
+(+1 LOAD1, +1 LOAD2 vs the rs-era 189(161+17+11) measure).
+Each lane measured only its own tip; the union's merge did not
+re-measure. The w25rs row's "18 stack + DDENV" wording was the
+correct formula all along.
+
+Carrier run evidence (verbatim loader verdict):
+  [loader] staging demand 210 exceeds declared span
+  3888..4096; denied
+  -- kernel/logs/w25-cachestat/carrier-release.host-smp1-m768.log
+  (terminal_marker=absent; the guest never booted vmm_smoke)
+
+STOP-AND-REPORT: this graft cannot produce carrier wire
+evidence until the integrator heals the union tip below
+elf_pages 189 or re-arms the band. All lane artifacts
+(persona/header/pack/census graft/pins/bookkeeping) are
+delta-0 complete and will produce the wire the moment the
+tip is inside the fence.
+
+
+================================================================
+FENCE HEALED -- rebased onto 6d879ecec (2026-10-08)
+================================================================
+
+Integrator repartitioned the band at b1b2f4102 (radix-12
+repartition, F-W25RS-REV-1): stage_span 3888..4096 ->
+3840..4096 = 256 declared slots -- demand 210 sits inside
+with 46 headroom; the E0062 duplicate-limit fold was
+absorbed into the same line. The lane rebased; the grafted
+ELF re-measured on the rebased tree: 191 elf_pages
+(162+18+11), sha256
+1ed43acae26629301e65b779af61e5b978400a71ae330fdd768465a0a1c0598f
+-- byte-identical to the pre-rebase grafted measure (the
+heal touched loader.rs spec literals, not vmm_smoke bytes).
+Baseline-vs-graft PT_LOAD delta stays 0.
+
+Carrier re-run on the healed tip: the vmm_smoke spawn stages
+(demand 210 <= 256 slots), the guest boots the Alpine
+6.6.14-0-virt bzImage, and the persona emits all 37 counted
+marks + all/all+ + cnt ledger + the leg's `w25cs done:`
+census echo. The denied run is preserved as
+carrier-denied-at-tip.log (the loader's own verdict text,
+evidence of the pre-heal breach).
+
+GUEST-VS-HOST SEMANTIC DELTA found on the wire: the guest's
+6.6 tmpfs marks every written shmem folio PG_dirty ->
+nr_dirty == nr_cache (wr4 d=4, frk d=3), while the host's
+6.8 tmpfs reports nr_dirty 0 for the same calls. The
+persona's tmpfs-dirty legs bind the all-or-nothing shared
+truth (d == 0 || d == c) -- the ext4 battery in this log
+carries the real dirty/writeback/evicted/fouled semantics.

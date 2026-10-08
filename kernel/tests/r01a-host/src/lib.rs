@@ -12511,6 +12511,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_aio", /* Re-aim (w25-aio): this lane's pin mod admitted sorted */
         "r_w25_blk_write_path", /* Re-aim (w25-blk-write-path): this lane's pin mod admitted sorted */
         "r_w25_bpf", /* Re-aim (w25-bpf): this lane's pin mod admitted sorted */
+        "r_w25_cachestat", /* Re-aim (w25-cachestat): this lane's pin mod admitted sorted */
         "r_w25_cap_prctl", /* Re-aim (w25-cap-prctl): this lane's pin mod admitted sorted */
         "r_w25_cfg8_fixes", /* Re-aim (w25-cfg8-fixes): this lane's pin mod admitted sorted */
         "r_w25_chroot_pivot", /* Re-aim (w25-chroot-pivot): this lane's pin mod admitted sorted */
@@ -13576,6 +13577,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-bpf |", /* Re-aim (w25-bpf): this lane's ledger row admitted sorted */
         "| w25-bpf-corr |", /* Re-aim (corr-w25-bpf): corr ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-bpf-rev |", /* Re-aim (rev-w25-bpf): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-cachestat |", /* Re-aim (w25-cachestat): this lane's ledger row admitted sorted */
         "| w25-cap-prctl |", /* Re-aim (w25-cap-prctl): this lane's ledger row admitted sorted */
         "| w25-cap-prctl-rev |", /* Re-aim (rev-w25-cap-prctl): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-cap-prctl |", /* Re-aim (corr-w25-cap-prctl): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -28043,3 +28045,6 @@ pub mod r_rev_w25_restart_syscall;
 // TRACK-U +1 END row | corr-w25-process-mrelease |.
 /* Re-aim (corr-w25-process-mrelease): this lane's END decl */
 pub mod r_corr_w25_process_mrelease;
+
+/* Re-aim (w25-cachestat): this lane's END decl */
+pub mod r_w25_cachestat;
