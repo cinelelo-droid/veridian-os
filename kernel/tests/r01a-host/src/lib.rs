@@ -12596,6 +12596,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_file_mmap", /* Re-aim (w25-file-mmap): this lane's pin mod admitted sorted */
         "r_w25_fileio_persist", /* Re-aim (w25-fileio-persist): this lane's pin mod admitted sorted */
         "r_w25_fork_exec", /* Re-aim (w25-fork-exec): this lane's pin mod admitted sorted */
+        "r_w25_fspick", /* Re-aim (w25-fspick): this lane's pin mod admitted sorted */
         "r_w25_fsync_dir", /* Re-aim (w25-fsync-dir): this lane's pin mod admitted sorted */
         "r_w25_futex", /* Re-aim (w25-futex): this lane's pin mod admitted sorted */
         "r_w25_futex_waitv", /* Re-aim (w25-futex-waitv): this lane's pin mod admitted sorted */
@@ -13702,6 +13703,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-fileio-persist-rev |", /* Re-aim (rev-w25-fileio-persist): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-fork-exec |", /* Re-aim (w25-fork-exec): this lane's ledger row admitted sorted */
         "| w25-fork-exec-rev |", /* Re-aim (rev-w25-fork-exec): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-fspick |", /* Re-aim (w25-fspick): this lane's ledger row admitted sorted */
         "| w25-fsync-dir |", /* Re-aim (w25-fsync-dir): this lane's ledger row admitted sorted */
         "| w25-fsync-dir-rev |", /* Re-aim (rev-w25-fsync-dir): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-futex |", /* Re-aim (w25-futex): this lane's ledger row admitted sorted */
@@ -28625,6 +28627,21 @@ pub mod r_fix_vmx_ept;
 // TRACK-U +1 END row | w25-faccessat2 |.
 /* Re-aim (w25-faccessat2): this lane's END decl */
 pub mod r_w25_faccessat2;
+
+// w25-fspick lane: the guest's first dedicated fspick(2)
+// surface -- nr 433, the detached-mount pick door of the new
+// mount API: pick a mount ROOT -> fscontext fd ->
+// fsconfig reconfigure (SET_FLAG ro/rw + fs-native verbs;
+// the MNT flags refuse -EINVAL on tmpfs). Persona
+// tools/linux-guest/src/w25-fspick-init.c +
+// w25-fspick-uart.h; pack pack-w25-fspick-initramfs.sh;
+// census graft the compact AtomicU16/.data-blob shape in
+// vmm_smoke/src/linux_leg.rs; doc docs/tracku/W25_FSPICK.md;
+// evidence kernel/logs/w25-fspick/; sidecar
+// kernel/logs/solo-integration/w25-fspick.cmd.txt; TRACK-U
+// +1 END row | w25-fspick |.
+/* Re-aim (w25-fspick): this lane's END decl */
+pub mod r_w25_fspick;
 
 // w25-v03-virtio-enable lane: the kernel-src grant closing audit
 // finding V-03 -- mmio::setup_queue armed the queue (offset 28

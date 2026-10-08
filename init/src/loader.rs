@@ -2908,6 +2908,18 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
                 boundary); LOAD2 +24B and LOAD3 +272B (171B .data blob + 94B u16
                 counters) stay in-page; band 3840..4096 covering with +44 headroom;
                 armed limit untouched (kernel/logs/w25-faccessat2/elf-measure.txt) */
+             /* Re-aim (w25-fspick, FEATURED re-measure): this lane's census graft
+                re-measured on the merged tip -- BASELINE pre-graft sha256
+                b2c17f4f4f5b1325979424a5a42c8b1a95ecffbdd566c9f55dce40ebc94cbf04 (193
+                PT_LOAD 163+18+12, demand 212), GRAFTED sha256
+                76401d0ab9eadaf20d37649086225a2ee74a3f84aa0343ea3da37696f0f66d12 (193
+                PT_LOAD 163+18+12, demand 212) -- the w25pi_arm fn + call sites +
+                done print code fit inside LOAD1's 163rd page (0xa3000
+                unchanged); LOAD2 +24B (0x111b0->0x111c8, the "w25pi "/"w25pi
+                done:" literals) and LOAD3 +208B (0xb428->0xb4f8: the 135B .data
+                stage blob + 78B [AtomicU16;39] .bss ledger) stay in-page; band
+                3840..4096 covering with +44 headroom; armed limit untouched
+                (kernel/logs/w25-fspick/elf-measure.txt) */
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,

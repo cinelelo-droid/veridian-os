@@ -1,0 +1,37 @@
+veridian-ldd guest: w25xz printk-mute rc=1
+veridian-ldd guest: w25xz echo-off rc=0
+veridian-ldd guest: w25xz mounts=5
+veridian-ldd guest: w25pi ini pid=1 ppid=0 clk=0 ok=1
+veridian-ldd guest: w25pi dir m1=0 m2=0 ok=1
+veridian-ldd guest: w25pi mnt rc=0 rc2=0 sb=0 wr=2 ln=0 ok=1
+veridian-ldd guest: w25pi pic fd=3 ok=1
+veridian-ldd guest: w25pi rln rl=22 tag=1 ok=1
+veridian-ldd guest: w25pi vrb cre=-16 bog=-22 c99=-95 fsm=-16 unc=0 ok=1
+veridian-ldd guest: w25pi nos set=-22 rfn=0 mrw=1 ok=1
+veridian-ldd guest: w25pi ndv set=-22 rfn=0 ok=1
+veridian-ldd guest: w25pi nxe set=-22 rfn=0 ok=1
+veridian-ldd guest: w25pi ro set=0 rfn=0 mro=1 wr=-30 ok=1
+veridian-ldd guest: w25pi rwb set=0 rfn=0 mrw=1 wr=1 ok=1
+veridian-ldd guest: w25pi sz8 set=0 rfn=0 blk=2048 ok=1
+veridian-ldd guest: w25pi flg a=-22 b=-22 c=-22 ok=1
+veridian-ldd guest: w25pi clx fd=4 clo=1 fd2=5 clo2=0 ok=1
+veridian-ldd guest: w25pi nam fd=4 ok=1
+veridian-ldd guest: w25pi sbd rc=-22 ok=1
+veridian-ldd guest: w25pi rgf rc=-22 ok=1
+veridian-ldd guest: w25pi ddt fd=4 ok=1
+veridian-ldd guest: w25pi lkf rc=-2 ok=1
+veridian-ldd guest: w25pi lkn rc=-22 ok=1
+veridian-ldd guest: w25pi epf ofd=4 fd=5 ok=1
+veridian-ldd guest: w25pi epg rc=-2 ok=1
+veridian-ldd guest: w25pi epn rc=-22 ok=1
+veridian-ldd guest: w25pi epc fd=6 ok=1
+veridian-ldd guest: w25pi dfd a=9 b=10 c=-22 d=-20 e=-9 f=11 ok=1
+veridian-ldd guest: w25pi neo rc=-2 ok=1
+veridian-ldd guest: w25pi ntd rc=-20 ok=1
+veridian-ldd guest: w25pi nul rc=-14 ok=1
+veridian-ldd guest: w25pi rfs pk=6 set=0 rfn=0 ok=1
+veridian-ldd guest: w25pi ebs rc=-16 ok=1
+veridian-ldd guest: w25pi um2 u1=0 u2=0 neg=-2 cl=0 ok=1
+veridian-ldd guest: w25pi cnt pk=33 cf=18 fm=1 mt=2 um=3 ok=1
+veridian-ldd guest: w25pi all ini dir mnt pic rln vrb nos ndv nxe ro rwb sz8 flg clx nam sbd ok=1
+veridian-ldd guest: w25pi all+ rgf ddt lkf lkn epf epg epn epc dfd neo ntd nul rfs ebs um2 cnt ok=1

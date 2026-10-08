@@ -1,0 +1,149 @@
+w25-fspick -- host probe + dry-run + fence ledger
+=============================================================
+Host:      6.8.0-1061-aws (x86_64)
+Envelope:  sudo -n unshare --fork --pid --mount-proc
+           (real-root pid+mount ns -- the scratch owns the
+            namespace so mount/umount on sacrificial dirs is
+            box-safe; probe additionally tried the -Urn userns
+            wrapper and verified the same verdicts on the
+            mount-owning namespace. The dry-run inside the
+            disposable initramfs-shaped mount tree mirrors the
+            guest's pid-1-with-full-caps envelope.)
+Guest ref: Alpine virt 6.6.14-0-virt #1 (payloads/linux/bzImage)
+Date:      2026-10-08
+
+nr 433 is the detached-mount door of the new mount API:
+fspick(dirfd, path, flags) returns a "pick" -- an fscontext
+fd whose purpose is RECONFIGURE (fscontext_for_reconfigure)
+-- on an existing mount object. The honest surface IS the
+flag/verb taxonomy: FSPICK_CLOEXEC, FSPICK_SYMLINK_NOFOLLOW,
+FSPICK_NO_AUTOMOUNT, FSPICK_EMPTY_PATH; the mount-ROOT-only
+rule (a pick resolves the *mount* at the path -- subdirs,
+regfiles, symlinks, and out-of-mount parents all -EINVAL);
+the dirfd grammar; and what fsconfig reconfig verbs the
+mounted fs's param table actually honors on a picked fd
+(tmpfs carries no MNT flags, so nosuid/nodev/noexec/noatime
+all refuse -EINVAL at parse -- only ro/rw + the fs's own
+params like "size" land via SET_* + CMD_RECONFIGURE).
+
+PROBE VERDICTS (raw-negative-rc syscall wrapper over a
+glibc probe /tmp/w25pi-probe/probe.c; every claim below is
+measured on this box, scratch under /tmp/w25pi-probe/mnt +
+mnt2, zero bytes outside scratch mutated):
+
+Family detect + pick door:
+  fspick(FDCWD, mnt, 0)          = fd 3  live door
+  readlink /proc/self/fd/3       = "anon_inode:[fscontext]"
+                                   (rl=22 verbatim)
+
+Picked-fd verb table (pick on tmpfs mnt, unstaged):
+  fsconfig(fd, CMD_CREATE)       = -16  -EBUSY (a RECONFIGURE-
+                                        purpose ctx cannot
+                                        create)
+  fsconfig(fd, SET_FLAG, bogus)  = -22  -EINVAL (unknown key)
+  fsconfig(fd, 99, ..)           = -95  -EOPNOTSUPP
+  fsmount(fd, 0, 0)              = -16  -EBUSY (unstaged ctx)
+  fsconfig(fd, CMD_RECONFIGURE)  = 0    unstaged reconf = no-op
+
+fs-verb taxonomy on tmpfs (pick -> SET_FLAG -> RECONFIGURE):
+  "nosuid" / "nodev" / "noexec" / "noatime"  = -22 at parse
+      (tmpfs's param table has no MNT flags -- these are
+       legal on fsopen'd contexts via FS_PARAM_FOR_MOUNT but
+       the reconfigure path refuses them before lookup)
+  "ro"  SET_FLAG -> rfn 0; mounts shows ro -> -EROFS write
+  "rw"  SET_FLAG -> rfn 0; mounts back rw -> write lands
+  SET_STRING "ro" also parses (string->flag coercion)
+  "size=8m" SET_STRING -> rfn 0 -> statfs f_blocks 1024->2048
+  foreign-sb legs (userns run): rootfs pick ok, set ro -> 0,
+      reconf -> -EPERM (-1); /proc ro reconf -> 0 (userns owns
+      its proc); ours -> 0
+
+Flag battery:
+  0x10 / 0x1000 / ~0u            = -22  -EINVAL (unknown bits
+                                        refuse before the walk)
+  FSPICK_CLOEXEC (0x1)           -> fd, FD_CLOEXEC=1 vs flag0
+                                   -> FD_CLOEXEC=0
+  FSPICK_NO_AUTOMOUNT (0x4)      -> fd (no automount under
+                                   scratch either way)
+  FSPICK_SYMLINK_NOFOLLOW (0x2) on a link = -22 (-EINVAL --
+                                   the link's own object is
+                                   never a mount root)
+  FSPICK_EMPTY_PATH (0x8)        -> see empty-path grammar
+
+Mount-root-only rule (pick path grammar):
+  mnt/sub        = -22  a subdir of a mount is not a root
+  mnt/probe.txt  = -22  a regfile is never a mount root
+  mnt/sub/..     = fd   resolves back to the ROOT -> picks
+  mnt/..         = -22  parent leaves the mount -> not a root
+  mnt2 (2nd tmpfs) /proc / /   = fd each (mount roots pick)
+
+Symlink legs:
+  pick follow lnk -> dangling    = -2   -ENOENT (target walk)
+  pick NOFOLLOW lnk              = -22  (link itself is not a
+                                        mount root)
+  pick follow lnk2 -> /proc      = fd   (link to a mount root
+                                        picks the target mount)
+
+Empty-path grammar:
+  O_PATH fd on mnt + "" + EMPTY  = fd    (fd is the root)
+  same, without EMPTY_PATH flag  = -2    -ENOENT ("" unloved)
+  O_PATH fd on mnt/sub + EMPTY   = -22   (fd dir is not root)
+  FDCWD + "" + EMPTY (cwd=mnt)   = fd    ("" picks caller CWD
+                                        when CWD is a root;
+                                        -22 otherwise)
+  EMPTY_PATH on dead fd          = -9    -EBADF
+
+dirfd grammar:
+  open(mnt, O_DIRECTORY) + "sub/.."   = fd
+  open(mnt, O_DIRECTORY) + "."        = fd   (dirfd mount root)
+  open(mnt, O_DIRECTORY) + "sub"      = -22
+  file-fd + "rel"                     = -20  -ENOTDIR
+  dead fd + "rel"                     = -9   -EBADF
+  dead fd + "/abs"                    = fd   (abs ignores dirfd)
+  absent path                         = -2   -ENOENT
+  file/x                              = -20  -ENOTDIR
+  NULL path                           = -14  -EFAULT
+
+Pinned-mount teardown:
+  umount2(mnt, 0) with pick fd held   = -16  -EBUSY
+  close all picks -> umount2          = 0
+  post-umount stat                    = -2   -ENOENT
+
+KALLSYMS (committed payloads/linux/bzImage, Alpine
+6.6.14-0-virt; vmlinux extracted via gzip-offset 16057 +
+zlib stream, 33,856,000 B):
+  __x64_sys_fspick      PRESENT   fsconfig/fsmount/move_mount/
+  sys_enter_fspick      PRESENT   open_tree/fsopen all PRESENT
+  sys_exit_fspick       PRESENT   (nr 433 landed 5.8 -- live)
+
+DRY-RUN (the committed persona w25-fspick-init.c, COM1
+remapped to stdout in a scratch build; same fixups as the
+guest wire -- see dry-run.out + dry-run.strace in this
+directory):
+  envelope: sudo -n strace -f -o dry-run.strace \
+            unshare --fork --pid --mount-proc \
+            /tmp/w25pi-dry/dry-init > dry-run.out
+  result:   all 33 counted stages ok=1, presence lines all +
+            all+, teardown u1=0 u2=0 neg=-2 -- zero mark left
+            unverified before the guest run.
+  strace asserts (dry-run.strace): every fspick/fsconfig/
+            fsmount/mount/umount2 syscall lands with the rc
+            the mark prints (52 fspick|fsconfig|fsmount hits);
+            mount-root -EINVAL battery, dirfd/empty-path
+            grammars, -EBUSY teardown all present verbatim.
+
+FENCE LEDGER (scratch-only mutation proof):
+  /tmp/w25pi-probe/{mnt,mnt2}     mounted/umounted inside the
+                                  disposable ns only; host
+                                  /proc/mounts untouched
+  /w25pi-mnt, /w25pi-mnt2         mkdir'd on the REAL rootfs
+                                  by the dry-run persona (cpio
+                                  substitutes); sudo rm -rf'd
+                                  between runs -- faccessat2
+                                  precedent
+  kernel/, tools/, init/, vmm_smoke/: zero bytes touched by
+                                  probe or dry-run
+  armed stage_span band: 3840..4096 = 256 slots (loader.rs
+                                  mega-line; this lane's FEATURED
+                                  union demand 212 -> +44 headroom,
+                                  elf-measure.txt)
