@@ -359,7 +359,7 @@ fn usercopy_redirect_target(cpu: usize, rip: u64) -> Option<u64> {
     }
     // SAFETY: `&raw` takes the address of the live static/table object only.
     // Every field read below is an atomic load on a UsercopyRecoveryCell —
-    // remote CPUs publish the same bytes via `mov gs:[..]` machine stores,
+    // remote CPUs publish the same bytes via GS-relative mov stores,
     // which are already atomic on x86_64; the atomic typing makes the
     // Rust side honest (F-PU-3, w25-ucv-aliasing).
     let locals = unsafe { &*(&raw const crate::arch::x86_64::syscall::CPU_LOCAL) };
