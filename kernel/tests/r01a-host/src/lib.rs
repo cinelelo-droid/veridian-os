@@ -12582,6 +12582,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_eventfd", /* Re-aim (w25-eventfd): this lane's pin mod admitted sorted */
         "r_w25_exit4713_wedge", /* Re-aim (w25-exit4713-wedge): this lane's pin mod admitted sorted */
         "r_w25_exit_freeze", /* Re-aim (w25-exit-freeze): this lane's pin mod admitted sorted */
+        "r_w25_faccessat2", /* Re-aim (w25-faccessat2): this lane's pin mod admitted sorted */
         "r_w25_fadvise", /* Re-aim (w25-fadvise): this lane's pin mod admitted sorted */
         "r_w25_fanotify", /* Re-aim (w25-fanotify): this lane's pin mod admitted sorted */
         "r_w25_fchmodat2", /* Re-aim (w25-fchmodat2): this lane's pin mod admitted sorted */
@@ -13673,6 +13674,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-exit-freeze |", /* Re-aim (w25-exit-freeze): this lane's ledger row admitted sorted */
         "| w25-exit-freeze-rev |", /* Re-aim (rev-w25-exit-freeze): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-exit4713-wedge |", /* Re-aim (w25-exit4713-wedge): this lane's ledger row admitted sorted */
+        "| w25-faccessat2 |", /* Re-aim (w25-faccessat2): this lane's ledger row admitted sorted */
         "| w25-fadvise |", /* Re-aim (w25-fadvise): this lane's ledger row admitted sorted (pair-adjacent seat superseded; reseated by integrator) */
         "| w25-fadvise-rev |", /* Re-aim (rev-w25-fadvise): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-fadvise |", /* Re-aim (corr-w25-fadvise): corr ledger row admitted pair-adjacent to the review row */
@@ -28588,3 +28590,30 @@ pub mod r_fix_vfs_mock;
 // carries the successor_admits hatch.
 /* Re-aim (w25-vmx-ept): this lane's END decl */
 pub mod r_fix_vmx_ept;
+
+// LANE w25-faccessat2 -- the first dedicated faccessat2(2)
+// surface (x86_64 nr 439, live since 5.8) proven end to end
+// in the guest as the measured object: the honest-access
+// door where flags={AT_EACCESS|AT_SYMLINK_NOFOLLOW|
+// AT_EMPTY_PATH} are a kernel contract (legacy nr 269
+// faccessat never reads a flags register -- the stuffed
+// 0x100 in r10 is silently dropped; nr 21 access has no
+// dirfd at all). The wire measures the flag-faithfulness
+// taxonomy: effective-vs-real uid/gid access checks (the
+// eac/eb2 children split ruid/euid both directions with
+// supplementary groups cleared -- group_info rides the
+// eaccess group verdict), symlink-nofollow on dangling/
+// valid/chain/procfs links, the empty-path fd door (incl.
+// the boxed AT_FDCWD+""+EMPTY_PATH CWD leg), the
+// flag/mode EINVAL batteries, the dirfd grammar, the
+// traversal/noexec/EROFS legs, and the legacy contrast.
+// Persona tools/linux-guest/src/w25-faccessat2-init.c +
+// lane door w25-faccessat2-uart.h over frozen
+// w25-proc-uart.h; pack pack-w25-faccessat2-initramfs.sh;
+// census graft the compact AtomicU16/.data-blob shape in
+// vmm_smoke/src/linux_leg.rs; doc docs/tracku/
+// W25_FACCESSAT2.md; evidence kernel/logs/w25-faccessat2/;
+// sidecar kernel/logs/solo-integration/w25-faccessat2.cmd.txt;
+// TRACK-U +1 END row | w25-faccessat2 |.
+/* Re-aim (w25-faccessat2): this lane's END decl */
+pub mod r_w25_faccessat2;

@@ -1,0 +1,30 @@
+== w25-faccessat2 FEATURED union-ELF re-measure ==
+invocation (verbatim, recorded in loader.rs clause + sidecar):
+  RUSTFLAGS="-C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker" cargo +nightly-2026-09-02 build -p vmm_smoke --target x86_64-unknown-none --release --features w22-virtio-console
+
+merged tip (this lane's worktree, faccessat2 census grafted):
+  sha256 b2c17f4f4f5b1325979424a5a42c8b1a95ecffbdd566c9f55dce40ebc94cbf04
+  PT_LOAD (readelf -lW target/x86_64-unknown-none/release/vmm_smoke):
+    LOAD1 R E  vaddr 0x400000 filesz 0xa3000 -> 163 pages
+    LOAD2 R    vaddr 0x4a3000 filesz 0x111b0 -> 18 pages
+    LOAD3 RW   vaddr 0x4b5000 filesz 0xb428  -> 12 pages
+  total 193 pages; demand = 193 + 18 stack + 1 DDENV = 212
+  armed span 3840..4096 = 256 slots -> +44 headroom
+
+base (pre-graft, git stash of vmm_smoke/src/linux_leg.rs then
+the verbatim FEATURED build, restored after):
+  sha256 7e520db465205976deab322bcb9ee0d951d00915d190ea944ad8227daab2e83e
+  PT_LOAD: LOAD1 0xa2000 = 162, LOAD2 0x11198 = 18, LOAD3
+  0xb318 = 12 -> total 192 pages; demand = 211.
+
+graft delta: LOAD1 0xa2000 -> 0xa3000 (+4096B code: the
+  w25ft_arm prefix-scan fn + the two bare call sites + the
+  loop-driven done print) crosses one page boundary = +1
+  page; LOAD2 0x11198 -> 0x111b0 (+24B .rodata literals)
+  and LOAD3 0xb318 -> 0xb428 (+272B: the 171B .data stage
+  blob + the 94B [AtomicU16;47] .bss ledger) both stay
+  inside their pages. Demand 211 -> 212, inside the
+  256-slot band.
+
+VERDICT: the union graft is honest on both trees; the armed
+limit: 4096 literal is unchanged and exact-cover remains.

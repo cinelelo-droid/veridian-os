@@ -2403,3 +2403,13 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/w25-vmx-ept/**/*.txt
 # w25-vmx-ept sidecar rides kernel/logs/solo-integration/
 !kernel/logs/solo-integration/w25-vmx-ept.cmd.txt
+
+# w25-faccessat2 lane evidence dir (host-probe + dry-run +
+# dry-run.strace + elf-measure + carrier log + paired suite
+# tails) under kernel/logs/w25-faccessat2/.
+!kernel/logs/w25-faccessat2/**/*.log
+!kernel/logs/w25-faccessat2/**/*.txt
+# w25-faccessat2 sidecar rides kernel/logs/solo-integration/
+# unignored; explicit negation per the lane brief's "+2
+# negations + your solo-integration sidecar" convention.
+!kernel/logs/solo-integration/w25-faccessat2.cmd.txt

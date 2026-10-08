@@ -15392,6 +15392,42 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
             }
         }
     }
+    // W25 (faccessat2): the nr-439 leg's census -- every
+    // `w25ft <stage>` mark counted, plus the cnt ledger's
+    // verbatim fa/lg/ac/ch door-call tallies (fa counts the
+    // nr-439 door calls, lg the nr-269 legacy faccessat calls,
+    // ac the nr-21 access calls, ch the forked children).
+    // u16 counters suffice: every stage mark is a singleton
+    // per run and the biggest ledger field measures fa=45 on
+    // the dry-run wire. The 171B stage blob rides .data (the
+    // radix-12 fence leaves .rodata no headroom for a blob
+    // this size) under the same placement split the compact
+    // siblings use; the 47B of u16 counters ride .bss.
+    static W25FT_CTRS: [AtomicU16; 47] = [const { AtomicU16::new(0) }; 47];
+    #[unsafe(link_section = ".data")]
+    static W25FT_STAGES_B: [u8; 171] = *b"ini gpd msk mnt dmd fcr apl awf axf fok rtf dfd ndf bad abs f20 f80 f4x mx sln slf slp slv cfw pfl emp epf epg epn epc eac eb2 nbd lnk dtr nul nxe rom lgc lgw cnt all all+";
+    // One shared prefix-scan arm for both uart sites (the
+    // line scan + cnt ledger live once here, the two arms
+    // are bare calls).
+    fn w25ft_arm(line: &str) {
+        if let Some(p) = line.find("w25ft ") {
+            let rest = &line.as_bytes()[p + 6..];
+            for (i, name) in W25FT_STAGES_B.split(|b| *b == b' ').enumerate() {
+                if rest.starts_with(name)
+                    && rest.get(name.len()) == Some(&b' ')
+                {
+                    W25FT_CTRS[i].fetch_add(1, Ordering::Relaxed);
+                    break;
+                }
+            }
+            if rest.starts_with(b"cnt ") {
+                W25FT_CTRS[43].fetch_add(w25qc_dec_field(line, " fa=") as u16, Ordering::Relaxed);
+                W25FT_CTRS[44].fetch_add(w25qc_dec_field(line, " lg=") as u16, Ordering::Relaxed);
+                W25FT_CTRS[45].fetch_add(w25qc_dec_field(line, " ac=") as u16, Ordering::Relaxed);
+                W25FT_CTRS[46].fetch_add(w25qc_dec_field(line, " ch=") as u16, Ordering::Relaxed);
+            }
+        }
+    }
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -21871,6 +21907,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         w25hs_arm(uart.line(n));
                                         w25f2_arm(uart.line(n));
                                         w25sb_arm(uart.line(n));
+                                        w25ft_arm(uart.line(n));
                                         print("[guest] ");
                                         print(uart.line(n));
                                         if !uart.line(n).ends_with('\n') {
@@ -29275,6 +29312,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         w25hs_arm(uart.line(uart.pending()));
         w25f2_arm(uart.line(uart.pending()));
         w25sb_arm(uart.line(uart.pending()));
+        w25ft_arm(uart.line(uart.pending()));
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -33564,6 +33602,29 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(W25SB_CTRS[41].load(Ordering::Relaxed) as u64);
     print(" ch=");
     print_u64(W25SB_CTRS[42].load(Ordering::Relaxed) as u64);
+    print("\n");
+
+    // W25 (faccessat2): the nr-439 leg's census -- every
+    // `w25ft <stage>` mark counted, plus the cnt ledger's
+    // verbatim fa/lg/ac/ch door-call tallies. The
+    // pooled "[vmm_smoke] " prefix is reused; the only new
+    // literal here is "w25ft done:".
+    print("[vmm_smoke] ");
+    print("w25ft done:");
+    for (i, name) in W25FT_STAGES_B.split(|b| *b == b' ').enumerate() {
+        print(" ");
+        print(core::str::from_utf8(name).unwrap_or(""));
+        print("=");
+        print_u64(W25FT_CTRS[i].load(Ordering::Relaxed) as u64);
+    }
+    print(" fa=");
+    print_u64(W25FT_CTRS[43].load(Ordering::Relaxed) as u64);
+    print(" lg=");
+    print_u64(W25FT_CTRS[44].load(Ordering::Relaxed) as u64);
+    print(" ac=");
+    print_u64(W25FT_CTRS[45].load(Ordering::Relaxed) as u64);
+    print(" ch=");
+    print_u64(W25FT_CTRS[46].load(Ordering::Relaxed) as u64);
     print("\n");
 
     // samples, slots, per-nr seen/done/err, the first staged

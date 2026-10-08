@@ -1,0 +1,229 @@
+w25-faccessat2 lane -- carrier invocation + evidence record
+
+DISCLOSURES:
+  (1) USERNS DEVIATION (fchmodat2 precedent): the dispatch's
+      suggested `-Urn` userns envelope was measured to FAIL
+      on this box for this surface -- the sparse
+      "0 0 1" uid_map EINVALs every setresuid/setgroups to an
+      unmapped uid, and the AT_EACCESS taxonomy IS real-vs-
+      effective uid/gid splits: the eac/eb2/nbd/lnk/dtr
+      children need real-root to drop ruid/euid in both
+      directions and clear supplementary groups (access
+      checks ride group_info: real uid+gid+groups vs
+      effective uid+gid+groups). The probe and the dry-run
+      therefore ran under `sudo -n unshare --fork --pid
+      --mount-proc` (real root, fresh pid+mount ns).
+  (2) BOX-KILLER CLASS (same as fchmodat2): the
+      AT_FDCWD+""+AT_EMPTY_PATH leg touches the CALLER's CWD
+      inode. Every host leg ran inside fresh sacrificial
+      scratch (/tmp/w25ft-probe/s3 + s4) and the CWD leg
+      inside a forked child parked in sacrificial s3/cwd1; in
+      the guest persona the epc child chdir's into /w/cwd1
+      under the lane's own tmpfs, so /init's cwd is never
+      checked through the fd door. Between host runs the
+      persona-created /w tmpfs tree persists on the real
+      rootfs (mkdir is not a mount): `sudo -n rm -rf /w`
+      before each run and after the last.
+  (3) STRACE PLACEMENT: `sudo -n strace -f -o
+      dry-run.strace unshare --fork --pid --mount-proc
+      <dry-init>` -- strace OUTSIDE unshare so the persona
+      stays pid 1 in the new ns (strace inside unshare makes
+      init pid 4 and the ini mark reads ok=0). The parked
+      ns-init ignores SIGTERM; harness SIGKILLs it after the
+      wire completes.
+  (4) FENCE: FEATURED union re-measure on the merged tip
+      (verbatim RUSTFLAGS recipe, kernel/logs/
+      w25-faccessat2/elf-measure.txt):
+        BASELINE (pre-graft, stash-verified): 192 PT_LOAD
+          (162+18+12) = demand 211 sha256
+          7e520db465205976deab322bcb9ee0d951d00915d190ea944ad8227daab2e83e
+        GRAFTED: 193 PT_LOAD (163+18+12) = demand 212 sha256
+          b2c17f4f4f5b1325979424a5a42c8b1a95ecffbdd566c9f55dce40ebc94cbf04
+          -- LOAD1 0xa2000->0xa3000 (+4KiB: the w25ft_arm
+          prefix-scan fn + the two bare call sites + the
+          loop-driven done print) crosses one page = +1 page;
+          LOAD2 0x11198->0x111b0 (+24B .rodata literals) and
+          LOAD3 0xb318->0xb428 (+272B: 171B .data stage blob +
+          94B [AtomicU16;47] .bss counters) both stay in-page;
+          demand 211 -> 212 sits inside the armed 3840..4096 =
+          256-slot band with +44 declared headroom;
+          `limit: 4096` untouched.
+  This file is the lane's own sidecar: the exact runner
+  invocation, persona/carrier identities, gate tails,
+  and the paired-suite comm classification.
+
+TIMESTAMP: 2026-10-08 (UTC)
+RUNNER: devin session w25-faccessat2 lane
+  (spawned by parent devin-d5e58cd3fe8b41a79e2534f1d62100d3;
+  session
+  https://app.devin.ai/sessions/9a01b01efa394f4894791e498a5406bb)
+BASE: origin/wave1/integration @ fe41b3c0f (tip at lane
+  dispatch time)
+BRANCH: feat/w25-faccessat2
+LANE: w25-faccessat2 -- the FIRST dedicated faccessat2(2)
+  surface as the measured object in the guest: x86_64 nr 439
+  (live since 5.8) is the honest-access door that resolves
+  the legacy faccessat(2) contract -- the only legal flag
+  bits are AT_EACCESS 0x200 + AT_SYMLINK_NOFOLLOW 0x100 +
+  AT_EMPTY_PATH 0x1000 (every other bit is -EINVAL before
+  the path walk; mode must be a subset of R_OK|W_OK|X_OK,
+  >7 is -EINVAL). nr 269 faccessat never reads a flags
+  register: a stuffed 0x100 in r10 is silently dropped and
+  the door still follows the link (-ENOENT on dangling where
+  the honest NOFOLLOW answers 0 on the link inode). nr 21
+  access is the same door with no dirfd at all. The honest
+  measurement is the flag-faithfulness taxonomy:
+  effective-vs-real uid/gid access checks and
+  symlink-nofollow semantics the legacy door cannot express.
+  Never called anywhere in the corpus (integrator
+  grep-verified zero hits in tools/linux-guest/src +
+  vmm_smoke/src + kernel/tests/r01a-host/src; re-verified).
+
+GUEST PERSONA: tools/linux-guest/src/w25-faccessat2-init.c
+  single-process -nostdlib static /init (built with the lane
+  pack script; init sha256
+  d4d3fc38e48d81e36109c7857d7ebc9a1ed25a4ddd34fdaa91a4b89063c04fff,
+  20128 bytes) + lane door
+  tools/linux-guest/src/w25-faccessat2-uart.h over frozen
+  w25-proc-uart.h + pack
+  tools/linux-guest/pack-w25-faccessat2-initramfs.sh (0755,
+  deterministic newc: cpio sha256
+  515d5726891c3ac7d3e6a7b98d6413ebc5fa1b4320ef3c85d9cfc946873332fe
+  byte-exact on rerun). Wire tag w25ft; hush tag w25xz
+  uncounted; single COM1 writer; six forked children
+  (epc/eac/eb2/nbd/lnk/dtr) report over wait4 exit status +
+  a results pipe, never the UART. Emit-after-check marks;
+  `w25ft fail <s>` keeps `fail` between prefix and stage so
+  a stage name can never alias. gpd measures the door first
+  and arms w25ft_eno on -38 so every later verdict binds the
+  live-vs-ENOSYS family honestly.
+
+HOST PROBE (kernel/logs/w25-faccessat2/host-probe.log
+  + dry-run.out + dry-run.strace): every verdict measured on
+  6.8.0-1061-aws BEFORE the guest run: mode rows (0644
+  R/W/F=0 X=-13; 0600 root F/R/W=0 X=-13 -- no x bit is
+  -EACCES even under CAP_DAC_OVERRIDE); dirfd grammar
+  (dfd+f=0, filefd+rel=-ENOTDIR, 9999=-EBADF, abs path
+  ignores dirfd); flag battery (0x200/0x100 legal,
+  0x800 AT_NO_AUTOMOUNT=-EINVAL, 0x4/0x4000/0xffffffff
+  =-EINVAL, all-legal 0x1300 lands); mode battery
+  (8/0xffff=-EINVAL, 7=-EACCES); link taxonomy (dangling
+  follow -ENOENT vs NOFOLLOW 0 on the 0777 link inode --
+  sln row W/X/F=0 too; valid/chain/procfs links 0);
+  empty-path door ("" without EMPTY=-ENOENT; O_PATH fd+""+
+  EMPTY=0 on f AND on 0600 g; X_OK=-13 on 0644; dir fd+""+
+  EMPTY R/W=0; FDCWD+""+EMPTY=the CALLER's CWD inode --
+  boxed child; EMPTY never rescues a non-empty path:
+  ofd_f+"f"+EMPTY=-ENOTDIR; NOFOLLOW|EMPTY on non-empty
+  ignores EMPTY); AT_EACCESS split BOTH directions (eac
+  ruid0/euid65534 v=0,-13,0,-13,0,-13,0,-13,0 incl. the
+  group_info member-vs-not split k: eacc R=-13 while real
+  R=0; eb2 ruid65534/euid0 v=-13,0,-13,0,-13,0; nbd nobody
+  g R=-13 f R=0/W=-13 z RW=0 h W=0; lnk nobody lx2 follow
+  -13 vs nofollow 0; dtr nobody 0700-dir traversal -13);
+  edges (NULL=-EFAULT, closedfd+EMPTY=-EBADF); noexec tmpfs
+  X_OK=-EACCES while R/F stay 0; remount-ro tmpfs W_OK=
+  -EROFS; legacy contrast faccessat269 dl=-2 (stuffed r10=
+  0x100 still -2), lx W=0; access21 dl=-2.
+  kallsyms on the committed guest bzImage (vmlinux
+  33,856,000B): __x64_sys_faccessat2 + __x64_sys_faccessat +
+  __x64_sys_access all present -- the door is LIVE on the
+  Alpine 6.6.14-0-virt payload.
+  dry-run.out: 43/43 counted marks ok=1 + w25xz hush
+  uncounted; dry-run.strace: 73 faccessat2( (45 parent +
+  28 child: epc3 eac9 eb2 6 nbd5 lnk4 dtr1) + 3 faccessat(
+  + 1 persona access( (the second access( is the tracer's
+  own ld.so.preload probe) + 6 fork( == cnt ledger
+  fa=45 lg=3 ac=1 ch=6.
+
+CARRIER INVOCATION (verbatim):
+  mkdir -p target/linux-guest && cp kernel/payloads/linux/
+    bzImage target/linux-guest/bzImage &&
+    tools/linux-guest/pack-w25-faccessat2-initramfs.sh
+    target/linux-guest/initramfs.cpio;
+  sudo -n chmod 666 /dev/kvm;
+  VMM_SMOKE_FEATURES=w22-virtio-console
+  tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
+  --cpu host --smp 1 --memory 768 --release
+  --timeout 900 --run-root /tmp/w25ft-run
+  --log kernel/logs/w25-faccessat2/
+       carrier-release.host-smp1-m768.log
+
+CARRIER PROOF (kernel/logs/w25-faccessat2/
+carrier-release.host-smp1-m768.log, guest uname
+6.6.14-0-virt):
+  all 43 counted marks present exactly once, ok=1;
+  `w25ft ini pid=1 ppid=0 ok=1` .. `w25ft all+ ok=1`;
+  zero `w25ft fail` / `ok=0` marks on the wire.
+  [vmm_smoke] w25ft done: ini=1 gpd=1 msk=1 mnt=1 dmd=1
+      fcr=1 apl=1 awf=1 axf=1 fok=1 rtf=1 dfd=1 ndf=1
+      bad=1 abs=1 f20=1 f80=1 f4x=1 mx=1 sln=1 slf=1
+      slp=1 slv=1 cfw=1 pfl=1 emp=1 epf=1 epg=1 epn=1
+      epc=1 eac=1 eb2=1 nbd=1 lnk=1 dtr=1 nul=1 nxe=1
+      rom=1 lgc=1 lgw=1 cnt=1 all=1 all+=1
+      fa=45 lg=3 ac=1 ch=6
+      (census echo strictly after w25sb done; ledger exact).
+  The guest wire answers the same measured verdicts as the
+  host on every leg -- eac v=0,-13,0,-13,0,-13,0,-13,0;
+  eb2 v=-13,0,-13,0,-13,0; rom rc=-30 rc2=0; lgc -2/-2;
+  lgw 0/-2. w18 live legs caught nr=439 door calls
+  (seen=6 hits=3). Clean teardown via SYS_PROCESS_EXIT.
+
+GATES (verbatim tails):
+  scoped pins: `cd /tmp && RUST_MIN_STACK=16777216
+    R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<isolated>
+    cargo test --manifest-path
+    kernel/tests/r01a-host/Cargo.toml --lib
+    r_w25_faccessat2` -> see below.
+  abi-freeze: `bash tools/check-abi-freeze.sh` -> PASS.
+  vmm_smoke check: ambient warnings only (3 pre-existing).
+  gcc persona: `gcc -static -nostdlib -ffreestanding
+    -fno-stack-protector -fno-pie -no-pie -Os -Wall
+    -Wextra` -> rc=0, ambient unused-static-fn warnings
+    only; init sha256
+    d4d3fc38e48d81e36109c7857d7ebc9a1ed25a4ddd34fdaa91a4b89063c04fff
+    matches the packed init byte-exact.
+  pack determinism: cpio sha256
+    515d5726891c3ac7d3e6a7b98d6413ebc5fa1b4320ef3c85d9cfc946873332fe
+    byte-exact on rerun.
+  rustfmt: own files clean.
+  US-ASCII: all authored files byte-clean.
+  r01a-host paired suite: see PAIRED below.
+
+  PAIRED (base worktree origin/wave1/integration tip vs
+  this lane worktree; `cd /tmp` + RUST_MIN_STACK=16777216
+  + R01A_HOST_REPO_ROOT=<wt>, isolated CARGO_TARGET_DIRs):
+    base  (fe41b3c0f): `test result: FAILED. 12475 passed;
+      1079 failed; 19 ignored` (846.28s) -- ambient reds.
+    head  (this lane): `test result: FAILED. 12442 passed;
+      1120 failed; 19 ignored` (782.86s).
+    comm -13 (headonly): 41 names, ALL the ambient
+      re-derive/scope-census class (corr_scope_*/
+      scope_declared_*/zero_production_bytes/
+      zero_unowned_production_bytes/lane_scope_is_evidence_
+      only/bookkeeping + the re-deriving loader-clause and
+      stage_span pins r_audit_merge31/r_corr_w25_cachestat/
+      r_corr_w25_mount_setattr/r_corr_w25_quotactl/
+      r_rev_w25_file_mmap) -- sibling lanes' scope pins
+      re-deriving against this lane's grafts to the shared
+      surfaces (linux_leg.rs census arm, loader.rs clause
+      chain, lib.rs/TRACK-U rows); ZERO r_w25_faccessat2::
+      names.
+    comm -23 (healed): 0 names -- the lane fixes no
+      pre-existing red, and regresses none of its own.
+    files: kernel/logs/w25-faccessat2/{failed-base,
+      failed-head,headonly-comm,healed-comm}.txt.
+  scoped run: `cargo test --lib r_w25_faccessat2` ->
+    8 passed; 0 failed (all pins green on this tree; the
+    bookkeeping_landed pin was red pre-commit by design --
+    it asserts this sidecar exists -- and green on rerun).
+
+  zero kernel/src/shared/libveridian/pm bytes: git diff
+  confirms only .gitignore (+2 negations), init/src/loader.rs
+  (mega-line clause graft, +0 span literals), TRACK-U +
+  docs/tracku/W25_FACCESSAT2.md, kernel/tests/r01a-host/
+  src/lib.rs (x3: sorted MODS + sorted ROWS + END decl) +
+  r_w25_faccessat2.rs, tools/linux-guest/ x3 (init.c +
+  uart.h + pack.sh), vmm_smoke/src/linux_leg.rs (compact
+  census graft at the END of the census region), and the
+  evidence dir + this sidecar.
