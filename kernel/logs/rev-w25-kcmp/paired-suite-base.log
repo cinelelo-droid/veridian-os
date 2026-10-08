@@ -1,0 +1,5 @@
+=== paired suite run (rev-w25-kcmp) ===
+base = detached 758225bc2 (merge first parent)
+cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/tmp/rev-w25kp-base CARGO_TARGET_DIR=/tmp/rev-w25kp-base-target cargo test --manifest-path <base>/kernel/tests/r01a-host/Cargo.toml --lib
+test result: FAILED. 12217 passed; 1007 failed; 19 ignored; 0 measured; 0 filtered out; finished in 269.96s
+

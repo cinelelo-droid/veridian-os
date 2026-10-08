@@ -1,0 +1,53 @@
+rev-w25-kcmp: kernel-semantics re-verification
+================================================================
+Host: 6.8.0-1061-aws (uname -r). Guest payload:
+kernel/payloads/linux/bzImage.
+
+bzImage kallsyms (config-delta claim -- VERIFIED byte-exact):
+  gzip stream found at byte offset 16057 (matches the probe
+  log's recorded offset); zlib.decompressobj(31) ->
+  33,856,000 bytes decompressed vmlinux. Symbol scan:
+    __x64_sys_kcmp          FOUND (offset 21853635)
+    __x64_sys_epoll_create1 FOUND
+    __x64_sys_epoll_ctl     FOUND
+    __x64_sys_epoll_wait    FOUND (context)
+    __ia32_sys_kcmp         FOUND (context)
+  -> "KERNEL CONFIG DELTA = NONE; the guest bzImage (Alpine
+     6.6.14-0-virt) carries __x64_sys_kcmp +
+     __x64_sys_epoll_create1 + __x64_sys_epoll_ctl" VERIFIED.
+
+  Provenance check (dispatch trap): every surface -- doc,
+  probe log, sidecar, persona comment, pin header, carrier
+  banner (Linux version 6.6.14-0-virt (buildozer@...) gcc
+  Alpine 13.2.1_git20231014 #1-Alpine) -- labels the payload
+  Alpine 6.6.14-0-virt. NO 'buildroot 7.1.13' provenance
+  claimed for this payload anywhere. CLEARED.
+
+kcmp(2) nr-312 semantics re-verified by independent re-run
+(host-reprobe.strace on 6.8.0-1061-aws):
+  type 0..6 (FILE,VM,FILES,FS,SIGHAND,IO,SYSVSEM):
+    same-resource -> rc=0; diverged -> ordering rc>0
+    (1 vs 2 unstable per boot -- wire asserts class only,
+    CONFIRMED by committed dry-run.out vs this re-run).
+  type 7 EPOLL_TFD: kcmp(pid1,pid2,7,idx1,slot*) compares
+    pid1's fd idx1 against the epoll-instance slot
+    {efd,tfd,toff} in pid2's table -> rc=0 on hit.
+  -ESRCH(-3): compared pid dead/reaped. ded verifies.
+  -EINVAL(-22): type out of range (8,42). bty verifies;
+    slot.efd open-but-not-epoll. epx verifies.
+  -EBADF(-9): bad fd idx1 or bad slot.efd. bix/epb/epe.
+  -ENOENT(-2): epoll slot toff overflow / tfd unregistered.
+    ept/epn verify.
+  -EFAULT(-14): NULL slot pointer. epz verifies.
+  -ENOSYS(-38): absent nr -- armed as w25kp_eno at dck; live
+    on this kernel.
+
+CLONE sibling mechanics: naked w25kp_clone_vm leaf stub
+(asm movq $56/syscall/ret, entry RIP pre-seeded at child
+stack top) -- clone(CLONE_VM|FS|FILES|SIGHAND|SYSVSEM|IO)
+creates a non-waitable sibling (no exit signal flag) ->
+wait4(3,..) = -1 ECHILD in BOTH straces; wire prints
+`epc rc=0 st=0` with st the initialized sentinel -- honest.
+
+Ledger identity reproduced: kc=37 ep=2 op=2 ch=2 (see
+source-audit.log for the true per-family decomposition).

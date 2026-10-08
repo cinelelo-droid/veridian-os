@@ -1972,6 +1972,13 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/w25-kcmp/**/*.log
 !kernel/logs/w25-kcmp/**/*.txt
 
+# rev-w25-kcmp review evidence (independent ELF re-measure,
+# host re-probe + strace-skeleton diff, source audit,
+# kernel semantics, carrier slices, paired suite logs) under
+# kernel/logs/rev-w25-kcmp/.
+!kernel/logs/rev-w25-kcmp/**/*.log
+!kernel/logs/rev-w25-kcmp/**/*.txt
+
 # w25-mincore lane gate logs (paired suite tails +
 # attribution comms + carrier/probe tails) under
 # kernel/logs/w25-mincore/.

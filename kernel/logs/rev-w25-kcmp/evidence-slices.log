@@ -1,0 +1,51 @@
+rev-w25-kcmp: committed carrier log re-verification
+================================================================
+File: kernel/logs/w25-kcmp/carrier-release.host-smp1-m768.log
+size 7,452,582 bytes / 109,833 lines
+sha256 cf8756a22f26584da99f824c75cb81ca673f2bbd37b97eda79e5a5ded2612cd7
+(matches kernel/logs/solo-integration/w25-kcmp.cmd.txt's
+recorded iter1_log_sha256 -- the committed artifact is the
+recorded run).
+
+Slice map (line numbers, `grep -n` on the committed file):
+  :7239     guest uname banner: Linux version 6.6.14-0-virt
+            (buildozer@build-3-19-x86_64) gcc Alpine
+            13.2.1_git20231014 #1-Alpine -- provenance label
+            consistent with every doc/pin/sidecar mention.
+  :32908    w25kp ini pid=1 ppid=0 ok=1     (first mark)
+  :33789    w25kp dck rc=0 ok=1             (nr-312 armed live)
+  :34781    w25kp slf t=0000000 ok=1        (SEVEN zeros -- the
+            persona's self battery covers types 0..6 only;
+            doc's "all eight types" claim falsified, F-2)
+  :35752    frk cp=375 ; :36633 fvm rc=1 ; :37515 fif rc=2 ;
+            :38397 ffs rc=1 ; :39278 fsh rc=1 (ordering class,
+            unstable 1-vs-2 per boot); :40160 fio rc=0 ;
+            :41041 fsv rc=0
+  :41978    cln sp=376 ; :42860-47268 cvm..csv all rc=0
+            (CLONE_VM|FS|FILES|SIGHAND|IO|SYSVSEM flips all six)
+  :48304    fdl i=0 o=1 d=0 ; :49207 ded rc=-3
+  :50309    bty t8=-22 t42=-22 ; :51345 bix i1=-9 i2=-9
+  :52226    eph rc=0 ; :53108 epm rc=2 ; :54012 ept rc=-2 ;
+            :54915 epn rc=-2 ; :55907 epc rc=0 st=0 ;
+            :56811 epb rc=-9 ; :57714 epe rc=-9 ;
+            :58640 epx rc=-22 ; :59585 epz rc=-14
+  :60818    w25kp cnt kc=37 ep=2 op=2 ch=2 ok=1
+  :64320    w25kp all <32 tokens> ok=1
+  :109821   [vmm_smoke] w25pk done: <all zeros> -- pkeys
+            persona not packed in this initramfs (disclosed
+            honestly: census zeros when no marks)
+  :109822   [vmm_smoke] w25kp done: ini=1 dck=1 slf=1 frk=1
+            fvm=1 fif=1 ffs=1 fsh=1 fio=1 fsv=1 cln=1 cvm=1
+            cif=1 cfs=1 csh=1 cio=1 csv=1 fdl=1 ded=1 bty=1
+            bix=1 eph=1 epm=1 ept=1 epn=1 epc=1 epb=1 epe=1
+            epx=1 epz=1 cnt=1 all=1 kc=37 ep=2 op=2 ch=2
+            STRICTLY AFTER w25pk done (:109821 < :109822) --
+            ordering claim verified.
+  :109833   teardown / exit_status=0; marker_misses=0.
+
+Singleton check: every w25kp stage mark appears exactly once
+(grep -c per stage token == 1); zero `w25kp fail` lines;
+zero duplicate census cells (all stage counters =1).
+Ledger: kc=37 ep=2 op=2 ch=2 == independent strace count
+(37 kcmp( lines) + persona tally sites (2 w25kp_open +
+1 w25kp_e1 + 1 w25kp_ectl + fork + clone).

@@ -1,0 +1,54 @@
+rev-w25-kcmp: INDEPENDENT FEATURED ELF re-measure (hostile leg)
+================================================================
+Reviewer: rev/w25-kcmp lane (hostile re-derivation, NOT reusing
+the impl's numbers). Recipe verbatim from
+kernel/logs/rev-w25-pkeys/elf-remeasure.txt:
+
+  RUSTFLAGS="-C link-arg=-Tagent.ld -C link-arg=--entry=_start \
+    -C link-arg=-z -C link-arg=max-page-size=4096 \
+    -C relocation-model=static -C code-model=small \
+    -C link-arg=-static -C link-arg=--no-dynamic-linker"
+  cargo +nightly-2026-09-02 build -p vmm_smoke \
+    --target x86_64-unknown-none --release \
+    --features w22-virtio-console
+
+Run context: review worktree /home/ubuntu/repos/veridian-os-rev-w25-kcmp
+detached at merge tip 9493ffe59 (review branch base; the pin
+file itself carries no bytes into vmm_smoke). Build host
+6.8.0-1061-aws, CARGO_TARGET_DIR=/tmp/rev-w25kp/target
+(isolated). Build: Finished `release` profile in 27.70s.
+
+Result
+------
+ELF: /tmp/rev-w25kp/target/x86_64-unknown-none/release/vmm_smoke
+size 860928 bytes
+sha256 7f6b463fc23a0ea2f7be973542f0a8df162ccc1600b4e7484119249f5d4402a4
+
+readelf -lW LOAD segments:
+
+  LOAD  off 0x001000  vaddr 0x400000  filesz 0x0a1000  R E
+        vaddr%4096 = 0 ; ceil(0xa1000/4096) = 161 pages
+  LOAD  off 0x0a2000  vaddr 0x4a1000  filesz 0x010fe0  R
+        vaddr%4096 = 0 ; ceil(0x10fe0/4096) = 17 pages
+  LOAD  off 0x0b3000  vaddr 0x4b2000  filesz 0x00aff0  RW
+        vaddr%4096 = 0 ; ceil(0xaff0/4096) = 11 pages
+
+  PT_LOAD pages = 161 + 17 + 11 = 189
+  demand = 189 + 18 domain_stack_pages + 1 DDENV = 208
+
+Verdict vs the frozen loader clause (init/src/loader.rs,
+"Re-aim (w25-kcmp, FEATURED re-measure)" tail):
+  clause claims 189 PT_LOAD (161+17+11) = demand 208,
+  sha256 7f6b463f.. -- REVIEWER MEASURE MATCHES BYTE-EXACT:
+  same segment decomposition, same demand, same full sha256.
+  The armed 3888..4096 band holds exactly (208 slots used of
+  208 armed). FENCE VERIFIED on this tree.
+
+Cross-check on the doc's byte-budget arithmetic: the W25KP
+graft costs 127B (packed stage blob in .data) + 72B
+(W25KP_CTRS [AtomicU16;36] in .bss merged into the RW LOAD
+segment) = 199B + padding vs the healed baseline's 216B
+segment-boundary headroom. The arithmetic only works with
+AtomicU16 counters -- with the doc/TRACK-U's claimed
+[AtomicU64;36] the counters alone would be 288B and would
+NOT fit the headroom (finding F-W25KP-REV-1).
