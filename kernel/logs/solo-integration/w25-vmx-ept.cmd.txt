@@ -1,6 +1,6 @@
 TIMESTAMP: 2026-10-08T12:55Z
 RUNNER: devin session (w25-vmx-ept lane)
-BRANCH: fix/w25-vmx-ept (base 21eaac25e = origin/wave1/integration tip; content 1e56c7c92 + LANE_HEAD pin <C2>)
+BRANCH: fix/w25-vmx-ept (base 21eaac25e = origin/wave1/integration tip; content 1e56c7c92 + LANE_HEAD pin 98eba694e)
 VERDICT: F-VMX-01 + F-VMX-02 CLOSED -- lane pins green at committed head (fix_bookkeeping green on the recorded leg once this sidecar + gate logs exist).
 
 SCOPE: kernel/src bytes limited to the dispatch's grant --
@@ -24,5 +24,17 @@ FINDINGS CLOSED:
   derives LMA as CR0.PG && EFER.LME -- a legacy-mode guest paging
   on can no longer compose LMA=1/LME=0.
 
-GATE TAILS: appended below after the paired-suite + cargo-check +
-abi-freeze + fmt legs run at the frozen content head.
+GATE TAILS (run at committed tip 98eba694e over content head 1e56c7c92):
+- cargo +nightly-2026-09-02 check -p veridian-kernel: Finished dev
+  (warnings-only); --features guest-apic-bus: Finished dev.
+- paired r01a-host suite: head 12404p/1130f vs base 12447p/1079f;
+  head-only FAILED = 51, all the sanctioned frozen scope/census/
+  records class (no VMX/EPT/SVM/CR0/EFER/unmap/map pin among them);
+  base-only FAILED = 0. Full list: kernel/logs/w25-vmx-ept/paired-suite.log.
+- lane pins 8/8 green incl. fix_scope_defect_sites_only +
+  fix_bookkeeping at the frozen LANE_HEAD; r_corr_w21_efer_door
+  re-aim green (kernel/logs/w25-vmx-ept/lane-pins-green.log).
+- bash tools/check-abi-freeze.sh: PASS x3.
+- rustfmt --edition 2021 --check: zero new diff sites vs base on every
+  touched file (vmx 11=11, svm 12=12, vm 58=58, lib 140->137 resolved
+  three pre-existing pads, own authored files clean).
