@@ -1,0 +1,176 @@
+rev-w25-process-madvise -- hostile review invocation + evidence record
+========================================================================
+
+SCOPE: the HOSTILE independent review of the
+w25-process-madvise merge 71d7a79f4 ("merge
+w25-process-madvise (PR #687)", parents 0739b3ed7 +
+a963a6e23; lane tip a963a6e23; doc
+docs/tracku/W25_PROCESS_MADVISE.md; carrier
+kernel/logs/w25-process-madvise/carrier-release.host-smp1-m768.log
+claimed sha256 0aa15d00.. 114,700 lines, 32/32 marks ok=1
+fam=1). Review branch rev/w25-process-madvise off
+origin/wave1/integration tip 44a513b88.
+
+TIMESTAMP: 2026-10-08 (UTC)
+RUNNER: devin session rev-w25-process-madvise lane
+(spawned by parent devin-d5e58cd3fe8b41a79e2534f1d62100d3)
+BASE: 44a513b88 (integration tip incl. w25-fspick merge)
+BRANCH: rev/w25-process-madvise
+PR: base wave1/integration
+
+================================================================
+VERDICT: REVISE 0C/0M/1m/1nn
+================================================================
+
+  F-W25MV-REV-1 (m)  "all 36 counters =1" claimed on three
+    surfaces (lane doc :157, impl sidecar :59-60,
+    host-probe.log closing) -- contradicted by the wire
+    they reproduce: 32 stage counters =1 + ledger cells
+    mv=29 pf=5 ch=4 mt=3. Machinery + impl pin honest;
+    prose mislabel. defect_F_w25mv_rev1_done_line_counter_count
+    asserts the FIXED state (expected-red until corr).
+  F-W25MV-REV-2 (nn) loader clause "baseline pre-graft 192
+    PT_LOAD ... +1 page .text delta" + impl row "PT_LOAD
+    DELTA +1 page (.text)" cite the lane-frame delta vs
+    e9059b8fe un-anchored inside a union clause -- merge-
+    frame marginal cost is ZERO pages (merge base already
+    193/212 sha b2c17f4f..). Numbers all verify byte-exact;
+    sidecar discloses "stayed in-page this round".
+    defect_F_w25mv_rev2_clause_frame_unanchored pins the fix.
+
+================================================================
+HOSTILE METHOD -- everything re-derived, nothing trusted
+================================================================
+
+- merge identity + parents + merge-side file set vs the
+  lane window: merge tree == lane tip byte-identical;
+  identical 16-file sets.
+- carrier log: sha256 + 114,700 lines re-derived
+  byte-exact; all 32 stage marks singleton ok=1 at their
+  recorded offsets; cnt ledger + all + all+; `w25mv done:`
+  :114688 strictly after `w25sb done:` :114686 and
+  `w25ft done:` :114687 (both all-zero foreign stage
+  censuses); zero `w25mv fail`; teardown
+  :114700 "exiting; teardown via SYS_PROCESS_EXIT".
+- field decodes verbatim: gpd rc=4096 fam=1; efd -9 x3;
+  esr -3 zombie + -3 post-reap; ept su=0 pfd=6 rc=-13
+  (the -EACCES ptrace wall, NOT -EPERM); sdr su=0 pfd=6
+  rc=-1 (the -EPERM cap wall under the self-mm
+  short-circuit); cht pfd=8 r1=4096 r2=4096 r3=-22;
+  vv2 8192; grammar legs -EINVAL; vec legs -EFAULT;
+  nmm/prt -ENOMEM; vl0/zln 0.
+- census ledger mv=29 pf=5 ch=4 mt=3 re-derived from the
+  persona's own door sites: 11 direct w25mv_pmv + 18
+  w25mv_1 = 29 parent nr-440; 5 w25mv_pfo = 5 parent
+  pidfd_open; ept/sdr children add +2/+2. strace
+  door-for-door: 31 process_madvise (29 parent 14157 +
+  14159 + 14160), 7 pidfd_open.
+- census machinery re-read at merged tip:
+  W25MV_CTRS [AtomicU16;36] fn-scoped, W25MV_STAGES
+  [u8;127] packed blob pinned .data (32x3+31=127B),
+  ONE w25mv_arm prefix-scan [p + 6..] bare-called at both
+  uart sites strictly after w25sb_arm (:21941, :29347),
+  w25qc_dec_field ledger reuse x4, loop-driven
+  `w25mv done:` print after w25ft's block (:33620 sb,
+  :33645 ft, :33668 mv).
+- emit-after-check read line-by-line in init.c
+  (w25mv_pre/w25mv_mark_rc/w25mv_tail); `w25mv fail <s>`
+  parks forever, non-aliasing; w25xz hush uncounted.
+- pack byte-determinism re-run twice: init
+  8a7f9f7771ab2795142587af9b251f19da365d8ce34e2502765212b0501e93ac,
+  cpio f6016076c3f10b46b6425f3e9bffb7d1bf98230d62ee278d5b40bf388e98c8dd
+  -- both match the sidecar record byte-exact.
+- host re-probe with THIS review's own probe
+  (kernel/logs/rev-w25-process-madvise/host-reprobe.c --
+  raw-asm nr-440/434 because glibc syscall() flattens
+  -errno to -1+errno, which briefly hid every refusal
+  behind -1 in an early draft; fixed, both envelopes
+  re-run): `sudo -n unshare --fork --pid --mount-proc`
+  (real uid0) reproduces every claimed fam1 verdict
+  byte-exact; `sudo -n unshare --fork --pid --mount-proc
+  -Urn` lands the -EPERM cap wall on every valid leg with
+  grammar legs unchanged. Gate order confirmed
+  empirically: flags > import_iovec > pidfd_get_task >
+  behavior_valid > mm_access > capable. fam3 -ENOSYS
+  unstageable on 6.8.0-1061-aws (honesty fork only).
+- fam1/fam2/fam3 claim: fam1 + fam2 measured on two
+  independent harnesses; fam3 disclosed as unmeasured.
+- bzImage kallsyms re-derived: gzip @16057, 33,856,000B
+  vmlinux carries __x64_sys_process_madvise +
+  __x64_sys_pidfd_open.
+- FEATURED convention: carrier wire records
+  `[vmm_smoke] w22 virtio-console present` :4502.
+- stage_span re-derived FOUR ways (elf-remeasure.txt):
+  baseline e9059b8fe sha256 7e520db4.. 192 PT_LOAD
+  (162+18+12) demand 211 (clause's recorded baseline
+  byte-exact); merge base 0739b3ed7 sha256 b2c17f4f..
+  193/212 (rev-w25-faccessat2's merged-tip record);
+  lane tip == merged tip sha256 454e15a1.. 193/212
+  (sidecar's recorded post-rebase sha byte-exact);
+  review base 44a513b88 sha256 1b24dde5.. 193/212.
+  Marginal delta on the merged tree: ZERO pages
+  (LOAD2 +0x10, LOAD3 +0xc0 in-page). Armed band
+  3840..4096 stages 212 fence-exact, +44 headroom HELD.
+- novelty (FIRST nr-440 measured): zero process_madvise/
+  w25mv hits at merge base 0739b3ed7 in TRACK-U and in
+  tools/vmm_smoke/kernel/tests/libveridian/shared/init.
+- foreign census all-zero claim: every persona-family
+  stage census all-zero; ambient nonzeros confined to
+  device-telemetry done lines (w13 pci cf8_wr=910,
+  w22con rxb=60, w25rtc drd=19, w25mf u64::MAX
+  sentinels) -- disclosed verbatim in evidence-slices.log.
+- post-heal provenance honest: denied-pending + deferral +
+  rebase onto healed 0739b3ed7 + re-run all in the lane's
+  own commit chain; carrier cmd.txt terminal_marker=
+  observed, marker_misses=0, exit_status=0,
+  iter1_log_sha256 byte-exact.
+- scope: ZERO production bytes (loader.rs +1 comment
+  clause; linux_leg.rs +55 census graft; kernel/src,
+  shared, libveridian, pm, init code, tools shared
+  surfaces untouched). US-ASCII; zero conflict markers.
+
+================================================================
+PIN SUITE (own module)
+================================================================
+
+  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=<worktree> CARGO_TARGET_DIR=<isolated> \
+    cargo test --manifest-path <worktree>/kernel/tests/r01a-host/Cargo.toml \
+    --lib r_rev_w25_process_madvise
+
+  Verbatim tail (this worktree):
+
+    TBD
+
+================================================================
+PAIRED SUITE (base detached 0739b3ed7 vs head)
+================================================================
+
+  Per lane convention the paired run diffs FAILING test
+  names: base = the reviewed merge's first parent
+  0739b3ed7 detached; head = this review branch.
+
+    cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<isolated> \
+      cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+
+  Verbatim result lines:
+
+    TBD
+
+  COMM (sorted set diff of failing test names):
+
+    TBD
+
+================================================================
+CHECKS
+================================================================
+
+  rustfmt --edition 2021 --check
+    kernel/tests/r01a-host/src/r_rev_w25_process_madvise.rs : TBD
+  bash tools/check-abi-freeze.sh : TBD
+  US-ASCII : all rev files grep -P '[\x80-\xFF]' TBD
+  kernel/src + shared + libveridian + pm + vmm_smoke +
+    init/src + tools production bytes : ZERO (review, not
+    patch; loader mega-line FROZEN)
+  git : no --no-verify; commits as Devin <devin@cognition.ai>

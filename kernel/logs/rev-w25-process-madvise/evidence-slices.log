@@ -1,0 +1,73 @@
+rev-w25-process-madvise -- evidence slices (re-derived)
+=========================================================
+
+MERGE IDENTITY
+71d7a79f4 parents:0739b3ed7 a963a6e23 subject:merge w25-process-madvise (PR #687): first process_madvise(2) surface nr 440 e2e -- 32/32 w25mv marks fam1 post-heal carrier
+merge-tree vs lane-tip diff lines: 0
+
+CARRIER LOG
+114700 kernel/logs/w25-process-madvise/carrier-release.host-smp1-m768.log
+0aa15d00a635db1172250365ed67a640f2c0412d83cf121773fa52a8d12246bd  kernel/logs/w25-process-madvise/carrier-release.host-smp1-m768.log
+
+32 STAGE MARKS (line-number:content)
+34573:[guest] veridian-ldd guest: w25mv ini pid=1 ppid=0 ok=1
+35473:[guest] veridian-ldd guest: w25mv mmp rc=0 ok=1
+36355:[guest] veridian-ldd guest: w25mv pfo rc=3 ok=1
+37435:[guest] veridian-ldd guest: w25mv gpd rc=4096 fam=1 ok=1
+38383:[guest] veridian-ldd guest: w25mv slf rc=4096 ok=1
+39330:[guest] veridian-ldd guest: w25mv pgt rc=4096 ok=1
+40278:[guest] veridian-ldd guest: w25mv wnr rc=4096 ok=1
+41204:[guest] veridian-ldd guest: w25mv clp rc=-22 ok=1
+42239:[guest] veridian-ldd guest: w25mv lck lk=0 rc=-22 ok=1
+43165:[guest] veridian-ldd guest: w25mv mis rc=-22 ok=1
+44091:[guest] veridian-ldd guest: w25mv fl1 rc=-22 ok=1
+45016:[guest] veridian-ldd guest: w25mv fl2 rc=-22 ok=1
+45942:[guest] veridian-ldd guest: w25mv fbf rc=-22 ok=1
+46824:[guest] veridian-ldd guest: w25mv vl0 rc=0 ok=1
+47705:[guest] veridian-ldd guest: w25mv zln rc=0 ok=1
+48631:[guest] veridian-ldd guest: w25mv vbf rc=-14 ok=1
+49556:[guest] veridian-ldd guest: w25mv vbd rc=-14 ok=1
+50911:[guest] veridian-ldd guest: w25mv vpn mm=140082018697216 rc=-14 ok=1
+51837:[guest] veridian-ldd guest: w25mv vln rc=-22 ok=1
+52785:[guest] veridian-ldd guest: w25mv vv2 rc=8192 ok=1
+53710:[guest] veridian-ldd guest: w25mv bh0 rc=-22 ok=1
+54636:[guest] veridian-ldd guest: w25mv bh4 rc=-22 ok=1
+55562:[guest] veridian-ldd guest: w25mv bhb rc=-22 ok=1
+56487:[guest] veridian-ldd guest: w25mv nmm rc=-12 ok=1
+57424:[guest] veridian-ldd guest: w25mv prt rc=-12 ok=1
+58592:[guest] veridian-ldd guest: w25mv efd r1=-9 r2=-9 r3=-9 ok=1
+60082:[guest] veridian-ldd guest: w25mv esr pfd=6 rc=-3 rc2=-3 ok=1
+61285:[guest] veridian-ldd guest: w25mv ept su=0 pfd=6 rc=-13 ok=1
+62461:[guest] veridian-ldd guest: w25mv sdr su=0 pfd=6 rc=-1 ok=1
+63908:[guest] veridian-ldd guest: w25mv cht pfd=8 r1=4096 r2=4096 r3=-22 ok=1
+65142:[guest] veridian-ldd guest: w25mv cnt mv=29 pf=5 ch=4 mt=3 ok=1
+67323:[guest] veridian-ldd guest: w25mv all ini mmp pfo gpd slf pgt wnr clp lck mis fl1 fl2 fbf vl0 zln vbf ok=1
+69437:[guest] veridian-ldd guest: w25mv all+ vbd vpn vln vv2 bh0 bh4 bhb nmm prt efd esr ept sdr cht cnt ok=1
+w25mv fail count: 0
+
+DONE ORDER
+114686:[vmm_smoke] w25sb done: ini=0 uns=0 dir=0 dck=0 mnt=0 att=0 rw=0 sro=0 cro=0 sfl=0 cfl=0 sxo=0 atm=0 atx=0 suk=0 idc=0 prp=0 prx=0 pxc=0 flg=0 lnk=0 siz=0 pth=0 dfd=0 otr=0 det=0 urn=0 idm=0 id2=0 idx=0 sny=0 sub=0 rec=0 nrc=0 upr=0 um2=0 cnt=0 all=0 sa=0 st=0 rf=0 mt=0 ch=0
+114687:[vmm_smoke] w25ft done: ini=0 gpd=0 msk=0 mnt=0 dmd=0 fcr=0 apl=0 awf=0 axf=0 fok=0 rtf=0 dfd=0 ndf=0 bad=0 abs=0 f20=0 f80=0 f4x=0 mx=0 sln=0 slf=0 slp=0 slv=0 cfw=0 pfl=0 emp=0 epf=0 epg=0 epn=0 epc=0 eac=0 eb2=0 nbd=0 lnk=0 dtr=0 nul=0 nxe=0 rom=0 lgc=0 lgw=0 cnt=0 all=0 all+=0 fa=0 lg=0 ac=0 ch=0
+114688:[vmm_smoke] w25mv done: ini=1 mmp=1 pfo=1 gpd=1 slf=1 pgt=1 wnr=1 clp=1 lck=1 mis=1 fl1=1 fl2=1 fbf=1 vl0=1 zln=1 vbf=1 vbd=1 vpn=1 vln=1 vv2=1 bh0=1 bh4=1 bhb=1 nmm=1 prt=1 efd=1 esr=1 ept=1 sdr=1 cht=1 cnt=1 all=1 mv=29 pf=5 ch=4 mt=3
+
+HUSH + TEARDOWN
+w25xz count: 5
+[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+AMBIENT NONZEROS (foreign done lines carrying nonzeros -- device telemetry, not stage census)
+58632:[vmm_smoke] w13 pci done: cf8_wr=910 cf8_rd=2 cfc_wr=119 cfc_rd=788 hb=58 blk=200 net=196 rng=184 con=212 absent=57 dis=0 mal=0 ro=14
+58642:[vmm_smoke] w22con done: present=1 st=15 bell=1 txk=0 rxk=1 txc=0 txb=0 rxc=1 rxb=60 used=1 rxst=26 rxpend=0 lines=0 serr=0 nrst=0
+114567:[vmm_smoke] w13 pci done: cf8_wr=910 cf8_rd=2 cfc_wr=119 cfc_rd=788 hb=58 blk=200 net=196 rng=184 con=212 absent=57 dis=0 mal=0 ro=14
+114594:[vmm_smoke] w22con done: present=1 st=15 bell=1 txk=0 rxk=1 txc=0 txb=0 rxc=1 rxb=60 used=1 rxst=26 rxpend=0 lines=0 serr=0 nrst=0
+114603:[vmm_smoke] w25rtc done: idx=21 ird=0 drd=19 dwr=2 uip=4 bcd=11 sts=4 ram=0
+114607:[vmm_smoke] w25mf done: mnt=18446744073709551615 mtab=18446744073709551615 opn=18446744073709551615 fd=18446744073709551615 rd=18446744073709551615 rdn=18446744073709551615 stt=18446744073709551615 stz=18446744073709551615 den=18446744073709551615 dnn=18446744073709551615 dh=18446744073709551615 dw=18446744073709551615 r2=18446744073709551615 r2n=18446744073709551615 cmp=18446744073709551615 umn=18446744073709551615 post=18446744073709551615 fin=18446744073709551615 marks=0 pw=18446744073709551615 p1s=18446744073709551615 p1z=18446744073709551615 img=0 part=0 sbm=0 fsec=0
+
+FOREIGN STAGE CENSUSES all-zero (the persona-style per-stage counters)
+114686:[vmm_smoke] w25sb done: ini=0 uns=0 dir=0 dck=0 mnt=0 att=0 rw=0 sro=0 cro=0 sfl=0 cfl=0 sxo=0 atm=0 atx=0 suk=0 idc=0 prp=0 prx=0 pxc=0 flg=0 lnk=0 siz=0 pth=0 dfd=0 otr=0 det=0 urn=0 idm=0 id2=0 idx=0 sny=0 sub=0 rec=0 nrc=0 upr=0 um2=0 cnt=0 all=0 sa=0 st=0 rf=0 mt=0 ch=0
+114687:[vmm_smoke] w25ft done: ini=0 gpd=0 msk=0 mnt=0 dmd=0 fcr=0 apl=0 awf=0 axf=0 fok=0 rtf=0 dfd=0 ndf=0 bad=0 abs=0 f20=0 f80=0 f4x=0 mx=0 sln=0 slf=0 slp=0 slv=0 cfw=0 pfl=0 emp=0 epf=0 epg=0 epn=0 epc=0 eac=0 eb2=0 nbd=0 lnk=0 dtr=0 nul=0 nxe=0 rom=0 lgc=0 lgw=0 cnt=0 all=0 all+=0 fa=0 lg=0 ac=0 ch=0
+
+ok=0 SURVEY (all inside foreign device done-lines; none are w25mv marks)
+58633:[vmm_smoke] w14 done: q_live=0 maps=0 bell=0 chains=0 empty=0 in=0 out=0 flush=0 getid=0 other=0 rsec=0 wsec=0 ok=0 ioerr=0 irq=0 held=0 serr=0 rxq=0 dsc=0 reset=0
+114569:[vmm_smoke] w14 done: q_live=0 maps=0 bell=0 chains=0 empty=0 in=0 out=0 flush=0 getid=0 other=0 rsec=0 wsec=0 ok=0 ioerr=0 irq=0 held=0 serr=0 rxq=0 dsc=0 reset=0
+114608:[vmm_smoke] w25fp done: img=0 gen=0 stq=0 mnt=0 wr=0 rd=0 ok=0 mk=0 bksec=none bkref=0
+114609:[vmm_smoke] w25fm done: img=0 gen=0 stq=0 mnt=0 map=0 wrt=0 syn=0 fsy=0 dsy=0 prv=0 bus=0 vrd=0 ok=0 mk=0 wf=0 vf=0 bksec=none bkref=0 bkp=0

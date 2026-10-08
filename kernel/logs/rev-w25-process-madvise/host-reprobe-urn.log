@@ -1,0 +1,33 @@
+mv-reprobe: host 6.8.0-1061-aws
+pid=1 ppid=0 uid=0 euid=0
+pfo_self                 rc=3
+gpd_cold_self            rc=-1
+pgt_self                 rc=-1
+wnr_self                 rc=-1
+clp_self                 rc=-1
+lck_locked               lk=0 rc=-1
+mis_align                rc=-1
+fl1_flag1                rc=-22
+fl2_flagFF               rc=-22
+fbf_flag1_badfd          rc=-22
+flag_over_badvec         rc=-22
+vl0_vlen0                rc=-1
+zln_iovlen0              rc=-1
+vbf_badvec               rc=-14
+vbd_badvec_badfd         rc=-14
+vpn_vec_prot_none        rc=-14
+vln_maxiov               rc=-22
+vec_over_badbehav        rc=-14
+pidfd_over_badbehav      rc=-9
+vv2_scatter              rc=-1
+bh0_adv0                 rc=-22
+bh4_dontneed             rc=-22
+bhb_big                  rc=-22
+nmm_unmapped             rc=-1
+prt_hole                 rc=-1
+efd_battery              r1=-9 r2=-9 r3=-9
+esr_dead                 pfd=5 rc=-3 rc2=-3
+ept_parent               got=24 su=-1 pfd=5 rc=-1
+sdr_self                 got=24 su=-1 pfd=5 rc=-1
+cht_remote               pfd=6 r1=-1 r2=-1 r3=-1
+done

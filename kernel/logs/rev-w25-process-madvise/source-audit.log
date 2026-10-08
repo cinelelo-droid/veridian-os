@@ -1,0 +1,72 @@
+rev-w25-process-madvise -- source audit (re-derived)
+======================================================
+
+FIRSTNESS at merge base 0739b3ed7 (zero pre-merge call-sites):
+  files naming process_madvise outside lane: (lane had not landed) 0
+  TRACK-U hits at merge base: 0
+
+DOOR TALLIES (persona call sites, re-derived):
+  w25mv_pmv( occurrences (decl+callsites): 13
+  w25mv_1( occurrences (decl+callsites): 19
+223:static long w25mv_pfo(long pid, long flags)
+413:    w25mv_pfd = w25mv_pfo(w25_getpid(), 0);
+641:    pfd2 = w25mv_pfo(w25_getpid(), 0);
+677:    pfd2 = w25mv_pfo(c, 0);
+682:    rc2 = w25mv_pfo(c, 0); /* post-reap: pid itself gone */
+787:        pfd2 = w25mv_pfo(c, 0);
+  strace ledger: process_madvise x31 = 29 parent(14157) + 1 ept(14159) + 1 sdr(14160)
+               pidfd_open x7 = 5 parent + 1 ept + 1 sdr
+      1 160:14157
+      1 162:14157
+      1 164:14157
+      1 166:14157
+      1 168:14157
+      1 171:14157
+      1 174:14157
+      1 176:14157
+      1 178:14157
+      1 180:14157
+      1 182:14157
+      1 184:14157
+      1 186:14157
+      1 188:14157
+      1 191:14157
+      1 194:14157
+      1 196:14157
+      1 198:14157
+      1 200:14157
+      1 202:14157
+      1 206:14157
+      1 210:14157
+      1 213:14157
+      1 214:14157
+      1 218:14157
+      1 232:14157
+      1 246:14159
+      1 266:14160
+      1 287:14157
+      1 288:14157
+      1 289:14157
+      1 158:14157
+      1 216:14157
+      1 225:14157
+      1 234:14157
+      1 244:14159
+      1 264:14160
+      1 286:14157
+
+PERSONA LEDGER asserts: cnt mv=29 pf=5 ch=4 mt=3
+  mv=29 = 22 single-call legs + efd x3 + esr x1 + cht x3
+  pf=5 = self pfo + efd closed-mint + esr live + esr post-reap + cht
+  ch=4 = esr zombie + ept + sdr + cht children
+  mt=3 = devtmpfs + proc + sysfs mounts
+
+PACK DETERMINISM (re-run x2 this review):
+  init 8a7f9f7771ab2795142587af9b251f19da365d8ce34e2502765212b0501e93ac
+  cpio f6016076c3f10b46b6425f3e9bffb7d1bf98230d62ee278d5b40bf388e98c8dd
+  both reproduce the sidecar's recorded shas byte-exact
+
+SCOPE: lane window production bytes = ZERO outside
+  sanctioned surfaces (loader.rs +1 clause comment line;
+  linux_leg.rs +55 census graft). kernel/src shared
+  libveridian pm init-code: zero.
