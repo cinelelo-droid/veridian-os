@@ -129,26 +129,38 @@ CARRIER INVOCATION (verbatim, recorded for the post-heal
   --log kernel/logs/w25-fspick/
        carrier-release.host-smp1-m768.log
 
-CARRIER PROOF: PENDING -- integrator-declared tip
-  regression (F-BOOT-1 fail-closed panic "[BOOT] 775/2325
-  kernel deposit pages pre-owned" kills every carrier run
-  deterministically on the dispatch tip; fix lane
-  fix/w25-boot-deposit is dispatched). Everything except
-  the carrier log is committed; the lane rebases and runs
-  the verbatim invocation above on integrator go. When it
-  lands this section reads: all 34 counted marks once
-  each + `w25pi done:` census echo strictly after w25ft's
-  + ledger exact + w18 live legs catch nr=433.
+CARRIER PROOF: LANDED post-heal -- ran the verbatim
+  invocation above on the rebased lane (tip 0739b3ed7,
+  fix/w25-boot-deposit 03fc8a1f0 + sibling heals
+  d3a373a96; F-BOOT-1 resolved, relocatable deposit
+  picks the lowest free 2MiB-aligned span). Log:
+  kernel/logs/w25-fspick/carrier-release.host-smp1-m768.log
+  (terminal_marker=observed, sha256
+  f4e9bec63ed0521b5c5bec3d1c6c656c4b2c81eb17287745ef6b9551a77b0c83
+  reported by the runner). Every counted mark lands once
+  and only once, in wire order, all ok=1: `w25pi ini pid=1
+  ppid=0 clk=0 ok=1` .. `w25pi all+ rgf ddt lkf lkn epf
+  epg epn epc dfd neo ntd nul rfs ebs um2`; the cnt line
+  reads `w25pi cnt pk=33 cf=18 fm=1 mt=2 um=3 ok=1` --
+  byte-identical verdicts to the host dry-run on every
+  stage (nos/ndv/nxe set=-22, ro/rwb/sz8 set=0, sbd/rgf/
+  lkn/epn -22, lkf/epg/neo -2, ntd -20, nul -14, ebs
+  -16, um2 u1=0 u2=0 neg=-2 cl=0). Census: `[vmm_smoke]
+  w25pi done:` ledger at log line 116586, strictly after
+  w25ft's own done line, echoing all 34 stage counters
+  each =1 plus the pk/cf/fm/mt/um ledger fields exact --
+  w18 live legs inside the guest caught nr=433
+  (anon_inode:[fscontext] minted, rln rl=22 tag=1).
 
 GATES (verbatim tails):
   scoped pins: `cd /tmp && RUST_MIN_STACK=16777216
     R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<isolated>
     cargo test --manifest-path
     kernel/tests/r01a-host/Cargo.toml --lib
-    r_w25_fspick` -> EXPECTED-RED until the carrier log
-    lands: carrier_log_fspick_proof + census_honest +
-    bookkeeping_landed assert the committed carrier file
-    exists; the non-carrier pins are green pre-carrier.
+    r_w25_fspick` -> 8 passed; 0 failed post-carrier
+    (pre-carrier the three carrier pins read
+    EXPECTED-RED; with the log committed they pass as
+    full asserts -- no tolerance code was needed).
   abi-freeze: `bash tools/check-abi-freeze.sh` -> PASS.
   vmm_smoke check: `cargo +nightly-2026-09-02 check -p
     vmm_smoke --target x86_64-unknown-none --features
@@ -191,10 +203,12 @@ GATES (verbatim tails):
       pre-existing red, and regresses none of its own.
     files: kernel/logs/w25-fspick/{failed-base,failed-head,
       headonly-comm,healed-comm}.txt.
-  scoped run pre-carrier: `cargo test --lib r_w25_fspick`
-    -> 5 passed; 3 failed = the three carrier-blocked pins
-    (EXPECTED-RED until the log lands; post-carrier rerun
-    reads 8 passed; 0 failed as on the sibling lanes).
+  scoped run post-carrier: `cargo test --lib
+    r_w25_fspick` -> 8 passed; 0 failed; 0 ignored
+    (0.69s). Pre-carrier the same run read 5 passed; 3
+    failed = the three carrier-blocked pins
+    (carrier_log_fspick_proof + census_honest +
+    bookkeeping_landed asserting the committed log).
 
   zero kernel/src/shared/libveridian/pm bytes: git diff
   confirms only .gitignore (+2 negations), init/src/loader.rs
