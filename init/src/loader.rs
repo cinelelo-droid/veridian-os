@@ -2974,6 +2974,14 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
                 .data stage blob + 42B u8 counters) stay in-page; band
                 3840..4096 covering with +43 headroom; armed limit untouched
                 (kernel/logs/w25-mempolicy-home/elf-measure.txt) */
+             /* heal (corr-w25-mempolicy-home, F-1+F-2): the lane's
+                narrative surfaces (lane doc, impl sidecar, TRACK-U
+                impl row) re-recorded to match this clause's
+                healed-tip pair -- 1da3267b -> 1db528ca, 194 PT_LOAD,
+                demand 213, +43 headroom, w25pw the immediate
+                predecessor; `prc` re-seated in true wire order
+                strictly after `mix`. Clause text only -- armed
+                literals + the `limit:` line shape untouched */
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,

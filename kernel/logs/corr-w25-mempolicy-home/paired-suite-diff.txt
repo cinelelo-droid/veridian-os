@@ -1,0 +1,74 @@
+corr-w25-mempolicy-home -- paired base-vs-head FAILED-set comm diff
+===================================================================
+Base: b8e1c55b3 (rev-w25-mempolicy-home merge, detached worktree)
+Head: corr/w25-mempolicy-home tip (content commit 19983ffaa +
+      LANE_HEAD freeze 0687a0433 + pin-file fixes fdce31066)
+
+Legs verbatim:
+  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<iso> \
+    cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml \
+    --lib
+base: 12614 passed / 1094 failed / 19 ignored (307s)
+head: 12590 passed / 1124 failed / 19 ignored (258s)
+
+=== red -> green (pins only FAILED at base) ===
+  r_rev_w25_mempolicy_home::tests::defect_F_w25mh_rev1_stale_graft_narrative
+      OWN DEFECT PIN -- flips green under the heals.
+  r_rev_w25_mempolicy_home::tests::defect_F_w25mh_rev2_prc_wire_seat
+      OWN DEFECT PIN -- flips green under the heals.
+  r_w25_exit4713_wedge::tests::scope_zero_production_bytes
+      FOREIGN -- bootstrap-shaped at base (its merge_base..HEAD
+      diff is empty on the detached base leg, so its `init/src`
+      == [loader.rs] expect fails); the corr loader clause
+      comment graft happens to satisfy that same expect at
+      head. Ambient, not an own pin.
+
+=== green -> red (pins only FAILED at head) ===
+  All 33 are FOREIGN ambient scope/census/records guards --
+  the integrator-owned class that grows as lanes land (each
+  prior lane's scope pin counts this lane's own record
+  surfaces -- TRACK-U, lib.rs, .gitignore, the loader clause
+  comment, the healed sidecar/doc text -- as foreign content
+  inside its window; same mechanism documented on every
+  corrective lane). None is an own-family pin:
+  r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces
+  r_corr_w24_blk_persist_verify::tests::corr_scope_zero_production_bytes
+  r_corr_w24_boot_gen3::tests::corr_scope_is_records_domain
+  r_corr_w24_dns_udp::tests::corr_scope_zero_production_bytes
+  r_corr_w24_http_complete::tests::corr_scope_zero_production_bytes
+  r_corr_w24_hvc0_input::tests::corr_scope_zero_production_bytes
+  r_corr_w24_post_exec_io::tests::corr_scope_is_records_domain
+  r_corr_w25_blk_write_path::tests::corr_scope_zero_production_bytes
+  r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only
+  r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only
+  r_corr_w25_exit_freeze::tests::corr_scope_zero_production_bytes
+  r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
+  r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+  r_corr_w25_futex::tests::corr_scope_declared_surfaces
+  r_corr_w25_ipv6::tests::corr_scope_declared_surfaces
+  r_corr_w25_madvise::tests::corr_scope_record_surfaces_only
+  r_corr_w25_quotactl::tests::corr_rev1_stage_span_healed_at_tip
+  r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes
+  r_corr_w25_sched::tests::corr_scope_zero_production_bytes
+  r_corr_w25_scm_rights::tests::corr_scope_record_surfaces_only
+  r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only
+  r_corr_w25_splice::tests::corr_scope_record_surfaces_only
+  r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only
+  r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only
+  r_rev_w16_unsafe_docs::tests::bookkeeping
+  r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+  r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes
+  r_rev_w21_console_open::tests::zero_unowned_production_bytes
+  r_rev_w22_blk_persist::tests::zero_unowned_production_bytes
+  r_rev_w25_file_mmap::tests::impl_scope_zero_production
+  r_sweep_ext_virtq::tests::t::scope_declared_surfaces
+  r_w24_http_complete::tests::lane_scope_is_evidence_only
+  r_w25_vcpu_inject::tests::scope_zero_production_bytes
+
+=== own family at head (all green) ===
+  r_rev_w25_mempolicy_home::tests::defect_F_w25mh_rev{1,2}_*  ok
+  r_corr_w25_mempolicy_home::tests::* (6)                   ok
+  r_w25_mempolicy_home::tests::* (8)                      ok
+  (the remaining r_rev_w25_mempolicy_home pins ok -- the
+   defect pins are the review's only expected-red class)

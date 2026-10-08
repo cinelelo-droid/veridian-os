@@ -69,24 +69,35 @@ fn-scoped `static W25HN_CTRS: [AtomicU8; 42]` +
 `#[unsafe(link_section = ".data")] static W25HN_STAGES_B:
 [u8; 148]` + one `fn w25hn_arm(line: &str)` prefix-scan
 bare-called at both uart sites (THR-line + tail-flush,
-after `w25ft_arm`) + `w25qc_dec_field` ledger decode
+after `w25pw_arm`) + `w25qc_dec_field` ledger decode
 (hn/mb/mm/gp/sp) + loop-driven `w25hn done:` print strictly
-after `w25ft done:`.
+after `w25pw done:`.
 
 === FENCE / LOADER ===
-FEATURED union ELF re-measure (verbatim recipe, see
+FEATURED union ELF re-measure on the healed merged tip
+(verbatim recipe, see
 kernel/logs/w25-mempolicy-home/elf-measure.txt):
-  BASELINE (stash-verified == w25ft tip) sha256
-    b2c17f4f4f5b1325979424a5a42c8b1a95ecffbdd566c9f55dce40ebc94cbf04
+  BASELINE (the healed 580f72c15 union, stash-verified)
+    sha256
+    1da3267bf8f6ad589d74ce988cc694f6202b9dfbb75ec25b3c6b6696ac4685f1
     193 PT_LOAD (163+18+12) demand 212
   GRAFTED sha256
-    2fd1f03fbf0104827ab723d079f6d918f182f4b3ffeb3c0bd3b4a23e7feb4727
-    193 PT_LOAD (163+18+12) demand 212 -- DELTA 0 pages
-    (LOAD2 +32B rodata literals, LOAD3 +192B blob+ctrs,
-    both in-page; LOAD1 slack absorbs the code)
-armed band 3840..4096 = 256 slots -> +44 headroom; the
-loader clause records it LAST (after the w25-faccessat2
+    1db528cadce8a92cd0b52eb84149c60c63bca1552ceb3acd43387c6121b72167
+    194 PT_LOAD (164+18+12) demand 213 -- DELTA +1 page
+    (LOAD1 chain push 0xa3000->0xa4000: the w25pw union's
+    thinned tail slack stops absorbing the arm fn + call
+    sites + done print; LOAD2 +32B rodata, LOAD3 +192B
+    blob+ctrs, both in-page)
+armed band 3840..4096 = 256 slots -> +43 headroom; the
+loader clause records it LAST (after the w25-epoll-pwait2
 block), `limit: 4096` untouched.
+Superseded provenance (pre-heal measures, NOT the landed
+tip's figure; verbatim in elf-measure.txt):
+  pre-heal base 7219eae5b (the w25-faccessat2 grafted tip):
+    baseline b2c17f4f.. -> grafted 2fd1f03f.., DELTA 0 /
+    demand 212 (first commit clause);
+  healed base be81cae5d: baseline 1b24dde5.. -> grafted
+    3f0a16ae.., DELTA 0 / demand 212 (mid-rebase clause).
 
 === GATES (verbatim tails) ===
 pins compile + own-module suite:
@@ -141,3 +152,20 @@ docs/tracku/W25_MEMPOLICY_HOME.md + .gitignore negations +
 kernel/logs/w25-mempolicy-home/ + this sidecar. ZERO
 kernel/src/shared/libveridian/pm bytes outside the loader
 clause graft.
+
+=== CORR ADDENDUM (corr-w25-mempolicy-home, 2026-10-08) ===
+Two narrative-surface records corrected by the corrective
+lane (no wire/log bytes touched):
+  FENCE block above: now records the healed-tip measure
+    (1da3267b -> 1db528ca, 194 PT_LOAD, demand 213, +43
+    headroom) as current; the pre-heal pair is marked
+    superseded provenance (F-W25MH-REV-1).
+  CENSUS GRAFT block: the immediate predecessor census is
+    w25pw's on the committed tree (arm :22043 -> :22044,
+    done print :33822 -> :33851, wire :116915 -> :116916),
+    not w25ft's (F-W25MH-REV-1).
+  The wire's true `prc` seat is AFTER `mix` (position 30 of
+    37; the HOST PROBE block above already lists it there
+    and host-probe.log enumerates it there too) -- the lane
+    doc + TRACK-U impl row were the surfaces that had it
+    early (F-W25MH-REV-2).
