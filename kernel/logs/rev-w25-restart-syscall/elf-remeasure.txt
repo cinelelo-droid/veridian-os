@@ -1,0 +1,38 @@
+=== lane-base (28d0d7dda) ===
+74e18fe26ec7b7a19c213b25e8320cf7f2240d5af0d4f21ad5b6c995a72bc1ef  /tmp/ct-28d0d7dda/x86_64-unknown-none/release/vmm_smoke
+  LOAD va=0x0000000000400000 filesz=0x0a1000 -> 161 pages
+  LOAD va=0x00000000004a1000 filesz=0x010fe0 -> 17 pages
+  LOAD va=0x00000000004b2000 filesz=0x00ade8 -> 11 pages
+  PT_LOAD = 189  demand = 189+18 stack +1 DDENV = 208
+=== lane-tip (94d4b7731) ===
+1fdc89562450781fd47eef3c4f219de7d3ce43db6be89abed0fa029ac9bd9f10  /tmp/ct-94d4b7731/x86_64-unknown-none/release/vmm_smoke
+  LOAD va=0x0000000000400000 filesz=0x0a1000 -> 161 pages
+  LOAD va=0x00000000004a1000 filesz=0x011000 -> 17 pages
+  LOAD va=0x00000000004b2000 filesz=0x00aee8 -> 11 pages
+  PT_LOAD = 189  demand = 189+18 stack +1 DDENV = 208
+=== merge-parent-P1 (7ac2d94b4) ===
+6482e280f757beb4ccd5ac734074d339f540e6c23d0823ff9a23a3b52c88c65d  /tmp/ct-7ac2d94b4/x86_64-unknown-none/release/vmm_smoke
+  LOAD va=0x0000000000400000 filesz=0x0a1000 -> 161 pages
+  LOAD va=0x00000000004a1000 filesz=0x010ff8 -> 17 pages
+  LOAD va=0x00000000004b2000 filesz=0x00aeb0 -> 11 pages
+  PT_LOAD = 189  demand = 189+18 stack +1 DDENV = 208
+=== merged-tip-da2d1b9f7 (merged) ===
+9391fc604c3e774a433ad9fbb59d52c6193324355ec33a47d969b7dbf4361fb5  /tmp/ct-merged/x86_64-unknown-none/release/vmm_smoke
+  LOAD va=0x0000000000400000 filesz=0x0a2000 -> 162 pages
+  LOAD va=0x00000000004a2000 filesz=0x011020 -> 18 pages
+  LOAD va=0x00000000004b4000 filesz=0x00afb0 -> 11 pages
+  PT_LOAD = 191  demand = 191+18 stack +1 DDENV = 210
+
+armed span re-parse (init/src/loader.rs, vmm_smoke.elf spec):
+  stage_span { base: 3888, limit: 4096 } -> 208 slots
+  domain_stack_pages(vmm_smoke.elf) = 18; DDENV = 1
+VERDICT: lane base == recorded BASELINE 74e18fe2 byte-exact;
+lane tip == recorded GRAFTED 1fdc8956 byte-exact (the lane's
+measurements are honest -- they are lane-tree numbers, not the
+merge's). MERGED TIP da2d1b9f7 = 191 PT_LOAD (162+18+11) =
+demand 210 > band 208: `staging demand 210 exceeds declared
+span 3888..4096; denied` -- the vmm_smoke spawn refuses at
+boot on the committed merge (F-W25RS-REV-1). The merge
+unioned w25mre's graft (P1 side) with w25rs's graft and grew
++2 pages (LOAD1 161->162, LOAD2 17->18) with no union
+re-measure.

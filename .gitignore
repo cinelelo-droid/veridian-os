@@ -2216,3 +2216,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # under kernel/logs/rev-w25-process-mrelease/.
 !kernel/logs/rev-w25-process-mrelease/**/*.log
 !kernel/logs/rev-w25-process-mrelease/**/*.txt
+
+# rev-w25-restart-syscall lane evidence dir (host re-probe +
+# FEATURED union ELF four-way fence measure + source audit)
+# under kernel/logs/rev-w25-restart-syscall/.
+!kernel/logs/rev-w25-restart-syscall/**/*.log
+!kernel/logs/rev-w25-restart-syscall/**/*.txt

@@ -1,0 +1,31 @@
+=== carrier evidence slices (committed kernel/logs/w25-restart-syscall/carrier-release.host-smp1-m768.log, 97303 lines) ===
+--- FEATURED gate line ---
+4499:[vmm_smoke] w22 virtio-console present: pci 00:05.0 id 0x1043
+--- 18 w25rs marks + cnt + all ---
+32920:[guest] veridian-ldd guest: w25rs ini pid=1 ppid=0 ok=1
+33955:[guest] veridian-ldd guest: w25rs dck rc=-4 eno=0 ok=1
+34859:[guest] veridian-ldd guest: w25rs idm rc=-4 ok=1
+35763:[guest] veridian-ldd guest: w25rs arg rc=-4 ok=1
+36644:[guest] veridian-ldd guest: w25rs sah rc=0 ok=1
+38232:[guest] veridian-ldd guest: w25rs ns0 rc=0 el=2477 rm=0 sg=1 ok=1
+39136:[guest] veridian-ldd guest: w25rs ars rc=-4 ok=1
+40040:[guest] veridian-ldd guest: w25rs ar2 rc=-4 ok=1
+41064:[guest] veridian-ldd guest: w25rs nrs n0=0 rc=-4 ok=1
+41946:[guest] veridian-ldd guest: w25rs sa2 rc=0 ok=1
+43171:[guest] veridian-ldd guest: w25rs sar rc=-4 el=145 sg=2 ok=1
+44052:[guest] veridian-ldd guest: w25rs sa3 rc=0 ok=1
+45288:[guest] veridian-ldd guest: w25rs cna rc=-4 el=179 sg=3 ok=1
+46192:[guest] veridian-ldd guest: w25rs ar3 rc=-4 ok=1
+47467:[guest] veridian-ldd guest: w25rs frk ns=-4 wst=4 prc=-4 ok=1
+48457:[guest] veridian-ldd guest: w25rs chd wst=0 ok=1
+49779:[guest] veridian-ldd guest: w25rs cnt rs=8 ns=4 cn=1 sg=4 ch=2 ok=1
+52048:[guest] veridian-ldd guest: w25rs all ini dck idm arg sah ns0 ars ar2 nrs sa2 sar sa3 cna ar3 frk chd cnt ok=1
+97293:[vmm_smoke] w25rs done: ini=1 dck=1 idm=1 arg=1 sah=1 ns0=1 ars=1 ar2=1 nrs=1 sa2=1 sar=1 sa3=1 cna=1 ar3=1 frk=1 chd=1 cnt=1 all=1 rs=8 ns=4 cn=1 sg=4 ch=2
+--- w25rs done ordering ---
+97292:[vmm_smoke] w25ms done: ini=0 dck=0 cex=0 exc=0 bfl=0 fst=0 gsl=0 asl=0 ior=0 tr0=0 trs=0 trg=0 szn=0 mmz=0 zsb=0 mms=0 zro=0 wr1=0 mm2=0 mnc=0 mpt=0 mpx=0 mad=0 mpp=0 frk=0 fvb=0 cmf=0 ded=0 mun=0 cls=0 cl2=0 dbl=0 cnt=0 all=0 ms=0 mm=0 ft=0 ch=0
+97293:[vmm_smoke] w25rs done: ini=1 dck=1 idm=1 arg=1 sah=1 ns0=1 ars=1 ar2=1 nrs=1 sa2=1 sar=1 sa3=1 cna=1 ar3=1 frk=1 chd=1 cnt=1 all=1 rs=8 ns=4 cn=1 sg=4 ch=2
+--- terminal marker ---
+204:[MM] identity window above 1 GiB retired (finalize_identity_teardown)
+97303:[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+--- zero w25rs fail / ok=0 ---
+16
