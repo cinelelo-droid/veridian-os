@@ -84,7 +84,7 @@ mod tests {
     /// The lane's own content head -- pins diff the
     /// literal lane window `9dbfa5809..LANE_HEAD`, never a
     /// moving HEAD or a merge-base.
-    const LANE_HEAD: &str = "017b4523c";
+    const LANE_HEAD: &str = "83b469e6a";
     const BASE: &str = "9dbfa5809";
     const MOD_RS: &str = "kernel/src/iommu/mod.rs";
     const INTEL_VTD_RS: &str = "kernel/src/iommu/intel_vtd.rs";
@@ -252,32 +252,55 @@ mod tests {
     // === F-DMA-5: journaled intermediate tables are freed
     //        on the map rollback.
 
-    /// `slpt_leaf` journals every minted page; the
-    /// `map_domain_range` failure arm frees all-zero
-    /// journaled tables in reverse order through the new
+    /// `PreparedTablePage` carries the mint's parent slot;
+    /// `slpt_leaf` stamps it at mint time, so the
+    /// `table_pages` suffix above `journal_start` IS the
+    /// rollback journal -- no signature in the extraction
+    /// surface changed (`map_domain_page`/`slpt_leaf` keep
+    /// their frozen arities for the ext-iommu-dma harness).
+    /// The `map_domain_range` failure arm frees all-zero
+    /// journaled tables in reverse order through
     /// `free_table_page` (parent slot cleared first, then
     /// buddy free + record drop inside the manager).
     #[test]
     fn f_dma_5_journal_frees_minted_tables() {
-        let intel_vtd = read_anchor(INTEL_VTD_RS);
+        let modrs = read_anchor(MOD_RS);
+        let record = fn_body(&modrs, "pub struct PreparedTablePage {");
         assert!(
-            intel_vtd.contains("struct SlptAlloc {"),
-            "the allocation journal record is missing"
+            record.contains("pub parent_slot: usize,"),
+            "the mint record lost its parent slot"
         );
+        let intel_vtd = read_anchor(INTEL_VTD_RS);
         let leaf = fn_body(&intel_vtd, "unsafe fn slpt_leaf(");
         assert!(
-            leaf.contains("journal: &mut Vec<SlptAlloc, MAX_TABLE_PAGES>"),
-            "slpt_leaf lost the journal param"
+            leaf.contains(".find(|page| page.phys == next)"),
+            "the mint record lookup moved"
         );
         assert!(
-            leaf.contains("journal.push(SlptAlloc"),
-            "the minted page is not journaled"
+            leaf.contains("record.parent_slot = entry_ptr as usize;"),
+            "the parent-slot stamp moved"
+        );
+        // The frozen extraction signatures stand: the
+        // ext-iommu-dma harness splices map_domain_page
+        // verbatim and stubs slpt_leaf at this arity.
+        assert!(
+            leaf.starts_with(
+                "unsafe fn slpt_leaf(\n    manager: &mut IommuManager,\n    root: PhysAddr,\n    iova: u64,\n    aw: u8,\n) ->"
+            ),
+            "slpt_leaf's frozen arity moved"
+        );
+        let page = fn_body(&intel_vtd, "fn map_domain_page(");
+        assert!(
+            page.contains("slpt_leaf(manager, root, iova.0, aw)?"),
+            "map_domain_page's frozen call shape moved"
         );
         let range = fn_body(&intel_vtd, "pub fn map_domain_range(");
         for needle in [
-            "journal.iter().rev()",
-            "free_table_page(alloc.child)",
-            "write_volatile(alloc.parent_slot, 0)",
+            "let journal_start = manager.table_pages.len();",
+            "while index > journal_start",
+            "let record = manager.table_pages[index];",
+            "free_table_page(record.phys)",
+            "write_volatile(record.parent_slot as *mut u64, 0)",
             "PAGE_SIZE as usize / 8",
         ] {
             assert!(
@@ -289,11 +312,10 @@ mod tests {
         assert!(range.contains("if !empty"), "the keep-live arm moved");
         // The frees precede the ordering fence + invalidate.
         assert!(
-            pos(&range, "free_table_page(alloc.child)") < pos(&range, "fence(Ordering::SeqCst)"),
+            pos(&range, "free_table_page(record.phys)") < pos(&range, "fence(Ordering::SeqCst)"),
             "the table frees escaped the fence"
         );
         // The manager owns the free: record drop + buddy return.
-        let modrs = read_anchor(MOD_RS);
         let free = fn_body(&modrs, "pub(crate) fn free_table_page(");
         assert!(free.contains("position(|page| page.phys == phys)"));
         assert!(free.contains(".free(phys, 0)"), "the buddy return moved");
@@ -431,6 +453,7 @@ mod tests {
             SELF_RS,
             LANE_DOC,
             SIDECAR,
+            ".gitignore",
         ];
         for f in diff_names(base, &["."]) {
             if f.starts_with("kernel/logs/fix-w25-dma-record/") {

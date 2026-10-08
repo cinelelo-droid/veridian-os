@@ -37,18 +37,26 @@ installed leaf prefix via `unmap_domain_range` but nothing freed the
 tables the aborted attempt minted -- empty table pages accumulated
 per failure.
 
-Fix: `slpt_leaf` carries an attempt journal (`SlptAlloc { parent_slot,
-child }`, a `heapless::Vec` bounded by the same `MAX_TABLE_PAGES`
-ceiling as `table_pages` -- every journaled page already holds a
-`PreparedTablePage` record, so the bound cannot overflow). The
-failure arm -- after the existing leaf-prefix clear and before the
-ordering fence + invalidate -- walks the journal in reverse and, for
-each all-zero table, clears the parent slot and calls the new
+Fix: the mint journal rides the existing `PreparedTablePage` records
+-- each record gained a `parent_slot: usize`, stamped by `slpt_leaf`
+at mint time, and `map_domain_range` snapshots
+`journal_start = manager.table_pages.len()` so its failure arm owns
+exactly the records this attempt minted. The arm -- after the
+existing leaf-prefix clear and before the ordering fence +
+invalidate -- walks that suffix in reverse and, for each all-zero
+table, clears the parent slot and calls the new
 `IommuManager::free_table_page` (drops the `table_pages` record,
 returns the frame to the buddy PMM). A journaled table carrying a
 live sibling branch is non-empty and stays (its ancestors stay too).
 Free failures are residue-logged and counted like every other unwind
 residue; the primary error propagates verbatim.
+
+Shape note: the journal cannot travel as a parameter -- the
+ext-iommu-dma extraction harness splices `map_domain_page` verbatim
+and stubs `slpt_leaf` at its frozen arity, so any new parameter in
+either signature fails the production-executed build. The stamped
+record keeps both signatures byte-stable and the `MAX_TABLE_PAGES`
+ceiling already bounds the journal.
 
 ## F-DMA-6 (P2, contract decision) -- one live window per device (fixed)
 

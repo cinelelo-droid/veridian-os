@@ -28250,9 +28250,11 @@ pub mod r_rev_w25_mount_setattr;
 // `unmap_iova` consults the exact-match record BEFORE any
 // SLPT write or root allocation -- partial/nonexistent
 // intervals return `Ok(None)` untouched. F-DMA-5:
-// `slpt_leaf` journals minted intermediate tables and the
-// `map_domain_range` rollback frees the all-zero ones in
-// reverse order via `IommuManager::free_table_page`.
+// `slpt_leaf` stamps each minted table's parent slot in
+// its `PreparedTablePage` record and the
+// `map_domain_range` rollback frees the stamped, all-zero
+// suffix in reverse order via
+// `IommuManager::free_table_page`.
 // F-DMA-6: the one-window contract -- `dma_map_and_record`
 // refuses a second registration before install and
 // `record_window` answers `WindowConflict` for a different
