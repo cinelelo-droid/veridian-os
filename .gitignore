@@ -2347,3 +2347,11 @@ kernel/logs/w13-virtio-rng/**/target/
 # kept under kernel/logs/w25-vmm-atomicity/.
 !kernel/logs/w25-vmm-atomicity/**/*.log
 !kernel/logs/w25-vmm-atomicity/**/*.txt
+# kernel/logs/w25-ipc-signal-gen/ are the lane gate evidence
+# (host suite tail, abi-freeze, cargo check): .log/.txt files
+# kept under kernel/logs/w25-ipc-signal-gen/.
+!kernel/logs/w25-ipc-signal-gen/**/*.log
+!kernel/logs/w25-ipc-signal-gen/**/*.txt
+# w25-ipc-signal-gen sidecar rides
+# kernel/logs/solo-integration/ unignored.
+!kernel/logs/solo-integration/w25-ipc-signal-gen.cmd.txt

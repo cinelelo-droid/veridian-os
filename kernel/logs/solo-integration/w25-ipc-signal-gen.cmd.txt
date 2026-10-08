@@ -1,0 +1,62 @@
+TIMESTAMP:      2026-10-08T12:10Z
+RUNNER:         w25-ipc-signal-gen
+BASE:           8c695e05a0561c3b0a94a2c0fc9f30e89e39d1e6 (wave1/integration tip at branch)
+BRANCH:         fix/w25-ipc-signal-gen
+TIP AT RECORD:  TBD (LANE_HEAD window pin = TBD)
+GRANT:          kernel-src -- the deferred-wake wrong-incarnation
+                class: F-IPC-1 (notification delivery drops the
+                generation between pop/consult and write+wake) +
+                F-TCB-DEEP-1 (wake_reply_waiters_of collects
+                index-only wakes; unblock_thread never re-checks
+                the generation). kernel/src permitted surfaces:
+                ipc/notification.rs, cap/space.rs signal/wait-queue
+                section, syscall/mod.rs SYS_SIGNAL block,
+                sched/scheduler.rs wake_reply_waiters_of +
+                unblock_thread + thread_idx validation helpers.
+FIX:            F-IPC-1 -- SignalConsume + SignalDelivery waiter
+                variants carry generation: u64; pop_wait's
+                peer.generation flows through; bound_endpoint_wait
+                returns (idx, bound_gen, endpoint) and the splice
+                leg's re-consult compares hit_gen == generation;
+                the SYS_SIGNAL door's post-lock write+wake runs
+                through the new scheduler helpers
+                with_tcb_mut_if_generation (armed gate) +
+                unblock_thread_if_generation; r01c2 probe takes
+                Option<(usize, u64)> and revalidates the
+                incarnation before WAKE_ACCEPT.
+                F-TCB-DEEP-1 -- woken is Vec<(usize, u64)> pushing
+                (idx, t.generation) inside the slot hold; the drain
+                calls unblock_thread_if_generation; the inner path
+                re-verifies entry.tcb.generation inside the same
+                THREADS hold that flips Ready (not a pre-check).
+                wake_with_object_destroyed takes the same door.
+SCOPE:          kernel/src delta = ipc/notification.rs,
+                cap/space.rs, sched/scheduler.rs, syscall/mod.rs
+                + syscall/abi.rs (compile-only `..` pattern binds
+                on the IRQ-drain legs -- zero semantic bytes;
+                the drain + the P37 leg keep their index-only
+                wake as an out-of-grant residual, disclosed in
+                docs/tracku/W25_IPC_SIGNAL_GEN.md and flagged for
+                the next dispatch). Host suite: lib.rs facade
+                mirrors for the two gen-checked helpers + tagged
+                Re-aim (w25-ipc-signal-gen) edits on
+                r20_f20_7.rs, r_ipc_fase0.rs, r_rev_ipc_fase0.rs,
+                r_ipc_fase4.rs, r_corr_ipc_fase4.rs (the new enum
+                field's construction/pattern sites). Records:
+                TRACK-U END row, W25_IPC_SIGNAL_GEN.md,
+                .gitignore negations, this sidecar,
+                kernel/logs/w25-ipc-signal-gen/ evidence.
+SWEEP:          deferred_ipc_purge / ipc_timeouts already carry
+                (blocked_on, ipc_block_seq) instance discriminators
+                re-checked under the CAP_SPACE hold by
+                purge_ipc_waiter (F-SCH-REV-1-6) -- no index-only
+                deferred wake survives in the granted surface.
+                signal_reclaim_thread (space.rs:1601) is an atomic
+                kick, not this deferred-wake shape -- disclosed.
+EXPECTED-RED:   TBD -- filled from the paired suite comm; expected
+                classes are the frozen-scope/zero-production pins
+                any kernel-src lane trips plus any pin asserting the
+                pre-gen enum arity verbatim.
+PAIRED:         TBD
+GATES:          TBD
+POST-PUSH CI NOTE: TBD

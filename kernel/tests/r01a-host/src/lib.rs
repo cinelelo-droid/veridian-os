@@ -1879,10 +1879,44 @@ pub mod sched {
             }
         }
 
+        /// w25-ipc-signal-gen (F-IPC-1) mirror of
+        /// `with_tcb_mut_if_generation`: the write lands only while
+        /// the slot still holds the captured incarnation -- `None`
+        /// on an absent slot or a generation mismatch.
+        pub fn with_tcb_mut_if_generation<F, R>(
+            thread_idx: usize,
+            generation: u64,
+            f: F,
+        ) -> Option<R>
+        where
+            F: FnOnce(&mut TestTcb) -> R,
+        {
+            let mut thread = THREADS.get(thread_idx)?.lock();
+            let entry = thread.as_mut()?;
+            if entry.tcb.generation != generation {
+                return None;
+            }
+            Some(f(&mut entry.tcb))
+        }
+
+        /// w25-ipc-signal-gen (F-TCB-DEEP-1) mirror of
+        /// `unblock_thread_if_generation`: the generation re-check
+        /// rides the same hold that flips the state to Ready -- a
+        /// recycled slot never inherits the stale wake.
+        pub fn unblock_thread_if_generation(thread_idx: usize, generation: u64) {
+            let live = THREADS
+                .get(thread_idx)
+                .and_then(|slot| slot.lock().as_ref().map(|e| e.tcb.generation));
+            if live == Some(generation) {
+                unblock_thread(thread_idx);
+            }
+        }
+
         /// F-20-6 mirror: flag-then-unblock a waiter whose object is
         /// being destroyed. F-EXP-REV-2 mirror: generation-exact — a
         /// recycled slot is a different thread and must never inherit
-        /// a destroy wake.
+        /// a destroy wake. w25-ipc-signal-gen (F-IPC-1): the deferred
+        /// unblock keeps the incarnation check in-lock.
         pub fn wake_with_object_destroyed(thread_idx: usize, generation: u64) {
             let matched = with_tcb_mut(thread_idx, |tcb| {
                 if tcb.generation == generation {
@@ -1894,7 +1928,7 @@ pub mod sched {
                 }
             });
             if matched == Some(true) {
-                unblock_thread(thread_idx);
+                unblock_thread_if_generation(thread_idx, generation);
             }
         }
 
@@ -11875,6 +11909,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_ext_virtq_correctness",
         "r_ext_vmcs_state", /* Re-aim (ext-vmcs-state): sorted module admit */
         "r_fabric_hygiene", /* Re-aim (fabric-hygiene): this lane's mod admitted sorted */
+        "r_fix_ipc_signal_gen", /* Re-aim (w25-ipc-signal-gen): sorted module admit */
         "r_fix_w25_dma_record", /* Re-aim (dma-record-fix): sorted module admit */
         "r_fix_w25_irq_kick_wedge", /* Re-aim (irq-kick-wedge-fix): sorted module admit */
         "r_fp1",
@@ -13669,6 +13704,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-io-uring-rev |", /* Re-aim (rev-w25-io-uring): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-io-uring |", /* Re-aim (corr-w25-io-uring): corr ledger row admitted sorted (pair-adjacent to the review row) */
         "| w25-iommu2-fixes |", /* Re-aim (w25-iommu2-fixes): this lane's ledger row admitted sorted */
+        "| w25-ipc-signal-gen |", /* Re-aim (w25-ipc-signal-gen): this lane's ledger row admitted sorted */
         "| w25-ipv6 |", /* Re-aim (w25-ipv6): this lane's ledger row admitted sorted */
         "| w25-ipv6-rev |", /* Re-aim (rev-w25-ipv6): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-ipv6 |", /* Re-aim (corr-w25-ipv6): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -28369,3 +28405,34 @@ pub mod r_fix_w25_dma_record;
 // reader carries the successor_admits hatch.
 /* Re-aim (w25-vmm-atomicity): this lane's END decl */
 pub mod r_w25_vmm_atomicity;
+
+// LANE w25-ipc-signal-gen -- the kernel-src grant closing the two
+// wrong-incarnation deferred-wake defects the static audit ledger
+// (docs/tracku/AUDIT_FINDINGS.md) assigned this lane:
+// F-IPC-1 (P1) SignalDelivery/SignalConsume waiters carried
+// thread_idx only -- the post-lock write+wake on SYS_SIGNAL and
+// the r01c2 probe could land on a recycled TCB incarnation, so the
+// enums now carry the generation pop_wait/bound_endpoint_wait
+// captured under the hold and the door write+wake revalidates
+// (idx, generation) through with_tcb_mut_if_generation +
+// unblock_thread_if_generation (a mismatch drops the delivery in
+// place; the consumed word is never resurrected);
+// F-TCB-DEEP-1 (P1) wake_reply_waiters_of collected index-only
+// wakes re-validated by dying+state but never generation -- woken
+// now carries (idx, generation) pairs and the deferred unblock
+// re-checks the incarnation inside the same THREADS hold that
+// flips Ready; wake_with_object_destroyed takes the same door.
+// Sibling deferred wakes swept: deferred_ipc_purge + ipc_timeouts
+// already carry (blocked_on, ipc_block_seq) instance gates. The
+// IRQ drain (syscall/abi.rs) + P37 leg (cap/space.rs) keep
+// index-only wakes out of grant -- compile-only `..` binds,
+// residual disclosed in the lane doc. kernel/src delta =
+// ipc/notification.rs + cap/space.rs + syscall/mod.rs +
+// sched/scheduler.rs (+ abi.rs `..` bind only). Lane doc
+// docs/tracku/W25_IPC_SIGNAL_GEN.md; sidecar
+// kernel/logs/solo-integration/w25-ipc-signal-gen.cmd.txt;
+// evidence kernel/logs/w25-ipc-signal-gen/; TRACK-U +1 END row
+// | w25-ipc-signal-gen |. Decl at END -- every prior END-reaching
+// reader carries the successor_admits hatch.
+/* Re-aim (w25-ipc-signal-gen): this lane's END decl */
+pub mod r_fix_ipc_signal_gen;
