@@ -37,6 +37,8 @@ pub mod vmx;
 #[cfg(feature = "hypervisor-vmx")]
 pub mod vmxrun;
 
+use core::sync::atomic::{AtomicU64, Ordering};
+
 pub struct ArchImpl;
 
 impl crate::arch::CpuContext for context::SwitchContext {
@@ -121,8 +123,25 @@ impl crate::arch::Timer for X86Timer {
     }
 
     fn set_oneshot(micros: u64) {
+        let cpu = crate::mm::tlb::current_cpu_index();
+        if cpu < smp_bootstrap_model::MAX_CPUS {
+            LAST_ONESHOT_US[cpu].store(micros, Ordering::Release);
+        }
         smp::lapic_set_oneshot(micros);
     }
+}
+
+static LAST_ONESHOT_US: [AtomicU64; smp_bootstrap_model::MAX_CPUS] =
+    [const { AtomicU64::new(0) }; smp_bootstrap_model::MAX_CPUS];
+
+/// The one-shot interval (microseconds) last armed on `cpu`'s LAPIC
+/// through `set_oneshot`, or 0 when unarmed/unrecorded. Advisory
+/// scheduler accounting; an out-of-range index reports 0.
+pub fn last_oneshot_us(cpu: usize) -> u64 {
+    LAST_ONESHOT_US
+        .get(cpu)
+        .map(|slot| slot.load(Ordering::Acquire))
+        .unwrap_or(0)
 }
 
 pub struct X86InterruptController;

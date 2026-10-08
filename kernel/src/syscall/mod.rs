@@ -9217,15 +9217,30 @@ fn sys_policy_inject(
         if entry.tcb.generation != target_gen {
             return Err("thread incarnation changed since the capability probe");
         }
-        entry.sched_ctx.budget = rules.new_budget;
-        entry.sched_ctx.period = rules.new_period;
-        entry.sched_ctx.remaining = rules.new_budget.min(entry.sched_ctx.remaining);
-
-        // Safely set priority with cap
+        // F-SYS-POLICY-02 (w25-sched-idle): the only fallible apply
+        // step precedes the sched_ctx commit -- the old order wrote
+        // budget/period/remaining under this hold, dropped it, and
+        // then let `set_thread_priority` fail with the policy already
+        // half-committed. Its validation (slot live, incarnation, the
+        // ready-queue re-seat) does not consult the new budget values,
+        // so the reorder is faithful.
         let old_pri = entry.tcb.priority;
         let new_pri = old_pri.min(rules.priority_cap);
         drop(thread); // Release thread lock before set_thread_priority because it locks it internally
         scheduler::set_thread_priority(target_idx, new_pri, Some(target_gen))?;
+
+        // Priority applied -- commit the budget tuple under a fresh
+        // hold, the incarnation re-verified so an erase+recycle
+        // between the two holds never receives the write.
+        let mut thread = scheduler::THREADS[target_idx].lock();
+        match thread.as_mut() {
+            Some(entry) if entry.tcb.generation == target_gen => {
+                entry.sched_ctx.budget = rules.new_budget;
+                entry.sched_ctx.period = rules.new_period;
+                entry.sched_ctx.remaining = rules.new_budget.min(entry.sched_ctx.remaining);
+            }
+            _ => return Err("thread incarnation changed since the capability probe"),
+        }
 
         crate::serial_println!(
             "[POLICY] AI policy applied to thread {} (idx {}): budget={}, period={}, priority={}",

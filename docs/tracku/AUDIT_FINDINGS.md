@@ -27,9 +27,9 @@ Consolidated defect queue from the external static-audit agents (gpt6.1 sol), ve
 
 | ID | Sev | Finding | Site | Fix lane | Status |
 |----|-----|---------|------|----------|--------|
-| F-CAP-1 | P1 | destroy_cspace_with traversal crosses registered-root boundary (no root-boundary check) | kernel/src/cap/space.rs:14814-14839 | w25-cap-destroy | IN-LANE (8564759e) |
-| F-CAP-2 | P1 | destroy traversal follows cap.object_ref without object_gen/CDT-edge validation | kernel/src/cap/space.rs:14824-14838 | w25-cap-destroy | IN-LANE (8564759e) |
-| F-CAP-3 | P2 | cspace_reaches_cnode containment follows stale edges (documented conservative choice) | kernel/src/cap/space.rs:3399-3459 | w25-cap-destroy | IN-LANE (8564759e) |
+| F-CAP-1 | P1 | destroy_cspace_with traversal crosses registered-root boundary (no root-boundary check) | kernel/src/cap/space.rs:14814-14839 | w25-cap-destroy | MERGED @14e1b3d66 |
+| F-CAP-2 | P1 | destroy traversal follows cap.object_ref without object_gen/CDT-edge validation | kernel/src/cap/space.rs:14824-14838 | w25-cap-destroy | MERGED @14e1b3d66 |
+| F-CAP-3 | P2 | cspace_reaches_cnode containment follows stale edges (documented conservative choice) | kernel/src/cap/space.rs:3399-3459 | w25-cap-destroy | MERGED @14e1b3d66 |
 
 ## IPC / threads (audit 2026-10-08, 1 finding — verified)
 
@@ -41,8 +41,8 @@ Consolidated defect queue from the external static-audit agents (gpt6.1 sol), ve
 
 | ID | Sev | Finding | Site | Fix lane | Status |
 |----|-----|---------|------|----------|--------|
-| F-SCHED-1 | P1 | idle loop lost wakeup: has_ready check -> restore_interrupts -> hlt with no atomic recheck | kernel/src/sched/scheduler.rs:4916-4964 | w25-sched-idle | IN-LANE (d045ae5b) |
-| F-SCHED-2 | P2 | lock-fail timer rearm skips last_programmed_delay update; next tick charges stale elapsed | kernel/src/sched/scheduler.rs:2282-2322 | w25-sched-idle | IN-LANE (d045ae5b) |
+| F-SCHED-1 | P1 | idle loop lost wakeup: has_ready check -> restore_interrupts -> hlt with no atomic recheck | kernel/src/sched/scheduler.rs:4916-4964 | w25-sched-idle | MERGED @b18eb0a2f |
+| F-SCHED-2 | P2 | lock-fail timer rearm skips last_programmed_delay update; next tick charges stale elapsed | kernel/src/sched/scheduler.rs:2282-2322 | w25-sched-idle | MERGED @b18eb0a2f |
 | F-SCHED-3 | P2 | migration deadline measured in aggregate cross-CPU timer ticks (MIGRATION_EPOCH), not monotonic time | kernel/src/sched/scheduler.rs:471,1187-1193,2255-2270,1297-1350 | -- | BENIGN (ruling 2026-10-08): contract is a bounded-handoff budget, not real-time (in-source comment: 'not wall-clock time, no ABI meaning'); aggregate ticks only TIGHTEN the bound -- rollback earlier, never later; any CPU sweeps all expired migrations so a stalled source tick cannot strand a handoff. Hardening note: effective bound scales ~128/N_cpus; optional re-scale of MIGRATION_TIMEOUT_TICKS if CPU count grows |
 
 ## Arch / exceptions (audit 2026-10-08, 3 findings — verified)
@@ -50,8 +50,8 @@ Consolidated defect queue from the external static-audit agents (gpt6.1 sol), ve
 | ID | Sev | Finding | Site | Fix lane | Status |
 |----|-----|---------|------|----------|--------|
 | F-ARCH-A1 | P1c | usercopy_redirect_target matches ANY CPU's armed window, no execution-context binding | kernel/src/arch/x86_64/interrupts.rs:305-330,388-402,471-488 | unassigned | BENIGN (recover_rip is constant 0x1000 on all CPUs; RIP gate confines matches to copy contexts — keep as hardening note) |
-| F-ARCH-A2 | P2 | #GP diagnostic stack dump dereferences rsp-derived addrs with only higher-half numeric check -> secondary exception | kernel/src/arch/x86_64/interrupts.rs:423-431 | w25-arch-diag | QUEUED (brief staged) |
-| F-ARCH-A3 | P2 | NMI/#DF handlers use normal serial_println (lock-held) -> diagnostic deadlock | kernel/src/arch/x86_64/interrupts.rs:78-84,229-249,572-577 | w25-arch-diag | QUEUED (brief staged) |
+| F-ARCH-A2 | P2 | #GP diagnostic stack dump dereferences rsp-derived addrs with only higher-half numeric check -> secondary exception | kernel/src/arch/x86_64/interrupts.rs:423-431 | w25-arch-diag | IN-LANE (1531566e) |
+| F-ARCH-A3 | P2 | NMI/#DF handlers use normal serial_println (lock-held) -> diagnostic deadlock | kernel/src/arch/x86_64/interrupts.rs:78-84,229-249,572-577 | w25-arch-diag | IN-LANE (1531566e) |
 
 ## Boot / loader / spawn (audit 2026-10-08, 6 findings — verified)
 
@@ -68,8 +68,8 @@ Consolidated defect queue from the external static-audit agents (gpt6.1 sol), ve
 
 | ID | Sev | Finding | Site | Fix lane | Status |
 |----|-----|---------|------|----------|--------|
-| F-VMX-01 | P1 | EPT/NPT unmap on live GuestMemory issues no INVEPT/invalidation — cached guest translations survive unmap | kernel/src/vm.rs:1360-1445 (caller, no flush); kernel/src/arch/x86_64/vmx.rs:877-985 (unmap_4k/unmap_leaf, no INVEPT); svm.rs:495/632 (NPT same class) | w25-vmx-ept | QUEUED (brief staged) |
-| F-VMX-02 | P1 | emulate_cr0_write sets EFER.LMA from CR0.PG alone, no LME check -> architecturally illegal guest state | kernel/src/arch/x86_64/vmx.rs:2543-2552 | w25-vmx-ept | QUEUED (brief staged) |
+| F-VMX-01 | P1 | EPT/NPT unmap on live GuestMemory issues no INVEPT/invalidation — cached guest translations survive unmap | kernel/src/vm.rs:1360-1445 (caller, no flush); kernel/src/arch/x86_64/vmx.rs:877-985 (unmap_4k/unmap_leaf, no INVEPT); svm.rs:495/632 (NPT same class) | w25-vmx-ept | IN-LANE (ba1e27a1) |
+| F-VMX-02 | P1 | emulate_cr0_write sets EFER.LMA from CR0.PG alone, no LME check -> architecturally illegal guest state | kernel/src/arch/x86_64/vmx.rs:2543-2552 | w25-vmx-ept | IN-LANE (ba1e27a1) |
 
 ## VirtIO round-2 audit (verified — honest negative)
 
@@ -83,7 +83,7 @@ Consolidated defect queue from the external static-audit agents (gpt6.1 sol), ve
 
 | ID | Sev | Finding | Site | Fix lane | Status |
 |----|-----|---------|------|----------|--------|
-| F-SYS-POLICY-02 | P2 | SYS_POLICY_INJECT commits budget/period/remaining then set_thread_priority()? can fail -> partial commit | kernel/src/syscall/mod.rs:9163-9176 | w25-sched-idle | IN-LANE (d045ae5b) |
+| F-SYS-POLICY-02 | P2 | SYS_POLICY_INJECT commits budget/period/remaining then set_thread_priority()? can fail -> partial commit | kernel/src/syscall/mod.rs:9163-9176 | w25-sched-idle | MERGED @b18eb0a2f |
 
 ## PMM / CDT (round 2, verified)
 
@@ -96,9 +96,9 @@ Consolidated defect queue from the external static-audit agents (gpt6.1 sol), ve
 
 | ID | Sev | Finding | Site | Fix lane | Status |
 |----|-----|---------|------|----------|--------|
-| F-INT-01 | P1 | = F-SCHED-1 | scheduler.rs:4920-4965 | w25-sched-idle | IN-LANE (d045ae5b) |
-| F-INT-02 | P1 | = F-SCHED-2 | scheduler.rs:2290-2330 | w25-sched-idle | IN-LANE (d045ae5b) |
-| F-INT-03 | P1 | = F-ARCH-A3 (+ MCE :572-577 same class, already in arch-diag brief) | interrupts.rs:78-84 | w25-arch-diag | QUEUED (dup) |
+| F-INT-01 | P1 | = F-SCHED-1 | scheduler.rs:4920-4965 | w25-sched-idle | MERGED @b18eb0a2f |
+| F-INT-02 | P1 | = F-SCHED-2 | scheduler.rs:2290-2330 | w25-sched-idle | MERGED @b18eb0a2f |
+| F-INT-03 | P1 | = F-ARCH-A3 (+ MCE :572-577 same class, already in arch-diag brief) | interrupts.rs:78-84 | w25-arch-diag | IN-LANE (1531566e) |
 
 ## VFS core (round 2, verified — all in mock backend + server)
 
