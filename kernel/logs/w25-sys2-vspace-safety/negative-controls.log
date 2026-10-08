@@ -1,0 +1,56 @@
+Negative controls are intentional mutant copies in target/, not production changes.
+
+unconditional_data_free: expected test rejection confirmed (unproven_rollback_retains_data_and_detached_tables)
+
+running 1 test
+test mm::vmm::unproven_rollback_retains_data_and_detached_tables ... FAILED
+
+failures:
+
+failures:
+    mm::vmm::unproven_rollback_retains_data_and_detached_tables
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 10 filtered out; finished in 0.00s
+
+
+thread 'mm::vmm::unproven_rollback_retains_data_and_detached_tables' (28350) panicked at /workspace/veridian-os/target/sys2-vspace-safety-host/unconditional_data_free.rs:953:13:
+assertion `left == right` failed
+  left: 5
+ right: 6
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+early_table_reclaim: expected test rejection confirmed (acknowledged_rollback_precedes_table_and_data_reclaim)
+
+running 1 test
+test mm::vmm::acknowledged_rollback_precedes_table_and_data_reclaim ... FAILED
+
+failures:
+
+failures:
+    mm::vmm::acknowledged_rollback_precedes_table_and_data_reclaim
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 10 filtered out; finished in 0.00s
+
+
+thread 'mm::vmm::acknowledged_rollback_precedes_table_and_data_reclaim' (28470) panicked at /workspace/veridian-os/target/sys2-vspace-safety-host/early_table_reclaim.rs:939:13:
+assertion `left == right` failed
+  left: [0, 3]
+ right: [0, 0]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+telemetry_panic: expected test rejection confirmed (every_creation_allocation_failure_conserves_frames)
+
+running 1 test
+test mm::vmm::every_creation_allocation_failure_conserves_frames ... FAILED
+
+failures:
+
+failures:
+    mm::vmm::every_creation_allocation_failure_conserves_frames
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 10 filtered out; finished in 0.00s
+
+
+thread 'mm::vmm::every_creation_allocation_failure_conserves_frames' (28556) panicked at /workspace/veridian-os/target/sys2-vspace-safety-host/telemetry_panic.rs:756:13:
+negative control: telemetry OOM
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace

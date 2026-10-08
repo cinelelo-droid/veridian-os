@@ -11856,9 +11856,9 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_statfs", /* Re-aim (corr-w25-statfs): corr pin mod admitted sorted */
         "r_corr_w25_statx", /* Re-aim (corr-w25-statx): corr pin mod admitted sorted */
         "r_corr_w25_syncfs", /* Re-aim (corr-w25-syncfs): corr pin mod admitted sorted */
+        "r_corr_w25_sys2_vspace_safety", /* Re-aim (w25-sys2-vspace-safety): corrective module admit */
         "r_corr_w25_syslog_kmsg", /* Re-aim (corr-w25-syslog-kmsg): corr pin mod admitted sorted */
         "r_corr_w25_sysv_sem", /* Re-aim (corr-w25-sysv-sem): corr pin mod admitted sorted */
-        "r_corr_w25_sys2_vspace_safety", /* Re-aim (w25-sys2-vspace-safety): corrective module admit */
         "r_corr_w25_sysv_msq", /* Re-aim (corr-w25-sysv-msq): corr pin mod admitted sorted */
         "r_corr_w25_sysv_shm", /* Re-aim (corr-w25-sysv-shm): corr pin mod admitted sorted */
         "r_corr_w25_tcp_listen", /* Re-aim (corr-w25-tcp-listen): corr pin mod admitted sorted */

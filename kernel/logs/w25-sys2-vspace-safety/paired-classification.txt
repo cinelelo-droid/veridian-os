@@ -1,0 +1,293 @@
+Paired full suites: baseline b911d7f1, corrective content 61b856cff624.
+Baseline: 12665 passed / 1105 failed / 19 ignored / 13789 tests.
+Content: 12616 passed / 1158 failed / 19 ignored / 13793 tests.
+Own new lane pins: 4/4 PASS. Injected production scenarios: 11/11 PASS.
+
+54 head-only reds: 51 foreign moving-window scope assertions and three
+mechanical assertion updates, itemized below. They were green on the
+baseline and are not silently called inherited names. Foreign pins diff
+their old lane scope against this branch and reject its declared source,
+manifest/decision or audit-ledger changes. Shortest witnesses follow.
+They do not report a failed memory-control scenario.
+
+Mechanical assertion follow-up:
+r40_1::tests::feature_gates_sit_on_their_arms: fixed 140-line scan truncates the grown arm; next dispatch-arm boundary now bounds it
+r_evid_rev1::tests::notes_pinned: exact A-SYS2-1 marker filename admitted
+r_rev_w1_reclaim_thread::tests::defect_m_wrt1_decision_surface_bound_unadmitted: same exact marker admission; standing watch unchanged
+
+One apparent heal is environmental, not credited to the correction:
+r_rev_w25_cap_prctl::tests::novelty_verbatim hit a transient GitHub HTTP
+503 fetching a promisor blob on baseline. Targeted baseline retry passed
+1/1. Effective baseline failure set: 1104, not 1105.
+
+Foreign scope assertion witnesses (51):
+
+---- r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces stdout ----
+
+thread 'r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces' (30133) panicked at src/r_corr_ext_smp_pins.rs:413:13:
+corr lane authored kernel/src bytes: ["kernel/src/mm/vmm.rs", "kernel/src/syscall/mod.rs"]
+
+---- r_corr_w24_blk_persist_verify::tests::corr_scope_zero_production_bytes stdout ----
+
+thread 'r_corr_w24_blk_persist_verify::tests::corr_scope_zero_production_bytes' (31932) panicked at src/r_corr_w24_blk_persist_verify.rs:258:9:
+corr lane authored production bytes: ["kernel/src/mm/vmm.rs", "kernel/src/syscall/mod.rs"]
+
+---- r_corr_w24_boot_gen3::tests::corr_scope_is_records_domain stdout ----
+
+thread 'r_corr_w24_boot_gen3::tests::corr_scope_is_records_domain' (32087) panicked at src/r_corr_w24_boot_gen3.rs:354:9:
+corr lane authored production bytes: ["kernel/src/mm/vmm.rs", "kernel/src/syscall/mod.rs"]
+
+---- r_corr_w24_dns_udp::tests::corr_scope_zero_production_bytes stdout ----
+
+thread 'r_corr_w24_dns_udp::tests::corr_scope_zero_production_bytes' (32108) panicked at src/r_corr_w24_dns_udp.rs:304:9:
+corr lane authored production bytes: ["kernel/src/mm/vmm.rs", "kernel/src/syscall/mod.rs"]
+
+---- r_corr_w24_http_complete::tests::corr_scope_zero_production_bytes stdout ----
+
+thread 'r_corr_w24_http_complete::tests::corr_scope_zero_production_bytes' (32136) panicked at src/r_corr_w24_http_complete.rs:200:9:
+corr lane authored production bytes: ["kernel/src/mm/vmm.rs", "kernel/src/syscall/mod.rs"]
+
+---- r_corr_w24_hvc0_input::tests::corr_scope_zero_production_bytes stdout ----
+
+thread 'r_corr_w24_hvc0_input::tests::corr_scope_zero_production_bytes' (32158) panicked at src/r_corr_w24_hvc0_input.rs:319:9:
+corr lane authored production bytes: ["kernel/src/mm/vmm.rs", "kernel/src/syscall/mod.rs"]
+
+---- r_corr_w24_post_exec_io::tests::corr_scope_is_records_domain stdout ----
+
+thread 'r_corr_w24_post_exec_io::tests::corr_scope_is_records_domain' (32185) panicked at src/r_corr_w24_post_exec_io.rs:466:9:
+corr lane authored production bytes: ["kernel/src/mm/vmm.rs", "kernel/src/syscall/mod.rs"]
+
+---- r_corr_w25_blk_write_path::tests::corr_scope_zero_production_bytes stdout ----
+
+thread 'r_corr_w25_blk_write_path::tests::corr_scope_zero_production_bytes' (32257) panicked at src/r_corr_w25_blk_write_path.rs:407:9:
+corr lane authored production bytes: ["kernel/src/mm/vmm.rs", "kernel/src/syscall/mod.rs"]
+
+---- r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only stdout ----
+
+thread 'r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only' (32440) panicked at src/r_corr_w25_dns_resolve.rs:416:9:
+corr lane authored production/persona bytes: ["kernel/src/mm/vmm.rs", "kernel/src/syscall/mod.rs"]
+
+---- r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only stdout ----
+
+thread 'r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only' (32612) panicked at src/r_corr_w25_eventfd.rs:389:13:
+corr lane authored kernel/src bytes: ["kernel/src/mm/vmm.rs", "kernel/src/syscall/mod.rs"]
+
+---- r_corr_w25_exit_freeze::tests::corr_scope_zero_production_bytes stdout ----
+
+thread 'r_corr_w25_exit_freeze::tests::corr_scope_zero_production_bytes' (32685) panicked at src/r_corr_w25_exit_freeze.rs:432:9:
+corr lane authored production bytes: ["kernel/src/mm/vmm.rs", "kernel/src/syscall/mod.rs"]
+
+---- r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only stdout ----
+
+thread 'r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only' (32782) panicked at src/r_corr_w25_fifo_pipe.rs:344:13:
+corr lane authored bytes in kernel/src: ["kernel/src/mm/vmm.rs", "kernel/src/syscall/mod.rs"]
+
+---- r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only stdout ----
+
+thread 'r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only' (32812) panicked at src/r_corr_w25_fileio_persist.rs:562:13:
+corr lane authored bytes in kernel/src: ["kernel/src/mm/vmm.rs", "kernel/src/syscall/mod.rs"]
+
+---- r_corr_w25_futex::tests::corr_scope_declared_surfaces stdout ----
+
+thread 'r_corr_w25_futex::tests::corr_scope_declared_surfaces' (32883) panicked at src/r_corr_w25_futex.rs:390:13:
+corr lane authored kernel/src bytes: ["kernel/src/mm/vmm.rs", "kernel/src/syscall/mod.rs"]
+
+---- r_corr_w25_ipv6::tests::corr_scope_declared_surfaces stdout ----
+
+thread 'r_corr_w25_ipv6::tests::corr_scope_declared_surfaces' (32991) panicked at src/r_corr_w25_ipv6.rs:413:13:
+corr lane authored kernel/src bytes: ["kernel/src/mm/vmm.rs", "kernel/src/syscall/mod.rs"]
+
+---- r_corr_w25_madvise::tests::corr_scope_record_surfaces_only stdout ----
+
+thread 'r_corr_w25_madvise::tests::corr_scope_record_surfaces_only' (33097) panicked at src/r_corr_w25_madvise.rs:521:13:
+corr lane authored kernel/src bytes: ["kernel/src/mm/vmm.rs", "kernel/src/syscall/mod.rs"]
+
+---- r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes stdout ----
+
+thread 'r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes' (34111) panicked at src/r_corr_w25_rtc_wallclock.rs:354:9:
+corr lane authored production bytes: ["kernel/src/mm/vmm.rs", "kernel/src/syscall/mod.rs"]
+
+---- r_corr_w25_sched::tests::corr_scope_zero_production_bytes stdout ----
+
+thread 'r_corr_w25_sched::tests::corr_scope_zero_production_bytes' (34118) panicked at src/r_corr_w25_sched.rs:303:9:
+corr lane authored production bytes: ["kernel/src/mm/vmm.rs", "kernel/src/syscall/mod.rs"]
+
+---- r_corr_w25_scm_rights::tests::corr_scope_record_surfaces_only stdout ----
+
+thread 'r_corr_w25_scm_rights::tests::corr_scope_record_surfaces_only' (34169) panicked at src/r_corr_w25_scm_rights.rs:550:13:
+corr lane authored kernel/src bytes: ["kernel/src/mm/vmm.rs", "kernel/src/syscall/mod.rs"]
+
+---- r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only stdout ----
+
+thread 'r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only' (34238) panicked at src/r_corr_w25_signalfd.rs:387:13:
+corr lane authored kernel/src bytes: ["kernel/src/mm/vmm.rs", "kernel/src/syscall/mod.rs"]
+
+---- r_corr_w25_splice::tests::corr_scope_record_surfaces_only stdout ----
+
+thread 'r_corr_w25_splice::tests::corr_scope_record_surfaces_only' (34249) panicked at src/r_corr_w25_splice.rs:442:13:
+corr lane authored kernel/src bytes: ["kernel/src/mm/vmm.rs", "kernel/src/syscall/mod.rs"]
+
+---- r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only stdout ----
+
+thread 'r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only' (34436) panicked at src/r_corr_w25_sysv_msq.rs:362:13:
+corr lane authored kernel/src bytes: ["kernel/src/mm/vmm.rs", "kernel/src/syscall/mod.rs"]
+
+---- r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only stdout ----
+
+thread 'r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only' (34460) panicked at src/r_corr_w25_sysv_shm.rs:441:13:
+corr lane authored kernel/src bytes: ["kernel/src/mm/vmm.rs", "kernel/src/syscall/mod.rs"]
+
+---- r_rev_w15_blk_mount::tests::zero_production_bytes stdout ----
+
+thread 'r_rev_w15_blk_mount::tests::zero_production_bytes' (44618) panicked at src/r_rev_w15_blk_mount.rs:445:13:
+production byte touched: kernel/src/mm/vmm.rs
+
+---- r_rev_w15_exception_delivery::tests::zero_production_bytes_rederived stdout ----
+
+thread 'r_rev_w15_exception_delivery::tests::zero_production_bytes_rederived' (44653) panicked at src/r_rev_w15_exception_delivery.rs:396:13:
+production byte touched: kernel/src/mm/vmm.rs
+
+---- r_rev_w15_init_runs::tests::zero_production_bytes_rederived stdout ----
+
+thread 'r_rev_w15_init_runs::tests::zero_production_bytes_rederived' (44718) panicked at src/r_rev_w15_init_runs.rs:346:13:
+production byte touched: kernel/src/mm/vmm.rs
+
+---- r_rev_w15_net_bind::tests::zero_production_bytes_rederived stdout ----
+
+thread 'r_rev_w15_net_bind::tests::zero_production_bytes_rederived' (44740) panicked at src/r_rev_w15_net_bind.rs:324:13:
+production byte touched: kernel/src/mm/vmm.rs
+
+---- r_rev_w16_nohz_broadcast::tests::zero_production_bytes stdout ----
+
+thread 'r_rev_w16_nohz_broadcast::tests::zero_production_bytes' (44952) panicked at src/r_rev_w16_nohz_broadcast.rs:405:13:
+production byte touched: kernel/src/mm/vmm.rs
+
+---- r_rev_w16_unsafe_docs::tests::bookkeeping stdout ----
+
+thread 'r_rev_w16_unsafe_docs::tests::bookkeeping' (44977) panicked at src/r_rev_w16_unsafe_docs.rs:850:13:
+reviewed-lane byte touched: docs/tracku/AUDIT_FINDINGS.md
+
+---- r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes stdout ----
+
+thread 'r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes' (47087) panicked at src/r_rev_w20_pdptr_shadow.rs:238:9:
+rev lane carried production bytes: ["kernel/src/mm/vmm.rs", "kernel/src/syscall/mod.rs"]
+
+---- r_rev_w21_blk_write::tests::zero_unowned_production_bytes stdout ----
+
+thread 'r_rev_w21_blk_write::tests::zero_unowned_production_bytes' (47171) panicked at src/r_rev_w21_blk_write.rs:416:13:
+production byte touched: kernel/src/mm/vmm.rs
+
+---- r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes stdout ----
+
+thread 'r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes' (47208) panicked at src/r_rev_w21_cf9_reset.rs:317:9:
+rev lane carried production bytes: ["kernel/src/mm/vmm.rs", "kernel/src/syscall/mod.rs"]
+
+---- r_rev_w21_console_open::tests::zero_unowned_production_bytes stdout ----
+
+thread 'r_rev_w21_console_open::tests::zero_unowned_production_bytes' (47244) panicked at src/r_rev_w21_console_open.rs:288:9:
+rev lane carried production bytes: ["kernel/src/mm/vmm.rs", "kernel/src/syscall/mod.rs"]
+
+---- r_rev_w22_blk_persist::tests::zero_unowned_production_bytes stdout ----
+
+thread 'r_rev_w22_blk_persist::tests::zero_unowned_production_bytes' (47309) panicked at src/r_rev_w22_blk_persist.rs:317:13:
+production byte touched: kernel/src/mm/vmm.rs
+
+---- r_rev_w25_file_mmap::tests::impl_scope_zero_production stdout ----
+
+thread 'r_rev_w25_file_mmap::tests::impl_scope_zero_production' (48831) panicked at src/r_rev_w25_file_mmap.rs:624:13:
+rev lane touched production path: kernel/src/
+
+---- r_sweep_ext_virtq::tests::t::scope_declared_surfaces stdout ----
+
+thread 'r_sweep_ext_virtq::tests::t::scope_declared_surfaces' (52156) panicked at src/r_sweep_ext_virtq.rs:166:17:
+sweep lane touched undeclared surface conformance/abi-freeze-1.0.manifest.txt
+
+---- r_w24_http_complete::tests::lane_scope_is_evidence_only stdout ----
+
+thread 'r_w24_http_complete::tests::lane_scope_is_evidence_only' (54596) panicked at src/r_w24_http_complete.rs:694:9:
+lane authored production bytes: kernel/src/mm/vmm.rs
+kernel/src/syscall/mod.rs
+
+---- r_w25_chroot_pivot::tests::scope_zero_frozen_bytes stdout ----
+
+thread 'r_w25_chroot_pivot::tests::scope_zero_frozen_bytes' (54805) panicked at src/r_w25_chroot_pivot.rs:742:9:
+production bytes changed under the frozen surface: kernel/src/mm/vmm.rs
+kernel/src/syscall/mod.rs
+
+---- r_w25_clone3::tests::scope_zero_frozen_bytes stdout ----
+
+thread 'r_w25_clone3::tests::scope_zero_frozen_bytes' (54816) panicked at src/r_w25_clone3.rs:694:9:
+production bytes changed under the frozen surface: kernel/src/mm/vmm.rs
+kernel/src/syscall/mod.rs
+
+---- r_w25_dns_resolve::tests::scope_zero_frozen_bytes stdout ----
+
+thread 'r_w25_dns_resolve::tests::scope_zero_frozen_bytes' (54920) panicked at src/r_w25_dns_resolve.rs:487:9:
+production bytes changed under the frozen surface: kernel/src/mm/vmm.rs
+kernel/src/syscall/mod.rs
+
+---- r_w25_io_uring::tests::scope_zero_frozen_bytes stdout ----
+
+thread 'r_w25_io_uring::tests::scope_zero_frozen_bytes' (55330) panicked at src/r_w25_io_uring.rs:719:9:
+production bytes changed under the frozen surface: kernel/src/mm/vmm.rs
+kernel/src/syscall/mod.rs
+
+---- r_w25_ipv6::tests::scope_zero_frozen_bytes stdout ----
+
+thread 'r_w25_ipv6::tests::scope_zero_frozen_bytes' (55395) panicked at src/r_w25_ipv6.rs:576:9:
+production bytes changed under the frozen surface: kernel/src/mm/vmm.rs
+kernel/src/syscall/mod.rs
+
+---- r_w25_landlock::tests::scope_zero_frozen_bytes stdout ----
+
+thread 'r_w25_landlock::tests::scope_zero_frozen_bytes' (55489) panicked at src/r_w25_landlock.rs:629:9:
+production bytes changed under the frozen surface: kernel/src/mm/vmm.rs
+kernel/src/syscall/mod.rs
+
+---- r_w25_openat2::tests::scope_zero_frozen_bytes stdout ----
+
+thread 'r_w25_openat2::tests::scope_zero_frozen_bytes' (55611) panicked at src/r_w25_openat2.rs:623:9:
+production bytes changed under the frozen surface: kernel/src/mm/vmm.rs
+kernel/src/syscall/mod.rs
+
+---- r_w25_pidfd::tests::scope_zero_frozen_bytes stdout ----
+
+thread 'r_w25_pidfd::tests::scope_zero_frozen_bytes' (55630) panicked at src/r_w25_pidfd.rs:666:9:
+production bytes changed under the frozen surface: kernel/src/mm/vmm.rs
+kernel/src/syscall/mod.rs
+
+---- r_w25_sched::tests::scope_zero_frozen_bytes stdout ----
+
+thread 'r_w25_sched::tests::scope_zero_frozen_bytes' (55768) panicked at src/r_w25_sched.rs:880:9:
+production bytes changed under the frozen surface: kernel/src/mm/vmm.rs
+kernel/src/syscall/mod.rs
+
+---- r_w25_seccomp::tests::scope_zero_frozen_bytes stdout ----
+
+thread 'r_w25_seccomp::tests::scope_zero_frozen_bytes' (55803) panicked at src/r_w25_seccomp.rs:690:9:
+production bytes changed under the frozen surface: kernel/src/mm/vmm.rs
+kernel/src/syscall/mod.rs
+
+---- r_w25_tcp_listen::tests::scope_zero_frozen_bytes stdout ----
+
+thread 'r_w25_tcp_listen::tests::scope_zero_frozen_bytes' (55951) panicked at src/r_w25_tcp_listen.rs:410:9:
+production bytes changed under the frozen surface: kernel/src/mm/vmm.rs
+kernel/src/syscall/mod.rs
+
+---- r_w25_udp_datagram::tests::scope_zero_frozen_bytes stdout ----
+
+thread 'r_w25_udp_datagram::tests::scope_zero_frozen_bytes' (56014) panicked at src/r_w25_udp_datagram.rs:385:9:
+production bytes changed under the frozen surface: kernel/src/mm/vmm.rs
+kernel/src/syscall/mod.rs
+
+---- r_w25_unshare::tests::scope_zero_frozen_bytes stdout ----
+
+thread 'r_w25_unshare::tests::scope_zero_frozen_bytes' (56033) panicked at src/r_w25_unshare.rs:723:9:
+production bytes changed under the frozen surface: kernel/src/mm/vmm.rs
+kernel/src/syscall/mod.rs
+
+---- r_w25_vcpu_inject::tests::scope_zero_production_bytes stdout ----
+
+thread 'r_w25_vcpu_inject::tests::scope_zero_production_bytes' (56054) panicked at src/r_w25_vcpu_inject.rs:347:9:
+production bytes changed under the frozen surface: kernel/src/mm/vmm.rs
+kernel/src/syscall/mod.rs

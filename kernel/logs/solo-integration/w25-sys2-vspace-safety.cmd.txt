@@ -13,7 +13,8 @@ never_touched: shared/, libveridian/, pm/, init/, bootloader/, vmm_smoke/,
   frozen wire definitions, normative ABI-FREEZE text, cap rights and
   syscall numbering. The manifest body hashes and new decision are declared.
 
-VALIDATION: direct checks passed; full paired-suite comparison in progress.
+VALIDATION: direct checks and full paired-suite comparison complete.
+Mechanical follow-up and integration synchronization recorded below.
 
 Commands (neutral cwd /tmp for host cargo tests):
   RUST_MIN_STACK=16777216 CARGO_TARGET_DIR=/workspace/scratch/veridian-host-target cargo test --manifest-path /workspace/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib r_corr_w25_sys2_vspace_safety -- --test-threads=1
@@ -41,3 +42,37 @@ current body amendment itself passed scoped coverage and gated bake.
 Hardware: no QEMU or native multi-CPU execution. Fault-injection host
 adapters do not establish hardware delivery. Unproven invalidation
 retains allocated frames; deferred recovery is not implemented here.
+
+
+FULL PAIRED SUITES (clean trees, neutral cwd /tmp, --lib --test-threads=1):
+  BASE b911d7f1, detached /workspace/veridian-os-base:
+  test result: FAILED. 12665 passed; 1105 failed; 19 ignored; 0 measured; 0 filtered out; finished in 1231.79s
+  CONTENT 61b856cff624, clean corrective branch:
+  test result: FAILED. 12616 passed; 1158 failed; 19 ignored; 0 measured; 0 filtered out; finished in 876.73s
+  head-only: 54 = 51 foreign moving-window scope guards + 3 mechanical
+  updates (r40_1 arm boundary, r_evid_rev1 exact marker admission, and
+  r_rev_w1_reclaim_thread's standing check). All witnesses retained in
+  paired-classification.txt, not waived as unnamed ambient failures.
+  base-only: 1 environmental 503/promisor failure; baseline retry PASS
+  1/1. Effective baseline set = 1104 failures. Own new pins PASS 4/4;
+  injected production scenarios PASS 11/11.
+
+MECHANICAL FOLLOW-UP (test-domain only):
+  Own MODS row reseated before syslog, ASCII lexical order.
+  r40_1 gate assertion bounded by the next dispatch arm, preserving
+  both cfg assertions and excluding other arms from the assertion.
+  r_evid_rev1 admits exactly A-SYS2-1-VSPACE-FAILURE-ATOMICITY.md;
+  r_rev_w1_reclaim_thread's defect watch remains intact.
+
+Additional gates:
+  Featured release kernel build: exit 0.
+  Finished `release` profile [optimized] target(s) in 1m 00s
+  ABI_FREEZE_REPLAY_BASE=b911d7f1 bash tools/check-abi-freeze.sh: exit 0.
+  PASS (regen provenance @ 61b856cff624) (amendment-backed drift): 4 drifted row(s) covered by 1 new marker(s)
+  Three negative controls: expected test rejection for telemetry panic,
+  unconditional data-frame free and premature table-frame reclaim.
+
+Upstream advanced to 686bc6b0 during validation: records/pins only,
+production and ABI manifest unchanged. It will be merged additively;
+61b856cff624 remains reachable for exact full-suite reproduction.
+Post-follow-up/synchronization results follow in the final record.

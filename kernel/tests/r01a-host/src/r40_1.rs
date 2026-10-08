@@ -297,9 +297,14 @@ mod tests {
         // unconditional; `cfg`/`cfg(not)` pick the impl vs the
         // feature-disabled `u64::MAX` branch).
         let i39 = find_arm("SYS_VSPACE_MAP_ANON");
-        // Re-aim (mem-r1-corr): the honored-frees fix grew the arm body
-        // — widen the scan window, same structural assertion.
-        let body: String = lines[i39..i39 + 140].join("\n");
+        // Re-aim (w25-sys2-vspace-safety): bound the assertion by
+        // the next dispatch arm, so growth inside row 39 cannot hide
+        // its disabled branch beyond a fixed line window.
+        let end = lines.iter().enumerate().skip(i39 + 1)
+            .find(|(_, l)| l.starts_with("        ")
+                && !l.starts_with("         ") && l.contains("=>"))
+            .map(|(i, _)| i).expect("next dispatch arm");
+        let body: String = lines[i39..end].join("\n");
         assert!(
             body.contains("feature = \"vspace-map-anon\"")
                 && body.contains("not(feature = \"vspace-map-anon\")"),
