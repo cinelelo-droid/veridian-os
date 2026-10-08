@@ -2573,6 +2573,18 @@ kernel/logs/w13-virtio-rng/**/target/
 # rev-w25-enosys-frontier sidecar rides kernel/logs/
 # solo-integration/ (not the lane's own dir):
 !kernel/logs/solo-integration/rev-w25-enosys-frontier.cmd.txt
+# corr-w25-enosys-frontier corrective evidence dir (pre/post
+# census-row diff + pin run tail -- see
+# kernel/logs/corr-w25-enosys-frontier/).
+!kernel/logs/corr-w25-enosys-frontier/**/*.{log,txt}
+# (unbraced twins: this git's wildmatch does not expand
+# {log,txt}, so the brace negation alone leaves *.log
+# ignored -- these two lines are what un-ignore)
+!kernel/logs/corr-w25-enosys-frontier/**/*.log
+!kernel/logs/corr-w25-enosys-frontier/**/*.txt
+# corr-w25-enosys-frontier sidecar rides kernel/logs/
+# solo-integration/ (not the lane's own dir):
+!kernel/logs/solo-integration/corr-w25-enosys-frontier.cmd.txt
 
 !kernel/logs/w25-heal-mechanical/**/*.{log,txt}
 !kernel/logs/solo-integration/w25-heal-mechanical.cmd.txt

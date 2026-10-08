@@ -1,0 +1,147 @@
+LANE:      corr-w25-enosys-frontier (corr/w25-enosys-frontier)
+           -- the corrective lane closing the five
+           record/doc findings of the hostile review
+           lane rev-w25-enosys-frontier
+           (docs/tracku/reviews/w25-enosys-frontier.md,
+           REVISE 0C/1M/2m/2nn; the review merged at
+           407a935ad and this lane branched off
+           origin/wave1/integration tip 686bc6b02 --
+           no fuse needed). The
+           defect_{M,m,m,n}_w25enf_rev{1,2,3,4}_* pins
+           in kernel/tests/r01a-host/src/
+           r_rev_w25_enosys_frontier.rs assert the
+           FIXED states; this lane's record/doc heals
+           close the findings. No new pin file: the
+           rev pins are the assertions (dispatch).
+TIMESTAMP: 2026-10-08 UTC
+RUNNER:    worktree /home/ubuntu/repos/
+           veridian-os-corr-w25-enosys-frontier
+           (lane branched off origin/wave1/integration
+           tip 686bc6b02)
+BASE:      wave1/integration @686bc6b02
+BRANCH:    corr/w25-enosys-frontier (lane
+           corr-w25-enosys-frontier)
+PR:        https://github.com/cinelelo-droid/veridian-os/pull/709
+           (base wave1/integration, title
+           `corr-w25-enosys-frontier: heal
+           F-W25EF-REV-1..5 (record/doc-level)`)
+VERDICT:   all five findings closed by real
+           record/doc heals.
+
+           Closure:
+           (1) F-W25EF-REV-1 (M): census mis-buckets --
+               thirteen rows reclassified on
+               docs/tracku/W25_ENOSYS_FRONTIER.md:
+               26 msync / 167 swapon / 259 mknodat
+               flipped to present-uncalled(6.6) (real
+               6.6 doors: tbl sys_* entry +
+               __x64_sys_* name present in the
+               committed vmlinux) and
+               134/156/177/180/181/182/205/211/214/215
+               flipped to -ENOSYS(6.6) (NI stubs,
+               runtime -38; seven of ten with
+               __x64_sys_* names ABSENT from the guest
+               kallsyms). Totals corrected
+               254/98/111 -> 254/105/104; the prose
+               now names all four real uncovered doors
+               (26/167/259/438). Flips
+               defect_M_w25enf_rev1_census_misbucket.
+           (2) F-W25EF-REV-2 (m): nr 202's cell now
+               reads measured(futex/futex_waitv/pt/
+               userfaultfd) -- futex credited; the
+               prior cell is preserved verbatim in
+               the doc's ## Corrections section for
+               the frozen census pin's quoted
+               literal. Method prose gains the
+               attribution-gap caveat (included-header
+               defines w25-pt-uart.h:71 + literal-nr
+               w25_sc2(11,..) callers under-credit).
+               Flips
+               defect_m_w25enf_rev2_nr202_omits_futex.
+           (3) F-W25EF-REV-3 (m): host-probe.log's
+               nr=458 line arg-shape annotated in
+               place -- recorded -22 is the non-~0
+               usize shape (flags mask reached);
+               usize=~0 trips the copyin bound first
+               -> -14 per the review's re-probe. The
+               recorded triplet stays verbatim.
+               Flips
+               defect_m_w25enf_rev3_listmount_bogus_cell.
+           (4) F-W25EF-REV-4 (n): stub prose rebinds
+               all sixteen NI names to upstream v6.6
+               syscall_64.tbl nrs (uselib 134,
+               _sysctl 156, create_module 174,
+               get_kernel_syms 177, query_module 178,
+               nfsservctl 180, getpmsg 181, putpmsg
+               182, afs_syscall 183, tuxcall 184,
+               security 185, set_thread_area 205,
+               get_thread_area 211, epoll_ctl_old 214,
+               epoll_wait_old 215, vserver 236) --
+               the F-1 root cause. Flips
+               defect_n_w25enf_rev4_stub_bindings.
+           (5) F-W25EF-REV-5 (nn): pack sha256
+               provenance disclosed toolchain-bound
+               (unversioned host gcc), deterministic
+               per-toolchain -- lane doc Corrections
+               section + impl-sidecar
+               CORR-W25-ENOSYS-FRONTIER ANNOTATION
+               block. Doc-level only; no pin.
+SCOPE:     record/doc heals ONLY --
+           docs/tracku/W25_ENOSYS_FRONTIER.md
+           (13 census rows + totals + stub-list prose
+           + four-doors claim + nr-202 cell + method
+           caveat + ## Corrections section),
+           kernel/logs/w25-enosys-frontier/
+           host-probe.log (nr=458 in-line arg-shape
+           annotation), kernel/logs/solo-integration/
+           w25-enosys-frontier.cmd.txt (appended
+           annotation block), append-only
+           `## Corrective addendum
+           (corr-w25-enosys-frontier)` on
+           docs/tracku/reviews/w25-enosys-frontier.md,
+           docs/tracku/CORR_W25_ENOSYS_FRONTIER.md
+           (new closure record), TRACK-U-NATIVE-
+           USERLAND.md +1 END row, lib.rs x1 sorted
+           ROWS insert `| w25-enosys-frontier-corr |`
+           pair-adjacent after the rev row (no new
+           mod), .gitignore +1 negation
+           `!kernel/logs/corr-w25-enosys-frontier/
+           **/*.{log,txt}` + sidecar negation.
+           ZERO kernel/src, shared, libveridian,
+           vmm_smoke, init, tools, pm, bootloader,
+           crates, init/src/loader.rs bytes. ZERO
+           edits to the review pin file, the impl pin
+           file, or the review doc's findings text.
+FINDINGS CLOSED: F-W25EF-REV-1, F-W25EF-REV-2,
+           F-W25EF-REV-3, F-W25EF-REV-4,
+           F-W25EF-REV-5.
+EXPECTED-RED: none on this module -- all 12
+           r_rev_w25_enosys_frontier tests green (4
+           defect pins flipped, 8 re-derivation +
+           bookkeeping pins stay green). Ambient
+           frozen-window scope/bookkeeping reds
+           elsewhere on the tree are integrator-owned
+           and red at base, not this lane's.
+PAIRED ATTRIBUTION: single-leg module run at the
+           lane tip (dispatch-scoped -- the rev pins
+           ARE the assertions); pre/post census-row
+           diff recorded at
+           kernel/logs/corr-w25-enosys-frontier/
+           census-rows-pre-post.diff.
+GATES:     `cd /tmp && RUST_MIN_STACK=16777216
+           R01A_HOST_REPO_ROOT=<wt>
+           CARGO_TARGET_DIR=/tmp/host-target
+           cargo test --manifest-path
+           <wt>/kernel/tests/r01a-host/Cargo.toml
+           --lib r_rev_w25_enosys_frontier`
+           -> test result: ok. 12 passed; 0 failed;
+           0 ignored; 13789 filtered out.
+           `bash tools/check-abi-freeze.sh` -> PASS
+           (verbatim tail below in TAIL file).
+           US-ASCII on all authored surfaces (added
+           bytes verified; pre-existing drift in
+           TRACK-U/.gitignore/lib.rs untouched).
+TAIL:      kernel/logs/corr-w25-enosys-frontier/
+           pin-run-tail.log (12/12 verbatim),
+           census-rows-pre-post.diff (pre/post
+           census-row + log + sidecar diff).

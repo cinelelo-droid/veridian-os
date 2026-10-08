@@ -315,3 +315,26 @@ disclosure, not a pin-able literal).
   rev-w25-enosys-frontier.cmd.txt`; sidecar
   kernel/logs/solo-integration/rev-w25-enosys-frontier.
   cmd.txt. ZERO production bytes.
+
+## Corrective addendum (corr-w25-enosys-frontier)
+
+Append-only closure record; the findings text above is
+unmodified. Lane `corr-w25-enosys-frontier` branched off
+wave1/integration tip 686bc6b02; all heals are RECORD/DOC
+bytes (lane doc + host-probe.log + impl-sidecar annotation);
+closure record docs/tracku/CORR_W25_ENOSYS_FRONTIER.md.
+
+| id | status | closure |
+|----|--------|---------|
+| F-W25EF-REV-1 | CLOSED | Thirteen census rows re-bucketed on the lane doc: 26/167/259 -> present-uncalled(6.6) (real doors), the ten NI stubs -> -ENOSYS(6.6); totals corrected to 254/105/104; prose names all four real uncalled doors. |
+| F-W25EF-REV-2 | CLOSED | nr 202 cell now reads measured(futex/futex_waitv/pt/userfaultfd); method prose carries the define-scan limitation caveat (included-header defines + literal-nr callers). |
+| F-W25EF-REV-3 | CLOSED | host-probe.log nr=458 line annotated in place: recorded -22 is the non-~0 usize shape; usize=~0 trips copyin first -> -14 (this review's re-probe). Original triplet kept verbatim. |
+| F-W25EF-REV-4 | CLOSED | Stub prose rebinds all sixteen NI names to upstream v6.6 nrs (uselib 134 .. vserver 236) and adds the five missed stubs; mirrored in the impl-sidecar annotation. |
+| F-W25EF-REV-5 | CLOSED | Pack sha256 provenance disclosed as toolchain-bound (unversioned host gcc), deterministic per-toolchain -- lane doc Corrections section + impl-sidecar annotation. |
+
+Defect pins: defect_M_w25enf_rev1_census_misbucket,
+defect_m_w25enf_rev2_nr202_omits_futex,
+defect_m_w25enf_rev3_listmount_bogus_cell,
+defect_n_w25enf_rev4_stub_bindings -- all four flip
+red->green under `cargo test --lib r_rev_w25_enosys_frontier`
+(12/12); F-5 is doc-level only per this review.

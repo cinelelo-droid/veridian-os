@@ -13690,6 +13690,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-epoll-pwait2-corr |", /* Re-aim (corr-w25-epoll-pwait2): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-enosys-frontier |", /* Re-aim (w25-enosys-frontier): this lane's ledger row admitted sorted */
         "| w25-enosys-frontier-rev |", /* Re-aim (rev-w25-enosys-frontier): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-enosys-frontier-corr |", /* Re-aim (corr-w25-enosys-frontier): corr ledger row admitted pair-adjacent to the review row (records-only lane -- no new mod, the rev defect pins are the assertions) */
         "| w25-ept-fixes |", /* Re-aim (w25-ept-fixes): this lane's ledger row admitted sorted */
         "| w25-ept-fixes-rev |", /* Re-aim (rev-w25-ept-fixes): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-ept-fixes |", /* Re-aim (corr-w25-ept-fixes): corr ledger row admitted (pair-adjacent to the rev row) */
