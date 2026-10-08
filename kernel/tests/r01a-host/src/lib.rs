@@ -11877,6 +11877,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_fabric_hygiene", /* Re-aim (fabric-hygiene): this lane's mod admitted sorted */
         "r_fix_sched_idle", /* Re-aim (w25-sched-idle): sorted module admit */
         "r_fix_w25_dma_record", /* Re-aim (dma-record-fix): sorted module admit */
+        "r_fix_cap_destroy", /* Re-aim (w25-cap-destroy): this lane's mod admitted sorted */
         "r_fix_w25_irq_kick_wedge", /* Re-aim (irq-kick-wedge-fix): sorted module admit */
         "r_fp1",
         "r_fp1_corr",
@@ -13597,6 +13598,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-cachestat |", /* Re-aim (w25-cachestat): this lane's ledger row admitted sorted */
         "| w25-cachestat-rev |", /* Re-aim (rev-w25-cachestat): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-cachestat |", /* Re-aim (corr-w25-cachestat): corr ledger row admitted (pair-adjacent to the rev row) */
+        "| w25-cap-destroy |", /* Re-aim (w25-cap-destroy): this lane's ledger row admitted sorted */
         "| w25-cap-prctl |", /* Re-aim (w25-cap-prctl): this lane's ledger row admitted sorted */
         "| w25-cap-prctl-rev |", /* Re-aim (rev-w25-cap-prctl): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-cap-prctl |", /* Re-aim (corr-w25-cap-prctl): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -28371,6 +28373,24 @@ pub mod r_fix_w25_dma_record;
 // reader carries the successor_admits hatch.
 /* Re-aim (w25-vmm-atomicity): this lane's END decl */
 pub mod r_w25_vmm_atomicity;
+// LANE w25-cap-destroy -- the kernel-fix leg closing audit
+// findings F-CAP-1 + F-CAP-2 (and recording the F-CAP-3
+// conservative disposition): destroy_cspace_with's Phase-1
+// traversal now gates the enqueue on `cap_usable` (the
+// resolver's generation+CDT-edge liveness, verbatim) and on
+// the registered-root boundary `cspace_reaches_cnode`
+// already applies (a cap naming another domain's live
+// registered root is a domain boundary, never a branch of
+// the teardown tree; the target itself stays exempt).
+// Zero bytes outside destroy_cspace_with in kernel/src.
+// Fix doc docs/tracku/W25_CAP_DESTROY.md; sidecar
+// kernel/logs/solo-integration/w25-cap-destroy.cmd.txt;
+// evidence kernel/logs/w25-cap-destroy/; TRACK-U +1 END row
+// | w25-cap-destroy |.
+// Decl at END -- every prior END-reaching reader carries
+// the successor_admits hatch.
+/* Re-aim (w25-cap-destroy): this lane's END decl */
+pub mod r_fix_cap_destroy;
 
 // LANE w25-sched-idle -- the kernel-src grant closing three
 // scheduler/timer/syscall audit findings. F-SCHED-1 (P1): the

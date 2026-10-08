@@ -1,0 +1,3 @@
+rustfmt --edition 2021 --check kernel/tests/r01a-host/src/r_fix_cap_destroy.rs: CLEAN (0 hunks)
+rustfmt --edition 2021 --check kernel/src/cap/space.rs: lane hunk (:14816-14859) carries ZERO drift; the 164 hunks rustfmt reports are pre-existing at base (:1482, :14880 shown; full-file reformat is outside this lane's grant).
+US-ASCII: git diff BASE..HEAD -- kernel/src/cap/space.rs carries 0 non-ASCII bytes; authored files (pin, doc, sidecar, TRACK-U row, lib.rs admits) all-ASCII.
