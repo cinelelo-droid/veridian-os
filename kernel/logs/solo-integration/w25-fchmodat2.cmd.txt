@@ -213,9 +213,24 @@ GATES (verbatim tails):
   PAIRED (base worktree origin/wave1/integration tip vs
   this lane worktree; `cd /tmp` + RUST_MIN_STACK=16777216
   + R01A_HOST_REPO_ROOT=<wt>, isolated CARGO_TARGET_DIRs):
-    <TAILS APPENDED AFTER THE PAIRED RUN -- see
-     kernel/logs/w25-fchmodat2/{failed-base,failed-head,
-     headonly-comm,healed-comm}.txt>
+    base  (460aa7232): `test result: FAILED. 12346 passed;
+      1018 failed; 19 ignored` (237.57s) -- ambient reds.
+    head  (this lane): `test result: FAILED. 12316 passed;
+      1056 failed; 19 ignored` (227.74s).
+    comm -13 (headonly): 38 names, ALL the ambient
+      scope-census class (corr_scope_*/scope_declared_*/
+      zero_production_bytes/zero_unowned_production_bytes/
+      lane_scope_is_evidence_only/bookkeeping) -- sibling
+      lanes' scope pins re-deriving against this lane's
+      grafts to the shared surfaces (linux_leg.rs census,
+      loader.rs clause, lib.rs/TRACK-U rows); ZERO r_w25_
+      fchmodat2:: names.
+    comm -23 (healed): 0 names -- the lane fixes no
+      pre-existing red, and regresses none of its own.
+    scoped run: `cargo test --lib r_w25_fchmodat2` ->
+      8 passed; 0 failed (all pins green on this tree).
+    files: kernel/logs/w25-fchmodat2/{failed-base,
+      failed-head,headonly-comm,healed-comm}.txt.
 
   zero kernel/src/shared/libveridian/pm committed bytes:
   git diff confirms only .gitignore, init/src/loader.rs
