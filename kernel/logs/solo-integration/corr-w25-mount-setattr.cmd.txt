@@ -95,6 +95,10 @@ GATES (all green at head 2497904d9):
     pins verbatim in the frozen rev pin; addendum marker,
     TRACK-U row, and the 9-file declared delta confirmed.
 
+  CI ambient-dead: `tcg-boot-smoke` fails identically on
+    every lane incl. merged siblings (PR #669 same
+    0p/1f) -- GitHub Actions billing outage, expected,
+    not attributable to this change.
 EVIDENCE: kernel/logs/corr-w25-mount-setattr/ --
   base-suite.log head-suite.log base-failed.txt
   head-failed.txt suite-failed-diff.txt
