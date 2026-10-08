@@ -14878,6 +14878,23 @@ impl CapabilitySpace {
 
         // Phase 1: collect the CNode tree (root + CNode caps found inside),
         // bounded by the registry size.
+        // w25-cap-destroy (F-CAP-1 / F-CAP-2): two gates join the enqueue
+        // rule, both matching predicates the kernel already applies
+        // elsewhere:
+        //   - a cap naming ANOTHER domain's live registered root is a
+        //     domain boundary, not a branch of this tree -- the same
+        //     `child != root_id` rule `cspace_reaches_cnode` applies
+        //     (F-24.8a-2). Enqueued once, that foreign root's own slots
+        //     were wiped in Phase 2b, dropping its self-cap and letting
+        //     Phase 3 free the still-registered object.
+        //   - only a live cap steers the traversal -- the cptr
+        //     resolver's generation+edge check verbatim (REV-01 /
+        //     `lookup_slot_cap`). A stale-generation or edge-revoked
+        //     CNode cap names nothing: its corpse is swept by Phase 2b
+        //     and the object is re-derived by the free-time generation
+        //     predicates, never descended into here. Descending through
+        //     a dead edge could reach a recycled slot's live occupant --
+        //     another innocent domain's interior.
         let mut tree: heapless::Vec<u64, 64> = heapless::Vec::new();
         tree.push(root_cnode_id)
             .map_err(|_| "cspace tree too deep")?;
@@ -14895,6 +14912,9 @@ impl CapabilitySpace {
                         && cap.object_ref != 0
                         && cap.object_ref != id
                         && !tree.contains(&cap.object_ref)
+                        && space.cap_usable(&cap)
+                        && (cap.object_ref == root_cnode_id
+                            || !space.is_live_registered_root(cap.object_ref))
                     {
                         tree.push(cap.object_ref)
                             .map_err(|_| "cspace tree too deep")?;
