@@ -182,8 +182,8 @@ mod tests {
         );
         assert_eq!(
             sq.matches("write_bar16(").count(),
-            2,
-            "a bar16 write wandered outside enable + disarm"
+            4,
+            "a bar16 write wandered outside sel + size + enable + disarm"
         );
         assert_eq!(
             sq.matches("write_bar64(").count(),
