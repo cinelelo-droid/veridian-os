@@ -1,0 +1,46 @@
+veridian-ldd guest: w25xz printk-mute rc=1
+veridian-ldd guest: w25xz echo-off rc=0
+veridian-ldd guest: w25xz mounts=5
+veridian-ldd guest: w25ft ini pid=1 ppid=0 ok=1
+veridian-ldd guest: w25ft gpd rc=-2 eno=0 ok=1
+veridian-ldd guest: w25ft msk rc=18 ok=1
+veridian-ldd guest: w25ft mnt rc=0 rc2=0 ok=1
+veridian-ldd guest: w25ft dmd rc=0 ok=1
+veridian-ldd guest: w25ft fcr rc=0 ok=1
+veridian-ldd guest: w25ft apl rc=0 ok=1
+veridian-ldd guest: w25ft awf rc=0 ok=1
+veridian-ldd guest: w25ft axf rc=-13 ok=1
+veridian-ldd guest: w25ft fok rc=0 ok=1
+veridian-ldd guest: w25ft rtf rc=0 rc2=0 rc3=-13 rf=0 ok=1
+veridian-ldd guest: w25ft dfd rc=0 ok=1
+veridian-ldd guest: w25ft ndf rc=-20 ok=1
+veridian-ldd guest: w25ft bad rc=-9 ok=1
+veridian-ldd guest: w25ft abs rc=0 ok=1
+veridian-ldd guest: w25ft f20 rc=0 rc2=0 ok=1
+veridian-ldd guest: w25ft f80 rc=-22 rc2=0 ok=1
+veridian-ldd guest: w25ft f4x rc=-22 rc2=-22 rc3=-22 ok=1
+veridian-ldd guest: w25ft mx rc=-22 rc2=-22 rc3=-13 ok=1
+veridian-ldd guest: w25ft sln rc=0 ok=1
+veridian-ldd guest: w25ft slf rc=-2 ok=1
+veridian-ldd guest: w25ft slp rc=0 rc2=0 rc3=0 ok=1
+veridian-ldd guest: w25ft slv rc=0 rc2=0 ok=1
+veridian-ldd guest: w25ft cfw rc=0 ok=1
+veridian-ldd guest: w25ft pfl rc=0 rc2=0 ok=1
+veridian-ldd guest: w25ft emp rc=-2 ok=1
+veridian-ldd guest: w25ft epf rc=0 rc2=-13 ok=1
+veridian-ldd guest: w25ft epg rc=0 rc2=0 ok=1
+veridian-ldd guest: w25ft epn rc=-20 rc2=0 ok=1
+veridian-ldd guest: w25ft epc wst=0 ok=1
+veridian-ldd guest: w25ft eac ru=0 eu=65534 rg=0 eg=65534 v0=0 v1=-13 v2=0 v3=-13 v4=0 v5=-13 v6=0 v7=-13 v8=0 ok=1
+veridian-ldd guest: w25ft eb2 ru=65534 eu=0 v0=-13 v1=0 v2=-13 v3=0 v4=-13 v5=0 ok=1
+veridian-ldd guest: w25ft nbd v0=-13 v1=0 v2=-13 v3=0 v4=0 ok=1
+veridian-ldd guest: w25ft lnk v0=-13 v1=0 v2=0 v3=0 ok=1
+veridian-ldd guest: w25ft dtr wst=13 ok=1
+veridian-ldd guest: w25ft nul rc=-14 ok=1
+veridian-ldd guest: w25ft nxe rc=-13 rc2=0 ok=1
+veridian-ldd guest: w25ft rom rc=-30 rc2=0 ok=1
+veridian-ldd guest: w25ft lgc rc=-2 rc2=-2 ok=1
+veridian-ldd guest: w25ft lgw rc=0 rc2=-2 ok=1
+veridian-ldd guest: w25ft cnt fa=45 lg=3 ac=1 ch=6 ok=1
+veridian-ldd guest: w25ft all ini gpd msk mnt dmd fcr apl awf axf fok rtf dfd ndf bad abs f20 f80 f4x mx sln slf ok=1
+veridian-ldd guest: w25ft all+ slp slv cfw pfl emp epf epg epn epc eac eb2 nbd lnk dtr nul nxe rom lgc lgw cnt ok=1

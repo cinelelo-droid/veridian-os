@@ -1,0 +1,232 @@
+w25-faccessat2 -- host probe + dry-run + fence ledger
+=============================================================
+Host:      6.8.0-1061-aws (x86_64)
+Envelope:  sudo -n unshare --fork --pid --mount-proc
+           (real-root pid+mount ns; the -Urn userns variant was
+            dropped -- its sparse "0 0 1" uid_map EINVALs every
+            setresuid/setgroups to an unmapped uid, and this
+            surface IS the uid/gid taxonomy: the AT_EACCESS
+            children need real-root to split ruid/euid both
+            directions and clear supplementary groups)
+Guest ref: Alpine virt 6.6.14-0-virt #1 (payloads/linux/bzImage)
+Date:      2026-10-08
+
+nr 439 is the honest-access door that fixes the legacy
+faccessat(2) contract: faccessat2(dirfd, path, mode, flags)
+where the only legal flag bits are AT_EACCESS (0x200),
+AT_SYMLINK_NOFOLLOW (0x100) and AT_EMPTY_PATH (0x1000) --
+every other bit is -EINVAL before the path walk, and mode
+must be a subset of R_OK|W_OK|X_OK (<=7, anything bigger is
+-EINVAL). The legacy 3-arg door (nr 269) never reads a flags
+register at all -- stuffing 0x100 into r10 silently drops it
+and the check still runs on the TARGET through the link
+(glibc's faccessat() emulates EACCESS via /proc/self/fd +
+a setresuid dance; nr 439 is the first syscall-level door
+where these flags are a kernel contract). This probe
+measures the user-visible surface: the access-mode and
+flag/mode taxonomies, the dirfd grammar, the link verdicts,
+the empty-path fd door (incl. the CWD leg boxed in a forked
+child parked in a sacrificial scratch dir), the AT_EACCESS
+split both directions, traversal/noexec/EROFS legs, and the
+legacy contrast.
+
+PROBE VERDICTS (raw-negative-rc syscall wrapper over a
+nostdlib probe /tmp/w25ft-probe/probe.c; every claim below is
+measured on this box, scratch under /tmp/w25ft-probe/s3 +
+s4, zero bytes outside scratch mutated):
+
+Family detect + access-mode taxonomy:
+  fa2(FDCWD, "nf", R_OK, 0)      = -2   live door -> -ENOENT
+                                        (-38 would arm the
+                                         -ENOSYS fork)
+  root on f(0644):               R_OK=0 W_OK=0 F_OK=0
+                                 X_OK=-13 (the x bits miss)
+  root on g(0600 root):          F_OK=0 R_OK=0 W_OK=0
+                                 X_OK=-13 (a regular file
+                                 needs an x bit even for
+                                 root -- no CAP_DAC_OVERRIDE
+                                 for MAY_EXEC without a bit)
+
+dirfd grammar:
+  fa2(dfd, "f", R_OK, 0)         = 0    dirfd-relative
+  fa2(ofd_f, "g", R_OK, 0)       = -20  file fd + relative
+                                        path -> -ENOTDIR
+  fa2(9999, "f", R_OK, 0)        = -9   -EBADF
+  fa2(9999, "/w/d/f", R_OK, 0)   = 0    absolute path ignores
+                                        the dirfd entirely
+
+Flag battery (mode R_OK on f throughout):
+  fa2(..., 0x200 AT_EACCESS)     = 0    legal bit
+  fa2(..., 0x100 NOFOLLOW)       = 0    legal bit on regfile
+  fa2(..., 0x800 NO_AUTOMOUNT)   = -22  that bit lives on the
+                                        stat/openat family ->
+                                        -EINVAL before the walk
+  fa2(..., 0x4)                  = -22  unknown bit -EINVAL
+  fa2(..., 0x4000)               = -22  unknown bit -EINVAL
+  fa2(..., 0xffffffff)           = -22  full mask -EINVAL
+  fa2(..., 0x1300)               = 0    EACCESS|NOFOLLOW|
+                                        EMPTY all-legal combo
+
+Mode battery (flags=0 on f):
+  fa2("f", 8, 0)                 = -22  mode must be <=7
+  fa2("f", 0xffff, 0)            = -22  same
+  fa2("f", 7, 0)                 = -13  legal mask, x bits miss
+
+Link taxonomy (dl->"gone" dangling, lx->f valid, l1->f,
+l2->l1 chain, lx2->g(0600) link-to-restricted):
+  fa2("dl", R_OK, 0x100)         = 0    NOFOLLOW checks the
+                                        LINK inode (0777) --
+                                        exists though target
+                                        does not
+  fa2("dl", R_OK, 0)             = -2   dangling follow -ENOENT
+  fa2("dl", W_OK/X_OK/F_OK,0x100)= 0/0/0 the link inode row
+  fa2("lx", R_OK, 0x100)         = 0    valid link nofollow
+  fa2("l2", R_OK, 0x100)         = 0    chain HEAD link
+  fa2("l2", R_OK, 0)             = 0    chain follow -> target
+  fa2("/proc/self/fd/1", R_OK,
+        0x100 / 0)               = 0/0  procfs magic link
+
+Empty-path legs (the fd-door grammar; the CWD leg boxed in
+a forked child parked in sacrificial s3/cwd1):
+  fa2(FDCWD, "", R_OK, 0)        = -2   "" needs EMPTY_PATH
+  fa2(ofd_f, "", R_OK, 0x1000)   = 0    O_PATH fd inode
+  fa2(ofd_f, "", X_OK, 0x1000)   = -13  0644: x misses
+  fa2(ofd_g, "", R_OK, 0x1000)   = 0    O_PATH on 0600 root
+  fa2(ofd_d, "", R/W_OK, 0x1000) = 0/0  dirfd inode too
+  fa2(FDCWD, "", R/W/X,0x1000)   = 0/0/0 CALLER's CWD inode
+                                        (child parked in cwd1)
+  fa2(ofd_f, "f", R_OK, 0x1000)  = -20  ENOTDIR -- EMPTY only
+                                        unlocks ""; a non-empty
+                                        relative path on a file
+                                        fd still refuses
+  fa2(FDCWD,"dl",R_OK,0x1100)    = 0    NOFOLLOW|EMPTY on a
+                                        non-empty dangling
+                                        path: EMPTY ignored,
+                                        NOFOLLOW holds
+
+AT_EACCESS split (children; supplementary groups cleared via
+setgroups(0,NULL) FIRST -- access checks run real uid +
+real gid + group_info, eaccess runs effective uid +
+effective gid + group_info; an inherited supplementary
+group-0 membership would otherwise leak root-group answers
+into the eaccess group verdict):
+  child A: ruid=0 euid=65534
+           egid=0  egid'=65534 (setgroups cleared first)
+    g R real 0 / eacc -13, W real 0 / eacc -13;
+    z(0660 65534:65534) W eacc 0 (owner), X eacc -13;
+    h(0060 root:65534) W eacc 0 (member);
+    k(0060 root:root)  R eacc -13 (NOT member) / R real 0
+    => v = 0,-13,0,-13,0,-13,0,-13,0
+  child B: ruid=65534 euid=0 (the reverse split)
+    g R real -13 / eacc 0, W -13 / 0, X eacc -13, F real 0
+    => v = -13,0,-13,0,-13,0
+  child C: nobody 65534:65534
+    g R -13, f R 0 / W -13, z RW 0 (owner), h W 0 (member)
+    => v = -13,0,-13,0,0
+  child E: nobody on lx2->g: follow -13 (target checked)
+           vs nofollow 0 (link inode 0777), W nofollow 0,
+           dl F nofollow 0
+    => v = -13,0,0,0
+  child F (dtr): nobody on d2(0700 root)/f = -13 EACCES
+           traversal; root = 0
+
+Edges + mount legs:
+  fa2(FDCWD, NULL, R_OK, 0)      = -14  -EFAULT
+  closed-fd + "" + EMPTY_PATH    = -9   -EBADF
+  noexec tmpfs, file 0755:       X_OK=-13 R_OK=0 F_OK=0
+                                 (path_noexec refuses MAY_EXEC
+                                  before the permission walk)
+  tmpfs remounted MS_RDONLY|
+    MS_REMOUNT, file 0644:       W_OK=-30 EROFS R_OK=0
+                                 (the door DOES see the ro
+                                  mount for a write check --
+                                  not the SuS access() quirk)
+
+Legacy contrast (the contract nr 439 fixes):
+  faccessat269(FDCWD,"dl",R_OK)  = -2   3-arg door, follow
+  faccessat269(FDCWD,"dl",R_OK,
+              r10=0x100 stuffed) = -2   the stuffed NOFOLLOW
+                                        is silently dropped --
+                                        the honest 0x100 flag
+                                        answers 0 on the same
+                                        inode
+  faccessat269(FDCWD,"lx",W_OK)  = 0    follow -> target
+  access21("dl", R_OK)           = -2   the FDCWD-only door
+
+KALLSYMS -- the guest payload's decompressed vmlinux
+(33,856,000 bytes, scripts/extract-vmlinux on
+kernel/payloads/linux/bzImage) carries all three names:
+  __x64_sys_faccessat2
+  __x64_sys_faccessat
+  __x64_sys_access
+  (plus sys_faccessat2 / sys_enter_faccessat2 /
+   sys_exit_faccessat2 in the tracepoint table). nr 439
+entered the uapi table in 5.8; the Alpine 6.6.14-0-virt
+build has it. The guest door is LIVE.
+
+DRY RUN -- the persona byte-identical EXCEPT the one
+documented dry patch, needed because on a host there is no
+COM1:
+
+1. w25-proc-uart.h `w25_com1_raw` -> w25_write(1, s, n) --
+   marks land on stdout. Uncommitted scratch copy under
+   /tmp/w25ft-probe (the committed header is untouched,
+   git status clean on it).
+
+Envelope: `sudo -n strace -f -o dry-run.strace unshare
+--fork --pid --mount-proc /tmp/w25ft-probe/dry-init`
+(strace decodes nr 439 by name on this box). The persona
+parks on pause() as the ns-init, which ignores SIGTERM;
+the harness SIGKILLed it after the wire completed
+(`w25ft all+` is the last counted mark -- the post-wire
+strace tail is the kill dance). Between runs the
+sacrificial /w tree the persona mkdirs on the real rootfs
+is removed (`sudo -n rm -rf /w`) -- it persists across the
+mount-ns teardown because mkdir is not a mount.
+
+Dry-run wire (verbatim, dry-run.out): 43/43 counted marks
+ok=1 -- `w25ft ini` .. `w25ft all` + `w25ft all+` + the
+`w25xz` hush preamble (uncounted). strace ledger: 73
+`faccessat2(` == cnt fa=45 parent door calls + 28 child
+door calls (epc 3, eac 9, eb2 6, nbd 5, lnk 4, dtr 1); 3
+`faccessat(` == cnt lg=3; 1 persona `access(` == cnt ac=1
+(the second `access(` in the trace is the tracer's own
+ld.so.preload probe); 6 persona `fork()` == cnt ch=6;
+setgroups=4 + setresuid=5 + setresgid=3 across the
+uid/gid-drop children.
+
+FENCE LEDGER (radix-12, integrator-frozen 3840..4096 =
+256 slots): measured on this lane's tip with the verbatim
+FEATURED RUSTFLAGS recipe (see
+kernel/logs/w25-faccessat2/elf-measure.txt;
+cargo +nightly-2026-09-02 build -p vmm_smoke --target
+x86_64-unknown-none --release --features w22-virtio-console
+with the -Tagent.ld/-z max-page-size=4096/-static link
+args):
+  grafted tip  sha256 b2c17f4f4f5b1325979424a5a42c8b1a
+    95ecffbdd566c9f55dce40ebc94cbf04
+    PT_LOAD 193 pages = LOAD1 163 + LOAD2 18 + LOAD3 12;
+    demand = 193 + 18 stack + 1 DDENV = 212; armed band
+    3840..4096 = 256 slots -> +44 headroom.
+  base (pre-graft, stash-verified) sha256 7e520db465205
+    976deab322bcb9ee0d951d00915d190ea944ad8227daab2e83e
+    PT_LOAD 192 = 162+18+12, demand 211.
+  graft delta: LOAD1 0xa2000->0xa3000 (+1 page of code:
+    the w25ft_arm fn + call sites + done print) crossing
+    one boundary; LOAD2 +24B and LOAD3 +272B (171B .data
+    blob + 94B u16 counters) stay in-page. Demand
+    211 -> 212.
+
+GUEST-WIRE FAMILY NOTE: the counted wire `w25ft <tag>
+<k=v> ok=1` is shared across the live and -ENOSYS
+families; `gpd` arms `w25ft_eno` on -38 and every later
+verdict binds the family's expectation (staging doors --
+mkdir/mount/symlink/openat/chown -- are unconditional, so
+fixtures exist on either family). The persona's
+cwd-mutating leg (epc: FDCWD+""+EMPTY_PATH) runs ONLY
+inside a forked child chdir'd into sacrificial /w/cwd1
+under the lane's own tmpfs -- /init's real cwd is never
+checked through the fd door, and on a host dry-run the
+child still only ever sees the scratch. The six children
+report over wait4 exit status and a results pipe, never
+COM1 -- the wire stays single-writer.
