@@ -1,0 +1,32 @@
+corr-w25-memfd-secret :: MAP_PRIVATE measurement (F-W25MS-REV-3)
+===============================================================
+
+WHY: `mmap(secretmem_fd, MAP_PRIVATE) -> -EINVAL` was claimed on
+four record surfaces (W25_MEMFD_SECRET.md intro, the TRACK-U
+impl row, uart.h:36, init.c:469) with no committed evidence
+measuring it. The review measured it independently (verdict
+TRUE). This corr lane lands the committed host-side
+measurement so the claim stands on record.
+
+HOST:  6.8.0-1061-aws
+PROBE: mmap-private-probe.c (glibc build) --
+       fd = memfd_secret(0);
+       mmap(NULL, 4096, PROT_READ|PROT_WRITE, MAP_PRIVATE, fd, 0);
+       mmap(NULL, 4096, PROT_READ|PROT_WRITE, MAP_SHARED,  fd, 0);
+RUN:   sudo -n strace -f -o mmap-private-probe.strace \
+         ./mmap-private-probe  (verbatim .out beside it)
+
+MEASURED:
+  K cr  rc=3  e=0                  (memfd_secret(0) lands fd 3)
+  K mpv rc=-1 e=22                 (MAP_PRIVATE mmap = -1 EINVAL)
+  K msh rc=ok e=0 va=0x...         (MAP_SHARED mmap lands)
+
+  strace line (mmap-private-probe.strace):
+    mmap(NULL, 4096, PROT_READ|PROT_WRITE, MAP_PRIVATE, 3, 0)
+      = -1 EINVAL (Invalid argument)
+
+VERDICT: the claimed verdict is TRUE -- MAP_PRIVATE answers
+-EINVAL on the secretmem fd; MAP_SHARED is required. The four
+claim surfaces stay verbatim; this file + probe-out + probe-
+strace are the committed measurement, and the host-probe.log
+corr addendum records the same line.

@@ -2,7 +2,8 @@
 # end-to-end in the guest: nr 447 memfd_secret(flags)
 # measured as the object for the first time -- every
 # live verdict host-probed on 6.8.0-1061-aws under
-# `sudo -n unshare -Urn` BEFORE the guest run; the
+# `sudo -n unshare --fork --pid --mount-proc`
+# BEFORE the guest run; the
 # guest's Alpine 6.6.14-0-virt bzImage carries
 # __x64_sys_memfd_secret + secretmem_fault/mmap/
 # setattr/release + vma_is_secretmem in kallsyms, so
@@ -162,10 +163,12 @@ STOP-and-reported; the integrator's second GpaMap
 diet (`c224467a2`, recs 240->224) then freed LOAD3
 ~528B and the lane rebased onto it. On the
 rebased tip the compact census keeps **delta 0**:
-the 211B .data census fits and new .rodata was
-held to 22B by literal pooling (`w25ms ` shared
-arm/banner, `done`+`:`, pooled `[vmm_smoke] `/
-`cnt `/` mm=`/` ch=`; only ` ms=`/` ft=` new) --
+the 211B .data census fits and the new .rodata
+measured a +32B section delta (0x10fe0 ->
+0x11000; ~19B identifiable new literals ` ms=`/
+` ft=`/`done`+`:` over the shared `w25ms `
+arm/banner and pooled `[vmm_smoke] `/`cnt `/
+` mm=`/` ch=` forms) --
 FEATURED union re-measured **189 PT_LOAD
 (161+17+11) = demand 208**, sha256
 `ca59466b2e3d54dec8a90bc5adb4f7deca221888bf8080c0f5e3789f08a108b8`,

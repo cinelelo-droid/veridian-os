@@ -2,8 +2,10 @@ w25-memfd-secret -- host probe + dry-run + fence ledger
 ========================================================
 
 Host: 6.8.0-1061-aws (x86_64), /dev/kvm present, passwordless
-`sudo -n`. Probe envelope: `sudo -n unshare -Urn` (user+mount
-ns, same as the carrier's teardown probe door). Every verdict
+`sudo -n`. Probe envelope: `sudo -n unshare --fork --pid
+--mount-proc` (the full pid+mount envelope the evidence ran
+under -- the corr addendum heals the -Urn gloss originally
+recorded here). Every verdict
 below was MEASURED on the real host kernel BEFORE the guest
 run -- probe-first discipline, nothing sketched from man.
 
@@ -18,7 +20,7 @@ boot arg plumbing, so the door is LIVE on the guest kernel
 the dead fd answer -EBADF, and the child's inherited-VMA
 read is SIGSEGV where the live family raises SIGBUS).
 
-PROBE RUN (sudo -n unshare -Urn /tmp/w25ms/probe3) -- the
+PROBE RUN (sudo -n unshare --fork --pid --mount-proc /tmp/w25ms/probe3) -- the
 set-once / mmap / fork-inheritance battery, verbatim:
 
     K self pid=16821
@@ -134,3 +136,40 @@ vmm_smoke --target x86_64-unknown-none --release
     dispatch's STOP-and-report the armed literal stays
     integrator-frozen 4096 and the radix call is the
     integrator's, not this lane's.
+
+CORR ADDENDUM (corr-w25-memfd-secret, 2026-10-08)
+=================================================
+
+Two record heals on this file, recorded append-only:
+
+(1) ENVELOPE CORRECTION. The probe commands above record the
+    shorthand `sudo -n unshare -Urn`; the envelope that
+    actually produced the evidence on this host is the full
+    `sudo -n unshare --fork --pid --mount-proc` (pid=1 ppid=0
+    persona; bare -Urn leaves the persona on host pids and
+    ini's identity verdicts would not hold). The -Urn
+    shorthand is a record defect (F-W25MS-REV-6), now healed
+    on every lane-owned surface.
+
+(2) MAP_PRIVATE MEASUREMENT. The surfaces' claim "mmap
+    MAP_PRIVATE -EINVAL / MAP_SHARED required" is now
+    measured on this kernel (F-W25MS-REV-3). Verbatim from
+    kernel/logs/corr-w25-memfd-secret/mmap-private-probe.*
+    (probe source + .out + strace committed there):
+
+      K cr  rc=3  e=0           (memfd_secret(0) = fd 3)
+      K mpv rc=-1 e=22          (MAP_PRIVATE mmap = -1 EINVAL)
+      K msh rc=ok e=0           (MAP_SHARED mmap lands)
+
+      strace: mmap(NULL, 4096, PROT_READ|PROT_WRITE,
+              MAP_PRIVATE, 3, 0) = -1 EINVAL (Invalid argument)
+
+    The claimed verdict is TRUE on 6.8.0-1061-aws; the
+    measurement was simply uncommitted until now.
+
+(3) STRACE RE-CAPTURE. kernel/logs/w25-memfd-secret/
+    dry-run.strace has been replaced by the raw unfiltered
+    `strace -f` envelope (F-W25MS-REV-5): the persona's
+    fstat(3) calls the old -e filter dropped are in the trace
+    -- receipt at kernel/logs/corr-w25-memfd-secret/
+    strace-regen.txt.

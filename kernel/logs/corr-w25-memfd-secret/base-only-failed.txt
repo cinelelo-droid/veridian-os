@@ -1,0 +1,2 @@
+r_rev_w25_memfd_secret::tests::defect_F_w25ms_rev3_map_private_unmeasured
+r_rev_w25_memfd_secret::tests::defect_F_w25ms_rev4_rodata_byte_ledger

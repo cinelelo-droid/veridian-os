@@ -57,7 +57,8 @@
 //! fault is SIGSEGV where live raises SIGBUS, and the
 //! EPIPE-safe child handling skips the M/X commands).
 //! The host dry-run exercised all 34 stages ok=1 under
-//! `sudo -n unshare -Urn` on 6.8.0-1061-aws, and the strace
+//! `sudo -n unshare --fork --pid --mount-proc` on
+//! 6.8.0-1061-aws, and the strace
 //! ledger matches the cnt mark door-for-door (ms=7 mm=3
 //! ft=3 ch=3).
 //!
@@ -79,10 +80,12 @@
 //! 240->224 recs) then freed LOAD3 ~528B and the lane
 //! rebased onto it. On the rebased tip the compact census
 //! keeps delta 0: the 211B .data census fits LOAD3's new
-//! slack and the new .rodata was held to 22B by literal
-//! pooling (`w25ms ` shared arm/banner, `done`+`:`, pooled
-//! `[vmm_smoke] `/`cnt `/` mm=`/` ch=`; only ` ms=`/` ft=`
-//! new) -- FEATURED union 189 PT_LOAD (161+17+11) = demand
+//! slack and the new .rodata measured a +32B section
+//! delta (0x10fe0 -> 0x11000; ~19B identifiable new
+//! literals ` ms=`/` ft=`/`done`+`:` over the shared
+//! `w25ms ` arm/banner and pooled `[vmm_smoke] `/`cnt `/
+//! ` mm=`/` ch=` forms) -- FEATURED union 189 PT_LOAD
+//! (161+17+11) = demand
 //! 208, sha256 `ca59466b..`, band HELD fence-exact. The
 //! loader.rs mega-line records the healed measure verbatim.
 //!

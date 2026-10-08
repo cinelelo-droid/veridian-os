@@ -231,3 +231,23 @@ measure), F-2 (ROWS mis-seat), F-3 (unmeasured verdict claimed
 as probed), F-4 (byte figure misstated). Evidence notes: F-5,
 F-6. All defect_* pins assert the FIXED state and are
 expected-red until a corr lane lands.
+
+## Corrective addendum (corr-w25-memfd-secret)
+
+Corr lane `corr/w25-memfd-secret` branched off
+`origin/wave1-integration` tip `6ea32d958`. F-W25MS-REV-1
+and F-W25MS-REV-2 were already closed integrator-side at
+base (verified green, not re-done). The remaining findings:
+
+| id | status | closure |
+|----|--------|---------|
+| F-W25MS-REV-3 | CLOSED | `mmap(secretmem_fd, MAP_PRIVATE) = -1 EINVAL` now measured on 6.8.0-1061-aws: probe source + .out + .strace at `kernel/logs/corr-w25-memfd-secret/mmap-private-probe.*`; the `host-probe.log` corr addendum records the verdict + verbatim strace line. The four claim surfaces stay -- now backed. |
+| F-W25MS-REV-4 | CLOSED | The misstated figure healed to the measured +32B `.rodata` section delta (`0x10fe0 -> 0x11000`, ~19B identifiable literals) on the lane doc, impl pin header, impl sidecar, and TRACK-U impl row. |
+| F-W25MS-REV-5 | CLOSED | `kernel/logs/w25-memfd-secret/dry-run.strace` re-captured unfiltered (`strace -f`, no `-e` filter) under the documented persona envelope on the same kernel; the four `fstat(3, ...)` calls the old envelope dropped are in the trace (7 `memfd_secret(`, `killed by SIGBUS`, 37 `write(300,)` marks). Receipt: `kernel/logs/corr-w25-memfd-secret/strace-regen.txt`. |
+| F-W25MS-REV-6 | CLOSED | Real `sudo -n unshare --fork --pid --mount-proc` envelope recorded on every lane-owned surface (bare `-Urn` leaves the persona on host pids -- the shorthand was a record defect); carrier vintage narrated honestly (the committed carrier log predates the fv union -- it is the lane-tip carrier wire, not a merged-tree re-run); `.gitignore` gained `!kernel/logs/w25-memfd-secret/**/*.strace` + the corr-dir `.log/.txt/.strace/.out/.c` negations. |
+
+Defect pins: `defect_F_w25ms_rev3` flips on the committed
+MAP_PRIVATE measurement (the `probe.contains("MAP_PRIVATE")`
+arm via the host-probe.log addendum); `defect_F_w25ms_rev4`
+flips on the corrected byte figures; rev1 + rev2 were already
+green at base. See `docs/tracku/CORR_W25_MEMFD_SECRET.md`.
