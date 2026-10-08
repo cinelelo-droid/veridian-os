@@ -553,9 +553,10 @@ mod tests {
 
     /// F-MEM-1-4 — `destroy_vspace`. Re-aim (a-mem-corr): resolved —
     /// idempotent-by-tombstone. The registry release + tombstone write
-    /// run BEFORE the walk, so a mid-walk `Err` still fails the call but
-    /// a retry hits the tombstone and refuses instead of re-walking
-    /// freed frames; frees are honored into `free_failures`.
+    /// run BEFORE the walk. Re-aim (w25-vmm-destroy): F-VMM-5 ruling —
+    /// no mid-walk `Err` survives; an unrecoverable entry counts
+    /// deferred-leak, the walk completes, and a retry still hits the
+    /// tombstone and refuses; frees are honored into `free_failures`.
     #[test]
     fn f_mem_1_4_midwalk_err_after_committed_frees() {
         let vmm_src = flat(&read_anchor(VMM));
@@ -569,16 +570,18 @@ mod tests {
         let first_free = body
             .find("pmm.lock().free(leaf_phys,0)")
             .expect("leaf free moved");
-        let err_pos = body
-            .find("returnErr(\"hugeleafinuserhalf(unsupported)\");")
-            .expect("mid-walk Err moved");
+        // Re-aim (w25-vmm-destroy): the deferred-leak arm replaces the
+        // mid-walk Err this ordering once pinned.
+        let deferred_pos = body
+            .find("report.deferred_leaks+=1;")
+            .expect("deferred-leak arm moved");
         let root_free = body
             .find("pmm.lock().free(root,0)")
             .expect("root free moved");
         // The tombstone now lands BEFORE every free — a retried destroy
         // refuses at the top rather than re-walking freed frames.
         assert!(tombstone < first_free, "tombstone must precede the walk's frees");
-        assert!(err_pos < root_free);
+        assert!(deferred_pos < root_free);
         // Report counters are honored outcomes, not attempts.
         assert!(body.contains("report.leaf_frames+=1;"));
         assert!(body.contains("report.table_frames+=1;"));
