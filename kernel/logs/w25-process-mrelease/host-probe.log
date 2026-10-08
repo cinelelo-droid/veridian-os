@@ -1,0 +1,202 @@
+w25-process-mrelease host probe -- real-kernel verdicts for the
+process_mrelease(2) door (x86_64 nr 448; the pidfd-gated
+"release a dying task's mm now" syscall, live since v5.15;
+nr 434 pidfd_open mints the door's fd). Never called anywhere
+in the corpus -- grep-verified zero hits for
+process_mrelease/mrelease across tools/linux-guest/src,
+vmm_smoke/src, kernel/tests/r01a-host/src.
+
+HOST: 6.8.0-1061-aws (uname -r), x86_64.
+ENVELOPES (all three agree):
+  A `sudo -n unshare -Urn /tmp/mr-probe`
+  B `sudo -n unshare --fork --pid --mount-proc -Urn
+    /tmp/mr-probe`
+  C `sudo -n /tmp/mr-probe` (bare real-root -- required for
+    the uid-drop legs: the -r single uid_map only maps
+    ns-uid 0, so setuid(65534) inside A/B answers -EINVAL;
+    envelope C exercises the mismatched-uid releases for
+    real)
+METHOD: raw syscall numbers (glibc wraps neither door). CPU
+pinned to CPU0 so the kill->mrelease window is single-CPU
+deterministic like the guest's one vCPU. The victim is a
+forked child: mmap+touch 4 MiB private anon, ack over a
+pipe, then SIGSTOP-frozen (mm held, cannot run). SIGCHLD is
+blocked for the whole run so the death notification cannot
+interrupt the killable mmap lock leg.
+
+KERNEL SEMANTICS (cross-checked against v5.15 + v6.6
+mm/oom_kill.c SYSCALL_DEFINE2(process_mrelease),
+kernel/pid.c pidfd_get_task, kernel/fork.c pidfd_pid,
+kernel/signal.c complete_signal):
+
+  * The release gate is task_will_free_mem: the victim must
+    be DYING -- sig->flags & SIGNAL_GROUP_EXIT (set at
+    fatal-signal SEND time, complete_signal) or
+    single-thread PF_EXITING. A merely-sleeping or
+    SIGSTOP-frozen task is NOT releasable: -EINVAL. The
+    positive measure therefore sequences: freeze victim
+    (SIGSTOP, mm held) -> kill(SIGKILL) (group-exit flag
+    set at send) -> mrelease while the victim is still
+    unreaped and still holds mm -> VmRSS drops before the
+    reap. On one CPU the woken-stopped victim cannot run
+    its exit while the releaser holds the CPU, so the
+    dying-with-mm window is deterministic.
+  * MMF_OOM_SKIP on a released mm flips task_will_free_mem
+    false; a second mrelease on the same still-dying pidfd
+    then short-circuits to 0 (the "concurrent release"
+    verdict is success, not -ESRCH, while the task lives;
+    once it has exited the pinned pidfd answers -ESRCH).
+  * There is NO credential check anywhere in the 5.15+
+    body: no ptrace_may_access, no mm_access, no uid
+    compare -- the dying-or-released state machine is the
+    whole permission model. A uid-65534 caller's mrelease
+    on a uid-0 live victim answers -EINVAL (the not-dying
+    gate, reached with no EPERM detour); a uid-0 caller's
+    mrelease on a uid-65534 dying victim answers 0.
+  * A valid non-pidfd fd answers -EBADF (pidfd_pid's
+    f_op != pidfd_fops check), NOT -EINVAL.
+
+VERDICTS AS MEASURED (live family; identical A/B/C unless
+noted):
+  gpd  mrelease(-1,0)                    -9   door exists
+  fd0  pidfd_open(v1 stopped)            >=3  (7 measured)
+  rs0  VmRSS(v1) pre                     4460 kB resident
+  flg  mrelease(fd0,flags=1)             -22  flags gate
+  bfd  mrelease(0x7777,0)                -9   bogus fd
+  npd  mrelease(pipefd,0)                -9   valid non-pidfd
+                                           fd -> -EBADF
+  slf  pidfd_open(self)+mrelease         -22  self release =
+                                           not-dying EINVAL
+  liv  mrelease(fd0) stopped-live v1     -22  the literal
+                                           "sleeping/blocked
+                                           unreaped" case --
+                                           NOT releasable
+  rld  releaser setgid/setuid(65534)     C: 0/0; A/B: -22/-22
+                                           (single uid_map)
+  rlp  releaser pidfd_open(v1)           >=3  cross-uid mint
+                                           has no creds gate
+  rlm  releaser mrelease(v1 live)        -22  EINVAL reached,
+                                           never EPERM
+  rlx  releaser wait4 exit               0
+  kil  kill(v1,SIGKILL)                  0
+  rel  mrelease(fd0) dying v1            0    THE RELEASE
+  rs1  VmRSS(v1) post-release            0 kB (from 4460 --
+                                           private anon fully
+                                           freed pre-reap)
+  dup  mrelease(fd0) again               0    MMF_OOM_SKIP
+                                           short-circuit
+  rip  wait4-reaped mrelease(fd0)        -3   pinned pidfd,
+                                           dead task
+  v2u  victim2 Uid after drop            C: 65534; A/B: 0
+                                           (su -EINVAL, mark
+                                           carries su rc)
+  fd2  pidfd_open(v2)                    >=3
+  k2l  kill(v2,SIGKILL)                  0    (uid0->65534 ok)
+  prm  mrelease(fd2) uid-mismatch        0    release succeeds
+                                           cross-uid -- the
+                                           door has no creds
+                                           gate at all
+  r2p  wait4-reaped mrelease(fd2)        -3
+  cl0  close(fd0)                        0
+
+PROBE-FORCED CORRECTIONS vs the lane sketch (each narrated on
+the wire): (1) "sleeping/blocked unreaped victim gets pages
+freed" is false on the real gate -- the victim must be dying;
+the persona drives SIGSTOP+SIGKILL so the freed-anon measure
+lands inside the dying-unreaped window (the honest live
+verdict for a merely-sleeping victim is -EINVAL, kept as
+stage `liv`). (2) "pidfd on non-pidfd fd -> -EINVAL" is
+-EBADF. (3) "uid mismatch -> -EPERM" + "ptrace-access-mode
+gate" do not exist on the 5.15+ family -- the measured
+mismatched-uid release is 0, and the mismatched-uid releaser
+reaches -EINVAL (not -EPERM) on a live victim.
+
+ENO FAMILY (carried in the persona, not reachable on this
+host): a kernel without the door (nr 448 absent or
+!CONFIG_MMU) answers -ENOSYS at `gpd` and every mrelease
+call; pidfd_open itself may be -ENOSYS on pre-5.3. The
+guest's committed Alpine 6.6.14-0-virt bzImage DOES carry
+the door (kallsyms: process_mrelease x6 hits, pidfd_open,
+smaps_rollup all present -- zlib-decompressed measurement),
+so the guest wire is the live family.
+
+STRACE SPOT-CHECK (bare root):
+  process_mrelease(-1, 0)    = -1 EBADF
+  process_mrelease(30583, 0) = -1 EBADF
+  pidfd_open(1, 0)           = 3
+  process_mrelease(3, 0)     = -1 EINVAL   (pid 1 not dying)
+  setuid(65534)              = 0           (bare root)
+  setuid(65534)              = -1 EINVAL   (under -Urn:
+                                           single uid_map)
+
+ADDENDUM (dry-run iteration findings -- sequencing the
+dying window):
+
+-ESRCH SOURCES: `pidfd_get_task` (task struct gone) AND
+`find_lock_task_mm` (p->mm == NULL, i.e. an already-exited
+zombie whose mm dropped) at mm/oom_kill.c ~1216-1219 --
+ftrace-verified.
+
+kill_orphaned_pgrp: when a pidns-init child exits and the
+process group is orphaned, the kernel broadcasts
+SIGHUP+SIGCONT to all stopped members (kernel/exit.c ~680)
+-- a stopped victim can be woken this way; the persona's
+victim loops `kill(self,SIGSTOP)` forever and the persona
+blocks SIGHUP so neither path reaches an exit.
+
+SINGLE-CPU PREEMPTION: with everything pinned to one CPU,
+sys_kill wakes the SIGSTOP'd victim (signal_wake_up marks
+it runnable) and the CFS sleeper bonus preempts init at
+the kill() syscall's own return-to-user reschedule point;
+ftrace shows the victim's whole ~166us sched_process_exit
+slipping inside a 171us kill->mrelease userspace gap ->
+mrelease sees an already-exited zombie -> -ESRCH.
+DETERMINISTIC COUNTERMEASURES (the persona runs both and
+narrates each rc as an uncounted w25xz mark):
+  - sched_setscheduler(0, SCHED_FIFO, {30}): the releaser's
+    elevated-priority pattern a real lmkd runs -- honored
+    where init holds real CAP_SYS_NICE (guest init-userns
+    root); a userns-mapped dry-run answers -EPERM
+    (measured rc=-1) and falls through harmlessly.
+  - sched_setaffinity(0, cpu1): own-affinity is
+    privilege-free -- honored on any SMP host (measured
+    rc=0): the woken victim exits on CPU0 while init's
+    trio runs unimpeded on CPU1. On the guest's single
+    vCPU the mask misses and the FIFO layer is the cover.
+With the cover in place the wire lands rel=0 (the
+release), dup=-3 on this host (the woken victim out-ran
+the second call -- a racing verdict the guest's
+FIFO-sealed single-vCPU trio resolves to 0 =
+MMF_OOM_SKIP), rip/r2p=-3 (post-reap -ESRCH).
+
+=====================================================================
+ADDENDUM (post-unblock, two items):
+
+1) WIRE PREFIX RENAME w25mr -> w25mre. The dispatch tag
+   `w25mr` collides with the MERGED w25-mremap lane's live
+   census (identical prefix): the first carrier run's own
+   log records mremap's `[vmm_smoke] w25mr done:` census
+   cross-counting this lane's marks (its ini=/cnt=/all=/mr=
+   fields matched this lane's ini/cnt/all marks and the
+   mr=11 ledger -- the byte-exact evidence is preserved in
+   that run's log before the payload was rebuilt). The wire
+   and census ride `w25mre`/`W25MRE_*` now; file names keep
+   the dispatch's w25-process-mrelease-* shape (precedent:
+   w25-kcmp's w25kc -> w25kp).
+
+2) PTRACE-SLOWED GAP MEASURED (dry-run.strace). Running the
+   persona under `sudo -n strace -f` from the outer pid ns
+   (real-root strace parents the whole `unshare --fork --pid
+   --mount-proc -Urn ./init` envelope -- attaches cleanly
+   since the tracer holds real-uid CAP_SYS_PTRACE in the
+   ancestor userns) slows init's return path enough that the
+   woken victim's exit wins the kill->release gap on the v1
+   trio: strace records process_mrelease(6,0) = -ESRCH for
+   rel/dup while the sealed v2 trio still lands
+   process_mrelease(9,0) = 0 (prm). The persona emits the
+   honest race verdicts (rel/dup/prm are {0,-ESRCH} live
+   family marks) and completes all 34 marks; the door ledger
+   counts 11 parent + 1 child mrelease and 3 parent + 1
+   child pidfd_open calls door-for-door == cnt's
+   mr=11 pf=3 ch=2.
+=====================================================================

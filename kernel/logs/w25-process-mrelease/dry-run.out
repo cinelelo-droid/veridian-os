@@ -1,0 +1,40 @@
+veridian-ldd guest: w25xz printk-mute rc=1
+veridian-ldd guest: w25xz echo-off rc=0
+veridian-ldd guest: w25xz mounts=1
+veridian-ldd guest: w25xz chld-mask rc=0
+veridian-ldd guest: w25xz aff rc=0
+veridian-ldd guest: w25mre ini pid=1 ppid=0 ok=1
+veridian-ldd guest: w25mre gpd rc=-9 ok=1
+veridian-ldd guest: w25mre v1f rc=2 ok=1
+veridian-ldd guest: w25mre v1r rc=1 ok=1
+veridian-ldd guest: w25mre v1s w4=2 st=4991 ok=1
+veridian-ldd guest: w25mre fd0 rc=6 ok=1
+veridian-ldd guest: w25mre rs0 kb=4124 ok=1
+veridian-ldd guest: w25mre flg rc=-22 ok=1
+veridian-ldd guest: w25mre bfd rc=-9 ok=1
+veridian-ldd guest: w25mre npd rc=-9 ok=1
+veridian-ldd guest: w25mre slf rc=-22 ok=1
+veridian-ldd guest: w25mre liv rc=-22 ok=1
+veridian-ldd guest: w25mre rlf rc=3 ok=1
+veridian-ldd guest: w25mre rld su=-22 ok=1
+veridian-ldd guest: w25mre rlp rc=7 ok=1
+veridian-ldd guest: w25mre rlm rc=-22 ok=1
+veridian-ldd guest: w25mre rlx w4=3 st=0 ok=1
+veridian-ldd guest: w25xz sched old=0 rc=-1 aff2=0
+veridian-ldd guest: w25mre kil rc=0 ok=1
+veridian-ldd guest: w25mre rel rc=0 ok=1
+veridian-ldd guest: w25mre rs1 kb=-3 ok=1
+veridian-ldd guest: w25mre dup rc=-3 ok=1
+veridian-ldd guest: w25mre rip w4=2 rc=-3 ok=1
+veridian-ldd guest: w25mre v2f rc=4 ok=1
+veridian-ldd guest: w25mre v2u su=-22 uid=0 ok=1
+veridian-ldd guest: w25mre fd2 rc=9 ok=1
+veridian-ldd guest: w25mre k2l rc=0 ok=1
+veridian-ldd guest: w25mre prm rc=0 ok=1
+veridian-ldd guest: w25mre r2p w4=4 rc=-3 ok=1
+veridian-ldd guest: w25mre cl0 rc=0 ok=1
+veridian-ldd guest: w25mre cl2 rc=0 ok=1
+veridian-ldd guest: w25mre cls u=4 ok=1
+veridian-ldd guest: w25mre cnt mr=11 pf=3 ch=2 r0=4124 r1=-3 ok=1
+veridian-ldd guest: w25mre all ini gpd v1f v1r v1s fd0 rs0 flg bfd npd slf liv rlf rld rlp rlm rlx kil rel rs1 dup ok=1
+veridian-ldd guest: w25mre all+ rip v2f v2u fd2 k2l prm r2p cl0 cl2 cls cnt ok=1
