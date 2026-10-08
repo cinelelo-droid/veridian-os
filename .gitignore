@@ -2169,3 +2169,8 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/corr-w25-kcmp/**/*.log
 !kernel/logs/corr-w25-kcmp/**/*.txt
 
+# rev-w25-futex-waitv review evidence (independent ELF
+# re-measure + host re-probe + paired suite tails) under
+# kernel/logs/rev-w25-futex-waitv/.
+!kernel/logs/rev-w25-futex-waitv/**/*.log
+!kernel/logs/rev-w25-futex-waitv/**/*.txt
