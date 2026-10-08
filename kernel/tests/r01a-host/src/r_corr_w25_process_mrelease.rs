@@ -105,7 +105,7 @@ mod tests {
     /// The lane's head at delivery: the commit that lands the
     /// heals + record surfaces + this pin. Pin-file-only
     /// fixes sit above it by the standing convention.
-    const LANE_HEAD: &str = "0000000000000000000000000000000000000000";
+    const LANE_HEAD: &str = "b59eb676537567cd1fef956d5dbb34dbdc6fe026";
     /// Live merge-base cross-check: identical to BASE_SHA at
     /// dispatch; assert it so a drifted union graft is caught
     /// rather than silently widening the frozen window.
