@@ -1,0 +1,135 @@
+# w25-mount-setattr lane sidecar -- feat/w25-mount-setattr
+# DISCLOSURES
+#   0. WIRE TAG DIVERGENCE: the dispatch assigned `w25sa`
+#      but corpus grep shows it already OWNED by
+#      w25-sched-affinity (persona w25-sched-affinity-init.c,
+#      legacy census w25sa_* locals + contains("w25sa ini ")
+#      arms + `w25sa done:` print). Sharing it would
+#      cross-count both ledgers (the arms' ini/cnt/all
+#      stage names + `sa=` field overlap mine). Per the
+#      documented collision precedent this lane rides
+#      `w25sb` counted + `w25sq` hush (both verified
+#      corpus-free); the divergence is disclosed in the
+#      pin header, doc, row and here.
+#   1. WIRE TAG w25sb (verified free vs w25cs/w25ma/w25rs/
+#      w25mre/w25ms/w25kp/w25fv/w25at/w25pk/w25cr/w25mp/
+#      w25mr/w25fd/w25fm/w25ep/w25fp/w25fc/w25lk/w25in/
+#      w25sf/w25ss/w25mq/w25sp).
+#   2. BOX-KILLER FENCE HONORED: every mutating leg runs
+#      inside unshare(CLONE_NEWNS) + MS_PRIVATE/MS_REC
+#      (`uns` stage in the persona; `unshare -mpf
+#      --mount-proc` on the host probes + dry-run). No
+#      host fs state touched; scratch under
+#      /tmp/w25sb-probe + /w25sb-tgt inside the private ns
+#      (host-root leftovers rm -rf'd between runs).
+#   3. Host-probe-first: every verdict measured on
+#      6.8.0-1061-aws BEFORE the persona was written;
+#      fs/namespace.c diffed v6.6-vs-v6.8 identical for the
+#      mount_setattr path (do_mount_setattr + friends), so
+#      host answers transfer verbatim to the 6.6.14 guest.
+#   4. MEASURED NON-MAN-PAGE TRUTHS: (a) the all-zero attr
+#      {set=0,clr=0,prop=0,userns=0} is the kernel NOP
+#      early-return -- rc=0 BEFORE fd/path lookup, so
+#      mount_setattr(-1,"x",0,zero,32)==0; every grammar
+#      leg carries a real attr (this is why `lnk`/`flg`
+#      carry nonzero attr bytes). (b) set+clr of the same
+#      bit in one call nets SET (attr_set wins). (c) dfd is
+#      ignored on absolute paths (POSIX grammar) -- the
+#      -EBADF door needs ""+AT_EMPTY_PATH. (d) the _ATIME
+#      mask is an enum: whole 0x70 in clr + exactly ONE
+#      value in set; RELATIME is the 0 value (set 0x70 +
+#      clr 0x70 leaves neither bit).
+#   5. CHILDREN ARE QUIET: the CLONE_NEWUSER userns donor
+#      parks on a pipe and reports over a pipe byte; the
+#      setuid(65534) priv child reports over exit status.
+#      Neither writes COM1 (single-writer wire). Child
+#      mount_setattr calls ride post-fork copies -- the
+#      counted ledger sa=63 counts the parent's doors only
+#      (strace total 64 = 63 + 1).
+#   6. `dir` fixture: /w25sb-tgt and /w25sb-sc are made on
+#      the host rootfs INSIDE the private ns (rm -rf'd
+#      post-run); /w25sb-tgt/sub is made AFTER the tmpfs
+#      lands (a pre-mount mkdir is shadowed by the mount).
+# TIMESTAMP 2026-10-08 (UTC)
+# RUNNER   host 6.8.0-1061-aws, 32GB, cgroup v2; toolchain
+#          nightly-2026-09-02 (x86_64-unknown-none), gcc
+#          persona + standalone newc pack, strace.
+# BASE     origin/wave1/integration tip b88e66b1c
+#          ("corr-w25-restart-syscall integrator heal").
+# BRANCH   feat/w25-mount-setattr (worktree
+#          /home/ubuntu/repos/veridian-os-w25-mount-setattr)
+# LANE     FIRST dedicated mount_setattr(2) surface (nr
+#          442, live since 5.12) as the measured object in
+#          the guest. Integrator + lane grep-verified
+#          virgin in tools/linux-guest/src + vmm_smoke/src
+#          + kernel/tests/r01a-host/src (pin-file mentions
+#          only). Sibling w25-mount-api minted mounts via
+#          fsopen/fsconfig/fsmount/move_mount/open_tree but
+#          never called the attr arm -- this lane reuses
+#          its mint pattern for the fixture.
+# VERDICT  WIRE LANDED -- 38/38 counted marks + cnt ledger
+#          + `w25sb done:` census echo on the tip. Graft
+#          PT_LOAD delta +1 (baseline 191 -> grafted 192,
+#          sha256s below; inside the ~40-page fence).
+# GOAL EVIDENCE
+#   kernel/logs/w25-mount-setattr/host-probe.log -- every
+#     verdict host-measured on 6.8.0-1061-aws under sudo -n
+#     unshare -mpf --mount-proc BEFORE the guest run +
+#     the v6.6/v6.8 source-parity note + probe2's verbatim
+#     errno table.
+#   kernel/logs/w25-mount-setattr/dry-run.out -- 38/38
+#     counted marks ok=1 under the same envelope.
+#   kernel/logs/w25-mount-setattr/dry-run.strace -- the
+#     door ledger (mount_setattr x64 = 63 parent + 1 child,
+#     door-for-door match vs cnt sa=63).
+#   kernel/logs/w25-mount-setattr/carrier-release.host-smp1-m768.log
+#     -- the guest carrier run.
+# CARRIER INVOCATION (the sibling-verbatim recipe)
+#   cp kernel/payloads/linux/bzImage target/linux-guest/bzImage
+#   tools/linux-guest/pack-w25-mount-setattr-initramfs.sh
+#     target/linux-guest/initramfs.cpio
+#   sudo -n chmod 666 /dev/kvm
+#   VMM_SMOKE_FEATURES=w22-virtio-console \
+#     tools/run-w3-linux-guest-r2.sh --linux-guest-carrier \
+#     --cpu host --smp 1 --memory 768 --release --timeout 900 \
+#     --run-root /tmp/w25sb-run \
+#     --log kernel/logs/w25-mount-setattr/carrier-release.host-smp1-m768.log
+# CARRIER PROOF
+#   carrier-release.host-smp1-m768.log: all 38 counted
+#   marks ini..all present (guest iterates twice -> each
+#   appears 2x; per-boot census =1s), `w25sb cnt` ledger
+#   sa=63 st=33 rf=30 mt=16 ch=2, `w25sb done:` census
+#   echo strictly after `w25cs done:` -- all ok=1.
+# GATES (own-module)
+#   cargo check -p vmm_smoke --target x86_64-unknown-none
+#     --features w22-virtio-console: PASS (graft compiles)
+#   gcc persona -nostdlib -static: PASS, 19,888B init ->
+#     20,992B deterministic cpio
+#   host dry-run: 38/38 ok=1; strace ledger door-for-door
+#   FEATURED ELF re-measure: BASELINE 191 -> GRAFTED 192
+#     (+1 page over LOAD3's 32B tail slack; sha256
+#     baseline 1ed43acae26629301e65b779af61e5b978400a71
+#     ae330fdd768465a0a1c0598f, grafted 88178f6ee093803f
+#     897c5c471eb0a14bdbb140275e5e23e4f17d43cd5331358a)
+#   cargo test --lib r_w25_mount_setattr: 8/8 green
+#   abi-freeze PASS; rustfmt own file clean; US-ASCII clean
+#   carrier: 38/38 marks ok=1, all/all+, cnt sa=63 st=33
+#     rf=30 mt=16 ch=2, `w25sb done:` after `w25cs done:`;
+#     terminal_marker=observed
+# PAIRED suite vs b88e66b1c base worktree + push + PR base
+#   wave1/integration: base 12366+19 vs 1016 failed; head
+#   12366+19 vs 1024 failed (13409 tests at head: +8 own
+#   pins, all green). comm -23/-13 on sorted failed-name
+#   lists: 0 healed (expected -- a feat lane adds, not
+#   heals), 8 head-only reds, ALL the review_bookkeeping
+#   class -- r_rev_w18_starve_bound/syscall_census +
+#   r_rev_w19_net_traffic/probe_wedge/reset_trampoline/
+#   rng_bind/second_boot/vm_reset_op, tripped by this
+#   lane's sanctioned TRACK-U END row + lib.rs admits
+#   (frozen ledger-asserts drift on every lane union;
+#   integrator-owned, heals post-merge). Zero lane-owned
+#   reds (r_w25_mount_setattr absent from both lists).
+#   Artifacts: paired-suite-{base,head}.log + failed-
+#   {base,head}.txt + comm-{head-only,healed}.txt under
+#   kernel/logs/w25-mount-setattr/. Arithmetic reconciles:
+#   12366 - 8 flipped + 8 new pins = 12366.

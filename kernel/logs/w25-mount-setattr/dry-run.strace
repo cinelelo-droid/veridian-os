@@ -1,0 +1,92 @@
+22092 unshare(CLONE_NEWNS|CLONE_NEWPID) = 0
+22092 clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x730213de0a10) = 22093
+22093 mount("none", "/", NULL, MS_REC|MS_PRIVATE, NULL) = 0
+22093 mount("none", "/proc", NULL, MS_REC|MS_PRIVATE, NULL) = 0
+22093 mount("proc", "/proc", "proc", MS_NOSUID|MS_NODEV|MS_NOEXEC, NULL) = 0
+22093 mount("devtmpfs", "/dev", "devtmpfs", 0, NULL) = -1 EBUSY (Device or resource busy)
+22093 mount("proc", "/proc", "proc", 0, NULL) = 0
+22093 mount("sysfs", "/sys", "sysfs", 0, NULL) = -1 EBUSY (Device or resource busy)
+22093 unshare(CLONE_NEWNS)              = 0
+22093 mount("none", "/", NULL, MS_REC|MS_PRIVATE, NULL) = 0
+22093 mount_setattr(-1, "", AT_EMPTY_PATH, {attr_set=MOUNT_ATTR_NOSUID, attr_clr=0, propagation=0 /* MS_??? */, userns_fd=0}, 32) = -1 EBADF (Bad file descriptor)
+22093 fsopen("tmpfs", FSOPEN_CLOEXEC)   = 3
+22093 fsconfig(3, FSCONFIG_SET_STRING, "size", "4m", 0) = 0
+22093 fsconfig(3, FSCONFIG_CMD_CREATE, NULL, NULL, 0) = 0
+22093 fsmount(3, FSMOUNT_CLOEXEC, 0)    = 4
+22093 move_mount(4, "", AT_FDCWD, "/w25sa-tgt", MOVE_MOUNT_F_EMPTY_PATH) = 0
+22093 mount_setattr(AT_FDCWD, "/w25sa-tgt", 0, {attr_set=MOUNT_ATTR_RDONLY, attr_clr=0, propagation=0 /* MS_??? */, userns_fd=0}, 32) = 0
+22093 mount_setattr(AT_FDCWD, "/w25sa-tgt", 0, {attr_set=0, attr_clr=MOUNT_ATTR_RDONLY, propagation=0 /* MS_??? */, userns_fd=0}, 32) = 0
+22093 mount_setattr(AT_FDCWD, "/w25sa-tgt", 0, {attr_set=MOUNT_ATTR_NOSUID|MOUNT_ATTR_NODEV|MOUNT_ATTR_NOEXEC|MOUNT_ATTR_NODIRATIME, attr_clr=0, propagation=0 /* MS_??? */, userns_fd=0}, 32) = 0
+22093 mount_setattr(AT_FDCWD, "/w25sa-tgt", 0, {attr_set=0, attr_clr=MOUNT_ATTR_NOSUID|MOUNT_ATTR_NODEV|MOUNT_ATTR_NOEXEC|MOUNT_ATTR_NODIRATIME, propagation=0 /* MS_??? */, userns_fd=0}, 32) = 0
+22093 mount_setattr(AT_FDCWD, "/w25sa-tgt", 0, {attr_set=MOUNT_ATTR_NOSUID, attr_clr=MOUNT_ATTR_NOSUID, propagation=0 /* MS_??? */, userns_fd=0}, 32) = 0
+22093 mount_setattr(AT_FDCWD, "/w25sa-tgt", 0, {attr_set=0, attr_clr=MOUNT_ATTR_NOSUID, propagation=0 /* MS_??? */, userns_fd=0}, 32) = 0
+22093 mount_setattr(AT_FDCWD, "/w25sa-tgt", 0, {attr_set=MOUNT_ATTR_NOATIME, attr_clr=MOUNT_ATTR_NOATIME|MOUNT_ATTR_STRICTATIME|0x40, propagation=0 /* MS_??? */, userns_fd=0}, 32) = 0
+22093 mount_setattr(AT_FDCWD, "/w25sa-tgt", 0, {attr_set=MOUNT_ATTR_STRICTATIME, attr_clr=MOUNT_ATTR_NOATIME|MOUNT_ATTR_STRICTATIME|0x40, propagation=0 /* MS_??? */, userns_fd=0}, 32) = 0
+22093 mount_setattr(AT_FDCWD, "/w25sa-tgt", 0, {attr_set=0, attr_clr=MOUNT_ATTR_NOATIME|MOUNT_ATTR_STRICTATIME|0x40, propagation=0 /* MS_??? */, userns_fd=0}, 32) = 0
+22093 mount_setattr(AT_FDCWD, "/w25sa-tgt", 0, {attr_set=MOUNT_ATTR_NOATIME, attr_clr=0, propagation=0 /* MS_??? */, userns_fd=0}, 32) = -1 EINVAL (Invalid argument)
+22093 mount_setattr(AT_FDCWD, "/w25sa-tgt", 0, {attr_set=MOUNT_ATTR_NOATIME, attr_clr=MOUNT_ATTR_NOATIME|MOUNT_ATTR_STRICTATIME, propagation=0 /* MS_??? */, userns_fd=0}, 32) = -1 EINVAL (Invalid argument)
+22093 mount_setattr(AT_FDCWD, "/w25sa-tgt", 0, {attr_set=MOUNT_ATTR_NOATIME|MOUNT_ATTR_STRICTATIME, attr_clr=MOUNT_ATTR_NOATIME|MOUNT_ATTR_STRICTATIME|0x40, propagation=0 /* MS_??? */, userns_fd=0}, 32) = -1 EINVAL (Invalid argument)
+22093 mount_setattr(AT_FDCWD, "/w25sa-tgt", 0, {attr_set=0x80000000 /* MOUNT_ATTR_??? */, attr_clr=0, propagation=0 /* MS_??? */, userns_fd=0}, 32) = -1 EINVAL (Invalid argument)
+22093 mount_setattr(AT_FDCWD, "/w25sa-tgt", 0, {attr_set=0, attr_clr=0x80000000 /* MOUNT_ATTR_??? */, propagation=0 /* MS_??? */, userns_fd=0}, 32) = -1 EINVAL (Invalid argument)
+22093 mount_setattr(AT_FDCWD, "/w25sa-tgt", 0, {attr_set=0, attr_clr=MOUNT_ATTR_IDMAP, propagation=0 /* MS_??? */, userns_fd=0}, 32) = -1 EINVAL (Invalid argument)
+22093 mount_setattr(AT_FDCWD, "/w25sa-tgt", 0, {attr_set=0, attr_clr=0, propagation=MS_PRIVATE, userns_fd=0}, 32) = 0
+22093 mount_setattr(AT_FDCWD, "/w25sa-tgt", 0, {attr_set=0, attr_clr=0, propagation=MS_SHARED, userns_fd=0}, 32) = 0
+22093 mount_setattr(AT_FDCWD, "/w25sa-tgt", 0, {attr_set=0, attr_clr=0, propagation=MS_PRIVATE, userns_fd=0}, 32) = 0
+22093 mount_setattr(AT_FDCWD, "/w25sa-tgt", 0, {attr_set=0, attr_clr=0, propagation=MS_SLAVE, userns_fd=0}, 32) = 0
+22093 mount_setattr(AT_FDCWD, "/w25sa-tgt", 0, {attr_set=0, attr_clr=0, propagation=MS_PRIVATE, userns_fd=0}, 32) = 0
+22093 mount_setattr(AT_FDCWD, "/w25sa-tgt", 0, {attr_set=0, attr_clr=0, propagation=MS_UNBINDABLE, userns_fd=0}, 32) = 0
+22093 mount_setattr(AT_FDCWD, "/w25sa-tgt", 0, {attr_set=0, attr_clr=0, propagation=MS_PRIVATE, userns_fd=0}, 32) = 0
+22093 mount_setattr(AT_FDCWD, "/w25sa-tgt", 0, {attr_set=0, attr_clr=0, propagation=0x1000 /* MS_??? */, userns_fd=0}, 32) = -1 EINVAL (Invalid argument)
+22093 mount_setattr(AT_FDCWD, "/w25sa-tgt", 0, {attr_set=0, attr_clr=0, propagation=0x20 /* MS_??? */, userns_fd=0}, 32) = -1 EINVAL (Invalid argument)
+22093 mount_setattr(AT_FDCWD, "/w25sa-tgt", 0, {attr_set=0, attr_clr=0, propagation=0x180000 /* MS_??? */, userns_fd=0}, 32) = -1 EINVAL (Invalid argument)
+22093 mount_setattr(AT_FDCWD, "/w25sa-tgt", 0, {attr_set=MOUNT_ATTR_NOSUID, attr_clr=0, propagation=MS_PRIVATE, userns_fd=0}, 32) = 0
+22093 mount_setattr(AT_FDCWD, "/w25sa-tgt", 0, {attr_set=0, attr_clr=MOUNT_ATTR_NOSUID, propagation=0 /* MS_??? */, userns_fd=0}, 32) = 0
+22093 mount_setattr(AT_FDCWD, "/w25sa-tgt", 0x400000 /* AT_??? */, {attr_set=MOUNT_ATTR_NOSUID, attr_clr=0, propagation=0 /* MS_??? */, userns_fd=0}, 32) = -1 EINVAL (Invalid argument)
+22093 mount_setattr(AT_FDCWD, "/w25sa-tgt", AT_NO_AUTOMOUNT, {attr_set=MOUNT_ATTR_NOSUID, attr_clr=0, propagation=0 /* MS_??? */, userns_fd=0}, 32) = 0
+22093 mount_setattr(AT_FDCWD, "/w25sa-tgt", AT_SYMLINK_NOFOLLOW, {attr_set=MOUNT_ATTR_NOSUID, attr_clr=0, propagation=0 /* MS_??? */, userns_fd=0}, 32) = 0
+22093 mount_setattr(3, "", AT_SYMLINK_NOFOLLOW|AT_NO_AUTOMOUNT|AT_EMPTY_PATH|AT_RECURSIVE, {attr_set=MOUNT_ATTR_NOSUID, attr_clr=0, propagation=0 /* MS_??? */, userns_fd=0}, 32) = 0
+22093 mount_setattr(AT_FDCWD, "/w25sa-sc/link", 0, {attr_set=MOUNT_ATTR_NOSUID, attr_clr=0, propagation=0 /* MS_??? */, userns_fd=0}, 32) = 0
+22093 mount_setattr(AT_FDCWD, "/w25sa-sc/link", AT_SYMLINK_NOFOLLOW, {attr_set=MOUNT_ATTR_NOSUID, attr_clr=0, propagation=0 /* MS_??? */, userns_fd=0}, 32) = -1 EINVAL (Invalid argument)
+22093 mount_setattr(AT_FDCWD, "/w25sa-tgt", 0, 0x408160, 0) = -1 EINVAL (Invalid argument)
+22093 mount_setattr(AT_FDCWD, "/w25sa-tgt", 0, 0x408160, 8) = -1 EINVAL (Invalid argument)
+22093 mount_setattr(AT_FDCWD, "/w25sa-tgt", 0, 0x408160, 31) = -1 EINVAL (Invalid argument)
+22093 mount_setattr(AT_FDCWD, "/w25sa-tgt", 0, {attr_set=MOUNT_ATTR_NOSUID, attr_clr=0, propagation=0 /* MS_??? */, userns_fd=0}, 32) = 0
+22093 mount_setattr(AT_FDCWD, "/w25sa-tgt", 0, {attr_set=MOUNT_ATTR_NOSUID, attr_clr=0, propagation=0 /* MS_??? */, userns_fd=0}, 64) = 0
+22093 mount_setattr(AT_FDCWD, "/w25sa-tgt", 0, {attr_set=MOUNT_ATTR_NOSUID, attr_clr=0, propagation=0 /* MS_??? */, userns_fd=0, /* bytes 32..63 */ "\x00\x00\x00\x00\x00\x00\x00\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"}, 64) = -1 E2BIG (Argument list too long)
+22093 mount_setattr(AT_FDCWD, "/w25sa-tgt", 0, {attr_set=MOUNT_ATTR_NOSUID, attr_clr=0, propagation=0 /* MS_??? */, userns_fd=0, /* bytes 32..4095 */ "\x00\x00\x00\x00\x00\x00\x00\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"...}, 8192) = -1 E2BIG (Argument list too long)
+22093 mount_setattr(AT_FDCWD, "/w25sa-tgt", 0, 0x1, 32) = -1 EFAULT (Bad address)
+22093 mount_setattr(-9999, "", AT_EMPTY_PATH, {attr_set=MOUNT_ATTR_NOSUID, attr_clr=0, propagation=0 /* MS_??? */, userns_fd=0}, 32) = -1 EBADF (Bad file descriptor)
+22093 mount_setattr(AT_FDCWD, "/w25sa-nothere", 0, {attr_set=MOUNT_ATTR_NOSUID, attr_clr=0, propagation=0 /* MS_??? */, userns_fd=0}, 32) = -1 ENOENT (No such file or directory)
+22093 mount_setattr(AT_FDCWD, "", 0, {attr_set=MOUNT_ATTR_NOSUID, attr_clr=0, propagation=0 /* MS_??? */, userns_fd=0}, 32) = -1 ENOENT (No such file or directory)
+22093 mount_setattr(AT_FDCWD, NULL, 0, {attr_set=MOUNT_ATTR_NOSUID, attr_clr=0, propagation=0 /* MS_??? */, userns_fd=0}, 32) = -1 EFAULT (Bad address)
+22093 mount_setattr(AT_FDCWD, "/w25sa-sc", 0, {attr_set=MOUNT_ATTR_NOSUID, attr_clr=0, propagation=0 /* MS_??? */, userns_fd=0}, 32) = -1 EINVAL (Invalid argument)
+22093 mount_setattr(AT_FDCWD, "/w25sa-sc/file", 0, {attr_set=MOUNT_ATTR_NOSUID, attr_clr=0, propagation=0 /* MS_??? */, userns_fd=0}, 32) = -1 EINVAL (Invalid argument)
+22093 mount_setattr(-1, "/w25sa-nothere", 0, {attr_set=0, attr_clr=0, propagation=0 /* MS_??? */, userns_fd=0}, 32) = 0
+22093 mount_setattr(3, "", AT_EMPTY_PATH, {attr_set=MOUNT_ATTR_NOSUID, attr_clr=0, propagation=0 /* MS_??? */, userns_fd=0}, 32) = 0
+22093 open_tree(AT_FDCWD, "/w25sa-tgt", OPEN_TREE_CLONE|OPEN_TREE_CLOEXEC) = 3
+22093 mount_setattr(3, "", AT_EMPTY_PATH, {attr_set=MOUNT_ATTR_RDONLY, attr_clr=0, propagation=0 /* MS_??? */, userns_fd=0}, 32) = 0
+22093 mount_setattr(3, "", AT_EMPTY_PATH, {attr_set=0, attr_clr=MOUNT_ATTR_RDONLY, propagation=0 /* MS_??? */, userns_fd=0}, 32) = 0
+22093 mount_setattr(3, "", AT_EMPTY_PATH, {attr_set=0, attr_clr=0, propagation=MS_SHARED, userns_fd=0}, 32) = 0
+22094 unshare(CLONE_NEWUSER)            = 0
+22093 mount_setattr(3, "", AT_EMPTY_PATH, {attr_set=MOUNT_ATTR_IDMAP, attr_clr=0, propagation=0 /* MS_??? */, userns_fd=4}, 32) = 0
+22093 mount_setattr(3, "", AT_EMPTY_PATH, {attr_set=MOUNT_ATTR_IDMAP, attr_clr=0, propagation=0 /* MS_??? */, userns_fd=4}, 32) = -1 EPERM (Operation not permitted)
+22093 mount_setattr(AT_FDCWD, "/w25sa-tgt", 0, {attr_set=MOUNT_ATTR_IDMAP, attr_clr=0, propagation=0 /* MS_??? */, userns_fd=4}, 32) = -1 EINVAL (Invalid argument)
+22093 mount_setattr(3, "", AT_EMPTY_PATH, {attr_set=MOUNT_ATTR_IDMAP, attr_clr=0, propagation=0 /* MS_??? */, userns_fd=18446744073709551615}, 32) = -1 EINVAL (Invalid argument)
+22093 mount_setattr(3, "", AT_EMPTY_PATH, {attr_set=MOUNT_ATTR_IDMAP, attr_clr=0, propagation=0 /* MS_??? */, userns_fd=9999}, 32) = -1 EBADF (Bad file descriptor)
+22093 mount_setattr(3, "", AT_EMPTY_PATH, {attr_set=MOUNT_ATTR_IDMAP, attr_clr=0, propagation=0 /* MS_??? */, userns_fd=0}, 32) = -1 EINVAL (Invalid argument)
+22093 mount_setattr(3, "", AT_EMPTY_PATH, {attr_set=MOUNT_ATTR_IDMAP, attr_clr=0, propagation=0 /* MS_??? */, userns_fd=6}, 32) = -1 EPERM (Operation not permitted)
+22094 +++ exited with 0 +++
+22093 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=2, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+22093 mount_setattr(AT_FDCWD, "/w25sa-tgt", 0, {attr_set=MOUNT_ATTR_NOSYMFOLLOW, attr_clr=0, propagation=0 /* MS_??? */, userns_fd=0}, 32) = 0
+22093 fsopen("tmpfs", FSOPEN_CLOEXEC)   = 3
+22093 fsconfig(3, FSCONFIG_CMD_CREATE, NULL, NULL, 0) = 0
+22093 fsmount(3, FSMOUNT_CLOEXEC, 0)    = 4
+22093 move_mount(4, "", AT_FDCWD, "/w25sa-tgt/sub", MOVE_MOUNT_F_EMPTY_PATH) = 0
+22093 mount_setattr(AT_FDCWD, "/w25sa-tgt", AT_RECURSIVE, {attr_set=MOUNT_ATTR_NOSUID, attr_clr=0, propagation=0 /* MS_??? */, userns_fd=0}, 32) = 0
+22093 mount_setattr(AT_FDCWD, "/w25sa-tgt", 0, {attr_set=MOUNT_ATTR_NOEXEC, attr_clr=0, propagation=0 /* MS_??? */, userns_fd=0}, 32) = 0
+22095 setuid(65534)                     = 0
+22095 mount_setattr(AT_FDCWD, "/w25sa-tgt", 0, {attr_set=MOUNT_ATTR_NOSUID, attr_clr=0, propagation=0 /* MS_??? */, userns_fd=0}, 32) = -1 EPERM (Operation not permitted)
+22095 +++ exited with 1 +++
+22093 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=3, si_uid=65534, si_status=1, si_utime=0, si_stime=0} ---
+22093 umount2("/w25sa-tgt/sub", 0)      = 0
+22093 umount2("/w25sa-tgt", 0)          = 0
