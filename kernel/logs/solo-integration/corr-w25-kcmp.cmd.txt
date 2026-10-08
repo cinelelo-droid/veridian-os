@@ -157,4 +157,55 @@ GATES
 
 GATE TAILS (verbatim)
 ---------------------
-<filled post-run>
+paired suite (kernel/logs/corr-w25-kcmp/):
+  base: test result: FAILED. 12237 passed; 1011 failed;
+        19 ignored; 0 measured; 0 filtered out; finished
+        in 230.87s
+  head: test result: FAILED. 12233 passed; 1024 failed;
+        19 ignored; 0 measured; 0 filtered out; finished
+        in 223.65s
+  comm -23 (base-only, flipped green at head -- the five
+        defect closures):
+        defect_F_w25kp_rev1_ctrs_atomic_width
+        defect_F_w25kp_rev2_slf_eight_types
+        defect_F_w25kp_rev3_strace_family_decomposition
+        defect_F_w25kp_rev4_strace_filtered_and_narrated
+        defect_F_w25kp_rev5_epc_epoll_ctl_misnarration
+  comm -13 (head-only, 18): this lane's 3 scope/
+        bookkeeping pins pending the LANE_HEAD const +
+        15 foreign successor-scope reds (integrator-owned
+        re-aim class -- the lib.rs admits / new pin /
+        impl-pin comment / new ledger row trip frozen
+        "only my declared files changed" scans; same
+        class as corr-w25-bpf's 35). Full list in
+        kernel/logs/corr-w25-kcmp/suite-failed-diff.txt.
+
+scoped kcmp module at head (post-LANE_HEAD):
+  --lib kcmp -> impl r_w25_kcmp 8 + rev r_rev_w25_kcmp 14
+  + corr r_corr_w25_kcmp 9 -- all green incl. the five
+  defect pins.
+
+abi-freeze:
+  PASS: all 74 manifest-touching transition(s) since
+  latest gated manifest commit 3bb2feb4a4e3 are
+  amendment-covered
+  PASS: frozen surface identical to committed manifest
+  (regen provenance verified)
+
+fmt:  rustfmt --edition 2021 applied to
+      kernel/tests/r01a-host/src/r_corr_w25_kcmp.rs (the
+      lane's own pin file only).
+
+ascii: every lane-authored file is US-ASCII; every
+       authored diff line on shared files is US-ASCII
+       (grep-verified).
+
+================================================================
+PAIRED ATTRIBUTION
+================================================================
+base-only = the five defect_F_w25kp_rev* pins, green at
+head by the healed record surfaces (the closures they
+assert). head-only = this lane's own scope/bookkeeping
+pins pending LANE_HEAD (resolve green once the frozen
+window sha lands) + the successor-scope class owned by
+the integrator. No other attribution.
