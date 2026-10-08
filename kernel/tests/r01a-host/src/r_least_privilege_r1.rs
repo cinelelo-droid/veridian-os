@@ -53,7 +53,10 @@ mod tests {
             "bare slot index in the caller's own root",
             "MOVE does not consult GRANT",
         ] {
-            assert!(doc.contains(needle), "corrected gate row missing `{needle}`");
+            assert!(
+                doc.contains(needle),
+                "corrected gate row missing `{needle}`"
+            );
         }
         assert!(
             !doc.contains("SYS_CNODE_MINT/COPY/MOVE` need source `GRANT`"),
@@ -70,7 +73,10 @@ mod tests {
         let w = &space[mv..mv + 3500];
         assert!(w.contains("MOVE does not consult GRANT"));
         assert!(w.contains("resolve_dest_cnode"));
-        assert!(!w.contains("has_right"), "MOVE gained a rights gate on the source");
+        assert!(
+            !w.contains("has_right"),
+            "MOVE gained a rights gate on the source"
+        );
         let dc = space
             .find("fn resolve_dest_cnode")
             .expect("resolve_dest_cnode gone");
@@ -123,7 +129,10 @@ mod tests {
             "SYS_VSPACE_MAP_FRAME` needs Frame/IoMem `WRITE` (+ `REVOKE` on cross-root maps)",
             "decode_frame_page_flags` — cap `READ` unconditionally",
         ] {
-            assert!(doc.contains(needle), "tightened gate text missing `{needle}`");
+            assert!(
+                doc.contains(needle),
+                "tightened gate text missing `{needle}`"
+            );
         }
     }
 
@@ -132,13 +141,26 @@ mod tests {
     #[test]
     fn residual_census_is_29_and_sums() {
         let space = read_anchor(CAP_SPACE);
-        assert_eq!(space.matches("CapRights::ALL").count(), 15, /* Re-aim (w4-sharedframe-1gib): +1 — test_create_frame_1g */ /* Re-aim (w3-sharedframe-2mib): +1 — test_create_frame_2m carries ALL rights like test_create_frame */ "space.rs census");
+        assert_eq!(
+            space.matches("CapRights::ALL").count(),
+            15,
+            /* Re-aim (w4-sharedframe-1gib): +1 — test_create_frame_1g */ /* Re-aim (w3-sharedframe-2mib): +1 — test_create_frame_2m carries ALL rights like test_create_frame */
+            "space.rs census"
+        );
         let caps = read_anchor(CAPABILITY);
-        assert_eq!(caps.matches("CapRights::ALL").count(), 3, "capability.rs census");
+        assert_eq!(
+            caps.matches("CapRights::ALL").count(),
+            3,
+            "capability.rs census"
+        );
         let cm = read_anchor(CAP_MOD);
         assert_eq!(cm.matches("CapRights::ALL").count(), 2, "cap/mod.rs census");
         let main = read_anchor(INIT_MAIN);
-        assert_eq!(main.matches("CapRights::ALL.0").count(), 3, "init/main.rs census");
+        assert_eq!(
+            main.matches("CapRights::ALL.0").count(),
+            3,
+            "init/main.rs census"
+        );
         // The 8 dead cap_transfer metadata literals.
         let metadata = [
             ("pm/src/spawn_door.rs", 1usize),
@@ -164,7 +186,10 @@ mod tests {
             "27 `CapRights::ALL` literals remain", // Re-aim (userland-rt-r1): -2 — agent REGISTERs consolidated onto the shared marshal
             "4 kernel test-fixture literals in `capability.rs`/`mod.rs`",
         ] {
-            assert!(doc.contains(needle), "corrected census text missing `{needle}`");
+            assert!(
+                doc.contains(needle),
+                "corrected census text missing `{needle}`"
+            );
         }
         assert!(
             !doc.contains("29 `CapRights::ALL` literals remain"),
@@ -224,7 +249,10 @@ mod tests {
     fn deliverables_present() {
         let doc = read_anchor(DOC);
         for needle in ["narrowed in-place", "residual", "provable need"] {
-            assert!(doc.contains(needle), "LEAST-PRIVILEGE.md missing `{needle}`");
+            assert!(
+                doc.contains(needle),
+                "LEAST-PRIVILEGE.md missing `{needle}`"
+            );
         }
         let ledger = read_anchor(TRACK_U);
         assert!(
@@ -235,7 +263,10 @@ mod tests {
         for needle in ["TIMESTAMP:", "BASE:", "BRANCH:", "VERDICT:", "GATES:"] {
             assert!(s.contains(needle), "sidecar missing `{needle}`");
         }
-        assert!(successor_admits("pub mod r_least_privilege_r1;"), "MODS missing");
+        assert!(
+            successor_admits("pub mod r_least_privilege_r1;"),
+            "MODS missing"
+        );
         assert!(successor_admits("| least-privilege-r1 |"), "ROWS missing");
     }
 }

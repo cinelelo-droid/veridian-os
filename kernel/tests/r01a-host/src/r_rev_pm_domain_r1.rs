@@ -84,7 +84,10 @@ mod tests {
             "const PM_ANCHOR_BASE: u64 = 1061;",
             "retype_frame_4k_into(PM_PACK_SCRATCH_SLOT)",
         ] {
-            assert!(deleg.contains(needle), "pm spawn shape moved — {needle} gone");
+            assert!(
+                deleg.contains(needle),
+                "pm spawn shape moved — {needle} gone"
+            );
         }
         // The frame band the pack writes into pm's root is unchanged.
         assert!(pack.contains("PM_PACK_FRAME_BASE: u64 = 64"));
@@ -216,7 +219,9 @@ mod tests {
         // The grant store keeps its audit-listed 498 claim — it is the
         // live consumer; the doorbell is what moved.
         assert!(
-            loader.contains("const GRANT_STORE_CNODE_SLOTS: [u64; 6] = [498, 892, 893, 894, 895, 896];"),
+            loader.contains(
+                "const GRANT_STORE_CNODE_SLOTS: [u64; 6] = [498, 892, 893, 894, 895, 896];"
+            ),
             "grant store moved off 498 — re-audit the census before re-aiming"
         );
         assert!(
@@ -289,7 +294,9 @@ mod tests {
     #[test]
     fn registration_is_unfenced_concurrent_with_ready() {
         let main = read_anchor(INIT_MAIN);
-        let pm = main.find("pm_delegation::spawn_pm(&archive)").expect("spawn_pm gone");
+        let pm = main
+            .find("pm_delegation::spawn_pm(&archive)")
+            .expect("spawn_pm gone");
         let prov = main
             .find("provision_bootcheck_authority(arg0 == 3);")
             .expect("bootcheck provisioning gone");

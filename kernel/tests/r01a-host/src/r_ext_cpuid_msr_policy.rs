@@ -222,10 +222,8 @@ mod tests {
         green("ENUM MSR live state I3 I5 I6", 1555, 1554);
         green("ENUM CPUID contract I1 I2 I4 I6", 1961, 1960);
         let shared = source("kernel/tests/r01a-host/src/interrupt_products.rs");
-        assert!(
-            body(&shared, "pub(crate) fn prefixes(")
-                .contains("let (second, _, _) = execute(&next)")
-        );
+        assert!(body(&shared, "pub(crate) fn prefixes(")
+            .contains("let (second, _, _) = execute(&next)"));
     }
     #[test]
     fn defect_m_enum_1_nonzero_leaf7_subleaves_are_zero() {
@@ -269,21 +267,19 @@ mod tests {
     }
     #[test]
     fn source_scope_excludes_sibling_mechanisms_and_kernel_abi() {
-        assert!(
-            git(&[
-                "diff",
-                BASE,
-                "--",
-                "kernel/src",
-                "shared",
-                "libveridian",
-                "init/src",
-                "vmm_smoke/src/event_injection.rs",
-                "vmm_smoke/src/virtio",
-                "vmm_smoke/src/pt"
-            ])
-            .is_empty()
-        );
+        assert!(git(&[
+            "diff",
+            BASE,
+            "--",
+            "kernel/src",
+            "shared",
+            "libveridian",
+            "init/src",
+            "vmm_smoke/src/event_injection.rs",
+            "vmm_smoke/src/virtio",
+            "vmm_smoke/src/pt"
+        ])
+        .is_empty());
         for path in [
             "vmm_smoke/src/linux_leg.rs",
             "vmm_smoke/src/linux_leg/smp_entry.rs",

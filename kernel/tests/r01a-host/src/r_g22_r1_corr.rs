@@ -94,7 +94,10 @@ mod tests {
             // Re-aim (g22-r3-corr): eval is a mint verb — joined
             // args re-enter dispatch_line uncensused; it sits in
             // the Mutating head table like `source` (R-G22-R2-REV-1-1).
-            ("eval rm tmp:v", "eval head — a mint verb, Mutating like source"),
+            (
+                "eval rm tmp:v",
+                "eval head — a mint verb, Mutating like source",
+            ),
             // Re-aim (g22-r3-corr): eval is a mint verb — joined
             // Re-aim (a-shell-r3c-corr): a `$`-bearing skipped assign
             // fails closed — expansion mints words into the stream

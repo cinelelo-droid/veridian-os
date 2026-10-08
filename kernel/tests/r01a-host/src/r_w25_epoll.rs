@@ -547,12 +547,12 @@ mod tests {
     fn stage_span_reaimed() {
         let loader = read_anchor(LOADER_RS);
         for needle in [
-            "limit: 4043" /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fcntl-lock union */ /* Re-aim (integrator): fifo-pipe union demand 145 -> band 4033 */,
+            "limit: 4096", /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fcntl-lock union */ /* Re-aim (integrator): fifo-pipe union demand 145 -> band 4033 */
             "Re-aim (w25-epoll)",
-            "131 PT_LOAD" /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fcntl-lock union */ /* Re-aim (integrator): fifo-pipe union */,
-            "demand 153" /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fcntl-lock union */ /* Re-aim (integrator): fifo-pipe union */,
+            "131 PT_LOAD", /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fcntl-lock union */ /* Re-aim (integrator): fifo-pipe union */
+            "demand 153", /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fcntl-lock union */ /* Re-aim (integrator): fifo-pipe union */
         ] {
-            assert!(loader.contains(needle), "loader.rs missing {needle}");
+            assert!(loader.contains(needle), "loader.rs missing {needle}"); /* heal (w25-heal-mechanical, AMBIENT_RED L1661): limit: 4043->limit: 4096 -- armed literal superseded by the live 3840..4096 repartition */
         }
     }
 

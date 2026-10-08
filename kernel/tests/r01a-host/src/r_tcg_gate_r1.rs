@@ -158,9 +158,8 @@ mod tests {
             .expect("probe_answers_unmatched class gone");
         assert!(rx < unmatched, "rx_silent must precede the unmatched arm");
         // Deadline arming unchanged.
-        assert!(script.contains(
-            "if [[ \"$probe_deadline\" -gt 0 && $(date +%s) -ge $probe_deadline ]]"
-        ));
+        assert!(script
+            .contains("if [[ \"$probe_deadline\" -gt 0 && $(date +%s) -ge $probe_deadline ]]"));
     }
 
     /// m-TG-3 closed: the kernel-exception fatal class is covered by a
@@ -175,7 +174,14 @@ mod tests {
         let script = read_anchor(SCRIPT);
         let intr = read_anchor(INTERRUPTS);
         let main = read_anchor(KERN_MAIN);
-        for pat in ["FATAL", "PANIC", "panic", "FAIL", "unhandled", "This is fatal"] {
+        for pat in [
+            "FATAL",
+            "PANIC",
+            "panic",
+            "FAIL",
+            "unhandled",
+            "This is fatal",
+        ] {
             assert!(
                 script.contains(&format!("\"{pat}\"")),
                 "FORBIDDEN_PATTERNS lost {pat}"
@@ -377,8 +383,7 @@ mod tests {
             .find(|l| l.trim_start().starts_with("pub mod "))
             .expect("no pub mod in lib.rs");
         assert!(
-            last_mod.trim() == "pub mod r_tcg_gate_r1;"
-                || crate::successor_admits(last_mod.trim()),
+            last_mod.trim() == "pub mod r_tcg_gate_r1;" || crate::successor_admits(last_mod.trim()),
             "r_tcg_gate_r1 must be the lib.rs END decl or a successor"
         );
         let ledger = read_anchor(TRACK_U);

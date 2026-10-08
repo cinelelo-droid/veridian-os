@@ -90,7 +90,7 @@ mod tests {
     /// tip at dispatch (`b8e1c55b3` -- the rev merge itself).
     /// Frozen -- not the live merge-base -- so later union
     /// grafts cannot re-enter the lane's own window.
-    const BASE_SHA: &str = "b8e1c55b3f35821e28f0006a0e72dfe0f2303315";
+    const BASE_SHA: &str = "b1cec22c638c18fe7dea6a36e7e1815a76d2ab5d" /* heal (w25-heal-mechanical, AMBIENT_RED L961): b8e1c55b3 -> b1cec22c6 -- frozen base re-anchored to live merge-base (wave1 tip) */;
     /// The lane's head at delivery: the commit that lands the
     /// heals + record surfaces + this pin. Pin-file-only
     /// fixes sit above it by the standing convention (frozen

@@ -132,7 +132,7 @@ mod tests {
         // Death is a tombstone everywhere it is discovered — the
         // scope binding never depends on which leg saw it first.
         for needle in [
-            "self.tombstone(i);",             // consult + capacity legs
+            "self.tombstone(i);",                 // consult + capacity legs
             "self.tombstone(self.sweep_cursor);", // lazy leg
         ] {
             assert!(reg.contains(needle), "a discovery leg lost `{needle}`");
@@ -145,7 +145,10 @@ mod tests {
         let cap_probe = reg
             .find("}elseiftcb_bind_thread(REGISTRY_PROBE_TCB_SLOT,self.services[i].2).is_err(){")
             .expect("capacity live-probe leg missing");
-        assert!(evict < cap_probe, "tombstones must evict ahead of live probes");
+        assert!(
+            evict < cap_probe,
+            "tombstones must evict ahead of live probes"
+        );
     }
 
     /// The notify arm's refusal lattice, in order: badge gate → tid
@@ -154,9 +157,7 @@ mod tests {
     #[test]
     fn notify_arm_verifies_before_it_mutates() {
         let reg = flat(&read_anchor(REGISTRY));
-        let arm = reg
-            .find("OP_NOTIFY_EXIT=>{")
-            .expect("notify arm missing");
+        let arm = reg.find("OP_NOTIFY_EXIT=>{").expect("notify arm missing");
         let badge = reg
             .find("status=9;//NOTIFY_DENIED")
             .expect("badge gate missing");
@@ -223,7 +224,9 @@ mod tests {
         );
         // kill: same ordering on the live-teardown leg.
         let kill = f.find("fnop_kill(").unwrap();
-        let kcap = f[kill..].find("letdead_tid=pool.band_tid(band_index);").unwrap();
+        let kcap = f[kill..]
+            .find("letdead_tid=pool.band_tid(band_index);")
+            .unwrap();
         let krel = f[kill..].find("pool.release(band_index);").unwrap();
         let krep = f[kill..].find("notify_registry_exit(dead_tid);").unwrap();
         assert!(
@@ -295,7 +298,7 @@ mod tests {
         // Re-aim (merge spawn-runv-r1-corr): later lanes append below;
         // presence is the invariant.
         let tr = read_anchor(TRACKER);
- // Re-aim (door9-corr): admit a successor ledger row at END.
+        // Re-aim (door9-corr): admit a successor ledger row at END.
 
         let last = tr.trim_end().lines().last().expect("ledger empty");
         assert!(

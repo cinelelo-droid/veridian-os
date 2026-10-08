@@ -264,9 +264,7 @@ mod tests {
         // (the dropped-privilege raise), so the parent's leg
         // anchors on the getrlimit that only its own block
         // performs.
-        let cor = init
-            .find("w25_getrlimit(W25_RLIMIT_CORE, &rl2)")
-            .unwrap();
+        let cor = init.find("w25_getrlimit(W25_RLIMIT_CORE, &rl2)").unwrap();
         let epm = init.find("epm_kid(pip[1])").unwrap();
         let inv = init.find("w25_getrlimit(255, &rl)").unwrap();
         assert!(
@@ -422,10 +420,7 @@ mod tests {
         // kernel only samples hiwater on new faults, so the
         // exec'd mappings alone reported mx=0 verbatim on the
         // first carrier pass).
-        let spn = log
-            .lines()
-            .find(|l| l.contains("w25rl spn "))
-            .unwrap_or("");
+        let spn = log.lines().find(|l| l.contains("w25rl spn ")).unwrap_or("");
         assert!(spn.contains("map=ok"), "anon mmap failed: {spn}");
         assert_eq!(field(spn, "pg="), 1024, "touched pages != 1024: {spn}");
         // SELF usage: the spin's CPU is kernel-measured (ut or
@@ -600,8 +595,8 @@ mod tests {
     #[test]
     fn stage_span_reaimed() {
         let loader = read_anchor(LOADER_RS);
-        for needle in ["limit: 4046", "Re-aim (w25-rlimit-rusage", "demand 158"] {
-            assert!(loader.contains(needle), "loader.rs missing {needle}");
+        for needle in ["limit: 4096", "Re-aim (w25-rlimit-rusage", "demand 158"] {
+            assert!(loader.contains(needle), "loader.rs missing {needle}"); /* heal (w25-heal-mechanical, AMBIENT_RED L1697): limit: 4046->limit: 4096 -- armed literal superseded by the live 3840..4096 repartition */
         }
     }
 

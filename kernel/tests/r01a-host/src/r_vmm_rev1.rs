@@ -124,7 +124,9 @@ mod tests {
             .find("ifgpa>=crate::vm::GUEST_PHYS_LIMIT{")
             .expect("inner bound missing");
         let descend = body.find("self.ensure_table(").expect("descent missing");
-        let write = body.find("*pte=hpa.as_u64()|bits;").expect("leaf write missing");
+        let write = body
+            .find("*pte=hpa.as_u64()|bits;")
+            .expect("leaf write missing");
         assert!(bound < descend && descend < write, "inner order broken");
         // ensure_table's PS refusal — a leaf is never a table pointer.
         assert!(svm.contains(
@@ -156,7 +158,9 @@ mod tests {
         let rec_bound = rtb
             .find("ifgpa_base>=GUEST_PHYS_LIMIT")
             .expect("record bound missing");
-        let backend = rtb.find("self.backend_map_range(").expect("backend call missing");
+        let backend = rtb
+            .find("self.backend_map_range(")
+            .expect("backend call missing");
         assert!(rec_bound < backend, "record bound order broken");
     }
 
@@ -171,7 +175,8 @@ mod tests {
     fn inject_latch_census_verified() {
         let vm = flat(&read_anchor(VM_RS));
         assert_eq!(
-            vm.matches("irq_injection.pending_vector=Some(vector);").count(),
+            vm.matches("irq_injection.pending_vector=Some(vector);")
+                .count(),
             1,
             "a second pending_vector writer appeared"
         );
@@ -198,15 +203,16 @@ mod tests {
         let vcpu_write = body
             .find("inject_interrupt_vcpu(vcpu,vector)?;")
             .expect("per-vcpu write missing");
-        assert!(acquire < vm_write && vm_write < vcpu_write, "latch order broken");
+        assert!(
+            acquire < vm_write && vm_write < vcpu_write,
+            "latch order broken"
+        );
         // heal (integrator): F-VMM-1-2's populate-set fix gave the
         // door THREE identical per-vCPU latch-acquire arms (one per
         // populated vCPU) plus a guest_apic lock -- bind the latch
         // literal, not every `.lock()` (comments/apic included).
         assert_eq!(
-            body
-                .matches("letlatch=unsafe{&*latch_ptr}.lock();")
-                .count(),
+            body.matches("letlatch=unsafe{&*latch_ptr}.lock();").count(),
             3
         );
         // heal (integrator): later lanes' comments mention
@@ -307,9 +313,7 @@ mod tests {
         let tail = &md[pos..pos + 400.min(md.len() - pos)];
         assert!(tail.contains("CARRIED"), "F-VMM-1-6 is not named CARRIED");
         let vm = flat(&read_anchor(VM_RS));
-        assert!(vm.contains(
-            "if*next_asid>=caps.asid_count{returnErr(VmmError::VcpuTableFull);}"
-        ));
+        assert!(vm.contains("if*next_asid>=caps.asid_count{returnErr(VmmError::VcpuTableFull);}"));
         assert!(vm.contains("*next_asid+=1;"));
         assert!(vm.contains("letasid=*next_asid;"));
     }
@@ -326,7 +330,9 @@ mod tests {
     fn evasion_census_cells() {
         let abi = flat(&read_anchor(SYSCALL_ABI_RS));
         for door in [
-            "SYS_GMEM_MAP", "SYS_GMEM_UNMAP", "SYS_GMEM_MAP_RANGE",
+            "SYS_GMEM_MAP",
+            "SYS_GMEM_UNMAP",
+            "SYS_GMEM_MAP_RANGE",
             "SYS_GMEM_MAP_IOMEM",
         ] {
             assert!(abi.contains(door), "gmem door const {door} missing");
@@ -358,13 +364,27 @@ mod tests {
         assert!(md.contains("REV-VMM-1"));
         assert!(md.contains("Verdict: **SOUND**"));
         for fid in [
-            "F-VMM-1-1", "F-VMM-1-2", "F-VMM-1-3", "F-VMM-1-4",
-            "F-VMM-1-5", "F-VMM-1-6", "F-VMM-1-7", "F-VMM-1-8",
+            "F-VMM-1-1",
+            "F-VMM-1-2",
+            "F-VMM-1-3",
+            "F-VMM-1-4",
+            "F-VMM-1-5",
+            "F-VMM-1-6",
+            "F-VMM-1-7",
+            "F-VMM-1-8",
         ] {
             assert!(md.contains(fid), "report missing {fid}");
         }
-        for cell in ["FIXED", "carry-named", "bound census", "latch census",
-                     "Evasion census", "145,088", "564", "248"] {
+        for cell in [
+            "FIXED",
+            "carry-named",
+            "bound census",
+            "latch census",
+            "Evasion census",
+            "145,088",
+            "564",
+            "248",
+        ] {
             assert!(md.contains(cell), "report missing cell {cell}");
         }
         // The whitelist fallout is recorded, not silent.
@@ -410,8 +430,17 @@ mod tests {
         assert!(successors >= 1, "vmm-rev-1 row lost its successors");
         let sidecar = read_anchor(SIDECAR);
         for field in [
-            "TIMESTAMP", "RUNNER", "BASE", "BRANCH", "COMMITS", "SCOPE",
-            "METHOD", "PINS", "GATES", "VERDICT", "review/vmm-1",
+            "TIMESTAMP",
+            "RUNNER",
+            "BASE",
+            "BRANCH",
+            "COMMITS",
+            "SCOPE",
+            "METHOD",
+            "PINS",
+            "GATES",
+            "VERDICT",
+            "review/vmm-1",
         ] {
             assert!(sidecar.contains(field), "sidecar missing {field}");
         }

@@ -77,7 +77,10 @@ mod tests {
     #[test]
     fn zero_op_wire_pinned() {
         let f = flat(&read_anchor(CONTRACT));
-        assert!(f.contains("ASSIST_REQUEST_OPS_V1:[u64;8]=["), "v1 op set moved");
+        assert!(
+            f.contains("ASSIST_REQUEST_OPS_V1:[u64;8]=["),
+            "v1 op set moved"
+        );
         assert!(
             f.contains("ASSIST_REQUEST_OPS_V2:[u64;1]=[ASSIST_OP_SAVE]"),
             "v2 op set gained an op"
@@ -140,7 +143,10 @@ mod tests {
         assert!(record > persist, "lineage write moved out of persist");
         // The resume path composes the name itself — no name surface.
         let f = flat(&src);
-        assert!(f.contains("letname=xscr_name(lsid).into_words()"), "RESUME name shape moved");
+        assert!(
+            f.contains("letname=xscr_name(lsid).into_words()"),
+            "RESUME name shape moved"
+        );
         assert!(f.contains("XSCR_RESUMEnone"), "no-lineage arm missing");
     }
 
@@ -214,7 +220,10 @@ mod tests {
         let exec = pos(&src, "let ex = match call {");
         assert!(check < exec, "budget check must precede the exec dispatch");
         let f = flat(&src);
-        assert!(f.contains("TOOL_BUDGETexhausted"), "exhausted marker missing");
+        assert!(
+            f.contains("TOOL_BUDGETexhausted"),
+            "exhausted marker missing"
+        );
     }
 
     /// (axis 1/7) The emission capture is slice-bounded — a longer
@@ -372,7 +381,7 @@ mod tests {
                 later.starts_with("| U34 |") ||
                 later.starts_with("| U35 |") ||
                 later.starts_with("| G23 |") || later.starts_with("| G24 |") /* Re-aim (g24) */ /* Re-aim (g23) */ || later.starts_with("| G26 |") /* Re-aim (g26) */ || later.starts_with("| G27 |") /* Re-aim (g27) */ 
-                || later.starts_with("| g22-r2-corr |") || later.starts_with("| G24 |") /* Re-aim (g24) */ || later.starts_with("| G26 |") /* Re-aim (g26) */  || later.starts_with("| G27 |") /* Re-aim (g27) */ || later.starts_with("| U36 |"),  // Re-aim (u36)
+                || later.starts_with("| g22-r2-corr |") || later.starts_with("| G24 |") /* Re-aim (g24) */ || later.starts_with("| G26 |") /* Re-aim (g26) */  || later.starts_with("| G27 |") /* Re-aim (g27) */ || later.starts_with("| U36 |"), // Re-aim (u36)
                 // Re-aim (g22-r2-corr): the g22 corrective's row lands at END.
                 "unexpected ledger row after audit-g1: {later}"
             );
@@ -386,7 +395,7 @@ mod tests {
         let ledger = g_ledger();
         let row = ledger
             .lines()
-            .find(|l| l.starts_with("| G-rev-3 |") )
+            .find(|l| l.starts_with("| G-rev-3 |"))
             .expect("ledger missing the G-rev-3 row");
         for needle in [
             "REVISE",
@@ -424,7 +433,7 @@ mod tests {
         let ledger = g_ledger();
         let row = ledger
             .lines()
-            .find(|l| l.starts_with("| G-rev-3 |") )
+            .find(|l| l.starts_with("| G-rev-3 |"))
             .expect("ledger missing the G-rev-3 row");
         assert!(
             report.contains("0c/1M/5m/4n") && row.contains("0c/1M/5m/4n"),

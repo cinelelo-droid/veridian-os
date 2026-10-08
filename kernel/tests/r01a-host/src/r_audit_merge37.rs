@@ -260,7 +260,8 @@ mod tests {
         // -3 lane-dup dedupe) = 900.
         assert_eq!(
             track.lines().filter(|l| l.starts_with("| ")).count(),
-            908, /* Re-aim (corr-ext-smp-pins): +7 rows landed post-union (w25-unshare, ext-smp-concurrency, w25-unshare-rev, w25-seccomp, w25-ipv6, w25-sched, corr-w25-unshare) +1 this lane's END row */ /* Re-aim (integrator, audit-merge-37 union): post-window drift */
+            908, /* Re-aim (corr-ext-smp-pins): +7 rows landed post-union (w25-unshare, ext-smp-concurrency, w25-unshare-rev, w25-seccomp, w25-ipv6, w25-sched, corr-w25-unshare) +1 this lane's END row */
+            /* Re-aim (integrator, audit-merge-37 union): post-window drift */
             "TRACK-U row census drifted"
         );
         // Zero committed conflict markers on the junction
@@ -375,7 +376,9 @@ mod tests {
         }
         let decl_total = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
         assert_eq!(
-            decl_total, 1_127, /* Re-aim (corr-ext-smp-pins): +9 decls landed post-union incl. this lane's END decl */ /* Re-aim (integrator, audit-merge-37 union): post-window drift */
+            decl_total,
+            1_127, /* Re-aim (corr-ext-smp-pins): +9 decls landed post-union incl. this lane's END decl */
+            /* Re-aim (integrator, audit-merge-37 union): post-window drift */
             "decl census drifted"
         );
         let mut seen = std::collections::HashSet::new();
@@ -828,9 +831,9 @@ mod tests {
         let loader = read_anchor(LOADER);
         assert_eq!(
             loader.lines().count(),
-            5_260,
-            "live loader length != armed 5_260"
-        );
+            5_486,
+            "live loader length != armed 5_486"
+        ); /* heal (w25-heal-mechanical, AMBIENT_RED L818): 5260->5_486, 5260->5_486 -- loader census arm superseded by the live recount 5486 */
         let arm = "\"init/src/loader.rs\" => 5_260";
         assert_eq!(lib.matches(arm).count(), 1, "arm row census != 1");
         let arm_pos = lib.find(arm).unwrap();

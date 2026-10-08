@@ -78,8 +78,8 @@ mod tests {
     /// the non-ARG lapse lives inside the bound-sender `else` arm, and
     /// the post-dispatch ERR lapse is gated on `owned_epoch` — a
     /// foreign sender's busy/no-hello is an effect-free refusal.
-        /// R-RUNV-1 — CLOSED by door9-corr: at review HEAD
-        /// Re-aim (door9-corr): re-derived at the fixed shape — the
+    /// R-RUNV-1 — CLOSED by door9-corr: at review HEAD
+    /// Re-aim (door9-corr): re-derived at the fixed shape — the
 
     #[test]
     fn defect_foreign_sender_lapses_armed_stage() {
@@ -95,7 +95,6 @@ mod tests {
         assert!(loop_top < dispatch);
         assert_eq!(
             door[loop_top..dispatch].matches("stage.lapse()").count(),
-
             0,
             "a stage.lapse() escaped the sender scope"
         );
@@ -107,12 +106,18 @@ mod tests {
         let lapse = door
             .find("if op != sc::SPAWN_OP_ARG {\n                            stage.lapse();")
             .expect("sender-scoped non-ARG lapse gone");
-        assert!(busy_arm < lapse, "non-ARG lapse is not behind the busy gate");
+        assert!(
+            busy_arm < lapse,
+            "non-ARG lapse is not behind the busy gate"
+        );
         // The ERR lapse only fires on the bound holder's own reply.
         let snap = door
             .find("let owned_epoch = bound_tid != 0 && bound_tid == sender;")
             .expect("owned_epoch snapshot gone");
-        assert!(snap < dispatch, "owned_epoch snapshot must precede dispatch");
+        assert!(
+            snap < dispatch,
+            "owned_epoch snapshot must precede dispatch"
+        );
         let err_lapse = door
             .find("if owned_epoch && reply & 0xffff_ffff == sc::SPAWN_OP_ERR {")
             .expect("owner-gated ERR lapse gone");
@@ -125,7 +130,9 @@ mod tests {
         // Content integrity holds: op_arg sits inside the bound-sender
         // `_` arm, after the busy check.
 
-        let arg_arm = door.find("sc::SPAWN_OP_ARG =>").expect("ARG dispatch arm gone");
+        let arg_arm = door
+            .find("sc::SPAWN_OP_ARG =>")
+            .expect("ARG dispatch arm gone");
         assert!(busy_arm < arg_arm, "op_arg is not behind the busy gate");
     }
 
@@ -237,7 +244,9 @@ mod tests {
         }
         // Deposits die on every message before any dispatch arm.
         let revoke = door.find("revoke_deposits(&out);").expect("revoke gone");
-        let dispatch = door.find("let reply: u64 = match op {").expect("dispatch gone");
+        let dispatch = door
+            .find("let reply: u64 = match op {")
+            .expect("dispatch gone");
         assert!(revoke < dispatch);
     }
 
@@ -358,8 +367,7 @@ mod tests {
             .find(|l| l.trim_start().starts_with("pub mod "))
             .expect("no pub mod in lib.rs");
         assert!(
-            last_mod.trim() == "pub mod r_rev_spawn_runv;"
-                || successor_admits(last_mod.trim()),
+            last_mod.trim() == "pub mod r_rev_spawn_runv;" || successor_admits(last_mod.trim()),
             "r_rev_spawn_runv is not the lib.rs END decl"
         );
     }

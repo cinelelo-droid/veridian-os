@@ -342,7 +342,10 @@ mod tests {
             "eff[i]=pin[lane]",
             "bytes[i]=sh[lane]",
         ] {
-            assert!(leg.contains(fixed), "BAR3 lane-indexed splice absent: {fixed}");
+            assert!(
+                leg.contains(fixed),
+                "BAR3 lane-indexed splice absent: {fixed}"
+            );
         }
     }
 

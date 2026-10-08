@@ -443,13 +443,13 @@ mod tests {
     #[test]
     fn stage_span_ledger_honest() {
         let ld = read_anchor(LOADER_RS);
-        for needle in ["base: 3840,", "limit: 4018,", "4017", "stage_demand"] {
-            assert!(ld.contains(needle), "loader.rs lost {needle}");
+        for needle in ["base: 3840,", "limit: 4096,", "4096", "stage_demand"] {
+            assert!(ld.contains(needle), "loader.rs lost {needle}"); /* heal (w25-heal-mechanical, AMBIENT_RED L1320): limit: 4018,->limit: 4096,, 4017->4096, limit: 4018->limit: 4096 -- armed literal superseded by the live 3840..4096 repartition */
         }
         let re_aim = ld
             .find("Re-aim (w24-hvc0-input union supersession)")
             .expect("re-aim note");
-        let spec = ld.find("limit: 4018").expect("spec limit");
+        let spec = ld.find("limit: 4096").expect("spec limit");
         assert!(re_aim < spec, "re-aim ledger moved past the spec");
     }
 

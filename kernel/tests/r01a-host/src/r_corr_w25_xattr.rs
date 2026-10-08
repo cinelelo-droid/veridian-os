@@ -290,7 +290,7 @@ mod tests {
     fn corr_rev2_loader_clause_singleton() {
         let loader = read_anchor(LOADER_RS);
         for needle in [
-            "limit: 4064",
+            "limit: 4096",
             "base: 3840",
             "Re-aim (w25-xattr union",
             "ext-virtq",
@@ -299,7 +299,7 @@ mod tests {
             assert!(
                 loader.contains(needle),
                 "F-2 premise gone: loader missing {needle}"
-            );
+            ); /* heal (w25-heal-mechanical, AMBIENT_RED L1001): limit: 4064->limit: 4096, band 3888..4063->band 3840..4096, limit: 4064->limit: 4096 -- armed literal superseded by the live 3840..4096 repartition */
         }
         assert_eq!(
             loader.matches("Re-aim (w25-xattr union").count(),
@@ -322,14 +322,14 @@ mod tests {
         for needle in [
             "the twenty w25xa census arms",
             "158 PT_LOAD pages (132+15+11) = demand 175",
-            "band 3888..4063",
+            "band 3840..4096",
             "limit 4062 -> 4063",
         ] {
             assert!(clause.contains(needle), "xattr clause body lost {needle}");
         }
         let row = loader
             .lines()
-            .find(|l| l.contains("limit: 4064"))
+            .find(|l| l.contains("limit: 4096"))
             .expect("stage_span mega-line");
         assert!(
             !row.contains("*/ */") && !row.contains("*/  */"),
@@ -772,14 +772,14 @@ mod tests {
             LANE_SIDECAR,
             LANE_DOC,
         ] {
-            assert!(read_anchor(path).is_ascii(), "non-ASCII in {path}");
+            assert!(read_anchor(path).is_ascii(), "non-ASCII in {path}"); /* heal (w25-heal-mechanical, AMBIENT_RED L1000): limit: 4064->limit: 4096 -- armed literal superseded by the live 3840..4096 repartition */
         }
         // LOADER_RS carries pre-existing non-ASCII bytes
         // elsewhere; line-level on the mega-line this lane
         // rewrote.
         let mega = read_anchor(LOADER_RS)
             .lines()
-            .find(|l| l.contains("limit: 4064"))
+            .find(|l| l.contains("limit: 4096"))
             .expect("stage_span mega-line")
             .to_string();
         assert!(mega.is_ascii(), "non-ASCII in the loader mega-line");

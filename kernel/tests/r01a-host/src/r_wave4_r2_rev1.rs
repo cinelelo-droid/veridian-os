@@ -69,9 +69,16 @@ mod tests {
     /// first line names the fn (same helper shape as r_u4).
     fn enclosing<'a>(src: &'a str, pos: usize) -> &'a str {
         const HEADS: [&str; 10] = [
-            "fn ", "pub fn ", "pub(crate) fn ", "pub(self) fn ",
-            "pub(super) fn ", "const fn ", "unsafe fn ",
-            "pub const fn ", "pub unsafe fn ", "async fn ",
+            "fn ",
+            "pub fn ",
+            "pub(crate) fn ",
+            "pub(self) fn ",
+            "pub(super) fn ",
+            "const fn ",
+            "unsafe fn ",
+            "pub const fn ",
+            "pub unsafe fn ",
+            "async fn ",
         ];
         let mut start = 0usize;
         for (i, _) in src[..pos].match_indices('\n') {
@@ -117,7 +124,13 @@ mod tests {
                     // not writers (e.g. the AllocStorm doc at
                     // scheduler.rs:906 literally names the erase shape).
                     let ls = src[..m.0].rfind('\n').map(|i| i + 1).unwrap_or(0);
-                    if src[ls..].lines().next().unwrap_or("").trim_start().starts_with("//") {
+                    if src[ls..]
+                        .lines()
+                        .next()
+                        .unwrap_or("")
+                        .trim_start()
+                        .starts_with("//")
+                    {
                         continue;
                     }
                     sites.push((path.as_str(), needle, m.0, src.as_str()));
@@ -125,15 +138,33 @@ mod tests {
             }
         }
         // Exact site table at merged head — any additional site fails.
-        let count = |n: &str| {
-            sites.iter().filter(|(_, k, _, _)| *k == n).count()
-        };
+        let count = |n: &str| sites.iter().filter(|(_, k, _, _)| *k == n).count();
         assert_eq!(count(".set_cspace("), 6, "set_cspace site count drifted");
-        assert_eq!(count("allowed_io_ranges = "), 3, "allowed_io_ranges site count drifted");
-        assert_eq!(count(".cspace_root = "), 2, "cspace_root site count drifted");
-        assert_eq!(count("*thread = None"), 2, "thread-erasure site count drifted");
-        assert_eq!(count("].lock() = None"), 1, "THREADS-erase site count drifted");
-        assert_eq!(count("grant_io_range(tcb"), 1, "grant_io_range call-site count drifted");
+        assert_eq!(
+            count("allowed_io_ranges = "),
+            3,
+            "allowed_io_ranges site count drifted"
+        );
+        assert_eq!(
+            count(".cspace_root = "),
+            2,
+            "cspace_root site count drifted"
+        );
+        assert_eq!(
+            count("*thread = None"),
+            2,
+            "thread-erasure site count drifted"
+        );
+        assert_eq!(
+            count("].lock() = None"),
+            1,
+            "THREADS-erase site count drifted"
+        );
+        assert_eq!(
+            count("grant_io_range(tcb"),
+            1,
+            "grant_io_range call-site count drifted"
+        );
         for (path, needle, pos, src) in &sites {
             let win = enclosing(src, *pos);
             let decl = win.lines().next().unwrap_or("");
@@ -159,10 +190,7 @@ mod tests {
             }
             // Non-polled sites must be the known exempt dispositions.
             assert!(
-                in_set_cspace
-                    || in_grant
-                    || storm_release
-                    || fresh_tcb,
+                in_set_cspace || in_grant || storm_release || fresh_tcb,
                 "{path}:{pos}: unpolled writer `{needle}` lacks a proven exemption"
             );
         }
@@ -172,7 +200,13 @@ mod tests {
         for (path, src) in &sources {
             for m in src.match_indices("].lock() = Some(") {
                 let ls = src[..m.0].rfind('\n').map(|i| i + 1).unwrap_or(0);
-                if src[ls..].lines().next().unwrap_or("").trim_start().starts_with("//") {
+                if src[ls..]
+                    .lines()
+                    .next()
+                    .unwrap_or("")
+                    .trim_start()
+                    .starts_with("//")
+                {
                     continue;
                 }
                 installs += 1;
@@ -184,7 +218,11 @@ mod tests {
                 );
             }
         }
-        assert_eq!(installs, 6 /* Re-aim (w1-reclaim-thread): create_kernel_thread installs a ThreadEntry */, "THREADS install-site count drifted");
+        assert_eq!(
+            installs,
+            6, /* Re-aim (w1-reclaim-thread): create_kernel_thread installs a ThreadEntry */
+            "THREADS install-site count drifted"
+        );
     }
 
     /// The chokepoint has no escape: `recompute_ioport_ranges`'s body
@@ -202,7 +240,11 @@ mod tests {
             .map(|i| start + i)
             .expect("recompute body end lost");
         let body = &modrs[start..end];
-        assert_eq!(body.matches(CALL).count(), 1, "chokepoint poll lost/duplicated");
+        assert_eq!(
+            body.matches(CALL).count(),
+            1,
+            "chokepoint poll lost/duplicated"
+        );
         for bad in ["return", "?", "break", "continue"] {
             assert!(
                 !body.contains(bad),
@@ -211,7 +253,8 @@ mod tests {
         }
         // And the poll IS the last statement — nothing runs after it.
         assert!(
-            body.trim_end().ends_with("crate::serial::uart_claim_poll();"),
+            body.trim_end()
+                .ends_with("crate::serial::uart_claim_poll();"),
             "chokepoint poll is not the fn's last statement"
         );
         // Caller census: every caller funnels through the chokepoint.
@@ -246,12 +289,17 @@ mod tests {
         // success arm before the TSS enable loop.
         let arm_start = modrs.find("SYS_IOPORT_ENABLE =>").expect("arm lost");
         let arm = &modrs[arm_start
-            ..arm_start + modrs[arm_start..].find("SYS_INTERRUPT_BIND =>").expect("next arm lost")];
+            ..arm_start
+                + modrs[arm_start..]
+                    .find("SYS_INTERRUPT_BIND =>")
+                    .expect("next arm lost")];
         let drop_at = arm.find("drop(space)").expect("space drop lost");
         let poll_at = arm.find(CALL).expect("arm poll lost");
         let tss_at = arm.find("enable_io_port").expect("tss enable lost");
-        assert!(drop_at < poll_at && poll_at < tss_at,
-            "ENABLE arm order must be drop(space) < poll < TSS enable");
+        assert!(
+            drop_at < poll_at && poll_at < tss_at,
+            "ENABLE arm order must be drop(space) < poll < TSS enable"
+        );
         // recompute: drop(space) immediately before the tail poll.
         let rec_start = modrs
             .find("pub(crate) fn recompute_ioport_ranges() {")
@@ -259,14 +307,21 @@ mod tests {
         let rec = &modrs[rec_start..];
         let rec_drop = rec.rfind("drop(space)").expect("recompute drop lost");
         let rec_poll = rec.rfind(CALL).expect("recompute poll lost");
-        assert!(rec_drop < rec_poll,
-            "recompute poll must follow CAP_SPACE release");
+        assert!(
+            rec_drop < rec_poll,
+            "recompute poll must follow CAP_SPACE release"
+        );
         // configure: drop(thread) then poll, no queue lock between.
-        let conf = sched.find("entry_slot.tcb.set_cspace(root_cap)").expect("configure site lost");
+        let conf = sched
+            .find("entry_slot.tcb.set_cspace(root_cap)")
+            .expect("configure site lost");
         let conf_win = &sched[conf..conf + WINDOW];
         let cfg_poll = conf_win.find(CALL).expect("configure poll lost");
         let cfg_drop = conf_win.find("drop(thread)").expect("configure drop lost");
-        assert!(cfg_drop < cfg_poll, "configure poll must follow drop(thread)");
+        assert!(
+            cfg_drop < cfg_poll,
+            "configure poll must follow drop(thread)"
+        );
         assert!(
             !conf_win[..cfg_poll].contains("CORE_QUEUES"),
             "configure poll runs while a CORE_QUEUES lock is held"
@@ -287,7 +342,9 @@ mod tests {
             (&modrs, "tcb.set_cspace(root.clone())"),
             (&modrs, "tcb.set_cspace(root);"),
         ] {
-            let p = src.find(site).unwrap_or_else(|| panic!("site lost: {site}"));
+            let p = src
+                .find(site)
+                .unwrap_or_else(|| panic!("site lost: {site}"));
             assert!(
                 src[p..p + WINDOW].contains(CALL),
                 "{site}: no post-hold poll within {WINDOW}B"
@@ -297,9 +354,15 @@ mod tests {
         // iterates slots one lock at a time via with_tcb_mut.
         let ser = read_anchor(SERIAL);
         let pb = ser.find("pub fn uart_claim_poll() {").expect("poll lost");
-        let pe = ser[pb..].find("\n}\n").map(|i| pb + i).expect("poll end lost");
+        let pe = ser[pb..]
+            .find("\n}\n")
+            .map(|i| pb + i)
+            .expect("poll end lost");
         let pbody = &ser[pb..pe];
-        assert!(!pbody.contains("CAP_SPACE"), "poll must never take CAP_SPACE");
+        assert!(
+            !pbody.contains("CAP_SPACE"),
+            "poll must never take CAP_SPACE"
+        );
         assert!(
             pbody.contains("with_tcb_mut(idx,") && pbody.matches("with_tcb_mut").count() == 1,
             "poll's slot scan shape drifted"
@@ -356,9 +419,7 @@ mod tests {
         let lib = read_anchor(LIB);
         assert!(
             lib.trim_end().ends_with("pub mod r_wave4_r2_rev1;")
-                || crate::successor_admits(
-                    lib.trim_end().lines().last().unwrap_or("").trim_end()
-                ),
+                || crate::successor_admits(lib.trim_end().lines().last().unwrap_or("").trim_end()),
             "r_wave4_r2_rev1 must be the lib.rs END decl or a successor"
         );
         for needle in ["\"r_wave4_r2_rev1\"", "\"| wave4-r2-rev-1 |\""] {
@@ -372,7 +433,10 @@ mod tests {
         );
         let sc = read_anchor(SIDECAR);
         assert!(sc.contains("test result"), "sidecar missing gate tails");
-        assert!(sc.contains("lane=wave4-r2-rev-1"), "sidecar missing lane tag");
+        assert!(
+            sc.contains("lane=wave4-r2-rev-1"),
+            "sidecar missing lane tag"
+        );
     }
 
     /// Marker census: every hand edit outside this file is marked —

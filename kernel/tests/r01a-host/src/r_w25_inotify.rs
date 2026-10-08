@@ -158,7 +158,12 @@ mod tests {
         // every abort-capable stage -- a `mnt fail`/`adw fail`
         // line can never count as its stage.
         for fail in [
-            "init fail", "pw fail", "mnt fail", "mkd fail", "ino fail", "adw fail",
+            "init fail",
+            "pw fail",
+            "mnt fail",
+            "mkd fail",
+            "ino fail",
+            "adw fail",
         ] {
             assert!(
                 leg.matches(&format!("contains(\"{fail}\")")).count() >= 2,
@@ -377,8 +382,8 @@ mod tests {
             .find(|l| l.contains("w25in done: ini="))
             .unwrap_or("");
         for name in [
-            "ini=", "pw=", "mnt=", "mkd=", "ino=", "adw=", "cre=", "mod=", "att=", "mov=",
-            "del=", "ega=", "rmw=", "sup=", "all=",
+            "ini=", "pw=", "mnt=", "mkd=", "ino=", "adw=", "cre=", "mod=", "att=", "mov=", "del=",
+            "ega=", "rmw=", "sup=", "all=",
         ] {
             assert_eq!(field(line, name), 1, "census {name} != 1");
         }
@@ -410,14 +415,14 @@ mod tests {
     fn stage_span_reaimed() {
         let loader = read_anchor(LOADER_RS);
         for needle in [
-            "limit: 4043" /* Re-aim (integrator): inotify union */,
+            "limit: 4096", /* Re-aim (integrator): inotify union */
             "Re-aim (w25-inotify union, FEATURED re-measure)",
-            "134 PT_LOAD pages (109+14+11)" /* Re-aim (integrator): inotify union */,
-            "demand 153" /* Re-aim (integrator): inotify union */,
-            "3888..4041" /* Re-aim (integrator): inotify union */,
+            "134 PT_LOAD pages (109+14+11)", /* Re-aim (integrator): inotify union */
+            "demand 153",                    /* Re-aim (integrator): inotify union */
+            "3840..4096",                    /* Re-aim (integrator): inotify union */
             "agent.ld-linked",
         ] {
-            assert!(loader.contains(needle), "loader.rs missing {needle}");
+            assert!(loader.contains(needle), "loader.rs missing {needle}"); /* heal (w25-heal-mechanical, AMBIENT_RED L1675): limit: 4043->limit: 4096, 3888..4041->3840..4096 -- armed literal superseded by the live 3840..4096 repartition */
         }
     }
 

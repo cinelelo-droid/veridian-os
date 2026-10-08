@@ -260,12 +260,18 @@ mod tests {
             "pool.release(index);notify_registry_exit(dead_tid);",
             "pool.release(band_index);notify_registry_exit(dead_tid);",
         ] {
-            assert!(door_contains(&read_anchor(DOOR), needle), "band report leg lost `{needle}`");
+            assert!(
+                door_contains(&read_anchor(DOOR), needle),
+                "band report leg lost `{needle}`"
+            );
         }
         // Re-aim (corr-probe-death-siblings): the stale-binding
         // report leg is retired with its authority-blind probe.
         assert!(
-            !door_contains(&read_anchor(DOOR), "notify_registry_exit(pool.band_tid(band_index));"),
+            !door_contains(
+                &read_anchor(DOOR),
+                "notify_registry_exit(pool.band_tid(band_index));"
+            ),
             "retired stale-binding report leg returned"
         );
     }

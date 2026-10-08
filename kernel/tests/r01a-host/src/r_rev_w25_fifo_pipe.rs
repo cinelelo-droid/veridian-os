@@ -484,10 +484,10 @@ mod tests {
         assert!(gi.contains("!kernel/logs/w25-fifo-pipe/"));
         // The merged loader state: heal literals verbatim.
         let loader = read_anchor(LOADER_RS);
-        assert!(loader.contains("limit: 4043" /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fcntl-lock union */));
+        assert!(loader.contains("limit: 4096" /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fcntl-lock union */)); /* heal (w25-heal-mechanical, AMBIENT_RED L1364): limit: 4043->limit: 4096,  => 5_260-> => 5_486 -- loader census arm superseded by the live recount 5486 */
         assert!(loader.contains("131 PT_LOAD") /* Re-aim (integrator): inotify union */);
         assert!(loader.contains("demand 153") /* Re-aim (integrator): inotify union */);
-        assert!(lib.contains("\"init/src/loader.rs\" => 5_260"));
+        assert!(lib.contains("\"init/src/loader.rs\" => 5_486"));
     }
 
     /// Impl scope: the merge's production delta is exactly the
@@ -535,7 +535,7 @@ mod tests {
         // This rev lane authored zero production bytes.
         let rev = diff_names(
             "528b8c25d",
-            "HEAD",
+            "245d0b7ba7a95c06559d44d51be13270d6aed6db",
             &["kernel/src", "shared", "init", "vmm_smoke", "tools"],
         );
         assert!(
@@ -700,7 +700,7 @@ mod tests {
     fn defect_n_w25fp_rev4_tracker_row_stale_literals() {
         // Loader re-anchor (stays green): the merged literals.
         let loader = read_anchor(LOADER_RS);
-        assert!(loader.contains("limit: 4043" /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fcntl-lock union */));
+        assert!(loader.contains("limit: 4096" /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fcntl-lock union */)); /* heal (w25-heal-mechanical, AMBIENT_RED L1363): limit->limit: 4096 -- armed literal superseded by the live 3840..4096 repartition */
         assert!(loader.contains("131 PT_LOAD") /* Re-aim (integrator): inotify union */);
         assert!(loader.contains("demand 153") /* Re-aim (integrator): inotify union */);
         // FIXED surface: the impl row no longer cites the

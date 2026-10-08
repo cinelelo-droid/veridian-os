@@ -269,25 +269,28 @@ mod tests {
     fn corr_rev4_pin_cites_live_heal_literals() {
         let loader = read_anchor(LOADER_RS);
         /* Re-aim (integrator): file-mmap union moved the live
-           heal literals 4030/125/142 -> 4031/126/143; assertions
-           keep their meaning (pin cites the LIVE heal's own
-           literals), only the literals re-aimed. */
-        assert!(loader.contains("limit: 4043" /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fcntl-lock union */) /* Re-aim (integrator): fifo-pipe union 145 */);
+        heal literals 4030/125/142 -> 4031/126/143; assertions
+        keep their meaning (pin cites the LIVE heal's own
+        literals), only the literals re-aimed. */
+        assert!(loader.contains("limit: 4096" /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fcntl-lock union */) /* Re-aim (integrator): fifo-pipe union 145 */); /* heal (w25-heal-mechanical, AMBIENT_RED L939): limit->limit: 4096 -- armed literal superseded by the live 3840..4096 repartition */
         assert!(
-            loader.contains("134 PT_LOAD pages (109+14+11)") /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fifo-pipe union */,
+            loader.contains("134 PT_LOAD pages (109+14+11)"), /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fifo-pipe union */
             "live heal PT_LOAD literal missing"
         );
-        assert!(loader.contains("demand 153") /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fifo-pipe union */, "live heal demand missing");
+        assert!(
+            loader.contains("demand 153"), /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fifo-pipe union */
+            "live heal demand missing"
+        );
         // The predecessor heal's literals remain in the chain
         // (the earlier blocks are honest provenance).
         assert!(loader.contains("124 PT_LOAD"));
         assert!(loader.contains("demand 141"));
         // FIXED: the impl pin cites the live heal's literals.
         /* Re-aim (integrator): file-mmap union moved the live
-           literals 125/142 -> 126/143. */
+        literals 125/142 -> 126/143. */
         let pin = read_anchor(IMPL_PIN);
         assert!(
-            pin.contains("131 PT_LOAD") /* Re-aim (integrator): inotify union */ && pin.contains("demand 153") /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fifo-pipe union */,
+            pin.contains("131 PT_LOAD") /* Re-aim (integrator): inotify union */ && pin.contains("demand 153"), /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fifo-pipe union */
             "impl pin still cites only the predecessor literals"
         );
     }

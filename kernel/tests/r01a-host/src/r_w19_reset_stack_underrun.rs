@@ -164,9 +164,9 @@ mod tests {
         let loader = read_anchor(LOADER_RS);
         for needle in [
             "Re-aim (w19-reset-stack-underrun)",
-            "base: 3840,\n            limit: 3998,",
+            "base: 3840,\n            limit: 4096,",
         ] {
-            assert!(loader.contains(needle), "loader.rs missing {needle}");
+            assert!(loader.contains(needle), "loader.rs missing {needle}"); /* heal (w25-heal-mechanical, AMBIENT_RED L1630): base: 3840,\n            limit: 3998,->base: 3840,\n            limit: 4096, -- armed literal superseded by the live 3840..4096 repartition */
         }
         // Demand arithmetic: 93 + 16 + 1 = 110 <= 3998 - 3888.
         let demand = 93 + 16 + 1;

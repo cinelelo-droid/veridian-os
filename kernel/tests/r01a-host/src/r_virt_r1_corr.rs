@@ -95,11 +95,9 @@ mod tests {
         let arm_pos = body
             .find("mmio::setup_queue(")
             .expect("the bounded setup_queue call moved");
-        let drop_pos = body
-            .find("drop(table);")
-            .expect("the table drop moved");
+        let drop_pos = body.find("drop(table);").expect("the table drop moved");
         assert!(
-// Re-aim (g24)
+            // Re-aim (g24)
             cap_pos < table_pos
                 && table_pos < consult_pos
                 && consult_pos < dv_pos
@@ -142,7 +140,7 @@ mod tests {
             .expect("verify_iova_translation signature lost `len`");
         let body = &iommu[pos..(pos + 3600).min(iommu.len())];
         for needle in [
-// Re-aim (a-sys-corr): F-SYS-1-3 — queue_size is the single
+            // Re-aim (a-sys-corr): F-SYS-1-3 — queue_size is the single
             "letfirst=iova&!(PAGE_SIZE-1);",
             "letlast=iova",
             ".checked_add(len.saturating_sub(1))",
@@ -198,10 +196,8 @@ mod tests {
         // Three post-enable legs — each retires the record after the
         // bounded enable-clear.
         assert_eq!(
-            body.matches(
-                "e.queue_armed=false;e.queue_notify_offset=None;e.armed_queue_idx=0;"
-            )
-            .count(),
+            body.matches("e.queue_armed=false;e.queue_notify_offset=None;e.armed_queue_idx=0;")
+                .count(),
             3,
             "a post-enable unwind leg lost its armed-record retire"
         );
@@ -307,7 +303,9 @@ mod tests {
     fn rev1_7_claim_grant_is_the_honest_tail() {
         let selftest = flat(&read_anchor(SELFTEST));
         assert!(
-            selftest.contains(".find(|w|w.phys()<=bar_phys&&bar_phys<w.end()).map(|w|w.end()-bar_phys)"),
+            selftest.contains(
+                ".find(|w|w.phys()<=bar_phys&&bar_phys<w.end()).map(|w|w.end()-bar_phys)"
+            ),
             "the window-extent lookup moved"
         );
         assert!(
@@ -331,8 +329,7 @@ mod tests {
         // The note sits in the fn's own doc comment (immediately
         // above the cfg'd signature).
         assert!(
-            head.ends_with("everprogramslargeleaves.")
-                || head.contains("F-VIRT-REV-1-8"),
+            head.ends_with("everprogramslargeleaves.") || head.contains("F-VIRT-REV-1-8"),
             "the F-VIRT-REV-1-8 narrowness note moved off the check site"
         );
         // Both mappers still only program PAGE_SIZE leaves — the case
@@ -383,18 +380,19 @@ mod tests {
             .collect();
         let pos = rows
             .iter()
-            .position(|l| l.starts_with("| virt-r1-corr |") )
+            .position(|l| l.starts_with("| virt-r1-corr |"))
             .expect("the virt-r1-corr ledger row is missing");
         assert_eq!(
             rows.iter()
                 .filter(|l| l.starts_with("| virt-r1-corr |")) /* Re-aim (g24) */
-// Re-aim (g24)
+                // Re-aim (g24)
                 .count(),
             1,
             "virt-r1-corr row duplicated"
         );
         for next_row in &rows[pos + 1..] {
-            assert!( next_row.starts_with("| mm-rev-1 |") || next_row.starts_with("| a-mm-rev-corr |") || next_row.starts_with("| mm-rrc-rev-1 |") || next_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (mm-rrc-rev-1) */ || next_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (mm-rev-1) */ || crate::successor_admits(next_row.trim()) /* Re-aim (merge shell-r3) */ ||
+            assert!(
+                next_row.starts_with("| mm-rev-1 |") || next_row.starts_with("| a-mm-rev-corr |") || next_row.starts_with("| mm-rrc-rev-1 |") || next_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (mm-rrc-rev-1) */ || next_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (mm-rev-1) */ || crate::successor_admits(next_row.trim()) /* Re-aim (merge shell-r3) */ ||
                     // Re-aim (llm-rev-1): the review lane's `| llm-`
                     // family row lands at END — admitted here.
                     // Re-aim (shared-rev-1): the review lane's `| shared-rev-1 |`
@@ -539,9 +537,9 @@ mod tests {
 
  || next_row.starts_with("| init-r1-corr |") || next_row.starts_with("| G23") || next_row.starts_with("| U34 |") || next_row.starts_with("| U35 |") || next_row.starts_with("| rev-class-1 |") || next_row.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ || next_row.starts_with("| G24 |") /* Re-aim (merge class-rev-1) */
                 || next_row.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || next_row.starts_with("| U2 |") || next_row.starts_with("| wave-4-rev |") || next_row.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */ || next_row.starts_with("| G25 |") 
-                || next_row.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || next_row.starts_with("| U2 |") || next_row.starts_with("| wave-4-rev |") || next_row.starts_with("| U37 |") || next_row.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ || crate::successor_admits(next_row.trim()) /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rrc-rev-1) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (a-class-rrc-rev-c-corr) */ /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (merge class-rrc) */|| next_row.starts_with("| w7-linux-guest-init |") || next_row.starts_with("| rev-w7-linux-guest-init |") || next_row.starts_with("| corr-w7-linux-guest-init |") || next_row.starts_with("| w8-dma-bind-widen |") || next_row.starts_with("| rev-w8-dma-bind-widen |") || next_row.starts_with("| corr-w8-dma-bind-widen |") || next_row.starts_with("| ipc-fase0 |") || next_row.starts_with("| rev-ipc-fase0 |") || next_row.starts_with("| corr-ipc-fase0 |") /* Re-aim (merge-corr-w8-dma-bind-widen): merged lane rows admitted */,
-                    "an unexpected U-ledger row follows virt-r1-corr: {next_row:?}"
-    );
+                || next_row.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || next_row.starts_with("| U2 |") || next_row.starts_with("| wave-4-rev |") || next_row.starts_with("| U37 |") || next_row.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ || crate::successor_admits(next_row.trim()) /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rrc-rev-1) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (a-class-rrc-rev-c-corr) */ /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (merge class-rrc) */|| next_row.starts_with("| w7-linux-guest-init |") || next_row.starts_with("| rev-w7-linux-guest-init |") || next_row.starts_with("| corr-w7-linux-guest-init |") || next_row.starts_with("| w8-dma-bind-widen |") || next_row.starts_with("| rev-w8-dma-bind-widen |") || next_row.starts_with("| corr-w8-dma-bind-widen |") || next_row.starts_with("| ipc-fase0 |") || next_row.starts_with("| rev-ipc-fase0 |") || next_row.starts_with("| corr-ipc-fase0 |"), /* Re-aim (merge-corr-w8-dma-bind-widen): merged lane rows admitted */
+                "an unexpected U-ledger row follows virt-r1-corr: {next_row:?}"
+            );
         }
         let row = rows[pos];
         for needle in [
@@ -555,8 +553,10 @@ mod tests {
         }
         // The row that preceded it is the review's own — exactly once.
         assert_eq!(
-            rows.iter().filter(|l| l.starts_with("| virt-rev-1 |")).count(), /* Re-aim (g24) */
-// Re-aim (g24)
+            rows.iter()
+                .filter(|l| l.starts_with("| virt-rev-1 |"))
+                .count(), /* Re-aim (g24) */
+            // Re-aim (g24)
             1,
             "virt-rev-1 row drifted"
         );

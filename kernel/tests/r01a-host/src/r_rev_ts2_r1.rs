@@ -215,14 +215,13 @@ mod tests {
     /// the r1 log asserting the probe answers, and the r1 sidecar
     /// binds `log_sha256=` to the committed log's sha256.
     /* Re-aim (tcg-smoke-2-r2): defect pin re-derived at repaired
-       truth — binds the FIXED shape; the content pin and the sha256
-       evidence binding must stay. */
+    truth — binds the FIXED shape; the content pin and the sha256
+    evidence binding must stay. */
     #[test]
     fn defect_r1_serial_evidence_unpinned() {
         let pins = read_anchor(CORR_PINS);
         assert!(
-            pins
-                .lines()
+            pins.lines()
                 .any(|l| l.contains("read_anchor(") && l.contains("tcg-smoke-2-r1")),
             "m-TS2R1-1: r1 serial log still pinned for existence only"
         );
@@ -266,7 +265,7 @@ mod tests {
     /// across distinct rows (n-TS2R1-2 bound — a pid shared by two
     /// live rows fails as `ps_census_dup_pid=`).
     /* Re-aim (tcg-smoke-2-r2): nit pins re-derived at repaired
-       truth — bind the widened shapes. */
+    truth — bind the widened shapes. */
     #[test]
     fn nits_bound_at_current_truth() {
         let corr = read_anchor(CORR_PINS);
@@ -283,7 +282,10 @@ mod tests {
             "probe_ps_census_dup_pid()",
             "ps_census_dup_pid=",
         ] {
-            assert!(script.contains(needle), "census bound shape drifted: {needle:?}");
+            assert!(
+                script.contains(needle),
+                "census bound shape drifted: {needle:?}"
+            );
         }
     }
 
@@ -299,12 +301,14 @@ mod tests {
             .find(|l| l.trim_start().starts_with("pub mod "))
             .expect("no pub mod in lib.rs");
         assert!(
-            last_mod.trim() == "pub mod r_rev_ts2_r1;"
-                || crate::successor_admits(last_mod.trim()),
+            last_mod.trim() == "pub mod r_rev_ts2_r1;" || crate::successor_admits(last_mod.trim()),
             "r_rev_ts2_r1 must be the lib.rs END decl or a successor"
         );
         let ledger = read_anchor(TRACK_U);
-        assert!(ledger.contains("| rev-tcg-smoke-2-r1 |"), "ledger row missing");
+        assert!(
+            ledger.contains("| rev-tcg-smoke-2-r1 |"),
+            "ledger row missing"
+        );
         let doc = read_anchor(AUDIT);
         for needle in [
             "SOUND",
@@ -314,7 +318,10 @@ mod tests {
             "41e2c168",
             "58868683",
         ] {
-            assert!(doc.contains(needle), "REV-TCG-SMOKE-2-R1.md missing {needle:?}");
+            assert!(
+                doc.contains(needle),
+                "REV-TCG-SMOKE-2-R1.md missing {needle:?}"
+            );
         }
         let sc = read_anchor(SIDECAR);
         for needle in ["TIMESTAMP:", "BASE:", "BRANCH:", "VERDICT:", "GATES:"] {

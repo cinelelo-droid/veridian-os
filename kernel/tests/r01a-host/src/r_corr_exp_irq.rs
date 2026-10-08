@@ -166,9 +166,7 @@ fn corr_rev2_handler_edge_recorded_and_reaped() {
         "BoundInterrupt records no handler edge"
     );
 
-    let reap_at = abi
-        .find("pubfnreap_dead_bound_interrupts()")
-        .expect("reap");
+    let reap_at = abi.find("pubfnreap_dead_bound_interrupts()").expect("reap");
     let reap_end = abi[reap_at + 30..]
         .find("pubfn")
         .map(|i| reap_at + 30 + i)
@@ -181,7 +179,9 @@ fn corr_rev2_handler_edge_recorded_and_reaped() {
 
     let space = flat(&read_anchor(SPACE));
     assert_eq!(
-        space.matches("bound.handler=Some(installed.clone())").count(),
+        space
+            .matches("bound.handler=Some(installed.clone())")
+            .count(),
         2,
         "both mint doors (irq_control + interrupt_msi_bind) record the handler"
     );
@@ -205,7 +205,12 @@ fn corr_rev3_isr_defers_the_delivery_leg() {
         .map(|i| trigger_at + i)
         .expect("trigger end");
     let section = &mod_rs[trigger_at..trigger_end];
-    for forbidden in ["with_notification_mut", "with_tcb_mut", "CAP_SPACE", "pop_wait"] {
+    for forbidden in [
+        "with_notification_mut",
+        "with_tcb_mut",
+        "CAP_SPACE",
+        "pop_wait",
+    ] {
         assert!(
             !section.contains(forbidden),
             "the ISR leg still reaches {forbidden}"
@@ -287,7 +292,9 @@ fn corr_rev5_unwind_reverts_rte_and_documents_orphans() {
         "the RTE revert must be the real `configure_irq_shaped` call"
     );
     // The orphan-CDT invariant is documented on the helper.
-    let doc_at = space[..unwind_at].find("IRQ-control unwind helper").expect("doc block");
+    let doc_at = space[..unwind_at]
+        .find("IRQ-control unwind helper")
+        .expect("doc block");
     let doc = &space[doc_at..unwind_at];
     assert!(
         doc.contains("orphan") && doc.contains("pre-gated"),
@@ -358,7 +365,7 @@ fn corr_evidence_and_bookkeeping() {
         assert!(review.contains(needle), "review doc missing {needle}");
     }
     let _ = read_anchor(REV_PINS); // zero-edit constraint: it compiles as-is
-    // Merged-tip census literals ride the sidecar.
+                                   // Merged-tip census literals ride the sidecar.
     let sidecar = read_anchor(SIDECAR);
     for needle in [
         "BASE:",

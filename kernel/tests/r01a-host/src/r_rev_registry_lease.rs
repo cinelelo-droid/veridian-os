@@ -115,7 +115,9 @@ mod tests {
     fn hint_vs_proof_sound() {
         let reg = flat(&read_anchor(REGISTRY));
         let arm = reg.find("OP_NOTIFY_EXIT=>{").expect("notify arm moved");
-        let badge = reg.find("status=9;//NOTIFY_DENIED").expect("badge gate moved");
+        let badge = reg
+            .find("status=9;//NOTIFY_DENIED")
+            .expect("badge gate moved");
         let bad_tid = reg
             .find("dead_tid==0||dead_tid==TOMBSTONE_TID{")
             .expect("tid sanity moved");
@@ -143,8 +145,7 @@ mod tests {
         );
         let sc = flat(&read_anchor(SYSCALL));
         assert!(
-            sc.contains("(tcb.tid,tcb.dying,tcb.generation)")
-                && sc.contains("iftid==frame.rsi"),
+            sc.contains("(tcb.tid,tcb.dying,tcb.generation)") && sc.contains("iftid==frame.rsi"),
             "bind must re-verify the probed incarnation inside the hold"
         );
         let h = flat(&read_anchor(HELPERS));
@@ -162,7 +163,9 @@ mod tests {
         let reg = flat(&read_anchor(REGISTRY));
         // Death transition: revoke the deposit THEN re-key to the
         // sentinel — a later evict's unconditional revoke is inert.
-        let tomb = reg.find("fntombstone(&mutself,i:usize){").expect("tombstone moved");
+        let tomb = reg
+            .find("fntombstone(&mutself,i:usize){")
+            .expect("tombstone moved");
         let body = &reg[tomb..tomb + 600.min(reg.len() - tomb)];
         let revoke = body.find("cnode_revoke(self.services[i].1)").unwrap();
         let rekey = body.find("self.services[i].1=u64::MAX;").unwrap();
@@ -252,7 +255,7 @@ mod tests {
         let f = flat(&read_anchor(SPAWN_DOOR));
         // Deadline arm: SYS_CALL carries r15 = REGISTRY_NOTIFY_DEADLINE_US.
         /* Re-aim (ipc-fase5): R15 is now an absolute instant derived at
-           the door — the arm is ipc_deadline_after(budget). */
+        the door — the arm is ipc_deadline_after(budget). */
         assert!(
             f.contains("inout(\"r15\")libveridian::syscalls::ipc_deadline_after(REGISTRY_NOTIFY_DEADLINE_US)"),
             "notify must be deadline-armed"
@@ -303,18 +306,14 @@ mod tests {
             .find(|l| l.trim_start().starts_with("pub mod "))
             .expect("no pub mod in lib.rs");
         assert!(
-            last_mod.trim() == "pub mod r_rev_registry_lease;"
-                || successor_admits(last_mod.trim()),
+            last_mod.trim() == "pub mod r_rev_registry_lease;" || successor_admits(last_mod.trim()),
             "END decl must be this lane's (or an admitted successor)"
         );
         assert!(
             successor_admits("pub mod r_rev_registry_lease"),
             "MODS missing"
         );
-        assert!(
-            successor_admits("| registry-lease-rev-1 |"),
-            "ROWS missing"
-        );
+        assert!(successor_admits("| registry-lease-rev-1 |"), "ROWS missing");
         let tr = read_anchor(TRACKER);
         let last = tr.trim_end().lines().last().expect("ledger empty");
         assert!(

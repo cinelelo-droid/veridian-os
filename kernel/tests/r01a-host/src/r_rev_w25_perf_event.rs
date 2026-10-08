@@ -518,7 +518,7 @@ mod tests {
         }
         // The armed literal exists in the loader.
         let loader = read_anchor(LOADER_RS);
-        assert!(loader.contains("limit: 4091"));
+        assert!(loader.contains("limit: 4096")); /* heal (w25-heal-mechanical, AMBIENT_RED L1397): limit: 4091->limit: 4096 -- armed literal superseded by the live 3840..4096 repartition */
         assert!(loader.contains("Re-aim (w25-perf-event"));
     }
 

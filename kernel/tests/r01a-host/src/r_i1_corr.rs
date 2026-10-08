@@ -135,18 +135,22 @@ mod tests {
             "[SPAWN]kill:stale-binding\\n",
             "returnsc::spawn_reply(sc::SPAWN_OP_ERR,sc::SPAWN_ERR_STALE_BINDING)",
         ] {
-            assert!(!door.contains(needle), "spawn_door.rs re-armed the retired `{needle}`");
+            assert!(
+                !door.contains(needle),
+                "spawn_door.rs re-armed the retired `{needle}`"
+            );
         }
         // Delete order is probe → delete directly: the
         // already-exited oracle is the last authority check before
         // the live teardown.
-        let kill = door
-            .find("fnop_kill(")
-            .expect("op_kill gone");
+        let kill = door.find("fnop_kill(").expect("op_kill gone");
         let body = &door[kill..kill + 4000.min(door.len() - kill)];
         let probe = body.find("SPAWN_ERR_ALREADY_EXITED").expect("probe gone");
         let delete = body.find("tcb_delete(band.tcb_slot)").expect("delete gone");
-        assert!(probe < delete, "op_kill ordering broken: already-exited < delete");
+        assert!(
+            probe < delete,
+            "op_kill ordering broken: already-exited < delete"
+        );
         assert!(
             !body.contains("SPAWN_ERR_STALE_BINDING"),
             "the retired stale-binding refusal reappeared in op_kill"
@@ -270,10 +274,7 @@ mod tests {
     #[test]
     fn a_i1_5_lookup_mint_write_only() {
         let reg = flat(&read_anchor(REGISTRY));
-        for needle in [
-            "rights:CapRights::WRITE",
-            "registrationfield",
-        ] {
+        for needle in ["rights:CapRights::WRITE", "registrationfield"] {
             assert!(reg.contains(needle), "registry lost `{needle}`");
         }
         assert!(
@@ -358,12 +359,12 @@ mod tests {
         let ledger = u_ledger();
         let mut rows: Vec<&str> = ledger
             .lines()
-            .filter(|l| l.starts_with("| ") && !l.contains("Step |") )
+            .filter(|l| l.starts_with("| ") && !l.contains("Step |"))
             .collect();
         rows.retain(|l| !l.starts_with("|-"));
         let corr_pos = rows
             .iter()
-            .position(|l| l.starts_with("| a-i1-corr |") )
+            .position(|l| l.starts_with("| a-i1-corr |"))
             .expect("the a-i1-corr ledger row is gone");
         let last = rows[corr_pos];
         // Successor lanes append at END after a-i1-corr.
@@ -399,7 +400,7 @@ mod tests {
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 // Re-aim (u31): the eval lane lands at END.
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 || next_row.starts_with("| U31 |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */ || next_row.starts_with("| G27 |") /* Re-aim (g27) */ 
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 // Re-aim (init-r1-corr): the init-r1 corrective lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || next_row.starts_with("| init-r1-corr |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| U34 |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| init-r1-corr |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| U35 |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */ || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| w7-linux-guest-init |") || next_row.starts_with("| rev-w7-linux-guest-init |") || next_row.starts_with("| corr-w7-linux-guest-init |") || next_row.starts_with("| w8-dma-bind-widen |") || next_row.starts_with("| rev-w8-dma-bind-widen |") || next_row.starts_with("| corr-w8-dma-bind-widen |") || next_row.starts_with("| ipc-fase0 |") || next_row.starts_with("| rev-ipc-fase0 |") || next_row.starts_with("| corr-ipc-fase0 |") /* Re-aim (merge-corr-w8-dma-bind-widen): merged lane rows admitted */,
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || next_row.starts_with("| init-r1-corr |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| U34 |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| init-r1-corr |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| U35 |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */ || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| w7-linux-guest-init |") || next_row.starts_with("| rev-w7-linux-guest-init |") || next_row.starts_with("| corr-w7-linux-guest-init |") || next_row.starts_with("| w8-dma-bind-widen |") || next_row.starts_with("| rev-w8-dma-bind-widen |") || next_row.starts_with("| corr-w8-dma-bind-widen |") || next_row.starts_with("| ipc-fase0 |") || next_row.starts_with("| rev-ipc-fase0 |") || next_row.starts_with("| corr-ipc-fase0 |"), /* Re-aim (merge-corr-w8-dma-bind-widen): merged lane rows admitted */
                 "an unexpected U-ledger row follows a-i1-corr: {next_row:?}"
             );
         }
@@ -408,8 +409,7 @@ mod tests {
         }
         let sidecar_path = repo_root().join(SIDECAR);
         assert!(sidecar_path.exists(), "missing sidecar {SIDECAR}");
-        let sidecar =
-            std::fs::read_to_string(&sidecar_path).expect("sidecar unreadable");
+        let sidecar = std::fs::read_to_string(&sidecar_path).expect("sidecar unreadable");
         for needle in [
             "TIMESTAMP:",
             "RUNNER:",

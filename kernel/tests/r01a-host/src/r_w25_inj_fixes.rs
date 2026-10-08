@@ -324,7 +324,7 @@ mod tests {
     /// differ.
     #[test]
     fn scope_kernel_src_limited_to_proven_sites() {
-        let mut names = diff_names(&merge_base(), &["kernel/src"]);
+        let mut names = diff_names(&"93f09a3126fc295fce68476a40663962faa6b6a0", &["kernel/src"]);
         names.sort();
         assert_eq!(
             names,

@@ -42,8 +42,7 @@ mod tests {
     const REV_PIN: &str = "kernel/tests/r01a-host/src/r_rev_w22_virtio_console.rs";
     const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
     const LIB_RS: &str = "kernel/tests/r01a-host/src/lib.rs";
-    const SIDECAR: &str =
-        "kernel/logs/solo-integration/corr-w22-virtio-console.cmd.txt";
+    const SIDECAR: &str = "kernel/logs/solo-integration/corr-w22-virtio-console.cmd.txt";
     const SELF_RS: &str = "kernel/tests/r01a-host/src/r_corr_w22_virtio_console.rs";
 
     fn count_lines(src: &str, needle: &str) -> usize {
@@ -259,8 +258,7 @@ mod tests {
             .rfind(|l| l.starts_with("| "))
             .expect("a ledger row");
         assert!(
-            last_row.starts_with("| corr-w22-virtio-console |")
-                || successor_admits(last_row),
+            last_row.starts_with("| corr-w22-virtio-console |") || successor_admits(last_row),
             "the END row admits this lane"
         );
         assert!(ledger.contains("| corr-w22-virtio-console |"));
@@ -271,18 +269,14 @@ mod tests {
             .expect("a pub mod decl")
             .trim();
         assert!(
-            last_mod == "pub mod r_corr_w22_virtio_console;"
-                || successor_admits(last_mod),
+            last_mod == "pub mod r_corr_w22_virtio_console;" || successor_admits(last_mod),
             "the END decl block carries this pin"
         );
         assert!(
             lib.contains("pub mod r_corr_w22_virtio_console;"),
             "corr decl absent"
         );
-        assert!(
-            lib.contains("\"r_corr_w22_virtio_console\""),
-            "MODS admit"
-        );
+        assert!(lib.contains("\"r_corr_w22_virtio_console\""), "MODS admit");
         assert!(
             lib.contains("\"| corr-w22-virtio-console |\""),
             "ROWS admit"

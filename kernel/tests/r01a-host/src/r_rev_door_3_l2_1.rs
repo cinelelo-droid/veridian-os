@@ -96,7 +96,10 @@ mod tests {
             "SPAWN_POOL_BASE,",
             "b.cnode_slot",
         ] {
-            assert!(!arm.contains(absent), "row literal survives in arm_budget: {absent}");
+            assert!(
+                !arm.contains(absent),
+                "row literal survives in arm_budget: {absent}"
+            );
         }
         // Single BUDGET producer — one arm site.
         assert_eq!(
@@ -135,14 +138,29 @@ mod tests {
             "budget_row_words(i, u == 1)",
             "u < 2",
         ] {
-            assert!(proof.contains(needle), "sweep bound/input missing: {needle}");
+            assert!(
+                proof.contains(needle),
+                "sweep bound/input missing: {needle}"
+            );
         }
         // `live` writer census: constructor zero + acquire inc +
         // release dec — a fourth writer (or an unbounded one) breaks
         // the 0..=MAX domain proof the sweep relies on.
-        assert_eq!(pool.matches("self.live += ").count(), 1, "live grew a writer");
-        assert_eq!(pool.matches("self.live -= ").count(), 1, "live grew a writer");
-        assert_eq!(pool.matches("self.live = ").count(), 0, "live direct-assign");
+        assert_eq!(
+            pool.matches("self.live += ").count(),
+            1,
+            "live grew a writer"
+        );
+        assert_eq!(
+            pool.matches("self.live -= ").count(),
+            1,
+            "live grew a writer"
+        );
+        assert_eq!(
+            pool.matches("self.live = ").count(),
+            0,
+            "live direct-assign"
+        );
         assert_eq!(
             pool.matches("live: 0").count(),
             1,
@@ -169,8 +187,7 @@ mod tests {
     /// pm/src/spawn_pool.rs), not a replica.
     #[test]
     fn wire_bytes_identical_and_pull_safe() {
-        let sentinel =
-            |w: u64| w == sc::SPAWN_OP_DONE || w == sc::SPAWN_OP_ERR || is_lapse_word(w);
+        let sentinel = |w: u64| w == sc::SPAWN_OP_DONE || w == sc::SPAWN_OP_ERR || is_lapse_word(w);
         for l in 0..=MAX_SPAWNED_PROGRAMS as u64 {
             assert_eq!(
                 budget_totals_words(l),
@@ -280,17 +297,29 @@ mod tests {
             "spawn_pool::budget_totals_words(",
             "budget_row_words(i, used)",
         ] {
-            assert!(rev.contains(needle), "rev-door-3-l1-1 pin not re-derived: {needle}");
+            assert!(
+                rev.contains(needle),
+                "rev-door-3-l1-1 pin not re-derived: {needle}"
+            );
         }
         assert!(
             !rev.contains("FAILS on the current tree"),
             "defect pin still marked failing at post-fix truth"
         );
-        assert_eq!(read_anchor(POOL).lines().count(), crate::expected_count(POOL));
-        assert_eq!(read_anchor(DOOR).lines().count(), crate::expected_count(DOOR));
+        assert_eq!(
+            read_anchor(POOL).lines().count(),
+            crate::expected_count(POOL)
+        );
+        assert_eq!(
+            read_anchor(DOOR).lines().count(),
+            crate::expected_count(DOOR)
+        );
         // Re-aim (pm-internals-r1-corr): pool -2 (F-PMINT-9 dead
         // constants), door +19 (F-PMINT-2 gate + F-PMINT-8 rollback).
-        assert_eq!(crate::expected_count(POOL), 400 /* Re-aim (w13-guest-oom): +3 pool census comments */); // Re-aim (corr-probe-death-siblings): -1 — retired-probe doc rewrites
+        assert_eq!(
+            crate::expected_count(POOL),
+            400 /* Re-aim (w13-guest-oom): +3 pool census comments */
+        ); // Re-aim (corr-probe-death-siblings): -1 — retired-probe doc rewrites
         assert_eq!(crate::expected_count(DOOR), 1_307); // Re-aim (ipc-fase5): +1 — r15 instant derivation leg // Re-aim (corr-probe-death-siblings): -32 — sweep/probe/reclaim/stale-binding retired
         let corr = read_anchor(CORR_PIN);
         assert!(

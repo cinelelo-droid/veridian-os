@@ -539,7 +539,9 @@ mod tests {
         let gated = leg
             .matches("vm_inject_interrupt(vm_cptr, vector).is_ok()")
             .count()
-            + leg.matches("vm_inject_interrupt(vm_cptr, vec).is_ok()").count()
+            + leg
+                .matches("vm_inject_interrupt(vm_cptr, vec).is_ok()")
+                .count()
             + leg
                 .matches("vm_inject_interrupt(vm_cptr, vec).is_err()")
                 .count()

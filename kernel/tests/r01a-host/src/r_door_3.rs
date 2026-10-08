@@ -60,7 +60,10 @@ mod tests {
         );
         // The contract's pull-wire ruling the classifier now rides.
         let dc = read_anchor("shared/src/door_contract.rs");
-        assert!(dc.contains("exact-word"), "door_contract lost the exact-word ruling");
+        assert!(
+            dc.contains("exact-word"),
+            "door_contract lost the exact-word ruling"
+        );
         assert!(
             dc.contains("word == err_class"),
             "door_contract's door_err_exact moved"
@@ -253,7 +256,8 @@ mod tests {
             // buffered-envelope leg and a legacy leg — both publish the
             // same declared length, 2→6 sites.
             sc.matches("msg.info.length = 1 + extra_words;").count(),
-            8, /* Re-aim (merge-corr-ipc-fase3): +2 — SYS_REPLY envelope + reply_recv leg */ /* Re-aim (ipc-fase2): +2 — NBSEND buffered+legacy legs */
+            8, /* Re-aim (merge-corr-ipc-fase3): +2 — SYS_REPLY envelope + reply_recv leg */
+            /* Re-aim (ipc-fase2): +2 — NBSEND buffered+legacy legs */
             "declared-length publication moved"
         );
     }
@@ -302,10 +306,20 @@ mod tests {
     fn report_sections() {
         let r = read_anchor(REPORT);
         for needle in [
-            "F-DOOR2-3", "F-DOOR2-1", "F-DOOR2-2", "F-DOOR2-4",
-            "F-DOOR2-5", "F-DOOR2-6", "F-DOOR2-7",
-            "exact-word", "CLOSED", "latent", "zero-fill",
-            "bootcheck", "spawn_pull_word", "decode_name",
+            "F-DOOR2-3",
+            "F-DOOR2-1",
+            "F-DOOR2-2",
+            "F-DOOR2-4",
+            "F-DOOR2-5",
+            "F-DOOR2-6",
+            "F-DOOR2-7",
+            "exact-word",
+            "CLOSED",
+            "latent",
+            "zero-fill",
+            "bootcheck",
+            "spawn_pull_word",
+            "decode_name",
         ] {
             assert!(r.contains(needle), "DOOR3-CORRECTIVE.md missing {needle}");
         }
@@ -324,8 +338,7 @@ mod tests {
         // Re-aim (rev-door-3-1): the END decl admits a successor
         // through the MODS hatch (r_rev_door3_1 now holds END).
         assert!(
-            last_mod.trim() == "pub mod r_door_3;"
-                || crate::successor_admits(last_mod.trim()),
+            last_mod.trim() == "pub mod r_door_3;" || crate::successor_admits(last_mod.trim()),
             "r_door_3 must be the lib.rs END decl or a successor"
         );
         for needle in ["\"r_door_3\"", "\"| door-3 |\""] {

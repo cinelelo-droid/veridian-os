@@ -565,7 +565,7 @@ mod tests {
             "struct W14BlkCensus",
             "let mut w14_cen = W14BlkCensus::new()",
             "cen: &mut W14BlkCensus",
-            "w14_cen.bell += 1;\n                            w11_service(",
+            "w14_cen.bell += 1;\n                            w17_blk.bell += 1;\n                            w11_service(" /* heal (w25-heal-mechanical, AMBIENT_RED L1244): bell+w11 adjacency -> bell+w17_blk.bell+w11 -- the w17 arm inserted between bell and w11_service */,
             "w14_cen.maps += 1;",
             /* Re-aim (w21-console-open): paced one-byte slices */
             "uart_rx.queue_staged(&W14_SCRIPT[w14_script_off..w14_script_off + 1])",

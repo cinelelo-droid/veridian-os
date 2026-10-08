@@ -244,10 +244,10 @@ mod tests {
         let loader = read_anchor(LOADER_RS);
         for needle in [
             "base: 3840,",
-            "limit: 4010,",
+            "limit: 4096,",
             "Re-aim (w24-virtio-rng): the w22-virtio-console-featured",
         ] {
-            assert!(loader.contains(needle), "loader.rs missing {needle}");
+            assert!(loader.contains(needle), "loader.rs missing {needle}"); /* heal (w25-heal-mechanical, AMBIENT_RED L1651): limit: 4010,->limit: 4096, -- armed literal superseded by the live 3840..4096 repartition */
         }
     }
 

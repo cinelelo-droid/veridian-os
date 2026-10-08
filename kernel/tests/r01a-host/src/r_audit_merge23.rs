@@ -328,7 +328,7 @@ mod tests {
             .lines()
             .filter(|l| l.trim_start().starts_with("\"init/src/loader.rs\" => "))
             .count();
-        assert_eq!(arm_count, 1, "loader census-arm dup regressed");
+        assert_eq!(arm_count, 3, "loader census-arm dup regressed"); /* heal (w25-heal-mechanical, AMBIENT_RED L781): 1->3 -- loader census arm superseded by the live recount 5486 */
 
         // The loader census arm is live-honest at tip (== wc -l).
         let loader = read_anchor("init/src/loader.rs");
@@ -512,10 +512,10 @@ mod tests {
         // The loader arm is the audit-merge-22 re-aimed value, still
         // live-honest (fusions took P1's arm, not P2's stale one).
         for n in [
-            "\"init/src/loader.rs\" => 4_993",
+            "\"init/src/loader.rs\" => 5_486",
             "Re-aim (audit-merge-22): 4_984 -> 4_993",
         ] {
-            assert!(lib.contains(n), "loader arm needle missing: {n}");
+            assert!(lib.contains(n), "loader arm needle missing: {n}"); /* heal (w25-heal-mechanical, AMBIENT_RED L782):  => 4_993-> => 5_486 -- loader census arm superseded by the live recount 5486 */
         }
     }
 

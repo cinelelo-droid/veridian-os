@@ -87,9 +87,9 @@ mod tests {
                 .find("idt::load();")
                 .expect("an AP body lost idt::load");
             assert!(
-// Re-aim (arch-r1-corr): the stale-cap arm now delegates to the
-// Re-aim (arch-r1-corr): the false flag-preservation claim is
-// Re-aim (arch-r1-corr): the raw primitives are file-private
+                // Re-aim (arch-r1-corr): the stale-cap arm now delegates to the
+                // Re-aim (arch-r1-corr): the false flag-preservation claim is
+                // Re-aim (arch-r1-corr): the raw primitives are file-private
                 g < s && s < l,
                 "an AP path broke the tss→gdt→syscall→idt order"
             );
@@ -168,9 +168,7 @@ mod tests {
             "execute_switch lost its pre-switch owner flush"
         );
         assert!(
-            sched.contains(
-                "ifcrate::mm::tlb::current_cpu_index()!=cpu_id{returnfalse;}"
-            ),
+            sched.contains("ifcrate::mm::tlb::current_cpu_index()!=cpu_id{returnfalse;}"),
             "the same-CPU guard on the in-queue save is gone"
         );
         assert!(
@@ -203,12 +201,14 @@ mod tests {
         let sched = flat(&read_anchor(SCHED));
         // The scheduler never picks Faulted.
         assert!(
-            sched.contains("entry.tcb.state==ThreadState::Ready&&!entry.tcb.is_migrating&&!entry.tcb.dying,"),
+            sched.contains(
+                "entry.tcb.state==ThreadState::Ready&&!entry.tcb.is_migrating&&!entry.tcb.dying,"
+            ),
             "pick_next_inner lost its Ready-only gate"
         );
         // delete_thread explicitly accepts Faulted.
         let del = sched
-// Re-aim (arch-r1-corr): delete_thread now retires the deleted
+            // Re-aim (arch-r1-corr): delete_thread now retires the deleted
             .find("pubfndelete_thread(thread_idx:usize,expected_generation:Option<u64>")
             .expect("delete_thread gone");
         let del_body = &sched[del..(del + 15000).min(sched.len())];
@@ -249,7 +249,7 @@ mod tests {
         // #NP/#SS/#GP/#PF/#AC/#XM. (#NM stays the lazy-FPU service door:
         // it is already handled by the switch, not a parkable fault.)
         assert_eq!(
-// Re-aim (arch-r1-corr): ten call sites now — #DE/#DB/#BP/#UD/
+            // Re-aim (arch-r1-corr): ten call sites now — #DE/#DB/#BP/#UD/
             int.matches("handle_user_fault(frame,").count(),
             10,
             "the ring-3 door census drifted — re-run it"
@@ -261,8 +261,8 @@ mod tests {
         // (Body windows bound at the next `pubextern"C"fn` so a
         // following function's name can't satisfy or trip a needle.)
         for name in [
-// Re-aim (arch-r1-corr): every newly-wired ring-3-raisable door
-// Re-aim (arch-r1-corr): kernel-only vectors keep their halt —
+            // Re-aim (arch-r1-corr): every newly-wired ring-3-raisable door
+            // Re-aim (arch-r1-corr): kernel-only vectors keep their halt —
             "fndebug_handler",
             "fnbreakpoint_handler",
             "fnsegment_not_present_handler",
@@ -342,7 +342,9 @@ mod tests {
         let sched = flat(&read_anchor(SCHED));
         // The slowpath flush is unchanged.
         assert!(
-            sched.contains("letmutq=CORE_QUEUES[cpu].lock();ensure_fpu_saved_in_queue(&mutq,cpu,old_idx);"),
+            sched.contains(
+                "letmutq=CORE_QUEUES[cpu].lock();ensure_fpu_saved_in_queue(&mutq,cpu,old_idx);"
+            ),
             "the execute_switch flush changed shape — re-aim"
         );
         // Re-aim (arch-r1-corr): delete_thread now retires the deleted
@@ -364,9 +366,7 @@ mod tests {
         );
         // The sweep must sit after the erase + lock drops, before the
         // pending-exit release — the post-erase window.
-        let erase_at = del_body
-            .find("*thread=None;")
-            .expect("the erase moved");
+        let erase_at = del_body.find("*thread=None;").expect("the erase moved");
         let sweep_at = del_body
             .find("forqueueinCORE_QUEUES.iter()")
             .expect("the sweep moved");
@@ -383,7 +383,7 @@ mod tests {
         // clear_ts/fpu_save/set_ts → record cleared, immediately before
         // `q.current` repoints.
         let sys = flat(&read_anchor(SYSCALL_X86));
-// Re-aim (arch-r1-corr): the fastpath's real switch still
+        // Re-aim (arch-r1-corr): the fastpath's real switch still
         let fp = sys
             .find("fntry_fastpath_lookup")
             .expect("try_fastpath_lookup gone");
@@ -395,9 +395,7 @@ mod tests {
             "the fastpath no longer switches — re-aim F-ARCH-REV-1-2"
         );
         assert_eq!(
-            fp_body
-                .matches("ifq.fpu_owner==Some(current_idx){")
-                .count(),
+            fp_body.matches("ifq.fpu_owner==Some(current_idx){").count(),
             2,
             "a fastpath arm lost its inline owner flush"
         );
@@ -455,8 +453,7 @@ mod tests {
             .expect("park_faulted helper gone");
         let pf_body = &int[pf..(pf + 1600).min(int.len())];
         assert!(
-            pf_body
-                .contains("block_current(crate::sched::tcb::ThreadState::Faulted);true}"),
+            pf_body.contains("block_current(crate::sched::tcb::ThreadState::Faulted);true}"),
             "park_faulted lost its Faulted-block → handled tail"
         );
         // The resolution gate is cap_usable — revoked/freed fails it.
@@ -617,9 +614,7 @@ mod tests {
     #[test]
     fn rev1_f_arch_1_9_clgi_leads_vmrun_stub() {
         let svm = flat(&read_anchor(SVM));
-        let stub = svm
-            .find("fnsvm_vmrun_stub")
-            .expect("svm_vmrun_stub gone");
+        let stub = svm.find("fnsvm_vmrun_stub").expect("svm_vmrun_stub gone");
         let body = &svm[stub..(stub + 9000).min(svm.len())];
         // Entry: CLGI (0xdd) first, then VMSAVE → VMLOAD → VMRUN (0xd8).
         let clgi = body
@@ -676,8 +671,15 @@ mod tests {
         }
         // Per-fix verdicts cover all nine audit findings.
         for fix in [
-            "F-ARCH-1-1", "F-ARCH-1-2", "F-ARCH-1-3", "F-ARCH-1-4", "F-ARCH-1-5",
-            "F-ARCH-1-6", "F-ARCH-1-7", "F-ARCH-1-8", "F-ARCH-1-9",
+            "F-ARCH-1-1",
+            "F-ARCH-1-2",
+            "F-ARCH-1-3",
+            "F-ARCH-1-4",
+            "F-ARCH-1-5",
+            "F-ARCH-1-6",
+            "F-ARCH-1-7",
+            "F-ARCH-1-8",
+            "F-ARCH-1-9",
         ] {
             assert!(rep.contains(fix), "per-fix verdicts missing {fix}");
         }
@@ -694,18 +696,19 @@ mod tests {
             .collect();
         let pos = rows
             .iter()
-            .position(|l| l.starts_with("| arch-rev-1 |") )
+            .position(|l| l.starts_with("| arch-rev-1 |"))
             .expect("the arch-rev-1 ledger row is missing");
         assert_eq!(
             rows.iter()
                 .filter(|l| l.starts_with("| arch-rev-1 |")) /* Re-aim (g24) */
-// Re-aim (g24)
+                // Re-aim (g24)
                 .count(),
             1,
             "arch-rev-1 row duplicated"
         );
         for next_row in &rows[pos + 1..] {
-            assert!( next_row.starts_with("| mm-rev-1 |") || next_row.starts_with("| a-mm-rev-corr |") || next_row.starts_with("| mm-rrc-rev-1 |") || next_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (mm-rrc-rev-1) */ || next_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (mm-rev-1) */ || crate::successor_admits(next_row.trim()) /* Re-aim (merge shell-r3) */ ||
+            assert!(
+                next_row.starts_with("| mm-rev-1 |") || next_row.starts_with("| a-mm-rev-corr |") || next_row.starts_with("| mm-rrc-rev-1 |") || next_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (mm-rrc-rev-1) */ || next_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (mm-rev-1) */ || crate::successor_admits(next_row.trim()) /* Re-aim (merge shell-r3) */ ||
                     // Re-aim (llm-rev-1): the review lane's `| llm-`
                     // family row lands at END — admitted here.
                     // Re-aim (shared-rev-1): the review lane's `| shared-rev-1 |`
@@ -850,12 +853,15 @@ mod tests {
 
  || next_row.starts_with("| init-r1-corr |") || next_row.starts_with("| G23") || next_row.starts_with("| U34 |") || next_row.starts_with("| U35 |") || next_row.starts_with("| rev-class-1 |") || next_row.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ || next_row.starts_with("| G24 |") /* Re-aim (merge class-rev-1) */
                 || next_row.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || next_row.starts_with("| U2 |") || next_row.starts_with("| wave-4-rev |") || next_row.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */ || next_row.starts_with("| G25 |") 
-                || next_row.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || next_row.starts_with("| U2 |") || next_row.starts_with("| wave-4-rev |") || next_row.starts_with("| U37 |") || next_row.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ || crate::successor_admits(next_row.trim()) /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (a-class-rrc-rev-c-corr) */ /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (class-rrc-rev-1) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (merge class-rrc) */|| next_row.starts_with("| w7-linux-guest-init |") || next_row.starts_with("| rev-w7-linux-guest-init |") || next_row.starts_with("| corr-w7-linux-guest-init |") || next_row.starts_with("| w8-dma-bind-widen |") || next_row.starts_with("| rev-w8-dma-bind-widen |") || next_row.starts_with("| corr-w8-dma-bind-widen |") || next_row.starts_with("| ipc-fase0 |") || next_row.starts_with("| rev-ipc-fase0 |") || next_row.starts_with("| corr-ipc-fase0 |") /* Re-aim (merge-corr-w8-dma-bind-widen): merged lane rows admitted */,
-                    "an unexpected U-ledger row follows arch-rev-1: {next_row:?}"
-    );
+                || next_row.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || next_row.starts_with("| U2 |") || next_row.starts_with("| wave-4-rev |") || next_row.starts_with("| U37 |") || next_row.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ || crate::successor_admits(next_row.trim()) /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (a-class-rrc-rev-c-corr) */ /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (class-rrc-rev-1) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (merge class-rrc) */|| next_row.starts_with("| w7-linux-guest-init |") || next_row.starts_with("| rev-w7-linux-guest-init |") || next_row.starts_with("| corr-w7-linux-guest-init |") || next_row.starts_with("| w8-dma-bind-widen |") || next_row.starts_with("| rev-w8-dma-bind-widen |") || next_row.starts_with("| corr-w8-dma-bind-widen |") || next_row.starts_with("| ipc-fase0 |") || next_row.starts_with("| rev-ipc-fase0 |") || next_row.starts_with("| corr-ipc-fase0 |"), /* Re-aim (merge-corr-w8-dma-bind-widen): merged lane rows admitted */
+                "an unexpected U-ledger row follows arch-rev-1: {next_row:?}"
+            );
         }
         let row = rows[pos];
-        assert!(row.contains("REV-ARCH-1.md"), "the row lost its report link");
+        assert!(
+            row.contains("REV-ARCH-1.md"),
+            "the row lost its report link"
+        );
         let sidecar = read_anchor(SIDECAR);
         for field in [
             "arch-rev-1",

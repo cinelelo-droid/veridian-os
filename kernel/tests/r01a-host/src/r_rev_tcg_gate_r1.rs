@@ -99,9 +99,9 @@ mod tests {
         assert!(script.contains("probe_retry_s=\"${TCG_SMOKE_PROBE_RETRY:-30}\""));
         assert!(script.contains("probe_window_s=\"${TCG_SMOKE_PROBE_TIMEOUT:-300}\""));
         assert!(script.contains("probe_next=$(( now_s + probe_retry_s ))"));
-        assert!(script.contains(
-            "\"$now_s\" -ge \"$probe_next\" && \"$now_s\" -lt \"$probe_deadline\""
-        ));
+        assert!(
+            script.contains("\"$now_s\" -ge \"$probe_next\" && \"$now_s\" -lt \"$probe_deadline\"")
+        );
         assert!(script.contains("if ! probe_ls_answered; then"));
         assert!(script.contains("if ! wire_has \"$PROBE_PS_MARKER\"; then"));
         assert!(script.contains("exec 8<>\"${serial_base}.in\""));
@@ -172,7 +172,7 @@ mod tests {
     /// kernel's ecam.rs `serial_println!` emits it pre-init in both
     /// claim modes, so a slot drift fails as a named missing marker.
     /* Re-aim (tcg-gate-r2): defect pin re-derived at merged truth —
-       binds the FIXED shape; the BDF enum assert must stay. */
+    binds the FIXED shape; the BDF enum assert must stay. */
     #[test]
     fn defect_virtio_slot_unpinned() {
         let script = read_anchor(SCRIPT);
@@ -196,7 +196,9 @@ mod tests {
         let rdev = runner
             .find("virtio-blk-pci,drive=testdrv")
             .expect("runner virtio line gone");
-        let reol = runner[rdev..].find('"').expect("runner device unterminated");
+        let reol = runner[rdev..]
+            .find('"')
+            .expect("runner device unterminated");
         assert!(!runner[rdev..rdev + reol].contains("addr="));
         assert!(runner.contains("[PCI] device bdf=0000:00:03.0"));
     }
@@ -217,16 +219,14 @@ mod tests {
         let marker = body
             .find("print(\"[loader] Spawning driver domain '\")")
             .expect("entry marker print gone");
-        let first_deny = body
-            .find("spawn denied")
-            .expect("denial print gone");
+        let first_deny = body.find("spawn denied").expect("denial print gone");
         assert!(
             marker < first_deny,
             "spawn marker moved after a denial check — re-derive m-R1-2"
         );
         /* Re-aim (tcg-gate-r2): CLOSED — the denial tokens joined
-           FORBIDDEN_PATTERNS; the gate now asserts them like the
-           runner does. The pin binds the fixed shape. */
+        FORBIDDEN_PATTERNS; the gate now asserts them like the
+        runner does. The pin binds the fixed shape. */
         let script = read_anchor(SCRIPT);
         let fp = script.find("FORBIDDEN_PATTERNS=(").expect("patterns gone");
         let fend = script[fp..].find("\n)").expect("patterns unterminated");
@@ -255,10 +255,7 @@ mod tests {
             ("fn breakpoint_handler", "[EXCEPTION] #BP Breakpoint"),
         ] {
             let h = intr.find(handler).expect("handler gone");
-            let next_fn = intr[h..]
-                .find("\n///")
-                .map(|i| h + i)
-                .unwrap_or(intr.len());
+            let next_fn = intr[h..].find("\n///").map(|i| h + i).unwrap_or(intr.len());
             let body = &intr[h..next_fn];
             assert!(body.contains(marker), "{handler} lost its print");
             assert!(
@@ -279,7 +276,10 @@ mod tests {
         let ms = script.find("marker_span() {").expect("marker_span gone");
         let ms_end = ms + script[ms..].find("\n}").expect("marker_span body gone");
         let body = &script[ms..ms_end];
-        assert!(body.contains("$1>=p"), "span gained ordering beyond non-decreasing");
+        assert!(
+            body.contains("$1>=p"),
+            "span gained ordering beyond non-decreasing"
+        );
         // Shared fragments: the same frag1/frag3 shape encodes every
         // spawn marker (domain identity rides on frag2 only).
         for name in ["virtio_blk_driver.elf", "console.elf", "pm.elf"] {
@@ -301,7 +301,7 @@ mod tests {
     /// typed non-forbidden line; asserting a dirent row would
     /// strengthen it — cosmetic).
     /* Re-aim (tcg-gate-r2): defect pin re-derived at merged truth —
-       binds the read-split shape; unquoted iteration must not return. */
+    binds the read-split shape; unquoted iteration must not return. */
     #[test]
     fn defect_fragment_glob_and_header_only_ls() {
         let script = read_anchor(SCRIPT);
@@ -341,7 +341,12 @@ mod tests {
             assert!(script.contains(needle), "script missing {needle:?}");
         }
         let doc = read_anchor(DOC);
-        for needle in ["OPTIONAL", "probe_answers_unmatched", "This is fatal", "0x1800"] {
+        for needle in [
+            "OPTIONAL",
+            "probe_answers_unmatched",
+            "This is fatal",
+            "0x1800",
+        ] {
             assert!(doc.contains(needle), "TCG-GATE.md missing {needle:?}");
         }
     }
@@ -349,7 +354,10 @@ mod tests {
     /// Doc + ledger + END admission per lane convention.
     #[test]
     fn lane_bookkeeping() {
-        assert!(successor_admits("pub mod r_rev_tcg_gate_r1;"), "MODS missing");
+        assert!(
+            successor_admits("pub mod r_rev_tcg_gate_r1;"),
+            "MODS missing"
+        );
         assert!(successor_admits("| tcg-gate-r1-rev-1 |"), "ROWS missing");
         let lib = read_anchor(LIB);
         let last_mod = lib
@@ -363,7 +371,10 @@ mod tests {
             "r_rev_tcg_gate_r1 must be the lib.rs END decl or a successor"
         );
         let ledger = read_anchor(TRACK_U);
-        assert!(ledger.contains("| tcg-gate-r1-rev-1 |"), "ledger row missing");
+        assert!(
+            ledger.contains("| tcg-gate-r1-rev-1 |"),
+            "ledger row missing"
+        );
         let doc = read_anchor(REV_DOC);
         for needle in [
             "REV-TCG-GATE-R1",
@@ -373,7 +384,10 @@ mod tests {
             "spawn denied",
             "addr=0x3",
         ] {
-            assert!(doc.contains(needle), "REV-TCG-GATE-R1.md missing {needle:?}");
+            assert!(
+                doc.contains(needle),
+                "REV-TCG-GATE-R1.md missing {needle:?}"
+            );
         }
         let sc = read_anchor(SIDECAR);
         for needle in ["TIMESTAMP:", "BASE:", "BRANCH:", "VERDICT:", "GATES:"] {

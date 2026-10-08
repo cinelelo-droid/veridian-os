@@ -163,15 +163,20 @@ mod tests {
             "retired reclaim journal returned"
         );
         assert_eq!(
-            door.matches("pull.lapse();\n                            stage.lapse();").count()
-                + door.matches("pull.lapse();\n                        stage.lapse();").count(),
+            door.matches("pull.lapse();\n                            stage.lapse();")
+                .count()
+                + door
+                    .matches("pull.lapse();\n                        stage.lapse();")
+                    .count(),
             2,
             "HELLO bind + CLOSE must each lapse the stage"
         );
         // Exact census — the corrective's six sites and no more.
         assert_eq!(door.matches("stage.lapse()").count(), 6);
         // Owner-ERR and commit-leg preservation.
-        assert!(door.contains("stage.lapse();\n        sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_MALFORMED)"));
+        assert!(door.contains(
+            "stage.lapse();\n        sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_MALFORMED)"
+        ));
         assert!(door.contains(
             "spawn_named(&stage.name[..stage.name_len], stage.name_len, Some(&stage.args), pool)"
         ));
@@ -256,8 +261,7 @@ mod tests {
             .find(|l| l.trim_start().starts_with("pub mod "))
             .expect("no pub mod in lib.rs");
         assert!(
-            last_mod.trim() == "pub mod r_rev_spawn_runv_r1;"
-                || successor_admits(last_mod.trim()),
+            last_mod.trim() == "pub mod r_rev_spawn_runv_r1;" || successor_admits(last_mod.trim()),
             "r_rev_spawn_runv_r1 is not the lib.rs END decl"
         );
     }

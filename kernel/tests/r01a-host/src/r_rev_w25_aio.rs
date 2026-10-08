@@ -458,7 +458,7 @@ mod tests {
             loader.contains("9d9fa470b81487ab018019d2ba2d3c9661f1fadc2565c3ab1379a3a2a6b758ff"),
             "loader clause sha missing"
         );
-        assert!(loader.contains("limit: 4091"), "armed literal drifted");
+        assert!(loader.contains("limit: 4096"), "armed literal drifted"); /* heal (w25-heal-mechanical, AMBIENT_RED L1338): limit: 4091->limit: 4096 -- loader census arm superseded by the live recount 5486 */
     }
 
     /// The packed door structs match <linux/aio_abi.h>

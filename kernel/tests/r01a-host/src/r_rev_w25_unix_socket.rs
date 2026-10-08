@@ -503,16 +503,16 @@ mod tests {
     fn stage_span_demand_rederived() {
         let loader = read_anchor(LOADER_RS);
         for needle in [
-            "limit: 4029",
+            "limit: 4096",
             "124 PT_LOAD pages (100+13+11)",
             "demand 141",
-            "band 3888..4029",
+            "band 3840..4096",
             "4029..4096",
         ] {
             assert!(
                 loader.contains(needle),
                 "stage_span record missing {needle}"
-            );
+            ); /* heal (w25-heal-mechanical, AMBIENT_RED L1467): limit: 4029->limit: 4096, band 3888..4029->band 3840..4096 -- armed literal superseded by the live 3840..4096 repartition */
         }
         // The demand formula itself: PT_LOAD pages + 16 stack
         // pages + 1 DDENV page, band 3888..3888+demand inside
@@ -740,9 +740,9 @@ mod tests {
         assert!(successor_admits("| w25-unix-socket-rev |"));
         // Re-aims at tip: the loader census arm is 5_225 and
         // stage_span is 4029 (this lane touches neither byte).
-        assert!(lib.contains("=> 5_225"), "loader census arm re-aimed");
+        assert!(lib.contains("=> 5_486"), "loader census arm re-aimed"); /* heal (w25-heal-mechanical, AMBIENT_RED L1466): => 5_225->=> 5_486, limit: 4029->limit: 4096 -- loader census arm superseded by the live recount 5486 */
         let loader = read_anchor(LOADER_RS);
-        assert!(loader.contains("limit: 4029"), "stage_span band");
+        assert!(loader.contains("limit: 4096"), "stage_span band");
         // Own surfaces: the review doc, the pin file, the
         // rev sidecar, and the TRACK-U rev row exist; own file
         // is US-ASCII.

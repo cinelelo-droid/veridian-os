@@ -49,9 +49,9 @@ mod tests {
         NOTIFY_BASE, QMAX, RAM_LEN,
     };
     use crate::vmm_virtio::blk::{
-        self as vb, BlkBackend, BlkChain, BlkDeviceCfg, BlkError, BlkStep, VirtioBlk,
-        BLK_CFG_LEN, BLK_PCI_ID, GET_ID_LEN, Q_REQ, REQ_FLUSH, REQ_GET_ID, REQ_IN, REQ_OUT,
-        STATUS_S_IOERR, STATUS_S_OK, VIRTIO_BLK_F_FLUSH,
+        self as vb, BlkBackend, BlkChain, BlkDeviceCfg, BlkError, BlkStep, VirtioBlk, BLK_CFG_LEN,
+        BLK_PCI_ID, GET_ID_LEN, Q_REQ, REQ_FLUSH, REQ_GET_ID, REQ_IN, REQ_OUT, STATUS_S_IOERR,
+        STATUS_S_OK, VIRTIO_BLK_F_FLUSH,
     };
     use crate::vmm_virtio::guestmem::GuestMem;
     use crate::vmm_virtio::pci::{self as vpci, InjectDecision, VirtioPciError};
@@ -85,8 +85,7 @@ mod tests {
 
     impl ArrayDisk {
         fn new(sectors: usize) -> Self {
-            let img: &'static mut [u8] =
-                Box::leak(vec![0u8; sectors * 512].into_boxed_slice());
+            let img: &'static mut [u8] = Box::leak(vec![0u8; sectors * 512].into_boxed_slice());
             // Provenance tag so IN tests can tell real reads from
             // unwritten zeros: sector s starts with its index byte.
             for s in 0..sectors {
@@ -153,12 +152,7 @@ mod tests {
         .unwrap();
     }
 
-    fn iow(
-        c: &mut VirtioBlk<'static>,
-        reg: u16,
-        size: u8,
-        v: u32,
-    ) -> Result<(), VirtioPciError> {
+    fn iow(c: &mut VirtioBlk<'static>, reg: u16, size: u8, v: u32) -> Result<(), VirtioPciError> {
         c.io_write(IO_BASE + reg, size, v)
     }
 
@@ -175,9 +169,7 @@ mod tests {
     fn negotiate(c: &mut VirtioBlk<'static>) {
         negotiate_mask(
             c,
-            (vpci::VIRTIO_F_INDIRECT_DESC
-                | vpci::VIRTIO_F_EVENT_IDX
-                | VIRTIO_BLK_F_FLUSH) as u32,
+            (vpci::VIRTIO_F_INDIRECT_DESC | vpci::VIRTIO_F_EVENT_IDX | VIRTIO_BLK_F_FLUSH) as u32,
             (vpci::VIRTIO_F_VERSION_1 >> 32) as u32,
         );
     }
@@ -316,7 +308,11 @@ mod tests {
         assert_eq!(ior(&mut c, d + 4, 4), 0);
         // Every other field is feature-gated → zero.
         for off in (8u16..BLK_CFG_LEN as u16).step_by(4) {
-            assert_eq!(ior(&mut c, d + off, 4), 0, "devcfg field {off:#x} must be 0");
+            assert_eq!(
+                ior(&mut c, d + off, 4),
+                0,
+                "devcfg field {off:#x} must be 0"
+            );
         }
         // Past the region end: defined zeros; a straddling read keeps
         // the real tail byte-lane zeros.
@@ -370,8 +366,7 @@ mod tests {
         .unwrap_err();
         assert_eq!(e, VirtioPciError::FeaturesRejected);
         assert_eq!(
-            ior(&mut c, vpci::REG_DEVICE_STATUS as u16, 1)
-                & u32::from(vpci::STATUS_FEATURES_OK),
+            ior(&mut c, vpci::REG_DEVICE_STATUS as u16, 1) & u32::from(vpci::STATUS_FEATURES_OK),
             0
         );
         assert_clean(&c);
@@ -382,9 +377,7 @@ mod tests {
             &mut c,
             vpci::REG_DRIVER_FEATURE as u16,
             4,
-            (vpci::VIRTIO_F_INDIRECT_DESC
-                | vpci::VIRTIO_F_EVENT_IDX
-                | VIRTIO_BLK_F_FLUSH) as u32,
+            (vpci::VIRTIO_F_INDIRECT_DESC | vpci::VIRTIO_F_EVENT_IDX | VIRTIO_BLK_F_FLUSH) as u32,
         )
         .unwrap();
         wr_status(
@@ -593,7 +586,10 @@ mod tests {
         post_avail(&mut m, G0, 0, 0, 1);
         let step = bell(&mut c, &mut m, &mut d, &mut sc).unwrap();
         let ch = step.chain.unwrap();
-        assert_eq!((ch.req_type, ch.bytes, ch.status), (REQ_GET_ID, 100, STATUS_S_OK));
+        assert_eq!(
+            (ch.req_type, ch.bytes, ch.status),
+            (REQ_GET_ID, 100, STATUS_S_OK)
+        );
         let mut id = [0xFFu8; GET_ID_LEN];
         m.copy_out(DATA, &mut id).unwrap();
         let serial = b"r-w11-pin-disk";
@@ -625,7 +621,8 @@ mod tests {
         iow(&mut c, vpci::REG_QUEUE_ENABLE as u16, 2, 1).unwrap();
         put_msix_entry(&mut m, MSIX_BASE, 1, 0xFEE0_0000, 0x42, 0);
         // MSI-X enable + PCI_COMMAND.MEM.
-        c.cfg_write(vpci::CAP_MSIX_OFF as u16 + 2, 2, 0x8000).unwrap();
+        c.cfg_write(vpci::CAP_MSIX_OFF as u16 + 2, 2, 0x8000)
+            .unwrap();
 
         let mut sc = scratch();
         put_hdr(&mut m, HDR, REQ_IN, 1);
@@ -844,7 +841,9 @@ mod tests {
         expect_nr(
             &c,
             e,
-            BlkError::FeatureNotNegotiated { req_type: REQ_FLUSH },
+            BlkError::FeatureNotNegotiated {
+                req_type: REQ_FLUSH,
+            },
         );
     }
 

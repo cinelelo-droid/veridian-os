@@ -58,8 +58,7 @@ mod tests {
     const ASSTOOL: &str = "shared/src/assist_toolcall.rs";
     const CORR_DOC: &str = "docs/corr/SHELLVERBS-1-CORRECTIVE.md";
     const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
-    const SIDECAR: &str =
-        "kernel/logs/solo-integration/shellverbs-r1-corr.cmd.txt";
+    const SIDECAR: &str = "kernel/logs/solo-integration/shellverbs-r1-corr.cmd.txt";
     const LIB_RS: &str = "kernel/tests/r01a-host/src/lib.rs";
 
     fn flat(src: &str) -> String {
@@ -161,9 +160,7 @@ mod tests {
         let f = flat(&tc_src);
         let hc = &f[f.find("pubfnscript_head_class").unwrap()..];
         assert!(
-            hc.starts_with(
-                "pubfnscript_head_class(head:&[u8])->ScriptClass{"
-            ),
+            hc.starts_with("pubfnscript_head_class(head:&[u8])->ScriptClass{"),
             "script_head_class signature drifted"
         );
         assert!(
@@ -185,11 +182,37 @@ mod tests {
         // now consents Mutating — sed + the 11 u39/u40 streams,
         // tool-tags, struct heads, quit/exit, unknowns.
         for head in [
-            "sed", "nl", "tac", "rev", "fold", "comm", "join", "paste",
-            "fmt", "seq", "yes", "uname", "sysinfo", "search",
-            "memsearch", "vars", "mem", "lookup", "script", "quit",
-            "exit", "elif", "until", "select", "for", "fi", "done",
-            "esac", "hist", "rm", "dd",
+            "sed",
+            "nl",
+            "tac",
+            "rev",
+            "fold",
+            "comm",
+            "join",
+            "paste",
+            "fmt",
+            "seq",
+            "yes",
+            "uname",
+            "sysinfo",
+            "search",
+            "memsearch",
+            "vars",
+            "mem",
+            "lookup",
+            "script",
+            "quit",
+            "exit",
+            "elif",
+            "until",
+            "select",
+            "for",
+            "fi",
+            "done",
+            "esac",
+            "hist",
+            "rm",
+            "dd",
         ] {
             assert_eq!(
                 tc::script_head_class(head.as_bytes()),
@@ -219,20 +242,29 @@ mod tests {
     #[test]
     fn f3_consent_gate_parity() {
         for head in [
-            "echo", "ls", "cat", "sed", "fold", "seq", "diff",
-            "uname", "rm", "quit", "for", "esac", "nonsenseverb",
+            "echo",
+            "ls",
+            "cat",
+            "sed",
+            "fold",
+            "seq",
+            "diff",
+            "uname",
+            "rm",
+            "quit",
+            "for",
+            "esac",
+            "nonsenseverb",
         ] {
             let consented = tc::script_head_class(head.as_bytes());
             let gated = tc::script_ro_stage_ok(head.as_bytes(), b"", false);
             match consented {
-                tc::ScriptClass::ReadOnly => assert!(
-                    gated,
-                    "member {head} consented ReadOnly but gate refuses"
-                ),
-                tc::ScriptClass::Mutating => assert!(
-                    !gated,
-                    "non-member {head} gate-executes under RO"
-                ),
+                tc::ScriptClass::ReadOnly => {
+                    assert!(gated, "member {head} consented ReadOnly but gate refuses")
+                }
+                tc::ScriptClass::Mutating => {
+                    assert!(!gated, "non-member {head} gate-executes under RO")
+                }
                 other => panic!("{head}: unexpected class {other:?}"),
             }
         }
@@ -285,10 +317,21 @@ mod tests {
     fn deliverables_and_ledger() {
         let doc = read_anchor(CORR_DOC);
         for needle in [
-            "F-SV1-1", "F-SV1-2", "F-SV1-3",
-            "MKTEMP_X_MAX", "div_ceil", "SCRIPT_RO_VERBS",
-            "cmd_fold", "cmd_fmt", "cmd_seq", "cmd_join", "cmd_sed",
-            "cmd_nl", "cmd_cmp", "cmd_head", "cmd_tail",
+            "F-SV1-1",
+            "F-SV1-2",
+            "F-SV1-3",
+            "MKTEMP_X_MAX",
+            "div_ceil",
+            "SCRIPT_RO_VERBS",
+            "cmd_fold",
+            "cmd_fmt",
+            "cmd_seq",
+            "cmd_join",
+            "cmd_sed",
+            "cmd_nl",
+            "cmd_cmp",
+            "cmd_head",
+            "cmd_tail",
             "sweep",
         ] {
             assert!(doc.contains(needle), "corrective doc missing `{needle}`");
@@ -304,8 +347,7 @@ mod tests {
         // Re-aim (merge audit-merge-3): successor decls may sit past
         // END — admit them through the union.
         assert!(
-            end.starts_with("pub mod r_shellverbs_r1_corr;")
-                || crate::successor_admits(end.trim()),
+            end.starts_with("pub mod r_shellverbs_r1_corr;") || crate::successor_admits(end.trim()),
             "r_shellverbs_r1_corr is not the END decl"
         );
         assert_eq!(
@@ -371,10 +413,7 @@ mod tests {
         ] {
             let src = read_anchor(file);
             let n = src.matches("Re-aim (shellverbs-r1-corr)").count();
-            assert!(
-                n >= min,
-                "{file}: {n} shellverbs-r1-corr markers < {min}"
-            );
+            assert!(n >= min, "{file}: {n} shellverbs-r1-corr markers < {min}");
         }
     }
 

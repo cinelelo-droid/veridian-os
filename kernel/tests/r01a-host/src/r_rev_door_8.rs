@@ -125,7 +125,9 @@ mod tests {
         let auth = main
             .find("fn provision_bootcheck_authority")
             .expect("authority fn gone");
-        assert!(main[auth..].contains("crate::loader::deliver_bootcheck_choreo(spec.cnode_slot, spec.untyped_source)"));
+        assert!(main[auth..].contains(
+            "crate::loader::deliver_bootcheck_choreo(spec.cnode_slot, spec.untyped_source)"
+        ));
     }
 
     /// m-DOOR-8-1 pinned — under blk-conf the svc arm is suppressed at
@@ -136,9 +138,14 @@ mod tests {
         let sup = loader
             .find("if spec.service.is_some() {\n        print(\"[init-svc] svc choreo suppressed")
             .expect("svc suppression arm gone");
-        assert!(loader[sup..].contains("return;"), "suppression no longer returns");
+        assert!(
+            loader[sup..].contains("return;"),
+            "suppression no longer returns"
+        );
         // The pair is still minted at spawn step 7.5 regardless.
-        assert!(loader.contains("retype_notification_from(spec.untyped_source, sync.init_i2d_slot)"));
+        assert!(
+            loader.contains("retype_notification_from(spec.untyped_source, sync.init_i2d_slot)")
+        );
         assert!(loader.contains("sync.child_i2d_slot"));
     }
 
@@ -159,12 +166,16 @@ mod tests {
             .expect("step 7.5 arm gone");
         let window = &loader[step75..step75 + 1500];
         assert_eq!(
-            window.matches("libveridian::types::CapRights::RW.0").count(),
+            window
+                .matches("libveridian::types::CapRights::RW.0")
+                .count(),
             3, /* Re-aim (merge-w13-guest-oom union): 2 -> 3 step-7.5 sync RW mints at fused tip */
             "step-7.5 mints no longer request R|W"
         );
         assert_eq!(
-            window.matches("libveridian::types::CapRights::ALL.0").count(),
+            window
+                .matches("libveridian::types::CapRights::ALL.0")
+                .count(),
             0,
             "step-7.5 mints carry GRANT again — the export door re-opened"
         );
@@ -182,7 +193,9 @@ mod tests {
             "domain self-cnode mint drifted off WRITE"
         );
         assert_eq!(
-            loader.matches("libveridian::types::CapRights::ALL.0").count(),
+            loader
+                .matches("libveridian::types::CapRights::ALL.0")
+                .count(),
             0,
             "an ALL-rights mint reappeared in the loader"
         );
@@ -195,9 +208,7 @@ mod tests {
         // IRQ binds need only WRITE on the notification — R|W suffices.
         let sc = read_anchor(SYSCALL);
         assert!(sc.contains("CapRights::WRITE"));
-        let msi = space
-            .find("fn interrupt_msi_bind")
-            .expect("msi bind gone");
+        let msi = space.find("fn interrupt_msi_bind").expect("msi bind gone");
         assert!(space[msi..msi + 2000].contains("CapRights::WRITE"));
     }
 
@@ -213,7 +224,10 @@ mod tests {
             .lines()
             .filter(|l| !l.trim_start().starts_with("//"))
             .any(|l| l.contains("cnode_copy(0,"));
-        assert!(!bad, "a cnode_copy(0, …) self-root install survives in gauntlet");
+        assert!(
+            !bad,
+            "a cnode_copy(0, …) self-root install survives in gauntlet"
+        );
         // The corrected shape: copy the CHILD's own root cap (source
         // inside the child cspace) into its slot 0.
         assert!(
@@ -246,7 +260,7 @@ mod tests {
     fn census_producers_enumerated() {
         let loader = read_anchor(LOADER);
         for needle in [
-            "pub fn deliver_bootcheck_choreo(child_root_slot: u64, untyped_source: u64)" /* Re-aim (w2-choreo-pool-headroom): the sweep takes the choreo pool from the spec */,
+            "pub fn deliver_bootcheck_choreo(child_root_slot: u64, untyped_source: u64)", /* Re-aim (w2-choreo-pool-headroom): the sweep takes the choreo pool from the spec */
             "sys_signal(CHOREO_DOORBELL_SLOT, mask)",
             "veridian_shared::slot_layout::BOOTCHECK_CHOREO_DOORBELL_SLOT",
         ] {
@@ -268,8 +282,7 @@ mod tests {
         let choreo = read_anchor(CHOREO);
         assert!(choreo.contains("let mut vgen2: Option<u64> = None;"));
         assert!(
-            !choreo.contains("reclaim_bits |= vgen2")
-                && !choreo.contains("| vgen2"),
+            !choreo.contains("reclaim_bits |= vgen2") && !choreo.contains("| vgen2"),
             "vgen2 now packed into reclaim_bits — pin the field map"
         );
         assert!(choreo.contains("reclaim_bits |= g << (16 + 8 * rpos)"));

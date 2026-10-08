@@ -85,8 +85,13 @@ mod tests {
         // The bitmap bit rides the proc-based desired set (the
         // pipe-led use site inside the `desired` fold, not the
         // const decl).
-        let use_site = vmx.find("| CPU_BASED_MSR_BITMAP_CTL").expect("bitmap ctl use");
-        assert!(vmx[..use_site].contains("desired"), "bitmap ctl off the fold");
+        let use_site = vmx
+            .find("| CPU_BASED_MSR_BITMAP_CTL")
+            .expect("bitmap ctl use");
+        assert!(
+            vmx[..use_site].contains("desired"),
+            "bitmap ctl off the fold"
+        );
         // Both images carry authored index fields -- the load lists
         // refuse an index of 0 (qual=i+1 on nested KVM, observed as
         // exit reason 0x80000022 qual=0x1 on the zeroed page).

@@ -90,14 +90,14 @@ mod tests {
     /// rev-w25-mempolicy merge itself).
     /// Re-aim (integrator, union): pinned to the union's
     /// immediate parent -- sched-attr + pkeys landed between
-    /// dispatch and merge; re-anchored again at the
-    /// mempolicy-home union fuse `a4483279b` to its P1
-    /// `ecefc4818` (the live integration tip at that fuse --
-    /// the earlier pkeys-merge anchor `b0b3b029c` is
-    /// intermediate history only), not the lane's dispatch
-    /// base `755ac52c9`. The scope window still covers only
-    /// this lane's content tip.
-    const MERGE_BASE: &str = "ecefc481843e3e986e4f112ad6c4f8d63b1d0b71";
+    /// dispatch and merge; re-anchored to the
+    /// w25-heal-mechanical union fuse's P1 `686bc6b02`
+    /// (the live integration tip at that merge -- the
+    /// earlier anchors `b1cec22c6`/`ecefc4818`/`b0b3b029c`
+    /// are intermediate history only), not the lane's
+    /// dispatch base `755ac52c9`. The scope window still
+    /// covers only this lane's content tip.
+    const MERGE_BASE: &str = "686bc6b02eae6b69a51d6acd95427deadbd7def6" /* heal (integrator, merge-base-drift): b1cec22c6 -> 686bc6b02 -- the heal-mechanical lane's own re-anchor arrived stale (several merges landed while it was in flight); re-anchored to the live merge-base at this union. Prior heals preserved: ecefc4818 -> b1cec22c6 (w25-heal-mechanical, AMBIENT_RED L960) */;
     /// Re-aim (integrator, union): the scope/ASCII diff
     /// windows pin the lane's own commit range
     /// `BASE_SHA..LANE_HEAD` so union grafts landing later

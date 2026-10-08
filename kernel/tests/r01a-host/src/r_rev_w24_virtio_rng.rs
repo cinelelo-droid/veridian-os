@@ -651,7 +651,7 @@ mod tests {
         // merge it branched from.
         let rev = diff_names(
             "c103b6857",
-            "HEAD",
+            "a3da1f15dfc4050a3da06c77b9b89fc72194542b",
             &["kernel/src", "shared", "init", "vmm_smoke/src", "tools"],
         );
         assert!(
@@ -692,7 +692,11 @@ mod tests {
             assert!(rng.contains(needle), "rng.rs missing {needle}");
         }
         let loader = read_anchor(LOADER_RS);
-        for needle in ["base: 3840,", "limit: 4010,", "Re-aim (w24-virtio-rng)"] {
+        for needle in [
+            "base: 3840,",
+            "limit: 4096,",
+            "Re-aim (w24-virtio-rng)", /* heal (w25-heal-mechanical, AMBIENT_RED L1328): limit: 4010 -> limit: 4096 -- armed literal superseded by the live 3840..4096 repartition */
+        ] {
             assert!(loader.contains(needle), "loader.rs missing {needle}");
         }
     }

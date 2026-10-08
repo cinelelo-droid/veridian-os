@@ -164,7 +164,10 @@ mod tests {
             !wf.contains("secrets."),
             "workflow references a secret — the gate needs none"
         );
-        let perms = wf.split("permissions:").nth(1).expect("no permissions block");
+        let perms = wf
+            .split("permissions:")
+            .nth(1)
+            .expect("no permissions block");
         let perms_head = perms.split("env:").next().unwrap_or("");
         assert!(
             perms_head.contains("contents: read"),

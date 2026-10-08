@@ -36,13 +36,15 @@ mod tests {
             "shared phdr gate: 5 consumers + def"
         );
         assert_eq!(
-            ld.matches("checked_add(i.checked_mul(size_of::<Elf64_Phdr>())").count(),
+            ld.matches("checked_add(i.checked_mul(size_of::<Elf64_Phdr>())")
+                .count(),
             5,
             "checked per-entry phdr arithmetic census"
         );
         assert_eq!(
             ld.matches("phoff + i * size_of::<Elf64_Phdr>()").count()
-                + ld.matches("ehdr.e_phoff as usize + i * size_of::<Elf64_Phdr>()").count()
+                + ld.matches("ehdr.e_phoff as usize + i * size_of::<Elf64_Phdr>()")
+                    .count()
                 + ld.matches("phdr_offset + size_of::<Elf64_Phdr>()").count(),
             0,
             "unchecked phdr arithmetic reappeared"
@@ -52,8 +54,11 @@ mod tests {
         // elf_demand_pages moved with the door (init 4 + pm 2 = 6).
         let pld = read_anchor("pm/src/pm_loader.rs");
         assert_eq!(
-            ld.matches("elf_data.len() < size_of::<Elf64_Ehdr>()").count()
-                + pld.matches("elf_data.len() < size_of::<Elf64_Ehdr>()").count(),
+            ld.matches("elf_data.len() < size_of::<Elf64_Ehdr>()")
+                .count()
+                + pld
+                    .matches("elf_data.len() < size_of::<Elf64_Ehdr>()")
+                    .count(),
             6,
             "an ehdr deref lost its length gate"
         );
@@ -82,7 +87,9 @@ mod tests {
         let body = &mt[i..(i + 1800).min(mt.len())];
         assert!(body.contains("-> Option<Self>"));
         assert!(body.matches("return None").count() >= 4);
-        assert!(!body.contains(".expect(") && !body.contains("assert_") && !body.contains("panic!"));
+        assert!(
+            !body.contains(".expect(") && !body.contains("assert_") && !body.contains("panic!")
+        );
         assert!(mt.contains("fn checked_num_elements(shape: &[usize]) -> Option<usize>"));
     }
 
@@ -93,7 +100,10 @@ mod tests {
     fn f_c3d1_closed_timer_census() {
         let t = read_anchor(TIMER);
         assert!(!t.contains("try_lock"), "try_lock returned to timer.rs");
-        assert!(!t.contains("tick % 100"), "vestigial per-100-tick arm returned");
+        assert!(
+            !t.contains("tick % 100"),
+            "vestigial per-100-tick arm returned"
+        );
         // Kernel-wide census — sites and files (class3-rev-1 cells).
         let mut sites = 0usize;
         let mut files = 0usize;
@@ -133,7 +143,9 @@ mod tests {
         let tmp = read_anchor(TMPFS);
         let i = tmp.find("D3_VFS_DELETE =>").unwrap();
         let body = &tmp[i..(i + 2000).min(tmp.len())];
-        let fill = body.find("arena[f][..files[f].len as usize].fill(0)").unwrap();
+        let fill = body
+            .find("arena[f][..files[f].len as usize].fill(0)")
+            .unwrap();
         let free = body.find("files[f].used = false").unwrap();
         assert!(fill < free, "arena erase must precede slot release");
     }
@@ -170,7 +182,9 @@ mod tests {
         // the sweep's probed incumbent (`Some(thread_generation)`), so a
         // retained record re-driven after a partial destroy isn't killed
         // by its own erase leg.
-        let del = reap.find("delete_thread_reaping(thread_idx, Some(thread_generation))").unwrap();
+        let del = reap
+            .find("delete_thread_reaping(thread_idx, Some(thread_generation))")
+            .unwrap();
         let gate = reap.find("if resolved {").unwrap();
         assert!(del < gate, "reap ordering changed — re-review");
         // (c) the RETAINED log now runs on a record the gate actually owns.
@@ -195,12 +209,17 @@ mod tests {
     fn r_class3_1_sweep_requires_live_entry() {
         let s = read_anchor(SCHED);
         assert!(
-            s.contains("Some(entry) if entry.tcb.dying && entry.tcb.state == ThreadState::Inactive"),
+            s.contains(
+                "Some(entry) if entry.tcb.dying && entry.tcb.state == ThreadState::Inactive"
+            ),
             "the pending-exit sweep probe changed — re-review"
         );
         let i = s.find("fn delete_thread_impl(").unwrap();
         let body = &s[i..(i + 20_000).min(s.len())];
-        assert!(body.contains("*thread = None;"), "delete no longer clears the entry");
+        assert!(
+            body.contains("*thread = None;"),
+            "delete no longer clears the entry"
+        );
     }
 
     /// R-CLASS3-2 (note): CREATE-on-existing truncates in place with no
@@ -265,10 +284,21 @@ mod tests {
     fn deliverables_pinned() {
         let r = read_anchor(REVIEW_MD);
         for n in [
-            "REVIEW-CLASS3", "REVISE", "0c/0M/1m/3n",
-            "R-CLASS3-1", "R-CLASS3-2", "R-CLASS3-3", "R-CLASS3-4",
-            "F-C3C-1", "F-C3B-1", "F-C3C-2", "F-C3C-3", "F-C3D-1", "F-C3B-2",
-            "rev/class-3", "class3-rev-1",
+            "REVIEW-CLASS3",
+            "REVISE",
+            "0c/0M/1m/3n",
+            "R-CLASS3-1",
+            "R-CLASS3-2",
+            "R-CLASS3-3",
+            "R-CLASS3-4",
+            "F-C3C-1",
+            "F-C3B-1",
+            "F-C3C-2",
+            "F-C3C-3",
+            "F-C3D-1",
+            "F-C3B-2",
+            "rev/class-3",
+            "class3-rev-1",
         ] {
             assert!(r.contains(n), "review report missing `{n}`");
         }
@@ -290,7 +320,11 @@ mod tests {
         }
         let lib = read_anchor(LIB_RS);
         assert_eq!(lib.matches("pub mod r_class3_rev1;").count(), 1);
-        let last_mod = lib.lines().filter(|l| l.starts_with("pub mod ")).last().unwrap();
+        let last_mod = lib
+            .lines()
+            .filter(|l| l.starts_with("pub mod "))
+            .last()
+            .unwrap();
         assert!(
             last_mod == "pub mod r_class3_rev1;" || successor_admits(last_mod),
             "r_class3_rev1 mod not last"

@@ -43,8 +43,7 @@ mod tests {
     const PM_PACK: &str = "shared/src/pm_pack.rs";
     const REPORT: &str = "docs/audits/REV-PM-FAILURE-DOMAIN-R3.md";
     const TRACK_U: &str = "TRACK-U-NATIVE-USERLAND.md";
-    const SIDECAR: &str =
-        "kernel/logs/solo-integration/rev-pm-failure-domain-r3-1.cmd.txt";
+    const SIDECAR: &str = "kernel/logs/solo-integration/rev-pm-failure-domain-r3-1.cmd.txt";
     const LIB_RS: &str = "kernel/tests/r01a-host/src/lib.rs";
 
     fn flat(src: &str) -> String {
@@ -52,7 +51,9 @@ mod tests {
     }
 
     fn section<'a>(src: &'a str, start: &str, end: &str) -> &'a str {
-        let s = src.find(start).unwrap_or_else(|| panic!("missing marker {start}"));
+        let s = src
+            .find(start)
+            .unwrap_or_else(|| panic!("missing marker {start}"));
         let e = src[s + start.len()..]
             .find(end)
             .map(|i| s + start.len() + i)
@@ -68,7 +69,11 @@ mod tests {
     #[test]
     fn snapshot_arm_gate_order_holds() {
         let src = read_anchor(SYS);
-        let arm = section(&src, "SYS_TCB_FAULT_GET_SNAPSHOT =>", "SYS_TCB_FAULT_REPLY =>");
+        let arm = section(
+            &src,
+            "SYS_TCB_FAULT_GET_SNAPSHOT =>",
+            "SYS_TCB_FAULT_REPLY =>",
+        );
         let f = flat(arm);
         let cap = f
             .find(&flat(
@@ -82,10 +87,14 @@ mod tests {
             .find(&flat("bound_tcb_thread_idx(&tcb_cap)"))
             .expect("snapshot arm lost the bound (idx, gen) resolve");
         let root = f
-            .find(&flat("thread_cspace_root_handle(target_idx, Some(target_gen))"))
+            .find(&flat(
+                "thread_cspace_root_handle(target_idx, Some(target_gen))",
+            ))
             .expect("snapshot arm lost the generation-exact root read");
         let iso = f
-            .find(&flat("ensure_tcb_target_isolation(caller_root, target_root, &tcb_cap)"))
+            .find(&flat(
+                "ensure_tcb_target_isolation(caller_root, target_root, &tcb_cap)",
+            ))
             .expect("snapshot arm lost the isolation gate");
         let snap_none = f
             .find(&flat("fault snapshot is not available"))

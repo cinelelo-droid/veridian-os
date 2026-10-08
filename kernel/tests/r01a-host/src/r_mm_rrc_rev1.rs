@@ -103,8 +103,16 @@ mod tests {
         }
         // Re-aim (a-mm-rrc-corr): the corrective's own report.
         let c = read_anchor(CORR_MD);
-        assert!(c.contains("a-mm-rrc-corr"), "corrective report missing its lane id");
-        for id in ["R-MM-RRC-1-1", "R-MM-RRC-1-2", "R-MM-RRC-1-3", "R-MM-RRC-1-4"] {
+        assert!(
+            c.contains("a-mm-rrc-corr"),
+            "corrective report missing its lane id"
+        );
+        for id in [
+            "R-MM-RRC-1-1",
+            "R-MM-RRC-1-2",
+            "R-MM-RRC-1-3",
+            "R-MM-RRC-1-4",
+        ] {
             assert!(c.contains(id), "corrective report missing {id}");
         }
     }
@@ -228,8 +236,10 @@ mod tests {
             e.contains("map_err(|_| PciError::EcamTransient)?"),
             "install refusal no longer maps to EcamTransient"
         );
-        assert!(e.contains("return Err(PciError::EcamTransient);"),
-            "shootdown-timeout refusal lost EcamTransient");
+        assert!(
+            e.contains("return Err(PciError::EcamTransient);"),
+            "shootdown-timeout refusal lost EcamTransient"
+        );
         // No zero-fill flatten: the dump propagates.
         let dump = fn_body(&e, "pub fn read_config_dump(");
         assert!(
@@ -254,18 +264,29 @@ mod tests {
         let sp = read_anchor(SPACE);
         let door = fn_body(&sp, "pub(crate) fn device_cfg(");
         assert!(
-            door.contains("Ok(v) => v,") && door.contains("Err(_) => return Err(ClaimError::Unknown)"),
+            door.contains("Ok(v) => v,")
+                && door.contains("Err(_) => return Err(ClaimError::Unknown)"),
             "the msix door gate folds a transient into absent again"
         );
         let cc = read_anchor(CAPCHAIN);
         assert_eq!(cc.matches("read_config_dump(&").count(), 2);
         assert!(cc.contains("read_config_dump(&entry, endpoint).ok()?"));
-        assert!(cc.contains("let Ok(dump) = ecam::read_config_dump(&parent_entry, parent_bdf) else"));
+        assert!(
+            cc.contains("let Ok(dump) = ecam::read_config_dump(&parent_entry, parent_bdf) else")
+        );
         let bt = read_anchor(BOOT_SELFTEST);
-        assert_eq!(flat(&bt).matches("let Ok(config_dump) = ecam::read_config_dump(").count(), 2);
+        assert_eq!(
+            flat(&bt)
+                .matches("let Ok(config_dump) = ecam::read_config_dump(")
+                .count(),
+            2
+        );
         let m = read_anchor(MAIN);
-        assert_eq!(m.matches("enumerate_into(mcfg, &mut topology) {").count(), 2,
-            "enumerate callers lost the error-naming match");
+        assert_eq!(
+            m.matches("enumerate_into(mcfg, &mut topology) {").count(),
+            2,
+            "enumerate callers lost the error-naming match"
+        );
         // enumerate propagates — one segment failure aborts the walk.
         let en = fn_body(&e, "pub fn enumerate_into(");
         assert!(
@@ -284,7 +305,8 @@ mod tests {
         let v = read_anchor(VMM);
         let mm = fn_body(&v, "pub fn map_mmio_region(phys: u64, len: u64)");
         assert_eq!(
-            mm.matches("rollback_mmio_installs(first, chunk_start, &batch[..n])").count(),
+            mm.matches("rollback_mmio_installs(first, chunk_start, &batch[..n])")
+                .count(),
             2,
             "a rollback arm lost its whole-install rollback — re-review"
         );
@@ -317,9 +339,9 @@ mod tests {
         assert_eq!(e.matches("map_ecam_page(phys)?").count(), 2);
 
         let v = read_anchor(VMM);
-        assert!(v.contains(
-            "pub fn map_mmio_region(phys: u64, len: u64) -> Result<(), &'static str>"
-        ));
+        assert!(
+            v.contains("pub fn map_mmio_region(phys: u64, len: u64) -> Result<(), &'static str>")
+        );
         assert!(!v.contains("map_mmio_region: TLB shootdown failed\")"));
         let mm = fn_body(&v, "pub fn map_mmio_region(phys: u64, len: u64)");
         assert!(mm.contains("install_err: Option<&'static str> = None"));
@@ -338,7 +360,10 @@ mod tests {
         assert!(fs.contains("shared_kernel_shootdown_targets("));
         let h = fn_body(&t, "pub fn handle_tlb_shootdown_ipi() {");
         assert!(h.contains("mov cr3, {}"));
-        assert!(!h.contains(".lock()"), "shootdown handler took a lock — deadlock surface");
+        assert!(
+            !h.contains(".lock()"),
+            "shootdown handler took a lock — deadlock surface"
+        );
 
         // Both mmio callers refuse-safely.
         let bt = read_anchor(BOOT_SELFTEST);
@@ -354,9 +379,14 @@ mod tests {
     fn abi_unchanged() {
         let m = read_anchor(MANIFEST);
         assert!(!m.contains("mm-rrc"), "manifest gained a review-lane row");
-        assert!(!m.contains("a-mm-rrc"), "manifest gained a corrective-lane row");
-        assert!(!m.contains("map_ecam_page") && !m.contains("map_mmio_region"),
-            "a frozen dispatch body now names a touched helper");
+        assert!(
+            !m.contains("a-mm-rrc"),
+            "manifest gained a corrective-lane row"
+        );
+        assert!(
+            !m.contains("map_ecam_page") && !m.contains("map_mmio_region"),
+            "a frozen dispatch body now names a touched helper"
+        );
     }
 
     /// (viii) Own-lane bookkeeping: report + sidecar present, `pub mod
@@ -366,35 +396,44 @@ mod tests {
     #[test]
     fn own_artifacts_and_reaim_positions() {
         let lib = read_anchor(LIB_RS);
-        assert_eq!(lib.matches("pub mod r_mm_rrc_rev1;").count(), 1,
-            "module declared twice or not at all");
+        assert_eq!(
+            lib.matches("pub mod r_mm_rrc_rev1;").count(),
+            1,
+            "module declared twice or not at all"
+        );
         let last_mod = lib
             .lines()
             .filter(|l| l.starts_with("pub mod "))
             .last()
             .unwrap();
-        assert!(last_mod == "pub mod r_mm_rrc_rev1;" || crate::successor_admits(last_mod), "own module not at lib.rs END"); // /* Re-aim (merge shell-r3) */ /* Re-aim (merge vfscore-rev) */
+        assert!(
+            last_mod == "pub mod r_mm_rrc_rev1;" || crate::successor_admits(last_mod),
+            "own module not at lib.rs END"
+        ); // /* Re-aim (merge shell-r3) */ /* Re-aim (merge vfscore-rev) */
         let t = read_anchor(TRACK_U);
-        let last_row = t
-            .lines()
-            .filter(|l| l.starts_with("| "))
-            .last()
-            .unwrap();
+        let last_row = t.lines().filter(|l| l.starts_with("| ")).last().unwrap();
         // Re-aim (a-mm-rrc-corr): the corrective's own ledger row sits
         // below ours — admit it without dropping this row's check.
         assert!(
-            last_row.starts_with("| mm-rrc-rev-1 |") || last_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ || crate::successor_admits(last_row.trim()) /* Re-aim (merge shell-r3) */ /* Re-aim (a-vfscore-r1-corr) */,
+            last_row.starts_with("| mm-rrc-rev-1 |") || last_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ || crate::successor_admits(last_row.trim()), /* Re-aim (merge shell-r3) */ /* Re-aim (a-vfscore-r1-corr) */
             "ledger row not at END"
         );
         let sc = read_anchor(SIDECAR);
         assert!(sc.contains("test result:"), "sidecar missing gate tail");
         let csc = read_anchor(CORR_SIDECAR);
-        assert!(csc.contains("test result:"), "corrective sidecar missing gate tail");
+        assert!(
+            csc.contains("test result:"),
+            "corrective sidecar missing gate tail"
+        );
         // Prior-lane pins must have been re-aimed to admit us.
         let mr = read_anchor("kernel/tests/r01a-host/src/r_mm_rev1.rs");
-        assert!(mr.contains("pub mod r_mm_rrc_rev1;"),
-            "r_mm_rev1 last-mod pin not re-aimed");
-        assert!(mr.contains("| mm-rrc-rev-1 |"),
-            "r_mm_rev1 last-row pin not re-aimed");
+        assert!(
+            mr.contains("pub mod r_mm_rrc_rev1;"),
+            "r_mm_rev1 last-mod pin not re-aimed"
+        );
+        assert!(
+            mr.contains("| mm-rrc-rev-1 |"),
+            "r_mm_rev1 last-row pin not re-aimed"
+        );
     }
 }

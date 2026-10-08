@@ -126,7 +126,10 @@ mod tests {
             "iftensor_bytes>staged_len-data_off{returnErr(WeightsError::PayloadOverrun);}",
             "data_ptrasusize%align_of::<f32>()!=0",
         ] {
-            assert!(mt.contains(needle), "checked-arithmetic anchor `{needle}` moved");
+            assert!(
+                mt.contains(needle),
+                "checked-arithmetic anchor `{needle}` moved"
+            );
         }
         // The caller probes the loader's always-mapped descriptor —
         // staged_len is a contract field, absent payload → None.
@@ -136,7 +139,10 @@ mod tests {
             "magic!=libveridian::types::LLM_WEIGHTS_INFO_MAGIC||staged_len==0",
             "microtensor::Tensor::from_safetensors_window(",
         ] {
-            assert!(main.contains(needle), "caller extent probe `{needle}` moved");
+            assert!(
+                main.contains(needle),
+                "caller extent probe `{needle}` moved"
+            );
         }
         // The loader maps the info page unconditionally for Llm and
         // stamps {magic, staged_len}; the payload still stages on Some.
@@ -148,7 +154,10 @@ mod tests {
             "*info.add(1)=staged_len;",
             "safetensors_data.map_or(0u64,|s|s.len()asu64)",
         ] {
-            assert!(loader.contains(needle), "loader info-page anchor `{needle}` moved");
+            assert!(
+                loader.contains(needle),
+                "loader info-page anchor `{needle}` moved"
+            );
         }
         let types = flat(&read_anchor(LIBVERIDIAN_TYPES));
         assert!(
@@ -231,8 +240,8 @@ mod tests {
         let per_token = 4usize;
         let mut keys = [0f32; 4 * 4];
         let mut values = [0f32; 4 * 4];
-        let mut ring = RingKvCache::new(shape, &mut keys[..], &mut values[..])
-            .expect("ring construct");
+        let mut ring =
+            RingKvCache::new(shape, &mut keys[..], &mut values[..]).expect("ring construct");
         let mut positions = Vec::new();
         let mut slots = Vec::new();
         for i in 0..7usize {
@@ -241,7 +250,10 @@ mod tests {
             let mut v = [0f32; 4];
             k[0] = i as f32;
             v[0] = i as f32;
-            slots.push(ring.push_full_token(&k[..per_token], &v[..per_token]).expect("push"));
+            slots.push(
+                ring.push_full_token(&k[..per_token], &v[..per_token])
+                    .expect("push"),
+            );
         }
         // pos_head gave every token a unique position — no
         // duplicates post-cap (was: len_tokens froze pos at 4).
@@ -279,12 +291,15 @@ mod tests {
             "self.pos_head=0;",
             "pos_head`",
         ] {
-            assert!(ring.contains(needle), "ring pos_head contract anchor `{needle}` moved");
+            assert!(
+                ring.contains(needle),
+                "ring pos_head contract anchor `{needle}` moved"
+            );
         }
         /* Re-aim (a-kvcache-corr): F-KVCACHE-1-11 made the bump
-           checked — `self.pos_head += 1;` at both arms became one
-           `checked_add` inside `commit_token`, assigned via
-           `self.pos_head = next_pos;`. */
+        checked — `self.pos_head += 1;` at both arms became one
+        `checked_add` inside `commit_token`, assigned via
+        `self.pos_head = next_pos;`. */
         assert_eq!(ring.matches("self.pos_head+=1;").count(), 0);
         assert!(ring.contains("self.pos_head.checked_add(1)"));
         assert_eq!(ring.matches("self.pos_head=next_pos;").count(), 1);
@@ -314,7 +329,10 @@ mod tests {
             "\"[llm_agent]workerdonetimeoutgen=\"",
             "letjob_gen=publish_job_common(",
         ] {
-            assert!(main.contains(needle), "SMP done-generation anchor `{needle}` moved");
+            assert!(
+                main.contains(needle),
+                "SMP done-generation anchor `{needle}` moved"
+            );
         }
         assert!(
             !main.contains("JOB_DONE_BITS"),
@@ -325,7 +343,11 @@ mod tests {
         // into `retire_job_ptrs` (F-LLM-1-15's in-flight fence) —
         // ≥1 store site inside the helper plus ≥2 call sites at the
         // run_smp_* retire blocks carries the same claim.
-        assert!(main.matches("JOB_C_PTR.store(0,Ordering::Relaxed);").count() >= 1);
+        assert!(
+            main.matches("JOB_C_PTR.store(0,Ordering::Relaxed);")
+                .count()
+                >= 1
+        );
         assert!(main.matches("retire_job_ptrs();").count() >= 2);
         assert!(main.contains("a_ptr.is_null()") && main.contains("q_ptr.is_null()"));
         // The refuse arms return None — the job's result is
@@ -355,7 +377,10 @@ mod tests {
             "i32::from(b.signed_nibble(base+7))-zp,",
             "pubzero_point:i8,",
         ] {
-            assert!(mt.contains(needle), "i32-widened dequant anchor `{needle}` moved");
+            assert!(
+                mt.contains(needle),
+                "i32-widened dequant anchor `{needle}` moved"
+            );
         }
         assert!(
             !mt.contains("letq=(b.signed_nibble(idx)-b.zero_point)asf32;")
@@ -397,13 +422,16 @@ mod tests {
         );
         // (e) — the monotonic disjointness arm + its error variant.
         let reader = flat(&read_anchor(READER));
-        assert!(reader.contains("ifinfo.file_offset<prev_end{returnErr(GgufError::TensorDataOverlap);}"));
+        assert!(reader
+            .contains("ifinfo.file_offset<prev_end{returnErr(GgufError::TensorDataOverlap);}"));
         assert!(reader.contains("prev_end=end;"));
         let err = read_anchor(GGUF_ERROR);
         assert!(err.contains("TensorDataOverlap"));
         // (g) — clamped tails carry the can't-know stamp.
         let shared = flat(&read_anchor(TOOLCALL_SHARED));
-        assert!(shared.contains("out[n-MEM_INJECT_TRUNC.len()..n].copy_from_slice(MEM_INJECT_TRUNC);"));
+        assert!(
+            shared.contains("out[n-MEM_INJECT_TRUNC.len()..n].copy_from_slice(MEM_INJECT_TRUNC);")
+        );
         // F-LLM-1-7 — unified even→LOW + the asymmetric smoke byte.
         let mt = flat(&read_anchor(LLM_MT));
         let pos = mt.find("fnsigned_nibble").expect("signed_nibble gone");
@@ -432,18 +460,26 @@ mod tests {
     fn stale_audit_pins_re_aimed() {
         let audit = read_anchor(AUDIT_PINS);
         for fid in [
-            "F-LLM-1-1", "F-LLM-1-2", "F-LLM-1-3", "F-LLM-1-4", "F-LLM-1-5",
-            "F-LLM-1-6", "F-LLM-1-7", "F-LLM-1-8",
+            "F-LLM-1-1",
+            "F-LLM-1-2",
+            "F-LLM-1-3",
+            "F-LLM-1-4",
+            "F-LLM-1-5",
+            "F-LLM-1-6",
+            "F-LLM-1-7",
+            "F-LLM-1-8",
         ] {
             assert!(
-                audit.contains(&format!("Re-aimed (a-llm-corr)"))
-                    && audit.contains(fid),
+                audit.contains(&format!("Re-aimed (a-llm-corr)")) && audit.contains(fid),
                 "r_llm_audit1 missing a re-aim for {fid}"
             );
         }
         // Count the re-aim markers — one per re-aimed block at least.
         let count = audit.matches("a-llm-corr").count();
-        assert!(count >= 9, "expected ≥9 a-llm-corr re-aim markers, got {count}");
+        assert!(
+            count >= 9,
+            "expected ≥9 a-llm-corr re-aim markers, got {count}"
+        );
     }
 
     /// The `| a-llm-corr |` row is at END of `## G-ledger` (after the
@@ -454,16 +490,16 @@ mod tests {
         let ledger = g_ledger();
         let mut rows: Vec<&str> = ledger
             .lines()
-            .filter(|l| l.starts_with("| ") && !l.contains("Step |") )
+            .filter(|l| l.starts_with("| ") && !l.contains("Step |"))
             .collect();
         rows.retain(|l| !l.starts_with("|-"));
         let audit_pos = rows
             .iter()
-            .position(|l| l.starts_with("| audit-llm-1 |") )
+            .position(|l| l.starts_with("| audit-llm-1 |"))
             .expect("the audit-llm-1 ledger row is missing");
         let pos = rows
             .iter()
-            .position(|l| l.starts_with("| a-llm-corr |") )
+            .position(|l| l.starts_with("| a-llm-corr |"))
             .expect("the a-llm-corr ledger row is missing");
         assert!(pos > audit_pos, "a-llm-corr must follow audit-llm-1");
         let row = rows[pos];
@@ -497,7 +533,7 @@ mod tests {
                                                                                                                                                                                                                                                                                                                                 // Re-aim (u31): the eval lane lands at END.
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 || next_row.starts_with("| U31 |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */ || next_row.starts_with("| G27 |") /* Re-aim (g27) */ 
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 // Re-aim (init-r1-corr): the init-r1 corrective lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || next_row.starts_with("| init-r1-corr |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| U34 |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| init-r1-corr |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| U35 |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */ || next_row.starts_with("| G27 |") /* Re-aim (g27) */ ,
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || next_row.starts_with("| init-r1-corr |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| U34 |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| init-r1-corr |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| U35 |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */ || next_row.starts_with("| G27 |"), /* Re-aim (g27) */
                 "an unexpected G-ledger row follows a-llm-corr: {next_row:?}"
             );
         }

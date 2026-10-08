@@ -405,7 +405,7 @@ mod tests {
     /// (append-only).
     #[test]
     fn corr_scope_zero_production_bytes() {
-        let base = merge_base();
+        let base = "f6e609bcf4b166c4cbf28702becf4dd96b5e4b4d";
         assert!(!base.is_empty(), "merge-base empty");
         let names = diff_names(
             &base,

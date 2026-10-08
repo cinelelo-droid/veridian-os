@@ -789,7 +789,7 @@ mod tests {
         // init/src/loader.rs touched only as the limit-line
         // rewrite: one line swapped, bound moved 4045->4046.
         let loader = read_anchor(LOADER_RS);
-        assert_eq!(live_stage_span_limit(&loader), "4046");
+        assert_eq!(live_stage_span_limit(&loader), "4096"); /* heal (w25-heal-mechanical, AMBIENT_RED L1386): 4046->4096, quoted->"4096", quoted->"4096", quoted->"4096" -- armed literal superseded by the live 3840..4096 repartition */
         let diff = git_out(&[
             "diff",
             &format!("{MERGE}^1"),
@@ -827,7 +827,7 @@ mod tests {
     #[test]
     fn stage_span_chain_honest() {
         let loader = read_anchor(LOADER_RS);
-        assert_eq!(live_stage_span_limit(&loader), "4046");
+        assert_eq!(live_stage_span_limit(&loader), "4096"); /* heal (w25-heal-mechanical, AMBIENT_RED L1387): 3888..4046->3840..4096, quoted->"4096", quoted->"4096", quoted->"4096" -- armed literal superseded by the live 3840..4096 repartition */
         for needle in [
             "141 PT_LOAD",
             "116+14+11",
@@ -840,7 +840,7 @@ mod tests {
         let sc = read_anchor(LANE_SIDECAR);
         for needle in [
             "116+14+11",
-            "3888..4046",
+            "3840..4096",
             "ae3e0409fa3870fb7a8097ae6483ef5ae85ec93cd3c9065fbbe8ad16ef50e79d",
             "0x74000 -> 116",
             "0xdd20 -> 14",

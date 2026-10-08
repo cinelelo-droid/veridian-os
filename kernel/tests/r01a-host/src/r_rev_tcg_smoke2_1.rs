@@ -66,7 +66,9 @@ mod tests {
     #[test]
     fn sound_ps_rows_prove_list_pull() {
         let shell = read_anchor(SHELL);
-        let pm_ps = shell.find("fn pm_ps(con: u64) -> bool").expect("pm_ps gone");
+        let pm_ps = shell
+            .find("fn pm_ps(con: u64) -> bool")
+            .expect("pm_ps gone");
         let after = &shell[pm_ps..];
         // Header prints inside pm_ps, before the pull — on the
         // door-serving path only.
@@ -135,7 +137,9 @@ mod tests {
         // The verdict composes `wait pid=` + ` exited code=` inside
         // pm_wait_report — the only ` exited code=` producer on the
         // wire (single atomic write per verdict).
-        let wr = shell.find("fn pm_wait_report(").expect("pm_wait_report gone");
+        let wr = shell
+            .find("fn pm_wait_report(")
+            .expect("pm_wait_report gone");
         let wr_body = &shell[wr..wr + 2600];
         for needle in ["b\"wait pid=\"", "b\" exited code=\"", "SpawnWait::Exited"] {
             assert!(wr_body.contains(needle), "verdict write lost {needle:?}");
@@ -167,7 +171,10 @@ mod tests {
             "probe_run_answered()",
             "probe_bogus_answered()",
         ] {
-            assert!(script.contains(needle), "marker_span machinery lost {needle:?}");
+            assert!(
+                script.contains(needle),
+                "marker_span machinery lost {needle:?}"
+            );
         }
         // Every unanswered leg re-injects inside the retry arm —
         // TCG-slow pm registration resolves as the transient
@@ -218,7 +225,7 @@ mod tests {
         );
         // Completion requires every leg — no partial-pass shape.
         /* Re-aim (tcg-smoke-2-r1): n-TS2-3 conjuncted the bounded
-           census into the ps leg of the completion predicate. */
+        census into the ps leg of the completion predicate. */
         assert!(
             script.contains("probe_ps_rows_answered && probe_ps_census_bounded")
                 && script.contains("probe_run_answered && probe_bogus_answered"),
@@ -242,7 +249,7 @@ mod tests {
     /// `wait pid=` — a mangled/absent ACK still passed whenever any
     /// `wait pid=` landed.
     /* Re-aim (tcg-smoke-2-r1): defect pin re-derived at merged truth —
-       binds the FIXED shape; the ` state=live` fragment must stay. */
+    binds the FIXED shape; the ` state=live` fragment must stay. */
     #[test]
     fn defect_spawn_marker_not_bound_to_ack() {
         let script = read_anchor(SCRIPT);
@@ -262,21 +269,19 @@ mod tests {
     /// `read_anchor`s the committed serial log and asserts the probe
     /// answers live in it, not `anchor_path().is_file()` alone.
     /* Re-aim (tcg-smoke-2-r1): defect pin re-derived at merged truth —
-       binds the FIXED shape; the read_anchor content pin must stay. */
+    binds the FIXED shape; the read_anchor content pin must stay. */
     #[test]
     fn defect_serial_log_content_pinned() {
         let pins = read_anchor(REVIEWED_PINS);
         assert!(
-            pins
-                .lines()
+            pins.lines()
                 .any(|l| l.contains("read_anchor(") && l.contains("serial.log")),
             "m-TS2-2 regression: serial log pinned for existence only"
         );
         // The content pin asserts the answers, not just the read —
         // the run leg's verdict + refusal must be among them.
         assert!(
-            pins.contains("run nosuchprobe: no-such-program")
-                && pins.contains("exited code=7"),
+            pins.contains("run nosuchprobe: no-such-program") && pins.contains("exited code=7"),
             "m-TS2-2: content pin does not assert the probe answers"
         );
     }
@@ -295,7 +300,7 @@ mod tests {
     fn nits_bound_at_current_truth() {
         let script = read_anchor(SCRIPT);
         /* Re-aim (tcg-smoke-2-r1): nit pins re-derived at merged
-           truth — bind the repaired shapes. */
+        truth — bind the repaired shapes. */
         for needle in [
             "probe_run_exit_answered()",
             "spawned bye pid=[0-9]+ state=live[[:space:]]*$",
@@ -307,7 +312,11 @@ mod tests {
             assert!(script.contains(needle), "nit shape drifted: {needle:?}");
         }
         let urt = read_anchor(URT);
-        for needle in ["SPAWN_WAIT_POLLS", "SpawnWait::Running", "SpawnWait::Lapsed"] {
+        for needle in [
+            "SPAWN_WAIT_POLLS",
+            "SpawnWait::Running",
+            "SpawnWait::Lapsed",
+        ] {
             assert!(urt.contains(needle), "userland_rt lost {needle:?}");
         }
         // The committed wire evidence itself (sha256 matches the
@@ -327,7 +336,10 @@ mod tests {
     /// Doc + ledger + END admission per lane convention.
     #[test]
     fn lane_bookkeeping() {
-        assert!(successor_admits("pub mod r_rev_tcg_smoke2_1;"), "MODS missing");
+        assert!(
+            successor_admits("pub mod r_rev_tcg_smoke2_1;"),
+            "MODS missing"
+        );
         assert!(successor_admits("| rev-tcg-smoke-2 |"), "ROWS missing");
         let lib = read_anchor(LIB);
         let last_mod = lib
@@ -351,7 +363,10 @@ mod tests {
             "marker_span",
             "shell_probe_fail",
         ] {
-            assert!(doc.contains(needle), "REV-TCG-SMOKE-2-1.md missing {needle:?}");
+            assert!(
+                doc.contains(needle),
+                "REV-TCG-SMOKE-2-1.md missing {needle:?}"
+            );
         }
         let sc = read_anchor(SIDECAR);
         for needle in ["TIMESTAMP:", "BASE:", "BRANCH:", "VERDICT:", "GATES:"] {

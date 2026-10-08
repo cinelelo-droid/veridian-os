@@ -68,14 +68,23 @@ mod tests {
             assert!(md.contains(surf), "missing surface {surf}");
         }
         for fid in [
-            "#### F-VMM-1-1", "#### F-VMM-1-2", "#### F-VMM-1-3",
-            "#### F-VMM-1-4", "#### F-VMM-1-5", "#### F-VMM-1-6",
-            "#### F-VMM-1-7", "#### F-VMM-1-8",
+            "#### F-VMM-1-1",
+            "#### F-VMM-1-2",
+            "#### F-VMM-1-3",
+            "#### F-VMM-1-4",
+            "#### F-VMM-1-5",
+            "#### F-VMM-1-6",
+            "#### F-VMM-1-7",
+            "#### F-VMM-1-8",
         ] {
             assert!(md.contains(fid), "missing finding {fid}");
         }
         for note in [
-            "A-VMM-1-1", "A-VMM-1-2", "A-VMM-1-3", "A-VMM-1-4", "A-VMM-1-5",
+            "A-VMM-1-1",
+            "A-VMM-1-2",
+            "A-VMM-1-3",
+            "A-VMM-1-4",
+            "A-VMM-1-5",
         ] {
             assert!(md.contains(note), "missing note {note}");
         }
@@ -85,16 +94,20 @@ mod tests {
     fn findings_carry_all_fields() {
         let md = read_anchor(REPORT_MD);
         for fid in [
-            "F-VMM-1-1", "F-VMM-1-2", "F-VMM-1-3", "F-VMM-1-4",
-            "F-VMM-1-5", "F-VMM-1-6", "F-VMM-1-7", "F-VMM-1-8",
+            "F-VMM-1-1",
+            "F-VMM-1-2",
+            "F-VMM-1-3",
+            "F-VMM-1-4",
+            "F-VMM-1-5",
+            "F-VMM-1-6",
+            "F-VMM-1-7",
+            "F-VMM-1-8",
         ] {
             let start = md
                 .find(&format!("#### {fid}"))
                 .unwrap_or_else(|| panic!("{fid} missing"));
             let rest = &md[start..];
-            let end = rest
-                .find("\n#### F-")
-                .unwrap_or(rest.len());
+            let end = rest.find("\n#### F-").unwrap_or(rest.len());
             let block = &rest[..end];
             for field in [
                 "**surface:**",
@@ -141,11 +154,10 @@ mod tests {
         // gpa bound.
         assert!(svm.contains("if*pte&NPT_PRESENT!=0{returnErr(NptError::BadMapping);}"));
         assert!(svm.contains("*pte=hpa.as_u64()|bits;"));
-        assert!(svm.contains("ifgpa>=crate::vm::GUEST_PHYS_LIMIT{returnErr(NptError::AddressOverflow);}"));
+        assert!(svm
+            .contains("ifgpa>=crate::vm::GUEST_PHYS_LIMIT{returnErr(NptError::AddressOverflow);}"));
         // map_ps_leaf's live-slot refusals + the leaf-extent bound.
-        assert!(svm.contains(
-            "ifpdpte&NPT_PRESENT!=0{returnErr(NptError::BadMapping);}"
-        ));
+        assert!(svm.contains("ifpdpte&NPT_PRESENT!=0{returnErr(NptError::BadMapping);}"));
         assert!(svm.contains("pdpt_table[pdpt_i]=hpa.as_u64()|bits|NPT_PS;"));
         assert!(svm.contains("pd_table[pd_i]=hpa.as_u64()|bits|NPT_PS;"));
         assert!(svm.contains("map_or(true,|end|end>crate::vm::GUEST_PHYS_LIMIT)"));
@@ -195,7 +207,9 @@ mod tests {
             "if*pte&(EPT_READ|EPT_WRITE|EPT_EXEC)!=0{returnErr(VmxError::BadEptMapping);}"
         ));
         assert!(vmx.contains("*pte=hpa.as_u64()|bits|memory_type;"));
-        assert!(vmx.contains("ifgpa>=crate::vm::GUEST_PHYS_LIMIT{returnErr(VmxError::GuestMemoryOutOfRange);}"));
+        assert!(vmx.contains(
+            "ifgpa>=crate::vm::GUEST_PHYS_LIMIT{returnErr(VmxError::GuestMemoryOutOfRange);}"
+        ));
         assert!(vmx.contains("map_or(true,|end|end>crate::vm::GUEST_PHYS_LIMIT)"));
         assert!(vmx.contains("pdpt_table[pdpt_i]=hpa.as_u64()|bits|memory_type|EPT_PS;"));
         assert!(vmx.contains("pd_table[pd_i]=hpa.as_u64()|bits|memory_type|EPT_PS;"));
@@ -255,7 +269,8 @@ mod tests {
         // Writer census: exactly ONE `pending_vector = Some` site in
         // the whole crate — the door's, now behind every latch.
         assert_eq!(
-            vm.matches("irq_injection.pending_vector=Some(vector);").count(),
+            vm.matches("irq_injection.pending_vector=Some(vector);")
+                .count(),
             1,
             "a second pending_vector writer appeared"
         );
@@ -271,14 +286,11 @@ mod tests {
         let sp = flat(&read_anchor(SPACE_RS));
         assert!(sp.contains("fnvm_inject_interrupt"));
         // Latch acquisition: per-slot `&*latch_ptr` + `.lock()`.
-        assert!(sp.contains(
-            "letlatch_ptr=unsafe{core::ptr::addr_of!((*vcpu_ptr).latch)};"
-        ));
+        assert!(sp.contains("letlatch_ptr=unsafe{core::ptr::addr_of!((*vcpu_ptr).latch)};"));
         assert!(sp.contains("letlatch=unsafe{&*latch_ptr}.lock();"));
         // The held set: a Vec of (ptr, guard) pairs, dying skipped.
         assert!(sp.contains("spin::MutexGuard<'_,vm::VcpuLatch>"));
-        assert!(sp.contains("if!latch.dying{"
-        ));
+        assert!(sp.contains("if!latch.dying{"));
         assert!(sp.contains("latched.push((vcpu_ptr,latch))"));
         // Per-vcpu writes run under the held guards.
         assert!(sp.contains("for(vcpu_ptr,_latch)inlatched.iter_mut(){"));
@@ -332,11 +344,8 @@ mod tests {
         // usize first, typed refusal ≥64, then the cast.
         assert!(!md.contains("letcpu=crate::mm::tlb::current_cpu_index()asu8;"));
         assert!(md.contains("letcpu_index=crate::mm::tlb::current_cpu_index();"));
-        assert!(md.contains("ifcpu_index>=64{"
-        ));
-        assert!(md.contains(
-            "\"vcpurun:cpuindexexceedsthe64-bitcpumask\""
-        ));
+        assert!(md.contains("ifcpu_index>=64{"));
+        assert!(md.contains("\"vcpurun:cpuindexexceedsthe64-bitcpumask\""));
         assert!(md.contains("letcpu=cpu_indexasu8;"));
         let vm = flat(&read_anchor(VM_RS));
         assert!(vm.contains("vm.run_cpu_mask.fetch_or(1u64<<cpu,Ordering::Release);"));
@@ -348,12 +357,13 @@ mod tests {
         assert!(vm.contains("(*vcpu).resident_cpu.store(cpu,Ordering::Release)"));
         // detach's quarantine compare is usize-wide, never truncated.
         assert!(vm.contains("letcurrent_cpu=crate::mm::tlb::current_cpu_index();"));
-        assert!(vm.contains("iflast_cpuasusize!=current_cpu{"
-        ));
+        assert!(vm.contains("iflast_cpuasusize!=current_cpu{"));
         // The index source is a raw APIC id without the topology feature.
         let tlb = flat(&read_anchor(TLB_RS));
-        assert!(tlb.contains("fnpub(crate)fncurrent_cpu_index()->usize{current_apic_id()asusize}")
-            || tlb.contains("current_apic_id()asusize"));
+        assert!(
+            tlb.contains("fnpub(crate)fncurrent_cpu_index()->usize{current_apic_id()asusize}")
+                || tlb.contains("current_apic_id()asusize")
+        );
     }
 
     // ── F-VMM-1-5: pause semantics diverge per backend ────────────────
@@ -378,9 +388,8 @@ mod tests {
         assert!(vm.contains("returnOk(VmExit::Pause);"));
         // The SVM fold: pause consumed at entry + Pause on HLT.
         assert!(vm.contains("letpause_consumed=unsafe{(*vcpu).pause_pending};"));
-        assert!(vm.contains(
-            "ifraw_exitcode==VM_SVM_EXIT_HLT&&pause_consumed{returnOk(VmExit::Pause);}"
-        ));
+        assert!(vm
+            .contains("ifraw_exitcode==VM_SVM_EXIT_HLT&&pause_consumed{returnOk(VmExit::Pause);}"));
     }
 
     // ── F-VMM-1-6: ASID pool monotone, never recycled ─────────────────
@@ -388,9 +397,7 @@ mod tests {
     #[test]
     fn f_vmm_1_6_asid_allocation_never_hands_back() {
         let vm = flat(&read_anchor(VM_RS));
-        assert!(vm.contains(
-            "if*next_asid>=caps.asid_count{returnErr(VmmError::VcpuTableFull);}"
-        ));
+        assert!(vm.contains("if*next_asid>=caps.asid_count{returnErr(VmmError::VcpuTableFull);}"));
         assert!(vm.contains("*next_asid+=1;"));
         assert!(vm.contains("letasid=*next_asid;"));
     }
@@ -424,16 +431,12 @@ mod tests {
     #[test]
     fn f_vmm_1_8_table_mut_direct_map_deref() {
         let svm = flat(&read_anchor(SVM_RS));
-        assert!(svm.contains(
-            "unsafefnnpt_table_mut(phys:PhysAddr)->&'staticmut[u64;512]"
-        ));
+        assert!(svm.contains("unsafefnnpt_table_mut(phys:PhysAddr)->&'staticmut[u64;512]"));
         assert!(svm.contains(".checked_add(DIRECT_MAP_OFFSET)"));
         // SAFETY comment sits directly above the deref.
         assert!(svm.contains("SAFETY:`phys`mustnameapage-aligned,PMM-ownedNPTframe"));
         let vmx = flat(&read_anchor(VMX_RS));
-        assert!(vmx.contains(
-            "unsafefntable_mut(phys:PhysAddr)->&'staticmut[u64;512]"
-        ));
+        assert!(vmx.contains("unsafefntable_mut(phys:PhysAddr)->&'staticmut[u64;512]"));
         assert!(vmx.contains("SAFETY:`phys`mustnameapage-aligned,PMM-ownedEPTframe"));
         // Intercept words: read-modify-write against owned-bits consts.
         let svm2 = flat(&read_anchor(SVM_RS));
@@ -442,7 +445,8 @@ mod tests {
         assert!(svm2.contains("letmisc1=self.read_u64(VMCB_CONTROL_INTERCEPT_MISC1)?;"));
         assert!(svm2.contains("letmisc1=self.read_u32(VMCB_CONTROL_INTERCEPT_MISC1)?;")); // Re-aim (corr-ext-smp-pins): misc2->misc1 (svm.rs:1108)
         assert!(svm2.contains("(misc1&!BASIC_MISC1_INTERCEPTS)|BASIC_MISC1_INTERCEPTS"));
-        assert!(svm2.contains("(misc1&!INTR_MISC1_INTERCEPTS)|INTR_MISC1_INTERCEPTS")); // Re-aim (corr-ext-smp-pins): INTR r-m-w now on misc1 vs INTR_MISC1_INTERCEPTS (svm.rs:1111)
+        assert!(svm2.contains("(misc1&!INTR_MISC1_INTERCEPTS)|INTR_MISC1_INTERCEPTS"));
+        // Re-aim (corr-ext-smp-pins): INTR r-m-w now on misc1 vs INTR_MISC1_INTERCEPTS (svm.rs:1111)
     }
 
     // ── conformant anchors ────────────────────────────────────────────
@@ -451,11 +455,19 @@ mod tests {
     fn conformant_door_census_14_doors_and_checked_decoders() {
         let abi = flat(&read_anchor(SYSCALL_ABI_RS));
         for needle in [
-            "SYS_VM_CREATE", "SYS_VCPU_CREATE", "SYS_VCPU_RUN",
-            "SYS_VCPU_PAUSE", "SYS_GMEM_MAP", "SYS_GMEM_UNMAP",
-            "SYS_VM_INJECT_INTERRUPT", "SYS_VM_SET_MSR_INTERCEPT",
-            "SYS_VM_SET_IO_INTERCEPT", "SYS_VM_DERIVE_GMEM",
-            "SYS_VCPU_REGS", "SYS_GMEM_MAP_RANGE", "SYS_GMEM_MAP_IOMEM",
+            "SYS_VM_CREATE",
+            "SYS_VCPU_CREATE",
+            "SYS_VCPU_RUN",
+            "SYS_VCPU_PAUSE",
+            "SYS_GMEM_MAP",
+            "SYS_GMEM_UNMAP",
+            "SYS_VM_INJECT_INTERRUPT",
+            "SYS_VM_SET_MSR_INTERCEPT",
+            "SYS_VM_SET_IO_INTERCEPT",
+            "SYS_VM_DERIVE_GMEM",
+            "SYS_VCPU_REGS",
+            "SYS_GMEM_MAP_RANGE",
+            "SYS_GMEM_MAP_IOMEM",
             "SYS_VCPU_KICK",
         ] {
             assert!(abi.contains(needle), "door const {needle} missing");
@@ -517,7 +529,8 @@ mod tests {
         for later in tracker[row_end..].lines() {
             let t = later.trim_start();
             if t.starts_with('|') && t.contains('|') && t.len() > 2 {
-                assert!( t.starts_with("| mm-rev-1 |") || t.starts_with("| a-mm-rev-corr |") || t.starts_with("| mm-rrc-rev-1 |") || t.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (mm-rrc-rev-1) */ || t.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (mm-rev-1) */ || crate::successor_admits(t.trim()) /* Re-aim (merge shell-r3) */ ||
+                assert!(
+                    t.starts_with("| mm-rev-1 |") || t.starts_with("| a-mm-rev-corr |") || t.starts_with("| mm-rrc-rev-1 |") || t.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (mm-rrc-rev-1) */ || t.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (mm-rev-1) */ || crate::successor_admits(t.trim()) /* Re-aim (merge shell-r3) */ ||
                     // Re-aim (llm-rev-1): the `| llm-` family lands at END.
                     // Re-aim (shared-rev-1): the review lane's `| shared-rev-1 |`
                     // row lands at END — admitted here.
@@ -620,15 +633,24 @@ mod tests {
                 || t.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || t.starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row lands at END */ || t.starts_with("| wave-4-rev |") || t.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */
             || t.starts_with("| G24 |") || t.starts_with("| wave-4-rev |") || t.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (g22-r2-corr) // Re-aim (u36) */
                 || t.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || t.starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row lands at END */ || t.starts_with("| wave-4-rev |") || t.starts_with("| U37 |") /* Re-aim (u37) */ /* Re-aim (wave4-rev) */
-            || t.starts_with("| G24 |") || t.starts_with("| wave-4-rev |") || t.starts_with("| U37 |") || t.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (merge class-rev-1) */  /* Re-aim (g22-r2-corr) // Re-aim (u36) */  || t.starts_with("| G27 |") /* Re-aim (g27) */ || t.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ || crate::successor_admits(t.trim()) /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (a-class-rrc-rev-c-corr) */ /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (class-rrc-rev-1) */ /* Re-aim (merge class-rrc) */ || t.starts_with("| w7-linux-guest-init |") || t.starts_with("| rev-w7-linux-guest-init |") || t.starts_with("| corr-w7-linux-guest-init |") || t.starts_with("| w8-dma-bind-widen |") || t.starts_with("| rev-w8-dma-bind-widen |") || t.starts_with("| corr-w8-dma-bind-widen |") || t.starts_with("| ipc-fase0 |") || t.starts_with("| rev-ipc-fase0 |") || t.starts_with("| corr-ipc-fase0 |") /* Re-aim (merge-corr-w8-dma-bind-widen): merged lane rows admitted */,
+            || t.starts_with("| G24 |") || t.starts_with("| wave-4-rev |") || t.starts_with("| U37 |") || t.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (merge class-rev-1) */  /* Re-aim (g22-r2-corr) // Re-aim (u36) */  || t.starts_with("| G27 |") /* Re-aim (g27) */ || t.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ || crate::successor_admits(t.trim()) /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (a-class-rrc-rev-c-corr) */ /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (class-rrc-rev-1) */ /* Re-aim (merge class-rrc) */ || t.starts_with("| w7-linux-guest-init |") || t.starts_with("| rev-w7-linux-guest-init |") || t.starts_with("| corr-w7-linux-guest-init |") || t.starts_with("| w8-dma-bind-widen |") || t.starts_with("| rev-w8-dma-bind-widen |") || t.starts_with("| corr-w8-dma-bind-widen |") || t.starts_with("| ipc-fase0 |") || t.starts_with("| rev-ipc-fase0 |") || t.starts_with("| corr-ipc-fase0 |"), /* Re-aim (merge-corr-w8-dma-bind-widen): merged lane rows admitted */
                     "ledger row after audit-vmm-1 not whitelisted: {t}"
-    );
+                );
             }
         }
         let sidecar = read_anchor(SIDECAR);
         for field in [
-            "TIMESTAMP", "RUNNER", "BASE", "BRANCH", "COMMITS", "SCOPE",
-            "METHOD", "PINS", "GATES", "VERDICT", "HOLD DISCHARGE",
+            "TIMESTAMP",
+            "RUNNER",
+            "BASE",
+            "BRANCH",
+            "COMMITS",
+            "SCOPE",
+            "METHOD",
+            "PINS",
+            "GATES",
+            "VERDICT",
+            "HOLD DISCHARGE",
             "audit/vmm-1",
         ] {
             assert!(sidecar.contains(field), "sidecar missing {field}");
@@ -644,9 +666,7 @@ mod tests {
             .find("findings-filed")
             .expect("README tally line missing");
         let tail = &readme[idx..];
-        let num_start = tail
-            .find(char::is_numeric)
-            .expect("tally count missing");
+        let num_start = tail.find(char::is_numeric).expect("tally count missing");
         let num_end = tail[num_start..]
             .find(|c: char| !c.is_numeric())
             .map(|i| num_start + i)
@@ -656,10 +676,7 @@ mod tests {
         // Row | 18 | must name this report.
         assert!(readme.contains("| 18 |"), "README row 18 missing");
         let row_pos = readme.find("| 18 |").unwrap();
-        let row_end = readme[row_pos..]
-            .find('\n')
-            .map(|i| row_pos + i)
-            .unwrap();
+        let row_end = readme[row_pos..].find('\n').map(|i| row_pos + i).unwrap();
         let row = &readme[row_pos..row_end];
         assert!(row.contains("AUDIT-REPORT-VMM-1.md"));
     }

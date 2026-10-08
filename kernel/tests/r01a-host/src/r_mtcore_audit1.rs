@@ -85,9 +85,13 @@ mod tests {
 
     /// Slice `src` between two verbatim markers (inclusive of neither).
     fn between<'a>(src: &'a str, from: &str, to: &str) -> &'a str {
-        let start = src.find(from).unwrap_or_else(|| panic!("marker `{from}` missing"));
+        let start = src
+            .find(from)
+            .unwrap_or_else(|| panic!("marker `{from}` missing"));
         let rest = &src[start + from.len()..];
-        let end = rest.find(to).unwrap_or_else(|| panic!("marker `{to}` missing"));
+        let end = rest
+            .find(to)
+            .unwrap_or_else(|| panic!("marker `{to}` missing"));
         &rest[..end]
     }
 
@@ -140,7 +144,7 @@ mod tests {
             .find(|l| l.trim_start().starts_with('|'))
             .expect("no ledger row");
         assert!(
-            last.starts_with("| audit-mtcore-1 |") || crate::successor_admits(last) /* Re-aim (a-vfscore-r1-corr) */,
+            last.starts_with("| audit-mtcore-1 |") || crate::successor_admits(last), /* Re-aim (a-vfscore-r1-corr) */
             "last U-ledger row is `{last}` — expected `| audit-mtcore-1 |`"
         );
         // a-conf-corr/F-CONF-1-7: the lane's own row is looked up wherever
@@ -185,7 +189,7 @@ mod tests {
             .find(|l| l.trim_start().starts_with("pub mod "))
             .expect("no pub mod in lib.rs");
         assert!(
-            last.trim() == "pub mod r_mtcore_audit1;" || crate::successor_admits(last.trim()) /* Re-aim (a-vfscore-r1-corr) */,
+            last.trim() == "pub mod r_mtcore_audit1;" || crate::successor_admits(last.trim()), /* Re-aim (a-vfscore-r1-corr) */
             "last lib.rs decl is `{last}` — expected `pub mod r_mtcore_audit1;`"
         );
     }
@@ -253,7 +257,10 @@ mod tests {
             "ifpacked_w.len()!=expected_w",
             "ifc.len()!=expected_c",
         ] {
-            assert!(scalar.contains(needle), "scalar validator drifted: `{needle}`");
+            assert!(
+                scalar.contains(needle),
+                "scalar validator drifted: `{needle}`"
+            );
         }
 
         let groups = flat(&read_anchor(GROUPS));
@@ -262,7 +269,10 @@ mod tests {
             "returnErr(MicroTensorError::InvalidGroupSize",
             "k/group_size+usize::from(k%group_size!=0)",
         ] {
-            assert!(groups.contains(needle), "groups_per_row drifted: `{needle}`");
+            assert!(
+                groups.contains(needle),
+                "groups_per_row drifted: `{needle}`"
+            );
         }
 
         // AVX2 re-gate: the runtime check is inside the entry body, so a
@@ -285,7 +295,10 @@ mod tests {
             "letxcr0=unsafe{_xgetbv(0)};",
             "self.x86_xsave&&self.x86_osxsave",
         ] {
-            assert!(x86.contains(needle), "x86 detect sequence drifted: `{needle}`");
+            assert!(
+                x86.contains(needle),
+                "x86 detect sequence drifted: `{needle}`"
+            );
         }
     }
 
@@ -314,7 +327,10 @@ mod tests {
             "letbyte=*packed.get(index/2).ok_or(MicroTensorError::InvalidIndex{",
             "packed.get_mut(index/2).ok_or(MicroTensorError::InvalidIndex{",
         ] {
-            assert!(int4.contains(needle), "F-1 checked-access anchor gone: `{needle}`");
+            assert!(
+                int4.contains(needle),
+                "F-1 checked-access anchor gone: `{needle}`"
+            );
         }
         // The unbreakable-surface claim the panic channel contradicted —
         // it is now actually true.
@@ -324,12 +340,18 @@ mod tests {
             "contract §2 unbreakable-surface anchor drifted"
         );
         // No assert!/raw-index panic channel remains in production code.
-        let prod = int4.split("#[cfg(test)]").next().expect("int4 test module gone");
+        let prod = int4
+            .split("#[cfg(test)]")
+            .next()
+            .expect("int4 test module gone");
         assert!(
             !prod.contains("assert!("),
             "F-1 reopened: assert! returned to the int4 input path"
         );
-        for needle in ["letbyte=packed[index/2];", "letbyte=&mutpacked[byte_index];"] {
+        for needle in [
+            "letbyte=packed[index/2];",
+            "letbyte=&mutpacked[byte_index];",
+        ] {
             assert!(
                 !prod.contains(needle),
                 "F-1 reopened: raw indexing back at `{needle}`"
@@ -393,10 +415,16 @@ mod tests {
             "acc_lane.saturating_add(lane)",
             "result=result.saturating_add((x_u8[i]asi32)*(w_i8[i]asi32));",
         ] {
-            assert!(avx512.contains(needle), "F-3 closure anchor gone: `{needle}`");
+            assert!(
+                avx512.contains(needle),
+                "F-3 closure anchor gone: `{needle}`"
+            );
         }
         // The wrapping reduce + non-saturating tail are gone.
-        for needle in ["_mm512_reduce_add_epi32(acc)", "result+=(x_u8[i]asi32)*(w_i8[i]asi32);"] {
+        for needle in [
+            "_mm512_reduce_add_epi32(acc)",
+            "result+=(x_u8[i]asi32)*(w_i8[i]asi32);",
+        ] {
             assert!(
                 !avx512.contains(needle),
                 "F-3 reopened: mixed regime back at `{needle}`"
@@ -433,7 +461,10 @@ mod tests {
             "Ordering::Acquire",
             "crate::backends::x86::detect_x86_runtime_features()",
         ] {
-            assert!(dispatch.contains(needle), "F-4 cache anchor gone: `{needle}`");
+            assert!(
+                dispatch.contains(needle),
+                "F-4 cache anchor gone: `{needle}`"
+            );
         }
         // Contract §9.3 now names the real mechanism honestly.
         let contract = flat(&read_anchor(CONTRACT));
@@ -444,7 +475,10 @@ mod tests {
             "AtomicU64",
             "noper-callprobinginRing3",
         ] {
-            assert!(contract.contains(needle), "F-4 contract anchor gone: `{needle}`");
+            assert!(
+                contract.contains(needle),
+                "F-4 contract anchor gone: `{needle}`"
+            );
         }
     }
 
@@ -464,7 +498,10 @@ mod tests {
             "acc_vec=_mm256_fmadd_ps(x_vec,w_vec,acc_vec);",
             "horizontal_sum_f32x8(acc_vec)",
         ] {
-            assert!(avx2.contains(needle), "F-5 AVX2 lane-sum anchor gone: `{needle}`");
+            assert!(
+                avx2.contains(needle),
+                "F-5 AVX2 lane-sum anchor gone: `{needle}`"
+            );
         }
         let scalar = flat(&read_anchor(SCALAR));
         assert!(
@@ -493,7 +530,10 @@ mod tests {
     #[test]
     fn f6_i4_range_gate_debug_only() {
         let int4 = flat(&read_anchor(INT4));
-        let prod = int4.split("#[cfg(test)]").next().expect("int4 test module gone");
+        let prod = int4
+            .split("#[cfg(test)]")
+            .next()
+            .expect("int4 test module gone");
         for needle in [
             "pubfnencode_i4(value:i8)->MicroTensorResult<u8>{",
             "if!(INT4_MIN..=INT4_MAX).contains(&value){returnErr(MicroTensorError::InvalidValue{",
@@ -591,12 +631,23 @@ mod tests {
         // Re-aimed (a-mtcore-corr): resolved — the phantom API surface
         // is gone from the README; the pins now forbid its return.
         let readme = flat(&read_anchor(README));
-        for needle in ["TensorView", "TensorMut", "QuantizedInt4", "matmul_f32,", "matmul_int4"] {
-            assert!(!readme.contains(needle), "F-9 reopened: README phantom `{needle}` back");
+        for needle in [
+            "TensorView",
+            "TensorMut",
+            "QuantizedInt4",
+            "matmul_f32,",
+            "matmul_int4",
+        ] {
+            assert!(
+                !readme.contains(needle),
+                "F-9 reopened: README phantom `{needle}` back"
+            );
         }
         let lib = flat(&read_anchor(MTC_LIB));
         assert!(
-            !lib.contains("TensorView") && !lib.contains("matmul_f32,") && !lib.contains("matmul_int4"),
+            !lib.contains("TensorView")
+                && !lib.contains("matmul_f32,")
+                && !lib.contains("matmul_int4"),
             "F-9 closed? the phantom API was actually implemented"
         );
         let manifest = flat(&read_anchor(MANIFEST));
@@ -610,7 +661,11 @@ mod tests {
         );
         // Auto's selection set has no 512 arm.
         let dispatch = flat(&read_anchor(DISPATCH));
-        let auto_arm = between(&dispatch, "DispatchPolicy::Auto=>{", "DispatchPolicy::PortableTiled=>");
+        let auto_arm = between(
+            &dispatch,
+            "DispatchPolicy::Auto=>{",
+            "DispatchPolicy::PortableTiled=>",
+        );
         assert!(
             !auto_arm.contains("AVX512"),
             "F-9 closed? Auto gained an AVX-512 selection"
@@ -639,11 +694,16 @@ mod tests {
             "alloc=[]",
             "default=[\"portable\",\"int4\",\"cache-tiling\"]",
         ] {
-            assert!(cargo.contains(needle), "F-10 feature anchor gone: `{needle}`");
+            assert!(
+                cargo.contains(needle),
+                "F-10 feature anchor gone: `{needle}`"
+            );
         }
         // Zero cfg-gates on the three decorative features crate-wide.
         let mut gated = 0usize;
-        for path in [MTC_LIB, DISPATCH, SCALAR, TILED, GROUPS, INT4, VNNI, X86, AVX2, AVX512, SMOKE] {
+        for path in [
+            MTC_LIB, DISPATCH, SCALAR, TILED, GROUPS, INT4, VNNI, X86, AVX2, AVX512, SMOKE,
+        ] {
             gated += count(&read_anchor(path), "feature = \"portable\"");
             gated += count(&read_anchor(path), "feature = \"int4\"");
             gated += count(&read_anchor(path), "feature = \"cache-tiling\"");
@@ -673,7 +733,10 @@ mod tests {
             "quantize_row_symmetric_i4(",
             "packed_len(",
         ] {
-            assert!(stub.contains(needle), "caller census anchor gone: `{needle}`");
+            assert!(
+                stub.contains(needle),
+                "caller census anchor gone: `{needle}`"
+            );
         }
         let gguf = read_anchor("assist_engine/decode/src/gguf_model.rs");
         assert!(

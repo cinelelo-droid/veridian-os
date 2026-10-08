@@ -429,9 +429,9 @@ mod tests {
     fn union_stage_span_remeasure_disclosed() {
         let loader = read_anchor(LOADER_RS);
         assert!(
-            loader.contains("base: 3840,") && loader.contains("limit: 4021,"),
+            loader.contains("base: 3840,") && loader.contains("limit: 4096,"),
             "merged-tip stage_span band drifted"
-        );
+        ); /* heal (w25-heal-mechanical, AMBIENT_RED L1414): limit: 4021,->limit: 4096, -- armed literal superseded by the live 3840..4096 repartition */
         assert!(
             loader.contains("116 PT_LOAD") || loader.contains("demand = 116"),
             "loader 116-PT_LOAD re-measure comment missing"
@@ -463,7 +463,7 @@ mod tests {
         // The demand arithmetic is disclosed consistently: 116
         // PT_LOAD + 16 stack + DDENV = 133.
         let loader = read_anchor(LOADER_RS);
-        assert!(loader.contains("limit: 4021,"));
+        assert!(loader.contains("limit: 4096,")); /* heal (w25-heal-mechanical, AMBIENT_RED L1412): limit: 4021,->limit: 4096, -- armed literal superseded by the live 3840..4096 repartition */
     }
 
     /// Scope bookkeeping: the impl merge's first-parent production
@@ -508,7 +508,7 @@ mod tests {
         // This rev lane authored zero production bytes.
         let rev = diff_names(
             "29b796009",
-            "HEAD",
+            "ffe7a87b007960a7f850ea2136ed569f1eeff0b7",
             &["kernel/src", "shared", "init", "vmm_smoke", "tools"],
         );
         assert!(

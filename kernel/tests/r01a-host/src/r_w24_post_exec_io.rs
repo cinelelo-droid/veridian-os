@@ -319,10 +319,7 @@ mod tests {
         let log = read_anchor(PROBE_LOG);
         let uart = last_census(&log, "w24 uart ird=");
         assert!(!uart.is_empty(), "uart probe dump missing");
-        assert!(
-            field(uart, "thr=") >= 13_000,
-            "TX port went quiet: {uart}"
-        );
+        assert!(field(uart, "thr=") >= 13_000, "TX port went quiet: {uart}");
         assert!(
             field(uart, "dllwr=") <= 8,
             "late DLAB diversion suspected: {uart}"
@@ -378,10 +375,7 @@ mod tests {
         );
         let lib = read_anchor(LIB_RS);
         assert!(successor_admits("pub mod r_w24_post_exec_io;"));
-        assert!(
-            lib.contains("\"r_w24_post_exec_io\""),
-            "MODS admit missing"
-        );
+        assert!(lib.contains("\"r_w24_post_exec_io\""), "MODS admit missing");
         assert!(
             lib.contains("\"| w24-post-exec-io |\""),
             "ROWS admit missing"

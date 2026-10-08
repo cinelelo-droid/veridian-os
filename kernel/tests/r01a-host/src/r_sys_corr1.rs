@@ -67,12 +67,14 @@ mod tests {
         );
         assert_eq!(
             body.matches("returnSYS_ERR_IPC_COPYOUT;").count(),
-            8, /* Re-aim (merge-w13-guest-oom union): 4 -> 8 -- ipc-fase4 typed copyout/consume legs unioned at merged tip */ /* Re-aim (merge-corr-ipc-fase3): fase-3 consolidated the reply_recv arms — verbatim plan_leg delivery */
+            8, /* Re-aim (merge-w13-guest-oom union): 4 -> 8 -- ipc-fase4 typed copyout/consume legs unioned at merged tip */
+            /* Re-aim (merge-corr-ipc-fase3): fase-3 consolidated the reply_recv arms — verbatim plan_leg delivery */
             "a consume leg lost its typed copyout propagation"
         );
         assert_eq!(
             sys.matches("returnSYS_ERR_IPC_COPYOUT;").count(),
-            13, /* Re-aim (merge-w13-guest-oom union): 7 -> 13 -- ipc-fase4 typed copyout/consume legs unioned at merged tip */ /* Re-aim (merge-corr-ipc-fase3): fase-3 verbatim reply envelope + plan_leg consolidation */
+            13, /* Re-aim (merge-w13-guest-oom union): 7 -> 13 -- ipc-fase4 typed copyout/consume legs unioned at merged tip */
+            /* Re-aim (merge-corr-ipc-fase3): fase-3 verbatim reply envelope + plan_leg consolidation */
             "the typed copyout propagation census drifted (2 RECV + 6 consume)"
         );
     }
@@ -133,7 +135,7 @@ mod tests {
         // seven door-arg decodes pinned above. The bare `as u32`
         // truncation no longer survives.
         assert!(!sys.contains("CapRights::from_bits(frame.r10asu32)"));
-// Re-aim (a-fp-corr): F-FP-1-3's fix — the MINT rights decode
+        // Re-aim (a-fp-corr): F-FP-1-3's fix — the MINT rights decode
         assert!(sys.contains("u32::try_from(frame.r10)"));
         assert!(sys.contains("CapRights::from_bits(bits)"));
         // Checked decodes on the seven doors + RETYPE.
@@ -177,8 +179,10 @@ mod tests {
         assert!(sched.contains("entry.tcb.allowed_io_ranges.iter().flatten()"));
         assert!(!sched.contains("ifstart<=end&&end>0"));
         let space = flat(&read_anchor(SPACE));
-        assert!(space.contains("letmutranges=[None;crate::sched::tcb::MAX_IO_RANGES];" /* Re-aim (a-class-corr) */));
-// Re-aim (a-class-corr)
+        assert!(space.contains(
+            "letmutranges=[None;crate::sched::tcb::MAX_IO_RANGES];" /* Re-aim (a-class-corr) */
+        ));
+        // Re-aim (a-class-corr)
 
         // Functional: a port-0-only grant (object_ref 0 → start=0,
         // end=0) records as Some((0, 0)) — the (0,0) shape that used
@@ -196,11 +200,7 @@ mod tests {
             )
             .expect("root self cap");
         space
-            .test_insert_cap(
-                root,
-                1,
-                Capability::new(CapType::IoPort, CapRights::ALL, 0),
-            )
+            .test_insert_cap(root, 1, Capability::new(CapType::IoPort, CapRights::ALL, 0))
             .expect("port-0-only IoPort cap");
         let ranges = space.ioport_ranges_for_root(root);
         assert_eq!(
@@ -263,7 +263,10 @@ mod tests {
             "FIXED",
             "a-sys-corr",
         ] {
-            assert!(report.contains(needle), "corrective report missing `{needle}`");
+            assert!(
+                report.contains(needle),
+                "corrective report missing `{needle}`"
+            );
         }
     }
 
@@ -278,19 +281,20 @@ mod tests {
             .collect();
         let pos = rows
             .iter()
-            .position(|l| l.starts_with("| a-sys-corr |") )
+            .position(|l| l.starts_with("| a-sys-corr |"))
             .expect("the a-sys-corr ledger row is missing");
         assert_eq!(
             rows.iter()
                 .filter(|l| l.starts_with("| a-sys-corr |")) /* Re-aim (g24) */
-// Re-aim (g24)
+                // Re-aim (g24)
                 .count(),
             1,
             "a-sys-corr row duplicated"
         );
         // Lane-time END: only successor-family rows may follow.
         for next_row in &rows[pos + 1..] {
-            assert!( next_row.starts_with("| mm-rev-1 |") || next_row.starts_with("| a-mm-rev-corr |") || next_row.starts_with("| mm-rrc-rev-1 |") || next_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (mm-rrc-rev-1) */ || next_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (mm-rev-1) */ || crate::successor_admits(next_row.trim()) /* Re-aim (merge shell-r3) */ ||
+            assert!(
+                next_row.starts_with("| mm-rev-1 |") || next_row.starts_with("| a-mm-rev-corr |") || next_row.starts_with("| mm-rrc-rev-1 |") || next_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (mm-rrc-rev-1) */ || next_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (mm-rev-1) */ || crate::successor_admits(next_row.trim()) /* Re-aim (merge shell-r3) */ ||
                     // Re-aim (llm-rev-1): the review lane's `| llm-`
                     // family row lands at END — admitted here.
                     // Re-aim (shared-rev-1): the review lane's `| shared-rev-1 |`
@@ -439,9 +443,9 @@ mod tests {
 
  || next_row.starts_with("| init-r1-corr |") || next_row.starts_with("| G23") || next_row.starts_with("| U34 |") || next_row.starts_with("| U35 |") || next_row.starts_with("| rev-class-1 |") || next_row.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ || next_row.starts_with("| G24 |") /* Re-aim (merge class-rev-1) */
                 || next_row.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || next_row.starts_with("| U2 |") || next_row.starts_with("| wave-4-rev |") || next_row.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */ || next_row.starts_with("| G25 |") 
-                || next_row.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || next_row.starts_with("| U2 |") || next_row.starts_with("| wave-4-rev |") || next_row.starts_with("| U37 |") || next_row.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ || crate::successor_admits(next_row.trim()) /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (a-class-rrc-rev-c-corr) */ /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (class-rrc-rev-1) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (merge class-rrc) */|| next_row.starts_with("| w7-linux-guest-init |") || next_row.starts_with("| rev-w7-linux-guest-init |") || next_row.starts_with("| corr-w7-linux-guest-init |") || next_row.starts_with("| w8-dma-bind-widen |") || next_row.starts_with("| rev-w8-dma-bind-widen |") || next_row.starts_with("| corr-w8-dma-bind-widen |") || next_row.starts_with("| ipc-fase0 |") || next_row.starts_with("| rev-ipc-fase0 |") || next_row.starts_with("| corr-ipc-fase0 |") /* Re-aim (merge-corr-w8-dma-bind-widen): merged lane rows admitted */,
-                    "an unexpected U-ledger row follows a-sys-corr: {next_row:?}"
-    );
+                || next_row.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || next_row.starts_with("| U2 |") || next_row.starts_with("| wave-4-rev |") || next_row.starts_with("| U37 |") || next_row.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ || crate::successor_admits(next_row.trim()) /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (a-class-rrc-rev-c-corr) */ /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (class-rrc-rev-1) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (merge class-rrc) */|| next_row.starts_with("| w7-linux-guest-init |") || next_row.starts_with("| rev-w7-linux-guest-init |") || next_row.starts_with("| corr-w7-linux-guest-init |") || next_row.starts_with("| w8-dma-bind-widen |") || next_row.starts_with("| rev-w8-dma-bind-widen |") || next_row.starts_with("| corr-w8-dma-bind-widen |") || next_row.starts_with("| ipc-fase0 |") || next_row.starts_with("| rev-ipc-fase0 |") || next_row.starts_with("| corr-ipc-fase0 |"), /* Re-aim (merge-corr-w8-dma-bind-widen): merged lane rows admitted */
+                "an unexpected U-ledger row follows a-sys-corr: {next_row:?}"
+            );
         }
         let row = rows[pos];
         for needle in [

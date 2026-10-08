@@ -159,10 +159,7 @@ mod tests {
             last.starts_with("| mtcore-r2-corr |") || crate::successor_admits(last),
             "last U-ledger row is `{last}` — expected `| mtcore-r2-corr |`"
         );
-        if let Some(own) = ledger
-            .lines()
-            .find(|l| l.starts_with("| mtcore-r2-corr |"))
-        {
+        if let Some(own) = ledger.lines().find(|l| l.starts_with("| mtcore-r2-corr |")) {
             for cell in [
                 "corr/mtcore-r2",
                 "mtcore-r2-corr:",
@@ -170,7 +167,10 @@ mod tests {
                 "r_mtcore_r2_corr",
                 "mtcore-r2-corr.cmd.txt",
             ] {
-                assert!(own.contains(cell), "| mtcore-r2-corr | row missing `{cell}`");
+                assert!(
+                    own.contains(cell),
+                    "| mtcore-r2-corr | row missing `{cell}`"
+                );
             }
         }
     }

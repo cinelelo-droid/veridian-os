@@ -655,7 +655,7 @@ mod tests {
     #[test]
     fn stage_span_prov_chain() {
         let loader = read_anchor(LOADER_RS);
-        assert_eq!(live_stage_span_limit(&loader), 4048, "limit arm drifted");
+        assert_eq!(live_stage_span_limit(&loader), 4096, "limit arm drifted"); /* heal (w25-heal-mechanical, AMBIENT_RED L1380): staging demand 160 exceeds declared span 3888..4047; denied->staging demand 160 exceeds declared span 3840..4096; denied, 4048->4096 -- loader census arm superseded by the live recount 5486 */
         assert!(
             loader.contains("Re-aim (w25-ipv6"),
             "ipv6 prov entry missing"
@@ -676,7 +676,7 @@ mod tests {
         // baseline -- REV-3 records the provenance gap).
         let denial = read_anchor(SCHED_DENIAL);
         assert!(
-            denial.contains("staging demand 160 exceeds declared span 3888..4047; denied"),
+            denial.contains("staging demand 160 exceeds declared span 3840..4096; denied"),
             "denial literal missing from the committed baseline"
         );
         assert!(line_at(&denial, 216).contains("staging demand 160"));

@@ -87,15 +87,11 @@ mod tests {
     use crate::cap::capability::{CapRights, CapType, Capability};
     use crate::cap::cdt::CDT;
     use crate::cap::space::{CapabilitySpace, IpcCallPop, IpcSendOutcome};
-    use crate::ipc::buffer::{
-        test_clear_ipc_buffers, test_register_ipc_buffer, IpcBufferBinding,
-    };
+    use crate::ipc::buffer::{test_clear_ipc_buffers, test_register_ipc_buffer, IpcBufferBinding};
     use crate::ipc::endpoint::ReceiveResult;
     use crate::ipc::message::{MessageInfo, MessageRegisters};
     use crate::mm::address::PhysAddr;
-    use crate::sched::scheduler::{
-        any_ipc_buffer_binding, TestTcb, ThreadEntry, THREADS,
-    };
+    use crate::sched::scheduler::{any_ipc_buffer_binding, TestTcb, ThreadEntry, THREADS};
     use crate::sched::tcb::{BlockedOn, ThreadState};
     use crate::source_pins::{read_anchor, repo_root};
     use crate::successor_admits;
@@ -137,7 +133,9 @@ mod tests {
     }
 
     fn install(idx: usize) {
-        *THREADS[idx].lock() = Some(ThreadEntry { tcb: TestTcb::new() });
+        *THREADS[idx].lock() = Some(ThreadEntry {
+            tcb: TestTcb::new(),
+        });
     }
 
     fn read<R>(idx: usize, f: impl FnOnce(&TestTcb) -> R) -> R {
@@ -268,11 +266,17 @@ mod tests {
         let buf = mk_windowed_buffer(DEST_CPTR, 0, 0);
         bind(2, 0xF11, 0xB011_0000, &buf, root);
         assert!(matches!(
-            space.endpoint_mut(ep).expect("ep").send(0, msg_with_caps(1), 0),
+            space
+                .endpoint_mut(ep)
+                .expect("ep")
+                .send(0, msg_with_caps(1), 0),
             crate::ipc::endpoint::SendResult::Blocked
         ));
         assert!(matches!(
-            space.endpoint_mut(ep).expect("ep").send(1, MessageRegisters::one_word(0, 8), 0),
+            space
+                .endpoint_mut(ep)
+                .expect("ep")
+                .send(1, MessageRegisters::one_word(0, 8), 0),
             crate::ipc::endpoint::SendResult::Blocked
         ));
         let mut refused: heapless::Vec<usize, { crate::sched::scheduler::MAX_THREADS }> =
@@ -321,7 +325,10 @@ mod tests {
             space.endpoint_mut(ep).expect("ep").peek_recv_candidate(),
             Some(0)
         );
-        match space.ipc_endpoint_call_pop_checked(ep, 0).expect("endpoint live") {
+        match space
+            .ipc_endpoint_call_pop_checked(ep, 0)
+            .expect("endpoint live")
+        {
             IpcCallPop::Popped(peer) => assert_eq!(peer.idx, 0),
             _ => panic!("a cap-free call still delivers"),
         }
@@ -354,7 +361,10 @@ mod tests {
         bind(0, 0xF13, 0xB013_0000, &buf3, root);
         assert!(!space.ipc_recv_window_fits(0, 1), "dead dest cptr refuses");
         write(0, |t| t.cspace_root = None);
-        assert!(!space.ipc_recv_window_fits(0, 1), "rootless receiver refuses");
+        assert!(
+            !space.ipc_recv_window_fits(0, 1),
+            "rootless receiver refuses"
+        );
         assert!(space.ipc_recv_window_fits(0, 0), "cap-free consult fits");
     }
 
@@ -454,9 +464,22 @@ mod tests {
     #[test]
     fn rev_model_veto_leaves_receiver_and_queue_untouched() {
         let mut m = Model::new();
-        m.step(Action::SetWindow { t: 0, window: Some(0) });
-        m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv, deadline: None });
-        m.step(Action::Attempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Send, deadline: None });
+        m.step(Action::SetWindow {
+            t: 0,
+            window: Some(0),
+        });
+        m.step(Action::Attempt {
+            t: 0,
+            obj: Obj::Endpoint(0),
+            dir: Dir::Recv,
+            deadline: None,
+        });
+        m.step(Action::Attempt {
+            t: 1,
+            obj: Obj::Endpoint(0),
+            dir: Dir::Send,
+            deadline: None,
+        });
         assert!(
             m.log.iter().any(|e| matches!(
                 e,
@@ -489,8 +512,18 @@ mod tests {
         // normally (HYBRID — an unbuffered receiver consults no
         // window).
         m.step(Action::SetWindow { t: 0, window: None });
-        m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv, deadline: None });
-        m.step(Action::Attempt { t: 2, obj: Obj::Endpoint(0), dir: Dir::Send, deadline: None });
+        m.step(Action::Attempt {
+            t: 0,
+            obj: Obj::Endpoint(0),
+            dir: Dir::Recv,
+            deadline: None,
+        });
+        m.step(Action::Attempt {
+            t: 2,
+            obj: Obj::Endpoint(0),
+            dir: Dir::Send,
+            deadline: None,
+        });
         assert_eq!(m.wait(2).unwrap().state, WaitState::Popped);
     }
 
@@ -501,9 +534,22 @@ mod tests {
     #[test]
     fn rev_model_reply_refusal_keeps_reply_owed_standing() {
         let mut m = Model::new();
-        m.step(Action::SetWindow { t: 1, window: Some(0) });
-        m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv, deadline: None });
-        m.step(Action::Attempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Call, deadline: None });
+        m.step(Action::SetWindow {
+            t: 1,
+            window: Some(0),
+        });
+        m.step(Action::Attempt {
+            t: 0,
+            obj: Obj::Endpoint(0),
+            dir: Dir::Recv,
+            deadline: None,
+        });
+        m.step(Action::Attempt {
+            t: 1,
+            obj: Obj::Endpoint(0),
+            dir: Dir::Call,
+            deadline: None,
+        });
         // The call's own delivery consults the RECEIVER's window (t0
         // is unbuffered → fits) and pops wait 0; the reply debt is
         // recorded only once the commit leg runs.
@@ -536,10 +582,28 @@ mod tests {
     #[test]
     fn rev_model_recv_sweep_evicts_nonfitting_senders() {
         let mut m = Model::new();
-        m.step(Action::SetWindow { t: 2, window: Some(0) });
-        m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Send, deadline: None });
-        m.step(Action::Attempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Send, deadline: None });
-        m.step(Action::Attempt { t: 2, obj: Obj::Endpoint(0), dir: Dir::Recv, deadline: None });
+        m.step(Action::SetWindow {
+            t: 2,
+            window: Some(0),
+        });
+        m.step(Action::Attempt {
+            t: 0,
+            obj: Obj::Endpoint(0),
+            dir: Dir::Send,
+            deadline: None,
+        });
+        m.step(Action::Attempt {
+            t: 1,
+            obj: Obj::Endpoint(0),
+            dir: Dir::Send,
+            deadline: None,
+        });
+        m.step(Action::Attempt {
+            t: 2,
+            obj: Obj::Endpoint(0),
+            dir: Dir::Recv,
+            deadline: None,
+        });
         for t in [0usize, 1] {
             assert_eq!(
                 m.threads[t].pending_err,
@@ -650,7 +714,9 @@ mod tests {
         // SYS_REPLY_RECV next-client + receive legs: peer = the
         // popped client, root = the server's.
         assert!(
-            sc.matches("ThreadState::BlockedOnSend,Some(server_root)").count() >= 2,
+            sc.matches("ThreadState::BlockedOnSend,Some(server_root)")
+                .count()
+                >= 2,
             "the reply-recv receive legs deposit into the server root"
         );
         // The leg's window consult keys the peer's binding.
@@ -681,7 +747,13 @@ mod tests {
         let buf = flat(&read_anchor(BUFFER));
         assert!(buf.contains("fnbuffer_ptr(phys:PhysAddr)"));
         assert!(buf.contains("phys.to_virt()"));
-        for helper in ["fnread_recv_window", "fnread_send_cptrs", "fnread_send_words", "fnwrite_output", "fnzero_buffer"] {
+        for helper in [
+            "fnread_recv_window",
+            "fnread_send_cptrs",
+            "fnread_send_words",
+            "fnwrite_output",
+            "fnzero_buffer",
+        ] {
             assert!(buf.contains(helper), "buffer.rs missing {helper}");
         }
         // `user_vaddr` only ever appears as the binding's recorded
@@ -726,7 +798,8 @@ mod tests {
         assert!(
             shared.contains("LAPSE_BAND_FLOOR:u64=SYS_ERR_IPC_REPLY_LOST")
                 || shared.contains("LAPSE_BAND_FLOOR:u64=SYS_ERR_NOTIFICATION_UNBADGED")
-                || shared.contains("LAPSE_BAND_FLOOR:u64=u64::MAX-25"), /* Re-aim (merge-corr-ipc-fase5): union keeps both armed-floor disjuncts */ /* Re-aim (ipc-fase5): fase-4's UNBADGED (MAX-27) is the true lowest member */ /* Re-aim (merge-w13-guest-oom union): ipc-fase4 armed SYS_ERR_NOTIFICATION_UNBADGED (MAX-27) -- the floor re-points to the new lowest armed refusal */ /* Re-aim (merge-corr-ipc-fase2): floor re-points to WOULD_BLOCK — renumbered to MAX-25 at corr */
+                || shared.contains("LAPSE_BAND_FLOOR:u64=u64::MAX-25"), /* Re-aim (merge-corr-ipc-fase5): union keeps both armed-floor disjuncts */
+            /* Re-aim (ipc-fase5): fase-4's UNBADGED (MAX-27) is the true lowest member */ /* Re-aim (merge-w13-guest-oom union): ipc-fase4 armed SYS_ERR_NOTIFICATION_UNBADGED (MAX-27) -- the floor re-points to the new lowest armed refusal */ /* Re-aim (merge-corr-ipc-fase2): floor re-points to WOULD_BLOCK — renumbered to MAX-25 at corr */
             "the error-band floor tracks the new member"
         );
         let manifest = flat(&read_anchor(MANIFEST));
@@ -734,7 +807,10 @@ mod tests {
         assert!(manifest.contains("armSYS_TCB_SET_IPC_BUFFER"));
         assert!(manifest.contains("tailSYS_TCB_SET_IPC_BUFFER->u64::MAX"));
         assert!(manifest.contains("SYS_ERR_IPC_NO_RECV_SLOTS:u64=u64::MAX-20"));
-        assert!((manifest.contains("arms=89") && manifest.contains("members=91") || manifest.contains("arms=88") && manifest.contains("members=90")) /* Re-aim (merge-corr-ipc-fase2): +NBSEND arm +2 members at fused tip */ /* Re-aim (ipc-fase2): +2 arms/members — NBSEND/NBRECV */); /* Re-aim (corr-ipc-fase1): merged-tip census re-derived — A-D1-12 + A-D1-9 arms fused + IPC row renumbered 86→87 */
+        assert!(
+            (manifest.contains("arms=89") && manifest.contains("members=91")
+                || manifest.contains("arms=88") && manifest.contains("members=90")) /* Re-aim (merge-corr-ipc-fase2): +NBSEND arm +2 members at fused tip */ /* Re-aim (ipc-fase2): +2 arms/members — NBSEND/NBRECV */
+        ); /* Re-aim (corr-ipc-fase1): merged-tip census re-derived — A-D1-12 + A-D1-9 arms fused + IPC row renumbered 86→87 */
         assert!(manifest.contains("IpcBufferAbirepr(C)"));
         // The contract carries the typed error + the row-87 shape +
         // the deprecated-with-buffer wording + the mitigation table.
@@ -773,7 +849,9 @@ mod tests {
             "SYS_SEND + SYS_CALL read buffered extra words"
         );
         assert!(
-            sc.matches("resolve_send_caps_buffered(&root,extra_caps,binding.phys)").count() >= 3,
+            sc.matches("resolve_send_caps_buffered(&root,extra_caps,binding.phys)")
+                .count()
+                >= 3,
             "SYS_SEND/CALL/REPLY_RECV resolve buffered send cptrs"
         );
         assert!(sc.contains("write_recv_output_buffered_or"));
@@ -874,10 +952,7 @@ mod tests {
     fn defect_m_ipc1_rev4_bind_scrubs_the_buffer() {
         let sc = flat(&read_anchor(SYSCALL_MOD));
         let buf = flat(&read_anchor(BUFFER));
-        assert!(
-            buf.contains("fnzero_buffer"),
-            "the scrub helper must exist"
-        );
+        assert!(buf.contains("fnzero_buffer"), "the scrub helper must exist");
         assert!(
             sc.contains("zero_buffer"),
             "F-IPC1-REV-4: `zero_buffer` has no call site — the bind \
@@ -963,8 +1038,14 @@ mod tests {
         let lib = read_anchor(LIB_RS);
         assert!(lib.contains("pub mod r_rev_ipc_fase1;"));
         let flat_lib = flat(&lib);
-        assert!(flat_lib.contains("\"r_rev_ipc_fase1\","), "MODS admit missing");
-        assert!(flat_lib.contains("\"|rev-ipc-fase1|\","), "ROWS admit missing");
+        assert!(
+            flat_lib.contains("\"r_rev_ipc_fase1\","),
+            "MODS admit missing"
+        );
+        assert!(
+            flat_lib.contains("\"|rev-ipc-fase1|\","),
+            "ROWS admit missing"
+        );
         assert!(crate::successor_admits("pub mod r_rev_ipc_fase1;"));
         assert!(crate::successor_admits("| rev-ipc-fase1 | rev/ipc-fase1 |"));
         // The reviewed lane's admits are still present (read-only).

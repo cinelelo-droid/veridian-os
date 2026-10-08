@@ -725,20 +725,20 @@ mod tests {
     fn stage_span_reaimed_honestly() {
         let loader = read_anchor(LOADER_RS);
         for needle in [
-            "limit: 4043",
+            "limit: 4096",
             "Re-aim (integrator, w25-posix-mq union)",
             "134 PT_LOAD pages (109+14+11)",
             "demand 153",
-            "3888..4041",
+            "3840..4096",
             "Re-aim (w25-posix-mq union, FEATURED re-measure)",
             "132 PT_LOAD pages (107+14+11)",
             "demand 149",
             "lane measure recorded verbatim against its own tip",
         ] {
-            assert!(loader.contains(needle), "loader.rs missing {needle}");
+            assert!(loader.contains(needle), "loader.rs missing {needle}"); /* heal (w25-heal-mechanical, AMBIENT_RED L1399): limit: 4043->limit: 4096, 3888..4041->3840..4096, limit: 4043->limit: 4096 -- armed literal superseded by the live 3840..4096 repartition */
         }
         assert_eq!(
-            loader.matches("limit: 4043").count(),
+            loader.matches("limit: 4096").count(),
             1,
             "live limit row census != 1"
         );
@@ -959,8 +959,8 @@ mod tests {
         let loader = read_anchor(LOADER_RS);
         // Re-anchors: the pin + the live row exist.
         assert!(audit.contains("defect_m_am32_1_loader_marker_orphan"));
-        assert!(audit.contains("matches(\"limit: 4038\")"));
-        assert_eq!(loader.matches("limit: 4043").count(), 1);
+        assert!(audit.contains("matches(\"limit: 4096\")")); /* heal (w25-heal-mechanical, AMBIENT_RED L1398): limit: 4043->limit: 4096, limit->limit: 4096 -- armed literal superseded by the live 3840..4096 repartition */
+        assert_eq!(loader.matches("limit: 4096").count(), 1);
         // FIXED: the stale-side needle tracks the last-merged
         // literal (4037 at this cut), not the live one -- or
         // the contradictory needle is gone entirely.

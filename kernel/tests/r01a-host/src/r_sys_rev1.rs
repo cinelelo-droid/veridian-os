@@ -61,8 +61,8 @@ mod tests {
             .expect("SYS_REPLY_RECV arm gone");
         let body = &sys[region..];
         for (needle, count) in [
-            ("letrx_out_ptr=frame.r14;", 4) /* Re-aim (merge-corr-ipc-fase3): fase-3 consolidated the reply_recv arms through shared reply_envelope/reply_leg machinery */ ,
-            ("returnSYS_ERR_IPC_COPYOUT;", 8) /* Re-aim (merge-w13-guest-oom union): 4 -> 8 -- ipc-fase4 typed copyout/consume legs unioned at merged tip */ /* Re-aim (merge-corr-ipc-fase3): fase-3 consolidated the reply_recv arms through shared reply_envelope/reply_leg machinery */ ,
+            ("letrx_out_ptr=frame.r14;", 4), /* Re-aim (merge-corr-ipc-fase3): fase-3 consolidated the reply_recv arms through shared reply_envelope/reply_leg machinery */
+            ("returnSYS_ERR_IPC_COPYOUT;", 8), /* Re-aim (merge-w13-guest-oom union): 4 -> 8 -- ipc-fase4 typed copyout/consume legs unioned at merged tip */ /* Re-aim (merge-corr-ipc-fase3): fase-3 consolidated the reply_recv arms through shared reply_envelope/reply_leg machinery */
         ] {
             assert_eq!(
                 body.matches(needle).count(),
@@ -72,7 +72,7 @@ mod tests {
         }
         assert_eq!(
             sys.matches("returnSYS_ERR_IPC_COPYOUT;").count(),
-            13  /* Re-aim (merge-w13-guest-oom union): 7 -> 13 -- ipc-fase4 typed copyout/consume legs unioned at merged tip *//* Re-aim (merge-corr-ipc-fase3): fase-3 consolidated the reply_recv arms — verbatim plan_leg delivery */,
+            13, /* Re-aim (merge-w13-guest-oom union): 7 -> 13 -- ipc-fase4 typed copyout/consume legs unioned at merged tip *//* Re-aim (merge-corr-ipc-fase3): fase-3 consolidated the reply_recv arms — verbatim plan_leg delivery */
             "the file-wide typed propagation census drifted (2 RECV + 6 consume)"
         );
         assert_eq!(
@@ -115,9 +115,7 @@ mod tests {
         let rx_bind = sys
             .find("letrx_out_ptr=rx_frame.r14;")
             .expect("rx out-ptr bind moved");
-        let rx_zero = sys
-            .find("rx_frame.r14=0;")
-            .expect("rx r14=0 write moved");
+        let rx_zero = sys.find("rx_frame.r14=0;").expect("rx r14=0 write moved");
         assert!(
             rx_bind < rx_zero,
             "rx leg zeroes r14 before binding the out-ptr"
@@ -138,7 +136,7 @@ mod tests {
         // The zero writes ride the F-22-2 reserved-register
         // convention — each sits beside an r13=0 line.
         assert_eq!(
-            sys.matches("frame.r13=0;").count() >= 2 /* Re-aim (merge-corr-ipc-fase3) */,
+            sys.matches("frame.r13=0;").count() >= 2, /* Re-aim (merge-corr-ipc-fase3) */
             true,
             "the r13=0 convention line census drifted"
         );
@@ -224,9 +222,9 @@ mod tests {
         // is now the try_from/decoder convention; the bare `as u32`
         // truncation no longer survives.
         assert!(!sys.contains("CapRights::from_bits(frame.r10asu32)"));
-// Re-aim (a-fp-corr): F-FP-1-3's fix — the MINT rights decode
+        // Re-aim (a-fp-corr): F-FP-1-3's fix — the MINT rights decode
         assert!(sys.contains("u32::try_from(frame.r10)"));
-// Re-aim (a-fp-corr): the post-fix shape — the MINT rights
+        // Re-aim (a-fp-corr): the post-fix shape — the MINT rights
         assert!(sys.contains("CapRights::from_bits(bits)"));
     }
 
@@ -267,15 +265,17 @@ mod tests {
 // Re-aim (a-class-corr)
 // Re-aim (a-class-corr)
         ));
-        assert!(space.contains("letmutranges=[None;crate::sched::tcb::MAX_IO_RANGES];" /* Re-aim (a-class-corr) */));
-// Re-aim (a-class-corr)
-// Re-aim (a-class-corr)
+        assert!(space.contains(
+            "letmutranges=[None;crate::sched::tcb::MAX_IO_RANGES];" /* Re-aim (a-class-corr) */
+        ));
+        // Re-aim (a-class-corr)
+        // Re-aim (a-class-corr)
         // The revoke-time recompute rewrites the TCB field from the
         // cap-space reader — the port-0 grant survives both rebuilds.
         /* Re-aim (merge class-rrc): the fused door keys the coverage
-           check on `target_root.id`; the sweep keys on the captured
-           root's object handle — and the stamp is the in-hold
-           `with_tcb_mut` write of `tcb.allowed_io_ranges`. */
+        check on `target_root.id`; the sweep keys on the captured
+        root's object handle — and the stamp is the in-hold
+        `with_tcb_mut` write of `tcb.allowed_io_ranges`. */
         assert!(
             sys.contains("ioport_ranges_for_root(target_root.id)")
                 || sys.contains("ioport_ranges_for_root(root_cap.object_handle().id)")
@@ -318,16 +318,25 @@ mod tests {
         }
         // The nine marked collateral files.
         for (path, name) in [
-// Re-aim (ipc-r1-corr): the fields moved to 160_265 (the
-// Re-aim (a-vmm-corr): the field now pins 160_265 (the VMM
-// Re-aim (a-cnode-corr): the fields moved to 160_265 (the
-// Re-aim (tcb-r1-corr): the fields moved to 160_265 (the
+            // Re-aim (ipc-r1-corr): the fields moved to 160_265 (the
+            // Re-aim (a-vmm-corr): the field now pins 160_265 (the VMM
+            // Re-aim (a-cnode-corr): the fields moved to 160_265 (the
+            // Re-aim (tcb-r1-corr): the fields moved to 160_265 (the
             ("kernel/tests/r01a-host/src/r37_6.rs", "r37_6"),
-            ("kernel/tests/r01a-host/src/r_virt_audit1.rs", "r_virt_audit1"),
+            (
+                "kernel/tests/r01a-host/src/r_virt_audit1.rs",
+                "r_virt_audit1",
+            ),
             ("kernel/tests/r01a-host/src/r_virt_corr.rs", "r_virt_corr"),
-            ("kernel/tests/r01a-host/src/r_virt_r1_corr.rs", "r_virt_r1_corr"),
+            (
+                "kernel/tests/r01a-host/src/r_virt_r1_corr.rs",
+                "r_virt_r1_corr",
+            ),
             ("kernel/tests/r01a-host/src/r_virt_rev1.rs", "r_virt_rev1"),
-            ("kernel/tests/r01a-host/src/r19_identity_a2.rs", "r19_identity_a2"),
+            (
+                "kernel/tests/r01a-host/src/r19_identity_a2.rs",
+                "r19_identity_a2",
+            ),
             ("kernel/tests/r01a-host/src/r42_2.rs", "r42_2"),
             ("kernel/tests/r01a-host/src/r42_6.rs", "r42_6"),
             ("kernel/tests/r01a-host/src/r_boot_rev1.rs", "r_boot_rev1"),
@@ -357,15 +366,15 @@ mod tests {
             // Re-aim (a-iommu-corr, merged): cross-pin cell now 160_265.
             // Re-aim (iommu-r1-corr): cross-pin cell now 160_265.
             assert!(f.contains("160_153" /* Re-aim (merge-corr-ipc-fase3): live recount — verbatim-delivery consolidation */), "{name} recount field drifted (iommu-r1-corr renumber)");
-// Re-aim (cnode-r1-corr): +19 comment lines on the F-CNODE-1-5
-// Re-aim (a-iommu-corr, merged): cross-pin cell now 160_265.
-// Re-aim (iommu-r1-corr): cross-pin cell now 160_265.
+            // Re-aim (cnode-r1-corr): +19 comment lines on the F-CNODE-1-5
+            // Re-aim (a-iommu-corr, merged): cross-pin cell now 160_265.
+            // Re-aim (iommu-r1-corr): cross-pin cell now 160_265.
             // Re-aim (a-iommu-corr, merged): cross-pin cell now 160_265.
             // Re-aim (a-lo-corr): cross-pin cell now 160_265 (object/
             // deleted + loader/vmm/consumer/abi deltas).
             assert!(f.contains("160_153" /* Re-aim (merge-corr-ipc-fase3): live recount — verbatim-delivery consolidation */), "{name} recount field drifted (a-lo-corr renumber)");
-// Re-aim (a-iommu-corr, merged): cross-pin cell now 160_265.
-// Re-aim (a-lo-corr): cross-pin cell now 160_265 (object/
+            // Re-aim (a-iommu-corr, merged): cross-pin cell now 160_265.
+            // Re-aim (a-lo-corr): cross-pin cell now 160_265 (object/
         }
     }
 
@@ -412,8 +421,16 @@ mod tests {
             );
         }
         for fix in [
-            "F-SYS-1-1", "F-SYS-1-2", "F-SYS-1-3", "F-SYS-1-4", "F-SYS-1-5",
-            "A-SYS-1-1", "VERIFIED", "Re-aim", "Recount", "gates",
+            "F-SYS-1-1",
+            "F-SYS-1-2",
+            "F-SYS-1-3",
+            "F-SYS-1-4",
+            "F-SYS-1-5",
+            "A-SYS-1-1",
+            "VERIFIED",
+            "Re-aim",
+            "Recount",
+            "gates",
         ] {
             assert!(report.contains(fix), "report missing disposition `{fix}`");
         }
@@ -447,18 +464,19 @@ mod tests {
             .collect();
         let pos = rows
             .iter()
-            .position(|l| l.starts_with("| sys-rev-1 |") )
+            .position(|l| l.starts_with("| sys-rev-1 |"))
             .expect("the sys-rev-1 ledger row is missing");
         assert_eq!(
             rows.iter()
                 .filter(|l| l.starts_with("| sys-rev-1 |")) /* Re-aim (g24) */
-// Re-aim (g24)
+                // Re-aim (g24)
                 .count(),
             1,
             "sys-rev-1 row duplicated"
         );
         for next_row in &rows[pos + 1..] {
-            assert!( next_row.starts_with("| mm-rev-1 |") || next_row.starts_with("| a-mm-rev-corr |") || next_row.starts_with("| mm-rrc-rev-1 |") || next_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (mm-rrc-rev-1) */ || next_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (mm-rev-1) */ || crate::successor_admits(next_row.trim()) /* Re-aim (merge shell-r3) */ ||
+            assert!(
+                next_row.starts_with("| mm-rev-1 |") || next_row.starts_with("| a-mm-rev-corr |") || next_row.starts_with("| mm-rrc-rev-1 |") || next_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (mm-rrc-rev-1) */ || next_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (mm-rev-1) */ || crate::successor_admits(next_row.trim()) /* Re-aim (merge shell-r3) */ ||
                     // Re-aim (llm-rev-1): the review lane's `| llm-`
                     // family row lands at END — admitted here.
                     // Re-aim (shared-rev-1): the review lane's `| shared-rev-1 |`
@@ -607,12 +625,17 @@ mod tests {
 
  || next_row.starts_with("| init-r1-corr |") || next_row.starts_with("| G23") || next_row.starts_with("| U34 |") || next_row.starts_with("| U35 |") || next_row.starts_with("| rev-class-1 |") || next_row.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ || next_row.starts_with("| G24 |") /* Re-aim (merge class-rev-1) */
                 || next_row.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || next_row.starts_with("| U2 |") || next_row.starts_with("| wave-4-rev |") || next_row.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */ || next_row.starts_with("| G25 |") 
-                || next_row.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || next_row.starts_with("| U2 |") || next_row.starts_with("| wave-4-rev |") || next_row.starts_with("| U37 |") || next_row.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ || crate::successor_admits(next_row.trim()) /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (a-class-rrc-rev-c-corr) */ /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (class-rrc-rev-1) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (merge class-rrc) */|| next_row.starts_with("| w7-linux-guest-init |") || next_row.starts_with("| rev-w7-linux-guest-init |") || next_row.starts_with("| corr-w7-linux-guest-init |") || next_row.starts_with("| w8-dma-bind-widen |") || next_row.starts_with("| rev-w8-dma-bind-widen |") || next_row.starts_with("| corr-w8-dma-bind-widen |") || next_row.starts_with("| ipc-fase0 |") || next_row.starts_with("| rev-ipc-fase0 |") || next_row.starts_with("| corr-ipc-fase0 |") /* Re-aim (merge-corr-w8-dma-bind-widen): merged lane rows admitted */,
-                    "an unexpected U-ledger row follows sys-rev-1: {next_row:?}"
-    );
+                || next_row.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || next_row.starts_with("| U2 |") || next_row.starts_with("| wave-4-rev |") || next_row.starts_with("| U37 |") || next_row.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ || crate::successor_admits(next_row.trim()) /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (a-class-rrc-rev-c-corr) */ /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (class-rrc-rev-1) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (merge class-rrc) */|| next_row.starts_with("| w7-linux-guest-init |") || next_row.starts_with("| rev-w7-linux-guest-init |") || next_row.starts_with("| corr-w7-linux-guest-init |") || next_row.starts_with("| w8-dma-bind-widen |") || next_row.starts_with("| rev-w8-dma-bind-widen |") || next_row.starts_with("| corr-w8-dma-bind-widen |") || next_row.starts_with("| ipc-fase0 |") || next_row.starts_with("| rev-ipc-fase0 |") || next_row.starts_with("| corr-ipc-fase0 |"), /* Re-aim (merge-corr-w8-dma-bind-widen): merged lane rows admitted */
+                "an unexpected U-ledger row follows sys-rev-1: {next_row:?}"
+            );
         }
         let row = rows[pos];
-        for needle in ["review/sys-1", "review i-sys-1:", "REV-SYS-1.md", "F-SYS-REV-1-1"] {
+        for needle in [
+            "review/sys-1",
+            "review i-sys-1:",
+            "REV-SYS-1.md",
+            "F-SYS-REV-1-1",
+        ] {
             assert!(row.contains(needle), "sys-rev-1 row missing `{needle}`");
         }
         let sidecar = read_anchor(SIDECAR);

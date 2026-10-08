@@ -113,15 +113,15 @@ mod tests {
     #[test]
     fn findings_carry_all_fields() {
         let report = read_anchor(REPORT_MD);
-        for fid in [
-            "A-I1-1", "A-I1-2", "A-I1-3", "A-I1-4", "A-I1-5", "A-I1-6",
-        ] {
+        for fid in ["A-I1-1", "A-I1-2", "A-I1-3", "A-I1-4", "A-I1-5", "A-I1-6"] {
             let start = report
                 .find(&format!("#### {fid}"))
                 .unwrap_or_else(|| panic!("report missing finding {fid}"));
             let body = &report[start..];
             let end = body.find("\n#### ").map(|e| start + e).unwrap_or(
-                body.find("\n## C.").map(|e| start + e).unwrap_or(report.len()),
+                body.find("\n## C.")
+                    .map(|e| start + e)
+                    .unwrap_or(report.len()),
             );
             let entry = &report[start..end.min(report.len())];
             for field in [
@@ -209,7 +209,10 @@ mod tests {
             "fnbound_tcb_thread_idx(",
             "TCBobjectboundthreadnolongerexists",
         ] {
-            assert!(helpers.contains(needle), "syscall/helpers.rs lost `{needle}`");
+            assert!(
+                helpers.contains(needle),
+                "syscall/helpers.rs lost `{needle}`"
+            );
         }
         let cap = flat(&read_anchor(CAPABILITY));
         assert!(
@@ -237,7 +240,10 @@ mod tests {
             "kill:stale-binding",
             "SPAWN_ERR_STALE_BINDING",
         ] {
-            assert!(!door.contains(needle), "spawn_door.rs re-armed the retired `{needle}`");
+            assert!(
+                !door.contains(needle),
+                "spawn_door.rs re-armed the retired `{needle}`"
+            );
         }
         // Re-aim (corr-vfs-reap): F-AVS-1 — the provider sweep's
         // probe-bind is retired: the R|W|G scratch could never prove
@@ -248,13 +254,15 @@ mod tests {
             !vfs.contains("tcb_bind_thread(") && !vfs.contains("DOMAIN_SERVICE_PROBE_TCB_SLOT"),
             "vfs_server's probe-is-death oracle returned"
         );
-        assert!(vfs.contains("sess.release(idx)"), "vfs_server lost the CLOSE release");
+        assert!(
+            vfs.contains("sess.release(idx)"),
+            "vfs_server lost the CLOSE release"
+        );
         // Re-aim (corr-probe-death-siblings): tmpfs's sibling sweep
         // is retired too — the idiom is gone from both providers.
         let tmpfs = flat(&read_anchor(TMPFS));
         assert!(
-            !tmpfs.contains("DOMAIN_SERVICE_PROBE_TCB_SLOT")
-                && !tmpfs.contains("tcb_bind_thread("),
+            !tmpfs.contains("DOMAIN_SERVICE_PROBE_TCB_SLOT") && !tmpfs.contains("tcb_bind_thread("),
             "tmpfs's probe sweep returned"
         );
     }
@@ -275,9 +283,11 @@ mod tests {
             bound_thread_idx: Option<usize>,
         }
         // Registry slot index == object_ref - 1 (space.rs alloc order).
-        let mut tcbs: Vec<TcbObject> = (0..8).map(|_| TcbObject {
-            bound_thread_idx: None,
-        }).collect();
+        let mut tcbs: Vec<TcbObject> = (0..8)
+            .map(|_| TcbObject {
+                bound_thread_idx: None,
+            })
+            .collect();
         // The plural capture — space.rs `tcb_objects_bound_to_thread`.
         let bound_objects = |tcbs: &Vec<TcbObject>, idx: usize| -> Vec<usize> {
             tcbs.iter()
@@ -290,8 +300,7 @@ mod tests {
         // THREADS table as idx → tid; `SYS_TCB_BIND_THREAD` resolves a
         // tid through `thread_idx_by_tid` and fails iff it names no
         // live entry.
-        let mut threads: std::collections::BTreeMap<usize, u64> =
-            std::collections::BTreeMap::new();
+        let mut threads: std::collections::BTreeMap<usize, u64> = std::collections::BTreeMap::new();
         let resolve_tid = |threads: &std::collections::BTreeMap<usize, u64>, tid: u64| {
             threads.iter().find(|(_, t)| **t == tid).map(|(&i, _)| i)
         };
@@ -355,8 +364,7 @@ mod tests {
         };
         assert_eq!(band_resolves, Some(Some(INNOCENT_TID)));
         assert_eq!(probe_on_recorded, u64::MAX);
-        let stale_verdict =
-            band_resolves.flatten().is_some() && probe_on_recorded == u64::MAX;
+        let stale_verdict = band_resolves.flatten().is_some() && probe_on_recorded == u64::MAX;
         assert!(
             stale_verdict,
             "dead recorded tid + live band cap = the stale-binding refusal"
@@ -399,7 +407,10 @@ mod tests {
             "vfs sweep's probe-is-death oracle returned"
         );
         for needle in ["sess.release(idx)", "err_marker(w0,\"sessions-full\")"] {
-            assert!(vfs.contains(needle), "vfs admission refusal lost `{needle}`");
+            assert!(
+                vfs.contains(needle),
+                "vfs admission refusal lost `{needle}`"
+            );
         }
         // sender_tid is kernel-authored at commit — never a wire word.
         let sc = flat(&read_anchor(SYSCALL));
@@ -414,7 +425,12 @@ mod tests {
         }
         // The gate's in-tree evidence program still calls the door.
         let probe = flat(&read_anchor(PMPROBE));
-        for needle in ["lookup_service(REG,\"pm\"", "SPAWN_OP_RUN", "SPAWN_OP_KILL", "SPAWN_OP_BUDGET"] {
+        for needle in [
+            "lookup_service(REG,\"pm\"",
+            "SPAWN_OP_RUN",
+            "SPAWN_OP_KILL",
+            "SPAWN_OP_BUDGET",
+        ] {
             assert!(probe.contains(needle), "pmprobe lost `{needle}`");
         }
     }
@@ -493,9 +509,7 @@ mod tests {
             loader.contains("write(SCRATCH as *mut Ddenv, env)"),
             "the DDENV struct write is gone"
         );
-        let ddenv_leg = &loader[loader
-            .find("7. DDENV page")
-            .expect("DDENV stage gone")..];
+        let ddenv_leg = &loader[loader.find("7. DDENV page").expect("DDENV stage gone")..];
         let ddenv_leg = &ddenv_leg[..ddenv_leg
             .find("vspace_map_frame(stage, vspace_phys, DDENV_MAP_VADDR")
             .expect("DDENV child map gone")];
@@ -556,13 +570,17 @@ mod tests {
         // SYS_TCB_BIND_THREAD success path: bind, read the binding
         // object's stored priority, apply it to the target.
         assert!(
-            sc.contains("tcb_obj.bind_thread(target_idx,bind_gen)") && sc.contains("Ok((tcb_obj.configured_priority(),bind_gen))") && sc.contains("set_thread_priority(target_idx,priority,Some(bound_gen)") /* Re-aim (succ-table): exact at merged truth via the central table */ /* Re-aim (a-wave4-corr) */,
+            sc.contains("tcb_obj.bind_thread(target_idx,bind_gen)")
+                && sc.contains("Ok((tcb_obj.configured_priority(),bind_gen))")
+                && sc.contains("set_thread_priority(target_idx,priority,Some(bound_gen)"), /* Re-aim (succ-table): exact at merged truth via the central table */ /* Re-aim (a-wave4-corr) */
             "the bind's priority-apply is gone — re-audit A-I1-4"
         );
         // SYS_TCB_SET_PRIORITY resolves the bound index and applies.
         assert!(
             sc.contains("SYS_TCB_SET_PRIORITY=>")
-                && sc.contains("scheduler::set_thread_priority(target_idx,new_priority,Some(target_gen))"),
+                && sc.contains(
+                    "scheduler::set_thread_priority(target_idx,new_priority,Some(target_gen))"
+                ),
             "the set-priority apply arm is gone"
         );
         // The door's probe writes SPAWNED_DOMAIN_PRIORITY on live bands.
@@ -614,7 +632,10 @@ mod tests {
             "DOMAIN_SERVICE_REGISTRY_CLIENT_BADGE",
             "spec.registry_door",
         ] {
-            assert!(loader.contains(needle), "registry_door mint lost `{needle}`");
+            assert!(
+                loader.contains(needle),
+                "registry_door mint lost `{needle}`"
+            );
         }
     }
 
@@ -658,7 +679,10 @@ mod tests {
             "retype_endpoint(SPAWN_DOOR_EP_SLOT)",
             "member[..5].copy_from_slice(b\"user-\")",
         ] {
-            assert!(door.contains(needle), "spawn-authority anchor `{needle}` gone");
+            assert!(
+                door.contains(needle),
+                "spawn-authority anchor `{needle}` gone"
+            );
         }
         // The double stage bound: demand preflight + consumption abort.
         assert!(
@@ -770,12 +794,12 @@ mod tests {
         let ledger = u_ledger();
         let mut rows: Vec<&str> = ledger
             .lines()
-            .filter(|l| l.starts_with("| ") && !l.contains("Step |") )
+            .filter(|l| l.starts_with("| ") && !l.contains("Step |"))
             .collect();
         rows.retain(|l| !l.starts_with("|-"));
         let corr_pos = rows
             .iter()
-            .position(|l| l.starts_with("| a-i1-corr |") )
+            .position(|l| l.starts_with("| a-i1-corr |"))
             .expect("the a-i1-corr ledger row is gone");
         let last = rows[corr_pos];
         // Successor audit lanes append at END after a-i1-corr.
@@ -810,7 +834,7 @@ mod tests {
                                                                                                                                                                                                                                                                                                                                 // Re-aim (u31): the eval lane lands at END.
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 || next_row.starts_with("| U31 |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */ || next_row.starts_with("| G27 |") /* Re-aim (g27) */ 
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 // Re-aim (init-r1-corr): the init-r1 corrective lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || next_row.starts_with("| init-r1-corr |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| U34 |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| init-r1-corr |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| U35 |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */ || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| w7-linux-guest-init |") || next_row.starts_with("| rev-w7-linux-guest-init |") || next_row.starts_with("| corr-w7-linux-guest-init |") || next_row.starts_with("| w8-dma-bind-widen |") || next_row.starts_with("| rev-w8-dma-bind-widen |") || next_row.starts_with("| corr-w8-dma-bind-widen |") || next_row.starts_with("| ipc-fase0 |") || next_row.starts_with("| rev-ipc-fase0 |") || next_row.starts_with("| corr-ipc-fase0 |") /* Re-aim (merge-corr-w8-dma-bind-widen): merged lane rows admitted */,
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || next_row.starts_with("| init-r1-corr |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| U34 |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| init-r1-corr |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| U35 |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */ || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| w7-linux-guest-init |") || next_row.starts_with("| rev-w7-linux-guest-init |") || next_row.starts_with("| corr-w7-linux-guest-init |") || next_row.starts_with("| w8-dma-bind-widen |") || next_row.starts_with("| rev-w8-dma-bind-widen |") || next_row.starts_with("| corr-w8-dma-bind-widen |") || next_row.starts_with("| ipc-fase0 |") || next_row.starts_with("| rev-ipc-fase0 |") || next_row.starts_with("| corr-ipc-fase0 |"), /* Re-aim (merge-corr-w8-dma-bind-widen): merged lane rows admitted */
                 "an unexpected U-ledger row follows a-i1-corr: {next_row:?}"
             );
         }

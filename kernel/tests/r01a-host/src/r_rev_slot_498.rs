@@ -129,8 +129,11 @@ mod tests {
             .find("sys_signal(CHOREO_DOORBELL_SLOT, mask)")
             .expect("doorbell signal gone");
         assert!(
-            mask < empty && empty < retype && retype < fatal_retype
-                && fatal_retype < fatal_copy && fatal_copy < signal,
+            mask < empty
+                && empty < retype
+                && retype < fatal_retype
+                && fatal_retype < fatal_copy
+                && fatal_copy < signal,
             "deliver_bootcheck_choreo ordering drifted — the FATAL arms' reachability changed"
         );
         // The wedge claims are true, not rhetorical: both sync-parked
@@ -265,8 +268,7 @@ mod tests {
             "DOOR-8.md delivery narrative regressed — re-aim this pin"
         );
         assert!(
-            !doc.contains("498 (`CHOREO_DOORBELL_SLOT`)")
-                && !doc.contains("doorbell copied 498"),
+            !doc.contains("498 (`CHOREO_DOORBELL_SLOT`)") && !doc.contains("doorbell copied 498"),
             "a stale 498 doorbell claim is back in DOOR-8.md"
         );
     }
@@ -306,10 +308,7 @@ mod tests {
     fn deliverables_present() {
         assert!(anchor_path(AUDIT_DOC).exists(), "REV-SLOT-498.md missing");
         let audit = read_anchor(AUDIT_DOC);
-        assert!(
-            audit.contains("SOUND"),
-            "audit doc carries no verdict"
-        );
+        assert!(audit.contains("SOUND"), "audit doc carries no verdict");
         assert!(anchor_path(SIDECAR).exists(), "sidecar missing");
         let side = read_anchor(SIDECAR);
         for k in ["TIMESTAMP:", "BASE:", "BRANCH:", "VERDICT:", "GATES:"] {

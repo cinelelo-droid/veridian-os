@@ -216,14 +216,10 @@ mod tests {
     #[test]
     fn production_body_identity_and_shared_engine() {
         green();
-        assert!(
-            source("kernel/tests/r01a-host/src/timer_products.rs")
-                .contains("products::{Trace, prefixes}")
-        );
-        assert!(
-            source("vmm_smoke/src/boot/consumer.rs")
-                .contains("self.write_deadline_at(value, guest_tsc());")
-        );
+        assert!(source("kernel/tests/r01a-host/src/timer_products.rs")
+            .contains("products::{Trace, prefixes}"));
+        assert!(source("vmm_smoke/src/boot/consumer.rs")
+            .contains("self.write_deadline_at(value, guest_tsc());"));
     }
     #[test]
     fn literal_source_scope_window() {

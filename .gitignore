@@ -2574,3 +2574,5 @@ kernel/logs/w13-virtio-rng/**/target/
 # solo-integration/ (not the lane's own dir):
 !kernel/logs/solo-integration/rev-w25-enosys-frontier.cmd.txt
 
+!kernel/logs/w25-heal-mechanical/**/*.{log,txt}
+!kernel/logs/solo-integration/w25-heal-mechanical.cmd.txt

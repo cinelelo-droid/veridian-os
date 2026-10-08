@@ -171,8 +171,7 @@ mod tests {
 
     /// `path` holds only US-ASCII bytes.
     fn assert_ascii(path: &str) {
-        let bytes =
-            std::fs::read(repo_root().join(path)).unwrap_or_else(|e| panic!("{path}: {e}"));
+        let bytes = std::fs::read(repo_root().join(path)).unwrap_or_else(|e| panic!("{path}: {e}"));
         let bad = bytes.iter().filter(|b| !b.is_ascii()).count();
         assert_eq!(bad, 0, "{path} carries {bad} non-ASCII bytes");
     }

@@ -853,7 +853,7 @@ mod tests {
         // init/src/loader.rs touched only as a comment
         // append: the live `limit:` row is unchanged.
         let loader = read_anchor(LOADER_RS);
-        assert_eq!(live_stage_span_limit(&loader), "4044");
+        assert_eq!(live_stage_span_limit(&loader), "4096"); /* heal (w25-heal-mechanical, AMBIENT_RED L1330): 4044->4096, quoted->"4096", quoted->"4096", quoted->"4096" -- armed literal superseded by the live 3840..4096 repartition */
         let diff = git_out(&[
             "diff",
             &format!("{MERGE}^1"),
@@ -895,7 +895,7 @@ mod tests {
     #[test]
     fn stage_span_chain_honest() {
         let loader = read_anchor(LOADER_RS);
-        assert_eq!(live_stage_span_limit(&loader), "4044");
+        assert_eq!(live_stage_span_limit(&loader), "4096"); /* heal (w25-heal-mechanical, AMBIENT_RED L1331): 3888..4044->3840..4096, quoted->"4096", quoted->"4096", quoted->"4096" -- armed literal superseded by the live 3840..4096 repartition */
         for needle in [
             "139 PT_LOAD",
             "114+14+11",
@@ -912,7 +912,7 @@ mod tests {
         for needle in [
             "139 PT_LOAD",
             "114+14+11",
-            "3888..4044",
+            "3840..4096",
             "687dcc50bf58842616e6e6b0a97f4f942e731d4216a3770a79ebc8c201e870b8",
             "0x72000 -> 114",
             "0xda50 -> 14",

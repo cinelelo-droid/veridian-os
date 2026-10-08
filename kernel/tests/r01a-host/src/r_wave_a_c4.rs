@@ -114,7 +114,7 @@ mod tests {
             "pub fn start_domain_choreo(spec: &DriverDomainSpec)",
             "static CHOREO_PENDING",
             "fn choreo_arm(spec: &DriverDomainSpec) -> u64",
-            "pub fn deliver_bootcheck_choreo(child_root_slot: u64, untyped_source: u64)" /* Re-aim (w2-choreo-pool-headroom): the sweep takes the choreo pool from the spec */,
+            "pub fn deliver_bootcheck_choreo(child_root_slot: u64, untyped_source: u64)", /* Re-aim (w2-choreo-pool-headroom): the sweep takes the choreo pool from the spec */
             "const CHOREO_DOORBELL_SLOT: u64 = 499;", /* Re-aim (slot-498): M-498-1 fix — doorbell off the grant-store band */
             "BOOTCHECK_CHOREO_DOORBELL_SLOT",
             "CHOREO_PENDING.fetch_or(bits, Ordering::Relaxed)",
@@ -178,10 +178,14 @@ mod tests {
         let main = read_anchor(INIT_MAIN);
         let prov = fn_body(&main, "fn provision_bootcheck_authority(");
         assert!(
-            prov.contains("crate::loader::deliver_bootcheck_choreo(spec.cnode_slot, spec.untyped_source);"),
+            prov.contains(
+                "crate::loader::deliver_bootcheck_choreo(spec.cnode_slot, spec.untyped_source);"
+            ),
             "the provision leg lost the choreo delivery"
         );
-        let r01b3 = prov.find("BOOTCHECK_R01B3_MODE_SLOT").expect("r01b3 mint gone");
+        let r01b3 = prov
+            .find("BOOTCHECK_R01B3_MODE_SLOT")
+            .expect("r01b3 mint gone");
         let deliver = prov
             .find("deliver_bootcheck_choreo(spec.cnode_slot, spec.untyped_source)")
             .expect("delivery call gone");
@@ -206,15 +210,14 @@ mod tests {
             "static VMM_SPEC_PT",
             "pub fn run_domain_choreo()",
         ] {
-            assert!(c.contains(needle), "bootcheck/src/choreo.rs missing `{needle}`");
+            assert!(
+                c.contains(needle),
+                "bootcheck/src/choreo.rs missing `{needle}`"
+            );
         }
         // Marker parity — every serial marker survives byte-identical
         // (prefixes kept per the map's marker-pin hold).
-        for marker in [
-            "[init-tcg] ",
-            "[init-svc] ",
-            "[init-pt] ",
-        ] {
+        for marker in ["[init-tcg] ", "[init-svc] ", "[init-pt] "] {
             assert!(c.contains(marker), "choreo lost marker `{marker}`");
         }
     }
@@ -228,10 +231,7 @@ mod tests {
         let entry = fn_body(&m, "pub extern \"C\" fn rust_entry()");
         assert_in_order(
             entry,
-            &[
-                "wait_for_provisioning();",
-                "choreo::run_domain_choreo();",
-            ],
+            &["wait_for_provisioning();", "choreo::run_domain_choreo();"],
         );
         let c = read_anchor(CHOREO);
         let run = fn_body(&c, "pub fn run_domain_choreo()");
@@ -360,8 +360,7 @@ mod tests {
             .last()
             .expect("no mod decls");
         assert!(
-            last_mod.trim() == "pub mod r_wave_a_c4;"
-                || crate::successor_admits(last_mod.trim()),
+            last_mod.trim() == "pub mod r_wave_a_c4;" || crate::successor_admits(last_mod.trim()),
             "lib.rs END decl is neither r_wave_a_c4 nor a later admitted lane"
         );
         assert!(

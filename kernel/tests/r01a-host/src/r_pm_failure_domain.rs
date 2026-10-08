@@ -203,7 +203,10 @@ mod tests {
         let deleg = read_anchor(INIT_DELEG);
         let flat_deleg = flat(&deleg);
         for needle in ["PM_LOST:bool=false", "PM_LOST)=true"] {
-            assert!(flat_deleg.contains(needle), "fire-once latch lost `{needle}`");
+            assert!(
+                flat_deleg.contains(needle),
+                "fire-once latch lost `{needle}`"
+            );
         }
         assert!(
             flat_deleg.contains("tid!=0&&!lost"),
@@ -258,10 +261,7 @@ mod tests {
     #[test]
     fn ledger_row_at_end_sidecar_and_doc() {
         let track = read_anchor(TRACK_U);
-        let rows: Vec<&str> = track
-            .lines()
-            .filter(|l| l.starts_with("| "))
-            .collect();
+        let rows: Vec<&str> = track.lines().filter(|l| l.starts_with("| ")).collect();
         let last = rows.last().expect("TRACK-U has no `| ` rows");
         assert!(
             last.starts_with("| pm-failure-domain |") || successor_admits(last),

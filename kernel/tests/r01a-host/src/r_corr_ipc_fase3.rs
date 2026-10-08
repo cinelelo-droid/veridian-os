@@ -44,14 +44,12 @@ const SCHED: &str = "kernel/src/sched/scheduler.rs";
 const MODEL: &str = "kernel/tests/ipc-model/src/model.rs";
 const ADR: &str = "docs/adr/IPC-FASE3.md";
 const LANEDOC: &str = "docs/tracku/IPC_FASE3.md";
-const LANE_SIDECAR: &str =
-    "kernel/logs/solo-integration/ipc-fase3.cmd.txt";
+const LANE_SIDECAR: &str = "kernel/logs/solo-integration/ipc-fase3.cmd.txt";
 const REVIEW_DOC: &str = "docs/reviews/REVIEW_IPC_FASE3.md";
 const REV_PINS: &str = "kernel/tests/r01a-host/src/r_rev_ipc_fase3.rs";
 const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
 const LIB: &str = "kernel/tests/r01a-host/src/lib.rs";
-const SIDECAR: &str =
-    "kernel/logs/solo-integration/corr-ipc-fase3.cmd.txt";
+const SIDECAR: &str = "kernel/logs/solo-integration/corr-ipc-fase3.cmd.txt";
 const LANE_DOC: &str = "docs/tracku/IPC_FASE3_CORR.md";
 
 fn flat(src: &str) -> String {
@@ -66,10 +64,7 @@ fn hunk<'a>(src: &'a str, start_marker: &str, end_marker: &str) -> &'a str {
         .unwrap_or_else(|| panic!("anchor lost: {start_marker}"));
     let rest = &src[start..];
     let end = if end_marker.is_empty() {
-        rest[1..]
-            .find("fn ")
-            .map(|i| i + 1)
-            .unwrap_or(rest.len())
+        rest[1..].find("fn ").map(|i| i + 1).unwrap_or(rest.len())
     } else {
         rest.find(end_marker).unwrap_or(rest.len())
     };
@@ -97,9 +92,7 @@ fn corr_rev1_model_suspend_covers_reply_bound_waits() {
     // The production gate the model mirrors is untouched.
     let sched = flat(&read_anchor(SCHED));
     assert!(
-        sched.contains(
-            "entry.tcb.pending_ipc.is_none()&&entry.tcb.reply_thread.is_none()"
-        ),
+        sched.contains("entry.tcb.pending_ipc.is_none()&&entry.tcb.reply_thread.is_none()"),
         "suspend gate lost — the reply-bound wait's committed \
          install must keep outranking the cancel arm"
     );
@@ -112,7 +105,11 @@ fn corr_rev1_model_suspend_covers_reply_bound_waits() {
 #[test]
 fn corr_rev1_directed_leg_resolves_reply_lost() {
     let model = read_anchor(MODEL);
-    let test = flat(hunk(&model, "fn directed_reply_discard_on_torn_pairing", ""));
+    let test = flat(hunk(
+        &model,
+        "fn directed_reply_discard_on_torn_pairing",
+        "",
+    ));
     assert!(
         !test.contains("flag_cancelled.is_some()"),
         "F-IPC3-REV-1 regression: the directed leg still expects a \
@@ -215,7 +212,7 @@ fn corr_evidence_and_bookkeeping() {
         "F-IPC3-REV-2",
         "F-IPC3-REV-3",
         "corr/ipc-fase3",
-        "553" /* Re-aim (ipc-fase3-corr): +1 END row at merged head */,
+        "553", /* Re-aim (ipc-fase3-corr): +1 END row at merged head */
     ] {
         assert!(own_row.contains(needle), "corr row missing {needle}");
     }
@@ -225,8 +222,7 @@ fn corr_evidence_and_bookkeeping() {
         .last()
         .expect("last row");
     assert!(
-        last_row.starts_with("| ipc-fase3-corr |")
-            || successor_admits(last_row),
+        last_row.starts_with("| ipc-fase3-corr |") || successor_admits(last_row),
         "the corr row must sit at END (or an admitted successor)"
     );
     for row_label in ["| ipc-fase3-reply-symmetric |", "| ipc-fase3-rev |"] {
@@ -254,8 +250,7 @@ fn corr_evidence_and_bookkeeping() {
         .last()
         .expect("lib.rs mod decls");
     assert!(
-        last_mod == "pub mod r_corr_ipc_fase3;"
-            || successor_admits(last_mod),
+        last_mod == "pub mod r_corr_ipc_fase3;" || successor_admits(last_mod),
         "lib.rs END decl drifted"
     );
     // The review file is untouched — its defect pins assert the
@@ -266,7 +261,7 @@ fn corr_evidence_and_bookkeeping() {
         assert!(review.contains(needle), "review doc missing {needle}");
     }
     let _ = read_anchor(REV_PINS); // zero-edit constraint: compiles as-is
-    // Merged-tip census literals ride the sidecar.
+                                   // Merged-tip census literals ride the sidecar.
     let sidecar = read_anchor(SIDECAR);
     for needle in [
         "BASE:",

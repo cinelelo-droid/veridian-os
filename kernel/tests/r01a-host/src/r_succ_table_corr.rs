@@ -35,7 +35,10 @@ mod tests {
             "17",
             "Non-vacuity",
         ] {
-            assert!(r.contains(needle), "SUCC-TABLE-CORRECTIVE.md missing `{needle}`");
+            assert!(
+                r.contains(needle),
+                "SUCC-TABLE-CORRECTIVE.md missing `{needle}`"
+            );
         }
     }
 
@@ -50,7 +53,10 @@ mod tests {
             "pub fn expected_count(path: &str)",
             "pub fn expected_str_len(pin_file: &str)",
         ] {
-            assert!(lib.contains(needle), "lib.rs central mechanism missing `{needle}`");
+            assert!(
+                lib.contains(needle),
+                "lib.rs central mechanism missing `{needle}`"
+            );
         }
     }
 
@@ -63,7 +69,10 @@ mod tests {
             crate::SUCCESSORS_SIZES_STR.len(),
             "size tables diverge"
         );
-        for (u, s) in crate::SUCCESSORS_SIZES.iter().zip(crate::SUCCESSORS_SIZES_STR.iter()) {
+        for (u, s) in crate::SUCCESSORS_SIZES
+            .iter()
+            .zip(crate::SUCCESSORS_SIZES_STR.iter())
+        {
             assert_eq!(u.to_string(), *s, "size tables disagree");
         }
         // Every declared key resolves (no panic) and is non-empty.
@@ -120,7 +129,7 @@ mod tests {
     fn disjunct_census_is_17() {
         let am2 = read_anchor("kernel/tests/r01a-host/src/r_audit_merge2.rs");
         assert!(
-            am2.contains("total, 18") /* Re-aim (merge-w4-bzimage-consumer): census 18 -> 17 at merged tip */,
+            am2.contains("total, 18"), /* Re-aim (merge-w4-bzimage-consumer): census 18 -> 17 at merged tip */
             "disjunct_admission_census_exact not at 18"
         );
         // The central lib.rs block itself must not introduce a counted
@@ -163,11 +172,11 @@ mod tests {
         let prev = lib
             .find("\"r_shell_ro_gate_rev1\",")
             .expect("MODS shell_ro_gate missing");
-        let next = lib.find("\"r_sys_audit1\",").expect("MODS sys_audit1 missing");
+        let next = lib
+            .find("\"r_sys_audit1\",")
+            .expect("MODS sys_audit1 missing");
         assert!(prev < mine && mine < next, "MODS insert not sorted");
-        let row = lib
-            .find("\"| succ-table-corr |\"")
-            .expect("ROWS missing");
+        let row = lib.find("\"| succ-table-corr |\"").expect("ROWS missing");
         let _ = row;
     }
 

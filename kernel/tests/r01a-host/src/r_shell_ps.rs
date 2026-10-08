@@ -62,7 +62,13 @@ mod tests {
         let start = src.find(sig).unwrap_or_else(|| panic!("missing `{sig}`"));
         let rest = &src[start..];
         let mut end = rest.len();
-        for marker in ["\nfn ", "\npub fn ", "\npub(crate) fn ", "\nimpl ", "\nmod "] {
+        for marker in [
+            "\nfn ",
+            "\npub fn ",
+            "\npub(crate) fn ",
+            "\nimpl ",
+            "\nmod ",
+        ] {
             if let Some(i) = rest[1..].find(marker) {
                 end = end.min(i + 1);
             }
@@ -89,9 +95,7 @@ mod tests {
     fn ps_verb_registered() {
         let shell = read_anchor(SHELL);
         assert!(shell.contains("\"ps\" | \"domains\" => cmd_ps(con)"));
-        assert!(shell.contains(
-            "  ps/domains - pm door LIST + band budget; probe fallback"
-        ));
+        assert!(shell.contains("  ps/domains - pm door LIST + band budget; probe fallback"));
         assert!(shell.contains("b\"ps\", b\"domains\""));
         // cmd_ps tries the pm door first; the probe table is only the
         // degradation path.
@@ -270,7 +274,9 @@ mod tests {
         let table = read_anchor(TABLE);
         assert!(table.contains("pub const PROC_TABLE_MAX: usize = 20;"));
         assert!(table.contains("fn name_field_pull_safe"));
-        assert!(table.contains("word == sc::SPAWN_OP_DONE || word == sc::SPAWN_OP_ERR || is_lapse_word(word)"));
+        assert!(table.contains(
+            "word == sc::SPAWN_OP_DONE || word == sc::SPAWN_OP_ERR || is_lapse_word(word)"
+        ));
     }
 
     /// Deliverables per lane convention: MODS/ROWS sorted admits,
@@ -286,8 +292,7 @@ mod tests {
             .find(|l| l.trim_start().starts_with("pub mod "))
             .expect("no pub mod in lib.rs");
         assert!(
-            last_mod.trim() == "pub mod r_shell_ps;"
-                || crate::successor_admits(last_mod.trim()),
+            last_mod.trim() == "pub mod r_shell_ps;" || crate::successor_admits(last_mod.trim()),
             "r_shell_ps must be the lib.rs END decl or a successor"
         );
         let tracker = read_anchor(TRACKER);
@@ -299,8 +304,7 @@ mod tests {
             .last()
             .expect("no table rows in TRACK-U");
         assert!(
-            last_row.starts_with("| shell-ps |")
-                || crate::successor_admits(last_row.trim()),
+            last_row.starts_with("| shell-ps |") || crate::successor_admits(last_row.trim()),
             "shell-ps row must close the ledger (found: {last_row})"
         );
         let sc = read_anchor(SIDECAR);

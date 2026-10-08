@@ -58,8 +58,7 @@ mod tests {
     const MANIFEST: &str = "conformance/abi-freeze-1.0.manifest.txt";
     const ASSIST_CASES: &str = "conformance/assist/src/cases.rs";
     const RUN_G27: &str = "tools/run-g27-tcg.sh";
-    const AUDIT_PINS: &str =
-        "kernel/tests/r01a-host/src/r_conformance_audit1.rs";
+    const AUDIT_PINS: &str = "kernel/tests/r01a-host/src/r_conformance_audit1.rs";
     const WORKFLOW: &str = ".github/workflows/abi-freeze.yml";
 
     fn count(hay: &str, needle: &str) -> usize {
@@ -127,8 +126,7 @@ mod tests {
             .find(|l| l.trim_start().starts_with('|'))
             .expect("no ledger row");
         assert!(
-            last.starts_with("| a-conf-corr |")
-                || crate::successor_admits(last),
+            last.starts_with("| a-conf-corr |") || crate::successor_admits(last),
             "last U-ledger row is `{last}` — expected `| a-conf-corr |`"
         );
         // F-CONF-1-7 shape from day one: the own-row checks never
@@ -173,8 +171,7 @@ mod tests {
             .find(|l| l.trim_start().starts_with("pub mod "))
             .expect("no pub mod in lib.rs");
         assert!(
-            last.trim() == "pub mod r_conf_corr;"
-                || crate::successor_admits(last.trim()),
+            last.trim() == "pub mod r_conf_corr;" || crate::successor_admits(last.trim()),
             "last lib.rs decl is `{last}` — expected `pub mod r_conf_corr;`"
         );
     }
@@ -188,10 +185,7 @@ mod tests {
     #[test]
     fn f1_drift_without_amendment_fails_via_gate_source() {
         let sh = read_anchor(GATE_SH);
-        for needle in [
-            "python3 tools/freeze_manifest.py --amend",
-            "exit 1",
-        ] {
+        for needle in ["python3 tools/freeze_manifest.py --amend", "exit 1"] {
             assert!(sh.contains(needle), "gate source drifted: `{needle}`");
         }
         // The drift leg cannot PASS: after the non-identical scope
@@ -271,9 +265,7 @@ mod tests {
         }
         let scope = read_anchor(SCOPE_PY);
         assert!(
-            scope.contains(
-                "Amendment path honored — bake the manifest through the gated regen:"
-            ),
+            scope.contains("Amendment path honored — bake the manifest through the gated regen:"),
             "the stale-manifest guidance left the scope check"
         );
         let sh = read_anchor(GATE_SH);
@@ -297,7 +289,10 @@ mod tests {
             "def expand_shorthand(corpus):",
             "def what_keys(kind, ref, row):",
         ] {
-            assert!(scope.contains(needle), "anchored-needle fix drifted: `{needle}`");
+            assert!(
+                scope.contains(needle),
+                "anchored-needle fix drifted: `{needle}`"
+            );
         }
         assert!(
             !scope.contains("out += [\"syscall/mod.rs\", \"dispatch\"]"),
@@ -316,7 +311,10 @@ mod tests {
             "corpus[:CORPUS_CAP]",
             "end = re.search(r\"(?m)^(?:#{1,6}\\s|\\*\\*[^\\n]*\\*\\*\\s*$)\", rest)",
         ] {
-            assert!(scope.contains(needle), "decision-scope fix drifted: `{needle}`");
+            assert!(
+                scope.contains(needle),
+                "decision-scope fix drifted: `{needle}`"
+            );
         }
     }
 
@@ -326,12 +324,21 @@ mod tests {
     fn f7_successor_admits_tightened() {
         let lib = read_anchor(LIB_RS);
         for gone in [
-            "\"| --- |\"", "\"| ------ |\"", "\"| Item |\"",
-            "\"| Need |\"", "\"| Option |\"", "\"| Step |\"",
-            "\"| README |\"", "\"| CI |\"", "\"| DQ |\"",
-            "\"| Quickstart |\"", "\"| Packaging |\"",
-            "\"| Filesystem |\"", "\"| License/seals |\"",
-            "\"| Limitations/honesty |\"", "\"| Examples/demos |\"",
+            "\"| --- |\"",
+            "\"| ------ |\"",
+            "\"| Item |\"",
+            "\"| Need |\"",
+            "\"| Option |\"",
+            "\"| Step |\"",
+            "\"| README |\"",
+            "\"| CI |\"",
+            "\"| DQ |\"",
+            "\"| Quickstart |\"",
+            "\"| Packaging |\"",
+            "\"| Filesystem |\"",
+            "\"| License/seals |\"",
+            "\"| Limitations/honesty |\"",
+            "\"| Examples/demos |\"",
         ] {
             assert!(
                 !lib.contains(gone),
@@ -352,9 +359,7 @@ mod tests {
             ("r_u37.rs", "U37"),
             ("r_u38.rs", "U38"),
         ] {
-            let src = read_anchor(&format!(
-                "kernel/tests/r01a-host/src/{file}"
-            ));
+            let src = read_anchor(&format!("kernel/tests/r01a-host/src/{file}"));
             let find_needle = format!("starts_with(\"| {lane} |\")");
             assert!(
                 src.contains(&find_needle),
@@ -382,9 +387,7 @@ mod tests {
                 // carry the fix's marker comment.
                 let write_at = src
                     .find("fail_pattern=${failpat}:${hit}")
-                    .unwrap_or_else(|| {
-                        panic!("{name}: fail-pattern hits not recorded")
-                    });
+                    .unwrap_or_else(|| panic!("{name}: fail-pattern hits not recorded"));
                 assert!(
                     src[write_at..write_at + 600.min(src.len() - write_at)]
                         .contains("overall_status=1"),
@@ -401,8 +404,7 @@ mod tests {
                     "{name}: fp_hit hits are not counted"
                 );
                 assert!(
-                    src.contains("\"$fp_hit\" -eq 0")
-                        && src.contains("overall_status=1"),
+                    src.contains("\"$fp_hit\" -eq 0") && src.contains("overall_status=1"),
                     "{name}: fp_hit does not gate overall_status"
                 );
             }
@@ -416,8 +418,7 @@ mod tests {
             );
             if src.contains("prev_line=0") {
                 assert!(
-                    src.contains("'$1>p{print $1;exit}'")
-                        || src.contains("'$1>p{c++'"),
+                    src.contains("'$1>p{print $1;exit}'") || src.contains("'$1>p{c++'"),
                     "{name}: chain scan still binds first occurrence"
                 );
                 assert!(
@@ -453,7 +454,10 @@ mod tests {
             "_empty_marker_list",
             "overall_status=1",
         ] {
-            assert!(g27.contains(needle), "run-g27 fixed shape drifted: `{needle}`");
+            assert!(
+                g27.contains(needle),
+                "run-g27 fixed shape drifted: `{needle}`"
+            );
         }
     }
 
@@ -483,10 +487,7 @@ mod tests {
         // the brace_line look-ahead has ruled out a `{` on a later
         // line — the pre-fix unguarded path emitted it for every
         // split-head decl.
-        for needle in [
-            "elif open_i is not None:",
-            "open_i = brace_line(lines, i)",
-        ] {
+        for needle in ["elif open_i is not None:", "open_i = brace_line(lines, i)"] {
             assert!(fz.contains(needle), "deriver fix drifted: `{needle}`");
         }
     }

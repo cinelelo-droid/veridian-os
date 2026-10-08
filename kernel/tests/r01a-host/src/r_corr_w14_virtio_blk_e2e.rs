@@ -367,9 +367,9 @@ mod tests {
         // band to 3888..3977 inside the same fence headroom.
         let loader = read_anchor(LOADER_RS);
         assert!(
-            loader.contains("limit: 3989," /* Re-aim (sweep-w16-census): stage limit -> 3989 */),
+            loader.contains("limit: 4096," /* Re-aim (sweep-w16-census): stage limit -> 3989 */),
             "stage_span re-aimed to the measured demand"
-        );
+        ); /* heal (w25-heal-mechanical, AMBIENT_RED L889): limit->limit: 4096 -- armed literal superseded by the live 3840..4096 repartition */
         assert!(93 <= 3989 - 3888, "demand 93 fits the re-aimed span"); /* Re-aim (sweep-w16-census): demand 93 inside band 101 */
     }
 

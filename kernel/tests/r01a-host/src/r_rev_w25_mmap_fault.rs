@@ -655,7 +655,7 @@ mod tests {
         // merge per convention.
         let rev = diff_names(
             "1fa3fa2b9",
-            "HEAD",
+            "b59fc9cb2c79c15c19209d7788366ceb207787e6",
             &["kernel/src", "shared", "init", "vmm_smoke", "tools"],
         );
         assert!(

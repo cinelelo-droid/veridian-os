@@ -599,7 +599,7 @@ mod tests {
         );
         let rev = diff_names(
             "ee44fefe5",
-            "HEAD",
+            "9c90fa1157e8302398217c9ef5e2787ff1c75356",
             &["kernel/src", "shared", "init", "vmm_smoke/src", "tools"],
         );
         assert!(

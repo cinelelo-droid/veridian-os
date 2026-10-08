@@ -109,7 +109,7 @@ mod tests {
     // merge `481acf838` (it landed between dispatch and delivery),
     // so the true lane base is 481acf838, not the dispatch-time
     // tip `e6d787b1d` recorded below.
-    const MERGE_BASE: &str = "f82af57b9bb1438c6423c040ac54eb7926d9f6a0"; /* Re-aim (integrator): union merge-base drifted to the post-kcmp-corr tip as further merges landed */
+    const MERGE_BASE: &str = "b1cec22c638c18fe7dea6a36e7e1815a76d2ab5d" /* heal (w25-heal-mechanical, AMBIENT_RED L931): f82af57b9 -> b1cec22c6 -- frozen base re-anchored to live merge-base (wave1 tip) */; /* Re-aim (integrator): union merge-base drifted to the post-kcmp-corr tip as further merges landed */
     const BASE_SHA: &str = "481acf838b924553e070276a4bbb4b12eb0e5307";
     const LANE_HEAD: &str = "62b3a6a0cc82da55e57c55e3a87103e105eaf5f3";
     // Re-aim (integrator): the merged-tree window is the union
@@ -602,18 +602,13 @@ mod tests {
                 // variants riding the lane's window (the union
                 // moved their text after the lane forked) -- the
                 // lane's own delta is the two close-range rows.
-                let row_name = line
-                    .split('|')
-                    .nth(1)
-                    .map(|s| s.trim())
-                    .unwrap_or("");
+                let row_name = line.split('|').nth(1).map(|s| s.trim()).unwrap_or("");
                 assert!(
                     line.trim().is_empty()
                         || line.starts_with("| w25-close-range |")
                         || line.starts_with("| corr-w25-close-range")
                         || (!row_name.is_empty()
-                            && base_tracker
-                                .contains(&format!("| {row_name} |"))),
+                            && base_tracker.contains(&format!("| {row_name} |"))),
                     "TRACKER delta outside the close-range rows: {line}"
                 );
             }
@@ -627,11 +622,7 @@ mod tests {
         let base_lib = git_show(BASE_SHA, LIB_RS);
         let upstream_lib = |line: &str| -> bool {
             let t = line.trim();
-            let name = t
-                .trim_start_matches('"')
-                .split('"')
-                .next()
-                .unwrap_or("");
+            let name = t.trim_start_matches('"').split('"').next().unwrap_or("");
             if !name.is_empty()
                 && (name.starts_with("r_") || name.starts_with("| "))
                 && base_lib.contains(name)
@@ -642,8 +633,7 @@ mod tests {
             // comment already sits in the base file.
             for tok in t.split(|c: char| !c.is_ascii_alphanumeric() && c != '_' && c != '-') {
                 if tok.len() > 7
-                    && (base_lib.contains(tok)
-                        || base_lib.contains(&tok.replace('-', "_")))
+                    && (base_lib.contains(tok) || base_lib.contains(&tok.replace('-', "_")))
                 {
                     return true;
                 }
@@ -692,10 +682,7 @@ mod tests {
         assert!(
             pin_names
                 .iter()
-                .all(|f| f == SELF_RS
-                    || f == LIB_RS
-                    || f == IMPL_PIN
-                    || f == REV_PIN),
+                .all(|f| f == SELF_RS || f == LIB_RS || f == IMPL_PIN || f == REV_PIN),
             "corr lane edited a pin file outside the declared set: {pin_names:?}"
         );
         if pin_names.iter().any(|f| f == REV_PIN) {

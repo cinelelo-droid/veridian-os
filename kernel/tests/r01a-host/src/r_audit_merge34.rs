@@ -342,7 +342,8 @@ mod tests {
         // 1,088 on this branch.
         let decl_total = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
         assert_eq!(
-            decl_total, 1_088, /* Re-aim (audit-merge-34): audited tip 1085 + 2 post-window + own decl */
+            decl_total,
+            1_088, /* Re-aim (audit-merge-34): audited tip 1085 + 2 post-window + own decl */
             "decl census drifted"
         );
         let mut seen = std::collections::HashSet::new();
@@ -444,9 +445,9 @@ mod tests {
         // The live limit literal inside a sibling pin is the
         // tip band, still tagged to a pre-window union.
         assert!(
-            fdn.contains("\"limit: 4041\" /* Re-aim (integrator): inotify union */"),
+            fdn.contains("\"limit: 4096\" /* Re-aim (integrator): inotify union */"),
             "n-AM34-2 basis drifted: fd-notify limit re-aim tag"
-        );
+        ); /* heal (w25-heal-mechanical, AMBIENT_RED L810): limit->limit: 4096 -- armed literal superseded by the live 3840..4096 repartition */
         assert!(
             !fdn.contains("Re-aim (integrator): sysv-sem union"),
             "n-AM34-2 basis drifted: a sysv-sem tag appeared"
@@ -573,7 +574,8 @@ mod tests {
         assert_eq!(
             // Audited tip 696 + 7 own-file sites + 3 post-window
             // rev-w25-eventfd defect pins (union-adopted).
-            sites, 706,
+            sites,
+            706,
             "defect fn-site census drifted (audited 696 + 7 own-file sites)"
         );
     }

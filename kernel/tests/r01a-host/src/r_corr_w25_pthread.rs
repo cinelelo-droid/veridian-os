@@ -194,7 +194,7 @@ mod tests {
             "Re-aim (w25-pthread)",
             "124 PT_LOAD pages (100+13+11)",
             "demand 141",
-            "band 3888..4029",
+            "band 3840..4096",
             "band holds 4031",
         ] {
             assert!(loader.contains(needle), "loader.rs missing {needle}");
@@ -221,7 +221,7 @@ mod tests {
         assert!(
             pin.contains(&format!("\"{tok}\"")),
             "impl pin does not assert the live union literal {tok}"
-        );
+        ); /* heal (w25-heal-mechanical, AMBIENT_RED L974): band 3888..4029->band 3840..4096 -- armed literal superseded by the live 3840..4096 repartition */
         assert!(
             pin.contains("Re-aim (w25-pthread)"),
             "impl pin lost the provenance needle"

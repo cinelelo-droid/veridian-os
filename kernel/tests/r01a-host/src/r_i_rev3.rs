@@ -91,9 +91,7 @@ mod tests {
     /// function body plus the trailing comment/attribute run, so prose
     /// docstrings between functions are included harmlessly.
     fn between(src: &str, start: &str, end: &str) -> String {
-        let s = src
-            .find(start)
-            .unwrap_or_else(|| panic!("{start} gone"));
+        let s = src.find(start).unwrap_or_else(|| panic!("{start} gone"));
         let e = src[s + 1..]
             .find(end)
             .map(|i| s + 1 + i)
@@ -127,7 +125,7 @@ mod tests {
     fn axis1_narrow_reply_caps_verbatim_shape() {
         let space = read_anchor("kernel/src/cap/space.rs");
         assert!(
-            !space.contains("fn reply_leg_delivered_cap(cap: &Capability)") /* Re-aim (merge-corr-ipc-fase3): IPC-FASE3 eliminated the reply-leg narrowing arm — caps deliver verbatim through deposit_ipc_caps_plan_leg; defect resolved upstream */,
+            !space.contains("fn reply_leg_delivered_cap(cap: &Capability)"), /* Re-aim (merge-corr-ipc-fase3): IPC-FASE3 eliminated the reply-leg narrowing arm — caps deliver verbatim through deposit_ipc_caps_plan_leg; defect resolved upstream */
             "the reply-leg narrowing arm resurfaced"
         );
         assert!(
@@ -222,10 +220,7 @@ mod tests {
         let leg = flat(&m[pos(&m, "fn reply_leg(")..]);
         let deposit = pos(&leg, "ipc_reply_deposit_and_commit(");
         assert!(
-            lookup < env_call
-                && env_call < leg_call
-                && resolve < assign
-                && deposit > 0,
+            lookup < env_call && env_call < leg_call && resolve < assign && deposit > 0,
             "the reply path's lookup→resolve→store→deposit ordering broke"
         );
         // The deposit plan consumes msg.cap_transfer — the resident
@@ -275,7 +270,7 @@ mod tests {
     fn m_rev_3_1_notification_door_residual() {
         let space = read_anchor("kernel/src/cap/space.rs");
         assert!(
-            !space.contains("fn reply_leg_delivered_cap(cap: &Capability)") /* Re-aim (merge-corr-ipc-fase3): IPC-FASE3 eliminated the reply-leg narrowing arm — caps deliver verbatim through deposit_ipc_caps_plan_leg; defect resolved upstream */,
+            !space.contains("fn reply_leg_delivered_cap(cap: &Capability)"), /* Re-aim (merge-corr-ipc-fase3): IPC-FASE3 eliminated the reply-leg narrowing arm — caps deliver verbatim through deposit_ipc_caps_plan_leg; defect resolved upstream */
             "the per-type mask lost Notification — m-REV-3-1 reopened"
         );
         assert!(
@@ -293,7 +288,10 @@ mod tests {
             "rights: CapRights::WRITE",
             "reply_msg.cap_transfer[0]",
         ] {
-            assert!(r.contains(needle), "registry reply declaration lost `{needle}`");
+            assert!(
+                r.contains(needle),
+                "registry reply declaration lost `{needle}`"
+            );
         }
     }
 
@@ -305,7 +303,7 @@ mod tests {
     fn n_rev_3_1_mint_none_silently_keeps_verbatim() {
         let space = read_anchor("kernel/src/cap/space.rs");
         assert!(
-            !space.contains("fn reply_leg_delivered_cap(cap: &Capability)") /* Re-aim (merge-corr-ipc-fase3): IPC-FASE3 eliminated the reply-leg narrowing arm — caps deliver verbatim through deposit_ipc_caps_plan_leg; defect resolved upstream */,
+            !space.contains("fn reply_leg_delivered_cap(cap: &Capability)"), /* Re-aim (merge-corr-ipc-fase3): IPC-FASE3 eliminated the reply-leg narrowing arm — caps deliver verbatim through deposit_ipc_caps_plan_leg; defect resolved upstream */
             "the reply mint moved"
         );
         // Re-aim (cap-r1-corr): the refusal is the mask's `None` arm —
@@ -359,12 +357,21 @@ mod tests {
         // Re-aim (class3-r3-corr): the release now keys the full
         // (idx, vspace, vspace_generation) occupant triple
         // (R-CLASS3-R2-2), like the restores/consume.
-        for needle in ["slot.0==thread_idx&&slot.1==vspace&&slot.2==vspace_generation", "(usize::MAX,crate::mm::address::PhysAddr::ZERO,0,false)"] {
-            assert!(release.contains(needle), "release_pending_exit lost `{needle}`");
+        for needle in [
+            "slot.0==thread_idx&&slot.1==vspace&&slot.2==vspace_generation",
+            "(usize::MAX,crate::mm::address::PhysAddr::ZERO,0,false)",
+        ] {
+            assert!(
+                release.contains(needle),
+                "release_pending_exit lost `{needle}`"
+            );
         }
         let reader = between(&s, "fn pending_exit_committed", "\n}\n");
         for needle in ["iter()", ".any(", "*idx==thread_idx&&*committed"] {
-            assert!(reader.contains(needle), "pending_exit_committed lost `{needle}`");
+            assert!(
+                reader.contains(needle),
+                "pending_exit_committed lost `{needle}`"
+            );
         }
         assert!(
             !reader.contains("PhysAddr::ZERO") || !reader.contains("| (idx"),
@@ -452,7 +459,11 @@ mod tests {
         // sweep's due-collect; the pre-erase slice now carries the
         // record-identity destroy, and the keyed consume still takes
         // the table lock after the erase leg.
-        let reap = between(&s, "fn reap_exited_thread", "delete_thread_reaping(thread_idx");
+        let reap = between(
+            &s,
+            "fn reap_exited_thread",
+            "delete_thread_reaping(thread_idx",
+        );
         assert!(
             reap.contains("destroy_vspace(vspace,vspace_gen)"),
             "reap_exited_thread lost its record-identity destroy"
@@ -462,10 +473,7 @@ mod tests {
             body.contains("PENDING_EXIT_VSPACES.lock()"),
             "reap_exited_thread lost its keyed consume"
         );
-        assert!(
-            s.contains("fn reap_exited_thread"),
-            "the reaper is gone"
-        );
+        assert!(s.contains("fn reap_exited_thread"), "the reaper is gone");
     }
 
     /// (axis 3 — SOUND evidence) the lib.rs mock mirrors: the
@@ -480,7 +488,9 @@ mod tests {
         // The mock declaration carries a trailing comma inside the
         // generic (`; 8],>`) — match on the row shape, not the close.
         assert!(
-            f.contains("PENDING_EXIT_VSPACES:Mutex<[(usize,crate::mm::address::PhysAddr,u64,bool);8]"),
+            f.contains(
+                "PENDING_EXIT_VSPACES:Mutex<[(usize,crate::mm::address::PhysAddr,u64,bool);8]"
+            ),
             "the mock table diverged from the real triple"
         );
         let record = between(&l, "pub fn record_pending_exit(", "return true;");
@@ -524,10 +534,7 @@ mod tests {
             "an owns_fd arm lost its bound"
         );
         let t = read_anchor(TMPFS);
-        for needle in [
-            "fn fd_get",
-            "saturating_add",
-        ] {
+        for needle in ["fn fd_get", "saturating_add"] {
             assert!(t.contains(needle), "tmpfs lost `{needle}`");
         }
         let fd_get = between(&t, "fn fd_get", "Some(f)");
@@ -640,12 +647,12 @@ mod tests {
         let ledger = u_ledger();
         let mut rows: Vec<&str> = ledger
             .lines()
-            .filter(|l| l.starts_with("| ") && !l.contains("Step |") )
+            .filter(|l| l.starts_with("| ") && !l.contains("Step |"))
             .collect();
         rows.retain(|l| !l.starts_with("|-"));
         let rev_pos = rows
             .iter()
-            .position(|l| l.starts_with("| i-rev-3 |") )
+            .position(|l| l.starts_with("| i-rev-3 |"))
             .expect("the i-rev-3 ledger row is gone");
         let last = rows[rev_pos];
         for needle in [
@@ -692,7 +699,7 @@ mod tests {
                                                                                                                                                                                                                                                                                                                                 // Re-aim (u31): the eval lane lands at END.
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 || next_row.starts_with("| U31 |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */ || next_row.starts_with("| G27 |") /* Re-aim (g27) */ 
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 // Re-aim (init-r1-corr): the init-r1 corrective lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || next_row.starts_with("| init-r1-corr |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| U34 |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| init-r1-corr |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| U35 |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */ || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| w7-linux-guest-init |") || next_row.starts_with("| rev-w7-linux-guest-init |") || next_row.starts_with("| corr-w7-linux-guest-init |") || next_row.starts_with("| w8-dma-bind-widen |") || next_row.starts_with("| rev-w8-dma-bind-widen |") || next_row.starts_with("| corr-w8-dma-bind-widen |") || next_row.starts_with("| ipc-fase0 |") || next_row.starts_with("| rev-ipc-fase0 |") || next_row.starts_with("| corr-ipc-fase0 |") /* Re-aim (merge-corr-w8-dma-bind-widen): merged lane rows admitted */,
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || next_row.starts_with("| init-r1-corr |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| U34 |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| init-r1-corr |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| U35 |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */ || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| w7-linux-guest-init |") || next_row.starts_with("| rev-w7-linux-guest-init |") || next_row.starts_with("| corr-w7-linux-guest-init |") || next_row.starts_with("| w8-dma-bind-widen |") || next_row.starts_with("| rev-w8-dma-bind-widen |") || next_row.starts_with("| corr-w8-dma-bind-widen |") || next_row.starts_with("| ipc-fase0 |") || next_row.starts_with("| rev-ipc-fase0 |") || next_row.starts_with("| corr-ipc-fase0 |"), /* Re-aim (merge-corr-w8-dma-bind-widen): merged lane rows admitted */
                 "an unexpected U-ledger row follows i-rev-3: {next_row:?}"
             );
         }
@@ -717,7 +724,7 @@ mod tests {
                     || prev_row.starts_with("| a-") || prev_row.starts_with("| G23") || prev_row.starts_with("| G24 |") /* Re-aim (g24) */ || prev_row.starts_with("| G26 |") /* Re-aim (g26) */  || prev_row.starts_with("| G27 |") /* Re-aim (g27) */ || prev_row.starts_with("| pci-") || prev_row.starts_with("| G23") || prev_row.starts_with("| G24 |") /* Re-aim (g24) */ || prev_row.starts_with("| G26 |") /* Re-aim (g26) */ || prev_row.starts_with("| G27 |") /* Re-aim (g27) */ 
                     || prev_row.starts_with("| i") || prev_row.starts_with("| G23") || prev_row.starts_with("| G24 |") /* Re-aim (g24) */ || prev_row.starts_with("| G26 |") /* Re-aim (g26) */  || prev_row.starts_with("| G27 |") /* Re-aim (g27) */ || prev_row.starts_with("| pci-") || prev_row.starts_with("| G23") || prev_row.starts_with("| G24 |") /* Re-aim (g24) */ || prev_row.starts_with("| G26 |") /* Re-aim (g26) */ || prev_row.starts_with("| G27 |") /* Re-aim (g27) */ 
                     || prev_row.starts_with("| U") || prev_row.starts_with("| G23") || prev_row.starts_with("| G24 |") /* Re-aim (g24) */ || prev_row.starts_with("| G26 |") /* Re-aim (g26) */  || prev_row.starts_with("| G27 |") /* Re-aim (g27) */ || prev_row.starts_with("| pci-") || prev_row.starts_with("| G23") || prev_row.starts_with("| G24 |") /* Re-aim (g24) */ || prev_row.starts_with("| G26 |") /* Re-aim (g26) */ || prev_row.starts_with("| G27 |") /* Re-aim (g27) */ 
-                    || prev_row.starts_with("| ") || prev_row.starts_with("| pci-") || prev_row.starts_with("| G23") || prev_row.starts_with("| G24 |") /* Re-aim (g24) */ || prev_row.starts_with("| G26 |") /* Re-aim (g26) */ || prev_row.starts_with("| G27 |") /* Re-aim (g27) */ 
+                    || prev_row.starts_with("| ") || prev_row.starts_with("| pci-") || prev_row.starts_with("| G23") || prev_row.starts_with("| G24 |") /* Re-aim (g24) */ || prev_row.starts_with("| G26 |") /* Re-aim (g26) */ || prev_row.starts_with("| G27 |") /* Re-aim (g27) */
             );
         }
     }
@@ -741,7 +748,7 @@ mod tests {
         let ledger = u_ledger();
         let row = ledger
             .lines()
-            .find(|l| l.starts_with("| i-rev-3 |") )
+            .find(|l| l.starts_with("| i-rev-3 |"))
             .expect("ledger missing the i-rev-3 row");
         assert!(
             report.contains("0c/0M/1m/2n") && row.contains("0c/0M/1m/2n"),

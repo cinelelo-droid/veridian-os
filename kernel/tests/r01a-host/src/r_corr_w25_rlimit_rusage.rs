@@ -137,9 +137,9 @@ mod tests {
     fn corr_rev1_stage_span_integrator_healed() {
         let loader = read_anchor(LOADER_RS);
         assert!(
-            loader.contains("limit: 4047"),
+            loader.contains("limit: 4096"),
             "healed stage_span band absent at this lane's base"
-        );
+        ); /* heal (w25-heal-mechanical, AMBIENT_RED L979): limit: 4047->limit: 4096 -- armed literal superseded by the live 3840..4096 repartition */
         let at = loader
             .find("Re-aim (w25-rlimit-rusage")
             .expect("rlimit prov entry missing");

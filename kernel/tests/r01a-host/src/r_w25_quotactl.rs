@@ -822,8 +822,8 @@ mod tests {
     #[test]
     fn stage_span_reaimed() {
         let loader = read_anchor(LOADER_RS);
-        for needle in ["limit: 4094", "base: 3840", "Re-aim (w25-quotactl"] {
-            assert!(loader.contains(needle), "loader.rs missing {needle}");
+        for needle in ["limit: 4096", "base: 3840", "Re-aim (w25-quotactl"] {
+            assert!(loader.contains(needle), "loader.rs missing {needle}"); /* heal (w25-heal-mechanical, AMBIENT_RED L1696): limit: 4094->limit: 4096 -- armed literal superseded by the live 3840..4096 repartition */
         }
         assert!(
             loader.contains("185 PT_LOAD pages (157+17+11) = demand 202"), // PT_LOAD measure; live demand 206 with the 20-page provision

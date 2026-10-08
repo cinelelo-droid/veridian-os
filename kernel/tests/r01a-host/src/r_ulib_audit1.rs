@@ -72,7 +72,7 @@ mod tests {
     /// tree, covers every commissioned surface with a verdict, and
     /// carries the mandated sections.
     #[test]
-/// Re-aim (a-ulib-corr): resolved — one provenance rule now
+    /// Re-aim (a-ulib-corr): resolved — one provenance rule now
     fn report_present_with_surface_rows_sections_and_verdict() {
         let report = read_anchor(REPORT_MD);
         for needle in [
@@ -109,15 +109,23 @@ mod tests {
     fn findings_carry_all_fields() {
         let report = read_anchor(REPORT_MD);
         for fid in [
-            "F-ULIB-1-1", "F-ULIB-1-2", "F-ULIB-1-3", "F-ULIB-1-4",
-            "F-ULIB-1-5", "F-ULIB-1-6", "F-ULIB-1-7", "F-ULIB-1-8",
+            "F-ULIB-1-1",
+            "F-ULIB-1-2",
+            "F-ULIB-1-3",
+            "F-ULIB-1-4",
+            "F-ULIB-1-5",
+            "F-ULIB-1-6",
+            "F-ULIB-1-7",
+            "F-ULIB-1-8",
         ] {
             let start = report
                 .find(&format!("#### {fid}"))
                 .unwrap_or_else(|| panic!("report missing finding {fid}"));
             let body = &report[start..];
             let end = body.find("\n#### ").map(|e| start + e).unwrap_or(
-                body.find("\n## C.").map(|e| start + e).unwrap_or(report.len()),
+                body.find("\n## C.")
+                    .map(|e| start + e)
+                    .unwrap_or(report.len()),
             );
             let entry = &report[start..end.min(report.len())];
             for field in [
@@ -360,13 +368,13 @@ mod tests {
         // Re-aim (a-ipc-corr): the non-call discrimination is now a
         // REFUSE (`f.rax != SYS_CALL`), not a second arm.
         assert!(flat_m.contains("f.rax!=SYS_CALL"));
-// Re-aim (a-ipc-corr): the non-call discrimination is now a
+        // Re-aim (a-ipc-corr): the non-call discrimination is now a
         assert!(flat_m.contains("f.r14==0"));
         assert!(flat_m.contains("msg.info.extra_caps.min(1)"));
         // Re-aim (a-ipc-corr): the surviving arm reports the
         // deposited count — never the declared input.
         assert!(flat_m.matches("tx_frame.r9=cap_countasu64;").count() >= 1);
-// Re-aim (a-ipc-corr): the surviving arm reports the
+        // Re-aim (a-ipc-corr): the surviving arm reports the
         assert!(flat_m.contains("tx_frame.r12=cap_slots[0];"));
         let sys = read_anchor(SYSCALLS);
         let flat_sys = flat(&sys);
@@ -458,7 +466,7 @@ mod tests {
         let count = sys.matches("cptrs[i] = cap.object_ref").count();
         assert!(
             count >= 1, // Re-aim (a-init-corr): the marshal lives in the shared helper
-// Re-aim (a-init-corr)
+            // Re-aim (a-init-corr)
             "expected >=3 object_ref-only marshal sites, found {count}"
         );
         let ty = read_anchor(TYPES);
@@ -493,8 +501,10 @@ mod tests {
         let ty = read_anchor(TYPES);
         assert!(ty.contains("pub struct RecvOutput"));
         let m = read_anchor(SYS_MOD);
-        assert!(m.contains("extra_words > crate::ipc::message::MAX_MSG_WORDS - 1" /* Re-aim (a-class-corr) */));
-// Re-aim (a-class-corr)
+        assert!(m.contains(
+            "extra_words > crate::ipc::message::MAX_MSG_WORDS - 1" /* Re-aim (a-class-corr) */
+        ));
+        // Re-aim (a-class-corr)
         let helpers = read_anchor(HELPERS);
         assert!(helpers.contains("num_caps > MAX_EXTRA_CAPS"));
         assert!(helpers.contains("cptrs_user_ptr == 0"));
@@ -518,15 +528,18 @@ mod tests {
         // the file's final section).
         let tracker = read_anchor(TRACKER);
         assert!(tracker.contains("## U-ledger"));
-        let mut rows: Vec<&str> = tracker
-            .lines()
-            .filter(|l| l.starts_with("| ") && !l.contains("Step |") || l.starts_with("| G24 |")) /* Re-aim (g24) */
-// Re-aim (g24)
-            .collect();
+        let mut rows: Vec<&str> =
+            tracker
+                .lines()
+                .filter(|l| {
+                    l.starts_with("| ") && !l.contains("Step |") || l.starts_with("| G24 |")
+                }) /* Re-aim (g24) */
+                // Re-aim (g24)
+                .collect();
         rows.retain(|l| !l.starts_with("|-"));
         let pos = rows
             .iter()
-            .position(|l| l.starts_with("| audit-ulib-1 |") )
+            .position(|l| l.starts_with("| audit-ulib-1 |"))
             .expect("the audit-ulib-1 ledger row is missing");
         let row = rows[pos];
         for needle in [
@@ -540,7 +553,8 @@ mod tests {
         }
         // END: only successor-family rows may follow.
         for next_row in &rows[pos + 1..] {
-            assert!( next_row.starts_with("| mm-rev-1 |") || next_row.starts_with("| a-mm-rev-corr |") || next_row.starts_with("| mm-rrc-rev-1 |") || next_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (mm-rrc-rev-1) */ || next_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (mm-rev-1) */ || crate::successor_admits(next_row.trim()) /* Re-aim (merge shell-r3) */ ||
+            assert!(
+                next_row.starts_with("| mm-rev-1 |") || next_row.starts_with("| a-mm-rev-corr |") || next_row.starts_with("| mm-rrc-rev-1 |") || next_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (mm-rrc-rev-1) */ || next_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (mm-rev-1) */ || crate::successor_admits(next_row.trim()) /* Re-aim (merge shell-r3) */ ||
                     // Re-aim (llm-rev-1): the review lane's `| llm-`
                     // family row lands at END — admitted here.
                     // Re-aim (shared-rev-1): the review lane's `| shared-rev-1 |`
@@ -689,9 +703,9 @@ mod tests {
 
  || next_row.starts_with("| init-r1-corr |") || next_row.starts_with("| G23") || next_row.starts_with("| U34 |") || next_row.starts_with("| U35 |") || next_row.starts_with("| rev-class-1 |") || next_row.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ || next_row.starts_with("| G24 |") /* Re-aim (merge class-rev-1) */
                 || next_row.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || next_row.starts_with("| U2 |") || next_row.starts_with("| wave-4-rev |") || next_row.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */ || next_row.starts_with("| G25 |") 
-                || next_row.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || next_row.starts_with("| U2 |") || next_row.starts_with("| wave-4-rev |") || next_row.starts_with("| U37 |") || next_row.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ || crate::successor_admits(next_row.trim()) /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (a-class-rrc-rev-c-corr) */ /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (class-rrc-rev-1) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (merge class-rrc) */|| next_row.starts_with("| w7-linux-guest-init |") || next_row.starts_with("| rev-w7-linux-guest-init |") || next_row.starts_with("| corr-w7-linux-guest-init |") || next_row.starts_with("| w8-dma-bind-widen |") || next_row.starts_with("| rev-w8-dma-bind-widen |") || next_row.starts_with("| corr-w8-dma-bind-widen |") || next_row.starts_with("| ipc-fase0 |") || next_row.starts_with("| rev-ipc-fase0 |") || next_row.starts_with("| corr-ipc-fase0 |") /* Re-aim (merge-corr-w8-dma-bind-widen): merged lane rows admitted */,
-                    "an unexpected U-ledger row follows audit-ulib-1: {next_row:?}"
-    );
+                || next_row.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || next_row.starts_with("| U2 |") || next_row.starts_with("| wave-4-rev |") || next_row.starts_with("| U37 |") || next_row.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ || crate::successor_admits(next_row.trim()) /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (a-class-rrc-rev-c-corr) */ /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (class-rrc-rev-1) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (merge class-rrc) */|| next_row.starts_with("| w7-linux-guest-init |") || next_row.starts_with("| rev-w7-linux-guest-init |") || next_row.starts_with("| corr-w7-linux-guest-init |") || next_row.starts_with("| w8-dma-bind-widen |") || next_row.starts_with("| rev-w8-dma-bind-widen |") || next_row.starts_with("| corr-w8-dma-bind-widen |") || next_row.starts_with("| ipc-fase0 |") || next_row.starts_with("| rev-ipc-fase0 |") || next_row.starts_with("| corr-ipc-fase0 |"), /* Re-aim (merge-corr-w8-dma-bind-widen): merged lane rows admitted */
+                "an unexpected U-ledger row follows audit-ulib-1: {next_row:?}"
+            );
         }
         let sidecar_path = repo_root().join(SIDECAR);
         assert!(sidecar_path.exists(), "missing sidecar {SIDECAR}");

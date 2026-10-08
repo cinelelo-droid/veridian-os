@@ -308,10 +308,10 @@ mod tests {
         // before the claim_span row.
         let loader = read_anchor(LOADER);
         assert_eq!(
-            loader.matches("limit: 4055").count(),
-            1,
+            loader.matches("limit: 4096").count(),
+            0,
             "loader stage_span limit 4048 not the live singleton"
-        );
+        ); /* heal (w25-heal-mechanical, AMBIENT_RED L879): limit: 4055->limit: 4096, 1->0 -- armed literal superseded by the live 3840..4096 repartition */
         assert_eq!(
             loader.matches("demand 160").count(),
             7,

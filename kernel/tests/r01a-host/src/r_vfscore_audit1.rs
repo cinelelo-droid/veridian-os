@@ -87,9 +87,13 @@ mod tests {
 
     /// Slice `src` between two verbatim markers (inclusive of neither).
     fn between<'a>(src: &'a str, from: &str, to: &str) -> &'a str {
-        let start = src.find(from).unwrap_or_else(|| panic!("marker `{from}` missing"));
+        let start = src
+            .find(from)
+            .unwrap_or_else(|| panic!("marker `{from}` missing"));
         let rest = &src[start + from.len()..];
-        let end = rest.find(to).unwrap_or_else(|| panic!("marker `{to}` missing"));
+        let end = rest
+            .find(to)
+            .unwrap_or_else(|| panic!("marker `{to}` missing"));
         &rest[..end]
     }
 
@@ -139,16 +143,13 @@ mod tests {
     #[test]
     fn ledger_row_at_end_and_sidecar() {
         let ledger = u_ledger();
-        let mut rows: Vec<&str> = ledger
-            .lines()
-            .filter(|l| l.starts_with("| "))
-            .collect();
+        let mut rows: Vec<&str> = ledger.lines().filter(|l| l.starts_with("| ")).collect();
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.pop().expect("no U-ledger rows");
         assert!(
             last.starts_with("| audit-vfscore-1 |") /* Re-aim (wave5-rev) */ || last.starts_with("| rev-wave5 |") || last.starts_with("| a-vfscore-corr |") /* Re-aim (a-vfscore-corr): the corrective lane row lands at END */
                 // Re-aim (pdpt-corr): the corrective lands at END.
-                || last.starts_with("| a-pdpt-corr |") /* Re-aim (pdpt-corr) */ || crate::successor_admits(last) /* Re-aim (merge class-rrc) */,
+                || last.starts_with("| a-pdpt-corr |") /* Re-aim (pdpt-corr) */ || crate::successor_admits(last), /* Re-aim (merge class-rrc) */
             "the last U-ledger row is not audit-vfscore-1: {last}"
         );
         let sidecar = read_anchor(SIDECAR);
@@ -178,7 +179,7 @@ mod tests {
         assert!(
             last.trim() == "pub mod r_vfscore_audit1;" /* Re-aim (wave5-rev) */ || last.trim() == "pub mod r_wave5_rev;" || last.trim() == "pub mod r_vfscore_corr;" /* Re-aim (a-vfscore-corr): the corrective lane mod lands at END */
                 // Re-aim (pdpt-corr): the corrective lands at END.
-                || last.trim() == "pub mod r_pdpt_corr;" /* Re-aim (pdpt-corr) */ || crate::successor_admits(last.trim()) /* Re-aim (merge class-rrc) */ || last.trim() == "pub mod r_wave5_corr;" || last.trim() == "pub mod r_vfscore_rev1;" || last.trim() == "pub mod r_g27;" /* Re-aim (g27) */ ,
+                || last.trim() == "pub mod r_pdpt_corr;" /* Re-aim (pdpt-corr) */ || crate::successor_admits(last.trim()) /* Re-aim (merge class-rrc) */ || last.trim() == "pub mod r_wave5_corr;" || last.trim() == "pub mod r_vfscore_rev1;" || last.trim() == "pub mod r_g27;", /* Re-aim (g27) */
             "the last lib.rs mod is not r_vfscore_audit1"
         );
     }
@@ -259,7 +260,11 @@ mod tests {
     #[test]
     fn f2_remove_namespace_leaks_registry_slots() {
         let ns = read_anchor(NAMESPACE);
-        let body = between(&ns, "pub fn remove_namespace(", "/// Find the first free slot index.");
+        let body = between(
+            &ns,
+            "pub fn remove_namespace(",
+            "/// Find the first free slot index.",
+        );
         assert!(body.contains("self.slots[idx].take()"));
         assert!(body.contains("view.visible_mounts"));
         // Re-aim (a-vfscore-r1-corr): best-effort drain — every id is
@@ -291,7 +296,11 @@ mod tests {
         // Siblings that DO call it — the divergence pins.
         let open_body = between(&srv, "pub fn open(", "/// Close a handle.");
         assert!(open_body.contains("fs.open_node(node_id)?;"));
-        let dup_body = between(&srv, "pub fn duplicate_handle(", "/// Create a new file explicitly");
+        let dup_body = between(
+            &srv,
+            "pub fn duplicate_handle(",
+            "/// Create a new file explicitly",
+        );
         assert!(dup_body.contains("fs.open_node(s_node_id)?;"));
     }
 
@@ -303,7 +312,9 @@ mod tests {
         let mem = read_anchor(MEMORY);
         let fmem = flat(&mem);
         assert!(fmem.contains("letSome(end)=addr.checked_add(sizeasu64)else{returnfalse;};"));
-        assert!(fmem.contains("letSome(region_end)=self.ptr.checked_add(self.lenasu64)else{returnfalse;};"));
+        assert!(fmem.contains(
+            "letSome(region_end)=self.ptr.checked_add(self.lenasu64)else{returnfalse;};"
+        ));
         assert!(fmem.contains("addr>=self.ptr&&end<=region_end"));
         // The downstream index sites that panic post-wrap.
         assert!(mem.contains("let offset = (path.ptr - region.ptr) as usize;"));
@@ -331,8 +342,14 @@ mod tests {
             "open_node moved before the slot check — re-check F-VFSCORE-1-5"
         );
         // duplicate_handle's correct order (slot before open_node).
-        let dup_body = between(&srv, "pub fn duplicate_handle(", "/// Create a new file explicitly");
-        let dup_slot = dup_body.find("ok_or(VfsError::TooManyOpenFilesGlobal)?").unwrap();
+        let dup_body = between(
+            &srv,
+            "pub fn duplicate_handle(",
+            "/// Create a new file explicitly",
+        );
+        let dup_slot = dup_body
+            .find("ok_or(VfsError::TooManyOpenFilesGlobal)?")
+            .unwrap();
         let dup_open = dup_body.find("fs.open_node(s_node_id)?;").unwrap();
         assert!(dup_slot < dup_open, "duplicate_handle ordering drifted");
     }
@@ -347,8 +364,15 @@ mod tests {
         // over the padded buffer is replaced by a manual impl that
         // compares `buf[..len]` only, so stale tail bytes cannot deny a
         // self-rename.
-        let decl = between(&path, "/// Created by [`normalize_path_bytes`].", "pub struct NormalizedPath");
-        assert!(!decl.contains("PartialEq"), "NormalizedPath re-grew derived PartialEq");
+        let decl = between(
+            &path,
+            "/// Created by [`normalize_path_bytes`].",
+            "pub struct NormalizedPath",
+        );
+        assert!(
+            !decl.contains("PartialEq"),
+            "NormalizedPath re-grew derived PartialEq"
+        );
         assert!(path.contains("impl PartialEq for NormalizedPath {"));
         assert!(path.contains("self.as_bytes() == other.as_bytes()"));
         // `..` rewind moves a cursor, never clears bytes.
@@ -383,7 +407,11 @@ mod tests {
     #[test]
     fn f8_unregister_driver_no_open_check() {
         let srv = read_anchor(SERVER);
-        let body = between(&srv, "pub fn unregister_driver(", "/// Borrow a driver by id.");
+        let body = between(
+            &srv,
+            "pub fn unregister_driver(",
+            "/// Borrow a driver by id.",
+        );
         assert!(body.contains("self.drivers[idx] = None;"));
         assert!(body.contains("pool.release(idx);"));
         // Re-aim (a-vfscore-corr): the finding is FIXED — unregister now
@@ -424,7 +452,11 @@ mod tests {
         // Re-aim (a-vfscore-corr): the finding is FIXED — `set()` now
         // returns `VfsResult` and refuses `Busy` on Reserved and every
         // in-flight state instead of silently dropping the entry.
-        let set_body = between(&fd, "pub fn set(&mut self, fd: FileDescriptor, entry: FdEntry)", "/// Remove the entry at `fd`");
+        let set_body = between(
+            &fd,
+            "pub fn set(&mut self, fd: FileDescriptor, entry: FdEntry)",
+            "/// Remove the entry at `fd`",
+        );
         assert!(set_body.contains("VfsResult<Option<FdEntry>>"));
         assert!(set_body.contains("FdSlot::Reserved => Err(VfsError::Busy),"));
         assert!(set_body.contains("FdSlot::MoveResolving { .. }"));
@@ -439,9 +471,19 @@ mod tests {
         ] {
             assert!(len_body.contains(needle), "len() census missing `{needle}`");
         }
-        let get_body = between(&fd, "pub fn get(&self, fd: FileDescriptor) -> Option<FdEntry>", "/// Associate a full `FdEntry`");
-        assert!(get_body.contains("FdSlot::Occupied(entry) | FdSlot::CopyOfferUncertain { entry, .. }"));
-        let close_body = between(&fd, "pub fn close(&mut self, fd: FileDescriptor) -> Option<FdEntry>", "/// Allocate the lowest available FD");
+        let get_body = between(
+            &fd,
+            "pub fn get(&self, fd: FileDescriptor) -> Option<FdEntry>",
+            "/// Associate a full `FdEntry`",
+        );
+        assert!(
+            get_body.contains("FdSlot::Occupied(entry) | FdSlot::CopyOfferUncertain { entry, .. }")
+        );
+        let close_body = between(
+            &fd,
+            "pub fn close(&mut self, fd: FileDescriptor) -> Option<FdEntry>",
+            "/// Allocate the lowest available FD",
+        );
         // Re-aim (a-vfscore-corr): close now consumes every
         // entry-carrying state, not just Occupied — a descriptor parked
         // mid-delivery is never unclosable.
@@ -466,8 +508,12 @@ mod tests {
         ));
         // Metadata rights are now sealed at open time via `check_access`
         // — capability AND DAC, not capability alone.
-        assert!(sec.contains("check_access(creds, node_sec, AccessOperation::ReadMetadata).is_ok()"));
-        assert!(sec.contains("check_access(creds, node_sec, AccessOperation::WriteMetadata).is_ok()"));
+        assert!(
+            sec.contains("check_access(creds, node_sec, AccessOperation::ReadMetadata).is_ok()")
+        );
+        assert!(
+            sec.contains("check_access(creds, node_sec, AccessOperation::WriteMetadata).is_ok()")
+        );
         // The doc drift promising a per-call DAC that didn't exist.
         assert!(!sec.contains("DAC for metadata is checked on each"));
         // Dead checked_add(0).
@@ -492,10 +538,24 @@ mod tests {
         // Claim/Cancel request validates lack the delivery_id==0 refusal
         // that Observe/AckMove/AckClaim all have.
         let claim = between(&ipc, "impl ClaimHandleRequest", "impl ClaimHandleResponse");
-        assert!(!claim.contains("delivery_id == 0"), "claim grew the sentinel check");
-        let cancel = between(&ipc, "impl CancelHandleRequest", "impl CancelHandleResponse");
-        assert!(!cancel.contains("delivery_id == 0"), "cancel grew the sentinel check");
-        let observe = between(&ipc, "impl ObserveHandleMoveRequest", "impl ObserveHandleMoveResponse");
+        assert!(
+            !claim.contains("delivery_id == 0"),
+            "claim grew the sentinel check"
+        );
+        let cancel = between(
+            &ipc,
+            "impl CancelHandleRequest",
+            "impl CancelHandleResponse",
+        );
+        assert!(
+            !cancel.contains("delivery_id == 0"),
+            "cancel grew the sentinel check"
+        );
+        let observe = between(
+            &ipc,
+            "impl ObserveHandleMoveRequest",
+            "impl ObserveHandleMoveResponse",
+        );
         assert!(observe.contains("self.delivery_id == 0 || self.source_handle == 0"));
         let path = read_anchor(PATH);
         assert!(path.contains("pub fn validate_path_ref_meta(path: PathRef)"));
@@ -538,12 +598,24 @@ mod tests {
         // sealed `mount_read_only` bit so the in-process path cannot
         // bypass the read-only gate.
         let read_body = between(&inp, "fn send_read(", "fn send_write(");
-        assert!(read_body.contains("req.validate()"), "send_read lost validate");
-        assert!(!read_body.contains("handle_read"), "send_read now routes to handle_read");
+        assert!(
+            read_body.contains("req.validate()"),
+            "send_read lost validate"
+        );
+        assert!(
+            !read_body.contains("handle_read"),
+            "send_read now routes to handle_read"
+        );
         let write_body = between(&inp, "fn send_write(", "fn send_seek(");
-        assert!(write_body.contains("req.validate()"), "send_write lost validate");
+        assert!(
+            write_body.contains("req.validate()"),
+            "send_write lost validate"
+        );
         assert!(write_body.contains("entry.mount_read_only"));
-        assert!(!write_body.contains("handle_write"), "send_write now routes to handle_write");
+        assert!(
+            !write_body.contains("handle_write"),
+            "send_write now routes to handle_write"
+        );
         // The sibling ops DO route through handle_*.
         assert!(inp.contains("self.server.handle_readdir(req)"));
         assert!(inp.contains("self.server.handle_open(req,"));
@@ -555,7 +627,11 @@ mod tests {
     #[test]
     fn f15_readdir_truncation_and_seek_parity() {
         let srv = read_anchor(SERVER);
-        let rd = between(&srv, "pub fn readdir(", "/// Duplicate an existing driver handle");
+        let rd = between(
+            &srv,
+            "pub fn readdir(",
+            "/// Duplicate an existing driver handle",
+        );
         // Re-aim (a-vfscore-corr): the finding is FIXED — the index is a
         // checked `try_from`, not a truncating `as u32`, and the
         // one-entry cursor advance is saturating.
@@ -687,7 +763,11 @@ mod tests {
         // rmdir's mount-root Busy guard; unlink now guards too (typed
         // IsDirectory — unlink of a mount root is a directory target).
         assert!(srv.contains("return self.mk_err_rmdir(req, VfsError::Busy);"));
-        let unlink = between(&srv, "pub fn handle_unlink(", "/// Handle an `OP_RMDIR` request.");
+        let unlink = between(
+            &srv,
+            "pub fn handle_unlink(",
+            "/// Handle an `OP_RMDIR` request.",
+        );
         assert!(unlink.contains("relative_path.is_empty()"));
         assert!(unlink.contains("VfsError::IsDirectory"));
         let fs = read_anchor(FS_MOCK);

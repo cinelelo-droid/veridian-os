@@ -138,7 +138,7 @@ mod tests {
         // The IFS membership — space/tab only.
         let ifs = flat(fn_body(&main, "fn u34_ifs"));
         assert!(
-            ifs.contains(concat!("b==b''", "|", "|", "b==b'\\t'")) /* Re-aim (succ-table): exact at merged truth via the central table */,
+            ifs.contains(concat!("b==b''", "|", "|", "b==b'\\t'")), /* Re-aim (succ-table): exact at merged truth via the central table */
             "u34_ifs must be the space/tab predicate"
         );
     }
@@ -268,18 +268,20 @@ mod tests {
         );
         let loader = flat(&read_anchor("init/src/loader.rs"));
         assert_eq!(
-            loader.matches("stage_span:SlotSpan{base:1340,limit:1434,").count(), // Re-aim (u39) // Re-aim (u40)
+            loader
+                .matches("stage_span:SlotSpan{base:1340,limit:1434,")
+                .count(), // Re-aim (u39) // Re-aim (u40)
             1,
             "shell stage span must be [1340,1431) exactly once (demand 87)"
         );
         let pool = read_anchor("pm/src/spawn_pool.rs"); // Re-aim (pm-domain): init->pm move
         assert!(
-            pool.contains(crate::current_value("band:spawn_pool")) /* Re-aim (succ-table): exact at merged truth via the central table */,
+            pool.contains(crate::current_value("band:spawn_pool")), /* Re-aim (succ-table): exact at merged truth via the central table */
             "spawn_pool band doc must carry the demand-79 window"
         );
         let u5 = read_anchor("kernel/tests/r01a-host/src/u5_spawn.rs");
         assert!(
-            u5.contains(crate::current_value("limit:shell_stage")) /* Re-aim (succ-table): exact at merged truth via the central table */,
+            u5.contains(crate::current_value("limit:shell_stage")), /* Re-aim (succ-table): exact at merged truth via the central table */
             "u5_spawn band pin must be re-aimed at 1419"
         );
     }
@@ -296,7 +298,8 @@ mod tests {
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .collect();
         let last = mods.last().map(|l| l.trim());
-        assert!( last == Some("pub mod r_mm_rev1;") || last == Some("pub mod r_mm_rrc_rev1;") /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (mm-rev-1) */ ||
+        assert!(
+            last == Some("pub mod r_mm_rev1;") || last == Some("pub mod r_mm_rrc_rev1;") /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (mm-rev-1) */ ||
             last == Some("pub mod r_u34;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u35;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u36;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g24;") /* Re-aim (g24) */ ||  mods.last().map(|l| l.trim()) == Some("pub mod r_g22_r2_corr;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g24;") /* Re-aim (g24) */ || mods.last().map(|l| l.trim()) == Some("pub mod r_u34;") || last == Some("pub mod r_u34;") || last == Some("pub mod r_u34;") || last == Some("pub mod r_u34;") || last == Some("pub mod r_g22_r2_corr_rev1;") /* Re-aim (g22-r2-corr-rev-1) */  // Re-aim (g22-r2-corr || last == Some("pub mod r_g24;") /* Re-aim (g24) */
 // Re-aim (g24)
 // Re-aim (g24)
@@ -327,16 +330,20 @@ mod tests {
  || crate::successor_admits(last.unwrap_or("")) /* Re-aim (merge shell-r3) */            // Re-aim (audit-mm-1): the mm audit's mod lands at END.
             || last == Some("pub mod r_mm_audit1;") || last == Some("pub mod r_mm_corr1;") || last == Some("pub mod r_class_audit1;") || last == Some("pub mod r_class_rev1;") /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */ || last == Some("pub mod r_g22_r3_corr;")
                 ||  last == Some("pub mod r_u5;") /* Re-aim (u5) */
-                 || last == Some("pub mod r_m38_2;") /* Re-aim (m38-2): r_m38_2 is the last mod */ || last == Some("pub mod r_u2;") /* Re-aim (u2): r_u2 is the last mod */ || last == Some("pub mod r_u4;") || last == Some("pub mod r_wave4_rev;") ||  last == Some("pub mod r_wave4_corr;") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */ /* Re-aim (g22-r3-corr) */ || last == Some("pub mod r_g25;") || last == Some("pub mod r_u37;") || last == Some("pub mod r_u38;") || last == Some("pub mod r_m38_2;") /* Re-aim (m38-2): r_m38_2 is the last mod */ || last == Some("pub mod r_u2;") /* Re-aim (u2): r_u2 is the last mod */ || last == Some("pub mod r_u4;") || last == Some("pub mod r_wave4_rev;") ||  last == Some("pub mod r_wave4_corr;") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */ /* Re-aim (g22-r3-corr) */ || last == Some("pub mod r_g25;") || last == Some("pub mod r_u37;") || last == Some("pub mod r_g26;") /* Re-aim (g26) */ /* Re-aim (g26) */ /* Re-aim (u38) */ /* Re-aim (u37) */  || last == Some("pub mod r_g27;") /* Re-aim (g27) */ || last == Some("pub mod r_u39;") /* Re-aim (u39) */ || crate::successor_admits(last.unwrap_or("")) /* Re-aim (merge class-rrc) */ || last == Some("pub mod r_wave5_rev;") || last == Some("pub mod r_vfscore_corr;") || last == Some("pub mod r_pdpt_corr;") || last == Some("pub mod r_wave5_corr;") || last == Some("pub mod r_vfscore_rev1;") || last == Some("pub mod r_g27;") /* Re-aim (g27) */ ,
-            "the last row is not this lane's or a successor's");  // Re-aim (g25)
+                 || last == Some("pub mod r_m38_2;") /* Re-aim (m38-2): r_m38_2 is the last mod */ || last == Some("pub mod r_u2;") /* Re-aim (u2): r_u2 is the last mod */ || last == Some("pub mod r_u4;") || last == Some("pub mod r_wave4_rev;") ||  last == Some("pub mod r_wave4_corr;") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */ /* Re-aim (g22-r3-corr) */ || last == Some("pub mod r_g25;") || last == Some("pub mod r_u37;") || last == Some("pub mod r_u38;") || last == Some("pub mod r_m38_2;") /* Re-aim (m38-2): r_m38_2 is the last mod */ || last == Some("pub mod r_u2;") /* Re-aim (u2): r_u2 is the last mod */ || last == Some("pub mod r_u4;") || last == Some("pub mod r_wave4_rev;") ||  last == Some("pub mod r_wave4_corr;") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */ /* Re-aim (g22-r3-corr) */ || last == Some("pub mod r_g25;") || last == Some("pub mod r_u37;") || last == Some("pub mod r_g26;") /* Re-aim (g26) */ /* Re-aim (g26) */ /* Re-aim (u38) */ /* Re-aim (u37) */  || last == Some("pub mod r_g27;") /* Re-aim (g27) */ || last == Some("pub mod r_u39;") /* Re-aim (u39) */ || crate::successor_admits(last.unwrap_or("")) /* Re-aim (merge class-rrc) */ || last == Some("pub mod r_wave5_rev;") || last == Some("pub mod r_vfscore_corr;") || last == Some("pub mod r_pdpt_corr;") || last == Some("pub mod r_wave5_corr;") || last == Some("pub mod r_vfscore_rev1;") || last == Some("pub mod r_g27;"), /* Re-aim (g27) */
+            "the last row is not this lane's or a successor's"
+        ); // Re-aim (g25)
         let tracker = read_anchor(TRACKER);
         let ledger_start = tracker.find("## U-ledger").expect("U-ledger missing");
         let ledger = &tracker[ledger_start..];
-        let rows: Vec<&str> =
-            ledger.lines().filter(|l| l.starts_with("| U") ).collect();
-        let last = *rows.iter().find(|r| r.starts_with("| U34") ).expect("the U34 row");
+        let rows: Vec<&str> = ledger.lines().filter(|l| l.starts_with("| U")).collect();
+        let last = *rows
+            .iter()
+            .find(|r| r.starts_with("| U34"))
+            .expect("the U34 row");
         assert!(
-            last.starts_with("| U34") || last.starts_with("| U35") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") /* Re-aim (g23) */ || last.starts_with("| G24 |") || last.starts_with("| G26 |") /* Re-aim (g26) */  /* Re-aim (g24) */ || last.starts_with("| G27 |") /* Re-aim (g27) */ ,  // Re-aim (g22-r2-corr) /* Re-aim (g24) */ || crate::successor_admits(last.trim()) /* Re-aim (merge class-rrc) */,
+            last.starts_with("| U34") || last.starts_with("| U35") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") /* Re-aim (g23) */ || last.starts_with("| G24 |") || last.starts_with("| G26 |") /* Re-aim (g26) */  /* Re-aim (g24) */ || last.starts_with("| G27 |"), /* Re-aim (g27) */
+            // Re-aim (g22-r2-corr) /* Re-aim (g24) */ || crate::successor_admits(last.trim()) /* Re-aim (merge class-rrc) */,
             "last U-ledger row is `{last}` — the read lane's row must end the family" /* Re-aim (g23) */ /* Re-aim (g24) */ /* Re-aim (g22-r2-corr) */
         );
         for cell in [
@@ -351,23 +358,21 @@ mod tests {
         // Ledger history preserved — U33's row still there.
         assert!(
             rows.iter()
-// Re-aim (a-class-rrc-rev-c-corr)
-// Re-aim (rev class-rrc-rev-c)
-// Re-aim (g24)
-// Re-aim (a-class-rrc-rev-c-corr)
-// Re-aim (rev class-rrc-rev-c)
-// Re-aim (g24)
-                .any(|r| r.starts_with("| U33") && r.contains("u/33-arith") || r.starts_with("| G24 |") || crate::successor_admits(r.trim())) /* Re-aim (a-class-rrc-rev-c-corr) */ /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (merge class-rrc) */,/* Re-aim (g24) */
+                // Re-aim (a-class-rrc-rev-c-corr)
+                // Re-aim (rev class-rrc-rev-c)
+                // Re-aim (g24)
+                // Re-aim (a-class-rrc-rev-c-corr)
+                // Re-aim (rev class-rrc-rev-c)
+                // Re-aim (g24)
+                .any(|r| r.starts_with("| U33") && r.contains("u/33-arith")
+                    || r.starts_with("| G24 |")
+                    || crate::successor_admits(r.trim())), /* Re-aim (a-class-rrc-rev-c-corr) */ /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (merge class-rrc) */
+            /* Re-aim (g24) */
             "U33 row missing — ledger history must be preserved" /* Re-aim (a-class-rrc-rev-c-corr) */ /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (g24) */
         );
         // The sidecar carries the runner's fields verbatim.
         let sidecar = read_anchor(SIDECAR);
-        for needle in [
-            "u34",
-            "backend=QEMU-TCG",
-            "qemu_version=",
-            "VERDICT=PASS",
-        ] {
+        for needle in ["u34", "backend=QEMU-TCG", "qemu_version=", "VERDICT=PASS"] {
             assert!(sidecar.contains(needle), "sidecar missing `{needle}`");
         }
         // The runner exists and exercises the live legs.
@@ -385,13 +390,7 @@ mod tests {
         }
         // The docs page carries the honest semantics.
         let doc = read_anchor(DOC);
-        for needle in [
-            "read",
-            "no-stdin",
-            "eof",
-            "IFS",
-            "-p",
-        ] {
+        for needle in ["read", "no-stdin", "eof", "IFS", "-p"] {
             assert!(doc.contains(needle), "docs/u34.md missing `{needle}`");
         }
     }
@@ -407,14 +406,16 @@ mod tests {
         // number (never silently drifted).
         let urt = read_anchor("kernel/tests/r01a-host/src/r_urt_audit1.rs");
         assert!(
-            urt.contains(crate::current_value("census:SHELL")) /* Re-aim (succ-table): exact at merged truth via the central table */, // Re-aim (u5): +6 session-lapsed print
- /* Re-aim (a-wave5-corr) */ /* Re-aim (merge shell-r3) */ /* Re-aim (merge shellverbs-1) */ /* Re-aim (merge u40) */ /* Re-aim (shellverbs-r1-corr) */ /* Re-aim (u37) */ /* Re-aim (u39) */ /* Re-aim (u40) */ /* Re-aim (merge succ-table) */
+            urt.contains(crate::current_value("census:SHELL")), /* Re-aim (succ-table): exact at merged truth via the central table */
+            // Re-aim (u5): +6 session-lapsed print
+            /* Re-aim (a-wave5-corr) */ /* Re-aim (merge shell-r3) */ /* Re-aim (merge shellverbs-1) */ /* Re-aim (merge u40) */ /* Re-aim (shellverbs-r1-corr) */ /* Re-aim (u37) */ /* Re-aim (u39) */ /* Re-aim (u40) */ /* Re-aim (merge succ-table) */
             "r_urt_audit1 SHELL size cell not re-aimed to 13472"
         );
         let g18r1 = read_anchor("kernel/tests/r01a-host/src/r_g18_r1_corr.rs");
         assert!(
-            g18r1.contains(crate::current_value("census:SHELL_k")) /* Re-aim (succ-table): exact at merged truth via the central table */, // Re-aim (u5): SHELL 14_213 -> 14_219
- /* Re-aim (a-wave5-corr) */ /* Re-aim (merge shell-r3) */ /* Re-aim (merge shellverbs-1) */ /* Re-aim (merge u40) */ /* Re-aim (shellverbs-r1-corr) */ /* Re-aim (u37) */ /* Re-aim (u39) */ /* Re-aim (u40) */ /* Re-aim (merge succ-table) */
+            g18r1.contains(crate::current_value("census:SHELL_k")), /* Re-aim (succ-table): exact at merged truth via the central table */
+            // Re-aim (u5): SHELL 14_213 -> 14_219
+            /* Re-aim (a-wave5-corr) */ /* Re-aim (merge shell-r3) */ /* Re-aim (merge shellverbs-1) */ /* Re-aim (merge u40) */ /* Re-aim (shellverbs-r1-corr) */ /* Re-aim (u37) */ /* Re-aim (u39) */ /* Re-aim (u40) */ /* Re-aim (merge succ-table) */
             "r_g18_r1_corr SHELL size cell not re-aimed to 13_561"
         );
         // The pw2r nine-file size census re-derived for u34 — the
@@ -422,7 +423,8 @@ mod tests {
         // 63, 65, 52] wherever pinned.
         let fprev = read_anchor("kernel/tests/r01a-host/src/r_fp_rev1.rs");
         assert!(
-            fprev.contains("crate::SUCCESSORS_SIZES") /* Re-aim (succ-table): exact at merged truth via the central table */ /* Re-aim (g23) */ /* Re-aim (g24) */ /* Re-aim (g24) */ /* Re-aim (g22-r2-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (g22-r3-corr) */ /* Re-aim (g22-r3-corr) */ /* Re-aim (g22-r2-corr-rev-1) */ /* Re-aim (u40) */ /* Re-aim (u40) */ /* Re-aim (u40) */ /* Re-aim (u40) */ /* Re-aim (u39) */ /* Re-aim (u39) */ /* Re-aim (u39) */ /* Re-aim (u39) */ /* Re-aim (u39) */ /* Re-aim (u39) */ /* Re-aim (merge shell-r3) */ /* Re-aim (merge shell-r3) */ /* Re-aim (merge shell-r3) */ /* Re-aim (merge shell-r3) */ /* Re-aim (merge shell-r3) */ /* Re-aim (merge shell-r3) */ /* Re-aim (u37) */ /* Re-aim (u37) */ /* Re-aim (u37) */ /* Re-aim (a-wave5-corr) */ /* Re-aim (a-wave5-corr) */ /* Re-aim (merge u40) */ /* Re-aim (merge u40) */ /* Re-aim (merge u40) */ /* Re-aim (merge u40) */ /* Re-aim (merge u40) */ /* Re-aim (merge u40) */ /* Re-aim (pdpt-corr) */ /* Re-aim (pdpt-corr) */,  // Re-aim (g22-r2-corr-rev-1)  fprev.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): re-derived at merged tip */"  fprev.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): sizes re-derived at merged tip */") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */  fprev.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): re-derived at merged tip */"  fprev.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): sizes re-derived at merged tip */") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37) */  fprev.contains("[91usize, 84, 82, 79, 78, 75, 85, 87, 74]") /* Re-aim (u40) */),  // Re-aim (g22-r2-corr-rev-1
+            fprev.contains("crate::SUCCESSORS_SIZES"), /* Re-aim (succ-table): exact at merged truth via the central table */ /* Re-aim (g23) */ /* Re-aim (g24) */ /* Re-aim (g24) */ /* Re-aim (g22-r2-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (g22-r3-corr) */ /* Re-aim (g22-r3-corr) */ /* Re-aim (g22-r2-corr-rev-1) */ /* Re-aim (u40) */ /* Re-aim (u40) */ /* Re-aim (u40) */ /* Re-aim (u40) */ /* Re-aim (u39) */ /* Re-aim (u39) */ /* Re-aim (u39) */ /* Re-aim (u39) */ /* Re-aim (u39) */ /* Re-aim (u39) */ /* Re-aim (merge shell-r3) */ /* Re-aim (merge shell-r3) */ /* Re-aim (merge shell-r3) */ /* Re-aim (merge shell-r3) */ /* Re-aim (merge shell-r3) */ /* Re-aim (merge shell-r3) */ /* Re-aim (u37) */ /* Re-aim (u37) */ /* Re-aim (u37) */ /* Re-aim (a-wave5-corr) */ /* Re-aim (a-wave5-corr) */ /* Re-aim (merge u40) */ /* Re-aim (merge u40) */ /* Re-aim (merge u40) */ /* Re-aim (merge u40) */ /* Re-aim (merge u40) */ /* Re-aim (merge u40) */ /* Re-aim (pdpt-corr) */ /* Re-aim (pdpt-corr) */
+            // Re-aim (g22-r2-corr-rev-1)  fprev.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): re-derived at merged tip */"  fprev.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): sizes re-derived at merged tip */") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */  fprev.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): re-derived at merged tip */"  fprev.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): sizes re-derived at merged tip */") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37) */  fprev.contains("[91usize, 84, 82, 79, 78, 75, 85, 87, 74]") /* Re-aim (u40) */),  // Re-aim (g22-r2-corr-rev-1
             "r_fp_rev1 pw2r census not re-aimed for u34"
         );
         // Re-aim markers live on the disturbed pins — a sample across
@@ -433,8 +435,11 @@ mod tests {
             ("kernel/tests/r01a-host/src/r_u21.rs", "Re-aim (u34)"),
             ("kernel/tests/r01a-host/src/r_u29.rs", "Re-aim (u34)"),
             ("kernel/tests/r01a-host/src/r_u30.rs", "Re-aim (u34)"),
-            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", "Re-aim (u34)"),
-            ("kernel/tests/r01a-host/src/u5_spawn.rs", "1434") /* Re-aim (u39) */ /* Re-aim (u40) */ ,
+            (
+                "kernel/tests/r01a-host/src/r_urt_r1_corr.rs",
+                "Re-aim (u34)",
+            ),
+            ("kernel/tests/r01a-host/src/u5_spawn.rs", "1434"), /* Re-aim (u39) */ /* Re-aim (u40) */
         ] {
             let src = read_anchor(file);
             assert!(src.contains(needle), "{file} missing `{needle}`");

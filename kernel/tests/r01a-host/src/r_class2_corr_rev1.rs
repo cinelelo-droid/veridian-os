@@ -182,12 +182,33 @@ mod tests {
     #[test]
     fn f21_closure_verified() {
         let l = read_anchor(LOADER);
-        assert_eq!(l.matches("phdr_table_in_bounds(ehdr, elf_data.len())").count(), 5); // Re-aim (class3-corr): F-C3C-1 shared the helper to the virtio twin — five consumers, one gate.
+        assert_eq!(
+            l.matches("phdr_table_in_bounds(ehdr, elf_data.len())")
+                .count(),
+            5
+        ); // Re-aim (class3-corr): F-C3C-1 shared the helper to the virtio twin — five consumers, one gate.
         let spawn = &l[l.find("pub fn spawn_agent(").unwrap()..];
         let spawn = &spawn[..spawn.find("\n}\n").unwrap_or(spawn.len())];
-        assert_eq!(spawn.matches("agent_unwind(agent_idx, agent_kind, current_frame_slot, store_floor,").count(), 49 /* Re-aim (merge-w13-guest-oom union): 48 -> 49 unwind edges at fused tip */);
-        assert_eq!(spawn.matches("current_frame_slot >= frame_band_limit").count(), 4);
-        assert_eq!(spawn.matches("agent_unwind(agent_idx, agent_kind, current_frame_slot, store_floor, true)").count(), 3);
+        assert_eq!(
+            spawn
+                .matches("agent_unwind(agent_idx, agent_kind, current_frame_slot, store_floor,")
+                .count(),
+            49 /* Re-aim (merge-w13-guest-oom union): 48 -> 49 unwind edges at fused tip */
+        );
+        assert_eq!(
+            spawn
+                .matches("current_frame_slot >= frame_band_limit")
+                .count(),
+            4
+        );
+        assert_eq!(
+            spawn
+                .matches(
+                    "agent_unwind(agent_idx, agent_kind, current_frame_slot, store_floor, true)"
+                )
+                .count(),
+            3
+        );
     }
 
     /// Verified sound — F-CLASS-2-3..7 closures, re-derived.
@@ -198,7 +219,11 @@ mod tests {
         assert!(!c.contains("window_end <= region.start + region.size"));
         let s = read_anchor(SYSCALL);
         assert_eq!(s.matches(": extra_words must be <= 7").count(), 0);
-        assert_eq!(s.matches("crate::ipc::message::MAX_MSG_WORDS - 1\n").count(), 4 /* Re-aim (merge-corr-ipc-fase3): +1 — SYS_REPLY arm */);
+        assert_eq!(
+            s.matches("crate::ipc::message::MAX_MSG_WORDS - 1\n")
+                .count(),
+            4 /* Re-aim (merge-corr-ipc-fase3): +1 — SYS_REPLY arm */
+        );
         let sh = read_anchor(SHELL);
         assert!(sh.contains("const _: () = assert!(SHELL_VARS_MAX == 16)"));
         assert_eq!(sh.matches(": variable table full (16 vars)").count(), 2);
@@ -219,9 +244,13 @@ mod tests {
     fn deliverables_pinned() {
         let r = read_anchor(REVIEW_MD);
         for n in [
-            "REVIEW-CLASS2-CORR", "REVISE", "0c/0M/2m/2n",
-            "R-CLASS2-CORR-1-1", "R-CLASS2-CORR-1-4",
-            "rev/class-2-corr", "class2-corr-rev-1",
+            "REVIEW-CLASS2-CORR",
+            "REVISE",
+            "0c/0M/2m/2n",
+            "R-CLASS2-CORR-1-1",
+            "R-CLASS2-CORR-1-4",
+            "rev/class-2-corr",
+            "class2-corr-rev-1",
         ] {
             assert!(r.contains(n), "review report missing `{n}`");
         }
@@ -234,11 +263,19 @@ mod tests {
         );
         assert_eq!(t.matches("| class2-corr-rev-1 |").count(), 1);
         let sc = read_anchor(SIDECAR);
-        for n in ["test result: ok.", "PASS: frozen surface identical", "Finished `dev` profile"] {
+        for n in [
+            "test result: ok.",
+            "PASS: frozen surface identical",
+            "Finished `dev` profile",
+        ] {
             assert!(sc.contains(n), "sidecar missing `{n}`");
         }
         let lib = read_anchor(LIB_RS);
-        let last_mod = lib.lines().filter(|l| l.starts_with("pub mod ")).last().unwrap();
+        let last_mod = lib
+            .lines()
+            .filter(|l| l.starts_with("pub mod "))
+            .last()
+            .unwrap();
         assert!(
             last_mod == "pub mod r_class2_corr_rev1;" || crate::successor_admits(last_mod),
             "r_class2_corr_rev1 mod not last"

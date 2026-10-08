@@ -256,10 +256,8 @@ mod tests {
             "baseline already had the claimed absent model"
         );
         assert!(source("vmm_smoke/src/main.rs").contains("mod event_injection;"));
-        assert!(
-            source("vmm_smoke/src/event_injection.rs")
-                .contains("does not expose this typed interface")
-        );
+        assert!(source("vmm_smoke/src/event_injection.rs")
+            .contains("does not expose this typed interface"));
     }
     /// Re-aim (w25-inj-fixes): F-INJ-2/3/4 are fixed -- each product
     /// re-derives its corrected bounded state (zero violations, the
@@ -375,11 +373,8 @@ mod tests {
     #[test]
     fn emit_after_production_checks_and_guest_frontend_bound() {
         green();
-        assert!(
-            report().starts_with(
-                "INJ model_present=true; host API only; guest-mark coverage: not-run\n"
-            )
-        );
+        assert!(report()
+            .starts_with("INJ model_present=true; host API only; guest-mark coverage: not-run\n"));
         assert!(report().ends_with(
             "EMIT-AFTER-CHECK: injection production products completed; guest marks not-run\n"
         ));

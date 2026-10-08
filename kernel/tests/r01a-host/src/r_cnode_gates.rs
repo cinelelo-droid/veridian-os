@@ -129,9 +129,7 @@ mod tests {
         // Dest funnel: CNode type + WRITE is THE destination rule.
         let tp = read_anchor(TRANSFER_POLICY);
         assert!(
-            tp.contains(
-                "cap.cap_type == CapType::CNode && cap.has_right(CapRights::WRITE)"
-            ),
+            tp.contains("cap.cap_type == CapType::CNode && cap.has_right(CapRights::WRITE)"),
             "destination_cnode_allows_insert is no longer CNode+WRITE"
         );
     }
@@ -170,7 +168,10 @@ mod tests {
             "frame capability missing WRITE right",
             "frame capability missing EXECUTE right",
         ] {
-            assert!(helpers.contains(needle), "decode_frame_page_flags lost `{needle}`");
+            assert!(
+                helpers.contains(needle),
+                "decode_frame_page_flags lost `{needle}`"
+            );
         }
         // Cross-owner frame → REVOKE on MAP.
         let map = arm_body(&sc, "SYS_FRAME_MAP");
@@ -210,7 +211,10 @@ mod tests {
         let space = read_anchor(CAP_SPACE);
         // Send-side resolve: each transferred cap needs GRANT.
         let rs = fn_body(&space, "fn resolve_ipc_send_caps(");
-        assert!(rs.contains("CapRights::GRANT"), "send-cap resolve lost GRANT");
+        assert!(
+            rs.contains("CapRights::GRANT"),
+            "send-cap resolve lost GRANT"
+        );
         // Deposit: resident GRANT re-checked, Authority refused,
         // device-binding confinement, SharedFrame refused,
         // cross-CSpace Frame needs REVOKE.
@@ -257,10 +261,7 @@ mod tests {
         // IRQ_ACK: claim-binding gate — a bound line acks only in the
         // bound driver's thread.
         let abi = read_anchor(ABI_RS);
-        assert!(
-            abi.contains("fn irq_ack_allowed"),
-            "irq_ack_allowed gone"
-        );
+        assert!(abi.contains("fn irq_ack_allowed"), "irq_ack_allowed gone");
         let ack = arm_body(&sc, "SYS_IRQ_ACK");
         assert!(
             ack.contains("irq_ack_allowed"),

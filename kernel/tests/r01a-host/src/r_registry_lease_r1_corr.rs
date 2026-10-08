@@ -65,9 +65,7 @@ mod tests {
         let refusal = reg
             .find("registry.services[tomb].3&&!boot_class_only{status=8;")
             .expect("TOMBSTONE_SCOPE refusal moved");
-        let claim = reg
-            .find("registry.claim_tombstone(")
-            .expect("claim moved");
+        let claim = reg.find("registry.claim_tombstone(").expect("claim moved");
         let drain = reg
             .find("ifprobe_armed&&registry.count>=MAX_SERVICES{registry.sweep_dead();}")
             .expect("capacity drain moved");
@@ -122,7 +120,10 @@ mod tests {
             .find("out.badge!=0{status=5;//REGISTER_DENIED")
             .expect("REGISTER badge gate moved");
         let consult = reg.find("registry.lookup(&req.name,probe_armed)").unwrap();
-        assert!(arm < badge && badge < consult, "badge gate must lead the arm");
+        assert!(
+            arm < badge && badge < consult,
+            "badge gate must lead the arm"
+        );
         // The mint a spawned program holds is badge-1, WRITE-only.
         let loader = flat(&read_anchor("init/src/loader.rs"));
         assert!(

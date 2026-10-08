@@ -110,10 +110,7 @@ mod tests {
         let stale = wf
             .lines()
             .any(|l| l.trim_start().starts_with("path: target/runs"));
-        assert!(
-            !stale,
-            "a `path:` still reaches into cached target/runs"
-        );
+        assert!(!stale, "a `path:` still reaches into cached target/runs");
     }
 
     /// m-TC1-2 mechanism (d): the upload fires on failure() and
@@ -217,13 +214,13 @@ mod tests {
             "r_rev_tcg_ci_r1 must be the lib.rs END decl or a successor"
         );
         let ledger = read_anchor(TRACK_U);
-        assert!(
-            ledger.contains("| rev-tcg-ci-r1 |"),
-            "ledger row missing"
-        );
+        assert!(ledger.contains("| rev-tcg-ci-r1 |"), "ledger row missing");
         let audit = read_anchor(AUDIT);
         for needle in ["n-TC1R1-1", "n-TC1R1-2", "n-TC1R1-3", "SOUND"] {
-            assert!(audit.contains(needle), "REV-TCG-CI-R1.md missing {needle:?}");
+            assert!(
+                audit.contains(needle),
+                "REV-TCG-CI-R1.md missing {needle:?}"
+            );
         }
         let sc = read_anchor(SIDECAR);
         for needle in ["TIMESTAMP:", "BASE:", "BRANCH:", "VERDICT:", "GATES:"] {

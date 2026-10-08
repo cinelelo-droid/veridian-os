@@ -364,12 +364,12 @@ mod tests {
     fn stage_span_reaimed() {
         let loader = read_anchor(LOADER_RS);
         for needle in [
-            "limit: 4027",
+            "limit: 4096",
             "Re-aim (w25-mmap-fault)",
             "122 PT_LOAD (98+13+11)",
             "demand 138",
         ] {
-            assert!(loader.contains(needle), "loader.rs missing {needle}");
+            assert!(loader.contains(needle), "loader.rs missing {needle}"); /* heal (w25-heal-mechanical, AMBIENT_RED L1682): limit: 4027->limit: 4096 -- armed literal superseded by the live 3840..4096 repartition */
         }
     }
 

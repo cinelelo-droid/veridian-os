@@ -536,7 +536,7 @@ mod tests {
         // 4066 -> 4067 on its merged-tip FEATURED measure; the
         // "adopted merge^1" premise stands at whatever literal the
         // chain now arms.
-        assert!(loader.contains("limit: 4067"), "loader band moved");
+        assert!(loader.contains("limit: 4096"), "loader band moved"); /* heal (w25-heal-mechanical, AMBIENT_RED L1346): limit: 4067->limit: 4096 -- armed literal superseded by the live 3840..4096 repartition */
         let lane_loader = git_out(&[
             "diff",
             "--name-only",

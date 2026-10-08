@@ -77,9 +77,9 @@ mod tests {
     /// tree, covers every commissioned surface with a verdict, and
     /// carries the mandated sections.
     #[test]
-/// Re-aim (a-arch-corr): resolved — the in-hold save is bracketed
-/// Re-aim (a-arch-corr): resolved — every operation's whole
-/// Re-aim (a-arch-corr): resolved — the window consults
+    /// Re-aim (a-arch-corr): resolved — the in-hold save is bracketed
+    /// Re-aim (a-arch-corr): resolved — every operation's whole
+    /// Re-aim (a-arch-corr): resolved — the window consults
     fn report_present_with_surface_rows_sections_and_verdict() {
         let report = read_anchor(REPORT_MD);
         for needle in [
@@ -118,8 +118,14 @@ mod tests {
     fn findings_carry_all_fields() {
         let report = read_anchor(REPORT_MD);
         for fid in [
-            "F-ARCH-1-1", "F-ARCH-1-2", "F-ARCH-1-3", "F-ARCH-1-4",
-            "F-ARCH-1-5", "F-ARCH-1-6", "F-ARCH-1-7", "F-ARCH-1-8",
+            "F-ARCH-1-1",
+            "F-ARCH-1-2",
+            "F-ARCH-1-3",
+            "F-ARCH-1-4",
+            "F-ARCH-1-5",
+            "F-ARCH-1-6",
+            "F-ARCH-1-7",
+            "F-ARCH-1-8",
             "F-ARCH-1-9",
         ] {
             let start = report
@@ -127,7 +133,9 @@ mod tests {
                 .unwrap_or_else(|| panic!("report missing finding {fid}"));
             let body = &report[start..];
             let end = body.find("\n#### ").map(|e| start + e).unwrap_or(
-                body.find("\n## C.").map(|e| start + e).unwrap_or(report.len()),
+                body.find("\n## C.")
+                    .map(|e| start + e)
+                    .unwrap_or(report.len()),
             );
             let entry = &report[start..end.min(report.len())];
             for field in [
@@ -139,9 +147,9 @@ mod tests {
                 "**owner suggestion:**",
             ] {
                 assert!(
-// Re-aim (a-arch-corr): the `None => return false` bail is
-// Re-aim (a-arch-corr): the select→window pair is serialized —
-// Re-aim (a-arch-corr): CLGI is the stub's first instruction.
+                    // Re-aim (a-arch-corr): the `None => return false` bail is
+                    // Re-aim (a-arch-corr): the select→window pair is serialized —
+                    // Re-aim (a-arch-corr): CLGI is the stub's first instruction.
                     entry.contains(field),
                     "finding {fid} missing field `{field}`"
                 );
@@ -168,7 +176,7 @@ mod tests {
         // Re-aim (a-arch-corr): both AP paths carry the FIXED order —
         // every syscall MSR init now follows the GDT reload.
         let occurrences: Vec<_> = flat_smp
-// Re-aim (a-arch-corr): both AP paths carry the FIXED order —
+            // Re-aim (a-arch-corr): both AP paths carry the FIXED order —
             .match_indices("crate::arch::x86_64::syscall::init_core(cpu_id);")
             .map(|(i, _)| i)
             .collect();
@@ -186,7 +194,10 @@ mod tests {
         // gdt::init_core performs the segment reload that overwrites
         // GS.base with the descriptor's 32-bit base (0).
         let gdt = read_anchor(GDT);
-        assert!(gdt.contains("\"mov gs, {0:x}\""), "gdt.rs lost the mov gs reload");
+        assert!(
+            gdt.contains("\"mov gs, {0:x}\""),
+            "gdt.rs lost the mov gs reload"
+        );
         // syscall::init_core writes both GS MSRs to CPU_LOCAL.
         let syscall = read_anchor(SYSCALL_RS);
         assert!(syscall.contains("IA32_GS_BASE"));
@@ -223,7 +234,7 @@ mod tests {
         // brackets the xsave inside the held queue, and the helper
         // refuses to snapshot from a foreign CPU (F-ARCH-1-3's half).
         assert!(body.contains("context::clear_ts()"));
-// Re-aim (a-arch-corr): the save is TS-scoped — clear_ts
+        // Re-aim (a-arch-corr): the save is TS-scoped — clear_ts
         assert!(body.contains("context::set_ts()"));
         let clts_pos = body.find("context::clear_ts()").unwrap();
         let save_pos = body
@@ -237,11 +248,14 @@ mod tests {
         // TS is armed on every switch (and on the user trampoline).
         let context = read_anchor(CONTEXT);
         let ts_arms = context.matches("\"or rax, 8\"").count();
-        assert!(ts_arms >= 2, "expected >=2 CR0.TS set sites, found {ts_arms}");
+        assert!(
+            ts_arms >= 2,
+            "expected >=2 CR0.TS set sites, found {ts_arms}"
+        );
         assert!(context.contains("\"mov cr0, rax\""));
         // The #NM handler: clear_ts then the same-queue lock.
         let intr = read_anchor(INTERRUPTS);
-// Re-aim (a-arch-corr) — now scans every CPU's armed window,
+        // Re-aim (a-arch-corr) — now scans every CPU's armed window,
         let flat_i = flat(&intr);
         let clts = flat_i.find("clear_ts();").expect("#NM clear_ts missing");
         let cq = flat_i[clts..]
@@ -277,13 +291,16 @@ mod tests {
         // foreign CPU — the owner record clears only after a same-CPU
         // save, and a remote consult refuses typed (placement stays).
         assert!(body.contains("current_cpu_index() != cpu_id"));
-// Re-aim (a-arch-corr): the helper no longer snapshots on a
+        // Re-aim (a-arch-corr): the helper no longer snapshots on a
         let guard = body.find("current_cpu_index() != cpu_id").unwrap();
         let save = body
             .find("context::fpu_save(&mut entry.tcb.fpu_state)")
             .unwrap();
         let clear = body.find("q.fpu_owner = None;").unwrap();
-        assert!(guard < save && save < clear, "same-CPU guard/save/clear ordering moved");
+        assert!(
+            guard < save && save < clear,
+            "same-CPU guard/save/clear ordering moved"
+        );
         // The switch-out path flushes the record on the OWNING cpu —
         // a live owner never survives a switch into migration reach.
         assert!(sched.contains("ensure_fpu_saved_in_queue(&mut q, cpu, old_idx)"));
@@ -325,8 +342,7 @@ mod tests {
         // The spawn choreo never installs a handler.
         let loader = read_anchor(LOADER);
         assert!(
-            !loader.contains("tcb_set_fault_handler")
-                && !loader.contains("SET_FAULT_HANDLER"),
+            !loader.contains("tcb_set_fault_handler") && !loader.contains("SET_FAULT_HANDLER"),
             "spawn path gained a fault handler — re-aim the reach clause"
         );
     }
@@ -372,7 +388,11 @@ mod tests {
     #[test]
     fn f_arch_1_6_usercopy_window_is_per_cpu() {
         let usercopy = read_anchor(USERCOPY);
-        for needle in ["\"mov gs:[16], rdx\"", "\"mov gs:[96], r8\"", "\"mov gs:[104], r9\""] {
+        for needle in [
+            "\"mov gs:[16], rdx\"",
+            "\"mov gs:[96], r8\"",
+            "\"mov gs:[104], r9\"",
+        ] {
             assert!(usercopy.contains(needle), "usercopy lost {needle}");
         }
         let syscall = read_anchor(SYSCALL_RS);
@@ -387,7 +407,8 @@ mod tests {
         // Re-aim (a-arch-corr) — now scans every CPU's armed window,
         // so a copy that migrates mid-fault stays redirectable.
         let intr = read_anchor(INTERRUPTS);
-        assert!(intr.contains("usercopy_redirect_target(crate::mm::tlb::current_cpu_index(), frame.rip)"));
+        assert!(intr
+            .contains("usercopy_redirect_target(crate::mm::tlb::current_cpu_index(), frame.rip)"));
         let flat_i = flat(&intr);
         assert!(flat_i.contains("forclinlocals.iter()"));
     }
@@ -401,8 +422,7 @@ mod tests {
         let timer = read_anchor(TIMER);
         let flat_t = flat(&timer);
         assert!(
-            !flat_t.contains("tick%50==0")
-                && !flat_t.contains("trigger_hardware_interrupt(1);"),
+            !flat_t.contains("tick%50==0") && !flat_t.contains("trigger_hardware_interrupt(1);"),
             "the phantom IRQ1 injection is back in timer_tick"
         );
         assert!(!timer.contains("for testing purposes"));
@@ -427,7 +447,7 @@ mod tests {
         // Re-aim (a-arch-corr): inspect_page + per-level U/S, never
         // the presence-only translate.
         assert!(body.contains("inspect_page"));
-// Re-aim (a-arch-corr): inspect_page + per-level U/S, never
+        // Re-aim (a-arch-corr): inspect_page + per-level U/S, never
         assert!(body.contains("PageFlags::USER.bits()"));
         assert!(body.contains("PageFlags::WRITABLE.bits()"));
         assert!(
@@ -441,7 +461,9 @@ mod tests {
         let t_body = &vmm[t..t + 2200.min(vmm.len() - t)];
         assert!(t_body.contains("pte_present"));
         // The vspace twin's leaf-flag consult keeps its shape.
-        assert!(usercopy.contains("REQUIRED_LEAF_FLAGS: u64 = PageFlags::WRITABLE.bits() | PageFlags::USER.bits()"));
+        assert!(usercopy.contains(
+            "REQUIRED_LEAF_FLAGS: u64 = PageFlags::WRITABLE.bits() | PageFlags::USER.bits()"
+        ));
     }
 
     /// F-ARCH-1-9 — the VMRUN stub emitted STGI (0xdc) but never
@@ -544,7 +566,10 @@ mod tests {
             .find("lapic.add(0xB0/4).write_volatile(0)")
             .map(|p| trig + p)
             .expect("INTx EOI moved");
-        assert!(mask < trig && trig < eoi, "INTx mask→signal→EOI order moved");
+        assert!(
+            mask < trig && trig < eoi,
+            "INTx mask→signal→EOI order moved"
+        );
     }
 
     /// The `| audit-arch-1 |` row is the LAST row of `## U-ledger` and
@@ -559,12 +584,12 @@ mod tests {
         assert!(tracker.contains("## U-ledger"));
         let mut rows: Vec<&str> = tracker
             .lines()
-            .filter(|l| l.starts_with("| ") && !l.contains("Step |") )
+            .filter(|l| l.starts_with("| ") && !l.contains("Step |"))
             .collect();
         rows.retain(|l| !l.starts_with("|-"));
         let pos = rows
             .iter()
-            .position(|l| l.starts_with("| audit-arch-1 |") )
+            .position(|l| l.starts_with("| audit-arch-1 |"))
             .expect("the audit-arch-1 ledger row is missing");
         let row = rows[pos];
         for needle in [
@@ -578,7 +603,8 @@ mod tests {
         }
         // END: only successor-family rows may follow.
         for next_row in &rows[pos + 1..] {
-            assert!( next_row.starts_with("| mm-rev-1 |") || next_row.starts_with("| a-mm-rev-corr |") || next_row.starts_with("| mm-rrc-rev-1 |") || next_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (mm-rrc-rev-1) */ || next_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (mm-rev-1) */ || crate::successor_admits(next_row.trim()) /* Re-aim (merge shell-r3) */ ||
+            assert!(
+                next_row.starts_with("| mm-rev-1 |") || next_row.starts_with("| a-mm-rev-corr |") || next_row.starts_with("| mm-rrc-rev-1 |") || next_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (mm-rrc-rev-1) */ || next_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (mm-rev-1) */ || crate::successor_admits(next_row.trim()) /* Re-aim (merge shell-r3) */ ||
                     // Re-aim (llm-rev-1): the review lane's `| llm-`
                     // family row lands at END — admitted here.
                     // Re-aim (shared-rev-1): the review lane's `| shared-rev-1 |`
@@ -723,9 +749,9 @@ mod tests {
 
  || next_row.starts_with("| init-r1-corr |") || next_row.starts_with("| G23") || next_row.starts_with("| U34 |") || next_row.starts_with("| U35 |") || next_row.starts_with("| rev-class-1 |") || next_row.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ || next_row.starts_with("| G24 |") /* Re-aim (merge class-rev-1) */
                 || next_row.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || next_row.starts_with("| U2 |") || next_row.starts_with("| wave-4-rev |") || next_row.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */ || next_row.starts_with("| G25 |") 
-                || next_row.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || next_row.starts_with("| U2 |") || next_row.starts_with("| wave-4-rev |") || next_row.starts_with("| U37 |") || next_row.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ || crate::successor_admits(next_row.trim()) /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (a-class-rrc-rev-c-corr) */ /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (class-rrc-rev-1) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (merge class-rrc) */|| next_row.starts_with("| w7-linux-guest-init |") || next_row.starts_with("| rev-w7-linux-guest-init |") || next_row.starts_with("| corr-w7-linux-guest-init |") || next_row.starts_with("| w8-dma-bind-widen |") || next_row.starts_with("| rev-w8-dma-bind-widen |") || next_row.starts_with("| corr-w8-dma-bind-widen |") || next_row.starts_with("| ipc-fase0 |") || next_row.starts_with("| rev-ipc-fase0 |") || next_row.starts_with("| corr-ipc-fase0 |") /* Re-aim (merge-corr-w8-dma-bind-widen): merged lane rows admitted */,
-                    "an unexpected U-ledger row follows audit-arch-1: {next_row:?}"
-    );
+                || next_row.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || next_row.starts_with("| U2 |") || next_row.starts_with("| wave-4-rev |") || next_row.starts_with("| U37 |") || next_row.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ || crate::successor_admits(next_row.trim()) /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (a-class-rrc-rev-c-corr) */ /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (class-rrc-rev-1) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (merge class-rrc) */|| next_row.starts_with("| w7-linux-guest-init |") || next_row.starts_with("| rev-w7-linux-guest-init |") || next_row.starts_with("| corr-w7-linux-guest-init |") || next_row.starts_with("| w8-dma-bind-widen |") || next_row.starts_with("| rev-w8-dma-bind-widen |") || next_row.starts_with("| corr-w8-dma-bind-widen |") || next_row.starts_with("| ipc-fase0 |") || next_row.starts_with("| rev-ipc-fase0 |") || next_row.starts_with("| corr-ipc-fase0 |"), /* Re-aim (merge-corr-w8-dma-bind-widen): merged lane rows admitted */
+                "an unexpected U-ledger row follows audit-arch-1: {next_row:?}"
+            );
         }
         let sidecar_path = repo_root().join(SIDECAR);
         assert!(sidecar_path.exists(), "missing sidecar {SIDECAR}");

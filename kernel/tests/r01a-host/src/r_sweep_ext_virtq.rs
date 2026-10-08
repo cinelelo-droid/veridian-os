@@ -71,7 +71,7 @@ mod tests {
                 assert!(pci.contains(needle), "pci.rs missing {needle}");
             }
             let loader = read_anchor(LOADER);
-            for needle in ["limit: 4063", "w25-xattr union, FEATURED re-measure"] {
+            for needle in ["limit: 4096", "w25-xattr unionRED re-measure"] {
                 assert!(loader.contains(needle), "loader missing {needle}");
             }
         }

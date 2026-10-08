@@ -74,7 +74,9 @@ mod tests {
         let gate = pt[rec..]
             .find("name_field_pull_safe(&field)")
             .expect("record does not consult the guard");
-        let pid = pt[rec..].find("let pid = self.next_pid;").expect("pid gone");
+        let pid = pt[rec..]
+            .find("let pid = self.next_pid;")
+            .expect("pid gone");
         assert!(gate < pid, "the guard must run before pid assignment");
     }
 
@@ -151,8 +153,7 @@ mod tests {
             assert!(pool.contains(needle), "const proof moved: {needle}");
         }
         // Host census — the same ruling the const proof applies.
-        let sentinel =
-            |w: u64| w == sc::SPAWN_OP_DONE || w == sc::SPAWN_OP_ERR || is_lapse_word(w);
+        let sentinel = |w: u64| w == sc::SPAWN_OP_DONE || w == sc::SPAWN_OP_ERR || is_lapse_word(w);
         // Totals + every bounded runtime value (index/live/is_used).
         for v in 0..=MAX_SPAWNED_PROGRAMS as u64 {
             assert!(!sentinel(v), "budget word {v} is sentinel-shaped");
@@ -202,10 +203,7 @@ mod tests {
         // the door's RUN/RUNV commit and the pack seed replay are the
         // only callers, and init's recorder writes pack rows only.
         assert_eq!(door.matches("proc_table::record(").count(), 1);
-        assert_eq!(
-            read_anchor(PACK).matches("proc_table::record(").count(),
-            1
-        );
+        assert_eq!(read_anchor(PACK).matches("proc_table::record(").count(), 1);
         assert!(
             !read_anchor(DELEG).contains("proc_table::record("),
             "init's record_proc must not bypass the pack"
@@ -223,8 +221,7 @@ mod tests {
             .find(|l| l.trim_start().starts_with("pub mod "))
             .expect("no pub mod in lib.rs");
         assert!(
-            last_mod.trim() == "pub mod r_door_3_l1;"
-                || crate::successor_admits(last_mod.trim()),
+            last_mod.trim() == "pub mod r_door_3_l1;" || crate::successor_admits(last_mod.trim()),
             "r_door_3_l1 must be the lib.rs END decl or a successor"
         );
         for needle in ["\"r_door_3_l1\"", "\"| door-3-l1 |\""] {

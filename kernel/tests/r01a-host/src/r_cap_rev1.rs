@@ -31,9 +31,7 @@ mod tests {
     }
 
     fn between_flat(src: &str, start: &str, end: &str) -> String {
-        let s = src
-            .find(start)
-            .unwrap_or_else(|| panic!("{start} gone"));
+        let s = src.find(start).unwrap_or_else(|| panic!("{start} gone"));
         let e = src[s + 1..]
             .find(end)
             .map(|i| s + 1 + i)
@@ -47,11 +45,11 @@ mod tests {
     /// gate with the sibling refusal string — and it runs BEFORE the
     /// backend mutation (`gmem.map_4k` / `gmem.map_range`).
     #[test]
-/// Re-aim (cap-r1-corr): F-CAP-REV-1-1 resolved — the per-type
-/// Re-aim (cap-r1-corr): F-CAP-REV-1-1 resolved — the refusal moved
-/// Re-aim (cap-r1-corr): F-CAP-REV-1-1 resolved — the ordering is
-/// Re-aim (cap-r1-corr): F-CAP-REV-1-2 resolved —
-/// Re-aim (cap-r1-corr): the corrective's own row now ends the
+    /// Re-aim (cap-r1-corr): F-CAP-REV-1-1 resolved — the per-type
+    /// Re-aim (cap-r1-corr): F-CAP-REV-1-1 resolved — the refusal moved
+    /// Re-aim (cap-r1-corr): F-CAP-REV-1-1 resolved — the ordering is
+    /// Re-aim (cap-r1-corr): F-CAP-REV-1-2 resolved —
+    /// Re-aim (cap-r1-corr): the corrective's own row now ends the
     fn rev_share_gate_both_doors_before_mutation() {
         let space = read_anchor(CAPSPACE);
         for (door, gate, backend) in [
@@ -67,10 +65,7 @@ mod tests {
             ),
         ] {
             let start = space.find(door).unwrap_or_else(|| panic!("{door} gone"));
-            let end = space[start..]
-                .find("\n    ///")
-                .map(|i| start + i)
-                .unwrap();
+            let end = space[start..].find("\n    ///").map(|i| start + i).unwrap();
             let raw = &space[start..end];
             let body = flat(raw);
             assert!(body.contains(gate), "{door} lost the owner-or-REVOKE gate");
@@ -82,10 +77,7 @@ mod tests {
                 .find("owner_cspace_root() != root_cnode")
                 .expect("gate missing");
             let map_pos = raw.find(backend).expect("backend call missing");
-            assert!(
-                gate_pos < map_pos,
-                "{door} maps before the share gate runs"
-            );
+            assert!(gate_pos < map_pos, "{door} maps before the share gate runs");
         }
         // Sibling doors unchanged: SYS_FRAME_MAP / SYS_VSPACE_MAP_FRAME,
         // the IPC deposit's cross-root REVOKE arm, and the iomem door's
@@ -162,22 +154,25 @@ mod tests {
     fn rev_per_type_mask_and_none_drop() {
         let space = read_anchor(CAPSPACE);
         /* Re-aim (merge-corr-ipc-fase3): the per-type narrowing helper
-           `reply_leg_delivered_cap` is deleted by IPC-FASE3 — every leg
-           delivers the resident cap verbatim through `plan_leg`. Pin
-           the post-fase3 truth: no reply-leg mint survives and the
-           delivered copy is the resident clone. */
+        `reply_leg_delivered_cap` is deleted by IPC-FASE3 — every leg
+        delivers the resident cap verbatim through `plan_leg`. Pin
+        the post-fase3 truth: no reply-leg mint survives and the
+        delivered copy is the resident clone. */
         assert!(
             !space.contains("fn reply_leg_delivered_cap(cap: &Capability)"),
             "reply_leg_delivered_cap reappeared"
         );
         assert!(
-            !space.contains("CapType::Endpoint|CapType::Notification=>{cap.mint(CapRights::WRITE,cap.badge)}")
-                && !space.contains("_=>cap.mint(CapRights::NONE,0),"),
+            !space.contains(
+                "CapType::Endpoint|CapType::Notification=>{cap.mint(CapRights::WRITE,cap.badge)}"
+            ) && !space.contains("_=>cap.mint(CapRights::NONE,0),"),
             "a per-type reply mask reappeared"
         );
-        let body = flat(&space[space
-            .find("fn deposit_ipc_caps_plan_leg(")
-            .expect("deposit_ipc_caps_plan_leg gone")..]);
+        let body = flat(
+            &space[space
+                .find("fn deposit_ipc_caps_plan_leg(")
+                .expect("deposit_ipc_caps_plan_leg gone")..],
+        );
         assert!(
             body.contains("delivered[index]=Some(cap.clone())"),
             "plan_leg dropped the verbatim resident delivery"
@@ -227,18 +222,14 @@ mod tests {
     #[test]
     fn rev_none_drop_faults_at_deposit() {
         let fspace = flat(&read_anchor(CAPSPACE));
-        assert!(fspace.contains(
-            "caps[index].as_ref().ok_or(\"missingIPCcapabilityduringtransfer\")?"
-        ));
+        assert!(
+            fspace.contains("caps[index].as_ref().ok_or(\"missingIPCcapabilityduringtransfer\")?")
+        );
         assert!(fspace.contains("caps[index].as_ref().expect(\"validatedIPCcap\")"));
-        assert!(fspace.contains(
-            "delivered[index].as_ref().expect(\"validatedIPCcap\")"
-        ));
+        assert!(fspace.contains("delivered[index].as_ref().expect(\"validatedIPCcap\")"));
         /* Re-aim (merge-corr-ipc-fase3): verbatim delivery — no
-           narrowing refusal arm remains to fault. */
-        assert!(!fspace.contains(
-            "ok_or(\"IPCreplynarrowingrefusedavalidatedcapability\")?"
-        ));
+        narrowing refusal arm remains to fault. */
+        assert!(!fspace.contains("ok_or(\"IPCreplynarrowingrefusedavalidatedcapability\")?"));
         assert!(fspace.contains("delivered[index]=Some(cap.clone());"));
     }
 
@@ -364,7 +355,7 @@ mod tests {
             delivered.rights,
             caps[0].as_ref().expect("resolved cap").rights,
             /* Re-aim (merge-corr-ipc-fase3): verbatim reply delivery —
-               the delivered cap carries the resident rights verbatim */
+            the delivered cap carries the resident rights verbatim */
             "the delivered reply cap must carry the resident rights verbatim"
         );
         assert_eq!(
@@ -491,8 +482,11 @@ mod tests {
         // double-guard on the pair-committed invariant (a half-miss is
         // still refused via `blocked` and reconciled by the pending
         // sweep — the assert is a debug check, not sole enforcement).
-        assert_eq!(count, 4 /* Re-aim (corr-w3-sharedframe-protect): +1 pair-commit double-guard */, "debug_assert! count drifted in space.rs");
-// Re-aim (a-cnode-corr): +1 — the move path's typed-insert
+        assert_eq!(
+            count, 4, /* Re-aim (corr-w3-sharedframe-protect): +1 pair-commit double-guard */
+            "debug_assert! count drifted in space.rs"
+        );
+        // Re-aim (a-cnode-corr): +1 — the move path's typed-insert
         let helpers = read_anchor(HELPERS);
         assert!(
             !helpers.contains("debug_assert!"),
@@ -541,7 +535,7 @@ mod tests {
         // Re-aim (merge-fix): position + successor-family — later
         // lanes append their own rows after cap-rev-1's.
         let rows: Vec<&str> = ledger
-// Re-aim (merge-fix): position + successor-family — later
+            // Re-aim (merge-fix): position + successor-family — later
             .lines()
             .filter(|l| l.trim_start().starts_with("| "))
             .collect();
@@ -552,7 +546,8 @@ mod tests {
         // Re-aimed post-mem-rev-1: the `| mem-` lane family appended at END — family whitelist widened.
         for next_row in &rows[pos + 1..] {
             let r = next_row.trim_start();
-            assert!( next_row.starts_with("| mm-rev-1 |") || next_row.starts_with("| a-mm-rev-corr |") || next_row.starts_with("| mm-rrc-rev-1 |") || next_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (mm-rrc-rev-1) */ || next_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (mm-rev-1) */ || crate::successor_admits(next_row.trim()) /* Re-aim (merge shell-r3) */ ||
+            assert!(
+                next_row.starts_with("| mm-rev-1 |") || next_row.starts_with("| a-mm-rev-corr |") || next_row.starts_with("| mm-rrc-rev-1 |") || next_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (mm-rrc-rev-1) */ || next_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (mm-rev-1) */ || crate::successor_admits(next_row.trim()) /* Re-aim (merge shell-r3) */ ||
                     // Re-aim (llm-rev-1): the review lane's `| llm-`
                     // family row lands at END — admitted here.
                     // Re-aim (shared-rev-1): the review lane's `| shared-rev-1 |`
@@ -710,9 +705,9 @@ mod tests {
 
  || next_row.starts_with("| init-r1-corr |") || next_row.starts_with("| G23") || next_row.starts_with("| U34 |") || next_row.starts_with("| U35 |") || next_row.starts_with("| rev-class-1 |") || next_row.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ || next_row.starts_with("| G24 |") /* Re-aim (merge class-rev-1) */
                 || next_row.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || next_row.starts_with("| U2 |") || next_row.starts_with("| wave-4-rev |") || next_row.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */ || next_row.starts_with("| G25 |") 
-                || next_row.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || next_row.starts_with("| U2 |") || next_row.starts_with("| wave-4-rev |") || next_row.starts_with("| U37 |") || next_row.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ || crate::successor_admits(next_row.trim()) /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (a-class-rrc-rev-c-corr) */ /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (class-rrc-rev-1) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (merge class-rrc) */|| next_row.starts_with("| w7-linux-guest-init |") || next_row.starts_with("| rev-w7-linux-guest-init |") || next_row.starts_with("| corr-w7-linux-guest-init |") || next_row.starts_with("| w8-dma-bind-widen |") || next_row.starts_with("| rev-w8-dma-bind-widen |") || next_row.starts_with("| corr-w8-dma-bind-widen |") || next_row.starts_with("| ipc-fase0 |") || next_row.starts_with("| rev-ipc-fase0 |") || next_row.starts_with("| corr-ipc-fase0 |") /* Re-aim (merge-corr-w8-dma-bind-widen): merged lane rows admitted */,
-                    "an unexpected U-ledger row follows cap-rev-1: {next_row:?}"
-    );
+                || next_row.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || next_row.starts_with("| U2 |") || next_row.starts_with("| wave-4-rev |") || next_row.starts_with("| U37 |") || next_row.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ || crate::successor_admits(next_row.trim()) /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (a-class-rrc-rev-c-corr) */ /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (class-rrc-rev-1) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (merge class-rrc) */|| next_row.starts_with("| w7-linux-guest-init |") || next_row.starts_with("| rev-w7-linux-guest-init |") || next_row.starts_with("| corr-w7-linux-guest-init |") || next_row.starts_with("| w8-dma-bind-widen |") || next_row.starts_with("| rev-w8-dma-bind-widen |") || next_row.starts_with("| corr-w8-dma-bind-widen |") || next_row.starts_with("| ipc-fase0 |") || next_row.starts_with("| rev-ipc-fase0 |") || next_row.starts_with("| corr-ipc-fase0 |"), /* Re-aim (merge-corr-w8-dma-bind-widen): merged lane rows admitted */
+                "an unexpected U-ledger row follows cap-rev-1: {next_row:?}"
+            );
         }
         // The corrective row lands after this review's row.
         assert!(

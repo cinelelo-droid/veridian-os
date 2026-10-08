@@ -42,7 +42,7 @@ mod tests {
     /// `probe_ls_answered` anchored grep) — the refusal line still
     /// carries the substring but can never satisfy it.
     /* Re-aim (tcg-gate-r1): defect pin re-derived at merged truth —
-       binds the FIXED shape; a bare-substring marker is a regression. */
+    binds the FIXED shape; a bare-substring marker is a regression. */
     #[test]
     fn defect_ls_probe_marker_fires_on_refusal() {
         let script = read_anchor(SCRIPT);
@@ -107,9 +107,7 @@ mod tests {
         assert!(script.contains("probe_retry_s=\"${TCG_SMOKE_PROBE_RETRY:-30}\""));
         assert!(script.contains("probe_next=$(( now_s + probe_retry_s ))"));
         assert!(
-            script.contains(
-                "\"$now_s\" -ge \"$probe_next\" && \"$now_s\" -lt \"$probe_deadline\""
-            ),
+            script.contains("\"$now_s\" -ge \"$probe_next\" && \"$now_s\" -lt \"$probe_deadline\""),
             "retry not bounded by probe_deadline — re-derive m-TG-1"
         );
         assert!(script.contains("if ! probe_ls_answered; then"));
@@ -152,7 +150,8 @@ mod tests {
         // The verdict is still armed by deadline+marker-absence; only
         // the sidecar classification gained the traffic check.
         assert!(
-            script.contains("if [[ \"$probe_deadline\" -gt 0 && $(date +%s) -ge $probe_deadline ]]"),
+            script
+                .contains("if [[ \"$probe_deadline\" -gt 0 && $(date +%s) -ge $probe_deadline ]]"),
             "probe deadline check changed — re-derive m-TG-2"
         );
     }
@@ -165,13 +164,20 @@ mod tests {
     /// the token (any non-#BP exception line, or a SECOND #BP, is a
     /// forbidden hit) and `This is fatal` joined FORBIDDEN_PATTERNS.
     /* Re-aim (tcg-gate-r1): defect pin re-derived at merged truth —
-       pins the scoped coverage; wholesale `"EXCEPTION"` stays banned. */
+    pins the scoped coverage; wholesale `"EXCEPTION"` stays banned. */
     #[test]
     fn defect_fatal_exception_vocabulary_escapes_scan() {
         let script = read_anchor(SCRIPT);
         let intr = read_anchor(INTERRUPTS);
         let main = read_anchor(KERN_MAIN);
-        for pat in ["FATAL", "PANIC", "panic", "FAIL", "unhandled", "This is fatal"] {
+        for pat in [
+            "FATAL",
+            "PANIC",
+            "panic",
+            "FAIL",
+            "unhandled",
+            "This is fatal",
+        ] {
             assert!(
                 script.contains(&format!("\"{pat}\"")),
                 "FORBIDDEN_PATTERNS lost {pat}"
@@ -231,7 +237,10 @@ mod tests {
         let body = &script[start..body_end];
         assert!(body.contains("kill \"$qpid\""));
         assert!(body.contains("wait \"$qpid\""));
-        assert!(body.contains("kill -0 \"$qpid\""), "bounded TERM grace gone");
+        assert!(
+            body.contains("kill -0 \"$qpid\""),
+            "bounded TERM grace gone"
+        );
         assert!(
             body.contains("kill -9 \"$qpid\"") || body.contains("-KILL"),
             "kill_qemu lost SIGKILL escalation — n-TG-1 regression"

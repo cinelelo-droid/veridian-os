@@ -202,14 +202,14 @@ mod tests {
         for needle in [
             "**total sites** | **680**",
             /* Re-aim (corr-w16-unsafe-docs): F-W16UD-REV-3 -- the pre-lane
-               cell was really 66, not 68 (amd_vi:279 is lane-covered via
-               its enclosing-fn contract; main.rs:342 is uncovered). */
+            cell was really 66, not 68 (amd_vi:279 is lane-covered via
+            its enclosing-fn contract; main.rs:342 is uncovered). */
             "documented pre-lane | 66",
             /* Re-aim (corr-w16-unsafe-docs): F-W16UD-REV-3 -- lane-covered
-               is 567 marker-adjacent + amd_vi:279 via lane contract = 568. */
+            is 567 marker-adjacent + amd_vi:279 via lane contract = 568. */
             "documented by this lane's `// SAFETY:` comments | 568",
             /* Re-aim (corr-w16-unsafe-docs): F-W16UD-REV-3 -- strict
-               adjacency total is 634 (66 + 568), 1 site uncovered. */
+            adjacency total is 634 (66 + 568), 1 site uncovered. */
             "**documented total** | **634**",
             "DEFERRED | 45",
             "Reconciliation vs the sweep census cell (645)",

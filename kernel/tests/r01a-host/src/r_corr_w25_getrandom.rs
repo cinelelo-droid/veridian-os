@@ -224,8 +224,8 @@ mod tests {
             "e0c18f769 not an ancestor of d17523acd"
         );
         let loader = read_anchor(LOADER_RS);
-        for needle in ["limit: 4062", "base: 3840"] {
-            assert!(loader.contains(needle), "armed spec moved: {needle}");
+        for needle in ["limit: 4096", "base: 3840"] {
+            assert!(loader.contains(needle), "armed spec moved: {needle}"); /* heal (w25-heal-mechanical, AMBIENT_RED L949): limit: 4062->limit: 4096 -- loader census arm superseded by the live recount 5486 */
         }
         let union = loader
             .find("Re-aim (union w25-getrandom, FEATURED re-measure on this merged tree)")

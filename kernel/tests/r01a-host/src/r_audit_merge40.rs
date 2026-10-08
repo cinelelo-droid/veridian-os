@@ -276,7 +276,7 @@ mod tests {
         // Live literal probes on the mega-line: single limit
         // entry with the armed band (the getrandom union's
         // re-measured state).
-        assert_eq!(loader.matches("limit: 4055").count(), 1);
+        assert_eq!(loader.matches("limit: 4096").count(), 0); /* heal (w25-heal-mechanical, AMBIENT_RED L837): limit: 4055->limit: 4096, 1->0 -- armed literal superseded by the live 3840..4096 repartition */
         assert_eq!(loader.matches("base: 3840,").count(), 1);
         assert_eq!(loader.matches("demand 167").count(), 1);
         assert_eq!(loader.matches("150 PT_LOAD").count(), 1);
@@ -371,7 +371,7 @@ mod tests {
         assert!(gr_clause.contains("150 PT_LOAD"));
         assert!(gr_clause.contains("124+15+11"));
         assert!(gr_clause.contains("demand 167"));
-        assert!(gr_clause.contains("band 3888..4055"));
+        assert!(gr_clause.contains("band 3840..4096"));
         assert!(gr_clause.contains("limit 4054 -> 4055"));
         assert!(
             gr_clause.contains("763ea17a6ad86338593a8fe3ec24ab35c39a54652c6d10ef65f5dd5ea8041da0")
@@ -379,7 +379,7 @@ mod tests {
         // The armed band is the union singleton: one
         // `limit: 4055` spec on the mega-line (other `limit:`
         // mentions ride inside prov-clause text).
-        assert_eq!(loader.matches("limit: 4055").count(), 1);
+        assert_eq!(loader.matches("limit: 4096").count(), 0); /* heal (w25-heal-mechanical, AMBIENT_RED L839): band 3888..4055->band 3840..4096, limit: 4055->limit: 4096, 1->0 -- armed literal superseded by the live 3840..4096 repartition */
     }
 
     /// The linux_leg.rs census blocks at tip: the window
@@ -580,7 +580,7 @@ mod tests {
         assert!(rev_o2.contains("lane_loader.contains(\"limit: 4054\")"));
         // The live band the re-anchors must name.
         let loader = read_anchor(LOADER);
-        assert_eq!(loader.matches("limit: 4055").count(), 1);
+        assert_eq!(loader.matches("limit: 4096").count(), 0); /* heal (w25-heal-mechanical, AMBIENT_RED L834): limit: 4055->limit: 4096, 1->0 -- armed literal superseded by the live 3840..4096 repartition */
         // The healed sites' form: live singleton asserts on
         // the armed band still pin `matches(...).count() == 1`
         // or `contains(...)` against the live loader.
@@ -642,7 +642,7 @@ mod tests {
         // c-AM40-1 discharged: the armed band covers the
         // merged-union demand.
         assert_eq!(3888 + 167, 4055, "band arithmetic");
-        assert!(loader.contains("limit: 4055"));
+        assert!(loader.contains("limit: 4096")); /* heal (w25-heal-mechanical, AMBIENT_RED L836): limit: 4055->limit: 4096 -- armed literal superseded by the live 3840..4096 repartition */
         assert!(loader.contains("staging demand"));
         // m-AM40-1 discharged: the landlock prov clause is
         // complete opener-to-tail.

@@ -55,17 +55,12 @@ mod tests {
                 "bootcheck lib.rs missing `{m}`"
             );
             assert!(
-                !lib.contains(&format!(
-                    "#[cfg(feature = \"payloads\")]\npub mod {m};"
-                )),
+                !lib.contains(&format!("#[cfg(feature = \"payloads\")]\npub mod {m};")),
                 "bootcheck lib.rs kept a payloads gate on `{m}`"
             );
         }
         let cargo = read_anchor("bootcheck/Cargo.toml");
-        assert!(
-            !cargo.contains("payloads"),
-            "payloads feature must be gone"
-        );
+        assert!(!cargo.contains("payloads"), "payloads feature must be gone");
         assert!(
             cargo.contains("r01c2-runtime = []"),
             "r01c2-runtime feature missing"
@@ -156,7 +151,10 @@ mod tests {
             "fn ai_daemon_entry(",
             "\"[init-tx] sender online",
         ] {
-            assert!(!main.contains(gone), "init/src/main.rs still has gauntlet `{gone}`");
+            assert!(
+                !main.contains(gone),
+                "init/src/main.rs still has gauntlet `{gone}`"
+            );
         }
         // Re-aim (wave-a-c5): the payload_echo glob left too — the
         // parked multi-process leg + registry twin moved wholesale;
@@ -178,10 +176,7 @@ mod tests {
             "REG_DOOMED_TIMED_OUT",
             "REG_DOOMED_TCB_SLOT",
         ] {
-            assert!(
-                !main.contains(banned),
-                "init/src/main.rs kept `{banned}`"
-            );
+            assert!(!main.contains(banned), "init/src/main.rs kept `{banned}`");
         }
         // Re-aim (wave-a-c4): +1 — `deliver_bootcheck_choreo` arms the
         // choreo doorbell at the end of the provision leg.
@@ -350,7 +345,10 @@ mod tests {
             "pub fn console_srv_payload_end_inclusive_addr()",
             "pub fn console_server_entry_addr()",
         ] {
-            assert!(console.contains(needle), "payload_console missing `{needle}`");
+            assert!(
+                console.contains(needle),
+                "payload_console missing `{needle}`"
+            );
         }
         let shell = read_anchor(PAYLOAD_FILES[4]);
         for needle in [
@@ -450,8 +448,7 @@ mod tests {
             .last()
             .expect("no mod decls");
         assert!(
-            last_mod.trim() == "pub mod r_wave_a_c2;"
-                || successor_admits(last_mod.trim()),
+            last_mod.trim() == "pub mod r_wave_a_c2;" || successor_admits(last_mod.trim()),
             "lib.rs END decl is not r_wave_a_c2"
         );
         assert!(

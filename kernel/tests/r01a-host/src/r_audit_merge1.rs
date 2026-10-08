@@ -50,10 +50,7 @@ mod tests {
     fn fn_body<'a>(src: &'a str, sig: &str) -> &'a str {
         let start = src.find(sig).unwrap_or_else(|| panic!("{sig} missing"));
         let rest = &src[start..];
-        let end = rest
-            .find("\n}\n")
-            .map(|i| i + 3)
-            .unwrap_or(rest.len());
+        let end = rest.find("\n}\n").map(|i| i + 3).unwrap_or(rest.len());
         &rest[..end]
     }
 
@@ -102,7 +99,10 @@ mod tests {
             "pub fn dump_held_ring()",
             "[uart] released, ",
         ] {
-            assert!(ser.contains(needle), "serial.rs claim machinery lost {needle}");
+            assert!(
+                ser.contains(needle),
+                "serial.rs claim machinery lost {needle}"
+            );
         }
         // Whole-kernel census: call sites may live ONLY in the three
         // pinned files — syscall/mod.rs, sched/scheduler.rs,
@@ -120,7 +120,8 @@ mod tests {
                     let n = text.matches(CALL).count();
                     if n > 0 {
                         assert!(
-                            p.ends_with("syscall/mod.rs") || p.ends_with("sched/scheduler.rs")
+                            p.ends_with("syscall/mod.rs")
+                                || p.ends_with("sched/scheduler.rs")
                                 || p.ends_with("sched/mod.rs"), /* Re-aim (merge audit-merge): the sched/mod.rs probe site is part of the restored census */
                             "uart_claim_poll site escaped the pinned files: {p:?}"
                         );
@@ -153,7 +154,10 @@ mod tests {
             "cap_usable(&root_cap)",
             "cspace_root.clone()",
         ] {
-            assert!(body.contains(needle), "recompute lost its documented replacement {needle}");
+            assert!(
+                body.contains(needle),
+                "recompute lost its documented replacement {needle}"
+            );
         }
     }
 
@@ -166,11 +170,15 @@ mod tests {
     fn g26_union_verbs_both_survive() {
         let s = read_anchor(TOOLCALL);
         let verbs = const_arr(&s, "pub const TOOL_VERBS");
-        assert!(verbs.contains("\"sysinfo\"") && verbs.contains("\"search\""),
-            "TOOL_VERBS lost a merged verb");
+        assert!(
+            verbs.contains("\"sysinfo\"") && verbs.contains("\"search\""),
+            "TOOL_VERBS lost a merged verb"
+        );
         let snap = const_arr(&s, "pub const TOOL_REPAIR_SNAP");
-        assert!(snap.contains("\"sysinfo\"") && snap.contains("\"search\""),
-            "TOOL_REPAIR_SNAP lost a merged verb");
+        assert!(
+            snap.contains("\"sysinfo\"") && snap.contains("\"search\""),
+            "TOOL_REPAIR_SNAP lost a merged verb"
+        );
     }
 
     /// The report must carry the full first-parent table: all 40 merge
@@ -202,7 +210,10 @@ mod tests {
                 })
             })
             .count();
-        assert_eq!(rows, 41, "merge table row count drifted — re-audit required");
+        assert_eq!(
+            rows, 41,
+            "merge table row count drifted — re-audit required"
+        );
     }
 
     /// Lane bookkeeping: own mod at lib.rs END, successor_admits MODS
@@ -213,15 +224,10 @@ mod tests {
         let lib = read_anchor(LIB);
         assert!(
             lib.trim_end().ends_with("pub mod r_audit_merge1;")
-                || crate::successor_admits(
-                    lib.trim_end().lines().last().unwrap_or("").trim_end()
-                ), /* Re-aim (audit-merge-2): later lanes admit via successor_admits */
+                || crate::successor_admits(lib.trim_end().lines().last().unwrap_or("").trim_end()), /* Re-aim (audit-merge-2): later lanes admit via successor_admits */
             "r_audit_merge1 must be the lib.rs END decl or a successor"
         );
-        for needle in [
-            "\"r_audit_merge1\"",
-            "\"| audit-merge-1 |\"",
-        ] {
+        for needle in ["\"r_audit_merge1\"", "\"| audit-merge-1 |\""] {
             assert!(lib.contains(needle), "successor_admits missing {needle}");
         }
         let tr = read_anchor(TRACKER);

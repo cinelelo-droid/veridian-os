@@ -46,7 +46,8 @@ mod tests {
     const LANE_DOC: &str = "docs/tracku/W25_PROCESS_LIFECYCLE.md";
     const SIDECAR: &str = "kernel/logs/solo-integration/w25-process-lifecycle.cmd.txt";
     const GITIGNORE: &str = ".gitignore";
-    const CARRIER_LOG: &str = "kernel/logs/w25-process-lifecycle/carrier-release.host-smp1-m768.log";
+    const CARRIER_LOG: &str =
+        "kernel/logs/w25-process-lifecycle/carrier-release.host-smp1-m768.log";
 
     /// Occurrences of `needle` in the committed carrier log.
     fn find(log: &str, needle: &str) -> usize {
@@ -264,8 +265,12 @@ mod tests {
     #[test]
     fn stage_span_reaimed() {
         let loader = read_anchor(LOADER_RS);
-        for needle in ["limit: 4021", "Re-aim (w25-process-lifecycle)", "demand 133"] {
-            assert!(loader.contains(needle), "loader.rs missing {needle}");
+        for needle in [
+            "limit: 4096",
+            "Re-aim (w25-process-lifecycle)",
+            "demand 133",
+        ] {
+            assert!(loader.contains(needle), "loader.rs missing {needle}"); /* heal (w25-heal-mechanical, AMBIENT_RED L1692): limit: 4021->limit: 4096 -- armed literal superseded by the live 3840..4096 repartition */
         }
     }
 

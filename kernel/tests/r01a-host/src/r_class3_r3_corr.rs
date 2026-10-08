@@ -173,9 +173,7 @@ mod tests {
         let door_stamp = tail[m..]
             .find("false => record_exit_status(")
             .expect("door stamp arm gone");
-        let erase = tail[m..]
-            .find("*thread = None;")
-            .expect("the erase moved");
+        let erase = tail[m..].find("*thread = None;").expect("the erase moved");
         assert!(
             reaper_stamp < erase && door_stamp < erase,
             "stamp-then-erase broken — a kill stamp escaped the hold"
@@ -323,7 +321,11 @@ mod tests {
             1,
             "r_class3_r3_corr declared != 1 time"
         );
-        let last_mod = lib.lines().filter(|l| l.starts_with("pub mod ")).last().unwrap();
+        let last_mod = lib
+            .lines()
+            .filter(|l| l.starts_with("pub mod "))
+            .last()
+            .unwrap();
         assert!(
             last_mod == "pub mod r_class3_r3_corr;" || crate::successor_admits(last_mod),
             "r_class3_r3_corr is not the END decl"

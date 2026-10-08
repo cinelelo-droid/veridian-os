@@ -223,8 +223,8 @@ mod tests {
         assert_eq!(
             aml.len(),
             168, /* Re-aim (w25-acpi-poweroff): 155 -> 168 -- the
-                  root-scope `\_S5_`{5,0} package tail the lane's
-                  S5 door needs */
+                 root-scope `\_S5_`{5,0} package tail the lane's
+                 S5 door needs */
             "DSDT_AML size drifted"
         );
         // Locate the last large-item DWordSpace descriptor

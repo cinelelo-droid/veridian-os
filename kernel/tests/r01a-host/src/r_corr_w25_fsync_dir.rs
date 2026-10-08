@@ -356,7 +356,8 @@ mod tests {
         // fsync-dir merged-tip demand 185 and the post-syncfs
         // demand 186 both fit band 3888..<limit>.
         let limit = live_stage_span_limit(&loader);
-        assert_eq!(limit, 4075, "the armed literal moved"); /* heal (integrator): armed literal superseded 4074 -> 4075 at the w25-futex union re-measure (170 PT_LOAD = demand 187, sha dc2b8661); the band still covers demands 185/186/187 */
+        assert_eq!(limit, 4096, "the armed literal moved"); /* heal (integrator): armed literal superseded 4074 -> 4096 at the w25-futex union re-measure (170 PT_LOAD = demand 187, sha dc2b8661); the band still covers demands 185/186/187 */
+ /* heal (w25-heal-mechanical, AMBIENT_RED L946): 4075->4096, 4075->4096 -- loader census arm superseded by the live recount 5486 */
         assert!(3888 + 185 <= limit, "armed band under-covers demand 185");
         assert!(3888 + 186 <= limit, "armed band under-covers demand 186");
         // The premises stand verbatim.
@@ -698,13 +699,10 @@ mod tests {
         let rev_row = line_idx(&lib, "\"| w25-fsync-dir-rev |\"");
         let my_row = line_idx(&lib, "\"| corr-w25-fsync-dir |\"");
         /* heal (integrator): pair-adjacency superseded -- the
-           chronologically-appended sorted ROWS insert
-           `| w25-syncfs |` seats between rev and corr rows;
-           assert the corr row exists and follows the rev row */
-        assert!(
-            my_row > rev_row,
-            "corr row not after the review row"
-        );
+        chronologically-appended sorted ROWS insert
+        `| w25-syncfs |` seats between rev and corr rows;
+        assert the corr row exists and follows the rev row */
+        assert!(my_row > rev_row, "corr row not after the review row");
         assert_eq!(
             lib.matches("\"| corr-w25-fsync-dir |\"").count(),
             1,

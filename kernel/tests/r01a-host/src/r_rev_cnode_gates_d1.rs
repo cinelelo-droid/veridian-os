@@ -248,8 +248,7 @@ mod tests {
         // when the slot emptied between the cap_tid read and the
         // THREADS lock (pre-existing shape, narrowed not closed).
         assert!(
-            pi.contains("if let Some(ref mut entry) = *thread")
-                && pi.contains("    }\n    Ok(())"),
+            pi.contains("if let Some(ref mut entry) = *thread") && pi.contains("    }\n    Ok(())"),
             "R-CGD1-2 resolved? sys_policy_inject's None fall-through is gone"
         );
     }
@@ -262,7 +261,9 @@ mod tests {
     fn amendment_shape_is_bounded() {
         let manifest = read_anchor(MANIFEST);
         assert_eq!(
-            manifest.matches("cnode-gates-d1 (d-CG-1 corrective").count(),
+            manifest
+                .matches("cnode-gates-d1 (d-CG-1 corrective")
+                .count(),
             1,
             "manifest amendment marker count drifted"
         );

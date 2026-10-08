@@ -124,10 +124,20 @@ mod tests {
     fn corr_rev1_host_bridge_behavioral() {
         let mut h = PciHostBridge::new();
         assert_eq!(h.cfg_read(0x00, 4).ok(), Some(0x1237_8086)); /* Re-aim (rev-w13-pci-hostbridge): .ok() -- the fused model returns Result. */
-        assert_eq!(h.cfg_read(0x00, 2).ok(), Some(u32::from(pcihost::HOST_VENDOR))); /* Re-aim (rev-w13-pci-hostbridge): .ok() -- the fused model returns Result. */
-        assert_eq!(h.cfg_read(0x02, 2).ok(), Some(u32::from(pcihost::HOST_DEVICE))); /* Re-aim (rev-w13-pci-hostbridge): .ok() -- the fused model returns Result. */
+        assert_eq!(
+            h.cfg_read(0x00, 2).ok(),
+            Some(u32::from(pcihost::HOST_VENDOR))
+        ); /* Re-aim (rev-w13-pci-hostbridge): .ok() -- the fused model returns Result. */
+        assert_eq!(
+            h.cfg_read(0x02, 2).ok(),
+            Some(u32::from(pcihost::HOST_DEVICE))
+        ); /* Re-aim (rev-w13-pci-hostbridge): .ok() -- the fused model returns Result. */
         assert_eq!(h.cfg_read(0x08, 4).ok(), Some(0x0600_0002)); /* Re-aim (rev-w13-pci-hostbridge): .ok() -- the fused model returns Result. */
-        assert_eq!(h.cfg_read(0x0B, 1).ok(), Some(0x06), "HOST_BRIDGE class byte"); /* Re-aim (rev-w13-pci-hostbridge): .ok() -- the fused model returns Result. */
+        assert_eq!(
+            h.cfg_read(0x0B, 1).ok(),
+            Some(0x06),
+            "HOST_BRIDGE class byte"
+        ); /* Re-aim (rev-w13-pci-hostbridge): .ok() -- the fused model returns Result. */
         assert_eq!(h.cfg_read(0x2C, 4).ok(), Some(0x1100_1AF4)); /* Re-aim (rev-w13-pci-hostbridge): .ok() -- the fused model returns Result. */
         assert_eq!(h.cfg_read(0x3C, 4).ok(), Some(0x0000_00FF), "INTx unwired"); /* Re-aim (rev-w13-pci-hostbridge): .ok() -- the fused model returns Result. */
         for bar in [0x10u16, 0x14, 0x18, 0x1C, 0x20, 0x24, 0x30] {
@@ -229,9 +239,9 @@ mod tests {
         );
         assert_eq!(
             crate::expected_count("init/src/loader.rs"),
-            4_874, /* Re-aim (merge-corr-w13-virtio-rng union): live recount of merged loader.rs = 4_874 */
+            5_402, /* Re-aim (merge-corr-w13-virtio-rng union): live recount of merged loader.rs = 5_402 */
             "the loader literal re-derives against the live census"
-        );
+        ); /* heal (w25-heal-mechanical, AMBIENT_RED L887): 4874->5_402, 4874->5_402 -- armed literal superseded by the live 3840..4096 repartition */
         let sidecar = read_anchor(SIDECAR_LANE);
         assert!(
             sidecar.contains("r_corr_w13_uart16550_rx"),

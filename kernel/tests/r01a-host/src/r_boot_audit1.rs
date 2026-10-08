@@ -79,8 +79,8 @@ mod tests {
     /// tree, covers every commissioned surface with a verdict, and
     /// carries the mandated sections.
     #[test]
-/// Re-aim (a-boot-corr): resolved — the loader claims
-/// Re-aim (a-boot-corr): resolved — the producer decodes Bitmask
+    /// Re-aim (a-boot-corr): resolved — the loader claims
+    /// Re-aim (a-boot-corr): resolved — the producer decodes Bitmask
     fn report_present_with_surface_rows_sections_and_verdict() {
         let report = read_anchor(REPORT_MD);
         for needle in [
@@ -123,16 +123,27 @@ mod tests {
     fn findings_carry_all_fields() {
         let report = read_anchor(REPORT_MD);
         for fid in [
-            "F-BOOT-1-1", "F-BOOT-1-2", "F-BOOT-1-3", "F-BOOT-1-4",
-            "F-BOOT-1-5", "F-BOOT-1-6", "F-BOOT-1-7", "F-BOOT-1-8",
-            "F-BOOT-1-9", "F-BOOT-1-10", "F-BOOT-1-11", "F-BOOT-1-12",
+            "F-BOOT-1-1",
+            "F-BOOT-1-2",
+            "F-BOOT-1-3",
+            "F-BOOT-1-4",
+            "F-BOOT-1-5",
+            "F-BOOT-1-6",
+            "F-BOOT-1-7",
+            "F-BOOT-1-8",
+            "F-BOOT-1-9",
+            "F-BOOT-1-10",
+            "F-BOOT-1-11",
+            "F-BOOT-1-12",
         ] {
             let start = report
                 .find(&format!("#### {fid}"))
                 .unwrap_or_else(|| panic!("report missing finding {fid}"));
             let body = &report[start..];
             let end = body.find("\n#### ").map(|e| start + e).unwrap_or(
-                body.find("\n## C.").map(|e| start + e).unwrap_or(report.len()),
+                body.find("\n## C.")
+                    .map(|e| start + e)
+                    .unwrap_or(report.len()),
             );
             let entry = &report[start..end.min(report.len())];
             for field in [
@@ -144,10 +155,10 @@ mod tests {
                 "**owner suggestion:**",
             ] {
                 assert!(
-// Re-aim (a-boot-corr): no AnyPages survives — every handoff
-// Re-aim (a-boot-corr): fail-closed — the marked assert replaced
-// Re-aim (a-boot-corr): the Err arm is fatal — panic! leads
-// Re-aim (a-boot-corr): the doc tells the truth.
+                    // Re-aim (a-boot-corr): no AnyPages survives — every handoff
+                    // Re-aim (a-boot-corr): fail-closed — the marked assert replaced
+                    // Re-aim (a-boot-corr): the Err arm is fatal — panic! leads
+                    // Re-aim (a-boot-corr): the doc tells the truth.
                     entry.contains(field),
                     "finding {fid} missing field `{field}`"
                 );
@@ -174,7 +185,7 @@ mod tests {
         // Re-aim (a-boot-corr): the step-4.5 clears now live in
         // finalize_identity_teardown — after init's body, not in it.
         assert!(flat_mm.contains("pdpt.entries[1]=0;"));
-// Re-aim (a-boot-corr): the step-4.5 clears now live in
+        // Re-aim (a-boot-corr): the step-4.5 clears now live in
         assert!(flat_mm.contains("pdpt.entries[2]=0;"));
         assert!(flat_mm.contains("pdpt.entries[3]=0;"));
         let init_pos = flat_mm
@@ -206,7 +217,7 @@ mod tests {
         // last identity `boot_info` deref (the Phase-14 reads) and
         // BEFORE the scheduler handoff.
         let probe_pos = flat_km
-// Re-aim (a-boot-corr): the finalize call lands AFTER the
+            // Re-aim (a-boot-corr): the finalize call lands AFTER the
             .find("run_phase11a_probe(boot_info)")
             .expect("phase-11a probe call moved");
         assert!(probe_pos > rsp_pos, "probe must postdate the switch");
@@ -264,7 +275,7 @@ mod tests {
         // reload runs from inside the identity window on both table
         // sets.
         assert!(flat_bl.contains("HANDOFF_STUB:[u8;13]"));
-// Re-aim (a-boot-corr): the inline cr3/rsp/rdi/jmp asm is
+        // Re-aim (a-boot-corr): the inline cr3/rsp/rdi/jmp asm is
         assert!(flat_bl.contains("copy_nonoverlapping(HANDOFF_STUB.as_ptr()"));
         assert!(flat_bl.contains("MaxAddress(0xF_FFFF)"));
         assert!(flat_bl.contains("call{stub}"));
@@ -287,19 +298,17 @@ mod tests {
     #[test]
     fn f_boot_1_3_identity_arm_derefs_of_managed_memory() {
         let pmm = read_anchor(PMM);
-// Re-aim (a-boot-corr): the pairwise Usable-overlap check
+        // Re-aim (a-boot-corr): the pairwise Usable-overlap check
         let flat_pmm = flat(&pmm);
         assert!(flat_pmm.contains("DIRECT_MAP_READY.load(Ordering::Acquire)"));
         assert!(flat_pmm.contains("physas*mutT"));
         // Re-aim (a-boot-corr): the gate — READY or >=4 GiB routes to
         // the direct-map arm.
         assert!(flat_pmm.contains("phys>=Self::IDENTITY_GATE_TOP"));
-// Re-aim (a-boot-corr): the gate — READY or >=4 GiB routes to
+        // Re-aim (a-boot-corr): the gate — READY or >=4 GiB routes to
         assert!(flat_pmm.contains("pubfnimport_above_identity_window"));
         // push_free writes the FreeBlock header into the free frame.
-        let push_pos = flat_pmm
-            .find("fnpush_free")
-            .expect("push_free moved");
+        let push_pos = flat_pmm.find("fnpush_free").expect("push_free moved");
         let push_body = &flat_pmm[push_pos..push_pos + 700.min(flat_pmm.len() - push_pos)];
         assert!(push_body.contains("phys_to_ptr::<FreeBlock>"));
         assert!(push_body.contains("(*block).next"));
@@ -307,7 +316,7 @@ mod tests {
         // raw phys to a pointer — every deref goes through
         // phys_to_ptr's gated arms.
         let vmm = read_anchor(VMM);
-// Re-aim (a-boot-corr): setup_direct_map no longer casts a
+        // Re-aim (a-boot-corr): setup_direct_map no longer casts a
         let flat_vmm = flat(&vmm);
         let sdm = flat_vmm
             .find("fnsetup_direct_map")
@@ -369,9 +378,10 @@ mod tests {
         // The copy still precedes the initrd/initramfs/stack/BootInfo
         // allocations (the claim is the first allocate_pages site).
         assert!(
-            claim < flat_bl
-                .find("AllocateType::MaxAddress(IDENTITY_WINDOW_MAX)")
-                .expect("the first bounded alloc moved"),
+            claim
+                < flat_bl
+                    .find("AllocateType::MaxAddress(IDENTITY_WINDOW_MAX)")
+                    .expect("the first bounded alloc moved"),
             "the kernel claim must be the first allocate_pages site"
         );
     }
@@ -391,9 +401,8 @@ mod tests {
             "the silent-truncation guard is back"
         );
         assert!(flat_bl.contains("memorymapdescriptoroverflow"));
-        assert!(flat_bl.contains(
-            "assert!((boot_info.memory_map.entry_countasusize)<MAX_MEMORY_MAP_ENTRIES"
-        ));
+        assert!(flat_bl
+            .contains("assert!((boot_info.memory_map.entry_countasusize)<MAX_MEMORY_MAP_ENTRIES"));
         // Fail-closed sibling: the reserved drain asserts.
         assert!(flat_bl.contains("reserved_rangescapacityexceeded"));
         let bi = read_anchor(BOOT_INFO);
@@ -444,7 +453,7 @@ mod tests {
         // Re-aim (a-boot-corr): Bitmask decodes pixel_bitmask masks;
         // BltOnly refuses; the collapse-to-Bgr arm is gone.
         assert!(flat_bl.contains("PixelFormat::Bitmask"));
-// Re-aim (a-boot-corr): Bitmask decodes pixel_bitmask masks;
+        // Re-aim (a-boot-corr): Bitmask decodes pixel_bitmask masks;
         assert!(flat_bl.contains("PixelFormat::BltOnly"));
         assert!(flat_bl.contains("pixel_bitmask()"));
         assert!(
@@ -456,7 +465,7 @@ mod tests {
         // refuses), and the `> u32::MAX` gate sits ahead of the
         // `as u32` handoff stores; the bare multiply is gone.
         assert!(flat_bl.contains("stride_px.checked_mul(heightasu64)"));
-// Re-aim (boot-r1-corr): the contract bound is exact — a
+        // Re-aim (boot-r1-corr): the contract bound is exact — a
         assert!(flat_bl.contains("raster_bytes.map_or(true,"));
         assert!(flat_bl.contains("stride>u32::MAXasusize"));
         assert!(!flat_bl.contains("stride_px*heightasu64*4>fb_size"));
@@ -467,7 +476,7 @@ mod tests {
         // Re-aim (a-boot-corr): the consumer asserts the contract —
         // bpp==4, stride>=width, stride*height*bpp<=size.
         assert!(flat_fb.contains("framebuffercontractviolated"));
-// Re-aim (a-boot-corr): the consumer asserts the contract —
+        // Re-aim (a-boot-corr): the consumer asserts the contract —
         assert!(flat_fb.contains("info.size"));
         // enable_direct_map's add is checked.
         assert!(flat_fb.contains("checked_add(crate::mm::address::DIRECT_MAP_OFFSET)"));
@@ -481,7 +490,7 @@ mod tests {
         // Re-aim (a-init-corr): F-INIT-1-3 landed — the unchecked
         // add became a checked_add refusal; the flat shape is gone.
         assert!(!flat_mm.contains("(fb_size+4095)/4096"));
-// Re-aim (a-init-corr): F-INIT-1-3 landed — the unchecked
+        // Re-aim (a-init-corr): F-INIT-1-3 landed — the unchecked
         assert!(flat_mm.contains("fb_size.checked_add(4095)"));
         assert!(flat_mm.contains("fb_start+i*4096"));
     }
@@ -498,15 +507,13 @@ mod tests {
         // Re-aim (a-boot-corr): the read count is captured, warned on
         // short, and the buffer truncated to the true size.
         assert!(flat_bl.contains("letOk(read)=file.read(&mutdata)"));
-// Re-aim (a-boot-corr): the read count is captured, warned on
+        // Re-aim (a-boot-corr): the read count is captured, warned on
         assert!(flat_bl.contains("data.truncate(read)"));
         assert!(
             !flat_bl.contains("read(&mutdata).ok()?"),
             "the read-count discard is back"
         );
-        let lf = flat_bl
-            .find("fnload_file")
-            .expect("load_file moved");
+        let lf = flat_bl.find("fnload_file").expect("load_file moved");
         let body = &flat_bl[lf..lf + 1600.min(flat_bl.len() - lf)];
         assert!(body.contains("truncate(read)"));
     }
@@ -524,12 +531,10 @@ mod tests {
         // Re-aim (a-boot-corr): iterate all handles; the first-
         // handle lottery is gone from the load path.
         assert!(flat_bl.contains("forhandleinhandles.iter()"));
-// Re-aim (a-boot-corr): iterate all handles; the first-
+        // Re-aim (a-boot-corr): iterate all handles; the first-
         // Window ends before get_framebuffer_info — the GOP handle's
         // `.first()` is a different protocol family (one GOP device).
-        let lf = flat_bl
-            .find("fnload_file")
-            .expect("load_file moved");
+        let lf = flat_bl.find("fnload_file").expect("load_file moved");
         let body = &flat_bl[lf..lf + 850.min(flat_bl.len() - lf)];
         assert!(
             !body.contains("first()"),
@@ -558,7 +563,7 @@ mod tests {
         assert!(!flat_bi.contains("pubstruct_size"));
         // Re-aim (a-boot-corr): the strengthened in-field validation.
         assert!(flat_bi.contains("self.memory_map.entry_count<=MAX_MEMORY_MAP_ENTRIESasu32"));
-// Re-aim (a-boot-corr): the strengthened in-field validation.
+        // Re-aim (a-boot-corr): the strengthened in-field validation.
         assert!(flat_bi.contains("self.reserved_countasusize"));
         assert!(flat_bi.contains("self.kernel_stack_top!=0"));
         assert!(flat_bi.contains("self.initrd_start.is_some()==self.initrd_size.is_some()"));
@@ -584,7 +589,7 @@ mod tests {
         // Re-aim (a-boot-corr): the coverage bound — phys+len must
         // land inside the rounded direct-map extent.
         assert!(flat_acpi.contains("direct_map_phys_extent()"));
-// Re-aim (a-boot-corr): the coverage bound — phys+len must
+        // Re-aim (a-boot-corr): the coverage bound — phys+len must
         assert!(flat_acpi.contains("phys.checked_add(lenasu64)"));
         assert!(flat_acpi.contains("end>extent"));
         assert!(flat_acpi.contains("AddressOverflow"));
@@ -666,12 +671,12 @@ mod tests {
         assert!(tracker.contains("## U-ledger"));
         let mut rows: Vec<&str> = tracker
             .lines()
-            .filter(|l| l.starts_with("| ") && !l.contains("Step |") )
+            .filter(|l| l.starts_with("| ") && !l.contains("Step |"))
             .collect();
         rows.retain(|l| !l.starts_with("|-"));
         let pos = rows
             .iter()
-            .position(|l| l.starts_with("| audit-boot-1 |") )
+            .position(|l| l.starts_with("| audit-boot-1 |"))
             .expect("the audit-boot-1 ledger row is missing");
         let row = rows[pos];
         for needle in [
@@ -685,7 +690,8 @@ mod tests {
         }
         // END: only successor-family rows may follow.
         for next_row in &rows[pos + 1..] {
-            assert!( next_row.starts_with("| mm-rev-1 |") || next_row.starts_with("| a-mm-rev-corr |") || next_row.starts_with("| mm-rrc-rev-1 |") || next_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (mm-rrc-rev-1) */ || next_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (mm-rev-1) */ ||
+            assert!(
+                next_row.starts_with("| mm-rev-1 |") || next_row.starts_with("| a-mm-rev-corr |") || next_row.starts_with("| mm-rrc-rev-1 |") || next_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (mm-rrc-rev-1) */ || next_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (mm-rev-1) */ ||
                     // Re-aim (llm-rev-1): the review lane's `| llm-`
                     // family row lands at END — admitted here.
                     // Re-aim (shared-rev-1): the review lane's `| shared-rev-1 |`
@@ -830,9 +836,9 @@ mod tests {
 
  || next_row.starts_with("| init-r1-corr |") || next_row.starts_with("| G23") || next_row.starts_with("| U34 |") || next_row.starts_with("| U35 |") || next_row.starts_with("| rev-class-1 |") || next_row.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ || next_row.starts_with("| G24 |") /* Re-aim (merge class-rev-1) */
                 || next_row.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || next_row.starts_with("| U2 |") || next_row.starts_with("| wave-4-rev |") || next_row.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */ || next_row.starts_with("| G25 |") 
-                || next_row.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || next_row.starts_with("| U2 |") || next_row.starts_with("| wave-4-rev |") || next_row.starts_with("| U37 |") || next_row.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ || crate::successor_admits(next_row.trim()) /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (a-class-rrc-rev-c-corr) */ /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (class-rrc-rev-1) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (merge class-rrc) */|| next_row.starts_with("| w7-linux-guest-init |") || next_row.starts_with("| rev-w7-linux-guest-init |") || next_row.starts_with("| corr-w7-linux-guest-init |") || next_row.starts_with("| w8-dma-bind-widen |") || next_row.starts_with("| rev-w8-dma-bind-widen |") || next_row.starts_with("| corr-w8-dma-bind-widen |") || next_row.starts_with("| ipc-fase0 |") || next_row.starts_with("| rev-ipc-fase0 |") || next_row.starts_with("| corr-ipc-fase0 |") /* Re-aim (merge-corr-w8-dma-bind-widen): merged lane rows admitted */,
-                    "an unexpected U-ledger row follows audit-boot-1: {next_row:?}"
-    );
+                || next_row.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || next_row.starts_with("| U2 |") || next_row.starts_with("| wave-4-rev |") || next_row.starts_with("| U37 |") || next_row.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ || crate::successor_admits(next_row.trim()) /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (a-class-rrc-rev-c-corr) */ /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (class-rrc-rev-1) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (merge class-rrc) */|| next_row.starts_with("| w7-linux-guest-init |") || next_row.starts_with("| rev-w7-linux-guest-init |") || next_row.starts_with("| corr-w7-linux-guest-init |") || next_row.starts_with("| w8-dma-bind-widen |") || next_row.starts_with("| rev-w8-dma-bind-widen |") || next_row.starts_with("| corr-w8-dma-bind-widen |") || next_row.starts_with("| ipc-fase0 |") || next_row.starts_with("| rev-ipc-fase0 |") || next_row.starts_with("| corr-ipc-fase0 |"), /* Re-aim (merge-corr-w8-dma-bind-widen): merged lane rows admitted */
+                "an unexpected U-ledger row follows audit-boot-1: {next_row:?}"
+            );
         }
         let sidecar_path = repo_root().join(SIDECAR);
         assert!(sidecar_path.exists(), "missing sidecar {SIDECAR}");

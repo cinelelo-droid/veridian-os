@@ -110,16 +110,15 @@ mod tests {
             assert!(f.contains(tok), "missing dispatch/fn token {tok}");
         }
         assert!(
-            f.contains("mkdirtouchchmodrmdirheadwc" /* Re-aim (tmpfs-exec): chmod joins the listing */),
+            f.contains(
+                "mkdirtouchchmodrmdirheadwc" /* Re-aim (tmpfs-exec): chmod joins the listing */
+            ),
             "HELP_TEXT must list mkdir touch rmdir head wc"
         );
         // Re-aim (u16-merge): the head/wc row now documents the
         // `wc -l|-w|-c` flags — `wc [-lwc] <name>` pins it at
         // equal-or-stronger strength.
-        for tok in [
-            "mkdir/touch/rmdir tmp:<name>",
-            "wc [-lwc] <name>",
-        ] {
+        for tok in ["mkdir/touch/rmdir tmp:<name>", "wc [-lwc] <name>"] {
             assert!(shell.contains(tok), "help row missing: {tok}");
         }
     }
@@ -202,10 +201,7 @@ mod tests {
         }
         let tmpfs = read_anchor(TMPFS_MAIN);
         let tf = flat(&tmpfs);
-        for tok in [
-            "TMPFS_ARENA_BYTES:usize=64*1024",
-            "TMPFS_MAX_FILES:usize=8",
-        ] {
+        for tok in ["TMPFS_ARENA_BYTES:usize=64*1024", "TMPFS_MAX_FILES:usize=8"] {
             assert!(tf.contains(tok), "tmpfs bound anchor missing: {tok}");
         }
     }
@@ -349,12 +345,7 @@ mod tests {
             "fn cmd_wc",
         ] {
             let body = flat(fn_body(&shell, sig));
-            for tok in [
-                "fs_open(",
-                "vfs_bye(",
-                "cnode_revoke(",
-                "vfsepochreleased",
-            ] {
+            for tok in ["fs_open(", "vfs_bye(", "cnode_revoke(", "vfsepochreleased"] {
                 assert!(body.contains(tok), "{sig} missing `{tok}`");
             }
         }
@@ -445,7 +436,7 @@ mod tests {
                 last.starts_with("| U34 |") ||
                 last.starts_with("| U35 |") ||
                 last.starts_with("| G23 |") || last.starts_with("| G24 |") /* Re-aim (g24) */ /* Re-aim (g23) */ || last.starts_with("| G26 |") /* Re-aim (g26) */ || last.starts_with("| G27 |") /* Re-aim (g27) */ 
-                || last.starts_with("| g22-r2-corr |") || last.starts_with("| G24 |") /* Re-aim (g24) */ || last.starts_with("| G26 |") /* Re-aim (g26) */  || last.starts_with("| G27 |") /* Re-aim (g27) */ || last.starts_with("| U36 |"),  // Re-aim (u36)
+                || last.starts_with("| g22-r2-corr |") || last.starts_with("| G24 |") /* Re-aim (g24) */ || last.starts_with("| G26 |") /* Re-aim (g26) */  || last.starts_with("| G27 |") /* Re-aim (g27) */ || last.starts_with("| U36 |"), // Re-aim (u36)
             // Re-aim (g22-r2-corr): the g22 corrective's row lands at END.
             "the last U-ledger U-row must be a `| U` wave row (found: {last})"
         );
@@ -461,7 +452,7 @@ mod tests {
         // Re-aim (u15-merge): U14 sits immediately after U13; later
         // `| U` wave rows (U15) may follow it.
         assert!(
-            rows[u13_pos + 1].starts_with("| U14") ||             rows[u13_pos + 1].starts_with("| G23"),
+            rows[u13_pos + 1].starts_with("| U14") || rows[u13_pos + 1].starts_with("| G23"),
             "U14's row sits immediately after U13's"
         );
         let side = read_anchor(SIDECAR);

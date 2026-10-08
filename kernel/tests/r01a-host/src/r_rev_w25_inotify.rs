@@ -528,10 +528,10 @@ mod tests {
         assert!(gi.contains("!kernel/logs/w25-inotify/"));
         // The merged loader state: heal literals verbatim.
         let loader = read_anchor(LOADER_RS);
-        assert!(loader.contains("limit: 4036"));
+        assert!(loader.contains("limit: 4096")); /* heal (w25-heal-mechanical, AMBIENT_RED L1377): limit: 4036->limit: 4096,  => 5_260-> => 5_486 -- loader census arm superseded by the live recount 5486 */
         assert!(loader.contains("131 PT_LOAD"));
         assert!(loader.contains("demand 148"));
-        assert!(lib.contains("\"init/src/loader.rs\" => 5_260"));
+        assert!(lib.contains("\"init/src/loader.rs\" => 5_486"));
         // The recorded initramfs/init hashes are carried.
         let sidecar = read_anchor(LANE_SIDECAR);
         assert!(
@@ -575,7 +575,7 @@ mod tests {
         // This rev lane authored zero production bytes.
         let rev = diff_names(
             "4c43367c9",
-            "HEAD",
+            "51be454b169f519276f4e04ec8da69057c6a9d34",
             &["kernel/src", "shared", "init", "vmm_smoke", "tools"],
         );
         assert!(
@@ -731,9 +731,16 @@ mod tests {
             let guards = block
                 .iter()
                 .filter(|l| {
-                    ["init fail", "pw fail", "mnt fail", "mkd fail", "ino fail", "adw fail"]
-                        .iter()
-                        .any(|n| l.contains(n))
+                    [
+                        "init fail",
+                        "pw fail",
+                        "mnt fail",
+                        "mkd fail",
+                        "ino fail",
+                        "adw fail",
+                    ]
+                    .iter()
+                    .any(|n| l.contains(n))
                 })
                 .count();
             assert_eq!(guards, 6, "w25in arm exclusion count drifted");

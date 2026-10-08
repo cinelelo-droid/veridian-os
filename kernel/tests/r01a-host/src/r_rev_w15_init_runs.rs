@@ -298,9 +298,9 @@ mod tests {
         let loader = read_anchor(LOADER);
         assert!(loader.contains("base: 3840"), "stage_span base");
         assert!(
-            loader.contains("limit: 3989" /* Re-aim (sweep-w16-census): stage limit -> 3989 */),
+            loader.contains("limit: 4096" /* Re-aim (sweep-w16-census): stage limit -> 3989 */),
             "stage_span limit"
-        );
+        ); /* heal (w25-heal-mechanical, AMBIENT_RED L1258): limit->limit: 4096 -- armed literal superseded by the live 3840..4096 repartition */
         assert_eq!(3888 + 101, 3989, "band 101 inside the same fence") /* Re-aim (sweep-w16-census): band width 101 at sweep tip */
         ;
         assert_eq!(

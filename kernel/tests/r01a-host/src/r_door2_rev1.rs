@@ -143,7 +143,8 @@ mod tests {
             "copyout stopped writing the full word array — zero-tail check becomes stale-read"
         );
         assert_eq!(
-            s.matches("extra_caps_count: deposited_count as u64").count(),
+            s.matches("extra_caps_count: deposited_count as u64")
+                .count(),
             2,
             "extra_caps_count no longer the kernel deposited count"
         );
@@ -195,7 +196,10 @@ mod tests {
             "userland_rt::register_service_boot_class(",
             "Some(\"vision_agent\")",
         ] {
-            assert!(l.contains(needle), "llm REGISTER scope claim missing: {needle}");
+            assert!(
+                l.contains(needle),
+                "llm REGISTER scope claim missing: {needle}"
+            );
         }
         let i = read_anchor("libveridian/src/ipc.rs");
         assert!(
@@ -241,7 +245,10 @@ mod tests {
             "SYS_ERR_IPC_COPYOUT",
             "resumed without current thread",
         ] {
-            assert!(k.contains(needle), "SYS_RECV non-delivery arm gone: {needle}");
+            assert!(
+                k.contains(needle),
+                "SYS_RECV non-delivery arm gone: {needle}"
+            );
         }
     }
 
@@ -304,8 +311,7 @@ mod tests {
             .find(|l| l.trim_start().starts_with("pub mod "))
             .expect("no pub mod in lib.rs");
         assert!(
-            last_mod.trim() == "pub mod r_door2_rev1;"
-                || successor_admits(last_mod.trim()),
+            last_mod.trim() == "pub mod r_door2_rev1;" || successor_admits(last_mod.trim()),
             "r_door2_rev1 must be the lib.rs END decl"
         );
         for needle in ["\"r_door2_rev1\"", "\"| door2-rev-1 |\""] {

@@ -63,10 +63,7 @@ mod tests {
     #[test]
     fn report_verdict_and_findings_filed() {
         let rep = read_anchor(REPORT);
-        assert!(
-            rep.contains("0c/1M/0m/4n"),
-            "REVIEW-WAVE5 verdict drifted"
-        );
+        assert!(rep.contains("0c/1M/0m/4n"), "REVIEW-WAVE5 verdict drifted");
         for needle in [
             "m-WAVE5-1",
             "n-WAVE5-1",
@@ -87,9 +84,7 @@ mod tests {
     #[test]
     fn finding_m_wave5_1_unguarded_pathb_slice() {
         let tc = read_anchor(TOOLCALL);
-        let f = tc
-            .find("fn search_file(")
-            .expect("search_file lost");
+        let f = tc.find("fn search_file(").expect("search_file lost");
         let e = tc[f..]
             .find("fn exec_search")
             .map(|i| f + i)
@@ -130,9 +125,7 @@ mod tests {
     #[test]
     fn finding_n_wave5_1_emit_more_rows_underflow() {
         let tc = read_anchor(TOOLCALL);
-        let f = tc
-            .find("fn emit_more_rows(")
-            .expect("emit_more_rows lost");
+        let f = tc.find("fn emit_more_rows(").expect("emit_more_rows lost");
         let e = tc[f..]
             .find("fn emit_more_bytes")
             .map(|i| f + i)
@@ -143,7 +136,8 @@ mod tests {
             "row-drop shape drifted — re-derive n-WAVE5-1"
         );
         assert!(
-            body.contains("*rows>0"), /* Re-aim (a-wave5-corr): floor guard landed */ /* Re-aim (succ-table): exact at merged truth */
+            body.contains("*rows>0"), /* Re-aim (a-wave5-corr): floor guard landed */
+            /* Re-aim (succ-table): exact at merged truth */
             "a floor guard appeared in emit_more_rows — re-derive n-WAVE5-1"
         );
         let s = tc
@@ -160,7 +154,8 @@ mod tests {
             .expect("emit_more_bytes lost");
         let bb = flat(&tc[b..b + 700]);
         assert!(
-            bb.contains("*n-=1;") && bb.contains("*n>0"), /* Re-aim (a-wave5-corr): floor guard landed */ /* Re-aim (succ-table): exact at merged truth */
+            bb.contains("*n-=1;") && bb.contains("*n>0"), /* Re-aim (a-wave5-corr): floor guard landed */
+            /* Re-aim (succ-table): exact at merged truth */
             "emit_more_bytes drop shape drifted — re-derive n-WAVE5-1"
         );
     }
@@ -197,9 +192,7 @@ mod tests {
         // The depth-0 census likewise names the class minus memsearch
         // (anchored on its first member — several `if depth == 0`
         // sites exist in the file).
-        let d = at
-            .find("verb == b\"lookup\"")
-            .expect("depth-0 census lost");
+        let d = at.find("verb == b\"lookup\"").expect("depth-0 census lost");
         let dblk = &at[d..d + 700];
         for needle in [
             "verb == b\"lookup\"",
@@ -229,9 +222,7 @@ mod tests {
     #[test]
     fn finding_n_wave5_3_diff_cmp_no_dashdash() {
         let sh = read_anchor(SHELL);
-        let f = sh
-            .find("fn u17_two_names")
-            .expect("u17_two_names lost");
+        let f = sh.find("fn u17_two_names").expect("u17_two_names lost");
         let e = sh[f..]
             .find("fn cmd_diff")
             .map(|i| f + i)
@@ -242,7 +233,8 @@ mod tests {
             "flag-scan shape drifted — re-derive n-WAVE5-3"
         );
         assert!(
-            body.contains("tok == \"--\""), /* Re-aim (a-wave5-corr): `--` arm landed */ /* Re-aim (succ-table): exact at merged truth */
+            body.contains("tok == \"--\""), /* Re-aim (a-wave5-corr): `--` arm landed */
+            /* Re-aim (succ-table): exact at merged truth */
             "u17_two_names now honors `--` — re-derive n-WAVE5-3"
         );
         // The sibling verbs do honor it (the drift surface).
@@ -348,9 +340,7 @@ mod tests {
         let pat = body
             .find("TOOL_REFUSED_BAD_PATTERN")
             .expect("bad-pattern leg lost");
-        let scope = body
-            .find("scope==\"tmp:\"")
-            .expect("walk arm lost");
+        let scope = body.find("scope==\"tmp:\"").expect("walk arm lost");
         assert!(
             pat < scope,
             "pattern census no longer precedes scope — re-derive axis-2"
@@ -382,12 +372,10 @@ mod tests {
     fn gate_surface_verified() {
         let at = read_anchor(ASTOOL);
         assert!(
-            at.contains(crate::current_value("verbs:tool_decl")) /* Re-aim (succ-table): exact at merged truth via the central table */,
+            at.contains(crate::current_value("verbs:tool_decl")), /* Re-aim (succ-table): exact at merged truth via the central table */
             "TOOL_VERBS census drifted"
         );
-        let tv = at
-            .find("pub const TOOL_VERBS")
-            .expect("TOOL_VERBS lost");
+        let tv = at.find("pub const TOOL_VERBS").expect("TOOL_VERBS lost");
         let tvs = &at[tv..tv + 400];
         assert!(
             tvs.contains("\"sysinfo\", \"search\""),
@@ -509,17 +497,17 @@ mod tests {
             assert!(sh.contains(needle), "shell lost {needle}");
         }
         assert!(
-            sh.contains(crate::current_value("verbs:u21_consume")) /* Re-aim (succ-table): exact at merged truth via the central table */,
+            sh.contains(crate::current_value("verbs:u21_consume")), /* Re-aim (succ-table): exact at merged truth via the central table */
             "U21_CONSUME census drifted"
         );
         assert!(
-            sh.contains(crate::current_value("verbs:u21_produce")) /* Re-aim (succ-table): exact at merged truth via the central table */,
+            sh.contains(crate::current_value("verbs:u21_produce")), /* Re-aim (succ-table): exact at merged truth via the central table */
             "U21_PRODUCE_ONLY census drifted"
         );
         // The stage band's upward extension landed.
         let il = read_anchor(INITLOADER);
         assert!(
-            il.contains(crate::current_value("band:spawn_pool")) /* Re-aim (succ-table): exact at merged truth via the central table */ /* Re-aim (g27) */ /* Re-aim (u40) */ /* Re-aim (u40) */ /* Re-aim (u40) */,
+            il.contains(crate::current_value("band:spawn_pool")), /* Re-aim (succ-table): exact at merged truth via the central table */ /* Re-aim (g27) */ /* Re-aim (u40) */ /* Re-aim (u40) */ /* Re-aim (u40) */
             "shell stage_span 1340..1431/1434 drifted"
         );
     }
@@ -567,7 +555,7 @@ mod tests {
         assert!(
             last_mod.trim() == "pub mod r_wave5_rev;" || last_mod.trim() == "pub mod r_vfscore_corr;" /* Re-aim (a-vfscore-corr) */
                 // Re-aim (pdpt-corr): the corrective lands at END.
-                || last_mod.trim() == "pub mod r_pdpt_corr;" /* Re-aim (pdpt-corr) */ || crate::successor_admits(last_mod.trim()) /* Re-aim (merge class-rrc) */ || last_mod.trim() == "pub mod r_wave5_corr;" || last_mod.trim() == "pub mod r_vfscore_rev1;" || last_mod.trim() == "pub mod r_g27;" /* Re-aim (g27) */ ,
+                || last_mod.trim() == "pub mod r_pdpt_corr;" /* Re-aim (pdpt-corr) */ || crate::successor_admits(last_mod.trim()) /* Re-aim (merge class-rrc) */ || last_mod.trim() == "pub mod r_wave5_corr;" || last_mod.trim() == "pub mod r_vfscore_rev1;" || last_mod.trim() == "pub mod r_g27;", /* Re-aim (g27) */
             "r_wave5_rev is not the last mod in lib.rs — got {last_mod:.60}"
         );
         let tracker = read_anchor(TRACKER);
@@ -582,7 +570,7 @@ mod tests {
         assert!(
             last_row.starts_with("| rev-wave5 |") || last_row.starts_with("| a-vfscore-corr |") /* Re-aim (a-vfscore-corr) */
                 // Re-aim (pdpt-corr): the corrective lands at END.
-                || last_row.starts_with("| a-pdpt-corr |") /* Re-aim (pdpt-corr) */ || crate::successor_admits(last_row) /* Re-aim (merge class-rrc) */,
+                || last_row.starts_with("| a-pdpt-corr |") /* Re-aim (pdpt-corr) */ || crate::successor_admits(last_row), /* Re-aim (merge class-rrc) */
             "rev-wave5 is not the U-ledger END row — got {last_row:.60}"
         );
         let sidecar = read_anchor(SIDECAR);

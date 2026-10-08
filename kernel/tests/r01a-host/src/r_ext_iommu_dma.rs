@@ -257,10 +257,8 @@ mod tests {
     #[test]
     fn production_body_identity_and_shared_engine() {
         green();
-        assert!(
-            source("kernel/tests/r01a-host/src/iommu_products.rs")
-                .contains("products::{Trace, prefixes}")
-        );
+        assert!(source("kernel/tests/r01a-host/src/iommu_products.rs")
+            .contains("products::{Trace, prefixes}"));
     }
     #[test]
     fn part_a_context_fault_capacity_and_overlap_contracts() {

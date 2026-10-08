@@ -70,9 +70,7 @@ mod tests {
         // the RAX reply -- not gated on the msr kind. Anchor on
         // the fix's own comment (a second RAX-write site exists
         // in another exit arm).
-        let comment = leg
-            .find("rdmsr lands EDX:EAX")
-            .expect("rdmsr RDX comment");
+        let comment = leg.find("rdmsr lands EDX:EAX").expect("rdmsr RDX comment");
         let rax = leg[..comment]
             .rfind("VCPU_REG_RAX, v")
             .expect("RAX reply precedes the comment");

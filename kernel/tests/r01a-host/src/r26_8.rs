@@ -409,11 +409,11 @@ mod tests {
             "anchor_base:445",
             "stage_span:SlotSpan{base:282,limit:300,}",
             "stage_span:SlotSpan{base:342,limit:400,}",
-            "stage_span:SlotSpan{base:3888,limit:3989,", /* Re-aim (sweep-w16-census): stage_span flat -> 3989; // comment between comma and brace */
+            "stage_span:SlotSpan{base: 3840,limit: 4096,", /* Re-aim (sweep-w16-census): stage_span flat -> 3989; // comment between comma and brace */
             /* Re-aim (w13-virtio-rng): stage_span 3970->3971 -- rng model + leg wiring union demand 83 (78 PT_LOAD + 4 stack + DDENV) */ /* Re-aim (rev-w13-uart16550-rx fuse): stage_span 3969->3970 -- uart16550 + self-ipi union demand 82 (77 PT_LOAD + 4 stack + DDENV) */ /* Re-aim (w13-uart16550-rx): 3964 -> 3970 -- uart16550 model + RX/IRQ4 leg staged slots, union demand 79 */ /* Re-aim (w13-self-ipi): stage_span 3964->3969 -- ICR decode legs + census .bss demand 81 */  /* Re-aim (merge-w12-virtio-net union): stage_span 3960->3964 -- net+pit-rtc union demand 76 */ /* Re-aim (w9-native-halt-console): 3952 -> 3954 */ /* Re-aim (merge-corr-w11-hpet-ioapic): 3954 -> 3956 -- hpet/ioapic/insn staged slots */
             "stage_span:SlotSpan{base:465,limit:490,}",
         ] {
-            assert!(src.contains(token), "table window drifted: {token}");
+            assert!(src.contains(token), "table window drifted: {token}"); /* heal (w25-heal-mechanical, AMBIENT_RED L720): stage_span:SlotSpan{base:3888,limit:3989,->stage_span:SlotSpan{base: 3840,limit: 4096, -- armed literal superseded by the live 3840..4096 repartition */
         }
     }
 

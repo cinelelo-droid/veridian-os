@@ -64,7 +64,8 @@ mod tests {
             "stage.lapse() reachable before the sender check"
         );
         // The op_arg-internal pair (bound-sender arm only).
-        assert!(door.contains("let malformed = |stage: &mut ArgStage| -> u64 {\n        stage.lapse();"));
+        assert!(door
+            .contains("let malformed = |stage: &mut ArgStage| -> u64 {\n        stage.lapse();"));
         assert!(door.contains("stage.lapse(); // the stage is consumed — committed or refused"));
         // Re-aim (corr-probe-death-siblings): the dead-tid reclaim
         // epoch end is retired — the R|W|G probe could not prove a
@@ -74,8 +75,12 @@ mod tests {
             !door.contains("pm epoch reclaimed dead-tid"),
             "retired reclaim journal returned"
         );
-        assert_eq!(door.matches("pull.lapse();\n                            stage.lapse();").count()
-            + door.matches("pull.lapse();\n                        stage.lapse();").count(),
+        assert_eq!(
+            door.matches("pull.lapse();\n                            stage.lapse();")
+                .count()
+                + door
+                    .matches("pull.lapse();\n                        stage.lapse();")
+                    .count(),
             2,
             "HELLO bind + CLOSE epoch ends must each lapse the stage"
         );
@@ -93,7 +98,7 @@ mod tests {
         // reclaim epoch end (and its lapse) retired.
         assert_eq!(
             door.matches("stage.lapse()").count(),
-            6 /* Re-aim (corr-probe-death-siblings): -1 — dead-tid reclaim lapse retired */ /* Re-aim (merge door-9): r1-corr's 8 lapse sites minus the duplicated non-ARG leg = 7 */,
+            6, /* Re-aim (corr-probe-death-siblings): -1 — dead-tid reclaim lapse retired */ /* Re-aim (merge door-9): r1-corr's 8 lapse sites minus the duplicated non-ARG leg = 7 */
             "stage.lapse() census drifted — audit every new site for sender scope"
         );
     }
@@ -106,7 +111,9 @@ mod tests {
     fn owner_lapse_and_commit_leg_preserved() {
         let door = read_anchor(DOOR);
         // op_arg's malformed closure still lapses for the bound holder.
-        assert!(door.contains("stage.lapse();\n        sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_MALFORMED)"));
+        assert!(door.contains(
+            "stage.lapse();\n        sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_MALFORMED)"
+        ));
         // Sender-binding refusal lattice precedes the op dispatch —
         // no-hello and busy arms still stand ahead of the bound else.
         let no_hello = door
@@ -122,7 +129,9 @@ mod tests {
         ));
         // Deposits still die before any dispatch.
         let revoke = door.find("revoke_deposits(&out);").expect("revoke gone");
-        let dispatch = door.find("let reply: u64 = match op {").expect("dispatch gone");
+        let dispatch = door
+            .find("let reply: u64 = match op {")
+            .expect("dispatch gone");
         assert!(revoke < dispatch);
     }
 
@@ -206,8 +215,7 @@ mod tests {
             .find(|l| l.trim_start().starts_with("pub mod "))
             .expect("no pub mod in lib.rs");
         assert!(
-            last_mod.trim() == "pub mod r_spawn_runv_r1_corr;"
-                || successor_admits(last_mod.trim()),
+            last_mod.trim() == "pub mod r_spawn_runv_r1_corr;" || successor_admits(last_mod.trim()),
             "r_spawn_runv_r1_corr is not the lib.rs END decl"
         );
     }

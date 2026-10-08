@@ -118,7 +118,9 @@ mod tests {
         // Re-aim (r3-nits): +2 — R-PFD-R3-2 doc line in pm_delegation.
         // Re-aim (pm-register): +9 — grant_untyped bootstrap untyped
         // re-derived to R|W|G + provenance comment in loader.rs.
-        assert_eq!(total, 7_060, /* Re-aim (sweep-w16-census): init/src total -> 7_060 at sweep tip */ /* Re-aim (merge-w13-guest-oom union 2): 6_971 -> 7_060 /* Re-aim (sweep-w16-census): init/src total -> 7_060 at sweep tip */ -- loader union recount +13 */ /* Re-aim (merge-w13-guest-oom union): 6_850 -> 6_971 */ /* Re-aim (w13-guest-oom): init/src recount 6,841 -> 6,850 -- lane legs loader.rs (grant band 72 slots + probe-and-stop carve) */ /* Re-aim (sweep-w13): init/src census 6,835 -> 6,841 — w10-guest-tick loader +6 */ /* Re-aim (merge-sweep-w12): init/src recount (+8 loader) at fused tip */ /* Re-aim (merge-corr-w11-virtio-blk): init/src recount (+3 loader) */ /* Re-aim (merge-corr-w11-hpet-ioapic): init/src recount (+3 loader) */
+        assert_eq!(
+            total, 7_060, /* Re-aim (sweep-w16-census): init/src total -> 7_060 at sweep tip */
+            /* Re-aim (merge-w13-guest-oom union 2): 6_971 -> 7_060 /* Re-aim (sweep-w16-census): init/src total -> 7_060 at sweep tip */ -- loader union recount +13 */ /* Re-aim (merge-w13-guest-oom union): 6_850 -> 6_971 */ /* Re-aim (w13-guest-oom): init/src recount 6,841 -> 6,850 -- lane legs loader.rs (grant band 72 slots + probe-and-stop carve) */ /* Re-aim (sweep-w13): init/src census 6,835 -> 6,841 — w10-guest-tick loader +6 */ /* Re-aim (merge-sweep-w12): init/src recount (+8 loader) at fused tip */ /* Re-aim (merge-corr-w11-virtio-blk): init/src recount (+3 loader) */ /* Re-aim (merge-corr-w11-hpet-ioapic): init/src recount (+3 loader) */
             "init/src total LoC drifted ({total})"
         ) /* Re-aim (w9-native-halt-console): init/src recount */
         /* Re-aim (merge-w4-bzimage-consumer): init/src recount */

@@ -449,8 +449,8 @@ mod tests {
     #[test]
     fn stage_span_reaimed() {
         let loader = read_anchor("init/src/loader.rs");
-        for needle in ["limit: 4045", "Re-aim (w25-dns-resolve", "demand 157"] {
-            assert!(loader.contains(needle), "loader.rs missing {needle}");
+        for needle in ["limit: 4096", "Re-aim (w25-dns-resolve", "demand 157"] {
+            assert!(loader.contains(needle), "loader.rs missing {needle}"); /* heal (w25-heal-mechanical, AMBIENT_RED L1659): limit: 4045->limit: 4096 -- armed literal superseded by the live 3840..4096 repartition */
         }
     }
 

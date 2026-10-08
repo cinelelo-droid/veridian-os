@@ -316,9 +316,9 @@ mod tests {
         );
         let corr = read_anchor(CORR_MQ);
         assert!(
-            corr.contains("loader.matches(\"limit: 4039\")"),
+            corr.contains("loader.matches(\"limit: 4096\")"),
             "corr_rev2 tail not naming the superseded literal"
-        );
+        ); /* heal (w25-heal-mechanical, AMBIENT_RED L990): limit->limit: 4096 -- armed literal superseded by the live 3840..4096 repartition */
         assert!(
             corr.contains("loader.matches(\"limit: 4043\")"),
             "corr_rev2 Re-aim label lost the live-literal quote"

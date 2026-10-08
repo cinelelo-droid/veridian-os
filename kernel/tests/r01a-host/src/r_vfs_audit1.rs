@@ -114,13 +114,11 @@ mod tests {
     #[test]
     fn ledger_row_at_end_and_sidecar() {
         let ledger = u_ledger();
-        let mut rows: Vec<&str> = ledger
-            .lines()
-            .filter(|l| l.starts_with("| "))
-            .collect();
+        let mut rows: Vec<&str> = ledger.lines().filter(|l| l.starts_with("| ")).collect();
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.pop().expect("no U-ledger rows");
-        assert!( last.starts_with("| mm-rev-1 |") || last.starts_with("| a-mm-rev-corr |") || last.starts_with("| mm-rrc-rev-1 |") || last.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (mm-rrc-rev-1) */ || last.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (mm-rev-1) */ ||
+        assert!(
+            last.starts_with("| mm-rev-1 |") || last.starts_with("| a-mm-rev-corr |") || last.starts_with("| mm-rrc-rev-1 |") || last.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (mm-rrc-rev-1) */ || last.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (mm-rev-1) */ ||
             last.starts_with("| audit-vfs-1 |") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") /* Re-aim (g23) */ || last.starts_with("| G24 |") /* Re-aim (g24) */  // Re-aim (g22-r2-corr)
 // Re-aim (g23)
 // Re-aim (g24)
@@ -242,17 +240,17 @@ mod tests {
                  || last. starts_with("| U39 |") /* Re-aim (u39) */ || last.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */
                              || last.starts_with("| a-vfscore-corr |") /* Re-aim (a-vfscore-corr) */
                 // Re-aim (pdpt-corr): the corrective lands at END.
-                || last.starts_with("| a-pdpt-corr |") /* Re-aim (pdpt-corr) */ || crate::successor_admits(last.trim()) /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */ /* Re-aim (class-rrc-rev-1) */ /* Re-aim (a-class-rrc-rev-c-corr) */ /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (a-class-rrc-rev-corr) */ /* Re-aim (merge class-rrc) */,
+                || last.starts_with("| a-pdpt-corr |") /* Re-aim (pdpt-corr) */ || crate::successor_admits(last.trim()), /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */ /* Re-aim (class-rrc-rev-1) */ /* Re-aim (a-class-rrc-rev-c-corr) */ /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (a-class-rrc-rev-corr) */ /* Re-aim (merge class-rrc) */
             "the last U-ledger row is not | audit-vfs-1 |: {last}"
         );
         // Re-aim (a-vfs-corr): the cells census targets this
         // lane's own row wherever it stands — a successor may
         // own the last row.
         let mine = *rows
-// Re-aim (a-vfs-corr): the cells census targets this
+            // Re-aim (a-vfs-corr): the cells census targets this
             .iter()
             .rev()
-            .find(|r| r.starts_with("| audit-vfs-1 |") )
+            .find(|r| r.starts_with("| audit-vfs-1 |"))
             .expect("the | audit-vfs-1 | row is missing");
         for m in [
             "audit/vfs-1",
@@ -287,7 +285,8 @@ mod tests {
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .last()
             .expect("no pub mod lines");
-        assert!( last.trim() == "pub mod r_mm_rev1;" || last.trim() == "pub mod r_mm_rrc_rev1;" /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (g22-r3-corr) */ /* Re-aim (g22-r2-corr-rev-1) */ /* Re-aim (mm-rev-1) */ ||
+        assert!(
+            last.trim() == "pub mod r_mm_rev1;" || last.trim() == "pub mod r_mm_rrc_rev1;" /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (g22-r3-corr) */ /* Re-aim (g22-r2-corr-rev-1) */ /* Re-aim (mm-rev-1) */ ||
             last.trim() == "pub mod r_vfs_audit1;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g24;" /* Re-aim (g24) */ /* Re-aim (merge class-rev-1) */  || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
 // Re-aim (g24)
 // Re-aim (merge class-rev-1)
@@ -436,8 +435,7 @@ mod tests {
              || last.trim() == "pub mod r_wave5_rev;" /* Re-aim (wave5-rev) */ || last.trim() == "pub mod r_vfscore_corr;" /* Re-aim (a-vfscore-corr) */
                 // Re-aim (pdpt-corr): the corrective lands at END.
                 || last.trim() == "pub mod r_pdpt_corr;" /* Re-aim (pdpt-corr) */ || crate::successor_admits(last.trim()) /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */ /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (class-rrc-rev-1) */ /* Re-aim (g22-r3-corr) */ /* Re-aim (g22-r2-corr-rev-1) */ /* Re-aim (merge class-rrc) */ || last.trim() == "pub mod r_wave5_corr;" || last.trim() == "pub mod r_vfscore_rev1;",
-         "the last lib.rs mod is not r_vfs_audit1"
-// Re-aim (u32): the posparams lane lands at END.
+            "the last lib.rs mod is not r_vfs_audit1" // Re-aim (u32): the posparams lane lands at END.
         );
     }
 
@@ -448,7 +446,7 @@ mod tests {
     #[test]
     fn op_parity_and_fail_closed() {
         let vfs = flat(&read_anchor(VFS));
-// Re-aim (a-vfs-corr): every armed op arm declares its
+        // Re-aim (a-vfs-corr): every armed op arm declares its
         let tmp = flat(&read_anchor(TMPFS));
         // Every armed dispatch arm names a declared const.
         for (src, name) in [(&vfs, "vfs_server"), (&tmp, "tmpfs")] {
@@ -495,7 +493,7 @@ mod tests {
                 // declared-length guard row names the op; the shared
                 // read-only arm stays the only REAL arm.
                 3,
-// Re-aim (a-vfs-corr): +1 each — the F-VFS-1-1
+                // Re-aim (a-vfs-corr): +1 each — the F-VFS-1-1
                 "vfs gained an arm for {op} — R-U-4 posture moved"
             );
         }
@@ -576,10 +574,7 @@ mod tests {
             "vfs READ/BULK/SEEK arms lost the fd pre-bound"
         );
         assert_eq!(
-            count(
-                &vfs,
-                "fdv>=D3_VFS_MAX_FDSasu64||!sess.owns_fd(idx,fdv+1)"
-            ),
+            count(&vfs, "fdv>=D3_VFS_MAX_FDSasu64||!sess.owns_fd(idx,fdv+1)"),
             1,
             "vfs CLOSE arm lost the fd pre-bound"
         );
@@ -747,7 +742,7 @@ mod tests {
         // class — the defect's "no rule" posture is now the positive
         // census of refused classes.
         let body_end = gate.find("true").expect("gate tail");
-// Re-aim (a-vfs-corr): the gate body CARRIES every refused
+        // Re-aim (a-vfs-corr): the gate body CARRIES every refused
         let body = &gate[..body_end];
         for required in [
             "b >= 0x01 && b <= 0x04",
@@ -891,14 +886,14 @@ mod tests {
             "PullDrain::Overrun{..}=>Err(d3_contract::D3_VFS_ERR_IO)",
             "d3_contract::d3_vfs_err_reply(r)",
         ] {
-            assert!(urt.contains(needle), "userland_rt pull machinery moved: {needle}");
+            assert!(
+                urt.contains(needle),
+                "userland_rt pull machinery moved: {needle}"
+            );
         }
         let tc = flat(&read_anchor(TOOLCALL));
         for needle in ["fnvfs_bind(", "fnmem_drain(", "+?more"] {
-            assert!(
-                tc.contains(needle),
-                "toolcall client layer moved: {needle}"
-            );
+            assert!(tc.contains(needle), "toolcall client layer moved: {needle}");
         }
         let shell = flat(&read_anchor(SHELL));
         for needle in ["fnu17_read_bytes(", "fnu17_scan_lines(", "fnfs_write_all("] {

@@ -109,7 +109,10 @@ mod tests {
             "i64::from(x_zero_point)*i64::from(sum_w)",
             "clamp_i64_to_i32(i64::from(raw_dot)-correction)",
         ] {
-            assert!(v.contains(needle), "verified per-lane anchor gone: `{needle}`");
+            assert!(
+                v.contains(needle),
+                "verified per-lane anchor gone: `{needle}`"
+            );
         }
         for absent in [
             "letmutsum:i64=0",
@@ -130,7 +133,10 @@ mod tests {
             "fn sum_i8_and_zp_reference_track_per_lane_saturation(",
             "MAX.saturating_add(MIN) folds to -1",
         ] {
-            assert!(vraw.contains(needle), "counterexample probe gone: `{needle}`");
+            assert!(
+                vraw.contains(needle),
+                "counterexample probe gone: `{needle}`"
+            );
         }
         // The hardware path keeps the same regime: dpbusds per 64B
         // chunk, saturating fold of the spilled lanes, saturating
@@ -141,7 +147,10 @@ mod tests {
             ".fold(0i32,|acc_lane,lane|acc_lane.saturating_add(lane))",
             "result=result.saturating_add(",
         ] {
-            assert!(a.contains(needle), "hardware-regime anchor gone: `{needle}`");
+            assert!(
+                a.contains(needle),
+                "hardware-regime anchor gone: `{needle}`"
+            );
         }
     }
 
@@ -206,7 +215,9 @@ mod tests {
         );
         let a = flat(&read_anchor(AVX512_VNNI));
         assert!(
-            a.contains("crate::dispatch::detect_runtime_platform_features().supports_x86_avx512_vnni()"),
+            a.contains(
+                "crate::dispatch::detect_runtime_platform_features().supports_x86_avx512_vnni()"
+            ),
             "R-4: VNNI runtime gate no longer reads the detect-once cache"
         );
         let d = flat(&read_anchor(DISPATCH));
@@ -217,7 +228,10 @@ mod tests {
             "crate::backends::x86::detect_x86_runtime_features()",
             "|FEATURES_VALID,Ordering::Release)",
         ] {
-            assert!(d.contains(needle), "cache mechanism anchor gone: `{needle}`");
+            assert!(
+                d.contains(needle),
+                "cache mechanism anchor gone: `{needle}`"
+            );
         }
         // No second store — exactly one store site publishes the word.
         assert_eq!(
@@ -331,7 +345,10 @@ mod tests {
                 }
             }
         }
-        assert_eq!(defs, 0, "R1R-1 truth drifted — `sum_i8_vnni_unchecked` now exists");
+        assert_eq!(
+            defs, 0,
+            "R1R-1 truth drifted — `sum_i8_vnni_unchecked` now exists"
+        );
     }
 
     // ── R1R-2 closed: the Err arm now fails sign-correctly ────────
@@ -353,7 +370,10 @@ mod tests {
             "elseifvalue<i64::from(i32::MIN){i32::MIN}",
             "i32::try_from(value).unwrap_or_else(|_|{ifvalue<0{i32::MIN}else{i32::MAX}})",
         ] {
-            assert!(code.contains(needle), "R1R-2 closure anchor gone: `{needle}`");
+            assert!(
+                code.contains(needle),
+                "R1R-2 closure anchor gone: `{needle}`"
+            );
         }
         assert!(
             !code.contains("unwrap_or(i32::MAX)"),
@@ -418,7 +438,10 @@ mod tests {
                 "r_mtcore_r1_rev1",
                 "mtcore-r1-rev-1.cmd.txt",
             ] {
-                assert!(own.contains(cell), "| mtcore-r1-rev-1 | row missing `{cell}`");
+                assert!(
+                    own.contains(cell),
+                    "| mtcore-r1-rev-1 | row missing `{cell}`"
+                );
             }
         }
     }
@@ -475,7 +498,9 @@ mod tests {
     #[test]
     fn successor_admits_self_registered_sorted() {
         let lib = flat(&read_anchor(LIB_RS));
-        let prev = lib.find("\"r_mtcore_r1_corr\",").expect("MODS r1_corr missing");
+        let prev = lib
+            .find("\"r_mtcore_r1_corr\",")
+            .expect("MODS r1_corr missing");
         let mine = lib
             .find("\"r_mtcore_r1_rev1\",")
             .expect("MODS r_mtcore_r1_rev1 missing");

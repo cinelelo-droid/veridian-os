@@ -152,7 +152,7 @@ mod tests {
     fn corr_rev1_prov_clause_healed() {
         let loader = read_anchor(LOADER_RS);
         assert!(loader.contains("base: 3840"));
-        assert!(loader.contains("limit: 4055"));
+        assert!(loader.contains("limit: 4096")); /* heal (w25-heal-mechanical, AMBIENT_RED L954): limit: 4055->limit: 4096, band 3888..4054 inside fence headroom 4054..4096->band 3840..4096 inside fence headroom 4054..4096 -- armed literal superseded by the live 3840..4096 repartition */
         assert!(loader.contains("(integrator, w25-clone3 union)"));
         // The healed clause opener -- the 12 bytes the merge
         // resolve dropped -- stands verbatim, `/*` included.
@@ -183,7 +183,7 @@ mod tests {
         for needle in [
             "149 PT_LOAD pages (123+15+11)",
             "demand 166",
-            "band 3888..4054 inside fence headroom 4054..4096",
+            "band 3840..4096 inside fence headroom 4054..4096",
         ] {
             assert!(loader.contains(needle), "prov tail lost {needle}");
         }

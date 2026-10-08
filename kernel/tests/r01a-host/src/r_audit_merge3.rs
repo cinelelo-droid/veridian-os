@@ -41,9 +41,17 @@ mod tests {
     fn merge_survival_table() {
         let r = read_anchor(REPORT);
         for needle in [
-            "a214625a", "a27754f6", "74005ea2", "3d440f82",
-            "7880e4e3", "6456edfa", "24e1a38b", "0c/0M/0m/0n",
-            "zero file drops", "173", "4/1/2",
+            "a214625a",
+            "a27754f6",
+            "74005ea2",
+            "3d440f82",
+            "7880e4e3",
+            "6456edfa",
+            "24e1a38b",
+            "0c/0M/0m/0n",
+            "zero file drops",
+            "173",
+            "4/1/2",
         ] {
             assert!(r.contains(needle), "AUDIT-MERGE-3.md missing {needle}");
         }
@@ -107,10 +115,14 @@ mod tests {
         let am2 = read_anchor("kernel/tests/r01a-host/src/r_audit_merge2.rs");
         for needle in [
             "fn disjunct_admission_census_exact()",
-            "total, 18," /* Re-aim (merge-w4-bzimage-consumer): census 18 -> 17 at merged tip */, // Re-aim (merge succ-table): census re-derived at merged truth
+            "total, 18,", /* Re-aim (merge-w4-bzimage-consumer): census 18 -> 17 at merged tip */
+            // Re-aim (merge succ-table): census re-derived at merged truth
             "disjunct-admission assert census drifted",
         ] {
-            assert!(am2.contains(needle), "r_audit_merge2 census pin missing {needle}");
+            assert!(
+                am2.contains(needle),
+                "r_audit_merge2 census pin missing {needle}"
+            );
         }
     }
 

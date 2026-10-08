@@ -309,12 +309,14 @@ mod tests {
         // The coordinate commit gate is gone; an in-flight cursor
         // tracks the token's slices instead.
         assert!(
-            !ring.contains("iflayer==self.layout.shape.layers-1&&head==self.layout.shape.kv_heads-1"),
+            !ring.contains(
+                "iflayer==self.layout.shape.layers-1&&head==self.layout.shape.kv_heads-1"
+            ),
             "F-1 closed? the (L-1,H-1) commit gate is back"
         );
         /* Re-aim (kvcache-r1-corr): R-1 made commit infallible — it
-           receives the pre-checked `next_pos`, so the call sites lost
-           their `?`. */
+        receives the pre-checked `next_pos`, so the call sites lost
+        their `?`. */
         assert!(
             ring.contains("inflight_slices:usize,")
                 && ring.contains("self.inflight_slices+=1;")
@@ -343,7 +345,8 @@ mod tests {
                 "F-1 caller push loop anchor gone in {path}"
             );
             assert!(
-                caller.contains("letlen=kv.len_tokens();") && caller.contains("kv.get_key(l,kh,t)?"),
+                caller.contains("letlen=kv.len_tokens();")
+                    && caller.contains("kv.get_key(l,kh,t)?"),
                 "F-1 caller len/read anchor gone in {path}"
             );
         }
@@ -386,12 +389,14 @@ mod tests {
         );
         // The atomic twin shares the same commit — one seam, both arms.
         assert!(
-            ring.contains("pubfnpush_full_token(&mutself,keys:&[T],values:&[T])->Result<usize,KvCacheError>{"),
+            ring.contains(
+                "pubfnpush_full_token(&mutself,keys:&[T],values:&[T])->Result<usize,KvCacheError>{"
+            ),
             "F-2 atomic-push anchor gone"
         );
         /* Re-aim (kvcache-r1-corr): R-1 hoisted the `checked_add`
-           into both push arms — `commit_token` now takes the
-           pre-checked `next_pos` and returns `()`. */
+        into both push arms — `commit_token` now takes the
+        pre-checked `next_pos` and returns `()`. */
         assert!(
             ring.contains("fncommit_token(&mutself,next_pos:usize){"),
             "F-2 shared commit seam gone"
@@ -443,7 +448,10 @@ mod tests {
             "ifself.sequence_states[slot].active{returnErr(KvCacheError::SequenceAlreadyActive);}",
             "if!self.sequence_states[sid].active{returnErr(KvCacheError::SequenceInactive);}",
         ] {
-            assert!(multi.contains(needle), "F-3 active-bit gate gone: `{needle}`");
+            assert!(
+                multi.contains(needle),
+                "F-3 active-bit gate gone: `{needle}`"
+            );
         }
     }
 
@@ -481,7 +489,10 @@ mod tests {
         let ring = flat(&read_anchor(KV_RING));
         // No coordinate-gate site at all — the cursor owns ordering.
         assert_eq!(
-            count(&ring, "iflayer==self.layout.shape.layers-1&&head==self.layout.shape.kv_heads-1"),
+            count(
+                &ring,
+                "iflayer==self.layout.shape.layers-1&&head==self.layout.shape.kv_heads-1"
+            ),
             0,
             "F-5 coordinate-gate is back"
         );
@@ -523,8 +534,9 @@ mod tests {
         );
         let multi = flat(&read_anchor(KV_MULTI));
         assert!(
-            multi.contains("pubfnsequence_pos_head(&self,sequence_id:SequenceId)->Result<usize,KvCacheError>{")
-                && multi.contains("pubpos_head:usize,")
+            multi.contains(
+                "pubfnsequence_pos_head(&self,sequence_id:SequenceId)->Result<usize,KvCacheError>{"
+            ) && multi.contains("pubpos_head:usize,")
                 && multi.contains("pos_head:prefix_tokens,"),
             "F-6 multi pos_head anchors gone"
         );
@@ -533,7 +545,8 @@ mod tests {
             // The saturating count is still there as occupancy —
             // it is just no longer the only position signal.
             assert!(
-                src.contains("publen_tokens:usize") || src.contains("pubfnlen_tokens(&self)->usize{self.len_tokens}"),
+                src.contains("publen_tokens:usize")
+                    || src.contains("pubfnlen_tokens(&self)->usize{self.len_tokens}"),
                 "F-6 len_tokens anchor gone in {path}"
             );
         }
@@ -569,7 +582,8 @@ mod tests {
         }
         // The zero-prefix edge is refused typed.
         assert!(
-            multi.contains("ifprefix_tokens==0{") && multi.contains("returnErr(KvCacheError::EmptyPrefix);"),
+            multi.contains("ifprefix_tokens==0{")
+                && multi.contains("returnErr(KvCacheError::EmptyPrefix);"),
             "F-7 empty-prefix gate gone"
         );
         // The alignment gate still stands.
@@ -594,7 +608,8 @@ mod tests {
             "///Transactionally",
         );
         assert!(
-            body.contains("ifphysical_block>=self.config.total_physical_blocks{") && body.contains("returnErr(KvCacheError::BlockOutOfRange);"),
+            body.contains("ifphysical_block>=self.config.total_physical_blocks{")
+                && body.contains("returnErr(KvCacheError::BlockOutOfRange);"),
             "F-8 corrected OOB alphabet gone"
         );
         assert!(
@@ -658,7 +673,10 @@ mod tests {
             "pubfnfork_sequence_prefix",
             "pubfnvalidate_invariants",
         ] {
-            assert!(adapter.contains(needle), "F-10 adapter arm gone: `{needle}`");
+            assert!(
+                adapter.contains(needle),
+                "F-10 adapter arm gone: `{needle}`"
+            );
         }
         // The read surface exists now.
         for needle in [

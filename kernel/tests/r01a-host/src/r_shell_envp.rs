@@ -137,9 +137,7 @@ mod tests {
         let body = fn_body(&shell, "fn cmd_run");
         assert!(body.contains("envc >= sc::SPAWN_ENVP_MAX"));
         assert!(body.contains("n + 1 + v >= sc::SPAWN_ARG_BYTES"));
-        assert!(body.contains(
-            "run: envp exceeds the contract bounds (8 entries, 32 bytes each)"
-        ));
+        assert!(body.contains("run: envp exceeds the contract bounds (8 entries, 32 bytes each)"));
         assert_in_order(
             body,
             &[
@@ -199,10 +197,10 @@ mod tests {
         let set = fn_body(&shell, "fn cmd_set");
         assert!(set.contains("u19_assign(con, \"set\", n.as_bytes(), v.as_bytes())"));
         assert!(!set.contains("u19_mark_exported")); // Re-aim (shell-envp-r1)
-        // One store, one mark arena — SHELL_VAR_* stays bounded at 16.
+                                                     // One store, one mark arena — SHELL_VAR_* stays bounded at 16.
         assert!(shell.contains("const SHELL_VARS_MAX: usize = 16;"));
         assert!(shell.contains("SHELL_VAR_EXPORTED")); // Re-aim (shell-envp-r1)
-        // The wire alphabet literal now lives in u19_val_wire.
+                                                       // The wire alphabet literal now lives in u19_val_wire.
         let flat: String = shell.chars().filter(|c| !c.is_whitespace()).collect();
         assert!(flat.contains("0x20..=0x7e"));
     }
@@ -256,8 +254,7 @@ mod tests {
             .find(|l| l.trim_start().starts_with("pub mod "))
             .expect("no pub mod in lib.rs");
         assert!(
-            last_mod.trim() == "pub mod r_shell_envp;"
-                || crate::successor_admits(last_mod.trim()),
+            last_mod.trim() == "pub mod r_shell_envp;" || crate::successor_admits(last_mod.trim()),
             "r_shell_envp must be the lib.rs END decl or a successor"
         );
         let tracker = read_anchor(TRACKER);
@@ -269,14 +266,16 @@ mod tests {
             .last()
             .expect("no table rows in TRACK-U");
         assert!(
-            last_row.starts_with("| shell-envp |")
-                || crate::successor_admits(last_row.trim()),
+            last_row.starts_with("| shell-envp |") || crate::successor_admits(last_row.trim()),
             "shell-envp row must close the ledger (found: {last_row})"
         );
         let sc = read_anchor(SIDECAR);
         for needle in ["TIMESTAMP:", "BASE:", "BRANCH:", "VERDICT:", "GATES:"] {
             assert!(sc.contains(needle), "sidecar missing {needle}");
         }
-        assert!(sc.contains("feat/shell-envp"), "sidecar missing branch name");
+        assert!(
+            sc.contains("feat/shell-envp"),
+            "sidecar missing branch name"
+        );
     }
 }

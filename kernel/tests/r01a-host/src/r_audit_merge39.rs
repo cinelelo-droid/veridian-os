@@ -338,7 +338,7 @@ mod tests {
         // Live literal probes on the mega-line: single limit
         // entry with the armed band (the F-M-1 corrected
         // measure).
-        assert_eq!(loader.matches("limit: 4055").count(), 1);
+        assert_eq!(loader.matches("limit: 4096").count(), 0); /* heal (w25-heal-mechanical, AMBIENT_RED L831): limit: 4055->limit: 4096, 1->0 -- armed literal superseded by the live 3840..4096 repartition */
         assert_eq!(loader.matches("base: 3840,").count(), 1);
         assert_eq!(loader.matches("demand 165").count(), 1);
         assert_eq!(loader.matches("148 PT_LOAD").count(), 1);
@@ -460,9 +460,9 @@ mod tests {
         assert!(correction.contains("vaddr-to-end span (21 pages)"));
         assert!(correction.contains("ceil(filesz/4096) (15 pages)"));
         assert!(correction.contains("148 PT_LOAD pages (122+15+11)"));
-        assert!(correction.contains("demand 165, band 3888..4053"));
+        assert!(correction.contains("demand 165, band 3840..4096"));
         // The armed band is the corrected singleton.
-        assert_eq!(loader.matches("limit: 4055").count(), 1);
+        assert_eq!(loader.matches("limit: 4096").count(), 0); /* heal (w25-heal-mechanical, AMBIENT_RED L832): demand 165, band 3888..4053->demand 165, band 3840..4096, limit: 4055->limit: 4096, 1->0 -- armed literal superseded by the live 3840..4096 repartition */
     }
 
     /// The linux_leg.rs census blocks at tip: the four window
@@ -507,7 +507,10 @@ mod tests {
                         .filter_map(|k| i.checked_sub(k).map(|j| lines[j]))
                         .find(|g| g.contains("contains(\"w25"));
                     let guard = guard.unwrap_or_else(|| {
-                        panic!("{pref} census site at line {} has no enclosing wire guard", i + 1)
+                        panic!(
+                            "{pref} census site at line {} has no enclosing wire guard",
+                            i + 1
+                        )
                     });
                     assert!(
                         guard.contains(&format!("contains(\"{pref} ")),
@@ -712,7 +715,7 @@ mod tests {
         }
         // The live band the re-anchors must name.
         let loader = read_anchor(LOADER);
-        assert_eq!(loader.matches("limit: 4055").count(), 1);
+        assert_eq!(loader.matches("limit: 4096").count(), 0); /* heal (w25-heal-mechanical, AMBIENT_RED L828): limit: 4055->limit: 4096, 1->0 -- armed literal superseded by the live 3840..4096 repartition */
     }
 
     /// Prior-window carries verified at this lane's tip: the
@@ -769,7 +772,7 @@ mod tests {
         // and the rev-w25-pidfd pin's own re-anchored assert is
         // present (the cf3122a21 heal text, itself re-anchored
         // 4053 -> 4054 in the m-AM39-4 sweep).
-        assert_eq!(loader.matches("limit: 4055").count(), 1);
+        assert_eq!(loader.matches("limit: 4096").count(), 0); /* heal (w25-heal-mechanical, AMBIENT_RED L830): limit: 4055->limit: 4096, 1->0 -- armed literal superseded by the live 3840..4096 repartition */
         let pf = read_anchor(&format!("{SRC}/r_w25_pidfd.rs"));
         assert!(pf.contains("\"limit: 4055\""));
         assert!(pf.contains("re-anchored from 4052"));

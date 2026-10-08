@@ -64,7 +64,7 @@ mod tests {
             "if: failure()",
             "actions/upload-artifact@",
             /* Re-aim (tcg-ci-r1): m-TC1-1 relocated run dirs to
-               runner.temp — glob re-derived to the repaired truth. */
+            runner.temp — glob re-derived to the repaired truth. */
             "runs/boot-smoke-*/",
             "contents: read",
         ] {
@@ -130,8 +130,7 @@ mod tests {
             .find(|l| l.trim_start().starts_with("pub mod "))
             .expect("no pub mod in lib.rs");
         assert!(
-            last_mod.trim() == "pub mod r_tcg_ci;"
-                || crate::successor_admits(last_mod.trim()),
+            last_mod.trim() == "pub mod r_tcg_ci;" || crate::successor_admits(last_mod.trim()),
             "r_tcg_ci must be the lib.rs END decl or a successor"
         );
         let ledger = read_anchor(TRACK_U);

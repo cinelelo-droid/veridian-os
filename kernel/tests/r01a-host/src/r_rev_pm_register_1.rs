@@ -200,7 +200,10 @@ mod tests {
     fn deliverables_present() {
         let doc = read_anchor(REV_DOC);
         for needle in ["SOUND", "D-PMREG-1", "D-PMREG-2", "R-PMREG-1"] {
-            assert!(doc.contains(needle), "REV-PM-REGISTER-1.md missing {needle:?}");
+            assert!(
+                doc.contains(needle),
+                "REV-PM-REGISTER-1.md missing {needle:?}"
+            );
         }
         assert!(
             repo_root().join(DIAG_DOC).exists(),
@@ -215,7 +218,10 @@ mod tests {
         for needle in ["TIMESTAMP:", "BASE:", "BRANCH:", "VERDICT:", "GATES:"] {
             assert!(s.contains(needle), "sidecar missing {needle}");
         }
-        assert!(successor_admits("pub mod r_rev_pm_register_1;"), "MODS missing");
+        assert!(
+            successor_admits("pub mod r_rev_pm_register_1;"),
+            "MODS missing"
+        );
         assert!(successor_admits("| rev-pm-register-1 |"), "ROWS missing");
     }
 }

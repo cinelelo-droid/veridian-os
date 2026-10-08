@@ -188,7 +188,10 @@ mod tests {
             "a section follows the ledger — it must be at END"
         );
         let c3_rows = after.lines().filter(|l| l.contains("contrib-3")).count();
-        assert_eq!(c3_rows, 1, "expected exactly one contrib-3 row, got {c3_rows}");
+        assert_eq!(
+            c3_rows, 1,
+            "expected exactly one contrib-3 row, got {c3_rows}"
+        );
         // contrib-3's row was appended at END; successor contrib lanes
         // append after it — every row following contrib-3's belongs to
         // the contrib successor family, and contrib-3's row is verbatim
@@ -216,7 +219,7 @@ mod tests {
                 next_row.starts_with("| U34 |") ||
                 next_row.starts_with("| U35 |") ||
                 next_row.starts_with("| G23 |") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ /* Re-aim (g23) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */ || next_row.starts_with("| G27 |") /* Re-aim (g27) */ 
-                || next_row.starts_with("| g22-r2-corr |") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| U36 |"),  // Re-aim (u36)
+                || next_row.starts_with("| g22-r2-corr |") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| U36 |"), // Re-aim (u36)
                 // Re-aim (g22-r2-corr): the g22 corrective's row lands at END.
                 "an unexpected Contrib-ledger row follows contrib-3: {next_row}"
             );

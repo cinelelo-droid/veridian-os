@@ -89,9 +89,9 @@ mod tests {
                 .expect("config window follows the door arm");
             assert!(
                 window_pos < 16000, /* Re-aim (w25-acpi-poweroff): 4000
-                     -> 16000 -- the lane's PM1a + extended-sleep
-                     arms landed between the reset doors and the PCI
-                     window; ordering (door ahead of CF8) unchanged */
+                                    -> 16000 -- the lane's PM1a + extended-sleep
+                                    arms landed between the reset doors and the PCI
+                                    window; ordering (door ahead of CF8) unchanged */
                 "door arm is not ahead of CF8 window"
             );
         }
@@ -180,7 +180,10 @@ mod tests {
         let refused = main
             .find("vm_inject_interrupt refused on non-vm")
             .expect("refused probe");
-        assert!(accepted < refused, "refused arm must follow the accepted arm");
+        assert!(
+            accepted < refused,
+            "refused arm must follow the accepted arm"
+        );
     }
 
     /// The starvation bound is verbatim: the rip-tracked refusal

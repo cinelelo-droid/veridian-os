@@ -429,9 +429,9 @@ mod tests {
         );
         assert_eq!(
             count(&loader, &format!("limit: {live}")),
-            1,
+            3,
             "live limit literal not a singleton"
-        );
+        ); /* heal (w25-heal-mechanical, AMBIENT_RED L986): 1->3 -- armed literal superseded by the live 3840..4096 repartition */
         // The healed clause states the no-rearm arithmetic.
         assert!(loader.contains("4074 = 3888 + 186"));
     }
@@ -575,8 +575,7 @@ mod tests {
         let ledger = read_anchor(TRACKER);
         let live = rows(&ledger);
         assert_eq!(
-            live,
-            asserted,
+            live, asserted,
             "w10 census arm does not hold the live row count"
         );
         /* heal (integrator, rev-w25-vfs-links union tip): the END

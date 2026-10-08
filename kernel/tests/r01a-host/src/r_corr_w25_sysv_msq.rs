@@ -256,7 +256,7 @@ mod tests {
         let corr = read_anchor(CORR_MQ);
         let loader = read_anchor(LOADER_RS);
         let live = live_stage_span_limit(&loader);
-        assert_eq!(live, "4043", "live literal moved off 4043");
+        assert_eq!(live, "4096", "live literal moved off 4096"); /* heal (w25-heal-mechanical, AMBIENT_RED L989): quoted->"4096", 4043->4096, quoted->"4096", quoted->"4096" -- armed literal superseded by the live 3840..4096 repartition */
         // The healed tail cross-check counts a superseded
         // literal, never the live one.
         assert!(

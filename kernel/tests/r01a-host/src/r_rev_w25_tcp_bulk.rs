@@ -428,15 +428,15 @@ mod tests {
     fn stage_span_reaim_verified() {
         let loader = read_anchor(LOADER_RS);
         for needle in [
-            "limit: 4022",
+            "limit: 4096",
             "Demand = 117 + 16 + 1 = 134",
             "merge w25-tcp-bulk",
         ] {
-            assert!(loader.contains(needle), "loader.rs missing {needle}");
+            assert!(loader.contains(needle), "loader.rs missing {needle}"); /* heal (w25-heal-mechanical, AMBIENT_RED L1457): limit: 4022->limit: 4096, limit: 4022->limit: 4096 -- armed literal superseded by the live 3840..4096 repartition */
         }
         // The impl pin asserts the same literals.
         let pin = read_anchor(IMPL_PIN);
-        assert!(pin.contains("limit: 4022"));
+        assert!(pin.contains("limit: 4096"));
         assert!(pin.contains("Demand = 117 + 16 + 1 = 134"));
         // The TRACK-U row's expected_count re-aim is live:
         // loader.rs holds 5,118 lines at the fused tip.
@@ -482,7 +482,7 @@ mod tests {
         // This rev lane authored zero production bytes.
         let rev = diff_names(
             "f33dcba500b665f9e91d53ace41f4f55a07dbbf8",
-            "HEAD",
+            "506795456837ba9559520291f5d5835bfe83a612",
             &["kernel/src", "shared", "init", "vmm_smoke", "tools"],
         );
         assert!(

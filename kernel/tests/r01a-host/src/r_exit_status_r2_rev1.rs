@@ -100,7 +100,11 @@ mod tests {
                 "fail point `{probe}` must precede the stamp gate"
             );
         }
-        let post = &body[erase..body[erase..].find("\npub fn ").map(|x| erase + x).unwrap_or(body.len())];
+        let post = &body[erase
+            ..body[erase..]
+                .find("\npub fn ")
+                .map(|x| erase + x)
+                .unwrap_or(body.len())];
         assert!(
             !post.contains("record_exit_status("),
             "a post-erase stamp resurfaced inside delete_thread_impl"
@@ -139,11 +143,12 @@ mod tests {
             }
         }
         // Dead-leg detection is THREADS-serialized.
-        let at = s.find("pub fn set_thread_priority").expect("set_priority gone");
+        let at = s
+            .find("pub fn set_thread_priority")
+            .expect("set_priority gone");
         let sp = &s[at..at + 2500];
         assert!(
-            sp.contains("THREADS[thread_idx].lock()")
-                && sp.contains("ok_or(\"thread not found\")"),
+            sp.contains("THREADS[thread_idx].lock()") && sp.contains("ok_or(\"thread not found\")"),
             "the probe's dead leg must detect the erase under THREADS"
         );
         // Both probe legs still consult the record.
@@ -177,8 +182,7 @@ mod tests {
                 if p.is_dir() {
                     stack.push(p);
                 } else if p.extension().is_some_and(|x| x == "rs") {
-                    let t = String::from_utf8_lossy(&std::fs::read(&p).unwrap())
-                        .into_owned();
+                    let t = String::from_utf8_lossy(&std::fs::read(&p).unwrap()).into_owned();
                     let n = t.matches("record_exit_status(").count();
                     if n > 0 {
                         files_with += 1;
@@ -285,8 +289,7 @@ mod tests {
             .last()
             .unwrap();
         assert!(
-            last.trim() == "pub mod r_exit_status_r2_rev1;"
-                || successor_admits(last.trim()),
+            last.trim() == "pub mod r_exit_status_r2_rev1;" || successor_admits(last.trim()),
             "lib.rs END decl must be this lane or an admitted successor: {last:?}"
         );
     }
@@ -301,10 +304,7 @@ mod tests {
     #[test]
     fn ledger_row_and_sidecar_present() {
         let track = read_anchor(TRACK_U);
-        let rows: Vec<&str> = track
-            .lines()
-            .filter(|l| l.starts_with("| "))
-            .collect();
+        let rows: Vec<&str> = track.lines().filter(|l| l.starts_with("| ")).collect();
         let mine = rows
             .iter()
             .filter(|r| r.starts_with("| exit-status-r2-rev-1 |"))
@@ -312,8 +312,7 @@ mod tests {
         assert_eq!(mine, 1, "exactly one exit-status-r2-rev-1 ledger row");
         let last_row = rows.last().unwrap();
         assert!(
-            last_row.starts_with("| exit-status-r2-rev-1 |")
-                || successor_admits(last_row),
+            last_row.starts_with("| exit-status-r2-rev-1 |") || successor_admits(last_row),
             "lane row must sit at END or admit a successor"
         );
         let sidecar = anchor_path(SIDECAR);

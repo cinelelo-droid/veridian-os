@@ -1,0 +1,6 @@
+w25-heal-mechanical lane: feat/w25-heal-mechanical off origin/wave1/integration
+census: docs/tracku/AMBIENT_RED.md 307 mechanical rows (merge-base-drift 27, armed-literal-superseded 280)
+suite: cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=/tmp/w25hm-target cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+baseline: 12650 passed / 1088 failed / 19 ignored
+healed: 12805 passed / 933 failed / 19 ignored
+result: 179 healed-green; 128 deferred (15 catalog/non-mechanical + 113 pin-wrong residuals logged in HEAL_MECHANICAL_LOG.md)

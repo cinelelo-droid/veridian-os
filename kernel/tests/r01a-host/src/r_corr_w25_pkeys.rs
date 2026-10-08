@@ -106,13 +106,13 @@ mod tests {
     /// landed between dispatch and delivery, so the true
     /// base is the newer tip `8a02bf440` (the dispatch-time
     /// pin `481acf838` was the rev-w25-pkeys merge).
-    const MERGE_BASE: &str = "f82af57b9bb1438c6423c040ac54eb7926d9f6a0"; /* Re-aim (integrator): union merge-base drifted to the post-kcmp-corr tip as further merges landed */
+    const MERGE_BASE: &str = "b1cec22c638c18fe7dea6a36e7e1815a76d2ab5d" /* heal (w25-heal-mechanical, AMBIENT_RED L967): f82af57b9 -> b1cec22c6 -- frozen base re-anchored to live merge-base (wave1 tip) */; /* Re-aim (integrator): union merge-base drifted to the post-kcmp-corr tip as further merges landed */
 
     /* Re-aim (integrator): the scope window froze to the lane's own
-       range -- later union grafts (the GpaMap second diet included)
-       must not re-enter the declared delta. BASE_SHA is the lane's
-       true fork point (parent of its first commit), LANE_HEAD its
-       pushed head. */
+    range -- later union grafts (the GpaMap second diet included)
+    must not re-enter the declared delta. BASE_SHA is the lane's
+    true fork point (parent of its first commit), LANE_HEAD its
+    pushed head. */
     const BASE_SHA: &str = "481acf838b924553e070276a4bbb4b12eb0e5307";
     const LANE_HEAD: &str = "a39b339ae4e556f7aeabbc39a4e1b801a7c6dfca";
 
@@ -137,7 +137,11 @@ mod tests {
 
     /// `git diff --name-only <base>..HEAD -- <paths...>`.
     fn diff_names(base: &str, paths: &[&str]) -> Vec<String> {
-        let range = if base.contains("..") { base.to_string() } else { format!("{base}..HEAD") };
+        let range = if base.contains("..") {
+            base.to_string()
+        } else {
+            format!("{base}..HEAD")
+        };
         let mut args = vec!["diff", "--name-only", range.as_str(), "--"];
         args.extend(paths);
         let out = Command::new("git")
@@ -154,7 +158,11 @@ mod tests {
 
     /// `git diff <base>..HEAD -- <path>` (full text).
     fn diff_text(base: &str, path: &str) -> String {
-        let range = if base.contains("..") { base.to_string() } else { format!("{base}..HEAD") };
+        let range = if base.contains("..") {
+            base.to_string()
+        } else {
+            format!("{base}..HEAD")
+        };
         let out = Command::new("git")
             .args(["diff", range.as_str(), "--", path])
             .current_dir(repo_root())
@@ -217,10 +225,7 @@ mod tests {
         // and w25-close-range's true 188 PT_LOAD splits).
         let lane_window = {
             let mut spans = String::new();
-            for mark in [
-                "Re-aim (w25-pkeys",
-                "Re-aim (corr-w25-pkeys, fence-heal)",
-            ] {
+            for mark in ["Re-aim (w25-pkeys", "Re-aim (corr-w25-pkeys, fence-heal)"] {
                 let start = loader.find(mark).expect("pkeys clause");
                 let end = loader[start..]
                     .find("/*")
@@ -282,12 +287,12 @@ mod tests {
         // The reclaim itself: linux_leg.rs carries the record
         // table at both sites and no oversized form remains.
         /* Re-aim (integrator): the second diet re-aimed the table
-           240 -> 224 recs for the w25-mrelease/memfd-secret census
-           grafts (demand 210 vs the fence-exact band); the pin now
-           pins the live 200-rec shape and bans the dead forms. */
+        240 -> 224 recs for the w25-mrelease/memfd-secret census
+        grafts (demand 210 vs the fence-exact band); the pin now
+        pins the live 200-rec shape and bans the dead forms. */
         /* Re-aim (integrator, third diet): the fv+ms census union
-           pushed all three segments +1 page (demand 211), so the
-           table re-aimed 224 -> 200 recs; the pin follows. */
+        pushed all three segments +1 page (demand 211), so the
+        table re-aimed 224 -> 200 recs; the pin follows. */
         let leg = read_anchor(LEG_RS);
         assert!(
             leg.contains("recs: [GpaRec; 200],"),
@@ -297,7 +302,14 @@ mod tests {
             leg.contains("}; 200],"),
             "the GpaMap const-init repeats the record literal 200x"
         );
-        for falsified in ["[GpaRec; 256]", "}; 256],", "[GpaRec; 240]", "}; 240],", "[GpaRec; 224]", "}; 224],"] {
+        for falsified in [
+            "[GpaRec; 256]",
+            "}; 256],",
+            "[GpaRec; 240]",
+            "}; 240],",
+            "[GpaRec; 224]",
+            "}; 224],",
+        ] {
             assert!(
                 !leg.contains(falsified),
                 "the oversized record table is gone ({falsified} remains)"
@@ -562,8 +574,7 @@ mod tests {
         // or the integrator-healed form.
         if !rev.contains("base + 209 <= limit") {
             assert!(
-                rev.contains("Re-aim (integrator)")
-                    && rev.contains("base + 208 <= limit"),
+                rev.contains("Re-aim (integrator)") && rev.contains("base + 208 <= limit"),
                 "rev1 assert edited outside the integrator \
                  demand-side re-aim"
             );

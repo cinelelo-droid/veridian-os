@@ -60,11 +60,16 @@ mod tests {
             "release_pending_exit call-site census drifted"
         );
         let impl_start = sched.find("fn delete_thread_impl(").unwrap();
-        let gate = sched.find("if !reaping {").expect("release arm lost its !reaping gate");
+        let gate = sched
+            .find("if !reaping {")
+            .expect("release arm lost its !reaping gate");
         let rel = sched
             .find("release_pending_exit(thread_idx, erased_vspace, erased_vspace_gen);") // Re-aim (class3-r3-corr): keyed call
             .unwrap();
-        assert!(impl_start < gate && gate < rel, "release arm escaped delete_thread_impl");
+        assert!(
+            impl_start < gate && gate < rel,
+            "release arm escaped delete_thread_impl"
+        );
         assert!(
             rel - gate < 200,
             "release_pending_exit no longer inside the !reaping arm"
@@ -126,7 +131,9 @@ mod tests {
     #[test]
     fn r1_sweep_redrives_retained_records() {
         let sched = read_anchor(SCHED);
-        assert!(sched.contains("let due: [(usize, crate::mm::address::PhysAddr, u64, bool); 8] = {"));
+        assert!(
+            sched.contains("let due: [(usize, crate::mm::address::PhysAddr, u64, bool); 8] = {")
+        );
         assert!(sched.contains("for (idx, vspace, vspace_gen, committed) in due.iter()"));
         // Re-aim (class3-r2-corr): R-CLASS3-R1-1 gated the
         // erased-incumbent arm on `*committed` — the bare
@@ -163,8 +170,9 @@ mod tests {
         let mut n = 0usize;
         while let Some(p) = tail[off..].find("slot.0 == thread_idx") {
             assert!(
-                tail[off + p..]
-                    .starts_with("slot.0 == thread_idx && slot.1 == vspace && slot.2 == vspace_gen"),
+                tail[off + p..].starts_with(
+                    "slot.0 == thread_idx && slot.1 == vspace && slot.2 == vspace_gen"
+                ),
                 "idx-only pending-exit consume resurfaced"
             );
             n += 1;
@@ -172,7 +180,9 @@ mod tests {
         }
         assert_eq!(n, 1, "expected exactly one keyed consume site");
         // The cleared slot still writes the usize::MAX sentinel.
-        assert!(sched.contains("*slot = (usize::MAX, crate::mm::address::PhysAddr::ZERO, 0, false);"));
+        assert!(
+            sched.contains("*slot = (usize::MAX, crate::mm::address::PhysAddr::ZERO, 0, false);")
+        );
     }
 
     /// R-CLASS3-2: the CREATE-existing arm scrubs the resident extent
@@ -181,12 +191,15 @@ mod tests {
     fn r2_tmpfs_create_scrubs_before_truncate() {
         let t = read_anchor(TMPFS);
         assert_eq!(
-            t.matches("arena[f][..files[f].len as usize].fill(0);").count(),
+            t.matches("arena[f][..files[f].len as usize].fill(0);")
+                .count(),
             2,
             "expected scrub fills on CREATE-existing AND DELETE arms"
         );
         let arm = t.find("Existing name").expect("CREATE-existing arm gone");
-        let fill = t[arm..].find("arena[f][..files[f].len as usize].fill(0);").unwrap();
+        let fill = t[arm..]
+            .find("arena[f][..files[f].len as usize].fill(0);")
+            .unwrap();
         let lenz = t[arm..].find("files[f].len = 0;").unwrap();
         assert!(fill < lenz, "truncate precedes the extent scrub");
     }
@@ -239,7 +252,11 @@ mod tests {
             1,
             "r_class3_r1_corr declared != 1 time"
         );
-        let last_mod = lib.lines().filter(|l| l.starts_with("pub mod ")).last().unwrap();
+        let last_mod = lib
+            .lines()
+            .filter(|l| l.starts_with("pub mod "))
+            .last()
+            .unwrap();
         assert!(
             last_mod == "pub mod r_class3_r1_corr;" || crate::successor_admits(last_mod),
             "r_class3_r1_corr is not the END decl"

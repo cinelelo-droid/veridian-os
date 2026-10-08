@@ -70,7 +70,9 @@ mod tests {
     }
 
     fn install(idx: usize) {
-        *THREADS[idx].lock() = Some(ThreadEntry { tcb: TestTcb::new() });
+        *THREADS[idx].lock() = Some(ThreadEntry {
+            tcb: TestTcb::new(),
+        });
     }
 
     /// Copy a field out of a tcb under a short borrow — holding the
@@ -160,10 +162,10 @@ mod tests {
         assert!(matches!(ep.receive(0), ReceiveResult::Blocked));
 
         mark_timed_out(0); // flag stands; the link is still bound.
-        // send()'s pop consults binding (not the wake flag) and hands
-        // the peer out exactly once — single-pop discipline. Whether
-        // the COMMIT installs is the syscall layer's `ipc_timed_out`
-        // consult — anchor-pinned below, not modeled at this layer.
+                           // send()'s pop consults binding (not the wake flag) and hands
+                           // the peer out exactly once — single-pop discipline. Whether
+                           // the COMMIT installs is the syscall layer's `ipc_timed_out`
+                           // consult — anchor-pinned below, not modeled at this layer.
         match ep.send(1, MessageRegisters::one_word(0, 0xCAFE), 0) {
             SendResult::Delivered { receiver_idx, .. } => {
                 assert_eq!(receiver_idx, 0)
@@ -457,9 +459,9 @@ mod tests {
         // prepare_waiter: refuses dying + Suspended + armed cancel,
         // binds blocked_on, stamps the fresh wait instance.
         assert!(ep.contains("entry.tcb.dying"));
-        assert!(ep.contains(
-            "entry.tcb.state==ThreadState::Suspended||entry.tcb.ipc_wait_cancelled"
-        ));
+        assert!(
+            ep.contains("entry.tcb.state==ThreadState::Suspended||entry.tcb.ipc_wait_cancelled")
+        );
         assert!(ep.contains("entry.tcb.ipc_block_seq=entry.tcb.ipc_block_seq.wrapping_add(1);"));
         // pop-side refusal consults the binding, not just liveness.
         assert!(ep.contains("self.is_bound_here(entry.tcb.blocked_on)"));
@@ -513,15 +515,25 @@ mod tests {
         // The ADR names the model's six invariants + 9 states.
         let adr = read_anchor(ADR);
         for tok in [
-            "I1", "I2", "I3", "I4", "I5", "I6", "Queued", "TimedOut", "Cancelled",
+            "I1",
+            "I2",
+            "I3",
+            "I4",
+            "I5",
+            "I6",
+            "Queued",
+            "TimedOut",
+            "Cancelled",
         ] {
             assert!(adr.contains(tok), "ADR missing {tok}");
         }
         // The normative contract section exists without wire changes.
         let contract = read_anchor(CONTRACT);
         let flat_c = flat(&contract);
-        assert!(flat_c.contains("ipc-model") || flat_c.contains("Fase0") || flat_c.contains("modelo"),
-            "contract must name the normative model section");
+        assert!(
+            flat_c.contains("ipc-model") || flat_c.contains("Fase0") || flat_c.contains("modelo"),
+            "contract must name the normative model section"
+        );
         // lib.rs END decl + sorted admits.
         let lib = read_anchor(LIB_RS);
         assert!(lib.contains("pub mod r_ipc_fase0;"));
@@ -536,8 +548,7 @@ mod tests {
             .last()
             .expect("tracker has rows");
         assert!(
-            last_data_row.starts_with("| ipc-fase0 |")
-                || crate::successor_admits(last_data_row),
+            last_data_row.starts_with("| ipc-fase0 |") || crate::successor_admits(last_data_row),
             /* Re-aim (corr-ipc-fase0): successor END rows admitted */
             "the lane's row is the END row: {last_data_row}"
         );

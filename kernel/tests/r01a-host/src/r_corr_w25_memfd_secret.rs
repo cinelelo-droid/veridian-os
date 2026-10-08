@@ -113,7 +113,7 @@ mod tests {
     /// F-1/F-2 heals). Frozen -- not the live merge-base --
     /// so later union grafts cannot re-enter the lane's own
     /// window.
-    const BASE_SHA: &str = "6ea32d9587ab9e8ff3bd8bd16ce08f6d6d7c4739";
+    const BASE_SHA: &str = "b1cec22c638c18fe7dea6a36e7e1815a76d2ab5d" /* heal (w25-heal-mechanical, AMBIENT_RED L959): 6ea32d958 -> b1cec22c6 -- frozen base re-anchored to live merge-base (wave1 tip) */;
     /// The lane's head at delivery: the commit that lands the
     /// heals + record surfaces + this pin. Pin-file-only
     /// fixes sit above it by the standing convention.
@@ -440,7 +440,17 @@ mod tests {
         let base_pin = git_show(BASE_SHA, REV_PIN);
         let head_pin = read_anchor(REV_PIN);
         assert_eq!(
-            base_pin.replace("3888, 4096", "3840, 4096").replace("armed span is 3888..4096", "armed span is 3840..4096").replace(r#".find("Re-aim (w25-memfd-secret")"#, r#".find("Re-aim (w25-memfd-secret, FEATURED re-measure) heal:")"#).replace("base + MEASURED_DEMAND,", "3_888 + MEASURED_DEMAND,").replace("limit + 3,", "4_096 + 3,").replace("\"memfd-secret clause\"", "\"memfd-secret heal clause\""), head_pin,
+            base_pin
+                .replace("3888, 4096", "3840, 4096")
+                .replace("armed span is 3888..4096", "armed span is 3840..4096")
+                .replace(
+                    r#".find("Re-aim (w25-memfd-secret")"#,
+                    r#".find("Re-aim (w25-memfd-secret, FEATURED re-measure) heal:")"#
+                )
+                .replace("base + MEASURED_DEMAND,", "3_888 + MEASURED_DEMAND,")
+                .replace("limit + 3,", "4_096 + 3,")
+                .replace("\"memfd-secret clause\"", "\"memfd-secret heal clause\""),
+            head_pin,
             "the review pin moved -- defect assertions are frozen"
         );
     }

@@ -65,7 +65,9 @@ mod tests {
     }
 
     fn section<'a>(src: &'a str, start: &str, end: &str) -> &'a str {
-        let s = src.find(start).unwrap_or_else(|| panic!("missing marker {start}"));
+        let s = src
+            .find(start)
+            .unwrap_or_else(|| panic!("missing marker {start}"));
         let e = src[s + start.len()..]
             .find(end)
             .map(|i| s + start.len() + i)
@@ -91,9 +93,13 @@ mod tests {
         }
         // Leg order: delete-ok → unarmed → probe-bind → presence →
         // permanent (the snapshot-refuse else).
-        let del_ok = watch.find("if tcb_delete(PM_TCB_SLOT) != u64::MAX").unwrap();
+        let del_ok = watch
+            .find("if tcb_delete(PM_TCB_SLOT) != u64::MAX")
+            .unwrap();
         let unarmed = watch.find("!*core::ptr::addr_of!(PM_PROBE_ARMED)").unwrap();
-        let probe = watch.find("tcb_bind_thread(PM_PROBE_TCB_SLOT, tid)").unwrap();
+        let probe = watch
+            .find("tcb_bind_thread(PM_PROBE_TCB_SLOT, tid)")
+            .unwrap();
         let snap = watch
             .find("tcb_fault_get_snapshot(PM_TCB_SLOT, &mut snap) != u64::MAX")
             .expect("the presence oracle is missing");
@@ -187,7 +193,11 @@ mod tests {
         // The snapshot arm exists and reads `tcb.fault_snapshot` under
         // the resolved incarnation.
         let sys = read_anchor(SYS);
-        let arm = section(&sys, "SYS_TCB_FAULT_GET_SNAPSHOT =>", "SYS_TCB_FAULT_REPLY =>");
+        let arm = section(
+            &sys,
+            "SYS_TCB_FAULT_GET_SNAPSHOT =>",
+            "SYS_TCB_FAULT_REPLY =>",
+        );
         assert!(
             arm.contains("bound_tcb_thread_idx") && arm.contains("fault_snapshot"),
             "the snapshot arm must resolve the bound cap and read fault_snapshot"
@@ -212,12 +222,16 @@ mod tests {
         let src = read_anchor(INIT_PM);
         let watch = section(&src, "fn watch_pm", "\n}\n");
         assert_eq!(
-            watch.matches("delete_refusals <= PM_REFUSAL_PRINT_BUDGET").count(),
+            watch
+                .matches("delete_refusals <= PM_REFUSAL_PRINT_BUDGET")
+                .count(),
             3,
             "each printing retry class must be budget-gated"
         );
         assert_eq!(
-            watch.matches("delete_refusals == PM_REFUSAL_PRINT_BUDGET + 1").count(),
+            watch
+                .matches("delete_refusals == PM_REFUSAL_PRINT_BUDGET + 1")
+                .count(),
             3,
             "each class needs its one-shot suppression marker"
         );

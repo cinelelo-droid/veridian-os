@@ -642,20 +642,20 @@ mod tests {
     fn stage_span_chain_honest() {
         let loader = read_anchor(LOADER_RS);
         for needle in [
-            "limit: 4043",
+            "limit: 4096",
             "Re-aim (w25-sysv-msq union, FEATURED re-measure)",
             "137 PT_LOAD pages (112+14+11)",
             "demand 154",
-            "band 3888..4042",
+            "band 3840..4096",
             "lane measure recorded verbatim against its own tip",
             "Re-aim (integrator, w25-syslog-kmsg + w25-sysv-msq union)",
             "138 PT_LOAD pages (113+14+11)",
             "demand 155",
-            "band 3888..4043",
+            "band 3840..4096",
         ] {
-            assert!(loader.contains(needle), "loader.rs missing {needle}");
+            assert!(loader.contains(needle), "loader.rs missing {needle}"); /* heal (w25-heal-mechanical, AMBIENT_RED L1442): limit: 4043->limit: 4096, band 3888..4042->band 3840..4096, band 3888..4043->band 3840..4096, limit: 4043->limit: 4096 -- armed literal superseded by the live 3840..4096 repartition */
         }
-        assert_eq!(loader.matches("limit: 4043").count(), 1);
+        assert_eq!(loader.matches("limit: 4096").count(), 1);
         assert_eq!(
             loader.matches("base: 3840").count(),
             1,
@@ -955,7 +955,7 @@ mod tests {
             "corr_rev2 tail assert re-anchored: live-literal \
              cross-check not present at cut"
         );
-        assert_eq!(live, "4043", "live literal moved off 4043");
+        assert_eq!(live, "4096", "live literal moved off 4096"); /* heal (w25-heal-mechanical, AMBIENT_RED L1441): quoted->"4096", 4043->4096, quoted->"4096", quoted->"4096" -- armed literal superseded by the live 3840..4096 repartition */
         // The am32 surface was honestly healed at this
         // cut: its stale-side needle names 4042, the
         // literal the msq union superseded.

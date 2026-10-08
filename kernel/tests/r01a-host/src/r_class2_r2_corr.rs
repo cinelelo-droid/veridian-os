@@ -114,12 +114,10 @@ mod tests {
         include_all: bool,
     ) {
         crate::iommu::test_reset_iommu_manager();
-        let mut unit =
-            IommuUnit::new(IommuBackendKind::IntelVtd, 0, 0xFED9_0000, include_all);
+        let mut unit = IommuUnit::new(IommuBackendKind::IntelVtd, 0, 0xFED9_0000, include_all);
         unit.add_scope_device(kernel_bdf(MSI_BDF));
         if ir_on {
-            unit.ir = IommuIrState::enabled(&[0x28, 0x30, 0x38, 0x40])
-                .expect("ir state");
+            unit.ir = IommuIrState::enabled(&[0x28, 0x30, 0x38, 0x40]).expect("ir state");
         }
         if table_installed {
             unit.tables.intel_ir = Some(crate::iommu::tables::IntelIrTable {
@@ -127,8 +125,7 @@ mod tests {
                 size_sel: 7,
             });
         }
-        unit.irte_band =
-            crate::iommu::intel_ir::IrteBand::new(band_base, band_entries);
+        unit.irte_band = crate::iommu::intel_ir::IrteBand::new(band_base, band_entries);
         crate::iommu::test_install_iommu_unit(unit);
     }
 
@@ -464,7 +461,9 @@ mod tests {
         let alloc = &ir[ir.find("pub fn alloc_stamped(").unwrap()..];
         let alloc = &alloc[..alloc.find("\n    }\n").unwrap_or(alloc.len())];
         let refuse = alloc.find("if self.stamp_seq == u64::MAX {").unwrap();
-        let alloc_bit = alloc.find("let bit = 63 - self.free_map.leading_zeros();").unwrap();
+        let alloc_bit = alloc
+            .find("let bit = 63 - self.free_map.leading_zeros();")
+            .unwrap();
         assert!(
             refuse < alloc_bit,
             "the refuse arm must run before the free-map bit clears"
@@ -496,12 +495,20 @@ mod tests {
         );
         assert_eq!(t.matches("| class2-r2-corr |").count(), 1);
         let sc = read_anchor(SIDECAR);
-        for n in ["test result: ok.", "PASS: frozen surface identical", "Finished `dev` profile"] {
+        for n in [
+            "test result: ok.",
+            "PASS: frozen surface identical",
+            "Finished `dev` profile",
+        ] {
             assert!(sc.contains(n), "sidecar missing `{n}`");
         }
         let lib = read_anchor(LIB_RS);
         assert_eq!(lib.matches("pub mod r_class2_r2_corr;").count(), 1);
-        let last_mod = lib.lines().filter(|l| l.starts_with("pub mod ")).last().unwrap();
+        let last_mod = lib
+            .lines()
+            .filter(|l| l.starts_with("pub mod "))
+            .last()
+            .unwrap();
         assert!(
             last_mod == "pub mod r_class2_r2_corr;" || crate::successor_admits(last_mod),
             "r_class2_r2_corr mod not last"

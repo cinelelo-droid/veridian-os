@@ -382,9 +382,7 @@ mod tests {
         let first_free = destroy.find("pmm.lock().free(leaf_phys, 0)").unwrap();
         // Re-aim (w25-vmm-destroy): the deferred-leak arms replace the
         // mid-walk Err arms this census once pinned.
-        let deferred_pos = destroy
-            .find("report.deferred_leaks += 1;")
-            .unwrap();
+        let deferred_pos = destroy.find("report.deferred_leaks += 1;").unwrap();
         let root_free = destroy.find("pmm.lock().free(root, 0)").unwrap();
         // Tombstone precedes every free; the deferred-leak arms sit
         // between tombstone and the root free — the walk runs to
@@ -413,9 +411,7 @@ mod tests {
             // Re-aim (a-lo-corr merge): -153 object/ +165 elsewhere →
             // Re-aim (w25-vmm-destroy): the deferred-leak census —
             // three PS arms, each counting once.
-            destroy
-                .matches("report.deferred_leaks += 1;")
-                .count(),
+            destroy.matches("report.deferred_leaks += 1;").count(),
             3,
             "the post-tombstone deferred-leak census drifted"
         );

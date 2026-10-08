@@ -85,15 +85,11 @@ mod tests {
     const RTC_RS: &str = "vmm_smoke/src/boot/rtc.rs";
     const RTC_INIT: &str = "tools/linux-guest/src/w25-rtc-init.c";
     const PACK: &str = "tools/linux-guest/pack-w25-rtc-initramfs.sh";
-    const LOG: &str =
-        "kernel/logs/w25-rtc-wallclock/carrier-release.host-smp1-m768.log";
-    const BASELINE: &str =
-        "kernel/logs/w25-rtc-wallclock/baseline-pre-census.host-smp1-m768.log";
-    const DENIED: &str =
-        "kernel/logs/w25-rtc-wallclock/baseline-staging-denied.host-smp1-m768.log";
+    const LOG: &str = "kernel/logs/w25-rtc-wallclock/carrier-release.host-smp1-m768.log";
+    const BASELINE: &str = "kernel/logs/w25-rtc-wallclock/baseline-pre-census.host-smp1-m768.log";
+    const DENIED: &str = "kernel/logs/w25-rtc-wallclock/baseline-staging-denied.host-smp1-m768.log";
     const LANE_DOC: &str = "docs/tracku/W25_RTC_WALLCLOCK.md";
-    const SIDECAR: &str =
-        "kernel/logs/solo-integration/w25-rtc-wallclock.cmd.txt";
+    const SIDECAR: &str = "kernel/logs/solo-integration/w25-rtc-wallclock.cmd.txt";
     const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
     const LIB_RS: &str = "kernel/tests/r01a-host/src/lib.rs";
     const GITIGNORE: &str = ".gitignore";
@@ -195,9 +191,7 @@ mod tests {
             .find("w25rtc done: idx=")
             .expect("missing w25rtc census");
         let tail = &leg[at..at + 700];
-        for field in [
-            "ird=", "drd=", "dwr=", "uip=", "bcd=", "sts=", "ram=",
-        ] {
+        for field in ["ird=", "drd=", "dwr=", "uip=", "bcd=", "sts=", "ram="] {
             assert!(tail.contains(field), "census tail lost {field}");
         }
     }
@@ -209,12 +203,8 @@ mod tests {
     #[test]
     fn stage_span_reaim_holds() {
         let loader = read_anchor(LOADER_RS);
-        for needle in [
-            "limit: 4021,",
-            "w25-rtc-wallclock",
-            "116 PT_LOAD",
-        ] {
-            assert!(loader.contains(needle), "loader.rs lost {needle}");
+        for needle in ["limit: 4096,", "w25-rtc-wallclock", "116 PT_LOAD"] {
+            assert!(loader.contains(needle), "loader.rs lost {needle}"); /* heal (w25-heal-mechanical, AMBIENT_RED L1699): limit: 4021,->limit: 4096, -- armed literal superseded by the live 3840..4096 repartition */
         }
     }
 
@@ -246,12 +236,7 @@ mod tests {
             assert!(init.contains(needle), "w25-rtc-init.c missing {needle}");
         }
         let pack = read_anchor(PACK);
-        for needle in [
-            "gcc",
-            "-static",
-            "initramfs.cpio",
-            "w25-rtc-init",
-        ] {
+        for needle in ["gcc", "-static", "initramfs.cpio", "w25-rtc-init"] {
             assert!(pack.contains(needle), "pack script missing {needle}");
         }
     }
@@ -299,10 +284,7 @@ mod tests {
             log.contains("w25rtc io 0x71 rd reg=sec"),
             "no decoded seconds read"
         );
-        assert!(
-            log.contains(" uip="),
-            "reg-A reads must decode the UIP bit"
-        );
+        assert!(log.contains(" uip="), "reg-A reads must decode the UIP bit");
         // The census is non-trivial: index selects and data
         // reads both ran, UIP polls and BCD fields served.
         let census = log

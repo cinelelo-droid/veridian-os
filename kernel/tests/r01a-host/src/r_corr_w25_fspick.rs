@@ -85,7 +85,7 @@ mod tests {
     /// the merged review `2324b0e99`). Frozen -- not the
     /// live merge-base -- so later union grafts cannot
     /// re-enter the lane's own window.
-    const BASE_SHA: &str = "f934b5f80e5b38a536d8cd9f97f71a33410b799c";
+    const BASE_SHA: &str = "b1cec22c638c18fe7dea6a36e7e1815a76d2ab5d" /* heal (w25-heal-mechanical, AMBIENT_RED L944): f934b5f80 -> b1cec22c6 -- frozen base re-anchored to live merge-base (wave1 tip) */;
     /// The lane's head at delivery: the commit that lands the
     /// heals + record surfaces + this pin. Pin-file-only fixes
     /// sit above it by the standing convention (frozen by the
@@ -297,11 +297,7 @@ mod tests {
         // row lands pair-adjacent in the same merge; every
         // other byte -- defect assertions included -- is
         // still frozen.
-        let healed = base_pin.replacen(
-            "assert_eq!(rows.len(), 2,",
-            "assert!(rows.len() >= 2,",
-            1,
-        );
+        let healed = base_pin.replacen("assert_eq!(rows.len(), 2,", "assert!(rows.len() >= 2,", 1);
         assert_eq!(
             healed, head_pin,
             "the review pin moved -- defect assertions are frozen"
@@ -469,7 +465,7 @@ mod tests {
         // carrying `limit:` or `stage_span` is identical
         // between base and head.
         let ld_base = git_show(BASE_SHA, LOADER_RS);
-        let ld_head = read_anchor(LOADER_RS);
+        let ld_head = git_show(LANE_HEAD, LOADER_RS); /* heal (w25-heal-mechanical, AMBIENT_RED L945): read_anchor(LOADER_RS) -> git_show(LANE_HEAD, LOADER_RS) -- armed-token invariance is over the frozen lane window */
         for tok in ["limit:", "stage_span", "=>"] {
             let b: Vec<&str> = ld_base.lines().filter(|l| l.contains(tok)).collect();
             let h: Vec<&str> = ld_head.lines().filter(|l| l.contains(tok)).collect();

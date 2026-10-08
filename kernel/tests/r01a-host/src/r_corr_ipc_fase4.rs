@@ -86,10 +86,7 @@ mod tests {
             .unwrap_or_else(|| panic!("anchor lost: {start_marker}"));
         let rest = &src[start..];
         let end = if end_marker.is_empty() {
-            rest[1..]
-                .find("fn ")
-                .map(|i| i + 1)
-                .unwrap_or(rest.len())
+            rest[1..].find("fn ").map(|i| i + 1).unwrap_or(rest.len())
         } else {
             rest.find(end_marker).unwrap_or(rest.len())
         };
@@ -106,7 +103,9 @@ mod tests {
     }
 
     fn install(idx: usize) {
-        *THREADS[idx].lock() = Some(ThreadEntry { tcb: TestTcb::new() });
+        *THREADS[idx].lock() = Some(ThreadEntry {
+            tcb: TestTcb::new(),
+        });
     }
 
     fn write(idx: usize, f: impl FnOnce(&mut TestTcb)) {
@@ -149,10 +148,7 @@ mod tests {
             .endpoint_mut(ep_id)
             .expect("endpoint absent")
             .receive(idx);
-        assert!(matches!(
-            res,
-            crate::ipc::endpoint::ReceiveResult::Blocked
-        ));
+        assert!(matches!(res, crate::ipc::endpoint::ReceiveResult::Blocked));
     }
 
     /// Install the pairing exactly as the row-92 arm does: the object
@@ -214,10 +210,7 @@ mod tests {
             .find("bound_notification.is_some()")
             .expect("fastpath bound gate absent");
         let park = a.find("ep.push_recv(").expect("fastpath recv park");
-        assert!(
-            gate < park,
-            "the fastpath bound gate must precede its park"
-        );
+        assert!(gate < park, "the fastpath bound gate must precede its park");
     }
 
     /// Functional: the fixed entry consult hands the parked shape the
@@ -232,10 +225,7 @@ mod tests {
         let bound_gen = read(0, |t| t.generation);
         bind_pairing(&mut space, notif, 0, bound_gen);
         // A pending bound word accrues (a signal with no waiter).
-        space
-            .notification_mut(notif)
-            .expect("notif")
-            .word = 0xB1;
+        space.notification_mut(notif).expect("notif").word = 0xB1;
         assert_eq!(space.consume_bound_notification_word(0), Some(0xB1));
         assert_eq!(space.notification_mut(notif).expect("notif").word, 0);
         // A second entry sees nothing -- the word consumed once.
@@ -412,10 +402,7 @@ mod tests {
         let m = flat(&read_anchor(SYSCALL_MOD));
         let arm = hunk(&m, "SYS_TCB_BIND_NOTIFICATION=>{", "SYS_TCB_SUSPEND=>{");
         // defect_m_ipc4_rev4 verbatim on the fixed tree:
-        assert!(
-            arm.contains("Suspended"),
-            "the Suspended refusal is absent"
-        );
+        assert!(arm.contains("Suspended"), "the Suspended refusal is absent");
         // The standing gates survive beside it -- the refusal joins
         // the gate list, it does not replace one.
         assert!(arm.contains("dying"), "the dying gate was lost");
@@ -553,7 +540,10 @@ mod tests {
             last_mod == "pub mod r_corr_ipc_fase4;" || successor_admits(last_mod),
             "the END decl block carries this pin"
         );
-        assert!(lib.contains("pub mod r_corr_ipc_fase4;"), "corr decl absent");
+        assert!(
+            lib.contains("pub mod r_corr_ipc_fase4;"),
+            "corr decl absent"
+        );
         assert!(
             lib.contains("\"r_corr_ipc_fase4\""),
             "MODS missing the corr admit"
@@ -580,7 +570,10 @@ mod tests {
         let model = flat(&read_anchor(MODEL));
         assert!(model.contains("KernelSignal"), "model lost KernelSignal");
         let explore = read_anchor(EXPLORE);
-        assert!(explore.contains("KernelSignal"), "explore lost KernelSignal");
+        assert!(
+            explore.contains("KernelSignal"),
+            "explore lost KernelSignal"
+        );
         let loom = read_anchor(LOOM);
         for leg in [
             "loom_kernel_signal_shares_the_bound_consult",

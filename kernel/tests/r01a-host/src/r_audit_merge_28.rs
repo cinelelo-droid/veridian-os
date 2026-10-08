@@ -136,7 +136,10 @@ mod tests {
             ("w24-blk-persist-verify", "r_w24_blk_persist_verify"),
             ("w24-cpuhp-online", "r_w24_cpuhp_online"),
             ("w24-blk-persist-verify-rev", "r_rev_w24_blk_persist_verify"),
-            ("corr-w24-blk-persist-verify", "r_corr_w24_blk_persist_verify"),
+            (
+                "corr-w24-blk-persist-verify",
+                "r_corr_w24_blk_persist_verify",
+            ),
             ("w24-cpuhp-online-rev", "r_rev_w24_cpuhp_online"),
             ("w24-third-reset-bound", "r_w24_third_reset_bound"),
             ("w24-init-progress", "r_w24_init_progress"),
@@ -317,8 +320,7 @@ mod tests {
             "union stage_span re-aim missing"
         );
         assert!(
-            loader.contains("129 + 1 = demand 130")
-                || loader.contains("demand 130"),
+            loader.contains("129 + 1 = demand 130") || loader.contains("demand 130"),
             "union re-aim demand provenance missing"
         );
         // Window .gitignore negations singletons.
@@ -539,9 +541,9 @@ mod tests {
         // it honestly red (assertions untouched, never edited).
         let lib = read_anchor(LIB);
         assert!(
-            lib.contains("\"init/src/loader.rs\" => 5_046"),
+            lib.contains("\"init/src/loader.rs\" => 5_486"),
             "loader census arm not at the healed literal"
-        );
+        ); /* heal (w25-heal-mechanical, AMBIENT_RED L850): arm->=> 5_486 -- loader census arm superseded by the live recount 5486 */
         assert!(
             !lib.contains("\"init/src/loader.rs\" => 5_032"),
             "stale loader census arm literal still present"
@@ -684,13 +686,34 @@ mod tests {
         // followed by a blank line and the separator before the
         // next block header.
         for (decl, next) in [
-            ("pub mod r_corr_w21_cf9_reset;", "// Re-aim (w24-ap-bringup-bound): this lane's END decl"),
-            ("pub mod r_w24_ap_bringup_bound;", "// LANE corr-w24-guest-tick"),
-            ("pub mod r_w24_http_complete;", "// LANE corr-w24-ap-bringup-bound"),
-            ("pub mod r_corr_w24_http_complete;", "// LANE audit-merge-27"),
-            ("pub mod r_w24_blk_persist_verify;", "// LANE w24-cpuhp-online"),
-            ("pub mod r_w24_cpuhp_online;", "// `r_rev_w24_blk_persist_verify`"),
-            ("pub mod r_corr_w24_blk_persist_verify;", "// LANE rev-w24-cpuhp-online"),
+            (
+                "pub mod r_corr_w21_cf9_reset;",
+                "// Re-aim (w24-ap-bringup-bound): this lane's END decl",
+            ),
+            (
+                "pub mod r_w24_ap_bringup_bound;",
+                "// LANE corr-w24-guest-tick",
+            ),
+            (
+                "pub mod r_w24_http_complete;",
+                "// LANE corr-w24-ap-bringup-bound",
+            ),
+            (
+                "pub mod r_corr_w24_http_complete;",
+                "// LANE audit-merge-27",
+            ),
+            (
+                "pub mod r_w24_blk_persist_verify;",
+                "// LANE w24-cpuhp-online",
+            ),
+            (
+                "pub mod r_w24_cpuhp_online;",
+                "// `r_rev_w24_blk_persist_verify`",
+            ),
+            (
+                "pub mod r_corr_w24_blk_persist_verify;",
+                "// LANE rev-w24-cpuhp-online",
+            ),
         ] {
             let needle = format!("{decl}\n\n// ===");
             assert!(

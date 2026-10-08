@@ -191,13 +191,13 @@ mod tests {
         // 0xAA55 (success) are distinct payloads on one object.
         let fleg = flat(leg);
         assert!(
-// Re-aim (u23-controlflow + successors): any `| U` wave row.
-// Re-aim (u25): U25's `| U` row may follow — U24's own row
-// Re-aim (audit-llm-1): `| audit-` family rows may follow.
-// Re-aim (a-llm-corr): `| a-` family rows may follow.
-// Re-aim (plat-wire-2-rev): the plat-wire-2 wave landed after.
-// Re-aim (audit-llm-1): the second-pass audit lane lands at END.
-// Re-aim (ai-g18): r_g18 appended after.
+            // Re-aim (u23-controlflow + successors): any `| U` wave row.
+            // Re-aim (u25): U25's `| U` row may follow — U24's own row
+            // Re-aim (audit-llm-1): `| audit-` family rows may follow.
+            // Re-aim (a-llm-corr): `| a-` family rows may follow.
+            // Re-aim (plat-wire-2-rev): the plat-wire-2 wave landed after.
+            // Re-aim (audit-llm-1): the second-pass audit lane lands at END.
+            // Re-aim (ai-g18): r_g18 appended after.
             fleg.contains("sys_signal(CPTR_P8_NOTIFICATION,0x1)"),
             "the arm badge post is gone"
         );
@@ -234,7 +234,9 @@ mod tests {
     fn u24_window_band_census() {
         let gauntlet = read_anchor(GAUNTLET);
         assert_eq!(
-            gauntlet.matches("P8_INIT_IMAGE_FRAME_BASE: u64 = 3100").count(),
+            gauntlet
+                .matches("P8_INIT_IMAGE_FRAME_BASE: u64 = 3100")
+                .count(),
             1,
             "the Phase-8 window base must be declared exactly once"
         );
@@ -251,7 +253,9 @@ mod tests {
         assert!(
             leg.contains("\"[init] demand paging: \"")
                 && leg.contains("P8_INIT_IMAGE_FRAME_BASE")
-                && leg.contains("revoke_init_image_frames(init_image_pages, P8_INIT_IMAGE_FRAME_BASE)"),
+                && leg.contains(
+                    "revoke_init_image_frames(init_image_pages, P8_INIT_IMAGE_FRAME_BASE)"
+                ),
             "the 3100 window's mint/revoke wiring is gone"
         );
         // Neighbor census — the bands abutting 3100 are unchanged:
@@ -276,8 +280,13 @@ mod tests {
         // minted+revoked inside the leg, never a declared span).
         let fl = flat(&loader);
         for cell in [
-            "base:3100", "base:3110", "base:3120", "base:3130", "base:3140",
-            "base:3150", "base:3160",
+            "base:3100",
+            "base:3110",
+            "base:3120",
+            "base:3130",
+            "base:3140",
+            "base:3150",
+            "base:3160",
         ] {
             assert!(!fl.contains(cell), "silent occupier at {cell}");
         }
@@ -295,7 +304,8 @@ mod tests {
         let gauntlet = read_anchor(GAUNTLET);
         let leg = fn_body(&gauntlet, "fn validate_demand_paging()");
         assert_eq!(
-            leg.matches("[init] --- Phase 8: Demand Paging & VM Pager ---").count(),
+            leg.matches("[init] --- Phase 8: Demand Paging & VM Pager ---")
+                .count(),
             1,
             "the Phase-8 banner must print exactly once"
         );
@@ -312,10 +322,7 @@ mod tests {
             "demand paging: unexpected fault address",
             "demand paging: received incorrect signal bits",
         ] {
-            assert!(
-                leg.contains(tok),
-                "marker family member missing: {tok}"
-            );
+            assert!(leg.contains(tok), "marker family member missing: {tok}");
         }
         let child = fn_body(&gauntlet, "fn demand_test_thread_entry()");
         for tok in [
@@ -333,7 +340,8 @@ mod tests {
         // wedge rode — `failed to retype init image frame`.
         let mint = fn_body(&gauntlet, "fn map_init_image_into_vspace(");
         assert!(
-            mint.contains("print(error_prefix);") && mint.contains("failed to retype init image frame"),
+            mint.contains("print(error_prefix);")
+                && mint.contains("failed to retype init image frame"),
             "the mint's prefixed refusal composition is gone"
         );
     }
@@ -368,10 +376,7 @@ mod tests {
             "the 0x1 arm badge (the F-IPC-1-7 race close) is gone"
         );
         let child = fn_body(&gauntlet, "fn demand_test_thread_entry()");
-        for h in child
-            .split_whitespace()
-            .filter(|w| w.contains("0x"))
-        {
+        for h in child.split_whitespace().filter(|w| w.contains("0x")) {
             assert!(
                 h.contains("0xAA55") || h.contains("0x5000_0000"),
                 "unexpected hex literal {h} in demand_test_thread_entry"
@@ -486,7 +491,8 @@ mod tests {
 // Re-aim (rev-class-1)
 // Re-aim (u36)
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 // Re-aim (u31): the eval lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| init-r1-corr |") || last.starts_with("| G23") || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| U34 |") || last.starts_with("| G23") || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| init-r1-corr |") || last.starts_with("| G23") || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| U35 |") || last.starts_with("| U36 |") || last.starts_with("| G23") || last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ || last.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ || crate::successor_admits(last.trim()) /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (merge class-rrc) */, // Re-aim (u36),
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| init-r1-corr |") || last.starts_with("| G23") || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| U34 |") || last.starts_with("| G23") || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| init-r1-corr |") || last.starts_with("| G23") || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| U35 |") || last.starts_with("| U36 |") || last.starts_with("| G23") || last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ || last.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ || crate::successor_admits(last.trim()), /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (merge class-rrc) */
+            // Re-aim (u36),
             "the last U-ledger U-row must be a `| U` wave row (found: {last})"
         );
         // U24's own row (not necessarily last — successors land after).
@@ -494,12 +500,7 @@ mod tests {
             .iter()
             .find(|r| r.starts_with("| U24"))
             .expect("the U24 row is still in the ledger");
-        for m in [
-            "u/24-p8-arm",
-            "docs/u24.md",
-            "u24.cmd.txt",
-            "demand",
-        ] {
+        for m in ["u/24-p8-arm", "docs/u24.md", "u24.cmd.txt", "demand"] {
             assert!(mine.contains(m), "U24 row missing {m}");
         }
         // END position: only a whitelisted wave-family successor row
@@ -508,14 +509,15 @@ mod tests {
         // Re-aim (ai-g18): `| plat-` (plat-wire-2) + `| g` (g18)
         // successor rows admitted — equal strength.
         let all: Vec<&str> = tracker[led..]
-// Re-aim (ai-g18): `| plat-` (plat-wire-2) + `| g` (g18)
+            // Re-aim (ai-g18): `| plat-` (plat-wire-2) + `| g` (g18)
             .lines()
-            .filter(|l| l.starts_with("| ") && !l.contains("Step |")  && !l.starts_with("|-"))
+            .filter(|l| l.starts_with("| ") && !l.contains("Step |") && !l.starts_with("|-"))
             .collect();
         let last_any = all.last().expect("ledger is empty");
         // Re-aim (audit-llm-1): `| audit-` family rows may follow.
         // Re-aim (a-llm-corr): `| a-` family rows may follow.
-        assert!( last_any.starts_with("| mm-rev-1 |") || last_any.starts_with("| a-mm-rev-corr |") || last_any.starts_with("| mm-rrc-rev-1 |") || last_any.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (mm-rrc-rev-1) */ || last_any.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (mm-rev-1) */ ||
+        assert!(
+            last_any.starts_with("| mm-rev-1 |") || last_any.starts_with("| a-mm-rev-corr |") || last_any.starts_with("| mm-rrc-rev-1 |") || last_any.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (mm-rrc-rev-1) */ || last_any.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (mm-rev-1) */ ||
             last_any.starts_with("| U") || last_any.starts_with("| G23") || last_any.starts_with("| g") || last_any.starts_with("| G23")
  || crate::successor_admits(last_any.trim()) /* Re-aim (merge shell-r3) */                || last_any.starts_with("| plat-") || last_any.starts_with("| G23")
                 || last_any.starts_with("| audit-") || last_any.starts_with("| G23")
@@ -590,7 +592,8 @@ mod tests {
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 // Re-aim (u31): the eval lane lands at END.
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 || last_any.starts_with("| U31 |") || last_any.starts_with("| G23") || last_any.starts_with("| g22-r1-corr-rev-1 |") || last_any.starts_with("| G23") || last_any.starts_with("| U32 |") || last_any.starts_with("| G23") || last_any.starts_with("| init-r1-corr |") || last_any.starts_with("| G23") || last_any.starts_with("| U31 |") || last_any.starts_with("| G23") || last_any.starts_with("| g22-r1-corr-rev-1 |") || last_any.starts_with("| G23") || last_any.starts_with("| U32 |") || last_any.starts_with("| G23") || last_any.starts_with("| U31 |") || last_any.starts_with("| G23") || last_any.starts_with("| g22-r1-corr-rev-1 |") || last_any.starts_with("| G23") || last_any.starts_with("| U34 |") || last_any.starts_with("| G23") || last_any.starts_with("| U31 |") || last_any.starts_with("| G23") || last_any.starts_with("| g22-r1-corr-rev-1 |") || last_any.starts_with("| G23") || last_any.starts_with("| U32 |") || last_any.starts_with("| G23") || last_any.starts_with("| init-r1-corr |") || last_any.starts_with("| G23") || last_any.starts_with("| U31 |") || last_any.starts_with("| G23") || last_any.starts_with("| g22-r1-corr-rev-1 |") || last_any.starts_with("| G23") || last_any.starts_with("| U32 |") || last_any.starts_with("| G23") || last_any.starts_with("| U31 |") || last_any.starts_with("| G23") || last_any.starts_with("| g22-r1-corr-rev-1 |") || last_any.starts_with("| G23") || last_any.starts_with("| U31 |") || last_any.starts_with("| G23") || last_any.starts_with("| g22-r1-corr-rev-1 |") || last_any.starts_with("| G23") || last_any.starts_with("| U32 |") || last_any.starts_with("| G23") || last_any.starts_with("| U35 |") || last_any.starts_with("| U36 |") || last_any.starts_with("| G23") || last_any.starts_with("| rev-class-1 |") || last_any.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */
                 || last_any.starts_with("| m-38-2 |") /* Re-aim (m38-2): the amendment lane row lands at END */ || last_any.starts_with("| U2 |") || last_any.starts_with("| wave-4-rev |") || last_any.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */ /* Re-aim (u36) */ || last_any.starts_with("| G25 |") /* Re-aim (g25) */
-                || last_any.starts_with("| m-38-2 |") /* Re-aim (m38-2): the amendment lane row lands at END */ || last_any.starts_with("| U2 |") || last_any.starts_with("| wave-4-rev |") || last_any.starts_with("| U37 |") || last_any.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */  || last_any.starts_with("| G27 |") /* Re-aim (g27) */ || last_any.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ || crate::successor_admits(last_any.trim()) /* Re-aim (a-class-rrc-rev-c-corr) */ /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (class-rrc-rev-1) */ /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (merge class-rrc) */, // Re-aim (g22-r1-corr-rev-1) // Re-aim (u36)
+                || last_any.starts_with("| m-38-2 |") /* Re-aim (m38-2): the amendment lane row lands at END */ || last_any.starts_with("| U2 |") || last_any.starts_with("| wave-4-rev |") || last_any.starts_with("| U37 |") || last_any.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */  || last_any.starts_with("| G27 |") /* Re-aim (g27) */ || last_any.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ || crate::successor_admits(last_any.trim()), /* Re-aim (a-class-rrc-rev-c-corr) */ /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (class-rrc-rev-1) */ /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (merge class-rrc) */
+            // Re-aim (g22-r1-corr-rev-1) // Re-aim (u36)
             "the last U-ledger row must be a wave-family row (found: {last_any})"
         );
         let side = read_anchor(SIDECAR);
@@ -627,7 +630,8 @@ mod tests {
         // Re-aim (plat-wire-2-rev): the plat-wire-2 wave landed after.
         // Re-aim (audit-llm-1): the second-pass audit lane lands at END.
         // Re-aim (ai-g18): r_g18 appended after.
-        assert!( *last_mod == "pub mod r_mm_rev1;" || *last_mod == "pub mod r_mm_rrc_rev1;" /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (a-mm-corr) */ /* Re-aim (mm-rev-1) */ ||
+        assert!(
+            *last_mod == "pub mod r_mm_rev1;" || *last_mod == "pub mod r_mm_rrc_rev1;" /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (a-mm-corr) */ /* Re-aim (mm-rev-1) */ ||
             *last_mod == "pub mod r_u24;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g24;" /* Re-aim (g24) */ /* Re-aim (merge class-rev-1) */ 
 // Re-aim (g24)
 // Re-aim (merge class-rev-1)
@@ -843,10 +847,10 @@ mod tests {
                 || *last_mod == "pub mod r_mm_audit1;" || *last_mod == "pub mod r_mm_corr1;" || *last_mod == "pub mod r_class_audit1;" || *last_mod == "pub mod r_class_rev1;" /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */ || *last_mod == "pub mod r_mm_corr1;" /* Re-aim (a-mm-corr) */
                 ||  *last_mod == "pub mod r_u5;" /* Re-aim (a-mm-corr) */ /* Re-aim (u5) */ || *last_mod == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || *last_mod == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || *last_mod == "pub mod r_u4;" || *last_mod == "pub mod r_wave4_rev;" ||  *last_mod == "pub mod r_wave4_corr;" /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */ || *last_mod == "pub mod r_g25;" /* Re-aim (g25) */
                  || *last_mod == "pub mod r_u5;" /* Re-aim (a-mm-corr) */ /* Re-aim (u5) */ || *last_mod == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || *last_mod == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || *last_mod == "pub mod r_u4;" || *last_mod == "pub mod r_wave4_rev;" || *last_mod == "pub mod r_u37;" || *last_mod == "pub mod r_u38;" || *last_mod == "pub mod r_u5;" /* Re-aim (a-mm-corr) */ /* Re-aim (u5) */ || *last_mod == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || *last_mod == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || *last_mod == "pub mod r_u4;" || *last_mod == "pub mod r_wave4_rev;" || *last_mod == "pub mod r_u37;" || *last_mod == "pub mod r_g26;" || *last_mod == "pub mod r_g27;" /* Re-aim (merge g27) */ /* Re-aim (g26) */ /* Re-aim (g26) */ /* Re-aim (u38) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */ || *last_mod == "pub mod r_g27;" /* Re-aim (g27) */ 
-                 || *last_mod == "pub mod r_u39;" /* Re-aim (u39) */ || *last_mod == "pub mod r_wave5_rev;" /* Re-aim (wave5-rev) */ || *last_mod == "pub mod r_vfscore_corr;" /* Re-aim (a-vfscore-corr) */ || crate::successor_admits(last_mod.trim()) /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */ /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (class-rrc-rev-1) */ /* Re-aim (merge class-rrc) */ || *last_mod == "pub mod r_vfscore_rev1;" || *last_mod == "pub mod r_g27;" /* Re-aim (g27) */ ,
+                 || *last_mod == "pub mod r_u39;" /* Re-aim (u39) */ || *last_mod == "pub mod r_wave5_rev;" /* Re-aim (wave5-rev) */ || *last_mod == "pub mod r_vfscore_corr;" /* Re-aim (a-vfscore-corr) */ || crate::successor_admits(last_mod.trim()) /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */ /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (class-rrc-rev-1) */ /* Re-aim (merge class-rrc) */ || *last_mod == "pub mod r_vfscore_rev1;" || *last_mod == "pub mod r_g27;", /* Re-aim (g27) */
             // Re-aim (u32): the posparams lane lands at END.
-            "the last mod must be r_u24's or a successor's (found: {last_mod})");
-
+            "the last mod must be r_u24's or a successor's (found: {last_mod})"
+        );
     }
 }
 // Re-aim (init-r1-corr)

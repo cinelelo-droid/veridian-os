@@ -72,12 +72,14 @@ mod tests {
     fn revoke_call_sites_exact() {
         let s = read_anchor(SRV);
         assert_eq!(
-            s.matches("registry_srv_revoke_deposits(out_ptr, 0)").count(),
+            s.matches("registry_srv_revoke_deposits(out_ptr, 0)")
+                .count(),
             3,
             "full-window revoke sites drifted (refuse + lookup + default)"
         );
         assert_eq!(
-            s.matches("registry_srv_revoke_deposits(out_ptr, 1)").count(),
+            s.matches("registry_srv_revoke_deposits(out_ptr, 1)")
+                .count(),
             1,
             "accept-path surplus revoke drifted"
         );
@@ -162,7 +164,9 @@ mod tests {
         );
         // LOOKUP's sweep trails both reply sends.
         let lookup_at = s.find("} else if cmd == REGISTRY_CMD_LOOKUP").unwrap();
-        let default_at = s.find("} else {\n            // F-DOOR-3: default arm").unwrap();
+        let default_at = s
+            .find("} else {\n            // F-DOOR-3: default arm")
+            .unwrap();
         let lk = &s[lookup_at..default_at];
         let send_at = lk
             .rfind("registry_srv_send_raw(reply_ep")
@@ -230,8 +234,7 @@ mod tests {
             .find(|l| l.trim_start().starts_with("pub mod "))
             .expect("no pub mod in lib.rs");
         assert!(
-            last_mod.trim() == "pub mod r_door1_corr;"
-                || crate::successor_admits(last_mod.trim()),
+            last_mod.trim() == "pub mod r_door1_corr;" || crate::successor_admits(last_mod.trim()),
             "r_door1_corr must be the lib.rs END decl"
         );
         for needle in ["\"r_door1_corr\"", "\"| door1-corr |\""] {

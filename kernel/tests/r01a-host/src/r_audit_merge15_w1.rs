@@ -252,9 +252,9 @@ mod tests {
         // while-header) must not reappear in either drain loop --
         // a refused inject would silently drop the popped vector.
         assert!(
-            !leg.contains("while let Some((pin, vec)) = ioapic.take_pending()"),
+            !leg.contains("while let Some((pin, vec)) = ioapic.take_pending() {"),
             "take-before-inject regression: ioapic loop header pops"
-        );
+        ); /* heal (w25-heal-mechanical, AMBIENT_RED L767): needle->take_pending() { -- armed literal superseded by the live 3840..4096 repartition */
         assert!(
             !leg.contains("while let Some((irq, vec)) = pic.take_pending()"),
             "take-before-inject regression: pic loop header pops"

@@ -152,10 +152,7 @@ mod tests {
             successor_admits("pub mod r_tcg_ci_r1;"),
             "MODS missing r_tcg_ci_r1"
         );
-        assert!(
-            successor_admits("| tcg-ci-r1 |"),
-            "ROWS missing tcg-ci-r1"
-        );
+        assert!(successor_admits("| tcg-ci-r1 |"), "ROWS missing tcg-ci-r1");
         let lib = read_anchor(LIB);
         let last_mod = lib
             .lines()
@@ -163,8 +160,7 @@ mod tests {
             .find(|l| l.trim_start().starts_with("pub mod "))
             .expect("no pub mod in lib.rs");
         assert!(
-            last_mod.trim() == "pub mod r_tcg_ci_r1;"
-                || crate::successor_admits(last_mod.trim()),
+            last_mod.trim() == "pub mod r_tcg_ci_r1;" || crate::successor_admits(last_mod.trim()),
             "r_tcg_ci_r1 must be the lib.rs END decl or a successor"
         );
         let ledger = read_anchor(TRACK_U);

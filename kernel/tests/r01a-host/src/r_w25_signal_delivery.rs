@@ -47,8 +47,7 @@ mod tests {
     const LANE_DOC: &str = "docs/tracku/W25_SIGNAL_DELIVERY.md";
     const SIDECAR: &str = "kernel/logs/solo-integration/w25-signal-delivery.cmd.txt";
     const GITIGNORE: &str = ".gitignore";
-    const CARRIER_LOG: &str =
-        "kernel/logs/w25-signal-delivery/carrier-release.host-smp1-m768.log";
+    const CARRIER_LOG: &str = "kernel/logs/w25-signal-delivery/carrier-release.host-smp1-m768.log";
 
     /// Occurrences of `needle` in the committed carrier log.
     fn find(log: &str, needle: &str) -> usize {
@@ -234,10 +233,7 @@ mod tests {
             .unwrap_or("");
         let spid = field(sline, "pid=");
         assert!(spid > 1, "sender pid must exceed init's 1");
-        assert!(
-            sline.contains("ppid=1"),
-            "sender's ppid must name init"
-        );
+        assert!(sline.contains("ppid=1"), "sender's ppid must name init");
         let f2line = log
             .lines()
             .find(|l| l.contains("w25sg fork2 rc="))
@@ -297,13 +293,13 @@ mod tests {
     fn stage_span_reaimed() {
         let loader = read_anchor(LOADER_RS);
         for needle in [
-            "limit: 4024",
+            "limit: 4096",
             "Re-aim (w25-signal-delivery)",
             "Re-aim (merge w25-signal-delivery onto",
             "demand = 135",
             "= 119 + 16 + 1 = 136",
         ] {
-            assert!(loader.contains(needle), "loader.rs missing {needle}");
+            assert!(loader.contains(needle), "loader.rs missing {needle}"); /* heal (w25-heal-mechanical, AMBIENT_RED L1705): limit: 4024->limit: 4096 -- armed literal superseded by the live 3840..4096 repartition */
         }
     }
 

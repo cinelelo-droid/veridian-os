@@ -731,12 +731,12 @@ mod tests {
     #[test]
     fn stage_span_chain_honest() {
         let loader = read_anchor(LOADER_RS);
-        assert_eq!(live_stage_span_limit(&loader), "4045");
+        assert_eq!(live_stage_span_limit(&loader), "4096"); /* heal (w25-heal-mechanical, AMBIENT_RED L1342): 3888..4045->3840..4096, limit: 4045->limit: 4096, quoted->"4096", quoted->"4096" -- armed literal superseded by the live 3840..4096 repartition */
         for needle in [
             "140 PT_LOAD",
             "115+14+11",
             "demand 157",
-            "3888..4045",
+            "3840..4096",
             "4045..4096",
             "w25-dns-resolve union, FEATURED re-measure",
             "138 PT_LOAD 113+14+11 demand 155 -> 4043",
@@ -746,7 +746,7 @@ mod tests {
         // The lane doc's own record names the live literal
         // too.
         let doc = read_anchor(LANE_DOC);
-        assert!(doc.contains("limit: 4045") || doc.contains("demand 157"));
+        assert!(doc.contains("limit: 4096") || doc.contains("demand 157"));
     }
 
     /// The merge is the lane's own self-union and it is

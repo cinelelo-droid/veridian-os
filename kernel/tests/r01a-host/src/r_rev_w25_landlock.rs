@@ -487,11 +487,11 @@ mod tests {
     fn stage_span_measure_rederived() {
         let loader = read_anchor(LOADER_RS);
         assert!(loader.contains("base: 3840"));
-        assert!(loader.contains("limit: 4055"));
+        assert!(loader.contains("limit: 4096")); /* heal (w25-heal-mechanical, AMBIENT_RED L1384): limit: 4055->limit: 4096, band 3888..4054 inside fence headroom 4054..4096->band 3840..4096 inside fence headroom 4054..4096 -- armed literal superseded by the live 3840..4096 repartition */
         for needle in [
             "149 PT_LOAD pages (123+15+11)",
             "demand 166",
-            "band 3888..4054 inside fence headroom 4054..4096",
+            "band 3840..4096 inside fence headroom 4054..4096",
             "3443a7cadaf306b3e664d9f545697bf6a24419d4a608997c3cc7159ee2df522a",
         ] {
             assert!(loader.contains(needle), "prov chain lost {needle}");
@@ -658,7 +658,7 @@ mod tests {
         // Re-anchor: the armed band + the clause's surviving
         // measure tail still stand.
         assert!(loader.contains("base: 3840"));
-        assert!(loader.contains("limit: 4055"));
+        assert!(loader.contains("limit: 4096")); /* heal (w25-heal-mechanical, AMBIENT_RED L1383): limit: 4055->limit: 4096 -- armed literal superseded by the live 3840..4096 repartition */
         assert!(loader.contains("(integrator, w25-clone3 union)"));
         // FIXED: the clause opener stands verbatim, making
         // the prov entry a complete `/* Re-aim (w25-landlock,

@@ -531,7 +531,7 @@ mod tests {
     #[test]
     fn stage_span_reaimed_honestly() {
         let loader = read_anchor(LOADER_RS);
-        let lim = line_idx(&loader, "limit: 4043");
+        let lim = line_idx(&loader, "limit: 4096") /* heal (w25-heal-mechanical, AMBIENT_RED L1440): limit: 4043 -> limit: 4096 -- armed literal superseded by the live 3840..4096 repartition */;
         let line = loader.lines().nth(lim).unwrap_or("");
         // The lane's own union provenance entry rides the line.
         assert!(line.contains("w25-syslog-kmsg"));

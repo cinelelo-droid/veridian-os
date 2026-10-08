@@ -78,10 +78,20 @@ fn flat(src: &str) -> String {
 fn popped_recv() -> Model {
     let mut m = Model::new();
     /* Re-aim (ipc-fase5): waits are born armed only when the attempt
-       carries a deadline — Some(1) arms, Tick brings now to the
-       instant where TimerFire is enabled. */
-    m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv, deadline: Some(1) });
-    m.step(Action::Attempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Send, deadline: None });
+    carries a deadline — Some(1) arms, Tick brings now to the
+    instant where TimerFire is enabled. */
+    m.step(Action::Attempt {
+        t: 0,
+        obj: Obj::Endpoint(0),
+        dir: Dir::Recv,
+        deadline: Some(1),
+    });
+    m.step(Action::Attempt {
+        t: 1,
+        obj: Obj::Endpoint(0),
+        dir: Dir::Send,
+        deadline: None,
+    });
     assert_eq!(m.wait(0).unwrap().state, WaitState::Popped);
     assert_eq!(m.threads[1].in_flight, Some(0));
     m
@@ -91,11 +101,21 @@ fn popped_recv() -> Model {
 /// (pop → revalidate → deposit → commit spawns the reply wait w1).
 fn committed_call() -> Model {
     let mut m = Model::new();
-    m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv, deadline: None });
+    m.step(Action::Attempt {
+        t: 0,
+        obj: Obj::Endpoint(0),
+        dir: Dir::Recv,
+        deadline: None,
+    });
     /* Re-aim (ipc-fase5): the spawned reply wait inherits the call's
-       instant via call_deadline — the Call carries Some(1) so the
-       wait is born armed as the pin intends. */
-    m.step(Action::Attempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Call, deadline: Some(1) });
+    instant via call_deadline — the Call carries Some(1) so the
+    wait is born armed as the pin intends. */
+    m.step(Action::Attempt {
+        t: 1,
+        obj: Obj::Endpoint(0),
+        dir: Dir::Call,
+        deadline: Some(1),
+    });
     m.step(Action::Revalidate { wait: 0 });
     m.step(Action::Deposit { wait: 0 });
     m.step(Action::Commit { wait: 0 });
@@ -120,7 +140,9 @@ fn corr_f1_mark_in_commit_window_fails_the_recheck() {
     assert_eq!(m.wait(0).unwrap().state, WaitState::Detached);
     assert!(m.threads[1].in_flight.is_none());
     assert!(
-        m.log.iter().any(|e| matches!(e, Event::RevalidateFail { wait } if *wait == 0)),
+        m.log
+            .iter()
+            .any(|e| matches!(e, Event::RevalidateFail { wait } if *wait == 0)),
         "the mark reaches the recheck — RevalidateFail is logged"
     );
     m.step(Action::Consume { wait: 0 });
@@ -144,7 +166,9 @@ fn corr_f1_consume_mid_window_releases_the_peers_hold() {
         "the peer's hold is torn down — no stuck in_flight"
     );
     assert!(
-        m.log.iter().any(|e| matches!(e, Event::RevalidateFail { wait } if *wait == 0)),
+        m.log
+            .iter()
+            .any(|e| matches!(e, Event::RevalidateFail { wait } if *wait == 0)),
         "the peeled race is recorded"
     );
     assert!(
@@ -193,9 +217,19 @@ fn corr_f2_spawned_reply_wait_arms_and_lapses() {
 fn corr_f2_morphed_reply_wait_arms_and_lapses() {
     let mut m = Model::new();
     /* Re-aim (ipc-fase5): the morphed reply wait keeps the call's
-       instant — Some(1) arms it; Tick reaches the instant. */
-    m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Call, deadline: Some(1) });
-    m.step(Action::Attempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Recv, deadline: None });
+    instant — Some(1) arms it; Tick reaches the instant. */
+    m.step(Action::Attempt {
+        t: 0,
+        obj: Obj::Endpoint(0),
+        dir: Dir::Call,
+        deadline: Some(1),
+    });
+    m.step(Action::Attempt {
+        t: 1,
+        obj: Obj::Endpoint(0),
+        dir: Dir::Recv,
+        deadline: None,
+    });
     m.step(Action::Revalidate { wait: 0 });
     m.step(Action::Deposit { wait: 0 });
     m.step(Action::Commit { wait: 0 });
@@ -208,7 +242,10 @@ fn corr_f2_morphed_reply_wait_arms_and_lapses() {
     // wait instead of leaving it bound forever.
     assert!(m.is_enabled(&Action::ReplyDeliver { wait: 0 }));
     m.step(Action::ReplyDeliver { wait: 0 });
-    assert_eq!(m.threads[1].reply_owed, None, "the receiver's reply debt clears");
+    assert_eq!(
+        m.threads[1].reply_owed, None,
+        "the receiver's reply debt clears"
+    );
     m.step(Action::Consume { wait: 0 });
     assert_eq!(m.wait(0).unwrap().state, WaitState::TimedOut);
 }
@@ -222,9 +259,9 @@ fn corr_f2_suspended_reply_waiter_cancels() {
     let mut m = committed_call();
     m.step(Action::Suspend { t: 1 });
     /* Re-aim (merge-corr-ipc-fase3): F-IPC3-REV-1 — a reply wait is a
-       committed install; suspend exempts it from the cancel mark and
-       the reply deliver's recheck tears the pairing into the typed
-       reply-loss wake instead. */
+    committed install; suspend exempts it from the cancel mark and
+    the reply deliver's recheck tears the pairing into the typed
+    reply-loss wake instead. */
     assert!(m.threads[1].flag_cancelled.is_none());
     // The reply deliver's recheck fails on the suspended owner.
     m.step(Action::ReplyDeliver { wait: 1 });
@@ -241,14 +278,29 @@ fn corr_f2_suspended_reply_waiter_cancels() {
 #[test]
 fn corr_f3_marked_waiter_pops_once_and_refuses() {
     let mut m = Model::new();
-    m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv, deadline: None });
+    m.step(Action::Attempt {
+        t: 0,
+        obj: Obj::Endpoint(0),
+        dir: Dir::Recv,
+        deadline: None,
+    });
     m.step(Action::TimerFire { wait: 0 });
-    m.step(Action::Attempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Send, deadline: None });
+    m.step(Action::Attempt {
+        t: 1,
+        obj: Obj::Endpoint(0),
+        dir: Dir::Send,
+        deadline: None,
+    });
     assert_eq!(m.wait(0).unwrap().state, WaitState::Popped);
     m.step(Action::Revalidate { wait: 0 });
     assert_eq!(m.wait(0).unwrap().state, WaitState::Detached);
     m.step(Action::Consume { wait: 0 });
-    m.step(Action::Attempt { t: 2, obj: Obj::Endpoint(0), dir: Dir::Send, deadline: None });
+    m.step(Action::Attempt {
+        t: 2,
+        obj: Obj::Endpoint(0),
+        dir: Dir::Send,
+        deadline: None,
+    });
     assert_eq!(m.waits.len(), 2, "the second send binds — no live recv");
 }
 
@@ -258,9 +310,19 @@ fn corr_f3_marked_waiter_pops_once_and_refuses() {
 #[test]
 fn corr_f3_suspended_waiter_pops_and_refuses() {
     let mut m = Model::new();
-    m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv, deadline: None });
+    m.step(Action::Attempt {
+        t: 0,
+        obj: Obj::Endpoint(0),
+        dir: Dir::Recv,
+        deadline: None,
+    });
     m.step(Action::Suspend { t: 0 });
-    m.step(Action::Attempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Send, deadline: None });
+    m.step(Action::Attempt {
+        t: 1,
+        obj: Obj::Endpoint(0),
+        dir: Dir::Send,
+        deadline: None,
+    });
     assert_eq!(m.wait(0).unwrap().state, WaitState::Popped);
     m.step(Action::Revalidate { wait: 0 });
     assert_eq!(m.wait(0).unwrap().state, WaitState::Detached);
@@ -277,8 +339,18 @@ fn corr_f3_suspended_waiter_pops_and_refuses() {
 #[test]
 fn corr_f4_error_wake_resolves_erred() {
     let mut m = Model::new();
-    m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Send, deadline: None });
-    m.step(Action::Attempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Recv, deadline: None });
+    m.step(Action::Attempt {
+        t: 0,
+        obj: Obj::Endpoint(0),
+        dir: Dir::Send,
+        deadline: None,
+    });
+    m.step(Action::Attempt {
+        t: 1,
+        obj: Obj::Endpoint(0),
+        dir: Dir::Recv,
+        deadline: None,
+    });
     m.step(Action::Revalidate { wait: 0 });
     m.step(Action::AbortDeposit { wait: 0 });
     let th = &m.threads[0];
@@ -300,8 +372,12 @@ fn corr_f4_error_wake_resolves_erred() {
 fn corr_defect_pins_flip_green() {
     let rev = read_anchor(REV_PINS);
     for name in [
-        "defect_m_ipc0_rev1", "defect_m_ipc0_rev2", "defect_m_ipc0_rev3",
-        "defect_n_ipc0_rev4", "defect_n_ipc0_rev5", "defect_n_ipc0_rev6",
+        "defect_m_ipc0_rev1",
+        "defect_m_ipc0_rev2",
+        "defect_m_ipc0_rev3",
+        "defect_n_ipc0_rev4",
+        "defect_n_ipc0_rev5",
+        "defect_n_ipc0_rev6",
         "defect_n_ipc0_rev7",
     ] {
         assert!(rev.contains(name), "review pins file missing {name}");
@@ -322,8 +398,8 @@ fn corr_defect_pins_flip_green() {
     );
     // F-2: spawned reply waits born armed; committed exempt via reply.
     /* Re-aim (ipc-fase5): armed is computed from the carried instant —
-       `deadline.is_some() && !lapsed` at both the bind and the
-       reply-spawn legs. */
+    `deadline.is_some() && !lapsed` at both the bind and the
+    reply-spawn legs. */
     assert!(
         model.contains("armed: deadline.is_some() && !lapsed"),
         "reply waits carry a deadline"
@@ -333,10 +409,14 @@ fn corr_defect_pins_flip_green() {
         "the commit consult exempts the reply phase"
     );
     // F-3: dead_link consults gen/occupied/bound only — no wake marks.
-    let dl = &model[
-        model.find("fn dead_link(").unwrap()..model.find("fn dead_link(").unwrap() + 700
-    ];
-    for absent in ["marked_timeout", "flag_cancelled", "Suspended", "flag_timeout"] {
+    let dl =
+        &model[model.find("fn dead_link(").unwrap()..model.find("fn dead_link(").unwrap() + 700];
+    for absent in [
+        "marked_timeout",
+        "flag_cancelled",
+        "Suspended",
+        "flag_timeout",
+    ] {
         assert!(!dl.contains(absent), "dead_link still consults {absent}");
     }
     assert!(dl.contains("t.bound_wait != Some(id)"));
@@ -345,8 +425,8 @@ fn corr_defect_pins_flip_green() {
     assert!(!model.contains("p.seq == u64::MAX") && !model.contains("MAX_WAITS || true)"));
     let explore = flat(&read_anchor(EXPLORE_RS));
     /* Re-aim (ipc-fase5): the explorer now legitimately carries
-       `u64::MAX` — the far-future deadline domain variant — so the
-       assertion narrows to the stale-seq arm's own shape. */
+    `u64::MAX` — the far-future deadline domain variant — so the
+    assertion narrows to the stale-seq arm's own shape. */
     assert!(
         !explore.contains("seq == u64::MAX"),
         "explorer's stale-seq arm gone"
@@ -363,8 +443,13 @@ fn review_addendum_records_closure() {
     for needle in [
         "Corrective",
         "corr-ipc-fase0",
-        "F-IPC0-REV-1", "F-IPC0-REV-2", "F-IPC0-REV-3", "F-IPC0-REV-4",
-        "F-IPC0-REV-5", "F-IPC0-REV-6", "F-IPC0-REV-7",
+        "F-IPC0-REV-1",
+        "F-IPC0-REV-2",
+        "F-IPC0-REV-3",
+        "F-IPC0-REV-4",
+        "F-IPC0-REV-5",
+        "F-IPC0-REV-6",
+        "F-IPC0-REV-7",
         "Closed",
     ] {
         assert!(doc.contains(needle), "review addendum missing {needle}");
@@ -412,8 +497,14 @@ fn evidence_and_bookkeeping() {
         );
     }
     let lib = read_anchor(LIB);
-    assert!(lib.contains("\"r_corr_ipc_fase0\""), "MODS missing the corr pin mod");
-    assert!(lib.contains("\"| corr-ipc-fase0 |\""), "ROWS missing the corr ledger admit");
+    assert!(
+        lib.contains("\"r_corr_ipc_fase0\""),
+        "MODS missing the corr pin mod"
+    );
+    assert!(
+        lib.contains("\"| corr-ipc-fase0 |\""),
+        "ROWS missing the corr ledger admit"
+    );
     let last_mod = lib
         .lines()
         .filter(|line| line.trim_start().starts_with("pub mod "))
@@ -426,7 +517,10 @@ fn evidence_and_bookkeeping() {
     // Zero production bytes: R0_14's `**total**` cell still matches the
     // live kernel/src census — the lane's whole diff is model+harness+doc.
     let r0 = read_anchor(R0_14);
-    let total_row = r0.lines().find(|l| l.contains("**total**")).expect("total row");
+    let total_row = r0
+        .lines()
+        .find(|l| l.contains("**total**"))
+        .expect("total row");
     let loc = total_row
         .split('|')
         .nth(3)
@@ -436,13 +530,22 @@ fn evidence_and_bookkeeping() {
         .replace('*', "")
         .parse::<u64>()
         .expect("loc parse");
-    assert_eq!(loc, kernel_src_loc(), "kernel/src drifted — this lane is model-only");
+    assert_eq!(
+        loc,
+        kernel_src_loc(),
+        "kernel/src drifted — this lane is model-only"
+    );
     let doc = read_anchor(LANE_DOC);
     for needle in ["F-IPC0-REV-1", "F-IPC0-REV-7", "REVISE"] {
         assert!(doc.contains(needle), "lane doc missing {needle}");
     }
     let sidecar = read_anchor(SIDECAR);
-    for needle in ["BASE:", "BRANCH: corr/ipc-fase0", "VERDICT: CLOSED", "GATES:"] {
+    for needle in [
+        "BASE:",
+        "BRANCH: corr/ipc-fase0",
+        "VERDICT: CLOSED",
+        "GATES:",
+    ] {
         assert!(sidecar.contains(needle), "sidecar missing {needle}");
     }
     // F-IPC0-REV-5's doc cell re-aim is pinned at source.

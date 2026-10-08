@@ -66,7 +66,9 @@ mod tests {
             "stale-committed re-drive arm gone"
         );
         assert!(
-            tail.contains("Some(entry) if entry.tcb.dying && entry.tcb.state == ThreadState::Inactive"),
+            tail.contains(
+                "Some(entry) if entry.tcb.dying && entry.tcb.state == ThreadState::Inactive"
+            ),
             "dying+Inactive reap arm gone"
         );
         assert!(tail.contains("_ => None"), "conservative skip arm gone");
@@ -233,7 +235,12 @@ mod tests {
     #[test]
     fn deliverables_present() {
         let doc = read_anchor(DOC);
-        for k in ["R-CLASS3-R1-1", "R-CLASS3-R1-2", "None if *committed => Some(None)", "pending_exit_committed_for"] {
+        for k in [
+            "R-CLASS3-R1-1",
+            "R-CLASS3-R1-2",
+            "None if *committed => Some(None)",
+            "pending_exit_committed_for",
+        ] {
             assert!(doc.contains(k), "corrective doc missing {k}");
         }
         let t = read_anchor(TRACK_U);
@@ -249,7 +256,6 @@ mod tests {
             // presence is the invariant, last-ness belongs to the newest row.
             t.contains("| class3-r2-corr |"),
             "class3-r2-corr ledger row missing"
-
         );
         let side = read_anchor(SIDECAR);
         for k in ["TIMESTAMP:", "BASE:", "BRANCH:", "VERDICT:", "GATES:"] {
@@ -266,10 +272,13 @@ mod tests {
             1,
             "r_class3_r2_corr declared != 1 time"
         );
-        let last_mod = lib.lines().filter(|l| l.starts_with("pub mod ")).last().unwrap();
+        let last_mod = lib
+            .lines()
+            .filter(|l| l.starts_with("pub mod "))
+            .last()
+            .unwrap();
         assert!(
             last_mod == "pub mod r_class3_r2_corr;" || crate::successor_admits(last_mod),
-
             "r_class3_r2_corr is not the END decl"
         );
     }

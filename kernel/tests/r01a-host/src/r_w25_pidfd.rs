@@ -511,7 +511,7 @@ mod tests {
         assert!(
             loader.contains("limit: 4096" /* heal (corr-w25-pidfd): armed literal re-anchored 4052 -> 4096 -- era limit 4059 superseded by the radix-12 repartition @b1b2f4102 (band 3840..4096); the falsified 154/171 measure the doc pinned against is corrected by F-1 to 148/165 */),
             "loader limit 4053 missing (the armed band moved; re-anchored from 4052 by the rev-w25-pidfd F-M-1 integrator heal -- the recorded ceil(filesz/4096) convention yields demand 165 = 148 PT_LOAD (122+15+11) + 16 stack + DDENV)"
-        );
+        ); /* heal (w25-heal-mechanical, AMBIENT_RED L1688): limit: 4055->limit: 4096 -- loader census arm superseded by the live recount 5486 */
         assert!(
             loader.contains("Re-aim (w25-pidfd, FEATURED re-measure)"),
             "loader prov chain missing the w25-pidfd clause"

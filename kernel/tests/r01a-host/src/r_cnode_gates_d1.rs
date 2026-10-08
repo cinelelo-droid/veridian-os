@@ -108,7 +108,10 @@ mod tests {
             "ensure_tcb_target_isolation(caller_root, target_root, &tcb_cap)",
             "rules.target_tid != cap_tid",
         ] {
-            assert!(pi.contains(needle), "POLICY_INJECT lost d-CG-1 gate `{needle}`");
+            assert!(
+                pi.contains(needle),
+                "POLICY_INJECT lost d-CG-1 gate `{needle}`"
+            );
         }
         assert!(
             !pi.contains("thread_idx_by_tid"),
@@ -127,7 +130,10 @@ mod tests {
             "target_tid does not match the Tcb cap binding",
             "CapType::Policy",
         ] {
-            assert!(tm.contains(needle), "TCB_MIGRATE lost d-CG-1 gate `{needle}`");
+            assert!(
+                tm.contains(needle),
+                "TCB_MIGRATE lost d-CG-1 gate `{needle}`"
+            );
         }
         assert!(
             !tm.contains("thread_idx_by_tid"),
@@ -220,7 +226,10 @@ mod tests {
             "tcb_migrate(BOOTCHECK_WORKER_TWIN_TCB_SLOT,thread_id(),3)",
             "tcb_migrate(BOOTCHECK_WORKER_TWIN_TCB_SLOT,thread_id(),0)",
         ] {
-            assert!(g.contains(needle), "gauntlet self-migration missing `{needle}`");
+            assert!(
+                g.contains(needle),
+                "gauntlet self-migration missing `{needle}`"
+            );
         }
         // ai_daemon targets the rx twin through its bound cap.
         for needle in [
@@ -261,7 +270,10 @@ mod tests {
         for needle in ["TIMESTAMP:", "BASE:", "BRANCH:", "VERDICT:", "GATES:"] {
             assert!(s.contains(needle), "sidecar missing `{needle}`");
         }
-        assert!(successor_admits("pub mod r_cnode_gates_d1;"), "MODS missing");
+        assert!(
+            successor_admits("pub mod r_cnode_gates_d1;"),
+            "MODS missing"
+        );
         assert!(successor_admits("| cnode-gates-d1 |"), "ROWS missing");
     }
 }

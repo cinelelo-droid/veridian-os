@@ -123,7 +123,9 @@ mod tests {
     #[test]
     fn scope_decode_bounds() {
         let reg = read_anchor(REGISTRY);
-        let badge_gate = reg.find("if out.badge != 0").expect("REGISTER badge gate missing");
+        let badge_gate = reg
+            .find("if out.badge != 0")
+            .expect("REGISTER badge gate missing");
         let scope = reg
             .find("msg.info.length >= 6 && msg.words[5] != 0")
             .expect("scope decode missing");
@@ -174,7 +176,9 @@ mod tests {
             assert!(s.contains(needle), "sentinel needle missing: {needle}");
         }
         let poison = s.find("recv_out.sender_tid = u64::MAX;").unwrap();
-        let recv = s.find("ipc_receive(CHILD_CSPACE_SELF_ENDPOINT_SLOT").unwrap();
+        let recv = s
+            .find("ipc_receive(CHILD_CSPACE_SELF_ENDPOINT_SLOT")
+            .unwrap();
         let check = s.find("if recv_out.sender_tid == u64::MAX").unwrap();
         let shape = s.find("let shape_ok").unwrap();
         assert!(
@@ -188,7 +192,10 @@ mod tests {
             "SYS_ERR_IPC_CANCELLED",
             "SYS_ERR_IPC_COPYOUT",
         ] {
-            assert!(k.contains(needle), "SYS_RECV non-delivery arm gone: {needle}");
+            assert!(
+                k.contains(needle),
+                "SYS_RECV non-delivery arm gone: {needle}"
+            );
         }
     }
 
@@ -215,9 +222,13 @@ mod tests {
         );
         // The refusal leg (the only other revoke site) stays inside the
         // loop, before the break that reaches the accept tail.
-        let refuse_revoke = s.find("cnode_revoke(recv_out.cap_slots[i as usize])").unwrap();
+        let refuse_revoke = s
+            .find("cnode_revoke(recv_out.cap_slots[i as usize])")
+            .unwrap();
         let brk = refuse_revoke
-            + s[refuse_revoke..].find("break;").expect("accept break missing");
+            + s[refuse_revoke..]
+                .find("break;")
+                .expect("accept break missing");
         assert!(refuse_revoke < brk, "refusal sweep moved past the loop");
         let sp = read_anchor(SPACE);
         assert!(
@@ -246,7 +257,14 @@ mod tests {
             6,
             "domain-service census drifted — a new badge-0 registry cap holder"
         );
-        for name in ["\"blk\"", "\"assistant\"", "\"vfs\"", "\"console\"", "\"tmpfs\"", "\"shell\""] {
+        for name in [
+            "\"blk\"",
+            "\"assistant\"",
+            "\"vfs\"",
+            "\"console\"",
+            "\"tmpfs\"",
+            "\"shell\"",
+        ] {
             assert!(l.contains(name), "service spec missing: {name}");
         }
         // Exactly two DOMAIN_SERVICE_REGISTRY_SLOT mint sites: the
@@ -326,8 +344,7 @@ mod tests {
             .find(|l| l.trim_start().starts_with("pub mod "))
             .expect("no pub mod in lib.rs");
         assert!(
-            last_mod.trim() == "pub mod r_door2_r1_rev1;"
-                || successor_admits(last_mod.trim()),
+            last_mod.trim() == "pub mod r_door2_r1_rev1;" || successor_admits(last_mod.trim()),
             "r_door2_r1_rev1 must be the lib.rs END decl"
         );
         for needle in ["\"r_door2_r1_rev1\"", "\"| door2-r1-rev-1 |\""] {

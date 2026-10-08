@@ -252,7 +252,8 @@ mod tests {
         ] {
             let pin = read_anchor(f);
             assert_eq!(
-                pin.matches("Re-aim (integrator, ext-cfgspace union)").count(),
+                pin.matches("Re-aim (integrator, ext-cfgspace union)")
+                    .count(),
                 count,
                 "{f} re-aim tag count drifted"
             );

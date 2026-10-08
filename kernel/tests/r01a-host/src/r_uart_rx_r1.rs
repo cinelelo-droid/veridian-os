@@ -56,7 +56,11 @@ mod tests {
             gauntlet.contains("const CON_PUSH_TRIES: u64 = 64;"),
             "CON_PUSH_TRIES bound missing"
         );
-        let sim = body(&gauntlet, "fn con_simulate_type(", "fn retype_phase6_frame(");
+        let sim = body(
+            &gauntlet,
+            "fn con_simulate_type(",
+            "fn retype_phase6_frame(",
+        );
         assert!(
             sim.contains("fn con_simulate_type(con_notif: u64, s: &str) -> bool {"),
             "con_simulate_type must return bool so callers can fail on lapse"
@@ -79,7 +83,9 @@ mod tests {
             "fn role_thread_entry()",
         );
         assert_eq!(
-            console.matches("if !con_simulate_type(CPTR_CON_NOTIF").count(),
+            console
+                .matches("if !con_simulate_type(CPTR_CON_NOTIF")
+                .count(),
             2,
             "both con_simulate_type call sites must check the bool (con_fail on lapse)"
         );
@@ -103,7 +109,8 @@ mod tests {
             .expect("pre-interaction ambient demote missing");
         // The demote is failure-checked (con_fail), not a silent `let _`.
         assert!(
-            console[demote..].contains("con_fail!(\"[init] ambient demote before console interaction failed"),
+            console[demote..]
+                .contains("con_fail!(\"[init] ambient demote before console interaction failed"),
             "console demote failure must con_fail, not swallow"
         );
         // Ordering: after the shell TCB start, before the first settle,
@@ -155,7 +162,10 @@ mod tests {
             let mut i = 0usize;
             while let Some(off) = b[i..].find("for _ in 0..") {
                 let mut j = i + off;
-                j += b[j..].find('{').map(|k| k + 1).expect("settle loop unterminated");
+                j += b[j..]
+                    .find('{')
+                    .map(|k| k + 1)
+                    .expect("settle loop unterminated");
                 while j < b.len() && b.as_bytes()[j].is_ascii_whitespace() {
                     j += 1;
                 }
@@ -239,8 +249,7 @@ mod tests {
             .find(|l| l.trim_start().starts_with("pub mod "))
             .expect("no pub mod in lib.rs");
         assert!(
-            last_mod.trim() == "pub mod r_uart_rx_r1;"
-                || successor_admits(last_mod.trim()),
+            last_mod.trim() == "pub mod r_uart_rx_r1;" || successor_admits(last_mod.trim()),
             "lib.rs END decl is not r_uart_rx_r1"
         );
         let ledger = read_anchor(TRACK_U);

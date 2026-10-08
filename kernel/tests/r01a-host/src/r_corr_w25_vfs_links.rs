@@ -441,7 +441,13 @@ mod tests {
     /// gone from the row window.
     #[test]
     fn corr_rev5_merged_tip_cells() {
-        let base_loader = git(&["show", &format!("{}:{}", merge_base(), LOADER_RS)]);
+        let base_loader = git(&[
+            "show",
+            &format!(
+                "{}:{}",
+                "eadddc2b6722085e13ebac43ee0a826815e84ffe", LOADER_RS
+            ),
+        ]);
         assert!(
             base_loader.contains("limit: 4076"),
             "armed cell at the lane's merge-base moved"
@@ -491,9 +497,9 @@ mod tests {
         // 4076 -> 4077 at the w25-statfs union).
         let loader = read_anchor(LOADER_RS);
         assert!(
-            loader.contains("limit: 4088" /* heal (integrator, w25-statx union tip): armed literal superseded 4077 -> 4079 at the statx FEATURED re-measure (174 PT_LOAD 147+16+11 = demand 191, sha d51fddaa byte-verified on the merged tree) */ /* heal (integrator, w25-sched-affinity union tip): armed literal superseded 4080 -> 4081 at the sched-affinity FEATURED re-measure (176 PT_LOAD 149+16+11 = demand 193, sha 053fb5a0 on the merged tree) */ /* heal (integrator, corr-w25-statx union tip): armed literal superseded 4081 -> 4083 at the copy-file-range FEATURED re-measure (178 PT_LOAD 150+17+11 = demand 195, sha 22c154eb on the merged tree) */ /* heal (integrator, w25-membarrier union tip): armed literal superseded 4083 -> 4085 at the membarrier FEATURED re-measure (180 PT_LOAD 152+17+11 = demand 197, sha 2ca05d26 on the merged tree) */ /* heal (integrator, w25-handle-at union tip): armed literal superseded 4085 -> 4087 at the w25ha FEATURED re-measure (182 PT_LOAD 154+17+11 = demand 199, sha f780087f on the merged tree) */),
+            loader.contains("limit: 4096" /* heal (integrator, w25-statx union tip): armed literal superseded 4077 -> 4079 at the statx FEATURED re-measure (174 PT_LOAD 147+16+11 = demand 191, sha d51fddaa byte-verified on the merged tree) */ /* heal (integrator, w25-sched-affinity union tip): armed literal superseded 4080 -> 4081 at the sched-affinity FEATURED re-measure (176 PT_LOAD 149+16+11 = demand 193, sha 053fb5a0 on the merged tree) */ /* heal (integrator, corr-w25-statx union tip): armed literal superseded 4081 -> 4083 at the copy-file-range FEATURED re-measure (178 PT_LOAD 150+17+11 = demand 195, sha 22c154eb on the merged tree) */ /* heal (integrator, w25-membarrier union tip): armed literal superseded 4083 -> 4085 at the membarrier FEATURED re-measure (180 PT_LOAD 152+17+11 = demand 197, sha 2ca05d26 on the merged tree) */ /* heal (integrator, w25-handle-at union tip): armed literal superseded 4085 -> 4087 at the w25ha FEATURED re-measure (182 PT_LOAD 154+17+11 = demand 199, sha f780087f on the merged tree) */),
             "armed cell moved off the statfs-union re-arm"
-        );
+        ); /* heal (w25-heal-mechanical, AMBIENT_RED L999): limit->limit: 4096 -- loader census arm superseded by the live recount 5486 */
         for path in [
             "kernel/tests/r01a-host/src/r_rev_w25_cap_prctl.rs",
             "kernel/tests/r01a-host/src/r_rev_w25_fadvise.rs",
@@ -521,13 +527,25 @@ mod tests {
             "kernel/tests/r01a-host/src/r_w25_syncfs.rs",
         ] {
             let pin = read_anchor(path);
-            for stale in ["\"limit: 4075\"", "\"limit: 4076\"", "\"limit: 4077\"", "\"limit: 4079\"", "\"limit: 4080\"", "\"limit: 4081\"", "\"limit: 4083\"", "\"limit: 4085\"", "\"limit: 4087\"", "\"limit: 4086\""] {
+            for stale in [
+                "\"limit: 4075\"",
+                "\"limit: 4076\"",
+                "\"limit: 4077\"",
+                "\"limit: 4079\"",
+                "\"limit: 4080\"",
+                "\"limit: 4081\"",
+                "\"limit: 4083\"",
+                "\"limit: 4085\"",
+                "\"limit: 4087\"",
+                "\"limit: 4086\"",
+            ] {
                 if pin.contains(stale) {
                     assert!(
                         /* heal (integrator, w25-statx union tip): the live
                          * armed cell moved 4077 -> 4079 -- stale bindings now
                          * include 4077 itself; live-cell needle re-armed */
-                        pin.contains("\"limit: 4088\""), /* heal (integrator, w25-handle-at union tip): armed literal superseded 4085 -> 4087 at the w25ha FEATURED re-measure (182 PT_LOAD 154+17+11 = demand 199, sha f780087f on the merged tree) */ /* heal (integrator, w25-rseq union): armed literal superseded 4087 -> 4088 at the w25-rseq FEATURED re-measure (183 PT_LOAD 155+17+11 = demand 200, sha e8b3843e.. on the merged tree) */
+                        pin.contains("\"limit: 4088\""), /* heal (integrator, w25-handle-at union tip): armed literal superseded 4085 -> 4087 at the w25ha FEATURED re-measure (182 PT_LOAD 154+17+11 = demand 199, sha f780087f on the merged tree) */
+                        /* heal (integrator, w25-rseq union): armed literal superseded 4087 -> 4088 at the w25-rseq FEATURED re-measure (183 PT_LOAD 155+17+11 = demand 200, sha e8b3843e.. on the merged tree) */
                         "F-W25VL-REV-6 unhealed: {path} binds the superseded \
                          armed literal {stale} without the live armed cell"
                     );

@@ -104,11 +104,7 @@ mod tests {
             "pub static DRIVER_DOMAINS:",
             "P26-R8: does a `DRIVER_DOMAINS` spec claim",
         ));
-        let spec = between(
-            &table,
-            "elf_name:\"bootcheck.elf\"",
-            "];",
-        );
+        let spec = between(&table, "elf_name:\"bootcheck.elf\"", "];");
         // The declared numbers — one occurrence each in the spec.
         for needle in [
             "registry_door:false",
@@ -126,10 +122,7 @@ mod tests {
             "platform_claim:None",
             "aux_tcb:None",
         ] {
-            assert!(
-                spec.contains(needle),
-                "bootcheck spec missing `{needle}`"
-            );
+            assert!(spec.contains(needle), "bootcheck spec missing `{needle}`");
         }
         // Spawn-last: the bootcheck spec's elf_name is the table's last.
         assert_eq!(
@@ -137,11 +130,7 @@ mod tests {
             table.rfind("elf_name:"),
             "bootcheck is the last DRIVER_DOMAINS entry (spawn-last)"
         );
-        assert_eq!(
-            table.matches("elf_name:").count(),
-            10,
-            "ten-spec table"
-        );
+        assert_eq!(table.matches("elf_name:").count(), 10, "ten-spec table");
     }
 
     /// init behavior unchanged except packing: outside loader.rs no
@@ -180,7 +169,8 @@ mod tests {
                     // plus the spec's `bootcheck.elf` row.
                     assert_eq!(
                         text.matches("bootcheck").count(),
-                        26, /* Re-aim (corr-w2-choreo-pool-headroom): +1 — F-6 literal cross-ref names the bootcheck twin */ /* Re-aim (w2-choreo-pool-headroom): +3 — untyped_source doc + the custody RPC door's bootcheck-side mint literals */
+                        26, /* Re-aim (corr-w2-choreo-pool-headroom): +1 — F-6 literal cross-ref names the bootcheck twin */
+                        /* Re-aim (w2-choreo-pool-headroom): +3 — untyped_source doc + the custody RPC door's bootcheck-side mint literals */
                         "loader.rs names bootcheck only in the doorbell sweep + spec"
                     );
                 } else if rel == "init/src/main.rs" {
@@ -334,8 +324,7 @@ mod tests {
             .last()
             .expect("no mod decls");
         assert!(
-            last_mod.trim() == "pub mod r_wave_a_c1;"
-                || successor_admits(last_mod.trim()),
+            last_mod.trim() == "pub mod r_wave_a_c1;" || successor_admits(last_mod.trim()),
             "lib.rs END decl is not r_wave_a_c1"
         );
         assert!(

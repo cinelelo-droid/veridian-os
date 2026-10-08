@@ -166,13 +166,7 @@ mod tests {
     fn bare_run_envc_zero_intact() {
         let shell = read_anchor(SHELL);
         let body = fn_body(&shell, "fn cmd_run");
-        assert_in_order(
-            body,
-            &[
-                "let mut envc = 0usize;",
-                "&envp[..envc]",
-            ],
-        );
+        assert_in_order(body, &["let mut envc = 0usize;", "&envp[..envc]"]);
         let door = read_anchor(DOOR);
         let runv_d = fn_body(&door, "fn op_runv");
         assert!(runv_d.contains("argc < 1"));
@@ -392,7 +386,10 @@ mod tests {
     /// lib.rs END decl, the TRACK-U row at END, the sidecar shape.
     #[test]
     fn lane_bookkeeping() {
-        assert!(successor_admits("pub mod r_rev_shell_envp_1;"), "MODS missing");
+        assert!(
+            successor_admits("pub mod r_rev_shell_envp_1;"),
+            "MODS missing"
+        );
         assert!(successor_admits("| rev-shell-envp-1 |"), "ROWS missing");
         let lib = read_anchor(LIB);
         let last_mod = lib
@@ -406,7 +403,10 @@ mod tests {
             "r_rev_shell_envp_1 must be the lib.rs END decl or a successor"
         );
         let tracker = read_anchor(TRACKER);
-        assert!(tracker.contains("| rev-shell-envp-1 |"), "ledger row missing");
+        assert!(
+            tracker.contains("| rev-shell-envp-1 |"),
+            "ledger row missing"
+        );
         // The lane row is the ledger's last `| ` row.
         let last_row = tracker
             .lines()
@@ -422,6 +422,9 @@ mod tests {
         for needle in ["TIMESTAMP:", "BASE:", "BRANCH:", "VERDICT:", "GATES:"] {
             assert!(sc.contains(needle), "sidecar missing {needle}");
         }
-        assert!(sc.contains("rev/shell-envp-1"), "sidecar missing branch name");
+        assert!(
+            sc.contains("rev/shell-envp-1"),
+            "sidecar missing branch name"
+        );
     }
 }

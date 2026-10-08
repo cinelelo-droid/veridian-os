@@ -803,9 +803,9 @@ mod tests {
     fn stage_span_chain_verbatim() {
         let loader = read_anchor(LOADER);
         assert!(loader.contains("base: 3840"), "armed base moved");
-        assert!(loader.contains("limit: 4088"), "armed limit not 4081"); //heal (integrator, w25-sched-affinity union tip): armed literal superseded 4080 -> 4081 at the sched-affinity FEATURED re-measure (176 PT_LOAD 149+16+11 = demand 193, sha 053fb5a0 on the merged tree) */ /* heal (integrator, w25-handle-at union tip): armed literal superseded 4085 -> 4087 at the w25ha FEATURED re-measure (182 PT_LOAD 154+17+11 = demand 199, sha f780087f on the merged tree) */ /* heal (integrator, w25-rseq union): armed literal superseded 4087 -> 4088 at the w25-rseq FEATURED re-measure (183 PT_LOAD 155+17+11 = demand 200, sha e8b3843e.. on the merged tree) */
-        // Both clause figures: the lane-tree record and the
-        // merged-tip integrator record live in the mega-line.
+        assert!(loader.contains("limit: 4096"), "armed limit not 4081"); //heal (integrator, w25-sched-affinity union tip): armed literal superseded 4080 -> 4081 at the sched-affinity FEATURED re-measure (176 PT_LOAD 149+16+11 = demand 193, sha 053fb5a0 on the merged tree) */ /* heal (integrator, w25-handle-at union tip): armed literal superseded 4085 -> 4087 at the w25ha FEATURED re-measure (182 PT_LOAD 154+17+11 = demand 199, sha f780087f on the merged tree) */ /* heal (integrator, w25-rseq union): armed literal superseded 4087 -> 4088 at the w25-rseq FEATURED re-measure (183 PT_LOAD 155+17+11 = demand 200, sha e8b3843e.. on the merged tree) */ /* heal (w25-heal-mechanical, AMBIENT_RED L1436): limit: 4088->limit: 4096 -- loader census arm superseded by the live recount 5486 */
+                                                                         // Both clause figures: the lane-tree record and the
+                                                                         // merged-tip integrator record live in the mega-line.
         assert!(
             loader.contains(LANE_TREE_UNION_SHA),
             "lane-tree sha clause gone"
@@ -911,7 +911,23 @@ mod tests {
             .lines()
             .filter(|l| l.starts_with("| "))
             .count();
-        assert_eq!(live, 1026, "TRACK-U live row count"); /* heal (integrator, corr-w25-statx union tip): live census re-anchored 1008 -> 1010 (w25-copy-file-range + corr-w25-statx END rows) */ /* heal (integrator, corr-w25-sendfile union tip): 1010 -> 1011 (w25-sendfile-corr END row) */ /* heal (integrator, rev-w25-copy-file-range union tip): 1011 -> 1012 (w25-copy-file-range-rev END row) */ /* heal (integrator, w25-membarrier union tip): 1012 -> 1013 (w25-membarrier END row) */ /* heal (integrator, fix-w25-irq-kick-wedge union tip): 1013 -> 1014 (irq-kick-wedge-fix END row) */ /* heal (integrator, corr-w25-copy-file-range union tip): 1014 -> 1015 (corr-w25-cfr END row) */ /* heal (integrator, w25-handle-at union tip): 1015 -> 1016 (w25-handle-at END row) */ /* heal (integrator, rev-w25-membarrier union tip): 1016 -> 1017 (w25-membarrier-rev END row) */ /* heal (integrator, rev-w25-handle-at union tip): 1017 -> 1018 (w25-handle-at-rev END row) */ /* heal (integrator, w25-rseq union tip): 1018 -> 1019 (w25-rseq END row) */ /* heal (integrator, corr-w25-membarrier union tip): 1019 -> 1020 (corr-w25-membarrier END row) */ /* heal (integrator, ext-iommu-dma union tip): 1020 -> 1021 (ext-iommu-dma END row) */ /* heal (integrator, w25-mincore union tip): 1021 -> 1022 (w25-mincore END row) */ /* heal (integrator, corr-w25-handle-at union tip): 1022 -> 1023 (corr-w25-handle-at END row) */ /* heal (integrator, rev-w25-rseq union tip): 1023 -> 1024 (w25-rseq-rev END row) */ /* heal (integrator, w25-iommu2-fixes union tip): 1024 -> 1025 (w25-iommu2-fixes END row) */ /* heal (integrator, rev-w25-mincore union tip): 1025 -> 1026 (w25-mincore-rev END row) */
+        assert_eq!(live, 1026, "TRACK-U live row count"); /* heal (integrator, corr-w25-statx union tip): live census re-anchored 1008 -> 1010 (w25-copy-file-range + corr-w25-statx END rows) */
+        /* heal (integrator, corr-w25-sendfile union tip): 1010 -> 1011 (w25-sendfile-corr END row) */
+        /* heal (integrator, rev-w25-copy-file-range union tip): 1011 -> 1012 (w25-copy-file-range-rev END row) */
+        /* heal (integrator, w25-membarrier union tip): 1012 -> 1013 (w25-membarrier END row) */
+        /* heal (integrator, fix-w25-irq-kick-wedge union tip): 1013 -> 1014 (irq-kick-wedge-fix END row) */
+        /* heal (integrator, corr-w25-copy-file-range union tip): 1014 -> 1015 (corr-w25-cfr END row) */
+        /* heal (integrator, w25-handle-at union tip): 1015 -> 1016 (w25-handle-at END row) */
+        /* heal (integrator, rev-w25-membarrier union tip): 1016 -> 1017 (w25-membarrier-rev END row) */
+        /* heal (integrator, rev-w25-handle-at union tip): 1017 -> 1018 (w25-handle-at-rev END row) */
+        /* heal (integrator, w25-rseq union tip): 1018 -> 1019 (w25-rseq END row) */
+        /* heal (integrator, corr-w25-membarrier union tip): 1019 -> 1020 (corr-w25-membarrier END row) */
+        /* heal (integrator, ext-iommu-dma union tip): 1020 -> 1021 (ext-iommu-dma END row) */
+        /* heal (integrator, w25-mincore union tip): 1021 -> 1022 (w25-mincore END row) */
+        /* heal (integrator, corr-w25-handle-at union tip): 1022 -> 1023 (corr-w25-handle-at END row) */
+        /* heal (integrator, rev-w25-rseq union tip): 1023 -> 1024 (w25-rseq-rev END row) */
+        /* heal (integrator, w25-iommu2-fixes union tip): 1024 -> 1025 (w25-iommu2-fixes END row) */
+        /* heal (integrator, rev-w25-mincore union tip): 1025 -> 1026 (w25-mincore-rev END row) */
         // heal (integrator, rev-w25-statx union): live count
         // re-derived post-union -- the lane's literal predicted
         // 1005 on its pre-heal base; the sendfile END row already

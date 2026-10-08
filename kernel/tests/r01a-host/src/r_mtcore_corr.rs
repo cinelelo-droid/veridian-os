@@ -108,7 +108,10 @@ mod tests {
     #[test]
     fn f1_f6_f7_int4_typed_refusals_and_ordering() {
         let int4 = flat(&read_anchor(INT4));
-        let prod = int4.split("#[cfg(test)]").next().expect("int4 test module gone");
+        let prod = int4
+            .split("#[cfg(test)]")
+            .next()
+            .expect("int4 test module gone");
 
         // Result-returning public surface.
         for needle in [
@@ -185,7 +188,10 @@ mod tests {
             "result=result.saturating_add(product(i));",
             "i64::from(raw_dot)-correction",
         ] {
-            assert!(vnni.contains(needle), "F-2 per-lane accumulator gone: `{needle}`");
+            assert!(
+                vnni.contains(needle),
+                "F-2 per-lane accumulator gone: `{needle}`"
+            );
         }
         for needle in [
             "sum+=(x_valasi32)*(w_valasi32);",
@@ -205,9 +211,15 @@ mod tests {
             "acc_lane.saturating_add(lane)",
             "result=result.saturating_add((x_u8[i]asi32)*(w_i8[i]asi32));",
         ] {
-            assert!(avx512.contains(needle), "F-3 saturating arm gone: `{needle}`");
+            assert!(
+                avx512.contains(needle),
+                "F-3 saturating arm gone: `{needle}`"
+            );
         }
-        for needle in ["_mm512_reduce_add_epi32(acc)", "result+=(x_u8[i]asi32)*(w_i8[i]asi32);"] {
+        for needle in [
+            "_mm512_reduce_add_epi32(acc)",
+            "result+=(x_u8[i]asi32)*(w_i8[i]asi32);",
+        ] {
             assert!(
                 !avx512.contains(needle),
                 "F-3 reopened: mixed-saturation regime back at `{needle}`"
@@ -230,11 +242,17 @@ mod tests {
             "fnpack_platform_features(",
             "fnunpack_platform_features(",
         ] {
-            assert!(dispatch.contains(needle), "F-4 cache mechanism gone: `{needle}`");
+            assert!(
+                dispatch.contains(needle),
+                "F-4 cache mechanism gone: `{needle}`"
+            );
         }
         // Exactly one raw-probe call site — inside the detector fn.
         assert_eq!(
-            count(&dispatch, "crate::backends::x86::detect_x86_runtime_features()"),
+            count(
+                &dispatch,
+                "crate::backends::x86::detect_x86_runtime_features()"
+            ),
             1,
             "F-4 reopened: a second raw-CPUID call site appeared"
         );
@@ -250,8 +268,15 @@ mod tests {
         );
         // Contract §9.3 names the cache mechanism honestly.
         let contract = flat(&read_anchor(CONTRACT));
-        for needle in ["cachedonceperprocess", "AtomicU64", "noper-callprobinginRing3"] {
-            assert!(contract.contains(needle), "F-4 contract wording gone: `{needle}`");
+        for needle in [
+            "cachedonceperprocess",
+            "AtomicU64",
+            "noper-callprobinginRing3",
+        ] {
+            assert!(
+                contract.contains(needle),
+                "F-4 contract wording gone: `{needle}`"
+            );
         }
     }
 
@@ -267,7 +292,9 @@ mod tests {
             int4.contains("pubconstfnpacked_len(values:usize)->usize{"),
             "F-8 honest packed_len signature gone"
         );
-        for path in [INT4, SCALAR, TILED, AVX2, AVX512, DISPATCH, SMOKE, ERRORS, MTC_LIB] {
+        for path in [
+            INT4, SCALAR, TILED, AVX2, AVX512, DISPATCH, SMOKE, ERRORS, MTC_LIB,
+        ] {
             let src = flat(&read_anchor(path));
             assert!(
                 !src.contains("checked_packed_len"),
@@ -291,7 +318,13 @@ mod tests {
     #[test]
     fn f9_f10_doc_truth_and_feature_labels() {
         let readme = flat(&read_anchor(README));
-        for needle in ["TensorView", "TensorMut", "QuantizedInt4", "matmul_f32,", "matmul_int4"] {
+        for needle in [
+            "TensorView",
+            "TensorMut",
+            "QuantizedInt4",
+            "matmul_f32,",
+            "matmul_int4",
+        ] {
             assert!(
                 !readme.contains(needle),
                 "F-9 reopened: README phantom export `{needle}` back"
@@ -331,7 +364,10 @@ mod tests {
             "alloc=[]",
             "compatibilitylabel",
         ] {
-            assert!(cargo.contains(needle), "F-10 Cargo label anchor gone: `{needle}`");
+            assert!(
+                cargo.contains(needle),
+                "F-10 Cargo label anchor gone: `{needle}`"
+            );
         }
         let lib = flat(&read_anchor(MTC_LIB));
         assert!(
@@ -339,7 +375,9 @@ mod tests {
             "F-10 reopened: dead alloc extern returned"
         );
         let mut gated = 0usize;
-        for path in [MTC_LIB, ERRORS, DISPATCH, SCALAR, TILED, INT4, VNNI, AVX2, AVX512, SMOKE] {
+        for path in [
+            MTC_LIB, ERRORS, DISPATCH, SCALAR, TILED, INT4, VNNI, AVX2, AVX512, SMOKE,
+        ] {
             let src = read_anchor(path);
             gated += count(&src, "feature = \"portable\"");
             gated += count(&src, "feature = \"int4\"");
@@ -366,7 +404,10 @@ mod tests {
             "fn grouped_dequantize_group_size_wins_over_buffer_lengths(",
             "fn grouped_quantize_refuses_short_scales_with_typed_error(",
         ] {
-            assert!(int4.contains(needle), "int4 regression test gone: `{needle}`");
+            assert!(
+                int4.contains(needle),
+                "int4 regression test gone: `{needle}`"
+            );
         }
         let vnni = read_anchor(VNNI);
         for needle in [
@@ -375,7 +416,10 @@ mod tests {
             "fn zero_point_correction_saturates_instead_of_wrapping(",
             "fn dot_u8_i8_reference_refuses_length_mismatch(",
         ] {
-            assert!(vnni.contains(needle), "vnni regression test gone: `{needle}`");
+            assert!(
+                vnni.contains(needle),
+                "vnni regression test gone: `{needle}`"
+            );
         }
         let dispatch = read_anchor(DISPATCH);
         for needle in [
@@ -383,7 +427,10 @@ mod tests {
             "fn deterministic_selects_scalar_reference_on_any_features(",
             "fn packed_platform_features_roundtrips(",
         ] {
-            assert!(dispatch.contains(needle), "dispatch regression test gone: `{needle}`");
+            assert!(
+                dispatch.contains(needle),
+                "dispatch regression test gone: `{needle}`"
+            );
         }
     }
 
@@ -407,7 +454,10 @@ mod tests {
             "rows.checked_mul(packed_len(k))",
             ".get_mut(row_start..row_end)",
         ] {
-            assert!(flat_stub.contains(needle), "caller census anchor gone: `{needle}`");
+            assert!(
+                flat_stub.contains(needle),
+                "caller census anchor gone: `{needle}`"
+            );
         }
         for absent in [".expect(\"dstispacked_len(k)\")", "&mutpacked[p_off"] {
             assert!(

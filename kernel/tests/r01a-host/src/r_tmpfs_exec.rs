@@ -63,7 +63,9 @@ mod tests {
     /// Slice a tmpfs `match op` arm: from the arm head to the next
     /// arm or the match's close (arms sit at 8-space indent).
     fn arm_body<'a>(src: &'a str, arm: &str) -> &'a str {
-        let start = src.find(arm).unwrap_or_else(|| panic!("missing arm `{arm}`"));
+        let start = src
+            .find(arm)
+            .unwrap_or_else(|| panic!("missing arm `{arm}`"));
         let rest = &src[start..];
         let end = ["\n        D3_", "\n        _ =>", "\n    }\n"]
             .iter()
@@ -323,8 +325,7 @@ mod tests {
             .last()
             .expect("no mod decls");
         assert!(
-            last_mod.trim() == "pub mod r_tmpfs_exec;"
-                || crate::successor_admits(last_mod.trim()),
+            last_mod.trim() == "pub mod r_tmpfs_exec;" || crate::successor_admits(last_mod.trim()),
             "lib.rs END decl is neither r_tmpfs_exec nor a later admitted lane"
         );
         assert!(

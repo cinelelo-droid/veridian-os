@@ -166,8 +166,7 @@ mod tests {
             .expect("docs/audits unreadable")
             .filter_map(|e| {
                 let name = e.ok()?.file_name().to_str()?.to_string();
-                (name.starts_with("AUDIT-REPORT-") && name.ends_with(".md"))
-                    .then_some(name)
+                (name.starts_with("AUDIT-REPORT-") && name.ends_with(".md")).then_some(name)
             })
             .collect();
         reports.sort();
@@ -232,7 +231,10 @@ mod tests {
             "a section follows the ledger — it must be at END"
         );
         let c4_rows = after.lines().filter(|l| l.contains("contrib-4")).count();
-        assert_eq!(c4_rows, 1, "expected exactly one contrib-4 row, got {c4_rows}");
+        assert_eq!(
+            c4_rows, 1,
+            "expected exactly one contrib-4 row, got {c4_rows}"
+        );
         let rows: Vec<&str> = after.lines().filter(|l| l.starts_with('|')).collect();
         let last_row = rows.last().expect("no ledger rows");
         assert!(
@@ -241,7 +243,7 @@ mod tests {
                     // Re-aim (u30): the case lane lands at END.
                 || last_row.starts_with("| G24 |")  /* Re-aim (g24) */ || last_row.starts_with("| G26 |") /* Re-aim (g26) */ || last_row.starts_with("| G27 |") /* Re-aim (g27) */ 
                 || last_row.starts_with("| U30 |") || last_row.starts_with("| G23") || last_row.starts_with("| G24 |") /* Re-aim (g24) */ /* Re-aim (a-init-corr) */ || last_row.starts_with("| G26 |") /* Re-aim (g26) */ || last_row.starts_with("| G27 |") /* Re-aim (g27) */
-                || crate::successor_admits(last_row) /* Re-aim (wave4-corr-rev1): admit the END row via successor_admits ROWS */ ,
+                || crate::successor_admits(last_row), /* Re-aim (wave4-corr-rev1): admit the END row via successor_admits ROWS */
             "last ledger row is not contrib-4's: {last_row}"
         );
         for marker in [
@@ -253,7 +255,10 @@ mod tests {
             "r_contrib4",
             "contrib-4.cmd.txt",
         ] {
-            assert!(last_row.contains(marker), "contrib-4 row missing `{marker}`");
+            assert!(
+                last_row.contains(marker),
+                "contrib-4 row missing `{marker}`"
+            );
         }
     }
 

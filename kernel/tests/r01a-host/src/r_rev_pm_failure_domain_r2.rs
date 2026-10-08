@@ -96,7 +96,9 @@ mod tests {
     }
 
     fn section<'a>(src: &'a str, start: &str, end: &str) -> &'a str {
-        let s = src.find(start).unwrap_or_else(|| panic!("missing marker {start}"));
+        let s = src
+            .find(start)
+            .unwrap_or_else(|| panic!("missing marker {start}"));
         let e = src[s + start.len()..]
             .find(end)
             .map(|i| s + start.len() + i)
@@ -118,14 +120,15 @@ mod tests {
         // state is even consulted.
         let tid_gate = bind.find("target tid not found").unwrap();
         let hold = bind.find("with_tcb_object_mut").unwrap();
-        assert!(tid_gate < hold, "tid resolution must precede the object hold");
+        assert!(
+            tid_gate < hold,
+            "tid resolution must precede the object hold"
+        );
         // The in-hold re-verify: (tid, dying, generation) re-read
         // under CAP_SPACE → THREADS so the flag checked and the object
         // bound describe the same incarnation.
         assert!(
-            flat(bind).contains(&flat(
-                "(tcb.tid, tcb.dying, tcb.generation)"
-            )),
+            flat(bind).contains(&flat("(tcb.tid, tcb.dying, tcb.generation)")),
             "the in-hold (tid, dying, gen) re-verify moved — re-audit the oracle"
         );
         assert!(
@@ -154,7 +157,9 @@ mod tests {
         let gate = bind
             .find("existing != target_idx && !tcb_cap.has_right(CapRights::REVOKE)")
             .expect("the different-idx rebind gate moved");
-        let rearm = bind.find("tcb_obj.bind_thread(target_idx, bind_gen)").unwrap();
+        let rearm = bind
+            .find("tcb_obj.bind_thread(target_idx, bind_gen)")
+            .unwrap();
         assert!(gate < rearm, "the rebind must follow the gate");
         // Read-only probe: a retype-default TCB reports no configured
         // priority, so the bind applies nothing to pm's thread.
@@ -207,7 +212,9 @@ mod tests {
         // gate restores: T2 runs under THREADS, then the IPC purge and
         // the bound-object capture run with no scheduler lock held.
         let mark = del.find("entry.tcb.dying = true").unwrap();
-        let purge = del.find("remove_thread_from_ipc_queues(thread_idx)").unwrap();
+        let purge = del
+            .find("remove_thread_from_ipc_queues(thread_idx)")
+            .unwrap();
         let capture = del.find("tcb_objects_bound_to_thread").unwrap();
         assert!(
             mark < purge && purge < capture && capture < last_restore,
@@ -251,11 +258,13 @@ mod tests {
     fn classify_leg_order_and_latch_gating() {
         let src = read_anchor(INIT_PM);
         let watch = section(&src, "fn watch_pm", "\n}\n");
-        let del_ok = watch.find("if tcb_delete(PM_TCB_SLOT) != u64::MAX").unwrap();
-        let unarmed = watch
-            .find("!*core::ptr::addr_of!(PM_PROBE_ARMED)")
+        let del_ok = watch
+            .find("if tcb_delete(PM_TCB_SLOT) != u64::MAX")
             .unwrap();
-        let probe = watch.find("tcb_bind_thread(PM_PROBE_TCB_SLOT, tid)").unwrap();
+        let unarmed = watch.find("!*core::ptr::addr_of!(PM_PROBE_ARMED)").unwrap();
+        let probe = watch
+            .find("tcb_bind_thread(PM_PROBE_TCB_SLOT, tid)")
+            .unwrap();
         let snap = watch
             .find("tcb_fault_get_snapshot(PM_TCB_SLOT, &mut snap) != u64::MAX")
             .expect("no presence read on the probe-refused leg");
@@ -299,7 +308,11 @@ mod tests {
             flat(&watch).contains(&flat("if tid != 0 && lost && !deleted {")),
             "the classify block's lost && !deleted gate moved"
         );
-        assert_eq!(watch.matches("yield_now();").count(), 1, "one yield per pass");
+        assert_eq!(
+            watch.matches("yield_now();").count(),
+            1,
+            "one yield per pass"
+        );
     }
 
     /// SOUND — slot census: 1063 sits between the scratch slot (1062)
@@ -369,7 +382,9 @@ mod tests {
         );
         // The presence oracle sits on the probe-refused leg and its
         // resolve arm is the transient-mark retry — never the latch.
-        let probe = watch.find("tcb_bind_thread(PM_PROBE_TCB_SLOT, tid)").unwrap();
+        let probe = watch
+            .find("tcb_bind_thread(PM_PROBE_TCB_SLOT, tid)")
+            .unwrap();
         let snap = watch
             .find("tcb_fault_get_snapshot(PM_TCB_SLOT, &mut snap) != u64::MAX")
             .expect("the presence oracle is missing");
@@ -431,7 +446,9 @@ mod tests {
         // Every `pm delete refused` retry print carries the shared
         // count and sits inside a budget gate — three classes.
         assert_eq!(
-            watch.matches("delete_refusals <= PM_REFUSAL_PRINT_BUDGET").count(),
+            watch
+                .matches("delete_refusals <= PM_REFUSAL_PRINT_BUDGET")
+                .count(),
             3,
             "an ungated retry print exists — re-derive R-PFD-R2-2"
         );
@@ -504,13 +521,13 @@ mod tests {
     fn unarmed_fallback_is_blind_retry_not_permanent() {
         let src = read_anchor(INIT_PM);
         let watch = section(&src, "fn watch_pm", "\n}\n");
-        let unarmed = watch
-            .find("!*core::ptr::addr_of!(PM_PROBE_ARMED)")
-            .unwrap();
+        let unarmed = watch.find("!*core::ptr::addr_of!(PM_PROBE_ARMED)").unwrap();
         // Re-aim (pm-failure-domain-r3): the permanent leg is the
         // snapshot-refuse arm past the probe; the unarmed leg must
         // still precede it and carry no terminal state.
-        let probe = watch.find("tcb_bind_thread(PM_PROBE_TCB_SLOT, tid)").unwrap();
+        let probe = watch
+            .find("tcb_bind_thread(PM_PROBE_TCB_SLOT, tid)")
+            .unwrap();
         assert!(unarmed < probe, "the unarmed leg must precede the probe");
         let leg = &watch[unarmed..probe];
         assert!(

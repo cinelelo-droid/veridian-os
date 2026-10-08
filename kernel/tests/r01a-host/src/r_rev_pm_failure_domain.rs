@@ -86,7 +86,9 @@ mod tests {
     }
 
     fn section<'a>(src: &'a str, start: &str, end: &str) -> &'a str {
-        let s = src.find(start).unwrap_or_else(|| panic!("missing marker {start}"));
+        let s = src
+            .find(start)
+            .unwrap_or_else(|| panic!("missing marker {start}"));
         let e = src[s + start.len()..]
             .find(end)
             .map(|i| s + start.len() + i)
@@ -171,7 +173,11 @@ mod tests {
             "gate must precede ready signal, which precedes the watch"
         );
         let l = read_anchor(LOADER);
-        for k in ["(\"init-rx\", 0u64)", "(\"init-tx\", 1u64)", "(\"init-r01b3\", 3u64)"] {
+        for k in [
+            "(\"init-rx\", 0u64)",
+            "(\"init-tx\", 1u64)",
+            "(\"init-r01b3\", 3u64)",
+        ] {
             assert!(
                 flat(&l).contains(&flat(k)),
                 "loader role literal {k} missing"
@@ -203,7 +209,13 @@ mod tests {
             src.contains("400_000"),
             "400_000us deadline constant missing"
         );
-        for k in ["inout(\"r15\")", "OP_NOTIFY_EXIT", "in(\"rsi\")", "\"r10\"", "\"r8\""] {
+        for k in [
+            "inout(\"r15\")",
+            "OP_NOTIFY_EXIT",
+            "in(\"rsi\")",
+            "\"r10\"",
+            "\"r8\"",
+        ] {
             assert!(notify.contains(k), "notify asm missing {k}");
         }
         let sys = read_anchor(SYS);
@@ -225,7 +237,10 @@ mod tests {
         let reg = read_anchor(REG);
         let lookup = section(&reg, "fn lookup", "\n    fn ");
         assert!(lookup.contains("tcb_bind_thread"), "lookup must probe");
-        assert!(lookup.contains("tombstone"), "lookup must tombstone dead owners");
+        assert!(
+            lookup.contains("tombstone"),
+            "lookup must tombstone dead owners"
+        );
     }
 
     /// SOUND: the no-respawn bound — band objects live in pm's root,
@@ -290,7 +305,11 @@ mod tests {
             "a refused delete must print distinctly — never handled"
         );
         let s = read_anchor(SCHED);
-        for k in ["switch_out_pending", "is_migrating", "pending_exit_committed"] {
+        for k in [
+            "switch_out_pending",
+            "is_migrating",
+            "pending_exit_committed",
+        ] {
             assert!(s.contains(k), "delete refusal gate {k} missing");
         }
     }

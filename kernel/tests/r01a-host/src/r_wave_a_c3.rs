@@ -120,10 +120,7 @@ mod tests {
             "mod loader;",
             "mod pm_delegation;", // Re-aim (pm-domain)
         ] {
-            assert!(
-                main.contains(kept),
-                "init/src/main.rs lost `{kept}`"
-            );
+            assert!(main.contains(kept), "init/src/main.rs lost `{kept}`");
         }
     }
 
@@ -141,8 +138,7 @@ mod tests {
             "fn r01c2_worker_loop(",
             "fn setup_bootstrap_ipc_endpoint(",
             "fn validate_demand_paging(",
-            "fn validate_vm_pager_exception_ipc("
-            ,
+            "fn validate_vm_pager_exception_ipc(",
             "fn validate_keyboard_driver(",
             "fn ai_daemon_entry(",
             "fn demand_test_thread_entry(",
@@ -165,10 +161,7 @@ mod tests {
             "[init-ioport]",
             "[init-rx]",
         ] {
-            assert!(
-                g.contains(marker),
-                "gauntlet lost marker `{marker}`"
-            );
+            assert!(g.contains(marker), "gauntlet lost marker `{marker}`");
         }
         // Leg order inside sender_loop is unchanged.
         let fsl = fn_body(&g, "fn sender_loop(");
@@ -391,7 +384,6 @@ mod tests {
         assert!(
             tracker.contains("| wave-a-c3 |"),
             "wave-a-c3 ledger row missing"
-
         );
         let lib = read_anchor(LIB_RS);
         let last_mod = lib
@@ -400,10 +392,8 @@ mod tests {
             .last()
             .expect("no mod decls");
         assert!(
-            last_mod.trim() == "pub mod r_wave_a_c3;"
-                || crate::successor_admits(last_mod.trim()),
+            last_mod.trim() == "pub mod r_wave_a_c3;" || crate::successor_admits(last_mod.trim()),
             "lib.rs END decl is neither r_wave_a_c3 nor a later admitted lane"
-
         );
         assert!(
             successor_admits("pub mod r_wave_a_c3;"),

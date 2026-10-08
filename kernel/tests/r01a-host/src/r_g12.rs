@@ -73,13 +73,7 @@ mod tests {
         // Ordering inside parse_inner: the write arm is matched
         // before the space-grammar fallback — so `write x` hits
         // `_ => Prose`, never a verb-name split.
-        assert_in_order(
-            &f,
-            &[
-                "strip_prefix(\"write|\")",
-                "split_verb_arg(inner)",
-            ],
-        );
+        assert_in_order(&f, &["strip_prefix(\"write|\")", "split_verb_arg(inner)"]);
     }
 
     /// (ii) Every bound is a named constant — the dedicated
@@ -156,10 +150,7 @@ mod tests {
         ] {
             assert!(u.contains(m), "toolcall.rs missing {m}");
         }
-        assert_in_order(
-            &u,
-            &["mem_census(ep,name)", "d3::D3_VFS_CREATE"],
-        );
+        assert_in_order(&u, &["mem_census(ep,name)", "d3::D3_VFS_CREATE"]);
         // No fallback epoch open after DONE — exec_write and the
         // Re-aim (g19) exec_memsearch scan are the only literal-
         // tmpfs binds in the shared client (the read ops bind via
@@ -231,12 +222,7 @@ mod tests {
     #[test]
     fn contract_records_the_write_arm() {
         let c = flat(&read_anchor(CONTRACT));
-        for m in [
-            "G.12",
-            "MEM_FILES_MAX=2",
-            "assist_mem_",
-            "zeronewops",
-        ] {
+        for m in ["G.12", "MEM_FILES_MAX=2", "assist_mem_", "zeronewops"] {
             assert!(c.contains(m), "contract missing {m}");
         }
         // The arithmetic the doc cites is the one tmpfs enforces.
@@ -345,9 +331,7 @@ mod tests {
         // a-g1-corr followed G12 at END — the END rule lives in
         // r_g_rev3's successor check; this pin asserts the row verbatim.
         let tail = ledger.split("| G12 ").nth(1).expect("G12 row missing");
-        let next_row = tail
-            .lines()
-            .find(|l| l.starts_with("| "));
+        let next_row = tail.lines().find(|l| l.starts_with("| "));
         assert!(
             next_row.is_none() || next_row.unwrap().starts_with("| a-") || next_row.unwrap().starts_with("| G23 |") || next_row.unwrap().starts_with("| G24 |") /* Re-aim (g24) */ || next_row.unwrap().starts_with("| G26 |") /* Re-aim (g26) */  || next_row.unwrap().starts_with("| G27 |") /* Re-aim (g27) */ ||  next_row.unwrap().starts_with("| g22-r2-corr |") || next_row.unwrap().starts_with("| U36 |") /* Re-aim (g23) */  // Re-aim (g22-r2-corr || next_row.unwrap().starts_with("| G24 |") /* Re-aim (g24) */ || next_row.unwrap().starts_with("| G26 |") /* Re-aim (g26) */
             // Re-aim (init-rev-1): the init review lane lands at END.
@@ -366,7 +350,7 @@ mod tests {
                                                                                                                                                                                                                                                                                                                                                                                                 || next_row.unwrap().starts_with("| U31 |") || next_row.unwrap().starts_with("| G23") || next_row.unwrap().starts_with("| G24 |") /* Re-aim (g24) */ || next_row.unwrap().starts_with("| G26 |") /* Re-aim (g26) */ || next_row.unwrap().starts_with("| G27 |") /* Re-aim (g27) */ 
                                                                                                                                                                                                                                                                                                                                                                                                 // Re-aim (init-r1-corr): the init-r1 corrective lane lands at END.
                                                                                                                                                                                                                                                                                                                                                                                                 || next_row.unwrap(). starts_with("| G24 |")  /* Re-aim (g24) */
-                                                                                                                                                                                                                                                                                                                                                                                                || next_row.unwrap().starts_with("| init-r1-corr |") || next_row.unwrap().starts_with("| G23") || next_row.unwrap().starts_with("| G24 |") /* Re-aim (g24) */ || next_row.unwrap().starts_with("| G26 |") /* Re-aim (g26) */  || next_row.unwrap().starts_with("| G27 |") /* Re-aim (g27) */ || next_row.unwrap().starts_with("| U34 |") || next_row.unwrap().starts_with("| G23") || next_row.unwrap().starts_with("| G24 |") /* Re-aim (g24) */ || next_row.unwrap().starts_with("| G26 |") /* Re-aim (g26) */  || next_row.unwrap().starts_with("| G27 |") /* Re-aim (g27) */ || next_row.unwrap().starts_with("| init-r1-corr |") || next_row.unwrap().starts_with("| G23") || next_row.unwrap().starts_with("| G24 |") /* Re-aim (g24) */ || next_row.unwrap().starts_with("| G26 |") /* Re-aim (g26) */  || next_row.unwrap().starts_with("| G27 |") /* Re-aim (g27) */ || next_row.unwrap().starts_with("| U35 |") || next_row.unwrap().starts_with("| G23") || next_row.unwrap().starts_with("| G24 |") /* Re-aim (g24) */ || next_row.unwrap().starts_with("| G26 |") /* Re-aim (g26) */ || next_row.unwrap().starts_with("| G27 |") /* Re-aim (g27) */ ,
+                                                                                                                                                                                                                                                                                                                                                                                                || next_row.unwrap().starts_with("| init-r1-corr |") || next_row.unwrap().starts_with("| G23") || next_row.unwrap().starts_with("| G24 |") /* Re-aim (g24) */ || next_row.unwrap().starts_with("| G26 |") /* Re-aim (g26) */  || next_row.unwrap().starts_with("| G27 |") /* Re-aim (g27) */ || next_row.unwrap().starts_with("| U34 |") || next_row.unwrap().starts_with("| G23") || next_row.unwrap().starts_with("| G24 |") /* Re-aim (g24) */ || next_row.unwrap().starts_with("| G26 |") /* Re-aim (g26) */  || next_row.unwrap().starts_with("| G27 |") /* Re-aim (g27) */ || next_row.unwrap().starts_with("| init-r1-corr |") || next_row.unwrap().starts_with("| G23") || next_row.unwrap().starts_with("| G24 |") /* Re-aim (g24) */ || next_row.unwrap().starts_with("| G26 |") /* Re-aim (g26) */  || next_row.unwrap().starts_with("| G27 |") /* Re-aim (g27) */ || next_row.unwrap().starts_with("| U35 |") || next_row.unwrap().starts_with("| G23") || next_row.unwrap().starts_with("| G24 |") /* Re-aim (g24) */ || next_row.unwrap().starts_with("| G26 |") /* Re-aim (g26) */ || next_row.unwrap().starts_with("| G27 |"), /* Re-aim (g27) */
             "an unexpected G-ledger row follows G12: {next_row:?}"
         );
         let s = read_anchor(SIDECAR);

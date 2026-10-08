@@ -69,7 +69,9 @@ mod tests {
         let script = read_anchor(SCRIPT);
         let spine = script.find("SMOKE_SPINE=(").expect("SMOKE_SPINE gone");
         let spine_end = spine
-            + script[spine..].find("\n)").expect("SMOKE_SPINE unterminated");
+            + script[spine..]
+                .find("\n)")
+                .expect("SMOKE_SPINE unterminated");
         let block = &script[spine..spine_end];
         let bdf = block
             .find("\"[PCI] device bdf=0000:00:03.0\"")
@@ -147,7 +149,10 @@ mod tests {
         let ms_end = ms + script[ms..].find("\n}").expect("marker_span body gone");
         let body = &script[ms..ms_end];
         assert!(body.contains("local IFS='|'"), "IFS split context gone");
-        assert!(body.contains("read -ra frags"), "fragment split is not read-based");
+        assert!(
+            body.contains("read -ra frags"),
+            "fragment split is not read-based"
+        );
         assert!(
             !body.contains("for frag in $marker"),
             "unquoted fragment expansion back — n-R1-3 regression"
@@ -184,7 +189,10 @@ mod tests {
         let ms = script.find("marker_span() {").expect("marker_span gone");
         let ms_end = ms + script[ms..].find("\n}").expect("marker_span body gone");
         let body = &script[ms..ms_end];
-        assert!(!body.contains("last_line - first_line"), "span bound appeared — re-derive n-R1-2");
+        assert!(
+            !body.contains("last_line - first_line"),
+            "span bound appeared — re-derive n-R1-2"
+        );
         // The doc records both dispositions plus the closed n-R1-3.
         let doc = read_anchor(DOC);
         for needle in [
@@ -227,7 +235,10 @@ mod tests {
         // The doc still names the reviewed findings this lane closed.
         let rev = read_anchor(REV_DOC);
         for needle in ["m-R1-1", "m-R1-2", "n-R1-3", "SOUND"] {
-            assert!(rev.contains(needle), "REV-TCG-GATE-R1.md missing {needle:?}");
+            assert!(
+                rev.contains(needle),
+                "REV-TCG-GATE-R1.md missing {needle:?}"
+            );
         }
     }
 
@@ -243,14 +254,18 @@ mod tests {
             .find(|l| l.trim_start().starts_with("pub mod "))
             .expect("no pub mod in lib.rs");
         assert!(
-            last_mod.trim() == "pub mod r_tcg_gate_r2;"
-                || crate::successor_admits(last_mod.trim()),
+            last_mod.trim() == "pub mod r_tcg_gate_r2;" || crate::successor_admits(last_mod.trim()),
             "r_tcg_gate_r2 must be the lib.rs END decl or a successor"
         );
         let ledger = read_anchor(TRACK_U);
         assert!(ledger.contains("| tcg-gate-r2 |"), "ledger row missing");
         let doc = read_anchor(DOC);
-        for needle in ["OPTIONAL", "probe_answers_unmatched", "This is fatal", "0x1800"] {
+        for needle in [
+            "OPTIONAL",
+            "probe_answers_unmatched",
+            "This is fatal",
+            "0x1800",
+        ] {
             assert!(doc.contains(needle), "TCG-GATE.md missing {needle:?}");
         }
         let sc = read_anchor(SIDECAR);

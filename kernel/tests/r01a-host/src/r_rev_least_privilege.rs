@@ -51,7 +51,7 @@ mod tests {
             // to R|W|G (the multi-line literal keeps WRITE inside RW).
             (
                 "SYS_RETYPE is the only verb",
-                "CapRights::RW.0\n                | libveridian::types::CapRights::GRANT.0"
+                "CapRights::RW.0\n                | libveridian::types::CapRights::GRANT.0",
             ),
             ("drivers signal it", "CapRights::RW.0"),
             ("drivers wait on it", "CapRights::RW.0"),
@@ -106,7 +106,9 @@ mod tests {
 
         // kernel MSI mint READ.
         let msi = space.find("fn interrupt_msi_bind").expect("msi bind gone");
-        let mint = space[msi..].find("singleton encoding").expect("msi mint gone");
+        let mint = space[msi..]
+            .find("singleton encoding")
+            .expect("msi mint gone");
         let w = &space[msi + mint..msi + mint + 800];
         assert!(w.contains("CapRights::READ,"), "MSI mint drifted off READ");
         assert!(!w.contains("CapRights::ALL"), "MSI mint is ALL again");
@@ -118,9 +120,7 @@ mod tests {
     fn kernel_gate_table_holds() {
         let tp = read_anchor(TRANSFER_POLICY);
         assert!(
-            tp.contains(
-                "cap.cap_type == CapType::CNode && cap.has_right(CapRights::WRITE)"
-            ),
+            tp.contains("cap.cap_type == CapType::CNode && cap.has_right(CapRights::WRITE)"),
             "destination-cnode gate drifted off CNode+WRITE"
         );
 
@@ -138,7 +138,10 @@ mod tests {
             "frame capability missing WRITE right",
             "frame capability missing EXECUTE right",
         ] {
-            assert!(helpers.contains(needle), "frame-flags gate missing: {needle}");
+            assert!(
+                helpers.contains(needle),
+                "frame-flags gate missing: {needle}"
+            );
         }
 
         let space = read_anchor(CAP_SPACE);
@@ -182,11 +185,25 @@ mod tests {
 
         // Every user/*.rs program: zero cnode/retype callsites.
         for prog in [
-            "ask", "bench", "bulkread", "bye", "fetch",
-            "filereader", "fsbind", "fsprobe", "hello", "pmprobe",
+            "ask",
+            "bench",
+            "bulkread",
+            "bye",
+            "fetch",
+            "filereader",
+            "fsbind",
+            "fsprobe",
+            "hello",
+            "pmprobe",
         ] {
             let src = read_anchor(&format!("user/{prog}/src/main.rs"));
-            for verb in ["cnode_mint(", "cnode_copy(", "cnode_move(", "cnode_delete(", "retype("] {
+            for verb in [
+                "cnode_mint(",
+                "cnode_copy(",
+                "cnode_move(",
+                "cnode_delete(",
+                "retype(",
+            ] {
                 assert!(
                     !src.contains(verb),
                     "user/{prog} gained a cnode/retype callsite: {verb}"
@@ -242,7 +259,9 @@ mod tests {
     fn msi_cap_consumption_is_ack_only() {
         let space = read_anchor(CAP_SPACE);
         let msi = space.find("fn interrupt_msi_bind").expect("msi bind gone");
-        let mint = space[msi..].find("singleton encoding").expect("msi mint gone");
+        let mint = space[msi..]
+            .find("singleton encoding")
+            .expect("msi mint gone");
         let w = &space[msi + mint..msi + mint + 3500];
         assert!(w.contains("ownership::bind_cap("), "bound-on-mint gone");
         let pt = read_anchor("vmm_smoke/src/pt_leg.rs");
@@ -278,17 +297,29 @@ mod tests {
             ("pm/src/spawn_door.rs", "rights: CapRights::ALL"),
             ("userland_rt/src/lib.rs", "rights: CapRights::ALL"),
             ("vfs_server/src/main.rs", "rights: CapRights::ALL"),
-            ("crates/virtio-blk-driver/src/main.rs", "rights: CapRights::ALL"),
-            ("conformance/blk-tcg-client/src/main.rs", "rights: CapRights::ALL"),
+            (
+                "crates/virtio-blk-driver/src/main.rs",
+                "rights: CapRights::ALL",
+            ),
+            (
+                "conformance/blk-tcg-client/src/main.rs",
+                "rights: CapRights::ALL",
+            ),
         ] {
             let src = read_anchor(path);
-            assert!(src.contains(needle), "dead-metadata residual gone in {path}");
+            assert!(
+                src.contains(needle),
+                "dead-metadata residual gone in {path}"
+            );
         }
         // Re-aim (userland-rt-r1): llm's dead-metadata literal moved
         // into the shared marshal inside userland_rt; vision keeps
         // only the OP_PROCESS deposit's write.
         let urt = read_anchor("userland_rt/src/lib.rs");
-        assert!(urt.contains("rights: CapRights::ALL"), "shared marshal residual gone");
+        assert!(
+            urt.contains("rights: CapRights::ALL"),
+            "shared marshal residual gone"
+        );
         let vision = read_anchor("vision_agent/src/main.rs");
         assert_eq!(
             vision.matches("rights: CapRights::ALL").count(),
@@ -344,7 +375,8 @@ mod tests {
         let space = read_anchor(CAP_SPACE);
         assert_eq!(
             space.matches("CapRights::ALL").count(),
-            15, /* Re-aim (w4-sharedframe-1gib): +1 — test_create_frame_1g */ /* Re-aim (w3-sharedframe-2mib): +1 — test_create_frame_2m carries ALL rights like test_create_frame */
+            15, /* Re-aim (w4-sharedframe-1gib): +1 — test_create_frame_1g */
+            /* Re-aim (w3-sharedframe-2mib): +1 — test_create_frame_2m carries ALL rights like test_create_frame */
             "space.rs ALL census drifted"
         );
         let caps = read_anchor(CAPABILITY);
@@ -391,7 +423,10 @@ mod tests {
             "destination_cnode_allows_insert",
             "decode_cap_transfer_window",
         ] {
-            assert!(doc.contains(needle), "REV-LEAST-PRIVILEGE.md missing `{needle}`");
+            assert!(
+                doc.contains(needle),
+                "REV-LEAST-PRIVILEGE.md missing `{needle}`"
+            );
         }
         let ledger = read_anchor(TRACK_U);
         assert!(
@@ -402,7 +437,13 @@ mod tests {
         for needle in ["TIMESTAMP:", "BASE:", "BRANCH:", "VERDICT:", "GATES:"] {
             assert!(s.contains(needle), "sidecar missing `{needle}`");
         }
-        assert!(successor_admits("pub mod r_rev_least_privilege;"), "MODS missing");
-        assert!(successor_admits("| least-privilege-rev-1 |"), "ROWS missing");
+        assert!(
+            successor_admits("pub mod r_rev_least_privilege;"),
+            "MODS missing"
+        );
+        assert!(
+            successor_admits("| least-privilege-rev-1 |"),
+            "ROWS missing"
+        );
     }
 }

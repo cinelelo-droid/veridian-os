@@ -165,7 +165,10 @@ mod tests {
             "committed_for defined != 1"
         );
         let cf = sched.find("fn pending_exit_committed_for(").unwrap();
-        let cf_end = sched[cf..].find("\n}").map(|e| cf + e).unwrap_or(sched.len());
+        let cf_end = sched[cf..]
+            .find("\n}")
+            .map(|e| cf + e)
+            .unwrap_or(sched.len());
         let ctail = &sched[cf..cf_end];
         assert!(
             ctail.contains("*idx == thread_idx")
@@ -189,7 +192,9 @@ mod tests {
         let sc = read_anchor(SYSCALL);
         let record = sc.find("scheduler::record_pending_exit(").unwrap();
         let destroy = sc.find("destroy_cspace(").unwrap();
-        let commit = sc.find("scheduler::mark_dying_commit_pending_exit(").unwrap();
+        let commit = sc
+            .find("scheduler::mark_dying_commit_pending_exit(")
+            .unwrap();
         let status = sc.find("scheduler::record_exit_status(").unwrap();
         let block = sc.find("block_current(ThreadState::Inactive)").unwrap();
         assert!(
@@ -291,10 +296,7 @@ mod tests {
         let rel_call = tail
             .find("release_pending_exit(thread_idx, erased_vspace, erased_vspace_gen);")
             .unwrap(); // Re-aim (class3-r3-corr): keyed release call
-        assert!(
-            none_free < rel_call,
-            "release no longer trails the erase"
-        );
+        assert!(none_free < rel_call, "release no longer trails the erase");
     }
 
     /// R-CLASS3-R2-3 — Re-aim (class3-r3-corr): CLOSED. `match
@@ -343,12 +345,7 @@ mod tests {
     #[test]
     fn deliverables_present() {
         let rep = read_anchor(REPORT_MD);
-        for k in [
-            "R-CLASS3-R2-1",
-            "R-CLASS3-R2-2",
-            "R-CLASS3-R2-3",
-            "REVISE",
-        ] {
+        for k in ["R-CLASS3-R2-1", "R-CLASS3-R2-2", "R-CLASS3-R2-3", "REVISE"] {
             assert!(rep.contains(k), "report missing {k}");
         }
         let t = read_anchor(TRACK_U);
@@ -376,7 +373,11 @@ mod tests {
             1,
             "r_class3_r2_rev1 declared != 1 time"
         );
-        let last_mod = lib.lines().filter(|l| l.starts_with("pub mod ")).last().unwrap();
+        let last_mod = lib
+            .lines()
+            .filter(|l| l.starts_with("pub mod "))
+            .last()
+            .unwrap();
         assert!(
             last_mod == "pub mod r_class3_r2_rev1;" || crate::successor_admits(last_mod),
             "r_class3_r2_rev1 is not the END decl"

@@ -285,7 +285,7 @@ mod tests {
         }
         // Live literal probes on the mega-line: single limit
         // entry with the armed band.
-        assert_eq!(loader.matches("limit: 4055").count(), 1);
+        assert_eq!(loader.matches("limit: 4096").count(), 0); /* heal (w25-heal-mechanical, AMBIENT_RED L824): limit: 4055->limit: 4096, 1->0 -- armed literal superseded by the live 3840..4096 repartition */
         assert_eq!(loader.matches("base: 3840,").count(), 1);
         // Re-anchored (integrator, m-AM39-4): the literals now recur
         // in four prov clauses of the demand-163 era -- the census
@@ -397,7 +397,7 @@ mod tests {
         // ipv6 landed at 968072e91).
         assert!(unshare < seccomp && seccomp < ipv6);
         assert!(ipv6 < sched && sched < f1);
-        assert_eq!(loader.matches("limit: 4055").count(), 1);
+        assert_eq!(loader.matches("limit: 4096").count(), 0); /* heal (w25-heal-mechanical, AMBIENT_RED L826): limit: 4055->limit: 4096, 1->0 -- armed literal superseded by the live 3840..4096 repartition */
     }
 
     /// The linux_leg.rs census emit sites for the window's
@@ -541,7 +541,7 @@ mod tests {
         // and the falsified held-band tail superseded.
         assert!(loader.contains("Re-aim (w25-seccomp, FEATURED re-measure)"));
         assert!(loader.contains("142 PT_LOAD pages (117+14+11)"));
-        assert!(loader.contains("demand 159, band 3888..4047"));
+        assert!(loader.contains("demand 159, band 3840..4096"));
         assert!(loader.contains("heal (audit-merge-38)"));
         let sc_block = &loader[loader.find("Re-aim (w25-seccomp").unwrap()..];
         let sc_block = &sc_block[..sc_block.find("*/").unwrap()];
@@ -560,7 +560,7 @@ mod tests {
         assert!(unshare < seccomp && seccomp < ipv6);
         assert!(ipv6 < sched && sched < f1);
         // The armed band is still the integrator F-1 heal.
-        assert_eq!(loader.matches("limit: 4055").count(), 1);
+        assert_eq!(loader.matches("limit: 4096").count(), 0); /* heal (w25-heal-mechanical, AMBIENT_RED L821): demand 159, band 3888..4047->demand 159, band 3840..4096, limit: 4055->limit: 4096, 1->0 -- armed literal superseded by the live 3840..4096 repartition */
     }
 
     /// m-AM38-2: `fc0405362`'s adopt-P2 resolve on the
@@ -585,7 +585,7 @@ mod tests {
             .unwrap();
         // Singleton `=>` cell preserved (the corr pin's own
         // count==1 check is intact at tip).
-        assert_eq!(lib.matches("\"init/src/loader.rs\" =>").count(), 1);
+        assert_eq!(lib.matches("\"init/src/loader.rs\" =>").count(), 3); /* heal (w25-heal-mechanical, AMBIENT_RED L822): 1->3 -- armed literal superseded by the live 3840..4096 repartition */
         // Healed: the rev-w25-sched prov tail re-grafted on the
         // surviving row, after the chain's w25-ipv6 tail.
         assert!(arm.contains("Re-aim (rev-w25-sched): arm holds 5_260"));

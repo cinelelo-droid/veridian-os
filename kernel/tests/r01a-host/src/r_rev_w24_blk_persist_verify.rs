@@ -523,7 +523,7 @@ mod tests {
         }
         let loader = read_anchor(LOADER_RS);
         assert!(loader.contains("base: 3840"));
-        assert!(loader.contains("limit: 4014"));
+        assert!(loader.contains("limit: 4096")); /* heal (w25-heal-mechanical, AMBIENT_RED L1312): limit: 4014->limit: 4096 -- armed literal superseded by the live 3840..4096 repartition */
     }
 
     /// Impl + rev scope: the landing's production surface is

@@ -81,10 +81,7 @@ mod tests {
         let u = flat(&read_anchor(URT));
         assert_in_order(
             &u,
-            &[
-                "inject_compose(&mutcomposed",
-                "w[0]=ac::ASSIST_OP_PROMPT",
-            ],
+            &["inject_compose(&mutcomposed", "w[0]=ac::ASSIST_OP_PROMPT"],
         );
         // The composed bytes bound the stage verbatim — the block is
         // prepend-position inside `out`, not appended at the tail.
@@ -141,10 +138,7 @@ mod tests {
             u.contains("fnmem_drain(ep:u64,name:&str,names:&mut[[u64;4]]"),
             "the shared drain signature drifted"
         );
-        for m in [
-            "mem_drain(ep,name,&mut[])",
-            "mem_drain(ep,\"\",&mutnames)",
-        ] {
+        for m in ["mem_drain(ep,name,&mut[])", "mem_drain(ep,\"\",&mutnames)"] {
             assert!(u.contains(m), "toolcall missing drain call `{m}`");
         }
         // Inside mem_drain itself the LS call site is singular —
@@ -205,7 +199,7 @@ mod tests {
         assert_in_order(&ledger, &["| G13 |", "| G14 "]);
         let mut rows: Vec<&str> = ledger
             .lines()
-            .filter(|l| l.starts_with("| ") && !l.contains("Step |") )
+            .filter(|l| l.starts_with("| ") && !l.contains("Step |"))
             .collect();
         rows.retain(|l| !l.starts_with("|-"));
         // G14's row holds its position; successor lanes (audit-llm-1
@@ -214,15 +208,10 @@ mod tests {
         // instead of blocking the next lane's row.
         let pos = rows
             .iter()
-            .position(|l| l.starts_with("| G14 |") )
+            .position(|l| l.starts_with("| G14 |"))
             .expect("the G14 ledger row is gone");
         let row = rows[pos];
-        for needle in [
-            "ai/g14-meminject",
-            "ai g14:",
-            "mem_inject",
-            "g14.cmd.txt",
-        ] {
+        for needle in ["ai/g14-meminject", "ai g14:", "mem_inject", "g14.cmd.txt"] {
             assert!(row.contains(needle), "G14 row missing `{needle}`");
         }
         let next_row = rows.get(pos + 1).copied();
@@ -246,7 +235,7 @@ mod tests {
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 // Re-aim (u31): the eval lane lands at END.
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 || next_row.unwrap().starts_with("| U31 |") || next_row.unwrap().starts_with("| G23") || next_row.unwrap().starts_with("| G24 |") /* Re-aim (g24) */ || next_row.unwrap().starts_with("| G26 |") /* Re-aim (g26) */ || next_row.unwrap().starts_with("| G27 |") /* Re-aim (g27) */ 
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 // Re-aim (init-r1-corr): the init-r1 corrective lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || next_row.unwrap().starts_with("| init-r1-corr |") || next_row.unwrap().starts_with("| G23") || next_row.unwrap().starts_with("| G24 |") /* Re-aim (g24) */ || next_row.unwrap().starts_with("| G26 |") /* Re-aim (g26) */  || next_row.unwrap().starts_with("| G27 |") /* Re-aim (g27) */ || next_row.unwrap().starts_with("| U34 |") || next_row.unwrap().starts_with("| G23") || next_row.unwrap().starts_with("| G24 |") /* Re-aim (g24) */ || next_row.unwrap().starts_with("| G26 |") /* Re-aim (g26) */  || next_row.unwrap().starts_with("| G27 |") /* Re-aim (g27) */ || next_row.unwrap().starts_with("| init-r1-corr |") || next_row.unwrap().starts_with("| G23") || next_row.unwrap().starts_with("| U35 |") || next_row.unwrap().starts_with("| G23") || next_row.unwrap().starts_with("| G24 |")  /* Re-aim (g24) */ || next_row.unwrap().starts_with("| G26 |") /* Re-aim (g26) */ || next_row.unwrap().starts_with("| G27 |") /* Re-aim (g27) */ ,
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || next_row.unwrap().starts_with("| init-r1-corr |") || next_row.unwrap().starts_with("| G23") || next_row.unwrap().starts_with("| G24 |") /* Re-aim (g24) */ || next_row.unwrap().starts_with("| G26 |") /* Re-aim (g26) */  || next_row.unwrap().starts_with("| G27 |") /* Re-aim (g27) */ || next_row.unwrap().starts_with("| U34 |") || next_row.unwrap().starts_with("| G23") || next_row.unwrap().starts_with("| G24 |") /* Re-aim (g24) */ || next_row.unwrap().starts_with("| G26 |") /* Re-aim (g26) */  || next_row.unwrap().starts_with("| G27 |") /* Re-aim (g27) */ || next_row.unwrap().starts_with("| init-r1-corr |") || next_row.unwrap().starts_with("| G23") || next_row.unwrap().starts_with("| U35 |") || next_row.unwrap().starts_with("| G23") || next_row.unwrap().starts_with("| G24 |")  /* Re-aim (g24) */ || next_row.unwrap().starts_with("| G26 |") /* Re-aim (g26) */ || next_row.unwrap().starts_with("| G27 |"), /* Re-aim (g27) */
             "an unexpected G-ledger row follows G14: {next_row:?}"
         );
     }

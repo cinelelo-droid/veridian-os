@@ -126,7 +126,10 @@ mod tests {
             "ifmoved_ioport{recompute_ioport_ranges();}",
             "ifremoved_ioport{recompute_ioport_ranges();}",
         ] {
-            assert!(f.contains(needle), "revoke-side door lost its sweep gate: {needle}");
+            assert!(
+                f.contains(needle),
+                "revoke-side door lost its sweep gate: {needle}"
+            );
         }
         // The sweep body still derives from the live root per slot.
         let sweep = fn_window(&modrs, "pub(crate) fn recompute_ioport_ranges()", 3_500);
@@ -185,7 +188,9 @@ mod tests {
         let sweep = fn_window(&modrs, "pub(crate) fn recompute_ioport_ranges()", 3_500);
         let sp = sweep.find("CAP_SPACE.lock()").expect("sweep lock lost");
         let dp = sweep.find("drop(space)").expect("sweep drop lost");
-        let pl = sweep.find("crate::serial::uart_claim_poll()").expect("sweep poll lost");
+        let pl = sweep
+            .find("crate::serial::uart_claim_poll()")
+            .expect("sweep poll lost");
         assert!(sp < dp && dp < pl, "sweep lock-order drifted");
     }
 
@@ -234,7 +239,10 @@ mod tests {
     #[test]
     fn fresh_tcb_exemption_honest() {
         let sched = read_anchor(SCHED);
-        for ctor in ["pub fn create_user_thread(", "pub fn create_managed_user_thread("] {
+        for ctor in [
+            "pub fn create_user_thread(",
+            "pub fn create_managed_user_thread(",
+        ] {
             let w = fn_window(&sched, ctor, 3_500);
             let newp = w.find("Tcb::new").expect("ctor Tcb::new lost");
             let setp = w.find(".set_cspace(").expect("ctor set_cspace lost");
@@ -266,12 +274,19 @@ mod tests {
         let after = &tr[tr.rfind("## U-ledger").expect("ledger lost")..];
         let rows: Vec<&str> = after.lines().filter(|l| l.starts_with('|')).collect();
         assert!(
-            rows.last().expect("no rows").starts_with("| wave4-r2-corr |")
+            rows.last()
+                .expect("no rows")
+                .starts_with("| wave4-r2-corr |")
                 || crate::successor_admits(rows.last().copied().unwrap_or("")), /* Re-aim (merge audit-merge): audit rows land at END after this one */
             "wave4-r2-corr must be the END ledger row"
         );
         let side = read_anchor(SIDECAR);
-        for needle in ["lane=wave4-r2-corr", "BRANCH=corr/wave4-r2", "VERDICT=", "W4CR-1"] {
+        for needle in [
+            "lane=wave4-r2-corr",
+            "BRANCH=corr/wave4-r2",
+            "VERDICT=",
+            "W4CR-1",
+        ] {
             assert!(side.contains(needle), "sidecar missing {needle}");
         }
         for (a, b) in [

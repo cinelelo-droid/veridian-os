@@ -250,7 +250,10 @@ mod tests {
             "pub fn door_tid_dead(probe_slot: u64, tid: u64) -> bool",
             "pub fn door_probe_armed(probe_slot: u64, self_tid: u64) -> bool",
         ] {
-            assert!(urt.contains(needle), "userland_rt dormant helper {needle} moved");
+            assert!(
+                urt.contains(needle),
+                "userland_rt dormant helper {needle} moved"
+            );
         }
         // Registry exempt: init mints WRITE|REVOKE and the probe
         // still rides (verified-good sibling, not the defect class).
@@ -261,7 +264,8 @@ mod tests {
         );
         let reg = flat(&read_anchor(REGISTRY));
         assert_eq!(
-            reg.matches("tcb_bind_thread(REGISTRY_PROBE_TCB_SLOT").count(),
+            reg.matches("tcb_bind_thread(REGISTRY_PROBE_TCB_SLOT")
+                .count(),
             6,
             "registry's exempt probe census drifted"
         );
@@ -273,7 +277,10 @@ mod tests {
             "retype_tcb(PM_PROBE_TCB_SLOT)",
             "tcb_bind_thread(PM_PROBE_TCB_SLOT",
         ] {
-            assert!(pmd.contains(needle), "init's ALL-rights probe moved: {needle}");
+            assert!(
+                pmd.contains(needle),
+                "init's ALL-rights probe moved: {needle}"
+            );
         }
         // The kernel's authority gate is the conflation's root —
         // pin the mechanism that made every foreign tid read dead.
@@ -290,10 +297,7 @@ mod tests {
     #[test]
     fn stale_tid_entries_inert_by_monotonic_tids() {
         let d = read_anchor(DOOR);
-        assert!(
-            d.contains("BOOT_DOMAIN_TIDS"),
-            "door's tid→name map moved"
-        );
+        assert!(d.contains("BOOT_DOMAIN_TIDS"), "door's tid→name map moved");
         let tcb = read_anchor(TCB);
         assert!(
             tcb.contains("NEXT_TID.fetch_add(1"),
@@ -307,7 +311,8 @@ mod tests {
     fn contract_and_slot_docs_carry_the_rulings() {
         let d3 = read_anchor(D3);
         assert!(
-            d3.contains("M-U2-2") && d3.contains("corr/probe-death-siblings")
+            d3.contains("M-U2-2")
+                && d3.contains("corr/probe-death-siblings")
                 && d3.contains("refuses to reap")
                 && d3.contains("safer than reaping the living"),
             "d3_contract's RETIRED sweep section lost the ruling"
@@ -348,7 +353,10 @@ mod tests {
                 || last.map_or(false, |l| crate::successor_admits(l)),
             "lane mod not at lib.rs END or admitted successor: {last:?}"
         );
-        for needle in ["\"r_probe_death_siblings\",", "\"| probe-death-siblings |\","] {
+        for needle in [
+            "\"r_probe_death_siblings\",",
+            "\"| probe-death-siblings |\",",
+        ] {
             assert!(lib.contains(needle), "successor table missing {needle}");
         }
         let tracker = read_anchor(TRACKER);
@@ -365,8 +373,7 @@ mod tests {
         // Re-aim (rev-probe-death-siblings): admit the last successor row.
         let last_row = tracker.trim_end().lines().last().expect("ledger empty");
         assert!(
-            (row_end == tracker.len()
-                && last_row.starts_with("| probe-death-siblings |"))
+            (row_end == tracker.len() && last_row.starts_with("| probe-death-siblings |"))
                 || crate::successor_admits(last_row),
             "probe-death-siblings row is not the ledger's END row or an admitted successor"
         );

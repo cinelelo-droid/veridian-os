@@ -98,7 +98,10 @@ mod tests {
         );
         // Re-aim (corr-vfs-reap): 1241 -> 1215 — the F-AVS-1 sweep
         // retired and F-AVS-2/3 landed on the same file.
-        assert_eq!(crate::expected_count(VFSSRV), 1223 /* Re-aim (merge-w13-guest-oom union): 1215 -> 1223 at fused tip */);
+        assert_eq!(
+            crate::expected_count(VFSSRV),
+            1223 /* Re-aim (merge-w13-guest-oom union): 1215 -> 1223 at fused tip */
+        );
     }
 
     /// Defect pins — each FAILS on the unfixed tree and passes once
@@ -194,7 +197,9 @@ mod tests {
         // The fd word bounded before the +1 token arithmetic
         // (A-V1-2) — all four op sites share the one shape.
         assert_eq!(
-            vfssrv.matches(">= D3_VFS_MAX_FDS as u64 || !sess.owns_fd(idx,").count(),
+            vfssrv
+                .matches(">= D3_VFS_MAX_FDS as u64 || !sess.owns_fd(idx,")
+                .count(),
             4,
             "fd-bound gate census drifted (READ/READ_BULK/CLOSE/SEEK)"
         );
@@ -219,7 +224,10 @@ mod tests {
             "static mut SESS: D3SessionTable",
             "[[u8; D3_BULK_MAX]; D3_VFS_MAX_SESSIONS]",
         ] {
-            assert!(vfssrv.contains(needle), "pull/stage surface drifted: {needle}");
+            assert!(
+                vfssrv.contains(needle),
+                "pull/stage surface drifted: {needle}"
+            );
         }
 
         // Typed refusals: write ops read-only (R-U-4), unknown op,
@@ -230,7 +238,10 @@ mod tests {
             "d3_vfs_err(D3_VFS_ERR_UNKNOWN_OP)",
             "d3_vfs_err(D3_VFS_ERR_NO_SESSION)",
         ] {
-            assert!(vfssrv.contains(needle), "refusal alphabet drifted: {needle}");
+            assert!(
+                vfssrv.contains(needle),
+                "refusal alphabet drifted: {needle}"
+            );
         }
         // ATTR carries no arm on this provider — it must keep
         // falling to the typed unknown-op (contract-sanctioned).
@@ -315,7 +326,10 @@ mod tests {
             "fn ensure_tcb_target_isolation(",
             "REVOKE right required for cross-root control",
         ] {
-            assert!(khelpers.contains(needle), "kernel isolation gate drifted: {needle}");
+            assert!(
+                khelpers.contains(needle),
+                "kernel isolation gate drifted: {needle}"
+            );
         }
         assert!(
             kmod.contains("TCB object already bound; REVOKE right required to rebind"),
@@ -328,7 +342,10 @@ mod tests {
             "CapRights::RW.0",
             "CapRights::GRANT.0",
         ] {
-            assert!(loader.contains(needle), "bootstrap rights ceiling drifted: {needle}");
+            assert!(
+                loader.contains(needle),
+                "bootstrap rights ceiling drifted: {needle}"
+            );
         }
 
         // A-AVS-14 sibling idiom — the shared bind-oracle shape the
@@ -359,19 +376,28 @@ mod tests {
         let r = read_anchor(REPORT);
         for needle in [
             "0 critical / 1 Major / 2 minor / 11 nit",
-            "F-AVS-1", "F-AVS-2", "F-AVS-3",
-            "A-AVS-4", "A-AVS-5", "A-AVS-6", "A-AVS-7", "A-AVS-8",
-            "A-AVS-9", "A-AVS-10", "A-AVS-11", "A-AVS-12", "A-AVS-13",
+            "F-AVS-1",
+            "F-AVS-2",
+            "F-AVS-3",
+            "A-AVS-4",
+            "A-AVS-5",
+            "A-AVS-6",
+            "A-AVS-7",
+            "A-AVS-8",
+            "A-AVS-9",
+            "A-AVS-10",
+            "A-AVS-11",
+            "A-AVS-12",
+            "A-AVS-13",
             "A-AVS-14",
-            "tcb_bind_thread", "ensure_tcb_target_isolation",
-            "D3_VFS_MAX_FDS", "D3_CHUNK_BYTES",
+            "tcb_bind_thread",
+            "ensure_tcb_target_isolation",
+            "D3_VFS_MAX_FDS",
+            "D3_CHUNK_BYTES",
         ] {
             assert!(r.contains(needle), "AUDIT-VFS-SERVER.md missing {needle}");
         }
-        let rows = r
-            .lines()
-            .filter(|l| l.starts_with("| F-AVS-"))
-            .count();
+        let rows = r.lines().filter(|l| l.starts_with("| F-AVS-")).count();
         assert_eq!(rows, 3, "findings row count drifted");
     }
 

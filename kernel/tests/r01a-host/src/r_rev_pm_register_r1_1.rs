@@ -52,14 +52,8 @@ mod tests {
             // 900-char literal window: spans the provenance comment,
             // excludes the self-CNode WRITE literal (~1161 back).
             let w = &src[ut - 900..ut];
-            assert!(
-                w.contains(RWG),
-                "{f}: bootstrap mint drifted off R|W|G"
-            );
-            assert!(
-                !w.contains(WRITE),
-                "{f}: WRITE-only mint shape still armed"
-            );
+            assert!(w.contains(RWG), "{f}: bootstrap mint drifted off R|W|G");
+            assert!(!w.contains(WRITE), "{f}: WRITE-only mint shape still armed");
             // The guard sits just past the literal window (~950 back).
             assert!(
                 src[ut - 1400..ut].contains("if spec.grant_untyped"),
@@ -142,7 +136,10 @@ mod tests {
             "R-PMREG-4 (attribution)",
             "spawn_driver_domain",
         ] {
-            assert!(doc.contains(needle), "DIAG-PM-REGISTER.md missing {needle:?}");
+            assert!(
+                doc.contains(needle),
+                "DIAG-PM-REGISTER.md missing {needle:?}"
+            );
         }
         assert!(
             !doc.contains("pm/src/pm_loader.rs`, slot 1 for spawned programs) stays `WRITE`"),
@@ -163,7 +160,10 @@ mod tests {
     /// admit-table entries.
     #[test]
     fn deliverables_present() {
-        assert!(repo_root().join(REV_DOC).exists(), "REV-PM-REGISTER-R1-1.md missing");
+        assert!(
+            repo_root().join(REV_DOC).exists(),
+            "REV-PM-REGISTER-R1-1.md missing"
+        );
         let ledger = read_anchor(TRACK_U);
         assert!(
             ledger.contains("| rev-pm-register-r1-1 |"),
@@ -177,9 +177,6 @@ mod tests {
             successor_admits("pub mod r_rev_pm_register_r1_1;"),
             "MODS missing"
         );
-        assert!(
-            successor_admits("| rev-pm-register-r1-1 |"),
-            "ROWS missing"
-        );
+        assert!(successor_admits("| rev-pm-register-r1-1 |"), "ROWS missing");
     }
 }

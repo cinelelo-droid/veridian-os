@@ -70,14 +70,9 @@ mod tests {
     /// column-0 `fn ` decl or EOF) — same convention as the r_rev_*
     /// siblings.
     fn fn_body<'a>(src: &'a str, decl: &str) -> &'a str {
-        let start = src
-            .find(decl)
-            .unwrap_or_else(|| panic!("{decl:?} missing"));
+        let start = src.find(decl).unwrap_or_else(|| panic!("{decl:?} missing"));
         let rest = &src[start..];
-        let end = rest[1..]
-            .find("\nfn ")
-            .map(|i| i + 1)
-            .unwrap_or(rest.len());
+        let end = rest[1..].find("\nfn ").map(|i| i + 1).unwrap_or(rest.len());
         &rest[..end]
     }
 
@@ -144,7 +139,9 @@ mod tests {
         // rewritten so the push cannot fail post-claim).
         let batch = flat(fn_body(&src, "pub(crate) fn claim_reclaim_batch("));
         assert_eq!(
-            batch.matches("enqueue_pending_reclaim(handle,reason)").count(),
+            batch
+                .matches("enqueue_pending_reclaim(handle,reason)")
+                .count(),
             1,
             "claim_reclaim_batch's claimed.push-fail roll-back is inert — \
              the handle is already in CLAIMED_RECLAIM \
@@ -218,7 +215,10 @@ mod tests {
     #[test]
     fn lane_bookkeeping() {
         let lib = read_anchor(LIB);
-        for needle in ["\"r_rev_w1_reclaim_thread\"", "\"| rev-w1-reclaim-thread |\""] {
+        for needle in [
+            "\"r_rev_w1_reclaim_thread\"",
+            "\"| rev-w1-reclaim-thread |\"",
+        ] {
             assert!(lib.contains(needle), "successor_admits missing {needle}");
         }
         let last_decl = lib
@@ -272,10 +272,7 @@ mod tests {
             );
         }
         let tr = read_anchor(TRACKER);
-        assert!(
-            tr.contains("| w1-reclaim-thread |"),
-            "lane ledger row gone"
-        );
+        assert!(tr.contains("| w1-reclaim-thread |"), "lane ledger row gone");
         // The amendment is record-class: the manifest names it as a
         // decisions-file entry, and check-abi-freeze greened on the
         // branch (verbatim tail in the sidecar).

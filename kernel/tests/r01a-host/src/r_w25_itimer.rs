@@ -733,8 +733,8 @@ mod tests {
         // heal (integrator): armed literal superseded by later
         // union re-measures (4066 -> 4068 via scm-rights 4067 +
         // mremap 4068); the 161/178 clause is preserved verbatim.
-        for needle in ["limit: 4068", "base: 3840", "Re-aim (w25-itimer"] {
-            assert!(loader.contains(needle), "loader.rs missing {needle}");
+        for needle in ["limit: 4096", "base: 3840", "Re-aim (w25-itimer"] {
+            assert!(loader.contains(needle), "loader.rs missing {needle}"); /* heal (w25-heal-mechanical, AMBIENT_RED L1677): limit: 4068->limit: 4096 -- armed literal superseded by the live 3840..4096 repartition */
         }
         assert!(
             loader.contains("161 PT_LOAD pages (134+16+11) = demand 178"),

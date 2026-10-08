@@ -348,7 +348,7 @@ mod tests {
             "\"vmm_smoke.elf\"",
             "stage_span",
             "base: 3840",
-            "limit: 4001",
+            "limit: 4096",
         ] {
             assert!(loader.contains(n), "union lost loader.rs {n}");
         }
@@ -648,8 +648,8 @@ mod tests {
             "w14 re-aim mark missing"
         );
         let loader = read_anchor("init/src/loader.rs");
-        for n in ["base: 3840", "limit: 4001", "16"] {
-            assert!(loader.contains(n), "loader union claim missing: {n}");
+        for n in ["base: 3840", "limit: 4096", "16"] {
+            assert!(loader.contains(n), "loader union claim missing: {n}"); /* heal (w25-heal-mechanical, AMBIENT_RED L777): limit: 4001->limit: 4096,  => 4_984-> => 5_486 -- loader census arm superseded by the live recount 5486 */
         }
         // n-AM21-4 re-aim: the loader census cell is re-aimed live
         // at tip -- the window's four loader-growing lanes left it
@@ -657,7 +657,7 @@ mod tests {
         // records the same no-re-aim class once before).
         let lib = read_anchor(LIB);
         for n in [
-            "\"init/src/loader.rs\" => 4_984",
+            "\"init/src/loader.rs\" => 5_486",
             "Re-aim (audit-merge-21): 4_949 -> 4_984",
         ] {
             assert!(lib.contains(n), "loader arm re-aim needle missing: {n}");

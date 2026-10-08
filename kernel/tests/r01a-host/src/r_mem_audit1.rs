@@ -116,15 +116,22 @@ mod tests {
     fn findings_carry_all_fields() {
         let report = read_anchor(REPORT_MD);
         for fid in [
-            "F-MEM-1-1", "F-MEM-1-2", "F-MEM-1-3", "F-MEM-1-4", "F-MEM-1-5",
-            "F-MEM-1-6", "F-MEM-1-7",
+            "F-MEM-1-1",
+            "F-MEM-1-2",
+            "F-MEM-1-3",
+            "F-MEM-1-4",
+            "F-MEM-1-5",
+            "F-MEM-1-6",
+            "F-MEM-1-7",
         ] {
             let start = report
                 .find(&format!("#### {fid}"))
                 .unwrap_or_else(|| panic!("report missing finding {fid}"));
             let body = &report[start..];
             let end = body.find("\n#### ").map(|e| start + e).unwrap_or(
-                body.find("\n## C.").map(|e| start + e).unwrap_or(report.len()),
+                body.find("\n## C.")
+                    .map(|e| start + e)
+                    .unwrap_or(report.len()),
             );
             let entry = &report[start..end.min(report.len())];
             for field in [
@@ -432,9 +439,13 @@ mod tests {
         let total = space.matches("vspace_registration_state_at(").count()
             + syscall.matches("vspace_registration_state_at(").count()
             + sched.matches("vspace_registration_state_at(").count();
-        assert_eq!(total, 7 /* Re-aim (w3-sharedframe-protect): +1 — sharedframe_protect consults registration state */, "the consult census drifted — re-audit the doors"); // Re-aim (w2-sharedframe-d1): +1 — sweep_shared_installs consults registration state
-        // `vspace_is_registered(_at)(` gate sites: CONFIGURE + MAP_FRAME
-        // decoded arm (syscall:2) + the stale-binding decode (space:1).
+        assert_eq!(
+            total,
+            7, /* Re-aim (w3-sharedframe-protect): +1 — sharedframe_protect consults registration state */
+            "the consult census drifted — re-audit the doors"
+        ); // Re-aim (w2-sharedframe-d1): +1 — sweep_shared_installs consults registration state
+           // `vspace_is_registered(_at)(` gate sites: CONFIGURE + MAP_FRAME
+           // decoded arm (syscall:2) + the stale-binding decode (space:1).
         let is_reg = space.matches("vspace_is_registered(").count()
             + space.matches("vspace_is_registered_at(").count()
             + syscall.matches("vspace_is_registered(").count()
@@ -484,12 +495,18 @@ mod tests {
         // each store.
         let consult_pos = flat_body.find("vspace_registration_state").unwrap();
         let loop_pos = flat_body.find("whilecopied<src.len()").unwrap();
-        assert!(consult_pos < loop_pos, "the consult must precede the copy loop");
+        assert!(
+            consult_pos < loop_pos,
+            "the consult must precede the copy loop"
+        );
         let flag_pos = flat_body
             .find("returnErr(UserCopyError::NotWritable);")
             .unwrap();
         let store_pos = flat_body.find("copy_nonoverlapping").unwrap();
-        assert!(flag_pos < store_pos, "the flag check must precede the store");
+        assert!(
+            flag_pos < store_pos,
+            "the flag check must precede the store"
+        );
     }
 
     /// F-MEM-1-3 — the detector is optional. Re-aim (mem-r1-corr):
@@ -516,7 +533,10 @@ mod tests {
         let gate = body
             .find("ifself.alloc_map!=0{")
             .expect("the alloc_map gate moved");
-        assert!(offline < gate, "DetectorOffline must precede the bitmap gate");
+        assert!(
+            offline < gate,
+            "DetectorOffline must precede the bitmap gate"
+        );
         for needle in [
             "self.parked_frees+=1;",
             "returnErr(PmmError::Parked);",
@@ -580,7 +600,10 @@ mod tests {
             .expect("root free moved");
         // The tombstone now lands BEFORE every free — a retried destroy
         // refuses at the top rather than re-walking freed frames.
-        assert!(tombstone < first_free, "tombstone must precede the walk's frees");
+        assert!(
+            tombstone < first_free,
+            "tombstone must precede the walk's frees"
+        );
         assert!(deferred_pos < root_free);
         // Report counters are honored outcomes, not attempts.
         assert!(body.contains("report.leaf_frames+=1;"));
@@ -782,7 +805,12 @@ mod tests {
         assert!(map.contains("ShootdownOperation::Map"));
         assert!(map.contains("let_=self.unmap_page_no_flush(virt);"));
         // W^X refused at map_page_no_flush + map_huge_page.
-        assert!(vmm_src.matches("attempttomap{:#x}asWRITABLE+EXECUTABLE").count() >= 2);
+        assert!(
+            vmm_src
+                .matches("attempttomap{:#x}asWRITABLE+EXECUTABLE")
+                .count()
+                >= 2
+        );
     }
 
     /// F-MEM-1-1 census — re-aim (a-mem-corr): every stored-root door
@@ -797,18 +825,14 @@ mod tests {
         assert!(syscall.contains("SYS_TCB_DELETE =>"));
         assert!(syscall.contains("SYS_TCB_CONFIGURE =>"));
         // The last-binder arm consults — the door that always did.
-        let delete_arm = &syscall[
-            syscall.find("SYS_TCB_DELETE =>").unwrap()
-                ..syscall.find("SYS_TCB_BIND_CURRENT =>").unwrap()
-        ];
+        let delete_arm = &syscall[syscall.find("SYS_TCB_DELETE =>").unwrap()
+            ..syscall.find("SYS_TCB_BIND_CURRENT =>").unwrap()];
         assert!(delete_arm.contains("vspace_registration_state"));
         // Both frame doors + the configure decode now consult as well.
         let unmap_arm = &syscall[unmap_start..protect_start];
         assert!(unmap_arm.contains("vspace_registration_state"));
-        let configure_arm = &syscall[
-            syscall.find("SYS_TCB_CONFIGURE =>").unwrap()
-                ..syscall.find("SYS_TCB_START =>").unwrap()
-        ];
+        let configure_arm = &syscall[syscall.find("SYS_TCB_CONFIGURE =>").unwrap()
+            ..syscall.find("SYS_TCB_START =>").unwrap()];
         assert!(configure_arm.contains("vspace_is_registered"));
     }
 
@@ -824,9 +848,7 @@ mod tests {
         ] {
             assert!(mm.contains(needle), "surgery missing `{needle}`");
         }
-        let surgery_start = mm
-            .find("letpdpt=&mut*")
-            .expect("pdpt surgery moved");
+        let surgery_start = mm.find("letpdpt=&mut*").expect("pdpt surgery moved");
         let surgery = &mm[surgery_start..surgery_start + 1500.min(mm.len() - surgery_start)];
         assert!(
             !surgery.contains("pdpt.entries[0]=0;"),
@@ -860,12 +882,12 @@ mod tests {
         let ledger = u_ledger();
         let mut rows: Vec<&str> = ledger
             .lines()
-            .filter(|l| l.starts_with("| ") && !l.contains("Step |") )
+            .filter(|l| l.starts_with("| ") && !l.contains("Step |"))
             .collect();
         rows.retain(|l| !l.starts_with("|-"));
         let pos = rows
             .iter()
-            .position(|l| l.starts_with("| audit-mem-1 |") )
+            .position(|l| l.starts_with("| audit-mem-1 |"))
             .expect("the audit-mem-1 ledger row is missing");
         let row = rows[pos];
         for needle in [
@@ -908,7 +930,7 @@ mod tests {
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 // Re-aim (u31): the eval lane lands at END.
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 || next_row.starts_with("| U31 |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */ || next_row.starts_with("| G27 |") /* Re-aim (g27) */ 
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 // Re-aim (init-r1-corr): the init-r1 corrective lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || next_row.starts_with("| init-r1-corr |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| U34 |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| init-r1-corr |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| U35 |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */ || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| w7-linux-guest-init |") || next_row.starts_with("| rev-w7-linux-guest-init |") || next_row.starts_with("| corr-w7-linux-guest-init |") || next_row.starts_with("| w8-dma-bind-widen |") || next_row.starts_with("| rev-w8-dma-bind-widen |") || next_row.starts_with("| corr-w8-dma-bind-widen |") || next_row.starts_with("| ipc-fase0 |") || next_row.starts_with("| rev-ipc-fase0 |") || next_row.starts_with("| corr-ipc-fase0 |") /* Re-aim (merge-corr-w8-dma-bind-widen): merged lane rows admitted */,
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || next_row.starts_with("| init-r1-corr |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| U34 |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| init-r1-corr |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| U35 |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */ || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| w7-linux-guest-init |") || next_row.starts_with("| rev-w7-linux-guest-init |") || next_row.starts_with("| corr-w7-linux-guest-init |") || next_row.starts_with("| w8-dma-bind-widen |") || next_row.starts_with("| rev-w8-dma-bind-widen |") || next_row.starts_with("| corr-w8-dma-bind-widen |") || next_row.starts_with("| ipc-fase0 |") || next_row.starts_with("| rev-ipc-fase0 |") || next_row.starts_with("| corr-ipc-fase0 |"), /* Re-aim (merge-corr-w8-dma-bind-widen): merged lane rows admitted */
                 "an unexpected U-ledger row follows audit-mem-1: {next_row:?}"
             );
         }

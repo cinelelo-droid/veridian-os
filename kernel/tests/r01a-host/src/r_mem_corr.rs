@@ -137,10 +137,15 @@ mod tests {
         // Re-aim (mem-r1-corr): the CAP_SPACE hold precedes the gate;
         // gate then walk stay under the one hold.
         let lock_pos = configure.find("CAP_SPACE.lock()").unwrap();
-// Re-aim (mem-r1-corr): the CAP_SPACE hold precedes the gate;
+        // Re-aim (mem-r1-corr): the CAP_SPACE hold precedes the gate;
         let gate_pos = configure.find("vspace_is_registered_at(").unwrap();
-        assert!(lock_pos < gate_pos, "the CAP_SPACE hold must precede the consult");
-        let map_pos = configure.find("PageTableManager::new_for_process(vspace_root)").unwrap();
+        assert!(
+            lock_pos < gate_pos,
+            "the CAP_SPACE hold must precede the consult"
+        );
+        let map_pos = configure
+            .find("PageTableManager::new_for_process(vspace_root)")
+            .unwrap();
         assert!(gate_pos < map_pos, "the gate must precede the walk");
 
         // Door 4 — stack release.
@@ -186,13 +191,18 @@ mod tests {
         assert!(map_frame.contains("target_vspace != crate::mm::vmm::active_pml4()"));
         // Re-aim (mem-r1-corr): the gate is inside the with_frame_mut
         // hold — rsi==0 self-map still exempt.
-        assert!(map_frame.find("with_frame_mut").unwrap() < map_frame.find("vspace_is_registered(target_vspace)").unwrap());
-// Re-aim (mem-r1-corr): the gate is inside the with_frame_mut
+        assert!(
+            map_frame.find("with_frame_mut").unwrap()
+                < map_frame
+                    .find("vspace_is_registered(target_vspace)")
+                    .unwrap()
+        );
+        // Re-aim (mem-r1-corr): the gate is inside the with_frame_mut
 
         // The decode source: a stale bound-TCB root no longer passes
         // (kernel root exempt — spawn doors bind against it).
         let space = flat(&read_anchor(SPACE));
-// Re-aim (a-mem-corr-merge): cap-r1-corr landed first and owns the
+        // Re-aim (a-mem-corr-merge): cap-r1-corr landed first and owns the
         let fn_start = space
             .find("pubfncaller_has_tcb_write_cap_for_vspace")
             .expect("caller_has_tcb_write_cap_for_vspace missing");
@@ -221,7 +231,10 @@ mod tests {
             "ExpectUnmap::PhysMismatch",
             "ifphys!=expected{returnOk(ExpectUnmap::PhysMismatch(phys));}",
         ] {
-            assert!(vmm.contains(needle) || body.contains(needle), "expect-unmap missing `{needle}`");
+            assert!(
+                vmm.contains(needle) || body.contains(needle),
+                "expect-unmap missing `{needle}`"
+            );
         }
         // The mismatch refusal precedes each clear arm.
         assert!(body.matches("phys!=expected").count() >= 3);
@@ -236,7 +249,9 @@ mod tests {
         let arm = &syscall[unmap_start..unmap_end];
         // The consult precedes the conditional unmap; phys-matching is
         // inside the call (frame_obj.phys_base() is the expected phys).
-        let consult = arm.find("vspace_registration_state_at(mapping.vspace_root,mapping.vspace_generation,)").unwrap();
+        let consult = arm
+            .find("vspace_registration_state_at(mapping.vspace_root,mapping.vspace_generation,)")
+            .unwrap();
         let expect = arm
             .find("vmm.unmap_page_expect(mapped_virt,frame_obj.phys_base())")
             .unwrap();
@@ -274,7 +289,9 @@ mod tests {
         }
         // Hold order: edit lock → consult → flag check → store.
         let lock = body.find("PAGE_TABLE_EDIT_LOCK.lock()").unwrap();
-        let consult = body.find("vspace_registration_state_at(vspace_root,vspace_generation)").unwrap();
+        let consult = body
+            .find("vspace_registration_state_at(vspace_root,vspace_generation)")
+            .unwrap();
         let flags = body.find("returnErr(UserCopyError::NotWritable);").unwrap();
         let store = body.find("core::ptr::copy_nonoverlapping").unwrap();
         assert!(lock < consult && consult < flags && flags < store);
@@ -295,8 +312,7 @@ mod tests {
         use veridian_shared::boot_info::{MemoryMap, MemoryRegion, MemoryRegionKind};
 
         // 64-page aligned span for the allocator to manage.
-        let layout =
-            std::alloc::Layout::from_size_align(64 * 4096, 4096).unwrap();
+        let layout = std::alloc::Layout::from_size_align(64 * 4096, 4096).unwrap();
         let ptr = unsafe { std::alloc::alloc(layout) };
         assert!(!ptr.is_null());
         let base = ptr as u64;
@@ -346,7 +362,9 @@ mod tests {
         let body = &vmm[fn_start..];
 
         // Tombstone precedes the first free of the walk.
-        let tombstone = body.find("note_vspace_destroyed(root,tombstone_generation").unwrap();
+        let tombstone = body
+            .find("note_vspace_destroyed(root,tombstone_generation")
+            .unwrap();
         let first_free = body.find("pmm.lock().free(leaf_phys,0)").unwrap();
         let root_free = body.find("pmm.lock().free(root,0)").unwrap();
         assert!(tombstone < first_free && first_free < root_free);
@@ -474,7 +492,10 @@ mod tests {
             "the checked end computation moved"
         );
         assert!(
-            flat(body).matches("current_frame_slot>=VIRTIO_DRIVER_FRAME_END").count() >= 2,
+            flat(body)
+                .matches("current_frame_slot>=VIRTIO_DRIVER_FRAME_END")
+                .count()
+                >= 2,
             "the window fence must cover both staging loops"
         );
     }
@@ -511,9 +532,18 @@ mod tests {
         // The sidecar carries every disposition.
         let sidecar = read_anchor(SIDECAR);
         for note in [
-            "A-MEM-1-1", "A-MEM-1-2", "A-MEM-1-3", "A-MEM-1-4", "A-MEM-1-5", "A-MEM-1-6", "A-MEM-1-7",
+            "A-MEM-1-1",
+            "A-MEM-1-2",
+            "A-MEM-1-3",
+            "A-MEM-1-4",
+            "A-MEM-1-5",
+            "A-MEM-1-6",
+            "A-MEM-1-7",
         ] {
-            assert!(sidecar.contains(note), "sidecar missing disposition `{note}`");
+            assert!(
+                sidecar.contains(note),
+                "sidecar missing disposition `{note}`"
+            );
         }
     }
 
@@ -529,15 +559,15 @@ mod tests {
         assert!(tracker.contains("## U-ledger"));
         let mut rows: Vec<&str> = tracker
             .lines()
-            .filter(|l| l.starts_with("| ") && !l.contains("Step |") )
+            .filter(|l| l.starts_with("| ") && !l.contains("Step |"))
             .collect();
         rows.retain(|l| !l.starts_with("|-"));
         // Re-aim (u16-merge): successor waves may append after
         // a-mem-corr — position + successor-family whitelist.
         let pos = rows
-// Re-aim (u16-merge): successor waves may append after
+            // Re-aim (u16-merge): successor waves may append after
             .iter()
-            .position(|l| l.starts_with("| a-mem-corr |") )
+            .position(|l| l.starts_with("| a-mem-corr |"))
             .expect("the a-mem-corr ledger row is missing");
         for needle in [
             "corr/mem-1",
@@ -545,10 +575,14 @@ mod tests {
             "e88597a2",
             "F-MEM-1-1",
         ] {
-            assert!(rows[pos].contains(needle), "a-mem-corr row missing `{needle}`");
+            assert!(
+                rows[pos].contains(needle),
+                "a-mem-corr row missing `{needle}`"
+            );
         }
         for next_row in &rows[pos + 1..] {
-            assert!( next_row.starts_with("| mm-rev-1 |") || next_row.starts_with("| a-mm-rev-corr |") || next_row.starts_with("| mm-rrc-rev-1 |") || next_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (mm-rrc-rev-1) */ || next_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (mm-rev-1) */ || crate::successor_admits(next_row.trim()) /* Re-aim (merge shell-r3) */ ||
+            assert!(
+                next_row.starts_with("| mm-rev-1 |") || next_row.starts_with("| a-mm-rev-corr |") || next_row.starts_with("| mm-rrc-rev-1 |") || next_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (mm-rrc-rev-1) */ || next_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (mm-rev-1) */ || crate::successor_admits(next_row.trim()) /* Re-aim (merge shell-r3) */ ||
                     // Re-aim (llm-rev-1): the review lane's `| llm-`
                     // family row lands at END — admitted here.
                     // Re-aim (shared-rev-1): the review lane's `| shared-rev-1 |`
@@ -693,9 +727,9 @@ mod tests {
 
  || next_row.starts_with("| init-r1-corr |") || next_row.starts_with("| G23") || next_row.starts_with("| U34 |") || next_row.starts_with("| U35 |") || next_row.starts_with("| rev-class-1 |") || next_row.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ || next_row.starts_with("| G24 |") /* Re-aim (merge class-rev-1) */
                 || next_row.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || next_row.starts_with("| U2 |") || next_row.starts_with("| wave-4-rev |") || next_row.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */ || next_row.starts_with("| G25 |") 
-                || next_row.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || next_row.starts_with("| U2 |") || next_row.starts_with("| wave-4-rev |") || next_row.starts_with("| U37 |") || next_row.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ || crate::successor_admits(next_row.trim()) /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (a-class-rrc-rev-c-corr) */ /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (class-rrc-rev-1) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (merge class-rrc) */|| next_row.starts_with("| w7-linux-guest-init |") || next_row.starts_with("| rev-w7-linux-guest-init |") || next_row.starts_with("| corr-w7-linux-guest-init |") || next_row.starts_with("| w8-dma-bind-widen |") || next_row.starts_with("| rev-w8-dma-bind-widen |") || next_row.starts_with("| corr-w8-dma-bind-widen |") || next_row.starts_with("| ipc-fase0 |") || next_row.starts_with("| rev-ipc-fase0 |") || next_row.starts_with("| corr-ipc-fase0 |") /* Re-aim (merge-corr-w8-dma-bind-widen): merged lane rows admitted */,
-                    "an unexpected U-ledger row follows a-mem-corr: {next_row:?}"
-    );
+                || next_row.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || next_row.starts_with("| U2 |") || next_row.starts_with("| wave-4-rev |") || next_row.starts_with("| U37 |") || next_row.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ || crate::successor_admits(next_row.trim()) /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (a-class-rrc-rev-c-corr) */ /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (class-rrc-rev-1) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (merge class-rrc) */|| next_row.starts_with("| w7-linux-guest-init |") || next_row.starts_with("| rev-w7-linux-guest-init |") || next_row.starts_with("| corr-w7-linux-guest-init |") || next_row.starts_with("| w8-dma-bind-widen |") || next_row.starts_with("| rev-w8-dma-bind-widen |") || next_row.starts_with("| corr-w8-dma-bind-widen |") || next_row.starts_with("| ipc-fase0 |") || next_row.starts_with("| rev-ipc-fase0 |") || next_row.starts_with("| corr-ipc-fase0 |"), /* Re-aim (merge-corr-w8-dma-bind-widen): merged lane rows admitted */
+                "an unexpected U-ledger row follows a-mem-corr: {next_row:?}"
+            );
         }
         let sidecar_path = repo_root().join(SIDECAR);
         assert!(sidecar_path.exists(), "missing sidecar {SIDECAR}");

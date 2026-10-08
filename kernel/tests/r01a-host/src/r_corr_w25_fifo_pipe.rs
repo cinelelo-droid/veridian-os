@@ -215,8 +215,12 @@ mod tests {
     #[test]
     fn corr_rev4_tracker_row_literals() {
         let loader = read_anchor(LOADER_RS);
-        for needle in ["limit: 4043" /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fcntl-lock union */, "131 PT_LOAD" /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fcntl-lock union */, "demand 153" /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fcntl-lock union */] {
-            assert!(loader.contains(needle), "loader missing {needle}");
+        for needle in [
+            "limit: 4096", /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fcntl-lock union */
+            "131 PT_LOAD", /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fcntl-lock union */
+            "demand 153", /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fcntl-lock union */
+        ] {
+            assert!(loader.contains(needle), "loader missing {needle}"); /* heal (w25-heal-mechanical, AMBIENT_RED L941): limit: 4043->limit: 4096 -- armed literal superseded by the live 3840..4096 repartition */
         }
         // The carrier's mark count is 20 stage marks + `all`.
         let log = read_anchor(CARRIER);

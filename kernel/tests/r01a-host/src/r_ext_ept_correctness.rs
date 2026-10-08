@@ -100,11 +100,7 @@ mod tests {
         for size in [12, 21, 30] {
             count(&format!("F-EPT-2 software aperture size={size}"), 2, 2, 0);
         }
-        assert!(
-            products().contains(
-                "translate_gpa GPA=0x1000000003000 -> None; translate -> None"
-            )
-        );
+        assert!(products().contains("translate_gpa GPA=0x1000000003000 -> None; translate -> None"));
     }
     /// Re-aim (w25-ept-fixes): F-EPT-1 is fixed -- teardown's Vmx arm
     /// delivers the retired EPTP's single-context invalidation in place
@@ -132,10 +128,8 @@ mod tests {
     #[test]
     fn exit_decode_distinguishes_48_and_49_and_is_deterministic() {
         count("exit taxonomy and decode determinism", 9217, 9216, 0);
-        assert!(
-            source("kernel/src/vm.rs")
-                .contains("pub const VM_VMX_EXIT_REASON_EPT_MISCONFIG: u64 = 49;")
-        );
+        assert!(source("kernel/src/vm.rs")
+            .contains("pub const VM_VMX_EXIT_REASON_EPT_MISCONFIG: u64 = 49;"));
         assert!(products().contains(
             "I2/I3/I4 hardware walk/cache/A-D: not-run; no processor transition reimplementation"
         ));
@@ -143,16 +137,12 @@ mod tests {
     #[test]
     fn bound_ad_is_hardware_owned_and_shared_root_is_architectural() {
         count("software lifecycle aggregate", 1728, 6912, 0);
-        assert!(
-            source("kernel/src/arch/x86_64/vmx.rs")
-                .contains("if caps.ept_ad_bits {\n            eptp |= EPTP_ENABLE_AD;")
-        );
+        assert!(source("kernel/src/arch/x86_64/vmx.rs")
+            .contains("if caps.ept_ad_bits {\n            eptp |= EPTP_ENABLE_AD;"));
         let vm = source("kernel/src/vm.rs");
         assert!(vm.contains("pub gmem_id: u64,"));
-        assert!(
-            source("kernel/src/arch/x86_64/vmxrun.rs")
-                .contains("GmemBackendState::Vmx { ept } => ept,")
-        );
+        assert!(source("kernel/src/arch/x86_64/vmxrun.rs")
+            .contains("GmemBackendState::Vmx { ept } => ept,"));
         assert!(products().contains("I5: architectural shared GuestMemory/EPT root per VM; per-vCPU private EPT views not implemented; STOP (b) thread bound"));
     }
     #[test]
@@ -218,8 +208,7 @@ mod tests {
             .find(|line| line.starts_with("pub mod "))
             .unwrap();
         assert!(
-            last_decl == "pub mod r_ext_ept_correctness;"
-                || crate::successor_admits(last_decl),
+            last_decl == "pub mod r_ext_ept_correctness;" || crate::successor_admits(last_decl),
             "last END decl is {last_decl:?}; ours must append"
         );
         let track = source("TRACK-U-NATIVE-USERLAND.md");
@@ -229,8 +218,7 @@ mod tests {
             .find(|line| line.starts_with('|'))
             .unwrap();
         assert!(
-            last_row.starts_with("| ext-ept-correctness |")
-                || crate::successor_admits(last_row),
+            last_row.starts_with("| ext-ept-correctness |") || crate::successor_admits(last_row),
             "last TRACK-U row is {last_row:?}; ours must append"
         );
         let ignore = source(".gitignore");

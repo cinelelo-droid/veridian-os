@@ -102,10 +102,7 @@ mod tests {
         // refused cat leg, the STAT-refused tail window); the armed
         // arms declare want.
         let ls = region(&src, "fn fs_ls(");
-        assert!(
-            ls.contains("usize::MAX"),
-            "fs_ls lost the can't-know bound"
-        );
+        assert!(ls.contains("usize::MAX"), "fs_ls lost the can't-know bound");
         let cat = region(&src, "fn vfs_cat_body(");
         for needle in [
             "D3_VFS_SEEK_END",
@@ -116,7 +113,11 @@ mod tests {
             assert!(cat.contains(needle), "vfs_cat_body lost `{needle}`");
         }
         let tail = region(&src, "fn cmd_tail(");
-        for needle in ["fs_stat_typed(ep,path)", "flen.saturating_sub(off)", "usize::MAX"] {
+        for needle in [
+            "fs_stat_typed(ep,path)",
+            "flen.saturating_sub(off)",
+            "usize::MAX",
+        ] {
             assert!(tail.contains(needle), "cmd_tail lost `{needle}`");
         }
         // The pm arms learn want from the ACK payload.
@@ -147,7 +148,11 @@ mod tests {
         let src = read_anchor(SHELL);
         for (f, refused, tail_marker) in [
             ("fn fs_ls(", "ls: refused wire-ambiguity", "  +? more"),
-            ("fn vfs_cat_body(", "cat: refused wire-ambiguity", "+? more\\r\\n"),
+            (
+                "fn vfs_cat_body(",
+                "cat: refused wire-ambiguity",
+                "+? more\\r\\n",
+            ),
             ("fn cmd_tail(", "tail: refused wire-ambiguity", "+? more"),
         ] {
             let body = region(&src, f);
@@ -171,17 +176,18 @@ mod tests {
                 "budget: refused wire-ambiguity",
                 "budget: pull lapsed",
             ),
-            ("fn cmd_status(", ": refused wire-ambiguity", ": pull lapsed"),
+            (
+                "fn cmd_status(",
+                ": refused wire-ambiguity",
+                ": pull lapsed",
+            ),
         ] {
             let body = region(&src, f);
             assert!(
                 body.contains(&flat(refused)),
                 "{f} lost the refused wire-ambiguity arm"
             );
-            assert!(
-                body.contains(&flat(lapsed)),
-                "{f} lost the pull lapsed arm"
-            );
+            assert!(body.contains(&flat(lapsed)), "{f} lost the pull lapsed arm");
         }
         // The done-tail ERR class is surfaced, never swallowed — the
         // sentinel-shaped terminator rides spawn_reply_split on the pm
@@ -299,7 +305,10 @@ mod tests {
         // The cat docstring's marker claim is finally true — the
         // request-level ERR arm prints via fs_err_show/fs_arm_err.
         let cat = region(&src, "fn vfs_cat_body(");
-        for needle in ["fs_arm_err(con,\"cat\",r);", "fs_err_show(con,\"cat\",tail);"] {
+        for needle in [
+            "fs_arm_err(con,\"cat\",r);",
+            "fs_err_show(con,\"cat\",tail);",
+        ] {
             assert!(cat.contains(needle), "vfs_cat_body lost `{needle}`");
         }
     }
@@ -379,12 +388,9 @@ mod tests {
         // dirent word lands Ambiguous{1} — the refused class.
         let mut it = [0xAAu64, 0x35, 0xBB].into_iter();
         let mut words = Vec::new();
-        let d = pull_bounded(
-            &mut || it.next().unwrap(),
-            2,
-            d3_pull_word,
-            &mut |i, w| words.push((i, w)),
-        );
+        let d = pull_bounded(&mut || it.next().unwrap(), 2, d3_pull_word, &mut |i, w| {
+            words.push((i, w))
+        });
         assert_eq!(d, PD::Ambiguous { got: 1, word: 0x35 });
         assert_eq!(words.len(), 1);
         // Can't-know arm (usize::MAX): the sentinel at a row boundary
@@ -423,30 +429,21 @@ mod tests {
         // Sentinel-class — cat's old bare-0x37 fold missed it.
         let typed = 0x37u64 | (12u64 << 32);
         let mut it = [0xCCu64, typed].into_iter();
-        let d = pull_bounded(
-            &mut || it.next().unwrap(),
-            2,
-            d3_pull_word,
-            &mut |_, _| {},
+        let d = pull_bounded(&mut || it.next().unwrap(), 2, d3_pull_word, &mut |_, _| {});
+        assert_eq!(
+            d,
+            PD::Ambiguous {
+                got: 1,
+                word: typed
+            }
         );
-        assert_eq!(d, PD::Ambiguous { got: 1, word: typed });
         // The clean window: want words then DONE — Done{tail}.
         let mut it = [0xAAu64, 0xBB, 0x35].into_iter();
-        let d = pull_bounded(
-            &mut || it.next().unwrap(),
-            2,
-            d3_pull_word,
-            &mut |_, _| {},
-        );
+        let d = pull_bounded(&mut || it.next().unwrap(), 2, d3_pull_word, &mut |_, _| {});
         assert_eq!(d, PD::Done { got: 2, tail: 0x35 });
         // Data past the bound overruns.
         let mut it = [0xAAu64, 0xBB, 0xCC].into_iter();
-        let d = pull_bounded(
-            &mut || it.next().unwrap(),
-            2,
-            d3_pull_word,
-            &mut |_, _| {},
-        );
+        let d = pull_bounded(&mut || it.next().unwrap(), 2, d3_pull_word, &mut |_, _| {});
         assert_eq!(d, PD::Overrun { got: 2, word: 0xCC });
     }
 
@@ -458,12 +455,12 @@ mod tests {
         let ledger = u_ledger();
         let mut rows: Vec<&str> = ledger
             .lines()
-            .filter(|l| l.starts_with("| ") && !l.contains("Step |") )
+            .filter(|l| l.starts_with("| ") && !l.contains("Step |"))
             .collect();
         rows.retain(|l| !l.starts_with("|-"));
         let idx = rows
             .iter()
-            .position(|l| l.starts_with("| a-s1-corr |") )
+            .position(|l| l.starts_with("| a-s1-corr |"))
             .expect("the a-s1-corr ledger row is gone");
         let last = rows[idx];
         for needle in [
@@ -540,14 +537,13 @@ mod tests {
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 // Re-aim (u31): the eval lane lands at END.
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 || next_row.starts_with("| U31 |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */ || next_row.starts_with("| G27 |") /* Re-aim (g27) */ 
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 // Re-aim (init-r1-corr): the init-r1 corrective lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || next_row.starts_with("| init-r1-corr |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| U34 |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| init-r1-corr |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| U35 |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */ || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| w7-linux-guest-init |") || next_row.starts_with("| rev-w7-linux-guest-init |") || next_row.starts_with("| corr-w7-linux-guest-init |") || next_row.starts_with("| w8-dma-bind-widen |") || next_row.starts_with("| rev-w8-dma-bind-widen |") || next_row.starts_with("| corr-w8-dma-bind-widen |") || next_row.starts_with("| ipc-fase0 |") || next_row.starts_with("| rev-ipc-fase0 |") || next_row.starts_with("| corr-ipc-fase0 |") /* Re-aim (merge-corr-w8-dma-bind-widen): merged lane rows admitted */,
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || next_row.starts_with("| init-r1-corr |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| U34 |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| init-r1-corr |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| U35 |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */ || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| w7-linux-guest-init |") || next_row.starts_with("| rev-w7-linux-guest-init |") || next_row.starts_with("| corr-w7-linux-guest-init |") || next_row.starts_with("| w8-dma-bind-widen |") || next_row.starts_with("| rev-w8-dma-bind-widen |") || next_row.starts_with("| corr-w8-dma-bind-widen |") || next_row.starts_with("| ipc-fase0 |") || next_row.starts_with("| rev-ipc-fase0 |") || next_row.starts_with("| corr-ipc-fase0 |"), /* Re-aim (merge-corr-w8-dma-bind-widen): merged lane rows admitted */
                 "an unexpected U-ledger row follows a-s1-corr: {next_row:?}"
             );
         }
         let sidecar_path = repo_root().join(SIDECAR);
         assert!(sidecar_path.exists(), "missing sidecar {SIDECAR}");
-        let sidecar =
-            std::fs::read_to_string(&sidecar_path).expect("sidecar unreadable");
+        let sidecar = std::fs::read_to_string(&sidecar_path).expect("sidecar unreadable");
         for needle in [
             "TIMESTAMP:",
             "RUNNER:",

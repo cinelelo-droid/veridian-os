@@ -245,7 +245,9 @@ mod tests {
         ] {
             for line in block.lines().filter_map(|l| {
                 let t = l.trim();
-                t.strip_prefix('"').and_then(|s| s.split('"').next()).filter(|_| t.ends_with('"'))
+                t.strip_prefix('"')
+                    .and_then(|s| s.split('"').next())
+                    .filter(|_| t.ends_with('"'))
             }) {
                 assert!(
                     !answer.contains(line),
@@ -305,8 +307,7 @@ mod tests {
             .find(|l| l.trim_start().starts_with("pub mod "))
             .expect("no pub mod in lib.rs");
         assert!(
-            last_mod.trim() == "pub mod r_tcg_smoke2;"
-                || crate::successor_admits(last_mod.trim()),
+            last_mod.trim() == "pub mod r_tcg_smoke2;" || crate::successor_admits(last_mod.trim()),
             "r_tcg_smoke2 must be the lib.rs END decl or a successor"
         );
         let ledger = read_anchor(TRACK_U);
@@ -338,10 +339,7 @@ mod tests {
             " exited code=7",
             "run nosuchprobe: no-such-program",
         ] {
-            assert!(
-                serial.contains(needle),
-                "serial evidence lost {needle:?}"
-            );
+            assert!(serial.contains(needle), "serial evidence lost {needle:?}");
         }
         // All seven live seed rows, in the pm-door LIST shape.
         for row in [

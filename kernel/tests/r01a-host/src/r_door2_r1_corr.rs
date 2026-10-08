@@ -65,9 +65,7 @@ mod tests {
         }
         // Ordering: the scope is consulted before the mint — the
         // guarded arm precedes `reply_cap = Some(cap)`.
-        let gate = reg
-            .find("out.badge == 0")
-            .expect("badge gate missing");
+        let gate = reg.find("out.badge == 0").expect("badge gate missing");
         let mint = reg
             .find("reply_cap = Some(cap)")
             .expect("LOOKUP mint missing");
@@ -115,12 +113,17 @@ mod tests {
             "nondeliveries >= VISION_RECV_BUDGET",
             "strikes >= VISION_RECV_BUDGET",
         ] {
-            assert!(s.contains(needle), "delivery-class needle missing: {needle}");
+            assert!(
+                s.contains(needle),
+                "delivery-class needle missing: {needle}"
+            );
         }
         // Ordering: poison → receive → sentinel check → shape gate —
         // a non-delivery cannot reach the strike path.
         let poison = s.find("recv_out.sender_tid = u64::MAX;").unwrap();
-        let recv = s.find("ipc_receive(CHILD_CSPACE_SELF_ENDPOINT_SLOT").unwrap();
+        let recv = s
+            .find("ipc_receive(CHILD_CSPACE_SELF_ENDPOINT_SLOT")
+            .unwrap();
         let nondel = s.find("nondeliveries += 1").unwrap();
         let shape = s.find("let shape_ok").unwrap();
         assert!(
@@ -212,8 +215,7 @@ mod tests {
             .find(|l| l.trim_start().starts_with("pub mod "))
             .expect("no pub mod in lib.rs");
         assert!(
-            last_mod.trim() == "pub mod r_door2_r1_corr;"
-                || successor_admits(last_mod.trim()),
+            last_mod.trim() == "pub mod r_door2_r1_corr;" || successor_admits(last_mod.trim()),
             "r_door2_r1_corr must be the lib.rs END decl"
         );
         for needle in ["\"r_door2_r1_corr\"", "\"| door2-r1-corr |\""] {

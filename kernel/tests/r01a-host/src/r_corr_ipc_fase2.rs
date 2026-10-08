@@ -31,7 +31,6 @@
 //     rows 89/90 armed alongside it, dense 0…90), every parked
 //     claim re-aimed to the armed truth.
 
-
 use crate::source_pins::read_anchor;
 use crate::successor_admits;
 
@@ -41,14 +40,12 @@ const CONTRACT: &str = "docs/ring0/R0_E1_RING3_ABI_CONTRACT.md";
 const ABI_GATES: &str = "kernel/tests/r01a-host/src/abi_gates.rs";
 const ADR: &str = "docs/adr/IPC-FASE2.md";
 const TRACKU_DOC: &str = "docs/tracku/IPC_FASE2.md";
-const LANE_SIDECAR: &str =
-    "kernel/logs/solo-integration/ipc-fase2.cmd.txt";
+const LANE_SIDECAR: &str = "kernel/logs/solo-integration/ipc-fase2.cmd.txt";
 const REVIEW_DOC: &str = "docs/reviews/REVIEW_IPC_FASE2.md";
 const REV_PINS: &str = "kernel/tests/r01a-host/src/r_rev_ipc_fase2.rs";
 const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
 const LIB: &str = "kernel/tests/r01a-host/src/lib.rs";
-const SIDECAR: &str =
-    "kernel/logs/solo-integration/corr-ipc-fase2.cmd.txt";
+const SIDECAR: &str = "kernel/logs/solo-integration/corr-ipc-fase2.cmd.txt";
 const LANE_DOC: &str = "docs/tracku/CORR_IPC_FASE2.md";
 
 fn flat(src: &str) -> String {
@@ -65,15 +62,11 @@ fn corr_rev1_would_block_renumbered_below_irq_band() {
     for (file, text) in [(SHARED_ABI, &sha), (KERNEL_ABI, &abi)] {
         let f = flat(text);
         assert!(
-            f.contains(
-                "SYS_ERR_IPC_WOULD_BLOCK:u64=u64::MAX-25"
-            ),
+            f.contains("SYS_ERR_IPC_WOULD_BLOCK:u64=u64::MAX-25"),
             "{file} must declare WOULD_BLOCK at MAX-25"
         );
         assert!(
-            !f.contains(
-                "SYS_ERR_IPC_WOULD_BLOCK:u64=u64::MAX-21"
-            ),
+            !f.contains("SYS_ERR_IPC_WOULD_BLOCK:u64=u64::MAX-21"),
             "{file} still declares the colliding MAX-21"
         );
         // The IRQ band is intact — VECTOR still owns MAX-21.
@@ -126,12 +119,14 @@ fn corr_rev1_floor_follows_the_renumber() {
     use crate::syscall_abi as abi;
     assert_eq!(
         abi::LAPSE_BAND_FLOOR,
-        abi::SYS_ERR_NOTIFICATION_UNBADGED, /* Re-aim (merge-w13-guest-oom union): ipc-fase4 armed SYS_ERR_NOTIFICATION_UNBADGED (MAX-27) -- the floor re-points to the new lowest armed refusal */ /* Re-aim (merge-corr-ipc-fase3): REPLY_LOST at MAX-26 — the new lowest armed refusal */
+        abi::SYS_ERR_NOTIFICATION_UNBADGED, /* Re-aim (merge-w13-guest-oom union): ipc-fase4 armed SYS_ERR_NOTIFICATION_UNBADGED (MAX-27) -- the floor re-points to the new lowest armed refusal */
+        /* Re-aim (merge-corr-ipc-fase3): REPLY_LOST at MAX-26 — the new lowest armed refusal */
         "the floor must sit on the lowest armed refusal"
     );
     assert_eq!(
         abi::LAPSE_BAND_FLOOR,
-        u64::MAX - 27 /* Re-aim (merge-w13-guest-oom union): u64::MAX - 26 -> u64::MAX - 27 -- LAPSE floor re-points to SYS_ERR_NOTIFICATION_UNBADGED (IPC-FASE4) */, /* Re-aim (merge-corr-ipc-fase3): floor at MAX-26 */
+        u64::MAX - 27, /* Re-aim (merge-w13-guest-oom union): u64::MAX - 26 -> u64::MAX - 27 -- LAPSE floor re-points to SYS_ERR_NOTIFICATION_UNBADGED (IPC-FASE4) */
+        /* Re-aim (merge-corr-ipc-fase3): floor at MAX-26 */
         "floor literal drifted"
     );
     assert!(abi::is_lapse_word(abi::SYS_ERR_IPC_WOULD_BLOCK));
@@ -139,7 +134,9 @@ fn corr_rev1_floor_follows_the_renumber() {
     assert!(abi::is_lapse_word(abi::SYS_ERR_IRQ_BOUND));
     assert!(abi::is_lapse_word(u64::MAX));
     assert!(
-        !abi::is_lapse_word(u64::MAX - 28 /* Re-aim (merge-corr-ipc-fase3): below-floor probe — MAX-26 armed (REPLY_LOST) */),
+        !abi::is_lapse_word(
+            u64::MAX - 28 /* Re-aim (merge-corr-ipc-fase3): below-floor probe — MAX-26 armed (REPLY_LOST) */
+        ),
         "MAX-26 must be the first free word below the band"
     );
     assert!(!abi::is_lapse_word(0));
@@ -167,8 +164,7 @@ fn corr_rev2_row_88_armed_no_parked_claims() {
             "{file} must declare SYS_IRQ_CONTROL = 88"
         );
         assert!(
-            flat(text).contains("SYS_NBSEND:u64=89")
-                && flat(text).contains("SYS_NBRECV:u64=90"),
+            flat(text).contains("SYS_NBSEND:u64=89") && flat(text).contains("SYS_NBRECV:u64=90"),
             "{file} must declare the NB rows"
         );
     }
@@ -215,8 +211,8 @@ fn corr_evidence_and_bookkeeping() {
         "F-IPC2-REV-1",
         "F-IPC2-REV-2",
         "corr/ipc-fase2",
-        "160_153" /* Re-aim (merge-corr-ipc-fase3): live recount — verbatim-delivery consolidation */,
-        "544" /* Re-aim (merge-corr-ipc-fase2): fused-tip row census */,
+        "160_153", /* Re-aim (merge-corr-ipc-fase3): live recount — verbatim-delivery consolidation */
+        "544",     /* Re-aim (merge-corr-ipc-fase2): fused-tip row census */
     ] {
         assert!(own_row.contains(needle), "corr row missing {needle}");
     }
@@ -226,8 +222,7 @@ fn corr_evidence_and_bookkeeping() {
         .last()
         .expect("last row");
     assert!(
-        last_row.starts_with("| corr-ipc-fase2 |")
-            || successor_admits(last_row),
+        last_row.starts_with("| corr-ipc-fase2 |") || successor_admits(last_row),
         "the corr row must sit at END (or an admitted successor)"
     );
     for row_label in ["| ipc-fase2 |", "| rev-ipc-fase2 |"] {
@@ -255,8 +250,7 @@ fn corr_evidence_and_bookkeeping() {
         .last()
         .expect("lib.rs mod decls");
     assert!(
-        last_mod == "pub mod r_corr_ipc_fase2;"
-            || successor_admits(last_mod),
+        last_mod == "pub mod r_corr_ipc_fase2;" || successor_admits(last_mod),
         "lib.rs END decl drifted"
     );
     // The review file is untouched — its defect pins assert the
@@ -267,14 +261,14 @@ fn corr_evidence_and_bookkeeping() {
         assert!(review.contains(needle), "review doc missing {needle}");
     }
     let _ = read_anchor(REV_PINS); // zero-edit constraint: compiles as-is
-    // Merged-tip census literals ride the sidecar.
+                                   // Merged-tip census literals ride the sidecar.
     let sidecar = read_anchor(SIDECAR);
     for needle in [
         "BASE:",
         "BRANCH: corr/ipc-fase2",
         "VERDICT: CLOSED",
         "GATES:",
-        "160_153" /* Re-aim (merge-corr-ipc-fase3): live recount — verbatim-delivery consolidation */,
+        "160_153", /* Re-aim (merge-corr-ipc-fase3): live recount — verbatim-delivery consolidation */
         "corr-ipc-fase2",
     ] {
         assert!(sidecar.contains(needle), "sidecar missing {needle}");
@@ -282,8 +276,7 @@ fn corr_evidence_and_bookkeeping() {
     // F-2 evidence: the lane sidecar no longer claims the row
     // is parked.
     assert!(
-        !flat(&read_anchor(LANE_SIDECAR))
-            .contains(&flat("deliberadamente parked")),
+        !flat(&read_anchor(LANE_SIDECAR)).contains(&flat("deliberadamente parked")),
         "lane sidecar still claims row 88 parked"
     );
     let doc = read_anchor(LANE_DOC);

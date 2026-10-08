@@ -37,7 +37,7 @@ mod tests {
     // ── report shape ────────────────────────────────────────────────
 
     #[test]
-/// Re-aim (a-tcb-corr): the census grew — delete_thread_impl's
+    /// Re-aim (a-tcb-corr): the census grew — delete_thread_impl's
     fn report_present_with_surface_rows_sections_and_verdict() {
         let md = read_anchor(REPORT_MD);
         assert!(md.contains("AUDIT-REPORT-TCB-1"));
@@ -78,16 +78,28 @@ mod tests {
             assert!(md.contains(surf), "missing surface {surf}");
         }
         for fid in [
-            "#### F-TCB-1-1", "#### F-TCB-1-2", "#### F-TCB-1-3",
-            "#### F-TCB-1-4", "#### F-TCB-1-5", "#### F-TCB-1-6",
+            "#### F-TCB-1-1",
+            "#### F-TCB-1-2",
+            "#### F-TCB-1-3",
+            "#### F-TCB-1-4",
+            "#### F-TCB-1-5",
+            "#### F-TCB-1-6",
             "#### F-TCB-1-7",
         ] {
             assert!(md.contains(fid), "missing finding {fid}");
         }
         for note in [
-            "A-TCB-1-1", "A-TCB-1-2", "A-TCB-1-3", "A-TCB-1-4",
-            "A-TCB-1-5", "A-TCB-1-6", "A-TCB-1-7", "A-TCB-1-8",
-            "A-TCB-1-9", "A-TCB-1-10", "A-TCB-1-11",
+            "A-TCB-1-1",
+            "A-TCB-1-2",
+            "A-TCB-1-3",
+            "A-TCB-1-4",
+            "A-TCB-1-5",
+            "A-TCB-1-6",
+            "A-TCB-1-7",
+            "A-TCB-1-8",
+            "A-TCB-1-9",
+            "A-TCB-1-10",
+            "A-TCB-1-11",
         ] {
             assert!(md.contains(note), "missing note {note}");
         }
@@ -97,8 +109,13 @@ mod tests {
     fn findings_carry_all_fields() {
         let md = read_anchor(REPORT_MD);
         for fid in [
-            "F-TCB-1-1", "F-TCB-1-2", "F-TCB-1-3", "F-TCB-1-4",
-            "F-TCB-1-5", "F-TCB-1-6", "F-TCB-1-7",
+            "F-TCB-1-1",
+            "F-TCB-1-2",
+            "F-TCB-1-3",
+            "F-TCB-1-4",
+            "F-TCB-1-5",
+            "F-TCB-1-6",
+            "F-TCB-1-7",
         ] {
             let start = md
                 .find(&format!("#### {fid}"))
@@ -192,7 +209,10 @@ mod tests {
             restores += 1;
             rest2 = &rest2[p + shape.len()..];
         }
-        assert_eq!(restores, 6, "conditional-restore census drifted: {restores}");
+        assert_eq!(
+            restores, 6,
+            "conditional-restore census drifted: {restores}"
+        );
         // the exit mark + commit under one THREADS hold.
         assert!(f.contains("pubfnmark_dying_commit_pending_exit(thread_idx:usize)"));
         assert!(f.contains("slot.3=true;"));
@@ -219,7 +239,7 @@ mod tests {
         // the drain revalidation tuple stands as censused — now WITH
         // slot generation, !dying, and the mask consult.
         for needle in [
-// Re-aim (a-tcb-corr): the root handle now takes the probed
+            // Re-aim (a-tcb-corr): the root handle now takes the probed
             "entry.tcb.assigned_cpu==message.source_cpuasu8",
             "entry.tcb.state==ThreadState::Ready",
             "entry.tcb.is_migrating",
@@ -249,7 +269,10 @@ mod tests {
             "entry.tcb.migration_sequence=message.sequence;",
             "entry.tcb.migration_destination=Some(target_cpuasu8);",
         ] {
-            assert!(f.contains(needle), "begin_remote_migration {needle} changed");
+            assert!(
+                f.contains(needle),
+                "begin_remote_migration {needle} changed"
+            );
         }
         // delete's gate list: switch_out_pending/current/active_vcpu
         // present — and is_migrating is now refused typed in the
@@ -279,22 +302,18 @@ mod tests {
     fn f_tcb_1_2_configure_refuses_non_inactive_state() {
         let sched = read_anchor(SCHED_RS);
         let f = flat(&sched);
-        let cfg_start = f
-            .find("pubfnconfigure_user_thread")
-            .expect("configure fn");
+        let cfg_start = f.find("pubfnconfigure_user_thread").expect("configure fn");
         let cfg = &f[cfg_start..cfg_start + 6000];
         assert!(cfg.contains(
             "ifentry_slot.tcb.state!=ThreadState::Inactive{returnErr(\"cannotconfigureanon-inactivethread\");}"
         ));
-        assert!(cfg.contains(
-            "ifentry_slot.tcb.dying{returnErr(\"cannotconfigureadyingthread\");}"
-        ));
+        assert!(cfg.contains("ifentry_slot.tcb.dying{returnErr(\"cannotconfigureadyingthread\");}"));
         // the unconditional clobber is gone — the Running-only refuse
         // is subsumed by the non-Inactive gate.
         assert!(!cfg.contains("cannotconfigurerunningthread"));
         // the CONFIGURE door arm exists.
         let md = read_anchor(SYSCALL_MOD_RS);
-// Re-aim (a-tcb-corr): the rollback passes an explicit None
+        // Re-aim (a-tcb-corr): the rollback passes an explicit None
         assert!(md.contains("SYS_TCB_CONFIGURE => {"));
         // pick_next_inner's runnable tuple — the orphan's skip
         // mechanism, now with the `!dying` conjunct.
@@ -349,9 +368,7 @@ mod tests {
         assert!(f.contains(
             "if!still_dying{push_ready_back_inner(&mutsource_queue,priority,thread_idx);}"
         ));
-        assert!(f.contains(
-            "&&!entry.tcb.dying&&(entry.tcb.affinity_mask&(1<<thief_cpu))!=0"
-        ));
+        assert!(f.contains("&&!entry.tcb.dying&&(entry.tcb.affinity_mask&(1<<thief_cpu))!=0"));
         // the reaper's order: destroy_vspace BEFORE the reaping delete.
         let reap_start = f.find("fnreap_exited_thread").expect("reaper");
         let reap = &f[reap_start..reap_start + 4000];
@@ -397,9 +414,7 @@ mod tests {
         // plus the in-hold re-check.
         assert!(sched.contains("expected_generation:Option<u64>"));
         assert!(sched.contains("entry.tcb.generation!=expected_gen"));
-        assert!(sched.contains(
-            "\"threadincarnationchangedsincethecapabilityprobe\""
-        ));
+        assert!(sched.contains("\"threadincarnationchangedsincethecapabilityprobe\""));
         // SYS_TCB_MIGRATE binds the pair and hands it through.
         // Re-aim (cnode-gates-d1): the (idx, gen) pair now comes from
         // the target's bound Tcb cap — the raw-TID probe was the
@@ -438,33 +453,28 @@ mod tests {
         assert!(f.contains(
             "pubfnrelease_pending_exit(thread_idx:usize,vspace:crate::mm::address::PhysAddr,vspace_generation:u64,)"
         ));
-        assert!(f.contains(
-            "*slot=(usize::MAX,crate::mm::address::PhysAddr::ZERO,0,false);"
-        ));
+        assert!(f.contains("*slot=(usize::MAX,crate::mm::address::PhysAddr::ZERO,0,false);"));
         // delete calls it on the erase path.
         let del_start = f.find("fndelete_thread_impl").expect("delete impl");
         let del = &f[del_start..del_start + 14000];
         assert!(del.contains("release_pending_exit(thread_idx,erased_vspace,erased_vspace_gen);")); // Re-aim (class3-r3-corr): keyed call
-        // the committed record refuses a door delete at BOTH gates; the
-        // reaper's own erase is exempt.
+                                                                                                    // the committed record refuses a door delete at BOTH gates; the
+                                                                                                    // reaper's own erase is exempt.
         assert_eq!(
-            del.matches("if!reaping&&pending_exit_committed(thread_idx){").count(),
+            del.matches("if!reaping&&pending_exit_committed(thread_idx){")
+                .count(),
             2,
             "committed-pending-exit gate census drifted"
         );
         assert!(del.contains("threadhasacommittedpendingexit"));
         // the record shape: (idx, vspace, vspace_gen, committed).
-        assert!(f.contains(
-            "*slot=(thread_idx,vspace,vspace_generation,false);"
-        ));
+        assert!(f.contains("*slot=(thread_idx,vspace,vspace_generation,false);"));
         // the reaper is the only destroy caller for the record.
         let reap_start = f.find("fnreap_exited_thread").expect("reaper");
         let reap = &f[reap_start..reap_start + 4000];
         assert!(reap.contains("crate::mm::vmm::destroy_vspace(vspace,vspace_gen)"));
         // the reaper's ready probe keys on dying && Inactive.
-        assert!(f.contains(
-            "entry.tcb.dying&&entry.tcb.state==ThreadState::Inactive"
-        ));
+        assert!(f.contains("entry.tcb.dying&&entry.tcb.state==ThreadState::Inactive"));
     }
 
     // ── F-TCB-1-6: PI records are idx-keyed ───────────────────────────
@@ -512,9 +522,7 @@ mod tests {
             .find("pubfnrequest_current_thread_migration")
             .expect("request fn");
         let mg = &f[mg_start..rq_start];
-        assert!(mg.contains(
-            "ifentry.tcb.affinity_mask&(1u64<<target_cpu)==0{"
-        ));
+        assert!(mg.contains("ifentry.tcb.affinity_mask&(1u64<<target_cpu)==0{"));
         // drain: the mask consult is part of the revalidation tuple.
         let dr_start = f.find("fndrain_push_mailbox").expect("drain fn");
         let dr_end = f[dr_start..]
@@ -661,21 +669,20 @@ mod tests {
             .split("\n## U-ledger")
             .nth(1)
             .expect("U-ledger section");
-        let row_start = ledger
-            .find("| audit-tcb-1 |")
-            .expect("| audit-tcb-1 | row");
+        let row_start = ledger.find("| audit-tcb-1 |").expect("| audit-tcb-1 | row");
         let tail = &ledger[row_start..];
         // Re-aim (a-tcb-corr): corrective lanes append their own rows
         // after the audit row — only whitelisted lane prefixes may
         // follow (| a- covers the a-* corrective family).
         for line in tail.lines().skip(1) {
-// Re-aim (a-tcb-corr): corrective lanes append their own rows
+            // Re-aim (a-tcb-corr): corrective lanes append their own rows
             let line = line.trim();
             if line.is_empty() {
                 continue;
             }
             if line.starts_with('|') && line.len() > 2 {
-                assert!( line.starts_with("| mm-rev-1 |") || line.starts_with("| a-mm-rev-corr |") || line.starts_with("| mm-rrc-rev-1 |") || line.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (mm-rrc-rev-1) */ || line.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (mm-rev-1) */ || crate::successor_admits(line.trim()) /* Re-aim (merge shell-r3) */ ||
+                assert!(
+                    line.starts_with("| mm-rev-1 |") || line.starts_with("| a-mm-rev-corr |") || line.starts_with("| mm-rrc-rev-1 |") || line.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (mm-rrc-rev-1) */ || line.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (mm-rev-1) */ || crate::successor_admits(line.trim()) /* Re-aim (merge shell-r3) */ ||
                     // Re-aim (llm-rev-1): the `| llm-` family lands at END.
                     // Re-aim (shared-rev-1): the review lane's `| shared-rev-1 |`
                     // row lands at END — admitted here.
@@ -778,9 +785,9 @@ mod tests {
                 || line.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || line.starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row lands at END */ || line.starts_with("| wave-4-rev |") || line.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */
             || line.starts_with("| G24 |") || line.starts_with("| wave-4-rev |") || line.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (g22-r2-corr) // Re-aim (u36) */
                 || line.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || line.starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row lands at END */ || line.starts_with("| wave-4-rev |") || line.starts_with("| U37 |") /* Re-aim (u37) */ /* Re-aim (wave4-rev) */
-            || line.starts_with("| G24 |") || line.starts_with("| wave-4-rev |") || line.starts_with("| U37 |") || line.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (merge class-rev-1) */  /* Re-aim (g22-r2-corr) // Re-aim (u36) */  || line.starts_with("| G27 |") /* Re-aim (g27) */ || line.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ || crate::successor_admits(line.trim()) /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (a-class-rrc-rev-c-corr) */ /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (class-rrc-rev-1) */ /* Re-aim (merge class-rrc) */,
+            || line.starts_with("| G24 |") || line.starts_with("| wave-4-rev |") || line.starts_with("| U37 |") || line.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (merge class-rev-1) */  /* Re-aim (g22-r2-corr) // Re-aim (u36) */  || line.starts_with("| G27 |") /* Re-aim (g27) */ || line.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ || crate::successor_admits(line.trim()), /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (a-class-rrc-rev-c-corr) */ /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (class-rrc-rev-1) */ /* Re-aim (merge class-rrc) */
                     "ledger row after | audit-tcb-1 | not whitelisted: {line}"
-    );
+                );
             }
         }
         // the row carries the convention fields.
@@ -814,18 +821,12 @@ mod tests {
             readme.contains("findings-filed` 26"),
             // re-aimed (architect merge): audit-pci-1 row 25 landed
             // Re-aim (audit-evid-1): the evidence-layer audit row 26 landed.
-            "audit tally drifted"
-// Re-aim (audit-evid-1): the evidence-layer audit row 26 landed.
+            "audit tally drifted" // Re-aim (audit-evid-1): the evidence-layer audit row 26 landed.
         );
         assert!(readme.contains("AUDIT-REPORT-TCB-1.md"));
         // the row: | 19 | report | date | surface | verdict | counts | majors |
-        let row_start = readme
-            .find("AUDIT-REPORT-TCB-1.md")
-            .expect("tally row");
-        let line_start = readme[..row_start]
-            .rfind('\n')
-            .map(|i| i + 1)
-            .unwrap_or(0);
+        let row_start = readme.find("AUDIT-REPORT-TCB-1.md").expect("tally row");
+        let line_start = readme[..row_start].rfind('\n').map(|i| i + 1).unwrap_or(0);
         let line_end = readme[row_start..]
             .find('\n')
             .map(|i| row_start + i)

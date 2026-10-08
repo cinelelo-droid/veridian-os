@@ -40,9 +40,7 @@ mod tests {
     use crate::proc_table::ProcTable;
     use crate::source_pins::{read_anchor, repo_root};
     use crate::spawn_contract as sc;
-    use crate::spawn_pool::{
-        band_index_of, SpawnPool, SPAWN_POOL_BASE, SPAWN_POOL_LIMIT,
-    };
+    use crate::spawn_pool::{band_index_of, SpawnPool, SPAWN_POOL_BASE, SPAWN_POOL_LIMIT};
 
     const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
     const SIDECAR: &str = "kernel/logs/solo-integration/pm-internals-r1-corr.cmd.txt";
@@ -66,7 +64,10 @@ mod tests {
             "checked_add(vaddr_here - phdr.p_vaddr)",
             "phdr.p_offset.checked_add(phdr.p_filesz)",
         ] {
-            assert!(loader.contains(needle), "F-PMINT-1 fix shape missing {needle}");
+            assert!(
+                loader.contains(needle),
+                "F-PMINT-1 fix shape missing {needle}"
+            );
         }
         for absent in ["page_vaddr - phdr.p_vaddr", "file_off_base"] {
             assert!(
@@ -81,8 +82,7 @@ mod tests {
             .expect("checked copy_file_end gone");
         let body = &loader[at..at + 600];
         assert!(
-            body.contains("spawn_unwind(spec, stage + 1, true)")
-                && body.contains("return false;"),
+            body.contains("spawn_unwind(spec, stage + 1, true)") && body.contains("return false;"),
             "F-PMINT-1: the checked-end refusal must unwind + refuse"
         );
     }
@@ -150,7 +150,10 @@ mod tests {
     fn f_pmint3_checked_seed_bound() {
         let pack = read_anchor(PACK);
         for needle in ["checked_mul", "checked_add", "> 512", "map_or(true"] {
-            assert!(pack.contains(needle), "F-PMINT-3 fix shape missing {needle}");
+            assert!(
+                pack.contains(needle),
+                "F-PMINT-3 fix shape missing {needle}"
+            );
         }
         assert!(
             !pack.contains("8 + PM_PACK_SEED_WORDS * (n_proc + n_tids)"),
@@ -242,16 +245,16 @@ mod tests {
         // Ordering: the empty refusal runs before the sentinel guard
         // and pid assignment — no row, no pid consumed.
         let rec = pt.find("pub fn record(").expect("record gone");
-        let strip = pt[rec..]
-            .find("strip_suffix")
-            .expect("strip gone");
+        let strip = pt[rec..].find("strip_suffix").expect("strip gone");
         let empty = pt[rec..]
             .find("stripped.is_empty()")
             .expect("empty refusal gone");
         let guard = pt[rec..]
             .find("name_field_pull_safe(&field)")
             .expect("guard gone");
-        let pid = pt[rec..].find("let pid = self.next_pid;").expect("pid gone");
+        let pid = pt[rec..]
+            .find("let pid = self.next_pid;")
+            .expect("pid gone");
         assert!(strip < empty && empty < guard && guard < pid);
         let mut t = ProcTable::new();
         assert_eq!(t.record(".elf", 500, true), 0);
@@ -306,8 +309,15 @@ mod tests {
         );
         let doc = read_anchor(DOC);
         for id in [
-            "F-PMINT-1", "F-PMINT-2", "F-PMINT-3", "F-PMINT-4", "F-PMINT-5",
-            "F-PMINT-6", "F-PMINT-7", "F-PMINT-8", "F-PMINT-9",
+            "F-PMINT-1",
+            "F-PMINT-2",
+            "F-PMINT-3",
+            "F-PMINT-4",
+            "F-PMINT-5",
+            "F-PMINT-6",
+            "F-PMINT-7",
+            "F-PMINT-8",
+            "F-PMINT-9",
         ] {
             assert!(doc.contains(id), "corrective doc missing {id}");
         }

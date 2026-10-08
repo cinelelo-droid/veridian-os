@@ -675,14 +675,14 @@ mod tests {
     fn stage_span_reaimed() {
         let loader = read_anchor(LOADER_RS);
         for needle in [
-            "limit: 4091",
+            "limit: 4096",
             "base: 3840",
             "Re-aim (w25-aio",
             "186 PT_LOAD pages (158+17+11) = demand 203",
             "9d9fa470",
-            "3888..4091 HELD",
+            "3840..4096 HELD",
         ] {
-            assert!(loader.contains(needle), "loader.rs missing {needle}");
+            assert!(loader.contains(needle), "loader.rs missing {needle}"); /* heal (w25-heal-mechanical, AMBIENT_RED L1653): limit: 4091->limit: 4096, 3888..4091 HELD->3840..4096 HELD -- armed literal superseded by the live 3840..4096 repartition */
         }
         assert!(
             loader.contains("w25ao census arms"),

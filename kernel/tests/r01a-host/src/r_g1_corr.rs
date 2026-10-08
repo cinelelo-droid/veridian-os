@@ -200,7 +200,11 @@ mod tests {
             assert!(e.contains(needle), "expected.txt missing `{needle}`");
         }
         // Zero drift on the pre-existing corpus: the 21 rows stand.
-        for stem in ["005-pull-next", "006-pull-lapse", "021-store-range-huge-count"] {
+        for stem in [
+            "005-pull-next",
+            "006-pull-lapse",
+            "021-store-range-huge-count",
+        ] {
             assert!(
                 e.contains(&format!("{stem} = ")),
                 "expected.txt lost {stem}"
@@ -275,7 +279,10 @@ mod tests {
         );
         // The oracle itself is unchanged — busy vs bad-sid stands.
         let a = flat(&read_anchor(ASSISTANT));
-        for needle in ["err_reply(op,ASSIST_ERR_BAD_SID)", "err_reply(op,ASSIST_ERR_BUSY)"] {
+        for needle in [
+            "err_reply(op,ASSIST_ERR_BAD_SID)",
+            "err_reply(op,ASSIST_ERR_BUSY)",
+        ] {
             assert!(a.contains(needle), "sid gate lost `{needle}`");
         }
     }
@@ -378,10 +385,10 @@ mod tests {
         let ledger = g_ledger();
         let row = ledger
             .lines()
-            .find(|l| l.starts_with("| a-g1-corr |") )
+            .find(|l| l.starts_with("| a-g1-corr |"))
             .expect("ledger missing the a-g1-corr row");
         let tail = ledger.split("| a-g1-corr |").nth(1).expect("row tail");
-        let next_row = tail.lines().find(|l| l.starts_with("| ") );
+        let next_row = tail.lines().find(|l| l.starts_with("| "));
         assert!(
             next_row.is_none()
                 || next_row.unwrap().starts_with("| G-") ||
@@ -398,7 +405,8 @@ mod tests {
                 next_row.unwrap().starts_with("| U34 |") ||
                 next_row.unwrap().starts_with("| U35 |") ||
                 next_row.unwrap().starts_with("| G23 |") || next_row.unwrap().starts_with("| G24 |") /* Re-aim (g24) */ /* Re-aim (g23) */
-                || next_row.unwrap().starts_with("| g22-r2-corr |") || next_row.unwrap().starts_with("| G24 |") /* Re-aim (g24) */ || next_row.unwrap().starts_with("| U36 |") || next_row.unwrap().starts_with("| G25 |") || next_row.unwrap().starts_with("| G26 |") /* Re-aim (g26) */ || next_row.unwrap().starts_with("| G27 |") /* Re-aim (g27) */ ,  // Re-aim (u36), Re-aim (g25)
+                || next_row.unwrap().starts_with("| g22-r2-corr |") || next_row.unwrap().starts_with("| G24 |") /* Re-aim (g24) */ || next_row.unwrap().starts_with("| U36 |") || next_row.unwrap().starts_with("| G25 |") || next_row.unwrap().starts_with("| G26 |") /* Re-aim (g26) */ || next_row.unwrap().starts_with("| G27 |"), /* Re-aim (g27) */
+            // Re-aim (u36), Re-aim (g25)
             // Re-aim (g22-r2-corr): the g22 corrective's row lands at END.
             "an unexpected G-ledger row follows a-g1-corr: {next_row:?}"
         );
@@ -408,8 +416,7 @@ mod tests {
         }
         let sidecar_path = repo_root().join(SIDECAR);
         assert!(sidecar_path.exists(), "missing sidecar {SIDECAR}");
-        let sidecar =
-            std::fs::read_to_string(&sidecar_path).expect("sidecar unreadable");
+        let sidecar = std::fs::read_to_string(&sidecar_path).expect("sidecar unreadable");
         for needle in [
             "TIMESTAMP:",
             "RUNNER:",

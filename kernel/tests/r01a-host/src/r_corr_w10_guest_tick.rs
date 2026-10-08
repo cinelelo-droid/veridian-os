@@ -53,29 +53,25 @@ mod tests {
     use crate::source_pins::{anchor_path, read_anchor};
     use crate::successor_admits;
     use crate::vmm_boot::consumer::{
-        Lapic, Pit2, LAPIC_BASE_MSR, LAPIC_DCR, LAPIC_ICR, LAPIC_LVTT,
-        LAPIC_SVR, LAPIC_TMICT, LAPIC_TSCD_MSR, PIT2_TICKS_PER_EXIT,
-        PIT2_GRAINS_PER_EXIT,
+        Lapic, Pit2, LAPIC_BASE_MSR, LAPIC_DCR, LAPIC_ICR, LAPIC_LVTT, LAPIC_SVR, LAPIC_TMICT,
+        LAPIC_TSCD_MSR, PIT2_GRAINS_PER_EXIT, PIT2_TICKS_PER_EXIT,
     };
 
     const LANE_DOC: &str = "docs/tracku/W10_GUEST_TICK.md";
-    const LANE_SIDECAR: &str =
-        "kernel/logs/solo-integration/w10-guest-tick.cmd.txt";
+    const LANE_SIDECAR: &str = "kernel/logs/solo-integration/w10-guest-tick.cmd.txt";
     const ADR: &str = "docs/adr/W10_GUEST_TICK.md";
     const LEG_RS: &str = "vmm_smoke/src/linux_leg.rs";
     const VMXRUN_RS: &str = "kernel/src/arch/x86_64/vmxrun.rs";
     const CONSUMER_RS: &str = "vmm_smoke/src/boot/consumer.rs";
     const VM_RS: &str = "kernel/src/vm.rs";
     const SPACE_RS: &str = "kernel/src/cap/space.rs";
-    const LOG: &str =
-        "kernel/logs/w10-guest-tick/carrier-release.host-smp1-m512.log";
+    const LOG: &str = "kernel/logs/w10-guest-tick/carrier-release.host-smp1-m512.log";
     const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
     const LIB_RS: &str = "kernel/tests/r01a-host/src/lib.rs";
     const REVIEW_DOC: &str = "docs/reviews/REVIEW_W10_GUEST_TICK.md";
     const REV_PINS: &str = "kernel/tests/r01a-host/src/r_rev_w10_guest_tick.rs";
     const CORR_DOC: &str = "docs/tracku/W10_GUEST_TICK_CORR.md";
-    const CORR_SIDECAR: &str =
-        "kernel/logs/solo-integration/corr-w10-guest-tick.cmd.txt";
+    const CORR_SIDECAR: &str = "kernel/logs/solo-integration/corr-w10-guest-tick.cmd.txt";
 
     // ---- F-W10GT-REV-1 / F-2 closure (evidence honesty) ----------
 
@@ -90,10 +86,7 @@ mod tests {
             "the lane doc does not quote the real 7-line census"
         );
         let log = read_anchor(LOG);
-        let injects: Vec<&str> = log
-            .lines()
-            .filter(|l| l.contains("w10 inject"))
-            .collect();
+        let injects: Vec<&str> = log.lines().filter(|l| l.contains("w10 inject")).collect();
         assert_eq!(injects.len(), 7, "v18 inject census drifted");
         for line in &injects {
             assert!(line.contains("vec=0xec") && line.contains("ok=1"));
@@ -233,8 +226,7 @@ mod tests {
         // The ADR's "retires/removed" claim is re-aimed.
         let adr = read_anchor(ADR);
         assert!(
-            !adr.contains("cadence feeder retires")
-                && !adr.contains("probe code path is removed"),
+            !adr.contains("cadence feeder retires") && !adr.contains("probe code path is removed"),
             "the ADR still claims the cadence leg is gone"
         );
         assert!(
@@ -252,9 +244,9 @@ mod tests {
         let mut apic = Lapic::new();
         apic.write(LAPIC_SVR, (1 << 8) | 0xff);
         apic.write(LAPIC_LVTT, (0b01 << 17) | 0xec); // periodic
-        /* heal (integrator, ext-timer union): the corrected SDM
-         * divisor map selects on DCR bits 3,1,0 -- field 0b0111 is
-         * /16 now; the /1 program the pin wants is field 0b111. */
+                                                     /* heal (integrator, ext-timer union): the corrected SDM
+                                                      * divisor map selects on DCR bits 3,1,0 -- field 0b0111 is
+                                                      * /16 now; the /1 program the pin wants is field 0b111. */
         apic.write(LAPIC_DCR, 0b1011); // divisor 1 -> elapse 2.5M
         apic.write(LAPIC_TMICT, 1_000_000);
         apic.tick();
@@ -284,28 +276,20 @@ mod tests {
         let lib = read_anchor(LIB_RS);
         let find = |n: &str| lib.find(n).unwrap_or_else(|| panic!("{n}"));
         assert!(
-            find("\"r_w10_ddenv_effective_scope\"")
-                < find("\"r_w10_guest_tick\"")
-                && find("\"r_w10_guest_tick\"")
-                    < find("\"r_w11_hpet_ioapic\""),
+            find("\"r_w10_ddenv_effective_scope\"") < find("\"r_w10_guest_tick\"")
+                && find("\"r_w10_guest_tick\"") < find("\"r_w11_hpet_ioapic\""),
             "r_w10_guest_tick MODS admit unsorted"
         );
         assert!(
-            find("\"r_corr_w10_ddenv_effective_scope\"")
-                < find("\"r_corr_w10_guest_tick\"")
-                && find("\"r_corr_w10_guest_tick\"")
-                    < find("\"r_corr_w11_hpet_ioapic\""),
+            find("\"r_corr_w10_ddenv_effective_scope\"") < find("\"r_corr_w10_guest_tick\"")
+                && find("\"r_corr_w10_guest_tick\"") < find("\"r_corr_w11_hpet_ioapic\""),
             "r_corr_w10_guest_tick MODS admit unsorted"
         );
         assert!(
-            find("\"| w10-ddenv-effective-scope |\"")
-                < find("\"| w10-guest-tick |\"")
-                && find("\"| w10-guest-tick |\"")
-                    < find("\"| w10-guest-tick-corr |\"")
-                && find("\"| w10-guest-tick-corr |\"")
-                    < find("\"| w10-guest-tick-rev |\"")
-                && find("\"| w10-guest-tick-rev |\"")
-                    < find("\"| w11-hpet-ioapic |\""),
+            find("\"| w10-ddenv-effective-scope |\"") < find("\"| w10-guest-tick |\"")
+                && find("\"| w10-guest-tick |\"") < find("\"| w10-guest-tick-corr |\"")
+                && find("\"| w10-guest-tick-corr |\"") < find("\"| w10-guest-tick-rev |\"")
+                && find("\"| w10-guest-tick-rev |\"") < find("\"| w11-hpet-ioapic |\""),
             "| w10-guest-tick* | ROWS admits unsorted"
         );
     }
@@ -365,10 +349,7 @@ mod tests {
         }
         assert!(!pit.irq0_due(), "epoch early at tick 5957");
         pit.tick();
-        assert!(
-            pit.irq0_due(),
-            "the 65,536 epoch never reached terminal"
-        );
+        assert!(pit.irq0_due(), "the 65,536 epoch never reached terminal");
     }
 
     // ---- F-W10GT-REV-10 closure (modes 6/7 + latch) --------------
@@ -420,10 +401,7 @@ mod tests {
         apic.tick();
         assert!(apic.due(), "precondition: pending+SVR-on is due");
         apic.write(LAPIC_BASE_MSR, 0xFEE0_0000 | (1 << 10) | (1 << 8));
-        assert!(
-            !apic.due(),
-            "due() still fires with APIC_BASE bit11 clear"
-        );
+        assert!(!apic.due(), "due() still fires with APIC_BASE bit11 clear");
         // Re-enabling re-opens delivery (the latch was never lost).
         apic.write(
             LAPIC_BASE_MSR,
@@ -482,8 +460,7 @@ mod tests {
             .rfind(|l| l.starts_with("| "))
             .expect("a ledger row");
         assert!(
-            last_row.starts_with("| w10-guest-tick-corr |")
-                || successor_admits(last_row),
+            last_row.starts_with("| w10-guest-tick-corr |") || successor_admits(last_row),
             "the END row admits this lane"
         );
         let lib = read_anchor(LIB_RS);
@@ -493,8 +470,7 @@ mod tests {
             .expect("a pub mod decl")
             .trim();
         assert!(
-            last_mod == "pub mod r_corr_w10_guest_tick;"
-                || successor_admits(last_mod),
+            last_mod == "pub mod r_corr_w10_guest_tick;" || successor_admits(last_mod),
             "the END decl block carries this pin"
         );
         assert!(
