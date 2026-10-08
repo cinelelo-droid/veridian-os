@@ -64,6 +64,57 @@ Consolidated defect queue from the external static-audit agents (gpt6.1 sol), ve
 | F-TAR-1 | P2 | TAR parser unchecked arithmetic (offset+512, data_start+size, result<<3) -> panic/wrap on malformed | init/src/tar.rs:14-113 | w25-loader-harden | QUEUED (brief staged) |
 | F-VIRTIO-1 | P2 | spawn_virtio_driver early returns without unwind (VSpace/TCB/CNode/frames leak) | init/src/loader.rs:183-451 | unassigned | OPEN |
 
+## VMX / guest world-switch (audit round 2, verified)
+
+| ID | Sev | Finding | Site | Fix lane | Status |
+|----|-----|---------|------|----------|--------|
+| F-VMX-01 | P1 | EPT/NPT unmap on live GuestMemory issues no INVEPT/invalidation — cached guest translations survive unmap | kernel/src/vm.rs:1360-1445 (caller, no flush); kernel/src/arch/x86_64/vmx.rs:877-985 (unmap_4k/unmap_leaf, no INVEPT); svm.rs:495/632 (NPT same class) | w25-vmx-ept | QUEUED (brief staged) |
+| F-VMX-02 | P1 | emulate_cr0_write sets EFER.LMA from CR0.PG alone, no LME check -> architecturally illegal guest state | kernel/src/arch/x86_64/vmx.rs:2543-2552 | w25-vmx-ept | QUEUED (brief staged) |
+
+## VirtIO round-2 audit (verified — honest negative)
+
+| ID | Sev | Finding | Site | Fix lane | Status |
+|----|-----|---------|------|----------|--------|
+| V-01 | P2 | = F-DMA-6 (single diagnostic window vs multiple DMA maps) | kernel/src/virtio/handoff.rs:350-391 | w25-dma-record | IN-LANE (dup) |
+| V-02 | cond | Revoke path skips revoke_domain_mappings when iommu_domain == None — step-2 reachability unproven | kernel/src/virtio/handoff.rs:518-535 | unassigned | CONDITIONAL |
+| V-03 | cond | setup_queue PCI partial-fail rollback is best-effort (no queue_enable==0 confirm) | kernel/src/virtio/transport.rs:386-404; syscall/mod.rs:6710-6760 | unassigned | CONDITIONAL (robustness) |
+
+## Syscall marshal (round 2, verified)
+
+| ID | Sev | Finding | Site | Fix lane | Status |
+|----|-----|---------|------|----------|--------|
+| F-SYS-POLICY-02 | P2 | SYS_POLICY_INJECT commits budget/period/remaining then set_thread_priority()? can fail -> partial commit | kernel/src/syscall/mod.rs:9163-9176 | w25-sched-idle | QUEUED (folded) |
+
+## PMM / CDT (round 2, verified)
+
+| ID | Sev | Finding | Site | Fix lane | Status |
+|----|-----|---------|------|----------|--------|
+| F-OWN-01 | P1 | = F-DMA-4 (identical site + shared-teardown pattern at space.rs:10785-10808) | kernel/src/cap/space.rs:5685-5718,10785-10808 | w25-dma-atomicity | IN-LANE (dup; brief to include shared-teardown sibling) |
+| PMM-note | P2 | PMM.free validates allocated-bit but not original allocation order; PTE/SLPT refs not PMM-tracked | kernel/src/mm/pmm.rs:975-1044 | unassigned | HARDENING NOTE |
+
+## IRQ / IPI round-2 (verified — all triangulation dups)
+
+| ID | Sev | Finding | Site | Fix lane | Status |
+|----|-----|---------|------|----------|--------|
+| F-INT-01 | P1 | = F-SCHED-1 | scheduler.rs:4920-4965 | w25-sched-idle | QUEUED (dup) |
+| F-INT-02 | P1 | = F-SCHED-2 | scheduler.rs:2290-2330 | w25-sched-idle | QUEUED (dup) |
+| F-INT-03 | P1 | = F-ARCH-A3 (+ MCE :572-577 same class, already in arch-diag brief) | interrupts.rs:78-84 | w25-arch-diag | QUEUED (dup) |
+
+## VFS core (round 2, verified — all in mock backend + server)
+
+| ID | Sev | Finding | Site | Fix lane | Status |
+|----|-----|---------|------|----------|--------|
+| F-VFS-1 | P2 | rename within full dir rejected: check_dir_has_room runs before removing source entry even when same-dir | crates/veridian-vfs-core/src/fs_mock.rs:799-856 | w25-vfs-mock | QUEUED (brief staged) |
+| F-VFS-2 | P2 | write_data allocates+associates data slot before FileTooLarge check -> slot leaked on refused write | crates/veridian-vfs-core/src/fs_mock.rs:643-670 | w25-vfs-mock | QUEUED (brief staged) |
+| F-VFS-3 | P2 | cross-mount rename checks only driver_id, not mount identity | crates/veridian-vfs-core/src/server.rs:4818-4827 | w25-vfs-mock | QUEUED (brief staged) |
+| F-VFS-4 | P2 | normalize strips trailing slash; handle_open loses requires-directory semantics | crates/veridian-vfs-core/src/path.rs:340-405; server.rs:3934-3950 | w25-vfs-mock | QUEUED (brief staged) |
+
+## TCB state machine (round 2, verified)
+
+| ID | Sev | Finding | Site | Fix lane | Status |
+|----|-----|---------|------|----------|--------|
+| F-TCB-DEEP-1 | P1 | wake_reply_waiters_of collects idx-only woken list; unblock_thread rechecks state+dying but not generation -> stale wake on recycled slot | kernel/src/sched/scheduler.rs:3138-3175,3266-3303,4717 | w25-ipc-signal-gen | QUEUED (folded — same missing-generation class as F-IPC-1) |
+
 ## Prior kernel-defect queue (closed)
 
 F-CFG-8 (capability-scan bound) — MERGED @2dcf8d5df · F-INJ-2/3/4 (event injection) — MERGED @7db54d663 · F-ENUM-6 (x2APIC VERSION read-only) — MERGED @4e5512139 · F-TMR-6 — closed previously.
