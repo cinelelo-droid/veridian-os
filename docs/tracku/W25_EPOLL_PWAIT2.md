@@ -1,7 +1,9 @@
 # w25-epoll-pwait2 -- first dedicated epoll_pwait2(2) surface (nr 441)
 
-Lane `feat/w25-epoll-pwait2`, base `origin/wave1/integration` tip
-`e9059b8fe`. The guest's measured object is the 64-bit-timespec wait
+Lane `feat/w25-epoll-pwait2`, branched off `e9059b8fe` and rebased
+onto the healed `origin/wave1/integration` tip `0739b3ed7` (the
+fix/w25-boot-deposit relocatable-deposit heal unblocked every
+carrier boot). The guest's measured object is the 64-bit-timespec wait
 door:
 
     epoll_pwait2(epfd, events, maxevents,
@@ -97,16 +99,22 @@ bare-called at both uart sites (after `w25sb_arm`) +
 `w25qc_dec_field` reuse + loop-driven `w25pw done:` print strictly
 after `w25sb done:`.
 
-FEATURED union ELF re-measure on this tree (agent.ld-linked,
-verbatim RUSTFLAGS recipe, readelf per-segment ceil page-span):
-BASELINE 192 PT_LOAD pages (162+18+12) sha256 7e520db4.. -- the
-e9059b8fe detached measurement is byte-identical to the
-w25-mount-setattr grafted sha (deterministic build confirmed);
-GRAFTED 193 (163+18+12) sha256 e92232b8.. -- PT_LOAD delta +1 (the
-census code crossed LOAD1's page edge), +18 stack + 1 DDENV =
-demand 212 inside the armed 3840..4096 = 256-slot span (headroom
-212..256). Loader mega-line clause grafted LAST; armed literals
-untouched.
+FEATURED union ELF re-measure on the healed 0739b3ed7 tree
+(agent.ld-linked, verbatim RUSTFLAGS recipe, readelf per-segment
+ceil page-span): BASELINE 193 PT_LOAD pages (163+18+12) sha256
+b2c17f4f4f5b1325979424a5a42c8b1a95ecffbdd566c9f55dce40ebc94cbf04 --
+byte-identical to the w25-faccessat2 grafted sha verbatim
+(deterministic build confirmed); GRAFTED 193 (163+18+12) sha256
+fe5f440ee56fa7ea7fffd690075592352ef582987a0745e7a51ad0f86aa41b6d
+-- PT_LOAD delta 0 (LOAD2 +40B and LOAD3 +136B stay in-page),
++18 stack + 1 DDENV = demand 212 inside the armed 3840..4096 =
+256-slot span (headroom 212..256). Loader mega-line clause grafted
+LAST; armed literals untouched.
+
+(First measure against the pre-heal base e9059b8fe recorded delta
++1 -- the census code crossed LOAD1's edge then; the faccessat2
+union's own +1 page moved the boundary so this graft rides the
+slack it created.)
 
 ## Evidence
 
