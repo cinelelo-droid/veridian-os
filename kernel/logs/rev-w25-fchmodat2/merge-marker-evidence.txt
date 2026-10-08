@@ -1,0 +1,36 @@
+F-W25F2-REV-1: unresolved diff3 markers born inside merge cefc5ce29
+
+init/src/loader.rs on the merged tip:
+  2837:<<<<<<< HEAD
+  2839:||||||| 460aa7232
+  2841:=======
+  2843:>>>>>>> origin/feat/w25-fchmodat2
+
+  context: inside `stage_span: SlotSpan {` in DRIVER_DOMAINS;
+  both sides are `limit: 4096, // Re-aim ...` comment variants
+  (HEAD chain vs the lane's appended clause) -- the union
+  resolver could not pick and COMMITTED the markers verbatim.
+
+provenance: markers are BORN IN THIS MERGE --
+  git show af1ce624a:init/src/loader.rs  -> 0 marker lines
+  git show dada58693:init/src/loader.rs  -> 0 marker lines
+  git show 460aa7232a:init/src/loader.rs -> 0 marker lines
+
+compile verdict on the merged tip:
+  cargo +nightly-2026-09-02 check -p init
+  error: this file contains an unclosed delimiter / conflict
+  markers indicate that a merge was started but could not be
+  completed due to merge conflicts (E0765-adjacent hard error)
+  error: could not compile `init` (bin "init") due to 1 error
+
+tree-wide scan (git grep ^<<<<<<<|^=======|^>>>>>>>|^\|\|\|
+on rs/c/h/toml/sh/md/txt): ONLY init/src/loader.rs hits.
+(kernel/logs/solo-integration/rev-w25-pkeys.cmd.txt carries a
+QUOTED `>>>>>>>` line as pre-existing review evidence; a fuzz
+corpus blob carries binary `>>>` bytes -- both ambient.)
+
+escape analysis: no gate compiles init -- the pin suite is
+host-side, `cargo check -p vmm_smoke` skips the init crate,
+abi-freeze compares manifest text; and impl pin
+`stage_span_held` greps for "limit: 4096" which is present
+INSIDE the markers, so it stays green on the broken file.

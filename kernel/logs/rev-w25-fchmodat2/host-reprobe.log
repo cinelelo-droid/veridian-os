@@ -1,0 +1,41 @@
+== rev-f2-probe main sweep (sacrificial /tmp/rev-f2-sacred/run6) ==
+PROBE bas    rc=0 errno=0
+PROBE basm   mode=600
+PROBE f200   rc=-1 errno=22
+PROBE f10    rc=-1 errno=22
+PROBE f40    rc=-1 errno=22
+PROBE f1k    rc=-1 errno=22
+PROBE f2k    rc=-1 errno=22
+PROBE fbd    rc=-1 errno=22
+PROBE mis    rc=-1 errno=2
+PROBE sfl    rc=0 errno=0
+PROBE sflm   targ=640 lnk=777
+PROBE snf    rc=-1 errno=95
+PROBE dnf    rc=-1 errno=95
+PROBE dng    rc=-1 errno=2
+PROBE ndf    rc=-1 errno=20
+PROBE ebf    rc=-1 errno=9
+PROBE efl    rc=-1 errno=14
+PROBE epf    rc=0 errno=0
+PROBE epfm   fdmode=601
+PROBE epn    rc=-1 errno=2
+PROBE lgc    rc=0 errno=0
+PROBE lgcm   targ=601
+PROBE prc    rc=-1 errno=95
+PROBE prm    rc=-1 errno=1
+PROBE epv    rc=0 errno=0
+PROBE epvm   cwdmode=37777777777
+PROBE epv    wst=0
+PROBE epvm   cwd1=600
+PROBE dot    rc=0 errno=0
+PROBE dotm   cwdmode=37777777777
+PROBE dot    wst=0
+PROBE dotm   cwd2=640
+PROBE abs    rc=-1 errno=1
+PROBE dfd    rc=0 errno=0
+PROBE dfdm   mode=602
+== rom leg inside private mountns (unshare -Urm + tmpfs remount,ro,bind) ==
+PROBE rom      rc=-1 errno=30
+== cld leg as real-root -> setuid(65534) (sudo -n) ==
+PROBE cld      rc=-1 errno=1
+cld_wst=1

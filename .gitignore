@@ -2286,3 +2286,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/rev-w25-map-shadow-stack/.
 !kernel/logs/rev-w25-map-shadow-stack/**/*.log
 !kernel/logs/rev-w25-map-shadow-stack/**/*.txt
+
+# rev-w25-fchmodat2 review evidence dir (host re-probe src +
+# log + 4-way elf remeasure + marker/heal/scope audits)
+# under kernel/logs/rev-w25-fchmodat2/.
+!kernel/logs/rev-w25-fchmodat2/**/*.log
+!kernel/logs/rev-w25-fchmodat2/**/*.txt
