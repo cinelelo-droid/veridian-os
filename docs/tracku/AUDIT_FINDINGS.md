@@ -6,21 +6,21 @@ Consolidated defect queue from the external static-audit agents (gpt6.1 sol), ve
 
 | ID | Sev | Finding | Site | Fix lane | Status |
 |----|-----|---------|------|----------|--------|
-| F-DMA-1 | P1 | map_iova non-transactional: SLPT installed, flush fails, no record; caller frees retention | kernel/src/iommu/mod.rs:481-494 | w25-dma-atomicity | IN-LANE |
-| F-DMA-2 | P1 | unmap_iova clears SLPT before exact-match record check; Ok(None) on mismatch | kernel/src/iommu/mod.rs:599-620 | w25-dma-record | IN-LANE |
-| F-DMA-3 | P1 | SYS_VIRTIO_DMA_UNMAP second flush failure wedges before release+window-clear | kernel/src/syscall/mod.rs:7181-7215 | w25-dma-atomicity | IN-LANE |
-| F-DMA-4 | P1 | dma_domain_unmap discards unmap_domain_iova/unmap_domain_fl errors (let _ =) | kernel/src/cap/space.rs:5696-5711 | w25-dma-atomicity | IN-LANE |
-| F-DMA-5 | P2 | SLPT intermediate tables leak on partial map failure (no journal rollback) | kernel/src/iommu/intel_vtd.rs:686-708,773-861 | w25-dma-record | IN-LANE |
-| F-DMA-6 | P2 | record_window get_or_insert silently drops distinct second window, returns Ok | kernel/src/virtio/handoff.rs:352-364 | w25-dma-record | IN-LANE |
+| F-DMA-1 | P1 | map_iova non-transactional: SLPT installed, flush fails, no record; caller frees retention | kernel/src/iommu/mod.rs:481-494 | w25-dma-atomicity | MERGED @715117087 (w25-dma-atomicity) |
+| F-DMA-2 | P1 | unmap_iova clears SLPT before exact-match record check; Ok(None) on mismatch | kernel/src/iommu/mod.rs:599-620 | w25-dma-record | MERGED @af8573251 (w25-dma-record) |
+| F-DMA-3 | P1 | SYS_VIRTIO_DMA_UNMAP second flush failure wedges before release+window-clear | kernel/src/syscall/mod.rs:7181-7215 | w25-dma-atomicity | MERGED @715117087 (w25-dma-atomicity) |
+| F-DMA-4 | P1 | dma_domain_unmap discards unmap_domain_iova/unmap_domain_fl errors (let _ =) | kernel/src/cap/space.rs:5696-5711 | w25-dma-atomicity | MERGED @715117087 (w25-dma-atomicity) |
+| F-DMA-5 | P2 | SLPT intermediate tables leak on partial map failure (no journal rollback) | kernel/src/iommu/intel_vtd.rs:686-708,773-861 | w25-dma-record | MERGED @af8573251 (w25-dma-record) |
+| F-DMA-6 | P2 | record_window get_or_insert silently drops distinct second window, returns Ok | kernel/src/virtio/handoff.rs:352-364 | w25-dma-record | MERGED @af8573251 (w25-dma-record) |
 
 ## VSpace / memory (audit 2026-10-08, 5 findings — all verified)
 
 | ID | Sev | Finding | Site | Fix lane | Status |
 |----|-----|---------|------|----------|--------|
-| F-VMM-1 | P1 | map_page_no_flush overwrites present PTE; shootdown-fail rollback clears instead of restoring | kernel/src/mm/vmm.rs:590-725 | w25-vmm-atomicity | IN-LANE |
-| F-VMM-2 | P2 | intermediate page-table frames orphaned on mid-walk OOM | kernel/src/mm/vmm.rs:625-683 | w25-vmm-atomicity | IN-LANE |
+| F-VMM-1 | P1 | map_page_no_flush overwrites present PTE; shootdown-fail rollback clears instead of restoring | kernel/src/mm/vmm.rs:590-725 | w25-vmm-atomicity | MERGED @f9071a0f9 (w25-vmm-atomicity) |
+| F-VMM-2 | P2 | intermediate page-table frames orphaned on mid-walk OOM | kernel/src/mm/vmm.rs:625-683 | w25-vmm-atomicity | MERGED @f9071a0f9 (w25-vmm-atomicity) |
 | F-VMM-3 | P2 | usercopy validate->copy TOCTOU: partial transfer on concurrent unmap (documented in-source) | kernel/src/mm/usercopy.rs:59-187,289-347 | -- | BENIGN (ruling 2026-10-08): contract already documented in-source (F-MM-1-10) and matches the Linux model -- non-atomic validate-then-copy, Err on fault, partial-prefix possible; safety enforced by the per-CPU recovery window; Err semantics honest (caller must not trust dst). Hardening note: optional caller-audit for dst-use-after-Err; bytes-copied return would improve diagnostics but Err is correct |
-| F-VMM-4 | P1 | MMIO rollback clears new leaves but never restores prior leaf/attrs nor remote-invalidates | kernel/src/mm/vmm.rs:198-328 | w25-vmm-atomicity | IN-LANE |
+| F-VMM-4 | P1 | MMIO rollback clears new leaves but never restores prior leaf/attrs nor remote-invalidates | kernel/src/mm/vmm.rs:198-328 | w25-vmm-atomicity | MERGED @f9071a0f9 (w25-vmm-atomicity) |
 | F-VMM-5 | P2 | destroy_vspace tombstones before walk; mid-walk Err leaves unresumable partial reclaim (documented F-MEM-REV-1-5) | kernel/src/mm/vmm.rs:1987-2137 | fix queue (vmm-destroy) | CONFIRMED + contract ruled 2026-10-08: never bail mid-walk -- unrecoverable entries classify as deferred-leak and walk continues to completion; Err only for pre-tombstone refusals (active-CPU check). Unresumable-partial becomes bounded-leak-with-accounting, matching existing deferred recovery bookkeeping |
 
 ## Capabilities / CNode (audit 2026-10-08, 3 findings — all verified)
@@ -75,7 +75,7 @@ Consolidated defect queue from the external static-audit agents (gpt6.1 sol), ve
 
 | ID | Sev | Finding | Site | Fix lane | Status |
 |----|-----|---------|------|----------|--------|
-| V-01 | P2 | = F-DMA-6 (single diagnostic window vs multiple DMA maps) | kernel/src/virtio/handoff.rs:350-391 | w25-dma-record | IN-LANE (dup) |
+| V-01 | P2 | = F-DMA-6 (single diagnostic window vs multiple DMA maps) | kernel/src/virtio/handoff.rs:350-391 | w25-dma-record | MERGED @af8573251 (dup of F-DMA-6) |
 | V-02 | cond | Revoke path skips revoke_domain_mappings when iommu_domain == None | kernel/src/virtio/handoff.rs:518-535 | -- | CONDITIONAL-BENIGN (ruling 2026-10-08): disarm takes iommu_domain first (handoff.rs:500-503), so None at revoke means no live domain attached; deterministic fault probe still gates evidence |
 | V-03 | P3 | setup_queue enable-bit written before notify_off read -- read-fail leaves queue armed under Err return | kernel/src/virtio/transport.rs:386-404 | fix queue (fold into next virtio fix lane) | CONFIRMED (ruling 2026-10-08): earlier partial writes are inert while enable==0, but enable-then-read-fail is the armed-under-Err window; fix = on Err after enable write, best-effort enable=0 write before return |
 
@@ -89,7 +89,7 @@ Consolidated defect queue from the external static-audit agents (gpt6.1 sol), ve
 
 | ID | Sev | Finding | Site | Fix lane | Status |
 |----|-----|---------|------|----------|--------|
-| F-OWN-01 | P1 | = F-DMA-4 (identical site + shared-teardown pattern at space.rs:10785-10808) | kernel/src/cap/space.rs:5685-5718,10785-10808 | w25-dma-atomicity | IN-LANE (dup; brief to include shared-teardown sibling) |
+| F-OWN-01 | P1 | = F-DMA-4 (identical site + shared-teardown pattern at space.rs:10785-10808) | kernel/src/cap/space.rs:5685-5718,10785-10808 | w25-dma-atomicity | MERGED @715117087 (dup of F-DMA-4) |
 | PMM-note | P2 | PMM.free validates allocated-bit but not original allocation order; PTE/SLPT refs not PMM-tracked | kernel/src/mm/pmm.rs:975-1044 | unassigned | HARDENING NOTE |
 
 ## IRQ / IPI round-2 (verified — all triangulation dups)
