@@ -56,8 +56,10 @@ advice-class EINVAL), `cnt mv=29 pf=5 ch=4 mt=3` -- the
 persona's own ledger door-for-door vs the strace tally
 (31 nr-440 = 29+2 children; 7 pidfd_open = 5+2).
 `w25mv done:` census echo at :114688 strictly after
-`w25sb done:` :114686 and `w25ft done:` :114687, all 36
-counters =1 plus ledger mv=29 pf=5 ch=4 mt=3.
+`w25sb done:` :114686 and `w25ft done:` :114687 -- the
+done line carries 32 stage counters =1 plus the four
+ledger cells mv=29 pf=5 ch=4 mt=3 (counted sums, not
+marks).
 
 The wire's honest standing proof remains the fam2 dry-run
 under `sudo -n strace -f -o dry-run.strace timeout -s KILL

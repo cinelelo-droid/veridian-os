@@ -2488,3 +2488,10 @@ kernel/logs/w13-virtio-rng/**/target/
 # rev-w25-process-madvise sidecar rides kernel/logs/solo-integration/
 !kernel/logs/solo-integration/rev-w25-process-madvise.cmd.txt
 
+# kernel/logs/corr-w25-process-madvise/ are this lane's
+# paired-suite gate logs: .log/.txt kept under
+# kernel/logs/corr-w25-process-madvise/.
+!kernel/logs/corr-w25-process-madvise/**/*.log
+!kernel/logs/corr-w25-process-madvise/**/*.txt
+# corr-w25-process-madvise sidecar rides kernel/logs/solo-integration/
+!kernel/logs/solo-integration/corr-w25-process-madvise.cmd.txt

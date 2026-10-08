@@ -228,4 +228,6 @@ fam1 wire: all 32 counted marks singleton ok=1, gpd
 rc=4096 fam=1, ept rc=-13 (EACCES wall), sdr rc=-1 (EPERM
 wall), cht r1=4096 r2=4096 r3=-22, cnt mv=29 pf=5 ch=4
 mt=3; `w25mv done:` :114688 strictly after `w25sb done:`
-:114686 and `w25ft done:` :114687, all 36 counters =1.
+:114686 and `w25ft done:` :114687 -- the done line carries
+32 stage counters =1 plus the four ledger cells mv=29
+pf=5 ch=4 mt=3 (counted sums, not marks).

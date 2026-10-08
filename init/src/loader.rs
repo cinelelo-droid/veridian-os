@@ -2908,7 +2908,21 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
                 boundary); LOAD2 +24B and LOAD3 +272B (171B .data blob + 94B u16
                 counters) stay in-page; band 3840..4096 covering with +44 headroom;
                 armed limit untouched (kernel/logs/w25-faccessat2/elf-measure.txt) */
-             /* Re-aim (w25-process-madvise, FEATURED re-measure): lane clause records the union ELF measure on this lane's tip -- baseline pre-graft 192 PT_LOAD (162+18+12) demand 211 (3840+211 = 4051 <= 4096), grafted 193 PT_LOAD (163+18+12) demand 212 (3840+212 = 4052 <= 4096, +1 page .text delta, 44 slots headroom) -- the armed literals stay frozen, untouched */
+             /* Re-aim (w25-process-madvise, FEATURED re-measure): lane clause records
+                the union ELF measure on this lane's tip, frame-anchored
+                (corr-w25-process-madvise heal, F-W25MV-REV-2): baseline pre-graft
+                e9059b8fe 192 PT_LOAD (162+18+12) demand 211 sha256
+                7e520db465205976deab322bcb9ee0d951d00915d190ea944ad8227daab2e83e
+                (3840+211 = 4051 <= 4096), grafted 193 PT_LOAD (163+18+12) demand
+                212 sha256 454e15a1450d2b95338250c6cf26adf92c0e78080a2e71a04e38d126697c15d1
+                (3840+212 = 4052 <= 4096, +1 page .text delta vs the e9059b8fe
+                lane-frame baseline, 44 slots headroom); merge-frame marginal
+                delta ZERO pages on the merged tree -- merge base 0739b3ed7
+                already 193/212 sha256
+                b2c17f4f4f5b1325979424a5a42c8b1a95ecffbdd566c9f55dce40ebc94cbf04
+                and this graft's arm/print stayed in-page (LOAD1 byte-same
+                0xa3000, LOAD2 +0x10, LOAD3 +0xc0); band 3840..4096 covers
+                fence-exact -- the armed literals stay frozen, untouched */
              /* Re-aim (w25-fspick, FEATURED re-measure): this lane's census graft
                 re-measured on the merged tip -- BASELINE pre-graft sha256
                 b2c17f4f4f5b1325979424a5a42c8b1a95ecffbdd566c9f55dce40ebc94cbf04 (193

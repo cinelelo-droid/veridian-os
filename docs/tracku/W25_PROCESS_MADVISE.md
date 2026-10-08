@@ -153,8 +153,10 @@ ceil((vaddr%4096+filesz)/4096) page-span + 18 stack +
   (-EACCES ptrace-access wall), `sdr rc=-1` (-EPERM
   CAP_SYS_NICE wall), `cht r1=4096 r2=4096 r3=-22`,
   `cnt mv=29 pf=5 ch=4 mt=3` door-for-door vs strace;
-  `w25mv done:` strictly after `w25sb done:`/`w25ft done:`,
-  all 36 counters =1. The pre-heal F-BOOT-1 panic
+  `w25mv done:` strictly after `w25sb done:`/`w25ft done:` --
+  the done line carries 32 stage counters =1 plus the four
+  ledger cells mv=29 pf=5 ch=4 mt=3 (counted sums, not
+  marks). The pre-heal F-BOOT-1 panic
   (775/2325 deposit pages pre-owned on this box's OVMF)
   is narrated in host-probe.log's tail; the fam2 dry-run
   (33/33 marks ok=1 under `-Urn`) remains the standing
