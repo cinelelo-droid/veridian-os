@@ -1,0 +1,69 @@
+w25-vmm-destroy -- fix lane sidecar (F-VMM-5 in kernel/src/mm/vmm.rs)
+
+SCOPE
+- kernel/src bytes limited to mm/vmm.rs destroy path (the proven
+  defect site -- pinned by
+  r_fix_vmm_destroy::fix_scope_kernel_src_limited_to_vmm).
+- Records/test-domain: r_fix_vmm_destroy.rs + lib.rs x3 admits +
+  TRACK-U +1 END row + docs/tracku/W25_VMM_DESTROY.md + this
+  sidecar + kernel/logs/w25-vmm-destroy/ + .gitignore x3 +
+  sanctioned re-aims of the four sibling pins that needled the
+  pre-fix shape (g8_hugepage, r_pdpt_rev1, r_mem_rev1,
+  r_mem_audit1 -- each tagged Re-aim (w25-vmm-destroy)).
+
+DISCLOSURE
+- The dispatch names F-VMM-5 verbatim and rules: never bail
+  mid-walk; pre-tombstone refusals stay Err; unrecoverable
+  entries classify deferred-leak into a new report counter; the
+  post-tombstone Err return goes away or becomes reporting-only,
+  documented in-source where F-MEM-REV-1-5 is named.
+
+FIXES
+- DestroyVSpaceReport gained `pub deferred_leaks: usize`.
+- The three post-tombstone PS arms no longer `return Err`:
+  PML4E-PS (malformed under 4-level paging) counts deferred
+  unconditionally; PDPT-PS (1 GiB) and PD-PS (2 MiB) run the
+  same cap_owns_phys consult the 4 KiB arm has -- cap-owned
+  leaves skip, unowned ones count deferred.
+- The F-MEM-REV-1-5 comment now records the F-VMM-5 ruling:
+  the tombstone already committed is never followed by an Err;
+  Err names only a pre-tombstone refusal (the callers' two
+  still-active Err keys are untouched -- contract-safe).
+
+GATES (verbatim tails under kernel/logs/w25-vmm-destroy/)
+- cargo check -p veridian-kernel
+                            -- cargo-check.txt  (Finished dev profile)
+- bash tools/check-abi-freeze.sh
+                            -- abi-freeze.txt   (PASS)
+- rustfmt --edition 2021 --check kernel/src/mm/vmm.rs
+  kernel/tests/r01a-host/src/r_fix_vmm_destroy.rs
+                            -- fmt clean
+- host suite (paired base-vs-head, module run first):
+  cd /tmp && RUST_MIN_STACK=16777216 \
+  R01A_HOST_REPO_ROOT=<worktree> \
+  CARGO_TARGET_DIR=/tmp/<leg>-target \
+  cargo test --manifest-path \
+    <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+                            -- suite-head.txt / suite-base.txt
+  HEAD TAIL (verbatim):
+    test result: FAILED. 12386 passed; 1130 failed; 19 ignored;
+    0 measured; 0 filtered out; finished in 305.12s
+  BASE TAIL (verbatim):
+    test result: FAILED. 12430 passed; 1079 failed; 19 ignored;
+    0 measured; 0 filtered out; finished in 307.97s
+  MODULE RUN (verbatim): test result: ok. 7 passed; 0 failed;
+    0 ignored; 0 measured; 13528 filtered out
+  PAIRED COMM (suite-comm.txt): 51 head-only fails, 0 base-only.
+  Every head-only entry is the expected-red class by pin-name --
+  corr_scope_*, scope_zero_*, zero_production_bytes*,
+  *_census*/bookkeeping: frozen-scope pins that cannot name a
+  successor lane's kernel/src bytes; every kernel/src-carrying
+  lane trips them. No structural pin on the fixed shape fails:
+  the four re-aimed pins pass at head.
+
+EXPECTED-RED
+- The head-only classes every kernel/src-carrying lane triggers:
+  frozen-scope census/recount pins that cannot name a successor
+  lane's production bytes. Attribution belongs to the paired
+  base-vs-head comm diff recorded at integration time, per the
+  lane convention.

@@ -367,9 +367,11 @@ mod tests {
 
     // ── F-MEM-REV-1-5: mid-walk Err → permanent tail leak ───────────
 
-    /// The record is released + tombstoned BEFORE the walk; the Err
-    /// arms sit post-tombstone; a retry refuses at the top — the
-    /// un-walked tail has no recovery object.
+    /// The record is released + tombstoned BEFORE the walk.
+    /// Re-aim (w25-vmm-destroy): F-VMM-5 ruling — the mid-walk `Err`
+    /// arms this pin once anchored are gone; each unrecoverable entry
+    /// counts `deferred_leaks` post-tombstone and the walk completes,
+    /// while a retry still refuses at the top.
     #[test]
     fn rev1_5_midwalk_err_leak_anchors() {
         let vmm = read_anchor(VMM);
@@ -378,15 +380,17 @@ mod tests {
             .find("note_vspace_destroyed(root, tombstone_generation")
             .unwrap();
         let first_free = destroy.find("pmm.lock().free(leaf_phys, 0)").unwrap();
-        let err_pos = destroy
-            .find("huge leaf in user half (unsupported)")
+        // Re-aim (w25-vmm-destroy): the deferred-leak arms replace the
+        // mid-walk Err arms this census once pinned.
+        let deferred_pos = destroy
+            .find("report.deferred_leaks += 1;")
             .unwrap();
         let root_free = destroy.find("pmm.lock().free(root, 0)").unwrap();
-        // Tombstone precedes every free; the Err arms sit between
-        // tombstone and the root free — a mid-walk Err after committed
-        // frees leaks the tail; the retry refuses.
+        // Tombstone precedes every free; the deferred-leak arms sit
+        // between tombstone and the root free — the walk runs to
+        // completion and reports the residue.
         assert!(tomb_pos < first_free, "tombstone must precede the frees");
-        assert!(tomb_pos < err_pos && err_pos < root_free);
+        assert!(tomb_pos < deferred_pos && deferred_pos < root_free);
         assert_eq!(
             // Re-aim (mem-r1-corr-merge): merged count 143,071.
             // Re-aim (virt-r1-corr-merge): merged recount 143,377
@@ -407,11 +411,13 @@ mod tests {
             // Re-aim (merged): cnode-r1 +19 + tcb-r1-corr +86 → 145,933.
             // Re-aim (a-iommu-corr): the IOMMU corrective's +489 LoC /
             // Re-aim (a-lo-corr merge): -153 object/ +165 elsewhere →
+            // Re-aim (w25-vmm-destroy): the deferred-leak census —
+            // three PS arms, each counting once.
             destroy
-                .matches("huge leaf in user half (unsupported)")
+                .matches("report.deferred_leaks += 1;")
                 .count(),
             3,
-            "the post-tombstone Err-arm census drifted"
+            "the post-tombstone deferred-leak census drifted"
         );
         assert!(destroy.contains("vspace already destroyed"));
         // Honored frees, not attempts.

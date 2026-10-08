@@ -310,9 +310,10 @@ mod tests {
     }
 
     /// (iv) destroy_vspace never frees a huge-leaf frame as a page
-    /// table: all three levels refuse (`huge leaf in user half` x3),
-    /// and the leaf-level free is reached only after the
-    /// `cap_owns_phys` consult inside the held guard.
+    /// table. Re-aim (w25-vmm-destroy): F-VMM-5 ruling — all three PS
+    /// arms classify deferred-leak (`deferred_leaks` x3) instead of
+    /// refusing mid-walk, and the leaf-level free is still reached
+    /// only after the `cap_owns_phys` consult inside the held guard.
     #[test]
     fn destroy_refuses_leaves_and_owns_before_free() {
         let vmm = read_anchor(VMM);
@@ -322,10 +323,11 @@ mod tests {
             "fn next_vspace_generation(",
         ));
         assert_eq!(
-            body.matches("returnErr(\"hugeleafinuserhalf(unsupported)\");")
-                .count(),
+            // Re-aim (w25-vmm-destroy): the three PS arms now count
+            // deferred-leak — the mid-walk Err arms are gone.
+            body.matches("report.deferred_leaks+=1;").count(),
             3,
-            "destroy_vspace lost a huge-leaf refuse arm (PML4/PDPT/PD)"
+            "destroy_vspace lost a deferred-leak arm (PML4/PDPT/PD)"
         );
         // cap-owns consult precedes the leaf free in the walk.
         assert_in_order(
