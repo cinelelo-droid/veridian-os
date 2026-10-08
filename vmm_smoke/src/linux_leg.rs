@@ -15300,6 +15300,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                 W25CS_CTRS[39].fetch_add(w25qc_dec_field(line, " rd=") as u8, Ordering::Relaxed);
                 W25CS_CTRS[40].fetch_add(w25qc_dec_field(line, " mm=") as u8, Ordering::Relaxed);
                 W25CS_CTRS[41].fetch_add(w25qc_dec_field(line, " ch=") as u8, Ordering::Relaxed);
+            }
         }
     }
     // W25 (map-shadow-stack): the map_shadow_stack(2) leg's
@@ -15324,6 +15325,38 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                 W25HS_CTRS[21].fetch_add(w25qc_dec_field(line, " mp="), Ordering::Relaxed);
                 W25HS_CTRS[22].fetch_add(w25qc_dec_field(line, " mm="), Ordering::Relaxed);
                 W25HS_CTRS[23].fetch_add(w25qc_dec_field(line, " ch="), Ordering::Relaxed);
+            }
+        }
+    }
+    // W25 (fchmodat2): the fchmodat2(2) leg's census -- every
+    // `w25f2 <stage>` mark counted, plus the cnt ledger's
+    // verbatim fa/lg/ch door-call tallies (fa counts the nr-452
+    // door calls, lg the nr-268 legacy-door calls, ch the
+    // census children). u64 counters ride .bss and the 160B
+    // stage blob stays .data under a const &str view, same
+    // shape as w25ms/w25rs: the radix-12 fence leaves .rodata
+    // no headroom for a blob this size.
+    static W25F2_CTRS: [AtomicU64; 43] = [const { AtomicU64::new(0) }; 43];
+    #[unsafe(link_section = ".data")]
+    static W25F2_STAGES_B: [u8; 160] = *b"ini gpd msk mnt dmd fcr apl avf dfd dvf ndf bad abs f10 f20 f40 f1k slf sfl sfv snf chn cfw cfv dng dnf emp epf epv eno nul dot prm lgc lgv rom cld cnt all all+";
+    // Str view over the .data blob (rodata has no headroom
+    // for a 160B literal; .data carries the diet-freed slack).
+    const W25F2_STAGES: &str = unsafe { core::str::from_utf8_unchecked(&W25F2_STAGES_B) };
+    // One shared arm for both uart sites: the prefix scan
+    // reuses the healed w25_scan_str helper, the cnt ledger
+    // decodes live once here, the two arms are bare calls.
+    #[inline(never)]
+    fn w25f2_arm(line: &str) {
+        if let Some(p) = line.find("w25f2 ") {
+            let rest = &line[p + 6..];
+            w25_scan_str(rest.as_bytes(), W25F2_STAGES, &W25F2_CTRS);
+            if rest.starts_with("cnt ") {
+                W25F2_CTRS[40].fetch_add(w25qc_dec_field(line, " fa="), Ordering::Relaxed);
+                W25F2_CTRS[41].fetch_add(w25qc_dec_field(line, " lg="), Ordering::Relaxed);
+                W25F2_CTRS[42].fetch_add(w25qc_dec_field(line, " ch="), Ordering::Relaxed);
+            }
+        }
+    }
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -21801,6 +21834,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         w25rs_arm(uart.line(n));
                                         w25cs_arm(uart.line(n));
                                         w25hs_arm(uart.line(n));
+                                        w25f2_arm(uart.line(n));
                                         print("[guest] ");
                                         print(uart.line(n));
                                         if !uart.line(n).ends_with('\n') {
@@ -29203,6 +29237,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         w25rs_arm(uart.line(uart.pending()));
         w25cs_arm(uart.line(uart.pending()));
         w25hs_arm(uart.line(uart.pending()));
+        w25f2_arm(uart.line(uart.pending()));
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -33455,6 +33490,17 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     w25_tail(" mp=", W25HS_CTRS[21].load(Ordering::Relaxed));
     w25_tail(" mm=", W25HS_CTRS[22].load(Ordering::Relaxed));
     w25_tail(" ch=", W25HS_CTRS[23].load(Ordering::Relaxed));
+    // W25 (fchmodat2): the fchmodat2(2) leg's census -- every
+    // `w25f2 <stage>` mark counted, plus the cnt ledger's
+    // verbatim fa/lg/ch door-call tallies.
+    print("[vmm_smoke] ");
+    print("w25f2 done:");
+    w25_echo_str(W25F2_STAGES, &W25F2_CTRS);
+    w25_tail(" fa=", W25F2_CTRS[40].load(Ordering::Relaxed));
+    w25_tail(" lg=", W25F2_CTRS[41].load(Ordering::Relaxed));
+    w25_tail(" ch=", W25F2_CTRS[42].load(Ordering::Relaxed));
+    print("\n");
+
     // samples, slots, per-nr seen/done/err, the first staged
     // errno-band return a live frame carried (nr=MAX means none
     // was caught between samples; the -ENOSYS entry stamp is
