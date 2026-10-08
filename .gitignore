@@ -2329,3 +2329,12 @@ kernel/logs/w13-virtio-rng/**/target/
 # corr-w25-mount-setattr sidecar rides
 # kernel/logs/solo-integration/ unignored.
 !kernel/logs/solo-integration/corr-w25-mount-setattr.cmd.txt
+
+# w25-cap-destroy kernel-fix lane evidence dir (paired-suite
+# base/head tails + comm diffs + cargo-check + abi-freeze
+# receipts) under kernel/logs/w25-cap-destroy/.
+!kernel/logs/w25-cap-destroy/**/*.log
+!kernel/logs/w25-cap-destroy/**/*.txt
+# w25-cap-destroy sidecar rides kernel/logs/solo-integration/
+# unignored.
+!kernel/logs/solo-integration/w25-cap-destroy.cmd.txt

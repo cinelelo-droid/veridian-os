@@ -1,0 +1,40 @@
+w25-cap-destroy -- kernel-fix lane sidecar
+=========================================
+
+LANE: w25-cap-destroy
+BRANCH: fix/w25-cap-destroy
+BASE: 698d7e72f (wave1/integration tip, lane parent)
+CLOSES: F-CAP-1 + F-CAP-2 (P1) in destroy_cspace_with Phase-1;
+        F-CAP-3 (P2) disposition recorded (conservative stands).
+
+FIX (kernel/src/cap/space.rs, destroy_cspace_with Phase-1 only):
+  - F-CAP-1: registered-root boundary -- a cap naming another
+    domain's live registered root is a domain boundary, not a
+    branch of the teardown tree (cspace_reaches_cnode parity;
+    the target itself stays exempt).
+  - F-CAP-2: cap_usable (the cptr resolver's generation +
+    CDT-edge liveness check) gates the enqueue -- stale-gen and
+    dead-edge caps name nothing; Phase 2b sweeps the corpses
+    and Phase 3 re-derives liveness generation-exact.
+  - F-CAP-3: cspace_reaches_cnode stays conservative BY DESIGN
+    (containment attribution pessimism is the safe side); the
+    fix does not route through it -- zero bytes inside.
+
+PINS: kernel/tests/r01a-host/src/r_fix_cap_destroy.rs
+      (9 tests; lib.rs x3 admits; TRACK-U END row).
+
+EVIDENCE: kernel/logs/w25-cap-destroy/
+  - paired-suite-base.log / paired-suite-head.log -- paired
+    r01a-host suite tails (base 698d7e72f worktree vs head)
+  - failed-base.txt / failed-head.txt -- per-side failure lists
+  - comm-base-only.txt / comm-head-only.txt -- FAILED comm diffs
+  - cargo-check.txt -- `cargo check -p veridian-kernel`
+  - abi-freeze.txt -- `bash tools/check-abi-freeze.sh`
+  - rustfmt.txt -- rustfmt receipts on authored files
+
+GATES:
+  [PENDING -- verbatim tails appended after the runs]
+
+NOTE: lane-PR CI is an ambient red wall (account billing-block
+since 2026-10-08 -- "recent account payments have failed"); not
+change-related. Local gates above are the lane's evidence.
