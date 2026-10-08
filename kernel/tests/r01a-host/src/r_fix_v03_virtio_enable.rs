@@ -34,7 +34,7 @@ mod tests {
     const SELF_RS: &str = "kernel/tests/r01a-host/src/r_fix_v03_virtio_enable.rs";
     /// The lane's own content head -- pins diff the literal lane
     /// window `BASE..LANE_HEAD`, never a moving HEAD.
-    const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+    const LANE_HEAD: &str = "c907d7529";
     const BASE: &str = "e9059b8fe";
     const TRANSPORT_RS: &str = "kernel/src/virtio/transport.rs";
     const SYSCALL_RS: &str = "kernel/src/syscall/mod.rs";
