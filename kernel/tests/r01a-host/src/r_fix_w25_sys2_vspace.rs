@@ -65,7 +65,7 @@ mod tests {
     /// lane window `BASE..LANE_HEAD`, never a moving HEAD or a
     /// merge-base. Frozen by the lane's pin-only anchor
     /// commit (PENDING_UNTIL_CONTENT_COMMIT guard below).
-    const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+    const LANE_HEAD: &str = "26845c2818b4e8837ecb434fd851eb648319d4e5";
     const BASE: &str = "1f5e79d42";
     const VMM_RS: &str = "kernel/src/mm/vmm.rs";
     const SYSCALL_RS: &str = "kernel/src/syscall/mod.rs";
