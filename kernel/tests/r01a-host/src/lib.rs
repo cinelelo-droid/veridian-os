@@ -28983,7 +28983,6 @@ pub mod r_w25_heal_mechanical;
 // successor_admits hatch.
 /* Re-aim (w25-heal-derived): this lane's END decl */
 pub mod r_w25_heal_derived;
-<<<<<<< HEAD
 
 // fix lane w25-sys2-vspace -- pin module
 // r_fix_w25_sys2_vspace.rs (F-SYS2-2/-3/-4, VSpace
@@ -28998,8 +28997,6 @@ pub mod r_w25_heal_derived;
 // successor_admits hatch.
 /* Re-aim (w25-sys2-vspace): this lane's END decl */
 pub mod r_fix_w25_sys2_vspace;
-||||||| 1f5e79d42
-=======
 
 // w25-ucv-aliasing: kernel-fix lane closing F-PU-2 + F-PU-3 +
 // F-PU-4 (the usercopy/fault-recovery/page-table unsafe-invariant
@@ -29010,4 +29007,3 @@ pub mod r_fix_w25_sys2_vspace;
 // reader carries the successor_admits hatch.
 /* Re-aim (fix-w25-ucv-aliasing): this lane's END decl */
 pub mod r_fix_w25_ucv_aliasing;
->>>>>>> pr-712
