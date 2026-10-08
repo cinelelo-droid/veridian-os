@@ -212,3 +212,24 @@ Base = first parent `c224467a2` detached; head = this rev
 branch. `comm -13` / `comm -23` on the two failed lists in
 the sidecar. Sibling-pin drift is ambient expected-red
 (classified, not chased).
+
+## Corrective addendum (corr-w25-futex-waitv)
+
+| id | status | closure |
+|----|--------|---------|
+| F-W25FV-REV-1 | CLOSED (integrator + records) | The integrator's third demand-side diet (heal commit `28d0d7dda`: GpaMap 224 -> 200 recs + census-code dedup + done-banner literal pooling) re-measures the union at 189 PT_LOAD = demand 208, and the loader clause records the merged-tip truth (192 PT_LOAD 162+18+12 = demand 211 over the armed band before the heal); `defect_F_w25fv_rev1` verified green on the merged tree at base + head. This lane adds the residual records heal on the two falsified prose surfaces (lane doc fence paragraph + the TRACK-U impl row's graft clause + the impl pin's `//!` header sentence -- comment-only); no re-diet, zero loader/init bytes. |
+| F-W25FV-REV-2 | CLOSED | The lane doc + impl sidecar + TRACK-U impl row + host-probe.log corrective note admit the committed dry-run marks rode fd 1 -- 45 `write(1,` emits in the strace, 46 lines in the .out -- captured from a host-probe build; the committed `w25_mark` is COM1-raw/ioperm ONLY (w25-proc-uart.h:253-271) and a faithful host re-run emits ZERO marks (this review's `host-reprobe.*` evidence stands). |
+| F-W25FV-REV-3 | CLOSED | The strace is re-narrated as the plain non-namespaced run it records (host pids 36046-36051, si_uid=1000, mount/printk/ttyS0 refused) -- not the probe's unshare envelope, and not even the same run as the .out (whose `ini` claims pid=1 while the strace's `ini` records the host pid failing ok=0). The artifact's syscall-level verdicts remain genuine. |
+| F-W25FV-REV-4 | CLOSED | `all` flagged presence-conditional on the doc + impl row + probe note: `w25fv_all` emits a name iff its verdict bit held (init.c:299-305 `if (!v) return;`), so `ini` drops out of `all` wherever pid != 1 -- the strace's `all` line demonstrates it. |
+
+Defect pins: `defect_F_w25fv_rev{2,3,4}_*` in
+`kernel/tests/r01a-host/src/r_rev_w25_futex_waitv.rs` flip
+green by the healed record surfaces -- zero edits to the
+review pin file, zero edits to this doc's findings (this
+addendum is append-only), zero
+kernel/src/shared/libveridian/pm/vmm_smoke/init/tools
+bytes. `defect_F_w25fv_rev1` was healed integrator-side
+(the loader clause records the merged-tip truth) and is
+verified green at both ends. Corr pin:
+`kernel/tests/r01a-host/src/r_corr_w25_futex_waitv.rs`;
+corr doc: `docs/tracku/CORR_W25_FUTEX_WAITV.md`.

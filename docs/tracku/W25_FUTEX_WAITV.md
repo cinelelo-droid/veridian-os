@@ -7,7 +7,10 @@
 # 6.6.14-0-virt bzImage carries __x64_sys_futex_waitv
 # in kallsyms, so the wire records the LIVE family:
 # 42 counted stages, the 36/7/18/4/1 call ledger
-# exactly as strace-derived on the dry twin.
+# exactly as strace-derived on the host dry-run
+# (a plain non-namespaced capture -- the
+# provenance/envelope corrections are recorded
+# below).
 
 This lane lands the first **futex_waitv vector door as
 the measured object** in the guest: futex_waitv
@@ -87,7 +90,12 @@ measured chain, in wire order:
   latched by a pre-fork wake;
 - `unm`/`cls` teardown, `cnt` the verbatim call
   ledger (wv=36 wk=7 tm=18 ch=4 sg=1), `all`/`all+`
-  the presence-list aggregate.
+  the presence-list aggregate -- presence-conditional
+  per stage: `w25fv_all` emits a name iff its
+  verdict bit held (init.c:299-305 `if (!v)
+  return;`), so a stage whose check fails on a given
+  envelope (e.g. `ini` where pid != 1) silently
+  drops out of `all`.
 
 HOST-SIDE NOTE (narrated in host-probe.log): this dev
 box passes futex(202) verbatim -- an earlier probe read
@@ -116,15 +124,43 @@ under its page bound, so the blob rides .data as a
 `static mut [u8;167]` (not a rodata literal) and the
 GpaMap committed-GPA table re-aimed 240 -> 224 recs
 (the carrier's own `w4 gmem recs=133 dropped=0` line
-measures 133 live records); graft re-measures 189
-PT_LOAD (161+17+11) = demand 208 = the healed
-baseline (sha 7bc1571e reproduced byte-exact),
-PT_LOAD delta 0, band 3888..4096 held fence-exact.
+measures 133 live records). MERGED-TREE UNION
+TRUTH (record corrected under F-W25FV-REV-1): the
+earlier record here was a lane-tip measure, never a
+merged-tree one -- on the merged tree the union ELF
+measured 192 PT_LOAD (162+18+12) = demand 211, over
+the armed 3888..4096 band. The integrator's third
+demand-side diet (GpaMap 224 -> 200 recs +
+census-code dedup + done-banner literal pooling)
+healed the union to 189 PT_LOAD (161+17+11) =
+demand 208 (sha256 31b211147d2dd774..); the armed
+band 3888..4096 holds at the fence.
 
 Evidence: `kernel/logs/w25-futex-waitv/` --
-host-probe.log, dry-run.out + dry-run.strace (the
-unshare-envelope dry twin, 46 lines all ok=1),
+host-probe.log, dry-run.out + dry-run.strace,
 carrier-release.host-smp1-m768.log;
 `kernel/logs/solo-integration/w25-futex-waitv.cmd.txt`;
 host pins `kernel/tests/r01a-host/src/
 r_w25_futex_waitv.rs` (8 tests).
+
+DRY-RUN PROVENANCE + ENVELOPE (record corrected
+under F-W25FV-REV-2/-3): the committed dry-run
+artifacts were captured from a host-probe build
+whose marks printed over stdout -- the strace
+records 45 write(1, ...) emit syscalls and the
+.out carries 46 mark lines -- while the committed
+persona's `w25_mark` is COM1-raw/ioperm ONLY
+(w25-proc-uart.h:253-271): on this host ioperm is
+-EPERM and a faithful host re-run emits ZERO marks
+on fd 1 (re-derived on the same 6.8.0-1061-aws: 43
+futex_waitv calls, 45x ioperm -EPERM, 0 write(1, --
+kernel/logs/rev-w25-futex-waitv/host-reprobe.*).
+The strace's syscall-level verdicts remain genuine
+observations. Its envelope is a PLAIN
+non-namespaced run (host pids 36046-36051,
+si_uid=1000, mount/printk/ttyS0 refused) -- not
+the probe's unshare envelope, and not the same run
+as the .out: the .out's `ini` reports pid=1 and
+enters `all`, while the strace's `ini` records the
+host pid failing (ok=0) and drops out of `all`
+(presence-conditional, init.c:299-305).

@@ -50,14 +50,20 @@
 //! sites + the generic w25qc dec_field reused for the cnt
 //! ledger + a loop-driven `w25fv done` print that emits the
 //! same ` name=count` field shape every prior lane's print
-//! produced, strictly after `w25pk done:`. Fence heal: the
-//! union's LOAD2 sat 72 bytes under its page bound, so the
-//! stage blob rides .data as a `static mut [u8;167]` and the
-//! GpaMap committed-GPA table re-aimed 240 -> 224 recs
-//! (carrier-measured 133 live) -- graft re-measures 189
-//! PT_LOAD demand 208 = the healed baseline, PT_LOAD delta
-//! 0, band 3888..4096 held fence-exact (the loader.rs
-//! mega-line records both shas verbatim).
+//! produced, strictly after `w25pk done:`. Fence record
+//! (healed under corr-w25-futex-waitv): the union's LOAD2
+//! sat 72 bytes under its page bound, so the stage blob
+//! rides .data as a `static mut [u8;167]` and the GpaMap
+//! committed-GPA table re-aimed 240 -> 224 recs
+//! (carrier-measured 133 live); on the merged tree the
+//! union ELF measured 192 PT_LOAD (162+18+12) = demand
+//! 211 -- the earlier clause's lane-tip numbers were never
+//! a merged-tree measure -- until the integrator third
+//! diet (GpaMap 224 -> 200 + census dedup + literal
+//! pooling) healed it to 189 PT_LOAD (161+17+11) =
+//! demand 208; the armed band 3888..4096 holds at the
+//! fence (the loader.rs mega-line records the merged-tip
+//! + healed shas verbatim).
 //!
 //! Scope: persona + pack + leg census arms + evidence +
 //! pins + docs + bookkeeping + the loader band re-measure.
@@ -348,10 +354,11 @@ mod tests {
         }
     }
 
-    /// The loader band HELD fence-exact: the clause records
-    /// the FEATURED union re-measure (189 PT_LOAD pages,
-    /// demand 208 -- PT_LOAD delta 0 vs the healed baseline)
-    /// under the armed 3888..4096 band.
+    /// The loader band holds at the fence: the clause records
+    /// the FEATURED union re-measure -- merged-tip 192 PT_LOAD
+    /// (162+18+12) = demand 211 over the band, integrator-dieted
+    /// to 189 PT_LOAD (161+17+11) = demand 208 -- under the
+    /// armed 3888..4096 band.
     #[test]
     fn stage_span_held() {
         let loader = read_anchor(LOADER_RS);

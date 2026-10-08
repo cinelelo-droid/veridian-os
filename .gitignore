@@ -2183,3 +2183,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/w25-process-mrelease/.
 !kernel/logs/w25-process-mrelease/**/*.log
 !kernel/logs/w25-process-mrelease/**/*.txt
+
+# corr-w25-futex-waitv lane evidence dir (paired suite
+# tails + gate receipts) under
+# kernel/logs/corr-w25-futex-waitv/.
+!kernel/logs/corr-w25-futex-waitv/**/*.log
+!kernel/logs/corr-w25-futex-waitv/**/*.txt

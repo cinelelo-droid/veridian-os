@@ -16,3 +16,14 @@ iter1_log_sha256=2cfe3dbef81ef987bccecb116023ac8d14c0a0a1bbc1b1ee99b9fcfd7348b36
 timestamp_end=2026-10-08T01:11:03+00:00
 marker_misses=0
 exit_status=0
+# corrective-note (corr-w25-futex-waitv): this lane's
+# committed kernel/logs/w25-futex-waitv/dry-run.{out,strace}
+# were captured from a host-probe build whose marks printed
+# over stdout -- the strace records 45 write(1,) emits; the
+# committed w25_mark emit path is COM1-raw/ioperm ONLY
+# (w25-proc-uart.h:253-271) so a faithful host re-run emits
+# zero marks on fd 1 (rev host-reprobe.*: 45x ioperm -EPERM,
+# 0 write(1,). The strace envelope is a PLAIN non-namespaced
+# run (host pids 36046-36051, si_uid=1000), not the probe's
+# unshare envelope; `all` is presence-conditional
+# (init.c:299-305) so `ini` drops out where pid != 1.

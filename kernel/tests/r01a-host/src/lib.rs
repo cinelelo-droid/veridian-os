@@ -11767,6 +11767,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_fork_exec", /* Re-aim (corr-w25-fork-exec): corr pin mod admitted sorted */
         "r_corr_w25_fsync_dir", /* Re-aim (corr-w25-fsync-dir): corr pin mod admitted sorted */
         "r_corr_w25_futex", /* Re-aim (corr-w25-futex): corr pin mod admitted sorted */
+        "r_corr_w25_futex_waitv", /* Re-aim (corr-w25-futex-waitv): corr pin mod admitted sorted */
         "r_corr_w25_getrandom", /* Re-aim (corr-w25-getrandom): corr pin mod admitted sorted */
         "r_corr_w25_handle_at", /* Re-aim (corr-w25-handle-at): corr pin mod admitted sorted */
         "r_corr_w25_inotify", /* Re-aim (corr-w25-inotify): corr pin mod admitted sorted */
@@ -13623,6 +13624,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-futex |", /* Re-aim (corr-w25-futex): corr ledger row admitted pair-adjacent to the review row */
         "| w25-futex-waitv |", /* Re-aim (w25-futex-waitv): this lane's ledger row admitted sorted */
         "| w25-futex-waitv-rev |", /* Re-aim (rev-w25-futex-waitv): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| corr-w25-futex-waitv |", /* Re-aim (corr-w25-futex-waitv): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-getrandom |", /* Re-aim (w25-getrandom): this lane's ledger row admitted sorted */
         "| w25-getrandom-rev |", /* Re-aim (rev-w25-getrandom): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-getrandom |", /* Re-aim (corr-w25-getrandom): corr ledger row admitted sorted (pair-adjacent to the review row) */
@@ -27926,3 +27928,23 @@ pub mod r_rev_w25_futex_waitv;
 pub mod r_rev_w25_memfd_secret;
 /* Re-aim (w25-process-mrelease): this lane's END decl */
 pub mod r_w25_process_mrelease;
+// `r_corr_w25_futex_waitv` -- lane corr-w25-futex-waitv:
+// the corrective leg closing F-W25FV-REV-{2,3,4} of the
+// hostile review (verdict REVISE 1C/1M/1m/1nn; F-1 closed
+// integrator-side at the 28d0d7dda diet). Records heals on
+// the falsified narrative/record surfaces only -- lane doc
+// fence/evidence/`all` prose, TRACK-U impl row, impl
+// sidecar + host-probe.log corrective notes, impl pin
+// fence doc comments. Zero kernel/src/shared/libveridian/pm/
+// vmm_smoke/init/src/tools bytes; review pin byte-identical;
+// review doc append-only addendum. Pins
+// kernel/tests/r01a-host/src/r_corr_w25_futex_waitv.rs;
+// doc docs/tracku/CORR_W25_FUTEX_WAITV.md; sidecar
+// kernel/logs/solo-integration/corr-w25-futex-waitv.cmd.txt
+// + kernel/logs/corr-w25-futex-waitv/. TRACK-U +1 END row
+// | corr-w25-futex-waitv |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (corr-w25-futex-waitv): this lane's END decl --
+the corrective leg closing the rev-w25-futex-waitv
+findings; pair-adjacent to the rev decl. */
+pub mod r_corr_w25_futex_waitv;
