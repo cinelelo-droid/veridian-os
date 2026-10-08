@@ -8698,12 +8698,23 @@ fn dma_map_and_record(
     // re-validates `bdf`'s live assignment inside the manager hold, so a
     // stamp cut between the two reads can never land a guest IOVA into a
     // retired domain.
-    let (domain, bdf) = match crate::virtio::handoff::with_entry(handle, |e| {
-        (e.iommu_domain, e.bdf)
-    }) {
-        Some((Some(d), b)) => (d, b),
-        _ => return u64::MAX,
-    };
+    let (domain, bdf, window_live) =
+        match crate::virtio::handoff::with_entry(handle, |e| {
+            (e.iommu_domain, e.bdf, e.window.is_some())
+        }) {
+            Some((Some(d), b, live)) => (d, b, live),
+            _ => return u64::MAX,
+        };
+    // F-DMA-6 (audit-dma): the one-window contract refuses the second
+    // registration BEFORE any retention or translation install — a live
+    // `entry.window` means the device already named its DMA window, and
+    // installing another translation would map a range the recorded
+    // window (and the unmap/refcount lifecycle keyed to it) never
+    // covers. `SYS_VIRTIO_DMA_UNMAP` retires the record first; a fresh
+    // map may then record.
+    if window_live {
+        return u64::MAX;
+    }
     // F-39-2-A: retain every frame the SLPT record will cover BEFORE
     // the install — the same `dma_ref_count` mechanism `SYS_DMA_MAP`
     // bumps, keyed on the resolved HPAs. Fail-closed: a covered page
