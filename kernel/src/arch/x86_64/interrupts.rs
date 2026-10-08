@@ -280,7 +280,10 @@ pub extern "C" fn double_fault_handler(frame: &InterruptFrame) {
     crate::serial::emergency_write_hex(frame.rflags);
     crate::serial::emergency_write_str(" err=0x");
     crate::serial::emergency_write_hex(frame.error_code);
-    crate::serial::emergency_write_str("\n[#DF] fatal -- unrecoverable, halting\n");
+    // The FATAL wedge marker rides the lock-free emit verbatim: the
+    // TCG gate's FORBIDDEN list scans for it and the frozen census
+    // counts it -- a live #DF must still light up both.
+    crate::serial::emergency_write_str("\n[FATAL] Double Fault is unrecoverable -- halting\n");
     // F-ARCH-REV-1-1 (arch-r1-corr): kernel-only door — #DF is a
     // compound exception delivered while dispatching a prior fault,
     // so the pushed frame's cs is already kernel; by the time we are
@@ -593,9 +596,11 @@ pub extern "C" fn machine_check_handler(frame: &InterruptFrame) {
     // F-ARCH-A3 (w25-arch-diag): #MC is IST-delivered like NMI/#DF --
     // it may preempt a serial-print critical section, so the record is
     // lock-free only; a locked print here would deadlock with no record.
-    crate::serial::emergency_write_str("\n[EXCEPTION] #MC machine check rip=0x");
+    crate::serial::emergency_write_str("\n[EXCEPTION] #MC Machine Check rip=0x");
     crate::serial::emergency_write_hex(frame.rip);
-    crate::serial::emergency_write_str(" -- possible hardware failure, halting\n");
+    // The FATAL wedge marker stays verbatim too -- same
+    // census/FORBIDDEN contract as the #DF marker above.
+    crate::serial::emergency_write_str("\n[FATAL] Machine Check -- possible hardware failure, halting\n");
     // F-ARCH-REV-1-1 (arch-r1-corr): kernel-only — #MC is hardware-
     // sourced (MCE banks), never a ring-3 instruction's exception.
     halt_loop();
