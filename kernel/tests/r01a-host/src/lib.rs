@@ -11925,6 +11925,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_fix_cap_destroy", /* Re-aim (w25-cap-destroy): this lane's mod admitted sorted */
         "r_fix_loader_harden", /* Re-aim (w25-loader-harden): this lane's mod admitted sorted */
         "r_fix_w25_irq_kick_wedge", /* Re-aim (irq-kick-wedge-fix): sorted module admit */
+        "r_fix_w25_sys2_atomicity", /* Re-aim (w25-sys2-atomicity): this lane's mod admitted sorted */
         "r_fix_vmm_destroy", /* Re-aim (w25-vmm-destroy): sorted module admit */
         "r_fix_vfs_mock", /* Re-aim (w25-vfs-mock): sorted module admit */
         "r_fp1",
@@ -13885,6 +13886,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-syncfs |", /* Re-aim (w25-syncfs): this lane's ledger row admitted sorted */
         "| w25-syncfs-rev |", /* Re-aim (rev-w25-syncfs): review lane's ledger row admitted pair-adjacent its impl row */
         "| corr-w25-syncfs |", /* Re-aim (corr-w25-syncfs): corr ledger row admitted pair-adjacent to the rev row */
+        "| w25-sys2-atomicity |", /* Re-aim (w25-sys2-atomicity): this lane's ledger row admitted sorted */
         "| w25-syslog-kmsg |", /* Re-aim (w25-syslog-kmsg): this lane's ledger row admitted sorted */
         "| w25-syslog-kmsg-rev |", /* Re-aim (rev-w25-syslog-kmsg): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-sysv-msq |", /* Re-aim (w25-sysv-msq): this lane's ledger row admitted sorted */
@@ -28938,3 +28940,15 @@ pub mod r_w25_enosys_frontier;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (rev-integrator-union): this lane's END decl */
 pub mod r_rev_integrator_union;
+
+// r_fix_w25_sys2_atomicity -- w25-sys2-atomicity lane (fix; 3 P1
+// commit-then-fallible-effect findings: SYS_TCB_SUSPEND
+// unlink-before-suspend + index-only unlink, 21 index-only
+// commit->unblock wakes + 4 refused-sender sweeps,
+// VSPACE_MAP_ANON's any-error frame free). Records
+// docs/tracku/FIX_W25_SYS2_ATOMICITY.md; evidence
+// kernel/logs/fix-w25-sys2-atomicity/; TRACK-U +1 row
+// | w25-sys2-atomicity |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (w25-sys2-atomicity): this lane's END decl */
+pub mod r_fix_w25_sys2_atomicity;

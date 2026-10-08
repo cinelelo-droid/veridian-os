@@ -1,0 +1,104 @@
+TIMESTAMP:      2026-10-08T21:50Z
+RUNNER:         fix-w25-sys2-atomicity
+BASE:           b3b345ca58d44aac761fa067275672a172ae05f4 (wave1/integration tip at branch)
+BRANCH:         fix/w25-sys2-atomicity
+TIP AT RECORD:  (LANE_HEAD window pin -- see r_fix_w25_sys2_atomicity.rs)
+GRANT:          kernel-src -- kernel/src/syscall/mod.rs +
+                kernel/src/sched/scheduler.rs ONLY (plus pin/doc/records
+                surfaces). All three findings are the same defect class:
+                commit-then-fallible-effect ordering inside the syscall
+                dispatcher (audit SHA ~d03ae3ab4 re-located on base).
+FIX:            F-SYS2-1 -- SYS_TCB_SUSPEND runs
+                suspend_thread(target_idx, Some(target_gen)) FIRST and
+                unlinks on Ok through the new
+                remove_thread_from_ipc_queues_if_generation (the
+                index-only pre-suspend sweep removed); suspend_thread's
+                own post-hold unlink captures + re-checks the incumbent
+                generation (unlink_ipc_gen); delete_thread_impl's two
+                purges ride the tombstoned dead_generation.
+                F-SYS2-5 -- zero bare scheduler::unblock_thread( in
+                syscall/mod.rs: 21 commit->unblock sites ride
+                unblock_thread_if_generation threading the committed
+                peer's generation (ReplyLeg::Delivered(usize) widened to
+                (usize, u64) so the generation leaves reply_leg's commit
+                hold; SYS_REPLY + every REPLY_RECV destructure pass it
+                to the wake); the four refused_senders sweeps --
+                index-only dequeue, no generation in hand -- wake
+                through the new unblock_thread_if_pending_send_error,
+                re-verifying the per-incarnation SYS_ERR_IPC_NO_RECV_SLOTS
+                stamp inside the same THREADS hold that flips Ready
+                (unblock_thread_inner_pred admit gate, ordered
+                gen-recheck < admit < dying).
+                F-SYS2-6 -- SYS_VSPACE_MAP_ANON's map_page Err arm
+                classifies via map_page_err_unproven_shootdown
+                (err == "map shootdown failed; mapping rolled back" ||
+                !MAP_ERR_PROVEN_SAFE.contains(&err)): proven-safe
+                errors free the data frame as before; uncertain/shootdown
+                errors RETAIN the frame and tombstone the vspace through
+                note_vspace_destroyed (the F-DMA-1/3/4 quarantine
+                mirror; VSpace has no quarantine flag -- the tombstone
+                IS the poisoned state).
+SCOPE:          kernel/src delta = syscall/mod.rs + sched/scheduler.rs
+                exactly (pinned by fix_scope_defect_sites_only). Records:
+                pin file, docs/tracku/FIX_W25_SYS2_ATOMICITY.md,
+                TRACK-U END row, lib.rs x3, .gitignore negation +
+                sidecar, docs/ring0/ABI-FREEZE-1.0.md §13 amendment row
+                + conformance/abi-freeze-1.0.manifest.txt rebake (the
+                arm-body sha256 drift -- 9 dispatch bodies -- is
+                amendment-covered, §8 record-class, zero wire drift).
+                7 sibling structure pins re-aimed in place, each tagged
+                `Re-aim (w25-sys2-atomicity)`: r_sched_audit1 +
+                r_ipc_audit1 (suspend ordering flip + gen-pinned door
+                needles), r_ipc_rev1 (post-hold unlink census 4->5 +
+                door census on the gen-pinned call), r_rev_ipc_fase3 +
+                r_ipc_fase3 + r_ulib_r1_corr (ReplyLeg generation
+                tuple + pinned settle wake), r_w1_reclaim_thread
+                (BlockedOnReclaim window 3200->5000 over the new
+                unblock-door family).
+COLLATERAL EXPECTED-RED (head-only, verbatim classes):
+                - Frozen-literal census pins red at base (not
+                  lane-caused): TRACK-U `| ` census frozen at 625
+                  (r_w1_reclaim_thread::evidence_and_bookkeeping,
+                  r_corr_w1_reclaim_thread::evidence_and_bookkeeping,
+                  r_rev_ipc_fase3::tracker_census_and_bookkeeping) --
+                  live count 1120 at base.
+                - r_ipc_fase3::bookkeeping_..._END row -- enumerates a
+                  pre-integrator-union END-decl list; red at base
+                  (base END decl r_rev_integrator_union not in list).
+GATE RESULTS (verbatim tails):
+                kernel check -- "Finished `dev` profile [unoptimized +
+                debuginfo] target(s)" (cargo +nightly-2026-09-02 check
+                -p veridian-kernel --target x86_64-unknown-none
+                --features pci-program; ~1050 preexisting warnings)
+                abi-freeze -- "PASS (regen provenance @ c6a079d557d3)
+                (amendment-backed drift): 18 drifted row(s) covered by
+                2 new marker(s) ... PASS: all 76 manifest-touching
+                transition(s) since latest gated manifest commit
+                3bb2feb4a4e3 are amendment-covered / PASS: frozen
+                surface identical to committed manifest (regen
+                provenance verified)"
+                own pins -- r_fix_w25_sys2_atomicity 6/6 + the eight
+                re-aimed sibling pins green (targeted leg: 95 passed,
+                7 ambient frozen-census fails classified above)
+                rustfmt -- r_fix_w25_sys2_atomicity.rs --check clean;
+                kernel/src files follow surrounding style (whole-file
+                rustfmt on mod.rs/lib.rs descends into `#[path]`
+                children -- not applied, same as prior lanes)
+                US-ASCII -- authored files verified .isascii()
+PAIRED ATTRIBUTION:
+                kernel/logs/fix-w25-sys2-atomicity/ (pre/post needle
+                diff + pin run tail). Lane doc:
+                docs/tracku/FIX_W25_SYS2_ATOMICITY.md. Host pins:
+                kernel/tests/r01a-host/src/r_fix_w25_sys2_atomicity.rs
+                (LANE_HEAD window b3b345ca5..<lane head>).
+RESIDUAL:       The generation re-check and the cap-space sweep are
+                split-lock (CAP_SPACE never nests under THREADS/
+                CORE_QUEUES) -- the check->unlink gap is disclosed in
+                the lane doc; a recycled slot loses only the no-op
+                sweep for the old incarnation. The refused-sender
+                stamp gate admits exactly the per-incarnation stamp the
+                sweep installed (SYS_ERR_IPC_NO_RECV_SLOTS); a stale
+                wake on a recycled slot drops in place. Two abi.rs
+                notification-door wakes stay index-only (out of grant,
+                disclosed). MAP_ANON uncertain-class retains the frame
+                (leak-by-design quarantine, mirrors F-DMA).

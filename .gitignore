@@ -2565,3 +2565,9 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/corr-integrator-union/**/*.{log,txt}
 # corr-integrator-union sidecar rides kernel/logs/
 !kernel/logs/solo-integration/corr-integrator-union.cmd.txt
+
+# fix-w25-sys2-atomicity paired legs (pre/post diff + pin tail --
+# see kernel/logs/fix-w25-sys2-atomicity/).
+!kernel/logs/fix-w25-sys2-atomicity/**/*.{log,txt}
+# fix-w25-sys2-atomicity sidecar rides kernel/logs/
+!kernel/logs/solo-integration/fix-w25-sys2-atomicity.cmd.txt
