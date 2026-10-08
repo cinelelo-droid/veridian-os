@@ -1,0 +1,140 @@
+w25-map-shadow-stack host probe -- box kernel 6.8.0-1061-aws
+cpuinfo user_shstk: user_shstk
+pwd=/tmp/probebox_3908 (sacrificial scratch)
+envelope: probes ran directly (no CWD-mutating doors on this surface)
+
+== strace door truth ==
+syscall_0x1c5(0, 0, 0, 0, 0, 0)         = -1 EINVAL (Invalid argument)
+syscall_0x1c5(0, 0x1000, 0, 0, 0, 0)    = 0x7e73cb5b5000
+syscall_0x1c5(0, 0x1000, 0x1, 0, 0, 0)  = 0x7e73cb5b3000
+syscall_0x1c5(0, 0x1000, 0x2, 0, 0, 0)  = -1 EINVAL (Invalid argument)
+syscall_0x1c5(0, 0x1000, 0xffffffffffffffff, 0, 0, 0) = -1 EINVAL (Invalid argument)
+syscall_0x1c5(0, 0x1000, 0xff, 0, 0, 0) = -1 EINVAL (Invalid argument)
+syscall_0x1c5(0, 0, 0x1, 0, 0, 0)       = -1 ENOSPC (No space left on device)
+syscall_0x1c5(0, 0x1, 0x1, 0, 0, 0)     = -1 ENOSPC (No space left on device)
+syscall_0x1c5(0, 0x1001, 0x1, 0, 0, 0)  = -1 EINVAL (Invalid argument)
+syscall_0x1c5(0, 0x10000000000, 0x1, 0, 0, 0) = -1 ENOMEM (Cannot allocate memory)
+syscall_0x1c5(0x700000000000, 0x1000, 0x1, 0, 0, 0) = 0x700000000000
+syscall_0x1c5(0x40126e, 0x1000, 0x1, 0, 0, 0) = -1 ERANGE (Numerical result out of range)
++++ exited with 0 +++
+
+== probeF (authoritative taxonomy) ==
+m4104     0x0000750e8142e000
+t@4096    0x0000750e8142f009
+t@8184    0x0000000000000000
+m16       0x0000750e8142c000
+t@8       0x0000750e8142c011
+t@4088    0x0000000000000000
+ovf       rc=-12
+sz7       rc=-28
+sz9       rc=-22
+mprotW2   rc=0
+st_afterW rc=139
+
+== earlier probes ==
+m0 0x0000753ee8671000
+s0_0 0x0000753ee8672001
+s0_1 0x0000000000000000
+s0_2 0x0000000000000000
+s0_3 0x0000000000000000
+s0_4 0x0000000000000000
+s0_5 0x0000000000000000
+s0_6 0x0000000000000000
+s0_7 0x0000000000000000
+m1 0x0000753ee866e000
+s1_0 0x0000753ee8670001
+s1_1 0x0000000000000000
+s1_2 0x0000000000000000
+s1_3 0x0000000000000000
+s1_4 0x0000000000000000
+s1_5 0x0000000000000000
+s1_6 0x0000000000000000
+s1_7 0x0000000000000000
+m2 0x0000753ee866a000
+s2_0 0x0000753ee866d001
+s2_1 0x0000000000000000
+s2_2 0x0000000000000000
+s2_3 0x0000000000000000
+s2_4 0x0000000000000000
+s2_5 0x0000000000000000
+s2_6 0x0000000000000000
+s2_7 0x0000000000000000
+m3 0x0000753ee8665000
+s3_0 0x0000753ee8669001
+s3_1 0x0000000000000000
+s3_2 0x0000000000000000
+s3_3 0x0000000000000000
+s3_4 0x0000000000000000
+s3_5 0x0000000000000000
+s3_6 0x0000000000000000
+s3_7 0x0000000000000000
+auto      0x000079faa4464000
+autotok   0x000079faa4465001
+hint      0x0000680000000000
+hinttok   0x0000680000001001
+auto2     0x000079faa4461000
+auto2tok  0x000079faa4463001
+autok- 0x000079faa4465001
+autok- 0x0000000000000000
+autok- 0x0000000000000000
+autok- 0x0000000000000000
+
+== verdict table (probe*.c, all raw nr-453) ==
+flags0_addr0_sz0     rc=-22
+flags0_addr0_sz4k    rc=136361082863616
+flags1_addr0_sz4k    rc=136361082855424
+flags2_addr0_sz4k    rc=-22
+flagsM1_addr0_sz4k   rc=-22
+flagsFF_addr0_sz4k   rc=-22
+flags1_sz0           rc=-28
+flags1_sz1           rc=-28
+flags1_sz4097        rc=-22
+flags1_szHuge        rc=-12
+flags1_hint          rc=123145302310912
+flags1_collide       rc=-34
+
+-- collision/huge/floor --
+auto2     0x000078251f010000
+auto2tok  0x000078251f012001
+autok- 0x000078251f014001
+autok- 0x0000000000000000
+autok- 0x0000000000000000
+autok- 0x0000000000000000
+
+== probeV: collision/huge/addr verdicts ==
+collision_same   rc=-17
+huge_1t          rc=-12
+below_4g         rc=-34
+at_4g            rc=4294967296
+unaligned_hint   rc=-22
+eno_probe_off    rc=137616578482176
+
+== errno-name verdict table (names for the -N rc values above) ==
+  -EINVAL    flags&~0x1 (0x2/-1/0xff), size=0 flags=0,
+             size non-8-aligned (9/4097), unaligned addr
+  -ENOSPC    flags=SET_TOKEN && size < 8 (0..7)
+  -ENOMEM    size huge (1<<40)
+  -ERANGE    addr hint < 4G (MAP_ABOVE4G floor; ==4G honored)
+  -EEXIST    addr hint colliding an existing mapping
+             (MAP_FIXED_NOREPLACE)
+  -ENOSYS    (38) only on a kernel that never maps the door;
+             -EOPNOTSUPP (95) the other dead-feature verdict;
+             the guest wire family is measured by `dck`
+  plain store into the map       SIGSEGV (st 139)
+  mprotect(PROT_WRITE) then store rc=0, still SIGSEGV
+  token                          (base+size)|1 at base+size-8
+  flags=0 map                    zeroed tail, no token
+  dry-run persona                kernel/logs/w25-map-shadow-
+                                 stack/dry-run.out + .strace
+
+== fence ledger (FEATURED union re-measure, agent.ld-linked) ==
+  armed band on this tip: 3840..4096 = 256 slots (the
+  radix-12 repartition re-anchored 3888 -> 3840 upstream).
+  BASELINE (ungrafted merged tip 460aa7232):
+    191 PT_LOAD (162+18+11) demand 210
+    sha256 9391fc604c3e774a433ad9fbb59d52c6193324355ec33a47d969b7dbf4361fb5
+  GRAFTED (this lane's w25hs census):
+    192 PT_LOAD (162+18+12) demand 211
+    sha256 78c8243bea5532bf9b1ba490ca29e91cf9d31ecb1e1c6064affdb0f8a4190d5d
+  PT_LOAD delta +1 (LOAD3 0xafb0 -> 0xb0c0); band HELD
+  (headroom 45 slots to 4096).

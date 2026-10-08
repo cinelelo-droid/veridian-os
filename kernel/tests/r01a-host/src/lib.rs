@@ -11797,6 +11797,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_pthread", /* Re-aim (corr-w25-pthread): corr pin mod admitted sorted */
         "r_corr_w25_ptrace", /* Re-aim (corr-w25-ptrace): corr pin mod admitted sorted */
         "r_corr_w25_quotactl", /* Re-aim (corr-w25-quotactl): corr pin mod admitted sorted */
+        "r_corr_w25_restart_syscall", /* Re-aim (corr-w25-restart-syscall): corr pin mod admitted sorted */
         "r_corr_w25_rlimit_rusage", /* Re-aim (corr-w25-rlimit-rusage): corr pin mod admitted sorted */
         "r_corr_w25_rseq", /* Re-aim (corr-w25-rseq): corr pin mod admitted sorted */
         "r_corr_w25_rtc_wallclock", /* Re-aim (corr-w25-rtc-wallclock): corr pin mod admitted sorted */
@@ -12511,6 +12512,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_aio", /* Re-aim (w25-aio): this lane's pin mod admitted sorted */
         "r_w25_blk_write_path", /* Re-aim (w25-blk-write-path): this lane's pin mod admitted sorted */
         "r_w25_bpf", /* Re-aim (w25-bpf): this lane's pin mod admitted sorted */
+        "r_w25_cachestat", /* Re-aim (w25-cachestat): this lane's pin mod admitted sorted */
         "r_w25_cap_prctl", /* Re-aim (w25-cap-prctl): this lane's pin mod admitted sorted */
         "r_w25_cfg8_fixes", /* Re-aim (w25-cfg8-fixes): this lane's pin mod admitted sorted */
         "r_w25_chroot_pivot", /* Re-aim (w25-chroot-pivot): this lane's pin mod admitted sorted */
@@ -12550,6 +12552,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_keyctl", /* Re-aim (w25-keyctl): this lane's pin mod admitted sorted */
         "r_w25_landlock", /* Re-aim (w25-landlock): this lane's pin mod admitted sorted */
         "r_w25_madvise", /* Re-aim (w25-madvise): this lane's pin mod admitted sorted */
+        "r_w25_map_shadow_stack", /* Re-aim (w25-map-shadow-stack): this lane's pin mod admitted sorted */
         "r_w25_membarrier", /* Re-aim (w25-membarrier): this lane's pin mod admitted sorted */
         "r_w25_memfd_seal", /* Re-aim (w25-memfd-seal): this lane's pin mod admitted sorted */
         "r_w25_memfd_secret", /* Re-aim (w25-memfd-secret): this lane's pin mod admitted sorted */
@@ -13577,6 +13580,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-bpf |", /* Re-aim (w25-bpf): this lane's ledger row admitted sorted */
         "| w25-bpf-corr |", /* Re-aim (corr-w25-bpf): corr ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-bpf-rev |", /* Re-aim (rev-w25-bpf): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-cachestat |", /* Re-aim (w25-cachestat): this lane's ledger row admitted sorted */
         "| w25-cap-prctl |", /* Re-aim (w25-cap-prctl): this lane's ledger row admitted sorted */
         "| w25-cap-prctl-rev |", /* Re-aim (rev-w25-cap-prctl): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-cap-prctl |", /* Re-aim (corr-w25-cap-prctl): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -13667,6 +13671,7 @@ pub fn successor_admits(label: &str) -> bool {
         /* Re-aim (corr-w25-madvise): pair moved to sorted position (F-W25MAD-REV-3) */
         "| w25-madvise-rev |", /* Re-aim (rev-w25-madvise): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-madvise |", /* Re-aim (corr-w25-madvise): corr ledger row admitted sorted (pair-adjacent to the review row) */
+        "| w25-map-shadow-stack |", /* Re-aim (w25-map-shadow-stack): this lane's ledger row admitted sorted */
         "| w25-membarrier |", /* Re-aim (w25-membarrier): this lane's ledger row admitted sorted */
         "| w25-membarrier-rev |", /* Re-aim (rev-w25-membarrier): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-membarrier |", /* Re-aim (corr-w25-membarrier): corr ledger row admitted sorted (pair-adjacent to the review row) */
@@ -13735,6 +13740,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-rseq |", /* Re-aim (corr-w25-rseq): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-restart-syscall |", /* Re-aim (w25-restart-syscall): this lane's ledger row admitted sorted */
         "| w25-restart-syscall-rev |", /* Re-aim (rev-w25-restart-syscall): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| corr-w25-restart-syscall |", /* Re-aim (corr-w25-restart-syscall): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-rtc-wallclock |", /* Re-aim (w25-rtc-wallclock): this lane's ledger row admitted sorted */
         "| w25-rtc-wallclock-rev |", /* Re-aim (rev-w25-rtc-wallclock): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-sched |", /* Re-aim (w25-sched): this lane's ledger row admitted sorted */ /* Re-aim (corr-w25-sched): F-W25SD-REV-2 -- seat re-sorted from admission order (was after seccomp) */
@@ -28045,6 +28051,44 @@ pub mod r_rev_w25_restart_syscall;
 // TRACK-U +1 END row | corr-w25-process-mrelease |.
 /* Re-aim (corr-w25-process-mrelease): this lane's END decl */
 pub mod r_corr_w25_process_mrelease;
+/* Re-aim (w25-cachestat): this lane's END decl */
+pub mod r_w25_cachestat;
+// LANE corr-w25-restart-syscall -- the corrective leg
+// closing rev-w25-restart-syscall's findings on the
+// merged tip (review merged @6d879ecec): F-1 already
+// closed integrator-side (radix-12 repartition,
+// stage_span 3888..4096 -> 3840..4096); F-2/F-3 narration
+// heals + committed host-side in-handler and SIG_BLOCK
+// re-probe legs (the /dev/kvm-absent substitute,
+// F-W25FV-REV-2 class); F-4 u64 narration on three
+// surfaces; F-5 measured ~80ms/~1920ms staging; F-6
+// record corrections in the addendum. Corr doc
+// docs/tracku/CORR_W25_RESTART_SYSCALL.md; sidecar
+// kernel/logs/solo-integration/corr-w25-restart-syscall.
+// cmd.txt; evidence kernel/logs/corr-w25-restart-syscall/.
+// TRACK-U +1 END row | corr-w25-restart-syscall |.
+/* Re-aim (corr-w25-restart-syscall): this lane's END decl */
+pub mod r_corr_w25_restart_syscall;
+
+// Re-aim (w25-map-shadow-stack): the first dedicated
+// map_shadow_stack(2) surface (nr 453) -- the x86 CET user
+// shadow-stack map door added in kernel 6.6; the measured
+// taxonomy is the flag/size/addr refusal ladder plus the
+// restore-token write ((base+size)|1 at base+size-8) plus
+// the VM_SHADOW_STACK store-fault semantics (plain stores
+// SIGSEGV, mprotect(PROT_WRITE) does not lift it). The
+// persona (tools/linux-guest/src/w25-map-shadow-stack-init.c)
+// emits 20 counted `w25hs` marks under the vmm_smoke KVM
+// carrier (the dispatch tag `w25ss` collided with
+// w25-sysvshm's live census; the wire rides `w25hs`);
+// evidence tails
+// kernel/logs/solo-integration/w25-map-shadow-stack.cmd.txt
+// + kernel/logs/w25-map-shadow-stack/ (host-probe +
+// dry-run + carrier). TRACK-U +1 END row
+// | w25-map-shadow-stack |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (w25-map-shadow-stack): this lane's END decl */
+pub mod r_w25_map_shadow_stack;
 
 // LANE w25-fchmodat2 -- the FIRST dedicated fchmodat2(2)
 // surface as the measured object in the guest: x86_64 nr 452

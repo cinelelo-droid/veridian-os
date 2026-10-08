@@ -162,3 +162,46 @@ bind exactly the two measured families ((-EINTR + rm>0)
 or (rc=0 + rm=0 + sg++)) and record rc/el/rm verbatim;
 the nr-219 probe legs answer -EINTR on both kernels --
 the measured object is identical on either family.
+
+
+CORR ADDENDUM (corr-w25-restart-syscall): host re-probe of the
+two windows the lane's persona never staged, run bare on this
+box's 6.8.0-1061-aws (uid=1000; fresh sources committed at
+kernel/logs/corr-w25-restart-syscall/corr-probe-*.c, built
+`gcc -O2 -Wall`; envelope disclosure: no /dev/kvm carrier
+leg -- host-side re-probe is the accepted substitute per the
+F-W25FV-REV-2 class precedent; neither probe needs the
+pid-1 unshare envelope).
+
+LEG in-handler replay (corr-probe-inhandler.c, verbatim
+transcript corr-probe-inhandler.out): SIGALRM delivered ~80ms
+into a 2000ms nanosleep arms hrtimer_nanosleep_restart; a raw
+syscall(219) issued INSIDE the delivered handler --
+pre-rt_sigreturn -- REPLAYS the armed block:
+
+  raw-no-block=-4 (fresh task -> -EINTR)
+  ns rc=-1 errno=4 el=2000ms rm=1919ms hits=1
+    in-handler: rst1=0 elapsed=1919ms rst2=0
+    post-handler raw219=-4
+
+The in-handler nr-219 call sleeps the full remainder
+(~1920ms) and returns 0 twice; post-handler the door answers
+-EINTR again. The armed block IS user-replayable inside the
+delivered-handler window (F-W25RS-REV-2 confirmed).
+
+LEG SIG_BLOCK kernel-internal replay (corr-probe-blocked.c,
+verbatim transcript corr-probe-blocked.out + strace
+corr-probe-blocked.strace): SIG_BLOCK [ALRM] before a 2000ms
+nanosleep, a forked child kill()s ~80ms in; no deliverable
+signal -> the kernel's own ax=219 rewind fires:
+
+  rt_sigprocmask(SIG_BLOCK, [ALRM], NULL, 8) = 0
+  <... clock_nanosleep resumed>{tv_sec=1, tv_nsec=919453295}) = ? ERESTART_RESTARTBLOCK (Interrupted by signal)
+  restart_syscall(<... resuming interrupted clock_nanosleep ...>) = 0
+
+-- normalized: restart_syscall(...) = 0, a real nr-219
+dispatch nobody invoked by name; nanosleep rc=0 el=2000ms
+rm=1919ms over the full duration; the blocked SIGALRM
+delivers on unblock post-expiry (hit_at=2000ms). The
+internal replay is user-stageable on demand, no
+freezer/ptrace needed (F-W25RS-REV-3 confirmed).

@@ -28,20 +28,32 @@ SYSCALL_DEFINE0(restart_syscall) just runs
 current->restart_block.fn(), and a fresh task's fn is
 do_no_restart_syscall -> -EINTR. The REAL replay never
 invokes nr 219 by name: when a -ERESTART_RESTARTBLOCK
-syscall wakes with NO signal deliverable (the
-freezer/ptrace/jobctl-internal path), the kernel's own
-arch_do_signal_or_restart rewrites regs->ax = 219 and
-rewinds ip by 2 behind userspace's back -- userspace
-only ever observes a resumed syscall. When a handler IS
-delivered, handle_signal converts BOTH
--ERESTART_RESTARTBLOCK and -ERESTARTNOHAND to a
-user-visible -EINTR unconditionally; SA_RESTART selects
-in-kernel replay only for the -ERESTARTSYS class, never
-for the restart-block classes. Measured consequence on
-both kernel families: every user-invoked nr-219 call
-answers -EINTR on every reachable surface -- the honest
-measurement IS the refusal taxonomy plus the armed-block
-lifecycle legs.
+syscall wakes with NO signal deliverable, the kernel's
+own arch_do_signal_or_restart rewrites regs->ax = 219
+and rewinds ip by 2 behind userspace's back -- userspace
+only ever observes a resumed syscall. That
+no-deliverable condition is user-stageable on demand: a
+SIG_BLOCK-masked kill landing mid-nanosleep drives the
+same internal rewind (the corr host re-probe's strace
+records `restart_syscall(...) = 0` and the sleep
+completes rc=0 over the full duration, the blocked
+signal delivering post-expiry -- no freezer/ptrace
+needed). When a handler IS delivered, handle_signal
+converts BOTH -ERESTART_RESTARTBLOCK and
+-ERESTARTNOHAND to a user-visible -EINTR
+unconditionally; SA_RESTART selects in-kernel replay
+only for the -ERESTARTSYS class, never for the
+restart-block classes. Measured consequence on both
+kernel families: every user-invoked nr-219 call answers
+-EINTR in every POST-handler window -- and inside the
+delivered handler itself (pre-rt_sigreturn, while the
+armed hrtimer_nanosleep_restart still sits on
+current->restart_block) a raw nr-219 REPLAYS the armed
+block to completion (~1920ms -> 0, the corr host
+re-probe's in-handler leg; the lane persona's handler
+only bumps a counter, so the wire keeps the
+post-handler legs). The honest measurement IS the
+refusal taxonomy plus the armed-block lifecycle legs.
 
 ## The wire (18 stages, `ini` -> `all`)
 
@@ -76,10 +88,13 @@ dry-run strace (dry-run.out + dry-run.strace under
   this wire). The mark records rc/el/rm verbatim and
   ok= binds exactly the two measured families.
 - `ars`/`ar2` -- restart_syscall() immediately after:
-  -EINTR, twice. The armed block is not user-replayable
-  -- the handler delivery already converted the class
-  to -EINTR, so by the time userspace can invoke nr 219
-  the restart state was consumed on the signal path.
+  -EINTR, twice. Post-handler the armed block is gone
+  for the user door -- the handler delivery already
+  converted the class to -EINTR, so by the time
+  userspace resumes past rt_sigreturn the restart
+  state was consumed on the signal path. (Inside the
+  handler itself the same raw call DOES replay the
+  block -- corr re-probe in-handler leg, 1919ms -> 0.)
 - `nrs` -- a completed 1ms nanosleep (every
   nanosleep-family entry re-inits restart_block.fn =
   do_no_restart_syscall -- the armed-block lifecycle

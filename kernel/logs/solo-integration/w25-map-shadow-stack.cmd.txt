@@ -1,0 +1,227 @@
+w25-map-shadow-stack lane -- carrier invocation + evidence record
+
+DISCLOSURES:
+  (1) DISPATCH TOKEN-MAGIC DIVERGENCE: the dispatch claimed the
+      restore token reads "0x55000...001 magic at size-8". The
+      measured host truth (6.8.0-1061-aws, user_shstk live in
+      cpuinfo, probes in /tmp/probebox_3908 verbatim in
+      host-probe.log) is the classic CET form: the 8-byte token
+      at (base + size - 8) reads (base + size) | 1 -- the
+      create_rstor_token write where token_offset is the RAW
+      size argument (size=4104 parks it mid-map at base+4096;
+      size=16 -> token at base+8 = base+16|1). The persona's
+      `tok`/`alm` legs assert the measured form.
+  (2) DISPATCH MARK-PREFIX COLLISION: the dispatch assigned
+      `w25ss` -- that prefix is TAKEN by w25-sysvshm's live
+      census (its `w25ss`/`w25sc` marks + W25SS_* statics in
+      linux_leg.rs). The wire rides `w25hs` end to end:
+      persona marks, census arms, `w25hs done:` print, pin
+      assertions, evidence names.
+  (3) TWO-FAMILY WIRE (live host / eno guest): the door is
+      LIVE on the host kernel (dry-run.out: full taxonomy,
+      all 20 marks ok=1, strace door tally ss=15/mp=1/mm=1/
+      ch=3 exact) but the Alpine 6.6.14-0-virt guest under
+      the vmm_smoke KVM carrier answers -ENOSYS (38) on every
+      nr-453 call -- the carrier's CPUID/enablement chain
+      does not admit the guest-side door even though
+      __x64_sys_map_shadow_stack sits in the guest kallsyms.
+      The `dck` leg measures the family first and arms
+      w25hs_eno; under eno every nr-453 probe records the
+      refusal rc verbatim (-38 x15) and the map-dependent
+      legs (tok/wrf/mpw/frk) record `sk=eno` honestly. The
+      honest wire IS the refusal-family taxonomy (the
+      w25-pkeys 33-eno precedent), all marks ok=1.
+  (4) HOST EMIT PATCH: the committed persona emits COM1-raw /
+      ioperm ONLY; on the host ioperm is -EPERM and zero marks
+      would reach fd 1. The dry run (dry-run.out/.strace) was
+      produced by the documented dry patch -- a variant
+      w25-proc-uart.h whose w25_com1_raw is `dup2(1,300)` +
+      `w25_write(300,s,n)` on the whole line; the patch lives
+      only in /tmp/w25hs-dry, never committed (the F-W25FV-
+      REV-2-class disclosure: named truthfully here).
+  (5) FENCE STORY: the armed band on this tip is 3840..4096 =
+      256 slots (the radix-12 repartition re-anchored the
+      armed span 3888 -> 3840 upstream). FEATURED union ELF
+      re-measured on this merged tree (agent.ld-linked,
+      readelf per-segment filesz page-span + 18 stack +
+      DDENV):
+        BASELINE (ungrafted tip): 191 PT_LOAD (162+18+11)
+          demand 210 sha256
+          9391fc604c3e774a433ad9fbb59d52c6193324355ec33a47d969b7dbf4361fb5
+        GRAFTED (this lane):      192 PT_LOAD (162+18+12)
+          demand 211 sha256
+          78c8243bea5532bf9b1ba490ca29e91cf9d31ecb1e1c6064affdb0f8a4190d5d
+          -- PT_LOAD DELTA +1 (the w25hs .data census blob +
+          ctrs grew LOAD3 0xafb0 -> 0xb0c0), band HELD
+          (headroom 45 slots to 4096).
+
+TIMESTAMP: 2026-10-08 (UTC)
+RUNNER: devin session w25-map-shadow-stack lane
+  (spawned by parent devin-d5e58cd3fe8b41a79e2534f1d62100d3;
+  session
+  https://app.devin.ai/sessions/8b5dad1f491b44fa99c2886c5af0407e)
+BASE: origin/wave1/integration @ 460aa7232 (merge
+  corr/w25-process-mrelease tip)
+BRANCH: feat/w25-map-shadow-stack
+LANE: w25-map-shadow-stack -- the FIRST dedicated
+  map_shadow_stack(2) surface as the measured object in the
+  guest (x86_64 nr 453, added in kernel 6.6 for the x86 CET
+  user shadow stack). Virginity re-verified at tip: zero
+  call-sites of map_shadow_stack/shadow_stack/SHSTK/WRSS/
+  INCSSP in tools/linux-guest/src + vmm_smoke/src +
+  kernel/tests/r01a-host/src (the "453" hits in linux_leg.rs
+  are the w18 syscall-table admit bound `nr > 453`). Guest
+  bzImage (Alpine 6.6.14-0-virt, 10,342,208 B, gzip payload
+  at 16057, vmlinux 33,856,000 B) carries
+  __x64_sys_map_shadow_stack in kallsyms. KERNEL CONFIG
+  DELTA = NONE.
+
+VERDICT: GREEN (eno family) -- all 20 counted marks ok=1 on
+  the guest wire inside the FEATURED KVM carrier (guest
+  uname 6.6.14-0-virt); the guest answers -ENOSYS on every
+  nr-453 call and the honest wire is the refusal-family
+  marks + ledger + done echo (the w25-pkeys 33-eno shape):
+    w25hs ini pid=1 ppid=0 ok=1
+    w25hs dck rc=-38 eno=1 ok=1          (door check arms eno)
+    w25hs flg a=-38 b=-38 c=-38 ok=1     (flag probes: eno)
+    w25hs sz0 t=-38 n=-38 ok=1
+    w25hs sz7 rc=-38 ok=1
+    w25hs na8 rc=-38 ok=1
+    w25hs alm rc=-38 ok=1
+    w25hs nt0 rc=-38 ok=1
+    w25hs tok sk=eno ok=1
+    w25hs hg1 rc=-38 ok=1
+    w25hs ar4 rc=-38 ok=1
+    w25hs ag4 rc=-38 ok=1
+    w25hs ahu rc=-38 ok=1
+    w25hs cl4 rc=-38 ok=1
+    w25hs wrf sk=eno ok=1
+    w25hs mpw sk=eno ok=1
+    w25hs unm rc=0 ok=1
+    w25hs frk sk=eno ok=1
+    w25hs cnt ss=15 mp=0 mm=0 ch=0 ok=1
+    w25hs all ini ... frk cnt ok=1
+  [vmm_smoke] w25hs done: ini=1 dck=1 flg=1 sz0=1 sz7=1
+    na8=1 alm=1 nt0=1 tok=1 hg1=1 ar4=1 ag4=1 ahu=1 cl4=1
+    wrf=1 mpw=1 unm=1 frk=1 cnt=1 all=1
+    ss=15 mp=0 mm=0 ch=0    (census echo, strictly after
+    `w25rs done:`; ledger exact)
+  Host dry-run (the LIVE family, documented dup2(1,300) +
+  w25_write(300) emit variant under `sudo -n strace -f -o
+  dry.strace unshare -Urn --fork --pid --mount-proc`):
+  all 20 marks ok=1 with the full measured taxonomy --
+  dck m=0x77db... eno=0; flg -22 x3; sz0 -28/-22; sz7 -28;
+  na8 -22; alm mid-map token (m+4096)=(m+4104)|1; nt0
+  last8=0; tok=(m+4096)|1; hg1 -12; ar4 -34; ag4 hint
+  honored verbatim; ahu -22; cl4 -17; wrf st=139; mpw
+  mp=0 st=139; unm 0; frk st=0; cnt ss=15 mp=1 mm=1 ch=3.
+
+LEDGER vs STRACE (door-for-door, host dry-run.strace):
+  syscall_0x1c5 hits: 15 == cnt ss=15:
+    (0,0x1000,0x1)->0x77db2568d000  dck
+    (0,0x1000,0x2)->EINVAL          flg a
+    (0,0x1000,-1)->EINVAL           flg b
+    (0,0x1000,0xff)->EINVAL         flg c
+    (0,0,0x1)->ENOSPC               sz0 t
+    (0,0,0)->EINVAL                 sz0 n
+    (0,0x7,0x1)->ENOSPC             sz7
+    (0,0x1001,0x1)->EINVAL          na8
+    (0,0x1008,0x1)->0x77db2568a000  alm
+    (0,0x1000,0)->0x77db25688000    nt0
+    (0,0x10000000000,0)->ENOMEM     hg1
+    (0x10000000,0x1000,0x1)->ERANGE ar4
+    (0x100000000,0x1000,0x1)->0x100000000  ag4
+    (0x700000000123,0x1000,0x1)->EINVAL    ahu
+    (0x77db2568d000,0x1000,0x1)->EEXIST    cl4
+  mprotect x1 (mp=1), munmap x1 (mm=1), cloned children
+  x3 (ch=3: wrf+mpw+frk) -- the cnt mark matches the
+  independent strace door count door-for-door.
+
+CARRIER INVOCATION (verbatim):
+  mkdir -p target/linux-guest && cp kernel/payloads/linux/
+    bzImage target/linux-guest/bzImage &&
+    tools/linux-guest/pack-w25-map-shadow-stack-initramfs.sh
+    target/linux-guest/initramfs.cpio;
+  sudo -n chmod 666 /dev/kvm;
+  VMM_SMOKE_FEATURES=w22-virtio-console
+  tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
+  --cpu host --smp 1 --memory 768 --release
+  --timeout 900 --run-root /tmp/w25hs-run
+  --log kernel/logs/w25-map-shadow-stack/
+       carrier-release.host-smp1-m768.log
+
+CARRIER PROOF (kernel/logs/w25-map-shadow-stack/
+carrier-release.host-smp1-m768.log, guest uname
+6.6.14-0-virt #1-Alpine SMP PREEMPT_DYNAMIC):
+  all 20 counted marks present exactly once, ok=1;
+  :32903 w25hs ini pid=1 ppid=0 ok=1
+  :33960 w25hs dck rc=-38 eno=1 ok=1  (eno family)
+  :98265 [vmm_smoke] w25hs done: ini=1 dck=1 flg=1 sz0=1
+      sz7=1 na8=1 alm=1 nt0=1 tok=1 hg1=1 ar4=1 ag4=1
+      ahu=1 cl4=1 wrf=1 mpw=1 unm=1 frk=1 cnt=1 all=1
+      ss=15 mp=0 mm=0 ch=0      (strictly after w25rs done
+      :98264; ledger exact)
+  terminal_marker=observed, misses=0; zero `w25hs fail`
+  / `ok=0` marks on the wire.
+
+GATES (verbatim tails):
+  scoped pins: `cd /tmp && RUST_MIN_STACK=16777216
+    R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<isolated>
+    cargo test --manifest-path
+    kernel/tests/r01a-host/Cargo.toml --lib
+    w25_map_shadow_stack` -> see PAIRED below.
+  abi-freeze: `bash tools/check-abi-freeze.sh` -> PASS.
+  vmm_smoke check: ambient warnings only (3).
+  gcc persona: `gcc -static -nostdlib -ffreestanding
+    -fno-stack-protector -fno-pie -no-pie -Os -Wall
+    -Wextra` -> rc=0, ambient unused-static-fn warnings
+    only; init sha256
+    37daeb9e81ca469a17e3afa9d691241334cd92886fbd4e46a2aed53006a8d742
+    matches the packed init byte-exact.
+  pack determinism: cpio sha256
+    d616b6755a5b943f66c71bf60815cbdb6e3314b273b03b7245b8abc355d71f4c
+  rustfmt: own files clean.
+  US-ASCII: all authored files byte-clean.
+  r01a-host paired suite: see PAIRED below.
+
+PAIRED SUITE (base-vs-head comm; `cd /tmp` +
+  RUST_MIN_STACK=16777216 + R01A_HOST_REPO_ROOT=<wt>,
+  isolated CARGO_TARGET_DIRs):
+  BASE / HEAD tails + comm -13 / comm -23 verdicts recorded
+  verbatim in kernel/logs/w25-map-shadow-stack/
+  paired-suite-base.log / paired-suite-head.log /
+  baseonly-comm.txt / headonly-comm.txt.
+
+zero kernel/src/shared/libveridian/pm committed bytes:
+  git diff confirms only .gitignore, init/src/loader.rs
+  (mega-line clause graft, +0 lines), TRACK-U +
+  docs/tracku/W25_MAP_SHADOW_STACK.md,
+  kernel/tests/r01a-host/src/lib.rs (x3: sorted MODS +
+  sorted ROWS + END decl) + r_w25_map_shadow_stack.rs,
+  vmm_smoke/src/linux_leg.rs (compact census graft),
+  tools/linux-guest persona + header + pack, and the lane
+  logs.
+
+PAIRED VERDICT (recorded after both logs landed):
+  BASE 460aa7232a4dfbb1a5704bd5ae0e082d19545864:
+    12346 passed; 1018 failed; 19 ignored (310.97s)
+  HEAD (this lane, uncommitted census bytes live):
+    12346 passed; 1026 failed; 19 ignored (291.00s)
+  comm -13 (head-only red): 8 pins, all
+    r_rev_w18_starve_bound / r_rev_w18_syscall_census /
+    r_rev_w19_net_traffic / r_rev_w19_probe_wedge /
+    r_rev_w19_reset_trampoline / r_rev_w19_rng_bind /
+    r_rev_w19_second_boot / r_rev_w19_vm_reset_op
+    ::tests::review_bookkeeping -- EXPECTED-RED: each
+    panics "working tree carries a production byte:
+    vmm_smoke/src/linux_leg.rs". These rev-lane
+    bookkeeping pins assert a clean production tree;
+    this lane's uncommitted census graft is the byte.
+    They re-green at commit. NOT lane regressions.
+  comm -23 (base-only red): the "test result" summary
+    line only; zero named tests. No lane byte fixes
+    ambient red and none needs to.
+  Own module (scoped): 8/8 PASS
+    (--lib w25_map_shadow_stack).
+  abi-freeze: PASS (frozen surface identical to
+    committed manifest; all transitions covered).
