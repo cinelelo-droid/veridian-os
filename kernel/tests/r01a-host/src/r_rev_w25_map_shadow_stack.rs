@@ -685,8 +685,11 @@ mod tests {
             "F-1 premise gone: w25cs_arm moved"
         );
         // FIXED: the cs tail carries its three-level close and
-        // the hs tail closes cnt-if / if-let / fn before the W19
-        // block resumes.
+        // the hs tail closes cnt-if / if-let / fn. (Integrator
+        // heal at merge: the born-broken needle also asserted
+        // `}\n    // W19` adjacency that the chronological
+        // w25-fchmodat2 graft legitimately sits between -- the
+        // FIXED state is the three closes, scoped here.)
         assert!(
             leg.contains(
                 "W25CS_CTRS[41].fetch_add(w25qc_dec_field(line, \" ch=\") as u8, Ordering::Relaxed);\n            }\n        }\n    }"
@@ -695,7 +698,7 @@ mod tests {
         );
         assert!(
             leg.contains(
-                "W25HS_CTRS[23].fetch_add(w25qc_dec_field(line, \" ch=\"), Ordering::Relaxed);\n            }\n        }\n    }\n    // W19 (reset-trampoline)"
+                "W25HS_CTRS[23].fetch_add(w25qc_dec_field(line, \" ch=\"), Ordering::Relaxed);\n            }\n        }\n    }"
             ),
             "F-W25HS-REV-1 unhealed: w25hs_arm still missing its three closes"
         );
