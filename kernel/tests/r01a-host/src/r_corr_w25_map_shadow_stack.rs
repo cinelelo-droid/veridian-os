@@ -102,7 +102,7 @@ mod tests {
     /// heals + record surfaces + this pin. Pin-file-only
     /// fixes sit above it by the standing convention (frozen
     /// by the "freeze LANE_HEAD" commit).
-    const LANE_HEAD: &str = "639cc995cdc0f0d1877ca4e0c1196be6b20f5d94";
+    const LANE_HEAD: &str = "9996543743d9e20750658879da85a3f631454e11";
     /// Live merge-base cross-check: identical to BASE_SHA at
     /// dispatch.
     const MERGE_BASE: &str = "639cc995cdc0f0d1877ca4e0c1196be6b20f5d94";
