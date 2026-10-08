@@ -21,15 +21,20 @@
  * NO arguments and runs current->restart_block.fn() -- a fresh task
  * carries do_no_restart_syscall, so a raw call answers -EINTR.
  * The ax=__NR_restart_syscall rewind that performs the real replay
- * exists ONLY in arch_do_signal_or_restart's no-signal-to-deliver
- * branch (the freezer/ptrace/jobctl-internal resume path); when a
- * handler IS delivered, handle_signal converts BOTH
+ * lives in arch_do_signal_or_restart's no-signal-to-deliver
+ * branch -- and the no-deliverable condition is user-stageable:
+ * a SIG_BLOCK-masked kill landing mid-nanosleep drives the same
+ * internal rewind (strace: restart_syscall(...) = 0, the sleep
+ * completes rc=0; corr host re-probe). When a handler IS
+ * delivered, handle_signal converts BOTH
  * -ERESTART_RESTARTBLOCK and -ERESTARTNOHAND to a user-visible
  * -EINTR regardless of SA_RESTART. Measured truth: a nanosleep
  * interrupted by a handled signal arms the block internally
- * (rmtp copyout proves the RESTARTBLOCK path) yet the follow-on
- * direct nr-219 call still answers -EINTR -- the armed block is
- * kernel-internal resume state, never a user door. fork gives the
+ * (rmtp copyout proves the RESTARTBLOCK path) and the follow-on
+ * POST-handler direct nr-219 call answers -EINTR -- yet inside
+ * the delivered handler itself (pre-rt_sigreturn) a raw nr-219
+ * DOES replay the armed block (~1920ms -> 0, corr re-probe).
+ * fork gives the
  * child a fresh block (copy_process re-inits it): a child of an
  * armed parent still answers -EINTR. Absolute clock_nanosleep arms
  * no restart at all (mode==ABS -> -ERESTARTNOHAND, no

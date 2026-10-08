@@ -11797,6 +11797,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_pthread", /* Re-aim (corr-w25-pthread): corr pin mod admitted sorted */
         "r_corr_w25_ptrace", /* Re-aim (corr-w25-ptrace): corr pin mod admitted sorted */
         "r_corr_w25_quotactl", /* Re-aim (corr-w25-quotactl): corr pin mod admitted sorted */
+        "r_corr_w25_restart_syscall", /* Re-aim (corr-w25-restart-syscall): corr pin mod admitted sorted */
         "r_corr_w25_rlimit_rusage", /* Re-aim (corr-w25-rlimit-rusage): corr pin mod admitted sorted */
         "r_corr_w25_rseq", /* Re-aim (corr-w25-rseq): corr pin mod admitted sorted */
         "r_corr_w25_rtc_wallclock", /* Re-aim (corr-w25-rtc-wallclock): corr pin mod admitted sorted */
@@ -13735,6 +13736,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-rseq |", /* Re-aim (corr-w25-rseq): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-restart-syscall |", /* Re-aim (w25-restart-syscall): this lane's ledger row admitted sorted */
         "| w25-restart-syscall-rev |", /* Re-aim (rev-w25-restart-syscall): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| corr-w25-restart-syscall |", /* Re-aim (corr-w25-restart-syscall): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-rtc-wallclock |", /* Re-aim (w25-rtc-wallclock): this lane's ledger row admitted sorted */
         "| w25-rtc-wallclock-rev |", /* Re-aim (rev-w25-rtc-wallclock): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-sched |", /* Re-aim (w25-sched): this lane's ledger row admitted sorted */ /* Re-aim (corr-w25-sched): F-W25SD-REV-2 -- seat re-sorted from admission order (was after seccomp) */
@@ -28045,6 +28047,21 @@ pub mod r_rev_w25_restart_syscall;
 // TRACK-U +1 END row | corr-w25-process-mrelease |.
 /* Re-aim (corr-w25-process-mrelease): this lane's END decl */
 pub mod r_corr_w25_process_mrelease;
-
 /* Re-aim (w25-cachestat): this lane's END decl */
 pub mod r_w25_cachestat;
+// LANE corr-w25-restart-syscall -- the corrective leg
+// closing rev-w25-restart-syscall's findings on the
+// merged tip (review merged @6d879ecec): F-1 already
+// closed integrator-side (radix-12 repartition,
+// stage_span 3888..4096 -> 3840..4096); F-2/F-3 narration
+// heals + committed host-side in-handler and SIG_BLOCK
+// re-probe legs (the /dev/kvm-absent substitute,
+// F-W25FV-REV-2 class); F-4 u64 narration on three
+// surfaces; F-5 measured ~80ms/~1920ms staging; F-6
+// record corrections in the addendum. Corr doc
+// docs/tracku/CORR_W25_RESTART_SYSCALL.md; sidecar
+// kernel/logs/solo-integration/corr-w25-restart-syscall.
+// cmd.txt; evidence kernel/logs/corr-w25-restart-syscall/.
+// TRACK-U +1 END row | corr-w25-restart-syscall |.
+/* Re-aim (corr-w25-restart-syscall): this lane's END decl */
+pub mod r_corr_w25_restart_syscall;

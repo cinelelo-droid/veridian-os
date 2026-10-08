@@ -1,0 +1,5 @@
+=== corr probe 2: SIG_BLOCK-staged kernel-internal replay ===
+SIG_BLOCK [ALRM] armed; nanosleep 2000ms; kill lands mid-sleep
+blocked-window: nanosleep rc=0 errno=0 el=2000ms rm=1919ms hits-before-unblock=0
+after-unblock: hits=1 hit_at=2000ms (post-expiry delivery if ~2000)
+done

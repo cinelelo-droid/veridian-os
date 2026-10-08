@@ -15102,7 +15102,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // per emitted `w25kp <stage>` mark, riding the w25pe
     // convention: AtomicU64 statics stay OFF the pop_avail
     // faulting chain, plus the cnt ledger's verbatim
-    // kc/ep/op/ch door-call tallies -- u16 counters: every
+    // kc/ep/op/ch door-call tallies in u16 counters: every
     // stage mark is a singleton per run and the biggest
     // ledger field measures kc=37 on the dry-run wire.
     // (The dispatch tag `w25kc` collided with w25-keyctl's
@@ -15166,7 +15166,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     }
     // W25 (memfd-secret): the memfd_secret(2) leg's census --
     // every `w25ms <stage>` mark counted, plus the cnt
-    // ledger's verbatim ms/mm/ft/ch door-call tallies -- u16
+    // ledger's verbatim ms/mm/ft/ch door-call tallies in u16
     // counters: every stage mark is a singleton per run and
     // the biggest ledger field measures ms=7 on the dry-run
     // wire. Both statics ride .data/.bss (LOAD3's diet-freed
@@ -15235,8 +15235,10 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     }
     // W25 (restart-syscall): the restart_syscall(2) leg's census --
     // every `w25rs <stage>` mark counted, plus the cnt
-    // ledger's verbatim rs/ns/cn/sg/ch door-call tallies -- u16
-    // counters: every stage mark is a singleton per run and
+    // ledger's verbatim rs/ns/cn/sg/ch door-call tallies -- u64
+    // counters: [AtomicU64; 23] (184B .bss), the width FORCED
+    // by the healed shared helpers' &[AtomicU64] signature;
+    // every stage mark is a singleton per run and
     // the biggest ledger field measures sg=4 on the dry-run
     // wire. Both statics ride .data (LOAD3's diet-freed span)
     // NOT .rodata, same shape as w25ms: the radix-12 fence is

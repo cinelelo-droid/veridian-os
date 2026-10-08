@@ -1,0 +1,42 @@
+corr-w25-restart-syscall paired suite FAILED-list comm
+================================================================
+base   (detached 6d879ecec, /tmp/veridian-base-rs):
+        12334 passed; 1022 failed; 19 ignored (268.29s)
+head-1 (preliminary, pre-commit dirty tree):
+        12337 passed; 1029 failed; 19 ignored (269.98s)
+head-2 (recorded, post-commit committed tree):
+        12313 passed; 1053 failed; 19 ignored (249.61s)
+
+comm -23 (base-only -- flipped GREEN at head-2, recorded):
+  defect_F_w25rs_rev2_handler_window_replay
+  defect_F_w25rs_rev3_blocked_signal_replay
+  defect_F_w25rs_rev4_u16_narration
+  defect_F_w25rs_rev5_pin_staging_numbers
+  (defect_F_w25rs_rev1_union_fence_breach green at BOTH
+  ends -- integrator-healed, never appears in the comm)
+
+comm -13 (head-2-only, 35 -- zero unexplained, all
+foreign ambient scope guards, same class sibling corr
+lanes record: corr-w25-bpf 25, corr-w25-cap-prctl 20,
+corr-w25-fadvise 24, corr-w25-copy-file-range 14):
+  every committed union delta carrying vmm_smoke/ or
+  tools/ bytes flips these guards red by design -- they
+  fire on this lane's brief-sanctioned linux_leg.rs
+  comment + w25-restart-syscall-uart.h surfaces; none is
+  this lane's pin and none relates to the defect set.
+  Full name list: comm2-head-only.txt (all 35 named).
+
+  The preliminary head-1 comm -13 was 11 reds that all
+  resolved at commit as designed: 3x own window-bound
+  corr pins (corr_bookkeeping [sidecar lands with the
+  content commit], corr_scope_declared_surfaces +
+  corr_scope_heal_confinement [BASE..LANE_HEAD window
+  opens at the content commit]) + 8x foreign-lane
+  review_bookkeeping dirty-tree guards asserting
+  `git diff --name-only HEAD` carries no tools//vmm_smoke/
+  init/ byte (uart.h + linux_leg.rs heals are only
+  "production bytes" while uncommitted).
+
+comm -12 (red at both ends -- ambient pre-existing, not
+this lane's): recorded in comm-both.txt-equivalent form
+inside base-failed.txt vs head2-failed.txt.

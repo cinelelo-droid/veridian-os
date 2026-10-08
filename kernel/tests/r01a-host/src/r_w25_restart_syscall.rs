@@ -25,11 +25,13 @@
 //! arms the `w25rs_eno` -ENOSYS family fork) -> `sah` the
 //! SA_RESTORER SIGALRM arm -> `ns0` a signaler-child kill
 //! vs a 2s nanosleep (host -EINTR+rmtp / guest completed)
-//! at 60ms by a handled signal (-EINTR + rmtp~220ms: the
-//! kernel armed hrtimer_nanosleep_restart INTERNALLY, the
-//! RESTARTBLOCK copyout path) -> `ars`/`ar2` the direct
-//! door still -EINTR (the armed block is never a user
-//! door) -> `nrs` a completed nanosleep resets the block
+//! at ~80ms by a handled signal (-EINTR + rmtp~1915-1920ms:
+//! the kernel armed hrtimer_nanosleep_restart INTERNALLY,
+//! the RESTARTBLOCK copyout path) -> `ars`/`ar2` the direct
+//! door still -EINTR (post-handler the armed block is gone
+//! for the user door; inside the delivered handler itself a
+//! raw nr-219 DOES replay it -- ~1920ms -> 0, corr re-probe)
+//! -> `nrs` a completed nanosleep resets the block
 //! lifecycle -> `sa2`/`sar` SA_RESTART still -EINTR ->
 //! `sa3` restore -> `cna` clock_nanosleep TIMER_ABSTIME
 //! interrupted -> -EINTR (abstime answers
@@ -57,7 +59,7 @@
 //!
 //! The leg-side census machinery is the COMPACT form under
 //! the radix-12 fence: the stage-name blob rides `.data` as
-//! a by-value `[u8; 71]` + one `[AtomicU16; 23]` counter
+//! a by-value `[u8; 71]` + one `[AtomicU64; 23]` counter
 //! array (18 stages + rs/ns/cn/sg/ch ledger fields -- every
 //! mark is a singleton, the biggest ledger field measures
 //! sg=4) + ONE shared prefix-scan arm `w25rs_arm` called

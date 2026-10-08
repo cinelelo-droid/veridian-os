@@ -1,0 +1,6 @@
+=== corr probe 1: in-handler armed-block replay (nr 219) ===
+raw-no-block=-4 (fresh task -> -EINTR)
+ns rc=-1 errno=4 el=2000ms rm=1919ms hits=1
+  in-handler: rst1=0 elapsed=1919ms rst2=0
+  post-handler raw219=-4
+done
