@@ -98,4 +98,16 @@
 #     cnt cs=37 wr=10 rd=4 mm=3 ch=1, `w25cs done:` after
 #     `w25rs done:`; terminal_marker=observed
 # PAIRED suite vs 6d879ecec base worktree + push + PR base
-#   wave1/integration -- closing out below.
+#   wave1/integration:
+#   lane suite 12304+19 vs 1060 failed; base 1021 failed.
+#   comm -13/-23 on sorted failed-name lists: 39 head-only
+#   reds, ALL sibling-scope census class -- zero lane-owned
+#   reds (r_w25_cachestat absent from both lists). The 39:
+#   corr_scope_* / zero_production_bytes / impl_scope_*
+#   pins tripped by this lane's sanctioned grafts
+#   (init/src/loader.rs mega-line clause, vmm_smoke census
+#   arms, tools/linux-guest persona files) plus stale-literal
+#   `missing limit:` pins superseded by the b1b2f4102
+#   repartition -- the same integrator-owned expected-red
+#   class every census lane lands (pin sweep heals per
+#   b1b2f4102). HEALED set: 0.
