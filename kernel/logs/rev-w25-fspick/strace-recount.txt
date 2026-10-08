@@ -1,0 +1,6 @@
+strace recount vs cnt ledger:
+  fspick( =33
+  fsconfig( =18
+  fsmount( =1
+  ledger wire: pk=33 cf=18 fm=1 mt=2 um=3
+  pk/cf/fm door-for-door; mt=2 um=3 from persona code

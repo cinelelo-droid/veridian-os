@@ -1,0 +1,154 @@
+TIMESTAMP: 2026-10-08 -- rev-w25-fspick review run
+RUNNER: devin-e2e24fa864dd4e8090cf7b6b871e57cd (spawned by
+  parent devin-d5e58cd3fe8b41a79e2534f1d62100d3)
+BASE: merge 44a513b88 (wave1/integration); review branch
+  rev/w25-fspick cut AT the merge tip (detached-style
+  worktree /home/ubuntu/repos/veridian-os-rev-w25-fspick)
+BRANCH: rev/w25-fspick
+PR: (open on push)
+
+OBJECT UNDER REVIEW:
+  feat/w25-fspick merged at 44a513b88 (parents 71d7a79f4
+  + 91aa2920b; merge-base 0739b3ed7). Lane doc
+  docs/tracku/W25_FSPICK.md; carrier
+  kernel/logs/w25-fspick/carrier-release.host-smp1-m768.log
+  + sidecar kernel/logs/solo-integration/w25-fspick.cmd.txt;
+  34 counted marks ini..all+.
+
+VERDICT: REVISE -- 0C/0M/2m/0nn.
+  F-W25PI-REV-1 (m) ELF-sha provenance mislabel: the
+    loader clause + sidecar FENCE record grafted sha256
+    76401d0a.. "on the merged tip" -- that sha is the
+    LANE TIP's build; the merged tip builds
+    1b24dde5b3191d28623f429100083796e1406b52f26783e12d09ea20c66467db
+    (the merged tree carries the w25mv graft the lane
+    tip lacks). Page arithmetic survives everywhere:
+    193 PT_LOAD (163+18+12) demand 212, band
+    3840..4096 +44 on all three trees.
+  F-W25PI-REV-2 (m) pin attribution falsified:
+    host-probe.log records "umount2(mnt,0) with pick fd
+    held = -16 -EBUSY"; doc/TRACK-U narrate "a pick fd
+    is held". Independent reprobe on the SAME box
+    (6.8.0-1061-aws, sacrificial /tmp/rev-pi-probe{,2,3,4}
+    scratch only): a held fspick fscontext fd ALONE yields
+    umount2 = 0; O_PATH/open dir fd -> -EBUSY; cwd ->
+    -EBUSY; post-RECONFIGURE pick fd -> 0. The guest's
+    ebs rc=-16 was produced by the still-open O_PATH fds
+    ofd/ofd2 -- init.c :798 itself admits "ofd stays open
+    here as the second pin".
+
+HOSTILE METHOD (what was re-derived, nothing trusted):
+  1. Merge identity: git log parents + merge-base; the
+     merge-side file set (71d7a79f4..44a513b88, 21 files)
+     == lane window (0739b3ed7..91aa2920b) name-for-name;
+     per-file byte-identical except .gitignore / TRACK-U /
+     loader.rs clause / lib.rs admits / linux_leg.rs
+     (w25mv graft rides P1 only). Evidence
+     scope-audit.txt.
+  2. Wire-tag disclosure: w25fp committed twice at base
+     (w25-fifo-init.c x33; linux_leg.rs x214 incl.
+     w25fp-mnt-rc hvc marks + its done ledger); w25pi
+     zero hits at base; the carrier wire carries w25pi.
+  3. Carrier re-counted from bytes: 116,595 lines /
+     7,915,291 bytes / sha256 f4e9bec63ed0521b5c5bec3d1c
+     6c656c4b2c81eb17287745ef6b9551a77b0c83 == cmd.txt.
+     35 w25pi lines: 34 singleton ok=1 marks at their own
+     line numbers + w25pi done: :116586 strictly after
+     w25ft done: :116585; teardown SYS_PROCESS_EXIT
+     :116595; zero w25pi fail; zero ok=0. Field decodes
+     re-parsed verbatim (vrb cre=-16 bog=-22 c99=-95
+     fsm=-16 unc=0; ro/rwb round trip; sz8 2048; the
+     empty-path quartet; dfd a=9 b=10 c=-22 d=-20 e=-9
+     f=11; um2 u1=0 u2=0 neg=-2 cl=0; cnt pk=33 cf=18
+     fm=1 mt=2 um=3). Evidence carrier-recount.txt.
+  4. Census ledger: dry-run.strace re-counted
+     fspick(=33 fsconfig(=18 fsmount(=1 == pk/cf/fm
+     door-for-door; mt=2 + um=3 re-derived from the
+     persona's own door sites. Evidence
+     strace-recount.txt.
+  5. Machinery read line-by-line: fn-scoped
+     W25PI_CTRS [AtomicU16;39] (.bss) + packed
+     W25PI_STAGES_B [u8;135] .data (34 names, byte-
+     measured 135) + ONE w25pi_arm byte-split (:15475)
+     bare-called at :21976/:29383 + w25qc_dec_field
+     reuse for pk/cf/fm/mt/um -> CTRS[34..38] + loop
+     done: print :33727 strictly after w25ft :33681.
+     Arm requires `w25pi <name> ` + trailing space --
+     `w25pi fail <s>` alias-impossible; all/all+
+     disambiguated.
+  6. Emit-after-check line-by-line: head/kv/tail buffer-
+     then-flush-once; !ok emits `w25pi fail <stage>` +
+     parks.
+  7. Pack byte-determinism re-run on this box: cpio
+     sha256 fa440aa4210d04ca38282bf3d730298fe9259c5720f0
+     a2e0d1e19fda1a885a9b twice (fixed inode/mtime=0
+     newc writer).
+  8. Host re-probe with THIS review's own code
+     (kernel/logs/rev-w25-fspick/host-reprobe.c, glibc
+     syscall(), never the persona's nostdlib path) under
+     sudo -n unshare --fork --pid --mount-proc on
+     6.8.0-1061-aws; every claimed verdict reproduced
+     EXCEPT the ebs pin attribution (F-W25PI-REV-2).
+     Transcript host-reprobe.log.
+  9. Union ELF re-derived FOUR ways (verbatim FEATURED
+     RUSTFLAGS recipe, isolated CARGO_TARGET_DIR):
+     merge-base -> b2c17f4f.. (== recorded BASELINE);
+     lane tip -> 76401d0a.. (== recorded GRAFTED);
+     P1 71d7a79f4 -> 454e15a1..; merged tip ->
+     1b24dde5.. (NOT the recorded sha -- F-W25PI-REV-1).
+     All trees 193 PT_LOAD (163+18+12) demand 212;
+     band 3840..4096 +44. Evidence elf-remeasure.txt.
+ 10. FEATURED honored (clause block, armed literal
+     untouched); novelty verified (zero fspick/nr-433
+     in TRACK-U + zero call sites at merge base);
+     ambient nonzeros disclosed verbatim (w25rtc io x42,
+     w25xz x3, w25mf u64::MAX sentinels, w18 samples=14);
+     post-heal provenance honest (carrier sha == cmd.txt).
+
+REVIEW INVOCATION:
+  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<isolated> \
+    cargo test --manifest-path <wt>/kernel/tests/
+    r01a-host/Cargo.toml --lib r_rev_w25_fspick
+
+GATES (verbatim tails):
+  scoped pin suite: 14 tests -- 11 green, 2 defect pins
+    expected-red (assert the FIXED state), 1 bookkeeping
+    pending this sidecar's commit; see PAIRED SUITE TAILS.
+  abi-freeze: `bash tools/check-abi-freeze.sh` -> PASS
+    (tail in PAIRED SUITE TAILS).
+  rustfmt: `rustfmt --edition 2021
+    kernel/tests/r01a-host/src/r_rev_w25_fspick.rs` ->
+    clean.
+  US-ASCII: python byte-scan of the pin file + doc +
+    sidecar + evidence -> clean.
+
+PAIRED ATTRIBUTION (base = detached worktree AT the
+merge tip 44a513b88; head = this lane's tip):
+  base suite vs head suite; comm -23 = healed-at-head,
+  comm -13 = head-only reds. Expected head-only class:
+  defect_F_w25pi_rev1_elf_sha_provenance +
+  defect_F_w25pi_rev2_pickfd_pin_attribution (this
+  lane's expected-reds) + ambient new-file classes
+  (corr_scope_*/zero_production_bytes/bookkeeping pins
+  trip on this lane's new files -- ambient, not mine).
+  Tails:
+
+PAIRED SUITE TAILS:
+  base-suite.log tail: PENDING (run at merge tip)
+  head-suite.log tail: PENDING
+  suite-failed-diff.txt: PENDING
+  suite-comm.txt: PENDING
+
+DISCLOSURES:
+  - Reprobe scratch: /tmp/rev-pi-probe{,2,3,4} only;
+    umount2 legs hit only those mounts. The box's real
+    mounts were never touched (box-killer class
+    respected).
+  - The ELF builds ran four detached worktrees
+    (/tmp/wt-*) with isolated CARGO_TARGET_DIRs; no repo
+    state mutated.
+  - defect_* pins are expected-red until a corr lane
+    lands the doc fixes; they assert the FIXED state.
+  - rev_bookkeeping_landed additionally expects the
+    PR-number line after PR creation.

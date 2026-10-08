@@ -1,0 +1,37 @@
+== rev-w25-fspick three-way union-ELF re-derive ==
+recipe (verbatim from elf-measure.txt / loader clause):
+  RUSTFLAGS="-C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker"
+  cargo +nightly-2026-09-02 build -p vmm_smoke --target x86_64-unknown-none --release --features w22-virtio-console
+
+merge-base 0739b3ed7 (detached /tmp/wt-mergebase):
+  sha256 b2c17f4f4f5b1325979424a5a42c8b1a95ecffbdd566c9f55dce40ebc94cbf04
+    LOAD           0x001000 0x0000000000400000 0x0000000000400000 0x0a3000 0x0a3000 R E 0x1000
+    LOAD           0x0a4000 0x00000000004a3000 0x00000000004a3000 0x0111b0 0x0111b0 R   0x1000
+    LOAD           0x0b6000 0x00000000004b5000 0x00000000004b5000 0x00b428 0x00b428 RW  0x1000
+
+lane tip 91aa2920b (detached /tmp/wt-lanetip):
+  sha256 76401d0ab9eadaf20d37649086225a2ee74a3f84aa0343ea3da37696f0f66d12
+    LOAD           0x001000 0x0000000000400000 0x0000000000400000 0x0a3000 0x0a3000 R E 0x1000
+    LOAD           0x0a4000 0x00000000004a3000 0x00000000004a3000 0x0111c8 0x0111c8 R   0x1000
+    LOAD           0x0b6000 0x00000000004b5000 0x00000000004b5000 0x00b4f8 0x00b4f8 RW  0x1000
+
+P1 71d7a79f4 (w25mv merged, no w25pi):
+  sha256 454e15a1450d2b95338250c6cf26adf92c0e78080a2e71a04e38d126697c15d1
+    LOAD           0x001000 0x0000000000400000 0x0000000000400000 0x0a3000 0x0a3000 R E 0x1000
+    LOAD           0x0a4000 0x00000000004a3000 0x00000000004a3000 0x0111c0 0x0111c0 R   0x1000
+    LOAD           0x0b6000 0x00000000004b5000 0x00000000004b5000 0x00b4e8 0x00b4e8 RW  0x1000
+
+merged tip 44a513b88 (this lane's worktree):
+  sha256 1b24dde5b3191d28623f429100083796e1406b52f26783e12d09ea20c66467db
+    LOAD           0x001000 0x0000000000400000 0x0000000000400000 0x0a3000 0x0a3000 R E 0x1000
+    LOAD           0x0a4000 0x00000000004a3000 0x00000000004a3000 0x0111d8 0x0111d8 R   0x1000
+    LOAD           0x0b6000 0x00000000004b5000 0x00000000004b5000 0x00b5c0 0x00b5c0 RW  0x1000
+
+VERDICT: recorded BASELINE b2c17f4f reproduces byte-exact
+at the merge base. Recorded GRAFTED 76401d0a reproduces
+byte-exact at the LANE TIP (which lacks the w25mv graft).
+The MERGED tip builds 1b24dde5 -- sha 76401d0a does NOT
+reproduce there: the clause's 're-measured on the merged
+tip' provenance is falsified (F-W25PI-REV-1). Page
+arithmetic survives: every tree is 193 PT_LOAD
+(163+18+12) demand 212, band 3840..4096 +44 held.
