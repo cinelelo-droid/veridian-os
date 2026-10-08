@@ -2260,3 +2260,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/w25-fchmodat2/.
 !kernel/logs/w25-fchmodat2/**/*.log
 !kernel/logs/w25-fchmodat2/**/*.txt
+
+# rev-w25-cachestat lane evidence dir (host re-probe + census
+# recount + elf-remeasure + findings): .log/.txt files kept
+# under kernel/logs/rev-w25-cachestat/.
+!kernel/logs/rev-w25-cachestat/**/*.log
+!kernel/logs/rev-w25-cachestat/**/*.txt

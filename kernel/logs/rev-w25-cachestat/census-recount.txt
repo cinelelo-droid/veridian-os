@@ -1,0 +1,27 @@
+rev-w25-cachestat -- census graft recount (vmm_smoke/src/linux_leg.rs)
+================================================================
+W25CS_CTRS:  [AtomicU8; 42] at :15281 -- 37 stage counters +
+             5 ledger slots (cs/wr/rd/mm/ch at idx 37..41);
+             biggest field cs=37 < 256 (u8 sufficiency claim
+             verified against the wire).
+W25CS_STAGES_B: [u8; 147] at :15282 -- byte blob re-measured:
+             37 space-separated 3-char names = 111+36 = 147B
+             exactly; name set == the 37 wire marks.
+w25cs_arm:   one fn (prefix-scan) bare-called at EXACTLY 2
+             sites -- :21776-ish `w25cs_arm(uart.line(n))`
+             inside the THR line scan + :29177-ish
+             `w25cs_arm(uart.line(uart.pending()))` tail-flush;
+             `w25cs_arm(uart.line` count = 2.
+ledger reuse: arm calls the shared w25qc_dec_field(line,
+             " cs="/" wr="/" rd="/" mm="/" ch=") -- the space-
+             prefixed needle cannot alias the lwr stage field
+             (verified: done line's `lwr=1` does not feed wr).
+done print:  `print("w25cs done:")` at :33407 sits strictly
+             after `print("w25rs done:")` at :33392 (and in the
+             wire at :120441 vs :120440); loop-driven over the
+             blob, reuses "[vmm_smoke] " pooled prefix.
+all+ dodge:  rest.get(name.len()) == Some(&b' ') requires the
+             space after the name -- `w25cs all+` cannot alias
+             the `all` census slot (verified: `w25cs all ` is
+             a singleton at wire :72735, `all+` at :74937).
+no `let mut` on the arm path (fence discipline held).

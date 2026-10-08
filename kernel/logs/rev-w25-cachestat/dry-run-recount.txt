@@ -1,0 +1,10 @@
+rev-w25-cachestat -- dry-run.out re-counted
+================================================================
+kernel/logs/w25-cachestat/dry-run.out: 41 lines total
+  lines containing `w25cs `  : 38  (37 counted marks + `all+`)
+  lines containing `ok=1`    : 38  (every emitted mark ok=1)
+dry-run.strace ledger (re-derived earlier): syscall_0x1c3 x38
+  = 37 parent + 1 child; write x10, pread64 x4, mmap x3,
+  clone x1 -- door-for-door with cnt cs=37 wr=10 rd=4 mm=3
+  ch=1. strace 5.16 prints the door as `syscall_0x1c3` with
+  two garbage tail regs (pre-decoder quirk) -- claim verified.

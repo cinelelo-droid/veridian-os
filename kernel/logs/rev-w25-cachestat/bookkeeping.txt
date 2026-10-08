@@ -1,0 +1,20 @@
+rev-w25-cachestat -- impl bookkeeping verified
+================================================================
+TRACK-U-NATIVE-USERLAND.md :1509 -- `| w25-cachestat |` row
+  present, END-positioned at its era.
+lib.rs MODS :12515 -- "r_w25_cachestat" admitted sorted
+  (r_w25_bpf < r_w25_cachestat < r_w25_cap_prctl).
+lib.rs ROWS :13581 -- "| w25-cachestat |" admitted sorted.
+lib.rs END decl :28051 -- `pub mod r_w25_cachestat;` last;
+  decl order = r_corr_w25_process_mrelease (:28049) then
+  r_w25_cachestat (:28051) -- "corr-mre then cachestat" order
+  as claimed.
+.gitignore :1997-1998 -- !kernel/logs/w25-cachestat/**/*.log +
+  !kernel/logs/w25-cachestat/**/*.txt (+2 negations).
+sidecar kernel/logs/solo-integration/w25-cachestat.cmd.txt --
+  TIMESTAMP/RUNNER/BASE/BRANCH/LANE/VERDICT/GOAL EVIDENCE/
+  CARRIER/GATES/PAIRED all present.
+docs/tracku/W25_CACHESTAT.md present (177 lines).
+impl pins r_w25_cachestat.rs: 8/8 GREEN at the merged tip
+  (this worktree, RUST_MIN_STACK=16777216, isolated
+  CARGO_TARGET_DIR; verbatim tail in impl-pins.txt).
