@@ -1,0 +1,15 @@
+warning: `r01a-host-invariants` (lib test) generated 1045 warnings (5 duplicates) (run `cargo fix --lib -p r01a-host-invariants --tests` to apply 187 suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 20.50s
+     Running unittests src/lib.rs (v03-target-head/debug/deps/r01a_host_invariants-1950b7c8ca6ea7ed)
+
+running 7 tests
+test r_fix_v03_virtio_enable::tests::v03_err_arm_disarms_before_propagating ... ok
+test r_fix_v03_virtio_enable::tests::v03_pre_enable_writes_inert_ordering ... ok
+test r_fix_v03_virtio_enable::tests::v03_residual_class_documented ... ok
+test r_fix_v03_virtio_enable::tests::v03_success_path_unchanged ... ok
+test r_fix_v03_virtio_enable::tests::v03_caller_teardown_covers_residue ... ok
+test r_fix_v03_virtio_enable::tests::fix_bookkeeping ... ok
+test r_fix_v03_virtio_enable::tests::fix_scope_defect_sites_only ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 13600 filtered out; finished in 0.06s
+

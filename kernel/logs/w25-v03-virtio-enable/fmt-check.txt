@@ -1,0 +1,1 @@
+rustfmt --check: kernel/src/virtio/transport.rs 20 diff sites at base e9059b8fe = 20 at head (zero new; lane hunk clean). lib.rs 4357 at base = 4357 at head -- identical drift report on sibling lines only; authored MODS/ROWS/END lines appear as unchanged context. r_fix_v03_virtio_enable.rs 0 diffs. PASS
