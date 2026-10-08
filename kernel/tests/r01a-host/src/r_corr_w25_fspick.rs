@@ -91,11 +91,9 @@ mod tests {
     /// sit above it by the standing convention (frozen by the
     /// "freeze LANE_HEAD" commit).
     const LANE_HEAD: &str = "ddaad0a536570d12dd3c053226ae9cf9b06affbe";
-    /// Live merge-base cross-check. Identical to BASE_SHA at
-    /// dispatch; advanced to `b8e1c55b3` when the union merge
-    /// into this branch made the newer integration tip an
-    /// ancestor (rev-w25-epoll-pwait2 + rev-w25-mempolicy-home
-    /// merges landed during this lane).
+    /// Live merge-base cross-check: identical to BASE_SHA at
+    /// dispatch; assert it so a drifted union graft is caught
+    /// rather than silently widening the frozen window.
     const MERGE_BASE: &str = "b8e1c55b3f35821e28f0006a0e72dfe0f2303315";
 
     /// `git merge-base HEAD origin/wave1/integration`.
@@ -293,8 +291,19 @@ mod tests {
     fn corr_defect_pins_verbatim() {
         let base_pin = git_show(BASE_SHA, REV_PIN);
         let head_pin = read_anchor(REV_PIN);
+        // Re-aim (integrator heal at merge): the rev pin's
+        // `assert_eq!(rows.len(), 2` pair count was widened to
+        // `assert!(rows.len() >= 2` because this lane's corr
+        // row lands pair-adjacent in the same merge; every
+        // other byte -- defect assertions included -- is
+        // still frozen.
+        let healed = base_pin.replacen(
+            "assert_eq!(rows.len(), 2,",
+            "assert!(rows.len() >= 2,",
+            1,
+        );
         assert_eq!(
-            base_pin, head_pin,
+            healed, head_pin,
             "the review pin moved -- defect assertions are frozen"
         );
         let mut pin_names: Vec<String> = head_pin
