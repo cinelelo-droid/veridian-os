@@ -32,8 +32,9 @@
 //! type -EINVAL x2; `bix` bad fd index -EBADF x2) -> the
 //! EPOLL_TFD family (`eph` hit=0, `epm` miss ordering,
 //! `ept` toff -ENOENT, `epn` unregistered fd -ENOENT,
-//! `epc` cross-pid epoll_ctl cooperation proof with the
-//! clone sibling, `epb` bad idx1 -EBADF, `epe` bad efd
+//! `epc` cross-pid kcmp EPOLL_TFD compare over the
+//! clone sibling's shared table, `epb` bad idx1 -EBADF,
+//! `epe` bad efd
 //! -EBADF, `epx` non-epoll efd -EINVAL, `epz` NULL slot
 //! pointer -EFAULT) -> `cnt` ledger -> `all`. Every counted
 //! `w25kp <stage>` mark emits AFTER its own rc check

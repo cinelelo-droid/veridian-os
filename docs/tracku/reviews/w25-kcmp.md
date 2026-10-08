@@ -266,3 +266,22 @@ this review's pins beyond the authored defect set.
 - TRACK-U/sidecar/pin-file pin inventory vs reality: all 8
   impl tests exist and assert the true (AtomicU16) shape;
   census emit-after-own-check discipline verified in source.
+
+## Corrective addendum (corr-w25-kcmp)
+
+| id | status | closure |
+|----|--------|---------|
+| F-W25KP-REV-1 | CLOSED | `[AtomicU16; 36]` rewritten on both falsified surfaces (lane doc census paragraph + TRACK-U impl row); the byte-budget sentence re-derived honestly -- the u16 width (72B) is exactly why the blob + counters + pad fit LOAD3's 216B headroom. |
+| F-W25KP-REV-2 | CLOSED | `slf` re-narrated as the 7-type sweep (init.c `i < 7`) on the lane doc + impl sidecar + TRACK-U row; the EPOLL_TFD/NULL -EFAULT case attributed to `epz` where it actually lives. |
+| F-W25KP-REV-3 | CLOSED | host-probe.log decomposition re-derived from the regenerated raw strace: dck 1 + slf 7 + fork 6 + clone 6 + fdl 3 + ded 1 + bty 2 + bix 2 + EPOLL_TFD 9 = 37. |
+| F-W25KP-REV-4 | CLOSED | strace regenerated unfiltered (raw envelope output -- /dev/null opens, dup2(1,300), all write(300,...) emits, exit_group(0) present); probe-log narration rewritten to the re-derived truth: `w25kp_open` tallies op=2 at init.c:384 + :509, the child's served open is raw `w25_open` :399 untallied. |
+| F-W25KP-REV-5 | CLOSED | `epc` re-narrated as the pure `w25kp_kc(sp,self,EPOLL_TFD,tp[0],&sl)` cross-pid kcmp compare -- no epoll call runs at `epc`; `w25kp_ectl` fires only at `eph` (init.c:637). TRACK-U row + lane doc + impl pin `//!` header healed. |
+
+Defect pins: `defect_F_w25kp_rev{1,2,3,4,5}_*` in
+`kernel/tests/r01a-host/src/r_rev_w25_kcmp.rs` flip green
+by the healed record surfaces themselves -- zero edits to
+the review pin file, zero edits to this doc's findings
+(this addendum is append-only), zero
+kernel/src/shared/libveridian/pm/vmm_smoke bytes. Corr pin:
+`kernel/tests/r01a-host/src/r_corr_w25_kcmp.rs`; corr doc:
+`docs/tracku/CORR_W25_KCMP.md`.

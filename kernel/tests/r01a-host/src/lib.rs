@@ -11773,6 +11773,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_io_uring", /* Re-aim (corr-w25-io-uring): corr pin mod admitted sorted */
         "r_corr_w25_ipv6", /* Re-aim (corr-w25-ipv6): corr pin mod admitted sorted */
         "r_corr_w25_itimer", /* Re-aim (corr-w25-itimer): corr pin mod admitted sorted */
+        "r_corr_w25_kcmp", /* Re-aim (corr-w25-kcmp): corr pin mod admitted sorted */
         "r_corr_w25_keyctl", /* Re-aim (corr-w25-keyctl): corr pin mod admitted sorted */
         "r_corr_w25_landlock", /* Re-aim (corr-w25-landlock): corr pin mod admitted sorted */
         "r_corr_w25_madvise", /* Re-aim (corr-w25-madvise): corr pin mod admitted sorted */
@@ -12213,6 +12214,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_fork_exec", /* Re-aim (rev-w25-fork-exec): review pin mod admitted sorted */
         "r_rev_w25_fsync_dir", /* Re-aim (rev-w25-fsync-dir): review pin mod admitted sorted */
         "r_rev_w25_futex", /* Re-aim (rev-w25-futex): review pin mod admitted sorted */
+        "r_rev_w25_futex_waitv", /* Re-aim (rev-w25-futex-waitv): review pin mod admitted sorted */
         "r_rev_w25_getrandom", /* Re-aim (rev-w25-getrandom): review pin mod admitted sorted */
         "r_rev_w25_guest_shell", /* Re-aim (rev-w25-guest-shell): review pin mod admitted sorted */
         "r_rev_w25_handle_at", /* Re-aim (rev-w25-handle-at): review pin mod admitted sorted */
@@ -13619,6 +13621,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-futex-rev |", /* Re-aim (rev-w25-futex): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-futex |", /* Re-aim (corr-w25-futex): corr ledger row admitted pair-adjacent to the review row */
         "| w25-futex-waitv |", /* Re-aim (w25-futex-waitv): this lane's ledger row admitted sorted */
+        "| w25-futex-waitv-rev |", /* Re-aim (rev-w25-futex-waitv): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-getrandom |", /* Re-aim (w25-getrandom): this lane's ledger row admitted sorted */
         "| w25-getrandom-rev |", /* Re-aim (rev-w25-getrandom): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-getrandom |", /* Re-aim (corr-w25-getrandom): corr ledger row admitted sorted (pair-adjacent to the review row) */
@@ -13643,6 +13646,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-itimer-rev |", /* Re-aim (rev-w25-itimer): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-kcmp |", /* Re-aim (w25-kcmp): this lane's ledger row admitted sorted */
         "| w25-kcmp-rev |", /* Re-aim (rev-w25-kcmp): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| corr-w25-kcmp |", /* Re-aim (corr-w25-kcmp): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-keyctl |", /* Re-aim (w25-keyctl): this lane's ledger row admitted sorted */
         "| w25-keyctl-rev |", /* Re-aim (rev-w25-keyctl): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-keyctl |", /* Re-aim (corr-w25-keyctl): corr ledger row admitted (pair-adjacent to the review row) */
@@ -27857,7 +27861,6 @@ pub mod r_corr_w25_pkeys;
 pub mod r_w25_kcmp;
 /* Re-aim (rev-w25-kcmp): this lane's END decl */
 pub mod r_rev_w25_kcmp;
-
 // Re-aim (w25-futex-waitv): the first dedicated
 // futex_waitv(2) surface (nr 449) -- the waitv vector door
 // the w25-futex family never covered. The persona
@@ -27873,6 +27876,27 @@ pub mod r_rev_w25_kcmp;
 pub mod r_w25_futex_waitv;
 /* Re-aim (w25-memfd-secret): this lane's END decl */
 pub mod r_w25_memfd_secret;
+/* Re-aim (corr-w25-kcmp): this lane's END decl -- the
+corrective leg closing rev-w25-kcmp's five findings;
+pair-adjacent to the rev decl. */
+pub mod r_corr_w25_kcmp;
+// `r_rev_w25_futex_waitv` -- lane rev-w25-futex-waitv: the
+// hostile review of the w25-futex-waitv merge (merge
+// 3eb23469d). VERDICT REVISE 1C/1M/1m/1nn -- merged-tip
+// union ELF re-measures 192 PT_LOAD (162+18+12) = demand
+// 211 (armed band 3888..4096 breached, clause recorded the
+// lane-tip sha); host dry-run artifacts provenance-impossible
+// (merged w25_mark is COM1-raw/ioperm only; committed
+// strace/out show fd-1 marks); strace envelope narration
+// falsified; `all` presence-conditional unrecorded.
+// Pins kernel/tests/r01a-host/src/r_rev_w25_futex_waitv.rs;
+// doc docs/tracku/reviews/w25-futex-waitv.md; sidecar
+// kernel/logs/{rev-w25-futex-waitv,solo-integration/
+// rev-w25-futex-waitv.cmd.txt}. TRACK-U +1 END row.
+// Decl at END -- every prior END-reaching reader carries
+// the successor_admits hatch.
+/* Re-aim (rev-w25-futex-waitv): this lane's END decl */
+pub mod r_rev_w25_futex_waitv;
 
 // Re-aim (rev-w25-memfd-secret): the hostile independent
 // review of the w25-memfd-secret merge 173f3b50e --

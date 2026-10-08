@@ -1,0 +1,55 @@
+rev-w25-futex-waitv: host re-probe of the merged persona
+=========================================================
+Box kernel: 6.8.0-1061-aws (the SAME kernel the lane host-probed
+on -- verdicts directly comparable).
+
+Persona rebuilt from the merged tree's committed source:
+  gcc -static -nostdlib -ffreestanding -fno-stack-protector \
+      -fno-pie -no-pie -Os -Wall -Wextra \
+      -o init tools/linux-guest/src/w25-futex-waitv-init.c
+  -> init ELF 20224 bytes, links clean (warnings only, all in
+     unused helpers of the shared w25-*-uart.h chain).
+
+Plain-envelope re-run (the envelope the committed strace
+actually records):
+  timeout 13 strace -f -o host-reprobe.strace ./init > host-reprobe.out
+  rc=124 (SIGTERM at the tail pause() -- the persona runs to
+  completion in ~4s then parks, exactly as designed)
+
+RESULT -- F-W25FV-REV-2 confirmed:
+  host-reprobe.out          : 0 lines   (ZERO marks on fd 1)
+  host-reprobe.strace       : 199 lines
+    futex_waitv(            : 43 invocations  (the door runs)
+    ioperm(0x3f8 ...)       : 45 calls, ALL = -1 EPERM
+    write(1, ...)           : 0 calls
+    open("/dev/ttyS0",...)  : -1 EACCES (as committed strace)
+
+  The merged emit path is w25_mark -> w25_com1_raw ->
+  ioperm(0x3f8) ONLY (w25-proc-uart.h:253-271, "COM1-raw ONLY:
+  mirroring to /dev/console doubles the byte stream"). On host
+  ioperm is EPERM -> com1_raw returns early -> every mark is
+  silently dropped. The syscall doors all execute (43 waitv
+  calls, forks, pipes, signals) -- only the *marks* die.
+
+  The committed kernel/logs/w25-futex-waitv/dry-run.strace
+  shows 45 `write(1, "veridian-ldd guest: w25fv ...")` calls
+  and dry-run.out 46 mark lines: emit behavior the committed
+  source cannot produce. The committed dry artifacts were
+  captured from a foreign/stale persona build (a `w25_mark`
+  that wrote fd 1 exists nowhere in this history -- both the
+  lane tip 9e97529b3 and first parent c224467a2 carry the
+  same com1-raw w25-proc-uart.h, introduced by
+  w25-process-lifecycle 3632add9d).
+
+  Consequence: with the merged source, the host-side dry-run
+  is UNOBSERVABLE -- zero marks. All kernel verdicts in the
+  committed strace remain genuine syscall observations; the
+  defect is artifact provenance + the host-observability hole.
+
+Pidns variant attempted (`unshare --fork --pid --mount-proc
+-Urn --kill-child ./init`): init runs as pid 1 under sudo or
+mapped-root -- but under mapped-root the /dev/ttyS0 open
+succeeds for root, diverting zero marks to fd 1 either way;
+under sudo the same. The committed dry-run.out's fd-1 marks
+remain impossible from the committed source under any of the
+narrated envelopes.

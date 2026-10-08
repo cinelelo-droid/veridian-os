@@ -1,0 +1,211 @@
+================================================================
+corr-w25-kcmp -- CORRECTIVE sidecar
+================================================================
+LANE:      corr-w25-kcmp (corr/w25-kcmp)
+           -- the corrective lane closing the five
+           findings of the hostile review rev-w25-kcmp
+           (docs/tracku/reviews/w25-kcmp.md, verdict
+           REVISE -- 0C/2M/3m/0nn). The frozen
+           defect_F_w25kp_rev* pins in
+           kernel/tests/r01a-host/src/r_rev_w25_kcmp.rs
+           assert the corrected states; this lane's heals
+           on the falsified surfaces close the findings.
+TIMESTAMP: 2026-10-08 UTC
+RUNNER:    /home/ubuntu/repos/veridian-os-corr-w25-kcmp
+           (worktree on branch corr/w25-kcmp; branched off
+           origin/wave1/integration tip c7bbb9b83 -- the
+           rev-w25-kcmp heal merge itself, so no fuse was
+           needed)
+BASE:      wave1/integration @c7bbb9b83 (paired
+           worktree /tmp/corr-w25kp-base, detached)
+BRANCH:    corr/w25-kcmp (lane corr-w25-kcmp)
+PR:        base wave1/integration, non-draft, title
+           `corr-w25-kcmp: close 5 rev findings`
+VERDICT:   all five findings closed on the falsified
+           narrative/record surfaces -- every
+           defect_F_w25kp_rev* pin flips green by a real
+           fix (zero defect_* assertion edits; the rev pin
+           file is byte-identical to base).
+
+           Closure:
+           (1) F-W25KP-REV-1 (M): docs/tracku/W25_KCMP.md
+               + the TRACK-U `| w25-kcmp |` row claimed
+               `[AtomicU64; 36]`; the merged code is
+               `[AtomicU16; 36]` (vmm_smoke/src/linux_leg.rs
+               W25KP_CTRS). CLOSED: both surfaces now read
+               `[AtomicU16; 36]`; the doc's byte-budget
+               sentence re-derived honestly -- 36 x u16 =
+               72B is exactly why the 127B W25KP_STAGES
+               blob + counters + pad fit LOAD3's 216B
+               post-diet headroom (U64 counters alone would
+               cost 288B and not fit).
+           (2) F-W25KP-REV-2 (m): `slf` was narrated as a
+               sweep of all eight KCMP types; the persona
+               runs `for (i = 0; i < 7; i++)` (init.c:355) --
+               seven types, wire `t=0000000`; the
+               EPOLL_TFD/NULL -EFAULT case is `epz`
+               (init.c:726-730). CLOSED on the lane doc
+               (slf bullet), the impl sidecar (battery
+               wording), and the TRACK-U impl row.
+           (3) F-W25KP-REV-3 (m): host-probe.log's strace
+               ledger decomposed `kc=37` as "slf battery 8
+               + ... ded 2 + ... EPOLL_TFD 8". Re-derived
+               from the regenerated raw strace: 37 kcmp(
+               lines, 9 KCMP_EPOLL_TFD lines, ded = 1
+               (the single kcmp(1, 999, KCMP_FILE, ...)
+               dead-pid call). CLOSED: the ledger now reads
+               dck 1 + slf 7 + fork family 6 + clone
+               family 6 + fdl 3 + ded 1 + bty 2 + bix 2 +
+               EPOLL_TFD 9 = 37.
+           (4) F-W25KP-REV-4 (M): the committed
+               dry-run.strace was post-filtered -- every
+               persona open/write line stripped, while its
+               own dup2(7,20) presupposed the stripped
+               open("/dev/null")=7; host-probe.log then
+               narrated the absent lines and fabricated
+               the op=2 attribution. CLOSED by the
+               sanctioned regenerate-the-strace branch:
+               dry-run.strace + dry-run.out re-captured
+               2026-10-08 UNFILTERED on the same
+               6.8.0-1061-aws kernel under the documented
+               dry patch (w25_com1_raw -> dup2(1,300) +
+               w25_write(300,...)) and the documented
+               strace envelope (`strace -f -e trace=kcmp,
+               epoll_create1,epoll_ctl,openat,open,clone,
+               fork,dup2,pipe,wait4,write,exit_group` under
+               `unshare --fork --pid --mount-proc`). The
+               new strace carries all three
+               open("/dev/null") calls (frk d0 =7, fdl pf
+               =8, child served =4), open("/dev/ttyS0")=3,
+               the printk-mute write(3,"0"), dup2(1,300),
+               all 35 write(300,...) mark emits, the pipe
+               protocol bytes, and exit_group(0).
+               host-probe.log gains the re-capture note +
+               the true op=2 attribution: w25kp_open
+               tallies at init.c:384 (frk d0) + init.c:509
+               (fdl pf); the child's served open is raw
+               w25_open at init.c:399 -- correctly
+               untallied.
+           (5) F-W25KP-REV-5 (m): the TRACK-U impl row
+               called `epc` a "cross-pid epoll_ctl
+               cooperation proof". Truth: `w25kp_ectl`
+               fires only at `eph` (init.c:637 -- ep=2 is
+               entirely eph's epoll_create1+epoll_ctl
+               pair); `epc` (init.c:683) runs the pure
+               `w25kp_kc(sp, self, W25KP_KCMP_EPOLL_TFD,
+               tp[0], &sl)` compare over the
+               CLONE_FILES-shared fd table -- no epoll
+               call runs at epc. CLOSED on the impl row,
+               the lane doc epc bullet, and the impl pin's
+               `//!` header (comment-only heal -- zero
+               test/assertion bytes).
+
+FINDINGS CLOSED: 5 / 5 on the falsified surfaces
+  F-W25KP-REV-1 -- defect pin green at head
+  F-W25KP-REV-2 -- defect pin green at head
+  F-W25KP-REV-3 -- defect pin green at head
+  F-W25KP-REV-4 -- defect pin green at head
+  F-W25KP-REV-5 -- defect pin green at head
+
+SCOPE: falsified narrative/record surfaces only. Zero
+  kernel/src / shared / libveridian / pm / vmm_smoke /
+  init/src bytes. Zero tools bytes (init.c read-only for
+  re-derivation). The impl pin's delta is `//!` doc lines
+  only. The review doc is append-only (`## Corrective
+  addendum (corr-w25-kcmp)` at END). The review pin file
+  is byte-identical to base (corr_defect_pins_verbatim).
+  TRACKER confined to the `| w25-kcmp |` impl row + the
+  `| corr-w25-kcmp |` END row.
+
+EXPECTED-RED (which defect pins were red at base --
+  the pre-heal state the review froze):
+  defect_F_w25kp_rev1_ctrs_atomic_width        RED at base
+    doc :170 + TRACK-U impl row carried the U64 literal.
+  defect_F_w25kp_rev2_slf_eight_types          RED at base
+    doc slf bullet claimed the all-eight-types sweep.
+  defect_F_w25kp_rev3_strace_family_decomposition RED at base
+    probe log decomposed kc=37 as ded 2 + EPOLL_TFD 8.
+  defect_F_w25kp_rev4_strace_filtered_and_narrated RED at base
+    committed strace was post-filtered; probe narrated
+    absent lines + fabricated the op=2 attribution.
+  defect_F_w25kp_rev5_epc_epoll_ctl_misnarration RED at base
+    impl row called epc an epoll_ctl cooperation proof.
+  All five flip GREEN at head by the healed record
+  surfaces -- zero assertion edits.
+
+================================================================
+GATES
+================================================================
+  module:  cd /tmp && RUST_MIN_STACK=16777216 \
+           R01A_HOST_REPO_ROOT=<wt> \
+           CARGO_TARGET_DIR=<isolated> cargo test \
+           --manifest-path <wt>/kernel/tests/r01a-host/
+           Cargo.toml --lib kcmp
+           -> scoped kcmp module: impl 8 + rev 14 + corr 9
+           all green at head (see tails below + under
+           kernel/logs/corr-w25-kcmp/).
+  paired:  base detached c7bbb9b83 vs head (lane tip),
+           sequential legs (never concurrent -- shared
+           scratch dir + lld flake), FAILED comm +
+           classification (PAIRED ATTRIBUTION below).
+  abi:     bash tools/check-abi-freeze.sh (tail below).
+  fmt:     rustfmt --edition 2021 on this lane's own pin
+           file only (whole-workspace cargo fmt is out of
+           lane scope).
+  ascii:   US-ASCII verified on every lane-authored file
+           and every authored diff line.
+
+GATE TAILS (verbatim)
+---------------------
+paired suite (kernel/logs/corr-w25-kcmp/):
+  base: test result: FAILED. 12237 passed; 1011 failed;
+        19 ignored; 0 measured; 0 filtered out; finished
+        in 230.87s
+  head: test result: FAILED. 12233 passed; 1024 failed;
+        19 ignored; 0 measured; 0 filtered out; finished
+        in 223.65s
+  comm -23 (base-only, flipped green at head -- the five
+        defect closures):
+        defect_F_w25kp_rev1_ctrs_atomic_width
+        defect_F_w25kp_rev2_slf_eight_types
+        defect_F_w25kp_rev3_strace_family_decomposition
+        defect_F_w25kp_rev4_strace_filtered_and_narrated
+        defect_F_w25kp_rev5_epc_epoll_ctl_misnarration
+  comm -13 (head-only, 18): this lane's 3 scope/
+        bookkeeping pins pending the LANE_HEAD const +
+        15 foreign successor-scope reds (integrator-owned
+        re-aim class -- the lib.rs admits / new pin /
+        impl-pin comment / new ledger row trip frozen
+        "only my declared files changed" scans; same
+        class as corr-w25-bpf's 35). Full list in
+        kernel/logs/corr-w25-kcmp/suite-failed-diff.txt.
+
+scoped kcmp module at head (post-LANE_HEAD):
+  --lib kcmp -> impl r_w25_kcmp 8 + rev r_rev_w25_kcmp 14
+  + corr r_corr_w25_kcmp 9 -- all green incl. the five
+  defect pins.
+
+abi-freeze:
+  PASS: all 74 manifest-touching transition(s) since
+  latest gated manifest commit 3bb2feb4a4e3 are
+  amendment-covered
+  PASS: frozen surface identical to committed manifest
+  (regen provenance verified)
+
+fmt:  rustfmt --edition 2021 applied to
+      kernel/tests/r01a-host/src/r_corr_w25_kcmp.rs (the
+      lane's own pin file only).
+
+ascii: every lane-authored file is US-ASCII; every
+       authored diff line on shared files is US-ASCII
+       (grep-verified).
+
+================================================================
+PAIRED ATTRIBUTION
+================================================================
+base-only = the five defect_F_w25kp_rev* pins, green at
+head by the healed record surfaces (the closures they
+assert). head-only = this lane's own scope/bookkeeping
+pins pending LANE_HEAD (resolve green once the frozen
+window sha lands) + the successor-scope class owned by
+the integrator. No other attribution.

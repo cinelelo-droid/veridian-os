@@ -1,0 +1,199 @@
+11491 execve("./init", ["./init"], 0x7ffd914a04e8 /* 31 vars */) = 0
+11491 mount("devtmpfs", "/dev", "devtmpfs", 0, NULL) = -1 EPERM (Operation not permitted)
+11491 mount("proc", "/proc", "proc", 0, NULL) = -1 EPERM (Operation not permitted)
+11491 open("/proc/sys/kernel/printk", O_WRONLY) = -1 EACCES (Permission denied)
+11491 open("/dev/ttyS0", O_RDWR|O_NOCTTY|O_NONBLOCK) = -1 EACCES (Permission denied)
+11491 ioctl(0, TCGETS, 0x7ffd4f66e188)  = -1 ENOTTY (Inappropriate ioctl for device)
+11491 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+11491 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+11491 gettid()                          = 11491
+11491 getpid()                          = 11491
+11491 getpid()                          = 11491
+11491 getppid()                         = 11488
+11491 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+11491 futex_waitv([{val=0x1, uaddr=0x407b40, flags=FUTEX_32}], 1, 0, NULL, CLOCK_MONOTONIC) = -1 EAGAIN (Resource temporarily unavailable)
+11491 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+11491 futex_waitv([{val=0x1, uaddr=0x407b30, flags=FUTEX_32}], 1, 0, NULL, CLOCK_MONOTONIC) = -1 EAGAIN (Resource temporarily unavailable)
+11491 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+11491 futex_waitv([{val=0x1, uaddr=0x407b30, flags=FUTEX_32}], 1, 0, NULL, CLOCK_MONOTONIC) = -1 EAGAIN (Resource temporarily unavailable)
+11491 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+11491 futex_waitv(NULL, 1, 0, NULL, CLOCK_MONOTONIC) = -1 EINVAL (Invalid argument)
+11491 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+11491 futex_waitv([], 0, 0, NULL, CLOCK_MONOTONIC) = -1 EINVAL (Invalid argument)
+11491 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+11491 futex_waitv([{val=0x1, uaddr=0x407b30, flags=FUTEX_32}, {val=0, uaddr=NULL, flags=0}, {val=0x1, uaddr=0x407b40, flags=FUTEX_32}, {val=0, uaddr=NULL, flags=0}, {val=0, uaddr=NULL, flags=0}, {val=0, uaddr=NULL, flags=0}, {val=0, uaddr=NULL, flags=0}, {val=0, uaddr=NULL, flags=0}, {val=0, uaddr=NULL, flags=0}, {val=0, uaddr=NULL, flags=0}, {val=0, uaddr=NULL, flags=0}, {val=0, uaddr=NULL, flags=0}, {val=0, uaddr=NULL, flags=0}, {val=0, uaddr=NULL, flags=0}, {val=0, uaddr=NULL, flags=0}, {val=0, uaddr=NULL, flags=0}, {val=0, uaddr=NULL, flags=0}, {val=0, uaddr=NULL, flags=0}, {val=0, uaddr=NULL, flags=0}, {val=0, uaddr=NULL, flags=0}, {val=0, uaddr=NULL, flags=0}, {val=0, uaddr=NULL, flags=0}, {val=0, uaddr=NULL, flags=0}, {val=0, uaddr=NULL, flags=0}, {val=0, uaddr=NULL, flags=0}, {val=0, uaddr=NULL, flags=0}, {val=0, uaddr=NULL, flags=0}, {val=0, uaddr=NULL, flags=0}, {val=0, uaddr=NULL, flags=0}, {val=0, uaddr=NULL, flags=0}, {val=0, uaddr=NULL, flags=0}, {val=0, uaddr=NULL, flags=0}, ...], 129, 0, NULL, CLOCK_MONOTONIC) = -1 EINVAL (Invalid argument)
+11491 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+11491 futex_waitv([{val=0x9, uaddr=0x407b10, flags=FUTEX_32}, {val=0x9, uaddr=0x407b10, flags=FUTEX_32}, {val=0x9, uaddr=0x407b10, flags=FUTEX_32}, {val=0x9, uaddr=0x407b10, flags=FUTEX_32}, {val=0x9, uaddr=0x407b10, flags=FUTEX_32}, {val=0x9, uaddr=0x407b10, flags=FUTEX_32}, {val=0x9, uaddr=0x407b10, flags=FUTEX_32}, {val=0x9, uaddr=0x407b10, flags=FUTEX_32}, {val=0x9, uaddr=0x407b10, flags=FUTEX_32}, {val=0x9, uaddr=0x407b10, flags=FUTEX_32}, {val=0x9, uaddr=0x407b10, flags=FUTEX_32}, {val=0x9, uaddr=0x407b10, flags=FUTEX_32}, {val=0x9, uaddr=0x407b10, flags=FUTEX_32}, {val=0x9, uaddr=0x407b10, flags=FUTEX_32}, {val=0x9, uaddr=0x407b10, flags=FUTEX_32}, {val=0x9, uaddr=0x407b10, flags=FUTEX_32}, {val=0x9, uaddr=0x407b10, flags=FUTEX_32}, {val=0x9, uaddr=0x407b10, flags=FUTEX_32}, {val=0x9, uaddr=0x407b10, flags=FUTEX_32}, {val=0x9, uaddr=0x407b10, flags=FUTEX_32}, {val=0x9, uaddr=0x407b10, flags=FUTEX_32}, {val=0x9, uaddr=0x407b10, flags=FUTEX_32}, {val=0x9, uaddr=0x407b10, flags=FUTEX_32}, {val=0x9, uaddr=0x407b10, flags=FUTEX_32}, {val=0x9, uaddr=0x407b10, flags=FUTEX_32}, {val=0x9, uaddr=0x407b10, flags=FUTEX_32}, {val=0x9, uaddr=0x407b10, flags=FUTEX_32}, {val=0x9, uaddr=0x407b10, flags=FUTEX_32}, {val=0x9, uaddr=0x407b10, flags=FUTEX_32}, {val=0x9, uaddr=0x407b10, flags=FUTEX_32}, {val=0x9, uaddr=0x407b10, flags=FUTEX_32}, {val=0x9, uaddr=0x407b10, flags=FUTEX_32}, ...], 128, 0, NULL, CLOCK_MONOTONIC) = -1 EAGAIN (Resource temporarily unavailable)
+11491 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+11491 futex_waitv([{val=0x1, uaddr=0x407b30, flags=FUTEX_32}], 1, 0x1, NULL, CLOCK_MONOTONIC) = -1 EINVAL (Invalid argument)
+11491 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+11491 futex_waitv([{val=0x1, uaddr=0x407b30, flags=FUTEX_32}], 1, 0x80000000, NULL, CLOCK_MONOTONIC) = -1 EINVAL (Invalid argument)
+11491 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+11491 clock_gettime(CLOCK_MONOTONIC, {tv_sec=1611, tv_nsec=309339381}) = 0
+11491 futex_waitv([{val=0x1, uaddr=0x407b30, flags=FUTEX_32}], 1, 0, {tv_sec=1613, tv_nsec=309339381}, CLOCK_REALTIME) = -1 EAGAIN (Resource temporarily unavailable)
+11491 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+11491 clock_gettime(CLOCK_MONOTONIC, {tv_sec=1611, tv_nsec=309408903}) = 0
+11491 futex_waitv([{val=0x1, uaddr=0x407b30, flags=FUTEX_32}], 1, 0, {tv_sec=1613, tv_nsec=309408903}, CLOCK_MONOTONIC) = -1 EAGAIN (Resource temporarily unavailable)
+11491 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+11491 clock_gettime(CLOCK_MONOTONIC, {tv_sec=1611, tv_nsec=309474395}) = 0
+11491 futex_waitv([{val=0x1, uaddr=0x407b30, flags=FUTEX_32}], 1, 0, {tv_sec=1613, tv_nsec=309474395}, CLOCK_BOOTTIME) = -1 EINVAL (Invalid argument)
+11491 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+11491 clock_gettime(CLOCK_MONOTONIC, {tv_sec=1611, tv_nsec=309538481}) = 0
+11491 futex_waitv([{val=0x1, uaddr=0x407b30, flags=FUTEX_32}], 1, 0, {tv_sec=1613, tv_nsec=309538481}, 0xffffffff /* CLOCK_??? */) = -1 EINVAL (Invalid argument)
+11491 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+11491 futex_waitv([{val=0x1, uaddr=0x407b30, flags=FUTEX_32}], 1, 0, NULL, CLOCK_BOOTTIME) = -1 EAGAIN (Resource temporarily unavailable)
+11491 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+11491 mmap(NULL, 4096, PROT_NONE, MAP_PRIVATE|MAP_ANONYMOUS, -1, 0) = 0x79e8cef3a000
+11491 futex_waitv(0x79e8cef3a000, 1, 0, NULL, CLOCK_MONOTONIC) = -1 EFAULT (Bad address)
+11491 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+11491 futex_waitv([{val=0, uaddr=0xdeadbeef, flags=FUTEX_32}], 1, 0, NULL, CLOCK_MONOTONIC) = -1 EINVAL (Invalid argument)
+11491 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+11491 futex_waitv([{val=0, uaddr=0x407b41, flags=FUTEX_32}], 1, 0, NULL, CLOCK_MONOTONIC) = -1 EINVAL (Invalid argument)
+11491 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+11491 futex_waitv([{val=0x1, uaddr=0x407b40, flags=0x1 /* FUTEX_??? */}], 1, 0, NULL, CLOCK_MONOTONIC) = -1 EINVAL (Invalid argument)
+11491 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+11491 futex_waitv([{val=0x1, uaddr=0x407b40, flags=FUTEX_32, __reserved=0x1}], 1, 0, NULL, CLOCK_MONOTONIC) = -1 EINVAL (Invalid argument)
+11491 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+11491 futex_waitv([{val=0x1, uaddr=0x407b40, flags=FUTEX_32|FUTEX_PRIVATE_FLAG}], 1, 0, NULL, CLOCK_MONOTONIC) = -1 EAGAIN (Resource temporarily unavailable)
+11491 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+11491 futex_waitv([{val=0, uaddr=0x407b40, flags=FUTEX_32}], 1, 0, {tv_sec=0, tv_nsec=0}, CLOCK_MONOTONIC) = -1 ETIMEDOUT (Connection timed out)
+11491 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+11491 clock_gettime(CLOCK_MONOTONIC, {tv_sec=1611, tv_nsec=310198511}) = 0
+11491 futex_waitv([{val=0, uaddr=0x407b40, flags=FUTEX_32}], 1, 0, {tv_sec=1610, tv_nsec=310198511}, CLOCK_MONOTONIC) = -1 ETIMEDOUT (Connection timed out)
+11491 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+11491 clock_gettime(CLOCK_MONOTONIC, {tv_sec=1611, tv_nsec=310268865}) = 0
+11491 clock_gettime(CLOCK_MONOTONIC, {tv_sec=1611, tv_nsec=310290066}) = 0
+11491 futex_waitv([{val=0, uaddr=0x407b40, flags=FUTEX_32}], 1, 0, {tv_sec=1611, tv_nsec=390268865}, CLOCK_MONOTONIC) = -1 ETIMEDOUT (Connection timed out)
+11491 clock_gettime(CLOCK_MONOTONIC, {tv_sec=1611, tv_nsec=390517397}) = 0
+11491 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+11491 clock_gettime(CLOCK_MONOTONIC, {tv_sec=1611, tv_nsec=390576501}) = 0
+11491 futex_waitv([{val=0, uaddr=0x407b40, flags=FUTEX_32}], 1, 0, {tv_sec=0, tv_nsec=80000000}, CLOCK_MONOTONIC) = -1 ETIMEDOUT (Connection timed out)
+11491 clock_gettime(CLOCK_MONOTONIC, {tv_sec=1611, tv_nsec=390631609}) = 0
+11491 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+11491 futex_waitv([{val=0, uaddr=0x407b40, flags=FUTEX_32}], 1, 0, {tv_sec=-1, tv_nsec=0}, CLOCK_MONOTONIC) = -1 EINVAL (Invalid argument)
+11491 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+11491 futex_waitv([{val=0, uaddr=0x407b40, flags=FUTEX_32}], 1, 0, 0xdeadbeef, CLOCK_MONOTONIC) = -1 EFAULT (Bad address)
+11491 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+11491 mmap(NULL, 65536, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANONYMOUS, -1, 0) = 0x79e8cef2a000
+11491 mmap(NULL, 4096, PROT_READ|PROT_WRITE, MAP_SHARED|MAP_ANONYMOUS, -1, 0) = 0x79e8cef29000
+11491 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+11491 rt_sigaction(SIGUSR1, {sa_handler=0x40106f, sa_mask=[], sa_flags=SA_RESTORER, sa_restorer=0x401060}, NULL, 8) = 0
+11491 clone(child_stack=0x79e8cef39f00, flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, parent_tid=[11492], child_tidptr=0x407af8) = 11492
+11491 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+11491 clock_gettime(CLOCK_MONOTONIC, {tv_sec=1611, tv_nsec=390985619}) = 0
+11492 gettid( <unfinished ...>
+11491 futex_waitv([{val=0, uaddr=0x407b40, flags=FUTEX_32}], 1, 0, {tv_sec=1615, tv_nsec=390985619}, CLOCK_MONOTONIC <unfinished ...>
+11492 <... gettid resumed>)             = 11492
+11492 nanosleep({tv_sec=0, tv_nsec=100000000}, NULL) = 0
+11492 getpid()                          = 11491
+11492 tgkill(11491, 11491, SIGUSR1)     = 0
+11492 nanosleep({tv_sec=0, tv_nsec=1000000},  <unfinished ...>
+11491 <... futex_waitv resumed>)        = ? ERESTARTSYS (To be restarted if SA_RESTART is set)
+11491 --- SIGUSR1 {si_signo=SIGUSR1, si_code=SI_TKILL, si_pid=11491, si_uid=1000} ---
+11491 rt_sigreturn({mask=[]})           = -1 EINTR (Interrupted system call)
+11491 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+11491 clock_gettime(CLOCK_MONOTONIC, {tv_sec=1611, tv_nsec=491854751}) = 0
+11491 futex_waitv([{val=0, uaddr=0x407b40, flags=FUTEX_32}], 1, 0, {tv_sec=1615, tv_nsec=491854751}, CLOCK_MONOTONIC <unfinished ...>
+11492 <... nanosleep resumed>NULL)      = 0
+11492 nanosleep({tv_sec=0, tv_nsec=120000000}, NULL) = 0
+11492 futex(0x407b40, FUTEX_WAKE, 1)    = 1
+11492 nanosleep({tv_sec=0, tv_nsec=1000000},  <unfinished ...>
+11491 <... futex_waitv resumed>)        = 0
+11491 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+11491 clock_gettime(CLOCK_MONOTONIC, {tv_sec=1611, tv_nsec=613162229}) = 0
+11491 futex_waitv([{val=0, uaddr=0x407b30, flags=FUTEX_32}, {val=0, uaddr=0x407b34, flags=FUTEX_32}, {val=0, uaddr=0x407b38, flags=FUTEX_32}, {val=0, uaddr=0x407b3c, flags=FUTEX_32}], 4, 0, {tv_sec=1615, tv_nsec=613162229}, CLOCK_MONOTONIC <unfinished ...>
+11492 <... nanosleep resumed>NULL)      = 0
+11492 nanosleep({tv_sec=0, tv_nsec=120000000}, NULL) = 0
+11492 futex(0x407b38, FUTEX_WAKE, 1)    = 1
+11492 nanosleep({tv_sec=0, tv_nsec=1000000},  <unfinished ...>
+11491 <... futex_waitv resumed>)        = 2
+11491 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+11491 clock_gettime(CLOCK_MONOTONIC, {tv_sec=1611, tv_nsec=734344978}) = 0
+11491 futex_waitv([{val=0, uaddr=0x407b18, flags=FUTEX_32}, {val=0, uaddr=0x407b1c, flags=FUTEX_32}, {val=0, uaddr=0x407b20, flags=FUTEX_32}], 3, 0, {tv_sec=1615, tv_nsec=734344978}, CLOCK_MONOTONIC <unfinished ...>
+11492 <... nanosleep resumed>NULL)      = 0
+11492 nanosleep({tv_sec=0, tv_nsec=120000000}, NULL) = 0
+11492 futex(0x407b18, FUTEX_WAKE, 1)    = 1
+11492 exit(0)                           = ?
+11492 +++ exited with 0 +++
+11491 <... futex_waitv resumed>)        = 0
+11491 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+11491 futex_waitv([{val=0, uaddr=0x407b00, flags=FUTEX_32}, {val=0, uaddr=0x407b04, flags=FUTEX_32}, {val=0, uaddr=0x407b08, flags=FUTEX_32}], 3, 0, NULL, CLOCK_MONOTONIC) = -1 EAGAIN (Resource temporarily unavailable)
+11491 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+11491 futex_waitv([{val=0x5, uaddr=0x407b10, flags=FUTEX_32}, {val=0x5, uaddr=0x407b10, flags=FUTEX_32}], 2, 0, NULL, CLOCK_MONOTONIC) = -1 EAGAIN (Resource temporarily unavailable)
+11491 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+11491 pipe([3, 4])                      = 0
+11491 fork()                            = 11498
+11491 close(4)                          = 0
+11491 nanosleep({tv_sec=0, tv_nsec=150000000},  <unfinished ...>
+11498 clock_gettime(CLOCK_MONOTONIC, {tv_sec=1611, tv_nsec=856214087}) = 0
+11498 futex_waitv([{val=0, uaddr=0x79e8cef29000, flags=FUTEX_32}], 1, 0, {tv_sec=1613, tv_nsec=856214087}, CLOCK_MONOTONIC <unfinished ...>
+11491 <... nanosleep resumed>NULL)      = 0
+11491 futex(0x79e8cef29000, FUTEX_WAKE, 1) = 1
+11491 read(3,  <unfinished ...>
+11498 <... futex_waitv resumed>)        = 0
+11498 write(4, "\0\0\0\0\0\0\0\0\1\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\1\0\0\0\0\0\0\0", 32) = 32
+11491 <... read resumed>"\0\0\0\0\0\0\0\0\1\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\1\0\0\0\0\0\0\0", 32) = 32
+11498 exit_group(0 <unfinished ...>
+11491 close(3 <unfinished ...>
+11498 <... exit_group resumed>)         = ?
+11491 <... close resumed>)              = 0
+11491 wait4(11498,  <unfinished ...>
+11498 +++ exited with 0 +++
+11491 <... wait4 resumed>[{WIFEXITED(s) && WEXITSTATUS(s) == 0}], 0, NULL) = 11498
+11491 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=11498, si_uid=1000, si_status=0, si_utime=0, si_stime=0} ---
+11491 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+11491 pipe([3, 4])                      = 0
+11491 fork()                            = 11499
+11491 close(4)                          = 0
+11491 clock_gettime(CLOCK_MONOTONIC,  <unfinished ...>
+11499 nanosleep({tv_sec=0, tv_nsec=150000000},  <unfinished ...>
+11491 <... clock_gettime resumed>{tv_sec=1612, tv_nsec=7232483}) = 0
+11491 futex_waitv([{val=0, uaddr=0x406000, flags=FUTEX_32}], 1, 0, {tv_sec=1612, tv_nsec=807232483}, CLOCK_MONOTONIC <unfinished ...>
+11499 <... nanosleep resumed>NULL)      = 0
+11499 futex(0x406000, FUTEX_WAKE, 1)    = 0
+11499 nanosleep({tv_sec=0, tv_nsec=150000000}, NULL) = 0
+11499 futex(0x406000, FUTEX_WAKE, 1)    = 0
+11499 write(4, "\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\2\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 32) = 32
+11499 exit_group(0)                     = ?
+11499 +++ exited with 0 +++
+11491 <... futex_waitv resumed>)        = ? ERESTARTSYS (To be restarted if SA_RESTART is set)
+11491 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=11499, si_uid=1000, si_status=0, si_utime=0, si_stime=0} ---
+11491 futex_waitv([{val=0, uaddr=0x406000, flags=FUTEX_32}], 1, 0, {tv_sec=1612, tv_nsec=807232483}, CLOCK_MONOTONIC) = -1 ETIMEDOUT (Connection timed out)
+11491 clock_gettime(CLOCK_MONOTONIC, {tv_sec=1612, tv_nsec=807469388}) = 0
+11491 futex_waitv([{val=0, uaddr=0x406000, flags=FUTEX_32}], 1, 0, {tv_sec=1613, tv_nsec=607469388}, CLOCK_MONOTONIC) = -1 ETIMEDOUT (Connection timed out)
+11491 read(3, "\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\2\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 32) = 32
+11491 close(3)                          = 0
+11491 wait4(11499, [{WIFEXITED(s) && WEXITSTATUS(s) == 0}], 0, NULL) = 11499
+11491 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+11491 pipe([3, 4])                      = 0
+11491 futex(0x79e8cef29000, FUTEX_WAKE, 1) = 0
+11491 fork()                            = 11500
+11491 close(4 <unfinished ...>
+11500 clock_gettime(CLOCK_MONOTONIC,  <unfinished ...>
+11491 <... close resumed>)              = 0
+11491 read(3,  <unfinished ...>
+11500 <... clock_gettime resumed>{tv_sec=1613, tv_nsec=608601980}) = 0
+11500 futex_waitv([{val=0, uaddr=0x79e8cef29000, flags=FUTEX_32}], 1, 0, {tv_sec=1613, tv_nsec=728601980}, CLOCK_MONOTONIC) = -1 ETIMEDOUT (Connection timed out)
+11500 write(4, "\222\377\377\377\377\377\377\377\1\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\1\0\0\0\0\0\0\0", 32 <unfinished ...>
+11491 <... read resumed>"\222\377\377\377\377\377\377\377\1\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\1\0\0\0\0\0\0\0", 32) = 32
+11500 <... write resumed>)              = 32
+11491 close(3 <unfinished ...>
+11500 exit_group(0 <unfinished ...>
+11491 <... close resumed>)              = 0
+11500 <... exit_group resumed>)         = ?
+11491 wait4(11500,  <unfinished ...>
+11500 +++ exited with 0 +++
+11491 <... wait4 resumed>[{WIFEXITED(s) && WEXITSTATUS(s) == 0}], 0, NULL) = 11500
+11491 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=11500, si_uid=1000, si_status=0, si_utime=0, si_stime=0} ---
+11491 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+11491 munmap(0x79e8cef2a000, 65536)     = 0
+11491 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+11491 munmap(0x79e8cef29000, 4096)      = 0
+11491 munmap(0x79e8cef3a000, 4096)      = 0
+11491 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+11491 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+11491 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+11491 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+11491 pause()                           = ? ERESTARTNOHAND (To be restarted if no handler)
+11491 --- SIGTERM {si_signo=SIGTERM, si_code=SI_USER, si_pid=11487, si_uid=1000} ---
+11491 +++ killed by SIGTERM +++

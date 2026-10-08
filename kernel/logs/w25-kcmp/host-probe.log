@@ -158,10 +158,10 @@ veridian-ldd guest: w25kp ini pid=1 ppid=0 ok=1
 veridian-ldd guest: w25kp dck rc=0 ok=1
 veridian-ldd guest: w25kp slf t=0000000 ok=1
 veridian-ldd guest: w25kp frk cp=2 ok=1
-veridian-ldd guest: w25kp fvm rc=1 ok=1
+veridian-ldd guest: w25kp fvm rc=2 ok=1
 veridian-ldd guest: w25kp fif rc=2 ok=1
-veridian-ldd guest: w25kp ffs rc=2 ok=1
-veridian-ldd guest: w25kp fsh rc=1 ok=1
+veridian-ldd guest: w25kp ffs rc=1 ok=1
+veridian-ldd guest: w25kp fsh rc=2 ok=1
 veridian-ldd guest: w25kp fio rc=0 ok=1
 veridian-ldd guest: w25kp fsv rc=0 ok=1
 veridian-ldd guest: w25kp cln sp=3 ok=1
@@ -171,7 +171,7 @@ veridian-ldd guest: w25kp cfs rc=0 ok=1
 veridian-ldd guest: w25kp csh rc=0 ok=1
 veridian-ldd guest: w25kp cio rc=0 ok=1
 veridian-ldd guest: w25kp csv rc=0 ok=1
-veridian-ldd guest: w25kp fdl i=0 o=2 d=0 ok=1
+veridian-ldd guest: w25kp fdl i=0 o=1 d=0 ok=1
 veridian-ldd guest: w25kp ded rc=-3 ok=1
 veridian-ldd guest: w25kp bty t8=-22 t42=-22 ok=1
 veridian-ldd guest: w25kp bix i1=-9 i2=-9 ok=1
@@ -191,18 +191,34 @@ All 32 marks ok=1 under the live family on
 6.8.0-1061-aws.
 
 Strace ledger (door-for-door vs the cnt mark):
-- kcmp(2) calls: 37 lines in strace == cnt kc=37 (slf
-  battery 8 + fork family 6 + fdl 3 + clone family 6 + ded
-  2 + bty 2 + bix 2 + EPOLL_TFD 8 = 37).
-- epoll doors: epoll_create1 x1 + epoll_ctl x1 == cnt ep=2.
+- kcmp(2) calls: 37 lines in strace == cnt kc=37 (dck 1 +
+  slf 7 + fork family 6 + clone family 6 + fdl 3 + ded 1 +
+  bty 2 + bix 2 + EPOLL_TFD 9 = 37).
+- epoll doors: epoll_create1 x1 + epoll_ctl x1 == cnt ep=2
+  (both fire at eph, init.c:629/:637).
 - open("/dev/null"): op=2 counts the persona's own tallying
-  door calls (the fdl child's served open + the epe
-  non-epoll door); the strace's /dev/null lines include the
-  persona's open plus namespace startup noise -- the cnt
-  ledger is the persona's own tally, recorded verbatim.
+  door calls -- w25kp_open at init.c:384 (the frk d0
+  /dev/null pre-open, strace =7) and init.c:509 (the fdl pf
+  /dev/null, strace =8). The fdl child's served open is a
+  raw w25_open at init.c:399, correctly untallied (the
+  strace records it as the child's open("/dev/null")=4).
+  The strace carries all three opens; the cnt ledger is
+  the persona's own tally, recorded verbatim.
 - clone/fork doors: ch=2 children (fork for the pipe
   rendezvous, raw clone CLONE_VM|FILES|FS|SIGHAND|IO|
   SYSVSEM for the sibling) == cnt ch=2.
+
+Re-capture note (corr-w25-kcmp): dry-run.out +
+dry-run.strace were re-captured 2026-10-08 under the
+documented envelope on the same 6.8.0-1061-aws kernel --
+the strace is now the raw envelope output (persona
+open/write lines present: the printk mute write(3,"0"),
+open("/dev/ttyS0"), the three open("/dev/null") calls,
+dup2(1,300) then all 35 write(300,...) mark emits, and
+the pipe protocol bytes 'R'/'K'/'O'/'X'/fd-write). The
+ordering rcs rotate 1<->2 per boot exactly as the
+ordering-verdicts note above describes; every stage mark,
+the cnt ledger, and all refusal verdicts reproduce.
 
 Union ELF measure (radix-12 fence)
 ----------------------------------

@@ -1,0 +1,87 @@
+rev-w25-futex-waitv -- hostile review gate transcript
+======================================================
+Branch: rev/w25-futex-waitv off wave1/integration merge tip
+3eb23469d (parents c224467a2 + 9e97529b3). All commands run
+on this box (6.8.0-1061-aws), all tails verbatim.
+
+[1] FEATURED union ELF re-measure (three trees; from repo root):
+    RUSTFLAGS="-C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker" \
+      cargo build -p vmm_smoke --target x86_64-unknown-none --release --features w22-virtio-console
+    merge tip  3eb23469d: sha256 98246861aa3968470f48355d2d4a6e8d359af3131de89b26f74dc6c71d45fa71
+               LOADs filesz 0xa2000 / 0x11008 / 0xb010 -> 162+18+12 = 192 PT_LOAD, demand 211
+    1st parent c224467a2: sha256 65bf9c7852aa846c2e7e970c7eac6c217bdd8ec1c41f979185cb84e13b894bd5
+               LOADs 0xa1000 / 0x10fe0 / 0xadf0 -> 161+17+11 = 189, demand 208
+    lane tip   9e97529b3: sha256 5cdeed63eed1948bab2f764fab33fd3ffc4bdb34ab3cddf03445f0125308e48d
+               LOADs 0xa1000 / 0x10fe0 / 0xaf48 -> 189, demand 208
+    => clause "graft sha256 5cdeed63.." IS the lane-tip sha;
+       merged tree is 192/211 -> F-W25FV-REV-1 (C). Full table:
+       kernel/logs/rev-w25-futex-waitv/elf-remeasure.txt
+
+[2] Carrier wire recount (committed log):
+    sha256sum carrier-release.host-smp1-m768.log
+      = 2cfe3dbef81ef987bccecb116023ac8d14c0a0a1bbc1b1ee99b9fcfd7348b363
+      == .cmd.txt iter1_log_sha256; iter1_terminal_marker=observed;
+      marker_misses=0; exit_status=0
+    42 w25fv marks, each singleton ok=1, blob order;
+    cnt ledger wv=36 wk=7 tm=18 ch=4 sg=1; `all` carries ini
+    (guest pid=1); `w25fv done:` strictly after `w25pk done:`.
+    wake-op-fail.log shows the disclosed first-run failure
+    `w25fv swk rc=-110 wkr=-11 ok=0`.
+
+[3] Committed strace recount (kernel/logs/w25-futex-waitv/dry-run.strace):
+    futex_waitv(   : 37   (36 logical + 1 ERESTARTSYS re-entry)
+    resumed rows   : 6    (same calls, not new doors)
+    FUTEX_WAKE     : 7
+    clock_gettime  : 18
+    clone/fork     : 4
+    tgkill         : 1
+    == cnt ledger 36/7/18/4/1 door-for-door. Envelope: plain
+    non-namespaced run (host pids 36046-36051, si_uid=1000,
+    mount/printk/ttyS0 refused; `all` omits `ini`, pid!=1) --
+    NOT the doc's "unshare-envelope dry twin" -> F-W25FV-REV-3.
+
+[4] Host re-probe of the MERGED persona (this box, same kernel):
+    gcc -static -nostdlib -ffreestanding -fno-stack-protector \
+        -fno-pie -no-pie -Os -Wall -Wextra -o init \
+        tools/linux-guest/src/w25-futex-waitv-init.c  (20224 B)
+    timeout 13 strace -f -o host-reprobe.strace ./init
+    -> host-reprobe.out 0 lines; 43 futex_waitv, 45x ioperm
+    -EPERM, 0 write(1, -- merged w25_mark is COM1-raw only;
+    host run emits zero marks -> committed dry-run.out/.strace
+    cannot be captures of the committed source ->
+    F-W25FV-REV-2 (M). See kernel/logs/rev-w25-futex-waitv/
+    host-reprobe.{out,strace,txt}.
+
+[5] bzImage kallsyms: gzip stream @16057 -> 33,856,000 B;
+    __x64_sys_futex_waitv x1 -> KERNEL CONFIG DELTA = NONE.
+    Firstness: `git grep futex_waitv c224467a2` = zero hits.
+
+[6] Own gates:
+    rustfmt +nightly-2026-09-02 --edition 2021
+      kernel/tests/r01a-host/src/r_rev_w25_futex_waitv.rs  (no diff)
+    US-ASCII gate: pin file + review doc clean.
+    Pin module run (this tree):
+      cargo test --lib r_rev_w25_futex_waitv ->
+      10 green / 4 EXPECTED-RED (defect_F_w25fv_rev{1..4}) --
+      defect pins assert the FIXED state and fail until the
+      corr lane lands.
+    Paired suite: base = c224467a2 detached worktree, head =
+    this branch; failed lists + comm -13/-23 in
+    kernel/logs/rev-w25-futex-waitv/failed-{base,head}.txt +
+    {headonly,baseonly}-comm.txt. Sibling-pin drift is ambient
+    expected-red (classified, not chased).
+
+[7] Paired suite result (verbatim):
+    base c224467a2 : 12234 passed / 1014 failed
+    head (branch)  : 11751 passed / 1519 failed
+    comm -13 head-only = 508: 504 ambient END-row pin churn
+    (this lane's TRACK-U END row + lib.rs ROWS insert redden
+    every older "row-at-END"/lane_bookkeeping pin -- the
+    standard per-lane cascade, classified not chased) + my 4
+    defect pins + 2 stale-binary artifacts (suite binary
+    predated the last two pin needles; the filtered rerun
+    confirms 10 green + 4 expected-red exactly).
+    comm -23 base-only = 3: r_rev_w20_pdptr_shadow /
+    r_rev_w21_cf9_reset / r_rev_w21_console_open
+    zero_unowned_production_bytes -- healed by the merge
+    itself (ambient).

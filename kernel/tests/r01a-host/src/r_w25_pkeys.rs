@@ -159,8 +159,8 @@ mod tests {
         // emits strictly after w25mp's own `ch=` census tail.
         for needle in [
             "w25pk done:",
-            "W25PK_CTRS[i].fetch_add",
-            "W25PK_CTRS[i].load",
+            "w25_scan_str(rest.as_bytes(), W25PK_STAGES, &W25PK_CTRS)",
+            "w25_echo_str(W25PK_STAGES, &W25PK_CTRS)",
             "W25PK_CTRS[33]",
             "W25PK_CTRS[36]",
             "print(name);",

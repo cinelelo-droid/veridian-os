@@ -173,8 +173,8 @@ mod tests {
         // emits strictly after w25qc's own `bref=` census tail.
         for needle in [
             "w25mp done:",
-            "W25MP_CTRS[i].fetch_add",
-            "W25MP_CTRS[i].load",
+            "w25_scan_str(rest.as_bytes(), W25MP_STAGES, &W25MP_CTRS)",
+            "w25_echo_str(W25MP_STAGES, &W25MP_CTRS)",
             "W25MP_CTRS[43]",
             "W25MP_CTRS[46]",
             "print(name);",
