@@ -42,10 +42,10 @@ SCOPE:          kernel/src delta = syscall/mod.rs + sched/scheduler.rs
                 exactly (pinned by fix_scope_defect_sites_only). Records:
                 pin file, docs/tracku/FIX_W25_SYS2_ATOMICITY.md,
                 TRACK-U END row, lib.rs x3, .gitignore negation +
-                sidecar, docs/ring0/ABI-FREEZE-1.0.md §13 amendment row
+                sidecar, docs/ring0/ABI-FREEZE-1.0.md sec.13 amendment row
                 + conformance/abi-freeze-1.0.manifest.txt rebake (the
                 arm-body sha256 drift -- 9 dispatch bodies -- is
-                amendment-covered, §8 record-class, zero wire drift).
+                amendment-covered, sec.8 record-class, zero wire drift).
                 7 sibling structure pins re-aimed in place, each tagged
                 `Re-aim (w25-sys2-atomicity)`: r_sched_audit1 +
                 r_ipc_audit1 (suspend ordering flip + gen-pinned door
