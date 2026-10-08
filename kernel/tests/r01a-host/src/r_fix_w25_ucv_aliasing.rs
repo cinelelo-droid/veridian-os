@@ -52,7 +52,7 @@ mod tests {
     const SELF_RS: &str = "kernel/tests/r01a-host/src/r_fix_w25_ucv_aliasing.rs";
     /// The lane's own content head -- pins diff the literal lane
     /// window `BASE..LANE_HEAD`, never a moving HEAD.
-    const LANE_HEAD: &str = "8e19ab889";
+    const LANE_HEAD: &str = "3c18cb23c";
     const BASE: &str = "1f5e79d42";
     const LANE: &str = "w25-ucv-aliasing";
     const INT_RS: &str = "kernel/src/arch/x86_64/interrupts.rs";
