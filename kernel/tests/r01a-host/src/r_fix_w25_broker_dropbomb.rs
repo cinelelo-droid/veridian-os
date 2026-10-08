@@ -44,7 +44,7 @@ mod tests {
     const SELF_RS: &str = "kernel/tests/r01a-host/src/r_fix_w25_broker_dropbomb.rs";
     /// The lane's own records head -- pins diff the literal lane
     /// window `BASE..LANE_HEAD`, never a moving HEAD.
-    const LANE_HEAD: &str = "TBD-UNSET";
+    const LANE_HEAD: &str = "7ed8010fa";
     const BASE: &str = "1f5e79d42";
     const LANE: &str = "w25-broker-dropbomb";
     const BROKER_RS: &str = "kernel/src/platform/broker/broker.rs";
