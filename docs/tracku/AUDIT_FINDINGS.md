@@ -62,7 +62,7 @@ Consolidated defect queue from the external static-audit agents (gpt6.1 sol), ve
 | F-SPAWN-1 | P1 | PayloadStage::Failed still reaches tcb_start ("domain runs payload-less") | init/src/loader.rs:4812-4879 | w25-loader-harden | QUEUED — RULED: spec-declared payload slots are required; payload-fail -> unwind + refuse start |
 | F-SPAWN-2 | P1 | spawn_unwind does not undo payload transfer / PAYLOAD_INFO_FRAME / PAYLOAD_HDR_FRAME slots | init/src/loader.rs:3737-3906 | w25-loader-harden | QUEUED (brief staged) |
 | F-TAR-1 | P2 | TAR parser unchecked arithmetic (offset+512, data_start+size, result<<3) -> panic/wrap on malformed | init/src/tar.rs:14-113 | w25-loader-harden | QUEUED (brief staged) |
-| F-VIRTIO-1 | P2 | spawn_virtio_driver early returns without unwind (VSpace/TCB/CNode/frames leak) | init/src/loader.rs:183-451 | unassigned | OPEN |
+| F-VIRTIO-1 | P2 | spawn_virtio_driver early returns without unwind (VSpace/TCB/CNode/frames leak) | init/src/loader.rs:183-451 | w25-loader-harden | QUEUED (folded: same unwind defect class as F-SPAWN-2, sibling function) |
 
 ## VMX / guest world-switch (audit round 2, verified)
 
