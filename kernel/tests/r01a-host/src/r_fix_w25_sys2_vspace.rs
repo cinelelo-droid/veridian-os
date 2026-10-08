@@ -372,6 +372,16 @@ mod tests {
             // the sec.13 record row and the gated --amend rebake.
             "docs/ring0/ABI-FREEZE-1.0.md",
             "conformance/abi-freeze-1.0.manifest.txt",
+            // Sanctioned re-aims: the six ipc-fase END-decl chains
+            // admit this lane's `pub mod` exactly like every prior
+            // END-reaching lane (each tagged
+            // `Re-aim (w25-sys2-vspace)`).
+            "kernel/tests/r01a-host/src/r_ipc_fase1.rs",
+            "kernel/tests/r01a-host/src/r_ipc_fase2.rs",
+            "kernel/tests/r01a-host/src/r_ipc_fase3.rs",
+            "kernel/tests/r01a-host/src/r_ipc_fase4.rs",
+            "kernel/tests/r01a-host/src/r_ipc_fase5.rs",
+            "kernel/tests/r01a-host/src/r_ipc_fase6.rs",
         ];
         for f in diff_names(BASE, &["."]) {
             if f.starts_with("kernel/logs/fix-w25-sys2-vspace/") {

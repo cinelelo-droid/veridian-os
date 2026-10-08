@@ -95,6 +95,13 @@ findings re-located on this base. Grant: `kernel/src/syscall/mod.rs`
   `destroy_vspace(bound_vspace, bound_generation)`, the
   `configure_user_thread(... frame.r9 ...)` call args, and the
   delete arm's `NOT atomic` wording.
+- Sanctioned re-aims: r_ipc_fase1..6 END-decl chains each admit
+  `pub mod r_fix_w25_sys2_vspace;` with a tagged
+  `Re-aim (w25-sys2-vspace)` disjunct -- the same pattern every
+  prior END-reaching lane appended.
+- ABI-FREEZE record surfaces (docs/ring0/ABI-FREEZE-1.0.md sec.13
+  row + gated manifest rebake) cover the SYS_VSPACE_CREATE +
+  SYS_TCB_CONFIGURE body-sha drift -- record-class, zero wire drift.
 - US-ASCII authored surfaces.
 
 ## Gates

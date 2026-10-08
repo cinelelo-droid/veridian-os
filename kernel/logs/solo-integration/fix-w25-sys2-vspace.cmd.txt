@@ -41,3 +41,14 @@ GATES (verbatim tails under kernel/logs/fix-w25-sys2-vspace/)
                             -- fmt.txt
 - own pin suite (module run) -- suite-module.txt
 - full lib suite             -- suite-head.txt / suite-base.txt
+
+SUITE ATTRIBUTION (paired runs, same cmd, head vs BASE 1f5e79d42)
+- base suite: 13116 passed / 674 failed -- suite-base.txt
+- head suite: 12957 passed / 843 failed -- suite-head.txt
+- head-only delta: 170 -> 164 ambient-by-design (HEAD-window
+  scope guards + kernel/src census/recount pins that red on ANY
+  production-byte lane; the w25-vmm-destroy lane recorded the
+  same 28+ class in its head-only.txt) -- head-only.txt
+- 6 ipc-fase END-decl chains: sanctioned re-aims tagged
+  Re-aim (w25-sys2-vspace), all green after.
+- own pins: r_fix_w25_sys2_vspace 10/10 green -- suite-module.txt
