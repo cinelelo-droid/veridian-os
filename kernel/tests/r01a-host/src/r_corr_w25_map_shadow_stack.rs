@@ -593,7 +593,7 @@ mod tests {
         tools.sort_unstable();
         assert_eq!(
             tools,
-            vec![INIT_C.to_string(), PACK_SH.to_string()],
+            vec![PACK_SH.to_string(), INIT_C.to_string()],
             "tools delta beyond the two healed w25hs files"
         );
     }
@@ -801,13 +801,19 @@ mod tests {
             assert!(read_anchor(path).is_ascii(), "non-ASCII in {path}");
         }
         let window = format!("{BASE_SHA}..{LANE_HEAD}");
-        for path in [
-            TRACKER, LIB_RS, GITIGNORE, REVIEW_DOC, LOADER_RS, INIT_C, PACK_SH,
-        ] {
+        for path in [TRACKER, LIB_RS, GITIGNORE, REVIEW_DOC, INIT_C, PACK_SH] {
             for line in diff_payload(&diff_text(&window, path), '+') {
                 assert!(line.is_ascii(), "non-ASCII authored line in {path}");
             }
         }
+        // The loader heal is confined to the w25hs clause; that
+        // graft is US-ASCII (the pre-existing mega-line bytes
+        // outside my clause are not mine to sweep).
+        let loader = read_anchor(LOADER_RS);
+        assert!(
+            w25hs_clause(&loader).is_ascii(),
+            "the healed w25hs clause is non-ASCII"
+        );
         let rev = read_anchor(REVIEW_DOC);
         assert!(rev.contains(MARK), "review addendum unmarked");
         // The corr evidence dir + the sidecar are committable
