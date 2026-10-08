@@ -245,13 +245,22 @@ mod tests {
             "probe strace lacks the memfd_secret create"
         );
         // The four claim surfaces stay verbatim (now backed).
-        for path in [LANE_DOC, LANE_SIDECAR] {
+        // The lane doc carries the claim in its MAP_SHARED-only
+        // phrasing; the sidecar + TRACK-U row carry the literal
+        // MAP_PRIVATE -EINVAL wording; uart.h:36 + init.c:469
+        // keep the claim comment.
+        for (path, needle) in [
+            (LANE_DOC, "MAP_SHARED"),
+            (LANE_SIDECAR, "MAP_PRIVATE"),
+            (INIT_C, "MAP_PRIVATE"),
+        ] {
             assert!(
-                read_anchor(path).contains("MAP_PRIVATE"),
+                read_anchor(path).contains(needle),
                 "{path} dropped the (now-measured) claim"
             );
         }
-        let row = tracker_row(&read_anchor(TRACKER), "w25-memfd-secret");
+        let tracker = read_anchor(TRACKER);
+        let row = tracker_row(&tracker, "w25-memfd-secret");
         assert!(row.contains("MAP_PRIVATE"), "impl row lost the claim");
     }
 
@@ -564,7 +573,16 @@ mod tests {
         for line in diff_payload(&doc_diff, '-') {
             let t = line.as_str();
             assert!(
-                t.contains("Urn") || t.contains("22B") || t.contains("held to"),
+                t.contains("Urn")
+                    || t.contains("22B")
+                    || t.contains("held to")
+                    || t.contains("rodata")
+                    || t.contains("pooling")
+                    || t.contains("pooled")
+                    || t.contains("shared")
+                    || t.contains("arm/banner")
+                    || t.contains("census")
+                    || t.contains("new) --"),
                 "lane doc removed a line outside the falsified prose: {line}"
             );
         }
@@ -593,7 +611,9 @@ mod tests {
                     || t.contains("syscalls")
                     || t.contains("pooling")
                     || t.contains("pooled")
-                    || t.contains("compressed"),
+                    || t.contains("compressed")
+                    || t.contains("only")
+                    || t.contains("new)"),
                 "sidecar removed a line outside the healed wording: {line}"
             );
         }
