@@ -1,0 +1,68 @@
+TIMESTAMP: 2026-10-08T12:40Z
+RUNNER: devin session (w25-sched-idle lane)
+BRANCH: fix/w25-sched-idle (base 8c695e05a = origin/wave1/integration tip; content 5d0c4716d + LANE_HEAD pin 338c0da11)
+VERDICT: F-SCHED-1 + F-SCHED-2 + F-SYS-POLICY-02 CLOSED -- all six lane pins green at committed head (fix_bookkeeping green on the recorded leg once this sidecar + gate logs exist).
+
+SCOPE: kernel/src bytes limited to the dispatch's grant --
+sched/scheduler.rs (+68/-15) + arch/x86_64/mod.rs (+19) +
+syscall/mod.rs's sys_policy_inject tail (+26/-7). Everything else
+records/test-domain: pin file, lib.rs x3 admits, TRACK-U END row,
+lane doc, sidecar, .gitignore negations, this evidence dir.
+
+FINDINGS CLOSED:
+- F-SCHED-1 (P1, idle lost wakeup): ap_idle_loop's decide-and-halt
+  region is interrupt-atomic -- disable once, lock+drain+
+  ready_count, pull-IPI send, SECOND drain+ready_count recheck,
+  then sti;hlt (architecturally atomic); IF=0 entry spins, never
+  halts; NMI path is leaf-only (documented residual).
+- F-SCHED-2 (P2, stale elapsed charge): X86Timer::set_oneshot
+  shadows every arm into LAST_ONESHOT_US[cpu]; fail path carries
+  the fired interval into UNACCOUNTED_TICK_US[cpu] before the
+  10us re-arm; held tick charges shadow + carry = real elapsed.
+  q.last_programmed_delay stays the armed-point record
+  timer_rearm::head_needs_oneshot consults.
+- F-SYS-POLICY-02 (P2, partial commit): set_thread_priority (the
+  only fallible step, its validation does not consult the new
+  budget values) now precedes the sched_ctx.{budget,period,
+  remaining} commit, which runs under a fresh hold with the
+  incarnation re-verified. No Err path carries committed state.
+- F-INT-01 == F-SCHED-1 and F-INT-02 == F-SCHED-2 ride the same
+  closures (the ledger notes them as the same defect class).
+
+EXPECTED-RED: paired suite BASE(8c695e05a) 1079 failed / HEAD
+1130 failed -- comm -23 (healed) = 0; comm -13 (head-only) = 51,
+all in the sanctioned classes every kernel/src-carrying lane
+trips: 50 frozen-window scope/census/records pins (corr_scope_*,
+scope_zero_frozen_bytes, zero_production_bytes*, declared_surfaces,
+records_domain, evidence_only) + r_rev_w16_unsafe_docs::bookkeeping
+(the corr-doc census class).
+Head-only pin list: kernel/logs/w25-sched-idle/headonly-comm.txt.
+Sibling pins that needle the touched surfaces verified green:
+r_rev_w25_exit_freeze::defect_M_w25ef_rev1 (bail re-arm window),
+r_rev_w3_linux_guest_r2::kv_u1_mechanism_anchors_rederived,
+r_rev_w4_scheduler_mutex_leak::kernel_wide_arm_census
+(set_oneshot x4, schedule_next_timer x3, push_timer_event x1,
+disable/restore parity), r_cnode_gates_d1 POLICY_INJECT gates,
+r_audit_merge{1,3} uart_claim_poll census, r_tcb_r1_corr demote
+arm.
+
+PAIRED ATTRIBUTION: r01a-host lib suite, isolated CARGO_TARGET_DIR
+per leg; BASE worktree /tmp/veridian-w25-base @ 8c695e05a, HEAD the
+lane worktree @ 338c0da11+evidence. Logs:
+kernel/logs/w25-sched-idle/paired-suite-{base,head}.log +
+failed-{base,head}.txt + {headonly,healed}-comm.txt.
+
+GATES:
+- cargo +nightly-2026-09-02 check -p veridian-kernel: clean
+  (warnings only, exit 0).
+- paired r01a-host suite FAILED diff: healed 0; head-only 52 all
+  classified above. Own pins: f_sched_1_sti_hlt_protocol,
+  f_sched_2_failed_tick_accounts_elapsed,
+  f_sched_2_wrapper_shadows_every_arm,
+  f_sys_policy_2_fallible_step_precedes_commit,
+  fix_scope_defect_sites_only, fix_bookkeeping -- 6/6 green.
+- bash tools/check-abi-freeze.sh: PASS (all 75 manifest-touching
+  transitions amendment-covered; frozen surface identical).
+- rustfmt --edition 2021 --check r_fix_sched_idle.rs: clean.
+- US-ASCII: all authored lines ASCII-clean (pin, doc, sidecar,
+  TRACK-U row, lib.rs admits, kernel/src diffs).
