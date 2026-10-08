@@ -207,10 +207,62 @@ GATES (verbatim tails):
     are disjoint from mremap's post-rename).
 
 CARRIER OUTCOME: attempt 2/2 -- terminal_marker=observed
-  (attempt 1 consumed a stale-offset arm binary, superseded
-  log sha256 recorded in the lane doc's DISCLOSURE; attempt
-  2's corrected arm counted the honest census);
+  ([vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT at
+  line 121675 of 121675); 34 w25mre marks all ok=1
+  (ini..all+); host-counted census line
+    [vmm_smoke] w25mre done: ini=1 ... cls=1 cnt=1 all=1
+      mr=11 pf=3 ch=2
+  at line 121667, strictly after w25kp done: at 121666;
+  ledger mr=11 pf=3 ch=2 matches the host dry-run's
+  pidns-envelope strace (11 parent+1 child process_mrelease,
+  3 parent+1 child pidfd_open) modulo the forked-victim leg;
+  attempt 1 consumed a stale-offset arm binary (superseded
+  log sha256 in the lane doc's DISCLOSURE; attempt 2's
+  corrected arm counted the honest census);
+  carrier log sha256 =
+  5794a78c8a6f7e08089d932a053fb512019bdeddd72bf2d9e55abfa8641cb945
+  (carrier-release.host-smp1-m768.log); its companion
+  .cmd.txt is the runner's own provenance record
+  (iter1_terminal_marker=observed, exit_status=0);
   (`[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT`),
   terminal-marker misses=0, carrier log lines + sha256
   recorded in the TRACK-U row's evidence cell and the pin's
   census recount.
+
+PAIRED SUITE (r01a-host, base c224467a2 worktree at
+  /tmp/w25mr-base2 vs this lane worktree; `cd /tmp` +
+  RUST_MIN_STACK=16777216 + R01A_HOST_REPO_ROOT=<wt>,
+  isolated CARGO_TARGET_DIRs):
+  BASE: test result: FAILED. 12235 passed; 1013
+    failed; 19 ignored (363.72s).
+  HEAD: test result: FAILED. 12204 passed; 1052
+    failed; 19 ignored (342.97s).
+  comm -23 (healed / base-only reds): 0 lines.
+  comm -13 (head-only reds): 39 lines, one class --
+    ALL integrator-owned drift: frozen scope /
+    bookkeeping census pins recorded before this lane
+    (r_corr_*::corr_scope_*/corr_bookkeeping x26
+    incl. corr_ext_smp_pins and the eight
+    corr_scope_zero_production_bytes,
+    r_rev_*::zero_(unowned_)production_bytes /
+    impl_scope_zero_production / bookkeeping x9,
+    r_corr_w25_quotactl::corr_rev1_stage_span_healed_at_tip,
+    r_sweep_ext_virtq::scope_declared_surfaces,
+    r_w24_http_complete::lane_scope_is_evidence_only,
+    r_w25_vcpu_inject::scope_zero_production_bytes) --
+    each diffs its frozen kernel/src|shared|libveridian|
+    init/src|vmm_smoke/src|TRACK-U|lib.rs surface against
+    its own recorded baseline and cannot name this lane's
+    SANCTIONED grafts (linux_leg.rs census + loader.rs
+    clause + TRACK-U END row + lib.rs MODS/ROWS/END/
+    arm-hold; every grafting lane lands the same class).
+    ZERO lane-authored reds: all 8 r_w25_process_mrelease
+    pins green at head (the first head-suite run caught
+    the pins mid-edit -- two wrong needles,
+    "w25mre all" vs the w25mre_pre(l,"all") emission and
+    w25_sc3 misattributed to the pt mid-layer; fixed in
+    77f1a6210 and re-run -- the paired artifacts below are
+    the post-fix run).
+  artifacts committed in kernel/logs/w25-process-mrelease/:
+    paired-base.log, paired-head.log, failed-base.txt,
+    failed-head.txt, headonly-comm.txt, healed-comm.txt.
