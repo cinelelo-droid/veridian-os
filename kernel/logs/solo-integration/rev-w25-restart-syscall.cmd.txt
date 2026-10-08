@@ -1,0 +1,85 @@
+TIMESTAMP: 2026-10-08T05:40Z
+RUNNER: rev-w25-restart-syscall lane (Devin, hostile independent review)
+BASE: 7ac2d94b4 (merge da2d1b9f7 first parent / pre-merge
+  integration tip)
+BRANCH: rev/w25-restart-syscall (off wave1/integration tip =
+  merge tip da2d1b9f7)
+PR: base wave1/integration
+VERDICT: REVISE -- 1C/2M/2m/1nn
+  F-W25RS-REV-1 (C) merged-tip union 191 PT_LOAD (162+18+11) =
+    demand 210 > armed 3888..4096 (208); spawn refused at boot.
+  F-W25RS-REV-2 (M) "armed block never user-replayable" falsified
+    in the delivered-handler window (probe2: 1920ms -> 0, twice).
+  F-W25RS-REV-3 (M) "ax=219 rewind ONLY freezer/ptrace internal"
+    falsified -- SIG_BLOCK-staged kill drives the kernel-internal
+    replay (strace restart_syscall(...) = 0).
+  F-W25RS-REV-4 (m) "u16 counters"/"[AtomicU16; 23]" x3 surfaces
+    vs [AtomicU64; 23] code (u64 correct, narration stale).
+  F-W25RS-REV-5 (m) impl pin docstring "60ms/rmtp~220ms" vs
+    measured ~80ms/~1920ms.
+  F-W25RS-REV-6 (nn) "after w25ms's" understates merged tree +
+    sidecar cites :32904/:38194 vs committed :32920/:38232 +
+    dispatch parent tag 72067a7d2 != lane head 94d4b7731.
+
+HOSTILE METHOD: every re-derivation independent -- FOUR-way
+FEATURED union ELF rebuild (28d0d7dda/94d4b7731/7ac2d94b4/
+da2d1b9f7, verbatim RUSTFLAGS recipe + readelf page-span + 18
+stack + DDENV, isolated CARGO_TARGET_DIRs); committed carrier
+97,303-line recount (18 singleton ok=1, w25rs done :97293 after
+w25ms done :97292, ledger rs=8 ns=4 cn=1 sg=4 ch=2); independent
+dry-run.strace door tally; three fresh host probes (rs-probe.c
+raw family, rs-probe2.c in-handler replay, rs-probe3.c
+SIG_BLOCK-staged internal replay) on 6.8.0-1061-aws; bzImage
+kallsyms decompressed (gzip @16057 -> 33,856,000B); git -S
+firstness; pack determinism rerun byte-exact; persona staged-leg
+honesty audit; ledger-vs-envelope field diff.
+
+REVIEW INVOCATION: cd /tmp && RUST_MIN_STACK=16777216 \
+  R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-rev-w25-restart-syscall \
+  CARGO_TARGET_DIR=/tmp/host-target-rev-rs \
+  cargo test --manifest-path \
+  /home/ubuntu/repos/veridian-os-rev-w25-restart-syscall/kernel/tests/r01a-host/Cargo.toml \
+  --lib r_rev_w25_restart_syscall
+
+EVIDENCE: kernel/logs/rev-w25-restart-syscall/ --
+  elf-remeasure.txt host-reprobe.txt host-reprobe.out
+  host-reprobe.strace source-audit.log kernel-semantics.txt
+  evidence-slices.log strace-skeleton-diff.txt
+  paired suite tails: /tmp/rev-rs-base-suite.log
+  /tmp/rev-rs-head-suite.log /tmp/rev-rs-base-failed.txt
+  /tmp/rev-rs-head-failed.txt (copied to suite evidence below)
+
+GATES:
+- own module r_rev_w25_restart_syscall: 8 green machinery +
+  5 EXPECTED-RED defect pins + rev_bookkeeping green on
+  second pass (sidecar landed); tail:
+  test result: FAILED (expected-red). 8 passed; 5 failed
+- paired suite: BASE 12309p/1014f, HEAD 12309p/1035f,
+  comm-13 (healed) = 1 ambient (r_rev_w20_pdptr_shadow
+  zero_unowned_production_bytes flip), comm-23 (new) = 21 =
+  6 this lane (5 defect_* + rev_bookkeeping pre-sidecar) +
+  15 ambient bookkeeping (foreign corr/sweep/audit scope
+  guards observing the new rev files inside their recorded
+  delta windows -- same class as rev-w25-memfd-secret's
+  comm-23=8; none touch this lane's findings)
+- bash tools/check-abi-freeze.sh: PASS (bound proof
+  @ 3553a7e24ba7; frozen surface identical)
+- rustfmt --edition 2021 r_rev_w25_restart_syscall.rs: clean
+- US-ASCII: all authored files pure ASCII
+
+PAIRED ATTRIBUTION: the +21 HEAD delta decomposes into this
+lane's 5 expected-red defect pins (asserting FIXED states the
+corr leg owns), rev_bookkeeping (red only pre-sidecar), and
+15 ambient scope-guard/bookkeeping tests flipped by the new
+rev files' presence inside recorded delta windows -- none are
+caused by the findings themselves; comm-13's single heal flip
+is ambient.
+
+RESIDUALS: (a) F-1's heal is a vmm_smoke-side union diet --
+the corr lane owns it; the armed 3888..4096 literal is
+integrator-frozen. (b) F-2/F-3 evidence tokens corr must land:
+"in-handler" in persona/evidence, "restart_syscall(...) = 0"
+or SIG_BLOCK staging in committed strace/probe. (c) F-4/F-5
+are doc-surface heals only. (d) the merged tip stays
+spawn-refused until the diet lands -- every guest-carrying
+lane is blocked on corr-w25-restart-syscall.
