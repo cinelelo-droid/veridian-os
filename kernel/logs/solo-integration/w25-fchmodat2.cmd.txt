@@ -1,0 +1,243 @@
+w25-fchmodat2 lane -- carrier invocation + evidence record
+
+DISCLOSURES:
+  (1) BOX-KILLER LEG (third dispatch, two prior VMs lost):
+      the AT_FDCWD+""+AT_EMPTY_PATH leg chmods the CALLER's
+      CWD inode. Every host-probe leg ran inside a fresh
+      sacrificial scratch dir (/tmp/w25f2-probe/s3) and the
+      cwd-mutating legs inside forked children parked in
+      sacrificial subdirs; in the guest persona the same
+      discipline holds -- the epv/dot children chdir into
+      /w/cwd{1,2} under the lane's own tmpfs, so /init's
+      cwd is never chmodded. The EPERM arm needs real-root
+      privileges for setuid(65534): the dispatch's
+      suggested `-Urn` userns variant was measured to FAIL
+      on this box (sparse uid_map -> setuid -EINVAL), so
+      the envelope is `sudo -n unshare --fork --pid
+      --mount-proc` (real root, fresh pid+mount ns).
+      Probe wins over the prior handoff's -13 claim: the
+      EPERM answer is rc=-1 (errno EPERM), verified on
+      both legs.
+  (2) STRACE 5.16 PREDATES THE fchmodat2 NAME: the door
+      decodes as `syscall_0x1c4` (452) in dry-run.strace.
+      The unfiltered trace is the honest ledger; the
+      persona's own cnt mark tallies it door-for-door.
+  (3) FENCE: FEATURED union re-measure on the merged tip
+      (verbatim RUSTFLAGS recipe, kernel/logs/
+      w25-fchmodat2/elf-measure.txt):
+        BASELINE (pre-graft, stash-verified): 191 PT_LOAD
+          (162+18+11) = demand 210 sha256
+          9391fc604c3e774a433ad9fbb59d52c6193324355ec33a47d969b7dbf4361fb5
+          -- the rev-rs F-1 numbers reproduced verbatim.
+        GRAFTED: 192 PT_LOAD (162+18+12) = demand 211 sha256
+          3f1684fb789ef40e3466c3b3808e7842fa722acbb3b8752d64a37c5f50c399d7
+          -- LOAD3 0xafb0->0xb1a8 (+504B census .data/.bss)
+          crosses one page = +1 page; demand 210 -> 211 sits
+          inside the armed 3840..4096 = 256-slot band with
+          +45 declared headroom; `limit: 4096` untouched.
+  This file is the lane's own sidecar: the exact runner
+  invocation, persona/carrier identities, gate tails,
+  and the paired-suite comm classification.
+
+TIMESTAMP: 2026-10-08 (UTC)
+RUNNER: devin session w25-fchmodat2 lane
+  (spawned by parent devin-d5e58cd3fe8b41a79e2534f1d62100d3;
+  session
+  https://app.devin.ai/sessions/b775c1dde20c4320b841e52c1888eefc)
+BASE: origin/wave1/integration @ 460aa7232 (tip at lane
+  dispatch time)
+BRANCH: feat/w25-fchmodat2
+LANE: w25-fchmodat2 -- the FIRST dedicated fchmodat2(2)
+  surface as the measured object in the guest: nr 452 is
+  the flag door that resolves the legacy fchmodat(2)
+  contract -- the only legal bits are AT_SYMLINK_NOFOLLOW
+  (0x100) and AT_EMPTY_PATH (0x1000), every other bit is
+  -EINVAL before the path walk, and nr 268 never reads a
+  flags register at all (a stuffed 0x100 is silently
+  dropped -- chmod still lands on the TARGET through the
+  link). Never called anywhere in the corpus (integrator
+  grep-verified zero hits in tools/linux-guest/src +
+  vmm_smoke/src + kernel/tests/r01a-host/src; re-verified
+  this session). EVERY verdict host-probed on
+  6.8.0-1061-aws under `sudo -n unshare --fork --pid
+  --mount-proc` BEFORE the guest run --
+  kernel/logs/w25-fchmodat2/host-probe.log:
+  live-door -ENOENT family detect; dirfd grammar
+  (dirfd-rel applies, file-fd -ENOTDIR, bad-fd -EBADF,
+  absolute path ignores dirfd); flag battery 0x100 lands,
+  0x200/0x300/0x400/0xffffffff all -EINVAL, 0x1000 ignored
+  on non-empty paths; link taxonomy -EOPNOTSUPP on link /
+  chain head / dangling / procfs magic link under
+  NOFOLLOW vs chmod-the-target under follow (fstat 0600
+  target, lstat 0777 link); empty-path legs (""
+  -ENOENT, fd+""+EMPTY chmods the fd inode on file AND
+  dir fds, FDCWD+""+EMPTY chmods the caller's CWD inode --
+  run only in sacrificial-dirs children); "." path door;
+  suid|sgid|sticky verbatim (06755); legacy contrast pair
+  (nr 268 follow + stuffed-0x100 both chmod the target);
+  EROFS on remount-ro tmpfs; setuid(65534) child -EPERM.
+  Guest bzImage (Alpine 6.6.14-0-virt) carries
+  __x64_sys_fchmodat2 + __x64_sys_fchmodat in the
+  33,856,000B decompressed vmlinux -- the door is LIVE;
+  the w25f2_eno fork still arms at `gpd` for honesty.
+  40 counted stages `ini` -> `gpd` detect -> `msk/mnt/dmd/
+  fcr` scratch bring-up -> `apl/avf` apply+verify ->
+  `dfd/dvf` dirfd -> `ndf/bad/abs` fd grammar ->
+  `f10/f20/f40/f1k` flag battery -> `slf/sfl/sfv/snf` link
+  family -> `chn/cfw/cfv` chain -> `dng/dnf` dangling ->
+  `emp/epf/epv` empty-path -> `eno/nul/dot/prm` misc ->
+  `lgc/lgv` legacy contrast -> `rom` EROFS -> `cld` EPERM
+  -> `cnt` ledger -> `all`/`all+`. Emit discipline:
+  counted marks only after each rc check; `w25f2 fail
+  <s>` alias-impossible; `w25xz` hush uncounted; single
+  COM1 writer (the three children report over wait4 exit
+  status, never the UART).
+
+VERDICT: GREEN -- all 40 counted marks ok=1 on the LIVE
+  guest wire inside the FEATURED carrier (guest kernel
+  6.6.14-0-virt, Alpine), `cnt` fa=28 lg=2 ch=3, zero
+  `w25f2 fail` / `ok=0` marks; the census `w25f2 done:`
+  echo reports every stage =1 with the same ledger
+  (fa=28 lg=2 ch=3) strictly after `w25rs done:`;
+  terminal marker observed, misses=0. Guest wire is
+  byte-identical to the host dry-run on every verdict
+  (the 6.6.14-0-virt guest and the 6.8.0-1061-aws host
+  agree on the whole taxonomy: rc=-2/-20/-9/-22/-95/-14/
+  -30/-1 family, the 0-applies, the verbatim mode
+  read-backs, and the wst=0/wst=1 child reports).
+
+GOAL EVIDENCE (verbatim, host dry-run
+kernel/logs/w25-fchmodat2/dry-run.out -- the persona's
+own marks on 6.8.0-1061-aws; 40/40 ok=1):
+  w25f2 ini pid=1 ppid=0 ok=1
+  w25f2 gpd rc=-2 eno=0 ok=1          (live door -ENOENT)
+  w25f2 msk rc=18 ok=1                (old umask 022)
+  w25f2 mnt rc=0 rc2=0 ok=1           (tmpfs scratch)
+  w25f2 dmd rc=0 ok=1
+  w25f2 fcr rc=0 m=000600 ok=1        (fixtures + links)
+  w25f2 apl rc=0 / avf m=000640 ok=1  (plain chmod)
+  w25f2 dfd rc=0 / dvf m=000620 ok=1  (dirfd-relative)
+  w25f2 ndf rc=-20 ok=1               (-ENOTDIR)
+  w25f2 bad rc=-9 ok=1                (-EBADF)
+  w25f2 abs rc=0 ok=1                 (abs ignores dirfd)
+  w25f2 f10 rc=0 ok=1                 (0x100 on regfile)
+  w25f2 f20 rc=-22 rc2=-22 ok=1       (0x200, 0x300)
+  w25f2 f40 rc=-22 rc2=-22 ok=1       (0x400, 0xffffffff)
+  w25f2 f1k rc=0 ok=1                 (0x1000 ignored)
+  w25f2 slf rc=-95 ok=1               (link -EOPNOTSUPP)
+  w25f2 sfl rc=0 / sfv mt=000600 ml=000777 ok=1
+      (follow -> target; link inode stays 0777)
+  w25f2 snf rc=-95 rc2=-95 ok=1       (combo + procfs)
+  w25f2 chn rc=-95 / cfw rc=0 / cfv m=000620 ok=1
+      (chain: head -EOPNOTSUPP, follow -> target)
+  w25f2 dng rc=-95 / dnf rc=-2 ok=1   (dangling split)
+  w25f2 emp rc=-2 ok=1                ("" no-EMPTY)
+  w25f2 epf rc=0 rc2=0 mf=000620 md=000710 ok=1
+      (fd+""+EMPTY chmods the fd inode: file AND dir)
+  w25f2 epv wst=0 ok=1                (CWD leg, boxed child)
+  w25f2 eno rc=-2 / nul rc=-14 ok=1
+  w25f2 dot wst=0 ok=1                ("." path door)
+  w25f2 prm rc=0 m=006755 ok=1        (suid|sgid|sticky)
+  w25f2 lgc rc=0 rc2=0 / lgv m=000600 ok=1
+      (legacy nr 268 + stuffed 0x100 still chmods
+       the TARGET -- the dishonest contract)
+  w25f2 rom rc=0 rc2=-30 ok=1         (-EROFS)
+  w25f2 cld wst=1 ok=1                (setuid child -EPERM)
+  w25f2 cnt fa=28 lg=2 ch=3 ok=1
+  w25f2 all ini gpd msk mnt dmd fcr apl avf dfd dvf ndf
+      bad abs f10 f20 f40 f1k slf sfl ok=1
+  w25f2 all+ sfv snf chn cfw cfv dng dnf emp epf epv eno
+      nul dot prm lgc lgv rom cld cnt ok=1
+
+LIVE-FAMILY PROOF (host side): `dry-run.out` 40/40 marks
+  ok=1 under `sudo -n unshare --fork --pid --mount-proc`
+  on 6.8.0-1061-aws; `dry-run.strace` (unfiltered --
+  strace 5.16 predates the fchmodat2 name, the door
+  prints as `syscall_0x1c4`) shows 32 nr-452 calls ==
+  cnt fa=28 parent + 4 child (epv 2, dot 1, cld 1); 2
+  `fchmodat(` == lg=2 (note the strace decode of the
+  stuffed call prints only the 3-arg view -- the dropped
+  r10 flag made visible); 3 persona `fork()` == ch=3.
+
+CARRIER INVOCATION (verbatim):
+  mkdir -p target/linux-guest && cp kernel/payloads/linux/
+    bzImage target/linux-guest/bzImage &&
+    tools/linux-guest/pack-w25-fchmodat2-initramfs.sh
+    target/linux-guest/initramfs.cpio;
+  sudo -n chmod 666 /dev/kvm;
+  VMM_SMOKE_FEATURES=w22-virtio-console
+  tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
+  --cpu host --smp 1 --memory 768 --release
+  --timeout 900 --run-root /tmp/w25f2-run
+  --log kernel/logs/w25-fchmodat2/
+       carrier-release.host-smp1-m768.log
+
+CARRIER PROOF (kernel/logs/w25-fchmodat2/
+carrier-release.host-smp1-m768.log, guest uname
+6.6.14-0-virt):
+  all 40 counted marks present exactly once, ok=1;
+  w25f2 ini pid=1 ppid=0 ok=1 .. w25f2 all+ ok=1;
+  [vmm_smoke] w25f2 done: ini=1 gpd=1 msk=1 mnt=1 dmd=1
+      fcr=1 apl=1 avf=1 dfd=1 dvf=1 ndf=1 bad=1 abs=1
+      f10=1 f20=1 f40=1 f1k=1 slf=1 sfl=1 sfv=1 snf=1
+      chn=1 cfw=1 cfv=1 dng=1 dnf=1 emp=1 epf=1 epv=1
+      eno=1 nul=1 dot=1 prm=1 lgc=1 lgv=1 rom=1 cld=1
+      cnt=1 all=1 all+=1 fa=28 lg=2 ch=3
+      (census echo, strictly after w25rs done, ledger
+      exact); terminal_marker=observed, misses=0; zero
+  `w25f2 fail` / `ok=0` marks on the wire. The guest's
+  EPERM arm answers the same -EPERM (wst=1) the host
+  measured; the sacrificial-cwd children return wst=0.
+
+GATES (verbatim tails):
+  scoped pins: `cd /tmp && RUST_MIN_STACK=16777216
+    R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<isolated>
+    cargo test --manifest-path
+    kernel/tests/r01a-host/Cargo.toml --lib
+    w25_fchmodat2` -> see below.
+  abi-freeze: `bash tools/check-abi-freeze.sh` -> PASS.
+  vmm_smoke check: ambient warnings only.
+  gcc persona: `gcc -static -nostdlib -ffreestanding
+    -fno-stack-protector -fno-pie -no-pie -Os -Wall
+    -Wextra` -> rc=0, ambient unused-static-fn warnings
+    only; init sha256
+    9d6255f9877df67c37971887f82b774a1bc1c356c2f11c07b8b0a560fc036348
+    matches the packed init byte-exact.
+  pack determinism: cpio sha256
+    1c9a2b1105d15916d1d23f3f69e8e979bb41e0ca01fa8f2507fd742f3f7a6a34
+    byte-exact on rerun.
+  rustfmt: own files clean.
+  US-ASCII: all authored files byte-clean.
+  r01a-host paired suite: see PAIRED below.
+
+  PAIRED (base worktree origin/wave1/integration tip vs
+  this lane worktree; `cd /tmp` + RUST_MIN_STACK=16777216
+  + R01A_HOST_REPO_ROOT=<wt>, isolated CARGO_TARGET_DIRs):
+    base  (460aa7232): `test result: FAILED. 12346 passed;
+      1018 failed; 19 ignored` (237.57s) -- ambient reds.
+    head  (this lane): `test result: FAILED. 12316 passed;
+      1056 failed; 19 ignored` (227.74s).
+    comm -13 (headonly): 38 names, ALL the ambient
+      scope-census class (corr_scope_*/scope_declared_*/
+      zero_production_bytes/zero_unowned_production_bytes/
+      lane_scope_is_evidence_only/bookkeeping) -- sibling
+      lanes' scope pins re-deriving against this lane's
+      grafts to the shared surfaces (linux_leg.rs census,
+      loader.rs clause, lib.rs/TRACK-U rows); ZERO r_w25_
+      fchmodat2:: names.
+    comm -23 (healed): 0 names -- the lane fixes no
+      pre-existing red, and regresses none of its own.
+    scoped run: `cargo test --lib r_w25_fchmodat2` ->
+      8 passed; 0 failed (all pins green on this tree).
+    files: kernel/logs/w25-fchmodat2/{failed-base,
+      failed-head,headonly-comm,healed-comm}.txt.
+
+  zero kernel/src/shared/libveridian/pm committed bytes:
+  git diff confirms only .gitignore, init/src/loader.rs
+  (mega-line clause graft, +0 lines), TRACK-U +
+  docs/tracku/W25_FCHMODAT2.md,
+  kernel/tests/r01a-host/src/lib.rs (x3: sorted MODS +
+  sorted ROWS + END decl) + r_w25_fchmodat2.rs,
+  vmm_smoke/src/linux_leg.rs (compact census on the
+  heal's shared helpers), tools/linux-guest persona +
+  header + pack, and the lane logs.

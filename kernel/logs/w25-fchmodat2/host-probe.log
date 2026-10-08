@@ -1,0 +1,195 @@
+w25-fchmodat2 -- host probe + dry-run + fence ledger
+=============================================================
+Host:      6.8.0-1061-aws (x86_64)
+Envelope:  sudo -n unshare --fork --pid --mount-proc
+           (real-root pid+mount ns; the -Urn userns variant was
+            dropped -- its sparse uid_map makes setuid(65534)
+            fail -EINVAL, so EPERM cannot be staged under it)
+Guest ref: Alpine virt 6.6.14-0-virt #1 (payloads/linux/bzImage)
+Date:      2026-10-08
+
+nr 452 is the flag door that fixes the legacy fchmodat(2)
+contract: fchmodat2(dirfd, path, mode, flags) where the only
+legal bits are AT_SYMLINK_NOFOLLOW (0x100) and AT_EMPTY_PATH
+(0x1000) and every other bit is -EINVAL before the path walk.
+The legacy 3-arg door (nr 268) never reads a flags register at
+all -- stuffing 0x100 into r10 silently drops it and the chmod
+lands on the TARGET through the link. This probe measures the
+user-visible surface: the flag-mask taxonomy, the NOFOLLOW link
+verdicts, the dirfd grammar, the empty-path handling (incl. the
+box-killer CWD-chmod leg, staged inside forked children parked
+in sacrificial scratch dirs), the EPERM arm, suid/sgid
+preservation, EROFS, and the legacy contrast.
+
+PROBE VERDICTS (glibc probe binary /tmp/w25f2-probe/probe.c,
+raw-negative-rc syscall wrapper; every claim below is measured
+on this box, scratch under /tmp/w25f2-probe/s3):
+
+Family detect + dirfd grammar:
+  fa2(FDCWD, "nf", 0600, 0)      = -2   live door -> -ENOENT
+                                        (-38 would arm the
+                                         -ENOSYS fork)
+  fa2(FDCWD, "d/f", 0640, 0)     = 0    plain chmod applies;
+                                        fstat mode 0640
+  fa2(dfd, "f", 0620, 0)         = 0    dirfd-relative;
+                                        fstatat(dfd,"f") 0620
+  fa2(filefd, "g", 0600, 0)      = -20  file-fd + relative
+                                        path -> -ENOTDIR
+  fa2(9999, "f", 0600, 0)        = -9   -EBADF
+  fa2(9999, "/abs/d/f",0660,0)   = 0    absolute path ignores
+                                        the dirfd entirely
+
+Flag-mask taxonomy (every bit battery):
+  fa2(..., 0x100)  on regfile    = 0    NOFOLLOW lands the
+                                        chmod on a non-link
+  fa2(..., 0x200)                = -22  unknown bit -> -EINVAL
+                                        before the walk
+  fa2(..., 0x300)                = -22  unknown combo -EINVAL
+  fa2(..., 0x400)                = -22  unknown bit -EINVAL
+  fa2(..., 0xffffffff)           = -22  full mask -EINVAL
+  fa2(..., 0x1000) on regfile    = 0    EMPTY_PATH ignored on
+                                        a non-empty path
+
+Link taxonomy (lx -> f, l2 -> l1 -> f chain, dl -> "gone"):
+  fa2(..., "d/lx", 0x100)        = -95  link + NOFOLLOW ->
+                                        -EOPNOTSUPP (the link
+                                        inode is the named
+                                        object)
+  fa2(..., "d/lx", 0600, 0)      = 0    follow -> chmods the
+                                        TARGET; fstat target
+                                        0600 while lstat link
+                                        stays 0777
+  fa2(..., "d/lx", 0x1100)       = -95  NOFOLLOW|EMPTY combo
+                                        still loses on a link
+  fa2(..., "/proc/self/fd/1",
+         0x100)                  = -95  procfs magic link ->
+                                        -EOPNOTSUPP
+  fa2(..., "d/l2", 0x100)        = -95  chain HEAD link ->
+                                        -EOPNOTSUPP
+  fa2(..., "d/l2", 0620, 0)      = 0    follow the chain ->
+                                        target chmodded
+  fa2(..., "d/dl", 0x100)        = -95  DANGLING link ->
+                                        -EOPNOTSUPP: the link
+                                        inode exists even when
+                                        its target does not
+  fa2(..., "d/dl", 0)            = -2   dangling follow ->
+                                        -ENOENT
+
+Empty-path legs (the fd-door grammar; CWD legs boxed in
+forked children parked in sacrificial dirs):
+  fa2(FDCWD, "", 0600, 0)        = -2   "" without EMPTY_PATH
+                                        -> -ENOENT
+  fa2(filefd, "", 0620, 0x1000)  = 0    chmods the fd's inode;
+                                        fstat 0620
+  fa2(dirfd,  "", 0710, 0x1000)  = 0    dir fd's inode too;
+                                        fstat 0710
+  epv child: chdir cwd1,
+    fa2(FDCWD,"",0600,0x1000),
+    fa2(FDCWD,"",0700,0x1000),
+    fstat "."                    bits 7 = r1|r2|mode 0700:
+    AT_FDCWD+""+AT_EMPTY_PATH CHMODS THE CALLER'S CWD INODE
+    (the box-killer leg; on a real box with cwd=/tmp it takes
+    /tmp to 0600 root) -- and the EMPTY_PATH fd-door then
+    re-arms 0700 with no path walk at all
+  epv2 child: setuid(65534) +
+    same EMPTY cwd leg           = -1/EPERM  (errno 1, NOT
+    -13/EACCES -- the fd door never path-walks, so no traversal
+    check intervenes; probe wins over the prior handoff's -13)
+
+Misc:
+  fa2(FDCWD, "gone", 0600, 0)    = -2   -ENOENT
+  fa2(FDCWD, NULL, 0600, 0)      = -14  -EFAULT
+  dot child: chdir cwd2,
+    fa2(FDCWD, ".", 0640, 0)     = 0    "." chmods the cwd dir
+                                        through the path door
+  fa2(FDCWD, "d/f", 06755, 0)    = 0    suid|sgid|sticky land
+                                        verbatim; fstat 6755
+
+Legacy contrast (the contract nr 452 fixes):
+  fchmodat268(FDCWD,"d/lx",0620) = 0    3-arg legacy door
+                                        chmods the target
+  fchmodat268(FDCWD,"d/lx",0600,
+              r10=0x100 stuffed) = 0    the stuffed flag is
+                                        silently dropped --
+                                        the target is still
+                                        chmodded THROUGH the
+                                        link. fstatat target
+                                        0600, lstat link 0777.
+
+EROFS + EPERM:
+  tmpfs /ro mounted rw, file
+  created, MS_RDONLY|MS_REMOUNT:
+    fa2(FDCWD,"ro/f",0600,0)     = -30  -EROFS
+  cld child: setuid(65534) then
+    fa2(FDCWD,"d/f",0600,0)      = -1   -EPERM (owner check;
+                                        errno 1)
+
+Probe ledger: fa2 calls=29 (nr-452, all legs incl. children),
+fal268 calls=2.
+
+KALLSYMS -- the guest payload's decompressed vmlinux
+(33,856,000 bytes, scripts/extract-vmlinux on
+kernel/payloads/linux/bzImage) carries both names:
+  __x64_sys_fchmodat
+  __x64_sys_fchmodat2
+  (plus sys_fchmodat2 / sys_enter_fchmodat2 /
+   sys_exit_fchmodat2 in the tracepoint table). nr 452 entered
+the uapi table in 6.6; the Alpine 6.6.14-0-virt build has it.
+The guest door is LIVE.
+
+DRY RUN -- the persona byte-identical EXCEPT the one
+documented dry patch, needed because on a host there is no
+COM1:
+
+1. w25-proc-uart.h `w25_com1_raw` -> dup2(1,300) on first
+   call then w25_write(300, s, n) -- fd 300 stays outside the
+   persona's fd range. Uncommitted patch, reverted after the
+   dry binary built (git status clean on the header).
+
+Envelope: `sudo -n strace -f -o dry-run.strace unshare --fork
+--pid --mount-proc /tmp/w25f2-initdry` (strace 5.16 predates
+the fchmodat2 NAME -- the door shows as `syscall_0x1c4`; the
+unfiltered trace is the honest ledger). The persona parks on
+pause() as the ns-init, which ignores SIGTERM; the harness
+killed it after the wire completed (`w25f2 all+` is the last
+counted mark -- the post-wire strace tail is the SIGTERM/CONT
+shutdown dance).
+
+Dry-run wire (verbatim, dry-run.out): 40/40 counted marks
+ok=1 -- `w25f2 ini` .. `w25f2 all` + `w25f2 all+` + the `w25xz`
+hush preamble (uncounted). strace ledger: 32 `syscall_0x1c4` ==
+cnt fa=28 parent door calls + 4 child door calls (epv 2, dot
+1, cld 1); 2 `fchmodat(` == cnt lg=2; 3 persona `fork()` ==
+cnt ch=3.
+
+FENCE LEDGER (radix-12, integrator-frozen 3840..4096 =
+256 slots): measured on this lane's tip with the verbatim
+FEATURED RUSTFLAGS recipe (see
+kernel/logs/w25-fchmodat2/elf-measure.txt;
+cargo +nightly-2026-09-02 build -p vmm_smoke --target
+x86_64-unknown-none --release --features w22-virtio-console
+with the -Tagent.ld/-z max-page-size=4096/-static link args):
+  grafted tip  sha256 3f1684fb789ef40e3466c3b3808e7842fa
+    722acbb3b8752d64a37c5f50c399d7
+    PT_LOAD 192 pages = LOAD1 162 + LOAD2 18 + LOAD3 12;
+    demand = 192 + 18 stack + 1 DDENV = 211; armed band
+    3840..4096 = 256 slots -> +45 headroom.
+  base (pre-graft, stash-verified) sha256 9391fc604c3e774a4
+    33ad9fbb59d52c6193324355ec33a47d969b7dbf4361fb5
+    PT_LOAD 191 = 162+18+11, demand 210 -- rev-rs F-1 numbers
+    reproduced.
+  graft delta: LOAD3 0xafb0->0xb1a8 (+504B census .data/.bss)
+    crosses one page -> +1; demand 210->211.
+
+GUEST-WIRE FAMILY NOTE: the counted wire `w25f2 <tag> <k=v>
+ok=1` is shared across the live and -ENOSYS families; `gpd`
+arms `w25f2_eno` on -38 and every later verdict binds the
+family's expectation (staging doors -- mkdir/mount/symlink/
+openat -- are unconditional, so fixtures exist on either
+family). The persona's cwd-mutating legs (epv: FDCWD+""+
+EMPTY_PATH; dot: FDCWD+".") run ONLY inside forked children
+chdir'd into sacrificial /w/cwd{1,2} under the lane's own
+tmpfs -- /init's real cwd is never chmodded, and on a host
+dry-run the children still only ever see the scratch. The
+three children report over wait4 exit status, never COM1 --
+the wire stays single-writer.
