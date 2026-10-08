@@ -2228,3 +2228,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/corr-w25-process-mrelease/.
 !kernel/logs/corr-w25-process-mrelease/**/*.log
 !kernel/logs/corr-w25-process-mrelease/**/*.txt
+
+# w25-map-shadow-stack lane evidence dir (host probe + dry-run
+# + paired suite logs + carrier log) live under
+# kernel/logs/w25-map-shadow-stack/.
+!kernel/logs/w25-map-shadow-stack/**/*.log
+!kernel/logs/w25-map-shadow-stack/**/*.txt
