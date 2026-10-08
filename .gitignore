@@ -2210,3 +2210,5 @@ kernel/logs/w13-virtio-rng/**/target/
 # (the lane's dry-run.strace sits outside the .log/.txt
 # family -- negated by name per F-W25MS-REV-6).
 !kernel/logs/w25-memfd-secret/**/*.strace
+!kernel/logs/rev-w25-restart-syscall/**/*.log
+!kernel/logs/rev-w25-restart-syscall/**/*.txt

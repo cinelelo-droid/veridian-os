@@ -12249,6 +12249,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_pthread", /* Re-aim (rev-w25-pthread): review pin mod admitted sorted */
         "r_rev_w25_ptrace", /* Re-aim (rev-w25-ptrace): review pin mod admitted sorted */
         "r_rev_w25_quotactl", /* Re-aim (rev-w25-quotactl): review pin mod admitted sorted */
+        "r_rev_w25_restart_syscall", /* Re-aim (rev-w25-restart-syscall): review pin mod admitted sorted */
         "r_rev_w25_rlimit_rusage", /* Re-aim (rev-w25-rlimit-rusage): review pin mod admitted sorted */
         "r_rev_w25_rseq", /* Re-aim (rev-w25-rseq): review pin mod admitted sorted */
         "r_rev_w25_rtc_wallclock", /* Re-aim (rev-w25-rtc-wallclock): review pin mod admitted sorted */
@@ -13727,6 +13728,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-rseq-rev |", /* Re-aim (rev-w25-rseq): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-rseq |", /* Re-aim (corr-w25-rseq): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-restart-syscall |", /* Re-aim (w25-restart-syscall): this lane's ledger row admitted sorted */
+        "| w25-restart-syscall-rev |", /* Re-aim (rev-w25-restart-syscall): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-rtc-wallclock |", /* Re-aim (w25-rtc-wallclock): this lane's ledger row admitted sorted */
         "| w25-rtc-wallclock-rev |", /* Re-aim (rev-w25-rtc-wallclock): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-sched |", /* Re-aim (w25-sched): this lane's ledger row admitted sorted */ /* Re-aim (corr-w25-sched): F-W25SD-REV-2 -- seat re-sorted from admission order (was after seccomp) */
@@ -27989,3 +27991,26 @@ pub mod r_corr_w25_memfd_secret;
 // the successor_admits hatch.
 /* Re-aim (w25-restart-syscall): this lane's END decl */
 pub mod r_w25_restart_syscall;
+// LANE rev-w25-restart-syscall -- the hostile independent
+// review of the w25-restart-syscall merge da2d1b9f7
+// (parents 7ac2d94b4 + 94d4b7731; the dispatch's stated
+// second parent 72067a7d2 is a w25-process-mrelease
+// merge -- dispatch-note recorded verbatim). VERDICT
+// REVISE -- 1C/2M/2m/1nn: the merged-tip FEATURED union
+// measures 191 PT_LOAD = demand 210, two pages past the
+// armed 3888..4096 band (the vmm_smoke spawn refused at
+// boot -- F-W25RS-REV-1, C); "armed block never
+// user-replayable" falsified in the delivered-handler
+// window (F-2, M); the ax=219 rewind IS user-stageable
+// via a blocked signal (F-3, M); stale u16 narration on
+// three surfaces (F-4, m); impl-pin 60ms/~220ms staging
+// misstates the measured ~80ms/~1920ms (F-5, m); F-6 nn
+// vintage/wording nits. Review doc
+// docs/tracku/reviews/w25-restart-syscall.md; sidecar
+// kernel/logs/solo-integration/rev-w25-restart-syscall.
+// cmd.txt; evidence kernel/logs/rev-w25-restart-syscall/.
+// Defect pins in kernel/tests/r01a-host/src/
+// r_rev_w25_restart_syscall.rs assert the fixed states;
+// TRACK-U +1 END row | w25-restart-syscall-rev |.
+/* Re-aim (rev-w25-restart-syscall): this lane's END decl */
+pub mod r_rev_w25_restart_syscall;

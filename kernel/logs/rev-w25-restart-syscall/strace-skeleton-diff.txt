@@ -1,0 +1,40 @@
+=== dry-run.strace door tally vs cnt ledger (independent recount) ===
+--- parent (persona) nr-219 direct calls ---
+10
+10698 restart_syscall(<... resuming interrupted write ...>) = -1 EINTR (Interrupted system call)
+10698 restart_syscall(<... resuming interrupted write ...>) = -1 EINTR (Interrupted system call)
+10698 restart_syscall(<... resuming interrupted write ...>) = -1 EINTR (Interrupted system call)
+10698 restart_syscall(<... resuming interrupted write ...>) = -1 EINTR (Interrupted system call)
+10698 restart_syscall(<... resuming interrupted write ...>) = -1 EINTR (Interrupted system call)
+10698 restart_syscall(<... resuming interrupted nanosleep ...>) = -1 EINTR (Interrupted system call)
+10698 restart_syscall(<... resuming interrupted write ...>) = -1 EINTR (Interrupted system call)
+10703 restart_syscall(<... resuming interrupted system call ...> <unfinished ...>
+10703 <... restart_syscall resumed>)    = -1 EINTR (Interrupted system call)
+10698 restart_syscall(<... resuming interrupted wait4 ...>) = -1 EINTR (Interrupted system call)
+10704 restart_syscall(<... resuming interrupted wait4 ...>) = -1 EINTR (Interrupted system call)
+--- nanosleep interrupts: ERESTART_RESTARTBLOCK ---
+171:10698 <... nanosleep resumed>{tv_sec=1, tv_nsec=919244455}) = ? ERESTART_RESTARTBLOCK (Interrupted by signal)
+199:10698 <... nanosleep resumed>NULL)      = ? ERESTART_RESTARTBLOCK (Interrupted by signal)
+219:10698 <... clock_nanosleep resumed>NULL) = ? ERESTARTNOHAND (To be restarted if no handler)
+237:10698 <... nanosleep resumed>{tv_sec=0, tv_nsec=549640448}) = ? ERESTART_RESTARTBLOCK (Interrupted by signal)
+264:10704 <... nanosleep resumed>{tv_sec=0, tv_nsec=759305227}) = ? ERESTART_RESTARTBLOCK (Interrupted by signal)
+--- SIGALRM deliveries to parent ---
+16
+--- fork/wait4/kill doors ---
+9
+18
+9
+
+TALLY VERDICT (independent recount vs committed `cnt` mark):
+  rs=8   persona-parent direct nr-219 calls (pid 10698 x8; the
+         10703/10704 lines are the persona children riding the
+         ch=2 door, and the unfinished/resumed pair is one call)
+  ns=4   nanosleep(2) invocations (ns0 + sar + ars/ar2 plumbing)
+  cn=1   clock_nanosleep TIMER_ABSTIME (cna, ERESTARTNOHAND :219)
+  sg=4   SIGALRM delivered to the parent (si_pid 2..5 signalers;
+         a fifth lands on the chd child si_pid 8)
+  ch=2   persona children (frk + chd forks; signaler children
+         ride their own ledger outside the persona tally)
+Field-name diff vs strace envelope: none -- rs/ns/cn/sg/ch map
+door-for-door onto the envelope's call families; every ledger
+value re-derives from the raw trace. VERIFIED.

@@ -1,0 +1,60 @@
+rev-w25-restart-syscall host re-probe (this box: 6.8.0-1061-aws,
+uid=1000 + sudo -n; probes written fresh -- no lane code reused).
+
+probe sources: /tmp/rs-probe.c (raw family + staging legs),
+/tmp/rs-probe2.c (handler-window replay, inline-asm nr 219),
+/tmp/rs-probe3.c (SIG_BLOCK-staged kernel-internal replay).
+
+RE-DERIVED TRUE (matches the lane's claims):
+- raw nr-219 with no armed block = -EINTR (raw1/raw2/junk all
+  -4 raw / -1+errno4 glibc); the 0-arg door ignores six junk
+  registers.
+- handled-signal nanosleep interrupt = -EINTR + rmtp copyout
+  (rm=1919ms on a kill at ~80ms into 2000ms -- matches the
+  lane's ~=1920 narration and dry-run's rm=1915).
+- SA_RESTART + nanosleep interrupt still = -EINTR (RESTARTBLOCK
+  converts unconditionally); clock_nanosleep TIMER_ABSTIME
+  interrupt = ERESTARTNOHAND -> errno 4, arms NO block.
+- completed nanosleep then nr-219 = -EINTR (block lifecycle
+  reset); fork child of an armed parent = -EINTR (per-task
+  block, copy_process re-inits).
+- post-handler direct nr-219 = -EINTR (the ars/ar2/ar3 legs'
+  window: after rt_sigreturn + the -EINTR conversion the
+  block is disarmed for the user door).
+
+FALSIFIED (findings F-W25RS-REV-2 / F-W25RS-REV-3):
+- IN-HANDLER WINDOW REPLAYS THE ARMED BLOCK: inside the
+  delivered SIGALRM handler (kernel already armed
+  hrtimer_nanosleep_restart, before rt_sigreturn) a direct
+  syscall(219) REPLAYED the block -- measured elapsed=1920ms
+  sleeping the full remainder, return value 0; a second
+  in-handler call also returned 0. The lane's "the armed
+  block is NOT replayable from the user door / kernel-internal
+  resume state, never a user door / every user-invoked nr-219
+  call answers -EINTR on every reachable surface" is FALSE
+  during the handler-delivery window. The persona never
+  probes inside the handler (its handler only bumps a
+  counter).
+- KERNEL-INTERNAL REPLAY IS USER-STAGEABLE VIA SIG_BLOCK:
+  SIGALRM blocked during nanosleep, kill lands mid-sleep ->
+  no deliverable signal -> the kernel's own ax=219 rewind
+  fires -- strace records `restart_syscall(...) = 0`, a real
+  nr-219 dispatch nobody invoked by name -- and nanosleep
+  returns 0 after the full duration. The lane's "exists
+  ONLY ... (the freezer/ptrace/jobctl-internal path)"
+  attribution is incomplete:
+  blocked-signal pending is the ordinary user-stageable
+  trigger. Signal then delivered on unblock (post-expiry).
+- The guest's ns0 completed-family leg (rc=0 rm=0 el=2477)
+  is NOT a replay measurement on this wire: on 6.8 the
+  no-deliverable replay path leaves rmtp untouched
+  (probe3 measured rm=0 after a completed replay), so rm=0
+  cannot distinguish the two -- the doc's
+  "indistinguishable" hedge stands. Either way the guest
+  never demonstrated an armed-block replay on the wire
+  (its kill landed after/at expiry: the handler fired
+  post-completion, sg=1 recorded with the sleep at rc=0).
+- Timing note: this run's probe3 printed el=2000ms rm=0ms
+  (an earlier run showed rm populated at interrupt); the
+  invariant is the strace `restart_syscall(...) = 0`
+  dispatch, not the rmtp field.
