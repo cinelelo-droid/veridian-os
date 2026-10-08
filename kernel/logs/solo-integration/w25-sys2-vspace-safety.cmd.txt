@@ -73,6 +73,42 @@ Additional gates:
   unconditional data-frame free and premature table-frame reclaim.
 
 Upstream advanced to 686bc6b0 during validation: records/pins only,
-production and ABI manifest unchanged. It will be merged additively;
+production and ABI manifest unchanged. It was merged additively;
 61b856cff624 remains reachable for exact full-suite reproduction.
-Post-follow-up/synchronization results follow in the final record.
+
+FINAL SYNCHRONIZATION AND FOLLOW-UP:
+  UPSTREAM: 686bc6b02eae6b69a51d6acd95427deadbd7def6
+  MERGE / TESTED TREE: f564910e6edc16750867528d631f6a7148eab371
+  Full paired suites still refer to clean content 61b856cff624, not
+  this later tree. Production VMM, syscall and manifest bytes are
+  identical to that content (git diff --exit-code + byte comparison).
+  Merge conflicts: additive upstream-then-lane union at .gitignore,
+  TRACK-U END and lib.rs END. Incoming MODS/ROWS heals and review
+  declarations remain intact. Upstream evidence bytes preserved,
+  including its original trailing whitespace. Latest upstream
+  .gitignore, TRACK-U and AUDIT_FINDINGS are exact prefixes of the
+  synchronized records. F-PU-1 disposition added as duplicate of
+  F-SYS2-4, leaving the original PU audit rows verbatim.
+
+  cd /tmp
+  RUSTUP_TOOLCHAIN=nightly-2026-09-02 RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/workspace/veridian-os CARGO_TARGET_DIR=/workspace/scratch/veridian-host-target cargo test --manifest-path /workspace/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib -- r_corr_w25_sys2_vspace_safety r40_1::tests::feature_gates_sit_on_their_arms r_evid_rev1::tests::notes_pinned r_rev_w1_reclaim_thread::tests::defect_m_wrt1_decision_surface_bound_unadmitted r_mem_rev1::tests::verified_six_door_gate_census --test-threads=1
+  test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 13797 filtered out; finished in 0.72s
+  Actual production-body fixture, recompiled by the above command:
+  test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+  ABI_FREEZE_REPLAY_BASE=686bc6b02eae6b69a51d6acd95427deadbd7def6 bash tools/check-abi-freeze.sh
+  provenance walk: 1 manifest-touching commit(s) since 686bc6b02eae6b69a51d6acd95427deadbd7def6 merge-base 686bc6b02eae
+  PASS (regen provenance @ 61b856cff624) (amendment-backed drift): 4 drifted row(s) covered by 1 new marker(s)
+  PASS: all 1 manifest-touching transition(s) since 686bc6b02eae6b69a51d6acd95427deadbd7def6 merge-base 686bc6b02eae are amendment-covered
+  PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+  Final archival copies strip horizontal line-end whitespace and final
+  empty lines; original captures remain unchanged in /workspace/scratch.
+  No assertion witness, substantive output or reported count removed.
+  The whole-suite reds, 51 foreign scope guards and hardware limits
+  above remain disclosed; no final full-suite PASS is asserted.
+
+  Final rustfmt --check (own VMM + own pin only): PASS.
+  Final US-ASCII (authored lane/decision/sidecar/pin/fixture): PASS.
+  git diff --check origin/wave1/integration: PASS (own complete delta).
+  Latest upstream whitespace remains byte-preserved, outside this delta.

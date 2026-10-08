@@ -1,10 +1,12 @@
 # SYS2 VSpace creation and rollback safety
 
-Corrective branch `corr/w25-sys2-vspace-safety`, based on
-`wave1/integration` at `b911d7f1`. Addresses the independently filed
+Corrective branch `corr/w25-sys2-vspace-safety`, initially based on
+`wave1/integration` at `b911d7f1`, synchronized additively with
+`686bc6b02eae` through merge `f564910e6edc`. Addresses the independently filed
 P1 findings F-SYS2-3, F-SYS2-4 and F-SYS2-6 in
 `docs/tracku/AUDIT_FINDINGS.md`. No wire, syscall number or capability
-right changes.
+right changes. The newer F-PU-1 is the identical telemetry-panic finding
+and is addressed by the F-SYS2-4 correction.
 
 ## Creation is one transaction
 
@@ -80,6 +82,18 @@ Huge-page and MMIO map rollback protocols are outside this correction.
 Gates and verbatim results are recorded in
 `kernel/logs/solo-integration/w25-sys2-vspace-safety.cmd.txt` and
 `kernel/logs/w25-sys2-vspace-safety/`.
+
+The complete paired suites were run on clean base `b911d7f1` and content
+`61b856cff624`. Both remain red. The 54 head-only failures comprise 51
+foreign moving-window scope guards and three mechanical pin updates;
+each failure witness is retained in `paired-classification.txt`.
+The three previously failing assertions, the generation-registration assertion and
+all four own pins passed together on synchronized merge `f564910e6edc`
+(8/8); the production-body fixture passed 11/11 again. Its production
+sources and ABI manifest are byte-identical to the full-suite content.
+Featured kernel checks and release build passed, and the ABI provenance
+replay from `686bc6b02eae` passed. No green full-suite result on the final
+branch is claimed.
 
 ## Successor work
 

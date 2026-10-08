@@ -27041,7 +27041,7 @@ F-W16XI-REV-1: 1 commit site(s) inject with no door-occupancy gate (byte offsets
 ---- r_rev_w16_intx_isr::tests::mechanisms_verbatim stdout ----
 
 thread 'r_rev_w16_intx_isr::tests::mechanisms_verbatim' (44833) panicked at src/r_rev_w16_intx_isr.rs:108:51:
-missing 
+missing
                     if rf & 0x200 != 0 {
 
 ---- r_rev_w16_intx_isr::tests::starvation_free_by_shape stdout ----

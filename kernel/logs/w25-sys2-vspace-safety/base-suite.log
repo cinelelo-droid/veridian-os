@@ -23854,7 +23854,7 @@ the uwr gate moved -- re-audit the tracer bounds
 ---- r_corr_w21_cf9_reset::tests::corr_scope_is_test_domain stdout ----
 
 thread 'r_corr_w21_cf9_reset::tests::corr_scope_is_test_domain' (11287) panicked at src/r_corr_w21_cf9_reset.rs:404:9:
-assertion `left == right` failed: unexpected vmm_smoke bytes in the lane delta: 
+assertion `left == right` failed: unexpected vmm_smoke bytes in the lane delta:
   left: ""
  right: "vmm_smoke/src/linux_leg.rs"
 
@@ -23928,7 +23928,7 @@ assertion `left == right` failed: vmm_smoke delta wider than the two fixes: []
 ---- r_corr_w24_http_fetch::tests::corr_scope_is_test_domain stdout ----
 
 thread 'r_corr_w24_http_fetch::tests::corr_scope_is_test_domain' (11426) panicked at src/r_corr_w24_http_fetch.rs:509:9:
-assertion `left == right` failed: unexpected vmm_smoke bytes in the lane delta: 
+assertion `left == right` failed: unexpected vmm_smoke bytes in the lane delta:
   left: ""
  right: "vmm_smoke/src/linux_leg.rs"
 
@@ -26958,7 +26958,7 @@ F-W16XI-REV-1: 1 commit site(s) inject with no door-occupancy gate (byte offsets
 ---- r_rev_w16_intx_isr::tests::mechanisms_verbatim stdout ----
 
 thread 'r_rev_w16_intx_isr::tests::mechanisms_verbatim' (31444) panicked at src/r_rev_w16_intx_isr.rs:108:51:
-missing 
+missing
                     if rf & 0x200 != 0 {
 
 ---- r_rev_w16_intx_isr::tests::starvation_free_by_shape stdout ----
@@ -30056,7 +30056,7 @@ loader.rs lost limit: 4018,
 ---- r_w24_multi_conn::tests::lane_scope_is_test_domain stdout ----
 
 thread 'r_w24_multi_conn::tests::lane_scope_is_test_domain' (47728) panicked at src/r_w24_multi_conn.rs:751:9:
-assertion `left == right` failed: test-domain delta drifted: 
+assertion `left == right` failed: test-domain delta drifted:
   left: ""
  right: "tools/linux-guest/src/net-init.c\nvmm_smoke/src/linux_leg.rs"
 
