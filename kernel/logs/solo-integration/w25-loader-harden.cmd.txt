@@ -74,3 +74,21 @@ Gates (tails below):
   cargo test --lib r_fix_loader_harden -> 8/8 green at frozen head.
   US-ASCII: authored files (pin file, doc, sidecar, TRACK-U row,
     lib.rs lane lines) all ASCII -- pinned by fix_bookkeeping.
+
+GATE TAILS (verbatim):
+  cargo check -p veridian-bootloader: Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.68s
+  cargo check -p init: Finished (2 warnings, pre-existing)
+  cargo check -p veridian-kernel: Finished
+  abi-freeze tail: PASS: all 75 manifest-touching transition(s) since latest gated manifest commit 3bb2feb4a4e3 are amendment-covered / PASS: frozen surface identical to committed manifest (regen provenance verified)
+  rustfmt: tar.rs CLEAN; loader.rs 73 hunks vs base 75 (all pre-existing repo drift, none inside the lane hunks); main.rs 3 hunks = base's 3 (+4 line shift, pre-existing); r_fix_loader_harden.rs fmt'd -> CLEAN
+  module run: test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 13552 filtered out
+  paired suite:
+    HEAD TAIL: test result: FAILED. 12412 passed; 1130 failed; 19 ignored; 0 measured; 0 filtered out; finished in 281.35s
+    BASE TAIL: test result: FAILED. 12454 passed; 1079 failed; 19 ignored; 0 measured; 0 filtered out; finished in 293.17s
+    PAIRED COMM (kernel/logs/w25-loader-harden/suite-comm-head-only.txt):
+    51 head-only fails, 0 base-only -- every entry the expected-red
+    frozen-scope/census class (scope_zero_frozen_bytes, corr_scope_*,
+    zero_production_bytes, bookkeeping): pins frozen to their own
+    lane-head byte counts that this lane's loader.rs/tar.rs growth
+    trips. No structural pin on the fixed shape fails; the four
+    re-aimed pins pass at head.
