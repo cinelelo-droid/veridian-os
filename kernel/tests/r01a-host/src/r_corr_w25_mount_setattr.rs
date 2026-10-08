@@ -609,17 +609,26 @@ mod tests {
             assert!(read_anchor(path).is_ascii(), "non-ASCII in {path}");
         }
         let window = format!("{BASE_SHA}..{LANE_HEAD}");
-        for path in [
-            TRACKER,
-            LIB_RS,
-            GITIGNORE,
-            REVIEW_DOC,
-            IMPL_SIDECAR,
-            LOADER_RS,
-        ] {
+        for path in [TRACKER, LIB_RS, GITIGNORE, REVIEW_DOC, IMPL_SIDECAR] {
             for line in diff_payload(&diff_text(&window, path), '+') {
                 assert!(line.is_ascii(), "non-ASCII authored line in {path}");
             }
+        }
+        // loader.rs is a mega-line shared by every lane's
+        // clause: the `+` payload is the whole line, which
+        // carries pre-existing non-ASCII bytes outside this
+        // lane's clause (an em-dash in another clause's
+        // prose). The ASCII gate therefore applies to this
+        // lane's authored clause span only.
+        for line in diff_payload(&diff_text(&window, LOADER_RS), '+') {
+            let at = line
+                .find("Re-aim (w25-mount-setattr")
+                .expect("w25-mount-setattr loader clause");
+            let win = &line[at..(at + 1400).min(line.len())];
+            assert!(
+                win.is_ascii(),
+                "non-ASCII authored byte inside the w25-mount-setattr clause"
+            );
         }
         let rev = read_anchor(REVIEW_DOC);
         assert!(rev.contains(MARK), "review addendum unmarked");
