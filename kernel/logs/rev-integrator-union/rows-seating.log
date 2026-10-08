@@ -1,0 +1,26 @@
+# ROWS pair-adjacency inventory on tip (w25-* dialect, w25-<x>/{-rev|-corr} triples)
+# six violated families -- ALL introduced before the review window (pre-0739b3ed7):
+#   w25-bpf       impl@10 corr@11 rev@12   (corr before rev; corr introduced 8962d267f via d68e431a0)
+#   w25-itimer    impl@87 corr@88 rev@89   (same shape; 2e7d5f04d via ccd09a80b)
+#   w25-perf-event impl@128 corr@129 rev@130 (8cee1352e via 04de32af2)
+#   w25-sched     impl@163 rev@172         (corr-w25-seccomp dialect row at 164+ splits; e93cfb1ef via 2c0b00781)
+#   w25-sendfile  impl@173 corr@174 rev@175 (9b506cfc4 via 5c7e2e172)
+#   w25-signalfd  rev@179 impl@182 +DUP    (impl row duplicated 13866+13870; f0ed77a5c pre-window)
+#   w25-futex     impl/rev split by corr-w25-fsync-dir dialect row (5450787c6 via eadddc2b6)
+# w25-futex violation detail: impl+rev separated by dialect-row insertion
+
+# documented supersession precedent: eadddc2b6 'pair-adjacency superseded by sorted insert'
+
+# tail-4 families seated in-window -- ALL adjacent:
+13682:        "| w25-epoll-pwait2 |", /* Re-aim (w25-epoll-pwait2): this lane's ledger row admitted sorted */
+13683:        "| w25-epoll-pwait2-rev |", /* Re-aim (rev-w25-epoll-pwait2): review ledger row admitted sorted (pair-adjacent to the impl row) */
+13684:        "| w25-epoll-pwait2-corr |", /* Re-aim (corr-w25-epoll-pwait2): corr ledger row admitted (pair-adjacent to the rev row) */
+13716:        "| w25-fspick |", /* Re-aim (w25-fspick): this lane's ledger row admitted sorted */
+13717:        "| w25-fspick-rev |", /* Re-aim (rev-w25-fspick): review ledger row admitted sorted (pair-adjacent to the impl row) */
+13718:        "| w25-fspick-corr |", /* Re-aim (corr-w25-fspick): corr ledger row admitted sorted (pair-adjacent to the review row) */
+13780:        "| w25-mempolicy-home |", /* Re-aim (w25-mempolicy-home): this lane's ledger row admitted sorted */
+13781:        "| w25-mempolicy-home-rev |", /* Re-aim (rev-w25-mempolicy-home): review ledger row admitted sorted (pair-adjacent to the impl row) */
+13782:        "| w25-mempolicy-home-corr |", /* Re-aim (corr-w25-mempolicy-home): corr ledger row admitted pair-adjacent to the review row */
+13820:        "| w25-process-madvise |", /* Re-aim (w25-process-madvise): this lane's ledger row admitted sorted */
+13821:        "| w25-process-madvise-rev |", /* Re-aim (rev-w25-process-madvise): review ledger row admitted sorted (pair-adjacent to the impl row) */
+13822:        "| w25-process-madvise-corr |", /* Re-aim (corr-w25-process-madvise): corr ledger row admitted pair-adjacent to the review row */

@@ -12071,6 +12071,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (rev-echo-gate-chain): review pin file admitted sorted.
         "r_rev_echo_gate_chain",
         "r_rev_exp_irq",   /* Re-aim (rev-exp-irq): review pin file admitted sorted */
+        "r_rev_integrator_union", /* Re-aim (rev-integrator-union): review pin mod admitted sorted */
         "r_rev_ipc_fase0", /* Re-aim (rev-ipc-fase0): review pin mod admitted sorted */
         "r_rev_ipc_fase1", /* Re-aim (rev-ipc-fase1): review pin mod admitted sorted */
         "r_rev_ipc_fase2", /* Re-aim (rev-ipc-fase2): review pin mod admitted sorted */
@@ -13741,6 +13742,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-inj-fixes |", /* Re-aim (w25-inj-fixes): this lane's ledger row admitted sorted */
         "| w25-inotify |", /* Re-aim (w25-inotify): this lane's ledger row admitted sorted */
         "| w25-inotify-rev |", /* Re-aim (rev-w25-inotify): review ledger row admitted sorted */
+        "| w25-integrator-union-rev |", /* Re-aim (rev-integrator-union): review ledger row admitted sorted */
         "| w25-io-uring |", /* Re-aim (w25-io-uring): this lane's ledger row admitted sorted */
         "| w25-io-uring-rev |", /* Re-aim (rev-w25-io-uring): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-io-uring |", /* Re-aim (corr-w25-io-uring): corr ledger row admitted sorted (pair-adjacent to the review row) */
@@ -28925,3 +28927,14 @@ pub mod r_corr_w25_pidfd;
 /* Re-aim (w25-enosys-frontier): this lane's END decl */
 pub mod r_w25_enosys_frontier;
 
+
+// Lane `rev-integrator-union`: the hostile independent
+// verification of the INTEGRATOR's chronological-union merges
+// on wave1/integration, window 0739b3ed7..a4483279b.
+// Review doc docs/tracku/reviews/integrator-union.md; sidecar
+// kernel/logs/solo-integration/rev-integrator-union.cmd.txt;
+// evidence kernel/logs/rev-integrator-union/; TRACK-U +1 row
+// | w25-integrator-union-rev |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (rev-integrator-union): this lane's END decl */
+pub mod r_rev_integrator_union;

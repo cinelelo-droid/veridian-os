@@ -1,0 +1,54 @@
+# heal (integrator)/Re-aim comment catalog -- every integrator-authored line inside lane files
+
+===== a4483279b
+9:+        "r_corr_w25_process_madvise", /* Re-aim (corr-w25-process-madvise): corr pin mod admitted sorted */
+17:+        "| w25-process-madvise-corr |", /* Re-aim (corr-w25-process-madvise): corr ledger row admitted pair-adjacent to the review row */
+25:+// Re-aim (corr-w25-process-madvise): the corrective leg of
+43:+/* Re-aim (corr-w25-process-madvise): this lane's END decl */
+57:-    const MERGE_BASE: &str = "f82af57b9bb1438c6423c040ac54eb7926d9f6a0";
+58:+    const MERGE_BASE: &str = "ecefc481843e3e986e4f112ad6c4f8d63b1d0b71";
+70:-    const MERGE_BASE: &str = "a83d9fa470bfd2d122fe5ee7454380359c998747";
+71:+    const MERGE_BASE: &str = "ecefc481843e3e986e4f112ad6c4f8d63b1d0b71";
+215:+    /// heal (integrator): the lane authored no LANE_HEAD
+218:+    const LANE_HEAD: &str = "cbdf1670b90acd891282d0ee8a4b1330ce493b18";
+221:+    /// lane branched off. heal (integrator): the live
+228:+    /// `dispatch_base..LANE_HEAD` -- stable forever.
+===== ecefc4818
+9:+        "r_corr_w25_epoll_pwait2", /* Re-aim (corr-w25-epoll-pwait2): corr pin mod admitted sorted */
+17:+        "r_corr_w25_fspick", /* Re-aim (corr-w25-fspick): corr pin mod admitted sorted */
+25:+        "r_rev_w25_epoll_pwait2", /* Re-aim (rev-w25-epoll-pwait2): review pin mod admitted sorted */
+33:+        "r_rev_w25_mempolicy_home", /* Re-aim (rev-w25-mempolicy-home): review pin mod admitted sorted */
+41:+        "| w25-epoll-pwait2-rev |", /* Re-aim (rev-w25-epoll-pwait2): review ledger row admitted sorted (pair-adjacent to the impl row) */
+42:+        "| w25-epoll-pwait2-corr |", /* Re-aim (corr-w25-epoll-pwait2): corr ledger row admitted (pair-adjacent to the rev row) */
+50:+        "| w25-fspick-corr |", /* Re-aim (corr-w25-fspick): corr ledger row admitted sorted (pair-adjacent to the review row) */
+58:+        "| w25-mempolicy-home-rev |", /* Re-aim (rev-w25-mempolicy-home): review ledger row admitted sorted (pair-adjacent to the impl row) */
+71:+/* Re-aim (rev-w25-epoll-pwait2): this lane's END decl */
+74:+// Re-aim (rev-w25-mempolicy-home): the hostile independent
+101:+/* Re-aim (rev-w25-mempolicy-home): this review's END decl */
+104:+// ==== corr-w25-fspick -- END decl ==================/* Re-aim (corr-w25-fspick): this lane's END decl */
+===== a83d9fa47
+9:+        "r_corr_w25_fspick", /* Re-aim (corr-w25-fspick): corr pin mod admitted sorted */
+17:+        "r_rev_w25_mempolicy_home", /* Re-aim (rev-w25-mempolicy-home): review pin mod admitted sorted */
+25:+        "| w25-fspick-corr |", /* Re-aim (corr-w25-fspick): corr ledger row admitted sorted (pair-adjacent to the review row) */
+33:+        "| w25-mempolicy-home-rev |", /* Re-aim (rev-w25-mempolicy-home): review ledger row admitted sorted (pair-adjacent to the impl row) */
+41:+// Re-aim (rev-w25-mempolicy-home): the hostile independent
+68:+/* Re-aim (rev-w25-mempolicy-home): this review's END decl */
+71:+// ==== corr-w25-fspick -- END decl ==================/* Re-aim (corr-w25-fspick): this lane's END decl */
+85:-    const MERGE_BASE: &str = "96630cbdeaf5f086e97787e268826c3205300fa9";
+86:+    const MERGE_BASE: &str = "cd2f7c133c97fcbe995c4fdf2965bfd9bdde0e65";
+187:+    /// "freeze LANE_HEAD" commit).
+188:+    const LANE_HEAD: &str = "ddaad0a536570d12dd3c053226ae9cf9b06affbe";
+192:+    const MERGE_BASE: &str = "b8e1c55b3f35821e28f0006a0e72dfe0f2303315";
+===== cd2f7c133
+9:+        "r_rev_w25_epoll_pwait2", /* Re-aim (rev-w25-epoll-pwait2): review pin mod admitted sorted */
+17:+        "r_rev_w25_mempolicy_home", /* Re-aim (rev-w25-mempolicy-home): review pin mod admitted sorted */
+25:+        "| w25-epoll-pwait2-rev |", /* Re-aim (rev-w25-epoll-pwait2): review ledger row admitted sorted (pair-adjacent to the impl row) */
+33:+        "| w25-mempolicy-home-rev |", /* Re-aim (rev-w25-mempolicy-home): review ledger row admitted sorted (pair-adjacent to the impl row) */
+46:+/* Re-aim (rev-w25-epoll-pwait2): this lane's END decl */
+49:+// Re-aim (rev-w25-mempolicy-home): the hostile independent
+76:+/* Re-aim (rev-w25-mempolicy-home): this review's END decl */
+90:-    const MERGE_BASE: &str = "f934b5f80e5b38a536d8cd9f97f71a33410b799c";
+91:+    const MERGE_BASE: &str = "b8e1c55b3f35821e28f0006a0e72dfe0f2303315";
+99:+        // Re-aim (integrator heal at merge): the rev pin's
+105:+        let healed = base_pin.replacen(
+300:+            "Re-aim (w25-epoll-pwait2",

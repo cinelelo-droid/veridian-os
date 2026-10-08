@@ -1,0 +1,18 @@
+# rev-integrator-union merge map -- 13 spine landings + 1 lane-side fuse
+# generated 2026-10-08T20:16:02Z on rev/integrator-union @ a4483279b
+
+a4483279b  P1=ecefc4818 P2=f55ae10ac base=a83d9fa47  merge corr-w25-mempolicy-home (PR #700): chain COMPLETE -- stale-graft narrative + prc wire seat healed; integrator heals: MERGE_BASE re-anchor x2 (mempolicy_home + ambient mempolicy)
+ecefc4818  P1=a83d9fa47 P2=cbdf1670b base=f934b5f80  merge corr-w25-process-madvise (PR #698): chain COMPLETE -- F-1 done-line counter composition + F-2 clause frame anchoring healed; integrator heals: frozen lane window (dispatch base + lane head const), TRACK-U adjacency->order, armed literal 4088->4096 re-anchor
+a83d9fa47  P1=cd2f7c133 P2=e5905de29 base=96630cbde  merge corr-w25-epoll-pwait2 (PR #699): chain COMPLETE -- cnt ok=1 overclaim + wait4 envelope healed; integrator heals: MERGE_BASE re-anchor + orphan diff3 markers removed
+cd2f7c133  P1=b8e1c55b3 P2=b474cb2a4 base=f934b5f80  merge corr-w25-fspick (PR #697): chain COMPLETE -- elf sha provenance + pickfd pin attribution healed; integrator heals: MERGE_BASE re-anchor + rev pair-count widened for corr row
+b8e1c55b3  P1=96630cbde P2=d0b5dedd6 base=e1adbd4d9  merge rev-w25-mempolicy-home (PR #696): REVISE 0C/0M/0m/2nn -- stale graft narrative + prc wire seat (defect pins expected-red)
+96630cbde  P1=f934b5f80 P2=56480bc62 base=580f72c15  merge rev-w25-epoll-pwait2 (PR #695): REVISE 0C/0M/1m/1n -- cnt ok=1 overclaim + wait4 envelope undisclosed (defect pins expected-red)
+f934b5f80  P1=2324b0e99 P2=50d3368f6 base=44a513b88  merge rev-w25-process-madvise (PR #694): REVISE 0C/0M/1m/1nn -- done-line counter count + clause frame unanchored (defect pins expected-red)
+2324b0e99  P1=e1adbd4d9 P2=a2398e387 base=e1adbd4d9 [PURE LAND base==P1, M==P2 tree]  merge rev-w25-fspick (PR #693): REVISE 0C/0M/2m/0nn -- elf sha provenance + pickfd pin attribution (defect pins expected-red)
+e1adbd4d9  P1=580f72c15 P2=0e079cb97 base=580f72c15 [PURE LAND base==P1, M==P2 tree]  merge w25-mempolicy-home (PR #691): first set_mempolicy_home_node(2) surface nr 450 e2e -- 37/37 marks post-heal carrier
+580f72c15  P1=be81cae5d P2=3b3aa04b3 base=0739b3ed7  merge w25-epoll-pwait2 (PR #692): first epoll_pwait2 surface nr 441 e2e -- 21/21 w25pw marks post-heal carrier
+be81cae5d  P1=44a513b88 P2=b14612f33 base=83a0cd5d7  merge w25-arch-diag (PR #680): bounded fault-path diagnostics F-ARCH-A2/A3
+44a513b88  P1=71d7a79f4 P2=91aa2920b base=0739b3ed7  merge w25-fspick (PR #688): first fspick(2) surface nr 433 e2e -- 34/34 w25pi marks post-heal carrier
+71d7a79f4  P1=0739b3ed7 P2=a963a6e23 base=0739b3ed7 [PURE LAND base==P1, M==P2 tree]  merge w25-process-madvise (PR #687): first process_madvise(2) surface nr 440 e2e -- 32/32 w25mv marks fam1 post-heal carrier
+
+lane-side fuse: f55ae10ac 'Merge origin/wave1/integration into corr/w25-mempolicy-home' P1=ee6bba839 P2=a83d9fa47 (P2 of a4483279b; makes merge-base(ecefc4818,f55ae10ac)=a83d9fa47)

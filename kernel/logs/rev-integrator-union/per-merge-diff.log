@@ -1,0 +1,255 @@
+================ a4483279b (P1=ecefc4818 P2=f55ae10ac base=a83d9fa47)
+lane=14 graft=10 union=4
+-- graft non-identical vs P2 (integrator edits inside lane files):
+   DIFFERS: kernel/tests/r01a-host/src/r_corr_w25_mempolicy_home.rs
+      -    const MERGE_BASE: &str = "a83d9fa470bfd2d122fe5ee7454380359c998747";
+      +    const MERGE_BASE: &str = "ecefc481843e3e986e4f112ad6c4f8d63b1d0b71";
+-- union files + shapes (P1->M / P2->M insertions+deletions):
+   .gitignore
+      vsP1:  1 file changed, 7 insertions(+) | vsP2:  1 file changed, 8 insertions(+)
+   TRACK-U-NATIVE-USERLAND.md
+      vsP1:  1 file changed, 3 insertions(+), 1 deletion(-) | vsP2:  1 file changed, 3 insertions(+), 2 deletions(-)
+   init/src/loader.rs
+      vsP1:  1 file changed, 8 insertions(+) | vsP2:  1 file changed, 15 insertions(+), 1 deletion(-)
+   kernel/tests/r01a-host/src/lib.rs
+      vsP1:  1 file changed, 27 insertions(+) | vsP2:  1 file changed, 23 insertions(+)
+-- file drops: vsP1 0 vsP2 0
+-- marker-shaped lines removed in merge diff (either parent):
+   (blank = none)
+================ ecefc4818 (P1=a83d9fa47 P2=cbdf1670b base=f934b5f80)
+lane=16 graft=12 union=4
+-- graft non-identical vs P2 (integrator edits inside lane files):
+   DIFFERS: kernel/tests/r01a-host/src/r_corr_w25_process_madvise.rs
+      -    /// `git merge-base HEAD origin/wave1/integration` --
+      -    /// the lane's window is live while the PR is open; the
+      -    /// successor_admits hatch keeps the END-appended bytes
+      -    /// admitted once this branch lands.
+      +    /// heal (integrator): the lane authored no LANE_HEAD
+      +    /// const; the frozen window needs the lane tip --
+-- union files + shapes (P1->M / P2->M insertions+deletions):
+   .gitignore
+      vsP1:  1 file changed, 8 insertions(+) | vsP2:  1 file changed, 33 insertions(+), 1 deletion(-)
+   TRACK-U-NATIVE-USERLAND.md
+      vsP1:  1 file changed, 2 insertions(+), 2 deletions(-) | vsP2:  1 file changed, 5 insertions(+)
+   init/src/loader.rs
+      vsP1:  1 file changed, 15 insertions(+), 1 deletion(-) | vsP2:  1 file changed, 19 insertions(+), 11 deletions(-)
+   kernel/tests/r01a-host/src/lib.rs
+      vsP1:  1 file changed, 23 insertions(+) | vsP2:  1 file changed, 59 insertions(+)
+-- file drops: vsP1 0 vsP2 0
+-- marker-shaped lines removed in merge diff (either parent):
+   (blank = none)
+================ a83d9fa47 (P1=cd2f7c133 P2=e5905de29 base=96630cbde)
+lane=18 graft=15 union=3
+-- graft non-identical vs P2 (integrator edits inside lane files):
+   DIFFERS: kernel/tests/r01a-host/src/r_corr_w25_epoll_pwait2.rs
+      -    const MERGE_BASE: &str = "96630cbdeaf5f086e97787e268826c3205300fa9";
+      +    const MERGE_BASE: &str = "cd2f7c133c97fcbe995c4fdf2965bfd9bdde0e65";
+-- union files + shapes (P1->M / P2->M insertions+deletions):
+   .gitignore
+      vsP1:  1 file changed, 7 insertions(+) | vsP2:  1 file changed, 18 insertions(+)
+   TRACK-U-NATIVE-USERLAND.md
+      vsP1:  1 file changed, 1 insertion(+) | vsP2:  1 file changed, 3 insertions(+)
+   kernel/tests/r01a-host/src/lib.rs
+      vsP1:  1 file changed, 13 insertions(+), 2 deletions(-) | vsP2:  1 file changed, 37 insertions(+)
+-- file drops: vsP1 0 vsP2 0
+-- marker-shaped lines removed in merge diff (either parent):
+   (blank = none)
+================ cd2f7c133 (P1=b8e1c55b3 P2=b474cb2a4 base=f934b5f80)
+lane=23 graft=20 union=3
+-- graft non-identical vs P2 (integrator edits inside lane files):
+   DIFFERS: kernel/tests/r01a-host/src/r_corr_w25_fspick.rs
+      -    const MERGE_BASE: &str = "f934b5f80e5b38a536d8cd9f97f71a33410b799c";
+      +    const MERGE_BASE: &str = "b8e1c55b3f35821e28f0006a0e72dfe0f2303315";
+      +        // Re-aim (integrator heal at merge): the rev pin's
+      +        // `assert_eq!(rows.len(), 2` pair count was widened to
+      +        // `assert!(rows.len() >= 2` because this lane's corr
+      +        // row lands pair-adjacent in the same merge; every
+-- union files + shapes (P1->M / P2->M insertions+deletions):
+   .gitignore
+      vsP1:  1 file changed, 9 insertions(+) | vsP2:  1 file changed, 15 insertions(+)
+   TRACK-U-NATIVE-USERLAND.md
+      vsP1:  1 file changed, 2 insertions(+) | vsP2:  1 file changed, 3 insertions(+)
+   kernel/tests/r01a-host/src/lib.rs
+      vsP1:  1 file changed, 6 insertions(+) | vsP2:  1 file changed, 42 insertions(+)
+-- file drops: vsP1 0 vsP2 0
+-- marker-shaped lines removed in merge diff (either parent):
+   (blank = none)
+================ b8e1c55b3 (P1=96630cbde P2=d0b5dedd6 base=e1adbd4d9)
+lane=19 graft=16 union=3
+-- graft non-identical vs P2 (integrator edits inside lane files):
+   (none -- byte-identical graft)
+-- union files + shapes (P1->M / P2->M insertions+deletions):
+   .gitignore
+      vsP1:  1 file changed, 9 insertions(+) | vsP2:  1 file changed, 26 insertions(+)
+   TRACK-U-NATIVE-USERLAND.md
+      vsP1:  1 file changed, 1 insertion(+) | vsP2:  1 file changed, 4 insertions(+)
+   kernel/tests/r01a-host/src/lib.rs
+      vsP1:  1 file changed, 32 insertions(+) | vsP2:  1 file changed, 42 insertions(+)
+-- file drops: vsP1 0 vsP2 0
+-- marker-shaped lines removed in merge diff (either parent):
+   (blank = none)
+================ 96630cbde (P1=f934b5f80 P2=56480bc62 base=580f72c15)
+lane=20 graft=17 union=3
+-- graft non-identical vs P2 (integrator edits inside lane files):
+   (none -- byte-identical graft)
+-- union files + shapes (P1->M / P2->M insertions+deletions):
+   .gitignore
+      vsP1:  1 file changed, 7 insertions(+), 1 deletion(-) | vsP2:  1 file changed, 28 insertions(+)
+   TRACK-U-NATIVE-USERLAND.md
+      vsP1:  1 file changed, 1 insertion(+) | vsP2:  1 file changed, 4 insertions(+)
+   kernel/tests/r01a-host/src/lib.rs
+      vsP1:  1 file changed, 10 insertions(+) | vsP2:  1 file changed, 51 insertions(+)
+-- file drops: vsP1 0 vsP2 0
+-- marker-shaped lines removed in merge diff (either parent):
+   (blank = none)
+================ f934b5f80 (P1=2324b0e99 P2=50d3368f6 base=44a513b88)
+lane=18 graft=15 union=3
+-- graft non-identical vs P2 (integrator edits inside lane files):
+   (none -- byte-identical graft)
+-- union files + shapes (P1->M / P2->M insertions+deletions):
+   .gitignore
+      vsP1:  1 file changed, 8 insertions(+) | vsP2:  1 file changed, 27 insertions(+), 3 deletions(-)
+   TRACK-U-NATIVE-USERLAND.md
+      vsP1:  1 file changed, 2 insertions(+) | vsP2:  1 file changed, 4 insertions(+)
+   kernel/tests/r01a-host/src/lib.rs
+      vsP1:  1 file changed, 20 insertions(+) | vsP2:  1 file changed, 36 insertions(+), 4 deletions(-)
+-- file drops: vsP1 0 vsP2 0
+-- marker-shaped lines removed in merge diff (either parent):
+   (blank = none)
+================ 2324b0e99 (P1=e1adbd4d9 P2=a2398e387 base=e1adbd4d9)
+lane=16 graft=16 union=0
+-- graft non-identical vs P2 (integrator edits inside lane files):
+   (none -- byte-identical graft)
+-- union files + shapes (P1->M / P2->M insertions+deletions):
+-- file drops: vsP1 0 vsP2 0
+-- marker-shaped lines removed in merge diff (either parent):
+   (blank = none)
+================ e1adbd4d9 (P1=580f72c15 P2=0e079cb97 base=580f72c15)
+lane=18 graft=18 union=0
+-- graft non-identical vs P2 (integrator edits inside lane files):
+   (none -- byte-identical graft)
+-- union files + shapes (P1->M / P2->M insertions+deletions):
+-- file drops: vsP1 0 vsP2 0
+-- marker-shaped lines removed in merge diff (either parent):
+   (blank = none)
+================ 580f72c15 (P1=be81cae5d P2=3b3aa04b3 base=0739b3ed7)
+lane=21 graft=16 union=5
+-- graft non-identical vs P2 (integrator edits inside lane files):
+   (none -- byte-identical graft)
+-- union files + shapes (P1->M / P2->M insertions+deletions):
+   .gitignore
+      vsP1:  1 file changed, 8 insertions(+), 1 deletion(-) | vsP2:  1 file changed, 13 insertions(+), 2 deletions(-)
+   TRACK-U-NATIVE-USERLAND.md
+      vsP1:  1 file changed, 2 insertions(+), 1 deletion(-) | vsP2:  1 file changed, 4 insertions(+), 1 deletion(-)
+   init/src/loader.rs
+      vsP1:  1 file changed, 17 insertions(+) | vsP2:  1 file changed, 13 insertions(+)
+   kernel/tests/r01a-host/src/lib.rs
+      vsP1:  1 file changed, 5 insertions(+) | vsP2:  1 file changed, 31 insertions(+), 4 deletions(-)
+   vmm_smoke/src/linux_leg.rs
+      vsP1:  1 file changed, 59 insertions(+) | vsP2:  1 file changed, 116 insertions(+)
+-- file drops: vsP1 0 vsP2 0
+-- marker-shaped lines removed in merge diff (either parent):
+-||||||| parent of b423afeb2 (w25-epoll-pwait2: first epoll_pwait2 surface (nr 441))
+   (blank = none)
+================ be81cae5d (P1=44a513b88 P2=b14612f33 base=83a0cd5d7)
+lane=34 graft=0 union=34
+-- graft non-identical vs P2 (integrator edits inside lane files):
+   (none -- byte-identical graft)
+-- union files + shapes (P1->M / P2->M insertions+deletions):
+   .gitignore
+      vsP1:  1 file changed, 5 deletions(-) | vsP2:  1 file changed, 77 insertions(+), 2 deletions(-)
+   TRACK-U-NATIVE-USERLAND.md
+      vsP1: clean | vsP2:  1 file changed, 12 insertions(+)
+   docs/tracku/AUDIT_FINDINGS.md
+      vsP1: clean | vsP2:  1 file changed, 18 insertions(+), 18 deletions(-)
+   docs/tracku/W25_SCHED_IDLE.md
+      vsP1: clean | vsP2: clean
+   docs/tracku/W25_VMM_DESTROY.md
+      vsP1: clean | vsP2: clean
+   kernel/logs/solo-integration/w25-sched-idle.cmd.txt
+      vsP1: clean | vsP2: clean
+   kernel/logs/solo-integration/w25-vmm-destroy.cmd.txt
+      vsP1: clean | vsP2: clean
+   kernel/logs/w25-sched-idle/failed-base.txt
+      vsP1: clean | vsP2: clean
+   kernel/logs/w25-sched-idle/failed-head.txt
+      vsP1: clean | vsP2: clean
+   kernel/logs/w25-sched-idle/headonly-comm.txt
+      vsP1: clean | vsP2: clean
+   kernel/logs/w25-sched-idle/healed-comm.txt
+      vsP1: clean | vsP2: clean
+   kernel/logs/w25-sched-idle/paired-suite-base.log
+      vsP1: clean | vsP2: clean
+   kernel/logs/w25-sched-idle/paired-suite-head.log
+      vsP1: clean | vsP2: clean
+   kernel/logs/w25-vmm-destroy/abi-freeze.txt
+      vsP1: clean | vsP2: clean
+   kernel/logs/w25-vmm-destroy/base-fails.txt
+      vsP1: clean | vsP2: clean
+   kernel/logs/w25-vmm-destroy/base-only.txt
+      vsP1: clean | vsP2: clean
+   kernel/logs/w25-vmm-destroy/cargo-check.txt
+      vsP1: clean | vsP2: clean
+   kernel/logs/w25-vmm-destroy/fmt.txt
+      vsP1: clean | vsP2: clean
+   kernel/logs/w25-vmm-destroy/head-fails.txt
+      vsP1: clean | vsP2: clean
+   kernel/logs/w25-vmm-destroy/head-only.txt
+      vsP1: clean | vsP2: clean
+   kernel/logs/w25-vmm-destroy/suite-base.txt
+      vsP1: clean | vsP2: clean
+   kernel/logs/w25-vmm-destroy/suite-comm.txt
+      vsP1: clean | vsP2: clean
+   kernel/logs/w25-vmm-destroy/suite-head.txt
+      vsP1: clean | vsP2: clean
+   kernel/src/arch/x86_64/mod.rs
+      vsP1: clean | vsP2: clean
+   kernel/src/mm/vmm.rs
+      vsP1: clean | vsP2: clean
+   kernel/src/sched/scheduler.rs
+      vsP1: clean | vsP2:  1 file changed, 67 insertions(+), 8 deletions(-)
+   kernel/src/syscall/mod.rs
+      vsP1: clean | vsP2:  1 file changed, 51 insertions(+), 17 deletions(-)
+   kernel/tests/r01a-host/src/g8_hugepage.rs
+      vsP1: clean | vsP2: clean
+   kernel/tests/r01a-host/src/lib.rs
+      vsP1:  1 file changed, 4 deletions(-) | vsP2:  1 file changed, 264 insertions(+), 12 deletions(-)
+   kernel/tests/r01a-host/src/r_fix_sched_idle.rs
+      vsP1: clean | vsP2: clean
+   kernel/tests/r01a-host/src/r_fix_vmm_destroy.rs
+      vsP1: clean | vsP2: clean
+   kernel/tests/r01a-host/src/r_mem_audit1.rs
+      vsP1: clean | vsP2: clean
+   kernel/tests/r01a-host/src/r_mem_rev1.rs
+      vsP1: clean | vsP2: clean
+   kernel/tests/r01a-host/src/r_pdpt_rev1.rs
+      vsP1: clean | vsP2: clean
+-- file drops: vsP1 0 vsP2 0
+-- marker-shaped lines removed in merge diff (either parent):
+   (blank = none)
+================ 44a513b88 (P1=71d7a79f4 P2=91aa2920b base=0739b3ed7)
+lane=21 graft=16 union=5
+-- graft non-identical vs P2 (integrator edits inside lane files):
+   (none -- byte-identical graft)
+-- union files + shapes (P1->M / P2->M insertions+deletions):
+   .gitignore
+      vsP1:  1 file changed, 10 insertions(+) | vsP2:  1 file changed, 8 insertions(+), 1 deletion(-)
+   TRACK-U-NATIVE-USERLAND.md
+      vsP1:  1 file changed, 2 insertions(+) | vsP2:  1 file changed, 2 insertions(+), 1 deletion(-)
+   init/src/loader.rs
+      vsP1:  1 file changed, 12 insertions(+) | vsP2:  1 file changed, 1 insertion(+)
+   kernel/tests/r01a-host/src/lib.rs
+      vsP1:  1 file changed, 17 insertions(+) | vsP2:  1 file changed, 14 insertions(+)
+   vmm_smoke/src/linux_leg.rs
+      vsP1:  1 file changed, 61 insertions(+) | vsP2:  1 file changed, 55 insertions(+)
+-- file drops: vsP1 0 vsP2 0
+-- marker-shaped lines removed in merge diff (either parent):
+   (blank = none)
+================ 71d7a79f4 (P1=0739b3ed7 P2=a963a6e23 base=0739b3ed7)
+lane=16 graft=16 union=0
+-- graft non-identical vs P2 (integrator edits inside lane files):
+   (none -- byte-identical graft)
+-- union files + shapes (P1->M / P2->M insertions+deletions):
+-- file drops: vsP1 0 vsP2 0
+-- marker-shaped lines removed in merge diff (either parent):
+   (blank = none)

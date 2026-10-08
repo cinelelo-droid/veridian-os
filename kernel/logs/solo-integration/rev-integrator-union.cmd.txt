@@ -1,0 +1,81 @@
+rev-integrator-union -- hostile review of the INTEGRATOR's
+union merges on wave1/integration (window 0739b3ed7..a4483279b).
+Review doc docs/tracku/reviews/integrator-union.md;
+pin kernel/tests/r01a-host/src/r_rev_integrator_union.rs;
+evidence kernel/logs/rev-integrator-union/.
+
+VERDICT: REVISE -- 0C/0M/0m/4n (every merge byte-honest;
+all findings n-class record/narrative defects).
+
+Gates (verbatim tails below):
+
+1) paired r01a-host suite (own pins green + defect_* expected-red):
+   cd /tmp && RUST_MIN_STACK=16777216 \
+     R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-rev-integrator-union \
+     cargo test --manifest-path \
+     /home/ubuntu/repos/veridian-os-rev-integrator-union/kernel/tests/r01a-host/Cargo.toml \
+     --lib
+
+   EXPECTED-RED (by design):
+     r_rev_integrator_union::tests::defect_f_union_rev1_banner_restyle_undisclosed
+     r_rev_integrator_union::tests::defect_f_union_rev2_silent_heals_undisclosed
+     r_rev_integrator_union::tests::defect_f_union_rev3_stale_anchor_comments
+     r_rev_integrator_union::tests::defect_f_union_rev4_rows_adjacency
+
+2) abi-freeze:
+   bash tools/check-abi-freeze.sh
+
+3) rustfmt on own pin file:
+   rustfmt --check kernel/tests/r01a-host/src/r_rev_integrator_union.rs
+
+4) US-ASCII on authored files.
+
+Tails (appended at commit time):
+
+=== 1) paired r01a-host suite, filtered to own module ===
+
+running 16 tests
+test r_rev_integrator_union::tests::authored_files_ascii ... ok
+test r_rev_integrator_union::tests::cross_side_edits_all_disclosed ... ok
+test r_rev_integrator_union::tests::decl_seat_census ... ok
+test r_rev_integrator_union::tests::defect_f_union_rev1_banner_restyle_undisclosed ... FAILED (expected-red)
+test r_rev_integrator_union::tests::defect_f_union_rev2_silent_heals_undisclosed ... FAILED (expected-red)
+test r_rev_integrator_union::tests::defect_f_union_rev3_stale_anchor_comments ... FAILED (expected-red)
+test r_rev_integrator_union::tests::defect_f_union_rev4_rows_adjacency ... FAILED (expected-red)
+test r_rev_integrator_union::tests::graft_integrity_no_silent_edits ... ok
+test r_rev_integrator_union::tests::heal_anchor_targets_true ... ok
+test r_rev_integrator_union::tests::loader_megaline_arity ... ok
+test r_rev_integrator_union::tests::marker_sweep_tip_clean ... ok
+test r_rev_integrator_union::tests::merge_messages_disclose_heals ... ok
+test r_rev_integrator_union::tests::merge_topology_rederived ... ok
+test r_rev_integrator_union::tests::no_file_drops ... ok
+test r_rev_integrator_union::tests::own_records_committed ... ok
+test r_rev_integrator_union::tests::rows_tail4_adjacent ... ok
+
+test result: 12 passed; 4 failed (all 4 = defect_* expected-red
+asserting FIXED states); 0 ignored; 0 measured; 13750 filtered out.
+
+Full-suite context (unfiltered run earlier this session):
+test result: 12650 passed; 1097 failed; 19 ignored -- the 1097
+are the documented red-by-design defect_* pins of prior lanes
+post-landing (paired comm-diff convention), including my 4.
+
+=== 2) abi-freeze ===
+
+PASS (bound proof @ ecf5fd01e99b) (amendment-backed drift): 2 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit ecf5fd01e99b -- provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+=== 3) rustfmt ===
+
+rustfmt --edition 2021 kernel/tests/r01a-host/src/r_rev_integrator_union.rs
+rustfmt --check --edition 2021 kernel/tests/r01a-host/src/r_rev_integrator_union.rs
+=> clean (exit 0)
+
+=== 4) US-ASCII ===
+
+kernel/tests/r01a-host/src/r_rev_integrator_union.rs: 0 non-ASCII bytes
+docs/tracku/reviews/integrator-union.md:               0 non-ASCII bytes
+kernel/logs/solo-integration/rev-integrator-union.cmd.txt: 0 non-ASCII bytes
+TRACK-U row + lib.rs edits + .gitignore negations: ASCII-only lines.
+
