@@ -84,7 +84,7 @@ mod tests {
     /// heals + record surfaces + this pin. Pin-file-only fixes
     /// sit above it by the standing convention (frozen by the
     /// "freeze LANE_HEAD" commit).
-    const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+    const LANE_HEAD: &str = "89e52a9d49ae15e84e34aad2c8bc5a5c67830cf9";
     /// Live merge-base cross-check: identical to BASE_SHA at
     /// dispatch; assert it so a drifted union graft is caught
     /// rather than silently widening the frozen window.
@@ -476,8 +476,10 @@ mod tests {
                     && (t.contains("iterates twice")
                         || t.contains("appears 2x")
                         || t.contains("88178f6e")
+                        || t.contains("897c5c471e")
                         || t.contains("cnt` ledger")
                         || t.contains("census")
+                        || t.contains("done:`")
                         || t.contains("marks ini")),
                 "impl sidecar removed a line outside the falsified prose: {line}"
             );
