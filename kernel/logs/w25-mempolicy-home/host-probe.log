@@ -201,3 +201,37 @@ the tip heal, and this lane rebases + re-runs once it
 lands). The two carrier-dependent pins
 (carrier_log_mempolicy_home_proof, census_honest) are
 EXPECTED-RED until then; every host-side gate is green.
+
+=== CARRIER GATE -- LANDED POST-HEAL ===
+fix/w25-boot-deposit merged @03fc8a1f0 (relocatable deposit:
+claim_deposit_span prefers KERNEL_PHYS_LOAD when wholly
+CONVENTIONAL, else the lowest free 2MiB-aligned contiguous
+span; per-page fail-closed). Lane rebased onto the healed
+tip 580f72c15 and the verbatim invocation re-ran (run-root
+/tmp/w25hn-run3):
+  kernel/logs/w25-mempolicy-home/carrier-release.host-smp1-m768.log
+  116,924 lines, sha256
+  143d0a4e038ddcced4ae4aaa0e03404d468b5e66a64b088fb3a4542454bbc39d
+  guest uname: Alpine 6.6.14-0-virt (the committed bzImage)
+WIRE PROOF:
+  all 37 counted `w25hn <stage>` marks present exactly
+  once, ok=1; zero `w25hn fail` / ok=0 on this lane's wire
+  (the =0 fields in the log are other lanes' empty census
+  ledgers -- their personas don't run in this carrier).
+  `w25hn cnt hn=32 mb=11 mm=10 gp=1 sp=2 ok=1` -- the
+  persona's own door-call ledger matches the dry-run
+  strace tally verbatim.
+  `w25hn all ini gpd arm hn0 hnr fl1 fl2 flh nd1 n99 nmx
+  nbg lz0 lz1 lwf lov ual unm nop dfl loc ilv prf pmy pmyr
+  hol prt led mix prc ord ofl ond onu nul cnt ok=1`
+  [vmm_smoke] w25hn done: ini=1 gpd=1 arm=1 ... cnt=1
+    all=1 hn=32 mb=11 mm=10 gp=1 sp=2
+    at :116916, strictly after `w25pw done:` :116915.
+  Clean teardown via SYS_PROCESS_EXIT; terminal marker
+  observed; QEMU exit 0.
+GUEST VERDICT FAMILY: -ENOSYS across the family as
+predicted (the !CONFIG_NUMA weak stub) -- the wire carries
+the honest refusal taxonomy end to end: every staging rc
+prints -38 in the s= fields and every measured door
+verdict binds the armed family expectation. Per-stage rc
+lines on the wire record each door's measured answer.

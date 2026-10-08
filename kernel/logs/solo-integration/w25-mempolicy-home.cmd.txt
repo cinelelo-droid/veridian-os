@@ -6,13 +6,14 @@ DISCLOSURE: branched off `origin/wave1/integration` tip
 7219eae5b; wire tag `w25hn` verified free (zero hits for
 `w25hn ` mark prefixes and `w25hn done:` across
 vmm_smoke/src/linux_leg.rs + tools/linux-guest/src).
-Integrator heads-up carried: the tip's F-BOOT-1
+Integrator heads-up carried: the pre-heal tip's F-BOOT-1
 "[BOOT] N/M kernel deposit pages pre-owned" fail-closed
-panic denies every carrier run at this base
-(fix/w25-boot-deposit owns the heal) -- all non-carrier work
-completed; the carrier gate is attempted verbatim below and
-its outcome recorded; EXPECTED-RED declared on the two
-carrier-dependent pins until the rebase lands the log.
+panic denied the first carrier attempt (denial recorded
+verbatim in host-probe.log; no denial log committed).
+fix/w25-boot-deposit landed the heal @03fc8a1f0
+(relocatable deposit); the lane rebased onto the healed
+tip 580f72c15 and the carrier re-ran clean -- the landed
+log is committed and the carrier pair asserts full.
 TIMESTAMP: 2026-10-08 UTC (session
 c0179ea0a2124fe882c2850003421c33).
 RUNNER: this box (uname -r 6.8.0-1061-aws, x86_64,
@@ -94,11 +95,8 @@ pins compile + own-module suite:
    $WT/kernel/tests/r01a-host/Cargo.toml --lib
    r_w25_mempolicy_home` -> tails in
    kernel/logs/w25-mempolicy-home/paired-suite-*.log
-  EXPECTED-RED: carrier_log_mempolicy_home_proof +
-  census_honest red ONLY until the carrier log lands
-  (F-BOOT-1 at tip -- fix/w25-boot-deposit owns the heal;
-  no workaround attempted, no denial log committed per the
-  integrator instruction).
+  carrier_log_mempolicy_home_proof + census_honest LANDED
+  green with the committed carrier log (post-heal run).
   `bash tools/check-abi-freeze.sh` -> PASS
   `cargo +nightly-2026-09-02 check -p vmm_smoke --target
    x86_64-unknown-none` (+ `--features w22-virtio-console`)
@@ -119,13 +117,19 @@ Invocation (verbatim):
   --cpu host --smp 1 --memory 768 --release --timeout 900
   --run-root /tmp/w25hn-run --log
   kernel/logs/w25-mempolicy-home/carrier-release.host-smp1-m768.log
-Result 2026-10-08: DENIED -- F-BOOT-1 fired verbatim
+Result 2026-10-08 (first attempt, pre-heal base
+7219eae5b): DENIED -- F-BOOT-1 fired verbatim
 ("[BOOT] 776/2326 kernel deposit pages pre-owned --
 refusing to boot", bootloader/src/main.rs:132) before the
-guest wire; QEMU hung on the panic and was killed. No
-carrier log committed per the integrator instruction; the
-carrier pair stays EXPECTED-RED until fix/w25-boot-deposit
-heals the tip and this lane rebases + re-runs.
+guest wire; QEMU hung on the panic and was killed.
+Result 2026-10-08 (post-heal, rebased onto 580f72c15):
+LANDED -- kernel/logs/w25-mempolicy-home/carrier-release.
+host-smp1-m768.log committed (116,924 lines, sha256
+143d0a4e038ddcced4ae4aaa0e03404d468b5e66a64b088fb3a4542454bbc39d):
+all 37 `w25hn` marks singleton ok=1, `w25hn done:` :116916
+strictly after `w25pw done:` :116915, cnt ledger
+hn=32 mb=11 mm=10 gp=1 sp=2 == the strace-verified tally,
+clean SYS_PROCESS_EXIT teardown.
 
 SCOPE: tools/linux-guest/{src/w25-mempolicy-home-init.c,
 src/w25-mempolicy-home-uart.h, pack-w25-mempolicy-home-

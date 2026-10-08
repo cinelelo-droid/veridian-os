@@ -56,8 +56,9 @@
 //! for the cnt ledger + a loop-driven `w25hn done` print that
 //! emits the same ` name=count` field shape every prior
 //! lane's print produced. The union ELF measure is carried
-//! on the loader.rs clause (ZERO PT_LOAD growth -- demand
-//! 212, band held 3840..4096 with +44 headroom).
+//! on the loader.rs clause (+1 LOAD1 page on the healed
+//! 580f72c15 union -- demand 213, band held 3840..4096 with
+//! +43 headroom).
 //!
 //! Scope: persona + pack + leg census arms + evidence +
 //! pins + docs + bookkeeping + the loader clause record.
@@ -299,10 +300,12 @@ mod tests {
     /// all 37 counted marks present exactly once, the cnt
     /// ledger's hn=/mb=/mm=/gp=/sp= tallies, the aggregate,
     /// and the leg's `w25hn done` census echo.
-    /// EXPECTED-RED until the carrier gate clears: the
-    /// wave1/integration tip's F-BOOT-1 panic denies every
-    /// carrier run at this base (fix/w25-boot-deposit owns
-    /// the heal; the sidecar declares this).
+    /// LANDED post-heal: the carrier ran clean on the
+    /// 580f72c15 union tip (F-BOOT-1 healed by
+    /// fix/w25-boot-deposit @03fc8a1f0) -- 37/37 singleton
+    /// ok=1, ledger exact, `w25hn done:` strictly after
+    /// `w25pw done:`; the earlier denial at the 7219eae5b
+    /// base is recorded in host-probe.log.
     #[test]
     fn carrier_log_mempolicy_home_proof() {
         let log = read_anchor(CARRIER_LOG);
@@ -331,8 +334,7 @@ mod tests {
     /// The census-vs-wire consensus: the leg's `w25hn done`
     /// line's per-stage counts equal the wire's own mark
     /// counts, and the ledger fields equal the cnt mark's.
-    /// EXPECTED-RED until the carrier gate clears (same
-    /// F-BOOT-1 dependency as the proof pin).
+    /// LANDED with the carrier (same run as the proof pin).
     #[test]
     fn census_honest() {
         let log = read_anchor(CARRIER_LOG);
@@ -361,16 +363,16 @@ mod tests {
     }
 
     /// The loader band HELD: the clause records the FEATURED
-    /// union re-measure (193 PT_LOAD pages, ZERO graft growth,
-    /// demand 212) under the armed 3840..4096 band -- no
-    /// literal re-aim.
+    /// union re-measure on the healed 580f72c15 tip (194
+    /// PT_LOAD pages, +1 LOAD1 graft page, demand 213) under
+    /// the armed 3840..4096 band -- no literal re-aim.
     #[test]
     fn stage_span_held() {
         let loader = read_anchor(LOADER_RS);
         for needle in [
             "limit: 4096",
             "Re-aim (w25-mempolicy-home, FEATURED re-measure)",
-            "demand 212",
+            "demand 213",
             "3840..4096",
         ] {
             assert!(loader.contains(needle), "loader.rs missing {needle}");
@@ -380,9 +382,8 @@ mod tests {
     /// The bookkeeping surface is all present: the TRACK-U END
     /// row, the lib.rs mod entry, the doc, the sidecar, the
     /// gitignore keeps, and the non-carrier evidence files
-    /// committed (the carrier log is the EXPECTED-RED member
-    /// pending the F-BOOT-1 heal -- asserted separately by
-    /// carrier_log_mempolicy_home_proof).
+    /// committed (the carrier log's wire proof is asserted
+    /// separately by carrier_log_mempolicy_home_proof).
     #[test]
     fn bookkeeping_landed() {
         let tracker = read_anchor(TRACKER);

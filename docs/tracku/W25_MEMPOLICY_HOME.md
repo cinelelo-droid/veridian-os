@@ -112,9 +112,19 @@ verbatim) -> GRAFTED 193 PT_LOAD (163+18+12) sha256
 frozen 3840..4096 = 256-slot band (+44 headroom); the armed
 `limit: 4096` literal is untouched.
 
-CARRIER GATE: the wave1/integration tip carried the
-F-BOOT-1 fail-closed panic ("[BOOT] N/M kernel deposit
-pages pre-owned") at lane time -- the carrier invocation +
-outcome are recorded in host-probe.log and the sidecar
-verbatim; the lane's own ELF measure holds the band
-regardless (the denial precedes the guest wire).
+CARRIER GATE: LANDED post-heal. The pre-heal tip's
+F-BOOT-1 panic denied the first attempt (recorded verbatim
+in host-probe.log; no denial log committed). After
+fix/w25-boot-deposit landed the relocatable deposit
+@03fc8a1f0, the lane rebased onto 580f72c15 and the
+carrier ran clean: kernel/logs/w25-mempolicy-home/
+carrier-release.host-smp1-m768.log (116,924 lines, sha256
+143d0a4e038ddcced4ae4aaa0e03404d468b5e66a64b088fb3a4542454bbc39d)
+carries all 37 `w25hn` marks singleton ok=1, the cnt
+ledger hn=32 mb=11 mm=10 gp=1 sp=2 == the dry-run strace
+tally, `w25hn all` ok=1, and `w25hn done:` :116916
+strictly after `w25pw done:` :116915; clean
+SYS_PROCESS_EXIT teardown on Alpine 6.6.14-0-virt. The
+family rides the !CONFIG_NUMA -ENOSYS stub (staging rc -38
+printed in s= fields; the host-probe kernel-NUMA persona
+remains the reference for 5.13+ semantics).
