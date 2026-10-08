@@ -43,7 +43,7 @@ Consolidated defect queue from the external static-audit agents (gpt6.1 sol), ve
 |----|-----|---------|------|----------|--------|
 | F-SCHED-1 | P1 | idle loop lost wakeup: has_ready check -> restore_interrupts -> hlt with no atomic recheck | kernel/src/sched/scheduler.rs:4916-4964 | w25-sched-idle | QUEUED (brief staged) |
 | F-SCHED-2 | P2 | lock-fail timer rearm skips last_programmed_delay update; next tick charges stale elapsed | kernel/src/sched/scheduler.rs:2282-2322 | w25-sched-idle | QUEUED (brief staged) |
-| F-SCHED-3 | P2 | migration deadline measured in aggregate cross-CPU timer ticks (MIGRATION_EPOCH), not monotonic time | kernel/src/sched/scheduler.rs:471,1187-1193,2255-2270,1297-1350 | unassigned | CONDITIONAL (contract ruling needed: is the deadline meant as real-time or tick budget?) |
+| F-SCHED-3 | P2 | migration deadline measured in aggregate cross-CPU timer ticks (MIGRATION_EPOCH), not monotonic time | kernel/src/sched/scheduler.rs:471,1187-1193,2255-2270,1297-1350 | -- | BENIGN (ruling 2026-10-08): contract is a bounded-handoff budget, not real-time (in-source comment: 'not wall-clock time, no ABI meaning'); aggregate ticks only TIGHTEN the bound -- rollback earlier, never later; any CPU sweeps all expired migrations so a stalled source tick cannot strand a handoff. Hardening note: effective bound scales ~128/N_cpus; optional re-scale of MIGRATION_TIMEOUT_TICKS if CPU count grows |
 
 ## Arch / exceptions (audit 2026-10-08, 3 findings — verified)
 
