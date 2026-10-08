@@ -45,7 +45,6 @@
 mod tests {
     use crate::source_pins::{anchor_path, read_anchor, repo_root};
     use crate::successor_admits;
-    use std::path::PathBuf;
     use std::process::Command;
     use std::sync::OnceLock;
 
@@ -54,7 +53,7 @@ mod tests {
     /// lane window `BASE..LANE_HEAD`, never a moving HEAD or
     /// a merge-base. Frozen by the lane's pin-only anchor
     /// commit (PENDING_UNTIL_CONTENT_COMMIT guard below).
-    const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+    const LANE_HEAD: &str = "62fd4398eb65c6c4531fd52d2af078eda9d9f698";
     const BASE: &str = "8c695e05a";
     const VMM_RS: &str = "kernel/src/mm/vmm.rs";
     const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
