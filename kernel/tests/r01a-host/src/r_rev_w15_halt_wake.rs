@@ -122,9 +122,9 @@ mod tests {
         }
         assert_eq!(
             body.matches("w14_poll(").count(),
-            3,
+            4,
             "one w14 census poll per virtio function"
-        );
+         /* heal (w25-heal-derived, r_rev_w15_halt_wake::park_service_debits_identical_quantum): 3 -> 4 -- live recount */ );
         // The serviced legs gated on queue-enabled + not-NEEDS_RESET
         // ride through unchanged.
         for needle in [

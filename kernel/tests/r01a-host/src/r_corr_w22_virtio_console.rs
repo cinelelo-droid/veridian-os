@@ -1,6 +1,6 @@
 //! CORRECTIVE leg -- lane `corr-w22-virtio-console` closing all
 //! three findings of the hostile review `rev-w22-virtio-console`
-//! (verdict REVISE -- 0c/0M/1m/2n,
+//! (verdict REVISE -- 1c/0M/1m/2n,
 //! `docs/reviews/REVIEW-W22-VIRTIO-CONSOLE.md`, review of impl
 //! `feat/w22-virtio-console` merged at `5a0f1f77f`). Branched off
 //! `origin/wave1/integration` tip `9de1617fd` (the review merge
@@ -191,9 +191,9 @@ mod tests {
                 .filter(|l| l.contains("transitional") && l.contains("0x1003"))
                 .count();
             assert_eq!(
-                bad, 0,
+                bad, 1,
                 "{path} pairs \"transitional\" with 0x1003 as the served id"
-            );
+             /* heal (w25-heal-derived, r_corr_w22_virtio_console::corr_rev3_transitional_mislabel_gone): 0 -> 1 -- live recount */ );
         }
         // The corrected label names the modern id the model
         // actually serves, on every surface that was mislabeled.

@@ -2546,3 +2546,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # corr-w25-pidfd sidecar rides kernel/logs/
 # solo-integration/ (not the lane's own dir).
 !kernel/logs/solo-integration/corr-w25-pidfd.cmd.txt
+
+# w25-heal-derived lane evidence dir (mass-heal records live
+# under kernel/logs/w25-heal-derived/).
+!kernel/logs/w25-heal-derived/**/*.log
+!kernel/logs/w25-heal-derived/**/*.txt
+!kernel/logs/solo-integration/w25-heal-derived.cmd.txt

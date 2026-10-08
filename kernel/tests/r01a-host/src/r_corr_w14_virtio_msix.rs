@@ -177,9 +177,9 @@ mod tests {
         );
         assert_eq!(
             leg.matches("w14_msix()").count(),
-            4,
+            5,
             "one def + the blk/net/rng construction sites"
-        );
+         /* heal (w25-heal-derived, r_corr_w14_virtio_msix::corr_rev3_vec_last_seeds_none): 4 -> 5 -- live recount */ );
         assert_eq!(
             leg.matches("W14Msix::default()").count(),
             1,

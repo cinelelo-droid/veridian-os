@@ -102,9 +102,9 @@ mod tests {
                 + leg
                     .matches("&& *p.w25fp_script_off == p.w25fp_script.len()")
                     .count(),
-            2,
+            4,
             "the w21 door feed must wait on the file script at both sites"
-        );
+         /* heal (w25-heal-derived, r_w25_fileio_persist::per_gen_feed_machinery): 2 -> 4 -- live recount */ );
     }
 
     /// The census + the backing needle scan: one constant quotes

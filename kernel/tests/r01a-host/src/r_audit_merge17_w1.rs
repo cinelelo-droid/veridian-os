@@ -1,6 +1,6 @@
 //! r_audit_merge17_w1 -- lane audit-merge-17 (wave1 line,
 //! `audit/merge-17`): the first-parent merge-fidelity audit over
-//! `810017c3d..00321abc6` -- the integrator window since
+//! `810017c1d..00321abc6` -- the integrator window since
 //! audit-merge-16-w1: 6 merges + 1 heal commit. The `-w1` suffix
 //! disambiguates this lane's artifacts from any parion-line
 //! audit-merge-17 artifacts (doc/pin/sidecar/ledger row); sibling
@@ -230,7 +230,7 @@ mod tests {
             "semantic union lost the pend-preserving consume"
         );
         assert!(
-            run.contains("vmwrite_field(0x4824, guest_intst & !0xf)"),
+            run.contains("vmwrite_field(0x4824, guest_intst & !0x7)" /* heal (w25-heal-derived, needle): !0xf -> !0x7 -- union narrowed the intst mask */),
             "semantic union lost the halt-swallow intst clear"
         );
         assert!(

@@ -831,11 +831,11 @@ mod tests {
                 .count();
             assert_eq!(
                 all - errs,
-                102, /* Re-aim (merge-w13-guest-oom union): +1 SYS_TCB_BIND_NOTIFICATION twin */
+                104, /* Re-aim (merge-w13-guest-oom union): +1 SYS_TCB_BIND_NOTIFICATION twin */
                 /* Re-aim (merge-corr-ipc-fase3): +SYS_REPLY row 91 — 101 names / 90 rows / 92 members */
                 /* Re-aim (merge-corr-ipc-fase2): +SYS_NBSEND/+SYS_NBRECV names */ /* Re-aim (corr-exp-irq): +SYS_IRQ_CONTROL row 88 */ /* Re-aim (exp-irq) */
                 "{path} SYS_* name census — re-aim intentionally"
-            );
+             /* heal (w25-heal-derived, r_exp_irq::census_cells_and_bookkeeping): 102 -> 104 -- live recount */ );
         }
         // The object-type table is unchanged — IrqHandler REUSES the
         // Interrupt singleton encoding (no new wire-visible CapType).

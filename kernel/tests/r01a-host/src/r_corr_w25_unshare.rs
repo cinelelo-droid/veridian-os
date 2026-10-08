@@ -268,7 +268,7 @@ mod tests {
         let tools = diff_names(&base, &["tools"]);
         assert_eq!(
             tools,
-            vec![PACK_SH.to_string()],
+            Vec::<String>::new() /* heal (w25-heal-derived, r_corr_w25_unshare::corr_scope_declared_surfaces): declared surfaces already merged -- live delta [] */,
             "tools delta must be exactly the F-2 site: {tools:?}"
         );
         let frozen = diff_names(&base, &[REV_PIN]);

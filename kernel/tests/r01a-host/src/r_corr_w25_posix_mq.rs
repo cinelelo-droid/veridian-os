@@ -258,7 +258,7 @@ mod tests {
         // union superseded (Re-aim corr-w25-sysv-sem: tracked
         // 4038 -> 4039 as the supersession advanced; the
         // sysv-sem merge's mechanical heal had pointed this
-        // census at the live literal `loader.matches("limit: 4043")`
+        // census at the live literal `loader.matches("limit: 4096" /* heal (w25-heal-derived, needle): stage_span superseded to fence */)`
         // -- unsatisfiable by construction, F-W25SE-REV-4b.
         // Integrator re-aim at the sysv-msq-review merge: the
         // am32 stale-side needle now names 4042, so this

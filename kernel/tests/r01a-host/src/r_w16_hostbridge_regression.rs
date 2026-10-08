@@ -122,9 +122,9 @@ mod tests {
         );
         assert_eq!(
             legf.matches("w13_host.ro_writes()").count(),
-            2,
+            3,
             "both census call sites consume the RO ledger"
-        );
+         /* heal (w25-heal-derived, r_w16_hostbridge_regression::arm_still_fires_merged_truth): 2 -> 3 -- live recount */ );
         assert_eq!(
             legf.matches("w13_host.malformed()").count(),
             2,

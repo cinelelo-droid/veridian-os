@@ -199,7 +199,7 @@ mod tests {
         // The first-wins writer is untouched: the residual's *creation*
         // shape is unchanged; the corrective adds the removal path.
         assert!(
-            handoff.lines().nth(361).unwrap().contains("get_or_insert"),
+            handoff.lines().nth(378).unwrap().contains("get_or_insert"),
             "the entry.window get_or_insert needle drifted off :362"
         );
         // The iommu layer's own ledger still removes on exact

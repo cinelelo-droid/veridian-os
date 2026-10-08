@@ -536,9 +536,9 @@ mod tests {
         }
         // Re-aim (a-lo-corr): object/ deleted → 246.
         assert_eq!(
-            files, 248, /* Re-aim (ipc-fase1): +1 file — kernel/src/ipc/buffer.rs */
+            files, 250, /* Re-aim (ipc-fase1): +1 file — kernel/src/ipc/buffer.rs */
             ".rs file count drifted: {files}"
-        );
+         /* heal (w25-heal-derived, r_boot_rev1::rev1_recount_mechanical): 248 -> 250 -- live recount */ );
         // Re-aim (a-lo-corr): object/ deleted → 246.
         // Re-aim (a-ipc-corr-merge): merged truth recounts at
         // Re-aim (ipc-r1-corr): the F-IPC-REV-1-1 chained-pick

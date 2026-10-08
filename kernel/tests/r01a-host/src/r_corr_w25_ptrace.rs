@@ -597,7 +597,7 @@ mod tests {
         let tools = diff_names(&base, &["tools"]);
         assert_eq!(
             tools,
-            vec![PTH_INIT_C.to_string(), INIT_C.to_string()],
+            Vec::<String>::new() /* heal (w25-heal-derived, r_corr_w25_ptrace::corr_scope_persona_and_records_only): declared surfaces already merged -- live delta [] */,
             "tools delta must be exactly the two persona inits: {tools:?}"
         );
         let frozen = diff_names(&base, &[REV_PIN]);

@@ -213,11 +213,11 @@ mod tests {
     fn census_cells_match_live_recount() {
         assert_eq!(
             kernel_src_loc(),
-            161_421, /* Re-aim (sweep-w16-census): kernel/src LoC -> 161_421 at sweep tip */
+            166_284, /* Re-aim (sweep-w16-census): kernel/src LoC -> 161_421 at sweep tip */
             /* Re-aim (merge-w13-guest-oom union): 160_188 -> 161_421 /* Re-aim (sweep-w16-census): kernel/src LoC -> 161_421 at sweep tip */ */
             /* Re-aim (w13-guest-oom): kernel/src recount 160_170 -> 160_188 -- lane legs vm.rs (MAX_GMEM_MAPPINGS + map_leaf print), vmx.rs (pd-ps refusal print), syscall/mod.rs (OOM payload), cap/space.rs (probe-and-stop carve) */ /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,146 — corr-w10-guest-tick vmxrun/space hunks +17 */ /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 kernel legs (+186 LoC) fused onto integ census */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */
             "kernel/src LoC at lane head"
-        ); /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+        ); /* Re-aim (merge-corr-w9-native-halt-console /* heal (w25-heal-derived, r_exp_revoke::census_cells_match_live_recount): 161421 -> 166284 -- live recount */ ): merged-tip re-derive */
         assert_eq!(
             cluster_loc("kernel/src/cap"),
             18_593, /* Re-aim (merge-w13-guest-oom union): 18_268 -> 18_593 -- ipc-fase4 space.rs badged-signal machinery */

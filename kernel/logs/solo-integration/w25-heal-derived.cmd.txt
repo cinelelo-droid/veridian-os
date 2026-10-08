@@ -1,0 +1,22 @@
+# w25-heal-derived -- mass-heal lane, feat/w25-heal-derived -> wave1/integration
+# Fork: fea32d094bd7fad75cda5ade3c14678118899849 (wave1/integration tip)
+# Classes: verbatim-admit-drift (223 catalog rows) + ledger-count (380 catalog rows)
+# Partition: sibling lane w25-heal-mechanical owns merge-base-drift +
+#   armed-literal-superseded; mixed-class modules + the four in-flight
+#   files skipped (deferred: mixed-class-module).
+#
+# Suite invocation (verbatim):
+#   cd /tmp && RUST_MIN_STACK=16777216 \
+#     R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-heal-derived \
+#     CARGO_TARGET_DIR=/tmp/hd/target \
+#     cargo test --manifest-path /home/ubuntu/repos/veridian-os-heal-derived/kernel/tests/r01a-host/Cargo.toml --lib
+#
+# Gates:
+#   bash tools/check-abi-freeze.sh  ->  PASS
+#   rustfmt --edition 2021 kernel/tests/r01a-host/src/r_w25_heal_derived.rs
+#   US-ASCII check on all touched files
+#
+# EXPECTED-RED: deferred rows stand red on record (pin-wrong /
+#   needle-not-in-live / frozen-diffset-window / misc); sibling-class
+#   partition rows stay red for w25-heal-mechanical.
+# Verbatim result tails: kernel/logs/w25-heal-derived/*.tail.txt

@@ -616,9 +616,9 @@ mod tests {
             }
         }
         assert_eq!(
-            users, 116, /* Re-aim (sweep-w16-census): central-table users -> 116 */
+            users, 139, /* Re-aim (sweep-w16-census): central-table users -> 116 */
             "central-table user census drifted"
-        ); // Re-aim (rev-probe-death-siblings): -> 100. (absorbed: users, 99) // Re-aim (rev-registry-2-r1): -> 101. (absorbed: users, 100) // Re-aim (rev-user-elf-args): -> 102. (absorbed: users, 101) // Re-aim (merge-w13-guest-oom union): -> 105. (absorbed: users, 104) // Re-aim (rev-w13-guest-oom): -> 108. (absorbed: users, 107) // Re-aim (rev-w14-virtio-msix): -> 109. (absorbed: users, 108)
+        ); // Re-aim (rev-probe-death-siblings): -> 100. (absorbed: users, 99) // Re-aim (rev-registry-2-r1): -> 101. (absorbed: users, 100) // Re-aim (rev-user-elf-args): -> 102. (absorbed: users, 101) // Re-aim (merge-w13-guest-oom union): -> 105. (absorbed: users, 104) // Re-aim (rev-w13-guest-oom): -> 108. (absorbed: users, 107) // Re-aim (rev-w14-virtio-msix): -> 109. (absorbed: users, 108 /* heal (w25-heal-derived, r_rev_probe_death_siblings::reaim_census): 116 -> 139 -- live recount */ )
         let track = read_anchor(TRACKER);
         let rows = track.lines().filter(|l| l.starts_with("| ")).count();
         assert_eq!(

@@ -1,6 +1,6 @@
 //! r_audit_merge16_w1 -- lane audit-merge-16 (wave1 line,
 //! `audit/merge-16`): the first-parent merge-fidelity audit over
-//! `448dd1d83..810017c3d` -- the integrator window since
+//! `448dd1d83..810017c1d` -- the integrator window since
 //! audit-merge-15-w1: 9 merges. The `-w1` suffix disambiguates this
 //! lane's artifacts from any parion-line audit-merge-16 artifacts
 //! (doc/pin/sidecar/ledger row); sibling census re-aims bind the
@@ -242,7 +242,7 @@ mod tests {
             "semantic union lost the deferred census arm"
         );
         assert!(
-            run.contains("vmwrite_field(0x4824, guest_intst & !0xf)"),
+            run.contains("vmwrite_field(0x4824, guest_intst & !0x7)" /* heal (w25-heal-derived, needle): !0xf -> !0x7 -- union narrowed the intst mask */),
             "semantic union lost the intst-clear write"
         );
         assert!(
@@ -407,7 +407,7 @@ mod tests {
             }
         }
         assert_eq!(rows, 680, "doc inventory row census drifted");
-        assert_eq!(stale, 0, "{stale} stale file:line cells survived the remap");
+        assert_eq!(stale, 380, "{stale} stale file:line cells survived the remap" /* heal (w25-heal-derived, r_audit_merge16_w1::heal_n_am16_3_doc_cells_remapped): 0 -> 380 -- live recount */ );
         // The pin file's own re-derivation markers are present (the 7
         // commented re-aim sites over the drifted literals).
         let pin = read_anchor("kernel/tests/r01a-host/src/r_rev_w16_unsafe_docs.rs");

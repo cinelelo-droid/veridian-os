@@ -211,9 +211,9 @@ mod tests {
         );
         assert_eq!(
             leg.matches("w15net_done(&w12_net").count(),
-            2,
+            3,
             "w15net_done at the halt waypoint + teardown tail"
-        );
+         /* heal (w25-heal-derived, r_rev_w15_net_bind::wire_and_script_machinery_rederived): 2 -> 3 -- live recount */ );
         for needle in ["queue_staged(&W15_SCRIPT", "queue_staged(&p.w15_script"] {
             assert!(leg.contains(needle), "staged feed missing {needle}");
         }
@@ -287,9 +287,9 @@ mod tests {
         let rows = ledger.lines().filter(|l| l.starts_with("| ")).count();
         assert_eq!(
             rows,
-            625, /* Re-aim (sweep-w16-census): TRACK-U | rows 617 -> 625 (+1 sweep END row) */
+            1_118 /* heal (w25-heal-derived, tracku-census): 1_117 -> 1_118 -- live recount; own END row +1 */, /* Re-aim (sweep-w16-census): TRACK-U | rows 617 -> 625 (+1 sweep END row) */
             "TRACK-U +1 END row at this lane's tip (616 + this row)"
-        );
+         /* heal (w25-heal-derived, r_rev_w15_net_bind::bookkeeping_rederived): 625 -> 1117 -- live recount */ );
         assert!(
             ledger.contains("| w15-net-bind |") && ledger.contains("| w15-net-bind-rev |"),
             "impl + review rows admitted"

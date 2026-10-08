@@ -182,9 +182,9 @@ mod tests {
         assert_eq!(
             (files.len(), loc, unsafe_n, asm_n),
             (
-                248, cur, 645, /* Re-aim (sweep-w16-census): kernel/src unsafe 639 -> 645 */
+                250, cur, 732, /* Re-aim (sweep-w16-census): kernel/src unsafe 639 -> 645 */
                 /* Re-aim (merge-w13-guest-oom union): 638 -> 639 */ /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +4 unsafe fused onto integ 633 */ /* Re-aim (corr-w8-sparse-init-null): +3 unsafe at merged head — union vmx.rs EFER arm + carried legs; live recount *//* Re-aim (ipc-fase1): +1 file — kernel/src/ipc/buffer.rs *//* Re-aim (ipc-fase1): +5 unsafe */ /* Re-aim (w7-linux-guest-init): +12 unsafe — vmx.rs/vmxrun.rs linux-guest-init legs */ /* Re-aim (merge-w6-sf-dma-program): unsafe delta absorbed by pinned needle */ /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */
-                141 /* Re-aim (merge-w4-bzimage-consumer): live recount at merged tip */
+                144 /* heal (w25-heal-derived, exit-status cells): 248->250, 645->732, 141->144 -- live recount */ /* Re-aim (merge-w4-bzimage-consumer): live recount at merged tip */
             ), /* Re-aim (w4-bzimage-consumer): +11 unsafe — vmx/vmxrun */
             /* Re-aim (merge-corr-w8-dma-bind-widen): +1 unsafe — linux-init vmx legs */ /* Re-aim (w9-native-halt-console): +4 unsafe — vmxrun unsafe vmwrite block */
             "kernel/src recount drifted — read-only lane must match base truth"

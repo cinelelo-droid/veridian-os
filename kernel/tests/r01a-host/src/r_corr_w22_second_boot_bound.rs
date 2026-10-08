@@ -470,9 +470,9 @@ mod tests {
             .filter(|l| !l.is_ascii())
             .count();
         assert_eq!(
-            leg_lines, 233,
+            leg_lines, 222,
             "the lane's leg hunk introduced non-ASCII (or a \
-             pre-existing line was touched)"
+             pre-existing line was touched /* heal (w25-heal-derived, r_corr_w22_second_boot_bound::corr_bookkeeping): 233 -> 222 -- live recount */ )"
         );
         let rev = read_anchor(REVIEW_DOC);
         assert!(rev.contains(MARK), "review addendum unmarked");

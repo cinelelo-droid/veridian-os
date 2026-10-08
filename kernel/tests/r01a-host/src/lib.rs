@@ -12610,6 +12610,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_getrandom", /* Re-aim (w25-getrandom): this lane's pin mod admitted sorted */
         "r_w25_guest_shell", /* Re-aim (w25-guest-shell): this lane's pin mod admitted sorted */
         "r_w25_handle_at", /* Re-aim (w25-handle-at): this lane's pin mod admitted sorted */
+        "r_w25_heal_derived", /* Re-aim (w25-heal-derived): this lane's pin mod admitted sorted */
         "r_w25_inj_fixes", /* Re-aim (w25-inj-fixes): this lane's pin mod admitted sorted */
         "r_w25_inotify", /* Re-aim (w25-inotify): this lane's pin mod admitted sorted */
         "r_w25_io_uring", /* Re-aim (w25-io-uring): this lane's pin mod admitted sorted */
@@ -13734,6 +13735,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-guest-shell |", /* Re-aim (w25-guest-shell): this lane's ledger row admitted sorted */
         "| w25-guest-shell-rev |", /* Re-aim (rev-w25-guest-shell): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-handle-at |", /* Re-aim (w25-handle-at): this lane's ledger row admitted sorted */
+        "| w25-heal-derived |", /* Re-aim (w25-heal-derived): this lane's ledger row admitted sorted */
         "| w25-handle-at-rev |", /* Re-aim (rev-w25-handle-at): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-handle-at |", /* Re-aim (corr-w25-handle-at): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-inj-fixes |", /* Re-aim (w25-inj-fixes): this lane's ledger row admitted sorted */
@@ -28899,3 +28901,15 @@ pub mod r_w25_ambient_inventory;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (corr-w25-pidfd): this lane's END decl */
 pub mod r_corr_w25_pidfd;
+
+// w25-heal-derived: mass-heal lane over the two
+// derivation ambient classes (verbatim-admit-drift +
+// ledger-count) in docs/tracku/AMBIENT_RED.md. Log
+// docs/tracku/HEAL_DERIVED_LOG.md; sidecar
+// kernel/logs/solo-integration/w25-heal-derived.cmd.txt;
+// evidence kernel/logs/w25-heal-derived/; TRACK-U +1
+// END row | w25-heal-derived |. Decl at END -- every
+// prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (w25-heal-derived): this lane's END decl */
+pub mod r_w25_heal_derived;

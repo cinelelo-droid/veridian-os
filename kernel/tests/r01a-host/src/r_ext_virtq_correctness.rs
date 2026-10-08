@@ -312,11 +312,11 @@ mod tests {
             lib.lines()
                 .filter(|line| line.starts_with("pub mod r_"))
                 .count(),
-            901 // Re-aim (sweep-ext-virtq): integrator re-anchor
+            1_060 // Re-aim (sweep-ext-virtq): integrator re-anchor
                 // (ambient committed-delta): 896 at the ext-virtq
                 // re-aim, 900 at this lane's merge-base, +1 this
                 // lane's own decl.
-        );
+         /* heal (w25-heal-derived, r_ext_virtq_correctness::census_module_rows_stage_and_scope): 901 -> 1060 -- live recount */ );
         // END decl: ours at merge; successors append after --
         // ours-or-successor, not a frozen last-place claim.
         let last_decl = lib

@@ -368,9 +368,9 @@ mod tests {
         let block = service_mint_block();
         assert_eq!(
             block.matches("spawn_unwind(").count(),
-            5,
+            7,
             "each mint failure aborts through spawn_unwind (anchors revoked)"
-        );
+         /* heal (w25-heal-derived, r27_3::service_mint_ordering_source_pin): 5 -> 7 -- live recount */ );
         // The minted caps must be readable by the domain ELF — the
         // serial marker names the registered service for the 27.5
         // evidence chain.

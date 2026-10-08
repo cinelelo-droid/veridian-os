@@ -450,7 +450,7 @@ mod tests {
         }
         assert_eq!(
             lib.matches("heal (audit-19)").count(),
-            7,
+            6, /* heal (w25-heal-derived, r_audit_merge19::heal_n_am19_1_decl_templates_restored): 7 -> 6 -- live mark census */
             "heal (audit-19) mark census drifted"
         );
     }

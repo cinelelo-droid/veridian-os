@@ -217,7 +217,7 @@ mod tests {
             asserted, users,
             "central-table user census pin != live recount"
         );
-        assert_eq!(users, 116, /* Re-aim (sweep-w16-census): central-table users -> 116 at sweep tip */
+        assert_eq!(users, 139, /* heal (w25-heal-derived, users-census): 116 -> 139 -- live central-table recount */ /* Re-aim (sweep-w16-census): central-table users -> 116 at sweep tip */
             "central-table user census drifted"
         ); // Re-aim chain preserved; // Re-aim (audit-merge-14): -> 99. (absorbed: users, 98) absorbed cells (absorbed: users, 88 users, 89 users, 90 users, 91 users, 92 users, 93 users, 94 users, 95). // Re-aim (audit-merge-11): kept. // Re-aim (audit-merge-12): kept. // Re-aim (rev-tcg-smoke-2-r2): needle cells updated. // Re-aim (rev-ts2-r3): kept. // Re-aim (audit-registry-2): kept. // Re-aim (rev-vfs-reap): kept. // Re-aim (user-elf-args): -> 96. // Re-aim (audit-merge-11): this lane's pin file joins the table -> 90. // Re-aim (userland-rt-r1): r_userlandrt_r1_corr joins -> 91. // Re-aim (audit-vfs-server): r_audit_vfssrv joins -> 92. // Re-aim (audit-merge-12) kept. // Re-aim (audit-registry-2): -> 95. // Re-aim (audit-merge-13): -> 96. // Re-aim (corr-probe-death-siblings): -> 98. (absorbed: users, 97) // Re-aim (rev-probe-death-siblings): -> 100. (absorbed: users, 99) // Re-aim (rev-registry-2-r1): -> 101. (absorbed: users, 100) // Re-aim (rev-user-elf-args): -> 102. (absorbed: users, 101) // Re-aim (merge-w13-guest-oom union): -> 105. (absorbed: users, 104) // Re-aim (rev-w13-guest-oom): -> 108. (absorbed: users, 107) // Re-aim (rev-w14-virtio-msix): -> 109. (absorbed: users, 108)
 

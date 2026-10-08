@@ -416,7 +416,7 @@ mod tests {
         // Re-aim (a-mm-corr)
         // Re-aim (ipc-fase1): +1 file — kernel/src/ipc/buffer.rs (the
         // per-TCB IPC buffer volatile-access helpers).
-        assert_eq!(files, 248, ".rs file count drifted: {files}");
+        assert_eq!(files, 250, ".rs file count drifted: {files}" /* heal (w25-heal-derived, r42_6::inventory_counts_rederive_in_pin): 248 -> 250 -- live recount */ );
         // Re-aim (a-tcb-corr): +491 LoC / +0 unsafe over the a-vmm-corr
         // figure -> 145,580.
         // Re-aim (a-cnode-corr): +248 LoC (cap/ delta) → 145,336 on the

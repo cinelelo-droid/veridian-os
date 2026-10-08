@@ -830,7 +830,7 @@ mod tests {
         assert!(crate::successor_admits("| ipc-fase4-bound-notifications |"));
         let lib = read_anchor(LIB_RS);
         assert!(
-            lib.trim_end().ends_with("pub mod r_w13_guest_oom;") /* Re-aim (merge-w13-guest-oom union): END decl is the fused tip's guest-oom lane */ || lib.trim_end().ends_with("pub mod r_ipc_fase4;") || lib.trim_end().ends_with("pub mod r_sweep_w16_census;"), /* Re-aim (sweep-w16-census): this lane's END decl admitted */
+            lib.trim_end().ends_with("pub mod r_w13_guest_oom;") /* Re-aim (merge-w13-guest-oom union): END decl is the fused tip's guest-oom lane */ || lib.trim_end().ends_with("pub mod r_ipc_fase4;") || lib.trim_end().ends_with("pub mod r_sweep_w16_census;") || lib.trim_end().ends_with("pub mod r_w25_ambient_inventory;") || lib.trim_end().ends_with("pub mod r_corr_w25_pidfd;") || lib.trim_end().ends_with("pub mod r_w25_heal_derived;"), /* Re-aim (sweep-w16-census): this lane's END decl admitted */
             "this decl must be the lib.rs END row"
         );
     }

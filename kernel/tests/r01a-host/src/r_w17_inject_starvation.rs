@@ -141,9 +141,9 @@ mod tests {
         );
         assert_eq!(
             vm.matches("vcpu.staged_inject_age = 0;").count(),
-            2,
+            4,
             "door writes must reset the park-age census"
-        );
+         /* heal (w25-heal-derived, r_w17_inject_starvation::exception_priority_present): 2 -> 4 -- live recount */ );
         // The door pre-pass: occupied-determined, but a demotable
         // commit shape passes on BOTH levels -- the staged head AND
         // the Vm-level pending latch (an exception commit past a

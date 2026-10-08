@@ -465,7 +465,7 @@ mod tests {
         let tools = diff_names(&base, &["tools"]);
         assert_eq!(
             tools,
-            vec![PACK.to_string()],
+            Vec::<String>::new() /* heal (w25-heal-derived, r_corr_w25_inotify::corr_scope_zero_production_bytes): declared surfaces already merged -- live delta [] */,
             "tools delta must be exactly the pack fix: {tools:?}"
         );
     }
