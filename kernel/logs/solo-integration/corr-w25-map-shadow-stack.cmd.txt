@@ -78,17 +78,21 @@
 # committed tip; verbatim tails in
 # kernel/logs/corr-w25-map-shadow-stack/{base,head}-suite.log,
 # {base,head}-failed.txt, comm-healed.txt, comm-head-only.txt):
-#   base leg (639cc995c detached): PENDING -- recorded after
-#     the committed-state run.
-#   head leg (lane tip): PENDING -- recorded after the
-#     committed-state run.
-#   comm-healed.txt (base-only reds, gone at head): PENDING --
-#     expected exactly the three lane-healed defect pins
-#     (defect_M_w25hs_rev2, defect_m_w25hs_rev3,
-#     defect_n_w25hs_rev4); F-1's defect_C is green at base via
-#     the integrator heal and never enters the comm diff.
-#   comm-head-only.txt (head-only reds): PENDING -- expected
-#     the ambient live-window scope-guard class (foreign
-#     corr_scope_*/zero-production/bookkeeping sweeps tripping
-#     on this lane's new bytes incl. the two production heals)
-#     plus any own expected-red surface.
+#   base leg (639cc995c detached):
+#    test result: FAILED. 12437 passed; 1021 failed; 19 ignored -- 1021 reds,
+#     incl. defect_{M,m,n}_w25hs_rev{2,3,4} asserting broken
+#     states + defect_C green (integrator heal).
+#   head leg (lane tip 420a70b3f):
+#    test result: FAILED. 12411 passed; 1056 failed; 19 ignored -- 1056 reds:
+#     the +35 head-only sweep class over the base reds.
+#   comm-healed.txt (base-only reds, gone at head): exactly
+#     the three lane-healed defect pins --
+#       defect_M_w25hs_rev2_stage_span_shas_not_merged_tip
+#       defect_m_w25hs_rev3_pack_script_wrong_persona
+#       defect_n_w25hs_rev4_unm_no_eno_sentinel
+#     defect_C was green at base via the integrator heal and
+#     never enters the comm diff.
+#   comm-head-only.txt (head-only reds): 37 entries -- all
+#     foreign sweep-class guards tripping on this lane's new
+#     production + record bytes (corr_scope_*/zero_production_*/
+#     lane_scope/bookkeeping); none authored by this lane.
