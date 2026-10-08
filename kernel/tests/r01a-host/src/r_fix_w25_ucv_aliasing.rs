@@ -399,7 +399,10 @@ mod tests {
             .map(|s| s.to_string())
             .collect();
         want.sort();
-        assert_eq!(sorted, want, "kernel/src touched outside the grant: {src:?}");
+        assert_eq!(
+            sorted, want,
+            "kernel/src touched outside the grant: {src:?}"
+        );
     }
 
     /// The declared file set inside the lane window: kernel/src
@@ -464,7 +467,10 @@ mod tests {
             last_mod == "pub mod r_fix_w25_ucv_aliasing;" || successor_admits(last_mod),
             "the END decl block carries this pin"
         );
-        assert!(lib.contains("pub mod r_fix_w25_ucv_aliasing;"), "lane decl absent");
+        assert!(
+            lib.contains("pub mod r_fix_w25_ucv_aliasing;"),
+            "lane decl absent"
+        );
         assert!(lib.contains("\"r_fix_w25_ucv_aliasing\""), "MODS admit");
         assert!(lib.contains("\"| w25-ucv-aliasing |\""), "ROWS admit");
         // Sorted MODS seat: "r_fix_vfs_mock" <
