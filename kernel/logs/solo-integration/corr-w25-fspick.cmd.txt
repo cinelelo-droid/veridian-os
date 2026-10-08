@@ -104,3 +104,15 @@ bootstrap above.
 This file is the corr lane's own sidecar: healed-surface
 inventory, gate tails, and the paired-suite comm
 classification.
+
+POST-MERGE NOTE (union merge c1429ddf2 onto this branch):
+  wave1/integration advanced to b8e1c55b3 while this lane
+  ran (rev-w25-epoll-pwait2 + rev-w25-mempolicy-home
+  merges landed). Union-resolved TRACK-U END rows + lib.rs
+  END decls (their rows/decls first, this lane's last);
+  pin MERGE_BASE cross-check advanced to b8e1c55b3.
+  Scoped re-run on the merged tip -- `cargo test --lib
+  w25_fspick`: 27 passed / 1 failed (only
+  rev_bookkeeping_landed, the inherent collision
+  classified above); both defect_* pins + all 6 corr pins
+  + all 8 impl pins green.
