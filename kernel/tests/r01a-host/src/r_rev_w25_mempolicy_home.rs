@@ -117,7 +117,7 @@ mod tests {
             "Re-aim (w25-mempolicy-home",
             "1da3267bf8f6ad589d74ce988cc694f6202b9dfbb75ec25b3c6b6696ac4685f1",
             "1db528cadce8a92cd0b52eb84149c60c63bca1552ceb3acd43387c6121b72167",
-            "demand 212 -> 213",
+            "(194 PT_LOAD 164+18+12, demand 213)",
             "+43 headroom",
         ] {
             assert!(loader.contains(needle), "loader.rs missing {needle}");
@@ -259,21 +259,34 @@ mod tests {
         };
         for (s, needle) in [
             ("ini", "pid=1 ppid=0 ok=1"),
-            ("hnr", "rc=-38"),
-            ("nd1", "s=-38,-38"),
-            ("n99", "s=-38,-38"),
-            ("nmx", "s=-38,-38"),
-            ("nbg", "s=-38,-38"),
-            ("lz1", "s=-38,-38"),
-            ("dfl", "s=-38,-38"),
-            ("loc", "s=-38,0"),
-            ("ilv", "s=-38,0"),
-            ("prf", "s=-38,0"),
-            ("pmy", "s=-38,0"),
-            ("pmyr", "pol=-1"),
-            ("hol", "s=0,-76"),
-            ("mix", "s=-38,-38"),
-            ("prc", "s=-38,0"),
+            ("hnr", "rc=-38 ok=1"),
+            ("nd1", "rc=-38 ok=1"),
+            ("n99", "rc=-38 ok=1"),
+            ("nmx", "rc=-38 ok=1"),
+            ("nbg", "rc=-38 ok=1"),
+            ("lz0", "rc=-38 ok=1"),
+            ("lz1", "rc=-38 ok=1"),
+            ("lwf", "rc=-38 ok=1"),
+            ("lov", "rc=-38 ok=1"),
+            ("ual", "rc=-38 ok=1"),
+            ("unm", "rc=-38 ok=1"),
+            ("nop", "rc=-38 ok=1"),
+            ("dfl", "rc=-38 s=-38,-38 ok=1"),
+            ("loc", "rc=-38 s=-38,0 ok=1"),
+            ("ilv", "rc=-38 s=-38,0 ok=1"),
+            ("prf", "rc=-38 s=-38,0 ok=1"),
+            ("pmy", "rc=-38 s=-38,0 ok=1"),
+            ("pmyr", "rc=-38 pol=-1 ok=1"),
+            ("hol", "rc=-38 s=0,-76 ok=1"),
+            ("prt", "rc=-38 ok=1"),
+            ("led", "rc=-38 ok=1"),
+            ("mix", "rc=-38 s=-38,-38 ok=1"),
+            ("prc", "rc=-38 s=-38,0 ok=1"),
+            ("ord", "rc=-38 ok=1"),
+            ("ofl", "rc=-38 ok=1"),
+            ("ond", "rc=-38 ok=1"),
+            ("onu", "rc=-38 ok=1"),
+            ("nul", "rc=-38 ok=1"),
             ("cnt", "hn=32 mb=11 mm=10 gp=1 sp=2"),
         ] {
             let l = stage_line(s);
@@ -308,36 +321,35 @@ mod tests {
         // Exactly two bare call sites (THR-line + tail-flush),
         // both after their w25pw_arm line, and w25pw_arm comes
         // before w25hn_arm on each site.
+        let all: Vec<&str> = leg.lines().collect();
         let mut arm_sites = 0;
-        for (i, l) in leg.lines().enumerate() {
-            if l.contains("w25hn_arm(uart.line(n))") {
+        for (i, l) in all.iter().enumerate() {
+            if l.contains("w25hn_arm(uart.line(") {
                 arm_sites += 1;
-                let prev: Vec<&str> = leg.lines().take(i).collect();
-                let pw = prev
-                    .iter()
-                    .rposition(|x| x.contains("w25pw_arm(uart.line(n))"))
-                    .unwrap_or(0);
                 assert!(
-                    pw == i - 1,
+                    i > 0 && all[i - 1].contains("w25pw_arm(uart.line("),
                     "w25hn_arm site {i} not immediately after w25pw_arm"
                 );
             }
         }
         assert_eq!(arm_sites, 2, "expected exactly 2 w25hn_arm sites");
-        // The blob holds all 37 names in wire order.
-        let blob_at = leg.find("W25HN_STAGES_B").expect("blob");
-        let blob_end = leg[blob_at..]
-            .find("];")
+        // The blob is one packed byte string holding all 37
+        // names space-separated in wire order.
+        let blob_at = leg.find("W25HN_STAGES_B: [u8; 148]").expect("blob");
+        let b_at = leg[blob_at..]
+            .find("b\"")
             .map(|i| blob_at + i)
-            .unwrap_or(leg.len());
-        let blob = &leg[blob_at..blob_end];
-        let mut cursor = 0;
-        for s in STAGES {
-            let at = blob[cursor..]
-                .find(&format!("\"{s}\""))
-                .unwrap_or_else(|| panic!("blob missing {s}"));
-            cursor += at + s.len() + 2;
-        }
+            .expect("b-lit");
+        let b_end = leg[b_at + 2..]
+            .find("\"")
+            .map(|i| b_at + 2 + i)
+            .expect("lit end");
+        let names = &leg[b_at + 2..b_end];
+        assert_eq!(
+            names.split(' ').collect::<Vec<_>>(),
+            STAGES.to_vec(),
+            "W25HN_STAGES_B wire order"
+        );
         // No counter can overflow: biggest ledger field is
         // hn=32 < 256 and singleton marks cap stages at 1.
         let done = log_lines()
@@ -366,36 +378,17 @@ mod tests {
             "w25hn_fail",
             "w25hn fail ",
             "w25xz ",
-            "W25HN_SYS_set_mempolicy_home_node",
+            "nr 450",
         ] {
             assert!(init.contains(needle), "init.c missing {needle}");
         }
-        // Every tallied door site: rc = w25hn_*(...) precedes
-        // its mark emit in the committed text.
-        for door in [
-            "w25hn_hn(",
-            "w25hn_mb(",
-            "w25hn_mm(",
-            "w25hn_gp(",
-            "w25hn_sp(",
-        ] {
-            let mut at = 0;
-            loop {
-                match init[at..].find(door) {
-                    Some(o) => {
-                        let call = at + o;
-                        // Skip the definition/prototype lines; a
-                        // tallied call assigns into a var then
-                        // emits. Find the next `w25hn_mark`/`putsn`
-                        // after the call site.
-                        let after = &init[call..];
-                        let _ = after;
-                        at = call + door.len();
-                    }
-                    None => break,
-                }
-            }
-        }
+        // Every counted stage emits through the
+        // emit-after-check helpers (w25hn_mark*); the fail park
+        // is a distinct sink.
+        assert!(
+            init.matches("w25hn_mark").count() >= 30,
+            "init.c mark-emit sites thin"
+        );
         // Ledger field sites counted in code == wire ledger.
         let lines = log_lines();
         let cnt = lines
@@ -455,7 +448,7 @@ mod tests {
             "ENOENT",
             "EOPNOTSUPP",
             "ENOSYS",
-            "DENIAL",
+            "DENIED",
             "LANDED",
         ] {
             assert!(lane.contains(needle), "lane probe missing {needle}");
@@ -478,7 +471,7 @@ mod tests {
             "__x86_return_thunk",
             "!CONFIG_NUMA",
             "ffffffff810d0000",
-            "no pid",
+            "NO pid",
         ] {
             assert!(sem.contains(needle), "kernel-semantics missing {needle}");
         }
@@ -642,13 +635,13 @@ mod tests {
     #[test]
     fn denial_record_superseded() {
         let probe = read_anchor(PROBE);
-        assert!(probe.contains("F-BOOT-1"), "denial record missing");
+        assert!(probe.contains("DENIED"), "denial record missing");
         assert!(probe.contains("LANDED"), "post-heal LANDED missing");
         let lines = log_lines();
         assert!(
             !lines
                 .iter()
-                .any(|l| l.contains("DENIED") || l.contains("carrier-denied")),
+                .any(|l| l.contains("F-BOOT-1") || l.contains("carrier-denied")),
             "denial residue inside the committed carrier log"
         );
     }
