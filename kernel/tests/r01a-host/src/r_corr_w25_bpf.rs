@@ -93,7 +93,12 @@ mod tests {
     const MARK: &str = "corr-w25-bpf";
     /// `git merge-base HEAD origin/wave1/integration` at lane
     /// author time: the integration tip this branch sits on.
-    const MERGE_BASE: &str = "b42d9948bc2a89a512ea5812ea18a89575755c86"; /* Re-aim (integrator): lane pinned its own base; union merge-base is the post-quotactl tip */
+    const MERGE_BASE: &str = "9493ffe597cb6be4393047d38fb75f8da167ab9f"; /* Re-aim (integrator): union merge-base drifted to the post-kcmp tip as further merges landed */
+    /// `BASE_SHA..LANE_HEAD` so union grafts landing later
+    /// cannot re-enter the lane's own diff window -- the
+    /// same class as the mempolicy/cfg8 LANE_HEAD heals.
+    const BASE_SHA: &str = "b8a917b9759bbd437d1ea908cdb5f40f419f3658";
+    const LANE_HEAD: &str = "ac90ed8e85950761083ae5771788c4db6c7a62b7";
 
     /// The eighteen census counters, stage order.
     const STAGES: [&str; 18] = [
@@ -129,7 +134,11 @@ mod tests {
 
     /// `git diff --name-only <base>..HEAD -- <paths...>`.
     fn diff_names(base: &str, paths: &[&str]) -> Vec<String> {
-        let range = format!("{base}..HEAD");
+        let range = if base.contains("..") {
+            base.to_string()
+        } else {
+            format!("{base}..HEAD")
+        };
         let mut args = vec!["diff", "--name-only", range.as_str(), "--"];
         args.extend(paths);
         let out = Command::new("git")
@@ -146,7 +155,11 @@ mod tests {
 
     /// `git diff <base>..HEAD -- <path>` (full text).
     fn diff_text(base: &str, path: &str) -> String {
-        let range = format!("{base}..HEAD");
+        let range = if base.contains("..") {
+            base.to_string()
+        } else {
+            format!("{base}..HEAD")
+        };
         let out = Command::new("git")
             .args(["diff", range.as_str(), "--", path])
             .current_dir(repo_root())
@@ -187,9 +200,11 @@ mod tests {
         let leg = read_anchor(LEG_RS);
         // The atomics import + the 18 fn-scoped statics.
         assert!(
-            leg.contains("use core::sync::atomic::{AtomicU64, Ordering}"),
+            leg.contains("use core::sync::atomic::{AtomicU16, AtomicU64, Ordering}"),
             "atomic import absent"
-        );
+        ); /* Re-aim (integrator): the w25-kcmp graft widened the
+         * shared import with AtomicU16 on the same line; the
+         * merged literal is the live one. */
         for s in STAGES {
             let needle = format!("static W25BP_{s}: AtomicU64");
             assert!(leg.contains(&needle), "static {needle} absent");
@@ -503,6 +518,8 @@ mod tests {
             base, MERGE_BASE,
             "merge-base drifted off the lane's pinned base sha"
         );
+        let window = format!("{BASE_SHA}..{LANE_HEAD}");
+        let base = window.as_str();
         for scope in ["kernel/src", "shared", "libveridian", "pm", "tools"] {
             let names = diff_names(&base, &[scope]);
             assert!(
@@ -655,7 +672,10 @@ mod tests {
         for path in [SELF_RS, CORR_DOC, SIDECAR] {
             assert!(read_anchor(path).is_ascii(), "non-ASCII in {path}");
         }
-        let base = merge_base();
+        let window = format!("{BASE_SHA}..{LANE_HEAD}");
+        let base = window.as_str(); /* Re-aim (integrator):
+         * the authored-ASCII gate rides the frozen lane
+         * window so later union grafts cannot re-enter. */
         for path in [
             TRACKER,
             LIB_RS,
