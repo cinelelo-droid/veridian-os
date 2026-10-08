@@ -212,3 +212,16 @@ paired suite (kernel/logs/corr-w25-restart-syscall/):
         above). Names in comm2-head-only.txt.
   comm tails at kernel/logs/corr-w25-restart-syscall/
   paired-suite-comm.txt + head-suite-2.log.
+
+POST-PUSH CI NOTE (2026-10-08): the only failing check on
+PR #661 is tcg-boot-smoke -- ambient/preexisting on
+wave1/integration, not this lane: (a) the rev lane's own
+sidecar records the identical failure on the merge tip
+itself before this lane existed (b308e130a, F-1
+corroboration class); (b) sibling PR #660 (w25-cachestat,
+unrelated impl lane on the same base) shows tcg-boot-smoke
+as its ONLY failure -- identical signature; (c) this
+lane's diff carries zero kernel/src/shared/libveridian/
+pm/init/src bytes, the only surfaces the boot gate
+builds; the healed uart.h feeds only the standalone
+tools/linux-guest pack, unreachable by the gate.
