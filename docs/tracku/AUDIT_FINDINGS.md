@@ -35,7 +35,7 @@ Consolidated defect queue from the external static-audit agents (gpt6.1 sol), ve
 
 | ID | Sev | Finding | Site | Fix lane | Status |
 |----|-----|---------|------|----------|--------|
-| F-IPC-1 | P1 | notification delivery carries thread_idx only; generation dropped before write+wake | kernel/src/ipc/notification.rs:245-306,423-445; kernel/src/cap/space.rs:14049-14117; kernel/src/syscall/mod.rs:3684-3738 | w25-ipc-signal-gen | IN-LANE (0bb81b6c) |
+| F-IPC-1 | P1 | notification delivery carries thread_idx only; generation dropped before write+wake | kernel/src/ipc/notification.rs:245-306,423-445; kernel/src/cap/space.rs:14049-14117; kernel/src/syscall/mod.rs:3684-3738 | w25-ipc-signal-gen | MERGED @af9a99a1d |
 
 ## Scheduler / SMP / timer (audit 2026-10-08, 3 findings — verified)
 
@@ -113,7 +113,7 @@ Consolidated defect queue from the external static-audit agents (gpt6.1 sol), ve
 
 | ID | Sev | Finding | Site | Fix lane | Status |
 |----|-----|---------|------|----------|--------|
-| F-TCB-DEEP-1 | P1 | wake_reply_waiters_of collects idx-only woken list; unblock_thread rechecks state+dying but not generation -> stale wake on recycled slot | kernel/src/sched/scheduler.rs:3138-3175,3266-3303,4717 | w25-ipc-signal-gen | IN-LANE (0bb81b6c) |
+| F-TCB-DEEP-1 | P1 | wake_reply_waiters_of collects idx-only woken list; unblock_thread rechecks state+dying but not generation -> stale wake on recycled slot | kernel/src/sched/scheduler.rs:3138-3175,3266-3303,4717 | w25-ipc-signal-gen | MERGED @af9a99a1d |
 
 ## Prior kernel-defect queue (closed)
 
