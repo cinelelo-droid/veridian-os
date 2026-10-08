@@ -1,0 +1,76 @@
+rev-w25-memfd-secret: INDEPENDENT FEATURED ELF re-measure
+(hostile leg, four-way)
+================================================================
+Reviewer: rev/w25-memfd-secret lane (hostile re-derivation,
+NOT reusing the impl's numbers). Recipe verbatim from
+kernel/logs/rev-w25-pkeys/elf-remeasure.txt:
+
+  RUSTFLAGS="-C link-arg=-Tagent.ld -C link-arg=--entry=_start \
+    -C link-arg=-z -C link-arg=max-page-size=4096 \
+    -C relocation-model=static -C code-model=small \
+    -C link-arg=-static -C link-arg=--no-dynamic-linker"
+  cargo +nightly-2026-09-02 build -p vmm_smoke \
+    --target x86_64-unknown-none --release \
+    --features w22-virtio-console
+
+Run context: four git worktrees on this box, each built with its
+own default target dir (never shared). Build host
+6.8.0-1061-aws, nightly-2026-09-02 pinned.
+
+Result A -- diet base c224467a2 (the second GpaMap diet tip,
+the lane's rebase base)
+------------------
+sha256 65bf9c7852aa846c2e7e970c7eac6c217bdd8ec1c41f979185cb84e13b894bd5
+  LOAD vaddr 0x400000 filesz 0x0a1000 -> 161 pages
+  LOAD vaddr 0x4a1000 filesz 0x010fe0 -> 17 pages
+  LOAD vaddr 0x4b2000 filesz 0x00adf0 -> 11 pages
+  PT_LOAD = 189 ; demand = 189 + 18 stack + 1 DDENV = 208
+Matches the clause's recorded diet-baseline sha byte-exact.
+
+Result B -- fv merge 3eb23469d (the reviewed merge's first
+parent: merge(diet c224467a2, fv lane tip 9e97529b3); nothing
+else on the integration side)
+------------------------------------------------------------------
+sha256 98246861aa3968470f48355d2d4a6e8d359af3131de89b26f74dc6c71d45fa71
+  LOAD vaddr 0x400000 filesz 0x0a2000 -> 162 pages
+  LOAD vaddr 0x4a2000 filesz 0x011008 -> 18 pages
+  LOAD vaddr 0x4b4000 filesz 0x00b010 -> 12 pages
+  PT_LOAD = 192 ; demand = 192 + 18 + 1 = 211
+The fv union ALONE already breaches the armed band by 3
+(LOAD2 +0x08 over its 17-page bound, LOAD3 +0x10 over its
+11-page bound, LOAD1 +1 full page vs the dieted baseline).
+
+Result C -- ms lane tip ef6a6314b (diet + ms graft, NO fv
+census -- the fv merge is not an ancestor)
+------------------------------------------------------------------
+sha256 ca59466b2e3d54dec8a90bc5adb4f7deca221888bf8080c0f5e3789f08a108b8
+  LOAD vaddr 0x400000 filesz 0x0a1000 -> 161 pages
+  LOAD vaddr 0x4a1000 filesz 0x011000 -> 17 pages
+  LOAD vaddr 0x4b2000 filesz 0x00aec8 -> 11 pages
+  PT_LOAD = 189 ; demand = 208
+The clause's recorded sha reproduces BYTE-EXACT -- on the lane
+tip. LOAD2 (.rodata) is exactly 0x11000: the lane's +0x20 (32B)
+of new .rodata consumed the diet's full 32B slack.
+
+Result D -- merged tip 173f3b50e (the reviewed merge: union of
+diet + fv + ms)
+------------------------------------------------------------------
+sha256 0f0f94459bee434602545e60f875e196913b5fa552072e97d779030e781b360e
+  LOAD vaddr 0x400000 filesz 0x0a2000 -> 162 pages
+  LOAD vaddr 0x4a2000 filesz 0x011028 -> 18 pages
+  LOAD vaddr 0x4b4000 filesz 0x00b0e8 -> 12 pages
+  PT_LOAD = 192 (162+18+12) ; demand = 211 -- THREE pages
+  over the armed 3888..4096 band; the ms graft added ZERO
+  pages vs the fv merge (within-page drift only: LOAD2
+  +0x20, LOAD3 +0xd8).
+
+Verdict
+-------
+The loader clause's "re-measured on this tree: 189 PT_LOAD
+(161+17+11) = demand 208, sha256 ca59466b.." is the LANE TIP's
+measure transposed onto the merged tree. The merged tree's true
+FEATURED union is 192 PT_LOAD = demand 211 sha 0f0f9445.. --
+`stage_demand_fits` refuses the vmm_smoke spawn at boot
+(F-W25MS-REV-1). The breach is inherited from the fv union;
+the ms graft is innocent of the page growth but its clause
+falsifies the tree it claims to have measured.

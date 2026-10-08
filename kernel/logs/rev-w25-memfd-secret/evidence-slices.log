@@ -1,0 +1,44 @@
+rev-w25-memfd-secret: carrier slice map + independent probe
+================================================================
+Committed carrier log: kernel/logs/w25-memfd-secret/
+carrier-release.host-smp1-m768.log
+  sha256 9b62f3e93368ba816dd305093b52f9a63f0c067857676d476d9dac261e6bcea7
+  115,522 lines (recomputed: wc -l == recorded)
+
+Slice map (marks, each exactly once, all ok=1):
+  w25ms ini .. w25ms ior      fd-grammar block (dck arms
+                              w25ms_eno; cex/exc/bfl the flag
+                              battery rc=-22 x4)
+  w25ms tr0/trs/trg/szn       ftruncate set-once + size
+                              read-back (sz=4660)
+  w25ms mmz/zsb               size-0 map + forked child's
+                              SIGBUS past-i_size (sig=7)
+  w25ms mms/zro/wr1/mm2       MAP_SHARED map + zero-born +
+                              write + same-folio second VMA
+  w25ms mnc/mpt/mpx/mad/mpp   VMA doors (mincore v=1,
+                              mprotect 0,0, +X -13, madvise
+                              -22, /secretmem (deleted) x3)
+  w25ms frk/fvb/cmf/ded       fork-inheritance pair
+                              (inherited VMA byte 0x99;
+                              child's own map lands the same
+                              folio: cm=153 pv=66)
+  w25ms mun/cls/cl2/dbl       lifecycle: unmap close -EBADF
+                              second create fresh inode
+  w25ms cnt                   ms=7 mm=3 ft=3 ch=3
+  w25ms all                   33-name list ok=1
+  census tails :115511 w25kp done: -> :115512 w25ms done:
+                              -> w18 done print (the
+                              committed log predates the fv
+                              union -- no w25fv done: exists;
+                              F-6 nn)
+
+Independent host probes run on THIS box (6.8.0-1061-aws):
+  * priv.c (memfd_secret + mmap MAP_PRIVATE): memfd_secret(0)
+    =3; mmap(fd, NULL, len, PROT_READ, MAP_PRIVATE, 0)
+    = -1 EINVAL (e=22) -- the verdict claimed on four record
+    surfaces is TRUE but unmeasured in committed evidence
+    (F-W25MS-REV-3).
+  * persona rebuild + unfiltered strace (host-reprobe.*):
+    34/34 marks ok=1; fstat(3) calls visible (committed
+    envelope filtered them -- F-5); SIGBUS BUS_ADRERR child
+    kill reproduced; 7 memfd_secret calls == cnt ms=7.

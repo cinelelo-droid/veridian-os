@@ -1,0 +1,47 @@
+rev-w25-memfd-secret: host re-probe (this review's own run)
+================================================================
+Method: the committed tools/linux-guest/src/w25-memfd-secret-
+init.c rebuilt on this box with the documented dry patch
+(w25_com1_raw -> dup2(1,300) once + w25_write(300,s,n));
+gcc -static -nostdlib -ffreestanding -fno-stack-protector
+-fno-pie -no-pie -Os -Wall -Wextra -> rc=0, ambient unused-
+static-fn warnings only. Run under an envelope that gives the
+persona pid=1 and mount privileges:
+
+  sudo -n strace -f -o host-reprobe.strace \
+    unshare -Ur --fork --pid --mount-proc ./init \
+    > host-reprobe.out
+
+on the SAME kernel the impl probed (6.8.0-1061-aws). NOTE: the
+impl sidecar's `sudo -n unshare -Urn` shorthand glosses this --
+bare -Urn leaves the persona on host pids, `ini` records
+ok=0 (pid!=1) and the persona parks; the committed
+dry-run.out's `ini pid=1 ppid=0` proves the real envelope
+also carried --fork --pid and mount privileges (F-6 nn).
+
+Result: all 34 `w25ms` marks emit exactly once with ok=1 --
+byte-identical to the committed dry-run.out modulo the
+volatile fields (pid/ppid/va/ino/di -- each run gets fresh
+inode numbers and host pids, by design). The cnt ledger reads
+ms=7 mm=3 ft=3 ch=3 -- identical to the committed values.
+
+strace (host-reprobe.strace, UNFILTERED -- the committed
+envelope was filtered, see strace-skeleton-diff.txt):
+  * 7 memfd_secret calls == cnt ms=7.
+  * fstat(3, {st_mode=S_IFREG|0600, st_size=0, ...}) twice +
+    the -EBADF on the closed fd -- the stat family the
+    committed envelope dropped entirely (F-5 nn).
+  * 3 MAP_SHARED mmaps on the secretmem fd; ZERO MAP_PRIVATE
+    attempts on it (consistent with the persona never
+    exercising that door -- F-3's gap).
+  * ftruncate(3, 4660)=0 first call; later ftruncate calls
+    -EINVAL both directions (set-once).
+  * fallocate(3,0,0,4660) = -EOPNOTSUPP; fcntl seals -EINVAL;
+    lseek/pread64/pwrite64 -ESPIPE; fsync -EINVAL.
+  * mprotect RW->RO->RW round-trips ok; +X = -EACCES.
+  * madvise DONTNEED = -EINVAL.
+  * zsb child killed by SIGBUS BUS_ADRERR at va past i_size.
+  * fork child protocol over pipes; inherited-VMA byte 0x99;
+    child's own MAP_SHARED mmap of the inherited fd lands the
+    same folio (reads 0x99, plants 0x42, parent reads 0x42).
+  * close -> fstat -EBADF; second memfd_secret -> fresh inode.

@@ -1,0 +1,4 @@
+r_rev_w25_memfd_secret::tests::defect_F_w25ms_rev1_union_clause_transposed
+r_rev_w25_memfd_secret::tests::defect_F_w25ms_rev2_rows_trio_seat
+r_rev_w25_memfd_secret::tests::defect_F_w25ms_rev3_map_private_unmeasured
+r_rev_w25_memfd_secret::tests::defect_F_w25ms_rev4_rodata_byte_ledger
