@@ -1,0 +1,20 @@
+w25-enosys-frontier lane -- FEATURED union ELF re-measure
+=========================================================
+
+Recipe (verbatim, on this merged tip with the w25en census
+graft landed):
+  RUSTFLAGS="-C link-arg=-Tagent.ld -C link-arg=--entry=_start
+    -C link-arg=-z -C link-arg=max-page-size=4096
+    -C relocation-model=static -C code-model=small
+    -C link-arg=-static -C link-arg=--no-dynamic-linker"
+  cargo +nightly-2026-09-02 build -p vmm_smoke --target
+    x86_64-unknown-none --release --features w22-virtio-console
+
+Result (readelf -l per-segment page-span + 18 stack + 1 DDENV):
+  GRAFTED sha256 c420c2bb946e33f561e7e23b813511d1556dc2c5a648f14fdbd6491ab1278339
+  PT_LOAD pages union = 194 (164+18+12)
+  demand = 194 + 18 + 1 = 213
+  band 3840..4096 covering, headroom +43 -- ZERO page delta
+  vs the w25hn union (the w25en_arm fn + x2 call sites +
+  done print + 64B .data blob + 19B counters all fit inside
+  the existing tail pages). Armed literals untouched.

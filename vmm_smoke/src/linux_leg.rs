@@ -15558,6 +15558,35 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
             }
         }
     }
+    // W25 (enosys-frontier): the beyond-table -ENOSYS taxonomy
+    // census -- every `w25en <stage>` mark counted, plus the
+    // cnt ledger's verbatim cl/en/pv door-call tallies. The
+    // wire prefix is `w25en`, not the dispatch's `w25ef` (that
+    // tag is w25-eventfd's live census surface).
+    static W25EN_CTRS: [AtomicU8; 19] = [const { AtomicU8::new(0) }; 19];
+    #[unsafe(link_section = ".data")]
+    static W25EN_STAGES_B: [u8; 64] = *b"ini san 454 455 456 457 458 459 460 461 462 b63 bff cnt all all+";
+    // One shared prefix-scan arm for both uart sites (the
+    // line scan + cnt ledger live once here, the two arms
+    // are bare calls).
+    fn w25en_arm(line: &str) {
+        if let Some(p) = line.find("w25en ") {
+            let rest = &line.as_bytes()[p + 6..];
+            for (i, name) in W25EN_STAGES_B.split(|b| *b == b' ').enumerate() {
+                if rest.starts_with(name)
+                    && rest.get(name.len()) == Some(&b' ')
+                {
+                    W25EN_CTRS[i].fetch_add(1, Ordering::Relaxed);
+                    break;
+                }
+            }
+            if rest.starts_with(b"cnt ") {
+                W25EN_CTRS[16].fetch_add(w25qc_dec_field(line, " cl=") as u8, Ordering::Relaxed);
+                W25EN_CTRS[17].fetch_add(w25qc_dec_field(line, " en=") as u8, Ordering::Relaxed);
+                W25EN_CTRS[18].fetch_add(w25qc_dec_field(line, " pv=") as u8, Ordering::Relaxed);
+            }
+        }
+    }
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -22042,6 +22071,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         w25pi_arm(uart.line(n));
                                         w25pw_arm(uart.line(n));
                                         w25hn_arm(uart.line(n));
+                                        w25en_arm(uart.line(n));
                                         print("[guest] ");
                                         print(uart.line(n));
                                         if !uart.line(n).ends_with('\n') {
@@ -29451,6 +29481,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         w25pi_arm(uart.line(uart.pending()));
         w25pw_arm(uart.line(uart.pending()));
         w25hn_arm(uart.line(uart.pending()));
+        w25en_arm(uart.line(uart.pending()));
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -33865,6 +33896,27 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(W25HN_CTRS[40].load(Ordering::Relaxed) as u64);
     print(" sp=");
     print_u64(W25HN_CTRS[41].load(Ordering::Relaxed) as u64);
+    print("\n");
+
+    // W25 (enosys-frontier): the beyond-table -ENOSYS census
+    // -- every `w25en <stage>` mark counted, plus the cnt
+    // ledger's verbatim cl/en/pv door-call tallies. The
+    // pooled "[vmm_smoke] " prefix is reused; the only new
+    // literal here is "w25en done:".
+    print("[vmm_smoke] ");
+    print("w25en done:");
+    for (i, name) in W25EN_STAGES_B.split(|b| *b == b' ').enumerate() {
+        print(" ");
+        print(core::str::from_utf8(name).unwrap_or(""));
+        print("=");
+        print_u64(W25EN_CTRS[i].load(Ordering::Relaxed) as u64);
+    }
+    print(" cl=");
+    print_u64(W25EN_CTRS[16].load(Ordering::Relaxed) as u64);
+    print(" en=");
+    print_u64(W25EN_CTRS[17].load(Ordering::Relaxed) as u64);
+    print(" pv=");
+    print_u64(W25EN_CTRS[18].load(Ordering::Relaxed) as u64);
     print("\n");
 
     // samples, slots, per-nr seen/done/err, the first staged

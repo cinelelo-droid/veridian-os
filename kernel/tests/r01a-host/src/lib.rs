@@ -12587,6 +12587,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_enum6_fixes", /* Re-aim (w25-enum6-fixes): this lane's pin mod admitted sorted */
         "r_w25_epoll", /* Re-aim (w25-epoll): this lane's pin mod admitted sorted */
         "r_w25_epoll_pwait2", /* Re-aim (w25-epoll-pwait2): this lane's pin mod admitted sorted */
+        "r_w25_enosys_frontier", /* Re-aim (w25-enosys-frontier): this lane's pin mod admitted sorted */
         "r_w25_ept_fixes", /* Re-aim (w25-ept-fixes): this lane's pin mod admitted sorted */
         "r_w25_eventfd", /* Re-aim (w25-eventfd): this lane's pin mod admitted sorted */
         "r_w25_exit4713_wedge", /* Re-aim (w25-exit4713-wedge): this lane's pin mod admitted sorted */
@@ -13682,6 +13683,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-epoll-pwait2 |", /* Re-aim (w25-epoll-pwait2): this lane's ledger row admitted sorted */
         "| w25-epoll-pwait2-rev |", /* Re-aim (rev-w25-epoll-pwait2): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-epoll-pwait2-corr |", /* Re-aim (corr-w25-epoll-pwait2): corr ledger row admitted (pair-adjacent to the rev row) */
+        "| w25-enosys-frontier |", /* Re-aim (w25-enosys-frontier): this lane's ledger row admitted sorted */
         "| w25-ept-fixes |", /* Re-aim (w25-ept-fixes): this lane's ledger row admitted sorted */
         "| w25-ept-fixes-rev |", /* Re-aim (rev-w25-ept-fixes): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-ept-fixes |", /* Re-aim (corr-w25-ept-fixes): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -28877,3 +28879,24 @@ pub mod r_corr_w25_process_madvise;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (corr-w25-mempolicy-home): this lane's END decl */
 pub mod r_corr_w25_mempolicy_home;
+
+// Lane `w25-enosys-frontier`: the LAST unmeasured syscall
+// numbers on the 6.6 guest -- x86_64 nrs 454..462 -- as ONE
+// honest -ENOSYS taxonomy surface (a doorless nr is argument-
+// blind; every triplet answers -38 verbatim) + the corpus-
+// completeness census (docs/tracku/W25_ENOSYS_FRONTIER.md's
+// nr->lane map for 0..462). Wire prefix `w25en`, not the
+// dispatch's `w25ef` (w25-eventfd's live census). Persona
+// tools/linux-guest/src/w25-enosys-frontier-init.c over
+// lane-local w25-enosys-uart.h over frozen w25-proc-uart.h;
+// pack tools/linux-guest/pack-w25-enosys-frontier-initramfs.
+// sh; census graft vmm_smoke/src/linux_leg.rs (W25EN_CTRS
+// [AtomicU8;19] + W25EN_STAGES_B [u8;64] + w25en_arm x2 +
+// `w25en done:` strictly after `w25hn done:`); lane doc
+// docs/tracku/W25_ENOSYS_FRONTIER.md; sidecar kernel/logs/
+// solo-integration/w25-enosys-frontier.cmd.txt; evidence
+// kernel/logs/w25-enosys-frontier/; TRACK-U +1 END row
+// | w25-enosys-frontier |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (w25-enosys-frontier): this lane's END decl */
+pub mod r_w25_enosys_frontier;

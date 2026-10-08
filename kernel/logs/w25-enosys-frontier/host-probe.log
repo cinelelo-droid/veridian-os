@@ -1,0 +1,55 @@
+w25-enosys-frontier lane -- host re-probe + evidence record
+============================================================
+
+HOST RE-PROBE (live-family reference, 6.8.0-1061-aws):
+  raw-asm syscall(2) triplet per nr -- valid-args / bogus-flags
+  / null-ptr -- on the box's own kernel, BEFORE the guest run.
+  Verdicts verbatim (rc = -errno):
+nr=454 futex_wake valid=-22 bogus=-22 null=-22
+nr=455 futex_wait valid=-22 bogus=-22 null=-22
+nr=456 futex_requeue valid=-22 bogus=-22 null=-22
+nr=457 statmount valid=-22 bogus=-22 null=-14
+nr=458 listmount valid=-22 bogus=-22 null=-14
+nr=459 lsm_get_self_attr valid=-22 bogus=-22 null=-22
+nr=460 lsm_set_self_attr valid=-22 bogus=-22 null=-22
+nr=461 lsm_list_modules valid=-14 bogus=-14 null=-14
+nr=462 mseal valid=-38 bogus=-38 null=-38
+nr=463 setxattrat(beyond) valid=-38 bogus=-38 null=-38
+nr=4294967295 0xffffffff valid=-38 bogus=-38 null=-38
+nr=39 getpid valid=10019 bogus=10019 null=10019
+uname: 6.8.0-1061-aws
+
+Conclusion: on 6.8 the 6.7 futex doors (454-456) and the 6.8
+mount/lsm doors (457-461) answer LIVE-family verdicts
+(-EINVAL=22 / -EFAULT=14); 462 mseal is still doorless (-38,
+it lands in 6.10); 463 and 0xffffffff are beyond-table (-38);
+getpid proves the machinery. On the 6.6 guest ALL of
+454..462 are doorless -> the uniform -38 family, proven by
+the carrier wire.
+
+KALLSYMS ABSENCE (committed bzImage proof):
+  kernel/payloads/linux/bzImage -- first gzip stream at
+  offset 16057 decompressed to vmlinux (33856000 bytes);
+  exact-name grep over the greppable __x64_sys_* region:
+  none of the nine new names present (see
+  kernel/logs/w25-enosys-frontier/kallsyms-absence.log).
+  CAVEAT: the name region is partial -- no-arg
+  SYSCALL_DEFINE0 names (e.g. __x64_sys_getpid) are absent
+  despite live doors; absence is supporting evidence beside
+  the 6.6 syscall-table cut at nr 453, not decisive alone.
+
+FENCE LEDGER (armed band 3840..4096 untouched):
+  FEATURED union ELF re-measure on this merged tip --
+  GRAFTED sha256 c420c2bb946e33f561e7e23b813511d1556dc2c5a648f14fdbd6491ab1278339,
+  194 PT_LOAD (164+18+12), demand 213, headroom +43 inside
+  the frozen 3840..4096 band; ZERO page delta vs the w25hn
+  union. (kernel/logs/w25-enosys-frontier/elf-measure.txt)
+
+DRY-RUN (machinery sanity on the 6.8 host, NOT the verdict):
+  persona dry-patched (COM1 writes -> fd 300) under
+  `unshare -Urn --fork --pid --mount-proc` inside a
+  sacrificial /tmp dir; ini+san pass, then the 454 triplet
+  answers -22/-22/-22 (live door on 6.8) and the persona
+  parks ok=0 as designed -- see dry-run.out/.strace. The
+  -ENOSYS family holds only on the 6.6 guest; the carrier
+  run is the family evidence.

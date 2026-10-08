@@ -2534,3 +2534,12 @@ kernel/logs/w13-virtio-rng/**/target/
 # corr-w25-mempolicy-home sidecar rides kernel/logs/
 # solo-integration/ (not the lane's own dir).
 !kernel/logs/solo-integration/corr-w25-mempolicy-home.cmd.txt
+
+# w25-enosys-frontier lane evidence dir (host probe + dry-run +
+# kallsyms absence proof + carrier + paired suite tails -- see
+# kernel/logs/w25-enosys-frontier/).
+!kernel/logs/w25-enosys-frontier/**/*.log
+!kernel/logs/w25-enosys-frontier/**/*.txt
+# w25-enosys-frontier sidecar rides kernel/logs/
+# solo-integration/ (not the lane's own dir).
+!kernel/logs/solo-integration/w25-enosys-frontier.cmd.txt
