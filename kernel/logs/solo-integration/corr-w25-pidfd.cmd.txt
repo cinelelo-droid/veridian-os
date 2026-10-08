@@ -71,15 +71,36 @@ SCOPE: record surfaces only -- init/src/loader.rs clause
   kernel/src/shared/libveridian/pm/tools/vmm_smoke/
   bootloader/crates bytes.
 
-GATES (at head, per dispatch -- ONE filter per run):
+GATES (at head 521277091 = freeze commit 6c55bd136 +
+  pin-file fixes e48359f86..521277091 on
+  corr/w25-pidfd off wave1/integration @a4483279b;
+  content commit e11b33b2e -- ONE filter per run):
   $ cd /tmp && RUST_MIN_STACK=16777216 \
       R01A_HOST_REPO_ROOT=<wt> \
       CARGO_TARGET_DIR=<isolated> \
       cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml \
       --lib pidfd
-    (filtered leg tails below)
+    running 17 tests
+    test r_w25_pidfd::tests::stage_span_reaimed ... ok
+      (the re-aimed impl needle, RED at base)
+    test r_corr_w25_pidfd::tests::corr_rev1_union_remeasure_clause_healed ... ok
+    test r_corr_w25_pidfd::tests::corr_rev2_tracku_mark_line_healed ... ok
+    test r_corr_w25_pidfd::tests::corr_rev3_arm_chain_holds_clause ... ok
+    test r_corr_w25_pidfd::tests::corr_rev4_impl_pin_reaimed ... ok
+    test r_corr_w25_pidfd::tests::corr_defect_pins_verbatim ... ok
+    test r_corr_w25_pidfd::tests::corr_scope_declared_surfaces ... ok
+    test r_corr_w25_pidfd::tests::corr_scope_heal_confinement ... ok
+    test r_corr_w25_pidfd::tests::corr_bookkeeping ... ok
+      (+ 8 impl r_w25_pidfd greens)
+    test result: ok. 17 passed; 0 failed; 0 ignored; 0
+      measured; 13741 filtered out; finished in 0.19s
   $ bash tools/check-abi-freeze.sh
-    (tail below)
+    PASS (bound proof @ ecf5fd01e99b) (amendment-backed
+      drift): 2 drifted row(s) covered by 1 new marker(s)
+    PASS: no manifest-touching commits since latest gated
+      manifest commit ecf5fd01e99b -- provenance walk empty
+    PASS: frozen surface identical to committed manifest
+      (regen provenance verified)
 
 PAIRED ATTRIBUTION: the only base-leg pidfd red is
   r_w25_pidfd::tests::stage_span_reaimed (the disclosed
