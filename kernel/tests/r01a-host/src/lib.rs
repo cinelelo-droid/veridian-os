@@ -11833,6 +11833,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_posix_mq", /* Re-aim (corr-w25-posix-mq): corr pin mod admitted sorted */
         "r_corr_w25_posix_timer", /* Re-aim (corr-w25-posix-timer): corr pin mod admitted sorted */
         "r_corr_w25_ppoll", /* Re-aim (corr-w25-ppoll): corr pin mod admitted sorted */
+        "r_corr_w25_process_madvise", /* Re-aim (corr-w25-process-madvise): corr pin mod admitted sorted */
         "r_corr_w25_process_mrelease", /* Re-aim (corr-w25-process-mrelease): corr pin mod admitted sorted */
         "r_corr_w25_process_vm", /* Re-aim (corr-w25-process-vm): corr pin mod admitted sorted */
         "r_corr_w25_pthread", /* Re-aim (corr-w25-pthread): corr pin mod admitted sorted */
@@ -13816,6 +13817,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-process-lifecycle-rev |", /* Re-aim (rev-w25-process-lifecycle): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-process-madvise |", /* Re-aim (w25-process-madvise): this lane's ledger row admitted sorted */
         "| w25-process-madvise-rev |", /* Re-aim (rev-w25-process-madvise): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-process-madvise-corr |", /* Re-aim (corr-w25-process-madvise): corr ledger row admitted pair-adjacent to the review row */
         "| w25-process-mrelease |", /* Re-aim (w25-process-mrelease): this lane's ledger row admitted sorted */
         "| w25-process-mrelease-rev |", /* Re-aim (rev-w25-process-mrelease): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-process-mrelease |", /* Re-aim (corr-w25-process-mrelease): corr ledger row admitted sorted (pair-adjacent to the review row) */
@@ -28827,3 +28829,24 @@ pub mod r_corr_w25_fspick;
 // the successor_admits hatch.
 /* Re-aim (corr-w25-epoll-pwait2): this lane's END decl */
 pub mod r_corr_w25_epoll_pwait2;
+
+// Re-aim (corr-w25-process-madvise): the corrective leg of
+// rev-w25-process-madvise -- both findings were doc-grade
+// mislabels healed on their own record surfaces (the done
+// line's true composition 32 stage counters =1 + ledger
+// mv=29 pf=5 ch=4 mt=3 on the three citing surfaces; the
+// loader clause's 192->193 PT_LOAD delta frame-anchored to
+// e9059b8fe with the merge-frame marginal cost ZERO pages
+// disclosed, and the TRACK-U impl row anchored the same
+// way). Pin
+// kernel/tests/r01a-host/src/r_corr_w25_process_madvise.rs;
+// corr doc docs/tracku/CORR_W25_PROCESS_MADVISE.md; review
+// addendum in docs/tracku/reviews/w25-process-madvise.md;
+// sidecar
+// kernel/logs/solo-integration/corr-w25-process-madvise.cmd.txt;
+// evidence kernel/logs/corr-w25-process-madvise/; TRACK-U
+// +1 END row | w25-process-madvise-corr |. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (corr-w25-process-madvise): this lane's END decl */
+pub mod r_corr_w25_process_madvise;

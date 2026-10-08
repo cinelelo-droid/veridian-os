@@ -1,0 +1,194 @@
+LANE:      corr-w25-process-madvise
+           (corr/w25-process-madvise)
+           -- the corrective lane closing the two
+           findings of the hostile review
+           rev-w25-process-madvise
+           (docs/tracku/reviews/w25-process-madvise.md,
+           REVISE 0C/0M/1m/1nn; the review merged at
+           f934b5f80 on wave1/integration and this lane
+           branched off that tip -- the review merge was
+           already in, so no fuse was needed). The frozen
+           defect_F_w25mv_rev* pins in
+           kernel/tests/r01a-host/src/r_rev_w25_process_madvise.rs
+           assert the corrected states; this lane's fixes
+           close the findings.
+TIMESTAMP: 2026-10-08 UTC
+RUNNER:    worktree
+           /home/ubuntu/repos/veridian-os-corr-w25-process-madvise
+           (lane branched off origin/wave1/integration tip
+           f934b5f80 -- the tip carrying this review's own
+           merge)
+BASE:      wave1/integration @f934b5f80 (paired worktree
+           /tmp/corr-w25mv-base, detached)
+BRANCH:    corr/w25-process-madvise (lane
+           corr-w25-process-madvise)
+PR:        base wave1/integration, title
+           `corr-w25-process-madvise: heal rev findings`
+VERDICT:   both findings closed -- both are record-honesty
+           mislabels on the lane's own record surfaces
+           (a falsified done-line counter count on three
+           surfaces + an un-anchored PT_LOAD delta on two);
+           every defect pin's FIXED condition holds at
+           head.
+
+           Closure:
+           (1) F-W25MV-REV-1 (m): the lane doc (:157), the
+               impl sidecar (:59-60), and host-probe.log's
+               closing line all claimed `all 36 counters
+               =1` -- contradicted by the wire they
+               reproduce: the `w25mv done:` census line
+               carries 32 stage counters =1 plus the four
+               ledger cells mv=29 pf=5 ch=4 mt=3 (counted
+               sums, not marks). Each surface now states
+               that composition verbatim; re-counted
+               in-pin off the frozen carrier's own done
+               line (exactly 32 `=1` cells + the four
+               ledger sums; `[AtomicU16; 36]` = 32 stages +
+               4 ledger, machinery honest).
+           (2) F-W25MV-REV-2 (nn): the loader clause's
+               "baseline pre-graft 192 PT_LOAD ... +1 page
+               .text delta" and the impl row's "PT_LOAD
+               DELTA +1 page (.text)" cited the lane-frame
+               delta vs e9059b8fe un-anchored inside a
+               union clause; the merge-frame marginal cost
+               is zero pages (merge base 0739b3ed7 already
+               193/212). The clause comment graft now
+               names e9059b8fe (sha256 7e520db4..) where
+               the delta is cited and discloses the
+               merge-frame marginal cost ZERO pages
+               (LOAD1 byte-same 0xa3000, LOAD2 +0x10,
+               LOAD3 +0xc0 -- the graft stayed in-page);
+               the impl row is anchored `vs e9059b8fe`
+               with the same zero-page disclosure. Every
+               cited number still verifies byte-exact
+               against the review's four-way
+               elf-remeasure.
+
+FINDINGS CLOSED: 2 / 2
+  F-W25MV-REV-1 (m) lane-side -- three surfaces record 32
+    stage counters =1 + ledger mv=29 pf=5 ch=4 mt=3
+  F-W25MV-REV-2 (nn) lane-side -- loader clause + impl
+    row frame-anchored to e9059b8fe + merge-frame zero
+    marginal disclosed
+
+SCOPE: record surfaces only. Zero kernel/src / shared /
+  libveridian / vmm_smoke / pm / tools / bootloader
+  bytes; the only init/ delta is the loader clause's
+  pure comment graft (armed literals + `limit:` line
+  shape byte-frozen); the frozen review pin file
+  (r_rev_w25_process_madvise.rs), the impl pin, the
+  carrier pair, the dry-run pair, and
+  kernel/logs/rev-w25-process-madvise/ are
+  byte-identical; the kernel/logs/w25-process-madvise/
+  delta is host-probe.log alone; the review doc delta
+  is append-only (`## Corrective addendum
+  (corr-w25-process-madvise)` at END, zero deletions);
+  the TRACK-U delta is the | w25-process-madvise | impl
+  row's FENCE MEASURE heal plus the
+  | w25-process-madvise-corr | END row; the three F-1
+  surfaces' removed lines are confined to the recorded
+  fix sites; the lib.rs delta is add-only admits; the
+  .gitignore delta is add-only. Everything else sits on
+  declared record surfaces (corr doc, this sidecar, the
+  corr pin file + lib.rs x3 admits, gate logs under
+  kernel/logs/corr-w25-process-madvise/). No corrective
+  carrier re-run is owed: nothing on the wire was wrong
+  -- only the record was.
+
+EXPECTED-RED (integrator-owned, not chased) --
+  head-relative self-purity pins on prior lanes reading
+  this lane's committed bytes inside their frozen scopes
+  (corr_scope_* / scope_declared_surfaces / bookkeeping
+  classes -- a prior lane's frozen scope cannot name a
+  successor lane's files; the new docs/TRACK-U/lib.rs/
+  kernel-tests entries trip them by construction). Named
+  in the paired attribution below.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim;
+  full suite logs + sorted FAILED lists +
+  suite-failed-diff.txt under
+  kernel/logs/corr-w25-process-madvise/):
+  base: /tmp/corr-w25mv-base detached @ f934b5f80 --
+    test result: FAILED. 12585 passed; 1091 failed;
+    19 ignored; 0 measured; 0 filtered out; finished in
+    247.38s -- the two lane-fixed defect pins FAILED as
+    expected (asserting the FIXED state on the unfixed
+    base).
+  head: corr/w25-process-madvise committed tip
+    f62e81bcd -- test result: FAILED. 12561 passed;
+    1120 failed; 19 ignored; 0 measured; 0 filtered
+    out; finished in 236.62s -- both defect pins ok
+    and all five corr pins ok; the remaining reds are
+    the ambient successor-scope wall (33 head-only
+    names + 1077 shared reds present at base too).
+  base-only (healed by this lane + incidental ambient
+  flips), 4:
+    r_rev_w25_process_madvise::tests::defect_F_w25mv_rev1_done_line_counter_count
+    r_rev_w25_process_madvise::tests::defect_F_w25mv_rev2_clause_frame_unanchored
+    r_rev_w25_sched::tests::impl_bookkeeping_verbatim
+    r_w25_exit4713_wedge::tests::scope_zero_production_bytes
+  head-only (sibling frozen-scope/self-purity classes,
+    integrator-owned, sanctioned), 33:
+    r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces
+    r_corr_w24_blk_persist_verify::tests::corr_scope_zero_production_bytes
+    r_corr_w24_boot_gen3::tests::corr_scope_is_records_domain
+    r_corr_w24_dns_udp::tests::corr_scope_zero_production_bytes
+    r_corr_w24_http_complete::tests::corr_scope_zero_production_bytes
+    r_corr_w24_hvc0_input::tests::corr_scope_zero_production_bytes
+    r_corr_w24_post_exec_io::tests::corr_scope_is_records_domain
+    r_corr_w25_blk_write_path::tests::corr_scope_zero_production_bytes
+    r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only
+    r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only
+    r_corr_w25_exit_freeze::tests::corr_scope_zero_production_bytes
+    r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
+    r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+    r_corr_w25_futex::tests::corr_scope_declared_surfaces
+    r_corr_w25_ipv6::tests::corr_scope_declared_surfaces
+    r_corr_w25_madvise::tests::corr_scope_record_surfaces_only
+    r_corr_w25_quotactl::tests::corr_rev1_stage_span_healed_at_tip
+    r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes
+    r_corr_w25_sched::tests::corr_scope_zero_production_bytes
+    r_corr_w25_scm_rights::tests::corr_scope_record_surfaces_only
+    r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only
+    r_corr_w25_splice::tests::corr_scope_record_surfaces_only
+    r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only
+    r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only
+    r_rev_w16_unsafe_docs::tests::bookkeeping
+    r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+    r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes
+    r_rev_w21_console_open::tests::zero_unowned_production_bytes
+    r_rev_w22_blk_persist::tests::zero_unowned_production_bytes
+    r_rev_w25_file_mmap::tests::impl_scope_zero_production
+    r_sweep_ext_virtq::tests::t::scope_declared_surfaces
+    r_w24_http_complete::tests::lane_scope_is_evidence_only
+    r_w25_vcpu_inject::tests::scope_zero_production_bytes
+
+GATES (verbatim tails):
+  * paired base-vs-head `r01a-host --lib` (the
+    attribution above): own pins
+    `r_corr_w25_process_madvise::*` green at head
+    (5/5); the two defect pins
+    `r_rev_w25_process_madvise::tests::defect_F_w25mv_rev*`
+    FAILED at base -> ok at head; the two other
+    base-only names are incidental ambient flips on
+    this lane's TRACK-U/lib.rs admits; every head-only
+    name is a sibling frozen-scope/self-purity pin,
+    integrator-owned.
+  * `bash tools/check-abi-freeze.sh`: PASS (bound proof @
+    3bb2feb4a4e3) (amendment-backed drift): 8 drifted
+    row(s) covered by 1 new marker(s) / provenance walk:
+    76 manifest-touching commit(s) since latest gated
+    manifest commit 3bb2feb4a4e3 / PASS: all 76
+    manifest-touching transition(s) since latest gated
+    manifest commit 3bb2feb4a4e3 are amendment-covered /
+    PASS: frozen surface identical to committed manifest
+    (regen provenance verified) -- record-only lane,
+    zero ABI surface drift. (The walk's mid-pass
+    `FAIL (regen provenance @ 240cc1078e09): amendment
+    marker(s) cite evidence that does not resolve:
+    decision A-IPC5-1-ABSOLUTE-DEADLINE.md` is a
+    pre-existing foreign-marker nit ambient to every
+    lane, not this lane's bytes.)
+  * `rustfmt --edition 2021` on the pin file: clean.
+  * Authored surfaces US-ASCII; frozen surfaces
+    byte-identical (scope check in the pin file).

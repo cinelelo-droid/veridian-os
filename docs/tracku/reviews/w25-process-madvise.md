@@ -217,3 +217,26 @@ Records: this doc + pin
 (elf-remeasure.txt, host-reprobe.{c,urn.log,uid0.log},
 source-audit.log, kernel-semantics.txt,
 evidence-slices.log, paired suite logs + comm).
+
+## Corrective addendum (corr-w25-process-madvise)
+
+Corrective lane `corr/w25-process-madvise` closing both
+findings, branched off `origin/wave1/integration` tip
+`f934b5f80` (this review's own merge). Both mislabels are
+re-worded verbatim on their surfaces; the carrier wire,
+the census machinery, the door ledger, the fence measure,
+and every committed evidence byte stand. Zero edits to
+the findings above.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W25MV-REV-1 (m) | CLOSED | The three surfaces now record the done line's true composition: the lane doc (:157), the impl sidecar (:59-60), and host-probe.log's closing line all say the `w25mv done:` census carries 32 stage counters =1 plus the four ledger cells mv=29 pf=5 ch=4 mt=3 (counted sums, not marks) -- no surface claims "all 36 counters =1" anymore. |
+| F-W25MV-REV-2 (nn) | CLOSED | The loader clause's 192->193 PT_LOAD delta is frame-anchored: the clause now names the `e9059b8fe` lane-frame baseline (sha256 `7e520db4..`) where the +1 page .text delta is cited and discloses the merge-frame marginal cost ZERO pages (merge base `0739b3ed7` already 193/212 sha256 `b2c17f4f..`; graft stayed in-page: LOAD1 byte-same 0xa3000, LOAD2 +0x10, LOAD3 +0xc0). The TRACK-U impl row's "PT_LOAD DELTA +1 page (.text)" is anchored the same way -- `vs e9059b8fe` + the merge-frame marginal cost disclosed. |
+
+Defect pins: `defect_F_w25mv_rev1_done_line_counter_count`
+and `defect_F_w25mv_rev2_clause_frame_unanchored` (both
+flipped green by this lane's heals) in the frozen
+`kernel/tests/r01a-host/src/r_rev_w25_process_madvise.rs`.
+The corr module
+`kernel/tests/r01a-host/src/r_corr_w25_process_madvise.rs`
+re-derives the healed states host-side.
