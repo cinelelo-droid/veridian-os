@@ -1,0 +1,4 @@
+r_rev_w25_fspick::tests::defect_F_w25pi_rev1_elf_sha_provenance
+r_rev_w25_fspick::tests::defect_F_w25pi_rev2_pickfd_pin_attribution
+r_rev_w25_sched::tests::impl_bookkeeping_verbatim
+r_w25_exit4713_wedge::tests::scope_zero_production_bytes
