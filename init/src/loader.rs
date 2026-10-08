@@ -2982,6 +2982,17 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
                 predecessor; `prc` re-seated in true wire order
                 strictly after `mix`. Clause text only -- armed
                 literals + the `limit:` line shape untouched */
+            /* Re-aim (w25-enosys-frontier, FEATURED re-measure): this
+               lane's census graft re-measured on the merged tip --
+               GRAFTED sha256
+               c420c2bb946e33f561e7e23b813511d1556dc2c5a648f14fdbd6491ab1278339
+               (194 PT_LOAD 164+18+12, demand 213) -- ZERO page delta:
+               the w25en_arm prefix-scan fn + x2 bare call sites +
+               `w25en done` print + the 64B .data stage blob + 19B
+               u8 counters all fit inside the w25hn union's existing
+               tail pages; band 3840..4096 covering with +43
+               headroom; armed literals untouched
+               (kernel/logs/w25-enosys-frontier/elf-measure.txt) */
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,

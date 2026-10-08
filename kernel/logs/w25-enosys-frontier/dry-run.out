@@ -1,0 +1,6 @@
+veridian-ldd guest: w25xz printk-mute rc=1
+veridian-ldd guest: w25xz echo-off rc=0
+veridian-ldd guest: w25xz mounts=1
+veridian-ldd guest: w25en ini pid=1 ppid=0 ok=1
+veridian-ldd guest: w25en san pid=1 ok=1
+veridian-ldd guest: w25en 454 v=-22 f=-22 n=-22 ok=0

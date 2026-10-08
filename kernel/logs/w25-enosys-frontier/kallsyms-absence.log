@@ -1,0 +1,16 @@
+# bzImage gzip stream offset: 16057
+# vmlinux bytes: 33856000
+# exact-name matching (name bounded by non-identifier byte) --
+# substring hits inside futex_waitv etc are excluded
+454 __x64_sys_futex_wake ABSENT
+455 __x64_sys_futex_wait ABSENT
+456 __x64_sys_futex_requeue ABSENT
+457 __x64_sys_statmount ABSENT
+458 __x64_sys_listmount ABSENT
+459 __x64_sys_lsm_get_self_attr ABSENT
+460 __x64_sys_lsm_set_self_attr ABSENT
+461 __x64_sys_lsm_list_modules ABSENT
+462 __x64_sys_mseal ABSENT
+probe __x64_sys_getpid ABSENT
+probe __x64_sys_pidfd_getfd PRESENT
+probe __x64_sys_uselib PRESENT

@@ -1,0 +1,74 @@
+w25-enosys-frontier lane -- carrier invocation + gate tails + disclosures
+========================================================================
+
+WIRE-PREFIX DIVERGENCE: dispatch prescribed `w25ef`; that is
+w25-eventfd's live census prefix. Lane rides `w25en`
+everywhere (persona, census arm, pins, doc, this sidecar).
+
+PERSONA PACK (verbatim):
+  tools/linux-guest/pack-w25-enosys-frontier-initramfs.sh
+    target/linux-guest/initramfs.cpio
+  -> [w25en-enosys-frontier] packed /init 10712 bytes,
+     wrote target/linux-guest/initramfs.cpio (12288 bytes)
+  pack determinism: sha256 a405f551691ade603d84b8e0a49b7ce00e41bdea8c20d45237ae8963dc31c720 x2
+
+CARRIER INVOCATION (verbatim):
+  mkdir -p target/linux-guest && cp kernel/payloads/linux/
+    bzImage target/linux-guest/bzImage &&
+    tools/linux-guest/pack-w25-enosys-frontier-initramfs.sh
+    target/linux-guest/initramfs.cpio;
+  sudo -n chmod 666 /dev/kvm;
+  VMM_SMOKE_FEATURES=w22-virtio-console
+  tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
+  --cpu host --smp 1 --memory 768 --release
+  --timeout 600 --run-root /tmp/w25en-run
+  --log kernel/logs/w25-enosys-frontier/
+       carrier-release.host-smp1-m768.log
+
+CARRIER PROOF (kernel/logs/w25-enosys-frontier/
+carrier-release.host-smp1-m768.log, 95628 lines,
+sha256 dc303b0b98d1b7669cbcd8b7e1f55384494914c6bce55ad12cbd8c73b2a31453):
+  all 16 `w25en` marks singleton ok=1:
+    ini :32896, san :33799, 454 :34967, 455 :36135,
+    456 :37303, 457 :38471, 458 :39638, 459 :40806,
+    460 :41974, 461 :43142, 462 :44310, b63 :45235,
+    bff :46161, cnt :47307 (cl=30 en=29 pv=1),
+    all :48695, all+ :50105
+  every nr triplet uniform v=-38 f=-38 n=-38; b63/bff
+  rc=-38; san pid=1 (counted-door machinery live);
+  zero `w25en fail`, zero ok=0;
+  `w25en done:` :95620 strictly after `w25hn done:`
+  :95619; clean SYS_PROCESS_EXIT teardown.
+
+GATE TAILS (verbatim):
+  $ cargo test ... --lib r_w25_enosys_frontier
+    running 8 tests ... test result: ok. 8 passed
+  $ bash tools/check-abi-freeze.sh
+    PASS: no manifest-touching commits since latest gated
+    manifest commit -- provenance walk empty
+    PASS: frozen surface identical to committed manifest
+    (regen provenance verified)
+  $ cargo +nightly-2026-09-02 check -p vmm_smoke
+    --target x86_64-unknown-none --features w22-virtio-console
+    Finished `dev` profile (3 pre-existing warnings)
+  $ rustfmt --edition 2021 --check r_w25_enosys_frontier.rs
+    clean (after one formatting pass on commit)
+  US-ASCII: all authored files verified ASCII.
+
+FENCE: FEATURED union ELF re-measure on this merged tip --
+GRAFTED sha256 c420c2bb946e33f561e7e23b813511d1556dc2c5a648f14fdbd6491ab1278339
+(194 PT_LOAD 164+18+12, demand 213, +43 headroom inside
+the frozen 3840..4096 band; ZERO page delta vs the w25hn
+union). Armed literals untouched.
+(kernel/logs/w25-enosys-frontier/elf-measure.txt)
+
+CENSUS: docs/tracku/W25_ENOSYS_FRONTIER.md carries the
+nr->lane matrix for 0..462 (254 measured / 98 -ENOSYS /
+111 present-uncalled; nr 438 pidfd_getfd disclosed as the
+one genuine present-uncalled gap; nrs 335..423 reserved;
+uselib-style sys_ni stubs folded into -ENOSYS).
+
+SCOPE: tools/ = 3 files only; ZERO kernel/src/shared/
+libveridian/pm bytes. Box-hygiene: dry-run + probes ran
+inside sacrificial /tmp dirs; stray unshare leftovers
+killed with pkill -9 (pidns-init ignores SIGTERM).
