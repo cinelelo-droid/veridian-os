@@ -12199,6 +12199,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_aio", /* Re-aim (rev-w25-aio): review pin mod admitted sorted */
         "r_rev_w25_blk_write_path", /* Re-aim (rev-w25-blk-write-path): review pin mod admitted sorted */
         "r_rev_w25_bpf", /* Re-aim (rev-w25-bpf): review pin mod admitted sorted */
+        "r_rev_w25_cachestat", /* Re-aim (rev-w25-cachestat): review pin mod admitted sorted */
         "r_rev_w25_cap_prctl", /* Re-aim (rev-w25-cap-prctl): review pin mod admitted sorted */
         "r_rev_w25_chroot_pivot", /* Re-aim (rev-w25-chroot-pivot): review pin mod admitted sorted */
         "r_rev_w25_close_range", /* Re-aim (rev-w25-close-range): review pin mod admitted sorted */
@@ -12562,6 +12563,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_mmap_fault", /* Re-aim (w25-mmap-fault): this lane's pin mod admitted sorted */
         "r_w25_mount_api", /* Re-aim (w25-mount-api): this lane's pin mod admitted sorted */
         "r_w25_mount_fs", /* Re-aim (w25-mount-fs): this lane's pin mod admitted sorted */
+        "r_w25_mount_setattr", /* Re-aim (w25-mount-setattr): this lane's pin mod admitted sorted */
         "r_w25_mremap", /* Re-aim (w25-mremap): this lane's pin mod admitted sorted */
         "r_w25_netlink_route", /* Re-aim (w25-netlink-route): this lane's pin mod admitted sorted */
         "r_w25_openat2", /* Re-aim (w25-openat2): this lane's pin mod admitted sorted */
@@ -13582,6 +13584,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-bpf-corr |", /* Re-aim (corr-w25-bpf): corr ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-bpf-rev |", /* Re-aim (rev-w25-bpf): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-cachestat |", /* Re-aim (w25-cachestat): this lane's ledger row admitted sorted */
+        "| w25-cachestat-rev |", /* Re-aim (rev-w25-cachestat): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-cap-prctl |", /* Re-aim (w25-cap-prctl): this lane's ledger row admitted sorted */
         "| w25-cap-prctl-rev |", /* Re-aim (rev-w25-cap-prctl): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-cap-prctl |", /* Re-aim (corr-w25-cap-prctl): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -13695,6 +13698,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-mount-api |", /* Re-aim (corr-w25-mount-api): corr ledger row admitted sorted (pair-adjacent to the rev row) */
         "| w25-mount-fs |", /* Re-aim (w25-mount-fs): this lane's ledger row admitted sorted */
         "| w25-mount-fs-rev |", /* Re-aim (rev-w25-mount-fs): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-mount-setattr |", /* Re-aim (w25-mount-setattr): this lane's ledger row admitted sorted */
         "| w25-mremap |", /* Re-aim (w25-mremap): this lane's ledger row admitted sorted -- stale pair-adjacent copies of w25-madvise/w25-fadvise/w25-fadvise-rev deduplicated from this block by integrator at the rev-w25-fadvise union (F-W25FA-REV-3 class); sorted seats at the fadvise/madvise slots */
         "| w25-mremap-rev |", /* Re-aim (rev-w25-mremap): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-mremap |", /* Re-aim (corr-w25-mremap): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -28114,6 +28118,34 @@ pub mod r_w25_map_shadow_stack;
 // hatch.
 /* Re-aim (w25-fchmodat2): this lane's END decl */
 pub mod r_w25_fchmodat2;
+// LANE rev-w25-cachestat -- the hostile independent review
+// of the merged w25-cachestat lane (merge 2bec7de0e onto
+// wave1/integration; parents 460aa7232 + b03a45dc3; review
+// branched off the integration tip b88e66b1c). INDEPENDENT
+// re-derivation of every claim: merge identity; committed
+// carrier 120,450-line recount (37 singleton ok=1 marks,
+// cnt ledger cs=37 wr=10 rd=4 mm=3 ch=1, `w25cs done:`
+// strictly after `w25rs done:`); FEATURED ELF re-measure
+// both ways byte-exact (BASELINE 9391fc60.. == recorded,
+// GRAFTED 1ed43aca.. == recorded; 191 pages 162+18+11);
+// own host re-probe reproduces every required verdict
+// (and falsifies the memfd_secret -ENOSYS record -- the
+// door works on this box); census [AtomicU8;42] + 147B
+// blob + x2 arm sites + w25qc_dec_field reuse; kallsyms
+// exact-count; zero production-subtree bytes; pre-heal
+// E0062 dup-limit real and healed; armed span 3840..4096
+// live-parsed. VERDICT REVISE 0C/0M/3m/1nn: secretmem
+// host record falsified + fabricated `frk d=3` + `each
+// appears 2x` falsified + denial-record filename mislabel
+// on two surfaces. Review doc
+// docs/tracku/reviews/w25-cachestat.md; sidecar
+// kernel/logs/solo-integration/rev-w25-cachestat.cmd.txt;
+// evidence kernel/logs/rev-w25-cachestat/.
+// TRACK-U +1 END row | w25-cachestat-rev |.
+/* Re-aim (rev-w25-cachestat): this lane's END decl */
+pub mod r_rev_w25_cachestat;
+/* Re-aim (w25-mount-setattr): this lane's END decl */
+pub mod r_w25_mount_setattr;
 // LANE rev-w25-fchmodat2 -- the hostile independent review of
 // the w25-fchmodat2 merge `cefc5ce29` (parents `af1ce624a` +
 // `dada58693`, merge-base `460aa7232a`). VERDICT REVISE --

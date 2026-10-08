@@ -1,0 +1,11 @@
+== bare host (/tmp/dbg) ==
+procfs: rc=-1 errno=1 c=0
+retry rc=-1 c=0
+proc/self/stat: rc=0 c=0
+memfd_secret bare: 5 errno=14
+
+== under lane envelope (sudo -n unshare -Urn --fork --pid --mount-proc) ==
+procfs: rc=0 errno=0 c=0
+retry rc=0 c=0
+proc/self/stat: rc=0 c=0
+memfd_secret bare: 5 errno=14

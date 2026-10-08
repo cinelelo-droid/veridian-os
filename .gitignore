@@ -2260,6 +2260,26 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/w25-fchmodat2/.
 !kernel/logs/w25-fchmodat2/**/*.log
 !kernel/logs/w25-fchmodat2/**/*.txt
+
+# rev-w25-cachestat lane evidence dir (host re-probe + census
+# recount + elf-remeasure + findings): .log/.txt files kept
+# under kernel/logs/rev-w25-cachestat/.
+!kernel/logs/rev-w25-cachestat/**/*.log
+!kernel/logs/rev-w25-cachestat/**/*.txt
+
+# w25-mount-setattr lane gate logs (paired suite tails +
+# host dry-run + carrier) + evidence -- keep files under
+# kernel/logs/w25-mount-setattr/.
+!kernel/logs/w25-mount-setattr/**/*.log
+!kernel/logs/w25-mount-setattr/**/*.txt
+!kernel/logs/w25-mount-setattr/**/*.strace
+!kernel/logs/w25-mount-setattr/**/*.out
+# w25-mount-setattr sidecar rides
+# kernel/logs/solo-integration/ unignored; explicit negation
+# per the lane brief's "+2 negations ... + your
+# solo-integration sidecar".
+!kernel/logs/solo-integration/w25-mount-setattr.cmd.txt
+
 # rev-w25-fchmodat2 review evidence dir (host re-probe src +
 # log + 4-way elf remeasure + marker/heal/scope audits)
 # under kernel/logs/rev-w25-fchmodat2/.

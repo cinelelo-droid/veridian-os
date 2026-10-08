@@ -1,0 +1,15 @@
+8375:test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 13393 filtered out; finished in 0.88s
+8/8 green at merged tip (run tail):
+     Running unittests src/lib.rs (w25cs-rev-target/debug/deps/r01a_host_invariants-09fdc6468752832a)
+
+running 8 tests
+test r_w25_cachestat::tests::ascii_and_admit ... ok
+test r_w25_cachestat::tests::host_probe_verdicts ... ok
+test r_w25_cachestat::tests::stage_span_held ... ok
+test r_w25_cachestat::tests::guest_init_wired ... ok
+test r_w25_cachestat::tests::bookkeeping_landed ... ok
+test r_w25_cachestat::tests::machinery_intact_at_tip ... ok
+test r_w25_cachestat::tests::census_honest ... ok
+test r_w25_cachestat::tests::carrier_log_cachestat_proof ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 13393 filtered out; finished in 0.88s

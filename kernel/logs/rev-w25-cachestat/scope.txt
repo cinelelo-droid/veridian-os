@@ -1,0 +1,21 @@
+ .gitignore                                         |      6 +
+ TRACK-U-NATIVE-USERLAND.md                         |      1 +
+ docs/tracku/W25_CACHESTAT.md                       |    177 +
+ init/src/loader.rs                                 |      2 +-
+ kernel/logs/solo-integration/w25-cachestat.cmd.txt |    113 +
+ .../logs/w25-cachestat/carrier-denied-at-tip.log   |    226 +
+ .../carrier-release.host-smp1-m768.cmd.txt         |     18 +
+ .../carrier-release.host-smp1-m768.log             | 120450 ++++++++++++++++++
+ kernel/logs/w25-cachestat/dry-run.out              |     41 +
+ kernel/logs/w25-cachestat/dry-run.strace           |    431 +
+ kernel/logs/w25-cachestat/host-probe.log           |    245 +
+ kernel/tests/r01a-host/src/lib.rs                  |      5 +
+ kernel/tests/r01a-host/src/r_w25_cachestat.rs      |    581 +
+ tools/linux-guest/pack-w25-cachestat-initramfs.sh  |     98 +
+ tools/linux-guest/src/w25-cachestat-init.c         |    884 +
+ tools/linux-guest/src/w25-cachestat-uart.h         |    283 +
+ vmm_smoke/src/linux_leg.rs                         |     65 +-
+ 17 files changed, 123624 insertions(+), 2 deletions(-)
+
+-- kernel/src shared libveridian pm subdirs vs merge^1 --
+(empty = zero production-subtree bytes)

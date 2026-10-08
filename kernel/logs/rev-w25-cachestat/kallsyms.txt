@@ -1,0 +1,14 @@
+rev-w25-cachestat -- committed guest bzImage kallsyms re-derived
+================================================================
+kernel/payloads/linux/bzImage: gzip member at offset 16057,
+zlib.decompressobj(16+MAX_WBITS) -> vmlinux 33,856,000 bytes,
+Alpine 6.6.14-0-virt.
+
+exact-symbol counts (NUL/name-bounded):
+  __x64_sys_cachestat   x1
+  sys_cachestat         x1   (x3 as raw substring incl.
+                              __x64_/__se_ prefixed hits)
+  sys_enter_cachestat   x1
+  sys_exit_cachestat    x1
+  filemap_cachestat     x1
+== lane-recorded counts (host-probe.log:103-107) exact-match.

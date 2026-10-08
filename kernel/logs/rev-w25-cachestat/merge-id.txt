@@ -1,0 +1,10 @@
+rev-w25-cachestat -- merge identity re-derived (git, not trusted)
+================================================================
+merge under review: 2bec7de0e17f363be9d9e67531d7e6edbbe0acb5
+  "Merge remote-tracking branch 'origin/feat/w25-cachestat' into
+   wave1/integration"
+parents:            460aa7232a4dfbb1a5704bd5ae0e082d19545864 (first)
+                    b03a45dc3b316c80338cc4487bd7f90f8d06e436 (lane tip)
+merge-base:         6d879ecec0466a2192283c6fc588aa2bcf928f06
+work branch:        rev/w25-cachestat off b88e66b1c (integration
+                    tip carrying corr-w25-restart-syscall's heal)

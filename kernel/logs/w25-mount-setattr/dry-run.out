@@ -1,0 +1,43 @@
+veridian-ldd guest: w25sq printk-mute rc=1
+veridian-ldd guest: w25sq echo-off rc=0
+veridian-ldd guest: w25sq mounts=5
+veridian-ldd guest: w25sb ini pid=1 ppid=0 ok=1
+veridian-ldd guest: w25sb uns us=0 pv=0 ok=1
+veridian-ldd guest: w25sb dir t=0 s=0 l=0 f=3 ok=1
+veridian-ldd guest: w25sb dck rc=-9 eno=0 ok=1
+veridian-ldd guest: w25sb mnt fso=3 cfg=0 cre=0 fsm=4 ok=1
+veridian-ldd guest: w25sb att mov=0 ok=1
+veridian-ldd guest: w25sb rw op=3 wr=14 fs=0 typ=16914836 blk=1024 ok=1
+veridian-ldd guest: w25sb sro rc=0 fl=4129 wr=-30 ok=1
+veridian-ldd guest: w25sb cro rc=0 fl=4128 wr=3 ok=1
+veridian-ldd guest: w25sb sfl rc=0 fl=6190 ok=1
+veridian-ldd guest: w25sb cfl rc=0 fl=4128 ok=1
+veridian-ldd guest: w25sb sxo rc=0 fl=4130 ok=1
+veridian-ldd guest: w25sb atm a1=0 f1=1056 a2=0 f2=32 a3=0 f3=4128 ok=1
+veridian-ldd guest: w25sb atx p1=-22 p2=-22 p3=-22 ok=1
+veridian-ldd guest: w25sb suk s=-22 c=-22 ok=1
+veridian-ldd guest: w25sb idc rc=-22 ok=1
+veridian-ldd guest: w25sb prp p1=0 p2=0 p3=0 p4=0 ok=1
+veridian-ldd guest: w25sb prx b=-22 r=-22 t=-22 ok=1
+veridian-ldd guest: w25sb pxc rc=0 fl=4130 cl=0 ok=1
+veridian-ldd guest: w25sb flg uk=-22 na=0 nf=0 cm=0 ok=1
+veridian-ldd guest: w25sb lnk f=0 n=-22 ok=1
+veridian-ldd guest: w25sb siz s0=-22 s8=-22 s31=-22 s32=0 zt=0 nt=-7 pg=-7 bp=-14 ok=1
+veridian-ldd guest: w25sb pth bd=-9 ne=-2 em=-2 nl=-14 nm=-22 fi=-22 ok=1
+veridian-ldd guest: w25sb dfd np=0 rc=0 ok=1
+veridian-ldd guest: w25sb otr fd=3 ok=1
+veridian-ldd guest: w25sb det s1=0 c1=0 pr=0 ok=1
+veridian-ldd guest: w25sb urn fk=2 us=y uf=4 ok=1
+veridian-ldd guest: w25sb idm rc=0 ok=1
+veridian-ldd guest: w25sb id2 rc=-1 ok=1
+veridian-ldd guest: w25sb idx at=-22 hi=-22 bf=-9 nu=-22 iu=-1 ok=1
+veridian-ldd guest: w25sb sny rc=0 fl=12322 ok=1
+veridian-ldd guest: w25sb sub mk=0 fso=3 fsm=4 mov=0 ok=1
+veridian-ldd guest: w25sb rec rc=0 tf=12322 sf=4130 ok=1
+veridian-ldd guest: w25sb nrc rc=0 tf=12330 sf=4130 ok=1
+veridian-ldd guest: w25sb upr fk=3 ec=1 ok=1
+veridian-ldd guest: w25sb um2 u1=0 u2=0 neg=-2 ok=1
+veridian-ldd guest: w25sb cnt sa=63 st=33 rf=30 mt=16 ch=2 ok=1
+veridian-ldd guest: w25sb all ini uns dir dck mnt att rw sro cro sfl cfl sxo atm atx suk idc prp prx pxc flg ok=1
+veridian-ldd guest: w25sb all+ lnk siz pth dfd otr det urn idm id2 idx sny sub rec nrc upr um2 cnt all ok=1
+Killed

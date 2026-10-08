@@ -1,0 +1,33 @@
+rev-w25-cachestat -- FEATURED ELF re-measure (verbatim recipe,
+independent CARGO_TARGET_DIRs, nightly-2026-09-02)
+================================================================
+recipe: RUSTFLAGS link-args (agent.ld + --entry=_start -z
+max-page-size=4096 relocation-model=static code-model=small
+--static --no-dynamic-linker); cargo +nightly-2026-09-02 build
+-p vmm_smoke --target x86_64-unknown-none --release --features
+w22-virtio-console; readelf per-segment page-span (the loader's
+own elf_load_pages counting); demand = elf_pages +
+domain_stack_pages(18) + 1 DDENV.
+
+BASELINE merge^1 460aa7232 (zero graft):
+  PT_LOAD = 3 segs, page-span 162+18+11 = 191 elf_pages
+  memsz: LOAD1 0xa2000  LOAD2 0x11020  LOAD3 0xafb0
+  demand = 191 + 19 = 210 (measured formula)
+  sha256 9391fc604c3e774a433ad9fbb59d52c6193324355ec33a47d969b7dbf4361fb5
+  == lane-recorded BASELINE byte-exact (host-probe.log:153)
+
+GRAFTED merged tip b88e66b1c (carries the census graft):
+  PT_LOAD = 3 segs, page-span 162+18+11 = 191 elf_pages
+  memsz: LOAD1 0xa2000  LOAD2 0x110c0  LOAD3 0xafe0
+  demand = 191 + 19 = 210
+  sha256 1ed43acae26629301e65b779af61e5b978400a71ae330fdd768465a0a1c0598f
+  == lane-recorded GRAFTED byte-exact (host-probe.log:184)
+
+Per-segment growth re-derived byte-exact: LOAD2 0x11020 ->
+0x110c0 (+160B, stays inside the 18th page), LOAD3 0xafb0 ->
+0xafe0 (+48B = 42 u8 ctrs + alignment, inside the 11th page).
+PT_LOAD page delta = 0 -- the graft is fence-clean at the
+b1b2f4102 repartitioned band 3840..4096 (256 slots, +46
+headroom over demand 210). Armed span re-parsed live from
+init/src/loader.rs (base 3840 limit 4096); domain_stack_pages
+== 18 for vmm_smoke.elf.
