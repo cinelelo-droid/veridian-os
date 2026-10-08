@@ -396,10 +396,13 @@ mod tests {
             assert!(usercopy.contains(needle), "usercopy lost {needle}");
         }
         let syscall = read_anchor(SYSCALL_RS);
+        // Re-aim (fix-w25-ucv-aliasing): F-PU-3 re-typed the triple as
+        // UsercopyRecoveryCell (repr(transparent) over AtomicU64) -- the
+        // GS offsets are byte-identical (offset_of!-asserted in-source).
         for field in [
-            "pub usercopy_recover_rip: u64, // offset 16",
-            "pub usercopy_start_rip: u64,   // offset 96",
-            "pub usercopy_end_rip: u64,     // offset 104",
+            "pub usercopy_recover_rip: UsercopyRecoveryCell, // offset 16",
+            "pub usercopy_start_rip: UsercopyRecoveryCell,   // offset 96",
+            "pub usercopy_end_rip: UsercopyRecoveryCell,     // offset 104",
         ] {
             assert!(syscall.contains(field), "CpuLocal lost `{field}`");
         }

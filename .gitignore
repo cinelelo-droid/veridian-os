@@ -2593,3 +2593,15 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/w25-heal-derived/**/*.log
 !kernel/logs/w25-heal-derived/**/*.txt
 !kernel/logs/solo-integration/w25-heal-derived.cmd.txt
+# fix-w25-ucv-aliasing kernel-fix lane evidence dir (paired-suite
+# base/head tails + comm diffs + cargo-check + abi-freeze
+# receipts) under kernel/logs/fix-w25-ucv-aliasing/.
+!kernel/logs/fix-w25-ucv-aliasing/**/*.{log,txt}
+# (unbraced twins: this git's wildmatch does not expand
+# {log,txt}, so the brace negation alone leaves *.log
+# ignored -- these two lines are what un-ignore)
+!kernel/logs/fix-w25-ucv-aliasing/**/*.log
+!kernel/logs/fix-w25-ucv-aliasing/**/*.txt
+# fix-w25-ucv-aliasing sidecar rides kernel/logs/
+# solo-integration/ (not the lane's own dir):
+!kernel/logs/solo-integration/fix-w25-ucv-aliasing.cmd.txt

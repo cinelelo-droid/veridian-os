@@ -11927,6 +11927,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_fix_w25_irq_kick_wedge", /* Re-aim (irq-kick-wedge-fix): sorted module admit */
         "r_fix_vmm_destroy", /* Re-aim (w25-vmm-destroy): sorted module admit */
         "r_fix_vfs_mock", /* Re-aim (w25-vfs-mock): sorted module admit */
+        "r_fix_w25_ucv_aliasing", /* Re-aim (w25-ucv-aliasing): sorted module admit */
         "r_fp1",
         "r_fp1_corr",
         "r_fp_rev1",
@@ -13908,6 +13909,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-timerfd |",        /* Re-aim (w25-timerfd): this lane's ledger row admitted sorted */
         "| corr-w25-timerfd |", /* Re-aim (corr-w25-timerfd): corr ledger row admitted (pair-adjacent to the impl row; the findings-only review carries no rev row) */
         "| w25-tmr6-fixes |", /* Re-aim (w25-tmr6-fixes): this lane's ledger row admitted sorted */
+        "| w25-ucv-aliasing |", /* Re-aim (fix-w25-ucv-aliasing): this lane's ledger row admitted sorted */
         "| w25-udp-datagram |", /* Re-aim (w25-udp-datagram): this lane's ledger row admitted sorted */
         "| w25-udp-datagram-rev |", /* Re-aim (rev-w25-udp-datagram): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-unix-socket |", /* Re-aim (w25-unix-socket): this lane's ledger row admitted sorted */
@@ -28979,3 +28981,13 @@ pub mod r_w25_heal_mechanical;
 // successor_admits hatch.
 /* Re-aim (w25-heal-derived): this lane's END decl */
 pub mod r_w25_heal_derived;
+
+// w25-ucv-aliasing: kernel-fix lane closing F-PU-2 + F-PU-3 +
+// F-PU-4 (the usercopy/fault-recovery/page-table unsafe-invariant
+// violations). Doc docs/tracku/FIX_W25_UCV_ALIASING.md; sidecar
+// kernel/logs/solo-integration/fix-w25-ucv-aliasing.cmd.txt;
+// evidence kernel/logs/fix-w25-ucv-aliasing/; TRACK-U +1 END row
+// | w25-ucv-aliasing |. Decl at END -- every prior END-reaching
+// reader carries the successor_admits hatch.
+/* Re-aim (fix-w25-ucv-aliasing): this lane's END decl */
+pub mod r_fix_w25_ucv_aliasing;
