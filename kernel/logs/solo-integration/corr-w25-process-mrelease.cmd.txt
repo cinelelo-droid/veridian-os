@@ -118,17 +118,58 @@ GATES
            CARGO_TARGET_DIR=<isolated> cargo test \
            --manifest-path <wt>/kernel/tests/r01a-host/
            Cargo.toml --lib process_mrelease
-           -> scoped module PENDING (pre-freeze run).
+           -> scoped module: impl + rev 12 + corr 8 all
+           green at head (tail below).
   paired:  base detached 6479fc38a vs head, sequential
            legs (never concurrent), FAILED comm +
-           classification -- PENDING.
-  abi:     bash tools/check-abi-freeze.sh -- PENDING.
+           classification (PAIRED ATTRIBUTION above +
+           tails below).
+  abi:     bash tools/check-abi-freeze.sh -- PASS (tail
+           below).
   fmt:     rustfmt --edition 2021 on this lane's own pin
            file only (whole-workspace cargo fmt is out of
            lane scope).
   ascii:   US-ASCII verified on every lane-authored file
-           and every authored diff line.
+           and every authored diff line (the loader
+           mega-line's pre-existing foreign em-dash is
+           byte-identical across the heal).
 
 GATE TAILS (verbatim)
 ---------------------
-  PENDING -- filled by the recorded post-freeze run.
+paired suite (kernel/logs/corr-w25-process-mrelease/):
+  base: test result: FAILED. 12325 passed; 1018 failed;
+        19 ignored; 0 measured; finished in 332.11s
+  head: test result: FAILED. 12305 passed; 1046 failed;
+        19 ignored; 0 measured; finished in 229.46s
+  comm -23 (base-only, flipped green at head -- the four
+        defect closures):
+        r_rev_w25_process_mrelease::tests::defect_F_w25mre_rev1_prm_strace_claim
+        r_rev_w25_process_mrelease::tests::defect_F_w25mre_rev2_mirror_variant_undisclosed
+        r_rev_w25_process_mrelease::tests::defect_F_w25mre_rev3_clause_literal_names
+        r_rev_w25_process_mrelease::tests::defect_F_w25mre_rev4_attempt1_sha_dangling
+        (also r_w25_exit4713_wedge::tests::scope_zero_production_bytes
+        -- a foreign base-red that settled green at head;
+        ambient drift, not lane-owned.)
+  comm -13 (head-only, 33): foreign frozen-scope reds --
+        other lanes' corr_scope_*/scope_zero_production/
+        record-surfaces scans tripping on this lane's new
+        lib.rs admits / END decl / ledger row / pin file /
+        sanctioned loader.rs graft (integrator-owned re-aim
+        class); r_corr_w25_quotactl::corr_rev1_stage_span_healed_at_tip
+        same class. Full list in
+        kernel/logs/corr-w25-process-mrelease/headonly-comm.txt.
+
+scoped module at head (post-LANE_HEAD):
+  --lib r_corr_w25_process_mrelease -> 8/8 green incl.
+  scope pins over the frozen window; --lib
+  r_rev_w25_process_mrelease -> 12/12 green incl. the
+  four defect_* flips.
+
+abi-freeze:
+  PASS (bound proof @ 3553a7e24ba7) (amendment-backed
+       drift): 8 drifted row(s) covered by 1 new marker(s)
+  PASS: no manifest-touching commits since latest gated
+       manifest commit 3553a7e24ba7 -- provenance walk
+       empty
+  PASS: frozen surface identical to committed manifest
+       (regen provenance verified)
