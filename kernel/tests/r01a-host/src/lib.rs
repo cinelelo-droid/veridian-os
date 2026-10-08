@@ -27904,7 +27904,7 @@ pub mod r_rev_w25_futex_waitv;
 // the falsified narrative/record surfaces only -- lane doc
 // fence/evidence/`all` prose, TRACK-U impl row, impl
 // sidecar + host-probe.log corrective notes, impl pin
-// `//!` header. Zero kernel/src/shared/libveridian/pm/
+// fence doc comments. Zero kernel/src/shared/libveridian/pm/
 // vmm_smoke/init/src/tools bytes; review pin byte-identical;
 // review doc append-only addendum. Pins
 // kernel/tests/r01a-host/src/r_corr_w25_futex_waitv.rs;

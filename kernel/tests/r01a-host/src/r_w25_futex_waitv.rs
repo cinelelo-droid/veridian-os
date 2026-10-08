@@ -354,10 +354,11 @@ mod tests {
         }
     }
 
-    /// The loader band HELD fence-exact: the clause records
-    /// the FEATURED union re-measure (189 PT_LOAD pages,
-    /// demand 208 -- PT_LOAD delta 0 vs the healed baseline)
-    /// under the armed 3888..4096 band.
+    /// The loader band holds at the fence: the clause records
+    /// the FEATURED union re-measure -- merged-tip 192 PT_LOAD
+    /// (162+18+12) = demand 211 over the band, integrator-dieted
+    /// to 189 PT_LOAD (161+17+11) = demand 208 -- under the
+    /// armed 3888..4096 band.
     #[test]
     fn stage_span_held() {
         let loader = read_anchor(LOADER_RS);

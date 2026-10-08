@@ -27,11 +27,12 @@ base + head; no re-diet by this lane.
 
 Residual records heal (this lane): the lane doc's fence
 paragraph, the TRACK-U `| w25-futex-waitv |` impl row's
-graft clause, and the impl pin's `//!` header fence
-sentence still repeated the lane-tip-measure-as-graft and
-stale baseline-sha prose. All three now record the
-merged-tip union truth and the healed sha. Comment-only on
-the pin header; zero test/assertion bytes.
+graft clause, and the impl pin's fence doc comments (the
+`//!` header sentence + the `///` lead on `stage_span_held`)
+still repeated the lane-tip-measure-as-graft and stale
+baseline-sha prose. All three now record the merged-tip
+union truth and the healed sha. Comment-only on the pin;
+zero test/assertion bytes.
 
 ## F-W25FV-REV-2 [M] -- host dry-run evidence provenance-impossible
 
