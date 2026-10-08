@@ -1,0 +1,29 @@
+rev-w25-mount-setattr findings -- VERDICT REVISE 0C/0M/2m/0nn
+
+F-W25SB-REV-1 (m): impl sidecar kernel/logs/solo-integration/
+w25-mount-setattr.cmd.txt :99-100 CARRIER PROOF narrates
+"guest iterates twice -> each appears 2x; per-boot census =1s".
+FALSIFIED: every `w25sb <stage>` mark is a singleton in the
+committed carrier log carrier-release.host-smp1-m768.log
+(38/38 counted marks appear exactly once -- grep recount in
+carrier-recount.txt); the carrier's own cmd.txt records
+`iteration=1 of 1`; the `w25sb done:` census dump fields are
+all =1. Same class as sibling F-W25CS-REV-3.
+FIXED: sidecar no longer claims a 2x/iterates-twice wire
+multiplicity.
+
+F-W25SB-REV-2 (m): recorded grafted sha256
+88178f6ee093803f897c5c471eb0a14bdbb140275e5e23e4f17d43cd5331358a
+is stale/fabricated on THREE surfaces -- impl sidecar :112,
+TRACK-U-NATIVE-USERLAND.md impl row, init/src/loader.rs
+clause ("re-measured on this tree"). Deterministic rebuilds:
+lane merge-base b88e66b1c -> 1ed43aca.. (== recorded
+baseline, proves recipe determinism); lane tip 4b529c9a8 ->
+41daf4ca36e21bcfb8e44f5c43c0f8ca9232b7dd62b1f134514c943efb44529e;
+merged tip 00cd0e573 -> 7e520db465205976deab322bcb9ee0d951
+d00915d190ea944ad8227daab2e83e; merge^1 63e8ef7ba ->
+8f7cfa44d605aaf7dbf13d5a0d94d462290bfbdb23d49d9719d5bbf646f8b2ac.
+The recorded sha reproduces on NO committed tree. The load-
+bearing claim (PT_LOAD delta +1 = 192 pages over LOAD3's 32B
+tail slack) DOES reproduce on both grafted candidates.
+FIXED: no impl surface records 88178f6e as the grafted sha.

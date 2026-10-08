@@ -1,0 +1,8 @@
+impl bookkeeping lands (all present in merged tree):
+pin file kernel/tests/r01a-host/src/r_w25_mount_setattr.rs (604 lines, 8 tests)
+doc docs/tracku/W25_MOUNT_SETATTR.md
+sidecar kernel/logs/solo-integration/w25-mount-setattr.cmd.txt
+evidence dir kernel/logs/w25-mount-setattr/ (10 files incl paired suite logs)
+TRACK-U-NATIVE-USERLAND.md row | w25-mount-setattr |
+lib.rs: MODS sorted :12565; ROWS sorted; END decl :28146
+.gitignore negations !kernel/logs/w25-mount-setattr/**/*.{log,txt,strace,out} :2273-2276 + sidecar :2281

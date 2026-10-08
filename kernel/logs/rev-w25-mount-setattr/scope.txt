@@ -1,0 +1,6 @@
+scope: git diff 63e8ef7ba..00cd0e573 --stat
+22 files, 192370 insertions(+), 1 deletion(-)
+production bytes (kernel/src shared libveridian pm): 0 -- VERIFIED
+firstness: git grep mount_setattr at merge^1 over tools/linux-guest/src + vmm_smoke/src -> ZERO hits
+diff3 residue grep over merged tree (vmm_smoke kernel/src tools): ZERO
+production-subtree bytes: ZERO -- kernel/src shared libveridian pm untouched
