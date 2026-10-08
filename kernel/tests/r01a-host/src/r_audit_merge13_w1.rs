@@ -230,7 +230,7 @@ mod tests {
         // stage_span + loader arithmetic at fused truth: demand 89 =
         // 80 PT_LOAD + 8 stack + DDENV over base 3888 -> limit 3977.
         let loader = read_anchor("init/src/loader.rs");
-        assert!(loader.contains("base: 3888,"), "stage_span base drifted");
+        assert!(loader.contains("base: 3840,"), "stage_span base drifted");
         assert!(
             loader.contains("limit: 3989," /* Re-aim (sweep-w16-census): stage limit -> 3989 */),
             "stage_span limit drifted"

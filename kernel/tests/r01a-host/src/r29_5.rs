@@ -191,7 +191,7 @@ mod tests {
             // 3888 binds only at idx-3 — the llm worker floors
             // 3536/3600 out-claim it when populated, otherwise it IS
             // idx-3's nearest claimant).
-            for stage_base in [282, 342, 465, 600, 704, 1340, 3888] {
+            for stage_base in [282, 342, 465, 600, 704, 1340, 3840] {
                 if stage_base >= base {
                     limit = limit.min(stage_base);
                 }
@@ -212,7 +212,7 @@ mod tests {
         // No llm_agent.elf in the initramfs → no bands committed —
         // idx-3's nearest claimant is the 41-ev-relocated vmm stage
         // base 3888 (was: the radix top 4096 → 596).
-        assert_eq!(budget(3, false, 0), 388, "idx3 → vmm stage base 3888");
+        assert_eq!(budget(3, false, 0), 340, "idx3 → vmm stage base 3840");
         // The declared agents' staged demands (release build, 29.7c:
         // registry 37, llm 46 incl. safetensors, vision 38, vfs 42)
         // fit everywhere except the refusal case the fix exists for.
@@ -403,7 +403,7 @@ mod tests {
             (600, 643, "vfs staging — real demand 38p+4s+DDENV = 600..642"),
             (643, 652, "assistant pair + service tail + declared anchor"),
             (704, 832, "assistant staging"),
-            (3888, 3989 /* Re-aim (sweep-w16-census): stage_span limit -> 3989 at sweep tip */ /* Re-aim (merge-w13-guest-oom union 2): 3972 -> 3970 -- fused-tip re-measure demand 82 */  /* Re-aim (w13-guest-oom /* Re-aim (merge-w13-guest-oom union): 3967 -> 3972 — union demand 84 (base 76 + 3 guest-oom + 5 self-ipi) */): 3954 -> 3967 — carrier demand 79 (prior: w9-native-halt-console +2) */, "vmm_smoke staging (41-ev relocation — demand 59 outgrew wedged 832..889; w4-bzimage-consumer +5 -> 64; w9 +2 -> 66)"),
+            (3840, 4096 /* Re-aim (sweep-w16-census): stage_span limit -> 3989 at sweep tip */ /* Re-aim (merge-w13-guest-oom union 2): 3972 -> 3970 -- fused-tip re-measure demand 82 */  /* Re-aim (w13-guest-oom /* Re-aim (merge-w13-guest-oom union): 3967 -> 3972 — union demand 84 (base 76 + 3 guest-oom + 5 self-ipi) */): 3954 -> 3967 — carrier demand 79 (prior: w9-native-halt-console +2) */, "vmm_smoke staging (41-ev relocation — demand 59 outgrew wedged 832..889; w4-bzimage-consumer +5 -> 64; w9 +2 -> 66)"),
             (890, 900, "console pair + service tail + aux + declared anchor (U.3)"),
             (910, 934, "console staging (U.3)"),
             (935, 944, "shell pair + service tail + declared anchor (U.4)"),

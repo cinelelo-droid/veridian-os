@@ -152,7 +152,7 @@ mod tests {
     #[test]
     fn stage_span_reaim_holds() {
         let loader = read_anchor(LOADER_RS);
-        for needle in ["base: 3888,", "limit: 4018,", "w24-hvc0-input"] {
+        for needle in ["base: 3840,", "limit: 4018,", "w24-hvc0-input"] {
             assert!(loader.contains(needle), "loader.rs lost {needle}");
         }
     }

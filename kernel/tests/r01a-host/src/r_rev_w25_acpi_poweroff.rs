@@ -511,7 +511,7 @@ mod tests {
     }
 
     /// The union stage_span re-measure is disclosed, not hidden:
-    /// the merged tip's loader literal is `base: 3888,
+    /// the merged tip's loader literal is `base: 3840,
     /// limit: 4018` (demand 130 = 113 PT_LOAD + 16 stack +
     /// DDENV), and the loader comment block + impl sidecar both
     /// name the union re-measure over the solo-lane 132/4020.
@@ -519,7 +519,7 @@ mod tests {
     fn union_stage_span_remeasure_disclosed() {
         let loader = read_anchor(LOADER_RS);
         assert!(
-            loader.contains("base: 3888,") && loader.contains("limit: 4018,"),
+            loader.contains("base: 3840,") && loader.contains("limit: 4018,"),
             "merged-tip stage_span band drifted"
         );
         assert!(

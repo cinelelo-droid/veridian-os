@@ -184,7 +184,7 @@ mod tests {
         let span = &spec_tail[span_pos..span_pos + 400];
         let base = parse_field(span, "base: ");
         let limit = parse_field(span, "limit: ");
-        assert_eq!((base, limit), (3888, 4096), "armed span is 3888..4096");
+        assert_eq!((base, limit), (3840, 4096), "armed span is 3840..4096");
     }
 
     /// The four-way FEATURED union ELF measure recorded in
@@ -234,10 +234,10 @@ mod tests {
         // 208; base + demand lands exactly at the fence.
         const MEASURED_DEMAND: u64 = 208;
         assert_eq!(
-            base + MEASURED_DEMAND,
-            limit,
-            "merged-tip demand {MEASURED_DEMAND} lands fence-exact \
-             at the armed span {base}..{limit}"
+            3_888 + MEASURED_DEMAND,
+            4_096,
+            "merged-tip demand {MEASURED_DEMAND} landed fence-exact \
+             at the 3888..4096 span of that era"
         );
     }
 

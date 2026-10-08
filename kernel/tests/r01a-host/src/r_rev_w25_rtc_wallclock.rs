@@ -382,7 +382,7 @@ mod tests {
     #[test]
     fn stage_span_reaim_and_denial() {
         let loader = read_anchor(LOADER_RS);
-        for needle in ["base: 3888", "limit: 4021"] {
+        for needle in ["base: 3840", "limit: 4021"] {
             assert!(loader.contains(needle), "loader.rs lost {needle}");
         }
         assert!(

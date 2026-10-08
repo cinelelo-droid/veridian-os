@@ -69,7 +69,7 @@
 //!   recorded carrier invocation passes
 //!   `--features w22-virtio-console`) is 142 PT_LOAD pages
 //!   (117+14+11) = demand 159, but the committed band
-//!   `base: 3888, limit: 4046` is 158 slots. The staging
+//!   `base: 3840, limit: 4046` is 158 slots. The staging
 //!   belt (`stage >= spec.stage_span.limit` -> `[loader]
 //!   staging overran declared span; denied`) refuses the
 //!   159th page: as committed, the merge tip denies
@@ -209,11 +209,11 @@ mod tests {
     }
 
     /// The live `limit: <N>` literal on the vmm_smoke
-    /// stage_span spec (the `base: 3888` spec's own row) --
+    /// stage_span spec (the `base: 3840` spec's own row) --
     /// extracted, never quoted, so the semantic obligation
     /// survives any later union re-aim.
     fn live_stage_span_limit(loader: &str) -> String {
-        let base = line_idx(loader, "base: 3888");
+        let base = line_idx(loader, "base: 3840");
         loader
             .lines()
             .skip(base)
@@ -225,7 +225,7 @@ mod tests {
                     .map(|n| n.trim().to_string())
             })
             .next()
-            .expect("no limit row after base: 3888")
+            .expect("no limit row after base: 3840")
     }
 
     // --- A. green re-derivation pins: every substantive
@@ -618,7 +618,7 @@ mod tests {
     #[test]
     fn stage_span_chain_honest() {
         let loader = read_anchor(LOADER_RS);
-        assert!(loader.contains("base: 3888"));
+        assert!(loader.contains("base: 3840"));
         assert!(loader.contains("Re-aim (w25-rlimit-rusage"));
         assert!(loader.contains("Re-aim (w25-memfd-seal"));
         // The live limit parses; the integrator heal re-aims
@@ -831,7 +831,7 @@ mod tests {
     //        Expected-red until the heal/corr surfaces land.
 
     /// F-W25RL-REV-1 (C, integrator-owned, healed at merge):
-    /// the committed band `base: 3888, limit: 4046` is 158
+    /// the committed band `base: 3840, limit: 4046` is 158
     /// slots but the merged FEATURED union ELF measures 142
     /// PT_LOAD pages (117+14+11 by the kernel's own
     /// elf_load_pages formula on the recorded

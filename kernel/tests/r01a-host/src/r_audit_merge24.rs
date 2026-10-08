@@ -569,7 +569,7 @@ mod tests {
         // limit; base stayed 3888.
         let loader = read_anchor("init/src/loader.rs");
         for n in [
-            "base: 3888",
+            "base: 3840",
             "limit: 4008",
             "demand 120 summed over merge-base",
         ] {

@@ -280,7 +280,7 @@ mod tests {
         );
         // The w24-virtio-rng loader stage_span re-aim survived.
         let loader = read_anchor("init/src/loader.rs");
-        for n in ["base: 3888,", "limit: 4010,", "Re-aim (w24-virtio-rng)"] {
+        for n in ["base: 3840,", "limit: 4010,", "Re-aim (w24-virtio-rng)"] {
             assert!(loader.contains(n), "union lost loader {n}");
         }
 

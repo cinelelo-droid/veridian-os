@@ -90,7 +90,7 @@
 //!   directory fd is NOT new -- the `w25fm w dsy` mark is the
 //!   directory-fd fsync's own rc, counted by census arms at
 //!   three sites since w25-file-mmap (see F-1);
-//! - stage_span: armed `base: 3888` / `limit: 4073` covers the
+//! - stage_span: armed `base: 3840` / `limit: 4073` covers the
 //!   true merged-tip demand 185 exactly (3888+185=4073); the
 //!   recorded merged-tip union ELF sha256 `6a19e8f4..` and the
 //!   lane-tip sha `970c9dc8..` BOTH reproduce byte-exact on
@@ -668,7 +668,7 @@ mod tests {
     fn stage_span_chain_verbatim() {
         let loader = read_anchor(LOADER);
         for needle in [
-            "base: 3888",
+            "base: 3840",
             // heal (integrator): armed literal superseded
             // 4073 -> 4074 at the w25-syncfs merged-tip
             // union re-measure; the review-era clause text
@@ -851,7 +851,7 @@ mod tests {
             "w25fsd all ini=",
             "w25fsd done: ini=",
             "w25fsd_fsync(",
-            "base: 3888",
+            "base: 3840",
             // heal (integrator): the impl pin's armed-literal
             // needle tracks the superseded armed cell -- it
             // was re-anchored 4073 -> 4074 by the integrator's
@@ -989,7 +989,7 @@ mod tests {
             "F-2 premise gone: lane clause missing"
         );
         assert!(
-            loader.contains("base: 3888"),
+            loader.contains("base: 3840"),
             "F-2 premise gone: band base moved"
         );
         // FIXED: the true antecedent (140 -> 141, one page) is

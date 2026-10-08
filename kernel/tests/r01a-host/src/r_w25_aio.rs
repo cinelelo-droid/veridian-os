@@ -676,7 +676,7 @@ mod tests {
         let loader = read_anchor(LOADER_RS);
         for needle in [
             "limit: 4091",
-            "base: 3888",
+            "base: 3840",
             "Re-aim (w25-aio",
             "186 PT_LOAD pages (158+17+11) = demand 203",
             "9d9fa470",

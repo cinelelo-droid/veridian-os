@@ -164,11 +164,11 @@ mod tests {
     }
 
     /// The live `limit: <N>` literal on the vmm_smoke
-    /// stage_span spec (the `base: 3888` spec's own row) --
+    /// stage_span spec (the `base: 3840` spec's own row) --
     /// extracted, never quoted, so the semantic obligation
     /// survives any later union re-aim.
     fn live_stage_span_limit(loader: &str) -> String {
-        let base = line_idx(loader, "base: 3888");
+        let base = line_idx(loader, "base: 3840");
         loader
             .lines()
             .skip(base)
@@ -180,7 +180,7 @@ mod tests {
                     .map(|n| n.trim().to_string())
             })
             .next()
-            .expect("no limit row after base: 3888")
+            .expect("no limit row after base: 3840")
     }
 
     // --- A. green re-derivation pins: every substantive
@@ -806,7 +806,7 @@ mod tests {
 
     /// The stage_span prov chain is intact and this
     /// lane's entry is its END: the mega-line carries
-    /// `base: 3888` + a live `limit:` and the oldest-first
+    /// `base: 3840` + a live `limit:` and the oldest-first
     /// `Re-aim (` comment chain whose LAST entry belongs
     /// to the w25-seccomp lineage (the impl's own
     /// re-measure, or a corr supersession of it after
@@ -817,7 +817,7 @@ mod tests {
     #[test]
     fn stage_span_prov_verbatim_at_end() {
         let loader = read_anchor(LOADER_RS);
-        assert!(loader.contains("base: 3888"));
+        assert!(loader.contains("base: 3840"));
         let limit = live_stage_span_limit(&loader);
         assert!(
             limit.parse::<u64>().unwrap_or(0) >= 4047,

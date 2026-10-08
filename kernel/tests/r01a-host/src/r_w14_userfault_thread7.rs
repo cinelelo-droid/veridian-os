@@ -245,7 +245,7 @@ mod tests {
         let loader = read_anchor(LOADER_RS);
         for needle in [
             "Re-aim (w14-userfault-thread7)",
-            "base: 3888,\n            limit: 3989,", /* Re-aim (sweep-w16-census): stage_span band -> 3989 */
+            "base: 3840,\n            limit: 3989,", /* Re-aim (sweep-w16-census): stage_span band -> 3989 */
         ] {
             assert!(loader.contains(needle), "loader.rs missing {needle}");
         }

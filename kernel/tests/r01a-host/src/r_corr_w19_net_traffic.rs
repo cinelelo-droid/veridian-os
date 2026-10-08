@@ -358,7 +358,7 @@ mod tests {
     // === F-W19NT-REV-6 (M): healed upstream -- verify, don't refix ===
 
     /// The corrected state the defect pin intends to assert is
-    /// re-derived with a working parse (the single `base: 3888`
+    /// re-derived with a working parse (the single `base: 3840`
     /// band, limit > 3998), PLUS the provenance that makes this
     /// a documentation closure rather than a fix: the re-aim
     /// commit 13b9cdf54 is an ancestor of HEAD and this lane's
@@ -367,7 +367,7 @@ mod tests {
     /// The defect pin itself stays red at every revision: its
     /// 4000-byte window from the FIRST `"vmm_smoke.elf"` (a
     /// runtime check ~11.5 KiB before the spec's band) never
-    /// reaches `base: 3888`, so it panics on `expect` rather
+    /// reaches `base: 3840`, so it panics on `expect` rather
     /// than asserting anything about the band. A flat-window
     /// pin whose needle drifted out of reach is
     /// integrator-owned (zero review-file edits is a hard
@@ -387,19 +387,19 @@ mod tests {
             .expect("vmm_smoke spec present");
         let window = &loader[vmm_at..vmm_at + 4000.min(loader.len() - vmm_at)];
         assert!(
-            !window.contains("base: 3888"),
+            !window.contains("base: 3840"),
             "defect-pin window now reaches the band -- \
              re-derive instead of classifying machinery-broken"
         );
         // The actual band, parsed directly: exactly one
-        // `base: 3888` in the file, so the parse is
+        // `base: 3840` in the file, so the parse is
         // unambiguous.
         assert_eq!(
-            loader.matches("base: 3888").count(),
+            loader.matches("base: 3840").count(),
             1,
             "vmm_smoke band base drifted or duplicated"
         );
-        let base_at = loader.find("base: 3888").expect("vmm_smoke band base");
+        let base_at = loader.find("base: 3840").expect("vmm_smoke band base");
         let band = &loader[base_at..base_at + 300.min(loader.len() - base_at)];
         let limit_at = band.find("limit:").expect("limit field");
         let digits: String = band[limit_at + 6..]

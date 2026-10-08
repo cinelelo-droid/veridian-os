@@ -142,7 +142,7 @@ mod tests {
     /// prov clause `/* Re-aim (w25-landlock, FEATURED
     /// re-measure): the eleven w25ll census arms ...` sitting
     /// after the `(integrator, w25-clone3 union)` clause's
-    /// `*/`, the armed band literals (`base: 3888`,
+    /// `*/`, the armed band literals (`base: 3840`,
     /// `limit: 4054`) stand, and the impl pin's own
     /// `stage_span_reaimed` needle is present again. The
     /// heal is integrator-owned: this lane's committed delta
@@ -151,7 +151,7 @@ mod tests {
     #[test]
     fn corr_rev1_prov_clause_healed() {
         let loader = read_anchor(LOADER_RS);
-        assert!(loader.contains("base: 3888"));
+        assert!(loader.contains("base: 3840"));
         assert!(loader.contains("limit: 4055"));
         assert!(loader.contains("(integrator, w25-clone3 union)"));
         // The healed clause opener -- the 12 bytes the merge

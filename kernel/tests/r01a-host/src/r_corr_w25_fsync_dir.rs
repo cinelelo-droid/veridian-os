@@ -165,7 +165,7 @@ mod tests {
     /// 3888` field line precedes the `limit:` field line
     /// (the armed-cell mega-line) in the SlotSpan literal.
     fn live_stage_span_limit(loader: &str) -> u64 {
-        let base = line_idx(loader, "base: 3888");
+        let base = line_idx(loader, "base: 3840");
         loader
             .lines()
             .skip(base)
@@ -291,7 +291,7 @@ mod tests {
     /// pages, demand 184) proving the unioned-upon tip
     /// already measured first LOAD 140; the armed literal
     /// `limit: 4074` stands and covers both demand 185 and
-    /// the post-syncfs demand 186; `base: 3888`, `Re-aim
+    /// the post-syncfs demand 186; `base: 3840`, `Re-aim
     /// (w25-fsync-dir union`, the 168-page merged-tip
     /// measure, and both ELF shas stand verbatim.
     #[test]
@@ -362,7 +362,7 @@ mod tests {
         // The premises stand verbatim.
         for needle in [
             "Re-aim (w25-fsync-dir union",
-            "base: 3888",
+            "base: 3840",
             "168 PT_LOAD pages (141+16+11)",
             "970c9dc833cc91686c5509326c4afd984c804710c065b8be4d84f925101a5f8b",
         ] {

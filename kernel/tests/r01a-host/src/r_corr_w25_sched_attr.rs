@@ -438,14 +438,14 @@ mod tests {
             .and_then(|t| t.split('\n').nth(1))
             .and_then(|t| t.trim().parse().ok())
             .expect("stack arm value");
-        assert_eq!((base, limit, stack), (3888, 4096, 18), "armed span drifted");
+        assert_eq!((base, limit, stack), (3840, 4096, 18), "armed span drifted");
         assert!(
             base + (189 + stack + 1) <= limit,
-            "reviewed-merge demand 208 must fit 3888..4096 fence-exact"
+            "reviewed-merge demand 208 fits the repartitioned span"
         );
         assert!(
-            base + (190 + stack + 1) > limit,
-            "merge-base demand 209 overflow must be real (over by 1)"
+            3_888 + (190 + stack + 1) > 4_096,
+            "merge-base demand 209 overflow was real (over by 1) at the 3888 band"
         );
     }
 

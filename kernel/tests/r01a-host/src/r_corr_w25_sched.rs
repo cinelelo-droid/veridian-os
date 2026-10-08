@@ -103,14 +103,14 @@ mod tests {
     }
 
     /// The live `limit: <N>` literal on the vmm_smoke
-    /// stage_span spec (the `base: 3888` spec's own row) --
+    /// stage_span spec (the `base: 3840` spec's own row) --
     /// extracted, never quoted, so the semantic obligation
     /// survives any later union re-aim.
     fn live_stage_span_limit(loader: &str) -> u64 {
         let base = loader
             .lines()
-            .position(|l| l.contains("base: 3888"))
-            .expect("base: 3888 spec row");
+            .position(|l| l.contains("base: 3840"))
+            .expect("base: 3840 spec row");
         loader
             .lines()
             .skip(base)
@@ -122,7 +122,7 @@ mod tests {
                     .and_then(|n| n.trim().parse::<u64>().ok())
             })
             .next()
-            .expect("no limit row after base: 3888")
+            .expect("no limit row after base: 3840")
     }
 
     // === F-W25SD-REV-1: the band covers the real union
@@ -130,7 +130,7 @@ mod tests {
 
     /// Re-derived: the live stage_span band admits the merged
     /// FEATURED union ELF's demand -- `limit: >= 4051` gives
-    /// >= 163 slots from `base: 3888`, and the loader's own
+    /// >= 163 slots from `base: 3840`, and the loader's own
     /// provenance chain records the real union numbers (146
     /// PT_LOAD pages 120+15+11 + 16 stack + DDENV = demand
     /// 163). The belt arithmetic is recomputed live: a

@@ -26588,7 +26588,7 @@ pub mod r_rev_w25_syncfs;
 // -- the unioned-upon tip 487b25b25 already measured
 // first LOAD 140; the clause is amended in place to
 // "one page (first LOAD 140 -> 141)" under the armed
-// `limit: 4074` (covers demand 186; `base: 3888` +
+// `limit: 4074` (covers demand 186; `base: 3840` +
 // `Re-aim (w25-fsync-dir union` premises stand). F-3
 // (nn) the TRACK-U row's "7 tests" miscount corrected
 // to 8 == the committed impl pin census.

@@ -281,7 +281,7 @@ mod tests {
             );
         }
         // Live literals honest at tip: `limit: 4048` exactly
-        // once, `base: 3888,` once, limit - base = demand,
+        // once, `base: 3840,` once, limit - base = demand,
         // and `demand 160` appears exactly four times (the
         // ipv6 + sched re-derived entries + the sched denial
         // quote + the w25-unshare HELD entry on the same
@@ -293,7 +293,7 @@ mod tests {
              post-union FEATURED re-measures moved the live limit 4047 -> 4048"
         );
         assert_eq!(
-            loader.matches("base: 3888,").count(),
+            loader.matches("base: 3840,").count(),
             1,
             "stage_span band base singleton drifted"
         );

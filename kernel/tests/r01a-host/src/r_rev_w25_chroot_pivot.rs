@@ -146,11 +146,11 @@ mod tests {
     }
 
     /// The live `limit: N` out of the loader's stage_span
-    /// mega-line (anchored on the `base: 3888` row -- the
+    /// mega-line (anchored on the `base: 3840` row -- the
     /// `stage_span: SlotSpan` phrase also sits in the
     /// struct declaration).
     fn live_stage_span_limit(loader: &str) -> u64 {
-        let base = line_idx(loader, "base: 3888");
+        let base = line_idx(loader, "base: 3840");
         loader
             .lines()
             .skip(base)
@@ -162,7 +162,7 @@ mod tests {
                     .and_then(|n| n.trim().parse().ok())
             })
             .next()
-            .expect("no limit row after base: 3888")
+            .expect("no limit row after base: 3840")
     }
 
     // --- A. green re-derivation pins: every claim the

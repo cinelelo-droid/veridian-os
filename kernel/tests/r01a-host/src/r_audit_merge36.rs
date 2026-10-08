@@ -278,7 +278,7 @@ mod tests {
             );
         }
         // Live literals honest at tip: `limit: 4044` exactly
-        // once, `base: 3888,` once, limit - base = demand, and
+        // once, `base: 3840,` once, limit - base = demand, and
         // `demand 156` appears exactly twice (the w25-ptrace
         // re-measure entry + the w25-acct HELD entry on the
         // same limit line).
@@ -288,7 +288,7 @@ mod tests {
             "stage_span live limit singleton drifted"
         );
         assert_eq!(
-            loader.matches("base: 3888,").count(),
+            loader.matches("base: 3840,").count(),
             1,
             "stage_span band base singleton drifted"
         );

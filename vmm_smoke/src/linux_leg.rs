@@ -2992,7 +2992,10 @@ fn w9_halt_census(gmap: &GpaMap, vcpu_cptr: u64) {
     // w25-quotactl's carrier wedge (thread-7 pop_avail USERFAULT
     // ~17-page need) raised it to 20, then the ext-cfgspace union
     // demand growth (PT_LOAD 185 -> 189) forced the re-aim to 18:
-    // 189 + 18 + DDENV = 208 exactly fills the 3888..4096 window;
+    // 189 + 18 + DDENV = 208 exactly filled the 3888..4096 window
+    // of that era; the radix-12 repartition (F-W25RS-REV-1) re-based
+    // the band to 3840..4096 = 256 declared slots, and the union
+    // demand sits at 210 with 46 slots of headroom left.
     // the budget literal tracks it).
     // Re-aim (merge-w22-blk-persist
     // union): theirs noted the assert's literal tracked the stale

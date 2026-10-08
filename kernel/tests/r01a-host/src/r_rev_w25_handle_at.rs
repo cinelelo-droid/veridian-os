@@ -445,7 +445,7 @@ mod tests {
             assert!(ev.contains(needle), "elf-remeasure missing {needle}");
         }
         let loader = read_anchor(LOADER_RS);
-        for needle in ["limit: 4088", "base: 3888", "Re-aim (w25-handle-at"] {
+        for needle in ["limit: 4088", "base: 3840", "Re-aim (w25-handle-at"] {
             assert!(loader.contains(needle), "loader.rs missing {needle}");
         }
         // 4087 = 3888 + 199: armed covers the tip demand.

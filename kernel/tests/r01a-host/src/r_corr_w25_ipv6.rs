@@ -134,10 +134,10 @@ mod tests {
             .collect()
     }
 
-    /// The live `limit: <N>` literal on the `base: 3888`
+    /// The live `limit: <N>` literal on the `base: 3840`
     /// spec's own row -- extracted, never quoted.
     fn live_stage_span_limit(loader: &str) -> i64 {
-        let base = line_idx(loader, "base: 3888");
+        let base = line_idx(loader, "base: 3840");
         loader
             .lines()
             .skip(base)
@@ -149,7 +149,7 @@ mod tests {
                     .and_then(|n| n.trim().parse().ok())
             })
             .next()
-            .expect("no limit row after base: 3888")
+            .expect("no limit row after base: 3840")
     }
 
     // === F-W25V6-REV-1 (M): the declared span covers the
@@ -165,12 +165,12 @@ mod tests {
     /// recording the re-measure (146 PT_LOAD = 120+15+11
     /// + 16 stack + DDENV = demand 163, band 3888..4051
     /// inside fence headroom 4051..4096). The re-anchor
-    /// stands: `base: 3888` and the lane's own `Re-aim
+    /// stands: `base: 3840` and the lane's own `Re-aim
     /// (w25-ipv6` entry are still in the chain.
     #[test]
     fn corr_rev1_band_covers_union_demand() {
         let loader = read_anchor(LOADER_RS);
-        assert!(loader.contains("base: 3888"));
+        assert!(loader.contains("base: 3840"));
         assert!(loader.contains("Re-aim (w25-ipv6"));
         let limit = live_stage_span_limit(&loader);
         assert!(

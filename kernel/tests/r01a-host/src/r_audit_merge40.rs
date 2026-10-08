@@ -277,7 +277,7 @@ mod tests {
         // entry with the armed band (the getrandom union's
         // re-measured state).
         assert_eq!(loader.matches("limit: 4055").count(), 1);
-        assert_eq!(loader.matches("base: 3888,").count(), 1);
+        assert_eq!(loader.matches("base: 3840,").count(), 1);
         assert_eq!(loader.matches("demand 167").count(), 1);
         assert_eq!(loader.matches("150 PT_LOAD").count(), 1);
         assert_eq!(loader.matches("124+15+11").count(), 1);

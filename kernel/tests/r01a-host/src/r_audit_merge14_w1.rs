@@ -259,7 +259,7 @@ mod tests {
         // band {base 3888, limit 3989} contains union ELF demand 101
         // (halt-wake 101 > init-runs 90), inside fence 3989..4096.
         let loader = read_anchor("init/src/loader.rs");
-        assert!(loader.contains("base: 3888,"), "stage_span base drifted");
+        assert!(loader.contains("base: 3840,"), "stage_span base drifted");
         assert!(loader.contains("limit: 3989,"), "stage_span limit drifted");
 
         // The loader census arm is live-honest at tip (4_949 == wc -l).

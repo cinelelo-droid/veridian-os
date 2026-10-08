@@ -295,7 +295,7 @@ mod tests {
             "impl + review rows admitted"
         );
         let loader = read_anchor("init/src/loader.rs");
-        assert!(loader.contains("base: 3888"), "stage_span base");
+        assert!(loader.contains("base: 3840"), "stage_span base");
         assert!(loader.contains("limit: 3989"), "stage_span limit");
     }
 

@@ -352,7 +352,7 @@ mod tests {
             4_949 /* Re-aim (sweep-w16-census): loader recount -> 4_949 */
         );
         assert!(
-            loader.contains("base: 3888,")
+            loader.contains("base: 3840,")
                 && loader
                     .contains("limit: 3989," /* Re-aim (sweep-w16-census): stage limit -> 3989 */)
         );

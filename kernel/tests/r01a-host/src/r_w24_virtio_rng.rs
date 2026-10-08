@@ -243,7 +243,7 @@ mod tests {
     fn stage_span_reaimed_for_featured_demand() {
         let loader = read_anchor(LOADER_RS);
         for needle in [
-            "base: 3888,",
+            "base: 3840,",
             "limit: 4010,",
             "Re-aim (w24-virtio-rng): the w22-virtio-console-featured",
         ] {

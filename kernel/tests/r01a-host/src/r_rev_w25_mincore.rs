@@ -438,7 +438,7 @@ mod tests {
         let loader = read_anchor(LOADER_RS);
         for needle in [
             "limit: 4088",
-            "base: 3888",
+            "base: 3840",
             "Re-aim (w25-mincore, FEATURED re-measure)",
             "181 PT_LOAD pages (153+17+11) = demand 198",
             "f61fc45eea08cb4e6cb015727b3e547f49e84d35287499c677e8dc499bbacb1b",

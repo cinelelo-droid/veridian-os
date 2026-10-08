@@ -61,7 +61,7 @@
 //!   rmdir 84 / unlink 87 / umount2 166 /
 //!   copy_file_range 326; EBADF 9 / EFAULT 14 / EXDEV 18 /
 //!   EISDIR 21 / EINVAL 22 / EOVERFLOW 75;
-//! - stage_span: armed `base: 3888` / `limit: 4083` covers
+//! - stage_span: armed `base: 3840` / `limit: 4083` covers
 //!   the true merged-tip demand 195 exactly
 //!   (3888+195=4083). BOTH clause shas reproduce
 //!   byte-exact: lane tree `53b271b04` builds `f06d3b92..`

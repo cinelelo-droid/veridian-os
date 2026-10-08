@@ -112,7 +112,7 @@ mod tests {
             .find("stage_span: SlotSpan {")
             .expect("vmm_smoke stage_span");
         let span = &spec_tail[span_pos..span_pos + 400];
-        assert_eq!(parse_field(span, "base: "), 3888, "armed base");
+        assert_eq!(parse_field(span, "base: "), 3840, "armed base");
         assert_eq!(parse_field(span, "limit: "), 4096, "armed limit");
         let leg = read_anchor(LEG_RS);
         for needle in [

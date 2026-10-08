@@ -95,7 +95,7 @@
 //!   configure checks -- zero call sites in tools/vmm_smoke/
 //!   kernel sources; "never called anywhere in the corpus" is
 //!   true and every mechanism named is a real first;
-//! - stage_span: armed `base: 3888` / `limit: 4079` covers the
+//! - stage_span: armed `base: 3840` / `limit: 4079` covers the
 //!   true merged-tip demand 191 exactly (3888+191=4079); the
 //!   merged-tip union ELF rebuild reproduces sha256
 //!   `dd506a66e9a773567ccac445c5ead244425f8e8bd47555357795c9a40772affd`
@@ -802,7 +802,7 @@ mod tests {
     #[test]
     fn stage_span_chain_verbatim() {
         let loader = read_anchor(LOADER);
-        assert!(loader.contains("base: 3888"), "armed base moved");
+        assert!(loader.contains("base: 3840"), "armed base moved");
         assert!(loader.contains("limit: 4088"), "armed limit not 4081"); //heal (integrator, w25-sched-affinity union tip): armed literal superseded 4080 -> 4081 at the sched-affinity FEATURED re-measure (176 PT_LOAD 149+16+11 = demand 193, sha 053fb5a0 on the merged tree) */ /* heal (integrator, w25-handle-at union tip): armed literal superseded 4085 -> 4087 at the w25ha FEATURED re-measure (182 PT_LOAD 154+17+11 = demand 199, sha f780087f on the merged tree) */ /* heal (integrator, w25-rseq union): armed literal superseded 4087 -> 4088 at the w25-rseq FEATURED re-measure (183 PT_LOAD 155+17+11 = demand 200, sha e8b3843e.. on the merged tree) */
         // Both clause figures: the lane-tree record and the
         // merged-tip integrator record live in the mega-line.

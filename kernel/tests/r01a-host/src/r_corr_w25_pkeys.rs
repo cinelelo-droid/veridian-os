@@ -256,7 +256,7 @@ mod tests {
         let span = &spec_tail[span_pos..span_pos + 400];
         let base = parse_field(span, "base: ");
         let limit = parse_field(span, "limit: ");
-        assert_eq!(base, 3888, "vmm_smoke stage_span base drifted");
+        assert_eq!(base, 3_840, "vmm_smoke stage_span base drifted");
         assert_eq!(limit, 4096, "vmm_smoke stage_span limit drifted");
         let stack_arm = loader
             .find("if spec.elf_name == \"vmm_smoke.elf\"")
