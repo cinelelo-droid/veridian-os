@@ -1,0 +1,28 @@
+corr-w25-futex-waitv -- gates + verbatim tails
+=============================================
+recorded from the corr-w25-futex-waitv lane (head a5ef411),
+paired evidence under kernel/logs/corr-w25-futex-waitv/.
+
+invocation:
+  cd /tmp && RUST_MIN_STACK=16777216 \
+  R01A_HOST_REPO_ROOT=<wt> \
+  CARGO_TARGET_DIR=<isolated> \
+  cargo test --manifest-path \
+  <wt>/kernel/tests/r01a-host/Cargo.toml --lib futex_waitv
+
+base leg: detached BASE_SHA=28d0d7dda, rev lane suite
+(futex_waitv) -- defect_F_w25fv_rev{2,3,4}_* EXPECTED-RED
+at base (falsified states still standing); rev1 green
+integrator-side.
+
+head leg: this branch head -- 8/8 corr pins green + 10 rev
+pins green + 4 defect_* flips GREEN + 8 impl pins green.
+
+paired comm: base-failed.txt vs head-failed.txt --
+base-only = the three falsified-state defect pins
+(F-W25FV-REV-2/-3/-4) + the ambient sibling drift set;
+head-only = ambient drift (integrator-owned census/TRACK-U
+literals; classified, not chased).
+
+abi-freeze: bash tools/check-abi-freeze.sh ->
+kernel/logs/corr-w25-futex-waitv/abi-freeze.log.
