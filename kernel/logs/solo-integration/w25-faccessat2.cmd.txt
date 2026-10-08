@@ -193,7 +193,26 @@ GATES (verbatim tails):
   PAIRED (base worktree origin/wave1/integration tip vs
   this lane worktree; `cd /tmp` + RUST_MIN_STACK=16777216
   + R01A_HOST_REPO_ROOT=<wt>, isolated CARGO_TARGET_DIRs):
-    <paired suite comm recorded here after the runs>
+    base  (fe41b3c0f): `test result: FAILED. 12475 passed;
+      1079 failed; 19 ignored` (846.28s) -- ambient reds.
+    head  (this lane): `test result: FAILED. 12442 passed;
+      1120 failed; 19 ignored` (782.86s).
+    comm -13 (headonly): 41 names, ALL the ambient
+      re-derive/scope-census class (corr_scope_*/
+      scope_declared_*/zero_production_bytes/
+      zero_unowned_production_bytes/lane_scope_is_evidence_
+      only/bookkeeping + the re-deriving loader-clause and
+      stage_span pins r_audit_merge31/r_corr_w25_cachestat/
+      r_corr_w25_mount_setattr/r_corr_w25_quotactl/
+      r_rev_w25_file_mmap) -- sibling lanes' scope pins
+      re-deriving against this lane's grafts to the shared
+      surfaces (linux_leg.rs census arm, loader.rs clause
+      chain, lib.rs/TRACK-U rows); ZERO r_w25_faccessat2::
+      names.
+    comm -23 (healed): 0 names -- the lane fixes no
+      pre-existing red, and regresses none of its own.
+    files: kernel/logs/w25-faccessat2/{failed-base,
+      failed-head,headonly-comm,healed-comm}.txt.
   scoped run: `cargo test --lib r_w25_faccessat2` ->
     8 passed; 0 failed (all pins green on this tree; the
     bookkeeping_landed pin was red pre-commit by design --
