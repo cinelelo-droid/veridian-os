@@ -15195,6 +15195,41 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
             }
         }
     }
+    // W25 (process-mrelease): per-stage census -- one
+    // fn-scoped static per emitted `w25mre <stage>` mark,
+    // riding the w25kp placement convention on the dieted
+    // tip: LOAD2 has ~32B slack (the 131B blob alone would
+    // burst it), so the byte blob is pinned to .data where
+    // the post-GpaMap-re-aim slack is ~528B, and the u16
+    // counters ride .data as interior-mutable statics.
+    // New .rodata literals: only "w25mre " + " pf=" (~12B);
+    // " mr=" / " ch=" / the "cnt " key already sit in the
+    // shared string pool, and the done print composes the
+    // pooled "[vmm_smoke] " prefix.
+    static W25MRE_CTRS: [AtomicU16; 36] = [const { AtomicU16::new(0) }; 36];
+    #[unsafe(link_section = ".data")]
+    static W25MRE_STAGES: [u8; 131] = *b"ini gpd v1f v1r v1s fd0 rs0 flg bfd npd slf liv rlf rld rlp rlm rlx kil rel rs1 dup rip v2f v2u fd2 k2l prm r2p cl0 cl2 cls cnt all";
+    // One shared prefix-scan arm for both uart sites (the
+    // line scan + cnt ledger live once here, the two arms
+    // are bare calls).
+    fn w25mre_arm(line: &str) {
+        if let Some(p) = line.find("w25mre ") {
+            let rest = &line.as_bytes()[p + 7..];
+            for (i, name) in W25MRE_STAGES.split(|b| *b == b' ').enumerate() {
+                if rest.starts_with(name)
+                    && rest.get(name.len()) == Some(&b' ')
+                {
+                    W25MRE_CTRS[i].fetch_add(1, Ordering::Relaxed);
+                    break;
+                }
+            }
+            if rest.starts_with(b"cnt ") {
+                W25MRE_CTRS[33].fetch_add(w25qc_dec_field(line, " mr=") as u16, Ordering::Relaxed);
+                W25MRE_CTRS[34].fetch_add(w25qc_dec_field(line, " pf=") as u16, Ordering::Relaxed);
+                W25MRE_CTRS[35].fetch_add(w25qc_dec_field(line, " ch=") as u16, Ordering::Relaxed);
+            }
+        }
+    }
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -21668,6 +21703,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                             }
                                         }
                                         w25ms_arm(uart.line(n));
+                                        w25mre_arm(uart.line(n));
                                         print("[guest] ");
                                         print(uart.line(n));
                                         if !uart.line(n).ends_with('\n') {
@@ -29066,6 +29102,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
             }
         }
         w25ms_arm(uart.line(uart.pending()));
+        w25mre_arm(uart.line(uart.pending()));
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -33248,6 +33285,27 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     w25_tail(" mm=", W25MS_CTRS[35].load(Ordering::Relaxed) as u64);
     w25_tail(" ft=", W25MS_CTRS[36].load(Ordering::Relaxed) as u64);
     w25_tail(" ch=", W25MS_CTRS[37].load(Ordering::Relaxed) as u64);
+    print("\n");
+
+    // W25 (process-mrelease): the pidfd-gated release leg's
+    // census -- every `w25mre <stage>` mark counted, plus the
+    // cnt ledger's verbatim mr/pf/ch door-call tallies. The
+    // pooled "[vmm_smoke] " prefix is reused; the only new
+    // literal here is "w25mre done:".
+    print("[vmm_smoke] ");
+    print("w25mre done:");
+    for (i, name) in W25MRE_STAGES.split(|b| *b == b' ').enumerate() {
+        print(" ");
+        print(core::str::from_utf8(name).unwrap_or(""));
+        print("=");
+        print_u64(W25MRE_CTRS[i].load(Ordering::Relaxed) as u64);
+    }
+    print(" mr=");
+    print_u64(W25MRE_CTRS[33].load(Ordering::Relaxed) as u64);
+    print(" pf=");
+    print_u64(W25MRE_CTRS[34].load(Ordering::Relaxed) as u64);
+    print(" ch=");
+    print_u64(W25MRE_CTRS[35].load(Ordering::Relaxed) as u64);
     print("\n");
 
     // samples, slots, per-nr seen/done/err, the first staged
