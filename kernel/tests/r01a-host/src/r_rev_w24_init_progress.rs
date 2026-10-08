@@ -514,7 +514,7 @@ mod tests {
     /// consistent: the comment chain records base 122 -> cf9
     /// 126 -> third-reset 127 -> init-progress 129 (112 PT_LOAD
     /// + 16 stack + DDENV) -> union 130, and the live spec is
-    /// `base: 3888, limit: 4018` inside fence headroom
+    /// `base: 3840, limit: 4018` inside fence headroom
     /// 4018..4096. (The 129/130 numbers independently
     /// re-derived exact from rebuilt ELFs -- see
     /// F-W24IP-REV-3 for the missing committed provenance.)
@@ -524,7 +524,7 @@ mod tests {
         for needle in [
             "demand: 129 (112 PT_LOAD + 16 stack +",
             "129 + 1 = demand 130",
-            "base: 3888,",
+            "base: 3840,",
             "limit: 4018,",
             "stage_demand",
             "exceeds declared span",

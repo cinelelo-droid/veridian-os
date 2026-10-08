@@ -296,7 +296,7 @@ mod tests {
     fn loader_band_and_census_hold() {
         let loader = read_anchor(LOADER);
         assert!(
-            loader.contains("base: 3888,\n            limit: 3989,"),
+            loader.contains("base: 3840,\n            limit: 3989,"),
             "stage_span band drifted -- re-measure the union ELF"
         );
         let live = loader.lines().count();

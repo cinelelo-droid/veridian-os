@@ -245,7 +245,7 @@ mod tests {
     fn stage_span_reaimed() {
         let loader = read_anchor(LOADER);
         assert!(
-            loader.contains("base: 3888,\n            limit: 3989,"),
+            loader.contains("base: 3840,\n            limit: 3989,"),
             "stage_span must sit at the fused union band 3888..3989"
         );
         assert!(

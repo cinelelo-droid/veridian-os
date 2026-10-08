@@ -285,7 +285,7 @@ mod tests {
             "fn domain_stack_pages(spec: &DriverDomainSpec) -> u64 {",
             "\"vmm_smoke.elf\"",
             "stage_span",
-            "base: 3888",
+            "base: 3840",
             "limit: 4002",
             "Re-aim (w20-shell-interact)+(w20-pdptr-shadow)",
         ] {
@@ -546,7 +546,7 @@ mod tests {
     fn reaims_and_arithmetic_honest() {
         let loader = read_anchor("init/src/loader.rs");
         for n in [
-            "base: 3888",
+            "base: 3840",
             "limit: 4002",
             "union ELF demand 114 (97 PT_LOAD + 16 stack + DDENV)",
             "Re-aim (w20-shell-interact)+(w20-pdptr-shadow)",

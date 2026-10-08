@@ -439,11 +439,11 @@ mod tests {
 
     /// The stage_span chain is documented honestly: the comment
     /// records 4014 -> 4017 -> 4018 and the live spec carries the
-    /// union's own `limit: 4018` on `base: 3888`.
+    /// union's own `limit: 4018` on `base: 3840`.
     #[test]
     fn stage_span_ledger_honest() {
         let ld = read_anchor(LOADER_RS);
-        for needle in ["base: 3888,", "limit: 4018,", "4017", "stage_demand"] {
+        for needle in ["base: 3840,", "limit: 4018,", "4017", "stage_demand"] {
             assert!(ld.contains(needle), "loader.rs lost {needle}");
         }
         let re_aim = ld

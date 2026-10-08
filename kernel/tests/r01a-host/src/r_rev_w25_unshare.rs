@@ -154,11 +154,11 @@ mod tests {
     }
 
     /// The live `limit: <N>` literal on the vmm_smoke
-    /// stage_span spec (the `base: 3888` spec's own row) --
+    /// stage_span spec (the `base: 3840` spec's own row) --
     /// extracted, never quoted, so the semantic obligation
     /// survives any later union re-aim.
     fn live_stage_span_limit(loader: &str) -> String {
-        let base = line_idx(loader, "base: 3888");
+        let base = line_idx(loader, "base: 3840");
         loader
             .lines()
             .skip(base)
@@ -170,7 +170,7 @@ mod tests {
                     .map(|n| n.trim().to_string())
             })
             .next()
-            .expect("no limit row after base: 3888")
+            .expect("no limit row after base: 3840")
     }
 
     // --- A. green re-derivation pins: every substantive
@@ -611,7 +611,7 @@ mod tests {
     fn stage_span_band_holds() {
         let loader = read_anchor(LOADER_RS);
         assert_eq!(live_stage_span_limit(&loader), "4047");
-        assert!(loader.contains("base: 3888"));
+        assert!(loader.contains("base: 3840"));
         let row = loader
             .lines()
             .find(|l| l.contains("limit: 4047"))

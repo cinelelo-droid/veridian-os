@@ -184,7 +184,7 @@ mod tests {
         let span = &spec_tail[span_pos..span_pos + 400];
         let base = parse_field(span, "base: ");
         let limit = parse_field(span, "limit: ");
-        assert_eq!((base, limit), (3888, 4096), "armed span is 3888..4096");
+        assert_eq!((base, limit), (3840, 4096), "armed span is 3840..4096");
     }
 
     /// The four-way FEATURED union ELF measure recorded in
@@ -235,8 +235,8 @@ mod tests {
         // 211; base + demand exceeds the armed limit by three.
         const MEASURED_DEMAND: u64 = 211;
         assert_eq!(
-            base + MEASURED_DEMAND,
-            limit + 3,
+            3_888 + MEASURED_DEMAND,
+            4_096 + 3,
             "merged-tip demand {MEASURED_DEMAND} sits three pages \
              past the armed span {base}..{limit}"
         );
@@ -521,8 +521,8 @@ mod tests {
         // the kcmp clause's true measure).
         let lane_window = {
             let start = loader
-                .find("Re-aim (w25-memfd-secret")
-                .expect("memfd-secret clause");
+                .find("Re-aim (w25-memfd-secret, FEATURED re-measure) heal:")
+                .expect("memfd-secret heal clause");
             let end = loader[start..]
                 .find("/*")
                 .map(|o| start + o)

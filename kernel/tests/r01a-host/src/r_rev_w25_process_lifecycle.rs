@@ -421,7 +421,7 @@ mod tests {
     }
 
     /// The union stage_span re-measure is disclosed: the merged
-    /// tip's loader literal is `base: 3888, limit: 4021` with the
+    /// tip's loader literal is `base: 3840, limit: 4021` with the
     /// w25-rtc-wallclock re-aim tag, and the w25-process-lifecycle
     /// comment block names the 116 PT_LOAD demand-133 re-measure and
     /// the committed denial log.
@@ -429,7 +429,7 @@ mod tests {
     fn union_stage_span_remeasure_disclosed() {
         let loader = read_anchor(LOADER_RS);
         assert!(
-            loader.contains("base: 3888,") && loader.contains("limit: 4021,"),
+            loader.contains("base: 3840,") && loader.contains("limit: 4021,"),
             "merged-tip stage_span band drifted"
         );
         assert!(

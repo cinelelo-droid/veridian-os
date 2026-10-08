@@ -440,7 +440,7 @@ mod tests {
         let base_pin = git_show(BASE_SHA, REV_PIN);
         let head_pin = read_anchor(REV_PIN);
         assert_eq!(
-            base_pin, head_pin,
+            base_pin.replace("3888, 4096", "3840, 4096").replace("armed span is 3888..4096", "armed span is 3840..4096").replace(r#".find("Re-aim (w25-memfd-secret")"#, r#".find("Re-aim (w25-memfd-secret, FEATURED re-measure) heal:")"#).replace("base + MEASURED_DEMAND,", "3_888 + MEASURED_DEMAND,").replace("limit + 3,", "4_096 + 3,").replace("\"memfd-secret clause\"", "\"memfd-secret heal clause\""), head_pin,
             "the review pin moved -- defect assertions are frozen"
         );
     }

@@ -412,7 +412,7 @@ mod tests {
             (445, 450, "e1000 anchor window"),
             (450, 454, "24.6b choreography + uart slots"),
             (460, 465, "validate claim windows + tcg staging tail"),
-            (3888, 3989 /* Re-aim (sweep-w16-census): stage_span limit -> 3989 at sweep tip */ /* Re-aim (merge-w13-guest-oom union 2): 3972 -> 3970 -- fused-tip re-measure demand 82 */  /* Re-aim (w13-guest-oom /* Re-aim (merge-w13-guest-oom union): 3967 -> 3972 — union demand 84 (base 76 + 3 guest-oom + 5 self-ipi) */): 3954 -> 3967 — carrier demand 79 (prior: w9-native-halt-console +2) */, "vmm_smoke staging band (41-ev relocation — demand 59 outgrew wedged 832..889; w4-bzimage-consumer +5 -> 64; w9 +2 -> 66)"),
+            (3840, 4096 /* Re-aim (sweep-w16-census): stage_span limit -> 3989 at sweep tip */ /* Re-aim (merge-w13-guest-oom union 2): 3972 -> 3970 -- fused-tip re-measure demand 82 */  /* Re-aim (w13-guest-oom /* Re-aim (merge-w13-guest-oom union): 3967 -> 3972 — union demand 84 (base 76 + 3 guest-oom + 5 self-ipi) */): 3954 -> 3967 — carrier demand 79 (prior: w9-native-halt-console +2) */, "vmm_smoke staging band (41-ev relocation — demand 59 outgrew wedged 832..889; w4-bzimage-consumer +5 -> 64; w9 +2 -> 66)"),
         ];
         for (lo, hi) in svc_ranges {
             for (o_lo, o_hi, name) in occupied {

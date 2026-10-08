@@ -68,7 +68,7 @@
 //!   GET_REGISTRATIONS masks to the REGISTER_* bits
 //!   (4|16|64|256 = 340); SYNC_CORE skips the
 //!   mm_users==1/UP early return;
-//! - stage_span: armed `base: 3888` / `limit: 4085` covers
+//! - stage_span: armed `base: 3840` / `limit: 4085` covers
 //!   the true merged-tip demand 197 exactly
 //!   (3888+197=4085). BOTH clause shas reproduce
 //!   byte-exact on their own trees: merged tip builds

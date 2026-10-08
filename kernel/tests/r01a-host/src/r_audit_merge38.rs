@@ -286,7 +286,7 @@ mod tests {
         // Live literal probes on the mega-line: single limit
         // entry with the armed band.
         assert_eq!(loader.matches("limit: 4055").count(), 1);
-        assert_eq!(loader.matches("base: 3888,").count(), 1);
+        assert_eq!(loader.matches("base: 3840,").count(), 1);
         // Re-anchored (integrator, m-AM39-4): the literals now recur
         // in four prov clauses of the demand-163 era -- the census
         // binds survival, not uniqueness.

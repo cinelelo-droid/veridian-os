@@ -332,7 +332,7 @@ mod tests {
             );
         }
         let loader = read_anchor(LOADER);
-        assert!(loader.contains("base: 3888,"));
+        assert!(loader.contains("base: 3840,"));
         assert!(
             loader.contains("limit: 3989," /* Re-aim (sweep-w16-census): stage limit -> 3989 */)
         );

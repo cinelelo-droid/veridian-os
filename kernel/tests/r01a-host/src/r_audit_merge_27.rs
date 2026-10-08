@@ -326,7 +326,7 @@ mod tests {
         // The w21-cf9-reset loader stage_span re-aim survived
         // (limit: 4010 -> 4014 at c1b5b8560).
         let loader = read_anchor("init/src/loader.rs");
-        for n in ["base: 3888,", "limit: 4014,", "Re-aim (w21-cf9-reset)"] {
+        for n in ["base: 3840,", "limit: 4014,", "Re-aim (w21-cf9-reset)"] {
             assert!(loader.contains(n), "union lost loader {n}");
         }
         // The corr-w24-ap-bringup-bound review-scoped fix survived

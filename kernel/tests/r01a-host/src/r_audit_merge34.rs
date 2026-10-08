@@ -373,7 +373,7 @@ mod tests {
             "stage_span live limit singleton drifted"
         );
         assert_eq!(
-            loader.matches("base: 3888,").count(),
+            loader.matches("base: 3840,").count(),
             1,
             "stage_span band base singleton drifted"
         );

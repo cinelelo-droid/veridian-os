@@ -57,7 +57,7 @@
 //! expected-red until the heal/corr surfaces land:
 //!
 //! - `defect_C_w25sd_rev1_stage_span_band` (C,
-//!   integrator-owned, healed at merge): the committed band `base: 3888,
+//!   integrator-owned, healed at merge): the committed band `base: 3840,
 //!   limit: 4048` is 160 slots but the merged FEATURED
 //!   union ELF re-measured ON d674daac2 by this review
 //!   (agent.ld-linked, `--features w22-virtio-console`,
@@ -193,11 +193,11 @@ mod tests {
     }
 
     /// The live `limit: <N>` literal on the vmm_smoke
-    /// stage_span spec (the `base: 3888` spec's own row) --
+    /// stage_span spec (the `base: 3840` spec's own row) --
     /// extracted, never quoted, so the semantic obligation
     /// survives any later union re-aim.
     fn live_stage_span_limit(loader: &str) -> u64 {
-        let base = line_idx(loader, "base: 3888");
+        let base = line_idx(loader, "base: 3840");
         loader
             .lines()
             .skip(base)
@@ -209,7 +209,7 @@ mod tests {
                     .and_then(|n| n.trim().parse::<u64>().ok())
             })
             .next()
-            .expect("no limit row after base: 3888")
+            .expect("no limit row after base: 3840")
     }
 
     /// `path` holds only US-ASCII bytes (the authored-file
@@ -730,7 +730,7 @@ mod tests {
     //        Expected-red until the heal/corr surfaces land.
 
     /// F-W25SD-REV-1 (C, integrator-owned): the committed
-    /// band `base: 3888, limit: 4048` is 160 slots but the
+    /// band `base: 3840, limit: 4048` is 160 slots but the
     /// merged FEATURED union ELF re-measured ON d674daac2
     /// by this review (agent.ld-linked,
     /// `--features w22-virtio-console`, the kernel's own

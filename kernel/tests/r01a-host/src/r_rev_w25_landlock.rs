@@ -40,7 +40,7 @@
 //! (linux.fragment `CONFIG_SECURITY_LANDLOCK=y` + the
 //! abi=9 behavioral proof -- a LANDLOCK-less kernel
 //! answers -ENOSYS at the probe door), and the armed
-//! band (limit 4054 verbatim on the `base: 3888` spec).
+//! band (limit 4054 verbatim on the `base: 3840` spec).
 //!
 //! Three `defect_*` pins assert the corrected states and
 //! stay expected-red until a corr lane heals the surfaces:
@@ -479,14 +479,14 @@ mod tests {
     }
 
     /// The stage_span spec's armed band is verbatim 4054 on
-    /// the `base: 3888` row, and the prov chain's surviving
+    /// the `base: 3840` row, and the prov chain's surviving
     /// tail still carries the recorded measure (149 PT_LOAD
     /// 123+15+11, demand 166, band 3888..4054 inside fence
     /// headroom 4054..4096, lane-tip sha 3443a7ca..).
     #[test]
     fn stage_span_measure_rederived() {
         let loader = read_anchor(LOADER_RS);
-        assert!(loader.contains("base: 3888"));
+        assert!(loader.contains("base: 3840"));
         assert!(loader.contains("limit: 4055"));
         for needle in [
             "149 PT_LOAD pages (123+15+11)",
@@ -657,7 +657,7 @@ mod tests {
         let loader = read_anchor(LOADER_RS);
         // Re-anchor: the armed band + the clause's surviving
         // measure tail still stand.
-        assert!(loader.contains("base: 3888"));
+        assert!(loader.contains("base: 3840"));
         assert!(loader.contains("limit: 4055"));
         assert!(loader.contains("(integrator, w25-clone3 union)"));
         // FIXED: the clause opener stands verbatim, making

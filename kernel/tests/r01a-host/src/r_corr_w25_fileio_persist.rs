@@ -160,7 +160,7 @@ mod tests {
     //        the featured measure
 
     /// Re-derived: the vmm_smoke `stage_span` band parses at
-    /// `base: 3888, limit: 4028` -- width 140 covers the
+    /// `base: 3840, limit: 4028` -- width 140 covers the
     /// featured union demand -- and the provenance comment
     /// names the FEATURED re-measure (123 PT_LOAD = 99+13+11)
     /// verbatim. The record surfaces the lane once mislabeled
@@ -189,7 +189,7 @@ mod tests {
         };
         let base = parse("base:");
         let limit = parse("limit:");
-        assert_eq!(base, 3_888, "vmm stage_span base drifted");
+        assert_eq!(base, 3_840, "vmm stage_span base drifted");
         assert!(
             limit - base >= 140,
             "stage_span band {base}..{limit} no longer covers the \

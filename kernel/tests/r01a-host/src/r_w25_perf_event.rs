@@ -682,7 +682,7 @@ mod tests {
     #[test]
     fn stage_span_reaimed() {
         let loader = read_anchor(LOADER_RS);
-        for needle in ["limit: 4091", "base: 3888", "Re-aim (w25-perf-event"] {
+        for needle in ["limit: 4091", "base: 3840", "Re-aim (w25-perf-event"] {
             assert!(loader.contains(needle), "loader.rs missing {needle}");
         }
         // Re-aim (corr-w25-perf-event, F-7): the healed

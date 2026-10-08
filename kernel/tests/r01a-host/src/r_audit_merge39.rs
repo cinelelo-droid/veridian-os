@@ -339,7 +339,7 @@ mod tests {
         // entry with the armed band (the F-M-1 corrected
         // measure).
         assert_eq!(loader.matches("limit: 4055").count(), 1);
-        assert_eq!(loader.matches("base: 3888,").count(), 1);
+        assert_eq!(loader.matches("base: 3840,").count(), 1);
         assert_eq!(loader.matches("demand 165").count(), 1);
         assert_eq!(loader.matches("148 PT_LOAD").count(), 1);
         assert_eq!(loader.matches("122+15+11").count(), 1);

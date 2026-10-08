@@ -658,7 +658,7 @@ mod tests {
         // The 4071-era band and demand-183 clause text survives verbatim
         // in the grafted chain.
         for needle in [
-            "base: 3888",
+            "base: 3840",
             "limit: 4088" /* heal (integrator, w25-statx union tip): armed literal superseded 4077 -> 4079 at the statx FEATURED re-measure (174 PT_LOAD 147+16+11 = demand 191, sha d51fddaa byte-verified on the merged tree) */ /* heal (integrator, w25-statfs union tip): armed literal re-armed 4076 -> 4077 at the merged-tip FEATURED re-measure (172 PT_LOAD = demand 189, sha 088a0fa9) */ /* heal (integrator, rev-w25-vfs-links union tip): armed literal superseded 4075 -> 4076 at the vfs-links FEATURED re-measure */ /* heal (integrator): armed literal superseded 4074 -> 4075 at the w25-futex union re-measure (170 PT_LOAD = demand 187, sha dc2b8661) */ /* heal (integrator): armed literal superseded 4073 -> 4074 by the w25-syncfs merged-tip union re-measure */ /* heal (integrator, w25-sendfile union tip): armed literal superseded 4079 -> 4080 at the sendfile merged-tip FEATURED re-measure (175 PT_LOAD 148+16+11 = demand 192, sha 94bfbd8f byte-verified on the merged tree) */ /* heal (integrator, w25-sched-affinity union tip): armed literal superseded 4080 -> 4081 at the sched-affinity FEATURED re-measure (176 PT_LOAD 149+16+11 = demand 193, sha 053fb5a0 on the merged tree) */ /* heal (integrator, corr-w25-statx union tip): armed literal superseded 4081 -> 4083 at the copy-file-range FEATURED re-measure (178 PT_LOAD 150+17+11 = demand 195, sha 22c154eb on the merged tree) */ /* heal (integrator, w25-membarrier union tip): armed literal superseded 4083 -> 4085 at the membarrier FEATURED re-measure (180 PT_LOAD 152+17+11 = demand 197, sha 2ca05d26 on the merged tree) */ /* heal (integrator, w25-handle-at union tip): armed literal superseded 4085 -> 4087 at the w25ha FEATURED re-measure (182 PT_LOAD 154+17+11 = demand 199, sha f780087f on the merged tree) */,
             "166 PT_LOAD pages (139+16+11) = demand 183",
             "band 3888..4071",
@@ -757,7 +757,7 @@ mod tests {
             "w25fa all ini=",
             "w25fa done: ini=",
             "w25fa_fadvise(",
-            "base: 3888",
+            "base: 3840",
         ] {
             assert!(pin.contains(needle), "impl pin missing {needle}");
         }
@@ -870,7 +870,7 @@ mod tests {
             "F-1 premise gone: lane clause missing"
         );
         assert!(
-            loader.contains("base: 3888"),
+            loader.contains("base: 3840"),
             "F-1 premise gone: band base moved"
         );
         // The falsified merged-tip record is superseded by the

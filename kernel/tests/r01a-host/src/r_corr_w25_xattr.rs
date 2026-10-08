@@ -291,7 +291,7 @@ mod tests {
         let loader = read_anchor(LOADER_RS);
         for needle in [
             "limit: 4064",
-            "base: 3888",
+            "base: 3840",
             "Re-aim (w25-xattr union",
             "ext-virtq",
             "97f0477c1c8099c74e3a56f8b12f84ea27466957a5868b62e9f8302e2b3aabcc",

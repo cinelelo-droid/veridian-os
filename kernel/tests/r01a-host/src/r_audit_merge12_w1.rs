@@ -188,7 +188,7 @@ mod tests {
         // (demand 83 = 78 PT_LOAD + 4 stack + DDENV) resolved over
         // guest-oom's superseded 82 -- base + demand = limit.
         let loader = read_anchor("init/src/loader.rs");
-        assert!(loader.contains("base: 3888,"), "stage_span base drifted");
+        assert!(loader.contains("base: 3840,"), "stage_span base drifted");
         assert!(
             loader.contains("limit: 3989," /* Re-aim (sweep-w16-census): stage limit -> 3989 */),
             "stage_span limit drifted"

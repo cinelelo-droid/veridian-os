@@ -692,7 +692,7 @@ mod tests {
             assert!(rng.contains(needle), "rng.rs missing {needle}");
         }
         let loader = read_anchor(LOADER_RS);
-        for needle in ["base: 3888,", "limit: 4010,", "Re-aim (w24-virtio-rng)"] {
+        for needle in ["base: 3840,", "limit: 4010,", "Re-aim (w24-virtio-rng)"] {
             assert!(loader.contains(needle), "loader.rs missing {needle}");
         }
     }

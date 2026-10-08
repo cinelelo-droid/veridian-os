@@ -706,7 +706,7 @@ mod tests {
     #[test]
     fn stage_span_reaimed() {
         let loader = read_anchor(LOADER_RS);
-        for needle in ["limit: 4088", "base: 3888", "Re-aim (w25-rseq"] {
+        for needle in ["limit: 4088", "base: 3840", "Re-aim (w25-rseq"] {
             assert!(loader.contains(needle), "loader.rs missing {needle}");
         }
         assert!(

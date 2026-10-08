@@ -561,7 +561,7 @@ mod tests {
             .find("\"vmm_smoke.elf\"")
             .expect("vmm_smoke spec present");
         let window = &loader[vmm_at..vmm_at + 4000.min(loader.len() - vmm_at)];
-        let base_at = window.find("base: 3888").expect("vmm_smoke band base");
+        let base_at = window.find("base: 3840").expect("vmm_smoke band base");
         let band = &window[base_at..base_at + 300.min(window.len() - base_at)];
         let limit_at = band.find("limit:").expect("limit field");
         let digits: String = band[limit_at + 6..]

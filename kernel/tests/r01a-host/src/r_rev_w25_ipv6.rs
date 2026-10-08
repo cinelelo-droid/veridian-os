@@ -231,10 +231,10 @@ mod tests {
             .to_string()
     }
 
-    /// The live `limit: <N>` literal on the `base: 3888`
+    /// The live `limit: <N>` literal on the `base: 3840`
     /// spec's own row -- extracted, never quoted.
     fn live_stage_span_limit(loader: &str) -> i64 {
-        let base = line_idx(loader, "base: 3888");
+        let base = line_idx(loader, "base: 3840");
         loader
             .lines()
             .skip(base)
@@ -246,7 +246,7 @@ mod tests {
                     .and_then(|n| n.trim().parse().ok())
             })
             .next()
-            .expect("no limit row after base: 3888")
+            .expect("no limit row after base: 3840")
     }
 
     /// The 29 counted census stages in mark order -- the
@@ -825,7 +825,7 @@ mod tests {
     /// byte-identical against the recorded merged-tree sha
     /// `6199cf0d..8806` at `3e867891d`): 146 PT_LOAD pages
     /// (120+15+11) + 16 stack + DDENV = demand 163 > band
-    /// capacity 160 (`base: 3888`, `limit: 4048`). At the
+    /// capacity 160 (`base: 3840`, `limit: 4048`). At the
     /// lane's own merge `968072e91` the union already
     /// measured 145 PT_LOAD = demand 162. The next carrier
     /// run on this tip denies at staging. FIXED: the limit
@@ -837,7 +837,7 @@ mod tests {
         let loader = read_anchor(LOADER_RS);
         // Re-anchor: the spec still declares base 3888 and
         // the ipv6 prov entry still stands in the chain.
-        assert!(loader.contains("base: 3888"));
+        assert!(loader.contains("base: 3840"));
         assert!(loader.contains("Re-aim (w25-ipv6"));
         // FIXED: the declared span covers the union demand
         // (>= 4051 for the review-tip measure of 163; the

@@ -549,7 +549,7 @@ mod tests {
         );
         // The loader delta is the stage_span re-aim + provenance.
         let loader = read_anchor(LOADER_RS);
-        assert!(loader.contains("base: 3888"));
+        assert!(loader.contains("base: 3840"));
         // The loader census arm tracks the live recount.
         let lib = read_anchor(LIB_RS);
         assert!(lib.contains("\"init/src/loader.rs\" => 5_194"));
@@ -649,7 +649,7 @@ mod tests {
         };
         let base = parse("base:");
         let limit = parse("limit:");
-        assert_eq!(base, 3_888, "vmm stage_span base drifted");
+        assert_eq!(base, 3_840, "vmm stage_span base drifted");
         // FIXED surface: the band must cover the featured union
         // demand (123 PT_LOAD + 16 stack + DDENV = 140). The
         // featureless figure (119/136) the merge recorded does not

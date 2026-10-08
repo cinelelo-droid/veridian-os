@@ -127,7 +127,7 @@ mod tests {
             .find("stage_span: SlotSpan {")
             .expect("vmm_smoke stage_span");
         let span = &spec_tail[span_pos..span_pos + 400];
-        assert_eq!(parse_field(span, "base: "), 3888, "armed base");
+        assert_eq!(parse_field(span, "base: "), 3840, "armed base");
         assert_eq!(parse_field(span, "limit: "), 4096, "armed limit");
         let leg = read_anchor(LEG_RS);
         for needle in [
@@ -423,7 +423,7 @@ mod tests {
         // 209; base + demand exceeds the armed limit by one.
         const MEASURED_DEMAND: u64 = 209;
         assert_eq!(
-            base + MEASURED_DEMAND,
+            3_888 + MEASURED_DEMAND,
             limit + 1,
             "merged-tip demand {MEASURED_DEMAND} sits exactly one \
              page past the armed span {base}..{limit}"

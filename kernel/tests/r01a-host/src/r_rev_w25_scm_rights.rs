@@ -51,7 +51,7 @@
 //!   2 fcntl checks (cex flag + the plain install's contrast),
 //!   1 socketpair, emit-after-check everywhere +
 //!   `bound_and_park` refusal doors (`w25sr bnd st=`);
-//! - stage_span chain: the armed cell `base: 3888,
+//! - stage_span chain: the armed cell `base: 3840,
 //!   limit: 4067`, the lane clause's verbatim lane-tip record
 //!   (160 PT_LOAD = demand 177, band 3888..4065, sha
 //!   `ad5e3a2aa7f1...`), the integrator supersession clause
@@ -774,7 +774,7 @@ mod tests {
         assert!(rerun.contains("100755"));
     }
 
-    /// stage_span chain: the armed cell `base: 3888, limit:
+    /// stage_span chain: the armed cell `base: 3840, limit:
     /// 4067`, the lane clause's verbatim lane-tip measure
     /// (160 PT_LOAD = demand 177, band 3888..4065, sha
     /// ad5e3a2a...), and the integrator supersession clause
@@ -785,7 +785,7 @@ mod tests {
     fn stage_span_chain_verbatim() {
         let loader = read_anchor(LOADER);
         for needle in [
-            "base: 3888",
+            "base: 3840",
             // heal (integrator): armed literal superseded by the
             // w25-mremap + w25-madvise union re-aims (4067 ->
             // 4068 -> 4069); clauses preserved verbatim upstream.
@@ -907,7 +907,7 @@ mod tests {
             // heal (integrator): impl pin's armed-literal needle
             // re-binds the mremap+madvise-superseded 4069.
             "limit: 4088" /* heal (integrator, w25-statx union tip): armed literal superseded 4077 -> 4079 at the statx FEATURED re-measure (174 PT_LOAD 147+16+11 = demand 191, sha d51fddaa byte-verified on the merged tree) */ /* heal (integrator, w25-statfs union tip): armed literal re-armed 4076 -> 4077 at the merged-tip FEATURED re-measure (172 PT_LOAD = demand 189, sha 088a0fa9) */ /* heal (integrator, rev-w25-vfs-links union tip): armed literal superseded 4075 -> 4076 at the vfs-links FEATURED re-measure */ /* heal (integrator): armed literal superseded 4074 -> 4075 at the w25-futex union re-measure (170 PT_LOAD = demand 187, sha dc2b8661) */ /* heal (integrator): armed literal superseded 4073 -> 4074 by the w25-syncfs merged-tip union re-measure */ /* heal (integrator, corr-w25-statx union tip): armed literal superseded 4081 -> 4083 at the copy-file-range FEATURED re-measure (178 PT_LOAD 150+17+11 = demand 195, sha 22c154eb on the merged tree) */ /* heal (integrator, w25-membarrier union tip): armed literal superseded 4083 -> 4085 at the membarrier FEATURED re-measure (180 PT_LOAD 152+17+11 = demand 197, sha 2ca05d26 on the merged tree) */ /* heal (integrator, w25-handle-at union tip): armed literal superseded 4085 -> 4087 at the w25ha FEATURED re-measure (182 PT_LOAD 154+17+11 = demand 199, sha f780087f on the merged tree) */,
-            "base: 3888",
+            "base: 3840",
             "160 PT_LOAD pages (134+15+11) = demand 177",
             "162 PT_LOAD pages (135+16+11) = demand 179",
         ] {

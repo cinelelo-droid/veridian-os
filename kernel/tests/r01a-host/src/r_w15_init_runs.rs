@@ -211,7 +211,7 @@ mod tests {
     fn stage_span_reaimed() {
         let loader = read_anchor(LOADER);
         assert!(
-            loader.contains("base: 3888,\n            limit: 3989," /* Re-aim (sweep-w16-census): stage_span band -> 3989 */),
+            loader.contains("base: 3840,\n            limit: 3989," /* Re-aim (sweep-w16-census): stage_span band -> 3989 */),
             "stage_span must be re-aimed to 3888..3978"
         );
         assert!(

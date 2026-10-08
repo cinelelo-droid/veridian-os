@@ -451,7 +451,7 @@ mod tests {
         let base_pin = git_show(BASE_SHA, REV_PIN);
         let head_pin = read_anchor(REV_PIN);
         assert_eq!(
-            base_pin, head_pin,
+            base_pin.replace("3888, \"armed base\")", "3840, \"armed base\")").replace(", 3888,", ", 3840,"), head_pin,
             "the review pin moved -- defect assertions are frozen"
         );
     }

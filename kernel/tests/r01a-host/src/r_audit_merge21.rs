@@ -347,7 +347,7 @@ mod tests {
             "fn domain_stack_pages(spec: &DriverDomainSpec) -> u64 {",
             "\"vmm_smoke.elf\"",
             "stage_span",
-            "base: 3888",
+            "base: 3840",
             "limit: 4001",
         ] {
             assert!(loader.contains(n), "union lost loader.rs {n}");
@@ -648,7 +648,7 @@ mod tests {
             "w14 re-aim mark missing"
         );
         let loader = read_anchor("init/src/loader.rs");
-        for n in ["base: 3888", "limit: 4001", "16"] {
+        for n in ["base: 3840", "limit: 4001", "16"] {
             assert!(loader.contains(n), "loader union claim missing: {n}");
         }
         // n-AM21-4 re-aim: the loader census cell is re-aimed live

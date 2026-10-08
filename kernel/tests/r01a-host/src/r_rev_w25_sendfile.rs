@@ -64,7 +64,7 @@
 //!   SEEK_SET 0 / SEEK_CUR 1; AF_UNIX 1 / SOCK_STREAM 1 /
 //!   SOCK_NONBLOCK 0x800; SIGPIPE 13 / SIG_IGN 1; EBADF 9 /
 //!   EAGAIN 11 / EFAULT 14 / EINVAL 22 / ESPIPE 29 / EPIPE 32;
-//! - stage_span: armed `base: 3888` / `limit: 4080` covers the
+//! - stage_span: armed `base: 3840` / `limit: 4080` covers the
 //!   true merged-tip demand 192 exactly (3888+192=4080). BOTH
 //!   clause shas reproduce byte-exact: lane tip `cbec9e301`
 //!   builds `4f546157..` (173 PT_LOAD 146+16+11 = demand 190,
@@ -357,7 +357,7 @@ mod tests {
     fn stage_span_dual_sha_honest() {
         let loader = read_anchor(LOADER_RS);
         for needle in [
-            "base: 3888",
+            "base: 3840",
             "limit: 4088", /* heal (integrator, w25-sched-affinity union tip): armed literal superseded 4080 -> 4081 at the sched-affinity FEATURED re-measure (176 PT_LOAD 149+16+11 = demand 193, sha 053fb5a0 on the merged tree) */ /* heal (integrator, corr-w25-statx union tip): armed literal superseded 4081 -> 4083 at the copy-file-range FEATURED re-measure (178 PT_LOAD 150+17+11 = demand 195, sha 22c154eb on the merged tree) */ /* heal (integrator, w25-membarrier union tip): armed literal superseded 4083 -> 4085 at the membarrier FEATURED re-measure (180 PT_LOAD 152+17+11 = demand 197, sha 2ca05d26 on the merged tree) */ /* heal (integrator, w25-handle-at union tip): armed literal superseded 4085 -> 4087 at the w25ha FEATURED re-measure (182 PT_LOAD 154+17+11 = demand 199, sha f780087f on the merged tree) */ /* heal (integrator, w25-rseq union): armed literal superseded 4087 -> 4088 at the w25-rseq FEATURED re-measure (183 PT_LOAD 155+17+11 = demand 200, sha e8b3843e.. on the merged tree) */
             "Re-aim (w25-sendfile union, FEATURED re-measure)",
             "4f546157a5d39a087d69e290116dd8101ffb85a274c8a9827b6333c7a1a6a90e",

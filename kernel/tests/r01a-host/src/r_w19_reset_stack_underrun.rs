@@ -164,7 +164,7 @@ mod tests {
         let loader = read_anchor(LOADER_RS);
         for needle in [
             "Re-aim (w19-reset-stack-underrun)",
-            "base: 3888,\n            limit: 3998,",
+            "base: 3840,\n            limit: 3998,",
         ] {
             assert!(loader.contains(needle), "loader.rs missing {needle}");
         }

@@ -546,7 +546,7 @@ mod tests {
         let loader = read_anchor(LOADER_RS);
         for needle in [
             "limit: 4096", /* Re-aim (integrator, ext-cfgspace fence): armed superseded 4091 -> 4096 */
-            "base: 3888",
+            "base: 3840",
             "Re-aim (w25-bpf, FEATURED re-measure)",
             "185 PT_LOAD pages (157+17+11) = demand 202",
             "583f0900ddd7f3d63d7a316652e6c4fee3742d529e09feb41ccffc36303c6bb6",

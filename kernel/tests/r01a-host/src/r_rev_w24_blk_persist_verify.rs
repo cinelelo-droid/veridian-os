@@ -522,7 +522,7 @@ mod tests {
             assert!(pack.contains(needle), "pack script lost {needle}");
         }
         let loader = read_anchor(LOADER_RS);
-        assert!(loader.contains("base: 3888"));
+        assert!(loader.contains("base: 3840"));
         assert!(loader.contains("limit: 4014"));
     }
 

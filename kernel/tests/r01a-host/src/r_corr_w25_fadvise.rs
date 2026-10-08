@@ -254,7 +254,7 @@ mod tests {
         // 4071-era band literal, and the lane-tip sha.
         for needle in [
             "Re-aim (w25-fadvise union",
-            "base: 3888",
+            "base: 3840",
             "166 PT_LOAD pages (139+16+11) = demand 183",
             "band 3888..4071",
             LANE_TIP_UNION_SHA,
