@@ -134,3 +134,17 @@ list `w25fv all ...` + `w25fv all+ ...` continuation; the persona
 arms w25fv_eno-style honesty at the first door (Alpine
 6.6.14-0-virt has futex_waitv live -- kallsyms __x64_sys_futex_waitv
 x1 -- so live family expected).
+
+=================================================================
+CORRECTIVE NOTE (corr-w25-futex-waitv, 2026-10-08): the
+"host-side dry-run twin of the persona ... built identically
+to the guest" narration above is superseded -- the committed
+dry-run.{out,strace} marks rode fd 1 (45 write(1,) emits in
+the strace) from a host-probe build; the committed w25_mark
+is COM1-raw/ioperm ONLY (w25-proc-uart.h:253-271) and emits
+zero marks host-side (rev host-reprobe: 45x ioperm -EPERM,
+0 write(1,). The committed strace records a plain
+non-namespaced run (host pids 36046-36051, si_uid=1000), not
+the unshare envelope probed here; `all` is
+presence-conditional (init.c:299-305) so `ini` drops out
+where pid != 1.
