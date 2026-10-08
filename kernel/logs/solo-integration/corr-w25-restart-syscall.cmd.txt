@@ -192,6 +192,23 @@ paired suite (kernel/logs/corr-w25-restart-syscall/):
         init/ byte; the uart.h + linux_leg.rs heals are
         only "production bytes" while uncommitted, so the
         guards flip green at the recorded post-commit run.
-  Recorded post-commit head suite: all 11 flip; paired
+  Recorded post-commit head suite (preliminary red set
+  resolved; ambient class by name):
+  head2: test result: FAILED. 12313 passed; 1053 failed;
+        19 ignored; 0 measured; 0 filtered out; finished
+        in 249.61s  (recorded, committed tree)
+        -> the 11 preliminary head-only reds all flipped
+        green at commit as designed; comm -23 still
+        exactly the 4 lane-healed defect closures;
+        comm -13 now 35 foreign ambient scope guards --
+        the same class sibling corr lanes record
+        (corr-w25-bpf 25, corr-w25-cap-prctl 20,
+        corr-w25-fadvise 24, corr-w25-copy-file-range 14):
+        every committed union delta carrying vmm_smoke/
+        tools/ bytes flips these guards red by design
+        (they are not this lane's pins; they fire on the
+        brief-sanctioned linux_leg.rs comment + uart.h
+        surfaces, identical envelope to the siblings
+        above). Names in comm2-head-only.txt.
   comm tails at kernel/logs/corr-w25-restart-syscall/
   paired-suite-comm.txt + head-suite-2.log.

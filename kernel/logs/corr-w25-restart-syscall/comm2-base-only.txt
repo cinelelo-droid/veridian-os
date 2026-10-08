@@ -1,0 +1,4 @@
+r_rev_w25_restart_syscall::tests::defect_F_w25rs_rev2_handler_window_replay
+r_rev_w25_restart_syscall::tests::defect_F_w25rs_rev3_blocked_signal_replay
+r_rev_w25_restart_syscall::tests::defect_F_w25rs_rev4_u16_narration
+r_rev_w25_restart_syscall::tests::defect_F_w25rs_rev5_pin_staging_numbers
