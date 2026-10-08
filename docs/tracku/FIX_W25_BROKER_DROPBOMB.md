@@ -112,7 +112,7 @@ architect cares; out of F-PU-5's panic-vs-error scope.
    (:564-612); authored hunks format-clean.
 4. Host pins `cargo test --lib r_fix_w25_broker_dropbomb` +
    full `--lib` serial gate -- verbatim tails in the sidecar.
-5. Pins: `r_fix_w25_broker_dropbomb` (10 tests) -- the lexical
+5. Pins: `r_fix_w25_broker_dropbomb` (11 tests) -- the lexical
    arm census plus a verbatim splice of the post-fix
    `revoke_device` compiled and DRIVEN on-host: scripted
    `find_index` Err, state gate, generation mismatch, epoch

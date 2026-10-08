@@ -29,7 +29,7 @@ FINDINGS CLOSED:
     IN-LANE (panic-on-error-arm is a defect regardless of
     reachability -- F-SYS2-4 precedent).
 
-PINS (kernel/tests/r01a-host/src/r_fix_w25_broker_dropbomb.rs, 10):
+PINS (kernel/tests/r01a-host/src/r_fix_w25_broker_dropbomb.rs, 11):
   fix_pu5_find_index_arm_disarms        -- Err(e)=>{defuse;returnErr(e)}
   fix_pu5_epoch_arm_disarms             -- None=>{defuse;returnErr(Capacity)}
   fix_pu5_every_early_return_disarms    -- 4 returns / 5 defuses / 0 `?`
