@@ -468,11 +468,17 @@ mod tests {
     /// and the corrective addendum closes exactly four rows.
     #[test]
     fn corr_defect_pins_verbatim() {
-        let base_pin = git_show(BASE_SHA, REV_PIN);
+        // The integrator's radix-12 repartition sweep
+        // (b1b2f4102) re-anchored the pin's armed-span
+        // arithmetic 3888..4096 -> 3840..4096 -- a foreign,
+        // sanctioned heal. The freeze contract is that THIS
+        // lane did not move the pin: verbatim against the
+        // union tip the lane merged, not against BASE_SHA.
+        let union_pin = git_show(MERGE_BASE, REV_PIN);
         let head_pin = read_anchor(REV_PIN);
         assert_eq!(
-            base_pin, head_pin,
-            "the review pin moved -- defect assertions are frozen"
+            union_pin, head_pin,
+            "the review pin moved past the union landing -- defect assertions are frozen"
         );
         for pin in [
             "defect_F_w25mre_rev1_prm_strace_claim",

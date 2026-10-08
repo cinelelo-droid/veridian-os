@@ -173,3 +173,22 @@ abi-freeze:
        empty
   PASS: frozen surface identical to committed manifest
        (regen provenance verified)
+
+## UNION LANDING (6479fc38a -> b1b2f4102)
+- Integrator landed radix-12 repartition (F-W25RS-REV-1):
+  stage_span 3888..4096 -> 3840..4096 + E0062
+  duplicate-limit fold + pin sweep heals. The fold
+  resolves the preexisting init compile break this lane
+  flagged (init now cargo-checks clean).
+- Merge conflict: init/src/loader.rs mega-line only.
+  Resolved to THEIR dedup+repartition (base: 3840, single
+  limit line) with this lane's heals re-applied verbatim:
+  the w25mre literal re-record + corr graft clause.
+- Pin re-anchors (r_corr_w25_process_mrelease.rs only):
+  MERGE_BASE -> b1b2f4102 (live merge-base moved by the
+  merge); corr_defect_pins_verbatim now compares the rev
+  pin against the union tip -- their sweep legitimately
+  edited it (armed-span arithmetic 3888 -> 3840); the
+  freeze contract is this lane never moved it.
+- Post-merge: corr module 8/8 green, 4/4 defect pins
+  green, cargo check -p init PASS.
