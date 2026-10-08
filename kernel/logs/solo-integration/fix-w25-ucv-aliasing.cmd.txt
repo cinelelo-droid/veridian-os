@@ -88,4 +88,4 @@ GATES (verbatim tails in kernel/logs/fix-w25-ucv-aliasing/):
   5. rustfmt --edition 2021 on authored test file
   6. US-ASCII on authored surfaces
 
-PR: <pending -- recorded post-open>
+PR: https://github.com/cinelelo-droid/veridian-os/pull/712
