@@ -15402,7 +15402,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // the dry-run wire. The 171B stage blob rides .data (the
     // radix-12 fence leaves .rodata no headroom for a blob
     // this size) under the same placement split the compact
-    // siblings use; the 47B of u16 counters ride .bss.
+    // siblings use; the 94B of u16 counters ride .bss.
     static W25FT_CTRS: [AtomicU16; 47] = [const { AtomicU16::new(0) }; 47];
     #[unsafe(link_section = ".data")]
     static W25FT_STAGES_B: [u8; 171] = *b"ini gpd msk mnt dmd fcr apl awf axf fok rtf dfd ndf bad abs f20 f80 f4x mx sln slf slp slv cfw pfl emp epf epg epn epc eac eb2 nbd lnk dtr nul nxe rom lgc lgw cnt all all+";

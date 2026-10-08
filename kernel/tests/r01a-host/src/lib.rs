@@ -11794,6 +11794,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_ept_fixes", /* Re-aim (corr-w25-ept-fixes): corr pin mod admitted sorted */
         "r_corr_w25_eventfd", /* Re-aim (corr-w25-eventfd): corr pin mod admitted sorted */
         "r_corr_w25_exit_freeze", /* Re-aim (corr-w25-exit-freeze): corr pin mod admitted sorted */
+        "r_corr_w25_faccessat2", /* Re-aim (corr-w25-faccessat2): corr pin mod admitted sorted */
         "r_corr_w25_fadvise", /* Re-aim (corr-w25-fadvise): corr pin mod admitted sorted */
         "r_corr_w25_fchmodat2", /* Re-aim (corr-w25-fchmodat2): corr pin mod admitted sorted */
         "r_corr_w25_fd_notify", /* Re-aim (corr-w25-fd-notify): corr pin mod admitted sorted */
@@ -13678,6 +13679,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-exit4713-wedge |", /* Re-aim (w25-exit4713-wedge): this lane's ledger row admitted sorted */
         "| w25-faccessat2 |", /* Re-aim (w25-faccessat2): this lane's ledger row admitted sorted */
         "| w25-faccessat2-rev |", /* Re-aim (rev-w25-faccessat2): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| corr-w25-faccessat2 |", /* Re-aim (corr-w25-faccessat2): corr ledger row admitted pair-adjacent to the review row */
         "| w25-fadvise |", /* Re-aim (w25-fadvise): this lane's ledger row admitted sorted (pair-adjacent seat superseded; reseated by integrator) */
         "| w25-fadvise-rev |", /* Re-aim (rev-w25-fadvise): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-fadvise |", /* Re-aim (corr-w25-fadvise): corr ledger row admitted pair-adjacent to the review row */
@@ -28645,3 +28647,15 @@ pub mod r_fix_v03_virtio_enable;
 // | w25-faccessat2-rev | (pair-adjacent).
 /* Re-aim (rev-w25-faccessat2): this lane's END decl */
 pub mod r_rev_w25_faccessat2;
+
+// corr-w25-faccessat2: the corrective lane's pin mod -- heals
+// the two rev-w25-faccessat2 doc-grade defects (the
+// linux_leg.rs graft comment's 94B counter cost + the init.c
+// msk doc row's 0/022 measured column). Corr doc
+// docs/tracku/CORR_W25_FACCESSAT2.md; sidecar
+// kernel/logs/solo-integration/corr-w25-faccessat2.cmd.txt;
+// TRACK-U +1 END row | corr-w25-faccessat2 |. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (corr-w25-faccessat2): this lane's END decl */
+pub mod r_corr_w25_faccessat2;

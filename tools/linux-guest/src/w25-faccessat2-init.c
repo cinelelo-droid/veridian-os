@@ -57,7 +57,7 @@
  *
  *   ini  pid=1 ppid=0 identity                                   (both)
  *   gpd  fa2(FDCWD,"nf",R_OK,0) door detect           -2/-38
- *   msk  umask(000) -- scratch modes land verbatim      0
+ *   msk  umask(000) -- scratch modes land verbatim   0/022 (= rc=18)
  *   mnt  mkdir /w + mount tmpfs                        0/0
  *   dmd  mkdir work + sacrificial-cwd + mount dirs      0
  *   fcr  openat fixtures f/g/z/h/k + links + d2 + fds   0

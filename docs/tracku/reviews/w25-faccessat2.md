@@ -249,3 +249,25 @@ it stands.
   negations for the rev evidence dir.
 - Zero kernel/src + shared + libveridian + pm + vmm_smoke +
   init/src + tools bytes (REVIEW ONLY).
+
+## Corrective addendum (corr-w25-faccessat2)
+
+Corrective lane `corr/w25-faccessat2` closing the two
+findings, branched off `origin/wave1/integration` tip
+`2725f7394` (this review's own merge). Both doc-grade
+mislabels are healed verbatim on their surfaces; the
+committed wire bytes and the fence math stand untouched.
+Zero edits to the findings above.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W25FT-REV-1 (m) | CLOSED | `vmm_smoke/src/linux_leg.rs` graft comment now reads "the 94B of u16 counters ride .bss" -- the same 94B the lane's elf-measure.txt, this review's elf-remeasure.txt, and the loader clause recorded all along. The `[AtomicU16; 47]` static and the 171B stage blob are byte-untouched; the delta is exactly the one comment line. |
+| F-W25FT-REV-2 (m) | CLOSED | `tools/linux-guest/src/w25-faccessat2-init.c` `msk` doc row now reads `0/022 (= rc=18)` in the table's own `X/Y` convention -- the code's accepted set (`rc == 0 || rc == 022`, the two plausible kernel defaults) plus the value the wire legitimately emits on dry-run.out :6 and carrier :34860 (`w25ft msk rc=18 ok=1`, the PREVIOUS umask the initramfs default leaves). |
+
+Defect pins: `defect_F_w25ft_rev1_leg_comment_47b` and
+`defect_F_w25ft_rev2_msk_doc_understates` (both flipped
+green by this lane's heals) in the frozen
+`kernel/tests/r01a-host/src/r_rev_w25_faccessat2.rs`. The
+corr module
+`kernel/tests/r01a-host/src/r_corr_w25_faccessat2.rs`
+re-derives the healed states host-side.

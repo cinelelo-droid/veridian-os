@@ -1,0 +1,74 @@
+================================================================
+corr-w25-faccessat2 -- CORRECTIVE sidecar
+================================================================
+LANE:      corr-w25-faccessat2 (corr/w25-faccessat2)
+           -- the corrective lane closing the findings of
+           the hostile review rev-w25-faccessat2
+           (docs/tracku/reviews/w25-faccessat2.md,
+           verdict REVISE -- 0C/0M/2m/0nn; review merged at
+           2725f7394 onto wave1/integration). The frozen
+           defect_F_w25ft_rev{1,2}_* pins in
+           kernel/tests/r01a-host/src/r_rev_w25_faccessat2.rs
+           assert the corrected states.
+TIMESTAMP: 2026-10-08 UTC
+RUNNER:    /home/ubuntu/repos/veridian-os-corr-w25-faccessat2
+           (worktree; branch corr/w25-faccessat2; branched
+           off origin/wave1/integration tip 2725f7394 -- the
+           review merge itself)
+BASE:      wave1/integration @2725f7394
+BRANCH:    corr/w25-faccessat2
+PR:        base wave1/integration, non-draft
+
+VERDICT:   both findings closed -- F-1 healed on the
+           vmm_smoke/src/linux_leg.rs graft comment (94B,
+           the figure the fence math already recorded), F-2
+           healed on the init.c msk doc row (0/022 = rc=18,
+           the value both committed wires emit). Defect pins
+           defect_F_w25ft_rev1_leg_comment_47b +
+           defect_F_w25ft_rev2_msk_doc_understates flip
+           GREEN at head.
+
+FINDINGS CLOSED: 2 / 2
+  F-W25FT-REV-1 (m) -- linux_leg.rs:15405 graft comment
+    claimed "the 47B of u16 counters ride .bss" where
+    [AtomicU16; 47] is 94 bytes. The lane's
+    elf-measure.txt, the review's elf-remeasure.txt, and
+    the loader.rs clause all recorded the true 94B; only
+    the comment understated by 2x. CLOSED: the comment now
+    reads "the 94B of u16 counters ride .bss" -- one line,
+    in place; statics/blob/arm byte-untouched.
+  F-W25FT-REV-2 (m) -- init.c:60 doc table `msk` row listed
+    a bare `0` the wire never emits; umask(0) returns the
+    PREVIOUS mask (initramfs default 0022) so the wire
+    reads `w25ft msk rc=18 ok=1` on dry-run.out :6 and
+    carrier :34860; code accepts rc==0 || rc==022. CLOSED:
+    the row now reads `0/022 (= rc=18)` -- the accepted set
+    in the table's own X/Y convention plus the measured
+    emission.
+
+SCOPE: the two sanctioned heal sites only -- one comment
+  line inside the w25ft graft of vmm_smoke/src/linux_leg.rs
+  and one doc-table row of
+  tools/linux-guest/src/w25-faccessat2-init.c -- plus corr
+  record surfaces (corr doc, pin, sidecar, TRACK-U END row,
+  lib.rs x3 admits, .gitignore sidecar negation, append-only
+  review addendum). ZERO kernel/src/shared/libveridian/pm/
+  init/bootloader/crates bytes; the stage_span loader
+  mega-line is a hard frozen surface -- untouched. Zero
+  edits to the review pin, the review doc findings, the
+  review sidecar, or the rev evidence dir.
+
+GATES (at head, per dispatch -- ONE filter per run):
+  PENDING -- filled after the recorded head run.
+
+PAIRED ATTRIBUTION: both defect pins were expected-red at
+  base (asserting FIXED states) and flip green under the
+  heals; the paired rev/impl modules (r_rev_w25_faccessat2,
+  r_w25_faccessat2) stay green -- the heals touch no
+  behavior, only a comment literal and a doc-table column
+  those pins never needled.
+
+EXPECTED-RED: none self-authored. (No paired full-suite comm
+  was run per this dispatch's gate list; foreign ambient
+  scope guards may trip on the two sanctioned healed files
+  -- the integrator-owned class.)
