@@ -11773,6 +11773,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_io_uring", /* Re-aim (corr-w25-io-uring): corr pin mod admitted sorted */
         "r_corr_w25_ipv6", /* Re-aim (corr-w25-ipv6): corr pin mod admitted sorted */
         "r_corr_w25_itimer", /* Re-aim (corr-w25-itimer): corr pin mod admitted sorted */
+        "r_corr_w25_kcmp", /* Re-aim (corr-w25-kcmp): corr pin mod admitted sorted */
         "r_corr_w25_keyctl", /* Re-aim (corr-w25-keyctl): corr pin mod admitted sorted */
         "r_corr_w25_landlock", /* Re-aim (corr-w25-landlock): corr pin mod admitted sorted */
         "r_corr_w25_madvise", /* Re-aim (corr-w25-madvise): corr pin mod admitted sorted */
@@ -13639,6 +13640,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-itimer-rev |", /* Re-aim (rev-w25-itimer): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-kcmp |", /* Re-aim (w25-kcmp): this lane's ledger row admitted sorted */
         "| w25-kcmp-rev |", /* Re-aim (rev-w25-kcmp): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| corr-w25-kcmp |", /* Re-aim (corr-w25-kcmp): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-keyctl |", /* Re-aim (w25-keyctl): this lane's ledger row admitted sorted */
         "| w25-keyctl-rev |", /* Re-aim (rev-w25-keyctl): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-keyctl |", /* Re-aim (corr-w25-keyctl): corr ledger row admitted (pair-adjacent to the review row) */
@@ -27851,3 +27853,7 @@ pub mod r_corr_w25_pkeys;
 pub mod r_w25_kcmp;
 /* Re-aim (rev-w25-kcmp): this lane's END decl */
 pub mod r_rev_w25_kcmp;
+/* Re-aim (corr-w25-kcmp): this lane's END decl -- the
+corrective leg closing rev-w25-kcmp's five findings;
+pair-adjacent to the rev decl. */
+pub mod r_corr_w25_kcmp;

@@ -5,10 +5,10 @@ veridian-ldd guest: w25kp ini pid=1 ppid=0 ok=1
 veridian-ldd guest: w25kp dck rc=0 ok=1
 veridian-ldd guest: w25kp slf t=0000000 ok=1
 veridian-ldd guest: w25kp frk cp=2 ok=1
-veridian-ldd guest: w25kp fvm rc=1 ok=1
+veridian-ldd guest: w25kp fvm rc=2 ok=1
 veridian-ldd guest: w25kp fif rc=2 ok=1
-veridian-ldd guest: w25kp ffs rc=2 ok=1
-veridian-ldd guest: w25kp fsh rc=1 ok=1
+veridian-ldd guest: w25kp ffs rc=1 ok=1
+veridian-ldd guest: w25kp fsh rc=2 ok=1
 veridian-ldd guest: w25kp fio rc=0 ok=1
 veridian-ldd guest: w25kp fsv rc=0 ok=1
 veridian-ldd guest: w25kp cln sp=3 ok=1
@@ -18,7 +18,7 @@ veridian-ldd guest: w25kp cfs rc=0 ok=1
 veridian-ldd guest: w25kp csh rc=0 ok=1
 veridian-ldd guest: w25kp cio rc=0 ok=1
 veridian-ldd guest: w25kp csv rc=0 ok=1
-veridian-ldd guest: w25kp fdl i=0 o=2 d=0 ok=1
+veridian-ldd guest: w25kp fdl i=0 o=1 d=0 ok=1
 veridian-ldd guest: w25kp ded rc=-3 ok=1
 veridian-ldd guest: w25kp bty t8=-22 t42=-22 ok=1
 veridian-ldd guest: w25kp bix i1=-9 i2=-9 ok=1

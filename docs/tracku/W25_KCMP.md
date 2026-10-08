@@ -95,9 +95,11 @@ The measured chain, in wire order:
 - `ini` identity (pid=1, ppid=0);
 - `dck` first kcmp door: kcmp(1, 1, FILE, 0, 0) --
   the DETECTOR that arms `w25kp_eno` (live vs -38);
-- `slf` the same-pid self battery: all eight types
-  against itself must be rc=0 except EPOLL_TFD
-  against a NULL slot pointer, which is -EFAULT;
+- `slf` the same-pid self battery: the first seven
+  types (FILE..SYSVSEM) against itself, all rc=0
+  (`t=0000000`); EPOLL_TFD is exercised by the
+  `eph..epz` door family -- the NULL-slot -EFAULT
+  case is `epz`, not `slf`;
 - `frk` fork + pipe rendezvous (cp=<child pid>);
 - the fork-divergence family `fvm`/`fif`/`ffs`/`fsh`/
   `fio`/`fsv`: plain fork makes VM, FILES, FS, and
@@ -120,11 +122,11 @@ The measured chain, in wire order:
   hits rc=0, `epm` an unregistered one misses
   (ordering), `ept` out-of-range toff -ENOENT,
   `epn` unregistered target fd -ENOENT, `epc` the
-  cross-pid cooperation proof (parent adds the
-  CLONE_FILES-shared fd to the sibling's epoll
-  instance via epoll_ctl ON THE SIBLING'S efd -- the
-  shared fd table makes the operation legal -- then
-  kcmp confirms the slot, st=0), `epb` bad idx1
+  cross-pid cooperation proof (a pure
+  kcmp(sp,self,EPOLL_TFD,tp[0],&sl) compare -- no
+  epoll call runs here: tp[0] was registered at
+  `eph` on the shared table, so the CLONE_FILES
+  sibling's idx1 view resolves it, rc=0, st=0), `epb` bad idx1
   -EBADF, `epe` bad efd -EBADF, `epx` non-epoll efd
   -EINVAL, `epz` NULL slot pointer -EFAULT;
 - `cnt` the per-door call ledger (kc/ep/op/ch) and
@@ -165,8 +167,12 @@ equality.
 The leg-side census is the compact variant the
 radix-12 fence demands: a packed stage-name blob
 (`W25KP_STAGES`, 32 three-char names in wire order)
-+ one `static W25KP_CTRS: [AtomicU64; 36]` fn-scope
-counter array (the w25-mempolicy convention --
++ one `static W25KP_CTRS: [AtomicU16; 36]` fn-scope
+counter array (36 x u16 = 72B -- the counter width
+is exactly what lets the 127B blob + 72B counters
++ pad fit LOAD3's 216B post-diet headroom; U64
+counters alone would cost 288B and not fit; the
+w25-mempolicy convention --
 never `let mut` locals on the pop_avail faulting
 chain) + ONE shared prefix-scan arm `w25kp_arm`
 called bare at BOTH the THR-line site and the

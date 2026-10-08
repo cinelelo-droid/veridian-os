@@ -2152,3 +2152,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/corr-w25-pkeys/.
 !kernel/logs/corr-w25-pkeys/**/*.log
 !kernel/logs/corr-w25-pkeys/**/*.txt
+# corr-w25-kcmp lane evidence dir (paired suite tails +
+# strace re-capture receipts) under
+# kernel/logs/corr-w25-kcmp/.
+!kernel/logs/corr-w25-kcmp/**/*.log
+!kernel/logs/corr-w25-kcmp/**/*.txt
