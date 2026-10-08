@@ -1,0 +1,45 @@
+kernel: 6.8.0-1061-aws
+== flag refusal ladder ==
+flags=0x2 sz4k           rc=-22 (errno 22)
+flags=-1 sz4k            rc=-22 (errno 22)
+flags=0xff sz4k          rc=-22 (errno 22)
+flags=0 sz0              rc=-22 (errno 22)
+== size taxonomy (flags=SET_TOKEN) ==
+flags=1 size=0           rc=-28 (errno 28)
+flags=1 size=1           rc=-28 (errno 28)
+flags=1 size=2           rc=-28 (errno 28)
+flags=1 size=3           rc=-28 (errno 28)
+flags=1 size=4           rc=-28 (errno 28)
+flags=1 size=5           rc=-28 (errno 28)
+flags=1 size=6           rc=-28 (errno 28)
+flags=1 size=7           rc=-28 (errno 28)
+flags=1 size=8           rc=128312663810048 (errno 0)
+flags=1 size=9           rc=-22 (errno 22)
+flags=1 size=4097        rc=-22 (errno 22)
+flags=1 size=4104        rc=128312663568384 (errno 0)
+flags=1 size=1<<40       rc=-12 (errno 12)
+== addr taxonomy (flags=1, size=4096) ==
+addr=0x10000000 (<4G)    rc=-34 (errno 34)
+addr=0x40126e (<4G+unalign) rc=-34 (errno 34)
+addr=0x100000000 (=4G)   rc=4294967296 (errno 0)
+addr=0x700000000123 (unalign) rc=-22 (errno 22)
+addr=0x700000000000 (hint) rc=123145302310912 (errno 0)
+== token arithmetic ==
+map sz4096: 0x74b31ebb5000
+token@+4088  = 0x74b31ebb6001  expect (m+4096)|1 = 0x74b31ebb6001
+map sz4104: 0x74b31ebb2000
+token@+4096  = 0x74b31ebb3009  expect (m+4104)|1 = 0x74b31ebb3009
+word@+8184   = 0x0  expect 0 (mid-map placement)
+map flags=0: 0x74b31ebb0000
+tail@+4088   = 0x0  expect 0 (no token)
+== collision ==
+re-map same addr         rc=-17 (errno 17)
+== store policy ==
+plain store child st=139 (139=SIGSEGV)
+mprotect(PROT_WRITE) rc=0
+post-mprotect store st=139 (139=SIGSEGV)
+== fork token inheritance ==
+parent tok=0x74b31ebad001 child tok=0x74b31ebad001 st=0
+== munmap / arch_prctl ==
+munmap                   rc=0 (errno 0)
+ARCH_SHSTK_ENABLE        rc=-22 (errno 22)

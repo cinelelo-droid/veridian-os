@@ -1,0 +1,13 @@
+cd <review-worktree> @ af1ce624a
+cargo check -p vmm_smoke --target x86_64-unknown-none
+
+error: this file contains an unclosed delimiter
+     --> vmm_smoke/src/linux_leg.rs:34208:3
+      |                                                          - unclosed delimiter
+      |                              - unclosed delimiter
+      |                              - unclosed delimiter
+      |                                              - unclosed delimiter
+error: could not compile `vmm_smoke` (bin "vmm_smoke") due to 1 previous error
+
+FOUR unclosed delimiters, matching the four dropped closing braces
+at the w25cs_arm -> w25hs_arm graft boundary (see merge-region.txt).

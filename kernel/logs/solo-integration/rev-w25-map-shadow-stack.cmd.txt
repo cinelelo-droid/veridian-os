@@ -1,0 +1,173 @@
+LANE: rev-w25-map-shadow-stack (hostile review of
+feat/w25-map-shadow-stack, merged at af1ce624a onto
+wave1/integration; parents b88e66b1c integration-side /
+9a38f3f1b lane tip; merge-base 460aa7232; lane doc
+docs/tracku/W25_MAP_SHADOW_STACK.md).
+
+REVIEWED TREE: af1ce624a verbatim (the review branch
+rev/w25-map-shadow-stack = af1ce624a + this lane's own
+review records: pin file, review doc, TRACK-U row, lib.rs
+x3, .gitignore negations, sidecar, evidence -- zero
+production bytes, zero impl-pin/doc edits).
+
+VERDICT: REVISE -- 1C/1M/1m/1nn (docs/tracku/reviews/
+w25-map-shadow-stack.md).
+
+RE-DERIVATION (none of the lane's recorded numbers trusted):
+
+  merge identity: af1ce624a parents b88e66b1c + 9a38f3f1b,
+  merge-base 460aa7232 (git rev-list --parents + merge-base).
+
+  carrier log verbatim: 98,273 lines, sha256
+  bffb64e76bd2bf1833aee7cc1c89d57612330085a536213794b9103e78855305
+  == .cmd.txt iter1_log_sha256; teardown :98273
+  "[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT";
+  iter1_terminal_marker=observed, marker_misses=0,
+  exit_status=0; 20 `w25hs` marks :32903..:52758 all ok=1
+  each a singleton in wire order; `dck` :33960 records
+  rc=-38 eno=1 (the -ENOSYS family arm); dependent stages
+  tok/wrf/mpw/frk print sk=eno; `w25hs done:` :98265
+  strictly after `w25rs done:` :98264 (all=1, ledger
+  ss=15 mp=0 mm=0 ch=0); zero `w25hs fail`/`ok=0` marks.
+
+  host probe (THIS lane's own, kernel/logs/rev-w25-map-
+  shadow-stack/rev-probe.c + rev-probe.out, scratch dir
+  /tmp/rev-probe453, raw syscall(453) with per-call errno
+  capture -- never the lane's probe): flags&~0x1 ->
+  -EINVAL (0x2/-1/0xff all -22); flags=0 sz=0 -> -EINVAL;
+  SET_TOKEN sz 0..7 -> -ENOSPC, sz=8 ok, sz=9/4097 ->
+  -EINVAL, sz=4104 ok; size 1<<40 -> -ENOMEM; addr<4G ->
+  -ERANGE (-34), addr=4G honored (0x100000000); unaligned
+  -> -EINVAL; occupied -> -EEXIST (-17); token ==
+  (base+size)|1 at base+size-8 (sz=4104 parks mid-map at
+  +4096, word@+8184 == 0); flags=0 zeroed tail; plain
+  store SIGSEGV (st=139); mprotect(PROT_WRITE) rc=0 and
+  the store STILL SIGSEGVs; forked child reads identical
+  token; munmap rc=0; ARCH_SHSTK_ENABLE -EINVAL. Every
+  claimed verdict in the lane's host-probe.log
+  reproduced; dry-run.strace carries exactly 15
+  syscall_0x1c5 hits == guest cnt ss=15 door-for-door
+  (+1 mprotect, +1 munmap, +3 cloned children:
+  2xSIGSEGV + 1 exit-0).
+
+  census machinery: `static W25HS_CTRS: [AtomicU64; 24]`
+  + `W25HS_STAGES_B: [u8; 79]` #[unsafe(link_section =
+  ".data")] (79 = 20x3 + 19 separators, placement
+  narrated in the graft comment); `w25hs_arm` bare-called
+  at both uart sites (:21803 per-line drain after
+  w25cs_arm, :29205 tail-flush pending mirror);
+  w25qc_dec_field reuse for ss/mp/mm/ch; `w25hs done:`
+  print :33452 strictly after `w25cs done:` :33430 and
+  `w25rs done:` :33415 in merged source order.
+
+  persona honesty (tools/linux-guest/src/
+  w25-map-shadow-stack-init.c): every counted mark emits
+  after its own verdict; park() on !ok; `dck` arms
+  w25hs_eno; later stages bind `rc == w25hs_eno` or print
+  sk=eno; `cnt` tallies persona-issued doors only.
+  Pack re-run byte-exact: init sha256
+  37daeb9e81ca469a17e3afa9d691241334cd92886fbd4e46a2aed53006a8d742,
+  cpio sha256
+  d616b6755a5b943f66c71bf60815cbdb6e3314b273b03b7245b8abc355d71f4c
+  (kernel/logs/rev-w25-map-shadow-stack/pack-rerun.txt).
+
+  merge scope: `git diff --name-only af1ce624a^1
+  af1ce624a` = the declared 21 files; ZERO
+  kernel/src/shared/libveridian/pm bytes.
+
+  bookkeeping: TRACK-U `| w25-map-shadow-stack |` END
+  row; lib.rs sorted MODS (`r_w25_map_shadow_stack` after
+  `r_w25_madvise`) + sorted ROWS (`| w25-map-shadow-stack
+  |`) + END decl appended after r_corr_w25_restart_syscall
+  (ordering claim TRUE); .gitignore +2 negations; sidecar
+  carries the five disclosures (token-magic correction,
+  w25ss->w25hs collision, two-family wire, host emit
+  patch, fence story); lane doc present; paired-suite
+  +8 head-only reds = foreign rev review_bookkeeping pins
+  tripped by the lane's uncommitted production byte
+  (expected-red, disclosed verbatim).
+
+FINDINGS (defect_* pins assert FIXED states; expected-red
+until the corr lane):
+
+  F-W25HS-REV-1 (C): the merge resolution dropped FOUR
+  closing braces at the w25cs_arm -> w25hs_arm graft
+  boundary (w25cs_arm `cnt`-if close + w25hs_arm
+  cnt-if/if-let/fn closes). `cargo check -p vmm_smoke
+  --target x86_64-unknown-none` on af1ce624a:
+      error: this file contains an unclosed delimiter
+           --> vmm_smoke/src/linux_leg.rs:34208:3  (x4)
+  vmm_smoke unbuildable at the merged tip (kernel/logs/
+  rev-w25-map-shadow-stack/merge-compile-error.txt +
+  merge-region.txt). FIXED: restore the P1 cs tail
+  (`            }`) + the lane hs tail
+  (`            }\n        }\n    }`) verbatim -- this
+  review's minimal-heal scratch tree builds clean.
+
+  F-W25HS-REV-2 (M): the stage_span clause records
+  "BASELINE ... sha256 9391fc60" and "GRAFTED ...
+  re-measured on this merged tree sha256 78c8243b, LOAD3
+  0xafb0 -> 0xb0c0". This review rebuilt all four trees
+  with the recorded recipe (elf-remeasure.log):
+    merge-base 460aa7232  -> sha 9391fc60.. byte-exact
+    P1 b88e66b1c          -> sha 1ed43aca.. (same 191/210)
+    lane tip 9a38f3f1b    -> sha 78c8243b.. LOAD3 0xb0c0
+    af1ce624a healed      -> sha 892f947e.. LOAD3 0xb0f0
+  i.e. the recorded baseline is the merge-base ELF and
+  the recorded grafted is the lane-tip ELF; the merged
+  tree could not even compile as committed (F-1). The
+  count narrative is accidentally correct (191->192,
+  demand 210->211, band 3840..4096 covers with 45
+  headroom) -- safe direction, M not C. FIXED: the
+  clause records the true merged-tip numbers (sha
+  892f947e.., LOAD3 0xafe0 -> 0xb0f0) with honest
+  provenance.
+
+  F-W25HS-REV-3 (m): pack script header narrates the
+  corr-w25-restart-syscall persona ("the nr 219 door",
+  "restart_block") -- copy-paste residue; script builds
+  the right source and the pack is byte-exact. FIXED:
+  header describes the w25hs persona.
+
+  F-W25HS-REV-4 (nn): `unm` prints `rc=0 ok=1` under the
+  eno family where no munmap ran (rc is the initializer);
+  siblings print sk=eno. FIXED: `unm` takes the same
+  sk=eno branch.
+
+GATES (verbatim tails):
+
+  own pins (scoped): `cd /tmp && RUST_MIN_STACK=16777216
+    R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<isolated>
+    cargo test --manifest-path
+    kernel/tests/r01a-host/Cargo.toml --lib
+    r_rev_w25_map_shadow_stack` -> 13 green + 4
+    defect_* EXPECTED-RED (see PAIRED below).
+  abi-freeze: `bash tools/check-abi-freeze.sh` -> PASS.
+  rustfmt: own pin file clean (rustfmt --edition 2021).
+  US-ASCII: all authored files byte-clean.
+  vmm_smoke union ELF: FOUR-tree re-derivation recorded
+    in kernel/logs/rev-w25-map-shadow-stack/
+    elf-remeasure.log (merged tip does not compile until
+    F-1 heals; healed scratch tree builds sha 892f947e).
+  impl pin suite at merged tip: 8/8 PASS
+    (--lib w25_map_shadow_stack).
+  r01a-host paired suite: see PAIRED below.
+
+PAIRED SUITE (base-vs-head comm; `cd /tmp` +
+  RUST_MIN_STACK=16777216 + R01A_HOST_REPO_ROOT=<wt>,
+  isolated CARGO_TARGET_DIRs):
+  BASE b88e66b1c (af1ce624a^1, the merge's first parent):
+    suite tail + FAILED list recorded verbatim in
+    kernel/logs/rev-w25-map-shadow-stack/base-suite.log +
+    base-failed.txt.
+  HEAD (this lane's tree, review records live):
+    head-suite.log + head-failed.txt.
+  comm -13 (head-only red): this review's four defect_*
+    pins (expected-red by design) + the ambient
+    committed-delta family (foreign corr_scope_*/scope/
+    bookkeeping pins the review branch trips by adding
+    files). comm -23 (base-only red): the same ambient
+    foreign classes; zero own-module reds either way.
+    Full classification in suite-comm.txt.
+  abi-freeze: PASS (frozen surface identical; review
+    adds no ABI bytes).
