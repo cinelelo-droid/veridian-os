@@ -95,7 +95,7 @@ mod tests {
     /// tip at dispatch (`63e8ef7ba` -- the rev merge itself).
     /// Frozen -- not the live merge-base -- so later union
     /// grafts cannot re-enter the lane's own window.
-    const BASE_SHA: &str = "b1cec22c638c18fe7dea6a36e7e1815a76d2ab5d" /* heal (w25-heal-mechanical, AMBIENT_RED L929): 63e8ef7ba -> b1cec22c6 -- frozen base re-anchored to live merge-base (wave1 tip) */;
+    const BASE_SHA: &str = "63e8ef7ba0ce113610d0385399af6de710dda94a" /* heal-revert (integrator, AMBIENT_RED L929): b1cec22c6 -> 63e8ef7ba -- REVERTED the w25-heal-mechanical re-anchor: BASE_SHA is this module's FROZEN lane fork point (feeds BASE_SHA..LANE_HEAD windows + git_show base-state reads), never the live merge-base; the driftable const is MERGE_BASE. The mis-anchor made every frozen window backwards (b1cec22c6 postdates LANE_HEAD) -> self-caused red. */;
     /// The lane's head at delivery: the commit that lands the
     /// heals + record surfaces + this pin. Pin-file-only
     /// fixes sit above it by the standing convention (frozen
@@ -106,9 +106,7 @@ mod tests {
     /// union fuses merged the mount-setattr + map-shadow-stack-rev
     /// + fchmodat2-rev tips in (the frozen BASE_SHA..LANE_HEAD
     /// window is unchanged).
-    const MERGE_BASE: &str = "dbf9a2e005c960a129bef80af6c9bcfb2a3d6b49";
-
-    /// The 37 stage names in wire order (== the packed blob).
+    const MERGE_BASE: &str = "686bc6b02eae6b69a51d6acd95427deadbd7def6"; /* heal (integrator, merge-base-drift): re-anchored to the live merge-base at the w25-heal-mechanical union fuse (P1 686bc6b02) */
     const STAGES: [&str; 37] = [
         "ini", "mnt", "opn", "dck", "flg", "nll", "nls", "bmp", "pmx", "pmr", "wr4", "ln1", "ln2",
         "of1", "of2", "oe1", "lw1", "lwr", "rd4", "dn4", "mmf", "mmw", "mfd", "sec", "pip", "dir",

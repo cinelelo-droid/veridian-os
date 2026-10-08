@@ -109,7 +109,7 @@ mod tests {
     // merge `481acf838` (it landed between dispatch and delivery),
     // so the true lane base is 481acf838, not the dispatch-time
     // tip `e6d787b1d` recorded below.
-    const MERGE_BASE: &str = "b1cec22c638c18fe7dea6a36e7e1815a76d2ab5d" /* heal (w25-heal-mechanical, AMBIENT_RED L931): f82af57b9 -> b1cec22c6 -- frozen base re-anchored to live merge-base (wave1 tip) */; /* Re-aim (integrator): union merge-base drifted to the post-kcmp-corr tip as further merges landed */
+    const MERGE_BASE: &str = "686bc6b02eae6b69a51d6acd95427deadbd7def6" /* heal (integrator, merge-base-drift): b1cec22c6 -> 686bc6b02 -- correct const, stale anchor: several merges landed while the heal lane was in flight; re-anchored to the live merge-base at this union fuse (P1 686bc6b02). Prior heals: f82af57b9 -> b1cec22c6 (w25-heal-mechanical, AMBIENT_RED L931) */; /* Re-aim (integrator): union merge-base drifted to the post-kcmp-corr tip as further merges landed */
     const BASE_SHA: &str = "481acf838b924553e070276a4bbb4b12eb0e5307";
     const LANE_HEAD: &str = "62b3a6a0cc82da55e57c55e3a87103e105eaf5f3";
     // Re-aim (integrator): the merged-tree window is the union

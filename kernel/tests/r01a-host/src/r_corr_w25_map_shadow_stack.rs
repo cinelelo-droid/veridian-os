@@ -97,7 +97,7 @@ mod tests {
     /// own re-aim on the rev-w25-fchmodat2 union). Frozen --
     /// not the live merge-base -- so later union grafts
     /// cannot re-enter the lane's own window.
-    const BASE_SHA: &str = "b1cec22c638c18fe7dea6a36e7e1815a76d2ab5d" /* heal (w25-heal-mechanical, AMBIENT_RED L956): 639cc995c -> b1cec22c6 -- frozen base re-anchored to live merge-base (wave1 tip) */;
+    const BASE_SHA: &str = "639cc995cdc0f0d1877ca4e0c1196be6b20f5d94" /* heal-revert (integrator, AMBIENT_RED L956): b1cec22c6 -> 639cc995c -- REVERTED the w25-heal-mechanical re-anchor: BASE_SHA is this module's FROZEN lane fork point (feeds BASE_SHA..LANE_HEAD windows + git_show base-state reads), never the live merge-base; the driftable const is MERGE_BASE. The mis-anchor made every frozen window backwards (b1cec22c6 postdates LANE_HEAD) -> self-caused red. */;
     /// The lane's head at delivery: the commit that lands the
     /// heals + record surfaces + this pin. Pin-file-only
     /// fixes sit above it by the standing convention (frozen
@@ -109,9 +109,7 @@ mod tests {
     /// grafted onto this lane) by the standing re-aim
     /// convention -- the frozen `BASE_SHA..LANE_HEAD` window
     /// is unchanged.
-    const MERGE_BASE: &str = "9dbfa58090b1681d442288b2e85716fe4b02a43e";
-
-    /// Occurrences of `needle` in `hay`.
+    const MERGE_BASE: &str = "686bc6b02eae6b69a51d6acd95427deadbd7def6"; /* heal (integrator, merge-base-drift): re-anchored to the live merge-base at the w25-heal-mechanical union fuse (P1 686bc6b02) */
     fn find(hay: &str, needle: &str) -> usize {
         hay.matches(needle).count()
     }

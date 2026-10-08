@@ -106,7 +106,7 @@ mod tests {
     /// landed between dispatch and delivery, so the true
     /// base is the newer tip `8a02bf440` (the dispatch-time
     /// pin `481acf838` was the rev-w25-pkeys merge).
-    const MERGE_BASE: &str = "b1cec22c638c18fe7dea6a36e7e1815a76d2ab5d" /* heal (w25-heal-mechanical, AMBIENT_RED L967): f82af57b9 -> b1cec22c6 -- frozen base re-anchored to live merge-base (wave1 tip) */; /* Re-aim (integrator): union merge-base drifted to the post-kcmp-corr tip as further merges landed */
+    const MERGE_BASE: &str = "686bc6b02eae6b69a51d6acd95427deadbd7def6" /* heal (integrator, merge-base-drift): b1cec22c6 -> 686bc6b02 -- correct const, stale anchor: several merges landed while the heal lane was in flight; re-anchored to the live merge-base at this union fuse (P1 686bc6b02). Prior heals: f82af57b9 -> b1cec22c6 (w25-heal-mechanical, AMBIENT_RED L967) */; /* Re-aim (integrator): union merge-base drifted to the post-kcmp-corr tip as further merges landed */
 
     /* Re-aim (integrator): the scope window froze to the lane's own
     range -- later union grafts (the GpaMap second diet included)

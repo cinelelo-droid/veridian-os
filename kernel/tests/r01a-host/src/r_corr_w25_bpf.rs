@@ -93,7 +93,7 @@ mod tests {
     const MARK: &str = "corr-w25-bpf";
     /// `git merge-base HEAD origin/wave1/integration` at lane
     /// author time: the integration tip this branch sits on.
-    const MERGE_BASE: &str = "b1cec22c638c18fe7dea6a36e7e1815a76d2ab5d" /* heal (w25-heal-mechanical, AMBIENT_RED L927): 9493ffe59 -> b1cec22c6 -- frozen base re-anchored to live merge-base (wave1 tip) */; /* Re-aim (integrator): union merge-base drifted to the post-kcmp tip as further merges landed */
+    const MERGE_BASE: &str = "686bc6b02eae6b69a51d6acd95427deadbd7def6" /* heal (integrator, merge-base-drift): b1cec22c6 -> 686bc6b02 -- correct const, stale anchor: several merges landed while the heal lane was in flight; re-anchored to the live merge-base at this union fuse (P1 686bc6b02). Prior heals: 9493ffe59 -> b1cec22c6 (w25-heal-mechanical, AMBIENT_RED L927) */; /* Re-aim (integrator): union merge-base drifted to the post-kcmp tip as further merges landed */
     /// `BASE_SHA..LANE_HEAD` so union grafts landing later
     /// cannot re-enter the lane's own diff window -- the
     /// same class as the mempolicy/cfg8 LANE_HEAD heals.

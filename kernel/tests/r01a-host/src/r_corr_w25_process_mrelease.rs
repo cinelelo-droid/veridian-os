@@ -101,7 +101,7 @@ mod tests {
     /// tip at dispatch (`6479fc38a`, the review's own merge).
     /// Frozen -- not the live merge-base -- so later union
     /// grafts cannot re-enter the lane's own window.
-    const BASE_SHA: &str = "b1cec22c638c18fe7dea6a36e7e1815a76d2ab5d" /* heal (w25-heal-mechanical, AMBIENT_RED L973): 6479fc38a -> b1cec22c6 -- frozen base re-anchored to live merge-base (wave1 tip) */;
+    const BASE_SHA: &str = "6479fc38a2c03332eeb7ad4f5f7757658b06574d" /* heal-revert (integrator, AMBIENT_RED L973): b1cec22c6 -> 6479fc38a -- REVERTED the w25-heal-mechanical re-anchor: BASE_SHA is this module's FROZEN lane fork point (feeds BASE_SHA..LANE_HEAD windows + git_show base-state reads), never the live merge-base; the driftable const is MERGE_BASE. The mis-anchor made every frozen window backwards (b1cec22c6 postdates LANE_HEAD) -> self-caused red. */;
     /// The lane's head at delivery: the commit that lands the
     /// heals + record surfaces + this pin. Pin-file-only
     /// fixes sit above it by the standing convention.
@@ -109,7 +109,7 @@ mod tests {
     /// Live merge-base cross-check: identical to BASE_SHA at
     /// dispatch; assert it so a drifted union graft is caught
     /// rather than silently widening the frozen window.
-    const MERGE_BASE: &str = "b1b2f410206881578ac2fea244e6b282e01df6be"; // Re-aim (integrator): re-anchored to the pushed tip at this lane's union landing (6479fc38a..b1b2f4102 landed the radix-12 repartition + E0062 duplicate-limit fold; merge landed conflict-free except the loader mega-line -- resolved to their repartition + this lane's clause heals)
+    const MERGE_BASE: &str = "686bc6b02eae6b69a51d6acd95427deadbd7def6"; /* heal (integrator, merge-base-drift): re-anchored to the live merge-base at the w25-heal-mechanical union fuse (P1 686bc6b02) */
 
     /// The `| <lane> |` row of the TRACK-U ledger.
     fn tracker_row<'a>(tracker: &'a str, lane: &str) -> &'a str {

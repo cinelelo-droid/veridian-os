@@ -74,7 +74,7 @@ mod tests {
     /// time: the integration tip this lane lands on (mempolicy
     /// landed mid-flight).
     /* Re-aim (integrator, w25-mempolicy union): merge-base a742a967d -> 0db9fce9b */
-    const MERGE_BASE: &str = "b1cec22c638c18fe7dea6a36e7e1815a76d2ab5d" /* heal (w25-heal-mechanical, AMBIENT_RED L977): 0db9fce9b -> b1cec22c6 -- frozen base re-anchored to live merge-base (wave1 tip) */;
+    const MERGE_BASE: &str = "686bc6b02eae6b69a51d6acd95427deadbd7def6" /* heal (integrator, merge-base-drift): b1cec22c6 -> 686bc6b02 -- correct const, stale anchor: several merges landed while the heal lane was in flight; re-anchored to the live merge-base at this union fuse (P1 686bc6b02). Prior heals: 0db9fce9b -> b1cec22c6 (w25-heal-mechanical, AMBIENT_RED L977) */;
 
     /// The `| <lane> |` row of the TRACK-U ledger.
     fn tracker_row<'a>(tracker: &'a str, lane: &str) -> &'a str {
