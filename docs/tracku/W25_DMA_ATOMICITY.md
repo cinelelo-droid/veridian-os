@@ -132,3 +132,16 @@ bookkeeping.
 verbatim gate tails; logs under `kernel/logs/w25-dma-atomicity/`
 (products, paired base/head suites + FAILED comm diff, abi-freeze,
 featured build, vmm check, own-pins re-run).
+
+## Collateral
+
+10 stale pins that asserted the pre-fix structure were re-aimed
+in-lane to the new truth (r25_13b, r41_corr, r_class_audit1,
+r_iommu_audit1, r_iommu_corr, r_iommu_r1_corr, r_iommu_rev1 x2,
+r_rev_w3_sharedframe_dma_bind, r_rev_w6_dma_bind_perms). 50 scope
+pins of OTHER lanes trip on the kernel/src bytes in this lane's
+diff window -- the documented integrator-owned collateral class
+(COLLATERAL EXPECTED-RED in the sidecar), not structural
+regressions. The ABI freeze required a section 13 amendment for
+the `SYS_VIRTIO_DMA_UNMAP` dispatch body-sha drift (zero wire
+drift; gated manifest rebake carried).
