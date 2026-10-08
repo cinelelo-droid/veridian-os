@@ -144,7 +144,7 @@ mod tests {
     /// Live merge-base cross-check: identical to BASE_SHA at
     /// dispatch; assert it so a drifted union graft is caught
     /// rather than silently widening the frozen window.
-    const MERGE_BASE: &str = "6d879ecec0466a2192283c6fc588aa2bcf928f06";
+    const MERGE_BASE: &str = "2bec7de0e17f363be9d9e67531d7e6edbbe0acb5"; // Re-aim (integrator): re-anchored to the pushed tip at this lane's union landing (6d879ecec..2bec7de0e landed corr-w25-process-mrelease + feat/w25-cachestat; merge landed with bookkeeping-only conflicts -- .gitignore keep-both, TRACK-U + lib.rs END theirs-then-mine chronological; zero drift on this lane's surfaces at the union tip)
 
     /// The `| <lane> |` row of the TRACK-U ledger.
     fn tracker_row<'a>(tracker: &'a str, lane: &str) -> &'a str {

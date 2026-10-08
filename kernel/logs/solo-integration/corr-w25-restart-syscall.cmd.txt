@@ -225,3 +225,17 @@ lane's diff carries zero kernel/src/shared/libveridian/
 pm/init/src bytes, the only surfaces the boot gate
 builds; the healed uart.h feeds only the standalone
 tools/linux-guest pack, unreachable by the gate.
+
+UNION LANDING (2026-10-08): fused origin/wave1/integration
+2bec7de0e (corr-w25-process-mrelease + feat/w25-cachestat
+landed mid-flight) into the lane; conflicts bookkeeping-only
+-- .gitignore keep-both, TRACK-U END rows theirs-then-mine
+chronological, lib.rs END decls theirs-then-mine. Zero drift
+on this lane's surfaces at the union tip (rev pin, impl pin,
+review doc, lane doc, uart.h, both evidence dirs byte-
+identical vs BASE_SHA). MERGE_BASE re-aimed to 2bec7de0e per
+the corr-w25-process-mrelease convention (9554b8f9c); BASE_SHA
+stays the frozen dispatch tip 6d879ecec. Post-merge re-run:
+corr pins 10/10 + defect pins 5/5 green on the merge result.
+A fresh paired suite is not re-owed for a bookkeeping fusion
+(standing convention).
