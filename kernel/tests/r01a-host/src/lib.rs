@@ -11914,15 +11914,11 @@ pub fn successor_admits(label: &str) -> bool {
         "r_fix_ipc_signal_gen", /* Re-aim (w25-ipc-signal-gen): sorted module admit */
         "r_fix_arch_diag", /* Re-aim (w25-arch-diag): this lane's mod admitted sorted */
         "r_fix_boot_deposit", /* Re-aim (w25-boot-deposit): this lane's mod admitted sorted */
-        "r_ext_vmcs_state",     /* Re-aim (ext-vmcs-state): sorted module admit */
-        "r_fabric_hygiene",     /* Re-aim (fabric-hygiene): this lane's mod admitted sorted */
-        "r_fix_sched_idle",     /* Re-aim (w25-sched-idle): sorted module admit */
         "r_fix_v03_virtio_enable", /* Re-aim (w25-v03-virtio-enable): sorted module admit */
         "r_fix_vmx_ept",        /* Re-aim (w25-vmx-ept): sorted module admit */
         "r_fix_w25_dma_record", /* Re-aim (dma-record-fix): sorted module admit */
         "r_fix_cap_destroy", /* Re-aim (w25-cap-destroy): this lane's mod admitted sorted */
         "r_fix_loader_harden", /* Re-aim (w25-loader-harden): this lane's mod admitted sorted */
-        "r_fix_cap_destroy",    /* Re-aim (w25-cap-destroy): this lane's mod admitted sorted */
         "r_fix_w25_irq_kick_wedge", /* Re-aim (irq-kick-wedge-fix): sorted module admit */
         "r_fix_vmm_destroy", /* Re-aim (w25-vmm-destroy): sorted module admit */
         "r_fix_vfs_mock", /* Re-aim (w25-vfs-mock): sorted module admit */
