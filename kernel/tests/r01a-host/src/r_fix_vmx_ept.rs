@@ -58,7 +58,7 @@ mod tests {
     const SELF_RS: &str = "kernel/tests/r01a-host/src/r_fix_vmx_ept.rs";
     /// The lane's own content head -- pins diff the literal lane
     /// window `BASE..LANE_HEAD`, never a moving HEAD.
-    const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+    const LANE_HEAD: &str = "1e56c7c92";
     const BASE: &str = "21eaac25e";
     const VMX_RS: &str = "kernel/src/arch/x86_64/vmx.rs";
     const SVM_RS: &str = "kernel/src/arch/x86_64/svm.rs";

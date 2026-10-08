@@ -1,0 +1,28 @@
+TIMESTAMP: 2026-10-08T12:55Z
+RUNNER: devin session (w25-vmx-ept lane)
+BRANCH: fix/w25-vmx-ept (base 21eaac25e = origin/wave1/integration tip; content 1e56c7c92 + LANE_HEAD pin <C2>)
+VERDICT: F-VMX-01 + F-VMX-02 CLOSED -- lane pins green at committed head (fix_bookkeeping green on the recorded leg once this sidecar + gate logs exist).
+
+SCOPE: kernel/src bytes limited to the dispatch's grant --
+arch/x86_64/vmx.rs (Ept live gate+issue pair, bit-25 cap field,
+emulate_cr0_write) + arch/x86_64/svm.rs (NPT removal doc) +
+vm.rs (the unmap_4k / backend_map_range Vmx arms). Everything else
+records/test-domain: pin file, the r_corr_w21_efer_door re-aim,
+lib.rs x3 admits, TRACK-U END row, lane doc, sidecar, .gitignore
+negations, this evidence dir.
+
+FINDINGS CLOSED:
+- F-VMX-01 (P1, stale access after unmap/map): Vmx arms of
+  unmap_4k + backend_map_range now run Ept::live_mutation_invept_gate
+  BEFORE the PTE write/walk (remote run-CPU in flush_cpu_mask or a
+  part lacking both INVEPT cap bits refuses fail-closed) and issue
+  flush_live_invept's single-context INVEPT on the live EPTP after
+  a committed mutation. SVM: the per-VMRUN TLB_CONTROL=0x3
+  guest-ASID flush on every run() entry is the NPT equivalent --
+  coverage verified, residual documented on Npt::unmap_4k/unmap_leaf.
+- F-VMX-02 (P1, illegal EFER composition): emulate_cr0_write now
+  derives LMA as CR0.PG && EFER.LME -- a legacy-mode guest paging
+  on can no longer compose LMA=1/LME=0.
+
+GATE TAILS: appended below after the paired-suite + cargo-check +
+abi-freeze + fmt legs run at the frozen content head.
