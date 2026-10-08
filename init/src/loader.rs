@@ -2908,7 +2908,7 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
                 boundary); LOAD2 +24B and LOAD3 +272B (171B .data blob + 94B u16
                 counters) stay in-page; band 3840..4096 covering with +44 headroom;
                 armed limit untouched (kernel/logs/w25-faccessat2/elf-measure.txt) */
-             /* Re-aim (w25-process-madvise, FEATURED re-measure): lane clause records the union ELF measure on this lane's tip -- baseline pre-graft 192 PT_LOAD (162+18+12) demand 211 (3840+211 = 4051 <= 4096), grafted 193 PT_LOAD (163+18+12) demand 212 (3840+212 = 4052 <= 4096, +1 page .text delta, 44 slots headroom) -- the armed literals stay frozen, untouched */, */
+             /* Re-aim (w25-process-madvise, FEATURED re-measure): lane clause records the union ELF measure on this lane's tip -- baseline pre-graft 192 PT_LOAD (162+18+12) demand 211 (3840+211 = 4051 <= 4096), grafted 193 PT_LOAD (163+18+12) demand 212 (3840+212 = 4052 <= 4096, +1 page .text delta, 44 slots headroom) -- the armed literals stay frozen, untouched */
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,

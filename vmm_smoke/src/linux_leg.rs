@@ -15445,9 +15445,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         if let Some(p) = line.find("w25mv ") {
             let rest = &line.as_bytes()[p + 6..];
             for (i, name) in W25MV_STAGES.split(|b| *b == b' ').enumerate() {
-                if rest.starts_with(name)
-                    && rest.get(name.len()) == Some(&b' ')
-                {
+                if rest.starts_with(name) && rest.get(name.len()) == Some(&b' ') {
                     W25MV_CTRS[i].fetch_add(1, Ordering::Relaxed);
                     break;
                 }

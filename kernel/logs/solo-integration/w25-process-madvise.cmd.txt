@@ -99,6 +99,15 @@ FEATURED FENCE RE-MEASURE (recipe kernel/logs/rev-w25-pkeys/elf-remeasure.txt)
   PT_LOAD delta +1 page (.text). Armed stage_span
   {3840..4096} = 256 slots; demand 212 <= 256, 44 headroom.
 
+  Post-rebase re-measure (tip moved e9059b8fe -> 8c6e37090,
+  the w25-faccessat2 union landing; this lane's graft now
+  rides on top): union-union grafted 193 PT_LOAD (163+18+12)
+  demand 212 -- the measure is unchanged byte-for-byte,
+  LOAD1 still 0xa3000 (my arm/print stayed in-page this
+  round); sha256
+  454e15a1450d2b95338250c6cf26adf92c0e78080a2e71a04e38d126697c15d1
+  Band 3840+212 = 4052 <= 4096: fence-exact, 44 headroom.
+
 ================================================================
 PIN SUITE
 ================================================================
@@ -116,9 +125,9 @@ PIN SUITE
 PAIRED SUITE (base e9059b8fe vs lane tip)
 ================================================================
 
-  base = e9059b8fe (origin/wave1/integration tip at branch
-  time); head = daf29c9d1 (committed lane tip). Invocation
-  per memory convention:
+  base = 8c6e37090 (origin/wave1/integration tip at rebase
+  time -- the w25-faccessat2 union landing); head = the
+  lane tip on this base. Invocation per memory convention:
 
     cd /tmp && RUST_MIN_STACK=16777216 \
       R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<isolated> \
@@ -126,21 +135,22 @@ PAIRED SUITE (base e9059b8fe vs lane tip)
 
   Verbatim result lines:
 
-    base: test result: FAILED. 12498 passed; 1083 failed;
-          19 ignored; 0 measured; 0 filtered out; 286.47s
-    head: test result: FAILED. 12468 passed; 1121 failed;
-          19 ignored; 0 measured; 0 filtered out; 290.10s
+    base: test result: FAILED. 12524 passed; 1089 failed;
+          19 ignored; 0 measured; 0 filtered out; 346.87s
+    head: test result: FAILED. 12487 passed; 1134 failed;
+          19 ignored; 0 measured; 0 filtered out; 394.41s
 
   COMM (sorted set diff of failing test names):
 
-    head-only failures : 37  (EXPECTED-RED, classified below)
+    head-only failures : 45  (EXPECTED-RED, classified below)
     base-only failures : 0
     r_w25_process_madvise failures on head : 0  (8/8 green)
 
   CLASSIFICATION -- every head-only failure is a
-  corr_scope_* / zero_production_bytes-family pin from an
-  earlier corr/rev lane asserting zero production bytes on
-  a surface this lane legitimately adds bytes to
+  corr_scope_* / zero_production_bytes / review_bookkeeping
+  -family pin from an earlier corr/rev lane asserting zero
+  production bytes (or a frozen bookkeeping census) on a
+  surface this lane legitimately adds bytes to
   (tools/linux-guest persona+door+pack, vmm_smoke census
   graft, r01a-host pin file + lib.rs/TRACK-U/.gitignore/
   loader-clause bookkeeping). By name:
@@ -169,25 +179,35 @@ PAIRED SUITE (base e9059b8fe vs lane tip)
     r_corr_w25_splice::corr_scope_record_surfaces_only
     r_corr_w25_sysv_msq::corr_scope_record_surfaces_only
     r_corr_w25_sysv_shm::corr_scope_record_surfaces_only
+    r_ext_virtq_correctness::auxiliary_blk_oracle_counts_sector_coverage
     r_rev_w15_blk_mount::zero_production_bytes
     r_rev_w15_exception_delivery::zero_production_bytes_rederived
     r_rev_w15_net_bind::zero_production_bytes_rederived
     r_rev_w16_nohz_broadcast::zero_production_bytes
     r_rev_w16_unsafe_docs::bookkeeping
+    r_rev_w18_starve_bound::review_bookkeeping
+    r_rev_w18_syscall_census::review_bookkeeping
+    r_rev_w19_net_traffic::review_bookkeeping
+    r_rev_w19_probe_wedge::review_bookkeeping
+    r_rev_w19_reset_trampoline::review_bookkeeping
+    r_rev_w19_rng_bind::review_bookkeeping
+    r_rev_w19_second_boot::review_bookkeeping
+    r_rev_w19_vm_reset_op::review_bookkeeping
     r_rev_w20_pdptr_shadow::zero_unowned_production_bytes
     r_rev_w21_blk_write::zero_unowned_production_bytes
-    r_rev_w21_cf9_reset::zero_unowned_production_bytes
-    r_rev_w21_console_open::zero_unowned_production_bytes
     r_rev_w22_blk_persist::zero_unowned_production_bytes
     r_rev_w25_file_mmap::impl_scope_zero_production
+    r_sweep_ext_virtq::t::scope_declared_surfaces
     r_w24_http_complete::lane_scope_is_evidence_only
     r_w25_vcpu_inject::scope_zero_production_bytes
 
   (r_corr_w25_quotactl::corr_rev1_stage_span_healed_at_tip
   and r_rev_w16_unsafe_docs::bookkeeping are the same
   expected-red class: they pin pre-lane loader/bookkeeping
-  text the lane's own clause + row legitimately extend.)
-
+  text the lane's own clause + row legitimately extend;
+  the r_rev_w18_*/r_rev_w19_* review_bookkeeping pins and
+  the r_ext_virtq/r_sweep_ext_virtq scope pins likewise
+  count or freeze surfaces this lane's bytes reach.)
 ================================================================
 CHECKS
 ================================================================
