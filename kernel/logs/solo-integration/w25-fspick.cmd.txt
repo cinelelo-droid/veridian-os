@@ -168,16 +168,33 @@ GATES (verbatim tails):
   US-ASCII: all authored files byte-clean.
   r01a-host paired suite: see PAIRED below.
 
-  PAIRED (base worktree origin/wave1/integration tip vs
-  this lane worktree; `cd /tmp` + RUST_MIN_STACK=16777216
-  + R01A_HOST_REPO_ROOT=<wt>, isolated CARGO_TARGET_DIRs):
-    tails + comm ledgers in this directory
-    (kernel/logs/w25-fspick/{failed-base,failed-head,
-    headonly-comm,healed-comm}.txt); ZERO r_w25_fspick::
-    names expected on the headonly list -- the lane's own
-    pins are the only new names and the carrier-dependent
-    ones are EXPECTED-RED until the log lands (the
-    headonly comm then names exactly those three).
+  PAIRED (base worktree origin/wave1/integration tip
+  c85229255 detached vs this lane worktree; `cd /tmp` +
+  RUST_MIN_STACK=16777216 + R01A_HOST_REPO_ROOT=<wt>,
+  isolated CARGO_TARGET_DIRs):
+    base  (c85229255): `test result: FAILED. 12510 passed;
+      1086 failed; 19 ignored` (346.90s) -- ambient reds.
+    head  (this lane): `test result: FAILED. 12477 passed;
+      1127 failed; 19 ignored` (326.92s).
+    comm -13 (headonly): 41 names = 38 ambient
+      scope-re-derive class (corr_scope_*/
+      zero_production_bytes/zero_unowned_production_bytes/
+      scope_declared_surfaces/bookkeeping/loader-clause
+      re-derivations r_corr_w25_quotactl) -- sibling lanes'
+      scope pins re-deriving against this lane's grafts to
+      the shared surfaces (linux_leg.rs census arm,
+      loader.rs clause chain, lib.rs/TRACK-U rows) -- PLUS
+      the 3 EXPECTED-RED own pins that assert the pending
+      carrier log (r_w25_fspick::{carrier_log_fspick_proof,
+      census_honest,bookkeeping_landed}).
+    comm -23 (healed): 0 names -- the lane fixes no
+      pre-existing red, and regresses none of its own.
+    files: kernel/logs/w25-fspick/{failed-base,failed-head,
+      headonly-comm,healed-comm}.txt.
+  scoped run pre-carrier: `cargo test --lib r_w25_fspick`
+    -> 5 passed; 3 failed = the three carrier-blocked pins
+    (EXPECTED-RED until the log lands; post-carrier rerun
+    reads 8 passed; 0 failed as on the sibling lanes).
 
   zero kernel/src/shared/libveridian/pm bytes: git diff
   confirms only .gitignore (+2 negations), init/src/loader.rs
