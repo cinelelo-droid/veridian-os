@@ -1,0 +1,25 @@
+rev-w25-enosys-frontier: independent carrier-mark recount
+committed log sha256: dc303b0b98d1b7669cbcd8b7e1f55384494914c6bce55ad12cbd8c73b2a31453  lines: 95628
+(sidecar records sha256 dc303b0b98d1b7669cbcd8b7e1f55384494914c6bce55ad12cbd8c73b2a31453, 95628 lines -- match)
+
+mark ini: count=1 first-at=:32896  [guest] veridian-ldd guest: w25en ini pid=1 ppid=0 ok=1
+mark san: count=1 first-at=:33799  [guest] veridian-ldd guest: w25en san pid=1 ok=1
+mark 454: count=1 first-at=:34967  [guest] veridian-ldd guest: w25en 454 v=-38 f=-38 n=-38 ok=1
+mark 455: count=1 first-at=:36135  [guest] veridian-ldd guest: w25en 455 v=-38 f=-38 n=-38 ok=1
+mark 456: count=1 first-at=:37303  [guest] veridian-ldd guest: w25en 456 v=-38 f=-38 n=-38 ok=1
+mark 457: count=1 first-at=:38471  [guest] veridian-ldd guest: w25en 457 v=-38 f=-38 n=-38 ok=1
+mark 458: count=1 first-at=:39638  [guest] veridian-ldd guest: w25en 458 v=-38 f=-38 n=-38 ok=1
+mark 459: count=1 first-at=:40806  [guest] veridian-ldd guest: w25en 459 v=-38 f=-38 n=-38 ok=1
+mark 460: count=1 first-at=:41974  [guest] veridian-ldd guest: w25en 460 v=-38 f=-38 n=-38 ok=1
+mark 461: count=1 first-at=:43142  [guest] veridian-ldd guest: w25en 461 v=-38 f=-38 n=-38 ok=1
+mark 462: count=1 first-at=:44310  [guest] veridian-ldd guest: w25en 462 v=-38 f=-38 n=-38 ok=1
+mark b63: count=1 first-at=:45235  [guest] veridian-ldd guest: w25en b63 rc=-38 ok=1
+mark bff: count=1 first-at=:46161  [guest] veridian-ldd guest: w25en bff rc=-38 ok=1
+mark cnt: count=1 first-at=:47307  [guest] veridian-ldd guest: w25en cnt cl=30 en=29 pv=1 ok=1
+mark all: count=1 first-at=:48695  [guest] veridian-ldd guest: w25en all ini san 454 455 456 457 458 ok=1
+mark all+: count=1 first-at=:50105  [guest] veridian-ldd guest: w25en all+ 459 460 461 462 b63 bff cnt ok=1
+
+w25en fail count: 0
+w25en ok=0 count: 0
+95619:[vmm_smoke] w25hn done: ini=0 gpd=0 arm=0 hn0=0 hnr=0 fl1=0 fl2=0 flh=0 nd1=0 n99=0 nmx=0 nbg=0 lz0=0 lz1=0 lwf=0 lov=0 ual=0 unm=0 nop=0 dfl=0 loc=0 ilv=0 prf=0 pmy=0 pmyr=0 hol=0 prt=0 led=0 mix=0 prc=0 ord=0 ofl=0 ond=0 onu=0 nul=0 cnt=0 all=0 hn=0 mb=0 mm=0 gp=0 sp=0
+95620:[vmm_smoke] w25en done: ini=1 san=1 454=1 455=1 456=1 457=1 458=1 459=1 460=1 461=1 462=1 b63=1 bff=1 cnt=1 all=1 all+=1 cl=30 en=29 pv=1

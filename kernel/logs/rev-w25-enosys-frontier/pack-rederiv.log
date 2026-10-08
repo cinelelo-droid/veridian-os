@@ -1,0 +1,14 @@
+rev-w25-enosys-frontier: persona pack determinism re-run
+tools/linux-guest/w25-enosys-frontier-pack.sh run twice into /tmp.
+038a4273f5469d7f9e5834f411f4ba1667be7ab3e56dabac72fe23a31a820d3f  /tmp/pack1.cpio
+038a4273f5469d7f9e5834f411f4ba1667be7ab3e56dabac72fe23a31a820d3f  /tmp/pack2.cpio
+member /init: ['dev', 'proc', 'sys', 'init', 'dev/console', 'dev/null', 'dev/ttyS0', 'dev/zero']
+24 blocks
+/init size: 10712 bytes (lane record 10712)
+members: dev proc sys init dev/console dev/null dev/ttyS0 dev/zero 
+
+recorded pack sha256 in lane sidecar: a405f551...; re-pack: 038a4273...
+deterministic on this box (two runs identical) but sha differs from
+lane record -- cpio/pack toolchain environment variance; /init bytes
+deterministically rebuilt from committed source (identity confirmed
+by size + member list); pack-bytes identity NOT reproduced: NIT.

@@ -12260,6 +12260,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_close_range", /* Re-aim (rev-w25-close-range): review pin mod admitted sorted */
         "r_rev_w25_copy_file_range", /* Re-aim (rev-w25-copy-file-range): review pin mod admitted sorted */
         "r_rev_w25_dns_resolve", /* Re-aim (rev-w25-dns-resolve): review pin mod admitted sorted */
+        "r_rev_w25_enosys_frontier", /* Re-aim (rev-w25-enosys-frontier): review pin mod admitted sorted */
         "r_rev_w25_epoll", /* Re-aim (rev-w25-epoll): review pin mod admitted sorted */
         "r_rev_w25_epoll_pwait2", /* Re-aim (rev-w25-epoll-pwait2): review pin mod admitted sorted */
         "r_rev_w25_ept_fixes", /* Re-aim (rev-w25-ept-fixes): review pin mod admitted sorted */
@@ -13687,6 +13688,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-epoll-pwait2-rev |", /* Re-aim (rev-w25-epoll-pwait2): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-epoll-pwait2-corr |", /* Re-aim (corr-w25-epoll-pwait2): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-enosys-frontier |", /* Re-aim (w25-enosys-frontier): this lane's ledger row admitted sorted */
+        "| w25-enosys-frontier-rev |", /* Re-aim (rev-w25-enosys-frontier): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-ept-fixes |", /* Re-aim (w25-ept-fixes): this lane's ledger row admitted sorted */
         "| w25-ept-fixes-rev |", /* Re-aim (rev-w25-ept-fixes): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-ept-fixes |", /* Re-aim (corr-w25-ept-fixes): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -28924,4 +28926,28 @@ pub mod r_corr_w25_pidfd;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (w25-enosys-frontier): this lane's END decl */
 pub mod r_w25_enosys_frontier;
+
+// Lane `rev-w25-enosys-frontier`: the hostile independent
+// review of the w25-enosys-frontier merge fe3b55999 (PR
+// #703; Merge: d03ae3ab4 a352fa80a; merge tree == lane tip
+// + integrator AUDIT_FINDINGS.md +12 graft only). Review
+// doc docs/tracku/reviews/w25-enosys-frontier.md (VERDICT
+// REVISE 0C/1M/2m/2nn: F-W25EF-REV-1 census mis-buckets
+// thirteen rows -- 26/167/259 real doors marked -ENOSYS,
+// 134/156/177/180/181/182/205/211/214/215 NI stubs marked
+// present-uncalled, totals 105/104 not 98/111;
+// F-W25EF-REV-2 nr 202 omits `futex`; F-W25EF-REV-3
+// host-probe.log 458 bogus=-22 not reproducible (-14);
+// F-W25EF-REV-4 stub-prose misbindings; F-W25EF-REV-5
+// pack sha toolchain-bound). Pin file
+// kernel/tests/r01a-host/src/r_rev_w25_enosys_frontier.rs
+// (pin fns ride `w25enf` -- the `w25ef` tag is
+// r_rev_w25_exit_freeze's F-W25EF-REV-1..6 family);
+// sidecar kernel/logs/solo-integration/rev-w25-enosys-
+// frontier.cmd.txt; evidence kernel/logs/rev-w25-enosys-
+// frontier/; TRACK-U +1 END row | w25-enosys-frontier-rev |
+// (pair-adjacent). Decl at END -- every prior END-reaching
+// reader carries the successor_admits hatch.
+/* Re-aim (rev-w25-enosys-frontier): this lane's END decl */
+pub mod r_rev_w25_enosys_frontier;
 

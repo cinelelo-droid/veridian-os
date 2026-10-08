@@ -1,0 +1,150 @@
+TIMESTAMP: 2026-10-08 UTC
+RUNNER:    rev-w25-enosys-frontier -- hostile independent review
+           of merge fe3b55999 (PR #703); re-derivations only,
+           zero production bytes
+BASE:      origin/wave1/integration @ fe3b55999
+           (Merge: d03ae3ab4 a352fa80a; lane tip a352fa80a;
+           merge tree == lane tip + integrator
+           AUDIT_FINDINGS.md +12 graft only)
+BRANCH:    rev/w25-enosys-frontier (worktree
+           veridian-os-rev-w25-enosys-frontier)
+PR:        rev-w25-enosys-frontier (base wave1/integration)
+VERDICT:   REVISE 0C/1M/2m/2nn -- F-W25EF-REV-1..5
+           (doc ids verbatim; pin fns ride `w25enf` -- the
+           `w25ef` tag is r_rev_w25_exit_freeze's
+           F-W25EF-REV-1..6 family; w25efd precedent)
+
+HOSTILE METHOD: every claim independently re-derived --
+  * carrier marks recounted per-stage against the committed
+    log (sha256 + per-mark offsets + order + ledger, not the
+    sidecar's word)
+  * bzImage kallsyms re-extracted raw (gzip-magic scan ->
+    zlib decompress -> __x64_sys_* name pool); the lane's
+    kallsyms-absence.log was NOT trusted
+  * host re-probe via THIS review's own raw-asm six-arg
+    `syscall` door (glibc syscall() flattens -errno to -1 --
+    unusable); arg-shape sensitivity probed for the one
+    divergent cell
+  * census honesty two ways: (A) every measured(<lane>)
+    claim re-derived against committed persona sources
+    (define-scan + literal-nr call sites; full 256-nr
+    matrix, not a >=20 sample) -- ZERO overclaims;
+    (B) every nr re-classified against upstream linux v6.6
+    arch/x86/entry/syscalls/syscall_64.tbl fetched verbatim
+    + __x64_sys_* presence in the committed vmlinux + 6.8
+    host runtime verdicts
+  * FEATURED union ELF rebuilt via the verbatim recorded
+    RUSTFLAGS recipe; readelf per-segment page-span redone
+  * persona pack re-run x2 for determinism
+  * linux_leg.rs census graft read verbatim (CTRS/BLOB/arm/
+    call-site ordering/done ordering/dec_field reuse)
+
+REVIEW INVOCATION (per dispatch): per-nr verdicts
+  454..462 plausible + absent from committed kallsyms;
+  carrier marks in declared order with consistent cnt
+  ledger; census >=20 spot-verify + measured-vs-probed +
+  real-door-vs--ENOSYS classes; wire/leg integrity (uart.h
+  over frozen base, single COM1 writer, w25en done
+  ordering, graft verbatim, prefix-scan honest); fence
+  demand 213 = 194 PT_LOAD (164+18+12) + stack + DDENV,
+  band 3840..4096 +43 headroom re-measured.
+
+EVIDENCE: kernel/logs/rev-w25-enosys-frontier/
+  host-probe.c / host-probe.log     -- own raw-asm probe
+                                     + per-nr triplets
+  host-probe2.c                     -- the 458 arg-shape
+                                     sensitivity study
+  kallsyms-rederiv.log              -- gzip@16057 ->
+                                     33,856,000B vmlinux,
+                                     435 names, all nine
+                                     ABSENT; controls
+                                     pidfd_getfd/uselib/
+                                     setxattr PRESENT,
+                                     getpid ABSENT
+  mark-recount.log                  -- 95,628 lines sha
+                                     dc303b0b..; 16/16
+                                     singleton marks in
+                                     order; triplets -38x3;
+                                     cnt cl=30 en=29 pv=1;
+                                     done :95620 after
+                                     w25hn :95619
+  census-rederiv.log                -- full-matrix
+                                     measured() diff (zero
+                                     overclaim) + the 13
+                                     mis-bucketed rows +
+                                     corrected totals
+                                     254/105/104
+  elf-measure.txt                   -- sha c420c2bb..
+                                     byte-exact; 164+18+12
+                                     =194; demand 213; +43
+  pack-rederiv.log                  -- 038a4273.. x2
+                                     deterministic;
+                                     /init 10712B + members
+                                     match; sha != record
+                                     (toolchain-bound)
+
+FINDINGS:
+  F-W25EF-REV-1 (M) census mis-buckets thirteen rows:
+    26 msync / 167 swapon / 259 mknodat marked -ENOSYS(6.6)
+    are REAL implemented doors (tbl sys_* + __x64_sys_*
+    PRESENT); 134/156/177/180/181/182/205/211/214/215 marked
+    present-uncalled(6.6) are NI stubs (runtime -38; 7 of 10
+    name-ABSENT from the guest's own kallsyms -- the lane's
+    own method violated); totals wrong (105/104 not 98/111);
+    "438 one genuine covered-uncalled gap" falsified.
+  F-W25EF-REV-2 (m) nr 202 measured() omits `futex` (its own
+    subject lane; W25_SYS_futex lives in included
+    w25-pt-uart.h:71 -- define-scan blind spot; literal-nr
+    w25_sc2(11,..) in madvise/mremap escapes the same way).
+  F-W25EF-REV-3 (m) host-probe.log nr=458 bogus=-22 not
+    reproducible: own re-probe returns -14 deterministically
+    (arg-shape dependent; usize=~0 -> -EFAULT path).
+  F-W25EF-REV-4 (n) stub prose misbinds 6 of 11 nr->name
+    pairs (uselib "26"->134, query_module "167"->178,
+    get_kernel_syms "178"->177, getpmsg "188"->181,
+    putpmsg "189"->182, nfsservctl "259"->180) + omits
+    156/205/211/214/215 -- the F-1 root cause.
+  F-W25EF-REV-5 (nn) pack sha256 toolchain-bound
+    (unversioned host gcc); deterministic but not
+    byte-reproducible.
+
+GATES (verbatim tails):
+  $ RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=<wt> \
+    CARGO_TARGET_DIR=/tmp/r01a-target-rev-enosys \
+    cargo test --manifest-path \
+      <wt>/kernel/tests/r01a-host/Cargo.toml --lib \
+      r_rev_w25_enosys_frontier
+    -> 8 green (merge_identity_and_records,
+       carrier_log_proof_recounted, kallsyms_absence_
+       rederived, host_probe_rederivation_recorded,
+       wire_leg_integrity, stage_span_held,
+       census_zero_overclaim_and_coverage,
+       bookkeeping_and_ascii); 4 expected-red defect_*
+       pins asserting the FIXED state
+       (defect_M_w25enf_rev1_census_misbucket,
+        defect_m_w25enf_rev2_nr202_omits_futex,
+        defect_m_w25enf_rev3_listmount_bogus_cell,
+        defect_n_w25enf_rev4_stub_bindings)
+  $ bash tools/check-abi-freeze.sh
+    -> PASS: all 76 manifest-touching transition(s) since
+       latest gated manifest commit 3bb2feb4a4e3 are
+       amendment-covered
+    -> PASS: frozen surface identical to committed
+       manifest (regen provenance verified)
+  $ rustfmt --edition 2021 kernel/tests/r01a-host/src/
+    r_rev_w25_enosys_frontier.rs  -> clean
+  US-ASCII: all authored surfaces verified byte-clean.
+
+PAIRED ATTRIBUTION: no paired-suite diff owed -- this is a
+  review lane: it adds a pin file + records only; the ~15
+  ambient foreign head-only reds on rev branches (per the
+  ambient-inventory census) stand unrelated; no r_w25_*
+  impl pins are re-aimed or healed by this lane.
+
+RESIDUALS: defect pins stay red until a corr-w25-enosys-
+  frontier lane rewrites the doc rows (26/167/259 ->
+  present-uncalled; 134/156/177/180/181/182/205/211/214/
+  215 -> -ENOSYS; totals 105/104; nr 202 + futex; stub
+  prose nrs) and the host-probe 458 cell; the pack sha is
+  provenance-bound (documented, not healed).
