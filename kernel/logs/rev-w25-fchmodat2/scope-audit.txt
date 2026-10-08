@@ -1,0 +1,40 @@
+rev-w25-fchmodat2: scope + surface audit (merge vs parents)
+
+merge delta af1ce624a..cefc5ce29 restricted to:
+  tools/linux-guest/src/w25-fchmodat2-init.c, -uart.h
+  tools/linux-guest/pack-w25-fchmodat2-initramfs.sh
+  kernel/tests/r01a-host/src/r_w25_fchmodat2.rs + lib.rs x3
+  docs/tracku/W25_FCHMODAT2.md, TRACK-U-NATIVE-USERLAND.md row
+  kernel/logs/w25-fchmodat2/* evidence + solo sidecar
+  vmm_smoke/src/linux_leg.rs (f2 graft + cs/hs heal)
+  init/src/loader.rs (stage_span comment union + MARKERS)
+  .gitignore negations
+
+zero kernel/src + shared + libveridian + pm + other-tests
+bytes: verified `git diff --name-only` both vs P1 and vs base
+460aa7232a (integration delta also zero on production dirs).
+
+marker-stray scan: live diff3 markers ONLY in
+init/src/loader.rs:2837-2843 (see F-1).
+
+US-ASCII: all lane-authored files byte-clean (grep -P
+[^\x00-\x7F] = 0 on init.c/uart.h/pack.sh/pin.rs/doc/sidecar).
+Non-ASCII inside linux_leg.rs/loader.rs is ambient
+pre-existing comment content (em-dash count 418 on BOTH
+parents -> 416 merged; none introduced by this merge).
+
+rustfmt --edition 2021 --check r_w25_fchmodat2.rs: clean.
+
+firstness: zero fchmodat2 call-sites in tools/linux-guest/src,
+vmm_smoke/src, kernel/tests/r01a-host/src outside lane files.
+merge identity: cefc5ce29 parents af1ce624a+dada58693,
+merge-base 460aa7232a -- verified.
+
+pack determinism: cpio sha256
+1c9a2b1105d15916d1d23f3f69e8e979bb41e0ca01fa8f2507fd742f3f7a6a34
+byte-exact on rerun; init sha
+9d6255f9877df67c37971887f82b774a1bc1c356c2f11c07b8b0a560fc036348
+byte-exact vs sidecar.
+
+bookkeeping: TRACK-U END row @1512; lib.rs sorted MODS @12531
++ sorted ROWS @13617 + END decl @28114; .gitignore +2 @2258-2262.

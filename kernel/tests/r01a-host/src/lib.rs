@@ -12210,6 +12210,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_exit_freeze", /* Re-aim (rev-w25-exit-freeze): review pin mod admitted sorted */
         "r_rev_w25_fadvise", /* Re-aim (rev-w25-fadvise): review pin mod admitted sorted */
         "r_rev_w25_fanotify", /* Re-aim (rev-w25-fanotify): review pin mod admitted sorted */
+        "r_rev_w25_fchmodat2", /* Re-aim (rev-w25-fchmodat2): review pin mod admitted sorted */
         "r_rev_w25_fcntl_lock", /* Re-aim (rev-w25-fcntl-lock): review pin mod admitted sorted */
         "r_rev_w25_fd_notify", /* Re-aim (rev-w25-fd-notify): review pin mod admitted sorted */
         "r_rev_w25_file_mmap", /* Re-aim (rev-w25-file-mmap): review pin mod admitted sorted */
@@ -13615,7 +13616,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-fanotify |", /* Re-aim (w25-fanotify): this lane's ledger row admitted sorted */
         "| w25-fanotify-rev |", /* Re-aim (rev-w25-fanotify): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-fchmodat2 |", /* Re-aim (w25-fchmodat2): this lane's ledger row admitted sorted */
-        "| w25-fcntl-lock |", /* Re-aim (w25-fcntl-lock): this lane's ledger row admitted sorted */
+        "| w25-fchmodat2-rev |", /* Re-aim (rev-w25-fchmodat2): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-fcntl-lock |",  /* Re-aim (w25-fcntl-lock): this lane's ledger row admitted sorted */
         "| w25-fcntl-lock-rev |", /* Re-aim (rev-w25-fcntl-lock): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-file-mmap |", /* Re-aim (w25-file-mmap): this lane's ledger row admitted sorted */
         "| w25-file-mmap-rev |", /* Re-aim (rev-w25-file-mmap): review ledger row admitted sorted (pair-adjacent to the impl row) */
@@ -28112,3 +28114,27 @@ pub mod r_w25_map_shadow_stack;
 // hatch.
 /* Re-aim (w25-fchmodat2): this lane's END decl */
 pub mod r_w25_fchmodat2;
+// LANE rev-w25-fchmodat2 -- the hostile independent review of
+// the w25-fchmodat2 merge `cefc5ce29` (parents `af1ce624a` +
+// `dada58693`, merge-base `460aa7232a`). VERDICT REVISE --
+// 1C/0M/1m/0nn: F-W25F2-REV-1 (C) raw unresolved diff3
+// markers committed inside init/src/loader.rs:2837-2843
+// (born in this merge; `cargo check -p init` fails at tip);
+// F-W25F2-REV-2 (m) the lane's pin class is marker-blind --
+// `stage_span_held` green on an uncompilable needled file.
+// Every substantive claim re-derived: four-way FEATURED ELF
+// rebuild (base 9391fc60.. 191/210 + lane tip 3f1684fb..
+// 192/211 both byte-exact; P1 uncompilable; merged tip
+// 8f7cfa44.. 192/211 HELD at 3840..4096); carrier 119,655
+// lines 40/40 singleton ok=1 + ledger fa=28 lg=2 ch=3 ==
+// strace doors; own host reprobe reproduces every verdict
+// incl. the boxed CWD-inode leg; linux_leg heal verified
+// byte-identical on all three grafts. Review doc
+// docs/tracku/reviews/w25-fchmodat2.md; sidecar
+// kernel/logs/solo-integration/rev-w25-fchmodat2.cmd.txt;
+// evidence kernel/logs/rev-w25-fchmodat2/;
+// TRACK-U +1 row | w25-fchmodat2-rev | (pair-adjacent).
+// Decl at END -- every prior END-reaching reader carries
+// the successor_admits hatch.
+/* Re-aim (rev-w25-fchmodat2): this lane's END decl */
+pub mod r_rev_w25_fchmodat2;

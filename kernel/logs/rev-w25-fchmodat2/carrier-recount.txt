@@ -1,0 +1,20 @@
+rev-w25-fchmodat2: independent carrier-log recount
+file: kernel/logs/w25-fchmodat2/carrier-release.host-smp1-m768.log
+lines: 119655
+
+marks: every stage `w25f2 <stage> ... ok=1` counted once, in
+order ini->gpd->msk/mnt/dmd/fcr->apl/avf->dfd/dvf->ndf/bad/abs
+->f10/f20/f40/f1k->slf/sfl/sfv/snf->chn/cfw/cfv->dng/dnf
+->emp/epf/epv->eno/nul/dot/prm->lgc/lgv->rom->cld->cnt->all->all+
+40/40 singleton ok=1; zero `w25f2 fail`; zero ok=0.
+
+census echo: `w25f2 done:` at line 119643, strictly AFTER
+`w25rs done:` at 119642 (merged tree carries the rs graft;
+f2 print ordered last as grafted).
+
+ledger: `cnt` mark fa=28 lg=2 ch=3 ==
+independent strace tally of kernel/logs/w25-fchmodat2/
+dry-run.strace (envelope `timeout 15 unshare --fork --pid
+--mount-proc /tmp/w25f2-initdry`): syscall_0x1c4 x32 = 28
+parent fa2-wrapper calls + 4 direct child calls; fchmodat( x2
+= lg door; fork( x3 = ch door. honest door-for-door.
