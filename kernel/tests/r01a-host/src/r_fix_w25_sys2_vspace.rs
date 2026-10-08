@@ -367,6 +367,11 @@ mod tests {
             LANE_DOC,
             SIDECAR,
             ".gitignore",
+            // ABI-FREEZE record surfaces: the two-body drift
+            // (SYS_VSPACE_CREATE + SYS_TCB_CONFIGURE) is covered by
+            // the sec.13 record row and the gated --amend rebake.
+            "docs/ring0/ABI-FREEZE-1.0.md",
+            "conformance/abi-freeze-1.0.manifest.txt",
         ];
         for f in diff_names(BASE, &["."]) {
             if f.starts_with("kernel/logs/fix-w25-sys2-vspace/") {
