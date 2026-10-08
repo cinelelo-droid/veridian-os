@@ -139,7 +139,7 @@ mod tests {
             "the bounded read lost the frame-page clause"
         );
         assert!(
-            body.contains("*(addras*constu64)"),
+            body.contains("unsafe{*(addras*constu64)}"),
             "the bounded read's deref is absent"
         );
         let (start, _end) = fn_window(
@@ -186,12 +186,14 @@ mod tests {
                 "{open} lost the bounded dump call"
             );
             assert!(
-                !body.contains("*(addras*constu64)"),
+                !body.contains("unsafe{*(addras*constu64)}"),
                 "{open} still derefs an rsp-derived address raw"
             );
         }
+        // Exactly one raw deref survives, inside the helper --
+        // prose may quote the literal, the unsafe{} form is the call.
         assert_eq!(
-            flat(&src).matches("*(addras*constu64)").count(),
+            flat(&src).matches("unsafe{*(addras*constu64)}").count(),
             1,
             "the raw rsp-derived deref is no longer confined to the helper"
         );
