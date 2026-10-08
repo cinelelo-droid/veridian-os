@@ -12288,6 +12288,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_memfd_seal", /* Re-aim (rev-w25-memfd-seal): review pin mod admitted sorted */
         "r_rev_w25_memfd_secret", /* Re-aim (rev-w25-memfd-secret): review pin mod admitted sorted */
         "r_rev_w25_mempolicy", /* Re-aim (rev-w25-mempolicy): review pin mod admitted sorted */
+        "r_rev_w25_mempolicy_home", /* Re-aim (rev-w25-mempolicy-home): review pin mod admitted sorted */
         "r_rev_w25_mincore", /* Re-aim (rev-w25-mincore): review pin mod admitted sorted */
         "r_rev_w25_mmap_fault", /* Re-aim (rev-w25-mmap-fault): review pin mod admitted sorted */
         "r_rev_w25_mount_api", /* Re-aim (rev-w25-mount-api): review pin mod admitted sorted */
@@ -13766,6 +13767,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-mempolicy-rev |", /* Re-aim (rev-w25-mempolicy): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-mempolicy |", /* Re-aim (corr-w25-mempolicy): corr ledger row admitted sorted (pair-adjacent to the review row) */
         "| w25-mempolicy-home |", /* Re-aim (w25-mempolicy-home): this lane's ledger row admitted sorted */
+        "| w25-mempolicy-home-rev |", /* Re-aim (rev-w25-mempolicy-home): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-mincore |", /* Re-aim (w25-mincore): this lane's ledger row admitted sorted */
         "| w25-mincore-rev |", /* Re-aim (rev-w25-mincore): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-mmap-fault |", /* Re-aim (w25-mmap-fault): this lane's ledger row admitted sorted */
@@ -28736,3 +28738,33 @@ pub mod r_w25_epoll_pwait2;
 // successor_admits hatch.
 /* Re-aim (w25-mempolicy-home): this lane's END decl */
 pub mod r_w25_mempolicy_home;
+
+// Re-aim (rev-w25-mempolicy-home): the hostile independent
+// review of the w25-mempolicy-home merge e1adbd4d9 (parents
+// 580f72c15 / 0e079cb97). Every claimed measurement
+// re-derived byte-exact on this box -- carrier log sha +
+// 116,924-line census (37/37 singleton ok=1, zero `w25hn
+// fail`), the hn=32 mb=11 mm=10 gp=1 sp=2 ledger vs init.c
+// call sites AND the dry-run strace, census machinery shape
+// (148B .data stage blob + AtomicU8[42] + ONE w25hn_arm fn
+// bare-called x2 after w25pw_arm + w25qc_dec_field reuse +
+// `w25hn done:` :116916 strictly after `w25pw done:`
+// :116915), emit-after-check + fail non-aliasing + w25xz
+// hush uncounted, own host re-probe of nr 450 on
+// 6.8.0-1061-aws, the committed payload's -ENOSYS stub
+// disasm, pack byte-determinism, three-way FEATURED union
+// ELF measure (base 1da3267b 193/212 -> grafted 1db528ca
+// 194/213, +43 headroom, armed 3840..4096 untouched),
+// firstness, ambient census nonzeros disclosed, denial
+// record superseded by landed proof. VERDICT: REVISE --
+// 0C/0M/0m/2nn: F-W25MH-REV-1 the doc's census-graft
+// paragraph carries the superseded pre-heal ELF figures +
+// w25ft predecessor naming; F-W25MH-REV-2 `prc` seated
+// ahead of `mix` in the "wire order" chain. Doc
+// docs/tracku/reviews/w25-mempolicy-home.md; evidence
+// kernel/logs/rev-w25-mempolicy-home/; sidecar
+// kernel/logs/solo-integration/
+// rev-w25-mempolicy-home.cmd.txt; TRACK-U +1 END row
+// | w25-mempolicy-home-rev |. Decl at END.
+/* Re-aim (rev-w25-mempolicy-home): this review's END decl */
+pub mod r_rev_w25_mempolicy_home;

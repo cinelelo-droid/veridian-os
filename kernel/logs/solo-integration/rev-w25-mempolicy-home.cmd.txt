@@ -1,0 +1,107 @@
+=== rev-w25-mempolicy-home: hostile independent review of feat/w25-mempolicy-home ===
+TIMESTAMP: 2026-10-08 (UTC)
+RUNNER: this box, 6.8.0-1061-aws, x86_64
+BASE: e1adbd4d9 (the reviewed merge as landed on wave1/integration; parents 580f72c15 / 0e079cb97; merge-base 580f72c15)
+BRANCH: rev/w25-mempolicy-home
+PR: (pending -- opened at end of lane)
+VERDICT: REVISE -- 0C/0M/0m/2nn
+
+HOSTILE METHOD:
+  every claimed measurement re-derived from committed bytes on
+  this box -- nothing trusted from the lane's records:
+  * merge identity + parents + merge-side file set ==
+    lane window (18 files, zero production bytes)
+  * carrier log 116,924 lines + sha256
+    143d0a4e038ddcced4ae4aaa0e03404d468b5e66a64b088fb3a4542454bbc39d
+    re-derived == cmd.txt iter1_log_sha256
+  * all 37 `w25hn` marks singleton + ok=1; zero `w25hn fail`;
+    `w25hn done:` :116916 strictly after `w25pw done:` :116915;
+    teardown :116924
+  * door ledger hn=32 mb=11 mm=10 gp=1 sp=2 == init.c
+    call-site recount == committed dry-run strace tally on the
+    persona pid
+  * census machinery: [u8;148] .data blob in wire order +
+    AtomicU8[42] + ONE w25hn_arm bare-called x2 after
+    w25pw_arm + w25qc_dec_field reuse + done print ordering
+  * emit-after-check line-by-line + `w25hn fail <s>`
+    non-aliasing + w25xz hush x3 uncounted
+  * uapi grammar: nr 450 = (start,len,home_node,flags) --
+    EINVAL/ENOENT/EOPNOTSUPP/ENOSYS taxonomy (no pid, no
+    ESRCH/EPERM on this door)
+  * guest payload __x64_sys_set_mempolicy_home_node @
+    ffffffff810d0000 disassembled: endbr64 + mov rax,-38 +
+    jmp __x86_return_thunk -- WEAK -ENOSYS stub confirmed;
+    !CONFIG_NUMA proven by kallsyms absence AND live -38 wire
+  * OWN host re-probe (raw inline-asm doors, this box,
+    unshare --fork --pid --mount-proc -Urn): every lane
+    verdict reproduces byte-exact
+  * pack determinism re-run x3 byte-exact (init 42693024..
+    18392B; cpio 6a89e541.. 19968B)
+  * FEATURED union ELF re-derived THREE ways: base 580f72c15
+    sha 1da3267b.. 193 PT_LOAD demand 212; lane tip 0e079cb97
+    + merged tip e1adbd4d9 sha 1db528ca.. 194 demand 213;
+    +43 headroom; armed 3840..4096 literals untouched
+  * firstness: nr 450 / home_node zero hits at merge base
+  * ambient census nonzeros disclosed (w25rtc device stats,
+    w25mf -1 sentinels); F-BOOT-1 denial record superseded
+
+REVIEW INVOCATION (host pins):
+  cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt>
+  CARGO_TARGET_DIR=<isolated> cargo test --manifest-path
+  <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+  r_rev_w25_mempolicy_home
+
+EVIDENCE: kernel/logs/rev-w25-mempolicy-home/
+  elf-remeasure.txt  -- three-way FEATURED ELF rebuild
+  source-audit.log   -- merge window / mark census / ledger /
+                        emit / firstness / markers / ambient
+  kernel-semantics.txt -- uapi grammar + stub disasm + two-
+                        oracle !NUMA proof
+  evidence-slices.log -- line-numbered carrier slices
+  pack-rerun.txt     -- init + cpio sha rerun x3
+  host-reprobe.c     -- this review's own raw-asm probe source
+  host-reprobe.log   -- verbatim run output
+  paired-suite-{base,head}.log + failed-{base,head}.txt +
+  headonly-comm.txt + healed-comm.txt -- paired suite comm
+
+GATES:
+  abi-freeze: PASS -- `bash tools/check-abi-freeze.sh`
+    tail: "PASS: all 76 manifest-touching transition(s) since
+    latest gated manifest commit 3bb2feb4a4e3 are
+    amendment-covered / PASS: frozen surface identical to
+    committed manifest (regen provenance verified)"
+    (one foreign FAIL line inside the walk -- amendment
+    marker @240cc1078e09 cites evidence that does not
+    resolve; the gate's own verdict is PASS)
+  fmt: `rustfmt --edition 2021 --check` on the pin file -> clean
+  US-ASCII: authored surfaces byte-clean (LC_ALL=C grep -P
+    '[^\x00-\x7F]' -> zero hits)
+  persona/pack/sha reruns: byte-exact (see pack-rerun.txt)
+  ELF three-way: byte-exact (see elf-remeasure.txt)
+
+PAIRED ATTRIBUTION (base e1adbd4d9 vs head):
+  paired r01a-host suite; head-only reds (comm -13): this
+  review's two defect_* expected-red pins
+  (defect_F_w25mh_rev1_stale_graft_narrative,
+  defect_F_w25mh_rev2_prc_wire_seat) asserting the FIXED
+  state + the ambient committed-delta corr_scope_*/rev_
+  bookkeeping family that trips on any lane's own authored
+  files. Base-only reds: none attributable to the merge.
+  Green re-derivation pins: all pass. Zero impl-pin reds.
+  (verbatim tails: kernel/logs/rev-w25-mempolicy-home/
+  paired-suite-*.log + *-comm.txt)
+
+RESIDUALS:
+  * EXPECTED-RED: defect_F_w25mh_rev1_stale_graft_narrative +
+    defect_F_w25mh_rev2_prc_wire_seat stand red at this tip
+    by design -- they assert the FIXED doc/TRACK-U state and
+    go green only when a corr leg heals the narrative.
+  * The dispatch's sketch grammar ("pid handle, first_node,
+    last_node, ESRCH, EPERM/EPFNOSUPPORT") names a different
+    door family -- recorded for the record; the lane's own
+    (start,len,home_node,flags) grammar is the true nr 450.
+  * w25xz hush + w25pw predecessor + all ledger fields
+    re-derived on the committed log; no fabricated marks.
+
+Verbatim tails live in the evidence dir's paired-suite files;
+the expected-red defect pins are named above.

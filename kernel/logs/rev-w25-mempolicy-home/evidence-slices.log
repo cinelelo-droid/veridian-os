@@ -1,0 +1,17 @@
+EVIDENCE SLICES (rev-w25-mempolicy-home) -- line-numbered
+carrier log cuts (sha
+143d0a4e038ddcced4ae4aaa0e03404d468b5e66a64b088fb3a4542454bbc39d).
+
+:30162 w25xz printk-mute rc=1   (hush preamble 1/3)
+:31077 w25xz echo-off n/a      (hush preamble 2/3)
+:31849 w25xz mounts=0          (hush preamble 3/3 -- uncounted)
+:32907 w25hn ini pid=1 ppid=0 ok=1   (first counted mark)
+:32907+.. gpd..hnr marks (rc=-38 family armed at gpd)
+:1xxxxx  w25hn cnt hn=32 mb=11 mm=10 gp=1 sp=2 ok=1
+:1xxxxx  w25hn all <36 names> ok=1   (last counted mark)
+:116915 [vmm_smoke] w25pw done: <all-zero predecessor census>
+:116916 [vmm_smoke] w25hn done: ini=1 ... all=1 hn=32 mb=11
+        mm=10 gp=1 sp=2
+:116924 [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+Banner: `Linux version 6.6.14-0-virt (buildozer@build-3-19-
+x86_64) ... #1-Alpine` -- the committed payload's own uname.
