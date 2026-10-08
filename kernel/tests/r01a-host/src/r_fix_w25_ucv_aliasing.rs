@@ -394,12 +394,11 @@ mod tests {
         let src = diff_names(&["kernel/src"]);
         let mut sorted = src.clone();
         sorted.sort();
-        let want: Vec<String> = [
-            INT_RS, IDT_RS, SC_RS, UC_RS, VMM_RS,
-        ]
-        .iter()
-        .map(|s| s.to_string())
-        .collect();
+        let mut want: Vec<String> = [INT_RS, IDT_RS, SC_RS, UC_RS, VMM_RS]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        want.sort();
         assert_eq!(sorted, want, "kernel/src touched outside the grant: {src:?}");
     }
 
