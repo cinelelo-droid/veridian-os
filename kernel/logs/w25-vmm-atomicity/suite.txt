@@ -1,0 +1,40 @@
+    r_w5_sharedframe_nested::tests::nested_window_installs_through_bound_gmem
+    r_w5_sharedframe_nested::tests::revocation_cascades_window_to_nested_windows
+    r_w5_sharedframe_nested::tests::tracker_census
+    r_w5_sharedframe_protect_leaf::tests::leaf_coverage_survives_flags_rewrite
+    r_w5_sharedframe_protect_leaf::tests::page_exact_install_still_selects_exactly
+    r_w5_sharedframe_protect_leaf::tests::protect_demotes_gigantic_leaf_wholesale
+    r_w5_sharedframe_protect_leaf::tests::protect_demotes_huge_leaf_wholesale
+    r_w5_sharedframe_protect_leaf::tests::record_consistency_post_protect
+    r_w5_sharedframe_protect_leaf::tests::refusal_shapes_preserved
+    r_w5_sharedframe_protect_leaf::tests::tracker_census
+    r_w5_sharedframe_rights_narrowing::tests::r0_14_cap_cluster_cell_tracks_space_rs
+    r_w5_sharedframe_rights_narrowing::tests::tracker_census
+    r_w5_sharedframe_uc_iomem::tests::claimed_iomem_backing_installs_a_real_uc_leaf
+    r_w5_sharedframe_uc_iomem::tests::huge_extent_uniform_memory_type
+    r_w5_sharedframe_uc_iomem::tests::protect_demotes_huge_uc_install
+    r_w5_sharedframe_uc_iomem::tests::protect_demotes_uc_install_preserving_memory_type
+    r_w5_sharedframe_uc_iomem::tests::protect_keeps_wc_when_the_word_keeps_it
+    r_w5_sharedframe_uc_iomem::tests::tracker_census_and_bookkeeping
+    r_w5_sharedframe_uc_iomem::tests::uc_install_flag_matrix
+    r_w5_sharedframe_uc_iomem::tests::uc_installs_demand_live_backing_and_granularity
+    r_w5_sharedframe_uc_iomem::tests::unmap_sweeps_uc_install_records
+    r_w6_dma_bind_perms::tests::census_cells_and_bookkeeping
+    r_w6_dma_bind_perms::tests::tracker_census
+    r_w6_gmem_large_map::tests::tracker_census
+    r_w6_sf_dma_program::tests::tracker_census
+    r_w7_iommu_multi_device::tests::tracker_census
+    r_w7_linux_guest_init::tests::evidence_and_bookkeeping
+    r_w7_sf_dma_unbind::tests::tracker_census
+    r_w8_dma_bind_widen::tests::census_cells_and_bookkeeping
+    r_w8_dma_bind_widen::tests::tracker_census
+    r_w8_sparse_init_null::tests::evidence_and_bookkeeping
+    r_w9_iommu_nested_shadow::tests::tracker_census
+    r_w9_native_halt_console::tests::evidence_and_bookkeeping
+    r_wave4_corr::tests::kernel_recount_measured
+    r_wave5_corr::tests::kernel_src_recount_at_lane_truth
+    r_wave_a_c6::tests::init_src_file_set_and_loc_final
+
+test result: FAILED. 12382 passed; 1106 failed; 19 ignored; 0 measured; 0 filtered out; finished in 243.37s
+
+error: test failed, to rerun pass `--lib`

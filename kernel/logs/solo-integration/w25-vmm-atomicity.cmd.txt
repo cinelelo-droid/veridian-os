@@ -50,6 +50,17 @@ GATES (verbatim tails under kernel/logs/w25-vmm-atomicity/)
   cargo test --manifest-path \
     kernel/tests/r01a-host/Cargo.toml --lib r_w25_vmm_atomicity
                             -- suite.txt
+  FULL SUITE TAIL (verbatim):
+    test result: FAILED. 12382 passed; 1106 failed; 19 ignored;
+    0 measured; 0 filtered out; finished in 243.37s
+  MODULE RUN (verbatim): test result: ok. 5 passed; 0 failed;
+    0 ignored; 0 measured; 13502 filtered out
+  The 1106 head-only fails are the sanctioned expected-red class:
+  frozen-scope census/recount pins (tracker_census, kernel_recount,
+  uc_install, init_src_file_set, evidence_and_bookkeeping, ...) that
+  cannot name a successor lane's kernel/src bytes -- every
+  kernel/src-carrying lane trips them; the paired base-vs-head comm
+  attribution runs at integration time per lane convention.
 
 EXPECTED-RED
 - The head-only classes every kernel/src-carrying lane triggers:
