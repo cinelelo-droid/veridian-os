@@ -820,19 +820,27 @@ mod tests {
     fn a_sch_1_1_suspend_resume_untyped_return() {
         let sys = flat(&read_anchor(SYS));
         // SYS_TCB_SUSPEND: the unlink precedes the suspend.
+        // Re-aim (w25-sys2-atomicity): F-SYS2-1 resolved -- the arm
+        // suspends FIRST (generation-checked, fallible) and unlinks on
+        // success through the gen-pinned door. The ordering assert
+        // flips: suspend call < gen-pinned unlink.
         let susp_arm = sys
             .find("SYS_TCB_SUSPEND=>{")
             .expect("SYS_TCB_SUSPEND arm gone");
         let susp_body = &sys[susp_arm..(susp_arm + 2600).min(sys.len())];
-        let unlink_at = susp_body
-            .find("crate::cap::space::remove_thread_from_ipc_queues(target_idx);")
-            .expect("the pre-suspend unlink moved");
         let mark_at = susp_body
             .find("scheduler::suspend_thread(target_idx,Some(target_gen))")
             .expect("the suspend call moved");
+        let unlink_at = susp_body
+            .find("remove_thread_from_ipc_queues_if_generation(target_idx,target_gen")
+            .expect("the gen-pinned post-suspend unlink missing");
         assert!(
-            unlink_at < mark_at,
-            "the unlink no longer precedes suspend — re-derive A-SCH-1-1"
+            mark_at < unlink_at,
+            "the gen-pinned unlink no longer rides the post-suspend commit"
+        );
+        assert!(
+            !susp_body.contains("cap::space::remove_thread_from_ipc_queues(target_idx)"),
+            "the index-only pre-suspend unlink survives"
         );
         // Re-aim (a-sch-corr): A-SCH-1-1 resolved — suspend on an
         // IPC-blocked thread arms `ipc_wait_cancelled`; the resumed

@@ -98,11 +98,14 @@ mod tests {
         // post-hold unlink sites: take_ipc_timeout,
         // take_ipc_object_destroyed, take_ipc_wait_cancelled (F-IPC-1-8),
         // suspend_thread's settled arm.
+        // Re-aim (w25-sys2-atomicity): F-SYS2-1 resolved -- +1 for the
+        // new `remove_thread_from_ipc_queues_if_generation` door's
+        // sweep delegate (the four sweeps stay verbatim).
         assert_eq!(
             sched
                 .matches("remove_thread_from_ipc_queues(thread_idx);")
                 .count(),
-            4,
+            5,
             "a post-hold IPC-queue unlink was lost"
         );
         assert_eq!(
@@ -120,11 +123,16 @@ mod tests {
             "prepare_waiter no longer refuses a cancelled waiter"
         );
         let sys = flat(&read_anchor(SYS));
+        // Re-aim (w25-sys2-atomicity): F-SYS2-1 resolved -- the door's
+        // unlink is the gen-pinned post-suspend call now (the index-only
+        // pre-suspend sweep is gone).
         assert_eq!(
+            sys.matches("remove_thread_from_ipc_queues_if_generation(target_idx")
+                .count(),
             sys.matches("remove_thread_from_ipc_queues(target_idx)")
                 .count(),
             1,
-            "the SYS_TCB_SUSPEND door's pre-unlink moved"
+            "the SYS_TCB_SUSPEND door's gen-pinned unlink moved"
         );
         assert_eq!(
             sys.matches("suspend_thread(").count(),

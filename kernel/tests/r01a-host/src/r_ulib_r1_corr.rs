@@ -142,7 +142,9 @@ mod tests {
             .find("tcb.reply_owed=Some(next_idx)")
             .expect("chained owed install moved");
         let unblock = abody
-            .find("unblock_thread(tx_idx)")
+            // Re-aim (w25-sys2-atomicity): F-SYS2-5 resolved -- the
+            // wake is generation-pinned now.
+            .find("unblock_thread_if_generation(tx_idx,tx_gen)")
             .expect("chained unblock moved");
         let copy = abody
             .find("write_recv_output_buffered_or(server_ipc_buffer_phys,rx_out_ptr,next_tid" /* Re-aim (ipc-fase1): buffered copyout — buffered_or(server_ipc_buffer_phys,...) or *_to_vspace_buffered_or(tx_buffer,...); unbuffered legs keep the user-copy leg */)

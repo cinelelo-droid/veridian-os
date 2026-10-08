@@ -457,7 +457,11 @@ mod tests {
         pos(&sched, "pub fn create_kernel_thread(");
         pos(&sched, "pub fn block_current_unless(");
         let unblock_at = pos(&sched, "pub fn unblock_thread(");
-        let unblock = &sched[unblock_at..(unblock_at + 3200).min(sched.len())];
+        // Re-aim (w25-sys2-atomicity): F-SYS2-5 resolved -- the new
+        // unblock doors (`unblock_thread_if_pending_send_error`,
+        // `unblock_thread_inner_pred`) pushed BlockedOnReclaim past
+        // +3200; window widened.
+        let unblock = &sched[unblock_at..(unblock_at + 5000).min(sched.len())];
         pos(unblock, "BlockedOnReclaim");
         let tcb = read_anchor(TCB_RS);
         pos(&flat(&tcb), "BlockedOnReclaim=9,");

@@ -270,18 +270,21 @@ mod tests {
             resume_body.contains("q.current==Some(thread_idx)"),
             "resume_thread must refuse the still-queued TCB (the fix)"
         );
-        // The SYS_TCB_SUSPEND door: unlink THEN suspend.
+        // Re-aim (w25-sys2-atomicity): F-SYS2-1 resolved -- the
+        // SYS_TCB_SUSPEND door suspends FIRST (generation-checked,
+        // fallible) and unlinks on success through the gen-pinned
+        // door. The ordering assert flips.
         let m = read_anchor(SYSCALL_MOD);
         let flat_m = flat(&m);
-        let unlink_pos = flat_m
-            .find("crate::cap::space::remove_thread_from_ipc_queues(target_idx);")
-            .expect("SYS_TCB_SUSPEND unlink missing");
         let suspend_pos = flat_m
             .find("matchscheduler::suspend_thread(target_idx,Some(target_gen))")
             .expect("SYS_TCB_SUSPEND suspend call missing");
+        let unlink_pos = flat_m
+            .find("remove_thread_from_ipc_queues_if_generation(target_idx,target_gen")
+            .expect("SYS_TCB_SUSPEND gen-pinned unlink missing");
         assert!(
-            unlink_pos < suspend_pos,
-            "SYS_TCB_SUSPEND must unlink before suspending"
+            suspend_pos < unlink_pos,
+            "SYS_TCB_SUSPEND must suspend before its gen-pinned unlink"
         );
     }
 
@@ -417,7 +420,9 @@ mod tests {
         let flat_m = flat(&m);
         assert!(flat_m.contains("next_is_syscall=iftcb.syscall_frame!=0{"));
         assert!(flat_m.contains("tcb.reply_thread=Some(server_idx);"));
-        assert!(flat_m.contains("scheduler::unblock_thread(next_idx);"));
+        // Re-aim (w25-sys2-atomicity): F-SYS2-5 resolved -- the
+        // chained-client wake rides the generation pin now.
+        assert!(flat_m.contains("scheduler::unblock_thread_if_generation(next_idx,next_gen);"));
         assert!(flat_m.contains("next_msg.cap_transfer.clone()"));
         // The libveridian reply_recv ABI reads r9/r12 as the
         // received-cap report — the fastpath never writes them.

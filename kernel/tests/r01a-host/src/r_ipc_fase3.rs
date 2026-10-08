@@ -524,7 +524,9 @@ mod tests {
             "SYS_REPLY=>\"SYS_REPLY\"",
             "enumReplyLeg{",
             "ReplyLeg::Idle",
-            "ReplyLeg::Delivered(tx_idx)",
+            // Re-aim (w25-sys2-atomicity): F-SYS2-5 resolved --
+            // the verdict carries the generation out of the commit.
+            "ReplyLeg::Delivered(tx_idx,tx_gen)",
             "ReplyLeg::Refuse(",
             "fnreply_envelope_msg(",
             "fnreply_leg(",
