@@ -219,11 +219,12 @@ the wire's honesty or kernel semantics)
 Paired `r01a-host` runs (cd /tmp, `RUST_MIN_STACK=16777216`,
 `R01A_HOST_REPO_ROOT=<wt>`, per-leg `CARGO_TARGET_DIR`):
 base = detached `e1adbd4d9`; head = this review's tip.
-Head-only reds (comm -13): this review's two `defect_*`
-expected-red pins plus the ambient committed-delta
-`corr_scope_*`/bookkeeping family that trips on any lane's
-own files -- see `headonly-comm.txt`. Base-only reds
-(comm -23): none new attributable to the merge. The green
+Head-only reds (comm -13, 16): this review's two `defect_*`
+expected-red pins plus the ambient committed-delta family
+that trips on any new authored surface -- 13 `corr_scope_*`
+pins + `r_rev_w16_unsafe_docs::bookkeeping`; see
+`headonly-comm.txt`. Base-only reds (comm -23): zero; none
+new attributable to the merge. The green
 re-derivation pins all pass; the 2 `defect_*` pins are
 expected-red, asserting the FIXED state -- they go green
 only when a corr leg lands the heals. Zero impl-pin reds.

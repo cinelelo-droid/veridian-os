@@ -80,16 +80,21 @@ GATES:
   ELF three-way: byte-exact (see elf-remeasure.txt)
 
 PAIRED ATTRIBUTION (base e1adbd4d9 vs head):
-  paired r01a-host suite; head-only reds (comm -13): this
-  review's two defect_* expected-red pins
-  (defect_F_w25mh_rev1_stale_graft_narrative,
-  defect_F_w25mh_rev2_prc_wire_seat) asserting the FIXED
-  state + the ambient committed-delta corr_scope_*/rev_
-  bookkeeping family that trips on any lane's own authored
-  files. Base-only reds: none attributable to the merge.
-  Green re-derivation pins: all pass. Zero impl-pin reds.
-  (verbatim tails: kernel/logs/rev-w25-mempolicy-home/
-  paired-suite-*.log + *-comm.txt)
+  paired r01a-host suite (verbatim tails in
+  kernel/logs/rev-w25-mempolicy-home/paired-suite-*.log):
+  base e1adbd4d9 -- 12565 passed / 1086 failed;
+  head -- 12563 passed / 1103 failed.
+  head-only reds (comm -13, 16): the two expected-red defect
+  pins defect_F_w25mh_rev1_stale_graft_narrative +
+  defect_F_w25mh_rev2_prc_wire_seat asserting the FIXED
+  state + the ambient committed-delta family that trips on
+  any new authored surface: 13x corr_scope_* pins
+  (ext_smp, dns_resolve, eventfd, fifo_pipe, fileio_persist,
+  futex, ipv6, madvise, scm_rights, signalfd, splice,
+  sysv_msq, sysv_shm) + r_rev_w16_unsafe_docs::bookkeeping.
+  base-only reds (comm -23): ZERO -- nothing new attributable
+  to the merge. impl-pin reds: ZERO (the lane's own 8 pins
+  stay green on both legs).
 
 RESIDUALS:
   * EXPECTED-RED: defect_F_w25mh_rev1_stale_graft_narrative +
