@@ -1,0 +1,25 @@
+tools/linux-guest/src/w25-map-shadow-stack-init.c:102:13: warning: 'w25hs_fail' defined but not used [-Wunused-function]
+  102 | static void w25hs_fail(struct w25_ln *l, const char *stage)
+      |             ^~~~~~~~~~
+In file included from tools/linux-guest/src/w25-map-shadow-stack-init.c:78:
+tools/linux-guest/src/w25-map-shadow-stack-uart.h:77:13: warning: 'w25hs_wait4' defined but not used [-Wunused-function]
+   77 | static long w25hs_wait4(long pid, int *wst, long opt)
+      |             ^~~~~~~~~~~
+In file included from tools/linux-guest/src/w25-map-shadow-stack-uart.h:38,
+                 from tools/linux-guest/src/w25-map-shadow-stack-init.c:78:
+tools/linux-guest/src/w25-proc-uart.h:214:13: warning: 'w25_nanosleep' defined but not used [-Wunused-function]
+  214 | static long w25_nanosleep(long sec, long nsec)
+      |             ^~~~~~~~~~~~~
+tools/linux-guest/src/w25-proc-uart.h:191:13: warning: 'w25_execve' defined but not used [-Wunused-function]
+  191 | static long w25_execve(const char *path, char *const *argv,
+      |             ^~~~~~~~~~
+tools/linux-guest/src/w25-proc-uart.h:162:13: warning: 'w25_dup2' defined but not used [-Wunused-function]
+  162 | static long w25_dup2(int oldfd, int newfd)
+      |             ^~~~~~~~
+tools/linux-guest/src/w25-proc-uart.h:157:13: warning: 'w25_pipe' defined but not used [-Wunused-function]
+  157 | static long w25_pipe(int *fds)
+      |             ^~~~~~~~
+tools/linux-guest/src/w25-proc-uart.h:145:13: warning: 'w25_read' defined but not used [-Wunused-function]
+  145 | static long w25_read(int fd, char *s, unsigned long n)
+      |             ^~~~~~~~
+gcc rc=0

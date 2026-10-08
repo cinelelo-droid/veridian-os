@@ -2,23 +2,22 @@
 # w25-map-shadow-stack: pack the map_shadow_stack(2) end-to-end
 # persona as a standalone initramfs.cpio -- the stock payload's
 # /init is a busybox shell, so the lane ships a tiny static init
-# that runs the nr 219 door: the raw-call refusal family
-# (-EINTR no-block, idempotent, register-junk insensitive), the
-# staged restart-block legs (handled-signal nanosleep interrupt
-# -> internal block arm + rmtp copyout -> user-visible -EINTR,
-# then the direct door still refuses), the SA_RESTART contrast
-# (never auto-resumes the nanosleep family), the abstime
-# -ERESTARTNOHAND variant (arms no block at all), and the
-# per-task fork legs (child of an armed parent still answers
-# -EINTR; child's own armed block refuses too) -- see
+# that runs the nr 453 door: the raw-syscall refusal ladder
+# (bad flags / size 0 -> -EINVAL, sub-word SET_TOKEN -> -ENOSPC,
+# misaligned -> -EINVAL, oversize -> -ENOMEM, addr<4G -> -ERANGE,
+# unaligned or occupied hints -> -EINVAL/-EEXIST), the token
+# arithmetic ((base+size)|1 parked at base+size-8, flags=0 tail
+# zeroed), the store-policy legs (plain store SIGSEGVs; mprotect
+# PROT_WRITE grants rc=0 yet the store still faults), the munmap
+# teardown, and the forked-child token read -- see
 # src/w25-map-shadow-stack-init.c, src/w25-map-shadow-stack-uart.h.
 # One binary only: /init self-drives every stage -- the fork
 # children report through exit status and never emit on COM1,
 # so the wire stays single-writer.
 #
-# No disk.img member: the measured object is the task's
-# restart_block, so the lane carries /init + the dev nodes +
-# /proc + /sys mount-point dirs.
+# No disk.img member: the measured object is the guest's own
+# nr-453 door verdicts, so the lane carries /init + the dev
+# nodes + /proc + /sys mount-point dirs.
 #
 # Usage: tools/linux-guest/pack-w25-map-shadow-stack-initramfs.sh OUTPUT_CPIO
 # The carrier consumes it via target/linux-guest/initramfs.cpio --

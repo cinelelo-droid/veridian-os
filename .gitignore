@@ -2300,3 +2300,10 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/corr-w25-cachestat/**/*.log
 !kernel/logs/corr-w25-cachestat/**/*.txt
 
+
+# corr-w25-map-shadow-stack lane evidence dir (cargo-check +
+# persona-gcc receipts + paired suite tails + comm diffs +
+# abi-freeze): .log/.txt files kept under
+# kernel/logs/corr-w25-map-shadow-stack/.
+!kernel/logs/corr-w25-map-shadow-stack/**/*.log
+!kernel/logs/corr-w25-map-shadow-stack/**/*.txt

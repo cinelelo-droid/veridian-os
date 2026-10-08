@@ -499,14 +499,20 @@ void w25_main(void)
     }
 
     /* unm -- munmap the nt0 map: the shadow VMA tears down like
-     * any private anon map. */
+     * any private anon map. Under eno there is no map -- the
+     * mark records sk=eno. */
     rc = 0;
     if (!w25hs_eno)
         rc = w25hs_um(w25hs_m0, 4096);
     w25hs_head(l, "unm");
-    w25_ln_str(l, " rc=");
-    w25hs_i64(l, rc);
-    w25hs_tail(l, w25hs_eno ? 1 : rc == 0);
+    if (w25hs_eno) {
+        w25_ln_str(l, " sk=eno");
+        w25hs_tail(l, 1);
+    } else {
+        w25_ln_str(l, " rc=");
+        w25hs_i64(l, rc);
+        w25hs_tail(l, rc == 0);
+    }
 
     /* frk -- a forked child re-reads the parent's token word:
      * the shadow map is shared-anon across fork (MAP_PRIVATE but

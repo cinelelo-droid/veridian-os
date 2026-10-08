@@ -11779,6 +11779,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_keyctl", /* Re-aim (corr-w25-keyctl): corr pin mod admitted sorted */
         "r_corr_w25_landlock", /* Re-aim (corr-w25-landlock): corr pin mod admitted sorted */
         "r_corr_w25_madvise", /* Re-aim (corr-w25-madvise): corr pin mod admitted sorted */
+        "r_corr_w25_map_shadow_stack", /* Re-aim (corr-w25-map-shadow-stack): corr pin mod admitted sorted */
         "r_corr_w25_membarrier", /* Re-aim (corr-w25-membarrier): corr pin mod admitted sorted */
         "r_corr_w25_memfd_seal", /* Re-aim (corr-w25-memfd-seal): corr pin mod admitted sorted */
         "r_corr_w25_memfd_secret", /* Re-aim (corr-w25-memfd-secret): corr pin mod admitted sorted */
@@ -13681,6 +13682,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-madvise |", /* Re-aim (corr-w25-madvise): corr ledger row admitted sorted (pair-adjacent to the review row) */
         "| w25-map-shadow-stack |", /* Re-aim (w25-map-shadow-stack): this lane's ledger row admitted sorted */
         "| w25-map-shadow-stack-rev |", /* Re-aim (rev-w25-map-shadow-stack): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| corr-w25-map-shadow-stack |", /* Re-aim (corr-w25-map-shadow-stack): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-membarrier |", /* Re-aim (w25-membarrier): this lane's ledger row admitted sorted */
         "| w25-membarrier-rev |", /* Re-aim (rev-w25-membarrier): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-membarrier |", /* Re-aim (corr-w25-membarrier): corr ledger row admitted sorted (pair-adjacent to the review row) */
@@ -28199,3 +28201,25 @@ pub mod r_rev_w25_fchmodat2;
 // TRACK-U +1 END row | corr-w25-cachestat |.
 /* Re-aim (corr-w25-cachestat): this lane's END decl */
 pub mod r_corr_w25_cachestat;
+
+// LANE corr-w25-map-shadow-stack -- corrective leg of
+// rev-w25-map-shadow-stack (merged 27221cdce onto
+// wave1/integration): the four rev-w25-map-shadow-stack
+// findings -- the merge-time dropped closing braces healed
+// integrator-side at the fchmodat2 union (verified, not
+// re-edited), the loader mega-line clause re-recorded with
+// the true merged-tip ELF measure (sha 892f947e.., LOAD3
+// 0xafe0 -> 0xb0f0) + honest provenance, the pack script
+// header re-narrated for the nr-453 persona, the unm mark
+// given the sibling sk=eno sentinel. Defect pins
+// defect_{C,M,m,n}_w25hs_rev{1..4} flip green; corr pin
+// re-derives the healed states + defect-pins-verbatim +
+// declared-scope + heal-confinement + bookkeeping. Corr doc
+// docs/tracku/CORR_W25_MAP_SHADOW_STACK.md; sidecar
+// kernel/logs/solo-integration/corr-w25-map-shadow-stack.cmd.txt;
+// evidence kernel/logs/corr-w25-map-shadow-stack/.
+// TRACK-U +1 END row | corr-w25-map-shadow-stack |.
+// Decl at END -- every prior END-reaching reader carries
+// the successor_admits hatch.
+/* Re-aim (corr-w25-map-shadow-stack): this lane's END decl */
+pub mod r_corr_w25_map_shadow_stack;

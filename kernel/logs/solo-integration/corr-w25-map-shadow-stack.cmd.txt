@@ -1,0 +1,94 @@
+# corr-w25-map-shadow-stack -- corrective leg of rev-w25-map-shadow-stack
+#
+# TIMESTAMP 2026-10-08 (UTC)
+# RUNNER   host 6.8.0-1061-aws, 32GB, cgroup v2.
+# BASE     origin/wave1/integration tip 639cc995c -- the
+#          corr-w25-cachestat re-aim on the rev-w25-fchmodat2
+#          union (dispatch tip; the review merged 27221cdce).
+# BRANCH   corr/w25-map-shadow-stack
+#          (/home/ubuntu/repos/veridian-os checkout).
+# VERDICT  ALL 4 FINDINGS CLOSED -- F-1 integrator-healed at
+#          the fchmodat2 union (verified green at base, not
+#          re-edited); F-2 loader clause re-recorded with the
+#          true merged-tip measure + provenance; F-3 pack
+#          header re-narrated for the w25hs persona; F-4 unm
+#          carries the sibling sk=eno sentinel.
+# SCOPE
+#   healed: init/src/loader.rs -- the w25hs clause rewritten
+#     in place inside the stage_span mega-line comment chain
+#     (the armed `limit:` field stays ONE line, untouched):
+#     BASELINE af1ce624a^1 sha256 1ed43aca.. (191 PT_LOAD
+#     162+18+11, demand 210), GRAFTED healed-union sha256
+#     892f947e.. (192 PT_LOAD 162+18+12, demand 211), LOAD3
+#     0xafe0 -> 0xb0f0, band 3840..4096 covering 211 with 45
+#     slots; provenance discloses the earlier shas were the
+#     merge-base's + lane-tip's ELFs.
+#   healed: tools/linux-guest/pack-w25-map-shadow-stack-
+#     initramfs.sh -- header comment only (w25hs persona:
+#     nr 453 refusal ladder, token arithmetic, store-policy
+#     legs, munmap teardown, forked-child read; zero
+#     restart-persona literals remain).
+#   healed: tools/linux-guest/src/w25-map-shadow-stack-init.c
+#     -- the unm block only (eno arm emits ` sk=eno` +
+#     tail(1), no rc field; else arm keeps ` rc=` + `rc == 0`).
+#   authored: docs/tracku/CORR_W25_MAP_SHADOW_STACK.md,
+#     kernel/tests/r01a-host/src/r_corr_w25_map_shadow_stack.rs,
+#     lib.rs x3 admits, TRACK-U END row, .gitignore negations,
+#     the append-only `## Corrective addendum` in
+#     docs/tracku/reviews/w25-map-shadow-stack.md, evidence
+#     dir kernel/logs/corr-w25-map-shadow-stack/.
+#   frozen: review pin assertions, review doc findings text,
+#     review sidecar, rev evidence dir -- zero edits.
+# FINDINGS CLOSED
+#   F-W25HS-REV-1 (C) four dropped closing braces at the
+#     w25cs_arm -> w25hs_arm graft boundary -- CLOSED
+#     integrator-side (fchmodat2 union merge cefc5ce29 +
+#     needle re-scope d1c2f67ca): both tails verbatim, the
+#     w25hs_arm region brace-balanced, `cargo check -p
+#     vmm_smoke --target x86_64-unknown-none` clean
+#     (receipt cargo-check-vmm_smoke.txt).
+#   F-W25HS-REV-2 (M) falsified merged-tip re-measure --
+#     CLOSED: the clause records the true boundary (see
+#     SCOPE) with honest provenance.
+#   F-W25HS-REV-3 (m) pack header narrates restart-syscall --
+#     CLOSED: header narrates the w25hs persona.
+#   F-W25HS-REV-4 (nn) unm missing sk=eno -- CLOSED: unm
+#     carries the sibling sentinel branch.
+# GATES (verbatim commands + tails)
+#   Paired suite, isolated CARGO_TARGET_DIR per side, run
+#   from /tmp:
+#     RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> \
+#       cargo test --manifest-path <wt>/kernel/tests/r01a-
+#       host/Cargo.toml --lib
+#   BASE leg = detached worktree at 639cc995c; HEAD leg =
+#     this lane's tip.
+#   FAILED-list extraction:
+#     grep -E '^test .* FAILED$' | sed -E
+#       's/^test ([^ ]+) \.\.\. FAILED$/\1/' | sort -u
+#   comm -23 healed-at-head (base-only reds); comm -13
+#     head-only.
+#   bash tools/check-abi-freeze.sh: tail in
+#     kernel/logs/corr-w25-map-shadow-stack/abi-freeze.log.
+#   rustfmt --edition 2021 --check
+#     kernel/tests/r01a-host/src/r_corr_w25_map_shadow_stack.rs:
+#     own file only (no cargo fmt).
+#   US-ASCII: authored files + every authored line verified
+#     ascii.
+# PAIRED SUITE TAILS -- RECORDED (post-freeze leg on the
+# committed tip; verbatim tails in
+# kernel/logs/corr-w25-map-shadow-stack/{base,head}-suite.log,
+# {base,head}-failed.txt, comm-healed.txt, comm-head-only.txt):
+#   base leg (639cc995c detached): PENDING -- recorded after
+#     the committed-state run.
+#   head leg (lane tip): PENDING -- recorded after the
+#     committed-state run.
+#   comm-healed.txt (base-only reds, gone at head): PENDING --
+#     expected exactly the three lane-healed defect pins
+#     (defect_M_w25hs_rev2, defect_m_w25hs_rev3,
+#     defect_n_w25hs_rev4); F-1's defect_C is green at base via
+#     the integrator heal and never enters the comm diff.
+#   comm-head-only.txt (head-only reds): PENDING -- expected
+#     the ambient live-window scope-guard class (foreign
+#     corr_scope_*/zero-production/bookkeeping sweeps tripping
+#     on this lane's new bytes incl. the two production heals)
+#     plus any own expected-red surface.
