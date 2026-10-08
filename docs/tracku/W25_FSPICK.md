@@ -81,9 +81,15 @@ scratch, zero bytes outside scratch mutated). Evidence:
   ok, `set ro` -> 0, reconfigure -> `-EPERM`; `/proc` ro
   -> 0 (the userns owns its proc); own mount -> 0. In the
   pid-1 envelope the rootfs `rw` reconfigure lands 0.
-- **Pinned teardown**: `umount2(mnt,0)` with a pick fd held
-  -> `-EBUSY`; after closing every pick -> 0; post-umount
-  stat -> `-ENOENT`.
+- **Pinned teardown**: `umount2(mnt,0)` while O_PATH dir
+  fds into the mount stay held -> `-EBUSY`. A held pick
+  (fscontext) fd ALONE does not pin the mount -- pick fd
+  alone yields `umount2 = 0` on 6.8.0-1061-aws; the
+  `-EBUSY` rode the still-open `ofd`/`ofd2` O_PATH
+  descriptors (attribution corrected post-merge by
+  corr-w25-fspick, probe evidence in
+  `kernel/logs/corr-w25-fspick/`); after closing every
+  minted fd -> 0; post-umount stat -> `-ENOENT`.
 
 ## Wire + census
 

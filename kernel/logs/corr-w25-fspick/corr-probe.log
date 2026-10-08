@@ -1,0 +1,27 @@
+== corr-w25-fspick host re-probe (F-W25PI-REV-2, own code ==
+   corr-probe.c, glibc syscall(), scratch /tmp/corr-pi-probe only)
+host: 6.8.0-1061-aws
+envelope: sudo -n strace -f -o corr-probe.strace unshare --fork --pid --mount-proc /tmp/corr-pi-probe-bin
+date: 2026-10-08
+
+L1 pickfd-alone pk=3 umount2=0
+L2 opath-alone fd=3 umount2=-16
+L2b post-close umount2=0
+L3 pick+opath pk=3 opath=4 umount2=-16
+L3b opath-closed-pick-held pk=3 umount2=0
+L4 opendir-alone fd=3 umount2=-16
+L4b post-close umount2=0
+L5 opath-subdir fd=3 umount2=-16
+L5b post-close umount2=0
+L6 cwd-inside umount2=-16
+L6b post-chdir-out umount2=0
+L7 pickfd-reconfigured pk=3 cfg=0,0 umount2=0
+done
+
+attribution: a held fspick fscontext fd ALONE never pins the
+mount (L1/L7 umount2=0). umount2=-16/-EBUSY is produced by
+held O_PATH / O_RDONLY|O_DIRECTORY dir fds on the mount root
+OR a subdir, and by a process cwd inside it (L2/L4/L5/L6).
+L3b is decisive: closing the O_PATH fd while the pick fd
+stays held lets umount2 land 0 -- the pin followed the
+O_PATH fd, not the pick fd.

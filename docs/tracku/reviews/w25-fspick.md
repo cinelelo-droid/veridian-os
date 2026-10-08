@@ -282,3 +282,15 @@ host-probe.log line and the doc/TRACK-U phrasing.
 - Gates: scoped pin suite, `bash
   tools/check-abi-freeze.sh`, rustfmt on this file,
   US-ASCII clean -- verbatim tails in the sidecar.
+
+## Corrective addendum (corr-w25-fspick)
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W25PI-REV-1 | CLOSED | the loader.rs clause + impl sidecar FENCE now record BOTH grafted shas with their own trees -- lane tip `91aa2920b` builds `76401d0a..`, merged tip `44a513b88` builds `1b24dde5..` (re-verified byte-exact by rebuild under this lane: `kernel/logs/corr-w25-fspick/elf-reverify.txt`; the current tip `f934b5f80` drifts to `1db528ca..` via the w25mh graft, disclosed there too) |
+| F-W25PI-REV-2 | CLOSED | `host-probe.log` + `W25_FSPICK.md` now attribute the `-EBUSY` teardown pin to the held `O_PATH`/open dir fds (`ofd`/`ofd2`), and record pick-fd-alone -> 0; this lane's own strace'd isolation probe (`kernel/logs/corr-w25-fspick/corr-probe.{c,log,strace}`) shows the pin follows the O_PATH fd, never the pick fd |
+
+Defect pins: `defect_F_w25pi_rev1_elf_sha_provenance` +
+`defect_F_w25pi_rev2_pickfd_pin_attribution` flip red ->
+green on the merged tree (paired-suite comm in the corr
+sidecar).
