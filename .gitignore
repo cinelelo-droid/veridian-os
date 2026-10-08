@@ -2163,3 +2163,7 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/w25-futex-waitv/.
 !kernel/logs/w25-futex-waitv/**/*.log
 !kernel/logs/w25-futex-waitv/**/*.txt
+
+# kernel/logs/rev-w25-memfd-secret/.
+!kernel/logs/rev-w25-memfd-secret/**/*.log
+!kernel/logs/rev-w25-memfd-secret/**/*.txt

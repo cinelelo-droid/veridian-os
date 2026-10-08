@@ -1,0 +1,72 @@
+rev-w25-memfd-secret: source audit (persona + census + window)
+================================================================
+Merge window: `git show --stat 173f3b50e` lands only the
+lane's own surface -- persona .c/.h, pack script, linux_leg.rs
+census graft (+59), impl pins, doc, TRACK-U row, evidence
+files, .gitignore negations, the loader mega-line clause.
+ZERO kernel/src bytes, ZERO shared/ bytes, ZERO libveridian/
+bytes, ZERO pm bytes -- the sanctioned window held.
+
+Firstness (integrator claim re-verified):
+  git grep -n memfd_secret -- tools/linux-guest/src
+    vmm_smoke/src kernel/tests/r01a-host/src
+  at the merge's first parent 3eb23469d: ZERO hits (the door
+  exists only in the lane's own files at tip -- w25-memfd-
+  secret-init.c + w25-memfd-secret-uart.h + this lane's pin).
+  Disjoint from w25-memfd-seal's door (nr 319 memfd_create --
+  that persona never calls 447). VERIFIED.
+
+Persona audit (tools/linux-guest/src/w25-memfd-secret-init.c,
+783 lines + w25-memfd-secret-uart.h, 261 lines):
+  * nr table correct vs this kernel: fstat=5 lseek=8 mmap=9
+    mprotect=10 munmap=11 pread64=17 pwrite64=18 mincore=27
+    madvise=28 fcntl=72 fsync=74 ftruncate=77 fallocate=285
+    memfd_secret=447.
+  * w25_sc6 carries r10/r8/r9 for args 4-6 (the raw-ABI shape
+    for mmap/mprotect/fallocate).
+  * stat decoders: mode@24 ino@8 nlink@16 size@48 -- correct
+    vs struct stat layout on x86_64.
+  * Emit discipline: every counted `w25ms <stage>` mark emits
+    AFTER its own rc check; `w25ms fail <s>` can never alias a
+    stage name; emit-after-check verified stage by stage.
+  * Ledger wrappers w25ms_msec/w25ms_mm/w25ms_ft increment
+    n_ms/n_mm/n_ft at the door call-sites -- the cnt mark's
+    ms=7 mm=3 ft=3 ch=3 is a call-site count, matching the
+    strace door recount.
+  * Child protocol 'R'/'V'/'M'/'X' over pc/cp pipes; the child
+    never touches COM1 (single-writer wire). Volatile derefs
+    for the fault stages. The zsb SIGBUS child is the pipe-
+    rendezvous child killed by its own past-i_size access.
+  * _start naked asm, stack aligned; -nostdlib static.
+  * W25MS_MAP_PRIVATE is defined (uart.h:107) but never
+    exercised by a stage -- the MAP_PRIVATE -EINVAL claim
+    rides comments/headers only (F-3).
+
+Census graft audit (vmm_smoke/src/linux_leg.rs, +59):
+  * `static W25MS_CTRS: [AtomicU16; 38]` fn-scoped -- the
+    w25-kcmp/mempolicy compact convention (34 stage counters +
+    ms/mm/ft/ch ledger fields).
+  * `#[unsafe(link_section = ".data")] static W25MS_STAGES:
+    [u8; 135]` = the 34 packed stage names in wire order
+    (byte-verified against init.c's emit literals).
+  * ONE shared `fn w25ms_arm(line: &str)` prefix-scan arm,
+    called bare at BOTH uart sites:
+      w25ms_arm(uart.line(n));               (THR-line site)
+      w25ms_arm(uart.line(uart.pending()));  (tail-flush mirror)
+  * cnt ledger decodes via the GENERIC w25qc_dec_field
+    (" ms="/" mm="/" ft="/" ch=") -- no lane-local twin.
+  * `w25ms done:` print is loop-driven over the blob with
+    pooled literals `print("[vmm_smoke] "); print("w25ms ");
+    print("done"); print(":")` -- sits strictly after w25fv's
+    print block in source AND after w25kp's on the committed
+    wire (the wire predates the fv union; F-6 nn).
+
+Byte-level measures (readelf on this box's builds):
+  .rodata section: diet 0x10fe0 -> lane tip 0x11000 = +32B
+    (the doc's "held to 22B" misstates it -- F-4; the new
+    string literals sum ~19B).
+  .data section: diet 0xac50 -> lane tip 0xad28 = +216B
+    (the 211B census statics + 5B alignment padding; the
+    statics themselves are exactly 135+76=211B -- true).
+  LOAD3 slack the census rode: diet tip had 0x210=528B of
+    slack to the 12th page; the census used 216B.

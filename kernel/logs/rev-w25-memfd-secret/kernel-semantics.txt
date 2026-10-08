@@ -1,0 +1,70 @@
+rev-w25-memfd-secret: memfd_secret(2) ABI truth table
+================================================================
+Re-verified live on this box against THREE independent sources:
+the committed dry-run.strace (filtered envelope), this review's
+UNFILTERED strace of the same persona binary rebuilt from
+committed source (host-reprobe.strace), and direct syscall
+probes compiled and run here. Kernel: 6.8.0-1061-aws host +
+Alpine 6.6.14-0-virt guest bzImage (kallsyms below). US-ASCII.
+
+syscall / door                    verdict            verified
+-------------------------------   ----------------   --------
+memfd_secret nr 447 (x86_64)      creates fd         strace+reprobe
+flags = 0                         fd >= 0            strace+reprobe
+MFD_SECRET_EXCLUSIVE 0x800000     -EINVAL            strace+reprobe
+  (removed upstream in v6.6 -- kernel no longer defines it;
+   upstream keeps the bit reserved and rejects it)
+MFD_CLOEXEC 0x0001                -EINVAL            strace+reprobe
+  (never valid on this door -- flags word must be 0)
+any other nonzero flag            -EINVAL            reprobe
+fstat nr 5 on the secretmem fd    0100600            reprobe
+  st_mode = S_IFREG|0600          (committed envelope
+  nlink 1                          filtered -- F-5)
+  size 0, fresh inode
+fcntl F_GET_SEALS / F_ADD_SEALS   -EINVAL            strace+reprobe
+fsync                             -EINVAL            strace+reprobe
+lseek / pread64 / pwrite64        -ESPIPE            strace+reprobe
+fallocate raw (nr 285)            -EOPNOTSUPP        strace+reprobe
+  (secretmem_fops has no .fallocate; glibc posix_fallocate
+   would hide this inside a pwrite fallback -- raw door shows
+   the true verdict)
+ftruncate first call              lands i_size       strace+reprobe
+ftruncate any later call          -EINVAL            strace+reprobe
+  (set-once, both directions: grow AND shrink)
+mmap size-0 fd                    legal (mapped)     strace+reprobe
+access past i_size (SIGBUS)       BUS_ADRERR kill    strace+reprobe
+mmap MAP_SHARED                   required/ok        strace+reprobe
+mmap MAP_PRIVATE on secretmem fd  -EINVAL            THIS REVIEW's
+                                  probe only --      never in
+                                  committed evidence (F-3).
+                                  Measured mmap(fd,MAP_PRIVATE)
+                                  = -1 EINVAL (e=22) here.
+same-folio aliasing               second VMA sees    reprobe
+                                  same folio
+mincore                           resident v=1       reprobe
+mprotect RW<->RO                  round-trips        strace+reprobe
+mprotect PROT_EXEC                -EACCES            strace+reprobe
+  (path_noexec on the 0600 inode; the mmap-side PROT_EXEC
+   refusal is the sibling -EPERM -- both claimed correctly)
+madvise MADV_DONTNEED             -EINVAL            strace+reprobe
+/proc/self/maps marker            "/secretmem        reprobe
+                                   (deleted)"
+fork()                            child INHERITS     strace+reprobe
+                                  the secret VMA;
+                                  reads parent's byte;
+                                  own MAP_SHARED mmap
+                                  of the inherited fd
+                                  lands the SAME folio
+close + fstat(closed)             -EBADF             reprobe
+second create                     fresh inode        reprobe
+
+bzImage kallsyms receipt (kernel/payloads/linux/bzImage):
+  gzip stream at byte offset 16057 -> 33,856,000-byte vmlinux;
+  Linux version 6.6.14-0-virt #1-Alpine. Symbols present:
+    __x64_sys_memfd_secret   sys_enter_memfd_secret
+    secretmem_fault          secretmem_mmap
+    secretmem_setattr        secretmem_release
+    vma_is_secretmem         secretmem.enable
+  -> "KERNEL CONFIG DELTA = NONE" verified: the wire records
+  the LIVE family (the persona's w25ms_eno fork arms at dck
+  but never triggers).

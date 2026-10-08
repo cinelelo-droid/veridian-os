@@ -1,0 +1,37 @@
+veridian-ldd guest: w25xz printk-mute rc=1
+veridian-ldd guest: w25xz echo-off rc=0
+veridian-ldd guest: w25xz mounts=5
+veridian-ldd guest: w25ms ini pid=1 ppid=0 ok=1
+veridian-ldd guest: w25ms dck rc=3 eno=0 ok=1
+veridian-ldd guest: w25ms cex rc=-22 ok=1
+veridian-ldd guest: w25ms exc rc=-22 ok=1
+veridian-ldd guest: w25ms bfl r1=-22 r2=-22 ok=1
+veridian-ldd guest: w25ms fst rc=0 mode=00008180 sz=0 nl=1 ino=25540 ok=1
+veridian-ldd guest: w25ms gsl rc=-22 ok=1
+veridian-ldd guest: w25ms asl rc=-22 ok=1
+veridian-ldd guest: w25ms ior sk=-29 rd=-29 wr=-29 sy=-22 fa=-95 ok=1
+veridian-ldd guest: w25ms tr0 rc=0 ok=1
+veridian-ldd guest: w25ms trs rc=-22 ok=1
+veridian-ldd guest: w25ms trg rc=-22 ok=1
+veridian-ldd guest: w25ms szn rc=0 sz=4660 ok=1
+veridian-ldd guest: w25ms mmz fd2=4 va=135154468093952 ok=1
+veridian-ldd guest: w25ms zsb wst=135 sig=7 ok=1
+veridian-ldd guest: w25ms mms va=135154468085760 ok=1
+veridian-ldd guest: w25ms zro b=0 ok=1
+veridian-ldd guest: w25ms wr1 v0=153 v1=126 ok=1
+veridian-ldd guest: w25ms mm2 va=135154468077568 b=153 ok=1
+veridian-ldd guest: w25ms mnc rc=0 v=1 ok=1
+veridian-ldd guest: w25ms mpt r1=0 r2=0 ok=1
+veridian-ldd guest: w25ms mpx rc=-13 ok=1
+veridian-ldd guest: w25ms mad rc=-22 ok=1
+veridian-ldd guest: w25ms mpp hit=3 ok=1
+veridian-ldd guest: w25ms frk cp=3 r=82 ok=1
+veridian-ldd guest: w25ms fvb n=1 b=153 sig=0 ok=1
+veridian-ldd guest: w25ms cmf cm=153 pv=66 ok=1
+veridian-ldd guest: w25ms ded wst=0 ok=1
+veridian-ldd guest: w25ms mun rc=0 ok=1
+veridian-ldd guest: w25ms cls rc=0 ok=1
+veridian-ldd guest: w25ms cl2 rc=-9 ok=1
+veridian-ldd guest: w25ms dbl fd=3 di=30165 ok=1
+veridian-ldd guest: w25ms cnt ms=7 mm=3 ft=3 ch=3 ok=1
+veridian-ldd guest: w25ms all ini dck cex exc bfl fst gsl asl ior tr0 trs trg szn mmz zsb mms zro wr1 mm2 mnc mpt mpx mad mpp frk fvb cmf ded mun cls cl2 dbl cnt ok=1

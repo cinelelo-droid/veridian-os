@@ -1,0 +1,41 @@
+rev-w25-memfd-secret: strace skeleton comparison
+================================================================
+committed dry-run.strace (filtered envelope) vs this
+review's UNFILTERED re-run host-reprobe.strace.
+The committed file's persona-syscall skeleton reproduces
+line-for-line modulo pids/vaddrs -- it is genuine but
+FILTERED: the raw fstat (nr 5) family is absent, so the
+fst/szn/cl2/dbl stat verdicts are not in the committed
+trace (F-5 nn). Counts below are normalized (pids and
+long numerics masked).
+
+syscall family         committed  re-run
+memfd_secret                   7       7
+fstat                         36      22
+newfstatat                    36      18
+mmap                          49      27
+ftruncate                      3       3
+fallocate                      1       1
+fcntl                          2       2
+lseek                          1       1
+pread64                        9       5
+pwrite64                       1       1
+fsync                          1       1
+mprotect                      11       7
+madvise                        1       1
+mincore                        1       1
+fork                           2       3
+clone                          2       1
+wait4                         10       7
+dup2                           1       1
+write(300                     37      37
+open(                          3       3
+mount                          7       8
+SIGBUS                         4       4
+pause                          0       3  <==
+
+Key absences in the committed envelope (present in the
+unfiltered re-run): raw `fstat(` (nr 5) calls x4 -- the
+persona stats fd 3 directly; the committed trace only
+carried newfstatat-flavoured loader lines for the
+wrapper binaries.
