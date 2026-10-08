@@ -90,7 +90,7 @@ mod tests {
     /// heals + record surfaces + this pin. Pin-file-only fixes
     /// sit above it by the standing convention (frozen by the
     /// "freeze LANE_HEAD" commit).
-    const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+    const LANE_HEAD: &str = "ddaad0a536570d12dd3c053226ae9cf9b06affbe";
     /// Live merge-base cross-check: identical to BASE_SHA at
     /// dispatch; assert it so a drifted union graft is caught
     /// rather than silently widening the frozen window.
@@ -407,7 +407,7 @@ mod tests {
         // lane's own probe log, and this lane's evidence dir.
         let mut log_names = diff_names(&window, &["kernel/logs"]);
         log_names.sort_unstable();
-        let mut want: Vec<String> = [IMPL_SIDECAR, PROBE_LOG]
+        let mut want: Vec<String> = [IMPL_SIDECAR, PROBE_LOG, SIDECAR]
             .iter()
             .map(|s| s.to_string())
             .collect();
