@@ -12,27 +12,18 @@ RUNNER: devin session w25-process-madvise lane (spawned by
 parent devin-d5e58cd3fe8b41a79e2534f1d62100d3)
 
 ================================================================
-CARRIER PROOF -- PENDING TIP HEAL (integrator-notified)
+CARRIER PROOF -- LANDED POST-HEAL
 ================================================================
 
-The carrier could not produce a wire at tip: the
-w25-loader-harden F-BOOT-1 fail-closed (d15cb790f, merged
-into wave1/integration inside base e9059b8fe) panics every
-boot on this box's OVMF -- "[BOOT] 775/2325 kernel deposit pages pre-owned -- refusing to boot" at
-bootloader/src/main.rs:132, before the kernel runs.
-
-Integrator response (2026-10-08): confirmed a KNOWN tip
-regression -- the pre-owned pages are our own earlier
-loader allocations (F-BOOT-1 remediation overshoot); fix
-lane fix/w25-boot-deposit is dispatched to reorder the
-deposit claim ahead of loader allocations. Per integrator
-direction: no denial log committed, no workaround
-attempted; the carrier leg is DEFERRED and re-runs after
-the tip heals + this lane rebases.
-
-Attempted verbatim invocation (the FEATURED build end to
-end; staged ESP builds and boots the bootloader before the
-panic fires):
+The heal landed: fix/w25-boot-deposit merged @03fc8a1f0
+(+ sibling heals @d3a373a96) on wave1/integration tip
+0739b3ed7 -- the deposit census proved 242
+ACPI_NON_VOLATILE + 533 BOOT_SERVICES_DATA foreign pages
+occupy the link-fixed window; claim_deposit_span() now
+prefers KERNEL_PHYS_LOAD when wholly CONVENTIONAL else the
+lowest free 2MiB-aligned contiguous span, per-page
+fail-closed. This lane rebased onto 0739b3ed7 and re-ran
+the FEATURED build end to end:
 
   sudo -n chmod 666 /dev/kvm
   tools/linux-guest/pack-w25-process-madvise-initramfs.sh target/linux-guest/initramfs.cpio
@@ -40,23 +31,40 @@ panic fires):
   VMM_SMOKE_FEATURES=w22-virtio-console \
     tools/run-w3-linux-guest-r2.sh --linux-guest-carrier \
     --cpu host --smp 1 --memory 768 --release --timeout 2400 \
-    --run-root /tmp/w25mv-run2 \
+    --run-root /tmp/w25mv-run-healed \
     --log kernel/logs/w25-process-madvise/carrier-release.host-smp1-m768.log
 
-Post-heal the re-run must land the fam1 wire in
-carrier-release.host-smp1-m768.log: all 32 counted marks
-singleton ok=1, `w25mv done:` census echo strictly after
-`w25sb done:`, cnt mv=29 pf=5 ch=4 mt=3, gpd rc=4096 fam=1,
-ept su=0 rc=-13 (the -EACCES ptrace wall), sdr su=0 rc=-1
-(the -EPERM cap wall), cht r1=4096 r2=4096 r3=-22.
+Result: clean boot to guest (no F-BOOT-1 panic), run
+completed with terminal_marker=observed, marker_misses=0,
+exit_status=0. carrier-release.host-smp1-m768.log: 114,700
+lines, sha256
+0aa15d00a635db1172250365ed67a640f2c0412d83cf121773fa52a8d12246bd.
+carrier-release.host-smp1-m768.cmd.txt committed alongside
+(iter1_terminal_marker=observed, iter1_log_sha256 matches,
+exit_status=0).
 
-The wire's honest standing proof is the fam2 dry-run under
-`sudo -n strace -f -o dry-run.strace timeout -s KILL 30
-unshare --fork --pid --mount-proc -Urn ./init`:
+The fam1 wire landed EXACTLY as the host-probe envelope
+predicted: all 32 counted marks singleton ok=1
+(ini mmp pfo gpd slf pgt wnr clp lck mis fl1 fl2 fbf vl0
+zln vbf vbd vpn vln vv2 bh0 bh4 bhb nmm prt efd esr ept
+sdr cht cnt all all+), `gpd rc=4096 fam=1` (the capable
+envelope's bytes-advised verdict), `ept su=0 pfd=6 rc=-13`
+(the -EACCES ptrace-access wall), `sdr su=0 pfd=6 rc=-1`
+(the -EPERM CAP_SYS_NICE wall), `cht pfd=8 r1=4096 r2=4096
+r3=-22` (remote-advice on the child victim twice, then the
+advice-class EINVAL), `cnt mv=29 pf=5 ch=4 mt=3` -- the
+persona's own ledger door-for-door vs the strace tally
+(31 nr-440 = 29+2 children; 7 pidfd_open = 5+2).
+`w25mv done:` census echo at :114688 strictly after
+`w25sb done:` :114686 and `w25ft done:` :114687, all 36
+counters =1 plus ledger mv=29 pf=5 ch=4 mt=3.
+
+The wire's honest standing proof remains the fam2 dry-run
+under `sudo -n strace -f -o dry-run.strace timeout -s KILL
+30 unshare --fork --pid --mount-proc -Urn ./init`:
 33/33 counted marks ok=1, ledger `cnt mv=29 pf=5 ch=4 mt=3`
-door-for-door vs strace (31 nr-440 = 29 parent + 2
-children; 7 pidfd_open = 5 parent + 2 children -- the
-unfinished/resumed pair counts once).
+door-for-door vs strace -- the fam1 carrier wire now
+confirms the same 32 stages under the capable envelope.
 
 ================================================================
 GUEST KERNEL PROVENANCE

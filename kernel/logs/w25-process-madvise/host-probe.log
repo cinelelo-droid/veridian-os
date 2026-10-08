@@ -208,3 +208,24 @@ fix/w25-boot-deposit dispatched). Per integrator direction
 the carrier leg is DEFERRED: no denial log is committed, no
 workaround attempted; the carrier re-runs after the tip
 heals and this lane rebases.
+
+============================================================
+CARRIER LANDED POST-HEAL (2026-10-08, same day)
+============================================================
+fix/w25-boot-deposit merged @03fc8a1f0 (+ sibling heals
+@d3a373a96) on tip 0739b3ed7: claim_deposit_span()
+relocates the kernel deposit (prefers KERNEL_PHYS_LOAD
+when wholly CONVENTIONAL, else lowest free 2MiB-aligned
+contiguous span) -- the foreign-page census (242
+ACPI_NON_VOLATILE + 533 BOOT_SERVICES_DATA) proved no
+in-window claim ordering could evict them. Lane rebased
+onto 0739b3ed7; the verbatim carrier invocation above
+boots to guest and completes clean
+(terminal_marker=observed, marker_misses=0, exit_status=0):
+carrier-release.host-smp1-m768.log 114,700 lines sha256
+0aa15d00a635db1172250365ed67a640f2c0412d83cf121773fa52a8d12246bd.
+fam1 wire: all 32 counted marks singleton ok=1, gpd
+rc=4096 fam=1, ept rc=-13 (EACCES wall), sdr rc=-1 (EPERM
+wall), cht r1=4096 r2=4096 r3=-22, cnt mv=29 pf=5 ch=4
+mt=3; `w25mv done:` :114688 strictly after `w25sb done:`
+:114686 and `w25ft done:` :114687, all 36 counters =1.

@@ -142,22 +142,26 @@ ceil((vaddr%4096+filesz)/4096) page-span + 18 stack +
 - `kernel/logs/w25-process-madvise/dry-run.strace` -- the
   door ledger, door-for-door vs cnt.
 - `kernel/logs/w25-process-madvise/carrier-release.*.log`
-  -- PENDING: the carrier could not produce a wire at tip;
-  the merged w25-loader-harden F-BOOT-1 fail-closed
-  (d15cb790f, inside base `e9059b8fe`) panics every boot on
-  this box's OVMF (`775/2325 kernel deposit pages
-  pre-owned`, `bootloader/src/main.rs:132`). Integrator
-  confirmed it a known tip regression (fix lane
-  fix/w25-boot-deposit dispatched); the carrier re-runs
-  after the heal lands. The honest wire meanwhile is the
-  fam2 dry-run: 33/33 counted marks ok=1 under `-Urn`,
-  `gpd rc=-1 fam=2`, `ept/sdr rc=-1`, `efd r*=-9`,
-  `esr rc*=-3`, ledger `mv=29 pf=5 ch=4 mt=3` matching the
-  strace door-for-door (31 nr-440 calls = 29+2 children;
-  7 pidfd_open = 5+2).
+  + `.cmd.txt` -- the fam1 carrier wire, landed after the
+  fix/w25-boot-deposit heal (relocatable deposit; this
+  lane rebased onto tip `0739b3ed7` and re-ran the
+  FEATURED build end to end): 114,700 lines sha256
+  `0aa15d00a635db1172250365ed67a640f2c0412d83cf121773fa52a8d12246bd`,
+  terminal_marker observed, marker_misses=0, exit_status=0.
+  All 32 counted marks singleton ok=1; `gpd rc=4096 fam=1`
+  (bytes advised under the capable envelope), `ept rc=-13`
+  (-EACCES ptrace-access wall), `sdr rc=-1` (-EPERM
+  CAP_SYS_NICE wall), `cht r1=4096 r2=4096 r3=-22`,
+  `cnt mv=29 pf=5 ch=4 mt=3` door-for-door vs strace;
+  `w25mv done:` strictly after `w25sb done:`/`w25ft done:`,
+  all 36 counters =1. The pre-heal F-BOOT-1 panic
+  (775/2325 deposit pages pre-owned on this box's OVMF)
+  is narrated in host-probe.log's tail; the fam2 dry-run
+  (33/33 marks ok=1 under `-Urn`) remains the standing
+  EPERM-envelope proof.
 - `kernel/logs/solo-integration/w25-process-madvise.cmd.txt`
   -- invocations + verbatim tails + paired-suite comm +
-  the pending-carrier narration.
+  the carrier-proof record.
 
 ## Pins
 
