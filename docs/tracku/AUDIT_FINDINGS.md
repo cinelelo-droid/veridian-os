@@ -127,6 +127,18 @@ Consolidated defect queue from the external static-audit agents (gpt6.1 sol), ve
 | F-SYS2-5 | P1 | ~13 IPC delivery paths commit generation-checked then wake via index-only unblock_thread; unblock_thread_if_generation exists but unused there -> stale wake on recycled TCB slot (broader syscall-side family of the F-IPC-1/F-TCB-DEEP-1 class) | kernel/src/syscall/mod.rs:886,1020,1066,1119,1137,1158,1554,1626,1673,1715 et al; kernel/src/sched/scheduler.rs:3315-3326 | w25-sys2-atomicity | OPEN |
 | F-SYS2-6 | P1 | SYS_VSPACE_MAP_ANON frees the data frame on ANY map_page Err including the unproven-shootdown case (remote CPU may cache V->P) -> stale-translation frame reuse; VM analogue of the fixed DMA-residue class | kernel/src/syscall/mod.rs:6579-6590 | w25-sys2-atomicity | OPEN |
 
+
+## Ultra-mega audit PU (panic + unsafe sweep, verified -- lexical scan complete 250 files / 2555 panic matches / 656 unsafe blocks; semantic classification partial)
+
+| ID | Sev | Finding | Site | Fix lane | Status |
+|----|-----|---------|------|----------|--------|
+| F-PU-1 | P1 | create_new_vspace telemetry .expect() user-panic | kernel/src/mm/vmm.rs:1767-1821 | w25-sys2-vspace | OPEN (dup of F-SYS2-4 -- same site, merges into that lane's scope) |
+| F-PU-2 | P1 | #GP/#PF handlers mutate InterruptFrame.rip via *const->*mut cast on a live shared &InterruptFrame -- stacked-borrows UB (the SAFETY comment claims byte-ownership, but the shared ref is live at the write) | kernel/src/arch/x86_64/interrupts.rs:437-438,513-514 | w25-ucv-aliasing | OPEN |
+| F-PU-3 | P1 | usercopy_redirect_target scans ALL 4 CPUs' CPU_LOCAL recovery fields through a shared ref to `static mut` while copy routines publish recover_rip/start/end as 3 separate GS stores -- cross-core data race + torn-record read (the F-ARCH-1-6 comment documents WHY it scans all CPUs; the unsynchronized representation is the defect) | kernel/src/arch/x86_64/interrupts.rs:354-369 + kernel/src/mm/usercopy.rs:70-113,139-178 + kernel/src/arch/x86_64/syscall.rs:219-239 | w25-ucv-aliasing | OPEN |
+| F-PU-4 | P1 | table_at manufactures &'static mut PageTable from a raw phys ptr for READ-ONLY inspect_page walks without PAGE_TABLE_EDIT_LOCK -- concurrent walks produce overlapping &mut to the same table (aliasing violation; reads-only but UB in the model) | kernel/src/mm/vmm.rs:582-591,1494,1506,1532,1558 | w25-ucv-aliasing | OPEN |
+| F-PU-5 | P2 | broker revoke_device drops armed DropBomb session on find_index error -> panic instead of error return (mismatched-session path unverified) | kernel/src/platform/broker/broker.rs:563-586 + session.rs:38-43 | -- | CONDITIONAL |
+| F-PU-6 | P2 | VMRESUME internal resume panics via vmresume_failed() (guest-to-invalid-VMCS transition unproven) | kernel/src/arch/x86_64/vmx.rs:1848-1915,1963-1972 | -- | CONDITIONAL |
+
 ## Prior kernel-defect queue (closed)
 
 F-CFG-8 (capability-scan bound) — MERGED @2dcf8d5df · F-INJ-2/3/4 (event injection) — MERGED @7db54d663 · F-ENUM-6 (x2APIC VERSION read-only) — MERGED @4e5512139 · F-TMR-6 — closed previously.
