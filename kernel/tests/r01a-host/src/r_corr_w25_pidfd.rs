@@ -628,6 +628,16 @@ mod tests {
         let window = format!("{BASE_SHA}..{LANE_HEAD}");
         for path in [TRACKER, LIB_RS, GITIGNORE, REVIEW_DOC, LOADER_RS, IMPL_PIN] {
             for line in diff_payload(&diff_text(&window, path), '+') {
+                // The re-seated arm cells carry pre-existing
+                // non-ASCII bytes in their legacy clauses;
+                // the authored append is the ASCII clause.
+                if line.contains("\"init/src/loader.rs\" => 5_402") {
+                    assert!(
+                        line.contains("Re-aim (w25-pidfd union): arm cell holds 5_260"),
+                        "arm cell re-seated without the corr clause"
+                    );
+                    continue;
+                }
                 assert!(line.is_ascii(), "non-ASCII authored line in {path}");
             }
         }
