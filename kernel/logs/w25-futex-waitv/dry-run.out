@@ -1,0 +1,46 @@
+veridian-ldd guest: w25xz printk-mute rc=1
+veridian-ldd guest: w25xz echo-off rc=0
+veridian-ldd guest: w25xz mounts=1
+veridian-ldd guest: w25fv ini pid=1 ppid=0 ok=1
+veridian-ldd guest: w25fv smk rc=-11 eno=0 ok=1
+veridian-ldd guest: w25fv eag rc=-11 ok=1
+veridian-ldd guest: w25fv tin rc=-11 ok=1
+veridian-ldd guest: w25fv nul rc=-22 ok=1
+veridian-ldd guest: w25fv nr0 rc=-22 ok=1
+veridian-ldd guest: w25fv nrb rc=-22 ok=1
+veridian-ldd guest: w25fv nrm rc=-11 ok=1
+veridian-ldd guest: w25fv flg rc=-22 ok=1
+veridian-ldd guest: w25fv f8n rc=-22 ok=1
+veridian-ldd guest: w25fv ckr rc=-11 ok=1
+veridian-ldd guest: w25fv ckm rc=-11 ok=1
+veridian-ldd guest: w25fv ckb rc=-22 ok=1
+veridian-ldd guest: w25fv ckx rc=-22 ok=1
+veridian-ldd guest: w25fv ckn rc=-11 ok=1
+veridian-ldd guest: w25fv bwa rc=-14 ok=1
+veridian-ldd guest: w25fv bua rc=-22 ok=1
+veridian-ldd guest: w25fv bup rc=-22 ok=1
+veridian-ldd guest: w25fv wfv rc=-22 ok=1
+veridian-ldd guest: w25fv rsv rc=-22 ok=1
+veridian-ldd guest: w25fv w3p rc=-11 ok=1
+veridian-ldd guest: w25fv tm0 rc=-110 ok=1
+veridian-ldd guest: w25fv tmp rc=-110 ok=1
+veridian-ldd guest: w25fv tms rc=-110 ms=80 ok=1
+veridian-ldd guest: w25fv tma rc=-110 ms=0 ok=1
+veridian-ldd guest: w25fv tmn rc=-22 ok=1
+veridian-ldd guest: w25fv tmb rc=-14 ok=1
+veridian-ldd guest: w25fv map stk=0000754c3c2e0000 shm=0000754c3c2df000 ok=1
+veridian-ldd guest: w25fv crt tid=2 ptid=2 ok=1
+veridian-ldd guest: w25fv sig rc=-4 hit=1 krc=0 ok=1
+veridian-ldd guest: w25fv swk rc=0 wkr=1 ok=1
+veridian-ldd guest: w25fv vec rc=2 wkr=1 ok=1
+veridian-ldd guest: w25fv v0w rc=0 wkr=1 ok=1
+veridian-ldd guest: w25fv vmm rc=-11 ok=1
+veridian-ldd guest: w25fv dup rc=-11 ok=1
+veridian-ldd guest: w25fv frk c1=0 st=0 ok=1
+veridian-ldd guest: w25fv frn r1=-110 r2=-110 w1=0 w2=0 st=0 ok=1
+veridian-ldd guest: w25fv fni c2=-110 st=0 ok=1
+veridian-ldd guest: w25fv unm rc=0 ok=1
+veridian-ldd guest: w25fv cls rc=0 ok=1
+veridian-ldd guest: w25fv cnt wv=36 wk=7 tm=18 ch=4 sg=1 ok=1
+veridian-ldd guest: w25fv all ini smk eag tin nul nr0 nrb nrm flg f8n ckr ckm ckb ckx ckn bwa bua bup wfv rsv w3p tm0 tmp tms tma tmn ok=1
+veridian-ldd guest: w25fv all+ tmb map crt sig swk vec v0w vmm dup frk frn fni unm cls cnt ok=1

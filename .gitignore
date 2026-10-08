@@ -2152,3 +2152,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/corr-w25-pkeys/.
 !kernel/logs/corr-w25-pkeys/**/*.log
 !kernel/logs/corr-w25-pkeys/**/*.txt
+
+# w25-futex-waitv lane evidence dir (host-probe + dry-run
+# twin artifacts + the FEATURED carrier log) under
+# kernel/logs/w25-futex-waitv/.
+!kernel/logs/w25-futex-waitv/**/*.log
+!kernel/logs/w25-futex-waitv/**/*.txt
