@@ -108,7 +108,7 @@ mod tests {
     /// The `revoke_device` body, raw (signature through `Ok(())`).
     fn revoke_raw() -> String {
         let src = read_anchor(BROKER_RS);
-        window_text(&src, "pub fn revoke_device(", "/// F-11: abort path")
+        window_text(&src, "pub fn revoke_device<", "/// F-11: abort path")
     }
 
     /// The `revoke_device` body as flat code (comments stripped).
@@ -248,7 +248,7 @@ mod tests {
     #[test]
     fn fix_pu5_sibling_consumers_clean() {
         let src = read_anchor(BROKER_RS);
-        let rel = window_text(&src, "pub fn release_provisioned(", "/// F-11: consume a session");
+        let rel = window_text(&src, "pub fn release_provisioned<", "/// F-11: consume a session");
         let relc = flat(&code_only(&rel));
         assert!(
             relc.contains("session.bomb.defuse();drop(session);"),
@@ -258,13 +258,13 @@ mod tests {
             relc.contains("ifletOk(index)=self.find_index(session.id)"),
             "release_provisioned no longer if-let-shapes the lookup"
         );
-        let ret = window_text(&src, "fn retire_session(", "pub fn bootstrap_devices(");
+        let ret = window_text(&src, "fn retire_session<", "pub fn bootstrap_devices<");
         let retc = flat(&code_only(&ret));
         assert!(
             retc.contains("session.bomb.defuse();drop(session);"),
             "retire_session lost its unconditional defuse"
         );
-        let bind = window_text(&src, "pub fn bind_driver(", "/// F-11: revocation applies");
+        let bind = window_text(&src, "pub fn bind_driver<", "/// F-11: revocation applies");
         let bindc = flat(&code_only(&bind));
         assert!(
             bindc.contains("Err(e)=>returnErr((e,session))"),
