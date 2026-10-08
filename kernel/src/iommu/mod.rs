@@ -107,6 +107,15 @@ pub enum IommuTableKind {
 pub struct PreparedTablePage {
     pub phys: PhysAddr,
     pub kind: IommuTableKind,
+    /// F-DMA-5 (audit-dma): the parent table slot this page is linked
+    /// through — stamped by the minting walk (intel `slpt_leaf`)
+    /// immediately after `allocate_table_page` returns; `null` for
+    /// pages linked by a path that does not stamp (domain roots,
+    /// context tables, or a record written before this field
+    /// existed). A rollback journal walks the `table_pages` suffix it
+    /// minted and detaches each stamped page through this slot before
+    /// freeing the frame.
+    pub parent_slot: usize,
 }
 
 #[derive(Debug)]
@@ -1065,7 +1074,11 @@ impl IommuManager {
                         .ok_or(IommuError::AddressOverflow)?,
                 );
                 staged
-                    .push(PreparedTablePage { phys: page, kind })
+                    .push(PreparedTablePage {
+                        phys: page,
+                        kind,
+                        parent_slot: 0,
+                    })
                     .map_err(|_| IommuError::CapacityFull)?;
             }
             Ok(staged)
