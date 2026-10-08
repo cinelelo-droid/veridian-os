@@ -43,11 +43,23 @@ pub enum SignalConsume {
     /// same hold, mirroring the door's BoundWaiter arm.
     BoundWaiter {
         thread_idx: usize,
+        /// w25-ipc-signal-gen (F-IPC-1): the bound pairing's
+        /// generation validated at consult time -- carried to the
+        /// caller's write+wake so a slot recycled post-hold drops
+        /// the delivery.
+        generation: u64,
         endpoint: ObjectHandle,
     },
     /// The head wait-queue waiter popped -- carries the accumulated
-    /// word verbatim.
-    QueueWaiter { thread_idx: usize, word: u64 },
+    /// word verbatim plus the generation `pop_wait` captured under
+    /// the same hold (F-IPC-1): the caller's write+wake revalidates
+    /// (thread_idx, generation) so a recycled slot never inherits
+    /// the wake.
+    QueueWaiter {
+        thread_idx: usize,
+        generation: u64,
+        word: u64,
+    },
     /// Nothing consumable -- the word accrued on the object.
     Idle,
 }
@@ -86,7 +98,12 @@ impl Notification {
     /// purge path uses. Any answer that fails a check returns `None`
     /// and the signal falls through to the wait-queue leg — exactly
     /// the seL4 consult order.
-    pub fn bound_endpoint_wait(&self) -> Option<(usize, ObjectHandle)> {
+    /// w25-ipc-signal-gen (F-IPC-1): the consult returns the
+    /// validated bound generation alongside the (idx, endpoint)
+    /// pair so the caller's post-hold write+wake revalidates the
+    /// same incarnation -- a slot recycled between this consult and
+    /// the delivery's wake is a different thread.
+    pub fn bound_endpoint_wait(&self) -> Option<(usize, u64, ObjectHandle)> {
         let (idx, bound_gen) = self.bound_tcb?;
         let guard = THREADS[idx].lock();
         let entry = guard.as_ref()?;
@@ -107,7 +124,7 @@ impl Notification {
             return None;
         }
         match t.blocked_on {
-            Some(BlockedOn::Endpoint(handle)) => Some((idx, handle)),
+            Some(BlockedOn::Endpoint(handle)) => Some((idx, bound_gen, handle)),
             _ => None,
         }
     }
@@ -425,9 +442,10 @@ impl Notification {
         if self.word == 0 {
             return SignalConsume::Idle;
         }
-        if let Some((idx, ep_handle)) = self.bound_endpoint_wait() {
+        if let Some((idx, bound_gen, ep_handle)) = self.bound_endpoint_wait() {
             return SignalConsume::BoundWaiter {
                 thread_idx: idx,
+                generation: bound_gen,
                 endpoint: ep_handle,
             };
         }
@@ -437,6 +455,7 @@ impl Notification {
                 self.word = 0;
                 SignalConsume::QueueWaiter {
                     thread_idx: peer.idx,
+                    generation: peer.generation,
                     word,
                 }
             }

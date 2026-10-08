@@ -633,13 +633,24 @@ pub fn r01c2_note_notification_wait(thread_idx: usize) {
 }
 
 #[cfg(feature = "r01c2-smp-migration")]
-pub fn r01c2_note_notification_signal(waiter: Option<usize>) {
-    if waiter == Some(R01C2_RX_TCB.load(Ordering::Acquire)) {
+pub fn r01c2_note_notification_signal(waiter: Option<(usize, u64)>) {
+    // w25-ipc-signal-gen (F-IPC-1): the note carries the delivery's
+    // (idx, generation) -- an accept only counts while the slot
+    // still holds that incarnation, matching what the gen-checked
+    // write+wake will do.
+    let accepted = waiter.is_some_and(|(idx, generation)| {
+        idx == R01C2_RX_TCB.load(Ordering::Acquire)
+            && THREADS
+                .get(idx)
+                .and_then(|slot| slot.lock().as_ref().map(|entry| entry.tcb.generation))
+                == Some(generation)
+    });
+    if accepted {
         R01C2_WAKE_ACCEPTED.fetch_add(1, Ordering::AcqRel);
         crate::serial_println!(
             "[R01C2] WAKE_ACCEPT cpu={} tcb_id={}",
             crate::mm::tlb::current_cpu_index(),
-            waiter.unwrap()
+            R01C2_RX_TCB.load(Ordering::Acquire)
         );
     } else if R01C2_OBSERVED.load(Ordering::Acquire) & R01C2_WAITED != 0
         && R01C2_WAKE_ACCEPTED.load(Ordering::Acquire) == 1
@@ -1888,6 +1899,23 @@ where
 {
     let mut thread = THREADS.get(idx)?.lock();
     let entry = thread.as_mut()?;
+    Some(f(&mut entry.tcb))
+}
+
+/// w25-ipc-signal-gen (F-IPC-1): generation-checked mutable TCB
+/// access -- the caller's write lands only while the slot still
+/// holds the incarnation its earlier consult/pop captured. `None`
+/// on an absent slot or a generation mismatch: a recycled slot is
+/// a different thread, and the deferred write drops in place.
+pub fn with_tcb_mut_if_generation<F, R>(idx: usize, generation: u64, f: F) -> Option<R>
+where
+    F: FnOnce(&mut Tcb) -> R,
+{
+    let mut thread = THREADS.get(idx)?.lock();
+    let entry = thread.as_mut()?;
+    if entry.tcb.generation != generation {
+        return None;
+    }
     Some(f(&mut entry.tcb))
 }
 
@@ -3150,7 +3178,12 @@ pub fn take_ipc_notified() -> Option<u64> {
 /// still resolves its next resume step; the flag is cleared by its own
 /// consume or a sibling consume, never observed stale on a later wait).
 pub fn wake_reply_waiters_of(server_idx: usize) {
-    let mut woken: heapless::Vec<usize, MAX_THREADS> = heapless::Vec::new();
+    // w25-ipc-signal-gen (F-TCB-DEEP-1): the deferred wake names
+    // (idx, generation) pairs captured inside the slot hold -- the
+    // post-hold unblock revalidates the same incarnation in-lock,
+    // so a slot freed and reincarnated between mark and wake never
+    // inherits the stale wake.
+    let mut woken: heapless::Vec<(usize, u64), MAX_THREADS> = heapless::Vec::new();
     for (idx, slot) in THREADS.iter().enumerate() {
         let mut thread = slot.lock();
         let Some(entry) = thread.as_mut() else { continue };
@@ -3180,12 +3213,12 @@ pub fn wake_reply_waiters_of(server_idx: usize) {
             // cannot later mark a timeout on a resolved wait.
             t.ipc_deadline = 0;
             if t.state == ThreadState::BlockedOnReceive {
-                let _ = woken.push(idx);
+                let _ = woken.push((idx, t.generation));
             }
         }
     }
-    for idx in woken {
-        unblock_thread(idx);
+    for (idx, generation) in woken {
+        unblock_thread_if_generation(idx, generation);
     }
 }
 
@@ -3211,7 +3244,9 @@ pub fn wake_with_object_destroyed(thread_idx: usize, generation: u64) {
         }
     });
     if matched == Some(true) {
-        unblock_thread(thread_idx);
+        // w25-ipc-signal-gen (F-IPC-1): same deferred-wake class --
+        // the wake still validates the incarnation in-lock.
+        unblock_thread_if_generation(thread_idx, generation);
     }
 }
 
@@ -3278,6 +3313,21 @@ pub fn commit_reply_link(
 
 /// Unblock a thread.
 pub fn unblock_thread(thread_idx: usize) {
+    unblock_thread_inner(thread_idx, None);
+}
+
+/// w25-ipc-signal-gen (F-TCB-DEEP-1 / F-IPC-1): generation-checked
+/// unblock -- a deferred wake names ONE incarnation. The
+/// generation is re-verified inside the same `THREADS` hold that
+/// flips the state to `Ready` (a pre-check outside would only
+/// move the TOCTOU): a slot freed by `delete_thread` and
+/// reincarnated between the deferred mark and this wake never
+/// inherits the stale wake.
+pub fn unblock_thread_if_generation(thread_idx: usize, generation: u64) {
+    unblock_thread_inner(thread_idx, Some(generation));
+}
+
+fn unblock_thread_inner(thread_idx: usize, expected_generation: Option<u64>) {
     // C2-D3/D7 (feature `pi-inheritance`): the wait this thread was blocked
     // on has ended — release its recorded donation edge. Runs before any
     // scheduler lock is taken; a thread with no edge is a cheap no-op.
@@ -3299,6 +3349,15 @@ pub fn unblock_thread(thread_idx: usize) {
                 drop(thread);
                 drop(q);
                 continue;
+            }
+            // w25-ipc-signal-gen (F-TCB-DEEP-1): incarnation re-check
+            // under the hold that flips the state -- a slot
+            // recycled between the deferred mark and this wake is a
+            // different thread, and the stale wake drops in place.
+            if let Some(expected_gen) = expected_generation {
+                if entry.tcb.generation != expected_gen {
+                    break;
+                }
             }
             // a-tcb-corr (F-TCB-1-3): never re-admit a marked thread —
             // a zombie's wake is dropped in place, never re-queued.

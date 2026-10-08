@@ -291,12 +291,13 @@ mod tests {
         let sched = flat(&read_anchor(SCHED_RS));
         assert_eq!(
             sched.matches("expected_generation:Option<u64>").count(),
-            14, // Re-aim (exit-status-r1-corr): +1 — delete_thread_door's witness param
+            15, /* Re-aim (w25-ipc-signal-gen): +1 -- unblock_thread_inner's expected_generation param (F-TCB-DEEP-1) */
+            // Re-aim (exit-status-r1-corr): +1 — delete_thread_door's witness param
             "expected_generation surface census drifted"
         );
         assert_eq!(
             sched.matches("generation!=expected_gen").count(),
-            15,
+            16, /* Re-aim (w25-ipc-signal-gen): +1 -- the inner unblock's in-hold incarnation re-check */
             "in-hold generation re-check census drifted"
         );
         assert!(

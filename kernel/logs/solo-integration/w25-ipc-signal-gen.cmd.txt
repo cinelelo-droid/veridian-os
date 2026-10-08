@@ -1,0 +1,93 @@
+TIMESTAMP:      2026-10-08T12:10Z
+RUNNER:         w25-ipc-signal-gen
+BASE:           8c695e05a0561c3b0a94a2c0fc9f30e89e39d1e6 (wave1/integration tip at branch)
+BRANCH:         fix/w25-ipc-signal-gen
+TIP AT RECORD:  ecf5fd01e (LANE_HEAD window pin = 57f90c79f)
+GRANT:          kernel-src -- the deferred-wake wrong-incarnation
+                class: F-IPC-1 (notification delivery drops the
+                generation between pop/consult and write+wake) +
+                F-TCB-DEEP-1 (wake_reply_waiters_of collects
+                index-only wakes; unblock_thread never re-checks
+                the generation). kernel/src permitted surfaces:
+                ipc/notification.rs, cap/space.rs signal/wait-queue
+                section, syscall/mod.rs SYS_SIGNAL block,
+                sched/scheduler.rs wake_reply_waiters_of +
+                unblock_thread + thread_idx validation helpers.
+FIX:            F-IPC-1 -- SignalConsume + SignalDelivery waiter
+                variants carry generation: u64; pop_wait's
+                peer.generation flows through; bound_endpoint_wait
+                returns (idx, bound_gen, endpoint) and the splice
+                leg's re-consult compares hit_gen == generation;
+                the SYS_SIGNAL door's post-lock write+wake runs
+                through the new scheduler helpers
+                with_tcb_mut_if_generation (armed gate) +
+                unblock_thread_if_generation; r01c2 probe takes
+                Option<(usize, u64)> and revalidates the
+                incarnation before WAKE_ACCEPT.
+                F-TCB-DEEP-1 -- woken is Vec<(usize, u64)> pushing
+                (idx, t.generation) inside the slot hold; the drain
+                calls unblock_thread_if_generation; the inner path
+                re-verifies entry.tcb.generation inside the same
+                THREADS hold that flips Ready (not a pre-check).
+                wake_with_object_destroyed takes the same door.
+SCOPE:          kernel/src delta = ipc/notification.rs,
+                cap/space.rs, sched/scheduler.rs, syscall/mod.rs
+                + syscall/abi.rs (compile-only `..` pattern binds
+                on the IRQ-drain legs -- zero semantic bytes;
+                the drain + the P37 leg keep their index-only
+                wake as an out-of-grant residual, disclosed in
+                docs/tracku/W25_IPC_SIGNAL_GEN.md and flagged for
+                the next dispatch). Host suite: lib.rs facade
+                mirrors for the two gen-checked helpers + tagged
+                Re-aim (w25-ipc-signal-gen) edits on
+                r20_f20_7.rs, r_ipc_fase0.rs, r_rev_ipc_fase0.rs,
+                r_ipc_fase4.rs, r_corr_ipc_fase4.rs (the new enum
+                field's construction/pattern sites). Records:
+                TRACK-U END row, W25_IPC_SIGNAL_GEN.md,
+                .gitignore negations, this sidecar,
+                kernel/logs/w25-ipc-signal-gen/ evidence.
+SWEEP:          deferred_ipc_purge / ipc_timeouts already carry
+                (blocked_on, ipc_block_seq) instance discriminators
+                re-checked under the CAP_SPACE hold by
+                purge_ipc_waiter (F-SCH-REV-1-6) -- no index-only
+                deferred wake survives in the granted surface.
+                signal_reclaim_thread (space.rs:1601) is an atomic
+                kick, not this deferred-wake shape -- disclosed.
+EXPECTED-RED (52 head-only, verbatim classes):
+                - frozen-scope / zero-production / declared-surfaces
+                  census pins every kernel-src-carrying lane trips
+                  (integrator-owned re-aims): r_corr_ext_smp_pins,
+                  r_corr_w24_* x5, r_corr_w25_* x14, r_rev_w15_* x4,
+                  r_rev_w16_* x2, r_rev_w20_*, r_rev_w21_* x3,
+                  r_rev_w22_blk_persist, r_rev_w25_file_mmap,
+                  r_sweep_ext_virtq, r_w25_*::scope_zero_frozen_bytes
+                  x12, r_w25_vcpu_inject, r_w24_http_complete,
+                  r_w16_unsafe_docs::bookkeeping.
+                - gen-surface census pins re-aimed green this lane:
+                  r_tcb_corr::f_tcb_1_4_gen_in_tuple_census,
+                  r_tcb_r1_corr::gen_surface_census_13_15,
+                  r_tcb_rev1::gen_surface_and_door_probe_census
+                  (expected_generation param census 14->15,
+                  in-hold re-check census 15->16 -- the new
+                  unblock_thread_inner's param + guard are the
+                  F-TCB-DEEP-1 fix itself; tagged
+                  Re-aim (w25-ipc-signal-gen)).
+PAIRED:         base 8c695e05a: 12430 passed / 1079 failed.
+                head tip: 12392 passed / 1130 failed; comm
+                head-only = 52, all frozen-scope class above
+                (the three gen-surface censuses re-aimed green).
+                base-only heals: none (fix lane, no pin re-derives).
+                own pins 13/13 green; re-aimed sibling pins
+                (r20_f20_7, r_ipc_fase0, r_rev_ipc_fase0,
+                r_ipc_fase4, r_corr_ipc_fase4) green.
+GATES:          cargo check -p veridian-kernel -- 0 errors.
+                paired r01a-host suite -- comm above, verbatim
+                tails kernel/logs/w25-ipc-signal-gen/.
+                abi-freeze -- PASS via sec.13 record row
+                (body SYS_SIGNAL sha256 drift) + gated
+                freeze_manifest.py --amend rebake.
+                rustfmt --edition 2021 --check own files clean
+                (pre-existing workspace drift untouched).
+                US-ASCII authored surfaces clean.
+POST-PUSH CI NOTE: ambient lane-PR CI red (billing-block) expected;
+                host gates are the lane's verdict surface.

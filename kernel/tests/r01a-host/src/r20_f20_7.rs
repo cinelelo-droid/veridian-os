@@ -64,6 +64,10 @@ mod tests {
             // Option; a queue pop is QueueWaiter.
             SignalConsume::QueueWaiter {
                 thread_idx: 0,
+                /* Re-aim (w25-ipc-signal-gen): F-IPC-1 -- the
+                // delivery carries the generation pop_wait captured
+                // (0 on a fresh fixture TCB). */
+                generation: 0,
                 word: 0b101
             }
         );
@@ -74,6 +78,8 @@ mod tests {
             n.signal_and_consume(0b010),
             SignalConsume::QueueWaiter {
                 thread_idx: 1,
+                // Re-aim (w25-ipc-signal-gen): pop-captured generation.
+                generation: 0,
                 word: 0b010
             }
         );
@@ -106,6 +112,8 @@ mod tests {
             n.signal_and_consume(1),
             SignalConsume::QueueWaiter {
                 thread_idx: 0,
+                // Re-aim (w25-ipc-signal-gen): pop-captured generation.
+                generation: 0,
                 word: 1
             }
         );
@@ -139,6 +147,8 @@ mod tests {
             n2.signal_and_consume(0xA),
             SignalConsume::QueueWaiter {
                 thread_idx: 2,
+                // Re-aim (w25-ipc-signal-gen): pop-captured generation.
+                generation: 0,
                 word: 0xA
             }
         );

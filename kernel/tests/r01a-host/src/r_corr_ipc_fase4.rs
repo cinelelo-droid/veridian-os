@@ -300,8 +300,16 @@ mod tests {
         let bound_gen = read(0, |t| t.generation);
         bind_pairing(&mut space, notif, 0, bound_gen);
         match space.signal_notification_word_deliver_id(notif, 0x5) {
-            Some(SignalDelivery::BoundWaiter { thread_idx, word }) => {
+            Some(SignalDelivery::BoundWaiter {
+                thread_idx,
+                generation,
+                word,
+            }) => {
                 assert_eq!(thread_idx, 0);
+                // Re-aim (w25-ipc-signal-gen): F-IPC-1 -- the
+                // delivery carries the consult-validated bound
+                // generation.
+                assert_eq!(generation, bound_gen);
                 assert_eq!(word, 0x5);
             }
             other => panic!("internal signal did not splice bound waiter: {other:?}"),

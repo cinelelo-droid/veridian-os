@@ -193,8 +193,17 @@ mod tests {
 
         let cap = badged_cap(&space, root, 0xA5);
         match space.signal_notification_deliver(&cap) {
-            Some(SignalDelivery::BoundWaiter { thread_idx, word }) => {
+            Some(SignalDelivery::BoundWaiter {
+                thread_idx,
+                generation,
+                word,
+            }) => {
                 assert_eq!(thread_idx, 0);
+                // Re-aim (w25-ipc-signal-gen): F-IPC-1 -- the
+                // delivery carries the consult-validated bound
+                // generation for the post-lock wake's incarnation
+                // re-check.
+                assert_eq!(generation, bound_gen);
                 // The word is the used capability's badge — verbatim,
                 // never caller-chosen bits.
                 assert_eq!(word, 0xA5);
@@ -256,8 +265,15 @@ mod tests {
         );
         let res = space.signal_notification_deliver(&badged_cap(&space, root, 0x2));
         match res {
-            Some(SignalDelivery::QueueWaiter { thread_idx, word }) => {
+            Some(SignalDelivery::QueueWaiter {
+                thread_idx,
+                generation,
+                word,
+            }) => {
                 assert_eq!(thread_idx, 1);
+                // Re-aim (w25-ipc-signal-gen): F-IPC-1 -- the
+                // delivery carries the pop-captured generation.
+                assert_eq!(generation, read(1, |t| t.generation));
                 assert_eq!(word, 0x2, "the signal's badge delivers verbatim");
             }
             other => panic!(
