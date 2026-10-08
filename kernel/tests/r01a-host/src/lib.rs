@@ -12269,6 +12269,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_fifo_pipe", /* Re-aim (rev-w25-fifo-pipe): review pin mod admitted sorted */
         "r_rev_w25_fileio_persist", /* Re-aim (rev-w25-fileio-persist): review pin mod admitted sorted */
         "r_rev_w25_fork_exec", /* Re-aim (rev-w25-fork-exec): review pin mod admitted sorted */
+        "r_rev_w25_fspick", /* Re-aim (rev-w25-fspick): review pin mod admitted sorted */
         "r_rev_w25_fsync_dir", /* Re-aim (rev-w25-fsync-dir): review pin mod admitted sorted */
         "r_rev_w25_futex", /* Re-aim (rev-w25-futex): review pin mod admitted sorted */
         "r_rev_w25_futex_waitv", /* Re-aim (rev-w25-futex-waitv): review pin mod admitted sorted */
@@ -13704,6 +13705,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-fork-exec |", /* Re-aim (w25-fork-exec): this lane's ledger row admitted sorted */
         "| w25-fork-exec-rev |", /* Re-aim (rev-w25-fork-exec): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-fspick |", /* Re-aim (w25-fspick): this lane's ledger row admitted sorted */
+        "| w25-fspick-rev |", /* Re-aim (rev-w25-fspick): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-fsync-dir |", /* Re-aim (w25-fsync-dir): this lane's ledger row admitted sorted */
         "| w25-fsync-dir-rev |", /* Re-aim (rev-w25-fsync-dir): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-futex |", /* Re-aim (w25-futex): this lane's ledger row admitted sorted */
@@ -28736,3 +28738,13 @@ pub mod r_w25_epoll_pwait2;
 // successor_admits hatch.
 /* Re-aim (w25-mempolicy-home): this lane's END decl */
 pub mod r_w25_mempolicy_home;
+
+// rev-w25-fspick: the hostile review lane's pin mod.
+// Review doc docs/tracku/reviews/w25-fspick.md; sidecar
+// kernel/logs/solo-integration/rev-w25-fspick.cmd.txt;
+// evidence kernel/logs/rev-w25-fspick/; TRACK-U +1 row
+// | w25-fspick-rev | (pair-adjacent). Decl at END -- every
+// prior END-reaching reader carries the successor_admits
+// hatch.
+/* Re-aim (rev-w25-fspick): this lane's END decl */
+pub mod r_rev_w25_fspick;

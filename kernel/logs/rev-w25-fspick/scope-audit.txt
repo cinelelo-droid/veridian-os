@@ -1,0 +1,45 @@
+== rev-w25-fspick scope audit ==
+merge 44a513b88 = parents 71d7a79f4 (P1, wave1/integration)
+  + 91aa2920b (P2, feat/w25-fspick lane tip) over merge-base
+  0739b3ed7.
+merge-side file set (71d7a79f4..44a513b88) vs lane window
+(0739b3ed7..91aa2920b):
+MERGE-SIDE == LANE-SIDE IDENTICAL
+file count: 21
+
+merge-side list:
+  .gitignore
+  TRACK-U-NATIVE-USERLAND.md
+  docs/tracku/W25_FSPICK.md
+  init/src/loader.rs
+  kernel/logs/solo-integration/w25-fspick.cmd.txt
+  kernel/logs/w25-fspick/carrier-release.host-smp1-m768.cmd.txt
+  kernel/logs/w25-fspick/carrier-release.host-smp1-m768.log
+  kernel/logs/w25-fspick/dry-run.out
+  kernel/logs/w25-fspick/dry-run.strace
+  kernel/logs/w25-fspick/elf-measure.txt
+  kernel/logs/w25-fspick/failed-base.txt
+  kernel/logs/w25-fspick/failed-head.txt
+  kernel/logs/w25-fspick/headonly-comm.txt
+  kernel/logs/w25-fspick/healed-comm.txt
+  kernel/logs/w25-fspick/host-probe.log
+  kernel/tests/r01a-host/src/lib.rs
+  kernel/tests/r01a-host/src/r_w25_fspick.rs
+  tools/linux-guest/pack-w25-fspick-initramfs.sh
+  tools/linux-guest/src/w25-fspick-init.c
+  tools/linux-guest/src/w25-fspick-uart.h
+  vmm_smoke/src/linux_leg.rs
+
+production-byte audit: window touches ZERO kernel/src,
+shared/, pm/, crates/, bootloader bytes; loader.rs delta
+= clause-only comment; vmm_smoke delta = linux_leg.rs
+graft; tools delta = persona + pack script.
+  (empty = zero production bytes)
+
+wire-tag collision proof at merge base 0739b3ed7:
+  w25fp hits in tools/linux-guest/src/w25-fifo-init.c: 33
+  w25fp hits in vmm_smoke/src/linux_leg.rs @base: 214
+  w25pi hits anywhere @base: 0
+
+firstness: 'fspick' in TRACK-U @base: 0
+  fspick call sites in corpus @base: 0

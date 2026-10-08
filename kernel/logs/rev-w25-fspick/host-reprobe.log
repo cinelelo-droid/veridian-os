@@ -1,0 +1,39 @@
+== rev-w25-fspick host re-probe (independent code, glibc syscall(),
+   NOT the lane's nostdlib persona) on 6.8.0-1061-aws, envelope
+   sudo -n unshare --fork --pid --mount-proc, scratch under
+   /tmp/rev-pi-probe{,2,3,4} ONLY ==
+
+-- round 1 (broad taxonomy) --
+rln fd=3 rl=22 link=anon_inode:[fscontext]
+vrb cre=-16 bog=-22 c99=-95 fsm=-16 unc=0
+nos=-22(recfg=0) ndv=-22 nxe=-22
+ro set=0 rfn=0 mro=1 wr=-30 | rwb set=-22 rfn=0 mrw=1 wr=1
+sz8 set=0 rfn=0 blk=2048
+flg 10=-22 1000=-22 all=-22
+clx fd=4 fl=1
+sbd=-22 sub=4 rgf=-22 dot=5 ddt=-2 lkf=6 lkn=-22
+epf=8 epg=-22 epgb=-22 epn=-22 epc=10
+dfd a=12 dot=13 c=-20 e=-9 f=11
+neo=-2 ntd=-20 nul=-14
+ebs=0 um2 u1=-16 u2=-22 neg=0
+
+-- round 2 (corrected legs: SET_FLAG rw, bare "" epg, mnt2 pin) --
+mounts m1=0 m2=0
+rwb set=0 rfn=0 wr=1
+epg bare=-2
+epc chdir=0 fd=5 link=anon_inode:[fscontext]
+ebs hold=6 um=0
+um2 u1=-16 u2=-22 neg=0
+
+-- round 3 (minimal pin isolation: pick fd vs open fd vs cwd) --
+mount=0
+A pickfd=3 umount=0
+B openfd=4 umount=-16
+C umount=-16
+D umount=0
+
+-- round 4 (attribution: pick-only vs O_PATH vs post-reconfig) --
+1 pickonly fd=3 um=0
+2 opath fd=4 um=-16
+3 opathsub fd=-1 um=0
+4 pickfd+reconfigured fd=3 um=0
