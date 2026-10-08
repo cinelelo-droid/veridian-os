@@ -11792,6 +11792,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_posix_mq", /* Re-aim (corr-w25-posix-mq): corr pin mod admitted sorted */
         "r_corr_w25_posix_timer", /* Re-aim (corr-w25-posix-timer): corr pin mod admitted sorted */
         "r_corr_w25_ppoll", /* Re-aim (corr-w25-ppoll): corr pin mod admitted sorted */
+        "r_corr_w25_process_mrelease", /* Re-aim (corr-w25-process-mrelease): corr pin mod admitted sorted */
         "r_corr_w25_process_vm", /* Re-aim (corr-w25-process-vm): corr pin mod admitted sorted */
         "r_corr_w25_pthread", /* Re-aim (corr-w25-pthread): corr pin mod admitted sorted */
         "r_corr_w25_ptrace", /* Re-aim (corr-w25-ptrace): corr pin mod admitted sorted */
@@ -13712,6 +13713,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-process-lifecycle-rev |", /* Re-aim (rev-w25-process-lifecycle): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-process-mrelease |", /* Re-aim (w25-process-mrelease): this lane's ledger row admitted sorted */
         "| w25-process-mrelease-rev |", /* Re-aim (rev-w25-process-mrelease): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| corr-w25-process-mrelease |", /* Re-aim (corr-w25-process-mrelease): corr ledger row admitted sorted (pair-adjacent to the review row) */
         "| w25-process-vm |", /* Re-aim (w25-process-vm): this lane's ledger row admitted sorted */
         "| w25-process-vm-rev |", /* Re-aim (rev-w25-process-vm): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-process-vm |", /* Re-aim (corr-w25-process-vm): corr ledger row admitted pair-adjacent to the impl/rev rows */
@@ -28018,3 +28020,26 @@ pub mod r_rev_w25_process_mrelease;
 // TRACK-U +1 END row | w25-restart-syscall-rev |.
 /* Re-aim (rev-w25-restart-syscall): this lane's END decl */
 pub mod r_rev_w25_restart_syscall;
+
+// Re-aim (corr-w25-process-mrelease): the corrective leg
+// of rev-w25-process-mrelease (REVISE 0C/2M/0m/2nn) --
+// heals the four findings on the lane's falsified
+// narrative/record surfaces only: the honest
+// strace-vs-unstraced-vs-guest run attribution
+// (-3/-3/-3 vs 0/-3/0 vs 0/0/0), the
+// /tmp/w25mr-wire.out mark-mirror variant disclosure,
+// the loader clause's re-recorded `w25mre` literal
+// names, and the re-anchored never-committed
+// attempt-1 carrier reference. Zero edits to the
+// frozen defect pins r_rev_w25_process_mrelease.rs
+// (they assert the FIXED states and flip green on
+// the healed record) and zero edits to the review
+// doc's findings (an append-only corrective addendum
+// closes it); the lone init/src byte is the loader
+// clause graft. Corr doc
+// docs/tracku/CORR_W25_PROCESS_MRELEASE.md; sidecar
+// kernel/logs/solo-integration/corr-w25-process-mrelease.
+// cmd.txt; evidence kernel/logs/corr-w25-process-mrelease/.
+// TRACK-U +1 END row | corr-w25-process-mrelease |.
+/* Re-aim (corr-w25-process-mrelease): this lane's END decl */
+pub mod r_corr_w25_process_mrelease;

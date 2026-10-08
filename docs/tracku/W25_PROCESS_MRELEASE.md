@@ -42,7 +42,12 @@ because its vmm_smoke ELF was built 20 seconds
 before the arm's `p + 6` -> `p + 7` rest-slice fix
 landed -- the re-run carrier (attempt 2, the
 dispatch's one wedge retry) carries the honest
-census.
+census. The superseded attempt-1 log was never
+committed (superseded inside the same
+carrier-proof commit e8fbe2a3d), so no sha256
+exists to record for it -- its identity is the
+stale-binary narration here and in the impl
+sidecar's DISCLOSURE 3.
 
 process_mrelease(pidfd, flags) asks the kernel to
 free the victim mm's private pages NOW -- the
@@ -99,9 +104,13 @@ on SMP hosts the trio runs on the sibling CPU
 while the victim exits on its own. `rel`/`prm` are
 race-honest: {0 where the cover held, -ESRCH where
 the woken victim's exit won the gap} -- the dry-run
-strace's ptrace stops measured exactly that loss
-on the v1 trio while the v2 `prm` sealed gap
-answered 0; the guest's sealed trio lands 0.
+strace's ptrace stops measured that loss on ALL
+THREE fused trios (its own :320 records
+process_mrelease(9,0) = -1 ESRCH for prm); the
+honest per-envelope split is strace -3/-3/-3,
+un-straced 0/-3/0 (rel=0, dup=-3, prm=0 --
+dry-run.out), guest 0/0/0 (the sealed trio lands
+on the carrier's single vCPU).
 
 Wire shape (w25 conventions): 34 counted `w25mre`
 marks emit-after-check, `w25mre fail <s>` keeps
@@ -200,14 +209,30 @@ integrator diet freed the slot.)
 - `kernel/logs/w25-process-mrelease/dry-run.out` +
   `dry-run.strace` -- the host-side persona dry
   run under `sudo -n unshare --fork --pid
-  --mount-proc -Urn`: all 34 marks ok=1 (rel=0
-  under the sealed cover, r0=4120 r1=-3); the
-  strace-verified door ledger counts 11 parent
-  mreleases + 1 child mrelease + 3 parent
-  pidfd_opens + 1 child pidfd_open
-  door-for-door == cnt's mr=11 pf=3 ch=2, with
-  the strace's own `rel=-ESRCH` honestly
-  recording the ptrace-slowed gap.
+  --mount-proc -Urn`: all 34 marks ok=1 (the
+  un-straced run's rel=0, dup=-3, prm=0,
+  r0=4120 r1=-3); the strace-verified door
+  ledger counts 11 parent mreleases + 1 child
+  mrelease + 3 parent pidfd_opens + 1 child
+  pidfd_open door-for-door == cnt's
+  mr=11 pf=3 ch=2, with the strace's own
+  rel/dup/prm = -ESRCH/-ESRCH/-ESRCH honestly
+  recording every trio losing the
+  ptrace-slowed gap. PROVENANCE DISCLOSURE
+  (corr-w25-process-mrelease, F-W25MRE-REV-2):
+  these artifacts were produced by an
+  UNCOMMITTED mark-mirror variant of the
+  persona -- the strace records
+  open("/tmp/w25mr-wire.out") = 4 followed by
+  40 write(4,"<mark line>") calls; dry-run.out
+  is that mirror file renamed. No committed
+  revision carries the mirror path (every
+  committed emit is w25_com1_raw ioperm+outb
+  only, so the committed binary emits ZERO
+  marks under this envelope); the sibling dry
+  patch convention is dup2(1,300) +
+  w25_write(300) -- this lane's uncommitted
+  variant used the /tmp file mirror instead.
 - `kernel/logs/w25-process-mrelease/carrier-release.host-smp1-m768.log`
   -- the guest wire: all 34 marks ok=1, census
   echo `w25mre done:` strictly after `w25kp
