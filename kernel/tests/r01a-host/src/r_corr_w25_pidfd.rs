@@ -76,7 +76,7 @@ mod tests {
     /// The lane's head at delivery: the commit that lands
     /// the heals + record surfaces + this pin. Frozen by the
     /// "freeze LANE_HEAD" commit.
-    const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+    const LANE_HEAD: &str = "e11b33b2e1816a802ae8b4e4e23afbf3e33f2849";
     /// Live merge-base cross-check: equals BASE_SHA at
     /// dispatch; drifts only if the integration tip the
     /// branch forked from is rewritten.
