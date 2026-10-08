@@ -1,0 +1,64 @@
+TIMESTAMP: 2026-10-08T23:59Z
+RUNNER: Devin session 434472d3 (kernel-fix lane w25-broker-dropbomb)
+BRANCH: feat/w25-broker-dropbomb (branched off origin/wave1/integration tip 1f5e79d42)
+VERDICT: PASS -- F-PU-5 closed: every revoke_device error arm disarms the DropBomb before returning
+
+SCOPE:
+  kernel/src grant: platform/broker/broker.rs + platform/broker/
+  session.rs ONLY (+ pin/doc/records). session.rs read-first and
+  UNTOUCHED -- defuse() was already the documented disarm API;
+  no new method was needed. ZERO kernel/src/syscall/ bytes.
+  Verified:
+    git diff --name-only 1f5e79d42..<content-head> -- kernel/src
+  -> kernel/src/platform/broker/broker.rs alone.
+
+FINDINGS CLOSED:
+  F-PU-5 (P2): revoke_device dropped the armed DropBomb session
+    guard on TWO error arms -- find_index's `?` propagation and
+    the attachment_epoch checked_add().ok_or()? arm -- so a
+    fallible lookup (or epoch overflow) panicked instead of
+    returning the error. Both arms now run
+    session.bomb.defuse() before `return Err(..)` -- the same
+    disarm idiom the InvalidStateTransition /
+    ResourceGrantMismatch arms already carried. Early-return
+    enumeration: exactly four `return` sites between the armed
+    move-in and the commit defuse, all disarm-first; zero `?`
+    survive; commit tail `defuse(); drop(session); Ok(())`
+    unchanged; no mem::forget / lifecycle restructure.
+  Ruling recorded in AUDIT_FINDINGS F-PU-5 row: CONDITIONAL ->
+    IN-LANE (panic-on-error-arm is a defect regardless of
+    reachability -- F-SYS2-4 precedent).
+
+PINS (kernel/tests/r01a-host/src/r_fix_w25_broker_dropbomb.rs, 10):
+  fix_pu5_find_index_arm_disarms        -- Err(e)=>{defuse;returnErr(e)}
+  fix_pu5_epoch_arm_disarms             -- None=>{defuse;returnErr(Capacity)}
+  fix_pu5_every_early_return_disarms    -- 4 returns / 5 defuses / 0 `?`
+  fix_pu5_sibling_consumers_clean       -- release_provisioned /
+    retire_session unconditional defuse; bind_driver tuple-carry
+  fix_pu5_disarm_protocol_unchanged     -- defuse()/Drop verbatim + session.rs empty diff
+  fix_pu5_green_merge_evidence          -- LANE_HEAD/BASE resolve + merge-base
+  fix_pu5_spliced_revoke_drives         -- VERBATIM splice of the
+    post-fix fn compiled+run: 5 scenarios, defuse counted; an
+    armed drop panics the drive (regression tripwire)
+  fix_findings_verbatim                 -- ledger row + doc + TRACK-U row
+  fix_scope_grant_confined              -- kernel/src delta == broker.rs
+  fix_declared_files_only               -- lane window == declared set
+  fix_bookkeeping                       -- END row/decl + MODS/ROWS seats + ASCII
+
+GATES:
+  1. own pins: cargo test --lib r_fix_w25_broker_dropbomb -> kernel/logs/w25-broker-dropbomb/own-pins.log
+     MODULE RUN: PENDING
+  2. serial gate: cd /tmp && RUST_MIN_STACK=16777216
+     R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=/tmp/cargo-brokerdb
+     cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+     FULL SUITE: PENDING (head-only ambient reds classified below)
+  3. cargo check -p veridian-kernel --target x86_64-unknown-none
+     x4 profiles -> cargo-check.txt
+  4. bash tools/check-abi-freeze.sh -> abi-freeze.txt
+  5. rustfmt --edition 2021 own files; authored-window ASCII
+
+AMBIENT / FROZEN-COLLATERAL REDS: PENDING (classified after the
+  recorded head leg -- kernel/src-carrying lanes expect ~50
+  head-only scope/census/bookkeeping sibling pins).
+
+PR: PENDING

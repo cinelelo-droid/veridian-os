@@ -2593,3 +2593,15 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/w25-heal-derived/**/*.log
 !kernel/logs/w25-heal-derived/**/*.txt
 !kernel/logs/solo-integration/w25-heal-derived.cmd.txt
+# w25-broker-dropbomb kernel-fix lane evidence dir (own-pins
+# log + paired-suite head tail + gate receipts) under
+# kernel/logs/w25-broker-dropbomb/.
+!kernel/logs/w25-broker-dropbomb/**/*.{log,txt}
+# (unbraced twins: this git's wildmatch does not expand
+# {log,txt}, so the brace negation alone leaves *.log
+# ignored -- these two lines are what un-ignore)
+!kernel/logs/w25-broker-dropbomb/**/*.log
+!kernel/logs/w25-broker-dropbomb/**/*.txt
+# w25-broker-dropbomb sidecar rides kernel/logs/
+# solo-integration/ (not the lane's own dir):
+!kernel/logs/solo-integration/w25-broker-dropbomb.cmd.txt
