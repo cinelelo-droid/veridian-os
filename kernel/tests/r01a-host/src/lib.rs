@@ -13661,10 +13661,10 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-membarrier-rev |", /* Re-aim (rev-w25-membarrier): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-membarrier |", /* Re-aim (corr-w25-membarrier): corr ledger row admitted sorted (pair-adjacent to the review row) */
         "| w25-memfd-seal |", /* Re-aim (w25-memfd-seal): this lane's ledger row admitted sorted */
-        "| w25-memfd-secret |", /* Re-aim (w25-memfd-secret): this lane's ledger row admitted sorted */
-        "| w25-memfd-secret-rev |", /* Re-aim (rev-w25-memfd-secret): review ledger row admitted sorted (pair-adjacent to the impl row; F-W25MS-REV-2 re-seats the pair out of the memfd-seal trio) */
         "| w25-memfd-seal-rev |", /* Re-aim (rev-w25-memfd-seal): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-memfd-seal |", /* Re-aim (corr-w25-memfd-seal): corr ledger row admitted sorted (pair-adjacent to the review row) */
+        "| w25-memfd-secret |", /* impl row (F-2 re-seat) */
+        "| w25-memfd-secret-rev |", /* review row (F-2 re-seat) */
         "| w25-mempolicy |", /* Re-aim (corr-w25-mempolicy): impl row re-seated OUT of the memfd-seal impl->rev->corr trio (F-W25MP-REV-3) -- the mempolicy family's own impl->rev->corr block opens here */
         "| w25-mempolicy-rev |", /* Re-aim (rev-w25-mempolicy): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-mempolicy |", /* Re-aim (corr-w25-mempolicy): corr ledger row admitted sorted (pair-adjacent to the review row) */

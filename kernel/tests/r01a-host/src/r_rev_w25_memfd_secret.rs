@@ -548,10 +548,13 @@ mod tests {
         // The healed state: the armed span must stage the
         // measured merged-tip demand (or the corr diet brings
         // the demand back under it and re-anchors this literal).
+        // Re-anchored (integrator): the third demand-side diet
+        // healed the union to demand 208 under the armed band,
+        // so the staged demand literal is 208, not 211.
         assert!(
-            base + 211 <= limit,
+            base + 208 <= limit,
             "F-W25MS-REV-1 unhealed: armed span {base}..{limit} \
-             still cannot stage the measured merged-tip demand 211 \
+             still cannot stage the healed merged-tip demand 208 \
              (the domain spawn is refused at boot)"
         );
     }
