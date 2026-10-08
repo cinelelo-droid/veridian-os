@@ -77,7 +77,7 @@ Consolidated defect queue from the external static-audit agents (gpt6.1 sol), ve
 |----|-----|---------|------|----------|--------|
 | V-01 | P2 | = F-DMA-6 (single diagnostic window vs multiple DMA maps) | kernel/src/virtio/handoff.rs:350-391 | w25-dma-record | MERGED @af8573251 (dup of F-DMA-6) |
 | V-02 | cond | Revoke path skips revoke_domain_mappings when iommu_domain == None | kernel/src/virtio/handoff.rs:518-535 | -- | CONDITIONAL-BENIGN (ruling 2026-10-08): disarm takes iommu_domain first (handoff.rs:500-503), so None at revoke means no live domain attached; deterministic fault probe still gates evidence |
-| V-03 | P3 | setup_queue enable-bit written before notify_off read -- read-fail leaves queue armed under Err return | kernel/src/virtio/transport.rs:386-404 | w25-v03-virtio-enable | IN-LANE (abad1998) -- ruling 2026-10-08: earlier partial writes are inert while enable==0, but enable-then-read-fail is the armed-under-Err window; fix = on Err after enable write, best-effort enable=0 write before return |
+| V-03 | P3 | setup_queue enable-bit written before notify_off read -- read-fail leaves queue armed under Err return | kernel/src/virtio/transport.rs:386-404 | w25-v03-virtio-enable | MERGED @266f8231a -- ruling 2026-10-08: earlier partial writes are inert while enable==0, but enable-then-read-fail is the armed-under-Err window; fix = on Err after enable write, best-effort enable=0 write before return |
 
 ## Syscall marshal (round 2, verified)
 
