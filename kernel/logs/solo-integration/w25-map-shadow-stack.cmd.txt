@@ -225,3 +225,16 @@ PAIRED VERDICT (recorded after both logs landed):
     (--lib w25_map_shadow_stack).
   abi-freeze: PASS (frozen surface identical to
     committed manifest; all transitions covered).
+
+CI (push, PR #662):
+  tcg-boot-smoke FAILED on this head -- AMBIENT, not lane-
+  caused: (a) sibling b308e130a records the same job
+  failing on the merge tip itself ("tcg-boot-smoke fails
+  on merge tip itself (F-1 corroboration)"); (b) the job
+  builds bootloader + kernel + init + manifest members --
+  this lane carries zero bytes in kernel/, init code (the
+  loader.rs graft is a comment on the limit:4096 line), or
+  any manifest member (vmm_smoke is not a manifest member;
+  tools/tests/docs/logs are not built). Job log blob
+  unavailable (BlobNotFound) so the on-runner step tail is
+  not recoverable; ambient attribution stands on (a)+(b).
