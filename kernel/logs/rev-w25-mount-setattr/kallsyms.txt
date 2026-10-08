@@ -1,0 +1,3 @@
+kallsyms re-derivation: committed kernel/payloads/linux/bzImage (Alpine 6.6.14-0-virt)
+vmlinux size: 33856000
+__x64_sys_mount_setattr x1; sys_mount_setattr x3; sys_enter_mount_setattr x1; sys_exit_mount_setattr x1; do_mount_setattr x0 (inlined); mount_setattr bare x5

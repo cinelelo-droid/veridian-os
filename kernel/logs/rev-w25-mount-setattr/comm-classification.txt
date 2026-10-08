@@ -1,0 +1,25 @@
+PAIRED SUITE: base 63e8ef7ba (12389 passed / 1021 failed) vs rev HEAD (12391 passed / 1037 failed). Net +16 failed at head.
+
+HEAD-EXCLUSIVE (17):
+r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces
+r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only
+r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only
+r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
+r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+r_corr_w25_futex::tests::corr_scope_declared_surfaces
+r_corr_w25_ipv6::tests::corr_scope_declared_surfaces
+r_corr_w25_madvise::tests::corr_scope_record_surfaces_only
+r_corr_w25_scm_rights::tests::corr_scope_record_surfaces_only
+r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only
+r_corr_w25_splice::tests::corr_scope_record_surfaces_only
+r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only
+r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only
+r_rev_w16_unsafe_docs::tests::bookkeeping
+r_rev_w25_mount_setattr::tests::defect_F_w25sb_rev1_mark_multiplicity_2x
+r_rev_w25_mount_setattr::tests::defect_F_w25sb_rev2_grafted_sha_stale
+r_sweep_ext_virtq::tests::t::scope_declared_surfaces
+
+HEALS (1: failed at base, passes at head):
+r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+
+Decomposition: 2 = this lane's expected-red defect_* pins. 15 = ambient bookkeeping/scope-guard tests flipped by the new rev files' presence inside recorded delta windows (14 r_corr_* scope_declared_surfaces/record_surfaces guards + r_rev_w16_unsafe_docs::bookkeeping + r_sweep_ext_virtq::t::scope_declared_surfaces). 1 heal = foreign bookkeeping now passing; none caused by the findings.

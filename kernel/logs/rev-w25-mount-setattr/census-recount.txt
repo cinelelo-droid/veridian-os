@@ -1,0 +1,10 @@
+census graft recount (merged tip 00cd0e573 vmm_smoke/src/linux_leg.rs)
+15370:    static W25SB_CTRS: [AtomicU8; 43] = [const { AtomicU8::new(0) }; 43];
+15371:    static W25SB_STAGES_B: [u8; 150] = *b"ini uns dir dck mnt att rw sro cro sfl cfl sxo atm atx suk idc prp prx pxc flg lnk siz pth dfd otr det urn idm id2 idx sny sub rec nrc upr um2 cnt all";
+21873:                                        w25sb_arm(uart.line(n));
+29277:        w25sb_arm(uart.line(uart.pending()));
+33548:    // literal here is "w25sb done:".
+33550:    print("w25sb done:");
+33500:    // literal here is "w25cs done:".
+33502:    print("w25cs done:");
+blob 150B = 38x3-char names minus 2-char 'rw' + 37 spaces; ctrs[38..42] = sa/st/rf/mt/ch via w25qc_dec_field

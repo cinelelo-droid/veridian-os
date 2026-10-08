@@ -1,0 +1,3 @@
+impl pins at merged tip: cargo test --lib r_w25_mount_setattr
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 13429 filtered out
+(all 8: machinery_intact_at_tip guest_init_wired host_probe_verdicts carrier_log_mount_setattr_proof census_honest stage_span_held bookkeeping_landed ascii_and_admit)

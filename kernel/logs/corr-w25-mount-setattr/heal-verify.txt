@@ -1,0 +1,29 @@
+=== corr-w25-mount-setattr heal verification @ 2497904d963d8d47f7af7f5350719a050deb7a8c ===
+
+[1] impl sidecar stale wording (expect 0):
+0
+[2] impl sidecar stale sha (expect 0):
+0
+[3] impl sidecar true lane-tip sha (expect >=1):
+1
+[4] loader.rs stale sha (expect 0):
+0
+[5] loader clause true merged-tip sha (expect 1):
+1
+[6] defect pins verbatim in rev pin (expect 2):
+2
+[7] review doc addendum marker (expect 1):
+1
+[8] TRACK-U corr row (expect 1):
+1
+[9] impl-sidecar delta vs base:
+ .gitignore                                         |   9 +
+ TRACK-U-NATIVE-USERLAND.md                         |   1 +
+ docs/tracku/CORR_W25_MOUNT_SETATTR.md              |  96 ++++
+ docs/tracku/reviews/w25-mount-setattr.md           |  22 +
+ init/src/loader.rs                                 |   2 +-
+ .../corr-w25-mount-setattr.cmd.txt                 |  65 +++
+ .../solo-integration/w25-mount-setattr.cmd.txt     |  13 +-
+ kernel/tests/r01a-host/src/lib.rs                  |  28 +
+ .../r01a-host/src/r_corr_w25_mount_setattr.rs      | 635 +++++++++++++++++++++
+ 9 files changed, 864 insertions(+), 7 deletions(-)
