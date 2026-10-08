@@ -2503,3 +2503,10 @@ kernel/logs/w13-virtio-rng/**/target/
 # solo-integration/ (not the lane's own dir).
 !kernel/logs/solo-integration/rev-w25-mempolicy-home.cmd.txt
 
+# corr-w25-mempolicy-home corrective-lane evidence dir
+# (paired suite tails -- see kernel/logs/corr-w25-mempolicy-home/).
+!kernel/logs/corr-w25-mempolicy-home/**/*.log
+!kernel/logs/corr-w25-mempolicy-home/**/*.txt
+# corr-w25-mempolicy-home sidecar rides kernel/logs/
+# solo-integration/ (not the lane's own dir).
+!kernel/logs/solo-integration/corr-w25-mempolicy-home.cmd.txt

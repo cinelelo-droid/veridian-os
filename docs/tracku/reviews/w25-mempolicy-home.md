@@ -248,3 +248,26 @@ only when a corr leg lands the heals. Zero impl-pin reds.
 - `w25hn arm` is a counted stage name AND `w25hn_arm` is the
   census fn -- no aliasing: the arm scans the mark's leading
   stage token, never code names. Not a finding.
+
+## Corrective addendum (corr-w25-mempolicy-home)
+
+Corrective lane `corr/w25-mempolicy-home` closing both
+findings, branched off `origin/wave1/integration` tip
+`b8e1c55b3` (this review's own merge). Both were
+narrative-surface defects on the lane's own record
+surfaces; the wire, the ledger, the census machinery, the
+ELF fence measure, and every production byte stand
+untouched. Zero edits to the findings above.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W25MH-REV-1 (nn) | CLOSED | The lane doc's census-graft paragraph, the impl sidecar's FENCE block and the TRACK-U impl row now record the healed-tip measure -- BASELINE sha256 `1da3267b..` 193 PT_LOAD (163+18+12) demand 212 -> GRAFTED sha256 `1db528ca..` 194 PT_LOAD (164+18+12) demand 213, DELTA +1 page via the LOAD1 chain push, +43 headroom inside the frozen 3840..4096 band -- and name the w25pw census the graft's true immediate predecessor (bare-called after `w25pw_arm`, `w25hn done:` print strictly after `w25pw done:`). The pre-heal measure is marked superseded provenance only (it lives verbatim in `kernel/logs/w25-mempolicy-home/elf-measure.txt` under "Prior measures (superseded on rebase)"); no superseded literal is carried forward on the lane doc as current. |
+| F-W25MH-REV-2 (nn) | CLOSED | `prc` re-seated in true wire order strictly after `mix` on every surface that enumerates the marks: the lane doc gives `prc` its own bullet immediately after `mix` (position 30 of 37 in W25HN_STAGES_B order, matching the carrier wire order) and the TRACK-U impl row's chain re-seats the `mix`/`prc` pair. The impl sidecar's probe block and `host-probe.log` already listed `prc` after `mix` -- verified, untouched. |
+
+Defect pins flipped green: `defect_F_w25mh_rev1_stale_graft_narrative`
+and `defect_F_w25mh_rev2_prc_wire_seat` in the frozen
+`kernel/tests/r01a-host/src/r_rev_w25_mempolicy_home.rs` (the
+review module itself is byte-identical). The corr module
+`kernel/tests/r01a-host/src/r_corr_w25_mempolicy_home.rs`
+re-derives the healed states host-side; evidence under
+`kernel/logs/corr-w25-mempolicy-home/`.

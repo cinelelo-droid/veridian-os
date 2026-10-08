@@ -11820,6 +11820,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_memfd_seal", /* Re-aim (corr-w25-memfd-seal): corr pin mod admitted sorted */
         "r_corr_w25_memfd_secret", /* Re-aim (corr-w25-memfd-secret): corr pin mod admitted sorted */
         "r_corr_w25_mempolicy", /* Re-aim (corr-w25-mempolicy): corr pin mod admitted sorted */
+        "r_corr_w25_mempolicy_home", /* Re-aim (corr-w25-mempolicy-home): corr pin mod admitted sorted */
         "r_corr_w25_mmap_fault", /* Re-aim (corr-w25-mmap-fault): corr pin mod admitted sorted */
         "r_corr_w25_mremap", /* Re-aim (corr-w25-mremap): corr pin mod admitted sorted */
         "r_corr_w25_mount_api", /* Re-aim (corr-w25-mount-api): corr pin mod admitted sorted */
@@ -13773,6 +13774,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-mempolicy |", /* Re-aim (corr-w25-mempolicy): corr ledger row admitted sorted (pair-adjacent to the review row) */
         "| w25-mempolicy-home |", /* Re-aim (w25-mempolicy-home): this lane's ledger row admitted sorted */
         "| w25-mempolicy-home-rev |", /* Re-aim (rev-w25-mempolicy-home): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-mempolicy-home-corr |", /* Re-aim (corr-w25-mempolicy-home): corr ledger row admitted pair-adjacent to the review row */
         "| w25-mincore |", /* Re-aim (w25-mincore): this lane's ledger row admitted sorted */
         "| w25-mincore-rev |", /* Re-aim (rev-w25-mincore): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-mmap-fault |", /* Re-aim (w25-mmap-fault): this lane's ledger row admitted sorted */
@@ -28810,3 +28812,28 @@ pub mod r_rev_w25_epoll_pwait2;
 // | w25-mempolicy-home-rev |. Decl at END.
 /* Re-aim (rev-w25-mempolicy-home): this review's END decl */
 pub mod r_rev_w25_mempolicy_home;
+
+// Lane `corr-w25-mempolicy-home`: corrective leg closing the
+// two findings of `rev-w25-mempolicy-home` (report
+// docs/tracku/reviews/w25-mempolicy-home.md) --
+// F-W25MH-REV-1 (nn, the pre-heal graft measure still
+// presented as tip current on the lane doc: the healed-tip
+// figures 194 PT_LOAD/demand 213/+43 headroom now recorded
+// and the pre-heal pair marked superseded provenance, w25pw
+// named the graft's true immediate predecessor) +
+// F-W25MH-REV-2 (nn, `prc` re-seated in true wire order
+// strictly after `mix` on every mark-enumerating surface).
+// The heals touch ONLY the lane's record surfaces (lane doc,
+// impl sidecar text, TRACK-U impl row) + ONE grafted loader
+// clause comment -- zero production bytes elsewhere, zero
+// edits to the review pin, the review doc's findings, the
+// rev sidecar, and the rev evidence (an append-only
+// `## Corrective addendum` closes the report). Corr doc
+// docs/tracku/CORR_W25_MEMPOLICY_HOME.md; corr sidecar
+// kernel/logs/solo-integration/
+// corr-w25-mempolicy-home.cmd.txt; evidence
+// kernel/logs/corr-w25-mempolicy-home/; TRACK-U +1 END row
+// | w25-mempolicy-home-corr |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (corr-w25-mempolicy-home): this lane's END decl */
+pub mod r_corr_w25_mempolicy_home;

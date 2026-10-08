@@ -1,0 +1,105 @@
+================================================================
+corr-w25-mempolicy-home -- CORRECTIVE sidecar
+================================================================
+LANE:      corr-w25-mempolicy-home (corr/w25-mempolicy-home)
+           -- the corrective lane closing the findings of
+           the hostile review rev-w25-mempolicy-home
+           (docs/tracku/reviews/w25-mempolicy-home.md,
+           verdict REVISE -- 0C/0M/0m/2nn; review merged at
+           b8e1c55b3 onto wave1/integration). The frozen
+           defect_F_w25mh_rev{1,2}_* pins in
+           kernel/tests/r01a-host/src/r_rev_w25_mempolicy_home.rs
+           assert the corrected states.
+TIMESTAMP: 2026-10-08 UTC
+RUNNER:    /home/ubuntu/repos/veridian-os-corr-w25-mempolicy-home
+           (worktree; branch corr/w25-mempolicy-home; branched
+           off origin/wave1/integration tip b8e1c55b3 -- the
+           review merge itself)
+BASE:      wave1/integration @b8e1c55b3
+BRANCH:    corr/w25-mempolicy-home
+PR:        base wave1/integration, non-draft
+
+VERDICT:   both findings closed -- F-1 healed on the lane
+           doc's census-graft paragraph + the impl sidecar
+           FENCE block + the TRACK-U impl row (healed-tip
+           measure 1da3267b -> 1db528ca, 194 PT_LOAD, demand
+           213, +43 headroom, w25pw the true predecessor;
+           pre-heal pair marked superseded provenance), F-2
+           healed on the doc mark chain + the impl row
+           (`prc` re-seated strictly after `mix`). Defect
+           pins defect_F_w25mh_rev1_stale_graft_narrative +
+           defect_F_w25mh_rev2_prc_wire_seat flip GREEN at
+           head.
+
+FINDINGS CLOSED: 2 / 2
+  F-W25MH-REV-1 (nn) -- the lane doc's graft paragraph
+    presented the superseded pre-heal measure (the
+    w25-faccessat2-tip pair, 193->193 PT_LOAD, demand
+    212->212) as the lane tip and named w25ft the
+    predecessor where the committed tree's w25pw census
+    sits immediately before w25hn (arm sites + done print
+    + carrier wire all pair them). CLOSED: doc, sidecar
+    and impl row now record the healed-tip measure
+    (1da3267b -> 1db528ca, 193 -> 194 PT_LOAD, demand
+    212 -> 213, +43 headroom, DELTA +1 page via the LOAD1
+    chain push) and the w25pw predecessor; the pre-heal
+    pair is marked superseded provenance only.
+  F-W25MH-REV-2 (nn) -- the doc's wire-order chain seated
+    `prc` inside the ENOENT bullet ahead of `mix`; the
+    wire (STAGES_B, the carrier log, host-probe.log) emits
+    `prc` after `mix` (position 30 of 37). CLOSED: the doc
+    gives `prc` its own bullet strictly after `mix` and
+    the impl row re-seats the pair; the sidecar probe
+    block + host-probe.log were already correct --
+    verified, untouched.
+
+SCOPE: the lane's own record surfaces only --
+  docs/tracku/W25_MEMPOLICY_HOME.md (graft paragraph +
+  mark chain), kernel/logs/solo-integration/
+  w25-mempolicy-home.cmd.txt (FENCE/CENSUS text + this
+  CORR ADDENDUM block), the TRACK-U `| w25-mempolicy-home
+  |` row text, and ONE grafted clause comment in
+  init/src/loader.rs (clause text only -- armed literals +
+  the `limit:` line shape untouched) -- plus corr record
+  surfaces (corr doc, pin, this sidecar, TRACK-U END row,
+  lib.rs x3 admits, .gitignore negations, append-only
+  review addendum). ZERO kernel/src/shared/libveridian/
+  pm/tools/vmm_smoke/bootloader/crates bytes beyond the
+  loader clause comment. Zero edits to the review pin, the
+  review doc findings, the review sidecar, or the rev
+  evidence dir.
+
+GATES (at head, per dispatch -- ONE filter per run; head =
+  freeze commit on corr/w25-mempolicy-home off
+  wave1/integration @b8e1c55b3):
+  $ cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=<wt> \
+      CARGO_TARGET_DIR=<isolated> \
+      cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml \
+      --lib defect_F_w25mh
+    <<DEFECT_TAIL>>
+  $ same cmd --lib r_rev_w25_mempolicy_home
+    <<REV_TAIL>>
+  $ same cmd --lib r_w25_mempolicy_home
+    <<IMPL_TAIL>>
+  $ same cmd --lib r_corr_w25_mempolicy_home
+    <<CORR_TAIL>>
+  $ bash tools/check-abi-freeze.sh
+    <<ABI_TAIL>>
+  $ cargo check -p init
+    <<INIT_TAIL>>
+
+PAIRED ATTRIBUTION: both defect pins were expected-red at
+  base (asserting FIXED states) and flip green under the
+  heals; the paired rev/impl modules
+  (r_rev_w25_mempolicy_home, r_w25_mempolicy_home) stay
+  green -- the heals touch no behavior, only record text
+  those pins never needled beyond the defect asserts.
+
+EXPECTED-RED: the corr pin's own scope/bookkeeping pins are
+  self-authored and green at the recorded head. Foreign
+  ambient scope guards (other lanes' declared-surfaces and
+  census pins) may trip on the sanctioned healed files or
+  the corr additions -- the integrator-owned class, same as
+  every corrective lane; the paired base-vs-head diff
+  assigns each.

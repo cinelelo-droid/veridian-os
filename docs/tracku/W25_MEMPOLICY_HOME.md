@@ -56,9 +56,7 @@ The measured chain, in wire order:
 - the ENOENT family (the probe's correction over the
   sketch's EFAULT guess): `unm` fully unmapped range,
   `nop` never-policy'd vma, `dfl` mbind'd back to
-  MPOL_DEFAULT (the stored policy clears), `prc`
-  process-scope BIND + a fresh default vma (the process
-  policy never attaches to a vma);
+  MPOL_DEFAULT (the stored policy clears);
 - the EOPNOTSUPP family: `loc` MPOL_LOCAL, `ilv`
   MPOL_INTERLEAVE{node0}, `prf` MPOL_PREFERRED{node0} --
   only BIND and PREFERRED_MANY steer;
@@ -71,6 +69,10 @@ The measured chain, in wire order:
   unmapped page -> 0;
 - `mix` a BIND vma + LOCAL vma in one range -> -EOPNOTSUPP
   (the LOCAL leg trips the walk's break);
+- `prc` process-scope BIND + a fresh default vma -> -ENOENT
+  (the process policy never attaches to a vma) -- the
+  ENOENT family's fourth verdict, seated here in true wire
+  order strictly after `mix`;
 - the stacked-refusal ordering marks `ord` (unaligned +
   flags + bad node), `ofl` (len 0 + flags), `ond` (len 0 +
   bad node), `onu` (bad node + unmapped) -- all -EINVAL;
@@ -99,18 +101,25 @@ fn-scoped `static W25HN_CTRS: [AtomicU8; 42]` (37 stage
 slots + 5 ledger fields; biggest field hn=32 < 256) +
 `W25HN_STAGES_B: [u8; 148]` packed stage-name blob under
 `.data` + ONE `w25hn_arm` prefix-scan bare-called at both
-uart sites after `w25ft_arm` + the generic
+uart sites after `w25pw_arm` + the generic
 `w25qc_dec_field` ledger decode + a loop-driven
-`w25hn done:` print strictly after `w25ft done:`.
-FEATURED union ELF re-measure on this lane's tip (verbatim
-RUSTFLAGS recipe, readelf per-segment ceil page-span + 18
-stack + DDENV): BASELINE 193 PT_LOAD (163+18+12) sha256
-b2c17f4f.. (the w25-faccessat2 grafted tip, stash-verified
-verbatim) -> GRAFTED 193 PT_LOAD (163+18+12) sha256
-2fd1f03f.. -- ZERO page growth (LOAD2 +32B rodata, LOAD3
-+192B data/bss, both in-page); demand 212 -> 212 inside the
-frozen 3840..4096 = 256-slot band (+44 headroom); the armed
-`limit: 4096` literal is untouched.
+`w25hn done:` print strictly after `w25pw done:`.
+FEATURED union ELF re-measure on this lane's healed tip
+(the post-F-BOOT-1 580f72c15 union; verbatim RUSTFLAGS
+recipe, readelf per-segment ceil page-span + 18 stack +
+DDENV): BASELINE 193 PT_LOAD (163+18+12) sha256
+1da3267b.. -> GRAFTED 194 PT_LOAD (164+18+12) sha256
+1db528ca.. -- DELTA +1 page (LOAD1 chain push
+0xa3000->0xa4000: the w25pw union's thinned tail slack
+stops absorbing the arm fn + call sites + done print;
+LOAD2 +32B rodata, LOAD3 +192B data/bss, both in-page);
+demand 212 -> 213 inside the frozen 3840..4096 = 256-slot
+band (+43 headroom); the armed `limit: 4096` literal is
+untouched. The pre-heal measure taken when this lane sat
+on the w25-faccessat2 union is superseded provenance only
+-- recorded verbatim under "Prior measures (superseded on
+rebase)" in kernel/logs/w25-mempolicy-home/elf-measure.txt,
+never the landed tip's figure.
 
 CARRIER GATE: LANDED post-heal. The pre-heal tip's
 F-BOOT-1 panic denied the first attempt (recorded verbatim
