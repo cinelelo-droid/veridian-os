@@ -12571,6 +12571,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w24_virtio_rng", /* Re-aim (w24-virtio-rng): this lane's pin mod admitted sorted */
         "r_w25_acct", /* Re-aim (w25-acct): this lane's pin mod admitted sorted */
         "r_w25_acpi_poweroff", /* Re-aim (w25-acpi-poweroff): this lane's pin mod admitted sorted */
+        "r_w25_ambient_inventory", /* Re-aim (w25-ambient-inventory): this lane's pin mod admitted sorted */
 
         "r_w25_aio", /* Re-aim (w25-aio): this lane's pin mod admitted sorted */
         "r_w25_blk_write_path", /* Re-aim (w25-blk-write-path): this lane's pin mod admitted sorted */
@@ -13645,6 +13646,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-acct |", /* Re-aim (corr-w25-acct): corr ledger row admitted pair-adjacent to the impl/rev rows */
         "| w25-acpi-poweroff |", /* Re-aim (w25-acpi-poweroff): this lane's ledger row admitted sorted */
         "| w25-acpi-poweroff-rev |", /* Re-aim (rev-w25-acpi-poweroff): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-ambient-inventory |", /* Re-aim (w25-ambient-inventory): this lane's ledger row admitted sorted */
         "| w25-arch-diag |", /* Re-aim (w25-arch-diag): this lane's ledger row admitted sorted */
         "| w25-aio |", /* Re-aim (w25-aio): this lane's ledger row admitted sorted */
         "| w25-aio-rev |", /* Re-aim (rev-w25-aio): review ledger row admitted sorted (pair-adjacent to the impl row) */
@@ -28877,3 +28879,5 @@ pub mod r_corr_w25_process_madvise;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (corr-w25-mempolicy-home): this lane's END decl */
 pub mod r_corr_w25_mempolicy_home;
+/* Re-aim (w25-ambient-inventory): this lane's END decl */
+pub mod r_w25_ambient_inventory;

@@ -1,0 +1,24 @@
+w25-ambient-inventory -- ambient-red census lane
+=================================================
+
+command (verbatim):
+  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+    CARGO_TARGET_DIR=<isolated> \
+    cargo test --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+
+base: wave1/integration tip a4483279b2892f745af7f35b7510f95d9d3ac5d9
+result tail (verbatim):
+  test result: FAILED. 12642 passed; 1089 failed; 19 ignored; 0 measured; 0 filtered out; finished in 254.04s
+
+census: 1,089 reds classified into the seven-class enum --
+  defect-pin-waiting-corr: 37
+  armed-literal-superseded: 280
+  merge-base-drift: 27
+  verbatim-admit-drift: 223
+  ledger-count: 380
+  git-state: 0
+  other: 142
+
+deliverable: docs/tracku/AMBIENT_RED.md (a NEW red absent from it = regression).
+NO loader clause: census only, no census graft -- zero production bytes.

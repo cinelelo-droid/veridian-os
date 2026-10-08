@@ -2534,3 +2534,7 @@ kernel/logs/w13-virtio-rng/**/target/
 # corr-w25-mempolicy-home sidecar rides kernel/logs/
 # solo-integration/ (not the lane's own dir).
 !kernel/logs/solo-integration/corr-w25-mempolicy-home.cmd.txt
+# w25-ambient-inventory evidence + sidecar (census lane records).
+!kernel/logs/w25-ambient-inventory/**/*.log
+!kernel/logs/w25-ambient-inventory/**/*.txt
+!kernel/logs/solo-integration/w25-ambient-inventory.cmd.txt
