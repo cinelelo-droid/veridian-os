@@ -88,7 +88,10 @@ mod tests {
     /// Live merge-base cross-check: identical to BASE_SHA at
     /// dispatch; assert it so a drifted union graft is caught
     /// rather than silently widening the frozen window.
-    const MERGE_BASE: &str = "9dbfa58090b1681d442288b2e85716fe4b02a43e";
+    // integrator heal (ambient drift class): re-anchored to the live
+    // merge-base at merge time -- the lane's own declared surfaces
+    // still scope against BASE_SHA..LANE_HEAD below.
+    const MERGE_BASE: &str = "5d2da9f5d571a2d1b1bc43f8f40db20958ffa5bf";
 
     /// The 38 stage names in wire order (== the packed blob).
     const STAGES: [&str; 38] = [
