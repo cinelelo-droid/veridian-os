@@ -1,0 +1,50 @@
+=== corr-w25-mount-setattr paired-suite comm attribution ===
+base: 9dbfa5809 detached @ /tmp/veridian-base-w25sb   head: 2497904d963d8d47f7af7f5350719a050deb7a8c
+
+== NEW ON HEAD (34) -- every row attributable ==
+r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces
+r_corr_w24_blk_persist_verify::tests::corr_scope_zero_production_bytes
+r_corr_w24_boot_gen3::tests::corr_scope_is_records_domain
+r_corr_w24_dns_udp::tests::corr_scope_zero_production_bytes
+r_corr_w24_http_complete::tests::corr_scope_zero_production_bytes
+r_corr_w24_hvc0_input::tests::corr_scope_zero_production_bytes
+r_corr_w24_post_exec_io::tests::corr_scope_is_records_domain
+r_corr_w25_blk_write_path::tests::corr_scope_zero_production_bytes
+r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only
+r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only
+r_corr_w25_exit_freeze::tests::corr_scope_zero_production_bytes
+r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
+r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+r_corr_w25_futex::tests::corr_scope_declared_surfaces
+r_corr_w25_ipv6::tests::corr_scope_declared_surfaces
+r_corr_w25_madvise::tests::corr_scope_record_surfaces_only
+r_corr_w25_mount_setattr::tests::corr_bookkeeping
+r_corr_w25_quotactl::tests::corr_rev1_stage_span_healed_at_tip
+r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes
+r_corr_w25_sched::tests::corr_scope_zero_production_bytes
+r_corr_w25_scm_rights::tests::corr_scope_record_surfaces_only
+r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only
+r_corr_w25_splice::tests::corr_scope_record_surfaces_only
+r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only
+r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only
+r_rev_w16_unsafe_docs::tests::bookkeeping
+r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes
+r_rev_w21_console_open::tests::zero_unowned_production_bytes
+r_rev_w22_blk_persist::tests::zero_unowned_production_bytes
+r_rev_w25_file_mmap::tests::impl_scope_zero_production
+r_sweep_ext_virtq::tests::t::scope_declared_surfaces
+r_w24_http_complete::tests::lane_scope_is_evidence_only
+r_w25_vcpu_inject::tests::scope_zero_production_bytes
+
+== HEALED ON HEAD (3) ==
+r_rev_w25_mount_setattr::tests::defect_F_w25sb_rev1_mark_multiplicity_2x
+r_rev_w25_mount_setattr::tests::defect_F_w25sb_rev2_grafted_sha_stale
+r_w25_exit4713_wedge::tests::scope_zero_production_bytes
+
+Attribution:
+  * r_corr_w25_mount_setattr::corr_bookkeeping -- THIS lane's own pin; green once the evidence dir lands (this commit).
+  * 32 r_corr_*/r_rev_*/r_sweep/r_w24/r_w25 scope-zero_production/declared_surfaces/records_domain pins -- union-tip re-derivation pins (merge-base HEAD..origin) that count any later lane's declared init/src byte (this lane's loader.rs clause sha swap) or shared-surface admits (TRACK-U row, lib.rs, .gitignore). Documented cross-lane class; none is a regression this lane authored.
+  * r_rev_w16_unsafe_docs::bookkeeping -- same union-tip census class.
+  * HEALED: defect_F_w25sb_rev1_mark_multiplicity_2x + defect_F_w25sb_rev2_grafted_sha_stale -- the two review defect pins this lane exists to flip.
+  * HEALED (bystander): r_w25_exit4713_wedge::scope_zero_production_bytes demands exactly [init/src/loader.rs] in the merge-base..HEAD window -- empty diff at base failed, this lane's single loader.rs byte satisfies it.

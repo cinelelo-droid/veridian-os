@@ -2320,3 +2320,13 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/corr-w25-map-shadow-stack/.
 !kernel/logs/corr-w25-map-shadow-stack/**/*.log
 !kernel/logs/corr-w25-map-shadow-stack/**/*.txt
+||||||| 9dbfa5809
+
+# corr-w25-mount-setattr corrective-lane evidence dir (paired
+# suite logs + heal-verification transcript) under
+# kernel/logs/corr-w25-mount-setattr/.
+!kernel/logs/corr-w25-mount-setattr/**/*.log
+!kernel/logs/corr-w25-mount-setattr/**/*.txt
+# corr-w25-mount-setattr sidecar rides
+# kernel/logs/solo-integration/ unignored.
+!kernel/logs/solo-integration/corr-w25-mount-setattr.cmd.txt
