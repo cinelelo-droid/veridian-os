@@ -109,7 +109,7 @@ mod tests {
     /// Live merge-base cross-check: identical to BASE_SHA at
     /// dispatch; assert it so a drifted union graft is caught
     /// rather than silently widening the frozen window.
-    const MERGE_BASE: &str = "6479fc38a2c03332eeb7ad4f5f7757658b06574d"; // Re-aim (dispatch): identical to BASE_SHA at fork -- the review merge is the union tip
+    const MERGE_BASE: &str = "b1b2f410206881578ac2fea244e6b282e01df6be"; // Re-aim (integrator): re-anchored to the pushed tip at this lane's union landing (6479fc38a..b1b2f4102 landed the radix-12 repartition + E0062 duplicate-limit fold; merge landed conflict-free except the loader mega-line -- resolved to their repartition + this lane's clause heals)
 
     /// The `| <lane> |` row of the TRACK-U ledger.
     fn tracker_row<'a>(tracker: &'a str, lane: &str) -> &'a str {
