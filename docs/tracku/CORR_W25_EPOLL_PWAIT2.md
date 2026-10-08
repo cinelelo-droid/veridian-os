@@ -130,3 +130,9 @@ bytes; the review doc heal is append-only at END).
 - No carrier re-run is owed: the findings are wording
   defects on record surfaces, and the corrected text
   describes the committed wire verbatim.
+
+## Corrective addendum (corr-integrator-union)
+
+| id | status | closure |
+| --- | --- | --- |
+| F-UNION-REV-1 | CLOSED | Merge `a83d9fa47` (this lane's landing) claimed "orphan diff3 markers removed" in its message; the committed change was in truth a cosmetic `====`-banner tail restyle on the `corr-w25-fspick` END-decl comment line in `kernel/tests/r01a-host/src/lib.rs` (the banner's trailing `=` run trimmed 25 -> 18, glued by the `/* Re-aim (corr-w25-fspick): this lane's END decl */` comment riding onto the same line). No real diff3 marker line existed at either parent -- the banner restyle was the whole of it. Corrected provenance recorded at `docs/tracku/CORR_INTEGRATOR_UNION.md`. |

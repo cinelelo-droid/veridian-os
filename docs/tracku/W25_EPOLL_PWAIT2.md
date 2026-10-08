@@ -133,3 +133,9 @@ slack it created.)
   -- the FEATURED carrier run under KVM.
 - `kernel/logs/solo-integration/w25-epoll-pwait2.cmd.txt` -- the
   sidecar (base/tip/gates/tails).
+
+## Corrective addendum (corr-integrator-union)
+
+| id | status | closure |
+| --- | --- | --- |
+| F-UNION-REV-2 | CLOSED | Merge `580f72c15` (this lane's landing) silently healed two committed defects with zero disclosure in the merge message: (a) it dropped a committed diff3 base-marker orphan line `||||||| parent of b423afeb2 (w25-epoll-pwait2: first epoll_pwait2 surface (nr 441))` carried at `.gitignore:2443` on the P2 side, and (b) it dedup'd 4 duplicate MODS entries in the `successor_admits` table (`r_ext_vmcs_state`, `r_fabric_hygiene`, `r_fix_sched_idle`, `r_fix_cap_destroy` -- each duplicated at P2, singleton at M). Both resolutions were correct; the silence is the defect. The follow-on merge `f934b5f80` repeated the same silent duplicate-MODS dedup vs its own P2 graft. Disclosed at `docs/tracku/CORR_INTEGRATOR_UNION.md`. |

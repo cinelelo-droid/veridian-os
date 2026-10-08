@@ -90,10 +90,13 @@ mod tests {
     /// rev-w25-mempolicy merge itself).
     /// Re-aim (integrator, union): pinned to the union's
     /// immediate parent -- sched-attr + pkeys landed between
-    /// dispatch and merge, so on the merged tree the live
-    /// merge-base is the pkeys merge `b0b3b029c`, not the
-    /// lane's dispatch base `755ac52c9`. The scope window
-    /// still covers only this lane's content tip.
+    /// dispatch and merge; re-anchored again at the
+    /// mempolicy-home union fuse `a4483279b` to its P1
+    /// `ecefc4818` (the live integration tip at that fuse --
+    /// the earlier pkeys-merge anchor `b0b3b029c` is
+    /// intermediate history only), not the lane's dispatch
+    /// base `755ac52c9`. The scope window still covers only
+    /// this lane's content tip.
     const MERGE_BASE: &str = "ecefc481843e3e986e4f112ad6c4f8d63b1d0b71";
     /// Re-aim (integrator, union): the scope/ASCII diff
     /// windows pin the lane's own commit range
