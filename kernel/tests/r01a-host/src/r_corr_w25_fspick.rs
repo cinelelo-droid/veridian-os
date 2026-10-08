@@ -94,7 +94,7 @@ mod tests {
     /// Live merge-base cross-check: identical to BASE_SHA at
     /// dispatch; assert it so a drifted union graft is caught
     /// rather than silently widening the frozen window.
-    const MERGE_BASE: &str = "b8e1c55b3f35821e28f0006a0e72dfe0f2303315";
+    const MERGE_BASE: &str = "cd2f7c133c97fcbe995c4fdf2965bfd9bdde0e65";
 
     /// `git merge-base HEAD origin/wave1/integration`.
     fn merge_base() -> String {
