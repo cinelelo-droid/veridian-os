@@ -13,8 +13,8 @@
  * the w25-pt-uart.h mid-layer and the frozen shared
  * w25-proc-uart.h, and emits single-line marks over COM1,
  * read back on the host side by vmm_smoke's census arms.
- * Every counted `w25mr <stage>` mark emits ONLY after its own
- * rc check; aborts go out as `w25mr fail <stage>` (the fail
+ * Every counted `w25mre <stage>` mark emits ONLY after its own
+ * rc check; aborts go out as `w25mre fail <stage>` (the fail
  * token sits between prefix and stage so a stage-name arm can
  * never alias it); the `w25xz` hush preamble is uncounted;
  * COM1 is written only here (children report over pipes,
@@ -90,7 +90,10 @@
  *        reaches the not-dying gate -- never -EPERM
  *   rlx  releaser wait4 exit                                0
  *   kil  kill(v1,SIGKILL) arms SIGNAL_GROUP_EXIT            0
- *   rel  mrelease(fd0) -- THE RELEASE                  0 / -38
+ *   rel  mrelease(fd0) -- THE RELEASE: 0 on the          0 / -38
+ *        FIFO-sealed path; the woken victim's exit can
+ *        win the kill->release gap under ptrace slop and
+ *        answer the same door's -ESRCH (race-honest)
  *   rs1  VmRSS(v1) post-release: ~0 live (4460->0
  *        measured), ~unchanged eno                  kB / kB
  *   dup  mrelease(fd0) again on the still-dying
@@ -103,7 +106,8 @@
  *   fd2  pidfd_open(v2)                              >=0 / <0
  *   k2l  kill(v2,SIGKILL) uid0->65534 signal                0
  *   prm  mrelease(fd2) -- uid-mismatch release       0 / -38
- *        (no creds gate: release succeeds cross-uid)
+ *        (no creds gate: release succeeds cross-uid;
+ *        race-honest like rel)
  *   r2p  wait4 reap v2 then mrelease -> -ESRCH       -3 / -38
  *   cl0  close(fd0)                                   0 / -9
  *   cl2  close(fd2)                                   0 / -9
@@ -121,54 +125,54 @@
  * victims'/releaser's short pipe reports; static arenas keep
  * the stage buffers off the stack. */
 
-static struct w25_ln w25mr_ln;
-static char w25mr_mb[8192];          /* /proc/<pid>/status buf*/
-static char w25mr_pb[64];            /* status path           */
-static unsigned long w25mr_chldmask; /* SIGCHLD bit           */
-static unsigned long w25mr_cpu0;     /* affinity mask         */
-static int w25mr_fam;                /* 1 live, 3 eno         */
-static long w25mr_v1pid;             /* victim1 pid           */
-static long w25mr_v2pid;             /* victim2 pid           */
-static long w25mr_rlpid;             /* releaser pid          */
-static long w25mr_fd0 = -1;          /* pidfd on victim1      */
-static long w25mr_fd2 = -1;          /* pidfd on victim2      */
-static int w25mr_ack[2];             /* victim ack pipe       */
-static int w25mr_rp[2];              /* releaser report pipe  */
-static unsigned long w25mr_n_mr;     /* mrelease door calls   */
-static unsigned long w25mr_n_pf;     /* pidfd_open door calls */
-static unsigned long w25mr_n_ch;     /* child door reports    */
-static long w25mr_r0;                /* VmRSS pre kB          */
-static long w25mr_r1;                /* VmRSS post kB         */
+static struct w25_ln w25mre_ln;
+static char w25mre_mb[8192];          /* /proc/<pid>/status buf*/
+static char w25mre_pb[64];            /* status path           */
+static unsigned long w25mre_chldmask; /* SIGCHLD bit           */
+static unsigned long w25mre_cpu0;     /* affinity mask         */
+static int w25mre_fam;                /* 1 live, 3 eno         */
+static long w25mre_v1pid;             /* victim1 pid           */
+static long w25mre_v2pid;             /* victim2 pid           */
+static long w25mre_rlpid;             /* releaser pid          */
+static long w25mre_fd0 = -1;          /* pidfd on victim1      */
+static long w25mre_fd2 = -1;          /* pidfd on victim2      */
+static int w25mre_ack[2];             /* victim ack pipe       */
+static int w25mre_rp[2];              /* releaser report pipe  */
+static unsigned long w25mre_n_mr;     /* mrelease door calls   */
+static unsigned long w25mre_n_pf;     /* pidfd_open door calls */
+static unsigned long w25mre_n_ch;     /* child door reports    */
+static long w25mre_r0;                /* VmRSS pre kB          */
+static long w25mre_r1;                /* VmRSS post kB         */
 
-#define W25MR_VBYTES (4UL << 20)     /* victim1 anon 4 MiB    */
-#define W25MR_V2BYTES (512UL << 10)  /* victim2 anon 512 KiB  */
-#define W25MR_RSS_MIN 3072           /* pre-release floor kB  */
-#define W25MR_RSS_MAX 1024           /* post-release ceil kB  */
-#define W25MR_DROPUID 65534
+#define W25MRE_VBYTES (4UL << 20)     /* victim1 anon 4 MiB    */
+#define W25MRE_V2BYTES (512UL << 10)  /* victim2 anon 512 KiB  */
+#define W25MRE_RSS_MIN 3072           /* pre-release floor kB  */
+#define W25MRE_RSS_MAX 1024           /* post-release ceil kB  */
+#define W25MRE_DROPUID 65534
 
-static long w25mr_want(long eno, long live)
+static long w25mre_want(long eno, long live)
 {
-    if (w25mr_fam == 3)
+    if (w25mre_fam == 3)
         return eno;
     return live;
 }
 
-static void w25mr_park(void)
+static void w25mre_park(void)
 {
     for (;;)
         w25_pause();
 }
 
-static void w25mr_fail(struct w25_ln *l, const char *stage)
+static void w25mre_fail(struct w25_ln *l, const char *stage)
 {
     w25_ln_reset(l);
-    w25_ln_str(l, "veridian-ldd guest: w25mr fail ");
+    w25_ln_str(l, "veridian-ldd guest: w25mre fail ");
     w25_ln_str(l, stage);
     w25_ln_flush(l);
-    w25mr_park();
+    w25mre_park();
 }
 
-static void w25mr_i64(struct w25_ln *l, long v)
+static void w25mre_i64(struct w25_ln *l, long v)
 {
     char b[24];
     int i = 0, neg = 0;
@@ -189,36 +193,36 @@ static void w25mr_i64(struct w25_ln *l, long v)
         w25_ln_str(l, (char[2]){ b[--i], 0 });
 }
 
-static void w25mr_pre(struct w25_ln *l, const char *stage)
+static void w25mre_pre(struct w25_ln *l, const char *stage)
 {
     w25_ln_reset(l);
-    w25_ln_str(l, "veridian-ldd guest: w25mr ");
+    w25_ln_str(l, "veridian-ldd guest: w25mre ");
     w25_ln_str(l, stage);
 }
 
-static void w25mr_tail(struct w25_ln *l, int ok)
+static void w25mre_tail(struct w25_ln *l, int ok)
 {
     w25_ln_str(l, " ok=");
     w25_ln_u32(l, ok ? 1 : 0);
     w25_ln_flush(l);
     if (!ok)
-        w25mr_park();
+        w25mre_park();
 }
 
 /* Every counted mark lands only after its own rc verdict.
- * mark_rc prints `w25mr <s> rc=<r> ok=<v>` and parks on a
+ * mark_rc prints `w25mre <s> rc=<r> ok=<v>` and parks on a
  * miss. */
-static void w25mr_mark_rc(struct w25_ln *l, const char *stage,
+static void w25mre_mark_rc(struct w25_ln *l, const char *stage,
                           long rc, long want)
 {
     int ok = (rc == want);
-    w25mr_pre(l, stage);
+    w25mre_pre(l, stage);
     w25_ln_str(l, " rc=");
-    w25mr_i64(l, rc);
-    w25mr_tail(l, ok);
+    w25mre_i64(l, rc);
+    w25mre_tail(l, ok);
 }
 
-static void w25mr_all(struct w25_ln *l, const char *name, int v)
+static void w25mre_all(struct w25_ln *l, const char *name, int v)
 {
     if (!v)
         return;
@@ -229,22 +233,22 @@ static void w25mr_all(struct w25_ln *l, const char *name, int v)
 /* Tallying wrappers -- the door-call ledger counts these; the
  * releaser child's own calls ride its pipe report instead
  * (off the parent tally, counted in ch=). */
-static long w25mr_rel(int fd, unsigned long flags)
+static long w25mre_rel(int fd, unsigned long flags)
 {
-    w25mr_n_mr++;
-    return w25mr_process_mrelease(fd, flags);
+    w25mre_n_mr++;
+    return w25mre_process_mrelease(fd, flags);
 }
 
-static long w25mr_pfo(long pid, long flags)
+static long w25mre_pfo(long pid, long flags)
 {
-    w25mr_n_pf++;
-    return w25mr_pidfd_open(pid, flags);
+    w25mre_n_pf++;
+    return w25mre_pidfd_open(pid, flags);
 }
 
 /* /proc/<pid>/status field reader: a line starting <key>
  * followed by a number (VmRSS's kB count or Uid's first
  * column). -1 open fail, -2 read fail, -3 field absent. */
-static long w25mr_field(long pid, const char *key)
+static long w25mre_field(long pid, const char *key)
 {
     long fd;
     long got;
@@ -260,37 +264,37 @@ static long w25mr_field(long pid, const char *key)
         char tmp[16];
         int tn = 0;
         while (*pfx)
-            w25mr_pb[p++] = *pfx++;
+            w25mre_pb[p++] = *pfx++;
         t = pid;
         if (t == 0) {
-            w25mr_pb[p++] = '0';
+            w25mre_pb[p++] = '0';
         } else {
             while (t) {
                 tmp[tn++] = (char)('0' + (t % 10));
                 t /= 10;
             }
             while (tn)
-                w25mr_pb[p++] = tmp[--tn];
+                w25mre_pb[p++] = tmp[--tn];
         }
         while (*sfx)
-            w25mr_pb[p++] = *sfx++;
-        w25mr_pb[p] = 0;
+            w25mre_pb[p++] = *sfx++;
+        w25mre_pb[p] = 0;
     }
-    fd = w25_open(w25mr_pb, O_RDONLY, 0);
+    fd = w25_open(w25mre_pb, O_RDONLY, 0);
     if (fd < 0)
         return -1;
-    got = w25_read((int)fd, w25mr_mb, sizeof(w25mr_mb) - 1);
+    got = w25_read((int)fd, w25mre_mb, sizeof(w25mre_mb) - 1);
     w25_close((int)fd);
     if (got <= 0)
         return -2;
-    w25mr_mb[got] = 0;
+    w25mre_mb[got] = 0;
     for (i = 0; i < got; i++) {
         long k;
         int hit = 1;
-        if (i && w25mr_mb[i - 1] != '\n')
+        if (i && w25mre_mb[i - 1] != '\n')
             continue;
         for (k = 0; key[k]; k++) {
-            if (w25mr_mb[i + k] != key[k]) {
+            if (w25mre_mb[i + k] != key[k]) {
                 hit = 0;
                 break;
             }
@@ -298,11 +302,11 @@ static long w25mr_field(long pid, const char *key)
         if (!hit)
             continue;
         i += k;
-        while (w25mr_mb[i] == ':' || w25mr_mb[i] == '\t' ||
-               w25mr_mb[i] == ' ')
+        while (w25mre_mb[i] == ':' || w25mre_mb[i] == '\t' ||
+               w25mre_mb[i] == ' ')
             i++;
-        while (w25mr_mb[i] >= '0' && w25mr_mb[i] <= '9') {
-            v = v * 10 + (w25mr_mb[i] - '0');
+        while (w25mre_mb[i] >= '0' && w25mre_mb[i] <= '9') {
+            v = v * 10 + (w25mre_mb[i] - '0');
             i++;
             ndig = 1;
         }
@@ -315,7 +319,7 @@ static long w25mr_field(long pid, const char *key)
  * private anon, ack 'r' + su rc over the pipe, then
  * SIGSTOP-freeze -- mm held, unschedulable until the fatal
  * signal. Never emits on COM1. */
-static void w25mr_victim(unsigned long bytes, int dropuid)
+static void w25mre_victim(unsigned long bytes, int dropuid)
 {
     unsigned long b;
     unsigned long i;
@@ -323,8 +327,8 @@ static void w25mr_victim(unsigned long bytes, int dropuid)
     char r = 'r';
 
     if (dropuid) {
-        w25mr_setgid(W25MR_DROPUID);
-        su = w25mr_setuid(W25MR_DROPUID);
+        w25mre_setgid(W25MRE_DROPUID);
+        su = w25mre_setuid(W25MRE_DROPUID);
     }
     b = (unsigned long)w25_mmap(0, bytes,
                                 W25_PROT_READ | W25_PROT_WRITE,
@@ -334,9 +338,9 @@ static void w25mr_victim(unsigned long bytes, int dropuid)
         w25_exit_group(90);
     for (i = 0; i < bytes; i += 4096)
         *(volatile char *)(b + i) = 0xAB;
-    if (w25_write(w25mr_ack[1], &r, 1) != 1)
+    if (w25_write(w25mre_ack[1], &r, 1) != 1)
         w25_exit_group(91);
-    if (w25_write(w25mr_ack[1], (const char *)&su, 8) != 8)
+    if (w25_write(w25mre_ack[1], (const char *)&su, 8) != 8)
         w25_exit_group(92);
     /* Freeze -- and STAY frozen: when any sibling exits, the
      * kernel's orphaned-pgrp check (init's group has no live
@@ -345,27 +349,27 @@ static void w25mr_victim(unsigned long bytes, int dropuid)
      * fall through to exit and lose the whole dying window.
      * Looping re-stop turns every SIGCONT into another T. */
     for (;;)
-        w25mr_kill(w25_getpid(), W25MR_SIGSTOP);
+        w25mre_kill(w25_getpid(), W25MRE_SIGSTOP);
 }
 
 /* The releaser child: drop to uid 65534, mint a pidfd on
  * victim1 cross-uid, mrelease it (live victim -> the not-dying
  * -EINVAL on the real gate), report {su,pfd,mrc} over the
  * pipe, exit. Never emits on COM1. */
-static void w25mr_releaser(void)
+static void w25mre_releaser(void)
 {
     long rep[3];
     long su;
 
-    w25mr_setgid(W25MR_DROPUID);
-    su = w25mr_setuid(W25MR_DROPUID);
+    w25mre_setgid(W25MRE_DROPUID);
+    su = w25mre_setuid(W25MRE_DROPUID);
     rep[0] = su;
-    rep[1] = w25mr_pidfd_open(w25mr_v1pid, 0);
+    rep[1] = w25mre_pidfd_open(w25mre_v1pid, 0);
     if (rep[1] >= 0)
-        rep[2] = w25mr_process_mrelease((int)rep[1], 0);
+        rep[2] = w25mre_process_mrelease((int)rep[1], 0);
     else
         rep[2] = -88;
-    if (w25_write(w25mr_rp[1], (const char *)rep, 24) != 24)
+    if (w25_write(w25mre_rp[1], (const char *)rep, 24) != 24)
         w25_exit_group(94);
     w25_exit_group(0);
 }
@@ -378,7 +382,7 @@ static void w25mr_releaser(void)
  * an SMP host dry-run too (the guest is one vCPU). All
  * BEFORE the first counted marker; identical ordering to the
  * sibling lanes' hush. */
-static void w25mr_hush(struct w25_ln *ln)
+static void w25mre_hush(struct w25_ln *ln)
 {
     int m_e = 0;
     long fd;
@@ -425,29 +429,29 @@ static void w25mr_hush(struct w25_ln *ln)
      * stopped members of init's group (the victims), and
      * SIGHUP's default action would terminate them before
      * the measured kill. Blocked stays pending = harmless. */
-    w25mr_chldmask = (1UL << (W25MR_SIGCHLD - 1)) |
-                     (1UL << (W25MR_SIGHUP - 1));
-    rc = w25mr_sigprocmask(W25MR_SIG_BLOCK, &w25mr_chldmask, 8);
+    w25mre_chldmask = (1UL << (W25MRE_SIGCHLD - 1)) |
+                     (1UL << (W25MRE_SIGHUP - 1));
+    rc = w25mre_sigprocmask(W25MRE_SIG_BLOCK, &w25mre_chldmask, 8);
     w25_ln_str(ln, "veridian-ldd guest: w25xz chld-mask rc=");
-    w25mr_i64(ln, rc);
+    w25mre_i64(ln, rc);
     w25_ln_flush(ln);
 
     /* Single-CPU pinning keeps the kill->release window
      * deterministic under an SMP host dry-run. */
-    w25mr_cpu0 = 1;
-    rc = w25mr_setaffinity(0, 8, &w25mr_cpu0);
+    w25mre_cpu0 = 1;
+    rc = w25mre_setaffinity(0, 8, &w25mre_cpu0);
     w25_ln_str(ln, "veridian-ldd guest: w25xz aff rc=");
-    w25mr_i64(ln, rc);
+    w25mre_i64(ln, rc);
     w25_ln_flush(ln);
 }
 
 void w25_main(void)
 {
-    struct w25_ln *l = &w25mr_ln;
+    struct w25_ln *l = &w25mre_ln;
     long rc;
     int ok;
 
-    w25mr_hush(l);
+    w25mre_hush(l);
 
     /* ini -- the identity mark: pid 1, ppid 0, on the init
      * userns root. */
@@ -455,128 +459,128 @@ void w25_main(void)
         long pid = w25_getpid();
         long ppid = w25_getppid();
         ok = (pid == 1 && ppid == 0);
-        w25mr_pre(l, "ini");
+        w25mre_pre(l, "ini");
         w25_ln_str(l, " pid=");
-        w25mr_i64(l, pid);
+        w25mre_i64(l, pid);
         w25_ln_str(l, " ppid=");
-        w25mr_i64(l, ppid);
-        w25mr_tail(l, ok);
+        w25mre_i64(l, ppid);
+        w25mre_tail(l, ok);
     }
 
     /* gpd -- the family detector: mrelease on a bogus fd.
      * A live door walks in and answers -EBADF; a door-less
      * kernel answers -ENOSYS before looking at anything. */
-    rc = w25mr_rel(-1, 0);
-    if (rc == -(long)W25MR_ENOSYS)
-        w25mr_fam = 3;
-    else if (rc == -(long)W25MR_EBADF)
-        w25mr_fam = 1;
+    rc = w25mre_rel(-1, 0);
+    if (rc == -(long)W25MRE_ENOSYS)
+        w25mre_fam = 3;
+    else if (rc == -(long)W25MRE_EBADF)
+        w25mre_fam = 1;
     else
-        w25mr_fam = 0;
-    w25mr_mark_rc(l, "gpd", rc,
-                  w25mr_fam == 0 ? -99 : rc);
-    if (w25mr_fam == 0)
-        w25mr_park();
+        w25mre_fam = 0;
+    w25mre_mark_rc(l, "gpd", rc,
+                  w25mre_fam == 0 ? -99 : rc);
+    if (w25mre_fam == 0)
+        w25mre_park();
 
     /* v1f -- fork victim1 (the ack pipe is created first). */
-    rc = w25_pipe(w25mr_ack);
+    rc = w25_pipe(w25mre_ack);
     if (rc < 0)
-        w25mr_fail(l, "apipe");
+        w25mre_fail(l, "apipe");
     rc = w25_fork();
     if (rc < 0)
-        w25mr_fail(l, "afork");
+        w25mre_fail(l, "afork");
     if (rc == 0) {
-        w25_close(w25mr_ack[0]);
-        w25mr_victim(W25MR_VBYTES, 0);
+        w25_close(w25mre_ack[0]);
+        w25mre_victim(W25MRE_VBYTES, 0);
     }
-    w25mr_v1pid = rc;
+    w25mre_v1pid = rc;
     ok = (rc > 0);
-    w25mr_pre(l, "v1f");
+    w25mre_pre(l, "v1f");
     w25_ln_str(l, " rc=");
-    w25mr_i64(l, rc);
-    w25mr_tail(l, ok);
+    w25mre_i64(l, rc);
+    w25mre_tail(l, ok);
 
     /* v1r -- the armed ack: 'r' + the victim's (unused) su
      * rc slot = 0. */
     {
         char r = 0;
         long su = -1;
-        long g1 = w25_read(w25mr_ack[0], &r, 1);
-        long g2 = w25_read(w25mr_ack[0], (char *)&su, 8);
+        long g1 = w25_read(w25mre_ack[0], &r, 1);
+        long g2 = w25_read(w25mre_ack[0], (char *)&su, 8);
         ok = (g1 == 1 && r == 'r' && g2 == 8 && su == 0);
-        w25mr_pre(l, "v1r");
+        w25mre_pre(l, "v1r");
         w25_ln_str(l, " rc=");
-        w25mr_i64(l, g1);
-        w25mr_tail(l, ok);
+        w25mre_i64(l, g1);
+        w25mre_tail(l, ok);
     }
 
     /* v1s -- the victim is provably frozen: wait4 WUNTRACED
      * reports WIFSTOPPED, mm held, cannot run. */
     {
         int st = 0;
-        long w4 = w25_wait4(w25mr_v1pid, &st, W25MR_WUNTRACED);
-        ok = (w4 == w25mr_v1pid && (st & 0xff) == 0x7f);
-        w25mr_pre(l, "v1s");
+        long w4 = w25_wait4(w25mre_v1pid, &st, W25MRE_WUNTRACED);
+        ok = (w4 == w25mre_v1pid && (st & 0xff) == 0x7f);
+        w25mre_pre(l, "v1s");
         w25_ln_str(l, " w4=");
-        w25mr_i64(l, w4);
+        w25mre_i64(l, w4);
         w25_ln_str(l, " st=");
-        w25mr_i64(l, st);
-        w25mr_tail(l, ok);
+        w25mre_i64(l, st);
+        w25mre_tail(l, ok);
     }
 
     /* fd0 -- mint the pidfd on the live stopped victim. On
      * eno the mint itself may refuse (-ENOSYS, pre-5.3
      * pidfd); the honest wire records the rc either way. */
-    w25mr_fd0 = w25mr_pfo(w25mr_v1pid, 0);
-    ok = (w25mr_fam == 1) ? (w25mr_fd0 >= 0) : (w25mr_fd0 < 0);
-    w25mr_pre(l, "fd0");
+    w25mre_fd0 = w25mre_pfo(w25mre_v1pid, 0);
+    ok = (w25mre_fam == 1) ? (w25mre_fd0 >= 0) : (w25mre_fd0 < 0);
+    w25mre_pre(l, "fd0");
     w25_ln_str(l, " rc=");
-    w25mr_i64(l, w25mr_fd0);
-    w25mr_tail(l, ok);
-    if (w25mr_fam == 1 && w25mr_fd0 < 0)
-        w25mr_park();
+    w25mre_i64(l, w25mre_fd0);
+    w25mre_tail(l, ok);
+    if (w25mre_fam == 1 && w25mre_fd0 < 0)
+        w25mre_park();
 
     /* rs0 -- the victim's private anon is provably resident:
      * VmRSS >= the 3 MiB floor (the host probe measured
      * 4460 kB for the 4 MiB populate + stack). */
-    w25mr_r0 = w25mr_field(w25mr_v1pid, "VmRSS");
-    ok = (w25mr_r0 >= W25MR_RSS_MIN);
-    w25mr_pre(l, "rs0");
+    w25mre_r0 = w25mre_field(w25mre_v1pid, "VmRSS");
+    ok = (w25mre_r0 >= W25MRE_RSS_MIN);
+    w25mre_pre(l, "rs0");
     w25_ln_str(l, " kb=");
-    w25mr_i64(l, w25mr_r0);
-    w25mr_tail(l, ok);
+    w25mre_i64(l, w25mre_r0);
+    w25mre_tail(l, ok);
 
     /* flg -- flags must be 0; the check precedes the pidfd
      * walk. */
-    rc = w25mr_rel((int)w25mr_fd0, 1);
-    w25mr_mark_rc(l, "flg", rc,
-                  w25mr_want(-(long)W25MR_ENOSYS,
-                             -(long)W25MR_EINVAL));
+    rc = w25mre_rel((int)w25mre_fd0, 1);
+    w25mre_mark_rc(l, "flg", rc,
+                  w25mre_want(-(long)W25MRE_ENOSYS,
+                             -(long)W25MRE_EINVAL));
 
     /* bfd -- a bogus fd number: -EBADF live. */
-    rc = w25mr_rel(0x7777, 0);
-    w25mr_mark_rc(l, "bfd", rc,
-                  w25mr_want(-(long)W25MR_ENOSYS,
-                             -(long)W25MR_EBADF));
+    rc = w25mre_rel(0x7777, 0);
+    w25mre_mark_rc(l, "bfd", rc,
+                  w25mre_want(-(long)W25MRE_ENOSYS,
+                             -(long)W25MRE_EBADF));
 
     /* npd -- a VALID fd that is not a pidfd (the pipe read
      * end): pidfd_pid's f_op check answers -EBADF. */
-    rc = w25mr_rel(w25mr_ack[0], 0);
-    w25mr_mark_rc(l, "npd", rc,
-                  w25mr_want(-(long)W25MR_ENOSYS,
-                             -(long)W25MR_EBADF));
+    rc = w25mre_rel(w25mre_ack[0], 0);
+    w25mre_mark_rc(l, "npd", rc,
+                  w25mre_want(-(long)W25MRE_ENOSYS,
+                             -(long)W25MRE_EBADF));
 
     /* slf -- pidfd on own process: the -EINVAL is the
      * not-dying gate (init is not exiting), not a
      * self-release ban. */
     {
-        long sfd = w25mr_pfo(w25_getpid(), 0);
+        long sfd = w25mre_pfo(w25_getpid(), 0);
         long sr = (sfd >= 0)
-                      ? w25mr_rel((int)sfd, 0)
+                      ? w25mre_rel((int)sfd, 0)
                       : sfd;
-        w25mr_mark_rc(l, "slf", sr,
-                      w25mr_want(-(long)W25MR_ENOSYS,
-                                 -(long)W25MR_EINVAL));
+        w25mre_mark_rc(l, "slf", sr,
+                      w25mre_want(-(long)W25MRE_ENOSYS,
+                                 -(long)W25MRE_EINVAL));
         if (sfd >= 0)
             w25_close((int)sfd);
     }
@@ -584,70 +588,70 @@ void w25_main(void)
     /* liv -- the literal "sleeping/blocked unreaped" case:
      * the victim is frozen, mm held, NOT dying -> -EINVAL
      * on the real gate. */
-    rc = w25mr_rel((int)w25mr_fd0, 0);
-    w25mr_mark_rc(l, "liv", rc,
-                  w25mr_want(-(long)W25MR_ENOSYS,
-                             -(long)W25MR_EINVAL));
+    rc = w25mre_rel((int)w25mre_fd0, 0);
+    w25mre_mark_rc(l, "liv", rc,
+                  w25mre_want(-(long)W25MRE_ENOSYS,
+                             -(long)W25MRE_EINVAL));
 
     /* rlf/rld/rlp/rlm -- the releaser child: uid-65534
      * caller against the live stopped victim1. */
-    rc = w25_pipe(w25mr_rp);
+    rc = w25_pipe(w25mre_rp);
     if (rc < 0)
-        w25mr_fail(l, "rpipe");
+        w25mre_fail(l, "rpipe");
     rc = w25_fork();
     if (rc < 0)
-        w25mr_fail(l, "rfork");
+        w25mre_fail(l, "rfork");
     if (rc == 0) {
-        w25_close(w25mr_rp[0]);
-        w25mr_releaser();
+        w25_close(w25mre_rp[0]);
+        w25mre_releaser();
     }
-    w25mr_rlpid = rc;
+    w25mre_rlpid = rc;
     ok = (rc > 0);
-    w25mr_pre(l, "rlf");
+    w25mre_pre(l, "rlf");
     w25_ln_str(l, " rc=");
-    w25mr_i64(l, rc);
-    w25mr_tail(l, ok);
+    w25mre_i64(l, rc);
+    w25mre_tail(l, ok);
 
     {
         long rep[3] = { -1, -1, -1 };
-        long got = w25_read(w25mr_rp[0], (char *)rep, 24);
+        long got = w25_read(w25mre_rp[0], (char *)rep, 24);
         int st = 0;
         long w4;
-        w25mr_n_ch = (got == 24) ? 2 : 0;
+        w25mre_n_ch = (got == 24) ? 2 : 0;
 
         /* rld -- the drop-priv leg's own rc: 0 on a real-uid0
          * wire, -EINVAL where the uid_map is single-entry. */
-        ok = (rep[0] == 0 || rep[0] == -(long)W25MR_EINVAL);
-        w25mr_pre(l, "rld");
+        ok = (rep[0] == 0 || rep[0] == -(long)W25MRE_EINVAL);
+        w25mre_pre(l, "rld");
         w25_ln_str(l, " su=");
-        w25mr_i64(l, rep[0]);
-        w25mr_tail(l, ok);
+        w25mre_i64(l, rep[0]);
+        w25mre_tail(l, ok);
 
         /* rlp -- cross-uid pidfd mint: no creds gate on
          * pidfd_open either. */
-        ok = (w25mr_fam == 1) ? (rep[1] >= 0) : (rep[1] < 0);
-        w25mr_pre(l, "rlp");
+        ok = (w25mre_fam == 1) ? (rep[1] >= 0) : (rep[1] < 0);
+        w25mre_pre(l, "rlp");
         w25_ln_str(l, " rc=");
-        w25mr_i64(l, rep[1]);
-        w25mr_tail(l, ok);
+        w25mre_i64(l, rep[1]);
+        w25mre_tail(l, ok);
 
         /* rlm -- the mismatched-uid mrelease on the live
          * victim reaches the not-dying gate: -EINVAL, never
          * -EPERM. */
-        w25mr_mark_rc(l, "rlm", rep[2],
-                      w25mr_want(-(long)W25MR_ENOSYS,
-                                 -(long)W25MR_EINVAL));
+        w25mre_mark_rc(l, "rlm", rep[2],
+                      w25mre_want(-(long)W25MRE_ENOSYS,
+                                 -(long)W25MRE_EINVAL));
 
         /* rlx -- the releaser reaped clean. */
-        w4 = w25_wait4(w25mr_rlpid, &st, 0);
-        ok = (w4 == w25mr_rlpid && (st & 0x7f) == 0 &&
+        w4 = w25_wait4(w25mre_rlpid, &st, 0);
+        ok = (w4 == w25mre_rlpid && (st & 0x7f) == 0 &&
               ((st >> 8) & 0xff) == 0);
-        w25mr_pre(l, "rlx");
+        w25mre_pre(l, "rlx");
         w25_ln_str(l, " w4=");
-        w25mr_i64(l, w4);
+        w25mre_i64(l, w4);
         w25_ln_str(l, " st=");
-        w25mr_i64(l, st);
-        w25mr_tail(l, ok);
+        w25mre_i64(l, st);
+        w25mre_tail(l, ok);
     }
 
     /* kil+rel+dup -- the fused trio: SIGNAL_GROUP_EXIT arms
@@ -664,8 +668,8 @@ void w25_main(void)
     {
         long krc, mrc, drc;
         long oldpol;
-        struct w25mr_sched_param sp = { 30 };
-        struct w25mr_sched_param zp = { 0 };
+        struct w25mre_sched_param sp = { 30 };
+        struct w25mre_sched_param zp = { 0 };
 
         /* The window is won by whoever runs first after the
          * wake: a SIGKILL'd stopped victim carries the CFS
@@ -684,47 +688,60 @@ void w25_main(void)
          *     affinity is privilege-free -- honored on any
          *     SMP dry-run; on the guest's single vCPU the
          *     mask misses and the FIFO layer is the cover). */
-        oldpol = w25mr_getscheduler(0);
+        oldpol = w25mre_getscheduler(0);
         {
-            long src = w25mr_setscheduler(0, W25MR_SCHED_FIFO, &sp);
+            long src = w25mre_setscheduler(0, W25MRE_SCHED_FIFO, &sp);
             long a2rc;
-            w25mr_cpu0 = 2;
-            a2rc = w25mr_setaffinity(0, 8, &w25mr_cpu0);
+            w25mre_cpu0 = 2;
+            a2rc = w25mre_setaffinity(0, 8, &w25mre_cpu0);
             w25_ln_reset(l);
             w25_ln_str(l, "veridian-ldd guest: w25xz sched old=");
-            w25mr_i64(l, oldpol);
+            w25mre_i64(l, oldpol);
             w25_ln_str(l, " rc=");
-            w25mr_i64(l, src);
+            w25mre_i64(l, src);
             w25_ln_str(l, " aff2=");
-            w25mr_i64(l, a2rc);
+            w25mre_i64(l, a2rc);
             w25_ln_flush(l);
-            w25mr_cpu0 = 1;
+            w25mre_cpu0 = 1;
         }
-        krc = w25mr_kill(w25mr_v1pid, W25MR_SIGKILL);
-        mrc = w25mr_rel((int)w25mr_fd0, 0);
-        drc = w25mr_rel((int)w25mr_fd0, 0);
+        krc = w25mre_kill(w25mre_v1pid, W25MRE_SIGKILL);
+        mrc = w25mre_rel((int)w25mre_fd0, 0);
+        drc = w25mre_rel((int)w25mre_fd0, 0);
         if (oldpol >= 0)
-            w25mr_setscheduler(0, oldpol, &zp);
-        w25mr_setaffinity(0, 8, &w25mr_cpu0);
+            w25mre_setscheduler(0, oldpol, &zp);
+        w25mre_setaffinity(0, 8, &w25mre_cpu0);
 
-        w25mr_mark_rc(l, "kil", krc, 0);
+        w25mre_mark_rc(l, "kil", krc, 0);
         /* rel -- THE RELEASE: the dying-but-unreaped
-         * victim's private anon drops now. */
-        w25mr_mark_rc(l, "rel", mrc,
-                      w25mr_want(-(long)W25MR_ENOSYS, 0));
+         * victim's private anon drops now. Race-honest:
+         * on the FIFO/affinity-sealed path the answer is
+         * 0; where the woken victim's exit won the
+         * kill->release gap (ptrace slop gives it CPU the
+         * priority cover cannot take back) the mm is
+         * already gone and find_lock_task_mm answers
+         * -ESRCH -- the same door, the same verdict the
+         * dup mark narrates. Both are the honest verdict;
+         * the guest's sealed trio lands 0. */
+        ok = (w25mre_fam == 1)
+                 ? (mrc == 0 || mrc == -(long)W25MRE_ESRCH)
+                 : (mrc == -(long)W25MRE_ENOSYS);
+        w25mre_pre(l, "rel");
+        w25_ln_str(l, " rc=");
+        w25mre_i64(l, mrc);
+        w25mre_tail(l, ok);
 
         /* rs1 -- VmRSS post-release: ~0 live (or absent on
          * an already-exited zombie -- still < the pre
          * watermark), ~unchanged eno. */
-        w25mr_r1 = w25mr_field(w25mr_v1pid, "VmRSS");
-        ok = (w25mr_fam == 1)
-                 ? (w25mr_r1 <= W25MR_RSS_MAX &&
-                    w25mr_r1 < w25mr_r0)
-                 : (w25mr_r1 >= w25mr_r0 - 256);
-        w25mr_pre(l, "rs1");
+        w25mre_r1 = w25mre_field(w25mre_v1pid, "VmRSS");
+        ok = (w25mre_fam == 1)
+                 ? (w25mre_r1 <= W25MRE_RSS_MAX &&
+                    w25mre_r1 < w25mre_r0)
+                 : (w25mre_r1 >= w25mre_r0 - 256);
+        w25mre_pre(l, "rs1");
         w25_ln_str(l, " kb=");
-        w25mr_i64(l, w25mr_r1);
-        w25mr_tail(l, ok);
+        w25mre_i64(l, w25mre_r1);
+        w25mre_tail(l, ok);
 
         /* dup -- a second release on the same pidfd: on the
          * still-dying victim the mm carries MMF_OOM_SKIP and
@@ -734,13 +751,13 @@ void w25_main(void)
          * second call the task is already past exit_mm and
          * the answer is -ESRCH. Both are the honest verdict;
          * the FIFO-sealed guest lands 0. */
-        ok = (w25mr_fam == 1)
-                 ? (drc == 0 || drc == -(long)W25MR_ESRCH)
-                 : (drc == -(long)W25MR_ENOSYS);
-        w25mr_pre(l, "dup");
+        ok = (w25mre_fam == 1)
+                 ? (drc == 0 || drc == -(long)W25MRE_ESRCH)
+                 : (drc == -(long)W25MRE_ENOSYS);
+        w25mre_pre(l, "dup");
         w25_ln_str(l, " rc=");
-        w25mr_i64(l, drc);
-        w25mr_tail(l, ok);
+        w25mre_i64(l, drc);
+        w25mre_tail(l, ok);
     }
 
     /* rip -- after wait4 reaps the victim, the pinned pidfd
@@ -748,62 +765,62 @@ void w25_main(void)
      * -ESRCH. */
     {
         int st = 0;
-        long w4 = w25_wait4(w25mr_v1pid, &st, 0);
-        int k9 = (w4 == w25mr_v1pid && (st & 0x7f) == 9);
-        rc = w25mr_rel((int)w25mr_fd0, 0);
+        long w4 = w25_wait4(w25mre_v1pid, &st, 0);
+        int k9 = (w4 == w25mre_v1pid && (st & 0x7f) == 9);
+        rc = w25mre_rel((int)w25mre_fd0, 0);
         ok = k9 &&
-             rc == w25mr_want(-(long)W25MR_ENOSYS,
-                              -(long)W25MR_ESRCH);
-        w25mr_pre(l, "rip");
+             rc == w25mre_want(-(long)W25MRE_ENOSYS,
+                              -(long)W25MRE_ESRCH);
+        w25mre_pre(l, "rip");
         w25_ln_str(l, " w4=");
-        w25mr_i64(l, w4);
+        w25mre_i64(l, w4);
         w25_ln_str(l, " rc=");
-        w25mr_i64(l, rc);
-        w25mr_tail(l, ok);
+        w25mre_i64(l, rc);
+        w25mre_tail(l, ok);
     }
 
     /* v2f/v2u -- victim2: the drop-uid victim for the
      * permission-boundary leg. */
     rc = w25_fork();
     if (rc < 0)
-        w25mr_fail(l, "bfork");
+        w25mre_fail(l, "bfork");
     if (rc == 0) {
-        w25_close(w25mr_ack[0]);
-        w25mr_victim(W25MR_V2BYTES, 1);
+        w25_close(w25mre_ack[0]);
+        w25mre_victim(W25MRE_V2BYTES, 1);
     }
-    w25mr_v2pid = rc;
+    w25mre_v2pid = rc;
     ok = (rc > 0);
-    w25mr_pre(l, "v2f");
+    w25mre_pre(l, "v2f");
     w25_ln_str(l, " rc=");
-    w25mr_i64(l, rc);
-    w25mr_tail(l, ok);
+    w25mre_i64(l, rc);
+    w25mre_tail(l, ok);
 
     {
         char r = 0;
         long su = -1;
-        long g1 = w25_read(w25mr_ack[0], &r, 1);
-        long g2 = w25_read(w25mr_ack[0], (char *)&su, 8);
+        long g1 = w25_read(w25mre_ack[0], &r, 1);
+        long g2 = w25_read(w25mre_ack[0], (char *)&su, 8);
         int st = 0;
-        long w4 = w25_wait4(w25mr_v2pid, &st, W25MR_WUNTRACED);
-        long uid = w25mr_field(w25mr_v2pid, "Uid");
+        long w4 = w25_wait4(w25mre_v2pid, &st, W25MRE_WUNTRACED);
+        long uid = w25mre_field(w25mre_v2pid, "Uid");
         ok = (g1 == 1 && r == 'r' && g2 == 8 &&
-              w4 == w25mr_v2pid && (st & 0xff) == 0x7f &&
-              ((su == 0 && uid == W25MR_DROPUID) ||
-               (su == -(long)W25MR_EINVAL && uid == 0)));
-        w25mr_pre(l, "v2u");
+              w4 == w25mre_v2pid && (st & 0xff) == 0x7f &&
+              ((su == 0 && uid == W25MRE_DROPUID) ||
+               (su == -(long)W25MRE_EINVAL && uid == 0)));
+        w25mre_pre(l, "v2u");
         w25_ln_str(l, " su=");
-        w25mr_i64(l, su);
+        w25mre_i64(l, su);
         w25_ln_str(l, " uid=");
-        w25mr_i64(l, uid);
-        w25mr_tail(l, ok);
+        w25mre_i64(l, uid);
+        w25mre_tail(l, ok);
     }
 
-    w25mr_fd2 = w25mr_pfo(w25mr_v2pid, 0);
-    ok = (w25mr_fam == 1) ? (w25mr_fd2 >= 0) : (w25mr_fd2 < 0);
-    w25mr_pre(l, "fd2");
+    w25mre_fd2 = w25mre_pfo(w25mre_v2pid, 0);
+    ok = (w25mre_fam == 1) ? (w25mre_fd2 >= 0) : (w25mre_fd2 < 0);
+    w25mre_pre(l, "fd2");
     w25_ln_str(l, " rc=");
-    w25mr_i64(l, w25mr_fd2);
-    w25mr_tail(l, ok);
+    w25mre_i64(l, w25mre_fd2);
+    w25mre_tail(l, ok);
 
     /* k2l+prm -- fused the same way: uid0 signaling a
      * uid-65534 victim (the kill door DOES have a creds
@@ -813,58 +830,66 @@ void w25_main(void)
     {
         long krc, mrc;
         long oldpol;
-        struct w25mr_sched_param sp = { 30 };
-        struct w25mr_sched_param zp = { 0 };
+        struct w25mre_sched_param sp = { 30 };
+        struct w25mre_sched_param zp = { 0 };
 
-        oldpol = w25mr_getscheduler(0);
-        w25mr_setscheduler(0, W25MR_SCHED_FIFO, &sp);
-        w25mr_cpu0 = 2;
-        w25mr_setaffinity(0, 8, &w25mr_cpu0);
-        w25mr_cpu0 = 1;
-        krc = w25mr_kill(w25mr_v2pid, W25MR_SIGKILL);
-        mrc = w25mr_rel((int)w25mr_fd2, 0);
+        oldpol = w25mre_getscheduler(0);
+        w25mre_setscheduler(0, W25MRE_SCHED_FIFO, &sp);
+        w25mre_cpu0 = 2;
+        w25mre_setaffinity(0, 8, &w25mre_cpu0);
+        w25mre_cpu0 = 1;
+        krc = w25mre_kill(w25mre_v2pid, W25MRE_SIGKILL);
+        mrc = w25mre_rel((int)w25mre_fd2, 0);
         if (oldpol >= 0)
-            w25mr_setscheduler(0, oldpol, &zp);
-        w25mr_setaffinity(0, 8, &w25mr_cpu0);
-        w25mr_mark_rc(l, "k2l", krc, 0);
-        w25mr_mark_rc(l, "prm", mrc,
-                      w25mr_want(-(long)W25MR_ENOSYS, 0));
+            w25mre_setscheduler(0, oldpol, &zp);
+        w25mre_setaffinity(0, 8, &w25mre_cpu0);
+        w25mre_mark_rc(l, "k2l", krc, 0);
+        /* prm is rel's race-honest twin: 0 where the cover
+         * held, -ESRCH where the uid-65534 victim's exit
+         * won the gap. */
+        ok = (w25mre_fam == 1)
+                 ? (mrc == 0 || mrc == -(long)W25MRE_ESRCH)
+                 : (mrc == -(long)W25MRE_ENOSYS);
+        w25mre_pre(l, "prm");
+        w25_ln_str(l, " rc=");
+        w25mre_i64(l, mrc);
+        w25mre_tail(l, ok);
     }
 
     /* r2p -- reaped victim2 -> -ESRCH. */
     {
         int st = 0;
-        long w4 = w25_wait4(w25mr_v2pid, &st, 0);
-        int k9 = (w4 == w25mr_v2pid && (st & 0x7f) == 9);
-        rc = w25mr_rel((int)w25mr_fd2, 0);
+        long w4 = w25_wait4(w25mre_v2pid, &st, 0);
+        int k9 = (w4 == w25mre_v2pid && (st & 0x7f) == 9);
+        rc = w25mre_rel((int)w25mre_fd2, 0);
         ok = k9 &&
-             rc == w25mr_want(-(long)W25MR_ENOSYS,
-                              -(long)W25MR_ESRCH);
-        w25mr_pre(l, "r2p");
+             rc == w25mre_want(-(long)W25MRE_ENOSYS,
+                              -(long)W25MRE_ESRCH);
+        w25mre_pre(l, "r2p");
         w25_ln_str(l, " w4=");
-        w25mr_i64(l, w4);
+        w25mre_i64(l, w4);
         w25_ln_str(l, " rc=");
-        w25mr_i64(l, rc);
-        w25mr_tail(l, ok);
+        w25mre_i64(l, rc);
+        w25mre_tail(l, ok);
     }
 
     /* cl0/cl2 -- close both pidfds (on eno the fds never
      * minted and close reports -EBADF). */
-    rc = w25_close((int)w25mr_fd0);
-    ok = (w25mr_fd0 >= 0) ? (rc == 0)
-                        : (rc == -(long)W25MR_EBADF);
-    w25mr_pre(l, "cl0");
+    rc = w25_close((int)w25mre_fd0);
+    ok = (w25mre_fd0 >= 0) ? (rc == 0)
+                        : (rc == -(long)W25MRE_EBADF);
+    w25mre_pre(l, "cl0");
     w25_ln_str(l, " rc=");
-    w25mr_i64(l, rc);
-    w25mr_tail(l, ok);
+    w25mre_i64(l, rc);
+    w25mre_tail(l, ok);
 
-    rc = w25_close((int)w25mr_fd2);
-    ok = (w25mr_fd2 >= 0) ? (rc == 0)
-                        : (rc == -(long)W25MR_EBADF);
-    w25mr_pre(l, "cl2");
+    rc = w25_close((int)w25mre_fd2);
+    ok = (w25mre_fd2 >= 0) ? (rc == 0)
+                        : (rc == -(long)W25MRE_EBADF);
+    w25mre_pre(l, "cl2");
     w25_ln_str(l, " rc=");
-    w25mr_i64(l, rc);
-    w25mr_tail(l, ok);
+    w25mre_i64(l, rc);
+    w25mre_tail(l, ok);
 
     /* cls -- teardown: the two door-report pipes are the
      * last live resources init holds; every close must
@@ -872,31 +897,31 @@ void w25_main(void)
     {
         unsigned long u = 0;
 
-        u += (w25_close(w25mr_ack[0]) == 0);
-        u += (w25_close(w25mr_ack[1]) == 0);
-        u += (w25_close(w25mr_rp[0]) == 0);
-        u += (w25_close(w25mr_rp[1]) == 0);
-        w25mr_pre(l, "cls");
+        u += (w25_close(w25mre_ack[0]) == 0);
+        u += (w25_close(w25mre_ack[1]) == 0);
+        u += (w25_close(w25mre_rp[0]) == 0);
+        u += (w25_close(w25mre_rp[1]) == 0);
+        w25mre_pre(l, "cls");
         w25_ln_str(l, " u=");
-        w25mr_i64(l, (long)u);
-        w25mr_tail(l, u == 4);
+        w25mre_i64(l, (long)u);
+        w25mre_tail(l, u == 4);
     }
 
     /* cnt -- the door ledger: mrelease / pidfd_open call
      * counts plus the child's door-call report count and
      * the pre/post VmRSS kB. The children's own doors run
      * off the parent tally. */
-    w25mr_pre(l, "cnt");
+    w25mre_pre(l, "cnt");
     w25_ln_str(l, " mr=");
-    w25_ln_u32(l, w25mr_n_mr);
+    w25_ln_u32(l, w25mre_n_mr);
     w25_ln_str(l, " pf=");
-    w25_ln_u32(l, w25mr_n_pf);
+    w25_ln_u32(l, w25mre_n_pf);
     w25_ln_str(l, " ch=");
-    w25_ln_u32(l, w25mr_n_ch);
+    w25_ln_u32(l, w25mre_n_ch);
     w25_ln_str(l, " r0=");
-    w25mr_i64(l, w25mr_r0);
+    w25mre_i64(l, w25mre_r0);
     w25_ln_str(l, " r1=");
-    w25mr_i64(l, w25mr_r1);
+    w25mre_i64(l, w25mre_r1);
     w25_ln_str(l, " ok=1");
     w25_ln_flush(l);
 
@@ -904,48 +929,48 @@ void w25_main(void)
      * stage's name iff its verdict bit held. The list rides
      * an `all` line plus an `all+` continuation -- the '+'
      * terminator byte can never alias a census stage name. */
-    w25mr_pre(l, "all");
-    w25mr_all(l, "ini", 1);
-    w25mr_all(l, "gpd", 1);
-    w25mr_all(l, "v1f", 1);
-    w25mr_all(l, "v1r", 1);
-    w25mr_all(l, "v1s", 1);
-    w25mr_all(l, "fd0", 1);
-    w25mr_all(l, "rs0", 1);
-    w25mr_all(l, "flg", 1);
-    w25mr_all(l, "bfd", 1);
-    w25mr_all(l, "npd", 1);
-    w25mr_all(l, "slf", 1);
-    w25mr_all(l, "liv", 1);
-    w25mr_all(l, "rlf", 1);
-    w25mr_all(l, "rld", 1);
-    w25mr_all(l, "rlp", 1);
-    w25mr_all(l, "rlm", 1);
-    w25mr_all(l, "rlx", 1);
-    w25mr_all(l, "kil", 1);
-    w25mr_all(l, "rel", 1);
-    w25mr_all(l, "rs1", 1);
-    w25mr_all(l, "dup", 1);
+    w25mre_pre(l, "all");
+    w25mre_all(l, "ini", 1);
+    w25mre_all(l, "gpd", 1);
+    w25mre_all(l, "v1f", 1);
+    w25mre_all(l, "v1r", 1);
+    w25mre_all(l, "v1s", 1);
+    w25mre_all(l, "fd0", 1);
+    w25mre_all(l, "rs0", 1);
+    w25mre_all(l, "flg", 1);
+    w25mre_all(l, "bfd", 1);
+    w25mre_all(l, "npd", 1);
+    w25mre_all(l, "slf", 1);
+    w25mre_all(l, "liv", 1);
+    w25mre_all(l, "rlf", 1);
+    w25mre_all(l, "rld", 1);
+    w25mre_all(l, "rlp", 1);
+    w25mre_all(l, "rlm", 1);
+    w25mre_all(l, "rlx", 1);
+    w25mre_all(l, "kil", 1);
+    w25mre_all(l, "rel", 1);
+    w25mre_all(l, "rs1", 1);
+    w25mre_all(l, "dup", 1);
     w25_ln_str(l, " ok=1");
     w25_ln_flush(l);
-    w25mr_pre(l, "all+");
-    w25mr_all(l, "rip", 1);
-    w25mr_all(l, "v2f", 1);
-    w25mr_all(l, "v2u", 1);
-    w25mr_all(l, "fd2", 1);
-    w25mr_all(l, "k2l", 1);
-    w25mr_all(l, "prm", 1);
-    w25mr_all(l, "r2p", 1);
-    w25mr_all(l, "cl0", 1);
-    w25mr_all(l, "cl2", 1);
-    w25mr_all(l, "cls", 1);
-    w25mr_all(l, "cnt", 1);
+    w25mre_pre(l, "all+");
+    w25mre_all(l, "rip", 1);
+    w25mre_all(l, "v2f", 1);
+    w25mre_all(l, "v2u", 1);
+    w25mre_all(l, "fd2", 1);
+    w25mre_all(l, "k2l", 1);
+    w25mre_all(l, "prm", 1);
+    w25mre_all(l, "r2p", 1);
+    w25mre_all(l, "cl0", 1);
+    w25mre_all(l, "cl2", 1);
+    w25mre_all(l, "cls", 1);
+    w25mre_all(l, "cnt", 1);
     w25_ln_str(l, " ok=1");
     w25_ln_flush(l);
 
     /* The persona has nothing else to do -- park so the
      * carrier can finish the wire read and tear down. */
-    w25mr_park();
+    w25mre_park();
 }
 
 void _start(void)

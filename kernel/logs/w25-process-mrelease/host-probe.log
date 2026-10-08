@@ -168,3 +168,35 @@ release), dup=-3 on this host (the woken victim out-ran
 the second call -- a racing verdict the guest's
 FIFO-sealed single-vCPU trio resolves to 0 =
 MMF_OOM_SKIP), rip/r2p=-3 (post-reap -ESRCH).
+
+=====================================================================
+ADDENDUM (post-unblock, two items):
+
+1) WIRE PREFIX RENAME w25mr -> w25mre. The dispatch tag
+   `w25mr` collides with the MERGED w25-mremap lane's live
+   census (identical prefix): the first carrier run's own
+   log records mremap's `[vmm_smoke] w25mr done:` census
+   cross-counting this lane's marks (its ini=/cnt=/all=/mr=
+   fields matched this lane's ini/cnt/all marks and the
+   mr=11 ledger -- the byte-exact evidence is preserved in
+   that run's log before the payload was rebuilt). The wire
+   and census ride `w25mre`/`W25MRE_*` now; file names keep
+   the dispatch's w25-process-mrelease-* shape (precedent:
+   w25-kcmp's w25kc -> w25kp).
+
+2) PTRACE-SLOWED GAP MEASURED (dry-run.strace). Running the
+   persona under `sudo -n strace -f` from the outer pid ns
+   (real-root strace parents the whole `unshare --fork --pid
+   --mount-proc -Urn ./init` envelope -- attaches cleanly
+   since the tracer holds real-uid CAP_SYS_PTRACE in the
+   ancestor userns) slows init's return path enough that the
+   woken victim's exit wins the kill->release gap on the v1
+   trio: strace records process_mrelease(6,0) = -ESRCH for
+   rel/dup while the sealed v2 trio still lands
+   process_mrelease(9,0) = 0 (prm). The persona emits the
+   honest race verdicts (rel/dup/prm are {0,-ESRCH} live
+   family marks) and completes all 34 marks; the door ledger
+   counts 11 parent + 1 child mrelease and 3 parent + 1
+   child pidfd_open calls door-for-door == cnt's
+   mr=11 pf=3 ch=2.
+=====================================================================

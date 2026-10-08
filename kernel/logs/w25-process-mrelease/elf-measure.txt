@@ -57,3 +57,44 @@ structurally impossible; a demand-side heal must come from
 outside this lane's scope, e.g. the corr-w25-pkeys
 precedent's table-shrink class or an integrator
 stack-provision re-aim).
+
+=====================================================================
+ADDENDUM (unblock): rebased onto c224467a2 (the integrator's
+second GpaMap diet 240->224, -512B .data) and re-shaped to the
+landed w25-kcmp tight form: the 131B stage blob pinned to .data
+(#[unsafe(link_section)]) and the counters shrunk to
+[AtomicU16;36], so new unique .rodata = 24B only
+("w25mre " 7B + " pf=" 5B + "w25mre done:" 12B; " mr="/" ch="/
+the "cnt " key and "[vmm_smoke] " ride the shared pool).
+
+BASE c224467a2 re-measured byte-exact on this box:
+  vmm_smoke sha256:
+    65bf9c7852aa846c2e7e970c7eac6c217bdd8ec1c41f979185cb84e13b894bd5
+  LOADs: (0x400000,0xa1000,161) (0x4a1000,0x10fe0,17)
+    (0x4b2000,0xadf0,11) = 189 PT_LOAD + 18 stack + 1 DDENV
+    = demand 208. (Integrator's published sha reproduced
+    verbatim.)
+
+HEAD graft (post-rebase + post-rename w25mre census):
+  vmm_smoke sha256:
+    b4ddfe19d9e75cd0b2230b7598fa388f27bf503921e9c958a7a5e234b7333a9d
+  LOADs: (0x400000,0xa1000,161) (0x4a1000,0x11000,17)
+    (0x4b2000,0xaec0,11) = 189 PT_LOAD + 18 stack + 1 DDENV
+    = demand 208.
+
+DELTA: 0 PT_LOAD pages (189 -> 189), demand 208 -> 208.
+VERDICT: FENCE HOLDS -- the graft fits the armed 3888..4096
+band fence-exact; the loader.rs mega-line clause records it
+(+0 lines, folded inside the same limit comment line).
+
+NOTE: an earlier measure of this graft (sha256 cc35c4f7..)
+was taken between the w25mr -> w25mre rename's two halves
+(find needle renamed, rest-slice still p + 6). The
+re-measure above is the post-rename tree verbatim -- same
+189 PT_LOAD, same demand 208, LOAD2 filesz +32B inside its
+page ("w25mre " 7B + " pf=" 5B + "w25mre done:" 12B = 24B
+of new unique .rodata, inside the ~32B slack). The first
+w25mre carrier consumed the intermediate build (its arm's
+add $0x6 verified by disassembly -- all-zero census); the
+committed carrier log is the corrected re-run.
+=====================================================================

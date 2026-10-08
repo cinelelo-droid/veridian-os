@@ -1,0 +1,216 @@
+w25-process-mrelease lane -- carrier invocation + evidence record
+
+DISCLOSURES:
+  (1) The dispatch's wire tag `w25mr` collides with the
+      MERGED w25-mremap lane's live census (identical
+      prefix): the FIRST carrier run's own log records
+      mremap's `[vmm_smoke] w25mr done:` census
+      cross-counting this lane's marks (its ini=/cnt=/all=
+      matched this lane's ini/cnt/all marks and its mr=11
+      field matched this lane's `cnt mr=11` ledger). The
+      wire, door constants, and census statics ride
+      `w25mre`/`W25MRE_*` instead; file names keep the
+      dispatch's `w25-process-mrelease-*` shape (precedent:
+      w25-kcmp's w25kc -> w25kp). The first carrier's log
+      is preserved at run time only (not committed -- the
+      committed carrier log is the w25mre re-run).
+  (2) `rel`/`prm` are RACE-HONEST verdicts {0, -ESRCH}: the
+      release door's gate is task_will_free_mem (victim must
+      be DYING) and the kill->release gap is a real
+      preemption race on one CPU -- ftrace on
+      6.8.0-1061-aws showed the SIGKILL'd victim's ~166us
+      sched_process_exit fitting inside a ~171us
+      kill->mrelease gap. The trio runs under a narrated
+      two-layer scheduling cover (the uncounted
+      `w25xz sched` mark: sched_setscheduler(0, SCHED_FIFO,
+      30) -- honored where init holds real CAP_SYS_NICE,
+      the guest's init-userns root; -EPERM under a -Urn
+      no-map envelope -- plus sched_setaffinity(0, cpu1)
+      which is privilege-free and honored on any SMP host).
+      The dry-run strace's ptrace stops measured exactly
+      that loss on the v1 trio (rel=-ESRCH, dup=-ESRCH)
+      while the sealed v2 trio landed prm=0.
+  (3) STALE-BINARY ARTIFACT on the first w25mre carrier:
+      its `w25mre done:` census printed all zeros because
+      the vmm_smoke ELF it ran was built 20 seconds BEFORE
+      the arm's `p + 6` -> `p + 7` rest-slice fix landed in
+      linux_leg.rs (verified by disassembly: the run binary's
+      w25mre_arm used add $0x6 -- `rest` began on the
+      space, zero stage names matched). The corrected binary
+      (add $0x7 verified) re-ran the carrier as attempt 2 --
+      the dispatch's one wedge retry -- and the committed
+      log is that re-run. The superseded log's sha256 is
+      recorded under CARRIER OUTCOME.
+  This file is the lane's own sidecar: it records the exact
+  runner invocation, the persona/carrier identities, the
+  gate tails, and the paired-suite comm classification.
+  The carrier log itself lives beside it under
+  kernel/logs/w25-process-mrelease/ (unignored per lane).
+
+TIMESTAMP: 2026-10-08 (UTC)
+RUNNER: devin session w25-process-mrelease lane
+  (spawned by parent devin-d5e58cd3fe8b41a79e2534f1d62100d3;
+  session
+  https://app.devin.ai/sessions/5bad5e56ec6e46bd86988d607142c085)
+BASE: origin/wave1/integration @ c224467a2 (the integrator's
+  second GpaMap diet tip; the lane was dispatched on
+  758225bc2, STOP-and-reported a +2 FENCE breach on it, and
+  was unblocked by the diet landing -- rebased and
+  re-measured per the integrator's unblock note)
+BRANCH: feat/w25-process-mrelease
+LANE: w25-process-mrelease -- the FIRST dedicated
+  process_mrelease(2) surface as the measured object in
+  the guest: nr 448 process_mrelease(pidfd, flags) + nr 434
+  pidfd_open (live since Linux 5.15) -- never called
+  anywhere in the corpus (integrator-verified + lane
+  re-verified zero hits in tools/linux-guest/src +
+  vmm_smoke/src + kernel/tests/r01a-host/src). EVERY
+  verdict host-probed on 6.8.0-1061-aws under both unshare
+  envelopes plus a real-uid `sudo -n` leg BEFORE the guest
+  run -- kernel/logs/w25-process-mrelease/host-probe.log:
+  the task_will_free_mem dying gate (live stopped victim
+  -> -EINVAL), flags!=0 -> -EINVAL, bogus/non-pidfd fd ->
+  -EBADF, self -> -EINVAL, reaped -> -ESRCH (two sources:
+  pidfd_get_task + find_lock_task_mm), NO creds/ptrace
+  check in the 5.15+ body (uid-mismatch release = 0), the
+  kill_orphaned_pgrp SIGHUP+SIGCONT broadcast, and the
+  single-CPU preemption measure the sched cover closes.
+
+GOAL EVIDENCE (verbatim, carrier log
+kernel/logs/w25-process-mrelease/carrier-release.host-smp1-m768.log):
+
+  [guest] veridian-ldd guest: w25mre ini pid=1 ppid=0 ok=1
+  [guest] veridian-ldd guest: w25mre gpd rc=-9 ok=1
+  ... (the full 34-mark wire; see the log)
+  [guest] veridian-ldd guest: w25mre rel rc=0 ok=1
+  [guest] veridian-ldd guest: w25mre prm rc=0 ok=1
+  [guest] veridian-ldd guest: w25mre cnt mr=11 pf=3 ch=2
+          r0=4096 r1=-3 ok=1
+  [guest] veridian-ldd guest: w25mre all ini gpd v1f v1r
+          v1s fd0 rs0 flg bfd npd slf liv rlf rld rlp rlm
+          rlx kil rel rs1 dup ok=1
+  [guest] veridian-ldd guest: w25mre all+ rip v2f v2u fd2
+          k2l prm r2p cl0 cl2 cls cnt ok=1
+  [vmm_smoke] w25mre done: ini=1 gpd=1 ... cnt=1 all=1
+          mr=11 pf=3 ch=2
+
+  (the guest wire emits under the `w25mre` tag; the census
+  echo `w25mre done:` lands strictly after `w25kp done:`;
+  teardown follows the persona's own `w25mre` marks --
+  terminal marker `[vmm_smoke] exiting; teardown via
+  SYS_PROCESS_EXIT` observed, carrier exit clean.)
+
+FENCE STORY (unblocked on the dieted tip): the radix-12
+  band is armed 3888..4096 -- exactly the store wall. The
+  pre-diet graft on 758225bc2 measured 191 PT_LOAD
+  (161+18+12) = demand 210 (+2 breach, STOP-and-reported;
+  recorded in kernel/logs/w25-process-mrelease/
+  elf-measure.txt). The integrator's second diet
+  (c224467a2, GpaMap 240->224 recs) freed ~528B of LOAD3
+  slack; this lane's census took the tight form the landed
+  w25-kcmp census uses -- the 131B stage blob pinned to
+  .data (`#[unsafe(link_section)]`), counters as
+  `[AtomicU16; 36]`, new unique .rodata 24B ("w25mre " 7B +
+  " pf=" 5B + "w25mre done:" 12B) inside LOAD2's ~32B
+  slack. Union ELF FEATURED re-measure
+  (`RUSTFLAGS="-C link-arg=-Tagent.ld -C link-arg=
+  --entry=_start -C link-arg=-z -C link-arg=
+  max-page-size=4096 -C relocation-model=static -C
+  code-model=small -C link-arg=-static -C link-arg=
+  --no-dynamic-linker" cargo +nightly-2026-09-02
+  build -p vmm_smoke --target x86_64-unknown-none
+  --release --features w22-virtio-console`, readelf
+  per-segment ceil page-span + 18 stack + DDENV):
+  189 PT_LOAD (161+17+11) = demand 208, sha256
+  b4ddfe19d9e75cd0b2230b7598fa388f27bf503921e9c958a7a5e234b7333a9d
+  -- DELTA 0 vs the dieted-tip baseline (189/208, sha256
+  65bf9c7852aa846c2e7e970c7eac6c217bdd8ec1c41f979185cb84e13b894bd5
+  reproduced byte-exact on this box). Armed literal stays
+  4096; band HELD 3888..4096 fence-exact; the loader.rs
+  mega-line graft records it (+0 lines).
+
+CARRIER INVOCATION (verbatim):
+  sudo -n chmod 666 /dev/kvm;
+  tools/linux-guest/pack-w25-process-mrelease-initramfs.sh
+    target/linux-guest/initramfs.cpio;
+  cp kernel/payloads/linux/bzImage target/linux-guest/bzImage;
+  VMM_SMOKE_FEATURES=w22-virtio-console
+  tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
+  --cpu host --smp 1 --memory 768 --release
+  --timeout 2400 --run-root /tmp/w25mr-run2
+  --log kernel/logs/w25-process-mrelease/carrier-release.host-smp1-m768.log
+
+PERSONA/BINARY IDENTITIES:
+  init sha256
+    0f8d9e56326d2ae1dea87ac5dba5e5e387b47b935cb6fc0e99bdbdefbcca2fd7
+    (the packed /init; gcc -static -nostdlib -ffreestanding
+    -fno-stack-protector -fno-pie -no-pie -Os -Wall -Wextra
+    -- ambient unused-static-fn warnings only, same as every
+    sibling lane)
+  initramfs.cpio sha256
+    2cfdec0fa1b6a32e7b5f404f0cd6b0394ddc6b24e251c5b7758b37357db96b33
+    (pack re-run reproduces byte-exact: the script emits a
+    deterministic newc archive -- fixed inos, mtime 0,
+    sorted member order)
+
+GATES (verbatim tails):
+  scoped pins: `cd /tmp && RUST_MIN_STACK=16777216
+    R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<isolated>
+    cargo test --manifest-path
+    kernel/tests/r01a-host/Cargo.toml --lib
+    r_w25_process_mrelease` -> test result: ok. 8 passed;
+    0 failed.
+  abi-freeze: `bash tools/check-abi-freeze.sh` -> PASS
+    (bound proof @ 3bb2feb4a4e3) (amendment-backed drift):
+    8 drifted row(s) covered by 1 new marker(s) ...
+    PASS: all 74 manifest-touching transition(s) since
+    latest gated manifest commit 3bb2feb4a4e3 are
+    amendment-covered / PASS: frozen surface identical to
+    committed manifest (regen provenance verified).
+    (one ambient FAIL line on a foreign commit's amendment
+    provenance -- pre-existing, not this lane's surface)
+  vmm_smoke check: `cargo +nightly-2026-09-02 check -p
+    vmm_smoke --target x86_64-unknown-none --features
+    w22-virtio-console` -> clean (3 ambient warnings; the
+    carrier build compiled the same config before the run).
+  gcc persona: `gcc -static -nostdlib -ffreestanding
+    -fno-stack-protector -fno-pie -no-pie -Os -Wall -Wextra`
+    -> rc=0, ambient unused-static-fn warnings only; init
+    sha256
+    0f8d9e56326d2ae1dea87ac5dba5e5e387b47b935cb6fc0e99bdbdefbcca2fd7
+    matches the packed init byte-exact.
+  pack determinism: pack script re-produces cpio sha256
+    2cfdec0fa1b6a32e7b5f404f0cd6b0394ddc6b24e251c5b7758b37357db96b33
+    byte-exact vs the staged target/linux-guest/
+    initramfs.cpio.
+  host dry-run: `sudo -n unshare --fork --pid --mount-proc
+    -Urn ./init` under the persona's own pidns on
+    6.8.0-1061-aws -> 34/34 marks ok=1, ledger
+    mr=11 pf=3 ch=2 r0=4124 r1=-3
+    (kernel/logs/w25-process-mrelease/dry-run.out).
+  strace door ledger: `sudo -n strace -f unshare --fork
+    --pid --mount-proc -Urn ./init` -> 12 mrelease + 4
+    pidfd_open syscalls door-for-door == cnt's mr=11 pf=3
+    ch=2 (11 parent mrelease + 1 child mrelease inside the
+    drop-priv leg + 3 parent pidfd_open + 1 child
+    pidfd_open); the strace's own `rel=-ESRCH dup=-ESRCH`
+    honestly records the ptrace-slowed gap -- dry-run.strace.
+  rustfmt: `rustfmt --edition 2021 --check
+    kernel/tests/r01a-host/src/r_w25_process_mrelease.rs`
+    -> clean.
+  US-ASCII: all authored files byte-clean (init.c, uart.h,
+    pack.sh, doc, pins, sidecar, TRACK-U row).
+  paired host suite + EXPECTED-RED classification: recorded
+    below under PAIRED SUITE (post-carrier tails appended at
+    commit time; this lane adds 8 green own-pins and touches
+    no foreign expected-red surface -- the census needles
+    are disjoint from mremap's post-rename).
+
+CARRIER OUTCOME: attempt 2/2 -- terminal_marker=observed
+  (attempt 1 consumed a stale-offset arm binary, superseded
+  log sha256 recorded in the lane doc's DISCLOSURE; attempt
+  2's corrected arm counted the honest census);
+  (`[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT`),
+  terminal-marker misses=0, carrier log lines + sha256
+  recorded in the TRACK-U row's evidence cell and the pin's
+  census recount.

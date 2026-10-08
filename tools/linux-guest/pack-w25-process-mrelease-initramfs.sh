@@ -86,10 +86,10 @@ out += b"\0" * ((512 - len(out) % 512) % 512)
 
 with open(out_path, "wb") as f:
     f.write(out)
-print("[w25mr-process-mrelease] packed /init %d bytes, wrote %s (%d bytes)"
+print("[w25mre-process-mrelease] packed /init %d bytes, wrote %s (%d bytes)"
       % (len(init_data), out_path, len(out)))
 PYEOF
 
-echo "[w25mr-process-mrelease] listing (init + dev nodes + proc/sys must be present):"
+echo "[w25mre-process-mrelease] listing (init + dev nodes + proc/sys must be present):"
 cpio -it < "$output" | grep -E "^(init|dev(/(console|null|ttyS0|zero))?|proc|sys)$" || true
 sha256sum "$work/init" "$output"

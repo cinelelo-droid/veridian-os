@@ -75,103 +75,103 @@
 
 #include "w25-pt-uart.h"
 
-#define W25MR_SYS_rt_sigprocmask    14
-#define W25MR_SYS_kill              62
-#define W25MR_SYS_getuid            102
-#define W25MR_SYS_getgid            104
-#define W25MR_SYS_setuid            105
-#define W25MR_SYS_setgid            107
-#define W25MR_SYS_pidfd_open        434
-#define W25MR_SYS_process_mrelease  448
-#define W25MR_SYS_sched_setaffinity 203
-#define W25MR_SYS_sched_getscheduler 145
-#define W25MR_SYS_sched_setscheduler 144
+#define W25MRE_SYS_rt_sigprocmask    14
+#define W25MRE_SYS_kill              62
+#define W25MRE_SYS_getuid            102
+#define W25MRE_SYS_getgid            104
+#define W25MRE_SYS_setuid            105
+#define W25MRE_SYS_setgid            107
+#define W25MRE_SYS_pidfd_open        434
+#define W25MRE_SYS_process_mrelease  448
+#define W25MRE_SYS_sched_setaffinity 203
+#define W25MRE_SYS_sched_getscheduler 145
+#define W25MRE_SYS_sched_setscheduler 144
 
-#define W25MR_SCHED_FIFO 1
+#define W25MRE_SCHED_FIFO 1
 
-struct w25mr_sched_param {
+struct w25mre_sched_param {
     int priority;
 };
 
-#define W25MR_SIGHUP 1
-#define W25MR_SIGKILL 9
-#define W25MR_SIGSTOP 19
-#define W25MR_SIGCHLD 17
-#define W25MR_SIG_BLOCK 0
+#define W25MRE_SIGHUP 1
+#define W25MRE_SIGKILL 9
+#define W25MRE_SIGSTOP 19
+#define W25MRE_SIGCHLD 17
+#define W25MRE_SIG_BLOCK 0
 
-#define W25MR_WUNTRACED 0x2
+#define W25MRE_WUNTRACED 0x2
 
-#define W25MR_EPERM   1
-#define W25MR_ESRCH   3
-#define W25MR_EINTR   4
-#define W25MR_EBADF   9
-#define W25MR_EAGAIN  11
-#define W25MR_EINVAL  22
-#define W25MR_ENOSYS  38
+#define W25MRE_EPERM   1
+#define W25MRE_ESRCH   3
+#define W25MRE_EINTR   4
+#define W25MRE_EBADF   9
+#define W25MRE_EAGAIN  11
+#define W25MRE_EINVAL  22
+#define W25MRE_ENOSYS  38
 
-static long w25mr_sigprocmask(long how, const void *set,
+static long w25mre_sigprocmask(long how, const void *set,
                             unsigned long sigsetsize)
 {
-    return w25_sc4(W25MR_SYS_rt_sigprocmask, (unsigned long)how,
+    return w25_sc4(W25MRE_SYS_rt_sigprocmask, (unsigned long)how,
                    (unsigned long)set, 0, sigsetsize);
 }
 
-static long w25mr_setaffinity(long pid, unsigned long len,
+static long w25mre_setaffinity(long pid, unsigned long len,
                             const void *mask)
 {
-    return w25_sc3(W25MR_SYS_sched_setaffinity, (unsigned long)pid,
+    return w25_sc3(W25MRE_SYS_sched_setaffinity, (unsigned long)pid,
                    len, (unsigned long)mask);
 }
 
-static long w25mr_getscheduler(long pid)
+static long w25mre_getscheduler(long pid)
 {
-    return w25_sc1(W25MR_SYS_sched_getscheduler, (unsigned long)pid);
+    return w25_sc1(W25MRE_SYS_sched_getscheduler, (unsigned long)pid);
 }
 
-static long w25mr_setscheduler(long pid, long policy,
-                               const struct w25mr_sched_param *p)
+static long w25mre_setscheduler(long pid, long policy,
+                               const struct w25mre_sched_param *p)
 {
-    return w25_sc3(W25MR_SYS_sched_setscheduler,
+    return w25_sc3(W25MRE_SYS_sched_setscheduler,
                    (unsigned long)pid, (unsigned long)policy,
                    (unsigned long)p);
 }
 
-static long w25mr_kill(long pid, long sig)
+static long w25mre_kill(long pid, long sig)
 {
-    return w25_sc2(W25MR_SYS_kill, (unsigned long)pid,
+    return w25_sc2(W25MRE_SYS_kill, (unsigned long)pid,
                    (unsigned long)sig);
 }
 
-static long w25mr_getuid(void)
+static long w25mre_getuid(void)
 {
-    return w25_sc0(W25MR_SYS_getuid);
+    return w25_sc0(W25MRE_SYS_getuid);
 }
 
-static long w25mr_getgid(void)
+static long w25mre_getgid(void)
 {
-    return w25_sc0(W25MR_SYS_getgid);
+    return w25_sc0(W25MRE_SYS_getgid);
 }
 
-static long w25mr_setuid(long uid)
+static long w25mre_setuid(long uid)
 {
-    return w25_sc1(W25MR_SYS_setuid, (unsigned long)uid);
+    return w25_sc1(W25MRE_SYS_setuid, (unsigned long)uid);
 }
 
-static long w25mr_setgid(long gid)
+static long w25mre_setgid(long gid)
 {
-    return w25_sc1(W25MR_SYS_setgid, (unsigned long)gid);
+    return w25_sc1(W25MRE_SYS_setgid, (unsigned long)gid);
 }
 
-static long w25mr_pidfd_open(long pid, long flags)
+static long w25mre_pidfd_open(long pid, long flags)
 {
-    return w25_sc2(W25MR_SYS_pidfd_open, (unsigned long)pid,
+    return w25_sc2(W25MRE_SYS_pidfd_open, (unsigned long)pid,
                    (unsigned long)flags);
 }
 
-static long w25mr_process_mrelease(int pidfd,
+static long w25mre_process_mrelease(int pidfd,
                                    unsigned long flags)
 {
-    return w25_sc2(W25MR_SYS_process_mrelease,
+    return w25_sc2(W25MRE_SYS_process_mrelease,
                    (unsigned long)pidfd, flags);
 }
 
