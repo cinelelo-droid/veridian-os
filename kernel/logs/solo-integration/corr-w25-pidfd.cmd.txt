@@ -1,0 +1,97 @@
+================================================================
+corr-w25-pidfd -- CORRECTIVE sidecar
+================================================================
+LANE:      corr-w25-pidfd (corr/w25-pidfd)
+           -- the corrective lane closing the findings of
+           the doc-only hostile review rev-w25-pidfd
+           (docs/tracku/reviews/w25-pidfd.md, verdict
+           REVISE -- 0C/1M/0m/2n; review merged at
+           db1d7d6e5 onto wave1/integration). No rev pin
+           module exists; the healed states are pinned by
+           kernel/tests/r01a-host/src/r_corr_w25_pidfd.rs.
+TIMESTAMP: 2026-10-08 UTC
+RUNNER:    /home/ubuntu/repos/veridian-os
+           (clone; branch corr/w25-pidfd; branched off
+           origin/wave1/integration tip a4483279b -- the
+           corr-w25-mempolicy-home merge)
+BASE:      wave1/integration @a4483279b
+BRANCH:    corr/w25-pidfd
+PR:        base wave1/integration, non-draft
+
+VERDICT:   all three findings closed -- M-1 healed on the
+           loader union clause (SUPERSEDED append: falsified
+           154/122+21+11/171 literals kept verbatim for the
+           frozen r_audit_merge39 span pin; true measure
+           148 PT_LOAD 122+15+11 demand 165 sha d11fec22,
+           required limit 4053, era band 3888..4059 +6
+           phantom headroom, direction SAFE), nn-1 verified
+           healed at base (:44349 on the impl row, carrier
+           + sidecar agree), nn-2 closed by the prescribed
+           corr holds clause on all three 5_402 arm cells.
+           The disclosed re-aim rides with M-1:
+           r_w25_pidfd::tests::stage_span_reaimed needle
+           4055 -> 4096 flips RED->GREEN at head.
+
+FINDINGS CLOSED: 3 / 3
+  M-1 (integrator-owned) -- the union heal's w25-timerfd
+    +w25-pidfd re-measure clause is falsified: "154
+    PT_LOAD pages (122+21+11) + 16 stack + DDENV =
+    demand 171" reads LOAD2's 21 from the vaddr-to-end
+    span, not the recorded ceil(filesz/4096)
+    convention's 15; "+7 pages" growth is really +1
+    (LOAD1 121 -> 122). CLOSED: SUPERSEDED append inside
+    the same clause mega-line records the true measure
+    -- FEATURED union ELF sha256
+    d11fec225f5496b80a872e32e73b7f8a65d2b73ea6631361eddaa07e39030c4e:
+    148 PT_LOAD (122+15+11), demand 165, required limit
+    4053, +6 phantom headroom, SAFE. Removing the graft
+    yields the removed line byte-identical (scope-pinned).
+  nn-1 (tracker record) -- TRACK-U `| w25-pidfd |`
+    recorded `ver1idian` at `:44346`; the committed
+    carrier wire holds it at `:44349`. CLOSED
+    integrator-side at 51524dbfd (verified: row carries
+    :44349, carrier :44349 = ver1idian, sidecar agrees,
+    signalfd keeps :44346); pinned healed-state.
+  nn-2 (integrator-owned) -- the loader-arm 5_260
+    provenance chain skipped the wave. CLOSED: `Re-aim
+    (w25-pidfd union): arm cell holds 5_260 at +0 loader
+    lines (union heal added no lines; live recount
+    confirms)` appended on all three 5_402 cells after
+    the integrator union-heals clause.
+
+SCOPE: record surfaces only -- init/src/loader.rs clause
+  comment graft (text only; armed literals byte-frozen),
+  kernel/tests/r01a-host/src/lib.rs (arm clause + sorted
+  MODS + pair-adjacent ROWS + END decl),
+  kernel/tests/r01a-host/src/r_w25_pidfd.rs (needle re-aim
+  + heal comment), TRACK-U-NATIVE-USERLAND.md (+1 END
+  row), docs/tracku/reviews/w25-pidfd.md (append-only
+  addendum), docs/tracku/CORR_W25_PIDFD.md, this sidecar,
+  kernel/logs/corr-w25-pidfd/, .gitignore negations. ZERO
+  kernel/src/shared/libveridian/pm/tools/vmm_smoke/
+  bootloader/crates bytes.
+
+GATES (at head, per dispatch -- ONE filter per run):
+  $ cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=<wt> \
+      CARGO_TARGET_DIR=<isolated> \
+      cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml \
+      --lib pidfd
+    (filtered leg tails below)
+  $ bash tools/check-abi-freeze.sh
+    (tail below)
+
+PAIRED ATTRIBUTION: the only base-leg pidfd red is
+  r_w25_pidfd::tests::stage_span_reaimed (the disclosed
+  superseded needle); it flips green at head. The corr
+  module's own tests are head-only greens. Foreign
+  ambient scope/census reds are integrator-owned --
+  same class as every corrective lane; the paired
+  base-vs-head comm diff assigns each.
+
+EXPECTED-RED: none added. The corr pin's own
+  scope/bookkeeping pins carry the standing
+  PENDING_UNTIL_CONTENT_COMMIT hatch and are green at
+  the recorded head. Foreign ambient scope guards may
+  trip on the sanctioned healed files -- the
+  integrator-owned class.
