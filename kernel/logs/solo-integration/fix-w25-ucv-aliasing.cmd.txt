@@ -40,6 +40,34 @@ pre-fix shapes -- all tagged `Re-aim (fix-w25-ucv-aliasing)`):
   r_arch_audit1: `pub usercopy_*: u64` decls -> `UsercopyRecoveryCell`
   r_mm_audit1: flat pair `letpd=Self::table_at(` -> `table_at_mut(`
 
+IN-LANE INCIDENT (self-inflicted, healed same lane): the first
+  F-PU-3 SAFETY comment in interrupts.rs wrote a literal
+  `mov gs:[..]` -- r39_5 f22_12 needles lowercase `gs:` anywhere
+  in that file (gs-free invariant). Reworded to `GS-relative mov
+  stores`; both f22_12 pins verified green post-fix (head-suite
+  ran pre-fix, shows them red in paired-comm.txt).
+
+AMBIENT / FROZEN-COLLATERAL REDS -- NEW AT HEAD (172, zero
+lane-attributable; mechanisms verified by reading the pins):
+  Class A frozen-census (~120): recount_*/kernel_src_recount*/
+  central_table_at_merged_truth/published_counts/... -- live
+  kernel/src file+LoC counts frozen at each pin's merge tip; any
+  legit kernel/src drift trips them. Re-derived by the next heal
+  lane, per convention.
+  Class B branch-window scope (~45): scope_zero_frozen_bytes /
+  corr_scope_*/zero_unowned_production_bytes -- assert
+  `merge-base(HEAD, wave1/integration)..HEAD` touches zero
+  production files; EVERY kernel-changing lane trips them by
+  construction (green only on no-op branches).
+  Class C END-displacement bookkeeping (~5): r_ipc_fase1..6 +
+  r_rev_w16 bookkeeping asserts own their lane's END row/mod --
+  displaced by this lane's TRACK-U row + END decl; no
+  successor_admits hatch on their side.
+  Class D frozen byte-window slice (2): r_boot_audit1/r_boot_corr
+  f_boot_1_3 slice `flat_vmm[sdm..sdm+9000]` at a fixed byte end --
+  panics on ANY length drift inside the window (byte-boundary
+  fragility), not an assert.
+
 AMBIENT / FROZEN-COLLATERAL REDS (red at BASE 1f5e79d42; NOT
 healed here -- their windows lost the walk to the earlier F-VMM-2
 *_install refactor):
