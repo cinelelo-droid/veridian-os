@@ -281,7 +281,10 @@ mod tests {
             .expect("usercopy_redirect_target moved");
         let body = &intr[f..f + 1600.min(intr.len() - f)];
         assert!(body.contains("for cl in locals.iter()"));
-        assert!(body.contains("cl.usercopy_recover_rip != 0"));
+        // Re-aim (fix-w25-ucv-aliasing): F-PU-3 made the recovery
+        // triple atomic-typed -- the sentinel read is now an Acquire
+        // atomic load, not a plain field read.
+        assert!(body.contains("cl.usercopy_recover_rip.load(Ordering::Acquire)"));
         assert!(body.contains("cl.usercopy_start_rip"));
         assert!(body.contains("cl.usercopy_end_rip"));
         // The arm/disarm shape in the copy paths is unchanged.

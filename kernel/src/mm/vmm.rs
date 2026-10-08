@@ -575,14 +575,46 @@ impl PageTableManager {
         crate::serial_println!("[VMM] PML4 at {}", self.pml4_phys);
     }
 
-    /// Get a mutable reference to a page table at a physical address
-    /// via the Direct Physical Map.
+    /// Get a shared reference to a page table at a physical address
+    /// via the Direct Physical Map — the READER variant.
+    ///
+    /// F-PU-4 (w25-ucv-aliasing): read-only walks (`translate`,
+    /// `inspect_page`, `audit_active_tables_vs_free_list`, and the
+    /// read-only upper levels of the map/unmap/reprotect walkers) use
+    /// this so concurrent `&self` walks share `&PageTable` refs — many
+    /// overlapping shared refs to the same table memory are legal where
+    /// the old `&'static mut` return aliased exclusively.
     #[inline]
     // SAFETY: contract -- `phys` names a PMM-owned page-table frame in the direct map.
-    unsafe fn table_at(phys: PhysAddr) -> &'static mut PageTable {
+    unsafe fn table_at(phys: PhysAddr) -> &'static PageTable {
         // phys is at most 52 bits, but we still compute the direct-map
         // address with `checked_add` so a malformed/unchecked PhysAddr does
         // not wrap into a random kernel pointer.
+        let virt = phys
+            .as_u64()
+            .checked_add(DIRECT_MAP_OFFSET)
+            .expect("[VMM] Direct map overflow for page table");
+        // SAFETY: `virt` = `phys`+`DIRECT_MAP_OFFSET` names a PMM-owned page-table frame; checked_add above.
+        unsafe { &*(virt as *const PageTable) }
+    }
+
+    /// Get a mutable reference to a page table at a physical address
+    /// via the Direct Physical Map — the WRITER variant.
+    ///
+    /// F-PU-4 (w25-ucv-aliasing): only the walk sites that store into
+    /// `.entries[...]` use this. SAFETY: every `table_at_mut` caller
+    /// runs under `PAGE_TABLE_EDIT_LOCK` (taken by `map_page`,
+    /// `map_huge_page`, `map_gigantic_page`, `unmap_page`,
+    /// `unmap_page_expect`, `reprotect_page_expect`, or the ecam.rs
+    /// caller of the `*_no_flush` twins), which serializes table edits —
+    /// the returned `&'static mut` is the only live `&mut` to the table
+    /// for the lock's hold interval.
+    #[inline]
+    // SAFETY: contract -- `phys` names a PMM-owned page-table frame in the direct map.
+    unsafe fn table_at_mut(phys: PhysAddr) -> &'static mut PageTable {
+        // Same checked direct-map computation as `table_at`; the `*mut`
+        // is derived from the address (never from a live shared ref),
+        // and exclusivity comes from PAGE_TABLE_EDIT_LOCK — see above.
         let virt = phys
             .as_u64()
             .checked_add(DIRECT_MAP_OFFSET)
@@ -780,7 +812,7 @@ impl PageTableManager {
 
         // SAFETY: callee contract -- table frames are PMM-owned and direct-mapped.
         unsafe {
-            let pml4 = Self::table_at(self.pml4_phys);
+            let pml4 = Self::table_at_mut(self.pml4_phys);
 
             // Walk/create PDPT
             if !PageTable::pte_present(pml4.entries[pml4_idx]) {
@@ -788,7 +820,7 @@ impl PageTableManager {
                 pml4.entries[pml4_idx] = frame.as_u64() | PageFlags::TABLE_FLAGS.0;
             }
             let pdpt_phys = PageTable::pte_addr(pml4.entries[pml4_idx]);
-            let pdpt = Self::table_at(pdpt_phys);
+            let pdpt = Self::table_at_mut(pdpt_phys);
 
             // Walk/create PD
             if !PageTable::pte_present(pdpt.entries[pdpt_idx]) {
@@ -802,7 +834,7 @@ impl PageTableManager {
                 return Err("present 1 GiB PDPT leaf (unsupported)");
             }
             let pd_phys = PageTable::pte_addr(pdpt.entries[pdpt_idx]);
-            let pd = Self::table_at(pd_phys);
+            let pd = Self::table_at_mut(pd_phys);
 
             // Walk/create PT — handle existing huge page by splitting
             if PageTable::pte_present(pd.entries[pd_idx]) && PageTable::pte_huge(pd.entries[pd_idx])
@@ -826,7 +858,7 @@ impl PageTableManager {
                 let huge_phys = PageTable::pte_addr(old_pde).as_u64();
                 let huge_flags = old_pde & !PTE_ADDR_MASK & !PageFlags::HUGE_PAGE.0;
                 let new_pt_frame = self.alloc_table_journaled(journal, pd_phys, pd_idx, old_pde)?;
-                let new_pt = Self::table_at(new_pt_frame);
+                let new_pt = Self::table_at_mut(new_pt_frame);
                 for i in 0..512u64 {
                     let offset = match i.checked_mul(PAGE_SIZE as u64) {
                         Some(v) => v,
@@ -843,7 +875,7 @@ impl PageTableManager {
                 let frame = self.alloc_table_journaled(journal, pd_phys, pd_idx, 0)?;
                 pd.entries[pd_idx] = frame.as_u64() | PageFlags::TABLE_FLAGS.0;
             }
-            let pt = Self::table_at(PageTable::pte_addr(pd.entries[pd_idx]));
+            let pt = Self::table_at_mut(PageTable::pte_addr(pd.entries[pd_idx]));
 
             // Set the final PTE — mask phys to the address field so no
             // out-of-range or stray bit can ever bleed into PTE flags
@@ -956,7 +988,7 @@ impl PageTableManager {
         let pd_idx = virt.pd_index();
         // SAFETY: callee contract -- table frames are PMM-owned and direct-mapped.
         unsafe {
-            let pml4 = Self::table_at(self.pml4_phys);
+            let pml4 = Self::table_at_mut(self.pml4_phys);
 
             // Walk/create PDPT
             if !PageTable::pte_present(pml4.entries[pml4_idx]) {
@@ -964,7 +996,7 @@ impl PageTableManager {
                 pml4.entries[pml4_idx] = frame.as_u64() | PageFlags::TABLE_FLAGS.0;
             }
             let pdpt_phys = PageTable::pte_addr(pml4.entries[pml4_idx]);
-            let pdpt = Self::table_at(pdpt_phys);
+            let pdpt = Self::table_at_mut(pdpt_phys);
 
             // Walk/create PD
             if !PageTable::pte_present(pdpt.entries[pdpt_idx]) {
@@ -978,7 +1010,7 @@ impl PageTableManager {
             if PageTable::pte_huge(pdpt.entries[pdpt_idx]) {
                 return Err("present 1 GiB PDPT leaf (unsupported)");
             }
-            let pd = Self::table_at(PageTable::pte_addr(pdpt.entries[pdpt_idx]));
+            let pd = Self::table_at_mut(PageTable::pte_addr(pdpt.entries[pdpt_idx]));
 
             // The leaf slot must be entirely free: a present PDE is
             // either a PT (a 4 KiB page already landed in this span) or
@@ -1005,14 +1037,14 @@ impl PageTableManager {
         let pdpt_idx = virt.pdpt_index();
         // SAFETY: callee contract -- table frames are PMM-owned and direct-mapped.
         unsafe {
-            let pml4 = Self::table_at(self.pml4_phys);
+            let pml4 = Self::table_at_mut(self.pml4_phys);
 
             // Walk/create PDPT
             if !PageTable::pte_present(pml4.entries[pml4_idx]) {
                 let frame = self.alloc_table_journaled(journal, self.pml4_phys, pml4_idx, 0)?;
                 pml4.entries[pml4_idx] = frame.as_u64() | PageFlags::TABLE_FLAGS.0;
             }
-            let pdpt = Self::table_at(PageTable::pte_addr(pml4.entries[pml4_idx]));
+            let pdpt = Self::table_at_mut(PageTable::pte_addr(pml4.entries[pml4_idx]));
 
             // The leaf slot must be entirely free: a present PDPTE is
             // either a PD (a 2 MiB leaf or 4 KiB page already landed in
@@ -1196,7 +1228,7 @@ impl PageTableManager {
                 return None;
             }
 
-            let pdpt = Self::table_at(PageTable::pte_addr(pml4.entries[pml4_idx]));
+            let pdpt = Self::table_at_mut(PageTable::pte_addr(pml4.entries[pml4_idx]));
             let pdpt_entry = pdpt.entries[pdpt_idx];
             if !PageTable::pte_present(pdpt_entry) {
                 return None;
@@ -1207,7 +1239,7 @@ impl PageTableManager {
                 return Some(PageTable::pte_addr(pdpt_entry));
             }
 
-            let pd = Self::table_at(PageTable::pte_addr(pdpt_entry));
+            let pd = Self::table_at_mut(PageTable::pte_addr(pdpt_entry));
             let pd_entry = pd.entries[pd_idx];
             if !PageTable::pte_present(pd_entry) {
                 return None;
@@ -1218,7 +1250,7 @@ impl PageTableManager {
                 return Some(PageTable::pte_addr(pd_entry));
             }
 
-            let pt = Self::table_at(PageTable::pte_addr(pd_entry));
+            let pt = Self::table_at_mut(PageTable::pte_addr(pd_entry));
             if !PageTable::pte_present(pt.entries[pt_idx]) {
                 return None;
             }
@@ -1279,7 +1311,7 @@ impl PageTableManager {
             if !PageTable::pte_present(pml4.entries[pml4_idx]) {
                 return Ok(ExpectUnmap::Absent);
             }
-            let pdpt = Self::table_at(PageTable::pte_addr(pml4.entries[pml4_idx]));
+            let pdpt = Self::table_at_mut(PageTable::pte_addr(pml4.entries[pml4_idx]));
             let pdpt_entry = pdpt.entries[pdpt_idx];
             if !PageTable::pte_present(pdpt_entry) {
                 return Ok(ExpectUnmap::Absent);
@@ -1294,7 +1326,7 @@ impl PageTableManager {
                 pdpt.entries[pdpt_idx] = 0;
                 ExpectUnmap::Unmapped(phys)
             } else {
-                let pd = Self::table_at(PageTable::pte_addr(pdpt_entry));
+                let pd = Self::table_at_mut(PageTable::pte_addr(pdpt_entry));
                 let pd_entry = pd.entries[pd_idx];
                 if !PageTable::pte_present(pd_entry) {
                     return Ok(ExpectUnmap::Absent);
@@ -1307,7 +1339,7 @@ impl PageTableManager {
                     pd.entries[pd_idx] = 0;
                     ExpectUnmap::Unmapped(phys)
                 } else {
-                    let pt = Self::table_at(PageTable::pte_addr(pd_entry));
+                    let pt = Self::table_at_mut(PageTable::pte_addr(pd_entry));
                     let pte = pt.entries[pt_idx];
                     if !PageTable::pte_present(pte) {
                         return Ok(ExpectUnmap::Absent);
@@ -1367,7 +1399,7 @@ impl PageTableManager {
             if !PageTable::pte_present(pml4.entries[pml4_idx]) {
                 return Ok(ExpectReprotect::Absent);
             }
-            let pdpt = Self::table_at(PageTable::pte_addr(pml4.entries[pml4_idx]));
+            let pdpt = Self::table_at_mut(PageTable::pte_addr(pml4.entries[pml4_idx]));
             let pdpt_entry = pdpt.entries[pdpt_idx];
             if !PageTable::pte_present(pdpt_entry) {
                 return Ok(ExpectReprotect::Absent);
@@ -1383,7 +1415,7 @@ impl PageTableManager {
                     (phys.as_u64() & PTE_ADDR_MASK) | new_flags.bits() | PageFlags::HUGE_PAGE.0;
                 ExpectReprotect::Reprotected(phys)
             } else {
-                let pd = Self::table_at(PageTable::pte_addr(pdpt_entry));
+                let pd = Self::table_at_mut(PageTable::pte_addr(pdpt_entry));
                 let pd_entry = pd.entries[pd_idx];
                 if !PageTable::pte_present(pd_entry) {
                     return Ok(ExpectReprotect::Absent);
@@ -1397,7 +1429,7 @@ impl PageTableManager {
                         (phys.as_u64() & PTE_ADDR_MASK) | new_flags.bits() | PageFlags::HUGE_PAGE.0;
                     ExpectReprotect::Reprotected(phys)
                 } else {
-                    let pt = Self::table_at(PageTable::pte_addr(pd_entry));
+                    let pt = Self::table_at_mut(PageTable::pte_addr(pd_entry));
                     let pte = pt.entries[pt_idx];
                     if !PageTable::pte_present(pte) {
                         return Ok(ExpectReprotect::Absent);
@@ -1686,10 +1718,10 @@ impl PageTableManager {
                 if !PageTable::pte_present(pde) || PageTable::pte_huge(pde) {
                     continue;
                 }
-                Self::table_at(PageTable::pte_addr(pde)).entries[v.pt_index()] = old;
+                Self::table_at_mut(PageTable::pte_addr(pde)).entries[v.pt_index()] = old;
             }
             for c in journal.tables.iter().rev() {
-                Self::table_at(c.parent_phys).entries[c.idx as usize] = c.old_entry;
+                Self::table_at_mut(c.parent_phys).entries[c.idx as usize] = c.old_entry;
                 // F-VMM-2: the frame this walk allocated goes back to
                 // the PMM — a free failure leaves a live table on no
                 // list, so it is loud, not silent.

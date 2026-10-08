@@ -1,0 +1,92 @@
+TIMESTAMP: 2026-10-08T23:00Z
+RUNNER: Devin session b9997a65 (kernel-fix lane w25-ucv-aliasing)
+BRANCH: fix/w25-ucv-aliasing (branched off origin/wave1/integration tip 1f5e79d42)
+VERDICT: PASS -- F-PU-2 + F-PU-3 + F-PU-4 closed on the usercopy/fault-recovery/page-table boundary
+
+SCOPE:
+  kernel/src grant: arch/x86_64/interrupts.rs + mm/usercopy.rs +
+  arch/x86_64/syscall.rs + mm/vmm.rs ONLY (+ pin/doc/records).
+  Grant-adjacent disclosure: arch/x86_64/idt.rs carries the
+  interrupt_dispatch &mut signature -- the F-PU-2 fix shape's own
+  text ("exclusive ownership established at the asm boundary,
+  documented in the dispatch contract"). Verified:
+    git diff --name-only 1f5e79d42..8e19ab889 -- kernel/src
+  -> the five files above, nothing else.
+  ZERO kernel/src/syscall/mod.rs + sched bytes (sibling-owned).
+  LANE_HEAD frozen to content sha 8e19ab889 literal in the pin.
+
+FINDINGS CLOSED:
+  F-PU-2 (P1): both `frame as *const InterruptFrame as *mut
+    InterruptFrame` casts + `(*mutable_frame).rip` writes gone;
+    general_protection_handler/page_fault_handler/interrupt_dispatch
+    take `&mut InterruptFrame`; `frame.rip = recover_rip` is a real
+    &mut write. Read-only callees keep `&` via auto-reborrow.
+  F-PU-3 (P1): CpuLocal usercopy_recover_rip/start_rip/end_rip are
+    UsercopyRecoveryCell (repr(transparent) over AtomicU64;
+    offset_of! 16/96/104 + size 112B asserted). Arm publishes
+    gs:[96]/gs:[104] bounds FIRST, gs:[16] recover LAST; reader
+    load(Acquire) on recover then bounds; scan-all-CPUs kept.
+    Sibling-owned mod.rs B-011 assert_eq!(field, 0) compiles
+    untouched via PartialEq<u64>/Debug Relaxed reads.
+  F-PU-4 (P1): table_at split -- `-> &'static PageTable` for 17
+    reader sites (translate x4, inspect_page x4, audit x3, pml4
+    presence-checks x3, rollback descent x3); `table_at_mut ->
+    &'static mut PageTable` for 21 writer sites under
+    PAGE_TABLE_EDIT_LOCK. 38-site census enumerated in the doc.
+
+RE-AIMS (green-at-base pins whose frozen needles pointed at
+pre-fix shapes -- all tagged `Re-aim (fix-w25-ucv-aliasing)`):
+  r_arch_corr: `cl.usercopy_recover_rip != 0` -> `.load(Ordering::Acquire)`
+  r_arch_audit1: `pub usercopy_*: u64` decls -> `UsercopyRecoveryCell`
+  r_mm_audit1: flat pair `letpd=Self::table_at(` -> `table_at_mut(`
+
+IN-LANE INCIDENT (self-inflicted, healed same lane): the first
+  F-PU-3 SAFETY comment in interrupts.rs wrote a literal
+  `mov gs:[..]` -- r39_5 f22_12 needles lowercase `gs:` anywhere
+  in that file (gs-free invariant). Reworded to `GS-relative mov
+  stores`; both f22_12 pins verified green post-fix (head-suite
+  ran pre-fix, shows them red in paired-comm.txt).
+
+AMBIENT / FROZEN-COLLATERAL REDS -- NEW AT HEAD (172, zero
+lane-attributable; mechanisms verified by reading the pins):
+  Class A frozen-census (~120): recount_*/kernel_src_recount*/
+  central_table_at_merged_truth/published_counts/... -- live
+  kernel/src file+LoC counts frozen at each pin's merge tip; any
+  legit kernel/src drift trips them. Re-derived by the next heal
+  lane, per convention.
+  Class B branch-window scope (~45): scope_zero_frozen_bytes /
+  corr_scope_*/zero_unowned_production_bytes -- assert
+  `merge-base(HEAD, wave1/integration)..HEAD` touches zero
+  production files; EVERY kernel-changing lane trips them by
+  construction (green only on no-op branches).
+  Class C END-displacement bookkeeping: r_ipc_fase1..6 END-decl
+  chains -- RE-AIMED (appended `|| ends_with("pub mod
+  r_fix_w25_ucv_aliasing;")` per the house convention; all 6
+  verified green). r_rev_w16 bookkeeping is really Class B
+  (merge-base..HEAD zero-production-bytes assert) -- ambient.
+  Class D frozen byte-window slice (2): r_boot_audit1/r_boot_corr
+  f_boot_1_3 slice `flat_vmm[sdm..sdm+9000]` at a fixed byte end --
+  panics on ANY length drift inside the window (byte-boundary
+  fragility), not an assert.
+
+AMBIENT / FROZEN-COLLATERAL REDS (red at BASE 1f5e79d42; NOT
+healed here -- their windows lost the walk to the earlier F-VMM-2
+*_install refactor):
+  r_pdpt_corr x2 (carry1_map_huge_page_arm_verbatim,
+    carry1_walker_census_all_armed)
+  r_pdpt_rev1 x5 (carry1_arms_verbatim_ordered_and_counted,
+    checked_arithmetic_on_leaf_paths, every_descend_armed_in_order,
+    kernel_src_pdpt_surface_census, wx_and_noexec_on_huge_mints)
+  r_mm_rev1 x4, r_lo_audit1 x4, r_mm_audit1 x2 -- their
+    `table_at(` count needles drift further under the rename;
+    class: ambient/frozen-collateral, not lane-attributable.
+
+GATES (verbatim tails in kernel/logs/fix-w25-ucv-aliasing/):
+  1. own pins: cargo test --lib r_fix_w25_ucv_aliasing -> see own-pins.log
+  2. paired suite comm diff vs BASE worktree -> paired-comm.txt
+  3. cargo check -p veridian-kernel --target x86_64-unknown-none -> check.log
+  4. bash tools/check-abi-freeze.sh -> abi-freeze.log
+  5. rustfmt --edition 2021 on authored test file
+  6. US-ASCII on authored surfaces
+
+PR: https://github.com/cinelelo-droid/veridian-os/pull/712

@@ -1,0 +1,16 @@
+
+running 11 tests
+test r_fix_w25_ucv_aliasing::tests::fix_pu3_reader_acquire_first ... ok
+test r_fix_w25_ucv_aliasing::tests::fix_pu3_publish_bounds_then_recover ... ok
+test r_fix_w25_ucv_aliasing::tests::fix_pu4_inspect_page_shared ... ok
+test r_fix_w25_ucv_aliasing::tests::fix_pu2_casts_eliminated ... ok
+test r_fix_w25_ucv_aliasing::tests::fix_pu3_atomic_cells_and_layout ... ok
+test r_fix_w25_ucv_aliasing::tests::fix_pu2_dispatch_contract ... ok
+test r_fix_w25_ucv_aliasing::tests::fix_scope_grant_confined ... ok
+test r_fix_w25_ucv_aliasing::tests::fix_findings_verbatim ... ok
+test r_fix_w25_ucv_aliasing::tests::fix_declared_files_only ... ok
+test r_fix_w25_ucv_aliasing::tests::fix_pu4_table_at_split ... ok
+test r_fix_w25_ucv_aliasing::tests::fix_bookkeeping ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 13809 filtered out; finished in 0.04s
+
