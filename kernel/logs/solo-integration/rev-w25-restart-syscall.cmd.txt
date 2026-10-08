@@ -83,3 +83,11 @@ or SIG_BLOCK staging in committed strace/probe. (c) F-4/F-5
 are doc-surface heals only. (d) the merged tip stays
 spawn-refused until the diet lands -- every guest-carrying
 lane is blocked on corr-w25-restart-syscall.
+
+POST-PUSH CORROBORATION: CI check tcg-boot-smoke already
+FAILS on the merge tip da2d1b9f7 itself (check-run verified
+against the merged commit, before this lane's commits
+existed) -- consistent with F-W25RS-REV-1's predicted
+spawn refusal at boot. The PR's identical failure is
+preexisting, not introduced by this review (zero
+production bytes).
