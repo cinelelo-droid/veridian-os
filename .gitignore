@@ -2512,3 +2512,10 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/corr-w25-fspick/**/*.strace
 # corr-w25-fspick sidecar rides kernel/logs/solo-integration/
 !kernel/logs/solo-integration/corr-w25-fspick.cmd.txt
+# corr-w25-epoll-pwait2 lane gate logs (paired base-vs-head
+# suite logs + failed lists + comm diff + defect-flip
+# scoped re-run) ride kernel/logs/corr-w25-epoll-pwait2/.
+!kernel/logs/corr-w25-epoll-pwait2/**/*.log
+!kernel/logs/corr-w25-epoll-pwait2/**/*.txt
+# corr-w25-epoll-pwait2 sidecar rides kernel/logs/solo-integration/
+!kernel/logs/solo-integration/corr-w25-epoll-pwait2.cmd.txt
