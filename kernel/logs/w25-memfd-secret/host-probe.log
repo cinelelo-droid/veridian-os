@@ -1,0 +1,136 @@
+w25-memfd-secret -- host probe + dry-run + fence ledger
+========================================================
+
+Host: 6.8.0-1061-aws (x86_64), /dev/kvm present, passwordless
+`sudo -n`. Probe envelope: `sudo -n unshare -Urn` (user+mount
+ns, same as the carrier's teardown probe door). Every verdict
+below was MEASURED on the real host kernel BEFORE the guest
+run -- probe-first discipline, nothing sketched from man.
+
+The guest's committed bzImage is Alpine 6.6.14-0-virt
+(#1-Alpine uname) -- extracted vmlinux kallsyms carries
+__x64_sys_memfd_secret + sys_enter_memfd_secret +
+secretmem_fault/secretmem_mmap/secretmem_setattr/
+secretmem_release + vma_is_secretmem + the secretmem.enable
+boot arg plumbing, so the door is LIVE on the guest kernel
+(the w25ms_eno -ENOSYS fork still arms at `dck` for honesty
+-- under eno every memfd_secret call answers -38, fd-ops on
+the dead fd answer -EBADF, and the child's inherited-VMA
+read is SIGSEGV where the live family raises SIGBUS).
+
+PROBE RUN (sudo -n unshare -Urn /tmp/w25ms/probe3) -- the
+set-once / mmap / fork-inheritance battery, verbatim:
+
+    K self pid=16821
+    K cr0 rc=3                    -- memfd_secret(0) -> fd 3
+    K tr0 rc=0 e=0                -- first ftruncate(8192): 0
+    K trs rc=-1 e=22              -- shrink: -EINVAL (set-once)
+    K trg rc=-1 e=22              -- grow: -EINVAL (set-once)
+    K szn size=8192               -- fstat reads back i_size
+    K mmz rc=ok e=0               -- MAP_SHARED mmap legal at size 0
+    K fz0 rd=0 sig=7              -- fault past i_size: SIGBUS(7)
+    K mms rc=ok e=0               -- MAP_SHARED mmap on the fd: VA
+    K rw ok p0=77                 -- write/read-back 'M'=0x4d
+    K mm2 b0=119 pv=-103          -- second MAP_SHARED VMA: same
+                                    folio (sees parent's byte),
+                                    child write visible to parent
+    K fz1 rd=1 b=0 sig=0          -- in-i_size read lands a 0 page
+    K frk rd=1 b=153 sig=0        -- fork child reads INHERITED
+                                    secret VMA byte 0x99: the
+                                    folio is shared across fork
+    K chi b=153 sig=0 pv=66       -- child's own MAP_SHARED mmap
+                                    of the inherited fd: same
+                                    folio (saw 0x99, wrote 0x42,
+                                    parent reads 0x42=66 back)
+    K maps hit=1                  -- /proc/self/maps names it
+    K mapsline secretmem (deleted)
+    K mnc rc=0 e=0 v=1            -- mincore: resident
+    K mpt rc=0 e=0                -- mprotect RW->RO->RW: ok
+    K mad rc=-1 e=22              -- MADV_DONTNEED: -EINVAL
+    K madrd v=66                  -- data survives the refusal
+    K mun rc=0                    -- munmap: 0
+    K fk2 ok=1 wst=700            -- fork/wait4 still fine
+    K cls rc=0                    -- close: 0
+    K cls2 rc=-1 e=9              -- fstat dead fd: -EBADF
+    K done
+
+PROBE RUN 4 (/tmp/w25ms/probe4) -- the io/seal/flag refusal
+taxonomy, verbatim:
+
+    gsl=-1 e22   -- F_GET_SEALS: -EINVAL (no seals pointer)
+    asl=-1 e22   -- F_ADD_SEALS: -EINVAL
+    lsk=-1 e29   -- lseek: -ESPIPE (no file position)
+    prd=-1 e29   -- pread: -ESPIPE
+    pwr=-1 e29   -- pwrite: -ESPIPE
+    pal=29 e29   -- posix_fallocate wrapper answer ESPIPE
+                    (raw fallocate syscall = -EOPNOTSUPP(95):
+                    secretmem_fops has no .fallocate; glibc
+                    falls back to pwrite which is -ESPIPE)
+    fsy=-1 e22   -- fsync: -EINVAL
+    flg=0        -- memfd_secret(nonzero) all -EINVAL; the
+                    only bit ever valid (MFD_SECRET_EXCLUSIVE
+                    0x800000) was removed upstream v6.6
+    fdlink=/secretmem (deleted)   -- /proc/self/fd symlink
+    mmo8k=ok e0  -- MAP_SHARED mmap at offset 8192: legal
+    mpx=fail e1  -- mmap(PROT_EXEC): -EPERM. (The mprotect
+                    PROT_EXEC upgrade on an existing VMA is
+                    the sibling verdict -EACCES(13): the 0600
+                    secretmem inode fails path_noexec --
+                    the persona's `mpx` stage measures the
+                    mprotect door and asserts -13.)
+
+Flag battery (probe4 + the persona's own dry run):
+  memfd_secret(0x800000) = -EINVAL  (exclusive removed v6.6)
+  memfd_secret(0x1)      = -EINVAL  (CLOEXEC never valid here)
+  memfd_secret(0x210002) = -EINVAL
+  memfd_secret(~0UL)     = -EINVAL
+
+DRY RUN -- the persona byte-identical EXCEPT the one
+documented dry patch, needed because on a host there is no
+COM1:
+
+1. w25-proc-uart.h `w25_com1_raw` -> dup2(1,300) on first
+   call then w25_write(300, ...) -- fd 300 stays outside
+   the persona's fd range.
+
+Envelope: `sudo -n strace -f -e trace=memfd_secret,mmap,
+mprotect,munmap,mincore,madvise,newfstatat,lseek,pread64,
+pwrite64,fsync,ftruncate,fallocate,fcntl,openat,open,clone,
+fork,vfork,wait4,read,write,close,pipe,exit_group,mount,
+ioctl,dup2 -o dry-run.strace timeout 15 unshare --fork
+--pid --mount-proc ./init` -- the --pid --mount-proc
+unshare so the persona still becomes pid 1 in the fresh
+pid ns (ini asserts pid=1/ppid=0).
+
+Dry-run wire (verbatim, dry-run.out): 34/34 counted marks
+ok=1 -- `w25ms ini` .. `w25ms all` + the `w25xz` hush
+preamble (uncounted). strace ledger: 7 memfd_secret calls
+== cnt ms=7 (dck + cex + exc + bfl x2 + mmz's fd2 + dbl),
+3 parent mmap calls == mm=3 (mmz + mms + mm2; the child's
+own mmap rides its post-fork copy, not the ledger),
+3 ftruncate == ft=3, 3 child pipe reports == ch=3
+(R + V-byte + M-byte). Signal truth: zsb child SIGBUS
+(wst=135 = 7|core), dead-fd fstat -EBADF, fresh-inode dbl.
+
+FENCE LEDGER (radix-12, integrator-frozen 3888..4096,
+demand<=208): FEATURED union ELF measured on this lane's
+tip with the verbatim RUSTFLAGS recipe
+(-Tagent.ld --entry=_start -z max-page-size=4096
+relocation-model=static code-model=small --static
+--no-dynamic-linker; cargo +nightly-2026-09-02 build -p
+vmm_smoke --target x86_64-unknown-none --release
+--features w22-virtio-console):
+
+  BASELINE (pre-graft, this tree): 189 PT_LOAD
+    (161+17+11), demand 208, sha256
+    7f6b463fc23a0ea2f7be973542f0a8df162ccc1600b4e7484119249f5d4402a4
+    -- byte-exact vs the w25-kcmp clause's recorded union.
+  GRAFTED: 191 PT_LOAD (161+18+12), demand 210, sha256
+    3516a974e407b6eeeaeb640031cc6d0b92184a3654ce8c4461a7d38a74d4b501
+    -- LOAD3's post-diet slack was ~16B after w25-kcmp
+    landed (this lane's 135B .data blob + 76B ctrs = 211B)
+    and LOAD2's slack ~32B < the arm/done-print literals.
+    Delta +2 pages > 0: band OVER 3888..4096 -- per the
+    dispatch's STOP-and-report the armed literal stays
+    integrator-frozen 4096 and the radix call is the
+    integrator's, not this lane's.
