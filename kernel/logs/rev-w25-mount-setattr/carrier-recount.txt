@@ -1,0 +1,9 @@
+carrier recount: kernel/logs/w25-mount-setattr/carrier-release.host-smp1-m768.log
+125929 kernel/logs/w25-mount-setattr/carrier-release.host-smp1-m768.log
+ini:1 uns:1 dir:1 dck:1 mnt:1 att:1 rw:1 sro:1 cro:1 sfl:1 cfl:1 sxo:1 atm:1 atx:1 suk:1 idc:1 prp:1 prx:1 pxc:1 flg:1 lnk:1 siz:1 pth:1 dfd:1 otr:1 det:1 urn:1 idm:1 id2:1 idx:1 sny:1 sub:1 rec:1 nrc:1 upr:1 um2:1 cnt:1 all:1 
+75521:[guest] veridian-ldd guest: w25sb cnt sa=63 st=33 rf=30 mt=16 ch=2 ok=1
+125917:[vmm_smoke] w25cs done: ini=0 mnt=0 opn=0 dck=0 flg=0 nll=0 nls=0 bmp=0 pmx=0 pmr=0 wr4=0 ln1=0 ln2=0 of1=0 of2=0 oe1=0 lw1=0 lwr=0 rd4=0 dn4=0 mmf=0 mmw=0 mfd=0 sec=0 pip=0 dir=0 nul=0 skt=0 prf=0 bad=0 opt=0 own=0 cln=0 trn=0 frk=0 cnt=0 all=0 cs=0 wr=0 rd=0 mm=0 ch=0
+125918:[vmm_smoke] w25sb done: ini=1 uns=1 dir=1 dck=1 mnt=1 att=1 rw=1 sro=1 cro=1 sfl=1 cfl=1 sxo=1 atm=1 atx=1 suk=1 idc=1 prp=1 prx=1 pxc=1 flg=1 lnk=1 siz=1 pth=1 dfd=1 otr=1 det=1 urn=1 idm=1 id2=1 idx=1 sny=1 sub=1 rec=1 nrc=1 upr=1 um2=1 cnt=1 all=1 sa=63 st=33 rf=30 mt=16 ch=2
+0
+78032:[guest] veridian-ldd guest: w25sb all ini uns dir dck mnt att rw sro cro sfl cfl sxo atm atx suk idc prp prx pxc flg ok=1
+80410:[guest] veridian-ldd guest: w25sb all+ lnk siz pth dfd otr det urn idm id2 idx sny sub rec nrc upr um2 cnt all ok=1

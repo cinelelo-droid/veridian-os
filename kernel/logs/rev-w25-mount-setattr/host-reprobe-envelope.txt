@@ -1,0 +1,1 @@
+envelope: sudo -n unshare -mpf --mount-proc -- /tmp/rev-msb-probe (CLONE_NEWNS+MS_PRIVATE fence; zero host fs state touched)

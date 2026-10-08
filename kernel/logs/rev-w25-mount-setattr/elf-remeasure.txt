@@ -1,0 +1,22 @@
+elf re-measure -- verbatim RUSTFLAGS recipe, isolated target dirs, nightly-2026-09-02
+recipe: RUSTFLAGS='-C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker' cargo build -p vmm_smoke --target x86_64-unknown-none --release --features w22-virtio-console
+
+-- b88e66b1c lane-merge-base
+-- 63e8ef7ba merge^1
+-- 4b529c9a8 lane-tip(merge^2)
+-- 00cd0e573 merged-tip
+
+lane-merge-base b88e66b1c: sha256 1ed43acae26629301e65b779af61e5b978400a71ae330fdd768465a0a1c0598f
+  LOADs: 0xa2000 R-E / 0x110c0 R / 0xafe0 RW -> pages 162+18+11 = 191  [MATCHES recorded baseline byte-exact]
+merge^1 63e8ef7ba:         sha256 8f7cfa44d605aaf7dbf13d5a0d94d462290bfbdb23d49d9719d5bbf646f8b2ac
+  LOADs: 0xa2000 R-E / 0x110c0 R / 0xafe0 RW -> pages 162+18+11 = 191  [same page shape; carries w25hs+w25f2 bytes]
+lane-tip 4b529c9a8:        sha256 41daf4ca36e21bcfb8e44f5c43c0f8ca9232b7dd62b1f134514c943efb44529e
+  LOADs: 0xa2000 R-E / 0x11168 R / 0xb010 RW -> pages 162+18+12 = 192  [grafted-on-base; LOAD3 +0x30=48B > 32B slack]
+merged-tip 00cd0e573:      sha256 7e520db465205976deab322bcb9ee0d951d00915d190ea944ad8227daab2e83e
+  LOADs: 0xa2000 R-E / 0x11198 R / 0xb318 RW -> pages 162+18+12 = 192  [the real union ELF]
+
+recorded: baseline sha256 1ed43aca.. == reproduced byte-exact at b88e66b1c
+recorded: grafted sha256  88178f6e.. reproduces on NO committed tree (lane-tip 41daf4ca / merged 7e520db4)
+PT_LOAD delta: 191 -> 192 (+1, LOAD3 32B tail-slack crossing) TRUE on both candidate grafted trees
+armed span live-parsed init/src/loader.rs:2837 base 3840 limit 4096 (256 slots); domain_stack_pages(vmm_smoke)=18
+demand grafted = 192 + 18 + 1 = 211 <= 256 (inside band, 45 headroom)

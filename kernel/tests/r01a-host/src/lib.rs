@@ -12239,6 +12239,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_mmap_fault", /* Re-aim (rev-w25-mmap-fault): review pin mod admitted sorted */
         "r_rev_w25_mount_api", /* Re-aim (rev-w25-mount-api): review pin mod admitted sorted */
         "r_rev_w25_mount_fs", /* Re-aim (rev-w25-mount-fs): review pin mod admitted sorted */
+        "r_rev_w25_mount_setattr", /* Re-aim (rev-w25-mount-setattr): review pin mod admitted sorted */
         "r_rev_w25_mremap", /* Re-aim (rev-w25-mremap): review pin mod admitted sorted */
         "r_rev_w25_netlink_route", /* Re-aim (rev-w25-netlink-route): review pin mod admitted sorted */
         "r_rev_w25_openat2", /* Re-aim (rev-w25-openat2): review pin mod admitted sorted */
@@ -13697,6 +13698,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-mount-fs |", /* Re-aim (w25-mount-fs): this lane's ledger row admitted sorted */
         "| w25-mount-fs-rev |", /* Re-aim (rev-w25-mount-fs): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-mount-setattr |", /* Re-aim (w25-mount-setattr): this lane's ledger row admitted sorted */
+        "| w25-mount-setattr-rev |", /* Re-aim (rev-w25-mount-setattr): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-mremap |", /* Re-aim (w25-mremap): this lane's ledger row admitted sorted -- stale pair-adjacent copies of w25-madvise/w25-fadvise/w25-fadvise-rev deduplicated from this block by integrator at the rev-w25-fadvise union (F-W25FA-REV-3 class); sorted seats at the fadvise/madvise slots */
         "| w25-mremap-rev |", /* Re-aim (rev-w25-mremap): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-mremap |", /* Re-aim (corr-w25-mremap): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -28144,3 +28146,22 @@ pub mod r_w25_fchmodat2;
 pub mod r_rev_w25_cachestat;
 /* Re-aim (w25-mount-setattr): this lane's END decl */
 pub mod r_w25_mount_setattr;
+// Lane `rev-w25-mount-setattr`: hostile independent review
+// of the w25-mount-setattr merge `00cd0e573` (parents
+// `63e8ef7ba` + `4b529c9a8`, merge-base `b88e66b1c`). Every
+// claim re-derived independently -- merge identity, impl
+// pins 8/8 green at tip, carrier 125,929-line verbatim
+// recount (38 singleton ok=1 marks + cnt ledger sa=63
+// st=33 rf=30 mt=16 ch=2 + w25sb done: strictly after
+// w25cs done:), FEATURED ELF rebuilt on four trees,
+// own raw-syscall-442 host re-probe under the mount-ns
+// fence, census byte recount, kallsyms, scope, firstness,
+// armed span live-parsed. VERDICT REVISE 0C/0M/2m/0nn:
+// `each appears 2x` falsified + grafted sha256 stale on
+// three surfaces. Review doc
+// docs/tracku/reviews/w25-mount-setattr.md; sidecar
+// kernel/logs/solo-integration/rev-w25-mount-setattr.cmd.txt;
+// evidence kernel/logs/rev-w25-mount-setattr/.
+// TRACK-U +1 END row | w25-mount-setattr-rev |.
+/* Re-aim (rev-w25-mount-setattr): this lane's END decl */
+pub mod r_rev_w25_mount_setattr;

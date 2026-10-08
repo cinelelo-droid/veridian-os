@@ -1,0 +1,100 @@
+TIMESTAMP: 2026-10-08T10:15Z
+RUNNER: rev-w25-mount-setattr lane (Devin, hostile independent review)
+BASE: 63e8ef7ba (merge 00cd0e573 first parent / pre-merge
+  integration tip)
+BRANCH: rev/w25-mount-setattr (off 00cd0e573, the merge tip)
+PR: base wave1/integration
+VERDICT: REVISE -- 0C/0M/2m/0nn
+  F-W25SB-REV-1 (m) impl sidecar CARRIER PROOF "guest
+    iterates twice -> each appears 2x" falsified -- all 38
+    `w25sb` marks singleton ok=1 (carrier cmd.txt
+    `iteration=1 of 1`; census dump all =1). Same class as
+    sibling F-W25CS-REV-3.
+  F-W25SB-REV-2 (m) grafted sha256 `88178f6e..`
+    stale/fabricated on three surfaces (impl sidecar :112,
+    TRACK-U impl row, loader.rs clause "re-measured on this
+    tree") -- lane tip builds `41daf4ca..`, merged tip
+    `7e520db4..`, merge^1 `8f7cfa44..`; reproduces on no
+    committed tree. PT_LOAD delta +1 (191 -> 192, LOAD3
+    32B tail-slack cross) reproduces verbatim on both
+    grafted candidates.
+
+HOSTILE METHOD: every re-derivation independent -- merge
+identity/parents/merge-base by git; impl pin file 8/8 GREEN
+at the merged tip; committed carrier 125,929-line verbatim
+recount (38 singleton ok=1 marks, cnt ledger sa=63 st=33
+rf=30 mt=16 ch=2 with sa == st+rf source-verified +
+mt=16 decomposed + strace 64=63+1 door-for-door, `w25sb
+done:` :125918 strictly after `w25cs done:` :125917,
+zero `w25sb fail`); FEATURED ELF rebuilt on FOUR trees in
+isolated target dirs (merge-base b88e66b1c sha256
+1ed43aca.. == recorded baseline byte-exact; merge^1
+63e8ef7ba 8f7cfa44.. 191p; lane tip 4b529c9a8 41daf4ca..
+192p; merged tip 00cd0e573 7e520db4.. 192p; LOAD3
+0xafe0->0xb010/+48B lane-tip, 0xb318 merged -- the
+32B-slack crossing reproduces; demand 211 <= 256 slots
+armed 3840..4096 live-parsed); own host re-probe
+(rev-msb-probe.c raw syscall 442, NOT the lane's program)
+on 6.8.0-1061-aws inside `sudo -n unshare -mpf --mount-proc`
+reproduces every required verdict (nop-before-lookup rc=0
+bad fd + ENOENT; EBADF door; flags unknown -EINVAL /
+NO_AUTOMOUNT+all-four land; size 0/8/31 -EINVAL + 32/64z
+land + nz-tail/>page -E2BIG + badptr -EFAULT; RDONLY
+-EROFS + clr; set+clr same net SET; _ATIME 0x70 enum;
+propagation 4 land + BIND/REMOUNT/two -EINVAL; detached
+arm; IDMAP grammar incl second -EPERM + init-userns
+-EPERM + attached -EINVAL class + >INT_MAX -EINVAL +
+badfd -EBADF + non-userns -EINVAL + in-clr -EINVAL;
+AT_RECURSIVE vs top-only f_flags; setuid(65534) -EPERM);
+dry-run.out 38/38 marks ok=1 + strace ledger re-tallied;
+census graft byte-recounted ([AtomicU8;43], exactly-150B
+38-name blob, x2 bare arm sites, w25qc_dec_field reuse,
+all+ dodge, done-order); bzImage kallsyms exact-symbol
+recount (vmlinux 33,856,000B, __x64_sys_mount_setattr x1,
+sys_enter/exit x1, do_mount_setattr x0 inlined); firstness
+git-grep at merge-base virgin; scope diff vs merge^1 zero
+kernel/src/shared/libveridian/pm bytes; zero diff3 residue.
+
+REVIEW INVOCATION: cd /tmp && RUST_MIN_STACK=16777216 \
+  R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-rev-mount-setattr \
+  CARGO_TARGET_DIR=/tmp/w25sb-rev-target \
+  cargo test --manifest-path \
+  /home/ubuntu/repos/veridian-os-rev-mount-setattr/kernel/tests/r01a-host/Cargo.toml \
+  --lib r_rev_w25_mount_setattr
+
+EVIDENCE: kernel/logs/rev-w25-mount-setattr/ -- merge-id.txt
+  carrier-recount.txt elf-remeasure.txt host-reprobe.c
+  host-reprobe.out host-reprobe-envelope.txt kallsyms.txt
+  census-recount.txt dry-run-recount.txt scope.txt
+  bookkeeping.txt impl-pins.txt findings.txt
+
+GATES:
+- own module r_rev_w25_mount_setattr: 8 green re-derivation
+  pins + 2 EXPECTED-RED defect pins asserting FIXED states;
+  rev_bookkeeping green on second pass (sidecar landed)
+- paired suite: BASE 63e8ef7ba vs HEAD comm diff = own
+  defect reds + ambient bookkeeping flips (foreign
+  review_bookkeeping guards in r_rev_w18_*/r_rev_w19_* --
+  the ambient class every rev leg records; exact counts
+  patched post-suite)
+- bash tools/check-abi-freeze.sh: PASS
+- rustfmt --edition 2021 r_rev_w25_mount_setattr.rs: clean
+- US-ASCII: all authored files pure ASCII
+
+PAIRED ATTRIBUTION: the HEAD delta decomposes into this
+lane's 2 expected-red defect pins (asserting FIXED states a
+corr leg owns) plus ambient bookkeeping tests flipped by
+the new rev files' presence inside recorded delta windows
+-- none caused by the findings themselves. Real numbers
+patched in commit 2 after the suite runs.
+
+RESIDUALS: (a) F-1/F-2 are record-surface heals only (impl
+sidecar + TRACK-U row + loader clause literals); the
+persona, wire, census graft, pins, ELF page-delta and
+armed-span demand are all verified sound. (b) the wire tag
+divergence is disclosed on every surface (probe prints
+`w25sa`, the counted wire rides `w25sb` + hush `w25sq` --
+TAG NOTE host-probe.log:4-9) -- not a finding. (c) the
+host-probe.log tail's bare "Killed" is harness teardown
+after the all+ mark, not a persona failure -- recorded
+for completeness, not a finding.

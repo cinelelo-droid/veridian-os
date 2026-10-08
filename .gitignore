@@ -2279,3 +2279,10 @@ kernel/logs/w13-virtio-rng/**/target/
 # per the lane brief's "+2 negations ... + your
 # solo-integration sidecar".
 !kernel/logs/solo-integration/w25-mount-setattr.cmd.txt
+# rev-w25-mount-setattr lane gate logs + evidence -- keep
+# files under kernel/logs/rev-w25-mount-setattr/.
+!kernel/logs/rev-w25-mount-setattr/**/*.log
+!kernel/logs/rev-w25-mount-setattr/**/*.txt
+# rev-w25-mount-setattr sidecar rides
+# kernel/logs/solo-integration/ unignored.
+!kernel/logs/solo-integration/rev-w25-mount-setattr.cmd.txt

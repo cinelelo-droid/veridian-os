@@ -1,0 +1,5 @@
+dry-run recount: kernel/logs/w25-mount-setattr/dry-run.out + dry-run.strace
+39
+64
+strace door tally: 64 mount_setattr = 63 parent + 1 child; cnt sa=63 == parent door-for-door
+33
