@@ -2228,3 +2228,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/corr-w25-process-mrelease/.
 !kernel/logs/corr-w25-process-mrelease/**/*.log
 !kernel/logs/corr-w25-process-mrelease/**/*.txt
+
+# w25-fchmodat2 lane evidence dir (carrier log + host-probe +
+# dry-run + elf-measure + paired suite tails) under
+# kernel/logs/w25-fchmodat2/.
+!kernel/logs/w25-fchmodat2/**/*.log
+!kernel/logs/w25-fchmodat2/**/*.txt

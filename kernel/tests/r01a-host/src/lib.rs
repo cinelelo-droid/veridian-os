@@ -12526,6 +12526,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_exit_freeze", /* Re-aim (w25-exit-freeze): this lane's pin mod admitted sorted */
         "r_w25_fadvise", /* Re-aim (w25-fadvise): this lane's pin mod admitted sorted */
         "r_w25_fanotify", /* Re-aim (w25-fanotify): this lane's pin mod admitted sorted */
+        "r_w25_fchmodat2", /* Re-aim (w25-fchmodat2): this lane's pin mod admitted sorted */
         "r_w25_fcntl_lock", /* Re-aim (w25-fcntl-lock): this lane's pin mod admitted sorted */
         "r_w25_fd_notify", /* Re-aim (w25-fd-notify): this lane's pin mod admitted sorted */
         "r_w25_fifo_pipe", /* Re-aim (w25-fifo-pipe): this lane's pin mod admitted sorted */
@@ -13609,6 +13610,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-fadvise |", /* Re-aim (corr-w25-fadvise): corr ledger row admitted pair-adjacent to the review row */
         "| w25-fanotify |", /* Re-aim (w25-fanotify): this lane's ledger row admitted sorted */
         "| w25-fanotify-rev |", /* Re-aim (rev-w25-fanotify): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-fchmodat2 |", /* Re-aim (w25-fchmodat2): this lane's ledger row admitted sorted */
         "| w25-fcntl-lock |", /* Re-aim (w25-fcntl-lock): this lane's ledger row admitted sorted */
         "| w25-fcntl-lock-rev |", /* Re-aim (rev-w25-fcntl-lock): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-file-mmap |", /* Re-aim (w25-file-mmap): this lane's ledger row admitted sorted */
@@ -28043,3 +28045,27 @@ pub mod r_rev_w25_restart_syscall;
 // TRACK-U +1 END row | corr-w25-process-mrelease |.
 /* Re-aim (corr-w25-process-mrelease): this lane's END decl */
 pub mod r_corr_w25_process_mrelease;
+
+// LANE w25-fchmodat2 -- the FIRST dedicated fchmodat2(2)
+// surface as the measured object in the guest: x86_64 nr 452
+// (live since 6.6) is the flag door resolving the legacy
+// fchmodat AT_SYMLINK_NOFOLLOW gap -- only AT_SYMLINK_NOFOLLOW
+// (0x100) and AT_EMPTY_PATH (0x1000) are legal; every other
+// bit is -EINVAL before the walk. 40 counted `w25f2 <stage>`
+// marks on COM1: family detect + dirfd grammar + the flag
+// mask battery + the -EOPNOTSUPP link taxonomy (link/chain
+// head/dangling/procfs-magic vs follow-chmods-the-target) +
+// the empty-path legs (fd+""+EMPTY_PATH chmods the fd inode;
+// AT_FDCWD+""+EMPTY_PATH chmods the caller's CWD inode --
+// boxed inside a forked child parked in a sacrificial
+// scratch dir) + "." path door + suid|sgid|sticky verbatim +
+// the legacy-contrast pair (nr 268 never reads a flags
+// register) + EROFS + the setuid(65534) EPERM child + cnt
+// ledger + all/all+. Host-probe + dry-run + carrier +
+// elf-measure under kernel/logs/w25-fchmodat2/; sidecar
+// kernel/logs/solo-integration/w25-fchmodat2.cmd.txt;
+// TRACK-U +1 END row | w25-fchmodat2 |. Decl at END -- every
+// prior END-reaching reader carries the successor_admits
+// hatch.
+/* Re-aim (w25-fchmodat2): this lane's END decl */
+pub mod r_w25_fchmodat2;

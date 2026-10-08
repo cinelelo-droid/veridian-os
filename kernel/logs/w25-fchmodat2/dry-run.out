@@ -1,0 +1,43 @@
+veridian-ldd guest: w25xz printk-mute rc=1
+veridian-ldd guest: w25xz echo-off rc=0
+veridian-ldd guest: w25xz mounts=5
+veridian-ldd guest: w25f2 ini pid=1 ppid=0 ok=1
+veridian-ldd guest: w25f2 gpd rc=-2 eno=0 ok=1
+veridian-ldd guest: w25f2 msk rc=18 ok=1
+veridian-ldd guest: w25f2 mnt rc=0 rc2=0 ok=1
+veridian-ldd guest: w25f2 dmd rc=0 ok=1
+veridian-ldd guest: w25f2 fcr rc=0 m=000600 ok=1
+veridian-ldd guest: w25f2 apl rc=0 ok=1
+veridian-ldd guest: w25f2 avf m=000640 ok=1
+veridian-ldd guest: w25f2 dfd rc=0 ok=1
+veridian-ldd guest: w25f2 dvf m=000620 ok=1
+veridian-ldd guest: w25f2 ndf rc=-20 ok=1
+veridian-ldd guest: w25f2 bad rc=-9 ok=1
+veridian-ldd guest: w25f2 abs rc=0 ok=1
+veridian-ldd guest: w25f2 f10 rc=0 ok=1
+veridian-ldd guest: w25f2 f20 rc=-22 rc2=-22 ok=1
+veridian-ldd guest: w25f2 f40 rc=-22 rc2=-22 ok=1
+veridian-ldd guest: w25f2 f1k rc=0 ok=1
+veridian-ldd guest: w25f2 slf rc=-95 ok=1
+veridian-ldd guest: w25f2 sfl rc=0 ok=1
+veridian-ldd guest: w25f2 sfv mt=000600 ml=000777 ok=1
+veridian-ldd guest: w25f2 snf rc=-95 rc2=-95 ok=1
+veridian-ldd guest: w25f2 chn rc=-95 ok=1
+veridian-ldd guest: w25f2 cfw rc=0 ok=1
+veridian-ldd guest: w25f2 cfv m=000620 ok=1
+veridian-ldd guest: w25f2 dng rc=-95 ok=1
+veridian-ldd guest: w25f2 dnf rc=-2 ok=1
+veridian-ldd guest: w25f2 emp rc=-2 ok=1
+veridian-ldd guest: w25f2 epf rc=0 rc2=0 mf=000620 md=000710 ok=1
+veridian-ldd guest: w25f2 epv wst=0 ok=1
+veridian-ldd guest: w25f2 eno rc=-2 ok=1
+veridian-ldd guest: w25f2 nul rc=-14 ok=1
+veridian-ldd guest: w25f2 dot wst=0 ok=1
+veridian-ldd guest: w25f2 prm rc=0 m=006755 ok=1
+veridian-ldd guest: w25f2 lgc rc=0 rc2=0 ok=1
+veridian-ldd guest: w25f2 lgv m=000600 ok=1
+veridian-ldd guest: w25f2 rom rc=0 rc2=-30 ok=1
+veridian-ldd guest: w25f2 cld wst=1 ok=1
+veridian-ldd guest: w25f2 cnt fa=28 lg=2 ch=3 ok=1
+veridian-ldd guest: w25f2 all ini gpd msk mnt dmd fcr apl avf dfd dvf ndf bad abs f10 f20 f40 f1k slf sfl ok=1
+veridian-ldd guest: w25f2 all+ sfv snf chn cfw cfv dng dnf emp epf epv eno nul dot prm lgc lgv rom cld cnt ok=1
