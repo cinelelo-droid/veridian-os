@@ -1,0 +1,156 @@
+LANE:      corr-integrator-union (corr/integrator-union)
+           -- the corrective lane closing the four
+           n-class record findings of the hostile
+           verification lane rev-integrator-union
+           (docs/tracku/reviews/integrator-union.md,
+           REVISE 0C/0M/0m/4n; the review merged at
+           b911d7f1a and this lane branched off
+           origin/wave1/integration tip b911d7f1a --
+           the review's own merge, no fuse needed).
+           The defect_f_union_rev{1,2,3,4}_* pins in
+           kernel/tests/r01a-host/src/
+           r_rev_integrator_union.rs assert the
+           FIXED states; this lane's
+           record/comment/ROWS-repack heals close
+           the findings. No new pin file: the rev
+           pins are the assertions (dispatch).
+TIMESTAMP: 2026-10-08 UTC
+RUNNER:    worktree /home/ubuntu/repos/
+           veridian-os-corr-integrator-union
+           (lane branched off origin/wave1/integration
+           tip b911d7f1a)
+BASE:      wave1/integration @b911d7f1a (the
+           rev-integrator-union merge itself)
+BRANCH:    corr/integrator-union (lane
+           corr-integrator-union)
+PR:        base wave1/integration, title
+           `corr-integrator-union: heal rev findings`
+VERDICT:   all four findings closed by real
+           record/comment/ROWS heals.
+
+           Closure:
+           (1) F-UNION-REV-1 (n): merge a83d9fa47's
+               "orphan diff3 markers removed" claim
+               corrected -- the committed change was
+               a cosmetic `====`-banner tail restyle
+               (25 -> 18 `=`) on the corr-w25-fspick
+               END-decl comment line in lib.rs,
+               glued by the Re-aim comment; no real
+               marker line at either parent.
+               Disclosed in the corrective table at
+               docs/tracku/CORR_INTEGRATOR_UNION.md
+               + append-only addendum on
+               docs/tracku/CORR_W25_EPOLL_PWAIT2.md.
+               Flips
+               defect_f_union_rev1_banner_restyle_
+               undisclosed.
+           (2) F-UNION-REV-2 (n): 580f72c15's silent
+               heals disclosed -- committed
+               `||||||| parent of b423afeb2` orphan
+               dropped at .gitignore:2443 (P2 side)
+               + 4 duplicate MODS
+               (r_ext_vmcs_state, r_fabric_hygiene,
+               r_fix_sched_idle, r_fix_cap_destroy)
+               dedup'd; f934b5f80 repeats the silent
+               dedup. Corrective table rows +
+               append-only addendum on
+               docs/tracku/W25_EPOLL_PWAIT2.md.
+               Flips
+               defect_f_union_rev2_silent_heals_
+               undisclosed.
+           (3) F-UNION-REV-3 (n): stale anchor
+               comments rewritten in place --
+               r_corr_w25_mempolicy_home.rs comment
+               now names ecefc4818 (const's true
+               anchor; a83d9fa47 kept only as
+               intermediate history) and
+               r_corr_w25_mempolicy.rs comment now
+               names ecefc4818 (was "the pkeys merge
+               b0b3b029c"). Comment text only; the
+               const bytes are untouched. Flips
+               defect_f_union_rev3_stale_anchor_
+               comments.
+           (4) F-UNION-REV-4 (n): lib.rs
+               successor_admits ROWS repacked so
+               each family's impl row is
+               immediately followed by rev then
+               corr for w25-bpf, w25-itimer,
+               w25-perf-event, w25-sched,
+               w25-sendfile, w25-signalfd, w25-futex
+               + the duplicate `| w25-signalfd |`
+               impl row dedup'd (first occurrence
+               kept). Pure reorder + one dedup --
+               zero row loss (set identical save
+               the new `| w25-integrator-union-corr
+               |` row). Flips
+               defect_f_union_rev4_rows_adjacency.
+SCOPE:     record/comment/ROWS heals ONLY --
+           docs/tracku/CORR_INTEGRATOR_UNION.md
+           (new corrective record), append-only
+           `## Corrective addendum
+           (corr-integrator-union)` on
+           docs/tracku/CORR_W25_EPOLL_PWAIT2.md +
+           docs/tracku/W25_EPOLL_PWAIT2.md, two
+           comment rewrites inside healed pins
+           (r_corr_w25_mempolicy{,_home}.rs), one
+           ROWS reorder + one dedup + one sorted
+           insert `| w25-integrator-union-corr |`
+           (pair-adjacent after the rev row, lane
+           comment noting the repack) in
+           kernel/tests/r01a-host/src/lib.rs,
+           TRACK-U-NATIVE-USERLAND.md +1 END row,
+           .gitignore +1 negation
+           `!kernel/logs/corr-integrator-union/
+           **/*.{log,txt}` + sidecar negation.
+           ZERO kernel/src, shared, libveridian,
+           vmm_smoke, init, tools, pm, bootloader,
+           crates, init/src/loader.rs bytes. ZERO
+           edits to the review pin file and ZERO
+           edits to the review doc's findings text.
+           No BASE_SHA/LANE_HEAD/MERGE_BASE scope
+           consts exist for this lane (no new pin
+           file) -- the re-anchor step is
+           not-applicable.
+FINDINGS CLOSED: F-UNION-REV-1, F-UNION-REV-2,
+           F-UNION-REV-3, F-UNION-REV-4.
+EXPECTED-RED: none on this module -- all 16
+           r_rev_integrator_union tests green.
+           Ambient classes elsewhere on the tree
+           (frozen-window scope pins + stale TRACK-U
+           census counters, e.g. r_rev_w10_guest_tick
+           1026 vs live count, + the r_corr_w25_sched
+           sorted-window pin whose seq next-seat was
+           broken pre-lane by the sched-affinity
+           family landing) are integrator-owned
+           re-anchors red at base, not this lane's.
+PAIRED ATTRIBUTION: single-leg run at the head tip
+           (dispatch-scoped module run -- the pin
+           assertions ARE the review's); ROWS census
+           pre/post diff recorded at
+           kernel/logs/corr-integrator-union/
+           rows-census-diff.txt (1069 -> 1069
+           entries, +1 new corr row, -1 dup
+           signalfd impl).
+GATES:     `cd /tmp && RUST_MIN_STACK=16777216
+           R01A_HOST_REPO_ROOT=<wt>
+           CARGO_TARGET_DIR=/tmp/host-target-corr-union
+           cargo test --manifest-path
+           <wt>/kernel/tests/r01a-host/Cargo.toml
+           --lib r_rev_integrator_union`
+           -> test result: ok. 16 passed; 0 failed;
+           0 ignored; 13773 filtered out.
+           `bash tools/check-abi-freeze.sh`
+           -> PASS: all 76 manifest-touching
+           transition(s) since latest gated manifest
+           commit 3bb2feb4a4e3 are amendment-covered;
+           PASS: frozen surface identical to
+           committed manifest.
+           rustfmt --edition 2021 --check clean on the
+           touched pin files; lib.rs carries
+           pre-existing repo drift so only the moved
+           rows' own shape matters (verbatim-preserved
+           lines + one sibling-shaped insert).
+           US-ASCII on all authored surfaces.
+TAIL:      kernel/logs/corr-integrator-union/
+           pin-run-tail.log (16/16 verbatim),
+           rows-census-diff.txt (pre/post census).
