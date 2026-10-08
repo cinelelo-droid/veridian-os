@@ -104,10 +104,10 @@ Consolidated defect queue from the external static-audit agents (gpt6.1 sol), ve
 
 | ID | Sev | Finding | Site | Fix lane | Status |
 |----|-----|---------|------|----------|--------|
-| F-VFS-1 | P2 | rename within full dir rejected: check_dir_has_room runs before removing source entry even when same-dir | crates/veridian-vfs-core/src/fs_mock.rs:799-856 | w25-vfs-mock | QUEUED (brief staged) |
-| F-VFS-2 | P2 | write_data allocates+associates data slot before FileTooLarge check -> slot leaked on refused write | crates/veridian-vfs-core/src/fs_mock.rs:643-670 | w25-vfs-mock | QUEUED (brief staged) |
-| F-VFS-3 | P2 | cross-mount rename checks only driver_id, not mount identity | crates/veridian-vfs-core/src/server.rs:4818-4827 | w25-vfs-mock | QUEUED (brief staged) |
-| F-VFS-4 | P2 | normalize strips trailing slash; handle_open loses requires-directory semantics | crates/veridian-vfs-core/src/path.rs:340-405; server.rs:3934-3950 | w25-vfs-mock | QUEUED (brief staged) |
+| F-VFS-1 | P2 | rename within full dir rejected: check_dir_has_room runs before removing source entry even when same-dir | crates/veridian-vfs-core/src/fs_mock.rs:799-856 | w25-vfs-mock | IN-LANE (0fb94e7a) |
+| F-VFS-2 | P2 | write_data allocates+associates data slot before FileTooLarge check -> slot leaked on refused write | crates/veridian-vfs-core/src/fs_mock.rs:643-670 | w25-vfs-mock | IN-LANE (0fb94e7a) |
+| F-VFS-3 | P2 | cross-mount rename checks only driver_id, not mount identity | crates/veridian-vfs-core/src/server.rs:4818-4827 | w25-vfs-mock | IN-LANE (0fb94e7a) |
+| F-VFS-4 | P2 | normalize strips trailing slash; handle_open loses requires-directory semantics | crates/veridian-vfs-core/src/path.rs:340-405; server.rs:3934-3950 | w25-vfs-mock | IN-LANE (0fb94e7a) |
 
 ## TCB state machine (round 2, verified)
 
