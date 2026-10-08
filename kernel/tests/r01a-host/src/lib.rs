@@ -12230,6 +12230,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_keyctl", /* Re-aim (rev-w25-keyctl): review pin mod admitted sorted */
         "r_rev_w25_landlock", /* Re-aim (rev-w25-landlock): review pin mod admitted sorted */
         "r_rev_w25_madvise", /* Re-aim (rev-w25-madvise): review pin mod admitted sorted */
+        "r_rev_w25_map_shadow_stack", /* Re-aim (rev-w25-map-shadow-stack): review pin mod admitted sorted */
         "r_rev_w25_membarrier", /* Re-aim (rev-w25-membarrier): review pin mod admitted sorted */
         "r_rev_w25_memfd_seal", /* Re-aim (rev-w25-memfd-seal): review pin mod admitted sorted */
         "r_rev_w25_memfd_secret", /* Re-aim (rev-w25-memfd-secret): review pin mod admitted sorted */
@@ -13670,6 +13671,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-madvise-rev |", /* Re-aim (rev-w25-madvise): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-madvise |", /* Re-aim (corr-w25-madvise): corr ledger row admitted sorted (pair-adjacent to the review row) */
         "| w25-map-shadow-stack |", /* Re-aim (w25-map-shadow-stack): this lane's ledger row admitted sorted */
+        "| w25-map-shadow-stack-rev |", /* Re-aim (rev-w25-map-shadow-stack): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-membarrier |", /* Re-aim (w25-membarrier): this lane's ledger row admitted sorted */
         "| w25-membarrier-rev |", /* Re-aim (rev-w25-membarrier): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-membarrier |", /* Re-aim (corr-w25-membarrier): corr ledger row admitted sorted (pair-adjacent to the review row) */
@@ -28087,3 +28089,5 @@ pub mod r_corr_w25_restart_syscall;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (w25-map-shadow-stack): this lane's END decl */
 pub mod r_w25_map_shadow_stack;
+/* Re-aim (rev-w25-map-shadow-stack): this lane's END decl */
+pub mod r_rev_w25_map_shadow_stack;

@@ -1,0 +1,11 @@
+bash tools/linux-guest/pack-w25-map-shadow-stack-initramfs.sh /tmp/rev-w25hs-pack/initramfs.cpio
+init  sha256 37daeb9e81ca469a17e3afa9d691241334cd92886fbd4e46a2aed53006a8d742  == sidecar claim
+cpio  sha256 d616b6755a5b943f66c71bf60815cbdb6e3314b273b03b7245b8abc355d71f4c  == sidecar claim
+pack script index mode 100755 (by-path invocation convention holds).
+
+F-W25HS-REV-3 note: the script's header comment narrates the
+corr-w25-restart-syscall persona ("the nr 219 door: the raw-call
+refusal family (-EINTR no-block, idempotent, register-junk
+insensitive), the staged restart-block legs ... the task's
+restart_block") -- copy-paste residue; it builds the right source
+(tools/linux-guest/src/w25-map-shadow-stack-init.c).

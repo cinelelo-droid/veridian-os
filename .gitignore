@@ -2255,3 +2255,10 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/w25-map-shadow-stack/.
 !kernel/logs/w25-map-shadow-stack/**/*.log
 !kernel/logs/w25-map-shadow-stack/**/*.txt
+
+# rev-w25-map-shadow-stack lane evidence dir (own nr-453 re-probe +
+# ELF four-tree re-derivation + merge compile-error capture +
+# merge-region slice + pack re-run + paired suite comms) under
+# kernel/logs/rev-w25-map-shadow-stack/.
+!kernel/logs/rev-w25-map-shadow-stack/**/*.log
+!kernel/logs/rev-w25-map-shadow-stack/**/*.txt
