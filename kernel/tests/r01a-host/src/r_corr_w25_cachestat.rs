@@ -102,9 +102,10 @@ mod tests {
     /// by the "freeze LANE_HEAD" commit).
     const LANE_HEAD: &str = "694a0913ab19ffae0e54db520a4a7b05eb90731c";
     /// Live merge-base cross-check: identical to BASE_SHA at
-    /// dispatch; assert it so a drifted union graft is caught
-    /// rather than silently widening the frozen window.
-    const MERGE_BASE: &str = "63e8ef7ba0ce113610d0385399af6de710dda94a";
+    /// dispatch; re-anchored to `d1c2f67ca` after this lane's
+    /// union fuse merged the mount-setattr + map-shadow-stack-rev
+    /// tip in (the frozen BASE_SHA..LANE_HEAD window is unchanged).
+    const MERGE_BASE: &str = "d1c2f67ca4e78ab24591c944a2763e3a9ccaea76";
 
     /// The 37 stage names in wire order (== the packed blob).
     const STAGES: [&str; 37] = [
