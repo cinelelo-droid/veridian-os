@@ -13122,9 +13122,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-posix-mq |", /* Re-aim (corr-w25-posix-mq): corr ledger row admitted sorted */
         "| corr-w25-pthread |", /* Re-aim (corr-w25-pthread): corr ledger row admitted sorted */
         "| corr-w25-rtc-wallclock |", /* Re-aim (corr-w25-rtc-wallclock): corr ledger row admitted sorted */
-        "| corr-w25-sched |", /* Re-aim (corr-w25-sched): corr ledger row admitted sorted */
         "| corr-w25-signal-delivery |", /* Re-aim (corr-w25-signal-delivery): corr ledger row admitted sorted */
-        "| corr-w25-signalfd |", /* Re-aim (corr-w25-signalfd): corr ledger row admitted sorted */
         "| corr-w25-splice |", /* Re-aim (corr-w25-splice): corr ledger row admitted sorted */
         "| corr-w25-syslog-kmsg |", /* Re-aim (corr-w25-syslog-kmsg): corr ledger row admitted sorted */
         "| corr-w25-sysv-sem |", /* Re-aim (corr-w25-sysv-sem): corr ledger row admitted sorted */
@@ -13657,8 +13655,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-blk-write-path-rev |", /* Re-aim (rev-w25-blk-write-path): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-boot-deposit |", /* Re-aim (w25-boot-deposit): this lane's ledger row admitted sorted */
         "| w25-bpf |", /* Re-aim (w25-bpf): this lane's ledger row admitted sorted */
-        "| w25-bpf-corr |", /* Re-aim (corr-w25-bpf): corr ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-bpf-rev |", /* Re-aim (rev-w25-bpf): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-bpf-corr |", /* Re-aim (corr-w25-bpf): corr ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-cachestat |", /* Re-aim (w25-cachestat): this lane's ledger row admitted sorted */
         "| w25-cachestat-rev |", /* Re-aim (rev-w25-cachestat): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-cachestat |", /* Re-aim (corr-w25-cachestat): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -13724,8 +13722,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-fspick-corr |", /* Re-aim (corr-w25-fspick): corr ledger row admitted sorted (pair-adjacent to the review row) */
         "| w25-fsync-dir |", /* Re-aim (w25-fsync-dir): this lane's ledger row admitted sorted */
         "| w25-fsync-dir-rev |", /* Re-aim (rev-w25-fsync-dir): review ledger row admitted sorted (pair-adjacent to the impl row) */
-        "| w25-futex |", /* Re-aim (w25-futex): this lane's ledger row admitted sorted */
         "| corr-w25-fsync-dir |", /* Re-aim (corr-w25-fsync-dir): corr ledger row admitted pair-adjacent to the review row */
+        "| w25-futex |", /* Re-aim (w25-futex): this lane's ledger row admitted sorted */
         "| w25-futex-rev |", /* Re-aim (rev-w25-futex): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-futex |", /* Re-aim (corr-w25-futex): corr ledger row admitted pair-adjacent to the review row */
         "| w25-futex-waitv |", /* Re-aim (w25-futex-waitv): this lane's ledger row admitted sorted */
@@ -13743,6 +13741,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-inotify |", /* Re-aim (w25-inotify): this lane's ledger row admitted sorted */
         "| w25-inotify-rev |", /* Re-aim (rev-w25-inotify): review ledger row admitted sorted */
         "| w25-integrator-union-rev |", /* Re-aim (rev-integrator-union): review ledger row admitted sorted */
+        "| w25-integrator-union-corr |", /* Re-aim (corr-integrator-union): corr ledger row admitted sorted, pair-adjacent to the review row; F-UNION-REV-4 repack note -- this lane's heal reseated the broken impl->rev->corr triads (w25-bpf/itimer/perf-event/sched/sendfile/signalfd/futex) adjacent + dedup'd the duplicate `| w25-signalfd |` impl row; zero row loss otherwise */
         "| w25-io-uring |", /* Re-aim (w25-io-uring): this lane's ledger row admitted sorted */
         "| w25-io-uring-rev |", /* Re-aim (rev-w25-io-uring): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-io-uring |", /* Re-aim (corr-w25-io-uring): corr ledger row admitted sorted (pair-adjacent to the review row) */
@@ -13753,8 +13752,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-ipv6 |", /* Re-aim (corr-w25-ipv6): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-irq-delivery-fixes |", /* Re-aim (w25-irq-delivery-fixes): this lane's ledger row admitted sorted */
         "| w25-itimer |", /* Re-aim (w25-itimer): this lane's ledger row admitted sorted */
-        "| w25-itimer-corr |", /* Re-aim (corr-w25-itimer): corr ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-itimer-rev |", /* Re-aim (rev-w25-itimer): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-itimer-corr |", /* Re-aim (corr-w25-itimer): corr ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-kcmp |", /* Re-aim (w25-kcmp): this lane's ledger row admitted sorted */
         "| w25-kcmp-rev |", /* Re-aim (rev-w25-kcmp): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-kcmp |", /* Re-aim (corr-w25-kcmp): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -13808,8 +13807,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-openat2 |", /* Re-aim (w25-openat2): this lane's ledger row admitted sorted */
         "| w25-openat2-rev |", /* Re-aim (rev-w25-openat2): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-perf-event |", /* Re-aim (w25-perf-event): this lane's ledger row admitted sorted */
-        "| w25-perf-event-corr |", /* Re-aim (corr-w25-perf-event): corr ledger row admitted pair-adjacent to the impl row */
         "| w25-perf-event-rev |", /* Re-aim (rev-w25-perf-event): review ledger row admitted pair-adjacent to the impl row */
+        "| w25-perf-event-corr |", /* Re-aim (corr-w25-perf-event): corr ledger row admitted pair-adjacent to the impl row */
         "| w25-pidfd |", /* Re-aim (w25-pidfd): this lane's ledger row admitted sorted */
         "| w25-pidfd-corr |", /* Re-aim (corr-w25-pidfd): corr ledger row admitted pair-adjacent to the impl row */
         "| w25-pkeys |", /* Re-aim (w25-pkeys): this lane's ledger row admitted sorted */
@@ -13854,6 +13853,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-rtc-wallclock |", /* Re-aim (w25-rtc-wallclock): this lane's ledger row admitted sorted */
         "| w25-rtc-wallclock-rev |", /* Re-aim (rev-w25-rtc-wallclock): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-sched |", /* Re-aim (w25-sched): this lane's ledger row admitted sorted */ /* Re-aim (corr-w25-sched): F-W25SD-REV-2 -- seat re-sorted from admission order (was after seccomp) */
+        "| w25-sched-rev |", /* Re-aim (rev-w25-sched): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| corr-w25-sched |", /* Re-aim (corr-w25-sched): corr ledger row admitted sorted */
         "| w25-sched-affinity |", /* Re-aim (w25-sched-affinity): this lane's ledger row admitted sorted (family-adjacent to the w25-sched seat) */
         "| w25-sched-attr |", /* Re-aim (w25-sched-attr): this lane's ledger row admitted sorted (family-adjacent to the w25-sched seat, after sched-affinity) */
         "| w25-sched-attr-rev |", /* Re-aim (rev-w25-sched-attr): review ledger row admitted sorted (pair-adjacent to the impl row) */
@@ -13865,17 +13866,16 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-seccomp |", /* Re-aim (w25-seccomp): this lane's ledger row admitted sorted */
         "| w25-seccomp-rev |", /* Re-aim (rev-w25-seccomp): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-seccomp |", /* Re-aim (corr-w25-seccomp): corr ledger row admitted (pair-adjacent to the rev row) */
-        "| w25-sched-rev |", /* Re-aim (rev-w25-sched): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-sendfile |", /* Re-aim (w25-sendfile): this lane's ledger row admitted sorted */
-        "| w25-sendfile-corr |", /* Re-aim (corr-w25-sendfile): corr ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-sendfile-rev |", /* Re-aim (rev-w25-sendfile): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-sendfile-corr |", /* Re-aim (corr-w25-sendfile): corr ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-signal-delivery |", /* Re-aim (w25-signal-delivery): this lane's ledger row admitted sorted */
         "| w25-signal-delivery-rev |", /* Re-aim (rev-w25-signal-delivery): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-signalfd |", /* Re-aim (w25-signalfd): this lane's ledger row admitted sorted */
         "| w25-signalfd-rev |", /* Re-aim (rev-w25-signalfd): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| corr-w25-signalfd |", /* Re-aim (corr-w25-signalfd): corr ledger row admitted sorted */
         "| w25-splice |", /* Re-aim (w25-splice): this lane's ledger row admitted sorted */
         "| w25-splice-rev |", /* Re-aim (rev-w25-splice): review ledger row admitted sorted (pair-adjacent to the impl row) */
-        "| w25-signalfd |", /* Re-aim (w25-signalfd): this lane's ledger row admitted sorted */
         "| w25-statfs |", /* Re-aim (w25-statfs): this lane's ledger row admitted sorted */
         "| w25-statfs-rev |", /* Re-aim (rev-w25-statfs): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-statfs |", /* Re-aim (corr-w25-statfs): corr ledger row admitted (pair-adjacent to the rev row) */

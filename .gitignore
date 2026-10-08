@@ -2560,3 +2560,8 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/rev-integrator-union/**/*.txt
 # rev-integrator-union sidecar rides kernel/logs/
 !kernel/logs/solo-integration/rev-integrator-union.cmd.txt
+# corr-integrator-union corrective evidence dir (pre/post ROWS
+# census diff + pin run tail -- see kernel/logs/corr-integrator-union/).
+!kernel/logs/corr-integrator-union/**/*.{log,txt}
+# corr-integrator-union sidecar rides kernel/logs/
+!kernel/logs/solo-integration/corr-integrator-union.cmd.txt
