@@ -1,0 +1,13 @@
+corr-w25-cachestat re-probe receipt (F-W25CS-REV-1) -- 6.8.0-1061-aws
+probe: raw syscall nr 447 (memfd_secret) + nr 451 (cachestat);
+same shape as the review's kernel/logs/rev-w25-cachestat/host-reprobe.c
+BARE host:
+memfd_secret(0) -> 3 (valid fd)
+cachestat(secretfd) rc=0 c=0 d=0 w=0 e=0 f=0
+UNDER the lane's own envelope (sudo -n unshare -Urn --fork --pid --mount-proc):
+memfd_secret(0) -> 3 (valid fd)
+cachestat(secretfd) rc=0 c=0 d=0 w=0 e=0 f=0
+/proc/cmdline secretmem knob:
+  (absent -- default-enabled kernel)
+verdict: the door is PRESENT on this host -- the lane's
+recorded -ENOSYS host verdict was falsified.

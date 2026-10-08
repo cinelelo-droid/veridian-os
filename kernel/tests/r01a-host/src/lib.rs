@@ -11750,6 +11750,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_acct", /* Re-aim (corr-w25-acct): corr pin mod admitted sorted */
         "r_corr_w25_blk_write_path", /* Re-aim (corr-w25-blk-write-path): corr pin mod admitted sorted */
         "r_corr_w25_bpf", /* Re-aim (corr-w25-bpf): corr pin mod admitted sorted */
+        "r_corr_w25_cachestat", /* Re-aim (corr-w25-cachestat): corr pin mod admitted sorted */
         "r_corr_w25_cap_prctl", /* Re-aim (corr-w25-cap-prctl): corr pin mod admitted sorted */
         "r_corr_w25_chroot_pivot", /* Re-aim (corr-w25-chroot-pivot): corr pin mod admitted sorted */
         "r_corr_w25_close_range", /* Re-aim (corr-w25-close-range): corr pin mod admitted sorted */
@@ -13583,6 +13584,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-bpf-rev |", /* Re-aim (rev-w25-bpf): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-cachestat |", /* Re-aim (w25-cachestat): this lane's ledger row admitted sorted */
         "| w25-cachestat-rev |", /* Re-aim (rev-w25-cachestat): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| corr-w25-cachestat |", /* Re-aim (corr-w25-cachestat): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-cap-prctl |", /* Re-aim (w25-cap-prctl): this lane's ledger row admitted sorted */
         "| w25-cap-prctl-rev |", /* Re-aim (rev-w25-cap-prctl): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-cap-prctl |", /* Re-aim (corr-w25-cap-prctl): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -28140,3 +28142,26 @@ pub mod r_w25_fchmodat2;
 // TRACK-U +1 END row | w25-cachestat-rev |.
 /* Re-aim (rev-w25-cachestat): this lane's END decl */
 pub mod r_rev_w25_cachestat;
+
+// LANE corr-w25-cachestat -- corrective leg of
+// rev-w25-cachestat (merged 63e8ef7ba onto
+// wave1/integration): the four rev-w25-cachestat findings
+// healed verbatim on the record surfaces (memfd_secret
+// live on this host bare + under the lane's envelope,
+// cachestat rc=0 zeros -- corr-reprobe.txt re-derives it;
+// the frk mark's verbatim c=3 wst=0 fields with no dirty
+// field, dirty legs wr4/rd4/dn4/mmw d=4; the singleton
+// one-boot wire iteration=1 of 1, census =1s; the denial
+// cite names carrier-denied-at-tip.log :217 on GOAL
+// EVIDENCE + host-probe.log). Record-surface heals only;
+// the lone init/src byte is the loader clause grafted LAST
+// in the mega-line comment chain. Defect pins
+// defect_F_w25cs_rev{1..4} flip green; corr pin
+// re-derives the healed states + defect-pins-verbatim +
+// declared-scope + heal-confinement + bookkeeping. Corr
+// doc docs/tracku/CORR_W25_CACHESTAT.md; sidecar
+// kernel/logs/solo-integration/corr-w25-cachestat.cmd.txt;
+// evidence kernel/logs/corr-w25-cachestat/.
+// TRACK-U +1 END row | corr-w25-cachestat |.
+/* Re-aim (corr-w25-cachestat): this lane's END decl */
+pub mod r_corr_w25_cachestat;

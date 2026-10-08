@@ -19,9 +19,12 @@
 #   4. Dry-run runs the documented patch: w25_mark -> write
 #      via dup2(1,300)+w25_write(300,..) so a host exec
 #      emits marks on fd 300 (COM1 ioperm is ring-0 only).
-#   5. memfd_secret returns -ENOSYS on this box (secretmem
-#      disabled at boot); the `sec` stage carries the raw rc
-#      and only asserts counts when the door exists.
+#   5. memfd_secret returns a valid fd on this box -- bare
+#      and under the lane's own unshare envelope -- and
+#      cachestat on it answers rc=0 zero counts (the door
+#      belongs to the PRESENT family here); the `sec` stage
+#      carries the raw rc and only asserts counts when the
+#      door exists.
 #   6. Pre-existing tip defect healed (merge artifact):
 #      duplicate `limit:` field at loader.rs:2837-2838 --
 #      the w25-process-mrelease and w25-restart-syscall
@@ -64,7 +67,11 @@
 #   kernel/logs/w25-cachestat/dry-run.strace -- the door
 #     ledger (syscall_0x1c3 x38, door-for-door match).
 #   kernel/logs/w25-cachestat/carrier-release.host-smp1-m768.log
-#     -- the denial record (evidence of the tip breach).
+#     -- the landed carrier wire (37/37 counted marks ok=1 on
+#     the healed tip; one guest boot).
+#   kernel/logs/w25-cachestat/carrier-denied-at-tip.log --
+#     the verbatim loader denial (:217), evidence of the
+#     pre-heal tip breach.
 # CARRIER INVOCATION (the sibling-verbatim recipe)
 #   cp kernel/payloads/linux/bzImage target/linux-guest/bzImage
 #   tools/linux-guest/pack-w25-cachestat-initramfs.sh
@@ -76,13 +83,16 @@
 #     --log kernel/logs/w25-cachestat/carrier-release.host-smp1-m768.log
 # CARRIER PROOF
 #   carrier-release.host-smp1-m768.log: all 37 counted
-#   marks ini..all present (guest iterates twice -> each
-#   appears 2x; per-boot census =1s), `w25cs cnt` ledger
+#   marks ini..all present, each a singleton (one guest
+#   boot; cmd.txt records iteration=1 of 1; the done census
+#   carries all =1s), `w25cs cnt` ledger
 #   cs=37 wr=10 rd=4 mm=3 ch=1, `w25cs done:` census echo
 #   strictly after `w25rs done:` -- all ok=1.
 #   GUEST DELTA: 6.6 tmpfs marks written folios PG_dirty
-#   (wr4 d=4, frk d=3) vs host 6.8's d=0 -- persona binds
-#   d == 0 || d == c (all-or-nothing shmem-dirty).
+#   (wr4 d=4, rd4 d=4, dn4 d=4, mmw d=4; the frk mark
+#   carries c=3 wst=0 and prints no dirty field) vs host
+#   6.8's d=0 -- persona binds d == 0 || d == c
+#   (all-or-nothing shmem-dirty).
 # GATES (own-module)
 #   cargo check -p vmm_smoke --target x86_64-unknown-none
 #     --features w22-virtio-console: PASS

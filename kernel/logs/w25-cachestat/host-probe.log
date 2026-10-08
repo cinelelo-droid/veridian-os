@@ -86,9 +86,10 @@ fd taxonomy summary: the door answers -EBADF only for
 non-fd/O_PATH; every openable inode-ish fd (dir, pipe, socket,
 dev, procfs, memfd, secretmem) answers rc=0 with zero counts --
 there is no -ENOTDIR/-ESPIPE/-EINVAL fd-class refusal at all.
-(memfd_secret on this host returned -1/ENOSYS: the syscall is
-disabled (secretmem_enable=0), so the secretmem leg carries
-rc=-38 when unavailable -- the persona's sec stage binds both
+(memfd_secret on this host returns a valid fd, bare and under
+the lane's own unshare envelope, and cachestat on it answers
+rc=0 with zero counts -- the secretmem door belongs to the
+PRESENT family here; the persona's sec stage binds both
 families and prints the raw rc either way.)
 
 strace decoding note: strace 5.16 predates cachestat -- the
@@ -201,7 +202,7 @@ correct formula all along.
 Carrier run evidence (verbatim loader verdict):
   [loader] staging demand 210 exceeds declared span
   3888..4096; denied
-  -- kernel/logs/w25-cachestat/carrier-release.host-smp1-m768.log
+  -- kernel/logs/w25-cachestat/carrier-denied-at-tip.log
   (terminal_marker=absent; the guest never booted vmm_smoke)
 
 STOP-AND-REPORT: this graft cannot produce carrier wire
@@ -238,8 +239,9 @@ evidence of the pre-heal breach).
 
 GUEST-VS-HOST SEMANTIC DELTA found on the wire: the guest's
 6.6 tmpfs marks every written shmem folio PG_dirty ->
-nr_dirty == nr_cache (wr4 d=4, frk d=3), while the host's
-6.8 tmpfs reports nr_dirty 0 for the same calls. The
+nr_dirty == nr_cache (wr4 d=4, rd4 d=4, dn4 d=4, mmw d=4;
+the frk mark carries c=3 wst=0 and no dirty field), while
+the host's 6.8 tmpfs reports nr_dirty 0 for the same calls. The
 persona's tmpfs-dirty legs bind the all-or-nothing shared
 truth (d == 0 || d == c) -- the ext4 battery in this log
 carries the real dirty/writeback/evicted/fouled semantics.

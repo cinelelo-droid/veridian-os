@@ -199,3 +199,29 @@ carrier-recount.txt, elf-remeasure.txt, host-reprobe.c /
 host-reprobe.out / host-reprobe-envelope.{txt,out},
 kallsyms.txt, census-recount.txt, dry-run-recount.txt,
 scope.txt, bookkeeping.txt, impl-pins.txt, findings.txt.
+
+## Corrective addendum (corr-w25-cachestat)
+
+Corrective lane `corr/w25-cachestat` closing the four
+findings, branched off `origin/wave1/integration` tip
+`63e8ef7ba` (this review's own merge). All four record
+falsities are fixed verbatim on their surfaces; every
+committed wire byte and the runtime evidence stand. Zero
+edits to the findings above.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W25CS-REV-1 (m) | CLOSED | `host-probe.log`'s fd-taxonomy parenthetical and the impl sidecar's DISCLOSURE 5 now record the measured truth: `memfd_secret(0)` returns a valid fd on this box (6.8.0-1061-aws), bare and under the lane's own unshare envelope, and cachestat on it answers rc=0 with zero counts -- the door belongs to the PRESENT family here; `/proc/cmdline` carries no secretmem knob. Re-derived on `kernel/logs/corr-w25-cachestat/corr-reprobe.txt` (this lane's raw nr-447 + nr-451 probe). The guest wire `sec rc=0 c=0` is unaffected. |
+| F-W25CS-REV-2 (m) | CLOSED | Both surfaces now record the verbatim wire fields: the committed frk mark `w25cs frk cp=374 rc=0 c=3 wst=0 ok=1` (:68748) carries `c=3 wst=0` and no dirty field -- no record surface attributes a dirty value to frk anymore; the genuine tmpfs-dirty legs stay narrated as wr4/rd4/dn4/mmw `d=4` (impl sidecar CARRIER PROOF + `host-probe.log` GUEST-VS-HOST DELTA). |
+| F-W25CS-REV-3 (m) | CLOSED | The impl sidecar's CARRIER PROOF now describes the singleton wire honestly: every one of the 37 counted marks appears exactly once on the one-boot 120,450-line wire (cmd.txt `iteration=1 of 1`, `iter1_terminal_marker=observed`, the `w25cs done:` census carries all `=1`s). The "2x"/"iterates twice" multiplicity claim is gone. |
+| F-W25CS-REV-4 (nn) | CLOSED | Both surfaces now name `kernel/logs/w25-cachestat/carrier-denied-at-tip.log` (:217) for the verbatim loader denial: the impl sidecar's GOAL EVIDENCE lists the denied log and labels `carrier-release.host-smp1-m768.log` the landed wire, and `host-probe.log`'s carrier-run-evidence citation names the denied log. |
+
+Defect pins: `defect_F_w25cs_rev1_secretmem_host_record`,
+`defect_F_w25cs_rev2_frk_dirty_fabricated`,
+`defect_F_w25cs_rev3_mark_multiplicity_2x`,
+`defect_F_w25cs_rev4_denial_record_mislabel` (all four
+flipped green by this lane's heals) in the frozen
+`kernel/tests/r01a-host/src/r_rev_w25_cachestat.rs`. The
+corr module
+`kernel/tests/r01a-host/src/r_corr_w25_cachestat.rs`
+re-derives the healed states host-side.

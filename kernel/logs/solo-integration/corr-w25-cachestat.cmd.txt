@@ -1,0 +1,84 @@
+# corr-w25-cachestat -- corrective leg of rev-w25-cachestat
+#
+# TIMESTAMP 2026-10-08 (UTC)
+# RUNNER   host 6.8.0-1061-aws, 32GB, cgroup v2.
+# BASE     origin/wave1/integration tip 63e8ef7ba -- the
+#          rev-w25-cachestat merge itself (dispatch tip).
+# BRANCH   corr/w25-cachestat (worktree
+#          /home/ubuntu/repos/veridian-os-corr-w25-cachestat)
+# VERDICT  ALL 4 FINDINGS CLOSED -- record-surface heals
+#          only; every falsified literal verified absent on
+#          both surfaces, every healed claim re-derived
+#          against the committed wire + a fresh host probe.
+# SCOPE
+#   healed: kernel/logs/w25-cachestat/host-probe.log (the
+#     fd-taxonomy parenthetical :89-93, the denial cite
+#     :204, the GUEST-VS-HOST DELTA parenthetical :241-243)
+#   healed: kernel/logs/solo-integration/w25-cachestat.cmd.txt
+#     (DISCLOSURE 5, GOAL EVIDENCE file list, CARRIER PROOF
+#     singleton narration + GUEST DELTA parenthetical)
+#   grafted: init/src/loader.rs -- the `heal
+#     (corr-w25-cachestat, F-W25CS-REV-1..4)` clause appended
+#     LAST inside the stage_span mega-line comment chain
+#     (the armed `limit:` field stays ONE line)
+#   authored: docs/tracku/CORR_W25_CACHESTAT.md,
+#     kernel/tests/r01a-host/src/r_corr_w25_cachestat.rs,
+#     lib.rs x3 admits, TRACK-U END row, .gitignore
+#     negations, the append-only `## Corrective addendum` in
+#     docs/tracku/reviews/w25-cachestat.md, evidence dir
+#     kernel/logs/corr-w25-cachestat/
+#   frozen: review pin assertions, review doc findings text,
+#     review sidecar, rev evidence dir -- zero edits.
+# FINDINGS CLOSED
+#   F-W25CS-REV-1 (m) secretmem host record falsified --
+#     CLOSED: memfd_secret(0) returns a valid fd on this box
+#     bare AND under the lane's own unshare envelope;
+#     cachestat on it rc=0 zero counts. Re-probe receipt
+#     kernel/logs/corr-w25-cachestat/corr-reprobe.txt; both
+#     surfaces re-narrated.
+#   F-W25CS-REV-2 (m) fabricated frk dirty field -- CLOSED:
+#     the wire's frk mark is `w25cs frk cp=374 rc=0 c=3
+#     wst=0 ok=1` (:68748) with no dirty field; both
+#     surfaces record the verbatim fields, genuine dirty
+#     legs wr4/rd4/dn4/mmw d=4.
+#   F-W25CS-REV-3 (m) "each appears 2x" falsified -- CLOSED:
+#     singleton one-boot wire; cmd.txt iteration=1 of 1,
+#     done census all =1s, live recount 37/37 singletons.
+#   F-W25CS-REV-4 (nn) denial-record filename mislabel --
+#     CLOSED: carrier-denied-at-tip.log (:217) named on GOAL
+#     EVIDENCE + host-probe.log; the release log labeled
+#     the landed wire.
+# GATES (verbatim commands + tails)
+#   Paired suite, isolated CARGO_TARGET_DIR per side, run
+#   from /tmp:
+#     RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> \
+#       cargo test --manifest-path <wt>/kernel/tests/r01a-
+#       host/Cargo.toml --lib
+#   BASE leg = detached worktree at 63e8ef7ba; HEAD leg =
+#     this lane's tip.
+#   FAILED-list extraction:
+#     grep -E '^test .* FAILED$' | sed -E
+#       's/^test ([^ ]+) \.\.\. FAILED$/\1/' | sort -u
+#   (suite `failures:` block names folded in the same way)
+#   comm -23 base-only / comm -13 head-only.
+#   EXPECTED-RED -> GREEN attribution: the four
+#     defect_F_w25cs_rev{1..4}_* names (red on base, green
+#     at head) are this lane's heals. Any head-only red
+#     (comm -23) is classified by pin class.
+#   bash tools/check-abi-freeze.sh: PASS (tail in
+#     kernel/logs/corr-w25-cachestat/abi-freeze.log).
+#   rustfmt --edition 2021 --check
+#     kernel/tests/r01a-host/src/r_corr_w25_cachestat.rs:
+#     clean (own file only; no cargo fmt).
+#   US-ASCII: authored files + every authored line verified
+#     ascii.
+# PAIRED SUITE TAILS -- RECORDED (post-freeze leg)
+#   base-failed.txt / head-failed.txt + comm files in
+#   kernel/logs/corr-w25-cachestat/:
+#   comm -13 (healed at head):
+#     defect_F_w25cs_rev1_secretmem_host_record
+#     defect_F_w25cs_rev2_frk_dirty_fabricated
+#     defect_F_w25cs_rev3_mark_multiplicity_2x
+#     defect_F_w25cs_rev4_denial_record_mislabel
+#   comm -23 (head-only reds): PENDING-RECORDED-LEG
+#   -- tail patched verbatim from the recorded run.

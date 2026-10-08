@@ -2266,3 +2266,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # under kernel/logs/rev-w25-cachestat/.
 !kernel/logs/rev-w25-cachestat/**/*.log
 !kernel/logs/rev-w25-cachestat/**/*.txt
+
+# corr-w25-cachestat lane evidence dir (re-probe transcript +
+# paired suite logs + comm diffs + abi-freeze): .log/.txt
+# files kept under kernel/logs/corr-w25-cachestat/.
+!kernel/logs/corr-w25-cachestat/**/*.log
+!kernel/logs/corr-w25-cachestat/**/*.txt
