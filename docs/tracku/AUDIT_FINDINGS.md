@@ -115,6 +115,18 @@ Consolidated defect queue from the external static-audit agents (gpt6.1 sol), ve
 |----|-----|---------|------|----------|--------|
 | F-TCB-DEEP-1 | P1 | wake_reply_waiters_of collects idx-only woken list; unblock_thread rechecks state+dying but not generation -> stale wake on recycled slot | kernel/src/sched/scheduler.rs:3138-3175,3266-3303,4717 | w25-ipc-signal-gen | MERGED @af9a99a1d |
 
+
+## Mega-audit SYS2 (syscall dispatcher, verified -- 93-door contract ledger)
+
+| ID | Sev | Finding | Site | Fix lane | Status |
+|----|-----|---------|------|----------|--------|
+| F-SYS2-1 | P1 | SYS_TCB_SUSPEND unlinks target from IPC queues BEFORE fallible suspend_thread; idx-only unlink also ignores generation -> orphaned blocked waiter + incarnation race | kernel/src/syscall/mod.rs:3077-3087 | w25-sys2-atomicity | OPEN |
+| F-SYS2-2 | P1 | last-binder scan and destroy_vspace NOT atomic vs SYS_TCB_CONFIGURE binding an inactive TCB into the dying VSpace -> dangling CR3 root; NOTE: code already documents this residual (28.8 comment) -- auditor confirmed real mechanism behind disclosed gap | kernel/src/syscall/mod.rs:2528-2564,3238-3358 | w25-sys2-vspace | OPEN |
+| F-SYS2-3 | P1 | SYS_VSPACE_CREATE: register_created_vspace None (128-slot registry full or tombstone) returns u64::MAX WITHOUT reclaiming the just-allocated PML4/page tables -> user-triggerable physmem leak | kernel/src/syscall/mod.rs:4184-4200 | w25-sys2-vspace | OPEN |
+| F-SYS2-4 | P1 | create_new_vspace telemetry map .expect() panics on page-table OOM or failed shootdown -> user-triggerable kernel panic under memory pressure | kernel/src/mm/vmm.rs:1816-1820 | w25-sys2-vspace | OPEN |
+| F-SYS2-5 | P1 | ~13 IPC delivery paths commit generation-checked then wake via index-only unblock_thread; unblock_thread_if_generation exists but unused there -> stale wake on recycled TCB slot (broader syscall-side family of the F-IPC-1/F-TCB-DEEP-1 class) | kernel/src/syscall/mod.rs:886,1020,1066,1119,1137,1158,1554,1626,1673,1715 et al; kernel/src/sched/scheduler.rs:3315-3326 | w25-sys2-atomicity | OPEN |
+| F-SYS2-6 | P1 | SYS_VSPACE_MAP_ANON frees the data frame on ANY map_page Err including the unproven-shootdown case (remote CPU may cache V->P) -> stale-translation frame reuse; VM analogue of the fixed DMA-residue class | kernel/src/syscall/mod.rs:6579-6590 | w25-sys2-atomicity | OPEN |
+
 ## Prior kernel-defect queue (closed)
 
 F-CFG-8 (capability-scan bound) — MERGED @2dcf8d5df · F-INJ-2/3/4 (event injection) — MERGED @7db54d663 · F-ENUM-6 (x2APIC VERSION read-only) — MERGED @4e5512139 · F-TMR-6 — closed previously.
