@@ -503,7 +503,7 @@ mod tests {
         );
         // Every hunk's line ranges sit inside the fn window --
         // on BOTH sides of the diff.
-        let new_file = read_anchor(SPACE_RS);
+        let new_file = git(&["show", &format!("{LANE_HEAD}:{SPACE_RS}")]);
         let (nstart, nend) = destroy_window(&new_file);
         let old_file = git(&["show", &format!("{BASE}:{SPACE_RS}")]);
         let (ostart, oend) = destroy_window(&old_file);
