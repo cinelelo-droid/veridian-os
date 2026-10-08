@@ -2222,6 +2222,7 @@ kernel/logs/w13-virtio-rng/**/target/
 # under kernel/logs/rev-w25-restart-syscall/.
 !kernel/logs/rev-w25-restart-syscall/**/*.log
 !kernel/logs/rev-w25-restart-syscall/**/*.txt
+
 # corr-w25-process-mrelease lane evidence dir (paired suite
 # logs + failed lists + comm classification) under
 # kernel/logs/corr-w25-process-mrelease/.

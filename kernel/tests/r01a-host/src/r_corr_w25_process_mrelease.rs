@@ -109,7 +109,7 @@ mod tests {
     /// Live merge-base cross-check: identical to BASE_SHA at
     /// dispatch; assert it so a drifted union graft is caught
     /// rather than silently widening the frozen window.
-    const MERGE_BASE: &str = "6d879ecec0466a2192283c6fc588aa2bcf928f06"; // Re-aim (integrator): re-anchored to the pushed tip at this lane's union landing (6479fc38a..b1b2f4102 landed the radix-12 repartition + E0062 duplicate-limit fold -- loader mega-line resolved to their repartition + this lane's clause heals; b1b2f4102..6d879ecec merged rev/w25-restart-syscall -- .gitignore/TRACK-U/lib.rs ENDs unioned chronological, theirs first)
+    const MERGE_BASE: &str = "460aa7232a4dfbb1a5704bd5ae0e082d19545864"; // Re-aim (integrator): re-anchored to the pushed tip at this lane's union landing (6479fc38a..b1b2f4102 radix-12 repartition + E0062 fold; 6d879ecec rev-w25-restart-syscall; 460aa7232 integrator merge of dbb3bb03c -- this lane's END unions re-confirmed, degenerate-marker splice resolved to theirs)
 
     /// The `| <lane> |` row of the TRACK-U ledger.
     fn tracker_row<'a>(tracker: &'a str, lane: &str) -> &'a str {
