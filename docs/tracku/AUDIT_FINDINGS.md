@@ -57,7 +57,7 @@ Consolidated defect queue from the external static-audit agents (gpt6.1 sol), ve
 
 | ID | Sev | Finding | Site | Fix lane | Status |
 |----|-----|---------|------|----------|--------|
-| F-BOOT-1 | P1 | bootloader copies kernel over pages whose AllocateType::Address reservation failed | bootloader/src/main.rs:117-141 | w25-loader-harden | MERGED @27978c05b |
+| F-BOOT-1 | P1 | bootloader copies kernel over pages whose AllocateType::Address reservation failed | bootloader/src/main.rs:117-141 | w25-loader-harden | MERGED @27978c05b — REGRESSION: fail-closed panic fires on self-owned deposit pages (775/2325), blocks all carriers; corrective lane fix/w25-boot-deposit IN-LANE (a54ef14e) |
 | F-ELF-1 | P1 | PT_LOAD unaligned p_vaddr: `page_vaddr - p_vaddr` underflows -> wrong bytes copied silently (or panic) | init/src/loader.rs:4287-4307 | w25-loader-harden | MERGED @27978c05b |
 | F-SPAWN-1 | P1 | PayloadStage::Failed still reaches tcb_start ("domain runs payload-less") | init/src/loader.rs:4812-4879 | w25-loader-harden | MERGED @27978c05b |
 | F-SPAWN-2 | P1 | spawn_unwind does not undo payload transfer / PAYLOAD_INFO_FRAME / PAYLOAD_HDR_FRAME slots | init/src/loader.rs:3737-3906 | w25-loader-harden | MERGED @27978c05b |
