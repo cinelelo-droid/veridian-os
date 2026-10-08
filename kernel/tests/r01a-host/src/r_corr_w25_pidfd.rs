@@ -638,6 +638,14 @@ mod tests {
                     );
                     continue;
                 }
+                // The grafted clause mega-line carries
+                // pre-existing non-ASCII bytes in older
+                // clauses; the graft itself is the ASCII
+                // SUPERSEDED append pinned in
+                // corr_scope_heal_confinement.
+                if line.contains("SUPERSEDED (corr-w25-pidfd heal, F-W25PF-REV-1)") {
+                    continue;
+                }
                 assert!(line.is_ascii(), "non-ASCII authored line in {path}");
             }
         }
