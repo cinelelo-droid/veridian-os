@@ -1,0 +1,354 @@
+36046 execve("/usr/bin/timeout", ["timeout", "12", "./init"], 0x7ffd304370f8 /* 31 vars */) = 0
+36046 brk(NULL)                         = 0x5564548b7000
+36046 arch_prctl(0x3001 /* ARCH_??? */, 0x7fff162bafa0) = -1 EINVAL (Invalid argument)
+36046 mmap(NULL, 8192, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANONYMOUS, -1, 0) = 0x7758ddaa7000
+36046 access("/etc/ld.so.preload", R_OK) = -1 ENOENT (No such file or directory)
+36046 openat(AT_FDCWD, "/etc/ld.so.cache", O_RDONLY|O_CLOEXEC) = 3
+36046 newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=56936, ...}, AT_EMPTY_PATH) = 0
+36046 mmap(NULL, 56936, PROT_READ, MAP_PRIVATE, 3, 0) = 0x7758dda99000
+36046 close(3)                          = 0
+36046 openat(AT_FDCWD, "/lib/x86_64-linux-gnu/libc.so.6", O_RDONLY|O_CLOEXEC) = 3
+36046 read(3, "\177ELF\2\1\1\3\0\0\0\0\0\0\0\0\3\0>\0\1\0\0\0P\237\2\0\0\0\0\0"..., 832) = 832
+36046 pread64(3, "\6\0\0\0\4\0\0\0@\0\0\0\0\0\0\0@\0\0\0\0\0\0\0@\0\0\0\0\0\0\0"..., 784, 64) = 784
+36046 pread64(3, "\4\0\0\0 \0\0\0\5\0\0\0GNU\0\2\0\0\300\4\0\0\0\3\0\0\0\0\0\0\0"..., 48, 848) = 48
+36046 pread64(3, "\4\0\0\0\24\0\0\0\3\0\0\0GNU\0\"\312\n\203\244\0A\"\343\ni\265\227\276\226\341"..., 68, 896) = 68
+36046 newfstatat(3, "", {st_mode=S_IFREG|0755, st_size=2220400, ...}, AT_EMPTY_PATH) = 0
+36046 pread64(3, "\6\0\0\0\4\0\0\0@\0\0\0\0\0\0\0@\0\0\0\0\0\0\0@\0\0\0\0\0\0\0"..., 784, 64) = 784
+36046 mmap(NULL, 2264656, PROT_READ, MAP_PRIVATE|MAP_DENYWRITE, 3, 0) = 0x7758dd800000
+36046 mprotect(0x7758dd828000, 2023424, PROT_NONE) = 0
+36046 mmap(0x7758dd828000, 1658880, PROT_READ|PROT_EXEC, MAP_PRIVATE|MAP_FIXED|MAP_DENYWRITE, 3, 0x28000) = 0x7758dd828000
+36046 mmap(0x7758dd9bd000, 360448, PROT_READ, MAP_PRIVATE|MAP_FIXED|MAP_DENYWRITE, 3, 0x1bd000) = 0x7758dd9bd000
+36046 mmap(0x7758dda16000, 24576, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_FIXED|MAP_DENYWRITE, 3, 0x215000) = 0x7758dda16000
+36046 mmap(0x7758dda1c000, 52816, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_FIXED|MAP_ANONYMOUS, -1, 0) = 0x7758dda1c000
+36046 close(3)                          = 0
+36046 mmap(NULL, 12288, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANONYMOUS, -1, 0) = 0x7758dda96000
+36046 arch_prctl(ARCH_SET_FS, 0x7758dda96740) = 0
+36046 set_tid_address(0x7758dda96a10)   = 36046
+36046 set_robust_list(0x7758dda96a20, 24) = 0
+36046 rseq(0x7758dda970e0, 0x20, 0, 0x53053053) = 0
+36046 mprotect(0x7758dda16000, 16384, PROT_READ) = 0
+36046 mprotect(0x55644d043000, 4096, PROT_READ) = 0
+36046 mprotect(0x7758ddae1000, 8192, PROT_READ) = 0
+36046 prlimit64(0, RLIMIT_STACK, NULL, {rlim_cur=8192*1024, rlim_max=RLIM64_INFINITY}) = 0
+36046 munmap(0x7758dda99000, 56936)     = 0
+36046 getrandom("\x60\x49\x25\xbe\x3d\xce\xe9\x92", 8, GRND_NONBLOCK) = 8
+36046 brk(NULL)                         = 0x5564548b7000
+36046 brk(0x5564548d8000)               = 0x5564548d8000
+36046 openat(AT_FDCWD, "/usr/lib/locale/locale-archive", O_RDONLY|O_CLOEXEC) = 3
+36046 newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=3048928, ...}, AT_EMPTY_PATH) = 0
+36046 mmap(NULL, 3048928, PROT_READ, MAP_PRIVATE, 3, 0) = 0x7758dd400000
+36046 close(3)                          = 0
+36046 openat(AT_FDCWD, "/usr/share/locale/locale.alias", O_RDONLY|O_CLOEXEC) = 3
+36046 newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=2996, ...}, AT_EMPTY_PATH) = 0
+36046 read(3, "# Locale name alias data base.\n#"..., 4096) = 2996
+36046 read(3, "", 4096)                 = 0
+36046 close(3)                          = 0
+36046 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_IDENTIFICATION", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+36046 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_IDENTIFICATION", O_RDONLY|O_CLOEXEC) = 3
+36046 newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=258, ...}, AT_EMPTY_PATH) = 0
+36046 mmap(NULL, 258, PROT_READ, MAP_PRIVATE, 3, 0) = 0x7758ddae0000
+36046 close(3)                          = 0
+36046 openat(AT_FDCWD, "/usr/lib/x86_64-linux-gnu/gconv/gconv-modules.cache", O_RDONLY) = 3
+36046 newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=27002, ...}, AT_EMPTY_PATH) = 0
+36046 mmap(NULL, 27002, PROT_READ, MAP_SHARED, 3, 0) = 0x7758ddaa0000
+36046 close(3)                          = 0
+36046 futex(0x7758dda1ba6c, FUTEX_WAKE_PRIVATE, 2147483647) = 0
+36046 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_MEASUREMENT", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+36046 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_MEASUREMENT", O_RDONLY|O_CLOEXEC) = 3
+36046 newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=23, ...}, AT_EMPTY_PATH) = 0
+36046 mmap(NULL, 23, PROT_READ, MAP_PRIVATE, 3, 0) = 0x7758dda9f000
+36046 close(3)                          = 0
+36046 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_TELEPHONE", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+36046 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_TELEPHONE", O_RDONLY|O_CLOEXEC) = 3
+36046 newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=47, ...}, AT_EMPTY_PATH) = 0
+36046 mmap(NULL, 47, PROT_READ, MAP_PRIVATE, 3, 0) = 0x7758dda9e000
+36046 close(3)                          = 0
+36046 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_ADDRESS", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+36046 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_ADDRESS", O_RDONLY|O_CLOEXEC) = 3
+36046 newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=127, ...}, AT_EMPTY_PATH) = 0
+36046 mmap(NULL, 127, PROT_READ, MAP_PRIVATE, 3, 0) = 0x7758dda9d000
+36046 close(3)                          = 0
+36046 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_NAME", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+36046 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_NAME", O_RDONLY|O_CLOEXEC) = 3
+36046 newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=62, ...}, AT_EMPTY_PATH) = 0
+36046 mmap(NULL, 62, PROT_READ, MAP_PRIVATE, 3, 0) = 0x7758dda9c000
+36046 close(3)                          = 0
+36046 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_PAPER", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+36046 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_PAPER", O_RDONLY|O_CLOEXEC) = 3
+36046 newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=34, ...}, AT_EMPTY_PATH) = 0
+36046 mmap(NULL, 34, PROT_READ, MAP_PRIVATE, 3, 0) = 0x7758dda9b000
+36046 close(3)                          = 0
+36046 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_MESSAGES", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+36046 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_MESSAGES", O_RDONLY|O_CLOEXEC) = 3
+36046 newfstatat(3, "", {st_mode=S_IFDIR|0755, st_size=4096, ...}, AT_EMPTY_PATH) = 0
+36046 close(3)                          = 0
+36046 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_MESSAGES/SYS_LC_MESSAGES", O_RDONLY|O_CLOEXEC) = 3
+36046 newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=48, ...}, AT_EMPTY_PATH) = 0
+36046 mmap(NULL, 48, PROT_READ, MAP_PRIVATE, 3, 0) = 0x7758dda9a000
+36046 close(3)                          = 0
+36046 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_MONETARY", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+36046 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_MONETARY", O_RDONLY|O_CLOEXEC) = 3
+36046 newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=270, ...}, AT_EMPTY_PATH) = 0
+36046 mmap(NULL, 270, PROT_READ, MAP_PRIVATE, 3, 0) = 0x7758dda99000
+36046 close(3)                          = 0
+36046 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_COLLATE", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+36046 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_COLLATE", O_RDONLY|O_CLOEXEC) = 3
+36046 newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=1406, ...}, AT_EMPTY_PATH) = 0
+36046 mmap(NULL, 1406, PROT_READ, MAP_PRIVATE, 3, 0) = 0x7758dda95000
+36046 close(3)                          = 0
+36046 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_TIME", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+36046 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_TIME", O_RDONLY|O_CLOEXEC) = 3
+36046 newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=3360, ...}, AT_EMPTY_PATH) = 0
+36046 mmap(NULL, 3360, PROT_READ, MAP_PRIVATE, 3, 0) = 0x7758dda94000
+36046 close(3)                          = 0
+36046 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_NUMERIC", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+36046 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_NUMERIC", O_RDONLY|O_CLOEXEC) = 3
+36046 newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=50, ...}, AT_EMPTY_PATH) = 0
+36046 mmap(NULL, 50, PROT_READ, MAP_PRIVATE, 3, 0) = 0x7758dda93000
+36046 close(3)                          = 0
+36046 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_CTYPE", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+36046 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_CTYPE", O_RDONLY|O_CLOEXEC) = 3
+36046 newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=353616, ...}, AT_EMPTY_PATH) = 0
+36046 mmap(NULL, 353616, PROT_READ, MAP_PRIVATE, 3, 0) = 0x7758dda3c000
+36046 close(3)                          = 0
+36046 setpgid(0, 0)                     = 0
+36046 rt_sigaction(SIGALRM, {sa_handler=0x55644d03fc10, sa_mask=[], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x7758dd842520}, NULL, 8) = 0
+36046 rt_sigaction(SIGINT, {sa_handler=0x55644d03fc10, sa_mask=[], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x7758dd842520}, NULL, 8) = 0
+36046 rt_sigaction(SIGQUIT, {sa_handler=0x55644d03fc10, sa_mask=[], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x7758dd842520}, NULL, 8) = 0
+36046 rt_sigaction(SIGHUP, {sa_handler=0x55644d03fc10, sa_mask=[], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x7758dd842520}, NULL, 8) = 0
+36046 rt_sigaction(SIGTERM, {sa_handler=0x55644d03fc10, sa_mask=[], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x7758dd842520}, NULL, 8) = 0
+36046 rt_sigaction(SIGTERM, {sa_handler=0x55644d03fc10, sa_mask=[], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x7758dd842520}, NULL, 8) = 0
+36046 rt_sigaction(SIGTTIN, {sa_handler=SIG_IGN, sa_mask=[TTIN], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x7758dd842520}, {sa_handler=SIG_DFL, sa_mask=[], sa_flags=0}, 8) = 0
+36046 rt_sigaction(SIGTTOU, {sa_handler=SIG_IGN, sa_mask=[TTOU], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x7758dd842520}, {sa_handler=SIG_DFL, sa_mask=[], sa_flags=0}, 8) = 0
+36046 rt_sigaction(SIGCHLD, {sa_handler=0x55644d03d260, sa_mask=[], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x7758dd842520}, NULL, 8) = 0
+36046 rt_sigprocmask(SIG_UNBLOCK, [CHLD], NULL, 8) = 0
+36046 clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7758dda96a10) = 36047
+36046 rt_sigprocmask(SIG_UNBLOCK, [ALRM], NULL, 8) = 0
+36047 set_robust_list(0x7758dda96a20, 24 <unfinished ...>
+36046 timer_create(CLOCK_REALTIME, {sigev_signo=SIGALRM, sigev_notify=SIGEV_SIGNAL},  <unfinished ...>
+36047 <... set_robust_list resumed>)    = 0
+36046 <... timer_create resumed>[0])    = 0
+36046 timer_settime(0, 0, {it_interval={tv_sec=0, tv_nsec=0}, it_value={tv_sec=12, tv_nsec=0}},  <unfinished ...>
+36047 rt_sigaction(SIGTTIN, {sa_handler=SIG_DFL, sa_mask=[TTIN], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x7758dd842520},  <unfinished ...>
+36046 <... timer_settime resumed>NULL)  = 0
+36046 rt_sigprocmask(SIG_BLOCK, [HUP INT QUIT ALRM TERM CHLD],  <unfinished ...>
+36047 <... rt_sigaction resumed>{sa_handler=SIG_IGN, sa_mask=[TTIN], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x7758dd842520}, 8) = 0
+36046 <... rt_sigprocmask resumed>[], 8) = 0
+36047 rt_sigaction(SIGTTOU, {sa_handler=SIG_DFL, sa_mask=[TTOU], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x7758dd842520},  <unfinished ...>
+36046 wait4(36047, 0x7fff162baed8, WNOHANG, NULL) = 0
+36047 <... rt_sigaction resumed>{sa_handler=SIG_IGN, sa_mask=[TTOU], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x7758dd842520}, 8) = 0
+36046 rt_sigsuspend([], 8 <unfinished ...>
+36047 execve("./init", ["./init"], 0x7fff162bb188 /* 31 vars */) = 0
+36047 mount("devtmpfs", "/dev", "devtmpfs", 0, NULL) = -1 EPERM (Operation not permitted)
+36047 mount("proc", "/proc", "proc", 0, NULL) = -1 EPERM (Operation not permitted)
+36047 open("/proc/sys/kernel/printk", O_WRONLY) = -1 EACCES (Permission denied)
+36047 open("/dev/ttyS0", O_RDWR|O_NOCTTY|O_NONBLOCK) = -1 EACCES (Permission denied)
+36047 ioctl(0, TCGETS, 0x7ffd750b9368)  = -1 ENOTTY (Inappropriate ioctl for device)
+36047 write(1, "veridian-ldd guest: w25xz echo-o"..., 39) = 39
+36047 write(1, "veridian-ldd guest: w25xz mounts"..., 35) = 35
+36047 gettid()                          = 36047
+36047 getpid()                          = 36047
+36047 getpid()                          = 36047
+36047 getppid()                         = 36046
+36047 write(1, "veridian-ldd guest: w25fv ini pi"..., 56) = 56
+36047 futex_waitv([{val=0x1, uaddr=0x408b40, flags=FUTEX_32}], 1, 0, NULL, CLOCK_MONOTONIC) = -1 EAGAIN (Resource temporarily unavailable)
+36047 write(1, "veridian-ldd guest: w25fv smk rc"..., 48) = 48
+36047 futex_waitv([{val=0x1, uaddr=0x408b30, flags=FUTEX_32}], 1, 0, NULL, CLOCK_MONOTONIC) = -1 EAGAIN (Resource temporarily unavailable)
+36047 write(1, "veridian-ldd guest: w25fv eag rc"..., 42) = 42
+36047 futex_waitv([{val=0x1, uaddr=0x408b30, flags=FUTEX_32}], 1, 0, NULL, CLOCK_MONOTONIC) = -1 EAGAIN (Resource temporarily unavailable)
+36047 write(1, "veridian-ldd guest: w25fv tin rc"..., 42) = 42
+36047 futex_waitv(NULL, 1, 0, NULL, CLOCK_MONOTONIC) = -1 EINVAL (Invalid argument)
+36047 write(1, "veridian-ldd guest: w25fv nul rc"..., 42) = 42
+36047 futex_waitv([], 0, 0, NULL, CLOCK_MONOTONIC) = -1 EINVAL (Invalid argument)
+36047 write(1, "veridian-ldd guest: w25fv nr0 rc"..., 42) = 42
+36047 futex_waitv([{val=0x1, uaddr=0x408b30, flags=FUTEX_32}, {val=0, uaddr=NULL, flags=0}, {val=0x1, uaddr=0x408b40, flags=FUTEX_32}, {val=0, uaddr=NULL, flags=0}, {val=0, uaddr=NULL, flags=0}, {val=0, uaddr=NULL, flags=0}, {val=0, uaddr=NULL, flags=0}, {val=0, uaddr=NULL, flags=0}, {val=0, uaddr=NULL, flags=0}, {val=0, uaddr=NULL, flags=0}, {val=0, uaddr=NULL, flags=0}, {val=0, uaddr=NULL, flags=0}, {val=0, uaddr=NULL, flags=0}, {val=0, uaddr=NULL, flags=0}, {val=0, uaddr=NULL, flags=0}, {val=0, uaddr=NULL, flags=0}, {val=0, uaddr=NULL, flags=0}, {val=0, uaddr=NULL, flags=0}, {val=0, uaddr=NULL, flags=0}, {val=0, uaddr=NULL, flags=0}, {val=0, uaddr=NULL, flags=0}, {val=0, uaddr=NULL, flags=0}, {val=0, uaddr=NULL, flags=0}, {val=0, uaddr=NULL, flags=0}, {val=0, uaddr=NULL, flags=0}, {val=0, uaddr=NULL, flags=0}, {val=0, uaddr=NULL, flags=0}, {val=0, uaddr=NULL, flags=0}, {val=0, uaddr=NULL, flags=0}, {val=0, uaddr=NULL, flags=0}, {val=0, uaddr=NULL, flags=0}, {val=0, uaddr=NULL, flags=0}, ...], 129, 0, NULL, CLOCK_MONOTONIC) = -1 EINVAL (Invalid argument)
+36047 write(1, "veridian-ldd guest: w25fv nrb rc"..., 42) = 42
+36047 futex_waitv([{val=0x9, uaddr=0x408b10, flags=FUTEX_32}, {val=0x9, uaddr=0x408b10, flags=FUTEX_32}, {val=0x9, uaddr=0x408b10, flags=FUTEX_32}, {val=0x9, uaddr=0x408b10, flags=FUTEX_32}, {val=0x9, uaddr=0x408b10, flags=FUTEX_32}, {val=0x9, uaddr=0x408b10, flags=FUTEX_32}, {val=0x9, uaddr=0x408b10, flags=FUTEX_32}, {val=0x9, uaddr=0x408b10, flags=FUTEX_32}, {val=0x9, uaddr=0x408b10, flags=FUTEX_32}, {val=0x9, uaddr=0x408b10, flags=FUTEX_32}, {val=0x9, uaddr=0x408b10, flags=FUTEX_32}, {val=0x9, uaddr=0x408b10, flags=FUTEX_32}, {val=0x9, uaddr=0x408b10, flags=FUTEX_32}, {val=0x9, uaddr=0x408b10, flags=FUTEX_32}, {val=0x9, uaddr=0x408b10, flags=FUTEX_32}, {val=0x9, uaddr=0x408b10, flags=FUTEX_32}, {val=0x9, uaddr=0x408b10, flags=FUTEX_32}, {val=0x9, uaddr=0x408b10, flags=FUTEX_32}, {val=0x9, uaddr=0x408b10, flags=FUTEX_32}, {val=0x9, uaddr=0x408b10, flags=FUTEX_32}, {val=0x9, uaddr=0x408b10, flags=FUTEX_32}, {val=0x9, uaddr=0x408b10, flags=FUTEX_32}, {val=0x9, uaddr=0x408b10, flags=FUTEX_32}, {val=0x9, uaddr=0x408b10, flags=FUTEX_32}, {val=0x9, uaddr=0x408b10, flags=FUTEX_32}, {val=0x9, uaddr=0x408b10, flags=FUTEX_32}, {val=0x9, uaddr=0x408b10, flags=FUTEX_32}, {val=0x9, uaddr=0x408b10, flags=FUTEX_32}, {val=0x9, uaddr=0x408b10, flags=FUTEX_32}, {val=0x9, uaddr=0x408b10, flags=FUTEX_32}, {val=0x9, uaddr=0x408b10, flags=FUTEX_32}, {val=0x9, uaddr=0x408b10, flags=FUTEX_32}, ...], 128, 0, NULL, CLOCK_MONOTONIC) = -1 EAGAIN (Resource temporarily unavailable)
+36047 write(1, "veridian-ldd guest: w25fv nrm rc"..., 42) = 42
+36047 futex_waitv([{val=0x1, uaddr=0x408b30, flags=FUTEX_32}], 1, 0x1, NULL, CLOCK_MONOTONIC) = -1 EINVAL (Invalid argument)
+36047 write(1, "veridian-ldd guest: w25fv flg rc"..., 42) = 42
+36047 futex_waitv([{val=0x1, uaddr=0x408b30, flags=FUTEX_32}], 1, 0x80000000, NULL, CLOCK_MONOTONIC) = -1 EINVAL (Invalid argument)
+36047 write(1, "veridian-ldd guest: w25fv f8n rc"..., 42) = 42
+36047 clock_gettime(CLOCK_MONOTONIC, {tv_sec=7000, tv_nsec=701837458}) = 0
+36047 futex_waitv([{val=0x1, uaddr=0x408b30, flags=FUTEX_32}], 1, 0, {tv_sec=7002, tv_nsec=701837458}, CLOCK_REALTIME) = -1 EAGAIN (Resource temporarily unavailable)
+36047 write(1, "veridian-ldd guest: w25fv ckr rc"..., 42) = 42
+36047 clock_gettime(CLOCK_MONOTONIC, {tv_sec=7000, tv_nsec=701904274}) = 0
+36047 futex_waitv([{val=0x1, uaddr=0x408b30, flags=FUTEX_32}], 1, 0, {tv_sec=7002, tv_nsec=701904274}, CLOCK_MONOTONIC) = -1 EAGAIN (Resource temporarily unavailable)
+36047 write(1, "veridian-ldd guest: w25fv ckm rc"..., 42) = 42
+36047 clock_gettime(CLOCK_MONOTONIC, {tv_sec=7000, tv_nsec=701962583}) = 0
+36047 futex_waitv([{val=0x1, uaddr=0x408b30, flags=FUTEX_32}], 1, 0, {tv_sec=7002, tv_nsec=701962583}, CLOCK_BOOTTIME) = -1 EINVAL (Invalid argument)
+36047 write(1, "veridian-ldd guest: w25fv ckb rc"..., 42) = 42
+36047 clock_gettime(CLOCK_MONOTONIC, {tv_sec=7000, tv_nsec=702023494}) = 0
+36047 futex_waitv([{val=0x1, uaddr=0x408b30, flags=FUTEX_32}], 1, 0, {tv_sec=7002, tv_nsec=702023494}, 0xffffffff /* CLOCK_??? */) = -1 EINVAL (Invalid argument)
+36047 write(1, "veridian-ldd guest: w25fv ckx rc"..., 42) = 42
+36047 futex_waitv([{val=0x1, uaddr=0x408b30, flags=FUTEX_32}], 1, 0, NULL, CLOCK_BOOTTIME) = -1 EAGAIN (Resource temporarily unavailable)
+36047 write(1, "veridian-ldd guest: w25fv ckn rc"..., 42) = 42
+36047 mmap(NULL, 4096, PROT_NONE, MAP_PRIVATE|MAP_ANONYMOUS, -1, 0) = 0x7b1109b11000
+36047 futex_waitv(0x7b1109b11000, 1, 0, NULL, CLOCK_MONOTONIC) = -1 EFAULT (Bad address)
+36047 write(1, "veridian-ldd guest: w25fv bwa rc"..., 42) = 42
+36047 futex_waitv([{val=0, uaddr=0xdeadbeef, flags=FUTEX_32}], 1, 0, NULL, CLOCK_MONOTONIC) = -1 EINVAL (Invalid argument)
+36047 write(1, "veridian-ldd guest: w25fv bua rc"..., 42) = 42
+36047 futex_waitv([{val=0, uaddr=0x408b41, flags=FUTEX_32}], 1, 0, NULL, CLOCK_MONOTONIC) = -1 EINVAL (Invalid argument)
+36047 write(1, "veridian-ldd guest: w25fv bup rc"..., 42) = 42
+36047 futex_waitv([{val=0x1, uaddr=0x408b40, flags=0x1 /* FUTEX_??? */}], 1, 0, NULL, CLOCK_MONOTONIC) = -1 EINVAL (Invalid argument)
+36047 write(1, "veridian-ldd guest: w25fv wfv rc"..., 42) = 42
+36047 futex_waitv([{val=0x1, uaddr=0x408b40, flags=FUTEX_32, __reserved=0x1}], 1, 0, NULL, CLOCK_MONOTONIC) = -1 EINVAL (Invalid argument)
+36047 write(1, "veridian-ldd guest: w25fv rsv rc"..., 42) = 42
+36047 futex_waitv([{val=0x1, uaddr=0x408b40, flags=FUTEX_32|FUTEX_PRIVATE_FLAG}], 1, 0, NULL, CLOCK_MONOTONIC) = -1 EAGAIN (Resource temporarily unavailable)
+36047 write(1, "veridian-ldd guest: w25fv w3p rc"..., 42) = 42
+36047 futex_waitv([{val=0, uaddr=0x408b40, flags=FUTEX_32}], 1, 0, {tv_sec=0, tv_nsec=0}, CLOCK_MONOTONIC) = -1 ETIMEDOUT (Connection timed out)
+36047 write(1, "veridian-ldd guest: w25fv tm0 rc"..., 43) = 43
+36047 clock_gettime(CLOCK_MONOTONIC, {tv_sec=7000, tv_nsec=702407392}) = 0
+36047 futex_waitv([{val=0, uaddr=0x408b40, flags=FUTEX_32}], 1, 0, {tv_sec=6999, tv_nsec=702407392}, CLOCK_MONOTONIC) = -1 ETIMEDOUT (Connection timed out)
+36047 write(1, "veridian-ldd guest: w25fv tmp rc"..., 43) = 43
+36047 clock_gettime(CLOCK_MONOTONIC, {tv_sec=7000, tv_nsec=702465626}) = 0
+36047 clock_gettime(CLOCK_MONOTONIC, {tv_sec=7000, tv_nsec=702483832}) = 0
+36047 futex_waitv([{val=0, uaddr=0x408b40, flags=FUTEX_32}], 1, 0, {tv_sec=7000, tv_nsec=782465626}, CLOCK_MONOTONIC) = -1 ETIMEDOUT (Connection timed out)
+36047 clock_gettime(CLOCK_MONOTONIC, {tv_sec=7000, tv_nsec=782729103}) = 0
+36047 write(1, "veridian-ldd guest: w25fv tms rc"..., 49) = 49
+36047 clock_gettime(CLOCK_MONOTONIC, {tv_sec=7000, tv_nsec=782775221}) = 0
+36047 futex_waitv([{val=0, uaddr=0x408b40, flags=FUTEX_32}], 1, 0, {tv_sec=0, tv_nsec=80000000}, CLOCK_MONOTONIC) = -1 ETIMEDOUT (Connection timed out)
+36047 clock_gettime(CLOCK_MONOTONIC, {tv_sec=7000, tv_nsec=782821239}) = 0
+36047 write(1, "veridian-ldd guest: w25fv tma rc"..., 48) = 48
+36047 futex_waitv([{val=0, uaddr=0x408b40, flags=FUTEX_32}], 1, 0, {tv_sec=-1, tv_nsec=0}, CLOCK_MONOTONIC) = -1 EINVAL (Invalid argument)
+36047 write(1, "veridian-ldd guest: w25fv tmn rc"..., 42) = 42
+36047 futex_waitv([{val=0, uaddr=0x408b40, flags=FUTEX_32}], 1, 0, 0xdeadbeef, CLOCK_MONOTONIC) = -1 EFAULT (Bad address)
+36047 write(1, "veridian-ldd guest: w25fv tmb rc"..., 42) = 42
+36047 mmap(NULL, 65536, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANONYMOUS, -1, 0) = 0x7b1109b01000
+36047 mmap(NULL, 4096, PROT_READ|PROT_WRITE, MAP_SHARED|MAP_ANONYMOUS, -1, 0) = 0x7b1109b00000
+36047 write(1, "veridian-ldd guest: w25fv map st"..., 77) = 77
+36047 rt_sigaction(SIGUSR1, {sa_handler=0x401010, sa_mask=[], sa_flags=SA_RESTORER, sa_restorer=0x401000}, NULL, 8) = 0
+36047 clone(child_stack=0x7b1109b10f00, flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, parent_tid=[36048], child_tidptr=0x408af8) = 36048
+36048 gettid( <unfinished ...>
+36047 write(1, "veridian-ldd guest: w25fv crt ti"..., 56 <unfinished ...>
+36048 <... gettid resumed>)             = 36048
+36048 nanosleep({tv_sec=0, tv_nsec=1000000},  <unfinished ...>
+36047 <... write resumed>)              = 56
+36047 clock_gettime(CLOCK_MONOTONIC, {tv_sec=7000, tv_nsec=783326411}) = 0
+36047 futex_waitv([{val=0, uaddr=0x408b40, flags=FUTEX_32}], 1, 0, {tv_sec=7004, tv_nsec=783326411}, CLOCK_MONOTONIC <unfinished ...>
+36048 <... nanosleep resumed>NULL)      = 0
+36048 nanosleep({tv_sec=0, tv_nsec=100000000}, NULL) = 0
+36048 getpid()                          = 36047
+36048 tgkill(36047, 36047, SIGUSR1)     = 0
+36048 nanosleep({tv_sec=0, tv_nsec=1000000},  <unfinished ...>
+36047 <... futex_waitv resumed>)        = ? ERESTARTSYS (To be restarted if SA_RESTART is set)
+36047 --- SIGUSR1 {si_signo=SIGUSR1, si_code=SI_TKILL, si_pid=36047, si_uid=1000} ---
+36047 rt_sigreturn({mask=[]})           = -1 EINTR (Interrupted system call)
+36047 write(1, "veridian-ldd guest: w25fv sig rc"..., 53) = 53
+36047 clock_gettime(CLOCK_MONOTONIC, {tv_sec=7000, tv_nsec=885319639}) = 0
+36047 futex_waitv([{val=0, uaddr=0x408b40, flags=FUTEX_32}], 1, 0, {tv_sec=7004, tv_nsec=885319639}, CLOCK_MONOTONIC <unfinished ...>
+36048 <... nanosleep resumed>NULL)      = 0
+36048 nanosleep({tv_sec=0, tv_nsec=120000000}, NULL) = 0
+36048 futex(0x408b40, FUTEX_WAKE, 1)    = 1
+36048 nanosleep({tv_sec=0, tv_nsec=1000000},  <unfinished ...>
+36047 <... futex_waitv resumed>)        = 0
+36047 write(1, "veridian-ldd guest: w25fv swk rc"..., 46) = 46
+36047 clock_gettime(CLOCK_MONOTONIC, {tv_sec=7001, tv_nsec=8226890}) = 0
+36047 futex_waitv([{val=0, uaddr=0x408b30, flags=FUTEX_32}, {val=0, uaddr=0x408b34, flags=FUTEX_32}, {val=0, uaddr=0x408b38, flags=FUTEX_32}, {val=0, uaddr=0x408b3c, flags=FUTEX_32}], 4, 0, {tv_sec=7005, tv_nsec=8226890}, CLOCK_MONOTONIC <unfinished ...>
+36048 <... nanosleep resumed>NULL)      = 0
+36048 nanosleep({tv_sec=0, tv_nsec=120000000}, NULL) = 0
+36048 futex(0x408b38, FUTEX_WAKE, 1)    = 1
+36048 nanosleep({tv_sec=0, tv_nsec=1000000},  <unfinished ...>
+36047 <... futex_waitv resumed>)        = 2
+36047 write(1, "veridian-ldd guest: w25fv vec rc"..., 46) = 46
+36047 clock_gettime(CLOCK_MONOTONIC, {tv_sec=7001, tv_nsec=129414825}) = 0
+36047 futex_waitv([{val=0, uaddr=0x408b18, flags=FUTEX_32}, {val=0, uaddr=0x408b1c, flags=FUTEX_32}, {val=0, uaddr=0x408b20, flags=FUTEX_32}], 3, 0, {tv_sec=7005, tv_nsec=129414825}, CLOCK_MONOTONIC <unfinished ...>
+36048 <... nanosleep resumed>NULL)      = 0
+36048 nanosleep({tv_sec=0, tv_nsec=120000000}, NULL) = 0
+36048 futex(0x408b18, FUTEX_WAKE, 1)    = 1
+36048 exit(0)                           = ?
+36048 +++ exited with 0 +++
+36047 <... futex_waitv resumed>)        = 0
+36047 write(1, "veridian-ldd guest: w25fv v0w rc"..., 46) = 46
+36047 futex_waitv([{val=0, uaddr=0x408b00, flags=FUTEX_32}, {val=0, uaddr=0x408b04, flags=FUTEX_32}, {val=0, uaddr=0x408b08, flags=FUTEX_32}], 3, 0, NULL, CLOCK_MONOTONIC) = -1 EAGAIN (Resource temporarily unavailable)
+36047 write(1, "veridian-ldd guest: w25fv vmm rc"..., 42) = 42
+36047 futex_waitv([{val=0x5, uaddr=0x408b10, flags=FUTEX_32}, {val=0x5, uaddr=0x408b10, flags=FUTEX_32}], 2, 0, NULL, CLOCK_MONOTONIC) = -1 EAGAIN (Resource temporarily unavailable)
+36047 write(1, "veridian-ldd guest: w25fv dup rc"..., 42) = 42
+36047 pipe([3, 4])                      = 0
+36047 fork()                            = 36049
+36047 close(4)                          = 0
+36047 nanosleep({tv_sec=0, tv_nsec=150000000},  <unfinished ...>
+36049 clock_gettime(CLOCK_MONOTONIC, {tv_sec=7001, tv_nsec=251329654}) = 0
+36049 futex_waitv([{val=0, uaddr=0x7b1109b00000, flags=FUTEX_32}], 1, 0, {tv_sec=7003, tv_nsec=251329654}, CLOCK_MONOTONIC <unfinished ...>
+36047 <... nanosleep resumed>NULL)      = 0
+36047 futex(0x7b1109b00000, FUTEX_WAKE, 1) = 1
+36047 read(3,  <unfinished ...>
+36049 <... futex_waitv resumed>)        = 0
+36049 write(4, "\0\0\0\0\0\0\0\0\1\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\1\0\0\0\0\0\0\0", 32) = 32
+36047 <... read resumed>"\0\0\0\0\0\0\0\0\1\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\1\0\0\0\0\0\0\0", 32) = 32
+36049 exit_group(0)                     = ?
+36047 close(3)                          = 0
+36047 wait4(36049,  <unfinished ...>
+36049 +++ exited with 0 +++
+36047 <... wait4 resumed>[{WIFEXITED(s) && WEXITSTATUS(s) == 0}], 0, NULL) = 36049
+36047 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=36049, si_uid=1000, si_status=0, si_utime=0, si_stime=0} ---
+36047 write(1, "veridian-ldd guest: w25fv frk c1"..., 45) = 45
+36047 pipe([3, 4])                      = 0
+36047 fork()                            = 36050
+36050 nanosleep({tv_sec=0, tv_nsec=150000000},  <unfinished ...>
+36047 close(4)                          = 0
+36047 clock_gettime(CLOCK_MONOTONIC, {tv_sec=7001, tv_nsec=403495340}) = 0
+36047 futex_waitv([{val=0, uaddr=0x407000, flags=FUTEX_32}], 1, 0, {tv_sec=7002, tv_nsec=203495340}, CLOCK_MONOTONIC <unfinished ...>
+36050 <... nanosleep resumed>NULL)      = 0
+36050 futex(0x407000, FUTEX_WAKE, 1)    = 0
+36050 nanosleep({tv_sec=0, tv_nsec=150000000}, NULL) = 0
+36050 futex(0x407000, FUTEX_WAKE, 1)    = 0
+36050 write(4, "\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\2\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 32) = 32
+36050 exit_group(0)                     = ?
+36050 +++ exited with 0 +++
+36047 <... futex_waitv resumed>)        = ? ERESTARTSYS (To be restarted if SA_RESTART is set)
+36047 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=36050, si_uid=1000, si_status=0, si_utime=0, si_stime=0} ---
+36047 futex_waitv([{val=0, uaddr=0x407000, flags=FUTEX_32}], 1, 0, {tv_sec=7002, tv_nsec=203495340}, CLOCK_MONOTONIC) = -1 ETIMEDOUT (Connection timed out)
+36047 clock_gettime(CLOCK_MONOTONIC, {tv_sec=7002, tv_nsec=203812581}) = 0
+36047 futex_waitv([{val=0, uaddr=0x407000, flags=FUTEX_32}], 1, 0, {tv_sec=7003, tv_nsec=3812581}, CLOCK_MONOTONIC) = -1 ETIMEDOUT (Connection timed out)
+36047 read(3, "\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\2\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 32) = 32
+36047 close(3)                          = 0
+36047 wait4(36050, [{WIFEXITED(s) && WEXITSTATUS(s) == 0}], 0, NULL) = 36050
+36047 write(1, "veridian-ldd guest: w25fv frn r1"..., 66) = 66
+36047 pipe([3, 4])                      = 0
+36047 futex(0x7b1109b00000, FUTEX_WAKE, 1) = 0
+36047 fork()                            = 36051
+36047 close(4)                          = 0
+36047 read(3,  <unfinished ...>
+36051 clock_gettime(CLOCK_MONOTONIC, {tv_sec=7003, tv_nsec=4986979}) = 0
+36051 futex_waitv([{val=0, uaddr=0x7b1109b00000, flags=FUTEX_32}], 1, 0, {tv_sec=7003, tv_nsec=124986979}, CLOCK_MONOTONIC) = -1 ETIMEDOUT (Connection timed out)
+36051 write(4, "\222\377\377\377\377\377\377\377\1\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\1\0\0\0\0\0\0\0", 32) = 32
+36047 <... read resumed>"\222\377\377\377\377\377\377\377\1\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\1\0\0\0\0\0\0\0", 32) = 32
+36051 exit_group(0)                     = ?
+36047 close(3)                          = 0
+36047 wait4(36051,  <unfinished ...>
+36051 +++ exited with 0 +++
+36047 <... wait4 resumed>[{WIFEXITED(s) && WEXITSTATUS(s) == 0}], 0, NULL) = 36051
+36047 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=36051, si_uid=1000, si_status=0, si_utime=0, si_stime=0} ---
+36047 write(1, "veridian-ldd guest: w25fv fni c2"..., 48) = 48
+36047 munmap(0x7b1109b01000, 65536)     = 0
+36047 write(1, "veridian-ldd guest: w25fv unm rc"..., 40) = 40
+36047 munmap(0x7b1109b00000, 4096)      = 0
+36047 munmap(0x7b1109b11000, 4096)      = 0
+36047 write(1, "veridian-ldd guest: w25fv cls rc"..., 40) = 40
+36047 write(1, "veridian-ldd guest: w25fv cnt wv"..., 62) = 62
+36047 write(1, "veridian-ldd guest: w25fv all sm"..., 135) = 135
+36047 write(1, "veridian-ldd guest: w25fv all+ t"..., 96) = 96
+36047 pause( <unfinished ...>
+36046 <... rt_sigsuspend resumed>)      = ? ERESTARTNOHAND (To be restarted if no handler)
+36046 --- SIGALRM {si_signo=SIGALRM, si_code=SI_TIMER, si_timerid=0, si_overrun=0, si_int=0, si_ptr=NULL} ---
+36046 kill(36047, SIGTERM)              = 0
+36047 <... pause resumed>)              = ? ERESTARTNOHAND (To be restarted if no handler)
+36046 rt_sigaction(SIGTERM, {sa_handler=SIG_IGN, sa_mask=[TERM], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x7758dd842520},  <unfinished ...>
+36047 --- SIGTERM {si_signo=SIGTERM, si_code=SI_USER, si_pid=36046, si_uid=1000} ---
+36046 <... rt_sigaction resumed>{sa_handler=0x55644d03fc10, sa_mask=[], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x7758dd842520}, 8) = 0
+36046 kill(0, SIGTERM)                  = 0
+36046 --- SIGTERM {si_signo=SIGTERM, si_code=SI_USER, si_pid=36046, si_uid=1000} ---
+36046 kill(36047, SIGCONT)              = 0
+36047 +++ killed by SIGTERM +++
+36046 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_KILLED, si_pid=36047, si_uid=1000, si_status=SIGTERM, si_utime=0, si_stime=0} ---
+36046 rt_sigreturn({mask=[ALRM]})       = 0
+36046 rt_sigaction(SIGCONT, {sa_handler=SIG_IGN, sa_mask=[CONT], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x7758dd842520}, {sa_handler=SIG_DFL, sa_mask=[], sa_flags=0}, 8) = 0
+36046 kill(0, SIGCONT)                  = 0
+36046 --- SIGCONT {si_signo=SIGCONT, si_code=SI_USER, si_pid=36046, si_uid=1000} ---
+36046 rt_sigreturn({mask=[HUP INT QUIT ALRM TERM CHLD]}) = -1 EINTR (Interrupted system call)
+36046 wait4(36047, [{WIFSIGNALED(s) && WTERMSIG(s) == SIGTERM}], WNOHANG, NULL) = 36047
+36046 close(1)                          = 0
+36046 close(2)                          = 0
+36046 exit_group(124)                   = ?
+36046 +++ exited with 124 +++

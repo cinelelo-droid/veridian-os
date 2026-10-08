@@ -220,18 +220,23 @@ struct GpaRec {
 /// (corr-w25-pkeys): the union ELF's LOAD3 (this file's merged
 /// .data/.bss/.got) measured 12 pages on the merged tip -- one page
 /// over the armed 3888..4096 band -- so the table re-aims to 240
-/// recs (~7.5 KiB); the carrier's own `w4 gmem recs=133 dropped=0`
-/// line measures this image at 133 committed records, so 240 keeps
-/// ~80% headroom with zero coverage delta (the `dropped` overflow
-/// accounting below still reports any overflow).
+/// recs; F-W25FV-REV-0 (w25-futex-waitv): the lane's own census
+/// graft adds ~0.6 KiB of LOAD3 (47 AtomicU64 stage counters +
+/// the .data-riding packed stage blob), so the table re-aims once
+/// more to 224 recs -- the carrier's own `w4 gmem recs=133
+/// dropped=0` line measures this image at 133 committed records,
+/// so 224 keeps ~68% headroom with zero coverage delta (the
+/// `dropped` overflow accounting below still reports any
+/// overflow).
 struct GpaMap {
     // W21 (cf9-reset): 64 slots provably under-covers a 256 MiB
     // guest -- the zero-window pushes alone batch ~128 recs, so
     // top-of-RAM records (percpu image, late task stacks) silently
-    // dropped and every census read there short-stopped. 240 slots
-    // (corr-w25-pkeys re-aim from 256) covers the measured 133 with
-    // room for the authored/pinned pages.
-    recs: [GpaRec; 240],
+    // dropped and every census read there short-stopped. 224 slots
+    // (corr-w25-pkeys re-aim from 256, w25-futex-waitv re-aim to
+    // 224) covers the measured 133 with room for the
+    // authored/pinned pages.
+    recs: [GpaRec; 224],
     len: usize,
     /// Pushes past `recs` capacity land here instead of vanishing
     /// silently -- reported on the `w4 gmem` census line so the next
@@ -267,7 +272,7 @@ impl GpaMap {
                 pages: 0,
                 cptr: 0,
                 cap_pages: 0,
-            }; 240],
+            }; 224],
             len: 0,
             dropped: 0,
             win_base: 0,
@@ -15054,6 +15059,31 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // al/fr/mp/ch door-call tallies.
     static W25PK_CTRS: [AtomicU64; 37] = [const { AtomicU64::new(0) }; 37];
     static W25PK_STAGES: &str = "ini gpd afl aiv alm afx aw1 aw2 aw3 axh af1 mpn mp0 mpa mpu mpz mpg mpb mpv mpo mpw mpi mpq mpr fr0 frd f16 f9n fun mpf inh cnt all";
+    // W25 (futex-waitv): per-stage census -- one fn-scoped
+    // static array for every emitted `w25fv <stage>` mark,
+    // riding the w25pk compact convention (AtomicU64 statics
+    // stay OFF the pop_avail faulting chain), plus the cnt
+    // ledger's verbatim wv/wk/tm/ch/sg door-call tallies in
+    // the five tail slots. The packed stage blob rides .data
+    // as a `static mut` byte array rather than a rodata
+    // literal: the union's LOAD2 sits 72 bytes under its page
+    // bound, and a literal blob alone (~169 B) would cross it
+    // -- the demand-side heal that keeps this graft at
+    // PT_LOAD delta 0 on the armed 3888..4096 band (measured
+    // verbatim on this tree).
+    static W25FV_CTRS: [AtomicU64; 47] = [const { AtomicU64::new(0) }; 47];
+    static mut W25FV_STAGES: [u8; 167] =
+        *b"ini smk eag tin nul nr0 nrb nrm flg f8n ckr ckm ckb ckx ckn bwa bua bup wfv rsv w3p tm0 tmp tms tma tmn tmb map crt sig swk vec v0w vmm dup frk frn fni unm cls cnt all";
+    // Iterate the packed blob, yielding each name as `&str` so
+    // the shared prefix-scan arms and the loop-driven done
+    // print keep the w25pk iteration shape. Reads are
+    // single-threaded census-time.
+    fn w25fv_stages() -> impl Iterator<Item = &'static str> {
+        let blob: &'static [u8] =
+            unsafe { &*core::ptr::addr_of!(W25FV_STAGES) };
+        blob.split(|&b| b == b' ')
+            .map(|w| core::str::from_utf8(w).unwrap_or(""))
+    }
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -21532,6 +21562,25 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                                 W25PK_CTRS[34].fetch_add(w25qc_dec_field(uart.line(n), " fr="), Ordering::Relaxed);
                                                 W25PK_CTRS[35].fetch_add(w25qc_dec_field(uart.line(n), " mp="), Ordering::Relaxed);
                                                 W25PK_CTRS[36].fetch_add(w25qc_dec_field(uart.line(n), " ch="), Ordering::Relaxed);
+                                            }
+                                        }
+                                        if let Some(p) = uart.line(n).find("w25fv ") {
+                                            let rest = &uart.line(n)[p + 6..];
+                                            for (i, name) in w25fv_stages().enumerate() {
+                                                let nb = name.as_bytes();
+                                                if rest.as_bytes().starts_with(nb)
+                                                    && rest.as_bytes().get(nb.len()) == Some(&b' ')
+                                                {
+                                                    W25FV_CTRS[i].fetch_add(1, Ordering::Relaxed);
+                                                    break;
+                                                }
+                                            }
+                                            if rest.starts_with("cnt ") {
+                                                W25FV_CTRS[42].fetch_add(w25qc_dec_field(uart.line(n), " wv="), Ordering::Relaxed);
+                                                W25FV_CTRS[43].fetch_add(w25qc_dec_field(uart.line(n), " wk="), Ordering::Relaxed);
+                                                W25FV_CTRS[44].fetch_add(w25qc_dec_field(uart.line(n), " tm="), Ordering::Relaxed);
+                                                W25FV_CTRS[45].fetch_add(w25qc_dec_field(uart.line(n), " ch="), Ordering::Relaxed);
+                                                W25FV_CTRS[46].fetch_add(w25qc_dec_field(uart.line(n), " sg="), Ordering::Relaxed);
                                             }
                                         }
                                         print("[guest] ");
@@ -28943,6 +28992,25 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                 W25PK_CTRS[36].fetch_add(w25qc_dec_field(uart.line(uart.pending()), " ch="), Ordering::Relaxed);
             }
         }
+        if let Some(p) = uart.line(uart.pending()).find("w25fv ") {
+            let rest = &uart.line(uart.pending())[p + 6..];
+            for (i, name) in w25fv_stages().enumerate() {
+                let nb = name.as_bytes();
+                if rest.as_bytes().starts_with(nb)
+                    && rest.as_bytes().get(nb.len()) == Some(&b' ')
+                {
+                    W25FV_CTRS[i].fetch_add(1, Ordering::Relaxed);
+                    break;
+                }
+            }
+            if rest.starts_with("cnt ") {
+                W25FV_CTRS[42].fetch_add(w25qc_dec_field(uart.line(uart.pending()), " wv="), Ordering::Relaxed);
+                W25FV_CTRS[43].fetch_add(w25qc_dec_field(uart.line(uart.pending()), " wk="), Ordering::Relaxed);
+                W25FV_CTRS[44].fetch_add(w25qc_dec_field(uart.line(uart.pending()), " tm="), Ordering::Relaxed);
+                W25FV_CTRS[45].fetch_add(w25qc_dec_field(uart.line(uart.pending()), " ch="), Ordering::Relaxed);
+                W25FV_CTRS[46].fetch_add(w25qc_dec_field(uart.line(uart.pending()), " sg="), Ordering::Relaxed);
+            }
+        }
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -33103,6 +33171,28 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(W25PK_CTRS[35].load(Ordering::Relaxed));
     print(" ch=");
     print_u64(W25PK_CTRS[36].load(Ordering::Relaxed));
+    print("\n");
+
+    // W25 (futex-waitv): the futex_waitv leg's census -- every
+    // `w25fv <stage>` mark counted, plus the cnt ledger's
+    // verbatim wv/wk/tm/ch/sg door-call tallies.
+    print("[vmm_smoke] w25fv done:");
+    for (i, name) in w25fv_stages().enumerate() {
+        print(" ");
+        print(name);
+        print("=");
+        print_u64(W25FV_CTRS[i].load(Ordering::Relaxed));
+    }
+    print(" wv=");
+    print_u64(W25FV_CTRS[42].load(Ordering::Relaxed));
+    print(" wk=");
+    print_u64(W25FV_CTRS[43].load(Ordering::Relaxed));
+    print(" tm=");
+    print_u64(W25FV_CTRS[44].load(Ordering::Relaxed));
+    print(" ch=");
+    print_u64(W25FV_CTRS[45].load(Ordering::Relaxed));
+    print(" sg=");
+    print_u64(W25FV_CTRS[46].load(Ordering::Relaxed));
     print("\n");
 
     // samples, slots, per-nr seen/done/err, the first staged

@@ -1,0 +1,136 @@
+w25-futex-waitv lane -- host verdict probe for the measured object
+=================================================================
+Lane: w25-futex-waitv -- first dedicated futex_waitv(2) surface in
+the guest (nr 449 x86_64, live since 5.16). The w25-futex lane
+already covers plain FUTEX_WAIT/FUTEX_WAKE on nr 202; the waitv
+vector door is measured here for the first time (zero hits on
+tools/linux-guest/src, vmm_smoke/src, kernel/tests/r01a-host/src).
+
+HOST: 6.8.0-1061-aws  INTEL(R) XEON(R) PLATINUM 8559C
+DATE: 2026-10-07
+
+ENVELOPES: all three produced BYTE-IDENTICAL verdict tables --
+  (a) normal shell
+  (b) unshare -Urn              (userns-mapped, cap-gated)
+  (c) sudo -n unshare --fork --pid --mount-proc -Urn
+  futex_waitv requires no capability; nothing gates it. Method:
+  one glibc static probe /tmp/w25fv-probe exercising syscall(449)
+  directly (the raw userspace return path), fork wakers, and a
+  strace door ledger.
+
+HOST-SIDE ARTIFACT (measured, narrated honestly):
+  an earlier read of this probe reported the box's syscall
+  surface swapping futex(202) ops {0,1} -- REVISED: the
+  reported return values are consistent with NORMAL kernel
+  semantics, and the "swap" was the probe's own inverted
+  constant table (it treated WAIT as op 1 / WAKE as op 0).
+  Re-derived against the real numbers (FUTEX_WAIT=0,
+  FUTEX_WAKE=1): emit op=1 returns a wake count (0 on an
+  idle word, 1 over an armed waiter), emit op=0 returns
+  -EAGAIN as a mismatched WAIT -- exactly what the table
+  originally recorded. No seccomp filter is attached to the
+  probing process (/proc/self/status Seccomp: 0) and none is
+  needed: the box passes futex(202) verbatim. The
+  consequence in-tree: the door header emits the true
+  FUTEX_WAKE op unconditionally (W25FV_WAKE_OP=1); the
+  first carrier run caught the stale op-0 emission at `swk`
+  (waker parked -EAGAIN, waiter -ETIMEDOUT) -- corrected and
+  re-run. Ops {2,3,5,6,9,128,129,133} and every other probed
+  nr (449 waitv, 228 clock_gettime, 62 kill, 8 lseek) pass
+  through verbatim. futex_waitv itself is untouched -- every
+  waitv verdict below is the real kernel's answer.
+
+Verdicts as measured (rc = raw return; negative errno):
+
+  smk  futex_waitv(w[1]={val=1,uaddr=&w0(0),flags=2},1,0,NULL,1)  -11 EAGAIN    door live, val mismatch
+  eag  same again                                                -11 EAGAIN
+  tin  same, timeout NULL                                        -11 EAGAIN
+  wf0  waiter.flags=0                                            -22 EINVAL    flags is a required field
+  wf1  waiter.flags=1                                            -22 EINVAL
+  wf2  waiter.flags=2 (FUTEX_32)                                 -11 EAGAIN    ACCEPTED -> val check runs
+  wf3  waiter.flags=3                                            -22 EINVAL
+  wf4  waiter.flags=4                                            -22 EINVAL
+  wf5  waiter.flags=5                                            -22 EINVAL
+  wpv  waiter.flags=128 (FUTEX_PRIVATE_FLAG)                     -22 EINVAL    size word missing
+  w3p  waiter.flags=2|128 (FUTEX_32|PRIVATE)                     -11 EAGAIN    ACCEPTED -> private key
+  wf8  waiter.flags=8                                            -22 EINVAL    no FUTEX_8 size on 6.8
+  wf16 waiter.flags=16                                           -22 EINVAL    no FUTEX_16 size on 6.8
+  wfT  waiter.flags=0x80000000                                   -22 EINVAL
+  rsv  waiter.flags=2, __reserved=1                              -22 EINVAL    reserved must be 0
+  nul  waiters=NULL, nr=1                                        -22 EINVAL    (NOT -EFAULT)
+  nr0  nr_futexes=0                                              -22 EINVAL
+  nrb  nr_futexes=129                                            -22 EINVAL    > FUTEX_MAX_WAITV(128)
+  nrm  nr_futexes=128, all-mismatch                              -11 EAGAIN    boundary accepted
+  p00  NULL + nr0 + flags1 + clockid -1                          -22 EINVAL
+  p01  NULL + nr129                                              -22 EINVAL
+  p02  NULL + clockid -1                                         -22 EINVAL
+  p03  nr0 + clockid -1                                          -22 EINVAL
+  flg  syscall flags=1                                           -22 EINVAL
+  f8n  syscall flags=0x80000000                                  -22 EINVAL
+  ckr  clockid=0 REALTIME + valid abs timeout + mismatch         -11 EAGAIN
+  ckm  clockid=1 MONOTONIC + valid abs timeout + mismatch        -11 EAGAIN
+  ckb  clockid=7 BOOTTIME + valid abs timeout                    -22 EINVAL    only clocks 0,1 accepted
+  ckx  clockid=-1 + valid abs timeout                            -22 EINVAL
+  ck2  clockid=2 PROCESS_CPUTIME + valid abs timeout             -22 EINVAL
+  ckn  clockid=7 + timeout NULL + mismatch                       -11 EAGAIN    clock unchecked w/o timeout
+  bwa  waiters=PROT_NONE page                                    -14 EFAULT
+  bwm  waiters=0xdeadbeef                                        -14 EFAULT
+  bua  waiter uaddr=0xdeadbeef                                   -22 EINVAL    (NOT -EFAULT)
+  bup  waiter uaddr unaligned +1                                 -22 EINVAL
+  tm0  abs timeout {0,0} CLOCK_MONOTONIC                         -110 ETIMEDOUT instant
+  tmp  abs timeout now-1s                                        -110 ETIMEDOUT instant
+  tms  abs timeout now+80ms                                      -110 ETIMEDOUT dt=80ms
+  tma  abs timeout {0,80ms}                                      -110 ETIMEDOUT dt=0ms -- ABSOLUTE semantics
+  tmr  same {0,80ms} via plain futex(202) wait                   -110 ETIMEDOUT dt=80ms -- RELATIVE (contrast)
+  tmb  timeout ptr=0xdeadbeef                                    -14 EFAULT
+  tmn  negative abs timeout                                      -22 EINVAL
+  swk  single waiter + clone waker FUTEX_WAKE                    0   index
+  swp  single waiter flags=2|128 + WAKE_PRIVATE(129) same-mm     0   index    (both keyings land in-mm)
+  vec  4-vector + waker wakes word[2]                            2   woken index returned
+  v0w  3-vector + waker wakes word[0]                            0
+  vmm  vector word[1] mismatched                                 -11 EAGAIN    (per-index EAGAIN covers it)
+  dup  2 waiters same uaddr, val-match                           -110 ETIMEDOUT parked (dups allowed)
+  dup  2 waiters same uaddr, mismatch                            -11 EAGAIN
+  sig  clone waker kill(SIGUSR1) mid-wait                        -4  EINTR
+  frk  child waitv on MAP_SHARED word, parent wake               0   cross-process shared key lands
+  frn  parent waitv on private-anon word, forked child wakes     -110 ETIMEDOUT child can't reach: its
+                                                                    anon_vma diverged at fork so the
+                                                                    shared key differs; post-COW same
+  fni  child's own waitv on MAP_SHARED word, no wake             -110 ETIMEDOUT pre-fork wake not latched;
+                                                                    the child's registration is its own
+
+Semantics summary the persona encodes:
+  * waiter.flags is REQUIRED: FUTEX_32(2) or FUTEX_32|PRIVATE_FLAG
+    (2|128); anything else -> -EINVAL, __reserved must be 0.
+  * nr_futexes in [1,128]; waiters NULL or nr out of range ->
+    -EINVAL; a PROT_NONE/wild waiters pointer -> -EFAULT; a wild or
+    misaligned uaddr INSIDE the vector -> -EINVAL.
+  * syscall flags must be 0 -> -EINVAL otherwise.
+  * clockid validated only when timeout!=NULL; accepted set is
+    {0 CLOCK_REALTIME, 1 CLOCK_MONOTONIC}, else -EINVAL. With
+    timeout NULL the clock arg is unchecked (any value -> -EAGAIN
+    on mismatch).
+  * timeout is ABSOLUTE on the given clock (vs FUTEX_WAIT's
+    relative tv) -- {0,80ms} instant-ETIMEDOUT vs 80ms park.
+    Past/zero -> immediate -ETIMEDOUT; negative -> -EINVAL; wild
+    pointer -> -EFAULT.
+  * success return = the 0-based index of the woken waiter;
+    same-mm clone wakers rendezvous via plain FUTEX_WAKE (shared
+    key) or FUTEX_WAKE_PRIVATE + waiter flags 2|128 (private key).
+  * cross-process rendezvous works on MAP_SHARED pages (shared
+    key); on private-anon pages the child's key diverges at fork
+    (own anon_vma) -> its wake misses, nothing is inherited.
+  * a directed signal interrupts the wait -> -EINTR.
+
+Dry-run note: the host-side dry-run twin of the persona is built
+identically to the guest (the door emits the true FUTEX_WAKE
+on every surface -- see the HOST-SIDE ARTIFACT block).
+identical -- only the door arg differs. futex_waitv calls need no
+compensation in either environment.
+
+Guest wire: persona marks `w25fv <stage> ...` per stage after its
+own rc check; ledger `w25fv cnt wv=.. wk=.. tm=.. ch=..`; presence
+list `w25fv all ...` + `w25fv all+ ...` continuation; the persona
+arms w25fv_eno-style honesty at the first door (Alpine
+6.6.14-0-virt has futex_waitv live -- kallsyms __x64_sys_futex_waitv
+x1 -- so live family expected).
