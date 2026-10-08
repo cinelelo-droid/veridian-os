@@ -21,8 +21,10 @@ RUNNER:    worktree /home/ubuntu/repos/
 BASE:      wave1/integration @686bc6b02
 BRANCH:    corr/w25-enosys-frontier (lane
            corr-w25-enosys-frontier)
-PR:        base wave1/integration, title
-           `corr-w25-enosys-frontier: heal rev findings`
+PR:        https://github.com/cinelelo-droid/veridian-os/pull/709
+           (base wave1/integration, title
+           `corr-w25-enosys-frontier: heal
+           F-W25EF-REV-1..5 (record/doc-level)`)
 VERDICT:   all five findings closed by real
            record/doc heals.
 
