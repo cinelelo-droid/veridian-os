@@ -126,7 +126,13 @@ mod tests {
         let end = if end_marker.is_empty() {
             rest[1..].find("fn ").map(|i| i + 1).unwrap_or(rest.len())
         } else {
-            rest.find(end_marker).unwrap_or(rest.len())
+            // Skip past the start marker itself: an end marker that
+            // prefixes it (e.g. `pubfn` inside `pubfnfoo(`) must not
+            // match at index 0 and yield an empty slice.
+            rest[1..]
+                .find(end_marker)
+                .map(|i| i + 1)
+                .unwrap_or(rest.len())
         };
         &rest[..end]
     }
@@ -337,7 +343,7 @@ mod tests {
     #[test]
     fn f_ipc_1_gen_checked_helpers_in_lock() {
         let f = flat(&read_anchor(SCHED_RS));
-        let with_mut = hunk(&f, "pubfnwith_tcb_mut_if_generation(", "pubfn");
+        let with_mut = hunk(&f, "pubfnwith_tcb_mut_if_generation", "pubfn");
         assert!(
             with_mut.contains("ifentry.tcb.generation!=generation{returnNone;}"),
             "the gen-checked TCB access dropped its guard"
