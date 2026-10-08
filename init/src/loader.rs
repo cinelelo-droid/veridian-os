@@ -2938,6 +2938,19 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
                 -- LOAD2 +40B and LOAD3 +136B stay in-page; +18 stack +
                 1 DDENV = demand 212, band 3840..4096 covering with +44
                 headroom; armed limit untouched */
+             /* Re-aim (w25-mempolicy-home, FEATURED re-measure): this lane's census
+                graft re-measured on the merged tip -- BASELINE pre-graft sha256
+                b2c17f4f4f5b1325979424a5a42c8b1a95ecffbdd566c9f55dce40ebc94cbf04 (193
+                PT_LOAD 163+18+12, demand 212 -- the w25-faccessat2 grafted tip,
+                stash-verified verbatim), GRAFTED sha256
+                2fd1f03fbf0104827ab723d079f6d918f182f4b3ffeb3c0bd3b4a23e7feb4727 (193
+                PT_LOAD 163+18+12, demand 212) -- ZERO PT_LOAD growth: the
+                w25hn_arm prefix-scan fn + call sites + loop-driven done print
+                fit LOAD1's slack (0xa3000 unchanged); LOAD2 +32B rodata
+                literals and LOAD3 +192B (148B .data stage blob + 42B u8
+                counters) stay in-page; band 3840..4096 covering with +44
+                headroom; armed limit untouched
+                (kernel/logs/w25-mempolicy-home/elf-measure.txt) */
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,

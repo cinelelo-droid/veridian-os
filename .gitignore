@@ -2459,3 +2459,13 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/w25-epoll-pwait2/**/*.txt
 # w25-epoll-pwait2 sidecar rides kernel/logs/solo-integration/
 !kernel/logs/solo-integration/w25-epoll-pwait2.cmd.txt
+
+# w25-mempolicy-home lane evidence dir (host-probe + dry-run +
+# elf-measure + carrier log + paired suite tails) under
+# kernel/logs/w25-mempolicy-home/.
+!kernel/logs/w25-mempolicy-home/**/*.log
+!kernel/logs/w25-mempolicy-home/**/*.txt
+# w25-mempolicy-home sidecar rides kernel/logs/
+# solo-integration/ unignored; explicit negation per the lane
+# convention.
+!kernel/logs/solo-integration/w25-mempolicy-home.cmd.txt

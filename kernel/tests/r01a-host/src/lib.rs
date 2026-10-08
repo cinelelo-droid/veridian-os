@@ -12616,6 +12616,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_memfd_seal", /* Re-aim (w25-memfd-seal): this lane's pin mod admitted sorted */
         "r_w25_memfd_secret", /* Re-aim (w25-memfd-secret): this lane's pin mod admitted sorted */
         "r_w25_mempolicy", /* Re-aim (w25-mempolicy): this lane's pin mod admitted sorted */
+        "r_w25_mempolicy_home", /* Re-aim (w25-mempolicy-home): this lane's pin mod admitted sorted */
         "r_w25_mincore", /* Re-aim (w25-mincore): this lane's pin mod admitted sorted */
         "r_w25_mmap_fault", /* Re-aim (w25-mmap-fault): this lane's pin mod admitted sorted */
         "r_w25_mount_api", /* Re-aim (w25-mount-api): this lane's pin mod admitted sorted */
@@ -13764,6 +13765,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-mempolicy |", /* Re-aim (corr-w25-mempolicy): impl row re-seated OUT of the memfd-seal impl->rev->corr trio (F-W25MP-REV-3) -- the mempolicy family's own impl->rev->corr block opens here */
         "| w25-mempolicy-rev |", /* Re-aim (rev-w25-mempolicy): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-mempolicy |", /* Re-aim (corr-w25-mempolicy): corr ledger row admitted sorted (pair-adjacent to the review row) */
+        "| w25-mempolicy-home |", /* Re-aim (w25-mempolicy-home): this lane's ledger row admitted sorted */
         "| w25-mincore |", /* Re-aim (w25-mincore): this lane's ledger row admitted sorted */
         "| w25-mincore-rev |", /* Re-aim (rev-w25-mincore): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-mmap-fault |", /* Re-aim (w25-mmap-fault): this lane's ledger row admitted sorted */
@@ -28717,3 +28719,20 @@ pub mod r_w25_process_madvise;
 
 /* Re-aim (w25-epoll-pwait2): this lane's END decl */
 pub mod r_w25_epoll_pwait2;
+
+// Lane `w25-mempolicy-home`: the first dedicated
+// set_mempolicy_home_node(2) surface (x86_64 nr 450, the
+// home-node steering door for MPOL_BIND + MPOL_PREFERRED_MANY
+// vma policies) measured end-to-end in the guest. Persona
+// tools/linux-guest/src/w25-mempolicy-home-init.c; lane-local
+// door tools/linux-guest/src/w25-mempolicy-home-uart.h; pack
+// tools/linux-guest/pack-w25-mempolicy-home-initramfs.sh;
+// census graft in vmm_smoke/src/linux_leg.rs; doc
+// docs/tracku/W25_MEMPOLICY_HOME.md; evidence
+// kernel/logs/w25-mempolicy-home/; sidecar
+// kernel/logs/solo-integration/w25-mempolicy-home.cmd.txt;
+// TRACK-U +1 END row | w25-mempolicy-home |. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (w25-mempolicy-home): this lane's END decl */
+pub mod r_w25_mempolicy_home;
