@@ -200,7 +200,7 @@ mod tests {
         let leg = read_anchor(LEG_RS);
         // The atomics import + the 18 fn-scoped statics.
         assert!(
-            leg.contains("use core::sync::atomic::{AtomicU16, AtomicU64, Ordering}"),
+            leg.contains("use core::sync::atomic::{AtomicU8, AtomicU16, AtomicU64, Ordering}"), /* heal (integrator, armed-literal-superseded): a later union graft widened the shared import with AtomicU8 on the same line; the merged literal is the live one */
             "atomic import absent"
         ); /* Re-aim (integrator): the w25-kcmp graft widened the
             * shared import with AtomicU16 on the same line; the
@@ -434,7 +434,7 @@ mod tests {
         for needle in [
             "185 PT_LOAD pages (157+17+11) = demand 202",
             "f497ac2b813b9ed90bdd06d32780bb12bfdcac80574db535c00c1851d52b315e",
-            "armed HELD at 3840..4096 inside fence headroom 4091..4096",
+            "armed HELD at 3888..4091 inside fence headroom 4091..4096", /* heal-revert (integrator): the w25-heal-mechanical re-anchor superseded this clause's OWN band (3888..4091, recorded verbatim at :2900) for the loader-global repartition band 3840..4096 -- the repartition re-armed the census arm, not this lane's historical clause text */
         ] {
             assert!(loader.contains(needle), "clause lost {needle}");
         }

@@ -904,7 +904,8 @@ mod tests {
         for path in [SELF_RS, CORR_DOC, SIDECAR, PACK_SH] {
             assert!(read_anchor(path).is_ascii(), "non-ASCII in {path}");
         }
-        let base = merge_base();
+        let window = format!("{BASE_SHA}..{MERGE_SHA}");
+        let base = window.as_str(); /* heal (integrator, structural): the ASCII scan is over the lane's own authored lines -- freeze to the union merge frame like the scope window above; the live merge-base window only names lane-authored '+' lines inside this lane's own merge and falsified on every later union touching non-ASCII-carrying shared lines */
         for path in [
             TRACKER,
             LIB_RS,

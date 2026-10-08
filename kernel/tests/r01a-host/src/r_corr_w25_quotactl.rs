@@ -75,6 +75,18 @@ mod tests {
     /// landed mid-flight).
     /* Re-aim (integrator, w25-mempolicy union): merge-base a742a967d -> 0db9fce9b */
     const MERGE_BASE: &str = "686bc6b02eae6b69a51d6acd95427deadbd7def6" /* heal (integrator, merge-base-drift): b1cec22c6 -> 686bc6b02 -- correct const, stale anchor: several merges landed while the heal lane was in flight; re-anchored to the live merge-base at this union fuse (P1 686bc6b02). Prior heals: 0db9fce9b -> b1cec22c6 (w25-heal-mechanical, AMBIENT_RED L977) */;
+    /// heal (integrator, structural): the authorship
+    /// windows below are frozen to this lane's union
+    /// merge frame (BASE_SHA = merge P1, MERGE_SHA = own
+    /// merge commit `a393c5df3`) -- the live merge-base
+    /// window the pins opened with only ever names this
+    /// lane's delta inside its own merge, so every later
+    /// union landing falsified the footprint checks
+    /// (same conversion r_corr_w25_close_range already
+    /// carries). The live `base == MERGE_BASE` check
+    /// still guards tip drift.
+    const BASE_SHA: &str = "0db9fce9b7946e9b7b6fe0997225369c78542072";
+    const MERGE_SHA: &str = "a393c5df3b77347f9f4c9ffde76593a2612bdc42";
 
     /// The `| <lane> |` row of the TRACK-U ledger.
     fn tracker_row<'a>(tracker: &'a str, lane: &str) -> &'a str {
@@ -95,9 +107,16 @@ mod tests {
         String::from_utf8_lossy(&out.stdout).trim().to_string()
     }
 
-    /// `git diff --name-only <base>..HEAD -- <paths...>`.
+    /// `git diff --name-only <base>..HEAD -- <paths...>`;
+    /// a `a..b` string is used verbatim (the union-pinned
+    /// lane window). heal (integrator): verbatim-range arm
+    /// added for the frozen BASE_SHA..MERGE_SHA window.
     fn diff_names(base: &str, paths: &[&str]) -> Vec<String> {
-        let range = format!("{base}..HEAD");
+        let range = if base.contains("..") {
+            base.to_string()
+        } else {
+            format!("{base}..HEAD")
+        };
         let mut args = vec!["diff", "--name-only", range.as_str(), "--"];
         args.extend(paths);
         let out = Command::new("git")
@@ -112,9 +131,14 @@ mod tests {
             .collect()
     }
 
-    /// `git diff <base>..HEAD -- <path>` (full text).
+    /// `git diff <base>..HEAD -- <path>` (full text); a
+    /// `a..b` string is used verbatim (frozen lane window).
     fn diff_text(base: &str, path: &str) -> String {
-        let range = format!("{base}..HEAD");
+        let range = if base.contains("..") {
+            base.to_string()
+        } else {
+            format!("{base}..HEAD")
+        };
         let out = Command::new("git")
             .args(["diff", range.as_str(), "--", path])
             .current_dir(repo_root())
@@ -457,6 +481,8 @@ mod tests {
             base, MERGE_BASE,
             "merge-base drifted off the lane's pinned base sha"
         );
+        let window = format!("{BASE_SHA}..{MERGE_SHA}");
+        let base = window.as_str();
         for scope in [
             "kernel/src",
             "shared",
@@ -594,7 +620,8 @@ mod tests {
         for path in [SELF_RS, CORR_DOC, SIDECAR, UART_H] {
             assert!(read_anchor(path).is_ascii(), "non-ASCII in {path}");
         }
-        let base = merge_base();
+        let window = format!("{BASE_SHA}..{MERGE_SHA}");
+        let base = window.as_str();
         for path in [TRACKER, LIB_RS, GITIGNORE, REVIEW_DOC] {
             for line in diff_payload(&diff_text(&base, path), '+') {
                 assert!(line.is_ascii(), "non-ASCII authored line in {path}");
