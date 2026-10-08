@@ -398,9 +398,9 @@ mod tests {
             unwind_tail.contains("unwind_installed_range"),
             "the unwind arm lost the shared teardown"
         );
+        let belt = fn_body(&modrs, "fn unwind_installed_range(");
         assert!(
-            fn_body(&modrs, "fn unwind_installed_range(")
-                .contains("map_iova unwind residue"),
+            belt.contains("map_iova unwind residue"),
             "the unwind helper lost residue logging"
         );
     }

@@ -1,0 +1,12 @@
+
+running 7 tests
+test r_w25_dma_atomicity::tests::scope_kernel_src_limited_to_proven_sites ... ok
+test r_w25_dma_atomicity::tests::defect_f_dma_1_map_leg_is_transactional ... ok
+test r_w25_dma_atomicity::tests::lane_bookkeeping ... ok
+test r_w25_dma_atomicity::tests::defect_f_dma_1_caller_retention_gates_on_residue ... ok
+test r_w25_dma_atomicity::tests::defect_f_dma_3_redundant_flush_cannot_wedge ... ok
+test r_w25_dma_atomicity::tests::defect_f_dma_4_drain_before_record_retire ... ok
+test r_w25_dma_atomicity::tests::positive_iommu_products_unchanged ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 13477 filtered out; finished in 25.17s
+

@@ -90,12 +90,17 @@ mod tests {
     fn fn_segment<'a>(src: &'a str, marker: &str) -> &'a str {
         let start = src.find(marker).expect("fn marker present");
         let tail = &src[start + marker.len()..];
-        let end = ["\n    fn ", "\n    pub fn ", "\n    pub(crate) fn ", "\n    pub(super) fn "]
-            .iter()
-            .filter_map(|m| tail.find(m))
-            .min()
-            .map(|i| start + marker.len() + i)
-            .unwrap_or(src.len());
+        let end = [
+            "\n    fn ",
+            "\n    pub fn ",
+            "\n    pub(crate) fn ",
+            "\n    pub(super) fn ",
+        ]
+        .iter()
+        .filter_map(|m| tail.find(m))
+        .min()
+        .map(|i| start + marker.len() + i)
+        .unwrap_or(src.len());
         &src[start..end]
     }
 
@@ -216,7 +221,10 @@ mod tests {
         // arm shares the name -- anchor on its cfg'd decl): the
         // unwind runs before any record push in the programmed-
         // failure arm.
-        let seg = fn_segment(&src, "#[cfg(feature = \"iommu-program\")]\n    pub fn map_iova(");
+        let seg = fn_segment(
+            &src,
+            "#[cfg(feature = \"iommu-program\")]\n    pub fn map_iova(",
+        );
         let p_fail = seg.find("if let Err(err) = programmed").unwrap();
         let p_unwind = seg.find("self.unwind_installed_range(backend, root, domain, iova, len)");
         let p_ret = seg.find("return Err(IommuError::TranslationResidue)");
@@ -249,11 +257,15 @@ mod tests {
         // The record-window unwind's drain result gates the release
         // -- the discarded-result arm is gone.
         assert!(
-            flat_sys.contains("matchcrate::iommu::unmap_domain_iova(domain,crate::iommu::Iova(vaddr),len){"),
+            flat_sys.contains(
+                "matchcrate::iommu::unmap_domain_iova(domain,crate::iommu::Iova(vaddr),len){"
+            ),
             "the window unwind no longer gates on the drain result"
         );
         assert!(
-            !flat_sys.contains("let_=crate::iommu::unmap_domain_iova(domain,crate::iommu::Iova(vaddr),len);"),
+            !flat_sys.contains(
+                "let_=crate::iommu::unmap_domain_iova(domain,crate::iommu::Iova(vaddr),len);"
+            ),
             "the discarded drain result is back"
         );
     }
@@ -276,16 +288,22 @@ mod tests {
         // The wedge shape -- the early return that stranded the
         // bookkeeping halves -- is gone.
         assert!(
-            !flat_sys.contains("ifcrate::iommu::flush_iotlb_domain(domain).is_err(){returnu64::MAX;}"),
+            !flat_sys
+                .contains("ifcrate::iommu::flush_iotlb_domain(domain).is_err(){returnu64::MAX;}"),
             "the wedging early return is back"
         );
         // Ordering inside the unmap arm: invalidate precedes the
         // release and the window clear, both still present.
         let seg = arm_segment(&src, "SYS_VIRTIO_DMA_UNMAP =>");
         let p_flush = seg.find("flush_iotlb_domain(domain)").unwrap();
-        let p_release = seg.find("space.dma_release_phys_range(m.hpa.0, m.len)").unwrap();
+        let p_release = seg
+            .find("space.dma_release_phys_range(m.hpa.0, m.len)")
+            .unwrap();
         let p_clear = seg.find("clear_window_on_unmap(iova, len)").unwrap();
-        assert!(p_release > p_flush, "release must follow the redundant invalidate");
+        assert!(
+            p_release > p_flush,
+            "release must follow the redundant invalidate"
+        );
         assert!(p_clear > p_release, "window clear must follow the release");
     }
 
@@ -319,8 +337,10 @@ mod tests {
         let p_fl = door.find("crate::iommu::unmap_domain_fl(").unwrap();
         let p_rm = door.find("domain.mappings.remove(idx)").unwrap();
         let p_ref = door.find("frame.dma_ref_count.saturating_sub(1)").unwrap();
-        assert!(p_fl > p_iova && p_rm > p_fl && p_ref > p_rm,
-            "dma_domain_unmap ordering broke: iova {p_iova} fl {p_fl} rm {p_rm} ref {p_ref}");
+        assert!(
+            p_fl > p_iova && p_rm > p_fl && p_ref > p_rm,
+            "dma_domain_unmap ordering broke: iova {p_iova} fl {p_fl} rm {p_rm} ref {p_ref}"
+        );
         assert!(
             !door.contains("let _ = crate::iommu::unmap_domain"),
             "a discarded drain result survives in dma_domain_unmap"
