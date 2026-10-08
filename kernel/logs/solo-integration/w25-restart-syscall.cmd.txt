@@ -1,0 +1,228 @@
+w25-restart-syscall lane -- carrier invocation + evidence record
+
+DISCLOSURES:
+  (1) FENCE STORY (three measures): the lane's first
+      FEATURED union measure on `f82af57b9` recorded 192
+      PT_LOAD (162+18+12) = demand 211 -- OVER the
+      integrator-frozen 3888..4096 band, and the BASELINE
+      itself already breached (the union's pre-existing
+      drift: identical sources measured 189/208 for prior
+      lanes -- an environmental +3-page delta on this
+      session VM, cross-verified by rebuilding the memfd
+      merge commit 173f3b50e byte-exact to the same
+      192/211 sha256). STOP-and-reported per the dispatch.
+      The integrator's third diet (`28d0d7dda`: GpaMap
+      224->200 + census dedup + literal pooling) healed
+      the band to 189/208; the lane rebased and re-skinned
+      its census onto the heal's shared helpers
+      (w25_scan_str / w25_echo_str / w25_tail) -- ctrs as
+      [AtomicU64;23] in .bss, 71B stage blob .data under a
+      const &str view, one #[inline(never)] w25rs_arm
+      (find + scan + w25qc_dec_field ledger decode) at x2
+      bare sites. FEATURED union re-measure on the healed
+      tip:
+        BASELINE: 189 PT_LOAD (161+17+11) demand 208
+          sha256 74e18fe26ec7b7a19c213b25e8320cf7f2240d5af0d4f21ad5b6c995a72bc1ef
+        GRAFTED:  189 PT_LOAD (161+17+11) demand 208
+          sha256 1fdc89562450781fd47eef3c4f219de7d3ce43db6be89abed0fa029ac9bd9f10
+          -- PT_LOAD DELTA 0, band HELD.
+  (2) TWO-FAMILY STAGING WIRE: the handled-signal nanosleep
+      staging measures two kernel families truthfully.
+      On the 6.8 host (dry-run.out + strace): SIGALRM
+      interrupts mid-sleep -> nanosleep answers -EINTR
+      with rmtp copyout (`= ? ERESTART_RESTARTBLOCK` on
+      the wire -- the kernel armed hrtimer_nanosleep_
+      restart internally). On the 6.6.14-0-virt carrier
+      guest the early `ns0` leg completes its sleep and
+      delivers the handler once (rc=0 rm=0 sg=1) under
+      BOTH itimer and kill(2) staging -- mid-sleep
+      restart-block replay vs post-expiry delivery are
+      indistinguishable on this wire -- while the later
+      sar/cna/frk legs answer -EINTR like the host. The
+      persona records rc/el/rm/sg verbatim and its ok=
+      binds exactly the two measured families; the
+      nr-219 probe legs (the measured object) answer
+      -EINTR identically on both kernels.
+  This file is the lane's own sidecar: the exact runner
+  invocation, persona/carrier identities, gate tails,
+  and the paired-suite comm classification.
+
+TIMESTAMP: 2026-10-08 (UTC)
+RUNNER: devin session w25-restart-syscall lane
+  (spawned by parent devin-d5e58cd3fe8b41a79e2534f1d62100d3;
+  session
+  https://app.devin.ai/sessions/16c7c07a0e7b46e9b9e9e1e5726e1973)
+BASE: origin/wave1/integration @ 28d0d7dda (the healed
+  tip; lane branched off f82af57b9, rebased onto it per
+  the integrator's UNBLOCK note)
+BRANCH: feat/w25-restart-syscall
+LANE: w25-restart-syscall -- the FIRST dedicated
+  restart_syscall(2) surface as the measured object in
+  the guest: nr 219 is the kernel-internal resume door
+  (task->restart_block replay for interrupted -ERESTART*
+  syscalls; a fresh task carries do_no_restart_syscall),
+  never called anywhere in the corpus (integrator
+  grep-verified zero hits in tools/linux-guest/src +
+  vmm_smoke/src + kernel/tests/r01a-host/src) -- the LAST
+  unmeasured entry in the w25 syscall frontier; the
+  honest surface IS the refusal taxonomy + the staged
+  restart-block legs. EVERY verdict host-probed on
+  6.8.0-1061-aws under `sudo -n unshare --fork --pid
+  --mount-proc -Urn` BEFORE the guest run --
+  kernel/logs/w25-restart-syscall/host-probe.log: raw
+  nr-219 -EINTR / idempotent / six-junk-register call
+  identical (0-arg door reads no regs); handled-signal
+  nanosleep interrupt -> -EINTR + rmtp copyout (the
+  kernel armed the block internally -- it is armed but
+  NEVER user-replayable: every direct nr-219 call
+  answers -EINTR); clock_nanosleep TIMER_ABSTIME ->
+  -ERESTARTNOHAND = arms NO block; SA_RESTART never
+  auto-resumes the nanosleep family; fork child of an
+  armed parent answers -EINTR (copy_process re-inits
+  the block -- per-task); a completed nanosleep resets
+  restart_block.fn = do_no_restart_syscall. Guest
+  bzImage (Alpine 6.6.14-0-virt) carries
+  sys_restart_syscall/__do_sys_restart_syscall/
+  do_no_restart_syscall/hrtimer_nanosleep_restart in
+  kallsyms (`__x64_sys_restart_syscall` literal absent
+  -- narrated honestly). 18 stages `ini` -> `dck` live
+  door measure (arms w25rs_eno fork) -> `idm/arg`
+  idempotent + junk-reg doors -> `sah` handler arm ->
+  `ns0` staged interrupt -> `ars/ar2` armed-context
+  probes -> `nrs` lifecycle reset -> `sa2/sar`
+  SA_RESTART -> `sa3` restore -> `cna` abstime no-block
+  -> `ar3` -> `frk/chd` per-task scoping -> `cnt`
+  ledger -> `all`. Emit discipline: counted marks only
+  after each rc check; `w25rs fail <s>` alias-
+  impossible; `w25xz` hush uncounted; single COM1
+  writer (children report over exit status, never the
+  UART); staged-leg checks bind the two measured kernel
+  families explicitly.
+
+VERDICT: GREEN -- all 18 stage marks ok=1 on the LIVE
+  guest wire inside the FEATURED carrier (guest kernel
+  uname 6.6.14-0-virt #1-Alpine), `cnt` rs=8 ns=4 cn=1
+  sg=4 ch=2, zero `w25rs fail` / `ok=0` marks; the
+  census `w25rs done:` echo reports every stage =1 with
+  the same ledger (rs=8 ns=4 cn=1 sg=4 ch=2) strictly
+  after `w25ms done:`; terminal marker observed,
+  misses=0. Guest-wire divergence narrated verbatim:
+  ns0 rc=0 rm=0 sg=1 el=2477 (completed family), sar
+  rc=-4 el=145 / cna rc=-4 el=179 / frk ns=-4 (-EINTR
+  family).
+
+GOAL EVIDENCE (verbatim, host dry-run
+kernel/logs/w25-restart-syscall/dry-run.out -- the
+persona's own marks on 6.8.0-1061-aws):
+  w25rs ini pid=1 ppid=0 ok=1
+  w25rs dck rc=-4 eno=0 ok=1          (live door -EINTR)
+  w25rs idm rc=-4 ok=1                (idempotent)
+  w25rs arg rc=-4 ok=1                (junk regs ignored)
+  w25rs sah rc=0 ok=1                 (handler armed)
+  w25rs ns0 rc=-4 el=82 rm=1915 sg=1 ok=1
+      (kill-staged interrupt: -EINTR + rmtp copyout)
+  w25rs ars rc=-4 ok=1 / ar2 rc=-4 ok=1
+      (armed block NOT user-replayable)
+  w25rs nrs n0=0 rc=-4 ok=1           (lifecycle reset)
+  w25rs sa2 rc=0 / sar rc=-4 el=51 sg=2 ok=1
+      (SA_RESTART never auto-resumes nanosleep family)
+  w25rs sa3 rc=0 ok=1
+  w25rs cna rc=-4 el=60 sg=3 ok=1
+      (abstime: -ERESTARTNOHAND = no block armed)
+  w25rs ar3 rc=-4 ok=1
+  w25rs frk ns=-4 wst=4 prc=-4 ok=1
+      (child's raw door -EINTR -- per-task block)
+  w25rs chd wst=0 ok=1
+      (child's own staged leg full-match)
+  w25rs cnt rs=8 ns=4 cn=1 sg=4 ch=2 ok=1
+  w25rs all ini dck idm arg sah ns0 ars ar2 nrs sa2
+      sar sa3 cna ar3 frk chd cnt ok=1
+
+LIVE-FAMILY PROOF (host side): `dry-run.out` 18/18 marks
+  ok=1 ledger rs=8 ns=4 cn=1 sg=4 ch=2 under `sudo -n
+  unshare --fork --pid --mount-proc -Urn` on
+  6.8.0-1061-aws; `dry-run.strace` shows
+  ERESTART_RESTARTBLOCK on the REL-nanosleep interrupts,
+  ERESTARTNOHAND on the abstime door, kill(1, SIGALRM)
+  inside the signaler children, every user-space nr-219
+  call -1 EINTR -- the persona's cnt tallies match
+  door-for-door.
+
+CARRIER INVOCATION (verbatim):
+  mkdir -p target/linux-guest && cp kernel/payloads/linux/
+    bzImage target/linux-guest/bzImage &&
+    tools/linux-guest/pack-w25-restart-syscall-initramfs.sh
+    target/linux-guest/initramfs.cpio;
+  sudo -n chmod 666 /dev/kvm;
+  VMM_SMOKE_FEATURES=w22-virtio-console
+  tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
+  --cpu host --smp 1 --memory 768 --release
+  --timeout 900 --run-root /tmp/w25rs-run
+  --log kernel/logs/w25-restart-syscall/
+       carrier-release.host-smp1-m768.log
+
+CARRIER PROOF (kernel/logs/w25-restart-syscall/
+carrier-release.host-smp1-m768.log, guest uname
+6.6.14-0-virt #1-Alpine SMP PREEMPT_DYNAMIC):
+  all 18 counted marks present exactly once, ok=1;
+  :32904 w25rs ini pid=1 ppid=0 ok=1
+  :38194 w25rs ns0 rc=0 el=2477 rm=0 sg=1 ok=1
+      (guest completed family -- verbatim)
+  :97293 [vmm_smoke] w25rs done: ini=1 dck=1 idm=1 arg=1
+      sah=1 ns0=1 ars=1 ar2=1 nrs=1 sa2=1 sar=1 sa3=1
+      cna=1 ar3=1 frk=1 chd=1 cnt=1 all=1
+      rs=8 ns=4 cn=1 sg=4 ch=2      (census echo,
+      strictly after w25ms done, ledger exact)
+  terminal_marker=observed, misses=0; zero `w25rs fail`
+  / `ok=0` marks on the wire.
+  Earlier carrier attempt on the pre-heal tip logged
+  `[loader] staging demand 211 exceeds declared span
+  3888..4096; denied` -- reported verbatim; on the
+  healed tip the same sources stage at demand 208.
+
+GATES (verbatim tails):
+  scoped pins: `cd /tmp && RUST_MIN_STACK=16777216
+    R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<isolated>
+    cargo test --manifest-path
+    kernel/tests/r01a-host/Cargo.toml --lib
+    r_w25_restart_syscall` -> see below.
+  abi-freeze: `bash tools/check-abi-freeze.sh` -> PASS.
+  vmm_smoke check: ambient warnings only.
+  gcc persona: `gcc -static -nostdlib -ffreestanding
+    -fno-stack-protector -fno-pie -no-pie -Os -Wall
+    -Wextra` -> rc=0, ambient unused-static-fn warnings
+    only; init sha256
+    7c5bfa9dc0f2a8ec92202edadab9f8f49b8f9992770b31a139a52dcf92dde857
+    matches the packed init byte-exact.
+  pack determinism: cpio sha256
+    beb820f6ec189ac4bf49e0de70a670c34c6ba0a88eb1dbc4d1ee303da6d0bc80
+    byte-exact on rerun.
+  rustfmt: own files clean.
+  US-ASCII: all authored files byte-clean.
+  r01a-host paired suite: see PAIRED below.
+  r01a-host paired suite (base 28d0d7dda worktree at
+    /tmp/w25rs-basewt vs this lane worktree; `cd /tmp` +
+    RUST_MIN_STACK=16777216 + R01A_HOST_REPO_ROOT=<wt>,
+    isolated CARGO_TARGET_DIRs):
+    BASE: test result: FAILED. 12271 passed; 1016 failed;
+      19 ignored (248.36s).
+    HEAD: test result: FAILED. 12271 passed; 1024 failed;
+      19 ignored (230.57s).
+    comm -13 (healed / base-only reds): 0 lines.
+    comm -23 (head-only reds): 8 lines, ALL the ambient
+      review_bookkeeping class (w18/w19 lane pins
+      forbidding production bytes in the working tree)
+      every grafting lane carries; ZERO
+      r_w25_restart_syscall / w25rs reds.
+    Scoped: r_w25_restart_syscall 8/8 PASS on the merged
+      tree.
+
+  zero kernel/src/shared/libveridian/pm committed bytes:
+  git diff confirms only .gitignore, init/src/loader.rs
+  (mega-line clause graft, +0 lines), TRACK-U +
+  docs/tracku/W25_RESTART_SYSCALL.md,
+  kernel/tests/r01a-host/src/lib.rs (x3: sorted MODS +
+  sorted ROWS + END decl) + r_w25_restart_syscall.rs,
+  vmm_smoke/src/linux_leg.rs (compact census on the
+  heal's shared helpers), tools/linux-guest persona +
+  header + pack, and the lane logs.

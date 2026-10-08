@@ -15195,6 +15195,38 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
             }
         }
     }
+    // W25 (restart-syscall): the restart_syscall(2) leg's census --
+    // every `w25rs <stage>` mark counted, plus the cnt
+    // ledger's verbatim rs/ns/cn/sg/ch door-call tallies -- u16
+    // counters: every stage mark is a singleton per run and
+    // the biggest ledger field measures sg=4 on the dry-run
+    // wire. Both statics ride .data (LOAD3's diet-freed span)
+    // NOT .rodata, same shape as w25ms: the radix-12 fence is
+    // fence-exact on the healed tip (demand 208) and rodata
+    // has no headroom for a 71B blob.
+    static W25RS_CTRS: [AtomicU64; 23] = [const { AtomicU64::new(0) }; 23];
+    #[unsafe(link_section = ".data")]
+    static W25RS_STAGES_B: [u8; 71] = *b"ini dck idm arg sah ns0 ars ar2 nrs sa2 sar sa3 cna ar3 frk chd cnt all";
+    // Str view over the .data blob (rodata has no headroom
+    // for a 71B literal; .data carries the diet-freed slack).
+    const W25RS_STAGES: &str = unsafe { core::str::from_utf8_unchecked(&W25RS_STAGES_B) };
+    // One shared arm for both uart sites: the prefix scan
+    // reuses the healed w25_scan_str helper, the cnt ledger
+    // decodes live once here, the two arms are bare calls.
+    #[inline(never)]
+    fn w25rs_arm(line: &str) {
+        if let Some(p) = line.find("w25rs ") {
+            let rest = &line[p + 6..];
+            w25_scan_str(rest.as_bytes(), W25RS_STAGES, &W25RS_CTRS);
+            if rest.starts_with("cnt ") {
+                W25RS_CTRS[18].fetch_add(w25qc_dec_field(line, " rs="), Ordering::Relaxed);
+                W25RS_CTRS[19].fetch_add(w25qc_dec_field(line, " ns="), Ordering::Relaxed);
+                W25RS_CTRS[20].fetch_add(w25qc_dec_field(line, " cn="), Ordering::Relaxed);
+                W25RS_CTRS[21].fetch_add(w25qc_dec_field(line, " sg="), Ordering::Relaxed);
+                W25RS_CTRS[22].fetch_add(w25qc_dec_field(line, " ch="), Ordering::Relaxed);
+            }
+        }
+    }
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -21668,6 +21700,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                             }
                                         }
                                         w25ms_arm(uart.line(n));
+                                        w25rs_arm(uart.line(n));
                                         print("[guest] ");
                                         print(uart.line(n));
                                         if !uart.line(n).ends_with('\n') {
@@ -29066,6 +29099,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
             }
         }
         w25ms_arm(uart.line(uart.pending()));
+        w25rs_arm(uart.line(uart.pending()));
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -33248,6 +33282,19 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     w25_tail(" mm=", W25MS_CTRS[35].load(Ordering::Relaxed) as u64);
     w25_tail(" ft=", W25MS_CTRS[36].load(Ordering::Relaxed) as u64);
     w25_tail(" ch=", W25MS_CTRS[37].load(Ordering::Relaxed) as u64);
+    print("\n");
+
+    // W25 (restart-syscall): the restart_syscall(2) leg's census
+    // -- every `w25rs <stage>` mark counted, plus the cnt
+    // ledger's verbatim rs/ns/cn/sg/ch door-call tallies.
+    print("[vmm_smoke] ");
+    print("w25rs done:");
+    w25_echo_str(W25RS_STAGES, &W25RS_CTRS);
+    w25_tail(" rs=", W25RS_CTRS[18].load(Ordering::Relaxed));
+    w25_tail(" ns=", W25RS_CTRS[19].load(Ordering::Relaxed));
+    w25_tail(" cn=", W25RS_CTRS[20].load(Ordering::Relaxed));
+    w25_tail(" sg=", W25RS_CTRS[21].load(Ordering::Relaxed));
+    w25_tail(" ch=", W25RS_CTRS[22].load(Ordering::Relaxed));
     print("\n");
 
     // samples, slots, per-nr seen/done/err, the first staged

@@ -1,0 +1,299 @@
+10696 openat(AT_FDCWD, "/etc/ld.so.cache", O_RDONLY|O_CLOEXEC) = 3
+10696 close(3)                          = 0
+10696 openat(AT_FDCWD, "/lib/x86_64-linux-gnu/libc.so.6", O_RDONLY|O_CLOEXEC) = 3
+10696 read(3, "\177ELF\2\1\1\3\0\0\0\0\0\0\0\0\3\0>\0\1\0\0\0P\237\2\0\0\0\0\0"..., 832) = 832
+10696 close(3)                          = 0
+10696 openat(AT_FDCWD, "/usr/lib/locale/locale-archive", O_RDONLY|O_CLOEXEC) = 3
+10696 close(3)                          = 0
+10696 openat(AT_FDCWD, "/usr/share/locale/locale.alias", O_RDONLY|O_CLOEXEC) = 3
+10696 read(3, "# Locale name alias data base.\n#"..., 4096) = 2996
+10696 read(3, "", 4096)                 = 0
+10696 close(3)                          = 0
+10696 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_IDENTIFICATION", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+10696 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_IDENTIFICATION", O_RDONLY|O_CLOEXEC) = 3
+10696 close(3)                          = 0
+10696 openat(AT_FDCWD, "/usr/lib/x86_64-linux-gnu/gconv/gconv-modules.cache", O_RDONLY) = 3
+10696 close(3)                          = 0
+10696 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_MEASUREMENT", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+10696 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_MEASUREMENT", O_RDONLY|O_CLOEXEC) = 3
+10696 close(3)                          = 0
+10696 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_TELEPHONE", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+10696 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_TELEPHONE", O_RDONLY|O_CLOEXEC) = 3
+10696 close(3)                          = 0
+10696 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_ADDRESS", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+10696 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_ADDRESS", O_RDONLY|O_CLOEXEC) = 3
+10696 close(3)                          = 0
+10696 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_NAME", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+10696 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_NAME", O_RDONLY|O_CLOEXEC) = 3
+10696 close(3)                          = 0
+10696 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_PAPER", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+10696 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_PAPER", O_RDONLY|O_CLOEXEC) = 3
+10696 close(3)                          = 0
+10696 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_MESSAGES", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+10696 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_MESSAGES", O_RDONLY|O_CLOEXEC) = 3
+10696 close(3)                          = 0
+10696 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_MESSAGES/SYS_LC_MESSAGES", O_RDONLY|O_CLOEXEC) = 3
+10696 close(3)                          = 0
+10696 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_MONETARY", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+10696 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_MONETARY", O_RDONLY|O_CLOEXEC) = 3
+10696 close(3)                          = 0
+10696 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_COLLATE", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+10696 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_COLLATE", O_RDONLY|O_CLOEXEC) = 3
+10696 close(3)                          = 0
+10696 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_TIME", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+10696 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_TIME", O_RDONLY|O_CLOEXEC) = 3
+10696 close(3)                          = 0
+10696 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_NUMERIC", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+10696 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_NUMERIC", O_RDONLY|O_CLOEXEC) = 3
+10696 close(3)                          = 0
+10696 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_CTYPE", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+10696 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_CTYPE", O_RDONLY|O_CLOEXEC) = 3
+10696 close(3)                          = 0
+10696 rt_sigaction(SIGALRM, {sa_handler=0x62876746ac10, sa_mask=[], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x74aae7642520}, NULL, 8) = 0
+10696 rt_sigaction(SIGINT, {sa_handler=0x62876746ac10, sa_mask=[], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x74aae7642520}, NULL, 8) = 0
+10696 rt_sigaction(SIGQUIT, {sa_handler=0x62876746ac10, sa_mask=[], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x74aae7642520}, NULL, 8) = 0
+10696 rt_sigaction(SIGHUP, {sa_handler=0x62876746ac10, sa_mask=[], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x74aae7642520}, NULL, 8) = 0
+10696 rt_sigaction(SIGTERM, {sa_handler=0x62876746ac10, sa_mask=[], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x74aae7642520}, NULL, 8) = 0
+10696 rt_sigaction(SIGTERM, {sa_handler=0x62876746ac10, sa_mask=[], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x74aae7642520}, NULL, 8) = 0
+10696 rt_sigaction(SIGTTIN, {sa_handler=SIG_IGN, sa_mask=[TTIN], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x74aae7642520}, {sa_handler=SIG_DFL, sa_mask=[], sa_flags=0}, 8) = 0
+10696 rt_sigaction(SIGTTOU, {sa_handler=SIG_IGN, sa_mask=[TTOU], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x74aae7642520}, {sa_handler=SIG_DFL, sa_mask=[], sa_flags=0}, 8) = 0
+10696 rt_sigaction(SIGCHLD, {sa_handler=0x628767468260, sa_mask=[], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x74aae7642520}, NULL, 8) = 0
+10696 clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x74aae7843a10) = 10697
+10697 rt_sigaction(SIGTTIN, {sa_handler=SIG_DFL, sa_mask=[TTIN], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x74aae7642520}, {sa_handler=SIG_IGN, sa_mask=[TTIN], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x74aae7642520}, 8) = 0
+10696 wait4(10697,  <unfinished ...>
+10697 rt_sigaction(SIGTTOU, {sa_handler=SIG_DFL, sa_mask=[TTOU], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x74aae7642520},  <unfinished ...>
+10696 <... wait4 resumed>0x7ffec24b8228, WNOHANG, NULL) = 0
+10697 <... rt_sigaction resumed>{sa_handler=SIG_IGN, sa_mask=[TTOU], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x74aae7642520}, 8) = 0
+10697 openat(AT_FDCWD, "/etc/ld.so.cache", O_RDONLY|O_CLOEXEC) = 3
+10697 close(3)                          = 0
+10697 openat(AT_FDCWD, "/lib/x86_64-linux-gnu/libc.so.6", O_RDONLY|O_CLOEXEC) = 3
+10697 read(3, "\177ELF\2\1\1\3\0\0\0\0\0\0\0\0\3\0>\0\1\0\0\0P\237\2\0\0\0\0\0"..., 832) = 832
+10697 close(3)                          = 0
+10697 openat(AT_FDCWD, "/usr/lib/locale/locale-archive", O_RDONLY|O_CLOEXEC) = 3
+10697 close(3)                          = 0
+10697 openat(AT_FDCWD, "/usr/share/locale/locale.alias", O_RDONLY|O_CLOEXEC) = 3
+10697 read(3, "# Locale name alias data base.\n#"..., 4096) = 2996
+10697 read(3, "", 4096)                 = 0
+10697 close(3)                          = 0
+10697 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_IDENTIFICATION", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+10697 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_IDENTIFICATION", O_RDONLY|O_CLOEXEC) = 3
+10697 close(3)                          = 0
+10697 openat(AT_FDCWD, "/usr/lib/x86_64-linux-gnu/gconv/gconv-modules.cache", O_RDONLY) = 3
+10697 close(3)                          = 0
+10697 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_MEASUREMENT", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+10697 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_MEASUREMENT", O_RDONLY|O_CLOEXEC) = 3
+10697 close(3)                          = 0
+10697 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_TELEPHONE", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+10697 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_TELEPHONE", O_RDONLY|O_CLOEXEC) = 3
+10697 close(3)                          = 0
+10697 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_ADDRESS", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+10697 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_ADDRESS", O_RDONLY|O_CLOEXEC) = 3
+10697 close(3)                          = 0
+10697 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_NAME", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+10697 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_NAME", O_RDONLY|O_CLOEXEC) = 3
+10697 close(3)                          = 0
+10697 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_PAPER", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+10697 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_PAPER", O_RDONLY|O_CLOEXEC) = 3
+10697 close(3)                          = 0
+10697 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_MESSAGES", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+10697 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_MESSAGES", O_RDONLY|O_CLOEXEC) = 3
+10697 close(3)                          = 0
+10697 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_MESSAGES/SYS_LC_MESSAGES", O_RDONLY|O_CLOEXEC) = 3
+10697 close(3)                          = 0
+10697 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_MONETARY", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+10697 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_MONETARY", O_RDONLY|O_CLOEXEC) = 3
+10697 close(3)                          = 0
+10697 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_COLLATE", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+10697 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_COLLATE", O_RDONLY|O_CLOEXEC) = 3
+10697 close(3)                          = 0
+10697 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_TIME", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+10697 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_TIME", O_RDONLY|O_CLOEXEC) = 3
+10697 close(3)                          = 0
+10697 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_NUMERIC", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+10697 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_NUMERIC", O_RDONLY|O_CLOEXEC) = 3
+10697 close(3)                          = 0
+10697 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_CTYPE", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+10697 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_CTYPE", O_RDONLY|O_CLOEXEC) = 3
+10697 close(3)                          = 0
+10697 rt_sigaction(SIGINT, {sa_handler=SIG_IGN, sa_mask=[INT], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x709c15042520}, {sa_handler=SIG_DFL, sa_mask=[], sa_flags=0}, 8) = 0
+10697 rt_sigaction(SIGTERM, {sa_handler=SIG_IGN, sa_mask=[TERM], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x709c15042520}, {sa_handler=SIG_DFL, sa_mask=[], sa_flags=0}, 8) = 0
+10697 clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x709c152e0a10) = 10698
+10697 wait4(10698,  <unfinished ...>
+10698 openat(AT_FDCWD, "/proc/self/uid_map", O_WRONLY) = 3
+10698 write(3, "0 0 1", 5)              = 5
+10698 close(3)                          = 0
+10698 openat(AT_FDCWD, "/proc/self/setgroups", O_WRONLY) = 3
+10698 write(3, "deny", 4)               = 4
+10698 close(3)                          = 0
+10698 openat(AT_FDCWD, "/proc/self/gid_map", O_WRONLY) = 3
+10698 write(3, "0 0 1", 5)              = 5
+10698 close(3)                          = 0
+10698 mount("none", "/", NULL, MS_REC|MS_PRIVATE, NULL) = 0
+10698 mount("none", "/proc", NULL, MS_REC|MS_PRIVATE, NULL) = 0
+10698 mount("proc", "/proc", "proc", MS_NOSUID|MS_NODEV|MS_NOEXEC, NULL) = 0
+10698 mount("devtmpfs", "/dev", "devtmpfs", 0, NULL) = -1 EPERM (Operation not permitted)
+10698 mount("proc", "/proc", "proc", 0, NULL) = 0
+10698 mount("sysfs", "/sys", "sysfs", 0, NULL) = 0
+10698 open("/proc/sys/kernel/printk", O_WRONLY) = 3
+10698 write(3, "0", 1)                  = 1
+10698 dup2(1, 300)                      = 300
+10698 write(300, "veridian-ldd guest: w25xz printk"..., 43) = 43
+10698 close(3)                          = 0
+10698 open("/dev/ttyS0", O_RDWR|O_NOCTTY|O_NONBLOCK) = 3
+10698 ioctl(3, TCGETS, {B9600 opost -isig -icanon -echo ...}) = 0
+10698 ioctl(3, SNDCTL_TMR_START or TCSETS, {B9600 opost -isig -icanon -echo ...}) = 0
+10698 dup2(1, 300)                      = 300
+10698 write(300, "veridian-ldd guest: w25xz echo-o"..., 40) = 40
+10698 close(3)                          = 0
+10698 dup2(1, 300)                      = 300
+10698 write(300, "veridian-ldd guest: w25xz mounts"..., 35) = 35
+10698 dup2(1, 300)                      = 300
+10698 write(300, "veridian-ldd guest: w25rs ini pi"..., 48) = 48
+10698 restart_syscall(<... resuming interrupted write ...>) = -1 EINTR (Interrupted system call)
+10698 dup2(1, 300)                      = 300
+10698 write(300, "veridian-ldd guest: w25rs dck rc"..., 47) = 47
+10698 restart_syscall(<... resuming interrupted write ...>) = -1 EINTR (Interrupted system call)
+10698 dup2(1, 300)                      = 300
+10698 write(300, "veridian-ldd guest: w25rs idm rc"..., 41) = 41
+10698 restart_syscall(<... resuming interrupted write ...>) = -1 EINTR (Interrupted system call)
+10698 dup2(1, 300)                      = 300
+10698 write(300, "veridian-ldd guest: w25rs arg rc"..., 41) = 41
+10698 rt_sigaction(SIGALRM, {sa_handler=0x40109e, sa_mask=[], sa_flags=SA_RESTORER, sa_restorer=0x401000}, NULL, 8) = 0
+10698 dup2(1, 300)                      = 300
+10698 write(300, "veridian-ldd guest: w25rs sah rc"..., 40) = 40
+10698 fork()                            = 2
+10698 clock_gettime(CLOCK_MONOTONIC, {tv_sec=1553, tv_nsec=326096592}) = 0
+10698 nanosleep({tv_sec=2, tv_nsec=0},  <unfinished ...>
+10699 nanosleep({tv_sec=0, tv_nsec=80000000}, NULL) = 0
+10699 kill(1, SIGALRM)                  = 0
+10699 exit_group(0)                     = ?
+10699 +++ exited with 0 +++
+10698 <... nanosleep resumed>{tv_sec=1, tv_nsec=919244455}) = ? ERESTART_RESTARTBLOCK (Interrupted by signal)
+10698 --- SIGALRM {si_signo=SIGALRM, si_code=SI_USER, si_pid=2, si_uid=0} ---
+10698 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=2, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+10698 rt_sigreturn({mask=[]})           = -1 EINTR (Interrupted system call)
+10698 clock_gettime(CLOCK_MONOTONIC, {tv_sec=1553, tv_nsec=407398340}) = 0
+10698 wait4(2, [{WIFEXITED(s) && WEXITSTATUS(s) == 0}], 0, NULL) = 2
+10698 dup2(1, 300)                      = 300
+10698 write(300, "veridian-ldd guest: w25rs ns0 rc"..., 60) = 60
+10698 restart_syscall(<... resuming interrupted write ...>) = -1 EINTR (Interrupted system call)
+10698 dup2(1, 300)                      = 300
+10698 write(300, "veridian-ldd guest: w25rs ars rc"..., 41) = 41
+10698 restart_syscall(<... resuming interrupted write ...>) = -1 EINTR (Interrupted system call)
+10698 dup2(1, 300)                      = 300
+10698 write(300, "veridian-ldd guest: w25rs ar2 rc"..., 41) = 41
+10698 nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+10698 restart_syscall(<... resuming interrupted nanosleep ...>) = -1 EINTR (Interrupted system call)
+10698 dup2(1, 300)                      = 300
+10698 write(300, "veridian-ldd guest: w25rs nrs n0"..., 46) = 46
+10698 rt_sigaction(SIGALRM, {sa_handler=0x40109e, sa_mask=[], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x401000}, NULL, 8) = 0
+10698 dup2(1, 300)                      = 300
+10698 write(300, "veridian-ldd guest: w25rs sa2 rc"..., 40) = 40
+10698 fork()                            = 3
+10698 clock_gettime(CLOCK_MONOTONIC, {tv_sec=1553, tv_nsec=409042386}) = 0
+10698 nanosleep({tv_sec=0, tv_nsec=400000000},  <unfinished ...>
+10700 nanosleep({tv_sec=0, tv_nsec=50000000}, NULL) = 0
+10700 kill(1, SIGALRM)                  = 0
+10700 exit_group(0)                     = ?
+10700 +++ exited with 0 +++
+10698 <... nanosleep resumed>NULL)      = ? ERESTART_RESTARTBLOCK (Interrupted by signal)
+10698 --- SIGALRM {si_signo=SIGALRM, si_code=SI_USER, si_pid=3, si_uid=0} ---
+10698 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=3, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+10698 rt_sigreturn({mask=[]})           = -1 EINTR (Interrupted system call)
+10698 clock_gettime(CLOCK_MONOTONIC, {tv_sec=1553, tv_nsec=459928632}) = 0
+10698 wait4(3, [{WIFEXITED(s) && WEXITSTATUS(s) == 0}], 0, NULL) = 3
+10698 dup2(1, 300)                      = 300
+10698 write(300, "veridian-ldd guest: w25rs sar rc"..., 52) = 52
+10698 rt_sigaction(SIGALRM, {sa_handler=0x40109e, sa_mask=[], sa_flags=SA_RESTORER, sa_restorer=0x401000}, NULL, 8) = 0
+10698 dup2(1, 300)                      = 300
+10698 write(300, "veridian-ldd guest: w25rs sa3 rc"..., 40) = 40
+10698 clock_gettime(CLOCK_MONOTONIC, {tv_sec=1553, tv_nsec=460080978}) = 0
+10698 fork()                            = 4
+10701 nanosleep({tv_sec=0, tv_nsec=60000000},  <unfinished ...>
+10698 clock_gettime(CLOCK_MONOTONIC, {tv_sec=1553, tv_nsec=460193591}) = 0
+10698 clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, {tv_sec=1555, tv_nsec=460080978},  <unfinished ...>
+10701 <... nanosleep resumed>NULL)      = 0
+10701 kill(1, SIGALRM)                  = 0
+10701 exit_group(0)                     = ?
+10701 +++ exited with 0 +++
+10698 <... clock_nanosleep resumed>NULL) = ? ERESTARTNOHAND (To be restarted if no handler)
+10698 --- SIGALRM {si_signo=SIGALRM, si_code=SI_USER, si_pid=4, si_uid=0} ---
+10698 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=4, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+10698 rt_sigreturn({mask=[]})           = -1 EINTR (Interrupted system call)
+10698 clock_gettime(CLOCK_MONOTONIC, {tv_sec=1553, tv_nsec=520991126}) = 0
+10698 wait4(4, [{WIFEXITED(s) && WEXITSTATUS(s) == 0}], 0, NULL) = 4
+10698 dup2(1, 300)                      = 300
+10698 write(300, "veridian-ldd guest: w25rs cna rc"..., 52) = 52
+10698 restart_syscall(<... resuming interrupted write ...>) = -1 EINTR (Interrupted system call)
+10698 dup2(1, 300)                      = 300
+10698 write(300, "veridian-ldd guest: w25rs ar3 rc"..., 41) = 41
+10698 fork()                            = 5
+10702 nanosleep({tv_sec=0, tv_nsec=50000000},  <unfinished ...>
+10698 nanosleep({tv_sec=0, tv_nsec=600000000},  <unfinished ...>
+10702 <... nanosleep resumed>NULL)      = 0
+10702 kill(1, SIGALRM)                  = 0
+10702 exit_group(0)                     = ?
+10702 +++ exited with 0 +++
+10698 <... nanosleep resumed>{tv_sec=0, tv_nsec=549640448}) = ? ERESTART_RESTARTBLOCK (Interrupted by signal)
+10698 --- SIGALRM {si_signo=SIGALRM, si_code=SI_USER, si_pid=5, si_uid=0} ---
+10698 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=5, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+10698 rt_sigreturn({mask=[]})           = -1 EINTR (Interrupted system call)
+10698 wait4(5, [{WIFEXITED(s) && WEXITSTATUS(s) == 0}], 0, NULL) = 5
+10698 fork( <unfinished ...>
+10703 restart_syscall(<... resuming interrupted system call ...> <unfinished ...>
+10698 <... fork resumed>)               = 6
+10703 <... restart_syscall resumed>)    = -1 EINTR (Interrupted system call)
+10698 wait4(6,  <unfinished ...>
+10703 exit_group(4)                     = ?
+10703 +++ exited with 4 +++
+10698 <... wait4 resumed>[{WIFEXITED(s) && WEXITSTATUS(s) == 4}], 0, NULL) = 6
+10698 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=6, si_uid=0, si_status=4, si_utime=0, si_stime=0} ---
+10698 restart_syscall(<... resuming interrupted wait4 ...>) = -1 EINTR (Interrupted system call)
+10698 dup2(1, 300)                      = 300
+10698 write(300, "veridian-ldd guest: w25rs frk ns"..., 54) = 54
+10698 fork()                            = 7
+10698 wait4(7,  <unfinished ...>
+10704 rt_sigaction(SIGALRM, {sa_handler=0x40109e, sa_mask=[], sa_flags=SA_RESTORER, sa_restorer=0x401000}, NULL, 8) = 0
+10704 fork()                            = 8
+10704 clock_gettime(CLOCK_MONOTONIC, {tv_sec=1553, tv_nsec=573680057}) = 0
+10704 nanosleep({tv_sec=0, tv_nsec=800000000},  <unfinished ...>
+10705 nanosleep({tv_sec=0, tv_nsec=40000000}, NULL) = 0
+10705 kill(7, SIGALRM)                  = 0
+10705 exit_group(0)                     = ?
+10705 +++ exited with 0 +++
+10704 <... nanosleep resumed>{tv_sec=0, tv_nsec=759305227}) = ? ERESTART_RESTARTBLOCK (Interrupted by signal)
+10704 --- SIGALRM {si_signo=SIGALRM, si_code=SI_USER, si_pid=8, si_uid=0} ---
+10704 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=8, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+10704 rt_sigreturn({mask=[]})           = -1 EINTR (Interrupted system call)
+10704 clock_gettime(CLOCK_MONOTONIC, {tv_sec=1553, tv_nsec=614729909}) = 0
+10704 wait4(8, [{WIFEXITED(s) && WEXITSTATUS(s) == 0}], 0, NULL) = 8
+10704 restart_syscall(<... resuming interrupted wait4 ...>) = -1 EINTR (Interrupted system call)
+10704 exit_group(0)                     = ?
+10704 +++ exited with 0 +++
+10698 <... wait4 resumed>[{WIFEXITED(s) && WEXITSTATUS(s) == 0}], 0, NULL) = 7
+10698 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=7, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+10698 dup2(1, 300)                      = 300
+10698 write(300, "veridian-ldd guest: w25rs chd ws"..., 41) = 41
+10698 dup2(1, 300)                      = 300
+10698 write(300, "veridian-ldd guest: w25rs cnt rs"..., 60) = 60
+10698 dup2(1, 300)                      = 300
+10698 write(300, "veridian-ldd guest: w25rs all in"..., 103) = 103
+10696 --- SIGALRM {si_signo=SIGALRM, si_code=SI_TIMER, si_timerid=0, si_overrun=0, si_int=0, si_ptr=NULL} ---
+10696 kill(10697, SIGTERM)              = 0
+10696 rt_sigaction(SIGTERM, {sa_handler=SIG_IGN, sa_mask=[TERM], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x74aae7642520}, {sa_handler=0x62876746ac10, sa_mask=[], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x74aae7642520}, 8) = 0
+10696 kill(0, SIGTERM)                  = 0
+10696 --- SIGTERM {si_signo=SIGTERM, si_code=SI_USER, si_pid=0, si_uid=0} ---
+10696 kill(10697, SIGCONT)              = 0
+10696 rt_sigaction(SIGCONT, {sa_handler=SIG_IGN, sa_mask=[CONT], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x74aae7642520}, {sa_handler=SIG_DFL, sa_mask=[], sa_flags=0}, 8) = 0
+10696 kill(0, SIGCONT)                  = 0
+10697 <... wait4 resumed>0x7ffde136dc38, 0, NULL) = ? ERESTARTSYS (To be restarted if SA_RESTART is set)
+10696 --- SIGCONT {si_signo=SIGCONT, si_code=SI_USER, si_pid=0, si_uid=0} ---
+10696 rt_sigreturn({mask=[HUP INT QUIT ALRM TERM CHLD]} <unfinished ...>
+10698 --- SIGTERM {si_signo=SIGTERM, si_code=SI_USER, si_pid=0, si_uid=0} ---
+10697 --- SIGTERM {si_signo=SIGTERM, si_code=SI_USER, si_pid=10696, si_uid=0} ---
+10696 <... rt_sigreturn resumed>)       = -1 EINTR (Interrupted system call)
+10698 --- SIGCONT {si_signo=SIGCONT, si_code=SI_USER, si_pid=0, si_uid=0} ---
+10697 --- SIGCONT {si_signo=SIGCONT, si_code=SI_USER, si_pid=10696, si_uid=0} ---
+10696 wait4(10697,  <unfinished ...>
+10697 wait4(10698,  <unfinished ...>
+10696 <... wait4 resumed>0x7ffec24b8228, WNOHANG, NULL) = 0

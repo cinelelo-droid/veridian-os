@@ -1,0 +1,14 @@
+mode=linux-guest-carrier
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor
+smp=1
+memory_mib=768
+timeout_s=900
+iteration=1 of 1
+backend=nested-VMX-KVM-Intel
+carrier_cpu=host
+host=Linux devin-box 6.8.0-1061-aws x86_64
+command=VMM_SMOKE_FEATURES=w22-virtio-console tools/run-w3-linux-guest-r2.sh --linux-guest-carrier --cpu host --smp 1 --memory 768 --release --timeout 900 --run-root /tmp/w25rs-run --log kernel/logs/w25-restart-syscall/carrier-release.host-smp1-m768.log
+iter1_terminal_marker=observed
+iter1_log_sha256=22831545a12644dc4444a1238e58115e543e4167856a346e411d2524db93cea3
+marker_misses=0
+exit_status=0

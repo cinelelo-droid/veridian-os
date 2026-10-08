@@ -1,0 +1,164 @@
+w25-restart-syscall -- host probe + dry-run + fence ledger
+=============================================================
+Host:      6.8.0-1061-aws (x86_64)
+Envelope:  sudo -n unshare --fork --pid --mount-proc -Urn
+Guest ref: Alpine virt 6.6.14-0-virt #1 (payloads/linux/bzImage)
+Date:      2026-10-08
+
+nr 219 is the kernel-internal resume door: SYSCALL_DEFINE0(
+restart_syscall) runs current->restart_block.fn(), which a fresh
+task initializes to do_no_restart_syscall -> -EINTR. The real
+replay never sees this table entry by name -- when a
+-ERESTART_RESTARTBLOCK syscall wakes with NO signal to deliver,
+arch_do_signal_or_restart's no-signal branch rewrites
+regs->ax = __NR_restart_syscall and rewinds ip by 2 behind
+userspace's back. This probe measures the user-visible surface:
+the refusal taxonomy plus every restart-block leg that can be
+staged truthfully.
+
+PROBE VERDICTS (glibc probe binaries + the persona's own dry
+run; every claim below is measured, not read):
+
+Raw door, fresh task (no armed block):
+  syscall(219)             = -1/EINTR   (do_no_restart_syscall)
+  syscall(219) again       = -1/EINTR   (idempotent)
+  syscall(219, junk x6)    = -1/EINTR   (0-arg door reads no
+                                         registers)
+
+Staged armed-block legs (SIGALRM vs nanosleep -- two
+staging doors measured, kill(2) from a forked signaler
+child is the committed mechanism):
+  nanosleep interrupted mid-sleep by a HANDLED signal:
+    nanosleep rc           = -1/EINTR, rmtp remaining
+    (internally: -ERESTART_RESTARTBLOCK -- the kernel armed
+     hrtimer_nanosleep_restart and copied the remainder out;
+     strace line (dry-run.strace): `nanosleep resumed ...
+     = ? ERESTART_RESTARTBLOCK (Interrupted by signal)`; the
+     signaler leg shows `kill(1, SIGALRM)` inside the child)
+  restart_syscall() right after          = -1/EINTR, instant
+  restart_syscall() again                = -1/EINTR
+    --> the armed block is NOT user-replayable: handle_signal
+        converted the restart class to -EINTR when it set up
+        the handler, so by the time userspace can call nr 219
+        the block was already consumed on the signal path.
+
+  clock_nanosleep(MONOTONIC|TIMER_ABSTIME, now+300ms):
+    strace: `clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME,
+    {...}) = ? ERESTARTNOHAND (To be restarted if no handler)`
+    --> abstime arms NO restart block at all; still -EINTR.
+
+  SA_RESTART handler + interrupted nanosleep:
+    nanosleep rc           = -1/EINTR   (NOT auto-resumed --
+     SA_RESTART only selects in-kernel replay for the
+     -ERESTARTSYS class; RESTARTBLOCK/NOHAND convert to -EINTR
+     unconditionally in handle_signal)
+
+  Repeating staged chain: every restart_syscall between
+    signal deliveries            = -1/EINTR
+
+  Per-task scoping: parent runs the staged sleep, forks;
+    child's raw restart_syscall          = -1/EINTR
+    (copy_process re-inits restart_block.fn =
+     do_no_restart_syscall; an armed block is never inherited)
+  Child arms its own block then calls nr 219  = -1/EINTR
+
+  Lifecycle reset: every nanosleep-family syscall ENTRY sets
+    restart_block.fn = do_no_restart_syscall (kernel/time/
+    hrtimer.c) -- a completed nanosleep after an armed block
+    leaves the door exactly as dead as before.
+
+Kernel mechanism (v6.8 sources, fetched and read):
+  arch/x86/kernel/signal.c  handle_signal: -ERESTART_RESTARTBLOCK
+    and -ERESTARTNOHAND -> regs->ax = -EINTR when a handler IS
+    delivered. The ax=__NR_restart_syscall + ip-=2 rewind lives
+    ONLY in arch_do_signal_or_restart's no-signal branch
+    (freezer/ptrace/jobctl-internal resume) -- the door is
+    kernel-internal; user-invoked nr 219 always runs
+    restart->fn which is do_no_restart_syscall -> -EINTR on
+    every reachable surface.
+  kernel/time/hrtimer.c: nanosleep entry resets fn +
+    hrtimer_init_sleeper_on_stack; REL-mode interruption arms
+    set_restart_fn(hrtimer_nanosleep_restart) with absolute
+    expires; mode==ABS -> -ERESTARTNOHAND, no block.
+  SYSCALL_DEFINE0(restart_syscall): return restart->fn(restart).
+
+KALLSYMS in the committed guest bzImage (payloads/linux/
+bzImage, gzip stream at byte offset 16057, extracted vmlinux
+33,856,000 bytes):
+  sys_restart_syscall            x2   (SYSCALL_DEFINE0 entry)
+  __do_sys_restart_syscall       x1
+  do_no_restart_syscall          x1
+  hrtimer_nanosleep_restart      x1
+  __x64_sys_nanosleep            x2
+  __x64_sys_clock_nanosleep      x2
+  NOTE: the literal `__x64_sys_restart_syscall` is ABSENT on
+  this tree -- 6.6.14-0-virt names the entry `sys_restart_
+  syscall`/`__do_sys_restart_syscall` (the __x64_sys_ prefix
+  variant is not emitted here). The door is LIVE; the
+  dispatch's asked-for symbol exists under its sibling names.
+
+DRY RUN -- the persona byte-identical EXCEPT the one
+documented dry patch, needed because on a host there is no
+COM1:
+
+1. w25-proc-uart.h `w25_com1_raw` -> dup2(1,300) on first
+   call then w25_write(300, ...) -- fd 300 stays outside
+   the persona's fd range.
+
+Envelope: `sudo -n strace -f -e trace=restart_syscall,
+nanosleep,clock_nanosleep,rt_sigaction,rt_sigreturn,
+kill,clock_gettime,fork,clone,wait4,mount,ioctl,openat,
+open,write,read,close,dup2,exit_group -o dry-run.strace
+timeout 15 unshare --fork --pid --mount-proc ./init` --
+the --pid --mount-proc unshare so the persona still becomes
+pid 1 in the fresh pid ns (ini asserts pid=1/ppid=0).
+
+Dry-run wire (verbatim, dry-run.out): 18/18 counted marks
+ok=1 -- `w25rs ini` .. `w25rs all` + the `w25xz` hush
+preamble (uncounted). strace ledger: 8 restart_syscall
+== cnt rs=8, 4 nanosleep == ns=4, 1 clock_nanosleep
+== cn=1, 4 SIGALRM deliveries == sg=4, 2 census children
+== ch=2 (the signaler children ride uncounted post-fork
+copies, same as every staging door).
+Signal truth:
+
+FENCE LEDGER (radix-12, integrator-frozen 3888..4096,
+demand<=208): measured on this lane's tip with the
+verbatim FEATURED RUSTFLAGS recipe (see
+kernel/logs/rev-w25-pkeys/elf-remeasure.txt; cargo
++nightly-2026-09-02 build -p vmm_smoke --target
+x86_64-unknown-none --release --features
+w22-virtio-console).
+
+  Rebased on the healed union tip 28d0d7dda (the
+  integrator's third diet: GpaMap 224->200 + census dedup
+  + literal pooling -- the earlier 192/211 figures on
+  f82af57b9 were the pre-heal breach, reported verbatim
+  per the STOP-and-report discipline):
+
+  BASELINE (pre-graft, healed tip 28d0d7dda): 189
+    PT_LOAD (161+17+11) demand 208, sha256
+    74e18fe26ec7b7a19c213b25e8320cf7f2240d5af0d4f21ad5b6c995a72bc1ef
+  GRAFTED: 189 PT_LOAD (161+17+11) demand 208, sha256
+    1fdc89562450781fd47eef3c4f219de7d3ce43db6be89abed0fa029ac9bd9f10
+    -- PT_LOAD DELTA 0, inside the 208-slot band. The graft
+    re-skins onto the heal's shared helpers
+    (w25_scan_str prefix scan + w25_echo_str done-print
+    + w25_tail ledger tails): u64 ctrs in .bss, the 71B
+    stage blob stays .data under a const &str view, the
+    arm is one #[inline(never)] find+scan+decode, ~24B
+    new pooled .rodata. Demand 208 stages cleanly under
+    the armed {3888,4096} span; armed literal untouched.
+
+GUEST-WIRE FAMILY NOTE (6.6.14-0-virt vs 6.8 host): the
+handled-signal nanosleep staging measures DIFFERENTLY on
+the carrier guest -- under itimer AND kill staging alike
+the early ns0 leg completes its sleep and delivers the
+handler once (rc=0 rm=0 sg=1; mid-sleep restart-block
+replay and post-expiry delivery are indistinguishable on
+this wire), while the later sar/cna/frk legs answer
+-EINTR like the host. The persona's staged-leg checks
+bind exactly the two measured families ((-EINTR + rm>0)
+or (rc=0 + rm=0 + sg++)) and record rc/el/rm verbatim;
+the nr-219 probe legs answer -EINTR on both kernels --
+the measured object is identical on either family.
