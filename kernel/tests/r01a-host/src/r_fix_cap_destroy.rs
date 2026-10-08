@@ -60,7 +60,7 @@ mod tests {
     const SELF_RS: &str = "kernel/tests/r01a-host/src/r_fix_cap_destroy.rs";
     /// The lane's own content head -- pins diff the literal lane
     /// window `BASE..LANE_HEAD`, never a moving HEAD.
-    const LANE_HEAD: &str = "TBD-UNSET";
+    const LANE_HEAD: &str = "c7a2773b7";
     const BASE: &str = "698d7e72f";
     const LANE: &str = "w25-cap-destroy";
     const SPACE_RS: &str = "kernel/src/cap/space.rs";
