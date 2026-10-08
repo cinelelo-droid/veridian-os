@@ -1,0 +1,73 @@
+msb nop badfd rc=0 errno=0
+msb nop enoent rc=0 errno=0
+msb door badfd rc=-1 errno=9
+msb flags unknown rc=-1 errno=22
+msb size0 rc=-1 errno=22
+msb size8 rc=-1 errno=22
+msb size31 rc=-1 errno=22
+msb size64 nztail rc=-1 errno=7
+msb size page+ rc=-1 errno=7
+msb size badptr rc=-1 errno=14
+msb fsopen rc=3 errno=0
+msb fsmount rc=4 errno=0
+msb attach rc=0 errno=0
+msb flags noautomount rc=0 errno=0
+msb flags allfour rc=0 errno=0
+msb size32 rc=0 errno=0
+msb size64 ztail rc=0 errno=0
+msb set nosuid rc=0 errno=0
+msb fl_after_nosuid=1022
+msb badfd emptypath rc=-1 errno=9
+msb enoent rc=-1 errno=2
+msb empty noflag rc=-1 errno=2
+msb null path rc=-1 errno=14
+msb non-mountpoint rc=-1 errno=22
+msb regfile rc=-1 errno=22
+msb dfd badfd abspath rc=0 errno=0
+msb dirfd empty rc=0 errno=0
+msb symlink follow rc=0 errno=0
+msb symlink nofollow rc=-1 errno=22
+msb rdonly set rc=0 errno=0
+msb rdonly write rc=-30
+msb rdonly clr rc=0 errno=0
+msb rdonly-clr write rc=1
+msb multi set rc=0 errno=0
+msb multi clr rc=0 errno=0
+msb set+clr same rc=0 errno=0
+msb fl_after_samebit=1022
+msb atime bare rc=-1 errno=22
+msb atime partial rc=-1 errno=22
+msb atime two rc=-1 errno=22
+msb atime noatime rc=0 errno=0
+msb fl_noatime=420
+msb atime strict rc=0 errno=0
+msb fl_strict=20
+msb atime relatime rc=0 errno=0
+msb fl_relatime=1020
+msb attrset unk rc=-1 errno=22
+msb attrclr unk rc=-1 errno=22
+msb idmap in clr rc=-1 errno=22
+msb nosymfollow rc=0 errno=0
+msb prop priv rc=0 errno=0
+msb prop shared rc=0 errno=0
+msb prop slave rc=0 errno=0
+msb prop unbind rc=0 errno=0
+msb prop bind rc=-1 errno=22
+msb prop remount rc=-1 errno=22
+msb prop two rc=-1 errno=22
+msb prop+attr rc=0 errno=0
+msb detached rdonly rc=0 errno=0
+msb detached prop rc=0 errno=0
+msb idmap >intmax rc=-1 errno=22
+msb idmap badfd rc=-1 errno=9
+msb idmap nonuserns rc=-1 errno=22
+msb idmap inituserns attached rc=-1 errno=1
+msb idmap detached rc=0 errno=0
+msb idmap second rc=-1 errno=1
+msb idmap inituserns detached rc=-1 errno=1
+msb recursive rc=0 errno=0
+msb rec topfl=3020 subfl=3020
+msb nonrec top rc=0 errno=0
+msb nrec topfl=3028 subfl=3020
+msb priv child exit=1 (1 = -EPERM as required)
+msb done rc=0 errno=0

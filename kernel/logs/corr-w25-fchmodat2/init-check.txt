@@ -1,0 +1,16 @@
+corr-w25-fchmodat2 -- F-W25F2-REV-1 verification transcript
+tree: dbf9a2e005c960a129bef80af6c9bcfb2a3d6b49 (lane base dbf9a2e00, pre-commit head)
+cmd: cargo check -p init
+---
+2014 |     Bytes(u64),
+     |     ^^^^^
+     |
+     = note: `PayloadSkip` has a derived impl for the trait `Clone`, but this is intentionally ignored during dead code analysis
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `init` (bin "init") generated 2 warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.03s
+---
+marker scan: init/src/loader.rs lines starting with <<<<<<< / ======= / >>>>>>> / |||||||
+0
+-> 0 marker lines; init compiles green on the merged tip (integrator heal 63e8ef7ba rides the base)

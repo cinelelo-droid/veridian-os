@@ -1,0 +1,11 @@
+corr-w25-fchmodat2 -- stray-marker scan (F-W25F2-REV-2 functional re-derivation)
+scan: every .rs file this lane touched, lines starting with <<<<<<< / ======= / >>>>>>> / |||||||
+---
+init/src/loader.rs: 0 marker lines
+vmm_smoke/src/linux_leg.rs: 0 marker lines
+kernel/tests/r01a-host/src/lib.rs: 0 marker lines
+kernel/tests/r01a-host/src/r_w25_fchmodat2.rs: 0 marker lines
+---
+impl pin guard literals present:
+4
+-> all four files zero marker lines at head; the stage_span_held guard carries the literals
