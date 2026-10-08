@@ -2251,6 +2251,17 @@ fn do_switch_inner(
     }
 }
 
+/// F-SCHED-2 (w25-sched-idle): microseconds elapsed on timer ticks
+/// that could not take this queue's lock. A failed tick still fired --
+/// an armed interval elapsed -- but the fail path can neither charge
+/// `local_ticks` nor update `q.last_programmed_delay` (both live under
+/// the lock). The fired interval is carried here so the next held
+/// tick charges real elapsed time; `arch::x86_64::last_oneshot_us`
+/// (the shadow `set_oneshot` writes at every arm) names the interval
+/// that fired.
+static UNACCOUNTED_TICK_US: [AtomicU64; CORE_QUEUE_COUNT] =
+    [const { AtomicU64::new(0) }; CORE_QUEUE_COUNT];
+
 /// Periodic timer tick callback.
 pub fn timer_tick(_tick: u64) {
     if !SCHEDULER_ACTIVE.load(Ordering::Relaxed) {
@@ -2281,7 +2292,8 @@ pub fn timer_tick(_tick: u64) {
         [(0, None, 0); MAX_DEFERRED_IPC_PURGE + 8];
     let mut purge_backlog_len = 0usize;
     if let Some(mut q) = CORE_QUEUES[cpu].try_lock() {
-        let elapsed = q.last_programmed_delay;
+        let elapsed = crate::arch::x86_64::last_oneshot_us(cpu)
+            + UNACCOUNTED_TICK_US[cpu].swap(0, Ordering::AcqRel);
         q.local_ticks += elapsed;
         // IPC-FASE5: the BSP's `local_ticks` face is the published
         // scheduler clock — every ABI deadline (R15) is an instant on
@@ -2313,6 +2325,8 @@ pub fn timer_tick(_tick: u64) {
             schedule_next_timer(&mut q);
         }
     } else {
+        let fired = crate::arch::x86_64::last_oneshot_us(cpu);
+        UNACCOUNTED_TICK_US[cpu].fetch_add(fired, Ordering::AcqRel);
         // CRITICAL FIX: If we couldn't acquire the lock, we MUST re-arm the oneshot timer,
         // otherwise the scheduler on this core will permanently halt!
         use crate::arch::Timer;
@@ -4913,8 +4927,22 @@ pub fn ap_idle_loop(cpu_id: usize) -> ! {
         unsafe {
             core::arch::asm!("pushfq", "pop {}", out(reg) rflags, options(nomem, preserves_flags));
         }
-        let has_ready = {
-            let irq_was_enabled = disable_interrupts();
+        // F-SCHED-1 (w25-sched-idle): the idle decision and the halt
+        // form one interrupt-atomic region. The old shape restored
+        // interrupts between the ready recheck and `hlt`, so an IPI or
+        // timer IRQ landing in that window enqueued work the CPU then
+        // slept past until the NEXT interrupt arrived -- a lost
+        // wakeup. Interrupts now stay disabled through the recheck and
+        // the pull-IPI send; when the queue is still empty the `sti`
+        // immediately followed by `hlt` below executes atomically (the
+        // instruction after `sti` still runs with interrupt delivery
+        // inhibited, so `hlt` enters with any window-latched IRQ
+        // pending, and its delivery as IF takes effect wakes the CPU
+        // instead of being lost). NMIs sit outside the IF discipline
+        // -- the kernel NMI path is leaf-only and never enqueues ready
+        // work, so no wakeup source escapes the protocol.
+        let irq_was_enabled = disable_interrupts();
+        let mut has_ready = {
             let mut q = CORE_QUEUES[cpu_id].lock();
 
             // Process incoming migrated threads before deciding if we have work
@@ -4922,13 +4950,10 @@ pub fn ap_idle_loop(cpu_id: usize) -> ! {
 
             let hr = q.ready_count > 0;
             drop(q);
-            restore_interrupts(irq_was_enabled);
             hr
         };
 
-        if has_ready {
-            yield_now();
-        } else {
+        if !has_ready {
             if (rflags & (1 << 9)) == 0 {
                 crate::serial_println!(
                     "[WARNING] AP Core {} idle with interrupts disabled! rflags={:#x}",
@@ -4958,11 +4983,34 @@ pub fn ap_idle_loop(cpu_id: usize) -> ! {
                 }
             }
 
-            // SAFETY: `hlt` -- privileged op; operands/options declare the effects.
-            unsafe {
-                core::arch::asm!("hlt", options(nomem, nostack));
+            // Recheck under the same disabled window: a remote CPU can
+            // enqueue into this queue with no local IRQ at all, so the
+            // halt decision takes a fresh look after the pull send.
+            {
+                let mut q = CORE_QUEUES[cpu_id].lock();
+                drain_push_mailbox(&mut q, cpu_id);
+                has_ready = q.ready_count > 0;
+            }
+
+            if !has_ready {
+                if irq_was_enabled {
+                    // SAFETY: `sti` immediately followed by `hlt` --
+                    // the architecturally atomic idle protocol. An IRQ
+                    // latched in the APIC during the disabled window is
+                    // delivered as IF takes effect and wakes the CPU.
+                    unsafe {
+                        core::arch::asm!("sti", "hlt", options(nomem, nostack));
+                    }
+                }
+                // IF was already 0 on entry (the warning above): never
+                // halt -- no maskable wakeup could arrive. Spin the
+                // loop instead; the state stays as the caller left it.
+                continue;
             }
         }
+
+        restore_interrupts(irq_was_enabled);
+        yield_now();
     }
 }
 
