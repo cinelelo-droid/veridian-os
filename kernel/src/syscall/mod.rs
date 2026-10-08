@@ -3696,30 +3696,54 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
 
             #[cfg(feature = "r01c2-smp-migration")]
             {
-                let idx = match delivered {
-                    crate::cap::space::SignalDelivery::QueueWaiter { thread_idx, .. }
-                    | crate::cap::space::SignalDelivery::BoundWaiter { thread_idx, .. } => {
-                        Some(thread_idx)
+                // w25-ipc-signal-gen (F-IPC-1): the note carries the
+                // (idx, generation) the delivery armed -- an accept
+                // only counts while the slot still holds that
+                // incarnation.
+                let waiter = match delivered {
+                    crate::cap::space::SignalDelivery::QueueWaiter {
+                        thread_idx,
+                        generation,
+                        ..
                     }
+                    | crate::cap::space::SignalDelivery::BoundWaiter {
+                        thread_idx,
+                        generation,
+                        ..
+                    } => Some((thread_idx, generation)),
                     crate::cap::space::SignalDelivery::Idle => None,
                 };
-                scheduler::r01c2_note_notification_signal(idx);
+                scheduler::r01c2_note_notification_signal(waiter);
             }
 
             match delivered {
                 crate::cap::space::SignalDelivery::Idle => 0,
                 crate::cap::space::SignalDelivery::QueueWaiter {
                     thread_idx,
+                    generation,
                     word,
                 } => {
-                    scheduler::with_tcb_mut(thread_idx, |tcb| {
-                        tcb.notification_bits = word;
-                    });
-                    scheduler::unblock_thread(thread_idx);
+                    // w25-ipc-signal-gen (F-IPC-1): the pop captured
+                    // (idx, generation) under CAP_SPACE -- the
+                    // write+wake revalidates the same incarnation.
+                    // A recycled slot drops the delivery in place:
+                    // the word was consumed at pop, never
+                    // resurrected.
+                    let armed = scheduler::with_tcb_mut_if_generation(
+                        thread_idx,
+                        generation,
+                        |tcb| {
+                            tcb.notification_bits = word;
+                        },
+                    );
+                    if armed.is_some() {
+                        scheduler::unblock_thread_if_generation(thread_idx, generation);
+                    }
                     0
                 }
                 crate::cap::space::SignalDelivery::BoundWaiter {
                     thread_idx,
+                    generation,
                     word,
                 } => {
                     // B.7: the splice out of the endpoint queue already
@@ -3727,13 +3751,23 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     // blocked_on + the links); arm the signal-class
                     // wake and disarm the armed deadline — the wait
                     // resolved to a delivery, not an error.
-                    scheduler::with_tcb_mut(thread_idx, |tcb| {
-                        tcb.notification_bits = word;
-                        tcb.ipc_notified = true;
-                        tcb.ipc_deadline = 0;
-                        tcb.ipc_timed_out = false;
-                    });
-                    scheduler::unblock_thread(thread_idx);
+                    // w25-ipc-signal-gen (F-IPC-1): the arm + wake
+                    // revalidate (idx, generation) -- a slot
+                    // recycled between the consult and this wake is
+                    // a different thread and the delivery drops.
+                    let armed = scheduler::with_tcb_mut_if_generation(
+                        thread_idx,
+                        generation,
+                        |tcb| {
+                            tcb.notification_bits = word;
+                            tcb.ipc_notified = true;
+                            tcb.ipc_deadline = 0;
+                            tcb.ipc_timed_out = false;
+                        },
+                    );
+                    if armed.is_some() {
+                        scheduler::unblock_thread_if_generation(thread_idx, generation);
+                    }
                     0
                 }
             }

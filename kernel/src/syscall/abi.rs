@@ -1303,6 +1303,7 @@ pub fn drain_pending_irq_deliveries() {
             Some(crate::cap::space::SignalDelivery::BoundWaiter {
                 thread_idx: bound_idx,
                 word: bound_word,
+                ..
             }) => {
                 // The door's BoundWaiter stamp, verbatim: the splice
                 // already ran under the hold; arm the signal-class
@@ -1318,6 +1319,7 @@ pub fn drain_pending_irq_deliveries() {
             Some(crate::cap::space::SignalDelivery::QueueWaiter {
                 thread_idx,
                 word,
+                ..
             }) => {
                 crate::sched::scheduler::with_tcb_mut(thread_idx, |tcb| {
                     tcb.notification_bits = word

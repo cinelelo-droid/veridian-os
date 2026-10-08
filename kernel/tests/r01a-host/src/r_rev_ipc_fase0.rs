@@ -256,6 +256,10 @@ mod tests {
             // is QueueWaiter.
             SignalConsume::QueueWaiter {
                 thread_idx: 1,
+                // Re-aim (w25-ipc-signal-gen): F-IPC-1 -- the
+                // delivery carries the generation pop_wait captured
+                // under the same hold.
+                generation: read(1, |t| t.generation),
                 word: 0b11
             }
         );

@@ -970,12 +970,26 @@ pub(crate) enum SignalDelivery {
     Idle,
     /// A notification wait-queue waiter took the accumulated word —
     /// the standing `notification_bits` + unblock wake (the F-20-7
-    /// delivery shape, badge already OR'd).
-    QueueWaiter { thread_idx: usize, word: u64 },
+    /// delivery shape, badge already OR'd). w25-ipc-signal-gen
+    /// (F-IPC-1): carries the generation `pop_wait` captured under
+    /// the same hold — the post-lock write+wake revalidates
+    /// (thread_idx, generation) and a recycled slot drops the
+    /// delivery.
+    QueueWaiter {
+        thread_idx: usize,
+        generation: u64,
+        word: u64,
+    },
     /// The bound TCB was spliced out of an endpoint's RECV queue —
     /// `notification_bits` + `ipc_notified` + deadline disarm; the
-    /// resumed RECV reports the signal class.
-    BoundWaiter { thread_idx: usize, word: u64 },
+    /// resumed RECV reports the signal class. w25-ipc-signal-gen
+    /// (F-IPC-1): the generation is the bound pairing's incarnation
+    /// the consult validated under the hold.
+    BoundWaiter {
+        thread_idx: usize,
+        generation: u64,
+        word: u64,
+    },
 }
 
 pub struct CapabilitySpace {
@@ -6459,7 +6473,9 @@ impl CapabilitySpace {
                     // uses -- a bound TCB parked on an endpoint is
                     // spliced and armed, not just the wait queue.
                     match self.signal_notification_word_deliver_id(notif_id, word) {
-                        Some(SignalDelivery::BoundWaiter { thread_idx, word }) => {
+                        Some(SignalDelivery::BoundWaiter {
+                            thread_idx, word, ..
+                        }) => {
                             crate::sched::scheduler::with_tcb_mut(thread_idx, |tcb| {
                                 tcb.notification_bits = word;
                                 tcb.ipc_notified = true;
@@ -6468,7 +6484,9 @@ impl CapabilitySpace {
                             });
                             crate::sched::scheduler::unblock_thread(thread_idx);
                         }
-                        Some(SignalDelivery::QueueWaiter { thread_idx, word }) => {
+                        Some(SignalDelivery::QueueWaiter {
+                            thread_idx, word, ..
+                        }) => {
                             crate::sched::scheduler::with_tcb_mut(thread_idx, |tcb| {
                                 tcb.notification_bits = word;
                             });
@@ -14128,12 +14146,19 @@ impl CapabilitySpace {
         {
             SignalConsume::BoundWaiter {
                 thread_idx: idx,
+                generation,
                 endpoint,
             } => {
+                // F-IPC-1: the re-consult must still validate the
+                // SAME (idx, generation) pair the consult bound -- a
+                // pairing that flipped or reincarnated under the hold
+                // is a different bound thread.
                 let live = self
                     .notification_mut(notif_id)
                     .and_then(|n| n.bound_endpoint_wait())
-                    .map(|(hit_idx, ep)| hit_idx == idx && ep == endpoint)
+                    .map(|(hit_idx, hit_gen, ep)| {
+                        hit_idx == idx && hit_gen == generation && ep == endpoint
+                    })
                     .unwrap_or(false);
                 // Bound leg (seL4 consult order): the endpoint splice
                 // is the standing identity-gated unlink -- a torn queue
@@ -14152,6 +14177,7 @@ impl CapabilitySpace {
                     if word != 0 {
                         return Some(SignalDelivery::BoundWaiter {
                             thread_idx: idx,
+                            generation,
                             word,
                         });
                     }
@@ -14165,15 +14191,22 @@ impl CapabilitySpace {
                         notif.word = 0;
                         Some(SignalDelivery::QueueWaiter {
                             thread_idx: peer.idx,
+                            generation: peer.generation,
                             word,
                         })
                     }
                     None => Some(SignalDelivery::Idle),
                 }
             }
-            SignalConsume::QueueWaiter { thread_idx, word } => {
-                Some(SignalDelivery::QueueWaiter { thread_idx, word })
-            }
+            SignalConsume::QueueWaiter {
+                thread_idx,
+                generation,
+                word,
+            } => Some(SignalDelivery::QueueWaiter {
+                thread_idx,
+                generation,
+                word,
+            }),
             SignalConsume::Idle => Some(SignalDelivery::Idle),
         }
     }
