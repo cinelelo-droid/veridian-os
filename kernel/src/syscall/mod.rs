@@ -2535,9 +2535,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             // a refusal (still-active root, concurrent binder) is logged
             // and retained, never folded into the delete's result.
             // 28.8 (28-rev F-8): the scan below and `destroy_vspace` are
-            // NOT atomic — a TCB bound into this vspace between the scan
-            // and the destroy leaves a dangling bound reference that the
-            // sweepers must (and do) tolerate. Documented residual.
+            // NOT atomic — the two acquisitions stay separate by design,
+            // but the window's outcome is now closed (F-SYS2-2): a
+            // TCB_CONFIGURE bind authorized between scan and tombstone
+            // carries a bind-pending mark that `destroy_vspace`
+            // consults inside its own CAP_SPACE hold and refuses the
+            // reclaim on, so the dangling bound reference this
+            // residual once allowed can no longer be minted.
             if bound_vspace != PhysAddr::ZERO
                 && crate::mm::vmm::vspace_registration_state_at(bound_vspace, bound_generation)
                     == crate::mm::vmm::VSpaceRegistration::Registered
@@ -3265,7 +3269,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
 
                 // ── Auto-provision user stack when stack_top == 0 ────────
-                if user_stack_top == 0 {
+                let pair = if user_stack_top == 0 {
                     // Deterministic per-thread stack VA: descending from 0x7FFE_FFFF_0000
                     // Each thread gets 2 pages of VA spacing (1 page stack + 1 page guard).
                     let stack_va_base =
@@ -3325,7 +3329,30 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     (provisioned_top, Some((stack_phys, stack_va.as_u64())))
                 } else {
                     (user_stack_top, None)
+                };
+                // F-SYS2-2: declare the bind in flight while still under
+                // the consult hold — the mark covers the gap between this
+                // liveness check and `configure_user_thread`'s THREADS-side
+                // commit, which a last-binder `destroy_vspace` honors
+                // inside its own CAP_SPACE hold (the 28-rev F-8 window is
+                // closed). Refusing to mark is fail-closed: release what
+                // the provision armed and refuse the configure.
+                if !crate::mm::vmm::mark_vspace_bind_pending(vspace_root) {
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_TCB_CONFIGURE: vspace bind-pending table full"
+                    );
+                    drop(_cap_space);
+                    if let Some((phys, va)) = pair.1 {
+                        release_provisioned_user_stack(
+                            vspace_root,
+                            vspace_generation,
+                            phys,
+                            va,
+                        );
+                    }
+                    return u64::MAX;
                 }
+                pair
             };
 
             // a-tcb-corr (F-TCB-1-4): the previous binding is read only
@@ -3347,7 +3374,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             })
             .unwrap_or(None);
 
-            match scheduler::configure_user_thread(
+            let configure_result = scheduler::configure_user_thread(
                 target_idx,
                 entry_point,
                 final_stack_top,
@@ -3355,7 +3382,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 cspace_root_override,
                 frame.r9,
                 Some(target_gen),
-            ) {
+            );
+            // F-SYS2-2: the bind committed or was refused — the mark's
+            // cover of the consult-to-commit gap ends here.
+            crate::mm::vmm::unmark_vspace_bind_pending(vspace_root);
+            match configure_result {
                 Ok(()) => {
                     if let Some((old_vspace, old_generation, old_phys, old_va)) =
                         previous_provisioned
@@ -4194,6 +4225,19 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         None => {
                             crate::serial_println!(
                                 "[SYSCALL] SYS_VSPACE_CREATE: vspace destroyed before registration"
+                            );
+                            // F-SYS2-3: the refusal (full registry or a
+                            // tombstoned incarnation) stranded every
+                            // frame `create_new_vspace` committed —
+                            // PML4 plus the telemetry chain's tables.
+                            // Reclaim them in destroy order; the root
+                            // never escaped the kernel so no record or
+                            // tombstone consult applies.
+                            let report =
+                                crate::mm::vmm::reclaim_unregistered_vspace(handle.root);
+                            crate::serial_println!(
+                                "[SYSCALL] SYS_VSPACE_CREATE: unregistered VSpace reclaimed ({} table frames)",
+                                report.table_frames
                             );
                             u64::MAX
                         }

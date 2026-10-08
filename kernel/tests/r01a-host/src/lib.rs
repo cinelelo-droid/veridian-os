@@ -11925,6 +11925,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_fix_cap_destroy", /* Re-aim (w25-cap-destroy): this lane's mod admitted sorted */
         "r_fix_loader_harden", /* Re-aim (w25-loader-harden): this lane's mod admitted sorted */
         "r_fix_w25_irq_kick_wedge", /* Re-aim (irq-kick-wedge-fix): sorted module admit */
+        "r_fix_w25_sys2_vspace", /* Re-aim (w25-sys2-vspace): sorted module admit */
         "r_fix_vmm_destroy", /* Re-aim (w25-vmm-destroy): sorted module admit */
         "r_fix_vfs_mock", /* Re-aim (w25-vfs-mock): sorted module admit */
         "r_fp1",
@@ -13892,6 +13893,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-syncfs |", /* Re-aim (w25-syncfs): this lane's ledger row admitted sorted */
         "| w25-syncfs-rev |", /* Re-aim (rev-w25-syncfs): review lane's ledger row admitted pair-adjacent its impl row */
         "| corr-w25-syncfs |", /* Re-aim (corr-w25-syncfs): corr ledger row admitted pair-adjacent to the rev row */
+        "| w25-sys2-vspace |", /* Re-aim (w25-sys2-vspace): this lane's ledger row admitted sorted */
         "| w25-syslog-kmsg |", /* Re-aim (w25-syslog-kmsg): this lane's ledger row admitted sorted */
         "| w25-syslog-kmsg-rev |", /* Re-aim (rev-w25-syslog-kmsg): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-sysv-msq |", /* Re-aim (w25-sysv-msq): this lane's ledger row admitted sorted */
@@ -28979,3 +28981,17 @@ pub mod r_w25_heal_mechanical;
 // successor_admits hatch.
 /* Re-aim (w25-heal-derived): this lane's END decl */
 pub mod r_w25_heal_derived;
+
+// fix lane w25-sys2-vspace -- pin module
+// r_fix_w25_sys2_vspace.rs (F-SYS2-2/-3/-4, VSpace
+// lifecycle: PML4 reclaim on register refusal,
+// telemetry-OOM propagation, bind-pending mark vs
+// last-binder destroy). Lane doc
+// docs/tracku/FIX_W25_SYS2_VSPACE.md; sidecar
+// kernel/logs/solo-integration/fix-w25-sys2-vspace.cmd.txt;
+// evidence kernel/logs/fix-w25-sys2-vspace/; TRACK-U +1
+// END row | w25-sys2-vspace |. Decl at END -- every
+// prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (w25-sys2-vspace): this lane's END decl */
+pub mod r_fix_w25_sys2_vspace;
