@@ -30,7 +30,7 @@ pub const MAX_VIRTIO_DEVICES: usize = 4;
 pub const MAX_DEVICE_RANGES: usize = 16;
 
 /// One recorded DMA window on the bound domain (G3 uses a single window).
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DmaWindow {
     pub iova: u64,
     pub hpa: u64,
@@ -118,6 +118,10 @@ pub enum HandoffError {
     SlotFull,
     OrderingViolation,
     AlreadyHandedOff,
+    /// F-DMA-6 (audit-dma): a second, different DMA window was offered
+    /// while the device still records a live one — the one-window
+    /// contract refuses it (the unmap retires the record first).
+    WindowConflict,
     Integration(IntegrationError),
     /// VirtIO transport-level BAR/MMIO operation failed (e.g. address overflow).
     Transport(TransportError),
@@ -359,8 +363,23 @@ pub fn record_window(handle: u64, window: DmaWindow) -> Result<(), HandoffError>
     if !entry.active {
         return Err(HandoffError::DeviceInactive);
     }
-    entry.window.get_or_insert(window);
-    Ok(())
+    // F-DMA-6 (audit-dma): the contract is ONE window per device —
+    // `get_or_insert` used to admit a second triple silently, so
+    // `dma_map_and_record` could install a translation the recorded
+    // window never named (the verification read walked the first
+    // window while the live mapping served the second). A different
+    // window while one is live is refused (`WindowConflict`); the
+    // identical triple is the idempotent re-record; an empty slot
+    // still admits the record through the first-window-wins insert
+    // the G3 lifecycle pins.
+    match entry.window {
+        Some(existing) if existing == window => Ok(()),
+        Some(_) => Err(HandoffError::WindowConflict),
+        None => {
+            entry.window.get_or_insert(window);
+            Ok(())
+        }
+    }
 }
 
 impl VirtioDeviceEntry {

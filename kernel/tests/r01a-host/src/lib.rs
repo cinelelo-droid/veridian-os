@@ -11875,6 +11875,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_ext_virtq_correctness",
         "r_ext_vmcs_state", /* Re-aim (ext-vmcs-state): sorted module admit */
         "r_fabric_hygiene", /* Re-aim (fabric-hygiene): this lane's mod admitted sorted */
+        "r_fix_w25_dma_record", /* Re-aim (dma-record-fix): sorted module admit */
         "r_fix_w25_irq_kick_wedge", /* Re-aim (irq-kick-wedge-fix): sorted module admit */
         "r_fp1",
         "r_fp1_corr",
@@ -12951,6 +12952,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-ipc-fase0 |", /* Re-aim (corr-ipc-fase0): this lane's ledger row admitted sorted */
         "| corr-ipc-fase1 |", /* Re-aim (corr-ipc-fase1): this lane's ledger row admitted sorted */
         "| corr-ipc-fase2 |", /* Re-aim (corr-ipc-fase2): this lane's ledger row admitted sorted */
+        "| dma-record-fix |", /* Re-aim (dma-record-fix): this lane's ledger row admitted sorted */
         "| dma-unmap-tcg |", /* Re-aim (merge-w1-dma-unmap-tcg): this lane's ledger row admitted sorted */
         // Re-aim (corr-w1-reclaim-thread): this lane's ledger row admitted sorted.
         "| corr-w1-reclaim-thread |",
@@ -28316,3 +28318,29 @@ pub mod r_corr_w25_map_shadow_stack;
 // the successor_admits hatch.
 /* Re-aim (corr-w25-mount-setattr): this lane's END decl */
 pub mod r_corr_w25_mount_setattr;
+// Lane `dma-record-fix`: the fix leg of the external
+// F-DMA record-keeping audit (findings 2/5/6; sibling
+// `fix/w25-dma-atomicity` carries 1/3/4). F-DMA-2:
+// `unmap_iova` consults the exact-match record BEFORE any
+// SLPT write or root allocation -- partial/nonexistent
+// intervals return `Ok(None)` untouched. F-DMA-5:
+// `slpt_leaf` stamps each minted table's parent slot in
+// its `PreparedTablePage` record and the
+// `map_domain_range` rollback frees the stamped, all-zero
+// suffix in reverse order via
+// `IommuManager::free_table_page`.
+// F-DMA-6: the one-window contract -- `dma_map_and_record`
+// refuses a second registration before install and
+// `record_window` answers `WindowConflict` for a different
+// live window (identical triple = idempotent re-record;
+// the `get_or_insert` first-window-wins write path is
+// unchanged). kernel/src delta = iommu/mod.rs +
+// iommu/intel_vtd.rs + virtio/handoff.rs + syscall/mod.rs
+// only. Lane doc docs/tracku/W25_DMA_RECORD_FIX.md;
+// sidecar kernel/logs/solo-integration/fix-w25-dma-record.cmd.txt;
+// evidence kernel/logs/fix-w25-dma-record/;
+// TRACK-U +1 END row | dma-record-fix |.
+// Decl at END -- every prior END-reaching reader carries
+// the successor_admits hatch.
+/* Re-aim (dma-record-fix): this lane's END decl */
+pub mod r_fix_w25_dma_record;

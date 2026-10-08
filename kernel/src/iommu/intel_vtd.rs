@@ -21,7 +21,6 @@ use super::tables::IntelContextMap;
 #[cfg(feature = "iommu-program")]
 use super::{DmaPerms, Hpa, Iova};
 use super::{IommuBackendKind, IommuError, IommuManager, IommuTableKind, IommuUnit};
-
 #[cfg(feature = "iommu-program")]
 use super::intel_caps::VtdUnitCaps;
 #[cfg(feature = "iommu-program")]
@@ -679,7 +678,10 @@ fn slpt_iova_limit(aw: u8) -> u64 {
 
 /// Walk (and allocate) the second-level table rooted at `root` down to the
 /// leaf PTE for `iova` at `aw_to_level(aw)` depth. Fail-closed on address
-/// overflow or allocation failure.
+/// overflow or allocation failure. Every table page this walk mints gets
+/// its parent slot stamped into the mint's `PreparedTablePage` record —
+/// the caller's rollback frees the stamped, all-zero suffix in reverse
+/// order (F-DMA-5).
 /// (Inside the sealed `iommu-program` exception surface.)
 #[cfg(feature = "iommu-program")]
 // SAFETY: contract -- `root`/`entries` name PMM-owned table pages in the direct map.
@@ -700,6 +702,19 @@ unsafe fn slpt_leaf(
         if entry & SLPT_PRESENT == 0 {
             let next = manager.allocate_table_page(IommuTableKind::IntelSecondLevelRoot)?;
             core::ptr::write_volatile(entry_ptr, encode_slpt_dir_entry(next.as_u64()));
+            // F-DMA-5 (audit-dma): stamp the freshly minted page's
+            // parent slot into its `PreparedTablePage` record — the
+            // `table_pages` suffix above a caller's snapshot IS the
+            // mint journal, so a later failure in this attempt can
+            // detach and free the page. An unstamped record degrades
+            // to the pre-lane shape (the page leaks, nothing worse).
+            if let Some(record) = manager
+                .table_pages
+                .iter_mut()
+                .find(|page| page.phys == next)
+            {
+                record.parent_slot = entry_ptr as usize;
+            }
             table = next.as_u64() + DIRECT_MAP_OFFSET;
         } else {
             table = slpt_addr(entry) + DIRECT_MAP_OFFSET;
@@ -780,6 +795,13 @@ pub fn map_domain_range(
     aw: u8,
 ) -> Result<(), IommuError> {
     let pages = len / PAGE_SIZE;
+    // F-DMA-5 (audit-dma): the mint journal for this attempt — every
+    // `table_pages` record above this mark was minted by the walk
+    // below (slpt_leaf stamps each one's parent slot at mint time).
+    // The bound already rides on `table_pages`'s MAX_TABLE_PAGES
+    // ceiling, and mints from an earlier call stay below the mark,
+    // so a mid-walk abort never touches another attempt's pages.
+    let journal_start = manager.table_pages.len();
     for page in 0..pages {
         if let Err(err) = map_domain_page(
             manager,
@@ -808,6 +830,50 @@ pub fn map_domain_range(
                         unwind_err,
                         iova.0,
                         prefix_len
+                    );
+                }
+            }
+            // F-DMA-5 (audit-dma): then free the intermediate tables
+            // this attempt minted, deepest-first — the prefix clear
+            // already zeroed every leaf a fresh table could carry, so
+            // an all-zero table detaches from its parent slot and
+            // returns to the PMM; a non-empty one carries a sibling
+            // branch and stays (its ancestors stay too). Records minted
+            // before `journal_start` belong to earlier, successful
+            // attempts and are never touched.
+            let mut index = manager.table_pages.len();
+            while index > journal_start {
+                index -= 1;
+                let record = manager.table_pages[index];
+                if record.parent_slot == 0 {
+                    continue;
+                }
+                // SAFETY: `record.phys` names a PMM-owned table page in the direct map.
+                let child_base =
+                    (record.phys.as_u64() + DIRECT_MAP_OFFSET) as *const u64;
+                let mut empty = true;
+                for slot in 0..(PAGE_SIZE as usize / 8) {
+                    // SAFETY: `child_base.add(slot)` stays inside the page.
+                    if unsafe { core::ptr::read_volatile(child_base.add(slot)) }
+                        != 0
+                    {
+                        empty = false;
+                        break;
+                    }
+                }
+                if !empty {
+                    continue;
+                }
+                // SAFETY: `parent_slot` names a slot inside a live table
+                // page — parents are freed strictly after the children
+                // they reference (reverse journal order).
+                unsafe { core::ptr::write_volatile(record.parent_slot as *mut u64, 0) };
+                if let Err(free_err) = manager.free_table_page(record.phys) {
+                    residue += 1;
+                    crate::serial_println!(
+                        "[IOMMU] map unwind residue: table free {:?} at phys={:#x}",
+                        free_err,
+                        record.phys.as_u64()
                     );
                 }
             }

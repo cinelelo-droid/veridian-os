@@ -113,6 +113,15 @@ pub enum IommuTableKind {
 pub struct PreparedTablePage {
     pub phys: PhysAddr,
     pub kind: IommuTableKind,
+    /// F-DMA-5 (audit-dma): the parent table slot this page is linked
+    /// through — stamped by the minting walk (intel `slpt_leaf`)
+    /// immediately after `allocate_table_page` returns; `null` for
+    /// pages linked by a path that does not stamp (domain roots,
+    /// context tables, or a record written before this field
+    /// existed). A rollback journal walks the `table_pages` suffix it
+    /// minted and detaches each stamped page through this slot before
+    /// freeing the frame.
+    pub parent_slot: usize,
 }
 
 #[derive(Debug)]
@@ -679,6 +688,25 @@ impl IommuManager {
         // authority presence — a subtractive op is always safe, and a
         // capless-but-mapped domain's own teardown must never wedge on
         // the very gate meant to refuse the install side.
+        // F-DMA-2 (audit-dma): the exact-match record consult runs
+        // BEFORE any second-level write or root allocation — a
+        // nonexistent or partial interval retires nothing and must
+        // not erase entries either: clearing a prefix of a live
+        // mapping would orphan the record (the translations die while
+        // the door still believes it owns them). `Ok(None)` already
+        // names "nothing live was retired", so the refusal carries no
+        // hardware side effect — not even `ensure_domain_root`, which
+        // would mint a table page for a range that never existed.
+        let index = match self
+            .domain(domain)?
+            .mappings
+            .iter()
+            .position(|mapping| mapping.iova == iova && mapping.len == len)
+        {
+            Some(index) => index,
+            None => return Ok(None),
+        };
+
         // Clear the second-level tables on the domain's resolved backend
         // (GAP-25-7).
         let backend = self.domain_table_backend(self.domain(domain)?)?;
@@ -695,16 +723,12 @@ impl IommuManager {
             }
         }
 
-        // Remove the in-memory record when present — the record
-        // returns so the caller can retire its frame retention
+        // Retire the record the consult located — the manager lock is
+        // held for the whole call, so the position cannot drift — and
+        // return it so the caller can retire its frame retention
         // (F-39-2-A).
         let domain = self.domain_mut(domain)?;
-        let removed = domain
-            .mappings
-            .iter()
-            .position(|mapping| mapping.iova == iova && mapping.len == len)
-            .map(|index| domain.mappings.remove(index));
-        Ok(removed)
+        Ok(Some(domain.mappings.remove(index)))
     }
 
     /// w9-iommu-nested-shadow: does the domain's live coverage carry a
@@ -1078,6 +1102,26 @@ impl IommuManager {
         self.allocate_table_block(kind, 0)
     }
 
+    /// Return a single table page (order 0) to the buddy allocator:
+    /// drop its `table_pages` record and free the frame. F-DMA-5
+    /// (audit-dma): the SLPT map-rollback journal calls this for each
+    /// intermediate table an aborted `map_domain_range` minted — the
+    /// caller has already detached the page (parent slot cleared), so
+    /// the only ordering requirement is record-then-frame: a buddy
+    /// refusal keeps the record (the page stays owned) and propagates.
+    pub(crate) fn free_table_page(&mut self, phys: PhysAddr) -> Result<(), IommuError> {
+        let index = self
+            .table_pages
+            .iter()
+            .position(|page| page.phys == phys)
+            .ok_or(IommuError::ProgramGuardFailed)?;
+        PMM.lock()
+            .free(phys, 0)
+            .map_err(|_| IommuError::ProgramGuardFailed)?;
+        self.table_pages.remove(index);
+        Ok(())
+    }
+
     /// Allocate `2^order` CONTIGUOUS zeroed pages (the buddy PMM guarantees
     /// contiguity for order > 0). Used for the AMD-Vi device table, which
     /// needs 2 pages (256 entries) to cover every q35 device ID.
@@ -1117,7 +1161,11 @@ impl IommuManager {
                         .ok_or(IommuError::AddressOverflow)?,
                 );
                 staged
-                    .push(PreparedTablePage { phys: page, kind })
+                    .push(PreparedTablePage {
+                        phys: page,
+                        kind,
+                        parent_slot: 0,
+                    })
                     .map_err(|_| IommuError::CapacityFull)?;
             }
             Ok(staged)
