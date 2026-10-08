@@ -1,0 +1,45 @@
+TIMESTAMP: 2026-10-08T14:30Z
+RUNNER: devin session (w25-v03-virtio-enable lane)
+BRANCH: fix/w25-v03-virtio-enable (base e9059b8fe = origin/wave1/integration tip)
+VERDICT: V-03 CLOSED -- lane pins green at committed head.
+
+SCOPE: kernel/src bytes limited to the dispatch's grant --
+virtio/transport.rs inside setup_queue only (the enable write at
+:401, the notify_off read, and the new Err-arm disarm). Everything
+else records/test-domain: pin file, lib.rs x3 admits, TRACK-U END
+row, lane doc, sidecar, .gitignore negations, this evidence dir.
+
+FINDINGS CLOSED:
+- V-03 (P3, armed queue under an Err return): setup_queue wrote
+  queue_enable=1 (common offset 28) before reading queue_notify_off
+  (offset 30); a read Err returned with the hardware queue armed
+  (earlier partial writes stay inert only while enable==0). The
+  Err arm now issues a best-effort enable=0 write before
+  propagating the read error; the disarm write can itself fail on
+  a dead BAR -- that residual (a possibly-armed queue no armed
+  record references) is documented in-source and covered by the
+  caller's identical teardown write (kernel/src/syscall/mod.rs
+  F-VIRT-REV-1-3 arm).
+
+GATE TAILS (verbatim, recorded at lane tip):
+- cargo check -p veridian-kernel: "Finished `dev` profile
+  [unoptimized + debuginfo] target(s) in 3.51s" (warnings only).
+- cargo check -p veridian-kernel --features pci-program (the edit
+  sits under #[cfg(feature = "pci-program")]): "Finished `dev`
+  profile [unoptimized + debuginfo] target(s) in 2.27s".
+- paired r01a-host suite (cd /tmp, RUST_MIN_STACK=16777216,
+  isolated CARGO_TARGET_DIR): base e9059b8fe 12498 pass / 1083
+  fail; head 12454 pass / 1134 fail. Paired delta: 51 head-only
+  reds, ALL ambient classes -- 27 corr_scope_*, 12
+  zero_(unowned_)production_bytes, 11 scope_zero_frozen_bytes, 1
+  bookkeeping; comm base-only = 0; own module
+  r_fix_v03_virtio_enable 7/7 green (13600 filtered).
+- bash tools/check-abi-freeze.sh: "PASS (bound proof @
+  ecf5fd01e99b) (amendment-backed drift): 2 drifted row(s) covered
+  by 1 new marker(s)" + "PASS: no manifest-touching commits" +
+  "PASS: frozen surface identical to committed manifest".
+- rustfmt --edition 2021 --check: transport.rs 20 diff sites at
+  base = 20 at head (zero new; lane hunk clean); lib.rs 4357 at
+  base = 4357 at head (identical pre-existing drift report,
+  authored lines appear as unchanged context); pin file 0 diffs.
+Per-gate logs under kernel/logs/w25-v03-virtio-enable/.

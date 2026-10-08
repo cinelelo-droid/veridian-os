@@ -398,8 +398,23 @@ pub mod mmio {
         write_bar64(bar_base, common_offset + 32, desc_iova, bar_len)?;
         write_bar64(bar_base, common_offset + 40, avail_iova, bar_len)?;
         write_bar64(bar_base, common_offset + 48, used_iova, bar_len)?;
+        // V-03: once the enable write lands the queue is armed, so an
+        // Err return on the notify_off read below would leave the
+        // hardware queue ENABLED under a failed setup (earlier partial
+        // writes stay inert only while enable == 0). The Err arm
+        // disarms best-effort before propagating -- that write can
+        // itself fail on a dead BAR, and the residual -- a
+        // possibly-armed queue no armed record references -- is
+        // covered by the caller's own teardown write to this same
+        // register.
         write_bar16(bar_base, common_offset + 28, 1, bar_len)?; // enable queue
-        read_bar16(bar_base, common_offset + 30, bar_len) // return queue_notify_off
+        match read_bar16(bar_base, common_offset + 30, bar_len) {
+            Ok(queue_notify_off) => Ok(queue_notify_off),
+            Err(e) => {
+                let _ = write_bar16(bar_base, common_offset + 28, 0, bar_len);
+                Err(e)
+            }
+        }
     }
 
     /// Notify device that queue `queue_idx` has new available descriptors.

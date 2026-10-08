@@ -11915,6 +11915,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_ext_vmcs_state",     /* Re-aim (ext-vmcs-state): sorted module admit */
         "r_fabric_hygiene",     /* Re-aim (fabric-hygiene): this lane's mod admitted sorted */
         "r_fix_sched_idle",     /* Re-aim (w25-sched-idle): sorted module admit */
+        "r_fix_v03_virtio_enable", /* Re-aim (w25-v03-virtio-enable): sorted module admit */
         "r_fix_vmx_ept",        /* Re-aim (w25-vmx-ept): sorted module admit */
         "r_fix_w25_dma_record", /* Re-aim (dma-record-fix): sorted module admit */
         "r_fix_cap_destroy", /* Re-aim (w25-cap-destroy): this lane's mod admitted sorted */
@@ -13876,6 +13877,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-userfaultfd |", /* Re-aim (w25-userfaultfd): this lane's ledger row admitted sorted */
         "| w25-userfaultfd-rev |", /* Re-aim (rev-w25-userfaultfd): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-userfaultfd |", /* Re-aim (corr-w25-userfaultfd): corr ledger row admitted (pair-adjacent to the rev row) */
+        "| w25-v03-virtio-enable |", /* Re-aim (w25-v03-virtio-enable): this lane's ledger row admitted sorted */
         "| w25-vcpu-inject |", /* Re-aim (w25-vcpu-inject): this lane's ledger row admitted sorted */
         "| w25-vcpu-inject-rev |", /* Re-aim (rev-w25-vcpu-inject): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-vfs-links |", /* Re-aim (w25-vfs-links): this lane's ledger row admitted sorted */
@@ -28617,3 +28619,19 @@ pub mod r_fix_vmx_ept;
 // TRACK-U +1 END row | w25-faccessat2 |.
 /* Re-aim (w25-faccessat2): this lane's END decl */
 pub mod r_w25_faccessat2;
+
+// w25-v03-virtio-enable lane: the kernel-src grant closing audit
+// finding V-03 -- mmio::setup_queue armed the queue (offset 28
+// write) before reading queue_notify_off (offset 30), so a read
+// Err returned with the queue enabled; its Err arm now issues a
+// best-effort enable = 0 write before propagating (the write can
+// itself fail on a dead BAR -- the caller's identical teardown
+// covers the residue). kernel/src bytes limited to
+// virtio/transport.rs inside setup_queue. Doc
+// docs/tracku/W25_V03_VIRTIO_ENABLE.md; sidecar
+// kernel/logs/solo-integration/w25-v03-virtio-enable.cmd.txt;
+// evidence kernel/logs/w25-v03-virtio-enable/; TRACK-U +1 END row
+// | w25-v03-virtio-enable |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (w25-v03-virtio-enable): this lane's END decl */
+pub mod r_fix_v03_virtio_enable;

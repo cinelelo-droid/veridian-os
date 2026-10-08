@@ -2413,3 +2413,10 @@ kernel/logs/w13-virtio-rng/**/target/
 # unignored; explicit negation per the lane brief's "+2
 # negations + your solo-integration sidecar" convention.
 !kernel/logs/solo-integration/w25-faccessat2.cmd.txt
+# kernel/logs/w25-v03-virtio-enable/ are the lane gate evidence
+# (paired-suite tails, cargo check, abi-freeze, fmt receipts):
+# .log/.txt files kept under kernel/logs/w25-v03-virtio-enable/.
+!kernel/logs/w25-v03-virtio-enable/**/*.log
+!kernel/logs/w25-v03-virtio-enable/**/*.txt
+# w25-v03-virtio-enable sidecar rides kernel/logs/solo-integration/
+# unignored.
