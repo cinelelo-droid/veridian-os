@@ -1,28 +1,80 @@
 corr-w25-futex-waitv -- gates + verbatim tails
 =============================================
-recorded from the corr-w25-futex-waitv lane (head a5ef411),
-paired evidence under kernel/logs/corr-w25-futex-waitv/.
+recorded from the corr-w25-futex-waitv lane; paired
+evidence under kernel/logs/corr-w25-futex-waitv/.
 
-invocation:
-  cd /tmp && RUST_MIN_STACK=16777216 \
-  R01A_HOST_REPO_ROOT=<wt> \
-  CARGO_TARGET_DIR=<isolated> \
-  cargo test --manifest-path \
-  <wt>/kernel/tests/r01a-host/Cargo.toml --lib futex_waitv
+================================================================
+GATES
+================================================================
+  module:  cd /tmp && RUST_MIN_STACK=16777216 \
+           R01A_HOST_REPO_ROOT=<wt> \
+           CARGO_TARGET_DIR=<isolated> cargo test \
+           --manifest-path <wt>/kernel/tests/r01a-host/
+           Cargo.toml --lib futex_waitv
+           -> scoped futex_waitv module: impl 8 + rev 14
+           + corr 8 all green at head (tail below).
+  paired:  base detached 28d0d7dda vs head, sequential
+           legs (never concurrent -- shared scratch dir +
+           lld flake), FAILED comm + classification
+           (PAIRED ATTRIBUTION below).
+  abi:     bash tools/check-abi-freeze.sh (tail below).
+  fmt:     rustfmt --edition 2021 on this lane's own pin
+           file only (whole-workspace cargo fmt is out of
+           lane scope).
+  ascii:   US-ASCII verified on every lane-authored file
+           and every authored diff line.
 
-base leg: detached BASE_SHA=28d0d7dda, rev lane suite
-(futex_waitv) -- defect_F_w25fv_rev{2,3,4}_* EXPECTED-RED
-at base (falsified states still standing); rev1 green
-integrator-side.
+GATE TAILS (verbatim)
+---------------------
+paired suite (kernel/logs/corr-w25-futex-waitv/):
+  base: test result: FAILED. 12271 passed; 1016 failed;
+        19 ignored; 0 measured; finished in 260.30s
+  head: test result: FAILED. 12267 passed; 1028 failed;
+        19 ignored; 0 measured; finished in 259.21s
+  comm -23 (base-only, flipped green at head -- the three
+        defect closures):
+        r_rev_w25_futex_waitv::tests::defect_F_w25fv_rev2_dry_run_provenance
+        r_rev_w25_futex_waitv::tests::defect_F_w25fv_rev3_strace_envelope
+        r_rev_w25_futex_waitv::tests::defect_F_w25fv_rev4_all_presence_conditional
+        (defect_F_w25fv_rev1_fence_breach: GREEN AT BOTH
+        ENDS -- healed integrator-side at base 28d0d7dda.)
+  comm -13 (head-only, 15): foreign successor-scope reds
+        -- other corr lanes' frozen "only my declared
+        files changed" scans tripping on this lane's new
+        lib.rs admits / END decl / ledger row / pin file
+        (integrator-owned re-aim class; same class as
+        corr-w25-kcmp's 15). Full list in
+        kernel/logs/corr-w25-futex-waitv/suite-failed-diff.txt.
 
-head leg: this branch head -- 8/8 corr pins green + 10 rev
-pins green + 4 defect_* flips GREEN + 8 impl pins green.
+scoped futex_waitv module at head (post-LANE_HEAD):
+  --lib futex_waitv -> impl r_w25_futex_waitv 8 +
+  rev r_rev_w25_futex_waitv 14 + corr
+  r_corr_w25_futex_waitv 8 -- all green incl. the four
+  defect_* flips + defect rev1 verified green:
+  test result: ok. 30 passed; 0 failed; 0 ignored;
+  0 measured; 13284 filtered out; finished in 0.37s
 
-paired comm: base-failed.txt vs head-failed.txt --
-base-only = the three falsified-state defect pins
-(F-W25FV-REV-2/-3/-4) + the ambient sibling drift set;
-head-only = ambient drift (integrator-owned census/TRACK-U
-literals; classified, not chased).
+abi-freeze:
+  PASS (bound proof @ 3553a7e24ba7) (amendment-backed
+       drift): 8 drifted row(s) covered by 1 new marker(s)
+  PASS: no manifest-touching commits since latest gated
+       manifest commit 3553a7e24ba7 -- provenance walk
+       empty
+  PASS: frozen surface identical to committed manifest
+       (regen provenance verified)
 
-abi-freeze: bash tools/check-abi-freeze.sh ->
-kernel/logs/corr-w25-futex-waitv/abi-freeze.log.
+PAIRED ATTRIBUTION
+------------------
+- zero edits to kernel/tests/r01a-host/src/
+  r_rev_w25_futex_waitv.rs (byte-identical at BASE_SHA).
+- zero edits to the review doc's findings (append-only
+  `## Corrective addendum (corr-w25-futex-waitv)`).
+- zero kernel/src/shared/libveridian/pm/vmm_smoke/init/
+  tools bytes.
+- heals land on the lane's falsified narrative/record
+  surfaces only (lane doc, TRACK-U impl row + END corr
+  row, impl sidecar + host-probe.log notes, impl pin
+  doc comments) + the corr record surfaces (corr doc,
+  pin, sidecar, evidence dir, .gitignore negations).
+- US-ASCII on every authored file and every authored
+  diff line; em-dash written as `--`.
