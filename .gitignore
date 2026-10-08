@@ -2568,6 +2568,7 @@ kernel/logs/w13-virtio-rng/**/target/
 
 # fix-w25-sys2-atomicity paired legs (pre/post diff + pin tail --
 # see kernel/logs/fix-w25-sys2-atomicity/).
-!kernel/logs/fix-w25-sys2-atomicity/**/*.{log,txt}
+!kernel/logs/fix-w25-sys2-atomicity/**/*.log
+!kernel/logs/fix-w25-sys2-atomicity/**/*.txt
 # fix-w25-sys2-atomicity sidecar rides kernel/logs/
 !kernel/logs/solo-integration/fix-w25-sys2-atomicity.cmd.txt
