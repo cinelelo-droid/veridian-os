@@ -2593,3 +2593,12 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/w25-heal-derived/**/*.log
 !kernel/logs/w25-heal-derived/**/*.txt
 !kernel/logs/solo-integration/w25-heal-derived.cmd.txt
+# fix-w25-sys2-vspace lane evidence dir (gate logs live under
+# kernel/logs/fix-w25-sys2-vspace/). git 2.34.1 does not
+# expand {log,txt} in gitignore, so the brace line keeps the
+# dispatch-verbatim form and the two unbraced lines are what
+# actually un-ignore the files.
+!kernel/logs/fix-w25-sys2-vspace/**/*.{log,txt}
+!kernel/logs/fix-w25-sys2-vspace/**/*.log
+!kernel/logs/fix-w25-sys2-vspace/**/*.txt
+!kernel/logs/solo-integration/fix-w25-sys2-vspace.cmd.txt

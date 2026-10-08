@@ -1785,7 +1785,9 @@ pub fn create_new_vspace(color: Option<usize>) -> Option<VSpaceHandle> {
     // Copy kernel upper-half entries (indices 256..512) from the current kernel PML4.
     let kernel_pml4_phys = active_pml4();
     // SAFETY: `phys`+`DIRECT_MAP_OFFSET` names a PMM-owned frame/table page; checked above.
-    unsafe {
+    // F-SYS2-4: the block's tail reports the telemetry map's outcome so
+    // an OOM fails the create instead of panicking on a door path.
+    let telemetry_mapped = unsafe {
         let kvirt = kernel_pml4_phys
             .as_u64()
             .checked_add(DIRECT_MAP_OFFSET)
@@ -1817,8 +1819,26 @@ pub fn create_new_vspace(color: Option<usize>) -> Option<VSpaceHandle> {
                     crate::mm::address::PhysAddr::new(telemetry_phys),
                     pte_flags,
                 )
-                .expect("[VMM] telemetry mapping: page table OOM during boot");
+                .is_ok()
+        } else {
+            true
         }
+    };
+
+    // F-SYS2-4: the VSPACE_CREATE door reaches create under real memory
+    // pressure, so a page-table OOM on the telemetry map must fail the
+    // create — the former `.expect` panicked the kernel on a
+    // user-reachable path. Roll back fully: the PML4 plus whatever
+    // intermediate tables the partial map already installed return to
+    // the PMM in destroy order. (Boot-time callers see the same `None`
+    // every other create failure already produced.)
+    if !telemetry_mapped {
+        crate::serial_println!(
+            "[VMM] create_new_vspace: telemetry map failed — reclaiming {}",
+            new_pml4_phys
+        );
+        reclaim_unregistered_vspace(new_pml4_phys);
+        return None;
     }
 
     crate::serial_println!(
@@ -2125,6 +2145,60 @@ pub(crate) fn note_vspace_destroyed(root: PhysAddr, generation: u64) {
     ring.cursor = (cursor + 1) % DESTROYED_VSPACE_TOMBSTONES;
 }
 
+/// F-SYS2-2 (28-rev F-8 residual closed): roots a `SYS_TCB_CONFIGURE`
+/// bind is authorized to commit to RIGHT NOW. The configure door's
+/// liveness consult and `configure_user_thread`'s THREADS-side commit
+/// straddle two separate acquisitions, so a TCB_DELETE last-binder
+/// scan + `destroy_vspace` could once thread a binder in between and
+/// reclaim the VSpace out from under it. A root named here is
+/// consulted by `destroy_vspace` under its own CAP_SPACE hold — the
+/// mark bridges the consult→commit gap, the destroy retains the
+/// VSpace exactly like a committed binder, and the dangling bound
+/// reference the 28-rev F-8 comment documented can no longer be
+/// minted. Marks are set inside the configure door's CAP_SPACE
+/// consult hold and cleared after the commit lands or is refused;
+/// the set lock itself is leafmost (CAP_SPACE → VSPACE_BIND_PENDING).
+const VSPACE_BIND_PENDING_SLOTS: usize = 16;
+static VSPACE_BIND_PENDING: Mutex<[Option<PhysAddr>; VSPACE_BIND_PENDING_SLOTS]> =
+    Mutex::new([const { None }; VSPACE_BIND_PENDING_SLOTS]);
+
+/// F-SYS2-2: declare an authorized bind to `root` in flight. `false`
+/// when the set is full — fail-closed, the configure refuses rather
+/// than bind unmarked. Called under the door's CAP_SPACE hold.
+pub(crate) fn mark_vspace_bind_pending(root: PhysAddr) -> bool {
+    let mut set = VSPACE_BIND_PENDING.lock();
+    for slot in set.iter_mut() {
+        if slot.is_none() {
+            *slot = Some(root);
+            return true;
+        }
+    }
+    false
+}
+
+/// F-SYS2-2: retire one mark for `root` once `configure_user_thread`
+/// committed or refused the write. Lock-free caller contract — the
+/// set lock is leafmost.
+pub(crate) fn unmark_vspace_bind_pending(root: PhysAddr) {
+    let mut set = VSPACE_BIND_PENDING.lock();
+    for slot in set.iter_mut() {
+        if *slot == Some(root) {
+            *slot = None;
+            return;
+        }
+    }
+}
+
+/// F-SYS2-2: is a bind to `root` authorized and in flight? Consulted
+/// inside `destroy_vspace`'s CAP_SPACE hold, pre-tombstone.
+fn vspace_bind_is_pending(root: PhysAddr) -> bool {
+    VSPACE_BIND_PENDING
+        .lock()
+        .iter()
+        .flatten()
+        .any(|r| *r == root)
+}
+
 /// NEW-2: is `root` still a live (registered) VSpace? `destroy_vspace`
 /// clears the record when it reclaims the tables — a missing record
 /// means every leaf (provisioned stacks included) already died with
@@ -2342,6 +2416,15 @@ pub fn destroy_vspace(
     if crate::mm::tlb::vspace_recorded_live(root) {
         crate::serial_println!("[vmm] destroy_vspace: still active");
         return Err("cannot destroy a VSpace active on a CPU");
+    }
+
+    // F-SYS2-2: an authorized TCB_CONFIGURE bind in flight keeps the
+    // VSpace alive — the mark was set under the configure door's own
+    // CAP_SPACE consult hold, so honoring it here under the same edge
+    // refuses the reclaim even when the bind's THREADS-side commit has
+    // not landed yet (the 28-rev F-8 scan→destroy window is closed).
+    if vspace_bind_is_pending(root) {
+        return Err("vspace bind in flight");
     }
 
     // F-MEM-1-4: tombstone FIRST — release the registry record and write
@@ -2632,4 +2715,153 @@ pub fn a1_vspace_destroy_self_test() {
             after
         );
     }
+}
+
+/// F-SYS2-3/-4: reclaim a VSpace `create_new_vspace` built but that was
+/// never registered — the `SYS_VSPACE_CREATE` door's registration
+/// refusal (registry full or a tombstone refusing the incarnation) and
+/// the create path's own telemetry-map rollback both land here. The
+/// root never escaped the kernel on those paths, so no registry
+/// record, tombstone, or active-CPU consult applies; the walk runs
+/// `destroy_vspace`'s own order — user-half leaves (cap-owned pages
+/// and the kernel-owned telemetry leaf skipped) then the intermediate
+/// tables deepest-first, the PML4 last. Takes CAP_SPACE →
+/// PAGE_TABLE_EDIT_LOCK itself, same as `destroy_vspace`.
+///
+/// Fail-closed: a root that IS registered (caller-contract violation —
+/// reclaiming a live VSpace's tables out from under its record) is
+/// refused with a zeroed report rather than walked.
+pub fn reclaim_unregistered_vspace(root: PhysAddr) -> DestroyVSpaceReport {
+    let mut report = DestroyVSpaceReport {
+        leaf_frames: 0,
+        table_frames: 0,
+        free_failures: 0,
+        deferred_leaks: 0,
+    };
+    if root.as_u64() == 0 || !root.is_aligned() {
+        crate::serial_println!("[VMM] reclaim_unregistered_vspace: invalid root");
+        return report;
+    }
+    let cap_space = crate::cap::space::CAP_SPACE.lock();
+    let _edit = PAGE_TABLE_EDIT_LOCK.lock();
+    if vspace_registration_state(root) == VSpaceRegistration::Registered {
+        crate::serial_println!(
+            "[VMM] reclaim_unregistered_vspace: {} is registered — refusing",
+            root
+        );
+        return report;
+    }
+    // SAFETY: `phys`+`DIRECT_MAP_OFFSET` names a PMM-owned frame/table
+    // page; the root came straight out of `create_new_vspace`'s own
+    // allocation on every caller's path.
+    unsafe {
+        let pml4 = &*((root.as_u64() + DIRECT_MAP_OFFSET) as *const PageTable);
+        let pmm = &PMM;
+
+        for pml4_i in 0..256usize {
+            let pdpt_entry = pml4.entries[pml4_i];
+            if pdpt_entry & PageFlags::PRESENT.0 == 0 {
+                continue;
+            }
+            if pdpt_entry & PTE_PS_BIT != 0 {
+                report.deferred_leaks += 1;
+                continue;
+            }
+            let pdpt_phys = PhysAddr::new(pdpt_entry & PTE_ADDR_MASK);
+            let pdpt = &*((pdpt_phys.as_u64() + DIRECT_MAP_OFFSET) as *const PageTable);
+
+            for pdpt_i in 0..512usize {
+                let pd_entry = pdpt.entries[pdpt_i];
+                if pd_entry & PageFlags::PRESENT.0 == 0 {
+                    continue;
+                }
+                if pd_entry & PTE_PS_BIT != 0 {
+                    let leaf_phys = PhysAddr::new(pd_entry & PTE_ADDR_MASK);
+                    if cap_space.cap_owns_phys(leaf_phys) {
+                        continue;
+                    }
+                    report.deferred_leaks += 1;
+                    continue;
+                }
+                let pd_phys = PhysAddr::new(pd_entry & PTE_ADDR_MASK);
+                let pd = &*((pd_phys.as_u64() + DIRECT_MAP_OFFSET) as *const PageTable);
+
+                for pd_i in 0..512usize {
+                    let pt_entry = pd.entries[pd_i];
+                    if pt_entry & PageFlags::PRESENT.0 == 0 {
+                        continue;
+                    }
+                    if pt_entry & PTE_PS_BIT != 0 {
+                        let leaf_phys = PhysAddr::new(pt_entry & PTE_ADDR_MASK);
+                        if cap_space.cap_owns_phys(leaf_phys) {
+                            continue;
+                        }
+                        report.deferred_leaks += 1;
+                        continue;
+                    }
+                    let pt_phys = PhysAddr::new(pt_entry & PTE_ADDR_MASK);
+                    let pt = &*((pt_phys.as_u64() + DIRECT_MAP_OFFSET) as *const PageTable);
+
+                    for pt_i in 0..512usize {
+                        let leaf = pt.entries[pt_i];
+                        if leaf & PageFlags::PRESENT.0 == 0 {
+                            continue;
+                        }
+                        let va = ((pml4_i as u64) << 39)
+                            | ((pdpt_i as u64) << 30)
+                            | ((pd_i as u64) << 21)
+                            | ((pt_i as u64) << 12);
+                        if va == TELEMETRY_USER_VA {
+                            // Kernel-owned shared frame: the mapping
+                            // dies with the tables; the frame is never
+                            // reclaimed.
+                            continue;
+                        }
+                        let leaf_phys = PhysAddr::new(leaf & PTE_ADDR_MASK);
+                        if cap_space.cap_owns_phys(leaf_phys) {
+                            continue;
+                        }
+                        if pmm.lock().free(leaf_phys, 0).is_ok() {
+                            report.leaf_frames += 1;
+                        } else {
+                            report.free_failures += 1;
+                        }
+                    }
+                    if pmm.lock().free(pt_phys, 0).is_ok() {
+                        report.table_frames += 1;
+                    } else {
+                        report.free_failures += 1;
+                    }
+                }
+                if pmm.lock().free(pd_phys, 0).is_ok() {
+                    report.table_frames += 1;
+                } else {
+                    report.free_failures += 1;
+                }
+            }
+            if pmm.lock().free(pdpt_phys, 0).is_ok() {
+                report.table_frames += 1;
+            } else {
+                report.free_failures += 1;
+            }
+        }
+        // The PML4 itself.
+        if pmm.lock().free(root, 0).is_ok() {
+            report.table_frames += 1;
+        } else {
+            report.free_failures += 1;
+        }
+    }
+
+    if report.free_failures > 0 || report.deferred_leaks > 0 {
+        crate::serial_println!(
+            "[VMM] reclaim_unregistered_vspace: {} reclaimed leaves={} tables={} free_failures={} deferred={}",
+            root,
+            report.leaf_frames,
+            report.table_frames,
+            report.free_failures,
+            report.deferred_leaks
+        );
+    }
+    report
 }
