@@ -1,0 +1,103 @@
+TIMESTAMP:      2026-10-08T11:45Z
+RUNNER:         dma-record-fix
+BASE:           9dbfa58090b1681d442288b2e85716fe4b02a43e (wave1/integration tip at branch)
+BRANCH:         fix/w25-dma-record
+TIP AT RECORD:  4800e390a (LANE_HEAD window pin = 83b469e6a)
+GRANT:          kernel-src -- the record/bookkeeping half of the
+                external F-DMA audit (F-DMA-2/5/6); sibling lane
+                fix/w25-dma-atomicity carries 1/3/4.
+FIX:            F-DMA-2 -- unmap_iova consults domain.mappings by exact
+                (iova,len) match BEFORE domain_table_backend /
+                ensure_domain_root / unmap_domain_range / flush_domain;
+                a miss returns Ok(None) with zero hardware touch; a hit
+                retires the record at the reserved index after
+                clear+flush. F-DMA-5 -- map_domain_range snapshots
+                journal_start = table_pages.len(); slpt_leaf stamps each
+                minted table's parent slot into its PreparedTablePage
+                record (parent_slot: usize); the failure arm walks the
+                stamped suffix deepest-first, and every all-zero table
+                detaches through the stamped slot then frees via the new
+                IommuManager::free_table_page (position -> PMM free ->
+                record drop); tables carrying sibling branches stay.
+                F-DMA-6 -- ONE live window per device: dma_map_and_record
+                reads e.window.is_some() in the same with_entry hold as
+                the domain+bdf stamp and refuses BEFORE
+                dma_retain_phys_range / map_domain_iova; record_window
+                returns HandoffError::WindowConflict on a different live
+                window (identical triple idempotent; get_or_insert write
+                path verbatim).
+SCOPE:          kernel/src delta = iommu/mod.rs, iommu/intel_vtd.rs,
+                virtio/handoff.rs, syscall/mod.rs (pinned by
+                fix_scope_defect_sites_only; .gitignore negations for
+                the evidence dir are bookkeeping).
+COLLATERAL EXPECTED-RED (75 head-only, verbatim classes):
+                - F-DMA-6 contract pins re-aimed by the integrator:
+                  r34_6::door_conditions_the_unstamp_on_released_held,
+                  r36_6::stamped_unarmed_entry_is_disarmed_and_map_revalidates
+                  (flat needles on the pre-F-6 (e.iommu_domain,e.bdf)
+                  stamp tuple);
+                  r41_corr::clear_method_exact_match_and_first_wins_intact_source_probe
+                  + r40_rev_corr::citation_refreshed_to_handoff_327
+                  (line anchors: handoff.rs nth(361) get_or_insert,
+                  drifted by the record_window arms);
+                  r41_corr::stale_window_defect_shape_demonstrated
+                  (demonstrates the pre-fix defect shape -- red by
+                  design); r39_2_corr::retire_paths_release_through_space_source_probe
+                  (source-shape pin on the same touched file / sibling
+                  surface).
+                - Mutex-poison cascade off the shared fault fixture:
+                  r37_1::delivered_fault_quarantines_on_the_lattice,
+                  r37_2::refault_preserves_the_committed_flag,
+                  r37_3::* x16 (PoisonError downstream of the contract-pin
+                  panics; pass at base, not independent defects).
+                - Frozen-scope / zero-production / bookkeeping pins any
+                  kernel-src-carrying lane trips (integrator-owned
+                  re-aims): r_corr_ext_smp_pins::corr_scope_declared_surfaces,
+                  r_corr_w24_*::{corr_scope_zero_production_bytes,corr_scope_is_records_domain}
+                  x7, r_corr_w25_*::{corr_scope_*} x14,
+                  r_rev_w15_*::zero_production_bytes* x4,
+                  r_rev_w16_{nohz_broadcast,unsafe_docs}, r_rev_w20_*,
+                  r_rev_w21_* x3, r_rev_w22_blk_persist,
+                  r_rev_w25_file_mmap::impl_scope_zero_production,
+                  r_sweep_ext_virtq::t::scope_declared_surfaces,
+                  r_w24_http_complete::lane_scope_is_evidence_only,
+                  r_w25_*::scope_zero_{frozen,production}_bytes x12.
+                Regressions found and fixed in-lane before recording:
+                r_ext_iommu_dma x12 -- the first F-DMA-5 draft threaded
+                a Vec<SlptAlloc, MAX_TABLE_PAGES> param through
+                map_domain_page/slpt_leaf; the extraction harness
+                splices map_domain_page verbatim and stubs slpt_leaf at
+                its frozen 4-arg arity, breaking production-executed.rs
+                (E0425/E0658). Redesigned: the journal rides
+                PreparedTablePage.parent_slot, signatures byte-stable;
+                r_ext_iommu_dma 14/14 green at the recorded tip.
+                base-only (noise, not lane-authored): 3 rustc
+                CalledProcessError harness lines in base-failed.txt.
+GATE RESULTS (verbatim tails):
+                base suite -- "test result: FAILED. 12449 passed;
+                1025 failed; 19 ignored; 0 measured; 0 filtered out;
+                finished in 296.82s"
+                head suite -- "test result: FAILED. 12381 passed;
+                1100 failed; 19 ignored; 0 measured; 0 filtered out;
+                finished in 263.36s" (tip 4800e390a)
+                paired comm -13 head-only: 75, classified above;
+                comm -23: 3 (the base rustc harness noise).
+                own pins: r_fix_w25_dma_record 7/7 green;
+                r_ext_iommu_dma 14/14 green (regression resolved).
+                check-abi-freeze.sh -- "PASS (bound proof @ 3553a7e24ba7)
+                (amendment-backed drift): 8 drifted row(s) covered by 1
+                new marker(s) / PASS: no manifest-touching commits since
+                latest gated manifest commit 3553a7e24ba7 -- provenance
+                walk empty / PASS: frozen surface identical to committed
+                manifest (regen provenance verified)"
+                kernel check -- "Finished `dev` profile [unoptimized +
+                debuginfo] target(s)" (cargo +nightly-2026-09-02 check
+                -p veridian-kernel --target x86_64-unknown-none
+                --features pci-program; 1041 preexisting warnings)
+                US-ASCII -- authored files verified .isascii().
+PAIRED ATTRIBUTION:
+                kernel/logs/fix-w25-dma-record/{base,head}-suite.log,
+                {base,head}-failed.txt, head-only-attribution.txt.
+                Lane doc: docs/tracku/W25_DMA_RECORD_FIX.md.
+                Host pins: kernel/tests/r01a-host/src/r_fix_w25_dma_record.rs
+                (LANE_HEAD window 9dbfa5809..83b469e6a).
