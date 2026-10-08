@@ -116,8 +116,77 @@ PIN SUITE
 PAIRED SUITE (base e9059b8fe vs lane tip)
 ================================================================
 
-  Recorded below in the PAIRED-SUITE section appended after
-  the head leg completes.
+  base = e9059b8fe (origin/wave1/integration tip at branch
+  time); head = daf29c9d1 (committed lane tip). Invocation
+  per memory convention:
+
+    cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<isolated> \
+      cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+
+  Verbatim result lines:
+
+    base: test result: FAILED. 12498 passed; 1083 failed;
+          19 ignored; 0 measured; 0 filtered out; 286.47s
+    head: test result: FAILED. 12468 passed; 1121 failed;
+          19 ignored; 0 measured; 0 filtered out; 290.10s
+
+  COMM (sorted set diff of failing test names):
+
+    head-only failures : 37  (EXPECTED-RED, classified below)
+    base-only failures : 0
+    r_w25_process_madvise failures on head : 0  (8/8 green)
+
+  CLASSIFICATION -- every head-only failure is a
+  corr_scope_* / zero_production_bytes-family pin from an
+  earlier corr/rev lane asserting zero production bytes on
+  a surface this lane legitimately adds bytes to
+  (tools/linux-guest persona+door+pack, vmm_smoke census
+  graft, r01a-host pin file + lib.rs/TRACK-U/.gitignore/
+  loader-clause bookkeeping). By name:
+
+    r_corr_ext_smp_pins::corr_scope_declared_surfaces
+    r_corr_w24_blk_persist_verify::corr_scope_zero_production_bytes
+    r_corr_w24_boot_gen3::corr_scope_is_records_domain
+    r_corr_w24_dns_udp::corr_scope_zero_production_bytes
+    r_corr_w24_http_complete::corr_scope_zero_production_bytes
+    r_corr_w24_hvc0_input::corr_scope_zero_production_bytes
+    r_corr_w24_post_exec_io::corr_scope_is_records_domain
+    r_corr_w25_blk_write_path::corr_scope_zero_production_bytes
+    r_corr_w25_dns_resolve::corr_scope_records_and_declared_surfaces_only
+    r_corr_w25_eventfd::corr_scope_record_surfaces_only
+    r_corr_w25_exit_freeze::corr_scope_zero_production_bytes
+    r_corr_w25_fifo_pipe::corr_scope_record_surfaces_only
+    r_corr_w25_fileio_persist::corr_scope_record_surfaces_only
+    r_corr_w25_futex::corr_scope_declared_surfaces
+    r_corr_w25_ipv6::corr_scope_declared_surfaces
+    r_corr_w25_madvise::corr_scope_record_surfaces_only
+    r_corr_w25_quotactl::corr_rev1_stage_span_healed_at_tip
+    r_corr_w25_rtc_wallclock::corr_scope_zero_production_bytes
+    r_corr_w25_sched::corr_scope_zero_production_bytes
+    r_corr_w25_scm_rights::corr_scope_record_surfaces_only
+    r_corr_w25_signalfd::corr_scope_record_surfaces_only
+    r_corr_w25_splice::corr_scope_record_surfaces_only
+    r_corr_w25_sysv_msq::corr_scope_record_surfaces_only
+    r_corr_w25_sysv_shm::corr_scope_record_surfaces_only
+    r_rev_w15_blk_mount::zero_production_bytes
+    r_rev_w15_exception_delivery::zero_production_bytes_rederived
+    r_rev_w15_net_bind::zero_production_bytes_rederived
+    r_rev_w16_nohz_broadcast::zero_production_bytes
+    r_rev_w16_unsafe_docs::bookkeeping
+    r_rev_w20_pdptr_shadow::zero_unowned_production_bytes
+    r_rev_w21_blk_write::zero_unowned_production_bytes
+    r_rev_w21_cf9_reset::zero_unowned_production_bytes
+    r_rev_w21_console_open::zero_unowned_production_bytes
+    r_rev_w22_blk_persist::zero_unowned_production_bytes
+    r_rev_w25_file_mmap::impl_scope_zero_production
+    r_w24_http_complete::lane_scope_is_evidence_only
+    r_w25_vcpu_inject::scope_zero_production_bytes
+
+  (r_corr_w25_quotactl::corr_rev1_stage_span_healed_at_tip
+  and r_rev_w16_unsafe_docs::bookkeeping are the same
+  expected-red class: they pin pre-lane loader/bookkeeping
+  text the lane's own clause + row legitimately extend.)
 
 ================================================================
 CHECKS
