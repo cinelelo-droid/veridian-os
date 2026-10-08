@@ -116,8 +116,10 @@ pub extern "C" fn nmi_handler(frame: &InterruptFrame) {
     // F-ARCH-A3 (w25-arch-diag): NMI lands on its IST stack and may
     // preempt a context holding the SERIAL mutex -- the locked
     // `serial_println!` path would deadlock mid-NMI, so the record
-    // rides the lock-free emergency write end to end.
-    crate::serial::emergency_write_str("\n[NMI] rip=0x");
+    // rides the lock-free emergency write end to end. The
+    // `[EXCEPTION]` marker shape is kept verbatim so the TCG
+    // exception_hit gate keeps counting a live NMI.
+    crate::serial::emergency_write_str("\n[EXCEPTION] NMI rip=0x");
     crate::serial::emergency_write_hex(frame.rip);
     crate::serial::emergency_write_str("\n");
     // NMI can indicate hardware failure -- log but continue
@@ -591,7 +593,7 @@ pub extern "C" fn machine_check_handler(frame: &InterruptFrame) {
     // F-ARCH-A3 (w25-arch-diag): #MC is IST-delivered like NMI/#DF --
     // it may preempt a serial-print critical section, so the record is
     // lock-free only; a locked print here would deadlock with no record.
-    crate::serial::emergency_write_str("\n[#MC] machine check rip=0x");
+    crate::serial::emergency_write_str("\n[EXCEPTION] #MC machine check rip=0x");
     crate::serial::emergency_write_hex(frame.rip);
     crate::serial::emergency_write_str(" -- possible hardware failure, halting\n");
     // F-ARCH-REV-1-1 (arch-r1-corr): kernel-only — #MC is hardware-
