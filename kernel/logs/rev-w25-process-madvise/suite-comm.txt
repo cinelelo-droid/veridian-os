@@ -1,0 +1,23 @@
+suite comm -3 : BASE @0739b3ed7 (merge first parent, detached) vs HEAD @rev tip
+column 1 = base-only failures (healed at head); column 2 = head-only failures
+
+-- base-only (healed at head) --
+r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+
+-- head-only --
+r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces
+r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only
+r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only
+r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
+r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+r_corr_w25_futex::tests::corr_scope_declared_surfaces
+r_corr_w25_ipv6::tests::corr_scope_declared_surfaces
+r_corr_w25_madvise::tests::corr_scope_record_surfaces_only
+r_corr_w25_scm_rights::tests::corr_scope_record_surfaces_only
+r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only
+r_corr_w25_splice::tests::corr_scope_record_surfaces_only
+r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only
+r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only
+r_rev_w16_unsafe_docs::tests::bookkeeping
+r_rev_w25_process_madvise::tests::defect_F_w25mv_rev1_done_line_counter_count
+r_rev_w25_process_madvise::tests::defect_F_w25mv_rev2_clause_frame_unanchored

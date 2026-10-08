@@ -140,7 +140,13 @@ PIN SUITE (own module)
 
   Verbatim tail (this worktree):
 
-    TBD
+    test result: FAILED. 9 passed; 2 failed; 0 ignored;
+    0 measured; 13654 filtered out; finished in 1.14s
+
+  -> 11 tests: 9 verified-evidence pins green, 2 defect_*
+  pins expected-red asserting the FIXED state:
+    defect_F_w25mv_rev1_done_line_counter_count
+    defect_F_w25mv_rev2_clause_frame_unanchored
 
 ================================================================
 PAIRED SUITE (base detached 0739b3ed7 vs head)
@@ -156,20 +162,54 @@ PAIRED SUITE (base detached 0739b3ed7 vs head)
 
   Verbatim result lines:
 
-    TBD
+    BASE @0739b3ed7:
+    test result: FAILED. 12530 passed; 1089 failed;
+    19 ignored; 0 measured; 0 filtered out;
+    finished in 406.46s
 
-  COMM (sorted set diff of failing test names):
+    HEAD @efb59203f (this branch):
+    test result: FAILED. 12541 passed; 1105 failed;
+    19 ignored; 0 measured; 0 filtered out;
+    finished in 360.04s
 
-    TBD
+  COMM (sorted set diff of failing test names;
+  evidence suite-comm.txt + failed-{base,head}.txt):
+
+    base-only (healed at head) 1:
+      r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+      -- sibling rev zero_unowned pin resolving post-merge
+      (base-carried; the detached 0739b3ed7 tree carries
+      post-window w25 production files).
+
+    head-only 16 = 2 own defect_* (expected-red by design)
+    + 14 integrator-owned scope pins seeing this lane's
+    authored surfaces in the lane delta:
+      13x r_corr_*::corr_scope_* (TRACKER delta touched
+        another row -- ambient whenever a new row lands)
+      r_rev_w16_unsafe_docs::tests::bookkeeping
+        ("reviewed-lane byte touched:
+        docs/tracku/reviews/w25-process-madvise.md" --
+        the dispatch-required review doc trips a stale
+        guarded-path pin)
+      r_rev_w25_process_madvise::defect_F_w25mv_rev{1,2}
+        (own expected-red).
 
 ================================================================
 CHECKS
 ================================================================
 
   rustfmt --edition 2021 --check
-    kernel/tests/r01a-host/src/r_rev_w25_process_madvise.rs : TBD
-  bash tools/check-abi-freeze.sh : TBD
-  US-ASCII : all rev files grep -P '[\x80-\xFF]' TBD
+    kernel/tests/r01a-host/src/r_rev_w25_process_madvise.rs
+    -> clean
+  bash tools/check-abi-freeze.sh ->
+    PASS: all 76 manifest-touching transition(s) since
+      latest gated manifest commit 3bb2feb4a4e3 are
+      amendment-covered
+    PASS: frozen surface identical to committed manifest
+      (regen provenance verified)
+  US-ASCII : `LC_ALL=C grep -cP '[^\x00-\x7F]'` -> 0 on
+    every rev-authored file (pin, review doc, sidecar,
+    evidence dir, TRACK-U inserted row)
   kernel/src + shared + libveridian + pm + vmm_smoke +
     init/src + tools production bytes : ZERO (review, not
     patch; loader mega-line FROZEN)
