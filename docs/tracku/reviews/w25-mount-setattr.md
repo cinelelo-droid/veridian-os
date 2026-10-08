@@ -162,3 +162,25 @@ heals the record).
 `census-recount.txt`, `dry-run-recount.txt`, `scope.txt`,
 `bookkeeping.txt`, `impl-pins.txt`, `findings.txt`.
 Sidecar `kernel/logs/solo-integration/rev-w25-mount-setattr.cmd.txt`.
+
+## Corrective addendum (corr-w25-mount-setattr)
+
+Corrective lane `corr/w25-mount-setattr` closing the two
+findings, branched off `origin/wave1/integration` tip
+`9dbfa5809` (this review's own merge). Both record
+falsities are fixed verbatim on their surfaces; every
+committed wire byte and the runtime evidence stand. Zero
+edits to the findings above.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W25SB-REV-1 (m) | CLOSED | The impl sidecar's CARRIER PROOF now describes the singleton wire honestly: every one of the 38 counted marks appears exactly once on the one-boot 125,929-line wire (carrier cmd.txt `iteration=1 of 1`, the `w25sb done:` census carries all `=1`s). The "2x"/"iterates twice" multiplicity claim is gone. |
+| F-W25SB-REV-2 (m) | CLOSED | The stale grafted sha `88178f6e..` is off every impl surface: the sidecar's FEATURED ELF re-measure now records the true lane-tip grafted sha `41daf4ca36e21bcfb8e44f5c43c0f8ca9232b7dd62b1f134514c943efb44529e`, and the loader.rs w25-mount-setattr clause records the true merged-tip union ELF `7e520db465205976deab322bcb9ee0d951d00915d190ea944ad8227daab2e83e` (in-place swap inside the mega-line; armed `limit:` untouched). The TRACK-U impl row carries no sha literal (that arm was green at base). The +1 PT_LOAD delta claim stays TRUE on both grafted candidates. |
+
+Defect pins: `defect_F_w25sb_rev1_mark_multiplicity_2x` and
+`defect_F_w25sb_rev2_grafted_sha_stale` (both flipped green
+by this lane's heals) in the frozen
+`kernel/tests/r01a-host/src/r_rev_w25_mount_setattr.rs`. The
+corr module
+`kernel/tests/r01a-host/src/r_corr_w25_mount_setattr.rs`
+re-derives the healed states host-side.

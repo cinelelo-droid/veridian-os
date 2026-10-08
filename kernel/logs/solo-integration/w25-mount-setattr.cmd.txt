@@ -96,10 +96,11 @@
 #     --log kernel/logs/w25-mount-setattr/carrier-release.host-smp1-m768.log
 # CARRIER PROOF
 #   carrier-release.host-smp1-m768.log: all 38 counted
-#   marks ini..all present (guest iterates twice -> each
-#   appears 2x; per-boot census =1s), `w25sb cnt` ledger
-#   sa=63 st=33 rf=30 mt=16 ch=2, `w25sb done:` census
-#   echo strictly after `w25cs done:` -- all ok=1.
+#   marks ini..all present as singletons on the one-boot
+#   wire (carrier cmd.txt iteration=1 of 1; per-boot
+#   census =1s), `w25sb cnt` ledger sa=63 st=33 rf=30
+#   mt=16 ch=2, `w25sb done:` census echo strictly after
+#   `w25cs done:` -- all ok=1.
 # GATES (own-module)
 #   cargo check -p vmm_smoke --target x86_64-unknown-none
 #     --features w22-virtio-console: PASS (graft compiles)
@@ -109,8 +110,8 @@
 #   FEATURED ELF re-measure: BASELINE 191 -> GRAFTED 192
 #     (+1 page over LOAD3's 32B tail slack; sha256
 #     baseline 1ed43acae26629301e65b779af61e5b978400a71
-#     ae330fdd768465a0a1c0598f, grafted 88178f6ee093803f
-#     897c5c471eb0a14bdbb140275e5e23e4f17d43cd5331358a)
+#     ae330fdd768465a0a1c0598f, grafted (lane tip)
+#     41daf4ca36e21bcfb8e44f5c43c0f8ca9232b7dd62b1f134514c943efb44529e)
 #   cargo test --lib r_w25_mount_setattr: 8/8 green
 #   abi-freeze PASS; rustfmt own file clean; US-ASCII clean
 #   carrier: 38/38 marks ok=1, all/all+, cnt sa=63 st=33
