@@ -2431,8 +2431,12 @@ kernel/logs/w13-virtio-rng/**/target/
 # brief's "+2 negations + your solo-integration sidecar"
 # convention.
 !kernel/logs/solo-integration/rev-w25-faccessat2.cmd.txt
-
 # corr-w25-faccessat2 sidecar rides kernel/logs/
-# solo-integration/ unignored; explicit negation per the lane
-# convention.
 !kernel/logs/solo-integration/corr-w25-faccessat2.cmd.txt
+# w25-boot-deposit lane evidence dir (deposit census + carrier log)
+# under kernel/logs/w25-boot-deposit/.
+!kernel/logs/w25-boot-deposit/**/*.log
+!kernel/logs/w25-boot-deposit/**/*.txt
+# w25-boot-deposit sidecar rides kernel/logs/solo-integration/
+# unignored.
+!kernel/logs/solo-integration/w25-boot-deposit.cmd.txt

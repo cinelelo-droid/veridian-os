@@ -1,0 +1,20 @@
+BdsDxe: failed to load Boot0001 "UEFI QEMU DVD-ROM QM00003 " from PciRoot(0x0)/Pci(0x1,0x1)/Ata(Secondary,Master,0x0): Not Found
+BdsDxe: loading Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x1,0x1)/Ata(Primary,Master,0x0)
+BdsDxe: starting Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x1,0x1)/Ata(Primary,Master,0x0)
+[ INFO]: bootloader/src/main.rs@101: [BOOT] VeridianOS Bootloader v0.1.0
+[ INFO]: bootloader/src/main.rs@104: [BOOT] Loading kernel...
+[ INFO]: bootloader/src/main.rs@107: [BOOT] Kernel loaded: 9526128 bytes
+[ERROR]: bootloader/src/main.rs@141: [BOOT-CENSUS] kernel_data buffer 0x2d827018..0x2e13cb88
+[ERROR]: bootloader/src/main.rs@516: [BOOT-CENSUS] pre-owned run 0x806000..0x808000 pages=2 type=Some(ACPI_NON_VOLATILE)
+[ERROR]: bootloader/src/main.rs@516: [BOOT-CENSUS] pre-owned run 0x810000..0x900000 pages=240 type=Some(ACPI_NON_VOLATILE)
+[ERROR]: bootloader/src/main.rs@516: [BOOT-CENSUS] pre-owned run 0x900000..0xb16000 pages=534 type=Some(BOOT_SERVICES_DATA)
+[ERROR]: bootloader/src/main.rs@544: [BOOT-MAP] 0x100000..0x200000 pages=256 type=CONVENTIONAL
+[ERROR]: bootloader/src/main.rs@544: [BOOT-MAP] 0x200000..0x806000 pages=1542 type=LOADER_DATA
+[ERROR]: bootloader/src/main.rs@544: [BOOT-MAP] 0x806000..0x808000 pages=2 type=ACPI_NON_VOLATILE
+[ERROR]: bootloader/src/main.rs@544: [BOOT-MAP] 0x808000..0x810000 pages=8 type=LOADER_DATA
+[ERROR]: bootloader/src/main.rs@544: [BOOT-MAP] 0x810000..0x900000 pages=240 type=ACPI_NON_VOLATILE
+[ERROR]: bootloader/src/main.rs@544: [BOOT-MAP] 0x900000..0x1500000 pages=3072 type=BOOT_SERVICES_DATA
+[ERROR]: bootloader/src/main.rs@544: [BOOT-MAP] 0x1500000..0x2bf36000 pages=174646 type=CONVENTIONAL
+[PANIC]: panicked at bootloader/src/main.rs:148:9:
+[BOOT] 776/2326 kernel deposit pages pre-owned (ACPI_NON_VOLATILE=2+ACPI_NON_VOLATILE=240+BOOT_SERVICES_DATA=534) -- refusing to boot (F-BOOT-1 fail-closed)
+qemu-system-x86_64: terminating on signal 15 from pid 20516 (timeout)

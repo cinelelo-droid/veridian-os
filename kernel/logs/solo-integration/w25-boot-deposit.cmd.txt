@@ -1,0 +1,84 @@
+TIMESTAMP: 2026-10-08T16:20Z
+RUNNER: devin session (w25-boot-deposit lane)
+BRANCH: fix/w25-boot-deposit (base 8c83c7f95 = origin/wave1/integration tip; content commit + LANE_HEAD pin freeze follow)
+VERDICT: F-BOOT-1 overshoot repaired -- carrier boots all the way to the guest with the relocated deposit (0x1600000); lane pins green at committed head once this sidecar + gate logs exist.
+
+SCOPE: production bytes limited to bootloader/src/main.rs (the
+dispatch's grant). Everything else records/test-domain: pin file
+kernel/tests/r01a-host/src/r_fix_boot_deposit.rs, lib.rs x3 admits,
+TRACK-U END row, lane doc docs/tracku/W25_BOOT_DEPOSIT.md, this
+sidecar, .gitignore negations, evidence dir
+kernel/logs/w25-boot-deposit/. ZERO kernel/src, init, shared,
+libveridian, pm, tools, vmm_smoke, crates bytes; the init/src/
+loader.rs stage_span mega-line untouched (zero init delta).
+
+INVESTIGATION (required-first, per dispatch):
+1. deposit-census.log -- diagnostic build walked the UEFI memory map
+   on the panic path. Result: kernel_data lands at 0x2d827018 (pool
+   serves AllocateAnyPages HIGH -- the suspected self-collision is
+   FALSIFIED); the pre-owned pages are FOREIGN firmware structures:
+   2+240 ACPI_NON_VOLATILE at 0x806000..0x900000 + 534
+   BOOT_SERVICES_DATA at 0x900000..0xb16000 = 776/2326 (the
+   2325-page kernel's historical 775). 0x200000..0x806000 claims
+   fine (LOADER_DATA = ours); 0x1500000+ is the first large
+   CONVENTIONAL run.
+2. kernel phys base is LINK-FIXED: kernel/linker.ld KERNEL_LMA =
+   0x200000, kernel/src/mm/pmm.rs kernel_phys_range hardcodes
+   0x200000 (a redundant exclusion only -- the deposit pages are
+   LOADER_DATA/Reserved regardless), and boot_info.kernel_phys_start
+   has zero kernel-side consumers. The kernel's VIRTUAL identity
+   (KERNEL_VIRT_BASE) is what is link-fixed; the PHYSICAL deposit
+   base is already a parameter everywhere it is consumed.
+
+FIX (relocatable deposit, per the dispatch's foreign-window branch):
+claim_deposit_span() prefers KERNEL_PHYS_LOAD when its window is
+wholly CONVENTIONAL (clean firmware keeps the historical layout),
+else claims the lowest free, 2 MiB-aligned, contiguous CONVENTIONAL
+span of kernel_pages under the identity window -- 0x1600000 on the
+carrier map. Per-page AllocateType::Address claims stay fail-closed;
+the refined panic carries the census digest (memory-map types of the
+offending pages). The actual base feeds the copy dest, the
+pending-reserved push (span fully shielded), setup_page_tables, and
+boot_info.kernel_phys_start.
+
+EXPECTED-RED COLLATERAL (integrator-owned heals): the sibling
+literal needles `PendingReservedSink::push(KERNEL_PHYS_LOAD` and
+`KERNEL_PHYS_LOAD as *mut u8` (r_fix_loader_harden, r_boot_corr) are
+superseded -- the fail-closed semantics are preserved verbatim, only
+the destination literal became the runtime-selected deposit_phys.
+
+GATE TAILS:
+- carrier leg: tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
+  --cpu host --smp 1 --memory 768 --release --timeout 900 --run-root
+  /tmp/w25bd/carrier -- iter1 terminal marker `[vmm_smoke] exiting;
+  teardown via SYS_PROCESS_EXIT` OBSERVED, exit_status=0, log sha256
+  212b6810c45b2e156cd3026fbba7038e153f74f0b0423f73b9b94961d04d00ca
+  (committed as kernel/logs/w25-boot-deposit/carrier-release.host-
+  smp1-m768.log).
+- cargo check --manifest-path bootloader/Cargo.toml: clean
+  (dev-profile check on the uefi target; the release image is the
+  ESP-staged one).
+- cargo check -p init / cargo check -p veridian-kernel / pin suite /
+  abi-freeze tails appended below at commit time.
+
+GATE TAILS (run at committed tip c390e7728 over content 6526f98d7):
+- pin suite r_fix_boot_deposit: 6/6 green (lane-pins-green.log):
+  deposit_claim_order_and_consumers + deposit_relocates_on_foreign_
+  window + fail_closed_panic_carries_map_type + fix_scope_
+  defect_sites_only + stage_span_mega_line_untouched +
+  fix_bookkeeping.
+- cargo check -p init --target x86_64-unknown-none: Finished dev
+  (2 pre-existing warnings).
+- cargo check -p veridian-kernel --target x86_64-unknown-none:
+  Finished dev (warnings-only, 578 dead-code/cfg class).
+- bash tools/check-abi-freeze.sh: PASS x3 (bound proof @
+  ecf5fd01e99b; provenance walk empty; frozen surface identical).
+- rustfmt --edition 2021 bootloader/src/main.rs applied; authored
+  surfaces (pin file, lane doc, sidecar) US-ASCII clean.
+- EXPECTED-RED (confirmed): r_fix_loader_harden::f_boot_1_fail_closed
+  (`PendingReservedSink::push(KERNEL_PHYS_LOAD` literal superseded),
+  r_boot_corr::f_boot_1_4_5_6_claim_and_fail_closed ("the image copy
+  moved"), r_boot_audit1::f_boot_1_4_unclaimed_kernel_phys_write
+  ("dest write moved") -- the destination literals moved to the
+  runtime-selected deposit_phys; fail-closed semantics preserved
+  verbatim. Integrator-owned re-aims.
