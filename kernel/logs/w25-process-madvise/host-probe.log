@@ -1,0 +1,196 @@
+w25-process-madvise -- host probe + dry-run + fence ledger
+=============================================================
+Host:      6.8.0-1061-aws (x86_64)
+Envelope:  sudo -n unshare --fork --pid --mount-proc -Urn
+           (+ a bare `sudo -n unshare --fork --pid
+           --mount-proc` real-uid0 leg for the fam-1 wire)
+Guest ref: Alpine virt 6.6.14-0-virt #1 (payloads/linux/bzImage)
+Date:      2026-10-08
+
+nr 440 is process_madvise(2), live since 5.10:
+`process_madvise(pidfd, vec, vlen, advice, flags)` drives
+madvise(2) advice classes on ANOTHER task's address space --
+the iovec array names ranges in the TARGET's mm, not the
+caller's. v6.8 gate order (upstream mm/madvise.c
+SYSCALL_DEFINE5(process_madvise), cross-checked against the
+measured verdicts below):
+
+  1. flags != 0                      -> -EINVAL    (FIRST)
+  2. import_iovec(ITER_DEST, vec, vlen, UIO_FASTIOV)
+                                     -> -EFAULT bad vec base
+                                     -> -EINVAL vlen > UIO_MAXIOV
+  3. pidfd_get_task(pidfd)           -> -EBADF bogus/closed fd
+                                     -> -EBADF non-pidfd fd
+                                        (kernel/fork.c pidfd_pid:
+                                        f_op != pidfd_fops)
+                                     -> -ESRCH dead/reaped pid
+  4. !process_madvise_behavior_valid -> -EINVAL
+     (accepts ONLY {MADV_COLD 20, MADV_PAGEOUT 21,
+      MADV_WILLNEED 3, MADV_COLLAPSE 25})
+  5. mm_access(task, PTRACE_MODE_READ_FSCREDS)
+                                     -> -ESRCH NULL mm
+                                     -> -EACCES ptrace deny
+                                        (mm/fork.c translates
+                                        !ptrace_may_access to
+                                        ERR_PTR(-EACCES))
+  6. !capable(CAP_SYS_NICE)          -> -EPERM
+                                        (capable() names the
+                                        INIT userns -- a
+                                        userns-root caller in
+                                        -Urn has every cap in
+                                        its own ns and STILL
+                                        eats -EPERM)
+  7. do_madvise walk over the iovec ranges; success returns
+     BYTES ADVISED (total_len - iov_iter_count), not 0.
+     Unmapped target range -> -ENOMEM (the walk aborts the
+     iter on the hole -- no partial byte count leaks out).
+     VM_LOCKED vma + COLD/PAGEOUT -> -EINVAL. Misaligned
+     iov_base -> -EINVAL. COLLAPSE on ineligible anon ->
+     -EINVAL.
+
+PROBE VERDICTS (glibc probe /tmp/mv-probe.c under three
+envelopes + the persona's own dry run; every claim below is
+measured, not read):
+
+bare user (uid 1000, no unshare):
+  pidfd_open(self)                       rc=3
+  pmadvise(self, COLD/PAGEOUT/WILLNEED)  -EPERM  (cap wall)
+  pmadvise(self, COLLAPSE)               -EPERM
+  flags=1 / flags=~0                     -EINVAL  (gate 1 first)
+  flags=1 + fd=-1                        -EINVAL
+  vlen=0 / iov_len=0                     -EPERM  (cap wall after
+                                            import_iovec accepts)
+  vec=(void*)-1                          -EFAULT (gate 2)
+  vec on PROT_NONE page                  -EFAULT
+  vlen=0x100000                          -EINVAL
+  advice=0 / 4 / 0x7fffffff              -EINVAL x3
+  unmapped target range                  -EPERM  (cap wall before
+                                            the walk sees the hole)
+  mapped+hole window                     -EPERM
+  fd=-1 / fd=/dev/null / closed pfd      -EBADF x3
+  pidfd_open(reaped pid)                 -ESRCH (mint itself fails)
+  pmadvise(pidfd of zombie)              -ESRCH (task dying, mm
+                                            still attached but
+                                            pidfd_get_task fails
+                                            on the reaped/dead pid)
+  priv-drop child vs parent pidfd        pfd>=0, rc=-EPERM
+  priv-drop child self pidfd             pfd>=0, rc=-EPERM
+  pmadvise(self) 16K/4pg                 -EPERM
+  len=1                                  -EPERM
+  iov_base=+3 (misaligned)               -EPERM
+  pidfd_open(live child)                 rc=7
+  parent->child PAGEOUT/COLD/COLLAPSE    -EPERM x3
+
+-Urn (userns-root: all caps in own ns, none in init ns):
+  IDENTICAL verdicts except the priv-drop children's setuid
+  answers -EINVAL (single uid_map), and the pmadvise rc is
+  unchanged: -EPERM regardless (cap wall uses init userns).
+
+bare `sudo -n` real-uid0 (--pid --mount-proc, no -Urn):
+  pidfd_open(self)                       rc=3
+  pmadvise(self, COLD)                   rc=4096  BYTES ADVISED
+  pmadvise(self, PAGEOUT)                rc=4096
+  pmadvise(self, WILLNEED)               rc=4096
+  pmadvise(self, COLLAPSE)               -EINVAL (walk-level
+                                            refusal; not the
+                                            ESYNC sibling -- needs
+                                            a THP private file/shmem
+                                            mm the persona cannot
+                                            build nostdlib)
+  pmadvise(self 2-page COLD)             rc=8192
+  flags=1 / ~0                           -EINVAL x2
+  flags=1 + fd=-1                        -EINVAL (flags gate first)
+  vlen=0                                 rc=0    (0 bytes advised)
+  iov_len=0                              rc=0
+  vec=-1 / vec=PROT_NONE                 -EFAULT x2
+  vlen=0x100000                          -EINVAL
+  two-iovec scatter                      rc=8192
+  advice 0/4/big                         -EINVAL x3
+  unmapped target                        -ENOMEM
+  mapped+hole window                     -ENOMEM
+  EBADF battery                          -EBADF x3
+  zombie pfd / post-reap mint            -ESRCH + -ESRCH
+  priv-drop child vs parent pidfd        su=0 pfd>=0 rc=-EACCES
+      ^^ THE SKETCH CORRECTION: mm_access answers -EACCES for
+      a ptrace deny, NOT -EPERM. The -EPERM claim in the lane
+      sketch conflates the two walls; EPERM is CAP_SYS_NICE
+      only. The persona's ept stage binds -EACCES in fam=1,
+      -EPERM in fam=2, -ENOSYS in fam=3.
+  priv-drop child self pidfd             su=0 pfd>=0 rc=-EPERM
+      ^^ mm_access on self skips the ptrace check entirely
+      (`mm != current->mm` short-circuit) -> the answer
+      isolates the CAP_SYS_NICE wall alone.
+  parent->child PAGEOUT/COLD             rc=4096 each
+  parent->child COLLAPSE                 -EINVAL
+  16K/4pg                                rc=16384
+  len=1                                  rc=1
+  misaligned +3                          -EINVAL
+
+SELF-PIDFD ANSWER (the dispatch question): a pidfd on SELF
+passes the ptrace-access gate unconditionally -- mm_access's
+`mm != current->mm` short-circuit skips ptrace_may_access for
+the caller's own mm. The only wall a self leg can hit is
+CAP_SYS_NICE (fam2/bare-user -> -EPERM) or a live-and-capable
+walk (fam1 -> bytes advised).
+
+GUEST-WIRE FAMILY NOTE (6.6.14-0-virt vs 6.8 host):
+process_madvise's gate order is stable 5.10..6.8 (the walk
+grew MADV_COLLAPSE at 6.5; the cap+ptrace walls are
+unchanged). The guest /init runs as pid1 uid0 with the full
+init-userns capability set -> the guest wire is the fam=1
+capable family: bytes-advised on the live legs, -EINVAL on
+the grammar legs, -EACCES on the cross-uid priv-drop,
+-EPERM on the self priv-drop, -ESRCH on the dead-task pair,
+-EBADF on the fd battery, -ENOMEM on the unmapped targets.
+The fam=2 capped wire (every valid leg -EPERM) is measured
+host-side here; fam=3 doorless (-ENOSYS) is the absent-door
+honesty fork the persona's `gpd` stage would arm.
+
+KALLSYMS: __x64_sys_process_madvise present in the committed
+bzImage (zlib-decompressed vmlinux, `strings | grep`); nr 440
+landed in 5.10, the guest runs 6.6 -> door present.
+__x64_sys_pidfd_open present likewise.
+
+DRY RUN -- the persona byte-identical EXCEPT the one
+documented dry patch, needed because on a host there is no
+COM1:
+
+1. w25-proc-uart.h `w25_mark` -> dup2(1,300) on first call
+   then w25_write(300, ...) -- fd 300 stays outside the
+   persona's fd range.
+
+Envelope: `sudo -n strace -f -o dry-run.strace
+timeout -s KILL 30 unshare --fork --pid --mount-proc -Urn
+./init` (SIGKILL needed: pid 1 in the fresh pid ns drops
+SIGTERM; the persona parks forever by design after `all+`).
+
+Dry-run wire (verbatim, dry-run.out): 33/33 counted marks
+ok=1 -- `w25mv ini` .. `w25mv all` + the `all+` continuation
++ the `w25xz` hush preamble (uncounted). strace ledger:
+process_madvise x31 unique calls = cnt mv=29 parent + 1 ept
+child + 1 sdr child (the pidfd_open unfinished/resumed pair
+is one call); pidfd_open x7 == pf=5 parent + 2 children;
+write xN door-for-door exact.
+
+FENCE LEDGER (radix-12, integrator-frozen 3840..4096,
+demand <= 256): measured on this lane's tip with the
+verbatim FEATURED RUSTFLAGS recipe (cargo +nightly-2026-09-02
+build -p vmm_smoke --target x86_64-unknown-none --release
+--features w22-virtio-console; readelf per-segment page-span
++ 18 stack + 1 DDENV = demand).
+
+  BASELINE (pre-graft, tip e9059b8fe):
+    LOADs (vaddr,filesz,pages):
+      (0x400000,0xa2000,162) (0x4a2000,0x11198,18)
+      (0x4b4000,0xb318,12) = 192 PT_LOAD + 18 stack + 1 DDENV
+      = demand 211 -> 3840+211 = 4051 <= 4096, 45p slack.
+      sha256 7e520db465205976deab322bcb9ee0d951d00915d190ea944ad8227daab2e83e
+  GRAFTED (this lane's census+arm graft):
+    LOADs (vaddr,filesz,pages):
+      (0x400000,0xa3000,163) (0x4a3000,0x111a8,18)
+      (0x4b5000,0xb3e0,12) = 193 PT_LOAD + 18 stack + 1 DDENV
+      = demand 212 -> 3840+212 = 4052 <= 4096, 44p slack.
+      sha256 79b5c8efaa52437a7b562742ca6de03e04bd6247b30ec7396c36e2e343647780
+    PT_LOAD delta +1 page (.text segment grew one page for
+    the graft; .rodata blob pinned to .data per the compact
+    convention -- 127B stages + 72B u16 counters).

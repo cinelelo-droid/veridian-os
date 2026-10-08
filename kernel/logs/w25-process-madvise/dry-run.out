@@ -1,0 +1,38 @@
+veridian-ldd guest: w25xz printk-mute rc=1
+veridian-ldd guest: w25xz echo-off rc=0
+veridian-ldd guest: w25xz mounts=1
+veridian-ldd guest: w25xz chld-mask rc=0
+veridian-ldd guest: w25xz aff rc=0
+veridian-ldd guest: w25mv ini pid=1 ppid=0 ok=1
+veridian-ldd guest: w25mv mmp rc=0 ok=1
+veridian-ldd guest: w25mv pfo rc=3 ok=1
+veridian-ldd guest: w25mv gpd rc=-1 fam=2 ok=1
+veridian-ldd guest: w25mv slf rc=-1 ok=1
+veridian-ldd guest: w25mv pgt rc=-1 ok=1
+veridian-ldd guest: w25mv wnr rc=-1 ok=1
+veridian-ldd guest: w25mv clp rc=-1 ok=1
+veridian-ldd guest: w25mv lck lk=0 rc=-1 ok=1
+veridian-ldd guest: w25mv mis rc=-1 ok=1
+veridian-ldd guest: w25mv fl1 rc=-22 ok=1
+veridian-ldd guest: w25mv fl2 rc=-22 ok=1
+veridian-ldd guest: w25mv fbf rc=-22 ok=1
+veridian-ldd guest: w25mv vl0 rc=-1 ok=1
+veridian-ldd guest: w25mv zln rc=-1 ok=1
+veridian-ldd guest: w25mv vbf rc=-14 ok=1
+veridian-ldd guest: w25mv vbd rc=-14 ok=1
+veridian-ldd guest: w25mv vpn mm=135690252361728 rc=-14 ok=1
+veridian-ldd guest: w25mv vln rc=-22 ok=1
+veridian-ldd guest: w25mv vv2 rc=-1 ok=1
+veridian-ldd guest: w25mv bh0 rc=-22 ok=1
+veridian-ldd guest: w25mv bh4 rc=-22 ok=1
+veridian-ldd guest: w25mv bhb rc=-22 ok=1
+veridian-ldd guest: w25mv nmm rc=-1 ok=1
+veridian-ldd guest: w25mv prt rc=-1 ok=1
+veridian-ldd guest: w25mv efd r1=-9 r2=-9 r3=-9 ok=1
+veridian-ldd guest: w25mv esr pfd=6 rc=-3 rc2=-3 ok=1
+veridian-ldd guest: w25mv ept su=-22 pfd=6 rc=-1 ok=1
+veridian-ldd guest: w25mv sdr su=-22 pfd=6 rc=-1 ok=1
+veridian-ldd guest: w25mv cht pfd=8 r1=-1 r2=-1 r3=-1 ok=1
+veridian-ldd guest: w25mv cnt mv=29 pf=5 ch=4 mt=3 ok=1
+veridian-ldd guest: w25mv all ini mmp pfo gpd slf pgt wnr clp lck mis fl1 fl2 fbf vl0 zln vbf ok=1
+veridian-ldd guest: w25mv all+ vbd vpn vln vv2 bh0 bh4 bhb nmm prt efd esr ept sdr cht cnt ok=1
