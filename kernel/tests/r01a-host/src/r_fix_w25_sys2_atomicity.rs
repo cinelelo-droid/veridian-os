@@ -83,7 +83,7 @@ mod tests {
     /// The lane's own content head -- pins diff the literal
     /// lane window `b3b345ca5..LANE_HEAD`, never a moving
     /// HEAD or a merge-base.
-    const LANE_HEAD: &str = "LANE_HEAD_PENDING";
+    const LANE_HEAD: &str = "f5cfae907f2ec7a6f1145e733cfcbe41218c1166";
     const BASE: &str = "b3b345ca5";
     const SYSCALL_RS: &str = "kernel/src/syscall/mod.rs";
     const SCHED_RS: &str = "kernel/src/sched/scheduler.rs";
