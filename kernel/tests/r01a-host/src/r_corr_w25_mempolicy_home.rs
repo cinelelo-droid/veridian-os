@@ -83,6 +83,7 @@ mod tests {
     const PROBE_LOG: &str = "kernel/logs/w25-mempolicy-home/host-probe.log";
     const CARRIER_LOG: &str = "kernel/logs/w25-mempolicy-home/carrier-release.host-smp1-m768.log";
     const EVID_DIR: &str = "kernel/logs/corr-w25-mempolicy-home";
+    const EVID_MANIFEST: &str = "kernel/logs/corr-w25-mempolicy-home/MANIFEST.txt";
     const MARK: &str = "corr-w25-mempolicy-home";
 
     /// The lane's true fork point: `origin/wave1/integration`
@@ -360,8 +361,8 @@ mod tests {
         assert!(pm < pp, "host-probe.log seats `prc` before `mix`");
         let sc = read_anchor(LANE_SIDECAR);
         let (sm, sp) = (
-            sc.find("rc=-EOPNOTSUPP (mix)").expect("sidecar mix"),
-            sc.find("rc=-ENOENT (prc").expect("sidecar prc"),
+            sc.find("mix rc=-95").expect("sidecar `mix` mark"),
+            sc.find("P prc rc=-2").expect("sidecar `P prc` mark"),
         );
         assert!(sm < sp, "impl sidecar seats `prc` before `mix`");
     }
@@ -440,6 +441,7 @@ mod tests {
             LANE_DOC,
             LANE_SIDECAR,
             LOADER_RS,
+            EVID_MANIFEST,
         ]
         .iter()
         .map(|s| s.to_string())
@@ -476,11 +478,15 @@ mod tests {
             pin_names.iter().all(|f| f == SELF_RS || f == LIB_RS),
             "corr lane edited a pin file outside the declared set: {pin_names:?}"
         );
-        // kernel/logs delta confined to the two sidecars.
+        // kernel/logs delta confined to the two sidecars +
+        // the evidence manifest (the paired-suite tails land
+        // above LANE_HEAD as declared gate evidence).
         let log_names = diff_names(&window, &["kernel/logs"]);
         assert!(
-            log_names.iter().all(|f| f == LANE_SIDECAR || f == SIDECAR),
-            "kernel/logs delta outside the sidecars: {log_names:?}"
+            log_names
+                .iter()
+                .all(|f| f == LANE_SIDECAR || f == SIDECAR || f == EVID_MANIFEST),
+            "kernel/logs delta outside the declared set: {log_names:?}"
         );
     }
 
