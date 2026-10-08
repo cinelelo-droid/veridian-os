@@ -1,0 +1,94 @@
+w25-vfs-mock -- fix lane sidecar (F-VFS-1..4 in crates/veridian-vfs-core)
+
+SCOPE
+- crate bytes limited to the four cited functions --
+  fs_mock.rs::rename + write_data, server.rs::handle_rename +
+  handle_open (pinned by r_fix_vfs_mock::fix_scope_cited_functions_only:
+  added ranges computed on the LANE-TIP blob).
+- Records/test-domain: r_fix_vfs_mock.rs + lib.rs x3 admits +
+  TRACK-U +1 END row + docs/tracku/W25_VFS_MOCK.md + this
+  sidecar + kernel/logs/w25-vfs-mock/ + .gitignore x3.
+
+DISCLOSURE
+- The dispatch names F-VFS-1..4 verbatim and rules: same-dir
+  rename skips the room check (net delta 0); write range
+  validated before any allocation (FileTooLarge leaves nodes +
+  slot pool unchanged); cross-mount gate compares mount_id not
+  driver_id (mount is the unit of isolation); requires_directory
+  carried from the raw path before normalization, enforced
+  post-resolution.
+- `-p veridian-vfs-core` in the dispatch is shorthand for the
+  crate DIRECTORY -- the real package is `veridian-vfs-proto`
+  (same shorthand class as `-p kernel` -> `veridian-kernel`).
+
+FIXES
+- fs_mock.rs rename(): old_parent_id is read after
+  find_parent_and_name; check_dir_has_room(new_parent_id) runs
+  only under old_parent_id != new_parent_id. Same-dir rename at
+  capacity legal; cross-dir into a full dir still NoSpace.
+- fs_mock.rs write_data(): end = offset.saturating_add(src.len())
+  + the FileTooLarge gate hoisted above needs_alloc /
+  alloc_data_slot / node.data_idx stamping -- a refused write
+  mutates nothing (whole-fs PartialEq invariant in the pin).
+- server.rs handle_rename(): the cross-device gate compares
+  old_res.mount_id != new_res.mount_id -> CrossDevice (-40).
+  Two mounts on one driver are still a boundary.
+- server.rs handle_open(): requires_directory =
+  path_bytes.last() == Some(&b'/') captured BEFORE
+  normalize_path_bytes; post-resolution a non-directory answers
+  NotDirectory (-4); the CREATE arm answers NotFound (-1).
+  path.rs untouched -- the consumer was under-informed.
+
+GATES (verbatim tails under kernel/logs/w25-vfs-mock/)
+- cargo check -p veridian-vfs-proto
+                            -- cargo-check.txt  (Finished dev profile)
+- bash tools/check-abi-freeze.sh
+                            -- abi-freeze.txt   (PASS)
+- rustfmt --edition 2021 --check on touched files
+                            -- fmt.txt  (authored-window clean;
+  3 pre-existing foreign hunks in server.rs outside the lane
+  ranges, none in fs_mock.rs, pin file fully clean)
+- crate tests (in-workspace cargo test fails E0152 -- the
+  workspace .cargo/config.toml pins unstable.build-std; run
+  from a /tmp copy of the crate directory):
+  cp -a crates/veridian-vfs-core /tmp/vfs-crate-test &&
+  cd /tmp/vfs-crate-test && RUST_MIN_STACK=33554432 \
+    cargo test --lib
+                            -- crate-test.txt
+  TAIL (verbatim): test result: ok. 1191 passed; 0 failed;
+    0 ignored; 0 measured; 0 filtered out
+- host suite (paired base-vs-head):
+  cd /tmp && RUST_MIN_STACK=16777216 \
+  R01A_HOST_REPO_ROOT=<worktree> \
+  CARGO_TARGET_DIR=/tmp/<leg>-target \
+  cargo test --manifest-path \
+    <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+                            -- suite-head.txt / suite-base.txt
+  HEAD TAIL (verbatim):
+    test result: FAILED. 12469 passed; 1095 failed; 19 ignored;
+    0 measured; 0 filtered out; finished in 340.70s
+  BASE TAIL (verbatim):
+    test result: FAILED. 12475 passed; 1079 failed; 19 ignored;
+    0 measured; 0 filtered out; finished in 320.42s
+  MODULE RUN (verbatim): test result: ok. 10 passed;
+    0 failed; 0 ignored; 0 measured; 13573 filtered out
+  PAIRED COMM (head-only.txt / base-only.txt): 16 head-only
+    fails, 0 base-only. Every sibling entry is the expected-red
+    class by pin-name -- corr_scope_*/scope_record_surfaces_only
+    /scope_declared_surfaces/bookkeeping: frozen-scope pins that
+    cannot name a successor lane's records. The one non-sibling
+    entry is this lane's own fix_bookkeeping, red at leg time
+    because the pin asserts this sidecar exists and it lands
+    only with the evidence commit -- the module run below the
+    evidence commit proves it green.
+
+EXPECTED-RED
+- The head-only classes every records-carrying lane triggers:
+  frozen-scope pins measuring lane-delta surfaces they cannot
+  declare. Attribution belongs to the paired base-vs-head comm
+  diff recorded at integration time, per the lane convention.
+
+CI NOTE
+- All GitHub Actions on this repo fail in ~3s on billing
+  ("recent account payments have failed") -- ambient wall,
+  unchanged by this lane; gates above are the evidence.
