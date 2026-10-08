@@ -81,7 +81,7 @@ mod tests {
     /// Live merge-base cross-check: identical to BASE_SHA at
     /// dispatch; assert it so a drifted union graft is caught
     /// rather than silently widening the frozen window.
-    const MERGE_BASE: &str = "2725f7394197627a5c1941c92ee8f93e5afb39c3";
+    const MERGE_BASE: &str = "8c6e37090d847d605a59f761b5b6eb09e7ee69a7";
 
     /// Occurrences of `needle` in `hay`.
     fn find(hay: &str, needle: &str) -> usize {
