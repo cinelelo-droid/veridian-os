@@ -1,0 +1,7 @@
+=== bash tools/check-abi-freeze.sh
+PASS (bound proof @ 280cbf2ba577) (amendment-backed drift): 2 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 280cbf2ba577 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+=== rustfmt --edition 2021 --check on touched files (site counts; all pre-existing)
+vmx.rs base=11 head=11 | svm.rs base=12 head=12 | vm.rs base=58 head=58 | lib.rs base=140 head=137 | r_fix_vmx_ept.rs head=0 | r_corr_w21_efer_door.rs head=0

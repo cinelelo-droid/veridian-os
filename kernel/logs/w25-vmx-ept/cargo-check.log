@@ -1,0 +1,7 @@
+=== cargo +nightly-2026-09-02 check -p veridian-kernel (default features)
+warning: `veridian-kernel` (bin "veridian-kernel") generated 578 warnings (run `cargo fix --bin "veridian-kernel" -p veridian-kernel` to apply 51 suggestions)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.04s
+
+=== cargo +nightly-2026-09-02 check -p veridian-kernel --features guest-apic-bus
+warning: `veridian-kernel` (bin "veridian-kernel") generated 680 warnings (run `cargo fix --bin "veridian-kernel" -p veridian-kernel` to apply 47 suggestions)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.04s

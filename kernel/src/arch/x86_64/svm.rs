@@ -492,6 +492,17 @@ impl Npt {
     /// pages are retained for teardown (§9.2 `table_pages`).
     /// A-38-1: refuses on a PS leaf covering `gpa` — a 4 KiB unmap
     /// cannot split a large leaf (`unmap_leaf` removes it whole).
+    ///
+    /// F-VMX-01 (w25-vmx-ept): removal issues no local invalidation
+    /// here -- the NPT equivalent of EPT's post-mutation INVEPT is the
+    /// per-VMRUN `TLB_CONTROL = 0x3` guest-ASID flush the run arm
+    /// programs on EVERY entry (`vmcb.set_tlb_control(0x3)` in vm.rs),
+    /// which drops this guest's cached NPT-derived translations before
+    /// its next run. VMX has no entry-time flush control, which is why
+    /// the EPT path needs the explicit live-mutation INVEPT. Residual:
+    /// a vCPU mid-run on a remote CPU holds its cache until that CPU's
+    /// next exit+entry -- the documented in-flight window (the same
+    /// shape as the EPT mask's remote-CPU refusal).
     pub fn unmap_4k(&mut self, gpa: u64) -> Result<(), NptError> {
         if (gpa & (PAGE_SIZE - 1)) != 0 {
             return Err(NptError::BadAlignment);
@@ -629,6 +640,11 @@ impl Npt {
     /// PD-PS leaf, or a 1 GiB PDPTE-PS leaf. Removal is leaf-atomic:
     /// there is no "4 KiB of a 2 MiB leaf". The intermediate table
     /// pages are retained for teardown (§9.2 `table_pages`).
+    ///
+    /// F-VMX-01 (w25-vmx-ept): as on `unmap_4k`, invalidation rides
+    /// the per-VMRUN `TLB_CONTROL = 0x3` guest-ASID flush programmed
+    /// on every entry -- the NPT equivalent of the EPT path's
+    /// post-mutation single-context INVEPT.
     pub fn unmap_leaf(&mut self, gpa: u64) -> Result<(), NptError> {
         if (gpa & (PAGE_SIZE - 1)) != 0 {
             return Err(NptError::BadAlignment);

@@ -1213,7 +1213,22 @@ impl GuestMemoryObject {
                 if uc {
                     perms = perms.uc();
                 }
-                if granule_bits == 12 {
+                // F-VMX-01 (w25-vmx-ept): an install under a stale
+                // cached EPT translation (a not-present entry cached
+                // by a prior guest walk, or a residual leaf entry)
+                // resolves wrong for any CPU that ever ran the guest
+                // -- the same context-scoped invalidation contract
+                // as unmap. The gate runs BEFORE the walk so an
+                // undeliverable set refuses the install fail-closed
+                // (no PTE written, nothing for the unwind to sweep);
+                // the single-context INVEPT issues after the walk
+                // succeeds -- a failed walk never reaches it, and the
+                // unwind's own removals need none because the leaves
+                // it clears were never guest-walked.
+                let mask = self.flush_cpu_mask.load(Ordering::Acquire);
+                ept.live_mutation_invept_gate(mask)
+                    .map_err(|err| VmmError::InvalidMapping(ept.invept_err_reason(err)))?;
+                let installed = if granule_bits == 12 {
                     ept.map_range_4k(gpa_base, hpa_base, len_bytes, perms)
                         .map_err(|_| VmmError::InvalidMapping("ept map_range_4k failed"))
                 } else {
@@ -1228,7 +1243,12 @@ impl GuestMemoryObject {
                             );
                             VmmError::InvalidMapping("ept map_leaf failed")
                         })
+                };
+                if installed.is_ok() {
+                    ept.flush_live_invept(mask)
+                        .map_err(|_| VmmError::InvalidMapping("ept live map invept failed"))?;
                 }
+                installed
             }
             #[cfg(feature = "hypervisor-svm")]
             GmemBackendState::Svm { npt } => {
@@ -1388,6 +1408,23 @@ impl GuestMemoryObject {
             GmemBackendState::ModelOnly => {}
             #[cfg(feature = "hypervisor-vmx")]
             GmemBackendState::Vmx { ept } => {
+                // F-VMX-01 (w25-vmx-ept): a cleared leaf behind a
+                // still-cached EPT translation keeps the "unmapped"
+                // frame reachable for any CPU that ever ran the
+                // guest -- VMX has no entry-time flush control (the
+                // SVM path's per-VMRUN TLB_CONTROL=0x3 ASID flush is
+                // the NPT equivalent), so a single-context INVEPT on
+                // the live EPTP is issued after the write. The gate
+                // runs BEFORE the write so an undeliverable set --
+                // a remote run-CPU in `flush_cpu_mask`, or a part
+                // lacking single-context INVEPT -- refuses the whole
+                // unmap fail-closed with the mapping intact: the
+                // same transient Err class as the interior-split
+                // refusal (SYS_GMEM_UNMAP retries;
+                // `unmap_frame_translations` retains the frame).
+                let mask = self.flush_cpu_mask.load(Ordering::Acquire);
+                ept.live_mutation_invept_gate(mask)
+                    .map_err(|err| VmmError::InvalidMapping(ept.invept_err_reason(err)))?;
                 if iv.granule_bits == Self::GRANULE_4K {
                     ept.unmap_4k(gpa)
                         .map_err(|_| VmmError::InvalidMapping("ept unmap_4k failed"))?;
@@ -1395,6 +1432,8 @@ impl GuestMemoryObject {
                     ept.unmap_leaf(gpa)
                         .map_err(|_| VmmError::InvalidMapping("ept unmap_leaf failed"))?;
                 }
+                ept.flush_live_invept(mask)
+                    .map_err(|_| VmmError::InvalidMapping("ept live unmap invept failed"))?;
             }
             #[cfg(feature = "hypervisor-svm")]
             GmemBackendState::Svm { npt } => {

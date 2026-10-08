@@ -11912,9 +11912,14 @@ pub fn successor_admits(label: &str) -> bool {
         "r_fix_sched_idle", /* Re-aim (w25-sched-idle): sorted module admit */
         "r_fix_ipc_signal_gen", /* Re-aim (w25-ipc-signal-gen): sorted module admit */
         "r_fix_arch_diag", /* Re-aim (w25-arch-diag): this lane's mod admitted sorted */
+        "r_ext_vmcs_state",     /* Re-aim (ext-vmcs-state): sorted module admit */
+        "r_fabric_hygiene",     /* Re-aim (fabric-hygiene): this lane's mod admitted sorted */
+        "r_fix_sched_idle",     /* Re-aim (w25-sched-idle): sorted module admit */
+        "r_fix_vmx_ept",        /* Re-aim (w25-vmx-ept): sorted module admit */
         "r_fix_w25_dma_record", /* Re-aim (dma-record-fix): sorted module admit */
         "r_fix_cap_destroy", /* Re-aim (w25-cap-destroy): this lane's mod admitted sorted */
         "r_fix_loader_harden", /* Re-aim (w25-loader-harden): this lane's mod admitted sorted */
+        "r_fix_cap_destroy",    /* Re-aim (w25-cap-destroy): this lane's mod admitted sorted */
         "r_fix_w25_irq_kick_wedge", /* Re-aim (irq-kick-wedge-fix): sorted module admit */
         "r_fix_vmm_destroy", /* Re-aim (w25-vmm-destroy): sorted module admit */
         "r_fix_vfs_mock", /* Re-aim (w25-vfs-mock): sorted module admit */
@@ -13848,15 +13853,15 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-sysv-msq |", /* Re-aim (w25-sysv-msq): this lane's ledger row admitted sorted */
         "| w25-sysv-msq-rev |", /* Re-aim (rev-w25-sysv-msq): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-sysv-msq |", /* Re-aim (corr-w25-sysv-msq): corr ledger row admitted pair-adjacent to the impl/rev rows */
-        "| w25-sysv-sem |", /* Re-aim (w25-sysv-sem): this lane's ledger row admitted sorted */
+        "| w25-sysv-sem |",      /* Re-aim (w25-sysv-sem): this lane's ledger row admitted sorted */
         "| w25-sysv-sem-rev |", /* Re-aim (rev-w25-sysv-sem): review ledger row admitted sorted (pair-adjacent to the impl row) */
-        "| w25-sysv-shm |", /* Re-aim (w25-sysv-shm): this lane's ledger row admitted sorted */
+        "| w25-sysv-shm |",     /* Re-aim (w25-sysv-shm): this lane's ledger row admitted sorted */
         "| w25-sysv-shm-rev |", /* Re-aim (rev-w25-sysv-shm): review ledger row admitted sorted (pair-adjacent to the impl row) */
-        "| w25-tcp-bulk |", /* Re-aim (w25-tcp-bulk): this lane's ledger row admitted sorted */
+        "| w25-tcp-bulk |",     /* Re-aim (w25-tcp-bulk): this lane's ledger row admitted sorted */
         "| w25-tcp-bulk-rev |", /* Re-aim (rev-w25-tcp-bulk): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-tcp-listen |", /* Re-aim (w25-tcp-listen): this lane's ledger row admitted sorted */
         "| w25-tcp-listen-rev |", /* Re-aim (rev-w25-tcp-listen): review ledger row admitted sorted (pair-adjacent to the impl row) */
-        "| w25-timerfd |", /* Re-aim (w25-timerfd): this lane's ledger row admitted sorted */
+        "| w25-timerfd |",        /* Re-aim (w25-timerfd): this lane's ledger row admitted sorted */
         "| corr-w25-timerfd |", /* Re-aim (corr-w25-timerfd): corr ledger row admitted (pair-adjacent to the impl row; the findings-only review carries no rev row) */
         "| w25-tmr6-fixes |", /* Re-aim (w25-tmr6-fixes): this lane's ledger row admitted sorted */
         "| w25-udp-datagram |", /* Re-aim (w25-udp-datagram): this lane's ledger row admitted sorted */
@@ -13878,6 +13883,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-vmm-atomicity |", /* Re-aim (w25-vmm-atomicity): this lane's ledger row admitted sorted */
         "| w25-vmm-destroy |", /* Re-aim (w25-vmm-destroy): this lane's ledger row admitted sorted */
         "| w25-xattr |", /* Re-aim (w25-xattr): this lane's ledger row admitted sorted */
+        "| w25-vmx-ept |",       /* Re-aim (w25-vmx-ept): this lane's ledger row admitted sorted */
+        "| w25-xattr |",         /* Re-aim (w25-xattr): this lane's ledger row admitted sorted */
         "| w25-xattr-rev |", /* Re-aim (rev-w25-xattr): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-xattr |", /* Re-aim (corr-w25-xattr): corr ledger row admitted (pair-adjacent to the rev row) */
 
@@ -28563,3 +28570,22 @@ pub mod r_fix_loader_harden;
 // successor_admits hatch.
 /* Re-aim (w25-vfs-mock): this lane's END decl */
 pub mod r_fix_vfs_mock;
+
+// w25-vmx-ept lane: the kernel-src grant closing audit findings
+// F-VMX-01 + F-VMX-02. F-VMX-01 (P1): GuestMemory live-map
+// mutations now gate on the recorded run-CPU set BEFORE the PTE
+// write and issue a single-context INVEPT on the live EPTP after
+// it (fail-closed on remote run-CPUs / INVEPT-less silicon; SVM's
+// per-VMRUN TLB_CONTROL=0x3 ASID flush documented as the NPT
+// equivalent). F-VMX-02 (P1): emulate_cr0_write derives EFER.LMA
+// as LME && PG -- the illegal LMA=1/LME=0 composition a legacy
+// guest could reach is closed (the w21-efer-door corr pin's
+// tripwire is re-aimed to the fixed shape). kernel/src bytes
+// limited to arch/x86_64/vmx.rs + arch/x86_64/svm.rs + vm.rs's
+// GuestMemory map/unmap callers. Doc docs/tracku/W25_VMX_EPT.md;
+// sidecar kernel/logs/solo-integration/w25-vmx-ept.cmd.txt;
+// evidence kernel/logs/w25-vmx-ept/; TRACK-U +1 END row
+// | w25-vmx-ept |. Decl at END -- every prior END-reaching reader
+// carries the successor_admits hatch.
+/* Re-aim (w25-vmx-ept): this lane's END decl */
+pub mod r_fix_vmx_ept;

@@ -440,6 +440,12 @@ pub struct Ept {
     /// probed at BSP -- the retired-root flush refuses its issue
     /// (fail-closed, root retained) when the capability is clear.
     invept_supported: bool,
+    /// F-VMX-01 (w25-vmx-ept): bit 25 of IA32_VMX_EPT_VPID_CAP as
+    /// probed at BSP -- the type-1 single-context INVEPT form. The
+    /// retired-root flush predates this bit and keeps its bit-20
+    /// gate verbatim; the live-mutation gate requires BOTH bits
+    /// because its only issue form is single-context.
+    invept_single_context: bool,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -725,6 +731,7 @@ impl Ept {
             table_pages,
             eptp,
             invept_supported: caps.invept_supported,
+            invept_single_context: caps.invept_single_context,
         })
     }
 
@@ -1184,6 +1191,63 @@ impl Ept {
             VmxError::InveptUndeliverable(reason) | VmxError::MissingEptCapability(reason) => reason,
             _ => "VMX EPT flush (INVEPT) instruction failed",
         }
+    }
+
+    /// F-VMX-01 (w25-vmx-ept): deliverability gate for the live-map
+    /// invalidation a leaf unmap/install must be followed by. The
+    /// delivery contract is the retired-root flush's -- the issue
+    /// runs in place on the issuing CPU and the `GuestMemory`'s
+    /// `flush_cpu_mask` run history names every CPU that could hold
+    /// EPT-derived translations of this context; a recorded remote
+    /// CPU has no delivery machinery yet, so the mutation is refused
+    /// BEFORE the PTE write (fail-closed, the same transient Err
+    /// class as the interior-split refusal) rather than left live
+    /// behind a stale cached translation. Where the teardown flush
+    /// could retain the root, a refused unmap simply keeps the
+    /// mapping -- the caller retries or dies with it intact.
+    /// Capability gate: the live path's only issue form is
+    /// single-context, so it requires BOTH probed bits (A.10 bit 20
+    /// INVEPT, bit 25 single-context) -- an EPT-capable part lacking
+    /// either refuses here, never reaching the instruction.
+    /// `mask == 0` ran nowhere: nothing was ever cached, no
+    /// capability is required, and the mutation proceeds unflushed.
+    pub(crate) fn live_mutation_invept_gate(&self, mask: u64) -> Result<(), VmxError> {
+        let local = current_cpu_index();
+        let mut pending = mask;
+        while pending != 0 {
+            let cpu = pending.trailing_zeros() as usize;
+            pending &= pending - 1;
+            if cpu != local {
+                return Err(VmxError::InveptUndeliverable(
+                    "VMX EPT live-map flush (INVEPT): remote run-CPU delivery is not wired",
+                ));
+            }
+        }
+        if mask != 0 && !(self.invept_supported && self.invept_single_context) {
+            return Err(VmxError::MissingEptCapability(
+                "VMX EPT live-map flush (INVEPT): single-context INVEPT unsupported",
+            ));
+        }
+        Ok(())
+    }
+
+    /// F-VMX-01 (w25-vmx-ept): issue the single-context INVEPT on
+    /// the LIVE EPTP after a mutation `live_mutation_invept_gate`
+    /// admitted. INVEPT is architected on an in-use EPTP (the
+    /// retired-root constraint is the teardown caller's contract,
+    /// not the instruction's), and the gate already resolved every
+    /// recorded run-CPU to the issuing CPU, so the only failure left
+    /// to propagate is the instruction's own VMfail.
+    pub(crate) fn flush_live_invept(&self, mask: u64) -> Result<(), VmxError> {
+        self.live_mutation_invept_gate(mask)?;
+        if mask != 0 {
+            // SAFETY: every recorded run-CPU resolved to the issuing
+            // CPU above; that CPU is in VMX operation under this live
+            // root, so single-context INVEPT on its EPTP is
+            // architected, and bits 20+25 gate the instruction.
+            unsafe { invept_single_context(self.eptp) }?;
+        }
+        Ok(())
     }
 }
 
@@ -2548,7 +2612,13 @@ pub(crate) fn emulate_cr0_write(value: u64) -> Result<(), VmxError> {
         vmwrite(VMCS_GUEST_CR0, value)?;
         vmwrite(VMCS_CTRL_CR0_READ_SHADOW, value)?;
         let mut efer = vmread(VMCS_GUEST_EFER)?;
-        if value & CR0_PG != 0 {
+        // F-VMX-02 (w25-vmx-ept): LMA is the hardware conjunction
+        // LME && PG -- the same derivation `sreg_effective` runs at
+        // the EFER door. Deriving it from PG alone let a legacy-mode
+        // guest (LME=0) writing CR0.PG compose the architecturally
+        // illegal LMA=1/LME=0 state `sync_ia32e_entry_bit` then
+        // propagated into the entry controls.
+        if value & CR0_PG != 0 && efer & EFER_LME != 0 {
             efer |= EFER_LMA;
         } else {
             efer &= !EFER_LMA;

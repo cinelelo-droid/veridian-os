@@ -2389,12 +2389,17 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/w25-loader-harden/**/*.log
 !kernel/logs/w25-loader-harden/**/*.txt
 !kernel/logs/solo-integration/w25-loader-harden.cmd.txt
-
 # w25-vfs-mock kernel-fix lane evidence dir (paired-suite
 # base/head legs + comm diffs + cargo-check/cargo-test +
 # abi-freeze/fmt receipts) under kernel/logs/w25-vfs-mock/.
 !kernel/logs/w25-vfs-mock/**/*.log
 !kernel/logs/w25-vfs-mock/**/*.txt
 # w25-vfs-mock sidecar rides kernel/logs/solo-integration/
-# unignored.
 !kernel/logs/solo-integration/w25-vfs-mock.cmd.txt
+# kernel/logs/w25-vmx-ept/ are the lane gate evidence
+# (host suite tail, abi-freeze, cargo check): .log/.txt files
+# kept under kernel/logs/w25-vmx-ept/.
+!kernel/logs/w25-vmx-ept/**/*.log
+!kernel/logs/w25-vmx-ept/**/*.txt
+# w25-vmx-ept sidecar rides kernel/logs/solo-integration/
+!kernel/logs/solo-integration/w25-vmx-ept.cmd.txt
