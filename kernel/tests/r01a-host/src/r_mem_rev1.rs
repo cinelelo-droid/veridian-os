@@ -566,7 +566,10 @@ mod tests {
             kloader.contains("register_vspace_record(pml4_frame,cspace_root.object_handle(),0);")
         );
         assert!(
-            flat_sys.contains("register_created_vspace(handle.root,caller_root,handle.generation)")
+            // Re-aim (w25-sys2-vspace-safety): registration is now atomic
+            // with creation; the birth generation is published by that helper.
+            flat_sys.contains("create_registered_vspace(color,caller_root)")
+                && flat(&read_anchor(VMM)).contains("generation:handle.generation,")
         );
     }
 

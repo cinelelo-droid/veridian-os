@@ -1,0 +1,43 @@
+TIMESTAMP: 2026-10-08 UTC
+RUNNER: Codex, second architect, managed cloud /workspace
+BASE: b911d7f1 (wave1/integration)
+BRANCH: corr/w25-sys2-vspace-safety
+COMMITS: content and gate-record commits on this branch
+SCOPE: F-SYS2-3, F-SYS2-4 and F-SYS2-6; 4 KiB map error ownership,
+  unpublished VSpace creation + atomic registry admission, anon-map reclaim;
+  host production-body fixture, own pins, generation-registration pin re-aim,
+  audit disposition addendum, TRACK-U END row, lib.rs MODS/ROWS/END admit,
+  lane doc, sidecar and gate evidence; A-SYS2-1 record-class body
+  amendment and gated manifest regeneration.
+never_touched: shared/, libveridian/, pm/, init/, bootloader/, vmm_smoke/,
+  frozen wire definitions, normative ABI-FREEZE text, cap rights and
+  syscall numbering. The manifest body hashes and new decision are declared.
+
+VALIDATION: direct checks passed; full paired-suite comparison in progress.
+
+Commands (neutral cwd /tmp for host cargo tests):
+  RUST_MIN_STACK=16777216 CARGO_TARGET_DIR=/workspace/scratch/veridian-host-target cargo test --manifest-path /workspace/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib r_corr_w25_sys2_vspace_safety -- --test-threads=1
+  cargo check -p veridian-kernel --target x86_64-unknown-none --features vspace-map-anon,bringup-self-tests
+  cargo check -p veridian-kernel -p veridian-shared -p init -p libveridian -p vmm_smoke -p vfs_server -p assistant -p userland_rt -p console -p shell -p tmpfs --target x86_64-unknown-none --features r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor-svm,hypervisor-vmx,vspace-map-anon,bringup-self-tests
+  python3 tools/freeze_manifest.py --amend -o conformance/abi-freeze-1.0.manifest.txt
+  bash tools/check-abi-freeze.sh
+  rustfmt --edition 2024 --config skip_children=true --check kernel/src/mm/vmm.rs kernel/tests/r01a-host/src/r_corr_w25_sys2_vspace_safety.rs
+  git diff --check
+
+Verbatim direct gate tails:
+  test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 13789 filtered out; finished in 0.78s
+  test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  Finished `dev` profile [unoptimized + debuginfo] target(s) in 6.41s
+  Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.81s
+  PASS: all 76 manifest-touching transition(s) since latest gated manifest commit 3bb2feb4a4e3 are amendment-covered
+  PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+Archival logs omit trailing empty lines; original local command captures
+remain in /workspace/scratch. Authored records and fixtures US-ASCII PASS. No whole-tree formatting:
+only own VMM/pin files formatted; syscall hunks confined to the two arms.
+The replay also prints a historical unresolved `| wording |` citation at
+240cc1078e09 before its overall PASS; not authored by this lane. The
+current body amendment itself passed scoped coverage and gated bake.
+Hardware: no QEMU or native multi-CPU execution. Fault-injection host
+adapters do not establish hardware delivery. Unproven invalidation
+retains allocated frames; deferred recovery is not implemented here.

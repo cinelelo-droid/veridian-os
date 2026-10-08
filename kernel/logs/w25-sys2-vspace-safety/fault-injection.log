@@ -1,0 +1,15 @@
+
+running 11 tests
+test mm::vmm::acknowledged_rollback_precedes_table_and_data_reclaim ... ok
+test mm::vmm::anonymous_install_oom_reclaims_data_and_partial_tables ... ok
+test mm::vmm::concurrent_creators_compete_for_one_slot_without_leaks ... ok
+test mm::vmm::creation_without_telemetry_needs_only_pml4 ... ok
+test mm::vmm::every_creation_allocation_failure_conserves_frames ... ok
+test mm::vmm::failed_overwrite_restores_original_leaf_without_freeing_either_data_frame ... ok
+test mm::vmm::partial_table_oom_with_unproven_invalidation_retains_allocations ... ok
+test mm::vmm::registry_full_performs_no_allocation ... ok
+test mm::vmm::successful_creation_preserves_kernel_and_telemetry_permissions ... ok
+test mm::vmm::successful_map_keeps_data_and_tables ... ok
+test mm::vmm::unproven_rollback_retains_data_and_detached_tables ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s

@@ -137,3 +137,14 @@ F-CFG-8 (capability-scan bound) — MERGED @2dcf8d5df · F-INJ-2/3/4 (event inje
 - CONDITIONAL findings get an architect ruling recorded here before a fix lane is dispatched.
 - BENIGN findings stay listed (evidence recorded) but consume no lane capacity.
 - New audit reports append new sections; IDs never recycle.
+
+## SYS2 corrective dispositions (w25-sys2-vspace-safety)
+
+Historical finding rows above remain verbatim. This branch implements
+these corrections; the integration merge is not implied by this record.
+
+| ID | Corrective branch | Disposition | Evidence |
+|----|-------------------|-------------|----------|
+| F-SYS2-3 | corr/w25-sys2-vspace-safety | IMPLEMENTED, pending integration: registry slot capacity checked before physical allocation; root/owner/birth generation published atomically | r_corr_w25_sys2_vspace_safety; W25_SYS2_VSPACE_SAFETY.md |
+| F-SYS2-4 | corr/w25-sys2-vspace-safety | IMPLEMENTED, pending integration: private telemetry install is fallible; intermediate tables and PML4 unwind; shared telemetry frame retained | r_corr_w25_sys2_vspace_safety; W25_SYS2_VSPACE_SAFETY.md |
+| F-SYS2-6 | corr/w25-sys2-vspace-safety | IMPLEMENTED, pending integration: typed 4 KiB map outcome; anonymous data and detached tables retained when rollback invalidation is unproven | r_corr_w25_sys2_vspace_safety; W25_SYS2_VSPACE_SAFETY.md |

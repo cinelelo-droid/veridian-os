@@ -2560,3 +2560,8 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/rev-integrator-union/**/*.txt
 # rev-integrator-union sidecar rides kernel/logs/
 !kernel/logs/solo-integration/rev-integrator-union.cmd.txt
+
+# w25-sys2-vspace-safety corrective evidence
+!kernel/logs/w25-sys2-vspace-safety/
+!kernel/logs/w25-sys2-vspace-safety/**
+!kernel/logs/solo-integration/w25-sys2-vspace-safety.cmd.txt

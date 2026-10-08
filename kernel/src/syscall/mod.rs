@@ -4180,27 +4180,12 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             };
             let color = crate::sched::scheduler::current_thread_cache_color();
-            match crate::mm::vmm::create_new_vspace(color) {
-                Some(handle) => {
-                    // F-MEM-REV-1-4: registration stamps the handle's
-                    // birth generation and REFUSES when a tombstone
-                    // proves this incarnation died between create and
-                    // register (a create→register race where a reaper
-                    // already freed the tables) — returning the phys
-                    // would hand the caller a VSpace whose tables are
-                    // gone.
-                    match register_created_vspace(handle.root, caller_root, handle.generation) {
-                        Some(_) => handle.root.as_u64(),
-                        None => {
-                            crate::serial_println!(
-                                "[SYSCALL] SYS_VSPACE_CREATE: vspace destroyed before registration"
-                            );
-                            u64::MAX
-                        }
-                    }
-                }
-                None => {
-                    crate::serial_println!("[SYSCALL] SYS_VSPACE_CREATE: out of memory");
+            // F-SYS2-3/F-SYS2-4: claim registry capacity before any PMM
+            // allocation and publish only a complete private VSpace.
+            match crate::mm::vmm::create_registered_vspace(color, caller_root) {
+                Ok(handle) => handle.root.as_u64(),
+                Err(error) => {
+                    crate::serial_println!("[SYSCALL] SYS_VSPACE_CREATE: {}", error);
                     u64::MAX
                 }
             }
@@ -6576,14 +6561,24 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         as *mut u8;
                     // SAFETY: `frame_ptr` names the window/frame mapped or bounded above.
                     unsafe { core::ptr::write_bytes(frame_ptr, 0, PAGE_SIZE as usize) };
-                    if vmm.map_page(VirtAddr::new(v), phys, pte_flags).is_err() {
-                        crate::serial_println!("[SYSCALL] SYS_VSPACE_MAP_ANON: page table OOM");
-                        // Free the data frame we just allocated but couldn't map.
-                        if let Err(err) = crate::mm::pmm::PMM.lock().free(phys, 0) {
+                    if let Err(error) = vmm.map_page(VirtAddr::new(v), phys, pte_flags) {
+                        crate::serial_println!("[SYSCALL] SYS_VSPACE_MAP_ANON: {}", error);
+                        // F-SYS2-6: only a never-published leaf or an
+                        // acknowledged rollback allows data-frame reuse.
+                        // An unproven invalidation retains this allocation
+                        // along with the map journal's detached tables.
+                        if error.frame_reclaim_safe() {
+                            if let Err(err) = crate::mm::pmm::PMM.lock().free(phys, 0) {
+                                crate::serial_println!(
+                                    "[SYSCALL] SYS_VSPACE_MAP_ANON: data-frame free refused: {} {:?}",
+                                    phys.as_u64(),
+                                    err
+                                );
+                            }
+                        } else {
                             crate::serial_println!(
-                                "[SYSCALL] SYS_VSPACE_MAP_ANON: data-frame free refused: {} {:?}",
-                                phys.as_u64(),
-                                err
+                                "[SYSCALL] SYS_VSPACE_MAP_ANON: frame {:#x} retained; invalidation unproven",
+                                phys.as_u64()
                             );
                         }
                         rollback(mapped, &mut vmm);

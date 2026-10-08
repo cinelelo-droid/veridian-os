@@ -11858,6 +11858,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_syncfs", /* Re-aim (corr-w25-syncfs): corr pin mod admitted sorted */
         "r_corr_w25_syslog_kmsg", /* Re-aim (corr-w25-syslog-kmsg): corr pin mod admitted sorted */
         "r_corr_w25_sysv_sem", /* Re-aim (corr-w25-sysv-sem): corr pin mod admitted sorted */
+        "r_corr_w25_sys2_vspace_safety", /* Re-aim (w25-sys2-vspace-safety): corrective module admit */
         "r_corr_w25_sysv_msq", /* Re-aim (corr-w25-sysv-msq): corr pin mod admitted sorted */
         "r_corr_w25_sysv_shm", /* Re-aim (corr-w25-sysv-shm): corr pin mod admitted sorted */
         "r_corr_w25_tcp_listen", /* Re-aim (corr-w25-tcp-listen): corr pin mod admitted sorted */
@@ -13885,6 +13886,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-syncfs |", /* Re-aim (w25-syncfs): this lane's ledger row admitted sorted */
         "| w25-syncfs-rev |", /* Re-aim (rev-w25-syncfs): review lane's ledger row admitted pair-adjacent its impl row */
         "| corr-w25-syncfs |", /* Re-aim (corr-w25-syncfs): corr ledger row admitted pair-adjacent to the rev row */
+        "| w25-sys2-vspace-safety |", /* Re-aim (w25-sys2-vspace-safety): corrective ledger admit */
         "| w25-syslog-kmsg |", /* Re-aim (w25-syslog-kmsg): this lane's ledger row admitted sorted */
         "| w25-syslog-kmsg-rev |", /* Re-aim (rev-w25-syslog-kmsg): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-sysv-msq |", /* Re-aim (w25-sysv-msq): this lane's ledger row admitted sorted */
@@ -28938,3 +28940,7 @@ pub mod r_w25_enosys_frontier;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (rev-integrator-union): this lane's END decl */
 pub mod r_rev_integrator_union;
+
+// w25-sys2-vspace-safety: F-SYS2-3/4/6, production-body fault injection.
+/* Re-aim (w25-sys2-vspace-safety): chronological END decl */
+pub mod r_corr_w25_sys2_vspace_safety;

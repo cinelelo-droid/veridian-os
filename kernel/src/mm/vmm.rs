@@ -13,7 +13,7 @@
 //! - Reading/writing arbitrary physical memory
 
 use super::address::{
-    PhysAddr, VirtAddr, DIRECT_MAP_OFFSET, GIGANTIC_PAGE_SIZE, HUGE_PAGE_SIZE, PAGE_SIZE,
+    DIRECT_MAP_OFFSET, GIGANTIC_PAGE_SIZE, HUGE_PAGE_SIZE, PAGE_SIZE, PhysAddr, VirtAddr,
 };
 // PhysFrame and FrameAllocator available via super::frame if needed in future.
 use super::pmm::{BuddyAllocator, PMM};
@@ -506,6 +506,44 @@ pub enum UnmapError {
     ShootdownFailed(crate::mm::tlb::TlbShootdownError),
 }
 
+/// F-SYS2-6: a refused map distinguishes a completed rollback from an
+/// unacknowledged invalidation. The latter still owns its data frame:
+/// removing a PTE alone never proves that remote translations died.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MapError {
+    InstallFailed(&'static str),
+    RolledBack(crate::mm::tlb::TlbShootdownError),
+    InvalidationUnproven(crate::mm::tlb::TlbShootdownError),
+}
+
+impl MapError {
+    pub const fn frame_reclaim_safe(self) -> bool {
+        !matches!(self, Self::InvalidationUnproven(_))
+    }
+
+    pub const fn reason(self) -> &'static str {
+        match self {
+            Self::InstallFailed(reason) => reason,
+            Self::RolledBack(_) => "map shootdown failed; mapping rolled back",
+            Self::InvalidationUnproven(_) => "map rollback invalidation unproven; frames retained",
+        }
+    }
+}
+
+impl core::fmt::Display for MapError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str(self.reason())
+    }
+}
+
+// Existing internal callers may retain their string refusal interface;
+// callers owning newly allocated frames must inspect the typed result.
+impl From<MapError> for &'static str {
+    fn from(error: MapError) -> Self {
+        error.reason()
+    }
+}
+
 /// F-MEM-1-1: outcome of `unmap_page_expect` — the conditional unmap the
 /// stored-root doors use so a mapping record's phys is verified against
 /// the live leaf before any PTE mutation.
@@ -890,7 +928,7 @@ impl PageTableManager {
         virt: VirtAddr,
         phys: PhysAddr,
         flags: PageFlags,
-    ) -> Result<(), &'static str> {
+    ) -> Result<(), MapError> {
         let _page_table_edit = PAGE_TABLE_EDIT_LOCK.lock();
         // F-VMM-1/F-VMM-2: journal the install so a refused map —
         // mid-walk OOM or a timed-out shootdown — restores the
@@ -898,8 +936,24 @@ impl PageTableManager {
         // installed.
         let mut journal = InstallJournal::<4, 1>::new();
         if let Err(e) = self.map_page_install(virt, phys, flags, &mut journal) {
-            self.rollback_install(&journal);
-            return Err(e);
+            if journal.tables.is_empty() {
+                self.rollback_install(&journal);
+                return Err(MapError::InstallFailed(e));
+            }
+            // Even an unfinished walk may have published intermediate
+            // tables. Restore those links, invalidate cached walks, then
+            // reclaim; a timeout keeps the detached tables allocated.
+            self.restore_install(&journal);
+            Self::invlpg(virt);
+            if let Err(error) = super::tlb::flush_vspace_invalidations_batched(
+                self.pml4_phys,
+                &[virt],
+                super::tlb_protocol::ShootdownOperation::Map,
+            ) {
+                return Err(MapError::InvalidationUnproven(error));
+            }
+            self.reclaim_install_tables(&journal);
+            return Err(MapError::InstallFailed(e));
         }
 
         // Invalidate TLB for this page coherently across cores.
@@ -915,11 +969,11 @@ impl PageTableManager {
             &[virt],
             super::tlb_protocol::ShootdownOperation::Map,
         ) {
-            self.rollback_install(&journal);
-            // SAFETY: `invlpg [{}]` -- privileged op; operands/options declare the effects.
-            unsafe {
-                core::arch::asm!("invlpg [{}]", in(reg) virt.as_u64(), options(nostack));
-            }
+            // Restore links before invalidation, but retain the detached
+            // tables until every CPU acknowledges. A cached page-table
+            // walk must never follow a table frame already reused by PMM.
+            self.restore_install(&journal);
+            Self::invlpg(virt);
             // F-VMM-1/F-VMM-4: a second acknowledged pass over the
             // restored address — best-effort remote invalidation of
             // the briefly-installed new entry.
@@ -931,12 +985,14 @@ impl PageTableManager {
                 crate::serial_println!(
                     "[TLB] map rollback shootdown failed ({e2:?}); remotes may hold stale installs"
                 );
+                return Err(MapError::InvalidationUnproven(e2));
             }
+            self.reclaim_install_tables(&journal);
             crate::serial_println!(
                 "[TLB] map shootdown failed ({:?}); install state restored",
                 error
             );
-            return Err("map shootdown failed; mapping rolled back");
+            return Err(MapError::RolledBack(error));
         }
         Ok(())
     }
@@ -1667,6 +1723,12 @@ impl PageTableManager {
     /// creation order and freed, so the tree is bit-identical to the
     /// pre-install state instead of cleared-but-changed.
     fn rollback_install<const T: usize, const L: usize>(&mut self, journal: &InstallJournal<T, L>) {
+        self.restore_install(journal);
+        self.reclaim_install_tables(journal);
+    }
+
+    /// Restore the tree without releasing tables a remote walker may use.
+    fn restore_install<const T: usize, const L: usize>(&mut self, journal: &InstallJournal<T, L>) {
         // SAFETY: callee contract -- table frames are PMM-owned and direct-mapped.
         unsafe {
             for &(virt, old) in journal.leaves.iter().rev() {
@@ -1690,16 +1752,25 @@ impl PageTableManager {
             }
             for c in journal.tables.iter().rev() {
                 Self::table_at(c.parent_phys).entries[c.idx as usize] = c.old_entry;
-                // F-VMM-2: the frame this walk allocated goes back to
-                // the PMM — a free failure leaves a live table on no
-                // list, so it is loud, not silent.
-                let mut pmm = PMM.lock();
-                if let Err(e) = pmm.free(c.child_phys, 0) {
-                    crate::serial_println!(
-                        "[VMM] rollback_install: table frame {:#x} free failed ({e:?})",
-                        c.child_phys.as_u64()
-                    );
-                }
+            }
+        }
+    }
+
+    /// Only after a private install failure or an acknowledged rollback.
+    fn reclaim_install_tables<const T: usize, const L: usize>(
+        &mut self,
+        journal: &InstallJournal<T, L>,
+    ) {
+        for c in journal.tables.iter().rev() {
+            // F-VMM-2: the frame this walk allocated goes back to
+            // the PMM — a free failure leaves a live table on no
+            // list, so it is loud, not silent.
+            let mut pmm = PMM.lock();
+            if let Err(e) = pmm.free(c.child_phys, 0) {
+                crate::serial_println!(
+                    "[VMM] rollback_install: table frame {:#x} free failed ({e:?})",
+                    c.child_phys.as_u64()
+                );
             }
         }
     }
@@ -1765,6 +1836,36 @@ impl PageTableManager {
 ///
 /// Returns the physical address of the new PML4.
 pub fn create_new_vspace(color: Option<usize>) -> Option<VSpaceHandle> {
+    let _edit = PAGE_TABLE_EDIT_LOCK.lock();
+    create_new_vspace_unpublished(color)
+}
+
+/// F-SYS2-3: capacity is claimed before allocating the PML4. Creation
+/// and publication share EDIT -> CREATED_VSPACES, the destroy order.
+/// A failed creation never publishes a root or consumes a registry slot.
+pub fn create_registered_vspace(
+    color: Option<usize>,
+    owner_cspace_root: crate::cap::capability::ObjectHandle,
+) -> Result<VSpaceHandle, &'static str> {
+    let _edit = PAGE_TABLE_EDIT_LOCK.lock();
+    let mut registry = CREATED_VSPACES.lock();
+    let slot = registry
+        .iter_mut()
+        .find(|slot| slot.is_none())
+        .ok_or("VSpace registry full")?;
+    let handle = create_new_vspace_unpublished(color).ok_or("VSpace creation out of memory")?;
+    *slot = Some(VSpaceRecord {
+        root: handle.root,
+        owner_cspace_root,
+        generation: handle.generation,
+    });
+    Ok(handle)
+}
+
+/// Caller holds EDIT. No thread, registry entry, or syscall result can
+/// name this new root yet. Its private telemetry install needs no TLB
+/// shootdown; install failure unwinds the journal before freeing PML4.
+fn create_new_vspace_unpublished(color: Option<usize>) -> Option<VSpaceHandle> {
     let generation = next_vspace_generation();
     let new_pml4_phys = {
         let mut pmm = PMM.lock();
@@ -1801,23 +1902,32 @@ pub fn create_new_vspace(color: Option<usize>) -> Option<VSpaceHandle> {
         for i in 256..512 {
             new_pml4.entries[i] = kernel_pml4.entries[i];
         }
+    }
 
-        // Map telemetry page read-only for user-space at 0x7FFF_FF00_0000
-        let telemetry_phys = crate::syscall::TELEMETRY_PHYS_FRAME;
-        if telemetry_phys != 0 {
-            // Note: PageTableManager::map_page can be called directly or we can construct it
-            let mut vspace_mgr = PageTableManager::new_for_process(new_pml4_phys).with_color(color);
-            let telemetry_user_va = TELEMETRY_USER_VA;
-            // F-MM-1-4: read-only telemetry — the user page must never
-            // be executable.
-            let pte_flags = PageFlags::PRESENT | PageFlags::USER | PageFlags::NO_EXECUTE;
-            vspace_mgr
-                .map_page(
-                    VirtAddr(telemetry_user_va),
-                    crate::mm::address::PhysAddr::new(telemetry_phys),
-                    pte_flags,
-                )
-                .expect("[VMM] telemetry mapping: page table OOM during boot");
+    // Map telemetry page read-only for user-space at 0x7FFF_FF00_0000
+    // SAFETY: telemetry is initialized once before process creation;
+    // this read does not mutate the shared, kernel-owned frame.
+    let telemetry_phys = unsafe { crate::syscall::TELEMETRY_PHYS_FRAME };
+    if telemetry_phys != 0 {
+        let mut vspace_mgr = PageTableManager::new_for_process(new_pml4_phys).with_color(color);
+        let telemetry_user_va = TELEMETRY_USER_VA;
+        // F-MM-1-4: read-only telemetry — the user page must never
+        // be executable.
+        let pte_flags = PageFlags::PRESENT | PageFlags::USER | PageFlags::NO_EXECUTE;
+        if let Err(error) = vspace_mgr.map_page_no_flush(
+            VirtAddr(telemetry_user_va),
+            crate::mm::address::PhysAddr::new(telemetry_phys),
+            pte_flags,
+        ) {
+            // F-SYS2-4: this is a fallible user-reachable allocation,
+            // not a boot invariant. The map journal already reclaimed
+            // its intermediate tables; the shared telemetry frame is
+            // never ours to free.
+            crate::serial_println!("[VMM] telemetry install refused: {}", error);
+            if let Err(error) = PMM.lock().free(new_pml4_phys, 0) {
+                crate::serial_println!("[VMM] private PML4 free refused: {:?}", error);
+            }
+            return None;
         }
     }
 
