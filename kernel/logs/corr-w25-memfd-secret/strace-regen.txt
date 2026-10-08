@@ -1,0 +1,51 @@
+corr-w25-memfd-secret :: strace re-capture receipt (F-W25MS-REV-5)
+==================================================================
+
+WHY: the committed kernel/logs/w25-memfd-secret/dry-run.strace
+was captured under a filtered `-e trace=` envelope that listed
+newfstatat (nr 262) but not fstat (nr 5) -- so the persona's
+fst/szn/cl2/dbl raw fstat(3) calls never reached the trace and
+those four verdicts stood on dry-run.out marks alone. The
+review's own unfiltered re-run (kernel/logs/rev-w25-memfd-
+secret/host-reprobe.strace) already showed them; this lane
+re-captures the committed artifact so the canonical envelope
+carries them too.
+
+HOST:    6.8.0-1061-aws (same kernel the impl and review probed)
+PERSONA: tools/linux-guest/src/w25-memfd-secret-init.c rebuilt
+         -static -nostdlib -ffreestanding -fno-stack-protector
+         -fno-pie -no-pie -Os -Wall -Wextra with the documented
+         dry patch: w25_com1_raw dup2(1,300) once then
+         w25_write(300,...) (the host has no COM1).
+ENVELOPE: sudo -n strace -f -o dry-run.strace \
+            timeout 15 unshare --fork --pid --mount-proc ./init
+         -- the raw `strace -f` envelope, NO -e trace= filter,
+         strace outside the unshare wrapping the persona (the
+         corrected envelope; the impl records' `unshare -Urn`
+         shorthand is healed on every lane-owned surface).
+
+RE-CAPTURE (invariants vs the filtered envelope):
+  - 7x memfd_secret( lines (cnt ms=7): create=3, exclusive-bit
+    -EINVAL, CLOEXEC-bit -EINVAL, bfl pair -EINVAL/-EINVAL,
+    second create=4, third create=3.
+  - 4x raw fstat(3, ...) lines the old envelope dropped:
+      fstat(3, {st_mode=S_IFREG|0600, st_size=0, ...}) = 0    (fst)
+      fstat(3, {st_mode=S_IFREG|0600, st_size=4660, ...}) = 0 (szn)
+      fstat(3, 0x...)                = -1 EBADF               (cl2)
+      fstat(3, {st_mode=S_IFREG|0600, st_size=0, ...}) = 0    (dbl fresh inode)
+  - 36x newfstatat( (the loader's own fd-3 ELF opens, present
+    under both envelopes).
+  - 48x mmap( lines; 3x ftruncate( (tr0 lands / trs / trg -EINVAL).
+  - +++ killed by SIGBUS +++ child death (zsb) preserved.
+  - 37x write(300, ...) -- the dry-patch emit door, matching
+    dry-run-rerun.out's 37 lines (3 w25xz hush + 34 w25ms marks).
+  - fallocate -EOPNOTSUPP, mprotect +X -EACCES, close/-EBADF
+    lifecycle, munmap, madvise -EINVAL -- all present.
+
+COUNTS: 431 lines total, sha256 (first 16) 396012c815d0da31.
+The committed file is replaced IN PLACE at
+kernel/logs/w25-memfd-secret/dry-run.strace; the re-run's
+stdout lives beside this receipt as dry-run-rerun.out --
+byte-identical marks modulo pid/va/ino/di volatiles (this run:
+ino=19936, di=24578, vs the committed run's ino=18853,
+di=24578 -- the same shape the review's re-probe recorded).

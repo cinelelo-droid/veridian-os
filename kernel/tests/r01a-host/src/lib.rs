@@ -11779,6 +11779,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_madvise", /* Re-aim (corr-w25-madvise): corr pin mod admitted sorted */
         "r_corr_w25_membarrier", /* Re-aim (corr-w25-membarrier): corr pin mod admitted sorted */
         "r_corr_w25_memfd_seal", /* Re-aim (corr-w25-memfd-seal): corr pin mod admitted sorted */
+        "r_corr_w25_memfd_secret", /* Re-aim (corr-w25-memfd-secret): corr pin mod admitted sorted */
         "r_corr_w25_mempolicy", /* Re-aim (corr-w25-mempolicy): corr pin mod admitted sorted */
         "r_corr_w25_mmap_fault", /* Re-aim (corr-w25-mmap-fault): corr pin mod admitted sorted */
         "r_corr_w25_mremap", /* Re-aim (corr-w25-mremap): corr pin mod admitted sorted */
@@ -13666,6 +13667,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-memfd-seal |", /* Re-aim (corr-w25-memfd-seal): corr ledger row admitted sorted (pair-adjacent to the review row) */
         "| w25-memfd-secret |", /* impl row (F-2 re-seat) */
         "| w25-memfd-secret-rev |", /* review row (F-2 re-seat) */
+        "| corr-w25-memfd-secret |", /* Re-aim (corr-w25-memfd-secret): corr ledger row admitted pair-adjacent to the review row */
         "| w25-mempolicy |", /* Re-aim (corr-w25-mempolicy): impl row re-seated OUT of the memfd-seal impl->rev->corr trio (F-W25MP-REV-3) -- the mempolicy family's own impl->rev->corr block opens here */
         "| w25-mempolicy-rev |", /* Re-aim (rev-w25-mempolicy): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-mempolicy |", /* Re-aim (corr-w25-mempolicy): corr ledger row admitted sorted (pair-adjacent to the review row) */
@@ -27926,3 +27928,25 @@ pub mod r_rev_w25_futex_waitv;
 pub mod r_rev_w25_memfd_secret;
 /* Re-aim (w25-process-mrelease): this lane's END decl */
 pub mod r_w25_process_mrelease;
+// LANE corr-w25-memfd-secret -- the corrective lane
+// closing the remaining findings of rev-w25-memfd-secret
+// (merged @66cf1cbcd; F-1/F-2 already healed
+// integrator-side on the union tip). The lane lands a
+// committed MAP_PRIVATE -EINVAL host measurement
+// (kernel/logs/corr-w25-memfd-secret/mmap-private-probe.*
+// + the host-probe.log corr addendum), the measured +32B
+// .rodata section delta on every misstating surface, the
+// RAW unfiltered strace re-capture (the persona's fstat(3)
+// calls the filtered envelope dropped are in the trace),
+// and the honest record heals: the real
+// `sudo -n unshare --fork --pid --mount-proc` envelope on
+// every lane-owned surface, the carrier-vintage narration,
+// and the .strace/.out/.c negation-convention entries.
+// Defect pins in kernel/tests/r01a-host/src/
+// r_rev_w25_memfd_secret.rs assert the fixed states;
+// corr doc docs/tracku/CORR_W25_MEMFD_SECRET.md; sidecar
+// kernel/logs/solo-integration/corr-w25-memfd-secret.
+// cmd.txt; evidence kernel/logs/corr-w25-memfd-secret/.
+// TRACK-U +1 END row | corr-w25-memfd-secret |.
+/* Re-aim (corr-w25-memfd-secret): this lane's END decl */
+pub mod r_corr_w25_memfd_secret;

@@ -19,8 +19,9 @@
  * children report over pipes, never the UART).
  *
  * Host-probe-derived verdict table (kernel/logs/
- * w25-memfd-secret/host-probe.log; 6.8.0-1061-aws, `sudo -n
- * unshare -Urn`, probe verbatim there). The guest's Alpine
+ * w25-memfd-secret/host-probe.log; 6.8.0-1061-aws,
+ * `sudo -n unshare --fork --pid --mount-proc`,
+ * probe verbatim there). The guest's Alpine
  * 6.6.14-0-virt kallsyms carries __x64_sys_memfd_secret +
  * secretmem_fault/mmap/setattr/release + vma_is_secretmem --
  * the door is LIVE on both families' kernels, so the live

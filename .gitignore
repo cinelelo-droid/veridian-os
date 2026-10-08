@@ -2183,3 +2183,18 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/w25-process-mrelease/.
 !kernel/logs/w25-process-mrelease/**/*.log
 !kernel/logs/w25-process-mrelease/**/*.txt
+
+# corr-w25-memfd-secret lane evidence dir (paired suite
+# tails + strace re-capture receipt + MAP_PRIVATE probe
+# artifacts) under kernel/logs/corr-w25-memfd-secret/.
+# Explicit .strace/.out/.c negations keep the corr
+# evidence inside the negation convention (F-W25MS-REV-6).
+!kernel/logs/corr-w25-memfd-secret/**/*.log
+!kernel/logs/corr-w25-memfd-secret/**/*.txt
+!kernel/logs/corr-w25-memfd-secret/**/*.strace
+!kernel/logs/corr-w25-memfd-secret/**/*.out
+!kernel/logs/corr-w25-memfd-secret/**/*.c
+# w25-memfd-secret .strace extension explicit-negated
+# (the lane's dry-run.strace sits outside the .log/.txt
+# family -- negated by name per F-W25MS-REV-6).
+!kernel/logs/w25-memfd-secret/**/*.strace
