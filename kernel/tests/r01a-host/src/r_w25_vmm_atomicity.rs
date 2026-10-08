@@ -93,7 +93,10 @@ mod tests {
     /// The lane's own window is pinned literally (the head-relative
     /// class): base = the integration tip this lane branched off
     /// (`986d2dce9`), head = this lane's tip, resolved live.
-    const LANE_HEAD: &str = "HEAD";
+    // integrator heal (union-drift class): on the merged tree HEAD
+    // contains sibling lanes' kernel-src bytes -- the scope window
+    // must name THIS lane's tip, not HEAD.
+    const LANE_HEAD: &str = "ccaf41dfc2fafed7c96ace883a7aeabf2b6ccb70";
     fn merge_base() -> String {
         "986d2dce9450ceba05b6f52b9bed64e5bc31b4ad".to_string()
     }
