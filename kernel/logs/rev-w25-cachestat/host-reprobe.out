@@ -1,0 +1,50 @@
+fresh rc=0                                     ok
+flags=1 -EINVAL                                ok
+flags=0x80000000 -EINVAL                       ok
+range NULL -EFAULT                             ok
+stat NULL -EFAULT                              ok
+range=-1 -EFAULT                               ok
+stat=-1 -EFAULT                                ok
+stat crossing PROT_NONE -EFAULT                ok
+stat on PROT_READ -EFAULT                      ok
+tmpfs write4: rc=0 c=4 d=0 w=0 e=0 f=0
+tmpfs c=4                                      ok
+tmpfs all-or-nothing dirty (d==0||d==c)        ok
+tmpfs HOST dirty==0 (6.8 claim)                ok
+len=1B -> c=1                                  ok
+len=4097 -> c=2                                ok
+off=1 floor -> c=4                             ok
+off=2p len0 -> c=2                             ok
+off=EOF -> c=0                                 ok
+off=64p -> c=0                                 ok
+len=(1G+1)p clamp -> c=4                       ok
+off=4096 len=~0 wrap -> c=0                    ok
+pread -> c=4                                   ok
+fadvise DONTNEED rc=0 tmpfs                    ok
+tmpfs DONTNEED keeps c=4                       ok
+mmap read-fault holes -> c=3                   ok
+mmap write-fault c=4                           ok
+memfd c=2                                      ok
+memfd_secret rc=5
+secretmem fd rc=0 zeros                        ok
+pipe rd rc=0 zeros                             ok
+dir fd rc=0 zeros                              ok
+/dev/null fd rc=0 zeros                        ok
+AF_UNIX fd rc=0 zeros                          ok
+procfs fd rc=0 zeros                           FAIL
+fd=-1 -EBADF                                   ok
+O_PATH -EBADF                                  ok
+O_WRONLY rc=0 c=4                              ok
+close+reopen c=4                               ok
+ftruncate 2p -> c=2                            ok
+ftruncate 0 -> c=0                             ok
+clone child same cache c=3                     ok
+ext4 write4: rc=0 c=4 d=4 w=0 e=0 f=0
+ext4 c=4 d=4 (dirty leg)                       ok
+ext4 post-fsync: c=4 d=0 w=0 e=0 f=0
+ext4 fsync d->0                                ok
+ext4 DONTNEED: c=0 e=0 f=0
+ext4 DONTNEED evicts c=0                       ok
+ext4 refault: c=4 e=0 f=0
+ext4 refault c=4                               ok
+FAILS=1

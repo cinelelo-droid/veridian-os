@@ -1,0 +1,92 @@
+TIMESTAMP: 2026-10-08T08:30Z
+RUNNER: rev-w25-cachestat lane (Devin, hostile independent review)
+BASE: 460aa7232 (merge 2bec7de0e first parent / pre-merge
+  integration tip)
+BRANCH: rev/w25-cachestat (off wave1/integration tip b88e66b1c,
+  the merge tip plus corr-w25-restart-syscall's integrator heal)
+PR: base wave1/integration
+VERDICT: REVISE -- 0C/0M/3m/1nn
+  F-W25CS-REV-1 (m) memfd_secret recorded -1/ENOSYS "on this
+    host" (host-probe.log:89-91 + sidecar DISCLOSURE 5) --
+    falsified: returns a valid fd on this box (6.8.0-1061-aws),
+    bare AND under the lane's own unshare envelope; cachestat
+    on it rc=0 zeros. Guest wire `sec rc=0 c=0` unaffected.
+  F-W25CS-REV-2 (m) "frk d=3" fabricated on two surfaces
+    (sidecar :84, host-probe.log:241) -- the wire's frk mark
+    carries `c=3 wst=0` and NO `d=` field at all (:68748).
+    Genuine dirty legs: wr4/rd4/dn4/mmw d=4.
+  F-W25CS-REV-3 (m) sidecar CARRIER PROOF "guest iterates
+    twice -> each appears 2x" falsified -- singleton marks,
+    cmd.txt `iteration=1 of 1`, census all =1s.
+  F-W25CS-REV-4 (nn) denial-record filename mislabel on two
+    surfaces (sidecar GOAL EVIDENCE + host-probe.log:204 cite
+    carrier-release.host-smp1-m768.log; the verbatim loader
+    denial lives in carrier-denied-at-tip.log :217).
+
+HOSTILE METHOD: every re-derivation independent -- merge
+identity/parents/merge-base by git; impl pin file 8/8 GREEN
+at the merged tip; committed carrier 120,450-line verbatim
+recount (37 singleton ok=1 marks, cnt ledger cs=37 wr=10
+rd=4 mm=3 ch=1, `w25cs done:` :120441 strictly after `w25rs
+done:` :120440, FEATURED w22 gate, terminal marker, zero
+`w25cs fail`); FEATURED ELF rebuilt BOTH ways in isolated
+target dirs (BASELINE merge^1 sha256 9391fc60.. == recorded
+byte-exact; GRAFTED merged tree sha256 1ed43aca.. ==
+recorded byte-exact; 191 pages = 162+18+11 each; LOAD2
++160B / LOAD3 +48B inside-page verbatim; demand 210 <= 256
+slots armed 3840..4096 live-parsed); own host re-probe
+(rev-cs-probe.c raw syscall 451, NOT the lane's program) on
+6.8.0-1061-aws reproduces every required verdict -- incl.
+the falsifying memfd_secret leg; dry-run.out 38/38 marks
+ok=1 + strace ledger re-tallied; census graft byte-recounted
+([AtomicU8;42], 147B blob, x2 arm sites, w25qc_dec_field
+reuse, all+ dodge, done-order, no let-mut); bzImage kallsyms
+exact-symbol recount (vmlinux 33,856,000B); firstness
+git-grep at merge-base; scope diff vs merge^1; pre-heal
+E0062 dup-limit counted at 6479fc38a and all healed commits.
+
+REVIEW INVOCATION: cd /tmp && RUST_MIN_STACK=16777216 \
+  R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-rev-w25-cachestat \
+  CARGO_TARGET_DIR=/tmp/w25cs-rev-target \
+  cargo test --manifest-path \
+  /home/ubuntu/repos/veridian-os-rev-w25-cachestat/kernel/tests/r01a-host/Cargo.toml \
+  --lib r_rev_w25_cachestat
+
+EVIDENCE: kernel/logs/rev-w25-cachestat/ -- merge-id.txt
+  carrier-recount.txt elf-remeasure.txt host-reprobe.c
+  host-reprobe.out host-reprobe-envelope.txt
+  host-reprobe-envelope.out kallsyms.txt census-recount.txt
+  dry-run-recount.txt scope.txt bookkeeping.txt impl-pins.txt
+  findings.txt
+
+GATES:
+- own module r_rev_w25_cachestat: 9 green re-derivation pins
+  + 4 EXPECTED-RED defect pins asserting FIXED states;
+  rev_bookkeeping green on second pass (sidecar landed)
+- paired suite: BASE 460aa7232 vs HEAD comm diff = own
+  defect reds + ambient scope-guard flips (foreign
+  zero_production/corr_scope/bookkeeping guards observing
+  the new rev files inside recorded delta windows -- the
+  rev-lane class every prior leg records)
+- bash tools/check-abi-freeze.sh: PASS
+- rustfmt --edition 2021 r_rev_w25_cachestat.rs: clean
+- US-ASCII: all authored files pure ASCII
+
+PAIRED ATTRIBUTION: the HEAD delta decomposes into this
+lane's 4 expected-red defect pins (asserting FIXED states a
+corr leg owns) plus ambient bookkeeping/scope-guard tests
+flipped by the new rev files' presence inside recorded
+delta windows -- none caused by the findings themselves.
+
+RESIDUALS: (a) F-1/F-2/F-3/F-4 are record-surface heals
+only (impl sidecar + host-probe.log addendum text); the
+persona, wire, census graft, pins and loader clause are all
+verified sound. (b) the evicted/fouled memory.high battery
+was attempted twice under the lane's envelope shape on this
+no-swap box: paced-anon pressure hits reclaim livelock /
+cgroup OOM rather than converging -- inconclusive here; the
+lane's committed numbers match documented kernel semantics
+and are NOT contradicted. (c) ambient /proc/version answers
+-EPERM on this box's inherited proc mount (the lane's
+/proc/self/stat is rc=0 bare+envelope) -- host quirk,
+recorded for completeness, not a finding.

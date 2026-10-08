@@ -2249,3 +2249,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # per the lane brief's "+2 negations ... + your
 # solo-integration sidecar".
 !kernel/logs/solo-integration/corr-w25-restart-syscall.cmd.txt
+
+# rev-w25-cachestat lane evidence dir (host re-probe + census
+# recount + elf-remeasure + findings): .log/.txt files kept
+# under kernel/logs/rev-w25-cachestat/.
+!kernel/logs/rev-w25-cachestat/**/*.log
+!kernel/logs/rev-w25-cachestat/**/*.txt

@@ -1,0 +1,22 @@
+rev-w25-cachestat -- envelope note on the independent re-probe
+================================================================
+host-reprobe.out          = bare host (uid 1000, ambient /proc)
+host-reprobe-envelope.out = the divergent legs re-run under the
+  lane's documented envelope
+  `sudo -n unshare -Urn --fork --pid --mount-proc`
+
+ONE divergent leg observed (host-quirk, not a lane defect):
+  /proc/version    bare: rc=-1 EPERM | envelope: rc=0 zeros
+  /proc/self/stat  bare: rc=0 c=0    | envelope: rc=0 zeros
+The lane's committed procfs verdict names /proc/self/stat --
+reproduces rc=0 zero counts on this box in BOTH contexts. The
+ambient-mount /proc/version EPERM is an environment quirk of
+this AWS box (its inode on the inherited proc mount), not a
+falsified claim; a fresh --mount-proc procfs answers rc=0.
+Noted for record completeness; no finding.
+
+memfd_secret on THIS host (bare AND envelope): returns a valid
+fd (5); cachestat on it answers rc=0 zeros. /proc/cmdline
+carries no secretmem_enable= knob (default = enabled on
+6.8.0-1061-aws). -> host-probe.log:89-91's "-1/ENOSYS on this
+host" record is falsified (F-1).

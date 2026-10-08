@@ -1,0 +1,56 @@
+rev-w25-cachestat -- committed carrier wire re-counted verbatim
+================================================================
+file: kernel/logs/w25-cachestat/carrier-release.host-smp1-m768.log
+lines: 120450
+w22 gate: 1 (FEATURED)
+w25cs fail lines: 0
+ok=0 lines: 16
+per-stage mark counts (needle `w25cs <s> `):
+  ini: marks=1 ok1=1
+  mnt: marks=1 ok1=1
+  opn: marks=1 ok1=1
+  dck: marks=1 ok1=1
+  flg: marks=1 ok1=1
+  nll: marks=1 ok1=1
+  nls: marks=1 ok1=1
+  bmp: marks=1 ok1=1
+  pmx: marks=1 ok1=1
+  pmr: marks=1 ok1=1
+  wr4: marks=1 ok1=1
+  ln1: marks=1 ok1=1
+  ln2: marks=1 ok1=1
+  of1: marks=1 ok1=1
+  of2: marks=1 ok1=1
+  oe1: marks=1 ok1=1
+  lw1: marks=1 ok1=1
+  lwr: marks=1 ok1=1
+  rd4: marks=1 ok1=1
+  dn4: marks=1 ok1=1
+  mmf: marks=1 ok1=1
+  mmw: marks=1 ok1=1
+  mfd: marks=1 ok1=1
+  sec: marks=1 ok1=1
+  pip: marks=1 ok1=1
+  dir: marks=1 ok1=1
+  nul: marks=1 ok1=1
+  skt: marks=1 ok1=1
+  prf: marks=1 ok1=1
+  bad: marks=1 ok1=1
+  opt: marks=1 ok1=1
+  own: marks=1 ok1=1
+  cln: marks=1 ok1=1
+  trn: marks=1 ok1=1
+  frk: marks=1 ok1=1
+  cnt: marks=1 ok1=1
+  all: marks=1 ok1=1
+singleton+ok=1 violations: NONE
+cnt lines: 1
+  [guest] veridian-ldd guest: w25cs cnt cs=37 wr=10 rd=4 mm=3 ch=1 ok=1
+w25cs all at line 72735
+w25cs all at line 74937
+w25cs all+ at line 74937
+w25rs done: at line 120440
+w25cs done: at line 120441
+last line: [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+census done ledger: cs=37 wr=1 rd=4 mm=3 ch=1
+done-line per-stage =1 tokens: 39

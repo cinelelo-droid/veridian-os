@@ -1,0 +1,76 @@
+rev-w25-cachestat -- falsifications found by independent
+re-derivation (each: committed claim vs measured counter-
+evidence)
+================================================================
+
+F-1 (m) host-probe.log:89-92 + sidecar DISCLOSURE 5 claim:
+  "memfd_secret on this host returned -1/ENOSYS: the syscall
+   is disabled (secretmem_enable=0) ... carries rc=-38 when
+   unavailable" / "memfd_secret returns -ENOSYS on this box
+   (secretmem disabled at boot)".
+  RE-PROBE (this host, 6.8.0-1061-aws, SAME kernel the lane
+  records): syscall(447,0) returns a VALID fd (5) -- bare
+  host AND under the lane's own `sudo -n unshare -Urn --fork
+  --pid --mount-proc` envelope; cachestat on that fd answers
+  rc=0 all-zero counts. /proc/cmdline carries no secretmem
+  knob (default = enabled on this kernel).
+  => the recorded host measurement is false on this box; the
+     secretmem leg belongs to the PRESENT door family here.
+     (The guest wire `sec rc=0 c=0` is unaffected -- the
+     guest door exists; only the host-side record is wrong.)
+
+F-2 (m) fabricated wire value on two surfaces:
+  sidecar CARRIER PROOF :84-85 and host-probe.log:241 claim
+  "(wr4 d=4, frk d=3)". The committed wire's frk mark is
+  `w25cs frk cp=374 rc=0 c=3 wst=0 ok=1` (:68748) -- it
+  carries c=3 and NO `d=` field at all (the persona's frk
+  stage does not print a dirty field). d=3 is invented
+  (projected from wr4's d=4 shape onto frk's c=3).
+  Genuine dirty legs on the wire: wr4 d=4 (:43425), rd4 d=4,
+  dn4 d=4 (:52989), mmw d=4.
+
+F-3 (m) sidecar CARRIER PROOF :78-80: "all 37 counted marks
+  ini..all present (guest iterates twice -> each appears 2x;
+  per-boot census =1s)". Re-counted: every mark appears
+  EXACTLY ONCE -- single boot, cmd.txt records
+  `iteration=1 of 1`, `iter1_terminal_marker=observed`, and
+  the census done line carries =1s. The "2x" multiplicity
+  claim is false; the "=1s" half is true.
+
+F-4 (nn) denial-record filename mislabel on two surfaces:
+  sidecar GOAL EVIDENCE :66-67 names
+  `carrier-release.host-smp1-m768.log` "the denial record
+  (evidence of the tip breach)"; host-probe.log:204 cites
+  the same filename for the loader's denial text. The
+  release log is the 120,450-line LANDED wire (37/37 ok=1,
+  zero `denied` hits); the verbatim loader denial
+  `[loader] staging demand 210 exceeds declared span
+  3888..4096; denied` lives in carrier-denied-at-tip.log
+  (:217), committed but omitted from GOAL EVIDENCE.
+
+VERIFIED-AND-HELD (re-derived, no defect):
+  merge identity 2bec7de0e = 460aa7232 + b03a45dc3, base
+  6d879ecec; impl pins 8/8 green at merged tip; carrier
+  120,450 lines, 37 singleton marks ok=1, cnt ledger
+  cs=37 wr=10 rd=4 mm=3 ch=1, w25cs done: :120441 strictly
+  after w25rs done: :120440; ELF BASELINE 9391fc60.. /
+  GRAFTED 1ed43aca.. both byte-exact, 191 pages
+  (162+18+11) both, LOAD2 +160B / LOAD3 +48B inside-page;
+  census [AtomicU8;42] + 147B blob + 2 bare arm sites +
+  w25qc_dec_field reuse + all+ dodge; host probe reproduces
+  every required verdict (flags/-EINVAL, EBADF set, fd
+  taxonomy, off/len grammar, DONTNEED tmpfs no-op vs ext4
+  eviction, tmpfs host d=0 vs guest d=4 -- the
+  all-or-nothing binding d==0||d==c is honest); kallsyms
+  exact-count match; zero kernel/src/shared/libveridian/pm
+  bytes in the merge; bookkeeping complete.
+
+GATE RESULTS (2026-10-08):
+- r_rev_w25_cachestat: 8 re-derivation pins GREEN; 4 defect_* pins
+  RED-BY-DESIGN (assert FIXED states; corr lane owns the heals)
+- rev_bookkeeping: GREEN (post-sidecar)
+- bash tools/check-abi-freeze.sh: PASS (74 amendment-covered; frozen
+  surface identical to committed manifest)
+- rustfmt --edition 2021 r_rev_w25_cachestat.rs: clean
+- authored bytes US-ASCII (28 added lib.rs lines, pin file, review
+  doc, TRACK-U row, .gitignore tail, sidecar all 0 non-ASCII bytes)
