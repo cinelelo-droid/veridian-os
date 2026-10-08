@@ -12582,6 +12582,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_dns_resolve", /* Re-aim (w25-dns-resolve): this lane's pin mod admitted sorted */
         "r_w25_enum6_fixes", /* Re-aim (w25-enum6-fixes): this lane's pin mod admitted sorted */
         "r_w25_epoll", /* Re-aim (w25-epoll): this lane's pin mod admitted sorted */
+        "r_w25_epoll_pwait2", /* Re-aim (w25-epoll-pwait2): this lane's pin mod admitted sorted */
         "r_w25_ept_fixes", /* Re-aim (w25-ept-fixes): this lane's pin mod admitted sorted */
         "r_w25_eventfd", /* Re-aim (w25-eventfd): this lane's pin mod admitted sorted */
         "r_w25_exit4713_wedge", /* Re-aim (w25-exit4713-wedge): this lane's pin mod admitted sorted */
@@ -13671,6 +13672,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-enum6-fixes |", /* Re-aim (w25-enum6-fixes): this lane's ledger row admitted sorted */
         "| w25-epoll |", /* Re-aim (w25-epoll): this lane's ledger row admitted sorted */
         "| w25-epoll-rev |", /* Re-aim (rev-w25-epoll): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-epoll-pwait2 |", /* Re-aim (w25-epoll-pwait2): this lane's ledger row admitted sorted */
         "| w25-ept-fixes |", /* Re-aim (w25-ept-fixes): this lane's ledger row admitted sorted */
         "| w25-ept-fixes-rev |", /* Re-aim (rev-w25-ept-fixes): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-ept-fixes |", /* Re-aim (corr-w25-ept-fixes): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -28685,3 +28687,6 @@ pub mod r_corr_w25_faccessat2;
 // reader carries the successor_admits hatch.
 /* Re-aim (w25-boot-deposit): this lane's END decl */
 pub mod r_fix_boot_deposit;
+
+/* Re-aim (w25-epoll-pwait2): this lane's END decl */
+pub mod r_w25_epoll_pwait2;

@@ -1,0 +1,113 @@
+w25-epoll-pwait2 host probe -- 6.8.0-1061-aws (this box)
+============================================================
+
+SURFACE: epoll_pwait2(epfd, struct epoll_event *events,
+maxevents, const struct timespec *tmo,
+const sigset_t *sigmask, size_t sigsetsize) -- x86_64
+nr 441, live since linux 5.11 (the 64-bit-timespec sibling
+of epoll_pwait: int timeout_ms -> const struct timespec *,
+plus an in-call sigmask install+restore). First dedicated
+measurement in the corpus -- zero `epoll_pwait2`/nr-441
+hits in tools/linux-guest/src, vmm_smoke/src,
+kernel/tests/r01a-host/src (integrator + lane greps).
+
+PROBE SHAPE (the box-killer fence): every leg ran inside
+`sudo -n unshare -Ur --fork --pid --mount-proc`
+(CLONE_NEWUSER + map-root + CLONE_NEWPID + CLONE_NEWNS +
+private /proc) -- the persona runs as pid 1 with mount
+privileges inside the envelope and every namespace state
+dies with it; the persona's own mount/printk hush legs are
+tolerant (mounts= records which landed). No host fs or
+process state touched.
+
+VERBATIM TRUTH TABLE (6.8.0-1061-aws, persona dry-run +
+three scratch probes):
+
+  interest set: epoll_create1(CLOEXEC) -> fd; pipe() +
+    eventfd2(0,NONBLOCK|CLOEXEC) + timerfd_create(
+    CLOCK_MONOTONIC,NONBLOCK|CLOEXEC); epoll_ctl ADD x3
+    with EPOLLIN and the fd as the u64 data cookie -> 0.
+
+  PARITY leg: pipe byte + eventfd u64 written; epoll_wait(
+    epfd,,4,1500) -> n=2 {EPOLLIN,pf0} {EPOLLIN,efd};
+    epoll_pwait2(epfd,,4,{1,0},NULL,8) on the SAME still-
+    ready set -> n=2, identical (events,data) pairs.
+    Level-trigger holds across both doors verbatim.
+
+  NULL timespec = infinite wait: on the still-ready set the
+    NULL-ts call returns IMMEDIATELY rc=2 -- the kernel
+    never consults a timeout that is not there.
+
+  timerfd ride: arm 80ms one-shot -> epoll_pwait2 -> rc=1
+    EPOLLIN on the tfd cookie; read() answers the 8-byte
+    expiration count exp=1; elapsed ~= the 80ms ask.
+
+  TIMESPEC grammar (the door's whole reason to exist):
+    {tv_sec=0, tv_nsec=1} minimum-sleep -> rc=0; the real
+      elapsed is recorded verbatim (host reads ~61us --
+      the kernel rounds the ask up to its own timer
+      cadence; no upper bound is ever asserted, only
+      el >= ask -- the w24-guest-tick lesson)
+    {tv_sec=0, tv_nsec=1000000000} -> -EINVAL
+    {tv_sec=0, tv_nsec=-1}        -> -EINVAL
+    {tv_sec=-1, tv_nsec=0}        -> -EINVAL
+
+  SIGSETSIZE grammar: the kernel requires sigsetsize ==
+    sizeof(sigset_t) == 8 on this ABI -- WITH a non-NULL
+    mask, sizes 0/4/7/9/16/128 all answer -EINVAL; size 8
+    proceeds to the real wait (rc=0 after the 1ms ask).
+    (Probed exhaustively 0..17: only 8 passes. With
+    sigmask == NULL the size check is skipped entirely --
+    NULL/8 and NULL/0 both run the wait.)
+
+  MAXEVENTS grammar: maxevents=0 -> -EINVAL;
+    maxevents=-1 -> -EINVAL.
+
+  EFAULT grammar: events pointer unmapped -> -EFAULT ONLY
+    when an event is ready to copy out (an empty-interest
+    timeout never touches the buffer -- measured rc=0 on a
+    dead wait with a bad events pointer); timespec pointer
+    unmapped -> -EFAULT; sigset pointer unmapped with
+    sigsetsize=8 -> -EFAULT.
+
+  SIGMASK SWAP leg: mask {SIGUSR1|SIGCHLD} installs for the
+    300ms window; a forked child nanosleeps 60ms then
+    kill(getppid(),SIGUSR1) and exits. The pending SIGUSR1
+    does NOT interrupt the wait (rc=0 at the full 301ms);
+    on the mask-restore return path the delivery runs the
+    SA_SIGINFO handler BEFORE userspace resumes (hit=1
+    observed immediately, latched si_signo=10 si_code=0 =
+    SI_USER si_pid=child). SIGCHLD rides in the mask: the
+    quiet child's exit edge must not wake the window --
+    under ptrace an IGNORED SIGCHLD is still a traced
+    signal stop and without the mask bit it cuts the
+    masked wait to -EINTR at ~61ms (strace-run artifact,
+    measured and fixed by the mask); untraced the signal
+    is discarded at generation.
+
+  EINTR leg: a second quiet child nanosleeps 50ms then
+    kill(getppid(),SIGUSR1); the UNMASKED 400ms wait is
+    cut short -> rc=-4, handler has run (hit=2).
+
+PERSONA DRY-RUN (dry-run.out): the real /init binary under
+the same envelope, marks re-emitted to fd 1 -- all 21
+counted marks ini..all ok=1, `w25pw cnt pw=22 ew=1 ct=3
+tm=1 fr=2 kl=2 dl=2`. dry-run.strace is the same run under
+`strace -f` (strace OUTSIDE wrapping unshare -- the
+rev-w25-memfd-secret lesson): 22 epoll_pwait2 doors +
+1 epoll_wait + 3 epoll_ctl + 1 timerfd_settime + 2 fork +
+2 kill, door-for-door with the ledger, and the same
+verdicts (the SIGCHLD mask bit keeps msk tracer-
+identical).
+
+HOST <-> GUEST KERNEL PARITY: the guest rides the committed
+Alpine bzImage 6.6.14-0-virt (nr 441 landed in 5.11, so the
+door exists in both kernels). Extracted vmlinux kallsyms
+from kernel/payloads/linux/bzImage shows
+__x64_sys_epoll_pwait2 present (plus the ia32-compat and
+syscall-tracepoint metadata). The grammar legs above are
+the same static checks in both trees (timespec_valid,
+maxevents>0, sigsetsize==8-when-masked, EFAULT on
+copyin/copyout) -- host answers transfer verbatim to the
+6.6.14 guest; any divergence would surface as a leg's
+rc differing and is disclosed, never assumed.

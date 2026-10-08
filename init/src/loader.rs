@@ -2908,6 +2908,13 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
                 boundary); LOAD2 +24B and LOAD3 +272B (171B .data blob + 94B u16
                 counters) stay in-page; band 3840..4096 covering with +44 headroom;
                 armed limit untouched (kernel/logs/w25-faccessat2/elf-measure.txt) */
+             /* Re-aim (w25-epoll-pwait2, FEATURED re-measure): the w25pw
+                compact census graft (83B .data packed stage blob +
+                [AtomicU16;28] ctrs + one w25pw_arm prefix-scan x2 sites +
+                generic w25qc_dec_field ledger decode + loop-driven done
+                print after w25sb's) -- FEATURED union ELF re-measured on
+                this healed tree (agent.ld-linked, verbatim RUSTFLAGS
+                recipe, readelf per-segment ceil page-span): MEASURE_TBD */
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,

@@ -1,0 +1,24 @@
+veridian-ldd guest: w25xz printk-mute rc=1
+veridian-ldd guest: w25xz echo-off rc=0
+veridian-ldd guest: w25xz mounts=5
+veridian-ldd guest: w25pw ini pid=1 ppid=0 ok=1
+veridian-ldd guest: w25pw ins rc=0 ok=1
+veridian-ldd guest: w25pw epc rc=3 ok=1
+veridian-ldd guest: w25pw pip rc=0 r=4 w=5 ok=1
+veridian-ldd guest: w25pw efd rc=6 ok=1
+veridian-ldd guest: w25pw tfd rc=7 ok=1
+veridian-ldd guest: w25pw add rc=0 rc2=0 rc3=0 ok=1
+veridian-ldd guest: w25pw par n1=2 n2=2 pr=1 ef=1 ok=1
+veridian-ldd guest: w25pw nil rc=2 ok=1
+veridian-ldd guest: w25pw twf rc=1 ev=00000001 el=80 exp=1 ok=1
+veridian-ldd guest: w25pw ns1 rc=0 el_ns=108956 ok=1
+veridian-ldd guest: w25pw tmo rc=0 el=45 ok=1
+veridian-ldd guest: w25pw eiv n1=-22 n2=-22 s1=-22 ok=1
+veridian-ldd guest: w25pw ssz s0=-22 s4=-22 s7=-22 s9=-22 s16=-22 s128=-22 ok=1
+veridian-ldd guest: w25pw mxz m0=-22 mn=-22 ok=1
+veridian-ldd guest: w25pw efa ev=-14 ts=-14 ms=-14 ok=1
+veridian-ldd guest: w25pw msk rc=0 el=301 hit=1 sig=10 sno=10 code=0 ok=1
+veridian-ldd guest: w25pw ein rc=-4 hit=2 ok=1
+veridian-ldd guest: w25pw cls u=5 ok=1
+veridian-ldd guest: w25pw cnt pw=22 ew=1 ct=3 tm=1 fr=2 kl=2 dl=2
+veridian-ldd guest: w25pw all ini=1 ins=1 epc=1 pip=1 efd=1 tfd=1 add=1 par=1 nil=1 twf=1 ns1=1 tmo=1 eiv=1 ssz=1 mxz=1 efa=1 msk=1 ein=1 cls=1 ok=1
