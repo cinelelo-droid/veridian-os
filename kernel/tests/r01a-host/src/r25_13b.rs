@@ -113,19 +113,27 @@ mod tests {
             &src,
             "#[cfg(feature = \"iommu-program\")]\n    pub fn map_iova(",
         );
-        // If the push still fails, the hardware leg unwinds: leaf unmap
-        // → fence → domain-scoped invalidate → error. Never programmed
-        // without a record.
+        // If the push still fails, the hardware leg unwinds -- Re-aim
+        // (w25-dma-atomicity, F-DMA-1): leaf unmap -> fence -> invalidate
+        // moved into the shared `unwind_installed_range` teardown; the
+        // `!recorded` arm delegates and maps the clean/dirty verdict
+        // onto the typed error. Never programmed without a record.
         let unwind = pos(body, "if !recorded");
         let tail = &body[unwind..];
-        let unmap = pos(tail, "unmap_domain_range");
-        let fence = pos(tail, "fence(core::sync::atomic::Ordering::SeqCst)");
-        let flush = pos(tail, "flush_domain");
-        let err = pos(tail, "return Err(IommuError::CapacityFull)");
+        let delegate = pos(tail, "unwind_installed_range");
+        let err = pos(tail, "IommuError::CapacityFull");
         assert!(
-            unmap < flush && flush < err,
-            "failed-push unwind must unmap + invalidate before the error"
+            delegate < err,
+            "failed-push unwind must teardown before the error"
         );
+        assert!(
+            tail.contains("IommuError::TranslationResidue"),
+            "a dirty unwind must surface the quarantine error"
+        );
+        let belt = member_body(&src, "fn unwind_installed_range(");
+        let unmap = pos(belt, "unmap_domain_range");
+        let fence = pos(belt, "fence(core::sync::atomic::Ordering::SeqCst)");
+        let flush = pos(belt, "flush_domain");
         assert!(
             unmap < fence && fence < flush,
             "the unwind path fences between the leaf clear and the invalidate"

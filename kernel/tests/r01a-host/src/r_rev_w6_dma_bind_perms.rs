@@ -448,7 +448,10 @@ mod tests {
             "row removal is exact-tuple"
         );
         assert!(
-            drop.contains("if removed"),
+            drop.contains("mappings.remove(idx)"),
+            // Re-aim (w25-dma-atomicity, F-DMA-4): removal is
+            // `mappings.remove(idx)` after the hardware drains — the
+            // decrement still fires only on a real retire.
             "the refcount decrement is gated on a real removal"
         );
         let unmap = flat(fn_body(&cap, "fn dma_domain_unmap("));

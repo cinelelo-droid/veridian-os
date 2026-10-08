@@ -69,6 +69,12 @@ pub enum IommuError {
     /// The IOVA range overlaps a mapping the domain already recorded —
     /// a re-map is refused; unmap first (F-IOMMU-1-4, audit-iommu-1).
     AlreadyMapped,
+    /// A map leg unwound but residue may still translate — the
+    /// in-memory record was retained when a slot existed so the ledger
+    /// still names the range and the drain path can retire it.
+    /// Callers MUST NOT release frame retention on this error
+    /// (F-DMA-1, audit-dma-1).
+    TranslationResidue,
 }
 
 impl From<BoundsError> for IommuError {
@@ -478,19 +484,63 @@ impl IommuManager {
         // and a domain whose devices straddle vendors fails closed.
         let backend = self.domain_table_backend(self.domain(domain)?)?;
         let root = self.ensure_domain_root(domain, backend)?;
-        match backend {
+        // F-DMA-1 (audit-dma-1): the install leg is transactional —
+        // table programming and the publish invalidate commit or unwind
+        // together. A flush failure after the leaf installed used to
+        // propagate with the leaf live and no record written, leaving a
+        // translation no unmap/revoke/verify path could see while the
+        // caller freed the frame retention (SYS_VIRTIO_DMA_MAP). The
+        // unwind below tears the whole install down instead; only a
+        // residue the teardown itself cannot clear quarantines (the
+        // record is retained so the ledger still names the range).
+        let programmed = match backend {
             IommuBackendKind::IntelVtd => {
                 let aw = self.domain_intel_aw(self.domain(domain)?)?;
-                intel_vtd::map_domain_range(self, root, iova, hpa, len, perms, aw)?;
-                core::sync::atomic::fence(core::sync::atomic::Ordering::SeqCst);
-                // P25-R4 (25.5): the invalidate names the domain and,
-                // where CAP.PSI covers it, the mapped IOVA range itself.
-                intel_vtd::flush_domain(self, domain, Some((iova, len)))?;
+                intel_vtd::map_domain_range(self, root, iova, hpa, len, perms, aw).and_then(
+                    |()| {
+                        core::sync::atomic::fence(core::sync::atomic::Ordering::SeqCst);
+                        // P25-R4 (25.5): the invalidate names the domain
+                        // and, where CAP.PSI covers it, the mapped IOVA
+                        // range itself.
+                        intel_vtd::flush_domain(self, domain, Some((iova, len)))
+                    },
+                )
             }
-            IommuBackendKind::AmdVi => {
-                amd_vi::map_domain_range(self, root, iova, hpa, len, perms)?;
-                amd_vi::flush_domain(self, Some(domain))?;
+            IommuBackendKind::AmdVi => amd_vi::map_domain_range(
+                self, root, iova, hpa, len, perms,
+            )
+            .and_then(|()| amd_vi::flush_domain(self, Some(domain))),
+        };
+        if let Err(err) = programmed {
+            // Total unwind, identical to the record-push failure arm
+            // below: leaf clear + invalidate on the same backend. A
+            // clean teardown means the failure left nothing live —
+            // propagate it verbatim. Any residue keeps the ledger
+            // honest instead: the record is retained (the slot was
+            // reserved above) so the range stays drain-able, and the
+            // typed error forbids the caller's retention release.
+            if self.unwind_installed_range(backend, root, domain, iova, len) {
+                return Err(err);
             }
+            let quarantined = {
+                let domain = self.domain_mut(domain)?;
+                domain
+                    .mappings
+                    .push(DmaMapping {
+                        iova,
+                        hpa,
+                        len,
+                        perms,
+                    })
+                    .is_ok()
+            };
+            crate::serial_println!(
+                "[IOMMU] map_iova quarantine: unwind residue at iova={:#x} len={:#x} recorded={}",
+                iova.0,
+                len,
+                quarantined
+            );
+            return Err(IommuError::TranslationResidue);
         }
 
         // Record the mapping in-memory (bounded). The pre-check above
@@ -514,60 +564,97 @@ impl IommuManager {
             // practice; if it ever fires, the teardown is total and
             // every residue is serial-logged — never a discarded result —
             // while the primary refusal still propagates verbatim.
-            match backend {
-                IommuBackendKind::IntelVtd => {
-                    // iommu-r1-corr (F-IOMMU-REV-1-3): the aw resolve is
-                    // handled — a refusal skips the prefix clear and is
-                    // serial-logged like every other residue arm.
-                    match self.domain_intel_aw(self.domain(domain)?) {
-                        Ok(aw) => {
-                            if let Err(err) =
-                                intel_vtd::unmap_domain_range(root, iova, len, aw)
-                            {
-                                crate::serial_println!(
-                                    "[IOMMU] map_iova unwind residue: prefix clear {:?} at iova={:#x}",
-                                    err,
-                                    iova.0
-                                );
-                            }
-                        }
-                        Err(err) => {
+            // F-DMA-1: a residue here lands the same quarantine class as
+            // the flush-failure arm — a possibly-live leaf with no
+            // record slot to name it still forbids the retention
+            // release.
+            return Err(
+                if self.unwind_installed_range(backend, root, domain, iova, len) {
+                    IommuError::CapacityFull
+                } else {
+                    IommuError::TranslationResidue
+                },
+            );
+        }
+        Ok(())
+    }
+
+    /// F-DMA-1 (audit-dma-1): total teardown of an installed SLPT range
+    /// — the shared unwind leg for the transactional `map_iova` arm and
+    /// the defensive record-push failure arm. Every residue is
+    /// serial-logged, never a discarded result; `false` marks any
+    /// remnant that could still translate (the caller then chooses the
+    /// quarantine path — the ledger must keep naming the range).
+    #[cfg(feature = "iommu-program")]
+    fn unwind_installed_range(
+        &mut self,
+        backend: IommuBackendKind,
+        root: PhysAddr,
+        domain: DmaDomainId,
+        iova: Iova,
+        len: u64,
+    ) -> bool {
+        let mut clean = true;
+        match backend {
+            IommuBackendKind::IntelVtd => {
+                // iommu-r1-corr (F-IOMMU-REV-1-3): the aw resolve is
+                // handled — a refusal skips the prefix clear and is
+                // serial-logged like every other residue arm.
+                let aw = match self.domain(domain) {
+                    Ok(domain_ref) => self.domain_intel_aw(domain_ref),
+                    Err(err) => Err(err),
+                };
+                match aw {
+                    Ok(aw) => {
+                        if let Err(err) = intel_vtd::unmap_domain_range(root, iova, len, aw)
+                        {
+                            clean = false;
                             crate::serial_println!(
-                                "[IOMMU] map_iova unwind residue: aw resolve {:?} at iova={:#x}",
+                                "[IOMMU] map_iova unwind residue: prefix clear {:?} at iova={:#x}",
                                 err,
                                 iova.0
                             );
                         }
                     }
-                    core::sync::atomic::fence(core::sync::atomic::Ordering::SeqCst);
-                    if let Err(err) = intel_vtd::flush_domain(self, domain, Some((iova, len))) {
+                    Err(err) => {
+                        clean = false;
                         crate::serial_println!(
-                            "[IOMMU] map_iova unwind residue: invalidate {:?} at iova={:#x}",
+                            "[IOMMU] map_iova unwind residue: aw resolve {:?} at iova={:#x}",
                             err,
                             iova.0
                         );
                     }
                 }
-                IommuBackendKind::AmdVi => {
-                    if let Err(err) = amd_vi::unmap_domain_range(root, iova, len) {
-                        crate::serial_println!(
-                            "[IOMMU] map_iova unwind residue: prefix clear {:?} at iova={:#x}",
-                            err,
-                            iova.0
-                        );
-                    }
-                    if let Err(err) = amd_vi::flush_domain(self, Some(domain)) {
-                        crate::serial_println!(
-                            "[IOMMU] map_iova unwind residue: invalidate {:?} at iova={:#x}",
-                            err,
-                            iova.0
-                        );
-                    }
+                core::sync::atomic::fence(core::sync::atomic::Ordering::SeqCst);
+                if let Err(err) = intel_vtd::flush_domain(self, domain, Some((iova, len))) {
+                    clean = false;
+                    crate::serial_println!(
+                        "[IOMMU] map_iova unwind residue: invalidate {:?} at iova={:#x}",
+                        err,
+                        iova.0
+                    );
                 }
             }
-            return Err(IommuError::CapacityFull);
+            IommuBackendKind::AmdVi => {
+                if let Err(err) = amd_vi::unmap_domain_range(root, iova, len) {
+                    clean = false;
+                    crate::serial_println!(
+                        "[IOMMU] map_iova unwind residue: prefix clear {:?} at iova={:#x}",
+                        err,
+                        iova.0
+                    );
+                }
+                if let Err(err) = amd_vi::flush_domain(self, Some(domain)) {
+                    clean = false;
+                    crate::serial_println!(
+                        "[IOMMU] map_iova unwind residue: invalidate {:?} at iova={:#x}",
+                        err,
+                        iova.0
+                    );
+                }
+            }
         }
-        Ok(())
+        clean
     }
 
     /// Authority-enforced `unmap_iova` (Objective 5).

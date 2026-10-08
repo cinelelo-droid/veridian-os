@@ -1,0 +1,125 @@
+W25-DMA-ATOMICITY sidecar -- the audit-dma-1 atomicity class implemented in kernel/src
+Lane:      fix/w25-dma-atomicity (worktree /home/ubuntu/repos/veridian-os)
+Base:      origin/wave1/integration @639cc995c (paired worktree /tmp/w25-dmaatomicity-base, detached)
+Toolchain: nightly-2026-09-02
+Grant:     kernel/src scope authorized for exactly the audit-dma-1
+           confirmed defect sites (the shared failure-mode atomicity
+           class between hardware IOMMU translation and bookkeeping).
+           ext-smp / w25-ept-fixes / w25-tmr6-fixes / w25-iommu2-fixes /
+           w25-cfg8-fixes precedent: proven defects grant the fix.
+           Lane A of the F-DMA series (F-DMA-1/3/4); lane B
+           (F-DMA-2/5/6) is a sibling session's scope.
+
+FIXES:
+  F-DMA-1 (map leg non-transactional): `map_iova`'s `iommu-program`
+    arm installed the SLPT range then propagated `flush_domain`'s
+    error BEFORE the record push -- a failed invalidate left a live
+    translation with no record while the caller unwound frame
+    retention (SYS_VIRTIO_DMA_MAP). The leg now composes
+    `map_domain_range` + `flush_domain` under one `and_then` per
+    backend; a failure tears the install down through the shared
+    `unwind_installed_range` helper (leaf clear + fence + invalidate
+    on the same backend, every residue serial-logged, the
+    F-IOMMU-REV-1-3 aw-resolve arm handled identically). A clean
+    unwind propagates the original error; a dirty unwind retains the
+    in-memory record (the slot was pre-reserved) so the ledger still
+    names the range and the drain path can retire it, then returns
+    typed `IommuError::TranslationResidue`. The defensive record-push
+    failure arm lands the same class (CapacityFull clean,
+    TranslationResidue residue). Caller side: `dma_map_and_record`
+    keeps the frame retention exactly on `TranslationResidue` (a
+    later DMA_UNMAP finds the quarantined record and retires it by
+    its own hpa), and the record-window failure arm gates the
+    release on the drain result -- a failed drain keeps record +
+    retention together.
+  F-DMA-3 (SYS_VIRTIO_DMA_UNMAP second invalidation wedge): the
+    redundant `flush_iotlb_domain` early-returned before
+    `dma_release_phys_range` + `clear_window_on_unmap`, stranding
+    positive retention forever beside a dead translation and a
+    consumed record. Now `if let Err(err)` + serial-log residue;
+    both bookkeeping halves always run.
+  F-DMA-4 (discarded hardware drain on record retire): TWO sites in
+    cap/space.rs carried the shape -- `dma_domain_unmap`
+    (record removed, both unmaps' results under `let _ =`,
+    dma_ref_count decremented) and `drop_shared_dma_record`
+    (identical shape on the SharedFrame install-drop path). Both
+    now drain BEFORE retiring: `dma_domain_unmap` propagates real
+    drain errors via `map_iommu_error` (record + retention stay
+    alive, retryable); the drop helper keeps the whole row on a
+    drain failure (serial-logged residue, retried by a later
+    dma_domain_unmap or drop pass). Dry-run refusals absorb --
+    `UnsupportedMapping`/`DomainNotFound` name the absence of
+    hardware work. `map_iommu_error` widened
+    `any(test, iommu-program)` -> `any(test, iommu)` to sit under
+    the wider caller gate.
+  ADJACENT REVIEWED-NOT-FIXED (documented, not the class):
+    install-leg half-planted drains (~:8499/:8573/:8642) and the
+    drain-then-replant sites (~:9957/:11009) still discard the
+    unmap result, but a failed `unmap_domain_iova` keeps the ledger
+    record -- residue stays named and the replant's AlreadyMapped
+    refusal fails closed. Not the retire-then-discard class.
+
+SCOPE: kernel/src bytes limited to iommu/mod.rs + syscall/mod.rs +
+  cap/space.rs (pinned by
+  r_w25_dma_atomicity::scope_kernel_src_limited_to_proven_sites).
+  Everything else is records/test domain: r_w25_dma_atomicity.rs,
+  lib.rs x3 admits (sorted MODS + sorted ROWS + END decl), TRACK-U
+  END row, this doc+sidecar, gate logs, .gitignore +2 negations.
+
+COLLATERAL EXPECTED-RED (integrator-owned, not chased):
+  - TRACK-U +1-row census drift + kernel/src-content census +
+    frozen-scope "production byte present" classes -- every
+    kernel/src-carrying lane trips the same integrator-owned re-aims
+    (see PAIRED ATTRIBUTION).
+
+GATE RESULTS (verbatim tails; full logs kernel/logs/w25-dma-atomicity/):
+
+Production products (post-fix, products.log):
+  IOMMU cache scope publication: 112348 states; 112347 transitions; 0 violations
+  IOMMU hierarchical R/W: 37489 states; 37488 transitions; 0 violations
+  IOMMU fault remap copies: 14044 states; 14043 transitions; 0 violations
+  IOMMU context TT refusal: 5457 states; 5456 transitions; 0 violations
+  IOMMU boundaries reuse overflow: 79 states; 78 transitions; 0 violations
+  IOMMU native invalidation policy: 49 states; 48 transitions; 0 violations
+  0 states cannot reach a terminal via safe edges (all products)
+  EMIT-AFTER-CHECK: IOMMU production products completed; guest marks not-run
+
+Paired own pins (post-commit, own-pins.log):
+  test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 13477 filtered out
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim):
+  Base @639cc995c: test result: FAILED. 12437 passed; 1021 failed; 19 ignored
+  Head @ad08bd128: test result: FAILED. 12393 passed; 1072 failed; 19 ignored
+  New-at-head = 50 names, ALL in the integrator-owned collateral
+  class: corr_scope_* / zero_production_bytes / scope_zero_frozen_bytes
+  / scope_declared_surfaces / zero_unowned_production_bytes /
+  bookkeeping / lane_scope_is_evidence_only / impl_scope_zero_production
+  -- scope pins that diff merge-base..HEAD and trip on ANY kernel/src
+  byte (see COLLATERAL EXPECTED-RED). Zero structural regressions:
+  the 10 stale pre-fix-structure pins re-aimed in-lane (r25_13b,
+  r41_corr, r_class_audit1, r_iommu_audit1, r_iommu_corr,
+  r_iommu_r1_corr, r_iommu_rev1 x2, r_rev_w3_sharedframe_dma_bind,
+  r_rev_w6_dma_bind_perms) verified green at the new truth; the 7
+  review_bookkeeping + scope-pin uncommitted-state reds cleared at
+  committed head.
+  Cleared-at-head vs the pre-commit run = 18 (10 re-aimed + 8
+  uncommitted-state artifacts).
+
+GATES:
+  products: PASS (kernel/logs/w25-dma-atomicity/products.log)
+  abi-freeze: PASS -- amendment-backed drift, 8 drifted rows covered
+    by 1 new marker (docs/ring0/ABI-FREEZE-1.0.md section 13 row +
+    gated manifest rebake; body SYS_VIRTIO_DMA_UNMAP only, zero wire
+    drift) (abi-freeze.log)
+  featured build (guest-apic-bus): PASS (featured-build.log)
+  pci-program check: PASS (map_iommu_error gate widened under the
+    wider caller cfg; both feature sets compile)
+  vmm_smoke check (x86_64-unknown-none): PASS (vmm-check.log)
+  pin file rustfmt: clean
+  own pins: 7/7 at committed head (own-pins.log)
+
+POST-PUSH CI NOTE: GitHub Actions is billing-blocked account-wide
+  (every job fails ~3s pre-checkout, "recent account payments have
+  failed or your spending limit needs to be increased") -- ambient
+  org condition, not this lane. Host-side gates above are
+  authoritative.

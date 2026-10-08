@@ -2329,3 +2329,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # corr-w25-mount-setattr sidecar rides
 # kernel/logs/solo-integration/ unignored.
 !kernel/logs/solo-integration/corr-w25-mount-setattr.cmd.txt
+# w25-dma-atomicity lane gate logs (paired suite tails +
+# products + own-pins re-run + abi-freeze + featured build)
+# under kernel/logs/w25-dma-atomicity/.
+!kernel/logs/w25-dma-atomicity/**/*.log
+!kernel/logs/w25-dma-atomicity/**/*.txt

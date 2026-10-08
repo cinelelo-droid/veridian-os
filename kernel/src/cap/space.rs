@@ -1381,7 +1381,9 @@ fn quiesce_attached_hardware_leg(
 // w9-iommu-nested-shadow: widened to `any(test, ...)` -- the door's
 // cfg(test) FL leg calls the real `map_domain_fl` and needs the same
 // typed-error fold the production arm uses.
-#[cfg(any(feature = "iommu-program", test))]
+// F-DMA-4 (audit-dma-1): widened once more to `any(test, iommu)` --
+// `dma_domain_unmap`'s drain-fold lives under the wider gate.
+#[cfg(any(test, feature = "iommu"))]
 fn map_iommu_error(err: crate::iommu::IommuError) -> DmaDomainError {
     match err {
         crate::iommu::IommuError::UnsupportedIommu => DmaDomainError::UnsupportedBackend(
@@ -5687,28 +5689,49 @@ impl CapabilitySpace {
             .iter()
             .position(|m| m.iova == iova && m.len == len)
             .ok_or(DmaDomainError::InvalidArgument("no exact mapping"))?;
-        let mapping = domain.mappings.remove(idx);
         // A-D1-8: on a DID-stamped domain the claim row may carry a
         // hardware twin -- the SLPT entry a dma-programmed window's
         // install planted. The domain holder's own authority releases
         // both halves in one call; an absent twin unmaps no-op, and a
         // build without the program leg absorbs the dry-run refusal.
+        // F-DMA-4 (audit-dma-1): the hardware drain runs BEFORE the
+        // record retires -- the unmaps used to be discarded with
+        // `let _ =`, so a failed hardware unmap left a possibly-live
+        // translation beside a dead record and a decremented
+        // dma_ref_count. Real drain failures now propagate and keep
+        // the record + the retention alive (fail-closed): the next
+        // call retries the drain on the intact row, and a torn leaf
+        // finds its record still here. The dry-run refusals still
+        // absorb -- `UnsupportedMapping`/`DomainNotFound` name the
+        // absence of hardware work (no program leg, probe-only or
+        // unknown domain), never a failed drain.
         #[cfg(any(test, feature = "iommu"))]
         if let Some(did) = domain.iommu_domain {
-            let _ = crate::iommu::unmap_domain_iova(
+            match crate::iommu::unmap_domain_iova(
                 crate::iommu::DmaDomainId(did),
                 crate::iommu::Iova(iova),
                 len,
-            );
+            ) {
+                Ok(_)
+                | Err(crate::iommu::IommuError::UnsupportedMapping)
+                | Err(crate::iommu::IommuError::DomainNotFound) => {}
+                Err(err) => return Err(map_iommu_error(err)),
+            }
             // w9-iommu-nested-shadow: the shadowed first-level twin
             // shares the claim row's `(gpa, len)` tuple -- the domain
             // holder's own authority drains both halves in one call.
-            let _ = crate::iommu::unmap_domain_fl(
+            match crate::iommu::unmap_domain_fl(
                 crate::iommu::DmaDomainId(did),
                 crate::iommu::Gpa(iova),
                 len,
-            );
+            ) {
+                Ok(_)
+                | Err(crate::iommu::IommuError::UnsupportedMapping)
+                | Err(crate::iommu::IommuError::DomainNotFound) => {}
+                Err(err) => return Err(map_iommu_error(err)),
+            }
         }
+        let mapping = domain.mappings.remove(idx);
 
         let frame = self
             .frame_object_mut(mapping.frame_ref)
@@ -10766,41 +10789,83 @@ impl CapabilitySpace {
     /// on the dead DID (DIDs are never reissued, so the residue is
     /// unreachable, never live).
     fn drop_shared_dma_record(&mut self, dma: SharedDmaInstall) {
-        let (removed, stamped_did) = if self.slot_matches_handle(CapType::DmaDomain, dma.domain) {
-            self.dma_domain_object_mut(dma.domain.id)
-                .map(|domain| {
-                    (
-                        domain
-                            .mappings
-                            .iter()
-                            .position(|m| *m == dma.mapping)
-                            .map(|idx| domain.mappings.remove(idx))
-                            .is_some(),
-                        domain.iommu_domain,
-                    )
-                })
-                .unwrap_or((false, None))
-        } else {
-            (false, None)
-        };
-        if removed {
+        let (claim_idx, stamped_did) =
+            if self.slot_matches_handle(CapType::DmaDomain, dma.domain) {
+                self.dma_domain_object_mut(dma.domain.id)
+                    .map(|domain| {
+                        (
+                            domain
+                                .mappings
+                                .iter()
+                                .position(|m| *m == dma.mapping),
+                            domain.iommu_domain,
+                        )
+                    })
+                    .unwrap_or((None, None))
+            } else {
+                (None, None)
+            };
+        if let Some(idx) = claim_idx {
+            // F-DMA-4 (audit-dma-1): the hardware twins drain BEFORE
+            // the claim row and its `dma_ref_count` retire -- this
+            // drop used to remove the record first and discard both
+            // unmaps' results with `let _ =`, so a failed drain left
+            // a possibly-live translation beside a dead record and a
+            // released retention. A real drain failure now keeps the
+            // whole row: the ledger still names the range and the
+            // domain holder's own `dma_domain_unmap` (or the next
+            // drop pass over a still-live install record) retries
+            // the drain. The dry-run refusals absorb like the
+            // sibling arm's -- `UnsupportedMapping`/`DomainNotFound`
+            // name the absence of hardware work.
             let _ = stamped_did;
             #[cfg(any(test, feature = "iommu"))]
             if let Some(did) = stamped_did {
-                let _ = crate::iommu::unmap_domain_iova(
+                let mut drained = true;
+                match crate::iommu::unmap_domain_iova(
                     crate::iommu::DmaDomainId(did),
                     crate::iommu::Iova(dma.mapping.iova),
                     dma.mapping.len,
-                );
+                ) {
+                    Ok(_)
+                    | Err(crate::iommu::IommuError::UnsupportedMapping)
+                    | Err(crate::iommu::IommuError::DomainNotFound) => {}
+                    Err(err) => {
+                        drained = false;
+                        crate::serial_println!(
+                            "[CAP] shared dma drop residue: iova drain {:?} at iova={:#x}",
+                            err,
+                            dma.mapping.iova
+                        );
+                    }
+                }
                 // w9-iommu-nested-shadow: the shadowed first-level twin
                 // dies in the same drop -- drain-by-record `(gpa, len)`,
                 // capability never consulted (a record planted under a
                 // nested arm must drain after any coverage re-point).
-                let _ = crate::iommu::unmap_domain_fl(
+                match crate::iommu::unmap_domain_fl(
                     crate::iommu::DmaDomainId(did),
                     crate::iommu::Gpa(dma.mapping.iova),
                     dma.mapping.len,
-                );
+                ) {
+                    Ok(_)
+                    | Err(crate::iommu::IommuError::UnsupportedMapping)
+                    | Err(crate::iommu::IommuError::DomainNotFound) => {}
+                    Err(err) => {
+                        drained = false;
+                        crate::serial_println!(
+                            "[CAP] shared dma drop residue: fl drain {:?} at gpa={:#x}",
+                            err,
+                            dma.mapping.iova
+                        );
+                    }
+                }
+                if !drained {
+                    return;
+                }
+            }
+            if let Some(domain) = self.dma_domain_object_mut(dma.domain.id) {
+                domain.mappings.remove(idx);
             }
             if let Some(frame) = self.frame_object_mut(dma.mapping.frame_ref) {
                 frame.dma_ref_count = frame.dma_ref_count.saturating_sub(1);

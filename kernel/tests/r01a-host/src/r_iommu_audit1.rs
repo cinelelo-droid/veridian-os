@@ -391,9 +391,17 @@ mod tests {
             !unwind_tail.contains("let _ ="),
             "the unwind arm regained a swallow"
         );
+        // Re-aim (w25-dma-atomicity, F-DMA-1): the residue logging
+        // lives in the shared `unwind_installed_range` teardown the
+        // `!recorded` arm now delegates to.
         assert!(
-            unwind_tail.contains("map_iova unwind residue"),
-            "the unwind arm lost residue logging"
+            unwind_tail.contains("unwind_installed_range"),
+            "the unwind arm lost the shared teardown"
+        );
+        let belt = fn_body(&modrs, "fn unwind_installed_range(");
+        assert!(
+            belt.contains("map_iova unwind residue"),
+            "the unwind helper lost residue logging"
         );
     }
 

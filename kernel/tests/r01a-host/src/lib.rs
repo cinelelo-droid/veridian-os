@@ -12527,6 +12527,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_clone3", /* Re-aim (w25-clone3): this lane's pin mod admitted sorted */
         "r_w25_close_range", /* Re-aim (w25-close-range): this lane's pin mod admitted sorted */
         "r_w25_copy_file_range", /* Re-aim (w25-copy-file-range): this lane's pin mod admitted sorted */
+        "r_w25_dma_atomicity", /* Re-aim (w25-dma-atomicity): this lane's pin mod admitted sorted */
         "r_w25_dns_resolve", /* Re-aim (w25-dns-resolve): this lane's pin mod admitted sorted */
         "r_w25_enum6_fixes", /* Re-aim (w25-enum6-fixes): this lane's pin mod admitted sorted */
         "r_w25_epoll", /* Re-aim (w25-epoll): this lane's pin mod admitted sorted */
@@ -13606,6 +13607,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-copy-file-range |", /* Re-aim (w25-copy-file-range): this lane's ledger row admitted sorted */
         "| w25-copy-file-range-rev |", /* Re-aim (rev-w25-copy-file-range): review ledger row admitted pair-adjacent */
         "| corr-w25-copy-file-range |", /* Re-aim (corr-w25-copy-file-range): corr ledger row admitted pair-adjacent */
+        "| w25-dma-atomicity |", /* Re-aim (w25-dma-atomicity): this lane's ledger row admitted sorted */
         "| w25-dns-resolve |", /* Re-aim (w25-dns-resolve): this lane's ledger row admitted sorted */
         "| w25-dns-resolve-rev |", /* Re-aim (rev-w25-dns-resolve): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-dns-resolve |", /* Re-aim (corr-w25-dns-resolve): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -28212,7 +28214,27 @@ pub mod r_corr_w25_cachestat;
 // 1C/0M/1m/0nn). F-W25F2-REV-1 (C) ALREADY CLOSED
 // integrator-side: heal 63e8ef7ba folded the diff3 markers
 // out of init/src/loader.rs (0 `^<<<<<<<`/`^=======`/
-// `^>>>>>>>`/`^|||||||` lines at base; `cargo check -p init`
+// `^
+// Lane `w25-dma-atomicity`: the kernel-src-grant fix leg for the
+// audit-dma-1 review's atomicity class -- F-DMA-1 (the map leg is
+// now transactional: install + publish-invalidate commit together,
+// a failure unwinds totally, a dirty unwind retains the record and
+// returns TranslationResidue so no caller can release retention
+// against a possibly-live leaf), F-DMA-3 (SYS_VIRTIO_DMA_UNMAP's
+// redundant invalidate is log-and-continue, never wedging
+// dma_release_phys_range + clear_window_on_unmap), F-DMA-4
+// (dma_domain_unmap + drop_shared_dma_record drain the hardware
+// twins BEFORE the record/dma_ref_count retire; real drain errors
+// propagate or keep the row, dry-run refusals absorb). kernel/src
+// bytes limited to iommu/mod.rs + syscall/mod.rs + cap/space.rs;
+// records/test-domain everywhere else. Doc
+// docs/tracku/W25_DMA_ATOMICITY.md; sidecar
+// kernel/logs/solo-integration/w25-dma-atomicity.cmd.txt; pins
+// kernel/tests/r01a-host/src/r_w25_dma_atomicity.rs; TRACK-U +1
+// END row | w25-dma-atomicity |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (w25-dma-atomicity): this lane's END decl */
+pub mod r_w25_dma_atomicity;
 // green). F-W25F2-REV-2 (m) CLOSED: stage_span_held in
 // r_w25_fchmodat2.rs now scans every lane-touched .rs file
 // for conflict-marker lines before trusting the presence

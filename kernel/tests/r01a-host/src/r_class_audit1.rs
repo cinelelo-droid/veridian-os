@@ -149,7 +149,9 @@ mod tests {
         // bare-build `let _ = route` — 33 -> 35.
         assert_eq!(
             count_in(&["kernel/src/syscall"], "let _ = "),
-            41, /* Re-aim (merge-corr-ipc-fase3): discards consolidated with reply envelope */
+            40,
+            /* Re-aim (merge-corr-ipc-fase3): discards consolidated with reply envelope */
+            /* Re-aim (w25-dma-atomicity): -1 -- F-DMA-1's record-window unwind gates the release instead of a `let _ =` discard */
             /* Re-aim (corr-exp-irq): +2 — deferred drain's route discard + IOAPIC mask discard */ /* Re-aim (merge-corr-ipc-fase1): +3 syscall discards */ /* Re-aim (exp-revoke): +1 — the row-23 arm's IOAPIC mask on reaped IRQ lines *//* Re-aim (ipc-fase1): +2 — mem::replace discard + refused-push discard */
             "C12 census drifted"
         ); /* Re-aim (merge-rev-ipc-fase2): union census at merged tip */

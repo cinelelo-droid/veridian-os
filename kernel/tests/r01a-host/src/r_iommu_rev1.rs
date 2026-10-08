@@ -239,7 +239,11 @@ mod tests {
         assert!(consult < reserve, "consult no longer precedes reserve");
         assert!(reserve < install, "reserve no longer precedes install");
         assert!(install < belt, "the record arm no longer follows install");
-        assert!(map_iova.contains("map_iova unwind residue"));
+        // Re-aim (w25-dma-atomicity, F-DMA-1): the residue logging
+        // lives in `unwind_installed_range` -- the belt delegates.
+        assert!(map_iova.contains("unwind_installed_range"));
+        let belt_body = fn_body(&modrs, "fn unwind_installed_range(");
+        assert!(belt_body.contains("map_iova unwind residue"));
         // The consult is an overlap walk over the domain ledger.
         assert!(map_iova.contains("iova.0 < m_end && mapping.iova.0 < iova_end"));
         assert!(
@@ -251,15 +255,15 @@ mod tests {
         // `if let Ok(aw)` (the silent skip) is gone; the Err leg logs
         // `aw resolve` like every other residue class in the belt.
         assert!(
-            map_iova.contains("match self.domain_intel_aw"),
+            belt_body.contains("match aw"),
             "belt aw arm lost the handled match"
         );
         assert!(
-            map_iova.contains("map_iova unwind residue: aw resolve"),
+            belt_body.contains("map_iova unwind residue: aw resolve"),
             "belt aw Err leg lost its residue log"
         );
         assert!(
-            !map_iova.contains("if let Ok(aw)"),
+            !belt_body.contains("if let Ok(aw)"),
             "the silent aw-skip arm survived"
         );
         // The error enum gained `AlreadyMapped` (kernel-internal —
@@ -542,7 +546,10 @@ mod tests {
         // Record-push sites = 1; record-remove in the manager = 1.
         // (`domain.mappings.push` is split across lines — needle the
         // contiguous `.push(DmaMapping`.)
-        assert_eq!(modrs.matches(".push(DmaMapping").count(), 1);
+        assert_eq!(
+            modrs.matches(".push(DmaMapping").count(),
+            2 /* Re-aim (w25-dma-atomicity): +1 — F-DMA-1's dirty-unwind quarantine push names the residue range */
+        );
         assert_eq!(
             modrs.matches("mappings.remove").count(),
             2 /* Re-aim (merge-corr-w9-iommu-nested-shadow): +1 fl_mappings drain site from w9 nested-shadow */
