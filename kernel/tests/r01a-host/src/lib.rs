@@ -11780,6 +11780,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_keyctl", /* Re-aim (corr-w25-keyctl): corr pin mod admitted sorted */
         "r_corr_w25_landlock", /* Re-aim (corr-w25-landlock): corr pin mod admitted sorted */
         "r_corr_w25_madvise", /* Re-aim (corr-w25-madvise): corr pin mod admitted sorted */
+        "r_corr_w25_map_shadow_stack", /* Re-aim (corr-w25-map-shadow-stack): corr pin mod admitted sorted */
         "r_corr_w25_membarrier", /* Re-aim (corr-w25-membarrier): corr pin mod admitted sorted */
         "r_corr_w25_memfd_seal", /* Re-aim (corr-w25-memfd-seal): corr pin mod admitted sorted */
         "r_corr_w25_memfd_secret", /* Re-aim (corr-w25-memfd-secret): corr pin mod admitted sorted */
@@ -11788,6 +11789,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_mremap", /* Re-aim (corr-w25-mremap): corr pin mod admitted sorted */
         "r_corr_w25_mount_api", /* Re-aim (corr-w25-mount-api): corr pin mod admitted sorted */
         "r_corr_w25_mount_fs", /* Re-aim (corr-w25-mount-fs): corr pin mod admitted sorted */
+        "r_corr_w25_mount_setattr", /* Re-aim (corr-w25-mount-setattr): corr pin mod admitted sorted */
         "r_corr_w25_netlink_route", /* Re-aim (corr-w25-netlink-route): corr pin mod admitted sorted */
         "r_corr_w25_perf_event", /* Re-aim (corr-w25-perf-event): corr pin mod admitted sorted */
         "r_corr_w25_pkeys", /* Re-aim (corr-w25-pkeys): corr pin mod admitted sorted */
@@ -13686,6 +13688,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-madvise |", /* Re-aim (corr-w25-madvise): corr ledger row admitted sorted (pair-adjacent to the review row) */
         "| w25-map-shadow-stack |", /* Re-aim (w25-map-shadow-stack): this lane's ledger row admitted sorted */
         "| w25-map-shadow-stack-rev |", /* Re-aim (rev-w25-map-shadow-stack): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| corr-w25-map-shadow-stack |", /* Re-aim (corr-w25-map-shadow-stack): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-membarrier |", /* Re-aim (w25-membarrier): this lane's ledger row admitted sorted */
         "| w25-membarrier-rev |", /* Re-aim (rev-w25-membarrier): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-membarrier |", /* Re-aim (corr-w25-membarrier): corr ledger row admitted sorted (pair-adjacent to the review row) */
@@ -13709,6 +13712,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-mount-fs-rev |", /* Re-aim (rev-w25-mount-fs): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-mount-setattr |", /* Re-aim (w25-mount-setattr): this lane's ledger row admitted sorted */
         "| w25-mount-setattr-rev |", /* Re-aim (rev-w25-mount-setattr): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| corr-w25-mount-setattr |", /* Re-aim (corr-w25-mount-setattr): corr ledger row admitted sorted (pair-adjacent to the rev row) */
         "| w25-mremap |", /* Re-aim (w25-mremap): this lane's ledger row admitted sorted -- stale pair-adjacent copies of w25-madvise/w25-fadvise/w25-fadvise-rev deduplicated from this block by integrator at the rev-w25-fadvise union (F-W25FA-REV-3 class); sorted seats at the fadvise/madvise slots */
         "| w25-mremap-rev |", /* Re-aim (rev-w25-mremap): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-mremap |", /* Re-aim (corr-w25-mremap): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -28244,6 +28248,54 @@ pub mod r_corr_w25_fchmodat2;
 // TRACK-U +1 END row | w25-mount-setattr-rev |.
 /* Re-aim (rev-w25-mount-setattr): this lane's END decl */
 pub mod r_rev_w25_mount_setattr;
+
+// LANE corr-w25-map-shadow-stack -- corrective leg of
+// rev-w25-map-shadow-stack (merged 27221cdce onto
+// wave1/integration): the four rev-w25-map-shadow-stack
+// findings -- the merge-time dropped closing braces healed
+// integrator-side at the fchmodat2 union (verified, not
+// re-edited), the loader mega-line clause re-recorded with
+// the true merged-tip ELF measure (sha 892f947e.., LOAD3
+// 0xafe0 -> 0xb0f0) + honest provenance, the pack script
+// header re-narrated for the nr-453 persona, the unm mark
+// given the sibling sk=eno sentinel. Defect pins
+// defect_{C,M,m,n}_w25hs_rev{1..4} flip green; corr pin
+// re-derives the healed states + defect-pins-verbatim +
+// declared-scope + heal-confinement + bookkeeping. Corr doc
+// docs/tracku/CORR_W25_MAP_SHADOW_STACK.md; sidecar
+// kernel/logs/solo-integration/corr-w25-map-shadow-stack.cmd.txt;
+// evidence kernel/logs/corr-w25-map-shadow-stack/.
+// TRACK-U +1 END row | corr-w25-map-shadow-stack |.
+// Decl at END -- every prior END-reaching reader carries
+// the successor_admits hatch.
+/* Re-aim (corr-w25-map-shadow-stack): this lane's END decl */
+pub mod r_corr_w25_map_shadow_stack;
+// LANE corr-w25-mount-setattr -- the corrective leg closing
+// the findings of rev-w25-mount-setattr (VERDICT REVISE --
+// 0C/0M/2m/0nn). F-W25SB-REV-1 (m) CLOSED: the impl
+// sidecar's CARRIER PROOF narrates the singleton one-boot
+// wire honestly (the "guest iterates twice -> each appears
+// 2x" claim is gone; carrier cmd.txt iteration=1 of 1, the
+// done census all =1s). F-W25SB-REV-2 (m) CLOSED: the stale
+// grafted sha256 88178f6e.. is off every impl surface -- the
+// sidecar records the true lane-tip graft `41daf4ca..` and
+// the loader.rs w25-mount-setattr clause records the true
+// merged-tip union ELF `7e520db4..` (in-place swap inside
+// the mega-line; the armed `limit:` field untouched). The
+// TRACK-U impl row never carried a sha literal (that defect
+// arm was green at base). Zero kernel/src/shared/libveridian/
+// pm/tools/vmm_smoke bytes; the lone init/src byte is the
+// loader clause sha swap; zero edits to the review pin or
+// the review doc's findings (append-only addendum at file
+// END). Corr doc docs/tracku/CORR_W25_MOUNT_SETATTR.md;
+// sidecar kernel/logs/solo-integration/
+// corr-w25-mount-setattr.cmd.txt; evidence
+// kernel/logs/corr-w25-mount-setattr/; TRACK-U +1 END row
+// | corr-w25-mount-setattr |.
+// Decl at END -- every prior END-reaching reader carries
+// the successor_admits hatch.
+/* Re-aim (corr-w25-mount-setattr): this lane's END decl */
+pub mod r_corr_w25_mount_setattr;
 // Lane `dma-record-fix`: the fix leg of the external
 // F-DMA record-keeping audit (findings 2/5/6; sibling
 // `fix/w25-dma-atomicity` carries 1/3/4). F-DMA-2:

@@ -2313,6 +2313,23 @@ kernel/logs/w13-virtio-rng/**/target/
 # rev-w25-mount-setattr sidecar rides
 # kernel/logs/solo-integration/ unignored.
 !kernel/logs/solo-integration/rev-w25-mount-setattr.cmd.txt
+
+# corr-w25-map-shadow-stack lane evidence dir (cargo-check +
+# persona-gcc receipts + paired suite tails + comm diffs +
+# abi-freeze): .log/.txt files kept under
+# kernel/logs/corr-w25-map-shadow-stack/.
+!kernel/logs/corr-w25-map-shadow-stack/**/*.log
+!kernel/logs/corr-w25-map-shadow-stack/**/*.txt
+
+# corr-w25-mount-setattr corrective-lane evidence dir (paired
+# suite logs + heal-verification transcript) under
+# kernel/logs/corr-w25-mount-setattr/.
+!kernel/logs/corr-w25-mount-setattr/**/*.log
+!kernel/logs/corr-w25-mount-setattr/**/*.txt
+# corr-w25-mount-setattr sidecar rides
+# kernel/logs/solo-integration/ unignored.
+!kernel/logs/solo-integration/corr-w25-mount-setattr.cmd.txt
+
 # fix-w25-dma-record lane gate logs + evidence -- keep files under
 # kernel/logs/fix-w25-dma-record/ (paired suite logs + comm diffs).
 !kernel/logs/fix-w25-dma-record/**/*.log

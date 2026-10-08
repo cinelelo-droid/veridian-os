@@ -230,3 +230,24 @@ misleading field. FIXED: `unm` takes the same `sk=eno` sentinel.
   `0xafe0 -> 0xb0f0`, honest provenance.
 - F-3: pack script header narrates the w25hs persona.
 - F-4: `unm` prints `sk=eno` under the eno family.
+
+## Corrective addendum (corr-w25-map-shadow-stack)
+
+The corrective lane `corr/w25-map-shadow-stack` (branched off the
+`origin/wave1/integration` tip `639cc995c`) closed every finding;
+the defect pins asserting the FIXED states flip green at the corr
+head.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W25HS-REV-1 | CLOSED | Healed integrator-side: the `feat/w25-fchmodat2` union merge `cefc5ce29` (integrated `dbf9a2e00`) restored the four closing braces verbatim at the w25cs_arm -> w25hs_arm graft boundary, and integrator `d1c2f67ca` re-scoped this pin's born-broken needle to the three closes. Verified live on the corr head: both tails sit verbatim in `vmm_smoke/src/linux_leg.rs`, the w25hs_arm region is brace-balanced, and `cargo check -p vmm_smoke --target x86_64-unknown-none` finishes clean (receipt `kernel/logs/corr-w25-map-shadow-stack/cargo-check-vmm_smoke.txt`). |
+| F-W25HS-REV-2 | CLOSED | The w25hs clause inside `init/src/loader.rs`'s stage_span mega-line now records the true merged-tip measure: BASELINE af1ce624a^1 sha256 `1ed43acae26629301e65b779af61e5b978400a71ae330fdd768465a0a1c0598f` (191 PT_LOAD 162+18+11, demand 210); GRAFTED healed-union sha256 `892f947ec284a142d124678e04822680deded104a6683da80f174a222dc1bae8` (192 PT_LOAD 162+18+12, demand 211), LOAD3 `0xafe0 -> 0xb0f0`, band 3840..4096 covering with 45 slots of headroom. The clause's provenance sentence discloses that the earlier-recorded baseline/grafted shas were the merge-base `460aa7232`'s and lane-tip `9a38f3f1b`'s ELFs. |
+| F-W25HS-REV-3 | CLOSED | `tools/linux-guest/pack-w25-map-shadow-stack-initramfs.sh`'s header now narrates the w25hs persona -- the nr 453 refusal ladder, the (base+size)|1 token arithmetic, the store-policy legs, the munmap teardown, the forked-child token read. Zero restart-persona literals (`nr 219`, `restart_block`, `SA_RESTART`, `ERESTARTNOHAND`, `nanosleep`, `-EINTR`) remain in the file. |
+| F-W25HS-REV-4 | CLOSED | `tools/linux-guest/src/w25-map-shadow-stack-init.c`'s unm block carries the same `sk=eno` sentinel branch its siblings wrf/mpw/frk carry: the eno arm emits ` sk=eno` + `w25hs_tail(l, 1)` with no rc field; the else arm keeps the verbatim ` rc=` + `w25hs_tail(l, rc == 0)`. Persona compile receipt `kernel/logs/corr-w25-map-shadow-stack/persona-gcc.txt` (gcc rc=0). |
+
+Defect pins: `defect_C_w25hs_rev1_merge_dropped_braces`,
+`defect_M_w25hs_rev2_stage_span_shas_not_merged_tip`,
+`defect_m_w25hs_rev3_pack_script_wrong_persona`,
+`defect_n_w25hs_rev4_unm_no_eno_sentinel` -- all four green at
+the corr head (F-1 was already green at the corr base via the
+integrator heal; the lane verified rather than re-edited it).

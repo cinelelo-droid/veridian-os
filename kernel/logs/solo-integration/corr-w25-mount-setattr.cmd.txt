@@ -1,0 +1,106 @@
+================================================================
+corr-w25-mount-setattr -- CORRECTIVE sidecar
+================================================================
+LANE:      corr-w25-mount-setattr (corr/w25-mount-setattr)
+           -- the corrective lane closing the findings of
+           the hostile review rev-w25-mount-setattr
+           (docs/tracku/reviews/w25-mount-setattr.md,
+           verdict REVISE -- 0C/0M/2m/0nn; review merged at
+           9dbfa5809 onto wave1/integration). The frozen
+           defect_F_w25sb_rev{1,2}_* pins in
+           kernel/tests/r01a-host/src/r_rev_w25_mount_setattr.rs
+           assert the corrected states.
+TIMESTAMP: 2026-10-08 UTC
+RUNNER:    /home/ubuntu/repos/veridian-os
+           (branch corr/w25-mount-setattr; branched off
+           origin/wave1/integration tip 9dbfa5809 -- the
+           review merge itself)
+BASE:      wave1/integration @9dbfa5809 (paired worktree
+           /tmp/veridian-base-w25sb, detached)
+BRANCH:    corr/w25-mount-setattr
+PR:        base wave1/integration, non-draft
+
+VERDICT:   both findings closed -- F-1 healed on the impl
+           sidecar (singleton wire narrated honestly), F-2
+           healed on both stale surfaces (true grafted sha
+           re-recorded). Defect pins
+           defect_F_w25sb_rev1_mark_multiplicity_2x +
+           defect_F_w25sb_rev2_grafted_sha_stale flip GREEN
+           at head.
+
+FINDINGS CLOSED: 2 / 2
+  F-W25SB-REV-1 (m) -- the impl sidecar CARRIER PROOF
+    claimed "guest iterates twice -> each appears 2x;
+    per-boot census =1s". Falsified: every `w25sb <stage>`
+    mark is a singleton in the committed 125,929-line
+    carrier (38/38 counted marks, cmd.txt `iteration=1 of
+    1`, done census all =1s). CLOSED: CARRIER PROOF now
+    narrates the singleton wire honestly. Same class as
+    sibling F-W25CS-REV-3.
+  F-W25SB-REV-2 (m) -- the recorded grafted sha256
+    `88178f6e..` reproduces on NO committed tree (review's
+    deterministic four-tree ELF rebuild: merge-base
+    `1ed43aca..` byte-exact vs the recorded baseline,
+    merge^1 `8f7cfa44..`, lane tip `41daf4ca..` 192p,
+    merged tip `7e520db4..` 192p). CLOSED on both stale
+    surfaces: the impl sidecar records the lane-tip
+    grafted sha `41daf4ca..`; the init/src/loader.rs
+    w25-mount-setattr clause records the merged-tip union
+    ELF `7e520db4..` (in-place swap inside the mega-line;
+    armed `limit:` untouched). The TRACK-U impl row
+    carries no sha literal -- that defect arm was green
+    at base. The +1 PT_LOAD delta claim stays TRUE on
+    both grafted candidates.
+
+SCOPE: record-surface heals only -- impl sidecar +
+  loader clause -- plus corr record surfaces (corr doc,
+  pin, sidecar, TRACK-U END row, lib.rs admits,
+  .gitignore negations, append-only review addendum,
+  evidence dir). Zero kernel/src/shared/libveridian/pm/
+  tools/vmm_smoke bytes; the lone init/src byte is the
+  loader clause sha literal swap. Zero edits to the
+  review pin, the review doc findings, the review
+  sidecar, or the rev evidence dir.
+
+GATES (all green at head 2497904d9):
+  host suite (filtered): `cd /tmp && RUST_MIN_STACK=16777216
+    R01A_HOST_REPO_ROOT=<repo> CARGO_TARGET_DIR=<isolated>
+    cargo test --manifest-path
+    <repo>/kernel/tests/r01a-host/Cargo.toml --lib
+    r_corr_w25_mount_setattr` -- 7/7 ok at head.
+  PAIRED SUITE: full `--lib` at base 9dbfa5809 (detached
+    /tmp/veridian-base-w25sb) 12449p/1025f vs head
+    12425p/1056f; comm attribution (evidence suite-comm.txt):
+    +34 new-on-head, all union-tip re-derivation pins of
+    other lanes tripped by this lane's declared init/src
+    byte + shared-surface admits, none self-authored;
+    -3 healed = the two defect pins
+    (defect_F_w25sb_rev1_mark_multiplicity_2x,
+    defect_F_w25sb_rev2_grafted_sha_stale) plus one
+    bystander (w25-exit4713-wedge loader-scope pin
+    satisfied by the lone loader.rs byte).
+  `cargo check -p init`: Finished (2 dead-code warnings)
+    -- transcript init-check.txt.
+  `bash tools/check-abi-freeze.sh`: PASS -- "all 74
+    manifest-touching transition(s) ... amendment-covered"
+    + "frozen surface identical to committed manifest"
+    (abi-freeze.txt; the one mid-walk FAIL row is a
+    pre-existing per-commit provenance note inside an
+    amendment-covered transition, not the verdict).
+  rustfmt --edition 2021 own pin file: clean.
+  US-ASCII: all authored surfaces clean (heal-verify.txt).
+  heal verify: 0 `iterates twice`/`appears 2x`/`88178f6e`
+    on the impl sidecar; lane-tip sha contiguous; 0
+    `88178f6e` + 1 `7e520db4..` on loader.rs; 2 defect
+    pins verbatim in the frozen rev pin; addendum marker,
+    TRACK-U row, and the 9-file declared delta confirmed.
+
+  CI ambient-dead: `tcg-boot-smoke` fails identically on
+    every lane incl. merged siblings (PR #669 same
+    0p/1f) -- GitHub Actions billing outage, expected,
+    not attributable to this change.
+EVIDENCE: kernel/logs/corr-w25-mount-setattr/ --
+  base-suite.log head-suite.log base-failed.txt
+  head-failed.txt suite-failed-diff.txt
+  suite-healed-diff.txt suite-comm.txt heal-verify.txt
+  abi-freeze.txt init-check.txt

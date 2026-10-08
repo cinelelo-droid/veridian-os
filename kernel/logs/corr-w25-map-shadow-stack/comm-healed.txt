@@ -1,0 +1,3 @@
+r_rev_w25_map_shadow_stack::tests::defect_M_w25hs_rev2_stage_span_shas_not_merged_tip
+r_rev_w25_map_shadow_stack::tests::defect_m_w25hs_rev3_pack_script_wrong_persona
+r_rev_w25_map_shadow_stack::tests::defect_n_w25hs_rev4_unm_no_eno_sentinel
