@@ -1,0 +1,70 @@
+# rev-w25-process-mrelease -- host re-probe (two binaries)
+#
+# Method A -- COMMITTED persona, verbatim envelope:
+#   gcc -static -nostdlib -ffreestanding -fno-stack-protector
+#     -fno-pie -no-pie -Os -Wall -Wextra (pack script recipe,
+#     byte-exact init sha256 0f8d9e56.., cpio 2cfdec0f..)
+#   sudo -n strace -f -o committed-binary-reprobe.strace \
+#     unshare --fork --pid --mount-proc -Urn ./init
+# Result: the persona runs the full stage walk (every door
+# syscall present: EBADF probe, pidfd_open mints, refusals,
+# fused kill->mrelease trios, wait4 reaps, close tail) and
+# parks at the end -- but emits ZERO mark bytes. Every mark
+# attempts `ioperm(0x3f8, 8, 1) = -1 EPERM` inside the
+# userns envelope and w25_com1_raw early-returns; stdout
+# captures nothing (committed-binary-reprobe.strace).
+#
+# Method B -- COMMITTED persona + the documented dry patch
+# (sibling-lane convention: w25_com1_raw -> dup2(1,300) once
+# + w25_write(300,s,n); ambient unused-fn warnings only):
+#   sudo -n strace -f -o host-reprobe.strace \
+#     unshare --fork --pid --mount-proc -Urn ./init \
+#     > host-reprobe.out
+# Result: 40 lines == committed dry-run.out shape, 34 marks
+# ok=1, byte-identical modulo volatiles:
+#   rs0 kb=4116 (committed 4124 -- populate volatile)
+#   rld su=-22, v2u su=-22 uid=0 -- the -Urn envelope's
+#     single uid_map refuses setuid(65534) -EINVAL both in
+#     the committed run and this one (identical).
+#   cnt mr=11 pf=3 ch=2 r0=4116 r1=-3 -- identical ledger.
+#
+# DOOR-FOR-DOOR, this re-probe's strace vs the committed
+# dry-run.strace: 12 process_mrelease + 4 pidfd_open calls
+# each (11 parent + 1 child mrelease; 3 parent + 1 child
+# pidfd_open). Verdicts match class-for-class: gpd -EBADF,
+# bfd/npd -EBADF, flg/slf/liv/rlm -EINVAL, rip/r2p -ESRCH,
+# kil/k2l 0, sched_setscheduler -EPERM + setaffinity 0.
+#
+# RACE TABLE (all committed surfaces + this re-probe):
+#   surface                  rel   dup   prm
+#   dry-run.out (unstraced)    0    -3     0
+#   dry-run.strace (ptrace)   -3    -3    -3
+#   host-reprobe (ptrace)     -3    -3    -3
+#   carrier guest              0     0     0
+# The records' claim that the strace's sealed v2 trio "still
+# lands process_mrelease(9,0) = 0 (prm)" is falsified on the
+# lane's own committed strace: dry-run.strace records
+# `process_mrelease(9, 0) = -1 ESRCH` between the k2l and
+# prm marks. Under ptrace ALL THREE fused trios lose the
+# kill->release window; this review's independent re-probe
+# reproduces the same -ESRCH/-ESRCH/-ESRCH. The honest truth
+# the records should carry: the race-honest {0,-ESRCH}
+# machinery is genuine (the wire carries real rcs either
+# way), and prm=0 lands un-straced + in-guest -- only the
+# run attribution is wrong. F-W25MRE-REV-1.
+#
+# UNCOMMITTED VARIANT (F-W25MRE-REV-2): the committed
+# dry-run.strace records the persona itself doing
+#   open("/tmp/w25mr-wire.out", O_WRONLY|O_CREAT|O_TRUNC) = 4
+#   write(4, "veridian-ldd guest: w25mre ...", n)   [x40]
+#   ioperm(0x3f8, 0x8, 1) = -1 EPERM                [x40]
+# i.e. a /tmp/w25mr-wire.out mark-mirror build that exists
+# in NO committed source revision (checked 177c38204,
+# eec43cde7, 77f1a6210, e8fbe2a3d, 6ea32d958 -- every
+# committed emit path is COM1-ioperm only). The committed
+# dry-run.out is that mirror file renamed, not a stdout
+# capture. Sibling lanes DOCUMENT the dry patch
+# (w25-memfd-secret: "persona byte-identical except the
+# documented dry patch: w25_com1_raw writes to dup'd fd
+# 300"); this lane's records never mention any variant --
+# the documented envelope is un-reproducible silently.

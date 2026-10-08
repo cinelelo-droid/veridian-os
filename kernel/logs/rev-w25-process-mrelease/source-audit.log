@@ -1,0 +1,98 @@
+# rev-w25-process-mrelease -- source audit (merge 6ea32d958)
+#
+# == merge identity ==
+#   merge 6ea32d958 on wave1/integration; parents P1 66cf1cbcd
+#   (post-w25-memfd-secret-rev integration, third-diet state) +
+#   P2 e8fbe2a3d (lane tip "carrier proof attempt 2").
+#   Window `git diff 6ea32d958^1..6ea32d958`: 23 files,
+#   +187867/-2 -- every changed file is a lane surface:
+#   .gitignore +6, TRACK-U +1 row, docs/tracku/W25_PROCESS_
+#   MRELEASE.md, loader.rs clause-only (+1 line of the mega-
+#   line), lib.rs +6 (MODS+ROWS+END+count arm), r01a pin +440,
+#   pack script +95 (mode 100755), init.c +980, uart.h +178,
+#   linux_leg.rs +58 census graft, evidence set (cmd.txt +
+#   carrier cmd.txt + carrier log + dry-run.out + dry-run.
+#   strace + elf-measure.txt + failed-*.txt + headonly/healed
+#   comm + host-probe.log + paired-*.log).
+#   diff3/conflict residue scan clean: no ^<<<<<<<, ^=======$,
+#   ^>>>>>>>, ^||||||| anywhere in the window.
+#   ZERO kernel/src/shared/libveridian/pm bytes.
+#
+# == firstness ==
+#   `process_mrelease` grep-verified zero call-sites outside
+#   the lane's own files (tools/, vmm_smoke/, kernel/tests/
+#   clean); pidfd_open's only prior doors are bare mint/close
+#   legs in sibling personas -- first dedicated surface for
+#   nr 448 + nr 434-as-gate verified.
+#
+# == persona audit (tools/linux-guest/src/w25-process-mrelease-
+#    init.c, 980 lines) ==
+#   33 counted stages, emit-after-own-check discipline: each
+#   stage computes its verdict THEN emits ok=N; `w25mre fail
+#   <s>` bail prefix can never alias a stage name (the census
+#   arm requires a stage-name + ' ' match). Children report
+#   over pipes and never touch COM1 -> single-writer wire.
+#   `w25xz` hush lines (printk-mute/echo-off/mounts/chld-mask/
+#   aff) are uncounted, emitted before the first stage.
+#   Fused trio verified at :668-761: narrated cover
+#   (SCHED_FIFO 30 attempt -> EPERM on host, honored guest-side
+#   + sched_setaffinity cpu1) then kill(SIGKILL)+mrelease+
+#   mrelease back-to-back, restore, deferred mark emits with
+#   {0,-ESRCH} verdict sets -- the wire carries whichever the
+#   race produced; HONEST machinery (only the records' run
+#   attribution is wrong, F-W25MRE-REV-1).
+#   Ledger: w25mre_n_mr/n_pf/n_ch tallied at each door call;
+#   cnt emits mr/pf/ch verbatim + r0/r1 VmRSS kB.
+#   Door census matches: 12x process_mrelease + 4x pidfd_open
+#   call sites exercised (incl. the child's drop-priv leg).
+#   EMIT PATH: w25_mark -> w25_com1_raw -> ioperm(0x3f8)+outb
+#   ONLY; on host-userns ioperm is -EPERM -> marks go nowhere.
+#   The committed strace records an open("/tmp/w25mr-wire.out")
+#   + write(4,mark) mirror inside the persona that NO committed
+#   revision carries (checked all five) -- F-W25MRE-REV-2.
+#
+# == lane door header (w25-process-mrelease-uart.h, 178 lines) ==
+#   w25mre_rel -> nr 448, w25mre_pfo -> nr 434 wrappers over
+#   w25_sc2; field/line helpers + the family detector state
+#   (w25mre_fam: 3=eno,1=live,0=unknown->park).
+#
+# == census graft (vmm_smoke/src/linux_leg.rs :15198-15232) ==
+#   `static W25MRE_CTRS: [AtomicU16; 36]` fn-scoped; packed
+#   `#[unsafe(link_section = ".data")] static W25MRE_STAGES:
+#   [u8; 131]` = the 33 stage names (33x3 + 32 separators =
+#   131B exact); `w25mre_arm` does `line.find("w25mre ")` then
+#   `&line.as_bytes()[p + 7..]` prefix-scan vs the blob split
+#   on ' ' (p+7 = past "w25mre " -- the disclosed p+6->p+7
+#   fix); cnt lines decode ` mr=`/` pf=`/` ch=` into
+#   CTRS[33..35] via the shared w25qc_dec_field (:11600);
+#   armed at BOTH uart sites (:21706 uart.line(n) THR scan,
+#   :29105 uart.line(uart.pending()) tail flush); loop-driven
+#   `w25mre done:` print at ~:33296 strictly after `w25kp
+#   done:` :33240 -- every counted stage's print is verbatim.
+#   The `all+` stage-name dodge (`+` != ' ') verified live on
+#   the carrier: all+ counted nowhere in the done line.
+#
+# == loader clause (init/src/loader.rs :2837 mega-line) ==
+#   `Re-aim (w25-process-mrelease, FEATURED re-measure)` grafted
+#   as a clause append, integrator-frozen. Claims re-derived:
+#   189/208 both shas reproduce (lane tip b4ddfe19.., base
+#   65bf9c78.. byte-exact on this box); merged-tip truth
+#   189/208 sha 6482e280..; DELTA 0 vs merge parent (189->189,
+#   LOAD2 +24B, LOAD3 +200B inside slack); band HELD
+#   3888..4096. Defects: recorded literal names stale
+#   ("w25mr "/"w25mr done:" pre-rename; 24B only true under
+#   "w25mre " names) -- F-W25MRE-REV-3; sha labels the lane
+#   tip honestly (no "on this tree" claim -- NOT the
+#   F-W25MS-REV-1 class).
+#
+# == records audit ==
+#   host-probe.log ADDENDUM (2) "PTRACE-SLOWED GAP MEASURED"
+#   claims the committed strace shows "the sealed v2 trio
+#   still lands process_mrelease(9,0) = 0 (prm)" -- the
+#   strace records `process_mrelease(9,0) = -1 ESRCH` :320;
+#   same claim rides sidecar DISCLOSURE 2 + the lane doc +
+#   the impl TRACK-U row. F-W25MRE-REV-1.
+#   sidecar CARRIER OUTCOME cites "the lane doc's DISCLOSURE"
+#   for the superseded attempt-1 carrier log's sha256 -- the
+#   doc records no sha anywhere. Dangling ref,
+#   F-W25MRE-REV-4.

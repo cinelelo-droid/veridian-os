@@ -1,0 +1,33 @@
+# suite comm -- base (66cf1cbcd) vs head (rev tip)
+# head-only (19): fails at HEAD that were green at BASE
+#   4 = this lane's own defect_* pins (expected-red until corr):
+#     r_rev_w25_process_mrelease::tests::defect_F_w25mre_rev1_prm_strace_claim
+#     r_rev_w25_process_mrelease::tests::defect_F_w25mre_rev2_mirror_variant_undisclosed
+#     r_rev_w25_process_mrelease::tests::defect_F_w25mre_rev3_clause_literal_names
+#     r_rev_w25_process_mrelease::tests::defect_F_w25mre_rev4_attempt1_sha_dangling
+#   15 = integrator-owned scope pins: sibling corr/rev pins see this
+#     lane's authored surfaces (review doc + evidence dir) in the lane
+#     delta and trip 'undeclared surface' checks -- heal at merge when
+#     the integrator declares the rev surfaces (same class as the impl
+#     lane's head-only set):
+#     r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces
+#     r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only
+#     r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only
+#     r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
+#     r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+#     r_corr_w25_futex::tests::corr_scope_declared_surfaces
+#     r_corr_w25_ipv6::tests::corr_scope_declared_surfaces
+#     r_corr_w25_madvise::tests::corr_scope_record_surfaces_only
+#     r_corr_w25_scm_rights::tests::corr_scope_record_surfaces_only
+#     r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only
+#     r_corr_w25_splice::tests::corr_scope_record_surfaces_only
+#     r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only
+#     r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only
+#     r_rev_w16_unsafe_docs::tests::bookkeeping
+#     r_sweep_ext_virtq::tests::t::scope_declared_surfaces
+# base-only (3): fails at BASE that pass at HEAD (post-merge heal --
+#   sibling zero_unowned_production_bytes pins resolve when the lane's
+#   production files become owned at the merge tip):
+#     r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+#     r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes
+#     r_rev_w21_console_open::tests::zero_unowned_production_bytes

@@ -1,0 +1,78 @@
+# rev-w25-process-mrelease -- syscall truth re-verified
+#
+# Kernel under probe: host 6.8.0-1061-aws (impl's probed
+# kernel, same box); guest Alpine 6.6.14-0-virt bzImage
+# (kernel/payloads/linux/bzImage).
+#
+# bzImage kallsyms (re-parsed independently): gzip stream at
+# offset 16057 -> zlib.decompressobj(31) -> 33,856,000B
+# vmlinux. Live-family symbols present:
+#   __x64_sys_process_mrelease  x1
+#   __x64_sys_pidfd_open        x1
+#   smaps_rollup                x4
+#   process_mrelease            x6
+#   task_will_free_mem          x1
+#   oom_reap_task_mm            x1
+# -> the guest wire records the LIVE family (5.15+ door);
+# KERNEL CONFIG DELTA = NONE in the tree.
+#
+# ABI verdicts re-verified on this box (committed strace +
+# this review's re-probe, identical classes):
+#   process_mrelease(-1,0)          -> -EBADF   (door exists)
+#   process_mrelease(0x7777,0)      -> -EBADF   (bogus fd, bfd)
+#   process_mrelease(pipefd,0)      -> -EBADF   (valid NON-
+#                                    pidfd fd -> EBADF, not
+#                                    EINVAL -- npd; the
+#                                    dispatch sketch's
+#                                    "-EINVAL" wrong)
+#   process_mrelease(pidfd,flags=1) -> -EINVAL  (flags gate, flg)
+#   process_mrelease(pidfd(self),0) -> -EINVAL  (self is not
+#                                    dying -- slf)
+#   process_mrelease(pidfd(live),0) -> -EINVAL  (task_will_
+#                                    free_mem needs a DYING
+#                                    victim; a SIGSTOP-parked
+#                                    live one is NOT releasable
+#                                    -- liv; the dispatch
+#                                    sketch's "sleeping/unreaped
+#                                    gets freed" wrong)
+#   pidfd_open(pid,0)               -> fd>=3    (no creds gate
+#                                    on the mint -- fd0/fd2/rlp)
+#   kill+SIGKILL then mrelease      -> {0,-ESRCH} race-honest
+#                                    (the woken victim's exit
+#                                    vs the covered release;
+#                                    rel/dup/prm all measured
+#                                    BOTH values across the
+#                                    four surfaces)
+#   mrelease(pidfd) after wait4     -> -ESRCH   (post-reap: the
+#                                    pidfd pins the pid object
+#                                    not a task -- rip/r2p)
+#   setuid(65534) under -Urn        -> -EINVAL  (single uid_map
+#                                    -- rld/v2u su=-22, uid 0)
+#   cross-uid mrelease(live v1)     -> -EINVAL  (reaches the
+#                                    not-dying gate, NEVER
+#                                    -EPERM: rlm; no uid/ptrace
+#                                    creds check exists in the
+#                                    5.15+ body -- the dispatch
+#                                    sketch's "-EPERM" wrong)
+#   sched_setscheduler(FIFO,30)     -> -EPERM   (userns init has
+#                                    no CAP_SYS_NICE on host
+#                                    pids -- w25xz sched rc=-1;
+#                                    the cover falls back to
+#                                    privilege-free setaffinity)
+#   sched_setaffinity(cpu1)         -> 0        (the cover's
+#                                    second layer, honored)
+#
+# Door-call census (committed strace + re-probe, identical):
+#   12x process_mrelease (11 parent + 1 inside the drop-priv
+#   child leg) + 4x pidfd_open (3 parent + 1 child)
+#   == cnt ledger mr=11 pf=3 ch=2 door-for-door.
+#
+# MMF_OOM_SKIP note: dup=0 lands when the victim's mm is still
+# attached-but-flagged (short-circuit idempotent release);
+# dup=-ESRCH lands when the victim's mm already freed at exit
+# (get_task_mm fails). Both are honest kernel verdicts for
+# "release again" -- the wire carries whichever the race
+# produced (dup measured 0 un-straced/guest, -3 under ptrace).
+#
+# Syscall numbers on x86-64 (MANIFEST/base symlink audited):
+#   process_mrelease = nr 448   pidfd_open = nr 434

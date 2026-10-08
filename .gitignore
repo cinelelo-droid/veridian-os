@@ -2210,3 +2210,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # (the lane's dry-run.strace sits outside the .log/.txt
 # family -- negated by name per F-W25MS-REV-6).
 !kernel/logs/w25-memfd-secret/**/*.strace
+
+# rev-w25-process-mrelease lane evidence dir (host re-probe +
+# FEATURED union ELF four-way fence measure + source audit)
+# under kernel/logs/rev-w25-process-mrelease/.
+!kernel/logs/rev-w25-process-mrelease/**/*.log
+!kernel/logs/rev-w25-process-mrelease/**/*.txt

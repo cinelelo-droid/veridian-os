@@ -12245,6 +12245,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_posix_timer", /* Re-aim (rev-w25-posix-timer): review pin mod admitted sorted */
         "r_rev_w25_ppoll", /* Re-aim (rev-w25-ppoll): review pin mod admitted sorted */
         "r_rev_w25_process_lifecycle", /* Re-aim (rev-w25-process-lifecycle): review pin mod admitted sorted */
+        "r_rev_w25_process_mrelease", /* Re-aim (rev-w25-process-mrelease): review pin mod admitted sorted */
         "r_rev_w25_process_vm", /* Re-aim (rev-w25-process-vm): review pin mod admitted sorted */
         "r_rev_w25_pthread", /* Re-aim (rev-w25-pthread): review pin mod admitted sorted */
         "r_rev_w25_ptrace", /* Re-aim (rev-w25-ptrace): review pin mod admitted sorted */
@@ -13709,6 +13710,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-process-lifecycle |", /* Re-aim (w25-process-lifecycle): this lane's ledger row admitted sorted */
         "| w25-process-lifecycle-rev |", /* Re-aim (rev-w25-process-lifecycle): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-process-mrelease |", /* Re-aim (w25-process-mrelease): this lane's ledger row admitted sorted */
+        "| w25-process-mrelease-rev |", /* Re-aim (rev-w25-process-mrelease): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-process-vm |", /* Re-aim (w25-process-vm): this lane's ledger row admitted sorted */
         "| w25-process-vm-rev |", /* Re-aim (rev-w25-process-vm): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-process-vm |", /* Re-aim (corr-w25-process-vm): corr ledger row admitted pair-adjacent to the impl/rev rows */
@@ -27989,3 +27991,5 @@ pub mod r_corr_w25_memfd_secret;
 // the successor_admits hatch.
 /* Re-aim (w25-restart-syscall): this lane's END decl */
 pub mod r_w25_restart_syscall;
+/* Re-aim (rev-w25-process-mrelease): this lane's END decl */
+pub mod r_rev_w25_process_mrelease;

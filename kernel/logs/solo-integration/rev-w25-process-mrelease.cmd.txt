@@ -1,0 +1,163 @@
+rev-w25-process-mrelease lane command + gate tails
+==================================================
+
+TIMESTAMP: 2026-10-08T04:22Z (UTC)
+RUNNER: devin session rev-w25-process-mrelease lane
+BASE: wave1/integration merged tip 6ea32d958 (review cut AT
+  the merge; parents 66cf1cbcd + e8fbe2a3d)
+BRANCH: rev/w25-process-mrelease
+PR: base wave1/integration
+VERDICT: REVISE -- 0C/2M/0m/2nn
+  F-W25MRE-REV-1 (M) falsified "prm=0 under strace" claim on
+    4 surfaces (committed strace records prm=-ESRCH :320)
+  F-W25MRE-REV-2 (M) committed dry-run evidence produced by
+    an uncommitted /tmp/w25mr-wire.out mirror variant; the
+    committed binary emits ZERO marks under the documented
+    envelope (reproduced)
+  F-W25MRE-REV-3 (nn) loader clause records pre-rename
+    "w25mr " literal names (24B true only under w25mre names)
+  F-W25MRE-REV-4 (nn) sidecar cites the doc for an attempt-1
+    carrier sha256 no surface records
+
+HOSTILE METHOD (nothing trusted):
+  1. Merge window enumerated file-by-file:
+     `git diff 6ea32d958^1..6ea32d958` = 23 files +187867/-2,
+     all lane surfaces; diff3/conflict-residue scan clean;
+     zero kernel/src/shared/libveridian/pm bytes.
+  2. FEATURED union ELF rebuilt FOUR ways with the verbatim
+     dispatch RUSTFLAGS recipe (agent.ld, --entry=_start,
+     -z max-page-size=4096, static/no-dynamic-linker,
+     w22-virtio-console; nightly-2026-09-02; isolated
+     CARGO_TARGET_DIR per tree):
+       lane base  c224467a2: 189 PT_LOAD (161+17+11) d208
+         sha256 65bf9c7852aa846c2e7e970c7eac6c217bdd8ec1c41
+         f979185cb84e13b894bd5  (clause base claim TRUE)
+       lane tip   e8fbe2a3d: 189 (161+17+11) d208
+         sha256 b4ddfe19d9e75cd0b2230b7598fa388f27bf503921e9
+         c958a7a5e234b7333a9d  (clause union sha = lane tip)
+       merge P1   66cf1cbcd: 189 (161+17+11) d208
+         sha256 74e18fe26ec7b7a19c213b25e8320cf7f2240d5af0d4
+         f21ad5b6c995a72bc1ef
+       merged tip 6ea32d958: 189 (161+17+11) d208
+         sha256 6482e280f757beb4ccd5ac734074d339f540e6c23d08
+         23ff9a23a3b52c88c65d
+     Merged-tree delta vs parent: LOAD2 0x10fe0->0x10ff8
+     = +24B (the literal claim byte-exact); LOAD3 0x00ade8->
+     0x00aeb0 = +200B (131B blob + 72B ctrs inside slack);
+     PT_LOAD 189->189 demand 208->208; band 3888..4096
+     fence-exact HELD. Full detail: kernel/logs/rev-w25-
+     process-mrelease/elf-remeasure.txt.
+  3. Carrier wire recounted door-for-door: sha256
+     5794a78c8a6f7e08089d932a053fb512019bdeddd72bf2d9e55abfa8
+     641cb945, 121,675 lines; 35 `w25mre ` occurrences =
+     33 stage marks (singleton ok=1 each) + `all` + `all+`;
+     `w25mre fail` count 0; cnt ledger `mr=11 pf=3 ch=2
+     r0=4096 r1=-3`; `w25mre done:` :121667 after
+     `w25kp done:` :121666 with all-1 counters; `w25mr
+     done:` :121641 all-zeros (rename holds; mremap census
+     cross-count mechanism verified in the graft source).
+  4. Persona rebuilt + host re-probe (6.8.0-1061-aws, same
+     kernel the impl probed):
+     a) committed bytes, verbatim envelope `sudo -n strace -f
+        unshare --fork --pid --mount-proc -Urn ./init`:
+        full door walk runs to the end-park but ZERO mark
+        bytes are emitted -- every w25_com1_raw is
+        `ioperm(0x3f8, 0x8, 1) = -1 EPERM` and early-returns
+        (committed-binary-reprobe.strace).
+     b) committed bytes + the documented sibling dry patch
+        (w25_com1_raw -> dup2(1,300) once + w25_write(300)):
+        40 lines == committed dry-run.out shape, 34 marks
+        ok=1 modulo volatiles (rs0 4116 vs 4124; rld su=-22,
+        v2u su=-22 uid=0 identical), strace door ledger 12
+        mrelease + 4 pidfd_open door-for-door identical to
+        the committed strace (host-reprobe.{out,strace}).
+     c) the committed dry-run.strace records the persona
+        opening /tmp/w25mr-wire.out (fd 4) and mirroring all
+        40 marks there -- a variant in no committed revision
+        (verified across 177c38204/eec43cde7/77f1a6210/
+        e8fbe2a3d/6ea32d958). The committed dry-run.out is
+        the mirror file renamed (F-2).
+  5. bzImage kallsyms re-parsed: gzip stream @16057 ->
+     33,856,000B vmlinux; __x64_sys_process_mrelease x1,
+     __x64_sys_pidfd_open x1, smaps_rollup x4,
+     process_mrelease x6, task_will_free_mem x1,
+     oom_reap_task_mm x1 -- live family, KERNEL CONFIG
+     DELTA = NONE.
+  6. Every impl pin claim audited against live bytes: census
+     graft (CTRS [AtomicU16;36] + 131B blob 33x3+32 +
+     w25mre_arm `p + 7` x2 sites :21706/:29105 +
+     w25qc_dec_field reuse + done print after w25kp's);
+     pack determinism byte-exact (init 0f8d9e56.., cpio
+     2cfdec0f..); paired-suite attribution consistent
+     (BASE 12235/1013, HEAD 12204/1052, head-only 39
+     integrator-owned, healed 0).
+
+REVIEW INVOCATION: `cd /tmp && RUST_MIN_STACK=16777216
+  R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<isolated>
+  cargo test --manifest-path
+  <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+  r_rev_w25_process_mrelease`
+  -> 12 tests: 8 verified-evidence pins green, 4 defect_*
+  pins expected-red asserting the FIXED state (see GATES
+  tail below).
+
+EVIDENCE: kernel/logs/rev-w25-process-mrelease/
+  elf-remeasure.txt           four-way FEATURED ELF measure
+  host-reprobe.txt            re-probe method + race table
+  host-reprobe.out            dry-patch re-probe wire (40L)
+  host-reprobe.strace         dry-patch re-probe strace
+  committed-binary-reprobe.strace  committed binary: zero-emit
+  kernel-semantics.txt        ABI verdicts + kallsyms
+  evidence-slices.log         carrier/strace/pack recounts
+  source-audit.log            window + persona + graft audit
+  paired-suite-base.log       r01a --lib @ 66cf1cbcd (P1)
+  paired-suite-head.log       r01a --lib @ this branch
+  suite-comm.txt              head-only/healed comm lists
+  failed-base.txt             base failed list
+  failed-head.txt             head failed list
+Sidecar: this file.
+
+GATES (verbatim tails):
+  own pins   : `cargo test --lib r_rev_w25_process_mrelease`
+    -> test result: FAILED. 8 passed; 4 failed; 0 ignored;
+    0 measured; 13326 filtered out -- the 4 failures are
+    exactly the defect_* pins asserting the FIXED state
+    (expected-red until corr):
+      defect_F_w25mre_rev1_prm_strace_claim
+      defect_F_w25mre_rev2_mirror_variant_undisclosed
+      defect_F_w25mre_rev3_clause_literal_names
+      defect_F_w25mre_rev4_attempt1_sha_dangling
+  paired     : BASE @66cf1cbcd (detached wt):
+    test result: FAILED. 12280 passed; 1019 failed;
+    19 ignored; finished in 267.86s
+    HEAD @rev tip:
+    test result: FAILED. 12284 passed; 1035 failed;
+    19 ignored; finished in 233.28s
+    head-only 19 = 4 own defect_* (expected-red) + 15
+    integrator-owned scope pins (sibling corr/rev pins see
+    this lane's authored surfaces in the lane delta and trip
+    undeclared-surface checks -- same class as the impl
+    lane's head-only set); healed 3 = sibling
+    zero_unowned_production_bytes pins resolving post-merge
+    (base-carried). See suite-comm.txt + failed-*.txt.
+  abi-freeze : `bash tools/check-abi-freeze.sh` ->
+    PASS (bound proof @ 3553a7e24ba7) (amendment-backed
+    drift): 8 drifted row(s) covered by 1 new marker(s)
+    PASS: no manifest-touching commits since latest gated
+    manifest commit 3553a7e24ba7 -- provenance walk empty
+    PASS: frozen surface identical to committed manifest
+    (regen provenance verified)
+  rustfmt    : `rustfmt --edition 2021 --check
+    kernel/tests/r01a-host/src/r_rev_w25_process_mrelease.rs`
+    -> clean
+
+PAIRED ATTRIBUTION: BASE = merge first parent 66cf1cbcd
+  (detached worktree, isolated CARGO_TARGET_DIR); HEAD = the
+  review branch tip. Any head-only failure must classify as
+  lane-authored surface only; base-carried drift red at both
+  ends is classified, not chased.
+
+RESIDUALS: lane-PR CI on this repo is ambient red (the
+  tcg-boot-smoke wall does not gate merges); this lane
+  authors zero production bytes -- the loader mega-line is
+  FROZEN per dispatch.
