@@ -1,0 +1,5 @@
+r_rev_w25_cachestat::tests::defect_F_w25cs_rev1_secretmem_host_record
+r_rev_w25_cachestat::tests::defect_F_w25cs_rev2_frk_dirty_fabricated
+r_rev_w25_cachestat::tests::defect_F_w25cs_rev3_mark_multiplicity_2x
+r_rev_w25_cachestat::tests::defect_F_w25cs_rev4_denial_record_mislabel
+r_w25_exit4713_wedge::tests::scope_zero_production_bytes

@@ -72,13 +72,50 @@
 #     clean (own file only; no cargo fmt).
 #   US-ASCII: authored files + every authored line verified
 #     ascii.
-# PAIRED SUITE TAILS -- RECORDED (post-freeze leg)
-#   base-failed.txt / head-failed.txt + comm files in
-#   kernel/logs/corr-w25-cachestat/:
-#   comm -13 (healed at head):
-#     defect_F_w25cs_rev1_secretmem_host_record
-#     defect_F_w25cs_rev2_frk_dirty_fabricated
-#     defect_F_w25cs_rev3_mark_multiplicity_2x
-#     defect_F_w25cs_rev4_denial_record_mislabel
-#   comm -23 (head-only reds): PENDING-RECORDED-LEG
-#   -- tail patched verbatim from the recorded run.
+# PAIRED SUITE TAILS -- RECORDED (post-freeze leg on the
+# committed tip; verbatim tails in
+# kernel/logs/corr-w25-cachestat/{base,head}-suite.log,
+# {base,head}-failed.txt, comm-healed.txt,
+# comm-head-only.txt):
+#   base leg (63e8ef7ba detached): FAILED 12390 passed /
+#     1020 failed / 19 ignored, 279.96s
+#   head leg (lane tip): FAILED 12371 passed / 1048 failed /
+#     19 ignored, 249.94s
+#   comm-healed.txt (base-only reds, gone at head) = 5:
+#     r_rev_w25_cachestat::tests::defect_F_w25cs_rev1_secretmem_host_record
+#     r_rev_w25_cachestat::tests::defect_F_w25cs_rev2_frk_dirty_fabricated
+#     r_rev_w25_cachestat::tests::defect_F_w25cs_rev3_mark_multiplicity_2x
+#     r_rev_w25_cachestat::tests::defect_F_w25cs_rev4_denial_record_mislabel
+#     r_w25_exit4713_wedge::tests::scope_zero_production_bytes
+#       (incidental green: its live-window pin expects
+#       init/src to hold exactly loader.rs -- this lane's
+#       clause graft satisfies it)
+#   comm-head-only.txt (head-only reds) = 33, all in the
+#     live-window scope-guard class: other lanes' pins diff
+#     merge_base()..HEAD (or sweep HEAD deltas) and trip on
+#     this lane's new bytes -- the init/src/loader.rs clause
+#     (a production-subtree byte the brief carves out) plus
+#     the corr record surfaces (CORR doc, corr pin file,
+#     corr sidecar, evidence dir). Classes: corr_scope_*
+#     declared-set/zero-production/records-only guards (23),
+#     rev/sweep/impl live-window sweeps (9: w16_unsafe_docs
+#     bookkeeping, w20_pdptr, w21_cf9, w21_console,
+#     w22_blk_persist, w25_file_mmap impl_scope,
+#     sweep_ext_virtq scope_declared_surfaces,
+#     w24_http_complete lane_scope_is_evidence_only,
+#     w25_vcpu_inject scope_zero_production_bytes),
+#     corr_rev1_stage_span_healed_at_tip (init-window guard
+#     whose `zero init bytes` assumption the carved-out
+#     loader byte legitimately breaks). Owners re-anchor;
+#     none is a w25cs pin.
+#   recorded-state filtered runs: r_corr_w25_cachestat
+#     9/9 green; r_rev_w25_cachestat 11/11 green (the four
+#     defect_F_w25cs_rev* all flipped).
+#   bash tools/check-abi-freeze.sh: PASS (tail in
+#     kernel/logs/corr-w25-cachestat/abi-freeze.log).
+#   rustfmt --edition 2021 --check
+#     kernel/tests/r01a-host/src/r_corr_w25_cachestat.rs:
+#     clean (own file only; no cargo fmt).
+#   US-ASCII: authored files + every authored line verified
+#     ascii (the loader graft slice; the pre-existing
+#     mega-line's own bytes stay as committed).
