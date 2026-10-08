@@ -2480,3 +2480,11 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/rev-w25-fspick/**/*.c
 # rev-w25-fspick sidecar rides kernel/logs/solo-integration/
 !kernel/logs/solo-integration/rev-w25-fspick.cmd.txt
+# kernel/logs/rev-w25-process-madvise/ are the hostile-review
+# evidence files (elf remeasure + host reprobe + audits):
+# .log/.txt/.c/.out/.strace kept under kernel/logs/rev-w25-process-madvise/.
+!kernel/logs/rev-w25-process-madvise/**/*.log
+!kernel/logs/rev-w25-process-madvise/**/*.txt
+# rev-w25-process-madvise sidecar rides kernel/logs/solo-integration/
+!kernel/logs/solo-integration/rev-w25-process-madvise.cmd.txt
+

@@ -1,0 +1,70 @@
+rev-w25-process-madvise -- FEATURED union ELF re-measure
+=========================================================
+This review's independent re-measure of the lane's stage_span
+claim. NOTHING trusted: four trees, four isolated target dirs,
+the verbatim RUSTFLAGS recipe recorded by the lane
+(kernel/logs/rev-w25-pkeys/elf-remeasure.txt convention):
+
+  RUSTFLAGS="-C link-arg=-Tagent.ld -C link-arg=--entry=_start \
+    -C link-arg=-z -C link-arg=max-page-size=4096 \
+    -C relocation-model=static -C code-model=small \
+    -C link-arg=-static -C link-arg=--no-dynamic-linker" \
+  cargo +nightly-2026-09-02 build -p vmm_smoke \
+    --target x86_64-unknown-none --release \
+    --features w22-virtio-console
+  readelf -lW -> per-LOAD ceil((vaddr%4096 + filesz)/4096)
+  demand = PT_LOAD pages + 18 stack + 1 DDENV
+  band check: base + demand <= limit (armed 3840..4096)
+
+Measured on this box (gcc/host identical, toolchain pinned
+nightly-2026-09-02 via vmm_smoke/rust-toolchain.toml):
+
+  lane fork point / cited baseline  e9059b8fe
+    sha256 7e520db465205976deab322bcb9ee0d951d00915d190ea944ad8227daab2e83e
+    LOADs (vaddr,filesz,pages):
+      (0x400000,0xa2000,162) (0x4a2000,0x11198,18)
+      (0x4b4000,0xb318,12) = 192 PT_LOAD
+      demand = 192+18+1 = 211
+    -> reproduces the clause's "baseline pre-graft 192/211"
+       AND the recorded sha byte-exact.
+
+  merge first parent (merge base)   0739b3ed7
+    sha256 b2c17f4f4f5b1325979424a5a42c8b1a95ecffbdd566c9f55dce40ebc94cbf04
+    LOADs:
+      (0x400000,0xa3000,163) (0x4a3000,0x111b0,18)
+      (0x4b5000,0xb428,12) = 193 PT_LOAD
+      demand = 193+18+1 = 212
+    -> byte-identical sha to rev-w25-faccessat2's merged-tip
+       record (the faccessat2 union already stood at 193/212
+       before this lane's graft landed).
+
+  lane tip == merged tip            a963a6e23 == 71d7a79f4 tree
+    sha256 454e15a1450d2b95338250c6cf26adf92c0e78080a2e71a04e38d126697c15d1
+    LOADs:
+      (0x400000,0xa3000,163) (0x4a3000,0x111c0,18)
+      (0x4b5000,0xb4e8,12) = 193 PT_LOAD
+      demand = 193+18+1 = 212
+    -> byte-exact with the sidecar's recorded post-rebase
+       measure (sha matches verbatim).
+
+  review base (dispatch point)      44a513b88
+    sha256 1b24dde5b3191d28623f429100083796e1406b52f26783e12d09ea20c66467db
+    LOADs:
+      (0x400000,0xa3000,163) (0x4a3000,0x111d8,18)
+      (0x4b5000,0xb5c0,12) = 193 PT_LOAD
+      demand = 193+18+1 = 212
+
+VERDICT ON THE FENCE: armed band 3840..4096 = 256 slots;
+demand 212 on every measured tree -> 3840+212 = 4052 <= 4096,
++44 headroom -- HELD everywhere.
+
+MARGINAL DELTA ON THE MERGED TREE: ZERO pages. Merge base
+193/212 -> merged tip 193/212; LOAD1 byte-same 0xa3000 (the
+w25mv arm/print slid into the .text slack), LOAD2
+0x111b0->0x111c0 (+0x10=16B, in-page), LOAD3
+0xb428->0xb4e8 (+0xc0=192B: the 127B .data stage blob +
+alignment, in-page). The clause's "baseline pre-graft
+192/211" + "PT_LOAD delta +1 page (.text)" is the LANE-FRAME
+delta vs e9059b8fe (pre-faccessat2-union) -- true numbers,
+disclosed as e9059b8fe in the doc+sidecar, but the merge's
+own marginal cost is zero pages (F-W25MV-REV-2, nn).

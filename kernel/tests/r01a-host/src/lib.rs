@@ -12303,6 +12303,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_posix_timer", /* Re-aim (rev-w25-posix-timer): review pin mod admitted sorted */
         "r_rev_w25_ppoll", /* Re-aim (rev-w25-ppoll): review pin mod admitted sorted */
         "r_rev_w25_process_lifecycle", /* Re-aim (rev-w25-process-lifecycle): review pin mod admitted sorted */
+        "r_rev_w25_process_madvise", /* Re-aim (rev-w25-process-madvise): review pin mod admitted sorted */
         "r_rev_w25_process_mrelease", /* Re-aim (rev-w25-process-mrelease): review pin mod admitted sorted */
         "r_rev_w25_process_vm", /* Re-aim (rev-w25-process-vm): review pin mod admitted sorted */
         "r_rev_w25_pthread", /* Re-aim (rev-w25-pthread): review pin mod admitted sorted */
@@ -13806,6 +13807,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-process-lifecycle |", /* Re-aim (w25-process-lifecycle): this lane's ledger row admitted sorted */
         "| w25-process-lifecycle-rev |", /* Re-aim (rev-w25-process-lifecycle): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-process-madvise |", /* Re-aim (w25-process-madvise): this lane's ledger row admitted sorted */
+        "| w25-process-madvise-rev |", /* Re-aim (rev-w25-process-madvise): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-process-mrelease |", /* Re-aim (w25-process-mrelease): this lane's ledger row admitted sorted */
         "| w25-process-mrelease-rev |", /* Re-aim (rev-w25-process-mrelease): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-process-mrelease |", /* Re-aim (corr-w25-process-mrelease): corr ledger row admitted sorted (pair-adjacent to the review row) */
@@ -28748,3 +28750,21 @@ pub mod r_w25_mempolicy_home;
 // hatch.
 /* Re-aim (rev-w25-fspick): this lane's END decl */
 pub mod r_rev_w25_fspick;
+
+// rev-w25-process-madvise: the hostile independent review
+// of the w25-process-madvise merge (71d7a79f4). Re-derives
+// merge identity, the 32-mark carrier wire + census graft,
+// the host door verdicts under both envelopes, the
+// four-way FEATURED union ELF measure, firstness, and the
+// bookkeeping surface; two defect_* pins assert the FIXED
+// state (expected-red until corr). Pin
+// kernel/tests/r01a-host/src/r_rev_w25_process_madvise.rs;
+// review doc docs/tracku/reviews/w25-process-madvise.md;
+// sidecar
+// kernel/logs/solo-integration/rev-w25-process-madvise.cmd.txt;
+// evidence kernel/logs/rev-w25-process-madvise/; TRACK-U +1
+// END row | w25-process-madvise-rev |. Decl at END -- every
+// prior END-reaching reader carries the successor_admits
+// hatch.
+/* Re-aim (rev-w25-process-madvise): this lane's END decl */
+pub mod r_rev_w25_process_madvise;

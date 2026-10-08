@@ -1,0 +1,79 @@
+rev-w25-process-madvise -- kernel semantics re-derived
+=======================================================
+Host: Linux devin-box 6.8.0-1061-aws x86_64 (the same kernel
+the lane probed). Independent probe: kernel/logs/
+rev-w25-process-madvise/host-reprobe.c -- raw inline-asm
+syscall for nr 440 + nr 434 (glibc syscall() flattens every
+error to -1 + errno, which hid the -errno decode in an early
+draft; the raw gate is what the nostdlib persona reads).
+
+Gate order inside __x64_sys_process_madvise (pidfd, vec,
+vlen, advice, flags), re-verified empirically:
+
+  1. flags != 0              -> -EINVAL  (FIRST: beats a dead
+     fd AND a bad vec -- fl1/fl2/fbf all -22, and
+     flag_over_badvec -22 even with vec=(void*)-1)
+  2. import_iovec            -> -EINVAL on vlen > UIO_MAXIOV
+     (0x100000 legs) / misaligned or empty iov handling;
+     -> -EFAULT on vec=(void*)-1 or PROT_NONE vec
+     (vbf/vbd/vpn all -14). Vec gate beats pidfd: vbd is
+     -14 over fd=-1, vec_over_badbehav -14 before advice.
+  3. pidfd_get_task          -> -EBADF bogus/closed/non-pidfd
+     fd (efd -9 x3, pidfd_over_badbehav -9 beating advice=0)
+     -> -ESRCH on a dead task (zombie AND post-reap: esr
+     -3/-3)
+  4. behavior_valid          -> -EINVAL advice outside
+     {COLD=20,PAGEOUT=21,WILLNEED=3,COLLAPSE=25}
+     (bh0/bh4/bhb -22 x3)
+  5. mm_access               -> -ESRCH NULL mm; -EACCES ptrace
+     deny -- mm/fork.c maps !ptrace_may_access to
+     ERR_PTR(-EACCES). THE SKETCH CORRECTION the lane
+     records is TRUE: the cross-uid priv-drop leg answers
+     -EACCES (-13), not -EPERM. Self-mm short-circuits
+     (mm == current->mm skips ptrace_may_access) so sdr
+     isolates the cap wall alone.
+  6. capable(CAP_SYS_NICE)   -> -EPERM -- names the INIT
+     userns: -Urn userns-root has every cap in its own ns
+     and still eats -EPERM (fam2 wire: every valid leg -1).
+  7. do_madvise walk         -> bytes advised on success
+     (fam1: 4096/8192/16384), -ENOMEM unmapped-or-hole
+     (nmm/prt -12, no partial count), -EINVAL VM_LOCKED+COLD
+     (lck -22), misaligned base (mis -22), COLLAPSE on
+     ineligible anon (clp -22).
+
+Envelope taxonomy (three families, all measured here):
+  fam1 capable (sudo -n unshare --fork --pid --mount-proc,
+    real uid0): bytes-advised on live legs; full grammar
+    battery; ept -EACCES; sdr -EPERM; cht 4096/4096/-22.
+    The guest /init-as-pid1-uid0 wire is fam1 -- the carrier
+    matches door-for-door.
+  fam2 capped (-Urn userns-root, or bare uid 1000): the cap
+    wall answers -EPERM on every leg past the grammar gates;
+    setuid drop fails honestly (-22 persona raw setuid /
+    -1 glibc setuid shape -- the lane records su=-22, this
+    probe's glibc leg reads -1; both are the failed drop).
+  fam3 doorless: -ENOSYS -- the absent-door honesty fork the
+    persona's gpd arms; UNSTAGEABLE on this 6.8 host (nr 440
+    exists since 5.10). Honest fork, not measured here.
+
+bzImage kallsyms re-derived (committed
+kernel/payloads/linux/bzImage: gzip magic @16057, vmlinux
+33,856,000 bytes): __x64_sys_process_madvise present,
+__x64_sys_pidfd_open present, __x64_sys_faccessat2 present.
+Guest Alpine 6.6.14-0-virt carries nr 440 -- the guest wire
+is the fam1 capable family.
+
+Verbatim verdict strings this review measured (host-reprobe-
+{urn,uid0}.log): gpd_cold_self 4096 / pgt_self 4096 /
+wnr_self 4096 / clp_self -22 / lck_locked lk=0 rc=-22 /
+mis_align -22 / fl1_flag1 -22 / fl2_flagFF -22 /
+fbf_flag1_badfd -22 / flag_over_badvec -22 / vl0_vlen0 0 /
+zln_iovlen0 0 / vbf_badvec -14 / vbd_badvec_badfd -14 /
+vpn_vec_prot_none -14 / vln_maxiov -22 / vec_over_badbehav
+-14 / pidfd_over_badbehav -9 / vv2_scatter 8192 / bh0_adv0
+-22 / bh4_dontneed -22 / bhb_big -22 / nmm_unmapped -12 /
+prt_hole -12 / efd_battery r1=-9 r2=-9 r3=-9 / esr_dead
+pfd rc=-3 rc2=-3 / ept_parent su=0 pfd rc=-13 / sdr_self
+su=0 pfd rc=-1 / cht_remote pfd r1=4096 r2=4096 r3=-22;
+fam2 (-Urn): every valid leg rc=-1 (-EPERM) with the same
+grammar legs -22/-14/-9/-3.
