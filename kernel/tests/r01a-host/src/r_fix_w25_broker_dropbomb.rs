@@ -248,7 +248,11 @@ mod tests {
     #[test]
     fn fix_pu5_sibling_consumers_clean() {
         let src = read_anchor(BROKER_RS);
-        let rel = window_text(&src, "pub fn release_provisioned<", "/// F-11: consume a session");
+        let rel = window_text(
+            &src,
+            "pub fn release_provisioned<",
+            "/// F-11: consume a session",
+        );
         let relc = flat(&code_only(&rel));
         assert!(
             relc.contains("session.bomb.defuse();drop(session);"),
@@ -587,7 +591,10 @@ fn main() {
             .lines()
             .find(|l| l.starts_with("| F-PU-5 |"))
             .unwrap_or_else(|| panic!("F-PU-5 row missing"));
-        assert!(row.contains("w25-broker-dropbomb"), "F-PU-5 row lost the lane");
+        assert!(
+            row.contains("w25-broker-dropbomb"),
+            "F-PU-5 row lost the lane"
+        );
         assert!(row.contains("broker.rs"), "F-PU-5 row lost the site");
         let doc = read_anchor(LANE_DOC);
         assert!(doc.contains("F-PU-5"), "lane doc lost F-PU-5");
@@ -596,7 +603,10 @@ fn main() {
             .lines()
             .find(|l| l.starts_with("| w25-broker-dropbomb |"))
             .unwrap_or_else(|| panic!("TRACK-U lost the lane row"));
-        assert!(row.contains("feat/w25-broker-dropbomb"), "row lost the branch");
+        assert!(
+            row.contains("feat/w25-broker-dropbomb"),
+            "row lost the branch"
+        );
         assert!(row.contains("F-PU-5"), "row lost the finding");
     }
 
@@ -675,14 +685,8 @@ fn main() {
             lib.contains("pub mod r_fix_w25_broker_dropbomb;"),
             "lane decl absent"
         );
-        assert!(
-            lib.contains("\"r_fix_w25_broker_dropbomb\""),
-            "MODS admit"
-        );
-        assert!(
-            lib.contains("\"| w25-broker-dropbomb |\""),
-            "ROWS admit"
-        );
+        assert!(lib.contains("\"r_fix_w25_broker_dropbomb\""), "MODS admit");
+        assert!(lib.contains("\"| w25-broker-dropbomb |\""), "ROWS admit");
         // Sorted MODS seat: "r_fix_vfs_mock" <
         // "r_fix_w25_broker_dropbomb" < "r_fp1".
         let mine = line_idx(&lib, "\"r_fix_w25_broker_dropbomb\"");
