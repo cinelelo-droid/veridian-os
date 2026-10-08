@@ -181,7 +181,8 @@ mod tests {
         // 13/15; the split-hold window F-TCB-REV-1-2 verified is closed.
         assert_eq!(
             sched.matches("expected_generation:Option<u64>").count(),
-            15, /* Re-aim (w25-ipc-signal-gen): +1 -- unblock_thread_inner's expected_generation param (F-TCB-DEEP-1) */ /* Re-aim (exit-status-r1-corr): +1 — delete_thread_door's witness param (F-ES1-2) */
+            15, /* Re-aim (w25-ipc-signal-gen): +1 -- unblock_thread_inner's expected_generation param (F-TCB-DEEP-1) */
+            /* Re-aim (exit-status-r1-corr): +1 — delete_thread_door's witness param (F-ES1-2) */
             "expected_generation surface census drifted"
         );
         assert_eq!(
