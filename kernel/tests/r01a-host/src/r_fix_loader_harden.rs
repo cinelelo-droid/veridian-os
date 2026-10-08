@@ -267,9 +267,13 @@ mod tests {
             "the warn-and-copy arm survives"
         );
         // The claim still precedes the copy and still feeds the
-        // pending-reserved sink (the pinned shape).
+        // pending-reserved sink (the pinned shape). Post
+        // fix/w25-boot-deposit the span base is the runtime-selected
+        // `deposit_phys` (relocated off KERNEL_PHYS_LOAD when the
+        // map reports foreign owners) -- fail-closed shape holds.
         assert!(f.contains("AllocateType::Address(phys)"));
-        assert!(f.contains("PendingReservedSink::push(KERNEL_PHYS_LOAD"));
+        assert!(f.contains("PendingReservedSink::push(deposit_phys"));
+        assert!(f.contains("deposit_physas*mutu8"));
     }
 
     // === F-SPAWN-1: declared payload that cannot stage denies

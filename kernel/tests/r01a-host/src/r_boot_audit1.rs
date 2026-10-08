@@ -355,15 +355,17 @@ mod tests {
         let flat_bl = flat(&bl);
         assert!(flat_bl.contains("KERNEL_PHYS_LOAD:u64=0x200000"));
         // Re-aim (a-boot-corr): the claim precedes the raw write.
+        // Re-aim (fix/w25-boot-deposit): the per-page Address claim
+        // moved inside `claim_deposit_span` (below main in file
+        // order); the ordering site is the helper call in main().
         let claim = flat_bl
-// Re-aim (a-boot-corr): the claim precedes the raw write.
-            .find("AllocateType::Address(phys)")
+            .find("claim_deposit_span(kernel_pages")
             .expect("the kernel-image claim is missing");
         let copy_pos = flat_bl
-            .find("KERNEL_PHYS_LOADas*mutu8")
+            .find("deposit_physas*mutu8")
             .expect("dest write moved");
         assert!(claim < copy_pos, "the claim must precede the copy");
-        assert!(flat_bl.contains("PendingReservedSink::push(KERNEL_PHYS_LOAD"));
+        assert!(flat_bl.contains("PendingReservedSink::push(deposit_phys"));
         // The copy still precedes the initrd/initramfs/stack/BootInfo
         // allocations (the claim is the first allocate_pages site).
         assert!(

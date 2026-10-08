@@ -255,14 +255,17 @@ mod tests {
         let bl = read_anchor(BL_MAIN);
         let flat_bl = flat(&bl);
         // The claim precedes the raw write.
+        // Re-aim (fix/w25-boot-deposit): the per-page Address claim
+        // moved inside `claim_deposit_span` (below main in file
+        // order); the ordering site is the helper call in main().
         let claim = flat_bl
-            .find("AllocateType::Address(phys)")
+            .find("claim_deposit_span(kernel_pages")
             .expect("the kernel-image claim moved");
         let copy = flat_bl
-            .find("KERNEL_PHYS_LOADas*mutu8")
+            .find("deposit_physas*mutu8")
             .expect("the image copy moved");
         assert!(claim < copy, "the kernel claim must precede the copy");
-        assert!(flat_bl.contains("PendingReservedSink::push(KERNEL_PHYS_LOAD"));
+        assert!(flat_bl.contains("PendingReservedSink::push(deposit_phys"));
         // >256 descriptors: refuse, don't truncate.
         assert!(flat_bl.contains("memorymapdescriptoroverflow"));
         assert!(
