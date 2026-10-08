@@ -1,1 +1,32 @@
-# paired base suite (r01a --lib @ 66cf1cbcd) -- PENDING: real tail patched at commit 2
+# paired BASE suite -- r01a-host --lib @ 66cf1cbcd (merge first parent)
+# worktree /tmp/w25mre-merge-parent (detached), CARGO_TARGET_DIR=/tmp/suite-base-mre-tgt
+# invocation: cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/tmp/w25mre-merge-parent cargo test --manifest-path /tmp/w25mre-merge-parent/kernel/tests/r01a-host/Cargo.toml --lib
+#
+test result: FAILED. 12280 passed; 1019 failed; 19 ignored; 0 measured; 0 filtered out; finished in 267.86s
+#
+# tail:
+    r_w5_sharedframe_uc_iomem::tests::protect_keeps_wc_when_the_word_keeps_it
+    r_w5_sharedframe_uc_iomem::tests::tracker_census_and_bookkeeping
+    r_w5_sharedframe_uc_iomem::tests::uc_install_flag_matrix
+    r_w5_sharedframe_uc_iomem::tests::uc_installs_demand_live_backing_and_granularity
+    r_w5_sharedframe_uc_iomem::tests::unmap_sweeps_uc_install_records
+    r_w6_dma_bind_perms::tests::census_cells_and_bookkeeping
+    r_w6_dma_bind_perms::tests::tracker_census
+    r_w6_gmem_large_map::tests::tracker_census
+    r_w6_sf_dma_program::tests::tracker_census
+    r_w7_iommu_multi_device::tests::tracker_census
+    r_w7_linux_guest_init::tests::evidence_and_bookkeeping
+    r_w7_sf_dma_unbind::tests::tracker_census
+    r_w8_dma_bind_widen::tests::census_cells_and_bookkeeping
+    r_w8_dma_bind_widen::tests::tracker_census
+    r_w8_sparse_init_null::tests::evidence_and_bookkeeping
+    r_w9_iommu_nested_shadow::tests::tracker_census
+    r_w9_native_halt_console::tests::evidence_and_bookkeeping
+    r_wave4_corr::tests::kernel_recount_measured
+    r_wave5_corr::tests::kernel_src_recount_at_lane_truth
+    r_wave_a_c6::tests::init_src_file_set_and_loc_final
+
+test result: FAILED. 12280 passed; 1019 failed; 19 ignored; 0 measured; 0 filtered out; finished in 267.86s
+
+error: test failed, to rerun pass `--lib`
+BASE_DONE rc=101

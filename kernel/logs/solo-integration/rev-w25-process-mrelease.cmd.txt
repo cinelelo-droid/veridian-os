@@ -117,11 +117,36 @@ EVIDENCE: kernel/logs/rev-w25-process-mrelease/
   failed-head.txt             head failed list
 Sidecar: this file.
 
-GATES (verbatim tails patched in at commit 2):
-  own pins   : <r_rev_w25_process_mrelease own-module tail>
-  paired     : BASE <N> passed / <N> failed; HEAD <N>/<N>;
-               head-only <N>, healed <N>
-  abi-freeze : <tools/check-abi-freeze.sh tail>
+GATES (verbatim tails):
+  own pins   : `cargo test --lib r_rev_w25_process_mrelease`
+    -> test result: FAILED. 8 passed; 4 failed; 0 ignored;
+    0 measured; 13326 filtered out -- the 4 failures are
+    exactly the defect_* pins asserting the FIXED state
+    (expected-red until corr):
+      defect_F_w25mre_rev1_prm_strace_claim
+      defect_F_w25mre_rev2_mirror_variant_undisclosed
+      defect_F_w25mre_rev3_clause_literal_names
+      defect_F_w25mre_rev4_attempt1_sha_dangling
+  paired     : BASE @66cf1cbcd (detached wt):
+    test result: FAILED. 12280 passed; 1019 failed;
+    19 ignored; finished in 267.86s
+    HEAD @rev tip:
+    test result: FAILED. 12284 passed; 1035 failed;
+    19 ignored; finished in 233.28s
+    head-only 19 = 4 own defect_* (expected-red) + 15
+    integrator-owned scope pins (sibling corr/rev pins see
+    this lane's authored surfaces in the lane delta and trip
+    undeclared-surface checks -- same class as the impl
+    lane's head-only set); healed 3 = sibling
+    zero_unowned_production_bytes pins resolving post-merge
+    (base-carried). See suite-comm.txt + failed-*.txt.
+  abi-freeze : `bash tools/check-abi-freeze.sh` ->
+    PASS (bound proof @ 3553a7e24ba7) (amendment-backed
+    drift): 8 drifted row(s) covered by 1 new marker(s)
+    PASS: no manifest-touching commits since latest gated
+    manifest commit 3553a7e24ba7 -- provenance walk empty
+    PASS: frozen surface identical to committed manifest
+    (regen provenance verified)
   rustfmt    : `rustfmt --edition 2021 --check
     kernel/tests/r01a-host/src/r_rev_w25_process_mrelease.rs`
     -> clean
