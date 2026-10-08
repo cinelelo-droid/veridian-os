@@ -44,7 +44,7 @@ mod tests {
     const SELF_RS: &str = "kernel/tests/r01a-host/src/r_fix_boot_deposit.rs";
     /// The lane's own content head -- pins diff the literal lane
     /// window `BASE..LANE_HEAD`, never a moving HEAD.
-    const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+    const LANE_HEAD: &str = "6526f98d7040613b51390315ef869eaaf7f7f12f";
     /// The wave1/integration tip this lane branched off.
     const BASE: &str = "8c83c7f95";
     const MAIN_RS: &str = "bootloader/src/main.rs";
