@@ -1,0 +1,34 @@
+MERGED af1ce624a linux_leg.rs graft boundary (dropped braces):
+
+                W25CS_CTRS[41].fetch_add(w25qc_dec_field(line, " ch=") as u8, Ordering::Relaxed);
+        }
+    }
+    // W25 (map-shadow-stack): ... graft comment ...
+    static W25HS_CTRS: [AtomicU64; 24] = [const { AtomicU64::new(0) }; 24];
+    #[unsafe(link_section = ".data")]
+    static W25HS_STAGES_B: [u8; 79] = *b"ini dck flg ... all";
+    const W25HS_STAGES: &str = unsafe { core::str::from_utf8_unchecked(&W25HS_STAGES_B) };
+    #[inline(never)]
+    fn w25hs_arm(line: &str) {
+        if let Some(p) = line.find("w25hs ") {
+            let rest = &line[p + 6..];
+            w25_scan_str(rest.as_bytes(), W25HS_STAGES, &W25HS_CTRS);
+            if rest.starts_with("cnt ") {
+                W25HS_CTRS[20..23].fetch_add(... ss=/mp=/mm=/ch= ...);
+    // W19 (reset-trampoline): ...        <-- the very next line
+    let mut w19_esc_lines = 0u64;
+
+UNCLOSED at the W19 comment (4): w25cs_arm's `cnt` if; w25hs_arm's
+`cnt` if; w25hs_arm's `if let Some(p)`; `fn w25hs_arm` itself.
+
+P1 (b88e66b1c) w25cs_arm tail after CS_CTRS[41] -- all three closes:
+            }
+        }
+    }
+LANE (9a38f3f1b) w25hs_arm tail after W25HS_CTRS[23] -- all three:
+            }
+        }
+    }
+HEALED minimal union (this review's scratch worktree, builds):
+    cs side gets its `            }` back; hs side gets
+    `            }\n        }\n    }`; sha 892f947e.

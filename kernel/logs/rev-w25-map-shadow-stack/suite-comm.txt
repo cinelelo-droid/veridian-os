@@ -1,0 +1,66 @@
+# rev-w25-map-shadow-stack paired suite comm
+# base (detached b88e66b1c, merge FIRST parent af1ce624a^1):
+#   test result: FAILED.  12365 passed; 1017 failed; 19 ignored
+#   (231.47s)
+# head (af1ce624a + this review's record files):
+#   test result: FAILED.  12383 passed; 1026 failed; 19 ignored
+#   (226.80s)
+# per-leg CARGO_TARGET_DIR; RUST_MIN_STACK=16777216;
+# R01A_HOST_REPO_ROOT=<wt>; `cargo test --manifest-path
+# <wt>/kernel/tests/r01a-host/Cargo.toml --lib`
+#
+# head-set classification:
+#   * the four defect_* pins assert FIXED states and are
+#     red-by-design until the corr lane;
+#   * `rev_bookkeeping` + `suite_second_pass_honest` are the
+#     self-referential bootstrap pair -- they read this
+#     committed comm file and are green once it records the
+#     honest set (they ran red in the measured suite because
+#     the in-tree comm file at that moment did not exist yet;
+#     same bootstrap every rev lane records);
+#   * `r_corr_w25_chroot_pivot::tests::corr_rev5_w25fn_braces_held`
+#     (brace delta 5, wants the healthy 1),
+#     `r_corr_w25_posix_timer::tests::corr_rev6_merge_heal_integrity_verified`
+#     (linux_leg.rs brace delta 4637-4632 "looks folded again"),
+#     `r_rev_w25_posix_timer::tests::healed_union_complete`
+#     (same delta) -- THREE independent foreign pins tripped by
+#     the SAME root cause as this review's F-W25HS-REV-1: the
+#     merged linux_leg.rs is missing 4 closing braces at the
+#     w25cs_arm->w25hs_arm graft boundary (delta 5, 4 stray
+#     opens). Ambient red here, corroborating evidence there;
+#   * `r_ext_virtq_correctness::tests::defect_union_fanotify_census_blocks_close_before_relay`
+#     -- foreign union-census pin, ambient drift against the
+#     merged file set, not w25hs-implicated.
+# base-set classification: `r_rev_w20_pdptr_shadow::tests::
+# zero_unowned_production_bytes` -- production-byte census
+# calibrated to a newer file set than the detached-base
+# snapshot; ambient foreign drift in the healed direction
+# (identical classification recorded by rev-w25-userfaultfd
+# and rev-w25-membarrier for the same name).
+# own-module sanity: ZERO r_w25_map_shadow_stack::tests::* reds
+# on the head leg (the 8 impl pins stay green at the merged
+# tip); the only r_rev_w25_map_shadow_stack reds are the four
+# defect_* pins (+ the two bootstrap pins above).
+# count cross-check: +18 pass / +9 fail vs base. New names at
+# head: 8 r_w25_map_shadow_stack impl pins (green) + 19 rev
+# pins (13 measured green in-stream: 12 green + 1 own-record;
+# the two bootstrap pins measured red as explained). Ambient
+# flips: four foreign names went red at head (the three
+# brace-trip pins + the ext census pin) and one went green
+# (base-only below). Net: (8+13) - 4 + 1 rename-class = +18;
+# fail +9 = 4 defect + 2 bootstrap + 3 foreign brace-trip,
+# consistent with the 10-name head-only list below plus the
+# single name that moved the other way into the base-only set.
+# head-only
+r_corr_w25_chroot_pivot::tests::corr_rev5_w25fn_braces_held
+r_corr_w25_posix_timer::tests::corr_rev6_merge_heal_integrity_verified
+r_ext_virtq_correctness::tests::defect_union_fanotify_census_blocks_close_before_relay
+r_rev_w25_map_shadow_stack::tests::defect_C_w25hs_rev1_merge_dropped_braces
+r_rev_w25_map_shadow_stack::tests::defect_M_w25hs_rev2_stage_span_shas_not_merged_tip
+r_rev_w25_map_shadow_stack::tests::defect_m_w25hs_rev3_pack_script_wrong_persona
+r_rev_w25_map_shadow_stack::tests::defect_n_w25hs_rev4_unm_no_eno_sentinel
+r_rev_w25_map_shadow_stack::tests::rev_bookkeeping
+r_rev_w25_map_shadow_stack::tests::suite_second_pass_honest
+r_rev_w25_posix_timer::tests::healed_union_complete
+# base-only
+r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes

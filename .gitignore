@@ -2267,8 +2267,31 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/rev-w25-cachestat/**/*.log
 !kernel/logs/rev-w25-cachestat/**/*.txt
 
+
+# w25-mount-setattr lane gate logs (paired suite tails +
+# host dry-run + carrier) + evidence -- keep files under
+# kernel/logs/w25-mount-setattr/.
+!kernel/logs/w25-mount-setattr/**/*.log
+!kernel/logs/w25-mount-setattr/**/*.txt
+!kernel/logs/w25-mount-setattr/**/*.strace
+!kernel/logs/w25-mount-setattr/**/*.out
+# w25-mount-setattr sidecar rides
+# kernel/logs/solo-integration/ unignored; explicit negation
+# per the lane brief's "+2 negations ... + your
+# solo-integration sidecar".
+!kernel/logs/solo-integration/w25-mount-setattr.cmd.txt
+
+# rev-w25-map-shadow-stack lane evidence dir (own nr-453 re-probe +
+# ELF four-tree re-derivation + merge compile-error capture +
+# merge-region slice + pack re-run + paired suite comms) under
+# kernel/logs/rev-w25-map-shadow-stack/.
+!kernel/logs/rev-w25-map-shadow-stack/**/*.log
+!kernel/logs/rev-w25-map-shadow-stack/**/*.txt
+
+
 # corr-w25-cachestat lane evidence dir (re-probe transcript +
 # paired suite logs + comm diffs + abi-freeze): .log/.txt
 # files kept under kernel/logs/corr-w25-cachestat/.
 !kernel/logs/corr-w25-cachestat/**/*.log
 !kernel/logs/corr-w25-cachestat/**/*.txt
+

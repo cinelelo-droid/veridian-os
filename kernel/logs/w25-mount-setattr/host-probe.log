@@ -1,0 +1,187 @@
+w25-mount-setattr host probe -- 6.8.0-1061-aws (this box)
+============================================================
+
+TAG NOTE: probe marks below print `w25sa <leg>` -- the
+dispatch-assigned tag as written when the probes ran.
+It is OWNED by w25-sched-affinity's census on the union
+tip; the lane rides `w25sb`/`w25sq` instead (disclosed in
+the sidecar + doc + pin header). Answers are identical;
+only the prefix differs.
+
+SURFACE: mount_setattr(dfd, path, flags, struct mount_attr *,
+size) -- x86_64 nr 442, live since linux 5.12. attr carries
+{attr_set, attr_clr, propagation, userns_fd}, each u64;
+MOUNT_ATTR_SIZE_VER0 = 32. First dedicated measurement in
+the corpus (sibling w25-mount-api minted the mounts but
+never called the attr arm).
+
+PROBE SHAPE (the box-killer fence): every leg ran inside
+`unshare -mpf --mount-proc` (CLONE_NEWNS + CLONE_NEWPID +
+private /proc), all mounts made under a sacrificial scratch
+dir only, never on /tmp or $HOME mounts, and every mount
+state died with the namespace. Two probe passes:
+
+  probe.c (v1): zeroed mount_attr legs -- DISCOVERED the
+    kernel nop early-return: SYSCALL_DEFINE5 returns 0
+    before any fd/path lookup when
+    attr_set==0 && attr_clr==0 && propagation==0, so every
+    v1 grammar leg read a meaningless rc=0. Recorded for
+    honesty, superseded by v2.
+  probe2.c (v2): every grammar/size/flags leg carries a REAL
+    attr (attr_set=NOSUID or equivalent nonzero); the userns
+    legs ride a forked child's unshare(CLONE_NEWUSER) fd.
+
+SOURCE PARITY CHECK: v6.6 (guest) vs v6.8 (host)
+fs/namespace.c mount_setattr logic diffed verbatim --
+identical order: flags-mask EINVAL -> usize>PAGE_SIZE -E2BIG
+-> usize<32 -EINVAL -> !may_mount -EPERM ->
+copy_struct_from_user -> all-zero nop early-out ->
+build_mount_kattr (propagation mask + hweight>1 EINVAL,
+~MOUNT_SETATTR_VALID_FLAGS EINVAL, the atime enum rules) ->
+build_mount_idmapped -> user_path_at -> do_mount_setattr.
+MOUNT_SETATTR_PROPAGATION_FLAGS = MS_UNBINDABLE|MS_PRIVATE|
+MS_SLAVE|MS_SHARED; MOUNT_ATTR_NOSYMFOLLOW = 0x200000 is
+present in 6.6.14 stable.
+
+VERBATIM TRUTH TABLE (probe2.log, 6.8.0-1061-aws):
+  door: real attr + bad fd -> -EBADF; zeroed attr + bad fd
+    -> rc=0 (the nop early-return, before fd lookup)
+  flags: unknown bit -> -EINVAL; AT_NO_AUTOMOUNT,
+    AT_SYMLINK_NOFOLLOW, AT_EMPTY_PATH, AT_RECURSIVE and the
+    all-four combo -> 0
+  size: 0/8/31 -> -EINVAL; 32 -> 0; 64 zero tail -> 0; 64
+    nonzero tail / >PAGE_SIZE -> -E2BIG; bad ptr -> -EFAULT
+  path/fd: fd -9999 w/ EMPTY_PATH -> -EBADF; ENOENT -> -2;
+    "" w/o EMPTY_PATH -> -ENOENT; NULL -> -EFAULT; non-
+    mountpoint dir -> -EINVAL; regular file -> -EINVAL;
+    dirfd + "" + EMPTY_PATH -> 0 (fl shows NOSUID landed);
+    NOTE dfd is ignored on an absolute path (a bad fd there
+    lands the attr, not -EBADF -- measured, POSIX grammar)
+  symlink: follow -> 0 (lands on the target mount);
+    NOFOLLOW on the link -> -EINVAL
+  transitions: RDONLY set -> fl|1, write -> -EROFS; clr ->
+    fl&~1, write lands; set+clr SAME bit in one call -> net
+    SET (set wins); NOSUID|NODEV|NOEXEC|NODIRATIME set/clr
+    land in one call
+  atime enum: bare value in attr_set -> -EINVAL; partial
+    mask in attr_clr -> -EINVAL; two values -> -EINVAL;
+    proper clr=0x70 + set=NOATIME/STRICTATIME/RELATIME each
+    land (f_flags 0x400 / neither-atime-bit / 0x1000)
+  propagation: MS_PRIVATE/MS_SHARED/MS_SLAVE/MS_UNBINDABLE
+    each land 0 on an attached mount; MS_BIND, MS_REMOUNT,
+    and two propagation bits -> -EINVAL; propagation +
+    attr_set in one call -> both land
+  detached (fsmount fd): RDONLY set/clr -> 0; propagation
+    -> 0 -- the detached arm of do_mount_setattr
+  idmap: userns_fd > INT_MAX -> -EINVAL; bad fd -> -EBADF;
+    non-userns fd -> -EINVAL; init userns fd -> -EPERM;
+    IDMAP in attr_clr -> -EINVAL; IDMAP on the DETACHED
+    mount + child's userns -> 0; a second IDMAP -> -EPERM;
+    IDMAP on the ATTACHED mount + valid userns -> -EINVAL
+  MOUNT_ATTR_NOSYMFOLLOW -> 0
+  AT_RECURSIVE: lands the attr on the top mount AND the
+    sub-mount (both f_flags carry the bit); non-recursive
+    touches only the top
+  privilege: a setuid(65534) child's setattr -> -EPERM
+
+The persona dry-run (dry-run.out) re-measures all of the
+above through the guest persona binary itself on this host
+under the same unshare envelope: 38/38 counted marks ok=1,
+cnt sa=63 st=33 rf=30 mt=16 ch=2; dry-run.strace counts 64
+mount_setattr doors (63 parent + 1 child) -- door-for-door.
+
+FENCE NOTE: stage_span 3840..4096 (256 slots, radix-12);
+union demand on merge-base = 191 PT_LOAD + 18 stack + 1
+DDENV = 210. The census graft's FEATURED union re-measure:
+baseline 191 -> grafted 192 (+1: the 43 u8 counters crossed
+LOAD3's 32B tail slack; the 150B stage blob + ~18B of new
+literals fit inside LOAD2's slack verbatim).
+
+RAW probe2.c OUTPUT (6.8.0-1061-aws, unshare -mpf):
+w25sa unsh rc=0 errno=0
+w25sa priv rc=0 errno=0
+w25sa mnt rc=0 errno=17
+w25sa symlink setup failed
+w25sa dck rc=-1 errno=9
+w25sa nop rc=0 errno=0
+w25sa bdf rc=-1 errno=22
+w25sa bd9 rc=-1 errno=9
+w25sa nep rc=-1 errno=2
+w25sa emp rc=-1 errno=2
+w25sa nll rc=-1 errno=14
+w25sa nmp rc=-1 errno=22
+w25sa fil rc=-1 errno=22
+w25sa slf rc=0 errno=0
+w25sa sln rc=-1 errno=22
+w25sa dfd rc=0 fl=4130
+w25sa rfd rc=-1 errno=22
+w25sa fuk rc=-1 errno=22
+w25sa fna rc=0 errno=0
+w25sa fnf rc=0 errno=0
+w25sa fcm rc=0 errno=0
+w25sa fal rc=0 errno=0
+w25sa sro rc=0 fl=4131 wr=-30
+w25sa cro rc=0 fl=4130 wr=0
+w25sa sxo rc=0 fl=4131 (net set? rdonly=1)
+w25sa atm rc=0 fl=1058
+w25sa ast rc=0 fl=34
+w25sa arl rc=0 fl=4130
+w25sa apt rc=-1 errno=22
+w25sa abv rc=-1 errno=22
+w25sa asb rc=-1 errno=22
+w25sa dps rc=0 errno=0
+w25sa din rc=-1 errno=22
+w25sa dbf rc=-1 errno=9
+w25sa dnu rc=-1 errno=22
+w25sa dii rc=-1 errno=1
+w25sa idc rc=-1 errno=22
+w25sa did rc=0 (ush=y ufd=5)
+w25sa di2 rc=-1 errno=1
+w25sa aim rc=0 errno=0
+w25sa aia rc=-1 (attached+valid userns)
+w25sa probe2 done
+
+RAW persona dry-run counted marks (init binary on host):
+veridian-ldd guest: w25sz printk-mute rc=1
+veridian-ldd guest: w25sz echo-off rc=0
+veridian-ldd guest: w25sz mounts=5
+veridian-ldd guest: w25sa ini pid=1 ppid=0 ok=1
+veridian-ldd guest: w25sa uns us=0 pv=0 ok=1
+veridian-ldd guest: w25sa dir t=0 s=0 l=0 f=3 ok=1
+veridian-ldd guest: w25sa dck rc=-9 eno=0 ok=1
+veridian-ldd guest: w25sa mnt fso=3 cfg=0 cre=0 fsm=4 ok=1
+veridian-ldd guest: w25sa att mov=0 ok=1
+veridian-ldd guest: w25sa rw op=3 wr=14 fs=0 typ=16914836 blk=1024 ok=1
+veridian-ldd guest: w25sa sro rc=0 fl=4129 wr=-30 ok=1
+veridian-ldd guest: w25sa cro rc=0 fl=4128 wr=3 ok=1
+veridian-ldd guest: w25sa sfl rc=0 fl=6190 ok=1
+veridian-ldd guest: w25sa cfl rc=0 fl=4128 ok=1
+veridian-ldd guest: w25sa sxo rc=0 fl=4130 ok=1
+veridian-ldd guest: w25sa atm a1=0 f1=1056 a2=0 f2=32 a3=0 f3=4128 ok=1
+veridian-ldd guest: w25sa atx p1=-22 p2=-22 p3=-22 ok=1
+veridian-ldd guest: w25sa suk s=-22 c=-22 ok=1
+veridian-ldd guest: w25sa idc rc=-22 ok=1
+veridian-ldd guest: w25sa prp p1=0 p2=0 p3=0 p4=0 ok=1
+veridian-ldd guest: w25sa prx b=-22 r=-22 t=-22 ok=1
+veridian-ldd guest: w25sa pxc rc=0 fl=4130 cl=0 ok=1
+veridian-ldd guest: w25sa flg uk=-22 na=0 nf=0 cm=0 ok=1
+veridian-ldd guest: w25sa lnk f=0 n=-22 ok=1
+veridian-ldd guest: w25sa siz s0=-22 s8=-22 s31=-22 s32=0 zt=0 nt=-7 pg=-7 bp=-14 ok=1
+veridian-ldd guest: w25sa pth bd=-9 ne=-2 em=-2 nl=-14 nm=-22 fi=-22 ok=1
+veridian-ldd guest: w25sa dfd np=0 rc=0 ok=1
+veridian-ldd guest: w25sa otr fd=3 ok=1
+veridian-ldd guest: w25sa det s1=0 c1=0 pr=0 ok=1
+veridian-ldd guest: w25sa urn fk=2 us=y uf=4 ok=1
+veridian-ldd guest: w25sa idm rc=0 ok=1
+veridian-ldd guest: w25sa id2 rc=-1 ok=1
+veridian-ldd guest: w25sa idx at=-22 hi=-22 bf=-9 nu=-22 iu=-1 ok=1
+veridian-ldd guest: w25sa sny rc=0 fl=12322 ok=1
+veridian-ldd guest: w25sa sub mk=0 fso=3 fsm=4 mov=0 ok=1
+veridian-ldd guest: w25sa rec rc=0 tf=12322 sf=4130 ok=1
+veridian-ldd guest: w25sa nrc rc=0 tf=12330 sf=4130 ok=1
+veridian-ldd guest: w25sa upr fk=3 ec=1 ok=1
+veridian-ldd guest: w25sa um2 u1=0 u2=0 neg=-2 ok=1
+veridian-ldd guest: w25sa cnt sa=63 st=33 rf=30 mt=16 ch=2 ok=1
+veridian-ldd guest: w25sa all ini uns dir dck mnt att rw sro cro sfl cfl sxo atm atx suk idc prp prx pxc flg ok=1
+veridian-ldd guest: w25sa all+ lnk siz pth dfd otr det urn idm id2 idx sny sub rec nrc upr um2 cnt all ok=1
+Killed

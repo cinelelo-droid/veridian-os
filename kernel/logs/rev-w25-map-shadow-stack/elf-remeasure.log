@@ -1,0 +1,29 @@
+rev-w25-map-shadow-stack ELF re-derivation (this lane's own builds;
+recipe: RUSTFLAGS="-C link-arg=-Tagent.ld -C link-arg=--entry=_start
+-C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static
+-C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker"
+cargo build -p vmm_smoke --target x86_64-unknown-none --release
+--features w22-virtio-console; demand = sum(per-LOAD
+ceil((va%4096+filesz)/4096)) + 18 stack + 1 DDENV).
+
+TREE                          LOAD2     LOAD3    PT_LOAD  demand  sha256
+460aa7232 (merge-base)        0x11020   0xafb0   191      210     9391fc604c3e774a433ad9fbb59d52c6193324355ec33a47d969b7dbf4361fb5
+b88e66b1c (af1ce624a^1, P1)   0x110c0   0xafe0   191      210     1ed43acae26629301e65b779af61e5b978400a71ae330fdd768465a0a1c0598f
+9a38f3f1b (lane tip, P2)      0x11030   0xb0c0   192      211     78c8243bea5532bf9b1ba490ca29e91cf9d31ecb1e1c6064affdb0f8a4190d5d
+af1ce624a + 4-brace heal      0x110d0   0xb0f0   192      211     892f947ec284a142d124678e04822680deded104a6683da80f174a222dc1bae8
+(162+18+N pages each; LOAD1 0xa2000 = 162 everywhere)
+
+Verdicts:
+- clause "BASELINE (ungrafted tip) sha 9391fc60" = the MERGE-BASE
+  ELF byte-exact, NOT the merge's first parent (b88e66b1c -> 1ed43aca;
+  same 191 pages/demand 210, different bytes: the w25cs census unioned).
+- clause "GRAFTED ... re-measured on this merged tree sha 78c8243b,
+  LOAD3 0xafb0 -> 0xb0c0" = the LANE-TIP ELF byte-exact, NOT this
+  merged tree: the merged tree does not even compile as committed
+  (4 dropped closing braces), and the healed-union re-measure gives
+  sha 892f947e, LOAD3 0xafe0 -> 0xb0f0 (the +0x110 census .data delta
+  lands the same either way; only the recorded digits/shas are the
+  lane tree's).
+- count narrative accidentally correct at the true boundary:
+  191 -> 192 PT_LOAD, demand 210 -> 211, delta +1, band 3840..4096
+  (256 slots) covers 211 with 45 headroom. Safe direction -> M.
