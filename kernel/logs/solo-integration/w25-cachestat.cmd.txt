@@ -2,16 +2,16 @@
 # DISCLOSURES
 #   1. WIRE TAG w25cs (verified free vs w25f2/w25rs/w25mre/
 #      w25ms/w25kp/w25fv/w25at/w25pk/w25cr/w25mp/w25mr).
-#   2. STOP-AND-REPORT TAKEN -- see VERDICT below. The
-#      mrelease+restart-syscall union tip (6479fc38a) is
-#      already over the armed staging fence on this box:
-#      elf_pages 191 (162+18+11) + 18 stack (the loader's
-#      domain_stack_pages(), NOT the stale +16 convention
-#      the comment chain quotes) + 1 DDENV = demand 210 >
-#      band 3888..4096. Baseline and grafted measure the
-#      identical 191 -> my graft lands PT_LOAD delta 0, the
-#      breach predates it and is not fixable inside lane
-#      license (the +2 pages are other lanes' code mass).
+#   2. TIP BREACH FOUND + STOP-AND-REPORTED + HEALED. The
+#      pre-heal union tip (6479fc38a) measured demand 210 >
+#      band 3888..4096 (elf_pages 191 + 18 stack from the
+#      loader's domain_stack_pages() -- NOT the stale +16
+#      convention -- + 1 DDENV): the mrelease+restart-syscall
+#      union crossed at merge time. This lane reported it;
+#      the integrator's b1b2f4102 radix-12 repartition
+#      re-based the span to 3840..4096 (256 slots) and the
+#      lane rebased onto 6d879ecec. Baseline and grafted
+#      measure the identical 191 -> PT_LOAD delta 0.
 #   3. strace 5.16 logs nr 451 as `syscall_0x1c3` and prints
 #      two garbage tail registers -- pre-decoder quirk, the
 #      door ledger still matches door-for-door (cs=37 parent
@@ -46,20 +46,12 @@
 #          cachestat/filemap_cachestat in kallsyms
 #          (zlib.decompressobj(16+MAX_WBITS) over the gzip
 #          member at offset ~16057, vmlinux ~33.8MB).
-# VERDICT  BLOCKED AT TIP -- pre-existing fence breach.
-#          Carrier records the loader's own denial:
-#            [loader] staging demand 210 exceeds declared
-#            span 3888..4096; denied
-#          (terminal_marker=absent). Evidence: BASELINE tip
-#          ELF 191 elf_pages sha256
-#          9391fc604c3e774a433ad9fbb59d52c6193324355ec33a47d96
-#          9b7dbf4361fb5 measured on this box; GRAFTED 191
-#          sha256 1ed43acae26629301e65b779af61e5b978400a71ae
-#          330fdd768465a0a1c0598f -- delta 0, breach is not
-#          this lane's. All lane artifacts are complete and
-#          the wire lands the moment the integrator heals
-#          the union tip to elf_pages <= 189 or re-arms the
-#          band.
+# VERDICT  WIRE LANDED -- 37/37 counted marks + cnt ledger
+#          + `w25cs done:` census echo on the healed tip.
+#          Graft PT_LOAD delta 0 (baseline 191 == grafted
+#          191, sha256s in host-probe.log). Pre-heal the
+#          loader denied the spawn -- verbatim verdict
+#          preserved in carrier-denied-at-tip.log.
 # GOAL EVIDENCE
 #   kernel/logs/w25-cachestat/host-probe.log -- every verdict
 #     host-measured on 6.8.0-1061-aws under sudo -n unshare
@@ -83,11 +75,14 @@
 #     --run-root /tmp/w25cs-run \
 #     --log kernel/logs/w25-cachestat/carrier-release.host-smp1-m768.log
 # CARRIER PROOF
-#   DENIED AT TIP (staging demand 210 > 208). Expected wire
-#   once healed: 37 counted marks ini..all + `w25cs all`
-#   presence list + `w25cs cnt cs=37 wr=10 rd=4 mm=3 ch=1`
-#   ledger + leg-side `w25cs done:` census echo strictly
-#   after `w25rs done:` -- pinned in r_w25_cachestat.rs.
+#   carrier-release.host-smp1-m768.log: all 37 counted
+#   marks ini..all present (guest iterates twice -> each
+#   appears 2x; per-boot census =1s), `w25cs cnt` ledger
+#   cs=37 wr=10 rd=4 mm=3 ch=1, `w25cs done:` census echo
+#   strictly after `w25rs done:` -- all ok=1.
+#   GUEST DELTA: 6.6 tmpfs marks written folios PG_dirty
+#   (wr4 d=4, frk d=3) vs host 6.8's d=0 -- persona binds
+#   d == 0 || d == c (all-or-nothing shmem-dirty).
 # GATES (own-module)
 #   cargo check -p vmm_smoke --target x86_64-unknown-none
 #     --features w22-virtio-console: PASS
@@ -96,12 +91,11 @@
 #     16,896B deterministic cpio
 #   host dry-run: 37/37 ok=1; strace ledger door-for-door
 #   FEATURED ELF re-measure: BASELINE 191 == GRAFTED 191
-#   paired suite vs 6479fc38a base worktree: PENDING (runs
-#     after integrator heal decision)
-#   cargo test --lib r_w25_cachestat: machinery/bookkeeping/
-#     ascii pins green NOW; carrier-log + census-honest pins
-#     assert the marks a healed tip will emit (expected-red
-#     until the tip is inside the fence)
-# PAIRED / PUSH / PR -- held pending the integrator's call on
-#   the tip breach (heal tip vs re-arm band). Branch state is
-#   delta-0-clean and pushable on request.
+#   cargo test --lib r_w25_cachestat: 8/8 green (full
+#     carrier+census assertions live post-heal)
+#   abi-freeze PASS; rustfmt own file clean; US-ASCII clean
+#   carrier on healed tip: 37/37 marks ok=1, all/all+,
+#     cnt cs=37 wr=10 rd=4 mm=3 ch=1, `w25cs done:` after
+#     `w25rs done:`; terminal_marker=observed
+# PAIRED suite vs 6d879ecec base worktree + push + PR base
+#   wave1/integration -- closing out below.

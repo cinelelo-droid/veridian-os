@@ -72,13 +72,16 @@
 //! w25qc_dec_field reused for the cnt ledger, and a
 //! loop-driven `w25cs done` print strictly after w25rs's.
 //! FEATURED union re-measure on this tree: 191 PT_LOAD
-//! (162+18+11) == the tip baseline verbatim -- PT_LOAD
-//! delta 0. DISCLOSED: the tip's real demand is 191+18+1 =
-//! 210 (domain_stack_pages is 18, not the chain's stale
-//! +16) > band 3888..4096 -- a pre-existing breach from the
-//! mrelease+restart-syscall union; the carrier records the
-//! loader's denial and the wire lands once the integrator
-//! heals the tip.
+//! (162+18+11) == the baseline verbatim -- PT_LOAD delta 0.
+//! FENCE DISCLOSURE (resolved integrator-side): the tip's
+//! real demand is 191+18+1 = 210 (domain_stack_pages is 18,
+//! not the chain's stale +16); the pre-heal union tip ran
+//! 210 > band 3888..4096 (a merge-time breach this lane
+//! STOP-and-reported, corroborated by rev-w25-restart-
+//! syscall's F-W25RS-REV-1). The b1b2f4102 radix-12
+//! repartition re-based the span to 3840..4096 (256 slots,
+//! 46 headroom); the carrier wire then landed verbatim --
+//! the denied run is preserved as carrier-denied-at-tip.log.
 //!
 //! Scope: persona + pack + leg census arms + evidence +
 //! pins + docs + bookkeeping + the loader band re-measure
@@ -470,9 +473,14 @@ mod tests {
         assert_eq!(sfield(frk, " rc="), 0, "frk rc= must be 0");
         assert_eq!(field(frk, " c="), 3, "frk c= must be 3");
         assert_eq!(field(frk, " wst="), 0, "frk wst= must be 0");
-        // No fail marks, no ok=0 anywhere on the wire.
+        // No fail marks, no ok=0 on any w25cs mark (other
+        // lanes' census fields carry their own ok= counts).
         assert_eq!(find(&log, "w25cs fail "), 0, "fail mark seen");
-        assert_eq!(find(&log, " ok=0"), 0, "an ok=0 mark exists");
+        let bad = log
+            .lines()
+            .filter(|l| l.contains("w25cs ") && l.contains("ok=0"))
+            .count();
+        assert_eq!(bad, 0, "an ok=0 mark exists");
     }
 
     /// The census-vs-wire consensus: the leg's `w25cs done`
@@ -492,10 +500,16 @@ mod tests {
             .find(|l| l.contains("w25cs done:"))
             .unwrap_or("");
         assert!(!done.is_empty(), "w25cs done: line must exist");
+        // The carrier iterates the guest persona once per
+        // boot; each boot's census counts its own marks, so
+        // the per-boot wire count is the total divided by the
+        // number of ini emissions (= the number of boots).
+        let boots = find(&log, "w25cs ini ") as u64;
+        assert!(boots >= 1, "no boot count");
         for stage in STAGES {
             let needle = format!(" {stage}=");
             let census = field(done, &needle);
-            let wire = find(&log, &format!("w25cs {stage} ")) as u64;
+            let wire = find(&log, &format!("w25cs {stage} ")) as u64 / boots;
             assert_eq!(
                 census, wire,
                 "census {stage}= mismatch: {census} vs wire {wire}"

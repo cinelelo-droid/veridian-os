@@ -33,7 +33,11 @@ nr_evicted, nr_recently_fouled}, flags)`:
   is unevictable without swap); truncate drops folios;
   close+reopen sees the same per-inode cache; the cache is
   global across tasks (the clone child reads the same
-  counts). nr_dirty on ext4 goes 4->0 across fsync;
+  counts). nr_dirty is a tmpfs kernel-variant: the guest's
+  6.6 tmpfs marks every written folio dirty (d == c) while
+  the host's 6.8 tmpfs reports 0 -- the persona binds the
+  all-or-nothing shared truth (d == 0 || d == c). nr_dirty
+  on ext4 goes 4->0 across fsync;
   nr_evicted/nr_recently_fouled move only under real
   reclaim pressure (host probe: cg-v2 memory.high battery --
   evicted drains under refault; fouled is the workingset
@@ -109,21 +113,25 @@ BASELINE 191 PT_LOAD (162+18+11) sha256
 1ed43acae26629301e65b779af61e5b978400a71ae330fdd768465a0a1c0598f
 -- PT_LOAD DELTA 0.
 
-**DISCLOSED TIP BREACH (pre-existing, not this graft)**:
-domain_stack_pages() returns 18 for vmm_smoke.elf -- the real
-demand is elf_pages + 18 stack + 1 DDENV = +19, not the
-+16-stack convention the loader comment chain still quotes.
-Tip demand is therefore 191+19 = 210 > band 3888..4096: the
+**FENCE DISCLOSURE (resolved integrator-side)**:
+domain_stack_pages() returns 18 for vmm_smoke.elf -- the
+real demand is elf_pages + 18 stack + 1 DDENV = +19, not
+the +16-stack convention the loader comment chain still
+quotes. The pre-heal union tip (6479fc38a) therefore ran
+demand 210 > the old 3888..4096 band: the
 mrelease+restart-syscall union crossed the armed fence at
 merge time undetected (+1 LOAD1, +1 LOAD2 vs the rs-era
-189-page measure). The carrier records the loader's own
-denial verbatim:
-`[loader] staging demand 210 exceeds declared span
-3888..4096; denied` -- the guest never booted.
-STOP-AND-REPORT taken: the wire lands the moment the
-integrator heals the union tip to elf_pages <= 189 or
-re-arms the band. See kernel/logs/w25-cachestat/
-host-probe.log.
+189-page measure). This lane STOP-and-reported the loader's
+verbatim denial
+(`[loader] staging demand 210 exceeds declared span
+3888..4096; denied`, preserved as
+kernel/logs/w25-cachestat/carrier-denied-at-tip.log) --
+corroborated integrator-side by rev-w25-restart-syscall's
+F-W25RS-REV-1. The b1b2f4102 radix-12 repartition re-based
+the span to 3840..4096 (256 slots); demand 210 sits inside
+with 46 headroom, the armed literal stays 4096, and the
+grafted ELF measures the identical 191 pages on the
+rebased tree. The wire then landed verbatim.
 
 ## Merge-artifact heal (loader.rs)
 
@@ -151,6 +159,9 @@ nothing); the armed literal stays 4096.
   (strace 5.16 logs it as `syscall_0x1c3`).
 - `kernel/logs/w25-cachestat/carrier-release.host-smp1-m768.log`
   -- the live guest wire + the `w25cs done:` census echo.
+- `kernel/logs/w25-cachestat/carrier-denied-at-tip.log` --
+  the loader's verbatim staging denial on the pre-heal tip
+  (evidence of the union-tip breach, not this graft).
 - `kernel/logs/solo-integration/w25-cachestat.cmd.txt` -- the
   lane sidecar (invocations, disclosures, gate tails).
 

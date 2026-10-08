@@ -420,9 +420,14 @@ void w25_main(void)
     w25_ln_str(l, " rc=");
     w25cs_i64(l, rc);
     w25cs_emit_counts(l);
+    /* nr_dirty is a kernel-variant on tmpfs: 6.8 shmem
+     * does not track PG_dirty (host probe d=0) while the
+     * guest's 6.6-virt marks every written folio dirty
+     * (d==nr_cache). All-or-nothing is the shared truth. */
     w25cs_tail(l, w25cs_eno ? rc == -38
                           : (rc == 0 && w25cs_s.nr_cache == 4 &&
-                             w25cs_s.nr_dirty == 0 &&
+                             (w25cs_s.nr_dirty == 0 ||
+                              w25cs_s.nr_dirty == 4) &&
                              w25cs_s.nr_writeback == 0 &&
                              w25cs_s.nr_evicted == 0 &&
                              w25cs_s.nr_recently_fouled == 0));
@@ -598,7 +603,8 @@ void w25_main(void)
     w25cs_emit_counts(l);
     w25cs_tail(l, w25cs_eno ? rc == -38
                           : (rc == 0 && w25cs_s.nr_cache == 4 &&
-                             w25cs_s.nr_dirty == 0));
+                             (w25cs_s.nr_dirty == 0 ||
+                              w25cs_s.nr_dirty == 4)));
 
     /* mfd -- an anonymous memfd IS a shmem mapping: its
      * pages count as present. */
@@ -797,7 +803,8 @@ void w25_main(void)
                                         &w25cs_frk_ss, 0);
             w25cs_exit(w25cs_frk_rc == 0 &&
                        w25cs_frk_ss.nr_cache == 3 &&
-                       w25cs_frk_ss.nr_dirty == 0 &&
+                       (w25cs_frk_ss.nr_dirty == 0 ||
+                        w25cs_frk_ss.nr_dirty == 3) &&
                        w25cs_frk_ss.nr_evicted == 0 &&
                        w25cs_frk_ss.nr_recently_fouled == 0
                        ? 0 : 5);

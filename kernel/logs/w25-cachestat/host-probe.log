@@ -210,3 +210,36 @@ elf_pages 189 or re-arms the band. All lane artifacts
 (persona/header/pack/census graft/pins/bookkeeping) are
 delta-0 complete and will produce the wire the moment the
 tip is inside the fence.
+
+
+================================================================
+FENCE HEALED -- rebased onto 6d879ecec (2026-10-08)
+================================================================
+
+Integrator repartitioned the band at b1b2f4102 (radix-12
+repartition, F-W25RS-REV-1): stage_span 3888..4096 ->
+3840..4096 = 256 declared slots -- demand 210 sits inside
+with 46 headroom; the E0062 duplicate-limit fold was
+absorbed into the same line. The lane rebased; the grafted
+ELF re-measured on the rebased tree: 191 elf_pages
+(162+18+11), sha256
+1ed43acae26629301e65b779af61e5b978400a71ae330fdd768465a0a1c0598f
+-- byte-identical to the pre-rebase grafted measure (the
+heal touched loader.rs spec literals, not vmm_smoke bytes).
+Baseline-vs-graft PT_LOAD delta stays 0.
+
+Carrier re-run on the healed tip: the vmm_smoke spawn stages
+(demand 210 <= 256 slots), the guest boots the Alpine
+6.6.14-0-virt bzImage, and the persona emits all 37 counted
+marks + all/all+ + cnt ledger + the leg's `w25cs done:`
+census echo. The denied run is preserved as
+carrier-denied-at-tip.log (the loader's own verdict text,
+evidence of the pre-heal breach).
+
+GUEST-VS-HOST SEMANTIC DELTA found on the wire: the guest's
+6.6 tmpfs marks every written shmem folio PG_dirty ->
+nr_dirty == nr_cache (wr4 d=4, frk d=3), while the host's
+6.8 tmpfs reports nr_dirty 0 for the same calls. The
+persona's tmpfs-dirty legs bind the all-or-nothing shared
+truth (d == 0 || d == c) -- the ext4 battery in this log
+carries the real dirty/writeback/evicted/fouled semantics.
