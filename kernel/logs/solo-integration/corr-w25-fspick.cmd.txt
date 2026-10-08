@@ -1,0 +1,59 @@
+corr-w25-fspick cmd.txt -- corrective leg healing the
+rev-w25-fspick findings (review merged 2324b0e99; doc
+docs/tracku/reviews/w25-fspick.md; lane branched off
+origin/wave1/integration tip f934b5f80).
+
+Surface heals (lane's own record surfaces only):
+  init/src/loader.rs -- w25-fspick clause comment records
+    per-tree shas (BASELINE b2c17f4f.. at merge base
+    0739b3ed7; GRAFTED 76401d0a.. on the LANE TIP
+    91aa2920b; merged tip 44a513b88 builds 1b24dde5..).
+    Comment text only; armed literals + `limit:` line
+    shape untouched.
+  kernel/logs/solo-integration/w25-fspick.cmd.txt --
+    (5) FENCE section re-narrated per tree; same sha set.
+  kernel/logs/w25-fspick/host-probe.log -- the teardown
+    block now attributes -EBUSY to the held O_PATH dir
+    fds and records pick-fd-alone -> 0.
+  docs/tracku/W25_FSPICK.md -- the Pinned-teardown
+    bullet carries the same corrected attribution.
+  docs/tracku/reviews/w25-fspick.md -- append-only
+    `## Corrective addendum (corr-w25-fspick)` CLOSED
+    rows + Defect pins paragraph at file END.
+Re-probe evidence: kernel/logs/corr-w25-fspick/
+  corr-probe.{c,log,strace} -- this lane's own glibc
+  syscall() isolation probe under `sudo -n unshare
+  --fork --pid --mount-proc` on 6.8.0-1061-aws
+  (scratch /tmp/corr-pi-probe): pick fd alone ->
+  umount2 = 0; O_PATH/O_RDONLY|O_DIRECTORY dir fd ->
+  -EBUSY; cwd inside -> -EBUSY; pick fd still held
+  while the O_PATH fd closes -> 0.
+ELF re-verification: kernel/logs/corr-w25-fspick/
+  elf-reverify.txt -- verbatim RUSTFLAGS recipe on
+  detached worktrees; merged tip 1b24dde5.. + lane tip
+  76401d0a.. reproduce byte-exact; current tip
+  f934b5f80 builds 1db528ca.. (w25mh graft drift,
+  disclosed; band +43).
+
+Gates (verbatim tails below):
+  (1) scoped pin suite on the frozen head -- the two
+      defect_* pins in the frozen r_rev_w25_fspick flip
+      green plus r_corr_w25_fspick green:
+        PENDING-UNTIL-HEAD-LEG-RECORDED
+  (2) paired base-vs-head suite comm -- base detached at
+      f934b5f80 vs head: only own defect_* pins flip
+      red -> green:
+        PENDING-UNTIL-HEAD-LEG-RECORDED
+  (3) bash tools/check-abi-freeze.sh:
+        PENDING-UNTIL-HEAD-LEG-RECORDED
+  (4) cargo check -p init (clause comment still parses):
+        PENDING-UNTIL-HEAD-LEG-RECORDED
+  (5) gcc -Wall probe compile:
+        PENDING-UNTIL-HEAD-LEG-RECORDED
+  (6) rustfmt --check own file + US-ASCII authored
+      surfaces:
+        PENDING-UNTIL-HEAD-LEG-RECORDED
+
+This file is the corr lane's own sidecar: healed-surface
+inventory, gate tails, and the paired-suite comm
+classification.

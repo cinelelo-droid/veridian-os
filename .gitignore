@@ -2488,3 +2488,12 @@ kernel/logs/w13-virtio-rng/**/target/
 # rev-w25-process-madvise sidecar rides kernel/logs/solo-integration/
 !kernel/logs/solo-integration/rev-w25-process-madvise.cmd.txt
 
+# corr-w25-fspick evidence dir (corr-probe source/log/strace +
+# elf-reverify + paired suite tails) --
+# kernel/logs/corr-w25-fspick/.
+!kernel/logs/corr-w25-fspick/**/*.log
+!kernel/logs/corr-w25-fspick/**/*.txt
+!kernel/logs/corr-w25-fspick/**/*.c
+!kernel/logs/corr-w25-fspick/**/*.strace
+# corr-w25-fspick sidecar rides kernel/logs/solo-integration/
+!kernel/logs/solo-integration/corr-w25-fspick.cmd.txt

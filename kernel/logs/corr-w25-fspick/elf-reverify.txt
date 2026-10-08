@@ -1,0 +1,44 @@
+== corr-w25-fspick union-ELF re-verify (F-W25PI-REV-1) ==
+recipe (verbatim from kernel/logs/w25-fspick/elf-measure.txt
++ the loader clause):
+  RUSTFLAGS="-C link-arg=-Tagent.ld -C link-arg=--entry=_start
+    -C link-arg=-z -C link-arg=max-page-size=4096
+    -C relocation-model=static -C code-model=small
+    -C link-arg=-static -C link-arg=--no-dynamic-linker"
+  cargo +nightly-2026-09-02 build -p vmm_smoke --target
+    x86_64-unknown-none --release --features
+    w22-virtio-console
+sha256sum + readelf -lW on
+  target/x86_64-unknown-none/release/vmm_smoke.
+
+merged tip 44a513b88 (detached worktree /tmp/wt-corr-pi-merged):
+  sha256 1b24dde5b3191d28623f429100083796e1406b52f26783e12d09ea20c66467db
+    LOAD  0x001000 0x0000000000400000 0x0a3000 0x0a3000 R E 0x1000
+    LOAD  0x0a4000 0x00000000004a3000 0x0111d8 0x0111d8 R   0x1000
+    LOAD  0x0b6000 0x00000000004b5000 0x00b5c0 0x00b5c0 RW  0x1000
+  193 PT_LOAD (163+18+12), demand 212.
+
+lane tip 91aa2920b (detached worktree /tmp/wt-corr-pi-lanetip):
+  sha256 76401d0ab9eadaf20d37649086225a2ee74a3f84aa0343ea3da37696f0f66d12
+    LOAD  0x001000 0x0000000000400000 0x0a3000 0x0a3000 R E 0x1000
+    LOAD  0x0a4000 0x00000000004a3000 0x0111c8 0x0111c8 R   0x1000
+    LOAD  0x0b6000 0x00000000004b5000 0x00b4f8 0x00b4f8 RW  0x1000
+  193 PT_LOAD (163+18+12), demand 212.
+
+current tip f934b5f80 (this lane's base, detached worktree
+/tmp/wt-corr-pi-curtip):
+  sha256 1db528cadce8a92cd0b52eb84149c60c63bca1552ceb3acd43387c6121b72167
+    LOAD  0x001000 0x0000000000400000 0x0a4000 0x0a4000 R E 0x1000
+    LOAD  0x0a5000 0x00000000004a4000 0x011228 0x011228 R   0x1000
+    LOAD  0x0b7000 0x00000000004b6000 0x00b710 0x00b710 RW  0x1000
+  194 PT_LOAD (164+18+12), demand 213 -- the w25-mempolicy-home
+  graft (merged 691..) landed between 44a513b88 and this tip;
+  band 3840..4096 still covering, +43 headroom.
+
+VERDICT: the recorded merged-tip sha 1b24dde5 reproduces
+byte-exact at 44a513b88; the recorded grafted sha 76401d0a
+reproduces byte-exact at the LANE TIP 91aa2920b (the w25mv
+graft absent). The healed clause + sidecar now cite each sha
+with its own tree -- the F-W25PI-REV-1 provenance mislabel is
+closed. Demand 212 on both cited trees; the armed
+3840..4096 = 256-slot band holds with +44 headroom on each.

@@ -104,9 +104,21 @@ dirfd grammar:
   file/x                              = -20  -ENOTDIR
   NULL path                           = -14  -EFAULT
 
-Pinned-mount teardown:
-  umount2(mnt, 0) with pick fd held   = -16  -EBUSY
-  close all picks -> umount2          = 0
+Pinned-mount teardown (record CORRECTED, corr-w25-fspick
+F-W25PI-REV-2): the original first line here attributed
+the -EBUSY to the held pick fd alone -- falsified on
+6.8.0-1061-aws: a held fspick fscontext fd ALONE yields
+umount2 = 0 (the pick ctx contributes no mount pin). The
+-EBUSY was produced by the still-open O_PATH dir fds
+inside the mount -- the same pin the guest ebs leg rode
+via ofd/ofd2 (init.c :798: "ofd stays open here as the
+second pin"). Re-probed with this lane's own strace'd
+isolation probe -- kernel/logs/corr-w25-fspick/
+corr-probe.{c,log,strace}:
+  umount2(mnt, 0), pick fd alone held        = 0
+  umount2(mnt, 0), pick + O_PATH dir fd held = -16  -EBUSY
+  umount2(mnt, 0), O_PATH freed, pick held   = 0
+  close all pins -> umount2          = 0
   post-umount stat                    = -2   -ENOENT
 
 KALLSYMS (committed payloads/linux/bzImage, Alpine
