@@ -108,12 +108,14 @@ mod tests {
     /// The flattened body of the window.
     fn fn_body(text: &str, open: &str, next: &str) -> String {
         let (start, end) = fn_window(text, open, next);
-        flat(&text
-            .lines()
-            .skip(start - 1)
-            .take(end - start)
-            .collect::<Vec<_>>()
-            .join("\n"))
+        flat(
+            &text
+                .lines()
+                .skip(start - 1)
+                .take(end - start)
+                .collect::<Vec<_>>()
+                .join("\n"),
+        )
     }
 
     // === F-ARCH-A2: the stack walk is bounded to the live
@@ -147,11 +149,7 @@ mod tests {
             "fn bounded_stack_dump(",
             "pub extern \"C\" fn divide_error_handler(",
         );
-        let header = src
-            .lines()
-            .take(start)
-            .collect::<Vec<_>>()
-            .join("\n");
+        let header = src.lines().take(start).collect::<Vec<_>>().join("\n");
         assert!(
             header.contains("w25-arch-diag"),
             "lane marker absent at the helper"
@@ -255,7 +253,13 @@ mod tests {
             "pub extern \"C\" fn double_fault_handler(",
             "pub extern \"C\" fn invalid_tss_handler(",
         );
-        for field in ["frame.rip", "frame.rsp", "frame.cs", "frame.rflags", "frame.error_code"] {
+        for field in [
+            "frame.rip",
+            "frame.rsp",
+            "frame.cs",
+            "frame.rflags",
+            "frame.error_code",
+        ] {
             assert!(
                 df.contains(&format!("emergency_write_hex({field})")),
                 "#DF lost the {field} field"
@@ -368,10 +372,7 @@ mod tests {
             last_mod == "pub mod r_fix_arch_diag;" || successor_admits(last_mod),
             "the END decl block carries this pin"
         );
-        assert!(
-            lib.contains("pub mod r_fix_arch_diag;"),
-            "lane decl absent"
-        );
+        assert!(lib.contains("pub mod r_fix_arch_diag;"), "lane decl absent");
         assert!(lib.contains("\"r_fix_arch_diag\""), "MODS admit");
         assert!(lib.contains("\"| w25-arch-diag |\""), "ROWS admit");
         // Sorted MODS seat: "r_fabric_hygiene" <
