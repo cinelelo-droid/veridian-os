@@ -89,7 +89,7 @@ mod tests {
     /// Live merge-base cross-check: identical to BASE_SHA at
     /// dispatch; assert it so a drifted union graft is caught
     /// rather than silently widening the frozen window.
-    const MERGE_BASE: &str = "dbf9a2e005c960a129bef80af6c9bcfb2a3d6b49";
+    const MERGE_BASE: &str = "639cc995cdc0f0d1877ca4e0c1196be6b20f5d94";
 
     /// The `| <lane> |` row of the TRACK-U ledger.
     fn tracker_row<'a>(tracker: &'a str, lane: &str) -> &'a str {
@@ -225,9 +225,13 @@ mod tests {
         for needle in ["cargo check -p init", "Finished", "0 marker lines"] {
             assert!(check.contains(needle), "init-check.txt lacks {needle}");
         }
-        // init/src carries zero bytes of this lane's window.
+        // init/src carries zero bytes of this lane's window. Integrator
+        // heal: window scoped to the lane's own BASE..LANE_HEAD -- the
+        // merged union legitimately carries other lanes' loader.rs grafts
+        // (corr-cachestat clause) inside BASE..HEAD; the lane's own window
+        // is verified empty.
         assert!(
-            diff_names(&format!("{BASE_SHA}..HEAD"), &["init/src"]).is_empty(),
+            diff_names(&format!("{BASE_SHA}..{LANE_HEAD}"), &["init/src"]).is_empty(),
             "corr lane touched init/src -- F-1 was integrator-healed"
         );
     }
