@@ -101,3 +101,10 @@ PAIRED ATTRIBUTION:
                 Lane doc: docs/tracku/W25_DMA_RECORD_FIX.md.
                 Host pins: kernel/tests/r01a-host/src/r_fix_w25_dma_record.rs
                 (LANE_HEAD window 9dbfa5809..83b469e6a).
+POST-PUSH CI NOTE: PR #674's only job (tcg-boot-smoke) failed in
+                ~seconds with no artifact -- git_ci_job_logs returns
+                BlobNotFound, matching the ambient billing-block
+                signature recorded across all lanes on 2026-10-08
+                (Actions jobs die pre-checkout on payment failure).
+                Not code-related; host-side gates above remain the
+                authoritative evidence.
