@@ -135,10 +135,30 @@ merge tip 44a513b88; head = this lane's tip):
   Tails:
 
 PAIRED SUITE TAILS:
-  base-suite.log tail: PENDING (run at merge tip)
-  head-suite.log tail: PENDING
-  suite-failed-diff.txt: PENDING
-  suite-comm.txt: PENDING
+  base-suite.log tail: test result: FAILED. 12547 passed; 1088 failed; 19 ignored; 0 measured; 0 filtered out; finished in 251.12s
+    (full log kernel/logs/rev-w25-fspick/base-suite.log)
+  head-suite.log tail: test result: FAILED. 12544 passed; 1105 failed; 19 ignored; 0 measured; 0 filtered out; finished in 329.18s
+    (full log kernel/logs/rev-w25-fspick/head-suite.log)
+  suite-failed-diff.txt: comm -23 base-vs-head = 0 lines
+    (nothing healed); comm -13 = 17 head-only lines
+    (verbatim in kernel/logs/rev-w25-fspick/
+    suite-failed-diff.txt)
+  suite-comm.txt: 17 head-only = 2 mine expected-red
+    (defect_F_w25pi_rev1_elf_sha_provenance +
+    defect_F_w25pi_rev2_pickfd_pin_attribution) + 15
+    ambient new-file/tracker-delta class (13x corr_scope_*
+    on docs/tracku/reviews/w25-fspick.md + evidence dir,
+    r_sweep_ext_virtq scope pin same class, w16 bookkeeping
+    on the tracker delta) -- zero base-only.
+  abi-freeze tail: PASS: all 76 manifest-touching
+    transition(s) since latest gated manifest commit
+    3bb2feb4a4e3 are amendment-covered; PASS: frozen
+    surface identical to committed manifest
+  rustfmt: rustfmt --edition 2021 on
+    kernel/tests/r01a-host/src/r_rev_w25_fspick.rs clean
+    (no diff post-format)
+  US-ASCII: byte-scan of pin file + review doc + sidecar +
+    all evidence files -> ASCII-OK
 
 DISCLOSURES:
   - Reprobe scratch: /tmp/rev-pi-probe{,2,3,4} only;
