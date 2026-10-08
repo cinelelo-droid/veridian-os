@@ -27,9 +27,15 @@ DISCLOSURES:
       the guest's init-userns root; -EPERM under a -Urn
       no-map envelope -- plus sched_setaffinity(0, cpu1)
       which is privilege-free and honored on any SMP host).
-      The dry-run strace's ptrace stops measured exactly
-      that loss on the v1 trio (rel=-ESRCH, dup=-ESRCH)
-      while the sealed v2 trio landed prm=0.
+      The dry-run strace's ptrace stops measured that loss
+      on ALL THREE fused trios -- under the strace envelope
+      rel/dup/prm all answer -ESRCH (the committed strace's
+      own :320 records process_mrelease(9,0) = -1 ESRCH
+      between the k2l and prm mark writes). The honest
+      per-envelope split: strace -3/-3/-3, the un-straced
+      -Urn envelope 0/-3/0 (rel=0, dup=-3, prm=0 --
+      dry-run.out), the guest's sealed single-vCPU trio
+      0/0/0 (carrier).
   (3) STALE-BINARY ARTIFACT on the first w25mre carrier:
       its `w25mre done:` census printed all zeros because
       the vmm_smoke ELF it ran was built 20 seconds BEFORE
@@ -39,8 +45,30 @@ DISCLOSURES:
       space, zero stage names matched). The corrected binary
       (add $0x7 verified) re-ran the carrier as attempt 2 --
       the dispatch's one wedge retry -- and the committed
-      log is that re-run. The superseded log's sha256 is
-      recorded under CARRIER OUTCOME.
+      log is that re-run. The superseded attempt-1 log was
+      never committed (it was superseded inside the same
+      carrier-proof commit e8fbe2a3d), so no sha256 exists
+      to record for it; its narrative record is this
+      disclosure + the lane doc's stale-binary paragraph +
+      the CARRIER OUTCOME note below.
+  (4) DRY-RUN MARK-MIRROR VARIANT (corr-w25-process-mrelease
+      heal, F-W25MRE-REV-2): the committed
+      dry-run.out/.strace were produced by an UNCOMMITTED
+      persona variant whose marks mirrored to a file -- the
+      strace records open("/tmp/w25mr-wire.out") = 4 (:140)
+      then 40 write(4,"<mark line>") calls each paired with
+      ioperm(0x3f8,0x8,1) = -1 EPERM; dry-run.out is that
+      mirror file renamed (from the variant's un-straced
+      run). No committed revision carries the mirror path:
+      every committed emit is w25_com1_raw (ioperm+outb)
+      only and the committed binary emits ZERO marks under
+      the documented -Urn envelope (reproduced on the rev
+      lane's committed-binary-reprobe.strace). The sibling
+      convention is the dup2(1,300) + w25_write(300) dry
+      patch (w25-memfd-secret "dup'd fd 300"); this lane's
+      uncommitted variant used the /tmp file mirror. The
+      door ledger is unaffected -- 12 mrelease + 4
+      pidfd_open door-for-door in both traces.
   This file is the lane's own sidecar: it records the exact
   runner invocation, the persona/carrier identities, the
   gate tails, and the paired-suite comm classification.
@@ -187,7 +215,10 @@ GATES (verbatim tails):
     -Urn ./init` under the persona's own pidns on
     6.8.0-1061-aws -> 34/34 marks ok=1, ledger
     mr=11 pf=3 ch=2 r0=4124 r1=-3
-    (kernel/logs/w25-process-mrelease/dry-run.out).
+    (kernel/logs/w25-process-mrelease/dry-run.out -- the
+    /tmp/w25mr-wire.out mark-mirror variant's un-straced
+    run per DISCLOSURE 4; the committed binary emits zero
+    marks under this envelope).
   strace door ledger: `sudo -n strace -f unshare --fork
     --pid --mount-proc -Urn ./init` -> 12 mrelease + 4
     pidfd_open syscalls door-for-door == cnt's mr=11 pf=3
@@ -217,8 +248,12 @@ CARRIER OUTCOME: attempt 2/2 -- terminal_marker=observed
   pidns-envelope strace (11 parent+1 child process_mrelease,
   3 parent+1 child pidfd_open) modulo the forked-victim leg;
   attempt 1 consumed a stale-offset arm binary (superseded
-  log sha256 in the lane doc's DISCLOSURE; attempt 2's
-  corrected arm counted the honest census);
+  attempt-1 log: never committed -- superseded inside the
+  same carrier-proof commit e8fbe2a3d, so no committed
+  sha256 exists for it; the stale-binary narrative is
+  DISCLOSURE 3 above and the lane doc's stale-binary
+  paragraph; attempt 2's corrected arm counted the honest
+  census);
   carrier log sha256 =
   5794a78c8a6f7e08089d932a053fb512019bdeddd72bf2d9e55abfa8641cb945
   (carrier-release.host-smp1-m768.log); its companion

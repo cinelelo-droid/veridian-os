@@ -1,0 +1,41 @@
+veridian-ldd guest: w25xz printk-mute rc=1
+veridian-ldd guest: w25xz echo-off rc=0
+veridian-ldd guest: w25xz mounts=5
+veridian-ldd guest: w25cs ini pid=1 ppid=0 ok=1
+veridian-ldd guest: w25cs mnt rc=0 ok=1
+veridian-ldd guest: w25cs opn fd=3 ok=1
+veridian-ldd guest: w25cs dck rc=0 c=0 d=0 w=0 e=0 f=0 eno=0 ok=1
+veridian-ldd guest: w25cs flg r1=-22 r2=-22 ok=1
+veridian-ldd guest: w25cs nll rc=-14 ok=1
+veridian-ldd guest: w25cs nls rc=-14 ok=1
+veridian-ldd guest: w25cs bmp r1=-14 r2=-14 ok=1
+veridian-ldd guest: w25cs pmx rc=-14 ok=1
+veridian-ldd guest: w25cs pmr rc=-14 ok=1
+veridian-ldd guest: w25cs wr4 rc=0 c=4 d=0 w=0 e=0 f=0 ok=1
+veridian-ldd guest: w25cs ln1 rc=0 c=1 ok=1
+veridian-ldd guest: w25cs ln2 rc=0 c=2 ok=1
+veridian-ldd guest: w25cs of1 rc=0 c=4 ok=1
+veridian-ldd guest: w25cs of2 rc=0 c=2 ok=1
+veridian-ldd guest: w25cs oe1 r1=0 r2=0 ok=1
+veridian-ldd guest: w25cs lw1 rc=0 c=4 ok=1
+veridian-ldd guest: w25cs lwr rc=0 c=0 ok=1
+veridian-ldd guest: w25cs rd4 rc=0 c=4 d=0 w=0 e=0 f=0 ok=1
+veridian-ldd guest: w25cs dn4 fa=0 rc=0 c=4 d=0 w=0 e=0 f=0 ok=1
+veridian-ldd guest: w25cs mmf rd=0 rc=0 c=3 ok=1
+veridian-ldd guest: w25cs mmw rc=0 c=4 d=0 w=0 e=0 f=0 ok=1
+veridian-ldd guest: w25cs mfd rc=0 c=2 ok=1
+veridian-ldd guest: w25cs sec rc=0 c=0 d=0 w=0 e=0 f=0 ok=1
+veridian-ldd guest: w25cs pip rc=0 c=0 ok=1
+veridian-ldd guest: w25cs dir rc=0 c=0 ok=1
+veridian-ldd guest: w25cs nul rc=0 c=0 ok=1
+veridian-ldd guest: w25cs skt rc=0 c=0 ok=1
+veridian-ldd guest: w25cs prf rc=0 c=0 ok=1
+veridian-ldd guest: w25cs bad rc=-9 ok=1
+veridian-ldd guest: w25cs opt rc=-9 ok=1
+veridian-ldd guest: w25cs own rc=0 c=4 ok=1
+veridian-ldd guest: w25cs cln fd=3 rc=0 c=4 ok=1
+veridian-ldd guest: w25cs trn tr=0 rc=0 c=2 ok=1
+veridian-ldd guest: w25cs frk cp=2 rc=0 c=3 wst=0 ok=1
+veridian-ldd guest: w25cs cnt cs=37 wr=10 rd=4 mm=3 ch=1 ok=1
+veridian-ldd guest: w25cs all ini mnt opn dck flg nll nls bmp pmx pmr wr4 ln1 ln2 of1 of2 oe1 lw1 lwr rd4 dn4 mmf ok=1
+veridian-ldd guest: w25cs all+ mmw mfd sec pip dir nul skt prf bad opt own cln trn frk cnt all ok=1

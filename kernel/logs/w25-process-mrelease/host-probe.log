@@ -190,13 +190,39 @@ ADDENDUM (post-unblock, two items):
    --mount-proc -Urn ./init` envelope -- attaches cleanly
    since the tracer holds real-uid CAP_SYS_PTRACE in the
    ancestor userns) slows init's return path enough that the
-   woken victim's exit wins the kill->release gap on the v1
-   trio: strace records process_mrelease(6,0) = -ESRCH for
-   rel/dup while the sealed v2 trio still lands
-   process_mrelease(9,0) = 0 (prm). The persona emits the
-   honest race verdicts (rel/dup/prm are {0,-ESRCH} live
-   family marks) and completes all 34 marks; the door ledger
-   counts 11 parent + 1 child mrelease and 3 parent + 1
-   child pidfd_open calls door-for-door == cnt's
-   mr=11 pf=3 ch=2.
+   woken victim's exit wins the kill->release gap on ALL
+   THREE fused trios: the strace records
+   process_mrelease(6,0) = -ESRCH for rel/dup AND
+   process_mrelease(9,0) = -1 ESRCH at :320 for prm (sitting
+   between the k2l and prm mark writes -- that IS the prm
+   measurement under ptrace). The honest per-envelope split:
+   strace envelope rel/dup/prm = -3/-3/-3 (all three lose);
+   the un-straced -Urn envelope 0/-3/0 (rel=0, dup=-3,
+   prm=0 -- dry-run.out); the guest's sealed single-vCPU
+   trio 0/0/0 (carrier). The persona emits the honest race
+   verdicts (rel/dup/prm are {0,-ESRCH} live family marks)
+   and completes all 34 marks; the door ledger counts 11
+   parent + 1 child mrelease and 3 parent + 1 child
+   pidfd_open calls door-for-door == cnt's mr=11 pf=3 ch=2.
+
+3) DRY-RUN MARK-MIRROR VARIANT (corr-w25-process-mrelease,
+   F-W25MRE-REV-2 provenance). The committed
+   dry-run.out/.strace were produced by an UNCOMMITTED
+   persona variant whose marks mirrored to a file: the
+   strace records open("/tmp/w25mr-wire.out") = 4 (:140)
+   followed by 40 write(4,"<mark line>") calls, each paired
+   with the failing ioperm(0x3f8,0x8,1) = -1 EPERM -- marks
+   went to fd 4, not COM1; dry-run.out is that mirror file
+   renamed (from the variant's un-straced run). NO committed
+   revision carries the mirror path: every committed emit
+   is w25_com1_raw (ioperm+outb) only, and the committed
+   binary under the documented -Urn envelope emits ZERO
+   marks (reproduced on the rev lane's
+   committed-binary-reprobe.strace: 40x ioperm -EPERM, zero
+   mark bytes). The sibling-lane dry-patch convention is
+   dup2(1,300) + w25_write(300) (w25-memfd-secret "dup'd fd
+   300"); this lane's uncommitted variant used the /tmp
+   file mirror instead -- the door ledger is unaffected
+   (12 mrelease + 4 pidfd_open door-for-door in both
+   traces).
 =====================================================================

@@ -1,0 +1,5 @@
+r_rev_w25_process_mrelease::tests::defect_F_w25mre_rev1_prm_strace_claim
+r_rev_w25_process_mrelease::tests::defect_F_w25mre_rev2_mirror_variant_undisclosed
+r_rev_w25_process_mrelease::tests::defect_F_w25mre_rev3_clause_literal_names
+r_rev_w25_process_mrelease::tests::defect_F_w25mre_rev4_attempt1_sha_dangling
+r_w25_exit4713_wedge::tests::scope_zero_production_bytes
