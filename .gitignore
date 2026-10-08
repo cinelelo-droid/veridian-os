@@ -2413,3 +2413,15 @@ kernel/logs/w13-virtio-rng/**/target/
 # unignored; explicit negation per the lane brief's "+2
 # negations + your solo-integration sidecar" convention.
 !kernel/logs/solo-integration/w25-faccessat2.cmd.txt
+
+# rev-w25-faccessat2 review evidence dir (host re-probe src +
+# log + elf remeasure + carrier/strace recounts + scope audit
+# + paired suite tails) under kernel/logs/rev-w25-faccessat2/.
+!kernel/logs/rev-w25-faccessat2/**/*.log
+!kernel/logs/rev-w25-faccessat2/**/*.txt
+!kernel/logs/rev-w25-faccessat2/**/*.c
+# rev-w25-faccessat2 sidecar rides kernel/logs/
+# solo-integration/ unignored; explicit negation per the lane
+# brief's "+2 negations + your solo-integration sidecar"
+# convention.
+!kernel/logs/solo-integration/rev-w25-faccessat2.cmd.txt

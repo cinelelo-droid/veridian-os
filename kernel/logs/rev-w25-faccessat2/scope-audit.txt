@@ -1,0 +1,69 @@
+rev-w25-faccessat2 -- scope, firstness, determinism, ASCII,
+bookkeeping audit on merge tip 6d1955153.
+
+LANE DELTA (merge 6d1955153 parents e9059b8fe integration +
+762b86572 lane; merge-base fe41b3c0f .. lane tip 762b86572,
+equivalently what merge 6d1955153 brought onto integration):
+  .gitignore; TRACK-U-NATIVE-USERLAND.md;
+  docs/tracku/W25_FACCESSAT2.md; init/src/loader.rs
+  (clause-only graft, armed limit: 4096 untouched);
+  kernel/logs/solo-integration/w25-faccessat2.cmd.txt;
+  kernel/logs/w25-faccessat2/{9 evidence files};
+  kernel/tests/r01a-host/src/{lib.rs,r_w25_faccessat2.rs};
+  tools/linux-guest/pack-w25-faccessat2-initramfs.sh;
+  tools/linux-guest/src/w25-faccessat2-init.c;
+  tools/linux-guest/src/w25-faccessat2-uart.h;
+  vmm_smoke/src/linux_leg.rs (compact census graft).
+  ZERO kernel/src + shared + libveridian + pm + bootloader +
+  crates bytes -- the lane touched no production code.
+
+CENSUS GRAFT: pure-additive (62 lines added, 0 removed):
+  static W25FT_CTRS [AtomicU16;47] + W25FT_STAGES_B [u8;171]
+  .data blob + shared `w25ft_arm` prefix-scan fn called at
+  the two existing uart-drain sites (:21910 line-scan,
+  :29315 pending-drain, chained after the sibling arms) +
+  loop-driven `w25ft done:` print :33613 strictly after the
+  w25sb block. delta-0 on unrelated marks.
+
+FIRSTNESS: zero faccessat2 call-sites in
+tools/linux-guest/src, vmm_smoke/src, kernel/tests/r01a-host
+outside the lane's own files (the only `faccessat2`
+occurrences are the persona, its uart header, the census
+graft, the pins, and the docs that narrate it). nr-439 door
+calls (`"a"(439` / `(439,`) appear only inside
+w25-faccessat2-uart.h. Guest payload kallsyms:
+__x64_sys_faccessat2 + __x64_sys_faccessat + __x64_sys_access
+all present on the committed 6.6.14-0-virt bzImage (vmlinux
+33,856,000B, gzip member at bzImage offset 16057) -- the
+door is LIVE on the payload kernel.
+
+PACK DETERMINISM: pack-w25-faccessat2-initramfs.sh rerun
+twice -> init sha256
+d4d3fc38e48d81e36109c7857d7ebc9a1ed25a4ddd34fdaa91a4b89063c04fff
+(20128 bytes) + cpio sha256
+515d5726891c3ac7d3e6a7b98d6413ebc5fa1b4320ef3c85d9cfc946873332fe
+byte-exact == sidecar-recorded values.
+
+US-ASCII: every authored surface clean (init.c, uart.h,
+pack.sh, r_w25_faccessat2.rs, W25_FACCESSAT2.md, cmd.txt) --
+zero non-ASCII bytes.
+
+BOOKKEEPING: `.gitignore` carries
+`!kernel/logs/w25-faccessat2/**/*.log` +
+`!kernel/logs/w25-faccessat2/**/*.txt` +
+`!kernel/logs/solo-integration/w25-faccessat2.cmd.txt`;
+lib.rs x3 admits (sorted MODS `"r_w25_faccessat2"` @12585 +
+sorted ROWS `| w25-faccessat2 |` @13677 + END decl
+`pub mod r_w25_faccessat2;` @28619); TRACK-U row
+`| w25-faccessat2 |` @1533 records the lane with the
+firstness + host-probe-first + fence-measure disclosures.
+
+HOST-PROBE-FIRST: kernel/logs/w25-faccessat2/host-probe.log
+(232 lines) + dry-run.out (43/43 ok=1) + dry-run.strace all
+committed; this review's own reprobe (host-reprobe.c,
+libc-syscall shape -- NOT the lane's nostdlib probe) under
+`sudo -n unshare --fork --pid --mount-proc` reproduces every
+claimed verdict including EINVAL-before-walk ordering
+(missing path + bad flag -> -22 while missing + flags=0 ->
+-2) and the stuffed-r10 silent drop on nr 269 (-2: the door
+follows the dangling link despite 0x100 in r10).

@@ -1,0 +1,25 @@
+rev-w25-faccessat2 -- independent syscall tally of
+kernel/logs/w25-faccessat2/dry-run.strace
+(envelope: `sudo -n strace -f -o dry-run.strace unshare
+--fork --pid --mount-proc <dry-init>` -- strace OUTSIDE
+unshare so the persona stays pid 1 in the new ns).
+
+Raw greps over the committed strace (396 lines):
+  faccessat2(   x73 = 45 parent (pid 11319) + 28 child
+                (across the six forked children pids
+                11320-11325: epc x3, eac x9, eb2 x6,
+                nbd x5, lnk x4, dtr x1)
+  faccessat(    x3  = lg door (dl follow, dl stuffed-r10
+                junk, lx W_OK)
+  access(       x2  = 1 persona `ac` door call + 1 tracer
+                ld.so.preload probe (not the persona's --
+                excluded from the ledger)
+  fork(         x6  = ch door (epc eac eb2 nbd lnk dtr)
+  setgroups(    x4; setresuid( x5; setresgid( x3
+                (credential legs inside the boxed children)
+
+Wire ledger `w25ft cnt fa=45 lg=3 ac=1 ch=6` matches the
+tally exactly: fa counts the parent's direct nr-439 door
+calls (children ride post-fork copies, narrated), lg the
+nr-269 legacy calls, ac the nr-21 calls, ch the forked
+children. Door-usage ledger HONEST door-for-door.
