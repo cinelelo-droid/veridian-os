@@ -1,0 +1,11 @@
+rev-w25-epoll-pwait2 pack byte-determinism re-run --
+tools/linux-guest/pack-w25-epoll-pwait2-initramfs.sh invoked
+twice on this box against the committed tree.
+
+  run 1: init    sha256 e741becf6b609413c15f87f7be60dd9991fea258a47631e0e48540ea349806f6
+         cpio    sha256 06038cdc0403e43ac38e62312fa458074d17ea28090782fbeb4780ae3153d63d
+  run 2: cpio    sha256 06038cdc0403e43ac38e62312fa458074d17ea28090782fbeb4780ae3153d63d
+         (byte-identical rerun)
+
+Matches the lane sidecar's recorded digests verbatim
+(init e741becf..., cpio 06038cdc...). Determinism HELD.

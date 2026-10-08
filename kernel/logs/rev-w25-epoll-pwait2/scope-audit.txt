@@ -1,0 +1,61 @@
+rev-w25-epoll-pwait2 scope audit -- independent re-derivation,
+none of the lane's claims trusted.
+
+MERGE IDENTITY (git rev-list/merge-base re-run on this box):
+  merge commit:    580f72c15 ("merge feat/w25-epoll-pwait2 into
+                    wave1/integration")
+  parent 1 (P1):   be81cae5d (wave1/integration side)
+  parent 2 (P2):   3b3aa04b3 (lane tip)
+  merge-base:      0739b3ed7 (healed tip, post-F-BOOT-1)
+  `git rev-list --parents -1 580f72c15` ->
+    580f72c15 be81cae5d 3b3aa04b3  (two parents, P2 == lane tip)
+  `git merge-base be81cae5d 3b3aa04b3` -> 0739b3ed7
+
+MERGE-SIDE FILE SET vs LANE WINDOW:
+  `git diff --name-only be81cae5d 580f72c15 | sort` ==
+  `git diff --name-only 0739b3ed7 3b3aa04b3 | sort`
+  -> IDENTICAL 21 files, zero drift:
+    .gitignore
+    TRACK-U-NATIVE-USERLAND.md
+    docs/tracku/W25_EPOLL_PWAIT2.md
+    init/src/loader.rs
+    kernel/logs/solo-integration/w25-epoll-pwait2.cmd.txt
+    kernel/logs/w25-epoll-pwait2/carrier-release.host-smp1-m768.cmd.txt
+    kernel/logs/w25-epoll-pwait2/carrier-release.host-smp1-m768.log
+    kernel/logs/w25-epoll-pwait2/dry-run.out
+    kernel/logs/w25-epoll-pwait2/dry-run.strace
+    kernel/logs/w25-epoll-pwait2/elf-measure.txt
+    kernel/logs/w25-epoll-pwait2/failed-base.txt
+    kernel/logs/w25-epoll-pwait2/failed-head.txt
+    kernel/logs/w25-epoll-pwait2/headonly-comm.txt
+    kernel/logs/w25-epoll-pwait2/healed-comm.txt
+    kernel/logs/w25-epoll-pwait2/host-probe.log
+    kernel/tests/r01a-host/src/lib.rs
+    kernel/tests/r01a-host/src/r_w25_epoll_pwait2.rs
+    tools/linux-guest/pack-w25-epoll-pwait2-initramfs.sh
+    tools/linux-guest/src/w25-epoll-pwait2-init.c
+    tools/linux-guest/src/w25-epoll-pwait2-uart.h
+    vmm_smoke/src/linux_leg.rs
+
+ADDITIVITY (merge-side diff be81cae5d..580f72c15):
+  +1193 insertions / -0 deletions across the whole window:
+    vmm_smoke/src/linux_leg.rs   +59  (W25PW census graft)
+    init/src/loader.rs           +17  (stage_span clause comment)
+    kernel/tests/.../lib.rs      +5   (MODS+ROWS+END admits)
+    tools/linux-guest pack .sh   +88
+    tools/linux-guest init.c    +833  (persona)
+    tools/linux-guest uart.h    +191  (constants)
+  ZERO kernel/src, shared/, libveridian/, pm/, bootloader/
+  bytes in the merge-side set. Production frozen surfaces
+  untouched: `git diff be81cae5d 580f72c15 -- kernel/src
+  shared libveridian pm bootloader` -> empty.
+
+PROVENANCE (post-heal):
+  lane commits on the merge side: afa77b89d -> a3e51ccc7 ->
+  3b3aa04b3 (three, all post-rebase onto 0739b3ed7).
+  PR #692 body narrates the F-BOOT-1 carrier block + the
+  rebase onto the healed tip; no denial log/cmd.txt residue
+  committed anywhere in the window. Carrier log :7 carries
+  `[BOOT] Kernel deposit: 2326 pages at 0x1600000` -- the
+  relocated deposit from the healed bootloader (heal evidence
+  on the wire itself).

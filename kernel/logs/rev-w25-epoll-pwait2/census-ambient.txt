@@ -1,0 +1,52 @@
+rev-w25-epoll-pwait2 ambient census disclosure --
+the committed carrier log's foreign `w25* done:` lines are
+NOT uniformly all-zero. Re-derived verbatim on this box
+(grep -oE "w25[a-z0-9]+ done:" -> 98 census lines, 91
+distinct personas).
+
+NONZERO FOREIGN CENSUS LINES (verbatim):
+  103711  [vmm_smoke] w25rtc done: idx=21 ird=0 drd=19 dwr=2
+          uip=4 bcd=11 sts=4 ram=0
+          -- real nonzero counter fields (drd=19 dwr=2 uip=4
+          bcd=11 sts=4): the RTC persona's own tallies.
+  103715  [vmm_smoke] w25mf done: mnt=18446744073709551615
+          mtab=18446744073709551615 opn=18446744073709551615
+          fd=18446744073709551615 rd=18446744073709551615
+          rdn=18446744073709551615 stt=18446744073709551615
+          stz=18446744073709551615 den=18446744073709551615
+          dnn=18446744073709551615 dh=18446744073709551615
+          dw=18446744073709551615 r2=18446744073709551615
+          r2n=18446744073709551615 cmp=18446744073709551615
+          umn=18446744073709551615 post=18446744073709551615
+          fin=18446744073709551615 marks=0
+          pw=18446744073709551615 p1s=18446744073709551615
+          p1z=18446744073709551615 img=0 part=0 sbm=0 fsec=0
+          -- the w25mf persona publishes -1
+          (0xFFFFFFFFFFFFFFFF) "can't-know" sentinels across
+          its counter family; ambient nonzero by design.
+  103796  [vmm_smoke] w25pw done: (this lane's own census,
+          the only one counted in the ledger).
+
+DUPLICATE CENSUS LINES (personas printing `done:` twice in
+this one log, ambient double-emission, pre-existing):
+  w25dr x2, w25fp x2, w25pt x2, w25sh x2, w25tl x2,
+  w25ud x2, w25v6 x2.
+
+ALL-ZERO EXAMPLES DO EXIST (e.g. w25sb at :103794 prints
+every field 0) -- the point is the wire carries a MIX:
+zero personas, nonzero personas, and -1-sentinel personas.
+The lane's own claims survive this audit: neither doc nor
+sidecar asserts an all-zero foreign census; the ambient
+nonzeros are foreign personas' honest tallies, disclosed
+verbatim here per the review's disclosure duty. The w25pw
+census itself counts ONLY its own marks (verified
+independently: every done: census field == the wire count
+of that stage's mark).
+
+ADDENDUM (ambient fail-marks): the carrier wire also carries
+24 `ok=0` verdict fields on FOREIGN persona mark lines --
+w25pw's own 21 mark lines carry zero `ok=0`. Verified:
+grep -c 'ok=0' carrier = 24; every hit is a non-w25pw
+persona's own mark (pre-existing ambient truth, not a w25pw
+signal). The carrier-wire pin scopes `ok=0` to lines
+containing `w25pw ` accordingly.

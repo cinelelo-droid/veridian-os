@@ -12256,6 +12256,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_copy_file_range", /* Re-aim (rev-w25-copy-file-range): review pin mod admitted sorted */
         "r_rev_w25_dns_resolve", /* Re-aim (rev-w25-dns-resolve): review pin mod admitted sorted */
         "r_rev_w25_epoll", /* Re-aim (rev-w25-epoll): review pin mod admitted sorted */
+        "r_rev_w25_epoll_pwait2", /* Re-aim (rev-w25-epoll-pwait2): review pin mod admitted sorted */
         "r_rev_w25_ept_fixes", /* Re-aim (rev-w25-ept-fixes): review pin mod admitted sorted */
         "r_rev_w25_eventfd", /* Re-aim (rev-w25-eventfd): review pin mod admitted sorted */
         "r_rev_w25_exit_freeze", /* Re-aim (rev-w25-exit-freeze): review pin mod admitted sorted */
@@ -13671,6 +13672,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-epoll |", /* Re-aim (w25-epoll): this lane's ledger row admitted sorted */
         "| w25-epoll-rev |", /* Re-aim (rev-w25-epoll): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-epoll-pwait2 |", /* Re-aim (w25-epoll-pwait2): this lane's ledger row admitted sorted */
+        "| w25-epoll-pwait2-rev |", /* Re-aim (rev-w25-epoll-pwait2): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-ept-fixes |", /* Re-aim (w25-ept-fixes): this lane's ledger row admitted sorted */
         "| w25-ept-fixes-rev |", /* Re-aim (rev-w25-ept-fixes): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-ept-fixes |", /* Re-aim (corr-w25-ept-fixes): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -28717,3 +28719,11 @@ pub mod r_w25_process_madvise;
 
 /* Re-aim (w25-epoll-pwait2): this lane's END decl */
 pub mod r_w25_epoll_pwait2;
+
+// rev-w25-epoll-pwait2: the hostile review lane's pin mod.
+// Review doc docs/tracku/reviews/w25-epoll-pwait2.md; sidecar
+// kernel/logs/solo-integration/rev-w25-epoll-pwait2.cmd.txt;
+// evidence kernel/logs/rev-w25-epoll-pwait2/; TRACK-U +1 row
+// | w25-epoll-pwait2-rev | (pair-adjacent).
+/* Re-aim (rev-w25-epoll-pwait2): this lane's END decl */
+pub mod r_rev_w25_epoll_pwait2;

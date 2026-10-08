@@ -1,0 +1,51 @@
+rev-w25-epoll-pwait2 FEATURED union ELF re-measure -- THREE
+ways, own builds on this box. Recipe verbatim from the lane's
+elf-measure.txt: RUSTFLAGS="-C link-arg=-Tagent.ld -C
+link-arg=--entry=_start -C link-arg=-z -C link-arg=
+max-page-size=4096 -C relocation-model=static -C
+code-model=small -C link-arg=-static -C link-arg=
+--no-dynamic-linker" cargo +nightly-2026-09-02 build -p
+vmm_smoke --target x86_64-unknown-none --release --features
+w22-virtio-console; isolated CARGO_TARGET_DIR per tree.
+Demand = sum over PT_LOAD of ceil((vaddr%4096+filesz)/4096)
++ 18 stack + 1 DDENV.
+
+  TREE                      sha256 (vmm_smoke)            SIZE    PT_LOAD pages          DEMAND
+  merge base 0739b3ed7      b2c17f4f4f5b1325979424a5a42c8b1a95ecffbdd566c9f55dce40ebc94cbf04    876960  163+18+12 = 193        212
+                            2c8b1a95ecffbdd566c9f55dc
+                            e40ebc94cbf04
+  lane tip   3b3aa04b3      fe5f440ee56fa7ea7fffd690075592352ef582987a0745e7a51ad0f86aa41b6d    877344  163+18+12 = 193        212
+                            5592352ef582987a0745e7a5
+                            1ad0f86aa41b6d
+  merged tip 580f72c15      1da3267bf8f6ad589d74ce988cc694f6202b9dfbb75ec25b3c6b6696ac4685f1    878256  163+18+12 = 193        212
+                            c694f6202b9dfbb75ec25b3c
+                            6b6696ac4685f1
+
+VERDICTS:
+  - BASE sha256 == the lane's recorded BASELINE byte-exact
+    AND == w25-faccessat2's GRAFTED sha verbatim (cross-lane
+    toolchain determinism re-confirmed on an independent
+    build).
+  - LANE sha256 == the lane's recorded GRAFTED sha
+    byte-exact (fe5f440e...).
+  - lane-vs-base per-LOAD: LOAD1 70064->70104 (+40B),
+    LOAD2 46120->46256 (+136B) -- the clause's recorded
+    "+40B and +136B stay in-page" re-derived on the nose.
+    PT_LOAD count delta 0 (193->193).
+  - MERGED tip carries post-lane sibling grafts
+    (w25-fspick/w25-process-madvise/w25-arch-diag on the
+    same linux_leg.rs): LOAD1 70152, LOAD2 46672 -- still
+    3 loads, demand still 212.
+  - Armed window literals at init/src/loader.rs:2899-2900
+    `base: 3840, limit: 4096` UNTOUCHED at merged tip;
+    armed capacity 256 slots, demand 212 -> +44 headroom,
+    matching the grafted clause.
+  - The grafted clause's own phrasing verified verbatim:
+    "BASELINE 193 PT_LOAD pages (163+18+12) sha256
+    b2c17f4f... GRAFTED 193 PT_LOAD pages (163+18+12)
+    sha256 fe5f440e... LOAD2 +40B and LOAD3 +136B stay
+    in-page; +18 stack + 1 DDENV = demand 212, band
+    3840..4096 covering with +44 headroom; armed limit
+    untouched".
+    (clause LOAD numbering counts from 1: LOAD2/LOAD3 ==
+    readelf's LOAD[1]/LOAD[2].)
