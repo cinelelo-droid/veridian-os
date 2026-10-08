@@ -2382,3 +2382,12 @@ kernel/logs/w13-virtio-rng/**/target/
 # w25-arch-diag sidecar rides kernel/logs/solo-integration/
 # unignored.
 !kernel/logs/solo-integration/w25-arch-diag.cmd.txt
+
+# w25-vfs-mock kernel-fix lane evidence dir (paired-suite
+# base/head legs + comm diffs + cargo-check/cargo-test +
+# abi-freeze/fmt receipts) under kernel/logs/w25-vfs-mock/.
+!kernel/logs/w25-vfs-mock/**/*.log
+!kernel/logs/w25-vfs-mock/**/*.txt
+# w25-vfs-mock sidecar rides kernel/logs/solo-integration/
+# unignored.
+!kernel/logs/solo-integration/w25-vfs-mock.cmd.txt

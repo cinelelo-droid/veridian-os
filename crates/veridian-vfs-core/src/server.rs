@@ -3937,6 +3937,12 @@ impl VfsServer {
             return self.mk_err_open(req, e);
         }
 
+        // POSIX trailing-slash rule: a raw path ending in '/'
+        // demands directory semantics.  Detect it BEFORE
+        // normalisation, which strips trailing slashes; the flag
+        // is enforced below once the target resolves.
+        let requires_directory = path_bytes.last() == Some(&b'/');
+
         // Normalise the path.
         let normalised = match normalize_path_bytes(path_bytes) {
             Ok(p) => p,
@@ -3998,6 +4004,19 @@ impl VfsServer {
                 Ok(id) => id,
                 Err(e) => return self.mk_err_open(req, e),
             };
+            // A trailing-slash path demands a directory target;
+            // resolving to a non-directory answers ENOTDIR-class
+            // (this type check precedes the permission checks, as
+            // path resolution does on Linux).
+            if requires_directory {
+                let resolved_is_dir = match fs.get_node(node_id) {
+                    Ok(n) => n.is_directory(),
+                    Err(e) => return self.mk_err_open(req, e),
+                };
+                if !resolved_is_dir {
+                    return self.mk_err_open(req, VfsError::NotDirectory);
+                }
+            }
             let sec = match fs.get_node_security(node_id) {
                 Ok(s) => s,
                 Err(e) => return self.mk_err_open(req, e),
@@ -4021,6 +4040,11 @@ impl VfsServer {
             let rights = compute_granted_open_rights(&creds, &sec, req.flags);
             (sec, rights)
         } else if req.flags.is_create() && !req.flags.is_empty() {
+            // A trailing-slash path demands a directory; open(2)
+            // cannot create one, so the request answers ENOENT.
+            if requires_directory {
+                return self.mk_err_open(req, VfsError::NotFound);
+            }
             // File does not exist but CREATE is set — authorise parent.
             let parent = match rel.parent() {
                 Some(p) => p,
@@ -4820,14 +4844,16 @@ impl VfsServer {
             Err(e) => return self.mk_err_rename(req, e),
         };
 
-        // Cross-mount check.
-        if old_res.driver_id != new_res.driver_id {
+        // Cross-mount check.  The mount -- not the driver -- is the
+        // unit of isolation: two mounts sharing one driver are still
+        // separate mounts, so only identical mount ids permit rename.
+        if old_res.mount_id != new_res.mount_id {
             return self.mk_err_rename(req, VfsError::CrossDevice);
         }
 
-        // Rename is a mutation — refused if either side resolves on a
-        // read-only mount (the two mounts can differ only in flags,
-        // since driver ids already matched).
+        // Rename is a mutation -- refused if either side resolves on a
+        // read-only mount (mount ids already matched, so both sides
+        // name the same mount; both arms stay checked defensively).
         if old_res.is_read_only() || new_res.is_read_only() {
             return self.mk_err_rename(req, VfsError::ReadOnly);
         }

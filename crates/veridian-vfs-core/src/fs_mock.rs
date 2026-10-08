@@ -653,17 +653,20 @@ impl InMemoryMockFs {
             node.data_idx >= NO_DATA_SLOT
         };
 
+        // Validate the full write range BEFORE allocating a data slot:
+        // a refused write must leave the node's data-slot association
+        // and the slot pool untouched (no leak on FileTooLarge).
+        let end = offset.saturating_add(src.len() as u64);
+        if end > VFS_MOCK_MAX_FILE_SIZE as u64 {
+            return Err(VfsError::FileTooLarge);
+        }
+
         // Allocate a data slot if needed.
         if needs_alloc {
             let slot_idx = self.alloc_data_slot(id)?;
             if let Ok(node) = self.get_node_mut(id) {
                 node.data_idx = slot_idx;
             }
-        }
-
-        let end = offset.saturating_add(src.len() as u64);
-        if end > VFS_MOCK_MAX_FILE_SIZE as u64 {
-            return Err(VfsError::FileTooLarge);
         }
 
         let data_idx = self.get_node(id)?.data_idx;
@@ -828,14 +831,20 @@ impl InMemoryMockFs {
         // Find new parent and name.
         let (new_parent_id, new_name) = self.find_parent_and_name(new_path)?;
 
-        // Atomicity: validate new parent capacity BEFORE removing from old parent.
-        self.check_dir_has_room(new_parent_id)?;
-
         // Record old parent id before mutating.
         let old_parent_id = {
             let old_node = self.get_node(old_id)?;
             old_node.parent_id
         };
+
+        // Atomicity: validate new parent capacity BEFORE removing from
+        // old parent.  A rename inside one directory removes the source
+        // entry and re-adds it under the same parent -- net delta zero,
+        // so the capacity check only applies when the move actually
+        // grows the destination directory.
+        if old_parent_id != new_parent_id {
+            self.check_dir_has_room(new_parent_id)?;
+        }
 
         // Remove from old parent's children.
         if let Ok(old_parent) = self.get_node_mut(old_parent_id) {

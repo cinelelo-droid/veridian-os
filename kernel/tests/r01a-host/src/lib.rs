@@ -11916,6 +11916,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_fix_cap_destroy", /* Re-aim (w25-cap-destroy): this lane's mod admitted sorted */
         "r_fix_w25_irq_kick_wedge", /* Re-aim (irq-kick-wedge-fix): sorted module admit */
         "r_fix_vmm_destroy", /* Re-aim (w25-vmm-destroy): sorted module admit */
+        "r_fix_vfs_mock", /* Re-aim (w25-vfs-mock): sorted module admit */
         "r_fp1",
         "r_fp1_corr",
         "r_fp_rev1",
@@ -13871,6 +13872,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-vfs-links |", /* Re-aim (w25-vfs-links): this lane's ledger row admitted sorted */
         "| w25-vfs-links-rev |", /* Re-aim (rev-w25-vfs-links): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-vfs-links |", /* Re-aim (corr-w25-vfs-links): corr ledger row admitted (pair-adjacent to the rev row) */
+        "| w25-vfs-mock |", /* Re-aim (w25-vfs-mock): this lane's ledger row admitted sorted */
         "| w25-vmm-atomicity |", /* Re-aim (w25-vmm-atomicity): this lane's ledger row admitted sorted */
         "| w25-vmm-destroy |", /* Re-aim (w25-vmm-destroy): this lane's ledger row admitted sorted */
         "| w25-xattr |", /* Re-aim (w25-xattr): this lane's ledger row admitted sorted */
@@ -28527,3 +28529,22 @@ pub mod r_fix_ipc_signal_gen;
 // the successor_admits hatch.
 /* Re-aim (w25-arch-diag): this lane's END decl */
 pub mod r_fix_arch_diag;
+// LANE w25-vfs-mock -- the crates/veridian-vfs-core fix leg closing
+// audit findings F-VFS-1..4 (docs/tracku/AUDIT_FINDINGS.md): rename()
+// skips the destination capacity gate when old_parent == new_parent
+// (same-dir rename in a full dir replaces its own entry -- net delta
+// zero); write_data() validates the full range before alloc_data_slot
+// (a FileTooLarge refusal leaks no slot); handle_rename gates on
+// mount_id identity not driver_id (two mounts on one driver are still
+// a boundary); handle_open carries requires_directory off the raw
+// trailing slash through normalization -- a resolved non-directory
+// answers NotDirectory, a trailing-slash CREATE answers NotFound.
+// Crate delta confined to fs_mock.rs::rename/write_data +
+// server.rs::handle_rename/handle_open. Lane doc
+// docs/tracku/W25_VFS_MOCK.md; sidecar
+// kernel/logs/solo-integration/w25-vfs-mock.cmd.txt; evidence
+// kernel/logs/w25-vfs-mock/; TRACK-U +1 END row | w25-vfs-mock |.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (w25-vfs-mock): this lane's END decl */
+pub mod r_fix_vfs_mock;
