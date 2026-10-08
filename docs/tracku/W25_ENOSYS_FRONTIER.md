@@ -69,15 +69,24 @@ persona + `w25*-uart.h` header was scanned for `W25*_SYS_*`
 numeric door defines; each nr maps to its lane name. A nr not
 claimed by any persona is then classified against the 6.6
 x86_64 table: nrs 335..423 are reserved (never assigned);
-nrs 454..462 are post-6.6 additions; a small stub list
-(uselib 26, query_module 167, create_module 174,
-get_kernel_syms 178, afs_syscall 183, tuxcall 184, security
-185, getpmsg 188, putpmsg 189, vserver 236, nfsservctl 259)
+nrs 454..462 are post-6.6 additions; the NI stub list
+(uselib 134, _sysctl 156, create_module 174,
+get_kernel_syms 177, query_module 178, nfsservctl 180,
+getpmsg 181, putpmsg 182, afs_syscall 183, tuxcall 184,
+security 185, set_thread_area 205, get_thread_area 211,
+epoll_ctl_old 214, epoll_wait_old 215, vserver 236)
 is wired to sys_ni on 6.6 -> -ENOSYS. Everything else is a
 real 6.6 door no persona calls -- `present-uncalled(6.6)`,
 disclosed honestly rather than folded into either bucket; the
-notable member is nr 438 pidfd_getfd (a real door, kallsyms
-PRESENT -- the corpus's one genuine covered-uncalled gap).
+real covered-uncalled doors are exactly four: 26 msync,
+167 swapon, 259 mknodat, and 438 pidfd_getfd.
+Caveat (method limitation, corr-w25-enosys-frontier): the
+define-scan credits a nr only to lanes whose own files define
+W25*_SYS_*, so a lane probing through an INCLUDED header's
+define (w25-futex rides w25-pt-uart.h:71) or through a
+literal-nr call (w25-madvise-uart.h:107 / w25-mremap-uart.h:99
+issue w25_sc2(11,..)) is under-credited -- attribution gaps of
+that shape are annotated per-row, not silently folded away.
 
 | nr | class |
 |----|-------|
@@ -107,7 +116,7 @@ PRESENT -- the corpus's one genuine covered-uncalled gap).
 | 23 | measured(unix) |
 | 24 | measured(ipv6/netlink_route/pt/sched) |
 | 25 | measured(mremap) |
-| 26 | -ENOSYS(6.6) |
+| 26 | present-uncalled(6.6) |
 | 27 | measured(memfd_secret/mincore) |
 | 28 | measured(madvise/map_shadow_stack/memfd_secret) |
 | 29 | measured(sysvshm) |
@@ -215,7 +224,7 @@ PRESENT -- the corpus's one genuine covered-uncalled gap).
 | 131 | present-uncalled(6.6) |
 | 132 | present-uncalled(6.6) |
 | 133 | measured(fifo) |
-| 134 | present-uncalled(6.6) |
+| 134 | -ENOSYS(6.6) |
 | 135 | present-uncalled(6.6) |
 | 136 | present-uncalled(6.6) |
 | 137 | measured(fspick/mount_api/mount_setattr/statfs) |
@@ -237,7 +246,7 @@ PRESENT -- the corpus's one genuine covered-uncalled gap).
 | 153 | present-uncalled(6.6) |
 | 154 | present-uncalled(6.6) |
 | 155 | measured(chroot) |
-| 156 | present-uncalled(6.6) |
+| 156 | -ENOSYS(6.6) |
 | 157 | measured(acct/cap_prctl/landlock/seccomp) |
 | 158 | measured(pt) |
 | 159 | present-uncalled(6.6) |
@@ -248,7 +257,7 @@ PRESENT -- the corpus's one genuine covered-uncalled gap).
 | 164 | present-uncalled(6.6) |
 | 165 | measured(fspick/proc) |
 | 166 | measured(chroot/copy_file_range/faccessat2/fchmodat2/fspick/fsync_dir/handle_at/mount/mount_api/mount_setattr/quotactl/statfs/statx/syncfs/vfs_links/xattr) |
-| 167 | -ENOSYS(6.6) |
+| 167 | present-uncalled(6.6) |
 | 168 | present-uncalled(6.6) |
 | 169 | present-uncalled(6.6) |
 | 170 | measured(unshare) |
@@ -258,12 +267,12 @@ PRESENT -- the corpus's one genuine covered-uncalled gap).
 | 174 | -ENOSYS(6.6) |
 | 175 | present-uncalled(6.6) |
 | 176 | present-uncalled(6.6) |
-| 177 | present-uncalled(6.6) |
+| 177 | -ENOSYS(6.6) |
 | 178 | -ENOSYS(6.6) |
 | 179 | measured(quotactl) |
-| 180 | present-uncalled(6.6) |
-| 181 | present-uncalled(6.6) |
-| 182 | present-uncalled(6.6) |
+| 180 | -ENOSYS(6.6) |
+| 181 | -ENOSYS(6.6) |
+| 182 | -ENOSYS(6.6) |
 | 183 | -ENOSYS(6.6) |
 | 184 | -ENOSYS(6.6) |
 | 185 | -ENOSYS(6.6) |
@@ -283,20 +292,20 @@ PRESENT -- the corpus's one genuine covered-uncalled gap).
 | 199 | measured(xattr) |
 | 200 | present-uncalled(6.6) |
 | 201 | present-uncalled(6.6) |
-| 202 | measured(futex_waitv/pt/userfaultfd) |
+| 202 | measured(futex/futex_waitv/pt/userfaultfd) |
 | 203 | measured(process_madvise/process_mrelease/sched/sched_affinity) |
 | 204 | measured(sched/sched_affinity) |
-| 205 | present-uncalled(6.6) |
+| 205 | -ENOSYS(6.6) |
 | 206 | measured(aio) |
 | 207 | measured(aio) |
 | 208 | measured(aio) |
 | 209 | measured(aio) |
 | 210 | measured(aio) |
-| 211 | present-uncalled(6.6) |
+| 211 | -ENOSYS(6.6) |
 | 212 | present-uncalled(6.6) |
 | 213 | present-uncalled(6.6) |
-| 214 | present-uncalled(6.6) |
-| 215 | present-uncalled(6.6) |
+| 214 | -ENOSYS(6.6) |
+| 215 | -ENOSYS(6.6) |
 | 216 | present-uncalled(6.6) |
 | 217 | measured(chroot/fsync_dir/mount/vfs_links) |
 | 218 | present-uncalled(6.6) |
@@ -340,7 +349,7 @@ PRESENT -- the corpus's one genuine covered-uncalled gap).
 | 256 | present-uncalled(6.6) |
 | 257 | measured(faccessat2/fchmodat2) |
 | 258 | present-uncalled(6.6) |
-| 259 | -ENOSYS(6.6) |
+| 259 | present-uncalled(6.6) |
 | 260 | present-uncalled(6.6) |
 | 261 | present-uncalled(6.6) |
 | 262 | measured(fchmodat2) |
@@ -545,7 +554,7 @@ PRESENT -- the corpus's one genuine covered-uncalled gap).
 | 461 | measured(enosys) |
 | 462 | measured(enosys) |
 
-Totals: 254 measured / 98 -ENOSYS(6.6) / 111 present-uncalled(6.6).
+Totals: 254 measured / 105 -ENOSYS(6.6) / 104 present-uncalled(6.6).
 
 ## Evidence
 
@@ -560,3 +569,47 @@ Totals: 254 measured / 98 -ENOSYS(6.6) / 111 present-uncalled(6.6).
   FEATURED union re-measure (demand 213, +43 headroom)
 - kernel/logs/w25-enosys-frontier/carrier-release.host-smp1
   -m768.log -- the 6.6 guest wire (the -ENOSYS family)
+
+## Corrections (corr-w25-enosys-frontier)
+
+Post-review reclassifications on this matrix -- the record
+heals closing `docs/tracku/reviews/w25-enosys-frontier.md`'s
+F-W25EF-REV-1..5 (closure record
+`docs/tracku/CORR_W25_ENOSYS_FRONTIER.md`):
+
+- Census re-buckets: 26 msync, 167 swapon, and 259 mknodat are
+  real 6.6 doors (tbl sys_* entry + __x64_sys_* name present
+  in the committed vmlinux) and moved to
+  present-uncalled(6.6); 134 uselib, 156 _sysctl,
+  177 get_kernel_syms, 180 nfsservctl, 181 getpmsg,
+  182 putpmsg, 205 set_thread_area, 211 get_thread_area,
+  214 epoll_ctl_old, and 215 epoll_wait_old are NI stubs
+  (runtime -38; seven of the ten lack their __x64_sys_* name
+  in the guest kallsyms -- uselib, set_thread_area, and
+  get_thread_area keep weak COND_SYSCALL stub names, which is
+  what the name-presence method mistook for live doors) and
+  moved to -ENOSYS(6.6). Totals re-derived: 254 measured /
+  105 -ENOSYS / 104 present-uncalled.
+- Nr 202's cell previously read
+  `| 202 | measured(futex_waitv/pt/userfaultfd) |` and
+  omitted the futex lane itself (its W25_SYS_futex define
+  lives in the included w25-pt-uart.h:71); the row now
+  credits futex. The same blind spot leaves nr 11
+  under-attributed (w25-madvise-uart.h:107 /
+  w25-mremap-uart.h:99 call w25_sc2(11,..) literally).
+- host-probe.log's nr=458 bogus cell is arg-shape annotated
+  in place: the recorded -22 is the non-~0 usize shape;
+  usize=~0 hits the copyin bound before the flags mask and
+  yields -14, matching the review's re-probe.
+- The stub-list prose now binds each NI name to its upstream
+  v6.6 syscall_64.tbl nr and adds _sysctl 156,
+  set_thread_area 205, get_thread_area 211, epoll_ctl_old
+  214, and epoll_wait_old 215, which the original list
+  missed entirely.
+- Provenance: the pack sha256 recorded in the impl sidecar
+  (a405f551.., deterministic x2 on the lane box) is
+  toolchain-bound -- the pack recipe is deterministic
+  per-toolchain but the unversioned host gcc differs across
+  boxes, so a verbatim re-pack elsewhere yields a different
+  sha (038a4273.. x2) while /init stays 10712 bytes and the
+  member list is identical.

@@ -9,7 +9,7 @@ nr=454 futex_wake valid=-22 bogus=-22 null=-22
 nr=455 futex_wait valid=-22 bogus=-22 null=-22
 nr=456 futex_requeue valid=-22 bogus=-22 null=-22
 nr=457 statmount valid=-22 bogus=-22 null=-14
-nr=458 listmount valid=-22 bogus=-22 null=-14
+nr=458 listmount valid=-22 bogus=-22 null=-14   # corr-w25-enosys-frontier annotation: the bogus cell is arg-shape dependent -- this recorded -22 is the non-~0 usize shape (the flags mask check is reached); under usize=~0 the copyin bound trips first and the door yields -14, matching the hostile review's re-probe (kernel/logs/rev-w25-enosys-frontier/host-probe.log records bogus=-14 deterministically).
 nr=459 lsm_get_self_attr valid=-22 bogus=-22 null=-22
 nr=460 lsm_set_self_attr valid=-22 bogus=-22 null=-22
 nr=461 lsm_list_modules valid=-14 bogus=-14 null=-14

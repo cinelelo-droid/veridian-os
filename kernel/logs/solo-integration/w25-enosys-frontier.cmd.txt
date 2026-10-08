@@ -72,3 +72,26 @@ SCOPE: tools/ = 3 files only; ZERO kernel/src/shared/
 libveridian/pm bytes. Box-hygiene: dry-run + probes ran
 inside sacrificial /tmp dirs; stray unshare leftovers
 killed with pkill -9 (pidns-init ignores SIGTERM).
+
+CORR-W25-ENOSYS-FRONTIER ANNOTATION (2026-10-08, record
+heals only -- original text above kept verbatim):
+  CENSUS block re-derived by hostile review
+  docs/tracku/reviews/w25-enosys-frontier.md and corrected
+  on the lane doc: the true split is 254 measured /
+  105 -ENOSYS / 104 present-uncalled, and the real
+  covered-uncalled doors are four (26 msync, 167 swapon,
+  259 mknodat, 438 pidfd_getfd), not one. The sys_ni stub
+  list's nr bindings are corrected in the doc's method
+  prose (uselib 134, _sysctl 156, create_module 174,
+  get_kernel_syms 177, query_module 178, nfsservctl 180,
+  getpmsg 181, putpmsg 182, afs_syscall 183, tuxcall 184,
+  security 185, set_thread_area 205, get_thread_area 211,
+  epoll_ctl_old 214, epoll_wait_old 215, vserver 236).
+  PACK determinism provenance: the sha256 a405f551.. x2
+  recorded above is deterministic PER-TOOLCHAIN -- the
+  recipe is stable but the lane box's unversioned host gcc
+  differs across boxes, so a verbatim re-pack elsewhere
+  yields a different sha (038a4273.. x2 on the review box)
+  while /init stays 10712 bytes and the member list is
+  identical. Closure record:
+  docs/tracku/CORR_W25_ENOSYS_FRONTIER.md.
