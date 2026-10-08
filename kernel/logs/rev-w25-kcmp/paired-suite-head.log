@@ -1,0 +1,5 @@
+=== paired suite run (rev-w25-kcmp) ===
+head = this review tip (rev/w25-kcmp, pins+docs+evidence)
+cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=/tmp/rev-w25kp-host-target cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+test result: FAILED. 12234 passed; 1014 failed; 19 ignored; 0 measured; 0 filtered out; finished in 299.65s
+

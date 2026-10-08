@@ -1,0 +1,95 @@
+# rev-w25-kcmp: normalized strace diff, committed
+# kernel/logs/w25-kcmp/dry-run.strace vs this lane's
+# independent re-run (host-reprobe.strace).
+# Normalization: strip pid column, hex addrs, result numbers.
+# Every delta line is an open( or write( -- the committed file
+# is the re-run minus exactly those calls.
+
+29c29
+< wait4(13989, PTR, WNOHANG, NULL) = N
+---
+> wait4(8287, PTR, WNOHANG, NULL) = N
+57a58,59
+> open("/proc/sys/kernel/printk", O_WRONLY) = N
+> write(3, "0", 1)                  = N
+58a61,65
+> write(300, "veridian-ldd guest: w25xz printk"..., 43) = N
+> open("/dev/ttyS0", O_RDWR|O_NOCTTY|O_NONBLOCK) = N
+> write(300, "veridian-ldd guest: w25xz echo-o"..., 40) = N
+> write(300, "veridian-ldd guest: w25xz mounts"..., 35) = N
+> write(300, "veridian-ldd guest: w25kp ini pi"..., 48) = N
+59a67
+> write(300, "veridian-ldd guest: w25kp dck rc"..., 40) = N
+66a75
+> write(300, "veridian-ldd guest: w25kp slf t="..., 45) = N
+68a78
+> open("/dev/null", O_RDWR)         = N
+69a80,81
+> write(6, "R", 1)                  = N
+> write(300, "veridian-ldd guest: w25kp frk cp"..., 40) = N
+70a83
+> write(300, "veridian-ldd guest: w25kp fvm rc"..., 40) = N
+71a85
+> write(300, "veridian-ldd guest: w25kp fif rc"..., 40) = N
+72a87
+> write(300, "veridian-ldd guest: w25kp ffs rc"..., 40) = N
+73a89
+> write(300, "veridian-ldd guest: w25kp fsh rc"..., 40) = N
+74a91
+> write(300, "veridian-ldd guest: w25kp fio rc"..., 40) = N
+75a93
+> write(300, "veridian-ldd guest: w25kp fsv rc"..., 40) = N
+77c95,96
+< clone(child_stack=PTR, flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_SYSVSEM|CLONE_IO) = N
+---
+> write(6, "K", 1)                  = N
+> write(300, "veridian-ldd guest: w25kp cln sp"..., 40) = N
+78a98
+> write(300, "veridian-ldd guest: w25kp cvm rc"..., 40) = N
+79a100
+> write(300, "veridian-ldd guest: w25kp cif rc"..., 40) = N
+80a102
+> write(300, "veridian-ldd guest: w25kp cfs rc"..., 40) = N
+81a104
+> write(300, "veridian-ldd guest: w25kp csh rc"..., 40) = N
+82a106
+> write(300, "veridian-ldd guest: w25kp cio rc"..., 40) = N
+83a108,112
+> write(300, "veridian-ldd guest: w25kp csv rc"..., 40) = N
+> open("/dev/null", O_RDWR)         = N
+> write(4, "O", 1)                  = N
+> open("/dev/null", O_RDWR)         = N
+> write(6, "\4\0\0\0", 4)           = N
+87a117,118
+> write(300, "veridian-ldd guest: w25kp fdl i="..., 47) = N
+> write(4, "X", 1)                  = N
+91a123
+> write(300, "veridian-ldd guest: w25kp ded rc"..., 41) = N
+93a126
+> write(300, "veridian-ldd guest: w25kp bty t8"..., 50) = N
+95a129
+> write(300, "veridian-ldd guest: w25kp bix i1"..., 47) = N
+99a134
+> write(300, "veridian-ldd guest: w25kp eph rc"..., 40) = N
+100a136
+> write(300, "veridian-ldd guest: w25kp epm rc"..., 40) = N
+101a138
+> write(300, "veridian-ldd guest: w25kp ept rc"..., 41) = N
+102a140
+> write(300, "veridian-ldd guest: w25kp epn rc"..., 41) = N
+104a143
+> write(300, "veridian-ldd guest: w25kp epc rc"..., 45) = N
+105a145
+> +++ exited with 0 +++
+106a147
+> write(300, "veridian-ldd guest: w25kp epe rc"..., 41) = N
+107a149
+> write(300, "veridian-ldd guest: w25kp epx rc"..., 42) = N
+109c151,155
+< +++ exited with 0 +++
+---
+> write(300, "veridian-ldd guest: w25kp epz rc"..., 42) = N
+> write(300, "veridian-ldd guest: w25kp cnt kc"..., 56) = N
+> write(300, "veridian-ldd guest: w25kp all in"..., 159) = N
+> wait4(8288, PTR, 0, NULL) = ? ERESTARTSYS (To be restarted if SA_RESTART is set)
+> wait4(8287, PTR, WNOHANG, NULL) = N

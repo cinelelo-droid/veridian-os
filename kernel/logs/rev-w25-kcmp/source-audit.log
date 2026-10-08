@@ -1,0 +1,103 @@
+rev-w25-kcmp: persona source audit (stage-by-stage, line-referenced)
+================================================================
+Audited file: tools/linux-guest/src/w25-kcmp-init.c @ 9493ffe59
+Door header:  tools/linux-guest/src/w25-kcmp-uart.h
+Wire marks audited against the committed carrier log
+kernel/logs/w25-kcmp/carrier-release.host-smp1-m768.log and
+this lane's independent host re-run (host-reprobe.strace).
+
+COUNTED STAGE SEQUENCE (all emit AFTER their own rc check;
+`w25kp fail <stage>` uses a distinct prefix so a fail mark can
+never alias a stage name -- fail marks emit `w25kp fail <s>`,
+the census matches `w25kp <name> ` with a trailing space, so
+"fail" collides with no stage token):
+
+  ini   pid=1 ppid=0 identity check in the guest pidns.
+        carrier: `w25kp ini pid=1 ppid=0 ok=1`
+  dck   first kcmp door: kcmp(1,1,KCMP_FILE,0,0) arms
+        w25kp_eno (live vs -38 ENOSYS). 1 kcmp call.
+  slf   for(i=0;i<7;i++) -- SEVEN self-type compares (types
+        FILE,VM,FILES,FS,SIGHAND,IO,SYSVSEM = 0..6), all rc=0.
+        wire: `w25kp slf t=0000000 ok=1` (7 zeros).
+        FALSIFICATION: docs/tracku/W25_KCMP.md :98-99 claims
+        slf sweeps "all eight types ... except EPOLL_TFD
+        against a NULL slot pointer, which is -EFAULT". The
+        persona never calls EPOLL_TFD in slf; the NULL-slot
+        -EFAULT case lives at stage `epz` (init.c epx/epz
+        block). F-W25KP-REV-2.
+  frk   fork() + pipe rendezvous; child serves /dev/null on
+        demand via 'O' request; d0 = w25kp_open("/dev/null")
+        (init.c:384 -- tallied, op++); child's served open is
+        raw w25_open (init.c:399 -- NOT tallied).
+        6 kcmp calls (fork-family compares).
+  fvm/fif/ffs/fsh  kcmp(self,child,{VM,FILES,FS,SIGHAND}) --
+        rc>0 ordering class (forked child shares nothing by
+        value; verdicts are unstable rc 1-vs-2 per boot).
+  fio/fsv  kcmp(self,child,{IO,SYSVSEM}) -- rc=0 (both NULL).
+  cln   naked `w25kp_clone_vm` leaf stub: asm
+        `movq $56,%rax; syscall; ret` with the sibling's stack
+        top pre-seeded with the entry RIP (init.c:238).
+        6 kcmp calls (self-vs-sibling compares).
+  cvm/cif/cfs/csh/cio/csv  all rc=0 -- CLONE_VM|FS|FILES|
+        SIGHAND|IO|SYSVSEM sibling shares all six.
+  fdl   dup-vs-open: i = kcmp(self,self,IO,0,0)=0;
+        o = kcmp(self,child,FILE,d0_in_child,...)=ordering;
+        d = kcmp(self,self,FILE,dup2(d0,20)result...) hmm:
+        wire `fdl i=0 o=<1|2> d=0`; pf = w25kp_open
+        (init.c:509 -- tallied, op++). 3 kcmp calls.
+  ded   single kcmp vs the reaped child -> -3 (-ESRCH).
+        1 kcmp call. Probe log :194-196 claims ded=2 --
+        falsified (F-W25KP-REV-3); strace shows exactly one.
+  bty   types 8 and 42 -> -22 (-EINVAL). 2 kcmp calls.
+  bix   fds 999/9999 -> -9 (-EBADF). 2 kcmp calls.
+  eph   efd=w25kp_e1(0) (ep++, :629); tp[0] registered via
+        w25kp_ectl(efd,ADD,tp[0],&ev) (ep++, :637); hit compare
+        kcmp(self,self,EPOLL_TFD,tp[0],{efd,tp[0],0}) rc=0.
+  epm   ordering: unregistered-sibling slot -> rc>0.
+  ept   toff=7 -> -2 (-ENOENT).
+  epn   unregistered tfd -> -2 (-ENOENT).
+  epc   cross-pid: w25kp_kc(sp,self,EPOLL_TFD,tp[0],&sl)
+        (:674-693) -- the sibling shares FILES (CLONE_FILES)
+        so the parent's efd registration resolves cross-pid;
+        rc=0. w25kp_cgo=1, then wait4(3,...) returns -1
+        ECHILD (clone sibling not a waitable child -- no exit
+        signal in clone flags); st stays initialized 0, wire
+        prints `epc rc=0 st=0` -- literal and honest.
+        FALSIFICATION: TRACK-U row :1493 calls epc a
+        "cross-pid epoll_ctl cooperation proof" -- no
+        epoll_ctl call exists at epc (ep=2 total, both at
+        eph); the mechanism is a cross-PID kcmp compare over
+        a CLONE_FILES-shared registration. F-W25KP-REV-5.
+  epb   idx1=999 -> -9 (-EBADF).
+  epe   slot.efd=999 -> -9 (-EBADF).
+  epx   slot.efd=tp[1] (open, not epoll) -> -22 (-EINVAL).
+  epz   slot=NULL -> -14 (-EFAULT).
+  cnt   `w25kp cnt kc=37 ep=2 op=2 ch=2 ok=1` -- w25qc-decoded
+        into CTRS[32..35].
+  all   presence list of all 32 stage tokens, ok=1.
+
+EPOLL_TFD total: eph,epm,ept,epn,epc,epb,epe,epx,epz = 9
+kcmp calls (probe log claims 8 -- F-W25KP-REV-3).
+
+KCMP TOTAL: dck 1 + slf 7 + frk-family 6 + cln-family 6 +
+fdl 3 + ded 1 + bty 2 + bix 2 + epoll-family 9 = 37 == cnt.
+
+CENSUS GRAFT (vmm_smoke/src/linux_leg.rs):
+  :15073 `static W25KP_CTRS: [AtomicU16; 36]` -- AtomicU16,
+  NOT the AtomicU64 the doc (:168) and TRACK-U row claim
+  (F-W25KP-REV-1). :15075 packed `W25KP_STAGES: [u8;127]` in
+  .data (#[unsafe(link_section=".data")]) = exactly 127 bytes
+  for 32 space-separated tokens. w25kp_arm (:15079): finds
+  "w25kp ", prefix-matches `rest.starts_with(name) &&
+  rest.get(name.len())==Some(&b' ')` -- strict prefix+space
+  so no stage aliases another or a `w25kp fail` mark; the
+  `cnt` branch decodes kc=/ep=/op=/ch= via shared
+  w25qc_dec_field into CTRS[32..35]. Called bare at :21578
+  and :28988 (both uart drain sites). Loop-driven
+  `[vmm_smoke] w25kp done:` print at :33154 strictly after
+  w25pk's done print. Counting correctness: each counted
+  mark emits only after its own rc check -- verified.
+
+WIRE TAG: `w25kp` (not `w25kc`) -- collision with merged
+w25-keyctl census, disclosed in TRACK-U row + pin file
+header + sidecar. Honest divergence.

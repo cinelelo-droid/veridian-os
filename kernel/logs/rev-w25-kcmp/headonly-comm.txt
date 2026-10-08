@@ -1,0 +1,8 @@
+    r_corr_w15_exception_delivery::tests::corr_rev3_bound_numbers_rederived
+    r_corr_w25_bpf::tests::corr_rev1_statics_port_and_userfault_attribution
+    r_rev_w15_exception_delivery::tests::defect_n_w15ed_rev3_bound_numbers_rederived
+    r_rev_w25_kcmp::tests::defect_F_w25kp_rev1_ctrs_atomic_width
+    r_rev_w25_kcmp::tests::defect_F_w25kp_rev2_slf_eight_types
+    r_rev_w25_kcmp::tests::defect_F_w25kp_rev3_strace_family_decomposition
+    r_rev_w25_kcmp::tests::defect_F_w25kp_rev4_strace_filtered_and_narrated
+    r_rev_w25_kcmp::tests::defect_F_w25kp_rev5_epc_epoll_ctl_misnarration

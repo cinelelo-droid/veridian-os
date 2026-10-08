@@ -1,0 +1,94 @@
+rev-w25-kcmp: host re-probe (independent, 6.8.0-1061-aws)
+================================================================
+Host kernel: 6.8.0-1061-aws (uname -r at re-probe time -- the
+SAME kernel version the impl probed on).
+
+Persona rebuild (the impl's documented dry patch applied
+verbatim-by-description to a scratch copy in /tmp, NOT the
+committed tree): w25_com1_raw in w25-proc-uart.h replaced with
+dup2(1,300) once + w25_write(300,s,len). Built:
+
+  gcc -static -nostdlib -ffreestanding -fno-stack-protector \
+      -fno-pie -no-pie -Os -fno-builtin w25-kcmp-init.c -o init
+
+(-fno-builtin needed: the dry patch's __builtin_strlen lowers
+to a libc strlen call under -Os; replaced with a manual length
+loop -- patch-shape faithful to the impl's description.)
+
+Envelope (the impl's documented dry-run envelope):
+  sudo -n strace -f \
+    -e trace=kcmp,epoll_create1,epoll_ctl,openat,open,clone,\
+fork,dup2,pipe,wait4,write,exit_group \
+    -o rev-dry.strace \
+    timeout 15 unshare --fork --pid --mount-proc ./init
+
+Verdicts re-derived (host-reprobe.out / host-reprobe.strace
+committed beside this file):
+  ini/dck arm w25kp_eno live (kcmp nr 312 present)
+  slf  t=0000000 ok=1  (SEVEN self-type compares, all rc=0)
+  frk  cp=<child> ok=1 (pipe rendezvous 'R'/'O'/'X')
+  fvm/fif/ffs/fsh  rc>0 ordering class (rc in {1,2} unstable
+                   per boot -- see .out diff note below)
+  fio/fsv          rc=0 (NULL==NULL resources)
+  cln  sp=<sib> ok=1 (naked w25kp_clone_vm leaf stub,
+                   CLONE_VM|FS|FILES|SIGHAND|SYSVSEM|IO)
+  cvm..csv         all rc=0 (shared-resource flips)
+  fdl  i=0 o=<rc>0 d=0 ok=1 (inherited fd identical,
+                   independent open ordering, dup2'd fd same)
+  ded  rc=-3 (-ESRCH, reaped child)
+  bty  t8=-22 t42=-22 (-EINVAL)
+  bix  i1=-9 i2=-9 (-EBADF)
+  eph  rc=0 (epoll_create1 + epoll_ctl ADD tp[0])
+  epm  rc=<rc>0 ordering class
+  ept  rc=-2 (-ENOENT, toff=7)
+  epn  rc=-2 (-ENOENT, unregistered tfd)
+  epc  rc=0 st=0 (cross-pid KCMP_EPOLL_TFD compare; wait4(3)
+       returns -1 ECHILD -- the clone sibling is not a waitable
+       child since no exit signal was set; st stays the
+       initialized 0, wire-honest)
+  epb  rc=-9 (-EBADF, idx1=999)
+  epe  rc=-9 (-EBADF, slot.efd=999)
+  epx  rc=-22 (-EINVAL, slot.efd open but not epoll)
+  epz  rc=-14 (-EFAULT, NULL slot pointer)
+  cnt  kc=37 ep=2 op=2 ch=2 ok=1
+  all  32 stages listed ok=1
+
+STRACE LEDGER (this re-run): 37 kcmp( lines ==
+  dck 1 + slf 7 + fork-family 6 + clone-family 6 + fdl 3 +
+  ded 1 + bty 2 + bix 2 + EPOLL_TFD 9.
+  (The impl probe log's per-family attribution -- "slf battery
+  8 ... ded 2 ... EPOLL_TFD 8" -- is falsified; see finding
+  F-W25KP-REV-3. Totals and every kcmp line's semantics
+  reproduce exactly.)
+  epoll doors: epoll_create1 x1 + epoll_ctl x1 == ep=2.
+  tallied opens: w25kp_open x2 == op=2 -- the persona's OWN
+    calls are init.c:384 (frk d0 /dev/null pre-open) and
+    init.c:509 (fdl pf /dev/null). The fdl child's served
+    open is raw w25_open at init.c:399 (NOT tallied) and
+    there is no open call anywhere in the epoll family --
+    the probe log's "fdl child's served open + the epe
+    non-epoll door" attribution is fabricated (F-W25KP-REV-4).
+
+ORDERING-NUMBER NOTE: this re-run's fvm=2 ffs=1 fsh=2
+fdl.o=1 epm=2 vs the committed dry-run.out's fvm=1 ffs=2
+fsh=1 fdl.o=2 epm=1 -- the raw ordering codes rotate 1<->2
+between runs while the rc>0 class is stable. The committed
+dry-run.out is an authentic capture of a different run (NOT
+regenerated content); every mark, stage order, and the cnt
+ledger match exactly. CONFIRMS the doc's
+"ordering verdicts assert rc>0 class only" design claim.
+
+STRACE INTEGRITY NOTE (F-W25KP-REV-4): the committed
+kernel/logs/w25-kcmp/dry-run.strace is NOT the raw output of
+the documented envelope: every open/write persona line is
+stripped (my re-run shows open("/proc/sys/kernel/printk"),
+write(3,"0",1), open("/dev/ttyS0"), open("/dev/null") x3,
+dup2(1,300), and 41 write(300,...) mark emits -- none present
+in the committed file, which nevertheless records
+dup2(7,20) requiring a stripped open("/dev/null")=7, and
+pipe protocol bytes 'R'/'K'/'O'/'X'/fd-write stripped). The
+kcmp/epoll/fork/clone/pipe/dup2/wait4/exit_group skeleton is
+genuine -- normalized diff is clean modulo pids -- but the
+file is a filtered artifact presented as raw strace output,
+and host-probe.log :198-202 narrates "/dev/null lines" that
+do not exist in it.

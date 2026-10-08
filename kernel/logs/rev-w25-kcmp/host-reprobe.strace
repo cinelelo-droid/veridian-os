@@ -1,0 +1,178 @@
+8286  openat(AT_FDCWD, "/etc/ld.so.cache", O_RDONLY|O_CLOEXEC) = 3
+8286  openat(AT_FDCWD, "/lib/x86_64-linux-gnu/libc.so.6", O_RDONLY|O_CLOEXEC) = 3
+8286  openat(AT_FDCWD, "/usr/lib/locale/locale-archive", O_RDONLY|O_CLOEXEC) = 3
+8286  openat(AT_FDCWD, "/usr/share/locale/locale.alias", O_RDONLY|O_CLOEXEC) = 3
+8286  openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_IDENTIFICATION", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+8286  openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_IDENTIFICATION", O_RDONLY|O_CLOEXEC) = 3
+8286  openat(AT_FDCWD, "/usr/lib/x86_64-linux-gnu/gconv/gconv-modules.cache", O_RDONLY) = 3
+8286  openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_MEASUREMENT", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+8286  openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_MEASUREMENT", O_RDONLY|O_CLOEXEC) = 3
+8286  openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_TELEPHONE", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+8286  openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_TELEPHONE", O_RDONLY|O_CLOEXEC) = 3
+8286  openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_ADDRESS", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+8286  openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_ADDRESS", O_RDONLY|O_CLOEXEC) = 3
+8286  openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_NAME", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+8286  openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_NAME", O_RDONLY|O_CLOEXEC) = 3
+8286  openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_PAPER", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+8286  openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_PAPER", O_RDONLY|O_CLOEXEC) = 3
+8286  openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_MESSAGES", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+8286  openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_MESSAGES", O_RDONLY|O_CLOEXEC) = 3
+8286  openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_MESSAGES/SYS_LC_MESSAGES", O_RDONLY|O_CLOEXEC) = 3
+8286  openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_MONETARY", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+8286  openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_MONETARY", O_RDONLY|O_CLOEXEC) = 3
+8286  openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_COLLATE", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+8286  openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_COLLATE", O_RDONLY|O_CLOEXEC) = 3
+8286  openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_TIME", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+8286  openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_TIME", O_RDONLY|O_CLOEXEC) = 3
+8286  openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_NUMERIC", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+8286  openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_NUMERIC", O_RDONLY|O_CLOEXEC) = 3
+8286  openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_CTYPE", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+8286  openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_CTYPE", O_RDONLY|O_CLOEXEC) = 3
+8286  clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7cff50526a10) = 8287
+8286  wait4(8287, 0x7ffcf938f108, WNOHANG, NULL) = 0
+8287  openat(AT_FDCWD, "/etc/ld.so.cache", O_RDONLY|O_CLOEXEC) = 3
+8287  openat(AT_FDCWD, "/lib/x86_64-linux-gnu/libc.so.6", O_RDONLY|O_CLOEXEC) = 3
+8287  openat(AT_FDCWD, "/usr/lib/locale/locale-archive", O_RDONLY|O_CLOEXEC) = 3
+8287  openat(AT_FDCWD, "/usr/share/locale/locale.alias", O_RDONLY|O_CLOEXEC) = 3
+8287  openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_IDENTIFICATION", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+8287  openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_IDENTIFICATION", O_RDONLY|O_CLOEXEC) = 3
+8287  openat(AT_FDCWD, "/usr/lib/x86_64-linux-gnu/gconv/gconv-modules.cache", O_RDONLY) = 3
+8287  openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_MEASUREMENT", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+8287  openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_MEASUREMENT", O_RDONLY|O_CLOEXEC) = 3
+8287  openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_TELEPHONE", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+8287  openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_TELEPHONE", O_RDONLY|O_CLOEXEC) = 3
+8287  openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_ADDRESS", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+8287  openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_ADDRESS", O_RDONLY|O_CLOEXEC) = 3
+8287  openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_NAME", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+8287  openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_NAME", O_RDONLY|O_CLOEXEC) = 3
+8287  openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_PAPER", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+8287  openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_PAPER", O_RDONLY|O_CLOEXEC) = 3
+8287  openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_MESSAGES", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+8287  openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_MESSAGES", O_RDONLY|O_CLOEXEC) = 3
+8287  openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_MESSAGES/SYS_LC_MESSAGES", O_RDONLY|O_CLOEXEC) = 3
+8287  openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_MONETARY", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+8287  openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_MONETARY", O_RDONLY|O_CLOEXEC) = 3
+8287  openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_COLLATE", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+8287  openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_COLLATE", O_RDONLY|O_CLOEXEC) = 3
+8287  openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_TIME", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+8287  openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_TIME", O_RDONLY|O_CLOEXEC) = 3
+8287  openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_NUMERIC", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+8287  openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_NUMERIC", O_RDONLY|O_CLOEXEC) = 3
+8287  openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_CTYPE", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+8287  openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_CTYPE", O_RDONLY|O_CLOEXEC) = 3
+8287  clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x799cc0755a10) = 8288
+8287  wait4(8288,  <unfinished ...>
+8288  open("/proc/sys/kernel/printk", O_WRONLY) = 3
+8288  write(3, "0", 1)                  = 1
+8288  dup2(1, 300)                      = 300
+8288  write(300, "veridian-ldd guest: w25xz printk"..., 43) = 43
+8288  open("/dev/ttyS0", O_RDWR|O_NOCTTY|O_NONBLOCK) = 3
+8288  write(300, "veridian-ldd guest: w25xz echo-o"..., 40) = 40
+8288  write(300, "veridian-ldd guest: w25xz mounts"..., 35) = 35
+8288  write(300, "veridian-ldd guest: w25kp ini pi"..., 48) = 48
+8288  kcmp(1, 1, KCMP_FILE, 0, 0)       = 0
+8288  write(300, "veridian-ldd guest: w25kp dck rc"..., 40) = 40
+8288  kcmp(1, 1, KCMP_FILE, 0, 0)       = 0
+8288  kcmp(1, 1, KCMP_VM)               = 0
+8288  kcmp(1, 1, KCMP_FILES)            = 0
+8288  kcmp(1, 1, KCMP_FS)               = 0
+8288  kcmp(1, 1, KCMP_SIGHAND)          = 0
+8288  kcmp(1, 1, KCMP_IO)               = 0
+8288  kcmp(1, 1, KCMP_SYSVSEM)          = 0
+8288  write(300, "veridian-ldd guest: w25kp slf t="..., 45) = 45
+8288  pipe([3, 4])                      = 0
+8288  pipe([5, 6])                      = 0
+8288  open("/dev/null", O_RDWR)         = 7
+8288  fork()                            = 2
+8289  write(6, "R", 1)                  = 1
+8288  write(300, "veridian-ldd guest: w25kp frk cp"..., 40) = 40
+8288  kcmp(1, 2, KCMP_VM)               = 2
+8288  write(300, "veridian-ldd guest: w25kp fvm rc"..., 40) = 40
+8288  kcmp(1, 2, KCMP_FILES)            = 2
+8288  write(300, "veridian-ldd guest: w25kp fif rc"..., 40) = 40
+8288  kcmp(1, 2, KCMP_FS)               = 1
+8288  write(300, "veridian-ldd guest: w25kp ffs rc"..., 40) = 40
+8288  kcmp(1, 2, KCMP_SIGHAND)          = 2
+8288  write(300, "veridian-ldd guest: w25kp fsh rc"..., 40) = 40
+8288  kcmp(1, 2, KCMP_IO)               = 0
+8288  write(300, "veridian-ldd guest: w25kp fio rc"..., 40) = 40
+8288  kcmp(1, 2, KCMP_SYSVSEM)          = 0
+8288  write(300, "veridian-ldd guest: w25kp fsv rc"..., 40) = 40
+8288  pipe([3, 6])                      = 0
+8288  clone(child_stack=0x407010, flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_SYSVSEM|CLONE_IO <unfinished ...>
+8290  write(6, "K", 1)                  = 1
+8288  <... clone resumed>)              = 3
+8288  write(300, "veridian-ldd guest: w25kp cln sp"..., 40) = 40
+8288  kcmp(1, 3, KCMP_VM)               = 0
+8288  write(300, "veridian-ldd guest: w25kp cvm rc"..., 40) = 40
+8288  kcmp(1, 3, KCMP_FILES)            = 0
+8288  write(300, "veridian-ldd guest: w25kp cif rc"..., 40) = 40
+8288  kcmp(1, 3, KCMP_FS)               = 0
+8288  write(300, "veridian-ldd guest: w25kp cfs rc"..., 40) = 40
+8288  kcmp(1, 3, KCMP_SIGHAND)          = 0
+8288  write(300, "veridian-ldd guest: w25kp csh rc"..., 40) = 40
+8288  kcmp(1, 3, KCMP_IO)               = 0
+8288  write(300, "veridian-ldd guest: w25kp cio rc"..., 40) = 40
+8288  kcmp(1, 3, KCMP_SYSVSEM)          = 0
+8288  write(300, "veridian-ldd guest: w25kp csv rc"..., 40) = 40
+8288  open("/dev/null", O_RDWR)         = 8
+8288  write(4, "O", 1)                  = 1
+8289  open("/dev/null", O_RDWR)         = 4
+8289  write(6, "\4\0\0\0", 4)           = 4
+8288  kcmp(1, 2, KCMP_FILE, 7, 7)       = 0
+8288  kcmp(1, 2, KCMP_FILE, 8, 4)       = 1
+8288  dup2(7, 20)                       = 20
+8288  kcmp(1, 1, KCMP_FILE, 7, 20)      = 0
+8288  write(300, "veridian-ldd guest: w25kp fdl i="..., 47) = 47
+8288  write(4, "X", 1)                  = 1
+8288  wait4(2,  <unfinished ...>
+8289  exit_group(0)                     = ?
+8289  +++ exited with 0 +++
+8288  <... wait4 resumed>[{WIFEXITED(s) && WEXITSTATUS(s) == 0}], 0, NULL) = 2
+8288  --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=2, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+8288  kcmp(1, 2, KCMP_VM)               = -1 ESRCH (No such process)
+8288  write(300, "veridian-ldd guest: w25kp ded rc"..., 41) = 41
+8288  kcmp(1, 1, 0x8 /* KCMP_??? */, 0, 0) = -1 EINVAL (Invalid argument)
+8288  kcmp(1, 1, 0x2a /* KCMP_??? */, 0, 0) = -1 EINVAL (Invalid argument)
+8288  write(300, "veridian-ldd guest: w25kp bty t8"..., 50) = 50
+8288  kcmp(1, 1, KCMP_FILE, 999, 0)     = -1 EBADF (Bad file descriptor)
+8288  kcmp(1, 1, KCMP_FILE, 0, 9999)    = -1 EBADF (Bad file descriptor)
+8288  write(300, "veridian-ldd guest: w25kp bix i1"..., 47) = 47
+8288  epoll_create1(0)                  = 4
+8288  pipe([5, 9])                      = 0
+8288  epoll_ctl(4, EPOLL_CTL_ADD, 5, {events=EPOLLIN, data={u32=119, u64=119}}) = 0
+8288  kcmp(1, 1, KCMP_EPOLL_TFD, 5, {efd=4, tfd=5, toff=0}) = 0
+8288  write(300, "veridian-ldd guest: w25kp eph rc"..., 40) = 40
+8288  kcmp(1, 1, KCMP_EPOLL_TFD, 9, {efd=4, tfd=5, toff=0}) = 2
+8288  write(300, "veridian-ldd guest: w25kp epm rc"..., 40) = 40
+8288  kcmp(1, 1, KCMP_EPOLL_TFD, 5, {efd=4, tfd=5, toff=7}) = -1 ENOENT (No such file or directory)
+8288  write(300, "veridian-ldd guest: w25kp ept rc"..., 41) = 41
+8288  kcmp(1, 1, KCMP_EPOLL_TFD, 9, {efd=4, tfd=9, toff=0}) = -1 ENOENT (No such file or directory)
+8288  write(300, "veridian-ldd guest: w25kp epn rc"..., 41) = 41
+8288  kcmp(3, 1, KCMP_EPOLL_TFD, 5, {efd=4, tfd=5, toff=0}) = 0
+8288  wait4(3, 0x7fffdcbf1c50, 0, NULL) = -1 ECHILD (No child processes)
+8288  write(300, "veridian-ldd guest: w25kp epc rc"..., 45) = 45
+8288  kcmp(1, 1, KCMP_EPOLL_TFD, 999, {efd=4, tfd=5, toff=0}) = -1 EBADF (Bad file descriptor)
+8288  write(300, "veridian-ldd guest: w25kp epb rc"..., 41 <unfinished ...>
+8290  +++ exited with 0 +++
+8288  <... write resumed>)              = 41
+8288  kcmp(1, 1, KCMP_EPOLL_TFD, 5, {efd=999, tfd=5, toff=0}) = -1 EBADF (Bad file descriptor)
+8288  write(300, "veridian-ldd guest: w25kp epe rc"..., 41) = 41
+8288  kcmp(1, 1, KCMP_EPOLL_TFD, 5, {efd=9, tfd=5, toff=0}) = -1 EINVAL (Invalid argument)
+8288  write(300, "veridian-ldd guest: w25kp epx rc"..., 42) = 42
+8288  kcmp(1, 1, KCMP_EPOLL_TFD, 5, NULL) = -1 EFAULT (Bad address)
+8288  write(300, "veridian-ldd guest: w25kp epz rc"..., 42) = 42
+8288  write(300, "veridian-ldd guest: w25kp cnt kc"..., 56) = 56
+8288  write(300, "veridian-ldd guest: w25kp all in"..., 159) = 159
+8286  --- SIGALRM {si_signo=SIGALRM, si_code=SI_TIMER, si_timerid=0, si_overrun=0, si_int=0, si_ptr=NULL} ---
+8287  <... wait4 resumed>0x7fff324e3948, 0, NULL) = ? ERESTARTSYS (To be restarted if SA_RESTART is set)
+8286  --- SIGTERM {si_signo=SIGTERM, si_code=SI_USER, si_pid=0, si_uid=0} ---
+8288  --- SIGTERM {si_signo=SIGTERM, si_code=SI_USER, si_pid=0, si_uid=0} ---
+8287  --- SIGTERM {si_signo=SIGTERM, si_code=SI_USER, si_pid=8286, si_uid=0} ---
+8287  --- SIGCONT {si_signo=SIGCONT, si_code=SI_USER, si_pid=8286, si_uid=0} ---
+8287  wait4(8288, 0x7fff324e3948, 0, NULL) = ? ERESTARTSYS (To be restarted if SA_RESTART is set)
+8286  --- SIGCONT {si_signo=SIGCONT, si_code=SI_USER, si_pid=0, si_uid=0} ---
+8287  --- SIGCONT {si_signo=SIGCONT, si_code=SI_USER, si_pid=0, si_uid=0} ---
+8288  --- SIGCONT {si_signo=SIGCONT, si_code=SI_USER, si_pid=0, si_uid=0} ---
+8287  wait4(8288,  <unfinished ...>
+8286  wait4(8287, 0x7ffcf938f108, WNOHANG, NULL) = 0

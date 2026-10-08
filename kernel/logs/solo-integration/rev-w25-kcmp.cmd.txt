@@ -1,0 +1,199 @@
+================================================================
+rev-w25-kcmp -- HOSTILE REVIEW sidecar
+================================================================
+TIMESTAMP: 2026-10-07 (UTC)
+RUNNER: devin session 1db530276e0041888954cea4e84a5aef
+BASE:    rev/w25-kcmp cut at wave1/integration tip
+         9493ffe59 (the reviewed merge itself; nothing
+         landed after it)
+BRANCH:  rev/w25-kcmp
+PR:      pending (base wave1/integration)
+
+Review target: the w25-kcmp merge 9493ffe59 ("Merge
+w25-kcmp into wave1/integration", Merge: 758225bc2
+aa6264cee; lane tip aa6264cee "w25-kcmp: first kcmp
+surface (nr 312)", 22 files +114530/-3).
+
+VERDICT: REVISE -- 0C/2M/3m/0nn.
+
+================================================================
+HOSTILE METHOD
+================================================================
+No impl number trusted. Every substantive claim re-derived
+on this box:
+  * FEATURED union ELF rebuilt with the verbatim
+    rev-w25-pkeys RUSTFLAGS recipe (--features
+    w22-virtio-console, nightly-2026-09-02, isolated
+    CARGO_TARGET_DIR) -> readelf PT_LOAD pages +
+    per-segment ceil((vaddr%4096+filesz)/4096) demand +
+    sha256. Measure: 161+17+11 = 189 PT_LOAD, demand
+    189+18+1 = 208, sha256 7f6b463fc23a0ea2.. -- matches
+    the frozen loader clause BYTE-EXACT.
+  * committed carrier log sha256 + line count + per-mark
+    census recomputed: cf8756a2.. == recorded iter1 sha,
+    109,833 lines, all 32 `w25kp` marks singleton ok=1,
+    `w25pk done:` :109821 -> `w25kp done:` :109822 strictly
+    after, ledger kc=37 ep=2 op=2 ch=2.
+  * host re-probe on 6.8.0-1061-aws (the SAME kernel the
+    impl probed): the persona rebuilt with the documented
+    dry patch (w25_com1_raw -> dup2(1,300) once +
+    w25_write(300,...)) and run under the documented
+    strace envelope. All 32 stage verdicts + the ledger
+    reproduce; ordering rcs rotate 1<->2 vs the committed
+    dry-run.out exactly as the design discloses.
+  * strace forensics: normalized diff of the committed
+    dry-run.strace vs this lane's re-run shows the
+    committed file is the re-run MINUS every open(/write(
+    persona line -- a filtered artifact presented as raw
+    envelope output (F-4; the kcmp skeleton itself is
+    genuine and reproduces line-for-line).
+  * bzImage kallsyms: gzip stream at byte offset 16057 ->
+    33,856,000B decompressed; __x64_sys_kcmp +
+    __x64_sys_epoll_create1 + __x64_sys_epoll_ctl all
+    present -- the "KERNEL CONFIG DELTA = NONE" claim
+    verified byte-exact. Alpine 6.6.14-0-virt provenance
+    honest on every surface.
+  * firstness: zero kcmp call-sites in
+    tools/linux-guest/src + vmm_smoke/src +
+    kernel/tests/r01a-host/src at base 758225bc2
+    (git grep).
+  * persona call-site audit: every stage's emitted mark vs
+    the calls it actually makes (source-audit.log).
+
+================================================================
+REVIEW INVOCATION
+================================================================
+Expected-red gate (defect pins must fail until corr):
+  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-\
+rev-w25-kcmp \
+    CARGO_TARGET_DIR=/tmp/rev-w25kp-host-target \
+    cargo test --manifest-path \
+    /home/ubuntu/repos/veridian-os-rev-w25-kcmp/\
+kernel/tests/r01a-host/Cargo.toml --lib rev_w25_kcmp
+
+================================================================
+EVIDENCE (kernel/logs/rev-w25-kcmp/)
+================================================================
+  elf-remeasure.txt      FEATURED ELF rebuild record:
+                         189 PT_LOAD / demand 208 / sha256
+                         7f6b463f.. byte-exact vs clause.
+  host-reprobe.txt       re-probe narrative + verdict table.
+  host-reprobe.out       persona marks from this re-run
+                         (32 singletons ok=1 + cnt ledger).
+  host-reprobe.strace    raw strace of this re-run
+                         (unfiltered envelope; 178 lines).
+  strace-skeleton-diff.txt  normalized diff committed-vs-
+                         re-run: the committed file minus
+                         every open(/write( line.
+  source-audit.log       stage-by-stage call audit;
+                         census graft audit (AtomicU16).
+  kernel-semantics.txt   kcmp semantics table re-verified
+                         live; bzImage kallsyms receipt.
+  evidence-slices.log    carrier slice map, line-referenced.
+  failed-base.txt /
+  failed-head.txt        paired r01a-host FAILED lists
+                         (base detached 758225bc2 vs this
+                         review tip).
+  headonly-comm.txt /
+  healed-comm.txt        comm -13 / comm -23 of the above.
+  paired-suite-base.log /
+  paired-suite-head.log  suite tails for both legs.
+
+================================================================
+GATES
+================================================================
+  module:  --lib rev_w25_kcmp -> 11 green + 5 expected-red
+           (defect_F_w25kp_rev1..5, by design -- see below).
+  abi:     bash tools/check-abi-freeze.sh (tail below).
+  fmt:     rustfmt --edition 2021 on this lane's own pin
+           file only (whole-workspace cargo fmt is out of
+           lane scope).
+  ascii:   US-ASCII verified on every lane file.
+  paired:  base detached 758225bc2 vs head (this tip),
+           FAILED comm + classification (PAIRED
+           ATTRIBUTION below).
+
+EXPECTED-RED (the corr leg's targets -- each defect pin
+asserts the FIXED state and therefore fails on this tree):
+  defect_F_w25kp_rev1_ctrs_atomic_width
+    W25_KCMP.md:168 + TRACK-U :1493 claim
+    `[AtomicU64; 36]`; merged code is `[AtomicU16; 36]`
+    (linux_leg.rs:15073). Byte budget only works at 72B.
+  defect_F_w25kp_rev2_slf_eight_types
+    doc :98-99 claims slf sweeps "all eight types ... except
+    EPOLL_TFD against a NULL slot pointer"; slf is a
+    seven-type loop (wire `t=0000000`); the NULL-slot
+    -EFAULT case is `epz`.
+  defect_F_w25kp_rev3_strace_family_decomposition
+    host-probe.log :194-196 "slf battery 8 + ... ded 2 +
+    ... EPOLL_TFD 8 = 37" vs the strace's own truth
+    dck 1 + slf 7 + fork 6 + clone 6 + fdl 3 + ded 1 +
+    bty 2 + bix 2 + EPOLL 9 = 37.
+  defect_F_w25kp_rev4_strace_filtered_and_narrated
+    dry-run.strace is post-filtered (every open(/write(
+    persona line stripped incl. the open its own
+    dup2(7,20) requires + all 41 write(300,...) emits);
+    host-probe.log :198-202 narrates absent "/dev/null
+    lines" and fabricates the op=2 attribution ("fdl
+    child's served open + epe non-epoll door" vs truth:
+    w25kp_open at init.c:384 + :509).
+  defect_F_w25kp_rev5_epc_epoll_ctl_misnarration
+    TRACK-U :1493 calls epc a "cross-pid epoll_ctl
+    cooperation proof"; no epoll_ctl runs at epc (ep=2 is
+    entirely eph); epc is a pure cross-pid kcmp compare
+    over CLONE_FILES.
+
+================================================================
+PAIRED ATTRIBUTION
+================================================================
+Paired r01a-host runs (cd /tmp, RUST_MIN_STACK=16777216,
+R01A_HOST_REPO_ROOT=<wt>, per-leg CARGO_TARGET_DIR):
+base = detached 758225bc2 (the merge's first parent);
+head = this review tip. Logs and comms under
+kernel/logs/rev-w25-kcmp/.
+
+base: 12217 passed / 1007 failed / 19 ignored (269.96s)
+head: 12234 passed / 1014 failed / 19 ignored (299.65s)
+
+Head-only reds (comm -13, 8 lines as executed):
+  * r_rev_w25_kcmp defect_F_w25kp_rev1..5 -- authored
+    expected-reds (corr targets).
+  * r_corr_w25_bpf::corr_rev1_statics_port_and_userfault_
+    attribution -- merge-owned frozen-surface drift: the
+    reviewed graft edited the shared `{AtomicU64,
+    Ordering}` import to add AtomicU16; the bpf pin froze
+    the old literal. Integrator re-aim class, attributable
+    to the merge content.
+  * r_corr_w15_exception_delivery::corr_rev3_ +
+    r_rev_w15_exception_delivery::defect_n_w15ed_rev3_
+    bound_numbers_rederived -- stale-literal scans of the
+    shared TRACKER banning "33,856": this lane's own rev
+    row recorded "33,856,000B" and substring-tripped both;
+    reworded to 33856000B (same number), both re-verified
+    green. Comms record the run as executed pre-reword.
+
+Base-only reds (comm -23, 1 line):
+  r_rev_w20_pdptr_shadow::zero_unowned_production_bytes --
+  ambient merge-window pin (detached first-parent exposes
+  the merge's own diff; same classification the
+  rev-w25-pkeys sibling recorded).
+
+================================================================
+RESIDUALS
+================================================================
+* Review is read-only on machinery: ZERO
+  kernel/src/shared/libveridian/pm bytes, ZERO
+  vmm_smoke/src bytes, ZERO init/src bytes -- pins + docs +
+  evidence only. The loader mega-line is FROZEN for this
+  leg (integrator-owned): no clause grafted.
+* Ordering-verdict instability (rc 1-vs-2 per boot) is the
+  documented design -- the committed dry-run.out's rc
+  literals differ from this re-run's in exactly that class
+  (fvm/ffs/fsh/fdl.o/epm), which incidentally proves the
+  .out is a real per-boot capture, not regenerated text.
+* The committed dry-run.strace's kcmp/epoll/fork/clone/
+  pipe/dup2/wait4/exit_group skeleton is genuine (normal-
+  ized diff clean modulo pids) -- F-4 concerns only the
+  stripped open/write evidence and the fabricated
+  narration around it, not the skeleton.
