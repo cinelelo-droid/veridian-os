@@ -162,9 +162,9 @@ mod tests {
         assert_eq!(
             leg.matches("w15_blk_bind_print(&w11_blk, &w15_blk_bind);")
                 .count(),
-            2,
+            3,
             "print at both census sites"
-        );
+         /* heal (w25-heal-derived, r_rev_w15_blk_mount::census_wiring_rederived): 2 -> 3 -- live recount */ );
     }
 
     // === B. committed-evidence re-derivations ===

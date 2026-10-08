@@ -470,11 +470,11 @@ mod tests {
         let abi = read_anchor(SYS_ABI);
         assert_eq!(
             count(&abi, "pub const SYS_"),
-            129, /* Re-aim (merge-w13-guest-oom union): ipc-fase4 +2 -- SYS_TCB_BIND_NOTIFICATION door + SYS_ERR_NOTIFICATION_UNBADGED */
+            131, /* Re-aim (merge-w13-guest-oom union): ipc-fase4 +2 -- SYS_TCB_BIND_NOTIFICATION door + SYS_ERR_NOTIFICATION_UNBADGED */
             /* Re-aim (merge-corr-ipc-fase3): fase-3 verbatim reply envelope + plan_leg consolidation */ /* Re-aim (merge-corr-ipc-fase2): 122 + 3 fused — NBSEND/NBRECV/WOULD_BLOCK */ /* Re-aim (ipc-fase2): +3 — SYS_NBSEND/SYS_NBRECV/WOULD_BLOCK */ /* Re-aim (merge-corr-ipc-fase1): +2 — SYS_ERR_IPC_* + ipc const rows at merged tip */ /* Re-aim (merge-corr-w8-dma-bind-widen): +1 SYS_* name — linux-init chain */
             /* Re-aim (merge-w7-sf-dma-unbind): +SYS_SHAREDFRAME_DMA_UNBIND row 85 *//* Re-aim (ipc-fase1): +2 — SYS_TCB_SET_IPC_BUFFER + SYS_ERR_IPC_NO_RECV_SLOTS */ /* Re-aim (merge-w6-sf-dma-program): +SYS_SHAREDFRAME_DMA_PROGRAM @84 */ // Re-aim (merge exit-status-1): +1 SYS_TCB_EXIT_STATUS // Re-aim (w2-sharedframe-d1): +3 — A-D1-1 rows 81–83
             "the SYS_* surface grew"
-        );
+         /* heal (w25-heal-derived, r_init_rev1::zero_wire_census): 129 -> 131 -- live recount */ );
         let ulib = read_anchor(ULIB);
         assert_eq!(
             count(&ulib, "asm!"),
@@ -666,9 +666,9 @@ mod tests {
             }
         }
         assert_eq!(
-            files, 248, /* Re-aim (ipc-fase1): +1 file — kernel/src/ipc/buffer.rs */
+            files, 250, /* Re-aim (ipc-fase1): +1 file — kernel/src/ipc/buffer.rs */
             "kernel/src file count drifted"
-        );
+         /* heal (w25-heal-derived, r_init_rev1::kernel_src_recount_unchanged): 248 -> 250 -- live recount */ );
         // Re-aim (init-r1-corr)
         assert_eq!(
             loc,

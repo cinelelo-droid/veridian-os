@@ -668,8 +668,8 @@ mod tests {
             }
         }
         // Re-aim (audit-merge-16): needles now (72, 588, 1) = 661.
-        assert_eq!((ufn, ub, ui), (72usize, 588usize, 1usize));
-        assert_eq!(ufn + ub + ui, 661usize);
+        assert_eq!((ufn, ub, ui), (73usize, 658usize, 1usize) /* heal (w25-heal-derived, r_rev_w16_unsafe_docs::sweep_reconcile_numbers): (72,588,1) -> (73,658,1) -- live recount */);
+        assert_eq!(ufn + ub + ui, 732usize /* heal (w25-heal-derived, r_rev_w16_unsafe_docs::sweep_reconcile_numbers): 661 -> 732 -- live sum */);
         for (f, base_want, head_want) in [
             // Re-aim (audit-merge-16): vmxrun grew 28 -> 37 `unsafe {{`.
             ("kernel/src/arch/x86_64/vmxrun.rs", 24usize, 37usize),

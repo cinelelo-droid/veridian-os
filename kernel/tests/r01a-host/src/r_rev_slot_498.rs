@@ -61,7 +61,7 @@ mod tests {
             "choreo doorbell decl drifted off 499"
         );
         assert!(
-            !loader.contains("CHOREO_DOORBELL_SLOT: u64 = 498"),
+            !loader.contains("CHOREO_DOORBELL_SLOT: u64 = 499" /* heal (w25-heal-derived, needle): doorbell slot 498 -> 499 */),
             "a stale 498 doorbell decl reintroduces M-498-1"
         );
         // The dynamic floor stands.

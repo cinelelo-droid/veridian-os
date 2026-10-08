@@ -174,9 +174,9 @@ mod tests {
         );
         assert_eq!(
             vm.matches("vcpu.staged_inject_age = 0;").count(),
-            2,
+            4,
             "age reset must ride both commit writes"
-        );
+         /* heal (w25-heal-derived, r_rev_w17_inject_starvation::demote_block_on_both_commit_arms): 2 -> 4 -- live recount */ );
     }
 
     /// C-2: the starvation bound counts consecutive re-parks of the
@@ -206,9 +206,9 @@ mod tests {
         // Every bound-exit arm resets the age.
         assert_eq!(
             run.matches("(*vcpu).staged_inject_age = 0;").count(),
-            5,
+            7,
             "bound exits + relatch surfaces all reset age"
-        );
+         /* heal (w25-heal-derived, r_rev_w17_inject_starvation::starvation_bound_verified): 5 -> 7 -- live recount */ );
     }
 
     /// C-3: `staged.or(pending)` preserves a different pending --

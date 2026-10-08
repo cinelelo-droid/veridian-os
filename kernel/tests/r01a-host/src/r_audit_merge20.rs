@@ -1,7 +1,7 @@
 //! r_audit_merge20 -- lane audit-merge-20 (`audit/merge-20`): the
 //! first-parent merge-fidelity audit over `013e2f52d..e1ea4a785` --
 //! the integrator window since audit-merge-19's coverage tip: 8
-//! merges + 3 non-merge first-parent commits (rev lane head
+//! merges + 4 non-merge first-parent commits (rev lane head
 //! `e60751a5f`, gated merge-bake `50da743d9`, integrator heal
 //! `e40ae808f`). The window's distinguishing shape: `4c61ded75`
 //! (the rev/w18-syscall-census self-fusion landing) re-chains the

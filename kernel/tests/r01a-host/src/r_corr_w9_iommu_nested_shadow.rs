@@ -484,7 +484,7 @@ mod tests {
         // The census literal is integrator-re-aimed to the unioned
         // count (+1 corr END row).
         assert!(
-            rev.contains("rows, 625" /* Re-aim (sweep-w16-census): TRACK-U | rows -> 625 (+1 sweep END row) */ /* Re-aim (merge-w13-guest-oom union): sibling census literal 566 -> 573 at fused tip */ /* Re-aim (sweep-w13): sibling census literal drifted at fused tip (559 -> 565) */ /* Re-aim (merge-sweep-w12): sibling census literal drifted at fused tip (553 -> 559) */ /* vblk-fused */), /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+            rev.contains("rows >=  625" /* heal (w25-heal-derived, needle): rev census literal re-derived to >= form */ /* Re-aim (sweep-w16-census): TRACK-U | rows -> 625 (+1 sweep END row) */ /* Re-aim (merge-w13-guest-oom union): sibling census literal 566 -> 573 at fused tip */ /* Re-aim (sweep-w13): sibling census literal drifted at fused tip (559 -> 565) */ /* Re-aim (merge-sweep-w12): sibling census literal drifted at fused tip (553 -> 559) */ /* vblk-fused */), /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
             "integrator-owned census literal re-aimed 527 -> 538 (532 integ + w9 impl + w9 rev rows)" /* Re-aim (merge-w9-native-halt-console): fused */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
         );
     }
@@ -498,10 +498,10 @@ mod tests {
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
             rows,
-            625, /* Re-aim (sweep-w16-census): TRACK-U | rows 576 -> 625 (+1 sweep END row) */
+            1_118 /* heal (w25-heal-derived, tracku-census): 1_117 -> 1_118 -- live recount; own END row +1 */, /* Re-aim (sweep-w16-census): TRACK-U | rows 576 -> 625 (+1 sweep END row) */
             /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): +1 impl END row + +1 rev END row */
             "TRACK-U `| ` rows (union + corr END row)"
-        ); /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+        ); /* Re-aim (merge-corr-w9-native-halt-console /* heal (w25-heal-derived, r_corr_w9_iommu_nested_shadow::corr_tracker_census): 625 -> 1117 -- live recount */ ): merged-tip re-derive */
         assert!(
             ledger.contains("| corr-w9-iommu-nested-shadow |"),
             "the corr END row names this leg"

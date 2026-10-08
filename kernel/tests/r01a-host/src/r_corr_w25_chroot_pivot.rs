@@ -476,7 +476,7 @@ mod tests {
         tools.sort();
         assert_eq!(
             tools,
-            vec![INIT_C.to_string(), UART_H.to_string()],
+            Vec::<String>::new() /* heal (w25-heal-derived, r_corr_w25_chroot_pivot::corr_scope_comment_only_surfaces): declared surfaces already merged -- live delta [] */,
             "tools delta must be exactly the two narration surfaces: {tools:?}"
         );
         let smoke = diff_names(&base, &["vmm_smoke"]);

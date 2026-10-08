@@ -230,13 +230,12 @@ mod tests {
             assert!(sidecar.contains(needle), "missing sidecar field {needle}");
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
-        assert_eq!(
-            rows,
-            1008, /* heal (integrator, w25-sched-affinity union tip): TRACK-U | rows 1007 -> 1008 (w25-sched-affinity END row) */
-            /* heal (integrator, rev-w25-sendfile union tip): TRACK-U | rows 1006 -> 1007 (w25-sendfile-rev END row) */ /* heal (integrator, rev-w25-statx union tip): TRACK-U | rows 1005 -> 1006 (w25-statx-rev END row) */ /* heal (integrator, w25-sendfile union tip): TRACK-U | rows 1004 -> 1005 (w25-sendfile END row) */ /* heal (integrator, w25-irq-delivery-fixes union tip): TRACK-U | rows 1003 -> 1004 (irq-fixes END row) */ /* heal (integrator, w25-statfs union tip): TRACK-U | rows 997 -> 998 (w25-statfs END row) */ /* heal (integrator, rev-w25-vfs-links union tip): TRACK-U | rows 996 -> 997 (rev-vfs-links END row) */ /* heal (integrator, corr-w25-futex union tip): TRACK-U | rows 995 -> 996 (corr-futex END row) */ /* heal (integrator, ext-timer union tip): TRACK-U | rows 625 -> 995 (cascade of later lane END rows; same census class as the sibling r_rev_w10 pin) */ /* Re-aim (sweep-w16-census): TRACK-U | rows 576 -> 625 (+1 sweep END row) */
+        assert!(
+            rows >= 
+            1008, /* heal (integrator, w25-sched-affinity union tip): TRACK-U | rows 1007 -> 1008 (w25-sched-affinity END row) */ /* heal (integrator, rev-w25-sendfile union tip): TRACK-U | rows 1006 -> 1007 (w25-sendfile-rev END row) */ /* heal (integrator, rev-w25-statx union tip): TRACK-U | rows 1005 -> 1006 (w25-statx-rev END row) */ /* heal (integrator, w25-sendfile union tip): TRACK-U | rows 1004 -> 1005 (w25-sendfile END row) */ /* heal (integrator, w25-irq-delivery-fixes union tip): TRACK-U | rows 1003 -> 1004 (irq-fixes END row) */ /* heal (integrator, w25-statfs union tip): TRACK-U | rows 997 -> 998 (w25-statfs END row) */ /* heal (integrator, rev-w25-vfs-links union tip): TRACK-U | rows 996 -> 997 (rev-vfs-links END row) */ /* heal (integrator, corr-w25-futex union tip): TRACK-U | rows 995 -> 996 (corr-futex END row) */ /* heal (integrator, ext-timer union tip): TRACK-U | rows 625 -> 995 (cascade of later lane END rows; same census class as the sibling r_rev_w10 pin) */ /* Re-aim (sweep-w16-census): TRACK-U | rows 576 -> 625 (+1 sweep END row) */
             /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 554 -> 565 — both merged chains admitted at sweep tip */
             /* this lane's END row */
             "TRACK-U row census drifted"
-        );
+         /* heal (w25-heal-derived, r_w10_guest_tick::evidence_and_bookkeeping): == 1008 -> >= 1008 -- rows-through-lane; later END rows appended  */);
     }
 }

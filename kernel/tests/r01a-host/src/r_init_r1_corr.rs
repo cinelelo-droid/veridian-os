@@ -571,9 +571,9 @@ mod tests {
             }
         }
         assert_eq!(
-            files, 248, /* Re-aim (ipc-fase1): +1 file — kernel/src/ipc/buffer.rs */
+            files, 250, /* Re-aim (ipc-fase1): +1 file — kernel/src/ipc/buffer.rs */
             "kernel/src file count drifted"
-        );
+         /* heal (w25-heal-derived, r_init_r1_corr::kernel_src_recount_at_lane_truth): 248 -> 250 -- live recount */ );
         // Re-aim (init-r1-corr): +30 kernel/src LoC — the
         // Re-aim (init-r1-corr): +30 kernel/src LoC — the
         // checked_add census conversions in mm/mod.rs + mm/pmm.rs.

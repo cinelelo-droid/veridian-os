@@ -184,7 +184,7 @@ mod tests {
     fn citation_refreshed_to_handoff_327() {
         let handoff = read_anchor("kernel/src/virtio/handoff.rs");
         assert!(
-            handoff.lines().nth(361).unwrap().contains("get_or_insert"),
+            handoff.lines().nth(378).unwrap().contains("get_or_insert"),
             "the entry.window needle no longer sits at handoff.rs:362"
         );
         for rel in [FREEZE_DOC, PLAN] {

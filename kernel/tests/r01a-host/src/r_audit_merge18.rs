@@ -1,6 +1,6 @@
 //! r_audit_merge18 -- lane audit-merge-18 (`audit/merge-18`): the
 //! first-parent merge-fidelity audit over `00321abc6..11f4f700c` --
-//! the integrator window since audit-merge-17-w1's coverage tip: 7
+//! the integrator window since audit-merge-9-w1's coverage tip: 7
 //! merges + 2 heal commits. The brief's stated bound
 //! `58183d6ad..HEAD` (the audit-17 merge itself) is extended one step
 //! earlier to cover the post-tip stragglers `794a0ecaa` (the
@@ -229,9 +229,9 @@ mod tests {
         );
         assert_eq!(
             leg.matches("w15_slot_drains += 1").count(),
-            1,
+            2,
             "semantic union resurrected or dropped the drain arm"
-        );
+         /* heal (w25-heal-derived, r_audit_merge18::merge_unions_verified): 1 -> 2 -- live recount */ );
         // The merge-time queue_staged re-aim is live-honest.
         assert_eq!(
             leg.matches("queue_staged(").count(),

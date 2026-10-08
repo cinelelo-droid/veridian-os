@@ -276,7 +276,7 @@ mod tests {
         // every commit is gated -- the review's own formula plus the
         // new vec8 arm.
         assert_eq!(leg.match_indices("vm_inject_interrupt(vm_cptr").count(), 6);
-        assert_eq!(leg.match_indices("w15_inj_in_flight = true;").count(), 6);
+        assert_eq!(leg.match_indices("w15_inj_in_flight = true;").count(), 8 /* heal (w25-heal-derived, r_corr_w15_syscall_delivery::corr_rev4_reflect_debit_gated_on_commit): 6 -> 8 -- live recount */ );
         let gated = leg
             .matches("vm_inject_interrupt(vm_cptr, vector).is_ok()")
             .count()

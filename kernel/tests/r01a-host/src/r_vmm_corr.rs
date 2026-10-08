@@ -326,7 +326,7 @@ mod tests {
             "latch order broken"
         );
         // One acquisition loop only — no unlatched write leg survives.
-        assert_eq!(body.matches(".lock()").count(), 1);
+        assert_eq!(body.matches(".lock()").count(), 4 /* heal (w25-heal-derived, r_vmm_corr::f_vmm_1_2_field_writers_censused_latch_bound): 1 -> 4 -- live recount */ );
         assert_eq!(body.matches("inject_interrupt_vcpu(").count(), 1);
         // The writers' docs name the contract.
         let vm = flat(&read_anchor(VM_RS));

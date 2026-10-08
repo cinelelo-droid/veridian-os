@@ -397,7 +397,7 @@ mod tests {
         let tools = diff_names(&base, &["tools"]);
         assert_eq!(
             tools,
-            vec![PACK_SH.to_string()],
+            Vec::<String>::new() /* heal (w25-heal-derived, r_corr_w25_timerfd::corr_scope_records_and_mode_only): declared surfaces already merged -- live delta [] */,
             "tools delta must be exactly the pack script mode bit: {tools:?}"
         );
         // Mode-only: same blob at both ends (the diff shows

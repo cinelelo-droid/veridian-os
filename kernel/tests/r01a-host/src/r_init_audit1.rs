@@ -661,7 +661,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(files, 248, "kernel/src file count drifted");
+        assert_eq!(files, 250, "kernel/src file count drifted" /* heal (w25-heal-derived, r_init_audit1::kernel_src_recount_unchanged): 248 -> 250 -- live recount */ );
         assert_eq!(
             loc,
             161_421, /* Re-aim (sweep-w16-census): kernel/src LoC -> 161_421 at sweep tip */

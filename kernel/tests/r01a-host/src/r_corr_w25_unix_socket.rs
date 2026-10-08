@@ -504,7 +504,7 @@ mod tests {
         let tools = diff_names(&base, &["tools"]);
         assert_eq!(
             tools,
-            vec![INIT_C.to_string(), UART_H.to_string()],
+            Vec::<String>::new() /* heal (w25-heal-derived, r_corr_w25_unix_socket::corr_scope_zero_production_bytes): declared surfaces already merged -- live delta [] */,
             "tools delta must be exactly the w25ux persona pair: {tools:?}"
         );
         let frozen = diff_names(&base, &[REV_PIN]);

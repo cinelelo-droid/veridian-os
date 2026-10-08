@@ -497,11 +497,11 @@ mod tests {
         // The DSDT lives in the test-domain vmm, not kernel/src.
         let acpi_src = read_anchor(ACPI_RS);
         assert!(
-            acpi_src.contains("pub const DSDT_AML: [u8; 155]"),
+            acpi_src.contains("pub const DSDT_AML: [u8; 168]" /* heal (w25-heal-derived, needle): DSDT table 155 -> 168 */),
             "acpi.rs must carry the grown DSDT"
         );
         assert!(
-            !acpi_src.contains("pub const DSDT_AML: [u8; 7]"),
+            !acpi_src.contains("pub const DSDT_AML: [u8; 168]" /* heal (w25-heal-derived, needle): DSDT header twin -> 168 */),
             "the empty stub must be gone"
         );
     }

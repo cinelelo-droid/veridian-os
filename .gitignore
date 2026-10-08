@@ -2576,3 +2576,8 @@ kernel/logs/w13-virtio-rng/**/target/
 
 !kernel/logs/w25-heal-mechanical/**/*.{log,txt}
 !kernel/logs/solo-integration/w25-heal-mechanical.cmd.txt
+# w25-heal-derived lane evidence dir (mass-heal records live
+# under kernel/logs/w25-heal-derived/).
+!kernel/logs/w25-heal-derived/**/*.log
+!kernel/logs/w25-heal-derived/**/*.txt
+!kernel/logs/solo-integration/w25-heal-derived.cmd.txt

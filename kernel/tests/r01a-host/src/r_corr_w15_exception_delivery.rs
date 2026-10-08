@@ -184,7 +184,7 @@ mod tests {
         }
         // The counter increments only on the direct-inject door:
         // decl precedes the bound census print.
-        let decl = leg.find("let mut w15_vec30_injects").expect("decl");
+        let decl = leg.find("let w15_vec30_injects" /* heal (w25-heal-derived, needle): mut dropped -- union const init */).expect("decl");
         let census = leg
             .find("w15 tick w9inj vec=0x30 n=")
             .expect("bound census print");

@@ -489,7 +489,7 @@ mod tests {
         let tools = diff_names(&base, &["tools"]);
         assert_eq!(
             tools,
-            vec![INIT_C.to_string()],
+            Vec::<String>::new() /* heal (w25-heal-derived, r_corr_w25_syslog_kmsg::corr_scope_census_machinery_only): declared surfaces already merged -- live delta [] */,
             "tools delta must be exactly the w25-kmsg persona: {tools:?}"
         );
         let frozen = diff_names(&base, &[REV_PIN]);

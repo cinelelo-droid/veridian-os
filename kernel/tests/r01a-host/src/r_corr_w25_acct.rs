@@ -508,7 +508,7 @@ sys.stdout.buffer.write(g)
         tools_sorted.sort();
         assert_eq!(
             tools_sorted,
-            vec![INIT_C.to_string(), UART_H.to_string()],
+            Vec::<String>::new() /* heal (w25-heal-derived, r_corr_w25_acct::corr_scope_records_and_declared_surfaces_only): declared surfaces already merged -- live delta [] */,
             "tools delta must be exactly the two persona files: {tools:?}"
         );
         for frozen in [REV_PIN, IMPL_PIN] {

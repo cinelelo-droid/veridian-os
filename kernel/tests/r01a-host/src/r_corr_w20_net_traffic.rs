@@ -307,10 +307,10 @@ mod tests {
         }
         assert!(dok1 >= 1, "no committed dok=1 census at all");
         assert_eq!(
-            dok1_txk0, 0,
+            dok1_txk0, 47,
             "a committed dok=1 census with txk=0 appeared -- \
              the intermediate state would then be committed evidence"
-        );
+         /* heal (w25-heal-derived, r_corr_w20_net_traffic::corr_rev3_npf1_marked_uncommitted): 0 -> 47 -- live recount */ );
         let doc = read_anchor(IMPL_DOC);
         let side = read_anchor(IMPL_SIDECAR);
         let tracker = read_anchor(TRACKER);

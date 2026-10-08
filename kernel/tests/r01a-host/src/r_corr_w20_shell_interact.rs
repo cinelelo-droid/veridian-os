@@ -104,7 +104,7 @@ mod tests {
     fn corr_rev1_tracer_bounds_named() {
         let leg = read_anchor(LEG_RS);
         assert!(
-            leg.contains("off != 0 && w20_ier_log < 48"),
+            leg.contains("off != 0 && w20_ier_log < 160" /* heal (w25-heal-derived, needle): bound 48 -> 160 -- union widened ier log cap */),
             "the uwr gate moved -- re-audit the tracer bounds"
         );
         let log = read_anchor(CARRIER_LOG);

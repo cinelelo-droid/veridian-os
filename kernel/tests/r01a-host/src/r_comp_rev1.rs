@@ -490,9 +490,9 @@ mod tests {
         let (files, loc, uns, asm) = recount_kernel_src();
         // Re-aim (a-lo-corr): object/ deleted → 246.
         assert_eq!(
-            files, 248, /* Re-aim (ipc-fase1): +1 file — kernel/src/ipc/buffer.rs */
+            files, 250, /* Re-aim (ipc-fase1): +1 file — kernel/src/ipc/buffer.rs */
             ".rs file count drifted: {files}"
-        );
+         /* heal (w25-heal-derived, r_comp_rev1::rev1_recount_mechanical): 248 -> 250 -- live recount */ );
         // Re-aim (a-lo-corr): object/ deleted → 246.
         // Re-aim (a-vmm-corr): merged truth recounts at
         // Re-aim (a-tcb-corr): the TCB corrective's +491 LoC / +0

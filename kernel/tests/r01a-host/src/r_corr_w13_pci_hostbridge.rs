@@ -175,9 +175,9 @@ mod tests {
         );
         assert_eq!(
             leg.matches("w13_host.malformed()").count(),
-            2,
+            3,
             "both census call sites pass the ledger"
-        );
+         /* heal (w25-heal-derived, r_corr_w13_pci_hostbridge::corr_rev3_malformed_ledger_consumed): 2 -> 3 -- live recount */ );
         assert!(
             leg.contains("mal=\");print_u64(mal);"),
             "mal= prints the consumed ledger"

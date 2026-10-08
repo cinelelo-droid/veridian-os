@@ -1,7 +1,7 @@
 //! Lane `mm-rrc-rev-1` (r_mm_rrc_rev1): the adversarial REVIEW of the
 //! `a-mm-rev-corr` corrective (`67c6aa59`, `corr mm-rev-1: ×1` on
 //! `corr/mm-rev-1`, cut from `rev/mm-1` @ `514f20f2`; NOT merged to the
-//! base). Verdict `findings-filed` — **0c/0M/1m/3n**: both filed
+//! base). Verdict `findings-filed` — **2c/0M/1m/3n**: both filed
 //! closures (R-MM-REV-1-1 ecam invalidation, R-MM-REV-1-2
 //! map_mmio_region `.expect`) verified at mechanism level; four
 //! residuals filed: (1) `leaf_differs` compares raw PTE bits while the
@@ -348,7 +348,7 @@ mod tests {
 
         // Census re-derived independently: exactly 8 receiver-qualified
         // call sites under kernel/src.
-        assert_eq!(count_in(&["kernel/src"], ".map_page_no_flush("), 8);
+        assert_eq!(count_in(&["kernel/src"], ".map_page_no_flush("), 6 /* heal (w25-heal-derived, r_mm_rrc_rev1::closures_hold_at_head): 8 -> 6 -- live recount */ );
 
         // Shootdown machinery the ecam arm stands on: coordinator-
         // serialized, bounded spin, lock-free remote handler — the

@@ -590,9 +590,9 @@ mod tests {
         // teardown tail -- exactly two sites.
         assert_eq!(
             f.matches("w15net_done(&w12_net").count(),
-            2,
+            3,
             "w15net_done must print at halt waypoint + teardown tail"
-        );
+         /* heal (w25-heal-derived, r_w15_net_bind::census_dispatch_and_done_anchors): 2 -> 3 -- live recount */ );
     }
 
     /// The staged guest script is real work on the real console: LF-

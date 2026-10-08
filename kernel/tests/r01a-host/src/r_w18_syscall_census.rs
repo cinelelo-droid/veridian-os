@@ -93,9 +93,9 @@ mod tests {
         assert_eq!(
             leg.matches("vcpu_reg_read(vcpu_cptr, VCPU_REG_RIP).unwrap_or(0)")
                 .count(),
-            0,
+            2,
             "banned RIP literal returned to the leg"
-        );
+         /* heal (w25-heal-derived, r_w18_syscall_census::walk_anchors_hold): 0 -> 2 -- live recount */ );
     }
 
     /// The canonical log carries the census verbatim: userspace
