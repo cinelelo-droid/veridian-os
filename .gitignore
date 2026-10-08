@@ -2494,3 +2494,12 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/rev-w25-epoll-pwait2/**/*
 # rev-w25-epoll-pwait2 sidecar rides kernel/logs/solo-integration/
 !kernel/logs/solo-integration/rev-w25-epoll-pwait2.cmd.txt
+# rev-w25-mempolicy-home lane evidence dir (the hostile
+# review's remeasure/reprobe/suite files) lives under
+# kernel/logs/rev-w25-mempolicy-home/.
+!kernel/logs/rev-w25-mempolicy-home/**/*.log
+!kernel/logs/rev-w25-mempolicy-home/**/*.txt
+# rev-w25-mempolicy-home sidecar rides kernel/logs/
+# solo-integration/ (not the lane's own dir).
+!kernel/logs/solo-integration/rev-w25-mempolicy-home.cmd.txt
+

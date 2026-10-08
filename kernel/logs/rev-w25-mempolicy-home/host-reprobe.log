@@ -1,0 +1,37 @@
+R ini pid=1 ppid=0 uname=6.8.0-1061-aws
+R gpd rc=0
+R map base=0x7383d0e32000
+R arm rc=0
+R hn0 rc=0
+R hnr rc=0
+R fl1 rc=-22
+R fl2 rc=-22
+R flh rc=-22
+R nd1 rc=-22
+R n99 rc=-22
+R nmx rc=-22
+R nbg rc=-22
+R lz0 rc=0
+R lz1 rc=0
+R lwf rc=-22
+R lov rc=-22
+R ual rc=-22
+R unm rc=-2
+R nop rc=-2
+R dfl rc=-2 (s=0,0)
+R loc rc=-95 (s=0)
+R ilv rc=-95 (s=0)
+R prf rc=-95 (s=0)
+R pmy rc=0 (s=0)
+R pmyr rb=0 pol=0
+R hol rc=0 (munmap=0 s=0,0)
+R prt rc=0
+R led rc=0
+R mix rc=-95 (s=0,0)
+R prc rc=-2 (s=0)
+R rst rc=0
+R ord rc=-22
+R ofl rc=-22
+R ond rc=-22
+R onu rc=-22
+R nul rc=-2

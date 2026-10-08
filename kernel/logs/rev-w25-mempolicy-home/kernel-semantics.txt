@@ -1,0 +1,50 @@
+KERNEL SEMANTICS (rev-w25-mempolicy-home) -- uapi grammar +
+guest family determination, re-derived on this box.
+
+UAPI GRAMMAR (x86_64 syscall_64.tbl):
+  nr 237 mbind(addr,len,mode,nodemask,maxnode,flags)   6-arg
+  nr 238 set_mempolicy(mode,nodemask,maxnode)          3-arg
+  nr 239 get_mempolicy(pol,nmask,maxnode,addr,flags)   5-arg
+  nr 450 set_mempolicy_home_node(start,len,home_node,
+                                 flags)                4-arg
+  The door carries NO pid argument -- the persona's
+  w25hn_home_node(start,len,node,flags) over w25_sc4 is the
+  true grammar (uart.h :15-17 names it verbatim). ESRCH/EPERM
+  are not in nr 450's refusal taxonomy: the check order on
+  6.8 mm/mempolicy.c is unaligned -> -EINVAL; flags != 0 ->
+  -EINVAL; home_node >= MAX_NUMNODES(1024) || !node_online ->
+  -EINVAL; len wraps / len 0 -> -EINVAL / 0 no-op; the vma
+  walk iterates EXISTING vmas, err inits -ENOENT
+  (unmapped/no-policy -> -ENOENT, non-{BIND,PREFERRED_MANY}
+  -> -EOPNOTSUPP, gaps skipped).
+
+HOST RE-PROBE (this box, 6.8.0-1061-aws, CONFIG_NUMA=y single
+node): independent probe.c (host-reprobe.c, raw inline-asm
+syscall doors -- not glibc's -1+errno convention) under
+`sudo -n unshare --fork --pid --mount-proc -Urn` reproduces
+the lane's verdict table BYTE-EXACT (host-reprobe.log):
+  gpd/arm/hn0/hnr rc=0; fl1/fl2/flh -EINVAL x3;
+  nd1/n99/nmx/nbg -EINVAL x4 (ENODEV nowhere);
+  lz0/lz1 rc=0, lwf/lov -EINVAL (not ENOMEM); ual -EINVAL;
+  unm/nop/dfl/prc/nul -ENOENT x5 (not EFAULT);
+  loc/ilv/prf/mix -EOPNOTSUPP x4; pmy rc=0, pmyr rb=0 pol=0;
+  hol/prt/led rc=0 (holes skipped); ord/ofl/ond/onu -EINVAL.
+
+GUEST FAMILY (the committed Alpine 6.6.14-0-virt bzImage,
+kernel/payloads/linux/bzImage):
+  * vmlinux.gz @0x3eb9 -> 33,856,000B ELF (stripped).
+  * kallsyms carries `__x64_sys_set_mempolicy_home_node`
+    (name @0x14d7e0e) but NO mpol_dup / mbind_range symbols;
+    the only numa_node_id hit is the bpf_get_numa_node_id
+    BPF helper -- !CONFIG_NUMA confirmed.
+  * stub disasm at vaddr ffffffff810d0000 (LOAD0
+    0x200000->0xffffffff81000000 => file 0x2d0000):
+      f3 0f 1e fa          endbr64
+      48 c7 c0 da ff ff ff mov rax,0xffffffffffffffda (-38)
+      e9 40 f8 91 00       jmp rel32 -> ffffffff819ef850
+    target bytes c3 cc = __x86_return_thunk. The lane's
+    "mov $0xffffffffffffffda,%rax; jmp __x86_return_thunk" is
+    verbatim (endbr64 prefix elided -- canonical stub shape).
+  * WIRE PROOF (strongest oracle): the carrier log shows all
+    36 measured door marks answering rc=-38 with ok=1 -- the
+    guest really answers -ENOSYS on the whole family.

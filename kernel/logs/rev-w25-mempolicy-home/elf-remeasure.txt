@@ -1,0 +1,34 @@
+ELF REMEASURE (rev-w25-mempolicy-home, this box) -- three-way
+FEATURED union ELF rebuild, verbatim lane recipe:
+  RUSTFLAGS="-C link-arg=-Tagent.ld -C link-arg=--entry=_start
+  -C link-arg=-z -C link-arg=max-page-size=4096
+  -C relocation-model=static -C code-model=small
+  -C link-arg=-static -C link-arg=--no-dynamic-linker"
+  cargo +nightly-2026-09-02 build -p vmm_smoke
+    --target x86_64-unknown-none --release
+    --features w22-virtio-console
+Demand convention: ceil(each LOAD's memsz/4096) + 18 stack + 1 DDENV.
+
+MERGE BASE 580f72c15 (first parent):
+  sha256 1da3267bf8f6ad589d74ce988cc694f6202b9dfbb75ec25b3c6b6696ac4685f1
+  LOAD1 mem 0x0a3000 -> 163 pages
+  LOAD2 mem 0x011208 -> 18 pages
+  LOAD3 mem 0x00b650 -> 12 pages
+  = 193 PT_LOAD + 18 stack + 1 DDENV = demand 212
+
+LANE TIP 0e079cb97 (second parent):
+  sha256 1db528cadce8a92cd0b52eb84149c60c63bca1552ceb3acd43387c6121b72167
+  LOAD1 mem 0x0a4000 -> 164 pages (+1)
+  LOAD2 mem 0x011228 -> 18 pages (+0x20 rodata literals)
+  LOAD3 mem 0x00b710 -> 12 pages (+0xc0 = 148B .data blob + 42B u8 ctrs + 2B pad)
+  = 194 PT_LOAD + 18 stack + 1 DDENV = demand 213
+
+MERGED TIP e1adbd4d9 (review base; tree == lane tip, clean merge):
+  sha256 1db528cadce8a92cd0b52eb84149c60c63bca1552ceb3acd43387c6121b72167
+  LOAD1 0xa4000/LOAD2 0x11228/LOAD3 0xb710 -> 194 demand 213
+
+VERDICT: every recorded figure reproduces BYTE-EXACT vs the
+grafted loader clause (:2941-2954) + elf-measure.txt -- baseline
+1da3267b.. 193/212, grafted 1db528ca.. 194/213, DELTA +1 LOAD1
+page, band 3840..4096 = 256 slots covers demand 213 with +43
+headroom; armed `base: 3840` / `limit: 4096` literals untouched.
