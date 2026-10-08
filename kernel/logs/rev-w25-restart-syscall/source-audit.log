@@ -1,0 +1,54 @@
+rev-w25-restart-syscall source audit (independent; lane claims
+never trusted).
+
+FIRSTNESS: grep -rln 'restart_syscall|restart_block' over
+tools/linux-guest/src + vmm_smoke/src + kernel/tests/r01a-host/src
++ kernel/src + shared + init/src on the merged tip returns only
+this lane's own files (w25-restart-syscall-init.c,
+w25-restart-syscall-uart.h, linux_leg.rs W25RS_* graft,
+r_w25_restart_syscall.rs, lib.rs row). `git log --all -S
+restart_syscall` returns exactly one commit: 94d4b7731
+("w25-restart-syscall: first restart_syscall surface (nr 219)").
+Firstness VERIFIED.
+
+MERGE IDENTITY: da2d1b9f7 parents 7ac2d94b4 + 94d4b7731. The
+dispatch's stated second parent `72067a7d2` is a merge on
+feat/w25-process-mrelease, not this lane's head -- dispatch-note,
+recorded verbatim (lane tip = 94d4b7731).
+
+LANE WINDOW: zero kernel/src/shared/libveridian/pm bytes on the
+lane side; the merge's prod-file set is limited to
+vmm_smoke/src/linux_leg.rs census graft + init/src/loader.rs
+clause + persona/pack/doc/evidence/pins/bookkeeping.
+
+PERSONA HONESTY AUDIT (w25-restart-syscall-init.c, 610 lines,
+w25-restart-syscall-uart.h): every counted `w25rs <stage>` mark
+emits strictly AFTER its own rc check; marks carry verbatim rc/
+el/rm/sg fields from the measured syscall (no synthesized
+verdicts); `w25rs fail <s>` cannot alias any stage name; the
+`w25xz` hush mark is uncounted by design; children report via
+w25_exit_group status + w25_wait4 (single COM1 writer). The
+staged legs measure real doors: raw nr-219, signaler-forked kill
+at ~80ms into a 2000ms nanosleep, SA_RESTORER/SA_RESTART matrix,
+TIMER_ABSTIME ERESTARTNOHAND, forked-child per-task legs. NO
+staged leg fakes a verdict. HONEST at staging level -- the
+dishonesty is in the CLAIMS (F-2/F-3: the persona never probes
+the handler window and never stages a blocked-signal replay, so
+the wire cannot support the universals the doc/uart/pin assert).
+
+PACK DETERMINISM: pack-w25-restart-syscall-initramfs.sh rerun
+produces sha256
+beb820f6ec189ac4bf49e0de70a670c34c6ba0a88eb1dbc4d1ee303da6d0bc80
+(init sha256 7c5bfa9dc0f2a8ec92202edadab9f8f49b8f9992770b31a1
+39a52dcf92dde857) -- byte-exact vs the sidecar record.
+
+CENSUS GRAFT BYTE ACCOUNTING: W25RS_STAGES_B [u8;71] blob =
+18 stage names + separators, byte-exact vs the const &str view;
+W25RS_CTRS [AtomicU64;23] = 18 stage slots + rs/ns/cn/sg/ch
+ledger = 184B .bss (the u64 width is FORCED by the healed shared
+helpers' &[AtomicU64] signature -- correct choice); TWO surfaces
+misnarrate the width as u16 ("u16 counters" comment at the
+linux_leg graft; "[AtomicU16; 23]" in the impl pin docstring;
+TRACK-U impl row repeats "[AtomicU16;23]" -- F-4). The graft's
+done print rides w25_echo_str + 5 w25_tail fields (rs/ns/cn/sg/
+ch), strictly after w25ms's print call at both uart sites.

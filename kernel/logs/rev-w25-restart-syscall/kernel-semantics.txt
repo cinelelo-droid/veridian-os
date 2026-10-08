@@ -1,0 +1,42 @@
+rev-w25-restart-syscall: re-derived syscall truth table
+(host 6.8.0-1061-aws; guest bzImage Alpine 6.6.14-0-virt).
+
+nr 219 restart_syscall (x86_64): SYSCALL_DEFINE0 body =
+get_task_restart_block + fn(). Fresh task's block.fn =
+do_no_restart_syscall -> -EINTR.
+
+Door       Verdict                          Verified how
+---------  -------------------------------  --------------------
+raw 219    -EINTR (no armed block)          host probe raw1/raw2
+219+junk   -EINTR identical                 host probe junk=-4
+armed+handler-window 219  REPLAYS block     host probe2: slept
+           (0, full remainder)             1920ms -> rc=0
+armed+post-handler 219    -EINTR            lane legs ars/ar2/ar3
+                                           + host probe then-rst
+ns +SA_SIGINFO kill  -EINTR + rmtp          host rm=1919; interrupt
+                                           recorded as
+                                           ERESTART_RESTARTBLOCK in
+                                           strace
+ns +SA_RESTART       still -EINTR           host probe (RESTARTBLOCK
+                                           converts unconditionally)
+cns ABSTIME          -ERESTARTNOHAND ->     host + lane cna (-4),
+                     errno4, NO block       arms no block
+ns +SIG_BLOCK kill   kernel-internal        host probe3 strace:
+                     restart_syscall ->     restart_syscall(...) = 0
+                     0 (RESTARTBLOCK        + nanosleep rc=0 full
+                     replay)                duration; F-3 -- the
+                                           "freezer/ptrace/jobctl"
+                                           attribution is
+                                           incomplete
+fork child of armed parent  -EINTR          host + lane frk/chd
+completed ns then 219       -EINTR          host + lane nrs
+
+bzImage kallsyms (gzip @16057 -> vmlinux.bin 33,856,000B):
+  sys_restart_syscall        PRESENT (:131336)
+  sys_enter/exit_restart_syscall (tracepoints) PRESENT
+  restart_block              PRESENT (:164057)
+  __do_sys_restart_syscall   PRESENT (:239047)
+  do_no_restart_syscall      PRESENT (:239499)
+  hrtimer_nanosleep_restart  PRESENT (:247159)
+  __x64_sys_restart_syscall  ABSENT -- lane's narrated-variant
+                             claim VERIFIED.

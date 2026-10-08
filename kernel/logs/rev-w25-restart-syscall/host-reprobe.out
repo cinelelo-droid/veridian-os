@@ -1,0 +1,19 @@
+=== probe 1: raw refusal family + staging legs (rs-probe.c, glibc syscall convention -1=EINTR) ===
+uname-family: 6.8 host probe, nr 219
+raw1=-1 raw2=-1 junk=-4
+ns-int rc=-1 errno=4 rm=1919ms hits=1 handler_rst=0 then-rst=-1
+done-ns rc=0 then-rst=-1
+sa_restart ns rc=-1 errno=4 hits=2
+abstime rc=4 (clock_nanosleep returns errno directly) hits=3
+frk child wst-exit=1 parent-rst=-1
+done
+
+=== probe 2: handler-window armed-block replay (rs-probe2.c, raw asm nr 219) ===
+raw-no-block=-4 (expect -4)
+ns rc=-1 errno=4 rm=1919ms hits=1
+  in-handler: rst1=0 elapsed=1920ms rst2=0
+  post-handler raw219=-4
+
+=== probe 3: blocked-signal kernel-internal replay (rs-probe3.c) ===
+blocked-window: nanosleep rc=0 errno=0 el=2000ms rm=0ms hits-before-unblock=0
+after-unblock: hits=1 hit_at=2000ms (post-expiry delivery if ~2000)
