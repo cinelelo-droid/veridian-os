@@ -1,0 +1,13 @@
+# host 6.8.0-1061-aws x86_64
+nr=454 futex_wake valid=-22 bogus=-22 null=-22
+nr=455 futex_wait valid=-22 bogus=-22 null=-22
+nr=456 futex_requeue valid=-22 bogus=-22 null=-22
+nr=457 statmount valid=-22 bogus=-22 null=-14
+nr=458 listmount valid=-22 bogus=-14 null=-14
+nr=459 lsm_get_self_attr valid=-22 bogus=-22 null=-22
+nr=460 lsm_set_self_attr valid=-22 bogus=-22 null=-22
+nr=461 lsm_list_modules valid=-14 bogus=-14 null=-14
+nr=462 mseal valid=-38 bogus=-38 null=-38
+nr=463 setxattrat(beyond) valid=-38 bogus=-38 null=-38
+nr=4294967295 0xffffffff valid=-38 bogus=-38 null=-38
+nr=39 getpid valid=4578 bogus=4578 null=4578

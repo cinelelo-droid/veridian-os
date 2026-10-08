@@ -1,0 +1,15 @@
+rev-w25-enosys-frontier: independent FEATURED union ELF re-measure
+rebuilt verbatim via the recorded recipe:
+  RUSTFLAGS="-C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker" cargo +nightly-2026-09-02 build -p vmm_smoke --target x86_64-unknown-none --release --features w22-virtio-console
+ELF sha256: c420c2bb946e33f561e7e23b813511d1556dc2c5a648f14fdbd6491ab1278339
+(lane record c420c2bb946e33f561e7e23b813511d1556dc2c5a648f14fdbd6491ab1278339 -- BYTE-EXACT)
+
+  LOAD           0x001000 0x0000000000400000 0x0000000000400000 0x0a4000 0x0a4000 R E 0x1000
+  LOAD           0x0a5000 0x00000000004a4000 0x00000000004a4000 0x011240 0x011240 R   0x1000
+  LOAD           0x0b7000 0x00000000004b6000 0x00000000004b6000 0x00b760 0x00b760 RW  0x1000
+
+LOAD vaddr=0x400000 memsz=0xa4000 -> 164 pages
+LOAD vaddr=0x4a4000 memsz=0x11240 -> 18 pages
+LOAD vaddr=0x4b6000 memsz=0xb760 -> 12 pages
+PT_LOAD total 194 (164+18+12=194); demand 194+18 stack+1 DDENV=213
+clause records demand 213, band 3840..4096 (256 pages) -> headroom 256-213=+43

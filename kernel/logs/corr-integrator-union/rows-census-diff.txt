@@ -1,0 +1,23 @@
+ROWS census -- lib.rs successor_admits ROWS table
+BASE b911d7f1a: 1069 entries
+HEAD corr/integrator-union: 1069 entries
+net: 0 (+1 '| w25-integrator-union-corr |', -1 duplicate '| w25-signalfd |')
+
+=== triad adjacency census (impl -> rev -> corr) ===
+w25-bpf: BASE next=| w25-bpf-corr |  |  HEAD next=| w25-bpf-rev |
+w25-itimer: BASE next=| w25-itimer-corr |  |  HEAD next=| w25-itimer-rev |
+w25-perf-event: BASE next=| w25-perf-event-corr |  |  HEAD next=| w25-perf-event-rev |
+w25-sched: BASE next=| w25-sched-affinity |  |  HEAD next=| w25-sched-rev |
+w25-sendfile: BASE next=| w25-sendfile-corr |  |  HEAD next=| w25-sendfile-rev |
+w25-signalfd: BASE next=| w25-signalfd-rev |  |  HEAD next=| w25-signalfd-rev |
+w25-futex: BASE next=| corr-w25-fsync-dir |  |  HEAD next=| w25-futex-rev |
+w25-epoll-pwait2: BASE next=| w25-epoll-pwait2-rev |  |  HEAD next=| w25-epoll-pwait2-rev |
+w25-fspick: BASE next=| w25-fspick-rev |  |  HEAD next=| w25-fspick-rev |
+w25-process-madvise: BASE next=| w25-process-madvise-rev |  |  HEAD next=| w25-process-madvise-rev |
+w25-mempolicy-home: BASE next=| w25-mempolicy-home-rev |  |  HEAD next=| w25-mempolicy-home-rev |
+
+w25-signalfd impl row count: BASE 2 -> HEAD 1
+
+=== moved/inserted rows (BASE set vs HEAD set identical; order-only) ===
+rows only in HEAD: ['| w25-integrator-union-corr |']
+rows only in BASE: []
