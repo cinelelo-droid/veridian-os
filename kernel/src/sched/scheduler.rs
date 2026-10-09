@@ -1895,11 +1895,24 @@ pub fn create_kernel_thread(
 }
 
 /// Create an inactive managed user thread.
+///
+/// F-LS-7 (documented-and-pinned disposition): the child's root pair
+/// is composed by the CALLER -- `SYS_TCB_CREATE` passes the caller's
+/// own pair verbatim (the same-authority sibling primitive, frozen
+/// ABI row 19 `inherits caller CSpace+VSpace+priority`), and
+/// `SYS_TCB_CONFIGURE` is the mandatory restrict step for an
+/// isolated child: r8 installs a different CSpace root (GRANT-gated
+/// post-F-LS-1) and r10 a registered vspace, so the inherited pair
+/// is only ever a starting point the door contract requires the
+/// spawner to narrow before `SYS_TCB_START`. The inherit-then-
+/// restrict order is intended and pinned by this lane; the callee
+/// names the pair `inherited_*` so the provenance is explicit at
+/// the install site rather than implied by the door.
 pub fn create_managed_user_thread(
     name: &str,
     priority: u8,
-    cspace_root: Capability,
-    vspace_root: PhysAddr,
+    inherited_cspace: Capability,
+    inherited_vspace: PhysAddr,
     user_arg0: u64,
 ) -> Result<usize, &'static str> {
     let idx = alloc_slot().ok_or("no free thread slots")?;
@@ -1913,9 +1926,9 @@ pub fn create_managed_user_thread(
     }
     tcb.state = ThreadState::Inactive;
     tcb.kernel_stack_top = stack_top;
-    tcb.vspace_root = vspace_root;
-    tcb.vspace_generation = crate::mm::vmm::vspace_generation_of(vspace_root);
-    tcb.set_cspace(cspace_root);
+    tcb.vspace_root = inherited_vspace;
+    tcb.vspace_generation = crate::mm::vmm::vspace_generation_of(inherited_vspace);
+    tcb.set_cspace(inherited_cspace);
     tcb.set_user_arg0(user_arg0);
     tcb.assigned_cpu = 0; // Default to Core 0
 

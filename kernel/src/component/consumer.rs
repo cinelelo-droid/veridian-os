@@ -104,6 +104,11 @@ pub struct BootedComponent {
     pub cspace_root: crate::cap::capability::ObjectHandle,
     /// VSpace root (PML4) — needed by spawn-failure rollback (A1/A2).
     pub vspace_root: u64,
+    /// Declared isolation domain from the component's
+    /// `IsolationPolicy` (F-LS-2): the enforceable field of the
+    /// declared profile is carried on the boot record so lifecycle
+    /// ops can group/teardown by domain.
+    pub isolation_domain: u32,
 }
 
 /// Result of a successful `consume()` call: the complete set of spawned
@@ -131,6 +136,57 @@ impl BootSet {
     pub fn is_empty(&self) -> bool {
         self.components.is_empty()
     }
+}
+
+/// F-LS-5: the persistent boot component registry. `main` installs
+/// the `BootSet` returned by `consume_collection_and_spawn` at boot
+/// so lifecycle ops (destroy/update-by-name, domain teardown) anchor
+/// on these handles instead of re-deriving identity from the
+/// manifest. The set is install-once: a second install returns the
+/// proposed set to the caller unchanged.
+static BOOTED_COMPONENT_REGISTRY: spin::Mutex<Option<BootSet>> = spin::Mutex::new(None);
+
+/// Install the booted component table as the kernel's persistent
+/// registry (F-LS-5). `Err(set)` hands the set back when a registry
+/// is already installed.
+pub fn install_booted_components(set: BootSet) -> Result<(), BootSet> {
+    let mut registry = BOOTED_COMPONENT_REGISTRY.lock();
+    if registry.is_some() {
+        return Err(set);
+    }
+    *registry = Some(set);
+    Ok(())
+}
+
+/// Number of components in the persistent registry (F-LS-5).
+pub fn booted_component_count() -> usize {
+    BOOTED_COMPONENT_REGISTRY
+        .lock()
+        .as_ref()
+        .map(|set| set.components.len())
+        .unwrap_or(0)
+}
+
+/// Look up a booted component by its declared identity name
+/// (F-LS-5).
+pub fn booted_component_by_name(name: &str) -> Option<BootedComponent> {
+    let registry = BOOTED_COMPONENT_REGISTRY.lock();
+    let set = registry.as_ref()?;
+    set.components
+        .iter()
+        .find(|c| &c.name[..c.name_len] == name.as_bytes())
+        .copied()
+}
+
+/// Look up a booted component by its registered thread index
+/// (F-LS-5).
+pub fn booted_component_by_thread(thread_idx: usize) -> Option<BootedComponent> {
+    let registry = BOOTED_COMPONENT_REGISTRY.lock();
+    let set = registry.as_ref()?;
+    set.components
+        .iter()
+        .find(|c| c.thread_idx == thread_idx)
+        .copied()
 }
 
 /// Manifest source: embedded blob linked into the kernel image.
@@ -244,9 +300,11 @@ fn boot_parent_rights_ceiling(req: &CapabilityRequest) -> u32 {
 
 /// F-CP-4: build the declared grant set from a parsed manifest's
 /// capability requests. V1/V2 schemas carry no request declarations, so
-/// they contribute an empty set. The Phase-6 mint leg consumes this set
-/// from the spawned `ComponentEntry`; the values now travel on the
-/// entry instead of being discarded at assembly.
+/// they contribute an empty set. The spawn-time implementability
+/// gate in `spawn_component` consumes this set from the
+/// `ComponentEntry` (F-LS-2): a non-empty set is a declared-but-
+/// unimplementable profile and refuses the spawn rather than being
+/// silently discarded at install.
 fn declared_cap_grants(
     parsed: &crate::component::types::ParsedSourceManifest,
 ) -> Result<crate::component::types::CapGrantSet, ManifestError> {
@@ -652,9 +710,8 @@ mod spawn {
 
     /// F-CP-4: spawn through the declared `ComponentEntry` — the
     /// identity (and its validated name) plus the declared
-    /// grant/runtime/isolation policy travel on the entry. The Phase-6
-    /// mint leg consumes `spec.grants`/`spec.runtime`/`spec.isolation`;
-    /// today the name and abi are consumed here.
+    /// grant/runtime/isolation policy travel on the entry and are
+    /// consumed by the implementability gate below (F-LS-2).
     pub(crate) fn spawn_component(
         elf: &[u8],
         spec: &crate::component::types::ComponentEntry,
@@ -665,6 +722,26 @@ mod spawn {
             return Err(ManifestError::InvalidComponentName);
         }
         let abi = spec.abi;
+
+        // F-LS-2: the declared grant/runtime/isolation policy is
+        // honored at spawn, not dead-on-arrival. This pipeline
+        // implements exactly one initial-root profile -- the ADR-0005
+        // Minimal root (self CNode + bootstrap Untyped); authority
+        // beyond it arrives only through the S6 broker, never the
+        // manifest, and the declared resource ceilings and MMIO/IRQ
+        // bindings have no enforcement surface here. A declared-but-
+        // unimplementable profile therefore refuses the spawn
+        // (fail-closed) rather than arming a component whose declared
+        // policy never lands.
+        if !spec.grants.is_empty()
+            || !spec.runtime.memory_limit.is_unspecified()
+            || !spec.runtime.cpu_limit.is_unspecified()
+            || !spec.runtime.storage_limit.is_unspecified()
+            || spec.isolation.mmio_count() != 0
+            || spec.isolation.irq_count() != 0
+        {
+            return Err(ManifestError::DeclaredPolicyUnimplementable);
+        }
 
         // 4d: fresh VSpace + minimal CSpace root. ADR-0005: components get
         // Minimal roots (self CNode + one bootstrap Untyped); authority
@@ -817,6 +894,7 @@ mod spawn {
             thread_idx,
             cspace_root: root_cap.object_handle(),
             vspace_root: vspace.as_u64(),
+            isolation_domain: spec.isolation.domain_id,
         })
     }
 }

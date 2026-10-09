@@ -800,7 +800,7 @@ mod tests {
         // acpi heal adds landed between lane pin and merge).
         assert_eq!(
             dir_loc("kernel/src"),
-            170_131 /* Re-aim integrator post-#778 */,
+            170_410 /* Re-aim integrator post-#778 */,
             "kernel/src loc census (wc_loc convention)"
         );
         // The audited 32-file component spine recount: 12,702 lines
@@ -856,7 +856,7 @@ mod tests {
         let tracker = read_anchor(TRACKER);
         let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
         assert!(
-            rows == 1_171 || rows == 1_172 || rows == 1_174 || rows == 1_176 || rows == 1_179 || rows == 1_180 || rows == 1_181 || rows == 1_182 || rows == 1_183 || rows == 1_193 /* Re-aim integrator post-#771 */,
+            rows == 1_171 || rows == 1_172 || rows == 1_174 || rows == 1_176 || rows == 1_179 || rows == 1_180 || rows == 1_181 || rows == 1_182 || rows == 1_183 || rows == 1_194 /* Re-aim integrator post-#771 */,
             "TRACK-U row census drifted to {rows}"
         );
         let lib = read_anchor(LIB_RS);

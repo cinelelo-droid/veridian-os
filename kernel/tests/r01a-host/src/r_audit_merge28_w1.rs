@@ -293,7 +293,7 @@ mod tests {
         // re-anchors on landing).
         assert_eq!(
             tr.lines().filter(|l| l.starts_with("| ")).count(),
-            1_193 /* Re-aim integrator post-#771 */,
+            1_194 /* Re-aim integrator post-#771 */,
             "TRACK-U rows: 1,152 audited + own END row + later landings"
         );
     }
@@ -348,7 +348,7 @@ mod tests {
         assert_eq!(
             sites,
             // verbatim-admit-drift class: 1,136 audited tip + own-file sites.
-            1_293 + OWN_FILE_DEFECT_SITES, /* Re-aim integrator post-#776: live 1_296 - 3 own */
+            1_300 + OWN_FILE_DEFECT_SITES, /* Re-aim integrator post-#776: live 1_303 - 3 own */
             "whole-tree defect-site census"
         );
     }
@@ -414,7 +414,7 @@ mod tests {
         }
         assert_eq!(text.matches(".expect(").count(), 214 /* Re-aim integrator post-#778 */, ".expect( census");
         assert_eq!(text.matches("unsafe {").count(), 677 /* Re-aim integrator post-#778 */, "unsafe{{ census");
-        assert_eq!(total_loc, 170_131 /* Re-aim integrator post-#778 */, "kernel/src total loc");
+        assert_eq!(total_loc, 170_410 /* Re-aim integrator post-#778 */, "kernel/src total loc");
         assert_eq!(arch_loc, 20_576 /* Re-aim integrator post-#778 */, "kernel/src/arch loc");
         assert_eq!(mm_loc, 7_274 /* Re-aim integrator post-#771 */, "kernel/src/mm loc");
         // R0_14 statement cells agree.

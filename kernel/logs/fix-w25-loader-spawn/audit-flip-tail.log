@@ -1,0 +1,25 @@
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- r_audit_loader_spawn::tests::lexical_spine_recount stdout ----
+
+thread 'r_audit_loader_spawn::tests::lexical_spine_recount' (22880) panicked at src/r_audit_loader_spawn.rs:170:9:
+assertion `left == right` failed: scope line census drifted
+  left: 5960
+ right: 5741
+
+---- r_audit_loader_spawn::tests::census_re_derived_at_pin_point stdout ----
+
+thread 'r_audit_loader_spawn::tests::census_re_derived_at_pin_point' (22868) panicked at src/r_audit_loader_spawn.rs:382:9:
+assertion `left == right` failed: TRACK-U row census
+  left: 1192
+ right: 1191
+
+
+failures:
+    r_audit_loader_spawn::tests::census_re_derived_at_pin_point
+    r_audit_loader_spawn::tests::defective_sites_verbatim_at_pin
+    r_audit_loader_spawn::tests::lexical_spine_recount
+
+test result: FAILED. 13 passed; 3 failed; 0 ignored; 0 measured; 14563 filtered out; finished in 0.03s
+
+error: test failed, to rerun pass `--lib`

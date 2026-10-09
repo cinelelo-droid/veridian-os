@@ -556,7 +556,7 @@ mod tests {
         // edit, no row added).
         assert_eq!(
             tr.lines().filter(|l| l.starts_with("| ")).count(),
-            1_193 /* Re-aim integrator post-#771 */,
+            1_194 /* Re-aim integrator post-#771 */,
             "TRACK-U row census drifted"
         );
         let lib = read_anchor(LIB_RS);
@@ -585,7 +585,7 @@ mod tests {
         // corr-w25-fix-capspace-rev adds zero -- its pin-name
         // needles never spell the defect-pin fn-prefix literal).
         assert_eq!(
-            sites, 1_296 /* Re-aim integrator post-#776: live defect-site census */,
+            sites, 1_303 /* Re-aim integrator post-#776: live defect-site census */,
             "defect-site census drifted"
         );
         // Cap-scope 8-file census (the audit's set).

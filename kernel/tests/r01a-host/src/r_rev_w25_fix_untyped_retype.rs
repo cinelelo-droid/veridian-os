@@ -547,7 +547,7 @@ mod tests {
         // dedup of the stale fix-comp-parser row.
         assert_eq!(
             tr.lines().filter(|l| l.starts_with("| ")).count(),
-            1_193 /* Re-aim integrator post-#771 */,
+            1_194 /* Re-aim integrator post-#771 */,
             "TRACK-U row census drifted"
         );
         let lib = read_anchor(LIB_RS);
@@ -570,7 +570,7 @@ mod tests {
         // Verbatim-admit-drift: 1,161 live at the integrator
         // tip + this lane's 5 own sites (4 authored defect
         // pins + 1 self-referential census-code mention).
-        assert_eq!(sites, 1_296 /* Re-aim integrator post-#776 */, "defect-site census drifted");
+        assert_eq!(sites, 1_303 /* Re-aim integrator post-#776 */, "defect-site census drifted");
         // Cap-scope 8-file census (the audit's set).
         let scope: usize = [
             "kernel/src/cap/capability.rs",
@@ -636,7 +636,7 @@ mod tests {
         // Re-aim (corr-w25-untyped-rev): 167,893 at this lane's
         // fork (predecessor merges) + 143 lane loc (space.rs
         // +133 net, main.rs +10) -- live recount.
-        assert_eq!(total_loc, 170_131 /* Re-aim integrator post-#778 */, "kernel/src total loc");
+        assert_eq!(total_loc, 170_410 /* Re-aim integrator post-#778 */, "kernel/src total loc");
         assert_eq!(arch_loc, 20_576 /* Re-aim integrator post-#778 */, "kernel/src/arch loc");
         assert_eq!(mm_loc, 7_274 /* Re-aim integrator post-#771: ftlb heals in mm/ */, "kernel/src/mm loc");
     }
