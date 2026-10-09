@@ -1,0 +1,37 @@
+Raw receipts are retained in /workspace/scratch.
+Checked-in logs strip trailing whitespace and terminal blank lines only.
+members.txt is a byte-exact staging stream snapshot.
+
+base-tests.log
+  raw: 609cb6ddd5a0bcd66cdf171b68c19842cac6e5fc4ac8a98304c54a3251b54189  12391 bytes  /workspace/scratch/runner-manifest-base-tests.log
+  saved: 77c76da45402aaecb03795d1b10da8befeaf5b27635187d70326b50bd11e54f8  12386 bytes
+head-tests.log
+  raw: e0a17b300e7550966080a404caa3e97801c2dc9289148aaf7e0c3900c782488d  2463 bytes  /workspace/scratch/runner-manifest-head-tests.log
+  saved: e0a17b300e7550966080a404caa3e97801c2dc9289148aaf7e0c3900c782488d  2463 bytes
+cli-tests.log
+  raw: 77307b2f665a93a7b4169d2998032f43406cba31d1556201c030376b32cbe94c  2465 bytes  /workspace/scratch/runner-manifest-cli-tests.log
+  saved: 77307b2f665a93a7b4169d2998032f43406cba31d1556201c030376b32cbe94c  2465 bytes
+related-host.log
+  raw: ed746a62bb05732b3213b2584b8822cce73c6ca98488f36a922ae96a27eee22e  407245 bytes  /workspace/scratch/runner-manifest-related-host.log
+  saved: 0023611760fc6774f905a11b3836c769312b8d85fbaf8aebe454296055f55faa  407244 bytes
+kernel-check.log
+  raw: f2eaf4a66d45e2064fc26aa1e45c53ba43cb752c25f77844e56511d7650455ed  196043 bytes  /workspace/scratch/runner-manifest-kernel-check.log
+  saved: f2eaf4a66d45e2064fc26aa1e45c53ba43cb752c25f77844e56511d7650455ed  196043 bytes
+featured-check.log
+  raw: ae6285057e8b70fa4c52629f93f1dd2b53d4bfd92447e8225247853ea77a7a21  403478 bytes  /workspace/scratch/runner-manifest-featured-check.log
+  saved: ae6285057e8b70fa4c52629f93f1dd2b53d4bfd92447e8225247853ea77a7a21  403478 bytes
+component-check.log
+  raw: 6f9364d27b87506e272dc3b79e6775fd31d335ba3a8ecdfcb59083b5f0fcd2c2  492884 bytes  /workspace/scratch/runner-manifest-component-check.log
+  saved: 6f9364d27b87506e272dc3b79e6775fd31d335ba3a8ecdfcb59083b5f0fcd2c2  492884 bytes
+content-abi.log
+  raw: 14cba62e83098bfb7e4cd8a2290a6ff2f756e1bfb1d8d2abb89ae0414b43c677  213 bytes  /workspace/scratch/runner-manifest-content-abi.log
+  saved: 14cba62e83098bfb7e4cd8a2290a6ff2f756e1bfb1d8d2abb89ae0414b43c677  213 bytes
+static.log
+  raw: bee0bbca0da2af4fb6a046d4c12c17b0966f21af06570fafee14967f47cd05db  459 bytes  /workspace/scratch/runner-manifest-static.log
+  saved: bee0bbca0da2af4fb6a046d4c12c17b0966f21af06570fafee14967f47cd05db  459 bytes
+help.log
+  raw: b9ae5b20edd6c0d8c37b99ff4d912b3c6e665997ab0e3fe12db14a069c5e2ded  1766 bytes  /workspace/scratch/runner-manifest-help.log
+  saved: b9ae5b20edd6c0d8c37b99ff4d912b3c6e665997ab0e3fe12db14a069c5e2ded  1766 bytes
+members.txt
+  raw: c2c48af5518db0d83ab43c43892ccf8b206efe1eec0291ecff4bb53b60d26722  992 bytes  /workspace/scratch/runner-manifest-members.txt
+  saved: c2c48af5518db0d83ab43c43892ccf8b206efe1eec0291ecff4bb53b60d26722  992 bytes

@@ -1,0 +1,146 @@
+test_absolute_environment_profile_selects_its_roster (__main__.RunnerManifestTest.test_absolute_environment_profile_selects_its_roster) ... ok
+test_bad_grammar_stops_before_build_and_artifacts (__main__.RunnerManifestTest.test_bad_grammar_stops_before_build_and_artifacts) ... FAIL
+test_default_manifest_from_another_working_directory (__main__.RunnerManifestTest.test_default_manifest_from_another_working_directory) ... ok
+test_empty_environment_override_is_reported (__main__.RunnerManifestTest.test_empty_environment_override_is_reported) ... FAIL
+test_empty_members_command_stops_before_artifacts (__main__.RunnerManifestTest.test_empty_members_command_stops_before_artifacts) ... FAIL
+test_explicit_absolute_profile_selects_its_roster (__main__.RunnerManifestTest.test_explicit_absolute_profile_selects_its_roster) ... FAIL
+test_explicit_profile_overrides_a_missing_environment_profile (__main__.RunnerManifestTest.test_explicit_profile_overrides_a_missing_environment_profile) ... FAIL
+test_explicit_relative_profile_with_spaces_uses_caller_directory (__main__.RunnerManifestTest.test_explicit_relative_profile_with_spaces_uses_caller_directory) ... FAIL
+test_failed_members_command_cannot_stage_its_partial_output (__main__.RunnerManifestTest.test_failed_members_command_cannot_stage_its_partial_output) ... FAIL
+test_help_does_not_read_a_profile_or_start_a_build (__main__.RunnerManifestTest.test_help_does_not_read_a_profile_or_start_a_build) ... ok
+test_incomplete_member_stops_before_build_and_artifacts (__main__.RunnerManifestTest.test_incomplete_member_stops_before_build_and_artifacts) ... FAIL
+test_missing_expected_member_stops_before_build_and_artifacts (__main__.RunnerManifestTest.test_missing_expected_member_stops_before_build_and_artifacts) ... FAIL
+test_missing_profile_stops_before_build_and_artifacts (__main__.RunnerManifestTest.test_missing_profile_stops_before_build_and_artifacts) ... ok
+test_non_utf8_profile_stops_before_build_and_artifacts (__main__.RunnerManifestTest.test_non_utf8_profile_stops_before_build_and_artifacts) ... FAIL
+test_relative_environment_profile_uses_caller_directory (__main__.RunnerManifestTest.test_relative_environment_profile_uses_caller_directory) ... FAIL
+test_wrong_program_staging_name_stops_before_build_and_artifacts (__main__.RunnerManifestTest.test_wrong_program_staging_name_stops_before_build_and_artifacts) ... FAIL
+
+======================================================================
+FAIL: test_bad_grammar_stops_before_build_and_artifacts (__main__.RunnerManifestTest.test_bad_grammar_stops_before_build_and_artifacts)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/veridian-os/tools/test-userland-runner-manifest.py", line 132, in test_bad_grammar_stops_before_build_and_artifacts
+    self.assert_preflight_error(self.run_runner("--manifest", profile), "non-string value")
+  File "/workspace/veridian-os/tools/test-userland-runner-manifest.py", line 84, in assert_preflight_error
+    self.assertEqual(result.returncode, 1, result.stderr)
+AssertionError: 81 != 1 :
+
+======================================================================
+FAIL: test_empty_environment_override_is_reported (__main__.RunnerManifestTest.test_empty_environment_override_is_reported)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/veridian-os/tools/test-userland-runner-manifest.py", line 167, in test_empty_environment_override_is_reported
+    self.assert_preflight_error(
+  File "/workspace/veridian-os/tools/test-userland-runner-manifest.py", line 85, in assert_preflight_error
+    self.assertIn(diagnostic, result.stderr)
+AssertionError: 'manifest path must not be empty' not found in "manifest.py: [Errno 2] No such file or directory: ''\n[ERROR] manifest declared no members: manifest/userland.toml\n"
+
+======================================================================
+FAIL: test_empty_members_command_stops_before_artifacts (__main__.RunnerManifestTest.test_empty_members_command_stops_before_artifacts)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/veridian-os/tools/test-userland-runner-manifest.py", line 164, in test_empty_members_command_stops_before_artifacts
+    self.assert_preflight_error(self.run_runner(), "manifest declared no members")
+  File "/workspace/veridian-os/tools/test-userland-runner-manifest.py", line 88, in assert_preflight_error
+    self.assertFalse(self.artifacts.exists(), "Invalid manifest created artifact directories")
+AssertionError: True is not false : Invalid manifest created artifact directories
+
+======================================================================
+FAIL: test_explicit_absolute_profile_selects_its_roster (__main__.RunnerManifestTest.test_explicit_absolute_profile_selects_its_roster)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/veridian-os/tools/test-userland-runner-manifest.py", line 108, in test_explicit_absolute_profile_selects_its_roster
+    self.assert_build_started(result, 22)
+  File "/workspace/veridian-os/tools/test-userland-runner-manifest.py", line 77, in assert_build_started
+    self.assertIn(f"declares {count} members", result.stdout)
+AssertionError: 'declares 22 members' not found in '[MANIFEST] /tmp/veridian-runner-manifest-8jvsc21u/profile.toml declares 21 members\n==================================================\n=   VeridianOS U.7 userland TCG Builder (manifest)      =\n==================================================\n[BUILD] CARGO_TARGET_DIR=/tmp/veridian-runner-manifest-8jvsc21u/artifacts/target\n[BUILD] mode=release features=r02b-i1-logical-topology,pci-program,iommu-program-confirm init_features=blk-conf-profile\n'
+
+======================================================================
+FAIL: test_explicit_profile_overrides_a_missing_environment_profile (__main__.RunnerManifestTest.test_explicit_profile_overrides_a_missing_environment_profile)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/veridian-os/tools/test-userland-runner-manifest.py", line 128, in test_explicit_profile_overrides_a_missing_environment_profile
+    self.assert_build_started(self.run_runner("--manifest", profile, env=env), 22)
+  File "/workspace/veridian-os/tools/test-userland-runner-manifest.py", line 76, in assert_build_started
+    self.assertEqual(result.returncode, BUILD_STOP, result.stderr)
+AssertionError: 1 != 81 : manifest.py: [Errno 2] No such file or directory: '/tmp/veridian-runner-manifest-arzaxwgr/missing.toml'
+[ERROR] manifest declared no members: /tmp/veridian-runner-manifest-arzaxwgr/profile.toml
+
+
+======================================================================
+FAIL: test_explicit_relative_profile_with_spaces_uses_caller_directory (__main__.RunnerManifestTest.test_explicit_relative_profile_with_spaces_uses_caller_directory)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/veridian-os/tools/test-userland-runner-manifest.py", line 113, in test_explicit_relative_profile_with_spaces_uses_caller_directory
+    self.assert_build_started(self.run_runner("--manifest", profile.name), 22)
+  File "/workspace/veridian-os/tools/test-userland-runner-manifest.py", line 76, in assert_build_started
+    self.assertEqual(result.returncode, BUILD_STOP, result.stderr)
+AssertionError: 1 != 81 : [ERROR] manifest not found: profile with spaces.toml
+
+
+======================================================================
+FAIL: test_failed_members_command_cannot_stage_its_partial_output (__main__.RunnerManifestTest.test_failed_members_command_cannot_stage_its_partial_output)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/veridian-os/tools/test-userland-runner-manifest.py", line 160, in test_failed_members_command_cannot_stage_its_partial_output
+    self.assert_preflight_error(self.run_runner(), "cannot read manifest members")
+  File "/workspace/veridian-os/tools/test-userland-runner-manifest.py", line 84, in assert_preflight_error
+    self.assertEqual(result.returncode, 1, result.stderr)
+AssertionError: 81 != 1 : fixture members status 9
+
+
+======================================================================
+FAIL: test_incomplete_member_stops_before_build_and_artifacts (__main__.RunnerManifestTest.test_incomplete_member_stops_before_build_and_artifacts)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/veridian-os/tools/test-userland-runner-manifest.py", line 137, in test_incomplete_member_stops_before_build_and_artifacts
+    self.assert_preflight_error(self.run_runner("--manifest", profile), "missing keys ['kind']")
+  File "/workspace/veridian-os/tools/test-userland-runner-manifest.py", line 84, in assert_preflight_error
+    self.assertEqual(result.returncode, 1, result.stderr)
+AssertionError: 81 != 1 :
+
+======================================================================
+FAIL: test_missing_expected_member_stops_before_build_and_artifacts (__main__.RunnerManifestTest.test_missing_expected_member_stops_before_build_and_artifacts)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/veridian-os/tools/test-userland-runner-manifest.py", line 142, in test_missing_expected_member_stops_before_build_and_artifacts
+    self.assert_preflight_error(self.run_runner("--manifest", profile), "expected member 'echo'")
+  File "/workspace/veridian-os/tools/test-userland-runner-manifest.py", line 84, in assert_preflight_error
+    self.assertEqual(result.returncode, 1, result.stderr)
+AssertionError: 81 != 1 :
+
+======================================================================
+FAIL: test_non_utf8_profile_stops_before_build_and_artifacts (__main__.RunnerManifestTest.test_non_utf8_profile_stops_before_build_and_artifacts)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/veridian-os/tools/test-userland-runner-manifest.py", line 156, in test_non_utf8_profile_stops_before_build_and_artifacts
+    self.assert_preflight_error(self.run_runner("--manifest", profile), "utf-8")
+  File "/workspace/veridian-os/tools/test-userland-runner-manifest.py", line 84, in assert_preflight_error
+    self.assertEqual(result.returncode, 1, result.stderr)
+AssertionError: 81 != 1 :
+
+======================================================================
+FAIL: test_relative_environment_profile_uses_caller_directory (__main__.RunnerManifestTest.test_relative_environment_profile_uses_caller_directory)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/veridian-os/tools/test-userland-runner-manifest.py", line 118, in test_relative_environment_profile_uses_caller_directory
+    self.assert_build_started(self.run_runner(env=env), 22)
+  File "/workspace/veridian-os/tools/test-userland-runner-manifest.py", line 76, in assert_build_started
+    self.assertEqual(result.returncode, BUILD_STOP, result.stderr)
+AssertionError: 1 != 81 : [ERROR] manifest not found: profile.toml
+
+
+======================================================================
+FAIL: test_wrong_program_staging_name_stops_before_build_and_artifacts (__main__.RunnerManifestTest.test_wrong_program_staging_name_stops_before_build_and_artifacts)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/veridian-os/tools/test-userland-runner-manifest.py", line 147, in test_wrong_program_staging_name_stops_before_build_and_artifacts
+    self.assert_preflight_error(self.run_runner("--manifest", profile), "run='different'")
+  File "/workspace/veridian-os/tools/test-userland-runner-manifest.py", line 84, in assert_preflight_error
+    self.assertEqual(result.returncode, 1, result.stderr)
+AssertionError: 81 != 1 :
+
+----------------------------------------------------------------------
+Ran 16 tests in 0.414s
+
+FAILED (failures=12)

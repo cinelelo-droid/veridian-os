@@ -45,6 +45,11 @@ passes all 16 tests: selected roster, path precedence and spaces, invalid
 grammar/roster/encoding, missing and empty paths, reader failures, empty
 output, and help. The existing 17 CLI tests also pass.
 
+The 21 selected host compatibility tests pass. Default kernel checking,
+the documented featured 11-package check, and a component/bringup profile
+check pass. The committed ABI-freeze guard passes. No full host-suite
+verdict is inferred from the selected tests.
+
 The test scope ends at preflight or the first build call. Guest boot,
 staged ELF contents, and hardware behavior are outside this evidence.
 This lane updates `run-userland-tcg.sh`; other milestone runners retain

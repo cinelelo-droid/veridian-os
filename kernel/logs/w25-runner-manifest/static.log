@@ -1,0 +1,7 @@
+Build/staging functions, guest command stream and boot/log checks: byte-identical tail
+Production, manifest CLI/tests, userland manifest and conformance: unchanged against lane base
+Harness: no new declarations; exactly one successor row at sorted slot
+Ledger: one END row; earlier bytes preserved
+New Python tests: syntax PASS
+Default roster: 21 rows, existing stream preserved
+Roster sha256: c2c48af5518db0d83ab43c43892ccf8b206efe1eec0291ecff4bb53b60d26722

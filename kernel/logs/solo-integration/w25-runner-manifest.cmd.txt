@@ -1,0 +1,62 @@
+TIMESTAMP: 2026-10-09T16:57:13+00:00
+RUNNER: Codex, managed cloud /workspace/veridian-os
+BASE: e2c034b8dfcf5f79a8ab61b37125345f146c83da
+BRANCH: corr/w25-runner-manifest
+COMMITS: content 0186559a00559a93e8ef7b22348054cf14fcb9f4; subsequent w25-runner-manifest evidence commit
+INTEGRATION: 57d6da8c, fetched 2026-10-09; merge e2c034b8 preserves local feature chain and upstream changes
+SCOPE: tools/run-userland-tcg.sh + tools/test-userland-runner-manifest.py; CONTRIBUTING.md; docs/QUICKSTART.md; docs/tracku/W25_RUNNER_MANIFEST.md; one TRACK-U END row; one sorted successor ROWS admission in lib.rs; .gitignore; this sidecar and kernel/logs/w25-runner-manifest/.
+
+Problem: --manifest selected a file for the existence check, while the
+members subprocess read the default/environment manifest. A 22-member
+profile still yielded 21 default rows. Relative overrides were resolved
+after cd to the repository, and process substitution did not propagate
+a members failure after partial output. Grammar/roster validation did
+not precede artifact or build work.
+
+Result: both checker and reader receive the explicit selected path;
+relative flag/environment paths use the caller directory; default stays
+repository-local; invalid profiles fail before artifact/build work;
+reader status and empty output are checked. Existing staging/build and
+guest command tail remain byte-identical.
+
+GATES re-derived on the content tree:
+1. python3 tools/test-userland-runner-manifest.py -v
+   PASS 16/16; head-tests.log.
+   Baseline: same test file executed before runner edits at BASE;
+   16 total, 4 pass / 12 fail, exit 1 as expected; base-tests.log.
+   base-runner-hash.txt binds the baseline script bytes.
+   Tests execute real Bash and the real parser in temporary directories.
+   A recording Cargo stub stops at the first build call with exit 81.
+   Reader-status cases replace only the members subprocess. No build or
+   QEMU execution occurs in these tests.
+2. python3 tools/test-manifest.py -v
+   PASS existing 17/17; cli-tests.log.
+3. Neutral /tmp cwd after sourcing the pinned Cargo environment:
+   CARGO_INCREMENTAL=0 RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/workspace/veridian-os CARGO_TARGET_DIR=/workspace/scratch/map-retention-base-target cargo test --manifest-path /workspace/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib -- u7_demos::tests:: track_u10::tests:: r_contrib::tests:: r_w16_doc_drift::tests::manifest_expected_covers_full_roster r_pm_domain::tests::pm_is_manifest_member_and_workspace_crate r_user_elf_args::tests::tcg_runner_scripts_the_echo_leg --test-threads=1
+   PASS 21/21, 14296 filtered out; related-host.log. Selected compatibility check.
+4. CARGO_TARGET_DIR=/workspace/scratch/veridian-kernel-target cargo check -p veridian-kernel --target x86_64-unknown-none
+   PASS exit 0; kernel-check.log.
+5. CARGO_TARGET_DIR=/workspace/scratch/veridian-kernel-target cargo check -p veridian-kernel -p veridian-shared -p init -p libveridian -p vmm_smoke -p vfs_server -p assistant -p userland_rt -p console -p shell -p tmpfs --target x86_64-unknown-none --features r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor-svm,hypervisor-vmx
+   PASS exit 0; featured-check.log.
+6. CARGO_TARGET_DIR=/workspace/scratch/veridian-kernel-target cargo check -p veridian-kernel --target x86_64-unknown-none --features r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor-svm,hypervisor-vmx,vspace-map-anon,bringup-self-tests,component-manifest
+   PASS exit 0; component-check.log. This profile additionally checks
+   the newly incorporated upstream component/bringup changes.
+7. bash -n tools/run-userland-tcg.sh; bash tools/run-userland-tcg.sh --help
+   PASS exit 0; help.log.
+8. ABI_FREEZE_REPLAY_BASE=e2c034b8dfcf5f79a8ab61b37125345f146c83da bash tools/check-abi-freeze.sh
+   PASS at committed content: provenance walk empty, surface identical; content-abi.log.
+9. Static checks: production/CLI/manifest unchanged relative to BASE;
+   build/staging functions, guest stream and boot/log tail byte-identical;
+   no new module declarations, exactly one sorted successor row and one
+   appended END row; Python syntax; canonical 21-member stream preserved.
+   static.log + members.txt; git diff --check PASS.
+
+DELIVERABLES: selected-profile preflight and path semantics; reader-status
+handling; 16 actual-runner tests; guidance; lane doc and receipts.
+NEVER_TOUCHED relative to BASE: kernel/src; shared; init; libveridian;
+userland_rt; vmm_smoke; user; manifest; conformance; manifest CLI and its
+existing tests. No guest command/build function changes.
+No guest boot, hardware, full host-suite or CI claim. Other milestone
+runners have their independent implementations and are outside this lane.
+The prior parked work remains preserved in scratch and is not resumed.
+Raw/saved hashes: evidence-normalization.txt. Follow-up edits are records only.

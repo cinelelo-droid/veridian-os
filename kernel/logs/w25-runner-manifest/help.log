@@ -1,0 +1,30 @@
+Usage:
+  tools/run-userland-tcg.sh [options]
+
+Options:
+  --manifest PATH       Composition manifest (default:
+                        manifest/userland.toml — the declared member
+                        roster; overrides USERLAND_MANIFEST, relative
+                        paths use the caller's directory)
+  --features FEATURES   Kernel features (default:
+                        r02b-i1-logical-topology,pci-program,iommu-program-confirm
+                        — the P26-R6 milestone triple)
+  --init-features F     init-crate features (default: blk-conf-profile —
+                        suppresses the svc revoke-under-service choreo so
+                        blk/console claims stay live for the session)
+  --no-assistant        Do not stage the optional `assistant` member +
+                        model.gguf — `run ask` then reports the typed
+                        assistant-absent leg (still honest evidence)
+  --intremap 0|1        Pass intremap=on to intel-iommu (default: 1)
+  --smp N               QEMU -smp N (default: 1 — TCG cannot do SMP>1)
+  --repeat N            Number of boot iterations (default: 1)
+  --timeout SECONDS     External timeout per iteration (default: 1500 —
+                        the assistant's ~150k-word staging leg is slow
+                        under TCG)
+  --memory MiB          QEMU RAM (default: 256)
+  --log PATH            Serial log base path (required unless RUN_ROOT set)
+  --esp DIR             Temporary ESP directory (required unless RUN_ROOT set)
+  --run-root DIR        Artifact root; defaults log/esp/ovmf under it
+  --skip-build          Reuse already-built ESP contents
+  --debug               Debug build for kernel/init (default: release)
+  --show-display        Do not pass -display none
