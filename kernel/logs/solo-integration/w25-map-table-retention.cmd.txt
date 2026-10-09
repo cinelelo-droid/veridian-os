@@ -6,6 +6,9 @@ COMMITS: finding/fixture, correction and gate-record commits on this branch
 SCOPE: F-MAP-RET-1; 4 KiB map journal restore/invalidate/reclaim order;
   host fault injection using live production bodies; lane records,
   append-only audit section and TRACK-U row; lib.rs MODS/ROWS/END admit.
+  Mechanical authored-window re-aims in r_rev_w21_cf9_reset and
+  r_rev_w21_console_open; zero-byte assertions preserved and git status
+  checks added. Their defect assertions are untouched.
 never_touched: frozen wire definitions, syscall bodies, scheduler,
   cap-space, usercopy/interrupt recovery, userland services, tools,
   normative ABI-FREEZE text and conformance manifest. Huge/gigantic
@@ -63,3 +66,34 @@ original captures remain in /workspace/scratch. Own authored records,
 pin and adapters US-ASCII PASS. rustfmt only own VMM and pin files.
 Own MODS/ROWS inserts sit after map-shadow-stack and before membarrier.
 Pre-content git diff --check PASS; source delta is only VMM map/rollback.
+
+FULL PAIRED SUITES (clean trees, neutral /tmp, --lib --test-threads=1):
+  BASE b4e44487a3c2, detached /workspace/veridian-map-base:
+  test result: FAILED. 12985 passed; 867 failed; 19 ignored; 0 measured; 0 filtered out; finished in 909.88s
+  CONTENT 6ef55207b4e1, clean corrective tree:
+  test result: FAILED. 12987 passed; 869 failed; 19 ignored; 0 measured; 0 filtered out; finished in 809.71s
+  Head-only: 2 foreign moving-window scope guards, named and witnessed
+  in paired-witnesses.txt. Base-only: 0. Own four pins passed.
+  Common failures: 867, of which 659 normalized witnesses identical;
+  208 changed witnesses in 23 inspected delta groups: derived kernel
+  source/unsafe/asm/marker counts, module/row census, bookkeeping line
+  offsets and foreign live-window file lists. No behavior failure
+  masked by same-name classification. Raw witnesses retained.
+  Kernel census moved 250/166973/733/144 -> 250/167011/732/143;
+  existing historical census assertions were already red at base.
+
+MECHANICAL FOLLOW-UP:
+  r_rev_w21_cf9_reset scope window b738f8dc57a7..b00610e78834.
+  r_rev_w21_console_open scope window 2f942e5de0dc..dcec0e0b7914.
+  Recorded heads are each lane's sole authored review commit; merge
+  boundaries agree with the original sidecars. Same five production
+  roots and zero-byte assertions; git failure/empty boundary now refuse.
+  Negative range checks: either widened window including 6ef55207
+  detects kernel/src/mm/vmm.rs. Scope assertion strength preserved.
+  Production VMM remains byte-identical to full-suite content 6ef55207.
+
+Additional required default kernel gate:
+  cargo check -p veridian-kernel --target x86_64-unknown-none
+  Finished `dev` profile [unoptimized + debuginfo] target(s) in 4.50s
+
+Final targeted verification and remote publication checks follow.

@@ -285,23 +285,28 @@ mod tests {
     }
 
     /// The review lane carries zero production bytes --
-    /// diff the merge tip..HEAD over the production roots.
+    /// diff the original merge tip..review tip over the production roots.
     /// (The impl's own production delta is under review,
     /// not owned by this lane.)
     #[test]
     fn zero_unowned_production_bytes() {
+        // Re-aim (w25-map-table-retention): freeze the original review
+        // window; later corrective lanes own their own production delta.
+        let review_head = "b00610e78834dd473a99bc37a87a7216662f7b50";
         let merge = Command::new("git")
-            .args(["rev-list", "--merges", "-n1", "HEAD"])
+            .args(["rev-list", "--merges", "-n1", review_head])
             .current_dir(repo_root())
             .output()
             .expect("git rev-list");
+        assert!(merge.status.success(), "git rev-list failed: {:?}", merge);
         let merge = String::from_utf8(merge.stdout).unwrap();
         let merge = merge.trim();
+        assert!(!merge.is_empty(), "review merge boundary missing");
         let out = Command::new("git")
             .args([
                 "diff",
                 "--name-only",
-                &format!("{merge}..HEAD"),
+                &format!("{merge}..{review_head}"),
                 "--",
                 "kernel/src",
                 "shared",
@@ -312,6 +317,7 @@ mod tests {
             .current_dir(repo_root())
             .output()
             .expect("git diff");
+        assert!(out.status.success(), "git diff failed: {:?}", out);
         let names = String::from_utf8(out.stdout).unwrap();
         let owned: Vec<_> = names.lines().collect();
         assert!(

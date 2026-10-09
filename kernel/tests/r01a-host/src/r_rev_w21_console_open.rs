@@ -255,24 +255,29 @@ mod tests {
     }
 
     /// Scope: a rev lane carries zero production bytes -- the
-    /// commits the lane itself authored (since the most recent
-    /// merge, i.e. the fusion + any later unions) touch none of
+    /// commits the lane itself authored (since its original fusion
+    /// through its recorded review tip) touch none of
     /// the production roots. (The impl's own production delta is
     /// under review, not owned by this lane.)
     #[test]
     fn zero_unowned_production_bytes() {
+        // Re-aim (w25-map-table-retention): freeze the original review
+        // window; later corrective lanes own their own production delta.
+        let review_head = "dcec0e0b79144d903dd51169d5fe7963cfddc77e";
         let merge = Command::new("git")
-            .args(["rev-list", "--merges", "-n1", "HEAD"])
+            .args(["rev-list", "--merges", "-n1", review_head])
             .current_dir(crate::source_pins::repo_root())
             .output()
             .expect("git rev-list");
+        assert!(merge.status.success(), "git rev-list failed: {:?}", merge);
         let merge = String::from_utf8(merge.stdout).unwrap();
         let merge = merge.trim();
+        assert!(!merge.is_empty(), "review merge boundary missing");
         let out = Command::new("git")
             .args([
                 "diff",
                 "--name-only",
-                &format!("{merge}..HEAD"),
+                &format!("{merge}..{review_head}"),
                 "--",
                 "kernel/src",
                 "shared",
@@ -283,6 +288,7 @@ mod tests {
             .current_dir(crate::source_pins::repo_root())
             .output()
             .expect("git diff");
+        assert!(out.status.success(), "git diff failed: {:?}", out);
         let names = String::from_utf8(out.stdout).unwrap();
         let owned: Vec<_> = names.lines().collect();
         assert!(

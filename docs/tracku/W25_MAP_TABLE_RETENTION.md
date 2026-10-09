@@ -82,3 +82,29 @@ acknowledged retry; that behavior is preserved, not claimed reclaimed.
 suite and pins the unchanged map interface and fail-closed classifier.
 The original `rollback_install` remains the fused helper for the other
 mapping classes; this lane does not claim their invalidation proof.
+
+## Paired complete suites and mechanical follow-up
+
+Clean base `b4e44487a3c2`: 12,985 passed / 867 failed / 19 ignored.
+Clean content `6ef55207b4e1`: 12,987 passed / 869 failed / 19 ignored.
+The four new own pins passed. The only two head-only failures were
+`r_rev_w21_cf9_reset::zero_unowned_production_bytes` and
+`r_rev_w21_console_open::zero_unowned_production_bytes`: both compared
+the latest integration merge with current HEAD and attributed this
+corrective's VMM bytes to their old review lane.
+
+The mechanical follow-up anchors their complete original review windows
+to `b00610e78834` and `dcec0e0b7914`. All five production-root checks and
+the zero-byte assertions remain; git command status and a nonempty
+merge boundary are now checked too. A negative range control confirms
+that a window including this corrective still detects its VMM bytes.
+No defect-state assertion was changed.
+
+The 867 common failures were compared beyond their names: 659 had
+identical witnesses after path/thread-ID normalization; 208 changed in
+23 inspected patterns, all source/unsafe/asm/marker counts, module/row
+census, bookkeeping offsets or moving-window file lists. Full raw
+witnesses and grouped deltas are retained. There are no base-only
+failures. The final targeted gate covers the two re-aims as well as this
+lane, original VMM pins and the existing classifier assertion; results
+are recorded in the sidecar. No green full-suite result is claimed.

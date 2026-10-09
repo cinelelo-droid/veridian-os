@@ -1,0 +1,3166 @@
+Common failures with changed witnesses: 208
+Normalization: repository/target paths and panic thread IDs only.
+
+r42_2::tests::published_counts_rederive_in_pin
+BASE:
+
+thread 'r42_2::tests::published_counts_rederive_in_pin' (3961) panicked at src/r42_2.rs:392:9:
+assertion `left == right` failed: kernel/src LoC drifted
+  left: 166973
+ right: 166284
+CONTENT:
+
+thread 'r42_2::tests::published_counts_rederive_in_pin' (23248) panicked at src/r42_2.rs:392:9:
+assertion `left == right` failed: kernel/src LoC drifted
+  left: 167011
+ right: 166284
+
+r42_6::tests::inventory_counts_rederive_in_pin
+BASE:
+
+thread 'r42_6::tests::inventory_counts_rederive_in_pin' (4009) panicked at src/r42_6.rs:424:9:
+assertion `left == right` failed: kernel/src LoC drifted: 166973
+  left: 166973
+ right: 161421
+CONTENT:
+
+thread 'r42_6::tests::inventory_counts_rederive_in_pin' (23304) panicked at src/r42_6.rs:424:9:
+assertion `left == right` failed: kernel/src LoC drifted: 167011
+  left: 167011
+ right: 161421
+
+r_audit_merge11_w1::tests::merge_unions_verified
+BASE:
+
+thread 'r_audit_merge11_w1::tests::merge_unions_verified' (4097) panicked at src/r_audit_merge11_w1.rs:247:9:
+assertion `left == right` failed: TRACK-U |-row census drifted
+  left: 1130
+ right: 625
+CONTENT:
+
+thread 'r_audit_merge11_w1::tests::merge_unions_verified' (23400) panicked at src/r_audit_merge11_w1.rs:247:9:
+assertion `left == right` failed: TRACK-U |-row census drifted
+  left: 1131
+ right: 625
+
+r_audit_merge12_w1::tests::merge_unions_verified
+BASE:
+
+thread 'r_audit_merge12_w1::tests::merge_unions_verified' (4107) panicked at src/r_audit_merge12_w1.rs:213:9:
+assertion `left == right` failed: TRACK-U |-row census drifted
+  left: 1130
+ right: 625
+CONTENT:
+
+thread 'r_audit_merge12_w1::tests::merge_unions_verified' (23413) panicked at src/r_audit_merge12_w1.rs:213:9:
+assertion `left == right` failed: TRACK-U |-row census drifted
+  left: 1131
+ right: 625
+
+r_audit_merge24::tests::merge_unions_verified
+BASE:
+
+thread 'r_audit_merge24::tests::merge_unions_verified' (4223) panicked at src/r_audit_merge24.rs:277:9:
+assertion `left == right` failed: decl census drifted from audited 939 + own decl
+  left: 1343
+ right: 940
+CONTENT:
+
+thread 'r_audit_merge24::tests::merge_unions_verified' (23550) panicked at src/r_audit_merge24.rs:277:9:
+assertion `left == right` failed: decl census drifted from audited 939 + own decl
+  left: 1344
+ right: 940
+
+r_audit_merge25::tests::merge_unions_verified
+BASE:
+
+thread 'r_audit_merge25::tests::merge_unions_verified' (4231) panicked at src/r_audit_merge25.rs:230:9:
+assertion `left == right` failed: decl census drifted from audited 948 + own decl
+  left: 1343
+ right: 951
+CONTENT:
+
+thread 'r_audit_merge25::tests::merge_unions_verified' (23561) panicked at src/r_audit_merge25.rs:230:9:
+assertion `left == right` failed: decl census drifted from audited 948 + own decl
+  left: 1344
+ right: 951
+
+r_audit_merge26::tests::merge_unions_verified
+BASE:
+
+thread 'r_audit_merge26::tests::merge_unions_verified' (4239) panicked at src/r_audit_merge26.rs:250:9:
+assertion `left == right` failed: decl census drifted from audited 958 + landing decl + own decl
+  left: 1343
+ right: 960
+CONTENT:
+
+thread 'r_audit_merge26::tests::merge_unions_verified' (23570) panicked at src/r_audit_merge26.rs:250:9:
+assertion `left == right` failed: decl census drifted from audited 958 + landing decl + own decl
+  left: 1344
+ right: 960
+
+r_audit_merge29::tests::merge_unions_verified
+BASE:
+
+thread 'r_audit_merge29::tests::merge_unions_verified' (4249) panicked at src/r_audit_merge29.rs:201:9:
+assertion `left == right` failed: TRACK-U row census drifted from audited 776 + rev-mc + own row
+  left: 1130
+ right: 778
+CONTENT:
+
+thread 'r_audit_merge29::tests::merge_unions_verified' (23584) panicked at src/r_audit_merge29.rs:201:9:
+assertion `left == right` failed: TRACK-U row census drifted from audited 776 + rev-mc + own row
+  left: 1131
+ right: 778
+
+r_audit_merge30::tests::merge_unions_verified
+BASE:
+
+thread 'r_audit_merge30::tests::merge_unions_verified' (4264) panicked at src/r_audit_merge30.rs:233:9:
+assertion `left == right` failed: TRACK-U row census drifted from audited 786 + own row
+  left: 1130
+ right: 787
+CONTENT:
+
+thread 'r_audit_merge30::tests::merge_unions_verified' (23602) panicked at src/r_audit_merge30.rs:233:9:
+assertion `left == right` failed: TRACK-U row census drifted from audited 786 + own row
+  left: 1131
+ right: 787
+
+r_audit_merge31::tests::merge_unions_verified
+BASE:
+
+thread 'r_audit_merge31::tests::merge_unions_verified' (4274) panicked at src/r_audit_merge31.rs:220:9:
+assertion `left == right` failed: TRACK-U row census drifted from audited 796 + own row
+  left: 1130
+ right: 797
+CONTENT:
+
+thread 'r_audit_merge31::tests::merge_unions_verified' (23613) panicked at src/r_audit_merge31.rs:220:9:
+assertion `left == right` failed: TRACK-U row census drifted from audited 796 + own row
+  left: 1131
+ right: 797
+
+r_audit_merge32::tests::merge_unions_verified
+BASE:
+
+thread 'r_audit_merge32::tests::merge_unions_verified' (4284) panicked at src/r_audit_merge32.rs:244:9:
+assertion `left == right` failed: TRACK-U row census drifted from audited 807 + own row
+  left: 1130
+ right: 808
+CONTENT:
+
+thread 'r_audit_merge32::tests::merge_unions_verified' (23623) panicked at src/r_audit_merge32.rs:244:9:
+assertion `left == right` failed: TRACK-U row census drifted from audited 807 + own row
+  left: 1131
+ right: 808
+
+r_audit_merge33::tests::merge_unions_verified
+BASE:
+
+thread 'r_audit_merge33::tests::merge_unions_verified' (4296) panicked at src/r_audit_merge33.rs:409:9:
+assertion `left == right` failed: TRACK-U row census drifted from audited 1082 + own row
+  left: 1130
+ right: 1083
+CONTENT:
+
+thread 'r_audit_merge33::tests::merge_unions_verified' (23639) panicked at src/r_audit_merge33.rs:409:9:
+assertion `left == right` failed: TRACK-U row census drifted from audited 1082 + own row
+  left: 1131
+ right: 1083
+
+r_audit_merge34::tests::merge_unions_verified
+BASE:
+
+thread 'r_audit_merge34::tests::merge_unions_verified' (4306) panicked at src/r_audit_merge34.rs:296:9:
+assertion `left == right` failed: TRACK-U row census drifted
+  left: 1130
+ right: 870
+CONTENT:
+
+thread 'r_audit_merge34::tests::merge_unions_verified' (23652) panicked at src/r_audit_merge34.rs:296:9:
+assertion `left == right` failed: TRACK-U row census drifted
+  left: 1131
+ right: 870
+
+r_audit_merge35::tests::merge_unions_verified
+BASE:
+
+thread 'r_audit_merge35::tests::merge_unions_verified' (4315) panicked at src/r_audit_merge35.rs:303:9:
+assertion `left == right` failed: decl census drifted
+  left: 1343
+ right: 1097
+CONTENT:
+
+thread 'r_audit_merge35::tests::merge_unions_verified' (23662) panicked at src/r_audit_merge35.rs:303:9:
+assertion `left == right` failed: decl census drifted
+  left: 1344
+ right: 1097
+
+r_audit_merge36::tests::merge_unions_verified
+BASE:
+
+thread 'r_audit_merge36::tests::merge_unions_verified' (4327) panicked at src/r_audit_merge36.rs:256:9:
+assertion `left == right` failed: decl census drifted
+  left: 1343
+ right: 1103
+CONTENT:
+
+thread 'r_audit_merge36::tests::merge_unions_verified' (23681) panicked at src/r_audit_merge36.rs:256:9:
+assertion `left == right` failed: decl census drifted
+  left: 1344
+ right: 1103
+
+r_audit_merge37::tests::decl_census
+BASE:
+
+thread 'r_audit_merge37::tests::decl_census' (4333) panicked at src/r_audit_merge37.rs:378:9:
+assertion `left == right` failed: decl census drifted
+  left: 1343
+ right: 1127
+CONTENT:
+
+thread 'r_audit_merge37::tests::decl_census' (23687) panicked at src/r_audit_merge37.rs:378:9:
+assertion `left == right` failed: decl census drifted
+  left: 1344
+ right: 1127
+
+r_audit_merge37::tests::merge_unions_verified
+BASE:
+
+thread 'r_audit_merge37::tests::merge_unions_verified' (4344) panicked at src/r_audit_merge37.rs:261:9:
+assertion `left == right` failed: TRACK-U row census drifted
+  left: 1130
+ right: 908
+CONTENT:
+
+thread 'r_audit_merge37::tests::merge_unions_verified' (23698) panicked at src/r_audit_merge37.rs:261:9:
+assertion `left == right` failed: TRACK-U row census drifted
+  left: 1131
+ right: 908
+
+r_audit_merge38::tests::decl_census
+BASE:
+
+thread 'r_audit_merge38::tests::decl_census' (4349) panicked at src/r_audit_merge38.rs:347:9:
+assertion `left == right` failed: pub mod decl census
+  left: 1343
+ right: 1133
+CONTENT:
+
+thread 'r_audit_merge38::tests::decl_census' (23703) panicked at src/r_audit_merge38.rs:347:9:
+assertion `left == right` failed: pub mod decl census
+  left: 1344
+ right: 1133
+
+r_audit_merge39::tests::decl_census
+BASE:
+
+thread 'r_audit_merge39::tests::decl_census' (4360) panicked at src/r_audit_merge39.rs:391:9:
+assertion `left == right` failed: pub mod decl census
+  left: 1343
+ right: 1144
+CONTENT:
+
+thread 'r_audit_merge39::tests::decl_census' (23714) panicked at src/r_audit_merge39.rs:391:9:
+assertion `left == right` failed: pub mod decl census
+  left: 1344
+ right: 1144
+
+r_audit_merge40::tests::decl_census
+BASE:
+
+thread 'r_audit_merge40::tests::decl_census' (4379) panicked at src/r_audit_merge40.rs:311:9:
+assertion `left == right` failed: pub mod decl census
+  left: 1343
+ right: 1151
+CONTENT:
+
+thread 'r_audit_merge40::tests::decl_census' (23737) panicked at src/r_audit_merge40.rs:311:9:
+assertion `left == right` failed: pub mod decl census
+  left: 1344
+ right: 1151
+
+r_audit_merge4::tests::central_table_at_merged_truth
+BASE:
+
+thread 'r_audit_merge4::tests::central_table_at_merged_truth' (4390) panicked at src/r_audit_merge4.rs:209:9:
+assertion `left == right` failed: kernel/src recount tuple drifted from merged truth
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_audit_merge4::tests::central_table_at_merged_truth' (23756) panicked at src/r_audit_merge4.rs:209:9:
+assertion `left == right` failed: kernel/src recount tuple drifted from merged truth
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_audit_merge_27::tests::merge_unions_verified
+BASE:
+
+thread 'r_audit_merge_27::tests::merge_unions_verified' (4431) panicked at src/r_audit_merge_27.rs:273:9:
+assertion `left == right` failed: decl census drifted from audited 971 + own decl
+  left: 1343
+ right: 972
+CONTENT:
+
+thread 'r_audit_merge_27::tests::merge_unions_verified' (23837) panicked at src/r_audit_merge_27.rs:273:9:
+assertion `left == right` failed: decl census drifted from audited 971 + own decl
+  left: 1344
+ right: 972
+
+r_audit_merge_28::tests::merge_unions_verified
+BASE:
+
+thread 'r_audit_merge_28::tests::merge_unions_verified' (4441) panicked at src/r_audit_merge_28.rs:270:9:
+assertion `left == right` failed: decl census drifted from audited 986 + own decl
+  left: 1343
+ right: 987
+CONTENT:
+
+thread 'r_audit_merge_28::tests::merge_unions_verified' (23847) panicked at src/r_audit_merge_28.rs:270:9:
+assertion `left == right` failed: decl census drifted from audited 986 + own decl
+  left: 1344
+ right: 987
+
+r_boot_rev1::tests::rev1_recount_mechanical
+BASE:
+
+thread 'r_boot_rev1::tests::rev1_recount_mechanical' (4522) panicked at src/r_boot_rev1.rs:575:9:
+assertion `left == right` failed: kernel/src LoC drifted: 166973
+  left: 166973
+ right: 161421
+CONTENT:
+
+thread 'r_boot_rev1::tests::rev1_recount_mechanical' (23928) panicked at src/r_boot_rev1.rs:575:9:
+assertion `left == right` failed: kernel/src LoC drifted: 167011
+  left: 167011
+ right: 161421
+
+r_class3_corr::tests::recount_cells_corrective_truth
+BASE:
+
+thread 'r_class3_corr::tests::recount_cells_corrective_truth' (4625) panicked at src/r_class3_corr.rs:334:9:
+assertion `left == right` failed: kernel/src recount drifted
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_class3_corr::tests::recount_cells_corrective_truth' (24054) panicked at src/r_class3_corr.rs:334:9:
+assertion `left == right` failed: kernel/src recount drifted
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_class_audit1::tests::recount_cells_merged_truth
+BASE:
+
+thread 'r_class_audit1::tests::recount_cells_merged_truth' (4703) panicked at src/r_class_audit1.rs:443:9:
+assertion `left == right` failed: kernel/src recount drifted: 250/166973/733/144
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_class_audit1::tests::recount_cells_merged_truth' (24146) panicked at src/r_class_audit1.rs:443:9:
+assertion `left == right` failed: kernel/src recount drifted: 250/167011/732/143
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_class_audit2::tests::recount_cells
+BASE:
+
+thread 'r_class_audit2::tests::recount_cells' (4720) panicked at src/r_class_audit2.rs:634:9:
+assertion `left == right` failed: kernel/src recount drifted: 250/166973/733/144
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_class_audit2::tests::recount_cells' (24163) panicked at src/r_class_audit2.rs:634:9:
+assertion `left == right` failed: kernel/src recount drifted: 250/167011/732/143
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_class_audit3::tests::recount_cells_unchanged
+BASE:
+
+thread 'r_class_audit3::tests::recount_cells_unchanged' (4734) panicked at src/r_class_audit3.rs:670:9:
+assertion `left == right` failed
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_class_audit3::tests::recount_cells_unchanged' (24185) panicked at src/r_class_audit3.rs:670:9:
+assertion `left == right` failed
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_class_rev1::tests::recount_cells_unchanged
+BASE:
+
+thread 'r_class_rev1::tests::recount_cells_unchanged' (4744) panicked at src/r_class_rev1.rs:546:9:
+assertion `left == right` failed: kernel/src recount drifted: 250/166973/733/144
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_class_rev1::tests::recount_cells_unchanged' (24206) panicked at src/r_class_rev1.rs:546:9:
+assertion `left == right` failed: kernel/src recount drifted: 250/167011/732/143
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_class_rev_corr_rev1::tests::recount_cells_unchanged
+BASE:
+
+thread 'r_class_rev_corr_rev1::tests::recount_cells_unchanged' (4755) panicked at src/r_class_rev_corr_rev1.rs:478:9:
+assertion `left == right` failed: kernel/src recount drifted: 250/166973/733/144
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_class_rev_corr_rev1::tests::recount_cells_unchanged' (24231) panicked at src/r_class_rev_corr_rev1.rs:478:9:
+assertion `left == right` failed: kernel/src recount drifted: 250/167011/732/143
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_class_rrc_rev1::tests::recount_cells
+BASE:
+
+thread 'r_class_rrc_rev1::tests::recount_cells' (4765) panicked at src/r_class_rrc_rev1.rs:435:9:
+assertion `left == right` failed: kernel/src recount drifted: 250/166973/733/144
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_class_rrc_rev1::tests::recount_cells' (24252) panicked at src/r_class_rrc_rev1.rs:435:9:
+assertion `left == right` failed: kernel/src recount drifted: 250/167011/732/143
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_class_rrc_rev_c_rev1::tests::recount_cells
+BASE:
+
+thread 'r_class_rrc_rev_c_rev1::tests::recount_cells' (4778) panicked at src/r_class_rrc_rev_c_rev1.rs:605:9:
+assertion `left == right` failed: kernel/src recount drifted: 250/166973/733/144
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_class_rrc_rev_c_rev1::tests::recount_cells' (24379) panicked at src/r_class_rrc_rev_c_rev1.rs:605:9:
+assertion `left == right` failed: kernel/src recount drifted: 250/167011/732/143
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_cnode_audit1::tests::kernel_src_recount_cell
+BASE:
+
+thread 'r_cnode_audit1::tests::kernel_src_recount_cell' (4799) panicked at src/r_cnode_audit1.rs:987:9:
+assertion `left == right` failed: kernel/src recount drifted
+  left: (250, 166973)
+ right: (250, 166284)
+CONTENT:
+
+thread 'r_cnode_audit1::tests::kernel_src_recount_cell' (24432) panicked at src/r_cnode_audit1.rs:987:9:
+assertion `left == right` failed: kernel/src recount drifted
+  left: (250, 167011)
+ right: (250, 166284)
+
+r_comp_rev1::tests::rev1_recount_mechanical
+BASE:
+
+thread 'r_comp_rev1::tests::rev1_recount_mechanical' (4868) panicked at src/r_comp_rev1.rs:522:9:
+assertion `left == right` failed: kernel/src LoC drifted: 166973
+  left: 166973
+ right: 161421
+CONTENT:
+
+thread 'r_comp_rev1::tests::rev1_recount_mechanical' (24542) panicked at src/r_comp_rev1.rs:522:9:
+assertion `left == right` failed: kernel/src LoC drifted: 167011
+  left: 167011
+ right: 161421
+
+r_conf_r1_corr::tests::kernel_src_recount_unchanged
+BASE:
+
+thread 'r_conf_r1_corr::tests::kernel_src_recount_unchanged' (4893) panicked at src/r_conf_r1_corr.rs:486:9:
+assertion `left == right` failed: kernel/src recount drifted — this lane moves zero kernel/src bytes
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_conf_r1_corr::tests::kernel_src_recount_unchanged' (24620) panicked at src/r_conf_r1_corr.rs:486:9:
+assertion `left == right` failed: kernel/src recount drifted — this lane moves zero kernel/src bytes
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_conf_r1_rev1::tests::kernel_src_recount_unchanged
+BASE:
+
+thread 'r_conf_r1_rev1::tests::kernel_src_recount_unchanged' (4905) panicked at src/r_conf_r1_rev1.rs:443:9:
+assertion `left == right` failed: kernel/src recount drifted — this lane moves zero kernel/src bytes
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_conf_r1_rev1::tests::kernel_src_recount_unchanged' (24632) panicked at src/r_conf_r1_rev1.rs:443:9:
+assertion `left == right` failed: kernel/src recount drifted — this lane moves zero kernel/src bytes
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_conf_r2_corr::tests::kernel_src_recount_unchanged
+BASE:
+
+thread 'r_conf_r2_corr::tests::kernel_src_recount_unchanged' (4913) panicked at src/r_conf_r2_corr.rs:323:9:
+assertion `left == right` failed: kernel/src recount drifted — this lane moves zero kernel/src bytes
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_conf_r2_corr::tests::kernel_src_recount_unchanged' (24640) panicked at src/r_conf_r2_corr.rs:323:9:
+assertion `left == right` failed: kernel/src recount drifted — this lane moves zero kernel/src bytes
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_conf_r2_rev1::tests::kernel_src_recount_unchanged
+BASE:
+
+thread 'r_conf_r2_rev1::tests::kernel_src_recount_unchanged' (4923) panicked at src/r_conf_r2_rev1.rs:309:9:
+assertion `left == right` failed: kernel/src recount drifted — this lane moves zero kernel/src bytes
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_conf_r2_rev1::tests::kernel_src_recount_unchanged' (24664) panicked at src/r_conf_r2_rev1.rs:309:9:
+assertion `left == right` failed: kernel/src recount drifted — this lane moves zero kernel/src bytes
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_conf_rev::tests::kernel_src_recount_unchanged
+BASE:
+
+thread 'r_conf_rev::tests::kernel_src_recount_unchanged' (4932) panicked at src/r_conf_rev.rs:463:9:
+assertion `left == right` failed: kernel/src recount drifted — this lane moves zero kernel/src bytes
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_conf_rev::tests::kernel_src_recount_unchanged' (24683) panicked at src/r_conf_rev.rs:463:9:
+assertion `left == right` failed: kernel/src recount drifted — this lane moves zero kernel/src bytes
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_corr_ipc_fase0::evidence_and_bookkeeping
+BASE:
+
+thread 'r_corr_ipc_fase0::evidence_and_bookkeeping' (5043) panicked at src/r_corr_ipc_fase0.rs:533:5:
+assertion `left == right` failed: kernel/src drifted — this lane is model-only
+  left: 166862
+ right: 166973
+CONTENT:
+
+thread 'r_corr_ipc_fase0::evidence_and_bookkeeping' (25325) panicked at src/r_corr_ipc_fase0.rs:533:5:
+assertion `left == right` failed: kernel/src drifted — this lane is model-only
+  left: 166862
+ right: 167011
+
+r_corr_w10_ddenv_effective_scope::tests::corr_tracker_census
+BASE:
+
+thread 'r_corr_w10_ddenv_effective_scope::tests::corr_tracker_census' (5096) panicked at src/r_corr_w10_ddenv_effective_scope.rs:162:9:
+assertion `left == right` failed: TRACK-U `| ` rows (union + corr END row)
+  left: 1130
+ right: 1118
+CONTENT:
+
+thread 'r_corr_w10_ddenv_effective_scope::tests::corr_tracker_census' (25378) panicked at src/r_corr_w10_ddenv_effective_scope.rs:162:9:
+assertion `left == right` failed: TRACK-U `| ` rows (union + corr END row)
+  left: 1131
+ right: 1118
+
+r_corr_w12_pit_rtc::tests::corr_bookkeeping
+BASE:
+
+thread 'r_corr_w12_pit_rtc::tests::corr_bookkeeping' (5124) panicked at src/r_corr_w12_pit_rtc.rs:345:9:
+assertion `left == right` failed: TRACK-U `| ` rows drifted
+  left: 1130
+ right: 625
+CONTENT:
+
+thread 'r_corr_w12_pit_rtc::tests::corr_bookkeeping' (25406) panicked at src/r_corr_w12_pit_rtc.rs:345:9:
+assertion `left == right` failed: TRACK-U `| ` rows drifted
+  left: 1131
+ right: 625
+
+r_corr_w25_itimer::tests::corr_bookkeeping
+BASE:
+
+thread 'r_corr_w25_itimer::tests::corr_bookkeeping' (6296) panicked at src/r_corr_w25_itimer.rs:689:9:
+assertion `left == right` failed: corr row not pair-adjacent to the impl row
+  left: 13772
+ right: 13771
+CONTENT:
+
+thread 'r_corr_w25_itimer::tests::corr_bookkeeping' (26520) panicked at src/r_corr_w25_itimer.rs:689:9:
+assertion `left == right` failed: corr row not pair-adjacent to the impl row
+  left: 13773
+ right: 13772
+
+r_corr_w25_sendfile::tests::corr_bookkeeping
+BASE:
+
+thread 'r_corr_w25_sendfile::tests::corr_bookkeeping' (7200) panicked at src/r_corr_w25_sendfile.rs:732:9:
+assertion `left == right` failed: corr row not pair-adjacent to the impl row
+  left: 13887
+ right: 13886
+CONTENT:
+
+thread 'r_corr_w25_sendfile::tests::corr_bookkeeping' (27368) panicked at src/r_corr_w25_sendfile.rs:732:9:
+assertion `left == right` failed: corr row not pair-adjacent to the impl row
+  left: 13889
+ right: 13888
+
+r_corr_w25_vfs_links::tests::corr_rev6_integrator_healed_at_base
+BASE:
+
+thread 'r_corr_w25_vfs_links::tests::corr_rev6_integrator_healed_at_base' (7538) panicked at src/r_corr_w25_vfs_links.rs:602:9:
+assertion `left == right` failed: the merged invariant is live == asserted (own END row absorbed into the healed census)
+  left: 1130
+ right: 0
+CONTENT:
+
+thread 'r_corr_w25_vfs_links::tests::corr_rev6_integrator_healed_at_base' (27706) panicked at src/r_corr_w25_vfs_links.rs:602:9:
+assertion `left == right` failed: the merged invariant is live == asserted (own END row absorbed into the healed census)
+  left: 1131
+ right: 0
+
+r_corr_w3_sharedframe_2mib::tests::census_cells_recounted
+BASE:
+
+thread 'r_corr_w3_sharedframe_2mib::tests::census_cells_recounted' (7630) panicked at src/r_corr_w3_sharedframe_2mib.rs:381:9:
+assertion `left == right` failed: kernel/src LoC census drifted
+  left: 166973
+ right: 166284
+CONTENT:
+
+thread 'r_corr_w3_sharedframe_2mib::tests::census_cells_recounted' (27789) panicked at src/r_corr_w3_sharedframe_2mib.rs:381:9:
+assertion `left == right` failed: kernel/src LoC census drifted
+  left: 167011
+ right: 166284
+
+r_corr_w4_bzimage_consumer::tests::evidence_and_bookkeeping
+BASE:
+
+thread 'r_corr_w4_bzimage_consumer::tests::evidence_and_bookkeeping' (7651) panicked at src/r_corr_w4_bzimage_consumer.rs:375:9:
+assertion `left == right` failed: R0_14 total row != live recount
+  left: 166862
+ right: 166973
+CONTENT:
+
+thread 'r_corr_w4_bzimage_consumer::tests::evidence_and_bookkeeping' (27810) panicked at src/r_corr_w4_bzimage_consumer.rs:375:9:
+assertion `left == right` failed: R0_14 total row != live recount
+  left: 166862
+ right: 167011
+
+r_corr_w5_sharedframe_protect_leaf::tests::f1_r014_total_reaimed_at_live_recount
+BASE:
+
+thread 'r_corr_w5_sharedframe_protect_leaf::tests::f1_r014_total_reaimed_at_live_recount' (7684) panicked at src/r_corr_w5_sharedframe_protect_leaf.rs:161:9:
+assertion `left == right` failed: F-W5PL-REV-1: R0_14 total row != live recount (166973)
+  left: 166862
+ right: 166973
+CONTENT:
+
+thread 'r_corr_w5_sharedframe_protect_leaf::tests::f1_r014_total_reaimed_at_live_recount' (27843) panicked at src/r_corr_w5_sharedframe_protect_leaf.rs:161:9:
+assertion `left == right` failed: F-W5PL-REV-1: R0_14 total row != live recount (167011)
+  left: 166862
+ right: 167011
+
+r_corr_w5_sharedframe_rights_narrowing::tests::evidence_and_bookkeeping
+BASE:
+
+thread 'r_corr_w5_sharedframe_rights_narrowing::tests::evidence_and_bookkeeping' (7689) panicked at src/r_corr_w5_sharedframe_rights_narrowing.rs:657:9:
+assertion `left == right` failed: R0_14 total row != live recount
+  left: 166862
+ right: 166973
+CONTENT:
+
+thread 'r_corr_w5_sharedframe_rights_narrowing::tests::evidence_and_bookkeeping' (27848) panicked at src/r_corr_w5_sharedframe_rights_narrowing.rs:657:9:
+assertion `left == right` failed: R0_14 total row != live recount
+  left: 166862
+ right: 167011
+
+r_corr_w6_dma_bind_perms::tests::evidence_and_bookkeeping
+BASE:
+
+thread 'r_corr_w6_dma_bind_perms::tests::evidence_and_bookkeeping' (7704) panicked at src/r_corr_w6_dma_bind_perms.rs:517:9:
+assertion `left == right` failed: R0_14 total LoC drifted
+  left: 166862
+ right: 166973
+CONTENT:
+
+thread 'r_corr_w6_dma_bind_perms::tests::evidence_and_bookkeeping' (27861) panicked at src/r_corr_w6_dma_bind_perms.rs:517:9:
+assertion `left == right` failed: R0_14 total LoC drifted
+  left: 166862
+ right: 167011
+
+r_corr_w6_gmem_large_map::tests::evidence_and_bookkeeping
+BASE:
+
+thread 'r_corr_w6_gmem_large_map::tests::evidence_and_bookkeeping' (7719) panicked at src/r_corr_w6_gmem_large_map.rs:452:9:
+assertion `left == right` failed: R0_14 total row != live recount
+  left: 166862
+ right: 166973
+CONTENT:
+
+thread 'r_corr_w6_gmem_large_map::tests::evidence_and_bookkeeping' (27869) panicked at src/r_corr_w6_gmem_large_map.rs:452:9:
+assertion `left == right` failed: R0_14 total row != live recount
+  left: 166862
+ right: 167011
+
+r_corr_w6_sf_dma_program::tests::evidence_and_bookkeeping
+BASE:
+
+thread 'r_corr_w6_sf_dma_program::tests::evidence_and_bookkeeping' (7733) panicked at src/r_corr_w6_sf_dma_program.rs:736:9:
+assertion `left == right` failed: R0_14 total row != live recount
+  left: 166862
+ right: 166973
+CONTENT:
+
+thread 'r_corr_w6_sf_dma_program::tests::evidence_and_bookkeeping' (27878) panicked at src/r_corr_w6_sf_dma_program.rs:736:9:
+assertion `left == right` failed: R0_14 total row != live recount
+  left: 166862
+ right: 167011
+
+r_corr_w7_linux_guest_init::tests::evidence_and_bookkeeping
+BASE:
+
+thread 'r_corr_w7_linux_guest_init::tests::evidence_and_bookkeeping' (7776) panicked at src/r_corr_w7_linux_guest_init.rs:268:9:
+assertion `left == right` failed: R0_14 total LoC drifted
+  left: 166862
+ right: 166973
+CONTENT:
+
+thread 'r_corr_w7_linux_guest_init::tests::evidence_and_bookkeeping' (27899) panicked at src/r_corr_w7_linux_guest_init.rs:268:9:
+assertion `left == right` failed: R0_14 total LoC drifted
+  left: 166862
+ right: 167011
+
+r_corr_w7_sf_dma_unbind::tests::evidence_and_bookkeeping
+BASE:
+
+thread 'r_corr_w7_sf_dma_unbind::tests::evidence_and_bookkeeping' (7782) panicked at src/r_corr_w7_sf_dma_unbind.rs:616:9:
+assertion `left == right` failed: R0_14 total LoC drifted
+  left: 166862
+ right: 166973
+CONTENT:
+
+thread 'r_corr_w7_sf_dma_unbind::tests::evidence_and_bookkeeping' (27905) panicked at src/r_corr_w7_sf_dma_unbind.rs:616:9:
+assertion `left == right` failed: R0_14 total LoC drifted
+  left: 166862
+ right: 167011
+
+r_corr_w8_dma_bind_widen::tests::evidence_and_bookkeeping
+BASE:
+
+thread 'r_corr_w8_dma_bind_widen::tests::evidence_and_bookkeeping' (7791) panicked at src/r_corr_w8_dma_bind_widen.rs:471:9:
+assertion `left == right` failed: R0_14 total LoC drifted
+  left: 166862
+ right: 166973
+CONTENT:
+
+thread 'r_corr_w8_dma_bind_widen::tests::evidence_and_bookkeeping' (27914) panicked at src/r_corr_w8_dma_bind_widen.rs:471:9:
+assertion `left == right` failed: R0_14 total LoC drifted
+  left: 166862
+ right: 167011
+
+r_corr_w8_sparse_init_null::tests::evidence_and_bookkeeping
+BASE:
+
+thread 'r_corr_w8_sparse_init_null::tests::evidence_and_bookkeeping' (7798) panicked at src/r_corr_w8_sparse_init_null.rs:297:9:
+assertion `left == right` failed: R0_14 total LoC drifted
+  left: 166862
+ right: 166973
+CONTENT:
+
+thread 'r_corr_w8_sparse_init_null::tests::evidence_and_bookkeeping' (27921) panicked at src/r_corr_w8_sparse_init_null.rs:297:9:
+assertion `left == right` failed: R0_14 total LoC drifted
+  left: 166862
+ right: 167011
+
+r_corr_w9_iommu_nested_shadow::tests::corr_tracker_census
+BASE:
+
+thread 'r_corr_w9_iommu_nested_shadow::tests::corr_tracker_census' (7808) panicked at src/r_corr_w9_iommu_nested_shadow.rs:499:9:
+assertion `left == right` failed: TRACK-U `| ` rows (union + corr END row)
+  left: 1130
+ right: 1118
+CONTENT:
+
+thread 'r_corr_w9_iommu_nested_shadow::tests::corr_tracker_census' (27931) panicked at src/r_corr_w9_iommu_nested_shadow.rs:499:9:
+assertion `left == right` failed: TRACK-U `| ` rows (union + corr END row)
+  left: 1131
+ right: 1118
+
+r_corr_w9_native_halt_console::tests::evidence_and_bookkeeping
+BASE:
+
+thread 'r_corr_w9_native_halt_console::tests::evidence_and_bookkeeping' (7814) panicked at src/r_corr_w9_native_halt_console.rs:309:9:
+assertion `left == right` failed: R0_14 total LoC drifted
+  left: 166862
+ right: 166973
+CONTENT:
+
+thread 'r_corr_w9_native_halt_console::tests::evidence_and_bookkeeping' (27937) panicked at src/r_corr_w9_native_halt_console.rs:309:9:
+assertion `left == right` failed: R0_14 total LoC drifted
+  left: 166862
+ right: 167011
+
+r_echo_bounds::tests::lane_bookkeeping_and_evidence_limits
+BASE:
+
+thread 'r_echo_bounds::tests::lane_bookkeeping_and_evidence_limits' (8018) panicked at src/r_echo_bounds.rs:131:9:
+assertion `left == right` failed
+  left: 1130
+ right: 1118
+CONTENT:
+
+thread 'r_echo_bounds::tests::lane_bookkeeping_and_evidence_limits' (28141) panicked at src/r_echo_bounds.rs:131:9:
+assertion `left == right` failed
+  left: 1131
+ right: 1118
+
+r_echo_envp_argc0::tests::lane_bookkeeping_and_evidence_limits
+BASE:
+
+thread 'r_echo_envp_argc0::tests::lane_bookkeeping_and_evidence_limits' (8024) panicked at src/r_echo_envp_argc0.rs:159:9:
+assertion `left == right` failed
+  left: 1130
+ right: 1118
+CONTENT:
+
+thread 'r_echo_envp_argc0::tests::lane_bookkeeping_and_evidence_limits' (28147) panicked at src/r_echo_envp_argc0.rs:159:9:
+assertion `left == right` failed
+  left: 1131
+ right: 1118
+
+r_echo_readback_r1::tests::lane_bookkeeping_and_evidence_limits
+BASE:
+
+thread 'r_echo_readback_r1::tests::lane_bookkeeping_and_evidence_limits' (8030) panicked at src/r_echo_readback_r1.rs:110:9:
+assertion `left == right` failed
+  left: 1130
+ right: 1118
+CONTENT:
+
+thread 'r_echo_readback_r1::tests::lane_bookkeeping_and_evidence_limits' (28153) panicked at src/r_echo_readback_r1.rs:110:9:
+assertion `left == right` failed
+  left: 1131
+ right: 1118
+
+r_evid_corr::tests::recount_cells_merged_truth
+BASE:
+
+thread 'r_evid_corr::tests::recount_cells_merged_truth' (8052) panicked at src/r_evid_corr.rs:693:9:
+assertion `left == right` failed: kernel/src recount drifted — this lane must move zero bytes
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_evid_corr::tests::recount_cells_merged_truth' (28175) panicked at src/r_evid_corr.rs:693:9:
+assertion `left == right` failed: kernel/src recount drifted — this lane must move zero bytes
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_exit_status1::tests::recount_cells_lane_truth
+BASE:
+
+thread 'r_exit_status1::tests::recount_cells_lane_truth' (8093) panicked at src/r_exit_status1.rs:450:9:
+assertion `left == right` failed: kernel/src recount drifted (exit-status-1 measured truth)
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_exit_status1::tests::recount_cells_lane_truth' (28216) panicked at src/r_exit_status1.rs:450:9:
+assertion `left == right` failed: kernel/src recount drifted (exit-status-1 measured truth)
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_exit_status_r1_corr::tests::recount_cells_corrective_truth
+BASE:
+
+thread 'r_exit_status_r1_corr::tests::recount_cells_corrective_truth' (8107) panicked at src/r_exit_status_r1_corr.rs:503:9:
+assertion `left == right` failed: kernel/src recount drifted
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_exit_status_r1_corr::tests::recount_cells_corrective_truth' (28230) panicked at src/r_exit_status_r1_corr.rs:503:9:
+assertion `left == right` failed: kernel/src recount drifted
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_exit_status_r1_rev1::tests::recount_cells_base_truth
+BASE:
+
+thread 'r_exit_status_r1_rev1::tests::recount_cells_base_truth' (8115) panicked at src/r_exit_status_r1_rev1.rs:182:9:
+assertion `left == right` failed: kernel/src recount drifted — read-only lane must match base truth
+  left: (250, 166973, 733, 144)
+ right: (250, 161421, 732, 144)
+CONTENT:
+
+thread 'r_exit_status_r1_rev1::tests::recount_cells_base_truth' (28238) panicked at src/r_exit_status_r1_rev1.rs:182:9:
+assertion `left == right` failed: kernel/src recount drifted — read-only lane must match base truth
+  left: (250, 167011, 732, 143)
+ right: (250, 161421, 732, 144)
+
+r_exit_status_r2_corr::tests::recount_cells_unchanged
+BASE:
+
+thread 'r_exit_status_r2_corr::tests::recount_cells_unchanged' (8124) panicked at src/r_exit_status_r2_corr.rs:295:9:
+assertion `left == right` failed: kernel/src recount drifted — the corrective must be net-zero
+  left: (250, 166973, 733, 144)
+ right: (250, 161421, 732, 144)
+CONTENT:
+
+thread 'r_exit_status_r2_corr::tests::recount_cells_unchanged' (28247) panicked at src/r_exit_status_r2_corr.rs:295:9:
+assertion `left == right` failed: kernel/src recount drifted — the corrective must be net-zero
+  left: (250, 167011, 732, 143)
+ right: (250, 161421, 732, 144)
+
+r_exit_status_rev1::tests::recount_cells_base_truth
+BASE:
+
+thread 'r_exit_status_rev1::tests::recount_cells_base_truth' (8140) panicked at src/r_exit_status_rev1.rs:154:9:
+assertion `left == right` failed: kernel/src recount drifted — read-only lane must match base truth
+  left: (250, 166973, 733, 144)
+ right: (250, 161421, 732, 144)
+CONTENT:
+
+thread 'r_exit_status_rev1::tests::recount_cells_base_truth' (28263) panicked at src/r_exit_status_rev1.rs:154:9:
+assertion `left == right` failed: kernel/src recount drifted — read-only lane must match base truth
+  left: (250, 167011, 732, 143)
+ right: (250, 161421, 732, 144)
+
+r_exp_irq::tests::census_cells_and_bookkeeping
+BASE:
+
+thread 'r_exp_irq::tests::census_cells_and_bookkeeping' (8147) panicked at src/r_exp_irq.rs:860:9:
+assertion `left == right` failed: kernel/src LoC — re-aim intentionally
+  left: 166973
+ right: 161421
+CONTENT:
+
+thread 'r_exp_irq::tests::census_cells_and_bookkeeping' (28270) panicked at src/r_exp_irq.rs:860:9:
+assertion `left == right` failed: kernel/src LoC — re-aim intentionally
+  left: 167011
+ right: 161421
+
+r_exp_revoke::tests::census_cells_match_live_recount
+BASE:
+
+thread 'r_exp_revoke::tests::census_cells_match_live_recount' (8158) panicked at src/r_exp_revoke.rs:214:9:
+assertion `left == right` failed: kernel/src LoC at lane head
+  left: 166973
+ right: 166284
+CONTENT:
+
+thread 'r_exp_revoke::tests::census_cells_match_live_recount' (28281) panicked at src/r_exp_revoke.rs:214:9:
+assertion `left == right` failed: kernel/src LoC at lane head
+  left: 167011
+ right: 166284
+
+r_ext_virtq_correctness::tests::census_module_rows_stage_and_scope
+BASE:
+
+thread 'r_ext_virtq_correctness::tests::census_module_rows_stage_and_scope' (9175) panicked at src/r_ext_virtq_correctness.rs:298:9:
+assertion `left == right` failed
+  left: 1071
+ right: 1060
+CONTENT:
+
+thread 'r_ext_virtq_correctness::tests::census_module_rows_stage_and_scope' (29171) panicked at src/r_ext_virtq_correctness.rs:298:9:
+assertion `left == right` failed
+  left: 1072
+ right: 1060
+
+r_fp1::tests::kernel_src_recount_unchanged
+BASE:
+
+thread 'r_fp1::tests::kernel_src_recount_unchanged' (9770) panicked at src/r_fp1.rs:1126:9:
+assertion `left == right` failed: kernel/src recount drifted — audit lanes are read-only on audited code
+  left: (250, 166973)
+ right: (250, 166284)
+CONTENT:
+
+thread 'r_fp1::tests::kernel_src_recount_unchanged' (29749) panicked at src/r_fp1.rs:1126:9:
+assertion `left == right` failed: kernel/src recount drifted — audit lanes are read-only on audited code
+  left: (250, 167011)
+ right: (250, 166284)
+
+r_fp1_corr::tests::kernel_src_recount_merged
+BASE:
+
+thread 'r_fp1_corr::tests::kernel_src_recount_merged' (9786) panicked at src/r_fp1_corr.rs:725:9:
+assertion `left == right` failed: kernel/src recount drifted — re-derive the merged truth
+  left: (250, 166973)
+ right: (250, 166284)
+CONTENT:
+
+thread 'r_fp1_corr::tests::kernel_src_recount_merged' (29765) panicked at src/r_fp1_corr.rs:725:9:
+assertion `left == right` failed: kernel/src recount drifted — re-derive the merged truth
+  left: (250, 167011)
+ right: (250, 166284)
+
+r_fp_rev1::tests::kernel_src_zero_drift_recount
+BASE:
+
+thread 'r_fp_rev1::tests::kernel_src_zero_drift_recount' (9798) panicked at src/r_fp_rev1.rs:1186:9:
+assertion `left == right` failed: kernel/src recount drifted — this lane must not touch kernel/src
+  left: (250, 166973)
+ right: (250, 166284)
+CONTENT:
+
+thread 'r_fp_rev1::tests::kernel_src_zero_drift_recount' (29777) panicked at src/r_fp_rev1.rs:1186:9:
+assertion `left == right` failed: kernel/src recount drifted — this lane must not touch kernel/src
+  left: (250, 167011)
+ right: (250, 166284)
+
+r_g17::tests::recount_cells_merged_truth
+BASE:
+
+thread 'r_g17::tests::recount_cells_merged_truth' (9859) panicked at src/r_g17.rs:814:9:
+assertion `left == right` failed: kernel/src recount drifted off merged truth
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_g17::tests::recount_cells_merged_truth' (29838) panicked at src/r_g17.rs:814:9:
+assertion `left == right` failed: kernel/src recount drifted off merged truth
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_g18::tests::recount_cells_merged_truth
+BASE:
+
+thread 'r_g18::tests::recount_cells_merged_truth' (9867) panicked at src/r_g18.rs:926:9:
+assertion `left == right` failed: kernel/src recount drifted off merged truth
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_g18::tests::recount_cells_merged_truth' (29846) panicked at src/r_g18.rs:926:9:
+assertion `left == right` failed: kernel/src recount drifted off merged truth
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_g18_r1_corr::tests::recount_cells_merged_truth
+BASE:
+
+thread 'r_g18_r1_corr::tests::recount_cells_merged_truth' (9874) panicked at src/r_g18_r1_corr.rs:906:9:
+assertion `left == right` failed: kernel/src recount drifted — this lane touches no kernel/src bytes
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_g18_r1_corr::tests::recount_cells_merged_truth' (29853) panicked at src/r_g18_r1_corr.rs:906:9:
+assertion `left == right` failed: kernel/src recount drifted — this lane touches no kernel/src bytes
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_g18_rev1::tests::recount_cells_merged_truth
+BASE:
+
+thread 'r_g18_rev1::tests::recount_cells_merged_truth' (9883) panicked at src/r_g18_rev1.rs:855:9:
+assertion `left == right` failed: kernel/src recount drifted off merged truth
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_g18_rev1::tests::recount_cells_merged_truth' (29862) panicked at src/r_g18_rev1.rs:855:9:
+assertion `left == right` failed: kernel/src recount drifted off merged truth
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_g19::tests::recount_cells_merged_truth
+BASE:
+
+thread 'r_g19::tests::recount_cells_merged_truth' (9893) panicked at src/r_g19.rs:1025:9:
+assertion `left == right` failed: kernel/src recount drifted off merged truth
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_g19::tests::recount_cells_merged_truth' (29872) panicked at src/r_g19.rs:1025:9:
+assertion `left == right` failed: kernel/src recount drifted off merged truth
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_g20::tests::recount_cells_merged_truth
+BASE:
+
+thread 'r_g20::tests::recount_cells_merged_truth' (9915) panicked at src/r_g20.rs:1256:9:
+assertion `left == right` failed: kernel/src recount drifted off merged truth
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_g20::tests::recount_cells_merged_truth' (29894) panicked at src/r_g20.rs:1256:9:
+assertion `left == right` failed: kernel/src recount drifted off merged truth
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_g21::tests::recount_cells_merged_truth
+BASE:
+
+thread 'r_g21::tests::recount_cells_merged_truth' (9928) panicked at src/r_g21.rs:1259:9:
+assertion `left == right` failed: kernel/src recount drifted off merged truth
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_g21::tests::recount_cells_merged_truth' (29907) panicked at src/r_g21.rs:1259:9:
+assertion `left == right` failed: kernel/src recount drifted off merged truth
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_g22::tests::recount_cells_merged_truth
+BASE:
+
+thread 'r_g22::tests::recount_cells_merged_truth' (9944) panicked at src/r_g22.rs:1171:9:
+assertion `left == right` failed: kernel/src recount drifted off merged truth
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_g22::tests::recount_cells_merged_truth' (29923) panicked at src/r_g22.rs:1171:9:
+assertion `left == right` failed: kernel/src recount drifted off merged truth
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_g22_r1_corr::tests::kernel_src_zero_drift
+BASE:
+
+thread 'r_g22_r1_corr::tests::kernel_src_zero_drift' (9952) panicked at src/r_g22_r1_corr.rs:734:9:
+assertion `left == right` failed: kernel/src recount drifted — a corrective touches no kernel/src bytes
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_g22_r1_corr::tests::kernel_src_zero_drift' (29931) panicked at src/r_g22_r1_corr.rs:734:9:
+assertion `left == right` failed: kernel/src recount drifted — a corrective touches no kernel/src bytes
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_g22_r1_corr_rev1::tests::kernel_src_zero_drift
+BASE:
+
+thread 'r_g22_r1_corr_rev1::tests::kernel_src_zero_drift' (9962) panicked at src/r_g22_r1_corr_rev1.rs:641:9:
+assertion `left == right` failed: kernel/src recount drifted — a review lane touches no kernel/src bytes
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_g22_r1_corr_rev1::tests::kernel_src_zero_drift' (29941) panicked at src/r_g22_r1_corr_rev1.rs:641:9:
+assertion `left == right` failed: kernel/src recount drifted — a review lane touches no kernel/src bytes
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_g22_r2_corr::tests::kernel_src_zero_drift
+BASE:
+
+thread 'r_g22_r2_corr::tests::kernel_src_zero_drift' (9968) panicked at src/r_g22_r2_corr.rs:563:9:
+assertion `left == right` failed: kernel/src recount drifted — this lane touches no kernel/src bytes
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_g22_r2_corr::tests::kernel_src_zero_drift' (29947) panicked at src/r_g22_r2_corr.rs:563:9:
+assertion `left == right` failed: kernel/src recount drifted — this lane touches no kernel/src bytes
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_g22_r2_corr_rev1::tests::kernel_src_zero_drift
+BASE:
+
+thread 'r_g22_r2_corr_rev1::tests::kernel_src_zero_drift' (9978) panicked at src/r_g22_r2_corr_rev1.rs:695:9:
+assertion `left == right` failed: kernel/src recount drifted — a review lane touches no kernel/src bytes
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_g22_r2_corr_rev1::tests::kernel_src_zero_drift' (29957) panicked at src/r_g22_r2_corr_rev1.rs:695:9:
+assertion `left == right` failed: kernel/src recount drifted — a review lane touches no kernel/src bytes
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_g22_r3_corr::tests::kernel_src_zero_drift
+BASE:
+
+thread 'r_g22_r3_corr::tests::kernel_src_zero_drift' (9983) panicked at src/r_g22_r3_corr.rs:665:9:
+assertion `left == right` failed: kernel/src recount drifted — a census lane touches no kernel/src bytes
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_g22_r3_corr::tests::kernel_src_zero_drift' (29962) panicked at src/r_g22_r3_corr.rs:665:9:
+assertion `left == right` failed: kernel/src recount drifted — a census lane touches no kernel/src bytes
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_g22_rev1::tests::kernel_src_zero_drift
+BASE:
+
+thread 'r_g22_rev1::tests::kernel_src_zero_drift' (9997) panicked at src/r_g22_rev1.rs:1047:9:
+assertion `left == right` failed: kernel/src recount drifted — a review lane touches no kernel/src bytes
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_g22_rev1::tests::kernel_src_zero_drift' (29976) panicked at src/r_g22_rev1.rs:1047:9:
+assertion `left == right` failed: kernel/src recount drifted — a review lane touches no kernel/src bytes
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_g23::tests::recount_cells_merged_truth
+BASE:
+
+thread 'r_g23::tests::recount_cells_merged_truth' (10010) panicked at src/r_g23.rs:861:9:
+assertion `left == right` failed: kernel/src recount drifted off merged truth
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_g23::tests::recount_cells_merged_truth' (29989) panicked at src/r_g23.rs:861:9:
+assertion `left == right` failed: kernel/src recount drifted off merged truth
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_g24::tests::recount_cells_merged_truth
+BASE:
+
+thread 'r_g24::tests::recount_cells_merged_truth' (10022) panicked at src/r_g24.rs:878:9:
+assertion `left == right` failed: kernel/src recount drifted off merged truth
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_g24::tests::recount_cells_merged_truth' (30001) panicked at src/r_g24.rs:878:9:
+assertion `left == right` failed: kernel/src recount drifted off merged truth
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_g25::tests::recount_cells_merged_truth
+BASE:
+
+thread 'r_g25::tests::recount_cells_merged_truth' (10034) panicked at src/r_g25.rs:821:9:
+assertion `left == right` failed: kernel/src recount drifted off merged truth
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_g25::tests::recount_cells_merged_truth' (30013) panicked at src/r_g25.rs:821:9:
+assertion `left == right` failed: kernel/src recount drifted off merged truth
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_g26::tests::recount_cells_merged_truth
+BASE:
+
+thread 'r_g26::tests::recount_cells_merged_truth' (10046) panicked at src/r_g26.rs:969:9:
+assertion `left == right` failed: kernel/src recount drifted off merged truth
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_g26::tests::recount_cells_merged_truth' (30025) panicked at src/r_g26.rs:969:9:
+assertion `left == right` failed: kernel/src recount drifted off merged truth
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_g27::tests::recount_cells_merged_truth
+BASE:
+
+thread 'r_g27::tests::recount_cells_merged_truth' (10058) panicked at src/r_g27.rs:931:9:
+assertion `left == right` failed: kernel/src recount drifted off merged truth
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_g27::tests::recount_cells_merged_truth' (30037) panicked at src/r_g27.rs:931:9:
+assertion `left == right` failed: kernel/src recount drifted off merged truth
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_init_audit1::tests::kernel_src_recount_unchanged
+BASE:
+
+thread 'r_init_audit1::tests::kernel_src_recount_unchanged' (10217) panicked at src/r_init_audit1.rs:665:9:
+assertion `left == right` failed: kernel/src LoC drifted
+  left: 166973
+ right: 161421
+CONTENT:
+
+thread 'r_init_audit1::tests::kernel_src_recount_unchanged' (30196) panicked at src/r_init_audit1.rs:665:9:
+assertion `left == right` failed: kernel/src LoC drifted
+  left: 167011
+ right: 161421
+
+r_init_corr1::tests::kernel_src_recount_unchanged
+BASE:
+
+thread 'r_init_corr1::tests::kernel_src_recount_unchanged' (10230) panicked at src/r_init_corr1.rs:579:9:
+assertion `left == right` failed: kernel/src LoC drifted
+  left: 166973
+ right: 161421
+CONTENT:
+
+thread 'r_init_corr1::tests::kernel_src_recount_unchanged' (30209) panicked at src/r_init_corr1.rs:579:9:
+assertion `left == right` failed: kernel/src LoC drifted
+  left: 167011
+ right: 161421
+
+r_init_r1_corr::tests::kernel_src_recount_at_lane_truth
+BASE:
+
+thread 'r_init_r1_corr::tests::kernel_src_recount_at_lane_truth' (10237) panicked at src/r_init_r1_corr.rs:580:9:
+assertion `left == right` failed: kernel/src LoC drifted
+  left: 166973
+ right: 161421
+CONTENT:
+
+thread 'r_init_r1_corr::tests::kernel_src_recount_at_lane_truth' (30216) panicked at src/r_init_r1_corr.rs:580:9:
+assertion `left == right` failed: kernel/src LoC drifted
+  left: 167011
+ right: 161421
+
+r_init_rev1::tests::kernel_src_recount_unchanged
+BASE:
+
+thread 'r_init_rev1::tests::kernel_src_recount_unchanged' (10249) panicked at src/r_init_rev1.rs:673:9:
+assertion `left == right` failed: kernel/src LoC drifted
+  left: 166973
+ right: 161421
+CONTENT:
+
+thread 'r_init_rev1::tests::kernel_src_recount_unchanged' (30228) panicked at src/r_init_rev1.rs:673:9:
+assertion `left == right` failed: kernel/src LoC drifted
+  left: 167011
+ right: 161421
+
+r_iommu_audit1::tests::kernel_src_recount_cell
+BASE:
+
+thread 'r_iommu_audit1::tests::kernel_src_recount_cell' (10277) panicked at src/r_iommu_audit1.rs:1096:9:
+assertion `left == right` failed: kernel/src recount drifted
+  left: (250, 166973)
+ right: (250, 166284)
+CONTENT:
+
+thread 'r_iommu_audit1::tests::kernel_src_recount_cell' (30256) panicked at src/r_iommu_audit1.rs:1096:9:
+assertion `left == right` failed: kernel/src recount drifted
+  left: (250, 167011)
+ right: (250, 166284)
+
+r_iommu_corr::tests::kernel_src_recount_cell
+BASE:
+
+thread 'r_iommu_corr::tests::kernel_src_recount_cell' (10300) panicked at src/r_iommu_corr.rs:884:9:
+assertion `left == right` failed: kernel/src recount drifted
+  left: (250, 166973)
+ right: (250, 166284)
+CONTENT:
+
+thread 'r_iommu_corr::tests::kernel_src_recount_cell' (30279) panicked at src/r_iommu_corr.rs:884:9:
+assertion `left == right` failed: kernel/src recount drifted
+  left: (250, 167011)
+ right: (250, 166284)
+
+r_iommu_r1_corr::tests::mechanical_recount_cells
+BASE:
+
+thread 'r_iommu_r1_corr::tests::mechanical_recount_cells' (10308) panicked at src/r_iommu_r1_corr.rs:757:9:
+assertion `left == right` failed: kernel/src recount drifted
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_iommu_r1_corr::tests::mechanical_recount_cells' (30287) panicked at src/r_iommu_r1_corr.rs:757:9:
+assertion `left == right` failed: kernel/src recount drifted
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_iommu_rev1::tests::kernel_src_recount_cell
+BASE:
+
+thread 'r_iommu_rev1::tests::kernel_src_recount_cell' (10312) panicked at src/r_iommu_rev1.rs:801:9:
+assertion `left == right` failed: kernel/src recount drifted
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_iommu_rev1::tests::kernel_src_recount_cell' (30291) panicked at src/r_iommu_rev1.rs:801:9:
+assertion `left == right` failed: kernel/src recount drifted
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_kvcache_corr::tests::kernel_src_recount_unchanged
+BASE:
+
+thread 'r_kvcache_corr::tests::kernel_src_recount_unchanged' (10490) panicked at src/r_kvcache_corr.rs:704:9:
+assertion `left == right` failed: kernel/src recount drifted — this lane moves zero kernel/src bytes
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_kvcache_corr::tests::kernel_src_recount_unchanged' (30469) panicked at src/r_kvcache_corr.rs:704:9:
+assertion `left == right` failed: kernel/src recount drifted — this lane moves zero kernel/src bytes
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_kvcache_r1_corr::tests::kernel_src_recount_unchanged
+BASE:
+
+thread 'r_kvcache_r1_corr::tests::kernel_src_recount_unchanged' (10499) panicked at src/r_kvcache_r1_corr.rs:497:9:
+assertion `left == right` failed: kernel/src recount drifted — this lane moves zero kernel/src bytes
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_kvcache_r1_corr::tests::kernel_src_recount_unchanged' (30478) panicked at src/r_kvcache_r1_corr.rs:497:9:
+assertion `left == right` failed: kernel/src recount drifted — this lane moves zero kernel/src bytes
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_kvcache_r1_rev::tests::kernel_src_recount_unchanged
+BASE:
+
+thread 'r_kvcache_r1_rev::tests::kernel_src_recount_unchanged' (10514) panicked at src/r_kvcache_r1_rev.rs:1199:9:
+assertion `left == right` failed: kernel/src recount drifted — this lane moves zero kernel/src bytes
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_kvcache_r1_rev::tests::kernel_src_recount_unchanged' (30493) panicked at src/r_kvcache_r1_rev.rs:1199:9:
+assertion `left == right` failed: kernel/src recount drifted — this lane moves zero kernel/src bytes
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_kvcache_r2_corr::tests::kernel_src_recount_unchanged
+BASE:
+
+thread 'r_kvcache_r2_corr::tests::kernel_src_recount_unchanged' (10531) panicked at src/r_kvcache_r2_corr.rs:543:9:
+assertion `left == right` failed: kernel/src recount drifted — this lane moves zero kernel/src bytes
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_kvcache_r2_corr::tests::kernel_src_recount_unchanged' (30510) panicked at src/r_kvcache_r2_corr.rs:543:9:
+assertion `left == right` failed: kernel/src recount drifted — this lane moves zero kernel/src bytes
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_kvcache_r2_rev1::tests::kernel_src_recount_unchanged
+BASE:
+
+thread 'r_kvcache_r2_rev1::tests::kernel_src_recount_unchanged' (10545) panicked at src/r_kvcache_r2_rev1.rs:798:9:
+assertion `left == right` failed: kernel/src recount drifted — this lane moves zero kernel/src bytes
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_kvcache_r2_rev1::tests::kernel_src_recount_unchanged' (30524) panicked at src/r_kvcache_r2_rev1.rs:798:9:
+assertion `left == right` failed: kernel/src recount drifted — this lane moves zero kernel/src bytes
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_kvcache_r3_corr::tests::kernel_src_recount_unchanged
+BASE:
+
+thread 'r_kvcache_r3_corr::tests::kernel_src_recount_unchanged' (10558) panicked at src/r_kvcache_r3_corr.rs:538:9:
+assertion `left == right` failed: kernel/src recount drifted — this lane moves zero kernel/src bytes
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_kvcache_r3_corr::tests::kernel_src_recount_unchanged' (30537) panicked at src/r_kvcache_r3_corr.rs:538:9:
+assertion `left == right` failed: kernel/src recount drifted — this lane moves zero kernel/src bytes
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_kvcache_rev1::tests::kernel_src_recount_unchanged
+BASE:
+
+thread 'r_kvcache_rev1::tests::kernel_src_recount_unchanged' (10574) panicked at src/r_kvcache_rev1.rs:973:9:
+assertion `left == right` failed: kernel/src recount drifted — this lane moves zero kernel/src bytes
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_kvcache_rev1::tests::kernel_src_recount_unchanged' (30553) panicked at src/r_kvcache_rev1.rs:973:9:
+assertion `left == right` failed: kernel/src recount drifted — this lane moves zero kernel/src bytes
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_llm_audit1::tests::recount_cells_merged_truth
+BASE:
+
+thread 'r_llm_audit1::tests::recount_cells_merged_truth' (10620) panicked at src/r_llm_audit1.rs:2234:9:
+assertion `left == right` failed: kernel/src recount drifted off merged truth
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_llm_audit1::tests::recount_cells_merged_truth' (30599) panicked at src/r_llm_audit1.rs:2234:9:
+assertion `left == right` failed: kernel/src recount drifted off merged truth
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_llm_r2_corr::tests::merged_recount_cells_at_truth
+BASE:
+
+thread 'r_llm_r2_corr::tests::merged_recount_cells_at_truth' (10680) panicked at src/r_llm_r2_corr.rs:927:9:
+assertion `left == right` failed: kernel/src recount drifted — this lane touches no kernel/src bytes
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_llm_r2_corr::tests::merged_recount_cells_at_truth' (30659) panicked at src/r_llm_r2_corr.rs:927:9:
+assertion `left == right` failed: kernel/src recount drifted — this lane touches no kernel/src bytes
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_lo_audit1::tests::kernel_src_recount_cell
+BASE:
+
+thread 'r_lo_audit1::tests::kernel_src_recount_cell' (10714) panicked at src/r_lo_audit1.rs:952:9:
+assertion `left == right` failed: kernel/src recount drifted
+  left: (250, 166973)
+ right: (250, 166284)
+CONTENT:
+
+thread 'r_lo_audit1::tests::kernel_src_recount_cell' (30693) panicked at src/r_lo_audit1.rs:952:9:
+assertion `left == right` failed: kernel/src recount drifted
+  left: (250, 167011)
+ right: (250, 166284)
+
+r_lo_corr::tests::kernel_src_recount_cell
+BASE:
+
+thread 'r_lo_corr::tests::kernel_src_recount_cell' (10727) panicked at src/r_lo_corr.rs:755:9:
+assertion `left == right` failed: kernel/src recount drifted
+  left: (250, 166973)
+ right: (250, 166284)
+CONTENT:
+
+thread 'r_lo_corr::tests::kernel_src_recount_cell' (30706) panicked at src/r_lo_corr.rs:755:9:
+assertion `left == right` failed: kernel/src recount drifted
+  left: (250, 167011)
+ right: (250, 166284)
+
+r_lo_rev1::tests::recount_cells_merged_truth
+BASE:
+
+thread 'r_lo_rev1::tests::recount_cells_merged_truth' (10745) panicked at src/r_lo_rev1.rs:852:9:
+assertion `left == right` failed: kernel/src recount drifted off merged truth
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_lo_rev1::tests::recount_cells_merged_truth' (30724) panicked at src/r_lo_rev1.rs:852:9:
+assertion `left == right` failed: kernel/src recount drifted off merged truth
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_mem_rev1::tests::verified_recount_cells_rederive
+BASE:
+
+thread 'r_mem_rev1::tests::verified_recount_cells_rederive' (10810) panicked at src/r_mem_rev1.rs:766:9:
+assertion `left == right` failed: the post-a-iommu-corr merged recount cells drifted
+  left: (250, 166973, 733, 144)
+ right: (248, 161421, 645, 141)
+CONTENT:
+
+thread 'r_mem_rev1::tests::verified_recount_cells_rederive' (30789) panicked at src/r_mem_rev1.rs:766:9:
+assertion `left == right` failed: the post-a-iommu-corr merged recount cells drifted
+  left: (250, 167011, 732, 143)
+ right: (248, 161421, 645, 141)
+
+r_mm_audit1::tests::cluster_census_measured
+BASE:
+
+thread 'r_mm_audit1::tests::cluster_census_measured' (10813) panicked at src/r_mm_audit1.rs:202:13:
+assertion `left == right` failed: kernel/src/mm/vmm.rs census drifted (loc/unsafe/asm!)
+  left: (2975, 30, 11)
+ right: (2232, 26, 11)
+CONTENT:
+
+thread 'r_mm_audit1::tests::cluster_census_measured' (30792) panicked at src/r_mm_audit1.rs:202:13:
+assertion `left == right` failed: kernel/src/mm/vmm.rs census drifted (loc/unsafe/asm!)
+  left: (3013, 29, 10)
+ right: (2232, 26, 11)
+
+r_mm_audit1::tests::recount_cells_merged_truth
+BASE:
+
+thread 'r_mm_audit1::tests::recount_cells_merged_truth' (10824) panicked at src/r_mm_audit1.rs:653:9:
+assertion `left == right` failed: kernel/src recount drifted off merged truth
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_mm_audit1::tests::recount_cells_merged_truth' (30803) panicked at src/r_mm_audit1.rs:653:9:
+assertion `left == right` failed: kernel/src recount drifted off merged truth
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_mm_corr1::tests::recount_cells_at_this_head
+BASE:
+
+thread 'r_mm_corr1::tests::recount_cells_at_this_head' (10837) panicked at src/r_mm_corr1.rs:520:9:
+assertion `left == right` failed: kernel/src recount drifted off this head's truth
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_mm_corr1::tests::recount_cells_at_this_head' (30816) panicked at src/r_mm_corr1.rs:520:9:
+assertion `left == right` failed: kernel/src recount drifted off this head's truth
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_mtcore_r1_corr::tests::kernel_src_recount_unchanged
+BASE:
+
+thread 'r_mtcore_r1_corr::tests::kernel_src_recount_unchanged' (10887) panicked at src/r_mtcore_r1_corr.rs:546:9:
+assertion `left == right` failed: kernel/src recount drifted — this lane moves zero kernel/src bytes
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_mtcore_r1_corr::tests::kernel_src_recount_unchanged' (30866) panicked at src/r_mtcore_r1_corr.rs:546:9:
+assertion `left == right` failed: kernel/src recount drifted — this lane moves zero kernel/src bytes
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_mtcore_rev1::tests::kernel_src_recount_unchanged
+BASE:
+
+thread 'r_mtcore_rev1::tests::kernel_src_recount_unchanged' (10926) panicked at src/r_mtcore_rev1.rs:607:9:
+assertion `left == right` failed: kernel/src recount drifted — this lane moves zero kernel/src bytes
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_mtcore_rev1::tests::kernel_src_recount_unchanged' (30905) panicked at src/r_mtcore_rev1.rs:607:9:
+assertion `left == right` failed: kernel/src recount drifted — this lane moves zero kernel/src bytes
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_pci_audit1::tests::kernel_src_recount_cell
+BASE:
+
+thread 'r_pci_audit1::tests::kernel_src_recount_cell' (10947) panicked at src/r_pci_audit1.rs:760:9:
+assertion `left == right` failed: kernel/src recount drifted
+  left: (250, 166973)
+ right: (250, 166284)
+CONTENT:
+
+thread 'r_pci_audit1::tests::kernel_src_recount_cell' (30926) panicked at src/r_pci_audit1.rs:760:9:
+assertion `left == right` failed: kernel/src recount drifted
+  left: (250, 167011)
+ right: (250, 166284)
+
+r_pci_corr::tests::kernel_src_recount_cell
+BASE:
+
+thread 'r_pci_corr::tests::kernel_src_recount_cell' (10957) panicked at src/r_pci_corr.rs:493:9:
+assertion `left == right` failed: kernel/src recount drifted
+  left: (250, 166973)
+ right: (250, 166284)
+CONTENT:
+
+thread 'r_pci_corr::tests::kernel_src_recount_cell' (30936) panicked at src/r_pci_corr.rs:493:9:
+assertion `left == right` failed: kernel/src recount drifted
+  left: (250, 167011)
+ right: (250, 166284)
+
+r_pci_rev1::tests::recount_cells_merged_truth
+BASE:
+
+thread 'r_pci_rev1::tests::recount_cells_merged_truth' (10975) panicked at src/r_pci_rev1.rs:965:9:
+assertion `left == right` failed: kernel/src recount drifted off merged truth
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_pci_rev1::tests::recount_cells_merged_truth' (30954) panicked at src/r_pci_rev1.rs:965:9:
+assertion `left == right` failed: kernel/src recount drifted off merged truth
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_pci_rev1_corr::tests::mechanical_recount_cells
+BASE:
+
+thread 'r_pci_rev1_corr::tests::mechanical_recount_cells' (10979) panicked at src/r_pci_rev1_corr.rs:538:9:
+assertion `left == right` failed: kernel/src recount drifted
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_pci_rev1_corr::tests::mechanical_recount_cells' (30958) panicked at src/r_pci_rev1_corr.rs:538:9:
+assertion `left == right` failed: kernel/src recount drifted
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_pdpt_corr::tests::recount_cells_remeasured
+BASE:
+
+thread 'r_pdpt_corr::tests::recount_cells_remeasured' (10991) panicked at src/r_pdpt_corr.rs:520:9:
+assertion `left == right` failed: kernel/src recount drifted — re-measure and re-aim
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_pdpt_corr::tests::recount_cells_remeasured' (30970) panicked at src/r_pdpt_corr.rs:520:9:
+assertion `left == right` failed: kernel/src recount drifted — re-measure and re-aim
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_pdpt_rev1::tests::recount_cells_unchanged
+BASE:
+
+thread 'r_pdpt_rev1::tests::recount_cells_unchanged' (11001) panicked at src/r_pdpt_rev1.rs:624:9:
+assertion `left == right` failed: kernel/src recount drifted — this lane is read-only on production
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_pdpt_rev1::tests::recount_cells_unchanged' (30980) panicked at src/r_pdpt_rev1.rs:624:9:
+assertion `left == right` failed: kernel/src recount drifted — this lane is read-only on production
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_plat_audit1::tests::kernel_src_recount_cell
+BASE:
+
+thread 'r_plat_audit1::tests::kernel_src_recount_cell' (11020) panicked at src/r_plat_audit1.rs:839:9:
+assertion `left == right` failed: kernel/src recount drifted
+  left: (250, 166973)
+ right: (250, 166284)
+CONTENT:
+
+thread 'r_plat_audit1::tests::kernel_src_recount_cell' (30999) panicked at src/r_plat_audit1.rs:839:9:
+assertion `left == right` failed: kernel/src recount drifted
+  left: (250, 167011)
+ right: (250, 166284)
+
+r_plat_corr::tests::kernel_src_recount_cell
+BASE:
+
+thread 'r_plat_corr::tests::kernel_src_recount_cell' (11030) panicked at src/r_plat_corr.rs:475:9:
+assertion `left == right` failed: kernel/src recount drifted
+  left: (250, 166973)
+ right: (250, 166284)
+CONTENT:
+
+thread 'r_plat_corr::tests::kernel_src_recount_cell' (31009) panicked at src/r_plat_corr.rs:475:9:
+assertion `left == right` failed: kernel/src recount drifted
+  left: (250, 167011)
+ right: (250, 166284)
+
+r_plat_rev1::tests::recount_cells_merged_truth
+BASE:
+
+thread 'r_plat_rev1::tests::recount_cells_merged_truth' (11050) panicked at src/r_plat_rev1.rs:983:9:
+assertion `left == right` failed: kernel/src recount drifted off merged truth
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_plat_rev1::tests::recount_cells_merged_truth' (31029) panicked at src/r_plat_rev1.rs:983:9:
+assertion `left == right` failed: kernel/src recount drifted off merged truth
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_plat_wire1::tests::kernel_src_recount_cell
+BASE:
+
+thread 'r_plat_wire1::tests::kernel_src_recount_cell' (11056) panicked at src/r_plat_wire1.rs:511:9:
+assertion `left == right` failed: kernel/src recount drifted off merged truth
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_plat_wire1::tests::kernel_src_recount_cell' (31035) panicked at src/r_plat_wire1.rs:511:9:
+assertion `left == right` failed: kernel/src recount drifted off merged truth
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_plat_wire2::tests::mechanical_recount_cells
+BASE:
+
+thread 'r_plat_wire2::tests::mechanical_recount_cells' (11064) panicked at src/r_plat_wire2.rs:1213:9:
+assertion `left == right` failed: kernel/src recount drifted
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_plat_wire2::tests::mechanical_recount_cells' (31043) panicked at src/r_plat_wire2.rs:1213:9:
+assertion `left == right` failed: kernel/src recount drifted
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_plat_wire2_rev::tests::mechanical_recount_cells
+BASE:
+
+thread 'r_plat_wire2_rev::tests::mechanical_recount_cells' (11081) panicked at src/r_plat_wire2_rev.rs:1271:9:
+assertion `left == right` failed: kernel/src recount drifted off merged truth
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_plat_wire2_rev::tests::mechanical_recount_cells' (31060) panicked at src/r_plat_wire2_rev.rs:1271:9:
+assertion `left == right` failed: kernel/src recount drifted off merged truth
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_plat_wire_r1_corr::tests::mechanical_recount_cells
+BASE:
+
+thread 'r_plat_wire_r1_corr::tests::mechanical_recount_cells' (11092) panicked at src/r_plat_wire_r1_corr.rs:699:9:
+assertion `left == right` failed: kernel/src recount drifted
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_plat_wire_r1_corr::tests::mechanical_recount_cells' (31071) panicked at src/r_plat_wire_r1_corr.rs:699:9:
+assertion `left == right` failed: kernel/src recount drifted
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_plat_wire_rev1::tests::recount_merged_truth
+BASE:
+
+thread 'r_plat_wire_rev1::tests::recount_merged_truth' (11106) panicked at src/r_plat_wire_rev1.rs:1083:9:
+assertion `left == right` failed: kernel/src recount drifted off merged truth
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_plat_wire_rev1::tests::recount_merged_truth' (31085) panicked at src/r_plat_wire_rev1.rs:1083:9:
+assertion `left == right` failed: kernel/src recount drifted off merged truth
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_rev_probe_death_siblings::tests::reaim_census
+BASE:
+
+thread 'r_rev_probe_death_siblings::tests::reaim_census' (12310) panicked at src/r_rev_probe_death_siblings.rs:624:9:
+assertion `left == right` failed: TRACK-U row census drifted
+  left: 1130
+ right: 625
+CONTENT:
+
+thread 'r_rev_probe_death_siblings::tests::reaim_census' (32240) panicked at src/r_rev_probe_death_siblings.rs:624:9:
+assertion `left == right` failed: TRACK-U row census drifted
+  left: 1131
+ right: 625
+
+r_rev_w10_guest_tick::tests::rev_kernel_census_rederived
+BASE:
+
+thread 'r_rev_w10_guest_tick::tests::rev_kernel_census_rederived' (12589) panicked at src/r_rev_w10_guest_tick.rs:168:9:
+assertion `left == right` failed: kernel/src census drifted
+  left: (250, 166973, 733, 144)
+ right: (250, 165086, 733, 144)
+CONTENT:
+
+thread 'r_rev_w10_guest_tick::tests::rev_kernel_census_rederived' (32519) panicked at src/r_rev_w10_guest_tick.rs:168:9:
+assertion `left == right` failed: kernel/src census drifted
+  left: (250, 167011, 732, 143)
+ right: (250, 165086, 733, 144)
+
+r_rev_w11_hpet_ioapic::tests::rev_tracker_census_and_bookkeeping
+BASE:
+
+thread 'r_rev_w11_hpet_ioapic::tests::rev_tracker_census_and_bookkeeping' (12604) panicked at src/r_rev_w11_hpet_ioapic.rs:356:9:
+assertion `left == right` failed: TRACK-U `| ` rows drifted
+  left: 1130
+ right: 625
+CONTENT:
+
+thread 'r_rev_w11_hpet_ioapic::tests::rev_tracker_census_and_bookkeeping' (32534) panicked at src/r_rev_w11_hpet_ioapic.rs:356:9:
+assertion `left == right` failed: TRACK-U `| ` rows drifted
+  left: 1131
+ right: 625
+
+r_rev_w13_pic_8259::tests::review_evidence_and_bookkeeping
+BASE:
+
+thread 'r_rev_w13_pic_8259::tests::review_evidence_and_bookkeeping' (12678) panicked at src/r_rev_w13_pic_8259.rs:360:9:
+assertion `left == right` failed: TRACK-U row census drifted
+  left: 1130
+ right: 625
+CONTENT:
+
+thread 'r_rev_w13_pic_8259::tests::review_evidence_and_bookkeeping' (32608) panicked at src/r_rev_w13_pic_8259.rs:360:9:
+assertion `left == right` failed: TRACK-U row census drifted
+  left: 1131
+ right: 625
+
+r_rev_w14_userfault_thread7::tests::census_literals_rederived
+BASE:
+
+thread 'r_rev_w14_userfault_thread7::tests::census_literals_rederived' (12740) panicked at src/r_rev_w14_userfault_thread7.rs:360:9:
+assertion `left == right` failed: TRACK-U row census at this head
+  left: 1130
+ right: 625
+CONTENT:
+
+thread 'r_rev_w14_userfault_thread7::tests::census_literals_rederived' (32670) panicked at src/r_rev_w14_userfault_thread7.rs:360:9:
+assertion `left == right` failed: TRACK-U row census at this head
+  left: 1131
+ right: 625
+
+r_rev_w15_exception_delivery::tests::literals_rederived
+BASE:
+
+thread 'r_rev_w15_exception_delivery::tests::literals_rederived' (12811) panicked at src/r_rev_w15_exception_delivery.rs:346:9:
+assertion `left == right` failed: TRACK-U +1 END row at this lane's tip (612 + this row)
+  left: 1130
+ right: 625
+CONTENT:
+
+thread 'r_rev_w15_exception_delivery::tests::literals_rederived' (32741) panicked at src/r_rev_w15_exception_delivery.rs:346:9:
+assertion `left == right` failed: TRACK-U +1 END row at this lane's tip (612 + this row)
+  left: 1131
+ right: 625
+
+r_rev_w15_net_bind::tests::bookkeeping_rederived
+BASE:
+
+thread 'r_rev_w15_net_bind::tests::bookkeeping_rederived' (12858) panicked at src/r_rev_w15_net_bind.rs:288:9:
+assertion `left == right` failed: TRACK-U +1 END row at this lane's tip (616 + this row)
+  left: 1130
+ right: 1118
+CONTENT:
+
+thread 'r_rev_w15_net_bind::tests::bookkeeping_rederived' (32788) panicked at src/r_rev_w15_net_bind.rs:288:9:
+assertion `left == right` failed: TRACK-U +1 END row at this lane's tip (616 + this row)
+  left: 1131
+ right: 1118
+
+r_rev_w16_unsafe_docs::tests::marker_census_recount
+BASE:
+
+thread 'r_rev_w16_unsafe_docs::tests::marker_census_recount' (12954) panicked at src/r_rev_w16_unsafe_docs.rs:457:9:
+assertion `left == right` failed: marker census drifted
+  left: 601
+ right: 585
+CONTENT:
+
+thread 'r_rev_w16_unsafe_docs::tests::marker_census_recount' (32884) panicked at src/r_rev_w16_unsafe_docs.rs:457:9:
+assertion `left == right` failed: marker census drifted
+  left: 600
+ right: 585
+
+r_rev_w16_unsafe_docs::tests::sweep_reconcile_numbers
+BASE:
+
+thread 'r_rev_w16_unsafe_docs::tests::sweep_reconcile_numbers' (12955) panicked at src/r_rev_w16_unsafe_docs.rs:671:9:
+assertion `left == right` failed
+  left: (74, 658, 1)
+ right: (73, 658, 1)
+CONTENT:
+
+thread 'r_rev_w16_unsafe_docs::tests::sweep_reconcile_numbers' (32885) panicked at src/r_rev_w16_unsafe_docs.rs:671:9:
+assertion `left == right` failed
+  left: (74, 657, 1)
+ right: (73, 658, 1)
+
+r_rev_w23_post_userspace::tests::zero_production_bytes
+BASE:
+
+thread 'r_rev_w23_post_userspace::tests::zero_production_bytes' (13598) panicked at src/r_rev_w23_post_userspace.rs:471:9:
+rev lane authored production bytes: tools/linux-guest/src/w25-faccessat2-init.c
+vmm_smoke/src/linux_leg.rs
+init/src/loader.rs
+tools/linux-guest/pack-w25-map-shadow-stack-initramfs.sh
+tools/linux-guest/src/w25-map-shadow-stack-init.c
+init/src/loader.rs
+init/src/loader.rs
+vmm_smoke/src/linux_leg.rs
+init/src/loader.rs
+init/src/loader.rs
+vmm_smoke/src/linux_leg.rs
+init/src/loader.rs
+vmm_smoke/src/boot/consumer.rs
+vmm_smoke/src/boot/consumer.rs
+vmm_smoke/src/boot/enumeration.rs
+vmm_smoke/src/boot/mod.rs
+vmm_smoke/src/boot/smp.rs
+vmm_smoke/src/linux_leg.rs
+vmm_smoke/src/linux_leg/smp_entry.rs
+init/src/loader.rs
+init/src/loader.rs
+init/src/loader.rs
+init/src/loader.rs
+init/src/loader.rs
+init/src/loader.rs
+init/src/loader.rs
+init/src/loader.rs
+tools/linux-guest/pack-w25-getrandom-initramfs.sh
+tools/linux-guest/src/w25-getrandom-init.c
+tools/linux-guest/src/w25-getrandom-uart.h
+vmm_smoke/src/linux_leg.rs
+init/src/loader.rs
+tools/linux-guest/pack-w25-timerfd-initramfs.sh
+init/src/loader.rs
+vmm_smoke/src/linux_leg.rs
+init/src/loader.rs
+init/src/loader.rs
+init/src/loader.rs
+tools/linux-guest/pack-w25-timerfd-initramfs.sh
+tools/linux-guest/src/w25-timerfd-init.c
+tools/linux-guest/src/w25-timerfd-uart.h
+vmm_smoke/src/linux_leg.rs
+tools/linux-guest/src/w25-seccomp-init.c
+init/src/loader.rs
+tools/linux-guest/pack-w25-seccomp-initramfs.sh
+tools/linux-guest/src/w25-seccomp-init.c
+tools/linux-guest/src/w25-seccomp-uart.h
+vmm_smoke/src/linux_leg.rs
+init/src/loader.rs
+init/src/loader.rs
+tools/linux-guest/src/w25-dns-init.c
+tools/linux-guest/src/w25-dns-init.c
+tools/linux-guest/src/w25-dns-init.c
+tools/linux-guest/src/w25-dns-init.c
+vmm_smoke/src/linux_leg.rs
+init/src/loader.rs
+tools/linux-guest/pack-w25-dns-initramfs.sh
+tools/linux-guest/src/w25-dns-init.c
+vmm_smoke/src/linux_leg.rs
+init/src/loader.rs
+init/src/loader.rs
+init/src/loader.rs
+init/src/loader.rs
+init/src/loader.rs
+tools/linux-guest/pack-w24-hvc0-initramfs.sh
+tools/linux-guest/src/w24-hvc0-init.c
+vmm_smoke/src/linux_leg.rs
+vmm_smoke/src/linux_leg.rs
+vmm_smoke/src/boot/consumer.rs
+vmm_smoke/src/linux_leg.rs
+vmm_smoke/src/linux_leg/smp_entry.rs
+vmm_smoke/src/linux_leg.rs
+vmm_smoke/src/linux_leg.rs
+tools/linux-guest/src/net-init.c
+tools/linux-guest/src/net-init.c
+vmm_smoke/src/linux_leg.rs
+CONTENT:
+
+thread 'r_rev_w23_post_userspace::tests::zero_production_bytes' (33507) panicked at src/r_rev_w23_post_userspace.rs:471:9:
+rev lane authored production bytes: kernel/src/mm/vmm.rs
+tools/linux-guest/src/w25-faccessat2-init.c
+vmm_smoke/src/linux_leg.rs
+init/src/loader.rs
+tools/linux-guest/pack-w25-map-shadow-stack-initramfs.sh
+tools/linux-guest/src/w25-map-shadow-stack-init.c
+init/src/loader.rs
+init/src/loader.rs
+vmm_smoke/src/linux_leg.rs
+init/src/loader.rs
+init/src/loader.rs
+vmm_smoke/src/linux_leg.rs
+init/src/loader.rs
+vmm_smoke/src/boot/consumer.rs
+vmm_smoke/src/boot/consumer.rs
+vmm_smoke/src/boot/enumeration.rs
+vmm_smoke/src/boot/mod.rs
+vmm_smoke/src/boot/smp.rs
+vmm_smoke/src/linux_leg.rs
+vmm_smoke/src/linux_leg/smp_entry.rs
+init/src/loader.rs
+init/src/loader.rs
+init/src/loader.rs
+init/src/loader.rs
+init/src/loader.rs
+init/src/loader.rs
+init/src/loader.rs
+init/src/loader.rs
+tools/linux-guest/pack-w25-getrandom-initramfs.sh
+tools/linux-guest/src/w25-getrandom-init.c
+tools/linux-guest/src/w25-getrandom-uart.h
+vmm_smoke/src/linux_leg.rs
+init/src/loader.rs
+tools/linux-guest/pack-w25-timerfd-initramfs.sh
+init/src/loader.rs
+vmm_smoke/src/linux_leg.rs
+init/src/loader.rs
+init/src/loader.rs
+init/src/loader.rs
+tools/linux-guest/pack-w25-timerfd-initramfs.sh
+tools/linux-guest/src/w25-timerfd-init.c
+tools/linux-guest/src/w25-timerfd-uart.h
+vmm_smoke/src/linux_leg.rs
+tools/linux-guest/src/w25-seccomp-init.c
+init/src/loader.rs
+tools/linux-guest/pack-w25-seccomp-initramfs.sh
+tools/linux-guest/src/w25-seccomp-init.c
+tools/linux-guest/src/w25-seccomp-uart.h
+vmm_smoke/src/linux_leg.rs
+init/src/loader.rs
+init/src/loader.rs
+tools/linux-guest/src/w25-dns-init.c
+tools/linux-guest/src/w25-dns-init.c
+tools/linux-guest/src/w25-dns-init.c
+tools/linux-guest/src/w25-dns-init.c
+vmm_smoke/src/linux_leg.rs
+init/src/loader.rs
+tools/linux-guest/pack-w25-dns-initramfs.sh
+tools/linux-guest/src/w25-dns-init.c
+vmm_smoke/src/linux_leg.rs
+init/src/loader.rs
+init/src/loader.rs
+init/src/loader.rs
+init/src/loader.rs
+init/src/loader.rs
+tools/linux-guest/pack-w24-hvc0-initramfs.sh
+tools/linux-guest/src/w24-hvc0-init.c
+vmm_smoke/src/linux_leg.rs
+vmm_smoke/src/linux_leg.rs
+vmm_smoke/src/boot/consumer.rs
+vmm_smoke/src/linux_leg.rs
+vmm_smoke/src/linux_leg/smp_entry.rs
+vmm_smoke/src/linux_leg.rs
+vmm_smoke/src/linux_leg.rs
+tools/linux-guest/src/net-init.c
+tools/linux-guest/src/net-init.c
+vmm_smoke/src/linux_leg.rs
+
+r_rev_w24_ap_bringup_bound::tests::impl_scope_zero_production_bytes
+BASE:
+
+thread 'r_rev_w24_ap_bringup_bound::tests::impl_scope_zero_production_bytes' (13637) panicked at src/r_rev_w24_ap_bringup_bound.rs:457:9:
+rev lane authored production bytes: ["init/src/loader.rs", "tools/linux-guest/pack-w24-hvc0-initramfs.sh", "tools/linux-guest/pack-w25-dns-initramfs.sh", "tools/linux-guest/pack-w25-getrandom-initramfs.sh", "tools/linux-guest/pack-w25-map-shadow-stack-initramfs.sh", "tools/linux-guest/pack-w25-seccomp-initramfs.sh", "tools/linux-guest/pack-w25-timerfd-initramfs.sh", "tools/linux-guest/src/w24-hvc0-init.c", "tools/linux-guest/src/w25-dns-init.c", "tools/linux-guest/src/w25-faccessat2-init.c", "tools/linux-guest/src/w25-getrandom-init.c", "tools/linux-guest/src/w25-getrandom-uart.h", "tools/linux-guest/src/w25-map-shadow-stack-init.c", "tools/linux-guest/src/w25-seccomp-init.c", "tools/linux-guest/src/w25-seccomp-uart.h", "tools/linux-guest/src/w25-timerfd-init.c", "tools/linux-guest/src/w25-timerfd-uart.h", "vmm_smoke/src/boot/consumer.rs", "vmm_smoke/src/boot/enumeration.rs", "vmm_smoke/src/boot/mod.rs", "vmm_smoke/src/boot/smp.rs", "vmm_smoke/src/linux_leg.rs", "vmm_smoke/src/linux_leg/smp_entry.rs"]
+CONTENT:
+
+thread 'r_rev_w24_ap_bringup_bound::tests::impl_scope_zero_production_bytes' (33546) panicked at src/r_rev_w24_ap_bringup_bound.rs:457:9:
+rev lane authored production bytes: ["init/src/loader.rs", "kernel/src/mm/vmm.rs", "tools/linux-guest/pack-w24-hvc0-initramfs.sh", "tools/linux-guest/pack-w25-dns-initramfs.sh", "tools/linux-guest/pack-w25-getrandom-initramfs.sh", "tools/linux-guest/pack-w25-map-shadow-stack-initramfs.sh", "tools/linux-guest/pack-w25-seccomp-initramfs.sh", "tools/linux-guest/pack-w25-timerfd-initramfs.sh", "tools/linux-guest/src/w24-hvc0-init.c", "tools/linux-guest/src/w25-dns-init.c", "tools/linux-guest/src/w25-faccessat2-init.c", "tools/linux-guest/src/w25-getrandom-init.c", "tools/linux-guest/src/w25-getrandom-uart.h", "tools/linux-guest/src/w25-map-shadow-stack-init.c", "tools/linux-guest/src/w25-seccomp-init.c", "tools/linux-guest/src/w25-seccomp-uart.h", "tools/linux-guest/src/w25-timerfd-init.c", "tools/linux-guest/src/w25-timerfd-uart.h", "vmm_smoke/src/boot/consumer.rs", "vmm_smoke/src/boot/enumeration.rs", "vmm_smoke/src/boot/mod.rs", "vmm_smoke/src/boot/smp.rs", "vmm_smoke/src/linux_leg.rs", "vmm_smoke/src/linux_leg/smp_entry.rs"]
+
+r_rev_w24_blk_persist_verify::tests::impl_and_rev_zero_production_bytes
+BASE:
+
+thread 'r_rev_w24_blk_persist_verify::tests::impl_and_rev_zero_production_bytes' (13652) panicked at src/r_rev_w24_blk_persist_verify.rs:558:9:
+rev lane authored production bytes: ["init/src/loader.rs", "tools/linux-guest/pack-w24-hvc0-initramfs.sh", "tools/linux-guest/pack-w25-dns-initramfs.sh", "tools/linux-guest/pack-w25-getrandom-initramfs.sh", "tools/linux-guest/pack-w25-map-shadow-stack-initramfs.sh", "tools/linux-guest/pack-w25-seccomp-initramfs.sh", "tools/linux-guest/pack-w25-timerfd-initramfs.sh", "tools/linux-guest/src/w24-hvc0-init.c", "tools/linux-guest/src/w25-dns-init.c", "tools/linux-guest/src/w25-faccessat2-init.c", "tools/linux-guest/src/w25-getrandom-init.c", "tools/linux-guest/src/w25-getrandom-uart.h", "tools/linux-guest/src/w25-map-shadow-stack-init.c", "tools/linux-guest/src/w25-seccomp-init.c", "tools/linux-guest/src/w25-seccomp-uart.h", "tools/linux-guest/src/w25-timerfd-init.c", "tools/linux-guest/src/w25-timerfd-uart.h", "vmm_smoke/src/boot/consumer.rs", "vmm_smoke/src/boot/enumeration.rs", "vmm_smoke/src/boot/mod.rs", "vmm_smoke/src/boot/smp.rs", "vmm_smoke/src/linux_leg.rs", "vmm_smoke/src/linux_leg/smp_entry.rs"]
+CONTENT:
+
+thread 'r_rev_w24_blk_persist_verify::tests::impl_and_rev_zero_production_bytes' (33561) panicked at src/r_rev_w24_blk_persist_verify.rs:558:9:
+rev lane authored production bytes: ["init/src/loader.rs", "kernel/src/mm/vmm.rs", "tools/linux-guest/pack-w24-hvc0-initramfs.sh", "tools/linux-guest/pack-w25-dns-initramfs.sh", "tools/linux-guest/pack-w25-getrandom-initramfs.sh", "tools/linux-guest/pack-w25-map-shadow-stack-initramfs.sh", "tools/linux-guest/pack-w25-seccomp-initramfs.sh", "tools/linux-guest/pack-w25-timerfd-initramfs.sh", "tools/linux-guest/src/w24-hvc0-init.c", "tools/linux-guest/src/w25-dns-init.c", "tools/linux-guest/src/w25-faccessat2-init.c", "tools/linux-guest/src/w25-getrandom-init.c", "tools/linux-guest/src/w25-getrandom-uart.h", "tools/linux-guest/src/w25-map-shadow-stack-init.c", "tools/linux-guest/src/w25-seccomp-init.c", "tools/linux-guest/src/w25-seccomp-uart.h", "tools/linux-guest/src/w25-timerfd-init.c", "tools/linux-guest/src/w25-timerfd-uart.h", "vmm_smoke/src/boot/consumer.rs", "vmm_smoke/src/boot/enumeration.rs", "vmm_smoke/src/boot/mod.rs", "vmm_smoke/src/boot/smp.rs", "vmm_smoke/src/linux_leg.rs", "vmm_smoke/src/linux_leg/smp_entry.rs"]
+
+r_rev_w24_cpuhp_online::tests::scope_zero_production_bytes
+BASE:
+
+thread 'r_rev_w24_cpuhp_online::tests::scope_zero_production_bytes' (13704) panicked at src/r_rev_w24_cpuhp_online.rs:467:9:
+rev lane authored production bytes: ["init/src/loader.rs", "tools/linux-guest/pack-w24-hvc0-initramfs.sh", "tools/linux-guest/pack-w25-dns-initramfs.sh", "tools/linux-guest/pack-w25-getrandom-initramfs.sh", "tools/linux-guest/pack-w25-map-shadow-stack-initramfs.sh", "tools/linux-guest/pack-w25-seccomp-initramfs.sh", "tools/linux-guest/pack-w25-timerfd-initramfs.sh", "tools/linux-guest/src/w24-hvc0-init.c", "tools/linux-guest/src/w25-dns-init.c", "tools/linux-guest/src/w25-faccessat2-init.c", "tools/linux-guest/src/w25-getrandom-init.c", "tools/linux-guest/src/w25-getrandom-uart.h", "tools/linux-guest/src/w25-map-shadow-stack-init.c", "tools/linux-guest/src/w25-seccomp-init.c", "tools/linux-guest/src/w25-seccomp-uart.h", "tools/linux-guest/src/w25-timerfd-init.c", "tools/linux-guest/src/w25-timerfd-uart.h", "vmm_smoke/src/boot/consumer.rs", "vmm_smoke/src/boot/enumeration.rs", "vmm_smoke/src/boot/mod.rs", "vmm_smoke/src/boot/smp.rs", "vmm_smoke/src/linux_leg.rs", "vmm_smoke/src/linux_leg/smp_entry.rs"]
+CONTENT:
+
+thread 'r_rev_w24_cpuhp_online::tests::scope_zero_production_bytes' (33599) panicked at src/r_rev_w24_cpuhp_online.rs:467:9:
+rev lane authored production bytes: ["init/src/loader.rs", "kernel/src/mm/vmm.rs", "tools/linux-guest/pack-w24-hvc0-initramfs.sh", "tools/linux-guest/pack-w25-dns-initramfs.sh", "tools/linux-guest/pack-w25-getrandom-initramfs.sh", "tools/linux-guest/pack-w25-map-shadow-stack-initramfs.sh", "tools/linux-guest/pack-w25-seccomp-initramfs.sh", "tools/linux-guest/pack-w25-timerfd-initramfs.sh", "tools/linux-guest/src/w24-hvc0-init.c", "tools/linux-guest/src/w25-dns-init.c", "tools/linux-guest/src/w25-faccessat2-init.c", "tools/linux-guest/src/w25-getrandom-init.c", "tools/linux-guest/src/w25-getrandom-uart.h", "tools/linux-guest/src/w25-map-shadow-stack-init.c", "tools/linux-guest/src/w25-seccomp-init.c", "tools/linux-guest/src/w25-seccomp-uart.h", "tools/linux-guest/src/w25-timerfd-init.c", "tools/linux-guest/src/w25-timerfd-uart.h", "vmm_smoke/src/boot/consumer.rs", "vmm_smoke/src/boot/enumeration.rs", "vmm_smoke/src/boot/mod.rs", "vmm_smoke/src/boot/smp.rs", "vmm_smoke/src/linux_leg.rs", "vmm_smoke/src/linux_leg/smp_entry.rs"]
+
+r_rev_w24_dns_udp::tests::scope_zero_production_bytes
+BASE:
+
+thread 'r_rev_w24_dns_udp::tests::scope_zero_production_bytes' (13743) panicked at src/r_rev_w24_dns_udp.rs:833:9:
+rev lane authored production bytes: ["init/src/loader.rs", "tools/linux-guest/pack-w25-dns-initramfs.sh", "tools/linux-guest/pack-w25-getrandom-initramfs.sh", "tools/linux-guest/pack-w25-map-shadow-stack-initramfs.sh", "tools/linux-guest/pack-w25-seccomp-initramfs.sh", "tools/linux-guest/pack-w25-timerfd-initramfs.sh", "tools/linux-guest/src/w25-dns-init.c", "tools/linux-guest/src/w25-faccessat2-init.c", "tools/linux-guest/src/w25-getrandom-init.c", "tools/linux-guest/src/w25-getrandom-uart.h", "tools/linux-guest/src/w25-map-shadow-stack-init.c", "tools/linux-guest/src/w25-seccomp-init.c", "tools/linux-guest/src/w25-seccomp-uart.h", "tools/linux-guest/src/w25-timerfd-init.c", "tools/linux-guest/src/w25-timerfd-uart.h", "vmm_smoke/src/boot/consumer.rs", "vmm_smoke/src/boot/enumeration.rs", "vmm_smoke/src/boot/mod.rs", "vmm_smoke/src/boot/smp.rs", "vmm_smoke/src/linux_leg.rs", "vmm_smoke/src/linux_leg/smp_entry.rs"]
+CONTENT:
+
+thread 'r_rev_w24_dns_udp::tests::scope_zero_production_bytes' (33621) panicked at src/r_rev_w24_dns_udp.rs:833:9:
+rev lane authored production bytes: ["init/src/loader.rs", "kernel/src/mm/vmm.rs", "tools/linux-guest/pack-w25-dns-initramfs.sh", "tools/linux-guest/pack-w25-getrandom-initramfs.sh", "tools/linux-guest/pack-w25-map-shadow-stack-initramfs.sh", "tools/linux-guest/pack-w25-seccomp-initramfs.sh", "tools/linux-guest/pack-w25-timerfd-initramfs.sh", "tools/linux-guest/src/w25-dns-init.c", "tools/linux-guest/src/w25-faccessat2-init.c", "tools/linux-guest/src/w25-getrandom-init.c", "tools/linux-guest/src/w25-getrandom-uart.h", "tools/linux-guest/src/w25-map-shadow-stack-init.c", "tools/linux-guest/src/w25-seccomp-init.c", "tools/linux-guest/src/w25-seccomp-uart.h", "tools/linux-guest/src/w25-timerfd-init.c", "tools/linux-guest/src/w25-timerfd-uart.h", "vmm_smoke/src/boot/consumer.rs", "vmm_smoke/src/boot/enumeration.rs", "vmm_smoke/src/boot/mod.rs", "vmm_smoke/src/boot/smp.rs", "vmm_smoke/src/linux_leg.rs", "vmm_smoke/src/linux_leg/smp_entry.rs"]
+
+r_rev_w24_http_complete::tests::impl_scope_zero_production_bytes
+BASE:
+
+thread 'r_rev_w24_http_complete::tests::impl_scope_zero_production_bytes' (13781) panicked at src/r_rev_w24_http_complete.rs:464:9:
+rev lane authored production bytes: ["init/src/loader.rs", "tools/linux-guest/pack-w24-hvc0-initramfs.sh", "tools/linux-guest/pack-w25-dns-initramfs.sh", "tools/linux-guest/pack-w25-getrandom-initramfs.sh", "tools/linux-guest/pack-w25-map-shadow-stack-initramfs.sh", "tools/linux-guest/pack-w25-seccomp-initramfs.sh", "tools/linux-guest/pack-w25-timerfd-initramfs.sh", "tools/linux-guest/src/w24-hvc0-init.c", "tools/linux-guest/src/w25-dns-init.c", "tools/linux-guest/src/w25-faccessat2-init.c", "tools/linux-guest/src/w25-getrandom-init.c", "tools/linux-guest/src/w25-getrandom-uart.h", "tools/linux-guest/src/w25-map-shadow-stack-init.c", "tools/linux-guest/src/w25-seccomp-init.c", "tools/linux-guest/src/w25-seccomp-uart.h", "tools/linux-guest/src/w25-timerfd-init.c", "tools/linux-guest/src/w25-timerfd-uart.h", "vmm_smoke/src/boot/consumer.rs", "vmm_smoke/src/boot/enumeration.rs", "vmm_smoke/src/boot/mod.rs", "vmm_smoke/src/boot/smp.rs", "vmm_smoke/src/linux_leg.rs", "vmm_smoke/src/linux_leg/smp_entry.rs"]
+CONTENT:
+
+thread 'r_rev_w24_http_complete::tests::impl_scope_zero_production_bytes' (33659) panicked at src/r_rev_w24_http_complete.rs:464:9:
+rev lane authored production bytes: ["init/src/loader.rs", "kernel/src/mm/vmm.rs", "tools/linux-guest/pack-w24-hvc0-initramfs.sh", "tools/linux-guest/pack-w25-dns-initramfs.sh", "tools/linux-guest/pack-w25-getrandom-initramfs.sh", "tools/linux-guest/pack-w25-map-shadow-stack-initramfs.sh", "tools/linux-guest/pack-w25-seccomp-initramfs.sh", "tools/linux-guest/pack-w25-timerfd-initramfs.sh", "tools/linux-guest/src/w24-hvc0-init.c", "tools/linux-guest/src/w25-dns-init.c", "tools/linux-guest/src/w25-faccessat2-init.c", "tools/linux-guest/src/w25-getrandom-init.c", "tools/linux-guest/src/w25-getrandom-uart.h", "tools/linux-guest/src/w25-map-shadow-stack-init.c", "tools/linux-guest/src/w25-seccomp-init.c", "tools/linux-guest/src/w25-seccomp-uart.h", "tools/linux-guest/src/w25-timerfd-init.c", "tools/linux-guest/src/w25-timerfd-uart.h", "vmm_smoke/src/boot/consumer.rs", "vmm_smoke/src/boot/enumeration.rs", "vmm_smoke/src/boot/mod.rs", "vmm_smoke/src/boot/smp.rs", "vmm_smoke/src/linux_leg.rs", "vmm_smoke/src/linux_leg/smp_entry.rs"]
+
+r_rev_w24_http_fetch::tests::zero_production_bytes
+BASE:
+
+thread 'r_rev_w24_http_fetch::tests::zero_production_bytes' (13810) panicked at src/r_rev_w24_http_fetch.rs:443:9:
+rev lane authored production bytes: tools/linux-guest/src/w25-faccessat2-init.c
+vmm_smoke/src/linux_leg.rs
+init/src/loader.rs
+tools/linux-guest/pack-w25-map-shadow-stack-initramfs.sh
+tools/linux-guest/src/w25-map-shadow-stack-init.c
+init/src/loader.rs
+init/src/loader.rs
+vmm_smoke/src/linux_leg.rs
+init/src/loader.rs
+init/src/loader.rs
+vmm_smoke/src/linux_leg.rs
+init/src/loader.rs
+vmm_smoke/src/boot/consumer.rs
+vmm_smoke/src/boot/consumer.rs
+vmm_smoke/src/boot/enumeration.rs
+vmm_smoke/src/boot/mod.rs
+vmm_smoke/src/boot/smp.rs
+vmm_smoke/src/linux_leg.rs
+vmm_smoke/src/linux_leg/smp_entry.rs
+init/src/loader.rs
+init/src/loader.rs
+init/src/loader.rs
+init/src/loader.rs
+init/src/loader.rs
+init/src/loader.rs
+init/src/loader.rs
+init/src/loader.rs
+tools/linux-guest/pack-w25-getrandom-initramfs.sh
+tools/linux-guest/src/w25-getrandom-init.c
+tools/linux-guest/src/w25-getrandom-uart.h
+vmm_smoke/src/linux_leg.rs
+init/src/loader.rs
+tools/linux-guest/pack-w25-timerfd-initramfs.sh
+init/src/loader.rs
+vmm_smoke/src/linux_leg.rs
+init/src/loader.rs
+init/src/loader.rs
+init/src/loader.rs
+tools/linux-guest/pack-w25-timerfd-initramfs.sh
+tools/linux-guest/src/w25-timerfd-init.c
+tools/linux-guest/src/w25-timerfd-uart.h
+vmm_smoke/src/linux_leg.rs
+tools/linux-guest/src/w25-seccomp-init.c
+init/src/loader.rs
+tools/linux-guest/pack-w25-seccomp-initramfs.sh
+tools/linux-guest/src/w25-seccomp-init.c
+tools/linux-guest/src/w25-seccomp-uart.h
+vmm_smoke/src/linux_leg.rs
+init/src/loader.rs
+init/src/loader.rs
+tools/linux-guest/src/w25-dns-init.c
+tools/linux-guest/src/w25-dns-init.c
+tools/linux-guest/src/w25-dns-init.c
+tools/linux-guest/src/w25-dns-init.c
+vmm_smoke/src/linux_leg.rs
+init/src/loader.rs
+tools/linux-guest/pack-w25-dns-initramfs.sh
+tools/linux-guest/src/w25-dns-init.c
+vmm_smoke/src/linux_leg.rs
+init/src/loader.rs
+init/src/loader.rs
+init/src/loader.rs
+init/src/loader.rs
+init/src/loader.rs
+tools/linux-guest/pack-w24-hvc0-initramfs.sh
+tools/linux-guest/src/w24-hvc0-init.c
+vmm_smoke/src/linux_leg.rs
+vmm_smoke/src/linux_leg.rs
+vmm_smoke/src/boot/consumer.rs
+vmm_smoke/src/linux_leg.rs
+vmm_smoke/src/linux_leg/smp_entry.rs
+vmm_smoke/src/linux_leg.rs
+vmm_smoke/src/linux_leg.rs
+CONTENT:
+
+thread 'r_rev_w24_http_fetch::tests::zero_production_bytes' (33688) panicked at src/r_rev_w24_http_fetch.rs:443:9:
+rev lane authored production bytes: kernel/src/mm/vmm.rs
+tools/linux-guest/src/w25-faccessat2-init.c
+vmm_smoke/src/linux_leg.rs
+init/src/loader.rs
+tools/linux-guest/pack-w25-map-shadow-stack-initramfs.sh
+tools/linux-guest/src/w25-map-shadow-stack-init.c
+init/src/loader.rs
+init/src/loader.rs
+vmm_smoke/src/linux_leg.rs
+init/src/loader.rs
+init/src/loader.rs
+vmm_smoke/src/linux_leg.rs
+init/src/loader.rs
+vmm_smoke/src/boot/consumer.rs
+vmm_smoke/src/boot/consumer.rs
+vmm_smoke/src/boot/enumeration.rs
+vmm_smoke/src/boot/mod.rs
+vmm_smoke/src/boot/smp.rs
+vmm_smoke/src/linux_leg.rs
+vmm_smoke/src/linux_leg/smp_entry.rs
+init/src/loader.rs
+init/src/loader.rs
+init/src/loader.rs
+init/src/loader.rs
+init/src/loader.rs
+init/src/loader.rs
+init/src/loader.rs
+init/src/loader.rs
+tools/linux-guest/pack-w25-getrandom-initramfs.sh
+tools/linux-guest/src/w25-getrandom-init.c
+tools/linux-guest/src/w25-getrandom-uart.h
+vmm_smoke/src/linux_leg.rs
+init/src/loader.rs
+tools/linux-guest/pack-w25-timerfd-initramfs.sh
+init/src/loader.rs
+vmm_smoke/src/linux_leg.rs
+init/src/loader.rs
+init/src/loader.rs
+init/src/loader.rs
+tools/linux-guest/pack-w25-timerfd-initramfs.sh
+tools/linux-guest/src/w25-timerfd-init.c
+tools/linux-guest/src/w25-timerfd-uart.h
+vmm_smoke/src/linux_leg.rs
+tools/linux-guest/src/w25-seccomp-init.c
+init/src/loader.rs
+tools/linux-guest/pack-w25-seccomp-initramfs.sh
+tools/linux-guest/src/w25-seccomp-init.c
+tools/linux-guest/src/w25-seccomp-uart.h
+vmm_smoke/src/linux_leg.rs
+init/src/loader.rs
+init/src/loader.rs
+tools/linux-guest/src/w25-dns-init.c
+tools/linux-guest/src/w25-dns-init.c
+tools/linux-guest/src/w25-dns-init.c
+tools/linux-guest/src/w25-dns-init.c
+vmm_smoke/src/linux_leg.rs
+init/src/loader.rs
+tools/linux-guest/pack-w25-dns-initramfs.sh
+tools/linux-guest/src/w25-dns-init.c
+vmm_smoke/src/linux_leg.rs
+init/src/loader.rs
+init/src/loader.rs
+init/src/loader.rs
+init/src/loader.rs
+init/src/loader.rs
+tools/linux-guest/pack-w24-hvc0-initramfs.sh
+tools/linux-guest/src/w24-hvc0-init.c
+vmm_smoke/src/linux_leg.rs
+vmm_smoke/src/linux_leg.rs
+vmm_smoke/src/boot/consumer.rs
+vmm_smoke/src/linux_leg.rs
+vmm_smoke/src/linux_leg/smp_entry.rs
+vmm_smoke/src/linux_leg.rs
+vmm_smoke/src/linux_leg.rs
+
+r_rev_w24_hvc0_input::tests::scope_zero_production_bytes
+BASE:
+
+thread 'r_rev_w24_hvc0_input::tests::scope_zero_production_bytes' (13823) panicked at src/r_rev_w24_hvc0_input.rs:538:9:
+rev lane authored production bytes: ["init/src/loader.rs", "tools/linux-guest/pack-w25-dns-initramfs.sh", "tools/linux-guest/pack-w25-getrandom-initramfs.sh", "tools/linux-guest/pack-w25-map-shadow-stack-initramfs.sh", "tools/linux-guest/pack-w25-seccomp-initramfs.sh", "tools/linux-guest/pack-w25-timerfd-initramfs.sh", "tools/linux-guest/src/w25-dns-init.c", "tools/linux-guest/src/w25-faccessat2-init.c", "tools/linux-guest/src/w25-getrandom-init.c", "tools/linux-guest/src/w25-getrandom-uart.h", "tools/linux-guest/src/w25-map-shadow-stack-init.c", "tools/linux-guest/src/w25-seccomp-init.c", "tools/linux-guest/src/w25-seccomp-uart.h", "tools/linux-guest/src/w25-timerfd-init.c", "tools/linux-guest/src/w25-timerfd-uart.h", "vmm_smoke/src/boot/consumer.rs", "vmm_smoke/src/boot/enumeration.rs", "vmm_smoke/src/boot/mod.rs", "vmm_smoke/src/boot/smp.rs", "vmm_smoke/src/linux_leg.rs", "vmm_smoke/src/linux_leg/smp_entry.rs"]
+CONTENT:
+
+thread 'r_rev_w24_hvc0_input::tests::scope_zero_production_bytes' (33701) panicked at src/r_rev_w24_hvc0_input.rs:538:9:
+rev lane authored production bytes: ["init/src/loader.rs", "kernel/src/mm/vmm.rs", "tools/linux-guest/pack-w25-dns-initramfs.sh", "tools/linux-guest/pack-w25-getrandom-initramfs.sh", "tools/linux-guest/pack-w25-map-shadow-stack-initramfs.sh", "tools/linux-guest/pack-w25-seccomp-initramfs.sh", "tools/linux-guest/pack-w25-timerfd-initramfs.sh", "tools/linux-guest/src/w25-dns-init.c", "tools/linux-guest/src/w25-faccessat2-init.c", "tools/linux-guest/src/w25-getrandom-init.c", "tools/linux-guest/src/w25-getrandom-uart.h", "tools/linux-guest/src/w25-map-shadow-stack-init.c", "tools/linux-guest/src/w25-seccomp-init.c", "tools/linux-guest/src/w25-seccomp-uart.h", "tools/linux-guest/src/w25-timerfd-init.c", "tools/linux-guest/src/w25-timerfd-uart.h", "vmm_smoke/src/boot/consumer.rs", "vmm_smoke/src/boot/enumeration.rs", "vmm_smoke/src/boot/mod.rs", "vmm_smoke/src/boot/smp.rs", "vmm_smoke/src/linux_leg.rs", "vmm_smoke/src/linux_leg/smp_entry.rs"]
+
+r_rev_w24_init_progress::tests::scope_zero_production_bytes
+BASE:
+
+thread 'r_rev_w24_init_progress::tests::scope_zero_production_bytes' (13845) panicked at src/r_rev_w24_init_progress.rs:587:9:
+rev lane authored production bytes: ["init/src/loader.rs", "tools/linux-guest/pack-w24-hvc0-initramfs.sh", "tools/linux-guest/pack-w25-dns-initramfs.sh", "tools/linux-guest/pack-w25-getrandom-initramfs.sh", "tools/linux-guest/pack-w25-map-shadow-stack-initramfs.sh", "tools/linux-guest/pack-w25-seccomp-initramfs.sh", "tools/linux-guest/pack-w25-timerfd-initramfs.sh", "tools/linux-guest/src/w24-hvc0-init.c", "tools/linux-guest/src/w25-dns-init.c", "tools/linux-guest/src/w25-faccessat2-init.c", "tools/linux-guest/src/w25-getrandom-init.c", "tools/linux-guest/src/w25-getrandom-uart.h", "tools/linux-guest/src/w25-map-shadow-stack-init.c", "tools/linux-guest/src/w25-seccomp-init.c", "tools/linux-guest/src/w25-seccomp-uart.h", "tools/linux-guest/src/w25-timerfd-init.c", "tools/linux-guest/src/w25-timerfd-uart.h", "vmm_smoke/src/boot/consumer.rs", "vmm_smoke/src/boot/enumeration.rs", "vmm_smoke/src/boot/mod.rs", "vmm_smoke/src/boot/smp.rs", "vmm_smoke/src/linux_leg.rs", "vmm_smoke/src/linux_leg/smp_entry.rs"]
+CONTENT:
+
+thread 'r_rev_w24_init_progress::tests::scope_zero_production_bytes' (33723) panicked at src/r_rev_w24_init_progress.rs:587:9:
+rev lane authored production bytes: ["init/src/loader.rs", "kernel/src/mm/vmm.rs", "tools/linux-guest/pack-w24-hvc0-initramfs.sh", "tools/linux-guest/pack-w25-dns-initramfs.sh", "tools/linux-guest/pack-w25-getrandom-initramfs.sh", "tools/linux-guest/pack-w25-map-shadow-stack-initramfs.sh", "tools/linux-guest/pack-w25-seccomp-initramfs.sh", "tools/linux-guest/pack-w25-timerfd-initramfs.sh", "tools/linux-guest/src/w24-hvc0-init.c", "tools/linux-guest/src/w25-dns-init.c", "tools/linux-guest/src/w25-faccessat2-init.c", "tools/linux-guest/src/w25-getrandom-init.c", "tools/linux-guest/src/w25-getrandom-uart.h", "tools/linux-guest/src/w25-map-shadow-stack-init.c", "tools/linux-guest/src/w25-seccomp-init.c", "tools/linux-guest/src/w25-seccomp-uart.h", "tools/linux-guest/src/w25-timerfd-init.c", "tools/linux-guest/src/w25-timerfd-uart.h", "vmm_smoke/src/boot/consumer.rs", "vmm_smoke/src/boot/enumeration.rs", "vmm_smoke/src/boot/mod.rs", "vmm_smoke/src/boot/smp.rs", "vmm_smoke/src/linux_leg.rs", "vmm_smoke/src/linux_leg/smp_entry.rs"]
+
+r_rev_w24_multi_conn::tests::scope_zero_production_bytes
+BASE:
+
+thread 'r_rev_w24_multi_conn::tests::scope_zero_production_bytes' (13872) panicked at src/r_rev_w24_multi_conn.rs:740:9:
+rev lane authored production bytes: ["init/src/loader.rs", "tools/linux-guest/pack-w25-dns-initramfs.sh", "tools/linux-guest/pack-w25-getrandom-initramfs.sh", "tools/linux-guest/pack-w25-map-shadow-stack-initramfs.sh", "tools/linux-guest/pack-w25-seccomp-initramfs.sh", "tools/linux-guest/pack-w25-timerfd-initramfs.sh", "tools/linux-guest/src/w25-dns-init.c", "tools/linux-guest/src/w25-faccessat2-init.c", "tools/linux-guest/src/w25-getrandom-init.c", "tools/linux-guest/src/w25-getrandom-uart.h", "tools/linux-guest/src/w25-map-shadow-stack-init.c", "tools/linux-guest/src/w25-seccomp-init.c", "tools/linux-guest/src/w25-seccomp-uart.h", "tools/linux-guest/src/w25-timerfd-init.c", "tools/linux-guest/src/w25-timerfd-uart.h", "vmm_smoke/src/boot/consumer.rs", "vmm_smoke/src/boot/enumeration.rs", "vmm_smoke/src/boot/mod.rs", "vmm_smoke/src/boot/smp.rs", "vmm_smoke/src/linux_leg.rs", "vmm_smoke/src/linux_leg/smp_entry.rs"]
+CONTENT:
+
+thread 'r_rev_w24_multi_conn::tests::scope_zero_production_bytes' (33748) panicked at src/r_rev_w24_multi_conn.rs:740:9:
+rev lane authored production bytes: ["init/src/loader.rs", "kernel/src/mm/vmm.rs", "tools/linux-guest/pack-w25-dns-initramfs.sh", "tools/linux-guest/pack-w25-getrandom-initramfs.sh", "tools/linux-guest/pack-w25-map-shadow-stack-initramfs.sh", "tools/linux-guest/pack-w25-seccomp-initramfs.sh", "tools/linux-guest/pack-w25-timerfd-initramfs.sh", "tools/linux-guest/src/w25-dns-init.c", "tools/linux-guest/src/w25-faccessat2-init.c", "tools/linux-guest/src/w25-getrandom-init.c", "tools/linux-guest/src/w25-getrandom-uart.h", "tools/linux-guest/src/w25-map-shadow-stack-init.c", "tools/linux-guest/src/w25-seccomp-init.c", "tools/linux-guest/src/w25-seccomp-uart.h", "tools/linux-guest/src/w25-timerfd-init.c", "tools/linux-guest/src/w25-timerfd-uart.h", "vmm_smoke/src/boot/consumer.rs", "vmm_smoke/src/boot/enumeration.rs", "vmm_smoke/src/boot/mod.rs", "vmm_smoke/src/boot/smp.rs", "vmm_smoke/src/linux_leg.rs", "vmm_smoke/src/linux_leg/smp_entry.rs"]
+
+r_rev_w24_third_reset_bound::tests::impl_scope_and_rev_purity
+BASE:
+
+thread 'r_rev_w24_third_reset_bound::tests::impl_scope_and_rev_purity' (13970) panicked at src/r_rev_w24_third_reset_bound.rs:531:9:
+assertion `left == right` failed: rev lane authored production bytes
+  left: 23
+ right: 0
+CONTENT:
+
+thread 'r_rev_w24_third_reset_bound::tests::impl_scope_and_rev_purity' (33785) panicked at src/r_rev_w24_third_reset_bound.rs:531:9:
+assertion `left == right` failed: rev lane authored production bytes
+  left: 24
+ right: 0
+
+r_rev_w25_blk_write_path::tests::scope_zero_production_bytes
+BASE:
+
+thread 'r_rev_w25_blk_write_path::tests::scope_zero_production_bytes' (14179) panicked at src/r_rev_w25_blk_write_path.rs:671:9:
+rev lane authored production bytes: ["init/src/loader.rs", "tools/linux-guest/pack-w25-dns-initramfs.sh", "tools/linux-guest/pack-w25-getrandom-initramfs.sh", "tools/linux-guest/pack-w25-map-shadow-stack-initramfs.sh", "tools/linux-guest/pack-w25-seccomp-initramfs.sh", "tools/linux-guest/pack-w25-timerfd-initramfs.sh", "tools/linux-guest/src/w25-dns-init.c", "tools/linux-guest/src/w25-faccessat2-init.c", "tools/linux-guest/src/w25-getrandom-init.c", "tools/linux-guest/src/w25-getrandom-uart.h", "tools/linux-guest/src/w25-map-shadow-stack-init.c", "tools/linux-guest/src/w25-seccomp-init.c", "tools/linux-guest/src/w25-seccomp-uart.h", "tools/linux-guest/src/w25-timerfd-init.c", "tools/linux-guest/src/w25-timerfd-uart.h", "vmm_smoke/src/boot/consumer.rs", "vmm_smoke/src/boot/enumeration.rs", "vmm_smoke/src/boot/mod.rs", "vmm_smoke/src/boot/smp.rs", "vmm_smoke/src/linux_leg.rs", "vmm_smoke/src/linux_leg/smp_entry.rs"]
+CONTENT:
+
+thread 'r_rev_w25_blk_write_path::tests::scope_zero_production_bytes' (33902) panicked at src/r_rev_w25_blk_write_path.rs:671:9:
+rev lane authored production bytes: ["init/src/loader.rs", "kernel/src/mm/vmm.rs", "tools/linux-guest/pack-w25-dns-initramfs.sh", "tools/linux-guest/pack-w25-getrandom-initramfs.sh", "tools/linux-guest/pack-w25-map-shadow-stack-initramfs.sh", "tools/linux-guest/pack-w25-seccomp-initramfs.sh", "tools/linux-guest/pack-w25-timerfd-initramfs.sh", "tools/linux-guest/src/w25-dns-init.c", "tools/linux-guest/src/w25-faccessat2-init.c", "tools/linux-guest/src/w25-getrandom-init.c", "tools/linux-guest/src/w25-getrandom-uart.h", "tools/linux-guest/src/w25-map-shadow-stack-init.c", "tools/linux-guest/src/w25-seccomp-init.c", "tools/linux-guest/src/w25-seccomp-uart.h", "tools/linux-guest/src/w25-timerfd-init.c", "tools/linux-guest/src/w25-timerfd-uart.h", "vmm_smoke/src/boot/consumer.rs", "vmm_smoke/src/boot/enumeration.rs", "vmm_smoke/src/boot/mod.rs", "vmm_smoke/src/boot/smp.rs", "vmm_smoke/src/linux_leg.rs", "vmm_smoke/src/linux_leg/smp_entry.rs"]
+
+r_rev_w25_statx::tests::merge_cascade_healed
+BASE:
+
+thread 'r_rev_w25_statx::tests::merge_cascade_healed' (16339) panicked at src/r_rev_w25_statx.rs:914:9:
+assertion `left == right` failed: TRACK-U live row count
+  left: 1130
+ right: 1026
+CONTENT:
+
+thread 'r_rev_w25_statx::tests::merge_cascade_healed' (35797) panicked at src/r_rev_w25_statx.rs:914:9:
+assertion `left == right` failed: TRACK-U live row count
+  left: 1131
+ right: 1026
+
+r_rev_w25_vfs_links::tests::defect_n_w25vl_rev6_merge_cascade_misses
+BASE:
+
+thread 'r_rev_w25_vfs_links::tests::defect_n_w25vl_rev6_merge_cascade_misses' (16642) panicked at src/r_rev_w25_vfs_links.rs:1292:9:
+assertion `left == right` failed: F-W25VL-REV-6 unhealed: w10 census 0 != live 1130
+  left: 0
+ right: 1130
+CONTENT:
+
+thread 'r_rev_w25_vfs_links::tests::defect_n_w25vl_rev6_merge_cascade_misses' (36092) panicked at src/r_rev_w25_vfs_links.rs:1292:9:
+assertion `left == right` failed: F-W25VL-REV-6 unhealed: w10 census 0 != live 1131
+  left: 0
+ right: 1131
+
+r_rev_w3_sharedframe_2mib::tests::census_cells_recounted
+BASE:
+
+thread 'r_rev_w3_sharedframe_2mib::tests::census_cells_recounted' (16814) panicked at src/r_rev_w3_sharedframe_2mib.rs:731:9:
+assertion `left == right` failed: kernel/src LoC census drifted
+  left: 166973
+ right: 166284
+CONTENT:
+
+thread 'r_rev_w3_sharedframe_2mib::tests::census_cells_recounted' (36264) panicked at src/r_rev_w3_sharedframe_2mib.rs:731:9:
+assertion `left == right` failed: kernel/src LoC census drifted
+  left: 167011
+ right: 166284
+
+r_rev_w4_sharedframe_1gib::tests::census_cells_recounted
+BASE:
+
+thread 'r_rev_w4_sharedframe_1gib::tests::census_cells_recounted' (16882) panicked at src/r_rev_w4_sharedframe_1gib.rs:912:9:
+assertion `left == right` failed: kernel/src LoC census drifted
+  left: 166973
+ right: 166284
+CONTENT:
+
+thread 'r_rev_w4_sharedframe_1gib::tests::census_cells_recounted' (36332) panicked at src/r_rev_w4_sharedframe_1gib.rs:912:9:
+assertion `left == right` failed: kernel/src LoC census drifted
+  left: 167011
+ right: 166284
+
+r_rev_w5_sharedframe_uc_iomem::tests::rev_amendment_and_wire_surface
+BASE:
+
+thread 'r_rev_w5_sharedframe_uc_iomem::tests::rev_amendment_and_wire_surface' (16940) panicked at src/r_rev_w5_sharedframe_uc_iomem.rs:714:9:
+assertion `left == right` failed: kernel/src LoC census drifted
+  left: 166973
+ right: 166284
+CONTENT:
+
+thread 'r_rev_w5_sharedframe_uc_iomem::tests::rev_amendment_and_wire_surface' (36390) panicked at src/r_rev_w5_sharedframe_uc_iomem.rs:714:9:
+assertion `left == right` failed: kernel/src LoC census drifted
+  left: 167011
+ right: 166284
+
+r_rev_w7_linux_guest_init::tests::census_cells
+BASE:
+
+thread 'r_rev_w7_linux_guest_init::tests::census_cells' (16991) panicked at src/r_rev_w7_linux_guest_init.rs:153:9:
+assertion `left == right` failed: kernel/src LoC at rev head
+  left: 166973
+ right: 161421
+CONTENT:
+
+thread 'r_rev_w7_linux_guest_init::tests::census_cells' (36441) panicked at src/r_rev_w7_linux_guest_init.rs:153:9:
+assertion `left == right` failed: kernel/src LoC at rev head
+  left: 167011
+ right: 161421
+
+r_rev_w9_native_halt_console::tests::rev_tracker_census_and_bookkeeping
+BASE:
+
+thread 'r_rev_w9_native_halt_console::tests::rev_tracker_census_and_bookkeeping' (17047) panicked at src/r_rev_w9_native_halt_console.rs:203:9:
+assertion `left == right` failed: TRACK-U `| ` rows drifted
+  left: 1130
+ right: 625
+CONTENT:
+
+thread 'r_rev_w9_native_halt_console::tests::rev_tracker_census_and_bookkeeping' (36497) panicked at src/r_rev_w9_native_halt_console.rs:203:9:
+assertion `left == right` failed: TRACK-U `| ` rows drifted
+  left: 1131
+ right: 625
+
+r_shared_audit1::tests::recount_cells_merged_truth
+BASE:
+
+thread 'r_shared_audit1::tests::recount_cells_merged_truth' (17135) panicked at src/r_shared_audit1.rs:1303:9:
+assertion `left == right` failed: kernel/src recount drifted off merged truth
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_shared_audit1::tests::recount_cells_merged_truth' (36585) panicked at src/r_shared_audit1.rs:1303:9:
+assertion `left == right` failed: kernel/src recount drifted off merged truth
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_shared_corr::tests::recount_cells_merged_truth
+BASE:
+
+thread 'r_shared_corr::tests::recount_cells_merged_truth' (17152) panicked at src/r_shared_corr.rs:921:9:
+assertion `left == right` failed: kernel/src recount drifted off merged truth
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_shared_corr::tests::recount_cells_merged_truth' (36602) panicked at src/r_shared_corr.rs:921:9:
+assertion `left == right` failed: kernel/src recount drifted off merged truth
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_shared_rev1::tests::recount_cells_merged_truth
+BASE:
+
+thread 'r_shared_rev1::tests::recount_cells_merged_truth' (17170) panicked at src/r_shared_rev1.rs:1422:9:
+assertion `left == right` failed: kernel/src recount drifted off merged truth
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_shared_rev1::tests::recount_cells_merged_truth' (36620) panicked at src/r_shared_rev1.rs:1422:9:
+assertion `left == right` failed: kernel/src recount drifted off merged truth
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_shell_rev1::tests::re_aims_and_kernel_src_zero_drift
+BASE:
+
+thread 'r_shell_rev1::tests::re_aims_and_kernel_src_zero_drift' (17243) panicked at src/r_shell_rev1.rs:1167:9:
+assertion `left == right` failed: kernel/src recount drifted — this lane must not touch kernel/src
+  left: (250, 166973)
+ right: (250, 166284)
+CONTENT:
+
+thread 'r_shell_rev1::tests::re_aims_and_kernel_src_zero_drift' (36693) panicked at src/r_shell_rev1.rs:1167:9:
+assertion `left == right` failed: kernel/src recount drifted — this lane must not touch kernel/src
+  left: (250, 167011)
+ right: (250, 166284)
+
+r_shellverbs_rev1::tests::kernel_src_recount_unchanged
+BASE:
+
+thread 'r_shellverbs_rev1::tests::kernel_src_recount_unchanged' (17274) panicked at src/r_shellverbs_rev1.rs:554:9:
+assertion `left == right` failed: kernel/src recount drifted — review lane moves zero kernel/src bytes
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_shellverbs_rev1::tests::kernel_src_recount_unchanged' (36724) panicked at src/r_shellverbs_rev1.rs:554:9:
+assertion `left == right` failed: kernel/src recount drifted — review lane moves zero kernel/src bytes
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_succ_table_corr::tests::kernel_loc_cell_live
+BASE:
+
+thread 'r_succ_table_corr::tests::kernel_loc_cell_live' (17306) panicked at src/r_succ_table_corr.rs:226:9:
+assertion `left == right` failed: recount:kernel_loc drifted off live kernel/src wc -l
+  left: "161_421"
+ right: "166_973"
+CONTENT:
+
+thread 'r_succ_table_corr::tests::kernel_loc_cell_live' (36756) panicked at src/r_succ_table_corr.rs:226:9:
+assertion `left == right` failed: recount:kernel_loc drifted off live kernel/src wc -l
+  left: "161_421"
+ right: "167_011"
+
+r_sweep_w16_census::tests::t::census_at_sweep_truth
+BASE:
+
+thread 'r_sweep_w16_census::tests::t::census_at_sweep_truth' (17319) panicked at src/r_sweep_w16_census.rs:81:13:
+assertion `left == right` failed: kernel/src census drifted from sweep-w16 merged truth
+  left: (250, 166973, 733, 144)
+ right: (248, 161421, 645, 141)
+CONTENT:
+
+thread 'r_sweep_w16_census::tests::t::census_at_sweep_truth' (36769) panicked at src/r_sweep_w16_census.rs:81:13:
+assertion `left == right` failed: kernel/src census drifted from sweep-w16 merged truth
+  left: (250, 167011, 732, 143)
+ right: (248, 161421, 645, 141)
+
+r_u23::tests::recount_cells_merged_truth
+BASE:
+
+thread 'r_u23::tests::recount_cells_merged_truth' (17576) panicked at src/r_u23.rs:931:9:
+assertion `left == right` failed: kernel/src recount drifted off merged truth
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_u23::tests::recount_cells_merged_truth' (37001) panicked at src/r_u23.rs:931:9:
+assertion `left == right` failed: kernel/src recount drifted off merged truth
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_u25::tests::recount_cells_merged_truth
+BASE:
+
+thread 'r_u25::tests::recount_cells_merged_truth' (17599) panicked at src/r_u25.rs:969:9:
+assertion `left == right` failed: kernel/src recount drifted off merged truth
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_u25::tests::recount_cells_merged_truth' (37024) panicked at src/r_u25.rs:969:9:
+assertion `left == right` failed: kernel/src recount drifted off merged truth
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_u26::tests::u26_lib_end_and_recount
+BASE:
+
+thread 'r_u26::tests::u26_lib_end_and_recount' (17618) panicked at src/r_u26.rs:905:9:
+assertion `left == right` failed: merged recount drifted: 250 files 166973 LoC 733 unsafe 144 asm!
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_u26::tests::u26_lib_end_and_recount' (37043) panicked at src/r_u26.rs:905:9:
+assertion `left == right` failed: merged recount drifted: 250 files 167011 LoC 732 unsafe 143 asm!
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_u27::tests::recount_cells_merged_truth
+BASE:
+
+thread 'r_u27::tests::recount_cells_merged_truth' (17628) panicked at src/r_u27.rs:1061:9:
+assertion `left == right` failed: kernel/src recount drifted off merged truth
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_u27::tests::recount_cells_merged_truth' (37053) panicked at src/r_u27.rs:1061:9:
+assertion `left == right` failed: kernel/src recount drifted off merged truth
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_u28::tests::u28_lib_end_and_recount
+BASE:
+
+thread 'r_u28::tests::u28_lib_end_and_recount' (17646) panicked at src/r_u28.rs:895:9:
+assertion `left == right` failed: merged recount drifted: 250 files 166973 LoC 733 unsafe 144 asm!
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_u28::tests::u28_lib_end_and_recount' (37071) panicked at src/r_u28.rs:895:9:
+assertion `left == right` failed: merged recount drifted: 250 files 167011 LoC 732 unsafe 143 asm!
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_u29::tests::u29_lib_end_and_recount
+BASE:
+
+thread 'r_u29::tests::u29_lib_end_and_recount' (17662) panicked at src/r_u29.rs:796:9:
+assertion `left == right` failed: kernel/src recount drifted — this lane touches no kernel/src bytes
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_u29::tests::u29_lib_end_and_recount' (37087) panicked at src/r_u29.rs:796:9:
+assertion `left == right` failed: kernel/src recount drifted — this lane touches no kernel/src bytes
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_u2::tests::kernel_recount_measured
+BASE:
+
+thread 'r_u2::tests::kernel_recount_measured' (17669) panicked at src/r_u2.rs:436:9:
+assertion `left == right` failed: kernel/src recount drifted — this lane touches no kernel/src bytes
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_u2::tests::kernel_recount_measured' (37094) panicked at src/r_u2.rs:436:9:
+assertion `left == right` failed: kernel/src recount drifted — this lane touches no kernel/src bytes
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_u31::tests::u31_lib_end_and_recount
+BASE:
+
+thread 'r_u31::tests::u31_lib_end_and_recount' (17693) panicked at src/r_u31.rs:574:9:
+assertion `left == right` failed: kernel/src recount drifted — this lane touches no kernel/src bytes
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_u31::tests::u31_lib_end_and_recount' (37118) panicked at src/r_u31.rs:574:9:
+assertion `left == right` failed: kernel/src recount drifted — this lane touches no kernel/src bytes
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_u32::tests::u32_lib_end_and_recount
+BASE:
+
+thread 'r_u32::tests::u32_lib_end_and_recount' (17701) panicked at src/r_u32.rs:437:9:
+assertion `left == right` failed: kernel/src recount drifted — this lane must not touch kernel/src
+  left: (250, 166973)
+ right: (250, 166284)
+CONTENT:
+
+thread 'r_u32::tests::u32_lib_end_and_recount' (37126) panicked at src/r_u32.rs:437:9:
+assertion `left == right` failed: kernel/src recount drifted — this lane must not touch kernel/src
+  left: (250, 167011)
+ right: (250, 166284)
+
+r_u38::tests::u38_kernel_recount
+BASE:
+
+thread 'r_u38::tests::u38_kernel_recount' (17751) panicked at src/r_u38.rs:490:9:
+assertion `left == right` failed: kernel/src recount drifted — re-measure and re-aim
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_u38::tests::u38_kernel_recount' (37176) panicked at src/r_u38.rs:490:9:
+assertion `left == right` failed: kernel/src recount drifted — re-measure and re-aim
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_u39::tests::u39_kernel_recount
+BASE:
+
+thread 'r_u39::tests::u39_kernel_recount' (17761) panicked at src/r_u39.rs:572:9:
+assertion `left == right` failed: kernel/src recount drifted — re-measure and re-aim
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_u39::tests::u39_kernel_recount' (37186) panicked at src/r_u39.rs:572:9:
+assertion `left == right` failed: kernel/src recount drifted — re-measure and re-aim
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_u40::tests::u40_kernel_recount
+BASE:
+
+thread 'r_u40::tests::u40_kernel_recount' (17771) panicked at src/r_u40.rs:642:9:
+assertion `left == right` failed: kernel/src recount drifted — re-measure and re-aim
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_u40::tests::u40_kernel_recount' (37196) panicked at src/r_u40.rs:642:9:
+assertion `left == right` failed: kernel/src recount drifted — re-measure and re-aim
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_u4::tests::kernel_recount_measured
+BASE:
+
+thread 'r_u4::tests::kernel_recount_measured' (17782) panicked at src/r_u4.rs:566:9:
+assertion `left == right` failed: kernel/src recount drifted — re-measure and re-aim
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_u4::tests::kernel_recount_measured' (37207) panicked at src/r_u4.rs:566:9:
+assertion `left == right` failed: kernel/src recount drifted — re-measure and re-aim
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_u5::tests::kernel_recount_measured
+BASE:
+
+thread 'r_u5::tests::kernel_recount_measured' (17791) panicked at src/r_u5.rs:317:9:
+assertion `left == right` failed: kernel/src recount drifted — this lane touches no kernel/src bytes
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_u5::tests::kernel_recount_measured' (37216) panicked at src/r_u5.rs:317:9:
+assertion `left == right` failed: kernel/src recount drifted — this lane touches no kernel/src bytes
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_urt_audit1::tests::kernel_src_recount_cell
+BASE:
+
+thread 'r_urt_audit1::tests::kernel_src_recount_cell' (17859) panicked at src/r_urt_audit1.rs:862:9:
+assertion `left == right` failed: kernel/src recount drifted
+  left: (250, 166973)
+ right: (250, 166284)
+CONTENT:
+
+thread 'r_urt_audit1::tests::kernel_src_recount_cell' (37284) panicked at src/r_urt_audit1.rs:862:9:
+assertion `left == right` failed: kernel/src recount drifted
+  left: (250, 167011)
+ right: (250, 166284)
+
+r_urt_corr::tests::kernel_src_recount_unchanged_by_lane
+BASE:
+
+thread 'r_urt_corr::tests::kernel_src_recount_unchanged_by_lane' (17871) panicked at src/r_urt_corr.rs:600:9:
+assertion `left == right` failed: kernel/src recount drifted — the lane is userland-only
+  left: (250, 166973)
+ right: (250, 166284)
+CONTENT:
+
+thread 'r_urt_corr::tests::kernel_src_recount_unchanged_by_lane' (37296) panicked at src/r_urt_corr.rs:600:9:
+assertion `left == right` failed: kernel/src recount drifted — the lane is userland-only
+  left: (250, 167011)
+ right: (250, 166284)
+
+r_urt_r1_corr::tests::recount_cells_merged_truth
+BASE:
+
+thread 'r_urt_r1_corr::tests::recount_cells_merged_truth' (17883) panicked at src/r_urt_r1_corr.rs:763:9:
+assertion `left == right` failed: kernel/src recount drifted off merged truth
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_urt_r1_corr::tests::recount_cells_merged_truth' (37308) panicked at src/r_urt_r1_corr.rs:763:9:
+assertion `left == right` failed: kernel/src recount drifted off merged truth
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_urt_rev1::tests::recount_cells_merged_truth
+BASE:
+
+thread 'r_urt_rev1::tests::recount_cells_merged_truth' (17892) panicked at src/r_urt_rev1.rs:805:9:
+assertion `left == right` failed: kernel/src recount drifted off merged truth
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_urt_rev1::tests::recount_cells_merged_truth' (37317) panicked at src/r_urt_rev1.rs:805:9:
+assertion `left == right` failed: kernel/src recount drifted off merged truth
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_vfs2_corr::tests::recount_cells_merged_truth
+BASE:
+
+thread 'r_vfs2_corr::tests::recount_cells_merged_truth' (17948) panicked at src/r_vfs2_corr.rs:773:9:
+assertion `left == right` failed: kernel/src recount drifted — this lane moves zero kernel/src bytes
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_vfs2_corr::tests::recount_cells_merged_truth' (37373) panicked at src/r_vfs2_corr.rs:773:9:
+assertion `left == right` failed: kernel/src recount drifted — this lane moves zero kernel/src bytes
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_vfs2_rev1::tests::kernel_src_zero_drift_recount
+BASE:
+
+thread 'r_vfs2_rev1::tests::kernel_src_zero_drift_recount' (17955) panicked at src/r_vfs2_rev1.rs:1039:9:
+assertion `left == right` failed: kernel/src recount drifted — this lane moves zero kernel/src bytes
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_vfs2_rev1::tests::kernel_src_zero_drift_recount' (37380) panicked at src/r_vfs2_rev1.rs:1039:9:
+assertion `left == right` failed: kernel/src recount drifted — this lane moves zero kernel/src bytes
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_vfs3_corr::tests::recount_cells_merged_truth
+BASE:
+
+thread 'r_vfs3_corr::tests::recount_cells_merged_truth' (17974) panicked at src/r_vfs3_corr.rs:698:9:
+assertion `left == right` failed: kernel/src recount drifted — this lane moves zero kernel/src bytes
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_vfs3_corr::tests::recount_cells_merged_truth' (37399) panicked at src/r_vfs3_corr.rs:698:9:
+assertion `left == right` failed: kernel/src recount drifted — this lane moves zero kernel/src bytes
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_vfs3_rev1::tests::escape_census_and_recount_merged_truth
+BASE:
+
+thread 'r_vfs3_rev1::tests::escape_census_and_recount_merged_truth' (17977) panicked at src/r_vfs3_rev1.rs:449:9:
+assertion `left == right` failed: kernel/src recount drifted — the review lane moves zero kernel/src bytes
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_vfs3_rev1::tests::escape_census_and_recount_merged_truth' (37402) panicked at src/r_vfs3_rev1.rs:449:9:
+assertion `left == right` failed: kernel/src recount drifted — the review lane moves zero kernel/src bytes
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_vfs_corr1::tests::recount_cells_merged_truth
+BASE:
+
+thread 'r_vfs_corr1::tests::recount_cells_merged_truth' (18014) panicked at src/r_vfs_corr1.rs:903:9:
+assertion `left == right` failed: kernel/src recount drifted off merged truth
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_vfs_corr1::tests::recount_cells_merged_truth' (37439) panicked at src/r_vfs_corr1.rs:903:9:
+assertion `left == right` failed: kernel/src recount drifted off merged truth
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_vfs_rev1::tests::recount_cells_merged_truth
+BASE:
+
+thread 'r_vfs_rev1::tests::recount_cells_merged_truth' (18027) panicked at src/r_vfs_rev1.rs:1076:9:
+assertion `left == right` failed: kernel/src recount drifted off merged truth
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_vfs_rev1::tests::recount_cells_merged_truth' (37452) panicked at src/r_vfs_rev1.rs:1076:9:
+assertion `left == right` failed: kernel/src recount drifted off merged truth
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_vfscore_corr::tests::recount_cells_merged_truth
+BASE:
+
+thread 'r_vfscore_corr::tests::recount_cells_merged_truth' (18078) panicked at src/r_vfscore_corr.rs:800:9:
+assertion `left == right` failed: kernel/src recount drifted — this lane moves zero kernel/src bytes
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_vfscore_corr::tests::recount_cells_merged_truth' (37503) panicked at src/r_vfscore_corr.rs:800:9:
+assertion `left == right` failed: kernel/src recount drifted — this lane moves zero kernel/src bytes
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_vfscore_r1_corr::tests::recount_cells_merged_truth
+BASE:
+
+thread 'r_vfscore_r1_corr::tests::recount_cells_merged_truth' (18090) panicked at src/r_vfscore_r1_corr.rs:648:9:
+assertion `left == right` failed: kernel/src recount drifted — this lane moves zero kernel/src bytes
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_vfscore_r1_corr::tests::recount_cells_merged_truth' (37515) panicked at src/r_vfscore_r1_corr.rs:648:9:
+assertion `left == right` failed: kernel/src recount drifted — this lane moves zero kernel/src bytes
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_vfscore_r1_rev1::tests::recount_cells_merged_truth
+BASE:
+
+thread 'r_vfscore_r1_rev1::tests::recount_cells_merged_truth' (18105) panicked at src/r_vfscore_r1_rev1.rs:627:9:
+assertion `left == right` failed: kernel/src recount drifted — this lane moves zero kernel/src bytes
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_vfscore_r1_rev1::tests::recount_cells_merged_truth' (37530) panicked at src/r_vfscore_r1_rev1.rs:627:9:
+assertion `left == right` failed: kernel/src recount drifted — this lane moves zero kernel/src bytes
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_vfscore_r2_corr::tests::recount_cells_merged_truth
+BASE:
+
+thread 'r_vfscore_r2_corr::tests::recount_cells_merged_truth' (18113) panicked at src/r_vfscore_r2_corr.rs:410:9:
+assertion `left == right` failed: kernel/src recount drifted — this lane moves zero kernel/src bytes
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_vfscore_r2_corr::tests::recount_cells_merged_truth' (37538) panicked at src/r_vfscore_r2_corr.rs:410:9:
+assertion `left == right` failed: kernel/src recount drifted — this lane moves zero kernel/src bytes
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_vfscore_rev1::tests::recount_cells_merged_truth
+BASE:
+
+thread 'r_vfscore_rev1::tests::recount_cells_merged_truth' (18128) panicked at src/r_vfscore_rev1.rs:662:9:
+assertion `left == right` failed: kernel/src recount drifted — this lane moves zero kernel/src bytes
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_vfscore_rev1::tests::recount_cells_merged_truth' (37553) panicked at src/r_vfscore_rev1.rs:662:9:
+assertion `left == right` failed: kernel/src recount drifted — this lane moves zero kernel/src bytes
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_w12_pit_rtc_rev1::tests::rev_tracker_census_and_bookkeeping
+BASE:
+
+thread 'r_w12_pit_rtc_rev1::tests::rev_tracker_census_and_bookkeeping' (18296) panicked at src/r_w12_pit_rtc_rev1.rs:385:9:
+assertion `left == right` failed: TRACK-U `| ` rows drifted
+  left: 1130
+ right: 625
+CONTENT:
+
+thread 'r_w12_pit_rtc_rev1::tests::rev_tracker_census_and_bookkeeping' (37721) panicked at src/r_w12_pit_rtc_rev1.rs:385:9:
+assertion `left == right` failed: TRACK-U `| ` rows drifted
+  left: 1131
+ right: 625
+
+r_w15_blk_mount::tests::evidence_and_bookkeeping
+BASE:
+
+thread 'r_w15_blk_mount::tests::evidence_and_bookkeeping' (18456) panicked at src/r_w15_blk_mount.rs:333:9:
+assertion `left == right` failed: TRACK-U row census drifted
+  left: 1130
+ right: 625
+CONTENT:
+
+thread 'r_w15_blk_mount::tests::evidence_and_bookkeeping' (37881) panicked at src/r_w15_blk_mount.rs:333:9:
+assertion `left == right` failed: TRACK-U row census drifted
+  left: 1131
+ right: 625
+
+r_w15_exception_delivery::tests::evidence_and_bookkeeping
+BASE:
+
+thread 'r_w15_exception_delivery::tests::evidence_and_bookkeeping' (18465) panicked at src/r_w15_exception_delivery.rs:337:9:
+assertion `left == right` failed: TRACK-U row census drifted
+  left: 1130
+ right: 625
+CONTENT:
+
+thread 'r_w15_exception_delivery::tests::evidence_and_bookkeeping' (37890) panicked at src/r_w15_exception_delivery.rs:337:9:
+assertion `left == right` failed: TRACK-U row census drifted
+  left: 1131
+ right: 625
+
+r_w15_init_runs::tests::evidence_and_bookkeeping
+BASE:
+
+thread 'r_w15_init_runs::tests::evidence_and_bookkeeping' (18489) panicked at src/r_w15_init_runs.rs:308:9:
+assertion `left == right` failed: TRACK-U row census drifted
+  left: 1130
+ right: 625
+CONTENT:
+
+thread 'r_w15_init_runs::tests::evidence_and_bookkeeping' (37914) panicked at src/r_w15_init_runs.rs:308:9:
+assertion `left == right` failed: TRACK-U row census drifted
+  left: 1131
+ right: 625
+
+r_w16_unsafe_docs::tests::safety_markers_cite_adjacent_unsafe
+BASE:
+
+thread 'r_w16_unsafe_docs::tests::safety_markers_cite_adjacent_unsafe' (18565) panicked at src/r_w16_unsafe_docs.rs:179:9:
+assertion `left == right` failed: SAFETY marker census drifted
+  left: 601
+ right: 585
+CONTENT:
+
+thread 'r_w16_unsafe_docs::tests::safety_markers_cite_adjacent_unsafe' (37990) panicked at src/r_w16_unsafe_docs.rs:179:9:
+assertion `left == right` failed: SAFETY marker census drifted
+  left: 600
+ right: 585
+
+r_w16_unsafe_docs::tests::unsafe_site_census_at_lane_truth
+BASE:
+
+thread 'r_w16_unsafe_docs::tests::unsafe_site_census_at_lane_truth' (18568) panicked at src/r_w16_unsafe_docs.rs:73:9:
+assertion `left == right` failed: kernel/src unsafe census drifted from the lane census
+  left: (250, 74, 8, 3, 658, 1, 19)
+ right: (248, 72, 8, 3, 588, 1, 19)
+CONTENT:
+
+thread 'r_w16_unsafe_docs::tests::unsafe_site_census_at_lane_truth' (37993) panicked at src/r_w16_unsafe_docs.rs:73:9:
+assertion `left == right` failed: kernel/src unsafe census drifted from the lane census
+  left: (250, 74, 8, 3, 657, 1, 19)
+ right: (248, 72, 8, 3, 588, 1, 19)
+
+r_w4_bzimage_consumer::tests::w4_lane_grammar
+BASE:
+
+thread 'r_w4_bzimage_consumer::tests::w4_lane_grammar' (24332) panicked at src/r_w4_bzimage_consumer.rs:652:9:
+assertion `left == right` failed: kernel/src LoC census drifted
+  left: 166973
+ right: 163741
+CONTENT:
+
+thread 'r_w4_bzimage_consumer::tests::w4_lane_grammar' (39763) panicked at src/r_w4_bzimage_consumer.rs:652:9:
+assertion `left == right` failed: kernel/src LoC census drifted
+  left: 167011
+ right: 163741
+
+r_w5_sharedframe_uc_iomem::tests::tracker_census_and_bookkeeping
+BASE:
+
+thread 'r_w5_sharedframe_uc_iomem::tests::tracker_census_and_bookkeeping' (24405) panicked at src/r_w5_sharedframe_uc_iomem.rs:1043:9:
+assertion `left == right` failed: kernel/src LoC census drifted
+  left: 166973
+ right: 161421
+CONTENT:
+
+thread 'r_w5_sharedframe_uc_iomem::tests::tracker_census_and_bookkeeping' (39835) panicked at src/r_w5_sharedframe_uc_iomem.rs:1043:9:
+assertion `left == right` failed: kernel/src LoC census drifted
+  left: 167011
+ right: 161421
+
+r_w6_dma_bind_perms::tests::census_cells_and_bookkeeping
+BASE:
+
+thread 'r_w6_dma_bind_perms::tests::census_cells_and_bookkeeping' (24412) panicked at src/r_w6_dma_bind_perms.rs:889:9:
+assertion `left == right` failed: R0_14 total LoC drifted
+  left: 166862
+ right: 166973
+CONTENT:
+
+thread 'r_w6_dma_bind_perms::tests::census_cells_and_bookkeeping' (39840) panicked at src/r_w6_dma_bind_perms.rs:889:9:
+assertion `left == right` failed: R0_14 total LoC drifted
+  left: 166862
+ right: 167011
+
+r_w8_dma_bind_widen::tests::census_cells_and_bookkeeping
+BASE:
+
+thread 'r_w8_dma_bind_widen::tests::census_cells_and_bookkeeping' (24553) panicked at src/r_w8_dma_bind_widen.rs:849:9:
+assertion `left == right` failed: kernel/src LoC — re-aim intentionally
+  left: 166973
+ right: 161421
+CONTENT:
+
+thread 'r_w8_dma_bind_widen::tests::census_cells_and_bookkeeping' (39893) panicked at src/r_w8_dma_bind_widen.rs:849:9:
+assertion `left == right` failed: kernel/src LoC — re-aim intentionally
+  left: 167011
+ right: 161421
+
+r_wave4_corr::tests::kernel_recount_measured
+BASE:
+
+thread 'r_wave4_corr::tests::kernel_recount_measured' (24595) panicked at src/r_wave4_corr.rs:422:9:
+assertion `left == right` failed: kernel/src recount drifted — re-measure and re-aim
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_wave4_corr::tests::kernel_recount_measured' (39935) panicked at src/r_wave4_corr.rs:422:9:
+assertion `left == right` failed: kernel/src recount drifted — re-measure and re-aim
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)
+
+r_wave5_corr::tests::kernel_src_recount_at_lane_truth
+BASE:
+
+thread 'r_wave5_corr::tests::kernel_src_recount_at_lane_truth' (24701) panicked at src/r_wave5_corr.rs:345:9:
+assertion `left == right` failed: merged recount drifted: 250 files 166973 LoC 733 unsafe 144 asm!
+  left: (250, 166973, 733, 144)
+ right: (250, 166284, 732, 144)
+CONTENT:
+
+thread 'r_wave5_corr::tests::kernel_src_recount_at_lane_truth' (39977) panicked at src/r_wave5_corr.rs:345:9:
+assertion `left == right` failed: merged recount drifted: 250 files 167011 LoC 732 unsafe 143 asm!
+  left: (250, 167011, 732, 143)
+ right: (250, 166284, 732, 144)

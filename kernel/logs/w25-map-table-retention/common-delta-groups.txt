@@ -1,0 +1,106 @@
+91 failure(s); example r_audit_merge4::tests::central_table_at_merged_truth
+-  left: (250, 166973, 733, 144)
++  left: (250, 167011, 732, 143)
+
+28 failure(s); example r_audit_merge11_w1::tests::merge_unions_verified
+-  left: 1130
++  left: 1131
+
+16 failure(s); example r_cnode_audit1::tests::kernel_src_recount_cell
+-  left: (250, 166973)
++  left: (250, 167011)
+
+15 failure(s); example r42_2::tests::published_counts_rederive_in_pin
+-  left: 166973
++  left: 167011
+
+12 failure(s); example r_corr_ipc_fase0::evidence_and_bookkeeping
+- right: 166973
++ right: 167011
+
+11 failure(s); example r_audit_merge24::tests::merge_unions_verified
+-  left: 1343
++  left: 1344
+
+6 failure(s); example r_class_audit1::tests::recount_cells_merged_truth
+-assertion `left == right` failed: kernel/src recount drifted: 250/166973/733/144
+-  left: (250, 166973, 733, 144)
++assertion `left == right` failed: kernel/src recount drifted: 250/167011/732/143
++  left: (250, 167011, 732, 143)
+
+5 failure(s); example r_rev_w24_ap_bringup_bound::tests::impl_scope_zero_production_bytes
+-rev lane authored production bytes: ["init/src/loader.rs", "tools/linux-guest/pack-w24-hvc0-initramfs.sh", "tools/linux-guest/pack-w25-dns-initramfs.sh", "tools/linux-guest/pack-w25-getrandom-initramfs.sh", "tools/linux-guest/pack-w25-map-shadow-stack-initramfs.sh", "tools/linux-guest/pack-w25-seccomp-initramfs.sh", "tools/linux-guest/pack-w25-timerfd-initramfs.sh", "tools/linux-guest/src/w24-hvc0-init.c", "tools/linux-guest/src/w25-dns-init.c", "tools/linux-guest/src/w25-faccessat2-init.c", "tools/linux-guest/src/w25-getrandom-init.c", "tools/linux-guest/src/w25-getrandom-uart.h", "tools/linux-guest/src/w25-map-shadow-stack-init.c", "tools/linux-guest/src/w25-seccomp-init.c", "tools/linux-guest/src/w25-seccomp-uart.h", "tools/linux-guest/src/w25-timerfd-init.c", "tools/linux-guest/src/w25-timerfd-uart.h", "vmm_smoke/src/boot/consumer.rs", "vmm_smoke/src/boot/enumeration.rs", "vmm_smoke/src/boot/mod.rs", "vmm_smoke/src/boot/smp.rs", "vmm_smoke/src/linux_leg.rs", "vmm_smoke/src/linux_leg/smp_entry.rs"]
++rev lane authored production bytes: ["init/src/loader.rs", "kernel/src/mm/vmm.rs", "tools/linux-guest/pack-w24-hvc0-initramfs.sh", "tools/linux-guest/pack-w25-dns-initramfs.sh", "tools/linux-guest/pack-w25-getrandom-initramfs.sh", "tools/linux-guest/pack-w25-map-shadow-stack-initramfs.sh", "tools/linux-guest/pack-w25-seccomp-initramfs.sh", "tools/linux-guest/pack-w25-timerfd-initramfs.sh", "tools/linux-guest/src/w24-hvc0-init.c", "tools/linux-guest/src/w25-dns-init.c", "tools/linux-guest/src/w25-faccessat2-init.c", "tools/linux-guest/src/w25-getrandom-init.c", "tools/linux-guest/src/w25-getrandom-uart.h", "tools/linux-guest/src/w25-map-shadow-stack-init.c", "tools/linux-guest/src/w25-seccomp-init.c", "tools/linux-guest/src/w25-seccomp-uart.h", "tools/linux-guest/src/w25-timerfd-init.c", "tools/linux-guest/src/w25-timerfd-uart.h", "vmm_smoke/src/boot/consumer.rs", "vmm_smoke/src/boot/enumeration.rs", "vmm_smoke/src/boot/mod.rs", "vmm_smoke/src/boot/smp.rs", "vmm_smoke/src/linux_leg.rs", "vmm_smoke/src/linux_leg/smp_entry.rs"]
+
+4 failure(s); example r_rev_w24_dns_udp::tests::scope_zero_production_bytes
+-rev lane authored production bytes: ["init/src/loader.rs", "tools/linux-guest/pack-w25-dns-initramfs.sh", "tools/linux-guest/pack-w25-getrandom-initramfs.sh", "tools/linux-guest/pack-w25-map-shadow-stack-initramfs.sh", "tools/linux-guest/pack-w25-seccomp-initramfs.sh", "tools/linux-guest/pack-w25-timerfd-initramfs.sh", "tools/linux-guest/src/w25-dns-init.c", "tools/linux-guest/src/w25-faccessat2-init.c", "tools/linux-guest/src/w25-getrandom-init.c", "tools/linux-guest/src/w25-getrandom-uart.h", "tools/linux-guest/src/w25-map-shadow-stack-init.c", "tools/linux-guest/src/w25-seccomp-init.c", "tools/linux-guest/src/w25-seccomp-uart.h", "tools/linux-guest/src/w25-timerfd-init.c", "tools/linux-guest/src/w25-timerfd-uart.h", "vmm_smoke/src/boot/consumer.rs", "vmm_smoke/src/boot/enumeration.rs", "vmm_smoke/src/boot/mod.rs", "vmm_smoke/src/boot/smp.rs", "vmm_smoke/src/linux_leg.rs", "vmm_smoke/src/linux_leg/smp_entry.rs"]
++rev lane authored production bytes: ["init/src/loader.rs", "kernel/src/mm/vmm.rs", "tools/linux-guest/pack-w25-dns-initramfs.sh", "tools/linux-guest/pack-w25-getrandom-initramfs.sh", "tools/linux-guest/pack-w25-map-shadow-stack-initramfs.sh", "tools/linux-guest/pack-w25-seccomp-initramfs.sh", "tools/linux-guest/pack-w25-timerfd-initramfs.sh", "tools/linux-guest/src/w25-dns-init.c", "tools/linux-guest/src/w25-faccessat2-init.c", "tools/linux-guest/src/w25-getrandom-init.c", "tools/linux-guest/src/w25-getrandom-uart.h", "tools/linux-guest/src/w25-map-shadow-stack-init.c", "tools/linux-guest/src/w25-seccomp-init.c", "tools/linux-guest/src/w25-seccomp-uart.h", "tools/linux-guest/src/w25-timerfd-init.c", "tools/linux-guest/src/w25-timerfd-uart.h", "vmm_smoke/src/boot/consumer.rs", "vmm_smoke/src/boot/enumeration.rs", "vmm_smoke/src/boot/mod.rs", "vmm_smoke/src/boot/smp.rs", "vmm_smoke/src/linux_leg.rs", "vmm_smoke/src/linux_leg/smp_entry.rs"]
+
+3 failure(s); example r42_6::tests::inventory_counts_rederive_in_pin
+-assertion `left == right` failed: kernel/src LoC drifted: 166973
+-  left: 166973
++assertion `left == right` failed: kernel/src LoC drifted: 167011
++  left: 167011
+
+3 failure(s); example r_u26::tests::u26_lib_end_and_recount
+-assertion `left == right` failed: merged recount drifted: 250 files 166973 LoC 733 unsafe 144 asm!
+-  left: (250, 166973, 733, 144)
++assertion `left == right` failed: merged recount drifted: 250 files 167011 LoC 732 unsafe 143 asm!
++  left: (250, 167011, 732, 143)
+
+2 failure(s); example r_rev_w16_unsafe_docs::tests::marker_census_recount
+-  left: 601
++  left: 600
+
+2 failure(s); example r_rev_w23_post_userspace::tests::zero_production_bytes
+-rev lane authored production bytes: tools/linux-guest/src/w25-faccessat2-init.c
++rev lane authored production bytes: kernel/src/mm/vmm.rs
++tools/linux-guest/src/w25-faccessat2-init.c
+
+1 failure(s); example r_corr_w25_itimer::tests::corr_bookkeeping
+-  left: 13772
+- right: 13771
++  left: 13773
++ right: 13772
+
+1 failure(s); example r_corr_w25_sendfile::tests::corr_bookkeeping
+-  left: 13887
+- right: 13886
++  left: 13889
++ right: 13888
+
+1 failure(s); example r_corr_w5_sharedframe_protect_leaf::tests::f1_r014_total_reaimed_at_live_recount
+-assertion `left == right` failed: F-W5PL-REV-1: R0_14 total row != live recount (166973)
++assertion `left == right` failed: F-W5PL-REV-1: R0_14 total row != live recount (167011)
+- right: 166973
++ right: 167011
+
+1 failure(s); example r_ext_virtq_correctness::tests::census_module_rows_stage_and_scope
+-  left: 1071
++  left: 1072
+
+1 failure(s); example r_mm_audit1::tests::cluster_census_measured
+-  left: (2975, 30, 11)
++  left: (3013, 29, 10)
+
+1 failure(s); example r_rev_w16_unsafe_docs::tests::sweep_reconcile_numbers
+-  left: (74, 658, 1)
++  left: (74, 657, 1)
+
+1 failure(s); example r_rev_w24_third_reset_bound::tests::impl_scope_and_rev_purity
+-  left: 23
++  left: 24
+
+1 failure(s); example r_rev_w25_vfs_links::tests::defect_n_w25vl_rev6_merge_cascade_misses
+-assertion `left == right` failed: F-W25VL-REV-6 unhealed: w10 census 0 != live 1130
++assertion `left == right` failed: F-W25VL-REV-6 unhealed: w10 census 0 != live 1131
+- right: 1130
++ right: 1131
+
+1 failure(s); example r_succ_table_corr::tests::kernel_loc_cell_live
+- right: "166_973"
++ right: "167_011"
+
+1 failure(s); example r_w16_unsafe_docs::tests::unsafe_site_census_at_lane_truth
+-  left: (250, 74, 8, 3, 658, 1, 19)
++  left: (250, 74, 8, 3, 657, 1, 19)

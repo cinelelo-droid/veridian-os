@@ -1,0 +1,2 @@
+r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes
+r_rev_w21_console_open::tests::zero_unowned_production_bytes

@@ -1,0 +1,13 @@
+BASE b4e44487a3c2 / CONTENT 6ef55207b4e1: full raw gates both red.
+Head-only 2: foreign moving-window zero-byte review scope checks.
+Both witnesses identify only kernel/src/mm/vmm.rs; the checks used
+latest-merge..HEAD instead of their original authored review windows.
+Mechanical correction freezes review endpoints and preserves assertions;
+see scope-window-check.log for positive and negative range controls.
+Base-only 0. Common failures 867; unchanged normalized witnesses 659.
+Changed common witnesses 208 / distinct delta patterns 23.
+Every grouped delta inspected: source/unsafe/asm/marker statistics,
+module/row census, bookkeeping offsets or foreign live-window file lists.
+No new non-scope behavior failure observed in the complete comparison.
+Full failed-set and changed-witness artifacts retained beside this file.
+Final follow-up test gates are separate from the exact-content full run.

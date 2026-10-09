@@ -1,0 +1,15 @@
+BASE b4e44487: (12985, 867, 19)
+CONTENT 6ef55207: (12987, 869, 19)
+Head-only: 2; base-only: 0
+
+r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes
+
+thread 'r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes' (33401) panicked at src/r_rev_w21_cf9_reset.rs:317:9:
+rev lane carried production bytes: ["kernel/src/mm/vmm.rs"]
+
+r_rev_w21_console_open::tests::zero_unowned_production_bytes
+
+thread 'r_rev_w21_console_open::tests::zero_unowned_production_bytes' (33417) panicked at src/r_rev_w21_console_open.rs:288:9:
+rev lane carried production bytes: ["kernel/src/mm/vmm.rs"]
+
+BASE-ONLY WITNESSES
