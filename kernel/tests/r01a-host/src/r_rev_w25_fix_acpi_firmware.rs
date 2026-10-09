@@ -179,7 +179,7 @@ fn rev_bookkeeping_records_and_scope() {
                 if d.ends_with('/') {
                     f.starts_with(d)
                 } else {
-                    f == d
+                    f == *d
                 }
             });
             assert!(ok, "undisclosed file in lane window: {}", f);
