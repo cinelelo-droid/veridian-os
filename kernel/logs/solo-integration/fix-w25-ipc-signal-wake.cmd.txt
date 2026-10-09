@@ -1,0 +1,80 @@
+LANE: w25-fix-ipc-signal-wake
+BRANCH: lane/w25-fix-ipc-signal-wake
+BASE: 1f8316d0dee09829ee904d7822255e45bb6b0308 (origin/wave1-integration tip at branch)
+MISSION: heal F-IE-1 -- five residual idx-only unblock_thread( arms on
+SignalDelivery/commit-consumer paths now carry the resolved generation to
+unblock_thread_if_generation; F-IE-4 honest-checked (ruled safe-by-lifecycle).
+
+VERDICT: F-IE-1 closed by construction. All five arms destructure the
+resolved generation (BoundWaiter bound_gen / QueueWaiter generation /
+commit carry-out via .then_some(p.generation)) and wake via
+unblock_thread_if_generation gated on armed.is_some(). No CAP
+serialization added. Kernel-wide census at HEAD: idx-only
+unblock_thread( = 1 (space.rs:1615, F-IE-4 reclaim -- safe-by-lifecycle);
+unblock_thread_if_generation( = 31 (mod 23, sched 3, abi 2, irq 1,
+space 2).
+
+RE-AIMS (in-lane, tag "Re-aim (w25-fix-ipc-signal-wake)"):
+- r_audit_ipc_endpoint::IDX_ONLY_WAKE_CENSUS + site_table_wake_census +
+  defect_ie1_sites_verbatim + DEFECT_IE1_SITES needles -> healed text
+  (the three defect_ie1_* pins flip green at this head, per the card's
+  in-lane option; recorded in FIX_W25_IPC_SIGNAL_WAKE.md).
+- r_sch_rev1 + r_sch_r1_corr fault-forward needles -> committed-gen shape.
+- r_audit_capspace: space.rs 19,181 -> 19,210 (+29), "generation" 393 ->
+  405 (+12); counts re-derived live at HEAD.
+AMBIENT REDS NOT RE-AIMED (red at BASE, verified on detached base
+worktree): r_audit_ipc_endpoint::bookkeeping (END-row assert),
+r_corr_ipc_fase0::evidence_and_bookkeeping, r_exp_irq, r_ipc_fase4,
+r_rev_w5_sharedframe_nested, r_tcb_audit1::conformant_anchors_stand,
+r_tcb_corr/r_tcb_r1_corr/r_tcb_rev1 gen-surface censuses,
+r_w16_harness_m2::m2_bookkeeping. Also observed: the
+r_sch_r1_corr::tests::purge_refuses_stale_wait_instance /
+stale_cursor_append_never_splices_foreign_node fixture pair flip red
+nondeterministically at BOTH base and head across runs ("failed to
+allocate CDT root node" -- global CDT registry exhaustion under the
+test harness scheduler, not a lane regression).
+
+GATES: verbatim tails appended below.
+
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=/tmp/r01a-w25-ipcsw cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib r_fix_w25_ipc_signal_wake
+test r_fix_w25_ipc_signal_wake::tests::fix_bookkeeping ... ok
+test r_fix_w25_ipc_signal_wake::tests::fix_scope_defect_sites_only ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 14150 filtered out; finished in 0.06s
+
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=/tmp/r01a-w25-ipcsw cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib r_audit_ipc_endpoint
+failures:
+    r_audit_ipc_endpoint::tests::bookkeeping
+
+test result: FAILED. 15 passed; 1 failed; 0 ignored; 0 measured; 14146 filtered out; finished in 0.01s
+(r_audit_ipc_endpoint::bookkeeping is ambient red at BASE -- END-row
+assert for `| audit-ipc-endpoint |`; not re-aimed per convention. All
+three defect_ie1_* pins pass on the healed text.)
+
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=/tmp/r01a-w25-ipcsw cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib -- r_sch_rev1 r_sch_r1_corr r_audit_capspace
+test r_sch_r1_corr::tests::purge_refuses_stale_wait_instance ... FAILED
+
+failures:
+    r_sch_r1_corr::tests::purge_refuses_stale_wait_instance
+
+test result: FAILED. 28 passed; 1 failed; 0 ignored; 0 measured; 14133 filtered out; finished in 0.05s
+(fixture flake -- see AMBIENT REDS; every re-aimed pin green.)
+
+$ cargo +nightly-2026-09-02 check -p veridian-kernel --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.10s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+
+$ bash tools/check-abi-freeze.sh
+PASS (bound proof @ 2ab1e90cfc69) (amendment-backed drift): 18 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 2ab1e90cfc69 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+$ rustfmt --edition 2021 --check <authored files>
+authored test files: clean (0 diff lines). kernel/src files carry
+pre-existing unformatted regions; zero rustfmt diffs fall inside this
+lane's touched lines (verified region-by-region against the diff log --
+see kernel/logs/fix-w25-ipc-signal-wake/rustfmt-check.log).
+
+$ LC_ALL=C grep -cP '[^\x00-\x7F]' <each authored file>
+0 non-ASCII lines in every authored file.

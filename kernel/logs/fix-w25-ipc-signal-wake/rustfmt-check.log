@@ -1,0 +1,7 @@
+$ rustfmt --edition 2021 --check <authored test files>
+exit=0 (0 diff lines in authored files)
+
+$ rustfmt --edition 2021 --check kernel/src/{syscall/abi,arch/x86_64/interrupts,cap/space}.rs
+172
+pre-existing diff regions total; intersections with touched lines (abi 1300-1360 / irq 830-860 / space 6500-6560):
+(empty = none)

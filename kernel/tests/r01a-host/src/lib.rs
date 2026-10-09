@@ -11945,6 +11945,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_fix_w25_dma_record", /* Re-aim (dma-record-fix): sorted module admit */
         "r_fix_cap_destroy", /* Re-aim (w25-cap-destroy): this lane's mod admitted sorted */
         "r_fix_loader_harden", /* Re-aim (w25-loader-harden): this lane's mod admitted sorted */
+        "r_fix_w25_ipc_signal_wake", /* Re-aim (w25-fix-ipc-signal-wake): sorted module admit */
         "r_fix_w25_irq_kick_wedge", /* Re-aim (irq-kick-wedge-fix): sorted module admit */
         "r_fix_w25_sys2_atomicity", /* Re-aim (w25-sys2-atomicity): this lane's mod admitted sorted */
         "r_fix_w25_sys2_vspace", /* Re-aim (w25-sys2-vspace): sorted module admit */
@@ -13777,6 +13778,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-fileio-persist-rev |", /* Re-aim (rev-w25-fileio-persist): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-fix-capspace-rev |", /* Re-aim (rev-w25-fix-capspace): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-fix-capspace-rev |", /* Re-aim (corr-w25-fix-capspace-rev): corr ledger row admitted (pair-adjacent to the rev row) */
+        "| w25-fix-ipc-signal-wake |", /* Re-aim (w25-fix-ipc-signal-wake): this lane's ledger row admitted sorted */
         "| w25-fix-vspace-ucv-rev |", /* Re-aim (rev-w25-fix-vspace-ucv): review ledger row admitted sorted */
         "| corr-w25-fix-vspace-ucv |", /* Re-aim (corr-w25-fix-vspace-ucv): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-corr-vu-rev |", /* Re-aim (rev-w25-corr-vu): corr-review ledger row admitted (pair-adjacent to the corr row) */
@@ -29575,7 +29577,6 @@ pub mod r_audit_merge29_w1;
 // hatch.
 /* Re-aim (w25-audit-untyped-retype): this lane's END decl */
 pub mod r_audit_untyped_retype;
-
 // w25-audit-pci-config (`lane/w25-audit-pci-config`):
 // record-only exhaustive audit of PCI enumeration +
 // config-space machinery -- capability-chain walkers,
@@ -29587,7 +29588,19 @@ pub mod r_audit_untyped_retype;
 // kernel/logs/solo-integration/audit-pci-config.cmd.txt;
 // evidence kernel/logs/audit-pci-config/; TRACK-U
 // +1 END row | w25-pci-config |. Decl at END -- every
-// prior END-reaching reader carries the successor_admits
-// hatch.
 /* Re-aim (w25-audit-pci-config): this lane's END decl */
 pub mod r_audit_pci_config;
+// `r_fix_w25_ipc_signal_wake` -- lane w25-fix-ipc-signal-wake:
+// F-IE-1 heal -- the five residual idx-only `unblock_thread(` arms
+// on SignalDelivery/commit-consumer paths (abi IRQ-drain
+// BoundWaiter + QueueWaiter, the fault-forward committed arm, the
+// two domain-fault owner-signal arms) now carry the resolved
+// generation to `unblock_thread_if_generation`, F-IE-4
+// honest-checked (reclaim wake, safe-by-lifecycle, ruled). Fix doc
+// docs/tracku/FIX_W25_IPC_SIGNAL_WAKE.md; sidecar
+// kernel/logs/solo-integration/fix-w25-ipc-signal-wake.cmd.txt;
+// evidence kernel/logs/fix-w25-ipc-signal-wake/; TRACK-U +1 END
+// row `| w25-fix-ipc-signal-wake |`. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (w25-fix-ipc-signal-wake): this lane's END decl */
+pub mod r_fix_w25_ipc_signal_wake;

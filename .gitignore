@@ -2955,14 +2955,19 @@ kernel/logs/w13-virtio-rng/**/target/
 # audit-untyped-retype sidecar rides kernel/logs/
 # solo-integration/ (not the lane's own dir):
 !kernel/logs/solo-integration/audit-untyped-retype.cmd.txt
-
 # audit-pci-config gate logs ride kernel/logs/
 # audit-pci-config/ (brace line kept verbatim for the
-# sibling convention; the unbraced twins follow because git
-# wildmatch never expands braces in gitignore):
 !kernel/logs/audit-pci-config/**/*.{log,txt}
 !kernel/logs/audit-pci-config/**/*.log
 !kernel/logs/audit-pci-config/**/*.txt
 # audit-pci-config sidecar rides kernel/logs/
-# solo-integration/ (not the lane's own dir):
 !kernel/logs/solo-integration/audit-pci-config.cmd.txt
+# fix-w25-ipc-signal-wake gate logs ride kernel/logs/
+# fix-w25-ipc-signal-wake/ (brace line kept verbatim for the
+# record; the unbraced twins carry the pattern -- brace
+# expansion is not a gitignore feature).
+!kernel/logs/fix-w25-ipc-signal-wake/**/*.{log,txt}
+!kernel/logs/fix-w25-ipc-signal-wake/**/*.log
+!kernel/logs/fix-w25-ipc-signal-wake/**/*.txt
+# fix-w25-ipc-signal-wake sidecar rides kernel/logs/
+!kernel/logs/solo-integration/fix-w25-ipc-signal-wake.cmd.txt

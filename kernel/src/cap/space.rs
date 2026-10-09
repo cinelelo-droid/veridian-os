@@ -6506,23 +6506,52 @@ impl CapabilitySpace {
                     // spliced and armed, not just the wait queue.
                     match self.signal_notification_word_deliver_id(notif_id, word) {
                         Some(SignalDelivery::BoundWaiter {
-                            thread_idx, word, ..
+                            thread_idx,
+                            generation,
+                            word,
                         }) => {
-                            crate::sched::scheduler::with_tcb_mut(thread_idx, |tcb| {
-                                tcb.notification_bits = word;
-                                tcb.ipc_notified = true;
-                                tcb.ipc_deadline = 0;
-                                tcb.ipc_timed_out = false;
-                            });
-                            crate::sched::scheduler::unblock_thread(thread_idx);
+                            // w25-ipc-signal-wake (F-IE-1): stamp + wake
+                            // revalidate the (idx, generation) the bound
+                            // consult resolved under this same hold --
+                            // `alloc_slot` is not CAP-serialized, so a
+                            // remote delete+spawn in the gap must not
+                            // inherit either.
+                            let armed = crate::sched::scheduler::with_tcb_mut_if_generation(
+                                thread_idx,
+                                generation,
+                                |tcb| {
+                                    tcb.notification_bits = word;
+                                    tcb.ipc_notified = true;
+                                    tcb.ipc_deadline = 0;
+                                    tcb.ipc_timed_out = false;
+                                },
+                            );
+                            if armed.is_some() {
+                                crate::sched::scheduler::unblock_thread_if_generation(
+                                    thread_idx, generation,
+                                );
+                            }
                         }
                         Some(SignalDelivery::QueueWaiter {
-                            thread_idx, word, ..
+                            thread_idx,
+                            generation,
+                            word,
                         }) => {
-                            crate::sched::scheduler::with_tcb_mut(thread_idx, |tcb| {
-                                tcb.notification_bits = word;
-                            });
-                            crate::sched::scheduler::unblock_thread(thread_idx);
+                            // w25-ipc-signal-wake (F-IE-1): same
+                            // generation-exact stamp+wake as the door
+                            // arm -- a recycled slot drops both.
+                            let armed = crate::sched::scheduler::with_tcb_mut_if_generation(
+                                thread_idx,
+                                generation,
+                                |tcb| {
+                                    tcb.notification_bits = word;
+                                },
+                            );
+                            if armed.is_some() {
+                                crate::sched::scheduler::unblock_thread_if_generation(
+                                    thread_idx, generation,
+                                );
+                            }
                         }
                         Some(SignalDelivery::Idle) | None => {}
                     }
