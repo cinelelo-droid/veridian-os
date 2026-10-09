@@ -1,4 +1,4 @@
-TIMESTAMP: 2026-10-08T23:59Z
+TIMESTAMP: 2026-10-09T00:20Z
 RUNNER: Devin session 434472d3 (kernel-fix lane w25-broker-dropbomb)
 BRANCH: feat/w25-broker-dropbomb (branched off origin/wave1/integration tip 1f5e79d42)
 VERDICT: PASS -- F-PU-5 closed: every revoke_device error arm disarms the DropBomb before returning
@@ -47,18 +47,38 @@ PINS (kernel/tests/r01a-host/src/r_fix_w25_broker_dropbomb.rs, 11):
 
 GATES:
   1. own pins: cargo test --lib r_fix_w25_broker_dropbomb -> kernel/logs/w25-broker-dropbomb/own-pins.log
-     MODULE RUN: PENDING
+     MODULE RUN: PASS -- 11 passed; 0 failed; 0 ignored
+     (0.10s; 13809 filtered out)
   2. serial gate: cd /tmp && RUST_MIN_STACK=16777216
      R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=/tmp/cargo-brokerdb
      cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
-     FULL SUITE: PENDING (head-only ambient reds classified below)
+     FULL SUITE (head 41b4fc78b): 12960 passed; 841 failed;
+     19 ignored (252.11s). BASE leg 1f5e79d42 (detached wt,
+     same cmd, CARGO_TARGET_DIR=/tmp/cargo-brokerdb-base):
+     13116 passed; 674 failed; 19 ignored (259.88s).
+     comm(head,bases) -> 167 head-only reds classified below;
+     0 base-only heals; all 11 own pins ok in the head leg.
   3. cargo check -p veridian-kernel --target x86_64-unknown-none
      x4 profiles -> cargo-check.txt
   4. bash tools/check-abi-freeze.sh -> abi-freeze.txt
   5. rustfmt --edition 2021 own files; authored-window ASCII
 
-AMBIENT / FROZEN-COLLATERAL REDS: PENDING (classified after the
-  recorded head leg -- kernel/src-carrying lanes expect ~50
-  head-only scope/census/bookkeeping sibling pins).
+AMBIENT / FROZEN-COLLATERAL REDS: 167 head-only, all in the
+  documented census-drift classes a kernel/src-carrying lane
+  trips (my broker.rs delta shifts tree-level measurements):
+    98 recount/census cells (e.g. r_audit_merge4 kernel/src
+      recount tuple (250,166300,732,144) vs merged truth
+      (250,166284,732,144) -- +16B authored window)
+    61 scope/zero-production sibling sweep pins (their
+      declared-surface sets don't name my lane's surfaces,
+      e.g. r_sweep_ext_virtq flags AUDIT_FINDINGS.md)
+     7 bookkeeping/lib-census (END-position asserts shifted by
+      my appended END decl, e.g. r_ipc_fase1)
+     1 merged-truth table rederivation
+  0 base-only (nothing healed / nothing masked). Zero
+  revoke/broker/session-adjacent sibling pins in the head-only
+  set -- r_exp_revoke & sharedframe revoke pins were already
+  red at BASE. Representative stanzas in own-pins.log +
+  brokerdb-head-suite tails.
 
 PR: PENDING
