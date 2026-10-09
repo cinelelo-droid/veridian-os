@@ -1,0 +1,21 @@
+w25-audit-pio-effects -- interception leg enumeration at merge base 42083ca8f
+leg                                    | site                            | effect class | commit-vs-retire              | verdict
+PIO `in` dispatch                      | linux_leg.rs:22859-23370        | mixed        | reads before RAX wb :23365    | healed w25in_stage (F-PE-1)
+PIO `in` consuming reads               | :22904 :22908 :22910 :22912 :22944 :22961 :22965 :23238 :23266 :23293 :23327 | consuming | inside journal window | F-PE-1
+PIO `in` idempotent reads              | :22885 :22915 :22935 :22963 :22967 :22969 :22971 :23082 :23100-23180 | &self pure   | n/a | clean
+PIO `out` dispatch                     | linux_leg.rs:17805-22858        | apply        | post-retire (RIP advanced kernel-side; no leg-level fallible wb) | clean
+MSR wrmsr                              | :23412-23485                    | apply        | shadow commits before sreg doors :23440/:23459/:23464 | F-PE-2 F-PE-3
+MSR rdmsr                              | :23488-23523                    | pure read    | two-step retire :23501 :23521 | F-PE-5
+CPUID                                  | :23383-23397                    | pure compute | four-step retire :23390-23393 | F-PE-6
+NPF/EPT mmio service                   | :23526-24036 -> :2833-3002      | mixed        | staged apply :2998 after RIP retire :2989 | clean (F-VD-2 heal)
+NPF doorbell service                   | :23599-24036                    | consuming    | map :23614+ before service :23645/:23755/:23780 | clean
+W9 trap gmem_unmap/map                 | :23575-23588                    | apply        | unmap before re-map; bounded  | clean
+HALT/PAUSE wake                        | :24036-24829                    | consuming    | ch0 drain :24526+ BEFORE inject gate :24563; take_* drains after .is_ok() | F-PE-4
+pre-dispatch staged-inject drain       | :17346-17600                    | consuming    | take_* gated on is_ok :17430/:17550/:17595 | clean
+EXCEPTION / W19Dlvry                   | :24870-25443                    | apply        | injects gate consumes :25384/:25401 | clean
+EXTERNAL_INTERRUPT                     | :25443+                         | none         | rip-read sample skip          | clean
+TIMER / KICK                           | :25526+                         | none         | census/yield                  | clean
+Eoi exit (UNKNOWN p1!=0)               | :16436                          | consuming    | ioapic.eoi unconditional; no retire after | clean
+default / SHUTDOWN / INVALID           | :25608/:24829/:24864            | none/apply   | park commits                  | clean
+run_result Err arm                     | :25672+                         | none         | break                         | clean
+hypercall (VMCALL)                     | --                              | none         | folds kernel-side (vmxrun.rs:1524 reason 18) | no leg exists

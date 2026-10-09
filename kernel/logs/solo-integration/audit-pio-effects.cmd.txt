@@ -1,0 +1,67 @@
+audit-pio-effects -- verbatim gate tails (record-only audit lane)
+
+lane: w25-audit-pio-effects (branch lane/w25-audit-pio-effects)
+base: 42083ca8f53c4954fdfb151cb76e861a2b5c1517 (wave1/integration tip)
+content commit: f21dd19862ac6d68afac5e36dedaba81dc1000ff (LANE_HEAD)
+
+== gate 1: own-module pins ==
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> \
+  CARGO_TARGET_DIR=/tmp/pe-target cargo test \
+  --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib \
+  r_audit_pio_effects
+
+pre-freeze run (LANE_HEAD still PENDING, sidecar absent):
+  test r_audit_pio_effects::tests::audit_docs_exist_and_pin_sha ... ok
+  test r_audit_pio_effects::tests::findings_rows_present ... ok
+  test r_audit_pio_effects::tests::self_audit_section ... ok
+  test r_audit_pio_effects::tests::lexical_recount_matches_doc ... ok
+  defect_state_pins: first-run needle drift on the two-line
+  `let _ =` sreg discard fixed (F-PE-3); window_diff + lane_records
+  expected-red until the records-pin commit (PENDING hatch +
+  sidecar-not-yet-written).
+
+post-fix single-test rerun:
+  test r_audit_pio_effects::tests::defect_state_pins ... ok
+  test result: ok. 1 passed; 0 failed; 14110 filtered out
+
+== gate 2: abi-freeze ==
+$ bash tools/check-abi-freeze.sh
+  ... (79 manifest-touching transitions walked)
+  PASS: all 79 manifest-touching transition(s) since latest gated
+  manifest commit 3bb2feb4a4e3 are amendment-covered
+  PASS: frozen surface identical to committed manifest (regen
+  provenance verified)
+  exit 0
+  (mid-walk line 'FAIL (regen provenance @ 240cc1078e09): amendment
+  marker(s) cite evidence that does not resolve: decision
+  A-IPC5-1-ABSOLUTE-DEADLINE.md' is a non-fatal marker-cite note
+  inside the provenance walk; the gate's terminal verdict is PASS)
+
+== gate 3: rustfmt ==
+$ rustfmt --edition 2021 kernel/tests/r01a-host/src/r_audit_pio_effects.rs
+  (write pass applied; --check now clean)
+
+== gate 4: US-ASCII ==
+python byte scan over authored files (AUDIT-PIO-EFFECTS-W1.md,
+w25-pio-effects.md, AUDIT_PIO_EFFECTS_W1.md, r_audit_pio_effects.rs,
+evidence/*): zero non-ASCII bytes. The em-dashes grep flags in
+.gitignore (:195/:214/:221) and TRACK-U-NATIVE-USERLAND.md (:1/:5/:10)
+are pre-existing repo content outside this lane's appended lines.
+
+== final green tail (records-pin commit) ==
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> \
+  CARGO_TARGET_DIR=/tmp/pe-target cargo test \
+  --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib \
+  r_audit_pio_effects
+
+running 7 tests
+test r_audit_pio_effects::tests::self_audit_section ... ok
+test r_audit_pio_effects::tests::findings_rows_present ... ok
+test r_audit_pio_effects::tests::audit_docs_exist_and_pin_sha ... ok
+test r_audit_pio_effects::tests::window_diff_is_records_only ... ok
+test r_audit_pio_effects::tests::defect_state_pins ... ok
+test r_audit_pio_effects::tests::lane_records_admitted ... ok
+test r_audit_pio_effects::tests::lexical_recount_matches_doc ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured;
+14104 filtered out; finished in 0.08s

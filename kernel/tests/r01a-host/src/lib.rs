@@ -11616,6 +11616,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_merge38", /* Re-aim (audit-merge-38): this lane's pin mod admitted sorted */
         "r_audit_merge39", /* Re-aim (audit-merge-39): this lane's pin mod admitted sorted */
         "r_audit_merge40", /* Re-aim (audit-merge-40): this lane's pin mod admitted sorted */
+        "r_audit_pio_effects", /* Re-aim (w25-audit-pio-effects): this lane's pin mod admitted sorted */
         "r_audit_pmint", /* Re-aim (audit-pm-internals): this lane's mod admitted sorted */
         "r_audit_registry2", /* Re-aim (audit-registry-2): this lane's mod admitted sorted */
         "r_audit_shellsurf", /* Re-aim (audit-shell-surface): this lane's mod admitted sorted */
@@ -12997,6 +12998,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-merge-40 |", /* Re-aim (audit-merge-40): this lane's ledger row admitted sorted */
         "| audit-mm-1 |",
         "| audit-pci-1 |",
+        "| audit-pio-effects |", /* Re-aim (w25-audit-pio-effects): this lane's ledger row admitted sorted */
         "| audit-pm-internals |", /* Re-aim (audit-pm-internals): this lane's ledger row admitted sorted */
         "| audit-plat-1 |",
         "| audit-registry-2 |", /* Re-aim (audit-registry-2): this lane's ledger row admitted sorted */
@@ -29505,3 +29507,18 @@ pub mod r_audit_merge28_w1;
 // reader carries the successor_admits hatch.
 /* Re-aim (rev-w25-fix-loader): this lane's END decl */
 pub mod r_rev_w25_fix_loader;
+
+// w25-audit-pio-effects (`lane/w25-audit-pio-effects`):
+// record-only exhaustive audit of the effect-before-
+// retire defect family (F-VR-5 class) across every VMM
+// interception leg + virtio device models at merge base
+// 42083ca8f. Audit doc docs/audits/AUDIT-PIO-EFFECTS-W1.md;
+// findings docs/tracku/reviews/w25-pio-effects.md; lane card
+// docs/tracku/AUDIT_PIO_EFFECTS_W1.md; sidecar
+// kernel/logs/solo-integration/audit-pio-effects.cmd.txt;
+// evidence kernel/logs/audit-pio-effects/; TRACK-U
+// +1 END row | audit-pio-effects |. Decl at END -- every
+// prior END-reaching reader carries the successor_admits
+// hatch.
+/* Re-aim (w25-audit-pio-effects): this lane's END decl */
+pub mod r_audit_pio_effects;
