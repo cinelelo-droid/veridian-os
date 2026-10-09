@@ -1,0 +1,12 @@
+r_audit_merge26_w1::tests::decl_census
+r_audit_merge26_w1::tests::defect_states_verbatim
+r_audit_merge26_w1::tests::merge_unions_verified
+r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces
+r_corr_w25_acct::tests::corr_scope_records_and_declared_surfaces_only
+r_corr_w25_ptrace::tests::corr_scope_persona_and_records_only
+r_corr_w25_syslog_kmsg::tests::corr_scope_census_machinery_only
+r_corr_w25_unshare::tests::corr_scope_declared_surfaces
+r_rev_w16_unsafe_docs::tests::bookkeeping
+r_rev_w25_fix_loader::tests::defect_n_ldrrev1_r014_cluster_cells_stale
+r_rev_w25_fix_loader::tests::defect_n_ldrrev2_ledger_elf_path
+r_sweep_ext_virtq::tests::t::scope_declared_surfaces

@@ -214,6 +214,11 @@ Consolidated defect queue from the external static-audit agents (gpt6.1 sol), ve
 | F-VR-4 | n | re-aimed F-VD-1 audit-pin assert is presence-only (`contains`) though its comment claims "both chain-walk legs" -- a one-leg heal/regression is invisible; two-site coverage lives only in the fix pin's `count() == 2` | kernel/tests/r01a-host/src/r_audit_virtio_dev.rs defect_state_pins | corr-w25-virtio-dev-rev | MERGED (PR #738) |
 | F-VR-5 | n | residual effect-before-retire family in the PIO `in` leg: consuming device reads (uart_rx.reg_read RBR drain :22875, pit/pit2/rtc/pic reads, w11_cf8.read :23053, virtio io_read sites :23209/:23237/:23264/:23298 whose pci.rs:1035-1038 ISR touch is read-to-clear) commit device state before the fallible `vcpu_reg_write(RAX)` retire :23332 -- a failed writeback replays `in` and drops the consumed state; the audit's interception-layer "else clean" claim missed the read-side mirror of F-VD-2. Same unproven-trigger caveat (no observed writeback failure) | vmm_smoke/src/linux_leg.rs:22875-23332 + vmm_smoke/src/virtio/pci.rs:1035-1038 | corr-w25-virtio-dev-rev | MERGED (PR #738) |
 
+## rev-w25-fix-loader findings (hostile re-verification of the F-LD fix chain; verdict CLEAN, all n)
+
+| F-LDR-1 | n | `docs/ring0/R0_14_TCB_STATEMENT.md` cluster cells `loader/` (931) + `component/` (18,050) were not re-aimed under this chain -- live recounts are 1,027/18,053, the +99 the total row's own re-aim comment claims applied only to the total cell (167,319, live-true); ambient pre-existing staleness in sibling cells disclosed in the rev doc, not charged | docs/ring0/R0_14_TCB_STATEMENT.md cluster table (loader/, component/ rows) | corr-w25-loader-rev | OPEN |
+| F-LDR-2 | n | F-LD-4/F-LD-5 site cells name `component/elf.rs` -- a path that never existed at any revision (real file `kernel/src/loader/elf.rs`; audit doc `w25-loader.md` names it correctly, only the ledger cells drifted). F-VR-2/F-M26-1 class | docs/tracku/AUDIT_FINDINGS.md F-LD-4/F-LD-5 rows | corr-w25-loader-rev | OPEN |
+
 ## Prior kernel-defect queue (closed)
 
 F-CFG-8 (capability-scan bound) — MERGED @2dcf8d5df · F-INJ-2/3/4 (event injection) — MERGED @7db54d663 · F-ENUM-6 (x2APIC VERSION read-only) — MERGED @4e5512139 · F-TMR-6 — closed previously.

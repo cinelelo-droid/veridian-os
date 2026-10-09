@@ -1,0 +1,39 @@
+=== FINDING SITES: F-LDR-1..2 receipts at tip 0f28ff9fa ===
+
+--- F-LDR-1 (n): R0_14 cluster cells not re-aimed under this chain ---
+docs/ring0/R0_14_TCB_STATEMENT.md cluster table (:516-529):
+| `arch/` (incl. `x86_64/`, `x86_64/hypervisor/`) | 25 | 20,180 | **320** | **91** | <!-- Re-aim (merge-corr-w25-audit-mega2 integrator): fu
+| `mm/` | 10 | 6,804 | 61 | 20 | `vmm` 28/11, `tlb` 15/4, `pmm` 13/0, `usercopy` 3/2, `mod` 2/3, `frame` 0/0 <!-- Re-aim (merge-corr-w25-aud
+| `syscall/` | 5 | 11,860 | 51 | 0 | <!-- Re-aim (corr-w25-audit-mega2): fused-tip recount -- syscall/ 11,556 -> 11,860 (+304; mega2 +12 SAF
+| `iommu/` | 14 | 9,227 | 44 | 2 | `intel_vtd` 23, `amd_vi` 19, `mod` 2 <!-- Re-aim (corr-w25-audit-mega2): fused-tip recount -- iommu/ 8,97
+| `sched/` | 8 | 8,466 | 19 | 13 | <!-- Re-aim (corr-w25-audit-mega2): fused-tip recount -- sched/ 8,248 -> 8,466, unsafe{ 20 -> 19 (mega2 O
+| `loader/` | 4 | 931 | 10 | 0 | <!-- Re-aim (corr-w25-audit-mega2): fused-tip recount -- loader/ 920 -> 931 (+11; mega2 boot-expect reflow 
+| `acpi/` | 9 | 2,962 | 10 | 0 | `rsdp` 4, `sdt` 3, `mod` 2, `madt` 1 <!-- Re-aim (merge-corr-ipc-fase1): cluster/total cells re-derived at 
+| `cap/` | 8 | 19,119 | 27 | 1 | <!-- Re-aim (corr-w25-audit-mega2): fused-tip recount -- cap/ 18,593 -> 19,119, unsafe{ 16 -> 27 (mega2 +24
+| `virtio/` | 35 | 15,299 | 7 | 0 | all 7 in `transport.rs` -- sec.4.2(b) <!-- Re-aim (merge-corr-ipc-fase1): cluster/total cells re-derived 
+| `pci/` | 5 | 1,294 | 3 | 1 | `ecam.rs` 3/1 -- the sec.4.1/sec.4.3 volatile pair <!-- Re-aim (merge-corr-ipc-fase1): cluster/total cells re-de
+| `ipc/` | 5 | 2,146 | 5 | 0 | <!-- Re-aim (sweep-w16-census): ipc/ 2,123 -> 2,146 (+23 -- fase5/fase6 endpoint legs at fused tip) --> <!-- 
+| `platform/` | 55 | 42,671 | 0 | 0 | ported-model half -- `#![forbid(unsafe_code)]` roots <!-- Re-aim (merge-corr-ipc-fase1): cluster/tota
+| `component/` | 58 | 18,050 | 0 | 0 | <!-- Re-aim (corr-w25-audit-mega2): component/ 18,041 -> 18,050 (+9 -- the consumer.rs match arm for 
+| top-level (`kernel/src/*.rs`) | 8 | 7,710 | 86 | 16 | <!-- Re-aim (corr-w25-audit-mega2): fused-tip recount -- files 7 -> 8 (+guest_apic.r
+| **total** | **250** | **167,319** | <!-- Re-aim (merge-fix-w25-loader integrator): fused-tip recount -- kernel/src 167,220 -> 167,319 (+99
+
+stated cell vs live recount (pin wc convention):
+  loader/    cell=931    live=1,027  (+96 -- this chain's elf.rs heal legs)
+  component/ cell=18,050 live=18,053 (+3 -- this chain's consumer.rs heal)
+  => the re-aim's own total-row comment claims '+99 loader/elf/component
+     F-LD heal legs' but applies it only to the total cell, not the two
+     cluster cells it belongs to.
+ambient (pre-existing, NOT charged to this chain): acpi +10, cap +43,
+  ipc +24, pci +4, platform +16, virtio +41 = +138; vm/ (1 file, 363
+  loc) is a live dir with no row -- table covers 12 of 22 top dirs.
+
+--- F-LDR-2 (n): AUDIT_FINDINGS F-LD-4/F-LD-5 site cells name a path
+    that never existed ---
+| F-LD-4 | n (P4) | page-granular `e_entry` check accepts entries into NX/W pages or alignment slack; `p_flags=0` PT_LOAD widened to readable | component/elf.rs:405-424,113-127 | fix-w25-loader | MERG
+| F-LD-5 | n | `.expect` panic-on-alloc sites inside `load_elf` reachable on unauthenticated initrd bytes | component/elf.rs:329,347,360 | fix-w25-loader | MERGED (PR #735, SUSPECT) |
+
+real file: kernel/src/loader/elf.rs (component/elf.rs: 0 adds in all
+history, incl. at audit base a98ea2543). Audit doc w25-loader.md names
+loader/elf.rs correctly -- only the ledger cells drifted. F-VR-2/
+F-M26-1 class.

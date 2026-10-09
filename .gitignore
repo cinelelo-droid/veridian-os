@@ -2901,3 +2901,13 @@ kernel/logs/w13-virtio-rng/**/target/
 # audit-merge-28-w1 sidecar rides kernel/logs/
 # solo-integration/ (not the lane's own dir):
 !kernel/logs/solo-integration/audit-merge-28-w1.cmd.txt
+
+# rev-w25-fix-loader gate logs ride kernel/logs/
+# rev-w25-fix-loader/ (brace line kept verbatim for the
+# record even where the git version does not expand it):
+!kernel/logs/rev-w25-fix-loader/**/*.{log,txt}
+!kernel/logs/rev-w25-fix-loader/**/*.log
+!kernel/logs/rev-w25-fix-loader/**/*.txt
+# rev-w25-fix-loader sidecar rides kernel/logs/
+# solo-integration/ (not the lane's own dir):
+!kernel/logs/solo-integration/rev-w25-fix-loader.cmd.txt

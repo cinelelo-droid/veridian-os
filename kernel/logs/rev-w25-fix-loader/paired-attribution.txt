@@ -1,0 +1,75 @@
+rev-w25-fix-loader PAIRED SUITE ATTRIBUTION
+============================================
+
+Legs (sequential, isolated CARGO_TARGET_DIR per leg,
+R01A_HOST_REPO_ROOT pointed at each worktree):
+  base: /home/ubuntu/repos/vos-base-ldr detached @
+        0f28ff9fa0868c290316813493047f001a712ac0 (merge+re-aim tip)
+  head: /home/ubuntu/repos/veridian-os-rev-w25-fix-loader at lane
+        head (content commit + records on disk)
+
+Totals:
+  base: 13,128 passed / 902 failed   (paired/base-suite.log)
+  head: 13,127 passed / 904 failed   (paired/head-suite.log)
+
+Failure-set diff (sorted unique FAILED names):
+  new reds (head-only):   12   paired/new-reds.txt
+  healed  (base-only):     0   paired/healed-by-lane.txt
+
+HEALED = 0 is the honest value for a records-only review leg:
+this lane changes zero production or sibling-pin bytes, so no
+ambient red can flip green.
+
+NEW REDS (12) -- classification:
+
+OWN EXPECTED-REDS (2) -- defect_* pins asserting the corrected
+shapes for this lane's F-LDR-1..2 findings; red by design until
+the corr leg heals them:
+  r_rev_w25_fix_loader::tests::defect_n_ldrrev1_r014_cluster_cells_stale
+  r_rev_w25_fix_loader::tests::defect_n_ldrrev2_ledger_elf_path
+
+AMBIENT CENSUS FLIPS (3) -- r_audit_merge26_w1's frozen
+bookkeeping counts move because THIS lane's own records exist
+(head-suite.log assertion text in quotes):
+  decl_census            "pub mod decl census"
+                         left 1364 / right 1363   (+1: this
+                         lane's END mod decl admitted by
+                         successor_admits)
+  merge_unions_verified  "TRACK-U rows: 1,137 audited + own
+                         END row + later landings"
+                         left 1151 / right 1150   (+1: this
+                         lane's END row)
+  defect_states_verbatim "whole-tree defect-site census"
+                         left 1131 / right 1127   (+4: this
+                         module contributes 2 `fn defect_`
+                         test sites + 2 literal "fn defect_"
+                         string sites in its own census
+                         helper -- same self-counting the
+                         sibling census pins carry)
+
+AMBIENT SCOPE/DELTA FLIPS (7) -- sibling lanes' scope pins walk
+their own lane-delta window and trip on this lane's NEW review
+doc docs/tracku/reviews/rev-w25-fix-loader.md existing inside
+that window (panic text in quotes; written before this lane
+existed, so the doc is "undeclared" to them):
+  r_corr_w25_acct::tests::corr_scope_records_and_declared_surfaces_only
+        "undeclared surface in the delta:
+         docs/tracku/reviews/rev-w25-fix-loader.md"
+  r_corr_w25_ptrace::tests::corr_scope_persona_and_records_only
+  r_corr_w25_syslog_kmsg::tests::corr_scope_census_machinery_only
+  r_corr_w25_unshare::tests::corr_scope_declared_surfaces
+  r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces
+        "undeclared file in the lane delta:
+         docs/tracku/reviews/rev-w25-fix-loader.md"
+  r_rev_w16_unsafe_docs::tests::bookkeeping
+        "reviewed-lane byte touched:
+         docs/tracku/reviews/rev-w25-fix-loader.md"
+  r_sweep_ext_virtq::tests::t::scope_declared_surfaces
+        "sweep lane touched undeclared surface
+         docs/tracku/reviews/rev-w25-fix-loader.md"
+
+Verdict: zero surprise reds. Every head-only failure is either
+this lane's designed expected-red pair or a frozen sibling
+census/scope pin tripping on the existence of this lane's
+records -- the standard per-lane bookkeeping wake. The next
+maintenance/re-aim pass re-freezes them.
