@@ -343,13 +343,13 @@ Component manifest parser/validator audit (32-file deep-walk census 12,346 lines
 
 | ID | Sev | Finding | Site | Fix lane | Status |
 |----|-----|---------|------|----------|--------|
-| F-CP-1 | m | only rights gate on the mint path is vacuous: `validate_declared_grants(&parsed, RIGHTS_ALL)` passes parent=0x1F so every closed-class capability request (internet-listen, shared-data RW, exclusive device/compute) passes declaration-time bounding unchecked; latent trap for the future DeriveFrom call site (disclosed F-COMP-1-3) | kernel/src/component/consumer.rs:69,303 + validator.rs:255 | -- | OPEN |
-| F-CP-2 | n | `InternalInvariant` sentinel reachable from valid input: V1/V2 manifest or V3 `linux_executable` manifest parses clean then hits InternalInvariant arms in the pin resolver + both consume paths (F-17a residual class) | kernel/src/component/consumer.rs:434,441,754,827 | -- | OPEN |
-| F-CP-3 | n | consume-step diagnostics flatten all ~30 ParseError classes to `ManifestTruncated` (incl. InputTooLarge where input is too LONG); post-parse `validate_manifest_version` is a dead gate (parser enforces the same set) | kernel/src/component/consumer.rs:266,274 | -- | OPEN |
-| F-CP-4 | n | declared policy surface parsed+validated then discarded: every ComponentEntry gets `CapGrantSet::new()` / `RuntimeSpec::default()` / `IsolationPolicy::new(0)` -- capability_requests and memory/cpu/storage limits have zero effect on the spawned entry | kernel/src/component/consumer.rs:318-320 + types/component_model.rs:19-20 | -- | OPEN |
-| F-CP-5 | n | aggregate validators unwired: validate_acyclic (recursive dfs, bounded 32) / name_uniqueness / root_task_uniqueness / memory_quota / ipc_allowlist_consistency exist only in tests; consumer open-codes dedupe+root+count instead -- duplicate-implementation drift surface | kernel/src/component/validator.rs:169,196,214,267,289 vs consumer.rs:833-853 | -- | OPEN |
-| F-CP-6 | n | capability_request_to_rights ignores access qualifiers: Listen->R vs Connect->R|W (passive bind gets fewer rights than active dial); Shared==Exclusive->R|W for device+compute; Invoke==Subscribe->R | kernel/src/component/consumer.rs:157-176 | -- | OPEN |
-| F-CP-7 | n | ustar find_file early-EoA (first NUL-byte pair) + first-match semantics: crafted initramfs can shadow the pinned member behind a fake-EoA block or front-run a same-named decoy -- both fail closed (InitramfsFileAbsent / HashMismatch), availability-only | kernel/src/component/ustar.rs:43-45,60 | -- | OPEN |
+| F-CP-1 | m | only rights gate on the mint path is vacuous: `validate_declared_grants(&parsed, RIGHTS_ALL)` passes parent=0x1F so every closed-class capability request (internet-listen, shared-data RW, exclusive device/compute) passes declaration-time bounding unchecked; latent trap for the future DeriveFrom call site (disclosed F-COMP-1-3) | kernel/src/component/consumer.rs:69,303 + validator.rs:255 | -- | MERGED (PR #756) |
+| F-CP-2 | n | `InternalInvariant` sentinel reachable from valid input: V1/V2 manifest or V3 `linux_executable` manifest parses clean then hits InternalInvariant arms in the pin resolver + both consume paths (F-17a residual class) | kernel/src/component/consumer.rs:434,441,754,827 | -- | MERGED (PR #756) |
+| F-CP-3 | n | consume-step diagnostics flatten all ~30 ParseError classes to `ManifestTruncated` (incl. InputTooLarge where input is too LONG); post-parse `validate_manifest_version` is a dead gate (parser enforces the same set) | kernel/src/component/consumer.rs:266,274 | -- | MERGED (PR #756) |
+| F-CP-4 | n | declared policy surface parsed+validated then discarded: every ComponentEntry gets `CapGrantSet::new()` / `RuntimeSpec::default()` / `IsolationPolicy::new(0)` -- capability_requests and memory/cpu/storage limits have zero effect on the spawned entry | kernel/src/component/consumer.rs:318-320 + types/component_model.rs:19-20 | -- | MERGED (PR #756) |
+| F-CP-5 | n | aggregate validators unwired: validate_acyclic (recursive dfs, bounded 32) / name_uniqueness / root_task_uniqueness / memory_quota / ipc_allowlist_consistency exist only in tests; consumer open-codes dedupe+root+count instead -- duplicate-implementation drift surface | kernel/src/component/validator.rs:169,196,214,267,289 vs consumer.rs:833-853 | -- | MERGED (PR #756) |
+| F-CP-6 | n | capability_request_to_rights ignores access qualifiers: Listen->R vs Connect->R|W (passive bind gets fewer rights than active dial); Shared==Exclusive->R|W for device+compute; Invoke==Subscribe->R | kernel/src/component/consumer.rs:157-176 | -- | MERGED (PR #756) |
+| F-CP-7 | n | ustar find_file early-EoA (first NUL-byte pair) + first-match semantics: crafted initramfs can shadow the pinned member behind a fake-EoA block or front-run a same-named decoy -- both fail closed (InitramfsFileAbsent / HashMismatch), availability-only | kernel/src/component/ustar.rs:43-45,60 | -- | MERGED (PR #756) |
 
 ### rev-w25-fix-pci-config (PR #753)
 
@@ -357,7 +357,7 @@ Hostile re-verification of merge adaf5a7cf (w25-fix-pci-config chain) -- CLEAN 0
 
 | ID | Sev | Finding | Site | Fix lane | Status |
 |----|-----|---------|------|----------|--------|
-| F-PCFX-REV-1 | n | phys_deny push swallow -- a phys_deny-table-full push drops the denial silently (bounded; table is 16-deep) | platform/device_tree.rs phys_deny path | corr queued on next slot | OPEN |
+| F-PCFX-REV-1 | n | phys_deny push swallow -- a phys_deny-table-full push drops the denial silently (bounded; table is 16-deep) | platform/device_tree.rs phys_deny path | corr queued on next slot | MERGED (PR #757) |
 
 ### rev-w25-fix-untyped-retype (PR #754)
 
@@ -369,3 +369,28 @@ Hostile re-verification of merge 38b56c569 (w25-fix-untyped-retype chain) -- REV
 | F-UR-REV-2 | n | frames table unquota'd for Frame/IoMem retype products (12,288 shared slots; F-UR-2 class, disclosed scope cut) | cap registries | corr queued | OPEN |
 | F-UR-REV-3 | nn | audit F-UR-1/2 pin anchors stale after heal | r_audit_untyped_retype.rs | healed inline post-#754 | MERGED |
 | F-UR-REV-4 | nn | up-to-1-GiB scrub under the single CAP_SPACE lock, bound unaccounted (latency/DoS residual) | untyped retype scrub arm | corr queued | OPEN |
+
+### audit-tlb-liveness (PR pending)
+
+Deep static audit of the TLB liveness bookkeeping state machine -- the
+acknowledged-shootdown coordinator (`ShootdownState` machine, REQUEST_*
+publication slots, ACKNOWLEDGED_MASK/ACK_FOR_ID epoch accounting, per-CPU
+ACTIVE/PENDING vspace records, ONLINE_TLB_CPUS set, `tlb_stale` TCB sweep)
+and every consumer of that bookkeeping (IDT vector 251, syscall entry +
+fastpath publishes, scheduler install, VMM flush callers + destroy consult,
+SMP registration, ECAM shared-half flush). Single-request protocol is sound:
+completion cannot be forged, stale/duplicate acks are contained, every defect
+is fail-closed. Live defect class: the non-atomic epoch handoff around
+REQUEST_STATE. Verdict 0C/0M/1m/7n. Doc: docs/tracku/AUDIT_TLB_LIVENESS_W1.md.
+Pin: r_audit_tlb_liveness.
+
+| ID | Sev | Finding | Site | Fix lane | Status |
+|----|-----|---------|------|----------|--------|
+| F-TLB-1 | m | post-release `Completed` store can clobber a successor request's Published/IpisSent/WaitingForAcks -- remote handlers early-return on terminal state, successor's target_mask never satisfiable, spurious TimedOut under back-to-back shootdowns (fail-closed, caller rollback) | kernel/src/mm/tlb.rs:382-383,431-432 | fix lane pending | OPEN |
+| F-TLB-2 | n | torn (state,id,mask) handler reads across an epoch boundary let a stale in-flight handler inject a bit outside the successor's real target_mask into ACKNOWLEDGED_MASK -- strict equality never holds, spurious TimedOut | kernel/src/mm/tlb.rs:541-576,596-609 | fix lane pending | OPEN |
+| F-TLB-3 | n | mid-loop IPI send failure (`?` at :483) aborts with REQUEST_STATE left Published (non-terminal) -- dead request stays handler-acceptable until the next prepare, no terminal transition recorded | kernel/src/mm/tlb.rs:470-483 | fix lane pending | OPEN |
+| F-TLB-4 | n | 8-slot ACTIVE/PENDING registry vs 4-CPU online-mask bound mismatch -- publish_* write cpu<8, registration/shootdown cap cpu<4: slots 4..7 recordable-but-never-targetable, stale PENDING there permanently blocks destroy_vspace | kernel/src/mm/tlb.rs:21,207-208,235-245,273-277 + tlb_targets.rs:4 | fix lane pending | OPEN |
+| F-TLB-5 | n | ONLINE_TLB_CPUS is set-only (register fetch_or, no clear path) -- a wedged/removed AP poisons every later shootdown permanently; TLB_ACK_SPIN_LIMIT is a fixed loop count not a duration | kernel/src/mm/tlb.rs:24,78,211 | fix lane pending | OPEN |
+| F-TLB-6 | n | tlb_protocol ShootdownModel diverges from production: model ack accepts only WaitingForAcks (handler accepts Published|IpisSent too), rejects DuplicateAck (handler ORs silently), complete() lacks the state gate, Faulted never produced -- spec mirror, not simulable | kernel/src/mm/tlb_protocol.rs:20,129-161 vs tlb.rs:541-609 | fix lane pending | OPEN |
+| F-TLB-7 | n | mark_inactive_threads_stale sweeps all MAX_THREADS=256 entries under per-entry locks post-completion while caller's PAGE_TABLE_EDIT_LOCK is still held -- latency amplification on every vspace shootdown | kernel/src/mm/tlb.rs:385,611-620 | fix lane pending | OPEN |
+| F-TLB-8 | n | non-topology build indexes the tracker by raw APIC id (current_cpu_index :202-204, send `cpu as u8` :488) -- dense-0..3 assumption; non-dense APIC ids either refuse registration or park records in dead slots (F-TLB-4) | kernel/src/mm/tlb.rs:202-204,228,488 | fix lane pending | OPEN |

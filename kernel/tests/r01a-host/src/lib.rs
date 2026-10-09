@@ -10551,7 +10551,6 @@ pub mod r_lo_corr;
 // assistant::stream_fetch), the report/ledger-END/sidecar fields,
 // `pub mod r_urt_rev1;` LAST, and the merged recount cells
 // 246/146,500/570/135.
-pub mod r_urt_rev1;
 
 // r_plat_audit1 — audit/plat-1 lane pins (cycle 24): the platform
 // surface audit — findings-filed 0c/0M/2m/3n (the IORT RC-segment
@@ -11624,6 +11623,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_pmint", /* Re-aim (audit-pm-internals): this lane's mod admitted sorted */
         "r_audit_registry2", /* Re-aim (audit-registry-2): this lane's mod admitted sorted */
         "r_audit_shellsurf", /* Re-aim (audit-shell-surface): this lane's mod admitted sorted */
+        "r_audit_tlb_liveness", /* Re-aim (w25-audit-tlb-liveness): this lane's pin mod admitted sorted */
         "r_audit_untyped_retype", /* Re-aim (w25-audit-untyped-retype): this lane's pin mod admitted sorted */
         "r_audit_userlandrt", /* Re-aim (audit-userland-rt): this lane's mod admitted sorted */
         "r_audit_vfssrv", /* Re-aim (audit-vfs-server): this lane's mod admitted sorted */
@@ -11851,6 +11851,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_mount_setattr", /* Re-aim (corr-w25-mount-setattr): corr pin mod admitted sorted */
         "r_corr_w25_netlink_route", /* Re-aim (corr-w25-netlink-route): corr pin mod admitted sorted */
         "r_corr_w25_perf_event", /* Re-aim (corr-w25-perf-event): corr pin mod admitted sorted */
+        "r_corr_w25_physdeny_swallow", /* Re-aim (corr-w25-physdeny-swallow): corr pin mod admitted sorted */
         "r_corr_w25_pidfd", /* Re-aim (corr-w25-pidfd): corr pin mod admitted sorted */
         "r_corr_w25_pkeys", /* Re-aim (corr-w25-pkeys): corr pin mod admitted sorted */
         "r_corr_w25_posix_mq", /* Re-aim (corr-w25-posix-mq): corr pin mod admitted sorted */
@@ -13027,6 +13028,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-shell-surface |", /* Re-aim (audit-shell-surface): this lane's row admitted sorted */
         "| audit-syscall-1 |",
         "| audit-tcb-1 |",
+        "| audit-tlb-liveness |", /* Re-aim (w25-audit-tlb-liveness): this lane's row admitted sorted */
         "| audit-ulib-1 |",
         "| audit-urt-1 |",
         "| audit-userland-rt |", /* Re-aim (audit-userland-rt): this lane's ledger row admitted sorted */
@@ -13902,6 +13904,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-openat2-rev |", /* Re-aim (rev-w25-openat2): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-pci-config |", /* Re-aim (w25-audit-pci-config): this lane's ledger row admitted sorted */
         "| w25-pci-config-rev |", /* Re-aim (rev-w25-fix-pci-config): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| corr-w25-physdeny-swallow |", /* Re-aim (corr-w25-physdeny-swallow): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-perf-event |", /* Re-aim (w25-perf-event): this lane's ledger row admitted sorted */
         "| w25-perf-event-rev |", /* Re-aim (rev-w25-perf-event): review ledger row admitted pair-adjacent to the impl row */
         "| w25-perf-event-corr |", /* Re-aim (corr-w25-perf-event): corr ledger row admitted pair-adjacent to the impl row */
@@ -29758,3 +29761,27 @@ pub mod r_corr_w25_timer_genkey;
 // prior END-reaching reader carries the successor_admits hatch.
 /* Re-aim (w25-fix-component-parser): this lane's END decl */
 pub mod r_fix_w25_component_parser;
+
+
+// corr-w25-physdeny-swallow (`lane/corr-w25-physdeny-swallow`):
+// CORRECTIVE leg closing F-PCFX-REV-1 of rev-w25-fix-pci-config
+// (PR #753, merged tip 28e5a5942) -- `boot_resource_hints`'s
+// phys_deny build swallowed heapless push overflows via
+// `let _ =` x5, silently truncating the deny list past
+// MAX_PHYS_DENY_WINDOWS so register_phys_deny's fail-closed
+// could never fire. Heal: every push propagates through
+// `push_deny` -> PlatformError::DeviceCapacityExceeded; the
+// fn returns Result and the boot caller rejects the manifest
+// closed. Corr doc docs/tracku/CORR_W25_PHYSDENY_SWALLOW.md;
+// sidecar kernel/logs/solo-integration/corr-w25-physdeny-swallow.cmd.txt;
+// evidence kernel/logs/corr-w25-physdeny-swallow/; TRACK-U
+// +1 END row | corr-w25-physdeny-swallow |. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (corr-w25-physdeny-swallow): this lane's END decl */
+pub mod r_corr_w25_physdeny_swallow;
+/* Re-aim (w25-audit-tlb-liveness): this lane's END decl.
+// TLB liveness bookkeeping audit pin module (record-only lane);
+// every prior END-reaching reader carries the successor_admits hatch. */
+/* Re-aim (w25-audit-tlb-liveness): this lane's END decl */
+pub mod r_audit_tlb_liveness;

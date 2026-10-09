@@ -1,0 +1,35 @@
+# w25-audit-tlb-liveness -- audited sites census (record-only lane)
+# Base: wave1/integration @ 57d6da8c9cbced524562c944ef1ceea9e727256b
+#
+# Deep-walk (every line read; 1,250 lines total):
+kernel/src/mm/tlb.rs                    986   coordinator + liveness records + handler + sweep + r01d fixtures
+kernel/src/mm/tlb_protocol.rs           194   ShootdownModel spec mirror + REQUEST_* field map + ShootdownError
+kernel/src/mm/tlb_targets.rs             70   MAX_TRACKED_CPUS=8 + target selectors
+#
+# Contract doc:
+docs/ring0/R0_1D_TLB_SHOOTDOWN_CONTRACT.md 103
+#
+# Consumer sites enumerated + read at site:
+#   kernel/src/mm/vmm.rs        map_page F-20-9 rollback :960-1000; map_huge/
+#                               map_gigantic :1125-1250 + retry_vspace_shootdown
+#                               :1233-1249; unmap_page :1294-1318;
+#                               unmap_page_expect :1330-1395;
+#                               unmap_page_expect_protect :1440-1495;
+#                               destroy_vspace consult :2500-2530
+#   kernel/src/arch/x86_64/syscall.rs  fastpath entry cpu>=4 fallback +
+#                               synchronize_current_vspace :460-490;
+#                               publish_pending arms :740-760/:1040-1060/
+#                               :1295-1315; unconditional mov cr3 :231-232
+#   kernel/src/arch/x86_64/idt.rs      vectors 250/251/252 arms + EOI :215-250
+#   kernel/src/sched/scheduler.rs      tlb_stale consume :2215-2260;
+#                               pending/install/active pair :5890-5935;
+#                               MAX_THREADS=256 :27
+#   kernel/src/arch/x86_64/smp.rs      register_online_cpu :1749/1933/1936/2287
+#   kernel/src/mm/mod.rs               BSP registration :44/52
+#   kernel/src/pci/ecam.rs             shared-half flush :345
+#   kernel/src/cap/space.rs            destroy consult comment
+#   kernel/src/syscall/telemetry.rs    mask read
+#   kernel/src/main.rs                 status reads
+#
+# Findings F-TLB-1..8 with site anchors recorded in
+# docs/tracku/AUDIT_TLB_LIVENESS_W1.md + AUDIT_FINDINGS.md rows (OPEN).

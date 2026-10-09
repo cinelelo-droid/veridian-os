@@ -1,0 +1,26 @@
+# w25-audit-tlb-liveness -- own-module suite tail
+# cmd: cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> \
+#   CARGO_TARGET_DIR=<isolated> cargo test --manifest-path \
+#   <wt>/kernel/tests/r01a-host/Cargo.toml --lib r_audit_tlb_liveness
+#
+running 17 tests
+test r_audit_tlb_liveness::defect_tlb3_send_failure_terminates_request ... FAILED
+test r_audit_tlb_liveness::added_files_ascii ... ok
+test r_audit_tlb_liveness::defect_tlb1_completed_store_epoch_guarded ... FAILED
+test r_audit_tlb_liveness::defect_tlb4_tracker_online_bounds_unified ... FAILED
+test r_audit_tlb_liveness::audit_doc_exists_and_pins_sha ... ok
+test r_audit_tlb_liveness::defect_tlb2_handler_epoch_snapshot ... FAILED
+test r_audit_tlb_liveness::defect_tlb6_model_matches_production_window ... FAILED
+test r_audit_tlb_liveness::defect_tlb7_stale_sweep_outside_pte_edit_hold ... FAILED
+test r_audit_tlb_liveness::defect_tlb8_nontopology_index_is_logical ... FAILED
+test r_audit_tlb_liveness::lexical_recount ... ok
+test r_audit_tlb_liveness::defective_sites_verbatim_at_pin ... ok
+test r_audit_tlb_liveness::findings_rows_present ... ok
+test r_audit_tlb_liveness::defect_tlb5_online_mask_has_clear_path ... FAILED
+test r_audit_tlb_liveness::honest_negatives_hold ... ok
+test r_audit_tlb_liveness::window_diff_is_records_only ... ok
+test r_audit_tlb_liveness::lane_records_admitted ... ok
+test r_audit_tlb_liveness::census_re_derived_at_pin_point ... ok
+#
+# test result: FAILED. 9 passed; 8 failed; 0 ignored; 0 measured; 14285 filtered out
+# 9 green pins + 8 red-by-design defect_* pins (expected-red until a fix lane)

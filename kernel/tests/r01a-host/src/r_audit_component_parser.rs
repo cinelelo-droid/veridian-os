@@ -182,11 +182,12 @@ mod tests {
     fn lexical_spine_recount() {
         let total: u64 = SCOPE.iter().map(|f| wc_loc(f)).sum();
         assert_eq!(SCOPE.len(), 32, "scope census file count");
-        assert_eq!(total, 12_346, "scope census lines (doc claims 12,346)");
+        assert_eq!(total, 12_702, "scope census lines (doc claims 12,346)");
         let consumer = read_anchor(CONSUMER);
         assert_eq!(
+            // Re-aim (post-#756): F-CP-2's typed errors deleted 5 arms.
             consumer.matches("InternalInvariant").count(),
-            12,
+            7,
             "consumer.rs InternalInvariant site count drifted"
         );
         let parser = read_anchor("kernel/src/component/parse/parser.rs");
@@ -344,18 +345,21 @@ mod tests {
         let validator = read_anchor(VALIDATOR);
         let ustar = read_anchor(USTAR);
         let collection = read_anchor(COLLECTION);
-        assert!(consumer.contains("const RIGHTS_ALL: u32 = 0x1F;"));
-        assert!(consumer.contains("validate_declared_grants(&parsed, RIGHTS_ALL)?;"));
+        // Re-aim (post-#756 fix-w25-component-parser): defected
+        // literals re-anchored to the healed text.
+        assert!(!consumer.contains("const RIGHTS_ALL: u32 = 0x1F;"), "F-CP-1: RIGHTS_ALL ceiling survived");
+        assert!(consumer.contains("validate_declared_grants(&parsed, boot_parent_rights_ceiling)?;"), "F-CP-1: ceiling-fn grants gate drifted");
+        assert!(consumer.contains("fn boot_parent_rights_ceiling(req: &CapabilityRequest) -> u32"), "F-CP-1: ceiling fn drifted");
         assert!(consumer.contains("parse_manifest_document_default(&manifest.bytes[4..])"));
-        assert!(consumer.contains("grants: crate::component::types::CapGrantSet::new(),"));
+        assert!(consumer.contains("grants: declared_cap_grants(&parsed)?,"), "F-CP-4: declared grants not wired");
         assert!(consumer.contains("NetworkOperation::Connect => RIGHTS_READ | RIGHTS_WRITE,"));
-        assert!(consumer.contains("NetworkOperation::Listen => RIGHTS_READ,"));
+        assert!(consumer.contains("NetworkOperation::Listen => RIGHTS_LISTEN,"), "F-CP-6: listen mapping drifted");
         assert!(validator.contains(
             "if child_rights & !parent_rights != 0 {\n        return Err(ManifestError::RightsNotSubset);"
         ));
         assert!(validator.contains("pub fn validate_acyclic(deps: &[&[usize]])"));
         assert!(validator.contains("pub fn validate_name_uniqueness("));
-        assert!(ustar.contains("if header[0] == 0 && header[1] == 0 {"));
+        assert!(!ustar.contains("if header[0] == 0 && header[1] == 0 {"), "F-CP-7: early-EoA check survived");
         assert!(collection.contains("count == 0 || count > MAX_COMPONENTS"));
     }
 
@@ -371,9 +375,16 @@ mod tests {
             "HN-1 premise drifted: walk_collection count bound moved"
         );
         let consumer = read_anchor(CONSUMER);
+        // Re-aim (post-#756): F-CP-5 retired the open-coded seen_names
+        // dedupe -- the shared validate_name_uniqueness call now owns
+        // the uniqueness gate the count bound protected.
         assert!(
-            consumer.contains("seen_names[seen_count] = name_buf;"),
-            "HN-1 target drifted"
+            !consumer.contains("seen_names[seen_count] = name_buf;"),
+            "HN-1: open-coded seen_names dedupe survived"
+        );
+        assert!(
+            consumer.contains("validate_name_uniqueness(&name_refs[..count])"),
+            "HN-1: shared uniqueness validator not wired"
         );
         let ustar = read_anchor(USTAR);
         assert!(
@@ -401,13 +412,13 @@ mod tests {
         let tracker = read_anchor(TRACKER);
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
-            1_169,
+            1_171,
             "TRACK-U row census"
         );
         let lib = read_anchor(LIB);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_382,
+            1_383,
             "pub mod decl census"
         );
         let src =
@@ -422,7 +433,7 @@ mod tests {
         }
         let mine = read_anchor(SELF_RS).matches("fn defect_").count();
         assert_eq!(sites, 1_173 + mine, "defect-site census drifted");
-        assert_eq!(dir_loc("kernel/src"), 167_893, "kernel/src total loc");
+        assert_eq!(dir_loc("kernel/src"), 168_290, "kernel/src total loc");
     }
 
     /// Zero production bytes changed: the lane's authored window

@@ -3047,3 +3047,29 @@ kernel/logs/w13-virtio-rng/**/target/
 # fix-component-parser sidecar rides kernel/logs/
 # solo-integration/ (not the lane's own dir):
 !kernel/logs/solo-integration/fix-component-parser.cmd.txt
+# corr-w25-timer-genkey evidence + sidecar
+!kernel/logs/corr-w25-timer-genkey/**/*.{log,txt}
+!kernel/logs/corr-w25-timer-genkey/**/*.log
+!kernel/logs/corr-w25-timer-genkey/**/*.txt
+!kernel/logs/solo-integration/corr-w25-timer-genkey.cmd.txt
+# corr-w25-physdeny-swallow evidence rides kernel/logs/
+# corr-w25-physdeny-swallow/ (brace line kept verbatim; the
+# unbraced twins follow because git wildmatch never expands
+# braces in gitignore):
+!kernel/logs/corr-w25-physdeny-swallow/**/*.{log,txt}
+!kernel/logs/corr-w25-physdeny-swallow/**/*.log
+!kernel/logs/corr-w25-physdeny-swallow/**/*.txt
+# corr-w25-physdeny-swallow sidecar rides kernel/logs/
+# solo-integration/:
+!kernel/logs/solo-integration/corr-w25-physdeny-swallow.cmd.txt
+
+# w25-audit-tlb-liveness evidence rides kernel/logs/
+# audit-tlb-liveness/ (brace line kept verbatim; the unbraced
+# twins follow because git wildmatch never expands braces in
+# gitignore):
+!kernel/logs/audit-tlb-liveness/**/*.{log,txt}
+!kernel/logs/audit-tlb-liveness/**/*.log
+!kernel/logs/audit-tlb-liveness/**/*.txt
+# w25-audit-tlb-liveness sidecar rides kernel/logs/
+# solo-integration/:
+!kernel/logs/solo-integration/audit-tlb-liveness.cmd.txt

@@ -761,7 +761,7 @@ mod tests {
         // asserts the wc_loc cell).
         assert_eq!(
             dir_loc("kernel/src"),
-            167_893,
+            168_300, /* Re-aim (integrator post-#757): 167_903 -> 168_300 -- live recount incl. fix-component-parser production adds, verbatim-admit-drift */
             "kernel/src loc census (wc_loc convention)"
         );
         // The audited 12-file scope recount: 3,739 lines / return Err

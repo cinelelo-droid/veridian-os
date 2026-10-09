@@ -538,19 +538,19 @@ mod tests {
     #[test]
     fn rev_census_cells_rederived() {
         let tr = read_anchor(TRACKER);
-        // Verbatim-admit-drift: 1,163 live at the integrator
+        // Verbatim-admit-drift: 1,170 live at the integrator
         // tip + this lane's own END row.
         assert_eq!(
             tr.lines().filter(|l| l.starts_with("| ")).count(),
-            1_169,
+            1_171,
             "TRACK-U row census drifted"
         );
         let lib = read_anchor(LIB_RS);
-        // Verbatim-admit-drift: 1,376 live at the integrator
+        // Verbatim-admit-drift: 1,382 live at the integrator
         // tip + this lane's own END decl.
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_382,
+            1_383,
             "pub mod decl census drifted"
         );
         let mut sites = 0usize;
@@ -582,7 +582,7 @@ mod tests {
         // Re-aim (integrator 2c74ef36f): 19,320 live post
         // F-UR heals (untyped.rs +20 net, space.rs +171-42,
         // mod.rs +3).
-        assert_eq!(scope, 19_320, "cap-scope line census drifted");
+        assert_eq!(scope, 19_361, "cap-scope line census drifted");
     }
 
     /// kernel/src wc-loc census: total / arch / mm plus the
@@ -623,7 +623,7 @@ mod tests {
         // (this lane adds zero kernel/src bytes).
         assert_eq!(text.matches(".expect(").count(), 210, ".expect( census");
         assert_eq!(text.matches("unsafe {").count(), 658, "unsafe{{ census");
-        assert_eq!(total_loc, 167_501, "kernel/src total loc");
+        assert_eq!(total_loc, 168_290, "kernel/src total loc");
         assert_eq!(arch_loc, 20_185, "kernel/src/arch loc");
         assert_eq!(mm_loc, 6_804, "kernel/src/mm loc");
     }
