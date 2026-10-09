@@ -2721,3 +2721,14 @@ kernel/logs/w13-virtio-rng/**/target/
 # corr-w25-audit-mega2 sidecar rides kernel/logs/
 # solo-integration/ (not the lane's own dir):
 !kernel/logs/solo-integration/corr-w25-audit-mega2.cmd.txt
+
+# audit-merge-26-w1 gate logs ride kernel/logs/
+# audit-merge-26-w1/ (brace line kept verbatim for the
+# sibling convention; the unbraced twins follow because git
+# wildmatch never expands braces in gitignore):
+!kernel/logs/audit-merge-26-w1/**/*.{log,txt}
+!kernel/logs/audit-merge-26-w1/**/*.log
+!kernel/logs/audit-merge-26-w1/**/*.txt
+# audit-merge-26-w1 sidecar rides kernel/logs/
+# solo-integration/ (not the lane's own dir):
+!kernel/logs/solo-integration/audit-merge-26-w1.cmd.txt
