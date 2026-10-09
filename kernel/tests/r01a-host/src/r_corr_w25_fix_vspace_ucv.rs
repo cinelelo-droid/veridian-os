@@ -116,6 +116,14 @@ mod tests {
     /// unified the dash/slash chains at the merged tip; the
     /// live merge-base now resolves there. The authored
     /// window `LANE_FORK..LANE_HEAD` is frozen and unchanged.
+    /// healed by corr-w25-heal-ambient20-rev (F-HA20-1): the
+    /// live-resolving assert on this record was self-expiring
+    /// -- the window-identity guard now asserts the frozen
+    /// endpoints' own merge-base (bae339c7d == LANE_FORK).
+    /// Retained as provenance only: no live-resolving assert
+    /// consumes it. Kept verbatim for r_rev_w25_heal_ambient20's
+    /// pinned heal-fork sha record.
+    #[allow(dead_code)]
     const BASE_SHA: &str = "0e07b96d4";
     const VMM_RS: &str = "kernel/src/mm/vmm.rs";
     const SYS_MOD_RS: &str = "kernel/src/syscall/mod.rs";
@@ -186,12 +194,11 @@ mod tests {
         String::from_utf8_lossy(&out.stdout).to_string()
     }
 
-    /// `git merge-base HEAD origin/wave1/integration` -- the
-    /// live base cross-check while the PR is open.
-    fn merge_base() -> String {
-        git(&["merge-base", "HEAD", "origin/wave1/integration"])
-            .trim()
-            .to_string()
+    /// `git merge-base <a> <b>` -- the frozen endpoint
+    /// pair's own merge-base; durable, no live HEAD or
+    /// integration-tip resolution (F-HA20-1 re-anchor).
+    fn merge_base_of(a: &str, b: &str) -> String {
+        git(&["merge-base", a, b]).trim().to_string()
     }
 
     /// `git diff --name-only <base>..LANE_HEAD -- <paths...>` --
@@ -455,21 +462,28 @@ mod tests {
     }
 
     // === Window identity: the pinned constants name real
-    //        commits and the live merge-base still matches
-    //        the recorded branch-time base.
+    //        commits and the authored window's endpoints are
+    //        base-consistent (F-HA20-1 frozen-endpoint heal).
 
-    /// `BASE_SHA` is the merge-base vs `wave1/integration`
-    /// recorded at branch time (the slash tip -- the lane sits
-    /// on the dash chain); `LANE_FORK` is the review merge
-    /// this lane branched off; `LANE_HEAD` resolves to a real
-    /// commit once frozen. A live merge-base that drifts past
-    /// `BASE_SHA` is the documented re-anchor class, not a
-    /// lane failure.
+    /// `LANE_FORK` is the review merge this lane branched
+    /// off; `LANE_HEAD` is the lane's content head. The
+    /// authored window `LANE_FORK..LANE_HEAD` is frozen, so
+    /// its endpoints' own merge-base is the durable identity
+    /// anchor (bae339c7d == LANE_FORK). `BASE_SHA` is the
+    /// branch-time live-base record -- stale since the lane
+    /// merged, retained as provenance only (F-HA20-1).
     #[test]
     fn corr_window_identity() {
+        // healed by corr-w25-heal-ambient20-rev (F-HA20-1):
+        // the live merge-base starts_with arm against the
+        // frozen BASE_SHA record was self-expiring -- the
+        // live base resolves to each new merged tip.
+        // Re-anchored to the durable frozen-endpoint form:
+        // the merge-base of the authored window's own
+        // endpoints is LANE_FORK itself.
         assert!(
-            merge_base().starts_with(BASE_SHA),
-            "merge-base drifted from the branch-time record"
+            merge_base_of(LANE_FORK, LANE_HEAD).starts_with(LANE_FORK),
+            "frozen window endpoints no longer base-consistent"
         );
         // LANE_FORK resolves to the review merge; LANE_HEAD is
         // exercised by the diff helpers once frozen.

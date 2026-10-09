@@ -1,0 +1,16 @@
+
+warning: `r01a-host-invariants` (lib test) generated 1075 warnings (5 duplicates) (run `cargo fix --lib -p r01a-host-invariants --tests` to apply 189 suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 20.48s
+     Running unittests src/lib.rs (w25-loader-target/debug/deps/r01a_host_invariants-42779f1f65fdc0a3)
+
+running 7 tests
+test r_audit_loader::tests::audit_doc_exists_and_pins_sha ... ok
+test r_audit_loader::tests::findings_rows_present ... ok
+test r_audit_loader::tests::self_audit_section ... ok
+test r_audit_loader::tests::defect_state_pins ... ok
+test r_audit_loader::tests::window_diff_is_records_only ... ok
+test r_audit_loader::tests::lexical_recount_matches_doc ... ok
+test r_audit_loader::tests::lane_records_admitted ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 13999 filtered out; finished in 0.03s
+

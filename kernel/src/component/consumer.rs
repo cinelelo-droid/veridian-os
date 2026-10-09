@@ -652,7 +652,10 @@ mod spawn {
             name,
             128,
             entry,
-            STACK_TOP,
+            // F-LD-3: same -8 ABI adjustment as the roottask arm
+            // (loader/mod.rs) — RSP % 16 == 8 on function entry,
+            // simulating a pushed return address.
+            STACK_TOP - 8,
             vspace,
             0,
             0,

@@ -187,14 +187,32 @@ Consolidated defect queue from the external static-audit agents (gpt6.1 sol), ve
 | F-CS-2 | n | `insert_cap_slot` mints the CDT root edge (ensure_root_cdt_node) before `cnode.insert` errs-able point; `move_cap_between_slots` removes source before dest insert -- edge leak / cap loss if insert ever errs (latent: Err arms unreachable behind pre-checks) | kernel/src/cap/space.rs:2531-2533 + move_cap_between_slots | fix-w25-capspace | MERGED (PR #731, latent) |
 | F-CS-3 | n | `frame.dma_ref_count` saturating asymmetry: increment `checked_add(1).unwrap_or(u32::MAX)` vs decrement `saturating_sub(1)` -- saturated count never reaches 0 (retention-safe direction; ~4e9 maps to reach) -- SUSPECT | kernel/src/cap/space.rs:5659 vs :5753,:5846,:10889,:17009 | fix-w25-capspace | MERGED (PR #731, SUSPECT) |
 
+## w25-audit-loader findings (PR #733 -- integrator-verified 5/5 via defect pins green at tip)
+
+| ID | Sev | Finding | Site | Fix lane | Status |
+|----|-----|---------|------|----------|--------|
+| F-LD-1 | n (P3) | `spawn_user_process` initramfs map leg: `(size + PAGE_SIZE-1)/PAGE_SIZE` usize wrap + unbounded `.expect` map loop over BootInfo-declared `initramfs_size` | kernel/src/loader/mod.rs:187,192-208 | fix-w25-loader | MERGED (PR #735) |
+| F-LD-2 | n (P3) | initramfs + inventory user maps R+X (`PRESENT\|USER`, no `NO_EXECUTE`) vs tree's own n-WAVE5-4 NX convention | loader/mod.rs:192, inventory.rs:45-46 | fix-w25-loader | MERGED (PR #735) |
+| F-LD-3 | n (P4) | `spawn_component` passes page-aligned `STACK_TOP` verbatim as initial RSP vs roottask path's `stack_top.0 - 8` ABI fix | component/consumer.rs:655 vs loader/mod.rs:259 | fix-w25-loader | MERGED (PR #735) |
+| F-LD-4 | n (P4) | page-granular `e_entry` check accepts entries into NX/W pages or alignment slack; `p_flags=0` PT_LOAD widened to readable | component/elf.rs:405-424,113-127 | fix-w25-loader | MERGED (PR #735) |
+| F-LD-5 | n | `.expect` panic-on-alloc sites inside `load_elf` reachable on unauthenticated initrd bytes | component/elf.rs:329,347,360 | fix-w25-loader | MERGED (PR #735, SUSPECT) |
+
 ## rev-w25-heal-ambient20 findings (PR #730 -- integrator-verified via defect pins red at tip)
 
 | ID | Sev | Finding | Site | Fix lane | Status |
 |----|-----|---------|------|----------|--------|
-| F-HA20-1 | n | merge-base re-anchors pin live-resolving asserts (`merge_base()==MERGE_BASE`) to the heal fork tip `0e07b96d4` -- born red at merge, self-expiring; durable frozen-endpoint assert existed (`merge-base bae339c7d 59ce97049` = bae339c7d) | pidfd pin file (r_corr_w25_pidfd.rs :365 window) + sibling re-anchor site | corr-w25-heal-ambient20-rev | OPEN |
-| F-HA20-2 | n | MODS admit `r_w25_heal_ambient20` seated after `r_w25_heal_mechanical` though ambient20 < mechanical -- "admitted sorted" arm comment falsified on bytes | kernel/tests/r01a-host/src/lib.rs MODS block | corr-w25-heal-ambient20-rev | OPEN |
-| F-HA20-3 | nn | fold class partition "17 verbatim + 1 merge-base + 2 ledger" -- true partition 16+2+2 (pidfd's red was merge-base-drift) | docs/tracku/AMBIENT_RED.md addendum fold text | corr-w25-heal-ambient20-rev | OPEN |
-| F-HA20-4 | nn | deleted 20-row addendum per-row failure sites live only in git history at 7c88d58f1^1 -- heal log never carried them forward | HEAL_AMBIENT20_LOG.md | corr-w25-heal-ambient20-rev | OPEN |
+| F-HA20-1 | n | merge-base re-anchors pin live-resolving asserts (`merge_base()==MERGE_BASE`) to the heal fork tip `0e07b96d4` -- born red at merge, self-expiring; durable frozen-endpoint assert existed (`merge-base bae339c7d 59ce97049` = bae339c7d) | pidfd pin file (r_corr_w25_pidfd.rs :365 window) + sibling re-anchor site | corr-w25-heal-ambient20-rev | MERGED (PR #732) |
+| F-HA20-2 | n | MODS admit `r_w25_heal_ambient20` seated after `r_w25_heal_mechanical` though ambient20 < mechanical -- "admitted sorted" arm comment falsified on bytes | kernel/tests/r01a-host/src/lib.rs MODS block | corr-w25-heal-ambient20-rev | MERGED (PR #732) |
+| F-HA20-3 | nn | fold class partition "17 verbatim + 1 merge-base + 2 ledger" -- true partition 16+2+2 (pidfd's red was merge-base-drift) | docs/tracku/AMBIENT_RED.md addendum fold text | corr-w25-heal-ambient20-rev | MERGED (PR #732) |
+| F-HA20-4 | nn | deleted 20-row addendum per-row failure sites live only in git history at 7c88d58f1^1 -- heal log never carried them forward | HEAL_AMBIENT20_LOG.md | corr-w25-heal-ambient20-rev | MERGED (PR #732) |
+
+## rev-w25-virtio-dev findings (hostile re-verification of the F-VD fix chain; verdict CLEAN, all n)
+
+| F-VR-1 | n | durable records restate the fix pin count as "8": FIX_W25_VIRTIO_DEV.md gates "PASS (8/8)", TRACK-U `| w25-virtio-dev |` row "8 tests"/"(8/8)", fix commit subject "8 finding/re-derivation + 3 frozen-window pins" -- the module carries 10 tests (own-pins.log + sidecar honest at 10). Verdict-neutral stale restatement | docs/tracku/FIX_W25_VIRTIO_DEV.md gates section; TRACK-U `| w25-virtio-dev |` row | corr-w25-virtio-dev-rev | OPEN |
+| F-VR-2 | n | F-VD-2's site cell names `kernel/src/boot/linux_leg.rs:2880-2990` -- a path that does not exist (real file vmm_smoke/src/linux_leg.rs; fix doc/sidecar disclose the drift but the cell was never re-anchored). F-M26-1 class | docs/tracku/AUDIT_FINDINGS.md F-VD-2 row | corr-w25-virtio-dev-rev | OPEN |
+| F-VR-3 | n | re-aimed F-VD-4 audit-pin assert needles the bare token `BUS_MASTER`; the gate's own `//` comment (pci.rs:1467-1469) carries the word inside the pinned window so the assert is satisfiable by comment alone -- weaker than the "gates" claim; the conjunct itself is covered only by the fix pin's `PCI_COMMAND_BUS_MASTER == 0` needle | kernel/tests/r01a-host/src/r_audit_virtio_dev.rs defect_state_pins | corr-w25-virtio-dev-rev | OPEN |
+| F-VR-4 | n | re-aimed F-VD-1 audit-pin assert is presence-only (`contains`) though its comment claims "both chain-walk legs" -- a one-leg heal/regression is invisible; two-site coverage lives only in the fix pin's `count() == 2` | kernel/tests/r01a-host/src/r_audit_virtio_dev.rs defect_state_pins | corr-w25-virtio-dev-rev | OPEN |
+| F-VR-5 | n | residual effect-before-retire family in the PIO `in` leg: consuming device reads (uart_rx.reg_read RBR drain :22875, pit/pit2/rtc/pic reads, w11_cf8.read :23053, virtio io_read sites :23209/:23237/:23264/:23298 whose pci.rs:1035-1038 ISR touch is read-to-clear) commit device state before the fallible `vcpu_reg_write(RAX)` retire :23332 -- a failed writeback replays `in` and drops the consumed state; the audit's interception-layer "else clean" claim missed the read-side mirror of F-VD-2. Same unproven-trigger caveat (no observed writeback failure) | vmm_smoke/src/linux_leg.rs:22875-23332 + vmm_smoke/src/virtio/pci.rs:1035-1038 | corr-w25-virtio-dev-rev | OPEN |
 
 ## Prior kernel-defect queue (closed)
 

@@ -219,6 +219,10 @@ pub fn load_elf(
     let mut loaded_pages: [Option<LoadedPage>; MAX_LOADED_PAGES] =
         [const { None }; MAX_LOADED_PAGES];
     let mut loaded_pages_count = 0;
+    // F-LD-4: armed only by a PT_LOAD that clears every gate below —
+    // the entry gate then requires e_entry inside the segment's byte
+    // range [p_vaddr, p_vaddr + p_memsz), not merely a mapped page.
+    let mut entry_in_exec_segment = false;
 
     for i in 0..phdr_num {
         let entry_start = phdr_offset.checked_add(i.checked_mul(phdr_size)?)?;
@@ -243,6 +247,14 @@ pub fn load_elf(
                 return None;
             }
             if phdr.p_memsz == 0 {
+                continue;
+            }
+            // F-LD-4: a PT_LOAD declaring `p_flags == 0` ("no access")
+            // materializes nothing — skipping keeps its bytes uncopied
+            // and its VA range unmapped, where the old flags arm read
+            // "no access" as read-only data and silently widened it
+            // into a user-readable mapping.
+            if phdr.p_flags == 0 {
                 continue;
             }
 
@@ -295,6 +307,17 @@ pub fn load_elf(
                 return None;
             }
 
+            // F-LD-4: exec-byte-range tracking for the entry gate
+            // below — the entry must land inside [p_vaddr,
+            // p_vaddr + p_memsz) of a segment that declares PF_X,
+            // not merely inside a mapped page.
+            if (phdr.p_flags & PF_X) != 0
+                && header.e_entry >= phdr.p_vaddr
+                && header.e_entry < end_vaddr
+            {
+                entry_in_exec_segment = true;
+            }
+
             serial_println!(
                 "[ELF] Loading segment: VAddr {:#x} - {:#x} ({} pages) flags: {:?}",
                 start_vaddr,
@@ -324,9 +347,16 @@ pub fn load_elf(
                     let existing = loaded_pages[idx].as_mut().unwrap();
                     let merged_flags = merge_page_flags(existing.flags, seg_flags)?;
                     if merged_flags.bits() != existing.flags.bits() {
-                        vspace
+                        // F-LD-5: a refused remap propagates honestly —
+                        // panic-on-alloc inside the parser turned
+                        // unauthenticated initrd bytes into a boot panic.
+                        if vspace
                             .map_page(vaddr, existing.phys, merged_flags)
-                            .expect("Failed to remap ELF segment page");
+                            .is_err()
+                        {
+                            serial_println!("[ELF] Failed to remap ELF segment page");
+                            return None;
+                        }
                         existing.flags = merged_flags;
                     }
                     existing.phys
@@ -341,10 +371,16 @@ pub fn load_elf(
                         );
                         return None;
                     }
-                    let frame = crate::mm::pmm::PMM
+                    // F-LD-5: OOM inside load_elf propagates as None
+                    // like every other refusal — the unauthenticated
+                    // parser must not panic on a device-supplied ELF.
+                    let Some(frame) = crate::mm::pmm::PMM
                         .lock()
                         .allocate_with_color(0, cache_color)
-                        .expect("Failed to allocate physical frame for ELF segment");
+                    else {
+                        serial_println!("[ELF] Failed to allocate physical frame for ELF segment");
+                        return None;
+                    };
 
                     let direct_ptr = frame
                         .as_u64()
@@ -355,9 +391,15 @@ pub fn load_elf(
                         core::ptr::write_bytes(direct_ptr, 0, PAGE_SIZE as usize);
                     }
 
-                    vspace
-                        .map_page(vaddr, frame, seg_flags)
-                        .expect("Failed to map ELF segment page");
+                    // F-LD-5: honest error — the frame is allocated
+                    // but never mapped, unreachable by the destroy
+                    // walk, so it returns to the PMM directly (the
+                    // consumer stack leg does the same).
+                    if vspace.map_page(vaddr, frame, seg_flags).is_err() {
+                        serial_println!("[ELF] Failed to map ELF segment page");
+                        let _ = crate::mm::pmm::PMM.lock().free(frame, 0);
+                        return None;
+                    }
                     loaded_pages[loaded_pages_count] = Some(LoadedPage {
                         vaddr_page,
                         phys: frame,
@@ -408,18 +450,15 @@ pub fn load_elf(
         return None;
     }
 
-    // F-LO-1-5: the entry must land inside a page a PT_LOAD actually
-    // mapped — an entry into unmapped VA used to return Some()
-    // silently (the process then faults on an unmapped RIP).
-    let entry_mapped = loaded_pages[..loaded_pages_count]
-        .iter()
-        .filter_map(|p| *p)
-        .any(|p| {
-            header.e_entry >= p.vaddr_page
-                && header.e_entry < p.vaddr_page.saturating_add(PAGE_SIZE as u64)
-        });
-    if !entry_mapped {
-        serial_println!("[ELF] Entry point outside every loaded segment");
+    // F-LD-4 hardens F-LO-1-5: the entry must land inside the BYTE
+    // range of a PT_LOAD that declares PF_X — the page-granular check
+    // this replaces accepted entries into NX pages, W pages, and the
+    // alignment-slack zeros before p_vaddr, which only faulted at
+    // first fetch. A surviving flag also proves the entry page is
+    // mapped executable: its segment cleared every gate above and the
+    // W^X merge refuses the mixed alternative.
+    if !entry_in_exec_segment {
+        serial_println!("[ELF] Entry point outside every executable PT_LOAD byte range");
         return None;
     }
 

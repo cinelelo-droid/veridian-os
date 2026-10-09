@@ -182,35 +182,89 @@ pub fn spawn_user_process(
     let mut initramfs_user_va = 0;
     let mut initramfs_size = 0;
     if let Some((phys_start, size)) = initramfs_info {
-        initramfs_user_va = INITRAMFS_USER_VA;
-        initramfs_size = size;
-        let pages = (size as usize + PAGE_SIZE as usize - 1) / PAGE_SIZE as usize;
-        let mut current_phys = phys_start;
-        let mut current_va = initramfs_user_va;
-
-        // Map as Read-Only for user
-        let tar_flags = PageFlags::PRESENT | PageFlags::USER;
-
-        for _ in 0..pages {
-            vspace
-                .map_page(
-                    VirtAddr(current_va),
-                    crate::mm::address::PhysAddr::new(current_phys),
-                    tar_flags,
-                )
-                .expect("Failed to map initramfs page");
-            current_phys = current_phys
-                .checked_add(PAGE_SIZE)
-                .expect("[LOADER] initramfs physical address overflow");
-            current_va = current_va
-                .checked_add(PAGE_SIZE)
-                .expect("[LOADER] initramfs virtual address overflow");
+        // F-LD-1: `initramfs_size` is BootInfo-declared — a
+        // device-supplied length must never wrap the page-count
+        // arithmetic nor shape an unbounded panic-on-error map loop.
+        // The window is validated once, up front: checked arithmetic
+        // for the page-rounded extent, a page-aligned phys base, a
+        // non-wrapping phys range inside the architected width (else
+        // `PhysAddr::new` truncates into an alias), and a VA end at or
+        // below the first loader-reserved band above the window (the
+        // user stacks) so the map can never clobber a sibling window.
+        // A refused window exports 0/0 — the absent-initramfs shape —
+        // rather than panicking on a cross-boundary value, and a map
+        // that fails half-way rolls its pages back to the same shape.
+        let window_top = USER_STACK_TOPS[0] - USER_STACK_PAGES * PAGE_SIZE;
+        let honest_len = (|| {
+            if size == 0 || phys_start % PAGE_SIZE != 0 {
+                return None;
+            }
+            let len = size.checked_add(PAGE_SIZE - 1)? / PAGE_SIZE * PAGE_SIZE;
+            let phys_end = phys_start.checked_add(len)?;
+            let va_end = INITRAMFS_USER_VA.checked_add(len)?;
+            if phys_end <= (1u64 << 52) && va_end <= window_top {
+                Some(len)
+            } else {
+                None
+            }
+        })();
+        match honest_len {
+            Some(map_len) => {
+                // Map as Read-Only for user.
+                // F-LD-2: read-only user data is NX under the tree's
+                // own n-WAVE5-4 convention — the telemetry arm above
+                // carries the same shape; an initramfs tar page is
+                // data, never code.
+                let tar_flags =
+                    PageFlags::PRESENT | PageFlags::USER | PageFlags::NO_EXECUTE;
+                let pages = map_len / PAGE_SIZE;
+                let mut mapped = 0u64;
+                while mapped < pages {
+                    if vspace
+                        .map_page(
+                            VirtAddr(INITRAMFS_USER_VA + mapped * PAGE_SIZE),
+                            crate::mm::address::PhysAddr::new(
+                                phys_start + mapped * PAGE_SIZE,
+                            ),
+                            tar_flags,
+                        )
+                        .is_err()
+                    {
+                        break;
+                    }
+                    mapped += 1;
+                }
+                if mapped == pages {
+                    initramfs_user_va = INITRAMFS_USER_VA;
+                    initramfs_size = size;
+                    serial_println!(
+                        "[LOADER] Initramfs mapped at virtual {:#x} ({} bytes)",
+                        initramfs_user_va,
+                        size
+                    );
+                } else {
+                    // A half-mapped archive exported to init is worse
+                    // than a refused one — roll the partial window
+                    // back to the absent shape.
+                    for i in 0..mapped {
+                        let _ = vspace
+                            .unmap_page(VirtAddr(INITRAMFS_USER_VA + i * PAGE_SIZE));
+                    }
+                    serial_println!(
+                        "[LOADER] Initramfs map failed at page {} of {} -- window refused",
+                        mapped,
+                        pages
+                    );
+                }
+            }
+            None => {
+                serial_println!(
+                    "[LOADER] Refusing initramfs window: phys {:#x} size {:#x} out of bounds",
+                    phys_start,
+                    size
+                );
+            }
         }
-        serial_println!(
-            "[LOADER] Initramfs mapped at virtual {:#x} ({} bytes)",
-            initramfs_user_va,
-            size
-        );
     }
 
     serial_println!("[LOADER] User entry point: {:#x}", entry_point);
