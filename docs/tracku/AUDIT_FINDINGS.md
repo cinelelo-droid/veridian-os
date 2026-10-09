@@ -350,3 +350,22 @@ Component manifest parser/validator audit (32-file deep-walk census 12,346 lines
 | F-CP-5 | n | aggregate validators unwired: validate_acyclic (recursive dfs, bounded 32) / name_uniqueness / root_task_uniqueness / memory_quota / ipc_allowlist_consistency exist only in tests; consumer open-codes dedupe+root+count instead -- duplicate-implementation drift surface | kernel/src/component/validator.rs:169,196,214,267,289 vs consumer.rs:833-853 | -- | OPEN |
 | F-CP-6 | n | capability_request_to_rights ignores access qualifiers: Listen->R vs Connect->R|W (passive bind gets fewer rights than active dial); Shared==Exclusive->R|W for device+compute; Invoke==Subscribe->R | kernel/src/component/consumer.rs:157-176 | -- | OPEN |
 | F-CP-7 | n | ustar find_file early-EoA (first NUL-byte pair) + first-match semantics: crafted initramfs can shadow the pinned member behind a fake-EoA block or front-run a same-named decoy -- both fail closed (InitramfsFileAbsent / HashMismatch), availability-only | kernel/src/component/ustar.rs:43-45,60 | -- | OPEN |
+
+### rev-w25-fix-pci-config (PR #753)
+
+Hostile re-verification of merge adaf5a7cf (w25-fix-pci-config chain) -- CLEAN 0c/0M/0m/1n. All F-PCI heal sites re-derived; merge fidelity byte-honest.
+
+| ID | Sev | Finding | Site | Fix lane | Status |
+|----|-----|---------|------|----------|--------|
+| F-PCFX-REV-1 | n | phys_deny push swallow -- a phys_deny-table-full push drops the denial silently (bounded; table is 16-deep) | platform/device_tree.rs phys_deny path | corr queued on next slot | OPEN |
+
+### rev-w25-fix-untyped-retype (PR #754)
+
+Hostile re-verification of merge 38b56c569 (w25-fix-untyped-retype chain) -- REVISE 0C/0M/0m/2n/2nn. All 7 heals verified correct as designed (scrub-at-carve ordering/extent/coverage, quota parent+pre-watermark, guards/fallback/new()).
+
+| ID | Sev | Finding | Site | Fix lane | Status |
+|----|-----|---------|------|----------|--------|
+| F-UR-REV-1 | n | KERNEL_OWNED_MMIO misses kernel-programmed DMAR/HPET/ECAM windows -- slot-20 foreign-untyped scan admits an overlap the fix intended to refuse | cap/space.rs guard set | corr queued | OPEN |
+| F-UR-REV-2 | n | frames table unquota'd for Frame/IoMem retype products (12,288 shared slots; F-UR-2 class, disclosed scope cut) | cap registries | corr queued | OPEN |
+| F-UR-REV-3 | nn | audit F-UR-1/2 pin anchors stale after heal | r_audit_untyped_retype.rs | healed inline post-#754 | MERGED |
+| F-UR-REV-4 | nn | up-to-1-GiB scrub under the single CAP_SPACE lock, bound unaccounted (latency/DoS residual) | untyped retype scrub arm | corr queued | OPEN |
