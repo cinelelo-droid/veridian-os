@@ -9,7 +9,7 @@
 
 use super::*;
 
-const MERGE: &str = "eb4d5a78e3932a51acdd5bc5fdfef1cf11ee5ff4";
+const MERGE: &str = "eb4d5a78ee08317b347d8c4986a5c5f5336d6438";
 const MERGE_P1: &str = "3e5ba6917"; // integration first-parent (short; verified by rev-parse)
 const MERGE_P2: &str = "ab305f940"; // lane second-parent (short)
 const FIX_BASE: &str = "88370ea46c05dcbcba2ef31a384f4bd24218de9f"; // impl lane BASE (from r_fix_w25_acpi_firmware)
@@ -282,7 +282,7 @@ fn rev_acpi1_install_paths_gated_census() {
 #[test]
 fn rev_acpi4_dup_warn_first_match() {
     let m = read("kernel/src/acpi/mod.rs");
-    let w = window(&m, "pub fn find_table", "fn phys_slice");
+    let w = window(&m, "fn find_table", "fn phys_slice");
     assert!(w.contains("duplicate"), "dup warn removed");
     // First-match precedence: .find(...) unchanged in shape.
     assert!(w.contains(".find("), "find_table precedence changed shape");
@@ -344,7 +344,11 @@ fn rev_census_cells_rederived() {
     let kloc = git(&["ls-files", "kernel/src"]);
     let mut loc = 0usize;
     for f in kloc.lines() {
-        loc += read(f).lines().count();
+        // Binary blobs (font8x16.raw) are not UTF-8; count bytes'
+        // newline octets like wc -l does instead of line-iterating.
+        let bytes = std::fs::read(format!("{}/{}", env!("R01A_HOST_REPO_ROOT"), f))
+            .unwrap_or_else(|e| panic!("read {}: {}", f, e));
+        loc += bytes.iter().filter(|&&b| b == b'\n').count();
     }
     assert_eq!(loc, KERNEL_SRC_LOC_CENSUS, "kernel/src loc drifted");
 }
@@ -419,7 +423,7 @@ fn defect_m_w25acfix_rev4_dup_first_match_gamed() {
     // signature refuses (or precedence is no longer raw .find()
     // first-match on attacker-ordered entries).
     let m = read("kernel/src/acpi/mod.rs");
-    let w = window(&m, "pub fn find_table", "fn phys_slice");
+    let w = window(&m, "fn find_table", "fn phys_slice");
     let still_first_match =
         w.contains(".find(") && !w.contains("return Err") && !w.contains("Err(");
     assert!(
