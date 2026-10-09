@@ -11941,6 +11941,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_fix_vfs_mock", /* Re-aim (w25-vfs-mock): sorted module admit */
         "r_fix_w25_ucv_aliasing", /* Re-aim (w25-ucv-aliasing): sorted module admit */
         "r_fix_w25_broker_dropbomb", /* Re-aim (w25-broker-dropbomb): sorted module admit */
+        "r_fix_w25_capspace", /* Re-aim (w25-capspace): sorted module admit */
         "r_fix_w25_virtio_dev", /* Re-aim (w25-virtio-dev): sorted module admit */
         "r_fp1",
         "r_fp1_corr",
@@ -13699,6 +13700,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-cap-prctl |", /* Re-aim (w25-cap-prctl): this lane's ledger row admitted sorted */
         "| w25-cap-prctl-rev |", /* Re-aim (rev-w25-cap-prctl): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-cap-prctl |", /* Re-aim (corr-w25-cap-prctl): corr ledger row admitted (pair-adjacent to the rev row) */
+        "| w25-capspace |", /* Re-aim (w25-capspace): this lane's ledger row admitted sorted */
         "| w25-cfg8-fixes |", /* Re-aim (w25-cfg8-fixes): this lane's ledger row admitted sorted */
         "| w25-chroot-pivot |", /* Re-aim (w25-chroot-pivot): this lane's ledger row admitted sorted */
         "| w25-chroot-pivot-rev |", /* Re-aim (rev-w25-chroot-pivot): review ledger row admitted sorted (pair-adjacent to the impl row) */
@@ -29301,3 +29303,24 @@ pub mod r_corr_w25_mega2_rev;
 // prior END-reaching reader carries the successor_admits hatch.
 /* Re-aim (rev-w25-heal-ambient20): this lane's END decl */
 pub mod r_rev_w25_heal_ambient20;
+
+// Lane `fix-w25-capspace`: kernel-fix lane closing the three
+// findings of w25-audit-capspace -- F-CS-1 parks retired
+// free-list nodes in a skip loop ahead of alloc_node's
+// exhaustion check (a retired head can no longer report a
+// spurious None while live free nodes queue behind it); F-CS-2
+// rolls the minted CDT root edge back on a refused
+// cnode.insert in insert_cap_slot and reorders
+// move_cap_between_slots to commit the dest insert before the
+// source remove (both Err arms unreachable behind pre-checks;
+// defense-in-depth per the audit); F-CS-3 makes all three
+// frame.dma_ref_count increment sites explicit
+// saturating_add(1) with the retention-safe invariant
+// documented + pinned. Fix doc
+// docs/tracku/FIX_W25_CAPSPACE.md; sidecar
+// kernel/logs/solo-integration/fix-w25-capspace.cmd.txt;
+// evidence kernel/logs/fix-w25-capspace/; TRACK-U +1 END row
+// | w25-capspace |. Decl at END -- every prior END-reaching
+// reader carries the successor_admits hatch.
+/* Re-aim (fix-w25-capspace): this lane's END decl */
+pub mod r_fix_w25_capspace;

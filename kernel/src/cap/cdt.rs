@@ -399,6 +399,22 @@ impl CapDerivationTree {
     // ── Private helpers ─────────────────────────────────────────────
 
     fn alloc_node(&mut self) -> Option<(CdtNodeId, u32)> {
+        // F-CS-1: park retired nodes queued at the free head BEFORE
+        // judging exhaustion — a retired node can never be recycled
+        // (R-19-1: retire rather than wrap), but consuming one must not
+        // report `None` while live free nodes still queue behind it.
+        // Each skipped node stays parked (allocated + invalid so
+        // `free_node` never re-links it): the intended retire
+        // mechanics, permanently shrinking the arena.
+        while self.free_head != CDT_NONE
+            && self.nodes[self.free_head as usize].generation == NODE_GEN_RETIRED
+        {
+            let idx = self.free_head as usize;
+            self.free_head = self.nodes[idx].next_sibling;
+            self.nodes[idx].allocated = true;
+            self.nodes[idx].valid = false;
+            self.count += 1;
+        }
         if self.free_head == CDT_NONE {
             // Out of static slots — the arena ceiling, reported with the
             // live count so the refusal is observable, never silent.
@@ -413,14 +429,6 @@ impl CapDerivationTree {
         let id = self.free_head;
         let idx = id as usize;
         self.free_head = self.nodes[idx].next_sibling;
-        // R-19-1: retire rather than wrap.
-        if self.nodes[idx].generation == NODE_GEN_RETIRED {
-            self.nodes[idx].allocated = true;
-            self.nodes[idx].valid = false;
-            self.count += 1;
-            return None;
-        }
-
         let Some(next_gen) = self.nodes[idx].generation.checked_add(1) else {
             // F-CNODE-1-5: documented-dead arm — NODE_GEN_RETIRED entries
             // are retired above and generations only ever climb, so
