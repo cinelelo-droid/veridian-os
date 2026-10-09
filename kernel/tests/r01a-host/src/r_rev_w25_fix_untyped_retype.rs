@@ -547,7 +547,7 @@ mod tests {
         // dedup of the stale fix-comp-parser row.
         assert_eq!(
             tr.lines().filter(|l| l.starts_with("| ")).count(),
-            1_179,
+            1_180,
             "TRACK-U row census drifted"
         );
         let lib = read_anchor(LIB_RS);
@@ -556,7 +556,7 @@ mod tests {
         // Re-aim (corr-w25-untyped-rev): +1 corr END decl.
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_391,
+            1_392,
             "pub mod decl census drifted"
         );
         let mut sites = 0usize;
@@ -632,12 +632,12 @@ mod tests {
         // Verbatim-admit-drift literals at the integrator tip
         // (this lane adds zero kernel/src bytes).
         assert_eq!(text.matches(".expect(").count(), 210, ".expect( census");
-        assert_eq!(text.matches("unsafe {").count(), 664, "unsafe{{ census");
+        assert_eq!(text.matches("unsafe {").count(), 666, "unsafe{{ census");
         // Re-aim (corr-w25-untyped-rev): 167,893 at this lane's
         // fork (predecessor merges) + 143 lane loc (space.rs
         // +133 net, main.rs +10) -- live recount.
-        assert_eq!(total_loc, 168_988, "kernel/src total loc");
-        assert_eq!(arch_loc, 20_188, "kernel/src/arch loc");
+        assert_eq!(total_loc, 169_101, "kernel/src total loc");
+        assert_eq!(arch_loc, 20_231, "kernel/src/arch loc");
         assert_eq!(mm_loc, 7_178 /* Re-aim integrator post-#764 */, "kernel/src/mm loc");
     }
 

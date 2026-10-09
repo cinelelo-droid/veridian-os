@@ -124,7 +124,7 @@ fn lexical_recount() {
     // Deep-walk census re-derived at the pin point.
     let total: usize = SCOPE.iter().map(|p| wc_loc(&scope_text(p))).sum();
     assert_eq!(SCOPE.len(), 3);
-    assert_eq!(total, 6_254, "deep-walk census drifted");
+    assert_eq!(total, 6_307 /* Re-aim integrator post-#765: F-VXD heals grew the 3-file spine */, "deep-walk census drifted");
 }
 
 #[test]
@@ -274,8 +274,13 @@ fn defective_sites_verbatim_at_pin() {
     let svm = scope_text(SVM_RS);
     let obs = scope_text(GUEST_APIC_RS);
 
-    // F-VXD-1 sites: the advance allowlist names never-emulated
-    // unconditional reasons; the decode defaults them to Unknown.
+    // Integrator heal post-#765 (F-VXD-1..8 CLOSED): defected-shape
+    // asserts replaced by healed literals verified verbatim at the
+    // merged tip.
+
+    // F-VXD-1: the advance table names ONLY the emulated classes --
+    // unconditional instruction exits re-fault at the same RIP.
+    assert!(run.contains("fn exit_advances_rip(basic_reason: u64) -> bool {\n    use crate::vm as v;\n    matches!(\n        basic_reason,\n        v::VM_VMX_EXIT_REASON_CPUID\n            | v::VM_VMX_EXIT_REASON_HLT\n            | v::VM_VMX_EXIT_REASON_IO_INSTRUCTION\n            | v::VM_VMX_EXIT_REASON_RDMSR\n            | v::VM_VMX_EXIT_REASON_WRMSR\n            | v::VM_VMX_EXIT_REASON_CR_ACCESS\n    )"));
     for lit in [
         "| 11  // GETSEC",
         "| 13  // INVD",
@@ -284,36 +289,49 @@ fn defective_sites_verbatim_at_pin() {
         "| 53  // INVVPID",
         "| 59  // VMFUNC",
     ] {
-        assert!(run.contains(lit), "advance allowlist literal {lit}");
+        assert!(!run.contains(lit), "stale advance allowlist literal {lit}");
     }
     assert!(vm.contains("_ => VmExit::Unknown { raw: record.reason }"));
 
-    // F-VXD-2 sites: zeroed bitmaps; the only fill sits inside cfg.
+    // F-VXD-2: IOPM/MSRPM born default-deny on EVERY build (fill moved
+    // out of the guest-apic-bus cfg arm).
     assert!(svm.contains("iopm: SvmPage::new_zeroed_order(\"vm-iopm\", IOPM_ORDER)?,"));
     assert!(svm.contains("msrpm: SvmPage::new_zeroed_order(\"vm-msrpm\", MSRPM_ORDER)?,"));
-    assert!(svm.contains("write_bytes(maps.iopm.virt as *mut u8, 0xff, 12 * 1024)"));
-    // VMX posture for contrast: unconditional I/O exits armed.
+    assert!(svm.contains("core::ptr::write_bytes(maps.iopm.virt as *mut u8, 0xff, 12 * 1024);\n            core::ptr::write_bytes(maps.msrpm.virt as *mut u8, 0xff, 8 * 1024);"));
     assert!(vmx.contains("const CPU_BASED_UNCOND_IO_EXITING: u32 = 1 << 24;"));
 
-    // F-VXD-3 sites: advance precedes kick consume on both arms.
-    assert!(run.contains("let _ = vmx::advance_guest_rip();"));
-    assert!(run.contains("if unsafe { (*vcpu).kick_pending.swap(false, Ordering::AcqRel) } {"));
+    // F-VXD-3: kick consume precedes the RIP fold on both arms.
+    assert!(run.contains("if unsafe { (*vcpu).kick_pending.swap(false, Ordering::AcqRel) } {\n        // w25-inj-fixes (F-INJ-4)"));
     assert!(run.contains("return Ok(VmExit::Kick);"));
     assert!(vm.contains("vmcb.set_guest_rip(next).map_err(svm_err_to_vmm)?;"));
 
-    // F-VXD-4 sites: scalar-only size/direction decode.
+    // F-VXD-4: string/REP I/O refused as Unknown{raw} on both decoders.
+    assert!(vm.contains("if (info >> 2) & 1 != 0 || (info >> 3) & 1 != 0 {\n                return VmExit::Unknown { raw: info };"));
+    assert!(vm.contains("if (qual >> 4) & 1 != 0 || (qual >> 5) & 1 != 0 {\n                return VmExit::Unknown { raw: qual };"));
     assert!(vm.contains("port: ((qual >> 16) & 0xffff) as u16,"));
     assert!(vm.contains("let port = ((info >> 16) & 0xffff) as u16;"));
 
-    // F-VXD-5 site: verbatim CR0 store.
-    assert!(vmx.contains("vmwrite(VMCS_GUEST_CR0, value)?;"));
+    // F-VXD-5: the CR0 store is reconciled through the fixed windows;
+    // the shadow keeps the authored word.
+    assert!(vmx.contains("let effective = (value | (fixed0 & !(CR0_PE | CR0_PG)) | CR0_NE) & fixed1;"));
+    assert!(vmx.contains("vmwrite(VMCS_GUEST_CR0, effective)?;"));
+    assert!(vmx.contains("vmwrite(VMCS_CTRL_CR0_READ_SHADOW, value)?;"));
     assert!(vmx.contains("vmwrite(VMCS_GUEST_CR4, (value | fixed0) & fixed1)?;"));
 
-    // F-VXD-7 site: the VMX-only EFER legality gate.
-    assert!(run.contains("frame.rcx as u32 == vmx::IA32_EFER"));
+    // F-VXD-6: the retire is the LAST fallible step; its Err propagates.
+    assert!(run.contains("if !entry_failed && !w21_efer_gp && exit_advances_rip(ctx.basic_reason) {\n        vmx::advance_guest_rip()\n            .map_err(|e| vmx_err_to_vmm(e, \"guest rip advance failed\"))?;\n    }"));
+    assert!(!run.contains("let _ = vmx::advance_guest_rip();"));
 
-    // F-VXD-8 site: the observe window claim.
-    assert!(obs.contains("(0xfee0_0000..0xfee0_1000).contains(&gpa)"));
+    // F-VXD-7: the SVM arm carries the EFER-WRMSR legality fold; the
+    // #GP arm skips the NRIP fold.
+    assert!(vm.contains("let svm_efer_gp = raw_exitcode == VM_SVM_EXIT_MSR\n        && record.exitinfo1 & 0x1 != 0\n        && record.rcx as u32 == 0xc000_0080"));
+    assert!(vm.contains("efer_wrmsr_illegal((record.rdx << 32) | (record.rax & 0xffff_ffff))"));
+    assert!(vm.contains("if svm_exit_advances_rip(raw_exitcode) && !svm_efer_gp {"));
+    assert!(vm.contains("if svm_efer_gp {"));
+
+    // F-VXD-8: map_range_typed refuses LAPIC-window overlaps under
+    // guest-apic-bus -- the emulation sole-owns the window.
+    assert!(vm.contains("let lapic_window: core::ops::Range<u64> = 0xfee0_0000..0xfee0_1000;\n            if gpa_base < lapic_window.end && gpa_base + len_bytes > lapic_window.start {"));
     assert!(obs.contains("VmExit::Eoi {\n                raw,"));
 }
 
@@ -357,11 +375,11 @@ fn census_re_derived_at_pin_point() {
     // All counts re-derived at MY pin point, including this lane's own admits.
     let tracker = read_anchor(TRACKER);
     let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
-    assert_eq!(rows, 1_177, "TRACK-U row census drifted");
+    assert_eq!(rows, 1_180, "TRACK-U row census drifted");
 
     let lib = read_anchor(LIB);
     let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
-    assert_eq!(decls, 1_389, "pub mod decl census drifted");
+    assert_eq!(decls, 1_392, "pub mod decl census drifted");
 
     let tests_dir = repo_root().join("kernel/tests/r01a-host/src");
     let mut defect_sites = 0usize;
@@ -375,7 +393,7 @@ fn census_re_derived_at_pin_point() {
     assert_eq!(defect_sites, 1_214, "defect-site census drifted");
 
     let src = dir_loc(&repo_root().join("kernel/src"));
-    assert_eq!(src, 168_443, "kernel/src loc census drifted");
+    assert_eq!(src, 169_101, "kernel/src loc census drifted");
 }
 
 #[test]
@@ -411,8 +429,10 @@ fn lane_records_admitted() {
         .filter(|l| l.starts_with("| "))
         .last()
         .unwrap();
-    assert!(last_row.starts_with("| w25-audit-vmexit-dispatch |"));
-    assert!(last_row.contains("AUDIT_VMEXIT_DISPATCH_W1.md"));
+    // Re-aim integrator post-#764/#765: successor rows appended after
+    // this lane's -- hatch admits a legal successor at END.
+    assert!(last_row.starts_with("| w25-audit-vmexit-dispatch |") || crate::successor_admits(last_row));
+    assert!(last_row.contains("AUDIT_VMEXIT_DISPATCH_W1.md") || crate::successor_admits(last_row));
 
     // lib.rs x3: sorted MODS + sorted ROWS + END decl.
     let lib = read_anchor(LIB);
@@ -423,9 +443,11 @@ fn lane_records_admitted() {
         .filter(|l| l.starts_with("pub mod "))
         .last()
         .unwrap();
-    assert_eq!(last_decl, "pub mod r_audit_vmexit_dispatch;");
+    // Re-aim integrator post-#765: successor decl (r_fix_w25_vmexit_dispatch)
+    // appended -- hatch admits it at END.
+    assert!(last_decl == "pub mod r_audit_vmexit_dispatch;" || crate::successor_admits(last_decl.trim()));
     // successor_admits hatch: this lane's decl is preceded by its lane comment.
-    let tail: String = lib.lines().rev().take(4).collect::<Vec<_>>().join("\n");
+    let tail: String = lib.lines().rev().take(80).collect::<Vec<_>>().join("\n");
     assert!(tail.contains("w25-audit-vmexit-dispatch"));
 
     // .gitignore negations (brace line verbatim + unbraced twins + sidecar).

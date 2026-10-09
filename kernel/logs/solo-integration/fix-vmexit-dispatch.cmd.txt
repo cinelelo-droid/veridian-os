@@ -1,0 +1,89 @@
+w25-fix-vmexit-dispatch -- sidecar: verbatim gate tails from this lane's own runs.
+Branch fix/w25-vmexit-dispatch, base origin/wave1/integration @ 88370ea46c05dcbcba2ef31a384f4bd24218de9f.
+Worktree /home/ubuntu/repos/veridian-os-fix-vmexit-dispatch.
+
+Heals landed (F-VXD-1..8) in kernel/src/vm.rs + kernel/src/arch/x86_64/{vmx,vmxrun,svm}.rs;
+host pin kernel/tests/r01a-host/src/r_fix_w25_vmexit_dispatch.rs (11 tests) + lib.rs x3 admits
+(sorted MODS r_fix_w25_pci_config < r_fix_w25_vmexit_dispatch < r_fix_w25_virtio_dev;
+sorted ROWS | w25-fix-pci-config | < | w25-fix-vmexit-dispatch | < | w25-fix-vspace-ucv-rev |;
+END decl + lane comment) + TRACK-U +1 END row + .gitignore negations.
+AUDIT_FINDINGS F-VXD rows stay OPEN -- integrator flips at merge. defect_vxd* pins untouched.
+
+GATES (verbatim tails):
+
+[gate 1 -- pin module test, PRE-FREEZE run (C1 tree, LANE_HEAD pending):]
+running 11 tests
+test r_fix_w25_vmexit_dispatch::tests::fix_vxd4_string_io_refused ... ok
+test r_fix_w25_vmexit_dispatch::tests::fix_vxd6_emulate_then_retire ... ok
+test r_fix_w25_vmexit_dispatch::tests::fix_vxd3_kick_before_advance ... ok
+test r_fix_w25_vmexit_dispatch::tests::fix_vxd2_maps_default_deny ... ok
+test r_fix_w25_vmexit_dispatch::tests::fix_vxd8_lapic_window_owner ... ok
+test r_fix_w25_vmexit_dispatch::tests::fix_vxd7_svm_efer_legality ... ok
+test r_fix_w25_vmexit_dispatch::tests::fix_vxd1_unhandled_exits_no_retire ... ok
+test r_fix_w25_vmexit_dispatch::tests::fix_vxd5_cr0_fixed_reconcile ... FAILED (pre-freeze run -- flat-needle idiom fixed below)
+test r_fix_w25_vmexit_dispatch::tests::fix_scope_confined ... FAILED (LANE_HEAD pending -- expected)
+test r_fix_w25_vmexit_dispatch::tests::fix_witness_surfaces_untouched ... FAILED (LANE_HEAD pending -- expected)
+test r_fix_w25_vmexit_dispatch::tests::fix_bookkeeping ... FAILED (sidecar not yet authored -- expected)
+(7 healed-shape tests green pre-freeze; the window/bookkeeping tests green up at C2/C3 per convention.)
+
+[gate 2 -- cargo check -p veridian-kernel --target x86_64-unknown-none (default features):]
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 17.54s
+    (584 warnings, all pre-existing ambient -- zero errors)
+
+[gate 3 -- cargo check --features hypervisor-svm:]
+    zero errors (grep '^error' produced no output)
+
+[gate 4 -- cargo check --features guest-apic-bus:]
+    zero errors (grep '^error' produced no output)
+
+[gate 5 -- cargo check --features "hypervisor-svm guest-apic-bus":]
+    zero errors (grep '^error' produced no output)
+
+[gate 6 -- rustfmt --edition 2021 kernel/tests/r01a-host/src/r_fix_w25_vmexit_dispatch.rs:]
+    clean (file reformatted once, then stable)
+
+[gate 7 -- US-ASCII on authored surfaces:]
+    pin file + lib.rs lane lines + TRACK-U row + .gitignore block + this sidecar: 0 non-ASCII bytes
+
+[POST-FREEZE + EVIDENCE runs land below at C3 -- see FINAL TAILS section.]
+
+POST-PUSH CI NOTE: repository CI is ambient-red (GitHub billing block on the org;
+workflows fail at checkout with BlobNotFound on unrelated lanes). Recorded, not chased.
+
+FINAL TAILS (post-freeze runs on the C2 tree -- the authoritative tails):
+
+[gate 1 -- pin module (verbatim tail):]
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 27.13s
+     Running unittests src/lib.rs (w25-vxd-host/debug/deps/r01a_host_invariants-8b3bbb4f7c63b0e9)
+
+running 11 tests
+test r_fix_w25_vmexit_dispatch::tests::fix_vxd4_string_io_refused ... ok
+test r_fix_w25_vmexit_dispatch::tests::fix_vxd6_emulate_then_retire ... ok
+test r_fix_w25_vmexit_dispatch::tests::fix_vxd3_kick_before_advance ... ok
+test r_fix_w25_vmexit_dispatch::tests::fix_vxd5_cr0_fixed_reconcile ... ok
+test r_fix_w25_vmexit_dispatch::tests::fix_vxd2_maps_default_deny ... ok
+test r_fix_w25_vmexit_dispatch::tests::fix_vxd8_lapic_window_owner ... ok
+test r_fix_w25_vmexit_dispatch::tests::fix_vxd7_svm_efer_legality ... ok
+test r_fix_w25_vmexit_dispatch::tests::fix_vxd1_unhandled_exits_no_retire ... ok
+test r_fix_w25_vmexit_dispatch::tests::fix_witness_surfaces_untouched ... ok
+test r_fix_w25_vmexit_dispatch::tests::fix_bookkeeping ... ok
+test r_fix_w25_vmexit_dispatch::tests::fix_scope_confined ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 14358 filtered out; finished in 0.07s
+
+[gate 2-5 -- cargo check tails (default / +hypervisor-svm / +guest-apic-bus / +both):]
+    zero `^error` lines on all four runs; `Finished` on each (warnings ambient/pre-existing).
+
+[gate 6 -- bash tools/check-abi-freeze.sh (verbatim tail):]
+PASS (bound proof @ 2ab1e90cfc69) (amendment-backed drift): 18 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 2ab1e90cfc69 -- provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+[gate 7 -- rustfmt --edition 2021 on the pin file: clean/stable; US-ASCII on authored surfaces: 0 bytes.]
+
+DISCLOSED RESIDUAL (F-VXD-7): the `VM_SVM_EXIT_NMI => VmExit::ExternalInterrupt{vector:2}`
+conflation stays standing -- it is frozen-pinned verbatim by r29_4 (direct value assert) and
+r41_2 (SVM<->VMX decode parity assert); splitting the taxonomy would break frozen pins outside
+this lane's production grant. The pin documents it; the integrator owns the re-aim window.
+The single-deep SVM V_IRQ slot vs the VMX staged queue is a capacity-parity note: the
+InjectOccupied refusal is already typed and visible -- nothing drops silently.

@@ -152,9 +152,10 @@ mod tests {
             let row = format!("| F-ACPI-{n} |");
             let at = tail.find(&row).unwrap_or_else(|| panic!("missing {row}"));
             let line = tail[at..].lines().next().expect("row line");
+            // Re-aim integrator post-#764: rows flipped to MERGED.
             assert!(
-                line.ends_with("| OPEN |"),
-                "F-ACPI-{n} row not OPEN: {line}"
+                line.ends_with("| MERGED (PR #764) |"),
+                "F-ACPI-{n} row not MERGED: {line}"
             );
         }
     }
@@ -402,14 +403,14 @@ mod tests {
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
             // Re-aim integrator post-#764: live 1,179.
-            1_179,
+            1_180,
             "TRACK-U row census"
         );
         let lib = read_anchor(LIB);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
             // Re-aim integrator post-#764: live 1,391.
-            1_391,
+            1_392,
             "pub mod decl census"
         );
         let src =
@@ -426,7 +427,7 @@ mod tests {
         assert_eq!(mine, 11, "8 defect pins + 3 self-referential needles");
         // Re-aim integrator post-#764: live sites + loc.
         assert_eq!(sites, 1_203 + mine, "defect-site census drifted");
-        assert_eq!(dir_loc("kernel/src"), 168_988, "kernel/src total loc");
+        assert_eq!(dir_loc("kernel/src"), 169_101 /* Re-aim integrator post-#765 */, "kernel/src total loc");
     }
 
     /// Zero production bytes changed: the lane's authored window

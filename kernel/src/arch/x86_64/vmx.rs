@@ -2608,10 +2608,23 @@ fn sync_ia32e_entry_bit(efer: u64) -> Result<(), VmxError> {
 /// lands in guest-CR0 and the read shadow, keeps `EFER.LMA` honest
 /// with PG, and re-glues the IA-32e entry bit, so the next resume
 /// presents one consistent (un)paged image.
+/// w25-fix-vmexit-dispatch (F-VXD-5): the stored field is reconciled
+/// through the fixed windows first -- the same
+/// `(authored | (fixed0 minus the unrestricted-waived PE/PG) | NE) &
+/// fixed1` fold `sreg_effective` runs at the door and the CR4 twin
+/// runs below. A guest value missing a fixed-1 bit or setting a
+/// reserved bit can no longer wedge the vCPU on the next entry's
+/// invalid-guest-state check; the shadow still carries the authored
+/// word verbatim so `mov from cr0` reads stay honest.
 pub(crate) fn emulate_cr0_write(value: u64) -> Result<(), VmxError> {
+    // SAFETY: callee contract -- the MSR is architecturally defined under this path's feature gate.
+    let fixed0 = unsafe { read_msr(IA32_VMX_CR0_FIXED0) };
+    // SAFETY: callee contract -- the MSR is architecturally defined under this path's feature gate.
+    let fixed1 = unsafe { read_msr(IA32_VMX_CR0_FIXED1) };
+    let effective = (value | (fixed0 & !(CR0_PE | CR0_PG)) | CR0_NE) & fixed1;
     // SAFETY: callee contract -- executing in VMX operation with a current VMCS.
     unsafe {
-        vmwrite(VMCS_GUEST_CR0, value)?;
+        vmwrite(VMCS_GUEST_CR0, effective)?;
         vmwrite(VMCS_CTRL_CR0_READ_SHADOW, value)?;
         let mut efer = vmread(VMCS_GUEST_EFER)?;
         // F-VMX-02 (w25-vmx-ept): LMA is the hardware conjunction
@@ -2620,7 +2633,7 @@ pub(crate) fn emulate_cr0_write(value: u64) -> Result<(), VmxError> {
         // guest (LME=0) writing CR0.PG compose the architecturally
         // illegal LMA=1/LME=0 state `sync_ia32e_entry_bit` then
         // propagated into the entry controls.
-        if value & CR0_PG != 0 && efer & EFER_LME != 0 {
+        if effective & CR0_PG != 0 && efer & EFER_LME != 0 {
             efer |= EFER_LMA;
         } else {
             efer &= !EFER_LMA;

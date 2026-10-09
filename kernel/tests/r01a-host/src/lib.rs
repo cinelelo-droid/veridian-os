@@ -12008,6 +12008,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_fix_w25_untyped_retype", /* Re-aim (w25-fix-untyped-retype): sorted module admit */
 
         "r_fix_w25_pci_config", /* Re-aim (w25-fix-pci-config): sorted module admit */
+        "r_fix_w25_vmexit_dispatch", /* Re-aim (w25-fix-vmexit-dispatch): sorted module admit */
         "r_fix_w25_virtio_dev", /* Re-aim (w25-virtio-dev): sorted module admit */
         "r_fp1",
         "r_fp1_corr",
@@ -13852,6 +13853,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-fix-untyped-retype |", /* Re-aim (w25-fix-untyped-retype): this lane's ledger row admitted sorted */
 
         "| w25-fix-pci-config |", /* Re-aim (w25-fix-pci-config): this lane's ledger row admitted sorted */
+        "| w25-fix-vmexit-dispatch |", /* Re-aim (w25-fix-vmexit-dispatch): this lane's ledger row admitted sorted */
         "| w25-fix-vspace-ucv-rev |", /* Re-aim (rev-w25-fix-vspace-ucv): review ledger row admitted sorted */
         "| corr-w25-fix-vspace-ucv |", /* Re-aim (corr-w25-fix-vspace-ucv): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-corr-vu-rev |", /* Re-aim (rev-w25-corr-vu): corr-review ledger row admitted (pair-adjacent to the corr row) */
@@ -29930,3 +29932,19 @@ pub mod r_fix_w25_tlb_liveness;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (w25-fix-acpi-firmware): this lane's END decl */
 pub mod r_fix_w25_acpi_firmware;
+// Lane w25-fix-vmexit-dispatch: heal F-VXD-1..8 from the audit lane's
+// docs/tracku/AUDIT_VMEXIT_DISPATCH_W1.md -- production fixes in
+// vm.rs + arch/x86_64/{vmx,vmxrun,svm}.rs: SVM IOPM/MSRPM born
+// default-deny (F-VXD-2); the retire table names only emulated exits
+// (F-VXD-1); kick consume precedes the RIP fold on both arms
+// (F-VXD-3); string/REP I/O refuses as Unknown{raw} (F-VXD-4); the
+// CR0 write reconciles fixed0/fixed1 (F-VXD-5); the retire is the
+// last fallible step and propagates its Err (F-VXD-6); the SVM arm
+// gains the EFER-WRMSR legality fold, with the NMI-conflation split
+// disclosed as frozen-pinned (F-VXD-7); the LAPIC window refuses
+// guest-physical maps under guest-apic-bus (F-VXD-8). Sidecar
+// kernel/logs/solo-integration/fix-vmexit-dispatch.cmd.txt; evidence
+// kernel/logs/fix-vmexit-dispatch/; TRACK-U +1 END row
+// | w25-fix-vmexit-dispatch |. Decl at END -- every prior
+/* Re-aim (w25-fix-vmexit-dispatch): this lane's END decl */
+pub mod r_fix_w25_vmexit_dispatch;

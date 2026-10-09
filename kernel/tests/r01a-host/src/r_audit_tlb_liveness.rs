@@ -383,12 +383,12 @@ fn census_re_derived_at_pin_point() {
     let tracker = read_anchor(TRACKER);
     let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
     // Re-aim integrator post-#764: live 1,179.
-    assert_eq!(rows, 1_179, "TRACK-U row census drifted");
+    assert_eq!(rows, 1_180, "TRACK-U row census drifted");
 
     let lib = read_anchor(LIB);
     let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
     // Re-aim integrator post-#764: live 1,391.
-    assert_eq!(decls, 1_391, "pub mod decl census drifted");
+    assert_eq!(decls, 1_392, "pub mod decl census drifted");
 
     let tests_dir = repo_root().join("kernel/tests/r01a-host/src");
     let mut defect_sites = 0usize;
@@ -405,7 +405,7 @@ fn census_re_derived_at_pin_point() {
 
     let src = dir_loc(&repo_root().join("kernel/src"));
     // Re-aim integrator post-#764: live 168,988 (F-ACPI heal adds).
-    assert_eq!(src, 168_988, "kernel/src loc census drifted");
+    assert_eq!(src, 169_101, "kernel/src loc census drifted");
 }
 
 #[test]

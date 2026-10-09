@@ -3125,3 +3125,11 @@ kernel/logs/w13-virtio-rng/**/target/
 # fix-w25-acpi-firmware sidecar rides kernel/logs/
 # solo-integration/ (not the lane's own dir):
 !kernel/logs/solo-integration/fix-w25-acpi-firmware.cmd.txt
+# w25-fix-vmexit-dispatch evidence dir + sidecar ride kernel/logs/
+# kernel/logs/fix-vmexit-dispatch/ (brace line kept verbatim for the
+# ledger; the unbraced twins carry the real negation on git 2.34.1)
+!kernel/logs/fix-vmexit-dispatch/**/*.{log,txt}
+!kernel/logs/fix-vmexit-dispatch/**/*.log
+!kernel/logs/fix-vmexit-dispatch/**/*.txt
+# w25-fix-vmexit-dispatch sidecar rides kernel/logs/
+!kernel/logs/solo-integration/fix-vmexit-dispatch.cmd.txt
