@@ -177,7 +177,7 @@ mod tests {
             "the restore leg does not fold every restore write into `restored`"
         );
         assert!(
-            code.contains("if !restored {masks=[0;6];rom_mask=0;}"),
+            code.contains("if!restored{masks=[0;6];rom_mask=0;}"),
             "a refused restore must zero the masks (untrusted)"
         );
         assert!(
