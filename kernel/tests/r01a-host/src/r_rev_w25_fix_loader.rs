@@ -645,13 +645,13 @@ mod tests {
         let tracker = read_anchor(TRACKER);
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
-            1_161,
+            1_162,
             "TRACK-U row census"
         );
         let lib = read_anchor(LIB_RS);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_374,
+            1_375,
             "pub mod decl census"
         );
         let src = std::fs::read_dir(anchor_path("kernel/tests/r01a-host/src")).expect("src dir");
@@ -664,10 +664,10 @@ mod tests {
             }
         }
         let mine = read_anchor(SELF_RS).matches("fn defect_").count();
-        assert_eq!(sites, 1_154 + mine, "defect-site census drifted");
+        assert_eq!(sites, 1_157 + mine, "defect-site census drifted");
         // kernel/src census anchors + the R0_14 total cell.
-        assert_eq!(dir_loc("kernel/src"), 167_338, "kernel/src total loc");
-        assert_eq!(dir_loc("kernel/src/arch"), 20_180, "arch loc");
+        assert_eq!(dir_loc("kernel/src"), 167_391, "kernel/src total loc");
+        assert_eq!(dir_loc("kernel/src/arch"), 20_185, "arch loc");
         assert_eq!(dir_loc("kernel/src/mm"), 6_804, "mm loc");
         let ktext = {
             let mut s = String::new();
@@ -689,7 +689,7 @@ mod tests {
         assert_eq!(ktext.matches(".expect(").count(), 209, ".expect( census");
         assert_eq!(ktext.matches("unsafe {").count(), 657, "unsafe{{ census");
         let r0 = read_anchor(R0_14);
-        for cell in ["167,338", "20,180", "6,804"] {
+        for cell in ["167,391", "20,185", "6,804"] {
             assert!(r0.contains(cell), "R0_14 missing total cell {cell}");
         }
     }

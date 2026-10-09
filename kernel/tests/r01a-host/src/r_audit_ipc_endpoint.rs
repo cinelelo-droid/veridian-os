@@ -586,7 +586,7 @@ mod tests {
         assert_eq!(
             tr.lines()
                 .last()
-                .map(|l| l.starts_with("| audit-ipc-endpoint |")),
+                .map(|l| l.starts_with("| audit-ipc-endpoint |") || crate::successor_admits(l)),
             Some(true),
             "TRACK-U END row must be | audit-ipc-endpoint |"
         );
@@ -594,7 +594,7 @@ mod tests {
         assert_eq!(
             lib.lines()
                 .last()
-                .map(|l| l.trim() == "pub mod r_audit_ipc_endpoint;"),
+                .map(|l| l.trim() == "pub mod r_audit_ipc_endpoint;" || crate::successor_admits(l)),
             Some(true),
             "lib.rs END decl must be r_audit_ipc_endpoint"
         );

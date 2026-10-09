@@ -270,7 +270,7 @@ IPC endpoint core audit (queue discipline under destroy/migration, badge integri
 
 | ID | Sev | Finding | Site | Fix lane | Status |
 |----|-----|---------|------|----------|--------|
-| F-IE-1 | m | five residual idx-only `unblock_thread(` arms on SignalDelivery/commit-consumer paths -- destructure `..` past a generation the machinery already resolved; `alloc_slot` not CAP-serialized so remote delete+spawn in the gap lands stamp+wake on fresh incarnation | abi.rs:1317, abi.rs:1327, interrupts.rs:852, space.rs:6517, space.rs:6525 | w25-fix-ipc-signal-wake | OPEN |
+| F-IE-1 | m | five residual idx-only `unblock_thread(` arms on SignalDelivery/commit-consumer paths -- destructure `..` past a generation the machinery already resolved; `alloc_slot` not CAP-serialized so remote delete+spawn in the gap lands stamp+wake on fresh incarnation | abi.rs:1317, abi.rs:1327, interrupts.rs:852, space.rs:6517, space.rs:6525 | w25-fix-ipc-signal-wake | MERGED (PR #747) |
 | F-IE-2 | n | `reply_owed` unconditional overwrite -- silent orphan (seL4-faithful shape) | ipc endpoint core | -- | RULED (record; contract shape) |
 | F-IE-3 | n | `Notification::signal()` drops the popped generation (latent) | ipc endpoint core | -- | OPEN (record) |
 | F-IE-4 | n | reclaim wake `space.rs:1615` idx-only -- verified safe-by-lifecycle | kernel/src/cap/space.rs:1615 | -- | RULED (record; lifecycle-closed) |

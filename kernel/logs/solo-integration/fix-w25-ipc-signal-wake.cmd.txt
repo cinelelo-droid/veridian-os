@@ -67,7 +67,7 @@ note: to see what the problems were, use the option `--future-incompat-report`, 
 
 $ bash tools/check-abi-freeze.sh
 PASS (bound proof @ 2ab1e90cfc69) (amendment-backed drift): 18 drifted row(s) covered by 1 new marker(s)
-PASS: no manifest-touching commits since latest gated manifest commit 2ab1e90cfc69 — provenance walk empty
+PASS: no manifest-touching commits since latest gated manifest commit 2ab1e90cfc69 -- provenance walk empty
 PASS: frozen surface identical to committed manifest (regen provenance verified)
 
 $ rustfmt --edition 2021 --check <authored files>
