@@ -370,10 +370,9 @@ fn usercopy_redirect_target(cpu: usize, rip: u64) -> Option<u64> {
         // observes a nonzero recover_rip (acquire) provably observes the
         // bounds that were stored before it.
         let recover_rip = cl.usercopy_recover_rip.load(Ordering::Acquire);
-        if recover_rip != 0
-            && rip >= cl.usercopy_start_rip.load(Ordering::Acquire)
-            && rip < cl.usercopy_end_rip.load(Ordering::Acquire)
-        {
+        let start_rip = cl.usercopy_start_rip.load(Ordering::Acquire);
+        let end_rip = cl.usercopy_end_rip.load(Ordering::Acquire);
+        if recover_rip != 0 && rip >= start_rip && rip < end_rip {
             // F-VU-REV-5 (corr-w25-fix-vspace-ucv): seq-lock confirm --
             // the triple was assembled field-by-field under per-FIELD
             // atomicity (F-PU-3), so a disarm+rearm straddle can leave
@@ -386,7 +385,24 @@ fn usercopy_redirect_target(cpu: usize, rip: u64) -> Option<u64> {
             // the returned rip does. A mismatch skips this slot; the
             // next armed slot may still hold a valid window for the
             // migrated copy (F-ARCH-1-6).
-            if cl.usercopy_recover_rip.load(Ordering::Acquire) != recover_rip {
+            // F-CVU-REV-3 (corr-w25-corr-vu): the recover-only confirm
+            // left one ABA open -- a same-function disarm+rearm
+            // republishes the IDENTICAL triple, so bounds read inside
+            // the (clear, rearm) gap could tear to (0,E) while recover
+            // still re-confirmed R: a phantom [0,E) window admitting
+            // any kernel rip < E. The confirm now re-loads the FULL
+            // triple in publication order (bounds first, recover last
+            // -- matching the arm sequence): every field must match
+            // its first-read value. A torn observation then survives
+            // only if the identical torn values re-publish inside the
+            // confirm span -- i.e. the remote's complete
+            // disarm(r->s->e)+arm(s->e->r) store sequence landing
+            // between two adjacent reader loads, not the single
+            // recover rewrite the old check admitted.
+            if cl.usercopy_start_rip.load(Ordering::Acquire) != start_rip
+                || cl.usercopy_end_rip.load(Ordering::Acquire) != end_rip
+                || cl.usercopy_recover_rip.load(Ordering::Acquire) != recover_rip
+            {
                 continue;
             }
             return Some(recover_rip);
