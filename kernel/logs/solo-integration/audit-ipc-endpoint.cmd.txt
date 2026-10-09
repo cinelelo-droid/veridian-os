@@ -29,13 +29,42 @@ GATES (verbatim tails follow; own-module run first, then full suite,
 then abi-freeze, then rustfmt):
 
 --- own-module pins (cargo test --lib r_audit_ipc_endpoint) ---
-PENDING -- second-pass commit fills the verbatim tail
+running 16 tests
+test r_audit_ipc_endpoint::tests::bookkeeping ... ok
+test r_audit_ipc_endpoint::tests::defect_ie1_domain_fault_idx_only_wake ... FAILED
+test r_audit_ipc_endpoint::tests::defect_ie1_fault_forward_idx_only_wake ... FAILED
+test r_audit_ipc_endpoint::tests::defect_ie1_irq_drain_idx_only_wake ... FAILED
+test r_audit_ipc_endpoint::tests::defect_ie1_sites_verbatim ... ok
+test r_audit_ipc_endpoint::tests::finding_ie2_recorded ... ok
+test r_audit_ipc_endpoint::tests::finding_ie3_ie4_recorded ... ok
+test r_audit_ipc_endpoint::tests::heals_reverified ... ok
+test r_audit_ipc_endpoint::tests::own_artifacts ... ok
+test r_audit_ipc_endpoint::tests::site_table_admit_and_badge ... ok
+test r_audit_ipc_endpoint::tests::site_table_blocked_on ... ok
+test r_audit_ipc_endpoint::tests::site_table_commit_pairs ... ok
+test r_audit_ipc_endpoint::tests::site_table_destroy_and_lock_order ... ok
+test r_audit_ipc_endpoint::tests::site_table_queue_ops ... ok
+test r_audit_ipc_endpoint::tests::site_table_reply_slot ... ok
+test r_audit_ipc_endpoint::tests::site_table_wake_census ... ok
+
+test result: FAILED. 13 passed; 3 failed; 0 ignored; 0 measured; 14104 filtered out; finished in 0.01s
+
+(the three FAILED rows are exactly the defect_ie1_* pins asserting the
+FIXED states of the five F-IE-1 arms -- expected-red by design; every
+non-defect own pin is green)
 
 --- full suite (cargo test --lib) ---
-PENDING -- ambient expected-red; verbatim tail in second-pass commit
+test result: FAILED. 13185 passed; 916 failed; 19 ignored; 0 measured; 0 filtered out; finished in 709.25s
+
+(ambient expected-red wall; zero failures beyond the lane's own three
+declared defect_ie1_* reds. In-tree sibling pins red at this head are
+integrator-owned verbatim-admit drift + declared defect pins -- the
+same ambient class the m26/m27/m28 sidecars classify)
 
 --- abi-freeze (bash tools/check-abi-freeze.sh) ---
-PENDING
+PASS (bound proof @ 2ab1e90cfc69) (amendment-backed drift): 18 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 2ab1e90cfc69 -- provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
 
 --- rustfmt ---
 rustfmt --edition 2021 kernel/tests/r01a-host/src/r_audit_ipc_endpoint.rs

@@ -49,7 +49,7 @@ enumerate every audited site class.
 
 | heal | claimed shape | verified at tip | cite |
 |---|---|---|---|
-| F-IPC-1 (wake without generation) | door wakes carry `(idx, generation)` and are committed atomically | heal re-verified: `unblock_thread_if_generation(receiver.idx, receiver.generation)` at mod.rs:918/1587; SignalDelivery carries generation; commit fns revalidate in-hold | scheduler.rs:3331, space.rs:967 |
+| F-IPC-1 (wake without generation) | door wakes carry `(idx, generation)` and are committed atomically | heal re-verified: `unblock_thread_if_generation(receiver.idx, receiver.generation)` at mod.rs:918 / mod.rs:1587; SignalDelivery carries generation; commit fns revalidate in-hold | scheduler.rs:3331, space.rs:967 |
 | F-TCB-DEEP-1 (generation-free reply wake) | `wake_reply_waiters_of` collects (idx,generation) pairs then wakes generation-exactly | heal re-verified | scheduler.rs:3185-3226 |
 | F-SYS2-1 (unlink-before-fallible-op on suspend) | suspend commits first, then gen-pinned unlink inside the same hold | heal re-verified: `suspend_thread` at mod.rs:3125 precedes `remove_thread_from_ipc_queues_if_generation` at :3127; scheduler-side refuse-list + post-hold generation re-check | scheduler.rs:3618-3760, 3443 |
 | F-SYS2-5 (~13 commit->unblock idx-only sites) | all door-path wakes generation-exact or admit-gated | heal re-verified: unblock_thread_if_generation call sites: 25 (mod.rs 23 + scheduler.rs internal 2); refused-sender sweep uses `unblock_thread_if_pending_send_error` (4 sites) | scheduler.rs:3343 |
@@ -70,12 +70,12 @@ No write bypasses the binding contract.
 | endpoint.rs:106 | `= None` | prepare_waiter refuse arm |
 | endpoint.rs:118 | `= Some(BlockedOn::Endpoint(self.self_handle))` | prepare_waiter bind (the ONLY Endpoint stamp) |
 | endpoint.rs:415 | `= None` | unlink_ordered_already_locked pop clear |
-| endpoint.rs:519,545 | `= None` | pop_send loop clears |
-| endpoint.rs:747,779 | `= None` | pop_recv loop clears |
-| endpoint.rs:953,981 | `= None` | pop_*_already_locked clears |
-| endpoint.rs:1063,1092 | `= None` | remove_from_queue / remove_thread clears |
+| endpoint.rs:519 / endpoint.rs:545 | `= None` | pop_send loop clears |
+| endpoint.rs:747 / endpoint.rs:779 | `= None` | pop_recv loop clears |
+| endpoint.rs:953 / endpoint.rs:981 | `= None` | pop_*_already_locked clears |
+| endpoint.rs:1063 / endpoint.rs:1092 | `= None` | remove_from_queue / remove_thread clears |
 | endpoint.rs:1168 | `= None` | remove_thread clear |
-| notification.rs:199,315,397 | `= None` | pop_wait / remove_thread clears |
+| notification.rs:199 / notification.rs:315 / notification.rs:397 | `= None` | pop_wait / remove_thread clears |
 | notification.rs:218 | `= Some(BlockedOn::Notification(self.self_handle))` | wait() bind (the ONLY Notification stamp) |
 | scheduler.rs:4823 | `= None` | slot reuse / teardown clear |
 
@@ -89,17 +89,17 @@ refuse dying/suspended/binding-mismatched nodes):
 |---|---|---|
 | endpoint.rs:98 | prepare_waiter | binds + refuses dying/Suspended/ipc_wait_cancelled |
 | endpoint.rs:132,143,160,186 | is_bound_here / cursor_bound_here / last/first_bound_from_head | binding predicates |
-| endpoint.rs:208,255 | push_send / push_send_front | bound-checked tail/head insert |
+| endpoint.rs:208 / endpoint.rs:255 | push_send / push_send_front | bound-checked tail/head insert |
 | endpoint.rs:377 | unlink_ordered_already_locked | gen+state pop on delivered node |
 | endpoint.rs:419 | pop_send | generation-capturing loop w/ bound+dying gates |
-| endpoint.rs:564,613 | push_recv / push_recv_front | bound-checked |
+| endpoint.rs:564 / endpoint.rs:613 | push_recv / push_recv_front | bound-checked |
 | endpoint.rs:650 | pop_recv | generation-capturing loop |
-| endpoint.rs:885,995 | pop_recv_already_locked / pop_send_already_locked | caller-hold pop w/ gen capture |
+| endpoint.rs:885 / endpoint.rs:995 | pop_recv_already_locked / pop_send_already_locked | caller-hold pop w/ gen capture |
 | endpoint.rs:1104 | remove_from_queue | membership walk + identity-gated neighbour splice |
 | endpoint.rs:1174 | remove_thread | identity-gated unlink |
 | endpoint.rs:1273 | send | stamps ipc_message/ipc_badge + BlockedOnSend then push_send |
 | endpoint.rs:1300 | receive | reads popped sender's msg/badge; BlockedOnReceive + push_recv |
-| endpoint.rs:1331,1355 | send_nb / receive_nb | no write on empty (no-block forms) |
+| endpoint.rs:1331 / endpoint.rs:1355 | send_nb / receive_nb | no write on empty (no-block forms) |
 | notification.rs:106 | bound_endpoint_wait | returns (idx, bound_gen, endpoint handle) after flag consult |
 | notification.rs:262 | pop_wait | generation-capturing pop |
 | notification.rs:325 | remove_thread | identity-gated unlink |
@@ -124,11 +124,11 @@ carries its generation. No idx-only queue op exists.
 | scheduler.rs:3185 `wake_reply_waiters_of` | wakes all reply waiters of a server | (idx,generation) pair per waiter (F-TCB-DEEP-1) |
 | space.rs:12959 `ipc_deposit_and_commit` | msg/badge/cap deposit + state commit | atomic peek->pop->commit under CAP_SPACE |
 | space.rs:12997 `ipc_reply_deposit_and_commit` | reply deposit | same atomic shape |
-| space.rs:13187/13325 `ipc_endpoint_send_window_checked` / `_recv_window_checked` | window delivery | atomic peek->pop under CAP_SPACE |
+| space.rs:13187 / space.rs:13325 `ipc_endpoint_send_window_checked` / `ipc_endpoint_recv_window_checked` | window delivery | atomic peek->pop under CAP_SPACE |
 | space.rs:13291 `ipc_skip_refused_senders` | dequeue -> pending_send_error stamp | admit gate: `unblock_thread_if_pending_send_error` |
 | space.rs:13938 `remove_thread_from_ipc_queues` | teardown unlink | blocked_on-dispatched + full-table fallback |
 | space.rs:14210 `signal_deliver_legs` | notification splice | re-consults (idx,gen,ep) in-hold before pop |
-| mod.rs:918/1587, commit->wake | `unblock_thread_if_generation(receiver.idx, receiver.generation)` | gen-exact (F-IPC-1/F-SYS2-5 heal) |
+| mod.rs:918 / mod.rs:1587 commit->wake | `unblock_thread_if_generation(receiver.idx, receiver.generation)` | gen-exact (F-IPC-1/F-SYS2-5 heal) |
 
 Residual: five commit->wake effects that keep the
 idx-only form -- F-IE-1 (below).
@@ -136,7 +136,7 @@ idx-only form -- F-IE-1 (below).
 ## (c) badge minting/verification
 
 - Mint: `capability.rs:473` `Capability::mint` writes
-  the badge word; `space.rs:3619/14618`
+  the badge word; `space.rs:3619 / space.rs:14618`
   `mint_cap_to_cnode_slot` installs minted copies;
   retype/mint paths keep the badge immutable after
   mint (no post-install rewrite found).
@@ -144,13 +144,14 @@ idx-only form -- F-IE-1 (below).
   stamps `entry.tcb.ipc_badge`; mod.rs:5503 passes
   `endpoint_cap.badge`; fastpath arch/syscall.rs
   arms deposit `delivered.badge = endpoint_cap.badge`
-  (mod.rs:5082/5205/5248, `tcb.ipc_badge` stamps
-  at :5318/5382/5432/5474).
+  (mod.rs:5082 / mod.rs:5205 / mod.rs:5248,
+  `tcb.ipc_badge` stamps at mod.rs:5318 /
+  mod.rs:5382 / mod.rs:5432 / mod.rs:5474).
 - Recv read: `endpoint.rs:1300` `receive` reads the
   popped sender's `ipc_message`/`ipc_badge` pair;
   SYS_RECV deposit commits the badge with the
   message under the same CAP_SPACE hold (no split).
-- mod.rs:751/1472 `endpoint_cap.badge` is read from
+- mod.rs:751 / mod.rs:1472 `endpoint_cap.badge` is read from
   the resolved cap, never from caller state.
 - Notification path: badge ORs into the signal word
   (space.rs:14153 area) -- the badge is the label
@@ -173,7 +174,7 @@ exactly the minted word of the cap the sender used.
 - Notification arm: clears the bound TCB's half
   generation-matched via
   `clear_bound_notification_for_thread`
-  (space.rs:13989 region / pub(crate) :14095),
+  (space.rs:13989 region / pub(crate) space.rs:14095),
   then drains `pop_wait`.
 - A waiter pushed concurrently with destroy loses:
   `prepare_waiter` refuses a dying cap / dying
@@ -198,7 +199,8 @@ orphaned waiter can survive an endpoint destroy.
   stamps `pending_send_error =
   SYS_ERR_IPC_NO_RECV_SLOTS` on each dequeued sender;
   generic refuses stamp `u64::MAX`-style sentinels
-  at mod.rs:1096/1150/1168/1704/1747/1758.
+  at mod.rs:1096 / mod.rs:1150 / mod.rs:1168 /
+  mod.rs:1704 / mod.rs:1747 / mod.rs:1758.
 - Wake: all four refused-sender sweeps use
   `unblock_thread_if_pending_send_error`
   (mod.rs x4) -- the stamp is the admit gate (the
@@ -209,7 +211,9 @@ orphaned waiter can survive an endpoint destroy.
   generation use `unblock_thread_if_generation`
   instead.
 - Consume: resume paths `.take()` the stamp at
-  mod.rs:942/5034/5132/5293/5340/5404/5451/5493+
+  mod.rs:942 / mod.rs:5034 / mod.rs:5132 /
+  mod.rs:5293 / mod.rs:5340 / mod.rs:5404 /
+  mod.rs:5451 / mod.rs:5493+
   and sibling clears run at scheduler.rs
   teardown/suspend sites; a stale stamp cannot
   survive a thread's next block (`prepare_waiter`
@@ -248,8 +252,9 @@ takes them in this order.
 ## (g) reply-slot consume-once (ABA)
 
 - Arm: `reply_owed = Some(sender_idx)` on CALL
-  delivery (mod.rs:1184/1767/5073/5183/5740/6092,
-  pair_pending_call mod.rs:143/167, arch fastpath
+  delivery (mod.rs:1184 / mod.rs:1767 / mod.rs:5073 /
+  mod.rs:5183 / mod.rs:5740 / mod.rs:6092,
+  pair_pending_call mod.rs:143 / mod.rs:167, arch fastpath
   arms; reply_owed write census: 34 sites total,
   9 mod.rs + 23 arch/syscall.rs fastpath chain
   re-arms + 2 sched/mod.rs).
