@@ -61,7 +61,7 @@ mod tests {
     /// The corr lane's own content head -- pins diff the literal
     /// lane window `BASE..LANE_HEAD`, never a moving HEAD.
     /// Frozen to the content commit's sha by the freeze commit.
-    const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+    const LANE_HEAD: &str = "971994033bb1facd45bde7a0825f73f428a3abb7";
     /// The placeholder literal for the window hatch.
     const PENDING: &str = "PENDING_UNTIL_CONTENT_COMMIT";
     const REVIEW_DOC: &str = "docs/tracku/reviews/rev-w25-virtio-dev.md";
