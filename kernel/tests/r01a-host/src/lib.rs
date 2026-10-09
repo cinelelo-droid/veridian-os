@@ -11882,6 +11882,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_sysv_msq", /* Re-aim (corr-w25-sysv-msq): corr pin mod admitted sorted */
         "r_corr_w25_sysv_shm", /* Re-aim (corr-w25-sysv-shm): corr pin mod admitted sorted */
         "r_corr_w25_tcp_listen", /* Re-aim (corr-w25-tcp-listen): corr pin mod admitted sorted */
+        "r_corr_w25_timer_genkey", /* Re-aim (corr-w25-timer-genkey): corr pin mod admitted sorted */
         "r_corr_w25_timerfd", /* Re-aim (corr-w25-timerfd): corr pin mod admitted sorted */
         "r_corr_w25_udp_datagram", /* Re-aim (corr-w25-udp-datagram): corr pin mod admitted sorted */
         "r_corr_w25_unix_socket", /* Re-aim (corr-w25-unix-socket): corr pin mod admitted sorted */
@@ -13187,6 +13188,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-sysv-sem |", /* Re-aim (corr-w25-sysv-sem): corr ledger row admitted sorted */
         "| corr-w25-sysv-shm |", /* Re-aim (corr-w25-sysv-shm): corr ledger row admitted sorted */
         "| corr-w25-tcp-listen |", /* Re-aim (corr-w25-tcp-listen): corr ledger row admitted sorted */
+        "| corr-w25-timer-genkey |", /* Re-aim (corr-w25-timer-genkey): corr ledger row admitted sorted */
         "| corr-w25-udp-datagram |", /* Re-aim (corr-w25-udp-datagram): corr ledger row admitted sorted */
         "| corr-w25-unix-socket |", /* Re-aim (corr-w25-unix-socket): corr ledger row admitted sorted */
         "| corr-w25-vcpu-inject |", /* Re-aim (corr-w25-vcpu-inject): corr ledger row admitted sorted */
@@ -29727,6 +29729,22 @@ pub mod r_rev_w25_fix_pci_config;
 // successor_admits hatch.
 /* Re-aim (rev-w25-fix-untyped-retype): this lane's END decl */
 pub mod r_rev_w25_fix_untyped_retype;
+
+// corr-w25-timer-genkey (`corr/w25-timer-genkey`): heal
+// F-ISWR-2 (n) of rev-w25-fix-ipc-signal-wake
+// (docs/tracku/reviews/rev-w25-fix-ipc-signal-wake.md) --
+// TimerEvent carries `pub generation: u64` stamped at arm
+// from `entry.tcb.generation`; the drain survivor guard +
+// `timer_event_live` conjunct it; the deferred re-push and
+// the three sched/mod.rs self-test events carry the field.
+// Lane doc docs/tracku/CORR_W25_TIMER_GENKEY.md; sidecar
+// kernel/logs/solo-integration/corr-w25-timer-genkey.cmd.txt;
+// evidence kernel/logs/corr-w25-timer-genkey/; TRACK-U
+// +1 END row | corr-w25-timer-genkey |. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (corr-w25-timer-genkey): this lane's END decl */
+pub mod r_corr_w25_timer_genkey;
 // Lane w25-fix-component-parser: kernel-fix lane healing F-CP-1..7 of
 // the w25-audit-component-parser record -- real rights ceiling (F-CP-1),
 // typed entrypoint rejection (F-CP-2), honest parse-error classes
