@@ -8,5 +8,5 @@ scope files: 16  lines: 43,176
     6,416, pci/ecam.rs 583, arch/x86_64/syscall.rs 1,310,
     syscall/helpers.rs 658
 verdict: 0c / 1M / 4m / 5n   findings F-VS-1..10 OPEN
-TRACK-U rows: PENDING (post-admit)   pub mod decls: PENDING
-defect sites: PENDING (pre-lane + 13 this lane)   kernel/src loc: PENDING
+TRACK-U rows: 1,191 (post-admit)   pub mod decls: 1,404 (post-admit)
+defect sites: 1,287 (1,274 pre-lane + 13 this lane)   kernel/src loc: 169,665

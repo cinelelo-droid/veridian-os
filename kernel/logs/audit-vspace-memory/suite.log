@@ -1,0 +1,24 @@
+running 19 tests
+test r_audit_vspace_memory::tests::defect_vs10_detector_designed_off ... FAILED
+test r_audit_vspace_memory::tests::defect_vs4_pmm_free_order_unverified ... FAILED
+test r_audit_vspace_memory::tests::audit_doc_exists_and_pins_sha ... ok
+test r_audit_vspace_memory::tests::defect_vs8_stale_sweep_arm_ordering ... FAILED
+test r_audit_vspace_memory::tests::added_files_ascii ... ok
+test r_audit_vspace_memory::tests::defect_vs6_remove_free_unbounded ... FAILED
+test r_audit_vspace_memory::tests::defect_vs5_usercopy_arm_no_nesting ... FAILED
+test r_audit_vspace_memory::tests::defect_vs1_kernel_half_divergence ... FAILED
+test r_audit_vspace_memory::tests::defect_vs3_reclaim_walks_destroyed ... FAILED
+test r_audit_vspace_memory::tests::defect_vs9_per_page_serial_diagnostics ... FAILED
+test r_audit_vspace_memory::tests::findings_rows_present ... ok
+test r_audit_vspace_memory::tests::defect_vs7_tables_never_reclaimed ... FAILED
+test r_audit_vspace_memory::tests::defect_vs2_shootdown_failed_drops_phys ... FAILED
+test r_audit_vspace_memory::tests::defective_sites_verbatim_at_pin ... ok
+test r_audit_vspace_memory::tests::honest_negatives_hold ... ok
+test r_audit_vspace_memory::tests::lexical_spine_recount ... ok
+test r_audit_vspace_memory::tests::window_diff_is_records_only ... ok
+test r_audit_vspace_memory::tests::lane_records_admitted ... ok
+test r_audit_vspace_memory::tests::census_re_derived_at_pin_point ... ok
+
+failures: defect_vs1..defect_vs10 (10 x red-by-design until heal)
+test result: FAILED. 9 passed; 10 failed; 0 ignored; 0 measured;
+14551 filtered out; finished in 0.13s

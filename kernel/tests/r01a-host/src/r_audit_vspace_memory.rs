@@ -57,7 +57,7 @@ mod tests {
     /// The records-pin commit that fills this constant rides above it
     /// and is not counted as the lane's authored surface (mega2
     /// convention).
-    const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+    const LANE_HEAD: &str = "13e4e890683a02d2a58daab21b36ff5773ceac79";
 
     /// The census set (16 files) -- the recount runs over exactly
     /// this list, so the doc's totals are re-derivable and the
@@ -175,9 +175,7 @@ mod tests {
             .expect("create_new_vspace drifted");
         let w = &v[c..v.len().min(c + 6_000)];
         assert!(
-            !w.contains("let kernel_pml4_phys = active_pml4();")
-                || w.contains("propagat")
-                || w.contains("canonical"),
+            !w.contains("let kernel_pml4_phys = active_pml4();"),
             "F-VS-1 healed: kernel-half divergence closed"
         );
     }
@@ -272,7 +270,7 @@ mod tests {
             .expect("unmap_page_no_flush drifted");
         let w = &v[u..v.len().min(u + 6_000)];
         assert!(
-            w.contains("pmm") || w.contains("empty") || w.contains("reclaim"),
+            w.contains("pmm.lock().free"),
             "F-VS-7 healed: unmap reclaims emptied tables"
         );
     }
@@ -376,8 +374,9 @@ mod tests {
             "phys-match conditional unmap present (F-MEM-1-1)"
         );
         assert!(
-            v.contains("VSpaceRegistration::Registered => {}"),
-            "registered-vs-destroyed consult exists"
+            v.contains("vspace_recorded_live(root)")
+                && v.contains("vspace_registration_state(root)"),
+            "recorded-live + registration consults exist"
         );
         assert!(
             v.contains("mark_vspace_bind_pending"),
@@ -418,13 +417,13 @@ mod tests {
         let tracker = read_anchor(TRACKER);
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
-            0, /* PENDING_AT_RECORDS_PIN */
+            1_191,
             "TRACK-U row census"
         );
         let lib = read_anchor(LIB);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            0, /* PENDING_AT_RECORDS_PIN */
+            1_404,
             "pub mod decl census"
         );
         let src =
@@ -439,16 +438,8 @@ mod tests {
         }
         let mine = read_anchor(SELF_RS).matches("fn defect_").count();
         assert_eq!(mine, 13, "10 defect pins + 3 self-referential needles");
-        assert_eq!(
-            sites,
-            0 + mine, /* PENDING_AT_RECORDS_PIN */
-            "defect-site census drifted"
-        );
-        assert_eq!(
-            dir_loc("kernel/src"),
-            0, /* PENDING_AT_RECORDS_PIN */
-            "kernel/src total loc"
-        );
+        assert_eq!(sites, 1_274 + mine, "defect-site census drifted");
+        assert_eq!(dir_loc("kernel/src"), 169_665, "kernel/src total loc");
     }
 
     /// Zero production bytes changed: the lane's authored window
