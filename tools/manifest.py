@@ -23,17 +23,23 @@ Two emittable shapes:
 Anything outside the grammar — a bare key outside a member, a
 non-string value, an unrecognised key — is a hard parse error so a
 typo can never stage the wrong image silently.
+
+Both commands accept --manifest PATH. It takes precedence over
+USERLAND_MANIFEST; without either override, the default manifest is
+resolved relative to this script's repository, not the working directory.
 """
 
-import sys
+import argparse
 import os
+import sys
+from pathlib import Path
 
 REQUIRED_KEYS = {"name", "kind", "elf", "package"}
 KNOWN_KEYS = REQUIRED_KEYS | {"run", "features", "optional", "note"}
 KINDS = {"init", "service", "program"}
 
 # The roster a userland profile must declare — the pin's contract:
-# pm-owner + the seven service domains + the spawnable programs.
+# pm-owner + the service domains + the spawnable programs.
 EXPECTED = {
     "init": "init",
     "registry": "service",
@@ -110,10 +116,11 @@ def check(path):
     problems = []
     try:
         _, members = parse(path)
-    except ValueError as e:
+    except (OSError, ValueError) as e:
         return [str(e)]
     seen_names = set()
     seen_elfs = set()
+    kinds_by_name = {}
     for m in members:
         missing = REQUIRED_KEYS - m.keys()
         if missing:
@@ -123,6 +130,7 @@ def check(path):
         if name in seen_names:
             problems.append(f"duplicate member name {name!r}")
         seen_names.add(name)
+        kinds_by_name.setdefault(name, kind)
         if elf in seen_elfs:
             problems.append(f"duplicate staged elf {elf!r}")
         seen_elfs.add(elf)
@@ -146,19 +154,40 @@ def check(path):
         if name not in seen_names:
             problems.append(f"expected member {name!r} (kind {kind}) not declared")
         else:
-            actual = next(m["kind"] for m in members if m.get("name") == name)
+            # Incomplete members already have diagnostics and cannot
+            # supply the kind of a later complete member with that name.
+            actual = kinds_by_name[name]
             if actual != kind:
                 problems.append(f"member {name!r}: kind {actual!r}, expected {kind!r}")
     return problems
 
 
 def main(argv):
-    path = os.environ.get("USERLAND_MANIFEST", "manifest/userland.toml")
-    cmd = argv[1] if len(argv) > 1 else "check"
+    parser = argparse.ArgumentParser(
+        prog="manifest.py",
+        description="Read or validate the VeridianOS userland composition manifest.",
+        epilog="Exit status: 0 success, 1 manifest error, 2 command-line error.",
+    )
+    parser.add_argument(
+        "command", nargs="?", choices=("check", "members"), default="check",
+        help="check the grammar and roster (default), or print staging rows",
+    )
+    parser.add_argument(
+        "--manifest", metavar="PATH",
+        help="manifest file; overrides USERLAND_MANIFEST (default: this repository's manifest/userland.toml)",
+    )
+    args = parser.parse_args(argv[1:])
+    path = args.manifest
+    if path is None:
+        path = os.environ.get(
+            "USERLAND_MANIFEST",
+            str(Path(__file__).resolve().parent.parent / "manifest" / "userland.toml"),
+        )
+    cmd = args.command
     if cmd == "members":
         try:
             _, members = parse(path)
-        except ValueError as e:
+        except (OSError, ValueError) as e:
             print(f"manifest.py: {e}", file=sys.stderr)
             return 1
         for m in members:
@@ -184,8 +213,6 @@ def main(argv):
             return 1
         print(f"manifest.py: {path} parses; all {len(EXPECTED)} expected members declared")
         return 0
-    print(f"manifest.py: unknown command {cmd!r} (members|check)", file=sys.stderr)
-    return 1
 
 
 if __name__ == "__main__":

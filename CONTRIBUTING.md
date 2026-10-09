@@ -38,6 +38,13 @@ python3 tools/manifest.py members   # the declared roster, one line per member
 python3 tools/manifest.py check     # grammar + roster validation (exit 0 = clean)
 ```
 
+Both commands accept `--manifest PATH`; it overrides `USERLAND_MANIFEST`.
+Without either override, the manifest comes from this repository even
+when the command runs from another directory. Relative override paths
+use the caller's working directory. `--help` lists the options; exit
+status is 0 for success, 1 for a manifest error, and 2 for a usage error.
+The CLI regression tests run with `python3 tools/test-manifest.py`.
+
 The runner evals `members` into its build/stage loop — building an ELF
 means building its `package` workspace member for the target it boots
 as (init/services: `x86_64-unknown-none` via the runner; `manifest.py`

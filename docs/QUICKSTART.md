@@ -108,15 +108,22 @@ shape) plus one `[[member]]` table in `manifest/userland.toml`:
 ```toml
 [[member]]
 name = "mine"
-kind = "program"          # services boot-spawn; programs only run via `run`
-elf = "user-mine.elf"     # the initramfs staging name — M-U-1a bound
-package = "mine"          # the cargo package the runner builds
-run = "mine"              # the pm-door operand: `run mine` → user-mine.elf
+# Services boot-spawn; programs only run via `run`.
+kind = "program"
+# The initramfs staging name — M-U-1a bound.
+elf = "user-mine.elf"
+# The cargo package the runner builds.
+package = "mine"
+# The pm-door operand: `run mine` → user-mine.elf.
+run = "mine"
 ```
 
 then `"user/mine"` joins the root workspace `members`,
 `python3 tools/manifest.py check` validates the roster, and the next run
 stages it — `run mine` resolves it door-side.
+The manifest accepts full-line comments only; keep comments above the
+keys as in this example. To validate another profile, use
+`python3 tools/manifest.py check --manifest path/to/profile.toml`.
 
 ## The honest boundary
 
