@@ -1,7 +1,7 @@
 w25-audit-virtio-dev gate command log (verbatim tails)
 
 == TIMESTAMP ==
-2026-10-09 UTC. LANE_HEAD (content) recorded below; the records-pin
+2026-10-09 UTC. LANE_HEAD (content) = f6e82ff4dd7d66632e55436b46cbd03628fbd30d; the records-pin
 commit (LANE_HEAD literal fill) rides above it per lane convention.
 
 == RUNNER ==
