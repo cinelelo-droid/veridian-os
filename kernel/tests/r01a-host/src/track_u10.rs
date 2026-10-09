@@ -177,7 +177,13 @@ mod tests {
             assert!(manifest_src.contains(&format!("name = \"{name}\"")));
             assert!(manifest_src.contains(&format!("elf = \"user-{name}.elf\"")));
         }
-        assert!(echo_gate.contains("python3 tools/manifest.py members"));
+        // Re-aim (w25-smoke-manifest): the echo gate stages the one
+        // checked snapshot captured by the shared manifest reader.
+        assert!(echo_gate.contains("source \"$project_root/tools/manifest-roster.sh\""));
+        assert!(echo_gate.contains(
+            "manifest_roster_read \"$project_root\" \"$invocation_dir\" \"$manifest_path\""
+        ));
+        assert!(echo_gate.contains("for row in \"${manifest_rows[@]}\""));
         assert!(echo_gate.contains("tar_entries+=(\"$elf_base\")"));
         assert!(echo_gate.contains("python3 tools/verify-echo-readback.py"));
         let f = flat(&src) + &flat(&src_u12) + &flat(&echo_gate);

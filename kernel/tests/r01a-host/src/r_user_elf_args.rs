@@ -228,8 +228,10 @@ mod tests {
     #[test]
     fn tcg_runner_scripts_the_echo_leg() {
         let r = flat(&read_anchor(RUNNER));
+        // Re-aim (w25-smoke-manifest): the actual smoke gate now gets
+        // its staging roster through the selected shared preflight.
         for token in [
-            "python3tools/manifest.pymembers",
+            "manifest_roster_read\"$project_root\"\"$invocation_dir\"\"$manifest_path\"",
             "printf'exportECHO_V=lit\\n'",
             "printf'runechoab\\n'",
             "printf'runecho\\n'",

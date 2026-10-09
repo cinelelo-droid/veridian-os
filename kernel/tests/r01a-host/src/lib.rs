@@ -14057,6 +14057,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-signalfd |", /* Re-aim (w25-signalfd): this lane's ledger row admitted sorted */
         "| w25-signalfd-rev |", /* Re-aim (rev-w25-signalfd): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-signalfd |", /* Re-aim (corr-w25-signalfd): corr ledger row admitted sorted */
+        "| w25-smoke-manifest |", /* Re-aim (w25-smoke-manifest): smoke preflight lane admitted sorted */
         "| w25-splice |", /* Re-aim (w25-splice): this lane's ledger row admitted sorted */
         "| w25-splice-rev |", /* Re-aim (rev-w25-splice): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-stack-map-retention |", /* Re-aim (w25-stack-map-retention): sorted ledger admit */

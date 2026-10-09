@@ -6,7 +6,7 @@
 # Three consecutive critical findings (PM_PACK_SCRATCH_SLOT collision,
 # GRANT-less sentinel, slot-498 dual claim) were runtime-only and
 # invisible to every host gate. This script closes that gap: it boots
-# the real image under QEMU TCG (no KVM needed) on the default manifest
+# the real image under QEMU TCG (no KVM needed) on the selected manifest
 # profile, captures the serial wire, and asserts the bring-up actually
 # happened.
 #
@@ -63,7 +63,7 @@
 #      forbidden line fired, or QEMU died early.
 #   3  HARNESS-FAIL — build/tooling/environment error before evidence.
 #
-# Usage: tools/check-boot-smoke.sh [--timeout S] [--features F]
+# Usage: tools/check-boot-smoke.sh [--manifest PATH] [--timeout S] [--features F]
 #        [--init-features F] [--with-assistant] [--skip-build]
 #        [--esp DIR] [--disk IMG] [--log PATH] [--memory MiB]
 #        [--display] [--keep] [-h|--help]
@@ -73,18 +73,20 @@
 # availability make that an orchestrator decision. Optional by design.
 set -euo pipefail
 
+invocation_dir="$PWD"
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 project_root="$(cd -- "$script_dir/.." && pwd)"
 cd "$project_root"
 
 # --- configuration ----------------------------------------------------
 timeout_s="${TCG_SMOKE_TIMEOUT:-900}"
+manifest_path="${USERLAND_MANIFEST-$project_root/manifest/userland.toml}"
 kernel_features="${TCG_SMOKE_KERNEL_FEATURES:-r02b-i1-logical-topology,pci-program,iommu-program-confirm}"
-# init's feature set is declared by its manifest row (n-TG-3): derive
-# the default from `manifest.py members` so manifest drift propagates
-# to the gate build; the env override remains for experiments, and an
-# unreadable row resolves empty (the choreo arm then fails closed).
-init_features="${TCG_SMOKE_INIT_FEATURES:-$(python3 tools/manifest.py members 2>/dev/null | awk -F'|' '$1 == "init" {print $6}' || true)}"
+# init defaults to its validated manifest.py members row (n-TG-3).
+# Non-empty environment features override it; an explicit flag can be empty.
+init_features="${TCG_SMOKE_INIT_FEATURES:-}"
+init_features_override=0
+[[ -z "$init_features" ]] || init_features_override=1
 with_assistant=0
 skip_build=0
 keep_artifacts=0
@@ -101,17 +103,52 @@ boot_dir="$run_root/boot-smoke-$stamp"
 EXIT_PASS=0
 EXIT_BOOT_FAIL=2
 EXIT_HARNESS_FAIL=3
+cmd_side=""
+
+say() { echo "[check-boot-smoke] $*"; }
+die_harness() {
+    say "HARNESS-FAIL: $*"
+    if [[ -n "$cmd_side" ]]; then
+        echo "harness_fail=$*" >> "$cmd_side"
+    fi
+    exit "$EXIT_HARNESS_FAIL"
+}
 
 usage() {
-    sed -n '2,60p' "$0"
+    cat <<'USAGE'
+Usage: tools/check-boot-smoke.sh [options]
+
+Options:
+  --manifest PATH    Composition manifest; overrides USERLAND_MANIFEST.
+                     Relative paths use the caller directory; the default
+                     is this repository's manifest/userland.toml.
+  --timeout S        Boot timeout (default: TCG_SMOKE_TIMEOUT or 900).
+  --features F       Kernel features (TCG_SMOKE_KERNEL_FEATURES override).
+  --init-features F  Init features; overrides TCG_SMOKE_INIT_FEATURES and
+                     the selected manifest row. An empty flag is allowed.
+  --with-assistant   Include optional manifest members.
+  --skip-build       Stage existing artifacts; still validate the manifest.
+  --esp DIR          ESP directory (default: under the run directory).
+  --disk IMG         D1 disk (default: under the run directory).
+  --log PATH         Serial log (default: under the run directory).
+  --memory MiB       QEMU memory (default: 256).
+  --display          Show the QEMU display.
+  --echo-readback    Check the echo program's argv/envp readback.
+  --keep             Keep run artifacts.
+  -h, --help         Show this help without reading a manifest.
+
+RUN_ROOT selects the artifact root (default: target/runs in the repository).
+Exit codes: 0 PASS; 2 BOOT-FAIL; 3 HARNESS-FAIL.
+USAGE
     exit "${1:-0}"
 }
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
+        --manifest)       [[ $# -ge 2 ]] || die_harness "--manifest needs PATH"; manifest_path="$2"; shift 2 ;;
         --timeout)        timeout_s="$2"; shift 2 ;;
         --features)       kernel_features="$2"; shift 2 ;;
-        --init-features)  init_features="$2"; shift 2 ;;
+        --init-features)  init_features="$2"; init_features_override=1; shift 2 ;;
         --with-assistant) with_assistant=1; shift ;;
         --skip-build)     skip_build=1; shift ;;
         --esp)            esp_dir="$2"; shift 2 ;;
@@ -126,15 +163,28 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
+# Use one checked snapshot for init features, builds and staging. A manifest
+# error is a harness failure before any output directory or sidecar exists.
+source "$project_root/tools/manifest-roster.sh"
+if ! manifest_roster_read "$project_root" "$invocation_dir" "$manifest_path"; then
+    die_harness "manifest preflight failed: $manifest_path"
+fi
+if [[ "$init_features_override" -eq 0 ]]; then
+    for row in "${manifest_rows[@]}"; do
+        IFS='|' read -r m_name m_kind m_elf m_pkg m_run m_feats m_opt <<< "$row"
+        [[ "$m_name" == "init" ]] || continue
+        init_features="$m_feats"
+        break
+    done
+fi
+say "[MANIFEST] $manifest_path declares ${#manifest_rows[@]} members"
+
 [[ -z "$esp_dir" ]]  && esp_dir="$boot_dir/esp"
 [[ -z "$blk_disk" ]] && blk_disk="$boot_dir/d1.img"
 [[ -z "$log_path" ]] && log_path="$boot_dir/serial.log"
 cmd_side="$boot_dir/boot-smoke.cmd.txt"
 serial_base="${log_path%.log}.com1"
 mkdir -p "$boot_dir" "$esp_dir" "$(dirname "$serial_base")"
-
-say() { echo "[check-boot-smoke] $*"; }
-die_harness() { say "HARNESS-FAIL: $*"; echo "harness_fail=$*" >> "$cmd_side"; exit $EXIT_HARNESS_FAIL; }
 
 # --- marker lists (mirror r_tcg_gate.rs — keep in lockstep) -----------
 # Pre-claim init spine: init's spawn sweep is program-order single-
@@ -385,7 +435,6 @@ command -v python3 >/dev/null            || die_harness "python3 not found"
 objcopy="$(command -v llvm-objcopy || command -v objcopy || true)"
 [[ -n "$objcopy" ]]                      || die_harness "objcopy/llvm-objcopy not found"
 command -v cargo >/dev/null              || die_harness "cargo not found"
-[[ -f manifest/userland.toml ]]          || die_harness "manifest/userland.toml missing"
 [[ -f tools/build_d1_disk.py ]]          || die_harness "tools/build_d1_disk.py missing"
 
 # OVMF: pflash pair preferred (matches run-userland-tcg.sh).
@@ -434,10 +483,11 @@ if [[ "$skip_build" -eq 0 ]]; then
     build_one veridian-kernel "" "$kernel_features"
     build_one init "$INIT_RUSTFLAGS" "$init_features"
 
-    # Manifest members: every service + program in the default profile;
+    # Manifest members: every service + program in the selected profile;
     # optional members only when asked for. init ships via its own
     # linker script (built above), not the agent recipe.
-    while IFS='|' read -r m_name m_kind m_elf m_pkg m_run m_feats m_opt; do
+    for row in "${manifest_rows[@]}"; do
+        IFS='|' read -r m_name m_kind m_elf m_pkg m_run m_feats m_opt <<< "$row"
         [[ "$m_name" =~ ^#.*$ || -z "$m_name" ]] && continue
         [[ "$m_name" == "init" ]] && continue
         if [[ "$m_opt" == "yes" && "$with_assistant" -eq 0 ]]; then
@@ -447,7 +497,7 @@ if [[ "$skip_build" -eq 0 ]]; then
         feats="$m_feats"
         say "  build $m_name ($m_pkg)${feats:+ features=$feats}"
         build_one "$m_pkg" "$AGENT_RUSTFLAGS" "$feats"
-    done < <(python3 tools/manifest.py members)
+    done
 fi
 
 # --- stage ESP + D1 disk ----------------------------------------------
@@ -470,7 +520,8 @@ cp "$INIT_ELF" "$esp_dir/EFI/veridian/init.elf"
 initramfs_dir="$boot_dir/initramfs"
 rm -rf "$initramfs_dir"; mkdir -p "$initramfs_dir"
 tar_entries=()
-while IFS='|' read -r m_name m_kind m_elf m_pkg m_run m_feats m_opt; do
+for row in "${manifest_rows[@]}"; do
+    IFS='|' read -r m_name m_kind m_elf m_pkg m_run m_feats m_opt <<< "$row"
     [[ "$m_name" =~ ^#.*$ || -z "$m_name" ]] && continue
     [[ "$m_kind" == "init" ]] && continue
     [[ "$m_opt" == "yes" && "$with_assistant" -eq 0 ]] && continue
@@ -479,7 +530,7 @@ while IFS='|' read -r m_name m_kind m_elf m_pkg m_run m_feats m_opt; do
     [[ -f "$built" ]] || die_harness "missing member ELF $built (package $m_pkg)"
     cp "$built" "$initramfs_dir/$elf_base"
     tar_entries+=("$elf_base")
-done < <(python3 tools/manifest.py members)
+done
 [[ "${#tar_entries[@]}" -gt 0 ]] || die_harness "manifest staged no members"
 (cd "$initramfs_dir" && tar --format=ustar -cf "$esp_dir/EFI/veridian/initramfs.tar" "${tar_entries[@]}") \
     || die_harness "initramfs tar failed"

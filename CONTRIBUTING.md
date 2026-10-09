@@ -94,6 +94,12 @@ the roster before output creation or `--verify` rebuild cleanup. Run
 `python3 tools/test-release-manifest.py` for its preflight and output
 preservation tests; Cargo stops at its first call in isolated fixtures.
 
+The optional smoke gate and echo wrapper also accept `--manifest PATH`.
+They validate before output creation and use one roster snapshot for
+init features, builds and staging; manifest errors are HARNESS-FAIL (3).
+Run `python3 tools/test-smoke-manifest.py` for their isolated preflight,
+feature-priority and staging tests with fixture binaries and real tar.
+
 ## The honesty doctrine
 
 Five rules, every lane follows them:

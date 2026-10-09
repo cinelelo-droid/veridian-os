@@ -3244,3 +3244,8 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/w25-release-manifest/
 !kernel/logs/w25-release-manifest/**
 !kernel/logs/solo-integration/w25-release-manifest.cmd.txt
+
+# w25-smoke-manifest: smoke preflight/staging receipts and run record.
+!kernel/logs/w25-smoke-manifest/
+!kernel/logs/w25-smoke-manifest/**
+!kernel/logs/solo-integration/w25-smoke-manifest.cmd.txt

@@ -313,8 +313,19 @@ mod tests {
         // n-TG-3: init_features defaults to the manifest row's declared
         // features; the env override remains.
         assert!(script.contains("TCG_SMOKE_INIT_FEATURES"));
-        assert!(script.contains("manifest.py members"));
-        assert!(script.contains("$1 == \"init\""));
+        // Re-aim (w25-smoke-manifest): the selected, checked snapshot
+        // replaces the startup awk subprocess; the Cargo argument tests
+        // verify feature precedence on the actual gate.
+        assert!(script.contains("source \"$project_root/tools/manifest-roster.sh\""));
+        assert!(script.contains(
+            "manifest_roster_read \"$project_root\" \"$invocation_dir\" \"$manifest_path\""
+        ));
+        assert!(script.contains("\"$m_name\" == \"init\""));
+        assert!(script.contains("init_features=\"$m_feats\""));
+        let reader = read_anchor("tools/manifest-roster.sh");
+        assert!(reader.contains(
+            "python3 \"$manifest_tool\" members --manifest \"$selected_path\""
+        ));
         // n-TG-4: provenance beyond the checked-out commit.
         assert!(script.contains("BASE: $(git rev-parse HEAD"));
         assert!(script.contains("porcelain"));
