@@ -1,0 +1,35 @@
+# w25-audit-irq-ipi -- module pin suite (post-LANE_HEAD re-run)
+# cmd: cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt>
+#      CARGO_TARGET_DIR=<iso> cargo test --manifest-path
+#      <wt>/kernel/tests/r01a-host/Cargo.toml --lib r_audit_irq_ipi
+# LANE_HEAD = dd37d48c7b2fbd1a7454f607b77f64e182f2bb91 (content commit)
+#
+# Verbatim tail:
+#
+# running 19 tests
+# test r_audit_irq_ipi::tests::added_files_ascii ... ok
+# test r_audit_irq_ipi::tests::defect_irq10_torn_rte_and_dead_stub ... FAILED
+# test r_audit_irq_ipi::tests::defect_irq2_send_path_not_irq_atomic ... FAILED
+# test r_audit_irq_ipi::tests::defect_irq1_registry_lock_not_irq_atomic ... FAILED
+# test r_audit_irq_ipi::tests::audit_doc_exists_and_pins_sha ... ok
+# test r_audit_irq_ipi::tests::defect_irq4_irq_zero_bindable ... FAILED
+# test r_audit_irq_ipi::tests::defect_irq3_quarantine_one_way ... FAILED
+# test r_audit_irq_ipi::tests::defect_irq6_edge_mask_on_arrival ... FAILED
+# test r_audit_irq_ipi::tests::defect_irq8_missing_level_assert ... FAILED
+# test r_audit_irq_ipi::tests::defect_irq7_locked_print_in_exception ... FAILED
+# test r_audit_irq_ipi::tests::defect_irq5_unstubbed_delivery_vectors ... FAILED
+# test r_audit_irq_ipi::tests::defect_irq9_oneshot_reprogram_order ... FAILED
+# test r_audit_irq_ipi::tests::findings_rows_present ... ok
+# test r_audit_irq_ipi::tests::honest_negatives_hold ... ok
+# test r_audit_irq_ipi::tests::lexical_spine_recount ... ok
+# test r_audit_irq_ipi::tests::defective_sites_verbatim_at_pin ... ok
+# test r_audit_irq_ipi::tests::window_diff_is_records_only ... ok
+# test r_audit_irq_ipi::tests::lane_records_admitted ... ok
+# test r_audit_irq_ipi::tests::census_re_derived_at_pin_point ... ok
+#
+# test result: FAILED. 9 passed; 10 failed; 0 ignored; 0 measured;
+# 14480 filtered out; finished in 0.12s
+#
+# Contract shape: all nine green pins pass; the ten defect_* pins are
+# red-by-design (each asserts the healed shape; they flip green when a
+# fix lane lands F-IRQ-1..10).

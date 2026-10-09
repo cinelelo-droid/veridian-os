@@ -11611,6 +11611,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_door1", /* Re-aim (audit-door-1): this lane's pin mod admitted sorted */
         "r_audit_door2", /* Re-aim (audit-door-2): this lane's pin mod admitted sorted */
         "r_audit_ipc_endpoint", /* Re-aim (audit-ipc-endpoint): this lane's pin mod admitted sorted */
+        "r_audit_irq_ipi", /* Re-aim (w25-audit-irq-ipi): this lane's pin mod admitted sorted */
         "r_audit_loader", /* Re-aim (w25-audit-loader): this lane's pin mod admitted sorted */
         "r_audit_mega2", /* Re-aim (w25-audit-mega2): this lane's pin mod admitted sorted */
         "r_audit_merge1", /* Re-aim (audit-merge-1): merge-audit mod admitted sorted */
@@ -13019,6 +13020,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-ipc-1 |",
         "| audit-ipc-endpoint |", /* Re-aim (audit-ipc-endpoint): this lane's ledger row admitted sorted */
         "| audit-ipc-endpoint-rev |", /* Re-aim (rev-w25-audit-ipc-endpoint): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| audit-irq-ipi |", /* Re-aim (w25-audit-irq-ipi): this lane's ledger row admitted sorted */
         "| audit-kvcache-1 |",
         "| audit-leftover-1 |",
         "| audit-llm-1 |",
@@ -30023,3 +30025,14 @@ pub mod r_audit_sched_smp_timer;
 /* Re-aim (corr-w25-fix-tlb-rev): this lane's END decl */
 pub mod r_corr_w25_fix_tlb_rev;
 
+// Lane w25-audit-irq-ipi: record-only deep static audit of the
+// interrupt subsystem end to end (LAPIC/xAPIC IPI senders + delivery
+// semantics, TLB shootdown broadcast, IOAPIC redirection, LAPIC
+// one-shot timer, IRQ capability registry + syscall doors, IDT
+// dispatch arms, NMI/#MC/#DF surface, syscall-path IF discipline).
+// Verdict 0c/3M/4m/3n; F-IRQ-1..10 OPEN. Lane doc docs/tracku/
+// AUDIT_IRQ_IPI.md; sidecar kernel/logs/solo-integration/
+// audit-irq-ipi.cmd.txt; evidence kernel/logs/audit-irq-ipi/;
+// TRACK-U +1 END row | audit-irq-ipi |. Decl at END -- every prior
+/* Re-aim (w25-audit-irq-ipi): this lane's END decl */
+pub mod r_audit_irq_ipi;
