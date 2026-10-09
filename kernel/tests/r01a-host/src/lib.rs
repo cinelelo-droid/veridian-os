@@ -11595,6 +11595,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_merge23", /* Re-aim (audit-merge-23): this lane's pin mod admitted sorted */
         "r_audit_merge24", /* Re-aim (audit-merge-24): this lane's pin mod admitted sorted */ /* heal (audit-25): admit restored -- heal commit 305b65309's reconstruction kept the END decl but dropped this MODS member */
         "r_audit_merge25", /* Re-aim (audit-merge-25): this lane's pin mod admitted sorted */
+        "r_audit_merge25_w1", /* Re-aim (audit-merge-25-w1): this lane's pin mod admitted sorted */
         "r_audit_merge26", /* Re-aim (audit-merge-26): this lane's pin mod admitted sorted */
         "r_audit_merge_27", /* Re-aim (audit-merge-27): this lane's pin mod admitted sorted */
         "r_audit_merge_28", /* Re-aim (audit-merge-28): this lane's pin mod admitted sorted */
@@ -12261,6 +12262,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_aio", /* Re-aim (rev-w25-aio): review pin mod admitted sorted */
         "r_rev_w25_blk_write_path", /* Re-aim (rev-w25-blk-write-path): review pin mod admitted sorted */
         "r_rev_w25_bpf", /* Re-aim (rev-w25-bpf): review pin mod admitted sorted */
+        "r_rev_w25_broker_dropbomb", /* Re-aim (rev-w25-broker-dropbomb): review pin mod admitted sorted */
         "r_rev_w25_cachestat", /* Re-aim (rev-w25-cachestat): review pin mod admitted sorted */
         "r_rev_w25_cap_prctl", /* Re-aim (rev-w25-cap-prctl): review pin mod admitted sorted */
         "r_rev_w25_chroot_pivot", /* Re-aim (rev-w25-chroot-pivot): review pin mod admitted sorted */
@@ -12952,6 +12954,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-merge-23 |", /* Re-aim (audit-merge-23): this lane's ledger row admitted sorted */
         "| audit-merge-24 |", /* Re-aim (audit-merge-24): this lane's ledger row admitted sorted */ /* heal (audit-25): admit restored -- 305b65309 dropped this ROWS member */
         "| audit-merge-25 |", /* Re-aim (audit-merge-25): this lane's ledger row admitted sorted */
+        "| audit-merge-25-w1 |", /* Re-aim (audit-merge-25-w1): this lane's ledger row admitted sorted */
         "| audit-merge-26 |", /* Re-aim (audit-merge-26): this lane's ledger row admitted sorted */
         "| audit-merge-27 |", /* Re-aim (audit-merge-27): this lane's ledger row admitted sorted */
         "| audit-merge-28 |", /* Re-aim (audit-merge-28): this lane's ledger row admitted sorted */
@@ -13670,6 +13673,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-bpf-rev |", /* Re-aim (rev-w25-bpf): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-bpf-corr |", /* Re-aim (corr-w25-bpf): corr ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-broker-dropbomb |", /* Re-aim (fix-w25-broker-dropbomb): this lane's ledger row admitted sorted */
+        "| w25-broker-dropbomb-rev |", /* Re-aim (rev-w25-broker-dropbomb): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-cachestat |", /* Re-aim (w25-cachestat): this lane's ledger row admitted sorted */
         "| w25-cachestat-rev |", /* Re-aim (rev-w25-cachestat): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-cachestat |", /* Re-aim (corr-w25-cachestat): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -29078,6 +29082,32 @@ pub mod r_corr_w25_fix_vspace_ucv;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (rev-w25-corr-vu): this lane's END decl */
 pub mod r_rev_w25_corr_vu;
+
+// Lane `audit-merge-25-w1`: first-parent merge-fidelity
+// audit of `f871b3cfd..b4e44487a` -- the w25 audit-fix
+// chain (PR #708 heal-derived through PR #715
+// corr-w25-fix-vspace-ucv; 8 merges + 11 spine heals).
+// Verdict 1c/0M/1m/2n: #712 committed live diff3 blocks
+// (build-breaking, healed in-window); #714 truncated the
+// rev lane's own TRACK-U row (restored verbatim by this
+// lane). Doc docs/audits/AUDIT-MERGE-25-W1.md; lane doc
+// docs/tracku/AUDIT_MERGE_25_W1.md; sidecar
+// kernel/logs/solo-integration/audit-merge-25-w1.cmd.txt;
+// evidence kernel/logs/audit-merge-25-w1/; TRACK-U +1 END
+// row | audit-merge-25-w1 |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (audit-merge-25-w1): this lane's END decl */
+pub mod r_audit_merge25_w1;
+
+// rev-w25-broker-dropbomb: the hostile independent review of the
+// w25-broker-dropbomb merge 0592b932e (PR #713) -- 9 green
+// re-derivation pins + 1 expected-red defect pin (F-BDB-REV-1);
+// evidence kernel/logs/rev-w25-broker-dropbomb/; TRACK-U +1
+// END row | w25-broker-dropbomb-rev |. Decl at END -- every
+// prior END-reaching reader carries the successor_admits
+// hatch.
+/* Re-aim (rev-w25-broker-dropbomb): this lane's END decl */
+pub mod r_rev_w25_broker_dropbomb;
 
 // w25-audit-mega2: exhaustive four-set kernel audit over kernel/src
 // at pinned tip 1f5e79d42 (10,479 sites, every site semantically

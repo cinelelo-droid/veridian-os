@@ -1,0 +1,35 @@
+# rev-w25-broker-dropbomb census re-derivation (this review's own)
+# method: window 'pub fn revoke_device<' .. '/// F-11: abort path',
+# // comments stripped, whitespace-collapsed flat, every exit enumerated
+window: broker.rs:564..626 (fn signature .. line before next doc comment)
+return count: 4
+session.bomb.defuse();return count: 4
+session.bomb.defuse() count: 5
+'?' in stripped code: False
+mem::forget present: False
+commit tail 'session.bomb.defuse();drop(session);Ok(())': True
+sole Ok: True (count 1)
+
+== exit census (every early return / fallible call / drop of armed session) ==
+return[1]: ...ind_index(session.id){Ok(index)=>index,Err(e)=>{session.bomb.defuse();returnErr(e);}};ifself.states[index]!=DeviceLifecycle::B...
+return[2]: ...nd&&self.states[index]!=DeviceLifecycle::Active{session.bomb.defuse();returnErr(BrokerError::InvalidStateTransition);}ifsessio...
+return[3]: ...;}ifsession.generation!=self.generations[index]{session.bomb.defuse();returnErr(BrokerError::ResourceGrantMismatch);}self.stat...
+return[4]: ...index].checked_add(1){Some(epoch)=>epoch,None=>{session.bomb.defuse();returnErr(BrokerError::DeviceCapacityExceeded);}};letmut...
+
+== panic-capable ops in span (abort-by-design, NOT error returns) ==
+self.states[index]/generations/issued_*/attachment_* indexing:
+  index provenance = find_index Ok arm; arrays are [T;512] over
+  manifest position -- OOB requires a >512-device manifest,
+  a pre-existing file-wide precondition, panic=abort kernel.
+self.issued_mmio[read] + [retained..count] slicing:
+  retained<=read<count<=MAX_ISSUED_MMIO(64); count bounded by
+  deliver_mmio's >=MAX gate (only incrementer). OOB = broken
+  structural invariant -> panic path, not an error arm.
+DropBomb contract (session.rs:38-43): an armed drop panics by
+  design -- panic-path unwind drops abort, identical outcome.
+
+== disarm ordering: every defuse() is the immediate predecessor
+   of its return inside the arm (unconditional, in-arm) ==
+letindex=matchself.find_index(session.id){Ok(index)=>index,Err(e)=>{session.bomb.defuse();returnErr(e);}};ifself.states[index]!=DeviceLifecycle::Bound&&self.states[index]!=DeviceLifecycle::Active{sess
+...
+f.attachment_epoch[index]=matchself.attachment_epoch[index].checked_add(1){Some(epoch)=>epoch,None=>{session.bomb.defuse();returnErr(BrokerError::DeviceCapacityExceeded);}};letmutretained=0;forreadin0..self.issued_mmio_count{ifself.issued_mmio[read].0!=Some(se

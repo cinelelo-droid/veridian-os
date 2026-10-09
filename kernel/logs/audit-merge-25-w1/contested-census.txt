@@ -1,0 +1,200 @@
+
+##### 2b720b671 PR708 base=fea32d094 contested=19
+  [NOVEL] .gitignore
+    union-exact
+  [NOVEL] TRACK-U-NATIVE-USERLAND.md
+    union-exact
+  [NOVEL] kernel/tests/r01a-host/src/lib.rs
+    P1-lost=0 P2-lost=0 surplus=1
+      SURPLUS x1: ''
+  [NOVEL] kernel/tests/r01a-host/src/r_audit_merge16_w1.rs
+    union-exact
+  [NOVEL] kernel/tests/r01a-host/src/r_class_audit2.rs
+    union-exact
+  [NOVEL] kernel/tests/r01a-host/src/r_corr_w22_second_boot_bound.rs
+    union-exact
+  [NOVEL] kernel/tests/r01a-host/src/r_corr_w22_virtio_console.rs
+    union-exact
+  [NOVEL] kernel/tests/r01a-host/src/r_ext_virtq_correctness.rs
+    union-exact
+  [NOVEL] kernel/tests/r01a-host/src/r_g18_r1_corr.rs
+    union-exact
+  [NOVEL] kernel/tests/r01a-host/src/r_g22_r1_corr.rs
+    union-exact
+  [NOVEL] kernel/tests/r01a-host/src/r_llm_audit1.rs
+    union-exact
+  [NOVEL] kernel/tests/r01a-host/src/r_mm_rrc_rev1.rs
+    union-exact
+  [NOVEL] kernel/tests/r01a-host/src/r_rev_slot_498.rs
+    union-exact
+  [THEIRS] kernel/tests/r01a-host/src/r_rev_w10_guest_tick.rs
+    LOST-f871b3c 12:
+      x1 have 0: '        guest_tsc, Lapic, Pit2, LAPIC_BASE_MSR, LAPIC_DCR, LAPIC_ICR, LAPIC_LVTT, LAPIC_SVR,'
+      x1 have 0: '        LAPIC_TMICT, LAPIC_TSCD_MSR, PIT2_TICKS_PER_EXIT,'
+      x1 have 0: '                250,     /* heal (integrator, w25-fsync-dir union tip): kernel/src files 248 -> 250 '
+      x1 have 0: '                165_086, /* heal (integrator, w25-iommu2-fixes union tip): kernel/src LoC 165_085 ->'
+      x1 have 0: '                /* heal (integrator, w25-handle-at union tip): kernel/src LoC 165_023 -> 165_085 (+6'
+      x1 have 0: '                733, /* heal (integrator, w25-handle-at union tip): kernel/src unsafe 730 -> 733 (+3'
+      x1 have 0: '                /* heal (integrator, w25-irq-delivery-fixes union tip): kernel/src unsafe 721 -> 730'
+      x1 have 0: '            1026, /* heal (integrator, rev-w25-mincore union tip): TRACK-U | rows 1025 -> 1026 (w25-'
+      x1 have 0: '            /* heal (integrator, w25-iommu2-fixes union tip): TRACK-U | rows 1024 -> 1025 (w25-iommu'
+      x1 have 0: '                                                     /* heal (integrator, ext-timer union): correcte'
+      x1 have 0: '                                                      * selector (bits 3,1,0) maps field 0b0111 -> /'
+      x1 have 0: '                                                      * /1 field 0b111 to keep the 2.5M debit the pi'
+  [THEIRS] kernel/tests/r01a-host/src/r_rev_w4_bzimage_consumer.rs
+    LOST-f871b3c 2:
+      x1 have 0: '            714, /* Re-aim (w22-second-boot-bound): +1 lane END row -- re-derived at lane tip */'
+      x1 have 0: '            /* Re-aim (sweep-w16-census): TRACK-U | rows 576 -> 625 (+1 sweep END row) */'
+  [NOVEL] kernel/tests/r01a-host/src/r_vmm_corr.rs
+    union-exact
+  [THEIRS] kernel/tests/r01a-host/src/r_w10_guest_tick.rs
+    LOST-f871b3c 2:
+      x1 have 0: '            1008, /* heal (integrator, w25-sched-affinity union tip): TRACK-U | rows 1007 -> 1008 (w'
+      x1 have 0: '            /* heal (integrator, rev-w25-sendfile union tip): TRACK-U | rows 1006 -> 1007 (w25-sendf'
+  [NOVEL] kernel/tests/r01a-host/src/r_w17_inject_starvation.rs
+    union-exact
+  [THEIRS] kernel/tests/r01a-host/src/r_w4_bzimage_consumer.rs
+    LOST-f871b3c 4:
+      x1 have 0: '            714, /* Re-aim (w22-second-boot-bound): +1 lane END row -- re-derived at lane tip */'
+      x1 have 0: '            /* Re-aim (sweep-w16-census): TRACK-U | rows 576 -> 625 (+1 sweep END row) */'
+      x1 have 0: '            163_741, /* Re-aim (w22-second-boot-bound): kernel/src LoC re-derived at lane tip */'
+      x1 have 0: '            /* Re-aim (sweep-w16-census): kernel/src LoC -> 161_421 at sweep tip */'
+
+##### 1f5e79d42 PR709 base=686bc6b02 contested=3
+  [NOVEL] .gitignore
+    P1-lost=0 P2-lost=0 surplus=1
+      SURPLUS x1: ''
+  [NOVEL] TRACK-U-NATIVE-USERLAND.md
+    union-exact
+  [NOVEL] kernel/tests/r01a-host/src/lib.rs
+    union-exact
+
+##### 1377e7e12 PR711 base=1f5e79d42 contested=0
+
+##### a5986f5bd PR712 base=1f5e79d42 contested=10
+  [NOVEL] .gitignore
+    P1-lost=0 P2-lost=0 surplus=4
+      SURPLUS x1: '<<<<<<< HEAD'
+      SURPLUS x1: '||||||| 1f5e79d42'
+      SURPLUS x1: '======='
+      SURPLUS x1: '>>>>>>> pr-712'
+  [NOVEL] TRACK-U-NATIVE-USERLAND.md
+    P1-lost=0 P2-lost=0 surplus=4
+      SURPLUS x1: '<<<<<<< HEAD'
+      SURPLUS x1: '||||||| 1f5e79d42'
+      SURPLUS x1: '======='
+      SURPLUS x1: '>>>>>>> pr-712'
+  [NOVEL] kernel/src/mm/vmm.rs
+    P1-lost=0 P2-lost=0 surplus=2
+      SURPLUS x1: '    }'
+      SURPLUS x1: ''
+  [NOVEL] kernel/tests/r01a-host/src/lib.rs
+    P1-lost=0 P2-lost=0 surplus=5
+      SURPLUS x1: '<<<<<<< HEAD'
+      SURPLUS x1: ''
+      SURPLUS x1: '||||||| 1f5e79d42'
+      SURPLUS x1: '======='
+      SURPLUS x1: '>>>>>>> pr-712'
+  [NOVEL] kernel/tests/r01a-host/src/r_ipc_fase1.rs
+    P1-lost=1 P2-lost=1 surplus=1
+      LOST x1 have 0: '            (lib.trim_end().ends_with("pub mod r_ipc_fase1;") || lib.trim_end().ends_with("pub mod r'
+      LOST x1 have 0: '            (lib.trim_end().ends_with("pub mod r_ipc_fase1;") || lib.trim_end().ends_with("pub mod r'
+      SURPLUS x1: '            (lib.trim_end().ends_with("pub mod r_ipc_fase1;") || lib.trim_end().ends_with("pub mod r'
+  [NOVEL] kernel/tests/r01a-host/src/r_ipc_fase2.rs
+    P1-lost=1 P2-lost=1 surplus=1
+      LOST x1 have 0: '            (lib.trim_end().ends_with("pub mod r_ipc_fase2;") || lib.trim_end().ends_with("pub mod r'
+      LOST x1 have 0: '            (lib.trim_end().ends_with("pub mod r_ipc_fase2;") || lib.trim_end().ends_with("pub mod r'
+      SURPLUS x1: '            (lib.trim_end().ends_with("pub mod r_ipc_fase2;") || lib.trim_end().ends_with("pub mod r'
+  [NOVEL] kernel/tests/r01a-host/src/r_ipc_fase3.rs
+    P1-lost=1 P2-lost=1 surplus=1
+      LOST x1 have 0: '            || lib.trim_end().ends_with("pub mod r_corr_ipc_fase3;") || lib.trim_end().ends_with("pu'
+      LOST x1 have 0: '            || lib.trim_end().ends_with("pub mod r_corr_ipc_fase3;") || lib.trim_end().ends_with("pu'
+      SURPLUS x1: '            || lib.trim_end().ends_with("pub mod r_corr_ipc_fase3;") || lib.trim_end().ends_with("pu'
+  [NOVEL] kernel/tests/r01a-host/src/r_ipc_fase4.rs
+    P1-lost=1 P2-lost=1 surplus=1
+      LOST x1 have 0: '            lib.trim_end().ends_with("pub mod r_w13_guest_oom;") /* Re-aim (merge-w13-guest-oom unio'
+      LOST x1 have 0: '            lib.trim_end().ends_with("pub mod r_w13_guest_oom;") /* Re-aim (merge-w13-guest-oom unio'
+      SURPLUS x1: '            lib.trim_end().ends_with("pub mod r_w13_guest_oom;") /* Re-aim (merge-w13-guest-oom unio'
+  [NOVEL] kernel/tests/r01a-host/src/r_ipc_fase5.rs
+    P1-lost=1 P2-lost=1 surplus=1
+      LOST x1 have 0: '                || lib.trim_end().ends_with("pub mod r_sweep_w16_census;") || lib.trim_end().ends_wi'
+      LOST x1 have 0: '                || lib.trim_end().ends_with("pub mod r_sweep_w16_census;") || lib.trim_end().ends_wi'
+      SURPLUS x1: '                || lib.trim_end().ends_with("pub mod r_sweep_w16_census;") || lib.trim_end().ends_wi'
+  [NOVEL] kernel/tests/r01a-host/src/r_ipc_fase6.rs
+    P1-lost=1 P2-lost=1 surplus=1
+      LOST x1 have 0: '                || lib.trim_end().ends_with("pub mod r_sweep_w16_census;") || lib.trim_end().ends_wi'
+      LOST x1 have 0: '                || lib.trim_end().ends_with("pub mod r_sweep_w16_census;") || lib.trim_end().ends_wi'
+      SURPLUS x1: '                || lib.trim_end().ends_with("pub mod r_sweep_w16_census;") || lib.trim_end().ends_wi'
+
+##### 2ab1e90cf PR710 base=b3b345ca5 contested=12
+  [NOVEL] .gitignore
+    P1-lost=0 P2-lost=0 surplus=1
+      SURPLUS x1: ''
+  [NOVEL] TRACK-U-NATIVE-USERLAND.md
+    P1-lost=4 P2-lost=0 surplus=0
+      LOST x1 have 0: '<<<<<<< HEAD'
+      LOST x1 have 0: '||||||| 1f5e79d42'
+      LOST x1 have 0: '======='
+      LOST x1 have 0: '>>>>>>> pr-712'
+  [NOVEL] conformance/abi-freeze-1.0.manifest.txt
+    union-exact
+  [NOVEL] docs/ring0/ABI-FREEZE-1.0.md
+    union-exact
+  [NOVEL] kernel/src/syscall/mod.rs
+    P1-lost=0 P2-lost=0 surplus=3
+      SURPLUS x1: '                    );'
+      SURPLUS x1: '                            crate::serial_println!('
+      SURPLUS x1: '                            );'
+  [NOVEL] kernel/tests/r01a-host/src/lib.rs
+    P1-lost=0 P2-lost=0 surplus=1
+      SURPLUS x1: ''
+  [NOVEL] kernel/tests/r01a-host/src/r_ipc_audit1.rs
+    union-exact
+  [NOVEL] kernel/tests/r01a-host/src/r_ipc_fase3.rs
+    union-exact
+  [NOVEL] kernel/tests/r01a-host/src/r_ipc_rev1.rs
+    P1-lost=0 P2-lost=0 surplus=1
+      SURPLUS x1: '                .count(),'
+  [NOVEL] kernel/tests/r01a-host/src/r_rev_ipc_fase3.rs
+    union-exact
+  [NOVEL] kernel/tests/r01a-host/src/r_ulib_r1_corr.rs
+    union-exact
+  [NOVEL] kernel/tests/r01a-host/src/r_w1_reclaim_thread.rs
+    union-exact
+
+##### 0592b932e PR713 base=1f5e79d42 contested=4
+  [NOVEL] .gitignore
+    P1-lost=0 P2-lost=0 surplus=4
+      SURPLUS x1: "# (unbraced twins: this git's wildmatch does not expand"
+      SURPLUS x1: '# {log,txt}, so the brace negation alone leaves *.log'
+      SURPLUS x1: '# ignored -- these two lines are what un-ignore)'
+      SURPLUS x1: "# solo-integration/ (not the lane's own dir):"
+  [NOVEL] TRACK-U-NATIVE-USERLAND.md
+    union-exact
+  [NOVEL] docs/tracku/AUDIT_FINDINGS.md
+    P1-lost=1 P2-lost=1 surplus=2
+      LOST x1 have 0: '| F-PU-5 | P2 | broker revoke_device drops armed DropBomb session on find_index error -> panic inste'
+      LOST x1 have 0: '| F-PU-5 | P2 | broker revoke_device drops armed DropBomb session on find_index error -> panic inste'
+      SURPLUS x1: '| F-PU-5 | P2 | broker revoke_device drops armed DropBomb session on find_index error -> panic inste'
+      SURPLUS x1: ''
+  [NOVEL] kernel/tests/r01a-host/src/lib.rs
+    P1-lost=0 P2-lost=0 surplus=2
+      SURPLUS x1: ''
+      SURPLUS x1: '// END-reaching reader carries the successor_admits hatch.'
+
+##### bae339c7d PR714 base=8c72766ae contested=3
+  [NOVEL] .gitignore
+    P1-lost=0 P2-lost=0 surplus=4
+      SURPLUS x1: "# (unbraced twins: this git's wildmatch does not expand"
+      SURPLUS x1: '# {log,txt}, so the brace negation alone leaves *.log'
+      SURPLUS x1: '# ignored -- these two lines are what un-ignore)'
+      SURPLUS x1: "# solo-integration/ (not the lane's own dir):"
+  [NOVEL] TRACK-U-NATIVE-USERLAND.md
+    P1-lost=0 P2-lost=1 surplus=1
+      LOST x1 have 0: '| w25-fix-vspace-ucv-rev | `rev/w25-fix-vspace-ucv` | `rev-w25-fix-vspace-ucv: hostile review 0C/0M/'
+      SURPLUS x1: '| w25-fix-vspace-ucv-rev | `rev/w25-fix-vspace-ucv` | `rev-w25-fix-vspace-ucv: hostile review 0C/0M/'
+  [NOVEL] kernel/tests/r01a-host/src/lib.rs
+    P1-lost=0 P2-lost=0 surplus=1
+      SURPLUS x1: ''
+
+##### 3e776e238 PR715 base=bae339c7d contested=0
