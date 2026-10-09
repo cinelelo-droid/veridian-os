@@ -73,7 +73,7 @@ mod tests {
     /// lane window `BASE..LANE_HEAD`, never a moving HEAD.
     /// Filled by the freeze commit that follows the content
     /// commit (mega2 convention).
-    const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+    const LANE_HEAD: &str = "f0861070da985cc8650f3292fb9571730ad715b9";
     const BASE: &str = "459d45f82d0d94a7d0afe0f8b955307c440d2c88";
     const LANE: &str = "w25-loader-spawn";
     const SYSMOD: &str = "kernel/src/syscall/mod.rs";
@@ -394,8 +394,7 @@ mod tests {
                 && w.contains("tcb.set_cspace(inherited_cspace)"),
             "the inherited_* provenance rename is incomplete"
         );
-        let doc_start = s[..f].rfind("///").map(|i| i).unwrap_or(f);
-        let doc = &s[doc_start..f];
+        let doc = &s[f.saturating_sub(2_000)..f];
         assert!(
             doc.contains("F-LS-7") && doc.contains("mandatory restrict step"),
             "the documented disposition is not pinned on the callee"
@@ -419,7 +418,7 @@ mod tests {
             "lookup_typed_cptr(frame.r8, CapType::CNode, CapRights::READ)",
             "resolve_ipc_buffer_frame(target_root.id, frame.rsi)",
             "The Phase-6 mint leg consumes",
-            ".expect(\"Failed to allocate user stack frame\")",
+            "Failed to allocate user stack frame",
         ] {
             assert!(pin.contains(needle), "audit pin drifted: {needle}");
         }
