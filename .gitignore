@@ -3218,3 +3218,12 @@ kernel/logs/w13-virtio-rng/**/target/
 # w25-audit-fault-entry sidecar rides kernel/logs/
 # solo-integration/ (not the lane's own dir):
 !kernel/logs/solo-integration/audit-fault-entry.cmd.txt
+# fix-w25-sched-smp gate logs ride kernel/logs/
+# fix-w25-sched-smp/ (brace line kept verbatim for the
+# ledger; the unbraced twins carry the real negation on git 2.34.1)
+!kernel/logs/fix-w25-sched-smp/**/*.{log,txt}
+!kernel/logs/fix-w25-sched-smp/**/*.log
+!kernel/logs/fix-w25-sched-smp/**/*.txt
+# fix-w25-sched-smp sidecar rides kernel/logs/
+# solo-integration/.
+!kernel/logs/solo-integration/fix-w25-sched-smp.cmd.txt

@@ -2383,6 +2383,39 @@ pub extern "C" fn ap_start_64_rust() -> ! {
     crate::sched::scheduler::ap_idle_loop(cpu_id);
 }
 
+/// fix-w25-sched-smp (F-SCHED-6): the ICR delivery-status wait is
+/// bounded -- a wedged delivery bit can no longer park a sender that
+/// may still hold scheduler locks (or run inside hardirq) forever.
+/// On timeout the send drops and is counted on `ICR_DELIVERY_TIMEOUTS`;
+/// the interrupted work stays queued.
+const ICR_DELIVERY_SPIN_LIMIT: u32 = 1_000_000;
+
+/// fix-w25-sched-smp (F-SCHED-6): ICR delivery-status wedges observed by
+/// `icr_wait_idle` -- the send drops instead of parking the caller.
+pub static ICR_DELIVERY_TIMEOUTS: core::sync::atomic::AtomicU64 =
+    core::sync::atomic::AtomicU64::new(0);
+
+/// Bounded wait for the LAPIC ICR delivery-status bit (0x300 bit 12).
+/// Returns false when the bit never cleared within the spin budget.
+/// SAFETY: callee contract -- LAPIC MMIO window mapped.
+#[inline]
+unsafe fn icr_wait_idle() -> bool {
+    let mut spins = 0u32;
+    while (lapic_read(0x300) & (1 << 12)) != 0 {
+        core::hint::spin_loop();
+        spins = spins.wrapping_add(1);
+        if spins >= ICR_DELIVERY_SPIN_LIMIT {
+            ICR_DELIVERY_TIMEOUTS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+            crate::serial_println!(
+                "[SMP] ICR delivery-status wedge: IPI send dropped total={}",
+                ICR_DELIVERY_TIMEOUTS.load(core::sync::atomic::Ordering::Relaxed)
+            );
+            return false;
+        }
+    }
+    true
+}
+
 #[inline]
 // SAFETY: contract -- `apic_id`/`logical` names a live AP; LAPIC window mapped.
 pub unsafe fn send_preemption_ipi(logical: crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId) {
@@ -2404,8 +2437,11 @@ pub unsafe fn send_preemption_ipi(logical: crate::arch::x86_64::smp_bootstrap_mo
     // SAFETY: callee contract -- LAPIC MMIO window mapped; reg is a LAPIC offset.
     unsafe {
         let cpu_id = logical.index();
-        while (lapic_read(0x300) & (1 << 12)) != 0 {
-            core::hint::spin_loop();
+        // fix-w25-sched-smp (F-SCHED-6): bounded ICR wait -- a wedged
+        // bit drops the send instead of parking the (possibly
+        // lock-holding) caller forever.
+        if !icr_wait_idle() {
+            return;
         }
         lapic_write(0x310, (cpu_id as u32) << 24);
         lapic_write(0x300, 0x000040FA); // Fixed, Assert, Vector 250 (0xFA)
@@ -2438,8 +2474,9 @@ pub unsafe fn send_vcpu_kick_ipi(
     // SAFETY: callee contract -- LAPIC MMIO window mapped; reg is a LAPIC offset.
     unsafe {
         let cpu_id = logical.index();
-        while (lapic_read(0x300) & (1 << 12)) != 0 {
-            core::hint::spin_loop();
+        // fix-w25-sched-smp (F-SCHED-6): bounded ICR wait.
+        if !icr_wait_idle() {
+            return;
         }
         lapic_write(0x310, (cpu_id as u32) << 24);
         lapic_write(0x300, 0x000040FE); // Fixed, Assert, Vector 254 (0xFE)
@@ -2460,8 +2497,9 @@ pub unsafe fn send_pull_task_ipi(logical: crate::arch::x86_64::smp_bootstrap_mod
     // SAFETY: callee contract -- LAPIC MMIO window mapped; reg is a LAPIC offset.
     unsafe {
         let cpu_id = logical.index();
-        while (lapic_read(0x300) & (1 << 12)) != 0 {
-            core::hint::spin_loop();
+        // fix-w25-sched-smp (F-SCHED-6): bounded ICR wait.
+        if !icr_wait_idle() {
+            return;
         }
         lapic_write(0x310, (cpu_id as u32) << 24);
         lapic_write(0x300, 0x000040FC); // Fixed, Assert, Vector 252 (0xFC)
@@ -2483,8 +2521,12 @@ pub unsafe fn send_ipi_to_logical(
         .map_err(|_| crate::arch::x86_64::smp_bootstrap_model::ModelError::UnsupportedIcrTarget)?;
     // SAFETY: callee contract -- LAPIC MMIO window mapped; reg is a LAPIC offset.
     unsafe {
-        while (lapic_read(0x300) & (1 << 12)) != 0 {
-            core::hint::spin_loop();
+        // fix-w25-sched-smp (F-SCHED-6): bounded ICR wait -- a wedged
+        // delivery bit reports OfflineIcrTarget (the target's queue is
+        // unreachable this send) instead of parking a sender that may
+        // still hold scheduler locks.
+        if !icr_wait_idle() {
+            return Err(crate::arch::x86_64::smp_bootstrap_model::ModelError::OfflineIcrTarget);
         }
         lapic_write(0x310, (apic_id as u32) << 24);
         lapic_write(0x300, 0x0000_4000 | vector as u32);
