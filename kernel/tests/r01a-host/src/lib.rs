@@ -11786,6 +11786,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_acct", /* Re-aim (corr-w25-acct): corr pin mod admitted sorted */
         "r_corr_w25_blk_write_path", /* Re-aim (corr-w25-blk-write-path): corr pin mod admitted sorted */
         "r_corr_w25_bpf", /* Re-aim (corr-w25-bpf): corr pin mod admitted sorted */
+        "r_corr_w25_broker_dropbomb", /* Re-aim (corr-w25-broker-dropbomb): corr pin mod admitted sorted */
         "r_corr_w25_cachestat", /* Re-aim (corr-w25-cachestat): corr pin mod admitted sorted */
         "r_corr_w25_cap_prctl", /* Re-aim (corr-w25-cap-prctl): corr pin mod admitted sorted */
         "r_corr_w25_chroot_pivot", /* Re-aim (corr-w25-chroot-pivot): corr pin mod admitted sorted */
@@ -13674,6 +13675,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-bpf-corr |", /* Re-aim (corr-w25-bpf): corr ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-broker-dropbomb |", /* Re-aim (fix-w25-broker-dropbomb): this lane's ledger row admitted sorted */
         "| w25-broker-dropbomb-rev |", /* Re-aim (rev-w25-broker-dropbomb): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| corr-w25-broker-dropbomb |", /* Re-aim (corr-w25-broker-dropbomb): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-cachestat |", /* Re-aim (w25-cachestat): this lane's ledger row admitted sorted */
         "| w25-cachestat-rev |", /* Re-aim (rev-w25-cachestat): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-cachestat |", /* Re-aim (corr-w25-cachestat): corr ledger row admitted (pair-adjacent to the rev row) */
