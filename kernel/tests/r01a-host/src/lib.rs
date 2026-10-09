@@ -11824,6 +11824,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_fix_capspace_rev", /* Re-aim (corr-w25-fix-capspace-rev): corr pin mod admitted sorted */
         "r_corr_w25_fix_vspace_ucv", /* Re-aim (corr-w25-fix-vspace-ucv): corr pin mod admitted sorted */
         "r_corr_w25_fork_exec", /* Re-aim (corr-w25-fork-exec): corr pin mod admitted sorted */
+        "r_corr_w25_elf_map_retention", /* Re-aim (w25-elf-map-retention): local sorted admission */
         "r_corr_w25_frame_map_retention", /* Re-aim (w25-frame-map-retention): sorted MODS */
         "r_corr_w25_fspick", /* Re-aim (corr-w25-fspick): corr pin mod admitted sorted */
         "r_corr_w25_fsync_dir", /* Re-aim (corr-w25-fsync-dir): corr pin mod admitted sorted */
@@ -13799,6 +13800,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-corr-vu |", /* Re-aim (corr-w25-corr-vu): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-fork-exec |", /* Re-aim (w25-fork-exec): this lane's ledger row admitted sorted */
         "| w25-fork-exec-rev |", /* Re-aim (rev-w25-fork-exec): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-elf-map-retention |", /* Re-aim (w25-elf-map-retention): local sorted admission */
         "| w25-frame-map-retention |", /* Re-aim (w25-frame-map-retention): sorted ROWS */
         "| w25-fspick |", /* Re-aim (w25-fspick): this lane's ledger row admitted sorted */
         "| w25-fspick-rev |", /* Re-aim (rev-w25-fspick): review ledger row admitted sorted (pair-adjacent to the impl row) */
@@ -29535,3 +29537,6 @@ pub mod r_corr_w25_stack_zero_publication;
 // F-STACK-UNMAP-1/2: preserve replacements and ACK every stack retirement.
 /* Re-aim (w25-stack-unmap-identity): chronological END admission */
 pub mod r_corr_w25_stack_unmap_identity;
+
+// Re-aim (w25-elf-map-retention): live ELF lifetime replay, local sorted admissions, chronological END declaration.
+pub mod r_corr_w25_elf_map_retention;

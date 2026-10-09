@@ -1,0 +1,35 @@
+TIMESTAMP: 2026-10-09 UTC
+RUNNER: managed cloud workspace; nightly-2026-09-02; aligned host adapters; no QEMU/KVM execution
+BASE: clean combined 6b037fe8 (integration adaf5a7cf2902f9e80dc2bfc4bd1aa53b3e5117d plus published 30f08222072531c71e575110907c3cfa2b4d0a36)
+BRANCH: corr/w25-elf-map-retention
+COMMITS: clean integration merge 6b037fe8; validated content/provenance receipts follow
+SCOPE: one new-page ELF map-error block; shared fail-closed data-lifetime classifier; refused-free diagnostic; complete ELF/VMM replay, profiles and negative controls; one related method-window re-aim; admissions and active line cells
+never_touched: syscall dispatch/constants/registers/error alphabet, freeze document/manifest/wires, generic VMM APIs/classifier bodies, PMM allocation/free implementation, loader signature/parser/flags/byte copy/zeroing/color argument, roottask/component spawn and unwind bodies, historical defect assertions, hardware/cache/boot claims
+
+Integration conflicts: .gitignore/TRACK-U/AUDIT_FINDINGS/lib.rs chronological unions, R0 row comment unions and active LoC recount. Every MODS/ROWS parent admission multiplicity preserved; core lifetime and frozen sources byte-identical to published dependency. Upstream source/log whitespace retained.
+Default production-body baseline 53/6 out of 59; corrected 59/0. Component profile baseline 54/6 out of 60; corrected 60/0. Both preserve all 46 prior stack tests. Entire ELF module and actual VMM bodies/constants compiled; allocator memory, serial output and TLB answers are explicit host adapters, not physical allocator/SMP/cache/spawn execution.
+Baseline selected host 90/3 (11.97s): fix_audit_pin_untouched_and_flips, fix_findings_verbatim, reaim_fidelity_honest inherited failures. One related safe-refund pin re-aimed from fixed five-line window to classified full error arm; existing refund/refusal checks preserved and classifier ordering added.
+Production delta: one error block in kernel/src/loader/elf.rs, +8 lines, CRLF preserved. Use git -c core.whitespace=cr-at-eol diff --check to allow the native line ending without allowing trailing spaces/tabs. No new unsafe, lock or recovery queue. Uncertain orphaned data stays reserved; known callers load into fresh roots, so no public timeout exploit established.
+Heavy compilers serialized; host cargo runs from neutral /tmp with CARGO_INCREMENTAL=0, RUST_MIN_STACK=16777216, explicit R01A_HOST_REPO_ROOT/CARGO_TARGET_DIR. Raw receipts preserved at /workspace/scratch/elf-map-*; checked-in copies strip edge whitespace/terminal blank lines only.
+HEAD selected host 95/3 (11.53s): all 93 baseline test statuses preserved; five new ELF pins pass. Two normalized inherited witnesses identical; reaim_fidelity_honest observed scope changes only +8 (19088 -> 19096), expected 19080 unchanged. No new selected failure. Full ambient suite not rerun or claimed green.
+Three generated-source negative controls compile and exit 101: unproven-error-freed 54/5; safe-error-retained 57/2; free-refusal-discarded 58/1. Intended witnesses checked; production sources unmodified.
+Default kernel check exit 0 (5.47s), eleven-package featured check exit 0 (10.03s), featured kernel release exit 0 (25.98s), target x86_64-unknown-none. Existing warnings preserved. Actual +8 error-block CRLF lines verified; prefix/suffix exact, all frozen/core sibling sources exact. Replay hashes match both profiles. Active loader 1035, kernel/src 250 files / 168095 newline total; pre-existing non-UTF8 stub counted by bytes.
+
+Commands (source "$HOME/.cargo/env" first):
+python3 kernel/tests/r01a-host/fixtures/drive-elf-map-retention.py /workspace/veridian-stack-base /workspace/scratch/elf-map-base-drive
+python3 kernel/tests/r01a-host/fixtures/drive-elf-map-retention.py /workspace/veridian-stack-base /workspace/scratch/elf-map-base-component-drive --component
+python3 kernel/tests/r01a-host/fixtures/drive-elf-map-retention.py /workspace/veridian-os /workspace/scratch/elf-map-head-drive
+python3 kernel/tests/r01a-host/fixtures/drive-elf-map-retention.py /workspace/veridian-os /workspace/scratch/elf-map-head-component-drive --component
+python3 kernel/tests/r01a-host/fixtures/mutate-elf-map-retention.py /workspace/scratch/elf-map-head-drive/injected.rs /workspace/scratch/elf-map-negative-controls
+cd /tmp
+CARGO_INCREMENTAL=0 RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/workspace/veridian-os CARGO_TARGET_DIR=/workspace/scratch/map-retention-base-target cargo test --manifest-path /workspace/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib -- r_corr_w25_elf_map_retention r_corr_w25_stack_unmap_identity r_corr_w25_stack_zero_publication r_corr_w25_stack_map_retention r_corr_w25_frame_map_retention r_corr_w25_huge_mmio_retention r_corr_w25_map_table_retention abi_gates r_w25_vmm_atomicity r19_reclaim_a2 r_fix_loader_harden r_fix_w25_loader r_rev_w25_fix_loader r_audit_loader --test-threads=1
+Base selected command: same filters except the absent new ELF module; R01A_HOST_REPO_ROOT=/workspace/veridian-stack-base, manifest at that tree, CARGO_TARGET_DIR=/workspace/scratch/veridian-host-target; 90/3. HEAD 95/3 includes five new pins; comparison is status-identical for all 93 original tests.
+cd /workspace/veridian-os
+CARGO_TARGET_DIR=/workspace/scratch/veridian-kernel-target cargo check -p veridian-kernel --target x86_64-unknown-none
+CARGO_TARGET_DIR=/workspace/scratch/veridian-kernel-target cargo check -p veridian-kernel -p veridian-shared -p init -p libveridian -p vmm_smoke -p vfs_server -p assistant -p userland_rt -p console -p shell -p tmpfs --target x86_64-unknown-none --features r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor-svm,hypervisor-vmx,vspace-map-anon,bringup-self-tests,component-manifest
+CARGO_TARGET_DIR=/workspace/scratch/veridian-kernel-target cargo build -p veridian-kernel --release --target x86_64-unknown-none --features r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor-svm,hypervisor-vmx,vspace-map-anon,bringup-self-tests,component-manifest
+rustfmt --edition 2021 --config skip_children=true --check kernel/tests/r01a-host/src/r_corr_w25_elf_map_retention.rs
+git -c core.whitespace=cr-at-eol diff --check 6b037fe8c36e032a0de33173398567c04f3f9600
+ABI_FREEZE_REPLAY_BASE=6b037fe8c36e032a0de33173398567c04f3f9600 bash tools/check-abi-freeze.sh (committed receipts appended below).
+
+Integration pending; branch publication only. No QEMU/KVM/hardware ACK execution. No recovery queue for retained orphaned data.

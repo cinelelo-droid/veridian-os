@@ -1,0 +1,3 @@
+{"control": "unproven-error-freed", "exit": 101, "source_sha256": "571d5b6c23ac7530a24a866e644678e4217e3ede5f9d18bc8588b114ea311a1a", "result": "test result: FAILED. 54 passed; 5 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s"}
+{"control": "safe-error-retained", "exit": 101, "source_sha256": "d1493a734427fc837a16f82ddf19da72a241125db8387e8c78f41f56b99bd4db", "result": "test result: FAILED. 57 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s"}
+{"control": "free-refusal-discarded", "exit": 101, "source_sha256": "ef3a2e458b0a96e6cc5db4dd6dd47be4fe5273df063afa800f2f1918ec00026a", "result": "test result: FAILED. 58 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s"}

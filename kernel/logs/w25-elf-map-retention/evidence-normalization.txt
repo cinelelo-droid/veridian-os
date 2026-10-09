@@ -1,0 +1,97 @@
+{
+  "base-default-replay.log": {
+    "raw": "/workspace/scratch/elf-map-base-drive.log",
+    "raw_sha256": "8443b9254f63bfab3517e9b38c4c282e84e34fc2b062839788d67c67eef14d0a",
+    "checked_in_sha256": "5ce1472bc432850ff08678d24c903bf4a56a397d2d3f37e1104ece394a10d516"
+  },
+  "base-component-replay.log": {
+    "raw": "/workspace/scratch/elf-map-base-component-drive.log",
+    "raw_sha256": "c3186aab42b54e82903456c98c76c9991e2930c61d08e961a4ebee4a829a28aa",
+    "checked_in_sha256": "c7b0d599c9975847152db1c8bd34aed33f0a3ce215a2c14ec8a977f686769914"
+  },
+  "head-default-replay.log": {
+    "raw": "/workspace/scratch/elf-map-head-drive.log",
+    "raw_sha256": "347b65ca0297b8f10b7da300f2fbc7f0c19d39628011d971d9694d593f6f0ba8",
+    "checked_in_sha256": "bd4530d53418942c3610669fad280f4486a9e021cad916c84dc7dc894adbdd00"
+  },
+  "head-component-replay.log": {
+    "raw": "/workspace/scratch/elf-map-head-component-drive.log",
+    "raw_sha256": "b57f0abe8f1018ff2fda49ec9eca36b9a78d0eeb030b33b167a95179ce36944b",
+    "checked_in_sha256": "ff53b8242f11e65875c479d38e93e11c511393654b566990c08c3bc7cd6a6c05"
+  },
+  "base-default-source-hashes.txt": {
+    "raw": "/workspace/scratch/elf-map-base-drive/source-hashes.json",
+    "raw_sha256": "e44e8afe981fc04ede7e369d6744bbfc583f4d59ee1ca8800dde365a1cd2952f",
+    "checked_in_sha256": "e44e8afe981fc04ede7e369d6744bbfc583f4d59ee1ca8800dde365a1cd2952f"
+  },
+  "base-component-source-hashes.txt": {
+    "raw": "/workspace/scratch/elf-map-base-component-drive/source-hashes.json",
+    "raw_sha256": "e44e8afe981fc04ede7e369d6744bbfc583f4d59ee1ca8800dde365a1cd2952f",
+    "checked_in_sha256": "e44e8afe981fc04ede7e369d6744bbfc583f4d59ee1ca8800dde365a1cd2952f"
+  },
+  "head-default-source-hashes.txt": {
+    "raw": "/workspace/scratch/elf-map-head-drive/source-hashes.json",
+    "raw_sha256": "2b44c79e7bfbef068bb7e2d6f758e15fa8aa0164d15aa3946ce5a2ae89c273c0",
+    "checked_in_sha256": "2b44c79e7bfbef068bb7e2d6f758e15fa8aa0164d15aa3946ce5a2ae89c273c0"
+  },
+  "head-component-source-hashes.txt": {
+    "raw": "/workspace/scratch/elf-map-head-component-drive/source-hashes.json",
+    "raw_sha256": "2b44c79e7bfbef068bb7e2d6f758e15fa8aa0164d15aa3946ce5a2ae89c273c0",
+    "checked_in_sha256": "2b44c79e7bfbef068bb7e2d6f758e15fa8aa0164d15aa3946ce5a2ae89c273c0"
+  },
+  "negative-controls.log": {
+    "raw": "/workspace/scratch/elf-map-negative-controls.log",
+    "raw_sha256": "51b5f83bc2d626f421c96d7d7309890c342c0dcd6de63e2026f1e3e48392dcea",
+    "checked_in_sha256": "51b5f83bc2d626f421c96d7d7309890c342c0dcd6de63e2026f1e3e48392dcea"
+  },
+  "base-selected-host.log": {
+    "raw": "/workspace/scratch/elf-map-base-host.log",
+    "raw_sha256": "17e803101cfb3418a5b9973fb1526865bcd06402c637d9821585096fc113966b",
+    "checked_in_sha256": "17e803101cfb3418a5b9973fb1526865bcd06402c637d9821585096fc113966b"
+  },
+  "kernel-check.log": {
+    "raw": "/workspace/scratch/elf-map-kernel-check.log",
+    "raw_sha256": "e00766a8ceb666e036e43cff3a72ab3b84e160874ecb3a65713c7e2eaddfa3df",
+    "checked_in_sha256": "e00766a8ceb666e036e43cff3a72ab3b84e160874ecb3a65713c7e2eaddfa3df"
+  },
+  "featured-check.log": {
+    "raw": "/workspace/scratch/elf-map-featured-check.log",
+    "raw_sha256": "9225020d80a965cb69139b7d1581cafbac5e99e404e6598a86d63fce632fb747",
+    "checked_in_sha256": "9225020d80a965cb69139b7d1581cafbac5e99e404e6598a86d63fce632fb747"
+  },
+  "featured-release.log": {
+    "raw": "/workspace/scratch/elf-map-featured-release.log",
+    "raw_sha256": "5bd0791cb5bdf90f2e8337ac58632a3a6d8764add22156bca88fd8f80a659290",
+    "checked_in_sha256": "5bd0791cb5bdf90f2e8337ac58632a3a6d8764add22156bca88fd8f80a659290"
+  },
+  "source-verification.txt": {
+    "raw": "/workspace/scratch/elf-map-source-verification.json",
+    "raw_sha256": "a09fa48f1e57e58e67429c5bb7a27b5361c6da6fe957f2dcd8a1d5a1844eaa26",
+    "checked_in_sha256": "a09fa48f1e57e58e67429c5bb7a27b5361c6da6fe957f2dcd8a1d5a1844eaa26"
+  },
+  "negative-free-refusal-discarded.log": {
+    "raw": "/workspace/scratch/elf-map-negative-controls/free-refusal-discarded.log",
+    "raw_sha256": "f41df950453a856fc9f6d613d1c6d023b89edd6dfe4cfb8b98855c375d86bf64",
+    "checked_in_sha256": "f41df950453a856fc9f6d613d1c6d023b89edd6dfe4cfb8b98855c375d86bf64"
+  },
+  "negative-unproven-error-freed.log": {
+    "raw": "/workspace/scratch/elf-map-negative-controls/unproven-error-freed.log",
+    "raw_sha256": "0f8a6f0f88ee0aabdb468ea77c333d69de1fb55fed2f0526a77bd7f9886787d8",
+    "checked_in_sha256": "0f8a6f0f88ee0aabdb468ea77c333d69de1fb55fed2f0526a77bd7f9886787d8"
+  },
+  "negative-safe-error-retained.log": {
+    "raw": "/workspace/scratch/elf-map-negative-controls/safe-error-retained.log",
+    "raw_sha256": "22defb89bacdeb9de1eff33af9e65d63aaeeae804170cd1a6871940b68533f5e",
+    "checked_in_sha256": "22defb89bacdeb9de1eff33af9e65d63aaeeae804170cd1a6871940b68533f5e"
+  },
+  "head-selected-host.log": {
+    "raw": "/workspace/scratch/elf-map-head-host.log",
+    "raw_sha256": "de6ab852efa98fb7d95e2a1a0f58a194307d1f48520bec119f5671034b18afb6",
+    "checked_in_sha256": "de6ab852efa98fb7d95e2a1a0f58a194307d1f48520bec119f5671034b18afb6"
+  },
+  "host-comparison.txt": {
+    "raw": "/workspace/scratch/elf-map-host-comparison.json",
+    "raw_sha256": "c47af60e5cf078734544552920e67d1ea656398532b9fb6bc8d22db9cf128d27",
+    "checked_in_sha256": "c47af60e5cf078734544552920e67d1ea656398532b9fb6bc8d22db9cf128d27"
+  }
+}

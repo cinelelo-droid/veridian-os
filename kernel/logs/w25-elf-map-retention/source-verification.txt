@@ -1,0 +1,25 @@
+{
+  "base": "6b037fe8c36e032a0de33173398567c04f3f9600",
+  "changed_production": [
+    "kernel/src/loader/elf.rs"
+  ],
+  "error_block_only": "prefix/suffix byte-identical; +8 CRLF lines",
+  "unchanged_sources": [
+    "kernel/src/syscall/mod.rs",
+    "conformance/abi-freeze-1.0.manifest.txt",
+    "docs/ring0/ABI-FREEZE-1.0.md",
+    "shared/src/syscall_abi.rs",
+    "kernel/src/mm/vmm.rs",
+    "kernel/src/mm/pmm.rs",
+    "kernel/src/component/consumer.rs",
+    "kernel/src/loader/mod.rs"
+  ],
+  "unsafe_token_count": "unchanged",
+  "kernel_src": {
+    "files": 250,
+    "newline_total": 168095,
+    "loader_lines": 1035
+  },
+  "replay_source_hashes": "both profiles match production",
+  "merge_admissions": "both parent multiplicities preserved"
+}

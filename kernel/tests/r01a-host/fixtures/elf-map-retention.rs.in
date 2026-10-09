@@ -1,0 +1,230 @@
+
+// Complete load_elf, actual flags/reserved-window helpers, and VMM methods.
+// Allocation backing and scripted TLB replies are host adapters.
+const ELF_VA: u64 = 0x0040_0000;
+
+fn elf_image(segments: &[(u64, u32, Vec<u8>, u64)], entry: u64) -> Vec<u8> {
+    let mut image = vec![0u8; 64 + segments.len() * 56];
+    image[0..7].copy_from_slice(&[0x7f, b'E', b'L', b'F', 2, 1, 1]);
+    image[16..18].copy_from_slice(&2u16.to_le_bytes());
+    image[18..20].copy_from_slice(&0x3eu16.to_le_bytes());
+    image[20..24].copy_from_slice(&1u32.to_le_bytes());
+    image[24..32].copy_from_slice(&entry.to_le_bytes());
+    image[32..40].copy_from_slice(&64u64.to_le_bytes());
+    image[52..54].copy_from_slice(&64u16.to_le_bytes());
+    image[54..56].copy_from_slice(&56u16.to_le_bytes());
+    image[56..58].copy_from_slice(&(segments.len() as u16).to_le_bytes());
+    for (i, (va, flags, bytes, memsz)) in segments.iter().enumerate() {
+        let ph = 64 + i * 56;
+        let offset = image.len() as u64;
+        image[ph..ph + 4].copy_from_slice(&1u32.to_le_bytes());
+        image[ph + 4..ph + 8].copy_from_slice(&flags.to_le_bytes());
+        image[ph + 8..ph + 16].copy_from_slice(&offset.to_le_bytes());
+        image[ph + 16..ph + 24].copy_from_slice(&va.to_le_bytes());
+        image[ph + 32..ph + 40].copy_from_slice(&(bytes.len() as u64).to_le_bytes());
+        image[ph + 40..ph + 48].copy_from_slice(&memsz.to_le_bytes());
+        image[ph + 48..ph + 56].copy_from_slice(&1u64.to_le_bytes());
+        image.extend_from_slice(bytes);
+    }
+    image
+}
+
+fn elf_setup() -> PhysAddr {
+    RELEASE_ACTIVE.store(false, Ordering::Relaxed);
+    RELEASE_NEEDS_CAP.store(false, Ordering::Relaxed);
+    let root = setup();
+    ELF_SERIAL.lock().clear();
+    root
+}
+
+fn single_elf() -> Vec<u8> {
+    elf_image(&[(ELF_VA + 37, 5, vec![0x5a; 41], 128)], ELF_VA + 37)
+}
+
+fn elf_load(root: PhysAddr, image: &[u8]) -> Option<u64> {
+    loader::elf::load_elf(image, root, Some(2), 0)
+}
+
+#[test]
+fn elf_success_copies_file_and_zeroes_slack() {
+    let root = elf_setup();
+    assert_eq!(elf_load(root, &single_elf()), Some(ELF_VA + 37));
+    let phys = PageTableManager::new_for_process(root).translate(VirtAddr::new(ELF_VA)).unwrap();
+    assert_live(phys.as_u64());
+    let bytes = unsafe { std::slice::from_raw_parts(phys.as_u64() as *const u8, 4096) };
+    assert!(bytes[..37].iter().all(|b| *b == 0));
+    assert!(bytes[37..78].iter().all(|b| *b == 0x5a));
+    assert!(bytes[78..].iter().all(|b| *b == 0));
+    assert!(PMM.lock().freed.is_empty());
+    assert!(PUBLISHED_BYTES.lock()[0].iter().all(|b| *b == 0));
+}
+
+#[test]
+fn elf_allocator_oom_has_no_published_page() {
+    let root = elf_setup();
+    PMM.lock().budget = Some(0);
+    assert_eq!(elf_load(root, &single_elf()), None);
+    assert_eq!(PMM.lock().live.len(), 1);
+    assert_eq!(PMM.lock().free_attempts, 0);
+    assert!(CALLS.lock().is_empty());
+}
+
+#[test]
+fn elf_safe_walk_oom_ack_reclaims_data() {
+    for tables in 0..3 {
+        let root = elf_setup();
+        PMM.lock().budget = Some(1 + tables);
+        assert_eq!(elf_load(root, &single_elf()), None);
+        assert_restored(root, ELF_VA);
+        assert_freed(auto_data());
+        assert_eq!(PMM.lock().live.len(), 1);
+        assert_eq!(CALLS.lock().len(), usize::from(tables != 0));
+        assert!(CALLS.lock().iter().all(|call| call.frees == 0));
+    }
+}
+
+#[test]
+fn elf_partial_walk_timeout_retains_data() {
+    for tables in 1..3 {
+        let root = elf_setup();
+        PMM.lock().budget = Some(1 + tables);
+        FLUSH_SCRIPT.lock().push_back(timeout());
+        assert_eq!(elf_load(root, &single_elf()), None);
+        assert_restored(root, ELF_VA);
+        assert_live(auto_data());
+        assert_eq!(PMM.lock().free_attempts, 0);
+        assert_eq!(CALLS.lock().len(), 1);
+    }
+}
+
+#[test]
+fn elf_install_timeout_retains_data_and_tables() {
+    let root = elf_setup();
+    FLUSH_SCRIPT.lock().extend([timeout(), timeout()]);
+    assert_eq!(elf_load(root, &single_elf()), None);
+    assert_restored(root, ELF_VA);
+    assert_live(auto_data());
+    assert_eq!(PMM.lock().live.len(), 5);
+    assert_eq!(PMM.lock().free_attempts, 0);
+    assert_eq!(CALLS.lock().len(), 2);
+    assert!(CALLS.lock().iter().all(|call| call.root == root && call.frees == 0));
+}
+
+#[test]
+fn elf_rollback_ack_retains_data_conservatively() {
+    let root = elf_setup();
+    FLUSH_SCRIPT.lock().extend([timeout(), Ok(())]);
+    assert_eq!(elf_load(root, &single_elf()), None);
+    assert_restored(root, ELF_VA);
+    assert_live(auto_data());
+    assert_eq!(PMM.lock().freed.len(), 3);
+    assert_eq!(PMM.lock().live.len(), 2);
+}
+
+#[test]
+fn elf_prior_leaf_restore_keeps_old_and_retains_attempt() {
+    let root = elf_setup();
+    let old = PMM.lock().allocate_zeroed_page().unwrap();
+    PageTableManager::new_for_process(root).map_page(VirtAddr::new(ELF_VA), old,
+        PageFlags::PRESENT | PageFlags::USER | PageFlags::NO_EXECUTE).unwrap();
+    CALLS.lock().clear();
+    FLUSH_SCRIPT.lock().extend([timeout(), timeout()]);
+    assert_eq!(elf_load(root, &single_elf()), None);
+    let attempted = *PMM.lock().allocated.last().unwrap();
+    assert_eq!(PageTableManager::new_for_process(root).translate(VirtAddr::new(ELF_VA)), Some(old));
+    assert_live(old.as_u64());
+    assert_live(attempted);
+    assert_eq!(PMM.lock().free_attempts, 0);
+}
+
+#[test]
+fn elf_safe_free_refusal_retains_and_reports() {
+    let root = elf_setup();
+    PMM.lock().budget = Some(1);
+    PMM.lock().refuse_free = true;
+    assert_eq!(elf_load(root, &single_elf()), None);
+    assert_live(auto_data());
+    assert_eq!(PMM.lock().free_attempts, 1);
+    assert!(ELF_SERIAL.lock().iter().any(|line| line.contains("ELF segment rollback free refused")));
+}
+
+#[test]
+fn elf_second_page_timeout_preserves_first_and_retains_second() {
+    let root = elf_setup();
+    let image = elf_image(&[(ELF_VA, 5, vec![0x6b; 4100], 8192)], ELF_VA);
+    FLUSH_SCRIPT.lock().extend([Ok(()), timeout(), timeout()]);
+    assert_eq!(elf_load(root, &image), None);
+    let first = PhysAddr::new(PMM.lock().allocated[1]);
+    let second = *PMM.lock().allocated.last().unwrap();
+    assert_eq!(PageTableManager::new_for_process(root).translate(VirtAddr::new(ELF_VA)), Some(first));
+    assert_restored(root, ELF_VA + 4096);
+    assert_live(first.as_u64());
+    assert_live(second);
+    assert_eq!(PMM.lock().free_attempts, 0);
+}
+
+#[test]
+fn elf_second_page_allocator_oom_preserves_first() {
+    let root = elf_setup();
+    let image = elf_image(&[(ELF_VA, 5, vec![0x6b; 4100], 8192)], ELF_VA);
+    PMM.lock().budget = Some(4);
+    assert_eq!(elf_load(root, &image), None);
+    let first = PhysAddr::new(PMM.lock().allocated[1]);
+    assert_eq!(PageTableManager::new_for_process(root).translate(VirtAddr::new(ELF_VA)), Some(first));
+    assert_live(first.as_u64());
+    assert_eq!(PMM.lock().free_attempts, 0);
+    assert_eq!(CALLS.lock().len(), 1);
+}
+
+#[test]
+fn elf_overlap_remap_timeout_keeps_existing_frame() {
+    let root = elf_setup();
+    let image = elf_image(&[(ELF_VA, 4, vec![0x2a; 16], 128),
+                           (ELF_VA + 64, 5, vec![0x3b; 16], 128)], ELF_VA + 64);
+    FLUSH_SCRIPT.lock().extend([Ok(()), timeout(), timeout()]);
+    assert_eq!(elf_load(root, &image), None);
+    let first = PhysAddr::new(PMM.lock().allocated[1]);
+    assert_eq!(PageTableManager::new_for_process(root).translate(VirtAddr::new(ELF_VA)), Some(first));
+    assert_live(first.as_u64());
+    assert_eq!(PMM.lock().free_attempts, 0);
+    assert_eq!(PMM.lock().allocated.len(), 5);
+}
+
+#[test]
+fn elf_malformed_inputs_allocate_nothing() {
+    let mut bad_magic = single_elf();
+    bad_magic[0] = 0;
+    let images = [bad_magic,
+        elf_image(&[(ELF_VA, 7, vec![1; 8], 64)], ELF_VA),
+        elf_image(&[(ELF_VA, 5, vec![1; 8], 4)], ELF_VA),
+        elf_image(&[(loader::TELEMETRY_USER_VA, 5, vec![1; 8], 64)], loader::TELEMETRY_USER_VA)];
+    for image in images {
+        let root = elf_setup();
+        assert_eq!(elf_load(root, &image), None);
+        assert_eq!(PMM.lock().live.len(), 1);
+        assert_eq!(PMM.lock().free_attempts, 0);
+        assert!(CALLS.lock().is_empty());
+    }
+}
+
+#[test]
+fn elf_existing_permission_upgrade_reuses_frame() {
+    let root = elf_setup();
+    let image = elf_image(&[(ELF_VA, 4, vec![0x2a; 16], 128),
+                           (ELF_VA + 64, 5, vec![0x3b; 16], 128)], ELF_VA + 64);
+    assert_eq!(elf_load(root, &image), Some(ELF_VA + 64));
+    assert_eq!(PMM.lock().allocated.len(), 5);
+    assert_eq!(PMM.lock().free_attempts, 0);
+    assert_eq!(CALLS.lock().len(), 2);
+}
+
+#[cfg(feature = "component-manifest")]
+#[test]
+fn elf_component_stack_band_refuses_before_allocation() {
+    let root = elf_setup();
+    let va = component::consumer::STACK_TOP - component::consumer::STACK_PAGES * PAGE_SIZE;
+    let image = elf_image(&[(va, 5, vec![1; 8], 64)], va);
+    assert_eq!(elf_load(root, &image), None);
+    assert_eq!(PMM.lock().live.len(), 1);
+    assert!(CALLS.lock().is_empty());
+}

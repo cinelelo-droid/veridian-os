@@ -488,7 +488,7 @@ mod tests {
 
     /// F-LD-5: the three load_elf `.expect` panic sites are
     /// honest `return None` refusals keeping the serial message;
-    /// the alloc-then-map-fail arm frees the frame; the file
+    /// safe alloc-then-map failures free the frame; the file
     /// carries zero `.expect(`.
     #[test]
     fn heal_ld5_honest_error_returns() {
@@ -504,18 +504,20 @@ mod tests {
         ] {
             assert!(e.contains(kept), "honest refusal missing {kept}");
         }
-        // The map-fail arm frees the alloc'd frame before None.
-        let map_fail = line_idx(&e, "\"[ELF] Failed to map ELF segment page\"");
-        let win: String = e
-            .lines()
-            .skip(map_fail)
-            .take(5)
-            .collect::<Vec<_>>()
-            .join("\n");
+        // Re-aim (w25-elf-map-retention): keep the honest refusal and
+        // safe refund assertion, with the shared lifetime classifier.
+        // A failed map can have published a leaf before rollback.
+        let map_fail = e.find("if let Err(map_err) = vspace.map_page(vaddr, frame, seg_flags)")
+            .expect("classified map-fail arm");
+        let end = map_fail + e[map_fail..].find("loaded_pages[loaded_pages_count]")
+            .expect("success record boundary");
+        let win = &e[map_fail..end];
         assert!(
             win.contains("free(frame, 0)") && win.contains("return None"),
-            "map-fail arm does not reclaim the frame"
+            "map-fail arm lost the safe refund or honest refusal"
         );
+        assert!(win.find("map_page_error_allows_frame_reclaim(map_err)").unwrap()
+            < win.find("free(frame, 0)").unwrap());
         // The surviving .unwrap() is a local invariant
         // (loaded_pages[idx] is Some by construction of
         // existing_idx), not a panic-on-untrusted-input leg.

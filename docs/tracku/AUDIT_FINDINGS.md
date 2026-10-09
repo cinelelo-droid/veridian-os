@@ -402,3 +402,10 @@ no recovery queue; unknown/legacy shootdown errors retain conservatively.
 |----|-----|--------|----------|
 | F-STACK-UNMAP-1 | P2 | IMPLEMENTED, pending integration | Both cleanup consumers previously removed a replacement at the recorded VA. Private conditional 4 KiB unmap preserves that leaf and confirms invalidation before reclaiming the old page. `docs/tracku/W25_STACK_UNMAP_IDENTITY.md`; actual VMM/helper/post-erase block replay. |
 | F-STACK-UNMAP-2 | P2 conditional hardening | IMPLEMENTED, pending integration | An absent PTE after timeout previously allowed free without a fresh ACK in a stale-record fault replay. Every successful stack retirement now confirms invalidation; timeout retains. This does not establish two successful delete syscalls or a hardware/public retry exploit. Same report and replay. |
+
+## ELF failed-install data lifetime (2026-10-09)
+
+| ID | Sev | Status | Evidence |
+|----|-----|--------|----------|
+| F-ELF-RET-1 | P2 conditional hardening | IMPLEMENTED, pending integration | Complete load_elf/VMM fault replay shows unconditional failed-map data free despite unproven invalidation. Shared fail-closed classifier retains uncertain pages and preserves safe OOM refunds. Known callers use fresh roots; no public timeout exploit or hardware cache event established. `docs/tracku/W25_ELF_MAP_RETENTION.md`. |
+| F-ELF-RET-2 | P3 diagnostic hardening | IMPLEMENTED, pending integration | Safe-free leg discarded PMM refusal. Refused refund now reports the error and retains the same None result. Same replay verifies explicit diagnostic and no reclaim on refusal. |

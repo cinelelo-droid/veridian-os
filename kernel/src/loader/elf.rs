@@ -391,13 +391,21 @@ pub fn load_elf(
                         core::ptr::write_bytes(direct_ptr, 0, PAGE_SIZE as usize);
                     }
 
-                    // F-LD-5: honest error — the frame is allocated
-                    // but never mapped, unreachable by the destroy
-                    // walk, so it returns to the PMM directly (the
-                    // consumer stack leg does the same).
-                    if vspace.map_page(vaddr, frame, seg_flags).is_err() {
+                    // F-ELF-RET-1: a failed install may have published
+                    // this frame before rollback. A restored-away leaf
+                    // alone does not authorize reuse without invalidation.
+                    if let Err(map_err) = vspace.map_page(vaddr, frame, seg_flags) {
                         serial_println!("[ELF] Failed to map ELF segment page");
-                        let _ = crate::mm::pmm::PMM.lock().free(frame, 0);
+                        if !crate::mm::vmm::map_page_error_allows_frame_reclaim(map_err) {
+                            serial_println!(
+                                "[ELF] rollback invalidation unproven; segment data frame retained"
+                            );
+                        } else if let Err(err) = crate::mm::pmm::PMM.lock().free(frame, 0) {
+                            serial_println!(
+                                "[ELF] ELF segment rollback free refused ({:?})",
+                                err
+                            );
+                        }
                         return None;
                     }
                     loaded_pages[loaded_pages_count] = Some(LoadedPage {

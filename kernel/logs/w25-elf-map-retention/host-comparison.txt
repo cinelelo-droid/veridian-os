@@ -1,0 +1,21 @@
+{
+  "base": "6b037fe8c36e032a0de33173398567c04f3f9600",
+  "base_result": "test result: FAILED. 90 passed; 3 failed; 0 ignored; 0 measured; 14147 filtered out; finished in 11.97s",
+  "head_result": "test result: FAILED. 95 passed; 3 failed; 0 ignored; 0 measured; 14147 filtered out; finished in 11.53s",
+  "existing_test_sets": "identical 93 statuses; five new own pins pass",
+  "new_failures": 0,
+  "failures": [
+    {
+      "test": "r_fix_w25_loader::tests::fix_audit_pin_untouched_and_flips",
+      "witness": "identical after thread/source-position normalization"
+    },
+    {
+      "test": "r_fix_w25_loader::tests::fix_findings_verbatim",
+      "witness": "identical after thread/source-position normalization"
+    },
+    {
+      "test": "r_rev_w25_fix_loader::tests::reaim_fidelity_honest",
+      "witness": "only actual 62-file scope +8 (19088 -> 19096); historical expected 19080 unchanged"
+    }
+  ]
+}

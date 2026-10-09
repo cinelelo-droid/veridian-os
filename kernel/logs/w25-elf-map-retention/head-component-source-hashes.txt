@@ -1,0 +1,12 @@
+{
+  "kernel/src/mm/vmm.rs": "e38fe6873c1d43ea866249b38fde8ebe29ce958c9b2589ffe88ea5cbcb9bbb8b",
+  "kernel/src/mm/pmm.rs": "e21b5032d48b8ea30d6106b6e0cffed3c1e58ed88fd06de480ed49627b43ffe2",
+  "kernel/src/syscall/helpers.rs": "20059653d9edcba86677a2bf4889c66633aa9b89a81e6217594c90c59227634f",
+  "kernel/src/sched/scheduler.rs": "4e989e816658b9b0f0a4bfbf6ddd4386644803b1029d3d61b5a8d218cabb39bd",
+  "generated_replay": "7919a4234a806a52970cd4467ea1ee1174d48f6431e22e985f37e97a49f1c214",
+  "kernel/src/loader/elf.rs": "db9b2395666f6bd547940a649e3dba7a938621e87656014782db45b70b71a3bc",
+  "kernel/src/loader/mod.rs": "853ff8d4d6230d18a121c19ba3d3a10fdfe3f96a0f99f483f5bab94d260dfa84",
+  "kernel/src/mm/user_range.rs": "9fdfb007e0a0e7956a5de563ad95a98bf466366e854c4c67eae9238fc2c28f92",
+  "kernel/src/component/consumer.rs": "f6c2d988fd47ece5f08ded1e61a73b724ef1eface9c3b95a1c867a5003c435b9",
+  "shared/src/inventory.rs": "5590261552188b2beccff77a2e5b0a0d51239ca7f653a6f1e6c1f07e025732a0"
+}

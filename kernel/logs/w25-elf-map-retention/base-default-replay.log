@@ -1,0 +1,94 @@
+
+running 59 tests
+test address_conversion_refusal_returns_no_page_and_never_maps ... ok
+test all_component_stack_pages_are_zero_before_publication_and_on_success ... ok
+test auto_allocator_oom_has_no_data_or_flush ... ok
+test auto_legacy_rollback_ack_retains_conservatively ... ok
+test auto_map_timeout_retains_data ... ok
+test auto_partial_oom_timeout_retains_conservatively ... ok
+test auto_safe_oom_reclaims_data ... ok
+test auto_stack_is_zero_at_first_leaf_publication ... ok
+test auto_success_keeps_mapping_and_zeroes_stack ... ok
+test auto_timeout_restores_existing_neighbor_and_retains_new_data ... ok
+test component_conversion_refusal_retains_unpublished_page_and_never_maps ... ok
+test elf_allocator_oom_has_no_published_page ... ok
+test elf_existing_permission_upgrade_reuses_frame ... ok
+test elf_install_timeout_retains_data_and_tables ... FAILED
+test elf_malformed_inputs_allocate_nothing ... ok
+test elf_overlap_remap_timeout_keeps_existing_frame ... ok
+test elf_partial_walk_timeout_retains_data ... FAILED
+test elf_prior_leaf_restore_keeps_old_and_retains_attempt ... FAILED
+test elf_rollback_ack_retains_data_conservatively ... FAILED
+test elf_safe_free_refusal_retains_and_reports ... FAILED
+test elf_safe_walk_oom_ack_reclaims_data ... ok
+test elf_second_page_allocator_oom_preserves_first ... ok
+test elf_second_page_timeout_preserves_first_and_retains_second ... FAILED
+test elf_success_copies_file_and_zeroes_slack ... ok
+test private_allocator_clears_the_whole_page_before_return ... ok
+test shared_classifier_matches_anon_and_denies_future_errors ... ok
+test spawn_allocation_oom_frees_never_mapped_frames ... ok
+test spawn_legacy_rollback_ack_retains_conservatively ... ok
+test spawn_partial_oom_timeout_skips_only_failed_frame ... ok
+test spawn_safe_oom_frees_entire_unmapped_tail ... ok
+test spawn_success_leaves_all_four_frames_owned_by_tree ... ok
+test spawn_timeout_at_first_retains_failed_frame ... ok
+test spawn_timeout_at_last_retains_failed_frame ... ok
+test spawn_timeout_at_second_retains_failed_frame ... ok
+test spawn_timeout_at_third_retains_failed_frame ... ok
+test stack_unmap_configure_absence_after_timeout_retains ... ok
+test stack_unmap_configure_absent_retry_ack_reclaims ... ok
+test stack_unmap_configure_ack_then_free ... ok
+test stack_unmap_configure_destroyed_skips_walk ... ok
+test stack_unmap_configure_preserves_replacement ... ok
+test stack_unmap_configure_refused_free_retains ... ok
+test stack_unmap_configure_replacement_timeout_retains ... ok
+test stack_unmap_configure_timeout_retains ... ok
+test stack_unmap_configure_unregistered_skips_walk ... ok
+test stack_unmap_configure_zero_root_raw_free ... ok
+test stack_unmap_configure_zero_va_raw_free ... ok
+test stack_unmap_delete_absence_after_timeout_retains ... ok
+test stack_unmap_delete_absent_retry_ack_reclaims ... ok
+test stack_unmap_delete_ack_then_free ... ok
+test stack_unmap_delete_destroyed_skips_walk ... ok
+test stack_unmap_delete_preserves_replacement ... ok
+test stack_unmap_delete_refused_free_retains ... ok
+test stack_unmap_delete_replacement_timeout_retains ... ok
+test stack_unmap_delete_timeout_retains ... ok
+test stack_unmap_delete_unregistered_skips_walk ... ok
+test stack_unmap_delete_zero_root_raw_free ... ok
+test stack_unmap_delete_zero_va_raw_free ... ok
+test stack_unmap_unaligned_frame_refuses_without_mutation ... ok
+test stack_unmap_unaligned_va_refuses_without_mutation ... ok
+
+failures:
+
+failures:
+    elf_install_timeout_retains_data_and_tables
+    elf_partial_walk_timeout_retains_data
+    elf_prior_leaf_restore_keeps_old_and_retains_attempt
+    elf_rollback_ack_retains_data_conservatively
+    elf_safe_free_refusal_retains_and_reports
+    elf_second_page_timeout_preserves_first_and_retains_second
+
+test result: FAILED. 53 passed; 6 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+thread 'elf_install_timeout_retains_data_and_tables' (257972) panicked at /workspace/scratch/elf-map-base-drive/injected.rs:1151:29:
+stack data 0x7f0a74009000 returned to PMM
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+thread 'elf_partial_walk_timeout_retains_data' (257975) panicked at /workspace/scratch/elf-map-base-drive/injected.rs:1151:29:
+stack data 0x7f0a74009000 returned to PMM
+
+thread 'elf_prior_leaf_restore_keeps_old_and_retains_attempt' (257976) panicked at /workspace/scratch/elf-map-base-drive/injected.rs:1151:29:
+stack data 0x7f0a74011000 returned to PMM
+
+thread 'elf_rollback_ack_retains_data_conservatively' (257977) panicked at /workspace/scratch/elf-map-base-drive/injected.rs:1151:29:
+stack data 0x7f0a74009000 returned to PMM
+
+thread 'elf_safe_free_refusal_retains_and_reports' (257978) panicked at /workspace/scratch/elf-map-base-drive/injected.rs:2345:5:
+assertion failed: ELF_SERIAL.lock().iter().any(|line|
+        line.contains("ELF segment rollback free refused"))
+
+thread 'elf_second_page_timeout_preserves_first_and_retains_second' (257981) panicked at /workspace/scratch/elf-map-base-drive/injected.rs:1151:29:
+stack data 0x7f0a74011000 returned to PMM
