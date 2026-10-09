@@ -179,6 +179,14 @@ Consolidated defect queue from the external static-audit agents (gpt6.1 sol), ve
 | F-VD-3 | n | virtio-console service_rx early-outs on rx_len()==0 before checking queue engine exists (console.rs:370-372) vs net's opposite order (net.rs:493-499) -- doorbell NPF on unconfigured RX queue silently ignored instead of NotifyUnconfiguredQueue + NEEDS_RESET. Benign inconsistency | vmm_smoke console.rs:370-372 vs net.rs:493-499 | fix-w25-virtio-dev | MERGED #727 |
 | F-VD-4 | n | msix_decide gates MSI-X on enable+MEM decode+nonzero table but NOT PCI_COMMAND.BUS_MASTER -- delivers interrupts to guest that cleared BME (spec deviation, informational) | vmm_smoke pci.rs msix_decide | fix-w25-virtio-dev | MERGED #727 |
 
+## w25-audit-capspace findings (PR #728 -- integrator-verified 3/3)
+
+| ID | Sev | Finding | Site | Fix lane | Status |
+|----|-----|---------|------|----------|--------|
+| F-CS-1 | n | `cdt::alloc_node` pops free_head and advances before the NODE_GEN_RETIRED check returns None outright -- one spurious alloc failure while free nodes queue behind (needs generation u32::MAX; practically unreachable) | kernel/src/cap/cdt.rs:402-420 | unassigned | OPEN |
+| F-CS-2 | n | `insert_cap_slot` mints the CDT root edge (ensure_root_cdt_node) before `cnode.insert` errs-able point; `move_cap_between_slots` removes source before dest insert -- edge leak / cap loss if insert ever errs (latent: Err arms unreachable behind pre-checks) | kernel/src/cap/space.rs:2531-2533 + move_cap_between_slots | unassigned | OPEN (latent) |
+| F-CS-3 | n | `frame.dma_ref_count` saturating asymmetry: increment `checked_add(1).unwrap_or(u32::MAX)` vs decrement `saturating_sub(1)` -- saturated count never reaches 0 (retention-safe direction; ~4e9 maps to reach) -- SUSPECT | kernel/src/cap/space.rs:5659 vs :5753,:5846,:10889,:17009 | unassigned | OPEN (SUSPECT) |
+
 ## Prior kernel-defect queue (closed)
 
 F-CFG-8 (capability-scan bound) — MERGED @2dcf8d5df · F-INJ-2/3/4 (event injection) — MERGED @7db54d663 · F-ENUM-6 (x2APIC VERSION read-only) — MERGED @4e5512139 · F-TMR-6 — closed previously.
