@@ -115,13 +115,13 @@ in-lane to the healed shapes:
 | --- | --- | --- |
 | `defect_ie1_sites_verbatim` | `r_audit_ipc_endpoint.rs` | per-site needles now pin the healed text (resolved generation bound + gen-exact wake arg pairs); review citations unchanged (frozen record); healed-shape census appended |
 | `site_table_wake_census` | `r_audit_ipc_endpoint.rs` | `IDX_ONLY_WAKE_CENSUS` 2/1/3 -> 0/0/1 and total 6 -> 1 (F-IE-4 reclaim wake is the lone survivor); gen-exact per-file census 2/1/2 added |
-| `rev1_f_sch_rev_1_3_fault_forward_missed_disarm` | `r_sch_rev1.rs` | commit-gate needle re-aimed to `then_some(p.generation)` + `if let Some(generation) = committed` + `unblock_thread_if_generation(receiver_idx, generation,` |
+| `rev1_f_sch_rev_1_3_fault_forward_missed_disarm` | `r_sch_rev1.rs` | commit-gate needle re-aimed to `then_some(p.generation)` + `if let Some(generation) = committed` + `unblock_thread_if_generation(receiver_idx, generation);` |
 | `fault_forward_commit_routed` | `r_sch_r1_corr.rs` | same needle re-aimed |
 | `lexical_recount_matches_doc` | `r_audit_capspace.rs` | SCOPE lines 19_181 -> 19_210 (+29 space.rs), `generation` 393 -> 405 (+12) |
 
 The audit's three `defect_ie1_*` pins assert the FIXED state, so they flip
-green at this head on their own -- verified (`16/16` on the audit module:
-13 green + the 3 flips). `r_audit_ipc_endpoint::bookkeeping`'s
+green at this head on their own -- verified (15/16 on the audit module:
+the only red is the ambient `bookkeeping`). `r_audit_ipc_endpoint::bookkeeping`'s
 END-position assert (`| audit-ipc-endpoint |` as TRACK-U's last row, no
 successor hatch) was already red at the base commit -- two lanes merged
 after it -- and stays ambient/base-carried: it is not re-aimed here.

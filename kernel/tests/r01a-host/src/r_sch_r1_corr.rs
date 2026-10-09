@@ -350,7 +350,7 @@ mod tests {
         assert!(
             intr.contains(".then_some(p.generation)")
                 && intr.contains("ifletSome(generation)=committed{")
-                && intr.contains("unblock_thread_if_generation(receiver_idx,generation,"),
+                && intr.contains("unblock_thread_if_generation(receiver_idx,generation);"),
             // Re-aim (w25-fix-ipc-signal-wake): F-IE-1 healed -- the
             // commit carries its validated generation out (`then_some`)
             // and the wake revalidates that incarnation; the idx-only

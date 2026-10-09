@@ -854,9 +854,7 @@ fn handle_user_fault(frame: &InterruptFrame, fault_addr: u64) -> bool {
                 // the incarnation the commit just proved -- a slot
                 // recycled between commit and wake drops the stale
                 // Ready flip.
-                crate::sched::scheduler::unblock_thread_if_generation(
-                    receiver_idx, generation,
-                );
+                crate::sched::scheduler::unblock_thread_if_generation(receiver_idx, generation);
             }
             crate::sched::scheduler::block_current(crate::sched::tcb::ThreadState::Faulted);
             true

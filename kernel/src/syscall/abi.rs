@@ -1324,9 +1324,7 @@ pub fn drain_pending_irq_deliveries() {
                     },
                 );
                 if armed.is_some() {
-                    crate::sched::scheduler::unblock_thread_if_generation(
-                        bound_idx, bound_gen,
-                    );
+                    crate::sched::scheduler::unblock_thread_if_generation(bound_idx, bound_gen);
                 }
             }
             Some(crate::cap::space::SignalDelivery::QueueWaiter {
@@ -1341,14 +1339,10 @@ pub fn drain_pending_irq_deliveries() {
                 let armed = crate::sched::scheduler::with_tcb_mut_if_generation(
                     thread_idx,
                     generation,
-                    |tcb| {
-                        tcb.notification_bits = word
-                    },
+                    |tcb| tcb.notification_bits = word,
                 );
                 if armed.is_some() {
-                    crate::sched::scheduler::unblock_thread_if_generation(
-                        thread_idx, generation,
-                    );
+                    crate::sched::scheduler::unblock_thread_if_generation(thread_idx, generation);
                 }
             }
             Some(crate::cap::space::SignalDelivery::Idle) => {

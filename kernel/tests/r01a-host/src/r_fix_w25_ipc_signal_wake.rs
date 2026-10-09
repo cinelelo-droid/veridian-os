@@ -174,7 +174,7 @@ mod tests {
         );
         assert!(
             abi.contains(
-                "ifarmed.is_some(){crate::sched::scheduler::unblock_thread_if_generation(bound_idx,bound_gen,);}"
+                "ifarmed.is_some(){crate::sched::scheduler::unblock_thread_if_generation(bound_idx,bound_gen);}"
             ),
             "the BoundWaiter wake is not generation-gated on the stamp"
         );
@@ -198,13 +198,13 @@ mod tests {
         );
         assert!(
             abi.contains(
-                "with_tcb_mut_if_generation(thread_idx,generation,|tcb|{tcb.notification_bits=word},);"
+                "with_tcb_mut_if_generation(thread_idx,generation,|tcb|tcb.notification_bits=word,);"
             ),
             "the abi QueueWaiter stamp is not generation-gated"
         );
         assert!(
             abi.contains(
-                "ifarmed.is_some(){crate::sched::scheduler::unblock_thread_if_generation(thread_idx,generation,);}"
+                "ifarmed.is_some(){crate::sched::scheduler::unblock_thread_if_generation(thread_idx,generation);}"
             ),
             "the abi QueueWaiter wake is not generation-gated"
         );
@@ -233,7 +233,7 @@ mod tests {
             "the wake is not gated on the committed generation"
         );
         assert!(
-            intr.contains("unblock_thread_if_generation(receiver_idx,generation,"),
+            intr.contains("unblock_thread_if_generation(receiver_idx,generation);"),
             "the fault-forward wake is not generation-exact"
         );
         assert!(

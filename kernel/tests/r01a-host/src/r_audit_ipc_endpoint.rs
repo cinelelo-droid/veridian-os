@@ -122,9 +122,21 @@ mod tests {
     // (idx, generation) pair to the gen-exact wake. A partial heal
     // is still caught; the review citations are the frozen record.
     const DEFECT_IE1_SITES: [(&str, &str, &str); 5] = [
-        (ABI, "1317", "bound_idx, bound_gen,"),
-        (ABI, "1327", "thread_idx, generation,"),
-        (IRQ, "852", "receiver_idx, generation,"),
+        (
+            ABI,
+            "1317",
+            "unblock_thread_if_generation(bound_idx, bound_gen)",
+        ),
+        (
+            ABI,
+            "1327",
+            "unblock_thread_if_generation(thread_idx, generation)",
+        ),
+        (
+            IRQ,
+            "852",
+            "unblock_thread_if_generation(receiver_idx, generation)",
+        ),
         (SPACE, "6517", "thread_idx, generation,"),
         (SPACE, "6525", "thread_idx, generation,"),
     ];
