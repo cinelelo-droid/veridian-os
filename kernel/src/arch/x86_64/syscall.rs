@@ -577,6 +577,7 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
         if rx_frame_addr == 0 {
             return 0;
         }
+        // SAFETY: `rx_frame_addr` is the receiver's recorded syscall frame on its kernel stack; reborrow under the entry hold.
         let rx_frame = unsafe { &mut *(rx_frame_addr as *mut crate::syscall::SyscallFrame) };
         if rx_frame.rax != 34 {
             // SYS_REPLY_RECV
@@ -856,6 +857,7 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
             current_entry.tcb.reply_owed = Some(reply_idx);
             return 0;
         }
+        // SAFETY: `tx_frame_addr` is the client's recorded syscall frame on its kernel stack; reborrow under the entry hold.
         let tx_frame = unsafe { &mut *(tx_frame_addr as *mut crate::syscall::SyscallFrame) };
 
         // a-fp-corr (F-FP-1-1): the gate that stood here is gone —
@@ -1084,6 +1086,7 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
             current_entry.tcb.reply_owed = Some(reply_idx);
             return 0;
         }
+        // SAFETY: `next_frame_addr` is the next client's recorded syscall frame on its kernel stack; reborrow under the entry hold.
         let next_frame = unsafe { &mut *(next_frame_addr as *mut crate::syscall::SyscallFrame) };
 
         // a-ipc-corr (F-IPC-1-12): a mid-migration next client's

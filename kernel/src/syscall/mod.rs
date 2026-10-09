@@ -401,6 +401,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 // waiting frame's syscall under the same
                 // gen+state hold so a torn pairing is refused
                 // below, never echoed server registers.
+                // SAFETY: `syscall_frame` names the thread's own frame on its kernel stack; reborrow while `with_tcb_mut` holds the slot pinned.
                 let f = unsafe { &*(tcb.syscall_frame as *const SyscallFrame) };
                 (tcb.syscall_frame, f.rax == SYS_CALL)
             } else {
@@ -452,6 +453,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     // a frame swapped to a non-call shape between the
                     // check and this commit is Rejected, never
                     // delivered.
+                    // SAFETY: `syscall_frame` names the client's own frame; reborrow inside the commit hold that re-verified it above.
                     let f = unsafe {
                         &*(tcb.syscall_frame as *const SyscallFrame)
                     };
@@ -477,6 +479,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     // `reply_thread = Some(server)` must not survive
                     // past it.
                     tcb.reply_thread = None;
+                    // SAFETY: `syscall_frame` names the client's own frame; exclusive reborrow for the reply write under the commit hold.
                     let tx_frame = unsafe {
                         &mut *(tcb.syscall_frame as *mut SyscallFrame)
                     };
@@ -1113,6 +1116,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 sender_tid = tcb.tid;
                                 let f_addr = tcb.syscall_frame;
                                 let is_syscall = f_addr != 0
+                                    // SAFETY: `f_addr` names the sender's own syscall frame; reborrow under the deposit-commit hold.
                                     && unsafe { &*(f_addr as *const SyscallFrame) }.rax == SYS_CALL;
                                 if is_syscall {
                                     tcb.reply_thread = Some(receiver_idx);
@@ -1716,6 +1720,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 sender_tid = tcb.tid;
                                 let f_addr = tcb.syscall_frame;
                                 let is_syscall = f_addr != 0
+                                    // SAFETY: `f_addr` names the sender's own syscall frame; reborrow under the deposit-commit hold.
                                     && unsafe { &*(f_addr as *const SyscallFrame) }.rax == SYS_CALL;
                                 if is_syscall {
                                     tcb.reply_thread = Some(receiver_idx);
@@ -5043,6 +5048,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     scheduler::with_tcb_mut(rx_idx, |tcb| tcb.syscall_frame).unwrap_or(0);
 
                 if rx_frame_addr != 0 {
+                    // SAFETY: `rx_frame_addr` names the receiver's recorded syscall frame; exclusive reborrow while the entry hold pins the slot.
                     let rx_frame = unsafe { &mut *(rx_frame_addr as *mut SyscallFrame) };
                     if rx_frame.rax == SYS_RECV {
                         // For SYS_RECV, we must deliver via pending_ipc because SYS_RECV resumption path
@@ -5159,6 +5165,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                             "receiver frame moved before IPC commit"
                                         );
                                     }
+                                    // SAFETY: `syscall_frame` re-verified in-hold just above; reborrow of the receiver's own frame.
                                     let f = unsafe {
                                         &*(tcb.syscall_frame as *const SyscallFrame)
                                     };
@@ -5174,6 +5181,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 },
                                 |tcb, cap_slots, cap_count| {
                                     tcb.reply_owed = Some(sender_idx);
+                                    // SAFETY: `syscall_frame` names the receiver's own frame; exclusive reborrow for the reply write under the commit hold.
                                     let rx_frame = unsafe {
                                         &mut *(tcb.syscall_frame as *mut SyscallFrame)
                                     };
@@ -5688,6 +5696,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                         ],
                                     };
                                     next_is_syscall = if tcb.syscall_frame != 0 {
+                                        // SAFETY: `syscall_frame` names the next client's own frame; reborrow under the commit hold.
                                         let f = unsafe {
                                             &*(tcb.syscall_frame as *const SyscallFrame)
                                         };
@@ -5702,6 +5711,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 },
                                 |tcb, _slots, _count| {
                                     let is_syscall = if tcb.syscall_frame != 0 {
+                                        // SAFETY: `syscall_frame` names the sender's own frame; reborrow under the commit hold.
                                         let f = unsafe {
                                             &*(tcb.syscall_frame as *const SyscallFrame)
                                         };
@@ -6046,6 +6056,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                         sender_tid = tcb.tid;
                                         let f_addr = tcb.syscall_frame;
                                         let is_syscall = f_addr != 0
+                                            // SAFETY: `f_addr` names the sender's own syscall frame; reborrow under the commit hold.
                                             && unsafe { &*(f_addr as *const SyscallFrame) }.rax
                                                 == SYS_CALL;
                                         if is_syscall {
@@ -7704,6 +7715,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             };
             // `CAP_SPACE` is dropped: `VcpuObject::run` takes the vCPU latch.
+            // SAFETY: callee contract -- `ctx` names the cap-pinned live vcpu/vm/gmem resolved by `vcpu_run_prepare`; `CAP_SPACE` released above.
             match unsafe { crate::vm::VcpuObject::run(ctx.vcpu, ctx.vm, ctx.gmem, cpu, runner) } {
                 Ok(exit) => {
                     let (rdx, r8, r9) = exit.encode();

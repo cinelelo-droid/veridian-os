@@ -340,6 +340,7 @@ fn run_r02bi3af0e_temp_enable(
     // Prefer the WatchdogReady instance established by F.0W.
     // SAFETY: BSP pre-IF single-threaded; written once during F.0W establish.
     let pm_ptr = unsafe { core::ptr::addr_of!(PRE_IF_PM_TIMER_WATCHDOG) };
+    // SAFETY: BSP pre-IF single-threaded; the watchdog cell was written once during F.0W establish -- `pm_ptr` reborrow inside that lifetime.
     let pm = unsafe { (*pm_ptr).as_ref() };
     let Some(pm) = pm else {
         crate::serial_println!("[R02BI3AF0E] enable rejected reason=watchdog-unavailable");

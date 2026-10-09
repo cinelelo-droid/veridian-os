@@ -2176,6 +2176,7 @@ impl VcpuObject {
         // Lock the vCPU object latch.  We use a raw pointer to the `Mutex`
         // so that, while the guard lives, we can still touch other disjoint
         // fields of the object through their own raw pointers.
+        // SAFETY: `vcpu` names the pinned live `VcpuObject` per `run`'s contract; the `&` reborrow only names the `latch` field.
         let latch_ptr = unsafe { &(*vcpu).latch };
         let mut latch = latch_ptr.lock();
 
@@ -2195,6 +2196,7 @@ impl VcpuObject {
             if !matches!(latch.run_state, VcpuRunState::Parked) {
                 return Err(VmmError::VcpuNotParked);
             }
+            // SAFETY: `vcpu` names the pinned live object per `run`'s contract; field read while the object latch is held.
             if unsafe { (*vcpu).wait_sipi } {
                 return Err(VmmError::VcpuNotParked);
             }
@@ -2207,7 +2209,9 @@ impl VcpuObject {
             // entry window) -- the run reports `Kick` with no backend
             // entry. A kick latched mid-flight is instead consumed at
             // the backend's own consume point (the SVM exit fold).
+            // SAFETY: `vcpu` names the pinned live object per `run`'s contract; atomic store through a reborrow while the latch is held.
             unsafe { (*vcpu).resident_cpu.store(cpu, Ordering::Release) };
+            // SAFETY: `vcpu` names the pinned live object per `run`'s contract; atomic swap through a reborrow while the latch is held.
             if unsafe { (*vcpu).kick_pending.swap(false, Ordering::AcqRel) } {
                 // w25-inj-fixes (F-INJ-4): consuming the wake does NOT
                 // consume the designation. `inject_dest` names the NEXT
@@ -2229,6 +2233,7 @@ impl VcpuObject {
                 // storm with its vector permanently staged. A naked
                 // wake kick -- nothing staged -- keeps the row-76
                 // `Kick` report the w9 sampler consumes.
+                // SAFETY: `vcpu`/`vm` name the pinned live objects per `run`'s contract; staged-channel reads under the held vCPU latch.
                 let delivery_staged = unsafe {
                     (*vcpu).staged_inject.is_some()
                         || !(*vcpu).staged_inject_tail.is_empty()
@@ -2246,21 +2251,26 @@ impl VcpuObject {
 
             entered_backend = true;
             // Branch on the actual backend.
+            // SAFETY: `vcpu` names the pinned live object per `run`'s contract; exclusive field reborrow while the latch is held.
             match unsafe { &mut (*vcpu).backend_state } {
                 VcpuBackendState::ModelOnly { .. } => {
+                    // SAFETY: `vcpu` names the pinned live object per `run`'s contract; field write under the held latch.
                     unsafe {
                         (*vcpu).init_pending = false;
                     }
                     // ModelOnly: `pause` is consumed immediately; a real guest
                     // would stop at the next interceptable point, but the
                     // model treats run entry itself as the interceptable point.
+                    // SAFETY: `vcpu` names the pinned live object per `run`'s contract; field read under the held latch.
                     if unsafe { (*vcpu).pause_pending } {
+                        // SAFETY: `vcpu` names the pinned live object per `run`'s contract; field write under the held latch.
                         unsafe { (*vcpu).pause_pending = false; }
                         return Ok(VmExit::Pause);
                     }
                     // A-36-1: `kick` after `pause` -- a kick that raced the
                     // entry window (latched between the generic consume
                     // above and this arm) is consumed here.
+                    // SAFETY: `vcpu` names the pinned live object per `run`'s contract; atomic swap through a reborrow under the held latch.
                     if unsafe { (*vcpu).kick_pending.swap(false, Ordering::AcqRel) } {
                         // w25-inj-fixes (F-INJ-4): designation is
                         // commit-consumed, not wake-consumed -- see the
@@ -2272,6 +2282,7 @@ impl VcpuObject {
                         // kick with a delivery staged still reaches the
                         // staged/pending take below instead of parking
                         // the vector behind a `Kick` report.
+                        // SAFETY: `vcpu`/`vm` name the pinned live objects per `run`'s contract; staged-channel reads under the held latch.
                         let delivery_staged = unsafe {
                             (*vcpu).staged_inject.is_some()
                                 || !(*vcpu).staged_inject_tail.is_empty()
@@ -2285,16 +2296,20 @@ impl VcpuObject {
                     // Consume the staged controls.  We use raw-pointer
                     // read/write so we don't have to create a `&mut VcpuObject`
                     // while the latch guard is active.
+                    // SAFETY: `vcpu` pinned live per `run`'s contract; `addr_of_mut!` names the field without an intermediate `&mut` -- read under the held latch.
                     let staged_inject = unsafe {
                         core::ptr::read(core::ptr::addr_of_mut!((*vcpu).staged_inject))
                     };
+                    // SAFETY: `vcpu` pinned live per `run`'s contract; `addr_of_mut!` field write under the held latch.
                     unsafe {
                         core::ptr::write(core::ptr::addr_of_mut!((*vcpu).staged_inject), None);
                     }
 
+                    // SAFETY: `vcpu` pinned live per `run`'s contract; `addr_of_mut!` names the field without an intermediate `&mut` -- read under the held latch.
                     let staged_msr = unsafe {
                         core::ptr::read(core::ptr::addr_of_mut!((*vcpu).staged_msr_intercepts))
                     };
+                    // SAFETY: `vcpu` pinned live per `run`'s contract; `addr_of_mut!` field write under the held latch.
                     unsafe {
                         core::ptr::write(
                             core::ptr::addr_of_mut!((*vcpu).staged_msr_intercepts),
@@ -2302,9 +2317,11 @@ impl VcpuObject {
                         );
                     }
 
+                    // SAFETY: `vcpu` pinned live per `run`'s contract; `addr_of_mut!` names the field without an intermediate `&mut` -- read under the held latch.
                     let staged_io = unsafe {
                         core::ptr::read(core::ptr::addr_of_mut!((*vcpu).staged_io_intercepts))
                     };
+                    // SAFETY: `vcpu` pinned live per `run`'s contract; `addr_of_mut!` field write under the held latch.
                     unsafe {
                         core::ptr::write(
                             core::ptr::addr_of_mut!((*vcpu).staged_io_intercepts),
@@ -2320,9 +2337,11 @@ impl VcpuObject {
                     // shadow on the wrong instruction stream (the same
                     // staged-or-reported partition the VMX consume
                     // applies).
+                    // SAFETY: `vm` names the pinned live `VmObject` per `run`'s contract; `addr_of_mut!` field read under the shared latch protocol.
                     let pending_vector = unsafe {
                         core::ptr::read(core::ptr::addr_of_mut!((*vm).irq_injection.pending_vector))
                     };
+                    // SAFETY: `vm` names the pinned live `VmObject` per `run`'s contract; `addr_of_mut!` field read under the shared latch protocol.
                     let pending_dest = unsafe {
                         core::ptr::read(core::ptr::addr_of_mut!((*vm).irq_injection.pending_dest))
                     };
@@ -2330,6 +2349,7 @@ impl VcpuObject {
                         Some(pv) if pv < 32 => {
                             staged_inject == Some(pv)
                                 || matches!(
+                                    // SAFETY: `vcpu` names the pinned live object per `run`'s contract; field read under the held latch.
                                     unsafe { (*vcpu).reported_exception },
                                     Some((reported, _)) if reported == pv
                                 )
@@ -2338,10 +2358,12 @@ impl VcpuObject {
                         // vCPU `table_slot` the designate-kick named.
                         _ => !matches!(
                             pending_dest,
+                            // SAFETY: `vcpu` names the pinned live object per `run`'s contract; `table_slot` read under the held latch.
                             Some(d) if d != unsafe { (*vcpu).table_slot }
                         ),
                     };
                     if pending_own {
+                        // SAFETY: `vm` names the pinned live `VmObject` per `run`'s contract; `addr_of_mut!` clears the pending latch under the shared protocol.
                         unsafe {
                             core::ptr::write(
                                 core::ptr::addr_of_mut!((*vm).irq_injection.pending_vector),
@@ -2391,7 +2413,9 @@ impl VcpuObject {
             if let Ok(exit) = &result {
                 static EXITS: AtomicU64 = AtomicU64::new(0);
                 static PER_CPU: [AtomicU64; MAX_VCPUS_PER_VM] = [const { AtomicU64::new(0) }; MAX_VCPUS_PER_VM];
+                // SAFETY: `vcpu` names the pinned live object per `run`'s contract; `table_slot` read under the held latch.
                 let target = unsafe { (*vcpu).table_slot as usize };
+                // SAFETY: `vcpu` names the pinned live object per `run`'s contract; shared reborrow reads `backend_state` under the held latch.
                 let hardware = !matches!(unsafe { &(*vcpu).backend_state }, VcpuBackendState::ModelOnly { .. });
                 let failed_entry = matches!(exit, VmExit::Unknown { raw } if *raw == u64::MAX || *raw & 0x8000_0000 != 0);
                 if hardware && !failed_entry {
@@ -2400,6 +2424,7 @@ impl VcpuObject {
                 let door = matches!(exit, VmExit::Io { port: 0x506 | 0x507, .. });
                 if n < 512 || n % 128 == 0 || door || matches!(exit, VmExit::Halt) {
                     crate::serial_println!("[HYP] concurrency exit: seq={} source={} exit={:?}",
+                        // SAFETY: `vcpu` names the pinned live object per `run`'s contract; `table_slot` read under the held latch.
                         n, unsafe { (*vcpu).table_slot }, exit);
                 }
                 if matches!(exit, VmExit::Io { port: 0x507, write: true, value: 0x534d5000, .. }) {
@@ -2419,6 +2444,7 @@ impl VcpuObject {
         let completed_guest_exit = !cfg!(feature = "guest-apic-bus")
             || !matches!(result, Ok(VmExit::Unknown { raw }) if raw == u64::MAX || raw & 0x8000_0000 != 0);
         if result.is_ok() && completed_guest_exit {
+            // SAFETY: `vcpu`/`vm`/`gmem` name the pinned live objects per `run`'s contract; exit-currency writes under the held latch.
             unsafe {
                 // F-W10GT-REV-3 (corr-w10-guest-tick): the exception's
                 // error code rides the vCPU so the next entry's
@@ -2468,6 +2494,7 @@ impl VcpuObject {
         // already latched above on the plain `Halt` value, so the
         // resumed entry's halted-path consume delivers the resident.
         let result = if matches!(result, Ok(VmExit::Halt))
+            // SAFETY: `vcpu` names the pinned live object per `run`'s contract; staged-channel reads under the held latch.
             && unsafe {
                 (*vcpu).staged_inject.is_some()
                     || !(*vcpu).staged_inject_tail.is_empty()
@@ -2480,6 +2507,7 @@ impl VcpuObject {
 
         // §9.4: the vCPU is returned to `Parked` on every return path.
         latch.run_state = VcpuRunState::Parked;
+        // SAFETY: `vcpu` names the pinned live object per `run`'s contract; atomic store through a reborrow while the latch is held.
         unsafe { (*vcpu).resident_cpu.store(VCPU_RESIDENT_NONE, Ordering::Release) };
         result
     }
@@ -2492,8 +2520,10 @@ impl VcpuObject {
     /// # Safety
     /// The caller must hold the vCPU object latch.
     pub unsafe fn pause(vcpu: *mut VcpuObject) -> Result<(), VmmError> {
+        // SAFETY: `vcpu` names the pinned live object per `pause`'s contract; field write while the caller holds the object latch.
         unsafe { (*vcpu).pause_pending = true; }
 
+        // SAFETY: `vcpu` names the pinned live object per `pause`'s contract; exclusive field reborrow while the caller holds the latch.
         match unsafe { &mut (*vcpu).backend_state } {
             VcpuBackendState::ModelOnly { .. } => Ok(()),
             #[cfg(feature = "hypervisor-svm")]
@@ -2534,6 +2564,7 @@ impl VcpuObject {
     /// target is the `resident_cpu` mirror, only ever a published
     /// logical cpu.
     pub unsafe fn kick(vcpu: *mut VcpuObject) -> Result<(), VmmError> {
+        // SAFETY: `vcpu` names the pinned live object per `kick`'s contract; shared reborrow for the latch/mirror reads.
         let v = unsafe { &*vcpu };
         let dying = match v.latch.try_lock() {
             Some(latch) => latch.dying,
@@ -2550,6 +2581,7 @@ impl VcpuObject {
             // the IPI on the backend so host builds, which have no
             // `smp` module, still compile the door.
             #[cfg(feature = "hypervisor-svm")]
+            // SAFETY: `send_vcpu_kick_ipi` callee contract: `resident` is the published logical cpu read off `resident_cpu` under `kick`'s contract.
             unsafe {
                 let logical = crate::arch::x86_64::smp_bootstrap_model::
                     LogicalCpuId::try_new(resident)
@@ -3377,6 +3409,7 @@ fn svm_vcpu_run(
     // touched. TCG's `qemu64,+svm,+npt` profile CPU advertises svm+npt
     // but not nrip-save (DQ-29-1) -- the second gate is what fires on the
     // T-class refusal leg.
+    // SAFETY: `vm` names the pinned live `VmObject` per `run`'s contract; shared reborrow for the backend probe under the held vCPU latch.
     let (caps, iopm_pa, msrpm_pa) = match unsafe { &(*vm).backend_state } {
         VmBackendState::Svm { caps, maps, .. } => (*caps, maps.iopm_phys(), maps.msrpm_phys()),
         _ => return Err(VmmError::ProbeFailed("svm vcpu on non-svm vm")),
@@ -3387,6 +3420,7 @@ fn svm_vcpu_run(
     if !caps.features.nrips {
         return Err(VmmError::MissingCapability("nrips"));
     }
+    // SAFETY: `gmem` names the pinned live `GuestMemoryObject` per `run`'s contract; shared reborrow for the NPT root.
     let ncr3 = match unsafe { &(*gmem).backend_state } {
         GmemBackendState::Svm { npt } => npt.ncr3(),
         _ => return Err(VmmError::ProbeFailed("svm vcpu on non-svm gmem")),
@@ -3397,8 +3431,10 @@ fn svm_vcpu_run(
         return Err(VmmError::UnsupportedBackendFeature("svm run arm is BSP-only"));
     }
     let hsave_pa = svm::ensure_bsp_host_svm().map_err(svm_err_to_vmm)?;
+    // SAFETY: `vcpu` names the pinned live object per `run`'s contract; `init_pending` read under the held latch.
     if unsafe { (*vcpu).init_pending } {
         vmcb.reset_init_delivery().map_err(svm_err_to_vmm)?;
+        // SAFETY: `vcpu` names the pinned live object per `run`'s contract; `init_pending` write under the held latch.
         unsafe {
             (*vcpu).init_pending = false;
         }
@@ -3439,22 +3475,27 @@ fn svm_vcpu_run(
     // broadcast commit arms V_IRQ on each live vCPU, so an
     // armed-or-reported latch is always this vCPU's own shadow; a
     // failed VMCB read stays fail-closed and takes it verbatim.
+    // SAFETY: `vm` names the pinned live object per `run`'s contract; `pending_vector` read under the shared latch protocol.
     let pending = unsafe { (*vm).irq_injection.pending_vector };
     let pending_own = match pending {
         Some(pv) if pv < 32 => {
             vmcb.read_int_control()
                 .map(|ctl| ctl & (1u32 << 8) != 0)
                 .unwrap_or(true)
+                // SAFETY: `vcpu` names the pinned live object per `run`'s contract; `reported_exception` read under the held latch.
                 || matches!(unsafe { (*vcpu).reported_exception }, Some((rv, _)) if rv == pv)
         }
         // F-IRQ-7: a designated latch is this vCPU's only when its
         // `table_slot` is the one the designate-kick recorded.
         _ => !matches!(
+            // SAFETY: `vm` names the pinned live object per `run`'s contract; `pending_dest` read under the shared latch protocol.
             unsafe { (*vm).irq_injection.pending_dest },
+            // SAFETY: `vcpu` names the pinned live object per `run`'s contract; `table_slot` read under the held latch.
             Some(d) if d != unsafe { (*vcpu).table_slot }
         ),
     };
     let pending = if pending_own {
+        // SAFETY: `vm` names the pinned live object per `run`'s contract; pending latch cleared under the shared protocol.
         unsafe {
             (*vm).irq_injection.pending_vector = None;
             (*vm).irq_injection.pending_dest = None;
@@ -3479,7 +3520,9 @@ fn svm_vcpu_run(
     // pause was honored at this entry decides the exit fold below: an
     // HLT exit after a consumed pause reports `VmExit::Pause` (backend
     // parity with the ModelOnly arm), an unpaused HLT stays `Halt`.
+    // SAFETY: `vcpu` names the pinned live object per `run`'s contract; `pause_pending` read under the held latch.
     let pause_consumed = unsafe { (*vcpu).pause_pending };
+    // SAFETY: `vcpu` names the pinned live object per `run`'s contract; `pause_pending` write under the held latch.
     unsafe { (*vcpu).pause_pending = false; }
     vmcb.set_guest_rax(frame.rax).map_err(svm_err_to_vmm)?;
 
@@ -3488,9 +3531,11 @@ fn svm_vcpu_run(
         let shadow = if vmcb.read_u64(0x68).map_err(svm_err_to_vmm)? & 1 != 0 { 3 } else { 0 };
         let occupied = vmcb.read_int_control().map_err(svm_err_to_vmm)? & 0x100 != 0
             || vmcb.read_u64(0xa8).map_err(svm_err_to_vmm)? & (1 << 31) != 0;
+        // SAFETY: `vcpu` names the pinned live object per `run`'s contract; `table_slot` read under the held latch.
         let target = unsafe { (*vcpu).table_slot as usize };
         let flags = vmcb.read_guest_rflags().map_err(svm_err_to_vmm)?;
         static CLAIM_LOG: AtomicU64 = AtomicU64::new(0);
+        // SAFETY: `vm` names the pinned live object per `run`'s contract; shared reborrow locks the guest-APIC bus.
         let local = unsafe { &(*vm).guest_apic }.lock().local[target];
         if local.pending.irr.iter().any(|bits| *bits != 0)
             && CLAIM_LOG.fetch_add(1, Ordering::Relaxed) < 24 {
@@ -3498,6 +3543,7 @@ fn svm_vcpu_run(
                 target, vmcb.read_rip().unwrap_or(0), flags, shadow,
                 vmcb.read_int_control().unwrap_or(0), vmcb.read_u64(0xa8).unwrap_or(0), local);
         }
+        // SAFETY: `vcpu` names the pinned live object per `run`'s contract; `table_slot` read under the held latch.
         let claim = guest_apic_runtime::claim(vm, unsafe { (*vcpu).table_slot as usize },
             vmcb.read_guest_rflags().map_err(svm_err_to_vmm)?, shadow, occupied);
         // This backend currently has no virtual-NMI-mask lifecycle. Keep an
@@ -3518,6 +3564,7 @@ fn svm_vcpu_run(
         // Service a tick already pending from syscall preparation. Otherwise
         // each VMRUN can immediately exit on that same unacknowledged IRQ.
         // No host/guest save-state switch has begun; no bus lock is held.
+        // SAFETY: `sti;nop;cli` -- privileged ops inside the interrupts-off window; `options(nostack)` declares the effects.
         unsafe { core::arch::asm!("sti", "nop", "cli", options(nostack)); }
         // SAFETY: callee contract -- `svm_vmrun_stub` asm entry; VMCB/frame state per the vmrun call convention.
         let status = unsafe { svm::svm_vmrun_stub(vmcb.phys(), hsave_pa, frame) };
@@ -3575,6 +3622,7 @@ fn svm_vcpu_run(
     // this exit through the armed INTR intercept -- consume the flag and
     // report `Kick` BEFORE the exit-code fold, so the run never reports
     // the kick IPI as a host-vector `ExternalInterrupt`.
+    // SAFETY: `vcpu` names the pinned live object per `run`'s contract; atomic kick consume under the held latch.
     if unsafe { (*vcpu).kick_pending.swap(false, Ordering::AcqRel) } {
         // w25-inj-fixes (F-INJ-4): the mid-flight kick consume obeys
         // the same designation lifetime as the entry consumes --
@@ -4075,6 +4123,7 @@ impl VcpuObject {
         value: u64,
     ) -> Result<u64, VmmError> {
         use crate::syscall as a;
+        // SAFETY: `vcpu` names the pinned live object per `regs`'s contract; exclusive reborrow while the door holds the latch.
         let vcpu = unsafe { &mut *vcpu };
         match op {
             a::VCPU_REGS_OP_READ | a::VCPU_REGS_OP_WRITE => {
@@ -4218,6 +4267,7 @@ impl VcpuObject {
         value: u64,
     ) -> Result<u64, VmmError> {
         use crate::syscall as a;
+        // SAFETY: `vcpu` names the pinned live object per `sregs`'s contract; exclusive reborrow while the door holds the latch.
         let vcpu = unsafe { &mut *vcpu };
         match op {
             a::VCPU_SREGS_OP_READ | a::VCPU_SREGS_OP_WRITE => {

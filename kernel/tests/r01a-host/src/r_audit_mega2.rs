@@ -75,8 +75,11 @@ mod tests {
         // (verbatim-admit-drift heal, integrator): the doc's
         // totals are honest at pinned 1f5e79d42; the merged
         // fix lanes moved .expect( 219->216, assert!( 506->512,
-        // assert_eq!( 890->891. Doc-content asserts below stay
-        // verbatim to the pinned record.
+        // assert_eq!( 890->891, and corr-w25-audit-mega2 moved
+        // unsafe { 658->657 (F-MG2-2 heal removed one dead
+        // wrapper in svm.rs; the other 146 sites gained SAFETY
+        // comments without losing their blocks). Doc-content
+        // asserts below stay verbatim to the pinned record.
         for (needle, n) in [
             ("panic!", 81usize),
             ("unreachable!", 11),
@@ -87,7 +90,7 @@ mod tests {
             ("assert_ne!(", 28),
             ("debug_assert!(", 20),
             ("debug_assert_eq!(", 12),
-            ("unsafe {", 658),
+            ("unsafe {", 657),
         ] {
             assert_eq!(
                 text.matches(needle).count(),

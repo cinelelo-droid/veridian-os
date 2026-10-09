@@ -311,6 +311,7 @@ fn select_bootstrap_clock_hpet_fallback() -> Result<BootstrapClock, ClockError> 
             .as_ref()
             .ok_or(ClockError::CalibrationFailed)?
     };
+    // SAFETY: BSP pre-IF single-threaded; `PRE_IF_PM_TIMER_WATCHDOG` is written once during F.0W establish.
     let pm = unsafe {
         (*core::ptr::addr_of!(crate::PRE_IF_PM_TIMER_WATCHDOG))
             .as_ref()
@@ -1032,8 +1033,8 @@ pub fn boot_aps() {
             as *mut crate::arch::x86_64::bootstrap_slot::ApBootstrapPayload;
 
         #[cfg(feature = "r02b-i2-bootstrap-slot")]
+        // SAFETY: this is the sole serial BSP writer, prior to INIT, and
         unsafe {
-            // SAFETY: this is the sole serial BSP writer, prior to INIT, and
             // `prepare_and_publish` Release-publishes the immutable payload.
             AP_BOOTSTRAP_CONTROL
                 .prepare_and_publish(payload_ptr, payload)
@@ -1060,8 +1061,8 @@ pub fn boot_aps() {
         );
 
         #[cfg(not(feature = "r02b-i2-bootstrap-slot"))]
+        // SAFETY: non-I.2 legacy boot consumes only the assembly payload
         unsafe {
-            // SAFETY: non-I.2 legacy boot consumes only the assembly payload
             // address fields; it is still written before INIT.
             payload_ptr.write_volatile(payload);
         }
@@ -1554,8 +1555,8 @@ pub fn boot_aps() {
         let payload_ptr = (0x8000 + payload_offset + DIRECT_MAP_OFFSET as usize)
             as *mut crate::arch::x86_64::bootstrap_slot::ApBootstrapPayload;
 
+        // SAFETY: sole serial BSP writer prior to INIT; prepare_and_publish
         unsafe {
-            // SAFETY: sole serial BSP writer prior to INIT; prepare_and_publish
             // Release-publishes the immutable payload.
             AP_BOOTSTRAP_CONTROL_R2
                 .prepare_and_publish(payload_ptr, payload)
@@ -1847,6 +1848,8 @@ pub extern "C" fn ap_start_64_rust() -> ! {
         // SAFETY: the BSP copied the trampoline then Release-published this
         // immutable payload before INIT; AP consumption occurs only after SIPI.
         #[allow(unused_mut)]
+        // SAFETY: the BSP copied the trampoline then Release-published this
+        // immutable payload before INIT; AP consumption occurs only after SIPI.
         let mut payload = unsafe { trampoline_payload_ptr().read_volatile() };
         #[cfg(feature = "r02b-i2-fi-invalid-version")]
         {

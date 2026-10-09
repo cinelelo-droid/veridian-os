@@ -21,6 +21,7 @@ impl Claim {
 
     pub fn complete(&mut self, interrupted: bool) {
         if let Some(event) = self.event.take() {
+            // SAFETY: `self.vm` names the pinned live `VmObject` the `Claim` was minted on; shared reborrow locks the bus.
             let mut bus = unsafe { &(*self.vm).guest_apic }.lock();
             if interrupted {
                 bus.local[self.target].failed(event);
@@ -40,6 +41,7 @@ impl Claim {
 impl Drop for Claim {
     fn drop(&mut self) {
         if let Some(event) = self.event.take() {
+            // SAFETY: `self.vm` names the pinned live `VmObject` the `Claim` was minted on; shared reborrow locks the bus.
             unsafe { &(*self.vm).guest_apic }.lock().local[self.target].failed(event);
         }
     }
@@ -49,6 +51,7 @@ pub fn claim(vm: *mut VmObject, target: usize, flags: u64, shadow: u64, occupied
     let event = if occupied {
         None
     } else {
+        // SAFETY: `vm` names the pinned live `VmObject` per the run arm's contract; `target` < MAX_VCPUS_PER_VM by the vCPU table bound.
         unsafe { &(*vm).guest_apic }.lock().local[target].take(flags, shadow)
     };
     Claim { vm, target, event }
@@ -57,8 +60,11 @@ pub fn claim(vm: *mut VmObject, target: usize, flags: u64, shadow: u64, occupied
 /// An intercepted HLT has retired but no following guest instruction may run
 /// until an interrupt is deliverable. Empty polling preserves the HLT marker.
 pub fn sleeping(vcpu: *mut VcpuObject, vm: *mut VmObject) -> Result<bool, VmmError> {
+    // SAFETY: `vcpu` names the pinned live object; the run arm calls `sleeping` under the held latch.
     let v = unsafe { &mut *vcpu };
+    // SAFETY: `rdtsc` -- TSC read intrinsic, always available in kernel context.
     let now = unsafe { core::arch::x86_64::_rdtsc() };
+    // SAFETY: `vm` names the pinned live object; shared reborrow locks the bus under the held latch.
     unsafe { &(*vm).guest_apic }.lock().local[v.table_slot as usize].tick_deadline(now);
     if !v.last_exit_hlt {
         return Ok(false);
@@ -82,9 +88,11 @@ pub fn sleeping(vcpu: *mut VcpuObject, vm: *mut VmObject) -> Result<bool, VmmErr
         || v.staged_inject_tail
             .iter()
             .any(|(vector, _)| deliverable(*vector))
+        // SAFETY: `vm` names the pinned live object; `pending_vector` read under the held latch.
         || (unsafe { (*vm).irq_injection.pending_vector }.is_some_and(deliverable)
             // F-IRQ-7: a designated latch wakes only its destination.
             && !matches!(
+                // SAFETY: `vm` names the pinned live object; `pending_dest` read under the held latch.
                 unsafe { (*vm).irq_injection.pending_dest },
                 Some(d) if d != v.table_slot
             ));
@@ -98,6 +106,7 @@ pub fn sleeping(vcpu: *mut VcpuObject, vm: *mut VmObject) -> Result<bool, VmmErr
             }
             _ => false,
         };
+    // SAFETY: `vm` names the pinned live object; shared reborrow locks the bus.
     let bus = unsafe { &(*vm).guest_apic }.lock();
     static SLEEP_LOG: [AtomicU64; MAX_VCPUS_PER_VM] =
         [const { AtomicU64::new(0) }; MAX_VCPUS_PER_VM];
@@ -120,6 +129,7 @@ fn byte(gmem: &GuestMemoryObject, gpa: u64) -> Option<u8> {
         .find(|m| m.covers_gpa(gpa) && !m.uc && m.perms & 1 != 0)?;
     let hpa = m.hpa_base.checked_add(gpa - m.gpa_base)?;
     let va = crate::acpi::phys_to_virt(hpa).ok()?;
+    // SAFETY: `va` is the direct-map window of the mapping's `hpa` resolved through `phys_to_virt`; volatile byte read inside the frame.
     Some(unsafe { (va as *const u8).read_volatile() })
 }
 
@@ -195,6 +205,7 @@ pub fn observe(
     gmem: *mut GuestMemoryObject,
     exit: VmExit,
 ) -> Result<VmExit, VmmError> {
+    // SAFETY: `vcpu` names the pinned live object; the run arm calls `observe` under the held latch.
     let v = unsafe { &mut *vcpu };
     let target = v.table_slot as usize;
     let (offset, value, next, raw, x2) = match exit {
@@ -206,6 +217,7 @@ pub fn observe(
         VmExit::EptViolation { gpa, .. } | VmExit::Npf { gpa, .. }
             if (0xfee0_0000..0xfee0_1000).contains(&gpa) =>
         {
+            // SAFETY: `gmem` names the pinned live `GuestMemoryObject` per `observe`'s contract; shared reborrow for the store decode.
             let Some((value, next)) = store(v, unsafe { &*gmem }) else {
                 static DECODE_LOG: AtomicU64 = AtomicU64::new(0);
                 if DECODE_LOG.fetch_add(1, Ordering::Relaxed) < 32 {
@@ -213,7 +225,9 @@ pub fn observe(
                     let cr3 = v.sreg_read(VcpuSreg::Cr3).unwrap_or(0);
                     let efer = v.sreg_read(VcpuSreg::Efer).unwrap_or(0);
                     let cr4 = v.sreg_read(VcpuSreg::Cr4).unwrap_or(0);
+                    // SAFETY: `gmem` names the pinned live `GuestMemoryObject` per `observe`'s contract; shared reborrow for the linear walk.
                     let code = linear(unsafe { &*gmem }, cr3, rip)
+                        // SAFETY: `gmem` names the pinned live `GuestMemoryObject` per `observe`'s contract; shared reborrow for the qword read.
                         .and_then(|gpa| qword(unsafe { &*gmem }, gpa));
                     crate::serial_println!("[HYP] concurrency decode defer: target={} gpa={:#x} rip={:#x} cr3={:#x} cr4={:#x} efer={:#x} code={:?}",
                         target, gpa, rip, cr3, cr4, efer, code);
@@ -249,6 +263,7 @@ pub fn observe(
         ),
         _ => return Ok(exit),
     };
+    // SAFETY: `vm` names the pinned live object; shared reborrow locks the bus under the held latch.
     let mut bus = unsafe { &(*vm).guest_apic }.lock();
     // F-IRQ-6: the EOI arm reports the vector it retired -- every
     // other complete arm leaves the pair empty.
