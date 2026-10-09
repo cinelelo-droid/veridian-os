@@ -1,0 +1,11 @@
+$ cargo test --lib r_corr_w25_virtio_dev_rev (pass-1, PENDING hatch):
+test result: FAILED. 7 passed; 2 failed; 0 ignored (corr_records_window_discipline + corr_bookkeeping -- expected bootstrap reds: LANE_HEAD placeholder)
+
+$ cargo test --lib r_rev_w25_virtio_dev:
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 14024 filtered out; finished in 0.04s (all 5 defect_n_vdrev* pins green: defect_n_vdrev1_test_count_restate, defect_n_vdrev2_findings_site_cell, defect_n_vdrev3_vd4_bare_token_needle, defect_n_vdrev4_vd1_presence_only, defect_n_vdrev5_inleg_consuming_reads)
+
+$ cargo test --lib r_audit_virtio_dev:
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 14030 filtered out; finished in 0.08s
+
+$ cargo test --lib r_fix_w25_virtio_dev:
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 14036 filtered out; finished in 0.04s
