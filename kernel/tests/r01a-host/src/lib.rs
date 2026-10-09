@@ -11880,6 +11880,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_userfaultfd", /* Re-aim (corr-w25-userfaultfd): corr pin mod admitted sorted */
         "r_corr_w25_vcpu_inject", /* Re-aim (corr-w25-vcpu-inject): corr pin mod admitted sorted */
         "r_corr_w25_vfs_links", /* Re-aim (corr-w25-vfs-links): corr pin mod admitted sorted */
+        "r_corr_w25_virtio_dev_rev", /* Re-aim (corr-w25-virtio-dev-rev): corr pin mod admitted sorted */
         "r_corr_w25_xattr", /* Re-aim (corr-w25-xattr): corr pin mod admitted sorted */
         "r_d3_audit1",
         "r_d3_corr",
@@ -13975,6 +13976,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-vfs-mock |", /* Re-aim (w25-vfs-mock): this lane's ledger row admitted sorted */
         "| w25-virtio-dev |", /* Re-aim (w25-virtio-dev): this lane's ledger row admitted sorted */
         "| w25-virtio-dev-rev |", /* Re-aim (rev-w25-virtio-dev): this lane's ledger row admitted sorted */
+        "| corr-w25-virtio-dev-rev |", /* Re-aim (corr-w25-virtio-dev-rev): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-vmm-atomicity |", /* Re-aim (w25-vmm-atomicity): this lane's ledger row admitted sorted */
         "| w25-vmm-destroy |", /* Re-aim (w25-vmm-destroy): this lane's ledger row admitted sorted */
         "| w25-vmx-ept |",       /* Re-aim (w25-vmx-ept): this lane's ledger row admitted sorted */
@@ -29383,3 +29385,21 @@ pub mod r_audit_loader;
 // reader carries the successor_admits hatch.
 /* Re-aim (rev-w25-virtio-dev): this lane's END decl */
 pub mod r_rev_w25_virtio_dev;
+
+// Lane `corr-w25-virtio-dev-rev`: the corrective leg closing the
+// five findings F-VR-1..5 of `rev-w25-virtio-dev` (PR #734) --
+// records restated to the true 10-test count, the F-VD-2 ledger
+// site cell re-anchored to vmm_smoke, the audit pin's F-VD-4/F-VD-1
+// asserts strengthened (conjunct needle / two-site count, both
+// tagged re-aims), and the PIO `in` leg journal-guarded by
+// `w25in_stage` (the retry-safe consult: staged value served on a
+// failed-writeback replay, cell retired on success). Corr doc
+// docs/tracku/CORR_W25_VIRTIO_DEV_REV.md; addendum
+// `## Corrective addendum (corr-w25-virtio-dev-rev)` in
+// docs/tracku/reviews/rev-w25-virtio-dev.md; sidecar
+// kernel/logs/solo-integration/corr-w25-virtio-dev-rev.cmd.txt;
+// evidence kernel/logs/corr-w25-virtio-dev-rev/; TRACK-U +1 END
+// row | corr-w25-virtio-dev-rev |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (corr-w25-virtio-dev-rev): this lane's END decl */
+pub mod r_corr_w25_virtio_dev_rev;

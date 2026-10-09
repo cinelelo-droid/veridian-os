@@ -2843,3 +2843,14 @@ kernel/logs/w13-virtio-rng/**/target/
 # rev-w25-virtio-dev sidecar rides kernel/logs/
 # solo-integration/ (not the lane's own dir):
 !kernel/logs/solo-integration/rev-w25-virtio-dev.cmd.txt
+
+# corr-w25-virtio-dev-rev gate logs ride kernel/logs/
+# corr-w25-virtio-dev-rev/ (brace line kept verbatim for the
+# sibling convention; the unbraced twins follow because git
+# wildmatch never expands braces in gitignore):
+!kernel/logs/corr-w25-virtio-dev-rev/**/*.{log,txt}
+!kernel/logs/corr-w25-virtio-dev-rev/**/*.log
+!kernel/logs/corr-w25-virtio-dev-rev/**/*.txt
+# corr-w25-virtio-dev-rev sidecar rides kernel/logs/
+# solo-integration/ (not the lane's own dir):
+!kernel/logs/solo-integration/corr-w25-virtio-dev-rev.cmd.txt
