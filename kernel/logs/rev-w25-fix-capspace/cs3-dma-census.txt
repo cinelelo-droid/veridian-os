@@ -1,0 +1,26 @@
+# dma_ref_count sites -- all writes/reads
+302:    dma_ref_count: u32,
+326:    pub(crate) fn dma_ref_count(&self) -> u32 {
+327:        self.dma_ref_count
+3333:                    dma_ref_count: 0,
+3345:                    dma_ref_count: 0,
+3820:                    dma_ref_count: 0,
+5682:        frame.dma_ref_count = frame.dma_ref_count.saturating_add(1);
+5776:        frame.dma_ref_count = frame.dma_ref_count.saturating_sub(1);
+5840:                frame.dma_ref_count = frame.dma_ref_count.saturating_add(1);
+5871:                        frame.dma_ref_count = frame.dma_ref_count.saturating_sub(1);
+8714:                frame.dma_ref_count = frame.dma_ref_count.saturating_add(1);
+10915:                frame.dma_ref_count = frame.dma_ref_count.saturating_sub(1);
+13448:                            dma_ref_count: 0,
+13646:            dma_ref_count: 0,
+13673:            dma_ref_count: 0,
+13700:            dma_ref_count: 0,
+15871:                frame.dma_ref_count > 0
+16212:                if frame.dma_ref_count > 0 {
+17044:                frame.dma_ref_count = frame.dma_ref_count.saturating_sub(1);
+# iommu mentions = comments only
+671:    /// the caller decrements the SLPT record's `dma_ref_count` by the
+1959:    /// retired record decrements `dma_ref_count` through it, keeping
+2370:/// frames' `dma_ref_count` by the record's own `hpa`.
+# saturating asymmetry literals remaining in space.rs
+NONE (healed)

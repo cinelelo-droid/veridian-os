@@ -1,0 +1,28 @@
+# reviewed lane window d287f7a23..fd5cd204c (15 files)
+.gitignore
+TRACK-U-NATIVE-USERLAND.md
+docs/tracku/AUDIT_FINDINGS.md
+docs/tracku/FIX_W25_CAPSPACE.md
+kernel/logs/fix-w25-capspace/abi-freeze.log
+kernel/logs/fix-w25-capspace/audit-flips.txt
+kernel/logs/fix-w25-capspace/audit-module.log
+kernel/logs/fix-w25-capspace/kernel-check-iommu.log
+kernel/logs/fix-w25-capspace/kernel-check.log
+kernel/logs/fix-w25-capspace/own-pins.log
+kernel/logs/solo-integration/fix-w25-capspace.cmd.txt
+kernel/src/cap/cdt.rs
+kernel/src/cap/space.rs
+kernel/tests/r01a-host/src/lib.rs
+kernel/tests/r01a-host/src/r_fix_w25_capspace.rs
+# kernel/src delta in window == grant
+kernel/src/cap/cdt.rs
+kernel/src/cap/space.rs
+# post-LANE_HEAD ab9fbcb69..fd5cd204c (8 files, records only)
+kernel/logs/fix-w25-capspace/abi-freeze.log
+kernel/logs/fix-w25-capspace/audit-flips.txt
+kernel/logs/fix-w25-capspace/audit-module.log
+kernel/logs/fix-w25-capspace/kernel-check-iommu.log
+kernel/logs/fix-w25-capspace/kernel-check.log
+kernel/logs/fix-w25-capspace/own-pins.log
+kernel/logs/solo-integration/fix-w25-capspace.cmd.txt
+kernel/tests/r01a-host/src/r_fix_w25_capspace.rs

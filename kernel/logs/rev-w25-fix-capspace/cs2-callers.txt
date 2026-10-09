@@ -1,0 +1,44 @@
+# insert_cap_slot Err arm region (space.rs:2537-2549)
+        let minted_edge = cap.cdt_node == CDT_NODE_NONE;
+        Self::ensure_root_cdt_node(&mut cap)?;
+        let edge = cap.cdt_node;
+        let replaced = match cnode.insert(slot, cap) {
+            Ok(replaced) => replaced,
+            Err(err) => {
+                if minted_edge {
+                    CDT.lock().revoke(edge);
+                }
+                return Err(err);
+            }
+        };
+        debug_assert!(replaced.is_none());
+# funnel pre-checks (:2491-2493)
+        };
+
+        if slot >= cnode.num_slots() {
+            return Err("destination slot out of range");
+        }
+
+        if cnode.get(slot).is_some() {
+            return Err("destination slot already occupied");
+# cnode.insert errs only on OOB (cnode.rs:191-194)
+            return Err("cnode slot index out of range");
+        }
+        let old = without_interrupts(|| {
+            CNODE_POOL.lock().slots[self.pool_index + index].replace(cap)
+        });
+        Ok(old)
+# caller-side revoke arms (space.rs)
+2544:                    CDT.lock().revoke(edge);
+3194:                CDT.lock().revoke(node);
+3211:                    CDT.lock().revoke(node);
+3227:                CDT.lock().revoke(new_cap.cdt_node);
+3606:            CDT.lock().revoke(cdt_node);
+3613:            CDT.lock().revoke(cdt_node);
+3649:            CDT.lock().revoke(cdt_node);
+3656:            CDT.lock().revoke(cdt_node);
+3736:                CDT.lock().revoke(cap.cdt_node);
+4667:                CDT.lock().revoke(installed.cdt_node);
+5047:                CDT.lock().revoke(installed.cdt_node);
+# insert_cap_slot call sites
+36

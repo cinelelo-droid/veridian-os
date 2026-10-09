@@ -12299,6 +12299,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_file_mmap", /* Re-aim (rev-w25-file-mmap): review pin mod admitted sorted */
         "r_rev_w25_fifo_pipe", /* Re-aim (rev-w25-fifo-pipe): review pin mod admitted sorted */
         "r_rev_w25_fileio_persist", /* Re-aim (rev-w25-fileio-persist): review pin mod admitted sorted */
+        "r_rev_w25_fix_capspace", /* Re-aim (rev-w25-fix-capspace): review pin mod admitted sorted */
         "r_rev_w25_fix_vspace_ucv", /* Re-aim (rev-w25-fix-vspace-ucv): review pin mod admitted sorted */
         "r_rev_w25_fork_exec", /* Re-aim (rev-w25-fork-exec): review pin mod admitted sorted */
         "r_rev_w25_fspick", /* Re-aim (rev-w25-fspick): review pin mod admitted sorted */
@@ -13761,6 +13762,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-fifo-pipe-rev |", /* Re-aim (rev-w25-fifo-pipe): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-fileio-persist |", /* Re-aim (w25-fileio-persist): this lane's ledger row admitted sorted */
         "| w25-fileio-persist-rev |", /* Re-aim (rev-w25-fileio-persist): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-fix-capspace-rev |", /* Re-aim (rev-w25-fix-capspace): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-fix-vspace-ucv-rev |", /* Re-aim (rev-w25-fix-vspace-ucv): review ledger row admitted sorted */
         "| corr-w25-fix-vspace-ucv |", /* Re-aim (corr-w25-fix-vspace-ucv): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-corr-vu-rev |", /* Re-aim (rev-w25-corr-vu): corr-review ledger row admitted (pair-adjacent to the corr row) */
@@ -29418,3 +29420,20 @@ pub mod r_fix_w25_loader;
 // successor_admits hatch.
 /* Re-aim (audit-merge-27-w1): this lane's END decl */
 pub mod r_audit_merge27_w1;
+
+// rev-w25-fix-capspace: hostile re-verification of the
+// merged fix-w25-capspace lane (PR #731 merge d0f244482 +
+// integrator heal 1054b35f2) -- F-CS-1..3 re-derived
+// correct as designed; five findings F-CFX-REV-1..5 (the
+// inverted saturate-retains comment claim, four un-re-aimed
+// stale binds at the merged tip, the vacuous skip-loop
+// premise, the retired-count asymmetry, the stale 9-tests
+// row claim). Review doc
+// docs/tracku/reviews/w25-fix-capspace.md; sidecar
+// kernel/logs/solo-integration/rev-w25-fix-capspace.cmd.txt;
+// evidence kernel/logs/rev-w25-fix-capspace/; TRACK-U +1
+// END row | w25-fix-capspace-rev |. Decl at END -- every
+// prior END-reaching reader carries the successor_admits
+// hatch.
+/* Re-aim (rev-w25-fix-capspace): this lane's END decl */
+pub mod r_rev_w25_fix_capspace;
