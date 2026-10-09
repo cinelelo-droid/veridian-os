@@ -88,5 +88,10 @@
     "raw": "/workspace/scratch/stack-unmap-related-comparison.json",
     "raw_sha256": "45ffedbd7b19537ce35602975e7747ea92244de5ee166985cecc5c788c97d007",
     "checked_in_sha256": "45ffedbd7b19537ce35602975e7747ea92244de5ee166985cecc5c788c97d007"
+  },
+  "content-abi.log": {
+    "raw": "/workspace/scratch/stack-unmap-content-abi.log",
+    "raw_sha256": "6ce8be01b7fd8cf07f43d2e37147756312537adf23184d693d7803eaa180bf2c",
+    "checked_in_sha256": "6ce8be01b7fd8cf07f43d2e37147756312537adf23184d693d7803eaa180bf2c"
   }
 }

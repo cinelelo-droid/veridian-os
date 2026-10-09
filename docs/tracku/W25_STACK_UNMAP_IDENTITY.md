@@ -103,5 +103,8 @@ warnings remain in the logs. source-verification.txt matches every replay
 production-source hash and records the active cluster/total line counts.
 The full ambient host suite is not rerun or claimed green; this lane uses
 a clean baseline selection and focused behavior replay rather than
-inferring a global failure count. Final committed ABI provenance follows
-in the sidecar. Integration remains pending and no QEMU/KVM run is made.
+inferring a global failure count. The committed content ABI gate passes
+at d47be1a3: frozen surface identical, provenance verified, no
+manifest-touching transition or rebake needed. Receipt-only updates keep
+all tested production bytes unchanged. Integration remains pending and
+no QEMU/KVM run is made.

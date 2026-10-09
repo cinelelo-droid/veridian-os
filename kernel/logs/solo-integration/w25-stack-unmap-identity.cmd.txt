@@ -2,7 +2,7 @@ TIMESTAMP: 2026-10-09 UTC (raw runner time)
 RUNNER: managed cloud workspace; nightly-2026-09-02; host adapters; no QEMU/KVM execution
 BASE: 2eb110681cd4765711a60bfd6f427a8c5b95fbf0 (integration 2addd454 plus published 72ab898b dependency chain)
 BRANCH: corr/w25-stack-unmap-identity
-COMMITS: integrated clean base 2eb11068; content and provenance receipts recorded after validation
+COMMITS: integrated clean base 2eb110681cd4765711a60bfd6f427a8c5b95fbf0; validated content d47be1a33790a306f858bad26de8b0a26610797b; subsequent receipt-only commit
 SCOPE: private 4 KiB stack conditional clear with ACK on every successful outcome; both existing cleanup consumers; source census/admission re-aims; production-body driver and evidence; active R0 line cells
 never_touched: syscall dispatch bodies/constants/args/return values, frozen wires/manifest/naming rows, generic unmap APIs, frame-map classifiers, PMM general/color allocation, authority checks, thread slot/queue erasure, scheduler admission protocol, stack addresses/flags, hardware TLB/boot claims, unrelated defect assertions
 
@@ -34,3 +34,7 @@ git diff --check 2eb110681cd4765711a60bfd6f427a8c5b95fbf0
 ABI_FREEZE_REPLAY_BASE=2eb110681cd4765711a60bfd6f427a8c5b95fbf0 bash tools/check-abi-freeze.sh (committed receipts appended below).
 
 Integration pending; feature branch publication only. No QEMU/KVM boot or hardware ACK execution.
+
+Committed content ABI receipt (d47be1a33790a306f858bad26de8b0a26610797b): exit 0; no manifest-touching commits since combined base; frozen surface identical with regeneration provenance verified. No amendment or manifest rebake required. See content-abi.log.
+Content host/build receipts name the same production hashes; receipt-only updates do not alter Rust, fixtures, ABI or active census cells.
+Validation completed: 2026-10-09 14:46:58 UTC.
