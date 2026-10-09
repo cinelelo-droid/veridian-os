@@ -174,3 +174,12 @@ line whitespace and terminal empty lines; other characters are retained.
 Paired-witness normalization is separately disclosed above. Sources are
 also preserved in the scratch drive directories. No hardware boot,
 TLB acknowledgement, user-mode execution or integration merge is claimed.
+
+Committed ABI provenance at guard head
+1c462495d6904d806995a78a809f9099bb03c95b is PASS: one manifest-touching
+transition since 8f2f5163, e947's two drifted rows covered by its single
+naming marker, and current derived surface identical to the manifest.
+All earlier table/huge/Frame/stack-retention heads and integration snapshot
+5d2b61e4 are ancestors. Publication is to corr/w25-stack-zero-publication;
+integration remains pending. This final receipt commit changes only docs
+and logs; the validated kernel and host-source bodies stay unchanged.

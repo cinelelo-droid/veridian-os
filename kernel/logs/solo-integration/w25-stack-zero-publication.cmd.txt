@@ -29,3 +29,9 @@ FULL SUITE LIMIT: the complete pair predates the final guard and one source-pin 
 REPLAY: host cargo from neutral /tmp with CARGO_INCREMENTAL=0, RUST_MIN_STACK=16777216, explicit R01A_HOST_REPO_ROOT and CARGO_TARGET_DIR. Final test names appear in final-targeted.log.
 COMMAND (neutral /tmp, cargo env sourced): CARGO_INCREMENTAL=0 RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/workspace/veridian-stack-zero CARGO_TARGET_DIR=/workspace/scratch/map-retention-base-target cargo test --manifest-path /workspace/veridian-stack-zero/kernel/tests/r01a-host/Cargo.toml --lib -- r_corr_w25_stack_zero_publication r_corr_w25_stack_map_retention r_corr_w25_frame_map_retention r_corr_w25_huge_mmio_retention r_corr_w25_map_table_retention abi_gates r_w25_vmm_atomicity r19_reclaim_a2 r_audit_loader::tests::lexical_recount_matches_doc r_comp_audit1::tests::f_comp_1_1_record_armed_before_check_and_rollback_only_covers_spawned r_mem_r1_corr::tests::rev1_3_detector_offline_degrades_not_wedges r_mem_r1_corr::tests::rev1_5_7_minors_dispositioned r_mem_rev1::tests::rev1_3_detector_offline_wedge_anchors r_mem_rev1::tests::rev1_7_doc_drift_anchors --test-threads=1
 ABI provenance and publication receipts appended after committing the reviewed result.
+
+COMMITTED GUARD: 1c462495d6904d806995a78a809f9099bb03c95b.
+ABI COMMAND: ABI_FREEZE_REPLAY_BASE=8f2f5163 bash tools/check-abi-freeze.sh.
+ABI RESULT: PASS; one manifest-touching transition at e947, two rows / one marker; final derived surface identical. Guard does not amend the manifest again.
+ANCESTRY: integration 5d2b61e4, stack retention 8f2f5163, Frame b013f855, huge/MMIO 7e2abfe2, table 3598a5ef all included.
+PUBLICATION: feature branch corr/w25-stack-zero-publication; integration pending. Final receipt commit is docs/logs only, validated source unchanged.
