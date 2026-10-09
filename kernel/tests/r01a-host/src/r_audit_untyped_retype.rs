@@ -50,7 +50,7 @@ mod tests {
     /// The records-pin commit that fills this constant rides above it
     /// and is not counted as the lane's authored surface (mega2
     /// convention).
-    const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+    const LANE_HEAD: &str = "a0209ac7211902018493ec553ed300552821b172";
 
     /// The enumerated audit set: whole files audited end-to-end.
     const SCOPE_FULL: &[&str] = &[
