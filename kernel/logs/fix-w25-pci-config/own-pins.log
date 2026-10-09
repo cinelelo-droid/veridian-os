@@ -1,0 +1,18 @@
+     Running unittests src/lib.rs (cargo-w25fixpci/debug/deps/r01a_host_invariants-b08ca1ce2fe3df81)
+
+running 12 tests
+test r_fix_w25_pci_config::tests::fix_declared_files ... ok
+test r_fix_w25_pci_config::tests::fix_pci10_dup_bdf_refused ... ok
+test r_fix_w25_pci_config::tests::fix_pci2_header_gate ... ok
+test r_fix_w25_pci_config::tests::fix_pci4_status_half_zeroed ... ok
+test r_fix_w25_pci_config::tests::fix_pci8_bdf_bound ... ok
+test r_fix_w25_pci_config::tests::fix_pci1_restore_journaled ... ok
+test r_fix_w25_pci_config::tests::fix_pci3_phys_deny ... ok
+test r_fix_w25_pci_config::tests::fix_pci5_trust_bounds ... ok
+test r_fix_w25_pci_config::tests::fix_pci6_vector_bound ... ok
+test r_fix_w25_pci_config::tests::fix_scope_confined ... ok
+test r_fix_w25_pci_config::tests::fix_defect_needles_gone ... ok
+test r_fix_w25_pci_config::tests::fix_bookkeeping ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 14164 filtered out; finished in 0.03s
+
