@@ -17,8 +17,8 @@ BASE:      reviewed at merged tip `714b7445f` on
            `78ca93cd9` corr lane tip).
 BRANCH:    rev/w25-corr-untyped-rev
 PR:        rev-w25-corr-untyped-rev (base wave1/integration)
-VERDICT:   REVISE -- 0c / 0M / 1m / 1n / 2nn
-           (F-CUR-REV-1..4). All three healed shapes
+VERDICT:   REVISE -- 0c / 0M / 2m / 1n / 2nn
+           (F-CUR-REV-1..5). All three healed shapes
            verified correct as designed within their
            disclosed scopes; the findings are one silent
            test-module decl loss carried into the tip
@@ -27,8 +27,11 @@ VERDICT:   REVISE -- 0c / 0M / 1m / 1n / 2nn
            never covers (already inside OPEN F-ACPI-1's
            scope), one red audit module the heal itself
            drifted while the integrator re-aimed its
-           siblings, and one carried abi-freeze marker
-           cite-shape FAIL the gate absorbs.
+           siblings, one carried abi-freeze marker
+           cite-shape FAIL the gate absorbs, and one
+           ledger clobber a POST-REVIEW upstream merge
+           committed reverting the disclosed MERGED
+           flips.
 
 HOSTILE METHOD: nothing trusted from the lane's own docs.
 The merge's parents were re-derived (`git log -1
@@ -329,27 +332,42 @@ authorship.
 | F-CUR-REV-2 | nn | `register_kernel_mmio_from_acpi` never reads `tables.ivrs` -- AMD-Vi IVHD `iommu_base` programmed via `AmdRegs::map` (amd_vi.rs:186, `iommu-program`) admits through the slot-20 scan on AMD hosts; disclosed scope is DMAR/HPET/ECAM and the class is already OPEN as F-ACPI-1 | kernel/src/cap/space.rs:237-276 | extend registration to `tables.ivrs` IVHD iommu_base |
 | F-CUR-REV-3 | n | `r_audit_untyped_retype.rs` red at merged tip, drift authored by this lane's own heal: `defect_state_pins` anchors the dead single-shot `write_bytes(frame_ptr, 0, total_size as usize)`; `lexical_recount_matches_doc` 15/25 cells drifted (scope_lines still exact at 5_902); declared "frozen, byte-untouched" in the corr sidecar while the integrator re-aimed its siblings; the rev pin's F-UR-REV-3 pin is green only on tag presence | kernel/tests/r01a-host/src/r_audit_untyped_retype.rs | re-anchor the scrub literal to `frame_ptr.add(offset)` + recount the 15 lexical cells |
 | F-CUR-REV-4 | nn | abi-freeze checker prints embedded `FAIL (regen provenance @ 240cc1078e09): amendment marker(s) cite evidence that does not resolve` -- `| wording |` cite shape at ABI-FREEZE-1.0.md:604-605 + manifest:1737-1738 predates the merge (Oct 1); final verdict still PASS | tools/check-abi-freeze.sh + conformance/abi-freeze-1.0.manifest.txt | heal the marker cite shape |
+| F-CUR-REV-5 | m | post-review upstream merge 88370ea46 (PR #762, w25-audit-vmexit-dispatch) reverted the disclosed F-UR-REV-1/2/4 `MERGED (PR #761)` flips in AUDIT_FINDINGS back to the pre-#761 `corr queued \| OPEN` text -- byte-identical to the pre-#761 rows (stale-side union resolve); still reverted at tip 3e5ba6917 (PR #763 inherited it); the MERGED flips themselves are verified correct at the merge under review | docs/tracku/AUDIT_FINDINGS.md:368-371 | re-flip F-UR-REV-1/2/4 rows to `corr-w25-untyped-rev \| MERGED (PR #761)` |
 
 ## Own pins
 
 `r_rev_w25_corr_untyped_rev.rs` -- 11 green
-re-derivation/bookkeeping pins + 3 expected-red
+re-derivation/bookkeeping pins + 4 expected-red
 `defect_*` pins asserting the corrected shapes
 (F-CUR-REV-1 decl restored, F-CUR-REV-2 IVRS arm
-registered, F-CUR-REV-3 audit re-anchored); F-CUR-REV-4
-is ambient-carried and rides the doc only.
+registered, F-CUR-REV-3 audit re-anchored, F-CUR-REV-5
+MERGED flips restored); F-CUR-REV-4 is ambient-carried
+and rides the doc only.
 
 EVIDENCE: kernel/logs/rev-w25-corr-untyped-rev/
 (sidecar tails) + this doc. GATES: module-scoped
 `cargo test --lib r_rev_w25_corr_untyped_rev` (expected
-3 red defect pins) + `bash tools/check-abi-freeze.sh`
+4 red defect pins) + `bash tools/check-abi-freeze.sh`
 PASS + rustfmt own file + authored files US-ASCII.
 
 PAIRED ATTRIBUTION: 3-tree recounts attribute every
 finding to an authored commit (f290658c5 for
 F-CUR-REV-1, the corr lane tip for F-CUR-REV-3, Oct 1
-ambient commit for F-CUR-REV-4); F-CUR-REV-2 is a
+ambient commit for F-CUR-REV-4, upstream merge
+88370ea46/PR #762 for F-CUR-REV-5); F-CUR-REV-2 is a
 coverage gap inside an already-OPEN class.
+
+POST-REVIEW TRAFFIC: wave1/integration advanced
+714b7445f -> 3e5ba6917 while this review ran (upstream
+merges PR #762 audit-vmexit-dispatch + PR #763
+w25-fix-tlb-liveness). This lane rebased onto
+3e5ba6917; junction conflicts (.gitignore, TRACK-U,
+AUDIT_FINDINGS, lib.rs END decls) union-resolved
+chronologically. The rebase surfaced F-CUR-REV-5: the
+reviewed merge's own ledger flips were correct, but the
+later #762 merge reverted them -- recorded here as a
+post-review finding rather than a defect of the merge
+under review.
 
 RESIDUALS: PCI endpoint BARs / virtio MMIO windows are
 kernel-consumed MMIO outside both KERNEL_PROGRAMMED_MMIO

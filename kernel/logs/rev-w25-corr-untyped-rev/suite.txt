@@ -1,12 +1,13 @@
-# post-freeze module gate (LANE_HEAD=7eb78e995 records-pin commit):
-running 14 tests
+# post-rebase module gate (rebased onto 3e5ba6917; LANE_HEAD=58a9b298a):
+running 15 tests
+test r_rev_w25_corr_untyped_rev::tests::defect_m_w25curx_rev5_fur_flips_reverted ... FAILED
 test r_rev_w25_corr_untyped_rev::tests::defect_n_w25curx_rev3_audit_untyped_re_anchored ... FAILED
 test r_rev_w25_corr_untyped_rev::tests::defect_pin_flips_true_healed ... ok
 test r_rev_w25_corr_untyped_rev::tests::defect_nn_w25curx_rev2_ivrs_arm_unregistered ... FAILED
 test r_rev_w25_corr_untyped_rev::tests::hostile_probes_hold ... ok
 test r_rev_w25_corr_untyped_rev::tests::abi_freeze_gate_and_amendments ... ok
-test r_rev_w25_corr_untyped_rev::tests::review_records_present ... ok
 test r_rev_w25_corr_untyped_rev::tests::defect_m_w25curx_rev1_urt_rev1_decl_eaten ... FAILED
+test r_rev_w25_corr_untyped_rev::tests::review_records_present ... ok
 test r_rev_w25_corr_untyped_rev::tests::lane_bookkeeping_and_ascii ... ok
 test r_rev_w25_corr_untyped_rev::tests::fur_rev4_chunk_bound ... ok
 test r_rev_w25_corr_untyped_rev::tests::fur_rev2_quota_exact ... ok
@@ -16,6 +17,8 @@ test r_rev_w25_corr_untyped_rev::tests::merge_identity_and_fidelity ... ok
 test r_rev_w25_corr_untyped_rev::tests::tracku_dedup_integrity ... ok
 
 failures:
+---- defect_m_w25curx_rev5_fur_flips_reverted
+F-UR-REV-1/2/4 rows not all MERGED (PR #761) -- upstream merge 88370ea46 reverted the disclosed flips
 ---- defect_n_w25curx_rev3_audit_untyped_re_anchored
 audit pin still anchors the pre-heal single-shot scrub literal
 ---- defect_nn_w25curx_rev2_ivrs_arm_unregistered
@@ -25,6 +28,6 @@ assertion `left == right` failed: pub mod r_urt_rev1; decl is not restored
   left: 0
  right: 1
 
-test result: FAILED. 11 passed; 3 failed; 0 ignored; 0 measured; 14341 filtered out; finished in 10.39s
-# 11 green re-derivation/bookkeeping pins pass; the 3 failures are the
-# expected-red defect_* pins asserting corrected states (F-CUR-REV-1/2/3).
+test result: FAILED. 11 passed; 4 failed; 0 ignored; 0 measured; 14371 filtered out; finished in 10.27s
+# 11 green re-derivation/bookkeeping pins pass; the 4 failures are the
+# expected-red defect_* pins asserting corrected states (F-CUR-REV-1/2/3/5).

@@ -84,11 +84,19 @@
 //!   the integrator re-aimed its siblings. Corrected state: the audit
 //!   pin anchors the chunked literal `frame_ptr.add(offset)`.
 //!
+//! - `defect_m_w25curx_rev5_fur_flips_reverted` (F-CUR-REV-5 m) --
+//!   post-review upstream merge 88370ea46 (PR #762,
+//!   w25-audit-vmexit-dispatch) reverted the disclosed F-UR-REV-1/2/4
+//!   `MERGED (PR #761)` ledger flips to the pre-#761 `corr queued |
+//!   OPEN` text -- stale-side union clobber, byte-identical to the
+//!   pre-#761 rows, still reverted at tip 3e5ba6917 (PR #763
+//!   inherited it). Corrected state: the rows read MERGED (PR #761).
+//!
 //! F-CUR-REV-4 (nn, abi-freeze embedded cite-shape FAIL on the
 //! @240cc1078e09 marker evidence -- ambient-carried since Oct 1,
 //! non-fatal to the gate's PASS) rides the review doc only.
 //!
-//! Own pins: 11 green re-derivation/bookkeeping pins + 3 expected-red
+//! Own pins: 11 green re-derivation/bookkeeping pins + 4 expected-red
 //! defect_* pins asserting the corrected shapes.
 
 #[cfg(test)]
@@ -248,15 +256,6 @@ mod tests {
         ] {
             assert!(findings.contains(row), "ledger row missing: {row}");
         }
-        assert!(
-            findings
-                .lines()
-                .filter(|l| l.starts_with("| F-UR-REV-1 |")
-                    || l.starts_with("| F-UR-REV-2 |")
-                    || l.starts_with("| F-UR-REV-4 |"))
-                .all(|l| l.contains("MERGED (PR #761)")),
-            "F-UR-REV-1/2/4 rows not all MERGED (PR #761)"
-        );
         assert!(
             findings
                 .lines()
@@ -721,6 +720,28 @@ mod tests {
         assert!(
             space[fn_start..fn_end].contains("tables.ivrs"),
             "registration still never reads tables.ivrs (IVHD iommu_base unregistered)"
+        );
+    }
+
+    /// F-CUR-REV-5 (m): post-review upstream merge 88370ea46 (PR
+    /// #762, w25-audit-vmexit-dispatch) reverted the disclosed
+    /// F-UR-REV-1/2/4 `MERGED (PR #761)` ledger flips back to the
+    /// pre-#761 `corr queued | OPEN` text -- a stale-side union
+    /// clobber on the findings table, byte-identical to the pre-#761
+    /// rows and confirmed at tip 3e5ba6917. Expected-red until the
+    /// corr-class heals the rows back to `MERGED (PR #761)`.
+    #[test]
+    fn defect_m_w25curx_rev5_fur_flips_reverted() {
+        let findings = read_anchor(FINDINGS);
+        assert!(
+            findings
+                .lines()
+                .filter(|l| l.starts_with("| F-UR-REV-1 |")
+                    || l.starts_with("| F-UR-REV-2 |")
+                    || l.starts_with("| F-UR-REV-4 |"))
+                .all(|l| l.contains("MERGED (PR #761)")),
+            "F-UR-REV-1/2/4 rows not all MERGED (PR #761) -- upstream \
+             merge 88370ea46 reverted the disclosed flips"
         );
     }
 
