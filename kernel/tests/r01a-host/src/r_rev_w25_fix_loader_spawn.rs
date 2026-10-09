@@ -246,7 +246,7 @@ fn review_records_present() {
     }
     assert!(
         std::path::Path::new(&anchor_path("kernel/logs/solo-integration/fix-w25-loader-spawn.cmd.txt")).exists()
-            && std::path::Path::new(&anchor_path("kernel/logs/solo-integration/w25-audit-loader-spawn.cmd.txt")).exists(),
+            && std::path::Path::new(&anchor_path("kernel/logs/solo-integration/audit-loader-spawn.cmd.txt")).exists(),
         "missing fix/audit sidecars"
     );
     // My own sidecar is evidence-commit (C) content -- a hard assert; the
