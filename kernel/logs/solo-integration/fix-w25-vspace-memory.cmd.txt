@@ -1,0 +1,158 @@
+fix-w25-vspace-memory -- fix lane sidecar (F-VS-1..10, vspace/memory
+lifecycle + PMM/TLB/usercopy hardening)
+
+SCOPE
+- kernel/src bytes limited to the ten-file grant: mm/vmm.rs,
+  mm/pmm.rs, mm/tlb.rs, mm/usercopy.rs, mm/mod.rs, cap/space.rs,
+  syscall/mod.rs, pci/ecam.rs, iommu/amd_vi.rs, iommu/intel_vtd.rs
+  (pinned by r_fix_w25_vspace_memory::fix_scope_grant_confined).
+- Records/test-domain: r_fix_w25_vspace_memory.rs + lib.rs x3
+  admits (END decl + sorted MODS + sorted ROWS) + TRACK-U +1 END
+  row + docs/tracku/FIX_W25_VSPACE_MEMORY.md +
+  docs/tracku/AUDIT_FINDINGS.md F-VS-* assignee cells IN PLACE
+  (status stays OPEN) + docs/ring0/ABI-FREEZE-1.0.md sec.13 row +
+  conformance/abi-freeze-1.0.manifest.txt rebake + this sidecar +
+  kernel/logs/fix-w25-vspace-memory/ + .gitignore negations
+  (brace-verbatim + unbraced twins).
+
+DISCLOSURE
+- Base: origin/wave1/integration tip ecb33d768 (BASE pinned
+  in-pin; the tip moves hourly) -- the w25-audit-vspace-memory
+  merge itself. All ten defect sites re-verified at file:line
+  before healing; the audit's stated mechanisms were adopted
+  where they matched the code, tightened where the code demanded
+  it (per-finding notes in FIX_W25_VSPACE_MEMORY.md).
+
+FIXES
+- F-VS-1: create_new_vspace installs the kernel half from the
+  canonical kernel root (KERNEL_PML4_ROOT stamped at
+  init_from_current, kernel_root_pml4() accessor), not the
+  caller's transient root; every committed kernel-half install
+  (map_page/map_huge_page/map_gigantic_page tails on the kernel
+  root, map_mmio_region, map_ecam_page, both IOMMU map paths,
+  mm/mod.rs direct-map arm) propagates to every registered VSpace
+  via propagate_kernel_half(_locked); register_vspace_record
+  re-syncs on admission.
+- F-VS-2: UnmapError::ShootdownFailed(PhysAddr, TlbShootdownError)
+  names the cleared frame; all seven former `let _ =`-discard
+  teardown/consult sites (cap/space.rs x5, syscall/mod.rs x2) now
+  retry once via PageTableManager::retry_vspace_shootdown and, on
+  persistent wedge, mark_mapping_pending/remove_mapping_exact
+  instead of silently freeing unproven-remote.
+- F-VS-3: reclaim_unregistered_vspace refuses every state that is
+  not VSpaceRegistration::NeverRegistered (Registered AND
+  Destroyed) before walking.
+- F-VS-4: PMM cover[] nibble map records each live allocation's
+  order per frame; free() verifies frames_marked_allocated ->
+  DoubleFree and recorded_order mismatch -> PmmError::OrderMismatch
+  (interior/misordered frees now refuse loudly).
+- F-VS-5: copy_from_user/copy_to_user save and restore the armed
+  gs:[16]/[96]/[104] cell tuple (prior_arm) so a nested copy on
+  the same CPU restores the caller's window; the pinned
+  "mov gs:[16], rdx" literal and the F-PU-3 publish order kept.
+- F-VS-6: remove_free and print_stats free-list walks bounded at
+  hops > free_frames + 1 with a loud bail on cycle detection --
+  the same bound the diagnostics already use.
+- F-VS-7: unmap_page_no_flush reclaims emptied PT/PD/PDPT frames
+  upward via pmm.lock().free, gated pml4_idx < 256 so the shared
+  kernel-half tables are never freed.
+- F-VS-8: arm_stale_sweep increments PENDING_STALE_COUNT BEFORE
+  the slot store (count-before-slot-publish), probes the ring for
+  a clear slot, and loudly drops on a full ring; consults gate on
+  the armed bit (armed & 1) plus root match, not COUNT==0.
+- F-VS-9: validate_user_window emits ONE diagnostic per call
+  (first failure detail retained) instead of a locked serial
+  print per unmapped page.
+- F-VS-10: finalize_detector builds per-segment cover[] nibble
+  maps sized by populated pages -- no order >= MAX_ORDER disable
+  path; a segment that cannot be carved degrades to the existing
+  free-list walk (detector never silently off).
+
+GATES (verbatim tails under kernel/logs/fix-w25-vspace-memory/)
+- cargo check -p veridian-kernel --target x86_64-unknown-none
+  (default + --features pci-program legs) -- cargo-check.txt
+- bash tools/check-abi-freeze.sh -- abi-freeze.txt
+- rustfmt --edition 2021 --check on the ten grant files + own pin
+  -- fmt.txt (pin file clean; grant files carry ambient
+  pre-existing fmt drift identical at BASE -- recorded, not
+  reformatted)
+- own pin suite (module run) -- suite-module.txt
+- audit flip tail -- audit-flip.txt
+- full lib suite, paired base/head -- suite-base.txt /
+  suite-head.txt / base-only.txt / head-only.txt
+
+EXPECTED-RED CLASSIFICATION
+- r_audit_vspace_memory: 16/19 green post-heal (all ten
+  defect_vs* flip green); the three surviving reds are the
+  integrator-owned re-anchor pins --
+  defective_sites_verbatim_at_pin (the defective literal is gone
+  by construction), census_re_derived_at_pin_point,
+  lexical_spine_recount (both census cells drift with any
+  landing lane's admits). Integrator re-anchors at merge;
+  sibling pins untouched per discipline.
+- Suite attribution below: foreign scope/census pins that trip
+  on ANY kernel/src byte in the lane window are ambient
+  collateral by design.
+
+SUITE ATTRIBUTION (paired runs, same cmd, head vs BASE ecb33d768)
+- base suite: 13438 passed / 1129 failed -- suite-base.txt
+- head suite: 13380 passed / 1202 failed -- suite-head.txt
+- base-only = 11: defect_vs1..defect_vs10 flipped green by this
+  lane (the heal objective) + 1 racing-pair member swap (below).
+- head-only = 84, ALL in the integrator-owned collateral class:
+  foreign scope guards diffing merge-base..HEAD (corr_scope_*,
+  zero_production_bytes, zero_unowned_production_bytes,
+  scope_zero_frozen_bytes, impl_scope_zero_production,
+  lane_scope_is_evidence_only, scope_declared_surfaces,
+  scope_records_and_declared_surfaces_only,
+  scope_census_machinery_only, scope_persona_and_records_only,
+  corr_scope_is_records_domain, bookkeeping) + census/recount
+  cells drifting with any landing lane's admits
+  (census_re_derived_at_pin_point, lexical_spine_recount,
+  rev_census_cells_rederived, kernel_recount_measured,
+  merge-union census pins) + pins asserting the now-healed
+  literals this lane removed (r_mem_* detector-off /
+  `let _ = vmm.unmap_page` anchors, r_rev_w25_fix_vspace_ucv
+  Registered-guard window, fix_pu4_table_at_split writer count,
+  r_audit_merge2*_w1 junction cells) + this lane's own audit
+  anchors (3, classified EXPECTED-RED above).
+- virtio_tests::handoff racing pair: broker_handoff_and_cspace_
+  rights_confinement vs revocation_lawful_order_enforced share a
+  process-global BDF registry -- exactly one always fails
+  DuplicateBdf; the winner is schedule-dependent (verified
+  identical under --test-threads=1: revocation fails at both
+  ends). Same single ambient slot either way.
+- own pins: r_fix_w25_vspace_memory 15/15 green --
+  suite-module.txt; r_audit_vspace_memory defect_vs* 10/10
+  green + 3 integrator-owned anchors red -- audit-flip.txt.
+
+ABI AMENDMENT
+- sec.8 record-class: body SYS_FRAME_MAP + body SYS_FRAME_UNMAP +
+  body SYS_FRAME_PROTECT + body SYS_VSPACE_MAP_FRAME sha256 drift
+  on kernel/src/syscall/mod.rs (dispatch body text only; every
+  served row's wire shape, args, and refusal alphabet unchanged).
+  Marker = ABI-FREEZE-1.0.md sec.13 row
+  "fix-w25-vspace-memory"; manifest rebaked via the gated
+  --amend path (abi-freeze.txt: PASS amendment-backed, 8 drifted
+  rows covered by 1 marker, provenance walk clean).
+
+POST-PUSH CI NOTE: lane-PR CI on wave1/integration runs ambient
+  red (host 15/15, abi-freeze 2/2, tcg-smoke 1/1 fail on every
+  recent PR incl. merged ones -- job blobs BlobNotFound,
+  infra-level). Local gates above are authoritative.
+
+POST-MERGE NOTE (union-resolve vs origin/wave1/integration @68ae03710):
+Base moved +3 merges during the lane (fix-w25-loader-spawn #779, fix-w25-fault-entry
+#780, rev-w25-fix-irq-ipi #781). Six paths conflicted and were union-resolved
+chronologically (upstream rows/decls first, this lane's at END): TRACK-U rows,
+lib.rs END decl/MODS/ROWS seats, AUDIT_FINDINGS (theirs wholesale + this lane's
+10 F-VS assignee cells re-applied), .gitignore negations, ABI-FREEZE-1.0.md marker
+rows, manifest marker region. Production files auto-merged with zero conflicts;
+sibling heals in tlb.rs/usercopy.rs/cap/space.rs/syscall/mod.rs compile together
+with this lane's heals (cargo check PASS on merged tree).
+Own-pin census cells re-derived live on the merged tip (own pin only; sibling
+literal cells untouched, integrator re-anchors): TRACK-U rows 1_197, pub mod
+decls 1_410, defect sites 1_318+mine, kernel/src loc 171_493.
+Re-verified post-merge: cargo test --lib r_fix_w25_vspace_memory = 15/15;
+tools/check-abi-freeze.sh = PASS (all amendment-covered, surface identical);
+cargo check -p veridian-kernel --target x86_64-unknown-none = clean.

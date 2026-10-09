@@ -46,6 +46,10 @@ pub enum PmmError {
     DoubleFree,
     DetectorOffline,
     Parked,
+    /// F-VS-4 (fix-w25-vspace-memory): the free named a different
+    /// order than the block's recorded allocation order -- an
+    /// interior-page or wrong-order free, refused before mutation.
+    OrderMismatch,
 }
 
 /// Maximum number of cache colors supported (e.g., up to 256 for a large L3 cache).
@@ -136,6 +140,14 @@ pub struct BuddyAllocator {
     /// `NotOwned` membership oracle for `free`.
     managed: [(u64, u64); MAX_MANAGED_RANGES],
     managed_count: usize,
+    /// F-VS-10 (fix-w25-vspace-memory): per-IMPORT-segment coverage --
+    /// (start, end, map_phys). Sized by populated pages, not the raw
+    /// phys span, so holes between segments cost no bitmap memory and
+    /// a >4 GiB span keeps the detector live. `map_phys == 0` marks an
+    /// uncovered segment (its carve overflowed or was refused) whose
+    /// frees degrade to the recorded free-list walk.
+    cover: [(u64, u64, u64); MAX_MANAGED_RANGES],
+    cover_count: usize,
     /// Segment list overflowed, the span was too large, or the carve
     /// failed — detector coverage is incomplete. F-MEM-REV-1-3: this is
     /// a DEGRADED mode, not an off switch — frees into recorded segments
@@ -150,6 +162,12 @@ pub struct BuddyAllocator {
 /// F-20-10: bound on recorded managed segments. Overflow disables the
 /// detector (fail-open bookkeeping, never loses the memory itself).
 const MAX_MANAGED_RANGES: usize = 64;
+
+/// F-VS-4/F-VS-10: nibble encoding in the per-segment detector map --
+/// 0 = free, 1..=11 = allocated with recorded order nibble-1, 15 =
+/// allocated with unknown order (pre-finalize allocations, whose
+/// frees keep the unverified posture the detector already had).
+const ORDER_UNKNOWN_NIBBLE: u8 = 0xF;
 
 /// A free block header stored in the first 8 bytes of a free page.
 /// Since the page is free, we can use it to store our linked list.
@@ -174,6 +192,8 @@ impl BuddyAllocator {
             span_frames: 0,
             managed: [(0, 0); MAX_MANAGED_RANGES],
             managed_count: 0,
+            cover: [(0, 0, 0); MAX_MANAGED_RANGES],
+            cover_count: 0,
             detector_disabled: false,
             parked_frees: 0,
         }
@@ -312,6 +332,8 @@ impl BuddyAllocator {
         // F-20-10: reset the detector's bookkeeping so a re-init (host
         // harness reuses the static) starts clean.
         self.managed_count = 0;
+        self.cover_count = 0;
+        self.cover = [(0, 0, 0); MAX_MANAGED_RANGES];
         self.detector_disabled = false;
         self.span_base = 0;
         self.span_end = 0;
@@ -711,9 +733,20 @@ impl BuddyAllocator {
             return true;
         }
 
-        // Walk the list
+        // Walk the list. F-VS-6: hop-bounded exactly like the
+        // diagnostic walks -- a corruption-formed cycle aborts the
+        // mutation instead of wedging every allocator user under the
+        // PMM hold.
         let mut current = self.free_lists[color][order];
+        let mut hops = 0usize;
         while current != 0 {
+            hops += 1;
+            if hops > self.free_frames + 1 {
+                crate::serial_println!(
+                    "[PMM] remove_free: free-list cycle (order {order}) -- refusing mutation"
+                );
+                return false;
+            }
             // SAFETY: `phys_to_ptr`/`alloc_map` name allocator-owned frames/bitmap words; index derives from the frame above.
             unsafe {
                 let block = Self::phys_to_ptr::<FreeBlock>(current);
@@ -747,35 +780,79 @@ impl BuddyAllocator {
             .any(|&(s, e)| addr >= s && addr + size <= e)
     }
 
-    /// Set/clear the bits for `frames` consecutive frames at `addr`.
-    fn mark_frames(&mut self, addr: u64, frames: usize, allocated: bool) {
-        if self.alloc_map == 0 {
-            return;
+    /// F-VS-10: which coverage entry holds `[addr, addr+size)`?
+    /// Coverage is recorded at import-segment granularity, so a
+    /// segment split by `unmanage_range` keeps its map.
+    fn cover_index(&self, addr: u64, size: u64) -> Option<usize> {
+        self.cover[..self.cover_count.min(MAX_MANAGED_RANGES)]
+            .iter()
+            .position(|&(s, e, _)| addr >= s && addr + size <= e)
+    }
+
+    /// F-VS-4: read the recorded nibble for frame `f` inside coverage
+    /// entry `ci` (0=free, order+1=allocated, 15=unknown order).
+    fn nibble_at(&self, ci: usize, f: u64) -> u8 {
+        let (_, _, map) = self.cover[ci];
+        let byte = f / 2;
+        // SAFETY: `map` names the carved detector array for this
+        // coverage segment; `byte` is derived from a frame index
+        // proven inside the segment's populated extent.
+        let v = unsafe { *Self::phys_to_ptr::<u8>(map).add(byte as usize) };
+        if f % 2 == 0 {
+            v & 0xF
+        } else {
+            v >> 4
         }
-        let first = ((addr - self.span_base) / PAGE_SIZE) as usize;
-        for f in first..first + frames {
-            let (w, b) = (f / 64, f % 64);
-            // SAFETY: `phys_to_ptr`/`alloc_map` name allocator-owned frames/bitmap words; index derives from the frame above.
-            unsafe {
-                let word = Self::phys_to_ptr::<u64>(self.alloc_map).add(w);
-                if allocated {
-                    *word |= 1u64 << b;
-                } else {
-                    *word &= !(1u64 << b);
-                }
+    }
+
+    /// F-VS-4: write the recorded nibble for frame `f` inside
+    /// coverage entry `ci`.
+    fn set_nibble(&mut self, ci: usize, f: u64, val: u8) {
+        let (_, _, map) = self.cover[ci];
+        let byte = f / 2;
+        // SAFETY: see `nibble_at` -- same coverage proof.
+        unsafe {
+            let p = Self::phys_to_ptr::<u8>(map).add(byte as usize);
+            if f % 2 == 0 {
+                *p = (*p & 0xF0) | (val & 0xF);
+            } else {
+                *p = (*p & 0x0F) | ((val & 0xF) << 4);
             }
         }
     }
 
+    /// Set/clear the recorded state for the whole `order`-sized block
+    /// at `addr`: free marks 0, allocated marks order+1. F-VS-4:
+    /// recording the block's order is what lets `free` refuse an
+    /// interior-page or wrong-order free.
+    fn mark_block(&mut self, addr: u64, order: usize, allocated: bool) {
+        let size = Self::block_size(order);
+        let Some(ci) = self.cover_index(addr, size) else {
+            return;
+        };
+        if self.cover[ci].2 == 0 {
+            return; // uncovered segment -- degraded mode
+        }
+        let seg_start = self.cover[ci].0;
+        let first = (addr - seg_start) / PAGE_SIZE;
+        for f in first..first + Self::frames_in_order(order) as u64 {
+            self.set_nibble(ci, f, if allocated { (order + 1) as u8 } else { 0 });
+        }
+    }
+
     /// `true` iff every frame of `[addr, addr + frames*PAGE)` reads
-    /// allocated — the `DoubleFree` test.
-    fn frames_marked_allocated(&self, addr: u64, frames: usize) -> bool {
-        let first = ((addr - self.span_base) / PAGE_SIZE) as usize;
-        (first..first + frames).all(|f| {
-            let (w, b) = (f / 64, f % 64);
-            // SAFETY: `phys_to_ptr`/`alloc_map` name allocator-owned frames/bitmap words; index derives from the frame above.
-            unsafe { (*Self::phys_to_ptr::<u64>(self.alloc_map).add(w)) & (1u64 << b) != 0 }
-        })
+    /// allocated (nonzero nibble) — the `DoubleFree` test.
+    fn frames_marked_allocated(&self, ci: usize, addr: u64, frames: usize) -> bool {
+        let seg_start = self.cover[ci].0;
+        let first = (addr - seg_start) / PAGE_SIZE;
+        (first..first + frames as u64).all(|f| self.nibble_at(ci, f) != 0)
+    }
+
+    /// F-VS-4: the recorded order of the block whose base is `addr`,
+    /// or `ORDER_UNKNOWN_NIBBLE` for a pre-finalize allocation.
+    fn recorded_order(&self, ci: usize, addr: u64) -> u8 {
+        let seg_start = self.cover[ci].0;
+        self.nibble_at(ci, (addr - seg_start) / PAGE_SIZE)
     }
 
     /// Remove `[base, base+size)` from the managed-segment list (splits
@@ -830,36 +907,65 @@ impl BuddyAllocator {
         {
             return;
         }
-        let frames = (self.span_end - self.span_base) / PAGE_SIZE;
-        let words = frames.div_ceil(64);
-        let bytes = words * 8;
-        let pages = bytes.div_ceil(PAGE_SIZE);
-        let mut order = 0usize;
-        while (1u64 << order) < pages {
-            order += 1;
+        // F-VS-10/F-VS-4 (fix-w25-vspace-memory): shard the detector by
+        // managed segment and store a nibble per POPULATED frame -- the
+        // coverage is sized by populated pages, never the raw phys
+        // span, so a sparse or >4 GiB span stays covered; and every
+        // allocated frame now carries its block's recorded order so
+        // `free` refuses interior-page and wrong-order frees
+        // (F-VS-4). A segment too large to carve stays uncovered --
+        // its frees degrade to the recorded free-list walk, the
+        // documented degraded mode, never a wrong free accepted.
+        let mut carved = 0usize;
+        for seg in 0..self.managed_count.min(MAX_MANAGED_RANGES) {
+            let (s, e) = self.managed[seg];
+            let frames = (e - s) / PAGE_SIZE;
+            let bytes = (frames as usize).div_ceil(2);
+            let pages = bytes.div_ceil(PAGE_SIZE as usize);
+            let mut ord = 0usize;
+            while (1u64 << ord) < pages as u64 {
+                ord += 1;
+            }
+            let carve = if ord < MAX_ORDER {
+                self.allocate(ord)
+            } else {
+                None
+            };
+            let Some(map_phys) = carve else {
+                crate::serial_println!(
+                    "[PMM] F-20-10: segment {:#x}-{:#x} uncovered (carve overflow/refused)",
+                    s,
+                    e
+                );
+                continue;
+            };
+            let map = map_phys.as_u64();
+            // SAFETY: `map` names the carved detector array; `bytes`
+            // bounds it to the allocated block's extent.
+            unsafe {
+                core::ptr::write_bytes(Self::phys_to_ptr::<u8>(map), 0xFF, bytes);
+            }
+            self.cover[seg] = (s, e, map);
+            self.cover_count = self.cover_count.max(seg + 1);
+            // The map's own pages are PMM-internal: take the WHOLE
+            // carved block (incl. any order tail) out of the
+            // membership oracle so freeing one is `NotOwned`.
+            self.unmanage_range(map, Self::block_size(ord));
+            carved += 1;
         }
-        if order >= MAX_ORDER {
+        if carved == 0 {
             self.detector_disabled = true;
-            crate::serial_println!("[PMM] F-20-10: span too large; double-free detector disabled");
+            crate::serial_println!("[PMM] F-20-10: no segment map carved; detector disabled");
             return;
         }
-        let Some(map_phys) = self.allocate(order) else {
-            self.detector_disabled = true;
-            crate::serial_println!("[PMM] F-20-10: bitmap carve failed; detector disabled");
-            return;
-        };
-        self.alloc_map = map_phys.as_u64();
-        self.alloc_map_words = words as usize;
-        self.span_frames = frames;
-        // SAFETY: `phys_to_ptr`/`alloc_map` name allocator-owned frames/bitmap words; index derives from the frame above.
-        unsafe {
-            core::ptr::write_bytes(Self::phys_to_ptr::<u8>(self.alloc_map), 0xFF, bytes as usize);
-        }
-        // The bitmap's own pages are PMM-internal: take the WHOLE carved
-        // block (incl. any order tail) out of the membership oracle so
-        // freeing one is `NotOwned`, not accepted.
-        self.unmanage_range(self.alloc_map, Self::block_size(order));
-        // Clear the bits of every block on the free lists.
+        self.alloc_map = self
+            .cover
+            .iter()
+            .map(|c| c.2)
+            .find(|m| *m != 0)
+            .unwrap_or(0);
+        self.alloc_map_words = carved;
+        // Clear the nibbles of every block on the free lists.
         for color in 0..self.num_colors {
             for ord in 0..MAX_ORDER {
                 let mut head = self.free_lists[color][ord];
@@ -869,8 +975,8 @@ impl BuddyAllocator {
                     if hops > self.free_frames + 1 {
                         break; // corrupt list; verify_reservations reports it
                     }
-                    self.mark_frames(head, Self::frames_in_order(ord), false);
-                    // SAFETY: `phys_to_ptr`/`alloc_map` name allocator-owned frames/bitmap words; index derives from the frame above.
+                    self.mark_block(head, ord, false);
+                    // SAFETY: `phys_to_ptr` names an allocator-owned free-block header.
                     unsafe {
                         head = (*Self::phys_to_ptr::<FreeBlock>(head)).next;
                     }
@@ -878,9 +984,8 @@ impl BuddyAllocator {
             }
         }
         crate::serial_println!(
-            "[PMM] F-20-10: double-free detector live ({} frames, {} bytes bitmap)",
-            frames,
-            bytes
+            "[PMM] F-20-10: double-free detector live ({} segments covered, order-verified)",
+            carved
         );
     }
 
@@ -934,7 +1039,7 @@ impl BuddyAllocator {
         self.free_frames -= Self::frames_in_order(order);
         // F-20-10: the returned block reads allocated; the split buddies
         // pushed above stay clear.
-        self.mark_frames(addr, Self::frames_in_order(order), true);
+        self.mark_block(addr, order, true);
         Some(PhysAddr::new(addr))
     }
 
@@ -1006,8 +1111,26 @@ impl BuddyAllocator {
             }
             return Err(PmmError::NotOwned);
         }
-        if self.alloc_map != 0 {
-            if !self.frames_marked_allocated(addr.as_u64(), Self::frames_in_order(order)) {
+        // F-VS-10: coverage is per-segment now -- a carved segment
+        // answers the DoubleFree + recorded-order oracles; an
+        // uncovered one falls back to the recorded free-list walk,
+        // the same degraded mode a disabled detector uses.
+        if let Some(ci) = self.cover_index(addr.as_u64(), size) {
+            if self.cover[ci].2 != 0 {
+                if !self.frames_marked_allocated(ci, addr.as_u64(), Self::frames_in_order(order)) {
+                    return Err(PmmError::DoubleFree);
+                }
+                // F-VS-4: the free must name the block's recorded
+                // order -- an interior-page or wrong-order free
+                // disagrees and refuses (unknown-order pre-finalize
+                // allocations keep the unverified posture).
+                let recorded_order = self.recorded_order(ci, addr.as_u64());
+                if recorded_order != ORDER_UNKNOWN_NIBBLE
+                    && recorded_order as usize != order + 1
+                {
+                    return Err(PmmError::OrderMismatch);
+                }
+            } else if self.free_list_contains(addr.as_u64()) {
                 return Err(PmmError::DoubleFree);
             }
         } else if self.detector_disabled && self.free_list_contains(addr.as_u64()) {
@@ -1041,7 +1164,7 @@ impl BuddyAllocator {
         self.free_frames += Self::frames_in_order(order);
         // F-20-10: the freed block's frames read free; the coalesced
         // buddy frames were already clear.
-        self.mark_frames(addr.as_u64(), Self::frames_in_order(order), false);
+        self.mark_block(addr.as_u64(), order, false);
         Ok(())
     }
 
@@ -1101,7 +1224,17 @@ impl BuddyAllocator {
             for order in 0..MAX_ORDER {
                 let mut count = 0u64;
                 let mut current = self.free_lists[color][order];
+                let mut hops = 0usize;
                 while current != 0 {
+                    hops += 1;
+                    // F-VS-6: same hop bound as the diagnostic walks --
+                    // stop on a corrupt cycle instead of spinning.
+                    if hops > self.free_frames + 1 {
+                        crate::serial_println!(
+                            "[PMM]   Color {color} Order {order}: list cycle -- stats truncated"
+                        );
+                        break;
+                    }
                     count += 1;
                     // SAFETY: `phys_to_ptr`/`alloc_map` name allocator-owned frames/bitmap words; index derives from the frame above.
                     unsafe {

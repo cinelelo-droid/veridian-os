@@ -2072,7 +2072,20 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                     // Defensive: unreachable after the pre-check under
                     // this hold, but never leave a committed PTE without
                     // its record.
-                    let _ = vmm.unmap_page(user_vaddr);
+                    // F-VS-2: a wedged shootdown now names the frame --
+                    // re-drive once; if it stays unproven keep a pending
+                    // mark so the next sweep re-drives it.
+                    let unmap_unproven = matches!(
+                        vmm.unmap_page(user_vaddr),
+                        Err(crate::mm::vmm::UnmapError::ShootdownFailed(..))
+                    ) && crate::mm::vmm::PageTableManager::retry_vspace_shootdown(
+                        vspace_root,
+                        user_vaddr,
+                    )
+                    .is_err();
+                    if unmap_unproven {
+                        frame_obj.mark_mapping_pending(vspace_root, user_vaddr.as_u64());
+                    }
                     return Err("frame mapping record capacity reached");
                 }
                 Ok(())
@@ -2186,7 +2199,7 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                             let _ = frame_obj.remove_mapping_exact(mapping);
                             continue;
                         }
-                        Err(crate::mm::vmm::UnmapError::ShootdownFailed(err)) => {
+                        Err(crate::mm::vmm::UnmapError::ShootdownFailed(_, err)) => {
                             // F-20-4: PTE cleared, shootdown unproven —
                             // mark the record pending so the reclaim pass
                             // re-drives the shootdown instead of dropping
@@ -2323,7 +2336,7 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                         Err(crate::mm::vmm::UnmapError::NotMapped) => {
                             return Err("frame mapping missing in page tables");
                         }
-                        Err(crate::mm::vmm::UnmapError::ShootdownFailed(err)) => {
+                        Err(crate::mm::vmm::UnmapError::ShootdownFailed(_, err)) => {
                             // F-20-4: leaf re-flagged, shootdown unproven
                             // — mark pending so reclaim re-drives the
                             // shootdown rather than dropping the record.
@@ -4588,7 +4601,19 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                     // Defensive: never leave a committed PTE without its
                     // record (unreachable after the pre-check under this
                     // hold).
-                    let _ = vmm.unmap_page(VirtAddr::new(user_vaddr));
+                    // F-VS-2: wedged shootdown -- re-drive once and keep
+                    // a pending mark (see the FRAME_MAP arm).
+                    let unmap_unproven = matches!(
+                        vmm.unmap_page(VirtAddr::new(user_vaddr)),
+                        Err(crate::mm::vmm::UnmapError::ShootdownFailed(..))
+                    ) && crate::mm::vmm::PageTableManager::retry_vspace_shootdown(
+                        target_vspace,
+                        VirtAddr::new(user_vaddr),
+                    )
+                    .is_err();
+                    if unmap_unproven {
+                        frame_obj.mark_mapping_pending(target_vspace, user_vaddr);
+                    }
                     return Err("frame mapping record capacity reached");
                 }
 

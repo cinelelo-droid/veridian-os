@@ -3245,6 +3245,11 @@ kernel/logs/w13-virtio-rng/**/target/
 # w25-audit-vspace-memory sidecar rides kernel/logs/
 # solo-integration/.
 !kernel/logs/solo-integration/audit-vspace-memory.cmd.txt
+# Lane fix-w25-vspace-memory: evidence + sidecar
+!kernel/logs/fix-w25-vspace-memory/**/*.{log,txt}
+!kernel/logs/fix-w25-vspace-memory/**/*.log
+!kernel/logs/fix-w25-vspace-memory/**/*.txt
+!kernel/logs/solo-integration/fix-w25-vspace-memory.cmd.txt
 
 # fix-irq-ipi gate logs ride kernel/logs/
 # fix-irq-ipi/ (brace line kept verbatim for the

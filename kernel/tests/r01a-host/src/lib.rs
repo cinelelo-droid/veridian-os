@@ -12044,6 +12044,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_fix_w25_sched_smp", /* Re-aim (fix-w25-sched-smp): sorted module admit */
         "r_fix_w25_vmexit_dispatch", /* Re-aim (w25-fix-vmexit-dispatch): sorted module admit */
         "r_fix_w25_virtio_dev", /* Re-aim (w25-virtio-dev): sorted module admit */
+        "r_fix_w25_vspace_memory", /* Re-aim (fix-w25-vspace-memory): sorted module admit */
         "r_fp1",
         "r_fp1_corr",
         "r_fp_rev1",
@@ -14134,6 +14135,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-virtio-dev-rev |", /* Re-aim (corr-w25-virtio-dev-rev): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-vmm-atomicity |", /* Re-aim (w25-vmm-atomicity): this lane's ledger row admitted sorted */
         "| w25-vmm-destroy |", /* Re-aim (w25-vmm-destroy): this lane's ledger row admitted sorted */
+        "| w25-vspace-memory |", /* Re-aim (fix-w25-vspace-memory): this lane's ledger row admitted sorted */
         "| w25-vmx-ept |",       /* Re-aim (w25-vmx-ept): this lane's ledger row admitted sorted */
         "| w25-xattr |",         /* Re-aim (w25-xattr): this lane's ledger row admitted sorted */
         "| w25-xattr-rev |", /* Re-aim (rev-w25-xattr): review ledger row admitted sorted (pair-adjacent to the impl row) */
@@ -30193,3 +30195,19 @@ pub mod r_fix_w25_fault_entry;
 // reader carries the successor_admits hatch.
 /* Re-aim (rev-w25-fix-irq-ipi): this lane's END decl */
 pub mod r_rev_w25_fix_irq_ipi;
+
+// Lane fix-w25-vspace-memory: heals F-VS-1..10 recorded by
+// lane w25-audit-vspace-memory (merged @ecb33d768) -- canonical
+// kernel root + kernel-half propagation, ShootdownFailed names
+// the frame, reclaim refuses non-walkable states, PMM
+// recorded-order free, usercopy prior_arm save/restore,
+// hop-bounded free-list walks, unmap table reclaim, stale-sweep
+// count-before-slot, single diagnostic per validate call,
+// segment-sharded detector. Doc
+// docs/tracku/FIX_W25_VSPACE_MEMORY.md; sidecar kernel/logs/
+// solo-integration/fix-w25-vspace-memory.cmd.txt; evidence
+// kernel/logs/fix-w25-vspace-memory/; TRACK-U +1 END row
+// | w25-vspace-memory |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (fix-w25-vspace-memory): this lane's END decl */
+pub mod r_fix_w25_vspace_memory;
