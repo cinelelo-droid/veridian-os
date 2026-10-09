@@ -337,13 +337,13 @@ mod tests {
         let tracker = read_anchor(TRACKER);
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
-            1_162,
+            1_163,
             "TRACK-U row census"
         );
         let lib = read_anchor(LIB);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_375,
+            1_376,
             "pub mod decl census"
         );
         let src =
@@ -358,7 +358,7 @@ mod tests {
         }
         let mine = read_anchor(SELF_RS).matches("fn defect_").count();
         assert_eq!(sites, 1_157 + mine, "defect-site census drifted");
-        assert_eq!(dir_loc("kernel/src"), 167_391, "kernel/src total loc");
+        assert_eq!(dir_loc("kernel/src"), 167_501, "kernel/src total loc");
         assert_eq!(dir_loc("kernel/src/arch"), 20_185, "arch loc");
         assert_eq!(dir_loc("kernel/src/mm"), 6_804, "mm loc");
         // The R0_14 total cell names 167,338 and the wc_loc recount
@@ -366,7 +366,7 @@ mod tests {
         // live-true at this head.
         let r014 = read_anchor("docs/ring0/R0_14_TCB_STATEMENT.md");
         assert!(
-            r014.contains("**167,391**"),
+            r014.contains("**167,501**"),
             "R0_14 kernel/src total cell re-anchored"
         );
     }

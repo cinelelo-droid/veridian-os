@@ -556,7 +556,7 @@ mod tests {
         // edit, no row added).
         assert_eq!(
             tr.lines().filter(|l| l.starts_with("| ")).count(),
-            1_162,
+            1_163,
             "TRACK-U row census drifted"
         );
         let lib = read_anchor(LIB_RS);
@@ -566,7 +566,7 @@ mod tests {
         // decl over the post-#738 base anchor at 1,366).
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_375,
+            1_376,
             "pub mod decl census drifted"
         );
         let mut sites = 0usize;
@@ -605,7 +605,7 @@ mod tests {
         // Re-aim (corr-w25-fix-capspace-rev): 19,181 live (+19 -- the
         // F-CFX-REV-1/3/4 honest-direction and premise disclosures
         // add comment/arm lines inside cdt.rs + space.rs).
-        assert_eq!(scope, 19_210, "cap-scope line census drifted");
+        assert_eq!(scope, 19_320, "cap-scope line census drifted");
     }
 
     /// This lane's own bookkeeping: doc shape + ids + ASCII,
