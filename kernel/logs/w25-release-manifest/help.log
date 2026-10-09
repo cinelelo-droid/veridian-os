@@ -1,0 +1,36 @@
+Usage:
+  tools/release.sh [options]
+
+Options:
+  --manifest PATH    Composition manifest; overrides USERLAND_MANIFEST.
+                     Relative paths use the caller directory; the default
+                     is this repository's manifest/userland.toml.
+  --verify           Rebuild the release set from the pinned inputs
+                     into <out>.verify/ and diff MANIFEST.sha256 —
+                     byte-identical artefacts = the reproducibility
+                     proof. Requires a completed build in <out>.
+  --out DIR          Release output root (default: target/release-1.0).
+                     With --verify, DIR names the EXISTING release to
+                     verify; the rebuild lands in DIR.verify/.
+  --no-assistant     Manifest-flagged profile: drop the optional
+                     `assistant` member + model.gguf (the runner's
+                     --no-assistant shape — a profile, not a release).
+  --jobs N           Parallelism for the linux-guest Buildroot leg
+                     (default: nproc).
+  -h | --help        this text
+
+Outputs (under <out>):
+  esp/EFI/BOOT/BOOTX64.EFI      bootloader (x86_64-unknown-uefi)
+  esp/EFI/veridian/kernel.bin   kernel (objcopy -O binary)
+  esp/EFI/veridian/init.elf     init (blk-conf-profile)
+  esp/EFI/veridian/initramfs.tar  every non-init manifest member
+                                (ustar; mtime/owner normalized for
+                                byte-reproducibility — member bytes are
+                                the runner's staging bytes verbatim)
+  userland/<elf>                every non-init member ELF, individually
+  disks/d1.img                  the D1 VRD1FS disk (+ model.gguf when
+                                the assistant member is staged)
+  vmm_smoke.elf                 the Ring-3 VMM persona ("vmm" leg)
+  linux-guest/bzImage           tools/linux-guest recipe output
+  linux-guest/initramfs.cpio    tools/linux-guest recipe output
+  MANIFEST.sha256               sha256 over every artefact + input pins

@@ -1,0 +1,37 @@
+Raw receipts are retained in /workspace/scratch.
+Checked-in logs strip trailing whitespace and terminal blank lines only.
+members.txt is a byte-exact staging stream snapshot.
+
+base-tests.log
+  raw: 1c3cc82ae21e00ac263612dbf71074f8c42fa8960355526749c83e877832722e  24956 bytes  /workspace/scratch/release-manifest-base-tests.log
+  saved: 1e6b6ad864b17b07c3b3bfe694b940905c9a1235bafa1820777e0c725ea87b04  24951 bytes
+head-tests.log
+  raw: 360e2092def35613842af9c206302da8a8a2f0ba3a485a02dd64c7dcb56ed329  3383 bytes  /workspace/scratch/release-manifest-head-tests.log
+  saved: 360e2092def35613842af9c206302da8a8a2f0ba3a485a02dd64c7dcb56ed329  3383 bytes
+fleet-tests.log
+  raw: d2f2af7b5fe8c72c6fe85c75a60e46ba01454b8df554a563c72390546203200e  39033 bytes  /workspace/scratch/release-manifest-fleet-tests.log
+  saved: d2f2af7b5fe8c72c6fe85c75a60e46ba01454b8df554a563c72390546203200e  39033 bytes
+cli-tests.log
+  raw: ddda64c7b00def0cd66352a64dc186b3ec2ad192870c30ba1476d6c71a5c60c1  2465 bytes  /workspace/scratch/release-manifest-cli-tests.log
+  saved: ddda64c7b00def0cd66352a64dc186b3ec2ad192870c30ba1476d6c71a5c60c1  2465 bytes
+related-host.log
+  raw: 65d4e156ef6cb125e229b94a8625de4f021822d71656f8ceb3cc33e2456b62f7  409138 bytes  /workspace/scratch/release-manifest-related-host.log
+  saved: 63d61bceaa290aced38240b9fa041aacaa58c0fffb86aec69e70c45479a76182  409137 bytes
+kernel-check.log
+  raw: 36cceb07d32cd0dcf99f2ddaa50689ed99c77f796676d44caf8977fbec001d42  196043 bytes  /workspace/scratch/release-manifest-kernel-check.log
+  saved: 36cceb07d32cd0dcf99f2ddaa50689ed99c77f796676d44caf8977fbec001d42  196043 bytes
+featured-check.log
+  raw: 1da42e03d8a70a53f923cb2a9bb95237b08222972b95cfc0610d8af1baefb85a  403478 bytes  /workspace/scratch/release-manifest-featured-check.log
+  saved: 1da42e03d8a70a53f923cb2a9bb95237b08222972b95cfc0610d8af1baefb85a  403478 bytes
+content-abi.log
+  raw: 030d77fb978e5457b823f25319721d58c111e5ffd532575e4f4cb68d0e7de732  213 bytes  /workspace/scratch/release-manifest-content-abi.log
+  saved: 030d77fb978e5457b823f25319721d58c111e5ffd532575e4f4cb68d0e7de732  213 bytes
+static.log
+  raw: 453fa85c97665f4d82a58ccc5a0ac67bf71f90a7d9f951b77610782ad0322d2f  810 bytes  /workspace/scratch/release-manifest-static.log
+  saved: 453fa85c97665f4d82a58ccc5a0ac67bf71f90a7d9f951b77610782ad0322d2f  810 bytes
+help.log
+  raw: b5c999e825b473325762cb3fb54f908c2b6625c1147a0238cdb72a01291cb5e3  2027 bytes  /workspace/scratch/release-manifest-help.log
+  saved: b5c999e825b473325762cb3fb54f908c2b6625c1147a0238cdb72a01291cb5e3  2027 bytes
+members.txt
+  raw: c2c48af5518db0d83ab43c43892ccf8b206efe1eec0291ecff4bb53b60d26722  992 bytes  /workspace/scratch/release-manifest-members.txt
+  saved: c2c48af5518db0d83ab43c43892ccf8b206efe1eec0291ecff4bb53b60d26722  992 bytes

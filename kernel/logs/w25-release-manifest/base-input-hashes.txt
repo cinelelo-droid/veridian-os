@@ -1,0 +1,7 @@
+BASE: c3ee052fe23661fc990976ca545cdd30c1ee048a
+SHA-256 of runtime inputs used by the release baseline:
+
+f4f2e465529fca81c643fb32d30e1449ab553193605f757d957f469c7cc6224d  tools/release.sh
+6e7341bd49e54d1799c77ea24e513de27181395a80c2efc49e915f4cdb4cf2ea  tools/manifest-roster.sh
+a001e409ad7d467e8cdb617f63412810fbef2c0ba193ecb7f543e3d4ba067f65  tools/manifest.py
+6bf7bfa096454649a15567f43f2eef852b6f5eb3ecd553ad805a66d0ea0656a5  manifest/userland.toml

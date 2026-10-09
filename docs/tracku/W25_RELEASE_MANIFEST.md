@@ -57,6 +57,14 @@ a recording Cargo stub exits 81 on its first build call. No release
 artifacts are compiled or packaged by these tests, and they establish no
 full-release reproducibility result.
 
+Selected host compatibility checks pass 37/37 (14,336 filtered out),
+including all fourteen existing release pins and the bootcheck feature
+forwarding checks. Together with the Python runs, 350 local tests pass.
+The default kernel check and the documented 11-package, five-feature
+check both exit 0. The committed-content ABI guard passes with identical
+frozen surface and an empty provenance walk. Bash syntax/help and Python
+AST checks also pass.
+
 ## Records and scope
 
 Receipts: `kernel/logs/w25-release-manifest/`.

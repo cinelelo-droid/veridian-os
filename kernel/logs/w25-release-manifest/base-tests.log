@@ -1,0 +1,262 @@
+test_absolute_environment_profile_selects_its_roster (__main__.ReleaseManifestTest.test_absolute_environment_profile_selects_its_roster) ... FAIL
+test_bad_grammar_stops_before_build_and_artifacts (__main__.ReleaseManifestTest.test_bad_grammar_stops_before_build_and_artifacts) ... FAIL
+test_default_manifest_from_another_working_directory (__main__.ReleaseManifestTest.test_default_manifest_from_another_working_directory) ... FAIL
+test_empty_environment_override_is_reported (__main__.ReleaseManifestTest.test_empty_environment_override_is_reported) ... FAIL
+test_empty_members_command_stops_before_artifacts (__main__.ReleaseManifestTest.test_empty_members_command_stops_before_artifacts) ... FAIL
+test_explicit_absolute_profile_selects_its_roster (__main__.ReleaseManifestTest.test_explicit_absolute_profile_selects_its_roster) ... FAIL
+test_explicit_profile_overrides_a_missing_environment_profile (__main__.ReleaseManifestTest.test_explicit_profile_overrides_a_missing_environment_profile) ... FAIL
+test_explicit_profile_overrides_an_existing_environment_profile (__main__.ReleaseManifestTest.test_explicit_profile_overrides_an_existing_environment_profile) ... FAIL
+test_explicit_relative_profile_with_spaces_uses_caller_directory (__main__.ReleaseManifestTest.test_explicit_relative_profile_with_spaces_uses_caller_directory) ... FAIL
+test_failed_members_command_cannot_stage_its_partial_output (__main__.ReleaseManifestTest.test_failed_members_command_cannot_stage_its_partial_output) ... FAIL
+test_help_does_not_read_a_profile_or_start_a_build (__main__.ReleaseManifestTest.test_help_does_not_read_a_profile_or_start_a_build) ... FAIL
+test_help_preserves_previous_rebuild_output (__main__.ReleaseManifestTest.test_help_preserves_previous_rebuild_output) ... FAIL
+test_incomplete_member_stops_before_build_and_artifacts (__main__.ReleaseManifestTest.test_incomplete_member_stops_before_build_and_artifacts) ... FAIL
+test_missing_expected_member_stops_before_build_and_artifacts (__main__.ReleaseManifestTest.test_missing_expected_member_stops_before_build_and_artifacts) ... FAIL
+test_missing_profile_stops_before_build_and_artifacts (__main__.ReleaseManifestTest.test_missing_profile_stops_before_build_and_artifacts) ... FAIL
+test_no_assistant_keeps_the_selected_roster_before_build (__main__.ReleaseManifestTest.test_no_assistant_keeps_the_selected_roster_before_build) ... FAIL
+test_non_utf8_profile_stops_before_build_and_artifacts (__main__.ReleaseManifestTest.test_non_utf8_profile_stops_before_build_and_artifacts) ... FAIL
+test_relative_environment_profile_uses_caller_directory (__main__.ReleaseManifestTest.test_relative_environment_profile_uses_caller_directory) ... FAIL
+test_verify_bad_grammar_preserves_previous_output (__main__.ReleaseManifestTest.test_verify_bad_grammar_preserves_previous_output) ... FAIL
+test_verify_reader_failures_preserve_previous_output (__main__.ReleaseManifestTest.test_verify_reader_failures_preserve_previous_output) ...
+  test_verify_reader_failures_preserve_previous_output (__main__.ReleaseManifestTest.test_verify_reader_failures_preserve_previous_output) (status=9) ... FAIL
+  test_verify_reader_failures_preserve_previous_output (__main__.ReleaseManifestTest.test_verify_reader_failures_preserve_previous_output) (status=0) ... FAIL
+test_verify_valid_profile_reaches_build_and_replaces_previous_rebuild (__main__.ReleaseManifestTest.test_verify_valid_profile_reaches_build_and_replaces_previous_rebuild) ... FAIL
+test_wrong_program_staging_name_stops_before_build_and_artifacts (__main__.ReleaseManifestTest.test_wrong_program_staging_name_stops_before_build_and_artifacts) ... FAIL
+
+======================================================================
+FAIL: test_absolute_environment_profile_selects_its_roster (__main__.ReleaseManifestTest.test_absolute_environment_profile_selects_its_roster)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/veridian-os/tools/test-userland-runner-manifest.py", line 129, in test_absolute_environment_profile_selects_its_roster
+    self.assert_build_started(self.run_runner(env=env), 22)
+  File "/workspace/veridian-os/tools/test-userland-runner-manifest.py", line 79, in assert_build_started
+    self.assertIn(f"declares {count} members", result.stdout)
+AssertionError: 'declares 22 members' not found in '[RELEASE] out=/tmp/veridian-runner-manifest-5rp6v49n/artifacts mode=build commit=0000000000000000000000000000000000000001 dirty=no\n'
+
+======================================================================
+FAIL: test_bad_grammar_stops_before_build_and_artifacts (__main__.ReleaseManifestTest.test_bad_grammar_stops_before_build_and_artifacts)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/veridian-os/tools/test-userland-runner-manifest.py", line 138, in test_bad_grammar_stops_before_build_and_artifacts
+    self.assert_preflight_error(self.run_runner("--manifest", profile), "non-string value")
+  File "/workspace/veridian-os/tools/test-userland-runner-manifest.py", line 87, in assert_preflight_error
+    self.assertIn(diagnostic, result.stderr)
+AssertionError: 'non-string value' not found in '[ERROR] unknown argument: --manifest\n'
+
+======================================================================
+FAIL: test_default_manifest_from_another_working_directory (__main__.ReleaseManifestTest.test_default_manifest_from_another_working_directory)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/veridian-os/tools/test-userland-runner-manifest.py", line 109, in test_default_manifest_from_another_working_directory
+    self.assert_build_started(self.run_runner(), 21)
+  File "/workspace/veridian-os/tools/test-userland-runner-manifest.py", line 79, in assert_build_started
+    self.assertIn(f"declares {count} members", result.stdout)
+AssertionError: 'declares 21 members' not found in '[RELEASE] out=/tmp/veridian-runner-manifest-pswjkiv3/artifacts mode=build commit=0000000000000000000000000000000000000001 dirty=no\n'
+
+======================================================================
+FAIL: test_empty_environment_override_is_reported (__main__.ReleaseManifestTest.test_empty_environment_override_is_reported)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/veridian-os/tools/test-userland-runner-manifest.py", line 173, in test_empty_environment_override_is_reported
+    self.assert_preflight_error(
+  File "/workspace/veridian-os/tools/test-userland-runner-manifest.py", line 87, in assert_preflight_error
+    self.assertIn(diagnostic, result.stderr)
+AssertionError: 'manifest path must not be empty' not found in "manifest.py: [Errno 2] No such file or directory: ''\n[ERROR] manifest.py check failed on manifest/userland.toml\n"
+
+======================================================================
+FAIL: test_empty_members_command_stops_before_artifacts (__main__.ReleaseManifestTest.test_empty_members_command_stops_before_artifacts)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/veridian-os/tools/test-userland-runner-manifest.py", line 170, in test_empty_members_command_stops_before_artifacts
+    self.assert_preflight_error(self.run_runner(), "manifest declared no members")
+  File "/workspace/veridian-os/tools/test-userland-runner-manifest.py", line 86, in assert_preflight_error
+    self.assertEqual(result.returncode, 1, result.stderr)
+AssertionError: 81 != 1 :
+
+======================================================================
+FAIL: test_explicit_absolute_profile_selects_its_roster (__main__.ReleaseManifestTest.test_explicit_absolute_profile_selects_its_roster)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/veridian-os/tools/test-userland-runner-manifest.py", line 114, in test_explicit_absolute_profile_selects_its_roster
+    self.assert_build_started(result, 22)
+  File "/workspace/veridian-os/tools/test-userland-runner-manifest.py", line 78, in assert_build_started
+    self.assertEqual(result.returncode, BUILD_STOP, result.stderr)
+AssertionError: 1 != 81 : [ERROR] unknown argument: --manifest
+
+
+======================================================================
+FAIL: test_explicit_profile_overrides_a_missing_environment_profile (__main__.ReleaseManifestTest.test_explicit_profile_overrides_a_missing_environment_profile)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/veridian-os/tools/test-userland-runner-manifest.py", line 134, in test_explicit_profile_overrides_a_missing_environment_profile
+    self.assert_build_started(self.run_runner("--manifest", profile, env=env), 22)
+  File "/workspace/veridian-os/tools/test-userland-runner-manifest.py", line 78, in assert_build_started
+    self.assertEqual(result.returncode, BUILD_STOP, result.stderr)
+AssertionError: 1 != 81 : [ERROR] unknown argument: --manifest
+
+
+======================================================================
+FAIL: test_explicit_profile_overrides_an_existing_environment_profile (__main__.ReleaseManifestTest.test_explicit_profile_overrides_an_existing_environment_profile)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/veridian-os/tools/test-release-manifest.py", line 84, in test_explicit_profile_overrides_an_existing_environment_profile
+    self.assert_build_started(
+  File "/workspace/veridian-os/tools/test-userland-runner-manifest.py", line 78, in assert_build_started
+    self.assertEqual(result.returncode, BUILD_STOP, result.stderr)
+AssertionError: 1 != 81 : [ERROR] unknown argument: --manifest
+
+
+======================================================================
+FAIL: test_explicit_relative_profile_with_spaces_uses_caller_directory (__main__.ReleaseManifestTest.test_explicit_relative_profile_with_spaces_uses_caller_directory)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/veridian-os/tools/test-userland-runner-manifest.py", line 119, in test_explicit_relative_profile_with_spaces_uses_caller_directory
+    self.assert_build_started(self.run_runner("--manifest", profile.name), 22)
+  File "/workspace/veridian-os/tools/test-userland-runner-manifest.py", line 78, in assert_build_started
+    self.assertEqual(result.returncode, BUILD_STOP, result.stderr)
+AssertionError: 1 != 81 : [ERROR] unknown argument: --manifest
+
+
+======================================================================
+FAIL: test_failed_members_command_cannot_stage_its_partial_output (__main__.ReleaseManifestTest.test_failed_members_command_cannot_stage_its_partial_output)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/veridian-os/tools/test-userland-runner-manifest.py", line 166, in test_failed_members_command_cannot_stage_its_partial_output
+    self.assert_preflight_error(self.run_runner(), "cannot read manifest members")
+  File "/workspace/veridian-os/tools/test-userland-runner-manifest.py", line 86, in assert_preflight_error
+    self.assertEqual(result.returncode, 1, result.stderr)
+AssertionError: 81 != 1 :
+
+======================================================================
+FAIL: test_help_does_not_read_a_profile_or_start_a_build (__main__.ReleaseManifestTest.test_help_does_not_read_a_profile_or_start_a_build)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/veridian-os/tools/test-userland-runner-manifest.py", line 181, in test_help_does_not_read_a_profile_or_start_a_build
+    self.assertIn("--manifest", result.stdout)
+AssertionError: '--manifest' not found in 'Usage:\n  tools/release.sh [options]\n\nOptions:\n  --verify           Rebuild the release set from the pinned inputs\n                     into <out>.verify/ and diff MANIFEST.sha256 —\n                     byte-identical artefacts = the reproducibility\n                     proof. Requires a completed build in <out>.\n  --out DIR          Release output root (default: target/release-1.0).\n                     With --verify, DIR names the EXISTING release to\n                     verify; the rebuild lands in DIR.verify/.\n  --no-assistant     Manifest-flagged profile: drop the optional\n                     `assistant` member + model.gguf (the runner\'s\n                     --no-assistant shape — a profile, not a release).\n  --jobs N           Parallelism for the linux-guest Buildroot leg\n                     (default: nproc).\n  -h | --help        this text\n\nOutputs (under <out>):\n  esp/EFI/BOOT/BOOTX64.EFI      bootloader (x86_64-unknown-uefi)\n  esp/EFI/veridian/kernel.bin   kernel (objcopy -O binary)\n  esp/EFI/veridian/init.elf     init (blk-conf-profile)\n  esp/EFI/veridian/initramfs.tar  every non-init manifest member\n                                (ustar; mtime/owner normalized for\n                                byte-reproducibility — member bytes are\n                                the runner\'s staging bytes verbatim)\n  userland/<elf>                every non-init member ELF, individually\n  disks/d1.img                  the D1 VRD1FS disk (+ model.gguf when\n                                the assistant member is staged)\n  vmm_smoke.elf                 the Ring-3 VMM persona ("vmm" leg)\n  linux-guest/bzImage           tools/linux-guest recipe output\n  linux-guest/initramfs.cpio    tools/linux-guest recipe output\n  MANIFEST.sha256               sha256 over every artefact + input pins\n'
+
+======================================================================
+FAIL: test_help_preserves_previous_rebuild_output (__main__.ReleaseManifestTest.test_help_preserves_previous_rebuild_output)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/veridian-os/tools/test-release-manifest.py", line 123, in test_help_preserves_previous_rebuild_output
+    self.assertIn("--manifest", result.stdout)
+AssertionError: '--manifest' not found in 'Usage:\n  tools/release.sh [options]\n\nOptions:\n  --verify           Rebuild the release set from the pinned inputs\n                     into <out>.verify/ and diff MANIFEST.sha256 —\n                     byte-identical artefacts = the reproducibility\n                     proof. Requires a completed build in <out>.\n  --out DIR          Release output root (default: target/release-1.0).\n                     With --verify, DIR names the EXISTING release to\n                     verify; the rebuild lands in DIR.verify/.\n  --no-assistant     Manifest-flagged profile: drop the optional\n                     `assistant` member + model.gguf (the runner\'s\n                     --no-assistant shape — a profile, not a release).\n  --jobs N           Parallelism for the linux-guest Buildroot leg\n                     (default: nproc).\n  -h | --help        this text\n\nOutputs (under <out>):\n  esp/EFI/BOOT/BOOTX64.EFI      bootloader (x86_64-unknown-uefi)\n  esp/EFI/veridian/kernel.bin   kernel (objcopy -O binary)\n  esp/EFI/veridian/init.elf     init (blk-conf-profile)\n  esp/EFI/veridian/initramfs.tar  every non-init manifest member\n                                (ustar; mtime/owner normalized for\n                                byte-reproducibility — member bytes are\n                                the runner\'s staging bytes verbatim)\n  userland/<elf>                every non-init member ELF, individually\n  disks/d1.img                  the D1 VRD1FS disk (+ model.gguf when\n                                the assistant member is staged)\n  vmm_smoke.elf                 the Ring-3 VMM persona ("vmm" leg)\n  linux-guest/bzImage           tools/linux-guest recipe output\n  linux-guest/initramfs.cpio    tools/linux-guest recipe output\n  MANIFEST.sha256               sha256 over every artefact + input pins\n'
+
+======================================================================
+FAIL: test_incomplete_member_stops_before_build_and_artifacts (__main__.ReleaseManifestTest.test_incomplete_member_stops_before_build_and_artifacts)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/veridian-os/tools/test-userland-runner-manifest.py", line 143, in test_incomplete_member_stops_before_build_and_artifacts
+    self.assert_preflight_error(self.run_runner("--manifest", profile), "missing keys ['kind']")
+  File "/workspace/veridian-os/tools/test-userland-runner-manifest.py", line 87, in assert_preflight_error
+    self.assertIn(diagnostic, result.stderr)
+AssertionError: "missing keys ['kind']" not found in '[ERROR] unknown argument: --manifest\n'
+
+======================================================================
+FAIL: test_missing_expected_member_stops_before_build_and_artifacts (__main__.ReleaseManifestTest.test_missing_expected_member_stops_before_build_and_artifacts)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/veridian-os/tools/test-userland-runner-manifest.py", line 148, in test_missing_expected_member_stops_before_build_and_artifacts
+    self.assert_preflight_error(self.run_runner("--manifest", profile), "expected member 'echo'")
+  File "/workspace/veridian-os/tools/test-userland-runner-manifest.py", line 87, in assert_preflight_error
+    self.assertIn(diagnostic, result.stderr)
+AssertionError: "expected member 'echo'" not found in '[ERROR] unknown argument: --manifest\n'
+
+======================================================================
+FAIL: test_missing_profile_stops_before_build_and_artifacts (__main__.ReleaseManifestTest.test_missing_profile_stops_before_build_and_artifacts)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/veridian-os/tools/test-userland-runner-manifest.py", line 157, in test_missing_profile_stops_before_build_and_artifacts
+    self.assert_preflight_error(self.run_runner("--manifest", profile), "manifest not found")
+  File "/workspace/veridian-os/tools/test-userland-runner-manifest.py", line 87, in assert_preflight_error
+    self.assertIn(diagnostic, result.stderr)
+AssertionError: 'manifest not found' not found in '[ERROR] unknown argument: --manifest\n'
+
+======================================================================
+FAIL: test_no_assistant_keeps_the_selected_roster_before_build (__main__.ReleaseManifestTest.test_no_assistant_keeps_the_selected_roster_before_build)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/veridian-os/tools/test-release-manifest.py", line 117, in test_no_assistant_keeps_the_selected_roster_before_build
+    self.assert_build_started(self.run_runner("--no-assistant", "--manifest", self.profile()), 22)
+  File "/workspace/veridian-os/tools/test-userland-runner-manifest.py", line 78, in assert_build_started
+    self.assertEqual(result.returncode, BUILD_STOP, result.stderr)
+AssertionError: 1 != 81 : [ERROR] unknown argument: --manifest
+
+
+======================================================================
+FAIL: test_non_utf8_profile_stops_before_build_and_artifacts (__main__.ReleaseManifestTest.test_non_utf8_profile_stops_before_build_and_artifacts)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/veridian-os/tools/test-userland-runner-manifest.py", line 162, in test_non_utf8_profile_stops_before_build_and_artifacts
+    self.assert_preflight_error(self.run_runner("--manifest", profile), "utf-8")
+  File "/workspace/veridian-os/tools/test-userland-runner-manifest.py", line 87, in assert_preflight_error
+    self.assertIn(diagnostic, result.stderr)
+AssertionError: 'utf-8' not found in '[ERROR] unknown argument: --manifest\n'
+
+======================================================================
+FAIL: test_relative_environment_profile_uses_caller_directory (__main__.ReleaseManifestTest.test_relative_environment_profile_uses_caller_directory)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/veridian-os/tools/test-userland-runner-manifest.py", line 124, in test_relative_environment_profile_uses_caller_directory
+    self.assert_build_started(self.run_runner(env=env), 22)
+  File "/workspace/veridian-os/tools/test-userland-runner-manifest.py", line 78, in assert_build_started
+    self.assertEqual(result.returncode, BUILD_STOP, result.stderr)
+AssertionError: 1 != 81 : [ERROR] manifest not found: profile.toml
+
+
+======================================================================
+FAIL: test_verify_bad_grammar_preserves_previous_output (__main__.ReleaseManifestTest.test_verify_bad_grammar_preserves_previous_output)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/veridian-os/tools/test-release-manifest.py", line 104, in test_verify_bad_grammar_preserves_previous_output
+    self.assert_verify_preflight_error(
+  File "/workspace/veridian-os/tools/test-release-manifest.py", line 73, in assert_verify_preflight_error
+    self.assertIn(diagnostic, result.stderr)
+AssertionError: 'non-string value' not found in '[ERROR] unknown argument: --manifest\n'
+
+======================================================================
+FAIL: test_verify_reader_failures_preserve_previous_output (__main__.ReleaseManifestTest.test_verify_reader_failures_preserve_previous_output) (status=9)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/veridian-os/tools/test-release-manifest.py", line 97, in test_verify_reader_failures_preserve_previous_output
+    self.assert_verify_preflight_error(
+  File "/workspace/veridian-os/tools/test-release-manifest.py", line 72, in assert_verify_preflight_error
+    self.assertEqual(result.returncode, 1, result.stderr)
+AssertionError: 81 != 1 :
+
+======================================================================
+FAIL: test_verify_reader_failures_preserve_previous_output (__main__.ReleaseManifestTest.test_verify_reader_failures_preserve_previous_output) (status=0)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/veridian-os/tools/test-release-manifest.py", line 97, in test_verify_reader_failures_preserve_previous_output
+    self.assert_verify_preflight_error(
+  File "/workspace/veridian-os/tools/test-release-manifest.py", line 72, in assert_verify_preflight_error
+    self.assertEqual(result.returncode, 1, result.stderr)
+AssertionError: 81 != 1 :
+
+======================================================================
+FAIL: test_verify_valid_profile_reaches_build_and_replaces_previous_rebuild (__main__.ReleaseManifestTest.test_verify_valid_profile_reaches_build_and_replaces_previous_rebuild)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/veridian-os/tools/test-release-manifest.py", line 111, in test_verify_valid_profile_reaches_build_and_replaces_previous_rebuild
+    self.assert_build_started(self.run_runner("--verify", "--manifest", self.profile()), 22)
+  File "/workspace/veridian-os/tools/test-userland-runner-manifest.py", line 78, in assert_build_started
+    self.assertEqual(result.returncode, BUILD_STOP, result.stderr)
+AssertionError: 1 != 81 : [ERROR] unknown argument: --manifest
+
+
+======================================================================
+FAIL: test_wrong_program_staging_name_stops_before_build_and_artifacts (__main__.ReleaseManifestTest.test_wrong_program_staging_name_stops_before_build_and_artifacts)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/veridian-os/tools/test-userland-runner-manifest.py", line 153, in test_wrong_program_staging_name_stops_before_build_and_artifacts
+    self.assert_preflight_error(self.run_runner("--manifest", profile), "run='different'")
+  File "/workspace/veridian-os/tools/test-userland-runner-manifest.py", line 87, in assert_preflight_error
+    self.assertIn(diagnostic, result.stderr)
+AssertionError: "run='different'" not found in '[ERROR] unknown argument: --manifest\n'
+
+----------------------------------------------------------------------
+Ran 22 tests in 0.448s
+
+FAILED (failures=23)

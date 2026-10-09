@@ -1,0 +1,71 @@
+TIMESTAMP: 2026-10-09T18:06:10+00:00
+RUNNER: Codex, managed cloud /workspace/veridian-os
+BASE: c3ee052fe23661fc990976ca545cdd30c1ee048a
+BRANCH: corr/w25-release-manifest
+COMMITS: content 780de1d853b028b6052914f0e0e7c09e218743bb; subsequent w25-release-manifest evidence commit
+INTEGRATION: 714b7445fa87cc071982a463c5df5545b3fe65a1, fetched 2026-10-09; merge c3ee052f preserves the published tooling chain and latest upstream changes
+SCOPE: tools/release.sh; tools/test-release-manifest.py; CONTRIBUTING.md; docs/tracku/W25_RELEASE_MANIFEST.md; one sorted successor ROWS admission in kernel/tests/r01a-host/src/lib.rs; one TRACK-U END row; .gitignore; this sidecar and kernel/logs/w25-release-manifest/.
+
+Problem: release environment paths were resolved after changing into
+the repository. Process substitution hid the member reader's status;
+the read followed output creation, verify rebuild cleanup and three
+build calls. The tool had no explicit manifest selection flag.
+
+Result: --manifest overrides USERLAND_MANIFEST; relative overrides use
+the caller directory; the default stays repository-local. The release
+reuses the unchanged shared reader and validates grammar/required
+roster/member status before dependency checks, output resolution or
+creation, verify cleanup and build calls. Invalid input preserves
+existing release/rebuild output. Valid verify cleanup still runs.
+
+GATES re-derived on the content tree:
+1. PYTHONDONTWRITEBYTECODE=1 python3 tools/test-release-manifest.py -v
+   PASS 22/22 methods, including both verify-reader subcases; head-tests.log.
+   Baseline: the same tests ran before release edits at BASE; 22 methods,
+   23 failing cells (the reader-status method has two subcases), exit 1
+   as expected; base-tests.log. Baseline includes new-option expectations
+   as well as existing preflight-order/path/status behavior. Original
+   runtime input hashes are in base-input-hashes.txt.
+   Each test copies actual checked script/parser/input-file bytes into
+   an isolated temporary repository. Real Bash/Python execute; a firmware
+   fallback and Git/rustc/QEMU version metadata are fixtures. A recording
+   Cargo stub exits 81 on the first build call; no release compilation,
+   packaging, guest boot or reproducibility run occurs in these tests.
+   Reader-status controls replace only the members subprocess.
+2. PYTHONDONTWRITEBYTECODE=1 python3 tools/test-manifest-runners.py -v
+   PASS existing 274/274; fleet-tests.log.
+3. PYTHONDONTWRITEBYTECODE=1 python3 tools/test-manifest.py -v
+   PASS existing 17/17; cli-tests.log.
+4. Neutral /tmp cwd after sourcing the pinned Cargo environment:
+   CARGO_INCREMENTAL=0 RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/workspace/veridian-os CARGO_TARGET_DIR=/workspace/scratch/map-retention-base-target cargo test --manifest-path /workspace/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib -- r42_3::tests:: u7_demos::tests:: track_u10::tests:: r_contrib::tests:: r_w16_doc_drift::tests::manifest_expected_covers_full_roster r_pm_domain::tests::pm_is_manifest_member_and_workspace_crate r_user_elf_args::tests::tcg_runner_scripts_the_echo_leg r_wave_a_c1::tests::manifest_and_runner_packing r_wave_a_c3::tests::r01c2_feature_forwarding --test-threads=1
+   PASS 37/37, 14336 filtered out; related-host.log. Selected compatibility
+   check; includes all fourteen release pins without re-aiming them.
+5. CARGO_TARGET_DIR=/workspace/scratch/veridian-kernel-target cargo check -p veridian-kernel --target x86_64-unknown-none
+   PASS exit 0; kernel-check.log.
+6. CARGO_TARGET_DIR=/workspace/scratch/veridian-kernel-target cargo check -p veridian-kernel -p veridian-shared -p init -p libveridian -p vmm_smoke -p vfs_server -p assistant -p userland_rt -p console -p shell -p tmpfs --target x86_64-unknown-none --features r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor-svm,hypervisor-vmx
+   PASS exit 0; featured-check.log.
+7. bash -n tools/release.sh; bash /workspace/veridian-os/tools/release.sh --help from /tmp; Python AST parsing of tools/test-release-manifest.py
+   PASS; static.log + help.log.
+8. ABI_FREEZE_REPLAY_BASE=c3ee052fe23661fc990976ca545cdd30c1ee048a bash tools/check-abi-freeze.sh
+   PASS at committed content 780de1d8: provenance walk empty and frozen
+   surface identical; content-abi.log. Re-run after the evidence commit.
+9. Static checks: staging/packaging/manifest/verify tail byte-identical
+   from stage="$build_dir/build-stage" onward; build flags, cleanup,
+   firmware/input pins and first build calls unchanged; shared reader,
+   parser, CLI tests, all TCG runners, production Rust, manifest and
+   normative docs untouched relative to BASE; no host module/source-pin
+   changes; one sorted ROWS admission and one appended END row; canonical
+   21-member stream preserved. static.log + members.txt; git diff --check PASS.
+
+DELIVERABLES: selected-release-profile preflight with caller-relative
+path semantics; reader-status handling before verify cleanup; 22 release
+test methods; guidance, lane doc and receipts. Local final test count:
+22 + 274 + 17 + 37 = 350 passing; both required compile checks pass.
+NEVER_TOUCHED relative to BASE: production Rust; shared reader; manifest
+CLI and its existing tests; runner contract/matrix and all TCG scripts;
+smoke tool; userland manifest; frozen surface; normative release docs;
+existing host source pins. No packaging recipe or verify comparison changes.
+No full-release build, guest boot, hardware, full host-suite or CI claim.
+The prior parked work remains preserved and is not resumed.
+Raw/saved hashes: evidence-normalization.txt; checked inputs:
+source-hashes.txt. Follow-up changes are records only.

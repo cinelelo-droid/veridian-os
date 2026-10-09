@@ -1,0 +1,9 @@
+Release staging/packaging/manifest/verify tail: byte-identical to BASE; sha256 23b6a6b1a6d07b27a8e4e26dc938435a7de86809041dad50edaeafc9e1e579fe
+Build feature/compiler flags, verify cleanup, firmware/input pins and first build calls: byte-identical
+Selected roster read: before dependency checks, output resolution/creation, verify cleanup and build calls
+Bash syntax/help from unrelated cwd and new Python test AST: PASS
+Production Rust, frozen surface, normative docs, shared reader/CLI/tests, smoke and all TCG runner bytes: no diff
+Harness: no changed module/source pins; exactly one sorted successor ROWS admission
+TRACK-U: one appended END row; earlier bytes unchanged
+Default roster: 21 rows, byte-identical; sha256 c2c48af5518db0d83ab43c43892ccf8b206efe1eec0291ecff4bb53b60d26722
+git diff --check: PASS
