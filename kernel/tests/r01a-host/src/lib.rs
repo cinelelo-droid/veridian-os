@@ -11566,6 +11566,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_capspace", /* Re-aim (w25-audit-capspace): this lane's pin mod admitted sorted */
         "r_audit_door1", /* Re-aim (audit-door-1): this lane's pin mod admitted sorted */
         "r_audit_door2", /* Re-aim (audit-door-2): this lane's pin mod admitted sorted */
+        "r_audit_loader", /* Re-aim (w25-audit-loader): this lane's pin mod admitted sorted */
         "r_audit_mega2", /* Re-aim (w25-audit-mega2): this lane's pin mod admitted sorted */
         "r_audit_merge1", /* Re-aim (audit-merge-1): merge-audit mod admitted sorted */
         "r_audit_merge2", /* Re-aim (audit-merge-2): chain-merge audit mod admitted sorted */
@@ -13678,6 +13679,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-aio |", /* Re-aim (w25-aio): this lane's ledger row admitted sorted */
         "| w25-aio-rev |", /* Re-aim (rev-w25-aio): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-audit-capspace |", /* Re-aim (w25-audit-capspace): this lane's ledger row admitted sorted */
+        "| w25-audit-loader |", /* Re-aim (w25-audit-loader): this lane's ledger row admitted sorted */
         "| w25-audit-mega2 |", /* Re-aim (w25-audit-mega2): this lane's ledger row admitted sorted */
         "| corr-w25-audit-mega2 |", /* Re-aim (corr-w25-audit-mega2): corr ledger row admitted pair-adjacent to the audit row */
         "| w25-audit-mega2-rev |", /* Re-aim (rev-w25-audit-mega2): review ledger row admitted sorted (pair-adjacent to the impl row) */
@@ -29301,3 +29303,17 @@ pub mod r_corr_w25_mega2_rev;
 // prior END-reaching reader carries the successor_admits hatch.
 /* Re-aim (rev-w25-heal-ambient20): this lane's END decl */
 pub mod r_rev_w25_heal_ambient20;
+
+// Lane `w25-audit-loader`: record-only internal audit lane --
+// exhaustive hostile audit of the kernel-side loader /
+// component-spawn surface at pinned wave1/integration tip
+// `a98ea2543d233031a58caedf7c68d1422f0129c7` (62 files / 18,981
+// lines: loader/{elf,mod,inventory,inventory_fill} +
+// component/{collection,consumer,ustar,validator,parse,types,
+// validate,canonical,lifecycle,policy,update_assessment}).
+// Findings F-LD-1..5 in docs/tracku/reviews/w25-loader.md;
+// sidecar kernel/logs/solo-integration/w25-audit-loader.cmd.txt;
+// TRACK-U +1 END row | w25-audit-loader |. Decl at END -- every
+// prior END-reaching reader carries the successor_admits hatch.
+/* Re-aim (w25-audit-loader): this lane's END decl */
+pub mod r_audit_loader;

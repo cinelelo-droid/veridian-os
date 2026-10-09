@@ -1,0 +1,40 @@
+     Running unittests src/lib.rs (w25-loader-target/debug/deps/r01a_host_invariants-42779f1f65fdc0a3)
+
+running 7 tests
+test r_audit_loader::tests::audit_doc_exists_and_pins_sha ... ok
+test r_audit_loader::tests::window_diff_is_records_only ... FAILED
+test r_audit_loader::tests::findings_rows_present ... ok
+test r_audit_loader::tests::self_audit_section ... ok
+test r_audit_loader::tests::defect_state_pins ... ok
+test r_audit_loader::tests::lexical_recount_matches_doc ... FAILED
+test r_audit_loader::tests::lane_records_admitted ... FAILED
+
+failures:
+
+---- r_audit_loader::tests::window_diff_is_records_only stdout ----
+
+thread 'r_audit_loader::tests::window_diff_is_records_only' (11735) panicked at src/r_audit_loader.rs:333:9:
+assertion `left != right` failed: records-pin commit must fill LANE_HEAD
+  left: "PENDING_UNTIL_CONTENT_COMMIT"
+ right: "PENDING_UNTIL_CONTENT_COMMIT"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- r_audit_loader::tests::lexical_recount_matches_doc stdout ----
+
+thread 'r_audit_loader::tests::lexical_recount_matches_doc' (11733) panicked at src/r_audit_loader.rs:194:13:
+w25-loader.md missing `unsafe {` 10
+
+---- r_audit_loader::tests::lane_records_admitted stdout ----
+
+thread 'r_audit_loader::tests::lane_records_admitted' (11732) panicked at src/source_pins.rs:100:58:
+[R01A-HARNESS-ENV] wrong invocation root: source-pin anchor 'kernel/logs/solo-integration/w25-audit-loader.cmd.txt' is not readable at '/home/ubuntu/repos/veridian-os-w25-audit-loader/kernel/logs/solo-integration/w25-audit-loader.cmd.txt' (root '/home/ubuntu/repos/veridian-os-w25-audit-loader'). The harness ran from a copied checkout or wrong repository root — set R01A_HOST_REPO_ROOT=/path/to/repo to point pins at the real tree. This is an environment error, not a pin violation.
+
+
+failures:
+    r_audit_loader::tests::lane_records_admitted
+    r_audit_loader::tests::lexical_recount_matches_doc
+    r_audit_loader::tests::window_diff_is_records_only
+
+test result: FAILED. 4 passed; 3 failed; 0 ignored; 0 measured; 13999 filtered out; finished in 0.03s
+
+error: test failed, to rerun pass `--lib`
