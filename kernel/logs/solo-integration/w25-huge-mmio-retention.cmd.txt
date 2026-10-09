@@ -56,3 +56,36 @@ SCOPED HOST GATE (neutral /tmp, serial, pinned nightly):
   Own four pins, earlier four, VMM five and legacy classifier one pass.
   Both production-body drivers rebuilt: 23 new + 8 earlier scenarios.
   Own rustfmt, authored ASCII and current delta diff-check PASS.
+
+RELEASE AND FREEZE:
+  cargo build --release -p veridian-kernel --target x86_64-unknown-none --features r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor-svm,hypervisor-vmx,vspace-map-anon,bringup-self-tests
+  Finished `release` profile [optimized] target(s) in 21.88s
+  ABI_FREEZE_REPLAY_BASE=68ec7ddc461a6c62bd1a76d1e5f79f0e4828d2f1 bash tools/check-abi-freeze.sh
+  PASS: no manifest-touching commits since 68ec7ddc461a6c62bd1a76d1e5f79f0e4828d2f1 merge-base 68ec7ddc461a -- provenance walk empty
+  PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+FULL COMPARATIVE SUITES (clean trees, neutral /tmp, serial --lib):
+  BASE 68ec7ddc461a6c62bd1a76d1e5f79f0e4828d2f1, /workspace/veridian-huge-base
+  test result: FAILED. 13019 passed; 875 failed; 19 ignored; 0 measured; 0 filtered out; finished in 942.86s
+  CONTENT 7df6dbb372a6bbaab0a9446f43aaedfb9d0ad663, /workspace/veridian-os
+  test result: FAILED. 13022 passed; 876 failed; 19 ignored; 0 measured; 0 filtered out; finished in 863.50s
+  Head-only 1: r_pdpt_corr::tests::carry1_rollback_order_documented
+  Base-only 0. All four new pins passed. Common failures 875: normalized
+  witnesses 720 identical, 155 changed in 10 inspected groups. Groups
+  are kernel/source/unsafe/asm counts, row/module positions and totals,
+  inherited live-window file lists and two inherited non-char-boundary
+  UTF-8 slicing panics with shifted offsets (neither tree was healed).
+  No changed behavioral witness in inspected groups. Raw pair/group
+  records retained; normalization limited to paths and panic thread IDs.
+  Source census: 250/167011/732/143 -> 250/167011/728/139.
+
+POST-COMPARISON MECHANICAL FOLLOW-UP:
+  r_pdpt_corr ordering pin now follows rollback_large_install, then
+  checks restore -> invlpg -> acknowledged flush -> unproven Err ->
+  reclaim. Original first-shootdown / leaf-clear / Err ordering kept.
+  No defect assertion weakened or removed. rustfmt reflows one old
+  census assertion only; historical count/condition unchanged.
+  MMIO source comment corrected: fresh and pre-existing pages BOTH
+  consume leaf records; 4096 pages (~16 MiB), separate table bound 256.
+  Functional VMM bodies unchanged from tested 7df6dbb3 content.
+  Final targeted clean-tree validation follows; no final full rerun.

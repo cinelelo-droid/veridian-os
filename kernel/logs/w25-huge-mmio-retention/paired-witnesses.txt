@@ -1,0 +1,10 @@
+BASE 68ec7ddc: (13019, 875, 19)
+CONTENT 7df6dbb3: (13022, 876, 19)
+Head-only: 1; base-only: 0
+
+r_pdpt_corr::tests::carry1_rollback_order_documented
+
+thread 'r_pdpt_corr::tests::carry1_rollback_order_documented' (72291) panicked at src/r_pdpt_corr.rs:67:36:
+invlpg not found
+
+BASE-ONLY WITNESSES

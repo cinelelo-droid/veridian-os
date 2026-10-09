@@ -91,6 +91,45 @@ remain. Own MODS/ROWS admissions are seated before the existing i-prefix
 entries; other admissions are preserved. Complete comparative and
 kernel release gates are recorded separately in the sidecar.
 
+## Comparative validation
+
+The complete serial host suite used two clean source trees, the pinned
+nightly, a neutral `/tmp` cwd and separate targets:
+
+| Tree | Passed | Failed | Ignored | Seconds |
+|------|--------|--------|---------|---------|
+| Combined base `68ec7ddc461a` | 13019 | 875 | 19 | 942.86 |
+| Corrected content `7df6dbb372a6` | 13022 | 876 | 19 | 863.50 |
+
+The only head-only failure is
+`r_pdpt_corr::tests::carry1_rollback_order_documented`: its lexical
+`invlpg` search stops before the extracted rollback helper. The final
+mechanical follow-up follows the public helper call and checks the
+helper's restore/invalidate/ACK/refusal/reclaim ordering. No base-only
+failures exist. All four new lane pins pass in the complete content run.
+
+Of 875 common failures, 720 normalized witnesses are identical and
+155 change across 10 inspected delta groups: kernel/unsafe/asm counts,
+module/row positions and totals, inherited moving-window production-file
+lists, and two inherited UTF-8-invalid slice offsets (both trees panic;
+the shifted offset does not constitute a heal). No behavioral witness
+changed in the inspected groups. Raw paired witnesses and group members
+are retained; repository/target paths and panic thread IDs are the only
+normalization used to compare witnesses.
+
+The source census moves `250/167011/732/143` to
+`250/167011/728/139`; four inline privileged invalidations now call the
+existing helper. Historical census arms are not rewritten. The source
+comment overstating a fresh-tree MMIO bound is corrected to the actual
+4096-leaf (~16 MiB) bound; the 4097-page exhaustion replay establishes
+that bound on both base and correction. Functional bodies stay identical
+to the complete-suite content after that comment correction.
+
+Default kernel check, featured 11-package check, featured kernel release
+build and ABI provenance/surface verification all pass. The complete
+suites remain red as shown; final targeted validation of the mechanical
+follow-up is recorded separately, without a claim of a final full rerun.
+
 ## Limits
 
 There is no recovery queue for detached table frames after an unproven

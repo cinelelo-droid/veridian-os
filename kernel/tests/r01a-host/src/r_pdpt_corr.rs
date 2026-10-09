@@ -329,8 +329,27 @@ mod tests {
             &[
                 "ifletErr(error)=super::tlb::flush_vspace_invalidations_batched(",
                 "let_=self.unmap_page_no_flush(virt);",
-                "invlpg",
+                "self.rollback_large_install(virt,&journal)?;",
                 "returnErr(\"mapshootdownfailed;mappingrolledback\");",
+            ],
+        );
+        // Re-aim (w25-huge-mmio-retention): the public caller clears
+        // the PS leaf; its helper restores links, invalidates and gates
+        // reclaim on ACK. Preserve the original ordering assertion
+        // across that extraction, including the unproven refusal.
+        let rollback = flat(between(
+            &vmm,
+            "fn rollback_large_install<",
+            "fn restore_install<",
+        ));
+        assert_in_order(
+            &rollback,
+            &[
+                "self.restore_install(journal);",
+                "Self::invlpg(virt);",
+                "ifletErr(error)=super::tlb::flush_vspace_invalidations_batched(",
+                "returnErr(\"largemaprollbackinvalidationunproven;tableframesretained\");",
+                "self.reclaim_install_tables(journal);",
             ],
         );
     }
@@ -530,8 +549,8 @@ mod tests {
                 144 /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */
             ), /* Re-aim (w4-bzimage-consumer): +11 unsafe — vmx/vmxrun */
             /* Re-aim (class3-corr): +18 kernel/src LoC 148,993 -> 149,011 (retained-record + timer-arm edits) */ /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 160_265 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 160_265 -> 160_265 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (ipc-fase1): +5 unsafe */ /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip — ipc-fase1 chain (+1,248) fused onto 156,715 */ /* Re-aim (ipc-fase1): +1 file — kernel/src/ipc/buffer.rs */ /* Re-aim (ipc-fase1): +1 file kernel/src/ipc/buffer.rs, +1_131 kernel/src LoC, +5 unsafe — IPC-FASE1 buffer/window/checked-ops/deposit-plan */ /* Re-aim (w9-native-halt-console): +186 kernel/src LoC — vm.rs inject doors + vmxrun 0x4016 consume */ /* Re-aim (w9-native-halt-console): +4 unsafe — vmxrun unsafe vmwrite block */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
-            "kernel/src recount drifted — re-measure and re-aim"
-         /* heal (w25-heal-derived, r_pdpt_corr::recount_cells_remeasured): 248 -> 250; 161421 -> 166284; 645 -> 732; 141 -> 144 -- live recount */ );
+            "kernel/src recount drifted — re-measure and re-aim" /* heal (w25-heal-derived, r_pdpt_corr::recount_cells_remeasured): 248 -> 250; 161421 -> 166284; 645 -> 732; 141 -> 144 -- live recount */
+        );
     }
 
     /// (xii) `mm/mod.rs`'s identity-map PDPT clear stays a write-only

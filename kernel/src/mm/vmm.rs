@@ -459,8 +459,10 @@ impl<const T: usize, const L: usize> InstallJournal<T, L> {
 /// F-VMM-4: `map_mmio_region`'s whole-call journal — bounded to the
 /// device-BAR regions the door serves (virtio capability structures
 /// and MSI-X windows are KiB-scale; the documented bound is a
-/// ~128 MiB fresh subtree or ~16 MiB of pre-existing leaves per
-/// call, reported as `install journal exhausted`).
+/// ~16 MiB of pages per call, whether fresh or pre-existing, with
+/// a separate 256-record table-create/split bound. Every installed
+/// page consumes a leaf record; exhaustion refuses with
+/// `install journal exhausted`).
 /// Install-invalidate batch size for `map_mmio_region` and its
 /// rollback — one acknowledged shootdown covers up to this many
 /// contiguous pages at a time.

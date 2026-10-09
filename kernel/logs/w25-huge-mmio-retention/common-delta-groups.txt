@@ -1,0 +1,58 @@
+Common failures 875; changed witnesses 155; grouped deltas 10
+
+GROUP 1: 91 cases; example r_audit_merge4::tests::central_table_at_merged_truth
+-   left: (250, 167011, 732, 143)
++   left: (250, 167011, 728, 139)
+Members: r_audit_merge4::tests::central_table_at_merged_truth, r_class3_corr::tests::recount_cells_corrective_truth, r_class_audit3::tests::recount_cells_unchanged, r_conf_r1_corr::tests::kernel_src_recount_unchanged, r_conf_r1_rev1::tests::kernel_src_recount_unchanged, r_conf_r2_corr::tests::kernel_src_recount_unchanged, r_conf_r2_rev1::tests::kernel_src_recount_unchanged, r_conf_rev::tests::kernel_src_recount_unchanged, r_evid_corr::tests::recount_cells_merged_truth, r_exit_status1::tests::recount_cells_lane_truth, r_exit_status_r1_corr::tests::recount_cells_corrective_truth, r_exit_status_r1_rev1::tests::recount_cells_base_truth, r_exit_status_r2_corr::tests::recount_cells_unchanged, r_exit_status_rev1::tests::recount_cells_base_truth, r_g17::tests::recount_cells_merged_truth, r_g18::tests::recount_cells_merged_truth, r_g18_r1_corr::tests::recount_cells_merged_truth, r_g18_rev1::tests::recount_cells_merged_truth, r_g19::tests::recount_cells_merged_truth, r_g20::tests::recount_cells_merged_truth, r_g21::tests::recount_cells_merged_truth, r_g22::tests::recount_cells_merged_truth, r_g22_r1_corr::tests::kernel_src_zero_drift, r_g22_r1_corr_rev1::tests::kernel_src_zero_drift, r_g22_r2_corr::tests::kernel_src_zero_drift, r_g22_r2_corr_rev1::tests::kernel_src_zero_drift, r_g22_r3_corr::tests::kernel_src_zero_drift, r_g22_rev1::tests::kernel_src_zero_drift, r_g23::tests::recount_cells_merged_truth, r_g24::tests::recount_cells_merged_truth, r_g25::tests::recount_cells_merged_truth, r_g26::tests::recount_cells_merged_truth, r_g27::tests::recount_cells_merged_truth, r_iommu_r1_corr::tests::mechanical_recount_cells, r_iommu_rev1::tests::kernel_src_recount_cell, r_kvcache_corr::tests::kernel_src_recount_unchanged, r_kvcache_r1_corr::tests::kernel_src_recount_unchanged, r_kvcache_r1_rev::tests::kernel_src_recount_unchanged, r_kvcache_r2_corr::tests::kernel_src_recount_unchanged, r_kvcache_r2_rev1::tests::kernel_src_recount_unchanged, r_kvcache_r3_corr::tests::kernel_src_recount_unchanged, r_kvcache_rev1::tests::kernel_src_recount_unchanged, r_llm_audit1::tests::recount_cells_merged_truth, r_llm_r2_corr::tests::merged_recount_cells_at_truth, r_lo_rev1::tests::recount_cells_merged_truth, r_mem_rev1::tests::verified_recount_cells_rederive, r_mm_audit1::tests::recount_cells_merged_truth, r_mm_corr1::tests::recount_cells_at_this_head, r_mtcore_r1_corr::tests::kernel_src_recount_unchanged, r_mtcore_rev1::tests::kernel_src_recount_unchanged, r_pci_rev1::tests::recount_cells_merged_truth, r_pci_rev1_corr::tests::mechanical_recount_cells, r_pdpt_corr::tests::recount_cells_remeasured, r_pdpt_rev1::tests::recount_cells_unchanged, r_plat_rev1::tests::recount_cells_merged_truth, r_plat_wire1::tests::kernel_src_recount_cell, r_plat_wire2::tests::mechanical_recount_cells, r_plat_wire2_rev::tests::mechanical_recount_cells, r_plat_wire_r1_corr::tests::mechanical_recount_cells, r_plat_wire_rev1::tests::recount_merged_truth, r_rev_w10_guest_tick::tests::rev_kernel_census_rederived, r_shared_audit1::tests::recount_cells_merged_truth, r_shared_corr::tests::recount_cells_merged_truth, r_shared_rev1::tests::recount_cells_merged_truth, r_shellverbs_rev1::tests::kernel_src_recount_unchanged, r_sweep_w16_census::tests::t::census_at_sweep_truth, r_u23::tests::recount_cells_merged_truth, r_u25::tests::recount_cells_merged_truth, r_u27::tests::recount_cells_merged_truth, r_u29::tests::u29_lib_end_and_recount, r_u2::tests::kernel_recount_measured, r_u31::tests::u31_lib_end_and_recount, r_u38::tests::u38_kernel_recount, r_u39::tests::u39_kernel_recount, r_u40::tests::u40_kernel_recount, r_u4::tests::kernel_recount_measured, r_u5::tests::kernel_recount_measured, r_urt_r1_corr::tests::recount_cells_merged_truth, r_urt_rev1::tests::recount_cells_merged_truth, r_vfs2_corr::tests::recount_cells_merged_truth, r_vfs2_rev1::tests::kernel_src_zero_drift_recount, r_vfs3_corr::tests::recount_cells_merged_truth, r_vfs3_rev1::tests::escape_census_and_recount_merged_truth, r_vfs_corr1::tests::recount_cells_merged_truth, r_vfs_rev1::tests::recount_cells_merged_truth, r_vfscore_corr::tests::recount_cells_merged_truth, r_vfscore_r1_corr::tests::recount_cells_merged_truth, r_vfscore_r1_rev1::tests::recount_cells_merged_truth, r_vfscore_r2_corr::tests::recount_cells_merged_truth, r_vfscore_rev1::tests::recount_cells_merged_truth, r_wave4_corr::tests::kernel_recount_measured
+
+GROUP 2: 45 cases; example r_audit_mega2::tests::lexical_recount_matches_doc
+-   left: 657
++   left: 653
+Members: r_audit_mega2::tests::lexical_recount_matches_doc, r_audit_merge11_w1::tests::merge_unions_verified, r_audit_merge12_w1::tests::merge_unions_verified, r_audit_merge24::tests::merge_unions_verified, r_audit_merge25::tests::merge_unions_verified, r_audit_merge25_w1::tests::decl_census, r_audit_merge25_w1::tests::merge_unions_verified, r_audit_merge26::tests::merge_unions_verified, r_audit_merge29::tests::merge_unions_verified, r_audit_merge30::tests::merge_unions_verified, r_audit_merge31::tests::merge_unions_verified, r_audit_merge32::tests::merge_unions_verified, r_audit_merge33::tests::merge_unions_verified, r_audit_merge34::tests::merge_unions_verified, r_audit_merge35::tests::merge_unions_verified, r_audit_merge36::tests::merge_unions_verified, r_audit_merge37::tests::decl_census, r_audit_merge37::tests::merge_unions_verified, r_audit_merge38::tests::decl_census, r_audit_merge39::tests::decl_census, r_audit_merge40::tests::decl_census, r_audit_merge_27::tests::merge_unions_verified, r_audit_merge_28::tests::merge_unions_verified, r_corr_w10_ddenv_effective_scope::tests::corr_tracker_census, r_corr_w12_pit_rtc::tests::corr_bookkeeping, r_corr_w25_vfs_links::tests::corr_rev6_integrator_healed_at_base, r_corr_w9_iommu_nested_shadow::tests::corr_tracker_census, r_echo_bounds::tests::lane_bookkeeping_and_evidence_limits, r_echo_envp_argc0::tests::lane_bookkeeping_and_evidence_limits, r_echo_readback_r1::tests::lane_bookkeeping_and_evidence_limits, r_ext_virtq_correctness::tests::census_module_rows_stage_and_scope, r_rev_probe_death_siblings::tests::reaim_census, r_rev_w11_hpet_ioapic::tests::rev_tracker_census_and_bookkeeping, r_rev_w13_pic_8259::tests::review_evidence_and_bookkeeping, r_rev_w14_userfault_thread7::tests::census_literals_rederived, r_rev_w15_exception_delivery::tests::literals_rederived, r_rev_w15_net_bind::tests::bookkeeping_rederived, r_rev_w16_unsafe_docs::tests::marker_census_recount, r_rev_w25_statx::tests::merge_cascade_healed, r_rev_w9_native_halt_console::tests::rev_tracker_census_and_bookkeeping, r_w12_pit_rtc_rev1::tests::rev_tracker_census_and_bookkeeping, r_w15_blk_mount::tests::evidence_and_bookkeeping, r_w15_exception_delivery::tests::evidence_and_bookkeeping, r_w15_init_runs::tests::evidence_and_bookkeeping, r_w16_unsafe_docs::tests::safety_markers_cite_adjacent_unsafe
+
+GROUP 3: 6 cases; example r_class_audit1::tests::recount_cells_merged_truth
+- assertion `left == right` failed: kernel/src recount drifted: 250/167011/732/143
++ assertion `left == right` failed: kernel/src recount drifted: 250/167011/728/139
+-   left: (250, 167011, 732, 143)
++   left: (250, 167011, 728, 139)
+Members: r_class_audit1::tests::recount_cells_merged_truth, r_class_audit2::tests::recount_cells, r_class_rev1::tests::recount_cells_unchanged, r_class_rev_corr_rev1::tests::recount_cells_unchanged, r_class_rrc_rev1::tests::recount_cells, r_class_rrc_rev_c_rev1::tests::recount_cells
+
+GROUP 4: 3 cases; example r_u26::tests::u26_lib_end_and_recount
+- assertion `left == right` failed: merged recount drifted: 250 files 167011 LoC 732 unsafe 143 asm!
++ assertion `left == right` failed: merged recount drifted: 250 files 167011 LoC 728 unsafe 139 asm!
+-   left: (250, 167011, 732, 143)
++   left: (250, 167011, 728, 139)
+Members: r_u26::tests::u26_lib_end_and_recount, r_u28::tests::u28_lib_end_and_recount, r_wave5_corr::tests::kernel_src_recount_at_lane_truth
+
+GROUP 5: 2 cases; example r_boot_audit1::tests::f_boot_1_3_identity_arm_derefs_of_managed_memory
+- end byte index 28728 is not a char boundary; it is inside '—' (bytes 28726..28729 of string)
++ end byte index 28202 is not a char boundary; it is inside '—' (bytes 28200..28203 of string)
+Members: r_boot_audit1::tests::f_boot_1_3_identity_arm_derefs_of_managed_memory, r_boot_corr::tests::f_boot_1_3_identity_arm_gated_and_direct_map_import
+
+GROUP 6: 2 cases; example r_corr_w25_itimer::tests::corr_bookkeeping
+-   left: 13781
++   left: 13783
+-  right: 13780
++  right: 13782
+Members: r_corr_w25_itimer::tests::corr_bookkeeping, r_corr_w25_sendfile::tests::corr_bookkeeping
+
+GROUP 7: 2 cases; example r_mm_audit1::tests::cluster_census_measured
+-   left: (3013, 29, 10)
++   left: (3013, 25, 6)
+Members: r_mm_audit1::tests::cluster_census_measured, r_rev_w16_unsafe_docs::tests::sweep_reconcile_numbers
+
+GROUP 8: 2 cases; example r_rev_w23_post_userspace::tests::zero_production_bytes
++ kernel/src/mm/vmm.rs
+Members: r_rev_w23_post_userspace::tests::zero_production_bytes, r_rev_w24_http_fetch::tests::zero_production_bytes
+
+GROUP 9: 1 cases; example r_rev_w25_vfs_links::tests::defect_n_w25vl_rev6_merge_cascade_misses
+- assertion `left == right` failed: F-W25VL-REV-6 unhealed: w10 census 0 != live 1135
++ assertion `left == right` failed: F-W25VL-REV-6 unhealed: w10 census 0 != live 1136
+-  right: 1135
++  right: 1136
+Members: r_rev_w25_vfs_links::tests::defect_n_w25vl_rev6_merge_cascade_misses
+
+GROUP 10: 1 cases; example r_w16_unsafe_docs::tests::unsafe_site_census_at_lane_truth
+-   left: (250, 74, 8, 3, 657, 1, 19)
++   left: (250, 74, 8, 3, 653, 1, 19)
+Members: r_w16_unsafe_docs::tests::unsafe_site_census_at_lane_truth
