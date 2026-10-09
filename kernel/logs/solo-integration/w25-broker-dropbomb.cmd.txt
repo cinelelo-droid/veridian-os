@@ -81,4 +81,5 @@ AMBIENT / FROZEN-COLLATERAL REDS: 167 head-only, all in the
   red at BASE. Representative stanzas in own-pins.log +
   brokerdb-head-suite tails.
 
-PR: PENDING
+PR: https://github.com/cinelelo-droid/veridian-os/pull/713
+  (feat/w25-broker-dropbomb -> wave1/integration)
