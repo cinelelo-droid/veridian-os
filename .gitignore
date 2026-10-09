@@ -3312,3 +3312,34 @@ kernel/logs/w13-virtio-rng/**/target/
 # w25-audit-vmx-worldswitch sidecar rides kernel/logs/
 # solo-integration/.
 !kernel/logs/solo-integration/audit-vmx-worldswitch.cmd.txt
+# rev-w25-fix-fault-entry evidence dir (the hostile review of the
+# merged fix-w25-fault-entry lane; brace line kept verbatim; the
+# unbraced twins carry the same negations for engines that do not
+# expand braces)
+!kernel/logs/rev-w25-fix-fault-entry/**/*.{log,txt}
+!kernel/logs/rev-w25-fix-fault-entry/**/*.log
+!kernel/logs/rev-w25-fix-fault-entry/**/*.txt
+# rev-w25-fix-fault-entry sidecar rides kernel/logs/
+# solo-integration/ (bare filename negation)
+!kernel/logs/solo-integration/rev-w25-fix-fault-entry.cmd.txt
+!kernel/logs/solo-integration/fix-w25-vspace-memory.cmd.txt
+# rev-w25-fix-vspace-memory evidence dir (the hostile review of the
+# merged fix-w25-vspace-memory lane); brace line kept verbatim for the
+# sibling convention, unbraced twins carry the real negation on git
+# 2.34.1:
+!kernel/logs/rev-w25-fix-vspace-memory/**/*.{log,txt}
+!kernel/logs/rev-w25-fix-vspace-memory/**/*.log
+!kernel/logs/rev-w25-fix-vspace-memory/**/*.txt
+# rev-w25-fix-vspace-memory sidecar rides kernel/logs/solo-integration/
+# (not the lane's own dir):
+!kernel/logs/solo-integration/rev-w25-fix-vspace-memory.cmd.txt
+!kernel/logs/solo-integration/fix-w25-vspace-memory.cmd.txt
+# Lane w25-audit-pmm-cdt: evidence + sidecar; brace line kept
+# verbatim for the sibling convention, unbraced twins carry the
+# real negation on git 2.34.1:
+!kernel/logs/audit-pmm-cdt/**/*.{log,txt}
+!kernel/logs/audit-pmm-cdt/**/*.log
+!kernel/logs/audit-pmm-cdt/**/*.txt
+# audit-pmm-cdt sidecar rides kernel/logs/solo-integration/
+# (not the lane's own dir):
+!kernel/logs/solo-integration/audit-pmm-cdt.cmd.txt

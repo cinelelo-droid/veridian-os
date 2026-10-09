@@ -1,0 +1,150 @@
+# rev-w25-fix-vspace-memory -- lane command + gate record
+#
+# Lane: rev-w25-fix-vspace-memory, branch rev/w25-fix-vspace-memory.
+# Scope: hostile independent verification of the merged
+# fix-w25-vspace-memory lane (PR #782, merge c92e8e23a, parents
+# 68ae03710 + 3b47a3caf; lane head
+# 8a0f861205c970e633690fae64ba5d4762f6fafd; lane base ecb33d768; audit
+# base ba94bf018) at merged tip c92e8e23a on wave1/integration.
+# RECORD-ONLY: findings get defect pins asserting the FIXED state,
+# never production patches. Zero kernel/src bytes.
+
+## TIMESTAMP
+2026-10-09 UTC
+
+## RUNNER
+Devin (lane rev-w25-fix-vspace-memory), session
+https://app.devin.ai/sessions/4f8f971e44e1475dbb5cd7bbbf457c9a
+
+## BASE
+wave1/integration merged tip c92e8e23a (worktree
+/home/ubuntu/repos/veridian-os-rev-vspace-memory)
+
+## BRANCH
+rev/w25-fix-vspace-memory
+
+## PR
+https://github.com/cinelelo-droid/veridian-os/pull/786
+
+## VERDICT
+REVISE -- 0c/0M/2m/1n. Filed findings:
+- F-VSM-REV-1 (m): prior_arm in copy_from_user/copy_to_user snapshots
+  gs:[16]/[96]/[104] but not gs:[136] (the F-FE-9 arm epoch) -- a
+  nested copy stamps its own epoch, restores the outer triple, then
+  its own disarm_stale_slots(E_self) CAS-matches the still-E_self slot
+  and clears the just-restored arm; deterministic on every same-CPU
+  nested copy. Defect pin defect_m_vsm_rev1_prior_arm_misses_epoch.
+- F-VSM-REV-2 (n): F-VS-2's retry/mark contract covers only the seven
+  named sites -- loader/mod.rs:382 silent `let _ = vspace.unmap_page`,
+  delete_thread's stack-unmap Err arm and release_provisioned_user_stack's
+  Err arm leak-with-print, MAP_ANON rollback Err(_) prints-and-rolls;
+  no re-drive/pending mark anywhere. Defect pin
+  defect_n_vsm_rev2_unmap_outcome_discards.
+- F-VSM-REV-3 (m): the F-VS-7 upward reclaim frees emptied PT/PD/PDPT
+  frames via pmm.lock().free inside unmap_page_no_flush, BEFORE the
+  wrapper's acknowledged shootdown (and stays freed on ShootdownFailed)
+  -- a remote CPU's cached non-leaf structure entry can walk a
+  freed/reissued frame. Defect pin
+  defect_m_vsm_rev3_table_free_before_shootdown.
+
+## HOSTILE METHOD
+Re-derived every claimed closure from the MERGED tree (git objects +
+live sources), never the lane docs: canonical root stamp + every
+propagation call site enumerated and lock-order probed (VMM->EDIT
+edge, acyclic); ShootdownFailed constructions + all seven retry/mark
+legs + pending consumers; reclaim's registration-state refusal +
+caller reachability; nibble order/DoubleFree/OrderMismatch check
+order inside free(); prior_arm save/restore legs on both usercopy
+entries INCLUDING the gs:[136] epoch channel (F-VSM-REV-1 found);
+every intrusive free-list walk enumerated for hop bounds; the
+reclaim's free-vs-shootdown ordering (F-VSM-REV-3 found);
+count/store ordering + probe + armed-bit consult + coordinator
+serialization in the stale-sweep ring; single-diagnostic emission;
+per-segment detector carve + degrade legs; the unmap-caller census
+for residual discards (F-VSM-REV-2 found); merge identity
+byte-compared tip-vs-merge with merge-base..first-parent attribution
+for every delta + union-fidelity line accounting on shared files +
+committed-marker scan; fix-pin re-aim proven census-literal-only;
+scope diff vs declared grant (exact ten-file conformance).
+
+## REVIEW INVOCATION
+docs/tracku/reviews/w25-fix-vspace-memory.md (verdict REVISE
+0c/0M/2m/1n); evidence kernel/logs/rev-w25-fix-vspace-memory/
+(merge-identity.txt, integrator-production-diffs.txt,
+union-fidelity.txt, census-live.txt, f1-kernel-root.txt,
+f2-shootdown-sites.txt, f3-reclaim.txt, f4-nibble-free.txt,
+f5-prior-arm.txt, f6-hop-bounds.txt, f7-table-reclaim.txt,
+f8-stale-sweep.txt, f9-single-diagnostic.txt,
+f10-sharded-detector.txt, rev1-epoch.txt, rev2-discards.txt,
+rev3-table-free.txt).
+
+## EVIDENCE
+kernel/logs/rev-w25-fix-vspace-memory/ -- per-finding site
+enumerations + merge identity + integrator diff attribution + union
+fidelity + live census cells + residual-finding site captures.
+
+## GATES
+
+1) cargo test --lib r_rev_w25_fix_vspace_memory (one --lib):
+   `cd /tmp && RUST_MIN_STACK=16777216 \
+     R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-rev-vspace-memory \
+     CARGO_TARGET_DIR=/tmp/cargo-rev-vsm cargo test \
+     --manifest-path /home/ubuntu/repos/veridian-os-rev-vspace-memory/kernel/tests/r01a-host/Cargo.toml \
+     --lib r_rev_w25_fix_vspace_memory`
+   tail: `running 19 tests` -- 16 ok + 3 expected-red
+   (defect_m_vsm_rev1_prior_arm_misses_epoch: "F-VSM-REV-1 unhealed:
+   fn copy_from_user( prior_arm omits the arm epoch -- this copy's
+   own disarm_stale_slots(E_self) clears the restored outer arm
+   deterministically on every same-CPU nested copy";
+   defect_n_vsm_rev2_unmap_outcome_discards: "F-VSM-REV-2 unhealed:
+   the initramfs rollback still drops unmap_page's outcome (frame
+   name + error) with `let _ =`";
+   defect_m_vsm_rev3_table_free_before_shootdown: "F-VSM-REV-3
+   unhealed: emptied table frames are still freed inside
+   unmap_page_no_flush, before the acknowledged shootdown -- a remote
+   CPU's cached structure entry can walk a reissued frame").
+   `test result: FAILED. 16 passed; 3 failed; 0 ignored` -- the three
+   failures are the filed findings asserting FIXED states, red until
+   corr-w25-fix-vspace-memory-rev heals them. This is the intended
+   record-only signature.
+
+2) bash tools/check-abi-freeze.sh:
+   tail: `FAIL: committed manifest is stale or the surface drifted
+   without an amendment -- bake landed markers through the gated
+   regen path: python3 tools/freeze_manifest.py --amend -o
+   conformance/abi-freeze-1.0.manifest.txt` -- exit 1.
+   OBSERVED RED at merged tip: the committed-vs-regen diff is a
+   blank-line-only normalization drift around the vspace-memory
+   amendment row (one blank removed before, one added after); zero
+   arm-shape drift. Ambient red wall -- pinned as the observed state
+   by abi_freeze_gate_observed (red diff lines confined to blank /
+   amendment-row / section-header / sha256 shapes).
+
+3) rustfmt --edition 2021 kernel/tests/r01a-host/src/r_rev_w25_fix_vspace_memory.rs:
+   --check clean.
+
+4) US-ASCII on authored files (LC_ALL=C grep '[^ -~\t]'):
+   r_rev_w25_fix_vspace_memory.rs / w25-fix-vspace-memory.md /
+   rev-w25-fix-vspace-memory.cmd.txt = 0 non-ASCII lines each.
+
+## PAIRED ATTRIBUTION
+Zero kernel/src production bytes; records surfaces only
+(docs/tracku/reviews/, docs/tracku/AUDIT_FINDINGS.md OPEN rows,
+kernel/tests/r01a-host/src/{lib.rs,
+r_rev_w25_fix_vspace_memory.rs}, TRACK-U-NATIVE-USERLAND.md,
+.gitignore, kernel/logs/{rev-w25-fix-vspace-memory,
+solo-integration}).
+
+## RESIDUALS
+- propagate_kernel_half's VMM->EDIT edge: acyclic (no EDIT->VMM
+  anywhere) -- waived.
+- arm_stale_sweep check-then-store probe: serialized by
+  TLB_COORDINATOR on every caller -- waived.
+- reclaim_unregistered_vspace NeverRegistered-but-installed shape:
+  unreachable (only create-failure unwinds on privately minted roots
+  call it) -- waived.
+- fix-pin integrator re-aim is untagged but provably census-literal
+  only -- waived (pinned).
+- test-only unmap discards (vmm/tlb fixtures + sysmod test cleanup):
+  fixtures panic loudly on wedge; not the production class -- waived.
+- defect_* pins stay expected-red until corr-w25-fix-vspace-memory-rev.

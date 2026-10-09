@@ -11689,6 +11689,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_pci_config", /* Re-aim (w25-audit-pci-config): this lane's pin mod admitted sorted */
         "r_audit_pio_effects", /* Re-aim (w25-audit-pio-effects): this lane's pin mod admitted sorted */
         "r_audit_pmint", /* Re-aim (audit-pm-internals): this lane's mod admitted sorted */
+        "r_audit_pmm_cdt", /* Re-aim (w25-audit-pmm-cdt): this lane's pin mod admitted sorted */
         "r_audit_registry2", /* Re-aim (audit-registry-2): this lane's mod admitted sorted */
         "r_audit_sched_smp_timer", /* Re-aim (w25-audit-sched-smp-timer): this lane's pin mod admitted sorted */
         "r_audit_shellsurf", /* Re-aim (audit-shell-surface): this lane's mod admitted sorted */
@@ -12404,6 +12405,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_fix_acpi_firmware", /* Re-aim (rev-w25-fix-acpi-firmware): review pin mod admitted sorted */
         "r_rev_w25_fix_capspace", /* Re-aim (rev-w25-fix-capspace): review pin mod admitted sorted */
         "r_rev_w25_fix_component_parser", /* Re-aim (rev-w25-fix-component-parser): review pin mod admitted sorted */
+        "r_rev_w25_fix_fault_entry", /* Re-aim (rev-w25-fix-fault-entry): review pin mod admitted sorted */
         "r_rev_w25_fix_ipc_signal_wake", /* Re-aim (rev-w25-fix-ipc-signal-wake): review pin mod admitted sorted */
         "r_rev_w25_fix_irq_ipi", /* Re-aim (rev-w25-fix-irq-ipi): review pin mod admitted sorted */
         "r_rev_w25_fix_loader", /* Re-aim (rev-w25-fix-loader): review pin mod admitted sorted */
@@ -12411,6 +12413,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_fix_pci_config", /* Re-aim (rev-w25-fix-pci-config): review pin mod admitted sorted */
         "r_rev_w25_fix_tlb_liveness", /* Re-aim (rev-w25-fix-tlb-liveness): review pin mod admitted sorted */
         "r_rev_w25_fix_untyped_retype", /* Re-aim (rev-w25-fix-untyped-retype): review pin mod admitted sorted */
+        "r_rev_w25_fix_vspace_memory", /* Re-aim (rev-w25-fix-vspace-memory): review pin mod admitted sorted */
         "r_rev_w25_fix_vspace_ucv", /* Re-aim (rev-w25-fix-vspace-ucv): review pin mod admitted sorted */
         "r_rev_w25_fork_exec", /* Re-aim (rev-w25-fork-exec): review pin mod admitted sorted */
         "r_rev_w25_fspick", /* Re-aim (rev-w25-fspick): review pin mod admitted sorted */
@@ -13114,6 +13117,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-pio-effects |", /* Re-aim (w25-audit-pio-effects): this lane's ledger row admitted sorted */
         "| audit-pm-internals |", /* Re-aim (audit-pm-internals): this lane's ledger row admitted sorted */
         "| audit-plat-1 |",
+        "| audit-pmm-cdt |", /* Re-aim (w25-audit-pmm-cdt): this lane's ledger row admitted sorted */
         "| audit-registry-2 |", /* Re-aim (audit-registry-2): this lane's ledger row admitted sorted */
         "| audit-sched-1 |",
         "| audit-sched-smp-timer |", /* Re-aim (w25-audit-sched-smp-timer): this lane's ledger row admitted sorted */
@@ -13338,6 +13342,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-w25-fix-irq-ipi |", /* Re-aim (rev-w25-fix-irq-ipi): review ledger row admitted (pair-adjacent to the impl row) */
         "| corr-w25-fix-irq-ipi-rev |", /* Re-aim (corr-w25-fix-irq-ipi-rev): corr ledger row admitted (pair-adjacent to the rev row) */
         "| fix-w25-fault-entry |", /* Re-aim (fix-w25-fault-entry): this lane's ledger row admitted sorted */
+        "| rev-w25-fix-fault-entry |", /* Re-aim (rev-w25-fix-fault-entry): review ledger row admitted (pair-adjacent to the impl row) */
         "| fp-rev-1 |",
         "| g17-assistant-mutate |",
         "| g18-multitool |",
@@ -14142,6 +14147,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-vmm-atomicity |", /* Re-aim (w25-vmm-atomicity): this lane's ledger row admitted sorted */
         "| w25-vmm-destroy |", /* Re-aim (w25-vmm-destroy): this lane's ledger row admitted sorted */
         "| w25-vspace-memory |", /* Re-aim (fix-w25-vspace-memory): this lane's ledger row admitted sorted */
+        "| rev-w25-fix-vspace-memory |", /* Re-aim (rev-w25-fix-vspace-memory): review ledger row admitted (pair-adjacent to the impl row) */
         "| w25-vmx-ept |",       /* Re-aim (w25-vmx-ept): this lane's ledger row admitted sorted */
         "| w25-xattr |",         /* Re-aim (w25-xattr): this lane's ledger row admitted sorted */
         "| w25-xattr-rev |", /* Re-aim (rev-w25-xattr): review ledger row admitted sorted (pair-adjacent to the impl row) */
@@ -30252,3 +30258,54 @@ pub mod r_corr_w25_fix_irq_ipi_rev;
 // reader carries the successor_admits hatch.
 /* Re-aim (w25-audit-vmx-worldswitch): this lane's END decl */
 pub mod r_audit_vmx_worldswitch;
+// Hostile review rev-w25-fix-fault-entry of the merged
+// fix-w25-fault-entry lane (PR #780, merge 0a725f294,
+// parents 31f604dce + a0b9ceef6, base ba94bf018e, flip
+// cedae9b38, re-derivation a3dd5060e) -- all ten heals
+// re-derived at merged tip, the fused F-FE-5/F-IRQ-7
+// #GP/#PF junction verified honest (redirect consult
+// precedes every emit; the only pre-redirect emit is the
+// lock-free [#PF-EMERG]), union fidelity holds, defect
+// pins green at tip. Verdict REVISE 0C/1M/0m/5n:
+// F-FER-1 (M) copy_to_user never stacs under SMAP;
+// F-FER-2..6 (n) locked vector prints, two-hold peer
+// consult, armed never cleared, silent recovered #GP,
+// single-slot pending_fault. Review doc
+// docs/tracku/reviews/w25-fix-fault-entry.md; sidecar
+// kernel/logs/solo-integration/rev-w25-fix-fault-entry.
+// cmd.txt; evidence kernel/logs/rev-w25-fix-fault-entry/;
+// TRACK-U +1 END row | rev-w25-fix-fault-entry |. Decl
+// at END -- every prior decl before it.
+/* Re-aim (rev-w25-fix-fault-entry): this lane's END decl */
+pub mod r_rev_w25_fix_fault_entry;
+
+// Lane rev-w25-fix-vspace-memory: hostile independent verification
+// of the fix-w25-vspace-memory merge c92e8e23a (parents 68ae03710
+// integration / 3b47a3caf lane tip; lane head
+// 8a0f861205c970e633690fae64ba5d4762f6fafd; audit base ba94bf018),
+// reviewed at merged tip c92e8e23a. RECORD-ONLY: re-derives all ten
+// F-VS heals + merge byte-honesty; verdict REVISE 0c/0M/2m/1n
+// (F-VSM-REV-1 epoch cell outside prior_arm, F-VSM-REV-2 unmap
+// outcome discards at loader/sched/helpers/sysmod, F-VSM-REV-3
+// table-free before acknowledged shootdown). Review doc
+// docs/tracku/reviews/w25-fix-vspace-memory.md; sidecar kernel/logs/
+// solo-integration/rev-w25-fix-vspace-memory.cmd.txt; evidence
+// kernel/logs/rev-w25-fix-vspace-memory/; TRACK-U +1 END row
+// | rev-w25-fix-vspace-memory |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (rev-w25-fix-vspace-memory): this lane's END decl */
+pub mod r_rev_w25_fix_vspace_memory;
+
+// Lane w25-audit-pmm-cdt: record-only deep static audit of
+// physical-frame accounting + untyped retype + CDT/revocation
+// at wave1/integration tip 991a48ce9 -- F-PC-1..5 recorded OPEN
+// (uncovered-segment free bypass M; membership-oracle wrap m;
+// cross-segment coalescing m; dma_ref masked imbalance n;
+// unmanage-overflow map pages n). Doc
+// docs/tracku/AUDIT_PMM_CDT.md; sidecar kernel/logs/
+// solo-integration/audit-pmm-cdt.cmd.txt; evidence
+// kernel/logs/audit-pmm-cdt/; TRACK-U +1 END row
+// | audit-pmm-cdt |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (w25-audit-pmm-cdt): this lane's END decl */
+pub mod r_audit_pmm_cdt;

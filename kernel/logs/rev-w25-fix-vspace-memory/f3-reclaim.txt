@@ -1,0 +1,32 @@
+=== F-VS-3: reclaim refuses non-walkable ===
+pub fn reclaim_unregistered_vspace(root: PhysAddr) -> DestroyVSpaceReport {
+    let mut report = DestroyVSpaceReport {
+        leaf_frames: 0,
+        table_frames: 0,
+        free_failures: 0,
+        deferred_leaks: 0,
+    };
+    if root.as_u64() == 0 || !root.is_aligned() {
+        crate::serial_println!("[VMM] reclaim_unregistered_vspace: invalid root");
+        return report;
+    }
+    let cap_space = crate::cap::space::CAP_SPACE.lock();
+    let _edit = PAGE_TABLE_EDIT_LOCK.lock();
+    // F-VS-3 (fix-w25-vspace-memory): refuse ANYTHING but a
+    // never-registered root. A `Destroyed` root's tables were already
+    // freed and its phys possibly reissued -- walking it reads
+    // garbage entries and can free frames a live incarnation owns.
+    if vspace_registration_state(root) != VSpaceRegistration::NeverRegistered {
+        crate::serial_println!(
+            "[VMM] reclaim_unregistered_vspace: {} is not never-registered -- refusing",
+            root
+        );
+        return report;
+    }
+    // SAFETY: `phys`+`DIRECT_MAP_OFFSET` names a PMM-owned frame/table
+    // page; the root came straight out of `create_new_vspace`'s own
+--- callers (create-failure unwinds only) ---
+2006:        reclaim_unregistered_vspace(new_pml4_phys);
+2054:        reclaim_unregistered_vspace(new_pml4_phys);
+3073:        crate::serial_println!("[VMM] reclaim_unregistered_vspace: invalid root");
+3193:            "[VMM] reclaim_unregistered_vspace: {} reclaimed leaves={} tables={} free_failures={} deferred={}",

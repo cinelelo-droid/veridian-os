@@ -1,0 +1,39 @@
+=== F-VSM-REV-3: table free precedes acknowledged shootdown ===
+--- frees inside unmap_page_no_flush ---
+1306:                    if let Err(e) = pmm.lock().free(pdpt_phys, 0) {
+1331:                        if let Err(e) = pmm.lock().free(pd_phys, 0) {
+1340:                            if let Err(e) = pmm.lock().free(pdpt_phys, 0) {
+1370:                if let Err(e) = pmm.lock().free(pt_phys, 0) {
+1379:                    if let Err(e) = pmm.lock().free(pd_phys, 0) {
+1388:                        if let Err(e) = pmm.lock().free(pdpt_phys, 0) {
+2916:                    if pmm.lock().free(pt_phys, 0).is_ok() {
+2922:                if pmm.lock().free(pd_phys, 0).is_ok() {
+2928:            if pmm.lock().free(pdpt_phys, 0).is_ok() {
+3165:                    if pmm.lock().free(pt_phys, 0).is_ok() {
+3171:                if pmm.lock().free(pd_phys, 0).is_ok() {
+3177:            if pmm.lock().free(pdpt_phys, 0).is_ok() {
+--- wrapper ordering: no_flush returns, THEN flush ---
+    ///
+    /// Clears the PTE and invalidates the TLB entry.
+    /// Returns the physical address that was mapped, if any.
+    pub fn unmap_page(&mut self, virt: VirtAddr) -> Result<PhysAddr, UnmapError> {
+        crate::mm::tlb::r01d_vmm_edit_attempt(virt);
+        let _page_table_edit = PAGE_TABLE_EDIT_LOCK.lock();
+        crate::mm::tlb::r01d_vmm_edit_locked(virt);
+        let phys = self
+            .unmap_page_no_flush(virt)
+            .ok_or(UnmapError::NotMapped)?;
+        // A timed-out shootdown forbids reclaim: propagate instead of
+        // panicking — this path is reachable from syscalls and from
+        // delete_thread, which must not take the kernel down.
+        // F-VS-2: the error names the cleared frame so callers can
+        // retain it (pending mark / retry), never silently freed
+        // unproven-remote.
+        super::tlb::flush_vspace_invalidations_batched(
+            self.pml4_phys,
+            &[virt],
+            super::tlb_protocol::ShootdownOperation::Unmap,
+        )
+        .map_err(|e| UnmapError::ShootdownFailed(phys, e))?;
+        Ok(phys)
+    }
