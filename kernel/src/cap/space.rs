@@ -4839,40 +4839,54 @@ impl CapabilitySpace {
         //    `msi == None` entries so reserved-band MSI bindings
         //    (whose `irq` field carries vectors 152..=167) can never
         //    collide with IOAPIC lines.
-        {
-            let mut registry = crate::syscall::BOUND_INTERRUPTS.lock();
-            let duplicate = registry
-                .iter()
-                .flatten()
-                .any(|bound| bound.msi.is_none() && bound.irq == line);
-            if duplicate {
-                return Err(IrqControlError::Bound);
-            }
-            let mut placed = false;
-            for slot in registry.iter_mut() {
-                if slot.is_none() {
-                    *slot = Some(crate::syscall::BoundInterrupt {
-                        irq: line,
-                        notification: notification_cap.clone(),
-                        badge,
-                        claim,
-                        msi: None,
-                        // F-EXPIRQ-REV-2: the minted handler lands at
-                        // step 10 -- `None` marks the in-flight mint
-                        // window; a door failure unwinds the entry, so
-                        // the reap never sees a `None` zombie.
-                        handler: None,
-                    });
-                    placed = true;
-                    break;
+        // F-IRQ-1: every thread-side BOUND_INTERRUPTS hold runs inside
+        // `without_interrupts` -- the ISR's `trigger_hardware_interrupt`
+        // takes the same leaf lock bare at IF=0, so an IF=1 hold
+        // preempted by that IRQ would deadlock the same CPU (the
+        // ORPHANED_MSI_ROUTES precedent in abi.rs).
+        let irq_insert = {
+            let mut hold = || -> Result<(), IrqControlError> {
+                let mut registry = crate::syscall::BOUND_INTERRUPTS.lock();
+                let duplicate = registry
+                    .iter()
+                    .flatten()
+                    .any(|bound| bound.msi.is_none() && bound.irq == line);
+                if duplicate {
+                    return Err(IrqControlError::Bound);
                 }
-            }
-            if !placed {
-                return Err(IrqControlError::Denied(
-                    "bound-interrupt registry is full",
-                ));
-            }
-        }
+                let mut placed = false;
+                for slot in registry.iter_mut() {
+                    if slot.is_none() {
+                        *slot = Some(crate::syscall::BoundInterrupt {
+                            irq: line,
+                            notification: notification_cap.clone(),
+                            badge,
+                            claim,
+                            msi: None,
+                            // F-EXPIRQ-REV-2: the minted handler lands at
+                            // step 10 -- `None` marks the in-flight mint
+                            // window; a door failure unwinds the entry, so
+                            // the reap never sees a `None` zombie.
+                            handler: None,
+                        });
+                        placed = true;
+                        break;
+                    }
+                }
+                if !placed {
+                    return Err(IrqControlError::Denied(
+                        "bound-interrupt registry is full",
+                    ));
+                }
+                Ok(())
+            };
+            #[cfg(target_os = "none")]
+            let r = crate::arch::x86_64::interrupts::without_interrupts(&mut hold);
+            #[cfg(not(target_os = "none"))]
+            let r = hold();
+            r
+        };
+        irq_insert?;
         // 8. Program the RTE masked -- the binding's first delivery is
         //    armed by `SYS_IRQ_ACK` (mask-on-arrival), and the shape is
         //    the control cap's authored record or the fixed
@@ -4951,19 +4965,26 @@ impl CapabilitySpace {
         // binding -- the reap then treats a dead handler exactly like a
         // dead notification. A short second registry hold; the entry is
         // keyed on (line, claim) -- the dedupe makes that unique.
+        // F-IRQ-1: IRQ-atomic stamp (same leaf lock the ISR takes bare).
         {
-            let mut registry = crate::syscall::BOUND_INTERRUPTS.lock();
-            for slot in registry.iter_mut() {
-                let ours = slot.as_ref().map_or(false, |bound| {
-                    bound.msi.is_none() && bound.irq == line && bound.claim == claim
-                });
-                if ours {
-                    if let Some(bound) = slot.as_mut() {
-                        bound.handler = Some(installed.clone());
+            let mut hold = || {
+                let mut registry = crate::syscall::BOUND_INTERRUPTS.lock();
+                for slot in registry.iter_mut() {
+                    let ours = slot.as_ref().map_or(false, |bound| {
+                        bound.msi.is_none() && bound.irq == line && bound.claim == claim
+                    });
+                    if ours {
+                        if let Some(bound) = slot.as_mut() {
+                            bound.handler = Some(installed.clone());
+                        }
+                        break;
                     }
-                    break;
                 }
-            }
+            };
+            #[cfg(target_os = "none")]
+            crate::arch::x86_64::interrupts::without_interrupts(&mut hold);
+            #[cfg(not(target_os = "none"))]
+            hold();
         }
         crate::serial_println!(
             "[SYSCALL] SYS_IRQ_CONTROL: vector={} line={} badge={:#x}",
@@ -4999,17 +5020,24 @@ impl CapabilitySpace {
         line: u16,
         claim: Option<(DeviceId, u32)>,
     ) {
+        // F-IRQ-1: IRQ-atomic unwind (same leaf lock the ISR takes bare).
         {
-            let mut registry = crate::syscall::BOUND_INTERRUPTS.lock();
-            for slot in registry.iter_mut() {
-                let hit = slot.as_ref().map_or(false, |bound| {
-                    bound.msi.is_none() && bound.irq == line && bound.claim == claim
-                });
-                if hit {
-                    *slot = None;
-                    break;
+            let mut hold = || {
+                let mut registry = crate::syscall::BOUND_INTERRUPTS.lock();
+                for slot in registry.iter_mut() {
+                    let hit = slot.as_ref().map_or(false, |bound| {
+                        bound.msi.is_none() && bound.irq == line && bound.claim == claim
+                    });
+                    if hit {
+                        *slot = None;
+                        break;
+                    }
                 }
-            }
+            };
+            #[cfg(target_os = "none")]
+            crate::arch::x86_64::interrupts::without_interrupts(&mut hold);
+            #[cfg(not(target_os = "none"))]
+            hold();
         }
         // F-EXPIRQ-REV-5: revert the RTE the failed door programmed --
         // masked + fixed shape is the canonical unarmed state; a later
@@ -5246,29 +5274,38 @@ impl CapabilitySpace {
             // half-published state.
             let vector = crate::syscall::msi_vector_alloc().ok_or(MsiBindError::BandExhausted)?;
             let claim_key = (device, bound_gen);
-            {
-                let registry = crate::syscall::BOUND_INTERRUPTS.lock();
-                // Dedupe on (claim, table_index): a second mint of the
-                // same MSI/MSI-X entry under the same claim refuses
-                // rather than aliasing two vectors to one table slot.
-                let duplicate = registry.iter().flatten().any(|bound| {
-                    bound.claim == Some(claim_key)
-                        && bound
-                            .msi
-                            .map_or(false, |route| route.table_index == table_index)
-                });
-                let room = registry.iter().any(Option::is_none);
-                if duplicate || !room {
-                    drop(registry);
-                    crate::syscall::msi_vector_free(vector);
-                    return Err(if duplicate {
-                        MsiBindError::Invalid(
-                            "MSI table index is already bound under this claim",
-                        )
-                    } else {
-                        MsiBindError::BandExhausted
+            // F-IRQ-1: IRQ-atomic consult (same leaf lock the ISR takes
+            // bare); the vector free stays outside the hold as before.
+            let (duplicate, room) = {
+                let mut hold = || {
+                    let registry = crate::syscall::BOUND_INTERRUPTS.lock();
+                    // Dedupe on (claim, table_index): a second mint of the
+                    // same MSI/MSI-X entry under the same claim refuses
+                    // rather than aliasing two vectors to one table slot.
+                    let duplicate = registry.iter().flatten().any(|bound| {
+                        bound.claim == Some(claim_key)
+                            && bound
+                                .msi
+                                .map_or(false, |route| route.table_index == table_index)
                     });
-                }
+                    let room = registry.iter().any(Option::is_none);
+                    (duplicate, room)
+                };
+                #[cfg(target_os = "none")]
+                let r = crate::arch::x86_64::interrupts::without_interrupts(&mut hold);
+                #[cfg(not(target_os = "none"))]
+                let r = hold();
+                r
+            };
+            if duplicate || !room {
+                crate::syscall::msi_vector_free(vector);
+                return Err(if duplicate {
+                    MsiBindError::Invalid(
+                        "MSI table index is already bound under this claim",
+                    )
+                } else {
+                    MsiBindError::BandExhausted
+                });
             }
             let route = match crate::iommu::msi_bind_route(
                 bdf,
@@ -5285,51 +5322,61 @@ impl CapabilitySpace {
                     });
                 }
             };
-            {
-                let mut registry = crate::syscall::BOUND_INTERRUPTS.lock();
-                // m-36-1: re-check the (claim, table_index) dedupe inside
-                // the insert hold -- the pre-route check is not atomic
-                // with this insert, so a racing bind on the same index
-                // may have minted in between. Refuse the late insert
-                // rather than alias two vectors to one table slot.
-                let duplicate = registry.iter().flatten().any(|bound| {
-                    bound.claim == Some(claim_key)
-                        && bound
-                            .msi
-                            .map_or(false, |route| route.table_index == table_index)
-                });
-                if duplicate {
-                    drop(registry);
-                    let _ = crate::iommu::release_msi_route(&route);
-                    crate::syscall::msi_vector_free(vector);
-                    return Err(MsiBindError::Invalid(
-                        "MSI table index is already bound under this claim",
-                    ));
-                }
-                let mut placed = false;
-                for slot in registry.iter_mut() {
-                    if slot.is_none() {
-                        *slot = Some(crate::syscall::BoundInterrupt {
-                            irq: vector,
-                            notification: notification_cap.clone(),
-                            badge,
-                            claim: Some(claim_key),
-                            msi: Some(route),
-                            // F-EXPIRQ-REV-2: in-flight mint window --
-                            // the handler edge lands after the mint
-                            // below; a failed door unwinds the entry.
-                            handler: None,
-                        });
-                        placed = true;
-                        break;
+            // F-IRQ-1: the dedupe recheck + insert runs IRQ-atomic
+            // (same leaf lock the ISR takes bare); the route/vector
+            // teardown still runs after the hold drops.
+            let msi_insert = {
+                let mut hold = || -> Result<(), MsiBindError> {
+                    let mut registry = crate::syscall::BOUND_INTERRUPTS.lock();
+                    // m-36-1: re-check the (claim, table_index) dedupe inside
+                    // the insert hold -- the pre-route check is not atomic
+                    // with this insert, so a racing bind on the same index
+                    // may have minted in between. Refuse the late insert
+                    // rather than alias two vectors to one table slot.
+                    let duplicate = registry.iter().flatten().any(|bound| {
+                        bound.claim == Some(claim_key)
+                            && bound
+                                .msi
+                                .map_or(false, |route| route.table_index == table_index)
+                    });
+                    if duplicate {
+                        return Err(MsiBindError::Invalid(
+                            "MSI table index is already bound under this claim",
+                        ));
                     }
-                }
-                if !placed {
-                    drop(registry);
-                    let _ = crate::iommu::release_msi_route(&route);
-                    crate::syscall::msi_vector_free(vector);
-                    return Err(MsiBindError::BandExhausted);
-                }
+                    let mut placed = false;
+                    for slot in registry.iter_mut() {
+                        if slot.is_none() {
+                            *slot = Some(crate::syscall::BoundInterrupt {
+                                irq: vector,
+                                notification: notification_cap.clone(),
+                                badge,
+                                claim: Some(claim_key),
+                                msi: Some(route),
+                                // F-EXPIRQ-REV-2: in-flight mint window --
+                                // the handler edge lands after the mint
+                                // below; a failed door unwinds the entry.
+                                handler: None,
+                            });
+                            placed = true;
+                            break;
+                        }
+                    }
+                    if !placed {
+                        return Err(MsiBindError::BandExhausted);
+                    }
+                    Ok(())
+                };
+                #[cfg(target_os = "none")]
+                let r = crate::arch::x86_64::interrupts::without_interrupts(&mut hold);
+                #[cfg(not(target_os = "none"))]
+                let r = hold();
+                r
+            };
+            if let Err(err) = msi_insert {
+                let _ = crate::iommu::release_msi_route(&route);
+                crate::syscall::msi_vector_free(vector);
+                return Err(err);
             }
             // Mint: singleton encoding `(v << 16) | v` -- the cap IS the
             // vector, so `irq_ack_allowed` and the singleton rule apply
@@ -5372,22 +5419,30 @@ impl CapabilitySpace {
             // F-EXPIRQ-REV-2: record the minted handler edge on the
             // live binding -- keyed on (claim, table_index) like the
             // dedupe, under a short second registry hold.
+            // F-IRQ-1: IRQ-atomic stamp (same leaf lock the ISR takes
+            // bare).
             {
-                let mut registry = crate::syscall::BOUND_INTERRUPTS.lock();
-                for slot in registry.iter_mut() {
-                    let ours = slot.as_ref().map_or(false, |bound| {
-                        bound.claim == Some(claim_key)
-                            && bound
-                                .msi
-                                .map_or(false, |r| r.table_index == table_index)
-                    });
-                    if ours {
-                        if let Some(bound) = slot.as_mut() {
-                            bound.handler = Some(installed.clone());
+                let mut hold = || {
+                    let mut registry = crate::syscall::BOUND_INTERRUPTS.lock();
+                    for slot in registry.iter_mut() {
+                        let ours = slot.as_ref().map_or(false, |bound| {
+                            bound.claim == Some(claim_key)
+                                && bound
+                                    .msi
+                                    .map_or(false, |r| r.table_index == table_index)
+                        });
+                        if ours {
+                            if let Some(bound) = slot.as_mut() {
+                                bound.handler = Some(installed.clone());
+                            }
+                            break;
                         }
-                        break;
                     }
-                }
+                };
+                #[cfg(target_os = "none")]
+                crate::arch::x86_64::interrupts::without_interrupts(&mut hold);
+                #[cfg(not(target_os = "none"))]
+                hold();
             }
             crate::serial_println!(
                 "[SYSCALL] SYS_INTERRUPT_MSI_BIND: bdf={} index={} irte={} vector={:#x} addr={:#x}",
@@ -5419,16 +5474,23 @@ impl CapabilitySpace {
         vector: u16,
         claim_key: (DeviceId, u32),
     ) {
-        let mut registry = crate::syscall::BOUND_INTERRUPTS.lock();
-        for slot in registry.iter_mut() {
-            let hit = slot.as_ref().map_or(false, |bound| {
-                bound.irq == vector && bound.claim == Some(claim_key)
-            });
-            if hit {
-                *slot = None;
-                break;
+        // F-IRQ-1: IRQ-atomic unwind (same leaf lock the ISR takes bare).
+        let mut hold = || {
+            let mut registry = crate::syscall::BOUND_INTERRUPTS.lock();
+            for slot in registry.iter_mut() {
+                let hit = slot.as_ref().map_or(false, |bound| {
+                    bound.irq == vector && bound.claim == Some(claim_key)
+                });
+                if hit {
+                    *slot = None;
+                    break;
+                }
             }
-        }
+        };
+        #[cfg(target_os = "none")]
+        crate::arch::x86_64::interrupts::without_interrupts(&mut hold);
+        #[cfg(not(target_os = "none"))]
+        hold();
     }
 
     /// Non-virtio profiles mint no claim handles -- the MSI door cannot

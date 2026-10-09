@@ -70,7 +70,11 @@ pub struct InterruptFrame {
 /// naming anything other than the handler's own stack page yields no
 /// rows at all. Both lose diagnostics but never raise a second fault.
 fn bounded_stack_dump(frame: &InterruptFrame) {
-    crate::serial_println!("[DEBUG] Stack dump from RSP:");
+    // F-IRQ-7: exception-context diagnostics go through the lock-free
+    // emergency path — every caller is a fatal exception handler, and a
+    // locked print here deadlocks when the faulting context already
+    // holds SERIAL (serial.rs:35 precedent).
+    crate::serial::emergency_write_str("\n[DEBUG] Stack dump from RSP:\n");
     let frame_page = (frame as *const InterruptFrame as u64) & !0xfff;
     let rsp_aligned = frame.rsp & !7;
     for i in -8i64..24i64 {
@@ -80,7 +84,12 @@ fn bounded_stack_dump(frame: &InterruptFrame) {
             // stack page, which the CPU provably mapped pushing the frame.
             let val = unsafe { *(addr as *const u64) };
             let marker = if addr == frame.rsp { "=>" } else { "  " };
-            crate::serial_println!("{} {:#018x}: {:#018x}", marker, addr, val);
+            crate::serial::emergency_write_str(marker);
+            crate::serial::emergency_write_str(" 0x");
+            crate::serial::emergency_write_hex(addr);
+            crate::serial::emergency_write_str(": 0x");
+            crate::serial::emergency_write_hex(val);
+            crate::serial::emergency_write_str("\n");
         }
     }
 }
@@ -478,14 +487,19 @@ pub fn usercopy_recovery_self_test() {
 /// `frame.rip` through real mutability instead of re-deriving a `*mut`
 /// write handle from a live shared reference (F-PU-2, w25-ucv-aliasing).
 pub extern "C" fn general_protection_handler(frame: &mut InterruptFrame) {
-    // DEBUG: Unconditional print to catch ALL #GP faults
-    crate::serial_println!(
-        "[#GP DEBUG] RIP={:#x} CS={:#x} err={:#x} RSP={:#x}",
-        frame.rip,
-        frame.cs,
-        frame.error_code,
-        frame.rsp
-    );
+    // F-IRQ-7: unconditional print to catch ALL #GP faults — through
+    // the lock-free emergency path; a #GP raised inside a SERIAL hold
+    // would re-lock the same mutex on the faulting stack and lose the
+    // CPU with no record.
+    crate::serial::emergency_write_str("\n[#GP DEBUG] rip=0x");
+    crate::serial::emergency_write_hex(frame.rip);
+    crate::serial::emergency_write_str(" cs=0x");
+    crate::serial::emergency_write_hex(frame.cs);
+    crate::serial::emergency_write_str(" err=0x");
+    crate::serial::emergency_write_hex(frame.error_code);
+    crate::serial::emergency_write_str(" rsp=0x");
+    crate::serial::emergency_write_hex(frame.rsp);
+    crate::serial::emergency_write_str("\n");
     // Intercept kernel GP faults inside the current CPU's armed usercopy
     // window and recover gracefully. Only redirect when the faulting RIP
     // is inside the [start, end) interval recorded by the copy routine;
@@ -505,18 +519,25 @@ pub extern "C" fn general_protection_handler(frame: &mut InterruptFrame) {
     if handle_user_fault(frame, 0) {
         return;
     }
-    crate::serial_println!("╔══════════════════════════════════════════╗");
-    crate::serial_println!("║     GENERAL PROTECTION FAULT             ║");
-    crate::serial_println!("╠══════════════════════════════════════════╣");
-    crate::serial_println!("║ RIP:    {:#018x}             ║", frame.rip);
-    crate::serial_println!("║ RSP:    {:#018x}             ║", frame.rsp);
-    crate::serial_println!("║ CS:     {:#06x}                         ║", frame.cs);
-    crate::serial_println!("║ Error:  {:#018x}             ║", frame.error_code);
-    crate::serial_println!("║ RAX:    {:#018x}             ║", frame.rax);
-    crate::serial_println!("║ RBX:    {:#018x}             ║", frame.rbx);
-    crate::serial_println!("║ RCX:    {:#018x}             ║", frame.rcx);
-    crate::serial_println!("║ RDX:    {:#018x}             ║", frame.rdx);
-    crate::serial_println!("╚══════════════════════════════════════════╝");
+    // F-IRQ-7: the fatal dump is exception context too — same
+    // lock-free path (a locked print here can deadlock mid-fault).
+    crate::serial::emergency_write_str("\n[EXCEPTION] #GP rip=0x");
+    crate::serial::emergency_write_hex(frame.rip);
+    crate::serial::emergency_write_str(" rsp=0x");
+    crate::serial::emergency_write_hex(frame.rsp);
+    crate::serial::emergency_write_str(" cs=0x");
+    crate::serial::emergency_write_hex(frame.cs);
+    crate::serial::emergency_write_str(" err=0x");
+    crate::serial::emergency_write_hex(frame.error_code);
+    crate::serial::emergency_write_str(" rax=0x");
+    crate::serial::emergency_write_hex(frame.rax);
+    crate::serial::emergency_write_str(" rbx=0x");
+    crate::serial::emergency_write_hex(frame.rbx);
+    crate::serial::emergency_write_str(" rcx=0x");
+    crate::serial::emergency_write_hex(frame.rcx);
+    crate::serial::emergency_write_str(" rdx=0x");
+    crate::serial::emergency_write_hex(frame.rdx);
+    crate::serial::emergency_write_str("\n[FATAL] General Protection Fault is unrecoverable -- halting\n");
 
     // F-ARCH-A2 (w25-arch-diag): the dump walks only bytes sharing the
     // live InterruptFrame's own stack page -- an unbounded rsp-derived
@@ -553,15 +574,20 @@ pub extern "C" fn page_fault_handler(frame: &mut InterruptFrame) {
     #[cfg(feature = "r01e-tcb-pf-diagnostic")]
     crate::sched::scheduler::r01e_note_page_fault(frame, faulting_address);
 
-    // DEBUG: Unconditional print to catch ALL page faults
-    crate::serial_println!(
-        "[#PF DEBUG] addr={:#x} RIP={:#x} CS={:#x} err={:#x} RSP={:#x}",
-        faulting_address,
-        frame.rip,
-        frame.cs,
-        frame.error_code,
-        frame.rsp
-    );
+    // F-IRQ-7: unconditional print to catch ALL page faults — the same
+    // lock-free emergency path as the [#PF-EMERG] record above; the
+    // locked print could deadlock a #PF raised inside a SERIAL hold.
+    crate::serial::emergency_write_str("\n[#PF DEBUG] addr=0x");
+    crate::serial::emergency_write_hex(faulting_address);
+    crate::serial::emergency_write_str(" rip=0x");
+    crate::serial::emergency_write_hex(frame.rip);
+    crate::serial::emergency_write_str(" cs=0x");
+    crate::serial::emergency_write_hex(frame.cs);
+    crate::serial::emergency_write_str(" err=0x");
+    crate::serial::emergency_write_hex(frame.error_code);
+    crate::serial::emergency_write_str(" rsp=0x");
+    crate::serial::emergency_write_hex(frame.rsp);
+    crate::serial::emergency_write_str("\n");
 
     // Intercept kernel #PF only when it occurs inside the armed usercopy
     // window. The faulting RIP must be in [start, end); this prevents
@@ -603,22 +629,24 @@ pub extern "C" fn page_fault_handler(frame: &mut InterruptFrame) {
         core::arch::asm!("mov {}, cr3", out(reg) cr3_val, options(nomem, nostack));
     }
 
-    crate::serial_println!("╔══════════════════════════════════════════╗");
-    crate::serial_println!("║            PAGE FAULT                    ║");
-    crate::serial_println!("╠══════════════════════════════════════════╣");
-    crate::serial_println!("║ Address: {:#018x}             ║", faulting_address);
-    crate::serial_println!("║ RIP:     {:#018x}             ║", frame.rip);
-    crate::serial_println!("║ CR3:     {:#018x}             ║", cr3_val);
-    crate::serial_println!(
-        "║ Error:   {} {} {}{}{}         ",
-        present,
-        write,
-        user,
-        rsvd,
-        ifetch
-    );
-    crate::serial_println!("║ RSP:     {:#018x}             ║", frame.rsp);
-    crate::serial_println!("╚══════════════════════════════════════════╝");
+    // F-IRQ-7: lock-free fatal dump (same serial-hold deadlock class).
+    crate::serial::emergency_write_str("\n[EXCEPTION] #PF addr=0x");
+    crate::serial::emergency_write_hex(faulting_address);
+    crate::serial::emergency_write_str(" rip=0x");
+    crate::serial::emergency_write_hex(frame.rip);
+    crate::serial::emergency_write_str(" cr3=0x");
+    crate::serial::emergency_write_hex(cr3_val);
+    crate::serial::emergency_write_str(" rsp=0x");
+    crate::serial::emergency_write_hex(frame.rsp);
+    crate::serial::emergency_write_str(" err=");
+    crate::serial::emergency_write_str(present);
+    crate::serial::emergency_write_str(" ");
+    crate::serial::emergency_write_str(write);
+    crate::serial::emergency_write_str(" ");
+    crate::serial::emergency_write_str(user);
+    crate::serial::emergency_write_str(rsvd);
+    crate::serial::emergency_write_str(ifetch);
+    crate::serial::emergency_write_str("\n[FATAL] Page Fault is unrecoverable -- halting\n");
 
     // F-ARCH-A2 (w25-arch-diag): same bounded walk -- an unbounded
     // rsp-derived deref here is a second #PF, i.e. a double fault.
