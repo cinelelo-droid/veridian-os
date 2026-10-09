@@ -271,7 +271,29 @@ fn register_online_cpu_index(cpu: usize, pml4: PhysAddr) -> Result<(), TlbShootd
     let bit = cpu_bit(cpu).ok_or(TlbShootdownError::UnsupportedCpu)?;
     ACTIVE_VSPACES[cpu].store(pml4.as_u64(), Ordering::Release);
     PENDING_VSPACES[cpu].store(0, Ordering::Release);
+    // F-FTLB-REV-1: a quarantined CPU never rejoins target masks --
+    // consult the quarantine record and refuse the resurrection.
+    if QUARANTINED_TLB_CPUS.load(Ordering::Acquire) & bit != 0 {
+        return Ok(());
+    }
     ONLINE_TLB_CPUS.fetch_or(bit, Ordering::Release);
+    // F-FTLB-REV-1 (corr-w25-fix-tlb-rev): mark_tlb_cpu_offline's
+    // eviction is terminal for the boot, not advisory. The re-add leg
+    // is real: publish_tlb is a certified idempotent,
+    // duplicate-execution-safe commit-chain effect (smp.rs
+    // help_commit_chain), so a retry/duplicate run re-enters here for
+    // an evicted CPU. The refusal returns Ok because the commit-chain
+    // closure is an infallible Fn() effect that .expect()s success --
+    // this CPU's online state is already resolved as evicted. The
+    // vspace records above still publish: they are the fail-closed
+    // evidence the destroy consult reads, and a still-executing
+    // quarantined CPU keeps them accurate.
+    // Re-check after the OR: a quarantine that landed in the check..OR
+    // gap still wins -- undo our own bit rather than resurrect.
+    if QUARANTINED_TLB_CPUS.load(Ordering::Acquire) & bit != 0 {
+        ONLINE_TLB_CPUS.fetch_and(!bit, Ordering::AcqRel);
+        return Ok(());
+    }
     crate::syscall::note_cpu_online(cpu);
     Ok(())
 }
@@ -760,9 +782,17 @@ pub fn handle_tlb_shootdown_ipi() {
     if PUBLISH_SEQ.load(Ordering::Acquire) != seq {
         return;
     }
-    // The request may have terminated between the sequence snapshot and the
-    // field reads; re-verify the live-state gate before invalidating.
-    if REQUEST_STATE.load(Ordering::Acquire) != state {
+    // F-FTLB-REV-2 (corr-w25-fix-tlb-rev): re-verify request IDENTITY
+    // before invalidating, not phase equality. The request's own
+    // Published->IpisSent / IpisSent->WaitingForAcks advances legitimately
+    // move REQUEST_STATE under a stalled handler -- the old phase-equality
+    // gate dropped a targeted ack and manufactured a spurious TimedOut
+    // that quarantined a healthy CPU. A terminated-without-republish
+    // request keeps its id, so this arm can only waste one redundant CR3
+    // reload; a republish changes REQUEST_ID and is refused here, and
+    // acknowledge_local re-verifies the same id before accepting a bit,
+    // so a torn sample can never land an ack.
+    if REQUEST_ID.load(Ordering::Acquire) != id {
         return;
     }
     if target_mask & bit == 0 {
