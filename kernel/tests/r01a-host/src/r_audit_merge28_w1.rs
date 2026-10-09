@@ -79,8 +79,7 @@ mod tests {
 
     /// The single first-parent merge of the audited
     /// window, carried by the doc's merge-survival table.
-    const LANDINGS: [(&str, &str); 1] =
-        [("5938bdb06", "rev-w25-fix-capspace (PR #736)")];
+    const LANDINGS: [(&str, &str); 1] = [("5938bdb06", "rev-w25-fix-capspace (PR #736)")];
 
     /// The two non-merge spine commits inside the window:
     /// integrator census re-anchors and the F-CFX-REV-1..5
