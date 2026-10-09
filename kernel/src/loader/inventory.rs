@@ -43,7 +43,10 @@ pub fn publish(vspace: &mut PageTableManager) {
         .map_page(
             VirtAddr(INVENTORY_MAP_VADDR),
             PhysAddr::new(frame.as_u64()),
-            PageFlags::PRESENT | PageFlags::USER,
+            // F-LD-2: read-only user data is NX under the tree's
+            // n-WAVE5-4 convention — same as loader/mod.rs's
+            // telemetry arm; the inventory page is data, never code.
+            PageFlags::PRESENT | PageFlags::USER | PageFlags::NO_EXECUTE,
         )
         .expect("[INVENTORY] Failed to map publication page");
     serial_println!(
