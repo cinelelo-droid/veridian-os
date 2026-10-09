@@ -1,0 +1,21 @@
+ kernel/tests/r01a-host/src/lib.rs                  |  13 +
+ kernel/tests/r01a-host/src/r_rev_w25_corr_vu.rs    | 525 +++++++++++++++++++++
+ 15 files changed, 1159 insertions(+)
+ kernel/tests/r01a-host/src/lib.rs                  |   18 +
+ kernel/tests/r01a-host/src/r_audit_merge25_w1.rs   |  510 ++
+ 12 files changed, 7453 insertions(+), 1 deletion(-)
+ kernel/tests/r01a-host/src/lib.rs                  |  12 +
+ .../r01a-host/src/r_rev_w25_broker_dropbomb.rs     | 765 +++++++++++++++++++++
+ 12 files changed, 1253 insertions(+)
+ kernel/tests/r01a-host/src/lib.rs                  |    12 +
+ kernel/tests/r01a-host/src/r_audit_mega2.rs        |   201 +
+ 5 files changed, 11949 insertions(+)
+ .../r01a-host/src/r_corr_w25_broker_dropbomb.rs    |   532 +
+ .../r01a-host/src/r_fix_w25_broker_dropbomb.rs     |    59 +-
+ 17 files changed, 30416 insertions(+), 8 deletions(-)
+ kernel/tests/r01a-host/src/lib.rs                  |  13 +
+ kernel/tests/r01a-host/src/r_corr_w25_corr_vu.rs   | 746 +++++++++++++++++++++
+ 18 files changed, 1236 insertions(+), 15 deletions(-)
+ kernel/tests/r01a-host/src/r_audit_mega2.rs        |   9 +-
+ .../tests/r01a-host/src/r_corr_w25_audit_mega2.rs  | 514 +++++++++++++++++++++
+ 25 files changed, 989 insertions(+), 37 deletions(-)
