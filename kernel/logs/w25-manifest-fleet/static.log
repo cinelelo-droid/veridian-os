@@ -1,0 +1,24 @@
+run-ai-g17-tcg.sh: shared preflight; build/guest tail identical; syntax/help PASS
+run-ai-g18-tcg.sh: shared preflight; build/guest tail identical; syntax/help PASS
+run-ai-g19-tcg.sh: shared preflight; build/guest tail identical; syntax/help PASS
+run-ai-g20-tcg.sh: shared preflight; build/guest tail identical; syntax/help PASS
+run-ai-g21-tcg.sh: shared preflight; build/guest tail identical; syntax/help PASS
+run-ai-g22-tcg.sh: shared preflight; build/guest tail identical; syntax/help PASS
+run-g11-tcg.sh: shared preflight; build/guest tail identical; syntax/help PASS
+run-g12-tcg.sh: shared preflight; build/guest tail identical; syntax/help PASS
+run-g14-tcg.sh: shared preflight; build/guest tail identical; syntax/help PASS
+run-g15-tcg.sh: shared preflight; build/guest tail identical; syntax/help PASS
+run-g23-tcg.sh: shared preflight; build/guest tail identical; syntax/help PASS
+run-g24-tcg.sh: shared preflight; build/guest tail identical; syntax/help PASS
+run-g25-tcg.sh: shared preflight; build/guest tail identical; syntax/help PASS
+run-g26-tcg.sh: shared preflight; build/guest tail identical; syntax/help PASS
+run-g27-tcg.sh: shared preflight; build/guest tail identical; syntax/help PASS
+run-g9-tcg.sh: shared preflight; build/guest tail identical; syntax/help PASS
+run-userland-tcg.sh: shared preflight; build/guest tail identical; syntax/help PASS
+Shared reader: Bash syntax PASS
+Python syntax: both test files PASS
+Production, manifest CLI/tests, userland manifest, conformance and release tool: no diff
+Harness: no new modules; exactly one sorted successor row
+Ledger: one appended END row; earlier bytes unchanged
+Default roster: 21 rows, byte-identical; sha256 c2c48af5518db0d83ab43c43892ccf8b206efe1eec0291ecff4bb53b60d26722
+Separate smoke runner and echo pin: byte-identical to lane base after restoration

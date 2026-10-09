@@ -1,0 +1,20 @@
+BASE: 4a6a495b8354e1abe5a62cc3dae8c5081279e0c0
+Identical SHA-256 of BASE and checked content from the first tar_entries=() line onward:
+
+0c5aea2be427341ac1bd7ab81d7560a0b8a3197fa7d9cafbc717ec367d0dbeff  tools/run-ai-g17-tcg.sh
+630fb7be694d44ef54e46df78e02f74554506d69aad06ec60e684801b6c3569b  tools/run-ai-g18-tcg.sh
+058a4df18486493cc70b0b5e203981adb86ab5e99cbecf0b0cc4076613cb626c  tools/run-ai-g19-tcg.sh
+39d8a8cbcd48af58c538857909aed7db6ed50d3063a52c934019b398216dee01  tools/run-ai-g20-tcg.sh
+7a19dc78848c9639266a64826c397b4fdf2b4a75557a5561be373df4a39d172a  tools/run-ai-g21-tcg.sh
+f718866a320890592671e36b49f7c9a06d422178cd659dba655449b0a95b27ee  tools/run-ai-g22-tcg.sh
+04cac4aed4e346a645b4ca83b5171ad9a3335f65d8d4e6dcdcf35a02805adf96  tools/run-g11-tcg.sh
+64eab5d141ecf4dddffab7dab2bccdd54107c18ca14e81376252093eae72ea5d  tools/run-g12-tcg.sh
+11b4ae71015aff3524975f5adab137cd593178d47040e81125e511b1ebf6dce9  tools/run-g14-tcg.sh
+97e17a6f84277f57c0692e0e645d2adfe2fbc189c5c59e8907bf8f7e5deac9d6  tools/run-g15-tcg.sh
+2bb40d3e908f3babc8907e09cee791d21d09b3af96101af107e069d9d55d5b03  tools/run-g23-tcg.sh
+29913e7e731bdcd98cab04b9cd20b8784c7d4ff2529aca51925956b128074f7d  tools/run-g24-tcg.sh
+0a1cdd101fe9118f3f6c5e9e5e8c512030ce85cab59d84abeb6042b14672b51d  tools/run-g25-tcg.sh
+6d2cba54eeea9140c98065ff206cfd4614576fb6171d94e067d917599321321f  tools/run-g26-tcg.sh
+ca8ff7ac777d88d9ff429121c14e79293768fc9666502fdf4aadd5a40c2912ba  tools/run-g27-tcg.sh
+b900a9470cc493397a854d6f63a0a6ee79685e4dc22deeb33fcb0a2871325c54  tools/run-g9-tcg.sh
+1d5fc8e02d6c3b3e807fba62bd5870c992983d9d462e0ade0227fde72a8b1fb8  tools/run-userland-tcg.sh

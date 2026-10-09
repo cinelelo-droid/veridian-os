@@ -1,0 +1,34 @@
+Raw receipts are retained in /workspace/scratch.
+Checked-in logs strip trailing whitespace and terminal blank lines only.
+members.txt is a byte-exact staging stream snapshot.
+
+base-tests.log
+  raw: 18b5367b305f5b695a64e580ba147b058f66076afbae57bbd4e88505c1d95420  196183 bytes  /workspace/scratch/manifest-fleet-base-tests.log
+  saved: 951f2a752a90fc0dcbe8d023d1772b8c7921e0c00013c305e04f381ab1d24b96  196103 bytes
+head-tests.log
+  raw: a3165511a2bd890e05a9253cf7e86fff5bcad373071e4fa1e6df045f5a2dee07  39033 bytes  /workspace/scratch/manifest-fleet-head-tests.log
+  saved: a3165511a2bd890e05a9253cf7e86fff5bcad373071e4fa1e6df045f5a2dee07  39033 bytes
+cli-tests.log
+  raw: 5fe371b22f4469d1e7d428160d7928e5f1b05a0c59d52ec3a8be9223093a8af5  2465 bytes  /workspace/scratch/manifest-fleet-cli-tests.log
+  saved: 5fe371b22f4469d1e7d428160d7928e5f1b05a0c59d52ec3a8be9223093a8af5  2465 bytes
+initial-related-host.log
+  raw: 67227cdea2245197c46e6cc03d6c040f083283a62359c98aacaef99d192b0f50  407710 bytes  /workspace/scratch/manifest-fleet-initial-related-host.log
+  saved: 67227cdea2245197c46e6cc03d6c040f083283a62359c98aacaef99d192b0f50  407710 bytes
+related-host.log
+  raw: 2cea396c4597a7605690f6516bb9e1cd150fe1434daca9d9295fab4599b02dc8  407245 bytes  /workspace/scratch/manifest-fleet-related-host.log
+  saved: 2c5558a1a5b3bb980c831afad1118cf23dc63b2bc570553a16b78bf63b7ab2a5  407244 bytes
+kernel-check.log
+  raw: 9b1b85d471c6218556f2eebfabd50ea85f4693408cc2da4d4855168329b3bb8d  195975 bytes  /workspace/scratch/manifest-fleet-kernel-check.log
+  saved: 9b1b85d471c6218556f2eebfabd50ea85f4693408cc2da4d4855168329b3bb8d  195975 bytes
+featured-check.log
+  raw: 0e32f411087c0431744c11b54be102e632d2422d22ba5814010d392dc38fe357  403410 bytes  /workspace/scratch/manifest-fleet-featured-check.log
+  saved: 0e32f411087c0431744c11b54be102e632d2422d22ba5814010d392dc38fe357  403410 bytes
+content-abi.log
+  raw: 65160bf364beebaf2d612e2df79890ee8b42b10a73961e9dd301f82a6dc43cfd  213 bytes  /workspace/scratch/manifest-fleet-content-abi.log
+  saved: 65160bf364beebaf2d612e2df79890ee8b42b10a73961e9dd301f82a6dc43cfd  213 bytes
+static.log
+  raw: 9ca1a5ed3033addd84e2fd0acdf9dca2c234cb8b7c904c09d5f17a2d4dc94aea  1829 bytes  /workspace/scratch/manifest-fleet-static.log
+  saved: 9ca1a5ed3033addd84e2fd0acdf9dca2c234cb8b7c904c09d5f17a2d4dc94aea  1829 bytes
+members.txt
+  raw: c2c48af5518db0d83ab43c43892ccf8b206efe1eec0291ecff4bb53b60d26722  992 bytes  /workspace/scratch/manifest-fleet-members.txt
+  saved: c2c48af5518db0d83ab43c43892ccf8b206efe1eec0291ecff4bb53b60d26722  992 bytes

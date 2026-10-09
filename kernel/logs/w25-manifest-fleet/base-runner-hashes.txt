@@ -1,0 +1,20 @@
+BASE: 4a6a495b8354e1abe5a62cc3dae8c5081279e0c0
+SHA-256 of each original runner at the common-matrix baseline:
+
+179c830294795b4ad7e61163878025536a930e33fe4fed42a9afa0e813884a7f  tools/run-ai-g17-tcg.sh
+e920bda7e555684c6ccf4199446cca6c0ad2ccb80b873e1c4d3691f581428a23  tools/run-ai-g18-tcg.sh
+0d74523c8fd6b752df7e13ff53f2bedc7c4e24991c1fa734dff72d721abb943f  tools/run-ai-g19-tcg.sh
+b3c77069cab54fa68ab9103159b549abd1cb368baec2381d4575f62728ae4b5c  tools/run-ai-g20-tcg.sh
+eac2e31be38da5e867877c2e404b824132b0164a27716f1327b99b23b2520f2a  tools/run-ai-g21-tcg.sh
+9afb4677b86c25c6c58295a930e7e6cacac364c1606273e9497c56c243836c39  tools/run-ai-g22-tcg.sh
+72ac472a2a899c84189e2ba956db3b1f0d4dfbddebceca7e90102a8e0a3d7943  tools/run-g11-tcg.sh
+9cca9230997adbe13e230e9d1aa40fed21ab5c79948562a5c3323792b9ec6ee2  tools/run-g12-tcg.sh
+197734e5e09411ba936dd0ceedb2ae7f0f60b9fcafb7fa41e064bc342c01e4c7  tools/run-g14-tcg.sh
+85c275cfa7499d8115ea7b942caa3f421ba7ece42392581241d0e6f6af0b0837  tools/run-g15-tcg.sh
+bb3aba5592c62af6cba0fedd0ad464f50664276e97ca3b96ccfbf46b9f390120  tools/run-g23-tcg.sh
+513296648e8d256044856cd1ce40db3c2f7e05c5c21ff46fdfbf81ff5e58138a  tools/run-g24-tcg.sh
+76f4ab22167856a52b9c4b9f1f2c441d1549692352a1c8e23cc4a111930f50dc  tools/run-g25-tcg.sh
+42da57a9f5752f6538ad8d82bd743bb71aa16cdecefa1ce2313b6ac5718fe033  tools/run-g26-tcg.sh
+8a5083a221150da8f6a35db9d68945c4147901ee4670d576ba2aed90cddba4d6  tools/run-g27-tcg.sh
+a58a8f9894f329de9a90f4cd503844d5dffec7ccccf8dd8482a373604f990097  tools/run-g9-tcg.sh
+63093ce7bf5b692d700d2209d19e3688df8c8477923562143d9517f23ebdd2fd  tools/run-userland-tcg.sh

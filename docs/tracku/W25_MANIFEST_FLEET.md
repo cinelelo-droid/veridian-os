@@ -53,6 +53,13 @@ are kept. The separate smoke runner and its pin retain their prior bytes.
 No host module declaration is added; one sorted successor-row admission
 and one TRACK-U END row register this tooling lane.
 
+The selected compatibility host tests pass 21/21 (14,327 filtered out),
+giving 312 passing local tests across the three final test runs. The
+default kernel check and the documented 11-package, five-feature check
+both exit 0. The committed-content ABI guard passes with identical frozen
+surface and an empty provenance walk. All 17 runner help/syntax checks,
+the shared reader syntax, and the two Python test-file syntax checks pass.
+
 ## Records and scope
 
 Receipts: `kernel/logs/w25-manifest-fleet/`.

@@ -1,0 +1,72 @@
+TIMESTAMP: 2026-10-09T17:26:46+00:00
+RUNNER: Codex, managed cloud /workspace/veridian-os
+BASE: 4a6a495b8354e1abe5a62cc3dae8c5081279e0c0
+BRANCH: corr/w25-manifest-fleet
+COMMITS: content 21a1d821c9e5c9db9bb95ddffac841dfd52b1558; subsequent w25-manifest-fleet evidence commit
+INTEGRATION: 53d07ad011b4c18ea5fcf72dfca298ac13d96fa6, fetched 2026-10-09; merge 4a6a495b preserves the published feature chain and upstream review records
+SCOPE: tools/manifest-roster.sh; all 17 tools/run-*-tcg.sh runners advertising --manifest; tools/test-manifest-runners.py; tools/test-userland-runner-manifest.py; CONTRIBUTING.md; docs/tracku/W25_MANIFEST_FLEET.md; composition pin in kernel/tests/r01a-host/src/u7_demos.rs; one sorted successor ROWS admission in lib.rs; one TRACK-U END row; .gitignore; this sidecar and kernel/logs/w25-manifest-fleet/.
+
+Problem: sixteen milestone runners checked a selected --manifest file
+but read the default roster. Relative overrides used the repository
+directory, and process substitution hid the reader's failure status.
+
+Result: all 17 runners use the same validated roster reader. Flag paths
+override USERLAND_MANIFEST, relative overrides use the caller directory,
+and the default stays repository-local. Missing, invalid, empty, and
+failed inputs stop before dependency/artifact/build work. The helper
+publishes path/rows only on success. Builder, guest and boot-check tails
+remain byte-identical to BASE from tar_entries=() onward.
+
+GATES re-derived on the content tree:
+1. python3 tools/test-manifest-runners.py -v
+   PASS 274/274; head-tests.log. Seventeen actual runners x sixteen
+   contract tests, plus two shared-function tests.
+   Baseline: the common 272-case matrix ran before runner edits at BASE;
+   80 pass / 192 fail, exit 1 as expected; base-tests.log. Each of the
+   sixteen unfixed runners fails twelve cases; the previously fixed
+   composition runner passes all sixteen. The two new function controls
+   were added after this baseline run. base-runner-hashes.txt binds the
+   original runner bytes.
+   Tests execute real Bash and the real Python parser in temporary
+   directories. A recording Cargo stub exits 81 on its first build call.
+   Reader-status controls replace only the members subprocess. No build
+   or QEMU execution occurs in these tests.
+2. python3 tools/test-manifest.py -v
+   PASS existing 17/17; cli-tests.log.
+3. Neutral /tmp cwd after sourcing the pinned Cargo environment:
+   CARGO_INCREMENTAL=0 RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/workspace/veridian-os CARGO_TARGET_DIR=/workspace/scratch/map-retention-base-target cargo test --manifest-path /workspace/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib -- u7_demos::tests:: track_u10::tests:: r_contrib::tests:: r_w16_doc_drift::tests::manifest_expected_covers_full_roster r_pm_domain::tests::pm_is_manifest_member_and_workspace_crate r_user_elf_args::tests::tcg_runner_scripts_the_echo_leg --test-threads=1
+   PASS 21/21, 14327 filtered out; related-host.log. Selected compatibility check.
+   The initial run was 20 pass / 1 fail: a source pin was mistakenly
+   re-aimed although its RUNNER is the separate check-boot-smoke.sh.
+   initial-related-host.log preserves that result. The pin file was
+   restored byte-for-byte to BASE before the corrected 21/21 run and
+   before committing content 21a1d821. No smoke-runner change remains.
+   Bash/Python implementation bytes are unchanged since the 274/274 run.
+4. CARGO_TARGET_DIR=/workspace/scratch/veridian-kernel-target cargo check -p veridian-kernel --target x86_64-unknown-none
+   PASS exit 0; kernel-check.log.
+5. CARGO_TARGET_DIR=/workspace/scratch/veridian-kernel-target cargo check -p veridian-kernel -p veridian-shared -p init -p libveridian -p vmm_smoke -p vfs_server -p assistant -p userland_rt -p console -p shell -p tmpfs --target x86_64-unknown-none --features r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor-svm,hypervisor-vmx
+   PASS exit 0; featured-check.log.
+6. bash -n tools/manifest-roster.sh; bash -n and --help on all 17 runners
+   PASS; static.log. Python AST parsing passes for both test files.
+7. ABI_FREEZE_REPLAY_BASE=4a6a495b8354e1abe5a62cc3dae8c5081279e0c0 bash tools/check-abi-freeze.sh
+   PASS at committed content 21a1d821: provenance walk empty and frozen
+   surface identical; content-abi.log. Re-run after the evidence commit.
+8. Static checks: production/CLI/manifest/release unchanged relative to
+   BASE; each build/guest tail byte-identical; no new module declarations;
+   one sorted successor ROWS admission and one appended END row; separate
+   smoke runner and its echo pin byte-identical; canonical 21-member
+   stream preserved. static.log + members.txt + build-guest-tail-hashes.txt;
+   git diff --check PASS.
+
+DELIVERABLES: shared validated roster reader; selected-profile path and
+failure handling across all 17 flag-advertising TCG runners; 274 matrix
+tests; composition compatibility pin; guidance, lane doc and receipts.
+Final local tests: 274 + 17 + 21 = 312 passing; two compile checks pass.
+NEVER_TOUCHED relative to BASE: production Rust; manifest CLI and existing
+CLI tests; userland manifest; conformance/ABI; release tool; smoke runner
+and its restored pin. No builder function or guest-command changes.
+No guest boot, hardware, full host-suite or CI claim. Tools without a
+--manifest option keep their independent entrypoints and are outside
+this lane. The prior parked work remains preserved and is not resumed.
+Raw/saved hashes: evidence-normalization.txt. Checked sources:
+source-hashes.txt. Follow-up changes are records only.
