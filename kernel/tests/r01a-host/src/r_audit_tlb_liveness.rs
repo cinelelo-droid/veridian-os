@@ -44,7 +44,7 @@ const SCOPE: &[&str] = &[TLB_RS, PROTO_RS, TARGETS_RS];
 const BASE: &str = "57d6da8c9cbced524562c944ef1ceea9e727256b";
 const BASE_SHORT: &str = "57d6da8c9";
 /// HEAD of the records commit; filled by the records-pin commit.
-const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+const LANE_HEAD: &str = "1ebdab5cd0e1c3ef4bfd55fc3d20484fac06215f";
 
 fn repo_root() -> PathBuf {
     let raw = std::env::var("R01A_HOST_REPO_ROOT").unwrap_or_else(|_| ".".to_string());
@@ -381,7 +381,7 @@ fn census_re_derived_at_pin_point() {
             defect_sites += String::from_utf8_lossy(&body).matches("fn defect_").count();
         }
     }
-    assert_eq!(defect_sites, 1_191, "defect-site census drifted");
+    assert_eq!(defect_sites, 1_192, "defect-site census drifted");
 
     let src = dir_loc(&repo_root().join("kernel/src"));
     assert_eq!(src, 168_300, "kernel/src loc census drifted");

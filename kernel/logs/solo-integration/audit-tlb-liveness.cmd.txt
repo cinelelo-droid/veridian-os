@@ -1,2 +1,50 @@
-# w25-audit-tlb-liveness sidecar -- verbatim gate tails (refreshed by records-pin commit)
-PENDING_UNTIL_CONTENT_COMMIT
+# w25-audit-tlb-liveness sidecar -- verbatim gate tails
+# Lane: lane/w25-audit-tlb-liveness off origin/wave1/integration @ 57d6da8c9cbc
+# Base pin SHA: 57d6da8c9cbced524562c944ef1ceea9e727256b
+# Records commit (LANE_HEAD): 1ebdab5cd0e1c3ef4bfd55fc3d20484fac06215f
+#
+# === own-module suite ===
+# $ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<isolated> \
+#   cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib r_audit_tlb_liveness
+#
+# running 17 tests
+# test r_audit_tlb_liveness::added_files_ascii ... ok
+# test r_audit_tlb_liveness::audit_doc_exists_and_pins_sha ... ok
+# test r_audit_tlb_liveness::census_re_derived_at_pin_point ... ok
+# test r_audit_tlb_liveness::defect_tlb1_completed_store_epoch_guarded ... FAILED
+# test r_audit_tlb_liveness::defect_tlb2_handler_epoch_snapshot ... FAILED
+# test r_audit_tlb_liveness::defect_tlb3_send_failure_terminates_request ... FAILED
+# test r_audit_tlb_liveness::defect_tlb4_tracker_online_bounds_unified ... FAILED
+# test r_audit_tlb_liveness::defect_tlb5_online_mask_has_clear_path ... FAILED
+# test r_audit_tlb_liveness::defect_tlb6_model_matches_production_window ... FAILED
+# test r_audit_tlb_liveness::defect_tlb7_stale_sweep_outside_pte_edit_hold ... FAILED
+# test r_audit_tlb_liveness::defect_tlb8_nontopology_index_is_logical ... FAILED
+# test r_audit_tlb_liveness::defective_sites_verbatim_at_pin ... ok
+# test r_audit_tlb_liveness::findings_rows_present ... ok
+# test r_audit_tlb_liveness::honest_negatives_hold ... ok
+# test r_audit_tlb_liveness::lane_records_admitted ... ok
+# test r_audit_tlb_liveness::lexical_recount ... ok
+# test r_audit_tlb_liveness::window_diff_is_records_only ... ok
+#
+# test result: FAILED. 9 passed; 8 failed; 0 ignored; 0 measured; 14285 filtered out
+# 9 green record pins + 8 red-by-design defect_* pins asserting healed shapes
+# (expected-red until a fix lane lands -- lane contract).
+#
+# === abi-freeze ===
+# $ bash tools/check-abi-freeze.sh
+# PASS (bound proof @ 2ab1e90cfc69) (amendment-backed drift): 18 drifted row(s) covered by 1 new marker(s)
+# PASS: no manifest-touching commits since latest gated manifest commit 2ab1e90cfc69 -- provenance walk empty
+# PASS: frozen surface identical to committed manifest (regen provenance verified)
+#
+# === rustfmt ===
+# $ rustfmt --edition 2021 kernel/tests/r01a-host/src/r_audit_tlb_liveness.rs
+# (clean, exit 0)
+#
+# === US-ASCII (LC_ALL=C grep -cP '[^\x00-\x7F]' -> 0 hits each) ===
+# docs/tracku/AUDIT_TLB_LIVENESS_W1.md: 0
+# kernel/tests/r01a-host/src/r_audit_tlb_liveness.rs: 0
+# kernel/logs/audit-tlb-liveness/{sites,census,suite}.{txt,log}: 0
+# kernel/logs/solo-integration/audit-tlb-liveness.cmd.txt: 0
+#
+# Note: abi-freeze em-dash normalized to -- (physdeny sidecar convention).
+

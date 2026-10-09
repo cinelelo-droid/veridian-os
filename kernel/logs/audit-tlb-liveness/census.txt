@@ -4,6 +4,6 @@ scope_files     3
 scope_lines     1250   (tlb.rs 986 + tlb_protocol.rs 194 + tlb_targets.rs 70)
 TRACK-U rows    1173   (1172 base + this lane)
 pub mod decls   1385   (1384 base + this lane)
-defect sites    1191   (1183 base + this lane's defect_tlb1..8)
+defect sites    1192   (1183 base + this lane's 9 raw fn defect_ matches: defect_tlb1..8 + counter literal)
 kernel/src loc  168300 (unchanged: record-only, zero kernel/src bytes)
 verdict         0C / 0M / 1m / 7n  (F-TLB-1 m; F-TLB-2..8 n)
