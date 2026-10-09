@@ -11944,6 +11944,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_fix_w25_ucv_aliasing", /* Re-aim (w25-ucv-aliasing): sorted module admit */
         "r_fix_w25_broker_dropbomb", /* Re-aim (w25-broker-dropbomb): sorted module admit */
         "r_fix_w25_capspace", /* Re-aim (w25-capspace): sorted module admit */
+        "r_fix_w25_loader", /* Re-aim (fix-w25-loader): sorted module admit */
         "r_fix_w25_virtio_dev", /* Re-aim (w25-virtio-dev): sorted module admit */
         "r_fp1",
         "r_fp1_corr",
@@ -13815,6 +13816,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-landlock |", /* Re-aim (w25-landlock): this lane's ledger row admitted sorted */
         "| w25-landlock-rev |", /* Re-aim (rev-w25-landlock): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-landlock |", /* Re-aim (corr-w25-landlock): corr ledger row admitted sorted (pair-adjacent to the review row) */
+        "| w25-loader |", /* Re-aim (fix-w25-loader): this lane's ledger row admitted sorted */
         "| w25-loader-harden |", /* Re-aim (w25-loader-harden): this lane's ledger row admitted sorted */
         "| w25-madvise |", /* Re-aim (w25-madvise): this lane's ledger row admitted sorted */
         /* Re-aim (corr-w25-madvise): pair moved to sorted position (F-W25MAD-REV-3) */
@@ -29383,3 +29385,19 @@ pub mod r_audit_loader;
 // reader carries the successor_admits hatch.
 /* Re-aim (rev-w25-virtio-dev): this lane's END decl */
 pub mod r_rev_w25_virtio_dev;
+
+// Lane `fix-w25-loader`: kernel fix lane healing the five
+// findings of `w25-audit-loader` (PR #733,
+// `docs/tracku/reviews/w25-loader.md`, ledger rows F-LD-1..5).
+// Grant `kernel/src/loader/*` + `kernel/src/component/*`:
+// mod.rs (F-LD-1 checked/bounded initramfs window + rollback
+// map, F-LD-2 NO_EXECUTE), inventory.rs (F-LD-2), consumer.rs
+// (F-LD-3 `STACK_TOP - 8`), elf.rs (F-LD-4 exec byte-range
+// entry + p_flags=0 skip, F-LD-5 honest error returns). Lane
+// doc `docs/tracku/FIX_W25_LOADER.md`; sidecar
+// `kernel/logs/solo-integration/fix-w25-loader.cmd.txt`;
+// TRACK-U +1 END row `| w25-loader |`. Decl at END -- every
+// prior END-reaching reader carries the successor_admits
+// hatch.
+/* Re-aim (fix-w25-loader): this lane's END decl */
+pub mod r_fix_w25_loader;
