@@ -11930,6 +11930,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_fix_vmm_destroy", /* Re-aim (w25-vmm-destroy): sorted module admit */
         "r_fix_vfs_mock", /* Re-aim (w25-vfs-mock): sorted module admit */
         "r_fix_w25_ucv_aliasing", /* Re-aim (w25-ucv-aliasing): sorted module admit */
+        "r_fix_w25_broker_dropbomb", /* Re-aim (w25-broker-dropbomb): sorted module admit */
         "r_fp1",
         "r_fp1_corr",
         "r_fp_rev1",
@@ -13663,6 +13664,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-bpf |", /* Re-aim (w25-bpf): this lane's ledger row admitted sorted */
         "| w25-bpf-rev |", /* Re-aim (rev-w25-bpf): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-bpf-corr |", /* Re-aim (corr-w25-bpf): corr ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-broker-dropbomb |", /* Re-aim (fix-w25-broker-dropbomb): this lane's ledger row admitted sorted */
         "| w25-cachestat |", /* Re-aim (w25-cachestat): this lane's ledger row admitted sorted */
         "| w25-cachestat-rev |", /* Re-aim (rev-w25-cachestat): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-cachestat |", /* Re-aim (corr-w25-cachestat): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -29021,3 +29023,15 @@ pub mod r_fix_w25_sys2_vspace;
 // reader carries the successor_admits hatch.
 /* Re-aim (fix-w25-ucv-aliasing): this lane's END decl */
 pub mod r_fix_w25_ucv_aliasing;
+
+// w25-broker-dropbomb: kernel-fix lane closing F-PU-5 --
+// revoke_device dropped the armed DropBomb on two error arms
+// (find_index ? + attachment_epoch ok_or ?); both now disarm
+// before returning the real error. Doc
+// docs/tracku/FIX_W25_BROKER_DROPBOMB.md; sidecar
+// kernel/logs/solo-integration/w25-broker-dropbomb.cmd.txt;
+// evidence kernel/logs/w25-broker-dropbomb/; TRACK-U +1 END row
+// | w25-broker-dropbomb |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (fix-w25-broker-dropbomb): this lane's END decl */
+pub mod r_fix_w25_broker_dropbomb;
