@@ -2995,3 +2995,14 @@ kernel/logs/w13-virtio-rng/**/target/
 # fix-w25-pci-config sidecar rides kernel/logs/
 # solo-integration/ (not the lane's own dir):
 !kernel/logs/solo-integration/fix-w25-pci-config.cmd.txt
+
+# rev-w25-fix-pci-config evidence rides kernel/logs/
+# rev-w25-fix-pci-config/ (brace line kept verbatim; the
+# unbraced twins follow because git wildmatch never expands
+# braces in gitignore):
+!kernel/logs/rev-w25-fix-pci-config/**/*.{log,txt}
+!kernel/logs/rev-w25-fix-pci-config/**/*.log
+!kernel/logs/rev-w25-fix-pci-config/**/*.txt
+# rev-w25-fix-pci-config sidecar rides kernel/logs/
+# solo-integration/:
+!kernel/logs/solo-integration/rev-w25-fix-pci-config.cmd.txt
