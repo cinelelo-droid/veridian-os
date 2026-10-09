@@ -204,3 +204,9 @@ batch retains the complete table journal and returns Err. Production
 body replay: 23/23 green, with four rejected unsafe negative controls.
 This branch includes F-MAP-RET-1 as an explicit earlier dependency and
 the current integration base; no data-frame lifetime closure is claimed.
+
+## Frame data lifetime after refused host installs
+
+| ID | Sev | Finding | Site | Fix lane | Status |
+|----|-----|---------|------|----------|--------|
+| F-FRAME-RET-1 | P1 | Map error precedes success bookkeeping, allowing direct data-frame free or carved-child removal after unproven rollback invalidation | kernel/src/syscall/mod.rs:SYS_FRAME_MAP, SYS_VSPACE_MAP_FRAME; kernel/src/cap/space.rs:sharedframe_map, free_frame_object | w25-frame-map-retention | VERIFIED: baseline drive 5 green / 15 defect and conservative-policy witnesses; correction implemented, final gates pending |

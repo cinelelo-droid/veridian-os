@@ -11806,6 +11806,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_fifo_pipe", /* Re-aim (corr-w25-fifo-pipe): corr pin mod admitted sorted */
         "r_corr_w25_fix_vspace_ucv", /* Re-aim (corr-w25-fix-vspace-ucv): corr pin mod admitted sorted */
         "r_corr_w25_fork_exec", /* Re-aim (corr-w25-fork-exec): corr pin mod admitted sorted */
+        "r_corr_w25_frame_map_retention", /* Re-aim (w25-frame-map-retention): sorted MODS */
         "r_corr_w25_fspick", /* Re-aim (corr-w25-fspick): corr pin mod admitted sorted */
         "r_corr_w25_fsync_dir", /* Re-aim (corr-w25-fsync-dir): corr pin mod admitted sorted */
         "r_corr_w25_futex", /* Re-aim (corr-w25-futex): corr pin mod admitted sorted */
@@ -13741,6 +13742,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-corr-vu-rev |", /* Re-aim (rev-w25-corr-vu): corr-review ledger row admitted (pair-adjacent to the corr row) */
         "| w25-fork-exec |", /* Re-aim (w25-fork-exec): this lane's ledger row admitted sorted */
         "| w25-fork-exec-rev |", /* Re-aim (rev-w25-fork-exec): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-frame-map-retention |", /* Re-aim (w25-frame-map-retention): sorted ROWS */
         "| w25-fspick |", /* Re-aim (w25-fspick): this lane's ledger row admitted sorted */
         "| w25-fspick-rev |", /* Re-aim (rev-w25-fspick): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-fspick-corr |", /* Re-aim (corr-w25-fspick): corr ledger row admitted sorted (pair-adjacent to the review row) */
@@ -29129,3 +29131,7 @@ pub mod r_corr_w25_map_table_retention;
 // F-MAP-RET-2/3: huge/gigantic/MMIO acknowledgment before table-frame reclaim.
 /* Re-aim (w25-huge-mmio-retention): chronological END decl */
 pub mod r_corr_w25_huge_mmio_retention;
+
+// F-FRAME-RET-1: refused map data lifetime survives missing success records.
+/* Re-aim (w25-frame-map-retention): chronological END decl */
+pub mod r_corr_w25_frame_map_retention;

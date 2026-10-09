@@ -1,0 +1,21 @@
+TIMESTAMP: 2026-10-09 UTC
+RUNNER: managed cloud workspace; nightly-2026-09-02; no QEMU/KVM
+BASE: 7e2abfe2438b087140c0f5d8e108ab82e2894aef (includes a31977f0 integration plus prior map-table corrections)
+BRANCH: corr/w25-frame-map-retention
+SCOPE: kernel/src/cap/space.rs FrameObject, seven constructors, sharedframe_map failure hooks, PinReason, direct frame free and reclaim_pins; kernel/src/syscall/mod.rs two dispatch map-error hooks; naming section-13 record and scoped manifest rebake; own fixtures/pins/docs/evidence and END admissions
+never_touched: all syscall constants and wire types; kernel/src/mm/vmm.rs; shared/src; libveridian; hardware shootdown protocol; unrelated defect assertions
+
+Baseline production-body drive: 20 cases, 5 passed / 15 failed. Seven map-timeout paths return backing data to the PMM; carved object clears, permitting parent reuse. Conservative-ACK policy witness is not a hardware defect claim.
+Corrected production-body drive: 20 passed / 0 failed.
+Default kernel check: PASS.
+Additional host gates, paired full-suite delta, negative controls, featured check/release and scoped ABI freeze: pending; appended below when executed.
+Evidence copies strip only line-end whitespace and terminal empty lines; raw originals remain in /workspace/scratch/frame-retention-*.
+
+Pre-full-suite gates (executed against working tree):
+- live driver baseline 5/15, head 20/0; each generated Rust body preserved.
+- four generated-source negative controls rejected: 5/15, 5/15, 6/14, 19/1.
+- scoped host cargo test (neutral /tmp cwd, RUST_MIN_STACK=16777216, dedicated CARGO_TARGET_DIR): 41 passed / 0 failed; own 6 + abi_gates + prior huge/MMIO and 4 KiB + r19_reclaim_a2 + r_w25_vmm_atomicity.
+- eleven-package featured check PASS (4.77s); featured kernel release PASS (21.97s); default kernel check PASS (2.79s).
+- python3 tools/freeze_manifest.py --amend -o conformance/abi-freeze-1.0.manifest.txt: PASS, 4 drifted rows covered by 1 naming marker. Exactly two body rows change; constants, wire types, register maps and error alphabet are untouched.
+- own pin rustfmt; all added authored files ASCII; git diff --check PASS. Existing production formatting is preserved outside the 95 added/7 removed scope lines.
+- baseline clean full host suite: 13023 passed / 875 failed / 19 ignored (849.76s), exit 101. Raw /workspace/scratch/frame-retention-base-suite.log. No source changes during this run.

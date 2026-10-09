@@ -1973,10 +1973,16 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
 
                 if frame_obj.size_bits() == FRAME_OBJECT_SIZE_BITS_2M {
                     vmm.map_huge_page(user_vaddr, frame_obj.phys_base(), page_flags)
-                        .map_err(|_| "page table allocation failed")?;
+                        .map_err(|error| {
+                            frame_obj.note_map_failure(error);
+                            "page table allocation failed"
+                        })?;
                 } else {
                     vmm.map_page(user_vaddr, frame_obj.phys_base(), page_flags)
-                        .map_err(|_| "page table allocation failed")?;
+                        .map_err(|error| {
+                            frame_obj.note_map_failure(error);
+                            "page table allocation failed"
+                        })?;
                 }
                 if frame_obj
                     .add_mapping(vspace_root, user_vaddr.as_u64(), frame.rdx, caller_root)
@@ -4470,10 +4476,16 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
 
                 if frame_obj.size_bits() == FRAME_OBJECT_SIZE_BITS_2M {
                     vmm.map_huge_page(VirtAddr::new(user_vaddr), frame_phys, final_pte_flags)
-                        .map_err(|_| "page table allocation failed")?;
+                        .map_err(|error| {
+                            frame_obj.note_map_failure(error);
+                            "page table allocation failed"
+                        })?;
                 } else {
                     vmm.map_page(VirtAddr::new(user_vaddr), frame_phys, final_pte_flags)
-                        .map_err(|_| "page table allocation failed")?;
+                        .map_err(|error| {
+                            frame_obj.note_map_failure(error);
+                            "page table allocation failed"
+                        })?;
                 }
                 if frame_obj
                     .add_mapping(target_vspace, user_vaddr, map_flags, caller_root)

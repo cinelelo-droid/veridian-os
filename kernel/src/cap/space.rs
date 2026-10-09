@@ -304,9 +304,43 @@ pub struct FrameObject {
     /// the frame is returned. Carved frames (parent `Untyped`) leave this
     /// `None` because the parent untyped owns the whole range.
     pmm_order: Option<u8>,
+    /// F-FRAME-RET-1: a refused install may have exposed this data frame
+    /// before its rollback invalidation timed out. No success mapping
+    /// record exists in that case. This monotonic pin keeps the backing
+    /// object (and any parent untyped) alive independently of records or
+    /// VSpace tombstones. No recovery queue is provided by this lane.
+    map_failure_quarantined: bool,
 }
 
 impl FrameObject {
+    /// Only the VMM's proven-safe refusal alphabet permits reclamation.
+    /// Partial-walk OOM/journal errors preserve their original strings
+    /// only after rollback ACK; unproven rollback returns another error.
+    /// Unknown strings, including the legacy shootdown-failure string,
+    /// retain conservatively. Called under the existing CAP_SPACE hold.
+    pub(crate) fn note_map_failure(&mut self, error: &'static str) {
+        if !matches!(
+            error,
+            "physical address is not page-aligned"
+                | "user page may not map into the kernel half"
+                | "present 1 GiB PDPT leaf (unsupported)"
+                | "2 MiB region already mapped"
+                | "page table OOM"
+                | "install journal exhausted"
+                | "virtual address is not 2 MiB-aligned"
+                | "physical address is not 2 MiB-aligned"
+                | "virtual address is not 1 GiB-aligned"
+                | "physical address is not 1 GiB-aligned"
+                | "1 GiB region already mapped"
+        ) {
+            self.map_failure_quarantined = true;
+        }
+    }
+
+    pub(crate) fn map_failure_quarantined(&self) -> bool {
+        self.map_failure_quarantined
+    }
+
     pub(crate) fn phys_base(&self) -> PhysAddr {
         self.phys_base
     }
@@ -3313,6 +3347,7 @@ impl CapabilitySpace {
                     size_bits: object_size_bits,
                     owner_cspace_root: root_cnode,
                     mappings: [None; MAX_MAPPINGS],
+                    map_failure_quarantined: false,
                     dma_ref_count: 0,
                     pmm_order: None,
                 })?;
@@ -3325,6 +3360,7 @@ impl CapabilitySpace {
                     size_bits: object_size_bits,
                     owner_cspace_root: root_cnode,
                     mappings: [None; MAX_MAPPINGS],
+                    map_failure_quarantined: false,
                     dma_ref_count: 0,
                     pmm_order: None,
                 })?;
@@ -3800,6 +3836,7 @@ impl CapabilitySpace {
                     size_bits,
                     owner_cspace_root: owner_root,
                     mappings: [None; MAX_MAPPINGS],
+                    map_failure_quarantined: false,
                     dma_ref_count: 0,
                     pmm_order: None,
                 })?;
@@ -8400,7 +8437,13 @@ impl CapabilitySpace {
                 PhysAddr::new(hpa),
                 pte_flags,
             )
-            .map_err(|_| VmmError::InvalidMapping("gigantic page table install failed"))?;
+            .map_err(|error| {
+                // The backing object stays live under this CAP_SPACE hold.
+                if let Some(frame) = self.frame_object_mut(frame_handle.id) {
+                    frame.note_map_failure(error);
+                }
+                VmmError::InvalidMapping("gigantic page table install failed")
+            })?;
         } else if huge {
             // A-D1-2: one PD leaf -- same shootdown + rollback contract
             // as `map_page`; a present PDE (interior 4 KiB page or a
@@ -8411,14 +8454,26 @@ impl CapabilitySpace {
                 PhysAddr::new(hpa),
                 pte_flags,
             )
-            .map_err(|_| VmmError::InvalidMapping("huge page table install failed"))?;
+            .map_err(|error| {
+                // The backing object stays live under this CAP_SPACE hold.
+                if let Some(frame) = self.frame_object_mut(frame_handle.id) {
+                    frame.note_map_failure(error);
+                }
+                VmmError::InvalidMapping("huge page table install failed")
+            })?;
         } else {
             vmm.map_page(
                 crate::mm::address::VirtAddr::new(user_vaddr),
                 PhysAddr::new(hpa),
                 pte_flags,
             )
-            .map_err(|_| VmmError::InvalidMapping("page table allocation failed"))?;
+            .map_err(|error| {
+                // The backing object stays live under this CAP_SPACE hold.
+                if let Some(frame) = self.frame_object_mut(frame_handle.id) {
+                    frame.note_map_failure(error);
+                }
+                VmmError::InvalidMapping("page table allocation failed")
+            })?;
         }
 
         let vspace_generation = crate::mm::vmm::vspace_generation_of(target_vspace);
@@ -13386,6 +13441,7 @@ impl CapabilitySpace {
                             size_bits: crate::syscall::FRAME_OBJECT_SIZE_BITS_4K,
                             owner_cspace_root: ObjectHandle::NONE,
                             mappings: [None; MAX_MAPPINGS],
+                            map_failure_quarantined: false,
                             dma_ref_count: 0,
                             pmm_order: None,
                         },
@@ -13584,6 +13640,7 @@ impl CapabilitySpace {
             size_bits: crate::syscall::FRAME_OBJECT_SIZE_BITS_4K,
             owner_cspace_root: ObjectHandle::NONE,
             mappings: [None; MAX_MAPPINGS],
+            map_failure_quarantined: false,
             dma_ref_count: 0,
             pmm_order: None,
         };
@@ -13611,6 +13668,7 @@ impl CapabilitySpace {
             size_bits: crate::syscall::FRAME_OBJECT_SIZE_BITS_2M,
             owner_cspace_root: ObjectHandle::NONE,
             mappings: [None; MAX_MAPPINGS],
+            map_failure_quarantined: false,
             dma_ref_count: 0,
             pmm_order: None,
         };
@@ -13638,6 +13696,7 @@ impl CapabilitySpace {
             size_bits: crate::syscall::FRAME_OBJECT_SIZE_BITS_1G,
             owner_cspace_root: ObjectHandle::NONE,
             mappings: [None; MAX_MAPPINGS],
+            map_failure_quarantined: false,
             dma_ref_count: 0,
             pmm_order: None,
         };
@@ -14825,6 +14884,8 @@ struct ReclaimScope<'a> {
 /// R-19-3 §3.7: why an unreferenced object is still not reclaimable.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum PinReason {
+    /// Refused host install without proven rollback invalidation.
+    UnprovenMap,
     /// Frame/IoMem still DMA-mapped into a domain (`dma_ref_count > 0`).
     DmaRefCount,
     /// IPC-FASE1: a live TCB holds this frame as its bound IPC buffer
@@ -15793,6 +15854,18 @@ impl CapabilitySpace {
         let obj_id = handle.id;
         let slot_idx = (obj_id - 1) as usize;
 
+        // F-FRAME-RET-1: failed maps have no success record to drain.
+        // Retain before walking tables, including after root destruction
+        // or reincarnation. Clearing the object would also let a carved
+        // parent untyped free its range under an unproven translation.
+        if self
+            .frame_object(obj_id)
+            .is_some_and(|frame| frame.map_failure_quarantined())
+        {
+            report.frames_pinned += 1;
+            return false;
+        }
+
         // REV-02 / ruling 9 -- unmap-then-free: every recorded translation
         // is torn down BEFORE the slot clears; a translation that cannot
         // be removed retains the frame (never free under a live PTE/EPT
@@ -16150,6 +16223,9 @@ impl CapabilitySpace {
                 let Some(frame) = self.frame_object(obj_id) else {
                     return None;
                 };
+                if frame.map_failure_quarantined() {
+                    return Some(PinReason::UnprovenMap);
+                }
                 if frame.dma_ref_count > 0 {
                     return Some(PinReason::DmaRefCount);
                 }
