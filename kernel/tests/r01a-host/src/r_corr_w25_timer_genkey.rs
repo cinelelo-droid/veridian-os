@@ -52,7 +52,7 @@ mod tests {
     /// literal lane window `LANE_FORK..LANE_HEAD`, never a
     /// moving HEAD or a merge-base. Sentinel until the
     /// records commit lands, then frozen to its sha.
-    const LANE_HEAD: &str = "TBD-UNSET";
+    const LANE_HEAD: &str = "cf3cad0dc8346fe6d7b9a66aa85010e0b8df79f2";
     /// The integration tip this lane branched off --
     /// `wave1/integration` at dispatch (`56c15b9c9`, the
     /// rev-w25-fix-ipc-signal-wake merge + integrator
@@ -64,10 +64,8 @@ mod tests {
     const REVIEW_DOC: &str = "docs/tracku/reviews/rev-w25-fix-ipc-signal-wake.md";
     const CORR_DOC: &str = "docs/tracku/CORR_W25_TIMER_GENKEY.md";
     const SIDECAR: &str = "kernel/logs/solo-integration/corr-w25-timer-genkey.cmd.txt";
-    const REV_SIDECAR: &str =
-        "kernel/logs/solo-integration/rev-w25-fix-ipc-signal-wake.cmd.txt";
-    const FIX_SIDECAR: &str =
-        "kernel/logs/solo-integration/fix-w25-ipc-signal-wake.cmd.txt";
+    const REV_SIDECAR: &str = "kernel/logs/solo-integration/rev-w25-fix-ipc-signal-wake.cmd.txt";
+    const FIX_SIDECAR: &str = "kernel/logs/solo-integration/fix-w25-ipc-signal-wake.cmd.txt";
     const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
     const LIB_RS: &str = "kernel/tests/r01a-host/src/lib.rs";
     const GITIGNORE: &str = ".gitignore";
@@ -257,35 +255,29 @@ mod tests {
             "the armed TimerEvent does not carry the generation"
         );
         let arm_evt = window(arm, "push_timer_event(&mut q, TimerEvent {", "})");
-        for field in [
-            "deadline,",
-            "thread_idx: idx",
-            "wait_seq,",
-            "generation,",
-        ] {
-            assert!(
-                arm_evt.contains(field),
-                "armed event lost field: {field}"
-            );
+        for field in ["deadline,", "thread_idx: idx", "wait_seq,", "generation,"] {
+            assert!(arm_evt.contains(field), "armed event lost field: {field}");
         }
         // Census: every literal construction kernel-side
         // carries the field (the decl window closes on its
-        // first `}` too, and also declares it).
+        // first `}` too, and also declares it; impl headers
+        // `for TimerEvent {` open fn bodies, not literals).
         let mod_src = read_anchor(SCHED_MOD_RS);
         for (rel, src) in [(SCHED_RS, sched.as_str()), (SCHED_MOD_RS, mod_src.as_str())] {
             let mut off = 0usize;
             while let Some(o) = src[off..].find("TimerEvent {") {
                 let at = off + o;
-                let close = src[at..]
-                    .find('}')
-                    .map(|x| at + x)
-                    .unwrap_or(src.len());
+                off = at + "TimerEvent {".len();
+                let body = &src[at + "TimerEvent {".len()..];
+                if body.trim_start().starts_with("fn") {
+                    continue;
+                }
+                let close = src[at..].find('}').map(|x| at + x).unwrap_or(src.len());
                 let site = &src[at..close];
                 assert!(
                     site.contains("generation"),
                     "{rel}: TimerEvent construction at byte {at} lacks generation"
                 );
-                off = at + "TimerEvent {".len();
             }
         }
     }
@@ -501,11 +493,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(
-            removed.len(),
-            0,
-            "TRACKER delta removed rows: {removed:?}"
-        );
+        assert_eq!(removed.len(), 0, "TRACKER delta removed rows: {removed:?}");
         assert_eq!(added.len(), 1, "TRACKER delta extra rows: {added:?}");
         assert!(
             added[0].starts_with("| corr-w25-timer-genkey |"),
@@ -538,8 +526,7 @@ mod tests {
             if let Some(b) = l.strip_prefix('+') {
                 if !l.starts_with("+++") && !b.trim().is_empty() {
                     assert!(
-                        b.contains("corr-w25-timer-genkey")
-                            || b.trim_start().starts_with('#'),
+                        b.contains("corr-w25-timer-genkey") || b.trim_start().starts_with('#'),
                         ".gitignore delta touched foreign patterns: {b:?}"
                     );
                 }
