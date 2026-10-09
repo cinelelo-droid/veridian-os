@@ -1,0 +1,35 @@
+TIMESTAMP 2026-10-09 w25-audit-loader gate run
+RUNNER devin session devin-c9bed048aa4644fbb2919f5791136037
+BRANCH lane/w25-audit-loader (base wave1/integration @a98ea2543d233031a58caedf7c68d1422f0129c7)
+VERDICT records-only authored window; zero kernel/src production bytes
+SCOPE kernel/src/loader/{elf,inventory,inventory_fill,mod}.rs + kernel/src/component/{collection,consumer,ustar,validator,mod}.rs + component/{parse,types,validate,canonical,lifecycle,policy,update_assessment}/** -- 62 files 18981 lines
+FINDINGS F-LD-1 low(n,P3) CONFIRMED initramfs map-leg usize wrap + unbounded expect-map over BootInfo-declared size (loader/mod.rs:187,192-208);
+FINDINGS F-LD-2 low(n,P3) CONFIRMED initramfs + inventory user maps R+X (no NO_EXECUTE; loader/mod.rs:192, loader/inventory.rs:45-46);
+FINDINGS F-LD-3 low(n,P4) CONFIRMED spawn_component initial RSP %16==0 verbatim STACK_TOP vs roottask -8 (component/consumer.rs:655, loader/mod.rs:259);
+FINDINGS F-LD-4 low(n,P4) CONFIRMED page-granular e_entry check + p_flags=0 readable widening (loader/elf.rs:405-424,113-127);
+FINDINGS F-LD-5 low(n,SUSPECT) SUSPECT .expect panic-on-alloc inside load_elf on unauthenticated initrd bytes (loader/elf.rs:329,347,360)
+EXPECTED-RED none in this lane's own authored surfaces
+PAIRED ATTRIBUTION single lane; no corr/rev pair on this branch
+GATES
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=/tmp/w25-loader-target cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib r_audit_loader
+running 7 tests
+test r_audit_loader::tests::audit_doc_exists_and_pins_sha ... ok
+test r_audit_loader::tests::self_audit_section ... ok
+test r_audit_loader::tests::findings_rows_present ... ok
+test r_audit_loader::tests::defect_state_pins ... ok
+test r_audit_loader::tests::window_diff_is_records_only ... ok
+test r_audit_loader::tests::lane_records_admitted ... ok
+test r_audit_loader::tests::lexical_recount_matches_doc ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 13999 filtered out; finished in 0.03s
+
+$ bash tools/check-abi-freeze.sh
+PASS (bound proof @ 2ab1e90cfc69) (amendment-backed drift): 18 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 2ab1e90cfc69 -- provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+$ rustfmt --edition 2021 kernel/tests/r01a-host/src/r_audit_loader.rs
+(exit 0, no diff)
+
+$ grep -cP '[^\x00-\x7F]' <authored files>
+0 (docs/tracku/reviews/w25-loader.md, kernel/tests/r01a-host/src/r_audit_loader.rs, kernel/logs/solo-integration/w25-audit-loader.cmd.txt; TRACK-U/.gitignore/lib.rs diff lines: 0 non-ASCII added)
