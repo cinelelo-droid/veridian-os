@@ -65,7 +65,7 @@ pub use canonical::{CanonicalNode, CanonicalRelation, CanonicalRelationKind, Can
 pub use device_tree::{
     AuthorityGrantClass, AuthorityRecord, DeclaredInterruptSource, DeviceId, DeviceResources,
     DeviceScope, DeviceTree, DeviceType, IommuIrState, IommuUnit, IommuUnitId, IrAttachDeny,
-    MmioWindow, PciMsiCapabilityEvidence, PlatformDevice,
+    MAX_PHYS_DENY_WINDOWS, MmioWindow, PciMsiCapabilityEvidence, PhysDenyWindow, PlatformDevice,
 };
 pub use ownership::OwnershipRecord;
 pub use error::{PlatformError, Result};

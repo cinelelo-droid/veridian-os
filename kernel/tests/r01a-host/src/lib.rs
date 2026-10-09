@@ -11954,6 +11954,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_fix_w25_broker_dropbomb", /* Re-aim (w25-broker-dropbomb): sorted module admit */
         "r_fix_w25_capspace", /* Re-aim (w25-capspace): sorted module admit */
         "r_fix_w25_loader", /* Re-aim (fix-w25-loader): sorted module admit */
+        "r_fix_w25_pci_config", /* Re-aim (w25-fix-pci-config): sorted module admit */
         "r_fix_w25_virtio_dev", /* Re-aim (w25-virtio-dev): sorted module admit */
         "r_fp1",
         "r_fp1_corr",
@@ -13777,6 +13778,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-fileio-persist-rev |", /* Re-aim (rev-w25-fileio-persist): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-fix-capspace-rev |", /* Re-aim (rev-w25-fix-capspace): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-fix-capspace-rev |", /* Re-aim (corr-w25-fix-capspace-rev): corr ledger row admitted (pair-adjacent to the rev row) */
+        "| w25-fix-pci-config |", /* Re-aim (w25-fix-pci-config): this lane's ledger row admitted sorted */
         "| w25-fix-vspace-ucv-rev |", /* Re-aim (rev-w25-fix-vspace-ucv): review ledger row admitted sorted */
         "| corr-w25-fix-vspace-ucv |", /* Re-aim (corr-w25-fix-vspace-ucv): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-corr-vu-rev |", /* Re-aim (rev-w25-corr-vu): corr-review ledger row admitted (pair-adjacent to the corr row) */
@@ -29591,3 +29593,20 @@ pub mod r_audit_untyped_retype;
 // hatch.
 /* Re-aim (w25-audit-pci-config): this lane's END decl */
 pub mod r_audit_pci_config;
+
+// w25-fix-pci-config (`lane/w25-fix-pci-config`): the fix
+// lane for the substantive w25-audit-pci-config findings
+// (docs/tracku/reviews/w25-pci-config.md;
+// docs/audits/AUDIT-PCI-CONFIG-W1.md) at merge base
+// 4c59d2645 -- restore-error journal + header_type gate +
+// phys-deny author + STATUS-preserved COMMAND writes +
+// claimed-range cross-check + declared-vector bound + bdf
+// bound + dup-BDF refuse. Lane doc
+// docs/tracku/FIX_W25_PCI_CONFIG.md; sidecar
+// kernel/logs/solo-integration/fix-w25-pci-config.cmd.txt;
+// evidence kernel/logs/fix-w25-pci-config/; TRACK-U
+// +1 END row | w25-fix-pci-config |. Decl at END -- every
+// prior END-reaching reader carries the successor_admits
+// hatch.
+/* Re-aim (w25-fix-pci-config): this lane's END decl */
+pub mod r_fix_w25_pci_config;

@@ -4897,6 +4897,47 @@ impl CapabilitySpace {
         if !declares_msi {
             return Err(MsiBindError::KindAbsent);
         }
+        // w25-fix-pci-config (F-PCI-6): the 11-bit ceiling above is the
+        // ABI namespace bound, not the FUNCTION's own bound -- a bind
+        // past the declared MSI/MSI-X vector count mints a real IRTE
+        // and a reserved-band vector for an interrupt the device can
+        // never raise. The record's `msi_capability` evidence names
+        // each observed cap-header offset; read the declared count
+        // through the door's bounded ECAM read at that offset (MSI:
+        // message-control MMC field dword[19:17] -> 1<<n messages;
+        // MSI-X: message-control table size dword[26:16] + 1) and
+        // refuse an index outside every covering declaration's count.
+        // An unreadable control dword makes the declared count
+        // unproven -- fail closed, never guess.
+        let declared_limit = claim_inventory_tree()
+            .and_then(|tree| tree.device(&device))
+            .and_then(|record| record.resources().msi_capability())
+            .filter(|evidence| !evidence.list_malformed)
+            .map(|evidence| {
+                let msi_count = evidence
+                    .msi_offset
+                    .and_then(|offset| {
+                        crate::pci::ecam::door_cfg_read(bdf, u16::from(offset)).ok()
+                    })
+                    .map(|dword| 1u16 << ((dword >> 17) & 0x7))
+                    .unwrap_or(0);
+                let msix_count = evidence
+                    .msix_offset
+                    .and_then(|offset| {
+                        crate::pci::ecam::door_cfg_read(bdf, u16::from(offset)).ok()
+                    })
+                    .map(|dword| ((dword >> 16) & 0x7FF) as u16 + 1)
+                    .unwrap_or(0);
+                msi_count.max(msix_count)
+            });
+        match declared_limit {
+            Some(limit) if table_index < limit => {}
+            _ => {
+                return Err(MsiBindError::Invalid(
+                    "MSI table index exceeds the function's declared vector count",
+                ));
+            }
+        }
 
         let notification_cap = self
             .lookup_slot_cap(root_cnode.id, notification_cptr)
