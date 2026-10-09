@@ -4,7 +4,7 @@ RUNNER: devin session rev-w25-heal-ambient20 (hostile review lane)
 BASE: wave1/integration tip 4e2ff5df8 (reviewed heal merge
   7c88d58f1, parents 0ca9b8157 + 393bac8f3, fork 0e07b96d4)
 BRANCH: rev/w25-heal-ambient20
-PR: <pending>
+PR: #730 https://github.com/cinelelo-droid/veridian-os/pull/730
 VERDICT: REVISE -- 0C/0M/0m/2n/2nn (F-HA20-1..4)
 
 HOSTILE METHOD: nothing trusted from the lane's docs or log.
