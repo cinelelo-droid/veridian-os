@@ -8779,66 +8779,66 @@ warning: function `defect_M_w25enf_rev1_census_misbucket` should have a snake ca
     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: convert the identifier to snake case: `defect_m_w25enf_rev1_census_misbucket`
 
 warning: `r01a-host-invariants` (lib test) generated 1092 warnings (5 duplicates) (run `cargo fix --lib -p r01a-host-invariants --tests` to apply 194 suggestions)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 22.74s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 20.84s
      Running unittests src/lib.rs (r25af/target/debug/deps/r01a_host_invariants-512b07b019aae491)
 
 running 18 tests
-test r_rev_w25_fix_acpi_firmware::defect_m_w25acfix_rev4_dup_first_match_gamed ... FAILED
-test r_rev_w25_fix_acpi_firmware::rev_acpi3_denial_caps_refuse ... ok
-test r_rev_w25_fix_acpi_firmware::rev_acpi4_dup_warn_first_match ... ok
-test r_rev_w25_fix_acpi_firmware::rev_acpi5_x2apic_max_sentinel ... ok
-test r_rev_w25_fix_acpi_firmware::rev_acpi1_install_paths_gated_census ... ok
-test r_rev_w25_fix_acpi_firmware::rev_acpi8_pm_tmr_len_verbatim ... ok
-test r_rev_w25_fix_acpi_firmware::rev_acpi6_ivmd_validated ... ok
-test r_rev_w25_fix_acpi_firmware::defect_n_w25acfix_rev7_recorded_policy_drift ... FAILED
-test r_rev_w25_fix_acpi_firmware::defect_n_w25acfix_rev6_xapic_ff_sentinel ... FAILED
-test r_rev_w25_fix_acpi_firmware::defect_m_w25acfix_rev5_madt_reserved_fields_open ... FAILED
-test r_rev_w25_fix_acpi_firmware::rev_classifier_fail_closed_edges ... ok
-test r_rev_w25_fix_acpi_firmware::defect_m_w25acfix_rev1_intel_leaf_gate_missing ... FAILED
 test r_rev_w25_fix_acpi_firmware::defect_m_w25acfix_rev3_reserved_nondisjoint ... FAILED
 test r_rev_w25_fix_acpi_firmware::defect_m_w25acfix_rev2_root_and_body_ungated ... FAILED
+test r_rev_w25_fix_acpi_firmware::defect_m_w25acfix_rev4_dup_first_match_gamed ... FAILED
+test r_rev_w25_fix_acpi_firmware::defect_m_w25acfix_rev5_madt_reserved_fields_open ... FAILED
+test r_rev_w25_fix_acpi_firmware::defect_n_w25acfix_rev7_recorded_policy_drift ... FAILED
+test r_rev_w25_fix_acpi_firmware::defect_m_w25acfix_rev1_intel_leaf_gate_missing ... FAILED
+test r_rev_w25_fix_acpi_firmware::rev_acpi5_x2apic_max_sentinel ... ok
+test r_rev_w25_fix_acpi_firmware::rev_acpi3_denial_caps_refuse ... ok
+test r_rev_w25_fix_acpi_firmware::rev_acpi6_ivmd_validated ... ok
+test r_rev_w25_fix_acpi_firmware::rev_acpi4_dup_warn_first_match ... ok
+test r_rev_w25_fix_acpi_firmware::defect_n_w25acfix_rev6_xapic_ff_sentinel ... FAILED
+test r_rev_w25_fix_acpi_firmware::rev_acpi8_pm_tmr_len_verbatim ... ok
+test r_rev_w25_fix_acpi_firmware::rev_classifier_fail_closed_edges ... ok
 test r_rev_w25_fix_acpi_firmware::rev_ordering_atomicity ... ok
+test r_rev_w25_fix_acpi_firmware::rev_acpi1_install_paths_gated_census ... ok
 test r_rev_w25_fix_acpi_firmware::rev_bookkeeping_records_and_scope ... ok
 test r_rev_w25_fix_acpi_firmware::rev_merge_identity_and_parents ... ok
 test r_rev_w25_fix_acpi_firmware::rev_census_cells_rederived ... ok
 
 failures:
 
----- r_rev_w25_fix_acpi_firmware::defect_m_w25acfix_rev4_dup_first_match_gamed stdout ----
-
-thread 'r_rev_w25_fix_acpi_firmware::defect_m_w25acfix_rev4_dup_first_match_gamed' (25513) panicked at src/r_rev_w25_fix_acpi_firmware.rs:431:5:
-F-ACFIX-REV-4: duplicate signatures still warn-and-first-match
-note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
-
----- r_rev_w25_fix_acpi_firmware::defect_n_w25acfix_rev7_recorded_policy_drift stdout ----
-
-thread 'r_rev_w25_fix_acpi_firmware::defect_n_w25acfix_rev7_recorded_policy_drift' (25516) panicked at src/r_rev_w25_fix_acpi_firmware.rs:485:5:
-F-ACFIX-REV-7: doc still under-describes the outer-list refusal
-
----- r_rev_w25_fix_acpi_firmware::defect_n_w25acfix_rev6_xapic_ff_sentinel stdout ----
-
-thread 'r_rev_w25_fix_acpi_firmware::defect_n_w25acfix_rev6_xapic_ff_sentinel' (25515) panicked at src/r_rev_w25_fix_acpi_firmware.rs:469:5:
-F-ACFIX-REV-6: xAPIC 0xFF sentinel still accepted
-
----- r_rev_w25_fix_acpi_firmware::defect_m_w25acfix_rev5_madt_reserved_fields_open stdout ----
-
-thread 'r_rev_w25_fix_acpi_firmware::defect_m_w25acfix_rev5_madt_reserved_fields_open' (25514) panicked at src/r_rev_w25_fix_acpi_firmware.rs:447:5:
-F-ACFIX-REV-5: type-5 reserved u16 still unchecked
-
----- r_rev_w25_fix_acpi_firmware::defect_m_w25acfix_rev1_intel_leaf_gate_missing stdout ----
-
-thread 'r_rev_w25_fix_acpi_firmware::defect_m_w25acfix_rev1_intel_leaf_gate_missing' (25510) panicked at src/r_rev_w25_fix_acpi_firmware.rs:374:5:
-F-ACFIX-REV-1: Intel map_domain_page leaf door ungated
-
 ---- r_rev_w25_fix_acpi_firmware::defect_m_w25acfix_rev3_reserved_nondisjoint stdout ----
 
-thread 'r_rev_w25_fix_acpi_firmware::defect_m_w25acfix_rev3_reserved_nondisjoint' (25512) panicked at src/r_rev_w25_fix_acpi_firmware.rs:416:5:
+thread 'r_rev_w25_fix_acpi_firmware::defect_m_w25acfix_rev3_reserved_nondisjoint' (27123) panicked at src/r_rev_w25_fix_acpi_firmware.rs:420:5:
 F-ACFIX-REV-3: Reserved still nondisjoint across both classifiers
 
 ---- r_rev_w25_fix_acpi_firmware::defect_m_w25acfix_rev2_root_and_body_ungated stdout ----
 
-thread 'r_rev_w25_fix_acpi_firmware::defect_m_w25acfix_rev2_root_and_body_ungated' (25511) panicked at src/r_rev_w25_fix_acpi_firmware.rs:53:28:
-window start pub fn enumerate_root
+thread 'r_rev_w25_fix_acpi_firmware::defect_m_w25acfix_rev2_root_and_body_ungated' (27122) panicked at src/r_rev_w25_fix_acpi_firmware.rs:391:5:
+F-ACFIX-REV-2: root table phys read still precedes any class gate
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- r_rev_w25_fix_acpi_firmware::defect_m_w25acfix_rev4_dup_first_match_gamed stdout ----
+
+thread 'r_rev_w25_fix_acpi_firmware::defect_m_w25acfix_rev4_dup_first_match_gamed' (27124) panicked at src/r_rev_w25_fix_acpi_firmware.rs:435:5:
+F-ACFIX-REV-4: duplicate signatures still warn-and-first-match
+
+---- r_rev_w25_fix_acpi_firmware::defect_m_w25acfix_rev5_madt_reserved_fields_open stdout ----
+
+thread 'r_rev_w25_fix_acpi_firmware::defect_m_w25acfix_rev5_madt_reserved_fields_open' (27125) panicked at src/r_rev_w25_fix_acpi_firmware.rs:451:5:
+F-ACFIX-REV-5: type-5 reserved u16 still unchecked
+
+---- r_rev_w25_fix_acpi_firmware::defect_n_w25acfix_rev7_recorded_policy_drift stdout ----
+
+thread 'r_rev_w25_fix_acpi_firmware::defect_n_w25acfix_rev7_recorded_policy_drift' (27127) panicked at src/r_rev_w25_fix_acpi_firmware.rs:489:5:
+F-ACFIX-REV-7: doc still under-describes the outer-list refusal
+
+---- r_rev_w25_fix_acpi_firmware::defect_m_w25acfix_rev1_intel_leaf_gate_missing stdout ----
+
+thread 'r_rev_w25_fix_acpi_firmware::defect_m_w25acfix_rev1_intel_leaf_gate_missing' (27121) panicked at src/r_rev_w25_fix_acpi_firmware.rs:374:5:
+F-ACFIX-REV-1: Intel map_domain_page leaf door ungated
+
+---- r_rev_w25_fix_acpi_firmware::defect_n_w25acfix_rev6_xapic_ff_sentinel stdout ----
+
+thread 'r_rev_w25_fix_acpi_firmware::defect_n_w25acfix_rev6_xapic_ff_sentinel' (27126) panicked at src/r_rev_w25_fix_acpi_firmware.rs:473:5:
+F-ACFIX-REV-6: xAPIC 0xFF sentinel still accepted
 
 
 failures:
