@@ -1,0 +1,50 @@
+seeded sample re-classification -- seed 0xD31DB0
+random.Random(0xD31DB0).sample(pool,10) per set A/B/C/D over the
+parsed 10,479-row site table; each site re-read in the pinned tree.
+
+[ 0] set A component/types/capability.rs:85 assert_eq   doc=TEST-SCOPE          | ok -- doc verdict upheld
+[ 1] set A sched/mod.rs:140 assert      doc=BOOT-ONLY           | ok -- doc verdict upheld
+[ 2] set A virtio/core/status.rs:858 assert      doc=TEST-SCOPE          | ok -- doc verdict upheld
+[ 3] set A virtio/queue/packed/descriptor.rs:194 unwrap      doc=TEST-SCOPE          | ok -- doc verdict upheld
+[ 4] set A component/types/version.rs:818 assert_eq   doc=TEST-SCOPE          | ok -- doc verdict upheld
+[ 5] set A platform/query.rs:775 unwrap      doc=TEST-SCOPE          | ok -- doc verdict upheld
+[ 6] set A virtio/queue/packed/event.rs:441 unwrap      doc=TEST-SCOPE          | ok -- doc verdict upheld
+[ 7] set A sched/mod.rs:209 unwrap      doc=BOOT-ONLY           | ok -- doc verdict upheld
+[ 8] set A virtio/queue/packed/descriptor.rs:157 unwrap      doc=TEST-SCOPE          | ok -- doc verdict upheld
+[ 9] set A component/parse/parser.rs:731 unreachable doc=BOOT-ONLY           | ok -- doc verdict upheld
+[10] set B arch/x86_64/smp.rs:2103 unsafe      doc=INVARIANT-PROTECTED | ok -- doc verdict upheld
+[11] set B arch/x86_64/vmx.rs:2639 unsafe      doc=INVARIANT-PROTECTED | ok -- doc verdict upheld
+[12] set B main.rs:364 unsafe      doc=BOOT-ONLY           | ok -- doc verdict upheld
+[13] set B vm/guest_apic_runtime.rs:123 unsafe      doc=INVARIANT-PROTECTED | ok -- doc verdict upheld
+[14] set B arch/x86_64/svm.rs:1789 unsafe      doc=INVARIANT-PROTECTED | ok -- doc verdict upheld
+[15] set B arch/x86_64/svm.rs:663 unsafe      doc=INVARIANT-PROTECTED | ok -- doc verdict upheld
+[16] set B pci/ecam.rs:254 unsafe      doc=TEST-SCOPE          | REV-MISLABEL: #[cfg(not(test))] production fn, not test scope
+[17] set B syscall/mod.rs:8924 unsafe      doc=INVARIANT-PROTECTED | ok -- doc verdict upheld
+[18] set B arch/x86_64/vmxrun.rs:1263 unsafe      doc=INVARIANT-PROTECTED | ok -- doc verdict upheld
+[19] set B iommu/amd_vi.rs:433 unsafe      doc=INVARIANT-PROTECTED | ok -- doc verdict upheld
+[20] set C platform/adapters/fragment.rs:618 index       doc=INVARIANT-PROTECTED | ok -- doc verdict upheld
+[21] set C guest_apic.rs:299 shl         doc=INVARIANT-PROTECTED | ok -- doc verdict upheld
+[22] set C virtio/queue/chain.rs:834 index       doc=INVARIANT-PROTECTED | ok -- doc verdict upheld
+[23] set C iommu/intel_encoding.rs:67 shl         doc=INVARIANT-PROTECTED | ok -- doc verdict upheld
+[24] set C syscall/mod.rs:8636 mul         doc=INVARIANT-PROTECTED | ok -- doc verdict upheld
+[25] set C arch/x86_64/hypervisor/cpu.rs:34 shl         doc=INVARIANT-PROTECTED | ok -- doc verdict upheld
+[26] set C sched/scheduler.rs:1787 index       doc=INVARIANT-PROTECTED | ok -- doc verdict upheld
+[27] set C arch/x86_64/hpet_temp_enable.rs:298 sub         doc=INVARIANT-PROTECTED | ok -- doc verdict upheld
+[28] set C platform/adapters/cursor.rs:126 index       doc=INVARIANT-PROTECTED | ok -- doc verdict upheld
+[29] set C arch/x86_64/svm.rs:1365 index       doc=INVARIANT-PROTECTED | ok -- doc verdict upheld
+[30] set D iommu/mod.rs:1433 ok_or       doc=OK                  | ok -- doc verdict upheld
+[31] set D arch/x86_64/vmx.rs:1321 let_else    doc=OK                  | ok -- doc verdict upheld
+[32] set D mm/vmm.rs:900 if_let_err  doc=OK                  | ok -- doc verdict upheld
+[33] set D platform/device_tree.rs:1468 ok_or       doc=OK                  | ok -- doc verdict upheld
+[34] set D platform/adapters/dtb_pci_msi.rs:614 let_else    doc=OK                  | ok -- doc verdict upheld
+[35] set D acpi/fadt.rs:151 ok_or       doc=OK                  | ok -- doc verdict upheld
+[36] set D ipc/endpoint.rs:818 unwrap_or   doc=OK                  | ok -- doc verdict upheld
+[37] set D sched/scheduler.rs:4218 ok_or       doc=OK                  | ok -- doc verdict upheld
+[38] set D ipc/endpoint.rs:1243 let_else    doc=OK                  | ok -- doc verdict upheld
+[39] set D arch/x86_64/pre_if_hpet.rs:876 if_let_err  doc=BOOT-ONLY           | ok -- doc verdict upheld
+
+result: 39/40 upheld; 1 mislabel = instance of F-MG2-REV-2
+(TEST-SCOPE basis 'cfg(test)/test-fn' on a #[cfg(not(test))] fn).
+Supplementary full-corpus sweeps (scope-mislabels.txt): 106 TEST-SCOPE
+on non-test code; 54 BOOT-ONLY on runtime/test code; 1 door-reachable
+.expect labeled BOOT-ONLY (F-MG2-REV-1).

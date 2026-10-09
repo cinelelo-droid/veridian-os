@@ -12263,6 +12263,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_acct", /* Re-aim (rev-w25-acct): review pin mod admitted sorted */
         "r_rev_w25_acpi_poweroff", /* Re-aim (rev-w25-acpi-poweroff): review pin mod admitted sorted */
         "r_rev_w25_aio", /* Re-aim (rev-w25-aio): review pin mod admitted sorted */
+        "r_rev_w25_audit_mega2", /* Re-aim (rev-w25-audit-mega2): review pin mod admitted sorted */
         "r_rev_w25_blk_write_path", /* Re-aim (rev-w25-blk-write-path): review pin mod admitted sorted */
         "r_rev_w25_bpf", /* Re-aim (rev-w25-bpf): review pin mod admitted sorted */
         "r_rev_w25_broker_dropbomb", /* Re-aim (rev-w25-broker-dropbomb): review pin mod admitted sorted */
@@ -13670,6 +13671,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-aio-rev |", /* Re-aim (rev-w25-aio): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-audit-mega2 |", /* Re-aim (w25-audit-mega2): this lane's ledger row admitted sorted */
         "| corr-w25-audit-mega2 |", /* Re-aim (corr-w25-audit-mega2): corr ledger row admitted pair-adjacent to the audit row */
+        "| w25-audit-mega2-rev |", /* Re-aim (rev-w25-audit-mega2): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-blk-write-path |", /* Re-aim (w25-blk-write-path): this lane's ledger row admitted sorted */
         "| w25-blk-write-path-rev |", /* Re-aim (rev-w25-blk-write-path): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-boot-deposit |", /* Re-aim (w25-boot-deposit): this lane's ledger row admitted sorted */
@@ -29167,3 +29169,16 @@ pub mod r_corr_w25_broker_dropbomb;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (corr-w25-corr-vu): this lane's END decl */
 pub mod r_corr_w25_corr_vu;
+
+// rev-w25-audit-mega2: hostile independent review of the
+// w25-audit-mega2 exhaustive audit (merge a3a9b76ed, PR #716;
+// audit pinned at 1f5e79d42). Review doc
+// docs/tracku/reviews/w25-audit-mega2.md; pin
+// kernel/tests/r01a-host/src/r_rev_w25_audit_mega2.rs; evidence
+// kernel/logs/rev-w25-audit-mega2/; sidecar
+// kernel/logs/solo-integration/rev-w25-audit-mega2.cmd.txt;
+// TRACK-U +1 END row | w25-audit-mega2-rev |. Decl at END --
+// every prior END-reaching reader carries the successor_admits
+// hatch.
+/* Re-aim (rev-w25-audit-mega2): this lane's END decl */
+pub mod r_rev_w25_audit_mega2;
