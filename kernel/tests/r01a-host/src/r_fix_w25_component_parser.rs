@@ -54,7 +54,7 @@ mod tests {
     const SELF_RS: &str = "kernel/tests/r01a-host/src/r_fix_w25_component_parser.rs";
     /// The lane's own records head -- pins diff the literal lane
     /// window `BASE..LANE_HEAD`, never a moving HEAD.
-    const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+    const LANE_HEAD: &str = "e16aae4ba";
     const BASE: &str = "aa399115d";
     const CONSUMER_RS: &str = "kernel/src/component/consumer.rs";
     const VALIDATOR_RS: &str = "kernel/src/component/validator.rs";
@@ -255,7 +255,9 @@ mod tests {
         let consumer = read_anchor(CONSUMER_RS);
         let code = flat(&code_only(&consumer));
         assert!(
-            consumer.contains("fn map_parse_error(err: crate::component::parse::ParseError) -> ManifestError"),
+            consumer.contains(
+                "fn map_parse_error(err: crate::component::parse::ParseError) -> ManifestError"
+            ),
             "map_parse_error missing"
         );
         assert!(
@@ -290,10 +292,7 @@ mod tests {
         );
         let validator = read_anchor(VALIDATOR_RS);
         for variant in ["ManifestTooLarge,", "ManifestMalformed,"] {
-            assert!(
-                validator.contains(variant),
-                "ManifestError lacks {variant}"
-            );
+            assert!(validator.contains(variant), "ManifestError lacks {variant}");
         }
         assert!(validator.contains("\"cm-manifest-too-large\""));
         assert!(validator.contains("\"cm-manifest-malformed\""));
@@ -366,7 +365,9 @@ mod tests {
         // The spawn leg receives the entry on both paths.
         let code = flat(&code_only(&consumer));
         assert!(
-            code.contains("fndeclared_isolation_policy(component_id:crate::component::types::ComponentId,)"),
+            code.contains(
+                "fndeclared_isolation_policy(component_id:crate::component::types::ComponentId,)"
+            ),
             "declared_isolation_policy missing"
         );
         assert!(
@@ -486,7 +487,9 @@ mod tests {
             "the two-byte EoA check survives"
         );
         assert!(
-            fcode.contains("iffound.is_some(){returnNone;}found=Some(&archive[data_off..data_end]);"),
+            fcode.contains(
+                "iffound.is_some(){returnNone;}found=Some(&archive[data_off..data_end]);"
+            ),
             "duplicates do not fail closed"
         );
         assert!(
