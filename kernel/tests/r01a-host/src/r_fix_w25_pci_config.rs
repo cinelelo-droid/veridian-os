@@ -53,7 +53,7 @@ mod tests {
     const SELF_RS: &str = "kernel/tests/r01a-host/src/r_fix_w25_pci_config.rs";
     /// The lane's own records head -- pins diff the literal lane
     /// window `BASE..LANE_HEAD`, never a moving HEAD.
-    const LANE_HEAD: &str = "PENDING";
+    const LANE_HEAD: &str = "4d0bd03ab";
     const BASE: &str = "4c59d2645";
     const LANE: &str = "w25-fix-pci-config";
     const MAIN_RS: &str = "kernel/src/main.rs";
