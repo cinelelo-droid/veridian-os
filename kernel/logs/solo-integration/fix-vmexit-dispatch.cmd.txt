@@ -1,0 +1,51 @@
+w25-fix-vmexit-dispatch -- sidecar: verbatim gate tails from this lane's own runs.
+Branch fix/w25-vmexit-dispatch, base origin/wave1/integration @ 88370ea46c05dcbcba2ef31a384f4bd24218de9f.
+Worktree /home/ubuntu/repos/veridian-os-fix-vmexit-dispatch.
+
+Heals landed (F-VXD-1..8) in kernel/src/vm.rs + kernel/src/arch/x86_64/{vmx,vmxrun,svm}.rs;
+host pin kernel/tests/r01a-host/src/r_fix_w25_vmexit_dispatch.rs (11 tests) + lib.rs x3 admits
+(sorted MODS r_fix_w25_pci_config < r_fix_w25_vmexit_dispatch < r_fix_w25_virtio_dev;
+sorted ROWS | w25-fix-pci-config | < | w25-fix-vmexit-dispatch | < | w25-fix-vspace-ucv-rev |;
+END decl + lane comment) + TRACK-U +1 END row + .gitignore negations.
+AUDIT_FINDINGS F-VXD rows stay OPEN -- integrator flips at merge. defect_vxd* pins untouched.
+
+GATES (verbatim tails):
+
+[gate 1 -- pin module test, PRE-FREEZE run (C1 tree, LANE_HEAD pending):]
+running 11 tests
+test r_fix_w25_vmexit_dispatch::tests::fix_vxd4_string_io_refused ... ok
+test r_fix_w25_vmexit_dispatch::tests::fix_vxd6_emulate_then_retire ... ok
+test r_fix_w25_vmexit_dispatch::tests::fix_vxd3_kick_before_advance ... ok
+test r_fix_w25_vmexit_dispatch::tests::fix_vxd2_maps_default_deny ... ok
+test r_fix_w25_vmexit_dispatch::tests::fix_vxd8_lapic_window_owner ... ok
+test r_fix_w25_vmexit_dispatch::tests::fix_vxd7_svm_efer_legality ... ok
+test r_fix_w25_vmexit_dispatch::tests::fix_vxd1_unhandled_exits_no_retire ... ok
+test r_fix_w25_vmexit_dispatch::tests::fix_vxd5_cr0_fixed_reconcile ... FAILED (pre-freeze run -- flat-needle idiom fixed below)
+test r_fix_w25_vmexit_dispatch::tests::fix_scope_confined ... FAILED (LANE_HEAD pending -- expected)
+test r_fix_w25_vmexit_dispatch::tests::fix_witness_surfaces_untouched ... FAILED (LANE_HEAD pending -- expected)
+test r_fix_w25_vmexit_dispatch::tests::fix_bookkeeping ... FAILED (sidecar not yet authored -- expected)
+(7 healed-shape tests green pre-freeze; the window/bookkeeping tests green up at C2/C3 per convention.)
+
+[gate 2 -- cargo check -p veridian-kernel --target x86_64-unknown-none (default features):]
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 17.54s
+    (584 warnings, all pre-existing ambient -- zero errors)
+
+[gate 3 -- cargo check --features hypervisor-svm:]
+    zero errors (grep '^error' produced no output)
+
+[gate 4 -- cargo check --features guest-apic-bus:]
+    zero errors (grep '^error' produced no output)
+
+[gate 5 -- cargo check --features "hypervisor-svm guest-apic-bus":]
+    zero errors (grep '^error' produced no output)
+
+[gate 6 -- rustfmt --edition 2021 kernel/tests/r01a-host/src/r_fix_w25_vmexit_dispatch.rs:]
+    clean (file reformatted once, then stable)
+
+[gate 7 -- US-ASCII on authored surfaces:]
+    pin file + lib.rs lane lines + TRACK-U row + .gitignore block + this sidecar: 0 non-ASCII bytes
+
+[POST-FREEZE + EVIDENCE runs land below at C3 -- see FINAL TAILS section.]
+
+POST-PUSH CI NOTE: repository CI is ambient-red (GitHub billing block on the org;
+workflows fail at checkout with BlobNotFound on unrelated lanes). Recorded, not chased.

@@ -1018,6 +1018,22 @@ impl GuestMemoryObject {
         if perms == 0 {
             return Err(VmmError::InvalidArgument("map perms must be non-zero"));
         }
+        // w25-fix-vmexit-dispatch (F-VXD-8): under `guest-apic-bus` the
+        // LAPIC GPA window is owned solely by the kernel's APIC-write
+        // emulation -- `guest_apic_runtime::observe` consumes writes into
+        // it and the guest's own reads fault back out as zero. A mapped
+        // frame would give the window a second (read-serving) owner at
+        // the guest-physical layer and leave write/read incoherence:
+        // refuse any overlap here at the funnel every map door walks.
+        #[cfg(feature = "guest-apic-bus")]
+        {
+            let lapic_window: core::ops::Range<u64> = 0xfee0_0000..0xfee0_1000;
+            if gpa_base < lapic_window.end && gpa_base + len_bytes > lapic_window.start {
+                return Err(VmmError::InvalidArgument(
+                    "gmem map overlaps the kernel LAPIC emulation window",
+                ));
+            }
+        }
         // Range-overlap refusal (superset of the old exact-gpa dup
         // check): no committed interval may intersect [gpa_base, end).
         let new_gpa_end = gpa_base + len_bytes;
@@ -3008,6 +3024,16 @@ pub fn svm_exitcode_to_vmexit(record: &SvmExitRecord) -> VmExit {
         },
         VM_SVM_EXIT_IOIO => {
             let info = record.exitinfo1;
+            // w25-fix-vmexit-dispatch (F-VXD-4): a string/REP access
+            // (IOIO STR bit 2, REP bit 3) is a repeat-prefixed block
+            // move, not one scalar element -- the scalar `Io` payload
+            // cannot express it, so the table reports the attribute
+            // word verbatim instead of letting the leg misemulate a
+            // string op as a scalar (same honesty rule as the
+            // malformed-size refusal below).
+            if (info >> 2) & 1 != 0 || (info >> 3) & 1 != 0 {
+                return VmExit::Unknown { raw: info };
+            }
             // IOIO attribute word (APM): size one-hot at bits [6:4],
             // port at [31:16], bit 0 = IN (clear means OUT).
             let size_code = ((info >> 4) & 0x7) as u8;
@@ -3240,6 +3266,16 @@ pub fn vmx_exit_reason_to_vmexit(record: &VmxExitRecord) -> VmExit {
         VM_VMX_EXIT_REASON_HLT => VmExit::Halt,
         VM_VMX_EXIT_REASON_IO_INSTRUCTION => {
             let qual = record.qualification;
+            // w25-fix-vmexit-dispatch (F-VXD-4): a string/REP access
+            // (qualification bit 4 = string, bit 5 = REP) is a
+            // repeat-prefixed block move, not one scalar element -- the
+            // scalar `Io` payload cannot express it, so the table
+            // reports the word verbatim instead of letting the leg
+            // misemulate `ins`/`outs` as a single port access (same
+            // honesty rule as the malformed-size refusal below).
+            if (qual >> 4) & 1 != 0 || (qual >> 5) & 1 != 0 {
+                return VmExit::Unknown { raw: qual };
+            }
             // I/O qualification word (Intel SDM): access size one-hot at
             // bits [2:0] (0→1B, 1→2B, 3→4B), bit 3 = IN (clear means
             // OUT), port at [31:16] -- the layout `io_width`/`io_port`/
@@ -3601,20 +3637,12 @@ fn svm_vcpu_run(
         }
         apic_claim.complete(record.exitintinfo & (1 << 31) != 0);
     }
-    if svm_exit_advances_rip(raw_exitcode) {
-        // IOIO supplies its next RIP in EXITINFO2; NRIPS supplies the
-        // other intercepted instruction lengths. Never guess a length.
-        let next = if raw_exitcode == VM_SVM_EXIT_IOIO { record.exitinfo2 } else { record.nrip };
-        if next <= record.rip || next - record.rip > 15 {
-            return Err(VmmError::ProbeFailed("svm intercepted instruction has no valid next RIP"));
-        }
-        vmcb.set_guest_rip(next).map_err(svm_err_to_vmm)?;
-        let shadow = vmcb.read_u64(0x68).map_err(svm_err_to_vmm)?;
-        vmcb.write_u64(0x68, shadow & !1).map_err(svm_err_to_vmm)?;
-    }
     if raw_exitcode == VM_SVM_EXIT_VINTR {
         // The pending virtual interrupt was consumed by hardware -- drop
-        // V_IRQ so the next entry does not re-inject it.
+        // V_IRQ so the next entry does not re-inject it. w25-fix-
+        // vmexit-dispatch (F-VXD-3): this bookkeeping keeps running
+        // ahead of the kick consume -- a delivered V_IRQ must not be
+        // re-armed by an early `Kick` return.
         let _ = vmcb.set_int_vector(0);
         let _ = vmcb.set_int_control(0);
     }
@@ -3622,6 +3650,11 @@ fn svm_vcpu_run(
     // this exit through the armed INTR intercept -- consume the flag and
     // report `Kick` BEFORE the exit-code fold, so the run never reports
     // the kick IPI as a host-vector `ExternalInterrupt`.
+    // w25-fix-vmexit-dispatch (F-VXD-3): the consume now also precedes
+    // the RIP fold below -- a pending kick re-takes the exit on the
+    // next entry (the instruction was never retired, so the re-run
+    // produces the same record) instead of dropping the decoded event
+    // of an instruction the arm already retired.
     // SAFETY: `vcpu` names the pinned live object per `run`'s contract; atomic kick consume under the held latch.
     if unsafe { (*vcpu).kick_pending.swap(false, Ordering::AcqRel) } {
         // w25-inj-fixes (F-INJ-4): the mid-flight kick consume obeys
@@ -3631,12 +3664,49 @@ fn svm_vcpu_run(
         // destination.
         return Ok(VmExit::Kick);
     }
+    // w25-fix-vmexit-dispatch (F-VXD-7): the SVM arm's EFER-`WRMSR`
+    // legality fold -- twin of the VMX W21 gate (`efer_wrmsr_illegal`
+    // in `vmxrun`). A guest `wrmsr` to EFER carrying a reserved bit or
+    // flipping `LME` under `CR0.PG` faults `#GP(0)`: the write does
+    // not retire (the NRIP fold below is skipped so the delivered
+    // fault lands on the wrmsr itself) and the exit reports the
+    // exception the instruction architecturally raises, not the MSR
+    // the leg would have applied. Fail-closed like the VMX arm: a
+    // VMCB read error refuses rather than passes. 0xc000_0080 is
+    // IA32_EFER; exitinfo1 bit0 marks the write direction.
+    let svm_efer_gp = raw_exitcode == VM_SVM_EXIT_MSR
+        && record.exitinfo1 & 0x1 != 0
+        && record.rcx as u32 == 0xc000_0080
+        && vmcb
+            .efer_wrmsr_illegal((record.rdx << 32) | (record.rax & 0xffff_ffff))
+            .unwrap_or(true);
+    if svm_exit_advances_rip(raw_exitcode) && !svm_efer_gp {
+        // IOIO supplies its next RIP in EXITINFO2; NRIPS supplies the
+        // other intercepted instruction lengths. Never guess a length.
+        // F-VXD-3: this fold runs AFTER the kick consume above -- the
+        // kick path can no longer silently drop an exit whose
+        // instruction already retired. F-VXD-7: the EFER-illegal wrmsr
+        // skips this fold so the #GP lands on the raising instruction.
+        let next = if raw_exitcode == VM_SVM_EXIT_IOIO { record.exitinfo2 } else { record.nrip };
+        if next <= record.rip || next - record.rip > 15 {
+            return Err(VmmError::ProbeFailed("svm intercepted instruction has no valid next RIP"));
+        }
+        vmcb.set_guest_rip(next).map_err(svm_err_to_vmm)?;
+        let shadow = vmcb.read_u64(0x68).map_err(svm_err_to_vmm)?;
+        vmcb.write_u64(0x68, shadow & !1).map_err(svm_err_to_vmm)?;
+    }
     // F-VMM-1-5: a guest HLT reached with a pause consumed at this
     // entry is the `VmExit::Pause` the door contract pairs with
     // `SYS_VCPU_PAUSE` -- the SVM fold now reports it (the ModelOnly
     // arm always did); an unpaused HLT stays `Halt`.
     if raw_exitcode == VM_SVM_EXIT_HLT && pause_consumed {
         return Ok(VmExit::Pause);
+    }
+    if svm_efer_gp {
+        return Ok(VmExit::Exception {
+            vector: 0x0d,
+            error_code: Some(0),
+        });
     }
     Ok(svm_exitcode_to_vmexit(&record))
 }

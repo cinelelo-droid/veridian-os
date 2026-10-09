@@ -143,6 +143,16 @@ const SVM_EXIT_INVALID: u64 = u64::MAX;
 const CR0_PE: u64 = 1 << 0;
 const CR0_ET: u64 = 1 << 4;
 const CR0_NE: u64 = 1 << 5;
+const CR0_PG: u64 = 1 << 31;
+// APM Vol.2 EFER layout: the remaining guest-writable bits the legality
+// fold admits (long-mode segment limit + fast fxsave + TCE).
+const EFER_LMSLE: u64 = 1 << 13;
+const EFER_FFXSR: u64 = 1 << 14;
+const EFER_TCE: u64 = 1 << 15;
+/// The EFER bits a guest `WRMSR` may carry -- everything else is a
+/// reserved-bit `#GP(0)` at instruction time (F-VXD-7).
+const EFER_GUEST_WRITE_MASK: u64 =
+    EFER_SCE | EFER_LME | EFER_LMA | EFER_NXE | EFER_SVME | EFER_LMSLE | EFER_FFXSR | EFER_TCE;
 const CR4_MCE: u64 = 1 << 6;
 const DR6_RESET: u64 = 0xffff_0ff0;
 const DR7_RESET: u64 = 0x400;
@@ -1172,6 +1182,22 @@ impl VmcbPage {
         self.write_u64(VMCB_SAVE_EFER, value | EFER_SVME)
     }
 
+    /// w25-fix-vmexit-dispatch (F-VXD-7): legality of a guest `WRMSR`
+    /// to EFER -- the SVM twin of the VMX arm's `efer_wrmsr_illegal`.
+    /// A reserved-bit operand or an `LME` change under `CR0.PG` faults
+    /// `#GP(0)`: the write does not retire (the run arm skips the NRIP
+    /// fold) and the exit reports the exception the instruction
+    /// architecturally raises. Fails closed: a VMCB read error cannot
+    /// prove the write legal, so the caller's `unwrap_or(true)` refuses.
+    pub fn efer_wrmsr_illegal(&self, value: u64) -> Result<bool, SvmError> {
+        if value & !EFER_GUEST_WRITE_MASK != 0 {
+            return Ok(true);
+        }
+        let cr0 = self.read_u64(VMCB_SAVE_CR0)?;
+        let efer = self.read_u64(VMCB_SAVE_EFER)?;
+        Ok(cr0 & CR0_PG != 0 && (efer ^ value) & EFER_LME != 0)
+    }
+
     pub fn set_guest_rip(&mut self, value: u64) -> Result<(), SvmError> {
         self.write_u64(VMCB_SAVE_RIP, value)
     }
@@ -1837,25 +1863,46 @@ const MSRPM_RANGE_MSRS: u32 = 0x2000;
 const MSRPM_RANGE_BYTES: usize = 2048;
 
 impl SvmInterceptBitmaps {
-    /// Allocate both bitmaps zeroed (intercept nothing) — called from
-    /// `crate::vm::provision_vm_state` when the Vm selects the SVM
-    /// backend.
+    /// Allocate both bitmaps born all-intercepted -- the default-deny
+    /// posture the VMX arm already holds (unconditional-IO +
+    /// all-MSR-bitmap exits). Called from `crate::vm::provision_vm_state`
+    /// when the Vm selects the SVM backend. w25-fix-vmexit-dispatch
+    /// (F-VXD-2): the zeroed maps let every unlisted guest port/MSR
+    /// access run on real hardware -- a `hypervisor-svm` build without
+    /// `guest-apic-bus` confined nothing. The maps are now filled `0xff`
+    /// at construction on EVERY build; doors open exactly the bits the
+    /// VMM asks for and feature arms carve their native set out of the
+    /// deny base, never the other way around.
     pub fn new() -> Result<Self, SvmError> {
         let mut maps = Self {
             iopm: SvmPage::new_zeroed_order("vm-iopm", IOPM_ORDER)?,
             msrpm: SvmPage::new_zeroed_order("vm-msrpm", MSRPM_ORDER)?,
         };
+        // Default-deny base on both maps, unconditional. The IOPM's
+        // set bit exits the port to the leg; the MSRPM's set bits exit
+        // the MSR's read and write.
+        // SAFETY: `maps.iopm.virt`/`maps.msrpm.virt` name the just-allocated spans (IOPM_ORDER=2 -> 16 KiB covers the 12 KiB map; MSRPM_ORDER=1 -> the 8 KiB map) before any alias exists.
+        unsafe {
+            core::ptr::write_bytes(maps.iopm.virt as *mut u8, 0xff, 12 * 1024);
+            core::ptr::write_bytes(maps.msrpm.virt as *mut u8, 0xff, 8 * 1024);
+        }
         #[cfg(feature = "guest-apic-bus")]
         {
-            // The Linux device model owns guest port I/O and APIC MSRs.
-            // Keep unrelated MSRs native: VMCB VMLOAD/VMSAVE owns STAR,
-            // LSTAR, CSTAR, SFMASK and KERNEL_GS_BASE across vCPU switches.
-            // SAFETY: `maps.iopm.virt` names the just-allocated IOPM span (IOPM_ORDER=2 -> 16 KiB covers the 12 KiB map) before any alias exists.
-            unsafe { core::ptr::write_bytes(maps.iopm.virt as *mut u8, 0xff, 12 * 1024); }
+            // The Linux device model's surface on top of the deny base:
+            // The security-relevant MSR intercepts stay named over the
+            // deny base (idempotent -- they document the set), and the
+            // VMCB VMLOAD/VMSAVE-owned vCPU-context MSRs carve OUT of
+            // the base so the device model keeps its native surface:
+            // hardware swaps STAR/LSTAR/CSTAR/SFMASK/KERNEL_GS_BASE and
+            // the SYSENTER window across every vmrun, so a guest write
+            // there touches only its own context.
             for msr in [0x1b, 0x6e0, 0xc0000080, 0xc0000100, 0xc0000101] {
                 maps.intercept_msr(msr, true, true, true)?;
             }
             for msr in 0x800..=0x8ff { maps.intercept_msr(msr, true, true, true)?; }
+            for msr in [0xc0000081, 0xc0000082, 0xc0000083, 0xc0000084, 0xc0000102, 0x174, 0x175, 0x176] {
+                maps.intercept_msr(msr, true, true, false)?;
+            }
         }
         Ok(maps)
     }
