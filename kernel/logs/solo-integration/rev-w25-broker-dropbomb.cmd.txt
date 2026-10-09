@@ -2,7 +2,7 @@ TIMESTAMP: 2026-10-09T05:40Z
 RUNNER: devin-51737884510b4ffc9d4dab74f92ffde3 (hostile review lane rev-w25-broker-dropbomb)
 BASE: b4e44487a (origin/wave1-integration dash tip -- the merge 0592b932e is landed there; the remote also carries wave1/integration slash at 1f5e79d42 without the merges. Per dispatch "review at merged tip": the reviewed merge is an ancestor of BASE)
 BRANCH: rev/w25-broker-dropbomb
-PR: PENDING (patched post-PR)
+PR: https://github.com/cinelelo-droid/veridian-os/pull/719
 
 VERDICT: REVISE -- 0C/0M/0m/1n
 Finding: F-BDB-REV-1 (n) r_fix_w25_broker_dropbomb.rs:268-279
