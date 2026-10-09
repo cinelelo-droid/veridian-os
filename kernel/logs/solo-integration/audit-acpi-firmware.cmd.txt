@@ -1,16 +1,43 @@
 # audit-acpi-firmware sidecar -- w25-audit-acpi-firmware
 # record-only audit lane; verbatim gate tails below.
 # pin point: f290658c52a29dcbffd3c8d79f492ef18a19ec29
-# content commit (LANE_HEAD): PENDING_UNTIL_CONTENT_COMMIT
+# content commit (LANE_HEAD): b32d98b326d9b96f6320423b0fb3e56874295582
 
 $ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<isolated> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib r_audit_acpi_firmware
-(gate tail pending -- filled by the records-pin commit)
+test result: FAILED. 9 passed; 8 failed; 0 ignored; 0 measured; 14279 filtered out; finished in 0.12s
+  green: audit_doc_exists_and_pins_sha, findings_rows_present,
+    lexical_spine_recount, defective_sites_verbatim_at_pin,
+    honest_negatives_hold, census_re_derived_at_pin_point,
+    window_diff_is_records_only, lane_records_admitted, added_files_ascii
+  red-by-design (healed-shape asserts, per lane contract):
+    defect_acpi1_mmio_bases_ungated
+    defect_acpi2_sdt_entries_extent_only
+    defect_acpi3_denial_record_truncation
+    defect_acpi4_find_table_first_match
+    defect_acpi5_x2apic_reserved_id
+    defect_acpi6_ivmd_unvalidated
+    defect_acpi7_reserved_asymmetric
+    defect_acpi8_pm_tmr_len_zero
+
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<isolated> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+test result: FAILED. 13256 passed; 1021 failed; 19 ignored; 0 measured; 0 filtered out; finished in 900.95s
+  (standing expected-red defect pins + prior-lane stale censuses dominate;
+   this lane adds exactly the 8 red-by-design pins above; the module-scoped
+   gate is the gate of record)
 
 $ bash tools/check-abi-freeze.sh
-(gate tail pending -- filled by the records-pin commit)
+PASS (bound proof @ 2ab1e90cfc69) (amendment-backed drift): 18 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 2ab1e90cfc69 -- provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
 
 $ rustfmt --edition 2021 kernel/tests/r01a-host/src/r_audit_acpi_firmware.rs && rustfmt --edition 2021 --check kernel/tests/r01a-host/src/r_audit_acpi_firmware.rs
-(gate tail pending -- filled by the records-pin commit)
+rustfmt-clean
 
 $ LC_ALL=C grep -cP '[^\x00-\x7F]' <authored files>
-(gate tail pending -- filled by the records-pin commit)
+docs/tracku/AUDIT_ACPI_FIRMWARE_W1.md:0
+kernel/tests/r01a-host/src/r_audit_acpi_firmware.rs:0
+kernel/logs/audit-acpi-firmware/census.txt:0
+kernel/logs/audit-acpi-firmware/sites.txt:0
+kernel/logs/audit-acpi-firmware/suite.log:0
+kernel/logs/solo-integration/audit-acpi-firmware.cmd.txt:0
+(all authored files US-ASCII; .gitignore + AUDIT_FINDINGS + TRACK-U + lib.rs diffs add 0 non-ASCII bytes)

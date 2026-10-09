@@ -57,7 +57,7 @@ mod tests {
     /// The records-pin commit that fills this constant rides above it
     /// and is not counted as the lane's authored surface (mega2
     /// convention).
-    const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+    const LANE_HEAD: &str = "b32d98b326d9b96f6320423b0fb3e56874295582";
 
     /// The deep-walk census set (21 files) -- the recount runs over
     /// exactly this list, so the doc's totals are re-derivable and
@@ -418,7 +418,7 @@ mod tests {
             }
         }
         let mine = read_anchor(SELF_RS).matches("fn defect_").count();
-        assert_eq!(mine, 8, "this module's defect sites");
+        assert_eq!(mine, 11, "8 defect pins + 3 self-referential needles");
         assert_eq!(sites, 1_183 + mine, "defect-site census drifted");
         assert_eq!(dir_loc("kernel/src"), 168_290, "kernel/src total loc");
     }

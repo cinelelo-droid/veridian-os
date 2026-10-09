@@ -1,0 +1,24 @@
+gate: cd /tmp && RUST_MIN_STACK=16777216 \
+  R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-audit-acpi \
+  CARGO_TARGET_DIR=/tmp/cargo-hm-acpi \
+  cargo test --manifest-path .../kernel/tests/r01a-host/Cargo.toml \
+  --lib r_audit_acpi_firmware
+
+tail:
+  test result: FAILED. 9 passed; 8 failed; 0 ignored; 0 measured;
+  14279 filtered out; finished in 0.11s
+
+  green: audit_doc_exists_and_pins_sha, findings_rows_present,
+    lexical_spine_recount, defective_sites_verbatim_at_pin,
+    honest_negatives_hold, census_re_derived_at_pin_point,
+    window_diff_is_records_only, lane_records_admitted,
+    added_files_ascii
+  red-by-design (healed-shape asserts, per lane contract):
+    defect_acpi1_mmio_bases_ungated
+    defect_acpi2_sdt_entries_extent_only
+    defect_acpi3_denial_record_truncation
+    defect_acpi4_find_table_first_match
+    defect_acpi5_x2apic_reserved_id
+    defect_acpi6_ivmd_unvalidated
+    defect_acpi7_reserved_asymmetric
+    defect_acpi8_pm_tmr_len_zero
