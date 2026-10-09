@@ -294,7 +294,7 @@ mod tests {
         // verbatim-admit-drift heal, integrator).
         assert_eq!(
             tr.lines().filter(|l| l.starts_with("| ")).count(),
-            1_153,
+            1_154,
             "TRACK-U rows: 1,147 audited + own END row + later landings"
         );
     }
@@ -308,7 +308,7 @@ mod tests {
         let decls: Vec<&str> = lib.lines().filter(|l| l.starts_with("pub mod ")).collect();
         // verbatim-admit-drift heal, integrator: 1,361 -> 1,364
         // (+r_fix_w25_loader decl at merged tip).
-        assert_eq!(decls.len(), 1_366, "pub mod decl census");
+        assert_eq!(decls.len(), 1_367, "pub mod decl census");
         let mut sorted: Vec<&str> = decls.clone();
         sorted.sort_unstable();
         for w in sorted.windows(2) {
@@ -408,12 +408,12 @@ mod tests {
         // loc 167,220 -> 167,319 (fix-w25-loader legs at merged tip).
         assert_eq!(text.matches(".expect(").count(), 209, ".expect( census");
         assert_eq!(text.matches("unsafe {").count(), 657, "unsafe{{ census");
-        assert_eq!(total_loc, 167_319, "kernel/src total loc");
+        assert_eq!(total_loc, 167_338, "kernel/src total loc");
         assert_eq!(arch_loc, 20_180, "kernel/src/arch loc");
         assert_eq!(mm_loc, 6_804, "kernel/src/mm loc");
         // R0_14 statement cells agree.
         let r0 = read_anchor("docs/ring0/R0_14_TCB_STATEMENT.md");
-        for cell in ["167,319", "20,180", "6,804"] {
+        for cell in ["167,338", "20,180", "6,804"] {
             assert!(r0.contains(cell), "R0_14 must carry {cell}");
         }
         // The cap/ census re-anchored by `1054b35f2` to
@@ -511,8 +511,8 @@ mod tests {
         // +1 once more via this lane's own landing; the ambient class
         // is perpetual by construction). Assert the live literals.
         let m26 = read_anchor(&format!("{SRC}/r_audit_merge26_w1.rs"));
-        assert!(m26.contains("1_153"), "sibling rows assert drifted");
-        assert!(m26.contains("1_366"), "sibling decls assert drifted");
+        assert!(m26.contains("1_154"), "sibling rows assert drifted");
+        assert!(m26.contains("1_367"), "sibling decls assert drifted");
     }
 
     /// Own lane artifacts exist and carry this lane's

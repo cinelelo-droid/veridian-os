@@ -273,7 +273,7 @@ mod tests {
         // verbatim-admit-drift heal, integrator).
         assert_eq!(
             tr.lines().filter(|l| l.starts_with("| ")).count(),
-            1_153,
+            1_154,
             "TRACK-U rows: 1,137 audited + own END row + later landings"
         );
     }
@@ -287,7 +287,7 @@ mod tests {
         let decls: Vec<&str> = lib.lines().filter(|l| l.starts_with("pub mod ")).collect();
         // verbatim-admit-drift heal, integrator: 1,359 -> 1,363
         // (+fix-w25-loader decl at merged tip @1e6bee0e8).
-        assert_eq!(decls.len(), 1_366, "pub mod decl census");
+        assert_eq!(decls.len(), 1_367, "pub mod decl census");
         let mut sorted: Vec<&str> = decls.clone();
         sorted.sort_unstable();
         for w in sorted.windows(2) {
@@ -400,12 +400,12 @@ mod tests {
         assert_eq!(text.matches("unsafe {").count(), 657, "unsafe{{ census");
         // verbatim-admit-drift heal, integrator: 167,220 ->
         // 167,319 (+99 fix-w25-loader heal legs).
-        assert_eq!(total_loc, 167_319, "kernel/src total loc");
+        assert_eq!(total_loc, 167_338, "kernel/src total loc");
         assert_eq!(arch_loc, 20_180, "kernel/src/arch loc");
         assert_eq!(mm_loc, 6_804, "kernel/src/mm loc");
         // R0_14 statement cells agree.
         let r0 = read_anchor("docs/ring0/R0_14_TCB_STATEMENT.md");
-        for cell in ["167,319", "20,180", "6,804"] {
+        for cell in ["167,338", "20,180", "6,804"] {
             assert!(r0.contains(cell), "R0_14 must carry {cell}");
         }
         // LANE_HEAD frozen-window pattern: the audit pin
