@@ -1,19 +1,7 @@
----- r_rev_w25_fix_fault_entry::tests::defect_n_w25fe_rev6_pending_fault_coalesces stdout ----
-
-thread 'r_rev_w25_fix_fault_entry::tests::defect_n_w25fe_rev6_pending_fault_coalesces' (25239) panicked at src/r_rev_w25_fix_fault_entry.rs:853:9:
-F-FER-6 unhealed: pending_fault is still a single-slot Option<FaultNotification> -- a second send_fault before any receive overwrites the unconsumed record
-
 ---- r_rev_w25_fix_fault_entry::tests::defect_n_w25fe_rev2_locked_vector_prints stdout ----
 
-thread 'r_rev_w25_fix_fault_entry::tests::defect_n_w25fe_rev2_locked_vector_prints' (25235) panicked at src/r_rev_w25_fix_fault_entry.rs:773:9:
+thread 'r_rev_w25_fix_fault_entry::tests::defect_n_w25fe_rev2_locked_vector_prints' (26021) panicked at src/r_rev_w25_fix_fault_entry.rs:773:9:
 F-FER-2 unhealed: locked serial_println! still on kernel exception legs: ["divide_error_handler x2", "debug_handler x1", "breakpoint_handler x1", "overflow_handler x1", "bound_range_handler x1", "invalid_opcode_handler x22", "invalid_tss_handler x1", "segment_not_present_handler x1", "stack_segment_handler x1", "x87_fpu_handler x1", "alignment_check_handler x1", "simd_fp_handler x1", "virtualization_handler x1", "unhandled_interrupt x1"]
-
----- r_rev_w25_fix_fault_entry::tests::window_diff_is_records_only stdout ----
-
-thread 'r_rev_w25_fix_fault_entry::tests::window_diff_is_records_only' (25252) panicked at src/r_rev_w25_fix_fault_entry.rs:574:9:
-assertion `left != right` failed: records-pin commit must fill LANE_HEAD
-  left: "PENDING_UNTIL_CONTENT_COMMIT"
- right: "PENDING_UNTIL_CONTENT_COMMIT"
 
 
 failures:
@@ -23,8 +11,12 @@ failures:
     r_rev_w25_fix_fault_entry::tests::defect_n_w25fe_rev4_armed_never_cleared
     r_rev_w25_fix_fault_entry::tests::defect_n_w25fe_rev5_gp_recovered_silent
     r_rev_w25_fix_fault_entry::tests::defect_n_w25fe_rev6_pending_fault_coalesces
-    r_rev_w25_fix_fault_entry::tests::window_diff_is_records_only
 
-test result: FAILED. 14 passed; 7 failed; 0 ignored; 0 measured; 14628 filtered out; finished in 0.13s
+test result: FAILED. 15 passed; 6 failed; 0 ignored; 0 measured; 14628 filtered out; finished in 0.15s
 
 error: test failed, to rerun pass `--lib`
+
+
+Exit code: 101
+
+`| tail -22` was parsed out (22 of 9040 total lines shown).

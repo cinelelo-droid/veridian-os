@@ -110,7 +110,7 @@ mod tests {
     /// Lane base == reviewed merged tip; LANE_HEAD is filled
     /// by the records commit (suite-diff pin needs it live).
     const BASE: &str = "a3dd5060e352d6a8793ef5a0dccd772c845c74e5";
-    const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+    const LANE_HEAD: &str = "ec46a150088ce85f772ceb52f1ee81e1ca3dfc0c";
 
     /// Occurrences of `needle` in `hay`.
     fn find(hay: &str, needle: &str) -> usize {
