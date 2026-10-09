@@ -153,7 +153,7 @@ mod tests {
     fn lexical_spine_recount() {
         let total: u64 = SCOPE.iter().map(|f| wc_loc(f)).sum();
         assert_eq!(SCOPE.len(), 16, "scope file count drifted");
-        assert_eq!(total, 31_244 /* Re-aim integrator post-#778 */, "scope line census drifted");
+        assert_eq!(total, 31_829 /* Re-aim integrator post-#780 */, "scope line census drifted");
     }
 
     /// F-FE-1 (M): the `Blocked` arm of the fault forward withdraws
@@ -325,8 +325,8 @@ mod tests {
     #[test]
     fn defective_sites_verbatim_at_pin() {
         let i = read_anchor(INTERRUPTS);
-        assert!(i.contains("remove_thread_from_ipc_queues(current_idx);"));
-        assert!(i.contains("ep.send(current_idx, msg, 0)"));
+        assert!(i.contains("fault_snapshot = Some(crate::sched::tcb::FaultSnapshot {"));
+        assert!(i.contains("ep.send_fault(current_idx, msg, 0)"));
         assert!(i.contains("[#PF DEBUG]"));
         assert!(i.contains("fn unhandled_interrupt(frame: &InterruptFrame) {"));
         let e = read_anchor(ENDPOINT);
@@ -340,8 +340,8 @@ mod tests {
         let u = read_anchor(USERCOPY);
         assert!(u.contains("\"mov qword ptr gs:[16], 0\""));
         let v = read_anchor(VMX);
-        assert!(v.contains("fn save_kernel_gs_base_for_launch"));
-        assert!(v.contains("restore_kernel_gs_base_after_launch();"));
+        assert!(v.contains("VMCS_HOST_GS_BASE"));
+        assert!(v.contains("vmwrite_checked(VMCS_HOST_GS_BASE"));
     }
 
     /// Verified-good invariants the audit walked (the honest

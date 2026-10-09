@@ -157,7 +157,7 @@ mod tests {
     fn lexical_spine_recount() {
         let total: u64 = SCOPE.iter().map(|f| wc_loc(f)).sum();
         assert_eq!(SCOPE.len(), 16, "scope file count drifted");
-        assert_eq!(total, 43_339 /* Re-aim integrator post-#778 */, "scope line census drifted");
+        assert_eq!(total, 43_753 /* Re-aim integrator post-#780 */, "scope line census drifted");
     }
 
     /// F-VS-1 (M): `create_new_vspace` copies the kernel upper half
