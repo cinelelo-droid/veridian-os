@@ -411,8 +411,7 @@ mod tests {
             if let Some(b) = l.strip_prefix('+') {
                 if !l.starts_with("+++") && !b.trim().is_empty() {
                     assert!(
-                        b.contains("corr-w25-broker-dropbomb")
-                            || b.trim_start().starts_with('#'),
+                        b.contains("corr-w25-broker-dropbomb") || b.trim_start().starts_with('#'),
                         ".gitignore delta touched foreign patterns: {b:?}"
                     );
                 }

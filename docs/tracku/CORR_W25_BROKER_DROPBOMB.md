@@ -109,12 +109,22 @@ scope guard: records surfaces only, review doc append-only),
   green (10/10).
 - Same, `r_fix_w25_broker_dropbomb` -- the healed pin stays
   green.
-- Paired base/head suite comm -- `defect_n_w25bdb_rev1_...` is
-  the base-only (healed) entry; head-only reds are the ambient
-  integrator-owned classes only.
-- `bash tools/check-abi-freeze.sh` -- PASS.
-- `rustfmt --edition 2021` on the authored pin files -- clean.
-- US-ASCII on every authored surface.
+- Paired base/head suite comm -- head 13071p/825f, base
+  13083p/807f. `base-only.txt` = exactly 1: the healed defect
+  pin `defect_n_w25bdb_rev1_bind_window_overclaim`.
+  `head-only.txt` = 19 reds, all the ambient census class --
+  sibling-lane `corr_scope_*`/`bookkeeping`/
+  `scope_declared_surfaces` pins reading shared delta surfaces
+  flag this lane's new doc as foreign to THEIR declared sets
+  (integrator-owned; same class as corr-w25-xattr's 30-name
+  head-only list at base).
+- `bash tools/check-abi-freeze.sh` -- PASS (all 79
+  manifest-touching transitions amendment-covered; frozen
+  surface identical to committed manifest).
+- `rustfmt --edition 2021` on the authored pin files -- clean
+  (one reflow landed post-records; pin-file-only above
+  LANE_HEAD per the corr-w25-statfs doc-delta precedent).
+- US-ASCII on every authored surface -- 0 non-ascii bytes.
 
 Verbatim gate tails land in the sidecar
 `kernel/logs/solo-integration/corr-w25-broker-dropbomb.cmd.txt`;

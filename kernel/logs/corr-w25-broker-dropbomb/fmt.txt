@@ -1,1 +1,4 @@
-# pending -- filled by the recorded gate leg
+$ rustfmt --edition 2021 --check kernel/tests/r01a-host/src/r_corr_w25_broker_dropbomb.rs kernel/tests/r01a-host/src/r_fix_w25_broker_dropbomb.rs
+clean -- 0 diff lines
+
+# note: one reflow inside corr_scope_records_only (.gitignore delta assert) was applied after the records commit; post-anchor pin-file-only fix per the corr-w25-statfs doc-delta precedent

@@ -33,13 +33,38 @@ design and goes green under the heal (base-only comm entry).
 Head-only ambient reds are the integrator-owned frozen-scope /
 verbatim-admit-drift / census classes (AMBIENT_RED.md).
 
-PAIRED ATTRIBUTION: <pending -- filled after the recorded legs>
+PAIRED ATTRIBUTION (serial legs, isolated target dirs):
 
-GATES (verbatim tails land below as they run):
+  head  : 13071 passed; 825 failed; 19 ignored (352.01s)
+  base  : 13083 passed; 807 failed; 19 ignored (386.29s)
+  base-only.txt (fails at base, green at head): exactly 1 --
+    r_rev_w25_broker_dropbomb::tests::defect_n_w25bdb_rev1_bind_window_overclaim
+    i.e. the healed pin, nothing else.
+  head-only.txt: 19 reds, all the ambient census class --
+    sibling-lane corr_scope_*/bookkeeping/scope_declared_surfaces
+    pins that read shared delta surfaces and flag this lane's new
+    doc/records as foreign to THEIR declared sets (e.g.
+    r_corr_w25_acct: "undeclared surface in the delta:
+    docs/tracku/CORR_W25_BROKER_DROPBOMB.md";
+    r_rev_w16_unsafe_docs: "reviewed-lane byte touched:
+    docs/tracku/CORR_W25_BROKER_DROPBOMB.md").
+    Integrator-owned; heals as lanes merge (same class as
+    corr-w25-xattr's 30-name head-only list at base).
 
-  corr module filter (head): <pending>
-  rev module filter (head): <pending -- defect flips green>
-  fix module filter (head): <pending>
-  serial suite paired legs: <pending>
-  abi-freeze: <pending>
-  rustfmt own files + US-ASCII: <pending>
+GATES (verbatim tails):
+
+  corr module filter (head): test result: ok. 6 passed; 0 failed
+  rev module filter (head):  test result: ok. 10 passed; 0 failed
+    (defect pin flips green -- was FAILED at base)
+  fix module filter (head):  test result: ok. 11 passed; 0 failed
+    (see kernel/logs/corr-w25-broker-dropbomb/suite-module.log)
+  serial suite paired legs:  see heads of this section; logs in
+    kernel/logs/corr-w25-broker-dropbomb/suite-{head,base}.log
+    (status-filtered: every test verdict line + final result)
+  abi-freeze: PASS -- all 79 manifest-touching transitions
+    amendment-covered; frozen surface identical to committed
+    manifest (abi-freeze.txt)
+  rustfmt own files + US-ASCII: rustfmt --check clean (one
+    reflow landed post-records, pin-file-only per the
+    corr-w25-statfs doc-delta precedent); 0 non-ascii bytes on
+    every authored surface (fmt.txt)
