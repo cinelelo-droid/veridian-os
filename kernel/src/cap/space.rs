@@ -174,16 +174,106 @@ pub(crate) const MAX_MAPPINGS: usize = 4;
 /// legitimately cover several declared devices. The bound keeps the
 /// covered-device bind loop bounded; overflow fails closed.
 const MAX_RETYPE_COVERED_DEVICES: usize = 8;
+// F-UR-REV-4 (corr-w25-untyped-rev): the largest single memset burst
+// the F-UR-1 scrub issues under the CAP_SPACE hold -- one 2 MiB huge
+// page per `write_bytes`, so a maximal 1 GiB carve chunks into 512
+// bounded writes instead of one unbounded memset.
+const FRAME_SCRUB_CHUNK_BYTES: u64 = 2 * 1024 * 1024;
 
 /// F-UR-6 (w25-fix-untyped-retype): physical windows the kernel
 /// programs through the direct map -- the slot-20 foreign untyped must
 /// never cover them or INV-DD-12 minting would hand live IoMem caps
 /// over kernel-local registers to the SystemManager root. Bases:
 /// mm/mod.rs IOAPIC identity map and mm/tlb.rs `LAPIC_BASE`.
+/// F-UR-REV-1 (corr-w25-untyped-rev): the const set covers only the
+/// two static bases -- the kernel also programs MMIO windows at
+/// firmware-reported dynamic bases this table cannot name: every VT-d
+/// DMAR DRHD unit's `register_base` (iommu/intel_vtd.rs `VtdRegs::map`),
+/// the HPET `physical_address` window (acpi/hpet.rs), and each MCFG
+/// ECAM span (pci/ecam.rs `map_ecam_page`). Those live in
+/// `KERNEL_PROGRAMMED_MMIO`, populated by
+/// `register_kernel_mmio_from_acpi` from the same parsed tables the
+/// phys-deny / inventory join consumes.
 const KERNEL_OWNED_MMIO: &[(u64, u64)] = &[
     (0xFEC0_0000, 0x1000), // IOAPIC -- mm/mod.rs identity map
     (0xFEE0_0000, 0x1000), // LAPIC -- mm/tlb.rs LAPIC_BASE
 ];
+
+/// F-UR-REV-1 (corr-w25-untyped-rev): bound for the dynamic guard set
+/// -- MAX_DMAR_DRHDS (8) register pages + MAX_MCFG_ENTRIES (8) ECAM
+/// spans + the HPET window can never reach it, so a denied push is
+/// impossible by construction.
+const MAX_KERNEL_PROGRAMMED_MMIO: usize = 32;
+
+/// F-UR-REV-1 (corr-w25-untyped-rev): kernel-programmed MMIO windows
+/// at dynamic, firmware-reported bases -- the second half of the
+/// slot-20 guard set. Populated once at the ACPI probe from the same
+/// parsed tables `boot_resource_hints` feeds the phys-deny /
+/// inventory join: each DMAR DRHD `register_base` page, the HPET
+/// `physical_address` window, every MCFG ECAM span.
+static KERNEL_PROGRAMMED_MMIO: Mutex<heapless::Vec<(u64, u64), MAX_KERNEL_PROGRAMMED_MMIO>> =
+    Mutex::new(heapless::Vec::new());
+
+/// F-UR-REV-1 (corr-w25-untyped-rev): true when `candidate` overlaps a
+/// registered kernel-programmed MMIO window -- a DMAR DRHD
+/// `register_base` page, the HPET `physical_address` window, or an
+/// MCFG ECAM span.
+fn kernel_programmed_mmio_overlaps(candidate: MmioWindow) -> bool {
+    KERNEL_PROGRAMMED_MMIO.lock().iter().any(|&(base, len)| {
+        MmioWindow::new(base, len).map_or(false, |kwin| kwin.overlaps(candidate))
+    })
+}
+
+/// F-UR-REV-1 (corr-w25-untyped-rev): populate the dynamic guard set
+/// from the parsed ACPI tables -- the same sources
+/// `boot_resource_hints` feeds the phys-deny / inventory join. Every
+/// VT-d DMAR DRHD unit's `register_base` page, the HPET
+/// `physical_address` window, and each MCFG ECAM span joins the
+/// registry the slot-20 scan consults. Dedup keeps a replayed probe
+/// idempotent; the registry bound provably covers the sources, so a
+/// dropped push cannot under-guard. `acpi`-gated like its only caller
+/// -- a build without ACPI has no DMAR/HPET/MCFG to program, so the
+/// dynamic set stays honestly empty there.
+#[cfg(feature = "acpi")]
+pub fn register_kernel_mmio_from_acpi(tables: &crate::acpi::AcpiTables) {
+    let mut windows = KERNEL_PROGRAMMED_MMIO.lock();
+    let mut push = |base: u64, len: u64| {
+        if len != 0 && !windows.iter().any(|&w| w == (base, len)) {
+            let _ = windows.push((base, len));
+        }
+    };
+    // The DMAR parser compiles only under iommu / logical-topology --
+    // exactly the builds where the kernel programs DRHD registers, so
+    // the leg is gated identically.
+    #[cfg(any(feature = "iommu", feature = "r02b-i1-logical-topology"))]
+    if let Some(desc) = tables.dmar {
+        if let Ok(dmar) = crate::acpi::dmar::parse(desc) {
+            for drhd in dmar.drhds.iter() {
+                // One 4 KiB register page per DRHD unit -- the
+                // alignment `VtdRegs::map` requires.
+                push(drhd.register_base, 0x1000);
+            }
+        }
+    }
+    if let Some(hpet) = tables.hpet {
+        let start = hpet.mapping_page_start();
+        if let Ok(end) = hpet.mapping_page_end_exclusive() {
+            push(start, end.saturating_sub(start));
+        }
+    }
+    if let Some(mcfg) = &tables.mcfg {
+        for entry in mcfg.entries.iter() {
+            // 1 MiB of ECAM config space per bus number -- the same
+            // extent `boot_resource_hints` pushes onto phys_deny.
+            let span = u64::from(entry.end_bus) - u64::from(entry.start_bus) + 1;
+            if let Some(end) = entry.base_address.checked_add(span << 20) {
+                let base = entry.base_address & !0xFFF;
+                let end_up = end.checked_add(0xFFF).map_or(end, |e| e & !0xFFF);
+                push(base, end_up.saturating_sub(base));
+            }
+        }
+    }
+}
 
 /// Bootstrap distribution profile for a new process root CSpace (ADR-0005).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -2957,9 +3047,12 @@ impl CapabilitySpace {
                     // F-UR-4 + F-UR-6 (w25-fix-untyped-retype): the page
                     // must lie whole inside its declared descriptor and
                     // overlap none of: a kernel-owned MMIO window
-                    // (IOAPIC/LAPIC -- the kernel programs those
-                    // registers itself), a bootloader-reserved range, or
-                    // the framebuffer range slot 21 describes.
+                    // (IOAPIC/LAPIC plus the dynamic DMAR DRHD /
+                    // HPET / MCFG ECAM windows the kernel programs at
+                    // firmware-reported bases -- F-UR-REV-1,
+                    // corr-w25-untyped-rev), a bootloader-reserved
+                    // range, or the framebuffer range slot 21
+                    // describes.
                     let blocked = match MmioWindow::new(base, 1u64 << size_bits) {
                         Ok(candidate) => {
                             let cand_end = base + (1u64 << size_bits);
@@ -2974,10 +3067,18 @@ impl CapabilitySpace {
                                 .any(|&(rs, re)| base < re && rs < cand_end);
                             #[cfg(not(target_os = "none"))]
                             let reserved_blocked = false;
+                            // F-UR-REV-1 (corr-w25-untyped-rev): the
+                            // second half of the kernel-MMIO guard --
+                            // the dynamic DMAR `register_base` / HPET
+                            // `physical_address` / MCFG ECAM windows
+                            // registered from the ACPI probe; the
+                            // const set alone admits a descriptor
+                            // starting on one of those registers.
                             KERNEL_OWNED_MMIO.iter().any(|&(kbase, klen)| {
                                 MmioWindow::new(kbase, klen)
                                     .map_or(false, |kwin| kwin.overlaps(candidate))
-                            }) || reserved_blocked
+                            }) || kernel_programmed_mmio_overlaps(candidate)
+                                || reserved_blocked
                                 || fb_range
                                     .map_or(false, |(fs, fe)| base < fe && fs < cand_end)
                         }
@@ -3192,8 +3293,13 @@ impl CapabilitySpace {
         // each untyped mints at most a quarter of each registry table,
         // so one untyped can never fill a table and a domain's registry
         // footprint stays bounded by the untypeds it was granted.
-        // Phys-bearing types (Frame/IoMem) keep the byte bound -- their
-        // carve consumes the range the object names.
+        // F-UR-REV-2 (corr-w25-untyped-rev): the phys-bearing types
+        // (Frame/IoMem) mint registry objects too -- both arms stamp
+        // `self.frames`, the shared 12,288-entry table -- so they count
+        // live children against the frames-table quarter bound exactly
+        // like the 256-entry tables. The byte bound still applies on
+        // top; the registry slot, not the carved range, was the scarce
+        // resource the audit named.
         let live_children = match object_type {
             CapType::Endpoint => self
                 .endpoints
@@ -3215,6 +3321,14 @@ impl CapabilitySpace {
                 .iter()
                 .filter(|slot| slot.has_parent(parent_ref))
                 .count(),
+            // Frame and IoMem products share the single frames
+            // registry -- one arm covers both so a mixed parent
+            // cannot split its footprint across two budgets.
+            CapType::Frame | CapType::IoMem => self
+                .frames
+                .iter()
+                .filter(|slot| slot.has_parent(parent_ref))
+                .count(),
             _ => 0,
         };
         let registry_quota = match object_type {
@@ -3222,6 +3336,7 @@ impl CapabilitySpace {
             CapType::Notification => MAX_REGISTRY_NOTIFICATIONS / 4,
             CapType::CNode => MAX_REGISTRY_CNODES / 4,
             CapType::Tcb => MAX_REGISTRY_TCBS / 4,
+            CapType::Frame | CapType::IoMem => MAX_REGISTRY_FRAMES / 4,
             _ => usize::MAX,
         };
         if live_children.saturating_add(count as usize) > registry_quota {
@@ -3269,6 +3384,17 @@ impl CapabilitySpace {
         // type: IoMem carves device ranges that must never be written,
         // and the registry-only types expose no phys to the cap holder.
         // Bare-metal only: on host the direct map does not exist.
+        // F-UR-REV-4 (corr-w25-untyped-rev): the scrub's under-CAP_SPACE
+        // extent is the carve extent -- up to 1 GiB at
+        // `object_size_bits == 30` -- so one maximally-sized retype
+        // stalls every capability-space operation for the memset.
+        // Chunk the scrub into FRAME_SCRUB_CHUNK_BYTES bursts so no
+        // single write runs unbounded. Residual, honestly disclosed in
+        // docs/tracku/FIX_W25_UNTYPED_RETYPE.md: the whole scrub still
+        // completes inside the same CAP_SPACE hold -- splitting the
+        // carve/mint critical section to drop the lock would re-open
+        // the untyped to concurrent revoke/retype between halves, so
+        // the bound is accounted, not eliminated.
         #[cfg(target_os = "none")]
         if object_type == CapType::Frame {
             let frame_ptr = retyped
@@ -3279,7 +3405,14 @@ impl CapabilitySpace {
             // SAFETY: `frame_ptr` names the just-carved untyped window --
             // usable RAM is direct-map resident and `total_size` was
             // bound-checked against the untyped's own extent above.
-            unsafe { core::ptr::write_bytes(frame_ptr, 0, total_size as usize) };
+            // Each chunk re-derives its extent from the same bounds.
+            let mut offset = 0usize;
+            while offset < total_size as usize {
+                let chunk =
+                    core::cmp::min(FRAME_SCRUB_CHUNK_BYTES as usize, total_size as usize - offset);
+                unsafe { core::ptr::write_bytes(frame_ptr.add(offset), 0, chunk) };
+                offset += chunk;
+            }
         }
 
         // A-19-4 (§3.8): the first cap of a carved object never exceeds the

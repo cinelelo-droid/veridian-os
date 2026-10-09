@@ -3079,6 +3079,25 @@ kernel/logs/w13-virtio-rng/**/target/
 # rev-w25-fix-component-parser sidecar rides kernel/logs/
 # solo-integration/ (not the lane's own dir):
 !kernel/logs/solo-integration/rev-w25-fix-component-parser.cmd.txt
+# audit-acpi-firmware gate logs ride kernel/logs/
+# audit-acpi-firmware/ (brace line kept verbatim for the
+# record; git 2.34.1 does not expand it -- the unbraced twins do)
+!kernel/logs/audit-acpi-firmware/**/*.{log,txt}
+!kernel/logs/audit-acpi-firmware/**/*.log
+!kernel/logs/audit-acpi-firmware/**/*.txt
+# audit-acpi-firmware sidecar rides kernel/logs/
+# solo-integration/:
+!kernel/logs/solo-integration/audit-acpi-firmware.cmd.txt
+# corr-w25-untyped-rev evidence dir (the corrective lane's
+# evidence rides kernel/logs/corr-w25-untyped-rev/; unbraced
+# twins follow because git wildmatch never expands braces in
+# gitignore):
+!kernel/logs/corr-w25-untyped-rev/**/*.{log,txt}
+!kernel/logs/corr-w25-untyped-rev/**/*.log
+!kernel/logs/corr-w25-untyped-rev/**/*.txt
+# corr-w25-untyped-rev sidecar rides kernel/logs/
+# solo-integration/ (not the lane's own dir):
+!kernel/logs/solo-integration/corr-w25-untyped-rev.cmd.txt
 # w25-map-table-retention production-body fault evidence
 !kernel/logs/w25-map-table-retention/
 !kernel/logs/w25-map-table-retention/**
