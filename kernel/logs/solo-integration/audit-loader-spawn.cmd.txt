@@ -1,0 +1,13 @@
+# w25-audit-loader-spawn -- command + verbatim gate tails (records sidecar)
+# base 84716871708f6bb758f62eab878382db00f69664; worktree /home/ubuntu/repos/veridian-os-w25-audit-loader-spawn
+
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-w25-audit-loader-spawn CARGO_TARGET_DIR=/tmp/cargo-als cargo test --manifest-path /home/ubuntu/repos/veridian-os-w25-audit-loader-spawn/kernel/tests/r01a-host/Cargo.toml --lib r_audit_loader_spawn
+tail:
+    test result: FAILED. 7 passed; 9 failed; 0 ignored; 0 measured; 14519 filtered out; finished in 0.17s
+    (9 red = 7 defect_ls* expected-red-by-design + window_diff_is_records_only pending LANE_HEAD fill + added_files_ascii pending this sidecar; evidence kernel/logs/audit-loader-spawn/suite.log)
+
+$ bash tools/check-abi-freeze.sh
+tail:
+    PASS: all 80 manifest-touching transition(s) since latest gated manifest commit 3bb2feb4a4e3 are amendment-covered
+    PASS: frozen surface identical to committed manifest (regen provenance verified)
+    (embedded replay marker `FAIL (regen provenance @ 240cc1078e09): amendment marker(s) cite evidence that does not resolve: decision A-IPC5-1-ABSOLUTE-DEADLINE.md: | wording |` is ambient-carried record-class residue, self-recovers on replay; final verdict PASS)

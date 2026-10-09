@@ -11615,6 +11615,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_ipc_endpoint", /* Re-aim (audit-ipc-endpoint): this lane's pin mod admitted sorted */
         "r_audit_irq_ipi", /* Re-aim (w25-audit-irq-ipi): this lane's pin mod admitted sorted */
         "r_audit_loader", /* Re-aim (w25-audit-loader): this lane's pin mod admitted sorted */
+        "r_audit_loader_spawn", /* Re-aim (w25-audit-loader-spawn): this lane's pin mod admitted sorted */
         "r_audit_mega2", /* Re-aim (w25-audit-mega2): this lane's pin mod admitted sorted */
         "r_audit_merge1", /* Re-aim (audit-merge-1): merge-audit mod admitted sorted */
         "r_audit_merge2", /* Re-aim (audit-merge-2): chain-merge audit mod admitted sorted */
@@ -13029,6 +13030,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-kvcache-1 |",
         "| audit-leftover-1 |",
         "| audit-llm-1 |",
+        "| audit-loader-spawn |", /* Re-aim (w25-audit-loader-spawn): this lane's ledger row admitted sorted */
         "| audit-mem-1 |",
         "| audit-merge-1 |", /* Re-aim (audit-merge-1): merge-audit row admitted sorted */
         "| audit-merge-2 |", /* Re-aim (audit-merge-2): chain-merge audit row admitted sorted */
@@ -30082,3 +30084,17 @@ pub mod r_audit_fault_entry;
 // | w25-sched-smp |. Decl at END -- every prior decl before it.
 /* Re-aim (fix-w25-sched-smp): this lane's END decl */
 pub mod r_fix_w25_sched_smp;
+// Lane w25-audit-loader-spawn: record-only deep static audit of the
+// loader/spawn path -- ELF bytes + spawn arguments -> running task:
+// kernel/src/loader*/** plus the spawn/init doors in
+// kernel/src/syscall/** (TCB_CREATE/BIND/CONFIGURE/START,
+// VSPACE_CREATE/MAP_FRAME, PROCESS_EXIT, mint/copy/move doors), the
+// bootstrap component's privilege grant, manifest -> initial
+// capability mapping, entry/stack setup, half-spawn cleanup.
+// Verdict 0c/1M/1m/5n; F-LS-1..7 OPEN. Lane doc docs/tracku/
+// AUDIT_LOADER_SPAWN.md; sidecar kernel/logs/solo-integration/
+// audit-loader-spawn.cmd.txt; evidence kernel/logs/audit-loader-spawn/;
+// TRACK-U +1 END row | audit-loader-spawn |. Decl at END -- every
+// prior END-reaching reader carries the successor_admits hatch.
+/* Re-aim (w25-audit-loader-spawn): this lane's END decl */
+pub mod r_audit_loader_spawn;
