@@ -73,7 +73,7 @@ mod tests {
     /// The audit merge (PR #724) and fix merge (PR #727).
     const AUDIT_MERGE: &str = "6dde870e8";
     const FIX_MERGE: &str = "00b80bb9e";
-    const LANE_HEAD: &str = "TBD-UNSET";
+    const LANE_HEAD: &str = "3adfeb20f";
     const LANE: &str = "w25-virtio-dev-rev";
     const LANE_DOC: &str = "docs/tracku/reviews/rev-w25-virtio-dev.md";
     const FIX_DOC: &str = "docs/tracku/FIX_W25_VIRTIO_DEV.md";

@@ -1,0 +1,113 @@
+TIMESTAMP: 2026-10-09 UTC (lane rev-w25-virtio-dev)
+RUNNER: Devin session (cognition.ai) -- worktree
+  /home/ubuntu/repos/veridian-os-rev-vd (separate lane worktree;
+  main checkout untouched).
+BASE: 875fdaec6d654d1e09d52e30f38560015b2e53ea (origin/wave1-integration
+  tip; origin/wave1/integration slash resolves identical)
+BRANCH: lane/rev-w25-virtio-dev (forked at BASE)
+LANE_HEAD (freeze): 3adfeb20f19e5efdf7191fee1f83a68d2b7fbb91 -- the
+  evidence commit carrying doc+pin+logs; this bookkeeping commit
+  records it and is the PR tip.
+PR: pending -- base wave1/integration (slash)
+REVIEWED CHAIN: audit lane lane/w25-audit-virtio-dev merged PR #724
+  at 6dde870e8 (lane head f6e82ff4d, lane tip b684ed094); fix lane
+  fix/w25-virtio-dev merged PR #727 at 00b80bb9e (lane head
+  30062b651, lane tip 6adc7b67c); integrator re-aims c64338e53 +
+  56bb0c814 on r_audit_virtio_dev.rs.
+VERDICT: CLEAN -- 0c / 0M / 0m / 5n (see
+  docs/tracku/reviews/rev-w25-virtio-dev.md). Findings F-VR-1..5 all
+  nit-class, queued corr-w25-virtio-dev-rev, defect_* pins
+  expected-red until a corr leg lands.
+
+HOSTILE METHOD (nothing trusted):
+  - every heal site re-read at the merged tip, never trusted from
+    docs: bound comparison in BOTH queue.rs chain-walk legs
+    (indirect :755-763, direct :838-846, VirtqError::TotalBytesOverflow,
+    kernel chain.rs:1191-1198 + packed:919-929 same comparison point
+    and error class); w11_mmio_service staging (5 `staged = Some`
+    sites, single dev.write at :2998-3000 after `!apply_ok` bail
+    :2986 and RIP writeback :2989-2995; match block zero dev.write;
+    Mmio::read &self pure); console.rs:374-378 queue_engine gate
+    before rx_len==0 :379, fail()->set_needs_reset at :598
+    (net.rs:493-499 order); pci.rs:1466-1474 Disabled conjunct with
+    `command() & PCI_COMMAND_BUS_MASTER == 0` :1471.
+  - merge junctions diffed byte-level lane-tip -> merge on every
+    lane-owned file (b684ed094..6dde870e8 and 6adc7b67c..00b80bb9e):
+    empty = byte-identical; union junctions (.gitignore/TRACK-U/
+    lib.rs/AUDIT_FINDINGS) additive-only chronological; whole-chain
+    vmm_smoke drift 4e2ff5df8..875fdaec6 = the declared four fix
+    files only.
+  - re-aim fidelity: defect pins read at tip (F-VD-1 presence
+    assert, F-VD-3 position compare on the re-aimed
+    queue_engine(Q_RX) needle, F-VD-4 bare BUS_MASTER token); scope
+    census and NEEDS_RESET recount re-run on this lane's own
+    25-file copy (60,737 lines exact; NEEDS_RESET 51, +1 = the
+    gate's comment literal).
+  - residual hunt: consuming device reads in the PIO `in` leg
+    enumerated before the fallible vcpu_reg_write(RAX) :23332
+    (uart RBR, pit/pit2, rtc, pic, cf8 window, virtio io_read whose
+    pci.rs:1035-1038 ISR touch is read-to-clear) -> F-VR-5.
+  - records surfaces opened and cross-checked: TRACK-U END row,
+    lib.rs x3, .gitignore negations, sidecar, evidence logs,
+    AUDIT_FINDINGS OPEN->MERGED #727 flips.
+
+REVIEW INVOCATION (verbatim):
+  "You are lane rev-w25-virtio-dev in the veridian-os integrator
+  programme -- a HOSTILE REVIEW lane, record-only. Repo:
+  cinelelo-droid/veridian-os. Branch lane/rev-w25-virtio-dev from
+  wave1/integration tip. TARGET: the merged fix chain for
+  audit-virtio-dev -- PR #724 + PR #727 + the integrator's
+  post-merge re-aim commits on r_audit_virtio_dev.rs. MISSION:
+  hostile-verify the whole chain file:line." (sub-tasks: merge
+  byte-honesty; F-VD-1..4 closes at tip; re-aim semantics + honest
+  recounts; read-path regression surface; records presence)
+
+EVIDENCE: kernel/logs/rev-w25-virtio-dev/
+  heal-sites.txt      -- per-finding file:line re-reads
+  merge-fidelity.txt  -- byte-honesty diff receipts (empty = honest)
+  scope-recount.txt   -- independent 25-file census + NEEDS_RESET
+  inleg-residual.txt  -- F-VR-5 consuming-read site list
+  finding-sites.txt   -- F-VR-1..4 site receipts
+  paired/             -- base/head full suite logs + failure diffs
+  paired-attribution.txt -- new-red classification receipts
+
+GATES (verbatim tails):
+  1. cargo test --lib r_rev_w25_virtio_dev (host crate, R01A_HOST_
+     REPO_ROOT=<wt>, isolated CARGO_TARGET_DIR)
+     -> 8 ok / 5 FAILED (the five defect_n_vdrev* pins -- expected-red
+        until corr heals)                          [kernel/logs/
+        rev-w25-virtio-dev/own-pins.log]
+  2. paired suite: full --lib on detached base worktree
+     (875fdaec6: 13072p/881f) then head worktree
+     (13072p/894f), sequential, per-leg CARGO_TARGET_DIR ->
+     failure sets diff: 12 head-only = 5 defect pins + 7 ambient
+     integration-friction (see below)            [paired/]
+  3. rustfmt --edition 2021 r_rev_w25_virtio_dev.rs -- clean;
+     production files untouched (ZERO production edits)
+  4. US-ASCII: pin module + review doc + TRACK-U row + this
+     sidecar -> 0 non-ASCII bytes
+
+PAIRED ATTRIBUTION (investigated, per the pre-PR rule):
+  - 5 mine, expected-red: defect_n_vdrev1..5.
+  - 1 mine, found+fixed: r_evid_corr::slicers_terminate_indent_aware
+    flagged 7 bare find("\n    fn ") slicers this module introduced;
+    replaced with named-fn boundary needles (verified green; own
+    pins still 8g/5r and the named needles bound the windows tighter
+    than the bare slicer did).
+  - 7 ambient integration-friction: sibling-lane scope/census pins
+    (5x corr_scope_declared_surfaces-family, r_rev_w16_unsafe_docs
+    ::bookkeeping, r_audit_merge26_w1::defect_states_verbatim) flip
+    because this lane's record files land inside their watched
+    deltas -- integrator re-aim surface, not a lane defect.
+  - base-only (healed by this lane): none.
+
+RESIDUALS:
+  - F-VR-5 is structural: no writeback failure has been observed on
+    the modeled exits (same caveat the audit recorded for F-VD-2);
+    a corr leg should stage the reads behind the retire writeback
+    or record the residual.
+  - F-VR-3/F-VR-4: the fix pin's stronger needles backstop the real
+    healed state, so no coverage is lost at tip.
+  - F-VR-1: the fix lane's evidence logs are honest at 10 -- only
+    the durable restatements (doc gates, TRACK-U row, commit
+    subject) drifted.
