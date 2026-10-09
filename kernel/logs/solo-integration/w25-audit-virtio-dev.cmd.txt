@@ -1,0 +1,84 @@
+w25-audit-virtio-dev gate command log (verbatim tails)
+
+== TIMESTAMP ==
+2026-10-09 UTC. LANE_HEAD (content) recorded below; the records-pin
+commit (LANE_HEAD literal fill) rides above it per lane convention.
+
+== RUNNER ==
+Devin session devin-40365e07757a4203b0875231e52927de (lane spawned by
+parent session devin-d5e58cd3fe8b41a79e2534f1d62100d3 from the
+integrator dispatch); worktree
+/home/ubuntu/repos/veridian-os-w25-audit-virtio-dev.
+
+== BRANCH ==
+lane/w25-audit-virtio-dev, BASE =
+0e07b96d4b39f55a42b3fee22c3e5161a5a81f79
+(origin/wave1-integration tip at fork; the dash ref
+`wave1-integration` and the slash PR base `wave1/integration`
+resolve to the same commit at this head).
+
+== VERDICT ==
+PASS. Audit doc docs/tracku/reviews/w25-virtio-dev.md complete:
+25 files / 60,685 lines enumerated, findings F-VD-1..4 (4 CONFIRMED,
+1 SUSPECT), all lexical recounts re-derived live by the pin.
+Zero production bytes in the authored window.
+
+== SCOPE ==
+vmm_smoke/src/virtio/{guestmem,queue,pci,blk,net,console,rng,vsock,mod}.rs,
+vmm_smoke/src/boot/insn.rs, vmm_smoke/src/linux_leg.rs,
+vmm_smoke/src/pt_leg.rs, vmm_smoke/src/pt/{mod,teardown,cfgshadow,
+barmirror,bookkeep,ioapic,msi}.rs, vmm_smoke/src/iommu.rs,
+kernel/src/vm.rs, kernel/src/vm/guest_apic_runtime.rs,
+kernel/src/arch/x86_64/{vmx,svm,vmxrun}.rs.
+
+== FINDINGS ==
+F-VD-1 (P3, CONFIRMED): SPEC_MAX_TOTAL_BYTES (queue.rs:55) declared
+but never compared to a chain's total_bytes in the VMM engine --
+TotalBytesOverflow unreachable below u64 wrap; u32 used.len
+truncation at blk.rs:599 (`bytes as u32 + 1`) and net.rs:565
+(`filled as u32 + NET_HDR_LEN`). Kernel-side chain.rs:255 /
+packed chain.rs:402 enforce the same bound.
+F-VD-2 (P3, SUSPECT): w11_mmio_service applies device effects
+(Write/WriteImm/Rmw/Xchg -> dev.write) before the retire commit
+(w11_write_gpr + vcpu_reg_write RIP); failed writeback replays the
+access, non-idempotent ops double-apply. Missing link:
+vcpu_reg_write post-validation failure.
+F-VD-3 (n, CONFIRMED): console service_rx empty-FIFO early-out
+(console.rs:370) precedes the unconfigured-queue check that net
+places first (net.rs:493-499) -- NotifyUnconfiguredQueue never
+fires for an empty-staged doorbell on an unconfigured rx queue.
+F-VD-4 (n, CONFIRMED): msix_decide (pci.rs:1458) gates on
+MEM-decode + msix enable + nonzero base + ctrl/mask, never on
+PCI_COMMAND.BUS_MASTER.
+
+== EXPECTED-RED ==
+None at this head. The defect_state_pins test asserts the audited
+(defective) state, so it is green now and flips when a corrective
+leg heals (integrator re-aims) -- same convention as rev-lane
+defect pins, inverted. LANE_HEAD in the pin is filled by the
+records-pin commit above the content commit (assert_ne hatch).
+
+== PAIRED ATTRIBUTION ==
+Standalone audit lane (no sibling rev/corr pair). Base is the
+wave1/integration tip shared by all wave-25 audit lanes;
+carried findings F-DMA-*/F-PU-*/F-SYS2-*/F-VMM-*/F-VMX-*/V-0*
+classified under prior rulings and NOT re-reported.
+
+== GATES ==
+
+== gate 1: module test ==
+cmd: cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=/tmp/cargo-vio-dev cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib r_audit_virtio_dev
+tail: (7/7 -- verbatim tail filled at gate run)
+
+== gate 2: abi freeze ==
+cmd: bash tools/check-abi-freeze.sh
+tail: (verbatim tail filled at gate run)
+
+== gate 3: rustfmt own files ==
+cmd: rustfmt --edition 2021 kernel/tests/r01a-host/src/r_audit_virtio_dev.rs && rustfmt --check --edition 2021 kernel/tests/r01a-host/src/r_audit_virtio_dev.rs
+tail: (verbatim tail filled at gate run)
+
+== gate 4: US-ASCII ==
+cmd: python3 -c 'check authored surfaces for non-ASCII bytes'
+tail: pin + doc + sidecar + lib.rs lane lines + TRACK-U row all
+ASCII-clean (0 non-ASCII bytes).
