@@ -1,0 +1,25 @@
+test r_rev_w25_broker_dropbomb::tests::every_error_exit_disarms_first ... ok
+test r_rev_w25_broker_dropbomb::tests::defect_n_w25bdb_rev1_bind_window_overclaim ... FAILED
+test r_rev_w25_broker_dropbomb::tests::residual_mechanism_verified ... ok
+test r_rev_w25_broker_dropbomb::tests::fix_pins_nonvacuous ... ok
+test r_rev_w25_broker_dropbomb::tests::disarm_protocol_unchanged ... ok
+test r_rev_w25_broker_dropbomb::tests::sibling_consumers_independently_clean ... ok
+test r_rev_w25_broker_dropbomb::tests::scope_merge_fidelity ... ok
+test r_rev_w25_broker_dropbomb::tests::merge_identity_and_records ... ok
+test r_rev_w25_broker_dropbomb::tests::bookkeeping_and_ascii ... ok
+
+failures:
+
+---- r_rev_w25_broker_dropbomb::tests::defect_n_w25bdb_rev1_bind_window_overclaim stdout ----
+
+thread 'r_rev_w25_broker_dropbomb::tests::defect_n_w25bdb_rev1_bind_window_overclaim' (15419) panicked at src/r_rev_w25_broker_dropbomb.rs:754:9:
+F-BDB-REV-1 unhealed: fix_pu5_sibling_consumers_clean still needles `bomb:session.bomb,` in a bind_driver-named window where the literal lands only in activate_* (broker.rs:506, :545) -- bind_driver's own carry is `Ok(session.transition(driver))` (session.rs:102 `bomb: self.bomb`)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    r_rev_w25_broker_dropbomb::tests::defect_n_w25bdb_rev1_bind_window_overclaim
+
+test result: FAILED. 9 passed; 1 failed; 0 ignored; 0 measured; 13871 filtered out; finished in 0.04s
+
+error: test failed, to rerun pass `--lib`

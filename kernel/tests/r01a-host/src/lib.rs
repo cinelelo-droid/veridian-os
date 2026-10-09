@@ -12261,6 +12261,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_aio", /* Re-aim (rev-w25-aio): review pin mod admitted sorted */
         "r_rev_w25_blk_write_path", /* Re-aim (rev-w25-blk-write-path): review pin mod admitted sorted */
         "r_rev_w25_bpf", /* Re-aim (rev-w25-bpf): review pin mod admitted sorted */
+        "r_rev_w25_broker_dropbomb", /* Re-aim (rev-w25-broker-dropbomb): review pin mod admitted sorted */
         "r_rev_w25_cachestat", /* Re-aim (rev-w25-cachestat): review pin mod admitted sorted */
         "r_rev_w25_cap_prctl", /* Re-aim (rev-w25-cap-prctl): review pin mod admitted sorted */
         "r_rev_w25_chroot_pivot", /* Re-aim (rev-w25-chroot-pivot): review pin mod admitted sorted */
@@ -13670,6 +13671,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-bpf-rev |", /* Re-aim (rev-w25-bpf): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-bpf-corr |", /* Re-aim (corr-w25-bpf): corr ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-broker-dropbomb |", /* Re-aim (fix-w25-broker-dropbomb): this lane's ledger row admitted sorted */
+        "| w25-broker-dropbomb-rev |", /* Re-aim (rev-w25-broker-dropbomb): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-cachestat |", /* Re-aim (w25-cachestat): this lane's ledger row admitted sorted */
         "| w25-cachestat-rev |", /* Re-aim (rev-w25-cachestat): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-cachestat |", /* Re-aim (corr-w25-cachestat): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -29094,3 +29096,13 @@ pub mod r_rev_w25_corr_vu;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (audit-merge-25-w1): this lane's END decl */
 pub mod r_audit_merge25_w1;
+
+// rev-w25-broker-dropbomb: the hostile independent review of the
+// w25-broker-dropbomb merge 0592b932e (PR #713) -- 9 green
+// re-derivation pins + 1 expected-red defect pin (F-BDB-REV-1);
+// evidence kernel/logs/rev-w25-broker-dropbomb/; TRACK-U +1
+// END row | w25-broker-dropbomb-rev |. Decl at END -- every
+// prior END-reaching reader carries the successor_admits
+// hatch.
+/* Re-aim (rev-w25-broker-dropbomb): this lane's END decl */
+pub mod r_rev_w25_broker_dropbomb;
