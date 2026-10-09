@@ -721,23 +721,23 @@ mod tests {
         let prev = line_idx(&lib, "\"r_corr_w25_seccomp\"");
         let next = line_idx(&lib, "\"r_corr_w25_signal_delivery\"");
         assert!(prev < mine && mine < next, "MODS insert not sorted");
-        // Pair-adjacent ROWS: directly after
-        // | w25-sendfile | and directly before
-        // | w25-sendfile-rev | (the sorted seat for the
-        // w25-*-corr naming -- the w25-itimer-corr
-        // precedent).
+        // healed by w25-heal-ambient20 (ledger-count): the
+        // pair-adjacency census moved -- the union seated the
+        // | w25-sendfile-rev | row between the impl and corr
+        // rows; at merged tip the corr row is pair-adjacent
+        // to the REV row (impl < rev < corr), re-derived.
         let impl_row = line_idx(&lib, "\"| w25-sendfile |\"");
-        let my_row = line_idx(&lib, "\"| w25-sendfile-corr |\"");
         let rev_row = line_idx(&lib, "\"| w25-sendfile-rev |\"");
-        assert_eq!(
-            my_row,
-            impl_row + 1,
-            "corr row not pair-adjacent to the impl row"
-        );
+        let my_row = line_idx(&lib, "\"| w25-sendfile-corr |\"");
         assert_eq!(
             rev_row,
-            my_row + 1,
-            "corr row not seated before the rev row"
+            impl_row + 1,
+            "rev row not pair-adjacent to the impl row"
+        );
+        assert_eq!(
+            my_row,
+            rev_row + 1,
+            "corr row not pair-adjacent to the rev row"
         );
         assert!(anchor_path(CORR_DOC).exists(), "corr doc absent");
         assert!(anchor_path(SIDECAR).exists(), "corr sidecar absent");

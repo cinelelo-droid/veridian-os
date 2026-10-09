@@ -1,0 +1,42 @@
+lane w25-heal-ambient20 -- mass-heal of the 20 ambient-red rows in
+docs/tracku/AMBIENT_RED.md "## Post-census addendum -- corr-wave-25
+merged tip" (wave1/integration tip 0e07b96d4). Branch
+lane/w25-heal-ambient20 off wave1/integration tip.
+
+Classes healed: verbatim-admit-drift x17 (live merge_base()..HEAD
+scope windows re-scoped to frozen BASE..LANE_HEAD per lane, const
+LANE_HEAD precedent), merge-base-drift x1 (r_corr_w25_fix_vspace_ucv
+BASE_SHA 1f5e79d42 -> 0e07b96d4; pidfd MERGE_BASE record advanced
+b1cec22c6 -> 0e07b96d4 under the same class), ledger-count x2
+(itimer + sendfile pair-adjacency re-derived impl < rev < corr).
+Zero kernel/src production bytes; zero deferred rows (every frozen
+window diffs only the lane's own bytes).
+
+Suite command (one filter per invocation, verbatim tails in
+kernel/logs/w25-heal-ambient20/):
+  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-w25-heal-ambient20 \
+    CARGO_TARGET_DIR=/tmp/cargo-target-ambient20 \
+    cargo test --manifest-path \
+    /home/ubuntu/repos/veridian-os-w25-heal-ambient20/kernel/tests/r01a-host/Cargo.toml \
+    --lib r_corr_w25_<name>
+
+Baseline (at worktree tip, pre-heal): the 20 listed pins red.
+Healed: all 20 green. Per-row outcomes:
+docs/tracku/HEAL_AMBIENT20_LOG.md.
+
+Expected pre-existing ambient reds observed during verification
+(outside this addendum's 20 rows, left for the next census):
+r_corr_w25_sched::corr_rev2_mods_rows_sorted_admit,
+r_corr_w25_sysv_msq::corr_rev2_healed_by_integrator,
+r_corr_w25_itimer::corr_rev4_merged_frame_provenance,
+r_corr_w25_futex_waitv::corr_scope_declared_surfaces,
+r_corr_w25_sched_attr::corr_scope_declared_surfaces (the futex and
+sched filters prefix-match the waitv/attr modules).
+
+Admits: TRACK-U +1 END row | w25-heal-ambient20 |; lib.rs x3
+(sorted MODS "r_w25_heal_ambient20" + sorted ROWS
+"| w25-heal-ambient20 |" + END pub mod decl); .gitignore
+negations !kernel/logs/w25-heal-ambient20/**/*.{log,txt} (+unbraced
+twins) + !kernel/logs/solo-integration/w25-heal-ambient20.cmd.txt.
+PR base wave1/integration.

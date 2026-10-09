@@ -87,20 +87,26 @@ mod tests {
             .unwrap_or_else(|| panic!("{needle} missing"))
     }
 
-    /// `git merge-base HEAD origin/wave1/integration`.
+    /// The lane's own window is pinned literally (the
+    /// head-relative class): `git merge-base HEAD
+    /// origin/wave1/integration` resolves to HEAD itself
+    /// once this corr branch is merged, which would empty
+    /// every `base..HEAD` delta these guards re-derive.
+    /// Base = the integration tip this lane branched off
+    /// (`a75b429b9`); head = this lane's last authored commit
+    /// `LANE_HEAD` (the second parent of the lane's
+    /// integration merge `436673d2b`).
+    /// heal (w25-heal-ambient20, verbatim-admit-drift): the
+    /// live `base..HEAD` window admitted the merged
+    /// corr-wave-25 heal legs' production bytes -- frozen
+    /// to `BASE..LANE_HEAD`.
+    const LANE_HEAD: &str = "9e3a1d1eab380b5070be5effcf10f3805de98603";
     fn merge_base() -> String {
-        let out = Command::new("git")
-            .args(["merge-base", "HEAD", "origin/wave1/integration"])
-            .current_dir(repo_root())
-            .output()
-            .expect("git merge-base runs");
-        assert!(out.status.success(), "merge-base failed");
-        String::from_utf8_lossy(&out.stdout).trim().to_string()
+        "a75b429b9fee27fb6ef02d03af741abc22c5308f".to_string()
     }
-
-    /// `git diff --name-only <base>..HEAD -- <paths...>`.
+    /// `git diff --name-only <base>..LANE_HEAD -- <paths...>`.
     fn diff_names(base: &str, paths: &[&str]) -> Vec<String> {
-        let range = format!("{base}..HEAD");
+        let range = format!("{base}..{LANE_HEAD}");
         let mut args = vec!["diff", "--name-only", range.as_str(), "--"];
         args.extend(paths);
         let out = Command::new("git")
@@ -216,8 +222,10 @@ mod tests {
     fn corr_rev4_tracker_row_literals() {
         let loader = read_anchor(LOADER_RS);
         for needle in [
-            "limit: 4096", /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fcntl-lock union */
-            "131 PT_LOAD", /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fcntl-lock union */
+            "limit: 4096", /* Re-aim (integrator): inotify union */
+            /* Re-aim (integrator): fcntl-lock union */
+            "131 PT_LOAD", /* Re-aim (integrator): inotify union */
+            /* Re-aim (integrator): fcntl-lock union */
             "demand 153", /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fcntl-lock union */
         ] {
             assert!(loader.contains(needle), "loader missing {needle}"); /* heal (w25-heal-mechanical, AMBIENT_RED L941): limit: 4043->limit: 4096 -- armed literal superseded by the live 3840..4096 repartition */
@@ -338,6 +346,11 @@ mod tests {
     /// review pin file itself is untouched.
     #[test]
     fn corr_scope_record_surfaces_only() {
+        // healed by w25-heal-ambient20 (verbatim-admit-drift):
+        // the live `merge_base()..HEAD` window admitted the
+        // merged corr-wave-25 heal legs' production bytes;
+        // this guard now diffs the frozen lane window
+        // `BASE..LANE_HEAD`.
         let base = merge_base();
         assert!(
             !base.is_empty(),

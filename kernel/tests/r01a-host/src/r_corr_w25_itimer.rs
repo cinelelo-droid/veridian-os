@@ -682,14 +682,23 @@ mod tests {
         let prev = line_idx(&lib, "\"r_corr_w25_ipv6\"");
         let next = line_idx(&lib, "\"r_corr_w25_keyctl\"");
         assert!(prev < mine && mine < next, "MODS insert not sorted");
-        // Pair-adjacent ROWS: directly after
-        // | w25-itimer |.
+        // healed by w25-heal-ambient20 (ledger-count): the
+        // pair-adjacency census moved -- the union seated the
+        // | w25-itimer-rev | row between the impl and corr
+        // rows; at merged tip the corr row is pair-adjacent
+        // to the REV row (impl < rev < corr), re-derived.
         let impl_row = line_idx(&lib, "\"| w25-itimer |\"");
+        let rev_row = line_idx(&lib, "\"| w25-itimer-rev |\"");
         let my_row = line_idx(&lib, "\"| w25-itimer-corr |\"");
         assert_eq!(
-            my_row,
+            rev_row,
             impl_row + 1,
-            "corr row not pair-adjacent to the impl row"
+            "rev row not pair-adjacent to the impl row"
+        );
+        assert_eq!(
+            my_row,
+            rev_row + 1,
+            "corr row not pair-adjacent to the rev row"
         );
         assert!(anchor_path(CORR_DOC).exists(), "corr doc absent");
         assert!(anchor_path(SIDECAR).exists(), "sidecar absent");
