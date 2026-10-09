@@ -11565,6 +11565,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_arch_audit1",
         "r_audit_door1", /* Re-aim (audit-door-1): this lane's pin mod admitted sorted */
         "r_audit_door2", /* Re-aim (audit-door-2): this lane's pin mod admitted sorted */
+        "r_audit_mega2", /* Re-aim (w25-audit-mega2): this lane's pin mod admitted sorted */
         "r_audit_merge1", /* Re-aim (audit-merge-1): merge-audit mod admitted sorted */
         "r_audit_merge2", /* Re-aim (audit-merge-2): chain-merge audit mod admitted sorted */
         "r_audit_merge3", /* Re-aim (audit-merge-3): tip-window merge-audit mod admitted sorted */
@@ -13664,6 +13665,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-arch-diag |", /* Re-aim (w25-arch-diag): this lane's ledger row admitted sorted */
         "| w25-aio |", /* Re-aim (w25-aio): this lane's ledger row admitted sorted */
         "| w25-aio-rev |", /* Re-aim (rev-w25-aio): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-audit-mega2 |", /* Re-aim (w25-audit-mega2): this lane's ledger row admitted sorted */
         "| w25-blk-write-path |", /* Re-aim (w25-blk-write-path): this lane's ledger row admitted sorted */
         "| w25-blk-write-path-rev |", /* Re-aim (rev-w25-blk-write-path): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-boot-deposit |", /* Re-aim (w25-boot-deposit): this lane's ledger row admitted sorted */
@@ -29106,3 +29108,13 @@ pub mod r_audit_merge25_w1;
 // hatch.
 /* Re-aim (rev-w25-broker-dropbomb): this lane's END decl */
 pub mod r_rev_w25_broker_dropbomb;
+
+// w25-audit-mega2: exhaustive four-set kernel audit over kernel/src
+// at pinned tip 1f5e79d42 (10,479 sites, every site semantically
+// classified; F-MG2-1..5). Report docs/tracku/AUDIT_MEGA2.md; pin
+// kernel/tests/r01a-host/src/r_audit_mega2.rs; sidecar
+// kernel/logs/solo-integration/w25-audit-mega2.cmd.txt; TRACK-U +1
+// END row | w25-audit-mega2 |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (w25-audit-mega2): this lane's END decl */
+pub mod r_audit_mega2;
