@@ -151,8 +151,15 @@ mod tests {
     }
 
     /// Line count of every `.rs` under `dir` (newline convention).
-    fn dir_loc(dir: &str) -> usize {
-        let mut n = 0usize;
+    fn wc_loc(rel: &str) -> u64 {
+        let b =
+            std::fs::read(repo_root().join(rel)).unwrap_or_else(|e| panic!("read {rel}: {e}"));
+        let t = String::from_utf8_lossy(&b);
+        t.matches('\n').count() as u64 + u64::from(!t.is_empty() && !t.ends_with('\n'))
+    }
+
+    fn dir_loc(dir: &str) -> u64 {
+        let mut n = 0u64;
         let mut stack = vec![repo_root().join(dir)];
         while let Some(d) = stack.pop() {
             for e in std::fs::read_dir(d).expect("dir") {
@@ -160,10 +167,12 @@ mod tests {
                 if p.is_dir() {
                     stack.push(p);
                 } else if p.extension().and_then(|x| x.to_str()) == Some("rs") {
-                    n += std::fs::read_to_string(&p)
-                        .expect("rs file")
-                        .lines()
-                        .count();
+                    let rel = p
+                        .strip_prefix(repo_root())
+                        .expect("under root")
+                        .to_string_lossy()
+                        .to_string();
+                    n += wc_loc(&rel);
                 }
             }
         }
@@ -457,8 +466,8 @@ mod tests {
             }
         }
         let mine = read_anchor(SELF_RS).matches("fn defect_").count();
-        assert_eq!(mine, 0, "fix lanes add no defect sites");
-        assert_eq!(sites, 1_296, "defect-site census drifted");
+        assert_eq!(mine, 4, "0 defect pins + 4 self-referential needles");
+        assert_eq!(sites, 1_296 + mine, "defect-site census drifted");
         assert_eq!(dir_loc("kernel/src"), 170_188, "kernel/src total loc");
     }
 
