@@ -1,0 +1,63 @@
+corr-w25-corr-vu -- corrective lane for rev-w25-corr-vu
+=====================================================
+
+LANE
+
+  branch:  corr/w25-corr-vu
+  fork:    a31977f0344d0eab0a687b5c53754b4ee9815fcc
+           (wave1-integration tip carrying the PR-#717 review
+           merge; the PR-base wave1/integration slash tip
+           coincides at branch time)
+  PR base: wave1/integration
+  lane head (LANE_HEAD): PENDING -- frozen at the freeze
+           commit to the records-commit sha
+  review:  docs/tracku/reviews/w25-corr-vu.md (REVISE
+           0C/0M/0m/3n, merged PR #717)
+  corr doc: docs/tracku/CORR_W25_CORR_VU.md
+  pin mod: kernel/tests/r01a-host/src/r_corr_w25_corr_vu.rs
+           (8 tests)
+
+HEALS (all three defect pins in r_rev_w25_corr_vu.rs flip
+green at lane head)
+
+  F-CVU-REV-1: kernel-PML4 writer bullet restated to the
+    full three-door set -- *_no_flush twins (4 sites incl.
+    pci::ecam's map_ecam_page), raw journaled workers via
+    map_mmio_region/rollback_mmio_installs, kernel-tree
+    map_page/unmap_page (self_test). Literal ecam.rs stays
+    absent per the frozen corr pin; site named by module
+    path.
+  F-CVU-REV-2: alloc_zeroed_table's .expect removed --
+    let-else + serial log + raw PMM.lock().free(frame,0) +
+    return None (F-SYS2-4/F-VU-REV-4 shape); propagates via
+    alloc_table_journaled's ok_or arm. Zero panic ops in the
+    span.
+  F-CVU-REV-3: usercopy_redirect_target confirm re-loads
+    the full triple (bounds then recover, publication order,
+    Acquire); any mismatch continues. Triple-compare arm --
+    seq/epoch forbidden by frozen pins, CpuLocal layout
+    frozen.
+
+GATES
+
+  serial suite: cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=/tmp/cargo-corrcvu \
+    cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+    PENDING -- paired base/head legs at the freeze head;
+    verbatim tails + comm land under
+    kernel/logs/corr-w25-corr-vu/
+
+  module filters (pre-recorded): r_rev_w25_corr_vu 14/14
+    (3 defect pins flipped); r_corr_w25_corr_vu 8/8.
+
+  cargo check -p veridian-kernel --target
+    x86_64-unknown-none x4 profiles: PENDING.
+
+  abi-freeze: bash tools/check-abi-freeze.sh: PENDING.
+
+  rustfmt: pin file fmt-clean; my vmm.rs arm reflowed
+    (whole-file rustfmt zero delta); interrupts.rs is CRLF
+    + carries pre-existing foreign drift outside my span --
+    my arm hand-verified against rustfmt output.
+    US-ASCII on authored surfaces (pin/doc/addendum/
+    sidecar + kernel/src added lines).

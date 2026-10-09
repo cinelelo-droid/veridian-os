@@ -2688,3 +2688,14 @@ kernel/logs/w13-virtio-rng/**/target/
 # rev-w25-broker-dropbomb sidecar rides kernel/logs/
 # solo-integration/ (not the lane's own dir):
 !kernel/logs/solo-integration/rev-w25-broker-dropbomb.cmd.txt
+
+# corr-w25-corr-vu evidence dir under
+# kernel/logs/corr-w25-corr-vu/ (unbraced twins ride the
+# brace line: git 2.34.1 wildmatch does not expand
+# {log,txt} in negations):
+!kernel/logs/corr-w25-corr-vu/**/*.{log,txt}
+!kernel/logs/corr-w25-corr-vu/**/*.log
+!kernel/logs/corr-w25-corr-vu/**/*.txt
+# corr-w25-corr-vu sidecar rides kernel/logs/
+# solo-integration/ (not the lane's own dir):
+!kernel/logs/solo-integration/corr-w25-corr-vu.cmd.txt
