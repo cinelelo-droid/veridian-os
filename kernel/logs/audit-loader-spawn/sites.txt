@@ -1,0 +1,10 @@
+# w25-audit-loader-spawn defective sites (pin-time verbatim needles)
+# base 84716871708f6bb758f62eab878382db00f69664
+F-LS-1 kernel/src/syscall/mod.rs:3278  lookup_typed_cptr(frame.r8, CapType::CNode, CapRights::READ)
+F-LS-2 kernel/src/component/consumer.rs:653-657  "The Phase-6 mint leg consumes spec.grants..." + create_minimal_root_cspace() :676
+F-LS-2 kernel/src/cap/space.rs:14728  pub fn create_minimal_root_cspace( -> create_root_cspace(Minimal): self CNode ALL + BOOTSTRAP_UNTYPED_ORDER(10)=4MiB Untyped ALL
+F-LS-3 kernel/src/loader/mod.rs:287  crate::mm::vmm::register_vspace_record(pml4_frame, cspace_root.object_handle(), 0);  [return discarded]
+F-LS-4 kernel/src/loader/mod.rs:59,73,164,277,320  .expect panic sites on post-load spawn legs
+F-LS-5 kernel/src/main.rs:1898-1900  Ok(set) => "[CM] booted {} component(s)" -- BootSet dropped
+F-LS-6 kernel/src/syscall/mod.rs:2949  space.resolve_ipc_buffer_frame(target_root.id, frame.rsi)
+F-LS-7 kernel/src/syscall/mod.rs:2304+  SYS_TCB_CREATE -> create_managed_user_thread(cspace_root, vspace_root) caller-root clones

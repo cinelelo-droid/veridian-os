@@ -239,3 +239,33 @@ green re-derivation pins for the verified claims (merge
 identity, per-heal shape + ordering, coverage census of the
 gated install paths, atomicity/unwind literals, census cells,
 bookkeeping).
+
+## Corrective addendum (corr-w25-acfix-rev)
+
+Heal lane `corr-w25-acfix-rev` (off `wave1/integration` tip
+`bcea25d85`, the merge of the rev lane's own PR #768) closed all
+seven OPEN findings. This addendum is append-only; the findings
+text above is unchanged.
+
+| id | status | closure |
+|----|--------|---------|
+| F-ACFIX-REV-1 | CLOSED | `kernel/src/iommu/intel_vtd.rs` `map_domain_page` consults `crate::mm::phys_window_is_device_mmio(&boot_info.memory_map, hpa.0, PAGE_SIZE)` before `slpt_leaf` -- verbatim the amd_vi twin's gate; `BOOT_INFO` absent refuses `IommuError::AddressOverflow` (fail closed). |
+| F-ACFIX-REV-2 | CLOSED | `kernel/src/acpi/sdt.rs` `enumerate_root` gates the firmware-controlled root table phys (`phys`+`SDT_HEADER_LEN`) through `phys_window_is_acpi_data` before `read_descriptor(phys)`; `read_descriptor` gates the declared-length body extent `phys`+`length` before `phys_slice`, so a tail-parked header cannot read across a region boundary. |
+| F-ACFIX-REV-3 | CLOSED | `kernel/src/mm/mod.rs` `phys_window_is_acpi_data` drops `Reserved` from its cover set; Reserved now admits the device-mmio class only -- the two classifiers are disjoint, with the device-side carve-out documented on `phys_window_is_device_mmio`. |
+| F-ACFIX-REV-4 | CLOSED | `kernel/src/acpi/mod.rs` `find_table` returns `Result<Option<SdtDescriptor>, AcpiError>`; a duplicate of a fence-carrying signature (DMAR or IVRS) returns `Err(AcpiError::InvalidSdt)` while descriptive signatures keep warn + first-match. |
+| F-ACFIX-REV-5 | CLOSED | `kernel/src/acpi/madt.rs` reserved-byte sweep completed symmetric: TYPE_LAPIC_ADDRESS_OVERRIDE `entry[2..4]`, TYPE_LOCAL_X2APIC `entry[2..4]`, and TYPE_LOCAL_X2APIC_NMI `entry[9..12]` each refuse nonzero via `MadtError::ReservedByteNonzero { kind }`. |
+| F-ACFIX-REV-6 | CLOSED | TYPE_LOCAL_APIC refuses `entry[3] == 0xFF` via `MadtError::ReservedApicId { apic_id: 0xFF }` before the `cpus` push -- the xAPIC not-usable sentinel can no longer mint a boot candidate. |
+| F-ACFIX-REV-7 | CLOSED | `docs/tracku/FIX_W25_ACPI_FIRMWARE.md` F-ACPI-3 paragraph re-recorded: the outer `structures`/`blocks` list cap refuses the whole table BEFORE record classification; warn+under-claim describes the inner descriptive (`drhds`/`ivhds`) lists only. `kernel/logs/solo-integration/fix-w25-acpi-firmware.cmd.txt` drops the nonexistent `dd_enable`/deltadump claim and re-records the corrected scope. |
+
+Defect pins: `defect_m_w25acfix_rev1_intel_leaf_gate_missing`,
+`defect_m_w25acfix_rev2_root_and_body_ungated`,
+`defect_m_w25acfix_rev3_reserved_nondisjoint`,
+`defect_m_w25acfix_rev4_dup_first_match_gamed`,
+`defect_m_w25acfix_rev5_madt_reserved_fields_open`,
+`defect_n_w25acfix_rev6_xapic_ff_sentinel`,
+`defect_n_w25acfix_rev7_recorded_policy_drift` in
+`kernel/tests/r01a-host/src/r_rev_w25_fix_acpi_firmware.rs`
+(frozen, unedited) assert the healed literals and flip green on
+this lane. The corr pin
+`kernel/tests/r01a-host/src/r_corr_w25_acfix_rev.rs` re-derives
+every healed literal verbatim plus the bookkeeping admits.

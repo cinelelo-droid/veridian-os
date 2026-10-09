@@ -806,6 +806,17 @@ fn map_domain_page(
     perms: DmaPerms,
     aw: u8,
 ) -> Result<(), IommuError> {
+    // F-ACFIX-REV-1 (corr-w25-acfix-rev): a domain leaf must translate
+    // to RAM, never into a device aperture per the boot memory_map --
+    // an IOVA -> register-window leaf would let the device DMA into
+    // MMIO space through its own second-level table. Same consult the
+    // amd_vi twin's map_domain_page carries.
+    let Some(boot_info) = (unsafe { crate::BOOT_INFO }) else {
+        return Err(IommuError::AddressOverflow);
+    };
+    if crate::mm::phys_window_is_device_mmio(&boot_info.memory_map, hpa.0, PAGE_SIZE) {
+        return Err(IommuError::AddressOverflow);
+    }
     // SAFETY: callee contract -- `slpt_leaf` returns a leaf slot inside PMM-owned table pages.
     let leaf = unsafe { slpt_leaf(manager, root, iova.0, aw)? };
     let entry = encode_slpt_leaf_entry(hpa.0, perms.read, perms.write);

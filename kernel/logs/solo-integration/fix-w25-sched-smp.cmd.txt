@@ -1,0 +1,32 @@
+LANE: fix-w25-sched-smp
+TIMESTAMP: 2026-10-09T20:44Z
+RUNNER: devin session devin-6bfea6f1376947619e9771554e1c9239 (integrator-programme dispatch)
+BRANCH: fix/w25-sched-smp (BASE origin/wave1/integration 0b13f4bd9; LANE_HEAD frozen d47cb1987)
+VERDICT: 6/6 findings closed -- F-SCHED-4 (M) IRQ-side try_lock+defer + IRQ-atomic thread-side holds, F-SCHED-5 (m) #NM handler try_lock+fninit, F-SCHED-6 (m) publish-then-kick IPI + bounded ICR spin, F-SCHED-7 (n) TSC-measured elapsed + tail to incumbent, F-SCHED-8 (n) single-dequeue pull IPI + counted drops, F-SCHED-9 (n) guard above switch side-effects
+
+SCOPE (kernel/src/arch/x86_64/{idt,interrupts,smp}.rs + kernel/src/sched/scheduler.rs -- the granted production surface):
+  kernel/src/sched/scheduler.rs    -- F-SCHED-4: every IRQ-side scheduler acquisition is non-blocking (timer_tick_inner/reschedule_current_inner/schedule_next_timer incumbent probes + pick_next_inner candidate scan + drain_expired_timer_events + timed-migration rollback legs + ensure_fpu_saved + priority_for_thread try_lock/defer/skip; yield_now_from_ipi added for vec250) and every IF=1-reachable thread-side hold is IRQ-atomic (unblock_thread_inner_pred under disable/restore_interrupts; set_thread_priority/resume_thread/set_affinity/migrate_thread_core/start_thread/fault_reply_thread/delete_thread_impl ride without_interrupts wrappers onto *_inner bodies). F-SCHED-6: drop(q) between push_ready_back_inner and send_preemption_ipi in unblock_thread_inner_pred; set_affinity hoists the send behind the THREADS hold via send_preemption flag. F-SCHED-7: LAST_TICK_TSC measured delta via tsc_ticks_to_us/sched_tsc_hz (SCHED_TSC_HZ cache, armed-shadow+carry fallback on first tick); prior_tail_us subtracted from next charge; tail charged to tail_owner's sched_ctx under THREADS try_lock. F-SCHED-8: handle_pull_task_ipi services ONE dequeued pull per IPI under one CORE_QUEUES[my_cpu].try_lock() (steal scan out of hardirq); DROPPED_PULL_REQUESTS counts enqueue-overflow + unserviced drops. F-SCHED-9: cpu >= 4 guard precedes set_rsp0/set_kernel_stack writes.
+  kernel/src/arch/x86_64/idt.rs    -- F-SCHED-4: vec250 dispatches yield_now_from_ipi (never the blocking yield_now in hardirq).
+  kernel/src/arch/x86_64/interrupts.rs -- F-SCHED-5: device_not_available_handler's two CORE_QUEUES[cpu_id] acquisitions are try_lock with fninit/return; with_tcb_mut None arms fninit/return.
+  kernel/src/arch/x86_64/smp.rs    -- F-SCHED-6: icr_wait_idle() bounded by ICR_DELIVERY_SPIN_LIMIT (1_000_000), timeouts counted on ICR_DELIVERY_TIMEOUTS + logged; all four send sites gate on it; send_ipi_to_logical refuses Err(ModelError::OfflineIcrTarget) on a wedged ICR.
+  ZERO other kernel/src bytes. ZERO audit-pin re-aims.
+
+FINDINGS: F-SCHED-4..9 closed; ledger Fix cells `fix lane pending` -> `fix-w25-sched-smp` (status stays OPEN; integrator flips at merge); fix doc docs/tracku/FIX_W25_SCHED_SMP.md
+EXPECTED-RED: defective_sites_verbatim_at_pin (literal anchors for defected text now healed: `let _ = PULL_REQUESTS[victim].enqueue(cpu_id);`, `let elapsed = crate::arch::x86_64::last_oneshot_us(cpu)`, `let mut q = crate::sched::scheduler::CORE_QUEUES[cpu_id].lock();`, idt's `crate::sched::scheduler::yield_now()` -- keep-green anchors intact: unblock acquisition block, drain signature, `while (lapic_read(0x300) & (1 << 12)) != 0 {` inside bounded icr_wait_idle); lexical_spine_recount (16,472 -> 16,880 scope lines on healed text); census_re_derived_at_pin_point (TRACK-U rows 1,182 -> 1,186 after interim lanes + this END row) -- all three are census/literal-anchor class pins whose frozen values name pre-heal text; required flips by dispatch, re-verified on live text by this lane's own fix_audit_pin_untouched_and_flips pin; evidenced kernel/logs/fix-w25-sched-smp/audit-flip-tail.log. Integrator re-aims at merge; fix lanes do not re-anchor foreign census pins.
+PAIRED ATTRIBUTION: head-only suite reds riding the changed files (frozen-scope sibling pins that needle healed literals or count scope lines) classify via paired base/head window diff per convention -- not chased. kernel/src diff carries verbatim-moved prior-lane comment text (a-tcb-corr / a-tcb-r1-corr lines incl. em-dashes) relocated by the pick_next_inner try_lock and the handle_pull_task_ipi rewrite -- pre-existing content, not authored bytes.
+
+GATES (verbatim tails):
+  1. cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib r_fix_w25_sched_smp
+     -> test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 14480 filtered out; finished in 0.02s               [kernel/logs/fix-w25-sched-smp/own-pins.log]
+  2. same command, --lib r_audit_sched_smp_timer
+     -> test result: FAILED. 13 passed; 3 failed -- defect_sched4 x2/5/6/7/8/9 all green (healed); expected-reds: defective_sites_verbatim_at_pin (literal anchors on healed text), lexical_spine_recount (16880 vs 16472), census_re_derived_at_pin_point (1186 vs 1182)  [kernel/logs/fix-w25-sched-smp/audit-flip-tail.log]
+  3. cd kernel && cargo check
+     -> Finished `dev` profile; 0 errors               [kernel/logs/fix-w25-sched-smp/cargo-check-default.log]
+  4. cd kernel && cargo check --features pci-program
+     -> Finished `dev` profile; 0 errors               [kernel/logs/fix-w25-sched-smp/cargo-check-pci-program.log]
+  5. bash tools/check-abi-freeze.sh
+     -> PASS: all 80 manifest-touching transition(s) since latest gated manifest commit 3bb2feb4a4e3 are amendment-covered; PASS: frozen surface identical to committed manifest (regen provenance verified)               [kernel/logs/fix-w25-sched-smp/abi-freeze.log]
+  6. rustfmt --edition 2021 --check kernel/tests/r01a-host/src/r_fix_w25_sched_smp.rs -- clean (exit 0); production files unformatted (established style kept)               [kernel/logs/fix-w25-sched-smp/rustfmt.log]
+  7. US-ASCII: pin module + FIX_W25_SCHED_SMP.md -> 0 non-ASCII bytes; records diff (TRACK-U/AUDIT_FINDINGS/lib.rs/.gitignore) adds 0 non-ASCII added lines; this sidecar ASCII               [kernel/logs/fix-w25-sched-smp/ascii.log]
+
+PR: against wave1/integration; body lists per-finding fix evidence.

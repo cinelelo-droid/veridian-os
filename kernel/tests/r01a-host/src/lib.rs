@@ -518,7 +518,10 @@ pub mod mm {
     /// `acpi/sdt.rs::enumerate_root` consults it through the
     /// `crate::mm` path. Same class rule as the kernel helper over
     /// the host kind enum (which has no `AcpiNvs` arm): contained
-    /// in one AcpiReclaimable/Reserved region, else refuse.
+    /// in one AcpiReclaimable region, else refuse.
+    /// Re-aim (corr-w25-acfix-rev): F-ACFIX-REV-3 moved `Reserved`
+    /// out of this class -- it admits the device-mmio gate only, so
+    /// the mirror drops its Reserved arm to stay rule-identical.
     /// `enumerate_root` has no host callers (discovery is a
     /// kernel-only leg); the mirror exists so the mounted file
     /// compiles.
@@ -538,10 +541,8 @@ pub mod mm {
             let Some(rend) = region.start.checked_add(region.size) else {
                 return false;
             };
-            matches!(
-                region.kind,
-                MemoryRegionKind::AcpiReclaimable | MemoryRegionKind::Reserved
-            ) && phys >= region.start
+            matches!(region.kind, MemoryRegionKind::AcpiReclaimable)
+                && phys >= region.start
                 && end <= rend
         })
     }
@@ -11610,9 +11611,11 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_component_parser", /* Re-aim (w25-audit-component-parser): this lane's pin mod admitted sorted */
         "r_audit_door1", /* Re-aim (audit-door-1): this lane's pin mod admitted sorted */
         "r_audit_door2", /* Re-aim (audit-door-2): this lane's pin mod admitted sorted */
+        "r_audit_fault_entry", /* Re-aim (w25-audit-fault-entry): this lane's pin mod admitted sorted */
         "r_audit_ipc_endpoint", /* Re-aim (audit-ipc-endpoint): this lane's pin mod admitted sorted */
         "r_audit_irq_ipi", /* Re-aim (w25-audit-irq-ipi): this lane's pin mod admitted sorted */
         "r_audit_loader", /* Re-aim (w25-audit-loader): this lane's pin mod admitted sorted */
+        "r_audit_loader_spawn", /* Re-aim (w25-audit-loader-spawn): this lane's pin mod admitted sorted */
         "r_audit_mega2", /* Re-aim (w25-audit-mega2): this lane's pin mod admitted sorted */
         "r_audit_merge1", /* Re-aim (audit-merge-1): merge-audit mod admitted sorted */
         "r_audit_merge2", /* Re-aim (audit-merge-2): chain-merge audit mod admitted sorted */
@@ -11675,6 +11678,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_vfssrv", /* Re-aim (audit-vfs-server): this lane's mod admitted sorted */
         "r_audit_virtio_dev", /* Re-aim (audit-virtio-dev): this lane's mod admitted sorted */
         "r_audit_vmexit_dispatch", /* Re-aim (w25-audit-vmexit-dispatch): this lane's pin mod admitted sorted */
+        "r_audit_vspace_memory", /* Re-aim (w25-audit-vspace-memory): this lane's pin mod admitted sorted */
         "r_arch_corr",
         "r_arch_r1_corr",
         "r_arch_rev1",
@@ -11843,6 +11847,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w24_third_reset_bound", /* Re-aim (corr-w24-third-reset-bound): corr pin mod admitted sorted */
         "r_corr_w24_virtio_rng", /* Re-aim (corr-w24-virtio-rng): corr pin mod admitted sorted */
         "r_corr_w25_acct", /* Re-aim (corr-w25-acct): corr pin mod admitted sorted */
+        "r_corr_w25_acfix_rev", /* Re-aim (corr-w25-acfix-rev): corr pin mod admitted sorted */
         "r_corr_w25_audit_mega2", /* Re-aim (corr-w25-audit-mega2): corr pin mod admitted sorted */
         "r_corr_w25_blk_write_path", /* Re-aim (corr-w25-blk-write-path): corr pin mod admitted sorted */
         "r_corr_w25_bpf", /* Re-aim (corr-w25-bpf): corr pin mod admitted sorted */
@@ -12015,6 +12020,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_fix_w25_untyped_retype", /* Re-aim (w25-fix-untyped-retype): sorted module admit */
 
         "r_fix_w25_pci_config", /* Re-aim (w25-fix-pci-config): sorted module admit */
+        "r_fix_w25_sched_smp", /* Re-aim (fix-w25-sched-smp): sorted module admit */
         "r_fix_w25_vmexit_dispatch", /* Re-aim (w25-fix-vmexit-dispatch): sorted module admit */
         "r_fix_w25_virtio_dev", /* Re-aim (w25-virtio-dev): sorted module admit */
         "r_fp1",
@@ -13015,6 +13021,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-door-1 |", /* Re-aim (audit-door-1): this lane's ledger row admitted sorted */
         "| audit-door-2 |", /* Re-aim (audit-door-2): this lane's ledger row admitted sorted */
         "| audit-evid-1 |",
+        "| audit-fault-entry |", /* Re-aim (w25-audit-fault-entry): this lane's ledger row admitted sorted */
         "| audit-fp-1 |",
         "| audit-init-1 |",
         "| audit-iommu-1 |",
@@ -13025,6 +13032,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-kvcache-1 |",
         "| audit-leftover-1 |",
         "| audit-llm-1 |",
+        "| audit-loader-spawn |", /* Re-aim (w25-audit-loader-spawn): this lane's ledger row admitted sorted */
         "| audit-mem-1 |",
         "| audit-merge-1 |", /* Re-aim (audit-merge-1): merge-audit row admitted sorted */
         "| audit-merge-2 |", /* Re-aim (audit-merge-2): chain-merge audit row admitted sorted */
@@ -13098,6 +13106,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-virt-1 |",
         "| audit-vmexit-dispatch |", /* Re-aim (w25-audit-vmexit-dispatch): this lane's ledger row admitted sorted */
         "| audit-vmm-1 |",
+        "| audit-vspace-memory |", /* Re-aim (w25-audit-vspace-memory): this lane's ledger row admitted sorted */
         "| boot-r1-corr |",
         "| boot-rev-1 |",
         "| cap-r1-corr |",
@@ -13860,6 +13869,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-fileio-persist-rev |", /* Re-aim (rev-w25-fileio-persist): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-fix-acpi-firmware |", /* Re-aim (w25-fix-acpi-firmware): this lane's ledger row admitted sorted */
         "| rev-w25-fix-acpi-firmware |", /* Re-aim (rev-w25-fix-acpi-firmware): review ledger row admitted (pair-adjacent to the impl row) */
+        "| corr-w25-acfix-rev |", /* Re-aim (corr-w25-acfix-rev): corr ledger row admitted pair-adjacent to the review row */
         "| w25-fix-capspace-rev |", /* Re-aim (rev-w25-fix-capspace): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-fix-capspace-rev |", /* Re-aim (corr-w25-fix-capspace-rev): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-fix-component-parser |", /* Re-aim (w25-fix-component-parser): this lane's ledger row admitted sorted */
@@ -14031,6 +14041,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-sched-attr-rev |", /* Re-aim (rev-w25-sched-attr): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-sched-attr |", /* Re-aim (corr-w25-sched-attr): corr ledger row admitted sorted (pair-adjacent to the review row) */
         "| w25-sched-idle |", /* Re-aim (w25-sched-idle): this lane's ledger row admitted sorted */
+        "| w25-sched-smp |", /* Re-aim (fix-w25-sched-smp): this lane's ledger row admitted sorted */
         "| w25-scm-rights |", /* Re-aim (w25-scm-rights): this lane's ledger row admitted sorted */
         "| w25-scm-rights-rev |", /* Re-aim (rev-w25-scm-rights): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-scm-rights |", /* Re-aim (corr-w25-scm-rights): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -30026,7 +30037,14 @@ pub mod r_audit_sched_smp_timer;
 // reader carries the successor_admits hatch.
 /* Re-aim (corr-w25-fix-tlb-rev): this lane's END decl */
 pub mod r_corr_w25_fix_tlb_rev;
-
+// Lane w25-audit-fault-entry: record-only deep static audit of the
+// exception/fault/interrupt entry-exit machinery + syscall entry
+// boundary (#PF/#GP/#DF/NMI/MCE/#UD handlers, cs&3 ring gate,
+// fault_snapshot + fault_handler cap chain, park_faulted, usercopy
+// recovery window, syscall entry sanitization, IST stacks,
+// nested-fault policy, resumption correctness). Verdict
+// 0c/2M/3m/5n; F-FE-1..10 OPEN. Lane doc docs/tracku/
+// AUDIT_FAULT_ENTRY.md; sidecar kernel/logs/solo-integration/
 // Lane w25-audit-irq-ipi: record-only deep static audit of the
 // interrupt subsystem end to end (LAPIC/xAPIC IPI senders + delivery
 // semantics, TLB shootdown broadcast, IOAPIC redirection, LAPIC
@@ -30038,6 +30056,65 @@ pub mod r_corr_w25_fix_tlb_rev;
 // TRACK-U +1 END row | audit-irq-ipi |. Decl at END -- every prior
 /* Re-aim (w25-audit-irq-ipi): this lane's END decl */
 pub mod r_audit_irq_ipi;
+// Lane corr-w25-acfix-rev: corrective heals of the seven OPEN
+// findings (F-ACFIX-REV-1..7) left by rev-w25-fix-acpi-firmware
+// (PR #768, merge bcea25d85). Corr doc docs/tracku/
+// CORR_W25_ACFIX_REV.md; sidecar kernel/logs/solo-integration/
+// corr-w25-acfix-rev.cmd.txt; evidence kernel/logs/
+// corr-w25-acfix-rev/; TRACK-U +1 END row | corr-w25-acfix-rev |.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (corr-w25-acfix-rev): this lane's END decl */
+pub mod r_corr_w25_acfix_rev;
+
+// audit-fault-entry.cmd.txt; evidence kernel/logs/
+// audit-fault-entry/; TRACK-U +1 END row | audit-fault-entry |.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (w25-audit-fault-entry): this lane's END decl */
+pub mod r_audit_fault_entry;
+
+// Lane fix-w25-sched-smp: heals the six OPEN findings
+// F-SCHED-4..9 of audit-sched-smp-timer (PR #770; doc
+// docs/tracku/AUDIT_SCHED_SMP_TIMER.md) -- IRQ-side
+// try_lock+defer, IRQ-atomic thread-side holds,
+// publish-then-kick IPI ordering + bounded ICR spin,
+// TSC-measured tick charge + tail to the preempted incumbent,
+// single-dequeue pull IPI + counted drops, guard above the
+// committed switch's side effects. Lane doc
+// docs/tracku/FIX_W25_SCHED_SMP.md; sidecar kernel/logs/
+// solo-integration/fix-w25-sched-smp.cmd.txt; evidence
+// kernel/logs/fix-w25-sched-smp/; TRACK-U +1 END row
+// | w25-sched-smp |. Decl at END -- every prior decl before it.
+/* Re-aim (fix-w25-sched-smp): this lane's END decl */
+pub mod r_fix_w25_sched_smp;
+// Lane w25-audit-loader-spawn: record-only deep static audit of the
+// loader/spawn path -- ELF bytes + spawn arguments -> running task:
+// kernel/src/loader*/** plus the spawn/init doors in
+// kernel/src/syscall/** (TCB_CREATE/BIND/CONFIGURE/START,
+// VSPACE_CREATE/MAP_FRAME, PROCESS_EXIT, mint/copy/move doors), the
+// bootstrap component's privilege grant, manifest -> initial
+// capability mapping, entry/stack setup, half-spawn cleanup.
+// Verdict 0c/1M/1m/5n; F-LS-1..7 OPEN. Lane doc docs/tracku/
+// AUDIT_LOADER_SPAWN.md; sidecar kernel/logs/solo-integration/
+// audit-loader-spawn.cmd.txt; evidence kernel/logs/audit-loader-spawn/;
+// TRACK-U +1 END row | audit-loader-spawn |. Decl at END -- every
+// prior END-reaching reader carries the successor_admits hatch.
+/* Re-aim (w25-audit-loader-spawn): this lane's END decl */
+pub mod r_audit_loader_spawn;
+
+// Lane w25-audit-vspace-memory: record-only deep static audit
+// of memory management + virtual address spaces
+// (kernel/src/mm/** end to end plus the syscall/cap/sched
+// consumers) at wave1/integration tip ba94bf018 -- findings
+// F-VS-1..10 (0c/1M/4m/5n); doc
+// docs/tracku/AUDIT_VSPACE_MEMORY.md; sidecar kernel/logs/
+// solo-integration/audit-vspace-memory.cmd.txt; evidence
+// kernel/logs/audit-vspace-memory/; TRACK-U +1 END row
+// | audit-vspace-memory |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (w25-audit-vspace-memory): this lane's END decl */
+pub mod r_audit_vspace_memory;
 
 // Lane fix-w25-irq-ipi: heal the ten OPEN findings F-IRQ-1..10 of
 // audit-irq-ipi (merged PR #772 at base 624d53a4e). Heal doc

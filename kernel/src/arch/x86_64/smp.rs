@@ -2389,6 +2389,39 @@ pub extern "C" fn ap_start_64_rust() -> ! {
     crate::sched::scheduler::ap_idle_loop(cpu_id);
 }
 
+/// fix-w25-sched-smp (F-SCHED-6): the ICR delivery-status wait is
+/// bounded -- a wedged delivery bit can no longer park a sender that
+/// may still hold scheduler locks (or run inside hardirq) forever.
+/// On timeout the send drops and is counted on `ICR_DELIVERY_TIMEOUTS`;
+/// the interrupted work stays queued.
+const ICR_DELIVERY_SPIN_LIMIT: u32 = 1_000_000;
+
+/// fix-w25-sched-smp (F-SCHED-6): ICR delivery-status wedges observed by
+/// `icr_wait_idle` -- the send drops instead of parking the caller.
+pub static ICR_DELIVERY_TIMEOUTS: core::sync::atomic::AtomicU64 =
+    core::sync::atomic::AtomicU64::new(0);
+
+/// Bounded wait for the LAPIC ICR delivery-status bit (0x300 bit 12).
+/// Returns false when the bit never cleared within the spin budget.
+/// SAFETY: callee contract -- LAPIC MMIO window mapped.
+#[inline]
+unsafe fn icr_wait_idle() -> bool {
+    let mut spins = 0u32;
+    while (lapic_read(0x300) & (1 << 12)) != 0 {
+        core::hint::spin_loop();
+        spins = spins.wrapping_add(1);
+        if spins >= ICR_DELIVERY_SPIN_LIMIT {
+            ICR_DELIVERY_TIMEOUTS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+            crate::serial_println!(
+                "[SMP] ICR delivery-status wedge: IPI send dropped total={}",
+                ICR_DELIVERY_TIMEOUTS.load(core::sync::atomic::Ordering::Relaxed)
+            );
+            return false;
+        }
+    }
+    true
+}
+
 #[inline]
 // SAFETY: contract -- `apic_id`/`logical` names a live AP; LAPIC window mapped.
 pub unsafe fn send_preemption_ipi(logical: crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId) {
@@ -2411,9 +2444,16 @@ pub unsafe fn send_preemption_ipi(logical: crate::arch::x86_64::smp_bootstrap_mo
     // the dense logical index (physical id == index on this model).
     unsafe {
         let cpu_id = logical.index();
-        // F-IRQ-2: the IRQ-atomic send helper — same preemption story
-        // as the topology arm. Fixed, Assert, Vector 250 (0xFA).
-        send_icr_atomic(cpu_id as u8, 250);
+        // F-IRQ-2 union w25-sched-smp (F-SCHED-6): the bounded ICR
+        // wait and the ICR_HI/ICR_LO pair run inside
+        // `without_interrupts` -- an ISR's own send can neither wedge
+        // the (possibly lock-holding) caller nor tear the pair.
+        crate::arch::x86_64::interrupts::without_interrupts(|| unsafe {
+            if !icr_wait_idle() {
+                return;
+            }
+            send_icr_atomic(cpu_id as u8, 250);
+        });
     }
 }
 
@@ -2444,8 +2484,14 @@ pub unsafe fn send_vcpu_kick_ipi(
     // the dense logical index (physical id == index on this model).
     unsafe {
         let cpu_id = logical.index();
-        // F-IRQ-2: IRQ-atomic send. Fixed, Assert, Vector 254 (0xFE).
-        send_icr_atomic(cpu_id as u8, VCPU_KICK_IPI_VECTOR);
+        // F-IRQ-2 union w25-sched-smp (F-SCHED-6): IRQ-atomic send.
+        // Fixed, Assert, Vector 254 (0xFE).
+        crate::arch::x86_64::interrupts::without_interrupts(|| unsafe {
+            if !icr_wait_idle() {
+                return;
+            }
+            send_icr_atomic(cpu_id as u8, VCPU_KICK_IPI_VECTOR);
+        });
     }
 }
 
@@ -2464,8 +2510,14 @@ pub unsafe fn send_pull_task_ipi(logical: crate::arch::x86_64::smp_bootstrap_mod
     // the dense logical index (physical id == index on this model).
     unsafe {
         let cpu_id = logical.index();
-        // F-IRQ-2: IRQ-atomic send. Fixed, Assert, Vector 252 (0xFC).
-        send_icr_atomic(cpu_id as u8, 252);
+        // F-IRQ-2 union w25-sched-smp (F-SCHED-6): IRQ-atomic send.
+        // Fixed, Assert, Vector 252 (0xFC).
+        crate::arch::x86_64::interrupts::without_interrupts(|| unsafe {
+            if !icr_wait_idle() {
+                return;
+            }
+            send_icr_atomic(cpu_id as u8, 252);
+        });
     }
 }
 
@@ -2486,8 +2538,13 @@ pub(crate) unsafe fn send_icr_atomic(apic_id: u8, vector: u8) {
         // SAFETY: callee contract -- LAPIC MMIO window mapped; reg is a
         // LAPIC offset.
         unsafe {
-            while (lapic_read(0x300) & (1 << 12)) != 0 {
-                core::hint::spin_loop();
+            // Union w25-sched-smp (F-SCHED-6): the wait rides the same
+            // bounded `icr_wait_idle` helper so every send path shares
+            // the wedge counter + drop semantics (no unbounded spin
+            // inside the IRQ-atomic section either).
+            let ready = icr_wait_idle();
+            if !ready {
+                return;
             }
             lapic_write(0x310, (apic_id as u32) << 24);
             lapic_write(0x300, 0x0000_4000 | vector as u32);
@@ -2514,11 +2571,19 @@ pub unsafe fn send_ipi_to_logical(
     crate::arch::x86_64::interrupts::without_interrupts(|| {
         let topology = r02bi1_topology()?;
         let apic_id = topology.logical_to_apic(logical)?;
-        let apic_id = u8::try_from(apic_id).map_err(|_| {
-            crate::arch::x86_64::smp_bootstrap_model::ModelError::UnsupportedIcrTarget
-        })?;
-        // SAFETY: callee contract -- LAPIC MMIO window mapped.
-        unsafe { send_icr_atomic(apic_id, vector) };
+        let apic_id = u8::try_from(apic_id)
+            .map_err(|_| crate::arch::x86_64::smp_bootstrap_model::ModelError::UnsupportedIcrTarget)?;
+        // SAFETY: callee contract -- LAPIC MMIO window mapped; reg is a LAPIC offset.
+        unsafe {
+            // fix-w25-sched-smp (F-SCHED-6): bounded ICR wait -- a wedged
+            // delivery bit reports OfflineIcrTarget (the target's queue is
+            // unreachable this send) instead of parking a sender that may
+            // still hold scheduler locks.
+            if !icr_wait_idle() {
+                return Err(crate::arch::x86_64::smp_bootstrap_model::ModelError::OfflineIcrTarget);
+            }
+            send_icr_atomic(apic_id, vector);
+        }
         Ok(())
     })
 }

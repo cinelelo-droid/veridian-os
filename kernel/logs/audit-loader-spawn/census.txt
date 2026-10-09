@@ -1,0 +1,6 @@
+# w25-audit-loader-spawn live census at pin point
+TRACK-U rows (| prefix): 1189
+lib.rs pub mod decls: 1402
+defect sites (fn defect_ in kernel/tests/r01a-host/src/*.rs): 1263 (incl. own 9)
+kernel/src dir_loc (.rs, wc convention): 169258
+scope spine (11 files): 5741

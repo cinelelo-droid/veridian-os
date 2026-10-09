@@ -167,7 +167,7 @@ mod tests {
         let total: u64 = SCOPE.iter().map(|f| wc_loc(f)).sum();
         assert_eq!(SCOPE.len(), 21, "scope file count drifted");
         // Re-aim integrator post-#764: live 18,456 (F-ACPI heal adds).
-        assert_eq!(total, 18_456, "scope line census drifted");
+        assert_eq!(total, 18_555 /* Re-aim integrator post-#773: acfix heals in scope */, "scope line census drifted");
     }
 
     /// F-ACPI-1 (m): firmware MMIO bases map WRITABLE with no
@@ -403,14 +403,14 @@ mod tests {
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
             // Re-aim integrator post-#764: live 1,179.
-            1_186 /* Re-aim integrator post-#771 */,
+            1_192 /* Re-aim integrator post-#771 */,
             "TRACK-U row census"
         );
         let lib = read_anchor(LIB);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
             // Re-aim integrator post-#764: live 1,391.
-            1_399 /* Re-aim integrator post-#771 */,
+            1_405 /* Re-aim integrator post-#771 */,
             "pub mod decl census"
         );
         let src =
@@ -426,8 +426,8 @@ mod tests {
         let mine = read_anchor(SELF_RS).matches("fn defect_").count();
         assert_eq!(mine, 11, "8 defect pins + 3 self-referential needles");
         // Re-aim integrator post-#764: live sites + loc.
-        assert_eq!(sites, 1_231 + mine /* Re-aim integrator post-#771: unchanged */, "defect-site census drifted");
-        assert_eq!(dir_loc("kernel/src"), 169_158 /* Re-aim integrator post-#771: ftlb heals landed (+30 loc) */, "kernel/src total loc");
+        assert_eq!(sites, 1_285 + mine /* Re-aim integrator post-#776 */, "defect-site census drifted");
+        assert_eq!(dir_loc("kernel/src"), 169_665 /* Re-aim integrator post-#771: ftlb heals landed (+30 loc) */, "kernel/src total loc");
     }
 
     /// Zero production bytes changed: the lane's authored window

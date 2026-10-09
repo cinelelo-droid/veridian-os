@@ -1,0 +1,7 @@
+w25-audit-fault-entry census at wave1/integration tip ed65093ae
+scope files: 16  lines: 30,495
+  deep-walked end-to-end: interrupts.rs 936, syscall.rs 1310, idt.rs 571, tss.rs 152, gdt.rs 281, context.rs 461, usercopy.rs 365, serial.rs 435
+  targeted interiors:     syscall/mod.rs 9408, helpers.rs 658, abi.rs 1628, endpoint.rs 1406, scheduler.rs 6082, tlb.rs 1231, smp.rs 2562, vmx.rs 3009
+TRACK-U rows: 1,187 (post-admit)   pub mod decls: 1,400 (post-admit)
+defect sites: 1,252 (1,242 pre-lane + 10 this lane)   kernel/src loc: 169,157
+verdict: 0c / 2M / 3m / 5n   findings F-FE-1..10 OPEN

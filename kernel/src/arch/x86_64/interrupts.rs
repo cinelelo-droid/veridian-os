@@ -226,19 +226,40 @@ pub extern "C" fn device_not_available_handler(_frame: &InterruptFrame) {
     }
 
     if let Some(current_idx) = current_thread {
-        let mut q = crate::sched::scheduler::CORE_QUEUES[cpu_id].lock();
+        // fix-w25-sched-smp (F-SCHED-5): an exception context can never
+        // spin on scheduler locks -- exceptions ignore IF, so a contended
+        // acquisition parks this CPU inside #NM until the preempted
+        // holder runs again (it cannot). A busy queue or TCB slot takes
+        // the deferred-correct arm: fninit + return with `fpu_owner`
+        // untouched, so the next #NM retries the switch.
+        let Some(mut q) = crate::sched::scheduler::CORE_QUEUES[cpu_id].try_lock() else {
+            // SAFETY: `fninit` -- privileged op; operands/options declare the effects.
+            unsafe {
+                core::arch::asm!("fninit", options(nomem, nostack));
+            }
+            return;
+        };
         let last_owner = q.fpu_owner;
         if last_owner != Some(current_idx) {
             // Save state of the last thread that used the FPU on this core
             if let Some(last_idx) = last_owner {
-                let _ = crate::sched::scheduler::with_tcb_mut(last_idx, |tcb| {
+                let saved = crate::sched::scheduler::with_tcb_mut(last_idx, |tcb| {
                     // SAFETY: callee contract -- `state` names a live FpuState under the FPU gate.
                     unsafe { crate::arch::x86_64::context::fpu_save(&mut tcb.fpu_state) };
                 });
+                if saved.is_none() {
+                    // TCB slot contended: leave `fpu_owner` and retry on
+                    // the next fault instead of spinning inside #NM.
+                    // SAFETY: `fninit` -- privileged op; operands/options declare the effects.
+                    unsafe {
+                        core::arch::asm!("fninit", options(nomem, nostack));
+                    }
+                    return;
+                }
             }
 
             // Restore or initialize state for the current thread
-            let _ = crate::sched::scheduler::with_tcb_mut(current_idx, |tcb| {
+            let restored = crate::sched::scheduler::with_tcb_mut(current_idx, |tcb| {
                 if tcb.fpu_init {
                     // SAFETY: callee contract -- `state` names a live FpuState under the FPU gate.
                     unsafe { crate::arch::x86_64::context::fpu_restore(&tcb.fpu_state) };
@@ -255,6 +276,13 @@ pub extern "C" fn device_not_available_handler(_frame: &InterruptFrame) {
                     tcb.fpu_init = true;
                 }
             });
+            if restored.is_none() {
+                // SAFETY: `fninit` -- privileged op; operands/options declare the effects.
+                unsafe {
+                    core::arch::asm!("fninit", options(nomem, nostack));
+                }
+                return;
+            }
 
             q.fpu_owner = Some(current_idx);
         }
@@ -264,8 +292,9 @@ pub extern "C" fn device_not_available_handler(_frame: &InterruptFrame) {
         unsafe {
             core::arch::asm!("fninit", options(nomem, nostack));
         }
-        let mut q = crate::sched::scheduler::CORE_QUEUES[cpu_id].lock();
-        q.fpu_owner = None;
+        if let Some(mut q) = crate::sched::scheduler::CORE_QUEUES[cpu_id].try_lock() {
+            q.fpu_owner = None;
+        }
     }
 }
 

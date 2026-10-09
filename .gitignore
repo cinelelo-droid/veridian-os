@@ -3198,6 +3198,53 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/audit-irq-ipi/**/*.txt
 # w25-audit-irq-ipi sidecar rides kernel/logs/solo-integration/:
 !kernel/logs/solo-integration/audit-irq-ipi.cmd.txt
+# corr-w25-acfix-rev evidence dir (the corrective lane for the
+# rev-w25-fix-acpi-firmware findings); brace line kept verbatim for
+# the sibling convention, unbraced twins follow because git
+# wildmatch never expands braces in gitignore:
+!kernel/logs/corr-w25-acfix-rev/**/*.{log,txt}
+!kernel/logs/corr-w25-acfix-rev/**/*.log
+!kernel/logs/corr-w25-acfix-rev/**/*.txt
+# corr-w25-acfix-rev sidecar rides kernel/logs/solo-integration/
+# (not the lane's own dir):
+!kernel/logs/solo-integration/corr-w25-acfix-rev.cmd.txt
+# audit-fault-entry gate logs ride kernel/logs/
+# audit-fault-entry/ (brace line kept verbatim for the
+# convention; unbraced twins are the real negations on
+# git 2.34.1):
+!kernel/logs/audit-fault-entry/**/*.{log,txt}
+!kernel/logs/audit-fault-entry/**/*.log
+!kernel/logs/audit-fault-entry/**/*.txt
+# w25-audit-fault-entry sidecar rides kernel/logs/
+# solo-integration/ (not the lane's own dir):
+!kernel/logs/solo-integration/audit-fault-entry.cmd.txt
+# fix-w25-sched-smp gate logs ride kernel/logs/
+# fix-w25-sched-smp/ (brace line kept verbatim for the
+!kernel/logs/fix-w25-sched-smp/**/*.{log,txt}
+!kernel/logs/fix-w25-sched-smp/**/*.log
+!kernel/logs/fix-w25-sched-smp/**/*.txt
+# fix-w25-sched-smp sidecar rides kernel/logs/
+# solo-integration/.
+!kernel/logs/solo-integration/fix-w25-sched-smp.cmd.txt
+# audit-loader-spawn gate logs ride kernel/logs/
+# audit-loader-spawn/ (brace line kept verbatim for the
+# ledger convention; the two unbraced twins below are the
+# functional negations)
+!kernel/logs/audit-loader-spawn/**/*.{log,txt}
+!kernel/logs/audit-loader-spawn/**/*.log
+!kernel/logs/audit-loader-spawn/**/*.txt
+# w25-audit-loader-spawn sidecar rides kernel/logs/solo-integration/:
+!kernel/logs/solo-integration/audit-loader-spawn.cmd.txt
+# w25-audit-vspace-memory evidence rides kernel/logs/
+# audit-vspace-memory/ (brace line kept verbatim for the
+# record; git 2.34.1 does not expand braces, so the
+# unbraced twins carry the real exclusions):
+!kernel/logs/audit-vspace-memory/**/*.{log,txt}
+!kernel/logs/audit-vspace-memory/**/*.log
+!kernel/logs/audit-vspace-memory/**/*.txt
+# w25-audit-vspace-memory sidecar rides kernel/logs/
+# solo-integration/.
+!kernel/logs/solo-integration/audit-vspace-memory.cmd.txt
 
 # fix-irq-ipi gate logs ride kernel/logs/
 # fix-irq-ipi/ (brace line kept verbatim for the
@@ -3207,3 +3254,4 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/fix-irq-ipi/**/*.txt
 # fix-irq-ipi sidecar rides kernel/logs/solo-integration/:
 !kernel/logs/solo-integration/fix-irq-ipi.cmd.txt
+||||||| 624d53a4e

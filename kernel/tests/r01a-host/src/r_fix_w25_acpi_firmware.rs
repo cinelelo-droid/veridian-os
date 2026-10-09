@@ -280,23 +280,39 @@ mod tests {
             "F-ACPI-2: the acpi-data gate is missing"
         );
         let helper = window(&mm, "pub fn phys_window_is_acpi_data", 1400);
+        // Re-aim (corr-w25-acfix-rev): F-ACFIX-REV-3 made the
+        // Reserved class disjoint -- it now admits the device-mmio
+        // gate only, so the acpi-data gate asserts
+        // AcpiReclaimable/AcpiNvs alone (the Reserved needle dropped
+        // here is asserted on the device gate by fix_acpi1).
         for needle in [
             "MemoryRegionKind::AcpiReclaimable",
             "MemoryRegionKind::AcpiNvs",
-            "MemoryRegionKind::Reserved",
         ] {
             assert!(
                 helper.contains(needle),
                 "F-ACPI-2 gate class missing: {needle}"
             );
         }
-        let er = window(&sdt, "fn enumerate_root", 2500);
+        // Re-aim (corr-w25-acfix-rev): F-ACFIX-REV-2's root-phys
+        // gate (~16 lines) precedes the entry loop, so the
+        // fixed-length window must reach further to still cover
+        // the `read_descriptor(table_phys)` entry read it orders.
+        let er = window(&sdt, "fn enumerate_root", 4200);
         assert!(
             er.contains("phys_window_is_acpi_data") && er.contains("memory_map"),
             "F-ACPI-2: enumerate_root lacks the entry-class gate"
         );
         let zero_skip = er.find("if table_phys == 0 {").expect("zero skip");
-        let gate = er.find("phys_window_is_acpi_data").expect("class gate");
+        // Re-aim (corr-w25-acfix-rev): F-ACFIX-REV-2 added the
+        // root-phys class gate before `read_descriptor(phys)`, so the
+        // first `phys_window_is_acpi_data` in this window now names
+        // the root gate; the per-entry gate asserted by this pin is
+        // the occurrence after the `table_phys == 0` skip.
+        let gate = zero_skip
+            + er[zero_skip..]
+                .find("phys_window_is_acpi_data")
+                .expect("class gate");
         let read = er.find("read_descriptor(table_phys)").expect("entry read");
         assert!(
             zero_skip < gate && gate < read,
@@ -375,7 +391,11 @@ mod tests {
     #[test]
     fn fix_acpi4_duplicate_signatures_logged() {
         let m = read_anchor(MOD_RS);
-        let w = window(&m, "fn find_table", 1200);
+        // Re-aim (corr-w25-acfix-rev): F-ACFIX-REV-4's
+        // fence-carrying refusal block grew find_table past the
+        // old 1200-char window; widen so the warn and the
+        // first-match leg stay inside it.
+        let w = window(&m, "fn find_table", 1800);
         assert!(
             w.contains("duplicate") || w.contains("Duplicate"),
             "F-ACPI-4: find_table lost the duplicate detection"
@@ -403,7 +423,10 @@ mod tests {
             madt.contains("ReservedApicId"),
             "F-ACPI-5: the MadtError::ReservedApicId arm is missing"
         );
-        let w = window(&madt, "TYPE_LOCAL_X2APIC =>", 900);
+        // Re-aim (corr-w25-acfix-rev): F-ACFIX-REV-5's reserved
+        // u16 check grew this arm past the old 900-char window;
+        // widen so the pinned field line stays inside it.
+        let w = window(&madt, "TYPE_LOCAL_X2APIC =>", 1400);
         assert!(
             w.contains("u32::MAX") || w.contains("0xFFFF_FFFF"),
             "F-ACPI-5: the sentinel check is missing"
@@ -653,7 +676,12 @@ mod tests {
                 .lines()
                 .find(|l| l.starts_with(&format!("| {id} |")))
                 .unwrap_or_else(|| panic!("{id} row missing"));
-            assert!(row.contains("OPEN"), "{id} row lost the OPEN cell");
+            // Re-aim (integrator post-#773): the integrator flipped
+            // the F-ACPI rows at the fix merge (PR #764).
+            assert!(
+                row.contains("MERGED (PR #764)"),
+                "{id} row lost the merge status"
+            );
             assert!(
                 row.contains("| -- |"),
                 "{id} row lost the records assignee cell"
