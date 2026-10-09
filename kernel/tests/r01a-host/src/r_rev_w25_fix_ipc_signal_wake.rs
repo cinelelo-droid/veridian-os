@@ -107,7 +107,7 @@ mod tests {
     const BASE: &str = "37ee7aaec525d986cdef04ded1e328aec30d5f92";
 
     /// Frozen to this lane's content commit after commit.
-    const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+    const LANE_HEAD: &str = "55e3e75c26d601aa5b2e4e5afcb8d62428f79ad3";
 
     /// The reviewed merge, its first parent (pre-merge tip), and
     /// its second parent (lane tip).
