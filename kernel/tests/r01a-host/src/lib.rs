@@ -29051,3 +29051,15 @@ pub mod r_fix_w25_broker_dropbomb;
 // hatch.
 /* Re-aim (rev-w25-fix-vspace-ucv): this lane's END decl */
 pub mod r_rev_w25_fix_vspace_ucv;
+
+// Lane `corr-w25-fix-vspace-ucv`: the corrective leg closing
+// F-VU-REV-1/3/4/5 from the rev-w25-fix-vspace-ucv review
+// (REV-2 was pre-healed integrator-side). Doc
+// docs/tracku/CORR_W25_FIX_VSPACE_UCV.md; sidecar
+// kernel/logs/solo-integration/corr-w25-fix-vspace-ucv.cmd.txt;
+// evidence kernel/logs/corr-w25-fix-vspace-ucv/; TRACK-U +1
+// END row | corr-w25-fix-vspace-ucv |. Decl at END -- every
+// prior END-reaching reader carries the successor_admits
+// hatch.
+/* Re-aim (corr-w25-fix-vspace-ucv): this lane's END decl */
+pub mod r_corr_w25_fix_vspace_ucv;

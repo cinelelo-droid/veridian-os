@@ -104,7 +104,7 @@ mod tests {
     /// literal lane window `bae339c7d..LANE_HEAD`, never a
     /// moving HEAD or a merge-base. Placeholder until the
     /// records commit lands, then frozen to its sha.
-    const LANE_HEAD: &str = "000000000";
+    const LANE_HEAD: &str = "59ce97049";
     /// The reviewed-merge tip this lane branches off (the
     /// review merge itself) -- the authored window's start.
     const LANE_FORK: &str = "bae339c7d";
