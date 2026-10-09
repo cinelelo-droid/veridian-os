@@ -1,0 +1,66 @@
+# rev-w25-fix-vspace-ucv -- command/receipt sidecar
+#
+# Hostile independent review of TWO merged kernel-fix lanes as
+# one window on wave1-integration (dash):
+#   P1 = merge 1377e7e12 (PR #711, w25-sys2-vspace)
+#   P2 = merge a5986f5bd (PR #712, w25-ucv-aliasing)
+# Review cut at merged tip 8c72766ae1ca1a1327a7b923f430c0e61baf2705
+# (dash tip = slash-tip 1f5e79d42 + P1 + P2 + integrator heals +
+# audit-ledger graft; origin/wave1/integration slash still sits
+# at 1f5e79d42 and does NOT carry the merges).
+#
+# VERDICT: REVISE -- 0C/0M/3m/2nn (F-VU-REV-1..5)
+#
+# Method (nothing trusted; every claimed closure re-derived
+# from the merged tree by source read + git surgery):
+#   - alloc-list vs free-list arithmetic on
+#     create_new_vspace / reclaim_unregistered_vspace
+#   - lock-order census vs CAP_SPACE -> PAGE_TABLE_EDIT_LOCK
+#     -> leafmost (vmm.rs:2397-2402)
+#   - interleaving algebra on VSPACE_BIND_PENDING vs the
+#     TCB_DELETE lock-free last-binder scan (mod.rs:2548)
+#   - cast/entry-point grep for F-PU-2; field+reader order
+#     for F-PU-3; 38-site call census for F-PU-4
+#   - git diff --name-only grant-scope at both merges
+#   - sibling-PR CI matrix for the 0/18 ambient claim
+#
+# Evidence:
+#   kernel/logs/rev-w25-fix-vspace-ucv/grant-scope.txt
+#   kernel/logs/rev-w25-fix-vspace-ucv/lock-census.txt
+#   kernel/logs/rev-w25-fix-vspace-ucv/bind-gap.txt
+#   kernel/logs/rev-w25-fix-vspace-ucv/tracku-markers.txt
+#
+# Findings:
+#   F-VU-REV-1 (m) bind fully completing inside the
+#     scan->destroy gap still mints the dangling bound ref
+#   F-VU-REV-2 (m) TRACK-U live conflict markers :1564-1569
+#     authored by the #712 union a5986f5bd
+#   F-VU-REV-3 (m) table_at_mut "every caller under EDIT"
+#     claim false -- 4 VMM.lock()/bare map_page_no_flush sites
+#   F-VU-REV-4 (n) 3x Direct-map-overflow .expect on the
+#     create door path
+#   F-VU-REV-5 (n) F-PU-3 per-field atomicity only --
+#     rearm-straddle torn triple
+#
+# Gates (verbatim tails appended below):
+#   pins:  cargo test --manifest-path kernel/tests/r01a-host/
+#          Cargo.toml --lib r_rev_w25_fix_vspace_ucv
+#          (non-defect green; defect_* expected-red)
+#   abi:   bash tools/check-abi-freeze.sh
+#   fmt:   rustfmt --edition 2021 own file
+#   ascii: own file + review doc .is_ascii()
+#
+# ---- gate tails ----
+# pin suite (run from /tmp, RUST_MIN_STACK=16777216):
+#   10 passed; 5 failed; 0 ignored; 0 measured; 13830 filtered out
+#   -- the 5 failures are the expected-RED defect_* pins, each firing
+#      its F-VU-REV-* assertion ("unhealed: ...") as designed.
+# check-abi-freeze.sh (tail):
+#   PASS: all 77 manifest-touching transition(s) since latest gated
+#         manifest commit 3bb2feb4a4e3 are amendment-covered
+#   PASS: frozen surface identical to committed manifest
+#         (regen provenance verified)
+# rustfmt --edition 2021 kernel/tests/r01a-host/src/r_rev_w25_fix_vspace_ucv.rs
+#   -> clean (formatted; no output)
+# US-ASCII: r_rev_w25_fix_vspace_ucv.rs + docs/tracku/reviews/
+#   w25-fix-vspace-ucv.md verified .is_ascii() via pin + shell.

@@ -315,7 +315,7 @@ mod tests {
         let lib = read_anchor(LIB_RS);
         assert!(
             lib.trim_end().ends_with("pub mod r_ipc_fase6;")
-                || lib.trim_end().ends_with("pub mod r_sweep_w16_census;") || lib.trim_end().ends_with("pub mod r_w25_ambient_inventory;") || lib.trim_end().ends_with("pub mod r_corr_w25_pidfd;") || lib.trim_end().ends_with("pub mod r_w25_heal_derived;"), /* Re-aim (sweep-w16-census): this lane's END decl admitted */
+                || lib.trim_end().ends_with("pub mod r_sweep_w16_census;") || lib.trim_end().ends_with("pub mod r_w25_ambient_inventory;") || lib.trim_end().ends_with("pub mod r_corr_w25_pidfd;") || lib.trim_end().ends_with("pub mod r_w25_heal_derived;") || lib.trim_end().ends_with("pub mod r_fix_w25_sys2_vspace;") /* Re-aim (w25-sys2-vspace): this lane's END decl */ || lib.trim_end().ends_with("pub mod r_fix_w25_ucv_aliasing;") /* Re-aim (fix-w25-ucv-aliasing): this lane's END decl */, /* Re-aim (sweep-w16-census): this lane's END decl admitted */
             "r_ipc_fase6 must be the LAST decl at lib.rs END"
         );
         assert!(crate::successor_admits("pub mod r_ipc_fase6;"));

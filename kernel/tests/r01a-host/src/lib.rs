@@ -11803,6 +11803,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_file_mmap", /* Re-aim (corr-w25-file-mmap): corr pin mod admitted sorted */
         "r_corr_w25_fileio_persist", /* Re-aim (corr-w25-fileio-persist): corr pin mod admitted sorted */
         "r_corr_w25_fifo_pipe", /* Re-aim (corr-w25-fifo-pipe): corr pin mod admitted sorted */
+        "r_corr_w25_fix_vspace_ucv", /* Re-aim (corr-w25-fix-vspace-ucv): corr pin mod admitted sorted */
         "r_corr_w25_fork_exec", /* Re-aim (corr-w25-fork-exec): corr pin mod admitted sorted */
         "r_corr_w25_fspick", /* Re-aim (corr-w25-fspick): corr pin mod admitted sorted */
         "r_corr_w25_fsync_dir", /* Re-aim (corr-w25-fsync-dir): corr pin mod admitted sorted */
@@ -11926,8 +11927,12 @@ pub fn successor_admits(label: &str) -> bool {
         "r_fix_cap_destroy", /* Re-aim (w25-cap-destroy): this lane's mod admitted sorted */
         "r_fix_loader_harden", /* Re-aim (w25-loader-harden): this lane's mod admitted sorted */
         "r_fix_w25_irq_kick_wedge", /* Re-aim (irq-kick-wedge-fix): sorted module admit */
+        "r_fix_w25_sys2_atomicity", /* Re-aim (w25-sys2-atomicity): this lane's mod admitted sorted */
+        "r_fix_w25_sys2_vspace", /* Re-aim (w25-sys2-vspace): sorted module admit */
         "r_fix_vmm_destroy", /* Re-aim (w25-vmm-destroy): sorted module admit */
         "r_fix_vfs_mock", /* Re-aim (w25-vfs-mock): sorted module admit */
+        "r_fix_w25_ucv_aliasing", /* Re-aim (w25-ucv-aliasing): sorted module admit */
+        "r_fix_w25_broker_dropbomb", /* Re-aim (w25-broker-dropbomb): sorted module admit */
         "r_fp1",
         "r_fp1_corr",
         "r_fp_rev1",
@@ -12260,6 +12265,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_cap_prctl", /* Re-aim (rev-w25-cap-prctl): review pin mod admitted sorted */
         "r_rev_w25_chroot_pivot", /* Re-aim (rev-w25-chroot-pivot): review pin mod admitted sorted */
         "r_rev_w25_close_range", /* Re-aim (rev-w25-close-range): review pin mod admitted sorted */
+        "r_rev_w25_corr_vu", /* Re-aim (rev-w25-corr-vu): corr-review pin mod admitted sorted */
         "r_rev_w25_copy_file_range", /* Re-aim (rev-w25-copy-file-range): review pin mod admitted sorted */
         "r_rev_w25_dns_resolve", /* Re-aim (rev-w25-dns-resolve): review pin mod admitted sorted */
         "r_rev_w25_enosys_frontier", /* Re-aim (rev-w25-enosys-frontier): review pin mod admitted sorted */
@@ -12277,6 +12283,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_file_mmap", /* Re-aim (rev-w25-file-mmap): review pin mod admitted sorted */
         "r_rev_w25_fifo_pipe", /* Re-aim (rev-w25-fifo-pipe): review pin mod admitted sorted */
         "r_rev_w25_fileio_persist", /* Re-aim (rev-w25-fileio-persist): review pin mod admitted sorted */
+        "r_rev_w25_fix_vspace_ucv", /* Re-aim (rev-w25-fix-vspace-ucv): review pin mod admitted sorted */
         "r_rev_w25_fork_exec", /* Re-aim (rev-w25-fork-exec): review pin mod admitted sorted */
         "r_rev_w25_fspick", /* Re-aim (rev-w25-fspick): review pin mod admitted sorted */
         "r_rev_w25_fsync_dir", /* Re-aim (rev-w25-fsync-dir): review pin mod admitted sorted */
@@ -13662,6 +13669,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-bpf |", /* Re-aim (w25-bpf): this lane's ledger row admitted sorted */
         "| w25-bpf-rev |", /* Re-aim (rev-w25-bpf): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-bpf-corr |", /* Re-aim (corr-w25-bpf): corr ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-broker-dropbomb |", /* Re-aim (fix-w25-broker-dropbomb): this lane's ledger row admitted sorted */
         "| w25-cachestat |", /* Re-aim (w25-cachestat): this lane's ledger row admitted sorted */
         "| w25-cachestat-rev |", /* Re-aim (rev-w25-cachestat): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-cachestat |", /* Re-aim (corr-w25-cachestat): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -13722,6 +13730,9 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-fifo-pipe-rev |", /* Re-aim (rev-w25-fifo-pipe): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-fileio-persist |", /* Re-aim (w25-fileio-persist): this lane's ledger row admitted sorted */
         "| w25-fileio-persist-rev |", /* Re-aim (rev-w25-fileio-persist): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-fix-vspace-ucv-rev |", /* Re-aim (rev-w25-fix-vspace-ucv): review ledger row admitted sorted */
+        "| corr-w25-fix-vspace-ucv |", /* Re-aim (corr-w25-fix-vspace-ucv): corr ledger row admitted (pair-adjacent to the rev row) */
+        "| w25-corr-vu-rev |", /* Re-aim (rev-w25-corr-vu): corr-review ledger row admitted (pair-adjacent to the corr row) */
         "| w25-fork-exec |", /* Re-aim (w25-fork-exec): this lane's ledger row admitted sorted */
         "| w25-fork-exec-rev |", /* Re-aim (rev-w25-fork-exec): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-fspick |", /* Re-aim (w25-fspick): this lane's ledger row admitted sorted */
@@ -13894,6 +13905,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-syncfs |", /* Re-aim (w25-syncfs): this lane's ledger row admitted sorted */
         "| w25-syncfs-rev |", /* Re-aim (rev-w25-syncfs): review lane's ledger row admitted pair-adjacent its impl row */
         "| corr-w25-syncfs |", /* Re-aim (corr-w25-syncfs): corr ledger row admitted pair-adjacent to the rev row */
+        "| w25-sys2-atomicity |", /* Re-aim (w25-sys2-atomicity): this lane's ledger row admitted sorted */
+        "| w25-sys2-vspace |", /* Re-aim (w25-sys2-vspace): this lane's ledger row admitted sorted */
         "| w25-syslog-kmsg |", /* Re-aim (w25-syslog-kmsg): this lane's ledger row admitted sorted */
         "| w25-syslog-kmsg-rev |", /* Re-aim (rev-w25-syslog-kmsg): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-sysv-msq |", /* Re-aim (w25-sysv-msq): this lane's ledger row admitted sorted */
@@ -13910,6 +13923,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-timerfd |",        /* Re-aim (w25-timerfd): this lane's ledger row admitted sorted */
         "| corr-w25-timerfd |", /* Re-aim (corr-w25-timerfd): corr ledger row admitted (pair-adjacent to the impl row; the findings-only review carries no rev row) */
         "| w25-tmr6-fixes |", /* Re-aim (w25-tmr6-fixes): this lane's ledger row admitted sorted */
+        "| w25-ucv-aliasing |", /* Re-aim (fix-w25-ucv-aliasing): this lane's ledger row admitted sorted */
         "| w25-udp-datagram |", /* Re-aim (w25-udp-datagram): this lane's ledger row admitted sorted */
         "| w25-udp-datagram-rev |", /* Re-aim (rev-w25-udp-datagram): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-unix-socket |", /* Re-aim (w25-unix-socket): this lane's ledger row admitted sorted */
@@ -28944,6 +28958,18 @@ pub mod r_w25_enosys_frontier;
 // | w25-integrator-union-rev |. Decl at END -- every prior
 /* Re-aim (rev-integrator-union): this lane's END decl */
 pub mod r_rev_integrator_union;
+
+// r_fix_w25_sys2_atomicity -- w25-sys2-atomicity lane (fix; 3 P1
+// commit-then-fallible-effect findings: SYS_TCB_SUSPEND
+// unlink-before-suspend + index-only unlink, 21 index-only
+// commit->unblock wakes + 4 refused-sender sweeps,
+// VSPACE_MAP_ANON's any-error frame free). Records
+// docs/tracku/FIX_W25_SYS2_ATOMICITY.md; evidence
+// kernel/logs/fix-w25-sys2-atomicity/; TRACK-U +1 row
+// | w25-sys2-atomicity |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (w25-sys2-atomicity): this lane's END decl */
+pub mod r_fix_w25_sys2_atomicity;
 // Lane `rev-w25-enosys-frontier`: the hostile independent
 // review of the w25-enosys-frontier merge fe3b55999 (PR
 // #703; Merge: d03ae3ab4 a352fa80a; merge tree == lane tip
@@ -28981,6 +29007,77 @@ pub mod r_w25_heal_mechanical;
 // successor_admits hatch.
 /* Re-aim (w25-heal-derived): this lane's END decl */
 pub mod r_w25_heal_derived;
+
+// fix lane w25-sys2-vspace -- pin module
+// r_fix_w25_sys2_vspace.rs (F-SYS2-2/-3/-4, VSpace
+// lifecycle: PML4 reclaim on register refusal,
+// telemetry-OOM propagation, bind-pending mark vs
+// last-binder destroy). Lane doc
+// docs/tracku/FIX_W25_SYS2_VSPACE.md; sidecar
+// kernel/logs/solo-integration/fix-w25-sys2-vspace.cmd.txt;
+// evidence kernel/logs/fix-w25-sys2-vspace/; TRACK-U +1
+// END row | w25-sys2-vspace |. Decl at END -- every
+// prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (w25-sys2-vspace): this lane's END decl */
+pub mod r_fix_w25_sys2_vspace;
+
+// w25-ucv-aliasing: kernel-fix lane closing F-PU-2 + F-PU-3 +
+// F-PU-4 (the usercopy/fault-recovery/page-table unsafe-invariant
+// violations). Doc docs/tracku/FIX_W25_UCV_ALIASING.md; sidecar
+// kernel/logs/solo-integration/fix-w25-ucv-aliasing.cmd.txt;
+// evidence kernel/logs/fix-w25-ucv-aliasing/; TRACK-U +1 END row
+// | w25-ucv-aliasing |. Decl at END -- every prior END-reaching
+// reader carries the successor_admits hatch.
+/* Re-aim (fix-w25-ucv-aliasing): this lane's END decl */
+pub mod r_fix_w25_ucv_aliasing;
+
+// w25-broker-dropbomb: kernel-fix lane closing F-PU-5 --
+// revoke_device dropped the armed DropBomb on two error arms
+// (find_index ? + attachment_epoch ok_or ?); both now disarm
+// before returning the real error. Doc
+// docs/tracku/FIX_W25_BROKER_DROPBOMB.md; sidecar
+// kernel/logs/solo-integration/w25-broker-dropbomb.cmd.txt;
+// evidence kernel/logs/w25-broker-dropbomb/; TRACK-U +1 END row
+// | w25-broker-dropbomb |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (fix-w25-broker-dropbomb): this lane's END decl */
+pub mod r_fix_w25_broker_dropbomb;
+
+// Lane `rev-w25-fix-vspace-ucv`: the hostile independent
+// review of the w25-sys2-vspace + w25-ucv-aliasing kernel-fix
+// merges (PRs #711 + #712, merged-tip 8c72766ae). Doc
+// docs/tracku/reviews/w25-fix-vspace-ucv.md; sidecar
+// kernel/logs/solo-integration/rev-w25-fix-vspace-ucv.cmd.txt;
+// evidence kernel/logs/rev-w25-fix-vspace-ucv/; TRACK-U +1
+// END row | w25-fix-vspace-ucv-rev |. Decl at END -- every
+// prior END-reaching reader carries the successor_admits
+// hatch.
+/* Re-aim (rev-w25-fix-vspace-ucv): this lane's END decl */
+pub mod r_rev_w25_fix_vspace_ucv;
+
+// Lane `corr-w25-fix-vspace-ucv`: the corrective leg closing
+// F-VU-REV-1/3/4/5 from the rev-w25-fix-vspace-ucv review
+// (REV-2 was pre-healed integrator-side). Doc
+// docs/tracku/CORR_W25_FIX_VSPACE_UCV.md; sidecar
+// kernel/logs/solo-integration/corr-w25-fix-vspace-ucv.cmd.txt;
+// evidence kernel/logs/corr-w25-fix-vspace-ucv/; TRACK-U +1
+// END row | corr-w25-fix-vspace-ucv |. Decl at END -- every
+// prior END-reaching reader carries the successor_admits
+// hatch.
+/* Re-aim (corr-w25-fix-vspace-ucv): this lane's END decl */
+pub mod r_corr_w25_fix_vspace_ucv;
+
+// Lane `rev-w25-corr-vu`: the hostile re-verification of
+// the corr-w25-fix-vspace-ucv heals (PR #715) at merged
+// tip `b4e44487a`. Doc
+// docs/tracku/reviews/w25-corr-vu.md; sidecar
+// kernel/logs/solo-integration/rev-w25-corr-vu.cmd.txt;
+// evidence kernel/logs/rev-w25-corr-vu/; TRACK-U +1 END
+// row | w25-corr-vu-rev |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (rev-w25-corr-vu): this lane's END decl */
+pub mod r_rev_w25_corr_vu;
 
 // w25-audit-mega2: exhaustive four-set kernel audit over kernel/src
 // at pinned tip 1f5e79d42 (10,479 sites, every site semantically

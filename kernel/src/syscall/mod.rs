@@ -178,16 +178,45 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
         }
     }
 
+    /// w25-sys2-atomicity (F-SYS2-6): map_page error classes for the
+    /// MAP_ANON data-frame retain/free decision. Errors thrown BEFORE
+    /// the leaf is published (argument/shape gates, table OOM before
+    /// the install journal commits) leave no live translation to the
+    /// freshly allocated phys -- freeing is safe. The TLB-shootdown
+    /// class rolls the leaf back but cannot prove remote cores
+    /// dropped the stale TLB line to `phys` -- freeing there hands a
+    /// still-translatable page to the next owner, so the frame is
+    /// retained and the vspace quarantined instead (the F-DMA-1/3/4
+    /// mirror: frames retained, space flagged, error returned).
+    /// Unrecognized errors classify uncertain (retain) -- the set is
+    /// fail-closed by construction.
+    const MAP_ERR_SHOOTDOWN_UNPROVEN: &str = "map shootdown failed; mapping rolled back";
+    const MAP_ERR_PROVEN_SAFE: [&str; 6] = [
+        "physical address is not page-aligned",
+        "user page may not map into the kernel half",
+        "present 1 GiB PDPT leaf (unsupported)",
+        "2 MiB region already mapped",
+        "page table OOM",
+        "install journal exhausted",
+    ];
+
+    fn map_page_err_unproven_shootdown(err: &'static str) -> bool {
+        err == MAP_ERR_SHOOTDOWN_UNPROVEN || !MAP_ERR_PROVEN_SAFE.contains(&err)
+    }
+
     /// IPC-FASE3 (ADR-IPC-FASE3): what the reply leg decided — shared
     /// by SYS_REPLY_RECV (deliver-then-receive) and SYS_REPLY
     /// (deliver only).
     enum ReplyLeg {
         /// `reply_owed` was empty — nothing was owed.
         Idle,
-        /// The reply committed to this client index — the caller
-        /// decides when to unblock it (REPLY_RECV resolves its
-        /// receive leg first; SYS_REPLY unblocks immediately).
-        Delivered(usize),
+        /// The reply committed to this client index + generation —
+        /// the caller decides when to unblock it (REPLY_RECV resolves
+        /// its receive leg first; SYS_REPLY unblocks immediately).
+        /// w25-sys2-atomicity (F-SYS2-5): the generation rides out of
+        /// the commit hold so the settle wake can pin the same
+        /// incarnation the commit named.
+        Delivered(usize, u64),
         /// The leg consumed the reply attempt — return this word to
         /// the server now (no receive leg runs on REPLY_RECV).
         Refuse(u64),
@@ -533,7 +562,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 },
             )
         {
-            Ok(..) => ReplyLeg::Delivered(tx_idx),
+            Ok(..) => ReplyLeg::Delivered(tx_idx, tx_gen),
             Err(crate::cap::space::DepositCommitError::WindowRefused(err)) => {
                 // IPC-FASE1 rule 6 / F-IPC1-REV-2 (corr): the client's
                 // declared window refused the reply caps — the reply
@@ -883,7 +912,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         Some(sender_idx),
                         Some(receiver.idx),
                     );
-                    scheduler::unblock_thread(receiver.idx);
+                    scheduler::unblock_thread_if_generation(receiver.idx, receiver.generation);
                     #[cfg(feature = "r01b-runtime-ipc")]
                     r01b3_trace::event(
                         "RECEIVER_AFTER_WAKE",
@@ -1017,7 +1046,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 return u64::MAX;
             };
             for refused_idx in refused_senders.iter().copied() {
-                scheduler::unblock_thread(refused_idx);
+                scheduler::unblock_thread_if_pending_send_error(refused_idx, SYS_ERR_IPC_NO_RECV_SLOTS);
             }
 
             match result {
@@ -1063,7 +1092,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             scheduler::with_tcb_mut(sender_idx, |tcb| {
                                 tcb.pending_send_error = Some(u64::MAX)
                             });
-                            scheduler::unblock_thread(sender_idx);
+                            scheduler::unblock_thread_if_generation(sender_idx, sender.generation);
                             return u64::MAX;
                         }
                     };
@@ -1116,7 +1145,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             scheduler::with_tcb_mut(sender_idx, |tcb| {
                                 tcb.pending_send_error = Some(SYS_ERR_IPC_NO_RECV_SLOTS)
                             });
-                            scheduler::unblock_thread(sender_idx);
+                            scheduler::unblock_thread_if_generation(sender_idx, sender.generation);
                             #[cfg(feature = "r01b-runtime-ipc")]
                             r01b3_trace::event(
                                 "SEND_ERROR_WAKE",
@@ -1134,7 +1163,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             scheduler::with_tcb_mut(sender_idx, |tcb| {
                                 tcb.pending_send_error = Some(u64::MAX)
                             });
-                            scheduler::unblock_thread(sender_idx);
+                            scheduler::unblock_thread_if_generation(sender_idx, sender.generation);
                             #[cfg(feature = "r01b-runtime-ipc")]
                             r01b3_trace::event(
                                 "SEND_ERROR_WAKE",
@@ -1155,7 +1184,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         #[cfg(feature = "pi-inheritance")]
                         scheduler::pi_note_reply_wait(sender_idx, receiver_idx);
                     } else {
-                        scheduler::unblock_thread(sender_idx);
+                        scheduler::unblock_thread_if_generation(sender_idx, sender.generation);
                     }
 
                     // C3 (PLAN-PHASE7 7.4) copyout-after-commit contract:
@@ -1551,7 +1580,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             return u64::MAX;
                         }
                     }
-                    scheduler::unblock_thread(receiver.idx);
+                    scheduler::unblock_thread_if_generation(receiver.idx, receiver.generation);
                     0
                 }
             }
@@ -1623,7 +1652,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             };
             for refused_idx in refused_senders.iter().copied() {
-                scheduler::unblock_thread(refused_idx);
+                scheduler::unblock_thread_if_pending_send_error(refused_idx, SYS_ERR_IPC_NO_RECV_SLOTS);
             }
 
             match result {
@@ -1670,7 +1699,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             scheduler::with_tcb_mut(sender_idx, |tcb| {
                                 tcb.pending_send_error = Some(u64::MAX)
                             });
-                            scheduler::unblock_thread(sender_idx);
+                            scheduler::unblock_thread_if_generation(sender_idx, sender.generation);
                             return u64::MAX;
                         }
                     };
@@ -1712,7 +1741,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             scheduler::with_tcb_mut(sender_idx, |tcb| {
                                 tcb.pending_send_error = Some(SYS_ERR_IPC_NO_RECV_SLOTS)
                             });
-                            scheduler::unblock_thread(sender_idx);
+                            scheduler::unblock_thread_if_generation(sender_idx, sender.generation);
                             return SYS_ERR_IPC_NO_RECV_SLOTS;
                         }
                         Err(err) => {
@@ -1723,7 +1752,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             scheduler::with_tcb_mut(sender_idx, |tcb| {
                                 tcb.pending_send_error = Some(u64::MAX)
                             });
-                            scheduler::unblock_thread(sender_idx);
+                            scheduler::unblock_thread_if_generation(sender_idx, sender.generation);
                             return u64::MAX;
                         }
                     };
@@ -1735,7 +1764,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         #[cfg(feature = "pi-inheritance")]
                         scheduler::pi_note_reply_wait(sender_idx, receiver_idx);
                     } else {
-                        scheduler::unblock_thread(sender_idx);
+                        scheduler::unblock_thread_if_generation(sender_idx, sender.generation);
                     }
 
                     // C3 copyout-after-commit — verbatim from SYS_RECV.
@@ -2535,9 +2564,17 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             // a refusal (still-active root, concurrent binder) is logged
             // and retained, never folded into the delete's result.
             // 28.8 (28-rev F-8): the scan below and `destroy_vspace` are
-            // NOT atomic — a TCB bound into this vspace between the scan
-            // and the destroy leaves a dangling bound reference that the
-            // sweepers must (and do) tolerate. Documented residual.
+            // NOT atomic — the two acquisitions stay separate by design,
+            // but the window's outcome is now closed (F-SYS2-2 + its
+            // F-VU-REV-1 completion in corr-w25-fix-vspace-ucv): a
+            // TCB_CONFIGURE bind authorized between scan and tombstone
+            // carries a bind-pending mark that `destroy_vspace`
+            // consults inside its own CAP_SPACE hold and refuses the
+            // reclaim on, and a bind whose mark -> commit -> unmark all
+            // landed inside this gap is caught by the binder rescan
+            // `destroy_vspace` now runs under its CAP -> EDIT hold
+            // before tombstoning -- the dangling bound reference can no
+            // longer be minted in either interleaving.
             if bound_vspace != PhysAddr::ZERO
                 && crate::mm::vmm::vspace_registration_state_at(bound_vspace, bound_generation)
                     == crate::mm::vmm::VSpaceRegistration::Registered
@@ -3073,13 +3110,20 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 return u64::MAX;
             }
 
-            // T3: cancel any in-flight blocking IPC before the thread is
-            // suspended. This is safe because no THREADS/CORE_QUEUES lock is
-            // held here (lock order: CAP_SPACE -> THREADS).
-            crate::cap::space::remove_thread_from_ipc_queues(target_idx);
-
+            // w25-sys2-atomicity (F-SYS2-1): suspend commits FIRST
+            // (generation-checked, fallible) and the IPC-queue unlink
+            // runs only on success -- a stale-generation refusal no
+            // longer destroys the waiter's queue position. The unlink
+            // itself is generation-pinned: a slot recycled between the
+            // capability probe and here names a different incarnation
+            // and its queue membership is left alone.
             match scheduler::suspend_thread(target_idx, Some(target_gen)) {
-                Ok(()) => 0,
+                Ok(()) => {
+                    scheduler::remove_thread_from_ipc_queues_if_generation(
+                        target_idx, target_gen,
+                    );
+                    0
+                }
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_SUSPEND: {}", err);
                     u64::MAX
@@ -3265,7 +3309,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
 
                 // ── Auto-provision user stack when stack_top == 0 ────────
-                if user_stack_top == 0 {
+                let pair = if user_stack_top == 0 {
                     // Deterministic per-thread stack VA: descending from 0x7FFE_FFFF_0000
                     // Each thread gets 2 pages of VA spacing (1 page stack + 1 page guard).
                     let stack_va_base =
@@ -3325,7 +3369,30 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     (provisioned_top, Some((stack_phys, stack_va.as_u64())))
                 } else {
                     (user_stack_top, None)
+                };
+                // F-SYS2-2: declare the bind in flight while still under
+                // the consult hold — the mark covers the gap between this
+                // liveness check and `configure_user_thread`'s THREADS-side
+                // commit, which a last-binder `destroy_vspace` honors
+                // inside its own CAP_SPACE hold (the 28-rev F-8 window is
+                // closed). Refusing to mark is fail-closed: release what
+                // the provision armed and refuse the configure.
+                if !crate::mm::vmm::mark_vspace_bind_pending(vspace_root) {
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_TCB_CONFIGURE: vspace bind-pending table full"
+                    );
+                    drop(_cap_space);
+                    if let Some((phys, va)) = pair.1 {
+                        release_provisioned_user_stack(
+                            vspace_root,
+                            vspace_generation,
+                            phys,
+                            va,
+                        );
+                    }
+                    return u64::MAX;
                 }
+                pair
             };
 
             // a-tcb-corr (F-TCB-1-4): the previous binding is read only
@@ -3347,7 +3414,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             })
             .unwrap_or(None);
 
-            match scheduler::configure_user_thread(
+            let configure_result = scheduler::configure_user_thread(
                 target_idx,
                 entry_point,
                 final_stack_top,
@@ -3355,7 +3422,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 cspace_root_override,
                 frame.r9,
                 Some(target_gen),
-            ) {
+            );
+            // F-SYS2-2: the bind committed or was refused — the mark's
+            // cover of the consult-to-commit gap ends here.
+            crate::mm::vmm::unmark_vspace_bind_pending(vspace_root);
+            match configure_result {
                 Ok(()) => {
                     if let Some((old_vspace, old_generation, old_phys, old_va)) =
                         previous_provisioned
@@ -4195,6 +4266,19 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             crate::serial_println!(
                                 "[SYSCALL] SYS_VSPACE_CREATE: vspace destroyed before registration"
                             );
+                            // F-SYS2-3: the refusal (full registry or a
+                            // tombstoned incarnation) stranded every
+                            // frame `create_new_vspace` committed —
+                            // PML4 plus the telemetry chain's tables.
+                            // Reclaim them in destroy order; the root
+                            // never escaped the kernel so no record or
+                            // tombstone consult applies.
+                            let report =
+                                crate::mm::vmm::reclaim_unregistered_vspace(handle.root);
+                            crate::serial_println!(
+                                "[SYSCALL] SYS_VSPACE_CREATE: unregistered VSpace reclaimed ({} table frames)",
+                                report.table_frames
+                            );
                             u64::MAX
                         }
                     }
@@ -5021,7 +5105,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 return u64::MAX;
                             }
                         }
-                        scheduler::unblock_thread(rx_idx);
+                        scheduler::unblock_thread_if_generation(rx_idx, rx_gen);
                         // PLAN-PHASE10 10.1 (review-by-boot): the arch fastpath
                         // pairs BOTH reply-chain links; the slowpath delivery set
                         // only the receiver's — a slowpath REPLY_RECV's T4c.3
@@ -5180,7 +5264,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             );
                         match reply_commit {
                             Ok(..) => {
-                                scheduler::unblock_thread(rx_idx);
+                                scheduler::unblock_thread_if_generation(rx_idx, rx_gen);
                                 // PLAN-PHASE10 10.1 (review-by-boot): pair the
                                 // caller-side reply link (fastpath parity).
                                 scheduler::with_tcb_mut(sender_idx, |tcb| tcb.reply_thread = Some(rx_idx));
@@ -5485,11 +5569,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             // same code SYS_REPLY runs, minus this door's receive leg.
             let reply_tx = match reply_leg(server_idx, &msg, "SYS_REPLY_RECV") {
                 ReplyLeg::Idle => None,
-                ReplyLeg::Delivered(tx_idx) => Some(tx_idx),
+                ReplyLeg::Delivered(tx_idx, tx_gen) => Some((tx_idx, tx_gen)),
                 ReplyLeg::Refuse(word) => return word,
             };
 
-            if let Some(tx_idx) = reply_tx {
+            if let Some((tx_idx, tx_gen)) = reply_tx {
                 // IPC-FASE1 rule 3: a buffered server's next-client
                 // pop refuses each queued sender its window cannot
                 // hold — dequeued + NO_RECV_SLOTS, woken below.
@@ -5515,7 +5599,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     }
                 };
                 for refused_idx in refused_senders.iter().copied() {
-                    scheduler::unblock_thread(refused_idx);
+                    scheduler::unblock_thread_if_pending_send_error(refused_idx, SYS_ERR_IPC_NO_RECV_SLOTS);
                 }
 
                     // T4c.3: revalidate the popped next client before touching it.
@@ -5571,7 +5655,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 let _ = crate::cap::space::with_endpoint_mut(&endpoint_cap,
                                     |ep| ep.push_send_front(next_idx),
                                 );
-                                scheduler::unblock_thread(tx_idx);
+                                scheduler::unblock_thread_if_generation(tx_idx, tx_gen);
                                 return u64::MAX;
                             }
                         };
@@ -5654,9 +5738,9 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     #[cfg(feature = "pi-inheritance")]
                                     scheduler::pi_note_reply_wait(next_idx, server_idx);
                                 } else {
-                                    scheduler::unblock_thread(next_idx);
+                                    scheduler::unblock_thread_if_generation(next_idx, next_gen);
                                 }
-                                scheduler::unblock_thread(tx_idx);
+                                scheduler::unblock_thread_if_generation(tx_idx, tx_gen);
 
                                 let rx_out_ptr = frame.r14;
                                 if server_ipc_buffer_phys.is_some() || rx_out_ptr != 0 {
@@ -5697,7 +5781,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     next_idx,
                                     err
                                 );
-                                scheduler::unblock_thread(tx_idx);
+                                scheduler::unblock_thread_if_generation(tx_idx, tx_gen);
                                 u64::MAX
                             }
                             Err(err) => {
@@ -5708,7 +5792,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 let _ = crate::cap::space::with_endpoint_mut(&endpoint_cap,
                                     |ep| ep.push_send_front(next_idx),
                                 );
-                                scheduler::unblock_thread(tx_idx);
+                                scheduler::unblock_thread_if_generation(tx_idx, tx_gen);
                                 return u64::MAX;
                             }
                         }
@@ -5742,7 +5826,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             // already committed, so the client unblocks
                             // identically; the server resolves with the
                             // signal word, never a bound wait.
-                            scheduler::unblock_thread(tx_idx);
+                            scheduler::unblock_thread_if_generation(tx_idx, tx_gen);
                             if let Err(err) = write_notification_output_buffered_or(
                                 server_ipc_buffer_phys,
                                 frame.r14,
@@ -5757,7 +5841,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             return word;
                         }
 
-                        scheduler::unblock_thread(tx_idx);
+                        scheduler::unblock_thread_if_generation(tx_idx, tx_gen);
                         if !arm_ipc_timeout_from_frame(frame, syscall_num) { ipc_timed_out(); return SYS_ERR_IPC_TIMEOUT; } scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; } if ipc_object_destroyed() { return SYS_ERR_OBJECT_DESTROYED; } if ipc_wait_cancelled() { return SYS_ERR_IPC_CANCELLED; } if ipc_reply_lost() { return SYS_ERR_IPC_REPLY_LOST; }
                         // a-ulib-corr (F-ULIB-1-3): the wake must consume
                         // the pending install — a producer that deposited
@@ -5885,7 +5969,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     }
                 };
                 for refused_idx in refused_senders.iter().copied() {
-                    scheduler::unblock_thread(refused_idx);
+                    scheduler::unblock_thread_if_pending_send_error(refused_idx, SYS_ERR_IPC_NO_RECV_SLOTS);
                 }
                 if let Some(word) = bound_word {
                     // B.10 signal-class output -- a pending bound word
@@ -6002,7 +6086,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             #[cfg(feature = "pi-inheritance")]
                             scheduler::pi_note_reply_wait(sender_idx, server_idx);
                         } else {
-                            scheduler::unblock_thread(sender_idx);
+                            scheduler::unblock_thread_if_generation(sender_idx, sender_gen);
                         }
 
                         let rx_out_ptr = frame.r14;
@@ -6186,8 +6270,8 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     crate::serial_println!("[SYSCALL] SYS_REPLY: no reply owed");
                     u64::MAX
                 }
-                ReplyLeg::Delivered(tx_idx) => {
-                    scheduler::unblock_thread(tx_idx);
+                ReplyLeg::Delivered(tx_idx, tx_gen) => {
+                    scheduler::unblock_thread_if_generation(tx_idx, tx_gen);
                     0
                 }
                 ReplyLeg::Refuse(word) => word,
@@ -6576,15 +6660,38 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         as *mut u8;
                     // SAFETY: `frame_ptr` names the window/frame mapped or bounded above.
                     unsafe { core::ptr::write_bytes(frame_ptr, 0, PAGE_SIZE as usize) };
-                    if vmm.map_page(VirtAddr::new(v), phys, pte_flags).is_err() {
-                        crate::serial_println!("[SYSCALL] SYS_VSPACE_MAP_ANON: page table OOM");
-                        // Free the data frame we just allocated but couldn't map.
-                        if let Err(err) = crate::mm::pmm::PMM.lock().free(phys, 0) {
+                    if let Err(map_err) = vmm.map_page(VirtAddr::new(v), phys, pte_flags) {
+                        // w25-sys2-atomicity (F-SYS2-6): classify the
+                        // error before touching the frame. Proven-safe
+                        // classes never published a leaf to `phys`, so
+                        // freeing is fine. The shootdown class (and
+                        // anything unrecognized) may still be
+                        // translatable on a stale remote TLB line --
+                        // retain the frame and quarantine the vspace
+                        // rather than free a possibly-live page.
+                        if map_page_err_unproven_shootdown(map_err) {
+                            let caller_gen =
+                                crate::mm::vmm::vspace_generation_of(caller_root);
+                            crate::mm::vmm::note_vspace_destroyed(caller_root, caller_gen);
                             crate::serial_println!(
-                                "[SYSCALL] SYS_VSPACE_MAP_ANON: data-frame free refused: {} {:?}",
+                                "[SYSCALL] SYS_VSPACE_MAP_ANON: shootdown unproven -- frame {} retained, vspace {} quarantined: {}",
                                 phys.as_u64(),
-                                err
+                                caller_root.as_u64(),
+                                map_err
                             );
+                        } else {
+                            crate::serial_println!(
+                                "[SYSCALL] SYS_VSPACE_MAP_ANON: map refused ({}): freeing data frame",
+                                map_err
+                            );
+                            // Free the data frame we just allocated but couldn't map.
+                            if let Err(err) = crate::mm::pmm::PMM.lock().free(phys, 0) {
+                                crate::serial_println!(
+                                    "[SYSCALL] SYS_VSPACE_MAP_ANON: data-frame free refused: {} {:?}",
+                                    phys.as_u64(),
+                                    err
+                                );
+                            }
                         }
                         rollback(mapped, &mut vmm);
                         return u64::MAX;

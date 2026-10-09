@@ -5,6 +5,66 @@
 use crate::sched::scheduler::THREADS;
 use crate::sched::tcb::ThreadState;
 use core::arch::asm;
+use core::sync::atomic::{AtomicU64, Ordering};
+
+/// F-PU-3 (w25-ucv-aliasing): one atomic cell of the per-CPU usercopy
+/// recovery triple in [`CpuLocal`].
+///
+/// The `copy_from_user`/`copy_to_user` arming asm stores to these bytes
+/// GS-relatively (`mov gs:[16]/[96]/[104]`); an aligned 64-bit `mov` is
+/// already an atomic machine store on x86_64, and this wrapper makes the
+/// Rust side honest — every Rust access goes through
+/// `load`/`store` with an explicit [`Ordering`], so a remote CPU's
+/// `usercopy_redirect_target` scan can never race a non-atomic Rust
+/// access against the GS stores.
+///
+/// `repr(transparent)` over `AtomicU64` keeps the layout byte-identical
+/// to the `u64` it replaces (AtomicU64 is itself `repr(transparent)` over
+/// `u64`), so the GS offsets 16/96/104 are unchanged.
+///
+/// `PartialEq<u64>`/`Debug` read through a `Relaxed` load so the
+/// sibling-owned `bringup-self-tests` assertions in
+/// `kernel/src/syscall/mod.rs` (`assert_eq!(field, 0)`) keep compiling
+/// while remaining atomic reads.
+#[repr(transparent)]
+#[derive(Default)]
+pub struct UsercopyRecoveryCell(AtomicU64);
+
+impl UsercopyRecoveryCell {
+    pub const fn new(value: u64) -> Self {
+        Self(AtomicU64::new(value))
+    }
+
+    #[inline]
+    pub fn load(&self, ordering: Ordering) -> u64 {
+        self.0.load(ordering)
+    }
+
+    #[inline]
+    pub fn store(&self, value: u64, ordering: Ordering) {
+        self.0.store(value, ordering);
+    }
+}
+
+impl PartialEq<u64> for UsercopyRecoveryCell {
+    #[inline]
+    fn eq(&self, other: &u64) -> bool {
+        self.0.load(Ordering::Relaxed) == *other
+    }
+}
+
+impl PartialEq<UsercopyRecoveryCell> for u64 {
+    #[inline]
+    fn eq(&self, other: &UsercopyRecoveryCell) -> bool {
+        other.0.load(Ordering::Relaxed) == *self
+    }
+}
+
+impl core::fmt::Debug for UsercopyRecoveryCell {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        core::fmt::Debug::fmt(&self.0.load(Ordering::Relaxed), f)
+    }
+}
 
 // MSR registers
 const IA32_EFER: u32 = 0xC000_0080;
@@ -220,7 +280,11 @@ pub unsafe extern "C" fn syscall_entry() {
 pub struct CpuLocal {
     pub user_rsp: u64,             // offset 0
     pub kernel_rsp: u64,           // offset 8
-    pub usercopy_recover_rip: u64, // offset 16
+    // F-PU-3 (w25-ucv-aliasing): the usercopy recovery triple is
+    // atomic-typed — the GS asm stores to offsets 16/96/104 remain
+    // plain atomic machine stores; every Rust access goes through
+    // `UsercopyRecoveryCell::{load,store}` with explicit orderings.
+    pub usercopy_recover_rip: UsercopyRecoveryCell, // offset 16
     pub target_cr3: u64,           // offset 24
     pub target_rsp: u64,           // offset 32
     pub target_rip: u64,           // offset 40
@@ -230,15 +294,27 @@ pub struct CpuLocal {
     pub target_rdi: u64,           // offset 72
     pub target_rdx: u64,           // offset 80
     pub target_kframe: u64,        // offset 88
-    pub usercopy_start_rip: u64,   // offset 96
-    pub usercopy_end_rip: u64,     // offset 104
+    pub usercopy_start_rip: UsercopyRecoveryCell,   // offset 96
+    pub usercopy_end_rip: UsercopyRecoveryCell,     // offset 104
 }
+
+// F-PU-3 (w25-ucv-aliasing): the atomic repr is layout-transparent —
+// `UsercopyRecoveryCell` wraps `AtomicU64` (itself transparent over
+// `u64`), so the GS-visible offsets the asm writes are byte-identical.
+const _: () = {
+    assert!(core::mem::size_of::<UsercopyRecoveryCell>() == 8);
+    assert!(core::mem::align_of::<UsercopyRecoveryCell>() == 8);
+    assert!(core::mem::size_of::<CpuLocal>() == 14 * 8);
+    assert!(core::mem::offset_of!(CpuLocal, usercopy_recover_rip) == 16);
+    assert!(core::mem::offset_of!(CpuLocal, usercopy_start_rip) == 96);
+    assert!(core::mem::offset_of!(CpuLocal, usercopy_end_rip) == 104);
+};
 
 pub static mut CPU_LOCAL: [CpuLocal; 4] = [
     CpuLocal {
         user_rsp: 0,
         kernel_rsp: 0,
-        usercopy_recover_rip: 0,
+        usercopy_recover_rip: UsercopyRecoveryCell::new(0),
         target_cr3: 0,
         target_rsp: 0,
         target_rip: 0,
@@ -248,13 +324,13 @@ pub static mut CPU_LOCAL: [CpuLocal; 4] = [
         target_rdi: 0,
         target_rdx: 0,
         target_kframe: 0,
-        usercopy_start_rip: 0,
-        usercopy_end_rip: 0,
+        usercopy_start_rip: UsercopyRecoveryCell::new(0),
+        usercopy_end_rip: UsercopyRecoveryCell::new(0),
     },
     CpuLocal {
         user_rsp: 0,
         kernel_rsp: 0,
-        usercopy_recover_rip: 0,
+        usercopy_recover_rip: UsercopyRecoveryCell::new(0),
         target_cr3: 0,
         target_rsp: 0,
         target_rip: 0,
@@ -264,13 +340,13 @@ pub static mut CPU_LOCAL: [CpuLocal; 4] = [
         target_rdi: 0,
         target_rdx: 0,
         target_kframe: 0,
-        usercopy_start_rip: 0,
-        usercopy_end_rip: 0,
+        usercopy_start_rip: UsercopyRecoveryCell::new(0),
+        usercopy_end_rip: UsercopyRecoveryCell::new(0),
     },
     CpuLocal {
         user_rsp: 0,
         kernel_rsp: 0,
-        usercopy_recover_rip: 0,
+        usercopy_recover_rip: UsercopyRecoveryCell::new(0),
         target_cr3: 0,
         target_rsp: 0,
         target_rip: 0,
@@ -280,13 +356,13 @@ pub static mut CPU_LOCAL: [CpuLocal; 4] = [
         target_rdi: 0,
         target_rdx: 0,
         target_kframe: 0,
-        usercopy_start_rip: 0,
-        usercopy_end_rip: 0,
+        usercopy_start_rip: UsercopyRecoveryCell::new(0),
+        usercopy_end_rip: UsercopyRecoveryCell::new(0),
     },
     CpuLocal {
         user_rsp: 0,
         kernel_rsp: 0,
-        usercopy_recover_rip: 0,
+        usercopy_recover_rip: UsercopyRecoveryCell::new(0),
         target_cr3: 0,
         target_rsp: 0,
         target_rip: 0,
@@ -296,8 +372,8 @@ pub static mut CPU_LOCAL: [CpuLocal; 4] = [
         target_rdi: 0,
         target_rdx: 0,
         target_kframe: 0,
-        usercopy_start_rip: 0,
-        usercopy_end_rip: 0,
+        usercopy_start_rip: UsercopyRecoveryCell::new(0),
+        usercopy_end_rip: UsercopyRecoveryCell::new(0),
     },
 ];
 

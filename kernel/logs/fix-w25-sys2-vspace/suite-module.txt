@@ -1,0 +1,15 @@
+
+running 10 tests
+test r_fix_w25_sys2_vspace::tests::f_sys2_2_destroy_consults_pending_inside_hold ... ok
+test r_fix_w25_sys2_vspace::tests::f_sys2_4_telemetry_oom_propagates ... ok
+test r_fix_w25_sys2_vspace::tests::f_sys2_3_reclaim_walks_in_destroy_order ... ok
+test r_fix_w25_sys2_vspace::tests::f_sys2_2_configure_marks_pending_bind ... ok
+test r_fix_w25_sys2_vspace::tests::f_sys2_2_delete_arm_shape_preserved ... ok
+test r_fix_w25_sys2_vspace::tests::f_sys2_3_none_arm_reclaims_pml4 ... ok
+test r_fix_w25_sys2_vspace::tests::f_sys2_4_create_signature_unchanged ... ok
+test r_fix_w25_sys2_vspace::tests::f_sys2_2_pending_set_shape ... ok
+test r_fix_w25_sys2_vspace::tests::fix_scope_kernel_src_limited_to_grant ... ok
+test r_fix_w25_sys2_vspace::tests::fix_bookkeeping ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 13809 filtered out; finished in 0.04s
+

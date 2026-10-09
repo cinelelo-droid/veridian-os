@@ -1,0 +1,139 @@
+=== RUSTFMT ===
+Diff in /home/ubuntu/repos/veridian-os-w25-broker-dropbomb/kernel/src/platform/broker/broker.rs:1:
+ //! The device broker itself (sandbox lib.rs:201-434, verbatim; imports
+ //! re-rooted to the kernel platform model and authority adapter).
+ 
+-use super::PlatformManifest;
+ use super::authority::{
+     DeviceAttachmentGeneration, DeviceAttachmentId, DeviceAttachmentToken, DeviceIdentity,
+     DmaDomainAuthority, DmaDomainGeneration, DmaDomainId, DmaDomainToken, MemoryDomainId,
+Diff in /home/ubuntu/repos/veridian-os-w25-broker-dropbomb/kernel/src/platform/broker/broker.rs:12:
+ use super::registry::{DriverFactory, DriverRegistry};
+ use super::resource::ResourceBundle;
+ use super::session::{DriverInstance, DriverSession};
++use super::PlatformManifest;
+ use crate::platform::device_tree::DeviceId;
+ use crate::platform::interrupt::{InterruptSource, Route, Vector};
+ use crate::platform::topology::LogicalProcessor;
+Diff in /home/ubuntu/repos/veridian-os-w25-broker-dropbomb/kernel/src/platform/broker/broker.rs:216:
+         let domain_gen = DmaDomainGeneration::new(self.attachment_epoch[index])
+             .map_err(|_| BrokerError::InvalidStateTransition)?;
+         let domain_token = DmaDomainToken::new(domain_id, domain_gen);
+-        let attachment_id =
+-            DeviceAttachmentId::from_device_id(*id).map_err(|_| BrokerError::DriverInstantiationFailed)?;
++        let attachment_id = DeviceAttachmentId::from_device_id(*id)
++            .map_err(|_| BrokerError::DriverInstantiationFailed)?;
+         let attachment_gen = DeviceAttachmentGeneration::new(domain_gen.get())
+             .map_err(|_| BrokerError::InvalidStateTransition)?;
+         let epoch = DeviceAttachmentGeneration::new(self.attachment_epoch[index])
+Diff in /home/ubuntu/repos/veridian-os-w25-broker-dropbomb/kernel/src/platform/broker/broker.rs:224:
+             .map_err(|_| BrokerError::InvalidStateTransition)?;
+-        let device_identity =
+-            DeviceIdentity::from_device_id(*id).map_err(|_| BrokerError::DriverInstantiationFailed)?;
++        let device_identity = DeviceIdentity::from_device_id(*id)
++            .map_err(|_| BrokerError::DriverInstantiationFailed)?;
+         let attachment_token = DeviceAttachmentToken::new(
+             attachment_id,
+             attachment_gen,
+Diff in /home/ubuntu/repos/veridian-os-w25-broker-dropbomb/kernel/src/platform/broker/broker.rs:269:
+         // the domain binding. `Failed` stays terminal: no claim revives
+         // it. The Provisioned/Bound/Active arm is verbatim.
+         let admitted = match state {
+-            DeviceLifecycle::Provisioned
+-            | DeviceLifecycle::Bound
+-            | DeviceLifecycle::Active => true,
++            DeviceLifecycle::Provisioned | DeviceLifecycle::Bound | DeviceLifecycle::Active => true,
+             DeviceLifecycle::Failed => false,
+             DeviceLifecycle::Unprovisioned | DeviceLifecycle::Revoked => {
+                 match (
+Diff in /home/ubuntu/repos/veridian-os-w25-broker-dropbomb/kernel/src/platform/broker/broker.rs:279:
+                     domain.claim_binding,
+                 ) {
+                     (Some((_, owner)), Some((bound_device, bound_gen))) => {
+-                        crate::platform::ownership::owner_of(&bound_device)
+-                            .is_some_and(|(live_gen, bound_owner)| {
+-                                live_gen == bound_gen && bound_owner == owner
+-                            })
++                        crate::platform::ownership::owner_of(&bound_device).is_some_and(
++                            |(live_gen, bound_owner)| live_gen == bound_gen && bound_owner == owner,
++                        )
+                     }
+                     _ => false,
+                 }
+Diff in /home/ubuntu/repos/veridian-os-w25-broker-dropbomb/kernel/src/platform/broker/broker.rs:303:
+             return Err(BrokerError::ResourceGrantMismatch);
+         }
+ 
+-        let attachment_id =
+-            DeviceAttachmentId::from_device_id(id).map_err(|_| BrokerError::DriverInstantiationFailed)?;
++        let attachment_id = DeviceAttachmentId::from_device_id(id)
++            .map_err(|_| BrokerError::DriverInstantiationFailed)?;
+         let attachment_gen =
+             DeviceAttachmentGeneration::new(domain.broker_token().generation().get())
+                 .map_err(|_| BrokerError::InvalidStateTransition)?;
+Diff in /home/ubuntu/repos/veridian-os-w25-broker-dropbomb/kernel/src/platform/broker/broker.rs:311:
+         let epoch = DeviceAttachmentGeneration::new(self.attachment_epoch[index])
+             .map_err(|_| BrokerError::InvalidStateTransition)?;
+-        let device_identity =
+-            DeviceIdentity::from_device_id(id).map_err(|_| BrokerError::DriverInstantiationFailed)?;
++        let device_identity = DeviceIdentity::from_device_id(id)
++            .map_err(|_| BrokerError::DriverInstantiationFailed)?;
+         let attachment_token = DeviceAttachmentToken::new(
+             attachment_id,
+             attachment_gen,
+EXIT=1
+Diff in /home/ubuntu/repos/veridian-os-w25-broker-dropbomb/kernel/tests/r01a-host/src/r_fix_w25_broker_dropbomb.rs:248:
+     #[test]
+     fn fix_pu5_sibling_consumers_clean() {
+         let src = read_anchor(BROKER_RS);
+-        let rel = window_text(&src, "pub fn release_provisioned<", "/// F-11: consume a session");
++        let rel = window_text(
++            &src,
++            "pub fn release_provisioned<",
++            "/// F-11: consume a session",
++        );
+         let relc = flat(&code_only(&rel));
+         assert!(
+             relc.contains("session.bomb.defuse();drop(session);"),
+Diff in /home/ubuntu/repos/veridian-os-w25-broker-dropbomb/kernel/tests/r01a-host/src/r_fix_w25_broker_dropbomb.rs:587:
+             .lines()
+             .find(|l| l.starts_with("| F-PU-5 |"))
+             .unwrap_or_else(|| panic!("F-PU-5 row missing"));
+-        assert!(row.contains("w25-broker-dropbomb"), "F-PU-5 row lost the lane");
++        assert!(
++            row.contains("w25-broker-dropbomb"),
++            "F-PU-5 row lost the lane"
++        );
+         assert!(row.contains("broker.rs"), "F-PU-5 row lost the site");
+         let doc = read_anchor(LANE_DOC);
+         assert!(doc.contains("F-PU-5"), "lane doc lost F-PU-5");
+Diff in /home/ubuntu/repos/veridian-os-w25-broker-dropbomb/kernel/tests/r01a-host/src/r_fix_w25_broker_dropbomb.rs:596:
+             .lines()
+             .find(|l| l.starts_with("| w25-broker-dropbomb |"))
+             .unwrap_or_else(|| panic!("TRACK-U lost the lane row"));
+-        assert!(row.contains("feat/w25-broker-dropbomb"), "row lost the branch");
++        assert!(
++            row.contains("feat/w25-broker-dropbomb"),
++            "row lost the branch"
++        );
+         assert!(row.contains("F-PU-5"), "row lost the finding");
+     }
+ 
+Diff in /home/ubuntu/repos/veridian-os-w25-broker-dropbomb/kernel/tests/r01a-host/src/r_fix_w25_broker_dropbomb.rs:675:
+             lib.contains("pub mod r_fix_w25_broker_dropbomb;"),
+             "lane decl absent"
+         );
+-        assert!(
+-            lib.contains("\"r_fix_w25_broker_dropbomb\""),
+-            "MODS admit"
+-        );
+-        assert!(
+-            lib.contains("\"| w25-broker-dropbomb |\""),
+-            "ROWS admit"
+-        );
++        assert!(lib.contains("\"r_fix_w25_broker_dropbomb\""), "MODS admit");
++        assert!(lib.contains("\"| w25-broker-dropbomb |\""), "ROWS admit");
+         // Sorted MODS seat: "r_fix_vfs_mock" <
+         // "r_fix_w25_broker_dropbomb" < "r_fp1".
+         let mine = line_idx(&lib, "\"r_fix_w25_broker_dropbomb\"");
+EXIT_PIN=1

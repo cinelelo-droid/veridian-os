@@ -155,7 +155,15 @@ extern "C" fn isr_common_stub() {
     );
 }
 
-extern "C" fn interrupt_dispatch(frame: &super::interrupts::InterruptFrame) {
+/// Dispatch contract (F-PU-2, w25-ucv-aliasing): `isr_common_stub` pushes
+/// the `InterruptFrame` onto the current exception stack and passes its
+/// address to us exactly once (`mov rdi, rsp`). That stack slot is owned
+/// by this interrupt entry — no other code path holds a reference to it —
+/// so exclusive `&mut` provenance is established HERE at the asm boundary
+/// and is the only place it is ever derived. Handlers that rewrite the
+/// frame (the usercopy-recovery RIP redirect) take it by real `&mut`;
+/// read-only handlers receive an auto-reborrowed `&` from it.
+extern "C" fn interrupt_dispatch(frame: &mut super::interrupts::InterruptFrame) {
     use super::interrupts::*;
     match frame.vector {
         0 => divide_error_handler(frame),

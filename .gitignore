@@ -2593,3 +2593,75 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/w25-heal-derived/**/*.log
 !kernel/logs/w25-heal-derived/**/*.txt
 !kernel/logs/solo-integration/w25-heal-derived.cmd.txt
+# fix-w25-sys2-vspace lane evidence dir (gate logs live under
+# kernel/logs/fix-w25-sys2-vspace/). git 2.34.1 does not
+# expand {log,txt} in gitignore, so the brace line keeps the
+# dispatch-verbatim form and the two unbraced lines are what
+# actually un-ignore the files.
+!kernel/logs/fix-w25-sys2-vspace/**/*.{log,txt}
+!kernel/logs/fix-w25-sys2-vspace/**/*.log
+!kernel/logs/fix-w25-sys2-vspace/**/*.txt
+!kernel/logs/solo-integration/fix-w25-sys2-vspace.cmd.txt
+# fix-w25-ucv-aliasing kernel-fix lane evidence dir (paired-suite
+# base/head tails + comm diffs + cargo-check + abi-freeze
+# receipts) under kernel/logs/fix-w25-ucv-aliasing/.
+!kernel/logs/fix-w25-ucv-aliasing/**/*.{log,txt}
+# (unbraced twins: this git's wildmatch does not expand
+# {log,txt}, so the brace negation alone leaves *.log
+# ignored -- these two lines are what un-ignore)
+!kernel/logs/fix-w25-ucv-aliasing/**/*.log
+!kernel/logs/fix-w25-ucv-aliasing/**/*.txt
+# fix-w25-ucv-aliasing sidecar rides kernel/logs/
+# solo-integration/ (not the lane's own dir):
+!kernel/logs/solo-integration/fix-w25-ucv-aliasing.cmd.txt
+
+# fix-w25-sys2-atomicity paired legs (pre/post diff + pin tail --
+# see kernel/logs/fix-w25-sys2-atomicity/).
+!kernel/logs/fix-w25-sys2-atomicity/**/*.log
+!kernel/logs/fix-w25-sys2-atomicity/**/*.txt
+# fix-w25-sys2-atomicity sidecar rides kernel/logs/
+!kernel/logs/solo-integration/fix-w25-sys2-atomicity.cmd.txt
+# w25-broker-dropbomb kernel-fix lane evidence dir (own-pins
+# log + paired-suite head tail + gate receipts) under
+# kernel/logs/w25-broker-dropbomb/.
+!kernel/logs/w25-broker-dropbomb/**/*.{log,txt}
+# (unbraced twins: this git's wildmatch does not expand
+# {log,txt}, so the brace negation alone leaves *.log
+# ignored -- these two lines are what un-ignore)
+!kernel/logs/w25-broker-dropbomb/**/*.log
+!kernel/logs/w25-broker-dropbomb/**/*.txt
+# w25-broker-dropbomb sidecar rides kernel/logs/
+# solo-integration/ (not the lane's own dir):
+!kernel/logs/solo-integration/w25-broker-dropbomb.cmd.txt
+# rev-w25-fix-vspace-ucv hostile-review evidence dir under
+# kernel/logs/rev-w25-fix-vspace-ucv/.
+!kernel/logs/rev-w25-fix-vspace-ucv/**/*.{log,txt}
+# (unbraced twins: this git's wildmatch does not expand
+# {log,txt}, so the brace negation alone leaves *.log
+# ignored -- these two lines are what un-ignore)
+!kernel/logs/rev-w25-fix-vspace-ucv/**/*.log
+!kernel/logs/rev-w25-fix-vspace-ucv/**/*.txt
+# rev-w25-fix-vspace-ucv sidecar rides kernel/logs/
+# solo-integration/ (not the lane's own dir):
+!kernel/logs/solo-integration/rev-w25-fix-vspace-ucv.cmd.txt
+
+# corr-w25-fix-vspace-ucv gate logs ride kernel/logs/
+# corr-w25-fix-vspace-ucv/ (brace line kept verbatim for the
+# sibling convention; the unbraced twins follow because git
+# wildmatch never expands braces in gitignore):
+!kernel/logs/corr-w25-fix-vspace-ucv/**/*.{log,txt}
+!kernel/logs/corr-w25-fix-vspace-ucv/**/*.log
+!kernel/logs/corr-w25-fix-vspace-ucv/**/*.txt
+# corr-w25-fix-vspace-ucv sidecar rides kernel/logs/
+# solo-integration/ (not the lane's own dir):
+!kernel/logs/solo-integration/corr-w25-fix-vspace-ucv.cmd.txt
+# rev-w25-corr-vu hostile-review evidence dir under
+# kernel/logs/rev-w25-corr-vu/ (brace line kept verbatim for
+# the pattern record; unbraced twins carry the negation --
+# git 2.34.1 does not expand braces in negations):
+!kernel/logs/rev-w25-corr-vu/**/*.{log,txt}
+!kernel/logs/rev-w25-corr-vu/**/*.log
+!kernel/logs/rev-w25-corr-vu/**/*.txt
+# rev-w25-corr-vu sidecar rides kernel/logs/
+# solo-integration/ (not the lane's own dir):
+!kernel/logs/solo-integration/rev-w25-corr-vu.cmd.txt

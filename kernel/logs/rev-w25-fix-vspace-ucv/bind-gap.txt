@@ -1,0 +1,45 @@
+# TCB_DELETE arm: the last-binder scan at :2548 runs under NO lock
+            // residual once allowed can no longer be minted.
+            if bound_vspace != PhysAddr::ZERO
+                && crate::mm::vmm::vspace_registration_state_at(bound_vspace, bound_generation)
+                    == crate::mm::vmm::VSpaceRegistration::Registered
+                && !(0..scheduler::MAX_THREADS).any(|idx| {
+                    scheduler::with_tcb_mut(idx, |tcb| {
+                        tcb.vspace_root == bound_vspace
+                            && tcb.vspace_generation == bound_generation
+                    })
+                    .unwrap_or(false)
+                })
+            {
+                match crate::mm::vmm::destroy_vspace(bound_vspace, bound_generation) {
+                    Ok(report) => crate::serial_println!(
+                        "[SYSCALL] SYS_TCB_DELETE: last-binder VSpace {:#x} reclaimed ({} leaf + {} table frames)",
+                        bound_vspace.as_u64(),
+                        report.leaf_frames,
+
+# TCB_CONFIGURE: mark inside CAP hold :3340, commit outside CAP, unmark :3388
+                // closed). Refusing to mark is fail-closed: release what
+                // the provision armed and refuse the configure.
+                if !crate::mm::vmm::mark_vspace_bind_pending(vspace_root) {
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_TCB_CONFIGURE: vspace bind-pending table full"
+                    );
+                    drop(_cap_space);
+                Some(target_gen),
+            );
+            // F-SYS2-2: the bind committed or was refused — the mark's
+            // cover of the consult-to-commit gap ends here.
+            crate::mm::vmm::unmark_vspace_bind_pending(vspace_root);
+            match configure_result {
+                Ok(()) => {
+
+# destroy_vspace pre-tombstone consult :2458
+    // VSpace alive — the mark was set under the configure door's own
+    // CAP_SPACE consult hold, so honoring it here under the same edge
+    // refuses the reclaim even when the bind's THREADS-side commit has
+    // not landed yet (the 28-rev F-8 scan→destroy window is closed).
+    if vspace_bind_is_pending(root) {
+        return Err("vspace bind in flight");
+    }
+
+    // F-MEM-1-4: tombstone FIRST — release the registry record and write

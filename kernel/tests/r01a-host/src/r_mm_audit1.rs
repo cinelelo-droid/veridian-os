@@ -334,9 +334,11 @@ mod tests {
     #[test]
     fn f_mm_1_3_pdpt_ps_leaf_walked_as_table() {
         let vmm = read_anchor(VMM);
+        // Re-aim (fix-w25-ucv-aliasing): F-PU-4 split table_at -- the
+        // writer-level descend takes the mut variant under the edit lock.
         assert!(
             flat(&vmm).contains(
-                "ifPageTable::pte_huge(pdpt.entries[pdpt_idx]){returnErr(\"present1GiBPDPTleaf(unsupported)\");}letpd=Self::table_at(PageTable::pte_addr(pdpt.entries[pdpt_idx]));"
+                "ifPageTable::pte_huge(pdpt.entries[pdpt_idx]){returnErr(\"present1GiBPDPTleaf(unsupported)\");}letpd=Self::table_at_mut(PageTable::pte_addr(pdpt.entries[pdpt_idx]));"
             ),
             "PDPT PS-leaf arm missing before the descend — re-audit F-MM-1-3"
         );

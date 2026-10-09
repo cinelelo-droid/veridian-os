@@ -1,0 +1,68 @@
+# corr-w25-fix-vspace-ucv -- corrective lane sidecar
+# Branch corr/w25-fix-vspace-ucv, forked at bae339c7d (the
+# rev-w25-fix-vspace-ucv merge, PR #714). PR base:
+# wave1/integration (merge-base at branch time: 1f5e79d42,
+# the slash tip; the lane sits on the dash chain).
+# PR: <pending -- filled after git_create_pr>
+
+LANE: heal F-VU-REV-1/3/4/5 from
+docs/tracku/reviews/w25-fix-vspace-ucv.md (REV-2 was already
+green at base: integrator-healed TRACK-U markers).
+Heals: vmm.rs binder rescan (REV-1, option b -- lock graph
+enumerated in CORR_W25_FIX_VSPACE_UCV.md) + honest
+*_no_flush coverage doc (REV-3) + create_new_vspace
+expect-free propagation (REV-4); interrupts.rs seq-lock
+confirm (REV-5); syscall/mod.rs destroy-arm comment only.
+Grant note: REV-5's reader lives in
+kernel/src/arch/x86_64/interrupts.rs, not the granted
+usercopy.rs -- the ucv-aliasing lane's own grant already
+covered interrupts.rs; usercopy.rs needed no bytes.
+
+GATES (verbatim tails land below as they run):
+
+corr module filter (head):
+  $ cargo test --lib r_corr_w25_fix_vspace_ucv  (serial env)
+  test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured;
+  13863 filtered out; finished in 0.12s
+
+rev module filter (inside head serial leg):
+  14 ok + review_bookkeeping_and_ascii red -> expected-drift
+  (its END-admit 'trim_end ends_with pub mod
+  r_rev_w25_fix_vspace_ucv;' is superseded by this lane's own
+  later END decl -> verbatim-admit-drift class; integrator
+  re-anchors on merge). All 5 defect_* green:
+  defect_m_vu_rev1/rev3 + defect_n_vu_rev4/rev5 flipped by
+  this lane's heals; defect_m_vu_rev2 was green at base
+  (integrator-healed TRACK-U markers), stays green.
+
+serial suite paired legs (verbatim cmd above):
+  head (c543355b6): test result: FAILED. 12984 passed;
+    868 failed; 19 ignored; finished in 288.22s
+  base (bae339c7d detached /tmp/corrvu-base): FAILED.
+    12983 passed; 861 failed; 19 ignored; 316.93s
+  sorted FAILED lists: kernel/logs/corr-w25-fix-vspace-ucv/
+    suite-head.txt + suite-base.txt
+  comm:
+    head-only (11) -- all verbatim-admit-drift per
+      AMBIENT_RED.md (END-admit widened + frozen
+      zero-production-byte/diff-set sweeps reading this
+      lane's sanctioned kernel/src bytes; census precedent
+      r_rev_w17_inject_starvation row). Full per-pin map in
+      kernel/logs/corr-w25-fix-vspace-ucv/head-only.txt
+    base-only (4) -- exactly the healed defect pins:
+      defect_m_vu_rev1, defect_m_vu_rev3, defect_n_vu_rev4,
+      defect_n_vu_rev5 (base-only.txt)
+
+cargo check -p veridian-kernel --target x86_64-unknown-none
+  x4 profiles (default/virtio/bringup-self-tests/
+  iommu-program): all Finished clean (cargo-check.txt)
+
+abi-freeze: bash tools/check-abi-freeze.sh -> PASS, all 79
+  manifest-touching transitions amendment-covered (verbatim
+  tail abi-freeze.txt)
+
+rustfmt: own pin file + vmm.rs my-arm reflowed (fmt.txt);
+  interrupts.rs/mod.rs drift is pre-existing outside my
+  spans. Authored delta bae339c7d..HEAD re-audited
+  US-ASCII clean (one em-dash caught + fixed inside my
+  syscall/mod.rs comment before this commit).

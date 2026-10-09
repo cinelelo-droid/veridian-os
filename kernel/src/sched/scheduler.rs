@@ -3327,7 +3327,29 @@ pub fn unblock_thread_if_generation(thread_idx: usize, generation: u64) {
     unblock_thread_inner(thread_idx, Some(generation));
 }
 
+/// w25-sys2-atomicity (F-SYS2-5): stamp-checked unblock -- the
+/// refused-sender sweep dequeues by index and carries no
+/// generation, so the wake pins the per-incarnation
+/// `pending_send_error` stamp the sweep itself installed
+/// instead. The stamp is re-verified inside the same `THREADS`
+/// hold that flips the state to `Ready`: a slot recycled
+/// between the sweep's dequeue and this wake carries a
+/// different stamp (or none) and the stale wake drops.
+pub fn unblock_thread_if_pending_send_error(thread_idx: usize, expected_error: u64) {
+    unblock_thread_inner_pred(thread_idx, None, move |tcb| {
+        tcb.pending_send_error == Some(expected_error)
+    });
+}
+
 fn unblock_thread_inner(thread_idx: usize, expected_generation: Option<u64>) {
+    unblock_thread_inner_pred(thread_idx, expected_generation, |_| true);
+}
+
+fn unblock_thread_inner_pred(
+    thread_idx: usize,
+    expected_generation: Option<u64>,
+    admit: impl Fn(&Tcb) -> bool,
+) {
     // C2-D3/D7 (feature `pi-inheritance`): the wait this thread was blocked
     // on has ended — release its recorded donation edge. Runs before any
     // scheduler lock is taken; a thread with no edge is a cheap no-op.
@@ -3358,6 +3380,12 @@ fn unblock_thread_inner(thread_idx: usize, expected_generation: Option<u64>) {
                 if entry.tcb.generation != expected_gen {
                     break;
                 }
+            }
+            // w25-sys2-atomicity (F-SYS2-5): extra admit predicate
+            // (e.g. the refused-stamp re-check) rides the same hold
+            // -- a stale wake drops in place beside the gen check.
+            if !admit(&entry.tcb) {
+                break;
             }
             // a-tcb-corr (F-TCB-1-3): never re-admit a marked thread —
             // a zombie's wake is dropped in place, never re-queued.
@@ -3397,6 +3425,24 @@ fn unblock_thread_inner(thread_idx: usize, expected_generation: Option<u64>) {
             }
         }
         break;
+    }
+}
+
+/// w25-sys2-atomicity (F-SYS2-1): generation-pinned IPC-queue
+/// unlink -- the incumbent's generation is re-verified under the
+/// `THREADS` hold before the cap-space sweep runs post-hold. A
+/// slot recycled between the caller's probe and this call names
+/// a different incarnation and the unlink skips. (The re-check
+/// and the sweep are split-lock -- the sweep itself consults
+/// its own pins; this door keeps the TOCTOU window honest.)
+pub fn remove_thread_from_ipc_queues_if_generation(thread_idx: usize, generation: u64) {
+    let still_incarnation = THREADS[thread_idx]
+        .lock()
+        .as_ref()
+        .map(|entry| entry.tcb.generation == generation)
+        .unwrap_or(false);
+    if still_incarnation {
+        crate::cap::space::remove_thread_from_ipc_queues(thread_idx);
     }
 }
 
@@ -3577,6 +3623,12 @@ pub fn suspend_thread(
     // unlink runs post-hold because the lock order (CAP_SPACE →
     // CORE_QUEUES → THREADS) forbids nesting CAP_SPACE inside.
     let mut unlink_ipc_waiter = false;
+    // w25-sys2-atomicity (F-SYS2-1): the post-hold unlink rides the
+    // same incarnation pin as the mark itself -- a slot recycled
+    // between the suspend commit and the sweep names a different
+    // thread, and the stale unlink would ghost that new waiter's
+    // queue position.
+    let mut unlink_ipc_gen = 0u64;
     let result = loop {
         let cpu = {
             let thread = THREADS[thread_idx].lock();
@@ -3653,6 +3705,7 @@ pub fn suspend_thread(
                 }
                 entry.tcb.state = ThreadState::Suspended;
                 unlink_ipc_waiter = true;
+                unlink_ipc_gen = entry.tcb.generation;
                 break Ok(());
             }
             ThreadState::Faulted | ThreadState::BlockedOnException => {
@@ -3689,7 +3742,19 @@ pub fn suspend_thread(
         // a-ipc-corr (F-IPC-1-1/-1-8): the mark is stamped — the wait it
         // cancelled must not stay queue-linked. Unlink under CAP_SPACE
         // post-hold (never nested under CQ+THREADS).
-        crate::cap::space::remove_thread_from_ipc_queues(thread_idx);
+        // w25-sys2-atomicity (F-SYS2-1): re-verify the pinned
+        // incarnation before sweeping -- the check and the sweep are
+        // split-lock, so the re-check is done under THREADS and the
+        // sweep runs post-hold only when it still names the marked
+        // thread.
+        let still_incarnation = THREADS[thread_idx]
+            .lock()
+            .as_ref()
+            .map(|entry| entry.tcb.generation == unlink_ipc_gen)
+            .unwrap_or(false);
+        if still_incarnation {
+            crate::cap::space::remove_thread_from_ipc_queues(thread_idx);
+        }
     }
     if result.is_ok() {
         // IPC-FASE3: a suspended server's reply channel is dead — its
@@ -4536,7 +4601,17 @@ fn delete_thread_impl(
     // Purge the thread from every IPC/notification queue while holding NO
     // scheduler lock (CAP_SPACE must never be taken under a THREADS/CORE_QUEUES
     // lock). This is called unconditionally; the inner backstop below is kept.
-    crate::cap::space::remove_thread_from_ipc_queues(thread_idx);
+    // w25-sys2-atomicity (F-SYS2-1): pinned to the tombstoned
+    // incarnation -- the check and the sweep are split-lock, so the
+    // sweep only runs while the slot still carries the deleted thread.
+    if THREADS[thread_idx]
+        .lock()
+        .as_ref()
+        .map(|entry| entry.tcb.generation == dead_generation)
+        .unwrap_or(false)
+    {
+        crate::cap::space::remove_thread_from_ipc_queues(thread_idx);
+    }
 
     // The cap-space TCB objects bound to this thread record only the
     // table index — the index is about to be freed and may carry a
@@ -4573,7 +4648,18 @@ fn delete_thread_impl(
         };
 
         if state != ThreadState::Running && state != ThreadState::Ready {
-            crate::cap::space::remove_thread_from_ipc_queues(thread_idx);
+            // w25-sys2-atomicity (F-SYS2-1): the backstop purge rides
+            // the tombstoned incarnation too -- a recycled slot is a
+            // different thread and its queue position is not ours to
+            // take.
+            if THREADS[thread_idx]
+                .lock()
+                .as_ref()
+                .map(|entry| entry.tcb.generation == dead_generation)
+                .unwrap_or(false)
+            {
+                crate::cap::space::remove_thread_from_ipc_queues(thread_idx);
+            }
         }
 
         let mut q = CORE_QUEUES[cpu].lock();

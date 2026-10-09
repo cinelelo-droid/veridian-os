@@ -1,0 +1,43 @@
+=== ASCII ===
+28:    /// re-provision dissolve — all four doors also bump
+32:    /// F-9: per-device attachment-cycle epoch. Monotone — never reset;
+35:    /// re-provision dissolve) — so a detached, revoked, un-provisioned,
+39:    /// F-10: the domain token the live attachment was issued against —
+70:    /// — the typestate machinery remains the only way to transition.
+115:    /// Provision a device. Admits `Unprovisioned`, and — deliberately —
+116:    /// `Revoked`: `Revoked → Provisioned` is a ratified re-provisioning
+141:        // attachment epoch — the `DeviceAttachmentToken`'s
+152:        // dissolves any prior attachment — a re-provision on a
+153:        // claim-attached device must not inherit the old binding — so
+154:        // the pair is cleared SYMMETRICALLY (the §6.6 rule keeps both
+156:        // comp-r1-corr: the epoch commit rides beside the pair clear —
+189:    /// S6 (INV-SYM) delivery surface — DMA domain authority. The single
+240:    /// A-18-1/F-9/F-10: issue a device→domain attachment token bound to
+246:    /// `broker_token()` — a forged token, or one minted by a dead/recycled
+247:    /// domain instance, is refused (F-10).  The §6.6 "already attached
+260:        // 33.4b (claim→broker bridge): session-driven devices pass
+261:        // Provisioned → Bound → Active before assignment. Under the claim
+262:        // model nothing ever provisions — the claim IS the provisioning:
+268:        // the SAME owner root — the claim-minted authority verified as
+294:        // §6.6 (moved into the broker): a device already attached to a
+295:        // domain — this one or another — cannot be re-issued until the
+301:        // broker token — anything else is forged or stale.
+329:    /// device — scoped to `(device, domain, generation)`: the presented
+331:    /// against. A detach driven against the wrong domain — or a dead
+332:    /// domain epoch — is refused and does NOT re-arm issuance.
+337:    /// §6.6 re-assignment rule can pass); `revoke_device` performs the
+349:        // commits — a `u64::MAX` epoch leaves the attachment intact.
+359:    /// S6 (INV-SYM) delivery surface — MMIO. The only path by which a
+416:    /// S6 (INV-SYM) delivery surface — IRQ routing. The requested source
+445:        // placeholder) declares nothing — only verified evidence can
+555:    /// F-11: revocation applies to `Bound`/`Active` devices only — the
+562:    /// defused and the session dropped — the caller's handle is spent
+563:    /// either way — but the device state is left untouched.
+595:        // F-9: the revoked device's attachment epoch advances — a token
+626:    /// F-11: abort path for a device that never got a driver —
+627:    /// `Provisioned → Unprovisioned`. Distinct from `revoke_device`
+669:    /// F-11: consume a session without any lifecycle transition — used
+705:                                        // device `Failed` — terminal. The
+713:                                // F-11: bind failure before any driver ran —
+NONASCII-IN-kernel/src/platform/broker/broker.rs
+DONE

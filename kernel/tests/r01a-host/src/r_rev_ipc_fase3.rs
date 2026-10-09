@@ -250,8 +250,10 @@ mod tests {
             "reply_envelope_msg(frame,server_ipc_buffer,\"SYS_REPLY\")",
             "reply_leg(server_idx,&msg,\"SYS_REPLY\")",
             "ReplyLeg::Idle=>{",
-            "ReplyLeg::Delivered(tx_idx)=>{",
-            "scheduler::unblock_thread(tx_idx);",
+            // Re-aim (w25-sys2-atomicity): F-SYS2-5 resolved --
+            // Delivered carries the generation; the settle wake pins it.
+            "ReplyLeg::Delivered(tx_idx,tx_gen)=>{",
+            "scheduler::unblock_thread_if_generation(tx_idx,tx_gen);",
             "ReplyLeg::Refuse(word)=>word",
         ] {
             assert!(arm.contains(anchor), "SYS_REPLY arm anchor lost: {anchor}");

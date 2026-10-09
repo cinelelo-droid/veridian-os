@@ -1,0 +1,25 @@
+thread 'r_rev_w25_corr_vu::tests::defect_n_cvu_rev1_writer_class_incomplete' (20243) panicked at src/r_rev_w25_corr_vu.rs:465:9:
+F-CVU-REV-1 unhealed: the doc's kernel-PML4 writer class still omits map_mmio_region/rollback_mmio_installs (raw workers under VMM.lock()) and the ecam.rs twin site -- 'writers are VMM.lock() callers of the *_no_flush twins' is false as stated
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- r_rev_w25_corr_vu::tests::defect_n_cvu_rev2_door_path_transitive_panic stdout ----
+
+thread 'r_rev_w25_corr_vu::tests::defect_n_cvu_rev2_door_path_transitive_panic' (20244) panicked at src/r_rev_w25_corr_vu.rs:493:9:
+assertion `left == right` failed: F-CVU-REV-2 unhealed: 1 panic site(s) in alloc_zeroed_table remain reachable from the VSPACE_CREATE door via the telemetry map chain
+  left: 1
+ right: 0
+
+---- r_rev_w25_corr_vu::tests::defect_n_cvu_rev3_confirm_stabilizes_triple stdout ----
+
+thread 'r_rev_w25_corr_vu::tests::defect_n_cvu_rev3_confirm_stabilizes_triple' (20245) panicked at src/r_rev_w25_corr_vu.rs:518:9:
+F-CVU-REV-3 unhealed: the confirm covers recover only -- the bounds pair can still tear to (0,E) under a same-fn rearm ABA, admitting a phantom [0,E) redirect window
+
+
+failures:
+    r_rev_w25_corr_vu::tests::defect_n_cvu_rev1_writer_class_incomplete
+    r_rev_w25_corr_vu::tests::defect_n_cvu_rev2_door_path_transitive_panic
+    r_rev_w25_corr_vu::tests::defect_n_cvu_rev3_confirm_stabilizes_triple
+
+test result: FAILED. 11 passed; 3 failed; 0 ignored; 0 measured; 13871 filtered out; finished in 0.02s
+
+error: test failed, to rerun pass `--lib`

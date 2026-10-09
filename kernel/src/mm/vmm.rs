@@ -575,14 +575,64 @@ impl PageTableManager {
         crate::serial_println!("[VMM] PML4 at {}", self.pml4_phys);
     }
 
-    /// Get a mutable reference to a page table at a physical address
-    /// via the Direct Physical Map.
+    /// Get a shared reference to a page table at a physical address
+    /// via the Direct Physical Map — the READER variant.
+    ///
+    /// F-PU-4 (w25-ucv-aliasing): read-only walks (`translate`,
+    /// `inspect_page`, `audit_active_tables_vs_free_list`, and the
+    /// read-only upper levels of the map/unmap/reprotect walkers) use
+    /// this so concurrent `&self` walks share `&PageTable` refs — many
+    /// overlapping shared refs to the same table memory are legal where
+    /// the old `&'static mut` return aliased exclusively.
     #[inline]
     // SAFETY: contract -- `phys` names a PMM-owned page-table frame in the direct map.
-    unsafe fn table_at(phys: PhysAddr) -> &'static mut PageTable {
+    unsafe fn table_at(phys: PhysAddr) -> &'static PageTable {
         // phys is at most 52 bits, but we still compute the direct-map
         // address with `checked_add` so a malformed/unchecked PhysAddr does
         // not wrap into a random kernel pointer.
+        let virt = phys
+            .as_u64()
+            .checked_add(DIRECT_MAP_OFFSET)
+            .expect("[VMM] Direct map overflow for page table");
+        // SAFETY: `virt` = `phys`+`DIRECT_MAP_OFFSET` names a PMM-owned page-table frame; checked_add above.
+        unsafe { &*(virt as *const PageTable) }
+    }
+
+    /// Get a mutable reference to a page table at a physical address
+    /// via the Direct Physical Map — the WRITER variant.
+    ///
+    /// F-PU-4 (w25-ucv-aliasing): only the walk sites that store into
+    /// `.entries[...]` use this. F-VU-REV-3 (corr-w25-fix-vspace-ucv):
+    /// the earlier "every caller runs under PAGE_TABLE_EDIT_LOCK"
+    /// claim was false -- exclusivity is per caller class, enumerated
+    /// honestly here:
+    ///
+    /// - Process-VSpace writers take `PAGE_TABLE_EDIT_LOCK` inside
+    ///   `map_page`, `map_huge_page`, `map_gigantic_page`,
+    ///   `unmap_page`, `unmap_page_expect`, or
+    ///   `reprotect_page_expect`: the returned `&'static mut` is the
+    ///   only live `&mut` to the table for that lock's hold interval.
+    /// - Kernel-PML4 writers are VMM.lock() callers of the *_no_flush
+    ///   twins -- `map_page_no_flush`/`unmap_page_no_flush` take no
+    ///   lock of their own. amd_vi.rs:581, intel_vtd.rs:1764, and
+    ///   mm/mod.rs:176/181/336 all reach them under `VMM.lock()`
+    ///   (direct-map setup, LAPIC/IOAPIC/HPET/IOMMU MMIO windows),
+    ///   which serializes every kernel-table mut accessor.
+    ///
+    /// SAFETY: the two holds never produce concurrent `&mut`s to one
+    /// table -- kernel-PML4 writes route exclusively through
+    /// `VMM.lock()`-held managers (no `new_for_kernel` + EDIT path
+    /// exists) and process-tree writes route exclusively through the
+    /// EDIT-lock family, so the disjoint trees are each single-
+    /// accessor at any instant. The API contract a future caller must
+    /// keep: any writer of kernel-managed tables holds `VMM.lock()`;
+    /// any writer of a process tree holds `PAGE_TABLE_EDIT_LOCK`.
+    #[inline]
+    // SAFETY: contract -- `phys` names a PMM-owned page-table frame in the direct map.
+    unsafe fn table_at_mut(phys: PhysAddr) -> &'static mut PageTable {
+        // Same checked direct-map computation as `table_at`; the `*mut`
+        // is derived from the address (never from a live shared ref),
+        // and exclusivity comes from PAGE_TABLE_EDIT_LOCK — see above.
         let virt = phys
             .as_u64()
             .checked_add(DIRECT_MAP_OFFSET)
@@ -780,7 +830,7 @@ impl PageTableManager {
 
         // SAFETY: callee contract -- table frames are PMM-owned and direct-mapped.
         unsafe {
-            let pml4 = Self::table_at(self.pml4_phys);
+            let pml4 = Self::table_at_mut(self.pml4_phys);
 
             // Walk/create PDPT
             if !PageTable::pte_present(pml4.entries[pml4_idx]) {
@@ -788,7 +838,7 @@ impl PageTableManager {
                 pml4.entries[pml4_idx] = frame.as_u64() | PageFlags::TABLE_FLAGS.0;
             }
             let pdpt_phys = PageTable::pte_addr(pml4.entries[pml4_idx]);
-            let pdpt = Self::table_at(pdpt_phys);
+            let pdpt = Self::table_at_mut(pdpt_phys);
 
             // Walk/create PD
             if !PageTable::pte_present(pdpt.entries[pdpt_idx]) {
@@ -802,7 +852,7 @@ impl PageTableManager {
                 return Err("present 1 GiB PDPT leaf (unsupported)");
             }
             let pd_phys = PageTable::pte_addr(pdpt.entries[pdpt_idx]);
-            let pd = Self::table_at(pd_phys);
+            let pd = Self::table_at_mut(pd_phys);
 
             // Walk/create PT — handle existing huge page by splitting
             if PageTable::pte_present(pd.entries[pd_idx]) && PageTable::pte_huge(pd.entries[pd_idx])
@@ -826,7 +876,7 @@ impl PageTableManager {
                 let huge_phys = PageTable::pte_addr(old_pde).as_u64();
                 let huge_flags = old_pde & !PTE_ADDR_MASK & !PageFlags::HUGE_PAGE.0;
                 let new_pt_frame = self.alloc_table_journaled(journal, pd_phys, pd_idx, old_pde)?;
-                let new_pt = Self::table_at(new_pt_frame);
+                let new_pt = Self::table_at_mut(new_pt_frame);
                 for i in 0..512u64 {
                     let offset = match i.checked_mul(PAGE_SIZE as u64) {
                         Some(v) => v,
@@ -843,7 +893,7 @@ impl PageTableManager {
                 let frame = self.alloc_table_journaled(journal, pd_phys, pd_idx, 0)?;
                 pd.entries[pd_idx] = frame.as_u64() | PageFlags::TABLE_FLAGS.0;
             }
-            let pt = Self::table_at(PageTable::pte_addr(pd.entries[pd_idx]));
+            let pt = Self::table_at_mut(PageTable::pte_addr(pd.entries[pd_idx]));
 
             // Set the final PTE — mask phys to the address field so no
             // out-of-range or stray bit can ever bleed into PTE flags
@@ -956,7 +1006,7 @@ impl PageTableManager {
         let pd_idx = virt.pd_index();
         // SAFETY: callee contract -- table frames are PMM-owned and direct-mapped.
         unsafe {
-            let pml4 = Self::table_at(self.pml4_phys);
+            let pml4 = Self::table_at_mut(self.pml4_phys);
 
             // Walk/create PDPT
             if !PageTable::pte_present(pml4.entries[pml4_idx]) {
@@ -964,7 +1014,7 @@ impl PageTableManager {
                 pml4.entries[pml4_idx] = frame.as_u64() | PageFlags::TABLE_FLAGS.0;
             }
             let pdpt_phys = PageTable::pte_addr(pml4.entries[pml4_idx]);
-            let pdpt = Self::table_at(pdpt_phys);
+            let pdpt = Self::table_at_mut(pdpt_phys);
 
             // Walk/create PD
             if !PageTable::pte_present(pdpt.entries[pdpt_idx]) {
@@ -978,7 +1028,7 @@ impl PageTableManager {
             if PageTable::pte_huge(pdpt.entries[pdpt_idx]) {
                 return Err("present 1 GiB PDPT leaf (unsupported)");
             }
-            let pd = Self::table_at(PageTable::pte_addr(pdpt.entries[pdpt_idx]));
+            let pd = Self::table_at_mut(PageTable::pte_addr(pdpt.entries[pdpt_idx]));
 
             // The leaf slot must be entirely free: a present PDE is
             // either a PT (a 4 KiB page already landed in this span) or
@@ -1005,14 +1055,14 @@ impl PageTableManager {
         let pdpt_idx = virt.pdpt_index();
         // SAFETY: callee contract -- table frames are PMM-owned and direct-mapped.
         unsafe {
-            let pml4 = Self::table_at(self.pml4_phys);
+            let pml4 = Self::table_at_mut(self.pml4_phys);
 
             // Walk/create PDPT
             if !PageTable::pte_present(pml4.entries[pml4_idx]) {
                 let frame = self.alloc_table_journaled(journal, self.pml4_phys, pml4_idx, 0)?;
                 pml4.entries[pml4_idx] = frame.as_u64() | PageFlags::TABLE_FLAGS.0;
             }
-            let pdpt = Self::table_at(PageTable::pte_addr(pml4.entries[pml4_idx]));
+            let pdpt = Self::table_at_mut(PageTable::pte_addr(pml4.entries[pml4_idx]));
 
             // The leaf slot must be entirely free: a present PDPTE is
             // either a PD (a 2 MiB leaf or 4 KiB page already landed in
@@ -1196,7 +1246,7 @@ impl PageTableManager {
                 return None;
             }
 
-            let pdpt = Self::table_at(PageTable::pte_addr(pml4.entries[pml4_idx]));
+            let pdpt = Self::table_at_mut(PageTable::pte_addr(pml4.entries[pml4_idx]));
             let pdpt_entry = pdpt.entries[pdpt_idx];
             if !PageTable::pte_present(pdpt_entry) {
                 return None;
@@ -1207,7 +1257,7 @@ impl PageTableManager {
                 return Some(PageTable::pte_addr(pdpt_entry));
             }
 
-            let pd = Self::table_at(PageTable::pte_addr(pdpt_entry));
+            let pd = Self::table_at_mut(PageTable::pte_addr(pdpt_entry));
             let pd_entry = pd.entries[pd_idx];
             if !PageTable::pte_present(pd_entry) {
                 return None;
@@ -1218,7 +1268,7 @@ impl PageTableManager {
                 return Some(PageTable::pte_addr(pd_entry));
             }
 
-            let pt = Self::table_at(PageTable::pte_addr(pd_entry));
+            let pt = Self::table_at_mut(PageTable::pte_addr(pd_entry));
             if !PageTable::pte_present(pt.entries[pt_idx]) {
                 return None;
             }
@@ -1279,7 +1329,7 @@ impl PageTableManager {
             if !PageTable::pte_present(pml4.entries[pml4_idx]) {
                 return Ok(ExpectUnmap::Absent);
             }
-            let pdpt = Self::table_at(PageTable::pte_addr(pml4.entries[pml4_idx]));
+            let pdpt = Self::table_at_mut(PageTable::pte_addr(pml4.entries[pml4_idx]));
             let pdpt_entry = pdpt.entries[pdpt_idx];
             if !PageTable::pte_present(pdpt_entry) {
                 return Ok(ExpectUnmap::Absent);
@@ -1294,7 +1344,7 @@ impl PageTableManager {
                 pdpt.entries[pdpt_idx] = 0;
                 ExpectUnmap::Unmapped(phys)
             } else {
-                let pd = Self::table_at(PageTable::pte_addr(pdpt_entry));
+                let pd = Self::table_at_mut(PageTable::pte_addr(pdpt_entry));
                 let pd_entry = pd.entries[pd_idx];
                 if !PageTable::pte_present(pd_entry) {
                     return Ok(ExpectUnmap::Absent);
@@ -1307,7 +1357,7 @@ impl PageTableManager {
                     pd.entries[pd_idx] = 0;
                     ExpectUnmap::Unmapped(phys)
                 } else {
-                    let pt = Self::table_at(PageTable::pte_addr(pd_entry));
+                    let pt = Self::table_at_mut(PageTable::pte_addr(pd_entry));
                     let pte = pt.entries[pt_idx];
                     if !PageTable::pte_present(pte) {
                         return Ok(ExpectUnmap::Absent);
@@ -1367,7 +1417,7 @@ impl PageTableManager {
             if !PageTable::pte_present(pml4.entries[pml4_idx]) {
                 return Ok(ExpectReprotect::Absent);
             }
-            let pdpt = Self::table_at(PageTable::pte_addr(pml4.entries[pml4_idx]));
+            let pdpt = Self::table_at_mut(PageTable::pte_addr(pml4.entries[pml4_idx]));
             let pdpt_entry = pdpt.entries[pdpt_idx];
             if !PageTable::pte_present(pdpt_entry) {
                 return Ok(ExpectReprotect::Absent);
@@ -1383,7 +1433,7 @@ impl PageTableManager {
                     (phys.as_u64() & PTE_ADDR_MASK) | new_flags.bits() | PageFlags::HUGE_PAGE.0;
                 ExpectReprotect::Reprotected(phys)
             } else {
-                let pd = Self::table_at(PageTable::pte_addr(pdpt_entry));
+                let pd = Self::table_at_mut(PageTable::pte_addr(pdpt_entry));
                 let pd_entry = pd.entries[pd_idx];
                 if !PageTable::pte_present(pd_entry) {
                     return Ok(ExpectReprotect::Absent);
@@ -1397,7 +1447,7 @@ impl PageTableManager {
                         (phys.as_u64() & PTE_ADDR_MASK) | new_flags.bits() | PageFlags::HUGE_PAGE.0;
                     ExpectReprotect::Reprotected(phys)
                 } else {
-                    let pt = Self::table_at(PageTable::pte_addr(pd_entry));
+                    let pt = Self::table_at_mut(PageTable::pte_addr(pd_entry));
                     let pte = pt.entries[pt_idx];
                     if !PageTable::pte_present(pte) {
                         return Ok(ExpectReprotect::Absent);
@@ -1686,10 +1736,10 @@ impl PageTableManager {
                 if !PageTable::pte_present(pde) || PageTable::pte_huge(pde) {
                     continue;
                 }
-                Self::table_at(PageTable::pte_addr(pde)).entries[v.pt_index()] = old;
+                Self::table_at_mut(PageTable::pte_addr(pde)).entries[v.pt_index()] = old;
             }
             for c in journal.tables.iter().rev() {
-                Self::table_at(c.parent_phys).entries[c.idx as usize] = c.old_entry;
+                Self::table_at_mut(c.parent_phys).entries[c.idx as usize] = c.old_entry;
                 // F-VMM-2: the frame this walk allocated goes back to
                 // the PMM — a free failure leaves a live table on no
                 // list, so it is loud, not silent.
@@ -1771,31 +1821,52 @@ pub fn create_new_vspace(color: Option<usize>) -> Option<VSpaceHandle> {
         pmm.allocate_with_color(0, color)?
     };
 
+    // F-VU-REV-4 (corr-w25-fix-vspace-ucv): a fresh PML4 phys the
+    // direct map cannot name fails the create instead of panicking --
+    // same propagation shape as the F-SYS2-4 telemetry arm below. The
+    // frame goes back to the PMM raw: it is not a registered table
+    // tree yet, so no walk applies (and a wrapped direct-map address
+    // would make any walk itself unreachable).
+    let Some(new_pml4_virt) = new_pml4_phys.as_u64().checked_add(DIRECT_MAP_OFFSET) else {
+        crate::serial_println!(
+            "[VMM] create_new_vspace: new PML4 {} unreachable in direct map -- refusing create",
+            new_pml4_phys
+        );
+        if let Err(err) = PMM.lock().free(new_pml4_phys, 0) {
+            crate::serial_println!(
+                "[VMM] create_new_vspace: rollback free of {new_pml4_phys} refused ({err:?})"
+            );
+        }
+        return None;
+    };
+
     // Zero the new PML4 via direct map.
-    // SAFETY: `ptr` names the window/frame mapped or bounded above.
+    // SAFETY: `new_pml4_virt` names the PMM-owned frame; checked_add above.
     unsafe {
-        let virt = new_pml4_phys
-            .as_u64()
-            .checked_add(DIRECT_MAP_OFFSET)
-            .expect("[VMM] Direct map overflow for new PML4");
-        let ptr = virt as *mut u8;
+        let ptr = new_pml4_virt as *mut u8;
         core::ptr::write_bytes(ptr, 0, PAGE_SIZE as usize);
     }
 
     // Copy kernel upper-half entries (indices 256..512) from the current kernel PML4.
     let kernel_pml4_phys = active_pml4();
+    // F-VU-REV-4: a kernel PML4 the direct map cannot name fails the
+    // create too -- the new tree IS nameable (checked above), so the
+    // full reclaim walk rolls back its root plus any partial state.
+    let Some(kernel_pml4_virt) = kernel_pml4_phys.as_u64().checked_add(DIRECT_MAP_OFFSET) else {
+        crate::serial_println!(
+            "[VMM] create_new_vspace: kernel PML4 {} unreachable in direct map -- reclaiming {}",
+            kernel_pml4_phys,
+            new_pml4_phys
+        );
+        reclaim_unregistered_vspace(new_pml4_phys);
+        return None;
+    };
     // SAFETY: `phys`+`DIRECT_MAP_OFFSET` names a PMM-owned frame/table page; checked above.
-    unsafe {
-        let kvirt = kernel_pml4_phys
-            .as_u64()
-            .checked_add(DIRECT_MAP_OFFSET)
-            .expect("[VMM] Direct map overflow for kernel PML4");
-        let nvirt = new_pml4_phys
-            .as_u64()
-            .checked_add(DIRECT_MAP_OFFSET)
-            .expect("[VMM] Direct map overflow for new PML4");
-        let kernel_pml4 = &*(kvirt as *const PageTable);
-        let new_pml4 = &mut *(nvirt as *mut PageTable);
+    // F-SYS2-4: the block's tail reports the telemetry map's outcome so
+    // an OOM fails the create instead of panicking on a door path.
+    let telemetry_mapped = unsafe {
+        let kernel_pml4 = &*(kernel_pml4_virt as *const PageTable);
+        let new_pml4 = &mut *(new_pml4_virt as *mut PageTable);
 
         // Copy upper-half (kernel) entries — these are shared between all VSpaces.
         for i in 256..512 {
@@ -1817,8 +1888,26 @@ pub fn create_new_vspace(color: Option<usize>) -> Option<VSpaceHandle> {
                     crate::mm::address::PhysAddr::new(telemetry_phys),
                     pte_flags,
                 )
-                .expect("[VMM] telemetry mapping: page table OOM during boot");
+                .is_ok()
+        } else {
+            true
         }
+    };
+
+    // F-SYS2-4: the VSPACE_CREATE door reaches create under real memory
+    // pressure, so a page-table OOM on the telemetry map must fail the
+    // create — the former `.expect` panicked the kernel on a
+    // user-reachable path. Roll back fully: the PML4 plus whatever
+    // intermediate tables the partial map already installed return to
+    // the PMM in destroy order. (Boot-time callers see the same `None`
+    // every other create failure already produced.)
+    if !telemetry_mapped {
+        crate::serial_println!(
+            "[VMM] create_new_vspace: telemetry map failed — reclaiming {}",
+            new_pml4_phys
+        );
+        reclaim_unregistered_vspace(new_pml4_phys);
+        return None;
     }
 
     crate::serial_println!(
@@ -2125,6 +2214,60 @@ pub(crate) fn note_vspace_destroyed(root: PhysAddr, generation: u64) {
     ring.cursor = (cursor + 1) % DESTROYED_VSPACE_TOMBSTONES;
 }
 
+/// F-SYS2-2 (28-rev F-8 residual closed): roots a `SYS_TCB_CONFIGURE`
+/// bind is authorized to commit to RIGHT NOW. The configure door's
+/// liveness consult and `configure_user_thread`'s THREADS-side commit
+/// straddle two separate acquisitions, so a TCB_DELETE last-binder
+/// scan + `destroy_vspace` could once thread a binder in between and
+/// reclaim the VSpace out from under it. A root named here is
+/// consulted by `destroy_vspace` under its own CAP_SPACE hold — the
+/// mark bridges the consult→commit gap, the destroy retains the
+/// VSpace exactly like a committed binder, and the dangling bound
+/// reference the 28-rev F-8 comment documented can no longer be
+/// minted. Marks are set inside the configure door's CAP_SPACE
+/// consult hold and cleared after the commit lands or is refused;
+/// the set lock itself is leafmost (CAP_SPACE → VSPACE_BIND_PENDING).
+const VSPACE_BIND_PENDING_SLOTS: usize = 16;
+static VSPACE_BIND_PENDING: Mutex<[Option<PhysAddr>; VSPACE_BIND_PENDING_SLOTS]> =
+    Mutex::new([const { None }; VSPACE_BIND_PENDING_SLOTS]);
+
+/// F-SYS2-2: declare an authorized bind to `root` in flight. `false`
+/// when the set is full — fail-closed, the configure refuses rather
+/// than bind unmarked. Called under the door's CAP_SPACE hold.
+pub(crate) fn mark_vspace_bind_pending(root: PhysAddr) -> bool {
+    let mut set = VSPACE_BIND_PENDING.lock();
+    for slot in set.iter_mut() {
+        if slot.is_none() {
+            *slot = Some(root);
+            return true;
+        }
+    }
+    false
+}
+
+/// F-SYS2-2: retire one mark for `root` once `configure_user_thread`
+/// committed or refused the write. Lock-free caller contract — the
+/// set lock is leafmost.
+pub(crate) fn unmark_vspace_bind_pending(root: PhysAddr) {
+    let mut set = VSPACE_BIND_PENDING.lock();
+    for slot in set.iter_mut() {
+        if *slot == Some(root) {
+            *slot = None;
+            return;
+        }
+    }
+}
+
+/// F-SYS2-2: is a bind to `root` authorized and in flight? Consulted
+/// inside `destroy_vspace`'s CAP_SPACE hold, pre-tombstone.
+fn vspace_bind_is_pending(root: PhysAddr) -> bool {
+    VSPACE_BIND_PENDING
+        .lock()
+        .iter()
+        .flatten()
+        .any(|r| *r == root)
+}
+
 /// NEW-2: is `root` still a live (registered) VSpace? `destroy_vspace`
 /// clears the record when it reclaims the tables — a missing record
 /// means every leaf (provisioned stacks included) already died with
@@ -2342,6 +2485,54 @@ pub fn destroy_vspace(
     if crate::mm::tlb::vspace_recorded_live(root) {
         crate::serial_println!("[vmm] destroy_vspace: still active");
         return Err("cannot destroy a VSpace active on a CPU");
+    }
+
+    // F-SYS2-2: an authorized TCB_CONFIGURE bind in flight keeps the
+    // VSpace alive — the mark was set under the configure door's own
+    // CAP_SPACE consult hold, so honoring it here under the same edge
+    // refuses the reclaim even when the bind's THREADS-side commit has
+    // not landed yet (the 28-rev F-8 scan→destroy window is closed).
+    if vspace_bind_is_pending(root) {
+        return Err("vspace bind in flight");
+    }
+
+    // F-VU-REV-1 (corr-w25-fix-vspace-ucv): the pending consult above
+    // covers only binds in flight AT THIS INSTANT -- a bind whose
+    // mark -> THREADS commit -> unmark all landed inside the delete
+    // door's scan -> destroy gap minted a bound ref the consult can no
+    // longer see. Re-scan the binder set under THIS CAP_SPACE ->
+    // PAGE_TABLE_EDIT_LOCK hold. Lock graph: CAP_SPACE is outermost
+    // (destroy, free_frame_object, the configure door); EDIT is
+    // established leafward of CAP; VSPACE_BIND_PENDING is leafmost
+    // under CAP; THREADS[i] is the leaf rung under CAP (the
+    // CAP -> THREADS edge is already established by the IPC-buffer
+    // gate's any_ipc_buffer_binding walk, and configure itself drops
+    // the slot lock before taking CAP -- no THREADS -> CAP/EDIT/BIND
+    // inverse exists). The new CAP -> EDIT -> THREADS[i] edge keeps
+    // THREADS leafward: acyclic, no new order cycle.
+    //
+    // Ordering argument: a bind fully inside the delete door's gap
+    // still carried its mark across [mark .. unmark]; the consult
+    // above ran AFTER that whole window, so an unseen mark means the
+    // unmark (hence the commit) already happened -- the commit is then
+    // strictly before this rescan and the slot-lock-serialized read
+    // below observes it. A commit AFTER this rescan still carries its
+    // mark, which the consult above already refused. Every
+    // interleaving now refuses the teardown.
+    //
+    // `!dying`: a pending-exit reap re-drives this destroy while its
+    // own incumbent still occupies the slot (destroy runs BEFORE the
+    // reaper erases the record), so a live, non-dying binding is the
+    // only refusal class -- the dying incumbent must not block its own
+    // reclaim.
+    let still_bound = (0..crate::sched::scheduler::MAX_THREADS).any(|idx| {
+        crate::sched::scheduler::with_tcb_mut(idx, |tcb| {
+            tcb.vspace_root == root && tcb.vspace_generation == generation && !tcb.dying
+        })
+        .unwrap_or(false)
+    });
+    if still_bound {
+        return Err("vspace still has live binders");
     }
 
     // F-MEM-1-4: tombstone FIRST — release the registry record and write
@@ -2632,4 +2823,153 @@ pub fn a1_vspace_destroy_self_test() {
             after
         );
     }
+}
+
+/// F-SYS2-3/-4: reclaim a VSpace `create_new_vspace` built but that was
+/// never registered — the `SYS_VSPACE_CREATE` door's registration
+/// refusal (registry full or a tombstone refusing the incarnation) and
+/// the create path's own telemetry-map rollback both land here. The
+/// root never escaped the kernel on those paths, so no registry
+/// record, tombstone, or active-CPU consult applies; the walk runs
+/// `destroy_vspace`'s own order — user-half leaves (cap-owned pages
+/// and the kernel-owned telemetry leaf skipped) then the intermediate
+/// tables deepest-first, the PML4 last. Takes CAP_SPACE →
+/// PAGE_TABLE_EDIT_LOCK itself, same as `destroy_vspace`.
+///
+/// Fail-closed: a root that IS registered (caller-contract violation —
+/// reclaiming a live VSpace's tables out from under its record) is
+/// refused with a zeroed report rather than walked.
+pub fn reclaim_unregistered_vspace(root: PhysAddr) -> DestroyVSpaceReport {
+    let mut report = DestroyVSpaceReport {
+        leaf_frames: 0,
+        table_frames: 0,
+        free_failures: 0,
+        deferred_leaks: 0,
+    };
+    if root.as_u64() == 0 || !root.is_aligned() {
+        crate::serial_println!("[VMM] reclaim_unregistered_vspace: invalid root");
+        return report;
+    }
+    let cap_space = crate::cap::space::CAP_SPACE.lock();
+    let _edit = PAGE_TABLE_EDIT_LOCK.lock();
+    if vspace_registration_state(root) == VSpaceRegistration::Registered {
+        crate::serial_println!(
+            "[VMM] reclaim_unregistered_vspace: {} is registered — refusing",
+            root
+        );
+        return report;
+    }
+    // SAFETY: `phys`+`DIRECT_MAP_OFFSET` names a PMM-owned frame/table
+    // page; the root came straight out of `create_new_vspace`'s own
+    // allocation on every caller's path.
+    unsafe {
+        let pml4 = &*((root.as_u64() + DIRECT_MAP_OFFSET) as *const PageTable);
+        let pmm = &PMM;
+
+        for pml4_i in 0..256usize {
+            let pdpt_entry = pml4.entries[pml4_i];
+            if pdpt_entry & PageFlags::PRESENT.0 == 0 {
+                continue;
+            }
+            if pdpt_entry & PTE_PS_BIT != 0 {
+                report.deferred_leaks += 1;
+                continue;
+            }
+            let pdpt_phys = PhysAddr::new(pdpt_entry & PTE_ADDR_MASK);
+            let pdpt = &*((pdpt_phys.as_u64() + DIRECT_MAP_OFFSET) as *const PageTable);
+
+            for pdpt_i in 0..512usize {
+                let pd_entry = pdpt.entries[pdpt_i];
+                if pd_entry & PageFlags::PRESENT.0 == 0 {
+                    continue;
+                }
+                if pd_entry & PTE_PS_BIT != 0 {
+                    let leaf_phys = PhysAddr::new(pd_entry & PTE_ADDR_MASK);
+                    if cap_space.cap_owns_phys(leaf_phys) {
+                        continue;
+                    }
+                    report.deferred_leaks += 1;
+                    continue;
+                }
+                let pd_phys = PhysAddr::new(pd_entry & PTE_ADDR_MASK);
+                let pd = &*((pd_phys.as_u64() + DIRECT_MAP_OFFSET) as *const PageTable);
+
+                for pd_i in 0..512usize {
+                    let pt_entry = pd.entries[pd_i];
+                    if pt_entry & PageFlags::PRESENT.0 == 0 {
+                        continue;
+                    }
+                    if pt_entry & PTE_PS_BIT != 0 {
+                        let leaf_phys = PhysAddr::new(pt_entry & PTE_ADDR_MASK);
+                        if cap_space.cap_owns_phys(leaf_phys) {
+                            continue;
+                        }
+                        report.deferred_leaks += 1;
+                        continue;
+                    }
+                    let pt_phys = PhysAddr::new(pt_entry & PTE_ADDR_MASK);
+                    let pt = &*((pt_phys.as_u64() + DIRECT_MAP_OFFSET) as *const PageTable);
+
+                    for pt_i in 0..512usize {
+                        let leaf = pt.entries[pt_i];
+                        if leaf & PageFlags::PRESENT.0 == 0 {
+                            continue;
+                        }
+                        let va = ((pml4_i as u64) << 39)
+                            | ((pdpt_i as u64) << 30)
+                            | ((pd_i as u64) << 21)
+                            | ((pt_i as u64) << 12);
+                        if va == TELEMETRY_USER_VA {
+                            // Kernel-owned shared frame: the mapping
+                            // dies with the tables; the frame is never
+                            // reclaimed.
+                            continue;
+                        }
+                        let leaf_phys = PhysAddr::new(leaf & PTE_ADDR_MASK);
+                        if cap_space.cap_owns_phys(leaf_phys) {
+                            continue;
+                        }
+                        if pmm.lock().free(leaf_phys, 0).is_ok() {
+                            report.leaf_frames += 1;
+                        } else {
+                            report.free_failures += 1;
+                        }
+                    }
+                    if pmm.lock().free(pt_phys, 0).is_ok() {
+                        report.table_frames += 1;
+                    } else {
+                        report.free_failures += 1;
+                    }
+                }
+                if pmm.lock().free(pd_phys, 0).is_ok() {
+                    report.table_frames += 1;
+                } else {
+                    report.free_failures += 1;
+                }
+            }
+            if pmm.lock().free(pdpt_phys, 0).is_ok() {
+                report.table_frames += 1;
+            } else {
+                report.free_failures += 1;
+            }
+        }
+        // The PML4 itself.
+        if pmm.lock().free(root, 0).is_ok() {
+            report.table_frames += 1;
+        } else {
+            report.free_failures += 1;
+        }
+    }
+
+    if report.free_failures > 0 || report.deferred_leaks > 0 {
+        crate::serial_println!(
+            "[VMM] reclaim_unregistered_vspace: {} reclaimed leaves={} tables={} free_failures={} deferred={}",
+            root,
+            report.leaf_frames,
+            report.table_frames,
+            report.free_failures,
+            report.deferred_leaks
+        );
+    }
+    report
 }

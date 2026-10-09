@@ -1,0 +1,54 @@
+fix-w25-sys2-vspace -- fix lane sidecar (F-SYS2-2/-3/-4, VSpace lifecycle)
+
+SCOPE
+- kernel/src bytes limited to syscall/mod.rs + mm/vmm.rs (the
+  dispatch grant -- pinned by
+  r_fix_w25_sys2_vspace::fix_scope_kernel_src_limited_to_grant).
+- Records/test-domain: r_fix_w25_sys2_vspace.rs + lib.rs x3
+  admits + TRACK-U +1 END row + docs/tracku/FIX_W25_SYS2_VSPACE.md
+  + this sidecar + kernel/logs/fix-w25-sys2-vspace/ +
+  .gitignore negations (brace-verbatim + unbraced twins).
+
+DISCLOSURE
+- Base: origin/wave1/integration tip 1f5e79d42 (BASE_SHA pinned
+  in-pin; the tip moves hourly). Findings re-located from audit
+  SHA ~d03ae3ab4 onto this base.
+- Mechanism choice for F-SYS2-2 documented in the lane doc: the
+  bind-pending mark under CAP_SPACE (smaller than restructuring
+  either door's lock order; also covers the exit reaper's
+  destroy calls via the shared in-hold consult).
+
+FIXES
+- F-SYS2-3: SYS_VSPACE_CREATE None arm reclaims the
+  never-registered vspace via reclaim_unregistered_vspace
+  (user-half walk, destroy free order PT->PD->PDPT->PML4,
+  telemetry + cap-owned leaf skips kept).
+- F-SYS2-4: create_new_vspace telemetry map .expect -> .is_ok();
+  failure rolls back through reclaim_unregistered_vspace and
+  returns None (all callers already accept Option).
+- F-SYS2-2: VSPACE_BIND_PENDING[16] marks an authorized
+  TCB_CONFIGURE bind inside the door's CAP_SPACE consult hold;
+  destroy_vspace consults it pre-tombstone under its own
+  CAP_SPACE->EDIT hold and refuses "vspace bind in flight".
+
+GATES (verbatim tails under kernel/logs/fix-w25-sys2-vspace/)
+- cargo check -p veridian-kernel --target x86_64-unknown-none
+                            -- cargo-check.txt (Finished dev profile)
+- bash tools/check-abi-freeze.sh -- abi-freeze.txt
+- rustfmt --edition 2021 --check kernel/src/mm/vmm.rs
+  kernel/src/syscall/mod.rs
+  kernel/tests/r01a-host/src/r_fix_w25_sys2_vspace.rs
+                            -- fmt.txt
+- own pin suite (module run) -- suite-module.txt
+- full lib suite             -- suite-head.txt / suite-base.txt
+
+SUITE ATTRIBUTION (paired runs, same cmd, head vs BASE 1f5e79d42)
+- base suite: 13116 passed / 674 failed -- suite-base.txt
+- head suite: 12957 passed / 843 failed -- suite-head.txt
+- head-only delta: 170 -> 164 ambient-by-design (HEAD-window
+  scope guards + kernel/src census/recount pins that red on ANY
+  production-byte lane; the w25-vmm-destroy lane recorded the
+  same 28+ class in its head-only.txt) -- head-only.txt
+- 6 ipc-fase END-decl chains: sanctioned re-aims tagged
+  Re-aim (w25-sys2-vspace), all green after.
+- own pins: r_fix_w25_sys2_vspace 10/10 green -- suite-module.txt

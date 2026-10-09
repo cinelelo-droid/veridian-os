@@ -1,0 +1,32 @@
+R01A host leg (cd /tmp && RUST_MIN_STACK=16777216 \
+  R01A_HOST_REPO_ROOT=<repo> \
+  cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml \
+  --lib -- r_fix_w25_sys2_atomicity):
+
+running 7 tests
+test r_fix_w25_sys2_atomicity::tests::f_sys2_5_stamped_door_and_admit_gate ... ok
+test r_fix_w25_sys2_atomicity::tests::f_sys2_1_unlink_generation_pinned ... ok
+test r_fix_w25_sys2_atomicity::tests::f_sys2_5_zero_bare_commit_unblock ... ok
+test r_fix_w25_sys2_atomicity::tests::f_sys2_6_uncertain_err_retains_and_quarantines ... ok
+test r_fix_w25_sys2_atomicity::tests::f_sys2_1_suspend_commits_before_unlink ... ok
+test r_fix_w25_sys2_atomicity::tests::fix_bookkeeping ... ok
+test r_fix_w25_sys2_atomicity::tests::fix_scope_defect_sites_only ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 13789 filtered out
+
+Gates:
+- cargo +nightly-2026-09-02 check -p veridian-kernel
+  --target x86_64-unknown-none --features pci-program:
+  Finished `dev` profile [unoptimized + debuginfo] target(s)
+- tools/check-abi-freeze.sh:
+  PASS (regen provenance @ c6a079d557d3) (amendment-backed drift):
+  18 drifted row(s) covered by 2 new marker(s)
+  PASS: all 76 manifest-touching transition(s) since latest
+  gated manifest commit 3bb2feb4a4e3 are amendment-covered
+  PASS: frozen surface identical to committed manifest
+  (regen provenance verified)
+- rustfmt --edition 2021 --check r_fix_w25_sys2_atomicity.rs: clean
+- Whole-file rustfmt on kernel/src/{syscall/mod.rs,
+  sched/scheduler.rs} intentionally NOT applied: rustfmt descends
+  into `#[path]`-included module children (~684-file churn).
+  Edited hunks follow surrounding style.
