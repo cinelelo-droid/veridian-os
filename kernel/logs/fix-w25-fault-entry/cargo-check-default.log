@@ -1,0 +1,6 @@
+181 |     pub fn bind_iommu_did(&mut self, did: u16) -> Result<(), DmaDomainError> {
+    |            ^^^^^^^^^^^^^^
+
+For more information about this error, try `rustc --explain E0133`.
+warning: `veridian-kernel` (bin "veridian-kernel") generated 583 warnings (run `cargo fix --bin "veridian-kernel" -p veridian-kernel` to apply 52 suggestions)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.74s

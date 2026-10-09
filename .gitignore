@@ -3263,3 +3263,10 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/fix-w25-loader-spawn/**/*.txt
 # fix-w25-loader-spawn sidecar rides kernel/logs/
 !kernel/logs/solo-integration/fix-w25-loader-spawn.cmd.txt
+# fix-w25-fault-entry gate logs ride kernel/logs/
+# fix-w25-fault-entry/ (brace line kept verbatim for the
+!kernel/logs/fix-w25-fault-entry/**/*.{log,txt}
+!kernel/logs/fix-w25-fault-entry/**/*.log
+!kernel/logs/fix-w25-fault-entry/**/*.txt
+# fix-w25-fault-entry sidecar rides kernel/logs/
+!kernel/logs/solo-integration/fix-w25-fault-entry.cmd.txt

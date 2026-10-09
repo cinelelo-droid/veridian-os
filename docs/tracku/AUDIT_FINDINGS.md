@@ -510,6 +510,16 @@ Record-only deep static audit of the exception/fault/interrupt entry-exit machin
 | F-FE-8 | n | `tcb.syscall_frame` is never cleared on syscall exit -- the field holds a dead-frame pointer between syscalls; sound today because every consumer also gates on `state == BlockedOnReceive` + in-hold re-verify, but the live-frame contract is implicit | kernel/src/syscall/mod.rs:~50,397-407,438,5162,5698-5713 + kernel/src/arch/x86_64/syscall.rs:668,872,955,1299 | fix-w25-loader-spawn | OPEN |
 | F-FE-9 | n | stale armed usercopy triple outlives its copy on a vacated CPU: disarm/recover clears only the CURRENT cpu's slots while `usercopy_redirect_target` scans all 4 (F-ARCH-1-6); benign today since the armed range is code-universal and every slot's recover_rip converges, but the redirect window outlives the owning copy | kernel/src/mm/usercopy.rs + kernel/src/arch/x86_64/interrupts.rs:354-412 | fix-w25-loader-spawn | OPEN |
 | F-FE-10 | n | dead legacy KERNEL_GS_BASE save pair in vmx.rs: `save_kernel_gs_base_for_launch` never called; `restore_kernel_gs_base_after_launch` `swap(0)`s a static that is always 0 -> no-op; the real handoff is the W15_SWAP_MSRS per-VMCS load/store area -- the comment claims a save path that does not run | kernel/src/arch/x86_64/vmx.rs:36-48,68-78,1772-1799 | fix-w25-loader-spawn | OPEN |
+
+
+
+
+
+
+
+
+
+
 | F-SCHED-4 | M | scheduler locks taken blocking inside IRQ/IPI handlers (vec250 yield_now `CORE_QUEUES[cpu].lock()`; vec252 handle_pull_task_ipi; timer IRQ blocking `THREADS` holds at pick/do_switch/drain_expired/timeout-purge) while sibling acquisitions run unguarded with IF=1 reachable (unblock_thread_inner_pred:3397-3468 + drain_pending_irq_deliveries via idle-loop/reclaim `sti` windows) -- a timer IRQ expiring an armed waiter mid-drain, or an inbound IPI landing inside an IF=1 queue hold, spins on a lock the preempted context can never release: single-core livelock-deadlock that propagates to remote wakers | kernel/src/sched/scheduler.rs:2657,5999-6077,2026,2197,2565,3397-3468 + idt.rs vectors + abi.rs:1281-1347 + interrupts.rs:220 | fix-w25-sched-smp | MERGED (PR #775) |
 | F-SCHED-5 | m | #NM lazy-FPU handler takes blocking `CORE_QUEUES[cpu_id].lock()` + `with_tcb_mut` THREADS holds in exception context -- exceptions ignore IF, so an FPU/SSE instruction inside any lock-hold (compiler-emitted or drifted) routes to a handler that spins on the held lock: self-deadlock; in-tree comments acknowledge the class but defend only by keeping FPU ops out of holds | kernel/src/arch/x86_64/interrupts.rs:219-260 + scheduler.rs:5226-5230 | fix-w25-sched-smp | MERGED (PR #775) |
 | F-SCHED-6 | m | preemption IPI sent while the sender still holds the target CPU's `CORE_QUEUES` lock (unblock_thread_inner_pred guard 3406->3468, send at 3450-3459; same shape via set_affinity 3923/4021) and `send_ipi_to_logical`'s ICR delivery-status spin is unbounded inside that hold -- a wedged LAPIC turns the send into a queue-global deadlock; bounded-spin latency otherwise | kernel/src/sched/scheduler.rs:3406-3468 + kernel/src/arch/x86_64/smp.rs:2485-2488 | fix-w25-sched-smp | MERGED (PR #775) |

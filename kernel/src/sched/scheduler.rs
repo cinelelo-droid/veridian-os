@@ -5354,6 +5354,33 @@ fn delete_thread_impl_inner(
                     );
                 }
                 crate::mm::vmm::VSpaceRegistration::Registered => {
+                    // fix-w25-fault-entry (F-FE-4): a committed
+                    // fastpath consume may still name this thread's
+                    // syscall frame across the lock-release boundary
+                    // — the sender published (idx,generation) under
+                    // its holds and the asm leg consumes `target_kframe`
+                    // afterwards. If an armed marker still re-verifies
+                    // to THIS incarnation on any CPU, defer the stack
+                    // reclaim (retain the frame like the shootdown
+                    // arm) rather than free a stack the consume leg
+                    // is about to read. The leg clears the marker
+                    // itself once the reads complete; the entry
+                    // backstop bounds the residual.
+                    let consume_in_flight = (0..4).any(|cpu| {
+                        let local =
+                            unsafe { &*(&raw const crate::arch::x86_64::syscall::CPU_LOCAL[cpu]) };
+                        local.fastpath_armed.load(Ordering::Acquire) != 0
+                            && local.fastpath_rx_idx.load(Ordering::Acquire)
+                                == (thread_idx + 1) as u64
+                            && local.fastpath_rx_gen.load(Ordering::Acquire) == dead_generation
+                    });
+                    if consume_in_flight {
+                        crate::serial_println!(
+                            "[SCHED] delete_thread: committed fastpath consume in flight — stack {:#x} reclaim DEFERRED (generation re-verify)",
+                            stack_phys.as_u64()
+                        );
+                        return Ok(());
+                    }
                     if vspace_root != PhysAddr::ZERO && stack_va != 0 {
                         let mut vmm = PageTableManager::new_for_process(vspace_root);
                         match vmm.unmap_page(VirtAddr::new(stack_va)) {

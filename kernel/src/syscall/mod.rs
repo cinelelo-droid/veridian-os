@@ -38,6 +38,25 @@ const _: () = assert!(
 // SAFETY: `no_mangle` -- the symbol name is the asm/firmware entry contract.
 #[unsafe(no_mangle)]
 pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
+    let out = dispatch_inner(frame);
+    // fix-w25-fault-entry (F-FE-8): `tcb.syscall_frame` is armed at
+    // dispatch entry (and by the fastpath park legs) so other threads'
+    // machinery can find this frame while it is live. Once this
+    // syscall completes to user the recorded frame is DEAD — clear it
+    // here so the field never names a stale frame between syscalls.
+    // A thread blocked mid-dispatch resumes INSIDE dispatch_inner, so
+    // this clear fires only on the real exit, never under a live park.
+    // The fastpath consume legs clear their own consumed frames at
+    // commit time (arch/x86_64/syscall.rs).
+    if let Some(idx) = scheduler::current_thread_idx() {
+        let _ = scheduler::with_tcb_mut(idx, |t| {
+            t.syscall_frame = 0;
+        });
+    }
+    out
+}
+
+fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
     // F-EXPIRQ-REV-3: drain deferred IRQ deliveries first — the ISR
     // only queues; the delivery leg runs here in syscall context.
     abi::drain_pending_irq_deliveries();
@@ -1220,27 +1239,62 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     }
                     message.words[0]
                 }
+                // fix-w25-fault-entry (F-FE-1): a recorded fault
+                // notification consumed off `pending_fault` — the
+                // producer is a parked-Faulted thread, so delivery is
+                // copyout + word0 only: no revalidation, no deposit,
+                // no reply-link, no unblock (all inapplicable by
+                // design — the sender was never queued).
+                ReceiveResult::FaultNotification {
+                    sender_tid,
+                    message,
+                    ..
+                } => {
+                    let recv_buffer =
+                        scheduler::with_tcb_mut(receiver_idx, |t| t.ipc_buffer.map(|b| b.phys))
+                            .flatten();
+                    if let Err(err) = write_recv_output_buffered_or(
+                        recv_buffer,
+                        out_ptr,
+                        sender_tid,
+                        &message,
+                        &[0; 3],
+                        0,
+                    ) {
+                        crate::serial_println!(
+                            "[SYSCALL] SYS_RECV: fault notification copyout failed: {}",
+                            err
+                        );
+                        ipc_copyout_mitigate(frame, &message, 0, &[0; 3]);
+                        return SYS_ERR_IPC_COPYOUT;
+                    }
+                    message.words[0]
+                }
                 // IPC-FASE2: `ep.receive` never produces WouldBlock —
                 // the poll variant `receive_nb` owns that result.
-                ReceiveResult::WouldBlock => unreachable!(
-                    "blocking recv reported WouldBlock"
-                ),
+                ReceiveResult::WouldBlock => unreachable!("blocking recv reported WouldBlock"),
                 ReceiveResult::Blocked => {
                     #[cfg(feature = "r01b-runtime-ipc")]
-                    r01b3_trace::event(
-                        "RECV_ENQUEUE",
-                        endpoint_cap,
-                        None,
-                        Some(receiver_idx),
-                    );
+                    r01b3_trace::event("RECV_ENQUEUE", endpoint_cap, None, Some(receiver_idx));
                     #[cfg(feature = "r01b-runtime-ipc")]
-                    r01b3_trace::event(
-                        "RECV_BLOCK",
-                        endpoint_cap,
-                        None,
-                        Some(receiver_idx),
-                    );
-                    if !arm_ipc_timeout_from_frame(frame, syscall_num) { ipc_timed_out(); return SYS_ERR_IPC_TIMEOUT; } scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; } if ipc_object_destroyed() { return SYS_ERR_OBJECT_DESTROYED; } if ipc_wait_cancelled() { return SYS_ERR_IPC_CANCELLED; } if ipc_reply_lost() { return SYS_ERR_IPC_REPLY_LOST; }
+                    r01b3_trace::event("RECV_BLOCK", endpoint_cap, None, Some(receiver_idx));
+                    if !arm_ipc_timeout_from_frame(frame, syscall_num) {
+                        ipc_timed_out();
+                        return SYS_ERR_IPC_TIMEOUT;
+                    }
+                    scheduler::block_current(ThreadState::BlockedOnReceive);
+                    if ipc_timed_out() {
+                        return SYS_ERR_IPC_TIMEOUT;
+                    }
+                    if ipc_object_destroyed() {
+                        return SYS_ERR_OBJECT_DESTROYED;
+                    }
+                    if ipc_wait_cancelled() {
+                        return SYS_ERR_IPC_CANCELLED;
+                    }
+                    if ipc_reply_lost() {
+                        return SYS_ERR_IPC_REPLY_LOST;
+                    }
                     let resumed_idx = match scheduler::current_thread_idx() {
                         Some(idx) => idx,
                         None => {
@@ -1790,6 +1844,34 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             err
                         );
                         ipc_copyout_mitigate(frame, &message, cap_count, &cap_slots);
+                        return SYS_ERR_IPC_COPYOUT;
+                    }
+                    message.words[0]
+                }
+                // fix-w25-fault-entry (F-FE-1): a recorded fault
+                // notification consumed off `pending_fault` — copyout
+                // + word0 only; the producer was never queued.
+                ReceiveResult::FaultNotification {
+                    sender_tid,
+                    message,
+                    ..
+                } => {
+                    let recv_buffer =
+                        scheduler::with_tcb_mut(receiver_idx, |t| t.ipc_buffer.map(|b| b.phys))
+                            .flatten();
+                    if let Err(err) = write_recv_output_buffered_or(
+                        recv_buffer,
+                        out_ptr,
+                        sender_tid,
+                        &message,
+                        &[0; 3],
+                        0,
+                    ) {
+                        crate::serial_println!(
+                            "[SYSCALL] SYS_NBRECV: fault notification copyout failed: {}",
+                            err
+                        );
+                        ipc_copyout_mitigate(frame, &message, 0, &[0; 3]);
                         return SYS_ERR_IPC_COPYOUT;
                     }
                     message.words[0]
@@ -6182,8 +6264,65 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
 
                         message.words[0]
                     }
+                    // fix-w25-fault-entry (F-FE-1): a recorded fault
+                    // notification consumed off `pending_fault` —
+                    // copyout + the same receive-contract frame
+                    // write-set, but no deposit, no reply-link, no
+                    // unblock (the producer was never queued).
+                    Some(ReceiveResult::FaultNotification {
+                        sender_tid,
+                        message,
+                        ..
+                    }) => {
+                        let rx_out_ptr = frame.r14;
+                        if server_ipc_buffer_phys.is_some() || rx_out_ptr != 0 {
+                            if let Err(err) = write_recv_output_buffered_or(
+                                server_ipc_buffer_phys,
+                                rx_out_ptr,
+                                sender_tid,
+                                &message,
+                                &[0; 3],
+                                0,
+                            ) {
+                                crate::serial_println!(
+                                    "[SYSCALL] SYS_REPLY_RECV fault notification copyout failed: {}",
+                                    err
+                                );
+                                ipc_copyout_mitigate(frame, &message, 0, &[0; 3]);
+                                return SYS_ERR_IPC_COPYOUT;
+                            }
+                        }
+
+                        frame.rdx = message.info.label;
+                        frame.rsi = sender_tid;
+                        // The record's badge carries the faulting
+                        // thread's tid — the notification's
+                        // provenance, never the receiver's cap badge.
+                        frame.rdi = message.badge;
+                        frame.r8 = if message.info.length > 1 { 1 } else { 0 };
+                        frame.r9 = 0;
+                        frame.r12 = 0;
+
+                        message.words[0]
+                    }
                     Some(ReceiveResult::Blocked) => {
-                        if !arm_ipc_timeout_from_frame(frame, syscall_num) { ipc_timed_out(); return SYS_ERR_IPC_TIMEOUT; } scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; } if ipc_object_destroyed() { return SYS_ERR_OBJECT_DESTROYED; } if ipc_wait_cancelled() { return SYS_ERR_IPC_CANCELLED; } if ipc_reply_lost() { return SYS_ERR_IPC_REPLY_LOST; }
+                        if !arm_ipc_timeout_from_frame(frame, syscall_num) {
+                            ipc_timed_out();
+                            return SYS_ERR_IPC_TIMEOUT;
+                        }
+                        scheduler::block_current(ThreadState::BlockedOnReceive);
+                        if ipc_timed_out() {
+                            return SYS_ERR_IPC_TIMEOUT;
+                        }
+                        if ipc_object_destroyed() {
+                            return SYS_ERR_OBJECT_DESTROYED;
+                        }
+                        if ipc_wait_cancelled() {
+                            return SYS_ERR_IPC_CANCELLED;
+                        }
+                        if ipc_reply_lost() {
+                            return SYS_ERR_IPC_REPLY_LOST;
+                        }
                         let resumed_idx = match scheduler::current_thread_idx() {
                             Some(idx) => idx,
                             None => return u64::MAX,

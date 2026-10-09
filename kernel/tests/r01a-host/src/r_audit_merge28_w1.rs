@@ -293,7 +293,7 @@ mod tests {
         // re-anchors on landing).
         assert_eq!(
             tr.lines().filter(|l| l.starts_with("| ")).count(),
-            1_194 /* Re-aim integrator post-#771 */,
+            1_195 /* Re-aim integrator post-#771 */,
             "TRACK-U rows: 1,152 audited + own END row + later landings"
         );
     }
@@ -306,7 +306,7 @@ mod tests {
         let lib = read_anchor(LIB);
         let decls: Vec<&str> = lib.lines().filter(|l| l.starts_with("pub mod ")).collect();
         // verbatim-admit-drift class: 1,366 = 1,365 audited + own decl.
-        assert_eq!(decls.len(), 1_406 /* Re-aim integrator post-#771 */, "pub mod decl census");
+        assert_eq!(decls.len(), 1_408 /* Re-aim integrator post-#771 */, "pub mod decl census");
         let mut sorted: Vec<&str> = decls.clone();
         sorted.sort_unstable();
         for w in sorted.windows(2) {
@@ -348,7 +348,7 @@ mod tests {
         assert_eq!(
             sites,
             // verbatim-admit-drift class: 1,136 audited tip + own-file sites.
-            1_300 + OWN_FILE_DEFECT_SITES, /* Re-aim integrator post-#776: live 1_303 - 3 own */
+            1_310 + OWN_FILE_DEFECT_SITES, /* Re-aim integrator post-#776: live 1_313 - 3 own */
             "whole-tree defect-site census"
         );
     }
@@ -414,9 +414,9 @@ mod tests {
         }
         assert_eq!(text.matches(".expect(").count(), 214 /* Re-aim integrator post-#778 */, ".expect( census");
         assert_eq!(text.matches("unsafe {").count(), 677 /* Re-aim integrator post-#778 */, "unsafe{{ census");
-        assert_eq!(total_loc, 170_410 /* Re-aim integrator post-#778 */, "kernel/src total loc");
-        assert_eq!(arch_loc, 20_576 /* Re-aim integrator post-#778 */, "kernel/src/arch loc");
-        assert_eq!(mm_loc, 7_274 /* Re-aim integrator post-#771 */, "kernel/src/mm loc");
+        assert_eq!(total_loc, 170_970 /* Re-aim integrator post-#778 */, "kernel/src total loc");
+        assert_eq!(arch_loc, 20_754 /* Re-aim integrator post-#778 */, "kernel/src/arch loc");
+        assert_eq!(mm_loc, 7_356 /* Re-aim integrator post-#771 */, "kernel/src/mm loc");
         // R0_14 statement cells agree.
         let r0 = read_anchor("docs/ring0/R0_14_TCB_STATEMENT.md");
         for cell in ["170,132", "20,578", "7,221"] { /* Re-aim integrator post-#775 */

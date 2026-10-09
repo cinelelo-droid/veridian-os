@@ -13620,10 +13620,14 @@ impl CapabilitySpace {
             },
             crate::ipc::endpoint::SendResult::Blocked => IpcSendOutcome::Blocked,
             // `ep.send` never produces WouldBlock -- that variant
-            // belongs to `send_nb`'s door alone.
-            crate::ipc::endpoint::SendResult::WouldBlock => unreachable!(
-                "blocking send reported WouldBlock"
-            ),
+            // belongs to `send_nb`'s door alone. FaultRecorded is the
+            // `send_fault` door's shape, never an ordinary send's.
+            crate::ipc::endpoint::SendResult::WouldBlock => {
+                unreachable!("blocking send reported WouldBlock")
+            }
+            crate::ipc::endpoint::SendResult::FaultRecorded => {
+                unreachable!("ordinary send recorded a fault notification")
+            }
         })
     }
 
@@ -13659,9 +13663,12 @@ impl CapabilitySpace {
                 peer: ep.take_last_delivered(),
             },
             crate::ipc::endpoint::SendResult::WouldBlock => IpcSendOutcome::WouldBlock,
-            crate::ipc::endpoint::SendResult::Blocked => unreachable!(
-                "non-blocking send reported Blocked"
-            ),
+            crate::ipc::endpoint::SendResult::Blocked => {
+                unreachable!("non-blocking send reported Blocked")
+            }
+            crate::ipc::endpoint::SendResult::FaultRecorded => {
+                unreachable!("non-blocking send recorded a fault notification")
+            }
         })
     }
 

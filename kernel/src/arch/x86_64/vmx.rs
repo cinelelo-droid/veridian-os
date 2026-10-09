@@ -29,25 +29,12 @@ const IA32_SYSENTER_CS: u32 = 0x0000_0174;
 const IA32_SYSENTER_ESP: u32 = 0x0000_0175;
 const IA32_SYSENTER_EIP: u32 = 0x0000_0176;
 
-/// F-E3-2 (PLAN-PHASE9 9.3): IA32_KERNEL_GS_BASE is NOT part of VMCS host
-/// state — VM-exit restores only IA32_GS_BASE. Saved before the guest cycle
-/// and restored by `vmxoff_bsp`, which every launch path reaches. 0 = not
-/// saved (the kernel never maps GS at physical zero).
-static SAVED_KERNEL_GS_BASE: AtomicU64 = AtomicU64::new(0);
-
-fn save_kernel_gs_base_for_launch() {
-    // SAFETY: callee contract -- the MSR is architecturally defined under this path's feature gate.
-    let value = unsafe { read_msr(IA32_KERNEL_GS_BASE) };
-    SAVED_KERNEL_GS_BASE.store(value, Ordering::Release);
-}
-
-fn restore_kernel_gs_base_after_launch() {
-    let saved = SAVED_KERNEL_GS_BASE.swap(0, Ordering::AcqRel);
-    if saved != 0 {
-        // SAFETY: callee contract -- the MSR is architecturally defined under this path's feature gate.
-        unsafe { write_msr(IA32_KERNEL_GS_BASE, saved) };
-    }
-}
+// fix-w25-fault-entry (F-FE-10): the 9.3 save/restore pair is gone --
+// the save side never ran, so the restore could only ever observe 0
+// and the whole contract was dead code. IA32_KERNEL_GS_BASE is not
+// part of VMCS host state, but the W15 swap list covers it through
+// the MSR load/store areas on every transition: no separate
+// save/restore is owed.
 pub(crate) const IA32_EFER: u32 = 0xc000_0080;
 const IA32_STAR: u32 = 0xc000_0081;
 const IA32_LSTAR: u32 = 0xc000_0082;
@@ -1972,9 +1959,6 @@ extern "C" fn vmresume_failed(failed: u64) -> ! {
 }
 
 fn vmxoff_bsp() -> Result<(), VmxError> {
-    // F-E3-2 (PLAN-PHASE9 9.3): every launch path reaches this teardown —
-    // restore the kernel GS base the cycle saved (no-op when unsaved).
-    restore_kernel_gs_base_after_launch();
     let mut state = BSP_HOST.lock();
     if !state.vmxon_active {
         return Ok(());

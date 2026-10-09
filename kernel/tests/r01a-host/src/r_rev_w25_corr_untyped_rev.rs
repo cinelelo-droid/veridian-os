@@ -455,7 +455,7 @@ mod tests {
         // Re-aim integrator post-#766: the sibling rev pin's cells
         // were re-anchored to the live tree by subsequent merges
         // (1_186/1_399/1_242/169_158/19_583 at this merge's tip; Re-aim integrator post-#771).
-        for lit in ["1_193", "1_406", "1_296", "170_410", "19_583"] /* Re-aim integrator post-#773: sibling cells re-anchored */ {
+        for lit in ["1_193", "1_406", "1_296", "170_970", "19_583"] /* Re-aim integrator post-#773: sibling cells re-anchored */ {
             assert!(rev.contains(lit), "re-aimed census cell absent: {lit}");
         }
     }
@@ -481,7 +481,7 @@ mod tests {
             total += body.matches('\n').count() as u64
                 + u64::from(!body.is_empty() && !body.ends_with('\n'));
         }
-        assert_eq!(total, 170_410 /* Re-aim integrator post-#778 */, "kernel/src dir_loc at merge");
+        assert_eq!(total, 170_970 /* Re-aim integrator post-#778 */, "kernel/src dir_loc at merge");
     }
 
     /// TRACK-U dedup kept the healed 11-tests row and ate no other

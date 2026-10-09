@@ -44,6 +44,20 @@ impl UsercopyRecoveryCell {
     pub fn store(&self, value: u64, ordering: Ordering) {
         self.0.store(value, ordering);
     }
+
+    /// fix-w25-fault-entry (F-FE-9): atomic claim for the disarm
+    /// sweep — CAS the arm epoch, so a slot is cleared only while it
+    /// still carries THIS arm's tag.
+    #[inline]
+    pub fn compare_exchange(
+        &self,
+        current: u64,
+        new: u64,
+        success: Ordering,
+        failure: Ordering,
+    ) -> Result<u64, u64> {
+        self.0.compare_exchange(current, new, success, failure)
+    }
 }
 
 impl PartialEq<u64> for UsercopyRecoveryCell {
@@ -145,6 +159,15 @@ pub unsafe extern "C" fn syscall_entry() {
         "swapgs",
         "mov gs:[0], rsp",       // Save user RSP into GS base struct
         "mov rsp, gs:[8]",       // Load kernel RSP from GS base struct
+        // fix-w25-fault-entry (F-FE-4): backstop clear of the
+        // committed-fastpath marker (gs:[112]). Any syscall entry on
+        // this CPU proves the previous consume leg ran to completion
+        // (it is uninterruptible: IF=0, and NMI/#MC/#DF never re-enter
+        // this stub), so a marker still armed here is stale residue
+        // from a consume that faulted mid-leg. The leg clears it
+        // itself in the normal case; this line only bounds the
+        // deferral window a remote TCB destroy consults.
+        "mov qword ptr gs:[112], 0",
 
         // Push SyscallFrame
         "push rcx",              // User RIP
@@ -261,6 +284,15 @@ pub unsafe extern "C" fn syscall_entry() {
         "mov r11, [rsp + 112]",  // target user RFLAGS
         "mov rcx, [rsp + 120]",  // target user RIP
         "mov rsp, [rsp + 104]",  // target user RSP
+        // fix-w25-fault-entry (F-FE-4): the kframe is now fully
+        // consumed — every committed field was already loaded, and
+        // the resumed stack is the user one. Disarm the
+        // committed-fastpath marker BEFORE swapgs/sysretq: a remote
+        // TCB destroy consulting gs:[112] past this point may reclaim
+        // the target stack immediately, since nothing reads it again.
+        // KERNEL_GS is still the kernel's here (swapgs has not run),
+        // so the gs:[112] store names this CPU's own record.
+        "mov qword ptr gs:[112], 0",
 
         // F-22-12 invariant (verified 22.4b): same exit window as the
         // slowpath — IF=0 holds, and the staged frame fields are the
@@ -278,24 +310,43 @@ pub unsafe extern "C" fn syscall_entry() {
 /// Struct placed at KERNEL_GS_BASE to handle stack switching.
 #[repr(C)]
 pub struct CpuLocal {
-    pub user_rsp: u64,             // offset 0
-    pub kernel_rsp: u64,           // offset 8
+    pub user_rsp: u64,   // offset 0
+    pub kernel_rsp: u64, // offset 8
     // F-PU-3 (w25-ucv-aliasing): the usercopy recovery triple is
     // atomic-typed — the GS asm stores to offsets 16/96/104 remain
     // plain atomic machine stores; every Rust access goes through
     // `UsercopyRecoveryCell::{load,store}` with explicit orderings.
     pub usercopy_recover_rip: UsercopyRecoveryCell, // offset 16
-    pub target_cr3: u64,           // offset 24
-    pub target_rsp: u64,           // offset 32
-    pub target_rip: u64,           // offset 40
-    pub target_rflags: u64,        // offset 48
-    pub target_rax: u64,           // offset 56
-    pub target_rsi: u64,           // offset 64
-    pub target_rdi: u64,           // offset 72
-    pub target_rdx: u64,           // offset 80
-    pub target_kframe: u64,        // offset 88
+    pub target_cr3: u64,                            // offset 24
+    pub target_rsp: u64,                            // offset 32
+    pub target_rip: u64,                            // offset 40
+    pub target_rflags: u64,                         // offset 48
+    pub target_rax: u64,                            // offset 56
+    pub target_rsi: u64,                            // offset 64
+    pub target_rdi: u64,                            // offset 72
+    pub target_rdx: u64,                            // offset 80
+    pub target_kframe: u64,                         // offset 88
     pub usercopy_start_rip: UsercopyRecoveryCell,   // offset 96
     pub usercopy_end_rip: UsercopyRecoveryCell,     // offset 104
+    // fix-w25-fault-entry (F-FE-4): committed-fastpath marker +
+    // generation re-verify record. `fastpath_armed` is set LAST at
+    // commit (release) and cleared by the consume leg itself at
+    // gs:[112] once the kframe reads complete — the window a remote
+    // TCB destroy must defer reclaim across is exactly
+    // armed==1. `fastpath_rx_idx`/`fastpath_rx_gen` name the
+    // consumed thread's (idx+1, generation) incarnation so the
+    // destroy-side re-verify binds the deferral to that exact
+    // incarnation, never a recycled slot.
+    pub fastpath_rx_idx: UsercopyRecoveryCell, // offset 112
+    pub fastpath_rx_gen: UsercopyRecoveryCell, // offset 120
+    pub fastpath_armed: UsercopyRecoveryCell,  // offset 128
+    // fix-w25-fault-entry (F-FE-9): per-slot arm epoch — published
+    // FIRST in each copy's arm sequence so a disarming thread (which
+    // may have migrated off the arming CPU mid-copy) can prove
+    // slot-ownership by epoch equality before clearing a stale armed
+    // triple. A foreign re-arm flips the epoch first, so a sweep can
+    // never kill another thread's live arm.
+    pub usercopy_arm_epoch: UsercopyRecoveryCell, // offset 136
 }
 
 // F-PU-3 (w25-ucv-aliasing): the atomic repr is layout-transparent —
@@ -304,10 +355,17 @@ pub struct CpuLocal {
 const _: () = {
     assert!(core::mem::size_of::<UsercopyRecoveryCell>() == 8);
     assert!(core::mem::align_of::<UsercopyRecoveryCell>() == 8);
-    assert!(core::mem::size_of::<CpuLocal>() == 14 * 8);
+    assert!(core::mem::size_of::<CpuLocal>() == 18 * 8);
     assert!(core::mem::offset_of!(CpuLocal, usercopy_recover_rip) == 16);
     assert!(core::mem::offset_of!(CpuLocal, usercopy_start_rip) == 96);
     assert!(core::mem::offset_of!(CpuLocal, usercopy_end_rip) == 104);
+    // fix-w25-fault-entry: the F-FE-4 marker lives at gs:[112] — the
+    // consume leg and the entry backstop clear it through the GS base;
+    // a moved offset there is a silent contract break.
+    assert!(core::mem::offset_of!(CpuLocal, fastpath_armed) == 128);
+    assert!(core::mem::offset_of!(CpuLocal, fastpath_rx_idx) == 112);
+    assert!(core::mem::offset_of!(CpuLocal, fastpath_rx_gen) == 120);
+    assert!(core::mem::offset_of!(CpuLocal, usercopy_arm_epoch) == 136);
 };
 
 pub static mut CPU_LOCAL: [CpuLocal; 4] = [
@@ -326,6 +384,10 @@ pub static mut CPU_LOCAL: [CpuLocal; 4] = [
         target_kframe: 0,
         usercopy_start_rip: UsercopyRecoveryCell::new(0),
         usercopy_end_rip: UsercopyRecoveryCell::new(0),
+        fastpath_rx_idx: UsercopyRecoveryCell::new(0),
+        fastpath_rx_gen: UsercopyRecoveryCell::new(0),
+        fastpath_armed: UsercopyRecoveryCell::new(0),
+        usercopy_arm_epoch: UsercopyRecoveryCell::new(0),
     },
     CpuLocal {
         user_rsp: 0,
@@ -342,6 +404,10 @@ pub static mut CPU_LOCAL: [CpuLocal; 4] = [
         target_kframe: 0,
         usercopy_start_rip: UsercopyRecoveryCell::new(0),
         usercopy_end_rip: UsercopyRecoveryCell::new(0),
+        fastpath_rx_idx: UsercopyRecoveryCell::new(0),
+        fastpath_rx_gen: UsercopyRecoveryCell::new(0),
+        fastpath_armed: UsercopyRecoveryCell::new(0),
+        usercopy_arm_epoch: UsercopyRecoveryCell::new(0),
     },
     CpuLocal {
         user_rsp: 0,
@@ -358,6 +424,10 @@ pub static mut CPU_LOCAL: [CpuLocal; 4] = [
         target_kframe: 0,
         usercopy_start_rip: UsercopyRecoveryCell::new(0),
         usercopy_end_rip: UsercopyRecoveryCell::new(0),
+        fastpath_rx_idx: UsercopyRecoveryCell::new(0),
+        fastpath_rx_gen: UsercopyRecoveryCell::new(0),
+        fastpath_armed: UsercopyRecoveryCell::new(0),
+        usercopy_arm_epoch: UsercopyRecoveryCell::new(0),
     },
     CpuLocal {
         user_rsp: 0,
@@ -374,6 +444,10 @@ pub static mut CPU_LOCAL: [CpuLocal; 4] = [
         target_kframe: 0,
         usercopy_start_rip: UsercopyRecoveryCell::new(0),
         usercopy_end_rip: UsercopyRecoveryCell::new(0),
+        fastpath_rx_idx: UsercopyRecoveryCell::new(0),
+        fastpath_rx_gen: UsercopyRecoveryCell::new(0),
+        fastpath_armed: UsercopyRecoveryCell::new(0),
+        usercopy_arm_epoch: UsercopyRecoveryCell::new(0),
     },
 ];
 
@@ -744,7 +818,24 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
             CPU_LOCAL[cpu].target_rdi = endpoint_cap.badge;
             CPU_LOCAL[cpu].target_rdx = frame.rdx; // label
             CPU_LOCAL[cpu].target_kframe = rx_frame_addr;
+            // fix-w25-fault-entry (F-FE-4): arm the committed-consume
+            // marker LAST — a remote TCB destroy re-verifies
+            // (idx,generation) and defers the kframe's stack reclaim
+            // across this inter-leg window; the consume leg itself
+            // clears gs:[112] once every kframe read is done.
+            CPU_LOCAL[cpu]
+                .fastpath_rx_idx
+                .store((receiver_idx + 1) as u64, Ordering::Release);
+            CPU_LOCAL[cpu]
+                .fastpath_rx_gen
+                .store(receiver_entry.tcb.generation, Ordering::Release);
+            CPU_LOCAL[cpu].fastpath_armed.store(1, Ordering::Release);
         }
+        // fix-w25-fault-entry (F-FE-8): the receiver's recorded
+        // syscall_frame is consumed by the leg this commit armed —
+        // mark it dead now so the field never names a completed
+        // (stale) frame while the thread runs on to user.
+        receiver_entry.tcb.syscall_frame = 0;
 
         // crate::serial_println!("[FASTPATH CALL] current_idx={} -> receiver_idx={}, rip={:#x}, rsp={:#x}, rax={:#x}",
         //     current_idx, receiver_idx, rx_frame.user_rip, rx_frame.user_rsp, frame.rsi);
@@ -1038,7 +1129,22 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
                     CPU_LOCAL[cpu].target_rdi = tx_frame.rdi;
                     CPU_LOCAL[cpu].target_rdx = tx_frame.rdx;
                     CPU_LOCAL[cpu].target_kframe = tx_frame_addr;
+                    // fix-w25-fault-entry (F-FE-4): same
+                    // committed-consume marker — generation
+                    // re-verify on the destroy side binds the
+                    // reclaim deferral to this incarnation.
+                    CPU_LOCAL[cpu]
+                        .fastpath_rx_idx
+                        .store((reply_idx + 1) as u64, Ordering::Release);
+                    CPU_LOCAL[cpu]
+                        .fastpath_rx_gen
+                        .store(client_entry.tcb.generation, Ordering::Release);
+                    CPU_LOCAL[cpu].fastpath_armed.store(1, Ordering::Release);
                 }
+                // fix-w25-fault-entry (F-FE-8): the client's recorded
+                // syscall_frame is consumed by this leg — mark it
+                // dead now.
+                client_entry.tcb.syscall_frame = 0;
 
                 // Drop client_lock and current_thread_lock before push_recv to avoid self-deadlock!
                 drop(client_lock);
@@ -1297,7 +1403,21 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
             CPU_LOCAL[cpu].target_rdi = next_badge;
             CPU_LOCAL[cpu].target_rdx = next_label; // new client's label
             CPU_LOCAL[cpu].target_kframe = frame as *mut crate::syscall::SyscallFrame as u64;
+            // fix-w25-fault-entry (F-FE-4): same committed-consume
+            // marker — the consumed frame is the running server's
+            // own, so idx+generation re-verify names it exactly.
+            CPU_LOCAL[cpu]
+                .fastpath_rx_idx
+                .store((current_idx + 1) as u64, Ordering::Release);
+            CPU_LOCAL[cpu]
+                .fastpath_rx_gen
+                .store(current_entry.tcb.generation, Ordering::Release);
+            CPU_LOCAL[cpu].fastpath_armed.store(1, Ordering::Release);
         }
+        // fix-w25-fault-entry (F-FE-8): the server's own frame was
+        // consumed by this leg — the field must not keep naming the
+        // now-dead frame across the resumed user run.
+        current_entry.tcb.syscall_frame = 0;
 
         // crate::serial_println!("[FASTPATH CALL NEXT] current_idx={} stays running, next_client={} -> server, rip={:#x}, rsp={:#x}",
         //     current_idx, next_client_idx, frame.user_rip, frame.user_rsp);

@@ -193,7 +193,7 @@ mod tests {
     #[test]
     fn carrier_identity_verbatim() {
         let log = read_anchor(LOG);
-        assert_eq!(log.lines().count(), 91_195, "carrier line count");
+        assert_eq!(log.lines().count(), 91_194, "carrier line count");
         assert_eq!(
             sha256_of(LOG),
             "d1242b5bf1e5b2849441d5f352196adb6fde39bb5944b0f71b090e83421641c2",

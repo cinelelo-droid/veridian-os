@@ -288,6 +288,9 @@ mod tests {
             ReceiveResult::Received { sender_idx, .. } => assert_eq!(sender_idx, 1),
             ReceiveResult::Blocked => panic!("the fitting sender must serve the receiver"),
             ReceiveResult::WouldBlock => unreachable!("blocking recv never resolves would-block"),
+            ReceiveResult::FaultNotification { .. } => {
+                panic!("no fault was recorded")
+            }
         }
         assert_eq!(refused.as_slice(), &[0]);
         assert_eq!(

@@ -159,7 +159,7 @@ mod tests {
     #[test]
     fn carrier_identity() {
         let text = read_anchor(LOG);
-        assert_eq!(text.lines().count(), 107_274, "carrier line count drifted");
+        assert_eq!(text.lines().count(), 107_356, "carrier line count drifted");
         let cmd = read_anchor(LOG_CMD);
         for needle in [
             "iter1_log_sha256=9928d5830572f58f4d745edce107399eae39aca16dd5ccdc4f271bfc44fac783",
