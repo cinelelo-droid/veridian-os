@@ -3179,6 +3179,45 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/audit-sched-smp-timer/**/*.txt
 # w25-audit-sched-smp-timer sidecar rides kernel/logs/
 !kernel/logs/solo-integration/w25-audit-sched-smp-timer.cmd.txt
+# corr-w25-fix-tlb-rev evidence dir (the corrective lane's
+# evidence rides kernel/logs/corr-w25-fix-tlb-rev/; unbraced
+# twins follow because git wildmatch never expands braces in
+# gitignore):
+!kernel/logs/corr-w25-fix-tlb-rev/**/*.{log,txt}
+!kernel/logs/corr-w25-fix-tlb-rev/**/*.log
+!kernel/logs/corr-w25-fix-tlb-rev/**/*.txt
+# corr-w25-fix-tlb-rev sidecar rides kernel/logs/
+# solo-integration/ (not the lane's own dir):
+!kernel/logs/solo-integration/corr-w25-fix-tlb-rev.cmd.txt
+
+# audit-irq-ipi gate logs ride kernel/logs/
+# audit-irq-ipi/ (brace line kept verbatim for the
+# ledger; the unbraced twins carry the real negation on git 2.34.1)
+!kernel/logs/audit-irq-ipi/**/*.{log,txt}
+!kernel/logs/audit-irq-ipi/**/*.log
+!kernel/logs/audit-irq-ipi/**/*.txt
+# w25-audit-irq-ipi sidecar rides kernel/logs/solo-integration/:
+!kernel/logs/solo-integration/audit-irq-ipi.cmd.txt
+# corr-w25-acfix-rev evidence dir (the corrective lane for the
+# rev-w25-fix-acpi-firmware findings); brace line kept verbatim for
+# the sibling convention, unbraced twins follow because git
+# wildmatch never expands braces in gitignore:
+!kernel/logs/corr-w25-acfix-rev/**/*.{log,txt}
+!kernel/logs/corr-w25-acfix-rev/**/*.log
+!kernel/logs/corr-w25-acfix-rev/**/*.txt
+# corr-w25-acfix-rev sidecar rides kernel/logs/solo-integration/
+# (not the lane's own dir):
+!kernel/logs/solo-integration/corr-w25-acfix-rev.cmd.txt
+# audit-fault-entry gate logs ride kernel/logs/
+# audit-fault-entry/ (brace line kept verbatim for the
+# convention; unbraced twins are the real negations on
+# git 2.34.1):
+!kernel/logs/audit-fault-entry/**/*.{log,txt}
+!kernel/logs/audit-fault-entry/**/*.log
+!kernel/logs/audit-fault-entry/**/*.txt
+# w25-audit-fault-entry sidecar rides kernel/logs/
+# solo-integration/ (not the lane's own dir):
+!kernel/logs/solo-integration/audit-fault-entry.cmd.txt
 # fix-w25-sched-smp gate logs ride kernel/logs/
 # fix-w25-sched-smp/ (brace line kept verbatim for the
 # ledger; the unbraced twins carry the real negation on git 2.34.1)

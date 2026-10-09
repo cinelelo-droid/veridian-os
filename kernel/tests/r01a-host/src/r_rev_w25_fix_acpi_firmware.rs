@@ -119,12 +119,21 @@ fn rev_bookkeeping_records_and_scope() {
         .rev()
         .find(|l| l.starts_with("| rev-") || l.starts_with("| w25-") || l.starts_with("| corr-"))
         .expect("no lane row at TRACK-U tail");
+    // Re-aim (integrator post-#773): successor lanes own the END row
+    // now; admit any successor through the shared hatch.
     assert!(
-        last_row.starts_with("| rev-w25-fix-acpi-firmware |"),
-        "TRACK-U END row is not this lane: {}",
+        last_row.starts_with("| rev-w25-fix-acpi-firmware |")
+            || crate::successor_admits(last_row),
+        "TRACK-U END row is not this lane or an admitted successor: {}",
         &last_row[..60.min(last_row.len())]
     );
-    assert!(last_row.contains("REVISE"));
+    // Re-aim (integrator post-#773): the REVISE verdict lives on
+    // this lane's own row, not necessarily the END row.
+    let own_row = tracku
+        .lines()
+        .find(|l| l.starts_with("| rev-w25-fix-acpi-firmware |"))
+        .expect("own TRACK-U row missing");
+    assert!(own_row.contains("REVISE"));
     // lib.rs x3: sorted MODS seat, pair-adjacent ROWS seat, END decl.
     let lib = read("kernel/tests/r01a-host/src/lib.rs");
     let mods_seat = "\"r_rev_w25_fix_acpi_firmware\"";
@@ -151,10 +160,18 @@ fn rev_bookkeeping_records_and_scope() {
         !between.contains("\"| w25-fix-") || between.matches("\"|").count() <= 2,
         "ROWS seat not pair-adjacent"
     );
+    // Re-aim (integrator post-#773): successor decls own the tail;
+    // admit them through the shared hatch.
+    let last_decl = lib
+        .trim_end()
+        .lines()
+        .last()
+        .expect("lib.rs tail")
+        .trim();
     assert!(
-        lib.trim_end()
-            .ends_with("pub mod r_rev_w25_fix_acpi_firmware;"),
-        "END decl missing"
+        last_decl == "pub mod r_rev_w25_fix_acpi_firmware;"
+            || crate::successor_admits(last_decl),
+        "END decl missing or unadmitted successor: {last_decl}"
     );
     // .gitignore negations: braced line + unbraced twins + sidecar.
     let gi = read(".gitignore");
@@ -355,10 +372,10 @@ fn rev_census_cells_rederived() {
     assert_eq!(loc, KERNEL_SRC_LOC_CENSUS, "kernel/src loc drifted");
 }
 
-const ROWS_CENSUS: usize = 1_185; // Re-aim integrator post-#768: live
-const DECLS_CENSUS: usize = 1_431; // Re-aim integrator post-#768: live (matches-convention incl. comments)
-const DEFECT_SITES_CENSUS: usize = 1_242; // Re-aim integrator post-#768: live at merge (+9 own defect fns)
-const KERNEL_SRC_LOC_CENSUS: usize = 169_191; // Re-aim integrator post-#768: live (all-files octet convention)
+const ROWS_CENSUS: usize = 1_188; // Re-aim integrator post-#773: live
+const DECLS_CENSUS: usize = 1_434; // Re-aim integrator post-#773: live (matches-convention incl. comments)
+const DEFECT_SITES_CENSUS: usize = 1_254; // Re-aim integrator post-#773: live (whole-tree convention)
+const KERNEL_SRC_LOC_CENSUS: usize = 169_347; // Re-aim integrator post-#773: live (all-files octet convention)
 
 // ---------------------------------------------------------------------
 // Expected-red defect pins: assert the FIXED state of each finding.

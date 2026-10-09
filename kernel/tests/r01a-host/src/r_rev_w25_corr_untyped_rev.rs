@@ -454,8 +454,8 @@ mod tests {
         // present verbatim.
         // Re-aim integrator post-#766: the sibling rev pin's cells
         // were re-anchored to the live tree by subsequent merges
-        // (1_185/1_398/1_242/169_128/19_521 at this merge's tip; Re-aim integrator post-#770).
-        for lit in ["1_185", "1_398", "1_242", "169_128", "19_521"] /* Re-aim integrator post-#770: sibling cells re-anchored */ {
+        // (1_186/1_399/1_242/169_158/19_521 at this merge's tip; Re-aim integrator post-#771).
+        for lit in ["1_188", "1_401", "1_254", "169_257", "19_521"] /* Re-aim integrator post-#773: sibling cells re-anchored */ {
             assert!(rev.contains(lit), "re-aimed census cell absent: {lit}");
         }
     }
