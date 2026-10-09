@@ -589,7 +589,7 @@ pub extern "C" fn page_fault_handler(frame: &mut InterruptFrame) {
     // deadlock on the serial lock while the copy's own recovery arm
     // stands ready. Only redirect when the faulting RIP is in the
     // [start, end) window the copy armed; the same misdirection guard
-    // as before (a nested handler's unrelated kernel #PF must not
+    // as before -- (a nested handler's unrelated kernel #PF must not
     // ride the recovery label).
     if frame.cs & 3 != 3 {
         if let Some(recover_rip) =
