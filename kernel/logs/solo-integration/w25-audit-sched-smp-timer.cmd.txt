@@ -30,12 +30,61 @@ test result: FAILED. 8 passed; 8 failed; 0 ignored; 0 measured; 14422 filtered o
  window_diff red only until the records-pin commit fills LANE_HEAD)
 
 == gate: module pin suite (post-LANE_HEAD re-run) ==
-[tail -- filled after post-commit re-run below]
+[tail]
+running 16 tests
+test r_audit_sched_smp_timer::tests::defect_sched5_nm_handler_blocking_lock ... FAILED
+test r_audit_sched_smp_timer::tests::added_files_ascii ... ok
+test r_audit_sched_smp_timer::tests::defect_sched7_programmed_interval_charge ... FAILED
+test r_audit_sched_smp_timer::tests::audit_doc_exists_and_pins_sha ... ok
+test r_audit_sched_smp_timer::tests::defect_sched4_irq_side_still_blocking ... FAILED
+test r_audit_sched_smp_timer::tests::defect_sched4_unblock_hold_not_irq_atomic ... FAILED
+test r_audit_sched_smp_timer::tests::defect_sched6_ipi_sent_under_target_queue_hold ... FAILED
+test r_audit_sched_smp_timer::tests::defect_sched8_pull_enqueue_drop_uncounted ... FAILED
+test r_audit_sched_smp_timer::tests::defect_sched9_post_commit_early_return ... FAILED
+test r_audit_sched_smp_timer::tests::findings_rows_present ... ok
+test r_audit_sched_smp_timer::tests::defective_sites_verbatim_at_pin ... ok
+test r_audit_sched_smp_timer::tests::lexical_spine_recount ... ok
+test r_audit_sched_smp_timer::tests::honest_negatives_hold ... ok
+test r_audit_sched_smp_timer::tests::window_diff_is_records_only ... ok
+test r_audit_sched_smp_timer::tests::lane_records_admitted ... ok
+test r_audit_sched_smp_timer::tests::census_re_derived_at_pin_point ... ok
+failures:
+---- r_audit_sched_smp_timer::tests::defect_sched5_nm_handler_blocking_lock stdout ----
+thread 'r_audit_sched_smp_timer::tests::defect_sched5_nm_handler_blocking_lock' (16019) panicked at src/r_audit_sched_smp_timer.rs:213:9:
+F-SCHED-5 healed: #NM handler no longer takes a blocking CORE_QUEUES lock
+---- r_audit_sched_smp_timer::tests::defect_sched7_programmed_interval_charge stdout ----
+thread 'r_audit_sched_smp_timer::tests::defect_sched7_programmed_interval_charge' (16021) panicked at src/r_audit_sched_smp_timer.rs:253:9:
+F-SCHED-7 healed: elapsed is measured, not the programmed-interval shadow
+---- r_audit_sched_smp_timer::tests::defect_sched4_irq_side_still_blocking stdout ----
+thread 'r_audit_sched_smp_timer::tests::defect_sched4_irq_side_still_blocking' (16017) panicked at src/r_audit_sched_smp_timer.rs:199:9:
+F-SCHED-4 healed (irq side): drain_expired_timer_events THREADS hold is non-blocking
+---- r_audit_sched_smp_timer::tests::defect_sched4_unblock_hold_not_irq_atomic stdout ----
+thread 'r_audit_sched_smp_timer::tests::defect_sched4_unblock_hold_not_irq_atomic' (16018) panicked at src/r_audit_sched_smp_timer.rs:176:9:
+F-SCHED-4 healed: unblock_thread_inner_pred's CORE_QUEUES+THREADS hold is IRQ-atomic
+---- r_audit_sched_smp_timer::tests::defect_sched6_ipi_sent_under_target_queue_hold stdout ----
+thread 'r_audit_sched_smp_timer::tests::defect_sched6_ipi_sent_under_target_queue_hold' (16020) panicked at src/r_audit_sched_smp_timer.rs:238:9:
+F-SCHED-6 healed: the queue guard is released before send_preemption_ipi
+---- r_audit_sched_smp_timer::tests::defect_sched8_pull_enqueue_drop_uncounted stdout ----
+thread 'r_audit_sched_smp_timer::tests::defect_sched8_pull_enqueue_drop_uncounted' (16022) panicked at src/r_audit_sched_smp_timer.rs:267:9:
+F-SCHED-8 healed: pull-mailbox overflow is no longer silently discarded
+---- r_audit_sched_smp_timer::tests::defect_sched9_post_commit_early_return stdout ----
+thread 'r_audit_sched_smp_timer::tests::defect_sched9_post_commit_early_return' (16023) panicked at src/r_audit_sched_smp_timer.rs:288:9:
+F-SCHED-9 healed: the cpu>=4 guard precedes the switch side-effects
+failures:
+    r_audit_sched_smp_timer::tests::defect_sched4_irq_side_still_blocking
+    r_audit_sched_smp_timer::tests::defect_sched4_unblock_hold_not_irq_atomic
+    r_audit_sched_smp_timer::tests::defect_sched5_nm_handler_blocking_lock
+    r_audit_sched_smp_timer::tests::defect_sched6_ipi_sent_under_target_queue_hold
+    r_audit_sched_smp_timer::tests::defect_sched7_programmed_interval_charge
+    r_audit_sched_smp_timer::tests::defect_sched8_pull_enqueue_drop_uncounted
+    r_audit_sched_smp_timer::tests::defect_sched9_post_commit_early_return
+test result: FAILED. 9 passed; 7 failed; 0 ignored; 0 measured; 14422 filtered out; finished in 0.12s
+error: test failed, to rerun pass `--lib`
 
 == gate: abi-freeze ==
 $ bash tools/check-abi-freeze.sh
 PASS (bound proof @ 2ab1e90cfc69) (amendment-backed drift): 18 drifted row(s) covered by 1 new marker(s)
-PASS: no manifest-touching commits since latest gated manifest commit 2ab1e90cfc69 — provenance walk empty
+PASS: no manifest-touching commits since latest gated manifest commit 2ab1e90cfc69 -- provenance walk empty
 PASS: frozen surface identical to committed manifest (regen provenance verified)
 
 == gate: rustfmt --edition 2021 (pin file) == clean

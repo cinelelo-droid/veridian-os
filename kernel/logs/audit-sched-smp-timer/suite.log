@@ -1,47 +1,42 @@
 running 16 tests
+test r_audit_sched_smp_timer::tests::defect_sched5_nm_handler_blocking_lock ... FAILED
 test r_audit_sched_smp_timer::tests::added_files_ascii ... ok
+test r_audit_sched_smp_timer::tests::defect_sched7_programmed_interval_charge ... FAILED
 test r_audit_sched_smp_timer::tests::audit_doc_exists_and_pins_sha ... ok
 test r_audit_sched_smp_timer::tests::defect_sched4_irq_side_still_blocking ... FAILED
-test r_audit_sched_smp_timer::tests::defect_sched5_nm_handler_blocking_lock ... FAILED
-test r_audit_sched_smp_timer::tests::defect_sched7_programmed_interval_charge ... FAILED
 test r_audit_sched_smp_timer::tests::defect_sched4_unblock_hold_not_irq_atomic ... FAILED
-test r_audit_sched_smp_timer::tests::defect_sched9_post_commit_early_return ... FAILED
-test r_audit_sched_smp_timer::tests::defect_sched8_pull_enqueue_drop_uncounted ... FAILED
-test r_audit_sched_smp_timer::tests::findings_rows_present ... ok
 test r_audit_sched_smp_timer::tests::defect_sched6_ipi_sent_under_target_queue_hold ... FAILED
-test r_audit_sched_smp_timer::tests::window_diff_is_records_only ... FAILED
+test r_audit_sched_smp_timer::tests::defect_sched8_pull_enqueue_drop_uncounted ... FAILED
+test r_audit_sched_smp_timer::tests::defect_sched9_post_commit_early_return ... FAILED
+test r_audit_sched_smp_timer::tests::findings_rows_present ... ok
 test r_audit_sched_smp_timer::tests::defective_sites_verbatim_at_pin ... ok
 test r_audit_sched_smp_timer::tests::lexical_spine_recount ... ok
 test r_audit_sched_smp_timer::tests::honest_negatives_hold ... ok
+test r_audit_sched_smp_timer::tests::window_diff_is_records_only ... ok
 test r_audit_sched_smp_timer::tests::lane_records_admitted ... ok
 test r_audit_sched_smp_timer::tests::census_re_derived_at_pin_point ... ok
 failures:
----- r_audit_sched_smp_timer::tests::defect_sched4_irq_side_still_blocking stdout ----
-thread 'r_audit_sched_smp_timer::tests::defect_sched4_irq_side_still_blocking' (14931) panicked at src/r_audit_sched_smp_timer.rs:199:9:
-F-SCHED-4 healed (irq side): drain_expired_timer_events THREADS hold is non-blocking
 ---- r_audit_sched_smp_timer::tests::defect_sched5_nm_handler_blocking_lock stdout ----
-thread 'r_audit_sched_smp_timer::tests::defect_sched5_nm_handler_blocking_lock' (14933) panicked at src/r_audit_sched_smp_timer.rs:213:9:
+thread 'r_audit_sched_smp_timer::tests::defect_sched5_nm_handler_blocking_lock' (16019) panicked at src/r_audit_sched_smp_timer.rs:213:9:
 F-SCHED-5 healed: #NM handler no longer takes a blocking CORE_QUEUES lock
 ---- r_audit_sched_smp_timer::tests::defect_sched7_programmed_interval_charge stdout ----
-thread 'r_audit_sched_smp_timer::tests::defect_sched7_programmed_interval_charge' (14935) panicked at src/r_audit_sched_smp_timer.rs:253:9:
+thread 'r_audit_sched_smp_timer::tests::defect_sched7_programmed_interval_charge' (16021) panicked at src/r_audit_sched_smp_timer.rs:253:9:
 F-SCHED-7 healed: elapsed is measured, not the programmed-interval shadow
+---- r_audit_sched_smp_timer::tests::defect_sched4_irq_side_still_blocking stdout ----
+thread 'r_audit_sched_smp_timer::tests::defect_sched4_irq_side_still_blocking' (16017) panicked at src/r_audit_sched_smp_timer.rs:199:9:
+F-SCHED-4 healed (irq side): drain_expired_timer_events THREADS hold is non-blocking
 ---- r_audit_sched_smp_timer::tests::defect_sched4_unblock_hold_not_irq_atomic stdout ----
-thread 'r_audit_sched_smp_timer::tests::defect_sched4_unblock_hold_not_irq_atomic' (14932) panicked at src/r_audit_sched_smp_timer.rs:176:9:
+thread 'r_audit_sched_smp_timer::tests::defect_sched4_unblock_hold_not_irq_atomic' (16018) panicked at src/r_audit_sched_smp_timer.rs:176:9:
 F-SCHED-4 healed: unblock_thread_inner_pred's CORE_QUEUES+THREADS hold is IRQ-atomic
----- r_audit_sched_smp_timer::tests::defect_sched9_post_commit_early_return stdout ----
-thread 'r_audit_sched_smp_timer::tests::defect_sched9_post_commit_early_return' (14937) panicked at src/r_audit_sched_smp_timer.rs:288:9:
-F-SCHED-9 healed: the cpu>=4 guard precedes the switch side-effects
----- r_audit_sched_smp_timer::tests::defect_sched8_pull_enqueue_drop_uncounted stdout ----
-thread 'r_audit_sched_smp_timer::tests::defect_sched8_pull_enqueue_drop_uncounted' (14936) panicked at src/r_audit_sched_smp_timer.rs:267:9:
-F-SCHED-8 healed: pull-mailbox overflow is no longer silently discarded
 ---- r_audit_sched_smp_timer::tests::defect_sched6_ipi_sent_under_target_queue_hold stdout ----
-thread 'r_audit_sched_smp_timer::tests::defect_sched6_ipi_sent_under_target_queue_hold' (14934) panicked at src/r_audit_sched_smp_timer.rs:238:9:
+thread 'r_audit_sched_smp_timer::tests::defect_sched6_ipi_sent_under_target_queue_hold' (16020) panicked at src/r_audit_sched_smp_timer.rs:238:9:
 F-SCHED-6 healed: the queue guard is released before send_preemption_ipi
----- r_audit_sched_smp_timer::tests::window_diff_is_records_only stdout ----
-thread 'r_audit_sched_smp_timer::tests::window_diff_is_records_only' (14943) panicked at src/r_audit_sched_smp_timer.rs:387:9:
-assertion `left != right` failed: records-pin commit must fill LANE_HEAD
-  left: "PENDING_UNTIL_CONTENT_COMMIT"
- right: "PENDING_UNTIL_CONTENT_COMMIT"
+---- r_audit_sched_smp_timer::tests::defect_sched8_pull_enqueue_drop_uncounted stdout ----
+thread 'r_audit_sched_smp_timer::tests::defect_sched8_pull_enqueue_drop_uncounted' (16022) panicked at src/r_audit_sched_smp_timer.rs:267:9:
+F-SCHED-8 healed: pull-mailbox overflow is no longer silently discarded
+---- r_audit_sched_smp_timer::tests::defect_sched9_post_commit_early_return stdout ----
+thread 'r_audit_sched_smp_timer::tests::defect_sched9_post_commit_early_return' (16023) panicked at src/r_audit_sched_smp_timer.rs:288:9:
+F-SCHED-9 healed: the cpu>=4 guard precedes the switch side-effects
 failures:
     r_audit_sched_smp_timer::tests::defect_sched4_irq_side_still_blocking
     r_audit_sched_smp_timer::tests::defect_sched4_unblock_hold_not_irq_atomic
@@ -50,6 +45,5 @@ failures:
     r_audit_sched_smp_timer::tests::defect_sched7_programmed_interval_charge
     r_audit_sched_smp_timer::tests::defect_sched8_pull_enqueue_drop_uncounted
     r_audit_sched_smp_timer::tests::defect_sched9_post_commit_early_return
-    r_audit_sched_smp_timer::tests::window_diff_is_records_only
-test result: FAILED. 8 passed; 8 failed; 0 ignored; 0 measured; 14422 filtered out; finished in 0.12s
+test result: FAILED. 9 passed; 7 failed; 0 ignored; 0 measured; 14422 filtered out; finished in 0.12s
 error: test failed, to rerun pass `--lib`
