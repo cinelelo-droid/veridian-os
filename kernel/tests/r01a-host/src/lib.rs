@@ -12265,6 +12265,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_cap_prctl", /* Re-aim (rev-w25-cap-prctl): review pin mod admitted sorted */
         "r_rev_w25_chroot_pivot", /* Re-aim (rev-w25-chroot-pivot): review pin mod admitted sorted */
         "r_rev_w25_close_range", /* Re-aim (rev-w25-close-range): review pin mod admitted sorted */
+        "r_rev_w25_corr_vu", /* Re-aim (rev-w25-corr-vu): corr-review pin mod admitted sorted */
         "r_rev_w25_copy_file_range", /* Re-aim (rev-w25-copy-file-range): review pin mod admitted sorted */
         "r_rev_w25_dns_resolve", /* Re-aim (rev-w25-dns-resolve): review pin mod admitted sorted */
         "r_rev_w25_enosys_frontier", /* Re-aim (rev-w25-enosys-frontier): review pin mod admitted sorted */
@@ -13731,6 +13732,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-fileio-persist-rev |", /* Re-aim (rev-w25-fileio-persist): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-fix-vspace-ucv-rev |", /* Re-aim (rev-w25-fix-vspace-ucv): review ledger row admitted sorted */
         "| corr-w25-fix-vspace-ucv |", /* Re-aim (corr-w25-fix-vspace-ucv): corr ledger row admitted (pair-adjacent to the rev row) */
+        "| w25-corr-vu-rev |", /* Re-aim (rev-w25-corr-vu): corr-review ledger row admitted (pair-adjacent to the corr row) */
         "| w25-fork-exec |", /* Re-aim (w25-fork-exec): this lane's ledger row admitted sorted */
         "| w25-fork-exec-rev |", /* Re-aim (rev-w25-fork-exec): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-fspick |", /* Re-aim (w25-fspick): this lane's ledger row admitted sorted */
@@ -29065,6 +29067,17 @@ pub mod r_rev_w25_fix_vspace_ucv;
 // hatch.
 /* Re-aim (corr-w25-fix-vspace-ucv): this lane's END decl */
 pub mod r_corr_w25_fix_vspace_ucv;
+
+// Lane `rev-w25-corr-vu`: the hostile re-verification of
+// the corr-w25-fix-vspace-ucv heals (PR #715) at merged
+// tip `b4e44487a`. Doc
+// docs/tracku/reviews/w25-corr-vu.md; sidecar
+// kernel/logs/solo-integration/rev-w25-corr-vu.cmd.txt;
+// evidence kernel/logs/rev-w25-corr-vu/; TRACK-U +1 END
+// row | w25-corr-vu-rev |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (rev-w25-corr-vu): this lane's END decl */
+pub mod r_rev_w25_corr_vu;
 
 // rev-w25-broker-dropbomb: the hostile independent review of the
 // w25-broker-dropbomb merge 0592b932e (PR #713) -- 9 green

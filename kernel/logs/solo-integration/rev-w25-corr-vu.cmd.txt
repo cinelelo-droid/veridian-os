@@ -1,0 +1,76 @@
+TIMESTAMP: 2026-10-09 UTC
+RUNNER:    rev-w25-corr-vu session (hostile re-verification;
+           git + source reads + host pin suite +
+           check-abi-freeze; no runtime evidence claimed)
+BASE:      origin/wave1-integration merged tip
+           b4e44487a3c27cdbd51427ccf5f2e8adf642142a (dash tip
+           carrying the corr merge 3e776e238 = PR #715 and the
+           integrator heal; remote also carries
+           wave1/integration slash at 1f5e79d42 without the
+           merges -- PR base stays the slash branch)
+BRANCH:    rev/w25-corr-vu
+PR:        rev-w25-corr-vu (base wave1/integration)
+VERDICT:   REVISE -- 0C / 0M / 0m / 3n (F-CVU-REV-1..3)
+
+HOSTILE METHOD: every claimed heal re-derived from the
+merged tree by source read -- CAP-hold serialization
+algebra on mark->commit->unmark vs destroy's
+consult/rescan/tombstone; full lock-graph enumeration of
+the new CAP->EDIT->THREADS[i] edge and every audited
+inverse; all 21 table_at_mut call sites classified against
+the doc's stated classes; a transitive panic-op walk from
+SYS_VSPACE_CREATE through every fallible callee of
+create_new_vspace; writer/reader interleave algebra on the
+usercopy armed-window cells under single-writer TSO;
+byte-level diff of the heal hunks for new defects; the
+integrator's successor_admits re-aim checked against the
+admit table's contents.
+
+REVIEW INVOCATION: `docs/tracku/reviews/w25-corr-vu.md`
+(VERDICT REVISE -- 0C/0M/0m/3n); pin module
+`kernel/tests/r01a-host/src/r_rev_w25_corr_vu.rs`
+(11 green + 3 expected-red defect pins = 14 tests).
+
+EVIDENCE: kernel/logs/rev-w25-corr-vu/
+  rev1-serialization.txt -- CAP-hold race-closure algebra
+  rev3-callsite-census.txt -- 21 table_at_mut sites classified
+  rev4-door-path-panic-walk.txt -- transitive callee audit
+  rev5-interleave.txt -- TSO write/read interleave for the
+      confirm; the residual (0,E) phantom derivation
+  lockgraph.txt -- every audited THREADS/CAP/EDIT inverse
+  heal-diff-scope.txt -- heal-commit hunks + new-defect hunt
+  findings.txt -- F-CVU-REV-1..3 verbatim blocks
+  pin-tail.txt -- verbatim cargo tail (11/14 ok + 3 EXPECTED-RED)
+  abi-freeze.txt -- verbatim check-abi-freeze tail
+GATES:
+  [gate tail lines appended below at run time]
+
+PAIRED ATTRIBUTION: this lane reviews the corrective leg
+corr-w25-fix-vspace-ucv (merge 3e776e238, heal 4453a0a89),
+whose own records assert the healed states host-side; the
+prior review rev-w25-fix-vspace-ucv authored the defect_*
+pins this lane checks for non-vacuity.
+
+RESIDUALS: three n-grade residuals survive the heals, all
+documented in the review doc's FINDINGS and pinned by the
+expected-red defect_* tests:
+  F-CVU-REV-1 (n) table_at_mut doc class enumeration still
+    incomplete (map_mmio_region/rollback_mmio_installs raw
+    workers under VMM.lock(); ecam.rs twin site unlisted;
+    VMM self-test unlisted) -- mechanism sound, doc false.
+  F-CVU-REV-2 (n) alloc_zeroed_table:1791 .expect still on
+    the VSPACE_CREATE door path via the telemetry map chain
+    -- same unreachable-phys caveat, one level deep.
+  F-CVU-REV-3 (n) seq-lock confirm stabilizes recover only;
+    (0,E) phantom bounds tear survives a same-fn rearm ABA.
+  pin-suite: cargo test --lib r_rev_w25_corr_vu -> 11 passed,
+    3 failed -- all three are the EXPECTED-RED defect pins
+    (defect_n_cvu_rev{1,2,3} firing "unhealed" messages);
+    verbatim tail in rev-w25-corr-vu/pin-tail.txt.
+  abi-freeze: tools/check-abi-freeze.sh -> PASS: all 79
+    manifest-touching transition(s) amendment-covered;
+    frozen surface identical; verbatim tail in
+    rev-w25-corr-vu/abi-freeze.txt.
+  rustfmt: rustfmt --edition 2021 --check
+    kernel/tests/r01a-host/src/r_rev_w25_corr_vu.rs -> clean.
+  US-ASCII: lane-authored files + diffs only ASCII.

@@ -1,0 +1,47 @@
+rev-w25-corr-vu -- findings verbatim (VERDICT REVISE -- 0C/0M/0m/3n)
+=================================================================
+
+F-CVU-REV-1 (n): REV-3 residual -- table_at_mut doc's
+kernel-PML4 writer class still under-enumerates.
+  kernel/src/mm/vmm.rs:602-631 (doc), :241/:262
+  (map_mmio_region -> map_page_install under VMM.lock()),
+  :329/:330 (rollback_mmio_installs -> rollback_install
+  under VMM.lock()); kernel/src/pci/ecam.rs:332/:344
+  (unlisted twin caller, VMM+EDIT); vmm.rs:1986-2057 (VMM
+  self-test writer, unlisted).
+  Mechanism: doc claims kernel-PML4 writers ARE "VMM.lock()
+  callers of the *_no_flush twins" -- map_mmio_region calls
+  the raw workers, falsifying the universal; ecam is a twin
+  caller absent from the site list. Serialization invariant
+  holds at every site (VMM.lock() is the kernel-tree
+  serializer; disjoint trees stand) -- doc-grade.
+
+F-CVU-REV-2 (n): REV-4 residual -- alloc_zeroed_table's
+`.expect("Direct map overflow while zeroing page table")`
+(vmm.rs:1791) still reachable on the SYS_VSPACE_CREATE door
+path via telemetry map_page -> map_page_install ->
+alloc_table_journaled (:1767).
+  Mechanism: same class as the three healed expects --
+  unreachable with real PMM phys but still a panic-capable
+  op on a user door; the corr doc's "no user-triggerable
+  kernel panic" claim is falsified one level deep.
+
+F-CVU-REV-3 (n): REV-5 residual -- the confirm stabilizes
+only usercopy_recover_rip; the bounds pair can still tear
+to (0, E) under a same-function disarm+rearm ABA.
+  kernel/src/arch/x86_64/interrupts.rs:354-396.
+  Mechanism: identical republished triple means
+  recover==R across incarnations; a reader seeing
+  recover=R, start=0 (disarm window), end=E, confirm=R
+  admits a phantom [0,E) window -> wrong redirect for any
+  kernel rip < E (kernel-fault-only consults, cs gate
+  :478/:555). Four-way interleave required; closure needs a
+  triple compare or seq/epoch cell.
+
+VERIFIED CLEAN: REV-1 rescan (all slots, gen-exact+!dying,
+real pre-tombstone Err, CAP-serialized closure, acyclic
+CAP->EDIT->THREADS[i]); REV-2 pre-healed; REV-4 own-span +
+rollback arms; REV-5 confirm ordering + bounded loop +
+cross-fn coverage; integrator successor_admits re-aim
+honest; all five defect_*_vu_rev* pins assert real state;
+zero new defects in heal hunks.

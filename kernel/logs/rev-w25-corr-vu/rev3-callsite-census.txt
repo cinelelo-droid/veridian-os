@@ -1,0 +1,52 @@
+rev-w25-corr-vu evidence -- REV-3 table_at_mut census (21 sites)
+================================================================
+
+All 21 `Self::table_at_mut(` sites and their enclosing
+accessors, classified against the doc's stated classes:
+
+  map_page_install          :833,841,855,879,896 (5)
+  map_huge_install          :1009,1017,1031      (3)
+  map_gigantic_install      :1058,1065           (2)
+  unmap_page_no_flush       :1249,1260,1271      (3)
+  unmap_page_expect         :1332,1347,1360      (3)
+  reprotect_page_expect     :1420,1436,1450      (3)
+  rollback_install          :1739,1742           (2)
+
+Callers reaching those accessors:
+
+  PROCESS-TREE class (PAGE_TABLE_EDIT_LOCK held) -- matches
+  the doc's class 1:
+    map_page :950 EDIT        -> map_page_install
+    map_huge_page :1116 EDIT  -> map_huge_install
+    map_gigantic_page :1182 E -> map_gigantic_install
+    unmap_page :1223/1292 E   -> unmap_page_no_flush
+    unmap_page_expect :1319 E -> unmap_page_expect
+    reprotect_page_expect :1407 E -> reprotect_page_expect
+    (their Err arms -> rollback_install under same EDIT)
+
+  KERNEL-PML4 class -- doc says "VMM.lock() callers of the
+  *_no_flush twins" and lists amd_vi.rs:581,
+  intel_vtd.rs:1764, mm/mod.rs:176/181/336:
+    amd_vi.rs:581      VMM.lock() :575 -> map_page_no_flush
+    intel_vtd.rs:1764  VMM.lock()      -> map_page_no_flush
+    mm/mod.rs:176/181  VMM.lock() :164 -> map_page_no_flush
+    mm/mod.rs:336      VMM.lock() :328 -> map_page_no_flush
+    ecam.rs:332/:344   VMM.lock() :328 + EDIT :329 ->
+                       map_page_no_flush / unmap_page_no_flush
+                       *** UNLISTED IN THE DOC ENUMERATION ***
+    map_mmio_region    VMM.lock() :241 -> map_page_install :262
+    rollback_mmio_installs VMM.lock() :329 -> rollback_install :330
+                       *** RAW WORKER CALLS, NOT *_no_flush
+                           TWINS -- OUTSIDE THE STATED CLASS ***
+    vmm self_test      VMM.lock() :1986 -> map_page :1987,
+                       unmap_page :2018, map_page :2044/:2057
+                       *** UNLISTED (boot-time test path) ***
+
+Serialization invariant check: every kernel-tree writer
+holds VMM.lock() (the kernel manager is the VMM singleton);
+every process-tree writer holds PAGE_TABLE_EDIT_LOCK;
+disjoint trees, single serializer each -- the INVARIANT is
+true at every site enumerated. What is false is the doc's
+universal class statement ("Kernel-PML4 writers ARE
+VMM.lock() callers of the *_no_flush twins") and its site
+enumeration -- F-CVU-REV-1 (n), doc-grade.
