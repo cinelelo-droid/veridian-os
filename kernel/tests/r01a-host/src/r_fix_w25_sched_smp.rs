@@ -65,7 +65,7 @@ mod tests {
     /// lane window `BASE..LANE_HEAD`, never a moving HEAD.
     /// Filled by the freeze commit that follows the content
     /// commit (mega2 convention).
-    const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+    const LANE_HEAD: &str = "d47cb19872e4a1ab25f2438e07b6d26d62a261a5";
     const BASE: &str = "0b13f4bd941ebddefc7e778336c5fee6f16d53e2";
     const LANE: &str = "w25-sched-smp";
     const SCHED: &str = "kernel/src/sched/scheduler.rs";
