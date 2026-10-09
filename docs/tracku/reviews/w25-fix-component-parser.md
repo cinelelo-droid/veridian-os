@@ -159,6 +159,8 @@ remains reachable.
 `kernel/tests/r01a-host/src/r_rev_w25_fix_component_parser.rs` -- 12
 green re-derivation/bookkeeping pins + 2 expected-red `defect_*` pins
 asserting the corrected shapes (red until an integrator heal lands
-the records fixes). Gates, verbatim tails, and evidence pointers
-live in `kernel/logs/solo-integration/rev-w25-fix-component-parser.cmd.txt`
+the records fixes). TRACK-U END row `| w25-fix-component-parser-rev |`;
+AUDIT_FINDINGS rows `### rev-w25-fix-component-parser` (F-CPFX-REV-1/2,
+Status OPEN). Gates, verbatim tails, and evidence pointers live in
+`kernel/logs/solo-integration/rev-w25-fix-component-parser.cmd.txt`
 + `kernel/logs/rev-w25-fix-component-parser/`.
