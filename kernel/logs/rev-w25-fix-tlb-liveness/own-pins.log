@@ -1,0 +1,45 @@
+715 |     fn defect_M_w25hs_rev2_stage_span_shas_not_merged_tip() {
+
+   --> src/r_rev_w25_fchmodat2.rs:512:8
+512 |     fn defect_F_w25f2_rev1_loader_diff3_markers() {
+
+   --> src/r_rev_w25_fchmodat2.rs:543:8
+543 |     fn defect_F_w25f2_rev2_pin_marker_blindness() {
+
+   --> src/r_rev_w25_mount_setattr.rs:609:8
+609 |     fn defect_F_w25sb_rev1_mark_multiplicity_2x() {
+
+   --> src/r_rev_w25_mount_setattr.rs:631:8
+631 |     fn defect_F_w25sb_rev2_grafted_sha_stale() {
+
+   --> src/r_rev_w25_faccessat2.rs:480:8
+480 |     fn defect_F_w25ft_rev1_leg_comment_47b() {
+
+   --> src/r_rev_w25_faccessat2.rs:499:8
+499 |     fn defect_F_w25ft_rev2_msk_doc_understates() {
+
+   --> src/r_rev_w25_fspick.rs:565:8
+565 |     fn defect_F_w25pi_rev1_elf_sha_provenance() {
+
+   --> src/r_rev_w25_fspick.rs:608:8
+608 |     fn defect_F_w25pi_rev2_pickfd_pin_attribution() {
+
+   --> src/r_rev_w25_process_madvise.rs:742:8
+742 |     fn defect_F_w25mv_rev1_done_line_counter_count() {
+
+   --> src/r_rev_w25_process_madvise.rs:774:8
+774 |     fn defect_F_w25mv_rev2_clause_frame_unanchored() {
+
+   --> src/r_rev_w25_epoll_pwait2.rs:756:8
+756 |     fn defect_F_w25pw_rev1_cnt_mark_ok1_overclaim() {
+
+   --> src/r_rev_w25_epoll_pwait2.rs:778:8
+778 |     fn defect_F_w25pw_rev2_wait4_envelope_undisclosed() {
+
+   --> src/r_rev_w25_mempolicy_home.rs:661:8
+661 |     fn defect_F_w25mh_rev1_stale_graft_narrative() {
+
+   --> src/r_rev_w25_mempolicy_home.rs:702:8
+
+===
+Stopped waiting for output after 24.0 seconds. Command running in background with ID: 98ac1f. Run get_output with timeout if you need to wait.
