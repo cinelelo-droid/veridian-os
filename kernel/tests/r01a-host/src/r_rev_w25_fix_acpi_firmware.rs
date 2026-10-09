@@ -86,9 +86,11 @@ fn rev_merge_identity_and_parents() {
         "merge subject drifted: {}",
         subj
     );
-    // The impl lane's frozen head is the merged second parent.
-    let lane_head = git(&["rev-parse", MERGE_P2]);
-    assert_eq!(lane_head.trim(), FIX_LANE_HEAD);
+    // The impl lane's frozen LANE_HEAD is an ancestor of the
+    // merged second parent (freeze anchor; evidence commits ride
+    // on top up to the tip ab305f940).
+    let anc = git(&["merge-base", FIX_LANE_HEAD, MERGE_P2]);
+    assert_eq!(anc.trim(), FIX_LANE_HEAD);
     let base = git(&["merge-base", MERGE_P1, MERGE_P2]);
     assert_eq!(base.trim(), FIX_BASE);
 }
