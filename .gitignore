@@ -3179,3 +3179,12 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/audit-sched-smp-timer/**/*.txt
 # w25-audit-sched-smp-timer sidecar rides kernel/logs/
 !kernel/logs/solo-integration/w25-audit-sched-smp-timer.cmd.txt
+# fix-w25-sched-smp gate logs ride kernel/logs/
+# fix-w25-sched-smp/ (brace line kept verbatim for the
+# ledger; the unbraced twins carry the real negation on git 2.34.1)
+!kernel/logs/fix-w25-sched-smp/**/*.{log,txt}
+!kernel/logs/fix-w25-sched-smp/**/*.log
+!kernel/logs/fix-w25-sched-smp/**/*.txt
+# fix-w25-sched-smp sidecar rides kernel/logs/
+# solo-integration/.
+!kernel/logs/solo-integration/fix-w25-sched-smp.cmd.txt
