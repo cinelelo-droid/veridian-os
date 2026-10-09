@@ -150,3 +150,9 @@ F-CFG-8 (capability-scan bound) — MERGED @2dcf8d5df · F-INJ-2/3/4 (event inje
 - CONDITIONAL findings get an architect ruling recorded here before a fix lane is dispatched.
 - BENIGN findings stay listed (evidence recorded) but consume no lane capacity.
 - New audit reports append new sections; IDs never recycle.
+
+## 4 KiB map rollback ownership (architect re-verification 2026-10-09)
+
+| ID | Sev | Finding | Site | Fix lane | Status |
+|----|-----|---------|------|----------|--------|
+| F-MAP-RET-1 | P1 | 4 KiB map rollback frees journaled table frames before retry shootdown; partial-walk OOM frees published table frames without invalidation. The later MAP_ANON data quarantine cannot undo table reuse. Host production-body replay observes frees [0,3] / [0,1] at the two shootdown points | kernel/src/mm/vmm.rs:map_page, rollback_install | w25-map-table-retention | VERIFIED, correction in progress; baseline 3/8 green, 5/8 defect witnesses in W25_MAP_TABLE_RETENTION.md |

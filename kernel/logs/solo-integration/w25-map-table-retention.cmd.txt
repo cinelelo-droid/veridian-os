@@ -1,0 +1,28 @@
+TIMESTAMP: 2026-10-09 UTC
+RUNNER: Codex, second architect, managed cloud /workspace
+BASE: b4e44487a3c27cdbd51427ccf5f2e8adf642142a (wave1-integration)
+BRANCH: corr/w25-map-table-retention
+COMMITS: finding/fixture, correction and gate-record commits on this branch
+SCOPE: F-MAP-RET-1; 4 KiB map journal restore/invalidate/reclaim order;
+  host fault injection using live production bodies; lane records,
+  append-only audit section and TRACK-U row; lib.rs MODS/ROWS/END admit.
+never_touched: frozen wire definitions, syscall bodies, scheduler,
+  cap-space, usercopy/interrupt recovery, userland services, tools,
+  normative ABI-FREEZE text and conformance manifest. Huge/gigantic
+  and MMIO protocols retain their existing behavior, outside this fix.
+
+BASELINE REPRODUCTION:
+  Source: clean /workspace/veridian-map-base at b4e44487a3c2.
+  python3 kernel/tests/r01a-host/fixtures/drive-map-table-retention.py /workspace/veridian-map-base /workspace/scratch/map-retention-reproducer --legacy
+  test result: FAILED. 3 passed; 5 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  At second invalidation: 3 table frames already freed (fresh tree),
+  1 already freed (existing neighbor). Partial OOM: no invalidation.
+  First adapter trial still contained the legacy inline privileged
+  invlpg and exited by SIGSEGV; it was lowered to the invlpg adapter.
+  Lock poisoning then hid later witnesses; adapter now matches the
+  kernel's non-poisoning locks. Only the corrected independent replay
+  above is used as the five-defect baseline evidence.
+
+Full baseline host suite is running from neutral /tmp with
+RUST_MIN_STACK=16777216, --lib and --test-threads=1. Final correction,
+kernel gates, paired classification and publication checks follow.
