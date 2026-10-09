@@ -219,6 +219,10 @@ Consolidated defect queue from the external static-audit agents (gpt6.1 sol), ve
 | F-LDR-1 | n | `docs/ring0/R0_14_TCB_STATEMENT.md` cluster cells `loader/` (931) + `component/` (18,050) were not re-aimed under this chain -- live recounts are 1,027/18,053, the +99 the total row's own re-aim comment claims applied only to the total cell (167,319, live-true); ambient pre-existing staleness in sibling cells disclosed in the rev doc, not charged | docs/ring0/R0_14_TCB_STATEMENT.md cluster table (loader/, component/ rows) | healed inline post-#741 by integrator | MERGED |
 | F-LDR-2 | n | F-LD-4/F-LD-5 site cells name `component/elf.rs` -- a path that never existed at any revision (real file `kernel/src/loader/elf.rs`; audit doc `w25-loader.md` names it correctly, only the ledger cells drifted). F-VR-2/F-M26-1 class | docs/tracku/AUDIT_FINDINGS.md F-LD-4/F-LD-5 rows | healed inline post-#741 by integrator | MERGED |
 
+## rev-w25-fix-loader-spawn findings (hostile re-verification of the F-LS fix chain; verdict CLEAN, all n)
+
+| F-LSR-1 | n | `docs/ring0/R0_14_TCB_STATEMENT.md` total cell reads 170,969 but live `dir_loc("kernel/src")` recount is 170,970 -- the fault-entry merge's re-aim under-counted by one (unterminated-file edge, same miss class as w25-audit-fault-entry's 169_157/169_158); the audit pin's own `dir_loc` 170,970 assert is live-true, so the doc cell is the stale side | docs/ring0/R0_14_TCB_STATEMENT.md **total** row | corr lane pending | OPEN |
+
 ## Prior kernel-defect queue (closed)
 
 F-CFG-8 (capability-scan bound) — MERGED @2dcf8d5df · F-INJ-2/3/4 (event injection) — MERGED @7db54d663 · F-ENUM-6 (x2APIC VERSION read-only) — MERGED @4e5512139 · F-TMR-6 — closed previously.
