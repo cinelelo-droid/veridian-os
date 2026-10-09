@@ -1,1 +1,48 @@
-sidecar placeholder -- replaced with verbatim gate tails
+w25-audit-sched-smp-timer -- verbatim gate tails
+lane: lane/w25-audit-sched-smp-timer (worktree veridian-os-w25-audit-sched-smp-timer)
+base: 2d46a7cf64c9515db9b1aa644f105617d32cdc9d (origin/wave1/integration pin)
+LANE_HEAD: 7efefa7e9e4c67989b79a43c3f8793fb41c49caf (content commit; records-pin commit rides above)
+doc: docs/tracku/AUDIT_SCHED_SMP_TIMER.md ; findings F-SCHED-4..9 (0c/1M/2m/3n), all OPEN
+pin: kernel/tests/r01a-host/src/r_audit_sched_smp_timer.rs (16 tests: 8 green + 7 defect_* red-by-design + window_diff sealed post-commit)
+
+== gate: module pin suite (pre-commit tail; defect pins + window_diff expected-red) ==
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<isolated> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib r_audit_sched_smp_timer
+[tail]
+running 16 tests
+test r_audit_sched_smp_timer::tests::added_files_ascii ... ok
+test r_audit_sched_smp_timer::tests::audit_doc_exists_and_pins_sha ... ok
+test r_audit_sched_smp_timer::tests::defect_sched4_irq_side_still_blocking ... FAILED
+test r_audit_sched_smp_timer::tests::defect_sched5_nm_handler_blocking_lock ... FAILED
+test r_audit_sched_smp_timer::tests::defect_sched7_programmed_interval_charge ... FAILED
+test r_audit_sched_smp_timer::tests::defect_sched4_unblock_hold_not_irq_atomic ... FAILED
+test r_audit_sched_smp_timer::tests::defect_sched9_post_commit_early_return ... FAILED
+test r_audit_sched_smp_timer::tests::defect_sched8_pull_enqueue_drop_uncounted ... FAILED
+test r_audit_sched_smp_timer::tests::findings_rows_present ... ok
+test r_audit_sched_smp_timer::tests::defect_sched6_ipi_sent_under_target_queue_hold ... FAILED
+test r_audit_sched_smp_timer::tests::window_diff_is_records_only ... FAILED
+test r_audit_sched_smp_timer::tests::defective_sites_verbatim_at_pin ... ok
+test r_audit_sched_smp_timer::tests::lexical_spine_recount ... ok
+test r_audit_sched_smp_timer::tests::honest_negatives_hold ... ok
+test r_audit_sched_smp_timer::tests::lane_records_admitted ... ok
+test r_audit_sched_smp_timer::tests::census_re_derived_at_pin_point ... ok
+test result: FAILED. 8 passed; 8 failed; 0 ignored; 0 measured; 14422 filtered out
+(7 defect_* pins assert HEALED literals -> red-by-design until a fix lane lands;
+ window_diff red only until the records-pin commit fills LANE_HEAD)
+
+== gate: module pin suite (post-LANE_HEAD re-run) ==
+[tail -- filled after post-commit re-run below]
+
+== gate: abi-freeze ==
+$ bash tools/check-abi-freeze.sh
+PASS (bound proof @ 2ab1e90cfc69) (amendment-backed drift): 18 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 2ab1e90cfc69 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+== gate: rustfmt --edition 2021 (pin file) == clean
+== gate: US-ASCII on authored files == 0 non-ASCII bytes in doc/pin/evidence/sidecar
+
+records window (BASE..LANE_HEAD): .gitignore TRACK-U-NATIVE-USERLAND.md
+docs/tracku/AUDIT_FINDINGS.md docs/tracku/AUDIT_SCHED_SMP_TIMER.md
+kernel/logs/audit-sched-smp-timer/{census.txt,sites.txt,suite.log}
+kernel/logs/solo-integration/w25-audit-sched-smp-timer.cmd.txt
+kernel/tests/r01a-host/{lib.rs,r_audit_sched_smp_timer.rs} -- ZERO production bytes.
