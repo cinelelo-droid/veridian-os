@@ -112,12 +112,18 @@ mod tests {
     /// branched from) -- the lane delta is measured against it.
     const LANE_BASE: &str = "143c4ad8084b689fe4000ee69a5a4620e74653e2";
 
+    /// The integration tip this lane was rebased onto mid-flight: the
+    /// lane window is measured REBASE_BASE..LANE_HEAD (upstream merges
+    /// PR #762/#763 landed on wave1/integration during the review and
+    /// are NOT lane-authored bytes).
+    const REBASE_BASE: &str = "3e5ba69177656ae96f6d4be555274e32d7c04cd1";
+
     /// Frozen at the records-pin commit: the content commit that
-    /// authored the review doc + this pin + the records surfaces. The
-    /// records-pin commit that fills this constant rides above it and
-    /// is not counted as the lane's authored surface (mega2
-    /// convention).
-    const LANE_HEAD: &str = "7eb78e995ae32d382b7e811a6b0e75512a44554d";
+    /// authored the review doc + this pin + the records surfaces
+    /// (post-rebase sha). The records-pin commit that fills this
+    /// constant rides above it and is not counted as the lane's
+    /// authored surface (mega2 convention).
+    const LANE_HEAD: &str = "58a9b298a2b47a96f8929a0ba099adde97468269";
 
     const LANE_DOC: &str = "docs/tracku/reviews/corr-w25-untyped-rev.md";
     const CORR_DOC: &str = "docs/tracku/CORR_W25_UNTYPED_REV.md";
@@ -588,7 +594,7 @@ mod tests {
             LANE_HEAD, "PENDING_UNTIL_CONTENT_COMMIT",
             "freeze LANE_HEAD after the content commit"
         );
-        let window = git(&["diff", "--name-only", BASE, LANE_HEAD]);
+        let window = git(&["diff", "--name-only", REBASE_BASE, LANE_HEAD]);
         for name in window.lines() {
             assert!(
                 name == LANE_DOC
