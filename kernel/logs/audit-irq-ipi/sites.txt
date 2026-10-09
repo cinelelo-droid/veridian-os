@@ -1,0 +1,37 @@
+# w25-audit-irq-ipi -- defective + pinned sites (base 0b13f4bd9)
+# Record-only audit; every anchor verified against the pinned tip.
+
+F-IRQ-1  kernel/src/syscall/mod.rs:9301        trigger_hardware_interrupt: BOUND_INTERRUPTS.lock() in hardirq
+F-IRQ-1  kernel/src/syscall/abi.rs:1361        drain evict leg: let mut registry = BOUND_INTERRUPTS.lock();
+F-IRQ-1  kernel/src/syscall/abi.rs:1430        unbind_irq_lines_for_claim: registry hold
+F-IRQ-1  kernel/src/cap/space.rs:1812          reclaim_thread_round -> drain (IF=1; sti at :1891)
+F-IRQ-1  kernel/src/cap/space.rs:12893        kill_claim_edges -> unbind_irq_lines_for_claim (IF=1 carrier)
+F-IRQ-1  kernel/src/sched/scheduler.rs:5099    ap_idle_loop -> drain_pending_irq_deliveries (IF=1)
+F-IRQ-1  kernel/src/main.rs:1981              BSP idle loop -> drain (IF=1)
+F-IRQ-2  kernel/src/arch/x86_64/smp.rs:2477-2493  send_ipi_to_logical: topology clone + ICR_HI/ICR_LO pair, no IRQ guard
+F-IRQ-2  kernel/src/arch/x86_64/smp.rs:394,410    R02BI1_FROZEN_TOPOLOGY spin::Mutex / r02bi1_topology
+F-IRQ-2  kernel/src/sched/scheduler.rs:1126       ISR-side sender: enqueue_remote_ready -> send_preemption_ipi (vec252)
+F-IRQ-2  kernel/src/sched/scheduler.rs:3454       IF=1 sender: unblock -> send_preemption_ipi (drain legs)
+F-IRQ-2  kernel/src/arch/x86_64/smp.rs:2407-2474   non-topology twins share the pair shape
+F-IRQ-3  kernel/src/mm/tlb.rs:95               TLB_ACK_DEADLINE_TSC = 500_000_000
+F-IRQ-3  kernel/src/mm/tlb.rs:379-390          mark_tlb_cpu_offline: one-way QUARANTINED/ONLINE flip
+F-IRQ-3  kernel/src/mm/tlb.rs:505-522,579-582  target masks derive from ONLINE_TLB_CPUS
+F-IRQ-3  kernel/src/mm/tlb.rs:684-712          deadline break -> mark_tlb_cpu_offline loop
+F-IRQ-4  kernel/src/syscall/mod.rs:4689        bind door: `irq >= MAX_IRQ_LINE` checked; no `irq == 0` guard
+F-IRQ-4  kernel/src/arch/x86_64/idt.rs:189     vector 32 -> timer::timer_tick() arm
+F-IRQ-5  kernel/src/arch/x86_64/idt.rs         stub ranges 0-151, 152-167, 250-254; 168-249 + 255 P=0
+F-IRQ-5  kernel/src/arch/x86_64/smp.rs:1985,2219  SVR spurious vector programmed 0xFF
+F-IRQ-6  kernel/src/arch/x86_64/idt.rs:197     `let _ = super::ioapic::mask(u16::from(irq));` mask-on-arrival
+F-IRQ-6  kernel/src/arch/x86_64/mod.rs:264-266 boot arms lines 1/4 edge-shaped unmasked
+F-IRQ-6  kernel/src/syscall/mod.rs:~4767       singleton dedupe bound.irq == irq
+F-IRQ-6  kernel/src/syscall/mod.rs:6307+       SYS_IRQ_ACK -> ioapic::unmask
+F-IRQ-7  kernel/src/arch/x86_64/interrupts.rs:482  [#GP DEBUG] via serial_println! (SERIAL lock)
+F-IRQ-7  kernel/src/arch/x86_64/interrupts.rs:557  [#PF DEBUG] via serial_println!
+F-IRQ-7  kernel/src/serial.rs:35               pub static SERIAL: Mutex<SerialPort>
+F-IRQ-8  kernel/src/mm/tlb.rs:441-449          send_tlb_shootdown_ipi_apic: bare TLB_IPI_VECTOR ICR_LO
+F-IRQ-8  kernel/src/arch/x86_64/smp.rs:2411,2445,2467,2490  siblings write 0x0000_4000 | vector
+F-IRQ-9  kernel/src/arch/x86_64/mod.rs:128     LAST_ONESHOT_US store precedes lapic_set_oneshot
+F-IRQ-9  kernel/src/arch/x86_64/smp.rs:790,799 LVT unmask (0x320) precedes count write (0x380)
+F-IRQ-9  kernel/src/sched/scheduler.rs:2341    elapsed = last_oneshot_us charge site
+F-IRQ-10 kernel/src/arch/x86_64/ioapic.rs:165-166  RTE hi-then-lo unmasked reprogram
+F-IRQ-10 kernel/src/arch/x86_64/mod.rs:164     ArchLayer::send_ipi no-op stub
