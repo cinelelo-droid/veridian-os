@@ -15,7 +15,7 @@ const MERGE_P2: &str = "ab305f940"; // lane second-parent (short)
 const FIX_BASE: &str = "88370ea46c05dcbcba2ef31a384f4bd24218de9f"; // impl lane BASE (from r_fix_w25_acpi_firmware)
 const FIX_LANE_HEAD: &str = "a46eb587cc2f75ba39afbca0598af8e00650d5be"; // impl lane LANE_HEAD (frozen at merge)
 const FORK: &str = MERGE; // this lane forked at the reviewed merged tip
-const LANE_HEAD: &str = "FILL_AT_FREEZE";
+const LANE_HEAD: &str = "a0910d2c7f0e1b589303f26d2f82962d0058291f";
 
 /// Files this lane is allowed to touch, verbatim. Anything else
 /// appearing in `git diff --name-only FORK..LANE_HEAD` is a scope
