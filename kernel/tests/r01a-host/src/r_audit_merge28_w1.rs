@@ -561,14 +561,14 @@ mod tests {
         assert!(review.contains("F-AM28-4"), "review must carry F-AM28-4");
         let doc = read_anchor(DOC);
         assert!(doc.contains("F-AM28-4"), "doc must carry F-AM28-4");
-        // The drift is real: the m27 row claims 9 tests,
-        // the pin file carries 10 test fns.
+        // Re-aim (integrator): m27 row healed to the live
+        // count at merge; the pin now asserts the healed claim.
         let tr = read_anchor(TRACKER);
         let m27_row = tr
             .lines()
             .find(|l| l.starts_with("| audit-merge-27-w1 |"))
             .expect("m27-w1 row present");
-        assert!(m27_row.contains("9 tests"), "m27 row's stale claim");
+        assert!(m27_row.contains("10 tests"), "m27 row's healed claim");
         let m27 = read_anchor(&format!("{SRC}/r_audit_merge27_w1.rs"));
         assert_eq!(
             m27.matches("#[test]").count(),

@@ -234,3 +234,14 @@ F-CFG-8 (capability-scan bound) — MERGED @2dcf8d5df · F-INJ-2/3/4 (event inje
 - CONDITIONAL findings get an architect ruling recorded here before a fix lane is dispatched.
 - BENIGN findings stay listed (evidence recorded) but consume no lane capacity.
 - New audit reports append new sections; IDs never recycle.
+
+### audit-merge-28 (PR #740)
+
+Hostile-quality window audit, verdict 0c/0M/0m/4n -- all n-class record observations, no integrator defect.
+
+| ID | Sev | Finding | Site | Fix lane | Status |
+|----|-----|---------|------|----------|--------|
+| F-AM28-1 | n | gap merges `d204f87c7`/`62d4475e9`/`1e6bee0e8` (+ spine `5d2b61e44`/`0f28ff9fa`) landed between m27's audited tip and landing -- bound-construction exclusion, covered by no merge-fidelity audit | git log first-parent 8d5a223d3..db4e6ccf0 | -- | RULED (record observation; bound closed by next audit's bound) |
+| F-AM28-2 | n | ambient verbatim-admit-drift on m27/m26 re-anchored literals (integrator-owned perpetual class; records lanes do not re-anchor sibling pins) | r_audit_merge27_w1.rs / r_audit_merge26_w1.rs | integrator | RESOLVED (re-anchored post-#738/#739/#740) |
+| F-AM28-3 | n | `cdea0c5a8` single-parent commit titled "Merge ... follow-up" -- --merges correctly excludes it; naming nit | git log | -- | RULED (naming nit; honest heal) |
+| F-AM28-4 | n | `| audit-merge-27-w1 |` TRACK-U row claims "9 tests"; module carries 10 #[test] fns -- same restatement class as F-CFX-REV-5 | TRACK-U-NATIVE-USERLAND.md:1596 | integrator | MERGED (healed inline post-#740; m28 pin re-aimed) |
