@@ -369,6 +369,40 @@ Hostile re-verification of merge 38b56c569 (w25-fix-untyped-retype chain) -- REV
 | F-UR-REV-2 | n | frames table unquota'd for Frame/IoMem retype products (12,288 shared slots; F-UR-2 class, disclosed scope cut) | cap registries | corr queued | OPEN |
 | F-UR-REV-3 | nn | audit F-UR-1/2 pin anchors stale after heal | r_audit_untyped_retype.rs | healed inline post-#754 | MERGED |
 | F-UR-REV-4 | nn | up-to-1-GiB scrub under the single CAP_SPACE lock, bound unaccounted (latency/DoS residual) | untyped retype scrub arm | corr queued | OPEN |
+
+### audit-tlb-liveness (PR pending)
+
+Deep static audit of the TLB liveness bookkeeping state machine -- the
+acknowledged-shootdown coordinator (`ShootdownState` machine, REQUEST_*
+publication slots, ACKNOWLEDGED_MASK/ACK_FOR_ID epoch accounting, per-CPU
+ACTIVE/PENDING vspace records, ONLINE_TLB_CPUS set, `tlb_stale` TCB sweep)
+and every consumer of that bookkeeping (IDT vector 251, syscall entry +
+fastpath publishes, scheduler install, VMM flush callers + destroy consult,
+SMP registration, ECAM shared-half flush). Single-request protocol is sound:
+completion cannot be forged, stale/duplicate acks are contained, every defect
+is fail-closed. Live defect class: the non-atomic epoch handoff around
+REQUEST_STATE. Verdict 0C/0M/1m/7n. Doc: docs/tracku/AUDIT_TLB_LIVENESS_W1.md.
+Pin: r_audit_tlb_liveness.
+
+| ID | Sev | Finding | Site | Fix lane | Status |
+|----|-----|---------|------|----------|--------|
+| F-TLB-1 | m | post-release `Completed` store can clobber a successor request's Published/IpisSent/WaitingForAcks -- remote handlers early-return on terminal state, successor's target_mask never satisfiable, spurious TimedOut under back-to-back shootdowns (fail-closed, caller rollback) | kernel/src/mm/tlb.rs:382-383,431-432 | fix lane pending | OPEN |
+| F-TLB-2 | n | torn (state,id,mask) handler reads across an epoch boundary let a stale in-flight handler inject a bit outside the successor's real target_mask into ACKNOWLEDGED_MASK -- strict equality never holds, spurious TimedOut | kernel/src/mm/tlb.rs:541-576,596-609 | fix lane pending | OPEN |
+| F-TLB-3 | n | mid-loop IPI send failure (`?` at :483) aborts with REQUEST_STATE left Published (non-terminal) -- dead request stays handler-acceptable until the next prepare, no terminal transition recorded | kernel/src/mm/tlb.rs:470-483 | fix lane pending | OPEN |
+| F-TLB-4 | n | 8-slot ACTIVE/PENDING registry vs 4-CPU online-mask bound mismatch -- publish_* write cpu<8, registration/shootdown cap cpu<4: slots 4..7 recordable-but-never-targetable, stale PENDING there permanently blocks destroy_vspace | kernel/src/mm/tlb.rs:21,207-208,235-245,273-277 + tlb_targets.rs:4 | fix lane pending | OPEN |
+| F-TLB-5 | n | ONLINE_TLB_CPUS is set-only (register fetch_or, no clear path) -- a wedged/removed AP poisons every later shootdown permanently; TLB_ACK_SPIN_LIMIT is a fixed loop count not a duration | kernel/src/mm/tlb.rs:24,78,211 | fix lane pending | OPEN |
+| F-TLB-6 | n | tlb_protocol ShootdownModel diverges from production: model ack accepts only WaitingForAcks (handler accepts Published|IpisSent too), rejects DuplicateAck (handler ORs silently), complete() lacks the state gate, Faulted never produced -- spec mirror, not simulable | kernel/src/mm/tlb_protocol.rs:20,129-161 vs tlb.rs:541-609 | fix lane pending | OPEN |
+| F-TLB-7 | n | mark_inactive_threads_stale sweeps all MAX_THREADS=256 entries under per-entry locks post-completion while caller's PAGE_TABLE_EDIT_LOCK is still held -- latency amplification on every vspace shootdown | kernel/src/mm/tlb.rs:385,611-620 | fix lane pending | OPEN |
+| F-TLB-8 | n | non-topology build indexes the tracker by raw APIC id (current_cpu_index :202-204, send `cpu as u8` :488) -- dense-0..3 assumption; non-dense APIC ids either refuse registration or park records in dead slots (F-TLB-4) | kernel/src/mm/tlb.rs:202-204,228,488 | fix lane pending | OPEN |
+
+### rev-w25-fix-component-parser (PR #756)
+
+Hostile re-verification of merge f290658c5 (w25-fix-component-parser chain) -- CLEAN 0c/0M/0m/1n/1nn. All F-CP heal sites re-derived on the merged bytes; merge union byte-honest (four kernel/src grant files identical to lane tip; kernel/src delta confined to the declared grant).
+
+| ID | Sev | Finding | Site | Fix lane | Status |
+|----|-----|---------|------|----------|--------|
+| F-CPFX-REV-1 | n | TRACK-U `w25-fix-component-parser` row restates "10 tests" but `r_fix_w25_component_parser` carries 11 `#[test]` fns (the lane's own sidecar tail reads "running 11 tests ... 11 passed"); doc drift only | TRACK-U-NATIVE-USERLAND.md :1617 | corr queued | MERGED (PR #759, healed inline by integrator) |
+| F-CPFX-REV-2 | nn | `r_audit_component_parser::findings_rows_present` asserts every F-CP row ends `\| OPEN \|` but this merge flipped the rows to `\| MERGED (PR #756) \|` -- audit module 15/16 at merged tip vs the claimed 16/16 (F-UR-REV-3 class; pin-file heal only) | kernel/tests/r01a-host/src/r_audit_component_parser.rs:174 | corr queued | MERGED (PR #759, healed inline by integrator) |
 | F-UR-1 | M | carved phys reaches userspace unscrubbed -- `untyped.retype` is pure accounting (zero `write_bytes`), Frame arm mints bare `phys_base`, `SYS_FRAME_MAP` installs it raw, PMM never scrubs on alloc/free. `SYS_VSPACE_MAP_ANON` zeroes the identical hazard (F-22-13) -- retype is the unpatched sibling; any untyped-cap holder can read recycled phys contents | kernel/src/cap/untyped.rs:161-206, kernel/src/syscall/mod.rs:1898-2006 | w25-fix-untyped-retype | OPEN |
 | F-UR-2 | m | per-domain bound is untyped bytes while objects land in the single global CAP_SPACE registries (256 ep/notif/cnode/tcb): ~16 KiB of a 4 MiB bootstrap untyped fills the endpoint table -> cross-domain object-creation DoS, no per-domain quota | kernel/src/cap/space.rs:202-209 | w25-fix-untyped-retype | OPEN |
 | F-UR-3 | n | inverted non-RAM refusal message | untyped.rs:3091 | w25-fix-untyped-retype | OPEN (record) |

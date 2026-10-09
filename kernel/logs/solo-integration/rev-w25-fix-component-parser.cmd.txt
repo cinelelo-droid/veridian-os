@@ -1,0 +1,113 @@
+TIMESTAMP: 2026-10-09T16:40Z
+RUNNER: Devin session (rev lane worktree
+/home/ubuntu/repos/veridian-os-rev-w25-fix-component-parser)
+BASE: f290658c52a29dcbffd3c8d79f492ef18a19ec29 (wave1/integration tip =
+the merge under review, PR #756)
+BRANCH: lane/rev-w25-fix-component-parser
+PR: base wave1/integration
+VERDICT: CLEAN -- 0c/0M/0m/1n/1nn. All seven F-CP heals survive
+hostile re-reading at the merged tip; the merge union is byte-honest
+(four kernel/src grant files identical to lane tip; kernel/src delta
+confined to the declared grant). Findings: F-CPFX-REV-1 (n) TRACK-U
+fix-row test-count drift ("10 tests" vs live 11 #[test] fns);
+F-CPFX-REV-2 (nn) audit findings_rows_present pin asserts "| OPEN |"
+on rows this merge flipped to MERGED (module 15/16 at merged tip vs
+the claimed 16/16; F-UR-REV-3 class).
+
+HOSTILE METHOD: nothing from the reviewed chain was trusted. The merge
+was re-derived (parents 44415e001 + 203f325c0; lane merge-base
+143c4ad80; all four kernel/src grant files byte-identical to the lane
+tip; lane delta confined to its declared 4-file grant + records; no
+conflict residue on merge-touched files -- the w25-fchmodat2.md diff3
+residue exists at BOTH parents, base-carried). Every F-CP heal was
+re-read on the merged bytes (sites in fcp-healed-sites.txt); hostile
+falsification probes re-derived (hostile-probes.txt); every census
+re-counted from live text (censuses-rederived.txt); every records
+claim checked against git objects (records-verified.txt).
+
+REVIEW INVOCATION:
+  cd /tmp && RUST_MIN_STACK=16777216 \
+  R01A_HOST_REPO_ROOT=<worktree> CARGO_TARGET_DIR=<isolated> \
+  cargo test --manifest-path <worktree>/kernel/tests/r01a-host/Cargo.toml \
+  --lib r_rev_w25_fix_component_parser
+
+EVIDENCE:
+  kernel/logs/rev-w25-fix-component-parser/merge-fidelity.txt
+  kernel/logs/rev-w25-fix-component-parser/fcp-healed-sites.txt
+  kernel/logs/rev-w25-fix-component-parser/hostile-probes.txt
+  kernel/logs/rev-w25-fix-component-parser/censuses-rederived.txt
+  kernel/logs/rev-w25-fix-component-parser/records-verified.txt
+  kernel/logs/rev-w25-fix-component-parser/gate-rerun.txt
+
+GATES:
+  1. Own module -- verbatim tail (records-pin commit, LANE_HEAD frozen):
+
+     running 14 tests
+     ... 12 ok / defect_n_cpfxrev1_fix_row_test_count FAILED /
+         defect_nn_cpfxrev2_audit_open_assert_stale FAILED
+     test result: FAILED. 12 passed; 2 failed; 0 ignored; 0 measured;
+                  14279 filtered out
+
+     EXPECTED-RED x2 (red by design until an integrator heal lands the
+     records fixes; excluded from the green count and declared here):
+       defect_n_cpfxrev1_fix_row_test_count -- asserts the corrected
+         TRACK-U restatement (11 tests); F-CPFX-REV-1 open.
+       defect_nn_cpfxrev2_audit_open_assert_stale -- asserts the audit
+         pin admits post-merge attribution; F-CPFX-REV-2 open.
+
+  2. Fix module re-run at merged tip (hostile re-verification of the
+     fix lane's own gate claim) -- verbatim tail:
+
+     running 11 tests
+     test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured;
+                  14282 filtered out; finished in 0.02s
+
+     Re-derives clean: all 11 fix pins green at f290658c5 -- the
+     TRACK-U "10 tests" restatement is the drift (F-CPFX-REV-1).
+
+  3. Audit module re-run at lane HEAD -- verbatim tail:
+
+     running 16 tests
+     test result: FAILED. 14 passed; 2 failed; 0 ignored; 0 measured;
+                  14277 filtered out; finished in 0.02s
+
+     findings_rows_present -- F-CPFX-REV-2 (the finding itself: the
+       pin asserts "| OPEN |" on rows the merge flipped to MERGED).
+     census_re_derived_at_pin_point -- ambient paired flip: the pin
+       expects 1,171 TRACK-U rows (live-true at merged tip); this
+       lane's +1 END row makes it 1,172 -- the standard rev-lane
+       bookkeeping bump the integrator re-aims, not a defect.
+
+  4. abi-freeze -- verbatim tail:
+
+     PASS (bound proof @ 2ab1e90cfc69) (amendment-backed drift): 18
+         drifted row(s) covered by 1 new marker(s)
+     PASS: no manifest-touching commits since latest gated manifest
+         commit 2ab1e90cfc69 -- provenance walk empty
+     PASS: frozen surface identical to committed manifest (regen
+         provenance verified)
+
+  5. rustfmt --edition 2021 on the pin file -- clean (no diff).
+  6. US-ASCII sweep on authored surfaces -- clean (the abi-freeze
+     verbatim tails transcribe its em-dash as --).
+
+PAIRED ATTRIBUTION: this lane re-verifies `w25-fix-component-parser`
+(PR #756), which healed `w25-audit-component-parser` (PR #752). The
+audit pin's re-aimed healed-state asserts stand at merged tip except
+the OPEN-row tail (F-CPFX-REV-2); the fix pin is green 11/11.
+
+RESIDUALS:
+  - F-CPFX-REV-1 (n): TRACK-U row restates "10 tests"; live count 11.
+  - F-CPFX-REV-2 (nn): audit findings_rows_present OPEN-tail assert
+    stale post-merge (F-UR-REV-3 class; pin-file heal).
+  - Audit census pin off-by-one at this lane's HEAD (1,171 -> 1,172):
+    ambient bookkeeping bump, integrator re-aims (same class every
+    rev lane induces; see gate 3).
+  - w25-fchmodat2.md carries diff3 residue at BOTH parents --
+    base-carried ambient drift, not authored by this merge.
+  - validate_manifest_version remains defined in validator.rs for
+    test/internal use; the parser's UnsupportedManifestVersion kind
+    is the live consume gate (disclosed, not charged).
+  - memory_quota / ipc_allowlist validators stay unwired by design:
+    no consume-path inputs exist in any manifest version (the audit's
+    own conditional scope; documented in place at consumer.rs).

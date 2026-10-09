@@ -1,0 +1,7 @@
+=== census re-derivations at merged tip (wc_loc convention) ===
+kernel/src dir_loc: 168290
+audit spine: files=32 loc=12702
+consumer InternalInvariant sites: 7
+TRACK-U | rows: 1172
+pub mod decls: 1384
+fix pin #[test] count: 11

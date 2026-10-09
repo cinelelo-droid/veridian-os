@@ -1,0 +1,37 @@
+=== records surfaces cross-checked at lane HEAD ===
+--- review doc + fix doc + audit doc + findings rows
+OK docs/tracku/reviews/w25-fix-component-parser.md
+OK docs/tracku/FIX_W25_COMPONENT_PARSER.md
+OK docs/tracku/AUDIT_COMPONENT_PARSER.md
+OK docs/tracku/AUDIT_FINDINGS.md
+F-CP ledger rows: 7
+F-CP rows attributed MERGED #756: 7
+373:### rev-w25-fix-component-parser (PR #756)
+--- TRACK-U rows (chain)
+1613:| audit-component-parser | `lane/w25-audit-component-parser` | `w
+1617:| w25-fix-component-parser | `lane/w25-fix-component-parser` | `w
+1618:| w25-fix-component-parser-rev | `lane/rev-w25-fix-component-pars
+--- lib.rs admits
+12318:        "r_rev_w25_fix_component_parser", /* Re-aim (rev-w25-fix-component-parser): 
+13797:        "| w25-fix-component-parser-rev |", /* Re-aim (rev-w25-fix-component-parser)
+29775:// +1 END row | w25-fix-component-parser-rev |. Decl at END -- every
+29778:pub mod r_rev_w25_fix_component_parser;
+--- .gitignore negations
+3050:# rev-w25-fix-component-parser gate logs ride kernel/logs/
+3051:# rev-w25-fix-component-parser/ (brace line kept verbatim for the
+3054:!kernel/logs/rev-w25-fix-component-parser/**/*.{log,txt}
+3055:!kernel/logs/rev-w25-fix-component-parser/**/*.log
+3056:!kernel/logs/rev-w25-fix-component-parser/**/*.txt
+3057:# rev-w25-fix-component-parser sidecar rides kernel/logs/
+3059:!kernel/logs/solo-integration/rev-w25-fix-component-parser.cmd.txt
+--- sidecars + evidence dirs
+OK kernel/logs/solo-integration/audit-component-parser.cmd.txt
+OK kernel/logs/solo-integration/fix-component-parser.cmd.txt
+MISSING kernel/logs/solo-integration/rev-w25-fix-component-parser.cmd.txt
+OK dir kernel/logs/audit-component-parser (3 files)
+OK dir kernel/logs/fix-component-parser (5 files)
+OK dir kernel/logs/rev-w25-fix-component-parser (5 files)
+--- fix lane's own gate tail (verbatim, 11 tests):
+25:running 11 tests
+38:test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 14240 filtered out; finished in 0.02s
+91:test result: FAILED. 12 passed; 4 failed; 0 ignored; 0 measured; 14235 filtered out; finished in 0.02s

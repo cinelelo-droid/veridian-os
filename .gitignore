@@ -3059,6 +3059,26 @@ kernel/logs/w13-virtio-rng/**/target/
 # solo-integration/:
 !kernel/logs/solo-integration/corr-w25-physdeny-swallow.cmd.txt
 
+# w25-audit-tlb-liveness evidence rides kernel/logs/
+# audit-tlb-liveness/ (brace line kept verbatim; the unbraced
+# twins follow because git wildmatch never expands braces in
+# gitignore):
+!kernel/logs/audit-tlb-liveness/**/*.{log,txt}
+!kernel/logs/audit-tlb-liveness/**/*.log
+!kernel/logs/audit-tlb-liveness/**/*.txt
+# w25-audit-tlb-liveness sidecar rides kernel/logs/
+# solo-integration/:
+!kernel/logs/solo-integration/audit-tlb-liveness.cmd.txt
+# rev-w25-fix-component-parser gate logs ride kernel/logs/
+# rev-w25-fix-component-parser/ (brace line kept verbatim for the
+# sibling convention; the unbraced twins follow because git
+# wildmatch never expands braces in gitignore):
+!kernel/logs/rev-w25-fix-component-parser/**/*.{log,txt}
+!kernel/logs/rev-w25-fix-component-parser/**/*.log
+!kernel/logs/rev-w25-fix-component-parser/**/*.txt
+# rev-w25-fix-component-parser sidecar rides kernel/logs/
+# solo-integration/ (not the lane's own dir):
+!kernel/logs/solo-integration/rev-w25-fix-component-parser.cmd.txt
 # w25-map-table-retention production-body fault evidence
 !kernel/logs/w25-map-table-retention/
 !kernel/logs/w25-map-table-retention/**
