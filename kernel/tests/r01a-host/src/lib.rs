@@ -11819,6 +11819,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_landlock", /* Re-aim (corr-w25-landlock): corr pin mod admitted sorted */
         "r_corr_w25_madvise", /* Re-aim (corr-w25-madvise): corr pin mod admitted sorted */
         "r_corr_w25_map_shadow_stack", /* Re-aim (corr-w25-map-shadow-stack): corr pin mod admitted sorted */
+        "r_corr_w25_map_table_retention", /* Re-aim (w25-map-table-retention): corrective module admit */
         "r_corr_w25_membarrier", /* Re-aim (corr-w25-membarrier): corr pin mod admitted sorted */
         "r_corr_w25_memfd_seal", /* Re-aim (corr-w25-memfd-seal): corr pin mod admitted sorted */
         "r_corr_w25_memfd_secret", /* Re-aim (corr-w25-memfd-secret): corr pin mod admitted sorted */
@@ -13787,6 +13788,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-map-shadow-stack |", /* Re-aim (w25-map-shadow-stack): this lane's ledger row admitted sorted */
         "| w25-map-shadow-stack-rev |", /* Re-aim (rev-w25-map-shadow-stack): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-map-shadow-stack |", /* Re-aim (corr-w25-map-shadow-stack): corr ledger row admitted (pair-adjacent to the rev row) */
+        "| w25-map-table-retention |", /* Re-aim (w25-map-table-retention): corrective ledger admit */
         "| w25-membarrier |", /* Re-aim (w25-membarrier): this lane's ledger row admitted sorted */
         "| w25-membarrier-rev |", /* Re-aim (rev-w25-membarrier): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-membarrier |", /* Re-aim (corr-w25-membarrier): corr ledger row admitted sorted (pair-adjacent to the review row) */
@@ -29063,3 +29065,7 @@ pub mod r_rev_w25_fix_vspace_ucv;
 // hatch.
 /* Re-aim (corr-w25-fix-vspace-ucv): this lane's END decl */
 pub mod r_corr_w25_fix_vspace_ucv;
+
+// F-MAP-RET-1: acknowledgment before 4 KiB journal table-frame reclaim.
+/* Re-aim (w25-map-table-retention): chronological END decl */
+pub mod r_corr_w25_map_table_retention;

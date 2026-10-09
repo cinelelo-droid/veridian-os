@@ -26,3 +26,40 @@ BASELINE REPRODUCTION:
 Full baseline host suite is running from neutral /tmp with
 RUST_MIN_STACK=16777216, --lib and --test-threads=1. Final correction,
 kernel gates, paired classification and publication checks follow.
+
+DIRECT CORRECTION GATES:
+  python3 kernel/tests/r01a-host/fixtures/drive-map-table-retention.py /workspace/veridian-os /workspace/scratch/map-retention-corrected
+  test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  cargo check -p veridian-kernel -p veridian-shared -p init -p libveridian -p vmm_smoke -p vfs_server -p assistant -p userland_rt -p console -p shell -p tmpfs --target x86_64-unknown-none --features r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor-svm,hypervisor-vmx,vspace-map-anon,bringup-self-tests
+  Finished `dev` profile [unoptimized + debuginfo] target(s) in 11.76s
+
+Hardware: no QEMU or native multi-CPU TLB execution. Host injection
+establishes finite control flow, allocation ownership and ordering only.
+Unknown map errors use the pre-existing fail-closed data quarantine.
+The acknowledged rollback retains/quarantines data conservatively as
+before; table reclaim is proved, data reclaim is not overclaimed.
+Unproven table frames stay allocated without deferred recovery.
+
+SCOPED / RELEASE / FREEZE GATES:
+  Neutral /tmp host run: own four pins + r_w25_vmm_atomicity module.
+  test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 13866 filtered out; finished in 0.59s
+  Existing F-SYS2-6 classifier/quarantine assertion, exact name:
+  r_fix_w25_sys2_atomicity::tests::f_sys2_6_uncertain_err_retains_and_quarantines
+  test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 13874 filtered out; finished in 0.03s
+  Featured release build (same features as the 11-package check):
+  Finished `release` profile [optimized] target(s) in 33.87s
+  ABI_FREEZE_REPLAY_BASE=b4e44487a3c27cdbd51427ccf5f2e8adf642142a bash tools/check-abi-freeze.sh
+  PASS: no manifest-touching commits since b4e44487a3c27cdbd51427ccf5f2e8adf642142a merge-base b4e44487a3c2 -- provenance walk empty
+  PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+NEGATIVE CONTROLS (generated copies only; production never mutated):
+  premature-table-reclaim: expected exit 101, 3 passed / 5 failed.
+  free-after-unproven-retry: expected exit 101, 5 passed / 3 failed.
+  unsafe-unknown-error-admission: expected exit 101, 3 passed / 5 failed.
+  Complete per-control failure witnesses retained in the lane evidence.
+
+Archival copies strip line-end whitespace and final empty lines only;
+original captures remain in /workspace/scratch. Own authored records,
+pin and adapters US-ASCII PASS. rustfmt only own VMM and pin files.
+Own MODS/ROWS inserts sit after map-shadow-stack and before membarrier.
+Pre-content git diff --check PASS; source delta is only VMM map/rollback.

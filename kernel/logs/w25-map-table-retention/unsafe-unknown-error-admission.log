@@ -1,0 +1,56 @@
+
+running 8 tests
+test mm::vmm::acknowledged_rollback_precedes_table_reclaim_with_legacy_data_quarantine ... FAILED
+test mm::vmm::anonymous_install_oom_reclaims_data_and_partial_tables ... ok
+test mm::vmm::failed_overwrite_restores_original_leaf_without_freeing_either_data_frame ... FAILED
+test mm::vmm::partial_table_oom_with_unproven_invalidation_retains_allocations ... FAILED
+test mm::vmm::rejected_argument_does_not_allocate_or_invalidate ... ok
+test mm::vmm::successful_map_keeps_data_and_tables ... ok
+test mm::vmm::unproven_rollback_preserves_neighbor_and_retains_new_child_table ... FAILED
+test mm::vmm::unproven_rollback_retains_data_and_detached_tables ... FAILED
+
+failures:
+
+---- mm::vmm::acknowledged_rollback_precedes_table_reclaim_with_legacy_data_quarantine stdout ----
+
+thread 'mm::vmm::acknowledged_rollback_precedes_table_reclaim_with_legacy_data_quarantine' (19425) panicked at /workspace/scratch/map-retention-negative-controls/unsafe-unknown-error-admission.rs:756:13:
+assertion `left == right` failed
+  left: 1
+ right: 2
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- mm::vmm::failed_overwrite_restores_original_leaf_without_freeing_either_data_frame stdout ----
+
+thread 'mm::vmm::failed_overwrite_restores_original_leaf_without_freeing_either_data_frame' (19427) panicked at /workspace/scratch/map-retention-negative-controls/unsafe-unknown-error-admission.rs:819:13:
+assertion failed: map_page_err_unproven_shootdown(error)
+
+---- mm::vmm::partial_table_oom_with_unproven_invalidation_retains_allocations stdout ----
+
+thread 'mm::vmm::partial_table_oom_with_unproven_invalidation_retains_allocations' (19428) panicked at /workspace/scratch/map-retention-negative-controls/unsafe-unknown-error-admission.rs:734:13:
+assertion `left == right` failed
+  left: 2
+ right: 3
+
+---- mm::vmm::unproven_rollback_preserves_neighbor_and_retains_new_child_table stdout ----
+
+thread 'mm::vmm::unproven_rollback_preserves_neighbor_and_retains_new_child_table' (19431) panicked at /workspace/scratch/map-retention-negative-controls/unsafe-unknown-error-admission.rs:792:13:
+assertion `left == right` failed
+  left: 6
+ right: 7
+
+---- mm::vmm::unproven_rollback_retains_data_and_detached_tables stdout ----
+
+thread 'mm::vmm::unproven_rollback_retains_data_and_detached_tables' (19432) panicked at /workspace/scratch/map-retention-negative-controls/unsafe-unknown-error-admission.rs:770:13:
+assertion `left == right` failed
+  left: 4
+ right: 5
+
+
+failures:
+    mm::vmm::acknowledged_rollback_precedes_table_reclaim_with_legacy_data_quarantine
+    mm::vmm::failed_overwrite_restores_original_leaf_without_freeing_either_data_frame
+    mm::vmm::partial_table_oom_with_unproven_invalidation_retains_allocations
+    mm::vmm::unproven_rollback_preserves_neighbor_and_retains_new_child_table
+    mm::vmm::unproven_rollback_retains_data_and_detached_tables
+
+test result: FAILED. 3 passed; 5 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s

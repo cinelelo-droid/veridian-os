@@ -156,3 +156,10 @@ F-CFG-8 (capability-scan bound) — MERGED @2dcf8d5df · F-INJ-2/3/4 (event inje
 | ID | Sev | Finding | Site | Fix lane | Status |
 |----|-----|---------|------|----------|--------|
 | F-MAP-RET-1 | P1 | 4 KiB map rollback frees journaled table frames before retry shootdown; partial-walk OOM frees published table frames without invalidation. The later MAP_ANON data quarantine cannot undo table reuse. Host production-body replay observes frees [0,3] / [0,1] at the two shootdown points | kernel/src/mm/vmm.rs:map_page, rollback_install | w25-map-table-retention | VERIFIED, correction in progress; baseline 3/8 green, 5/8 defect witnesses in W25_MAP_TABLE_RETENTION.md |
+
+Corrective disposition: F-MAP-RET-1 IMPLEMENTED on
+`corr/w25-map-table-retention`, pending integration. Restore and reclaim
+are separate; 4 KiB table-frame release follows acknowledgment on both
+failed-install and failed-shootdown paths. Unproven invalidation retains
+the detached tables and reaches the existing anonymous-frame quarantine.
+The historical finding row remains the pre-correction reproduction.

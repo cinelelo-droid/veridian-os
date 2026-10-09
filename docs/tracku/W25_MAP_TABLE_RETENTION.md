@@ -54,3 +54,31 @@ detached frames have no recovery queue; safety takes precedence over
 reuse when invalidation is unproven. Huge/gigantic-page and MMIO
 rollback protocols are separate follow-up work, not covered by the
 4 KiB correction.
+
+## Corrective addendum
+
+F-MAP-RET-1 is IMPLEMENTED, pending integration. The journal now has
+separate restore and reclaim stages. The 4 KiB map restores the old
+tree, invalidates locally, retries the acknowledged shootdown and only
+then releases its detached table frames. A failed retry retains all
+detached frames and returns an unknown error to the existing fail-closed
+anonymous-map classifier, which retains data and quarantines the root.
+
+An allocation failure after publishing intermediate tables follows the
+same restore/invalidate/reclaim order. With no published table it uses
+the old private rollback and needs no invalidation. The original
+allocation error returns only after acknowledgment, so the existing
+proven-safe data-frame handling remains valid.
+
+Eight production-body scenarios pass: partial OOM at each allocation
+budget, OOM with invalidation timeout, successful install, acknowledged
+rollback, timeout on both passes, existing-neighbor preservation,
+argument refusal and overwritten-leaf restoration. Both shootdown
+observation points see zero freed table frames. The old coarse error
+classification conservatively keeps/quarantines the data even after an
+acknowledged retry; that behavior is preserved, not claimed reclaimed.
+
+`r_corr_w25_map_table_retention` admits the scenarios into the host
+suite and pins the unchanged map interface and fail-closed classifier.
+The original `rollback_install` remains the fused helper for the other
+mapping classes; this lane does not claim their invalidation proof.

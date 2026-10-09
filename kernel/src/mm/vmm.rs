@@ -948,7 +948,28 @@ impl PageTableManager {
         // installed.
         let mut journal = InstallJournal::<4, 1>::new();
         if let Err(e) = self.map_page_install(virt, phys, flags, &mut journal) {
-            self.rollback_install(&journal);
+            if journal.tables.is_empty() {
+                self.rollback_install(&journal);
+                return Err(e);
+            }
+            // F-MAP-RET-1: even an unfinished walk can publish table
+            // links. Restore them first, invalidate cached walks, and
+            // release their frames only after every CPU acknowledges.
+            self.restore_install(&journal);
+            Self::invlpg(virt);
+            if let Err(error) = super::tlb::flush_vspace_invalidations_batched(
+                self.pml4_phys,
+                &[virt],
+                super::tlb_protocol::ShootdownOperation::Map,
+            ) {
+                crate::serial_println!(
+                    "[TLB] partial map rollback invalidation failed ({error:?}); tables retained"
+                );
+                // Unknown errors are uncertain in MAP_ANON's existing
+                // fail-closed classifier: retain its data and quarantine.
+                return Err("map rollback invalidation unproven; table frames retained");
+            }
+            self.reclaim_install_tables(&journal);
             return Err(e);
         }
 
@@ -965,11 +986,11 @@ impl PageTableManager {
             &[virt],
             super::tlb_protocol::ShootdownOperation::Map,
         ) {
-            self.rollback_install(&journal);
-            // SAFETY: `invlpg [{}]` -- privileged op; operands/options declare the effects.
-            unsafe {
-                core::arch::asm!("invlpg [{}]", in(reg) virt.as_u64(), options(nostack));
-            }
+            // F-MAP-RET-1: restoring a link does not invalidate cached
+            // paging structures. Keep detached tables allocated through
+            // the acknowledged retry, including when the retry times out.
+            self.restore_install(&journal);
+            Self::invlpg(virt);
             // F-VMM-1/F-VMM-4: a second acknowledged pass over the
             // restored address — best-effort remote invalidation of
             // the briefly-installed new entry.
@@ -981,7 +1002,9 @@ impl PageTableManager {
                 crate::serial_println!(
                     "[TLB] map rollback shootdown failed ({e2:?}); remotes may hold stale installs"
                 );
+                return Err("map rollback invalidation unproven; table frames retained");
             }
+            self.reclaim_install_tables(&journal);
             crate::serial_println!(
                 "[TLB] map shootdown failed ({:?}); install state restored",
                 error
@@ -1717,6 +1740,14 @@ impl PageTableManager {
     /// creation order and freed, so the tree is bit-identical to the
     /// pre-install state instead of cleared-but-changed.
     fn rollback_install<const T: usize, const L: usize>(&mut self, journal: &InstallJournal<T, L>) {
+        // Legacy no-flush/huge/MMIO callers retain their fused behavior.
+        // The acknowledged 4 KiB map path invokes these stages separately.
+        self.restore_install(journal);
+        self.reclaim_install_tables(journal);
+    }
+
+    /// Restore links and leaves while retaining frames remote walkers may use.
+    fn restore_install<const T: usize, const L: usize>(&mut self, journal: &InstallJournal<T, L>) {
         // SAFETY: callee contract -- table frames are PMM-owned and direct-mapped.
         unsafe {
             for &(virt, old) in journal.leaves.iter().rev() {
@@ -1740,16 +1771,23 @@ impl PageTableManager {
             }
             for c in journal.tables.iter().rev() {
                 Self::table_at_mut(c.parent_phys).entries[c.idx as usize] = c.old_entry;
-                // F-VMM-2: the frame this walk allocated goes back to
-                // the PMM — a free failure leaves a live table on no
-                // list, so it is loud, not silent.
-                let mut pmm = PMM.lock();
-                if let Err(e) = pmm.free(c.child_phys, 0) {
-                    crate::serial_println!(
-                        "[VMM] rollback_install: table frame {:#x} free failed ({e:?})",
-                        c.child_phys.as_u64()
-                    );
-                }
+            }
+        }
+    }
+
+    /// Reclaim only after the caller establishes its invalidation guarantee.
+    fn reclaim_install_tables<const T: usize, const L: usize>(
+        &mut self,
+        journal: &InstallJournal<T, L>,
+    ) {
+        for c in journal.tables.iter().rev() {
+            // F-VMM-2: a PMM refusal keeps the frame allocated and is logged.
+            let mut pmm = PMM.lock();
+            if let Err(e) = pmm.free(c.child_phys, 0) {
+                crate::serial_println!(
+                    "[VMM] rollback_install: table frame {:#x} free failed ({e:?})",
+                    c.child_phys.as_u64()
+                );
             }
         }
     }
