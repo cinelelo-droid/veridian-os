@@ -1896,7 +1896,23 @@ pub extern "C" fn _start(boot_info: &'static BootInfo) -> ! {
                                 initramfs,
                             ) {
                                 Ok(set) => {
-                                    kprintln!("[CM] booted {} component(s)", set.len());
+                                    // F-LS-5: retain the booted
+                                    // component table as the kernel's
+                                    // persistent component registry --
+                                    // lifecycle ops anchor on these
+                                    // handles rather than re-deriving
+                                    // identity from the manifest.
+                                    let booted = set.components.len();
+                                    match crate::component::consumer::install_booted_components(
+                                        set,
+                                    ) {
+                                        Ok(()) => {
+                                            kprintln!("[CM] booted {} component(s)", booted)
+                                        }
+                                        Err(_) => {
+                                            kprintln!("[CM] component registry install refused")
+                                        }
+                                    }
                                 }
                                 Err(err) => {
                                     kprintln!(
@@ -1950,7 +1966,12 @@ pub extern "C" fn _start(boot_info: &'static BootInfo) -> ! {
                 // SAFETY: base+len span the region sized or checked directly above.
                 unsafe { core::slice::from_raw_parts(direct_ptr, initrd_size as usize) };
 
-            let init_threads = loader::spawn_user_process(initrd_data, None, initramfs_info);
+            // F-LS-4: a mid-spawn failure unwinds the half-armed
+            // vspace/CSpace/threads inside the loader and reports an
+            // error string; this expect is the single commit point
+            // the transaction-complete convention documents.
+            let init_threads = loader::spawn_user_process(initrd_data, None, initramfs_info)
+                .expect("init spawn failed after transaction-complete unwind");
             #[cfg(feature = "r01c2-smp-migration")]
             sched::scheduler::r01c2_prepare_runtime(init_threads);
             #[cfg(not(feature = "r01c2-smp-migration"))]

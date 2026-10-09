@@ -2945,8 +2945,12 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     let binding = if frame.rsi == 0 {
                         None
                     } else {
+                        // F-LS-6: the frame resolves in the CALLER's
+                        // root -- a TCB-WRITE manager installs its own
+                        // READ|WRITE|GRANT frame, never an arbitrary
+                        // victim-owned one.
                         let (frame_ref, phys) =
-                            space.resolve_ipc_buffer_frame(target_root.id, frame.rsi)?;
+                            space.resolve_ipc_buffer_frame(caller_root.id, frame.rsi)?;
                         Some(crate::ipc::buffer::IpcBufferBinding {
                             frame_ref,
                             phys,
@@ -2977,9 +2981,8 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
         }
         SYS_TCB_BIND_NOTIFICATION => {
             // IPC-FASE4 (ADR-IPC-FASE4, decision B). RDI = tcb CPtr,
-            // RSI = notification CPtr (Notification+READ, resolved in
-            // the TARGET's root — the row-87 door's register/cap
-            // discipline verbatim), 0 unbinds.
+            // RSI = notification CPtr (Notification+READ|GRANT,
+            // resolved in the CALLER's root post-F-LS-6), 0 unbinds.
             let tcb_cap = match lookup_typed_cptr(frame.rdi, CapType::Tcb, CapRights::WRITE) {
                 Ok(cap) => cap,
                 Err(err) => {
@@ -3019,7 +3022,8 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 // generation are re-checked inside this one
                 // CAP_SPACE -> THREADS[target] hold (bind while
                 // IPC-blocked refused — the row-87 precedent); the
-                // notification cap resolves in the target's own root.
+                // notification cap resolves in the caller's own root
+                // (F-LS-6).
                 match scheduler::with_tcb_mut(target_idx, |tcb| {
                     if tcb.generation != target_gen {
                         return Err("target TCB generation moved");
@@ -3053,8 +3057,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         }
                         return Ok(());
                     }
+                    // F-LS-6: caller-root resolution -- the bound
+                    // notification must live in (and be grantable
+                    // from) the caller's own CSpace.
                     let notif_cap =
-                        space.resolve_bound_notification(target_root.id, frame.rsi)?;
+                        space.resolve_bound_notification(caller_root.id, frame.rsi)?;
                     // 1:1 both directions: a TCB bound elsewhere
                     // refuses a rebind — unbind first.
                     if tcb.bound_notification.is_some() {
@@ -3275,8 +3282,20 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             let cspace_root_override = if frame.r8 == 0 {
                 None
             } else {
+                // F-LS-1: installing a foreign CSpace root as a
+                // thread's whole CSpace is delegation -- the same
+                // GRANT gate CNODE_COPY/MINT enforce via
+                // resolve_source_grantable. A READ-right cap minted
+                // for inspection may name the root but may not bind
+                // a thread into it.
                 match lookup_typed_cptr(frame.r8, CapType::CNode, CapRights::READ) {
-                    Ok(cap) => Some(cap),
+                    Ok(cap) if cap.has_right(CapRights::GRANT) => Some(cap),
+                    Ok(_) => {
+                        crate::serial_println!(
+                            "[SYSCALL] SYS_TCB_CONFIGURE: cspace-root override requires a GRANT-right CNode cap"
+                        );
+                        return u64::MAX;
+                    }
                     Err(err) => {
                         crate::serial_println!("[SYSCALL] SYS_TCB_CONFIGURE: {}", err);
                         return u64::MAX;

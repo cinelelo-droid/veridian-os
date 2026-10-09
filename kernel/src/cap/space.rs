@@ -13709,8 +13709,12 @@ impl CapabilitySpace {
     }
 
     /// IPC-FASE1 -- resolve a `SYS_TCB_SET_IPC_BUFFER` frame cptr in
-    /// `root_id`: `CapType::Frame`, `READ | WRITE`, a live page-sized
-    /// object (one page covers `IpcBufferAbi`). Returns
+    /// `root_id` (the CALLER's root post-F-LS-6): `CapType::Frame`,
+    /// `READ | WRITE | GRANT`, a live page-sized object (one page
+    /// covers `IpcBufferAbi`). The GRANT leg is the delegation check:
+    /// installing a binding into another thread's TCB hands the
+    /// frame's kernel-write window across a domain boundary, so the
+    /// caller's own cap must be grantable. Returns
     /// `(frame object id, phys base)`.
     pub(crate) fn resolve_ipc_buffer_frame(
         &self,
@@ -13723,8 +13727,11 @@ impl CapabilitySpace {
         if cap.cap_type != CapType::Frame {
             return Err("IPC buffer capability is not a Frame");
         }
-        if !cap.has_right(CapRights::READ) || !cap.has_right(CapRights::WRITE) {
-            return Err("IPC buffer frame requires READ | WRITE");
+        if !cap.has_right(CapRights::READ)
+            || !cap.has_right(CapRights::WRITE)
+            || !cap.has_right(CapRights::GRANT)
+        {
+            return Err("IPC buffer frame requires READ | WRITE | GRANT");
         }
         if !self.cap_names_live_object(&cap) {
             return Err("IPC buffer frame does not name a live object");
@@ -14369,24 +14376,24 @@ impl CapabilitySpace {
     // ── IPC-FASE4 — bound notifications + badge-authenticated signal ───
 
     /// IPC-FASE4 (ADR-IPC-FASE4, decision B.6): resolve the
-    /// `SYS_TCB_BIND_NOTIFICATION` notification cptr in the TARGET's
-    /// root — the binding is a property of the bound thread, so the
-    /// cap lives in its own cspace (the row-87 door's resolver
-    /// discipline verbatim): `CapType::Notification`, `READ` right,
-    /// generation-exact live object.
+    /// `SYS_TCB_BIND_NOTIFICATION` notification cptr in the CALLER's
+    /// root (F-LS-6) — the binding is a delegation into the target's
+    /// domain, so the cap must live in the caller's own cspace and
+    /// carry the grant right: `CapType::Notification`,
+    /// `READ | GRANT` rights, generation-exact live object.
     pub(crate) fn resolve_bound_notification(
         &self,
-        target_root_id: u64,
+        root_id: u64,
         notif_cptr: u64,
     ) -> Result<Capability, &'static str> {
         let cap = self
-            .lookup_slot_cap(target_root_id, notif_cptr)
+            .lookup_slot_cap(root_id, notif_cptr)
             .ok_or("invalid bound notification capability pointer")?;
         if cap.cap_type != CapType::Notification {
             return Err("bound capability is not a Notification");
         }
-        if !cap.has_right(CapRights::READ) {
-            return Err("bound notification requires READ");
+        if !cap.has_right(CapRights::READ) || !cap.has_right(CapRights::GRANT) {
+            return Err("bound notification requires READ | GRANT");
         }
         if !self.cap_usable(&cap) {
             return Err("bound notification does not name a live object");

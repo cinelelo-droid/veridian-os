@@ -12014,6 +12014,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_fix_w25_capspace", /* Re-aim (w25-capspace): sorted module admit */
         "r_fix_w25_component_parser", /* Re-aim (w25-fix-component-parser): sorted module admit */
         "r_fix_w25_loader", /* Re-aim (fix-w25-loader): sorted module admit */
+        "r_fix_w25_loader_spawn", /* Re-aim (fix-w25-loader-spawn): sorted module admit */
         "r_fix_w25_tlb_liveness", /* Re-aim (w25-fix-tlb-liveness): sorted module admit */
         "r_fix_w25_untyped_retype", /* Re-aim (w25-fix-untyped-retype): sorted module admit */
 
@@ -13938,6 +13939,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-loader |", /* Re-aim (fix-w25-loader): this lane's ledger row admitted sorted */
         "| w25-loader-harden |", /* Re-aim (w25-loader-harden): this lane's ledger row admitted sorted */
         "| w25-loader-rev |", /* Re-aim (rev-w25-fix-loader): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-loader-spawn |", /* Re-aim (fix-w25-loader-spawn): this lane's ledger row admitted sorted */
         "| w25-madvise |", /* Re-aim (w25-madvise): this lane's ledger row admitted sorted */
         /* Re-aim (corr-w25-madvise): pair moved to sorted position (F-W25MAD-REV-3) */
         "| w25-madvise-rev |", /* Re-aim (rev-w25-madvise): review ledger row admitted sorted (pair-adjacent to the impl row) */
@@ -30098,3 +30100,17 @@ pub mod r_fix_w25_sched_smp;
 // prior END-reaching reader carries the successor_admits hatch.
 /* Re-aim (w25-audit-loader-spawn): this lane's END decl */
 pub mod r_audit_loader_spawn;
+
+// Lane fix-w25-loader-spawn: heals the seven OPEN findings
+// F-LS-1..7 of w25-audit-loader-spawn (PR #776; doc
+// docs/tracku/AUDIT_LOADER_SPAWN.md) -- GRANT-gated r8
+// cspace-root override, fail-closed declared-policy refusal,
+// checked vspace registration, transaction-complete init spawn,
+// persistent component registry, caller-root bind resolution,
+// documented inherited-roots contract. Lane doc
+// docs/tracku/FIX_W25_LOADER_SPAWN.md; sidecar kernel/logs/
+// solo-integration/fix-w25-loader-spawn.cmd.txt; evidence
+// kernel/logs/fix-w25-loader-spawn/; TRACK-U +1 END row
+// | w25-loader-spawn |. Decl at END -- every prior decl before it.
+/* Re-aim (fix-w25-loader-spawn): this lane's END decl */
+pub mod r_fix_w25_loader_spawn;

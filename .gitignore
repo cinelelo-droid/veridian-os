@@ -3235,3 +3235,13 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/audit-loader-spawn/**/*.txt
 # w25-audit-loader-spawn sidecar rides kernel/logs/solo-integration/:
 !kernel/logs/solo-integration/audit-loader-spawn.cmd.txt
+# fix-w25-loader-spawn gate logs ride kernel/logs/
+# fix-w25-loader-spawn/ (brace line kept verbatim for the
+# ledger convention; the two unbraced twins below are the
+# functional negations)
+!kernel/logs/fix-w25-loader-spawn/**/*.{log,txt}
+!kernel/logs/fix-w25-loader-spawn/**/*.log
+!kernel/logs/fix-w25-loader-spawn/**/*.txt
+# fix-w25-loader-spawn sidecar rides kernel/logs/
+# solo-integration/.
+!kernel/logs/solo-integration/fix-w25-loader-spawn.cmd.txt
