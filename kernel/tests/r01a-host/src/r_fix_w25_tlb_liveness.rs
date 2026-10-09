@@ -67,7 +67,7 @@ mod tests {
     const SELF_RS: &str = "kernel/tests/r01a-host/src/r_fix_w25_tlb_liveness.rs";
     /// The lane's own records head -- pins diff the literal lane
     /// window `BASE..LANE_HEAD`, never a moving HEAD.
-    const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+    const LANE_HEAD: &str = "cc8c928bc";
     const BASE: &str = "53d07ad01";
     const TLB_RS: &str = "kernel/src/mm/tlb.rs";
     const PROTO_RS: &str = "kernel/src/mm/tlb_protocol.rs";
