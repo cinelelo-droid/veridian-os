@@ -1,0 +1,32 @@
+LANE: fix-w25-capspace
+TIMESTAMP: 2026-10-09T09:55Z
+RUNNER: devin session devin-9c1ba89322254a08a34a59d75e7586cb (integrator-programme dispatch)
+BRANCH: fix/w25-capspace (BASE origin/wave1/integration d287f7a23; LANE_HEAD frozen ab9fbcb69)
+VERDICT: 3/3 findings closed -- F-CS-1 (n) retired-check ordering, F-CS-2 (n latent) transactional insert/move ordering, F-CS-3 (n SUSPECT) symmetric saturating dma_ref_count
+
+SCOPE (kernel/src/cap production surface, the only granted files):
+  kernel/src/cap/cdt.rs   -- F-CS-1: alloc_node opens with a skip loop that parks every retired free-list head (allocated+invalid+counted -- the intended retire mechanics; free_node never re-links an invalid node) BEFORE the exhaustion check, so a NODE_GEN_RETIRED head can never report a spurious None while live free nodes queue behind. The two surviving return-None arms keep their shapes (real exhaustion + the F-CNODE-1-5 documented-dead checked_add arm); the tomb<add ordering + verbatim arm text of sibling pin r_cnode_audit1 are preserved.
+  kernel/src/cap/space.rs -- F-CS-2a: insert_cap_slot captures minted_edge = (cap.cdt_node == CDT_NODE_NONE) before ensure_root_cdt_node, matches on cnode.insert, and in the Err arm revokes the minted edge via the file's own CDT.lock().revoke idiom (:3595/:3640 rollback convention) -- a pre-stamped cap keeps its edge, only a node minted in this call rolls back.
+  kernel/src/cap/space.rs -- F-CS-2b: move_cap_between_slots commits the verbatim `let replaced = dest_cnode.insert(dest_slot, cap)?;` BEFORE cn.remove(source_slot); the remove result feeds the IoPort verdict via moved.unwrap_or(source_cap) + debug_assert!(moved.is_some()) (verified-occupied source + pre-checked empty dest inside the same hold = documented-impossible fallback). Sibling flat needle `letreplaced=dest_cnode.insert(dest_slot,cap)?;` (r_cap_audit1:415) preserved verbatim.
+  kernel/src/cap/space.rs -- F-CS-3: all three frame.dma_ref_count increment sites (dma_domain_map :5548, dma_retain_phys_range :5813, sharedframe_map :8040) are explicit saturating_add(1) -- symmetric with the four saturating_sub(1) decrement sites -- with the retention-safe invariant commented at the audit-cited site (saturate never wraps a live count to 0; fail-closed retention). Both F-CS-2 Err arms are unreachable behind the slot-range/occupancy/empty-dest pre-checks (per the audit): the heals are defense-in-depth ordering hardening, documented as such in code.
+  ZERO other kernel/src bytes. ZERO audit-pin re-aims.
+
+FINDINGS: F-CS-1..3 closed; fix doc docs/tracku/FIX_W25_CAPSPACE.md
+EXPECTED-RED: r_audit_capspace defect_state_pins flips on F-CS-1 (advance<retired ordering assert fails on the healed order), F-CS-2a (ins_pos expect() panics -- the bare `cnode.insert(slot, cap)?` literal is gone), F-CS-2b (rm_pos<dins_pos fails -- remove now sits after insert), F-CS-3 (checked_add(1).unwrap_or(u32::MAX) literal absent from space.rs) -- all flips REQUIRED by dispatch, verified in kernel/logs/fix-w25-capspace/audit-flips.txt + audit-module.log. lexical_recount_matches_doc also red by construction (the doc's line/lexeme census counted pre-fix text) -- integrator-heal class; fix lanes do not re-anchor foreign census pins.
+PAIRED ATTRIBUTION: head-only suite reds riding the changed files (frozen-scope corr_scope_*/census sweeps; r_cnode_rev1 `let replaced = cnode.insert(slot, cap)?;` literal at :207 -- rots on the healed match-arm shape, lane-disclosed ambient; r_corr_w3_sharedframe_dma_bind/r39_2_audit/r_rev_w6_dma_bind_perms checked_add literals if they needle the healed sites) classify via paired base/head window diff per convention -- not chased.
+
+GATES (verbatim tails):
+  1. cargo +nightly-2026-09-02 check -p veridian-kernel --target x86_64-unknown-none
+     -> Finished dev profile (581 pre-existing ambient warnings)  [kernel/logs/fix-w25-capspace/kernel-check.log]
+  2. cargo +nightly-2026-09-02 check -p veridian-kernel --target x86_64-unknown-none --features iommu-program
+     -> Finished dev profile -- covers the cfg(any(feature="iommu-program",test)) sites :5813/:8040  [kernel/logs/fix-w25-capspace/kernel-check-iommu.log]
+  3. cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=/tmp/capspace-target cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib r_fix_w25_capspace
+     -> test result: ok. 11 passed; 0 failed               [kernel/logs/fix-w25-capspace/own-pins.log]
+  4. same command, --lib r_audit_capspace
+     -> defect_state_pins + lexical_recount_matches_doc FAILED, remaining tests ok -- required flips + expected-red  [kernel/logs/fix-w25-capspace/audit-module.log]
+  5. bash tools/check-abi-freeze.sh
+     -> PASS  [kernel/logs/fix-w25-capspace/abi-freeze.log]
+  6. rustfmt +nightly-2026-09-02 --edition 2021 kernel/tests/r01a-host/src/r_fix_w25_capspace.rs -- clean; production files unformatted (established style kept)
+  7. US-ASCII: pin module + FIX_W25_CAPSPACE.md + TRACK-U row + this sidecar -> 0 non-ASCII bytes (assert_ascii-pinned)
+
+PR: against wave1/integration; body lists per-finding fix evidence.

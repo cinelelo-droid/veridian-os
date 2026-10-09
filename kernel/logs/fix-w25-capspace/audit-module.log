@@ -1,0 +1,32 @@
+running 7 tests
+test r_audit_capspace::tests::audit_doc_exists_and_pins_sha ... ok
+test r_audit_capspace::tests::self_audit_section ... ok
+test r_audit_capspace::tests::defect_state_pins ... FAILED
+test r_audit_capspace::tests::findings_rows_present ... ok
+test r_audit_capspace::tests::lexical_recount_matches_doc ... FAILED
+test r_audit_capspace::tests::window_diff_is_records_only ... ok
+test r_audit_capspace::tests::lane_records_admitted ... ok
+
+failures:
+
+---- r_audit_capspace::tests::defect_state_pins stdout ----
+
+thread 'r_audit_capspace::tests::defect_state_pins' (14215) panicked at src/r_audit_capspace.rs:204:9:
+F-CS-1 healed: alloc_node checks the retired generation before consuming the free node -- re-aim this pin
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- r_audit_capspace::tests::lexical_recount_matches_doc stdout ----
+
+thread 'r_audit_capspace::tests::lexical_recount_matches_doc' (14218) panicked at src/r_audit_capspace.rs:95:9:
+assertion `left == right` failed: scope line total drifted
+  left: 19162
+ right: 19119
+
+
+failures:
+    r_audit_capspace::tests::defect_state_pins
+    r_audit_capspace::tests::lexical_recount_matches_doc
+
+test result: FAILED. 5 passed; 2 failed; 0 ignored; 0 measured; 13983 filtered out; finished in 0.03s
+
+error: test failed, to rerun pass `--lib`

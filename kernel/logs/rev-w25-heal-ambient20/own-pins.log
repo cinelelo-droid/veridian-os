@@ -1,0 +1,20 @@
+---- r_rev_w25_heal_ambient20::tests::defect_n_w25ha20_rev4_addendum_sites_unarchived stdout ----
+
+thread 'r_rev_w25_heal_ambient20::tests::defect_n_w25ha20_rev4_addendum_sites_unarchived' (26677) panicked at src/r_rev_w25_heal_ambient20.rs:935:13:
+F-HA20-4 unhealed: site r_corr_w25_blk_write_path.rs:407 unarchived -- lives only in git history at 7c88d58f1^1
+
+---- r_rev_w25_heal_ambient20::tests::defect_n_w25ha20_rev2_mods_sorted_admit stdout ----
+
+thread 'r_rev_w25_heal_ambient20::tests::defect_n_w25ha20_rev2_mods_sorted_admit' (26675) panicked at src/r_rev_w25_heal_ambient20.rs:874:9:
+F-HA20-2 unhealed: r_w25_heal_ambient20 still seated after r_w25_heal_mechanical (handle_at < ambient20 < mechanical is the sorted seat)
+
+
+failures:
+    r_rev_w25_heal_ambient20::tests::defect_n_w25ha20_rev1_reanchors_self_expiring
+    r_rev_w25_heal_ambient20::tests::defect_n_w25ha20_rev2_mods_sorted_admit
+    r_rev_w25_heal_ambient20::tests::defect_n_w25ha20_rev3_class_partition
+    r_rev_w25_heal_ambient20::tests::defect_n_w25ha20_rev4_addendum_sites_unarchived
+
+test result: FAILED. 8 passed; 4 failed; 0 ignored; 0 measured; 13953 filtered out; finished in 0.10s
+
+error: test failed, to rerun pass `--lib`

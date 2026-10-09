@@ -1,0 +1,19 @@
+failed/left-red set at BASE 4e2ff5df8 (reviewed tip) -- re-run
+by this review at the merged tip:
+
+r_corr_w25_pidfd::tests::corr_scope_declared_surfaces
+  left=4e2ff5df8 right=0e07b96d4 (live merge_base() vs frozen
+  MERGE_BASE -- F-HA20-1, red since the merge itself)
+r_corr_w25_fix_vspace_ucv::tests::corr_window_identity
+  "merge-base drifted: BASE_SHA pins 0e07b96d4 but merge_base()
+  resolves 4e2ff5df8" (same class -- F-HA20-1)
+
+Disclosed ambient left-reds (re-confirmed by this review):
+r_corr_w25_sched::corr_rev2_mods_rows_sorted_admit
+r_corr_w25_sysv_msq::corr_rev2_healed_by_integrator
+r_corr_w25_itimer::corr_rev4_merged_frame_provenance
+r_corr_w25_futex_waitv::corr_scope_declared_surfaces
+r_corr_w25_sched_attr::corr_scope_declared_surfaces
+(HEAD = BASE + this review lane's record bytes only; identical
+set above, plus this lane's 4 expected-red defect_* pins
+asserting FIXED states, by design.)

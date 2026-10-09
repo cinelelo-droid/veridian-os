@@ -1,0 +1,10 @@
+rev-w25-heal-ambient20 pair-adjacency census re-derivation (verify item 4)
+==========================================================================
+Live lib.rs ROWS positions (line numbers at reviewed tip):
+13792:        "| w25-itimer |", /* Re-aim (w25-itimer): this lane's ledger row admitted sorted */
+13793:        "| w25-itimer-rev |", /* Re-aim (rev-w25-itimer): review ledger row admitted sorted (pair-adjacent to the impl row) */
+13907:        "| w25-sendfile |", /* Re-aim (w25-sendfile): this lane's ledger row admitted sorted */
+13908:        "| w25-sendfile-rev |", /* Re-aim (rev-w25-sendfile): review ledger row admitted sorted (pair-adjacent to the impl row) */
+=> impl < rev < corr adjacent triples for both lanes; matches
+   the census re-derivation the heal wrote (rev_row ==
+   impl_row + 1, corr_row == rev_row + 1).

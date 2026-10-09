@@ -11563,8 +11563,10 @@ pub fn successor_admits(label: &str) -> bool {
         "r42_6",
         "r42_rev",
         "r_arch_audit1",
+        "r_audit_capspace", /* Re-aim (w25-audit-capspace): this lane's pin mod admitted sorted */
         "r_audit_door1", /* Re-aim (audit-door-1): this lane's pin mod admitted sorted */
         "r_audit_door2", /* Re-aim (audit-door-2): this lane's pin mod admitted sorted */
+        "r_audit_loader", /* Re-aim (w25-audit-loader): this lane's pin mod admitted sorted */
         "r_audit_mega2", /* Re-aim (w25-audit-mega2): this lane's pin mod admitted sorted */
         "r_audit_merge1", /* Re-aim (audit-merge-1): merge-audit mod admitted sorted */
         "r_audit_merge2", /* Re-aim (audit-merge-2): chain-merge audit mod admitted sorted */
@@ -11597,6 +11599,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_merge25", /* Re-aim (audit-merge-25): this lane's pin mod admitted sorted */
         "r_audit_merge25_w1", /* Re-aim (audit-merge-25-w1): this lane's pin mod admitted sorted */
         "r_audit_merge26", /* Re-aim (audit-merge-26): this lane's pin mod admitted sorted */
+        "r_audit_merge26_w1", /* Re-aim (audit-merge-26-w1): this lane's pin mod admitted sorted */
         "r_audit_merge_27", /* Re-aim (audit-merge-27): this lane's pin mod admitted sorted */
         "r_audit_merge_28", /* Re-aim (audit-merge-28): this lane's pin mod admitted sorted */
         "r_audit_merge29", /* Re-aim (audit-merge-29): this lane's pin mod admitted sorted */
@@ -11817,6 +11820,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_futex_waitv", /* Re-aim (corr-w25-futex-waitv): corr pin mod admitted sorted */
         "r_corr_w25_getrandom", /* Re-aim (corr-w25-getrandom): corr pin mod admitted sorted */
         "r_corr_w25_handle_at", /* Re-aim (corr-w25-handle-at): corr pin mod admitted sorted */
+        "r_corr_w25_heal_ambient20_rev", /* Re-aim (corr-w25-heal-ambient20-rev): corr pin mod admitted sorted */
         "r_corr_w25_huge_mmio_retention", /* Re-aim (w25-huge-mmio-retention): sorted MODS */
         "r_corr_w25_inotify", /* Re-aim (corr-w25-inotify): corr pin mod admitted sorted */
         "r_corr_w25_io_uring", /* Re-aim (corr-w25-io-uring): corr pin mod admitted sorted */
@@ -11828,6 +11832,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_madvise", /* Re-aim (corr-w25-madvise): corr pin mod admitted sorted */
         "r_corr_w25_map_shadow_stack", /* Re-aim (corr-w25-map-shadow-stack): corr pin mod admitted sorted */
         "r_corr_w25_map_table_retention", /* Re-aim (w25-map-table-retention): corrective module admit */
+        "r_corr_w25_mega2_rev", /* Re-aim (corr-w25-mega2-rev): corr pin mod admitted sorted */
         "r_corr_w25_membarrier", /* Re-aim (corr-w25-membarrier): corr pin mod admitted sorted */
         "r_corr_w25_memfd_seal", /* Re-aim (corr-w25-memfd-seal): corr pin mod admitted sorted */
         "r_corr_w25_memfd_secret", /* Re-aim (corr-w25-memfd-secret): corr pin mod admitted sorted */
@@ -11941,6 +11946,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_fix_vfs_mock", /* Re-aim (w25-vfs-mock): sorted module admit */
         "r_fix_w25_ucv_aliasing", /* Re-aim (w25-ucv-aliasing): sorted module admit */
         "r_fix_w25_broker_dropbomb", /* Re-aim (w25-broker-dropbomb): sorted module admit */
+        "r_fix_w25_capspace", /* Re-aim (w25-capspace): sorted module admit */
+        "r_fix_w25_virtio_dev", /* Re-aim (w25-virtio-dev): sorted module admit */
         "r_fp1",
         "r_fp1_corr",
         "r_fp_rev1",
@@ -12302,6 +12309,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_getrandom", /* Re-aim (rev-w25-getrandom): review pin mod admitted sorted */
         "r_rev_w25_guest_shell", /* Re-aim (rev-w25-guest-shell): review pin mod admitted sorted */
         "r_rev_w25_handle_at", /* Re-aim (rev-w25-handle-at): review pin mod admitted sorted */
+        "r_rev_w25_heal_ambient20", /* Re-aim (rev-w25-heal-ambient20): review pin mod admitted sorted */
         "r_rev_w25_inotify", /* Re-aim (rev-w25-inotify): review pin mod admitted sorted */
         "r_rev_w25_io_uring", /* Re-aim (rev-w25-io-uring): review pin mod admitted sorted */
         "r_rev_w25_ipv6", /* Re-aim (rev-w25-ipv6): review pin mod admitted sorted */
@@ -12631,8 +12639,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_getrandom", /* Re-aim (w25-getrandom): this lane's pin mod admitted sorted */
         "r_w25_guest_shell", /* Re-aim (w25-guest-shell): this lane's pin mod admitted sorted */
         "r_w25_handle_at", /* Re-aim (w25-handle-at): this lane's pin mod admitted sorted */
+        "r_w25_heal_ambient20", /* Re-aim (w25-heal-ambient20): this lane's pin mod admitted sorted */ /* Re-aim (corr-w25-heal-ambient20-rev): F-HA20-2 -- seat re-sorted from admission order (was after r_w25_heal_mechanical) */
         "r_w25_heal_mechanical", /* Re-aim (w25-heal-mechanical): this lane's pin mod admitted sorted */
-        "r_w25_heal_ambient20", /* Re-aim (w25-heal-ambient20): this lane's pin mod admitted sorted */
         "r_w25_heal_derived", /* Re-aim (w25-heal-derived): this lane's pin mod admitted sorted */
         "r_w25_inj_fixes", /* Re-aim (w25-inj-fixes): this lane's pin mod admitted sorted */
         "r_w25_inotify", /* Re-aim (w25-inotify): this lane's pin mod admitted sorted */
@@ -12965,6 +12973,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-merge-25 |", /* Re-aim (audit-merge-25): this lane's ledger row admitted sorted */
         "| audit-merge-25-w1 |", /* Re-aim (audit-merge-25-w1): this lane's ledger row admitted sorted */
         "| audit-merge-26 |", /* Re-aim (audit-merge-26): this lane's ledger row admitted sorted */
+        "| audit-merge-26-w1 |", /* Re-aim (audit-merge-26-w1): this lane's ledger row admitted sorted */
         "| audit-merge-27 |", /* Re-aim (audit-merge-27): this lane's ledger row admitted sorted */
         "| audit-merge-28 |", /* Re-aim (audit-merge-28): this lane's ledger row admitted sorted */
         "| audit-merge-29 |", /* Re-aim (audit-merge-29): this lane's ledger row admitted sorted */
@@ -13674,10 +13683,13 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-arch-diag |", /* Re-aim (w25-arch-diag): this lane's ledger row admitted sorted */
         "| w25-aio |", /* Re-aim (w25-aio): this lane's ledger row admitted sorted */
         "| w25-aio-rev |", /* Re-aim (rev-w25-aio): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-audit-capspace |", /* Re-aim (w25-audit-capspace): this lane's ledger row admitted sorted */
+        "| w25-audit-loader |", /* Re-aim (w25-audit-loader): this lane's ledger row admitted sorted */
         "| w25-audit-mega2 |", /* Re-aim (w25-audit-mega2): this lane's ledger row admitted sorted */
         "| corr-w25-audit-mega2 |", /* Re-aim (corr-w25-audit-mega2): corr ledger row admitted pair-adjacent to the audit row */
         "| w25-audit-mega2-rev |", /* Re-aim (rev-w25-audit-mega2): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-audit-virtio-dev |", /* Re-aim (w25-audit-virtio-dev): this lane's ledger row admitted sorted */
+        "| corr-w25-mega2-rev |", /* Re-aim (corr-w25-mega2-rev): corr ledger row admitted pair-adjacent to the rev row */
         "| w25-blk-write-path |", /* Re-aim (w25-blk-write-path): this lane's ledger row admitted sorted */
         "| w25-blk-write-path-rev |", /* Re-aim (rev-w25-blk-write-path): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-boot-deposit |", /* Re-aim (w25-boot-deposit): this lane's ledger row admitted sorted */
@@ -13694,6 +13706,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-cap-prctl |", /* Re-aim (w25-cap-prctl): this lane's ledger row admitted sorted */
         "| w25-cap-prctl-rev |", /* Re-aim (rev-w25-cap-prctl): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-cap-prctl |", /* Re-aim (corr-w25-cap-prctl): corr ledger row admitted (pair-adjacent to the rev row) */
+        "| w25-capspace |", /* Re-aim (w25-capspace): this lane's ledger row admitted sorted */
         "| w25-cfg8-fixes |", /* Re-aim (w25-cfg8-fixes): this lane's ledger row admitted sorted */
         "| w25-chroot-pivot |", /* Re-aim (w25-chroot-pivot): this lane's ledger row admitted sorted */
         "| w25-chroot-pivot-rev |", /* Re-aim (rev-w25-chroot-pivot): review ledger row admitted sorted (pair-adjacent to the impl row) */
@@ -13773,6 +13786,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-guest-shell-rev |", /* Re-aim (rev-w25-guest-shell): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-handle-at |", /* Re-aim (w25-handle-at): this lane's ledger row admitted sorted */
         "| w25-heal-ambient20 |", /* Re-aim (w25-heal-ambient20): this lane's ledger row admitted sorted */
+        "| w25-heal-ambient20-rev |", /* Re-aim (rev-w25-heal-ambient20): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| corr-w25-heal-ambient20-rev |", /* Re-aim (corr-w25-heal-ambient20-rev): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-heal-derived |", /* Re-aim (w25-heal-derived): this lane's ledger row admitted sorted */
         "| w25-handle-at-rev |", /* Re-aim (rev-w25-handle-at): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-handle-at |", /* Re-aim (corr-w25-handle-at): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -13963,6 +13978,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-vfs-links-rev |", /* Re-aim (rev-w25-vfs-links): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-vfs-links |", /* Re-aim (corr-w25-vfs-links): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-vfs-mock |", /* Re-aim (w25-vfs-mock): this lane's ledger row admitted sorted */
+        "| w25-virtio-dev |", /* Re-aim (w25-virtio-dev): this lane's ledger row admitted sorted */
         "| w25-vmm-atomicity |", /* Re-aim (w25-vmm-atomicity): this lane's ledger row admitted sorted */
         "| w25-vmm-destroy |", /* Re-aim (w25-vmm-destroy): this lane's ledger row admitted sorted */
         "| w25-vmx-ept |",       /* Re-aim (w25-vmx-ept): this lane's ledger row admitted sorted */
@@ -29222,6 +29238,141 @@ pub mod r_w25_heal_ambient20;
 // prior END-reaching reader carries the successor_admits hatch.
 /* Re-aim (w25-audit-virtio-dev): this lane's END decl */
 pub mod r_audit_virtio_dev;
+
+// Lane `audit-merge-26-w1`: RECORD-ONLY first-parent
+// merge-fidelity audit of `b4e44487a..0e07b96d4` (the
+// w25 corr-wave: PRs #717/#718/#719/#716/#720/#722/#721
+// + 4 non-merge spine commits). Verdict 0c/0M/0m/3n --
+// every merge byte-honest. Findings doc
+// docs/tracku/reviews/w25-merge-26.md; audit doc
+// docs/audits/AUDIT-MERGE-26-W1.md; sidecar
+// kernel/logs/solo-integration/audit-merge-26-w1.cmd.txt;
+// evidence kernel/logs/audit-merge-26-w1/; TRACK-U +1
+// END row | audit-merge-26-w1 |. Decl at END -- every
+// prior END-reaching reader carries the successor_admits
+// hatch.
+/* Re-aim (audit-merge-26-w1): this lane's END decl */
+pub mod r_audit_merge26_w1;
+
+// Lane `fix-w25-virtio-dev`: kernel-fix lane closing the four
+// findings of w25-audit-virtio-dev -- F-VD-1 enforces
+// SPEC_MAX_TOTAL_BYTES post-accumulate in both queue.rs walk
+// legs (TotalBytesOverflow, kernel chain.rs comparison point);
+// F-VD-2 stages the w11_mmio_service device write and commits it
+// only after the retire writebacks succeed (no Rmw/Xchg
+// double-apply on re-fault replay); F-VD-3 moves console
+// service_rx's queue_engine existence check before the
+// empty-wire early-out (net.rs order); F-VD-4 adds
+// PCI_COMMAND.BUS_MASTER to the msix_decide delivery gate.
+// Fix doc docs/tracku/FIX_W25_VIRTIO_DEV.md; sidecar
+// kernel/logs/solo-integration/fix-w25-virtio-dev.cmd.txt;
+// evidence kernel/logs/fix-w25-virtio-dev/; TRACK-U +1 END row
+// | w25-virtio-dev |. Decl at END -- every prior END-reaching
+// reader carries the successor_admits hatch.
+/* Re-aim (fix-w25-virtio-dev): this lane's END decl */
+pub mod r_fix_w25_virtio_dev;
+
+// Lane `w25-audit-capspace`: record-only internal audit lane --
+// exhaustive hostile audit of kernel/src/cap/space.rs + cap
+// lifecycle internals (cdt.rs, cnode.rs, capability.rs, untyped.rs,
+// mod.rs, transfer_policy.rs, ipc_test.rs) pinned at
+// 4acb0718e20672b964463d0233716eebbb403807 (8 files, 19,119 lines).
+// Findings F-CS-1..3 (2 CONFIRMED incl. the alloc_node retired-node
+// spurious-failure arm, 1 SUSPECT) in
+// docs/tracku/reviews/w25-capspace.md; sidecar
+// kernel/logs/solo-integration/w25-audit-capspace.cmd.txt;
+// TRACK-U +1 END row | w25-audit-capspace |. Decl at END -- every
+// prior END-reaching reader carries the successor_admits hatch.
+/* Re-aim (w25-audit-capspace): this lane's END decl */
+pub mod r_audit_capspace;
+
+// Lane `corr-w25-mega2-rev`: the corrective leg closing
+// F-MG2-REV-1..5 from the rev-w25-audit-mega2 review
+// (PR #723, merged a952a1cc1 at wave1-integration tip
+// 0ca9b8157). Doc docs/tracku/CORR_W25_MEGA2_REV.md;
+// addendum `## Corrective addendum (corr-w25-mega2-rev)`
+// in docs/tracku/AUDIT_MEGA2.md; sidecar
+// kernel/logs/solo-integration/corr-w25-mega2-rev.cmd.txt;
+// evidence kernel/logs/corr-w25-mega2-rev/; TRACK-U +1 END
+// row | corr-w25-mega2-rev |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (corr-w25-mega2-rev): this lane's END decl */
+pub mod r_corr_w25_mega2_rev;
+
+// Lane `rev-w25-heal-ambient20`: hostile re-verification of
+// the w25-heal-ambient20 pin heals (merge `7c88d58f1`,
+// PR #725) -- 16 re-scoped LANE_HEAD/BASE pairs re-derived
+// exact, 18 frozen windows' contents recorded, both
+// merge-base re-anchors verified as the heal fork tip
+// (self-expiring; F-HA20-1 defect pin), itimer/sendfile
+// census adjacency, AMBIENT_RED fold honesty. Review doc
+// docs/tracku/reviews/w25-heal-ambient20.md; sidecar
+// kernel/logs/solo-integration/rev-w25-heal-ambient20.cmd.txt;
+// evidence kernel/logs/rev-w25-heal-ambient20/; TRACK-U +1
+// END row | w25-heal-ambient20-rev |. Decl at END -- every
+// prior END-reaching reader carries the successor_admits hatch.
+/* Re-aim (rev-w25-heal-ambient20): this lane's END decl */
+pub mod r_rev_w25_heal_ambient20;
+
+// Lane `fix-w25-capspace`: kernel-fix lane closing the three
+// findings of w25-audit-capspace -- F-CS-1 parks retired
+// free-list nodes in a skip loop ahead of alloc_node's
+// exhaustion check (a retired head can no longer report a
+// spurious None while live free nodes queue behind it); F-CS-2
+// rolls the minted CDT root edge back on a refused
+// cnode.insert in insert_cap_slot and reorders
+// move_cap_between_slots to commit the dest insert before the
+// source remove (both Err arms unreachable behind pre-checks;
+// defense-in-depth per the audit); F-CS-3 makes all three
+// frame.dma_ref_count increment sites explicit
+// saturating_add(1) with the retention-safe invariant
+// documented + pinned. Fix doc
+// docs/tracku/FIX_W25_CAPSPACE.md; sidecar
+// kernel/logs/solo-integration/fix-w25-capspace.cmd.txt;
+// evidence kernel/logs/fix-w25-capspace/; TRACK-U +1 END row
+// | w25-capspace |. Decl at END -- every prior END-reaching
+// reader carries the successor_admits hatch.
+/* Re-aim (fix-w25-capspace): this lane's END decl */
+pub mod r_fix_w25_capspace;
+
+// Lane `corr-w25-heal-ambient20-rev`: the corrective leg
+// closing F-HA20-1..4 of rev-w25-heal-ambient20 (PR #730,
+// merged ba99f7d53 at wave1-integration tip 4e2ff5df8; branched
+// off `origin/wave1-integration` tip a98ea2543 -- the tip
+// carrying the AUDIT_FINDINGS record, so no fuse was needed).
+// F-HA20-1: the two live-resolving merge-base asserts
+// (r_corr_w25_pidfd corr_scope_declared_surfaces +
+// r_corr_w25_fix_vspace_ucv corr_window_identity) re-anchored
+// to the durable frozen-endpoint form. F-HA20-2: the
+// `r_w25_heal_ambient20` MODS admit re-seated sorted between
+// `r_w25_handle_at` and `r_w25_heal_mechanical`. F-HA20-3:
+// the AMBIENT_RED fold partition corrected to 16+2+2.
+// F-HA20-4: the deleted 20-row failure-site table carried
+// forward into docs/tracku/HEAL_AMBIENT20_LOG.md. Corr doc
+// docs/tracku/CORR_W25_HEAL_AMBIENT20_REV.md; addendum
+// `## Corrective addendum (corr-w25-heal-ambient20-rev)` in
+// docs/tracku/reviews/w25-heal-ambient20.md; sidecar
+// kernel/logs/solo-integration/corr-w25-heal-ambient20-rev.cmd.txt;
+// evidence kernel/logs/corr-w25-heal-ambient20-rev/; TRACK-U
+// +1 END row | corr-w25-heal-ambient20-rev |. Decl at END --
+// every prior END-reaching reader carries the successor_admits
+// hatch.
+/* Re-aim (corr-w25-heal-ambient20-rev): this lane's END decl */
+pub mod r_corr_w25_heal_ambient20_rev;
+
+// Lane `w25-audit-loader`: record-only internal audit lane --
+// exhaustive hostile audit of the kernel-side loader /
+// component-spawn surface at pinned wave1/integration tip
+// `a98ea2543d233031a58caedf7c68d1422f0129c7` (62 files / 18,981
+// lines: loader/{elf,mod,inventory,inventory_fill} +
+// component/{collection,consumer,ustar,validator,parse,types,
+// validate,canonical,lifecycle,policy,update_assessment}).
+// Findings F-LD-1..5 in docs/tracku/reviews/w25-loader.md;
+// sidecar kernel/logs/solo-integration/w25-audit-loader.cmd.txt;
+// TRACK-U +1 END row | w25-audit-loader |. Decl at END -- every
+// prior END-reaching reader carries the successor_admits hatch.
+/* Re-aim (w25-audit-loader): this lane's END decl */
+pub mod r_audit_loader;
 
 // F-MAP-RET-1: acknowledgment before 4 KiB journal table-frame reclaim.
 /* Re-aim (w25-map-table-retention): chronological END decl */

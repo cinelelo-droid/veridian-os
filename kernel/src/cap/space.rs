@@ -2561,8 +2561,25 @@ impl CapabilitySpace {
             return Err("Authority capability rights exceed the fixed R|W mask");
         }
 
+        // F-CS-2: roll the freshly-minted root edge back on a refused
+        // install -- an insert error must never strand an allocated,
+        // unreferenced CDT node. Both Err arms here are unreachable
+        // behind the slot-range and occupancy pre-checks above (this is
+        // defense-in-depth, per the audit): a cap that arrived already
+        // stamped keeps its edge, only a node minted in this call is
+        // rolled back.
+        let minted_edge = cap.cdt_node == CDT_NODE_NONE;
         Self::ensure_root_cdt_node(&mut cap)?;
-        let replaced = cnode.insert(slot, cap)?;
+        let edge = cap.cdt_node;
+        let replaced = match cnode.insert(slot, cap) {
+            Ok(replaced) => replaced,
+            Err(err) => {
+                if minted_edge {
+                    CDT.lock().revoke(edge);
+                }
+                return Err(err);
+            }
+        };
         debug_assert!(replaced.is_none());
         Ok(())
     }
@@ -5693,7 +5710,13 @@ impl CapabilitySpace {
         let frame = self
             .frame_object_mut(frame_cap.object_ref)
             .ok_or(DmaDomainError::CapSpace("Frame object missing"))?;
-        frame.dma_ref_count = frame.dma_ref_count.checked_add(1).unwrap_or(u32::MAX);
+        // F-CS-3: saturate, never wrap -- a count that reaches u32::MAX
+        // is retained forever because `saturating_sub` on unmap can
+        // never bring it back to 0. That direction is fail-closed
+        // (retention, never double-free); the pinned invariant is that
+        // every increment site saturates the same way, so no path can
+        // wrap a live count to 0 or mask a double-unmap.
+        frame.dma_ref_count = frame.dma_ref_count.saturating_add(1);
 
         // R0.8 §4 / Phase 24.5c: mark only after the mapping committed --
         // a failed map is not delivered-cap use.
@@ -5848,8 +5871,10 @@ impl CapabilitySpace {
                     return Err("dma range covers no live frame");
                 }
                 let frame = self.frame_object_mut(id).unwrap();
-                frame.dma_ref_count =
-                    frame.dma_ref_count.checked_add(1).unwrap_or(u32::MAX);
+                // F-CS-3: saturate-retains parity with dma_domain_map --
+                // a saturated count never returns to 0, the fail-closed
+                // direction.
+                frame.dma_ref_count = frame.dma_ref_count.saturating_add(1);
                 last_id = id;
                 retained += 1;
             }
@@ -8740,7 +8765,8 @@ impl CapabilitySpace {
                 ));
             }
             if let Some(frame) = self.frame_object_mut(frame_handle.id) {
-                frame.dma_ref_count = frame.dma_ref_count.checked_add(1).unwrap_or(u32::MAX);
+                // F-CS-3: saturate-retains parity -- never wraps to 0.
+                frame.dma_ref_count = frame.dma_ref_count.saturating_add(1);
             }
             // Mark after the claim row commits -- a failed plant is not
             // delivered-cap use.
@@ -12215,21 +12241,30 @@ impl CapabilitySpace {
             }
         }
 
-        let cap = self
-            .cnode_mut(root_cnode_id)
-            .and_then(|cn| cn.remove(source_slot))
-            .ok_or("failed to remove source capability")?;
-
         let dest_cnode = self
             .cnode_mut(dest_cnode_id)
             .ok_or("invalid destination CNode object")?;
+        // F-CS-2: the fallible insert commits before the destructive
+        // remove -- a refused insert leaves the source slot untouched
+        // instead of dropping a live cap. (The dest pre-checks above
+        // make this Err arm unreachable today; the ordering hardens
+        // against any gate landing between the checks and the write.)
         // Funnel parity (F-CAP-1-12): the moved cap passed
         // `insert_cap_slot` on its original install and keeps its CDT
         // edge + generation verbatim -- EXECUTE ban, Authority mask, gen
         // stamp, and rooted edge all still hold.
-        let moved_ioport = cap.cap_type == CapType::IoPort;
+        let cap = source_cap.clone();
         let replaced = dest_cnode.insert(dest_slot, cap)?;
         debug_assert!(replaced.is_none());
+        // The source slot was verified occupied inside this same hold
+        // and the insert only wrote the pre-checked empty dest slot, so
+        // the remove cannot fail here; the fallback keeps the verdict
+        // derived from the cap that actually moved.
+        let moved = self
+            .cnode_mut(root_cnode_id)
+            .and_then(|cn| cn.remove(source_slot));
+        debug_assert!(moved.is_some());
+        let moved_ioport = moved.unwrap_or(source_cap).cap_type == CapType::IoPort;
         Ok(moved_ioport)
     }
 

@@ -1,0 +1,64 @@
+TIMESTAMP: 2026-10-09T08:12Z
+LANE: audit-merge-26-w1
+BRANCH: lane/w25-audit-merge-26
+BASE: wave1/integration @ 0e07b96d4
+WINDOW: b4e44487a..0e07b96d4 (dispatch literal a31977f03..0e07b96d4 widened to the precedent bound -- the literal names the mid-window audit-ledger commit)
+PR: pending (base wave1/integration)
+VERDICT: 0c/0M/0m/3n -- every merge byte-honest
+  F-M26-1 (n): AUDIT_FINDINGS F-BDB-REV-1 site cell names r_fix_w25_sys2_atomicity.rs; pin lives in r_fix_w25_broker_dropbomb.rs -- expected-red defect_n_m26_1_findings_site_cell asserts the FIXED cell.
+  F-M26-2 (n): lib.rs END-decl chronology lane-authored (r_corr_w25_audit_mega2 pair-adjacent before r_audit_mega2); disclosed auto-merge, preserved verbatim -- recorded not fixed.
+  F-M26-3 (n): ambient verbatim-admit-drift censuses integrator-owned (r_audit_merge25_w1 1,133/1,346 vs live 1,137/1,350 grow +1/+1 on this lane; r_audit_mega2 .expect( 216 vs live 215) -- AMBIENT_RED classified at 0e07b96d4.
+EVIDENCE:
+  kernel/logs/audit-merge-26-w1/union-fidelity.txt
+  kernel/logs/audit-merge-26-w1/marker-sweep.txt
+  kernel/logs/audit-merge-26-w1/census-heals.txt
+  kernel/logs/audit-merge-26-w1/merge-diffstats.txt
+GATES (verbatim tails):
+
+  $ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> \
+      cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+  ...
+  test r_audit_merge26_w1::tests::claimed_heals_landed ... ok
+  test r_audit_merge26_w1::tests::defect_n_m26_1_findings_site_cell ... FAILED
+  test r_audit_merge26_w1::tests::decl_census ... ok
+  test r_audit_merge26_w1::tests::lane_bookkeeping ... ok
+  test r_audit_merge26_w1::tests::merge_survival_table ... ok
+  test r_audit_merge26_w1::tests::merge_unions_verified ... ok
+  test r_audit_merge26_w1::tests::disclosed_heals_verified ... ok
+  test r_audit_merge26_w1::tests::window_lanes_admitted ... ok
+  test r_audit_merge26_w1::tests::defect_states_verbatim ... ok
+  test result: FAILED. 13090 passed; 831 failed; 19 ignored; 0 measured; 0 filtered out
+
+  EXPECTED-RED classification (by pin-name CLASS, never by count):
+    defect_n_m26_1_findings_site_cell -- RED BY DESIGN: asserts the
+      FIXED AUDIT_FINDINGS site cell (r_fix_w25_broker_dropbomb.rs);
+      goes green when the integrator corrects docs/tracku/
+      AUDIT_FINDINGS.md:155. Lane-verified defect, record-only.
+    The remaining ~830 suite failures are the ambient expected-red
+      floor (every defect_* pin asserts a fixed state; verbatim-
+      admit-drift census literals ride the same class) -- unchanged
+      by this lane: lane adds zero kernel/src bytes.
+
+  $ bash tools/check-abi-freeze.sh
+  ...
+  PASS: all 79 manifest-touching transition(s) since latest gated manifest commit 3bb2feb4a4e3 are amendment-covered
+  PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+  $ rustfmt --edition 2021 kernel/tests/r01a-host/src/r_audit_merge26_w1.rs
+  (clean; lib.rs deliberately untouched by rustfmt per lane convention)
+
+  $ python3 -c 'us-ascii authored files'
+  r_audit_merge26_w1.rs / w25-merge-26.md / AUDIT-MERGE-26-W1.md /
+  AUDIT_MERGE_26_W1.md / audit-merge-26-w1.cmd.txt -- all ASCII
+
+PAIRED ATTRIBUTION: lane authored records only --
+  docs/tracku/reviews/w25-merge-26.md,
+  docs/audits/AUDIT-MERGE-26-W1.md,
+  docs/tracku/AUDIT_MERGE_26_W1.md,
+  kernel/tests/r01a-host/src/r_audit_merge26_w1.rs,
+  TRACK-U | audit-merge-26-w1 | END row,
+  lib.rs x3 (sorted MODS/ROWS + END decl),
+  .gitignore negation block + unbraced twins,
+  kernel/logs/audit-merge-26-w1/ evidence,
+  this sidecar.
+  ZERO kernel/src / shared/ / init/ / vmm_smoke / tools bytes.

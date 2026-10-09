@@ -1,0 +1,32 @@
+AUDIT-PIN FLIPS (r_audit_capspace, module UNTOUCHED -- integrator re-aims at merge)
+
+Module leg: 5 ok / 2 FAILED -- defect_state_pins + lexical_recount_matches_doc.
+
+defect_state_pins (r_audit_capspace.rs:196-240) fails fast on the
+first healed assert; each of the three flips was verified on the
+live text by r_fix_w25_capspace::fix_audit_pin_untouched_and_flips:
+
+  F-CS-1 flip VERIFIED -- `advance < retired` ordering assert:
+    healed alloc_node finds NODE_GEN_RETIRED (skip-loop condition,
+    ~line 410) BEFORE the first `self.free_head =
+    self.nodes[idx].next_sibling` pop (~line 413). The pin panics
+    with its designed message: "F-CS-1 healed: alloc_node checks
+    the retired generation before consuming the free node --
+    re-aim this pin" (r_audit_capspace.rs:204).
+  F-CS-2a flip VERIFIED -- `ins_pos` probe: the pin expects the
+    literal `cnode.insert(slot, cap)?` inside insert_cap_slot; the
+    healed code matches on the insert instead, so the probe's
+    expect() panics (needle rot = flip).
+  F-CS-2b flip VERIFIED -- `rm_pos < dins_pos` ordering assert:
+    on the live text dest_cnode.insert(dest_slot, cap)? (~:12193)
+    now precedes cn.remove(source_slot) (~:12201); the assert
+    inverts = red.
+  F-CS-3 flip VERIFIED -- census literal: the pin asserts
+    `frame.dma_ref_count = frame.dma_ref_count.checked_add(1)
+    .unwrap_or(u32::MAX);` exists in space.rs; all three sites are
+    now saturating_add(1), so the assert fails = red.
+
+lexical_recount_matches_doc goes red by construction: the audit
+doc census counted the pre-fix text (scope line total left:
+19162 / right: 19119 -- +43 fix-drift). Integrator-heal class;
+fix lanes do not re-anchor foreign census pins.

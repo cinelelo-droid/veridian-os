@@ -1,0 +1,10 @@
+11821:        "r_corr_w25_heal_ambient20_rev", /* Re-aim (corr-w25-heal-ambient20-rev): corr pin mod admitted sorted */
+12636:        "r_w25_handle_at", /* Re-aim (w25-handle-at): this lane's pin mod admitted sorted */
+12637:        "r_w25_heal_ambient20", /* Re-aim (w25-heal-ambient20): this lane's pin mod admitted sorted */ /* Re-aim (corr-w25-heal-ambient20-rev): F-HA20-2 -- seat re-sorted from admission order (was after r_w25_heal_mechanical) */
+12638:        "r_w25_heal_mechanical", /* Re-aim (w25-heal-mechanical): this lane's pin mod admitted sorted */
+13781:        "| w25-heal-ambient20-rev |", /* Re-aim (rev-w25-heal-ambient20): review ledger row admitted sorted (pair-adjacent to the impl row) */
+13782:        "| corr-w25-heal-ambient20-rev |", /* Re-aim (corr-w25-heal-ambient20-rev): corr ledger row admitted (pair-adjacent to the rev row) */
+
+MODS seat: r_w25_handle_at < r_w25_heal_ambient20 < r_w25_heal_mechanical (F-HA20-2 sorted)
+corr MODS seat: r_corr_w25_handle_at < r_corr_w25_heal_ambient20_rev < r_corr_w25_inotify
+ROWS pair-adjacency: | w25-heal-ambient20-rev | < | corr-w25-heal-ambient20-rev |

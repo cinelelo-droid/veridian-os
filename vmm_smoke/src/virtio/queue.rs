@@ -755,6 +755,12 @@ impl SplitQueue {
             *total_bytes = total_bytes
                 .checked_add(u64::from(d.len))
                 .ok_or(VirtqError::TotalBytesOverflow)?;
+            // Spec bound on one chain's total payload — enforced after
+            // the accumulate, same comparison point and error class as
+            // the kernel mirrors (chain.rs ByteLimit / packed chain.rs).
+            if *total_bytes > SPEC_MAX_TOTAL_BYTES {
+                return Err(VirtqError::TotalBytesOverflow);
+            }
             Self::push_desc(out, *count, &d, TableKind::Indirect, index)?;
             *count += 1;
             if d.flags & VIRTQ_DESC_F_NEXT != 0 {
@@ -832,6 +838,12 @@ impl SplitQueue {
             total_bytes = total_bytes
                 .checked_add(u64::from(d.len))
                 .ok_or(VirtqError::TotalBytesOverflow)?;
+            // Spec bound on one chain's total payload — same post-
+            // accumulate comparison the kernel chain.rs enforces; the
+            // bound keeps the u32 `used.len` writeback honest.
+            if total_bytes > SPEC_MAX_TOTAL_BYTES {
+                return Err(VirtqError::TotalBytesOverflow);
+            }
             Self::push_desc(out, count, &d, TableKind::Direct, index)?;
             count += 1;
             if d.flags & VIRTQ_DESC_F_NEXT == 0 {

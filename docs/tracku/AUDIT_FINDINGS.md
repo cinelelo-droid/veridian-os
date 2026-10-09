@@ -152,7 +152,7 @@ Consolidated defect queue from the external static-audit agents (gpt6.1 sol), ve
 
 | ID | Sev | Finding | Site | Fix lane | Status |
 |----|-----|---------|------|----------|--------|
-| F-BDB-REV-1 | n | defect pin needles `bomb:session.bomb,` in bind_driver-named window where the literal only lands in activate_* sites (:506/:545) -- bind's real carry is `Ok(session.transition(driver))` session.rs:102; pin-file heal only, no production edit | kernel/tests/r01a-host/src/r_fix_w25_sys2_atomicity.rs (fix_pu5_sibling_consumers_clean window) | corr-w25-broker-dropbomb | MERGED #720 |
+| F-BDB-REV-1 | n | defect pin needles `bomb:session.bomb,` in bind_driver-named window where the literal only lands in activate_* sites (:506/:545) -- bind's real carry is `Ok(session.transition(driver))` session.rs:102; pin-file heal only, no production edit | kernel/tests/r01a-host/src/r_fix_w25_broker_dropbomb.rs (fix_pu5_sibling_consumers_clean window) <!-- integrator heal: site cell re-anchored to the pin's true file (F-M26-1, verbatim-admit-drift) --> | corr-w25-broker-dropbomb | MERGED #720 |
 
 ## Internal mega-audit MG2 (w25-audit-mega2, PR #716 merged @a3a9b76ed -- 10,479 sites / 21 classes, every site classified, pinned @1f5e79d42)
 
@@ -166,18 +166,45 @@ Consolidated defect queue from the external static-audit agents (gpt6.1 sol), ve
 
 ## rev-w25-audit-mega2 findings (PR #723, hostile re-verification of the mega2 audit)
 
-| F-MG2-REV-1 | C | mega2 audit doc labels mm/vmm.rs:1820 telemetry `.expect` BOOT-ONLY while create_new_vspace is door-called (SYS_VSPACE_CREATE :4183, consumer.rs:536) -- user-reachable panic mislabeled at the pin (the SITE itself is F-SYS2-4, healed by PR #711; the finding is the doc's wrong classification + "0 CONFIRMED-USER-PANIC" claim) | docs/tracku/AUDIT_MEGA2.md site table | corr-w25-mega2-rev | OPEN |
-| F-MG2-REV-2 | M | TEST-SCOPE misapplied to 106 rows inside `#[cfg(not(test))]`/`all(not(test),..)`/`any(feature,test)` production-satisfiable code (cap/space dma-domain + sharedframe fns, ecam phys accessors, iommu, abi) -- 106 sites skipped semantic review | docs/tracku/AUDIT_MEGA2.md | corr-w25-mega2-rev | OPEN |
-| F-MG2-REV-3 | M | BOOT-ONLY misapplied to 54 rows -- 9 runtime fns (record_syscall at the door, PF/timer ISRs, sched) + 45 cfg(test) helper-fn rows with fabricated boot basis | docs/tracku/AUDIT_MEGA2.md | corr-w25-mega2-rev | OPEN |
-| F-MG2-REV-4 | m | site-line drift ~5% rows +/-1..3 (preview line vs actual site) | docs/tracku/AUDIT_MEGA2.md | corr-w25-mega2-rev | OPEN |
-| F-MG2-REV-5 | n | uncommented-unsafe count 147 vs independent recount 143 + per-fn verdict inconsistency + 166,284 vs 166,286 line total | docs/tracku/AUDIT_MEGA2.md | corr-w25-mega2-rev | OPEN |
+| F-MG2-REV-1 | C | mega2 audit doc labels mm/vmm.rs:1820 telemetry `.expect` BOOT-ONLY while create_new_vspace is door-called (SYS_VSPACE_CREATE :4183, consumer.rs:536) -- user-reachable panic mislabeled at the pin (the SITE itself is F-SYS2-4, healed by PR #711; the finding is the doc's wrong classification + "0 CONFIRMED-USER-PANIC" claim) | docs/tracku/AUDIT_MEGA2.md site table | corr-w25-mega2-rev | MERGED #729 |
+| F-MG2-REV-2 | M | TEST-SCOPE misapplied to 106 rows inside `#[cfg(not(test))]`/`all(not(test),..)`/`any(feature,test)` production-satisfiable code (cap/space dma-domain + sharedframe fns, ecam phys accessors, iommu, abi) -- 106 sites skipped semantic review | docs/tracku/AUDIT_MEGA2.md | corr-w25-mega2-rev | MERGED #729 |
+| F-MG2-REV-3 | M | BOOT-ONLY misapplied to 54 rows -- 9 runtime fns (record_syscall at the door, PF/timer ISRs, sched) + 45 cfg(test) helper-fn rows with fabricated boot basis | docs/tracku/AUDIT_MEGA2.md | corr-w25-mega2-rev | MERGED #729 |
+| F-MG2-REV-4 | m | site-line drift ~5% rows +/-1..3 (preview line vs actual site) | docs/tracku/AUDIT_MEGA2.md | corr-w25-mega2-rev | MERGED #729 |
+| F-MG2-REV-5 | n | uncommented-unsafe count 147 vs independent recount 143 + per-fn verdict inconsistency + 166,284 vs 166,286 line total | docs/tracku/AUDIT_MEGA2.md | corr-w25-mega2-rev | MERGED #729 |
 
 ## w25-audit-virtio-dev findings (PR #724, VMM virtio emulation surface audit)
 
-| F-VD-1 | P3 | `SPEC_MAX_TOTAL_BYTES` (1<<32) declared in vmm_smoke virtio queue.rs but never enforced -- walk_chain accumulates to ~2^47; used.len truncates u64->u32 (blk.rs:599, net.rs:565). Accounting-only, no memory safety; kernel chain.rs:255 enforces the bound -- VMM mirror is the gap | vmm_smoke/src/virtio/queue.rs:55,171,755-757,832-834 | fix-w25-virtio-dev | OPEN |
-| F-VD-2 | P3 | MMIO emulation applies device effect before retire commit (linux_leg.rs:2914-2984): Write/Rmw/Xchg arms call dev.write() then w11_write_gpr + vcpu_reg_write RIP; failed writeback re-faults+replays -> Rmw/Xchg double-apply. Missing link: no guest-controlled input reaches the writeback calls -- SUSPECT | kernel/src/boot/linux_leg.rs:2880-2990 | fix-w25-virtio-dev | OPEN (SUSPECT -- ordering hazard) |
-| F-VD-3 | n | virtio-console service_rx early-outs on rx_len()==0 before checking queue engine exists (console.rs:370-372) vs net's opposite order (net.rs:493-499) -- doorbell NPF on unconfigured RX queue silently ignored instead of NotifyUnconfiguredQueue + NEEDS_RESET. Benign inconsistency | vmm_smoke console.rs:370-372 vs net.rs:493-499 | fix-w25-virtio-dev | OPEN |
-| F-VD-4 | n | msix_decide gates MSI-X on enable+MEM decode+nonzero table but NOT PCI_COMMAND.BUS_MASTER -- delivers interrupts to guest that cleared BME (spec deviation, informational) | vmm_smoke pci.rs msix_decide | fix-w25-virtio-dev | OPEN |
+| F-VD-1 | P3 | `SPEC_MAX_TOTAL_BYTES` (1<<32) declared in vmm_smoke virtio queue.rs but never enforced -- walk_chain accumulates to ~2^47; used.len truncates u64->u32 (blk.rs:599, net.rs:565). Accounting-only, no memory safety; kernel chain.rs:255 enforces the bound -- VMM mirror is the gap | vmm_smoke/src/virtio/queue.rs:55,171,755-757,832-834 | fix-w25-virtio-dev | MERGED #727 |
+| F-VD-2 | P3 | MMIO emulation applies device effect before retire commit (linux_leg.rs:2914-2984): Write/Rmw/Xchg arms call dev.write() then w11_write_gpr + vcpu_reg_write RIP; failed writeback re-faults+replays -> Rmw/Xchg double-apply. Missing link: no guest-controlled input reaches the writeback calls -- SUSPECT | kernel/src/boot/linux_leg.rs:2880-2990 | fix-w25-virtio-dev | MERGED #727 (SUSPECT closed: retire-commits-before-effect landed) |
+| F-VD-3 | n | virtio-console service_rx early-outs on rx_len()==0 before checking queue engine exists (console.rs:370-372) vs net's opposite order (net.rs:493-499) -- doorbell NPF on unconfigured RX queue silently ignored instead of NotifyUnconfiguredQueue + NEEDS_RESET. Benign inconsistency | vmm_smoke console.rs:370-372 vs net.rs:493-499 | fix-w25-virtio-dev | MERGED #727 |
+| F-VD-4 | n | msix_decide gates MSI-X on enable+MEM decode+nonzero table but NOT PCI_COMMAND.BUS_MASTER -- delivers interrupts to guest that cleared BME (spec deviation, informational) | vmm_smoke pci.rs msix_decide | fix-w25-virtio-dev | MERGED #727 |
+
+## w25-audit-capspace findings (PR #728 -- integrator-verified 3/3)
+
+| ID | Sev | Finding | Site | Fix lane | Status |
+|----|-----|---------|------|----------|--------|
+| F-CS-1 | n | `cdt::alloc_node` pops free_head and advances before the NODE_GEN_RETIRED check returns None outright -- one spurious alloc failure while free nodes queue behind (needs generation u32::MAX; practically unreachable) | kernel/src/cap/cdt.rs:402-420 | fix-w25-capspace | MERGED (PR #731) |
+| F-CS-2 | n | `insert_cap_slot` mints the CDT root edge (ensure_root_cdt_node) before `cnode.insert` errs-able point; `move_cap_between_slots` removes source before dest insert -- edge leak / cap loss if insert ever errs (latent: Err arms unreachable behind pre-checks) | kernel/src/cap/space.rs:2531-2533 + move_cap_between_slots | fix-w25-capspace | MERGED (PR #731, latent) |
+| F-CS-3 | n | `frame.dma_ref_count` saturating asymmetry: increment `checked_add(1).unwrap_or(u32::MAX)` vs decrement `saturating_sub(1)` -- saturated count never reaches 0 (retention-safe direction; ~4e9 maps to reach) -- SUSPECT | kernel/src/cap/space.rs:5659 vs :5753,:5846,:10889,:17009 | fix-w25-capspace | MERGED (PR #731, SUSPECT) |
+
+## w25-audit-loader findings (PR #733 -- integrator-verified 5/5 via defect pins green at tip)
+
+| ID | Sev | Finding | Site | Fix lane | Status |
+|----|-----|---------|------|----------|--------|
+| F-LD-1 | n (P3) | `spawn_user_process` initramfs map leg: `(size + PAGE_SIZE-1)/PAGE_SIZE` usize wrap + unbounded `.expect` map loop over BootInfo-declared `initramfs_size` | kernel/src/loader/mod.rs:187,192-208 | fix-w25-loader | OPEN |
+| F-LD-2 | n (P3) | initramfs + inventory user maps R+X (`PRESENT\|USER`, no `NO_EXECUTE`) vs tree's own n-WAVE5-4 NX convention | loader/mod.rs:192, inventory.rs:45-46 | fix-w25-loader | OPEN |
+| F-LD-3 | n (P4) | `spawn_component` passes page-aligned `STACK_TOP` verbatim as initial RSP vs roottask path's `stack_top.0 - 8` ABI fix | component/consumer.rs:655 vs loader/mod.rs:259 | fix-w25-loader | OPEN |
+| F-LD-4 | n (P4) | page-granular `e_entry` check accepts entries into NX/W pages or alignment slack; `p_flags=0` PT_LOAD widened to readable | component/elf.rs:405-424,113-127 | fix-w25-loader | OPEN |
+| F-LD-5 | n | `.expect` panic-on-alloc sites inside `load_elf` reachable on unauthenticated initrd bytes | component/elf.rs:329,347,360 | fix-w25-loader | OPEN (SUSPECT) |
+
+## rev-w25-heal-ambient20 findings (PR #730 -- integrator-verified via defect pins red at tip)
+
+| ID | Sev | Finding | Site | Fix lane | Status |
+|----|-----|---------|------|----------|--------|
+| F-HA20-1 | n | merge-base re-anchors pin live-resolving asserts (`merge_base()==MERGE_BASE`) to the heal fork tip `0e07b96d4` -- born red at merge, self-expiring; durable frozen-endpoint assert existed (`merge-base bae339c7d 59ce97049` = bae339c7d) | pidfd pin file (r_corr_w25_pidfd.rs :365 window) + sibling re-anchor site | corr-w25-heal-ambient20-rev | MERGED (PR #732) |
+| F-HA20-2 | n | MODS admit `r_w25_heal_ambient20` seated after `r_w25_heal_mechanical` though ambient20 < mechanical -- "admitted sorted" arm comment falsified on bytes | kernel/tests/r01a-host/src/lib.rs MODS block | corr-w25-heal-ambient20-rev | MERGED (PR #732) |
+| F-HA20-3 | nn | fold class partition "17 verbatim + 1 merge-base + 2 ledger" -- true partition 16+2+2 (pidfd's red was merge-base-drift) | docs/tracku/AMBIENT_RED.md addendum fold text | corr-w25-heal-ambient20-rev | MERGED (PR #732) |
+| F-HA20-4 | nn | deleted 20-row addendum per-row failure sites live only in git history at 7c88d58f1^1 -- heal log never carried them forward | HEAL_AMBIENT20_LOG.md | corr-w25-heal-ambient20-rev | MERGED (PR #732) |
 
 ## Prior kernel-defect queue (closed)
 

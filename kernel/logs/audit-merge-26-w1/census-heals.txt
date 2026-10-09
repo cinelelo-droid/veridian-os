@@ -1,0 +1,38 @@
+audit-merge-26-w1 census + disclosed-heal verification (live recounts at 0e07b96d4)
+window: b4e44487a..0e07b96d4 (dispatch literal a31977f03..0e07b96d4 widened per precedent bound convention)
+=====================================================================================
+TRACK-U '| ' rows per merge tip:
+  978a5a7e5 1131 | ddfba4d11 1132 | 74fc9e458 1133 | a3a9b76ed 1134
+  2f0bbcb47 1135 | 82352a443 1136 | ae94102c6 1137   (+1 per merge, END-appended)
+pub mod decls per merge tip:
+  978a5a7e5 1344 | ddfba4d11 1345 | 74fc9e458 1346 | a3a9b76ed 1347
+  2f0bbcb47 1348 | 82352a443 1349 | ae94102c6 1350   (+1 per merge)
+fn defect_ text sites: audited tip 0e07b96d4 = 1104 (incl. r_audit_merge25_w1 own 2)
+-------------------------------------------------------------------------------------
+live recounts at tip 0e07b96d4 (text.count over concatenated git-show, = Rust .matches()):
+  kernel/src total lines (wc-convention: \n + unterminated tail) = 167,177
+  kernel/src/arch/ = 20,180 lines / 320 unsafe sites
+  kernel/src/mm/   = 6,804 lines / 61 unsafe sites
+  kernel/src '.expect(' occurrences = 215   (stale literal 216 in r_audit_mega2 -- ambient)
+  kernel/src 'unsafe {' occurrences = 657
+R0_14 cells verified at docs/ring0/R0_14_TCB_STATEMENT.md: total 250|167,177|657|144,
+  arch 25|20,180|320|91, mm 10|6,804|61|20, syscall 5|11,860|51, cap 8|19,119|27|1,
+  component 58|18,050|0 -- all match live recount.
+LANE_HEAD frozen-window pattern: kernel/tests/r01a-host/src/r_audit_mega2.rs
+  const LANE_HEAD = e99daeee316c96b6a48ccdb521f1319411544cc6 + window_diff_is_records_only
+claimed heals landed:
+  #720 2f0bbcb47  r_fix_w25_broker_dropbomb.rs bind window split at 'pub fn activate_device<'
+                  (:293 window_text bind_driver..activate_device; bomb:session.bomb count)
+  #721 ae94102c6  Option<usize> alloc_slot: cap/space.rs:845 :3539, loader/mod.rs:39,:85;
+                  create_user_thread:1755 create_kernel_thread:1819 fallible callers;
+                  svm.rs dead unsafe{} wrapper removed (:1109-); 146 SAFETY comments (15 files)
+  #722 82352a443  vmm.rs alloc_zeroed_table checked_add None-chain (:204,:211,...) +
+                  map_mmio_region rollback_mmio_installs journal (:283-321) + writer-class doc;
+                  interrupts.rs usercopy triple-confirm publication-order re-load (:370-)
+AUDIT_FINDINGS flips at 0e07b96d4:
+  F-CVU-REV-1/2/3 -> MERGED #722 | F-BDB-REV-1 -> MERGED #720 | F-MG2-2/3 -> MERGED #721
+  (site cell drift on F-BDB-REV-1 recorded as F-M26-1)
+marker sweep per merge (line-anchored <<<<<<<|||||||>>>>>>>======= over merge-written files):
+  all 7 merges = 0 hits; tip full-tree sweep = 23 hits all sanctioned classes
+  (docs fenced evidence w25-fchmodat2.md x4; rev-w25-fix-vspace-ucv/tracku-markers.txt x4
+   evidence verbatim; 3 sidecar gate tails; 1 evidence-slices.log; 10 carrier serial logs)

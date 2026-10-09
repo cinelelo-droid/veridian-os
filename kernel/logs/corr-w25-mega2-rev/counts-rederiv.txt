@@ -1,0 +1,26 @@
+corr-w25-mega2-rev count re-derivations
+
+uncommented-unsafe, pinned tree 1f5e79d4:
+  contiguous-comment-block classifier (audit method): 147
+  6-line SAFETY lookback (review method): 143
+  divergent sites (SAFETY within 6 lines but not contiguous):
+    kernel/src/main.rs:343
+    kernel/src/arch/x86_64/smp.rs:314
+    kernel/src/arch/x86_64/smp.rs:1850
+    kernel/src/iommu/amd_vi.rs:279
+  per-file (lookback): vm.rs 50, vmxrun.rs 29, cap/space.rs 24,
+  guest_apic_runtime.rs 15, syscall/mod.rs 12, serial.rs 2, svm.rs 3,
+  vmx.rs 2, smp.rs 3, arch/x86_64/syscall.rs 3
+
+line total, pinned tree kernel/src 250 files:
+  wc -l (newline-terminated): 166,284 -- the doc claim verifies
+  logical lines (test.rs unterminated tail counts): 166,285
+  review claimed 166,286: +2 over the newline count, +1 over
+  logical -- a newline-convention artifact; the doc's stated
+  figure stands.
+
+per-fn verdict-mix normalization: 100 rows inside boot/self-test
+fns (test_*, *_self_test, run_boot_test, ipc_self_test) moved to
+BOOT-ONLY -- the audit's own reachability convention, matching
+their sibling rows. visited_test_set (virtio/queue/chain.rs) is a
+live bitset helper, not a test: excluded, verdicts stand.

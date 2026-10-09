@@ -1,0 +1,115 @@
+corr-w25-heal-ambient20-rev -- the corrective leg closing the
+four findings of rev-w25-heal-ambient20 (PR #730, merged
+ba99f7d53; review doc docs/tracku/reviews/w25-heal-ambient20.md;
+ledger F-HA20-1..4).
+
+TIMESTAMP: 2026-10-09T10:30Z.. (authored across the session)
+RUNNER: Devin session devin-aefa96f99ca7491cbda2ac889c01daf8
+BRANCH: corr/w25-heal-ambient20-rev
+BASE: a98ea2543d233031a58caedf7c68d1422f0129c7 (wave1/integration
+  tip carrying the AUDIT_FINDINGS record; the review merge
+  ba99f7d53 is an ancestor -- no fuse)
+LANE_HEAD: 6ac2c64445a16c9829a7c3c7fb4b974dc7c795c8 (content
+  head; the freeze commit sets LANE_HEAD and carries this
+  sidecar + evidence)
+VERDICT: all four findings CLOSED -- records/test-files heal,
+  zero kernel/src production bytes.
+SCOPE: kernel/tests/r01a-host/src/r_corr_w25_pidfd.rs +
+  r_corr_w25_fix_vspace_ucv.rs (F-HA20-1 re-anchors),
+  kernel/tests/r01a-host/src/lib.rs (F-HA20-2 MODS re-seat +
+  this lane's x3 admits), docs/tracku/AMBIENT_RED.md +
+  docs/tracku/HEAL_AMBIENT20_LOG.md (F-HA20-3 partition,
+  F-HA20-4 archived site table), docs/tracku/reviews/
+  w25-heal-ambient20.md (append-only corrective addendum),
+  docs/tracku/CORR_W25_HEAL_AMBIENT20_REV.md,
+  TRACK-U-NATIVE-USERLAND.md (END row), .gitignore negations,
+  kernel/tests/r01a-host/src/r_corr_w25_heal_ambient20_rev.rs,
+  kernel/logs/corr-w25-heal-ambient20-rev/ evidence, this
+  sidecar.
+FINDINGS CLOSED:
+  F-HA20-1 (n): both live-resolving merge-base asserts
+    re-anchored to the durable frozen-endpoint form --
+    r_corr_w25_pidfd::corr_scope_declared_surfaces asserts
+    merge_base_of(BASE_SHA, LANE_HEAD) == BASE_SHA
+    (a4483279b = merge-base of a4483279b..e11b33b2e);
+    r_corr_w25_fix_vspace_ucv::corr_window_identity asserts
+    merge_base_of(LANE_FORK, LANE_HEAD).starts_with(LANE_FORK)
+    (bae339c7d = merge-base of bae339c7d..59ce97049). Stale
+    0e07b96d4 consts retained verbatim as provenance
+    (#[allow(dead_code)]; r_rev_w25_heal_ambient20 pins them).
+  F-HA20-2 (n): `r_w25_heal_ambient20` MODS admit re-seated
+    sorted between `r_w25_handle_at` and `r_w25_heal_mechanical`
+    (was after mechanical; ambient20 < mechanical) --
+    "admitted sorted" true on the bytes again.
+  F-HA20-3 (nn): AMBIENT_RED.md fold + HEAL_AMBIENT20_LOG.md
+    preamble partitions corrected 17+1+2 -> 16+2+2; the pidfd
+    row's red was its :365 live merge-base tracker
+    (merge-base-drift), not the recorded verbatim-admit-drift
+    foreign-bytes signature.
+  F-HA20-4 (nn): the deleted 20-row addendum table carried
+    forward verbatim into HEAL_AMBIENT20_LOG.md under
+    "## Archived failure-site table" -- all 20
+    r_corr_w25_*.rs:<line> sites in-tree.
+EXPECTED-RED: none at head. (Bootstrap pass-1 reds while
+  LANE_HEAD="PENDING_UNTIL_CONTENT_COMMIT" were expected --
+  corr_records_window_discipline + corr_bookkeeping are
+  hatch-guarded; the freeze commit pins the content sha.)
+PAIRED ATTRIBUTION: the four defect_* pins in
+  r_rev_w25_heal_ambient20.rs flip green on this heal -- the
+  rev pin file is byte-identical at lane head. Pre-existing
+  ambient reds outside this lane's scope (the
+  mechanical>derived MODS disorder, disclosed left-reds) are
+  untouched and stay their own lanes' records.
+
+GATES (verbatim tails):
+
+$ cargo test --lib r_corr_w25_heal_ambient20_rev (pass-1,
+  PENDING_UNTIL_CONTENT_COMMIT):
+test result: FAILED. 4 passed; 3 failed; 0 ignored
+  (corr_records_window_discipline + corr_bookkeeping --
+   expected bootstrap reds: LANE_HEAD placeholder; plus
+   f_ha20_3 log-preamble needle -- needle fixed, all arms
+   green at the freeze leg)
+
+$ cargo test --lib r_corr_w25_heal_ambient20_rev (freeze leg):
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured;
+  13999 filtered out; finished in 0.09s
+
+$ cargo test --lib r_rev_w25_heal_ambient20 (freeze leg):
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured;
+  13994 filtered out; finished in 0.07s
+  (all 4 defect_* pins flip green on the heal:
+   defect_n_w25ha20_rev1_reanchors_self_expiring,
+   defect_n_w25ha20_rev2_mods_sorted_admit,
+   defect_n_w25ha20_rev3_class_partition,
+   defect_n_w25ha20_rev4_addendum_sites_unarchived)
+
+$ cargo test --lib r_corr_w25_pidfd (healed sibling):
+test result: ok. 8 passed; 0 failed; 0 ignored
+  (corr_scope_declared_surfaces green on the frozen-
+   endpoint re-anchor)
+$ cargo test --lib r_corr_w25_fix_vspace_ucv (healed sibling):
+test result: ok. 8 passed; 0 failed; 0 ignored
+  (corr_window_identity green on the frozen-endpoint
+   re-anchor)
+
+$ bash tools/check-abi-freeze.sh:
+PASS (bound proof @ 2ab1e90cfc69) (amendment-backed drift):
+  18 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated
+  manifest commit 2ab1e90cfc69 -- provenance walk empty
+PASS: frozen surface identical to committed manifest (regen
+  provenance verified)
+
+$ rustfmt --edition 2021 --check
+  r_corr_w25_heal_ambient20_rev.rs r_corr_w25_pidfd.rs
+  r_corr_w25_fix_vspace_ucv.rs: clean
+$ US-ASCII authored surfaces: 0 non-ASCII bytes on
+  CORR_W25_HEAL_AMBIENT20_REV.md /
+  r_corr_w25_heal_ambient20_rev.rs / healed pin files /
+  HEAL_AMBIENT20_LOG.md / review-doc addendum /
+  TRACKER row / kernel/logs/corr-w25-heal-ambient20-rev/* /
+  this sidecar.
+
+Final heads-up re-run after the freeze commit is recorded in
+the PR body (7/7 + 12/12 + abi-freeze).
