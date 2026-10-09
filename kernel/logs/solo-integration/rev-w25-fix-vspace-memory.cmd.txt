@@ -24,7 +24,7 @@ wave1/integration merged tip c92e8e23a (worktree
 rev/w25-fix-vspace-memory
 
 ## PR
-(this row filled post-open)
+https://github.com/cinelelo-droid/veridian-os/pull/786
 
 ## VERDICT
 REVISE -- 0c/0M/2m/1n. Filed findings:
