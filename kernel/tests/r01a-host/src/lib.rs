@@ -10551,7 +10551,6 @@ pub mod r_lo_corr;
 // assistant::stream_fetch), the report/ledger-END/sidecar fields,
 // `pub mod r_urt_rev1;` LAST, and the merged recount cells
 // 246/146,500/570/135.
-pub mod r_urt_rev1;
 
 // r_plat_audit1 — audit/plat-1 lane pins (cycle 24): the platform
 // surface audit — findings-filed 0c/0M/2m/3n (the IORT RC-segment
@@ -11956,6 +11955,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_fix_w25_ucv_aliasing", /* Re-aim (w25-ucv-aliasing): sorted module admit */
         "r_fix_w25_broker_dropbomb", /* Re-aim (w25-broker-dropbomb): sorted module admit */
         "r_fix_w25_capspace", /* Re-aim (w25-capspace): sorted module admit */
+        "r_fix_w25_component_parser", /* Re-aim (w25-fix-component-parser): sorted module admit */
         "r_fix_w25_loader", /* Re-aim (fix-w25-loader): sorted module admit */
         "r_fix_w25_untyped_retype", /* Re-aim (w25-fix-untyped-retype): sorted module admit */
 
@@ -13792,6 +13792,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-fileio-persist-rev |", /* Re-aim (rev-w25-fileio-persist): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-fix-capspace-rev |", /* Re-aim (rev-w25-fix-capspace): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-fix-capspace-rev |", /* Re-aim (corr-w25-fix-capspace-rev): corr ledger row admitted (pair-adjacent to the rev row) */
+        "| w25-fix-component-parser |", /* Re-aim (w25-fix-component-parser): this lane's ledger row admitted sorted */
         "| w25-fix-ipc-signal-wake |", /* Re-aim (w25-fix-ipc-signal-wake): this lane's ledger row admitted sorted */
         "| w25-fix-untyped-retype |", /* Re-aim (w25-fix-untyped-retype): this lane's ledger row admitted sorted */
 
@@ -29743,3 +29744,16 @@ pub mod r_rev_w25_fix_untyped_retype;
 // successor_admits hatch.
 /* Re-aim (corr-w25-timer-genkey): this lane's END decl */
 pub mod r_corr_w25_timer_genkey;
+// Lane w25-fix-component-parser: kernel-fix lane healing F-CP-1..7 of
+// the w25-audit-component-parser record -- real rights ceiling (F-CP-1),
+// typed entrypoint rejection (F-CP-2), honest parse-error classes
+// (F-CP-3), declared policy wired into the spawned ComponentEntry
+// (F-CP-4), shared aggregate validators wired (F-CP-5),
+// qualifier-split rights map (F-CP-6), full-archive ustar scan
+// (F-CP-7). Lane doc docs/tracku/FIX_W25_COMPONENT_PARSER.md; sidecar
+// kernel/logs/solo-integration/fix-component-parser.cmd.txt;
+// evidence kernel/logs/fix-component-parser/; TRACK-U
+// +1 END row | w25-fix-component-parser |. Decl at END -- every
+// prior END-reaching reader carries the successor_admits hatch.
+/* Re-aim (w25-fix-component-parser): this lane's END decl */
+pub mod r_fix_w25_component_parser;

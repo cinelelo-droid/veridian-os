@@ -78,6 +78,19 @@ pub enum ManifestError {
     ServiceDependencyRejected,
     /// Schema V3 capability-request validation rejected the manifest.
     CapabilityRequestRejected,
+    /// Manifest document exceeds a bounded-parser size/line/statement
+    /// limit. Distinct from `ManifestTruncated` (too short) — this is
+    /// too large.
+    ManifestTooLarge,
+    /// Manifest document is well-formed enough to reach the parser but
+    /// violates the strict profile (bad syntax, field, or value) without
+    /// being attributable to truncation or an unsupported version.
+    ManifestMalformed,
+    /// The manifest's declared entrypoint/backend combination is not
+    /// spawnable on this path (pre-V3 schema without an entrypoint
+    /// declaration, or a Linux guest payload on the native component
+    /// path).
+    UnsupportedEntrypoint,
     /// An internal invariant was violated (should never happen).
     InternalInvariant,
 }
@@ -111,6 +124,9 @@ impl ManifestError {
             Self::ArrayOverflow => "cm-array-overflow",
             Self::ServiceDependencyRejected => "cm-service-dependency-rejected",
             Self::CapabilityRequestRejected => "cm-capability-request-rejected",
+            Self::ManifestTooLarge => "cm-manifest-too-large",
+            Self::ManifestMalformed => "cm-manifest-malformed",
+            Self::UnsupportedEntrypoint => "cm-unsupported-entrypoint",
             Self::InternalInvariant => "cm-internal-invariant",
         }
     }
