@@ -1,1 +1,5 @@
-# pending -- filled after the gate runs
+# base-only reds (base FAILED minus head FAILED) -- defects this lane healed:
+r_rev_w25_fix_vspace_ucv::tests::defect_m_vu_rev1_bind_window_still_mints
+r_rev_w25_fix_vspace_ucv::tests::defect_m_vu_rev3_edit_lock_coverage_claim
+r_rev_w25_fix_vspace_ucv::tests::defect_n_vu_rev4_door_expect_residue
+r_rev_w25_fix_vspace_ucv::tests::defect_n_vu_rev5_torn_triple_across_rearm

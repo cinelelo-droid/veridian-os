@@ -207,8 +207,7 @@ mod tests {
 
     /// `path` holds only US-ASCII bytes.
     fn assert_ascii(path: &str) {
-        let bytes = std::fs::read(repo_root().join(path))
-            .unwrap_or_else(|e| panic!("{path}: {e}"));
+        let bytes = std::fs::read(repo_root().join(path)).unwrap_or_else(|e| panic!("{path}: {e}"));
         let bad = bytes.iter().filter(|b| !b.is_ascii()).count();
         assert_eq!(bad, 0, "{path} carries {bad} non-ASCII bytes");
     }
@@ -577,8 +576,7 @@ mod tests {
             if let Some(b) = l.strip_prefix('+') {
                 if !l.starts_with("+++") && !b.trim().is_empty() {
                     assert!(
-                        b.contains("corr-w25-fix-vspace-ucv")
-                            || b.trim_start().starts_with('#'),
+                        b.contains("corr-w25-fix-vspace-ucv") || b.trim_start().starts_with('#'),
                         ".gitignore delta touched foreign patterns: {b:?}"
                     );
                 }
@@ -586,17 +584,8 @@ mod tests {
         }
         // Everything authored sits on declared surfaces.
         let declared = [
-            VMM_RS,
-            SYS_MOD_RS,
-            INT_RS,
-            UCOPY_RS,
-            TRACKER,
-            REVIEW_DOC,
-            CORR_DOC,
-            SIDECAR,
-            LIB_RS,
-            GITIGNORE,
-            SELF_RS,
+            VMM_RS, SYS_MOD_RS, INT_RS, UCOPY_RS, TRACKER, REVIEW_DOC, CORR_DOC, SIDECAR, LIB_RS,
+            GITIGNORE, SELF_RS,
         ];
         for f in diff_names(&base, &["."]) {
             assert!(
@@ -622,8 +611,7 @@ mod tests {
             .rfind(|l| l.starts_with("| "))
             .expect("a ledger row");
         assert!(
-            last_row.starts_with("| corr-w25-fix-vspace-ucv |")
-                || successor_admits(last_row),
+            last_row.starts_with("| corr-w25-fix-vspace-ucv |") || successor_admits(last_row),
             "the END row admits this lane"
         );
         let corr_row = tracker_row(&ledger, "corr-w25-fix-vspace-ucv");
@@ -636,8 +624,7 @@ mod tests {
             .expect("a pub mod decl")
             .trim();
         assert!(
-            last_mod == "pub mod r_corr_w25_fix_vspace_ucv;"
-                || successor_admits(last_mod),
+            last_mod == "pub mod r_corr_w25_fix_vspace_ucv;" || successor_admits(last_mod),
             "the END decl block carries this pin"
         );
         assert!(
@@ -682,10 +669,9 @@ mod tests {
         for path in [SELF_RS, CORR_DOC, REVIEW_DOC, SIDECAR] {
             assert_ascii(path);
         }
-        for line in lib
-            .lines()
-            .filter(|l| l.contains("r_corr_w25_fix_vspace_ucv") || l.contains("corr-w25-fix-vspace-ucv"))
-        {
+        for line in lib.lines().filter(|l| {
+            l.contains("r_corr_w25_fix_vspace_ucv") || l.contains("corr-w25-fix-vspace-ucv")
+        }) {
             assert!(line.is_ascii(), "non-ASCII corr line in lib.rs");
         }
         let rev = read_anchor(REVIEW_DOC);

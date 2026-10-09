@@ -2573,7 +2573,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             // reclaim on, and a bind whose mark -> commit -> unmark all
             // landed inside this gap is caught by the binder rescan
             // `destroy_vspace` now runs under its CAP -> EDIT hold
-            // before tombstoning — the dangling bound reference can no
+            // before tombstoning -- the dangling bound reference can no
             // longer be minted in either interleaving.
             if bound_vspace != PhysAddr::ZERO
                 && crate::mm::vmm::vspace_registration_state_at(bound_vspace, bound_generation)

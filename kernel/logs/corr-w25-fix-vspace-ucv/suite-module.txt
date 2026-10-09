@@ -1,1 +1,17 @@
-# pending -- filled after the gate runs
+# corr module filter run at head:
+# cmd: cargo test --lib r_corr_w25_fix_vspace_ucv (same env as the serial gate)
+running 8 tests
+test r_corr_w25_fix_vspace_ucv::tests::corr_defect_pins_verbatim ... ok
+test r_corr_w25_fix_vspace_ucv::tests::corr_rev4_door_panics_gone ... ok
+test r_corr_w25_fix_vspace_ucv::tests::corr_rev5_recover_confirm_reread ... ok
+test r_corr_w25_fix_vspace_ucv::tests::corr_rev3_coverage_contract_honest ... ok
+test r_corr_w25_fix_vspace_ucv::tests::corr_rev1_binder_rescan_inside_destroy_hold ... ok
+test r_corr_w25_fix_vspace_ucv::tests::corr_window_identity ... ok
+test r_corr_w25_fix_vspace_ucv::tests::corr_bookkeeping ... ok
+test r_corr_w25_fix_vspace_ucv::tests::corr_scope_defect_sites_only ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 13863 filtered out; finished in 0.12s
+
+# rev module filter inside the serial head leg -> 14 ok + review_bookkeeping_and_ascii
+# red (verbatim-admit-drift, classified in head-only.txt); all 5 defect_* green
+# (rev1/rev3/rev4/rev5 flipped by this lane, rev2 green at base already).

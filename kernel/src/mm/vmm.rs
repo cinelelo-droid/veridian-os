@@ -1852,10 +1852,7 @@ pub fn create_new_vspace(color: Option<usize>) -> Option<VSpaceHandle> {
     // F-VU-REV-4: a kernel PML4 the direct map cannot name fails the
     // create too -- the new tree IS nameable (checked above), so the
     // full reclaim walk rolls back its root plus any partial state.
-    let Some(kernel_pml4_virt) = kernel_pml4_phys
-        .as_u64()
-        .checked_add(DIRECT_MAP_OFFSET)
-    else {
+    let Some(kernel_pml4_virt) = kernel_pml4_phys.as_u64().checked_add(DIRECT_MAP_OFFSET) else {
         crate::serial_println!(
             "[VMM] create_new_vspace: kernel PML4 {} unreachable in direct map -- reclaiming {}",
             kernel_pml4_phys,

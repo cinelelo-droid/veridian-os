@@ -1,1 +1,8 @@
-# pending -- filled after the gate runs
+# cmd: rustfmt --edition 2021 on this lane's authored files
+# r_corr pin file: reflowed clean (cosmetic; needles + counts unchanged)
+# kernel/src/mm/vmm.rs: 1 drift inside my let-else arm -- reflowed to rustfmt's form
+# kernel/src/arch/x86_64/interrupts.rs: 4 drift hunks, ALL pre-existing outside my span (:704/:782/:796/:810)
+# kernel/src/syscall/mod.rs: 153 pre-existing drift hunks (file never rustfmt'd); my edit is comment-only
+# lib.rs: not rustfmt'd (convention: rustfmt own files only, never cargo fmt / never lib.rs)
+ .../r01a-host/src/r_corr_w25_fix_vspace_ucv.rs     | 32 ++++++----------------
+ 1 file changed, 9 insertions(+), 23 deletions(-)

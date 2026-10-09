@@ -1,1 +1,30 @@
-# pending -- filled after the gate runs
+# head-only reds (head FAILED minus base FAILED):
+r_rev_w18_starve_bound::tests::review_bookkeeping
+r_rev_w18_syscall_census::tests::review_bookkeeping
+r_rev_w19_net_traffic::tests::review_bookkeeping
+r_rev_w19_probe_wedge::tests::review_bookkeeping
+r_rev_w19_reset_trampoline::tests::review_bookkeeping
+r_rev_w19_rng_bind::tests::review_bookkeeping
+r_rev_w19_second_boot::tests::review_bookkeeping
+r_rev_w19_vm_reset_op::tests::review_bookkeeping
+r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes
+r_rev_w21_console_open::tests::zero_unowned_production_bytes
+r_rev_w25_fix_vspace_ucv::tests::review_bookkeeping_and_ascii
+
+# classification vs docs/tracku/AMBIENT_RED.md class enum:
+#   r_rev_w25_fix_vspace_ucv::review_bookkeeping_and_ascii -- verbatim-admit-drift
+#     (END-admit: frozen 'lib.trim_end().ends_with(pub mod r_rev_w25_fix_vspace_ucv;)'
+#      widened by this lane's own later END decl -- a legitimate later union)
+#   r_rev_w18_starve_bound / r_rev_w18_syscall_census / r_rev_w19_net_traffic /
+#   r_rev_w19_probe_wedge / r_rev_w19_reset_trampoline / r_rev_w19_rng_bind /
+#   r_rev_w19_second_boot / r_rev_w19_vm_reset_op review_bookkeeping (x8) --
+#     verbatim-admit-drift ('production byte touched / working tree carries a
+#      production byte: kernel/src/mm/vmm.rs' -- frozen zero-production-byte sweeps
+#      broken by this lane's sanctioned kernel/src edits; census precedent:
+#      AMBIENT_RED.md r_rev_w17_inject_starvation::review_bookkeeping row,
+#      same message shape -> verbatim-admit-drift)
+#   r_rev_w21_cf9_reset / r_rev_w21_console_open zero_unowned_production_bytes (x2) --
+#     verbatim-admit-drift ('rev lane carried production bytes: [interrupts.rs,
+#      vmm.rs, mod.rs]' -- frozen diff-set widened by a legitimate later union)
+# none of the 11 is a semantic regression in this lane's heals; all are the
+# cataloged drift class healed by integrator re-anchoring.

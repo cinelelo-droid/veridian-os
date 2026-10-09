@@ -1,1 +1,9 @@
-# pending -- filled after the gate runs
+# cmd: bash tools/check-abi-freeze.sh (at head)
+PASS (regen provenance @ 3553a7e24ba7) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 280cbf2ba577) (amendment-backed drift): 2 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ ecf5fd01e99b) (amendment-backed drift): 2 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ ef498dc42ce8) (amendment-backed drift): 18 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 73a94cb1cbca) (amendment-backed drift): 4 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 2ab1e90cfc69) (amendment-backed drift): 18 drifted row(s) covered by 1 new marker(s)
+PASS: all 79 manifest-touching transition(s) since latest gated manifest commit 3bb2feb4a4e3 are amendment-covered
+PASS: frozen surface identical to committed manifest (regen provenance verified)
