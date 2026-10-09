@@ -129,16 +129,26 @@ mod tests {
         String::from_utf8_lossy(&out.stdout).to_string()
     }
 
-    /// `git merge-base HEAD origin/wave1/integration`.
+    /// The lane's own window is pinned literally (the
+    /// head-relative class): `git merge-base HEAD
+    /// origin/wave1/integration` resolves to HEAD itself
+    /// once this corr branch is merged, which would empty
+    /// every `base..HEAD` delta these guards re-derive.
+    /// Base = the integration tip this lane branched off
+    /// (`9efdc3137`); head = this lane's last authored commit
+    /// `LANE_HEAD` (the second parent of the lane's
+    /// integration merge `44471e336`).
+    /// heal (w25-heal-ambient20, verbatim-admit-drift): the
+    /// live `base..HEAD` window admitted the merged
+    /// corr-wave-25 heal legs' production bytes -- frozen
+    /// to `BASE..LANE_HEAD`.
+    const LANE_HEAD: &str = "87dd1950bc642b88686700dcdbe02729568bd335";
     fn merge_base() -> String {
-        git_out(&["merge-base", "HEAD", "origin/wave1/integration"])
-            .trim()
-            .to_string()
+        "9efdc31372982bc14d85f176d41dd55ee3df9894".to_string()
     }
-
-    /// `git diff --name-only <base>..HEAD -- <paths...>`.
+    /// `git diff --name-only <base>..LANE_HEAD -- <paths...>`.
     fn diff_names(base: &str, paths: &[&str]) -> Vec<String> {
-        let range = format!("{base}..HEAD");
+        let range = format!("{base}..{LANE_HEAD}");
         let mut args = vec!["diff", "--name-only", range.as_str(), "--"];
         args.extend(paths);
         git_out(&args).lines().map(|s| s.to_string()).collect()
@@ -397,6 +407,11 @@ mod tests {
     /// file.
     #[test]
     fn corr_scope_records_and_declared_surfaces_only() {
+        // healed by w25-heal-ambient20 (verbatim-admit-drift):
+        // the live `merge_base()..HEAD` window admitted the
+        // merged corr-wave-25 heal legs' production bytes;
+        // this guard now diffs the frozen lane window
+        // `BASE..LANE_HEAD`.
         let base = merge_base();
         assert!(
             !base.is_empty(),
@@ -433,7 +448,7 @@ mod tests {
             assert!(allowed, "undeclared surface in the delta: {n}");
         }
         // The review doc delta is append-only: no deletions.
-        let doc_diff = git_out(&["diff", &format!("{base}..HEAD"), "--", REVIEW_DOC]);
+        let doc_diff = git_out(&["diff", &format!("{base}..{LANE_HEAD}"), "--", REVIEW_DOC]);
         let removed: Vec<&str> = doc_diff
             .lines()
             .filter(|l| l.starts_with('-') && !l.starts_with("---"))

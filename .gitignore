@@ -2721,3 +2721,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # corr-w25-audit-mega2 sidecar rides kernel/logs/
 # solo-integration/ (not the lane's own dir):
 !kernel/logs/solo-integration/corr-w25-audit-mega2.cmd.txt
+# w25-heal-ambient20 lane evidence dir (mass-heal records live
+# under kernel/logs/w25-heal-ambient20/).
+!kernel/logs/w25-heal-ambient20/**/*.{log,txt}
+!kernel/logs/w25-heal-ambient20/**/*.log
+!kernel/logs/w25-heal-ambient20/**/*.txt
+!kernel/logs/solo-integration/w25-heal-ambient20.cmd.txt

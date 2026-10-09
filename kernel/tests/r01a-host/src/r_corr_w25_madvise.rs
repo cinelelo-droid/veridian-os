@@ -126,19 +126,26 @@ mod tests {
         String::from_utf8_lossy(&out.stdout).to_string()
     }
 
-    /// `git merge-base HEAD origin/wave1/integration` --
-    /// the lane's window is live while the PR is open; the
-    /// successor_admits hatch keeps the END-appended bytes
-    /// admitted once this branch lands.
+    /// The lane's own window is pinned literally (the
+    /// head-relative class): `git merge-base HEAD
+    /// origin/wave1/integration` resolves to HEAD itself
+    /// once this corr branch is merged, which would empty
+    /// every `base..HEAD` delta these guards re-derive.
+    /// Base = the integration tip this lane branched off
+    /// (`89de722c5`); head = this lane's last authored commit
+    /// `LANE_HEAD` (the second parent of the lane's
+    /// integration merge `487b25b25`).
+    /// heal (w25-heal-ambient20, verbatim-admit-drift): the
+    /// live `base..HEAD` window admitted the merged
+    /// corr-wave-25 heal legs' production bytes -- frozen
+    /// to `BASE..LANE_HEAD`.
+    const LANE_HEAD: &str = "378c6608b9c6ceab48a1d53060fe625e5958ceee";
     fn merge_base() -> String {
-        git(&["merge-base", "HEAD", "origin/wave1/integration"])
-            .trim()
-            .to_string()
+        "89de722c504ac892f89cac2c49ce47622d8baad9".to_string()
     }
-
-    /// `git diff --name-only <base>..HEAD -- <paths...>`.
+    /// `git diff --name-only <base>..LANE_HEAD -- <paths...>`.
     fn diff_names(base: &str, paths: &[&str]) -> Vec<String> {
-        let range = format!("{base}..HEAD");
+        let range = format!("{base}..{LANE_HEAD}");
         let mut args = vec!["diff", "--name-only", range.as_str(), "--"];
         args.extend(paths);
         git(&args).lines().map(|s| s.to_string()).collect()
@@ -147,7 +154,7 @@ mod tests {
     /// The committed unified diff of `path` over the lane
     /// window (changed lines only count for scope guards).
     fn diff_text(base: &str, path: &str) -> String {
-        let range = format!("{base}..HEAD");
+        let range = format!("{base}..{LANE_HEAD}");
         git(&["diff", "-U0", range.as_str(), "--", path])
     }
 
@@ -507,6 +514,11 @@ int main(void) {
     /// everything else sits on declared record surfaces.
     #[test]
     fn corr_scope_record_surfaces_only() {
+        // healed by w25-heal-ambient20 (verbatim-admit-drift):
+        // the live `merge_base()..HEAD` window admitted the
+        // merged corr-wave-25 heal legs' production bytes;
+        // this guard now diffs the frozen lane window
+        // `BASE..LANE_HEAD`.
         let base = merge_base();
         for dir in [
             "kernel/src",
