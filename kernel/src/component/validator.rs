@@ -91,6 +91,13 @@ pub enum ManifestError {
     /// declaration, or a Linux guest payload on the native component
     /// path).
     UnsupportedEntrypoint,
+    /// F-LS-2: the declared grant/runtime/isolation policy cannot be
+    /// installed by this spawn pipeline -- authority beyond the
+    /// ADR-0005 Minimal root arrives only via the S6 broker, never the
+    /// manifest, so a declared-but-unimplementable profile refuses the
+    /// spawn rather than arming a component whose declared policy
+    /// never lands.
+    DeclaredPolicyUnimplementable,
     /// An internal invariant was violated (should never happen).
     InternalInvariant,
 }
@@ -127,6 +134,7 @@ impl ManifestError {
             Self::ManifestTooLarge => "cm-manifest-too-large",
             Self::ManifestMalformed => "cm-manifest-malformed",
             Self::UnsupportedEntrypoint => "cm-unsupported-entrypoint",
+            Self::DeclaredPolicyUnimplementable => "cm-declared-policy-unimplementable",
             Self::InternalInvariant => "cm-internal-invariant",
         }
     }

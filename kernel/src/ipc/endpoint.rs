@@ -50,6 +50,29 @@ pub struct IpcEndpoint {
     /// fixtures, self-tests): pushes then record `Endpoint(NONE)` and
     /// still compare consistently.
     self_handle: ObjectHandle,
+    /// fix-w25-fault-entry (F-FE-1/F-FE-2): recorded fault
+    /// notification, published under `send_fault`'s single atomic
+    /// stamp. A fault that arrives while no receiver is parked lands
+    /// here persistently — the faulting thread is never linked into
+    /// the send queue, so there is no node a remote receive can pop
+    /// across a dropped hold (the F-FE-2 window is gone by
+    /// construction). Consumed first by every receive leg before the
+    /// sender queue is consulted.
+    pending_fault: Option<FaultNotification>,
+}
+
+/// fix-w25-fault-entry (F-FE-1): a recorded out-of-window fault
+/// notification. The producer is a Faulted thread — it never joined
+/// the send queue and will never be unblocked, so the record carries
+/// the delivery payload verbatim (message + the fault door's badge
+/// semantics: `sender_tid` provenance) plus the incarnation stamp for
+/// diagnostics.
+#[derive(Debug, Clone)]
+pub struct FaultNotification {
+    pub sender_idx: usize,
+    pub generation: u64,
+    pub sender_tid: u64,
+    pub message: MessageRegisters,
 }
 
 impl IpcEndpoint {
@@ -65,6 +88,7 @@ impl IpcEndpoint {
             #[cfg(feature = "pi-inheritance")]
             pi_counterpart: None,
             self_handle: ObjectHandle::NONE,
+            pending_fault: None,
         }
     }
 
@@ -1293,12 +1317,77 @@ impl IpcEndpoint {
         }
     }
 
+    /// fix-w25-fault-entry (F-FE-1/F-FE-2): the fault-forward door.
+    /// Like `send`, but when no receiver is parked the notification
+    /// is recorded on `pending_fault` atomically under this same
+    /// CAP_SPACE hold instead of queueing the faulting thread as a
+    /// sender — no send node is ever created for a fault forward, so
+    /// no remote receive can steal one across a dropped hold.
+    ///
+    /// `sender_idx` is the faulting thread (parked Faulted by the
+    /// caller, never unblocked); `badge` carries the fault door's
+    /// provenance semantics (0 — `sender_tid` rides the record for
+    /// the receiver's log instead).
+    pub fn send_fault(
+        &mut self,
+        sender_idx: usize,
+        msg: MessageRegisters,
+        badge: u64,
+    ) -> SendResult {
+        self.last_delivered = None;
+        if let Some(receiver) = self.pop_recv() {
+            // Receiver is waiting — deliver directly (identical to `send`).
+            let mut delivered_msg = msg;
+            delivered_msg.badge = badge;
+            self.last_delivered = Some(receiver);
+            SendResult::Delivered {
+                receiver_idx: receiver.idx,
+                delivered_msg,
+            }
+        } else {
+            // No receiver — record the notification persistently.
+            // One record survives: the fault door is a one-way notify,
+            // and a second fault forward for the same endpoint simply
+            // refreshes the record (the thread it names is already
+            // parked Faulted — the newest notification is the live one).
+            let (generation, sender_tid) = match *THREADS[sender_idx].lock() {
+                Some(ref entry) => (entry.tcb.generation, entry.tcb.tid),
+                None => (0, 0),
+            };
+            self.pending_fault = Some(FaultNotification {
+                sender_idx,
+                generation,
+                sender_tid,
+                message: msg,
+            });
+            SendResult::FaultRecorded
+        }
+    }
+
     /// Receive a message from this endpoint.
     ///
     /// If a sender is already waiting, receive immediately and unblock it.
     /// Otherwise, queue the receiver and block it.
     pub fn receive(&mut self, receiver_idx: usize) -> ReceiveResult {
         self.last_received = None;
+        // fix-w25-fault-entry (F-FE-1): a recorded fault notification
+        // is consumed before the sender queue — the record is the
+        // delivery, the producer is a parked-Faulted thread that is
+        // never unblocked or reply-linked.
+        if let Some(fault) = self.pending_fault.take() {
+            let mut msg = fault.message.clone();
+            msg.badge = fault.sender_tid;
+            self.last_received = Some(PoppedPeer {
+                idx: fault.sender_idx,
+                generation: fault.generation,
+            });
+            return ReceiveResult::FaultNotification {
+                sender_idx: fault.sender_idx,
+                generation: fault.generation,
+                sender_tid: fault.sender_tid,
+                message: msg,
+            };
+        }
         if let Some(sender) = self.pop_send() {
             // Sender is waiting — receive directly
             let mut msg = MessageRegisters::empty();
@@ -1354,6 +1443,23 @@ impl IpcEndpoint {
     /// `BlockedOnReceive` mark, no queue node.
     pub fn receive_nb(&mut self, _receiver_idx: usize) -> ReceiveResult {
         self.last_received = None;
+        // fix-w25-fault-entry (F-FE-1): the recorded fault
+        // notification is consumed before the sender queue — same
+        // non-blocking consult as a queued sender.
+        if let Some(fault) = self.pending_fault.take() {
+            let mut msg = fault.message.clone();
+            msg.badge = fault.sender_tid;
+            self.last_received = Some(PoppedPeer {
+                idx: fault.sender_idx,
+                generation: fault.generation,
+            });
+            return ReceiveResult::FaultNotification {
+                sender_idx: fault.sender_idx,
+                generation: fault.generation,
+                sender_tid: fault.sender_tid,
+                message: msg,
+            };
+        }
         if let Some(sender) = self.pop_send() {
             let mut msg = MessageRegisters::empty();
             let mut badge = 0;
@@ -1387,6 +1493,12 @@ pub enum SendResult {
     /// poll: nothing was queued, nothing was written to the caller's
     /// TCB. The dispatch maps this to `SYS_ERR_IPC_WOULD_BLOCK`.
     WouldBlock,
+    /// fix-w25-fault-entry (F-FE-1/F-FE-2): the fault-forward door —
+    /// no receiver was parked, so the notification was recorded on the
+    /// endpoint's `pending_fault` slot instead of queueing a send node.
+    /// The faulting thread never enters the queue at all: no insert,
+    /// no withdraw, no node a remote receive could pop mid-flight.
+    FaultRecorded,
 }
 
 /// Result of a receive operation.
@@ -1403,4 +1515,19 @@ pub enum ReceiveResult {
     /// poll: nothing was queued, nothing was written to the caller's
     /// TCB. The dispatch maps this to `SYS_ERR_IPC_WOULD_BLOCK`.
     WouldBlock,
+    /// fix-w25-fault-entry (F-FE-1): a recorded fault notification was
+    /// consumed from `pending_fault`. The producer is a Faulted
+    /// thread — never queued, never unblocked, never reply-linked;
+    /// the receive leg delivers the message and nothing else.
+    FaultNotification {
+        sender_idx: usize,
+        /// incarnation the record was stamped under — consumers
+        /// re-verify before trusting `sender_idx` for anything
+        /// beyond diagnostics.
+        generation: u64,
+        /// the faulting thread's tid (the "badge" the fault door
+        /// delivered — provenance for the receiver's log).
+        sender_tid: u64,
+        message: MessageRegisters,
+    },
 }

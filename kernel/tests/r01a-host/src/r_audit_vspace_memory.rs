@@ -157,7 +157,7 @@ mod tests {
     fn lexical_spine_recount() {
         let total: u64 = SCOPE.iter().map(|f| wc_loc(f)).sum();
         assert_eq!(SCOPE.len(), 16, "scope file count drifted");
-        assert_eq!(total, 43_176, "scope line census drifted");
+        assert_eq!(total, 43_753 /* Re-aim integrator post-#780 */, "scope line census drifted");
     }
 
     /// F-VS-1 (M): `create_new_vspace` copies the kernel upper half
@@ -417,13 +417,13 @@ mod tests {
         let tracker = read_anchor(TRACKER);
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
-            1_192,
+            1_196,
             "TRACK-U row census"
         );
         let lib = read_anchor(LIB);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_405,
+            1_409,
             "pub mod decl census"
         );
         let src =
@@ -438,8 +438,8 @@ mod tests {
         }
         let mine = read_anchor(SELF_RS).matches("fn defect_").count();
         assert_eq!(mine, 13, "10 defect pins + 3 self-referential needles");
-        assert_eq!(sites, 1_283 + mine /* Re-aim integrator post-#777 */, "defect-site census drifted");
-        assert_eq!(dir_loc("kernel/src"), 169_665, "kernel/src total loc");
+        assert_eq!(sites, 1_306 + mine /* Re-aim integrator post-#777 */, "defect-site census drifted");
+        assert_eq!(dir_loc("kernel/src"), 170_971 /* Re-aim integrator post-#778 */, "kernel/src total loc");
     }
 
     /// Zero production bytes changed: the lane's authored window

@@ -1,0 +1,29 @@
+== F-IRQ-10: configure_irq_shaped pre-mask + send_ipi ==
+    // only ever names bits 13 (polarity) and 15 (trigger).
+    let low_value = vector as u32 | mask_bit | trigger_bit | polarity_bit;
+    let high_value = (shape.dest as u32) << 24;
+
+    // F-IRQ-6: record the trigger shape before the RTE can deliver —
+    // the ISR's arrival-mask policy reads it, and a still-masked RTE
+    // raises no delivery that could race this store.
+    IRQ_LINE_LEVEL[usize::from(irq)].store(shape.level as u8, Ordering::Release);
+
+    // SAFETY: callee contract -- `ioapic` names the mapped IO-APIC window.
+    unsafe {
+        crate::arch::x86_64::interrupts::without_interrupts(|| {
+            let _guard = IOAPIC_LOCK.lock();
+            // F-IRQ-10: mask the line for the whole reprogram. The
+            // hi->lo pair is two separate window writes — done
+            // unmasked, a delivery between them rides a torn RTE
+            // (new destination with the old vector, or vice versa).
+            // Masked through the pair, the new entry commits
+            // atomically from the device's point of view.
+            let current = read_register(ioapic, low_reg);
+            write_register(ioapic, low_reg, current | (1 << 16));
+            write_register(ioapic, high_reg, high_value);
+            write_register(ioapic, low_reg, low_value);
+        });
+    }
+    Ok(())
+== X86InterruptController::send_ipi ==
+169:    fn send_ipi(target_cpu: usize, vector: u8) {

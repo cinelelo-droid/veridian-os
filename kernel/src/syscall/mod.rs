@@ -38,6 +38,25 @@ const _: () = assert!(
 // SAFETY: `no_mangle` -- the symbol name is the asm/firmware entry contract.
 #[unsafe(no_mangle)]
 pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
+    let out = dispatch_inner(frame);
+    // fix-w25-fault-entry (F-FE-8): `tcb.syscall_frame` is armed at
+    // dispatch entry (and by the fastpath park legs) so other threads'
+    // machinery can find this frame while it is live. Once this
+    // syscall completes to user the recorded frame is DEAD — clear it
+    // here so the field never names a stale frame between syscalls.
+    // A thread blocked mid-dispatch resumes INSIDE dispatch_inner, so
+    // this clear fires only on the real exit, never under a live park.
+    // The fastpath consume legs clear their own consumed frames at
+    // commit time (arch/x86_64/syscall.rs).
+    if let Some(idx) = scheduler::current_thread_idx() {
+        let _ = scheduler::with_tcb_mut(idx, |t| {
+            t.syscall_frame = 0;
+        });
+    }
+    out
+}
+
+fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
     // F-EXPIRQ-REV-3: drain deferred IRQ deliveries first — the ISR
     // only queues; the delivery leg runs here in syscall context.
     abi::drain_pending_irq_deliveries();
@@ -1220,27 +1239,62 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     }
                     message.words[0]
                 }
+                // fix-w25-fault-entry (F-FE-1): a recorded fault
+                // notification consumed off `pending_fault` — the
+                // producer is a parked-Faulted thread, so delivery is
+                // copyout + word0 only: no revalidation, no deposit,
+                // no reply-link, no unblock (all inapplicable by
+                // design — the sender was never queued).
+                ReceiveResult::FaultNotification {
+                    sender_tid,
+                    message,
+                    ..
+                } => {
+                    let recv_buffer =
+                        scheduler::with_tcb_mut(receiver_idx, |t| t.ipc_buffer.map(|b| b.phys))
+                            .flatten();
+                    if let Err(err) = write_recv_output_buffered_or(
+                        recv_buffer,
+                        out_ptr,
+                        sender_tid,
+                        &message,
+                        &[0; 3],
+                        0,
+                    ) {
+                        crate::serial_println!(
+                            "[SYSCALL] SYS_RECV: fault notification copyout failed: {}",
+                            err
+                        );
+                        ipc_copyout_mitigate(frame, &message, 0, &[0; 3]);
+                        return SYS_ERR_IPC_COPYOUT;
+                    }
+                    message.words[0]
+                }
                 // IPC-FASE2: `ep.receive` never produces WouldBlock —
                 // the poll variant `receive_nb` owns that result.
-                ReceiveResult::WouldBlock => unreachable!(
-                    "blocking recv reported WouldBlock"
-                ),
+                ReceiveResult::WouldBlock => unreachable!("blocking recv reported WouldBlock"),
                 ReceiveResult::Blocked => {
                     #[cfg(feature = "r01b-runtime-ipc")]
-                    r01b3_trace::event(
-                        "RECV_ENQUEUE",
-                        endpoint_cap,
-                        None,
-                        Some(receiver_idx),
-                    );
+                    r01b3_trace::event("RECV_ENQUEUE", endpoint_cap, None, Some(receiver_idx));
                     #[cfg(feature = "r01b-runtime-ipc")]
-                    r01b3_trace::event(
-                        "RECV_BLOCK",
-                        endpoint_cap,
-                        None,
-                        Some(receiver_idx),
-                    );
-                    if !arm_ipc_timeout_from_frame(frame, syscall_num) { ipc_timed_out(); return SYS_ERR_IPC_TIMEOUT; } scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; } if ipc_object_destroyed() { return SYS_ERR_OBJECT_DESTROYED; } if ipc_wait_cancelled() { return SYS_ERR_IPC_CANCELLED; } if ipc_reply_lost() { return SYS_ERR_IPC_REPLY_LOST; }
+                    r01b3_trace::event("RECV_BLOCK", endpoint_cap, None, Some(receiver_idx));
+                    if !arm_ipc_timeout_from_frame(frame, syscall_num) {
+                        ipc_timed_out();
+                        return SYS_ERR_IPC_TIMEOUT;
+                    }
+                    scheduler::block_current(ThreadState::BlockedOnReceive);
+                    if ipc_timed_out() {
+                        return SYS_ERR_IPC_TIMEOUT;
+                    }
+                    if ipc_object_destroyed() {
+                        return SYS_ERR_OBJECT_DESTROYED;
+                    }
+                    if ipc_wait_cancelled() {
+                        return SYS_ERR_IPC_CANCELLED;
+                    }
+                    if ipc_reply_lost() {
+                        return SYS_ERR_IPC_REPLY_LOST;
+                    }
                     let resumed_idx = match scheduler::current_thread_idx() {
                         Some(idx) => idx,
                         None => {
@@ -1790,6 +1844,34 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             err
                         );
                         ipc_copyout_mitigate(frame, &message, cap_count, &cap_slots);
+                        return SYS_ERR_IPC_COPYOUT;
+                    }
+                    message.words[0]
+                }
+                // fix-w25-fault-entry (F-FE-1): a recorded fault
+                // notification consumed off `pending_fault` — copyout
+                // + word0 only; the producer was never queued.
+                ReceiveResult::FaultNotification {
+                    sender_tid,
+                    message,
+                    ..
+                } => {
+                    let recv_buffer =
+                        scheduler::with_tcb_mut(receiver_idx, |t| t.ipc_buffer.map(|b| b.phys))
+                            .flatten();
+                    if let Err(err) = write_recv_output_buffered_or(
+                        recv_buffer,
+                        out_ptr,
+                        sender_tid,
+                        &message,
+                        &[0; 3],
+                        0,
+                    ) {
+                        crate::serial_println!(
+                            "[SYSCALL] SYS_NBRECV: fault notification copyout failed: {}",
+                            err
+                        );
+                        ipc_copyout_mitigate(frame, &message, 0, &[0; 3]);
                         return SYS_ERR_IPC_COPYOUT;
                     }
                     message.words[0]
@@ -2958,8 +3040,12 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     let binding = if frame.rsi == 0 {
                         None
                     } else {
+                        // F-LS-6: the frame resolves in the CALLER's
+                        // root -- a TCB-WRITE manager installs its own
+                        // READ|WRITE|GRANT frame, never an arbitrary
+                        // victim-owned one.
                         let (frame_ref, phys) =
-                            space.resolve_ipc_buffer_frame(target_root.id, frame.rsi)?;
+                            space.resolve_ipc_buffer_frame(caller_root.id, frame.rsi)?;
                         Some(crate::ipc::buffer::IpcBufferBinding {
                             frame_ref,
                             phys,
@@ -2990,9 +3076,8 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
         }
         SYS_TCB_BIND_NOTIFICATION => {
             // IPC-FASE4 (ADR-IPC-FASE4, decision B). RDI = tcb CPtr,
-            // RSI = notification CPtr (Notification+READ, resolved in
-            // the TARGET's root — the row-87 door's register/cap
-            // discipline verbatim), 0 unbinds.
+            // RSI = notification CPtr (Notification+READ|GRANT,
+            // resolved in the CALLER's root post-F-LS-6), 0 unbinds.
             let tcb_cap = match lookup_typed_cptr(frame.rdi, CapType::Tcb, CapRights::WRITE) {
                 Ok(cap) => cap,
                 Err(err) => {
@@ -3032,7 +3117,8 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 // generation are re-checked inside this one
                 // CAP_SPACE -> THREADS[target] hold (bind while
                 // IPC-blocked refused — the row-87 precedent); the
-                // notification cap resolves in the target's own root.
+                // notification cap resolves in the caller's own root
+                // (F-LS-6).
                 match scheduler::with_tcb_mut(target_idx, |tcb| {
                     if tcb.generation != target_gen {
                         return Err("target TCB generation moved");
@@ -3066,8 +3152,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         }
                         return Ok(());
                     }
+                    // F-LS-6: caller-root resolution -- the bound
+                    // notification must live in (and be grantable
+                    // from) the caller's own CSpace.
                     let notif_cap =
-                        space.resolve_bound_notification(target_root.id, frame.rsi)?;
+                        space.resolve_bound_notification(caller_root.id, frame.rsi)?;
                     // 1:1 both directions: a TCB bound elsewhere
                     // refuses a rebind — unbind first.
                     if tcb.bound_notification.is_some() {
@@ -3288,8 +3377,20 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             let cspace_root_override = if frame.r8 == 0 {
                 None
             } else {
+                // F-LS-1: installing a foreign CSpace root as a
+                // thread's whole CSpace is delegation -- the same
+                // GRANT gate CNODE_COPY/MINT enforce via
+                // resolve_source_grantable. A READ-right cap minted
+                // for inspection may name the root but may not bind
+                // a thread into it.
                 match lookup_typed_cptr(frame.r8, CapType::CNode, CapRights::READ) {
-                    Ok(cap) => Some(cap),
+                    Ok(cap) if cap.has_right(CapRights::GRANT) => Some(cap),
+                    Ok(_) => {
+                        crate::serial_println!(
+                            "[SYSCALL] SYS_TCB_CONFIGURE: cspace-root override requires a GRANT-right CNode cap"
+                        );
+                        return u64::MAX;
+                    }
                     Err(err) => {
                         crate::serial_println!("[SYSCALL] SYS_TCB_CONFIGURE: {}", err);
                         return u64::MAX;
@@ -4719,6 +4820,21 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 );
                 return u64::MAX;
             }
+            // F-IRQ-4: line 0 maps to vector `IRQ_BASE + 0` = 32 — the
+            // LAPIC timer vector. A bind here would let a userspace
+            // door steal the scheduler's own clock arm (and a later
+            // mask would silence it). Refuse it: the first bindable
+            // line is 1 -> vector 33, matching the `33..=151` window
+            // the IrqControl door mints and the IDT arms serve. The
+            // `MAX_IRQ_LINE` bound above is already exact — the RTE
+            // index space is the tight limit, no line in range aliases
+            // any reserved vector.
+            if irq == 0 {
+                crate::serial_println!(
+                    "[SYSCALL] SYS_INTERRUPT_BIND: IRQ 0 aliases the LAPIC timer vector -- refused"
+                );
+                return u64::MAX;
+            }
             let badge = frame.rdx;
             // IPC-FASE4-corr (F-IPC4-REV-3): the door refuses a
             // badge-0 bind with the typed error -- contract sec.3.6 item
@@ -4789,122 +4905,134 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 interrupt_cap.cdt_node,
                 interrupt_cap.cdt_gen,
             );
-            let mut registry = BOUND_INTERRUPTS.lock();
-            for slot in registry.iter() {
-                if let Some(bound) = slot {
-                    if bound.irq == irq {
+            // F-IRQ-1: the whole registry hold (dedupe + insert + RTE
+            // program + rollback) runs IRQ-atomic — the ISR's
+            // `trigger_hardware_interrupt` takes the same leaf lock bare
+            // at IF=0, so an IF=1 hold preempted by that IRQ would
+            // deadlock the same CPU (the ORPHANED_MSI_ROUTES /
+            // IOAPIC_LOCK precedent).
+            let mut registry_hold = || -> u64 {
+                let mut registry = BOUND_INTERRUPTS.lock();
+                for slot in registry.iter() {
+                    if let Some(bound) = slot {
+                        if bound.irq == irq {
+                            crate::serial_println!(
+                                "[SYSCALL] SYS_INTERRUPT_BIND: IRQ {} is already bound",
+                                irq
+                            );
+                            return u64::MAX;
+                        }
+                    }
+                }
+
+                // A-36-2: an MSI-minted binding's irq is a band vector — it
+                // can never collide with the `irq < MAX_IRQ_LINE` guard
+                // above, so INTx dedupe stays exact.
+                let mut bound_ok = false;
+                for slot in registry.iter_mut() {
+                    if slot.is_none() {
+                        *slot = Some(BoundInterrupt {
+                            irq,
+                            notification: notification_cap.clone(),
+                            badge,
+                            claim,
+                            msi: None,
+                            // F-EXPIRQ-REV-2: the bound Interrupt cap IS the
+                            // handler/ack authority for this door — record
+                            // its edge so the reap evicts the binding if it
+                            // dies (no armed zombie).
+                            handler: Some(interrupt_cap.clone()),
+                        });
+                        bound_ok = true;
+                        break;
+                    }
+                }
+
+                if bound_ok {
+                    // `irq < MAX_IRQ_LINE` implies `IRQ_BASE + irq` stays
+                    // below 152 — the u8 vector cannot overflow.
+                    let Ok(vector) =
+                        u8::try_from(u16::from(crate::arch::x86_64::pic::IRQ_BASE) + irq)
+                    else {
                         crate::serial_println!(
-                            "[SYSCALL] SYS_INTERRUPT_BIND: IRQ {} is already bound",
+                            "[SYSCALL] SYS_INTERRUPT_BIND: IRQ {} does not fit an IDT vector",
                             irq
                         );
+                        for slot in registry.iter_mut() {
+                            if slot.as_ref().map_or(false, |bound| bound.irq == irq) {
+                                *slot = None;
+                                break;
+                            }
+                        }
+                        return u64::MAX;
+                    };
+                    // 36.5 (A-36-3): an Interrupt cap minted on an authored
+                    // line carries the resolved RTE shape in its record —
+                    // program the authored trigger/polarity/destination.
+                    // A cap with no authored record (declared fixtures,
+                    // hand-minted range singletons) keeps the fixed
+                    // masked/edge/high/physical-0 shape unchanged.
+                    let rte_shape = match interrupt_cap.interrupt_authored() {
+                        Some(authored) => crate::arch::x86_64::ioapic::RteShape {
+                            dest: authored.dest,
+                            level: authored.level,
+                            active_low: authored.active_low,
+                        },
+                        None => crate::arch::x86_64::ioapic::RteShape::fixed(0),
+                    };
+                    if let Err(err) = crate::arch::x86_64::ioapic::configure_irq_shaped(
+                        irq, vector, true, rte_shape,
+                    ) {
+                        crate::serial_println!(
+                            "[SYSCALL] SYS_INTERRUPT_BIND: IOAPIC refused IRQ {}: {}",
+                            irq,
+                            err
+                        );
+                        for slot in registry.iter_mut() {
+                            if slot.as_ref().map_or(false, |bound| bound.irq == irq) {
+                                *slot = None;
+                                break;
+                            }
+                        }
                         return u64::MAX;
                     }
-                }
-            }
 
-            // A-36-2: an MSI-minted binding's irq is a band vector — it
-            // can never collide with the `irq < MAX_IRQ_LINE` guard
-            // above, so INTx dedupe stays exact.
-            let mut bound_ok = false;
-            for slot in registry.iter_mut() {
-                if slot.is_none() {
-                    *slot = Some(BoundInterrupt {
-                        irq,
-                        notification: notification_cap.clone(),
-                        badge,
-                        claim,
-                        msi: None,
-                        // F-EXPIRQ-REV-2: the bound Interrupt cap IS the
-                        // handler/ack authority for this door — record
-                        // its edge so the reap evicts the binding if it
-                        // dies (no armed zombie).
-                        handler: Some(interrupt_cap.clone()),
-                    });
-                    bound_ok = true;
-                    break;
-                }
-            }
-
-            if bound_ok {
-                // `irq < MAX_IRQ_LINE` implies `IRQ_BASE + irq` stays
-                // below 152 — the u8 vector cannot overflow.
-                let Ok(vector) =
-                    u8::try_from(u16::from(crate::arch::x86_64::pic::IRQ_BASE) + irq)
-                else {
-                    crate::serial_println!(
-                        "[SYSCALL] SYS_INTERRUPT_BIND: IRQ {} does not fit an IDT vector",
-                        irq
-                    );
-                    for slot in registry.iter_mut() {
-                        if slot.as_ref().map_or(false, |bound| bound.irq == irq) {
-                            *slot = None;
-                            break;
-                        }
+                    match interrupt_cap.interrupt_authored() {
+                        Some(authored) => crate::serial_println!(
+                            "[SYSCALL] SYS_INTERRUPT_BIND: Bound IRQ {} to Notification {} with badge {:#x} rte=authored(dest={},level={},low={})",
+                            irq,
+                            notification_cap.object_ref,
+                            badge,
+                            authored.dest,
+                            authored.level as u8,
+                            authored.active_low as u8
+                        ),
+                        None => crate::serial_println!(
+                            "[SYSCALL] SYS_INTERRUPT_BIND: Bound IRQ {} to Notification {} with badge {:#x} rte=fixed",
+                            irq,
+                            notification_cap.object_ref,
+                            badge
+                        ),
                     }
-                    return u64::MAX;
-                };
-                // 36.5 (A-36-3): an Interrupt cap minted on an authored
-                // line carries the resolved RTE shape in its record —
-                // program the authored trigger/polarity/destination.
-                // A cap with no authored record (declared fixtures,
-                // hand-minted range singletons) keeps the fixed
-                // masked/edge/high/physical-0 shape unchanged.
-                let rte_shape = match interrupt_cap.interrupt_authored() {
-                    Some(authored) => crate::arch::x86_64::ioapic::RteShape {
-                        dest: authored.dest,
-                        level: authored.level,
-                        active_low: authored.active_low,
-                    },
-                    None => crate::arch::x86_64::ioapic::RteShape::fixed(0),
-                };
-                if let Err(err) = crate::arch::x86_64::ioapic::configure_irq_shaped(
-                    irq, vector, true, rte_shape,
-                ) {
-                    crate::serial_println!(
-                        "[SYSCALL] SYS_INTERRUPT_BIND: IOAPIC refused IRQ {}: {}",
-                        irq,
-                        err
+                    // R0.8 §4 / Phase 24.5c: a delivered (bound) Interrupt
+                    // cap's successful bind is first use — edge the claim's
+                    // Ring-3 typestate Bound → Active.
+                    crate::platform::ownership::note_bound_cap_use(
+                        interrupt_cap.cdt_node,
+                        interrupt_cap.cdt_gen,
                     );
-                    for slot in registry.iter_mut() {
-                        if slot.as_ref().map_or(false, |bound| bound.irq == irq) {
-                            *slot = None;
-                            break;
-                        }
-                    }
-                    return u64::MAX;
+                    0
+                } else {
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_INTERRUPT_BIND: BOUND_INTERRUPTS registry full"
+                    );
+                    u64::MAX
                 }
-
-                match interrupt_cap.interrupt_authored() {
-                    Some(authored) => crate::serial_println!(
-                        "[SYSCALL] SYS_INTERRUPT_BIND: Bound IRQ {} to Notification {} with badge {:#x} rte=authored(dest={},level={},low={})",
-                        irq,
-                        notification_cap.object_ref,
-                        badge,
-                        authored.dest,
-                        authored.level as u8,
-                        authored.active_low as u8
-                    ),
-                    None => crate::serial_println!(
-                        "[SYSCALL] SYS_INTERRUPT_BIND: Bound IRQ {} to Notification {} with badge {:#x} rte=fixed",
-                        irq,
-                        notification_cap.object_ref,
-                        badge
-                    ),
-                }
-                // R0.8 §4 / Phase 24.5c: a delivered (bound) Interrupt
-                // cap's successful bind is first use — edge the claim's
-                // Ring-3 typestate Bound → Active.
-                crate::platform::ownership::note_bound_cap_use(
-                    interrupt_cap.cdt_node,
-                    interrupt_cap.cdt_gen,
-                );
-                0
-            } else {
-                crate::serial_println!(
-                    "[SYSCALL] SYS_INTERRUPT_BIND: BOUND_INTERRUPTS registry full"
-                );
-                u64::MAX
-            }
+            };
+            #[cfg(target_os = "none")]
+            return crate::arch::x86_64::interrupts::without_interrupts(&mut registry_hold);
+            #[cfg(not(target_os = "none"))]
+            return registry_hold();
         }
         SYS_CALL => {
             let endpoint_cap =
@@ -6161,8 +6289,65 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
 
                         message.words[0]
                     }
+                    // fix-w25-fault-entry (F-FE-1): a recorded fault
+                    // notification consumed off `pending_fault` —
+                    // copyout + the same receive-contract frame
+                    // write-set, but no deposit, no reply-link, no
+                    // unblock (the producer was never queued).
+                    Some(ReceiveResult::FaultNotification {
+                        sender_tid,
+                        message,
+                        ..
+                    }) => {
+                        let rx_out_ptr = frame.r14;
+                        if server_ipc_buffer_phys.is_some() || rx_out_ptr != 0 {
+                            if let Err(err) = write_recv_output_buffered_or(
+                                server_ipc_buffer_phys,
+                                rx_out_ptr,
+                                sender_tid,
+                                &message,
+                                &[0; 3],
+                                0,
+                            ) {
+                                crate::serial_println!(
+                                    "[SYSCALL] SYS_REPLY_RECV fault notification copyout failed: {}",
+                                    err
+                                );
+                                ipc_copyout_mitigate(frame, &message, 0, &[0; 3]);
+                                return SYS_ERR_IPC_COPYOUT;
+                            }
+                        }
+
+                        frame.rdx = message.info.label;
+                        frame.rsi = sender_tid;
+                        // The record's badge carries the faulting
+                        // thread's tid — the notification's
+                        // provenance, never the receiver's cap badge.
+                        frame.rdi = message.badge;
+                        frame.r8 = if message.info.length > 1 { 1 } else { 0 };
+                        frame.r9 = 0;
+                        frame.r12 = 0;
+
+                        message.words[0]
+                    }
                     Some(ReceiveResult::Blocked) => {
-                        if !arm_ipc_timeout_from_frame(frame, syscall_num) { ipc_timed_out(); return SYS_ERR_IPC_TIMEOUT; } scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; } if ipc_object_destroyed() { return SYS_ERR_OBJECT_DESTROYED; } if ipc_wait_cancelled() { return SYS_ERR_IPC_CANCELLED; } if ipc_reply_lost() { return SYS_ERR_IPC_REPLY_LOST; }
+                        if !arm_ipc_timeout_from_frame(frame, syscall_num) {
+                            ipc_timed_out();
+                            return SYS_ERR_IPC_TIMEOUT;
+                        }
+                        scheduler::block_current(ThreadState::BlockedOnReceive);
+                        if ipc_timed_out() {
+                            return SYS_ERR_IPC_TIMEOUT;
+                        }
+                        if ipc_object_destroyed() {
+                            return SYS_ERR_OBJECT_DESTROYED;
+                        }
+                        if ipc_wait_cancelled() {
+                            return SYS_ERR_IPC_CANCELLED;
+                        }
+                        if ipc_reply_lost() {
+                            return SYS_ERR_IPC_REPLY_LOST;
+                        }
                         let resumed_idx = match scheduler::current_thread_idx() {
                             Some(idx) => idx,
                             None => return u64::MAX,
@@ -6364,9 +6549,20 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             // it. The bound + live-authority gates are the INTx arm's
             // verbatim; "armed" means the vector is still minted.
             if irq >= abi::MSI_VECTOR_BASE && irq < abi::MSI_VECTOR_TOP {
+                // F-IRQ-1: the binding consult holds the same leaf lock
+                // the ISR takes bare — it runs IRQ-atomic like every
+                // other thread-side acquisition.
                 let bound = {
-                    let registry = BOUND_INTERRUPTS.lock();
-                    registry.iter().flatten().find(|b| b.irq == irq).cloned()
+                    let mut consult = || {
+                        let registry = BOUND_INTERRUPTS.lock();
+                        registry.iter().flatten().find(|b| b.irq == irq).cloned()
+                    };
+                    #[cfg(target_os = "none")]
+                    let bound =
+                        crate::arch::x86_64::interrupts::without_interrupts(&mut consult);
+                    #[cfg(not(target_os = "none"))]
+                    let bound = consult();
+                    bound
                 };
                 let Some(bound) = bound else {
                     crate::serial_println!(
@@ -6415,9 +6611,19 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             // claim-bound line that means a cap still bound to the same
             // claim; a corpse or a foreign claim's cap cannot re-arm
             // another domain's line.
+            // F-IRQ-1: the consult runs IRQ-atomic (same leaf lock the
+            // ISR takes bare).
             let bound = {
-                let registry = BOUND_INTERRUPTS.lock();
-                registry.iter().flatten().find(|b| b.irq == irq).cloned()
+                let mut consult = || {
+                    let registry = BOUND_INTERRUPTS.lock();
+                    registry.iter().flatten().find(|b| b.irq == irq).cloned()
+                };
+                #[cfg(target_os = "none")]
+                let bound =
+                    crate::arch::x86_64::interrupts::without_interrupts(&mut consult);
+                #[cfg(not(target_os = "none"))]
+                let bound = consult();
+                bound
             };
             let Some(bound) = bound else {
                 crate::serial_println!("[SYSCALL] SYS_IRQ_ACK: IRQ {} is not bound", irq);

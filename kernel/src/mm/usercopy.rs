@@ -6,6 +6,42 @@
 use crate::mm::address::{DIRECT_MAP_OFFSET, PAGE_SIZE, PhysAddr, VirtAddr};
 use crate::mm::user_range::{UserRangeError, validate_user_bounds};
 use crate::mm::vmm::{PageFlags, PageTableManager, active_pml4};
+use core::sync::atomic::{AtomicU64, Ordering};
+
+/// fix-w25-fault-entry (F-FE-9): per-arm epoch allocator. Every copy
+/// stamps the slot it arms with a fresh epoch (gs:[136], first store
+/// in the arm sequence) so the post-copy sweep can prove slot
+/// ownership by epoch-equality before clearing a stale armed triple
+/// — an arm that outlives its copy because the thread was migrated
+/// off the arming CPU mid-copy dies here instead of outliving it.
+static USERCOPY_ARM_EPOCH: AtomicU64 = AtomicU64::new(0);
+
+/// fix-w25-fault-entry (F-FE-9): cpu-indexed stale-arm sweep. A copy
+/// that was preempted mid-`rep movsb` and resumed on a different CPU
+/// left its armed triple on the vacated CPU's slot — the gs-relative
+/// disarm inside the asm cannot reach it. Sweep all four slots and
+/// clear the one still tagged with THIS arm's epoch. A foreign live
+/// arm flips its slot's epoch FIRST (the epoch is the arm's first
+/// store), so this can never clear another thread's in-flight arm.
+fn disarm_stale_slots(arm_epoch: u64) {
+    // SAFETY: `CPU_LOCAL` is a 4-entry static table; every field is an
+    // atomic cell (`UsercopyRecoveryCell`), so shared reads/writes of
+    // remote cpus' slots are plain atomic ops.
+    unsafe {
+        let locals = &*core::ptr::addr_of!(crate::arch::x86_64::syscall::CPU_LOCAL);
+        for cl in locals.iter() {
+            if cl
+                .usercopy_arm_epoch
+                .compare_exchange(arm_epoch, 0, Ordering::AcqRel, Ordering::Acquire)
+                .is_ok()
+            {
+                cl.usercopy_recover_rip.store(0, Ordering::Release);
+                cl.usercopy_start_rip.store(0, Ordering::Release);
+                cl.usercopy_end_rip.store(0, Ordering::Release);
+            }
+        }
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UserCopyError {
@@ -65,6 +101,14 @@ pub fn copy_from_user(user_ptr: u64, dst: &mut [u8]) -> Result<(), UserCopyError
     let mut error: u64 = 0;
     let len = dst.len();
     let dst_ptr = dst.as_mut_ptr();
+    // fix-w25-fault-entry (F-FE-9): fresh epoch for this arm — the
+    // sweep below clears only the slot still carrying it.
+    let arm_epoch = USERCOPY_ARM_EPOCH.fetch_add(1, Ordering::Relaxed) + 1;
+    // fix-w25-fault-entry (F-FE-3): under SMAP the `rep movsb` must
+    // run with AC=1 — stac/clac bracket it inside the armed window,
+    // gated on the CPUID-published `smap_active` flag so SMAP-less
+    // CPUs (where stac would #UD) keep the un-bracketed shape.
+    let smap = u64::from(crate::arch::x86_64::context::smap_active());
 
     // F-VS-5 (fix-w25-vspace-memory): save the prior armed window
     // BEFORE this copy arms its own. A nested copy on this CPU
@@ -90,6 +134,11 @@ pub fn copy_from_user(user_ptr: u64, dst: &mut [u8]) -> Result<(), UserCopyError
     unsafe {
         core::arch::asm!(
             "mov rax, 0",
+            // fix-w25-fault-entry (F-FE-9): the arm's epoch publishes
+            // FIRST — a foreign arm flips gs:[136] before touching the
+            // triple, so a remote disarm sweep can never mistake a
+            // live arm for ours.
+            "mov gs:[136], {epoch}",
             // Arm the per-CPU recovery window so only faults inside the
             // rep movsb region are redirected. `gs:[16]` is the recovery RIP,
             // `gs:[96]` is the start (inclusive) and `gs:[104]` the end
@@ -114,6 +163,11 @@ pub fn copy_from_user(user_ptr: u64, dst: &mut [u8]) -> Result<(), UserCopyError
             "mov rcx, {len}",
             "mov rsi, {src}",
             "mov rdi, {dst}",
+            // F-FE-3: raise AC for the copy under SMAP only.
+            "test {smap}, {smap}",
+            "jz 6f",
+            "stac",
+            "6:",
             "rep movsb",
 
             "2:",
@@ -129,6 +183,15 @@ pub fn copy_from_user(user_ptr: u64, dst: &mut [u8]) -> Result<(), UserCopyError
             "mov qword ptr gs:[104], 0",
 
             "4:",
+            // F-FE-3: drop AC on every exit — normal (2f) and
+            // recovery (3f) alike converge here, so no path leaks
+            // AC=1 back into the kernel.
+            "test {smap}, {smap}",
+            "jz 7f",
+            "clac",
+            "7:",
+            epoch = in(reg) arm_epoch,
+            smap = in(reg) smap,
             src = in(reg) user_ptr,
             dst = in(reg) dst_ptr,
             len = in(reg) len,
@@ -152,6 +215,9 @@ pub fn copy_from_user(user_ptr: u64, dst: &mut [u8]) -> Result<(), UserCopyError
             options(nostack, preserves_flags)
         );
     }
+
+    // F-FE-9: clear any stale arm this copy left on a vacated CPU.
+    disarm_stale_slots(arm_epoch);
 
     if error != 0 {
         Err(UserCopyError::Unmapped)
@@ -177,6 +243,10 @@ pub fn copy_to_user(user_ptr: u64, src: &[u8]) -> Result<(), UserCopyError> {
     let mut error: u64 = 0;
     let len = src.len();
     let src_ptr = src.as_ptr();
+    // fix-w25-fault-entry (F-FE-9/F-FE-3): same arm-epoch and SMAP
+    // bracket contract as `copy_from_user`.
+    let arm_epoch = USERCOPY_ARM_EPOCH.fetch_add(1, Ordering::Relaxed) + 1;
+    let smap = u64::from(crate::arch::x86_64::context::smap_active());
 
     // F-VS-5 (fix-w25-vspace-memory): save the prior armed window --
     // see `copy_from_user`. A nested copy's disarm would otherwise
@@ -199,6 +269,9 @@ pub fn copy_to_user(user_ptr: u64, src: &[u8]) -> Result<(), UserCopyError> {
     unsafe {
         core::arch::asm!(
             "mov rax, 0",
+            // F-FE-9: epoch publishes first (gs:[136]) — see
+            // `copy_from_user` for the ownership contract.
+            "mov gs:[136], {epoch}",
             // Arm the per-CPU recovery window so only faults inside the
             // rep movsb region are redirected. See `copy_from_user` — same
             // F-PU-3 publication order (bounds first, recover_rip last).
@@ -228,6 +301,12 @@ pub fn copy_to_user(user_ptr: u64, src: &[u8]) -> Result<(), UserCopyError> {
             "mov qword ptr gs:[104], 0",
 
             "4:",
+            "test {smap}, {smap}",
+            "jz 7f",
+            "clac",
+            "7:",
+            epoch = in(reg) arm_epoch,
+            smap = in(reg) smap,
             src = in(reg) src_ptr,
             dst = in(reg) user_ptr,
             len = in(reg) len,
@@ -250,6 +329,9 @@ pub fn copy_to_user(user_ptr: u64, src: &[u8]) -> Result<(), UserCopyError> {
             options(nostack, preserves_flags)
         );
     }
+
+    // F-FE-9: clear any stale arm this copy left on a vacated CPU.
+    disarm_stale_slots(arm_epoch);
 
     if error != 0 {
         Err(UserCopyError::Unmapped)

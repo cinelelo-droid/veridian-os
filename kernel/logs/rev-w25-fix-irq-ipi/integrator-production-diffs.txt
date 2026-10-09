@@ -1,0 +1,175 @@
+########## kernel/src/arch/x86_64/smp.rs ##########
+diff --git a/kernel/src/arch/x86_64/smp.rs b/kernel/src/arch/x86_64/smp.rs
+index 24a02404c..4dc04f116 100644
+--- a/kernel/src/arch/x86_64/smp.rs
++++ b/kernel/src/arch/x86_64/smp.rs
+@@ -2389,6 +2389,39 @@ pub extern "C" fn ap_start_64_rust() -> ! {
+     crate::sched::scheduler::ap_idle_loop(cpu_id);
+ }
+ 
++/// fix-w25-sched-smp (F-SCHED-6): the ICR delivery-status wait is
++/// bounded -- a wedged delivery bit can no longer park a sender that
++/// may still hold scheduler locks (or run inside hardirq) forever.
++/// On timeout the send drops and is counted on `ICR_DELIVERY_TIMEOUTS`;
++/// the interrupted work stays queued.
++const ICR_DELIVERY_SPIN_LIMIT: u32 = 1_000_000;
++
++/// fix-w25-sched-smp (F-SCHED-6): ICR delivery-status wedges observed by
++/// `icr_wait_idle` -- the send drops instead of parking the caller.
++pub static ICR_DELIVERY_TIMEOUTS: core::sync::atomic::AtomicU64 =
++    core::sync::atomic::AtomicU64::new(0);
++
++/// Bounded wait for the LAPIC ICR delivery-status bit (0x300 bit 12).
++/// Returns false when the bit never cleared within the spin budget.
++/// SAFETY: callee contract -- LAPIC MMIO window mapped.
++#[inline]
++unsafe fn icr_wait_idle() -> bool {
++    let mut spins = 0u32;
++    while (lapic_read(0x300) & (1 << 12)) != 0 {
++        core::hint::spin_loop();
++        spins = spins.wrapping_add(1);
++        if spins >= ICR_DELIVERY_SPIN_LIMIT {
++            ICR_DELIVERY_TIMEOUTS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
++            crate::serial_println!(
++                "[SMP] ICR delivery-status wedge: IPI send dropped total={}",
++                ICR_DELIVERY_TIMEOUTS.load(core::sync::atomic::Ordering::Relaxed)
++            );
++            return false;
++        }
++    }
++    true
++}
++
+ #[inline]
+ // SAFETY: contract -- `apic_id`/`logical` names a live AP; LAPIC window mapped.
+ pub unsafe fn send_preemption_ipi(logical: crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId) {
+@@ -2481,18 +2514,19 @@ pub unsafe fn send_pull_task_ipi(logical: crate::arch::x86_64::smp_bootstrap_mod
+ ///
+ // SAFETY: same contract as `lapic_write` -- LAPIC MMIO window mapped;
+ /// `apic_id` is a resolved xAPIC destination id.
+-pub(crate) unsafe fn send_icr_atomic(apic_id: u8, vector: u8) {
++pub(crate) unsafe fn send_icr_atomic(apic_id: u8, vector: u8) -> bool {
+     crate::arch::x86_64::interrupts::without_interrupts(|| {
+         // SAFETY: callee contract -- LAPIC MMIO window mapped; reg is a
+         // LAPIC offset.
+         unsafe {
+-            while (lapic_read(0x300) & (1 << 12)) != 0 {
+-                core::hint::spin_loop();
++            if !icr_wait_idle() {
++                return false;
+             }
+             lapic_write(0x310, (apic_id as u32) << 24);
+             lapic_write(0x300, 0x0000_4000 | vector as u32);
++            true
+         }
+-    });
++    })
+ }
+ 
+ /// Runtime IPI boundary: logical identity is resolved to the xAPIC destination
+@@ -2518,7 +2552,10 @@ pub unsafe fn send_ipi_to_logical(
+             crate::arch::x86_64::smp_bootstrap_model::ModelError::UnsupportedIcrTarget
+         })?;
+         // SAFETY: callee contract -- LAPIC MMIO window mapped.
+-        unsafe { send_icr_atomic(apic_id, vector) };
++        let sent = unsafe { send_icr_atomic(apic_id, vector) };
++        if !sent {
++            return Err(crate::arch::x86_64::smp_bootstrap_model::ModelError::OfflineIcrTarget);
++        }
+         Ok(())
+     })
+ }
+########## kernel/src/arch/x86_64/idt.rs ##########
+diff --git a/kernel/src/arch/x86_64/idt.rs b/kernel/src/arch/x86_64/idt.rs
+index 4fc5be195..0b4969ac4 100644
+--- a/kernel/src/arch/x86_64/idt.rs
++++ b/kernel/src/arch/x86_64/idt.rs
+@@ -244,8 +244,11 @@ extern "C" fn interrupt_dispatch(frame: &mut super::interrupts::InterruptFrame)
+                 let lapic = (0xFEE00000u64 + crate::mm::address::DIRECT_MAP_OFFSET) as *mut u32;
+                 lapic.add(0xB0 / 4).write_volatile(0);
+             }
+-            // Trigger preemption yield
+-            crate::sched::scheduler::yield_now();
++            // Trigger preemption yield -- fix-w25-sched-smp (F-SCHED-4):
++            // the IPI arm never takes a blocking queue acquisition in
++            // hardirq; a contended queue defers the reschedule to the
++            // next timer tick or drain point.
++            crate::sched::scheduler::yield_now_from_ipi();
+         }
+         251 => {
+             // Acknowledge the published TLB request after local invalidation.
+########## kernel/src/arch/x86_64/interrupts.rs ##########
+diff --git a/kernel/src/arch/x86_64/interrupts.rs b/kernel/src/arch/x86_64/interrupts.rs
+index e227ef6e7..ed2e787a0 100644
+--- a/kernel/src/arch/x86_64/interrupts.rs
++++ b/kernel/src/arch/x86_64/interrupts.rs
+@@ -226,19 +226,40 @@ pub extern "C" fn device_not_available_handler(_frame: &InterruptFrame) {
+     }
+ 
+     if let Some(current_idx) = current_thread {
+-        let mut q = crate::sched::scheduler::CORE_QUEUES[cpu_id].lock();
++        // fix-w25-sched-smp (F-SCHED-5): an exception context can never
++        // spin on scheduler locks -- exceptions ignore IF, so a contended
++        // acquisition parks this CPU inside #NM until the preempted
++        // holder runs again (it cannot). A busy queue or TCB slot takes
++        // the deferred-correct arm: fninit + return with `fpu_owner`
++        // untouched, so the next #NM retries the switch.
++        let Some(mut q) = crate::sched::scheduler::CORE_QUEUES[cpu_id].try_lock() else {
++            // SAFETY: `fninit` -- privileged op; operands/options declare the effects.
++            unsafe {
++                core::arch::asm!("fninit", options(nomem, nostack));
++            }
++            return;
++        };
+         let last_owner = q.fpu_owner;
+         if last_owner != Some(current_idx) {
+             // Save state of the last thread that used the FPU on this core
+             if let Some(last_idx) = last_owner {
+-                let _ = crate::sched::scheduler::with_tcb_mut(last_idx, |tcb| {
++                let saved = crate::sched::scheduler::with_tcb_mut(last_idx, |tcb| {
+                     // SAFETY: callee contract -- `state` names a live FpuState under the FPU gate.
+                     unsafe { crate::arch::x86_64::context::fpu_save(&mut tcb.fpu_state) };
+                 });
++                if saved.is_none() {
++                    // TCB slot contended: leave `fpu_owner` and retry on
++                    // the next fault instead of spinning inside #NM.
++                    // SAFETY: `fninit` -- privileged op; operands/options declare the effects.
++                    unsafe {
++                        core::arch::asm!("fninit", options(nomem, nostack));
++                    }
++                    return;
++                }
+             }
+ 
+             // Restore or initialize state for the current thread
+-            let _ = crate::sched::scheduler::with_tcb_mut(current_idx, |tcb| {
++            let restored = crate::sched::scheduler::with_tcb_mut(current_idx, |tcb| {
+                 if tcb.fpu_init {
+                     // SAFETY: callee contract -- `state` names a live FpuState under the FPU gate.
+                     unsafe { crate::arch::x86_64::context::fpu_restore(&tcb.fpu_state) };
+@@ -255,6 +276,13 @@ pub extern "C" fn device_not_available_handler(_frame: &InterruptFrame) {
+                     tcb.fpu_init = true;
+                 }
+             });
++            if restored.is_none() {
++                // SAFETY: `fninit` -- privileged op; operands/options declare the effects.
++                unsafe {
++                    core::arch::asm!("fninit", options(nomem, nostack));
++                }
++                return;
++            }
+ 
+             q.fpu_owner = Some(current_idx);
+         }
+@@ -264,8 +292,9 @@ pub extern "C" fn device_not_available_handler(_frame: &InterruptFrame) {
+         unsafe {
+             core::arch::asm!("fninit", options(nomem, nostack));
+         }
+-        let mut q = crate::sched::scheduler::CORE_QUEUES[cpu_id].lock();
+-        q.fpu_owner = None;
++        if let Some(mut q) = crate::sched::scheduler::CORE_QUEUES[cpu_id].try_lock() {
++            q.fpu_owner = None;
++        }
+     }
+ }
+ 

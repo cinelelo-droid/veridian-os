@@ -37,7 +37,7 @@ fn map_user_stack(
     stack_top: VirtAddr,
     stack_pages: usize,
     cache_color: Option<usize>,
-) {
+) -> Result<(), &'static str> {
     let stack_flags = PageFlags::PRESENT
         | PageFlags::USER
         | PageFlags::WRITABLE
@@ -49,29 +49,36 @@ fn map_user_stack(
         let offset = (page_idx as u64)
             .checked_add(1)
             .and_then(|v| v.checked_mul(PAGE_SIZE as u64))
-            .expect("[LOADER] user stack offset overflow");
+            .ok_or("[LOADER] user stack offset overflow")?;
         let page_vaddr = stack_top
             .checked_sub(offset)
-            .expect("[LOADER] user stack vaddr underflow");
-        let frame = crate::mm::pmm::PMM
+            .ok_or("[LOADER] user stack vaddr underflow")?;
+        let Some(frame) = crate::mm::pmm::PMM
             .lock()
             .allocate_with_color(0, cache_color)
-            .expect("Failed to allocate user stack frame");
+        else {
+            return Err("[LOADER] user stack frame allocation failed");
+        };
 
-        let frame_ptr = frame
+        let Some(frame_ptr) = frame
             .as_u64()
             .checked_add(DIRECT_MAP_OFFSET)
-            .expect("[LOADER] user stack frame direct-map overflow")
-            as *mut u8;
+            .map(|v| v as *mut u8)
+        else {
+            let _ = crate::mm::pmm::PMM.lock().free(frame, 0);
+            return Err("[LOADER] user stack frame direct-map overflow");
+        };
         // SAFETY: `frame_ptr` names the window/frame mapped or bounded above.
         unsafe {
             core::ptr::write_bytes(frame_ptr, 0, PAGE_SIZE as usize);
         }
 
-        vspace
-            .map_page(page_vaddr, frame, stack_flags)
-            .expect("Failed to map user stack page");
+        if vspace.map_page(page_vaddr, frame, stack_flags).is_err() {
+            let _ = crate::mm::pmm::PMM.lock().free(frame, 0);
+            return Err("[LOADER] user stack page map failed");
+        }
     }
+    Ok(())
 }
 
 #[cfg(feature = "r01c2-smp-migration")]
@@ -79,28 +86,66 @@ pub type InitThreadIndices = [usize; 3];
 #[cfg(not(feature = "r01c2-smp-migration"))]
 pub type InitThreadIndices = [usize; 2];
 
+/// F-LS-4: transaction-complete unwind for a mid-spawn failure -- the
+/// mirror of `unwind_spawn` in component/consumer.rs. Ordering follows
+/// the SYS_PROCESS_EXIT contract the component teardown documents:
+/// delete the already-created threads first (their TCBs still name a
+/// live vspace record), then destroy the SystemManager CSpace root if
+/// it was minted, then `destroy_vspace` frees the hand-built PML4 by
+/// incarnation -- its user-half walk (entries 0..256) reclaims every
+/// stack, ELF and inventory mapping table, the telemetry frame is
+/// kernel-owned and skipped, and the shared kernel half is never
+/// touched. Every teardown door is `let _ =`: the unwind never masks
+/// the `Err` already in flight.
+fn unwind_init_spawn(
+    pml4_frame: crate::mm::address::PhysAddr,
+    vspace_generation: u64,
+    threads: &[usize],
+    cspace_root: Option<crate::cap::capability::ObjectHandle>,
+) {
+    for &idx in threads {
+        let _ = crate::sched::scheduler::delete_thread(idx, None);
+    }
+    if let Some(handle) = cspace_root {
+        let _ = crate::cap::space::destroy_cspace_handle(handle);
+    }
+    let _ = crate::mm::vmm::destroy_vspace(pml4_frame, vspace_generation);
+}
+
 /// Spawn a new user process from an ELF binary in memory.
+///
+/// F-LS-4: transaction-complete error path. Every mid-spawn failure
+/// unwinds the half-armed vspace/CSpace/threads via
+/// `unwind_init_spawn` and reports `Err(&'static str)`; the sole
+/// caller in `main.rs` holds the single documented commit point that
+/// turns the honest error into the boot-time panic (F-LD-5
+/// convention).
 pub fn spawn_user_process(
     elf_data: &[u8],
     cache_color: Option<usize>,
     initramfs_info: Option<(u64, u64)>,
-) -> InitThreadIndices {
+) -> Result<InitThreadIndices, &'static str> {
     serial_println!("[LOADER] Spawning new user process...");
     #[cfg(feature = "r01c1-diagnose")]
     serial_println!("[R01C1] loader entered");
 
     // Create a new PML4 for the VSpace
-    let pml4_frame = crate::mm::pmm::PMM
+    let Some(pml4_frame) = crate::mm::pmm::PMM
         .lock()
         .allocate_with_color(0, cache_color)
-        .expect("Failed to allocate PML4 for new process");
+    else {
+        return Err("[LOADER] PML4 allocation failed");
+    };
 
     // Zero the PML4
-    let direct_pml4 = pml4_frame
+    let Some(direct_pml4) = pml4_frame
         .as_u64()
         .checked_add(crate::mm::address::DIRECT_MAP_OFFSET)
-        .expect("[LOADER] PML4 direct-map overflow")
-        as *mut u8;
+        .map(|v| v as *mut u8)
+    else {
+        let _ = crate::mm::pmm::PMM.lock().free(pml4_frame, 0);
+        return Err("[LOADER] PML4 direct-map overflow");
+    };
     // SAFETY: `direct_pml4` names the window/frame mapped or bounded above.
     unsafe {
         core::ptr::write_bytes(direct_pml4, 0, PAGE_SIZE as usize);
@@ -108,11 +153,14 @@ pub fn spawn_user_process(
 
     // Initialize VSpace by mapping the kernel half (upper 256 entries) from the kernel's PML4
     let current_pml4 = crate::mm::vmm::active_pml4();
-    let current_pml4_direct = current_pml4
+    let Some(current_pml4_direct) = current_pml4
         .as_u64()
         .checked_add(crate::mm::address::DIRECT_MAP_OFFSET)
-        .expect("[LOADER] current PML4 direct-map overflow")
-        as *mut u8;
+        .map(|v| v as *mut u8)
+    else {
+        let _ = crate::mm::pmm::PMM.lock().free(pml4_frame, 0);
+        return Err("[LOADER] current PML4 direct-map overflow");
+    };
 
     // Copy the top half of the PML4 (entries 256-511)
     #[cfg(feature = "r01c1-diagnose")]
@@ -126,6 +174,47 @@ pub fn spawn_user_process(
     #[cfg(feature = "r01c1-diagnose")]
     serial_println!("[R01C1] pml4 copy passed");
 
+    // ADR-0005: the directly-loaded system process (init) is the system
+    // capability manager and receives the SystemManager bootstrap profile.
+    // Any other direct load must use Minimal.
+    // F-LS-4 ordering: the root mints before any user-half mapping so
+    // the registered record below can carry it and every later failure
+    // arm tears down by incarnation through unwind_init_spawn.
+    let cspace_root = match crate::cap::space::create_root_cspace(
+        crate::cap::space::RootCspaceProfile::SystemManager,
+    ) {
+        Ok(root) => root,
+        Err(_) => {
+            let _ = crate::mm::pmm::PMM.lock().free(pml4_frame, 0);
+            return Err("[LOADER] process CSpace root creation failed");
+        }
+    };
+
+    // F-MEM-1-1: the roottask VSpace is hand-built here (raw PMM + PML4
+    // copy), so it predates the registry — register it like every other
+    // live VSpace. Without this the stored-root doors' tri-state consult
+    // sees its root as NeverRegistered and fail-closed refuses init's own
+    // mapping-record doors (scratch-frame map/unmap during agent spawn).
+    // F-MEM-REV-1-1/-4: the hand-built root predates generation minting —
+    // passing 0 mints a fresh birth generation for the record; a
+    // tombstone naming an equal-or-newer incarnation still refuses it.
+    // F-LS-3: the return is checked like the component path — a refused
+    // registration is not discarded into a silent NeverRegistered.
+    // F-LS-4 ordering: the record lands before the first user-half map,
+    // so every arm past this point unwinds by incarnation.
+    let Some(vspace_generation) = crate::mm::vmm::register_vspace_record(
+        pml4_frame,
+        cspace_root.object_handle(),
+        0,
+    ) else {
+        // No record exists, so destroy_vspace's incarnation gate
+        // refuses it -- the user half is still empty; the CSpace and
+        // the PML4 frame release directly.
+        let _ = crate::cap::space::destroy_cspace_handle(cspace_root.object_handle());
+        let _ = crate::mm::pmm::PMM.lock().free(pml4_frame, 0);
+        return Err("[LOADER] vspace record registration refused");
+    };
+
     // Load the ELF binary into the new VSpace
     #[cfg(feature = "r01c1-diagnose")]
     serial_println!("[R01C1] elf load begin");
@@ -133,13 +222,25 @@ pub fn spawn_user_process(
         // initramfs_size flows through so the ELF can refuse any
         // PT_LOAD colliding with the window this same function maps
         // after the load (F-LO-1-3).
-        elf::load_elf(
+        match elf::load_elf(
             elf_data,
             pml4_frame,
             cache_color,
             initramfs_info.map(|(_, size)| size).unwrap_or(0),
-        )
-        .expect("Failed to load ELF binary");
+        ) {
+        Some(entry) => entry,
+        None => {
+            // Whatever the ELF load mapped lives in the hand-built
+            // user-half tables; destroy_vspace reclaims them.
+            unwind_init_spawn(
+                pml4_frame,
+                vspace_generation,
+                &[],
+                Some(cspace_root.object_handle()),
+            );
+            return Err("[LOADER] ELF load failed");
+        }
+    };
     #[cfg(feature = "r01c1-diagnose")]
     serial_println!("[R01C1] elf load passed");
 
@@ -155,13 +256,22 @@ pub fn spawn_user_process(
     let telemetry_user_va = TELEMETRY_USER_VA;
     let pte_flags =
         PageFlags::PRESENT | PageFlags::USER | PageFlags::NO_EXECUTE;
-    vspace
+    if vspace
         .map_page(
             VirtAddr(telemetry_user_va),
             crate::mm::address::PhysAddr::new(telemetry_phys),
             pte_flags,
         )
-        .expect("Failed to map telemetry page");
+        .is_err()
+    {
+        unwind_init_spawn(
+            pml4_frame,
+            vspace_generation,
+            &[],
+            Some(cspace_root.object_handle()),
+        );
+        return Err("[LOADER] telemetry page map failed");
+    }
     serial_println!(
         "[LOADER] Telemetry page mapped at virtual {:#x}",
         telemetry_user_va
@@ -170,11 +280,32 @@ pub fn spawn_user_process(
     // R0.8 §3.2 (Phase 24.5a): publish the claimable platform inventory
     // to the SystemManager — a read-only page at INVENTORY_MAP_VADDR,
     // serialized from the boot-frozen authored tree. No query syscall.
-    inventory::publish(&mut vspace);
+    if let Err(err) = inventory::publish(&mut vspace) {
+        unwind_init_spawn(
+            pml4_frame,
+            vspace_generation,
+            &[],
+            Some(cspace_root.object_handle()),
+        );
+        return Err(err);
+    }
 
     let stack_tops = USER_STACK_TOPS.map(VirtAddr);
     for &stack_top in &stack_tops {
-        map_user_stack(&mut vspace, stack_top, USER_STACK_PAGES as usize, cache_color);
+        if let Err(err) = map_user_stack(
+            &mut vspace,
+            stack_top,
+            USER_STACK_PAGES as usize,
+            cache_color,
+        ) {
+            unwind_init_spawn(
+                pml4_frame,
+                vspace_generation,
+                &[],
+                Some(cspace_root.object_handle()),
+            );
+            return Err(err);
+        }
         serial_println!("[LOADER] User stack allocated at {:#x}", stack_top.0);
     }
 
@@ -269,23 +400,6 @@ pub fn spawn_user_process(
 
     serial_println!("[LOADER] User entry point: {:#x}", entry_point);
 
-    // ADR-0005: the directly-loaded system process (init) is the system
-    // capability manager and receives the SystemManager bootstrap profile.
-    // Any other direct load must use Minimal.
-    let cspace_root =
-        crate::cap::space::create_root_cspace(crate::cap::space::RootCspaceProfile::SystemManager)
-            .expect("Failed to create process CSpace root");
-
-    // F-MEM-1-1: the roottask VSpace is hand-built here (raw PMM + PML4
-    // copy), so it predates the registry — register it like every other
-    // live VSpace. Without this the stored-root doors' tri-state consult
-    // sees its root as NeverRegistered and fail-closed refuses init's own
-    // mapping-record doors (scratch-frame map/unmap during agent spawn).
-    // F-MEM-REV-1-1/-4: the hand-built root predates generation minting —
-    // passing 0 mints a fresh birth generation for the record; a
-    // tombstone naming an equal-or-newer incarnation still refuses it.
-    crate::mm::vmm::register_vspace_record(pml4_frame, cspace_root.object_handle(), 0);
-
     // Add threads to scheduler.
     #[cfg(feature = "r01c2-smp-migration")]
     let mut thread_indices: InitThreadIndices = [0usize; 3];
@@ -306,7 +420,7 @@ pub fn spawn_user_process(
         } else {
             ("init-r01c2-worker", 2u64)
         };
-        let thread_idx = crate::sched::scheduler::create_user_thread(
+        let Some(thread_idx) = crate::sched::scheduler::create_user_thread(
             thread_name,
             128,
             entry_point,
@@ -316,11 +430,18 @@ pub fn spawn_user_process(
             initramfs_size,    // RSI
             thread_role,
             cspace_root.clone(),
-        )
-        .expect("[LOADER] init thread slot exhausted at boot (MAX_THREADS=256)");
+        ) else {
+            unwind_init_spawn(
+                pml4_frame,
+                vspace_generation,
+                &thread_indices[..i],
+                Some(cspace_root.object_handle()),
+            );
+            return Err("[LOADER] init thread creation failed");
+        };
         thread_indices[i] = thread_idx;
     }
 
     serial_println!("[LOADER] Process spawned and scheduled");
-    thread_indices
+    Ok(thread_indices)
 }

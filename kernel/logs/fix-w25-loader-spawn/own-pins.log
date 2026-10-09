@@ -1,0 +1,12 @@
+test r_fix_w25_loader_spawn::tests::fix_ls1_cspace_override_requires_grant ... ok
+test r_fix_w25_loader_spawn::tests::fix_ls5_component_registry_retained ... ok
+test r_fix_w25_loader_spawn::tests::fix_ls7_inherited_roots_documented ... ok
+test r_fix_w25_loader_spawn::tests::fix_audit_pin_untouched_and_flips ... ok
+test r_fix_w25_loader_spawn::tests::fix_scope_grant_confined ... ok
+test r_fix_w25_loader_spawn::tests::fix_declared_files_only ... ok
+test r_fix_w25_loader_spawn::tests::fix_ls6_bindings_resolve_in_caller_root ... ok
+test r_fix_w25_loader_spawn::tests::fix_findings_verbatim ... ok
+test r_fix_w25_loader_spawn::tests::fix_bookkeeping ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 14567 filtered out; finished in 0.02s
+

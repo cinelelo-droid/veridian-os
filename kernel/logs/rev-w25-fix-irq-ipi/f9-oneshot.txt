@@ -1,0 +1,9 @@
+== F-IRQ-9: set_oneshot count-before-unmask + LAST_ONESHOT_US ==
+kernel/src/arch/x86_64/smp.rs:760:        // with the LVT Masked initially (bit 16 = 1) or just wait for `set_oneshot`.
+kernel/src/arch/x86_64/smp.rs:769:pub fn lapic_set_oneshot(micros: u64) {
+kernel/src/arch/x86_64/mod.rs:125:    fn set_oneshot(micros: u64) {
+kernel/src/arch/x86_64/mod.rs:127:        smp::lapic_set_oneshot(micros);
+kernel/src/arch/x86_64/mod.rs:134:            LAST_ONESHOT_US[cpu].store(micros, Ordering::Release);
+kernel/src/arch/x86_64/mod.rs:139:static LAST_ONESHOT_US: [AtomicU64; smp_bootstrap_model::MAX_CPUS] =
+kernel/src/arch/x86_64/mod.rs:143:/// through `set_oneshot`, or 0 when unarmed/unrecorded. Advisory
+kernel/src/arch/x86_64/mod.rs:146:    LAST_ONESHOT_US

@@ -800,7 +800,7 @@ mod tests {
         // acpi heal adds landed between lane pin and merge).
         assert_eq!(
             dir_loc("kernel/src"),
-            169_665 /* Re-aim integrator post-#771 */,
+            170_971 /* Re-aim integrator post-#778 */,
             "kernel/src loc census (wc_loc convention)"
         );
         // The audited 32-file component spine recount: 12,702 lines
@@ -856,13 +856,13 @@ mod tests {
         let tracker = read_anchor(TRACKER);
         let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
         assert!(
-            rows == 1_171 || rows == 1_172 || rows == 1_174 || rows == 1_176 || rows == 1_179 || rows == 1_180 || rows == 1_181 || rows == 1_182 || rows == 1_183 || rows == 1_192 /* Re-aim integrator post-#771 */,
+            rows == 1_171 || rows == 1_172 || rows == 1_174 || rows == 1_176 || rows == 1_179 || rows == 1_180 || rows == 1_181 || rows == 1_182 || rows == 1_183 || rows == 1_196 /* Re-aim integrator post-#771 */,
             "TRACK-U row census drifted to {rows}"
         );
         let lib = read_anchor(LIB_RS);
         let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
         assert!(
-            decls == 1_383 || decls == 1_384 || decls == 1_386 || decls == 1_387 || decls == 1_388 || decls == 1_391 || decls == 1_392 || decls == 1_393 || decls == 1_394 || decls == 1_395 || decls == 1_396 || decls == 1_405 /* Re-aim integrator post-#771 */,
+            decls == 1_383 || decls == 1_384 || decls == 1_386 || decls == 1_387 || decls == 1_388 || decls == 1_391 || decls == 1_392 || decls == 1_393 || decls == 1_394 || decls == 1_395 || decls == 1_396 || decls == 1_409 /* Re-aim integrator post-#771 */,
             "pub mod decl census drifted to {decls}"
         );
         // The audit pin's healed-state asserts stand at merged tip.

@@ -331,6 +331,9 @@ mod tests {
             ReceiveResult::Received { sender_idx, .. } => assert_eq!(sender_idx, 1),
             ReceiveResult::Blocked => panic!("the cap-free sender must serve the receiver"),
             ReceiveResult::WouldBlock => unreachable!("blocking recv never resolves would-block"),
+            ReceiveResult::FaultNotification { .. } => {
+                panic!("no fault was recorded")
+            }
         }
         assert_eq!(refused.as_slice(), &[0]);
         // The refused sender carries the typed error for its resume —
@@ -372,6 +375,9 @@ mod tests {
             ReceiveResult::Received { sender_idx, .. } => assert_eq!(sender_idx, 0),
             ReceiveResult::Blocked => panic!("unbuffered receiver must receive"),
             ReceiveResult::WouldBlock => unreachable!("blocking recv never resolves would-block"),
+            ReceiveResult::FaultNotification { .. } => {
+                panic!("no fault was recorded")
+            }
         }
         assert!(refused.is_empty());
         assert_eq!(read(0, |t| t.pending_send_error), None);

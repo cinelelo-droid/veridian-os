@@ -8,8 +8,26 @@
 //! standard approach used by Linux and seL4.
 
 use crate::sched::tcb::FpuState;
+use core::sync::atomic::{AtomicBool, Ordering};
 
 use super::gdt::{USER_CS, USER_DS};
+
+/// fix-w25-fault-entry (F-FE-3): set when `init_fpu` has enabled
+/// CR4.SMAP on this CPU. The usercopy doors read it to gate their
+/// `stac`/`clac` bracket — SMAP hardware blocks ring-0 accesses to
+/// U=1 pages while it is on, so the copy loop must raise AC for the
+/// duration of each `rep movsb`. On SMAP-less CPUs (e.g. QEMU TCG
+/// default) the bit never sets and the doors keep their un-bracketed
+/// shape — `stac`/`clac` would #UD there.
+pub static SMAP_ACTIVE: AtomicBool = AtomicBool::new(false);
+
+/// fix-w25-fault-entry (F-FE-3): SMAP fast consult for the usercopy
+/// doors — relaxed: the bit is published once at CPU bring-up,
+/// before any copy can arm.
+#[inline]
+pub fn smap_active() -> bool {
+    SMAP_ACTIVE.load(Ordering::Relaxed)
+}
 
 /// Saved context for callee-saved context switch.
 ///
@@ -355,6 +373,27 @@ pub unsafe fn init_fpu() {
         let avx_supported = (res.ecx & (1 << 28)) != 0;
         if xsave_supported {
             cr4 |= 1 << 18; // Set OSXSAVE
+        }
+
+        // fix-w25-fault-entry (F-FE-3): SMEP|SMAP -- the hardware
+        // user/kernel boundary the software U/S walk only modeled.
+        // CPUID.7.0:EBX[7] reports SMEP (ring-0 exec from a user
+        // page faults), EBX[20] reports SMAP (ring-0 deref of a user
+        // page faults unless AC=1). Host-side only: the guest-visible
+        // CR4 is a VMCS guest-state field this write never touches.
+        // SMAP publication doubles as the usercopy doors' stac/clac
+        // gate (`SMAP_ACTIVE` above): an SMAP copy without the
+        // bracket would #PF into its own recovery arm.
+        let max_leaf = core::arch::x86_64::__cpuid(0).eax;
+        if max_leaf >= 7 {
+            let res7 = core::arch::x86_64::__cpuid_count(7, 0);
+            if res7.ebx & (1 << 7) != 0 {
+                cr4 |= 1 << 20; // SMEP
+            }
+            if res7.ebx & (1 << 20) != 0 {
+                cr4 |= 1 << 21; // SMAP
+                SMAP_ACTIVE.store(true, Ordering::Release);
+            }
         }
 
         core::arch::asm!("mov cr4, {}", in(reg) cr4);

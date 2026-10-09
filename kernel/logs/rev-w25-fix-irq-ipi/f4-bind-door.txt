@@ -1,0 +1,38 @@
+== F-IRQ-4: bind door ==
+                return u64::MAX;
+            }
+            // F-IRQ-4: line 0 maps to vector `IRQ_BASE + 0` = 32 — the
+            // LAPIC timer vector. A bind here would let a userspace
+            // door steal the scheduler's own clock arm (and a later
+            // mask would silence it). Refuse it: the first bindable
+            // line is 1 -> vector 33, matching the `33..=151` window
+            // the IrqControl door mints and the IDT arms serve. The
+            // `MAX_IRQ_LINE` bound above is already exact — the RTE
+            // index space is the tight limit, no line in range aliases
+            // any reserved vector.
+            if irq == 0 {
+                crate::serial_println!(
+                    "[SYSCALL] SYS_INTERRUPT_BIND: IRQ 0 aliases the LAPIC timer vector -- refused"
+                );
+                return u64::MAX;
+            }
+            let badge = frame.rdx;
+            // IPC-FASE4-corr (F-IPC4-REV-3): the door refuses a
+            // badge-0 bind with the typed error -- contract sec.3.6 item
+            // 22, ADR rule 4 and TRACK-U all claim
+            // `SYS_ERR_IRQ_BADGE`; a badge-0 binding could never
+            // deliver (the OR latches nothing).
+            if badge == 0 {
+                crate::serial_println!(
+                    "[SYSCALL] SYS_INTERRUPT_BIND: badge 0 cannot deliver -- refused"
+== band arithmetic ==
+kernel/src/arch/x86_64/ioapic.rs:33:const IOREDTBL_BASE: u8 = 0x10; // Interrupt Redirection Table starts at 0x10
+kernel/src/arch/x86_64/ioapic.rs:36:/// An RTE occupies the register pair `IOREDTBL_BASE + 2*irq` — both
+kernel/src/arch/x86_64/ioapic.rs:43:pub const MAX_IRQ_LINE: u16 = (0x100 - IOREDTBL_BASE as u16) / 2;
+kernel/src/arch/x86_64/ioapic.rs:49:static IRQ_LINE_LEVEL: [AtomicU8; MAX_IRQ_LINE as usize] =
+kernel/src/arch/x86_64/ioapic.rs:50:    [const { AtomicU8::new(0) }; MAX_IRQ_LINE as usize];
+kernel/src/arch/x86_64/ioapic.rs:59:    irq < MAX_IRQ_LINE && IRQ_LINE_LEVEL[irq as usize].load(Ordering::Acquire) != 0
+kernel/src/arch/x86_64/ioapic.rs:130:/// - `irq`: IRQ number (0-119; see [`MAX_IRQ_LINE`])
+kernel/src/arch/x86_64/ioapic.rs:137:/// ≥ 120 would overflow `IOREDTBL_BASE + 2*irq` and write to a random
+kernel/src/arch/x86_64/ioapic.rs:155:    if irq >= MAX_IRQ_LINE {
+kernel/src/arch/x86_64/ioapic.rs:163:    // Post-check `irq < 120` makes `IOREDTBL_BASE + 2*irq + 1` ≤ 0xFF —

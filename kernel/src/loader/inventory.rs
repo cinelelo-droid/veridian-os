@@ -18,11 +18,14 @@ use crate::serial_println;
 use veridian_shared::inventory::*;
 
 /// Allocate, serialize, and map the inventory page into `vspace`.
-pub fn publish(vspace: &mut PageTableManager) {
-    let frame = crate::mm::pmm::PMM
-        .lock()
-        .allocate(0)
-        .expect("[INVENTORY] Failed to allocate publication frame");
+///
+/// F-LS-4: honest `Err` instead of `.expect` -- the caller unwinds the
+/// half-armed spawn (vspace destroyed transaction-completely); on an
+/// `Err` the publication frame is already returned to the PMM.
+pub fn publish(vspace: &mut PageTableManager) -> Result<(), &'static str> {
+    let Some(frame) = crate::mm::pmm::PMM.lock().allocate(0) else {
+        return Err("[INVENTORY] publication frame allocation failed");
+    };
 
     let mut page = InventoryPage::new();
     fill(&mut page);
@@ -30,16 +33,20 @@ pub fn publish(vspace: &mut PageTableManager) {
     // A-LO-1-9: same checked-arith discipline as the elf.rs copy legs —
     // a phys base that cannot carry DIRECT_MAP_OFFSET refuses loudly
     // rather than wrapping into a low-half write target.
-    let page_ptr = frame
+    let Some(page_ptr) = frame
         .as_u64()
         .checked_add(DIRECT_MAP_OFFSET)
-        .expect("[INVENTORY] frame direct-map overflow") as *mut InventoryPage;
+        .map(|v| v as *mut InventoryPage)
+    else {
+        let _ = crate::mm::pmm::PMM.lock().free(frame, 0);
+        return Err("[INVENTORY] frame direct-map overflow");
+    };
     // SAFETY: `page_ptr` names the window/frame mapped or bounded above.
     unsafe {
         core::ptr::write(page_ptr, page);
     }
 
-    vspace
+    if vspace
         .map_page(
             VirtAddr(INVENTORY_MAP_VADDR),
             PhysAddr::new(frame.as_u64()),
@@ -48,13 +55,18 @@ pub fn publish(vspace: &mut PageTableManager) {
             // telemetry arm; the inventory page is data, never code.
             PageFlags::PRESENT | PageFlags::USER | PageFlags::NO_EXECUTE,
         )
-        .expect("[INVENTORY] Failed to map publication page");
+        .is_err()
+    {
+        let _ = crate::mm::pmm::PMM.lock().free(frame, 0);
+        return Err("[INVENTORY] publication page map failed");
+    }
     serial_println!(
         "[INVENTORY] published {} devices + {} authority records at virtual {:#x}",
         page.device_count,
         page.authority_count,
         INVENTORY_MAP_VADDR
     );
+    Ok(())
 }
 
 /// Serialize the authored inventory — only under the topology feature

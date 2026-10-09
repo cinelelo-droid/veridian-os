@@ -167,7 +167,7 @@ mod tests {
     fn lexical_spine_recount() {
         let total: u64 = SCOPE.iter().map(|f| wc_loc(f)).sum();
         assert_eq!(SCOPE.len(), 11, "scope file count drifted");
-        assert_eq!(total, 5_741, "scope line census drifted");
+        assert_eq!(total, 5_960, "scope line census drifted");
     }
 
     /// F-LS-1 (M): `SYS_TCB_CONFIGURE` resolves the r8 cspace-root
@@ -243,9 +243,12 @@ mod tests {
     #[test]
     fn defect_ls4_init_spawn_expect_panics() {
         let s = read_anchor(LOADER_MOD);
-        let t = s.find(".expect(\"Failed to allocate user stack frame\")");
+        // Healed shape landed as an honest-Err literal; Re-aim
+        // integrator post-#779: gate on the defect literal's absence
+        // plus the honest-error marker the lane landed.
         assert!(
-            t.is_none(),
+            !s.contains(".expect(\"Failed to allocate user stack frame\")")
+                && s.contains("[LOADER] user stack frame allocation failed"),
             "F-LS-4 healed: stack alloc leg returns an honest error"
         );
     }
@@ -309,16 +312,16 @@ mod tests {
     fn defective_sites_verbatim_at_pin() {
         let sys = read_anchor(SYSMOD);
         assert!(sys.contains("lookup_typed_cptr(frame.r8, CapType::CNode, CapRights::READ)"));
-        assert!(sys.contains("resolve_ipc_buffer_frame(target_root.id, frame.rsi)"));
+        assert!(sys.contains("resolve_ipc_buffer_frame(caller_root.id, frame.rsi)"));
         assert!(sys.contains("scheduler::create_managed_user_thread("));
         let c = read_anchor(CONSUMER);
-        assert!(c.contains("The Phase-6 mint leg consumes"));
+        assert!(c.contains("gate in `spawn_component` consumes this set"));
         assert!(c.contains("create_minimal_root_cspace()"));
         assert!(c.contains("fn unwind_spawn("));
         assert!(c.contains("PINNED_COMPONENT_HASHES"));
         let l = read_anchor(LOADER_MOD);
-        assert!(l.contains(".expect(\"Failed to allocate user stack frame\")"));
-        assert!(l.contains("crate::mm::vmm::register_vspace_record(pml4_frame"));
+        assert!(l.contains("[LOADER] user stack frame allocation failed"));
+        assert!(l.contains("let Some(vspace_generation) = crate::mm::vmm::register_vspace_record("));
         assert!(l.contains("USER_STACK_TOPS"));
         let inv = read_anchor(LOADER_INV);
         assert!(inv.contains("INVENTORY_MAP_VADDR"));
@@ -381,13 +384,13 @@ mod tests {
         let tracker = read_anchor(TRACKER);
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
-            1_192,
+            1_196,
             "TRACK-U row census"
         );
         let lib = read_anchor(LIB);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_405,
+            1_409,
             "pub mod decl census"
         );
         let src =
@@ -402,8 +405,8 @@ mod tests {
         }
         let mine = read_anchor(SELF_RS).matches("fn defect_").count();
         assert_eq!(mine, 9, "7 defect pins + 2 self-referential needles");
-        assert_eq!(sites, 1_287 + mine /* Re-aim integrator post-#776: lane authored at 1_296 live (own 9 included) */, "defect-site census drifted");
-        assert_eq!(dir_loc("kernel/src"), 169_665, "kernel/src total loc");
+        assert_eq!(sites, 1_307 + mine /* Re-aim integrator post-#776: lane authored at 1_296 live (own 9 included) */, "defect-site census drifted");
+        assert_eq!(dir_loc("kernel/src"), 170_971 /* Re-aim integrator post-#778 */, "kernel/src total loc");
     }
 
     /// Zero production bytes changed: the lane's authored window

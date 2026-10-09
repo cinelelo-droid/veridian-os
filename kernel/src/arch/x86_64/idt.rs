@@ -4,7 +4,7 @@
 
 use super::gdt;
 use super::tss;
-use core::sync::atomic::{AtomicBool, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 const IDT_ENTRIES: usize = 256;
 const GATE_INTERRUPT: u8 = 0x8E;
@@ -12,6 +12,11 @@ const GATE_INTERRUPT: u8 = 0x8E;
 /// M-36-1: one-shot latch for the parked-IRTE delivery journal — the
 /// vector-253 gate logs at most once per boot.
 static PARKED_IRTE_DELIVERY_LOGGED: AtomicBool = AtomicBool::new(false);
+
+/// F-IRQ-5: per-vector once-latches for the stray-delivery journal —
+/// a 256-bit bitmap, so each stray vector is identified once per boot
+/// without taking a lock in ISR context.
+static STRAY_VECTOR_LOGGED: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
 
 #[derive(Debug, Clone, Copy)]
 #[repr(C, packed)]
@@ -90,6 +95,23 @@ macro_rules! isr_with_error {
     };
 }
 
+// fix-w25-fault-entry (F-FE-7): the F-22-12 swapgs-window invariant
+// applies on the IDT stub side exactly as on the syscall door
+// (arch/x86_64/syscall.rs documents it for the post-swapgs ->
+// pre-sysretq window). Between `swapgs` and `iretq` below -- and
+// symmetrically between a ring-3 entry's `swapgs` and the Rust
+// handler's first gs-relative access -- KERNEL_GS already names the
+// USER's GS base while a kernel-cs frame is still executing. ANY
+// gs-relative access in that window reads user GS, never the
+// kernel's CPU_LOCAL table. This stub performs none in either
+// window (the only gs-touching instruction is `swapgs` itself,
+// gated on the iretq frame's cs&3), and that is asserted
+// structurally: adding a gs-relative op between a `swapgs` and the
+// matching `iretq`/`call` boundary here is a fault-class bug -- it
+// would dereference an attacker-controlled GS base. Keep the
+// window empty; the syscall-side counterpart carries the same
+// contract comment so both doors state it at the asm site.
+//
 // SAFETY: `naked` -- the asm body is the whole routine; register effects are explicit.
 #[unsafe(naked)]
 extern "C" fn isr_common_stub() {
@@ -193,9 +215,23 @@ extern "C" fn interrupt_dispatch(frame: &mut super::interrupts::InterruptFrame) 
         // landing in unhandled_interrupt).
         33..=151 => {
             let irq = (frame.vector - 32) as u8;
-            // Mask IRQ on IOAPIC to prevent storm (dispatch lines are
-            // 1..=119 — inside the RTE index bound — so this cannot fail).
-            let _ = super::ioapic::mask(u16::from(irq));
+            // F-IRQ-6: mask-on-arrival applies only to LEVEL-triggered
+            // lines. A level RTE re-delivers the still-asserted input
+            // after EOI unless masked, so masking is the storm
+            // prevention there (`SYS_IRQ_ACK` re-arms by unmasking the
+            // same line). An edge RTE latches exactly one edge per
+            // assertion with no queue — masking on arrival silently
+            // drops every edge that lands while an ack is pending,
+            // which is how sharer-less lines still lose interrupts
+            // (and under the singleton-per-line policy, one bound
+            // line's mask once suppressed every same-IRQ sharer too).
+            // Edge lines deliver edge -> queue -> EOI with no mask;
+            // their re-arm is implicit.
+            // (dispatch lines are 1..=119 — inside the RTE index
+            // bound — so this cannot fail).
+            if super::ioapic::line_is_level(u16::from(irq)) {
+                let _ = super::ioapic::mask(u16::from(irq));
+            }
             crate::syscall::trigger_hardware_interrupt(irq);
             // SAFETY: `lapic` names the LAPIC MMIO window (0xFEE0_0000 + direct map); 0xB0 is the EOI register.
             unsafe {
@@ -277,6 +313,31 @@ extern "C" fn interrupt_dispatch(frame: &mut super::interrupts::InterruptFrame) 
             // SAFETY: `lapic` names the LAPIC MMIO window (0xFEE0_0000 + direct map); 0xB0 is the EOI register.
             unsafe {
                 // Send EOI to APIC
+                let lapic = (0xFEE00000u64 + crate::mm::address::DIRECT_MAP_OFFSET) as *mut u32;
+                lapic.add(0xB0 / 4).write_volatile(0);
+            }
+        }
+        // F-IRQ-5: the unassigned delivery band 168..=249 and the
+        // spurious vector 255 have real gates now. A stray LAPIC
+        // delivery (a misprogrammed/torn RTE, a reserved vector, or
+        // the SVR-programmed spurious vector itself) used to fall
+        // through the not-present hole into #GP -> halt_loop — silent
+        // CPU loss. Inert by design: journal once per vector through
+        // the lock-free emergency path (an ISR must not take the
+        // SERIAL lock), EOI, return. EOI on a genuine spurious
+        // delivery is architecturally harmless.
+        168..=249 | 255 => {
+            let vector = frame.vector as usize;
+            let slot = vector / 64;
+            let bit = 1u64 << (vector % 64);
+            if STRAY_VECTOR_LOGGED[slot].fetch_or(bit, Ordering::Relaxed) & bit == 0 {
+                crate::serial::emergency_write_str("\n[IRQ] stray LAPIC delivery on vector 0x");
+                crate::serial::emergency_write_hex(vector as u64);
+                crate::serial::emergency_write_str("\n");
+            }
+            // SAFETY: `lapic` names the LAPIC MMIO window (0xFEE0_0000 + direct map); 0xB0 is the EOI register.
+            unsafe {
+                // Send EOI to Local APIC
                 let lapic = (0xFEE00000u64 + crate::mm::address::DIRECT_MAP_OFFSET) as *mut u32;
                 lapic.add(0xB0 / 4).write_volatile(0);
             }
@@ -467,6 +528,93 @@ isr_no_error!(isr_252, 252);
 // — an EOI-only gate, inert by design.
 isr_no_error!(isr_253, 253);
 isr_no_error!(isr_254, 254);
+// F-IRQ-5: stray-delivery catch-all stubs for the unassigned delivery
+// band 168..=249 and the spurious vector 255 — every vector the LAPIC
+// could raise now lands on a real gate (inert ISR -> journal + EOI +
+// return, never #GP -> halt_loop).
+isr_no_error!(isr_168, 168);
+isr_no_error!(isr_169, 169);
+isr_no_error!(isr_170, 170);
+isr_no_error!(isr_171, 171);
+isr_no_error!(isr_172, 172);
+isr_no_error!(isr_173, 173);
+isr_no_error!(isr_174, 174);
+isr_no_error!(isr_175, 175);
+isr_no_error!(isr_176, 176);
+isr_no_error!(isr_177, 177);
+isr_no_error!(isr_178, 178);
+isr_no_error!(isr_179, 179);
+isr_no_error!(isr_180, 180);
+isr_no_error!(isr_181, 181);
+isr_no_error!(isr_182, 182);
+isr_no_error!(isr_183, 183);
+isr_no_error!(isr_184, 184);
+isr_no_error!(isr_185, 185);
+isr_no_error!(isr_186, 186);
+isr_no_error!(isr_187, 187);
+isr_no_error!(isr_188, 188);
+isr_no_error!(isr_189, 189);
+isr_no_error!(isr_190, 190);
+isr_no_error!(isr_191, 191);
+isr_no_error!(isr_192, 192);
+isr_no_error!(isr_193, 193);
+isr_no_error!(isr_194, 194);
+isr_no_error!(isr_195, 195);
+isr_no_error!(isr_196, 196);
+isr_no_error!(isr_197, 197);
+isr_no_error!(isr_198, 198);
+isr_no_error!(isr_199, 199);
+isr_no_error!(isr_200, 200);
+isr_no_error!(isr_201, 201);
+isr_no_error!(isr_202, 202);
+isr_no_error!(isr_203, 203);
+isr_no_error!(isr_204, 204);
+isr_no_error!(isr_205, 205);
+isr_no_error!(isr_206, 206);
+isr_no_error!(isr_207, 207);
+isr_no_error!(isr_208, 208);
+isr_no_error!(isr_209, 209);
+isr_no_error!(isr_210, 210);
+isr_no_error!(isr_211, 211);
+isr_no_error!(isr_212, 212);
+isr_no_error!(isr_213, 213);
+isr_no_error!(isr_214, 214);
+isr_no_error!(isr_215, 215);
+isr_no_error!(isr_216, 216);
+isr_no_error!(isr_217, 217);
+isr_no_error!(isr_218, 218);
+isr_no_error!(isr_219, 219);
+isr_no_error!(isr_220, 220);
+isr_no_error!(isr_221, 221);
+isr_no_error!(isr_222, 222);
+isr_no_error!(isr_223, 223);
+isr_no_error!(isr_224, 224);
+isr_no_error!(isr_225, 225);
+isr_no_error!(isr_226, 226);
+isr_no_error!(isr_227, 227);
+isr_no_error!(isr_228, 228);
+isr_no_error!(isr_229, 229);
+isr_no_error!(isr_230, 230);
+isr_no_error!(isr_231, 231);
+isr_no_error!(isr_232, 232);
+isr_no_error!(isr_233, 233);
+isr_no_error!(isr_234, 234);
+isr_no_error!(isr_235, 235);
+isr_no_error!(isr_236, 236);
+isr_no_error!(isr_237, 237);
+isr_no_error!(isr_238, 238);
+isr_no_error!(isr_239, 239);
+isr_no_error!(isr_240, 240);
+isr_no_error!(isr_241, 241);
+isr_no_error!(isr_242, 242);
+isr_no_error!(isr_243, 243);
+isr_no_error!(isr_244, 244);
+isr_no_error!(isr_245, 245);
+isr_no_error!(isr_246, 246);
+isr_no_error!(isr_247, 247);
+isr_no_error!(isr_248, 248);
+isr_no_error!(isr_249, 249);
+isr_no_error!(isr_255, 255);
 
 /// Initialize and load the IDT.
 pub fn init() {
@@ -551,6 +699,29 @@ pub fn init() {
         // A-36-1 vCPU kick IPI vector 254 (253 = IRTE_ATTACH_VECTOR,
         // 255 = spurious)
         set(254, isr_254, 0);
+
+        // F-IRQ-5: stray-delivery catch-all vectors 168..=249 and the
+        // spurious vector 255 — a misdelivery now journals + EOIs +
+        // returns instead of falling through the not-present hole
+        // into #GP -> halt_loop.
+        let stray_stubs: [extern "C" fn(); 82] = [
+            isr_168, isr_169, isr_170, isr_171, isr_172, isr_173, isr_174, isr_175, isr_176,
+            isr_177, isr_178, isr_179, isr_180, isr_181, isr_182, isr_183, isr_184, isr_185,
+            isr_186, isr_187, isr_188, isr_189, isr_190, isr_191, isr_192, isr_193, isr_194,
+            isr_195, isr_196, isr_197, isr_198, isr_199, isr_200, isr_201, isr_202, isr_203,
+            isr_204, isr_205, isr_206, isr_207, isr_208, isr_209, isr_210, isr_211, isr_212,
+            isr_213, isr_214, isr_215, isr_216, isr_217, isr_218, isr_219, isr_220, isr_221,
+            isr_222, isr_223, isr_224, isr_225, isr_226, isr_227, isr_228, isr_229, isr_230,
+            isr_231, isr_232, isr_233, isr_234, isr_235, isr_236, isr_237, isr_238, isr_239,
+            isr_240, isr_241, isr_242, isr_243, isr_244, isr_245, isr_246, isr_247, isr_248,
+            isr_249,
+        ];
+        for i in 0..82 {
+            set(168 + i, stray_stubs[i], 0);
+        }
+        // The SVR programs the spurious vector to 255 — it needs a
+        // real gate of its own.
+        set(255, isr_255, 0);
 
         load();
     }
