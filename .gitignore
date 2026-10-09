@@ -3226,3 +3226,13 @@ kernel/logs/w13-virtio-rng/**/target/
 # fix-w25-sched-smp sidecar rides kernel/logs/
 # solo-integration/.
 !kernel/logs/solo-integration/fix-w25-sched-smp.cmd.txt
+# w25-audit-vspace-memory evidence rides kernel/logs/
+# audit-vspace-memory/ (brace line kept verbatim for the
+# record; git 2.34.1 does not expand braces, so the
+# unbraced twins carry the real exclusions):
+!kernel/logs/audit-vspace-memory/**/*.{log,txt}
+!kernel/logs/audit-vspace-memory/**/*.log
+!kernel/logs/audit-vspace-memory/**/*.txt
+# w25-audit-vspace-memory sidecar rides kernel/logs/
+# solo-integration/.
+!kernel/logs/solo-integration/audit-vspace-memory.cmd.txt
