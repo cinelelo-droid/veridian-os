@@ -297,8 +297,8 @@ mod tests {
                 .lines()
                 .find(|l| l.contains(id))
                 .unwrap_or_else(|| panic!("ledger missing {id}"));
-            assert!(row.contains("OPEN"), "{id} not OPEN");
-            assert!(row.contains("corr-w25-loader-rev"), "{id} wrong queue");
+            assert!(row.contains("MERGED"), "{id} not MERGED");
+            assert!(row.contains("healed inline post-#741"), "{id} wrong heal record");
         }
         // Fix lane's records are honest: own-pins tail + doc
         // carry the true count (12).
@@ -645,13 +645,13 @@ mod tests {
         let tracker = read_anchor(TRACKER);
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
-            1_156,
+            1_157,
             "TRACK-U row census"
         );
         let lib = read_anchor(LIB_RS);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_369,
+            1_370,
             "pub mod decl census"
         );
         let src = std::fs::read_dir(anchor_path("kernel/tests/r01a-host/src")).expect("src dir");
@@ -664,7 +664,7 @@ mod tests {
             }
         }
         let mine = read_anchor(SELF_RS).matches("fn defect_").count();
-        assert_eq!(sites, 1_141 + mine, "defect-site census drifted");
+        assert_eq!(sites, 1_142 + mine, "defect-site census drifted");
         // kernel/src census anchors + the R0_14 total cell.
         assert_eq!(dir_loc("kernel/src"), 167_338, "kernel/src total loc");
         assert_eq!(dir_loc("kernel/src/arch"), 20_180, "arch loc");

@@ -250,3 +250,16 @@ Hostile-quality window audit, verdict 0c/0M/0m/4n -- all n-class record observat
 | F-AM28-2 | n | ambient verbatim-admit-drift on m27/m26 re-anchored literals (integrator-owned perpetual class; records lanes do not re-anchor sibling pins) | r_audit_merge27_w1.rs / r_audit_merge26_w1.rs | integrator | RESOLVED (re-anchored post-#738/#739/#740) |
 | F-AM28-3 | n | `cdea0c5a8` single-parent commit titled "Merge ... follow-up" -- --merges correctly excludes it; naming nit | git log | -- | RULED (naming nit; honest heal) |
 | F-AM28-4 | n | `| audit-merge-27-w1 |` TRACK-U row claims "9 tests"; module carries 10 #[test] fns -- same restatement class as F-CFX-REV-5 | TRACK-U-NATIVE-USERLAND.md:1596 | integrator | MERGED (healed inline post-#740; m28 pin re-aimed) |
+
+### audit-pio-effects (PR #742)
+
+Effect-before-retire interception audit across every VMM interception leg (`vmm_smoke/src/linux_leg.rs` + `virtio/*` + `boot/*` device surfaces), verdict 0C/0M/0m/6n. F-VR-5/F-VD-2 ordering heads verified healed at pin `42083ca8f`. All n-class records -- no door-reachable production defect.
+
+| ID | Sev | Finding | Site | Fix lane | Status |
+|----|-----|---------|------|----------|--------|
+| F-PE-1 | n | journal consult unreachable under break-on-writeback-failure -- replay cannot re-present; lost reply not re-drain (defense-in-depth correct) | vmm_smoke/src/linux_leg.rs:23367 | -- | RULED (record) |
+| F-PE-2 | n | `efer = p1` shadow commits before `vcpu_sreg_write(EFER)` -- refusal diverges shadow rdmsr | linux_leg.rs:23440,23493 | -- | OPEN (record) |
+| F-PE-3 | n | fs_base/gs_base shadows commit with `let _`-discarded sreg writes -- silent divergence | linux_leg.rs:23459-23466 | -- | OPEN (record) |
+| F-PE-4 | n | HALT wake arm drains pit2 irq0 + credit + pic.raise_line before vm_inject_interrupt gate -- refused inject diverges tick accounting | linux_leg.rs:24526-24563 | -- | OPEN (record) |
+| F-PE-5 | n | rdmsr two-step retire: RAX write commits before fallible RDX write | linux_leg.rs:23501-23521 | -- | OPEN (record) |
+| F-PE-6 | n | CPUID four-step short-circuit retire -- partial writeback granularity | linux_leg.rs:23390-23393 | -- | OPEN (record) |
