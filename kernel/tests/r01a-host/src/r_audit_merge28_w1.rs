@@ -419,7 +419,7 @@ mod tests {
         assert_eq!(mm_loc, 7_221 /* Re-aim integrator post-#771 */, "kernel/src/mm loc");
         // R0_14 statement cells agree.
         let r0 = read_anchor("docs/ring0/R0_14_TCB_STATEMENT.md");
-        for cell in ["169,128", "20,231", "7,178"] { /* Re-aim integrator post-#769 */
+        for cell in ["169,664", "20,305", "7,221"] { /* Re-aim integrator post-#775 */
             assert!(r0.contains(cell), "R0_14 must carry {cell}");
         }
         // The cap/ census re-anchored by `1054b35f2` to
