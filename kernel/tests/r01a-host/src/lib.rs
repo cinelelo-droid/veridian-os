@@ -11562,6 +11562,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r42_6",
         "r42_rev",
         "r_arch_audit1",
+        "r_audit_acpi_firmware", /* Re-aim (w25-audit-acpi-firmware): this lane's pin mod admitted sorted */
         "r_audit_capspace", /* Re-aim (w25-audit-capspace): this lane's pin mod admitted sorted */
         "r_audit_component_parser", /* Re-aim (w25-audit-component-parser): this lane's pin mod admitted sorted */
         "r_audit_door1", /* Re-aim (audit-door-1): this lane's pin mod admitted sorted */
@@ -12951,6 +12952,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-class-2 |",
         "| audit-class-3 |", /* Re-aim (audit-class-3): class audit row admitted sorted */
         "| audit-cnode-1 |",
+        "| audit-acpi-firmware |", /* Re-aim (w25-audit-acpi-firmware): this lane's ledger row admitted sorted */
         "| audit-comp-1 |",
         "| audit-conformance-1 |", /* Re-aim (audit-conformance-1): the conformance audit row admitted at END */
         "| audit-component-parser |", /* Re-aim (w25-audit-component-parser): this lane's ledger row admitted sorted */
@@ -29804,3 +29806,16 @@ pub mod r_audit_tlb_liveness;
 // prior END-reaching reader carries the successor_admits hatch.
 /* Re-aim (rev-w25-fix-component-parser): this lane's END decl */
 pub mod r_rev_w25_fix_component_parser;
+// Lane w25-audit-acpi-firmware: record-only deep static audit of
+// ACPI/firmware-table ingestion (rsdp/sdt root walks, sub-table
+// parsers fadt/hpet/mcfg/madt/dmar/ivrs, and every consumer turning
+// firmware bytes into MMIO mappings, IRQ routes, CPU identities) at
+// the lane's base tip -- findings F-ACPI-1..8 (0C/0M/1m/7n). Lane doc
+// docs/tracku/AUDIT_ACPI_FIRMWARE_W1.md; AUDIT_FINDINGS
+// `### audit-acpi-firmware` OPEN rows; evidence
+// kernel/logs/audit-acpi-firmware/; sidecar
+// kernel/logs/solo-integration/audit-acpi-firmware.cmd.txt;
+// TRACK-U +1 END row | audit-acpi-firmware |. Decl at END -- every
+// prior END-reaching reader carries the successor_admits hatch.
+/* Re-aim (w25-audit-acpi-firmware): this lane's END decl */
+pub mod r_audit_acpi_firmware;

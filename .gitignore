@@ -3079,3 +3079,12 @@ kernel/logs/w13-virtio-rng/**/target/
 # rev-w25-fix-component-parser sidecar rides kernel/logs/
 # solo-integration/ (not the lane's own dir):
 !kernel/logs/solo-integration/rev-w25-fix-component-parser.cmd.txt
+# audit-acpi-firmware gate logs ride kernel/logs/
+# audit-acpi-firmware/ (brace line kept verbatim for the
+# record; git 2.34.1 does not expand it -- the unbraced twins do)
+!kernel/logs/audit-acpi-firmware/**/*.{log,txt}
+!kernel/logs/audit-acpi-firmware/**/*.log
+!kernel/logs/audit-acpi-firmware/**/*.txt
+# audit-acpi-firmware sidecar rides kernel/logs/
+# solo-integration/:
+!kernel/logs/solo-integration/audit-acpi-firmware.cmd.txt
