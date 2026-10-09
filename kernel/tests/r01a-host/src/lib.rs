@@ -11623,6 +11623,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_pmint", /* Re-aim (audit-pm-internals): this lane's mod admitted sorted */
         "r_audit_registry2", /* Re-aim (audit-registry-2): this lane's mod admitted sorted */
         "r_audit_shellsurf", /* Re-aim (audit-shell-surface): this lane's mod admitted sorted */
+        "r_audit_tlb_liveness", /* Re-aim (w25-audit-tlb-liveness): this lane's pin mod admitted sorted */
         "r_audit_untyped_retype", /* Re-aim (w25-audit-untyped-retype): this lane's pin mod admitted sorted */
         "r_audit_userlandrt", /* Re-aim (audit-userland-rt): this lane's mod admitted sorted */
         "r_audit_vfssrv", /* Re-aim (audit-vfs-server): this lane's mod admitted sorted */
@@ -13027,6 +13028,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-shell-surface |", /* Re-aim (audit-shell-surface): this lane's row admitted sorted */
         "| audit-syscall-1 |",
         "| audit-tcb-1 |",
+        "| audit-tlb-liveness |", /* Re-aim (w25-audit-tlb-liveness): this lane's row admitted sorted */
         "| audit-ulib-1 |",
         "| audit-urt-1 |",
         "| audit-userland-rt |", /* Re-aim (audit-userland-rt): this lane's ledger row admitted sorted */
@@ -29778,3 +29780,8 @@ pub mod r_fix_w25_component_parser;
 // successor_admits hatch.
 /* Re-aim (corr-w25-physdeny-swallow): this lane's END decl */
 pub mod r_corr_w25_physdeny_swallow;
+/* Re-aim (w25-audit-tlb-liveness): this lane's END decl.
+// TLB liveness bookkeeping audit pin module (record-only lane);
+// every prior END-reaching reader carries the successor_admits hatch. */
+/* Re-aim (w25-audit-tlb-liveness): this lane's END decl */
+pub mod r_audit_tlb_liveness;

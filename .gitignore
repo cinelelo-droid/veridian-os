@@ -3058,3 +3058,14 @@ kernel/logs/w13-virtio-rng/**/target/
 # corr-w25-physdeny-swallow sidecar rides kernel/logs/
 # solo-integration/:
 !kernel/logs/solo-integration/corr-w25-physdeny-swallow.cmd.txt
+
+# w25-audit-tlb-liveness evidence rides kernel/logs/
+# audit-tlb-liveness/ (brace line kept verbatim; the unbraced
+# twins follow because git wildmatch never expands braces in
+# gitignore):
+!kernel/logs/audit-tlb-liveness/**/*.{log,txt}
+!kernel/logs/audit-tlb-liveness/**/*.log
+!kernel/logs/audit-tlb-liveness/**/*.txt
+# w25-audit-tlb-liveness sidecar rides kernel/logs/
+# solo-integration/:
+!kernel/logs/solo-integration/audit-tlb-liveness.cmd.txt
