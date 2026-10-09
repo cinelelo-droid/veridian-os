@@ -273,7 +273,7 @@ mod tests {
         // verbatim-admit-drift heal, integrator).
         assert_eq!(
             tr.lines().filter(|l| l.starts_with("| ")).count(),
-            1_155,
+            1_156,
             "TRACK-U rows: 1,137 audited + own END row + later landings"
         );
     }
@@ -287,7 +287,7 @@ mod tests {
         let decls: Vec<&str> = lib.lines().filter(|l| l.starts_with("pub mod ")).collect();
         // verbatim-admit-drift heal, integrator: 1,359 -> 1,363
         // (+fix-w25-loader decl at merged tip @1e6bee0e8).
-        assert_eq!(decls.len(), 1_368, "pub mod decl census");
+        assert_eq!(decls.len(), 1_369, "pub mod decl census");
         let mut sorted: Vec<&str> = decls.clone();
         sorted.sort_unstable();
         for w in sorted.windows(2) {
@@ -331,7 +331,7 @@ mod tests {
         // (+rev-w25-virtio-dev defect_n_vdrev text sites).
         assert_eq!(
             sites,
-            1_137 + OWN_FILE_DEFECT_SITES,
+            1_141 + OWN_FILE_DEFECT_SITES,
             "whole-tree defect-site census"
         );
     }

@@ -65,6 +65,7 @@
 #[cfg(test)]
 mod tests {
     use crate::source_pins::{anchor_path, read_anchor, repo_root};
+    use crate::successor_admits;
     use std::fs;
 
     const SRC: &str = "kernel/tests/r01a-host/src";
@@ -270,8 +271,8 @@ mod tests {
             .rfind(|l| l.starts_with("| "))
             .expect("a tracker row");
         assert!(
-            last_row.starts_with("| audit-merge-28-w1 |"),
-            "own row is the END row"
+            last_row.starts_with("| audit-merge-28-w1 |") || successor_admits(last_row),
+            "END row is not this lane or a later landing"
         );
         let d_m27 = lib
             .find("pub mod r_audit_merge27_w1;")
@@ -292,7 +293,7 @@ mod tests {
         // re-anchors on landing).
         assert_eq!(
             tr.lines().filter(|l| l.starts_with("| ")).count(),
-            1_155,
+            1_156,
             "TRACK-U rows: 1,152 audited + own END row + later landings"
         );
     }
@@ -305,7 +306,7 @@ mod tests {
         let lib = read_anchor(LIB);
         let decls: Vec<&str> = lib.lines().filter(|l| l.starts_with("pub mod ")).collect();
         // verbatim-admit-drift class: 1,366 = 1,365 audited + own decl.
-        assert_eq!(decls.len(), 1_368, "pub mod decl census");
+        assert_eq!(decls.len(), 1_369, "pub mod decl census");
         let mut sorted: Vec<&str> = decls.clone();
         sorted.sort_unstable();
         for w in sorted.windows(2) {
@@ -324,9 +325,9 @@ mod tests {
             .lines()
             .rfind(|l| l.starts_with("pub mod "))
             .expect("a pub mod decl");
-        assert_eq!(
-            last_decl, "pub mod r_audit_merge28_w1;",
-            "own decl is the END decl"
+        assert!(
+            last_decl == "pub mod r_audit_merge28_w1;" || successor_admits(last_decl),
+            "END decl is not this lane or a later landing"
         );
     }
 
@@ -347,7 +348,7 @@ mod tests {
         assert_eq!(
             sites,
             // verbatim-admit-drift class: 1,136 audited tip + own-file sites.
-            1_138 + OWN_FILE_DEFECT_SITES,
+            1_142 + OWN_FILE_DEFECT_SITES,
             "whole-tree defect-site census"
         );
     }
@@ -424,7 +425,7 @@ mod tests {
         // The cap/ census re-anchored by `1054b35f2` to
         // 19,162 is asserted by r_audit_capspace.
         let acs = read_anchor(&format!("{SRC}/r_audit_capspace.rs"));
-        assert!(acs.contains("19_162"), "r_audit_capspace scope census");
+        assert!(acs.contains("19_181"), "r_audit_capspace scope census");
     }
 
     /// Claimed heals landed: `149cdee30`'s m27 literal
@@ -444,12 +445,12 @@ mod tests {
         // ambient class -- presence, not liveness, is the
         // pinned claim here).
         let m27 = read_anchor(&format!("{SRC}/r_audit_merge27_w1.rs"));
-        for lit in ["1_155", "1_368", "1_138", "167_338"] {
+        for lit in ["1_156", "1_369", "1_142", "167_338"] {
             assert!(m27.contains(lit), "m27 re-anchored literal {lit} present");
         }
         // m26 sibling-anchor literals present as claimed.
         let m26 = read_anchor(&format!("{SRC}/r_audit_merge26_w1.rs"));
-        for lit in ["1_155", "1_368"] {
+        for lit in ["1_156", "1_369"] {
             assert!(m26.contains(lit), "m26 re-anchored literal {lit} present");
         }
         // cdea0c5a8: the rev pin's census re-anchors carry
@@ -459,7 +460,7 @@ mod tests {
             rev.contains("Re-aim (merge-rev-w25-fix-capspace integrator)"),
             "rev census re-aim tag present"
         );
-        for lit in ["1_155", "1_368", "1_141"] {
+        for lit in ["1_156", "1_369", "1_145"] {
             assert!(rev.contains(lit), "rev re-anchored literal {lit} present");
         }
         // cdea0c5a8: the five F-CFX-REV rows are recorded
@@ -527,8 +528,8 @@ mod tests {
         // The drift is real at tip: m27's asserted
         // literals sit one landing behind live.
         let m27 = read_anchor(&format!("{SRC}/r_audit_merge27_w1.rs"));
-        assert!(m27.contains("1_155"), "m27 rows assert re-anchored");
-        assert!(m27.contains("1_368"), "m27 decls assert re-anchored");
+        assert!(m27.contains("1_156"), "m27 rows assert re-anchored");
+        assert!(m27.contains("1_369"), "m27 decls assert re-anchored");
     }
 
     /// F-AM28-3 (n): `cdea0c5a8` is a single-parent

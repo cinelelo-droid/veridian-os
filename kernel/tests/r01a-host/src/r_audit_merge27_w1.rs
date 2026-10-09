@@ -294,7 +294,7 @@ mod tests {
         // verbatim-admit-drift heal, integrator).
         assert_eq!(
             tr.lines().filter(|l| l.starts_with("| ")).count(),
-            1_155,
+            1_156,
             "TRACK-U rows: 1,147 audited + own END row + later landings"
         );
     }
@@ -308,7 +308,7 @@ mod tests {
         let decls: Vec<&str> = lib.lines().filter(|l| l.starts_with("pub mod ")).collect();
         // verbatim-admit-drift heal, integrator: 1,361 -> 1,364
         // (+r_fix_w25_loader decl at merged tip).
-        assert_eq!(decls.len(), 1_368, "pub mod decl census");
+        assert_eq!(decls.len(), 1_369, "pub mod decl census");
         let mut sorted: Vec<&str> = decls.clone();
         sorted.sort_unstable();
         for w in sorted.windows(2) {
@@ -341,7 +341,7 @@ mod tests {
             sites,
             // verbatim-admit-drift heal, integrator: 1,119 -> 1,127
             // (+rev-w25-virtio-dev defect_n_vdrev text sites at merged tip).
-            1_138 + OWN_FILE_DEFECT_SITES,
+            1_142 + OWN_FILE_DEFECT_SITES,
             "whole-tree defect-site census"
         );
     }
@@ -419,7 +419,7 @@ mod tests {
         // The cap/ census re-anchored by `1054b35f2` to
         // 19,162 is asserted by r_audit_capspace.
         let acs = read_anchor(&format!("{SRC}/r_audit_capspace.rs"));
-        assert!(acs.contains("19_162"), "r_audit_capspace scope census");
+        assert!(acs.contains("19_181"), "r_audit_capspace scope census");
     }
 
     /// Claimed heals landed: #731's F-CS-1 cdt skip-loop,
@@ -511,8 +511,8 @@ mod tests {
         // +1 once more via this lane's own landing; the ambient class
         // is perpetual by construction). Assert the live literals.
         let m26 = read_anchor(&format!("{SRC}/r_audit_merge26_w1.rs"));
-        assert!(m26.contains("1_155"), "sibling rows assert drifted");
-        assert!(m26.contains("1_368"), "sibling decls assert drifted");
+        assert!(m26.contains("1_156"), "sibling rows assert drifted");
+        assert!(m26.contains("1_369"), "sibling decls assert drifted");
     }
 
     /// Own lane artifacts exist and carry this lane's

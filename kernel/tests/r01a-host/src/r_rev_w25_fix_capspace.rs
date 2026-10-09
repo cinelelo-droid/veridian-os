@@ -556,7 +556,7 @@ mod tests {
         // edit, no row added).
         assert_eq!(
             tr.lines().filter(|l| l.starts_with("| ")).count(),
-            1_155,
+            1_156,
             "TRACK-U row census drifted"
         );
         let lib = read_anchor(LIB_RS);
@@ -566,7 +566,7 @@ mod tests {
         // decl over the post-#738 base anchor at 1,366).
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_368,
+            1_369,
             "pub mod decl census drifted"
         );
         let mut sites = 0usize;
@@ -585,7 +585,7 @@ mod tests {
         // corr-w25-fix-capspace-rev adds zero -- its pin-name
         // needles never spell the defect-pin fn-prefix literal).
         assert_eq!(
-            sites, 1_141,
+            sites, 1_145,
             "defect-site census drifted"
         );
         // Cap-scope 8-file census (the audit's set).
@@ -653,7 +653,7 @@ mod tests {
             .position(|m| *m == "r_rev_w25_fix_capspace")
             .expect("MODS seat");
         assert_eq!(mods[mi - 1], "r_rev_w25_fileio_persist");
-        assert_eq!(mods[mi + 1], "r_rev_w25_fix_vspace_ucv");
+        assert_eq!(mods[mi + 1], "r_rev_w25_fix_loader");
         let gi = read_anchor(GITIGNORE);
         for needle in [
             "!kernel/logs/rev-w25-fix-capspace/**/*.{log,txt}",

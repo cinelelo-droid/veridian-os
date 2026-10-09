@@ -194,8 +194,8 @@ Consolidated defect queue from the external static-audit agents (gpt6.1 sol), ve
 | F-LD-1 | n (P3) | `spawn_user_process` initramfs map leg: `(size + PAGE_SIZE-1)/PAGE_SIZE` usize wrap + unbounded `.expect` map loop over BootInfo-declared `initramfs_size` | kernel/src/loader/mod.rs:187,192-208 | fix-w25-loader | MERGED (PR #735) |
 | F-LD-2 | n (P3) | initramfs + inventory user maps R+X (`PRESENT\|USER`, no `NO_EXECUTE`) vs tree's own n-WAVE5-4 NX convention | loader/mod.rs:192, inventory.rs:45-46 | fix-w25-loader | MERGED (PR #735) |
 | F-LD-3 | n (P4) | `spawn_component` passes page-aligned `STACK_TOP` verbatim as initial RSP vs roottask path's `stack_top.0 - 8` ABI fix | component/consumer.rs:655 vs loader/mod.rs:259 | fix-w25-loader | MERGED (PR #735) |
-| F-LD-4 | n (P4) | page-granular `e_entry` check accepts entries into NX/W pages or alignment slack; `p_flags=0` PT_LOAD widened to readable | component/elf.rs:405-424,113-127 | fix-w25-loader | MERGED (PR #735) |
-| F-LD-5 | n | `.expect` panic-on-alloc sites inside `load_elf` reachable on unauthenticated initrd bytes | component/elf.rs:329,347,360 | fix-w25-loader | MERGED (PR #735, SUSPECT) |
+| F-LD-4 | n (P4) | page-granular `e_entry` check accepts entries into NX/W pages or alignment slack; `p_flags=0` PT_LOAD widened to readable | loader/elf.rs:405-424,113-127 | fix-w25-loader | MERGED (PR #735) |
+| F-LD-5 | n | `.expect` panic-on-alloc sites inside `load_elf` reachable on unauthenticated initrd bytes | loader/elf.rs:329,347,360 | fix-w25-loader | MERGED (PR #735, SUSPECT) |
 
 ## rev-w25-heal-ambient20 findings (PR #730 -- integrator-verified via defect pins red at tip)
 
@@ -216,8 +216,8 @@ Consolidated defect queue from the external static-audit agents (gpt6.1 sol), ve
 
 ## rev-w25-fix-loader findings (hostile re-verification of the F-LD fix chain; verdict CLEAN, all n)
 
-| F-LDR-1 | n | `docs/ring0/R0_14_TCB_STATEMENT.md` cluster cells `loader/` (931) + `component/` (18,050) were not re-aimed under this chain -- live recounts are 1,027/18,053, the +99 the total row's own re-aim comment claims applied only to the total cell (167,319, live-true); ambient pre-existing staleness in sibling cells disclosed in the rev doc, not charged | docs/ring0/R0_14_TCB_STATEMENT.md cluster table (loader/, component/ rows) | corr-w25-loader-rev | OPEN |
-| F-LDR-2 | n | F-LD-4/F-LD-5 site cells name `component/elf.rs` -- a path that never existed at any revision (real file `kernel/src/loader/elf.rs`; audit doc `w25-loader.md` names it correctly, only the ledger cells drifted). F-VR-2/F-M26-1 class | docs/tracku/AUDIT_FINDINGS.md F-LD-4/F-LD-5 rows | corr-w25-loader-rev | OPEN |
+| F-LDR-1 | n | `docs/ring0/R0_14_TCB_STATEMENT.md` cluster cells `loader/` (931) + `component/` (18,050) were not re-aimed under this chain -- live recounts are 1,027/18,053, the +99 the total row's own re-aim comment claims applied only to the total cell (167,319, live-true); ambient pre-existing staleness in sibling cells disclosed in the rev doc, not charged | docs/ring0/R0_14_TCB_STATEMENT.md cluster table (loader/, component/ rows) | healed inline post-#741 by integrator | MERGED |
+| F-LDR-2 | n | F-LD-4/F-LD-5 site cells name `component/elf.rs` -- a path that never existed at any revision (real file `kernel/src/loader/elf.rs`; audit doc `w25-loader.md` names it correctly, only the ledger cells drifted). F-VR-2/F-M26-1 class | docs/tracku/AUDIT_FINDINGS.md F-LD-4/F-LD-5 rows | healed inline post-#741 by integrator | MERGED |
 
 ## Prior kernel-defect queue (closed)
 
