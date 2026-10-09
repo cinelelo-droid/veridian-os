@@ -94,7 +94,7 @@ mod tests {
     /// lane window `BASE..LANE_HEAD`, never a moving HEAD.
     /// Filled by the freeze commit that follows the content
     /// commit (mega2 convention).
-    const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+    const LANE_HEAD: &str = "a383599c32298729e7b619e2d437a06e98978312";
     const BASE: &str = "ba94bf018ecf9f43d7557c01e905a7ebc76587f0";
     const LANE: &str = "fix-w25-fault-entry";
     const INTERRUPTS: &str = "kernel/src/arch/x86_64/interrupts.rs";
