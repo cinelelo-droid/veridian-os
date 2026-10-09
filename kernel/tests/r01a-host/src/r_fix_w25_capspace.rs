@@ -51,7 +51,7 @@ mod tests {
     /// The lane's own records head -- pins diff the literal lane
     /// window `BASE..LANE_HEAD`, never a moving HEAD. Filled by the
     /// records commit that follows the content commit.
-    const LANE_HEAD: &str = "TBD-UNSET";
+    const LANE_HEAD: &str = "ab9fbcb69";
     const BASE: &str = "d287f7a23";
     const LANE: &str = "w25-capspace";
     const CDT_RS: &str = "kernel/src/cap/cdt.rs";
