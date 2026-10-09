@@ -3663,6 +3663,9 @@ mod tests {
         );
         model.publish(request.id).unwrap();
         model.ipis_sent(request.id).unwrap();
+        /* Re-aim (w25-fix-tlb-liveness): F-TLB-6 -- drive the production
+           store sequence IpisSent -> WaitingForAcks explicitly. */
+        model.waiting_for_acks(request.id).unwrap();
         model.acknowledge(request.id, 0).unwrap();
         assert_eq!(model.complete(request.id), Err(ProtocolError::Incomplete));
         model.acknowledge(request.id, 3).unwrap();
@@ -3685,15 +3688,15 @@ mod tests {
             .unwrap();
         model.publish(request.id).unwrap();
         model.ipis_sent(request.id).unwrap();
+        /* Re-aim (w25-fix-tlb-liveness): F-TLB-6 -- production's IPI handler
+           ORs the bit idempotently; a re-fired ack is never an error. */
+        model.waiting_for_acks(request.id).unwrap();
         assert_eq!(
             model.acknowledge(request.id, 1),
             Err(ProtocolError::NotTarget)
         );
         model.acknowledge(request.id, 2).unwrap();
-        assert_eq!(
-            model.acknowledge(request.id, 2),
-            Err(ProtocolError::DuplicateAck)
-        );
+        assert_eq!(model.acknowledge(request.id, 2), Ok(()));
         model.complete(request.id).unwrap();
         let newer = model
             .prepare(1, 2, 0x2000, 1, 0, 0, ShootdownOperation::Map)
@@ -3726,6 +3729,9 @@ mod tests {
         model.publish(request.id).unwrap();
         model.ipis_sent(request.id).unwrap();
         model.acknowledge(request.id, 1).unwrap();
+        /* Re-aim (w25-fix-tlb-liveness): F-TLB-6 -- only the wait loop times
+           out, so the model must reach WaitingForAcks first. */
+        model.waiting_for_acks(request.id).unwrap();
         model.timeout(request.id).unwrap();
         assert_eq!(model.state(), ShootdownState::TimedOut);
         assert_eq!(model.complete(request.id), Err(ProtocolError::Incomplete));
@@ -3747,6 +3753,8 @@ mod tests {
         model.publish(first.id).unwrap();
         model.ipis_sent(first.id).unwrap();
         model.acknowledge(first.id, 1).unwrap();
+        /* Re-aim (w25-fix-tlb-liveness): F-TLB-6 -- waiting_for_acks is now a
+           distinct production store; acknowledge stays legal in the window. */
         model.complete(first.id).unwrap();
         let second = model
             .prepare(2, 1, 0x2000, 1, 0, 0, ShootdownOperation::Unmap)
@@ -11959,6 +11967,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_fix_w25_capspace", /* Re-aim (w25-capspace): sorted module admit */
         "r_fix_w25_component_parser", /* Re-aim (w25-fix-component-parser): sorted module admit */
         "r_fix_w25_loader", /* Re-aim (fix-w25-loader): sorted module admit */
+        "r_fix_w25_tlb_liveness", /* Re-aim (w25-fix-tlb-liveness): sorted module admit */
         "r_fix_w25_untyped_retype", /* Re-aim (w25-fix-untyped-retype): sorted module admit */
 
         "r_fix_w25_pci_config", /* Re-aim (w25-fix-pci-config): sorted module admit */
@@ -13799,6 +13808,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-fix-component-parser |", /* Re-aim (w25-fix-component-parser): this lane's ledger row admitted sorted */
         "| w25-fix-component-parser-rev |", /* Re-aim (rev-w25-fix-component-parser): this lane's ledger row admitted pair-adjacent */
         "| w25-fix-ipc-signal-wake |", /* Re-aim (w25-fix-ipc-signal-wake): this lane's ledger row admitted sorted */
+        "| w25-fix-tlb-liveness |", /* Re-aim (w25-fix-tlb-liveness): this lane's ledger row admitted sorted */
         "| w25-fix-untyped-retype |", /* Re-aim (w25-fix-untyped-retype): this lane's ledger row admitted sorted */
 
         "| w25-fix-pci-config |", /* Re-aim (w25-fix-pci-config): this lane's ledger row admitted sorted */
@@ -29804,3 +29814,11 @@ pub mod r_audit_tlb_liveness;
 // prior END-reaching reader carries the successor_admits hatch.
 /* Re-aim (rev-w25-fix-component-parser): this lane's END decl */
 pub mod r_rev_w25_fix_component_parser;
+
+// Lane doc docs/tracku/FIX_W25_TLB_LIVENESS.md; sidecar
+// kernel/logs/solo-integration/fix-tlb-liveness.cmd.txt;
+// evidence kernel/logs/fix-tlb-liveness/; TRACK-U
+// +1 END row | w25-fix-tlb-liveness |. Decl at END -- every
+// prior END-reaching reader carries the successor_admits hatch.
+/* Re-aim (w25-fix-tlb-liveness): this lane's END decl */
+pub mod r_fix_w25_tlb_liveness;

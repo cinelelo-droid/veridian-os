@@ -2228,7 +2228,12 @@ fn do_switch_inner(
                 second_lock.as_mut()
             };
             if let Some(entry) = new_entry {
-                if entry.tcb.tlb_stale.swap(false, Ordering::Acquire) {
+                if entry.tcb.tlb_stale.swap(false, Ordering::Acquire)
+                    // F-TLB-7: an armed-but-undrained deferred stale sweep
+                    // for this thread's root also forces the flush -- the
+                    // arm..drain window is closed at the dispatch consult.
+                    || crate::mm::tlb::stale_sweep_pending_for(entry.tcb.vspace_root)
+                {
                     force_tlb_flush = true;
                 }
                 entry.tcb.state = ThreadState::Running;
