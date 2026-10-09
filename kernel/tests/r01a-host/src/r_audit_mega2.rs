@@ -47,24 +47,48 @@ mod tests {
         }
     }
 
+    /// `git <args>` in the repo root.
+    fn git_out(args: &[&str]) -> String {
+        let out = Command::new("git")
+            .args(args)
+            .current_dir(repo_root())
+            .output()
+            .expect("git runs");
+        assert!(out.status.success(), "git {args:?} failed");
+        String::from_utf8_lossy(&out.stdout).to_string()
+    }
+
+    /// `git <args>` returning raw bytes (kernel/src carries a
+    /// non-UTF-8 .rs file; lossy decode does not alter ASCII
+    /// needle counts).
+    fn git_out_bytes(args: &[&str]) -> Vec<u8> {
+        let out = Command::new("git")
+            .args(args)
+            .current_dir(repo_root())
+            .output()
+            .expect("git runs");
+        assert!(out.status.success(), "git {args:?} failed");
+        out.stdout
+    }
+
+    fn merge_base() -> String {
+        git_out(&["merge-base", "HEAD", "origin/wave1/integration"])
+            .trim()
+            .to_string()
+    }
+
     /// Recount the panic-macro and unsafe-block lexical classes over
-    /// kernel/src and assert the doc's claimed totals equal the recount.
+    /// kernel/src AT THE PINNED AUDITED SHA -- the doc describes that
+    /// commit, so the recount must be immune to later kernel/src
+    /// merges on wave1/integration.
     #[test]
     fn lexical_recount_matches_doc() {
-        let src_root = repo_root().join("kernel/src");
+        let listing = git_out(&["ls-tree", "-r", "--name-only", BASE, "kernel/src"]);
         let mut text = String::new();
-        let mut stack = vec![src_root];
-        while let Some(dir) = stack.pop() {
-            for e in std::fs::read_dir(&dir).expect("kernel/src dir") {
-                let p = e.expect("dirent").path();
-                if p.is_dir() {
-                    stack.push(p);
-                } else if p.extension().is_some_and(|x| x == "rs") {
-                    let bytes = std::fs::read(&p).expect("read rs");
-                    text.push_str(&String::from_utf8_lossy(&bytes));
-                    text.push('\n');
-                }
-            }
+        for path in listing.lines().filter(|l| l.ends_with(".rs")) {
+            let bytes = git_out_bytes(&["show", &format!("{BASE}:{path}")]);
+            text.push_str(&String::from_utf8_lossy(&bytes));
+            text.push('\n');
         }
         for (needle, n) in [
             ("panic!", 81usize),
@@ -143,15 +167,15 @@ mod tests {
         assert!(rows >= 20, "self-audit row census drifted");
     }
 
-    /// Zero production bytes changed: the window diff BASE..HEAD is
-    /// confined to the lane's record surfaces (doc + tracker + pin +
-    /// lib.rs + sidecar + .gitignore).
+    /// Zero production bytes changed: the window diff
+    /// merge-base..HEAD is confined to the lane's record surfaces
+    /// (doc + tracker + pin + lib.rs + sidecar + .gitignore).
     #[test]
     fn window_diff_is_records_only() {
-        let root = repo_root();
+        let base = merge_base();
         let out = Command::new("git")
-            .args(["diff", "--name-only", BASE, "HEAD"])
-            .current_dir(&root)
+            .args(["diff", "--name-only", &base, "HEAD"])
+            .current_dir(repo_root())
             .output()
             .expect("git diff");
         let names = String::from_utf8(out.stdout).expect("utf8");
