@@ -1,0 +1,12 @@
+
+running 8 tests
+test mm::vmm::acknowledged_rollback_precedes_table_reclaim_with_legacy_data_quarantine ... ok
+test mm::vmm::anonymous_install_oom_reclaims_data_and_partial_tables ... ok
+test mm::vmm::failed_overwrite_restores_original_leaf_without_freeing_either_data_frame ... ok
+test mm::vmm::partial_table_oom_with_unproven_invalidation_retains_allocations ... ok
+test mm::vmm::rejected_argument_does_not_allocate_or_invalidate ... ok
+test mm::vmm::successful_map_keeps_data_and_tables ... ok
+test mm::vmm::unproven_rollback_preserves_neighbor_and_retains_new_child_table ... ok
+test mm::vmm::unproven_rollback_retains_data_and_detached_tables ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s

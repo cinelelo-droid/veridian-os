@@ -77,8 +77,8 @@ FULL PAIRED SUITES (clean trees, neutral /tmp, --lib --test-threads=1):
   Common failures: 867, of which 659 normalized witnesses identical;
   208 changed witnesses in 23 inspected delta groups: derived kernel
   source/unsafe/asm/marker counts, module/row census, bookkeeping line
-  offsets and foreign live-window file lists. No behavior failure
-  masked by same-name classification. Raw witnesses retained.
+  offsets and foreign live-window file lists. No changed behavioral
+  witness found in those inspected differences. Raw witnesses retained.
   Kernel census moved 250/166973/733/144 -> 250/167011/732/143;
   existing historical census assertions were already red at base.
 
@@ -96,4 +96,16 @@ Additional required default kernel gate:
   cargo check -p veridian-kernel --target x86_64-unknown-none
   Finished `dev` profile [unoptimized + debuginfo] target(s) in 4.50s
 
-Final targeted verification and remote publication checks follow.
+POST-SCOPE-FOLLOW-UP TARGETED GATE (clean 040c185652d1):
+  Own module + r_w25_vmm_atomicity + exact existing classifier pin +
+  the two original-review scope assertions (neutral /tmp, serial).
+  test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 13863 filtered out; finished in 0.57s
+  Actual production fixture recompiled: 8 passed / 0 failed.
+  Final ABI replay: no manifest-touching commits; surface identical.
+
+HOST ADAPTER INITIALIZATION:
+  PMM host backing uses alloc_zeroed before creating typed PageTable
+  references. The production installer still executes its own zeroing.
+  Fresh direct replay with that adapter: base 3 passed / 5 defect fails,
+  corrected 8 passed / 0 failed; same five independent defect witnesses.
+  Final clean-tree targeted verification and publication checks follow.

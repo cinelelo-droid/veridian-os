@@ -1,0 +1,48 @@
+
+running 8 tests
+test mm::vmm::acknowledged_rollback_precedes_table_reclaim_with_legacy_data_quarantine ... FAILED
+test mm::vmm::anonymous_install_oom_reclaims_data_and_partial_tables ... FAILED
+test mm::vmm::failed_overwrite_restores_original_leaf_without_freeing_either_data_frame ... ok
+test mm::vmm::partial_table_oom_with_unproven_invalidation_retains_allocations ... FAILED
+test mm::vmm::rejected_argument_does_not_allocate_or_invalidate ... ok
+test mm::vmm::successful_map_keeps_data_and_tables ... ok
+test mm::vmm::unproven_rollback_preserves_neighbor_and_retains_new_child_table ... FAILED
+test mm::vmm::unproven_rollback_retains_data_and_detached_tables ... FAILED
+
+failures:
+
+failures:
+    mm::vmm::acknowledged_rollback_precedes_table_reclaim_with_legacy_data_quarantine
+    mm::vmm::anonymous_install_oom_reclaims_data_and_partial_tables
+    mm::vmm::partial_table_oom_with_unproven_invalidation_retains_allocations
+    mm::vmm::unproven_rollback_preserves_neighbor_and_retains_new_child_table
+    mm::vmm::unproven_rollback_retains_data_and_detached_tables
+
+test result: FAILED. 3 passed; 5 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+thread 'mm::vmm::acknowledged_rollback_precedes_table_reclaim_with_legacy_data_quarantine' (41118) panicked at /workspace/scratch/map-retention-zeroed-baseline/injected.rs:720:13:
+assertion `left == right` failed
+  left: [0, 3]
+ right: [0, 0]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+thread 'mm::vmm::anonymous_install_oom_reclaims_data_and_partial_tables' (41119) panicked at /workspace/scratch/map-retention-zeroed-baseline/injected.rs:686:17:
+assertion `left == right` failed
+  left: []
+ right: [0]
+
+thread 'mm::vmm::partial_table_oom_with_unproven_invalidation_retains_allocations' (41121) panicked at /workspace/scratch/map-retention-zeroed-baseline/injected.rs:698:13:
+assertion `left == right` failed
+  left: []
+ right: [0]
+
+thread 'mm::vmm::unproven_rollback_preserves_neighbor_and_retains_new_child_table' (41124) panicked at /workspace/scratch/map-retention-zeroed-baseline/injected.rs:755:13:
+assertion `left == right` failed
+  left: [0, 1]
+ right: [0, 0]
+
+thread 'mm::vmm::unproven_rollback_retains_data_and_detached_tables' (41125) panicked at /workspace/scratch/map-retention-zeroed-baseline/injected.rs:734:13:
+assertion `left == right` failed
+  left: [0, 3]
+ right: [0, 0]
