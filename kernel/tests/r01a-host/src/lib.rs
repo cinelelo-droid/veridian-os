@@ -11566,6 +11566,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_capspace", /* Re-aim (w25-audit-capspace): this lane's pin mod admitted sorted */
         "r_audit_door1", /* Re-aim (audit-door-1): this lane's pin mod admitted sorted */
         "r_audit_door2", /* Re-aim (audit-door-2): this lane's pin mod admitted sorted */
+        "r_audit_ipc_endpoint", /* Re-aim (audit-ipc-endpoint): this lane's pin mod admitted sorted */
         "r_audit_loader", /* Re-aim (w25-audit-loader): this lane's pin mod admitted sorted */
         "r_audit_mega2", /* Re-aim (w25-audit-mega2): this lane's pin mod admitted sorted */
         "r_audit_merge1", /* Re-aim (audit-merge-1): merge-audit mod admitted sorted */
@@ -12942,6 +12943,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-init-1 |",
         "| audit-iommu-1 |",
         "| audit-ipc-1 |",
+        "| audit-ipc-endpoint |", /* Re-aim (audit-ipc-endpoint): this lane's ledger row admitted sorted */
         "| audit-kvcache-1 |",
         "| audit-leftover-1 |",
         "| audit-llm-1 |",
@@ -29489,3 +29491,17 @@ pub mod r_corr_w25_fix_capspace_rev;
 // successor_admits hatch.
 /* Re-aim (audit-merge-28-w1): this lane's END decl */
 pub mod r_audit_merge28_w1;
+
+// Lane audit-ipc-endpoint (`w25-audit-ipc-endpoint`)
+// pin mod -- record-only deep audit of the IPC
+// endpoint core at wave1/integration tip 42083ca8f.
+// Audit doc docs/audits/AUDIT-IPC-ENDPOINT-W1.md;
+// findings docs/tracku/reviews/w25-ipc-endpoint.md;
+// lane card docs/tracku/AUDIT_IPC_ENDPOINT_W1.md;
+// sidecar kernel/logs/solo-integration/audit-ipc-endpoint.cmd.txt;
+// evidence kernel/logs/audit-ipc-endpoint/; TRACK-U
+// +1 END row | audit-ipc-endpoint |. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (audit-ipc-endpoint): this lane's END decl */
+pub mod r_audit_ipc_endpoint;

@@ -1,0 +1,52 @@
+TIMESTAMP: 2026-10-09T12:50Z..(run window; see git log commit time for landing)
+LANE: w25-audit-ipc-endpoint (record-only deep audit, IPC endpoint core)
+BRANCH: lane/w25-audit-ipc-endpoint
+BASE: origin/wave1/integration tip 42083ca8f
+SURFACE: kernel/src IPC endpoint core -- endpoint.rs + notification.rs queue
+  discipline, syscall IPC paths, cap/space endpoint ops, scheduler generation
+  machinery; heal re-verification F-IPC-1/F-TCB-DEEP-1/F-SYS2-1/F-SYS2-5
+PR: (this lane's PR against wave1/integration)
+VERDICT: 0c/0M/1m/3n -- all four merged heals re-derive TRUE at the pin SHA;
+  F-IE-1 (m) five residual idx-only unblock_thread arms on SignalDelivery/
+  commit-consumer paths (generation resolved then `..`-dropped);
+  F-IE-2 (n) reply_owed unconditional overwrite, silent orphan (seL4-faithful);
+  F-IE-3 (n) Notification::signal() drops popped generation (latent);
+  F-IE-4 (n) reclaim wake space.rs:1615 idx-only safe-by-lifecycle
+FINDINGS: F-IE-1 (m) abi.rs:1317 + abi.rs:1327 (IRQ-drain BoundWaiter/
+  QueueWaiter) + interrupts.rs:852 (fault-forward post-commit) +
+  space.rs:6517 + space.rs:6525 (domain-fault owner signal) -- idx-only
+  wake + gen-free TCB stamps; alloc_slot not CAP-serialized so remote
+  delete+spawn in the gap lands stamp+wake on a fresh incarnation |
+  F-IE-2 (n) reply_owed = Some unconditional at mod.rs:1184/1767/5073/
+  5183/5740/6092 + arch fastpath arms; no reply_owed.is_none() guard
+  tree-wide | F-IE-3 (n) notification.rs:407 signal() maps peer.idx only
+  | F-IE-4 (n) space.rs:1615 signal_reclaim_thread unblock_thread(idx) --
+  reclaim thread cap-unreachable, never deleted
+EVIDENCE: kernel/logs/audit-ipc-endpoint/wake-sites.txt +
+  blocked-on-writes.txt + reply-slot-sites.txt + queue-commit-sites.txt
+
+GATES (verbatim tails follow; own-module run first, then full suite,
+then abi-freeze, then rustfmt):
+
+--- own-module pins (cargo test --lib r_audit_ipc_endpoint) ---
+PENDING -- second-pass commit fills the verbatim tail
+
+--- full suite (cargo test --lib) ---
+PENDING -- ambient expected-red; verbatim tail in second-pass commit
+
+--- abi-freeze (bash tools/check-abi-freeze.sh) ---
+PENDING
+
+--- rustfmt ---
+rustfmt --edition 2021 kernel/tests/r01a-host/src/r_audit_ipc_endpoint.rs
+rustfmt --edition 2021 --check kernel/tests/r01a-host/src/r_audit_ipc_endpoint.rs -> clean (0 diffs)
+US-ASCII: zero non-ASCII bytes across the lane's authored files
+  (docs x3, pin file, TRACK-U row, lib.rs edits, .gitignore block,
+  sidecar, evidence x4)
+
+EXPECTED-RED classification: defect_ie1_irq_drain_idx_only_wake +
+defect_ie1_fault_forward_idx_only_wake +
+defect_ie1_domain_fault_idx_only_wake assert the gen-checked FIXED
+states of the five F-IE-1 arms -- red-by-design until a corr lane
+carries the generation through. All other own-module pins are green
+(the remaining 13 assert live censuses and current-state records).

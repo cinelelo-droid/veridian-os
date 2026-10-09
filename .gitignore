@@ -2901,3 +2901,14 @@ kernel/logs/w13-virtio-rng/**/target/
 # audit-merge-28-w1 sidecar rides kernel/logs/
 # solo-integration/ (not the lane's own dir):
 !kernel/logs/solo-integration/audit-merge-28-w1.cmd.txt
+
+# audit-ipc-endpoint gate logs ride kernel/logs/
+# audit-ipc-endpoint/ (brace line kept verbatim for the
+# sibling convention; the unbraced twins follow because git
+# wildmatch never expands braces in gitignore):
+!kernel/logs/audit-ipc-endpoint/**/*.{log,txt}
+!kernel/logs/audit-ipc-endpoint/**/*.log
+!kernel/logs/audit-ipc-endpoint/**/*.txt
+# audit-ipc-endpoint sidecar rides kernel/logs/
+# solo-integration/ (not the lane's own dir):
+!kernel/logs/solo-integration/audit-ipc-endpoint.cmd.txt

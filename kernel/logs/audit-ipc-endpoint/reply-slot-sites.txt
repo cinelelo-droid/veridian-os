@@ -1,0 +1,46 @@
+== reply_owed = Some( write sites ==
+kernel/src/arch/x86_64/syscall.rs:647:        receiver_entry.tcb.reply_owed = Some(current_idx);
+kernel/src/arch/x86_64/syscall.rs:802:                current_entry.tcb.reply_owed = Some(reply_idx);
+kernel/src/arch/x86_64/syscall.rs:810:                current_entry.tcb.reply_owed = Some(reply_idx);
+kernel/src/arch/x86_64/syscall.rs:824:            current_entry.tcb.reply_owed = Some(reply_idx);
+kernel/src/arch/x86_64/syscall.rs:830:            current_entry.tcb.reply_owed = Some(reply_idx);
+kernel/src/arch/x86_64/syscall.rs:836:            current_entry.tcb.reply_owed = Some(reply_idx);
+kernel/src/arch/x86_64/syscall.rs:842:            current_entry.tcb.reply_owed = Some(reply_idx);
+kernel/src/arch/x86_64/syscall.rs:850:            current_entry.tcb.reply_owed = Some(reply_idx);
+kernel/src/arch/x86_64/syscall.rs:857:            current_entry.tcb.reply_owed = Some(reply_idx);
+kernel/src/arch/x86_64/syscall.rs:881:                current_entry.tcb.reply_owed = Some(reply_idx);
+kernel/src/arch/x86_64/syscall.rs:890:                current_entry.tcb.reply_owed = Some(reply_idx);
+kernel/src/arch/x86_64/syscall.rs:903:                current_entry.tcb.reply_owed = Some(reply_idx);
+kernel/src/arch/x86_64/syscall.rs:912:                current_entry.tcb.reply_owed = Some(reply_idx);
+kernel/src/arch/x86_64/syscall.rs:939:                        current_entry.tcb.reply_owed = Some(reply_idx);
+kernel/src/arch/x86_64/syscall.rs:1061:                current_entry.tcb.reply_owed = Some(reply_idx);
+kernel/src/arch/x86_64/syscall.rs:1070:                current_entry.tcb.reply_owed = Some(reply_idx);
+kernel/src/arch/x86_64/syscall.rs:1078:            current_entry.tcb.reply_owed = Some(reply_idx);
+kernel/src/arch/x86_64/syscall.rs:1086:            current_entry.tcb.reply_owed = Some(reply_idx);
+kernel/src/arch/x86_64/syscall.rs:1099:            current_entry.tcb.reply_owed = Some(reply_idx);
+kernel/src/arch/x86_64/syscall.rs:1123:            current_entry.tcb.reply_owed = Some(reply_idx);
+kernel/src/arch/x86_64/syscall.rs:1142:                current_entry.tcb.reply_owed = Some(reply_idx);
+kernel/src/arch/x86_64/syscall.rs:1165:            current_entry.tcb.reply_owed = Some(reply_idx);
+kernel/src/arch/x86_64/syscall.rs:1210:            current_entry.tcb.reply_owed = Some(next_client_idx);
+kernel/src/sched/mod.rs:432:        t.reply_owed = Some(slot);
+kernel/src/sched/mod.rs:526:            tcb.reply_owed = Some(me);
+kernel/src/syscall/mod.rs:167:                tcb.reply_owed = Some(pending.sender_idx)
+kernel/src/syscall/mod.rs:577:                    tcb.reply_owed = Some(tx_idx)
+kernel/src/syscall/mod.rs:594:                    tcb.reply_owed = Some(tx_idx)
+kernel/src/syscall/mod.rs:1184:                            tcb.reply_owed = Some(sender_idx)
+kernel/src/syscall/mod.rs:1767:                            tcb.reply_owed = Some(sender_idx)
+kernel/src/syscall/mod.rs:5073:                                tcb.reply_owed = Some(sender_idx);
+kernel/src/syscall/mod.rs:5183:                                    tcb.reply_owed = Some(sender_idx);
+kernel/src/syscall/mod.rs:5740:                                        tcb.reply_owed = Some(next_idx)
+kernel/src/syscall/mod.rs:6092:                                tcb.reply_owed = Some(sender_idx)
+
+== reply_owed .take() consume sites ==
+kernel/src/arch/x86_64/syscall.rs:794:        let reply_idx = match current_entry.tcb.reply_owed.take() {
+kernel/src/sched/scheduler.rs:3198:            entry.tcb.reply_owed = None;
+kernel/src/sched/scheduler.rs:4336:        entry.tcb.reply_owed = None;
+kernel/src/sched/scheduler.rs:4816:        entry.tcb.reply_owed = None;
+kernel/src/sched/mod.rs:446:        t.reply_owed = None;
+kernel/src/sched/mod.rs:641:        t.reply_owed = None;
+kernel/src/syscall/mod.rs:327:            scheduler::with_tcb_mut(server_idx, |tcb| tcb.reply_owed.take()).flatten();
+kernel/src/syscall/mod.rs:5424:                            tcb.reply_owed = None;
+kernel/src/syscall/mod.rs:5467:                        tcb.reply_owed = None;
