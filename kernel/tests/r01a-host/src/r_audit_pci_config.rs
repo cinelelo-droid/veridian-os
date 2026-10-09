@@ -48,7 +48,7 @@ mod tests {
     /// The records-pin commit that fills this constant rides above it
     /// and is not counted as the lane's authored surface (mega2
     /// convention).
-    const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+    const LANE_HEAD: &str = "c87acef6530fe63d88a2704361c828812e33f587";
 
     /// The enumerated audit census set (12 files read whole) -- the
     /// recounts run over exactly this list, so the doc's totals are

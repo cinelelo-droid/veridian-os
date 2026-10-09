@@ -1,0 +1,32 @@
+# audit-pci-config sidecar -- w25-audit-pci-config
+# record-only audit lane; verbatim gate tails below.
+# pin point: 7a7fc467e2e7a29397aa93afd598ce6d8d0e3abf
+# content commit (LANE_HEAD): c87acef6530fe63d88a2704361c828812e33f587
+
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<isolated> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib r_audit_pci_config
+running 7 tests
+test r_audit_pci_config::tests::audit_docs_exist_and_pin_sha ... ok
+test r_audit_pci_config::tests::findings_rows_present ... ok
+test r_audit_pci_config::tests::defect_state_pins ... ok
+test r_audit_pci_config::tests::lexical_recount_matches_doc ... ok
+test r_audit_pci_config::tests::window_diff_is_records_only ... ok
+test r_audit_pci_config::tests::lane_records_admitted ... ok
+test r_audit_pci_config::tests::census_re_derived_at_pin_point ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 14122 filtered out; finished in 0.15s
+
+$ bash tools/check-abi-freeze.sh
+PASS (regen provenance @ ef498dc42ce8) (amendment-backed drift): 18 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 73a94cb1cbca) (amendment-backed drift): 4 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 2ab1e90cfc69) (amendment-backed drift): 18 drifted row(s) covered by 1 new marker(s)
+PASS: all 79 manifest-touching transition(s) since latest gated manifest commit 3bb2feb4a4e3 are amendment-covered
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+$ rustfmt --edition 2021 kernel/tests/r01a-host/src/r_audit_pci_config.rs && rustfmt --edition 2021 --check kernel/tests/r01a-host/src/r_audit_pci_config.rs
+rustfmt-clean
+
+$ LC_ALL=C grep -cP '[^\x00-\x7F]' <authored files>
+kernel/logs/audit-pci-config/consumer-legs.txt:0
+kernel/logs/audit-pci-config/probe-legs.txt:0
+kernel/logs/audit-pci-config/walker-table.txt:0
+(all authored files US-ASCII; .gitignore pre-existing non-ASCII lives outside this lane's added lines -- git diff shows 0 non-ASCII added bytes)
