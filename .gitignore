@@ -3023,3 +3023,14 @@ kernel/logs/w13-virtio-rng/**/target/
 # rev-w25-fix-pci-config sidecar rides kernel/logs/
 # solo-integration/:
 !kernel/logs/solo-integration/rev-w25-fix-pci-config.cmd.txt
+
+# corr-w25-physdeny-swallow evidence rides kernel/logs/
+# corr-w25-physdeny-swallow/ (brace line kept verbatim; the
+# unbraced twins follow because git wildmatch never expands
+# braces in gitignore):
+!kernel/logs/corr-w25-physdeny-swallow/**/*.{log,txt}
+!kernel/logs/corr-w25-physdeny-swallow/**/*.log
+!kernel/logs/corr-w25-physdeny-swallow/**/*.txt
+# corr-w25-physdeny-swallow sidecar rides kernel/logs/
+# solo-integration/:
+!kernel/logs/solo-integration/corr-w25-physdeny-swallow.cmd.txt

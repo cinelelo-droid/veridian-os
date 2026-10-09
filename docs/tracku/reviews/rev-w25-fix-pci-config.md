@@ -254,3 +254,16 @@ lib.rs x3 (sorted MODS + pair-adjacent ROWS after `| w25-pci-config |`
 evidence pointers live in
 `kernel/logs/solo-integration/rev-w25-fix-pci-config.cmd.txt` +
 `kernel/logs/rev-w25-fix-pci-config/`.
+
+## Corrective addendum (corr-w25-physdeny-swallow)
+
+Findings closed by the corrective lane `corr-w25-physdeny-swallow`
+(branched off the `wave1/integration` tip `28e5a5942` that carries
+this review's merge). The findings above stand verbatim; this
+section is append-only.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-PCFX-REV-1 | CLOSED | `boot_resource_hints` no longer swallows `phys_deny.push` verdicts: the five `let _ = phys_deny.push(...)` sites (main.rs) are replaced by a `push_deny` closure that maps the heapless overflow to `PlatformError::DeviceCapacityExceeded` -- the same typed error class `register_phys_deny` fails the install with -- and propagates it with `?`. The fn returns `Result<BootResourceHints, PlatformError>`; the `r02bi1_freeze_topology` caller matches the result and on `Err` prints `[PHASE2] platform manifest rejected error={:?}` + `return;`, the identical no-install behavior an install-time `Err` produces. A candidate map over `MAX_PHYS_DENY_WINDOWS` now fails the install closed instead of silently under-denying. |
+
+Defect pins: `r_rev_w25_fix_pci_config::defect_n_pcfxrev1_phys_deny_push_swallow` asserts the corrected state and is expected green at this lane's head (integrator re-verifies post-merge); the corr pin `r_corr_w25_physdeny_swallow::corr_pcfxrev1_deny_push_propagates` re-derives the healed literals host-side and `corr_pcfxrev1_overflow_model` drives the contract on a real `heapless::Vec<_, 288>` (288 accepted, the 289th propagates the typed overflow).
