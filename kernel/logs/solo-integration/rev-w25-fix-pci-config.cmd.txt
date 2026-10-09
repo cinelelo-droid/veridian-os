@@ -45,8 +45,13 @@ GATES:
      candidate count. Excluded from the green count and declared here.
 
   2. Fix module re-run at merged tip (hostile re-verification of the
-     fix lane's own gate claim "12 passed"):
-     (tail recorded at the records-pin commit)
+     fix lane's own gate claim "12 passed") -- verbatim tail:
+
+     running 12 tests
+     test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured;
+                  14215 filtered out; finished in 0.02s
+
+     Re-derives clean: all 12 fix pins green at adaf5a7cf.
 
   3. abi-freeze -- verbatim tail:
 

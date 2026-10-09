@@ -99,7 +99,7 @@ mod tests {
     /// records-pin commit that fills this constant rides above it and
     /// is not counted as the lane's authored surface (mega2
     /// convention).
-    const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+    const LANE_HEAD: &str = "c7736d7eef6711604778955e521a98c48fddfdc5";
 
     const LANE_DOC: &str = "docs/tracku/reviews/rev-w25-fix-pci-config.md";
     const FIX_DOC: &str = "docs/tracku/FIX_W25_PCI_CONFIG.md";

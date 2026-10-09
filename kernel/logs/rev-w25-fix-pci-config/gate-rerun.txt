@@ -30,6 +30,16 @@ immediately PASSes (amendment-backed drift, 2 rows/1 marker); the
 FAIL is a stale evidence-citation resolution on a historical marker,
 not this merge's surface. Final verdict: PASS (79 transitions covered).
 
-## pinned-module suite tail
-(recorded at the records-pin commit; bootstrap reds on the lane's
- own LANE_HEAD assert are the declared PENDING hatch until freeze)
+## pinned-module suite tail (records-pin commit, LANE_HEAD frozen)
+running 14 tests
+test result: FAILED. 13 passed; 1 failed; 0 ignored; 0 measured;
+             14213 filtered out
+failures: defect_n_pcfxrev1_phys_deny_push_swallow -- EXPECTED-RED,
+  asserts the corrected deny-build shape (red until the integrator
+  heals the truncation). Bootstrap red on lane_bookkeeping_and_ascii
+  was the declared PENDING hatch before LANE_HEAD froze.
+
+## paired attribution: r_fix_w25_pci_config re-run at merged tip
+running 12 tests
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured;
+             14215 filtered out
