@@ -1,0 +1,8 @@
+LANE: w25-fix-ipc-signal-wake
+BRANCH: lane/w25-fix-ipc-signal-wake
+BASE: 1f8316d0dee09829ee904d7822255e45bb6b0308 (origin/wave1-integration tip at branch)
+MISSION: heal F-IE-1 -- five residual idx-only unblock_thread( arms on
+SignalDelivery/commit-consumer paths now carry the resolved generation to
+unblock_thread_if_generation; F-IE-4 honest-checked (ruled safe-by-lifecycle).
+
+GATES: verbatim tails appended below post-run.

@@ -97,7 +97,13 @@ mod tests {
     /// Five are IPC-family (F-IE-1); `space.rs`'s
     /// third hit is the reclaim-thread wake
     /// (F-IE-4, safe-by-lifecycle).
-    const IDX_ONLY_WAKE_CENSUS: [(&str, usize); 3] = [(ABI, 2), (IRQ, 1), (SPACE, 3)];
+    // Re-aim (w25-fix-ipc-signal-wake): F-IE-1 healed -- the five
+    // IPC-family arms (abi BoundWaiter + QueueWaiter, the fault-forward
+    // committed arm, both domain-fault owner-signal arms) now wake
+    // through `unblock_thread_if_generation`; the lone idx-only survivor
+    // is the F-IE-4 reclaim wake in space.rs (verified safe-by-lifecycle).
+    // Live census 2/1/3 (6) -> 0/0/1 (1).
+    const IDX_ONLY_WAKE_CENSUS: [(&str, usize); 3] = [(ABI, 0), (IRQ, 0), (SPACE, 1)];
 
     /// Live census: every `.blocked_on = ` write
     /// site -- 12 in endpoint.rs, 3 in
@@ -110,32 +116,17 @@ mod tests {
 
     /// The five F-IE-1 defective arms (file:line,
     /// current defective text each pin watches).
+    // Re-aim (w25-fix-ipc-signal-wake): F-IE-1 healed -- the per-site
+    // needles now pin the HEALED text: each arm binds the resolved
+    // generation out of the delivery/destructure and passes the
+    // (idx, generation) pair to the gen-exact wake. A partial heal
+    // is still caught; the review citations are the frozen record.
     const DEFECT_IE1_SITES: [(&str, &str, &str); 5] = [
-        (
-            ABI,
-            "1317",
-            "crate::sched::scheduler::unblock_thread(bound_idx)",
-        ),
-        (
-            ABI,
-            "1327",
-            "crate::sched::scheduler::unblock_thread(thread_idx)",
-        ),
-        (
-            IRQ,
-            "852",
-            "crate::sched::scheduler::unblock_thread(receiver_idx)",
-        ),
-        (
-            SPACE,
-            "6517",
-            "crate::sched::scheduler::unblock_thread(thread_idx)",
-        ),
-        (
-            SPACE,
-            "6525",
-            "crate::sched::scheduler::unblock_thread(thread_idx)",
-        ),
+        (ABI, "1317", "bound_idx, bound_gen,"),
+        (ABI, "1327", "thread_idx, generation,"),
+        (IRQ, "852", "receiver_idx, generation,"),
+        (SPACE, "6517", "thread_idx, generation,"),
+        (SPACE, "6525", "thread_idx, generation,"),
     ];
 
     /// The audit doc + lane card + findings + sidecar
@@ -195,10 +186,14 @@ mod tests {
         }
     }
 
-    /// The live wake census: exactly six
+    /// The live wake census: exactly one
     /// `crate::sched::scheduler::unblock_thread(` call
-    /// sites kernel-wide (five F-IE-1 + reclaim), 25
-    /// `unblock_thread_if_generation(` call sites, 4
+    /// site kernel-wide (the F-IE-4 reclaim wake -- the
+    /// five F-IE-1 arms are gen-exact since
+    /// w25-fix-ipc-signal-wake), 31
+    /// `unblock_thread_if_generation(` call sites
+    /// kernel-wide (mod.rs 23 + sched 3 + abi 2 +
+    /// irq 1 + space 2), 4
     /// `unblock_thread_if_pending_send_error(` sites.
     #[test]
     fn site_table_wake_census() {
@@ -211,7 +206,19 @@ mod tests {
             assert_eq!(got, want, "live idx-only unblock census drifted in {path}");
             idx_only += got;
         }
-        assert_eq!(idx_only, 6, "idx-only wake census");
+        // Re-aim (w25-fix-ipc-signal-wake): 6 -> 1, the F-IE-4
+        // reclaim wake is the only idx-only survivor.
+        assert_eq!(idx_only, 1, "idx-only wake census");
+        // Re-aim (w25-fix-ipc-signal-wake): the healed arms' gen-exact
+        // wakes are now part of the live census -- 2 in abi.rs
+        // (BoundWaiter + QueueWaiter), 1 in interrupts.rs (the
+        // committed arm), 2 in space.rs (the domain-fault arms).
+        for (path, want) in [(ABI, 2usize), (IRQ, 1), (SPACE, 2)] {
+            let got = read_anchor(path)
+                .matches("unblock_thread_if_generation(")
+                .count();
+            assert_eq!(got, want, "gen-exact wake census drifted in {path}");
+        }
         let sched = read_anchor(SCHED);
         assert_eq!(
             sched
@@ -466,19 +473,42 @@ mod tests {
     /// assert their FIXED states; this pin records the
     /// observed defective text so a heal that lands
     /// only partially is caught both ways).
+    /// Re-aim (w25-fix-ipc-signal-wake): the heal landed
+    /// -- the needles now pin the healed per-site text
+    /// (resolved generation bound out of the delivery,
+    /// gen-exact stamp+wake); the review citations are
+    /// unchanged (frozen record).
     #[test]
     fn defect_ie1_sites_verbatim() {
         for (path, line, text) in DEFECT_IE1_SITES {
             let src = read_anchor(path);
             assert!(
                 src.contains(text),
-                "F-IE-1 defective arm missing at {path}:{line}"
+                "F-IE-1 healed arm missing at {path}:{line}"
             );
             let review = read_anchor(REVIEW);
             let base = path.rsplit('/').next().unwrap_or(path);
             assert!(
                 review.contains(&format!("{base}:{line}")),
                 "review must cite {base}:{line}"
+            );
+        }
+        // Re-aim (w25-fix-ipc-signal-wake): the healed shape census
+        // -- every arm now wakes through the gen-exact door, and
+        // every stamp path that ran idx-only runs through
+        // `with_tcb_mut_if_generation` (the committed arm's stamp is
+        // `commit_pending_ipc`, which carries the generation already).
+        for (path, gen_wakes, gen_stamps) in [(ABI, 2usize, 2usize), (IRQ, 1, 0), (SPACE, 2, 2)] {
+            let src = read_anchor(path);
+            assert_eq!(
+                src.matches("unblock_thread_if_generation(").count(),
+                gen_wakes,
+                "gen-exact wake census drifted in {path}"
+            );
+            assert_eq!(
+                src.matches("with_tcb_mut_if_generation(").count(),
+                gen_stamps,
+                "gen-exact stamp census drifted in {path}"
             );
         }
     }

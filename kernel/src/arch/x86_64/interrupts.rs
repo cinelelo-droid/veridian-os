@@ -846,10 +846,17 @@ fn handle_user_fault(frame: &InterruptFrame, fault_addr: u64) -> bool {
                             cap_count: 0,
                         },
                     )
+                    .then_some(p.generation)
                 })
-                .unwrap_or(false);
-            if committed {
-                crate::sched::scheduler::unblock_thread(receiver_idx);
+                .flatten();
+            if let Some(generation) = committed {
+                // w25-ipc-signal-wake (F-IE-1): the wake revalidates
+                // the incarnation the commit just proved -- a slot
+                // recycled between commit and wake drops the stale
+                // Ready flip.
+                crate::sched::scheduler::unblock_thread_if_generation(
+                    receiver_idx, generation,
+                );
             }
             crate::sched::scheduler::block_current(crate::sched::tcb::ThreadState::Faulted);
             true

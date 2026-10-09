@@ -2944,3 +2944,14 @@ kernel/logs/w13-virtio-rng/**/target/
 # audit-merge-29-w1 sidecar rides kernel/logs/
 # solo-integration/.
 !kernel/logs/solo-integration/audit-merge-29-w1.cmd.txt
+
+# fix-w25-ipc-signal-wake gate logs ride kernel/logs/
+# fix-w25-ipc-signal-wake/ (brace line kept verbatim for the
+# record; the unbraced twins carry the pattern -- brace
+# expansion is not a gitignore feature).
+!kernel/logs/fix-w25-ipc-signal-wake/**/*.{log,txt}
+!kernel/logs/fix-w25-ipc-signal-wake/**/*.log
+!kernel/logs/fix-w25-ipc-signal-wake/**/*.txt
+# fix-w25-ipc-signal-wake sidecar rides kernel/logs/
+# solo-integration/ (not the lane's own dir):
+!kernel/logs/solo-integration/fix-w25-ipc-signal-wake.cmd.txt

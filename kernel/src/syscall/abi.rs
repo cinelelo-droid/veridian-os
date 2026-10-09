@@ -1302,29 +1302,54 @@ pub fn drain_pending_irq_deliveries() {
         match delivered {
             Some(crate::cap::space::SignalDelivery::BoundWaiter {
                 thread_idx: bound_idx,
+                generation: bound_gen,
                 word: bound_word,
-                ..
             }) => {
                 // The door's BoundWaiter stamp, verbatim: the splice
                 // already ran under the hold; arm the signal-class
                 // wake and disarm the armed deadline.
-                crate::sched::scheduler::with_tcb_mut(bound_idx, |tcb| {
-                    tcb.notification_bits = bound_word;
-                    tcb.ipc_notified = true;
-                    tcb.ipc_deadline = 0;
-                    tcb.ipc_timed_out = false;
-                });
-                crate::sched::scheduler::unblock_thread(bound_idx);
+                // w25-ipc-signal-wake (F-IE-1): stamp + wake both
+                // revalidate the (idx, generation) the delivery
+                // resolved under CAP_SPACE -- `alloc_slot` is not
+                // CAP-serialized, so a remote delete+spawn in the
+                // gap must not inherit the stamp or the wake.
+                let armed = crate::sched::scheduler::with_tcb_mut_if_generation(
+                    bound_idx,
+                    bound_gen,
+                    |tcb| {
+                        tcb.notification_bits = bound_word;
+                        tcb.ipc_notified = true;
+                        tcb.ipc_deadline = 0;
+                        tcb.ipc_timed_out = false;
+                    },
+                );
+                if armed.is_some() {
+                    crate::sched::scheduler::unblock_thread_if_generation(
+                        bound_idx, bound_gen,
+                    );
+                }
             }
             Some(crate::cap::space::SignalDelivery::QueueWaiter {
                 thread_idx,
+                generation,
                 word,
-                ..
             }) => {
-                crate::sched::scheduler::with_tcb_mut(thread_idx, |tcb| {
-                    tcb.notification_bits = word
-                });
-                crate::sched::scheduler::unblock_thread(thread_idx);
+                // w25-ipc-signal-wake (F-IE-1): same generation-exact
+                // shape as the door arm -- the pop captured (idx,
+                // generation) under CAP_SPACE; a recycled slot drops
+                // the stamp and the wake.
+                let armed = crate::sched::scheduler::with_tcb_mut_if_generation(
+                    thread_idx,
+                    generation,
+                    |tcb| {
+                        tcb.notification_bits = word
+                    },
+                );
+                if armed.is_some() {
+                    crate::sched::scheduler::unblock_thread_if_generation(
+                        thread_idx, generation,
+                    );
+                }
             }
             Some(crate::cap::space::SignalDelivery::Idle) => {
                 // Notification resolved but nothing consumed — the
