@@ -1,0 +1,95 @@
+BASE c6f9a186: (13077, 942, 19)
+CONTENT cba195f5: (13092, 931, 19)
+Head-only: 1; base-only: 12
+
+r_audit_loader::tests::lexical_recount_matches_doc
+
+thread 'r_audit_loader::tests::lexical_recount_matches_doc' (178190) panicked at src/r_audit_loader.rs:154:9:
+assertion `left == right` failed: scope line total drifted
+  left: 18989
+ right: 18981
+
+BASE-ONLY WITNESSES
+r_corr_ipc_fase0::evidence_and_bookkeeping
+
+thread 'r_corr_ipc_fase0::evidence_and_bookkeeping' (170045) panicked at src/r_corr_ipc_fase0.rs:533:5:
+assertion `left == right` failed: kernel/src drifted — this lane is model-only
+  left: 167220
+ right: 167347
+
+r_corr_w5_sharedframe_nested::tests::f1_r014_cluster_cells_reaimed
+
+thread 'r_corr_w5_sharedframe_nested::tests::f1_r014_cluster_cells_reaimed' (173312) panicked at src/r_corr_w5_sharedframe_nested.rs:226:9:
+assertion `left == right` failed: F-W5SN-REV-1: R0_14 `cap/` LoC cell != live recount
+  left: 19195
+ right: 19238
+
+r_corr_w5_sharedframe_protect_leaf::tests::f1_r014_total_reaimed_at_live_recount
+
+thread 'r_corr_w5_sharedframe_protect_leaf::tests::f1_r014_total_reaimed_at_live_recount' (173320) panicked at src/r_corr_w5_sharedframe_protect_leaf.rs:161:9:
+assertion `left == right` failed: F-W5PL-REV-1: R0_14 total row != live recount (167347)
+  left: 167220
+ right: 167347
+
+r_corr_w6_dma_bind_perms::tests::evidence_and_bookkeeping
+
+thread 'r_corr_w6_dma_bind_perms::tests::evidence_and_bookkeeping' (173338) panicked at src/r_corr_w6_dma_bind_perms.rs:517:9:
+assertion `left == right` failed: R0_14 total LoC drifted
+  left: 167220
+ right: 167347
+
+r_corr_w7_linux_guest_init::tests::evidence_and_bookkeeping
+
+thread 'r_corr_w7_linux_guest_init::tests::evidence_and_bookkeeping' (173376) panicked at src/r_corr_w7_linux_guest_init.rs:268:9:
+assertion `left == right` failed: R0_14 total LoC drifted
+  left: 167220
+ right: 167347
+
+r_corr_w7_sf_dma_unbind::tests::evidence_and_bookkeeping
+
+thread 'r_corr_w7_sf_dma_unbind::tests::evidence_and_bookkeeping' (173382) panicked at src/r_corr_w7_sf_dma_unbind.rs:616:9:
+assertion `left == right` failed: R0_14 total LoC drifted
+  left: 167220
+ right: 167347
+
+r_corr_w8_dma_bind_widen::tests::evidence_and_bookkeeping
+
+thread 'r_corr_w8_dma_bind_widen::tests::evidence_and_bookkeeping' (173391) panicked at src/r_corr_w8_dma_bind_widen.rs:471:9:
+assertion `left == right` failed: R0_14 total LoC drifted
+  left: 167220
+ right: 167347
+
+r_corr_w8_sparse_init_null::tests::evidence_and_bookkeeping
+
+thread 'r_corr_w8_sparse_init_null::tests::evidence_and_bookkeeping' (173398) panicked at src/r_corr_w8_sparse_init_null.rs:297:9:
+assertion `left == right` failed: R0_14 total LoC drifted
+  left: 167220
+ right: 167347
+
+r_corr_w9_native_halt_console::tests::evidence_and_bookkeeping
+
+thread 'r_corr_w9_native_halt_console::tests::evidence_and_bookkeeping' (173414) panicked at src/r_corr_w9_native_halt_console.rs:309:9:
+assertion `left == right` failed: R0_14 total LoC drifted
+  left: 167220
+ right: 167347
+
+r_rev_w5_sharedframe_nested::tests::defect_n_w5sn_rev1_r014_cluster_census
+
+thread 'r_rev_w5_sharedframe_nested::tests::defect_n_w5sn_rev1_r014_cluster_census' (191915) panicked at src/r_rev_w5_sharedframe_nested.rs:622:9:
+assertion `left == right` failed: F-W5SN-REV-1: R0_14 `cap/` LoC cell != live recount
+  left: 19195
+ right: 19238
+
+r_w5_sharedframe_rights_narrowing::tests::r0_14_cap_cluster_cell_tracks_space_rs
+
+thread 'r_w5_sharedframe_rights_narrowing::tests::r0_14_cap_cluster_cell_tracks_space_rs' (195443) panicked at src/r_w5_sharedframe_rights_narrowing.rs:878:9:
+assertion `left == right` failed: R0_14 `cap/` LoC cell != live recount
+  left: 19195
+ right: 19238
+
+r_w6_dma_bind_perms::tests::census_cells_and_bookkeeping
+
+thread 'r_w6_dma_bind_perms::tests::census_cells_and_bookkeeping' (195458) panicked at src/r_w6_dma_bind_perms.rs:889:9:
+assertion `left == right` failed: R0_14 total LoC drifted
+  left: 167220
+ right: 167347

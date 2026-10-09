@@ -1,0 +1,12 @@
+r_corr_ipc_fase0::evidence_and_bookkeeping
+r_corr_w5_sharedframe_nested::tests::f1_r014_cluster_cells_reaimed
+r_corr_w5_sharedframe_protect_leaf::tests::f1_r014_total_reaimed_at_live_recount
+r_corr_w6_dma_bind_perms::tests::evidence_and_bookkeeping
+r_corr_w7_linux_guest_init::tests::evidence_and_bookkeeping
+r_corr_w7_sf_dma_unbind::tests::evidence_and_bookkeeping
+r_corr_w8_dma_bind_widen::tests::evidence_and_bookkeeping
+r_corr_w8_sparse_init_null::tests::evidence_and_bookkeeping
+r_corr_w9_native_halt_console::tests::evidence_and_bookkeeping
+r_rev_w5_sharedframe_nested::tests::defect_n_w5sn_rev1_r014_cluster_census
+r_w5_sharedframe_rights_narrowing::tests::r0_14_cap_cluster_cell_tracks_space_rs
+r_w6_dma_bind_perms::tests::census_cells_and_bookkeeping

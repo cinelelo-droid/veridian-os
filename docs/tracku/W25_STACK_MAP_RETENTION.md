@@ -70,8 +70,8 @@ and exact root generation passed to unwind. Four generated-source negative
 controls remove each protection, whitelist uncertain errors or retain all
 safe refusals; none modifies production source.
 
-SYS_TCB_CONFIGURE remains row 17, with the same arguments, 0 success,
-MAX refusal, authority checks, stack VA/top, user/writable/NX flags and W^X.
+SYS_TCB_CONFIGURE remains row 17, with the same arguments, automatic
+stack-top success, manual-stack 0 and MAX refusal, authority checks, stack VA/top, user/writable/NX flags and W^X.
 The section-13 naming record and scoped rebake cover exactly its body hash
 and that record. No syscall constant, register map or wire type changes.
 No new locks or unsafe sites are introduced. Active R0_14 LoC cells for
@@ -84,3 +84,45 @@ No QEMU/KVM or hardware TLB claim. The clean base/head full-host comparison,
 source-witness classification, kernel checks, feature build and scoped ABI
 provenance receipts are appended after execution. A global suite with
 inherited failures is never reported as globally green.
+
+## Final comparison and dispositions
+
+Clean full base c6f9a186: 13077 passed / 942 failed / 19 ignored,
+1783.31s. Clean full production head cba195f5: 13092 passed /
+931 failed / 19 ignored, 1770.27s. Four own tests pass. Twelve
+base-only failures heal because the active R0_14 count cells are accurate.
+The one head-only failure is r_audit_loader's historical lexical census:
+live component source grows by eight lines while its report explicitly
+names immutable audited BASE a98ea2543. That single test now reads all
+62 files at the named BASE; every line/token/count assertion is preserved.
+Its other live defect checks are untouched. Full suite is not rerun after
+this source-pin and record-only repair; targeted checks are recorded below.
+
+All 930 common failure witnesses were inspected: 672 identical after
+path/thread-ID normalization; 258 changed in 32 groups. Changes are numeric
+censuses, broadened old lane diff windows, stale UTF-8 slicing/line anchors,
+new classifier copies of existing refusal strings and assertions progressing
+to later stale counters after R0_14 correction. r_comp_corr's already-red
+old slice assertion names frames_mapped instead of reclaim_from; the four
+boundary fault cases execute the new slice's behavior. No changed behavioral
+failure was found. Common reds are retained on record, not called green.
+
+The original section-13 record's "0 success" shorthand is clarified by a
+new append-only naming record: automatic stack top, manual 0, refusal MAX.
+Production success/bind/release tails are byte-identical to c6f9a186. Only
+this clarification record's manifest entry is additionally baked; the
+original marker stays verbatim. Kernel default check, eleven-package feature
+check including component-manifest, featured release and committed ABI
+provenance pass. Four generated-source mutants fail with 13/4, 11/6, 6/11
+and 14/3, respectively. Raw suite/source/build logs remain in scratch;
+checked-in copies strip only trailing whitespace and terminal blank lines.
+
+A separate worktree is preparing stack zeroing before publication after
+two byte-level probes found recycled contents. This retention branch does
+not claim to solve that separate confidentiality defect.
+
+Final targeted validation: 48 passed / 0 failed, selecting the exact loader
+census name plus four own checks and prior Frame/table/VMM/reclaim/ABI
+regressions. An earlier broad census filter additionally picked two known
+inherited capspace/mega2 reds; that command remains in scratch. No test
+assertion or historical audit total was weakened.

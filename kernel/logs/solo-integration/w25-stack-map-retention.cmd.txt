@@ -13,3 +13,17 @@ Full host comparison: separate clean roots/targets, neutral /tmp cwd, CARGO_INCR
 First baseline link interrupted by full disk (ld signal 7), preserved in scratch. Build caches cleaned and obsolete own clean worktree removed; logs/source retained. Next invocation inherited in-repo .cargo config (duplicate core E0152), preserved; corrected to neutral cwd for the same source. No tests weakened.
 Scoped manifest rebake: exactly one SYS_TCB_CONFIGURE body plus its section-13 record; two drifted rows covered by one marker. Correct row number 17 recorded before the atomic content commit.
 Retention has no recovery queue. Component proof is conditional hardening; fresh-root remote timeout reachability is not claimed. Kernel/full-host gates pending, appended below after execution.
+
+FINAL PRODUCTION HEAD: cba195f547fe4319d4eb5bf9260f52cda9981420.
+Full clean base: 13077 passed / 942 failed / 19 ignored, 1783.31s.
+Full clean head: 13092 passed / 931 failed / 19 ignored, 1770.27s.
+Head-only 1 (historical loader census); base-only 12 (active R0_14 count repairs).
+930 common witnesses inspected: 672 identical after repo/target path and thread-ID normalization; 258 changed in 32 groups, census/diff-window/anchor/duplicated classifier string classes and later inherited assertions. No changed behavioral witness found.
+Historical loader census re-aim reads the 62 audited files at its existing BASE; every asserted number/token preserved. Other defect checks unchanged. No full rerun after this test/record-only repair.
+Final scoped target: 48 passed / 0 failed; new 4 + prior Frame/table/VMM/reclaim/ABI guards + exact loader census test. An earlier broad-name filter also selected two already-red capspace/mega2 censuses; preserved in scratch, exact intended filter passes.
+Default kernel check PASS; eleven-package featured check incl component-manifest PASS 9.23s; featured release PASS 26.33s.
+Negative controls rejected 13/4, 11/6, 6/11, 14/3; source hashes in receipts.
+Section-13 append-only clarification corrects success shorthand: automatic top, manual 0, refusal MAX. Success/bind/release tail byte-identical to base; original marker preserved. Additional manifest transition is record-only and atomic with the naming clarification.
+Full suite raw logs and generated sources remain in scratch. Copies normalize only line-end whitespace/terminal blank lines. Whole lane diff vs c6f9a186 checked; own files ASCII. Source unchanged after cba195f5.
+Both full suites ran with heavy compilers serialized. Full host timings slower than earlier lanes; no omitted tests.
+Publication: branch push only, integration pending; no PR.

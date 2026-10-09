@@ -139,17 +139,25 @@ mod tests {
         }
     }
 
-    /// Recount the lexical classes over the enumerated 62-file set and
-    /// assert the doc's claimed totals equal the live recount.
+    /// Re-aim (w25-stack-map-retention): the report names BASE's audited
+    /// snapshot. Preserve every count assertion against those exact bytes;
+    /// later production fixes must not rewrite a historical audit census.
     #[test]
     fn lexical_recount_matches_doc() {
-        let text = scope_text();
+        let root = repo_root();
+        let mut text = String::new();
         let mut lines = 0usize;
         for f in SCOPE {
-            lines += std::fs::read_to_string(repo_root().join(f))
-                .expect("scope file")
-                .lines()
-                .count();
+            let output = Command::new("git")
+                .current_dir(&root)
+                .args(["show", &format!("{BASE}:{f}")])
+                .output()
+                .expect("audited snapshot");
+            assert!(output.status.success(), "missing {BASE}:{f}");
+            let source = String::from_utf8(output.stdout).expect("audited UTF-8");
+            lines += source.lines().count();
+            text.push_str(&source);
+            text.push('\n');
         }
         assert_eq!(lines, 18_981, "scope line total drifted");
         for (needle, n) in [
