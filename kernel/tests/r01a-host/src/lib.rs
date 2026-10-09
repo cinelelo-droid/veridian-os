@@ -12411,6 +12411,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_fix_pci_config", /* Re-aim (rev-w25-fix-pci-config): review pin mod admitted sorted */
         "r_rev_w25_fix_tlb_liveness", /* Re-aim (rev-w25-fix-tlb-liveness): review pin mod admitted sorted */
         "r_rev_w25_fix_untyped_retype", /* Re-aim (rev-w25-fix-untyped-retype): review pin mod admitted sorted */
+        "r_rev_w25_fix_vspace_memory", /* Re-aim (rev-w25-fix-vspace-memory): review pin mod admitted sorted */
         "r_rev_w25_fix_vspace_ucv", /* Re-aim (rev-w25-fix-vspace-ucv): review pin mod admitted sorted */
         "r_rev_w25_fork_exec", /* Re-aim (rev-w25-fork-exec): review pin mod admitted sorted */
         "r_rev_w25_fspick", /* Re-aim (rev-w25-fspick): review pin mod admitted sorted */
@@ -14142,6 +14143,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-vmm-atomicity |", /* Re-aim (w25-vmm-atomicity): this lane's ledger row admitted sorted */
         "| w25-vmm-destroy |", /* Re-aim (w25-vmm-destroy): this lane's ledger row admitted sorted */
         "| w25-vspace-memory |", /* Re-aim (fix-w25-vspace-memory): this lane's ledger row admitted sorted */
+        "| rev-w25-fix-vspace-memory |", /* Re-aim (rev-w25-fix-vspace-memory): review ledger row admitted (pair-adjacent to the impl row) */
         "| w25-vmx-ept |",       /* Re-aim (w25-vmx-ept): this lane's ledger row admitted sorted */
         "| w25-xattr |",         /* Re-aim (w25-xattr): this lane's ledger row admitted sorted */
         "| w25-xattr-rev |", /* Re-aim (rev-w25-xattr): review ledger row admitted sorted (pair-adjacent to the impl row) */
@@ -30261,3 +30263,20 @@ pub mod r_corr_w25_fix_irq_ipi_rev;
 // at END -- every prior decl before it.
 /* Re-aim (rev-w25-fix-fault-entry): this lane's END decl */
 pub mod r_rev_w25_fix_fault_entry;
+
+// Lane rev-w25-fix-vspace-memory: hostile independent verification
+// of the fix-w25-vspace-memory merge c92e8e23a (parents 68ae03710
+// integration / 3b47a3caf lane tip; lane head
+// 8a0f861205c970e633690fae64ba5d4762f6fafd; audit base ba94bf018),
+// reviewed at merged tip c92e8e23a. RECORD-ONLY: re-derives all ten
+// F-VS heals + merge byte-honesty; verdict REVISE 0c/0M/2m/1n
+// (F-VSM-REV-1 epoch cell outside prior_arm, F-VSM-REV-2 unmap
+// outcome discards at loader/sched/helpers/sysmod, F-VSM-REV-3
+// table-free before acknowledged shootdown). Review doc
+// docs/tracku/reviews/w25-fix-vspace-memory.md; sidecar kernel/logs/
+// solo-integration/rev-w25-fix-vspace-memory.cmd.txt; evidence
+// kernel/logs/rev-w25-fix-vspace-memory/; TRACK-U +1 END row
+// | rev-w25-fix-vspace-memory |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (rev-w25-fix-vspace-memory): this lane's END decl */
+pub mod r_rev_w25_fix_vspace_memory;

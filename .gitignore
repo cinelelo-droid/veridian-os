@@ -3312,3 +3312,13 @@ kernel/logs/w13-virtio-rng/**/target/
 # rev-w25-fix-fault-entry sidecar rides kernel/logs/
 # solo-integration/ (bare filename negation)
 !kernel/logs/solo-integration/rev-w25-fix-fault-entry.cmd.txt
+!kernel/logs/solo-integration/fix-w25-vspace-memory.cmd.txt# rev-w25-fix-vspace-memory evidence dir (the hostile review of the
+# merged fix-w25-vspace-memory lane); brace line kept verbatim for the
+# sibling convention, unbraced twins carry the real negation on git
+# 2.34.1:
+!kernel/logs/rev-w25-fix-vspace-memory/**/*.{log,txt}
+!kernel/logs/rev-w25-fix-vspace-memory/**/*.log
+!kernel/logs/rev-w25-fix-vspace-memory/**/*.txt
+# rev-w25-fix-vspace-memory sidecar rides kernel/logs/solo-integration/
+# (not the lane's own dir):
+!kernel/logs/solo-integration/rev-w25-fix-vspace-memory.cmd.txt
