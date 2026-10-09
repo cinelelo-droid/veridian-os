@@ -645,13 +645,13 @@ mod tests {
         let tracker = read_anchor(TRACKER);
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
-            1_165,
+            1_166,
             "TRACK-U row census"
         );
         let lib = read_anchor(LIB_RS);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_378,
+            1_379,
             "pub mod decl census"
         );
         let src = std::fs::read_dir(anchor_path("kernel/tests/r01a-host/src")).expect("src dir");
@@ -664,7 +664,7 @@ mod tests {
             }
         }
         let mine = read_anchor(SELF_RS).matches("fn defect_").count();
-        assert_eq!(sites, 1_158 + mine, "defect-site census drifted");
+        assert_eq!(sites, 1_163 + mine, "defect-site census drifted");
         // kernel/src census anchors + the R0_14 total cell.
         assert_eq!(dir_loc("kernel/src"), 167_893, "kernel/src total loc");
         assert_eq!(dir_loc("kernel/src/arch"), 20_185, "arch loc");
