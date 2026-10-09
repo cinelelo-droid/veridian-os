@@ -11563,6 +11563,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r42_6",
         "r42_rev",
         "r_arch_audit1",
+        "r_audit_capspace", /* Re-aim (w25-audit-capspace): this lane's pin mod admitted sorted */
         "r_audit_door1", /* Re-aim (audit-door-1): this lane's pin mod admitted sorted */
         "r_audit_door2", /* Re-aim (audit-door-2): this lane's pin mod admitted sorted */
         "r_audit_mega2", /* Re-aim (w25-audit-mega2): this lane's pin mod admitted sorted */
@@ -13674,6 +13675,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-arch-diag |", /* Re-aim (w25-arch-diag): this lane's ledger row admitted sorted */
         "| w25-aio |", /* Re-aim (w25-aio): this lane's ledger row admitted sorted */
         "| w25-aio-rev |", /* Re-aim (rev-w25-aio): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-audit-capspace |", /* Re-aim (w25-audit-capspace): this lane's ledger row admitted sorted */
         "| w25-audit-mega2 |", /* Re-aim (w25-audit-mega2): this lane's ledger row admitted sorted */
         "| corr-w25-audit-mega2 |", /* Re-aim (corr-w25-audit-mega2): corr ledger row admitted pair-adjacent to the audit row */
         "| w25-audit-mega2-rev |", /* Re-aim (rev-w25-audit-mega2): review ledger row admitted sorted (pair-adjacent to the impl row) */
@@ -29253,3 +29255,17 @@ pub mod r_audit_merge26_w1;
 // reader carries the successor_admits hatch.
 /* Re-aim (fix-w25-virtio-dev): this lane's END decl */
 pub mod r_fix_w25_virtio_dev;
+
+// Lane `w25-audit-capspace`: record-only internal audit lane --
+// exhaustive hostile audit of kernel/src/cap/space.rs + cap
+// lifecycle internals (cdt.rs, cnode.rs, capability.rs, untyped.rs,
+// mod.rs, transfer_policy.rs, ipc_test.rs) pinned at
+// 4acb0718e20672b964463d0233716eebbb403807 (8 files, 19,119 lines).
+// Findings F-CS-1..3 (2 CONFIRMED incl. the alloc_node retired-node
+// spurious-failure arm, 1 SUSPECT) in
+// docs/tracku/reviews/w25-capspace.md; sidecar
+// kernel/logs/solo-integration/w25-audit-capspace.cmd.txt;
+// TRACK-U +1 END row | w25-audit-capspace |. Decl at END -- every
+// prior END-reaching reader carries the successor_admits hatch.
+/* Re-aim (w25-audit-capspace): this lane's END decl */
+pub mod r_audit_capspace;

@@ -1,0 +1,32 @@
+TIMESTAMP 2026-10-09 w25-audit-capspace gate run
+RUNNER devin session devin-0b4cd48108d14044a60f50c68cb2f53c
+BRANCH lane/w25-audit-capspace (base wave1/integration @4acb0718e20672b964463d0233716eebbb403807)
+VERDICT records-only authored window; zero kernel/src/cap production bytes
+SCOPE kernel/src/cap/{capability,cdt,cnode,ipc_test,mod,space,transfer_policy,untyped}.rs -- 8 files 19119 lines
+FINDINGS F-CS-1 n CONFIRMED alloc_node retired free-node spurious-None arm (cdt.rs:415-421);
+FINDINGS F-CS-2 n CONFIRMED latent edge-mint-before-insert / remove-before-insert orderings (space.rs:2530-2533, 12163-12178);
+FINDINGS F-CS-3 n SUSPECT dma_ref_count saturation asymmetry (space.rs:5659 vs 5753)
+EXPECTED-RED none in this lane's own authored surfaces
+PAIRED ATTRIBUTION single lane; no corr/rev pair on this branch
+GATES
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=/tmp/w25capspace-target cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib r_audit_capspace
+running 7 tests
+test r_audit_capspace::tests::audit_doc_exists_and_pins_sha ... ok
+test r_audit_capspace::tests::self_audit_section ... ok
+test r_audit_capspace::tests::findings_rows_present ... ok
+test r_audit_capspace::tests::defect_state_pins ... ok
+test r_audit_capspace::tests::window_diff_is_records_only ... ok
+test r_audit_capspace::tests::lane_records_admitted ... ok
+test r_audit_capspace::tests::lexical_recount_matches_doc ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 13962 filtered out; finished in 0.04s
+
+$ bash tools/check-abi-freeze.sh
+PASS: all 79 manifest-touching transition(s) since latest gated manifest commit 3bb2feb4a4e3 are amendment-covered
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+$ rustfmt --edition 2021 kernel/tests/r01a-host/src/r_audit_capspace.rs
+(exit 0, no diff)
+
+$ grep -cP '[^\x00-\x7F]' <authored files>
+0 (docs/tracku/reviews/w25-capspace.md, kernel/tests/r01a-host/src/r_audit_capspace.rs, kernel/logs/solo-integration/w25-audit-capspace.cmd.txt; TRACK-U/.gitignore diff lines: 0 non-ASCII added)
