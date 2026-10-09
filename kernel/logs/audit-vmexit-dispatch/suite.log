@@ -1,76 +1,23 @@
+=== own-module suite @ merged branch head (post-union-resolve) ===
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<worktree> CARGO_TARGET_DIR=/tmp/tg-vxd cargo test --manifest-path <worktree>/kernel/tests/r01a-host/Cargo.toml --lib r_audit_vmexit_dispatch
+
 running 17 tests
 test r_audit_vmexit_dispatch::audit_doc_exists_and_pins_sha ... ok
+test r_audit_vmexit_dispatch::defect_vxd4_io_string_ops_decode_or_refuse ... FAILED
 test r_audit_vmexit_dispatch::defect_vxd3_kick_preserves_exit_record ... FAILED
 test r_audit_vmexit_dispatch::defect_vxd2_svm_maps_fail_closed ... FAILED
-test r_audit_vmexit_dispatch::defect_vxd4_io_string_ops_decode_or_refuse ... FAILED
 test r_audit_vmexit_dispatch::defect_vxd1_unhandled_instruction_never_retires ... FAILED
-test r_audit_vmexit_dispatch::added_files_ascii ... ok
 test r_audit_vmexit_dispatch::defect_vxd5_cr0_write_fixed_reconciled ... FAILED
 test r_audit_vmexit_dispatch::defect_vxd6_no_post_advance_partial_commit ... FAILED
+test r_audit_vmexit_dispatch::added_files_ascii ... ok
 test r_audit_vmexit_dispatch::findings_rows_present ... ok
 test r_audit_vmexit_dispatch::defect_vxd7_svm_wrmsr_legality_fold ... FAILED
-test r_audit_vmexit_dispatch::lexical_recount ... ok
 test r_audit_vmexit_dispatch::defect_vxd8_lapic_window_sole_owner ... FAILED
 test r_audit_vmexit_dispatch::honest_negatives_hold ... ok
+test r_audit_vmexit_dispatch::lexical_recount ... ok
 test r_audit_vmexit_dispatch::defective_sites_verbatim_at_pin ... ok
 test r_audit_vmexit_dispatch::window_diff_is_records_only ... ok
 test r_audit_vmexit_dispatch::lane_records_admitted ... ok
 test r_audit_vmexit_dispatch::census_re_derived_at_pin_point ... ok
 
-failures:
-
----- r_audit_vmexit_dispatch::defect_vxd3_kick_preserves_exit_record stdout ----
-
-thread 'r_audit_vmexit_dispatch::defect_vxd3_kick_preserves_exit_record' (12010) panicked at src/r_audit_vmexit_dispatch.rs:183:5:
-heal: VMX kick consume precedes the guest-RIP advance
-note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
-
----- r_audit_vmexit_dispatch::defect_vxd2_svm_maps_fail_closed stdout ----
-
-thread 'r_audit_vmexit_dispatch::defect_vxd2_svm_maps_fail_closed' (12009) panicked at src/r_audit_vmexit_dispatch.rs:159:5:
-heal: MSRPM is filled 0xff at SvmMaps construction
-
----- r_audit_vmexit_dispatch::defect_vxd4_io_string_ops_decode_or_refuse stdout ----
-
-thread 'r_audit_vmexit_dispatch::defect_vxd4_io_string_ops_decode_or_refuse' (12011) panicked at src/r_audit_vmexit_dispatch.rs:207:5:
-heal: the VMX IO arm consults the string-operation bit (qual bit 4)
-
----- r_audit_vmexit_dispatch::defect_vxd1_unhandled_instruction_never_retires stdout ----
-
-thread 'r_audit_vmexit_dispatch::defect_vxd1_unhandled_instruction_never_retires' (12008) panicked at src/r_audit_vmexit_dispatch.rs:147:9:
-heal: never-emulated unconditional reason | 11  // GETSEC left the RIP-advance allowlist
-
----- r_audit_vmexit_dispatch::defect_vxd5_cr0_write_fixed_reconciled stdout ----
-
-thread 'r_audit_vmexit_dispatch::defect_vxd5_cr0_write_fixed_reconciled' (12012) panicked at src/r_audit_vmexit_dispatch.rs:225:5:
-heal: guest CR0 write is fixed-bit reconciled, not verbatim
-
----- r_audit_vmexit_dispatch::defect_vxd6_no_post_advance_partial_commit stdout ----
-
-thread 'r_audit_vmexit_dispatch::defect_vxd6_no_post_advance_partial_commit' (12013) panicked at src/r_audit_vmexit_dispatch.rs:237:5:
-heal: the advance's Err is handled, not discarded
-
----- r_audit_vmexit_dispatch::defect_vxd7_svm_wrmsr_legality_fold stdout ----
-
-thread 'r_audit_vmexit_dispatch::defect_vxd7_svm_wrmsr_legality_fold' (12014) panicked at src/r_audit_vmexit_dispatch.rs:250:5:
-heal: the SVM fold checks guest WRMSR legality
-
----- r_audit_vmexit_dispatch::defect_vxd8_lapic_window_sole_owner stdout ----
-
-thread 'r_audit_vmexit_dispatch::defect_vxd8_lapic_window_sole_owner' (12015) panicked at src/r_audit_vmexit_dispatch.rs:263:5:
-heal: window ownership declared (read arm or map refusal)
-
-
-failures:
-    r_audit_vmexit_dispatch::defect_vxd1_unhandled_instruction_never_retires
-    r_audit_vmexit_dispatch::defect_vxd2_svm_maps_fail_closed
-    r_audit_vmexit_dispatch::defect_vxd3_kick_preserves_exit_record
-    r_audit_vmexit_dispatch::defect_vxd4_io_string_ops_decode_or_refuse
-    r_audit_vmexit_dispatch::defect_vxd5_cr0_write_fixed_reconciled
-    r_audit_vmexit_dispatch::defect_vxd6_no_post_advance_partial_commit
-    r_audit_vmexit_dispatch::defect_vxd7_svm_wrmsr_legality_fold
-    r_audit_vmexit_dispatch::defect_vxd8_lapic_window_sole_owner
-
-test result: FAILED. 9 passed; 8 failed; 0 ignored; 0 measured; 14316 filtered out; finished in 0.15s
-
-error: test failed, to rerun pass `--lib`
+test result: FAILED. 9 passed; 8 failed; 0 ignored; 0 measured; 14341 filtered out

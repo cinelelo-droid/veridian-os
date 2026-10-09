@@ -357,11 +357,11 @@ fn census_re_derived_at_pin_point() {
     // All counts re-derived at MY pin point, including this lane's own admits.
     let tracker = read_anchor(TRACKER);
     let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
-    assert_eq!(rows, 1_175, "TRACK-U row census drifted");
+    assert_eq!(rows, 1_177, "TRACK-U row census drifted");
 
     let lib = read_anchor(LIB);
     let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
-    assert_eq!(decls, 1_387, "pub mod decl census drifted");
+    assert_eq!(decls, 1_389, "pub mod decl census drifted");
 
     let tests_dir = repo_root().join("kernel/tests/r01a-host/src");
     let mut defect_sites = 0usize;
@@ -372,10 +372,10 @@ fn census_re_derived_at_pin_point() {
             defect_sites += String::from_utf8_lossy(&body).matches("fn defect_").count();
         }
     }
-    assert_eq!(defect_sites, 1_203, "defect-site census drifted");
+    assert_eq!(defect_sites, 1_214, "defect-site census drifted");
 
     let src = dir_loc(&repo_root().join("kernel/src"));
-    assert_eq!(src, 168_300, "kernel/src loc census drifted");
+    assert_eq!(src, 168_443, "kernel/src loc census drifted");
 }
 
 #[test]

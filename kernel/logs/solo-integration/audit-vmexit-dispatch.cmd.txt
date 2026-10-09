@@ -47,3 +47,24 @@
 # kernel/logs/solo-integration/audit-vmexit-dispatch.cmd.txt: 0
 #
 # Note: abi-freeze em-dash normalized to -- (physdeny sidecar convention).
+#
+# === post-merge union-resolve (origin/wave1/integration -> 714b7445f) ===
+# Merge commit: 6c9215a0c (this branch). Junctions resolved chronologically:
+# upstream rows/decls/negations first (audit-acpi-firmware,
+# corr-w25-untyped-rev), this lane's END-row/decl/negation last.
+# Audited surfaces untouched by the merge (kernel/src/vm.rs, kernel/src/vm/*,
+# vmx.rs, vmxrun.rs, svm.rs) -- site literals hold at merged tip.
+# Post-merge censuses re-aimed to merged truth (pin-point values recorded
+# in census.txt history): TRACK-U rows 1,177; pub mod decls 1,389;
+# defect sites 1,214; kernel/src loc 168,443.
+#
+# === own-module suite @ merged head ===
+# $ (same command as above)
+# test result: FAILED. 9 passed; 8 failed; 0 ignored; 0 measured; 14341 filtered out
+# 9 green + 8 red-by-design defect_* pins -- lane contract preserved
+# across the merge.
+#
+# === abi-freeze @ merged head ===
+# PASS (bound proof @ 2ab1e90cfc69) (amendment-backed drift): 18 drifted row(s) covered by 1 new marker(s)
+# PASS: no manifest-touching commits since latest gated manifest commit 2ab1e90cfc69 -- provenance walk empty
+# PASS: frozen surface identical to committed manifest (regen provenance verified)

@@ -19,8 +19,8 @@ consumer sites enumerated + read at site:
 census at pin point (includes this lane's own admits):
   TRACK-U rows        1,175
   pub mod decls       1,387
-  defect sites        1,203  (fn defect_ raw matches across kernel/tests/r01a-host/src)
-  kernel/src loc      168,300
+  defect sites        1,214  (fn defect_ raw matches across kernel/tests/r01a-host/src)
+  kernel/src loc      168,443
 
 findings: F-VXD-1..8 -- verdict 1C/0M/4m/3n
   F-VXD-1 m   unconditional instruction exits retire un-emulated
