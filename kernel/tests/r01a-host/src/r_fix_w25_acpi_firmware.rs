@@ -86,8 +86,8 @@ mod tests {
     /// lane window `BASE..LANE_HEAD`, never a moving HEAD.
     /// Filled by the freeze commit that follows the content
     /// commit (mega2 convention).
-    const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
-    const BASE: &str = "7c714b46edf1a925ffcc1c49d4bc59c0e38caca4";
+    const LANE_HEAD: &str = "a46eb587cc2f75ba39afbca0598af8e00650d5be";
+    const BASE: &str = "88370ea46c05dcbcba2ef31a384f4bd24218de9f";
     const LANE: &str = "w25-fix-acpi-firmware";
     const MM_RS: &str = "kernel/src/mm/mod.rs";
     const ECAM_RS: &str = "kernel/src/pci/ecam.rs";
