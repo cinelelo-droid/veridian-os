@@ -1925,8 +1925,11 @@ pub extern "C" fn ap_start_64_rust() -> ! {
         payload.attempt_epoch
     };
 
+    // F-TLB-8: the non-topology TLB registration takes the raw APIC id and
+    // claims a dense index internally -- the id is hardware identity here,
+    // not an array slot.
     #[cfg(not(feature = "r02b-i1-logical-topology"))]
-    let cpu_id = crate::mm::tlb::current_cpu_index();
+    let cpu_id = crate::mm::tlb::current_apic_id() as usize;
     #[cfg(feature = "r02a1-topology-reconcile")]
     r02a1_note_ap_rust_entry(cpu_id as u32);
     #[cfg(feature = "r02b-i1-logical-topology")]

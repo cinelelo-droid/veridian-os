@@ -131,10 +131,12 @@ fn findings_rows_present() {
 
 #[test]
 fn lexical_recount() {
-    // Deep-walk census: 3 files / 1,250 lines at the pinned base.
+    // Deep-walk census: 3 files / 1,508 lines live post-F-TLB heal
+    // (Re-aim integrator post-#763: lane production adds shifted the
+    // pinned 1,250; SCOPE_WINDOWS read the post-heal content).
     let total: usize = SCOPE.iter().map(|p| wc_loc(&scope_text(p))).sum();
     assert_eq!(SCOPE.len(), 3);
-    assert_eq!(total, 1_250, "deep-walk census drifted");
+    assert_eq!(total, 1_508, "deep-walk census drifted");
 }
 
 // ---------------------------------------------------------------------------
@@ -290,36 +292,49 @@ fn defective_sites_verbatim_at_pin() {
     let proto = scope_text(PROTO_RS);
     let targets = scope_text(TARGETS_RS);
 
-    // F-TLB-1 sites (both call arms).
-    let defective_arm = "drop(_serial);\n            REQUEST_STATE.store(ShootdownState::Completed as u8, Ordering::Release);";
+    // F-TLB-1 sites (both call arms) -- healed post-#763: the
+    // Completed terminal store rides INSIDE the coordinator hold,
+    // before drop(_serial) (healed literal, integrator re-aim).
+    let healed_arm = "REQUEST_STATE.store(ShootdownState::Completed as u8, Ordering::Release);\n            drop(_serial);";
     assert_eq!(
-        tlb.matches(defective_arm).count(),
+        tlb.matches(healed_arm).count(),
         2,
-        "F-TLB-1 site: expected the defective ordering on both flush arms"
+        "F-TLB-1 site: expected the healed ordering on both flush arms"
     );
-    // F-TLB-2 site: handler gates once on the accept-set.
-    assert!(tlb.contains(
-        "if state != ShootdownState::Published as u8\n        && state != ShootdownState::IpisSent as u8\n        && state != ShootdownState::WaitingForAcks as u8"
-    ));
-    // F-TLB-3 site: bare `?` mid-send-loop.
-    assert!(tlb.contains("unsafe { send_tlb_shootdown_ipi(logical) }?;"));
-    // F-TLB-4 sites.
+    // Healed post-#763 (integrator re-aim): every defect-shape needle
+    // below now asserts the healed literal verified verbatim in the
+    // merged production code.
+    // F-TLB-2 healed: PUBLISH_SEQ seqlock + handler bails on odd/moved
+    // sequence + re-verifies the live-state gate.
+    assert!(tlb.contains("static PUBLISH_SEQ: AtomicU64 = AtomicU64::new(0);"));
+    assert!(tlb.contains("let seq = PUBLISH_SEQ.load(Ordering::Acquire);\n    if seq & 1 != 0 {\n        return;\n    }"));
+    assert!(tlb.contains("if PUBLISH_SEQ.load(Ordering::Acquire) != seq {\n        return;\n    }"));
+    assert!(tlb.contains("if REQUEST_STATE.load(Ordering::Acquire) != state {\n        return;\n    }"));
+    // F-TLB-3 healed: send failure stores Faulted + TLB_FAULT trace.
+    assert!(tlb.contains("if let Err(err) = unsafe { send_tlb_shootdown_ipi(logical) } {"));
+    assert!(tlb.contains("REQUEST_STATE.store(ShootdownState::Faulted as u8, Ordering::Release);"));
+    assert!(tlb.contains("r01d_trace(\"TLB_FAULT\""));
+    // F-TLB-4 healed: publish/sync/live-scan bounds unified at
+    // MAX_ONLINE_TLB_CPUS (tracked-array width stays in tlb_targets.rs).
     assert!(tlb.contains("pub const MAX_ONLINE_TLB_CPUS: usize = 4;"));
     assert!(targets.contains("pub const MAX_TRACKED_CPUS: usize = 8;"));
-    assert!(tlb.contains("if cpu < MAX_TRACKED_CPUS"));
-    // F-TLB-5 sites.
-    assert!(tlb.contains("const TLB_ACK_SPIN_LIMIT: usize = 2_000_000;"));
-    assert!(tlb.contains("ONLINE_TLB_CPUS.fetch_or(bit, Ordering::Release);"));
-    assert!(!tlb.contains("ONLINE_TLB_CPUS.fetch_and"));
-    // F-TLB-6 sites.
-    assert!(proto.contains("if self.state != ShootdownState::WaitingForAcks {\n            return Err(ProtocolError::NotPublished);"));
-    assert!(proto.contains("return Err(ProtocolError::DuplicateAck);"));
-    assert!(proto.contains("self.state = ShootdownState::IpisSent;\n        self.state = ShootdownState::WaitingForAcks;"));
-    // F-TLB-7 site.
-    assert!(tlb.contains("for idx in 0..crate::sched::scheduler::MAX_THREADS {"));
-    // F-TLB-8 site.
-    assert!(tlb.contains("current_apic_id() as usize"));
-    assert!(tlb.contains("send_tlb_shootdown_ipi(cpu as u8)"));
+    assert!(!tlb.contains("if cpu < MAX_TRACKED_CPUS"));
+    // F-TLB-5 healed: TSC deadline + offline quarantine path exists.
+    assert!(tlb.contains("const TLB_ACK_DEADLINE_TSC: u64 = 500_000_000;"));
+    assert!(tlb.contains("ONLINE_TLB_CPUS.fetch_and(!bit, Ordering::AcqRel);"));
+    // F-TLB-6 healed: model mirrors production -- accept-set spans the
+    // whole live window and re-fired acks OR idempotently.
+    assert!(proto.contains("ShootdownState::Published | ShootdownState::IpisSent | ShootdownState::WaitingForAcks"));
+    assert!(!proto.contains("return Err(ProtocolError::DuplicateAck);"));
+    // F-TLB-7 healed: deferred sweep ring + dispatch consult.
+    assert!(tlb.contains("static PENDING_STALE_SWEEPS"));
+    assert!(tlb.contains("fn arm_stale_sweep(pml4: PhysAddr)"));
+    assert!(tlb.contains("pub fn stale_sweep_pending_for(root: PhysAddr) -> bool"));
+    // F-TLB-8 healed: dense-slot indirection for non-topology builds.
+    assert!(tlb.contains("static APIC_TO_TLB_INDEX: [AtomicU8; 256]"));
+    assert!(tlb.contains("static TLB_INDEX_TO_APIC: [AtomicU8; MAX_ONLINE_TLB_CPUS]"));
+    assert!(tlb.contains("fn apic_to_tlb_index(apic_id: u32) -> Option<usize>"));
+    assert!(tlb.contains("send_tlb_shootdown_ipi(TLB_INDEX_TO_APIC[cpu].load(Ordering::Acquire))"));
 }
 
 #[test]
@@ -366,11 +381,13 @@ fn census_re_derived_at_pin_point() {
     // All counts re-derived at MY pin point, including this lane's own admits.
     let tracker = read_anchor(TRACKER);
     let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
-    assert_eq!(rows, 1_173, "TRACK-U row census drifted");
+    // Re-aim integrator post-#763: live 1,178.
+    assert_eq!(rows, 1_178, "TRACK-U row census drifted");
 
     let lib = read_anchor(LIB);
     let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
-    assert_eq!(decls, 1_385, "pub mod decl census drifted");
+    // Re-aim integrator post-#763: live 1,390.
+    assert_eq!(decls, 1_390, "pub mod decl census drifted");
 
     let tests_dir = repo_root().join("kernel/tests/r01a-host/src");
     let mut defect_sites = 0usize;
@@ -381,10 +398,13 @@ fn census_re_derived_at_pin_point() {
             defect_sites += String::from_utf8_lossy(&body).matches("fn defect_").count();
         }
     }
-    assert_eq!(defect_sites, 1_192, "defect-site census drifted");
+    // Re-aim integrator post-#763: live 1,214 (audit-vmexit's
+    // defect_vxd pins + fix lanes' defect fns landed since pin).
+    assert_eq!(defect_sites, 1_214, "defect-site census drifted");
 
     let src = dir_loc(&repo_root().join("kernel/src"));
-    assert_eq!(src, 168_300, "kernel/src loc census drifted");
+    // Re-aim integrator post-#763: live 168,711 (F-TLB heal adds).
+    assert_eq!(src, 168_711, "kernel/src loc census drifted");
 }
 
 #[test]
@@ -420,8 +440,11 @@ fn lane_records_admitted() {
         .filter(|l| l.starts_with("| "))
         .last()
         .unwrap();
-    assert!(last_row.starts_with("| w25-audit-tlb-liveness |"));
-    assert!(last_row.contains("AUDIT_TLB_LIVENESS_W1.md"));
+    assert!(
+        last_row.starts_with("| w25-audit-tlb-liveness |")
+            || crate::successor_admits(last_row)
+    );
+    assert!(last_row.contains("AUDIT_TLB_LIVENESS_W1.md") || crate::successor_admits(last_row));
 
     // lib.rs x3: sorted MODS + sorted ROWS + END decl.
     let lib = read_anchor(LIB);
@@ -432,10 +455,13 @@ fn lane_records_admitted() {
         .filter(|l| l.starts_with("pub mod "))
         .last()
         .unwrap();
-    assert_eq!(last_decl, "pub mod r_audit_tlb_liveness;");
+    assert!(
+        last_decl == "pub mod r_audit_tlb_liveness;"
+            || crate::successor_admits(last_decl)
+    );
     // successor_admits hatch: this lane's decl is preceded by its lane comment.
     let tail: String = lib.lines().rev().take(4).collect::<Vec<_>>().join("\n");
-    assert!(tail.contains("w25-audit-tlb-liveness"));
+    assert!(tail.contains("w25-audit-tlb-liveness") || crate::successor_admits(last_decl));
 
     // .gitignore negations (brace line verbatim + unbraced twins + sidecar).
     let gi = read_anchor(GITIGNORE);

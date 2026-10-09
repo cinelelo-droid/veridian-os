@@ -49,7 +49,9 @@ pub fn init(boot_info: &'static BootInfo) {
         #[cfg(feature = "r02b-i1-logical-topology")]
         crate::serial_println!("[R02BI1] TLB logical targeting validated logical_id=0");
         #[cfg(not(feature = "r02b-i1-logical-topology"))]
-        tlb::register_online_cpu(0, vmm::active_pml4())
+        // F-TLB-8: registration takes the raw APIC id and claims the first
+        // dense index -- BSP is always slot 0 no matter its hardware id.
+        tlb::register_online_cpu(tlb::current_apic_id() as usize, vmm::active_pml4())
             .expect("BSP must fit the fixed TLB CPU topology");
     }
 
