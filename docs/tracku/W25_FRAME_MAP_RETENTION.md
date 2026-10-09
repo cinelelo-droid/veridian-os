@@ -155,3 +155,9 @@ Raw full-suite logs, complete witnesses and generated sources remain in
 normalized delta groups and gate receipts are in the lane evidence tree.
 Copies strip only line-end whitespace and terminal empty lines. There is
 no recovery queue and no hardware TLB claim.
+
+Final whitespace check found one terminal empty line in the authored
+Rust template; it was removed. Recompiled live-body drive: 20/20.
+Generated source differs from the full-suite injection only at terminal
+whitespace; every extracted body and assertion is byte-identical.
+Final generated-source SHA256 `fc2fd820424e0778f6ddff692dedf985b9a8f701c542d971fc38acfb640b8a14`.

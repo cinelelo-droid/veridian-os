@@ -42,3 +42,5 @@ RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<root> CARGO_TARGET_DIR=<dedicated-t
 - latest full-suite injection byte-equal to latest fault driver: ed767c1b278f3b9a1e83a9d31cfe6e8ec9a8d121a18d106eb8390ab9609c0d57.
 
 Publication remains pending only until the final evidence commit is pushed. No PR or integration-branch mutation is performed by this lane. No hardware TLB claim; monotonic data pins have no recovery queue.
+
+Final whole-lane diff check vs 38888a42: one template terminal empty line corrected. Driver recompiled 20/20; old/new generated Rust differ only at terminal whitespace (rstrip byte-equality). Final source SHA256 fc2fd820424e0778f6ddff692dedf985b9a8f701c542d971fc38acfb640b8a14. No production change.

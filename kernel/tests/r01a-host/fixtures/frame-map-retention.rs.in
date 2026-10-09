@@ -375,4 +375,3 @@ fn retained_after_timeout(door: u8, bits: u8, carved: bool, state: VSpaceRegistr
     assert!(!space.free_frame_object(CapType::Frame, handle, &mut DestroyCspaceReport::default()));
     assert!(PMM.lock().live.contains_key(&DATA_PHYS));
 }
-
