@@ -1,0 +1,40 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.05s
+     Running unittests src/lib.rs (cgt-revfe/debug/deps/r01a_host_invariants-1e43a5bc78b38fc7)
+
+running 15 tests
+test r_fix_w25_fault_entry::tests::fix_fe3_smep_smap_host_cr4 ... ok
+test r_fix_w25_fault_entry::tests::fix_fe5_redirect_before_diagnostics ... ok
+test r_fix_w25_fault_entry::tests::fix_fe10_dead_kgs_pair_removed ... ok
+test r_fix_w25_fault_entry::tests::fix_fe2_no_send_node_window ... ok
+test r_fix_w25_fault_entry::tests::fix_fe7_idt_stub_invariant_documented ... ok
+test r_fix_w25_fault_entry::tests::fix_fe6_unhandled_fails_closed ... ok
+test r_fix_w25_fault_entry::tests::fix_fe4_committed_fastpath_reverify ... ok
+test r_fix_w25_fault_entry::tests::fix_fe1_fault_notification_recorded ... ok
+test r_fix_w25_fault_entry::tests::fix_audit_pin_untouched_and_flips ... ok
+test r_fix_w25_fault_entry::tests::fix_fe9_stale_arm_epoch_sweep ... ok
+test r_fix_w25_fault_entry::tests::fix_fe8_syscall_frame_cleared ... ok
+test r_fix_w25_fault_entry::tests::fix_findings_verbatim ... FAILED
+test r_fix_w25_fault_entry::tests::fix_declared_files_only ... ok
+test r_fix_w25_fault_entry::tests::fix_scope_grant_confined ... ok
+test r_fix_w25_fault_entry::tests::fix_bookkeeping ... ok
+
+failures:
+
+---- r_fix_w25_fault_entry::tests::fix_findings_verbatim stdout ----
+
+thread 'r_fix_w25_fault_entry::tests::fix_findings_verbatim' (8680) panicked at src/r_fix_w25_fault_entry.rs:664:13:
+F-FE-1 row lost OPEN status
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    r_fix_w25_fault_entry::tests::fix_findings_verbatim
+
+test result: FAILED. 14 passed; 1 failed; 0 ignored; 0 measured; 14613 filtered out; finished in 0.03s
+
+error: test failed, to rerun pass `--lib`
+
+
+Exit code: 101
+
+`| tail -30` was parsed out (30 of 8989 total lines shown).

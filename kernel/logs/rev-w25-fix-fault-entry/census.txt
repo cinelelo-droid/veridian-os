@@ -1,0 +1,9 @@
+rev-w25-fix-fault-entry census re-derivation (live counts):
+TRACK-U `| ` rows:      1195 @ a3dd5060e -> 1196 at head (+1 END row)
+lib.rs `pub mod ` decls: 1408 @ a3dd5060e -> 1409 at head (+1 END decl)
+`fn defect_` sites in kernel/tests/r01a-host/src/*.rs:
+                        1313 @ a3dd5060e -> 1313+mine at head
+                        (mine = 9: 6 defect pins + 3 self-needles)
+kernel/src .rs loc (newline convention, utf8-lossy):
+                        170970 @ a3dd5060e -> unchanged at head
+                        (ZERO production bytes this lane)

@@ -1,0 +1,35 @@
+rev-w25-fix-fault-entry -- the fused #GP/#PF junction
+(F-FE-5 recovery-first ordering x F-IRQ-7 lock-free
+emergency_write diagnostics), verified at a3dd5060e.
+
+#GP (general_protection_handler, interrupts.rs:518-581):
+  528  if frame.cs & 3 != 3 {                        <- kernel ctx only
+  529      usercopy_redirect_target(cpu, frame.rip)  <- lock-free consult
+  534      frame.rip = recover_rip; return;          <- recovered: NO emit
+  543  [#GP DEBUG] emergency_write_*                 <- post-recovery emit
+  552  handle_user_fault(frame, 0)
+  557  [EXCEPTION] #GP emergency_write_* box
+  578  bounded_stack_dump (emergency_write only)
+  580  halt_loop()
+
+#PF (page_fault_handler, interrupts.rs:587-691):
+  597  [#PF-EMERG] emergency_write_*   <- pre-redirect, lock-free
+  615  if frame.cs & 3 != 3 { usercopy_redirect_target }
+  621      frame.rip = recover_rip; record_page_fault(); return;
+  627  r01e_note_page_fault (cfg r01e-tcb-pf-diagnostic)
+  633  [#PF DEBUG] emergency_write_*
+  645  record_page_fault()
+  647  handle_user_fault(frame, faulting_address)
+  669  [EXCEPTION] #PF emergency_write_* box
+  689  bounded_stack_dump;  691  halt_loop()
+
+Claims under test:
+  (i)   no fault path both prints (locked) AND redirects --
+        HELD: zero serial_println! in either handler body;
+        the only pre-redirect emit (#PF-EMERG) is lock-free.
+  (ii)  no non-recovered fault loses its emergency record --
+        HELD: every non-redirected #GP/#PF reaches a
+        lock-free emit before any other work.
+  (iii) ordering claim honest -- HELD for the lock-free-only
+        sense; NOTE the recovered #GP class leaves no record
+        at all vs #PF's EMERG+count (F-FER-5, n).
