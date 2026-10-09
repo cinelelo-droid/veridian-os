@@ -377,11 +377,11 @@ fn census_re_derived_at_pin_point() {
     // All counts re-derived at MY pin point, including this lane's own admits.
     let tracker = read_anchor(TRACKER);
     let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
-    assert_eq!(rows, 1_181 /* Re-aim integrator post-#766: rev-corr pin landed (+1 row/decl, +5 defect fns) */, "TRACK-U row census drifted");
+    assert_eq!(rows, 1_182 /* Re-aim integrator post-#767: rev-tlb pin landed (+1 row/decl, +4 defect fns) */, "TRACK-U row census drifted");
 
     let lib = read_anchor(LIB);
     let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
-    assert_eq!(decls, 1_394 /* Re-aim integrator post-#766: +r_urt_rev1 decl restore (F-CUR-REV-1) */, "pub mod decl census drifted");
+    assert_eq!(decls, 1_395, "pub mod decl census drifted");
 
     let tests_dir = repo_root().join("kernel/tests/r01a-host/src");
     let mut defect_sites = 0usize;
@@ -392,7 +392,7 @@ fn census_re_derived_at_pin_point() {
             defect_sites += String::from_utf8_lossy(&body).matches("fn defect_").count();
         }
     }
-    assert_eq!(defect_sites, 1_219, "defect-site census drifted");
+    assert_eq!(defect_sites, 1_223, "defect-site census drifted");
 
     let src = dir_loc(&repo_root().join("kernel/src"));
     assert_eq!(src, 169_101, "kernel/src loc census drifted");

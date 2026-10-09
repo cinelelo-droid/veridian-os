@@ -12371,6 +12371,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_fix_ipc_signal_wake", /* Re-aim (rev-w25-fix-ipc-signal-wake): review pin mod admitted sorted */
         "r_rev_w25_fix_loader", /* Re-aim (rev-w25-fix-loader): review pin mod admitted sorted */
         "r_rev_w25_fix_pci_config", /* Re-aim (rev-w25-fix-pci-config): review pin mod admitted sorted */
+        "r_rev_w25_fix_tlb_liveness", /* Re-aim (rev-w25-fix-tlb-liveness): review pin mod admitted sorted */
         "r_rev_w25_fix_untyped_retype", /* Re-aim (rev-w25-fix-untyped-retype): review pin mod admitted sorted */
         "r_rev_w25_fix_vspace_ucv", /* Re-aim (rev-w25-fix-vspace-ucv): review pin mod admitted sorted */
         "r_rev_w25_fork_exec", /* Re-aim (rev-w25-fork-exec): review pin mod admitted sorted */
@@ -13854,6 +13855,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-fix-component-parser-rev |", /* Re-aim (rev-w25-fix-component-parser): this lane's ledger row admitted pair-adjacent */
         "| w25-fix-ipc-signal-wake |", /* Re-aim (w25-fix-ipc-signal-wake): this lane's ledger row admitted sorted */
         "| w25-fix-tlb-liveness |", /* Re-aim (w25-fix-tlb-liveness): this lane's ledger row admitted sorted */
+        "| w25-fix-tlb-liveness-rev |", /* Re-aim (rev-w25-fix-tlb-liveness): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-fix-untyped-retype |", /* Re-aim (w25-fix-untyped-retype): this lane's ledger row admitted sorted */
 
         "| w25-fix-pci-config |", /* Re-aim (w25-fix-pci-config): this lane's ledger row admitted sorted */
@@ -29956,3 +29958,17 @@ pub mod r_fix_w25_vmexit_dispatch;
 // END row | rev-w25-corr-untyped-rev |. Decl at END -- every prior
 /* Re-aim (rev-w25-corr-untyped-rev): this lane's END decl */
 pub mod r_rev_w25_corr_untyped_rev;
+// Lane rev-w25-fix-tlb-liveness: record-only hostile re-verification of
+// the w25-fix-tlb-liveness merge 3e5ba6917 (PR #763). Verdict REVISE --
+// 0c/0M/0m/3n: F-FTLB-REV-1 quarantine re-add leg (register_online_cpu_index
+// re-adds ONLINE_TLB_CPUS without consulting QUARANTINED_TLB_CPUS, and
+// smp.rs's certified duplicate-execution publish_tlb supplies the leg),
+// F-FTLB-REV-2 handler :765 strict phase-equality re-verify drops valid
+// acks on same-request transitions -> spurious TimedOut quarantine,
+// F-FTLB-REV-3 F-TLB-4 ledger row `||` cell split. Review doc
+// docs/tracku/reviews/fix-tlb-liveness.md; sidecar
+// kernel/logs/solo-integration/rev-w25-fix-tlb-liveness.cmd.txt;
+// evidence kernel/logs/rev-w25-fix-tlb-liveness/; TRACK-U +1 END row
+// | w25-fix-tlb-liveness-rev |. Decl at END -- every prior
+/* Re-aim (rev-w25-fix-tlb-liveness): this lane's END decl */
+pub mod r_rev_w25_fix_tlb_liveness;

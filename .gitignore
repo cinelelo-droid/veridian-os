@@ -3142,3 +3142,13 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/rev-w25-corr-untyped-rev/**/*.txt
 # rev-w25-corr-untyped-rev sidecar rides kernel/logs/
 !kernel/logs/solo-integration/rev-w25-corr-untyped-rev.cmd.txt
+
+# rev-w25-fix-tlb-liveness evidence rides kernel/logs/
+# rev-w25-fix-tlb-liveness/ (brace line kept verbatim; the unbraced twins
+# follow because git wildmatch never expands braces in gitignore):
+!kernel/logs/rev-w25-fix-tlb-liveness/**/*.{log,txt}
+!kernel/logs/rev-w25-fix-tlb-liveness/**/*.log
+!kernel/logs/rev-w25-fix-tlb-liveness/**/*.txt
+# rev-w25-fix-tlb-liveness sidecar rides kernel/logs/
+# solo-integration/:
+!kernel/logs/solo-integration/rev-w25-fix-tlb-liveness.cmd.txt
