@@ -11564,6 +11564,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r42_rev",
         "r_arch_audit1",
         "r_audit_capspace", /* Re-aim (w25-audit-capspace): this lane's pin mod admitted sorted */
+        "r_audit_component_parser", /* Re-aim (w25-audit-component-parser): this lane's pin mod admitted sorted */
         "r_audit_door1", /* Re-aim (audit-door-1): this lane's pin mod admitted sorted */
         "r_audit_door2", /* Re-aim (audit-door-2): this lane's pin mod admitted sorted */
         "r_audit_ipc_endpoint", /* Re-aim (audit-ipc-endpoint): this lane's pin mod admitted sorted */
@@ -12946,6 +12947,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-cnode-1 |",
         "| audit-comp-1 |",
         "| audit-conformance-1 |", /* Re-aim (audit-conformance-1): the conformance audit row admitted at END */
+        "| audit-component-parser |", /* Re-aim (w25-audit-component-parser): this lane's ledger row admitted sorted */
         "| audit-d3-1 |",
         "| audit-door-1 |", /* Re-aim (audit-door-1): this lane's ledger row admitted sorted */
         "| audit-door-2 |", /* Re-aim (audit-door-2): this lane's ledger row admitted sorted */
@@ -29673,3 +29675,13 @@ pub mod r_fix_w25_pci_config;
 // hatch.
 /* Re-aim (rev-w25-fix-ipc-signal-wake): this lane's END decl */
 pub mod r_rev_w25_fix_ipc_signal_wake;
+// Lane w25-audit-component-parser: record-only deep static audit of
+// the component manifest parse->validate->consume spine at tip
+// c6079fd3f -- verdict 0C/0M/1m/6n (F-CP-1..7). Doc
+// docs/tracku/AUDIT_COMPONENT_PARSER.md; findings rows under
+// `### audit-component-parser` in docs/tracku/AUDIT_FINDINGS.md;
+// evidence kernel/logs/audit-component-parser/; TRACK-U +1 END row
+// | audit-component-parser |. Decl at END -- every prior END-reaching
+// reader carries the successor_admits hatch.
+/* Re-aim (w25-audit-component-parser): this lane's END decl */
+pub mod r_audit_component_parser;

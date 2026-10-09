@@ -3006,3 +3006,9 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/rev-w25-fix-ipc-signal-wake/**/*.txt
 # rev-w25-fix-ipc-signal-wake sidecar rides kernel/logs/
 !kernel/logs/solo-integration/rev-w25-fix-ipc-signal-wake.cmd.txt
+# audit-component-parser gate logs ride kernel/logs/
+# audit-component-parser/ (brace line kept verbatim for the
+# record; git 2.34.1 does not expand it -- the unbraced twins do)
+!kernel/logs/audit-component-parser/**/*.{log,txt}
+!kernel/logs/audit-component-parser/**/*.log
+!kernel/logs/audit-component-parser/**/*.txt
