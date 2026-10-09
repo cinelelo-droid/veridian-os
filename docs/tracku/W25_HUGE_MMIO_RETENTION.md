@@ -143,3 +143,12 @@ about later destruction of a data frame after an unproven map. The
 large-page unmap still clears a newly installed PS slot, without a
 journal for nonpresent software leaf metadata. Kernel/userland
 interfaces remain frozen.
+
+Final clean-tree targeted gate at `1380a1918b36b95fb470a662cf4ca3f717ff5b60`:
+**15 passed, 0 failed**, including the adjusted historical order pin,
+new four pins, earlier four pins, VMM five and the existing fail-closed
+classifier pin. Both live production drivers reran (23/23 and 8/8).
+The final huge/MMIO spliced Rust is byte-identical to the direct fixture
+for full-suite content `7df6dbb372a6`; its SHA-256 is recorded in the
+sidecar. Final ABI replay, touched-file rustfmt, authored ASCII and
+lane-delta whitespace checks pass. Publication adds evidence only.

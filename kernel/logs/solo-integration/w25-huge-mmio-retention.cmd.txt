@@ -89,3 +89,19 @@ POST-COMPARISON MECHANICAL FOLLOW-UP:
   consume leaf records; 4096 pages (~16 MiB), separate table bound 256.
   Functional VMM bodies unchanged from tested 7df6dbb3 content.
   Final targeted clean-tree validation follows; no final full rerun.
+
+FINAL CLEAN-TREE GATE:
+  TESTED TREE: 1380a1918b36b95fb470a662cf4ca3f717ff5b60
+  Neutral /tmp; pinned nightly; RUST_MIN_STACK=16777216;
+  R01A_HOST_REPO_ROOT=/workspace/veridian-os;
+  CARGO_TARGET_DIR=/workspace/scratch/veridian-host-target.
+  cargo test --manifest-path /workspace/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib -- r_corr_w25_huge_mmio_retention r_corr_w25_map_table_retention r_w25_vmm_atomicity r_fix_w25_sys2_atomicity::tests::f_sys2_6_uncertain_err_retains_and_quarantines r_pdpt_corr::tests::carry1_rollback_order_documented --test-threads=1
+  test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 13902 filtered out; finished in 1.18s
+  Earlier/new production drivers reran: 8/8 and 23/23 respectively.
+  Final huge/MMIO live spliced Rust is byte-identical to the complete
+  content's direct fixture; sha256 c17cadc2fc64b8bfbca5f9dc9d3c6b32a803e3d49953e83e859a0c4d821f4f50.
+  VMM differs from complete content 7df6dbb3 by bound comment only.
+  Clean-tree ABI replay, own rustfmt/ASCII/delta whitespace PASS.
+  Both remote integration aliases remained a31977f0344d at final check.
+  All paired reds and limits stay recorded; no final complete rerun.
+  Publication commit adds only final evidence/record fields.
