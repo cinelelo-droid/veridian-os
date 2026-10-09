@@ -72,8 +72,10 @@ const MAX_EXT_CAP_HOPS: usize = 64;
 /// config dword keeps the visited check a `None` verdict, never an
 /// out-of-bounds index (F-PCI-1-1).
 const EXT_CAP_VISITED_LEN: usize = (EXT_CAP_MAX_OFFSET as usize + 4) / 4;
-/// Upstream-chain hop bound (switch depth on real platforms is ~3).
-const MAX_CHAIN_HOPS: usize = 8;
+/// Upstream-chain hop bound (switch depth on real platforms is ~3) —
+/// shared with `iommu::intel_vtd`'s bridge-scope descendant
+/// cross-check (w25-fix-pci-config F-PCI-5).
+pub(crate) const MAX_CHAIN_HOPS: usize = 8;
 
 // Extended capability IDs — PCI Code and ID Assignment spec values;
 // mirrored against `platform::adapters::pci_extended_capabilities`'s
@@ -455,10 +457,26 @@ fn walk_upstream(
     let mut walker = endpoint;
     let mut conventional_bus = None;
     for _ in 0..MAX_CHAIN_HOPS {
-        let Some(parent) = topology.devices.iter().find(|device| {
+        // w25-fix-pci-config (F-PCI-5): `secondary_bus` is a
+        // device-programmed byte — two enumerated devices claiming
+        // parenthood of the same bus are divergent (an emulated or
+        // malicious function can wear any secondary number). The
+        // first-match pick would silently adopt an attacker-chosen
+        // parent; the chain is only honest when the claimant is
+        // unique, so two or more break the chain at the walker.
+        let mut claimants = topology.devices.iter().filter(|device| {
             device.bdf.segment == endpoint.segment
                 && device.secondary_bus == Some(current_bus)
-        }) else {
+        });
+        let (parent, second) = (claimants.next(), claimants.next());
+        if second.is_some() {
+            return (
+                ChainVerdict::ChainBreak { at: as_pci_bdf(walker) },
+                None,
+                conventional_bus,
+            );
+        }
+        let Some(parent) = parent else {
             // No claimant: the segment's root bus is root-complex
             // integrated (vacuously translating — no forwarding
             // mechanism exists); any other bus is bridge-invisible —

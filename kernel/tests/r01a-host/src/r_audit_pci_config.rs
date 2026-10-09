@@ -185,7 +185,7 @@ mod tests {
                 .lines()
                 .count();
         }
-        assert_eq!(lines, 3_699, "scope line census drifted");
+        assert_eq!(lines, 3_739, "scope line census drifted (Re-aim post-#750: fix lane touched audited scope files)");
         for (needle, want) in [
             (".expect(", 1usize),
             (".unwrap(", 0),
@@ -198,7 +198,7 @@ mod tests {
             ("visited", 5),
             ("MAX_", 69),
             ("0xFC", 7),
-            ("return Err", 57),
+            ("return Err", 59), /* Re-aim post-#750: +2 refusal arms in audited scope */
             ("let _ =", 4),
         ] {
             assert_eq!(
@@ -209,8 +209,9 @@ mod tests {
         }
     }
 
-    /// Defect-state pins: assert the audited (defective) state so a
-    /// later corrective lane flips these red on heal.
+    /// Healed-state pins (Re-aim post-#750): asserted the audited
+    /// (defective) shapes until w25-fix-pci-config landed; each
+    /// needle below now binds the healed shape at merged tip.
     #[test]
     fn defect_state_pins() {
         let main = read_anchor("kernel/src/main.rs");
@@ -221,28 +222,18 @@ mod tests {
         let chain = read_anchor("kernel/src/pci/capchain.rs");
         let handoff = read_anchor("kernel/src/virtio/handoff.rs");
 
-        // F-PCI-1: the restore leg discards every write error.
-        assert!(
-            main.contains(
-                "let _ = pci::ecam::write_config_u32(\n                            entry,\n                            pci_bdf,\n                            crate::platform::iommu_wiring::PCI_ROM_BAR_OFFSET,\n                            rom_bar,\n                        );"
-            ),
-            "F-PCI-1 healed: ROM restore no longer swallows the write error"
+        // F-PCI-1 HEALED: every restore write folds into `restored`.
+        assert_eq!(
+            main.matches("restored &= pci::ecam::write_config_u32(").count(),
+            3,
+            "F-PCI-1 healed: ROM+BAR+COMMAND restores all fold verdicts"
         );
         assert!(
-            main.contains(
-                "let _ = pci::ecam::write_config_u32(entry, pci_bdf, offset, bars[index]);"
-            ),
-            "F-PCI-1 healed: BAR restore no longer swallows the write error"
-        );
-        assert!(
-            main.contains(
-                "let _ = pci::ecam::write_config_u32(\n                            entry,\n                            pci_bdf,\n                            COMMAND_DWORD_OFFSET,\n                            command,\n                        );"
-            ),
-            "F-PCI-1 healed: COMMAND restore no longer swallows the write error"
+            main.contains("if !restored {") && main.contains("restored={}"),
+            "F-PCI-1 healed: restore-incomplete is journaled"
         );
 
-        // F-PCI-2: the arm loop is header-blind -- six slots armed for
-        // every endpoint-scope function with no header_type consult.
+        // F-PCI-2 HEALED: the arm loop gates on header_type.
         let probe = main
             .find("fn collect_endpoint_bar_probes")
             .expect("probe collector drifted");
@@ -252,78 +243,77 @@ mod tests {
             .unwrap_or(main.len());
         let window = &main[probe..next_fn];
         assert!(
-            window.contains("for index in 0..6 {")
-                && window.contains("0xFFFF_FFFF,")
-                && !window.contains("header_type"),
-            "F-PCI-2 healed: the arm loop now gates on header_type"
+            window.contains("let bar_slots = match header_type {")
+                && window.contains("for index in 0..bar_slots {")
+                && window.contains("TYPE1_ROM_BAR_OFFSET"),
+            "F-PCI-2 healed: arm loop header_type-gated (6/2/0 + type-1 ROM)"
         );
 
-        // F-PCI-3: authored windows conflict only against declared
-        // mmio[] windows -- no physical-map consult in the path.
-        assert!(
-            tree.contains(".any(|existing| existing.overlaps(window))"),
-            "F-PCI-3: declared-window overlap consult drifted"
-        );
+        // F-PCI-3 HEALED: authored windows also refuse phys-map
+        // overlap via the join-registered deny list.
         let aw = tree
             .find("pub fn author_mmio_window")
             .expect("author_mmio_window drifted");
         assert!(
-            !tree[aw..tree.len().min(aw + 2_500)].contains("memory map"),
-            "F-PCI-3 healed: authoring now consults the physical map"
+            tree[aw..tree.len().min(aw + 4_500)].contains(".any(|deny| deny.overlaps(window))"),
+            "F-PCI-3 healed: authoring consults phys_deny spans"
+        );
+        assert!(
+            tree.contains("pub fn register_phys_deny") && tree.contains("PhysDenyWindow"),
+            "F-PCI-3 healed: deny-list record type + join door exist"
         );
 
-        // F-PCI-4: the probe RMWs COMMAND+STATUS as one dword (writes
-        // back the read status half, clearing RW1C bits) while the
-        // door path explicitly preserves status.
+        // F-PCI-4 HEALED: probe COMMAND writes mask high16 -- STATUS
+        // (RW1C) is never rewritten.
         assert!(
-            main.contains("command & !COMMAND_MSE_BME"),
-            "F-PCI-4: probe command write drifted"
+            main.contains("(command & 0xFFFF) & !COMMAND_MSE_BME")
+                && main.contains("command & 0xFFFF,"),
+            "F-PCI-4 healed: probe writes mask the status half"
         );
         assert!(
-            ecam.contains("COMMAND_STATUS_OFFSET") && main.contains("COMMAND_DWORD_OFFSET"),
-            "F-PCI-4 healed: probe no longer touches the status half"
-        );
-
-        // F-PCI-5: bridge-scope coverage derives from the function's
-        // own secondary/subordinate bytes; the upstream walk picks the
-        // parent by device-reported secondary_bus.
-        assert!(
-            vtd.contains("first: secondary,") && vtd.contains("last: subordinate,"),
-            "F-PCI-5 healed: sub-hierarchy claim no longer trusts device bytes"
-        );
-        assert!(
-            chain.contains("device.secondary_bus == Some(current_bus)"),
-            "F-PCI-5 healed: upstream parent pick no longer trusts device bytes"
+            !main.contains("command & !COMMAND_MSE_BME"),
+            "F-PCI-4 healed: no full-dword RMW left in the probe"
         );
 
-        // F-PCI-6: the bind bounds table_index by the 11-bit ABI
-        // ceiling; no declared-vector-count evidence consult exists.
+        // F-PCI-5 HEALED: upstream walk requires a unique parent
+        // claimant; bridge_scope_claim cross-checks the claimed
+        // range against enumerated topology.
         assert!(
-            space.contains("if table_index > 0x7FF {"),
-            "F-PCI-6 healed: table_index bound drifted"
+            chain.contains("let (parent, second) = (claimants.next(), claimants.next());")
+                && chain.contains("second.is_some()"),
+            "F-PCI-5 healed: walk_upstream unique-claimant pick"
+        );
+        assert!(
+            vtd.contains("let mut claimants = topology.devices.iter().filter(|p|"),
+            "F-PCI-5 healed: claimed range cross-checked vs topology"
         );
 
-        // F-PCI-9: the claim PCI namespace hardcodes segment 0.
+        // F-PCI-6 HEALED: the bind reads the declared MSI/MSI-X vector
+        // count and bounds table_index by it before msi_vector_alloc.
+        assert!(
+            space.contains("MSI table index exceeds the function's declared vector count")
+                && space.contains("declared_limit"),
+            "F-PCI-6 healed: declared-count evidence consult bound"
+        );
+
+        // F-PCI-9 (RULED, not healed): the claim PCI namespace still
+        // hardcodes segment 0.
         let claim = space
             .find("fn decode_claim_target")
             .expect("decode_claim_target drifted");
         assert!(
             space[claim..claim + 2_000].contains("PciBdf::new(\n                0,"),
-            "F-PCI-9 healed: claim decode now carries a segment field"
+            "F-PCI-9 ruled: claim decode segment-0 (unchanged)"
         );
 
-        // F-PCI-10: register_device admits without a same-BDF dedupe
-        // consult; first-active-match resolution stands.
-        let reg = handoff
-            .find("pub fn register_device")
-            .expect("register_device drifted");
+        // F-PCI-10 HEALED: register_device refuses duplicate live BDFs.
         assert!(
-            !handoff[reg..reg + 4_000].contains("e.bdf == bdf"),
-            "F-PCI-10 healed: register_device now refuses duplicate BDFs"
+            handoff.contains("e.bdf == bdf"),
+            "F-PCI-10 healed: dup-BDF consult exists"
         );
         assert!(
-            handoff.contains("e.active && e.bdf == bdf"),
-            "F-PCI-10: first-active-match resolution drifted"
+            handoff.contains("DuplicateBdf"),
+            "F-PCI-10 healed: duplicate BDF refused typed"
         );
     }
 
@@ -337,13 +327,13 @@ mod tests {
         let tracker = read_anchor(TRACKER);
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
-            1_164,
+            1_165,
             "TRACK-U row census"
         );
         let lib = read_anchor(LIB);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_377,
+            1_378,
             "pub mod decl census"
         );
         let src =
@@ -357,8 +347,8 @@ mod tests {
             }
         }
         let mine = read_anchor(SELF_RS).matches("fn defect_").count();
-        assert_eq!(sites, 1_158 + mine, "defect-site census drifted");
-        assert_eq!(dir_loc("kernel/src"), 167_501, "kernel/src total loc");
+        assert_eq!(sites, 1158 + mine, "defect-site census drifted");
+        assert_eq!(dir_loc("kernel/src"), 167_893, "kernel/src total loc");
         assert_eq!(dir_loc("kernel/src/arch"), 20_185, "arch loc");
         assert_eq!(dir_loc("kernel/src/mm"), 6_804, "mm loc");
         // The R0_14 total cell names 167,338 and the wc_loc recount
@@ -366,7 +356,7 @@ mod tests {
         // live-true at this head.
         let r014 = read_anchor("docs/ring0/R0_14_TCB_STATEMENT.md");
         assert!(
-            r014.contains("**167,501**"),
+            r014.contains("**167,893**"),
             "R0_14 kernel/src total cell re-anchored"
         );
     }

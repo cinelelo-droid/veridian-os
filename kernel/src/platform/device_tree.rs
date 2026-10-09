@@ -158,6 +158,39 @@ impl MmioWindow {
     }
 }
 
+/// w25-fix-pci-config (F-PCI-3): a physical-address span an authored
+/// `MmioWindow` must never overlap — the memory map's RAM/kernel/
+/// firmware-kind regions plus the kernel image, ramdisk, reserved
+/// ranges, and ECAM spans are not device apertures, so a probed BAR
+/// decoding over them is misdeclared. The deny list is registered at
+/// join time from [`crate::platform::wiring::BootResourceHints`]
+/// (never fabricated inside the tree) and consulted only by the
+/// probe-authoring path ([`DeviceTree::author_mmio_window`]) —
+/// declared fixture records keep their curated windows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PhysDenyWindow {
+    /// Inclusive start physical address.
+    pub start: u64,
+    /// Exclusive end (`end > start` enforced at registration).
+    pub end: u64,
+}
+
+impl PhysDenyWindow {
+    /// Half-open `[start, end)` overlap test against an MMIO window.
+    #[must_use]
+    pub const fn overlaps(&self, window: MmioWindow) -> bool {
+        window.phys() < self.end && self.start < window.end()
+    }
+}
+
+/// w25-fix-pci-config (F-PCI-3): bound for the physical deny list —
+/// the boot memory map's non-MMIO regions plus the explicit kernel/
+/// ramdisk/reserved/ECAM spans. Sized with the same slack the MADT-
+/// hinted lists carry (the map's region count plus a fixed headroom);
+/// a hint list exceeding it fails the install closed rather than
+/// silently under-denying (the `rmrr_deny` contract applied here).
+pub const MAX_PHYS_DENY_WINDOWS: usize = 288;
+
 /// The MSI/MSI-X capability evidence an enumeration or probe walk
 /// observed for one record (plat-wire): the standard-list cap-header
 /// offsets, authored only through the evidence paths
@@ -1312,10 +1345,16 @@ pub struct DeviceTree<const MAX_DEVICES: usize> {
     iommu_units: [Option<IommuUnit>; MAX_DEVICES],
     authority_records: [Option<AuthorityRecord>; MAX_AUTHORITY_RECORDS],
     rmrr_deny: [Option<RmrrDenyEntry>; MAX_RMRR_DENY_ENTRIES],
+    /// w25-fix-pci-config (F-PCI-3): physical spans an authored
+    /// `MmioWindow` must never overlap — registered at join time from
+    /// the boot's resource hints (RAM/kernel/firmware/ECAM phys is
+    /// never a device aperture).
+    phys_deny: [Option<PhysDenyWindow>; MAX_PHYS_DENY_WINDOWS],
     device_count: usize,
     iommu_count: usize,
     authority_count: usize,
     rmrr_deny_count: usize,
+    phys_deny_count: usize,
 }
 
 impl<const MAX_DEVICES: usize> DeviceTree<MAX_DEVICES> {
@@ -1327,10 +1366,12 @@ impl<const MAX_DEVICES: usize> DeviceTree<MAX_DEVICES> {
             iommu_units: [None; MAX_DEVICES],
             authority_records: [None; MAX_AUTHORITY_RECORDS],
             rmrr_deny: [None; MAX_RMRR_DENY_ENTRIES],
+            phys_deny: [None; MAX_PHYS_DENY_WINDOWS],
             device_count: 0,
             iommu_count: 0,
             authority_count: 0,
             rmrr_deny_count: 0,
+            phys_deny_count: 0,
         }
     }
 
@@ -1508,6 +1549,36 @@ impl<const MAX_DEVICES: usize> DeviceTree<MAX_DEVICES> {
         self.rmrr_deny.iter().flatten()
     }
 
+    /// Register one physical deny window (w25-fix-pci-config F-PCI-3):
+    /// a span the authored-`MmioWindow` path must never grant over.
+    ///
+    /// An identical entry is already registered — re-registration is a
+    /// no-op (`Ok(false)`), mirroring `register_rmrr_deny`. A zero- or
+    /// negative-length span refuses `InvalidProperty`; capacity
+    /// exhaustion fails closed (`DeviceCapacityExceeded`) — a truncated
+    /// deny list would silently under-deny, which is never allowed.
+    pub fn register_phys_deny(&mut self, deny: PhysDenyWindow) -> Result<bool> {
+        if deny.end <= deny.start {
+            return Err(PlatformError::InvalidProperty);
+        }
+        if self.phys_deny.iter().flatten().any(|e| *e == deny) {
+            return Ok(false);
+        }
+        let slot = self
+            .phys_deny
+            .iter_mut()
+            .find(|entry| entry.is_none())
+            .ok_or(PlatformError::DeviceCapacityExceeded)?;
+        *slot = Some(deny);
+        self.phys_deny_count += 1;
+        Ok(true)
+    }
+
+    /// Iterate the registered physical deny windows without allocating.
+    pub fn phys_deny_windows(&self) -> impl Iterator<Item = &PhysDenyWindow> + '_ {
+        self.phys_deny.iter().flatten()
+    }
+
     /// Return a registered device record, if present.
     #[must_use]
     pub fn device(&self, id: &DeviceId) -> Option<PlatformDevice> {
@@ -1596,6 +1667,20 @@ impl<const MAX_DEVICES: usize> DeviceTree<MAX_DEVICES> {
             .devices()
             .flat_map(|existing| existing.resources().mmio_windows())
             .any(|existing| existing.overlaps(window))
+        {
+            return Err(PlatformError::InvalidMemoryOverlap);
+        }
+        // w25-fix-pci-config (F-PCI-3): the record-vs-record scan
+        // above never consulted the physical memory map — a probed
+        // BAR decoding over RAM, the kernel image, firmware-owned
+        // space, or an ECAM span authored a real grant on memory the
+        // kernel owns. The join-registered deny list closes that:
+        // any overlap with a denied span refuses the window typed.
+        if self
+            .phys_deny
+            .iter()
+            .flatten()
+            .any(|deny| deny.overlaps(window))
         {
             return Err(PlatformError::InvalidMemoryOverlap);
         }

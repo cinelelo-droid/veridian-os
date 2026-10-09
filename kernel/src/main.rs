@@ -868,6 +868,18 @@ fn collect_endpoint_irq_probes(
 const COMMAND_DWORD_OFFSET: u16 = 0x04;
 const COMMAND_MSE_BME: u32 = 0x6;
 
+/// PCI HEADER_TYPE dword offset (0x0C): the header-layout byte is the
+/// third of the dword. w25-fix-pci-config (F-PCI-2): the BAR-probe arm
+/// loop is gated on this byte — only type-0 (6 slots) and type-1 (2
+/// slots) headers carry BAR fields at 0x10 onward.
+const HEADER_TYPE_DWORD_OFFSET: u16 = 0x0C;
+
+/// Type-1 (bridge) header expansion-ROM BAR offset — the ROM field
+/// sits at 0x38 on a type-1 header (type-0 keeps the shared
+/// [`crate::platform::iommu_wiring::PCI_ROM_BAR_OFFSET`] 0x30; at 0x30
+/// a type-1 header carries I/O-forwarding bytes, not a BAR).
+const TYPE1_ROM_BAR_OFFSET: u16 = 0x38;
+
 /// A-38-1 (DQ-38-4): the ROM BAR's arm value — all-ones EXCEPT the
 /// decode-enable bit (bit 0), held clear: the probe learns the
 /// window's extent without ever enabling a live ROM decode window.
@@ -934,106 +946,168 @@ fn collect_endpoint_bar_probes(
                 device: scope.device,
                 function: scope.function,
             };
-            if let Ok(bars) = pci::ecam::read_bar_dwords(entry, pci_bdf) {
+            if let Ok(mut bars) = pci::ecam::read_bar_dwords(entry, pci_bdf) {
                 // 33.3: arm every BAR dword (write all-ones), read the
                 // size masks back, then restore the originals. A
                 // refused write/read leaves `masks[i] = 0` —
                 // `BarUnsized`, never a guessed extent.
                 //
                 // 33.6 (n-33-3): mask COMMAND.MSE|BME for the arm
-                // window and restore the full original dword after the
-                // BAR restores — a firmware-decoded BAR must never see
+                // window and restore the original command word after
+                // the BAR restores — a firmware-decoded BAR must never see
                 // the armed all-ones inside its live extent.
                 //
-                // A-38-1 (DQ-38-4): the ROM BAR (`0x30`) joins the same
-                // arm/read/restore sequence, armed with
-                // `ROM_BAR_ARM_VALUE` — its decode-enable bit held
-                // CLEAR, so the probe never enables a live ROM window
-                // while sizing it. The original dword is restored
-                // verbatim with the BARs, before COMMAND.
-                let rom_bar = pci::ecam::read_config_dword(
+                // w25-fix-pci-config (F-PCI-2): the arm loop is gated
+                // on the function's `header_type` — the same rule
+                // `ecam::read_bars`/`bar_count` applies at enumeration.
+                // On a type-1 header, config dwords at 0x18/0x1C/0x20/
+                // 0x24 are bus-number and forwarding registers, not
+                // BARs: arming them would clobber live downstream
+                // routing, and their read-backs decode as phantom
+                // `MmioWindow`s. Type-0 arms six slots, type-1 two,
+                // any other header none; out-of-range `bars[]` dwords
+                // are zeroed so the join reads them `BarAbsent`
+                // verbatim. The ROM BAR's own offset is header-shaped:
+                // 0x30 on type-0, 0x38 on type-1 (at 0x30 a type-1
+                // header carries I/O-limit bytes — never a BAR).
+                //
+                // w25-fix-pci-config (F-PCI-4): the COMMAND dword
+                // covers STATUS in its high half — writing back the
+                // captured status bits clears RW1C parity/abort
+                // evidence. Both probe writes zero the status half
+                // (`(command & 0xFFFF) ...`), the same high16=0
+                // convention `door_cfg_write_command` carries.
+                //
+                // w25-fix-pci-config (F-PCI-1): the restore sequence is
+                // journaled, not swallowed — a refused restore write
+                // leaves the device divergent (a BAR may sit latched
+                // at all-ones while COMMAND re-enables MSE+BME), so
+                // `restored` folds every restore write's verdict; on
+                // any refusal the masks zero out — recorded as
+                // untrusted — so the join verdicts every slot
+                // `BarUnsized` rather than decode a window the device
+                // may still be arming. The serial marker names
+                // `restored` so the evidence trail is honest.
+                let header_type = pci::ecam::read_config_dword(
                     entry,
                     pci_bdf,
-                    crate::platform::iommu_wiring::PCI_ROM_BAR_OFFSET,
+                    HEADER_TYPE_DWORD_OFFSET,
                 )
-                .unwrap_or(0);
+                .map(|dword| ((dword >> 16) & 0x7f) as u8);
+                let bar_slots = match header_type {
+                    Ok(0x00) => 6usize,
+                    Ok(0x01) => 2,
+                    _ => 0,
+                };
+                for index in bar_slots..6 {
+                    bars[index] = 0;
+                }
+                let rom_offset = match header_type {
+                    Ok(0x00) => Some(crate::platform::iommu_wiring::PCI_ROM_BAR_OFFSET),
+                    Ok(0x01) => Some(TYPE1_ROM_BAR_OFFSET),
+                    _ => None,
+                };
+                let rom_bar = rom_offset
+                    .and_then(|offset| {
+                        pci::ecam::read_config_dword(entry, pci_bdf, offset).ok()
+                    })
+                    .unwrap_or(0);
                 let mut masks = [0u32; 6];
                 let mut rom_mask = 0u32;
-                if let Ok(command) =
-                    pci::ecam::read_config_dword(entry, pci_bdf, COMMAND_DWORD_OFFSET)
-                {
-                    if pci::ecam::write_config_u32(
-                        entry,
-                        pci_bdf,
-                        COMMAND_DWORD_OFFSET,
-                        command & !COMMAND_MSE_BME,
-                    )
-                    .is_ok()
+                let mut restored = true;
+                if bar_slots > 0 || rom_offset.is_some() {
+                    if let Ok(command) =
+                        pci::ecam::read_config_dword(entry, pci_bdf, COMMAND_DWORD_OFFSET)
                     {
-                        // The arm verdict is per-slot: a refused arm
-                        // write must leave `masks[i] = 0` (`BarUnsized`),
-                        // so an OR-folded `armed` cannot stand — it would
-                        // re-read a failed slot's UN-ARMED original dword
-                        // and decode it as a size mask (a fabricated
-                        // extent). Each slot reads back only when its own
-                        // arm succeeded (F-PCI-1-4).
-                        let mut armed = [false; 6];
-                        for index in 0..6 {
-                            let offset = 0x10 + index as u16 * 4;
-                            armed[index] = pci::ecam::write_config_u32(
-                                entry,
-                                pci_bdf,
-                                offset,
-                                0xFFFF_FFFF,
-                            )
-                            .is_ok();
-                        }
-                        let rom_armed = pci::ecam::write_config_u32(
-                            entry,
-                            pci_bdf,
-                            crate::platform::iommu_wiring::PCI_ROM_BAR_OFFSET,
-                            ROM_BAR_ARM_VALUE,
-                        )
-                        .is_ok();
-                        for index in 0..6 {
-                            if armed[index] {
-                                let offset = 0x10 + index as u16 * 4;
-                                if let Ok(mask) =
-                                    pci::ecam::read_config_dword(entry, pci_bdf, offset)
-                                {
-                                    masks[index] = mask;
-                                }
-                            }
-                        }
-                        if rom_armed {
-                            if let Ok(mask) = pci::ecam::read_config_dword(
-                                entry,
-                                pci_bdf,
-                                crate::platform::iommu_wiring::PCI_ROM_BAR_OFFSET,
-                            ) {
-                                rom_mask = mask;
-                            }
-                        }
-                        let _ = pci::ecam::write_config_u32(
-                            entry,
-                            pci_bdf,
-                            crate::platform::iommu_wiring::PCI_ROM_BAR_OFFSET,
-                            rom_bar,
-                        );
-                        for index in 0..6 {
-                            let offset = 0x10 + index as u16 * 4;
-                            let _ = pci::ecam::write_config_u32(entry, pci_bdf, offset, bars[index]);
-                        }
-                        let _ = pci::ecam::write_config_u32(
+                        if pci::ecam::write_config_u32(
                             entry,
                             pci_bdf,
                             COMMAND_DWORD_OFFSET,
-                            command,
-                        );
+                            (command & 0xFFFF) & !COMMAND_MSE_BME,
+                        )
+                        .is_ok()
+                        {
+                            // The arm verdict is per-slot: a refused arm
+                            // write must leave `masks[i] = 0` (`BarUnsized`),
+                            // so an OR-folded `armed` cannot stand — it would
+                            // re-read a failed slot's UN-ARMED original dword
+                            // and decode it as a size mask (a fabricated
+                            // extent). Each slot reads back only when its own
+                            // arm succeeded (F-PCI-1-4).
+                            let mut armed = [false; 6];
+                            for index in 0..bar_slots {
+                                let offset = 0x10 + index as u16 * 4;
+                                armed[index] = pci::ecam::write_config_u32(
+                                    entry,
+                                    pci_bdf,
+                                    offset,
+                                    0xFFFF_FFFF,
+                                )
+                                .is_ok();
+                            }
+                            let rom_armed = rom_offset
+                                .map(|offset| {
+                                    pci::ecam::write_config_u32(
+                                        entry,
+                                        pci_bdf,
+                                        offset,
+                                        ROM_BAR_ARM_VALUE,
+                                    )
+                                    .is_ok()
+                                })
+                                .unwrap_or(false);
+                            for index in 0..bar_slots {
+                                if armed[index] {
+                                    let offset = 0x10 + index as u16 * 4;
+                                    if let Ok(mask) =
+                                        pci::ecam::read_config_dword(entry, pci_bdf, offset)
+                                    {
+                                        masks[index] = mask;
+                                    }
+                                }
+                            }
+                            if let (true, Some(offset)) = (rom_armed, rom_offset) {
+                                if let Ok(mask) =
+                                    pci::ecam::read_config_dword(entry, pci_bdf, offset)
+                                {
+                                    rom_mask = mask;
+                                }
+                            }
+                            if let Some(offset) = rom_offset {
+                                restored &= pci::ecam::write_config_u32(
+                                    entry,
+                                    pci_bdf,
+                                    offset,
+                                    rom_bar,
+                                )
+                                .is_ok();
+                            }
+                            for index in 0..bar_slots {
+                                let offset = 0x10 + index as u16 * 4;
+                                restored &= pci::ecam::write_config_u32(
+                                    entry,
+                                    pci_bdf,
+                                    offset,
+                                    bars[index],
+                                )
+                                .is_ok();
+                            }
+                            restored &= pci::ecam::write_config_u32(
+                                entry,
+                                pci_bdf,
+                                COMMAND_DWORD_OFFSET,
+                                command & 0xFFFF,
+                            )
+                            .is_ok();
+                            if !restored {
+                                masks = [0; 6];
+                                rom_mask = 0;
+                            }
+                        }
                     }
                 }
                 crate::serial_println!(
-                    "[P32-MMIO] probe {} bars=0x{:08x} 0x{:08x} 0x{:08x} 0x{:08x} 0x{:08x} 0x{:08x} rom=0x{:08x} masks=0x{:08x} 0x{:08x} 0x{:08x} 0x{:08x} 0x{:08x} 0x{:08x} rom_mask=0x{:08x}",
+                    "[P32-MMIO] probe {} bars=0x{:08x} 0x{:08x} 0x{:08x} 0x{:08x} 0x{:08x} 0x{:08x} rom=0x{:08x} masks=0x{:08x} 0x{:08x} 0x{:08x} 0x{:08x} 0x{:08x} 0x{:08x} rom_mask=0x{:08x} restored={}",
                     pci_bdf,
                     bars[0],
                     bars[1],
@@ -1048,7 +1122,8 @@ fn collect_endpoint_bar_probes(
                     masks[3],
                     masks[4],
                     masks[5],
-                    rom_mask
+                    rom_mask,
+                    restored
                 );
                 let _ = probes.push(EndpointBarProbe {
                     bdf,
@@ -1352,6 +1427,93 @@ fn boot_resource_hints(
                 .map(|region| region.start)
         })
         .unwrap_or(0xFEC0_0000);
+    // w25-fix-pci-config (F-PCI-3): the physical deny list the join
+    // registers before authoring BAR windows — every span a device
+    // aperture must never cover: the memory map's RAM/kernel/
+    // firmware-kind regions (all kinds except `Mmio` and `Reserved` —
+    // device apertures legitimately live inside `Mmio`/`Reserved`
+    // spans like the LAPIC window), the kernel image + stack, both
+    // ramdisks, the bootloader's explicit reserved ranges, and every
+    // MCFG ECAM window itself (config space is not a device BAR).
+    let mut phys_deny: heapless::Vec<
+        crate::platform::device_tree::PhysDenyWindow,
+        { crate::platform::device_tree::MAX_PHYS_DENY_WINDOWS },
+    > = heapless::Vec::new();
+    {
+        use veridian_shared::boot_info::MemoryRegionKind as K;
+        if let Some(info) = boot_info {
+            for region in info.memory_map.regions() {
+                match region.kind {
+                    K::Usable | K::AcpiReclaimable | K::AcpiNvs
+                    | K::BootloaderReclaimable | K::KernelAndModules | K::Framebuffer => {
+                        if let Some(end) = region.start.checked_add(region.size) {
+                            if end > region.start {
+                                let _ = phys_deny.push(
+                                    crate::platform::device_tree::PhysDenyWindow {
+                                        start: region.start,
+                                        end,
+                                    },
+                                );
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            let spans = [
+                (info.kernel_phys_start, info.kernel_size),
+                (
+                    info.kernel_stack_top.saturating_sub(info.kernel_stack_size),
+                    info.kernel_stack_size,
+                ),
+            ];
+            for (base, size) in spans {
+                if let Some(end) = base.checked_add(size) {
+                    if end > base {
+                        let _ = phys_deny.push(
+                            crate::platform::device_tree::PhysDenyWindow { start: base, end },
+                        );
+                    }
+                }
+            }
+            for pair in [
+                (info.initrd_start, info.initrd_size),
+                (info.initramfs_start, info.initramfs_size),
+            ] {
+                if let (Some(start), Some(size)) = pair {
+                    if let Some(end) = start.checked_add(size) {
+                        if end > start {
+                            let _ = phys_deny.push(
+                                crate::platform::device_tree::PhysDenyWindow { start, end },
+                            );
+                        }
+                    }
+                }
+            }
+            for (start, end) in info.reserved_ranges.iter().copied() {
+                if end > start {
+                    let _ = phys_deny.push(
+                        crate::platform::device_tree::PhysDenyWindow { start, end },
+                    );
+                }
+            }
+        }
+        if let Some(mcfg) = mcfg {
+            for ecam in mcfg.entries.iter() {
+                let span = u64::from(ecam.end_bus) - u64::from(ecam.start_bus) + 1;
+                if let Some(end) = ecam.base_address.checked_add(span << 20) {
+                    if end > ecam.base_address {
+                        let _ = phys_deny.push(
+                            crate::platform::device_tree::PhysDenyWindow {
+                                start: ecam.base_address,
+                                end,
+                            },
+                        );
+                    }
+                }
+            }
+        }
+    }
     crate::platform::wiring::BootResourceHints {
         framebuffer,
         reserved_page,
@@ -1360,6 +1522,7 @@ fn boot_resource_hints(
         endpoint_bars,
         endpoint_chains,
         endpoint_msi,
+        phys_deny,
     }
 }
 

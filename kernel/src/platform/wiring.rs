@@ -33,7 +33,7 @@ use crate::platform::builder::PlatformGraphBuilder;
 use crate::platform::canonical::CanonicalSnapshot;
 use crate::platform::device_tree::{
     AuthorityGrantClass, AuthorityRecord, DECLARED_DEVICE_NAMESPACE, DeviceId, DeviceTree,
-    DeviceType, IommuUnitId, PlatformDevice,
+    DeviceType, IommuUnitId, MAX_PHYS_DENY_WINDOWS, PhysDenyWindow, PlatformDevice,
 };
 use crate::platform::error::{PlatformError, Result};
 use crate::platform::interrupt::{
@@ -159,6 +159,17 @@ pub struct BootResourceHints {
     /// → every evaluated endpoint verdicts `Unprobed` and every record
     /// keeps its synthetic marker (honest degrade).
     pub endpoint_msi: Vec<EndpointMsiProbe, MAX_MSI_PROBES>,
+    /// w25-fix-pci-config (F-PCI-3): physical spans an authored
+    /// `MmioWindow` must never overlap — the caller mirrors the boot's
+    /// memory map (every non-MMIO-kind region: RAM, kernel/firmware,
+    /// framebuffer) plus the kernel image, ramdisks, reserved ranges,
+    /// and ECAM spans. The join registers them before authoring so a
+    /// probed BAR decoding over kernel-owned phys refuses typed
+    /// (`InvalidMemoryOverlap` → the `BarConflict` verdict carries
+    /// both collision classes; the serial marker names the window).
+    /// A list that exceeds the bound fails the install closed — a
+    /// truncated deny list would silently under-deny.
+    pub phys_deny: Vec<PhysDenyWindow, MAX_PHYS_DENY_WINDOWS>,
 }
 
 /// 27.6 IRQ-authoring journal: the verdict the join recorded for every
@@ -916,6 +927,17 @@ pub fn install_from_madt(
     // 25.6 multi-scope IommuUnit + 25.7 RMRR-deny inventory growth).
     PHASE2_STATE.try_call_once(|| {
         let mut state = freeze_from_madt(topology)?;
+        // w25-fix-pci-config (F-PCI-3): register the boot's physical
+        // deny windows before any authoring — a probed BAR decoding
+        // over RAM/kernel/firmware/ECAM space is misdeclared and must
+        // refuse typed. Registered unconditionally (not only under a
+        // DMAR): the list describes the machine's physical map, not a
+        // join artifact, and any future author path inherits the same
+        // bound. Registration is fail-closed — a hint list over the
+        // bound rejects the install rather than silently under-denying.
+        for deny in hints.phys_deny.iter() {
+            state.device_tree.register_phys_deny(*deny)?;
+        }
         // R0.8 Phase 24.1: declared resource-bearing records are authored
         // into the frozen inventory here — `freeze_from_madt` itself stays
         // pure MADT (golden vectors preserved); invalid records fail the

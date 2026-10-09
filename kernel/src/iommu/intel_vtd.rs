@@ -364,6 +364,47 @@ fn bridge_scope_claim(
             return fallback;
         }
         if last {
+            // w25-fix-pci-config (F-PCI-5): the claimed
+            // `secondary..=subordinate` window is device-programmed —
+            // before widening this unit's coverage to a bus range,
+            // cross-check the claim against the enumerated topology:
+            // every enumerated function whose bus lands inside the
+            // claimed range must chain up to THIS bridge through a
+            // unique-claimant parent walk. An in-range device that
+            // chains to a different bridge, reaches no claimant, or
+            // sits under ambiguous claimants is divergence the
+            // bridge's own bytes cannot explain — refuse the widening
+            // and keep the exact-device fallback.
+            let honest = topology
+                .devices
+                .iter()
+                .filter(|d| {
+                    d.bdf.segment == segment
+                        && secondary <= d.bdf.bus
+                        && d.bdf.bus <= subordinate
+                })
+                .all(|d| {
+                    let mut claimed_bus = d.bdf.bus;
+                    for _ in 0..crate::pci::capchain::MAX_CHAIN_HOPS {
+                        let mut claimants = topology.devices.iter().filter(|p| {
+                            p.bdf.segment == segment
+                                && p.secondary_bus == Some(claimed_bus)
+                        });
+                        match (claimants.next(), claimants.next()) {
+                            (Some(parent), None) => {
+                                if parent.bdf == bdf {
+                                    return true;
+                                }
+                                claimed_bus = parent.bdf.bus;
+                            }
+                            _ => return false,
+                        }
+                    }
+                    false
+                });
+            if !honest {
+                return fallback;
+            }
             return DmarScopeClaim::BridgeSubHierarchy {
                 bridge: bdf,
                 first: secondary,

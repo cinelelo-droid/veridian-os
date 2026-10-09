@@ -2984,3 +2984,14 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/rev-w25-audit-ipc-endpoint/**/*.txt
 # rev-w25-audit-ipc-endpoint sidecar rides kernel/logs/
 !kernel/logs/solo-integration/rev-w25-audit-ipc-endpoint.cmd.txt
+
+# fix-w25-pci-config gate logs ride kernel/logs/
+# fix-w25-pci-config/ (brace line kept verbatim for the
+# sibling convention; the unbraced twins follow because git
+# wildmatch never expands braces in gitignore):
+!kernel/logs/fix-w25-pci-config/**/*.{log,txt}
+!kernel/logs/fix-w25-pci-config/**/*.log
+!kernel/logs/fix-w25-pci-config/**/*.txt
+# fix-w25-pci-config sidecar rides kernel/logs/
+# solo-integration/ (not the lane's own dir):
+!kernel/logs/solo-integration/fix-w25-pci-config.cmd.txt
