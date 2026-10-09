@@ -1,0 +1,18 @@
+rev-w25-audit-mega2 lexical census re-derivation at pinned SHA 1f5e79d42
+tree: git archive extraction of kernel/src at the pin (250 files)
+method: naive byte-level substring occurrence count (not line count)
+files=250 lines=166286
+  panic!             recount=   81 doc=   81 MATCH
+  unreachable!       recount=   11 doc=   11 MATCH
+  .unwrap(           recount=  828 doc=  828 MATCH
+  .expect(           recount=  219 doc=  219 MATCH
+  assert!(           recount=  506 doc=  506 MATCH
+  assert_eq!(        recount=  890 doc=  890 MATCH
+  assert_ne!(        recount=   28 doc=   28 MATCH
+  debug_assert!(     recount=   20 doc=   20 MATCH
+  debug_assert_eq!(  recount=   12 doc=   12 MATCH
+  unsafe {           recount=  658 doc=  658 MATCH
+
+note: .expect( recount excludes nothing -- naive substring, doc counts
+the same naive convention (219 at pin; healed tip value 216 asserted by
+the lane's own pin after the integrator re-anchor).

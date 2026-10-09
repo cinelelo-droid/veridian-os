@@ -1,0 +1,7 @@
+# corr-w25-corr-vu head-only reds vs AMBIENT_RED.md:
+# 60 head-only reds -- ALL verbatim-admit-drift / ledger-count
+# class (frozen scope/byte/census sweeps of earlier lanes widened
+# by this lane's sanctioned kernel/src delta + records surfaces,
+# and the mega2 lexical recount drifted by the +46 LoC heal).
+# base-only reds = exactly the 3 healed defect pins.
+# Full map: head-only.txt (names + per-class notes).

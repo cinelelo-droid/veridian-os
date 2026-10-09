@@ -2689,6 +2689,67 @@ kernel/logs/w13-virtio-rng/**/target/
 # solo-integration/ (not the lane's own dir):
 !kernel/logs/solo-integration/rev-w25-broker-dropbomb.cmd.txt
 
+# corr-w25-broker-dropbomb gate logs ride kernel/logs/
+# corr-w25-broker-dropbomb/ (brace line kept verbatim for the
+# sibling convention; the unbraced twins follow because git
+# wildmatch never expands braces in gitignore):
+!kernel/logs/corr-w25-broker-dropbomb/**/*.{log,txt}
+!kernel/logs/corr-w25-broker-dropbomb/**/*.log
+!kernel/logs/corr-w25-broker-dropbomb/**/*.txt
+# corr-w25-broker-dropbomb sidecar rides kernel/logs/
+# solo-integration/ (not the lane's own dir):
+!kernel/logs/solo-integration/corr-w25-broker-dropbomb.cmd.txt
+
+# corr-w25-corr-vu evidence dir under
+# kernel/logs/corr-w25-corr-vu/ (unbraced twins ride the
+# brace line: git 2.34.1 wildmatch does not expand
+# {log,txt} in negations):
+!kernel/logs/corr-w25-corr-vu/**/*.{log,txt}
+!kernel/logs/corr-w25-corr-vu/**/*.log
+!kernel/logs/corr-w25-corr-vu/**/*.txt
+# corr-w25-corr-vu sidecar rides kernel/logs/
+# solo-integration/ (not the lane's own dir):
+!kernel/logs/solo-integration/corr-w25-corr-vu.cmd.txt
+
+# corr-w25-audit-mega2 gate logs ride kernel/logs/
+# corr-w25-audit-mega2/ (brace line kept verbatim for the
+# sibling convention; the unbraced twins follow because git
+# wildmatch never expands braces in gitignore):
+!kernel/logs/corr-w25-audit-mega2/**/*.{log,txt}
+!kernel/logs/corr-w25-audit-mega2/**/*.log
+!kernel/logs/corr-w25-audit-mega2/**/*.txt
+# corr-w25-audit-mega2 sidecar rides kernel/logs/
+# solo-integration/ (not the lane's own dir):
+!kernel/logs/solo-integration/corr-w25-audit-mega2.cmd.txt
+
+# rev-w25-audit-mega2 gate logs ride kernel/logs/
+# rev-w25-audit-mega2/ (brace line kept verbatim for the
+# sibling convention; the unbraced twins follow because git
+# wildmatch never expands braces in gitignore):
+!kernel/logs/rev-w25-audit-mega2/**/*.{log,txt}
+!kernel/logs/rev-w25-audit-mega2/**/*.log
+!kernel/logs/rev-w25-audit-mega2/**/*.txt
+# rev-w25-audit-mega2 sidecar rides kernel/logs/
+# solo-integration/ (not the lane's own dir):
+!kernel/logs/solo-integration/rev-w25-audit-mega2.cmd.txt
+# w25-heal-ambient20 lane evidence dir (mass-heal records live
+# under kernel/logs/w25-heal-ambient20/).
+!kernel/logs/w25-heal-ambient20/**/*.{log,txt}
+!kernel/logs/w25-heal-ambient20/**/*.log
+!kernel/logs/w25-heal-ambient20/**/*.txt
+!kernel/logs/solo-integration/w25-heal-ambient20.cmd.txt
+
+# w25-audit-virtio-dev gate logs ride kernel/logs/
+# w25-audit-virtio-dev/ (brace line kept verbatim for the
+# sibling convention; the unbraced twins follow because git
+# wildmatch never expands braces in gitignore):
+!kernel/logs/w25-audit-virtio-dev/**/*.{log,txt}
+!kernel/logs/w25-audit-virtio-dev/**/*.log
+!kernel/logs/w25-audit-virtio-dev/**/*.txt
+# w25-audit-virtio-dev sidecar rides kernel/logs/
+# solo-integration/ (not the lane's own dir):
+!kernel/logs/solo-integration/w25-audit-virtio-dev.cmd.txt
+
 # w25-map-table-retention production-body fault evidence
 !kernel/logs/w25-map-table-retention/
 !kernel/logs/w25-map-table-retention/**

@@ -111,7 +111,12 @@ mod tests {
     /// `merge-base` vs the PR base `origin/wave1/integration`
     /// at branch time (the slash tip; the lane sits on the
     /// dash chain) -- the dispatch's BASE_SHA constant.
-    const BASE_SHA: &str = "1f5e79d42";
+    /// healed by w25-heal-ambient20 (merge-base-drift):
+    /// 1f5e79d42 -> 0e07b96d4 -- the corr-wave-25 merge wave
+    /// unified the dash/slash chains at the merged tip; the
+    /// live merge-base now resolves there. The authored
+    /// window `LANE_FORK..LANE_HEAD` is frozen and unchanged.
+    const BASE_SHA: &str = "0e07b96d4";
     const VMM_RS: &str = "kernel/src/mm/vmm.rs";
     const SYS_MOD_RS: &str = "kernel/src/syscall/mod.rs";
     const INT_RS: &str = "kernel/src/arch/x86_64/interrupts.rs";

@@ -84,7 +84,11 @@ mod tests {
     /// b1cec22c6 -- the w25-ambient-inventory merge landed
     /// while this lane was in flight; the live merge-base
     /// legitimately advanced. BASE_SHA keeps the true fork.
-    const MERGE_BASE: &str = "b1cec22c638c18fe7dea6a36e7e1815a76d2ab5d";
+    /// healed by w25-heal-ambient20 (verbatim-admit-drift):
+    /// b1cec22c6 -> 0e07b96d4 -- the corr-wave-25 merge wave
+    /// advanced the live base past the last re-anchor; the
+    /// frozen lane window `BASE_SHA..LANE_HEAD` is unchanged.
+    const MERGE_BASE: &str = "0e07b96d4b39f55a42b3fee22c3e5161a5a81f79";
 
     /// The `| <lane> |` row of the TRACK-U ledger.
     fn tracker_row<'a>(tracker: &'a str, lane: &str) -> &'a str {

@@ -1,0 +1,23 @@
+paired suite -- r01a-host --lib, isolated CARGO_TARGET_DIRs, RUST_MIN_STACK=16777216
+base leg: detached worktree at BASE a31977f03 -> base-suite.log / base-failed.txt (807 reds, 13083 passed)
+head leg: rev/w25-audit-mega2 lane tip -> head-suite.log / head-failed.txt (813 reds, 13089 passed)
+
+=== head-only (new reds introduced by this lane) ===
+r_audit_merge25_w1::tests::defect_states_verbatim
+r_rev_w25_audit_mega2::tests::defect_c_mg2rev1_door_panic_labeled_boot_only
+r_rev_w25_audit_mega2::tests::defect_m_mg2rev2_test_scope_on_production
+r_rev_w25_audit_mega2::tests::defect_m_mg2rev3_boot_only_on_runtime_and_test
+r_rev_w25_audit_mega2::tests::defect_n_mg2rev4_site_line_drift
+r_rev_w25_audit_mega2::tests::defect_n_mg2rev5_residual_counts
+
+=== base-only (reds healed by this lane) ===
+(none)
+
+=== attribution ===
+5 head-only = this lane's own defect_* pins (expected-red until corr heals the doc):
+  defect_c_mg2rev1_door_panic_labeled_boot_only
+  defect_m_mg2rev2_test_scope_on_production
+  defect_m_mg2rev3_boot_only_on_runtime_and_test
+  defect_n_mg2rev4_site_line_drift
+  defect_n_mg2rev5_residual_counts
+1 head-only = AMBIENT foreign-pin drift: r_audit_merge25_w1::tests::defect_states_verbatim hardcodes 1102+2 'fn defect_' text sites; this lane's +5 shifts the census. Lanes do not re-anchor it -- the integrator heal re-anchors post-merge (precedent bd49e3092 verbatim-admit-drift class).

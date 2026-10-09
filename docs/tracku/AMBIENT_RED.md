@@ -1819,3 +1819,45 @@ class, correct heal or ambient-accepted rationale.
   (e.g. `VcpuObject::new` arity, `take_inject_dest`, `pending_dest`).
   Heal: re-generate the staged model or re-anchor the extractor.
 - `git-state` is empty on this run: the suite ran on a clean tree.
+
+## Post-census addendum — corr-wave-25 merged tip (ae94102c6+, integrator)
+
+20 new red rows observed after the corr-corr-vu / corr-broker-dropbomb /
+corr-audit-mega2 merge wave pushed `wave1/integration` to the merged tip.
+All 20 are instances of the cataloged ambient classes (zero new classes,
+zero regressions): the corr lanes' frozen `BASE..HEAD` scope guards now
+diff through the merged heal legs' production bytes
+(interrupts.rs/svm.rs/vmx.rs/cap-space/vmm/sched/syscall-mod et al), the
+merge-base live-tracker drifted, and two pair-adjacency censuses moved.
+Heal convention: integrator re-anchors scope guards to frozen
+`BASE..LANE_HEAD` windows and re-derives the ledger cells (the
+verbatim-admit-drift / merge-base-drift / ledger-count heal classes).
+
+All 20 rows above healed by lane `w25-heal-ambient20`
+(branch `lane/w25-heal-ambient20`): 17 verbatim-admit-drift
+scope guards re-scoped from the live `merge_base()..HEAD`
+window to each lane's frozen `BASE..LANE_HEAD` window (the
+`const LANE_HEAD` precedent in r_corr_w25_audit_mega2.rs /
+r_corr_w25_itimer.rs), 1 merge-base-drift record re-anchored
+to the merged tip `0e07b96d4` (r_corr_w25_fix_vspace_ucv
+BASE_SHA 1f5e79d42 -> 0e07b96d4; the same advance folded
+into r_corr_w25_pidfd's MERGE_BASE record b1cec22c6 ->
+0e07b96d4), and 2 ledger-count pair-adjacency censuses
+re-derived at merged tip (impl < rev < corr for both
+w25-itimer and w25-sendfile). Every healed pin carries an
+inline `healed by w25-heal-ambient20` disclosure; per-row
+outcomes in docs/tracku/HEAL_AMBIENT20_LOG.md. Zero
+`deferred:` rows -- every frozen window contains only the
+lane's own bytes. Verified green at lane head with the
+per-module `cargo test --lib r_corr_w25_<name>` invocation
+(RUST_MIN_STACK=16777216, R01A_HOST_REPO_ROOT=<worktree>,
+isolated CARGO_TARGET_DIR).
+
+Observed (pre-existing, outside this addendum's 20 rows):
+r_corr_w25_sched::corr_rev2_mods_rows_sorted_admit,
+r_corr_w25_sysv_msq::corr_rev2_healed_by_integrator,
+r_corr_w25_itimer::corr_rev4_merged_frame_provenance,
+r_corr_w25_futex_waitv::corr_scope_declared_surfaces and
+r_corr_w25_sched_attr::corr_scope_declared_surfaces carry
+the same ambient classes at merged tip -- left red for the
+next census's heal assignment.

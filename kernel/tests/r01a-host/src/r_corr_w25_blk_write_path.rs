@@ -84,20 +84,26 @@ mod tests {
             .unwrap_or("")
     }
 
-    /// `git merge-base HEAD origin/wave1/integration`.
+    /// The lane's own window is pinned literally (the
+    /// head-relative class): `git merge-base HEAD
+    /// origin/wave1/integration` resolves to HEAD itself
+    /// once this corr branch is merged, which would empty
+    /// every `base..HEAD` delta these guards re-derive.
+    /// Base = the integration tip this lane branched off
+    /// (`46efd095a`); head = this lane's last authored commit
+    /// `LANE_HEAD` (the second parent of the lane's
+    /// integration merge `0f181d5e7`).
+    /// heal (w25-heal-ambient20, verbatim-admit-drift): the
+    /// live `base..HEAD` window admitted the merged
+    /// corr-wave-25 heal legs' production bytes -- frozen
+    /// to `BASE..LANE_HEAD`.
+    const LANE_HEAD: &str = "2f4a508ffd2af145f5cb0b652f06461e95fb629a";
     fn merge_base() -> String {
-        let out = Command::new("git")
-            .args(["merge-base", "HEAD", "origin/wave1/integration"])
-            .current_dir(repo_root())
-            .output()
-            .expect("git merge-base runs");
-        assert!(out.status.success(), "merge-base failed");
-        String::from_utf8_lossy(&out.stdout).trim().to_string()
+        "46efd095a70a6824376770bd9d1ffaff35e15df8".to_string()
     }
-
-    /// `git diff --name-only <base>..HEAD -- <paths...>`.
+    /// `git diff --name-only <base>..LANE_HEAD -- <paths...>`.
     fn diff_names(base: &str, paths: &[&str]) -> Vec<String> {
-        let range = format!("{base}..HEAD");
+        let range = format!("{base}..{LANE_HEAD}");
         let mut args = vec!["diff", "--name-only", range.as_str(), "--"];
         args.extend(paths);
         let out = Command::new("git")
@@ -391,6 +397,11 @@ mod tests {
     /// delta.
     #[test]
     fn corr_scope_zero_production_bytes() {
+        // healed by w25-heal-ambient20 (verbatim-admit-drift):
+        // the live `merge_base()..HEAD` window admitted the
+        // merged corr-wave-25 heal legs' production bytes;
+        // this guard now diffs the frozen lane window
+        // `BASE..LANE_HEAD`.
         let base = merge_base();
         assert!(!base.is_empty(), "merge-base empty");
         let names = diff_names(

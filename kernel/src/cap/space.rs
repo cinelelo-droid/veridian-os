@@ -1817,8 +1817,8 @@ extern "C" fn reclaim_thread_main() -> ! {
 /// publish (the first syscall exists only after scheduling starts).
 #[cfg(not(test))]
 pub(crate) fn spawn_reclaim_thread() {
-    let idx =
-        crate::sched::scheduler::create_kernel_thread("reclaim", 128, reclaim_thread_main);
+    let idx = crate::sched::scheduler::create_kernel_thread("reclaim", 128, reclaim_thread_main)
+        .expect("[RECLAIM] kernel thread slot exhausted at boot (MAX_THREADS=256)");
     crate::serial_println!("[RECLAIM] spawned kernel reclaim thread idx={idx}");
     RECLAIM_THREAD_IDX.store(idx, Ordering::Release);
 }
@@ -11495,7 +11495,9 @@ impl CapabilitySpace {
             if let Some(vcpu_id) = self.vm_object(vm_id).and_then(|vm| vm.vcpu_table[slot]) {
                 if let Some(vcpu) = self.vcpu_object_mut(vcpu_id) {
                     let vcpu_ptr = vcpu as *mut vm::VcpuObject;
+                    // SAFETY: `vcpu_ptr` reborrows the live `vcpu_object_mut` borrow; `addr_of!` names the `latch` field without dereferencing.
                     let latch_ptr = unsafe { core::ptr::addr_of!((*vcpu_ptr).latch) };
+                    // SAFETY: `latch_ptr` names the `latch` field of the CAP_SPACE-pinned object; shared reborrow to take its lock.
                     let latch = unsafe { &*latch_ptr }.lock();
                     if !latch.dying {
                         if latched.push((vcpu_ptr, latch)).is_err() {
@@ -11545,6 +11547,7 @@ impl CapabilitySpace {
                     && !pending_demotable
             })
             .unwrap_or(false)
+            // SAFETY: each `vcpu_ptr` in `latched` names a live slot whose latch this frame holds; field reads under that hold.
             || latched.iter().any(|(vcpu_ptr, _latch)| unsafe {
                 // W17 (inject-starvation): exception priority -- an
                 // exception-class commit (vector <32) passes a staged
@@ -11577,6 +11580,7 @@ impl CapabilitySpace {
         // commit for occupancy; the run arms keep it off siblings
         // that carry no staged copy.
         let reflection_targeted = vector < 32
+            // SAFETY: each `vcpu_ptr` in `latched` names a live slot whose latch this frame holds; `reported_exception` reads under that hold.
             && latched.iter().any(|(vcpu_ptr, _latch)| unsafe {
                 matches!(
                     (**vcpu_ptr).reported_exception,
@@ -11584,6 +11588,7 @@ impl CapabilitySpace {
                 )
             });
         for (vcpu_ptr, _latch) in latched.iter_mut() {
+            // SAFETY: `vcpu_ptr` names a live slot whose latch this frame holds; exclusive reborrow for the delivery surface.
             let vcpu = unsafe { &mut **vcpu_ptr };
             if reflection_targeted
                 && !matches!(
@@ -11681,13 +11686,16 @@ impl CapabilitySpace {
                     // that pointer so the vCPU object is not borrowed
                     // both ways at once (mirror of vcpu_pause).
                     let vcpu_ptr = vcpu as *mut vm::VcpuObject;
+                    // SAFETY: `vcpu_ptr` reborrows the live `vcpu_object_mut` borrow; `addr_of!` names the `latch` field without dereferencing.
                     let latch_ptr = unsafe { core::ptr::addr_of!((*vcpu_ptr).latch) };
+                    // SAFETY: `latch_ptr` names the `latch` field of the CAP_SPACE-pinned object; shared reborrow to take its lock.
                     let latch = unsafe { &*latch_ptr }.lock();
                     if latch.dying || !matches!(latch.run_state, vm::VcpuRunState::Parked) {
                         return Err(VmmError::VmBusy);
                     }
                     // The slot's latch is held by this frame, so no
                     // other writer races the kick flag read.
+                    // SAFETY: `vcpu_ptr` names the latched live slot; atomic kick read under the held latch.
                     if unsafe { &*vcpu_ptr }
                         .kick_pending
                         .load(core::sync::atomic::Ordering::Acquire)
@@ -11715,6 +11723,7 @@ impl CapabilitySpace {
         for (vcpu_ptr, _latch) in latched.iter_mut() {
             // Each pointer names a distinct live slot whose latch this
             // frame holds -- exclusive for the borrow's duration.
+            // SAFETY: each `vcpu_ptr` in `latched` names a distinct live slot whose latch this frame holds; exclusive for the borrow's duration.
             let vcpu = unsafe { &mut **vcpu_ptr };
             match &mut vcpu.backend_state {
                 #[cfg(feature = "hypervisor-vmx")]
@@ -11823,15 +11832,19 @@ impl CapabilitySpace {
                 as *mut vm::VmObject;
             let vcpu = self.vcpu_object_mut(id).ok_or(VmmError::VcpuNotFound)?;
             let vcpu_ptr = vcpu as *mut vm::VcpuObject;
+            // SAFETY: `vcpu_ptr` reborrows the live `vcpu_object_mut` borrow; `addr_of!` names the `latch` field without dereferencing.
             let latch_ptr = unsafe { core::ptr::addr_of!((*vcpu_ptr).latch) };
+            // SAFETY: `latch_ptr` names the `latch` field of the CAP_SPACE-pinned object; shared reborrow to take its lock.
             let latch = unsafe { &*latch_ptr }.lock();
             if latch.dying
                 || !matches!(latch.run_state, vm::VcpuRunState::Parked)
+                // SAFETY: `vcpu_ptr` names the latched live slot; atomic kick read under the held latch.
                 || unsafe { (*vcpu_ptr).kick_pending.load(Ordering::Acquire) }
             {
                 BUSY.fetch_add(1, Ordering::Relaxed);
                 return Err(VmmError::VmBusy);
             }
+            // SAFETY: `vcpu_ptr` names the latched live slot; exclusive reborrow while its latch is held.
             let vcpu = unsafe { &mut *vcpu_ptr };
             if phase == 0 {
                 census = vm::VmObject::init_vcpu_delivery(vcpu);
@@ -11846,6 +11859,7 @@ impl CapabilitySpace {
             #[cfg(feature = "guest-apic-bus")]
             {
                 // Target latch stays held across both delivery-domain clears.
+                // SAFETY: `apic_vm` names the CAP_SPACE-pinned `VmObject`; shared reborrow locks the bus while the target latch stays held.
                 let mut bus = unsafe { &(*apic_vm).guest_apic }.lock();
                 if phase == 0 { bus.reset_target(target as usize); }
                 else { bus.release_target(target as usize); }
@@ -11982,11 +11996,14 @@ impl CapabilitySpace {
         // first, then lock the latch via that pointer so the vCPU object is
         // not borrowed both ways at once.
         let vcpu_ptr = vcpu as *mut VcpuObject;
+        // SAFETY: `vcpu_ptr` reborrows the live `vcpu_object_mut` borrow; `addr_of!` names the `latch` field without dereferencing.
         let latch_ptr = unsafe { core::ptr::addr_of!((*vcpu_ptr).latch) };
+        // SAFETY: `latch_ptr` names the `latch` field of the CAP_SPACE-pinned object; shared reborrow to take its lock.
         let latch = unsafe { &*latch_ptr }.lock();
         if latch.dying {
             return Err(VmmError::VcpuDying);
         }
+        // SAFETY: callee contract -- the door holds the vCPU object latch acquired just above.
         unsafe { vm::VcpuObject::pause(vcpu_ptr) }
     }
 
@@ -12029,6 +12046,7 @@ impl CapabilitySpace {
         // commit.
         let vm_id = vcpu.vm_id;
         let table_slot = vcpu.table_slot;
+        // SAFETY: callee contract -- `vcpu` is the cap-resolved live object (WRITE right checked above); `kick` needs the pinned pointer.
         unsafe { vm::VcpuObject::kick(vcpu)? };
         if let Some(vm) = self.vm_object_mut(vm_id) {
             vm.irq_injection
@@ -12074,7 +12092,9 @@ impl CapabilitySpace {
             .ok_or(VmmError::VcpuNotFound)?;
         // Lock order: `CAP_SPACE` → vCPU latch (mirror of vcpu_pause).
         let vcpu_ptr = vcpu as *mut VcpuObject;
+        // SAFETY: `vcpu_ptr` reborrows the live `vcpu_object_mut` borrow; `addr_of!` names the `latch` field without dereferencing.
         let latch_ptr = unsafe { core::ptr::addr_of!((*vcpu_ptr).latch) };
+        // SAFETY: `latch_ptr` names the `latch` field of the CAP_SPACE-pinned object; shared reborrow to take its lock.
         let latch = unsafe { &*latch_ptr }.lock();
         if latch.dying {
             return Err(VmmError::VcpuDying);
@@ -12082,6 +12102,7 @@ impl CapabilitySpace {
         if latch.run_state != vm::VcpuRunState::Parked {
             return Err(VmmError::VcpuNotParked);
         }
+        // SAFETY: callee contract -- the door holds the vCPU object latch and verified `Parked` above.
         unsafe { vm::VcpuObject::regs(vcpu_ptr, op, reg_id, value) }
     }
 
@@ -12120,7 +12141,9 @@ impl CapabilitySpace {
             .ok_or(VmmError::VcpuNotFound)?;
         // Lock order: `CAP_SPACE` → vCPU latch (mirror of vcpu_pause).
         let vcpu_ptr = vcpu as *mut VcpuObject;
+        // SAFETY: `vcpu_ptr` reborrows the live `vcpu_object_mut` borrow; `addr_of!` names the `latch` field without dereferencing.
         let latch_ptr = unsafe { core::ptr::addr_of!((*vcpu_ptr).latch) };
+        // SAFETY: `latch_ptr` names the `latch` field of the CAP_SPACE-pinned object; shared reborrow to take its lock.
         let latch = unsafe { &*latch_ptr }.lock();
         if latch.dying {
             return Err(VmmError::VcpuDying);
@@ -12128,6 +12151,7 @@ impl CapabilitySpace {
         if latch.run_state != vm::VcpuRunState::Parked {
             return Err(VmmError::VcpuNotParked);
         }
+        // SAFETY: callee contract -- the door holds the vCPU object latch and verified `Parked` above.
         unsafe { vm::VcpuObject::sregs(vcpu_ptr, op, sreg_id, value) }
     }
 

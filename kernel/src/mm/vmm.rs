@@ -598,11 +598,23 @@ impl PageTableManager {
     ///   `reprotect_page_expect`: the returned `&'static mut` is the
     ///   only live `&mut` to the table for that lock's hold interval.
     /// - Kernel-PML4 writers are VMM.lock() callers of the *_no_flush
-    ///   twins -- `map_page_no_flush`/`unmap_page_no_flush` take no
-    ///   lock of their own. amd_vi.rs:581, intel_vtd.rs:1764, and
-    ///   mm/mod.rs:176/181/336 all reach them under `VMM.lock()`
-    ///   (direct-map setup, LAPIC/IOAPIC/HPET/IOMMU MMIO windows),
-    ///   which serializes every kernel-table mut accessor.
+    ///   twins AND of the journaled install machinery those twins
+    ///   wrap -- `VMM.lock()` is what serializes every kernel-table
+    ///   mut accessor, whichever door the writer reaches the tables
+    ///   through. F-CVU-REV-1 (corr-w25-corr-vu): the earlier
+    ///   twin-only enumeration was false; the complete set:
+    ///   * twins -- `map_page_no_flush`/`unmap_page_no_flush` take
+    ///     no lock of their own: amd_vi.rs:581, intel_vtd.rs:1764,
+    ///     mm/mod.rs:176/181/336 (direct-map setup,
+    ///     LAPIC/IOAPIC/HPET/IOMMU MMIO windows), and pci::ecam's
+    ///     map_ecam_page (the ECAM config-window map/unmap);
+    ///   * raw journaled workers -- `map_page_install`/
+    ///     `rollback_install` take no lock either: `map_mmio_region`'s
+    ///     install loop and `rollback_mmio_installs`, both under
+    ///     `VMM.lock()`;
+    ///   * kernel-tree `map_page`/`unmap_page` -- they take
+    ///     `PAGE_TABLE_EDIT_LOCK` internally but edit the kernel
+    ///     PML4: the `self_test` map -> write -> unmap cycle.
     ///
     /// SAFETY: the two holds never produce concurrent `&mut`s to one
     /// table -- kernel-PML4 writes route exclusively through
@@ -1822,13 +1834,31 @@ impl PageTableManager {
             let mut pmm = PMM.lock();
             pmm.allocate_with_color(0, self.cache_color)?
         };
+        // F-CVU-REV-2 (corr-w25-corr-vu): a frame the direct map cannot
+        // name fails the alloc instead of panicking -- the
+        // SYS_VSPACE_CREATE door reaches this site through the
+        // telemetry map_page -> map_page_install ->
+        // alloc_table_journaled chain, so the checked_add arm must
+        // propagate the same way the F-SYS2-4/F-VU-REV-4 arms in
+        // create_new_vspace do. The frame goes back to the PMM raw:
+        // it is not linked into any table tree yet, so no walk or
+        // journal applies (and a wrapped direct-map address would
+        // make any walk itself unreachable).
+        let Some(virt) = frame.as_u64().checked_add(DIRECT_MAP_OFFSET) else {
+            crate::serial_println!(
+                "[VMM] alloc_zeroed_table: frame {} unreachable in direct map -- refusing alloc",
+                frame
+            );
+            if let Err(err) = PMM.lock().free(frame, 0) {
+                crate::serial_println!(
+                    "[VMM] alloc_zeroed_table: rollback free of {frame} refused ({err:?})"
+                );
+            }
+            return None;
+        };
         // SAFETY: `ptr` names the window/frame mapped or bounded above.
         unsafe {
-            // Zero via direct map, guarding the 52-bit + offset addition.
-            let virt = frame
-                .as_u64()
-                .checked_add(DIRECT_MAP_OFFSET)
-                .expect("[VMM] Direct map overflow while zeroing page table");
+            // Zero via direct map; the offset reachability is checked above.
             let ptr = virt as *mut u8;
             core::ptr::write_bytes(ptr, 0, PAGE_SIZE as usize);
         }

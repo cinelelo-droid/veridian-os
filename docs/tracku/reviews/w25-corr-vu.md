@@ -160,3 +160,24 @@ asserts the fixed state.
 - `defect_n_cvu_rev3_confirm_stabilizes_triple` -- the
   reader confirms all three fields or a seq/epoch guard
   exists.
+
+## Corrective addendum (corr-w25-corr-vu)
+
+Corrective lane `corr-w25-corr-vu` (branch `corr/w25-corr-vu`,
+forked at `wave1-integration` tip `a31977f03` carrying this
+review's PR-#717 merge) heals the three open findings; the corr
+doc is `docs/tracku/CORR_W25_CORR_VU.md` and the corr pin
+module is `kernel/tests/r01a-host/src/r_corr_w25_corr_vu.rs`
+(8 tests).
+
+| id | status | closure |
+| --- | --- | --- |
+| F-CVU-REV-1 | CLOSED | The kernel-PML4 writer bullet restates the true full set under `VMM.lock()`: the *_no_flush twins reached by amd_vi.rs:581, intel_vtd.rs:1764, mm/mod.rs:176/181/336, AND pci::ecam's map_ecam_page (the fourth, previously unlisted twin caller); the journaled raw workers `map_page_install`/`rollback_install` via `map_mmio_region` and `rollback_mmio_installs`; and kernel-tree `map_page`/`unmap_page` (the `self_test` map->write->unmap cycle), which take PAGE_TABLE_EDIT_LOCK internally. The VMM.lock()-serializes-every-accessor invariant and the disjointness statement stand verbatim. The frozen sibling pin forbids the literal `ecam.rs` inside vmm.rs, so the ECAM site is named by module path. |
+| F-CVU-REV-2 | CLOSED | `alloc_zeroed_table` carries zero `.expect`/`.unwrap`: the direct-map checked_add arm is a `let Some(..) else` -- serial log, raw `PMM.lock().free(frame, 0)` (the frame is not yet a registered table tree, so no walk or journal applies), `return None`. `alloc_table_journaled`'s `.ok_or("page table OOM")?` propagates the failure through `map_page_install` to the telemetry arm and every other caller -- the F-SYS2-4/F-VU-REV-4 shape one level deeper. Zero panic sites door-reachable from SYS_VSPACE_CREATE. |
+| F-CVU-REV-3 | CLOSED | `usercopy_redirect_target` binds the first-read triple to locals (recover, then bounds -- the frozen order) and the confirm now re-loads start AND end AND recover under ordered Acquire in publication order (bounds first, recover last -- matching the arm sequence). Any field mismatch `continue`s past the record; `return Some(recover_rip)` only rides a full-triple match. The seq/epoch-cell alternative is forbidden by the frozen `corr_rev5_recover_confirm_reread` pin and the frozen CpuLocal layout, so the triple-compare arm was the legal pick. Cell layout and GS offsets untouched. |
+
+Defect pins: `defect_n_cvu_rev1_writer_class_incomplete`,
+`defect_n_cvu_rev2_door_path_transitive_panic`, and
+`defect_n_cvu_rev3_confirm_stabilizes_triple` flip green under
+this lane's heals -- module filter `r_rev_w25_corr_vu` runs
+14/14 at lane head.

@@ -242,9 +242,24 @@ mod tests {
 
     /// Sibling session consumers audited: `release_provisioned`
     /// defuses unconditionally before drop, `retire_session` the
-    /// same, and `bind_driver`'s error arms RETURN the session in
-    /// the error tuple (the bomb rides out live, never dropped).
+    /// same, `bind_driver`'s error arms RETURN the session in the
+    /// error tuple while its Ok arm moves the armed bomb forward
+    /// inside `session.transition(driver)` (the field carry is
+    /// session.rs's `bomb: self.bomb`), and the activate pair
+    /// rebuild with the field literal `bomb: session.bomb,`.
     /// No other armed-drop error arm exists in broker.rs.
+    ///
+    /// Re-aim (corr-w25-broker-dropbomb, F-BDB-REV-1): the bind
+    /// window is split at `pub fn activate_device<` -- the old
+    /// `pub fn bind_driver<` .. `/// F-11: revocation applies`
+    /// window spanned all three fns, so the `bomb:session.bomb,`
+    /// needle fired only at the activate rebuild sites (:506,
+    /// :545) while the assert named bind_driver's own carry.
+    /// bind_driver's own window now needles its true carry
+    /// `Ok(session.transition(driver))` (and both Err-arm tuple
+    /// returns -- the InvalidStateTransition arm the review noted
+    /// was never asserted); the activate pair's window owns the
+    /// field-literal count.
     #[test]
     fn fix_pu5_sibling_consumers_clean() {
         let src = read_anchor(BROKER_RS);
@@ -268,18 +283,46 @@ mod tests {
             retc.contains("session.bomb.defuse();drop(session);"),
             "retire_session lost its unconditional defuse"
         );
-        let bind = window_text(&src, "pub fn bind_driver<", "/// F-11: revocation applies");
+        // bind_driver's OWN body (window closed at
+        // activate_device): both error arms return the armed
+        // session by value, and the Ok arm moves it forward inside
+        // `session.transition(driver)` -- the armed bomb MOVES
+        // through the bind transition (never dropped, never
+        // re-armed); disarm-on-error stays applied because every
+        // error path returns the session live in the tuple.
+        let bind = window_text(&src, "pub fn bind_driver<", "pub fn activate_device<");
         let bindc = flat(&code_only(&bind));
         assert!(
             bindc.contains("Err(e)=>returnErr((e,session))"),
             "bind_driver no longer returns the session on lookup Err"
         );
-        // The armed bomb MOVES through the bind transition (never
-        // dropped, never re-armed) -- the field-carry shape is the
-        // documented typestate mechanism.
         assert!(
-            bindc.contains("bomb:session.bomb,"),
-            "bind_driver no longer moves the armed bomb forward"
+            bindc.contains("Err((BrokerError::InvalidStateTransition,session))"),
+            "bind_driver's Provisioned gate no longer returns the session"
+        );
+        assert!(
+            bindc.contains("Ok(session.transition(driver))"),
+            "bind_driver no longer moves the armed bomb forward via transition"
+        );
+        assert_eq!(
+            bindc.matches("bomb:session.bomb,").count(),
+            0,
+            "premise drifted: bind_driver grew its own field literal"
+        );
+        // The activate pair's own window carries the field-carry
+        // shape the old over-wide window measured: the
+        // `bomb: session.bomb,` literal lands exactly at their two
+        // rebuild sites (:506/:545).
+        let act = window_text(
+            &src,
+            "pub fn activate_device<",
+            "/// F-11: revocation applies",
+        );
+        let actc = flat(&code_only(&act));
+        assert_eq!(
+            actc.matches("bomb:session.bomb,").count(),
+            2,
+            "activate pair no longer carries the armed bomb forward"
         );
     }
 

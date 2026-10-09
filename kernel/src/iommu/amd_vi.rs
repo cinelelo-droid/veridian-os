@@ -276,6 +276,7 @@ unsafe fn page_table_leaf(
         // SAFETY: table addresses come from page-aligned PMM allocations added
         // to the direct-map offset; index is bounded to 0..512 by the mask.
         let entry_ptr = unsafe { (table as *mut u64).add(index) };
+        // SAFETY: `entry_ptr` names an in-bounds u64 of the direct-map table page (PMM-owned; index masked to 0..512).
         let entry = unsafe { core::ptr::read_volatile(entry_ptr) };
         if entry & AMD_PT_PRESENT == 0 {
             let next = manager.allocate_table_page(IommuTableKind::AmdPageTableRoot)?;

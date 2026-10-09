@@ -262,7 +262,8 @@ pub fn spawn_user_process(
             initramfs_size,    // RSI
             thread_role,
             cspace_root.clone(),
-        );
+        )
+        .expect("[LOADER] init thread slot exhausted at boot (MAX_THREADS=256)");
         thread_indices[i] = thread_idx;
     }
 

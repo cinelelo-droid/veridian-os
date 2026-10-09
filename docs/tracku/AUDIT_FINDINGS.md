@@ -144,25 +144,40 @@ Consolidated defect queue from the external static-audit agents (gpt6.1 sol), ve
 
 | ID | Sev | Finding | Site | Fix lane | Status |
 |----|-----|---------|------|----------|--------|
-| F-CVU-REV-1 | n | doc kernel-PML4 writer class under-enumerates: map_mmio_region (vmm.rs:262), rollback_mmio_installs (:330), ecam.rs:332/:344 twin, VMM self-test :1986-2057 -- "writers are VMM.lock() callers of the *_no_flush twins" is false as stated | kernel/src/mm/vmm.rs doc; kernel/src/platform/ecam.rs:332,344 | corr-w25-corr-vu | OPEN |
-| F-CVU-REV-2 | n | alloc_zeroed_table:1791 `.expect` still door-reachable via telemetry map_page -> map_page_install -> alloc_table_journaled chain (F-SYS2-4 heal removed one caller, not the site) | kernel/src/mm/vmm.rs:1791 + map_page_install path | corr-w25-corr-vu | OPEN |
-| F-CVU-REV-3 | n | usercopy confirm stabilizes recover only: same-fn disarm+rearm ABA tears bounds to (0,E) -> phantom [0,E) redirect window; needs triple-compare or seq/epoch cell | kernel/src/arch/x86_64/interrupts.rs usercopy_redirect_target + usercopy.rs | corr-w25-corr-vu | OPEN |
+| F-CVU-REV-1 | n | doc kernel-PML4 writer class under-enumerates: map_mmio_region (vmm.rs:262), rollback_mmio_installs (:330), ecam.rs:332/:344 twin, VMM self-test :1986-2057 -- "writers are VMM.lock() callers of the *_no_flush twins" is false as stated | kernel/src/mm/vmm.rs doc; kernel/src/platform/ecam.rs:332,344 | corr-w25-corr-vu | MERGED #722 |
+| F-CVU-REV-2 | n | alloc_zeroed_table:1791 `.expect` still door-reachable via telemetry map_page -> map_page_install -> alloc_table_journaled chain (F-SYS2-4 heal removed one caller, not the site) | kernel/src/mm/vmm.rs:1791 + map_page_install path | corr-w25-corr-vu | MERGED #722 |
+| F-CVU-REV-3 | n | usercopy confirm stabilizes recover only: same-fn disarm+rearm ABA tears bounds to (0,E) -> phantom [0,E) redirect window; needs triple-compare or seq/epoch cell | kernel/src/arch/x86_64/interrupts.rs usercopy_redirect_target + usercopy.rs | corr-w25-corr-vu | MERGED #722 |
 
 ## Hostile-review defect pins — rev-w25-broker-dropbomb (PR #719 merged @74fc9e458)
 
 | ID | Sev | Finding | Site | Fix lane | Status |
 |----|-----|---------|------|----------|--------|
-| F-BDB-REV-1 | n | defect pin needles `bomb:session.bomb,` in bind_driver-named window where the literal only lands in activate_* sites (:506/:545) -- bind's real carry is `Ok(session.transition(driver))` session.rs:102; pin-file heal only, no production edit | kernel/tests/r01a-host/src/r_fix_w25_sys2_atomicity.rs (fix_pu5_sibling_consumers_clean window) | corr-w25-broker-dropbomb | OPEN |
+| F-BDB-REV-1 | n | defect pin needles `bomb:session.bomb,` in bind_driver-named window where the literal only lands in activate_* sites (:506/:545) -- bind's real carry is `Ok(session.transition(driver))` session.rs:102; pin-file heal only, no production edit | kernel/tests/r01a-host/src/r_fix_w25_sys2_atomicity.rs (fix_pu5_sibling_consumers_clean window) | corr-w25-broker-dropbomb | MERGED #720 |
 
 ## Internal mega-audit MG2 (w25-audit-mega2, PR #716 merged @a3a9b76ed -- 10,479 sites / 21 classes, every site classified, pinned @1f5e79d42)
 
 | ID | Sev | Finding | Site | Fix lane | Status |
 |----|-----|---------|------|----------|--------|
 | F-MG2-1 | P2 | `panic!("vmresume_failed")` door-reachable via SYS_VCPU_RUN; missing link = user-influenceable VMCS state passing host validation yet rejected by hardware VM-entry (SUSPECT, unproven) | kernel/src/arch/x86_64/vmx.rs:1971 | -- | CONDITIONAL-BENIGN (dup of F-PU-6 class -- same site family, same ruling) |
-| F-MG2-2 | P3 | 147 `unsafe` blocks without SAFETY comments -- all the object-pointer-reborrow pattern (sound, per-site verified, undocumented) | kernel/src (147 sites, doc lists each) | corr-w25-audit-mega2 | OPEN |
-| F-MG2-3 | P3 | `alloc_slot().expect` panic-on-exhaustion in raw `create_*_thread` -- boot-only callers today; the door path uses managed ok_or correctly | kernel/src (thread alloc sites) | corr-w25-audit-mega2 | OPEN |
+| F-MG2-2 | P3 | 147 `unsafe` blocks without SAFETY comments -- all the object-pointer-reborrow pattern (sound, per-site verified, undocumented) | kernel/src (147 sites, doc lists each) | corr-w25-audit-mega2 | MERGED #721 |
+| F-MG2-3 | P3 | `alloc_slot().expect` panic-on-exhaustion in raw `create_*_thread` -- boot-only callers today; the door path uses managed ok_or correctly | kernel/src (thread alloc sites) | corr-w25-audit-mega2 | MERGED #721 |
 | F-MG2-4 | P3 | release-inert `debug_assert!` on door-adjacent invariants (release build drops the check) | kernel/src (door-adjacent sites) | -- | RECORDS (hardening note; debug_assert is by-design inert -- no lane) |
 | F-MG2-5 | P3 | carried-site overlap note: F-SYS2/F-PU sites re-classified under post-ruling invariants | -- | -- | RECORDS (bookkeeping note) |
+
+## rev-w25-audit-mega2 findings (PR #723, hostile re-verification of the mega2 audit)
+
+| F-MG2-REV-1 | C | mega2 audit doc labels mm/vmm.rs:1820 telemetry `.expect` BOOT-ONLY while create_new_vspace is door-called (SYS_VSPACE_CREATE :4183, consumer.rs:536) -- user-reachable panic mislabeled at the pin (the SITE itself is F-SYS2-4, healed by PR #711; the finding is the doc's wrong classification + "0 CONFIRMED-USER-PANIC" claim) | docs/tracku/AUDIT_MEGA2.md site table | corr-w25-mega2-rev | OPEN |
+| F-MG2-REV-2 | M | TEST-SCOPE misapplied to 106 rows inside `#[cfg(not(test))]`/`all(not(test),..)`/`any(feature,test)` production-satisfiable code (cap/space dma-domain + sharedframe fns, ecam phys accessors, iommu, abi) -- 106 sites skipped semantic review | docs/tracku/AUDIT_MEGA2.md | corr-w25-mega2-rev | OPEN |
+| F-MG2-REV-3 | M | BOOT-ONLY misapplied to 54 rows -- 9 runtime fns (record_syscall at the door, PF/timer ISRs, sched) + 45 cfg(test) helper-fn rows with fabricated boot basis | docs/tracku/AUDIT_MEGA2.md | corr-w25-mega2-rev | OPEN |
+| F-MG2-REV-4 | m | site-line drift ~5% rows +/-1..3 (preview line vs actual site) | docs/tracku/AUDIT_MEGA2.md | corr-w25-mega2-rev | OPEN |
+| F-MG2-REV-5 | n | uncommented-unsafe count 147 vs independent recount 143 + per-fn verdict inconsistency + 166,284 vs 166,286 line total | docs/tracku/AUDIT_MEGA2.md | corr-w25-mega2-rev | OPEN |
+
+## w25-audit-virtio-dev findings (PR #724, VMM virtio emulation surface audit)
+
+| F-VD-1 | P3 | `SPEC_MAX_TOTAL_BYTES` (1<<32) declared in vmm_smoke virtio queue.rs but never enforced -- walk_chain accumulates to ~2^47; used.len truncates u64->u32 (blk.rs:599, net.rs:565). Accounting-only, no memory safety; kernel chain.rs:255 enforces the bound -- VMM mirror is the gap | vmm_smoke/src/virtio/queue.rs:55,171,755-757,832-834 | fix-w25-virtio-dev | OPEN |
+| F-VD-2 | P3 | MMIO emulation applies device effect before retire commit (linux_leg.rs:2914-2984): Write/Rmw/Xchg arms call dev.write() then w11_write_gpr + vcpu_reg_write RIP; failed writeback re-faults+replays -> Rmw/Xchg double-apply. Missing link: no guest-controlled input reaches the writeback calls -- SUSPECT | kernel/src/boot/linux_leg.rs:2880-2990 | fix-w25-virtio-dev | OPEN (SUSPECT -- ordering hazard) |
+| F-VD-3 | n | virtio-console service_rx early-outs on rx_len()==0 before checking queue engine exists (console.rs:370-372) vs net's opposite order (net.rs:493-499) -- doorbell NPF on unconfigured RX queue silently ignored instead of NotifyUnconfiguredQueue + NEEDS_RESET. Benign inconsistency | vmm_smoke console.rs:370-372 vs net.rs:493-499 | fix-w25-virtio-dev | OPEN |
+| F-VD-4 | n | msix_decide gates MSI-X on enable+MEM decode+nonzero table but NOT PCI_COMMAND.BUS_MASTER -- delivers interrupts to guest that cleared BME (spec deviation, informational) | vmm_smoke pci.rs msix_decide | fix-w25-virtio-dev | OPEN |
 
 ## Prior kernel-defect queue (closed)
 

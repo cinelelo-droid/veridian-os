@@ -1,0 +1,105 @@
+corr-w25-audit-mega2 gate command log (verbatim tails)
+
+== TIMESTAMP ==
+2026-10-09 UTC. LANE_HEAD (content) = 8a8080b4a; records pin
+above it per lane convention.
+
+== RUNNER ==
+Devin session devin-be31eb5d09b6494e96ca616c98c848be (corr lane
+spawned from the mega2 corrective dispatch); worktree
+/home/ubuntu/repos/veridian-os-corr-w25-audit-mega2.
+
+== BRANCH ==
+corr/w25-audit-mega2, BASE = a31977f0344d0eab0a687b5c53754b4ee9815fcc
+(origin/wave1-integration tip at fork; the dash ref
+`wave1-integration` and the slash PR base `wave1/integration`
+resolve to the same commit).
+
+== VERDICT ==
+PASS. Both OPEN findings of docs/tracku/AUDIT_MEGA2.md healed and
+closed by the append-only corrective addendum; all gates green at
+the recorded head.
+
+== SCOPE ==
+F-MG2-2: 146 of the 147 audit-listed undocumented `unsafe {` sites
+gained a per-site `// SAFETY:` comment naming the true invariant
+(vm.rs 50, vmxrun.rs 29, space.rs 24, guest_apic_runtime.rs 15,
+syscall/mod.rs 12, smp.rs 5, svm.rs 2 net, syscall.rs(arch) 3,
+vmx.rs 2, amd_vi.rs 1, main.rs 1, serial.rs 2); the 147th -- the
+svm.rs::reset_init_delivery block over two safe, field_ptr-
+bounds-checked write_u64/read_u64 calls -- was a dead wrapper and
+was removed rather than annotated with a false invariant.
+F-MG2-3: create_user_thread/create_kernel_thread now return
+Option<usize> via alloc_slot()?; the three boot-only callers
+updated (consumer spawn maps None onto unwind_spawn +
+Err(ManifestError::InternalInvariant); loader + reclaim carry
+bound-named boot asserts). No frozen pin needled the return type
+or the expect text.
+
+== FINDINGS CLOSED ==
+F-MG2-2 (P3): undocumented-unsafe recount 147 -> 0 (audit
+classifier re-derived in-pin + in
+kernel/logs/corr-w25-audit-mega2/undocumented-recount.txt).
+F-MG2-3 (P3): alloc_slot().expect panic-on-exhaustion removed from
+the raw create_*_thread path; fallible Option<usize> signature.
+
+== EXPECTED-RED ==
+None observed at this head. The kernel/src-carrying lane can trip
+large head-only sibling reds inside the full ~13900-test host
+lib; none were run whole -- the module filter ran only the 8
+r_corr_w25_audit_mega2 tests as dispatched. The frozen
+r_audit_mega2 recount cell was re-aimed 658 -> 657
+verbatim-admit-drift (names this lane) for the dead svm.rs
+wrapper; `.expect(` census held net-zero at 216.
+
+== PAIRED ATTRIBUTION ==
+Corrective leg of w25-audit-mega2 (merged PR #716); R0_14 census
+cells re-derived as fused-tip recounts with
+`Re-aim (corr-w25-audit-mega2)` disclosures, matching the
+merge-w25-sys2-atomicity integrator precedent -- bundled pending
+unre-aimed sibling legs are attributed to the fused tip.
+
+== GATES ==
+
+== gate 1: module test ==
+cmd: cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=/tmp/cargo-corr-mega2 cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib r_corr_w25_audit_mega2
+tail:
+    running 8 tests
+    test r_corr_w25_audit_mega2::tests::audit_addendum_closes_findings ... ok
+    test r_corr_w25_audit_mega2::tests::corr_bookkeeping ... ok
+    test r_corr_w25_audit_mega2::tests::corr_scope_heal_sites_only ... ok
+    test r_corr_w25_audit_mega2::tests::f_mg2_2_undocumented_unsafe_recount_zero ... ok
+    test r_corr_w25_audit_mega2::tests::f_mg2_2_unsafe_census_657 ... ok
+    test r_corr_w25_audit_mega2::tests::f_mg2_3_alloc_slot_fallible ... ok
+    test r_corr_w25_audit_mega2::tests::f_mg2_3_expect_census_net_zero ... ok
+    test r_corr_w25_audit_mega2::tests::r0_14_census_reaimed ... ok
+    test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 13909 filtered out
+
+== gate 2: abi freeze ==
+cmd: bash tools/check-abi-freeze.sh
+tail:
+    PASS: all 79 manifest-touching transition(s) since latest gated manifest commit 3bb2feb4a4e3 are amendment-covered
+    PASS: frozen surface identical to committed manifest (regen provenance verified)
+    (one mid-walk FAIL on historical commit 240cc1078e09 "amendment
+    marker(s) cite evidence that does not resolve" is pre-existing
+    base behavior -- the aggregate provenance verdicts are PASS)
+
+== gate 3: rustfmt own files ==
+cmd: rustfmt --edition 2021 kernel/tests/r01a-host/src/r_corr_w25_audit_mega2.rs && rustfmt --check --edition 2021 kernel/tests/r01a-host/src/r_corr_w25_audit_mega2.rs
+tail: exit 0 (clean). kernel/src files carry heavy pre-existing
+    rustfmt drift repo-wide; the lane's added lines match the
+    surrounding file style (the consumer.rs None arm is
+    verbatim-identical to the adjacent elf-load arm).
+
+== gate 4: US-ASCII ==
+cmd: python3 -c 'check authored surfaces for non-ASCII bytes'
+tail: pin + corr doc + sidecar + lib.rs corr lines + TRACK-U corr
+    row all ASCII-clean (0 non-ASCII bytes); assert_ascii pins it.
+
+== gate 5: undocumented recount ==
+cmd: python3 (audit classifier over kernel/src) > kernel/logs/corr-w25-audit-mega2/undocumented-recount.txt
+tail:
+    undocumented-unsafe recount (audit classifier): 0
+    unsafe { census: 657
+    // SAFETY comment census: 745
+    files walked: 250
