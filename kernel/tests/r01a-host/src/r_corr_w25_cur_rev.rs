@@ -51,7 +51,7 @@ mod tests {
     /// literal lane window `LANE_FORK..LANE_HEAD`, never a
     /// moving HEAD or a merge-base. Sentinel until the
     /// records commit lands, then frozen to its sha.
-    const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+    const LANE_HEAD: &str = "1bbce4a2f99dafb565e54f7955e579b21961324c";
     /// The integration tip this lane branched off --
     /// `wave1/integration` at dispatch (`2d46a7cf6`, the
     /// rev-w25-corr-untyped-rev merge).
