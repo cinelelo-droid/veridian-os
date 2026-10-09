@@ -11,16 +11,49 @@ EVIDENCE: kernel/logs/audit-merge-28-w1/union-fidelity.txt + merge-diffstats.txt
 GATES (verbatim tails follow; own-module run first, then full suite, then abi-freeze, then rustfmt):
 
 --- own-module pins (cargo test --lib r_audit_merge28_w1) ---
-PENDING_SUITE_RUN
+running 12 tests
+test r_audit_merge28_w1::tests::finding_am28_3_recorded ... ok
+test r_audit_merge28_w1::tests::finding_am28_2_recorded ... ok
+test r_audit_merge28_w1::tests::finding_am28_1_recorded ... ok
+test r_audit_merge28_w1::tests::merge_survival_table ... ok
+test r_audit_merge28_w1::tests::own_artifacts ... ok
+test r_audit_merge28_w1::tests::claimed_heals_landed ... ok
+test r_audit_merge28_w1::tests::finding_am28_4_recorded ... ok
+test r_audit_merge28_w1::tests::decl_census ... ok
+test r_audit_merge28_w1::tests::window_lanes_admitted ... ok
+test r_audit_merge28_w1::tests::merge_unions_verified ... ok
+test r_audit_merge28_w1::tests::disclosed_heals_verified ... ok
+test r_audit_merge28_w1::tests::defect_states_verbatim ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 14074 filtered out; finished in 0.10s
 
 --- full suite (cargo test --lib) ---
-PENDING_SUITE_RUN
+test result: FAILED. 13146 passed; 921 failed; 19 ignored; 0 measured; 0 filtered out; finished in 967.05s
+
+(ambient expected-red; zero failures in this lane's own module.
+In-window sibling pins red at this head -- every one integrator-owned:
+ r_rev_w25_fix_capspace::defect_n/nn_w25cfx_rev{1..5} -- expected-red
+   by design (F-CFX-REV-1..5 OPEN until corr-w25-fix-capspace-rev heals)
+ r_rev_w25_fix_capspace::rev_census_cells_rederived -- verbatim-admit
+   drift +1 rows/+1 decls from THIS lane's own admits (F-AM28-2 class)
+ r_audit_merge27_w1::{decl_census,merge_unions_verified,
+   defect_states_verbatim} -- verbatim-admit drift +2 rows/+2 decls
+   (+1 via #736 disclosed as F-AM28-2; +1 more via this lane's admits)
+ r_audit_merge26_w1::{decl_census,merge_unions_verified,
+   defect_states_verbatim} -- verbatim-admit drift +3 (same class)
+ r_corr_w25_landlock::corr_scope_records_domain_only -- TRACK-U delta
+   scope pin trips on this lane's +1 END row (same class))
 
 --- abi-freeze (bash tools/check-abi-freeze.sh) ---
-PENDING_ABI_FREEZE
+PASS (bound proof @ 2ab1e90cfc69) (amendment-backed drift): 18 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 2ab1e90cfc69 -- provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
 
 --- rustfmt ---
-PENDING_RUSTFMT
+rustfmt --edition 2021 kernel/tests/r01a-host/src/r_audit_merge28_w1.rs
+rustfmt --edition 2021 --check kernel/tests/r01a-host/src/r_audit_merge28_w1.rs -> clean (0 diffs)
+US-ASCII: zero non-ASCII bytes across the lane's 9 authored files
+  (grep -P '[^\x00-\x7F]' empty on all deliverables)
 
 EXPECTED-RED classification: this lane authors zero defect_* pins
 (all four findings are n-class record observations asserting no FIXED
