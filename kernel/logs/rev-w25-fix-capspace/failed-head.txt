@@ -79,6 +79,9 @@ r_audit_merge25_w1::tests::merge_unions_verified
 r_audit_merge26::tests::defect_states_verbatim
 r_audit_merge26::tests::merge_unions_verified
 r_audit_merge26::tests::sanctioned_supersessions_honest
+r_audit_merge26_w1::tests::decl_census
+r_audit_merge26_w1::tests::defect_states_verbatim
+r_audit_merge26_w1::tests::merge_unions_verified
 r_audit_merge29::tests::heals_and_dedup_honest
 r_audit_merge29::tests::merge_unions_verified
 r_audit_merge2::tests::disjunct_admission_census_exact
@@ -172,6 +175,7 @@ r_corr_deep_audit2::tests::corr_da4_svm_modelonly_same_partition
 r_corr_deep_audit::tests::corr_da2_blocked_retry_reinserts_front
 r_corr_ext_smp_pins::tests::corr_reaim_provenance_tags
 r_corr_ext_smp_pins::tests::corr_reaimed_literals_verified
+r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces
 r_corr_ipc_fase0::evidence_and_bookkeeping
 r_corr_w10_ddenv_effective_scope::tests::corr_tracker_census
 r_corr_w12_pit_rtc::tests::corr_bookkeeping
@@ -206,6 +210,7 @@ r_corr_w24_init_progress::tests::corr_rev3_demand_provenance_committed
 r_corr_w24_init_progress::tests::corr_scope_zero_production_bytes
 r_corr_w24_multi_conn::tests::corr_scope_is_test_domain
 r_corr_w24_third_reset_bound::tests::corr_scope_zero_production_bytes
+r_corr_w25_acct::tests::corr_scope_records_and_declared_surfaces_only
 r_corr_w25_audit_mega2::tests::audit_addendum_closes_findings
 r_corr_w25_audit_mega2::tests::r0_14_census_reaimed
 r_corr_w25_bpf::tests::corr_scope_declared_surfaces
@@ -245,6 +250,7 @@ r_corr_w25_posix_mq::tests::corr_scope_record_surfaces_only
 r_corr_w25_posix_timer::tests::corr_scope_declared_surfaces
 r_corr_w25_process_mrelease::tests::corr_scope_declared_surfaces
 r_corr_w25_pthread::tests::corr_scope_record_surfaces_only
+r_corr_w25_ptrace::tests::corr_scope_persona_and_records_only
 r_corr_w25_quotactl::tests::corr_scope_declared_surfaces
 r_corr_w25_restart_syscall::tests::corr_scope_declared_surfaces
 r_corr_w25_rlimit_rusage::tests::corr_scope_declared_surfaces
@@ -254,12 +260,14 @@ r_corr_w25_seccomp::tests::corr_rev1_stage_span_healed_integrator_side
 r_corr_w25_seccomp::tests::corr_scope_declared_surfaces
 r_corr_w25_signal_delivery::tests::corr_scope_zero_production_bytes
 r_corr_w25_syncfs::tests::corr_rev5_integrator_healed_at_base
+r_corr_w25_syslog_kmsg::tests::corr_scope_census_machinery_only
 r_corr_w25_sysv_msq::tests::corr_rev2_healed_by_integrator
 r_corr_w25_sysv_sem::tests::corr_rev4_stale_sides_name_superseded
 r_corr_w25_sysv_sem::tests::corr_scope_declared_surfaces
 r_corr_w25_tcp_listen::tests::corr_scope_zero_production_bytes
 r_corr_w25_timerfd::tests::corr_scope_records_and_mode_only
 r_corr_w25_udp_datagram::tests::corr_scope_zero_production_bytes
+r_corr_w25_unshare::tests::corr_scope_declared_surfaces
 r_corr_w25_userfaultfd::tests::corr_rev1_stage_span_healed
 r_corr_w25_vfs_links::tests::corr_rev5_merged_tip_cells
 r_corr_w25_vfs_links::tests::corr_rev6_integrator_healed_at_base
@@ -544,6 +552,7 @@ r_rev_w16_intx_isr::tests::mechanisms_verbatim
 r_rev_w16_intx_isr::tests::starvation_free_by_shape
 r_rev_w16_nohz_broadcast::tests::inject_mechanism_rederived
 r_rev_w16_pf_delivery::tests::defect_n_pfrev_rev6_tail_full_silent
+r_rev_w16_unsafe_docs::tests::bookkeeping
 r_rev_w16_unsafe_docs::tests::census_recount_independent
 r_rev_w16_unsafe_docs::tests::deferred_rows_markerless
 r_rev_w16_unsafe_docs::tests::lane_coverage_480
@@ -611,6 +620,11 @@ r_rev_w25_fcntl_lock::tests::defect_n_w25lk_rev4_pack_vda_major
 r_rev_w25_fcntl_lock::tests::defect_n_w25lk_rev5_sidecar_space_claim
 r_rev_w25_fileio_persist::tests::feed_pacing_and_door_gate
 r_rev_w25_fileio_persist::tests::impl_scope_verified
+r_rev_w25_fix_capspace::tests::defect_n_w25cfx_rev1_saturate_comment_direction
+r_rev_w25_fix_capspace::tests::defect_n_w25cfx_rev2_reaim_residuals
+r_rev_w25_fix_capspace::tests::defect_nn_w25cfx_rev3_skip_loop_premise_vacuous
+r_rev_w25_fix_capspace::tests::defect_nn_w25cfx_rev4_retired_count_asymmetry
+r_rev_w25_fix_capspace::tests::defect_nn_w25cfx_rev5_fix_row_test_count_stale
 r_rev_w25_fork_exec::tests::persona_wired
 r_rev_w25_fork_exec::tests::stage_span_reaim_verified
 r_rev_w25_guest_shell::tests::defect_n_w25gs_rev1_tracku_feed_transcript
@@ -718,6 +732,7 @@ r_shell_rev1::tests::re_aims_and_kernel_src_zero_drift
 r_shellverbs_rev1::tests::kernel_src_recount_unchanged
 r_succ_table_corr::tests::kernel_loc_cell_live
 r_sweep_ext_virtq::tests::t::reanchored_state_holds
+r_sweep_ext_virtq::tests::t::scope_declared_surfaces
 r_sweep_w16_census::tests::t::census_at_sweep_truth
 r_sweep_w16_census::tests::t::doc_cells_at_sweep_truth
 r_sys_corr1::tests::f_sys_1_5_port_zero_grant_records_and_survives_rebuild
@@ -889,4 +904,4 @@ r_w8_dma_bind_widen::tests::census_cells_and_bookkeeping
 r_wave4_corr::tests::kernel_recount_measured
 r_wave5_corr::tests::kernel_src_recount_at_lane_truth
 r_wave_a_c6::tests::init_src_file_set_and_loc_final
-result: FAILED. 13100 passed; 891 failed; 19 ignored; 0 measured; 0 filtered out; finished in 1026.93s
+result: FAILED. 13100 passed; 906 failed; 19 ignored; 0 measured; 0 filtered out; finished in 890.50s
