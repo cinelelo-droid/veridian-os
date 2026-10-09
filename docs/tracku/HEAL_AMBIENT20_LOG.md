@@ -3,9 +3,13 @@
 Mass-heal over the 20 ambient-red rows of the
 `## Post-census addendum -- corr-wave-25 merged tip` table in
 docs/tracku/AMBIENT_RED.md (wave1/integration tip `0e07b96d4`,
-PRs #720/#721/#722 merged): 17 `verbatim-admit-drift`
-`corr_scope_*` guards, 1 `merge-base-drift` record, 2
-`ledger-count` censuses. Heal convention: each scope guard
+PRs #720/#721/#722 merged): 16 `verbatim-admit-drift`
+`corr_scope_*` guards, 2 `merge-base-drift` records, 2
+`ledger-count` censuses. (Partition corrected 17+1+2 -> 16+2+2
+by corr-w25-heal-ambient20-rev, F-HA20-3: the pidfd row's red
+was its live merge-base tracker, so it belongs to
+merge-base-drift, not the scope-guard class.) Heal convention:
+each scope guard
 re-scoped from the live `merge_base()..HEAD` window to the
 lane's FROZEN `BASE..LANE_HEAD` window (LANE_HEAD = the corr
 lane's second parent on its integration merge, the audit-mega2
@@ -40,3 +44,42 @@ surfaces).
 | r_corr_w25_fix_vspace_ucv::tests::corr_window_identity | kernel/tests/r01a-host/src/r_corr_w25_fix_vspace_ucv.rs | corr_window_identity | BASE_SHA record `1f5e79d42` | BASE_SHA re-anchored `0e07b96d4` (authored `bae339c7d..59ce97049` window kept) | healed-green |
 | r_corr_w25_itimer::tests::corr_bookkeeping | kernel/tests/r01a-host/src/r_corr_w25_itimer.rs | corr_bookkeeping | corr row pair-adjacent to impl row (`impl+1`) | impl < rev < corr census at merged tip | healed-green |
 | r_corr_w25_sendfile::tests::corr_bookkeeping | kernel/tests/r01a-host/src/r_corr_w25_sendfile.rs | corr_bookkeeping | corr row between impl and rev (`impl+1`, `corr+1==rev`) | impl < rev < corr census at merged tip | healed-green |
+
+## Archived failure-site table (corr-w25-heal-ambient20-rev, F-HA20-4)
+
+The 20-row addendum table the lane's fold deleted from
+AMBIENT_RED.md survives only in git history at `7c88d58f1^1`;
+it is carried forward here verbatim so every per-row failing
+site stays in the live ledger. The `site` column is the
+failing assert's `r_corr_w25_*.rs:<line>` at observation
+time; `failure` is the recorded signature; `class` is the
+row's recorded ambient class. F-HA20-3 note: the pidfd row's
+recorded class (verbatim-admit-drift, foreign-bytes
+signature) was wrong -- its red was the :365 live
+merge-base tracker (merge-base-drift), making the true
+partition 16+2+2; the row below is the historical record
+kept byte-exact, the corrected partition is stated above
+and in the AMBIENT_RED.md fold.
+
+| test | site | failure | class |
+| --- | --- | --- | --- |
+| r_corr_w25_blk_write_path::tests::corr_scope_zero_production_bytes | kernel/tests/r01a-host/src/r_corr_w25_blk_write_path.rs:407 | corr lane authored bytes in kernel/src (merged heal legs in frozen window) | verbatim-admit-drift |
+| r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only | kernel/tests/r01a-host/src/r_corr_w25_dns_resolve.rs:416 | corr lane authored production/persona bytes (same 17-file merged-heal set) | verbatim-admit-drift |
+| r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only | kernel/tests/r01a-host/src/r_corr_w25_eventfd.rs:389 | corr lane authored production bytes (merged heal legs) | verbatim-admit-drift |
+| r_corr_w25_exit_freeze::tests::corr_scope_zero_production_bytes | kernel/tests/r01a-host/src/r_corr_w25_exit_freeze.rs:432 | corr lane authored bytes in kernel/src (merged heal legs) | verbatim-admit-drift |
+| r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only | kernel/tests/r01a-host/src/r_corr_w25_fifo_pipe.rs:348 | corr lane authored bytes in kernel/src (merged heal legs) | verbatim-admit-drift |
+| r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only | kernel/tests/r01a-host/src/r_corr_w25_fileio_persist.rs:562 | corr lane authored bytes in kernel/src (merged heal legs) | verbatim-admit-drift |
+| r_corr_w25_futex::tests::corr_scope_declared_surfaces | kernel/tests/r01a-host/src/r_corr_w25_futex.rs:390 | corr lane authored production bytes (merged heal legs) | verbatim-admit-drift |
+| r_corr_w25_ipv6::tests::corr_scope_declared_surfaces | kernel/tests/r01a-host/src/r_corr_w25_ipv6.rs:413 | corr lane authored production bytes (merged heal legs) | verbatim-admit-drift |
+| r_corr_w25_madvise::tests::corr_scope_record_surfaces_only | kernel/tests/r01a-host/src/r_corr_w25_madvise.rs:521 | corr lane authored production bytes (merged heal legs) | verbatim-admit-drift |
+| r_corr_w25_pidfd::tests::corr_scope_declared_surfaces | kernel/tests/r01a-host/src/r_corr_w25_pidfd.rs:365 | corr lane authored production bytes (merged heal legs) | verbatim-admit-drift |
+| r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes | kernel/tests/r01a-host/src/r_corr_w25_rtc_wallclock.rs:354 | corr lane authored bytes in kernel/src (merged heal legs) | verbatim-admit-drift |
+| r_corr_w25_sched::tests::corr_scope_zero_production_bytes | kernel/tests/r01a-host/src/r_corr_w25_sched.rs:303 | corr lane authored bytes in kernel/src (merged heal legs) | verbatim-admit-drift |
+| r_corr_w25_scm_rights::tests::corr_scope_record_surfaces_only | kernel/tests/r01a-host/src/r_corr_w25_scm_rights.rs:550 | corr lane authored production bytes (merged heal legs) | verbatim-admit-drift |
+| r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only | kernel/tests/r01a-host/src/r_corr_w25_signalfd.rs:387 | corr lane authored production bytes (merged heal legs) | verbatim-admit-drift |
+| r_corr_w25_splice::tests::corr_scope_record_surfaces_only | kernel/tests/r01a-host/src/r_corr_w25_splice.rs:442 | corr lane authored production bytes (merged heal legs) | verbatim-admit-drift |
+| r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only | kernel/tests/r01a-host/src/r_corr_w25_sysv_msq.rs:362 | corr lane authored production bytes (merged heal legs) | verbatim-admit-drift |
+| r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only | kernel/tests/r01a-host/src/r_corr_w25_sysv_shm.rs:441 | corr lane authored production bytes (merged heal legs) | verbatim-admit-drift |
+| r_corr_w25_fix_vspace_ucv::tests::corr_window_identity | kernel/tests/r01a-host/src/r_corr_w25_fix_vspace_ucv.rs:465 | merge-base drifted from the branch-time record | merge-base-drift |
+| r_corr_w25_itimer::tests::corr_bookkeeping | kernel/tests/r01a-host/src/r_corr_w25_itimer.rs:689 | corr row not pair-adjacent to the impl row (left 13786 right 13785) | ledger-count |
+| r_corr_w25_sendfile::tests::corr_bookkeeping | kernel/tests/r01a-host/src/r_corr_w25_sendfile.rs:732 | corr row not pair-adjacent to the impl row (left 13901 right 13900) | ledger-count |

@@ -11818,6 +11818,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_futex_waitv", /* Re-aim (corr-w25-futex-waitv): corr pin mod admitted sorted */
         "r_corr_w25_getrandom", /* Re-aim (corr-w25-getrandom): corr pin mod admitted sorted */
         "r_corr_w25_handle_at", /* Re-aim (corr-w25-handle-at): corr pin mod admitted sorted */
+        "r_corr_w25_heal_ambient20_rev", /* Re-aim (corr-w25-heal-ambient20-rev): corr pin mod admitted sorted */
         "r_corr_w25_inotify", /* Re-aim (corr-w25-inotify): corr pin mod admitted sorted */
         "r_corr_w25_io_uring", /* Re-aim (corr-w25-io-uring): corr pin mod admitted sorted */
         "r_corr_w25_ipv6", /* Re-aim (corr-w25-ipv6): corr pin mod admitted sorted */
@@ -12634,8 +12635,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_getrandom", /* Re-aim (w25-getrandom): this lane's pin mod admitted sorted */
         "r_w25_guest_shell", /* Re-aim (w25-guest-shell): this lane's pin mod admitted sorted */
         "r_w25_handle_at", /* Re-aim (w25-handle-at): this lane's pin mod admitted sorted */
+        "r_w25_heal_ambient20", /* Re-aim (w25-heal-ambient20): this lane's pin mod admitted sorted */ /* Re-aim (corr-w25-heal-ambient20-rev): F-HA20-2 -- seat re-sorted from admission order (was after r_w25_heal_mechanical) */
         "r_w25_heal_mechanical", /* Re-aim (w25-heal-mechanical): this lane's pin mod admitted sorted */
-        "r_w25_heal_ambient20", /* Re-aim (w25-heal-ambient20): this lane's pin mod admitted sorted */
         "r_w25_heal_derived", /* Re-aim (w25-heal-derived): this lane's pin mod admitted sorted */
         "r_w25_inj_fixes", /* Re-aim (w25-inj-fixes): this lane's pin mod admitted sorted */
         "r_w25_inotify", /* Re-aim (w25-inotify): this lane's pin mod admitted sorted */
@@ -13780,6 +13781,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-handle-at |", /* Re-aim (w25-handle-at): this lane's ledger row admitted sorted */
         "| w25-heal-ambient20 |", /* Re-aim (w25-heal-ambient20): this lane's ledger row admitted sorted */
         "| w25-heal-ambient20-rev |", /* Re-aim (rev-w25-heal-ambient20): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| corr-w25-heal-ambient20-rev |", /* Re-aim (corr-w25-heal-ambient20-rev): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-heal-derived |", /* Re-aim (w25-heal-derived): this lane's ledger row admitted sorted */
         "| w25-handle-at-rev |", /* Re-aim (rev-w25-handle-at): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-handle-at |", /* Re-aim (corr-w25-handle-at): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -29324,3 +29326,28 @@ pub mod r_rev_w25_heal_ambient20;
 // reader carries the successor_admits hatch.
 /* Re-aim (fix-w25-capspace): this lane's END decl */
 pub mod r_fix_w25_capspace;
+
+// Lane `corr-w25-heal-ambient20-rev`: the corrective leg
+// closing F-HA20-1..4 of rev-w25-heal-ambient20 (PR #730,
+// merged ba99f7d53 at wave1-integration tip 4e2ff5df8; branched
+// off `origin/wave1-integration` tip a98ea2543 -- the tip
+// carrying the AUDIT_FINDINGS record, so no fuse was needed).
+// F-HA20-1: the two live-resolving merge-base asserts
+// (r_corr_w25_pidfd corr_scope_declared_surfaces +
+// r_corr_w25_fix_vspace_ucv corr_window_identity) re-anchored
+// to the durable frozen-endpoint form. F-HA20-2: the
+// `r_w25_heal_ambient20` MODS admit re-seated sorted between
+// `r_w25_handle_at` and `r_w25_heal_mechanical`. F-HA20-3:
+// the AMBIENT_RED fold partition corrected to 16+2+2.
+// F-HA20-4: the deleted 20-row failure-site table carried
+// forward into docs/tracku/HEAL_AMBIENT20_LOG.md. Corr doc
+// docs/tracku/CORR_W25_HEAL_AMBIENT20_REV.md; addendum
+// `## Corrective addendum (corr-w25-heal-ambient20-rev)` in
+// docs/tracku/reviews/w25-heal-ambient20.md; sidecar
+// kernel/logs/solo-integration/corr-w25-heal-ambient20-rev.cmd.txt;
+// evidence kernel/logs/corr-w25-heal-ambient20-rev/; TRACK-U
+// +1 END row | corr-w25-heal-ambient20-rev |. Decl at END --
+// every prior END-reaching reader carries the successor_admits
+// hatch.
+/* Re-aim (corr-w25-heal-ambient20-rev): this lane's END decl */
+pub mod r_corr_w25_heal_ambient20_rev;

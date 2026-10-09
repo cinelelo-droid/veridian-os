@@ -1,0 +1,14 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.03s
+     Running unittests src/lib.rs (corr-ha20-target/debug/deps/r01a_host_invariants-7b11ad38e043f0dd)
+
+running 7 tests
+test r_corr_w25_heal_ambient20_rev::tests::corr_defect_flips_closed ... ok
+test r_corr_w25_heal_ambient20_rev::tests::f_ha20_4_failure_sites_archived ... ok
+test r_corr_w25_heal_ambient20_rev::tests::f_ha20_3_partition_corrected ... ok
+test r_corr_w25_heal_ambient20_rev::tests::f_ha20_1_reanchors_frozen_endpoints ... ok
+test r_corr_w25_heal_ambient20_rev::tests::f_ha20_2_mods_seat_sorted ... ok
+test r_corr_w25_heal_ambient20_rev::tests::corr_bookkeeping ... ok
+test r_corr_w25_heal_ambient20_rev::tests::corr_records_window_discipline ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 13999 filtered out; finished in 0.10s
+

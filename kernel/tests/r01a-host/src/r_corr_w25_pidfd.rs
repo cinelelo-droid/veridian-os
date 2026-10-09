@@ -88,6 +88,14 @@ mod tests {
     /// b1cec22c6 -> 0e07b96d4 -- the corr-wave-25 merge wave
     /// advanced the live base past the last re-anchor; the
     /// frozen lane window `BASE_SHA..LANE_HEAD` is unchanged.
+    /// healed by corr-w25-heal-ambient20-rev (F-HA20-1): the
+    /// live-resolving assert on this record was self-expiring
+    /// -- the scope guard now asserts the frozen endpoints'
+    /// own merge-base (a4483279b == BASE_SHA). Retained as
+    /// provenance only: no live-resolving assert consumes it.
+    /// Kept verbatim for r_rev_w25_heal_ambient20's pinned
+    /// heal-fork sha record.
+    #[allow(dead_code)]
     const MERGE_BASE: &str = "0e07b96d4b39f55a42b3fee22c3e5161a5a81f79";
 
     /// The `| <lane> |` row of the TRACK-U ledger.
@@ -98,14 +106,16 @@ mod tests {
             .unwrap_or("")
     }
 
-    /// `git merge-base HEAD origin/wave1/integration`.
-    fn merge_base() -> String {
+    /// `git merge-base <a> <b>` -- the frozen endpoint
+    /// pair's own merge-base; durable, no live HEAD or
+    /// integration-tip resolution (F-HA20-1 re-anchor).
+    fn merge_base_of(a: &str, b: &str) -> String {
         let out = Command::new("git")
-            .args(["merge-base", "HEAD", "origin/wave1/integration"])
+            .args(["merge-base", a, b])
             .current_dir(repo_root())
             .output()
             .expect("git merge-base runs");
-        assert!(out.status.success(), "merge-base failed");
+        assert!(out.status.success(), "merge-base {a} {b} failed");
         String::from_utf8_lossy(&out.stdout).trim().to_string()
     }
 
@@ -366,10 +376,17 @@ mod tests {
             LANE_HEAD, "PENDING_UNTIL_CONTENT_COMMIT",
             "LANE_HEAD not frozen -- run the content commit first"
         );
+        // healed by corr-w25-heal-ambient20-rev (F-HA20-1):
+        // the live merge-base equality arm against the frozen
+        // MERGE_BASE record was self-expiring -- the live base
+        // resolves to each new merged tip, so it was born red
+        // at the lane's own merge. Re-anchored to the durable
+        // frozen-endpoint form: the merge-base of the window's
+        // own endpoints is BASE_SHA itself.
         assert_eq!(
-            merge_base(),
-            MERGE_BASE,
-            "live merge-base drifted from the frozen base"
+            merge_base_of(BASE_SHA, LANE_HEAD),
+            BASE_SHA,
+            "frozen window endpoints no longer base-consistent"
         );
         let window = format!("{BASE_SHA}..{LANE_HEAD}");
         let mut declared: Vec<String> = [

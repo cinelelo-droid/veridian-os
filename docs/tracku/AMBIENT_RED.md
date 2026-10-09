@@ -1834,19 +1834,23 @@ Heal convention: integrator re-anchors scope guards to frozen
 verbatim-admit-drift / merge-base-drift / ledger-count heal classes).
 
 All 20 rows above healed by lane `w25-heal-ambient20`
-(branch `lane/w25-heal-ambient20`): 17 verbatim-admit-drift
+(branch `lane/w25-heal-ambient20`): 16 verbatim-admit-drift
 scope guards re-scoped from the live `merge_base()..HEAD`
 window to each lane's frozen `BASE..LANE_HEAD` window (the
 `const LANE_HEAD` precedent in r_corr_w25_audit_mega2.rs /
-r_corr_w25_itimer.rs), 1 merge-base-drift record re-anchored
+r_corr_w25_itimer.rs), 2 merge-base-drift records re-anchored
 to the merged tip `0e07b96d4` (r_corr_w25_fix_vspace_ucv
-BASE_SHA 1f5e79d42 -> 0e07b96d4; the same advance folded
-into r_corr_w25_pidfd's MERGE_BASE record b1cec22c6 ->
-0e07b96d4), and 2 ledger-count pair-adjacency censuses
-re-derived at merged tip (impl < rev < corr for both
-w25-itimer and w25-sendfile). Every healed pin carries an
-inline `healed by w25-heal-ambient20` disclosure; per-row
-outcomes in docs/tracku/HEAL_AMBIENT20_LOG.md. Zero
+BASE_SHA 1f5e79d42 -> 0e07b96d4 and r_corr_w25_pidfd
+MERGE_BASE b1cec22c6 -> 0e07b96d4 -- pidfd's red was its
+:365 live `merge_base()==MERGE_BASE` tracker, not the
+foreign-bytes signature the deleted table recorded;
+partition corrected 17+1+2 -> 16+2+2 by
+corr-w25-heal-ambient20-rev, F-HA20-3), and 2 ledger-count
+pair-adjacency censuses re-derived at merged tip (impl <
+rev < corr for both w25-itimer and w25-sendfile). Every
+healed pin carries an inline `healed by w25-heal-ambient20`
+disclosure; per-row outcomes in
+docs/tracku/HEAL_AMBIENT20_LOG.md. Zero
 `deferred:` rows -- every frozen window contains only the
 lane's own bytes. Verified green at lane head with the
 per-module `cargo test --lib r_corr_w25_<name>` invocation

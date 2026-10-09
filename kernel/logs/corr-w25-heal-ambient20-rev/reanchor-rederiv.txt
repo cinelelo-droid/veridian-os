@@ -1,0 +1,13 @@
+$ git merge-base a4483279b2892f745af7f35b7510f95d9d3ac5d9 e11b33b2e1816a802ae8b4e4e23afbf3e33f2849
+a4483279b2892f745af7f35b7510f95d9d3ac5d9
+(== BASE_SHA a4483279b -- the frozen window endpoints are base-consistent)
+
+$ git merge-base bae339c7df80332952ae3a5b34bb666a06b4f04b 59ce97049a25d44b6eb17648755edee52a49a7fb
+bae339c7df80332952ae3a5b34bb666a06b4f04b
+(starts_with LANE_FORK bae339c7d -- the frozen window endpoints are base-consistent)
+
+$ grep -n merge_base kernel/tests/r01a-host/src/r_corr_w25_pidfd.rs | grep assert -A1; healed arm:
+kernel/tests/r01a-host/src/r_corr_w25_pidfd.rs:112:    fn merge_base_of(a: &str, b: &str) -> String {
+kernel/tests/r01a-host/src/r_corr_w25_pidfd.rs:387:            merge_base_of(BASE_SHA, LANE_HEAD),
+kernel/tests/r01a-host/src/r_corr_w25_fix_vspace_ucv.rs:200:    fn merge_base_of(a: &str, b: &str) -> String {
+kernel/tests/r01a-host/src/r_corr_w25_fix_vspace_ucv.rs:485:            merge_base_of(LANE_FORK, LANE_HEAD).starts_with(LANE_FORK),
