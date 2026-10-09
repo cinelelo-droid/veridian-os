@@ -372,10 +372,10 @@ fn rev_census_cells_rederived() {
     assert_eq!(loc, KERNEL_SRC_LOC_CENSUS, "kernel/src loc drifted");
 }
 
-const ROWS_CENSUS: usize = 1_188; // Re-aim integrator post-#773: live
-const DECLS_CENSUS: usize = 1_434; // Re-aim integrator post-#773: live (matches-convention incl. comments)
-const DEFECT_SITES_CENSUS: usize = 1_254; // Re-aim integrator post-#773: live (whole-tree convention)
-const KERNEL_SRC_LOC_CENSUS: usize = 169_347; // Re-aim integrator post-#773: live (all-files octet convention)
+const ROWS_CENSUS: usize = 1_190; // Re-aim integrator post-#773: live
+const DECLS_CENSUS: usize = 1_436; // Re-aim integrator post-#773: live (matches-convention incl. comments)
+const DEFECT_SITES_CENSUS: usize = 1_274; // Re-aim integrator post-#773: live (whole-tree convention)
+const KERNEL_SRC_LOC_CENSUS: usize = 169_755; // Re-aim integrator post-#773: live (all-files octet convention)
 
 // ---------------------------------------------------------------------
 // Expected-red defect pins: assert the FIXED state of each finding.

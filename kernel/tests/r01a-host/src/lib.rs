@@ -11611,6 +11611,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_component_parser", /* Re-aim (w25-audit-component-parser): this lane's pin mod admitted sorted */
         "r_audit_door1", /* Re-aim (audit-door-1): this lane's pin mod admitted sorted */
         "r_audit_door2", /* Re-aim (audit-door-2): this lane's pin mod admitted sorted */
+        "r_audit_fault_entry", /* Re-aim (w25-audit-fault-entry): this lane's pin mod admitted sorted */
         "r_audit_ipc_endpoint", /* Re-aim (audit-ipc-endpoint): this lane's pin mod admitted sorted */
         "r_audit_irq_ipi", /* Re-aim (w25-audit-irq-ipi): this lane's pin mod admitted sorted */
         "r_audit_loader", /* Re-aim (w25-audit-loader): this lane's pin mod admitted sorted */
@@ -12023,6 +12024,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_fix_w25_untyped_retype", /* Re-aim (w25-fix-untyped-retype): sorted module admit */
 
         "r_fix_w25_pci_config", /* Re-aim (w25-fix-pci-config): sorted module admit */
+        "r_fix_w25_sched_smp", /* Re-aim (fix-w25-sched-smp): sorted module admit */
         "r_fix_w25_vmexit_dispatch", /* Re-aim (w25-fix-vmexit-dispatch): sorted module admit */
         "r_fix_w25_virtio_dev", /* Re-aim (w25-virtio-dev): sorted module admit */
         "r_fp1",
@@ -13024,6 +13026,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-door-1 |", /* Re-aim (audit-door-1): this lane's ledger row admitted sorted */
         "| audit-door-2 |", /* Re-aim (audit-door-2): this lane's ledger row admitted sorted */
         "| audit-evid-1 |",
+        "| audit-fault-entry |", /* Re-aim (w25-audit-fault-entry): this lane's ledger row admitted sorted */
         "| audit-fp-1 |",
         "| audit-init-1 |",
         "| audit-iommu-1 |",
@@ -14048,6 +14051,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-sched-attr-rev |", /* Re-aim (rev-w25-sched-attr): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-sched-attr |", /* Re-aim (corr-w25-sched-attr): corr ledger row admitted sorted (pair-adjacent to the review row) */
         "| w25-sched-idle |", /* Re-aim (w25-sched-idle): this lane's ledger row admitted sorted */
+        "| w25-sched-smp |", /* Re-aim (fix-w25-sched-smp): this lane's ledger row admitted sorted */
         "| w25-scm-rights |", /* Re-aim (w25-scm-rights): this lane's ledger row admitted sorted */
         "| w25-scm-rights-rev |", /* Re-aim (rev-w25-scm-rights): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-scm-rights |", /* Re-aim (corr-w25-scm-rights): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -30047,7 +30051,14 @@ pub mod r_audit_sched_smp_timer;
 // reader carries the successor_admits hatch.
 /* Re-aim (corr-w25-fix-tlb-rev): this lane's END decl */
 pub mod r_corr_w25_fix_tlb_rev;
-
+// Lane w25-audit-fault-entry: record-only deep static audit of the
+// exception/fault/interrupt entry-exit machinery + syscall entry
+// boundary (#PF/#GP/#DF/NMI/MCE/#UD handlers, cs&3 ring gate,
+// fault_snapshot + fault_handler cap chain, park_faulted, usercopy
+// recovery window, syscall entry sanitization, IST stacks,
+// nested-fault policy, resumption correctness). Verdict
+// 0c/2M/3m/5n; F-FE-1..10 OPEN. Lane doc docs/tracku/
+// AUDIT_FAULT_ENTRY.md; sidecar kernel/logs/solo-integration/
 // Lane w25-audit-irq-ipi: record-only deep static audit of the
 // interrupt subsystem end to end (LAPIC/xAPIC IPI senders + delivery
 // semantics, TLB shootdown broadcast, IOAPIC redirection, LAPIC
@@ -30069,6 +30080,28 @@ pub mod r_audit_irq_ipi;
 // successor_admits hatch.
 /* Re-aim (corr-w25-acfix-rev): this lane's END decl */
 pub mod r_corr_w25_acfix_rev;
+
+// audit-fault-entry.cmd.txt; evidence kernel/logs/
+// audit-fault-entry/; TRACK-U +1 END row | audit-fault-entry |.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (w25-audit-fault-entry): this lane's END decl */
+pub mod r_audit_fault_entry;
+
+// Lane fix-w25-sched-smp: heals the six OPEN findings
+// F-SCHED-4..9 of audit-sched-smp-timer (PR #770; doc
+// docs/tracku/AUDIT_SCHED_SMP_TIMER.md) -- IRQ-side
+// try_lock+defer, IRQ-atomic thread-side holds,
+// publish-then-kick IPI ordering + bounded ICR spin,
+// TSC-measured tick charge + tail to the preempted incumbent,
+// single-dequeue pull IPI + counted drops, guard above the
+// committed switch's side effects. Lane doc
+// docs/tracku/FIX_W25_SCHED_SMP.md; sidecar kernel/logs/
+// solo-integration/fix-w25-sched-smp.cmd.txt; evidence
+// kernel/logs/fix-w25-sched-smp/; TRACK-U +1 END row
+// | w25-sched-smp |. Decl at END -- every prior decl before it.
+/* Re-aim (fix-w25-sched-smp): this lane's END decl */
+pub mod r_fix_w25_sched_smp;
 
 // F-MAP-RET-1: acknowledgment before 4 KiB journal table-frame reclaim.
 /* Re-aim (w25-map-table-retention): chronological END decl */

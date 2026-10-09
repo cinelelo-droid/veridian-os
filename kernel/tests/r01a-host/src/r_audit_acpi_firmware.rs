@@ -403,14 +403,14 @@ mod tests {
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
             // Re-aim integrator post-#764: live 1,179.
-            1_188 /* Re-aim integrator post-#771 */,
+            1_190 /* Re-aim integrator post-#771 */,
             "TRACK-U row census"
         );
         let lib = read_anchor(LIB);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
             // Re-aim integrator post-#764: live 1,391.
-            1_401 /* Re-aim integrator post-#771 */,
+            1_403 /* Re-aim integrator post-#771 */,
             "pub mod decl census"
         );
         let src =
@@ -426,8 +426,8 @@ mod tests {
         let mine = read_anchor(SELF_RS).matches("fn defect_").count();
         assert_eq!(mine, 11, "8 defect pins + 3 self-referential needles");
         // Re-aim integrator post-#764: live sites + loc.
-        assert_eq!(sites, 1_243 + mine /* Re-aim integrator post-#773 */, "defect-site census drifted");
-        assert_eq!(dir_loc("kernel/src"), 169_257 /* Re-aim integrator post-#771: ftlb heals landed (+30 loc) */, "kernel/src total loc");
+        assert_eq!(sites, 1_263 + mine /* Re-aim integrator post-#775 */, "defect-site census drifted");
+        assert_eq!(dir_loc("kernel/src"), 169_665 /* Re-aim integrator post-#771: ftlb heals landed (+30 loc) */, "kernel/src total loc");
     }
 
     /// Zero production bytes changed: the lane's authored window

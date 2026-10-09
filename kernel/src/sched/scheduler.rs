@@ -1176,7 +1176,13 @@ fn begin_remote_migration(
     if thread_idx < CORE_QUEUE_COUNT {
         return Err("idle threads are per-CPU and cannot migrate");
     }
-    let mut thread = THREADS[thread_idx].lock();
+    // fix-w25-sched-smp (F-SCHED-4): reachable inside the pull-IPI
+    // hardirq arm (and inside held source queues) -- a contended slot
+    // reports Err and the caller's restore arm keeps the candidate
+    // queued instead of spinning on it.
+    let mut thread = THREADS[thread_idx]
+        .try_lock()
+        .ok_or("migration candidate TCB is busy")?;
     let entry = thread.as_mut().ok_or("thread not found")?;
     // a-tcb-r1-corr (F-TCB-REV-1-2): the mutation hold re-checks the
     // incarnation the caller's probe bound — the probe hold cannot cover
@@ -1240,7 +1246,13 @@ fn begin_remote_migration(
 }
 
 fn rollback_remote_migration(thread_idx: usize, source_cpu: usize) {
-    if let Some(entry) = THREADS[thread_idx].lock().as_mut() {
+    // fix-w25-sched-smp (F-SCHED-4): reachable from hardirq arms -- a
+    // contended slot skips the clear; the armed migration deadline
+    // still fires the reaper, which restores the source placement.
+    let Some(mut thread) = THREADS[thread_idx].try_lock() else {
+        return;
+    };
+    if let Some(entry) = thread.as_mut() {
         if entry.tcb.assigned_cpu as usize == source_cpu && entry.tcb.is_migrating {
             entry.tcb.is_migrating = false;
             entry.tcb.migration_sequence = 0;
@@ -1263,8 +1275,15 @@ fn rollback_timed_out_migration(
     if thread_idx >= MAX_THREADS || !placement::valid_cpu(source_cpu) {
         return Err("invalid timed-out migration");
     }
-    let mut source_queue = CORE_QUEUES[source_cpu].lock();
-    let mut thread = THREADS[thread_idx].lock();
+    // fix-w25-sched-smp (F-SCHED-4): the sweep runs inside the timer
+    // IRQ tail -- contended locks return Err and the armed deadline
+    // stays live for the next sweep instead of parking the handler.
+    let Some(mut source_queue) = CORE_QUEUES[source_cpu].try_lock() else {
+        return Err("timed-out migration source queue is busy");
+    };
+    let mut thread = THREADS[thread_idx]
+        .try_lock()
+        .ok_or("timed-out migration TCB is busy")?;
     let entry = thread.as_mut().ok_or("thread not found")?;
     if entry.tcb.assigned_cpu as usize != source_cpu
         || entry.tcb.state != ThreadState::Ready
@@ -1323,7 +1342,12 @@ fn migration_deadline_expired(now: u64, deadline: u64) -> bool {
 fn rollback_expired_migrations(now: u64) {
     for thread_idx in 0..MAX_THREADS {
         let candidate = {
-            let thread = THREADS[thread_idx].lock();
+            // fix-w25-sched-smp (F-SCHED-4): the sweep runs inside the
+            // timer IRQ tail -- a contended slot is skipped, its armed
+            // deadline survives for the next sweep.
+            let Some(thread) = THREADS[thread_idx].try_lock() else {
+                continue;
+            };
             thread.as_ref().and_then(|entry| {
                 if entry.tcb.is_migrating
                     && entry.tcb.state == ThreadState::Ready
@@ -1368,20 +1392,27 @@ fn rollback_expired_migrations(now: u64) {
 #[cfg(feature = "pi-inheritance")]
 #[inline]
 fn priority_for_thread(thread_idx: usize) -> usize {
+    // fix-w25-sched-smp (F-SCHED-4): try-lock -- this helper also runs
+    // inside the pull-IPI hardirq arm where a contended slot must never
+    // be spun on; busy falls back to the absent-TCB arm verbatim.
     THREADS[thread_idx]
-        .lock()
-        .as_ref()
-        .map(|entry| entry.tcb.effective_priority as usize)
+        .try_lock()
+        .and_then(|guard| {
+            guard
+                .as_ref()
+                .map(|entry| entry.tcb.effective_priority as usize)
+        })
         .unwrap_or(0)
 }
 
 #[cfg(not(feature = "pi-inheritance"))]
 #[inline]
 fn priority_for_thread(thread_idx: usize) -> usize {
+    // fix-w25-sched-smp (F-SCHED-4): try-lock -- same hardirq discipline
+    // as the pi-inheritance twin.
     THREADS[thread_idx]
-        .lock()
-        .as_ref()
-        .map(|entry| entry.tcb.priority as usize)
+        .try_lock()
+        .and_then(|guard| guard.as_ref().map(|entry| entry.tcb.priority as usize))
         .unwrap_or(0)
 }
 
@@ -1910,9 +1941,15 @@ pub fn with_tcb_mut<F, R>(idx: usize, f: F) -> Option<R>
 where
     F: FnOnce(&mut Tcb) -> R,
 {
-    let mut thread = THREADS.get(idx)?.lock();
-    let entry = thread.as_mut()?;
-    Some(f(&mut entry.tcb))
+    // fix-w25-sched-smp (F-SCHED-4): the THREADS hold is reachable at
+    // IF=1 (idle-loop/reclaim drain legs), so it is IRQ-atomic like every
+    // other lock-held arm -- a hardirq acquirer can never spin on a mutex
+    // a preempted context still holds.
+    crate::arch::x86_64::interrupts::without_interrupts(|| {
+        let mut thread = THREADS.get(idx)?.lock();
+        let entry = thread.as_mut()?;
+        Some(f(&mut entry.tcb))
+    })
 }
 
 /// w25-ipc-signal-gen (F-IPC-1): generation-checked mutable TCB
@@ -1924,12 +1961,17 @@ pub fn with_tcb_mut_if_generation<F, R>(idx: usize, generation: u64, f: F) -> Op
 where
     F: FnOnce(&mut Tcb) -> R,
 {
-    let mut thread = THREADS.get(idx)?.lock();
-    let entry = thread.as_mut()?;
-    if entry.tcb.generation != generation {
-        return None;
-    }
-    Some(f(&mut entry.tcb))
+    // fix-w25-sched-smp (F-SCHED-4): same IRQ-atomic discipline as
+    // with_tcb_mut -- the deferred IRQ-delivery drain leg runs this at
+    // IF=1 on the idle loop and the reclaim `sti` sweep.
+    crate::arch::x86_64::interrupts::without_interrupts(|| {
+        let mut thread = THREADS.get(idx)?.lock();
+        let entry = thread.as_mut()?;
+        if entry.tcb.generation != generation {
+            return None;
+        }
+        Some(f(&mut entry.tcb))
+    })
 }
 
 /// IPC-FASE1: true while any live TCB holds `frame_obj_id` as its bound
@@ -1994,7 +2036,12 @@ fn pick_next_inner(q: &mut CoreQueue) -> usize {
         let mut curr = q.ready[pri].head;
         while let Some(idx) = curr {
             let (next, runnable) = {
-                let thread = THREADS[idx].lock();
+                let Some(thread) = THREADS[idx].try_lock() else {
+                    // fix-w25-sched-smp (F-SCHED-4): a contended
+                    // candidate is skipped, never spun on inside the
+                    // timer IRQ -- the pick defers to the next pass.
+                    break;
+                };
                 if let Some(ref entry) = *thread {
                     (
                         entry.tcb.next_ready,
@@ -2023,7 +2070,12 @@ fn pick_next_inner(q: &mut CoreQueue) -> usize {
 fn timer_tick_inner(q: &mut CoreQueue, cpu: usize, elapsed_micros: u64) -> Option<PendingSwitch> {
     if let Some(cur_idx) = q.current {
         let exhausted = {
-            let mut threads = THREADS[cur_idx].lock();
+            // fix-w25-sched-smp (F-SCHED-4): a contended incumbent is
+            // not spun on inside hardirq -- the budget check defers to
+            // the next tick (the accounting span stays charged).
+            let Some(mut threads) = THREADS[cur_idx].try_lock() else {
+                return None;
+            };
             if let Some(ref mut entry) = *threads {
                 entry.sched_ctx.check_replenish(q.local_ticks);
                 entry.sched_ctx.tick_elapsed(elapsed_micros)
@@ -2050,7 +2102,14 @@ fn reschedule_current_inner(q: &mut CoreQueue, cpu: usize) -> Option<PendingSwit
         let mut assigned = cpu as u8;
         let mut incumbent_gen = 0u64;
         {
-            let mut threads = THREADS[cur_idx].lock();
+            // fix-w25-sched-smp (F-SCHED-4): reachable from the 250-IPI
+            // and timer IRQ -- a contended incumbent defers the whole
+            // reschedule instead of spinning inside hardirq. Returning
+            // `None` before any mutation keeps every caller's
+            // deferred-retry shape intact.
+            let Some(mut threads) = THREADS[cur_idx].try_lock() else {
+                return None;
+            };
             if let Some(ref mut entry) = *threads {
                 pri = entry.tcb.priority as usize;
                 assigned = entry.tcb.assigned_cpu;
@@ -2308,6 +2367,68 @@ fn do_switch_inner(
 static UNACCOUNTED_TICK_US: [AtomicU64; CORE_QUEUE_COUNT] =
     [const { AtomicU64::new(0) }; CORE_QUEUE_COUNT];
 
+/// fix-w25-sched-smp (F-SCHED-7): per-CPU TSC watermark of the last
+/// *charged* tick. The elapsed charge is now measured wall time between
+/// IRQ deliveries -- the LAPIC-programmed interval is a floor, not the
+/// measure -- so IRQ delivery latency lands inside `local_ticks`
+/// instead of being silently dropped. A zero slot means "no prior
+/// charge" and falls back to the programmed interval (the pre-heal
+/// shape verbatim).
+static LAST_TICK_TSC: [AtomicU64; CORE_QUEUE_COUNT] =
+    [const { AtomicU64::new(0) }; CORE_QUEUE_COUNT];
+
+/// fix-w25-sched-smp (F-SCHED-7): microseconds of the most recent
+/// post-lock tail (timer drain + migration reaper + execute_switch)
+/// that ran inside the NEXT armed interval. The next tick subtracts
+/// this span from the budget charge of *its* `q.current` -- the tail
+/// is charged to the thread it actually ran under (recorded at IRQ
+/// time), not to whichever thread is current when the following tick
+/// fires.
+static LAST_TAIL_US: [AtomicU64; CORE_QUEUE_COUNT] =
+    [const { AtomicU64::new(0) }; CORE_QUEUE_COUNT];
+
+/// fix-w25-sched-smp (F-SCHED-7): resolved invariant-TSC frequency
+/// used to turn `LAST_TICK_TSC` deltas into microseconds. `0` means
+/// "not resolved yet"; `u64::MAX` means "no frequency source" (the
+/// charge falls back to the armed shadow verbatim). The resolution
+/// runs once; CPUID leaves are architectural and usable in IRQ
+/// context.
+static SCHED_TSC_HZ: AtomicU64 = AtomicU64::new(0);
+
+/// fix-w25-sched-smp (F-SCHED-8): pull-IPI mailboxes (`PULL_REQUESTS`)
+/// that could not accept an enqueue, or whose dequeued request could
+/// not be serviced inside hardirq because the local queue was
+/// contended. Every lost pull delivery is now counted -- the channel
+/// is observable instead of silently dropping `let _ = enqueue(...)`.
+pub static DROPPED_PULL_REQUESTS: AtomicU64 = AtomicU64::new(0);
+
+fn sched_tsc_hz() -> u64 {
+    let hz = SCHED_TSC_HZ.load(Ordering::Acquire);
+    if hz != 0 {
+        return if hz == u64::MAX { 0 } else { hz };
+    }
+    let resolved = crate::arch::x86_64::bootstrap_deadline::select_cpuid_frequency(
+        &crate::arch::x86_64::bootstrap_deadline::HardwareCpuid,
+    )
+    .map(|selected| selected.frequency_hz)
+    .unwrap_or(u64::MAX);
+    SCHED_TSC_HZ.store(resolved, Ordering::Release);
+    if resolved == u64::MAX {
+        0
+    } else {
+        resolved
+    }
+}
+
+#[inline]
+fn tsc_ticks_to_us(delta: u64) -> u64 {
+    let hz = sched_tsc_hz();
+    if hz == 0 || delta == 0 {
+        return 0;
+    }
+    delta / (hz / 1_000_000).max(1)
+}
+
 /// Periodic timer tick callback.
 pub fn timer_tick(_tick: u64) {
     if !SCHEDULER_ACTIVE.load(Ordering::Relaxed) {
@@ -2337,9 +2458,26 @@ pub fn timer_tick(_tick: u64) {
     let mut purge_backlog: [(usize, Option<BlockedOn>, u64); MAX_DEFERRED_IPC_PURGE + 8] =
         [(0, None, 0); MAX_DEFERRED_IPC_PURGE + 8];
     let mut purge_backlog_len = 0usize;
+    let mut tail_owner: Option<usize> = None;
+    let mut tail_start_tsc: u64 = 0;
     if let Some(mut q) = CORE_QUEUES[cpu].try_lock() {
-        let elapsed = crate::arch::x86_64::last_oneshot_us(cpu)
-            + UNACCOUNTED_TICK_US[cpu].swap(0, Ordering::AcqRel);
+        // fix-w25-sched-smp (F-SCHED-7): charge MEASURED elapsed -- the
+        // wall-time span since the last charged tick -- not the armed
+        // `last_oneshot_us` shadow. IRQ delivery latency and re-arm
+        // drift land inside the accounting instead of being dropped.
+        // The measured delta covers every tick since the last charge
+        // (failed arms included), so `carried` is subsumed on the
+        // measured arm and only floors a degenerate delta / the first
+        // tick before a watermark exists.
+        let now = crate::arch::x86_64::bootstrap_deadline::read_ordered_tsc();
+        let prev = LAST_TICK_TSC[cpu].swap(now, Ordering::AcqRel);
+        let carried = UNACCOUNTED_TICK_US[cpu].swap(0, Ordering::AcqRel);
+        let measured = tsc_ticks_to_us(now.saturating_sub(prev));
+        let elapsed = if prev != 0 && measured != 0 {
+            measured.max(carried)
+        } else {
+            crate::arch::x86_64::last_oneshot_us(cpu) + carried
+        };
         q.local_ticks += elapsed;
         // IPC-FASE5: the BSP's `local_ticks` face is the published
         // scheduler clock — every ABI deadline (R15) is an instant on
@@ -2365,7 +2503,15 @@ pub fn timer_tick(_tick: u64) {
             }
         }
 
-        pending = timer_tick_inner(&mut q, cpu, elapsed);
+        // fix-w25-sched-smp (F-SCHED-7): the incumbent's budget charge
+        // excludes the previous IRQ's post-lock tail -- that span is
+        // charged below to the thread it actually ran under, and
+        // `tail_owner` snapshots the current that this tick's preempted
+        // context was charged for.
+        let prior_tail_us = LAST_TAIL_US[cpu].swap(0, Ordering::AcqRel);
+        tail_owner = q.current;
+        tail_start_tsc = now;
+        pending = timer_tick_inner(&mut q, cpu, elapsed.saturating_sub(prior_tail_us));
 
         if pending.is_none() {
             schedule_next_timer(&mut q);
@@ -2470,6 +2616,28 @@ pub fn timer_tick(_tick: u64) {
     // source queue of any CPU, and must never nest unrelated run-queue locks.
     rollback_expired_migrations(migration_epoch);
 
+    if tail_start_tsc != 0 {
+        // fix-w25-sched-smp (F-SCHED-7): the post-lock tail above ran
+        // inside the next armed interval. Charge its measured span to
+        // the thread it ran under (the current the tick snapshotted at
+        // the charge point) and publish it so the next tick's
+        // incumbent budget excludes the overlap.
+        let tail_us = tsc_ticks_to_us(
+            crate::arch::x86_64::bootstrap_deadline::read_ordered_tsc()
+                .saturating_sub(tail_start_tsc),
+        );
+        LAST_TAIL_US[cpu].store(tail_us, Ordering::Release);
+        if let Some(idx) = tail_owner {
+            if tail_us != 0 {
+                if let Some(mut threads) = THREADS[idx].try_lock() {
+                    if let Some(ref mut entry) = *threads {
+                        entry.sched_ctx.tick_elapsed(tail_us);
+                    }
+                }
+            }
+        }
+    }
+
     if let Some(pending) = pending {
         execute_switch(pending);
     }
@@ -2482,9 +2650,13 @@ pub fn schedule_next_timer(q: &mut CoreQueue) {
     // Check thread budget
     if let Some(cur_idx) = q.current {
         if q.idle_idx.is_none() || cur_idx != q.idle_idx.unwrap() {
-            let threads = THREADS[cur_idx].lock();
-            if let Some(ref entry) = *threads {
-                delay = entry.sched_ctx.remaining;
+            // fix-w25-sched-smp (F-SCHED-4): the re-arm runs inside the
+            // timer IRQ -- a contended incumbent is never spun on; the
+            // delay falls to the timer-queue/idle-heartbeat arms.
+            if let Some(threads) = THREADS[cur_idx].try_lock() {
+                if let Some(ref entry) = *threads {
+                    delay = entry.sched_ctx.remaining;
+                }
             }
         }
     }
@@ -2562,7 +2734,21 @@ pub(crate) fn drain_expired_timer_events(
             // purge tuple must name the exact bind, not just the object.
             let mut marked_block_seq: u64 = 0;
             let priority = {
-                let mut thread = THREADS[thread_idx].lock();
+                // fix-w25-sched-smp (F-SCHED-4): the timer drain must
+                // never spin on a TCB slot inside hardirq -- a contended
+                // entry means the preempted context only releases it
+                // after this IRQ returns. Re-push the event and defer
+                // the rest of the drain to the next tick; the lapsed
+                // deadline is unchanged.
+                let Some(mut thread) = THREADS[thread_idx].try_lock() else {
+                    let _ = q.timer_queue.push(TimerEvent {
+                        deadline: evt_deadline,
+                        thread_idx,
+                        wait_seq: evt_wait_seq,
+                        generation: evt_generation,
+                    });
+                    break;
+                };
                 match thread.as_mut() {
                     Some(entry) => {
                         match entry.tcb.state {
@@ -2661,6 +2847,21 @@ pub fn yield_now() {
         execute_switch(pending);
     }
     restore_interrupts(irq_was_enabled);
+}
+
+/// fix-w25-sched-smp (F-SCHED-4): vector-250 preemption IPI arm --
+/// never a blocking queue acquisition in hardirq. A contended queue
+/// defers the reschedule to the next timer tick or drain point; the
+/// preempted context is never spun on.
+pub fn yield_now_from_ipi() {
+    let cpu = crate::mm::tlb::current_cpu_index();
+    let pending = match CORE_QUEUES[cpu].try_lock() {
+        Some(mut q) => reschedule_current_inner(&mut q, cpu),
+        None => None,
+    };
+    if let Some(pending) = pending {
+        execute_switch(pending);
+    }
 }
 
 /// Block current thread.
@@ -3394,6 +3595,9 @@ fn unblock_thread_inner_pred(
     // scheduler lock is taken; a thread with no edge is a cheap no-op.
     #[cfg(feature = "pi-inheritance")]
     pi_release_donation(thread_idx);
+    // fix-w25-sched-smp (F-SCHED-4): this IF=1-reachable hold is
+    // IRQ-atomic like suspend_thread/yield_now.
+    let irq_was_enabled = disable_interrupts();
     loop {
         let cpu = {
             let thread = THREADS[thread_idx].lock();
@@ -3408,7 +3612,6 @@ fn unblock_thread_inner_pred(
         if let Some(ref mut entry) = *thread {
             if entry.tcb.assigned_cpu as usize != cpu {
                 drop(thread);
-                drop(q);
                 continue;
             }
             // w25-ipc-signal-gen (F-TCB-DEEP-1): incarnation re-check
@@ -3441,6 +3644,9 @@ fn unblock_thread_inner_pred(
                     let pri = entry.tcb.priority as usize;
                     drop(thread);
                     push_ready_back_inner(&mut q, pri, thread_idx);
+                    // fix-w25-sched-smp (F-SCHED-6): publish-then-kick
+                    // -- the IPI leaves the held queue.
+                    drop(q);
 
                     let my_cpu = crate::mm::tlb::current_cpu_index();
                     if cpu != my_cpu
@@ -3465,6 +3671,7 @@ fn unblock_thread_inner_pred(
         }
         break;
     }
+    restore_interrupts(irq_was_enabled);
 }
 
 /// w25-sys2-atomicity (F-SYS2-1): generation-pinned IPC-queue
@@ -3487,11 +3694,15 @@ pub fn remove_thread_from_ipc_queues_if_generation(thread_idx: usize, generation
 
 /// Get the index of the current running thread on the local CPU.
 pub fn current_thread_idx() -> Option<usize> {
-    let cpu = crate::mm::tlb::current_cpu_index();
-    if !placement::valid_cpu(cpu) {
-        return None;
-    }
-    CORE_QUEUES[cpu].lock().current
+    // fix-w25-sched-smp (F-SCHED-4): IF=1-reachable queue read --
+    // IRQ-atomic like the rest of the lock-held arms.
+    crate::arch::x86_64::interrupts::without_interrupts(|| {
+        let cpu = crate::mm::tlb::current_cpu_index();
+        if !placement::valid_cpu(cpu) {
+            return None;
+        }
+        CORE_QUEUES[cpu].lock().current
+    })
 }
 
 /// Get the cache color of the current running thread.
@@ -3589,6 +3800,18 @@ pub fn r01c2_prepare_runtime(thread_indices: [usize; 3]) {
 /// erase+recycle between probe and use can never retarget the call
 /// onto the slot's next occupant. Internal callers pass `None`.
 pub fn set_thread_priority(
+    thread_idx: usize,
+    new_priority: u8,
+    expected_generation: Option<u64>,
+) -> Result<(), &'static str> {
+    // fix-w25-sched-smp (F-SCHED-4): the queue/thread holds inside are
+    // IRQ-atomic -- same IF=1-reachability class as unblock.
+    crate::arch::x86_64::interrupts::without_interrupts(|| {
+        set_thread_priority_inner(thread_idx, new_priority, expected_generation)
+    })
+}
+
+fn set_thread_priority_inner(
     thread_idx: usize,
     new_priority: u8,
     expected_generation: Option<u64>,
@@ -3817,6 +4040,17 @@ pub fn resume_thread(
     thread_idx: usize,
     expected_generation: Option<u64>,
 ) -> Result<(), &'static str> {
+    // fix-w25-sched-smp (F-SCHED-4): the queue/thread holds inside are
+    // IRQ-atomic -- same IF=1-reachability class as unblock.
+    crate::arch::x86_64::interrupts::without_interrupts(|| {
+        resume_thread_inner(thread_idx, expected_generation)
+    })
+}
+
+fn resume_thread_inner(
+    thread_idx: usize,
+    expected_generation: Option<u64>,
+) -> Result<(), &'static str> {
     loop {
         let cpu = {
             let thread = THREADS[thread_idx].lock();
@@ -3869,6 +4103,18 @@ pub fn resume_thread(
 /// `expected_generation` — a-tcb-corr (F-TCB-1-4) incarnation
 /// discipline, checked inside every mutation hold.
 pub fn set_affinity(
+    thread_idx: usize,
+    affinity_mask: u64,
+    expected_generation: Option<u64>,
+) -> Result<(), &'static str> {
+    // fix-w25-sched-smp (F-SCHED-4): the queue/thread holds inside are
+    // IRQ-atomic -- same IF=1-reachability class as unblock.
+    crate::arch::x86_64::interrupts::without_interrupts(|| {
+        set_affinity_inner(thread_idx, affinity_mask, expected_generation)
+    })
+}
+
+fn set_affinity_inner(
     thread_idx: usize,
     affinity_mask: u64,
     expected_generation: Option<u64>,
@@ -3997,38 +4243,49 @@ pub fn set_affinity(
             if state == ThreadState::Running || is_active {
                 return Err("cannot migrate a running thread through affinity");
             }
-            let mut thread = THREADS[thread_idx].lock();
-            if let Some(entry) = thread.as_mut() {
-                // a-tcb-r1-corr (F-TCB-REV-1-2): the mutation hold
-                // re-checks the probe-bound incarnation on the
-                // direct-write path too — the (idx, gen) discipline
-                // does not exempt it.
-                if let Some(expected_gen) = expected_generation {
-                    if entry.tcb.generation != expected_gen {
-                        return Err("thread incarnation changed since the capability probe");
-                    }
-                }
-                // a-tcb-corr (A-TCB-1-1): a direct affinity write under
-                // an in-flight migration diverges the drain's source
-                // revalidation — refuse instead of stranding the
-                // mailbox.
-                if entry.tcb.is_migrating {
-                    return Err("cannot reassign a thread with a migration in flight");
-                }
-                entry.tcb.affinity_mask = affinity_mask;
-                entry.tcb.assigned_cpu = valid_cpu as u8;
-                if entry.tcb.state == ThreadState::Running || entry.tcb.active_on_cpu.is_some() {
-                    if current_cpu != my_cpu {
-                        // SAFETY: callee contract -- IPI via the mapped LAPIC window.
-                        unsafe {
-                            crate::arch::x86_64::smp::send_preemption_ipi(
-                                crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId::try_new(
-                                    current_cpu as u8,
-                                )
-                                .expect("running scheduler target must be a logical CPU"),
-                            );
+            let mut send_preemption = false;
+            {
+                let mut thread = THREADS[thread_idx].lock();
+                if let Some(entry) = thread.as_mut() {
+                    // a-tcb-r1-corr (F-TCB-REV-1-2): the mutation hold
+                    // re-checks the probe-bound incarnation on the
+                    // direct-write path too — the (idx, gen) discipline
+                    // does not exempt it.
+                    if let Some(expected_gen) = expected_generation {
+                        if entry.tcb.generation != expected_gen {
+                            return Err("thread incarnation changed since the capability probe");
                         }
                     }
+                    // a-tcb-corr (A-TCB-1-1): a direct affinity write under
+                    // an in-flight migration diverges the drain's source
+                    // revalidation — refuse instead of stranding the
+                    // mailbox.
+                    if entry.tcb.is_migrating {
+                        return Err("cannot reassign a thread with a migration in flight");
+                    }
+                    entry.tcb.affinity_mask = affinity_mask;
+                    entry.tcb.assigned_cpu = valid_cpu as u8;
+                    if entry.tcb.state == ThreadState::Running || entry.tcb.active_on_cpu.is_some()
+                    {
+                        if current_cpu != my_cpu {
+                            send_preemption = true;
+                        }
+                    }
+                }
+            }
+            // fix-w25-sched-smp (F-SCHED-6): publish-then-kick -- the
+            // preemption IPI leaves the held THREADS guard; a wedged
+            // ICR delivery bit can no longer wedge the slot for
+            // hardirq acquirers on the target CPU.
+            if send_preemption {
+                // SAFETY: callee contract -- IPI via the mapped LAPIC window.
+                unsafe {
+                    crate::arch::x86_64::smp::send_preemption_ipi(
+                        crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId::try_new(
+                            current_cpu as u8,
+                        )
+                        .expect("running scheduler target must be a logical CPU"),
+                    );
                 }
             }
         }
@@ -4055,6 +4312,18 @@ pub fn set_affinity(
 /// `expected_generation` — a-tcb-corr (F-TCB-1-4) incarnation
 /// discipline, checked inside the mutation hold.
 pub fn migrate_thread_core(
+    thread_idx: usize,
+    target_cpu: usize,
+    expected_generation: Option<u64>,
+) -> Result<(), &'static str> {
+    // fix-w25-sched-smp (F-SCHED-4): the queue/thread holds inside are
+    // IRQ-atomic -- same IF=1-reachability class as unblock.
+    crate::arch::x86_64::interrupts::without_interrupts(|| {
+        migrate_thread_core_inner(thread_idx, target_cpu, expected_generation)
+    })
+}
+
+fn migrate_thread_core_inner(
     thread_idx: usize,
     target_cpu: usize,
     expected_generation: Option<u64>,
@@ -4255,6 +4524,17 @@ pub fn start_thread(
     thread_idx: usize,
     expected_generation: Option<u64>,
 ) -> Result<(), &'static str> {
+    // fix-w25-sched-smp (F-SCHED-4): the queue/thread holds inside are
+    // IRQ-atomic -- same IF=1-reachability class as unblock.
+    crate::arch::x86_64::interrupts::without_interrupts(|| {
+        start_thread_inner(thread_idx, expected_generation)
+    })
+}
+
+fn start_thread_inner(
+    thread_idx: usize,
+    expected_generation: Option<u64>,
+) -> Result<(), &'static str> {
     loop {
         let cpu = {
             let thread = THREADS[thread_idx].lock();
@@ -4310,6 +4590,26 @@ pub fn start_thread(
 /// `expected_generation` — a-tcb-corr (F-TCB-1-4) incarnation
 /// discipline, checked inside the mutation hold.
 pub fn fault_reply_thread(
+    thread_idx: usize,
+    action: u64,
+    restart_entry: Option<u64>,
+    fault_patch: Option<FaultPatchRequest>,
+    expected_generation: Option<u64>,
+) -> Result<(), &'static str> {
+    // fix-w25-sched-smp (F-SCHED-4): the queue/thread holds inside are
+    // IRQ-atomic -- same IF=1-reachability class as unblock.
+    crate::arch::x86_64::interrupts::without_interrupts(|| {
+        fault_reply_thread_inner(
+            thread_idx,
+            action,
+            restart_entry,
+            fault_patch,
+            expected_generation,
+        )
+    })
+}
+
+fn fault_reply_thread_inner(
     thread_idx: usize,
     action: u64,
     restart_entry: Option<u64>,
@@ -4567,6 +4867,19 @@ fn delete_thread_reaping(
 /// under first-terminal-wins (R-CLASS3-R2-3) — its `kill_reason`
 /// argument stays unused.
 fn delete_thread_impl(
+    thread_idx: usize,
+    expected_generation: Option<u64>,
+    reaping: bool,
+    kill_reason: u64,
+) -> Result<(), &'static str> {
+    // fix-w25-sched-smp (F-SCHED-4): the preflight + loop holds inside
+    // are IRQ-atomic -- the reaper/drain paths are IF=1-reachable.
+    crate::arch::x86_64::interrupts::without_interrupts(|| {
+        delete_thread_impl_inner(thread_idx, expected_generation, reaping, kill_reason)
+    })
+}
+
+fn delete_thread_impl_inner(
     thread_idx: usize,
     expected_generation: Option<u64>,
     reaping: bool,
@@ -5150,7 +5463,13 @@ pub fn ap_idle_loop(cpu_id: usize) -> ! {
             let queue_count = CORE_QUEUE_COUNT;
             let victim = (cpu_id + 1) % queue_count;
             if victim != cpu_id {
-                let _ = PULL_REQUESTS[victim].enqueue(cpu_id);
+                // fix-w25-sched-smp (F-SCHED-8): an overflowed pull
+                // mailbox is a counted lost pull, not a silent one --
+                // the victim's queue keeps its ready scan and the
+                // producer's next drain re-asks.
+                if PULL_REQUESTS[victim].enqueue(cpu_id).is_err() {
+                    DROPPED_PULL_REQUESTS.fetch_add(1, Ordering::Relaxed);
+                }
                 // SAFETY: callee contract -- IPI via the mapped LAPIC window.
                 unsafe {
                     crate::arch::x86_64::smp::send_pull_task_ipi(
@@ -5236,7 +5555,13 @@ fn ensure_fpu_saved_in_queue(q: &mut CoreQueue, cpu_id: usize, thread_idx: usize
 /// Eagerly save the FPU state if the thread owns the FPU on the specified core.
 /// This prevents FPU state corruption during cross-core migration.
 pub fn ensure_fpu_saved(thread_idx: usize, cpu_id: usize) -> bool {
-    let mut q = CORE_QUEUES[cpu_id].lock();
+    // fix-w25-sched-smp (F-SCHED-4): reachable from the pull-IPI
+    // hardirq arm and IF=1 thread context -- never a blocking queue
+    // acquisition; a busy queue reports "not saved" and the caller's
+    // defer/Err arm keeps the pending work live.
+    let Some(mut q) = CORE_QUEUES[cpu_id].try_lock() else {
+        return false;
+    };
     ensure_fpu_saved_in_queue(&mut q, cpu_id, thread_idx)
 }
 
@@ -5865,14 +6190,13 @@ fn execute_switch(pending: PendingSwitch) {
         //    new_ctx
         //);
     }
+    // fix-w25-sched-smp (F-SCHED-9): raw-APIC-ID guard above the writes.
+    if cpu >= 4 {
+        return;
+    }
     if pending.new_kernel_stack != 0 {
         crate::arch::x86_64::tss::set_rsp0(pending.new_kernel_stack);
         crate::arch::x86_64::syscall::set_kernel_stack(pending.new_kernel_stack);
-    }
-    if cpu >= 4 {
-        // Defensive: without r02b-i1-logical-topology, cpu may be a raw
-        // APIC ID > 3. Skip GS_BASE update rather than OOB-accessing.
-        return;
     }
 
     // F-ARCH-1-2 + F-ARCH-1-3 (a-arch-corr): if the outgoing thread owns
@@ -5979,99 +6303,109 @@ fn restore_interrupts(was_enabled: bool) {
 }
 
 /// Handles a Work-Stealing PULL_TASK IPI.
+/// fix-w25-sched-smp (F-SCHED-8): one dequeued pull request per IPI
+/// bounds the hardirq scan -- the producer's per-send IPI keeps the
+/// drain rate, and a busy victim re-asks on its next drain.
+/// fix-w25-sched-smp (F-SCHED-4): the scan/commit phase never spins on
+/// this CPU's queue inside hardirq; a contended hold counts the lost
+/// service on `DROPPED_PULL_REQUESTS` and leaves the steal for the
+/// next delivery.
 pub fn handle_pull_task_ipi() {
     let my_cpu = crate::mm::tlb::current_cpu_index();
 
-    while let Some(thief_cpu) = PULL_REQUESTS[my_cpu].dequeue() {
-        #[cfg(feature = "r01c1-runtime-mpmc")]
-        r01c1_note_pull_wakeup(my_cpu, thief_cpu);
+    let Some(thief_cpu) = PULL_REQUESTS[my_cpu].dequeue() else {
+        return;
+    };
+    #[cfg(feature = "r01c1-runtime-mpmc")]
+    r01c1_note_pull_wakeup(my_cpu, thief_cpu);
 
-        if thief_cpu == my_cpu {
-            continue;
-        }
+    if thief_cpu == my_cpu {
+        return;
+    }
 
-        let (stolen_idx, stolen_gen) = {
-            let mut q = CORE_QUEUES[my_cpu].lock();
-            let mut candidate = None;
-            let mut candidate_gen = 0u64;
+    let (message, stolen_idx) = {
+        let Some(mut q) = CORE_QUEUES[my_cpu].try_lock() else {
+            // A contended queue is never spun on inside hardirq -- the
+            // dequeued pull was not serviced; count the lost pull. The
+            // producer's per-send IPI re-lands the request later.
+            DROPPED_PULL_REQUESTS.fetch_add(1, Ordering::Relaxed);
+            return;
+        };
+        let mut candidate = None;
+        let mut candidate_gen = 0u64;
 
-            for pri in 0..NUM_PRIORITIES {
-                let mut current_opt = q.ready[pri].head;
-                while let Some(idx) = current_opt {
-                    let mut valid = false;
-                    let mut next = None;
-                    if let Some(guard) = THREADS[idx].try_lock() {
-                        if let Some(entry) = guard.as_ref() {
-                            next = entry.tcb.next_ready;
-                            // F-20-1: a steal candidate must still be a
-                            // live queue member — Ready, not migrating.
-                            // Affinity alone would steal a ghost entry
-                            // (e.g. a stale-timer push) and rewrite its
-                            // prev/next links against the wrong queue.
-                            // a-tcb-corr (F-TCB-1-3): `!dying` — a marked
-                            // thread is never a steal candidate.
-                            if entry.tcb.state == ThreadState::Ready
-                                && !entry.tcb.is_migrating
-                                && !entry.tcb.dying
-                                && (entry.tcb.affinity_mask & (1 << thief_cpu)) != 0
-                            {
-                                valid = true;
-                                // a-tcb-r1-corr (F-TCB-REV-1-2): the
-                                // candidate's incarnation rides to the
-                                // mutation hold — a slot recycled between
-                                // this scan and begin_remote_migration
-                                // cannot carry the steal onto the next
-                                // occupant.
-                                candidate_gen = entry.tcb.generation;
-                            }
+        for pri in 0..NUM_PRIORITIES {
+            let mut current_opt = q.ready[pri].head;
+            while let Some(idx) = current_opt {
+                let mut valid = false;
+                let mut next = None;
+                if let Some(guard) = THREADS[idx].try_lock() {
+                    if let Some(entry) = guard.as_ref() {
+                        next = entry.tcb.next_ready;
+                        // F-20-1: a steal candidate must still be a
+                        // live queue member — Ready, not migrating.
+                        // Affinity alone would steal a ghost entry
+                        // (e.g. a stale-timer push) and rewrite its
+                        // prev/next links against the wrong queue.
+                        // a-tcb-corr (F-TCB-1-3): `!dying` — a marked
+                        // thread is never a steal candidate.
+                        if entry.tcb.state == ThreadState::Ready
+                            && !entry.tcb.is_migrating
+                            && !entry.tcb.dying
+                            && (entry.tcb.affinity_mask & (1 << thief_cpu)) != 0
+                        {
+                            valid = true;
+                            // a-tcb-r1-corr (F-TCB-REV-1-2): the
+                            // candidate's incarnation rides to the
+                            // mutation hold — a slot recycled between
+                            // this scan and begin_remote_migration
+                            // cannot carry the steal onto the next
+                            // occupant.
+                            candidate_gen = entry.tcb.generation;
                         }
                     }
-
-                    if valid {
-                        candidate = Some(idx);
-                        break;
-                    }
-                    current_opt = next;
                 }
-                if candidate.is_some() {
+
+                if valid {
+                    candidate = Some(idx);
                     break;
                 }
+                current_opt = next;
             }
-            if let Some(idx) = candidate {
-                remove_from_ready_queues_inner(&mut q, idx);
-            }
-            (candidate, candidate_gen)
-        };
-
-        if let Some(idx) = stolen_idx {
-            // `ensure_fpu_saved` locks the source queue itself; it must run
-            // after the source-queue guard above has been released.
-            if !ensure_fpu_saved(idx, my_cpu) {
-                let priority = priority_for_thread(idx);
-                let mut source_queue = CORE_QUEUES[my_cpu].lock();
-                push_ready_back_inner(&mut source_queue, priority, idx);
-                continue;
-            }
-            let message = match begin_remote_migration(
-                idx,
-                my_cpu,
-                thief_cpu,
-                Some(stolen_gen),
-            ) {
-                Ok(message) => message,
-                Err(_) => {
-                    let priority = priority_for_thread(idx);
-                    let mut source_queue = CORE_QUEUES[my_cpu].lock();
-                    push_ready_back_inner(&mut source_queue, priority, idx);
-                    continue;
-                }
-            };
-            if !enqueue_remote_ready(message) {
-                rollback_remote_migration(idx, my_cpu);
-                let priority = priority_for_thread(idx);
-                let mut source_queue = CORE_QUEUES[my_cpu].lock();
-                push_ready_back_inner(&mut source_queue, priority, idx);
+            if candidate.is_some() {
+                break;
             }
         }
+        let Some(idx) = candidate else {
+            return;
+        };
+        remove_from_ready_queues_inner(&mut q, idx);
+        // FPU save + admission stay under the held queue: both reach
+        // their TCBs through try-locks (CORE_QUEUES -> THREADS order),
+        // and every failure arm restores the candidate in place --
+        // the steal never leaks its candidate out of the ready lists.
+        if !ensure_fpu_saved_in_queue(&mut q, my_cpu, idx) {
+            let priority = priority_for_thread(idx);
+            push_ready_back_inner(&mut q, priority, idx);
+            return;
+        }
+        match begin_remote_migration(idx, my_cpu, thief_cpu, Some(candidate_gen)) {
+            Ok(message) => (message, idx),
+            Err(_) => {
+                let priority = priority_for_thread(idx);
+                push_ready_back_inner(&mut q, priority, idx);
+                return;
+            }
+        }
+    };
+
+    if !enqueue_remote_ready(message) {
+        rollback_remote_migration(stolen_idx, my_cpu);
+        let priority = priority_for_thread(stolen_idx);
+        // The restore must not leak the candidate: a bounded
+        // acquisition -- only a remote holder can contend, and remote
+        // holders always release under the IRQ-atomic discipline.
+        let mut source_queue = CORE_QUEUES[my_cpu].lock();
+        push_ready_back_inner(&mut source_queue, priority, stolen_idx);
     }
 }

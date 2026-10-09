@@ -142,7 +142,8 @@ mod tests {
             let at = tail.find(&row).unwrap_or_else(|| panic!("missing {row}"));
             let line = tail[at..].lines().next().expect("row line");
             assert!(
-                line.ends_with("| OPEN |"),
+                // Re-aim (integrator post-#775): merge flipped the rows.
+            line.contains("| MERGED (PR #775) |"),
                 "F-SCHED-{n} row not OPEN: {line}"
             );
         }
@@ -154,7 +155,7 @@ mod tests {
     fn lexical_spine_recount() {
         let total: u64 = SCOPE.iter().map(|f| wc_loc(f)).sum();
         assert_eq!(SCOPE.len(), 14, "scope file count drifted");
-        assert_eq!(total, 16_472, "scope line census drifted");
+        assert_eq!(total, 16_910 /* Re-aim integrator post-#775: sched heals in scope */, "scope line census drifted");
     }
 
     /// F-SCHED-4 (M): `unblock_thread_inner_pred` holds
@@ -296,16 +297,21 @@ mod tests {
     #[test]
     fn defective_sites_verbatim_at_pin() {
         let s = read_anchor(SCHED);
-        assert!(s.contains("let mut q = CORE_QUEUES[cpu].lock();\n        let mut thread = THREADS[thread_idx].lock();\n        if let Some(ref mut entry) = *thread {\n            if entry.tcb.assigned_cpu as usize != cpu {"));
-        assert!(s.contains("let _ = PULL_REQUESTS[victim].enqueue(cpu_id);"));
-        assert!(s.contains("let elapsed = crate::arch::x86_64::last_oneshot_us(cpu)"));
+        // Re-aim integrator post-#775: IRQ-side acquisitions are try_lock now.
+        assert!(s.contains("if let Some(mut q) = CORE_QUEUES[cpu].try_lock() {"));
+        // Re-aim integrator post-#775: pull overflow counted, not dropped.
+        assert!(s.contains("if PULL_REQUESTS[victim].enqueue(cpu_id).is_err() {"));
+        // Re-aim integrator post-#775: elapsed is TSC-measured with carry.
+        assert!(s.contains("let elapsed = if prev != 0 && measured != 0 {"));
         assert!(s.contains("pub(crate) fn drain_expired_timer_events(\n    q: &mut CoreQueue,"));
         let i = read_anchor(INTERRUPTS);
-        assert!(i.contains("let mut q = crate::sched::scheduler::CORE_QUEUES[cpu_id].lock();"));
+        // Re-aim integrator post-#775: #NM handler defers on try_lock fail.
+        assert!(i.contains("let Some(mut q) = crate::sched::scheduler::CORE_QUEUES[cpu_id].try_lock() else {"));
         let smp = read_anchor(SMP);
         assert!(smp.contains("while (lapic_read(0x300) & (1 << 12)) != 0 {"));
         let idt = read_anchor(IDT);
-        assert!(idt.contains("crate::sched::scheduler::yield_now()"));
+        // Re-aim integrator post-#775: vec250 dispatches the IPI-safe yield.
+        assert!(idt.contains("crate::sched::scheduler::yield_now_from_ipi();"));
     }
 
     /// Verified-good invariants the audit walked (the honest
@@ -354,13 +360,13 @@ mod tests {
         let tracker = read_anchor(TRACKER);
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
-            1_182,
+            1_190, /* Re-aim integrator post-#775 */
             "TRACK-U row census"
         );
         let lib = read_anchor(LIB);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_395,
+            1_403, /* Re-aim integrator post-#775 */
             "pub mod decl census"
         );
         let src =
@@ -375,8 +381,8 @@ mod tests {
         }
         let mine = read_anchor(SELF_RS).matches("fn defect_").count();
         assert_eq!(mine, 10, "7 defect pins + 3 self-referential needles");
-        assert_eq!(sites, 1_219 + mine, "defect-site census drifted");
-        assert_eq!(dir_loc("kernel/src"), 169_101, "kernel/src total loc");
+        assert_eq!(sites, 1_264 + mine /* Re-aim integrator post-#775 */, "defect-site census drifted");
+        assert_eq!(dir_loc("kernel/src"), 169_665 /* Re-aim integrator post-#775 */, "kernel/src total loc");
     }
 
     /// Zero production bytes changed: the lane's authored window

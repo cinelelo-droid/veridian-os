@@ -3208,6 +3208,25 @@ kernel/logs/w13-virtio-rng/**/target/
 # corr-w25-acfix-rev sidecar rides kernel/logs/solo-integration/
 # (not the lane's own dir):
 !kernel/logs/solo-integration/corr-w25-acfix-rev.cmd.txt
+# audit-fault-entry gate logs ride kernel/logs/
+# audit-fault-entry/ (brace line kept verbatim for the
+# convention; unbraced twins are the real negations on
+# git 2.34.1):
+!kernel/logs/audit-fault-entry/**/*.{log,txt}
+!kernel/logs/audit-fault-entry/**/*.log
+!kernel/logs/audit-fault-entry/**/*.txt
+# w25-audit-fault-entry sidecar rides kernel/logs/
+# solo-integration/ (not the lane's own dir):
+!kernel/logs/solo-integration/audit-fault-entry.cmd.txt
+# fix-w25-sched-smp gate logs ride kernel/logs/
+# fix-w25-sched-smp/ (brace line kept verbatim for the
+!kernel/logs/fix-w25-sched-smp/**/*.{log,txt}
+!kernel/logs/fix-w25-sched-smp/**/*.log
+!kernel/logs/fix-w25-sched-smp/**/*.txt
+# fix-w25-sched-smp sidecar rides kernel/logs/
+# solo-integration/.
+!kernel/logs/solo-integration/fix-w25-sched-smp.cmd.txt
+
 
 # w25-map-table-retention production-body fault evidence
 !kernel/logs/w25-map-table-retention/

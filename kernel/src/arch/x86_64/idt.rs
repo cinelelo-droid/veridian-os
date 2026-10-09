@@ -225,8 +225,11 @@ extern "C" fn interrupt_dispatch(frame: &mut super::interrupts::InterruptFrame) 
                 let lapic = (0xFEE00000u64 + crate::mm::address::DIRECT_MAP_OFFSET) as *mut u32;
                 lapic.add(0xB0 / 4).write_volatile(0);
             }
-            // Trigger preemption yield
-            crate::sched::scheduler::yield_now();
+            // Trigger preemption yield -- fix-w25-sched-smp (F-SCHED-4):
+            // the IPI arm never takes a blocking queue acquisition in
+            // hardirq; a contended queue defers the reschedule to the
+            // next timer tick or drain point.
+            crate::sched::scheduler::yield_now_from_ipi();
         }
         251 => {
             // Acknowledge the published TLB request after local invalidation.
