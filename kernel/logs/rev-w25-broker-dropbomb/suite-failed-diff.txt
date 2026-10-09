@@ -1,0 +1,22 @@
+# paired comm -- rev-w25-broker-dropbomb
+# base: b4e44487a (detached worktree vos-rev-bdb-base)
+# head: ccf0aeb5a (rev/w25-broker-dropbomb, records committed)
+# serial legs (never concurrent: shared scratch + cold-build lld flake)
+
+base leg: 12995 passed / 857 failed / 19 ignored (322.78s)
+head leg: 13004 passed / 858 failed / 19 ignored (270.78s)
+delta:  +9 green (this module's re-derivation pins) / +1 red
+
+== head-only failures (1) ==
+r_rev_w25_broker_dropbomb::tests::defect_n_w25bdb_rev1_bind_window_overclaim
+
+== base-only failures (0) ==
+
+== classification ==
+head-only[1] defect_n_w25bdb_rev1_bind_window_overclaim: own
+  expected-red defect pin (F-BDB-REV-1, n) -- red until corr
+  heals the fix pin's bind-window overclaim.
+base-only[0]: none -- no healed targets between BASE and HEAD.
+remaining 857-head / 857-base identical: ambient foreign
+  scope/bookkeeping classes (docs/tracku/AMBIENT_RED.md),
+  none touched by this lane's records.

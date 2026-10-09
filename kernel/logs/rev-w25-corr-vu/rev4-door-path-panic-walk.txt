@@ -1,0 +1,57 @@
+rev-w25-corr-vu evidence -- REV-4 door-path panic walk
+======================================================
+
+Transitive walk: SYS_VSPACE_CREATE (mod.rs:4243) ->
+create_new_vspace (vmm.rs:1817) -> every fallible callee.
+
+Own-span audit (:1817-1923): zero `.expect(`/`.unwrap(`/
+`panic!` -- the three former direct-map-overflow expects
+are let-else arms returning None.
+
+Rollback arms:
+  :1830-1841 new-PML4-unreachable -> PMM.lock().free(
+    new_pml4_phys, 0) + return None. Correct: the frame is
+    not yet a registered table tree and the zero write has
+    NOT run yet (write_bytes at :1847) -- a raw order-0
+    free matches allocate_with_color(0, color). No walk
+    applies.
+  :1855-1863 kernel-PML4-unreachable -> reclaim_unregistered
+    _vspace(new_pml4_phys) + return None. Correct: the new
+    PML4 IS zeroed at this point -> the walk frees exactly
+    the root frame; no half-reclaim.
+  :1904-1911 telemetry OOM -> reclaim_unregistered_vspace ->
+    None (pre-existing F-SYS2-4 arm; the walk frees root +
+    intermediate tables the partial map installed).
+
+Callees audited for panic-capable ops:
+  next_vspace_generation :2757    fetch_add Relaxed -- clean
+  PMM.allocate_with_color           Option -- clean
+  PMM.free                          Result (refusal logged)  --
+                                    clean
+  reclaim_unregistered_vspace       no expect/unwrap/panic
+    :2842+                          in body -- clean
+  active_pml4 :1926                 asm only -- clean
+  new_for_process :552              ctor -- clean
+  with_color :561                   ctor -- clean
+  register_vspace_record :2309      Option, CREATED_VSPACES +
+    (via helpers.rs:178)            DESTROYED_VSPACES leaf
+                                    locks only -- clean
+  current_thread_cache_color        try_lock + and_then --
+    (scheduler.rs:3459)             clean
+
+  *** RESIDUAL ***
+  vspace_mgr.map_page (telemetry arm :1886) ->
+    map_page_install -> alloc_table_journaled (:1767) ->
+    alloc_zeroed_table (:1780):
+      :1791 `.expect("[VMM] Direct map overflow while
+             zeroing page table")`
+    Still on the SYS_VSPACE_CREATE door path. Same
+    "unreachable with real PMM phys" caveat as the three
+    healed sites -- but the corr doc's "no user-triggerable
+    kernel panic" claim is falsified one level deep.
+    => F-CVU-REV-2 (n).
+  map_page_install's W^X panic (:804) is NOT reachable from
+    this door: the telemetry arm hardcodes
+    PRESENT|USER|NO_EXECUTE, never WRITABLE+!NO_EXECUTE.
+    Pre-existing API-contract panic for other callers, not
+    introduced by the heal -- not a finding.

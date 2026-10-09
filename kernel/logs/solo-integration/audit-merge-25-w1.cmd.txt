@@ -1,0 +1,103 @@
+TIMESTAMP: 2026-10-09
+LANE: audit-merge-25-w1 (w25-audit-merge-fixwindow; wave1 line --
+-w1 suffix disambiguates the parion-line audit-merge-25 artifacts)
+WINDOW: f871b3cfd..b4e44487a -- the w25 audit-fix chain, 8 merges
+PR #708 (w25-heal-derived) through PR #715 (corr-w25-fix-vspace-ucv)
++ 11 non-merge spine heal/audit-ledger commits.
+VERDICT: 1c/0M/1m/2n
+  c-AM25-1: a5986f5bd (PR #712) committed live diff3 conflict blocks
+    into .gitignore + TRACK-U + lib.rs (lib.rs markers at top-level
+    item position -- build-breaking). Healed in-window: d4fa290bb
+    excised .gitignore + lib.rs blocks verbatim; the 2ab1e90cf
+    (#710) union dropped the TRACK-U marker pair as disclosed.
+  m-AM25-2: bae339c7d (PR #714) truncated the rev lane's own
+    | w25-fix-vspace-ucv-rev | END row mid-cell (the row's
+    backtick-quoted pr-712 marker literals consumed as a live
+    conflict block; ~1.76KB dropped + dangling pr-714 residual).
+    Still truncated at audited tip; healed by this lane -- row
+    restored byte-exact to rev lane tip 16694a3bb's authored text.
+  n-AM25-3: surplus blank/comment-fragment grafts at junctions
+    across five merges (lib.rs x3, .gitignore x2, AUDIT_FINDINGS x1
+    incl. the #713 END-decl comment fragment). Observed, cosmetic.
+  n-AM25-4: ambient expected-reds confirmed integrator-owned
+    (loader census arms 5_486 trail live 5_497 -- +11 pre-window
+    drift + the six-row arm dup predates the window;
+    r_audit_merge6's flat TRACKER marker sweep already red on
+    prose-quoted markers -- this lane's verbatim row restore adds
+    the sanctioned sixth quote; committed-delta scope pins ride
+    ambient per their own defect fences).
+
+EVIDENCE: kernel/logs/audit-merge-25-w1/
+  contested-census.txt    per-merge contested-file classification
+                          (OURS/THEIRS/SAME/REVERT/NOVEL) + multiset
+                          added-line survival both directions
+  drops-fidelity.txt      file-drop census + born-at-merge +
+                          uncontested-fidelity violations (all zero)
+  marker-sweep-ledger.txt line-start marker census per spine rev
+                          (+3 at a5986f5bd = c-AM25-1; -2 d4fa290bb;
+                          -1 2ab1e90cf TRACK-U pair; +1 bae339c7d =
+                          sanctioned lane evidence file)
+  row-decl-walk.txt       TRACK-U rows + pub mod decls per spine rev
+  rev-row-heal.txt        m-AM25-2 heal: pre/post row tails + lengths
+
+GATES (verbatim tails):
+
+=== 1. own pins: cargo test --lib r_audit_merge25_w1:: ===
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<repo> \
+  cargo test --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml \
+  --lib r_audit_merge25_w1::
+
+running 8 tests
+test r_audit_merge25_w1::tests::merge_survival_table ... ok
+test r_audit_merge25_w1::tests::defect_c_am25_1_diff3_markers_healed ... ok
+test r_audit_merge25_w1::tests::defect_m_am25_2_rev_row_restored ... ok
+test r_audit_merge25_w1::tests::window_lanes_admitted ... ok
+test r_audit_merge25_w1::tests::merge_unions_verified ... ok
+test r_audit_merge25_w1::tests::decl_census ... ok
+test r_audit_merge25_w1::tests::defect_states_verbatim ... ok
+test r_audit_merge25_w1::tests::lane_bookkeeping ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 13871 filtered out
+
+
+=== 2. bash tools/check-abi-freeze.sh ===
+$ bash tools/check-abi-freeze.sh
+PASS (bound proof @ 2ab1e90cfc69) (amendment-backed drift): 18 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 2ab1e90cfc69 -- provenance walk empty
+(verbatim tail above sanitized: the tool's own em-dash in that line
+rendered as "--" to keep this sidecar US-ASCII)
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+=== 3. rustfmt own file ===
+$ rustfmt --edition 2021 kernel/tests/r01a-host/src/r_audit_merge25_w1.rs
+(no output -- already formatted; `git diff --stat` empty after)
+
+=== 4. US-ASCII on authored files ===
+$ LC_ALL=C grep -L '[^ -~\t]' <authored files> == all pass
+ascii ok: kernel/tests/r01a-host/src/r_audit_merge25_w1.rs
+ascii ok: docs/audits/AUDIT-MERGE-25-W1.md
+ascii ok: docs/tracku/AUDIT_MERGE_25_W1.md
+ascii ok: kernel/logs/audit-merge-25-w1/*.txt
+(early heal evidence had a .diff carrying foreign non-ASCII context
+lines -- replaced by the ASCII summary rev-row-heal.txt)
+
+EXPECTED-RED classification (ambient, integrator-owned):
+  - superseded-literal class: census arms + armed literals that
+    later lanes legitimately re-anchor.
+  - committed-delta scope pins (BASE..LANE_HEAD frozen windows).
+  - r_audit_merge6::repair_merges_verified: flat TRACKER sweep
+    red on prose-quoted markers (pre-existing 5 rows; this lane's
+    verbatim restore adds the sanctioned sixth instance -- the
+    sweep test was already FAILED at base, unchanged at head).
+  - loader arm 5_486 trails live 5_497 (+11, pre-window).
+  - unsatisfiable-by-design corr_scope post-merge-collapse pins.
+  - defect_* pins awaiting later corr lanes (disclosed reds).
+
+=== 5. paired full-suite diff ===
+head: test result: FAILED. 13003 passed; 857 failed; 19 ignored
+base: test result: FAILED. 12995 passed; 857 failed; 19 ignored
+head-only (new reds introduced by this lane): NONE
+base-only (reds healed by this lane):         NONE
+shared ambient FAILED set:                    857 (identical lists)
+lane delta: +8 GREEN (the eight r_audit_merge25_w1 pins), zero
+red-shift anywhere else in the 13.8k-test suite.

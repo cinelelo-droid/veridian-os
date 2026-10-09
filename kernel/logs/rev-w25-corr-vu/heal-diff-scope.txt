@@ -1,0 +1,35 @@
+rev-w25-corr-vu evidence -- heal-diff scope + new-defect hunt
+=============================================================
+
+Heal commit 4453a0a89 (corr merge 3e776e238, PR #715):
+git diff 4453a0a89^ 4453a0a89 -- kernel/src/
+
+  kernel/src/arch/x86_64/interrupts.rs   +15  (seq-lock confirm
+                                               + comment)
+  kernel/src/mm/vmm.rs                  +125  (doc rewrite,
+                                               2 let-else arms,
+                                               rescan + comment)
+  kernel/src/syscall/mod.rs              +10  (comment only)
+
+New-defect hunt on the hunks:
+  rescan loop: bounded 256 iterations, slot-lock per iter,
+    unwrap_or(false) treats empty slots as unbound -- an
+    empty slot CANNOT be a binder. No panic op added.
+  let-else arms: raw PMM free arm frees exactly the frame
+    taken at :1821 (order 0, pre-zero-write); reclaim arm
+    runs after the zero write on a nameable root -- frees
+    the root only, no half-reclaim; telemetry arm unchanged.
+  interrupts confirm: `continue` keeps the 4-slot loop
+    bounded; no new fallible op.
+  syscall/mod.rs: comment-only hunk (the retained-log claim
+    verified against :2596's actual format string).
+
+Scope check vs grant: exactly the three dispatched kernel
+files; zero records/doc/pin-file edits inside the heal
+commit itself (records land in the corr lane's own
+commits 59ce97049/c543355b6/30cd0bebc).
+
+Pre-existing panic inside the audited call graph:
+  map_page_install W^X panic (:804) -- unreachable from this
+  door (telemetry arm hardcodes NO_EXECUTE); unchanged.
+  alloc_zeroed_table .expect (:1791) -- reachable, F-CVU-REV-2.

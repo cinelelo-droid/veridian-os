@@ -1,0 +1,45 @@
+rev-w25-corr-vu evidence -- lock-graph audit for the new
+CAP -> EDIT -> THREADS[i] leaf edge (REV-1 heal)
+============================================================
+
+Established order (vmm.rs:2434-2441, scheduler comments):
+  CAP_SPACE (outermost) -> PAGE_TABLE_EDIT_LOCK ->
+  leaf locks: CREATED_VSPACES -> DESTROYED_VSPACES,
+  VSPACE_BIND_PENDING (leafmost), PMM, TLB.
+  THREADS[i] is a leaf rung under CAP (CAP -> THREADS
+  established by any_ipc_buffer_binding and SYS_TCB_CREATE's
+  bind_result block mod.rs:2346-2357).
+
+New edge introduced by the heal: destroy's CAP->EDIT hold
+now calls with_tcb_mut -> THREADS[i] -- i.e.
+CAP -> EDIT -> THREADS[i]. Legal iff no inverse
+THREADS -> CAP / THREADS -> EDIT blocking path exists.
+
+Audited THREADS-held nesting sites:
+  syscall fastpath (arch/x86_64/syscall.rs:483-565): holds
+    THREADS[current].lock() then CAP_SPACE.try_lock() :514
+    and THREADS[receiver].try_lock() :548 -- try_lock only;
+    cannot form a wait cycle. LEGAL.
+  configure_user_thread (scheduler.rs:4146-4205): THREADS[i]
+    held, commits vspace_root/generation, drop(thread) :4187,
+    CAP take only at :4199 -- no THREADS->CAP inverse. LEGAL.
+    (The vspace_generation_of call at :4181 adds a
+    THREADS -> CREATED_VSPACES leaf take; CREATED is leafward
+    everywhere: destroy's CAP->EDIT->CREATED->DESTROYED and
+    bare registration takes carry no CREATED->THREADS/CAP
+    inverse.)
+  create_managed_user_thread bind_result (mod.rs:2346-2357):
+    CAP then THREADS -- same direction. LEGAL.
+  mark_dying_commit_pending_exit (scheduler.rs:5406-5418):
+    THREADS -> PENDING_EXIT_VSPACES one-way nest. LEGAL.
+  do_switch_inner (:2184-2185): index-ordered two-slot
+    THREADS take, no other lock. LEGAL.
+  reap_exited_thread -> destroy_vspace (:5503) called with
+    NO locks held (incumbent probe scoped :5750-5760). LEGAL.
+  TCB_DELETE door destroy call (:2589) -- lock-free
+    (scan is drop()-scoped :2587). LEGAL.
+  consumer unwind/teardown + vmm selftest destroy callers --
+    lock-free at call site. LEGAL.
+
+Verdict: acyclic. The rescan adds exactly one leaf edge and
+256 bounded slot-lock acquisitions inside the hold.
