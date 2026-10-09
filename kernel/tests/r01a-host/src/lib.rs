@@ -12004,6 +12004,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_fix_cap_destroy", /* Re-aim (w25-cap-destroy): this lane's mod admitted sorted */
         "r_fix_loader_harden", /* Re-aim (w25-loader-harden): this lane's mod admitted sorted */
         "r_fix_w25_ipc_signal_wake", /* Re-aim (w25-fix-ipc-signal-wake): sorted module admit */
+        "r_fix_w25_irq_ipi", /* Re-aim (fix-irq-ipi): this lane's pin mod admitted sorted */
         "r_fix_w25_irq_kick_wedge", /* Re-aim (irq-kick-wedge-fix): sorted module admit */
         "r_fix_w25_sys2_atomicity", /* Re-aim (w25-sys2-atomicity): this lane's mod admitted sorted */
         "r_fix_w25_sys2_vspace", /* Re-aim (w25-sys2-vspace): sorted module admit */
@@ -13306,6 +13307,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| sweep-ext-virtq |", /* Re-aim (sweep-ext-virtq): pair-adjacent ROWS admit after the swept union */
         "| ext-vmcs-state |",      /* Re-aim (ext-vmcs-state): sorted row admit */
         "| fabric-hygiene |", /* Re-aim (fabric-hygiene): this lane's ledger row admitted sorted */
+        "| fix-irq-ipi |", /* Re-aim (fix-irq-ipi): this lane's ledger row admitted sorted */
         "| fp-rev-1 |",
         "| g17-assistant-mutate |",
         "| g18-multitool |",
@@ -30113,3 +30115,12 @@ pub mod r_audit_loader_spawn;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (w25-audit-vspace-memory): this lane's END decl */
 pub mod r_audit_vspace_memory;
+
+// Lane fix-w25-irq-ipi: heal the ten OPEN findings F-IRQ-1..10 of
+// audit-irq-ipi (merged PR #772 at base 624d53a4e). Heal doc
+// docs/tracku/FIX_IRQ_IPI.md; sidecar kernel/logs/solo-integration/
+// fix-irq-ipi.cmd.txt; evidence kernel/logs/fix-irq-ipi/;
+// TRACK-U +1 END row | fix-irq-ipi |. Decl at END -- every prior
+// decl stays put.
+/* Re-aim (fix-irq-ipi): this lane's END decl */
+pub mod r_fix_w25_irq_ipi;

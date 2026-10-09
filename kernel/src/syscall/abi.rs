@@ -1358,31 +1358,42 @@ pub fn drain_pending_irq_deliveries() {
                 // written off directly (the drain runs in thread context
                 // so `release_msi_route` under SMOKE_MANAGER is legal;
                 // the parked orphan still covers a mid-drain teardown).
-                let mut registry = BOUND_INTERRUPTS.lock();
+                // F-IRQ-1: every thread-side BOUND_INTERRUPTS hold runs
+                // inside `without_interrupts` — the ISR's
+                // `trigger_hardware_interrupt` takes the same leaf lock
+                // bare at IF=0, so an IF=1 hold preempted by that IRQ
+                // deadlocks the same CPU (the ORPHANED_MSI_ROUTES
+                // precedent above).
                 let mut evicted = false;
-                for slot in registry.iter_mut() {
-                    // class2-r3 (R-CLASS2-R2-1-1): the match carries the
-                    // route too — a stale entry holds the PRE-release
-                    // route (old `irte_owner_tag`), while a cross-CPU
-                    // teardown+rebind re-minted the same vector under a
-                    // different tag. Without `msi` in the predicate the
-                    // sweep would evict the live re-minted entry (and
-                    // park the stale clone) — with it, a stale entry
-                    // matches nothing and parks nothing.
-                    let same_entry = slot.as_ref().map_or(false, |reg| {
-                        reg.irq == entry.irq
-                            && reg.notification.cdt_node
-                                == entry.notification.cdt_node
-                            && reg.notification.cdt_gen
-                                == entry.notification.cdt_gen
-                            && reg.msi == entry.msi
-                    });
-                    if same_entry {
-                        *slot = None;
-                        evicted = true;
+                let mut sweep = || {
+                    let mut registry = BOUND_INTERRUPTS.lock();
+                    for slot in registry.iter_mut() {
+                        // class2-r3 (R-CLASS2-R2-1-1): the match carries the
+                        // route too — a stale entry holds the PRE-release
+                        // route (old `irte_owner_tag`), while a cross-CPU
+                        // teardown+rebind re-minted the same vector under a
+                        // different tag. Without `msi` in the predicate the
+                        // sweep would evict the live re-minted entry (and
+                        // park the stale clone) — with it, a stale entry
+                        // matches nothing and parks nothing.
+                        let same_entry = slot.as_ref().map_or(false, |reg| {
+                            reg.irq == entry.irq
+                                && reg.notification.cdt_node
+                                    == entry.notification.cdt_node
+                                && reg.notification.cdt_gen
+                                    == entry.notification.cdt_gen
+                                && reg.msi == entry.msi
+                        });
+                        if same_entry {
+                            *slot = None;
+                            evicted = true;
+                        }
                     }
-                }
-                drop(registry);
+                };
+                #[cfg(target_os = "none")]
+                crate::arch::x86_64::interrupts::without_interrupts(&mut sweep);
+                #[cfg(not(target_os = "none"))]
+                sweep();
                 // class2-r3 (R-CLASS2-R2-1-1): park/mask only when THIS
                 // sweep actually evicted — inside the queue→drain window
                 // a cross-CPU unbind/reap can release the route and a
@@ -1426,7 +1437,11 @@ pub fn unbind_irq_lines_for_claim(
     claim_gen: u32,
 ) -> heapless::Vec<u16, 16> {
     let mut evicted = heapless::Vec::<BoundInterrupt, 16>::new();
-    {
+    // F-IRQ-1: the claim-revoke sweep also runs at IF=1 (reclaim sti,
+    // AP idle loop, BSP loop) — the hold is wrapped in
+    // `without_interrupts` like the evict sweep above so the ISR-side
+    // bare take can never deadlock it.
+    let mut sweep = || {
         let mut registry = BOUND_INTERRUPTS.lock();
         for slot in registry.iter_mut() {
             let owned_by_claim = slot
@@ -1438,7 +1453,11 @@ pub fn unbind_irq_lines_for_claim(
                 }
             }
         }
-    }
+    };
+    #[cfg(target_os = "none")]
+    crate::arch::x86_64::interrupts::without_interrupts(&mut sweep);
+    #[cfg(not(target_os = "none"))]
+    sweep();
     let mut lines = heapless::Vec::<u16, 16>::new();
     for bound in evicted {
         if let Some(route) = bound.msi {
@@ -1491,12 +1510,19 @@ pub fn reap_dead_bound_interrupts() -> heapless::Vec<u16, 16> {
     drain_pending_irq_deliveries();
     let mut evicted = heapless::Vec::new();
     let mut snapshot = heapless::Vec::<BoundInterrupt, 16>::new();
-    {
+    // F-IRQ-1: both registry holds in the reap take the same IRQ-atomic
+    // shape as the evict sweep — callers run at IF=1 (bind doors, the
+    // reclaim sweep) while the ISR takes the lock bare.
+    let mut snap = || {
         let registry = BOUND_INTERRUPTS.lock();
         for bound in registry.iter().flatten() {
             let _ = snapshot.push(bound.clone());
         }
-    }
+    };
+    #[cfg(target_os = "none")]
+    crate::arch::x86_64::interrupts::without_interrupts(&mut snap);
+    #[cfg(not(target_os = "none"))]
+    snap();
     for bound in snapshot {
         let notification_live =
             crate::cap::space::cap_still_live(&bound.notification);
@@ -1510,28 +1536,34 @@ pub fn reap_dead_bound_interrupts() -> heapless::Vec<u16, 16> {
         if notification_live && !handler_dead {
             continue;
         }
-        let mut registry = BOUND_INTERRUPTS.lock();
-        for slot in registry.iter_mut() {
-            let same_entry = slot.as_ref().map_or(false, |entry| {
-                entry.irq == bound.irq
-                    && entry.notification.cdt_node == bound.notification.cdt_node
-                    && entry.notification.cdt_gen == bound.notification.cdt_gen
-            });
-            if same_entry {
-                *slot = None;
-                let _ = evicted.push(bound.irq);
-                // A-36-2: a dead notification releases the authored
-                // route it rode on — same teardown as the claim sweep.
-                if let Some(route) = bound.msi {
-                    // The entry was still registered when this sweep
-                    // evicted it — the band slot still carries this
-                    // route's tag, so the owner verdict is `true`.
-                    #[cfg(any(feature = "iommu-program", test))]
-                    let _released = crate::iommu::release_msi_route(&route);
-                    MSI_VECTORS.lock().free(route.vector);
+        let mut evict = || {
+            let mut registry = BOUND_INTERRUPTS.lock();
+            for slot in registry.iter_mut() {
+                let same_entry = slot.as_ref().map_or(false, |entry| {
+                    entry.irq == bound.irq
+                        && entry.notification.cdt_node == bound.notification.cdt_node
+                        && entry.notification.cdt_gen == bound.notification.cdt_gen
+                });
+                if same_entry {
+                    *slot = None;
+                    let _ = evicted.push(bound.irq);
+                    // A-36-2: a dead notification releases the authored
+                    // route it rode on — same teardown as the claim sweep.
+                    if let Some(route) = bound.msi {
+                        // The entry was still registered when this sweep
+                        // evicted it — the band slot still carries this
+                        // route's tag, so the owner verdict is `true`.
+                        #[cfg(any(feature = "iommu-program", test))]
+                        let _released = crate::iommu::release_msi_route(&route);
+                        MSI_VECTORS.lock().free(route.vector);
+                    }
                 }
             }
-        }
+        };
+        #[cfg(target_os = "none")]
+        crate::arch::x86_64::interrupts::without_interrupts(&mut evict);
+        #[cfg(not(target_os = "none"))]
+        evict();
     }
     // class2-r2 (R-CLASS2-CORR-1-2): drain the ISR-orphaned routes
     // alongside the registry-held releases above — the sweep parks

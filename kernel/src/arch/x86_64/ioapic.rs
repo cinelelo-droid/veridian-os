@@ -4,6 +4,7 @@
 //! Controls which IRQ goes to which processor with which vector.
 
 use core::ptr::{read_volatile, write_volatile};
+use core::sync::atomic::{AtomicU8, Ordering};
 
 use spin::Mutex;
 
@@ -40,6 +41,23 @@ const IOREDTBL_BASE: u8 = 0x10; // Interrupt Redirection Table starts at 0x10
 /// bound fail closed instead of truncating to u8 and silently
 /// aliasing some other line's RTE.
 pub const MAX_IRQ_LINE: u16 = (0x100 - IOREDTBL_BASE as u16) / 2;
+
+/// F-IRQ-6: the trigger shape each line was last programmed with —
+/// `configure_irq_shaped` records it, the INTx ISR consults it for the
+/// arrival-mask policy. 0 = edge (or never programmed — the boot arms
+/// and fixed-shape binds are edge), 1 = level. Indexed by line number.
+static IRQ_LINE_LEVEL: [AtomicU8; MAX_IRQ_LINE as usize] =
+    [const { AtomicU8::new(0) }; MAX_IRQ_LINE as usize];
+
+/// F-IRQ-6: is `irq` a level-triggered line? The arrival mask applies
+/// ONLY to level lines — a level RTE re-delivers the still-asserted
+/// input after EOI unless masked, so mask-on-arrival is the storm
+/// prevention there; an edge RTE latches one edge per assertion, and
+/// masking it drops real edges (no queueing exists). Out-of-range
+/// lines report edge.
+pub fn line_is_level(irq: u16) -> bool {
+    irq < MAX_IRQ_LINE && IRQ_LINE_LEVEL[irq as usize].load(Ordering::Acquire) != 0
+}
 
 /// Write to an I/O APIC register.
 ///
@@ -158,10 +176,23 @@ pub fn configure_irq_shaped(
     let low_value = vector as u32 | mask_bit | trigger_bit | polarity_bit;
     let high_value = (shape.dest as u32) << 24;
 
+    // F-IRQ-6: record the trigger shape before the RTE can deliver —
+    // the ISR's arrival-mask policy reads it, and a still-masked RTE
+    // raises no delivery that could race this store.
+    IRQ_LINE_LEVEL[usize::from(irq)].store(shape.level as u8, Ordering::Release);
+
     // SAFETY: callee contract -- `ioapic` names the mapped IO-APIC window.
     unsafe {
         crate::arch::x86_64::interrupts::without_interrupts(|| {
             let _guard = IOAPIC_LOCK.lock();
+            // F-IRQ-10: mask the line for the whole reprogram. The
+            // hi->lo pair is two separate window writes — done
+            // unmasked, a delivery between them rides a torn RTE
+            // (new destination with the old vector, or vice versa).
+            // Masked through the pair, the new entry commits
+            // atomically from the device's point of view.
+            let current = read_register(ioapic, low_reg);
+            write_register(ioapic, low_reg, current | (1 << 16));
             write_register(ioapic, high_reg, high_value);
             write_register(ioapic, low_reg, low_value);
         });

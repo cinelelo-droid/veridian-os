@@ -79,6 +79,12 @@ pub fn timer_tick() {
     // Increment CPU ticks in telemetry page
     crate::syscall::record_cpu_tick();
 
+    // F-IRQ-3: liveness pulse — a CPU evicted from TLB shootdowns for
+    // missing an ack deadline re-onboards here (its own full flush is
+    // the only sound one). A truly wedged CPU never ticks, so its
+    // quarantine still binds.
+    crate::mm::tlb::maybe_reonboard_tlb_cpu();
+
     // Acknowledge the interrupt on the Local APIC.
     // SAFETY: `lapic` names the LAPIC MMIO window (0xFEE0_0000 + direct map); 0xB0 is the EOI register.
     unsafe {

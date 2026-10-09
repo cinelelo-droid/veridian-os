@@ -407,6 +407,50 @@ pub fn mark_tlb_cpu_offline(cpu: usize) -> bool {
     true
 }
 
+/// F-IRQ-3: re-onboard a transiently-evicted live CPU. `mark_tlb_cpu_offline`
+/// is fail-closed for a wedged CPU, but a CPU that was merely slow to
+/// ack keeps running its recorded vspaces — without a re-onboard path
+/// it is excluded from every future shootdown while holding stale TLB
+/// state. This door is the sound re-admission and it is deliberately
+/// the CPU's own: only the evicted CPU can flush its TLB.
+///
+/// Invariant (why ONLINE is set BEFORE the flush): an unmap committed
+/// before the ONLINE set is covered by the full local flush below; an
+/// unmap committed after the set names this CPU in its target mask and
+/// is covered by the normal IPI -> CR3-reload path. A CPU that still
+/// cannot ack is re-quarantined by the same ack deadline that evicted
+/// it, so the fail-closed bound is unchanged. The boot-time re-add leg
+/// stays refused (F-FTLB-REV-1: it cannot flush — this door can and
+/// does).
+pub fn unquarantine_tlb_cpu(cpu: usize) -> bool {
+    let Some(bit) = cpu_bit(cpu) else {
+        return false;
+    };
+    if QUARANTINED_TLB_CPUS.load(Ordering::Acquire) & bit == 0 {
+        return false;
+    }
+    ONLINE_TLB_CPUS.fetch_or(bit, Ordering::AcqRel);
+    // Full local TLB flush — a same-value CR3 reload drops every
+    // non-global stale translation the eviction window left behind.
+    // SAFETY: `mov cr3` -- privileged op; a same-value reload is the
+    // defined full flush the shootdown handler itself uses.
+    unsafe {
+        let cr3: u64;
+        core::arch::asm!("mov {}, cr3", out(reg) cr3, options(nomem, nostack));
+        core::arch::asm!("mov cr3, {}", in(reg) cr3, options(nostack));
+    }
+    QUARANTINED_TLB_CPUS.fetch_and(!bit, Ordering::AcqRel);
+    true
+}
+
+/// F-IRQ-3: the liveness pulse — called from each CPU's own LAPIC
+/// tick. A live-but-evicted CPU re-onboards here (its own flush is the
+/// only sound one); a truly wedged CPU never ticks, so its quarantine
+/// still binds.
+pub fn maybe_reonboard_tlb_cpu() {
+    let _ = unquarantine_tlb_cpu(current_cpu_index());
+}
+
 /// F-TLB-7: is a deferred stale-mark for `root` still armed? The scheduler
 /// consults this next to `tlb_stale` on every dispatch so a thread whose
 /// sweep has not drained yet is force-flushed anyway -- the arm..drain
@@ -461,13 +505,22 @@ fn drain_stale_sweeps() {
 #[cfg(not(feature = "r02b-i1-logical-topology"))]
 // SAFETY: contract -- `apic_id`/`logical` names a live AP; LAPIC window mapped.
 unsafe fn send_tlb_shootdown_ipi_apic(apic_id: u8) {
-    let lapic = (LAPIC_BASE + crate::mm::address::DIRECT_MAP_OFFSET) as *mut u32;
-    // SAFETY: `lapic` is the direct-mapped LAPIC window at the constant `LAPIC_BASE`; the `0x300 / 4`/`0x310 / 4` ICR register offsets are constants inside its 4KiB page.
-    unsafe {
-        while lapic.add(0x300 / 4).read_volatile() & (1 << 12) != 0 {}
-        lapic.add(0x310 / 4).write_volatile((apic_id as u32) << 24);
-        lapic.add(0x300 / 4).write_volatile(TLB_IPI_VECTOR);
-    }
+    // F-IRQ-2: the spin + ICR_HI -> ICR_LO pair runs IRQ-atomic like
+    // every other post-boot send — a preempted send could otherwise
+    // commit this send's HI with an ISR's LO (torn pair).
+    crate::arch::x86_64::interrupts::without_interrupts(|| {
+        let lapic = (LAPIC_BASE + crate::mm::address::DIRECT_MAP_OFFSET) as *mut u32;
+        // SAFETY: `lapic` is the direct-mapped LAPIC window at the constant `LAPIC_BASE`; the `0x300 / 4`/`0x310 / 4` ICR register offsets are constants inside its 4KiB page.
+        unsafe {
+            while lapic.add(0x300 / 4).read_volatile() & (1 << 12) != 0 {}
+            lapic.add(0x310 / 4).write_volatile((apic_id as u32) << 24);
+            // F-IRQ-8: Fixed delivery needs the Level-Assert bit —
+            // every smp.rs sender writes `0x0000_4000 | vector`; the
+            // bare vector left bit 14 clear (Level-Deassert), which
+            // real APICs never deliver.
+            lapic.add(0x300 / 4).write_volatile(0x0000_4000 | TLB_IPI_VECTOR);
+        }
+    });
 }
 
 /// Send a shootdown to a logical CPU.  APIC identity is resolved only at the
