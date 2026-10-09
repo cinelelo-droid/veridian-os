@@ -66,12 +66,16 @@ mod tests {
     const SPACE: &str = "kernel/src/cap/space.rs";
     const SCHED: &str = "kernel/src/sched/scheduler.rs";
     const MAIN: &str = "kernel/src/main.rs";
-    const BASE: &str = "84716871708f6bb758f62eab878382db00f69664";
+    /// Audited tip is 84716871708f6bb758f62eab878382db00f69664; the
+    /// lane rebased onto the post-#775 tip `93aeb60b9` mid-lane
+    /// (audit-fault-entry PR #774 + fix-w25-sched-smp PR #775 landed),
+    /// so BASE is the rebase parent for the records-only window diff.
+    const BASE: &str = "93aeb60b9f8117e25661c3fb30c0511c1d8b130f";
     /// Frozen end of the lane's authored window: the content commit.
     /// The records-pin commit that fills this constant rides above it
     /// and is not counted as the lane's authored surface (mega2
     /// convention).
-    const LANE_HEAD: &str = "03edad4177c68f13d422779d0a50734235668109";
+    const LANE_HEAD: &str = "036a6093dd2ced30be6fbb678e96ff8c4727b7c6";
 
     /// The deep-walk census set (11 files) -- the recount runs over
     /// exactly this list, so the doc's totals are re-derivable and
@@ -377,13 +381,13 @@ mod tests {
         let tracker = read_anchor(TRACKER);
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
-            1_189,
+            1_191,
             "TRACK-U row census"
         );
         let lib = read_anchor(LIB);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_402,
+            1_404,
             "pub mod decl census"
         );
         let src =
@@ -398,8 +402,8 @@ mod tests {
         }
         let mine = read_anchor(SELF_RS).matches("fn defect_").count();
         assert_eq!(mine, 9, "7 defect pins + 2 self-referential needles");
-        assert_eq!(sites, 1_254 + mine, "defect-site census drifted");
-        assert_eq!(dir_loc("kernel/src"), 169_257, "kernel/src total loc");
+        assert_eq!(sites, 1_274 + mine, "defect-site census drifted");
+        assert_eq!(dir_loc("kernel/src"), 169_665, "kernel/src total loc");
     }
 
     /// Zero production bytes changed: the lane's authored window

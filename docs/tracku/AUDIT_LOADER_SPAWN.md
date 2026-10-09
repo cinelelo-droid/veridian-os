@@ -3,8 +3,14 @@
 **RECORD-ONLY deep static audit** (zero production bytes) of the
 loader/spawn path: how the kernel turns ELF bytes + spawn arguments
 into a running task. Audited at `wave1/integration` tip
-`84716871708f6bb758f62eab878382db00f69664` (the lane's own base; the
-authored window above it is records-only).
+`84716871708f6bb758f62eab878382db00f69664` (the lane's original
+base). The lane rebased onto the post-#775 tip `93aeb60b9` mid-lane
+(audit-fault-entry PR #774 + fix-w25-sched-smp PR #775 landed);
+junction conflicts union-resolved chronologically and all pinned
+needles re-verified at the new tip -- the F-SCHED-4..9 heal touched
+sched/scheduler.rs + arch/x86_64/{idt,interrupts,smp}.rs outside
+this audit's anchored sites, so every finding's defected shape is
+unchanged at the rebased tree.
 
 **Verdict: 0c / 1M / 1m / 5n.** Seven spawn-side findings
 (F-LS-1..7) survive the already-landed heals: fix-component-parser
