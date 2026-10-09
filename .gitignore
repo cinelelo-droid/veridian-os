@@ -3190,3 +3190,13 @@ kernel/logs/w13-virtio-rng/**/target/
 # solo-integration/ (not the lane's own dir):
 !kernel/logs/solo-integration/corr-w25-fix-tlb-rev.cmd.txt
 
+# audit-fault-entry gate logs ride kernel/logs/
+# audit-fault-entry/ (brace line kept verbatim for the
+# convention; unbraced twins are the real negations on
+# git 2.34.1):
+!kernel/logs/audit-fault-entry/**/*.{log,txt}
+!kernel/logs/audit-fault-entry/**/*.log
+!kernel/logs/audit-fault-entry/**/*.txt
+# w25-audit-fault-entry sidecar rides kernel/logs/
+# solo-integration/ (not the lane's own dir):
+!kernel/logs/solo-integration/audit-fault-entry.cmd.txt
