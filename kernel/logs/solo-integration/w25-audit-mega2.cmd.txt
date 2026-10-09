@@ -1,0 +1,29 @@
+w25-audit-mega2 gate command log (verbatim tails)
+
+== gate 1: own pins (r_audit_mega2, 6 tests) ==
+cmd: cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-w25-audit-mega2 CARGO_TARGET_DIR=/tmp/cargo-megaaudit cargo test --manifest-path /home/ubuntu/repos/veridian-os-w25-audit-mega2/kernel/tests/r01a-host/Cargo.toml --lib r_audit_mega2
+tail:
+running 6 tests
+test r_audit_mega2::tests::audit_doc_exists_and_pins_sha ... ok
+test r_audit_mega2::tests::findings_rows_present ... ok
+test r_audit_mega2::tests::window_diff_is_records_only ... ok
+test r_audit_mega2::tests::self_audit_section ... ok
+test r_audit_mega2::tests::lane_records_admitted ... ok
+test r_audit_mega2::tests::lexical_recount_matches_doc ... ok
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 13809 filtered out; finished in 0.08s
+
+== gate 2: abi freeze ==
+cmd: bash tools/check-abi-freeze.sh
+tail:
+PASS (bound proof @ ecf5fd01e99b) (amendment-backed drift): 2 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit ecf5fd01e99b -- provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+== gate 3: rustfmt own files ==
+cmd: rustfmt --check --edition 2021 kernel/tests/r01a-host/src/r_audit_mega2.rs
+result: clean (exit 0)
+
+== gate 4: US-ASCII authored files ==
+checked: docs/tracku/AUDIT_MEGA2.md, r_audit_mega2.rs, sidecar,
+TRACK-U appended row, lib.rs admit lines -- zero non-ASCII bytes in
+authored content (source-quoted table text sanitized to '?').
