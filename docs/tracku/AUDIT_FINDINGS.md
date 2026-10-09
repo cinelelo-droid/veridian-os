@@ -285,3 +285,17 @@ Window audit cdea0c5a8..42083ca8f, verdict 0c/0M/0m/4n -- all three merges byte-
 | F-AM29-2 | n | ambient verbatim-admit-drift on sibling literals (+1/+1/+3 via own admits) | merge-audit family pins | integrator | RESOLVED (re-anchored post-#744) |
 | F-AM29-3 | n | `d21471248` subject-only merge message vs junction-disclosure convention (vacuous -- byte-exact union) | git log | -- | RULED (record; convention gap acknowledged) |
 | F-AM29-4 | n | dispatch expected-list sampled 4/7 window commits | audit doc | -- | RULED (record) |
+
+### audit-untyped-retype (PR #745)
+
+Retype transaction audit (`SYS_RETYPE` -> `retype_into_slot` -> `untyped.retype` -> `retype_alloc` -> CDT edge -> `insert_cap_slot`), 10 files / 5,909 lines. Verdict 0C/1M/1m/5n. Watermark abort atomicity, CDT edge ordering, CAP_SPACE revoke serialization, gen-exact ParentRef, door bounds all checked clean.
+
+| ID | Sev | Finding | Site | Fix lane | Status |
+|----|-----|---------|------|----------|--------|
+| F-UR-1 | M | carved phys reaches userspace unscrubbed -- `untyped.retype` is pure accounting (zero `write_bytes`), Frame arm mints bare `phys_base`, `SYS_FRAME_MAP` installs it raw, PMM never scrubs on alloc/free. `SYS_VSPACE_MAP_ANON` zeroes the identical hazard (F-22-13) -- retype is the unpatched sibling; any untyped-cap holder can read recycled phys contents | kernel/src/cap/untyped.rs:161-206, kernel/src/syscall/mod.rs:1898-2006 | w25-fix-untyped-retype | OPEN |
+| F-UR-2 | m | per-domain bound is untyped bytes while objects land in the single global CAP_SPACE registries (256 ep/notif/cnode/tcb): ~16 KiB of a 4 MiB bootstrap untyped fills the endpoint table -> cross-domain object-creation DoS, no per-domain quota | kernel/src/cap/space.rs:202-209 | w25-fix-untyped-retype | OPEN |
+| F-UR-3 | n | inverted non-RAM refusal message | untyped.rs:3091 | w25-fix-untyped-retype | OPEN (record) |
+| F-UR-4 | n | slot-20/21 foreign untypeds lack overlap check (conditional double IoMem ownership) | untyped.rs slot table | w25-fix-untyped-retype | OPEN (record) |
+| F-UR-5 | n | `UntypedMemory::new` order guess `saturating_sub(12)` | untyped.rs | -- | OPEN (record) |
+| F-UR-6 | n | undeclared foreign untyped reaches kernel-local MMIO (`0xFEC00000` fallback = LAPIC) | untyped.rs | w25-fix-untyped-retype | OPEN (record) |
+| F-UR-7 | n | stale `MAX_RETYPE_COVERED_DEVICES` comment vs validator `{12,21,30}` | untyped.rs | -- | OPEN (record) |
