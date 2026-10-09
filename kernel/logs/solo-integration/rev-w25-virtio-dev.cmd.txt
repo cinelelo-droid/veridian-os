@@ -8,7 +8,7 @@ BRANCH: lane/rev-w25-virtio-dev (forked at BASE)
 LANE_HEAD (freeze): 3adfeb20f19e5efdf7191fee1f83a68d2b7fbb91 -- the
   evidence commit carrying doc+pin+logs; this bookkeeping commit
   records it and is the PR tip.
-PR: pending -- base wave1/integration (slash)
+PR: #734 -- base wave1/integration (slash)
 REVIEWED CHAIN: audit lane lane/w25-audit-virtio-dev merged PR #724
   at 6dde870e8 (lane head f6e82ff4d, lane tip b684ed094); fix lane
   fix/w25-virtio-dev merged PR #727 at 00b80bb9e (lane head
