@@ -1,0 +1,69 @@
+=== F-VSM-REV-2: residual unmap-outcome discards ===
+--- loader/mod.rs:382 (silent let _ =) ---
+                } else {
+                    // A half-mapped archive exported to init is worse
+                    // than a refused one — roll the partial window
+                    // back to the absent shape.
+                    for i in 0..mapped {
+                        let _ = vspace
+                            .unmap_page(VirtAddr(INITRAMFS_USER_VA + i * PAGE_SIZE));
+                    }
+                    serial_println!(
+--- sched/scheduler.rs delete_thread Err arm ---
+                        match vmm.unmap_page(VirtAddr::new(stack_va)) {
+                            Ok(_) => {}
+                            Err(crate::mm::vmm::UnmapError::NotMapped) => {
+                                crate::serial_println!(
+                                    "[SCHED] delete_thread: stack VA {:#x} was not mapped",
+                                    stack_va
+                                );
+                            }
+                            Err(err) => {
+                                // PTE removed but the shootdown is unproven on some
+                                // CPU: the R0.1D contract forbids reclaiming the
+                                // frame. Leak it rather than risk reuse.
+                                crate::serial_println!(
+                                    "[SCHED] delete_thread: stack shootdown failed ({:?}); stack frame NOT reclaimed",
+                                    err
+                                );
+                                return Ok(());
+                            }
+--- syscall/helpers.rs release_provisioned_user_stack Err arm ---
+        let mut vmm = PageTableManager::new_for_process(vspace_root);
+        match vmm.unmap_page(VirtAddr::new(stack_va)) {
+            Ok(_) => {}
+            Err(crate::mm::vmm::UnmapError::NotMapped) => {
+                crate::serial_println!(
+                    "[SYSCALL] release_provisioned_user_stack: stack VA {:#x} was not mapped",
+                    stack_va
+                );
+            }
+            Err(err) => {
+                // Shootdown unproven: the PTE is gone but stale translations
+                // may persist on another CPU — the frame must not be reused.
+                crate::serial_println!(
+                    "[SYSCALL] release_provisioned_user_stack: shootdown failed ({:?}); frame NOT reclaimed",
+                    err
+                );
+--- syscall/mod.rs MAP_ANON rollback Err(_) ---
+                // so its frame must NOT be freed — log and keep rolling back.
+                let rollback = |mapped: u64, vmm: &mut PageTableManager| {
+                    for j in 0..mapped {
+                        let rv = user_vaddr + j * PAGE_SIZE;
+                        match vmm.unmap_page(VirtAddr::new(rv)) {
+                            Ok(old_phys) => {
+                                if let Err(err) = crate::mm::pmm::PMM.lock().free(old_phys, 0) {
+                                    crate::serial_println!(
+                                    "[SYSCALL] SYS_VSPACE_MAP_ANON: rollback free refused: {} {:?}",
+                                    old_phys.as_u64(),
+                                    err
+                                );
+                            }
+                        }
+                        Err(_) => crate::serial_println!(
+                                "[SYSCALL] SYS_VSPACE_MAP_ANON: rollback unmap failed at {:#x}",
+                                rv
+                            ),
+                        }
+                    }
+                };

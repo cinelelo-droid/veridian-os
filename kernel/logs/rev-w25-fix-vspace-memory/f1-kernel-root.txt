@@ -1,0 +1,72 @@
+=== F-VS-1: canonical root + propagation ===
+311:    propagate_kernel_half();
+586:        KERNEL_PML4_ROOT.store(self.pml4_phys.as_u64(), Ordering::Release);
+1017:        if self.pml4_phys == kernel_root_pml4() && virt.pml4_index() >= 256 {
+1018:            propagate_kernel_half_locked();
+1174:        if self.pml4_phys == kernel_root_pml4() && virt.pml4_index() >= 256 {
+1175:            propagate_kernel_half_locked();
+1243:        if self.pml4_phys == kernel_root_pml4() && virt.pml4_index() >= 256 {
+1244:            propagate_kernel_half_locked();
+1995:    // always re-derives from `kernel_root_pml4()`.
+1996:    let kernel_pml4_phys = kernel_root_pml4();
+2240:pub static CREATED_VSPACES: Mutex<[Option<VSpaceRecord>; 128]> = Mutex::new([const { None }; 128]);
+2250:static KERNEL_PML4_ROOT: AtomicU64 = AtomicU64::new(0);
+2256:pub fn kernel_root_pml4() -> PhysAddr {
+2257:    let stamped = KERNEL_PML4_ROOT.load(Ordering::Acquire);
+2269:fn sync_kernel_half_to(root: PhysAddr) {
+2270:    let kernel_root = kernel_root_pml4();
+2295:/// order), so a target PML4 cannot be freed mid-write; CREATED_VSPACES
+2298:/// `sync_kernel_half_to`.
+2299:pub(crate) fn propagate_kernel_half_locked() {
+2300:    let registry = CREATED_VSPACES.lock();
+2302:        sync_kernel_half_to(rec.root);
+2310:pub(crate) fn propagate_kernel_half() {
+2312:    propagate_kernel_half_locked();
+2362:/// page) is live, not destroyed. Lock order: `CREATED_VSPACES` is
+2364:/// take `CREATED_VSPACES` first (registration, destroy).
+2382:        let registry = CREATED_VSPACES.lock();
+2408:    CREATED_VSPACES
+2419:/// `destroy_vspace` while it already holds `CREATED_VSPACES` — the
+2420:/// established order is CREATED_VSPACES → DESTROYED_VSPACES.
+2532:    let mut registry = CREATED_VSPACES.lock();
+2566:            sync_kernel_half_to(root);
+2570:    crate::serial_println!("[VMM] CREATED_VSPACES registry full, cannot register new VSpace!");
+2614:/// CREATED_VSPACES record released. The kernel upper half (PML4 entries
+2661:    // leafward: CREATED_VSPACES → DESTROYED_VSPACES, PMM, TLB. All three
+2675:        let registry = CREATED_VSPACES.lock();
+2704:    // unlike the former CREATED_VSPACES affinity mask (a try_lock that
+2787:        let mut registry = CREATED_VSPACES.lock();
+--- propagation call sites ---
+kernel/src/mm/mod.rs:187:        vmm::propagate_kernel_half();
+kernel/src/mm/mod.rs:360:        vmm::propagate_kernel_half();
+kernel/src/pci/ecam.rs:377:        crate::mm::vmm::propagate_kernel_half_locked();
+kernel/src/iommu/amd_vi.rs:611:            crate::mm::vmm::propagate_kernel_half();
+kernel/src/iommu/intel_vtd.rs:1836:            crate::mm::vmm::propagate_kernel_half();
+--- kernel-tree gates ---
+        // F-VS-1: a committed kernel-half install on the canonical
+        // root mirrors into every registered VSpace (EDIT held here).
+        if self.pml4_phys == kernel_root_pml4() && virt.pml4_index() >= 256 {
+            propagate_kernel_half_locked();
+        }
+            return Err("map shootdown failed; mapping rolled back");
+        }
+        if self.pml4_phys == kernel_root_pml4() && virt.pml4_index() >= 256 {
+            propagate_kernel_half_locked();
+        }
+            return Err("map shootdown failed; mapping rolled back");
+        }
+        if self.pml4_phys == kernel_root_pml4() && virt.pml4_index() >= 256 {
+            propagate_kernel_half_locked();
+        }
+--- registration re-sync ---
+                generation,
+            });
+            // F-VS-1: heal a root whose create-time kernel-half copy
+            // predates the latest install -- the propagation passes
+            // only reach registered roots, so registration re-syncs
+            // the shared upper half from the canonical root.
+            sync_kernel_half_to(root);
+            return Some(generation);
+        }
+    }
+    crate::serial_println!("[VMM] CREATED_VSPACES registry full, cannot register new VSpace!");

@@ -1,0 +1,16 @@
+=== F-VS-6: hop bounds on every free-list walk ===
+619:                let mut hops: usize = 0;
+621:                    hops += 1;
+622:                    if hops > total + 1 {
+663:                let mut hops = 0usize;
+665:                    hops += 1;
+666:                    if hops > self.free_frames + 1 {
+741:        let mut hops = 0usize;
+743:            hops += 1;
+744:            if hops > self.free_frames + 1 {
+972:                let mut hops = 0usize;
+974:                    hops += 1;
+975:                    if hops > self.free_frames + 1 {
+1227:                let mut hops = 0usize;
+1229:                    hops += 1;
+1232:                    if hops > self.free_frames + 1 {
