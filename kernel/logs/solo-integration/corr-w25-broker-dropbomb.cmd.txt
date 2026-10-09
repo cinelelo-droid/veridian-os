@@ -4,7 +4,7 @@
 # merge 74fc9e458 / PR #719 had already landed, so no fuse was
 # needed; the remote also carries wave1/integration slash at
 # 1f5e79d42 without the merges -- PR base stays the slash branch).
-# PR: <pending -- filled after git_create_pr>
+# PR: #720 (base wave1/integration slash)
 
 LANE: heal F-BDB-REV-1 (n) from
 docs/tracku/reviews/w25-broker-dropbomb.md -- the fix pin
