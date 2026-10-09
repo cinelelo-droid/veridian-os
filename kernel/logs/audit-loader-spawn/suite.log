@@ -1,0 +1,17 @@
+test r_audit_loader_spawn::tests::defect_ls4_init_spawn_expect_panics ... FAILED
+test r_audit_loader_spawn::tests::defect_ls2_declared_grants_never_minted ... FAILED
+test r_audit_loader_spawn::tests::defect_ls3_init_vspace_registration_discarded ... FAILED
+test r_audit_loader_spawn::tests::added_files_ascii ... ok
+test r_audit_loader_spawn::tests::defect_ls5_bootset_discarded ... FAILED
+test r_audit_loader_spawn::tests::audit_doc_exists_and_pins_sha ... ok
+test r_audit_loader_spawn::tests::defect_ls1_configure_root_override_needs_read_only ... FAILED
+test r_audit_loader_spawn::tests::defect_ls7_create_inherits_parent_roots ... FAILED
+test r_audit_loader_spawn::tests::defect_ls6_ipc_buffer_resolves_in_target_root ... FAILED
+test r_audit_loader_spawn::tests::findings_rows_present ... ok
+test r_audit_loader_spawn::tests::lexical_spine_recount ... ok
+test r_audit_loader_spawn::tests::window_diff_is_records_only ... ok
+test r_audit_loader_spawn::tests::defective_sites_verbatim_at_pin ... ok
+test r_audit_loader_spawn::tests::honest_negatives_hold ... ok
+test r_audit_loader_spawn::tests::lane_records_admitted ... ok
+test r_audit_loader_spawn::tests::census_re_derived_at_pin_point ... ok
+test result: FAILED. 9 passed; 7 failed; 0 ignored; 0 measured; 14551 filtered out; finished in 0.13s

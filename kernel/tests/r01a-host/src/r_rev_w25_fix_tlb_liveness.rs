@@ -412,9 +412,9 @@ mod tests {
             "Re-aim integrator post-#763",
             /* Re-aim integrator post-#767: live cells re-anchored
                at this merge's tip */
-            "assert_eq!(rows, 1_190", /* Re-aim integrator post-#771 */
-            "assert_eq!(decls, 1_403", /* Re-aim integrator post-#771 */
-            "assert_eq!(defect_sites, 1_274", /* Re-aim integrator post-#771 */
+            "assert_eq!(rows, 1_191", /* Re-aim integrator post-#771 */
+            "assert_eq!(decls, 1_404", /* Re-aim integrator post-#771 */
+            "assert_eq!(defect_sites, 1_283", /* Re-aim integrator post-#771 */
             "assert_eq!(src, 169_665", /* Re-aim integrator post-#773: needle tracks r_audit_tlb_liveness */
         ] {
             assert!(
@@ -446,12 +446,12 @@ mod tests {
     fn census_cells_live_at_merge() {
         let tracker = read_anchor(TRACKER);
         let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
-        assert_eq!(rows, 1_190 /* Re-aim integrator post-#771: live */, "TRACK-U row census drifted");
+        assert_eq!(rows, 1_191 /* Re-aim integrator post-#771: live */, "TRACK-U row census drifted");
 
         let lib = read_anchor(LIB_RS);
         let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
         assert_eq!(
-            decls, 1_403 /* Re-aim integrator post-#771: live */,
+            decls, 1_404 /* Re-aim integrator post-#771: live */,
             "pub mod decl census drifted"
         );
 
@@ -466,7 +466,7 @@ mod tests {
         }
         // Live at merge 1,214 + this file's own sites: 3 defect fns
         // + this needle literal + none in comments = 1,218.
-        assert_eq!(defect_sites, 1_274 /* Re-aim integrator post-#771: live */, "defect-site census drifted");
+        assert_eq!(defect_sites, 1_283 /* Re-aim integrator post-#776: live */, "defect-site census drifted");
 
         // The audit's three-file deep-walk scope, unchanged by the
         // merge: tlb.rs 1201 + tlb_protocol.rs 237 + tlb_targets.rs 70.
