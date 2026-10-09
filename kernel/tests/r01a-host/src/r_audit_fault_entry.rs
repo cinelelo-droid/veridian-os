@@ -153,7 +153,7 @@ mod tests {
     fn lexical_spine_recount() {
         let total: u64 = SCOPE.iter().map(|f| wc_loc(f)).sum();
         assert_eq!(SCOPE.len(), 16, "scope file count drifted");
-        assert_eq!(total, 30_903 /* Re-aim integrator post-#775: sched heals in scope */, "scope line census drifted");
+        assert_eq!(total, 31_244 /* Re-aim integrator post-#778 */, "scope line census drifted");
     }
 
     /// F-FE-1 (M): the `Blocked` arm of the fault forward withdraws
@@ -388,13 +388,13 @@ mod tests {
         let tracker = read_anchor(TRACKER);
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
-            1_191, /* Re-aim integrator post-#775 */
+            1_193, /* Re-aim integrator post-#775 */
             "TRACK-U row census"
         );
         let lib = read_anchor(LIB);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_404, /* Re-aim integrator post-#775 */
+            1_406, /* Re-aim integrator post-#775 */
             "pub mod decl census"
         );
         let src =
@@ -409,8 +409,8 @@ mod tests {
         }
         let mine = read_anchor(SELF_RS).matches("fn defect_").count();
         assert_eq!(mine, 13, "10 defect pins + 3 self-referential needles");
-        assert_eq!(sites, 1_270 + mine /* Re-aim integrator post-#776: live others 1_261 */, "defect-site census drifted");
-        assert_eq!(dir_loc("kernel/src"), 169_665 /* Re-aim integrator post-#774 */, "kernel/src total loc");
+        assert_eq!(sites, 1_283 + mine /* Re-aim integrator post-#776: live others 1_261 */, "defect-site census drifted");
+        assert_eq!(dir_loc("kernel/src"), 170_131 /* Re-aim integrator post-#778 */, "kernel/src total loc");
     }
 
     /// Zero production bytes changed: the lane's authored window

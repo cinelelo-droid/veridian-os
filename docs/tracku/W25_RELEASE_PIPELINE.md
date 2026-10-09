@@ -3,9 +3,15 @@
 Branch: `corr/w25-release-pipeline`. Lane base:
 `61d5eb93d9b119fd935720f8e221e06dfade17b6`, retaining the published tooling
 chain and integrating upstream `459d45f82d0d94a7d0afe0f8b955307c440d2c88`.
-The integration resolves append-only registry/ledger/ignore junctions and
-recounts active TCB clusters from merged source, including the retained vm
-cluster. No kernel implementation is authored by this phase.
+A late refresh also incorporates upstream
+`587ba83875e3be3a25c2917d9bee4d17efec7f16` (IRQ/IPI correction and memory
+audit) after the release implementation commit. Both integrations preserve
+registry/ledger/ignore admissions and recount active TCB clusters from merged
+source, including the retained vm cluster. The late merge unions both ABI
+amendment sets and retains the incoming body hashes/tail extraction change.
+No kernel implementation is authored by this phase; cap/space and syscall/mod
+merge automatically, while the other incoming production files retain their
+incoming bytes. Relevant host and compilation gates are repeated after it.
 
 The prior script built directly in its destination, removed a previous
 verify rebuild before compilation, silently omitted a missing model, split

@@ -124,10 +124,15 @@ impl crate::arch::Timer for X86Timer {
 
     fn set_oneshot(micros: u64) {
         let cpu = crate::mm::tlb::current_cpu_index();
+        smp::lapic_set_oneshot(micros);
+        // F-IRQ-9: publish the new interval only after the arm commits
+        // -- the old order stored first, so a stale LAPIC fire inside
+        // the arm window was charged at the new interval by
+        // `last_oneshot_us`. A fire racing this store charges the
+        // interval that actually elapsed.
         if cpu < smp_bootstrap_model::MAX_CPUS {
             LAST_ONESHOT_US[cpu].store(micros, Ordering::Release);
         }
-        smp::lapic_set_oneshot(micros);
     }
 }
 
@@ -161,8 +166,29 @@ impl crate::arch::InterruptController for X86InterruptController {
         unsafe { core::arch::asm!("cli", options(nomem, nostack)) }
     }
 
-    fn send_ipi(_target_cpu: usize, _vector: u8) {
-        // Will be implemented properly in Phase 3
+    fn send_ipi(target_cpu: usize, vector: u8) {
+        // F-IRQ-10: route through the real senders -- the old stub
+        // dropped every trait-routed IPI silently. The topology arm
+        // resolves logical -> APIC through the frozen model; the
+        // non-topology arm keeps the dense-index convention (physical
+        // id == index). Both run IRQ-atomic via `send_icr_atomic`.
+        let logical = smp_bootstrap_model::LogicalCpuId::try_new(
+            u8::try_from(target_cpu)
+                .expect("InterruptController::send_ipi target must fit a logical CPU id"),
+        )
+        .expect("InterruptController::send_ipi target must be a logical CPU id");
+        #[cfg(feature = "r02b-i1-logical-topology")]
+        // SAFETY: callee contract -- IPI via the mapped LAPIC window.
+        unsafe {
+            smp::send_ipi_to_logical(logical, vector)
+                .expect("InterruptController::send_ipi target must resolve in the frozen topology");
+        }
+        #[cfg(not(feature = "r02b-i1-logical-topology"))]
+        // SAFETY: callee contract -- LAPIC MMIO window mapped; `apic_id`
+        // is the dense logical index on this model.
+        unsafe {
+            smp::send_icr_atomic(logical.index() as u8, vector);
+        }
     }
 }
 

@@ -556,7 +556,7 @@ mod tests {
         // edit, no row added).
         assert_eq!(
             tr.lines().filter(|l| l.starts_with("| ")).count(),
-            1_191 /* Re-aim integrator post-#771 */,
+            1_193 /* Re-aim integrator post-#771 */,
             "TRACK-U row census drifted"
         );
         let lib = read_anchor(LIB_RS);
@@ -566,7 +566,7 @@ mod tests {
         // decl over the post-#738 base anchor at 1,366).
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_404 /* Re-aim integrator post-#771 */,
+            1_406 /* Re-aim integrator post-#771 */,
             "pub mod decl census drifted"
         );
         let mut sites = 0usize;
@@ -585,7 +585,7 @@ mod tests {
         // corr-w25-fix-capspace-rev adds zero -- its pin-name
         // needles never spell the defect-pin fn-prefix literal).
         assert_eq!(
-            sites, 1_283 /* Re-aim integrator post-#776: live defect-site census */,
+            sites, 1_296 /* Re-aim integrator post-#776: live defect-site census */,
             "defect-site census drifted"
         );
         // Cap-scope 8-file census (the audit's set).
@@ -607,7 +607,7 @@ mod tests {
         // add comment/arm lines inside cdt.rs + space.rs).
         // Re-aim (post-#750): 19,361 live (+41 -- w25-fix-pci-config's
         // declared-vector-count bind bound lands inside space.rs).
-        assert_eq!(scope, 19_521 /* Re-aim integrator post-#769: IVRS heal +27, pinned heals cumulative */, "cap-scope line census drifted");
+        assert_eq!(scope, 19_583 /* Re-aim integrator post-#769: IVRS heal +27, pinned heals cumulative */, "cap-scope line census drifted");
     }
 
     /// This lane's own bookkeeping: doc shape + ids + ASCII,

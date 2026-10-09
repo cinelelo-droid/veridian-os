@@ -4704,6 +4704,21 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 );
                 return u64::MAX;
             }
+            // F-IRQ-4: line 0 maps to vector `IRQ_BASE + 0` = 32 — the
+            // LAPIC timer vector. A bind here would let a userspace
+            // door steal the scheduler's own clock arm (and a later
+            // mask would silence it). Refuse it: the first bindable
+            // line is 1 -> vector 33, matching the `33..=151` window
+            // the IrqControl door mints and the IDT arms serve. The
+            // `MAX_IRQ_LINE` bound above is already exact — the RTE
+            // index space is the tight limit, no line in range aliases
+            // any reserved vector.
+            if irq == 0 {
+                crate::serial_println!(
+                    "[SYSCALL] SYS_INTERRUPT_BIND: IRQ 0 aliases the LAPIC timer vector -- refused"
+                );
+                return u64::MAX;
+            }
             let badge = frame.rdx;
             // IPC-FASE4-corr (F-IPC4-REV-3): the door refuses a
             // badge-0 bind with the typed error -- contract sec.3.6 item
@@ -4774,122 +4789,134 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 interrupt_cap.cdt_node,
                 interrupt_cap.cdt_gen,
             );
-            let mut registry = BOUND_INTERRUPTS.lock();
-            for slot in registry.iter() {
-                if let Some(bound) = slot {
-                    if bound.irq == irq {
+            // F-IRQ-1: the whole registry hold (dedupe + insert + RTE
+            // program + rollback) runs IRQ-atomic — the ISR's
+            // `trigger_hardware_interrupt` takes the same leaf lock bare
+            // at IF=0, so an IF=1 hold preempted by that IRQ would
+            // deadlock the same CPU (the ORPHANED_MSI_ROUTES /
+            // IOAPIC_LOCK precedent).
+            let mut registry_hold = || -> u64 {
+                let mut registry = BOUND_INTERRUPTS.lock();
+                for slot in registry.iter() {
+                    if let Some(bound) = slot {
+                        if bound.irq == irq {
+                            crate::serial_println!(
+                                "[SYSCALL] SYS_INTERRUPT_BIND: IRQ {} is already bound",
+                                irq
+                            );
+                            return u64::MAX;
+                        }
+                    }
+                }
+
+                // A-36-2: an MSI-minted binding's irq is a band vector — it
+                // can never collide with the `irq < MAX_IRQ_LINE` guard
+                // above, so INTx dedupe stays exact.
+                let mut bound_ok = false;
+                for slot in registry.iter_mut() {
+                    if slot.is_none() {
+                        *slot = Some(BoundInterrupt {
+                            irq,
+                            notification: notification_cap.clone(),
+                            badge,
+                            claim,
+                            msi: None,
+                            // F-EXPIRQ-REV-2: the bound Interrupt cap IS the
+                            // handler/ack authority for this door — record
+                            // its edge so the reap evicts the binding if it
+                            // dies (no armed zombie).
+                            handler: Some(interrupt_cap.clone()),
+                        });
+                        bound_ok = true;
+                        break;
+                    }
+                }
+
+                if bound_ok {
+                    // `irq < MAX_IRQ_LINE` implies `IRQ_BASE + irq` stays
+                    // below 152 — the u8 vector cannot overflow.
+                    let Ok(vector) =
+                        u8::try_from(u16::from(crate::arch::x86_64::pic::IRQ_BASE) + irq)
+                    else {
                         crate::serial_println!(
-                            "[SYSCALL] SYS_INTERRUPT_BIND: IRQ {} is already bound",
+                            "[SYSCALL] SYS_INTERRUPT_BIND: IRQ {} does not fit an IDT vector",
                             irq
                         );
+                        for slot in registry.iter_mut() {
+                            if slot.as_ref().map_or(false, |bound| bound.irq == irq) {
+                                *slot = None;
+                                break;
+                            }
+                        }
+                        return u64::MAX;
+                    };
+                    // 36.5 (A-36-3): an Interrupt cap minted on an authored
+                    // line carries the resolved RTE shape in its record —
+                    // program the authored trigger/polarity/destination.
+                    // A cap with no authored record (declared fixtures,
+                    // hand-minted range singletons) keeps the fixed
+                    // masked/edge/high/physical-0 shape unchanged.
+                    let rte_shape = match interrupt_cap.interrupt_authored() {
+                        Some(authored) => crate::arch::x86_64::ioapic::RteShape {
+                            dest: authored.dest,
+                            level: authored.level,
+                            active_low: authored.active_low,
+                        },
+                        None => crate::arch::x86_64::ioapic::RteShape::fixed(0),
+                    };
+                    if let Err(err) = crate::arch::x86_64::ioapic::configure_irq_shaped(
+                        irq, vector, true, rte_shape,
+                    ) {
+                        crate::serial_println!(
+                            "[SYSCALL] SYS_INTERRUPT_BIND: IOAPIC refused IRQ {}: {}",
+                            irq,
+                            err
+                        );
+                        for slot in registry.iter_mut() {
+                            if slot.as_ref().map_or(false, |bound| bound.irq == irq) {
+                                *slot = None;
+                                break;
+                            }
+                        }
                         return u64::MAX;
                     }
-                }
-            }
 
-            // A-36-2: an MSI-minted binding's irq is a band vector — it
-            // can never collide with the `irq < MAX_IRQ_LINE` guard
-            // above, so INTx dedupe stays exact.
-            let mut bound_ok = false;
-            for slot in registry.iter_mut() {
-                if slot.is_none() {
-                    *slot = Some(BoundInterrupt {
-                        irq,
-                        notification: notification_cap.clone(),
-                        badge,
-                        claim,
-                        msi: None,
-                        // F-EXPIRQ-REV-2: the bound Interrupt cap IS the
-                        // handler/ack authority for this door — record
-                        // its edge so the reap evicts the binding if it
-                        // dies (no armed zombie).
-                        handler: Some(interrupt_cap.clone()),
-                    });
-                    bound_ok = true;
-                    break;
-                }
-            }
-
-            if bound_ok {
-                // `irq < MAX_IRQ_LINE` implies `IRQ_BASE + irq` stays
-                // below 152 — the u8 vector cannot overflow.
-                let Ok(vector) =
-                    u8::try_from(u16::from(crate::arch::x86_64::pic::IRQ_BASE) + irq)
-                else {
-                    crate::serial_println!(
-                        "[SYSCALL] SYS_INTERRUPT_BIND: IRQ {} does not fit an IDT vector",
-                        irq
-                    );
-                    for slot in registry.iter_mut() {
-                        if slot.as_ref().map_or(false, |bound| bound.irq == irq) {
-                            *slot = None;
-                            break;
-                        }
+                    match interrupt_cap.interrupt_authored() {
+                        Some(authored) => crate::serial_println!(
+                            "[SYSCALL] SYS_INTERRUPT_BIND: Bound IRQ {} to Notification {} with badge {:#x} rte=authored(dest={},level={},low={})",
+                            irq,
+                            notification_cap.object_ref,
+                            badge,
+                            authored.dest,
+                            authored.level as u8,
+                            authored.active_low as u8
+                        ),
+                        None => crate::serial_println!(
+                            "[SYSCALL] SYS_INTERRUPT_BIND: Bound IRQ {} to Notification {} with badge {:#x} rte=fixed",
+                            irq,
+                            notification_cap.object_ref,
+                            badge
+                        ),
                     }
-                    return u64::MAX;
-                };
-                // 36.5 (A-36-3): an Interrupt cap minted on an authored
-                // line carries the resolved RTE shape in its record —
-                // program the authored trigger/polarity/destination.
-                // A cap with no authored record (declared fixtures,
-                // hand-minted range singletons) keeps the fixed
-                // masked/edge/high/physical-0 shape unchanged.
-                let rte_shape = match interrupt_cap.interrupt_authored() {
-                    Some(authored) => crate::arch::x86_64::ioapic::RteShape {
-                        dest: authored.dest,
-                        level: authored.level,
-                        active_low: authored.active_low,
-                    },
-                    None => crate::arch::x86_64::ioapic::RteShape::fixed(0),
-                };
-                if let Err(err) = crate::arch::x86_64::ioapic::configure_irq_shaped(
-                    irq, vector, true, rte_shape,
-                ) {
-                    crate::serial_println!(
-                        "[SYSCALL] SYS_INTERRUPT_BIND: IOAPIC refused IRQ {}: {}",
-                        irq,
-                        err
+                    // R0.8 §4 / Phase 24.5c: a delivered (bound) Interrupt
+                    // cap's successful bind is first use — edge the claim's
+                    // Ring-3 typestate Bound → Active.
+                    crate::platform::ownership::note_bound_cap_use(
+                        interrupt_cap.cdt_node,
+                        interrupt_cap.cdt_gen,
                     );
-                    for slot in registry.iter_mut() {
-                        if slot.as_ref().map_or(false, |bound| bound.irq == irq) {
-                            *slot = None;
-                            break;
-                        }
-                    }
-                    return u64::MAX;
+                    0
+                } else {
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_INTERRUPT_BIND: BOUND_INTERRUPTS registry full"
+                    );
+                    u64::MAX
                 }
-
-                match interrupt_cap.interrupt_authored() {
-                    Some(authored) => crate::serial_println!(
-                        "[SYSCALL] SYS_INTERRUPT_BIND: Bound IRQ {} to Notification {} with badge {:#x} rte=authored(dest={},level={},low={})",
-                        irq,
-                        notification_cap.object_ref,
-                        badge,
-                        authored.dest,
-                        authored.level as u8,
-                        authored.active_low as u8
-                    ),
-                    None => crate::serial_println!(
-                        "[SYSCALL] SYS_INTERRUPT_BIND: Bound IRQ {} to Notification {} with badge {:#x} rte=fixed",
-                        irq,
-                        notification_cap.object_ref,
-                        badge
-                    ),
-                }
-                // R0.8 §4 / Phase 24.5c: a delivered (bound) Interrupt
-                // cap's successful bind is first use — edge the claim's
-                // Ring-3 typestate Bound → Active.
-                crate::platform::ownership::note_bound_cap_use(
-                    interrupt_cap.cdt_node,
-                    interrupt_cap.cdt_gen,
-                );
-                0
-            } else {
-                crate::serial_println!(
-                    "[SYSCALL] SYS_INTERRUPT_BIND: BOUND_INTERRUPTS registry full"
-                );
-                u64::MAX
-            }
+            };
+            #[cfg(target_os = "none")]
+            return crate::arch::x86_64::interrupts::without_interrupts(&mut registry_hold);
+            #[cfg(not(target_os = "none"))]
+            return registry_hold();
         }
         SYS_CALL => {
             let endpoint_cap =
@@ -6349,9 +6376,20 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             // it. The bound + live-authority gates are the INTx arm's
             // verbatim; "armed" means the vector is still minted.
             if irq >= abi::MSI_VECTOR_BASE && irq < abi::MSI_VECTOR_TOP {
+                // F-IRQ-1: the binding consult holds the same leaf lock
+                // the ISR takes bare — it runs IRQ-atomic like every
+                // other thread-side acquisition.
                 let bound = {
-                    let registry = BOUND_INTERRUPTS.lock();
-                    registry.iter().flatten().find(|b| b.irq == irq).cloned()
+                    let mut consult = || {
+                        let registry = BOUND_INTERRUPTS.lock();
+                        registry.iter().flatten().find(|b| b.irq == irq).cloned()
+                    };
+                    #[cfg(target_os = "none")]
+                    let bound =
+                        crate::arch::x86_64::interrupts::without_interrupts(&mut consult);
+                    #[cfg(not(target_os = "none"))]
+                    let bound = consult();
+                    bound
                 };
                 let Some(bound) = bound else {
                     crate::serial_println!(
@@ -6400,9 +6438,19 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             // claim-bound line that means a cap still bound to the same
             // claim; a corpse or a foreign claim's cap cannot re-arm
             // another domain's line.
+            // F-IRQ-1: the consult runs IRQ-atomic (same leaf lock the
+            // ISR takes bare).
             let bound = {
-                let registry = BOUND_INTERRUPTS.lock();
-                registry.iter().flatten().find(|b| b.irq == irq).cloned()
+                let mut consult = || {
+                    let registry = BOUND_INTERRUPTS.lock();
+                    registry.iter().flatten().find(|b| b.irq == irq).cloned()
+                };
+                #[cfg(target_os = "none")]
+                let bound =
+                    crate::arch::x86_64::interrupts::without_interrupts(&mut consult);
+                #[cfg(not(target_os = "none"))]
+                let bound = consult();
+                bound
             };
             let Some(bound) = bound else {
                 crate::serial_println!("[SYSCALL] SYS_IRQ_ACK: IRQ {} is not bound", irq);
