@@ -194,8 +194,8 @@ Consolidated defect queue from the external static-audit agents (gpt6.1 sol), ve
 | F-LD-1 | n (P3) | `spawn_user_process` initramfs map leg: `(size + PAGE_SIZE-1)/PAGE_SIZE` usize wrap + unbounded `.expect` map loop over BootInfo-declared `initramfs_size` | kernel/src/loader/mod.rs:187,192-208 | fix-w25-loader | MERGED (PR #735) |
 | F-LD-2 | n (P3) | initramfs + inventory user maps R+X (`PRESENT\|USER`, no `NO_EXECUTE`) vs tree's own n-WAVE5-4 NX convention | loader/mod.rs:192, inventory.rs:45-46 | fix-w25-loader | MERGED (PR #735) |
 | F-LD-3 | n (P4) | `spawn_component` passes page-aligned `STACK_TOP` verbatim as initial RSP vs roottask path's `stack_top.0 - 8` ABI fix | component/consumer.rs:655 vs loader/mod.rs:259 | fix-w25-loader | MERGED (PR #735) |
-| F-LD-4 | n (P4) | page-granular `e_entry` check accepts entries into NX/W pages or alignment slack; `p_flags=0` PT_LOAD widened to readable | component/elf.rs:405-424,113-127 | fix-w25-loader | MERGED (PR #735) |
-| F-LD-5 | n | `.expect` panic-on-alloc sites inside `load_elf` reachable on unauthenticated initrd bytes | component/elf.rs:329,347,360 | fix-w25-loader | MERGED (PR #735, SUSPECT) |
+| F-LD-4 | n (P4) | page-granular `e_entry` check accepts entries into NX/W pages or alignment slack; `p_flags=0` PT_LOAD widened to readable | loader/elf.rs:405-424,113-127 | fix-w25-loader | MERGED (PR #735) |
+| F-LD-5 | n | `.expect` panic-on-alloc sites inside `load_elf` reachable on unauthenticated initrd bytes | loader/elf.rs:329,347,360 | fix-w25-loader | MERGED (PR #735, SUSPECT) |
 
 ## rev-w25-heal-ambient20 findings (PR #730 -- integrator-verified via defect pins red at tip)
 
@@ -213,6 +213,11 @@ Consolidated defect queue from the external static-audit agents (gpt6.1 sol), ve
 | F-VR-3 | n | re-aimed F-VD-4 audit-pin assert needles the bare token `BUS_MASTER`; the gate's own `//` comment (pci.rs:1467-1469) carries the word inside the pinned window so the assert is satisfiable by comment alone -- weaker than the "gates" claim; the conjunct itself is covered only by the fix pin's `PCI_COMMAND_BUS_MASTER == 0` needle | kernel/tests/r01a-host/src/r_audit_virtio_dev.rs defect_state_pins | corr-w25-virtio-dev-rev | MERGED (PR #738) |
 | F-VR-4 | n | re-aimed F-VD-1 audit-pin assert is presence-only (`contains`) though its comment claims "both chain-walk legs" -- a one-leg heal/regression is invisible; two-site coverage lives only in the fix pin's `count() == 2` | kernel/tests/r01a-host/src/r_audit_virtio_dev.rs defect_state_pins | corr-w25-virtio-dev-rev | MERGED (PR #738) |
 | F-VR-5 | n | residual effect-before-retire family in the PIO `in` leg: consuming device reads (uart_rx.reg_read RBR drain :22875, pit/pit2/rtc/pic reads, w11_cf8.read :23053, virtio io_read sites :23209/:23237/:23264/:23298 whose pci.rs:1035-1038 ISR touch is read-to-clear) commit device state before the fallible `vcpu_reg_write(RAX)` retire :23332 -- a failed writeback replays `in` and drops the consumed state; the audit's interception-layer "else clean" claim missed the read-side mirror of F-VD-2. Same unproven-trigger caveat (no observed writeback failure) | vmm_smoke/src/linux_leg.rs:22875-23332 + vmm_smoke/src/virtio/pci.rs:1035-1038 | corr-w25-virtio-dev-rev | MERGED (PR #738) |
+
+## rev-w25-fix-loader findings (hostile re-verification of the F-LD fix chain; verdict CLEAN, all n)
+
+| F-LDR-1 | n | `docs/ring0/R0_14_TCB_STATEMENT.md` cluster cells `loader/` (931) + `component/` (18,050) were not re-aimed under this chain -- live recounts are 1,027/18,053, the +99 the total row's own re-aim comment claims applied only to the total cell (167,319, live-true); ambient pre-existing staleness in sibling cells disclosed in the rev doc, not charged | docs/ring0/R0_14_TCB_STATEMENT.md cluster table (loader/, component/ rows) | healed inline post-#741 by integrator | MERGED |
+| F-LDR-2 | n | F-LD-4/F-LD-5 site cells name `component/elf.rs` -- a path that never existed at any revision (real file `kernel/src/loader/elf.rs`; audit doc `w25-loader.md` names it correctly, only the ledger cells drifted). F-VR-2/F-M26-1 class | docs/tracku/AUDIT_FINDINGS.md F-LD-4/F-LD-5 rows | healed inline post-#741 by integrator | MERGED |
 
 ## Prior kernel-defect queue (closed)
 
@@ -245,3 +250,16 @@ Hostile-quality window audit, verdict 0c/0M/0m/4n -- all n-class record observat
 | F-AM28-2 | n | ambient verbatim-admit-drift on m27/m26 re-anchored literals (integrator-owned perpetual class; records lanes do not re-anchor sibling pins) | r_audit_merge27_w1.rs / r_audit_merge26_w1.rs | integrator | RESOLVED (re-anchored post-#738/#739/#740) |
 | F-AM28-3 | n | `cdea0c5a8` single-parent commit titled "Merge ... follow-up" -- --merges correctly excludes it; naming nit | git log | -- | RULED (naming nit; honest heal) |
 | F-AM28-4 | n | `| audit-merge-27-w1 |` TRACK-U row claims "9 tests"; module carries 10 #[test] fns -- same restatement class as F-CFX-REV-5 | TRACK-U-NATIVE-USERLAND.md:1596 | integrator | MERGED (healed inline post-#740; m28 pin re-aimed) |
+
+### audit-pio-effects (PR #742)
+
+Effect-before-retire interception audit across every VMM interception leg (`vmm_smoke/src/linux_leg.rs` + `virtio/*` + `boot/*` device surfaces), verdict 0C/0M/0m/6n. F-VR-5/F-VD-2 ordering heads verified healed at pin `42083ca8f`. All n-class records -- no door-reachable production defect.
+
+| ID | Sev | Finding | Site | Fix lane | Status |
+|----|-----|---------|------|----------|--------|
+| F-PE-1 | n | journal consult unreachable under break-on-writeback-failure -- replay cannot re-present; lost reply not re-drain (defense-in-depth correct) | vmm_smoke/src/linux_leg.rs:23367 | -- | RULED (record) |
+| F-PE-2 | n | `efer = p1` shadow commits before `vcpu_sreg_write(EFER)` -- refusal diverges shadow rdmsr | linux_leg.rs:23440,23493 | -- | OPEN (record) |
+| F-PE-3 | n | fs_base/gs_base shadows commit with `let _`-discarded sreg writes -- silent divergence | linux_leg.rs:23459-23466 | -- | OPEN (record) |
+| F-PE-4 | n | HALT wake arm drains pit2 irq0 + credit + pic.raise_line before vm_inject_interrupt gate -- refused inject diverges tick accounting | linux_leg.rs:24526-24563 | -- | OPEN (record) |
+| F-PE-5 | n | rdmsr two-step retire: RAX write commits before fallible RDX write | linux_leg.rs:23501-23521 | -- | OPEN (record) |
+| F-PE-6 | n | CPUID four-step short-circuit retire -- partial writeback granularity | linux_leg.rs:23390-23393 | -- | OPEN (record) |

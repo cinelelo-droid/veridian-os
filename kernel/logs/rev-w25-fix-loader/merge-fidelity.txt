@@ -1,0 +1,92 @@
+=== MERGE-FIDELITY: fix-w25-loader merge 1e6bee0e8dd33b90441b9c3678679d8fe346afc9 ===
+parents: 62d4475e9e464b96cd4eabbba30767b1a013bd2f (integration) + 9f8291d5b9ce11d591bac4832b5c57c2d57a1380 (lane tip)
+
+--- lane tip -> merge, ALL files (empty = byte-honest carry) ---
+.gitignore
+TRACK-U-NATIVE-USERLAND.md
+docs/tracku/AUDIT_FINDINGS.md
+docs/tracku/reviews/rev-w25-virtio-dev.md
+kernel/logs/rev-w25-virtio-dev/finding-sites.txt
+kernel/logs/rev-w25-virtio-dev/heal-sites.txt
+kernel/logs/rev-w25-virtio-dev/inleg-residual.txt
+kernel/logs/rev-w25-virtio-dev/merge-fidelity.txt
+kernel/logs/rev-w25-virtio-dev/own-pins.log
+kernel/logs/rev-w25-virtio-dev/paired-attribution.txt
+kernel/logs/rev-w25-virtio-dev/paired/base-failed.txt
+kernel/logs/rev-w25-virtio-dev/paired/base-suite.log
+kernel/logs/rev-w25-virtio-dev/paired/head-failed.txt
+kernel/logs/rev-w25-virtio-dev/paired/head-suite.log
+kernel/logs/rev-w25-virtio-dev/paired/healed-by-lane.txt
+kernel/logs/rev-w25-virtio-dev/paired/new-reds.txt
+kernel/logs/rev-w25-virtio-dev/scope-recount.txt
+kernel/logs/solo-integration/rev-w25-virtio-dev.cmd.txt
+kernel/tests/r01a-host/src/lib.rs
+kernel/tests/r01a-host/src/r_rev_w25_virtio_dev.rs
+(exit=0)
+
+--- kernel/src drift parent1 -> merge (must be the declared 4 only) ---
+kernel/src/component/consumer.rs
+kernel/src/loader/elf.rs
+kernel/src/loader/inventory.rs
+kernel/src/loader/mod.rs
+
+--- whole-merge name-only (everything the merge added vs parent1) ---
+.gitignore
+TRACK-U-NATIVE-USERLAND.md
+docs/tracku/FIX_W25_LOADER.md
+kernel/logs/fix-w25-loader/audit-flip-tail.log
+kernel/logs/fix-w25-loader/gate-receipts.log
+kernel/logs/fix-w25-loader/own-pins.log
+kernel/logs/solo-integration/fix-w25-loader.cmd.txt
+kernel/src/component/consumer.rs
+kernel/src/loader/elf.rs
+kernel/src/loader/inventory.rs
+kernel/src/loader/mod.rs
+kernel/tests/r01a-host/src/lib.rs
+kernel/tests/r01a-host/src/r_fix_w25_loader.rs
+
+--- junction union byte-honesty: python set-difference per file ---
+file=.gitignore
+  merge_lines=2374 p1=2367 p2=2367
+  foreign_in_merge (not in either parent) = 0
+  parent1_lines_lost = 0
+file=TRACK-U-NATIVE-USERLAND.md
+  merge_lines=1450 p1=1449 p2=1449
+  foreign_in_merge (not in either parent) = 0
+  parent1_lines_lost = 0
+file=kernel/tests/r01a-host/src/lib.rs
+  merge_lines=23608 p1=23593 p2=23594
+  foreign_in_merge (not in either parent) = 0
+  parent1_lines_lost = 0
+
+--- chronological ordering: TRACK-U last 4 rows in merge ---
+| w25-audit-loader | `lane/w25-audit-loader` | `w25-audit-loader: kernel loader/component-spawn audit` | `docs/tracku/reviews/w25-loader.md` (sidecar `kernel/logs/solo-integration/w25-audit-loader.cmd.txt`) -- exhaustive hostile audit of the kernel-side loader / component-spawn surface at pinned tip `a98ea2543d233031a58caedf7c68d1422f0129c7` (62 files, 18,981 lines: loader/{elf,mod,inventory,inventory_fill} + component/{collection,consumer,ustar,validator,parse/*,types/*,validate/*,canonical/*,lifecycle/*,policy,update_assessment/*} -- the untrusted-input-to-capability path: ELF parse -> manifest parse/validate -> pinned-hash resolve -> spawn-time VSpace/CSpace/inventory staging). Findings F-LD-1..5 (4 CONFIRMED, 1 SUSPECT): F-LD-1 n initramfs map-leg usize wrap (`(size + PAGE_SIZE-1)/PAGE_SIZE`) + unbounded `.expect` map loop over the BootInfo-declared initramfs_size (mod.rs:187,192-208); F-LD-2 n initramfs + inventory publish maps R+X (no NO_EXECUTE vs the tree's own n-WAVE5-4 NX convention; mod.rs:192, inventory.rs:45-46); F-LD-3 n spawn_component hands page-aligned STACK_TOP verbatim as initial RSP vs the roottask path's -8 ABI fix (consumer.rs:655 vs mod.rs:259); F-LD-4 n page-granular e_entry check (NX/W/slack entries accepted; elf.rs:405-424) + p_flags=0 PT_LOAD readable widening (elf.rs:113-127); F-LD-5 n SUSPECT .expect panic-on-alloc sites inside load_elf reachable on unauthenticated initrd bytes (elf.rs:329,347,360). Honest negatives (each a doc table row): ELF header/phdr arithmetic + F-LO-1-1..7 heals verified, walk_collection bounds, ustar octal/bounds, text parser checked accumulators + caps, types charsets (NativeSymbol no-traversal), validate bounded arrays + rights-subset mint, consumer preflight-then-spawn atomicity + unwind/rollback completeness + SHA-256 pin + constant-time verify_hash_match, inventory overflow fail-closed, canonical/update_assessment/lifecycle/policy pure bounded, all 10 unsafe{} sites bounded. | host pins `kernel/tests/r01a-host/src/r_audit_loader.rs` (+`pub mod r_audit_loader;` at lib.rs END, sorted MODS + sorted ROWS `| w25-audit-loader |`) -- doc existence + pinned SHA + live lexical recount over the 62-file census set + F-LD-N rows + self-audit + window-diff records-only guard + defect-state pins (audited-state asserts for the corr leg to flip) + bookkeeping; 7 tests | Re-aim (w25-audit-loader): TRACK-U +1 END row (this row); lib.rs x3 (sorted MODS + sorted ROWS + END decl + lane comment); `.gitignore` negations `!kernel/logs/w25-audit-loader/**/*.{log,txt}` (+unbraced twins) + `!kernel/logs/solo-integration/w25-audit-loader.cmd.txt`; audit doc + pin + sidecar authored -- ZERO kernel/src production bytes (audit doc lane) | gates: `cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<isolated> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib r_audit_loader` (7/7) + `bash tools/check-abi-freeze.sh` + rustfmt own file + US-ASCII -- verbatim tails in sidecar; PR base `wave1/integration` |
+| w25-virtio-dev-rev | `lane/rev-w25-virtio-dev` | `rev-w25-virtio-dev: hostile re-verification of the F-VD-1..4 fix chain` | `docs/tracku/reviews/rev-w25-virtio-dev.md` (evidence `kernel/logs/rev-w25-virtio-dev/` -- heal-sites/merge-fidelity/scope-recount/inleg-residual/finding-sites + paired suite receipts; sidecar `kernel/logs/solo-integration/rev-w25-virtio-dev.cmd.txt`) -- hostile re-verification at merged tip `875fdaec6` of the audit+fix chain (PR #724 audit, PR #727 heals, integrator re-aims `c64338e53`/`56bb0c814`). Verdict CLEAN 0c/0M/0m/5n: both merges byte-honest (lane-tip->merge diffs empty on every lane-owned file; union junctions additive chronological; whole-chain `vmm_smoke/` drift confined to the declared four fix surfaces); F-VD-1 enforced in BOTH chain-walk legs post-accumulate `> SPEC_MAX_TOTAL_BYTES` -> `TotalBytesOverflow` (kernel chain.rs/packed chain.rs comparison point + error class); F-VD-2 all write arms staged (`staged` x5 sites), single `dev.write` commits after `!apply_ok` bail + RIP writeback, match block zero `dev.write`, `Mmio::read` stays `&self` pure; F-VD-3 `queue_engine(Q_RX)` gate precedes `rx_len == 0` early-out and fails `NotifyUnconfiguredQueue` + NEEDS_RESET (net.rs:493-499 order); F-VD-4 `PCI_COMMAND_BUS_MASTER == 0` conjunct in msix_decide; integrator re-aims are the healed state (scope recount 60,737 on this lane's own 25-file list, NEEDS_RESET 51, +1 = gate comment literal). Findings F-VR-1..5 (all n): "8 tests" restatement drift across fix doc/TRACK-U/commit subject vs true 10; F-VD-2 ledger site cell names nonexistent `kernel/src/boot/linux_leg.rs`; re-aimed F-VD-4 assert needles comment-satisfiable bare `BUS_MASTER`; re-aimed F-VD-1 assert presence-only vs claimed both-legs; PIO `in`-leg consuming reads (ISR read-to-clear, UART RBR drain, pit/rtc/pic/cf8) land before the fallible RAX writeback -- the unhealed read-side mirror of F-VD-2. | host pins `kernel/tests/r01a-host/src/r_rev_w25_virtio_dev.rs` (+`pub mod r_rev_w25_virtio_dev;` at lib.rs END, sorted MODS + sorted ROWS `| w25-virtio-dev-rev |`) -- per-heal re-derivation + merge byte-honesty + re-aim recount + records pins + 5 expected-red `defect_n_vdrev*` pins asserting the corrected shapes (red until corr heals); 13 tests | Re-aim (rev-w25-virtio-dev): TRACK-U +1 END row (this row); lib.rs x3 (sorted MODS + sorted ROWS + END decl rides the freeze commit); `.gitignore` negations `!kernel/logs/rev-w25-virtio-dev/**/*.{log,txt}` (+unbraced twins) + `!kernel/logs/solo-integration/rev-w25-virtio-dev.cmd.txt`; AUDIT_FINDINGS +5 OPEN rows `## rev-w25-virtio-dev findings` queue `corr-w25-virtio-dev-rev` | gates: `cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<isolated> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib r_rev_w25_virtio_dev` (8 green ok / 5 defect red expected) + paired base/head `--lib` attribution + rustfmt own file + US-ASCII -- verbatim tails in the sidecar; PR base `wave1/integration` |
+
+| w25-loader | `fix/w25-loader` | `fix-w25-loader: close F-LD-1..5 loader/component-spawn defects` | `docs/tracku/FIX_W25_LOADER.md` (evidence `kernel/logs/fix-w25-loader/` -- own-pins log + audit-flip tail + gate receipts; sidecar `kernel/logs/solo-integration/fix-w25-loader.cmd.txt`) -- closes the five findings of `w25-audit-loader` (PR #733, `docs/tracku/reviews/w25-loader.md`; ledger rows F-LD-1..5). **F-LD-1 (n)** `spawn_user_process` initramfs leg now validates the window once under checked arithmetic (page-rounded extent, aligned phys base, phys end inside the 52-bit architected width, VA end <= `USER_STACK_TOPS[0] - USER_STACK_PAGES * PAGE_SIZE`); refused windows export the absent shape (0/0) and a mid-loop map Err rolls the partial window back via `unmap_page` -- no `.expect` on a BootInfo-declared size. **F-LD-2 (n)** initramfs `tar_flags` + inventory publish map carry `PageFlags::NO_EXECUTE`, matching the telemetry arm / user-stack n-WAVE5-4 convention. **F-LD-3 (n)** `spawn_component` passes `STACK_TOP - 8` as initial RSP -- the roottask arm's ABI fix (RSP % 16 == 8 on entry). **F-LD-4 (n)** `e_entry` must land inside the byte range of a PT_LOAD declaring PF_X (`entry_in_exec_segment` armed per gated segment, consulted post-loop); `p_flags == 0` PT_LOADs materialize nothing instead of gaining R. **F-LD-5 (n, SUSPECT)** the three `load_elf` `.expect` panic sites (remap/alloc/map) are honest `return None` refusals keeping the message text; the unmapped frame returns via `PMM.lock().free(frame, 0)`. Grant: `kernel/src/loader/*` + `kernel/src/component/*` (mod.rs, inventory.rs, elf.rs, consumer.rs); ZERO other kernel/src bytes. | host pins `kernel/tests/r01a-host/src/r_fix_w25_loader.rs` (+`pub mod r_fix_w25_loader;` at lib.rs END, sorted MODS + sorted ROWS `| w25-loader |`) -- per-finding re-derivation (checked-window census + rollback gate + absent-shape export, NX census x2 files, spawn-call 400-char RSP window + reference arm + %16 arithmetic, exec byte-range arming/gate ordering + zero-flags skip ordering, three gone expects + reclaim call) + audit-pin-verbatim-and-flip-verified + findings-verbatim + scope-grant-confined + declared-files + bookkeeping; 12 tests | Re-aim (fix-w25-loader): TRACK-U +1 END row (this row); lib.rs x3 (sorted MODS + sorted ROWS + END decl rides the freeze commit); `.gitignore` negations `!kernel/logs/fix-w25-loader/**/*.{log,txt}` (+unbraced twins) + `!kernel/logs/solo-integration/fix-w25-loader.cmd.txt`; AUDIT_FINDINGS F-LD rows stay `fix-w25-loader` + OPEN (integrator flips at merge); ZERO audit-pin re-aims (the defect pins flip red on the heals by design) | gates: `cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<isolated> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib r_fix_w25_loader` (12/12) + r_audit_loader defect-pin flips (defect_state_pins + lexical_recount expected-red, integrator-heal) + `cargo check -p veridian-kernel --target x86_64-unknown-none` (+ `--features component-manifest` for the gated spawn arm) + `bash tools/check-abi-freeze.sh` + rustfmt own file + US-ASCII -- verbatim tails in the sidecar; PR base `wave1/integration` |
+--- .gitignore negation blocks in merge (tail) ---
+# rev-w25-virtio-dev gate logs ride kernel/logs/
+# rev-w25-virtio-dev/ (brace line kept verbatim for the
+# sibling convention; the unbraced twins follow because git
+# wildmatch never expands braces in gitignore):
+!kernel/logs/rev-w25-virtio-dev/**/*.{log,txt}
+!kernel/logs/rev-w25-virtio-dev/**/*.log
+!kernel/logs/rev-w25-virtio-dev/**/*.txt
+# rev-w25-virtio-dev sidecar rides kernel/logs/
+# solo-integration/ (not the lane's own dir):
+!kernel/logs/solo-integration/rev-w25-virtio-dev.cmd.txt
+
+# fix-w25-loader gate logs ride kernel/logs/
+# fix-w25-loader/ (brace line kept verbatim for the
+# record even where the git version does not expand it):
+!kernel/logs/fix-w25-loader/**/*.{log,txt}
+!kernel/logs/fix-w25-loader/**/*.log
+!kernel/logs/fix-w25-loader/**/*.txt
+# fix-w25-loader sidecar rides kernel/logs/
+# solo-integration/ (not the lane's own dir):
+!kernel/logs/solo-integration/fix-w25-loader.cmd.txt
+--- lib.rs last decls in merge ---
+// prior END-reaching reader carries the successor_admits
+// hatch.
+/* Re-aim (fix-w25-loader): this lane's END decl */
+pub mod r_fix_w25_loader;

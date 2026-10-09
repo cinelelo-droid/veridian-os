@@ -79,3 +79,14 @@ defect_ie1_domain_fault_idx_only_wake assert the gen-checked FIXED
 states of the five F-IE-1 arms -- red-by-design until a corr lane
 carries the generation through. All other own-module pins are green
 (the remaining 13 assert live censuses and current-state records).
+
+MERGE-RESOLUTION (PR #743 vs wave1/integration, base 42083ca8f ->
+7a7fc467e, +5 commits: merges #741 rev-w25-fix-loader + #742
+w25-audit-pio-effects + integrator heals): union resolution on the 3
+declared junctions -- .gitignore negation blocks chronological,
+TRACK-U sibling rows then this lane's row at END, lib.rs sibling
+END decls then this lane's at END (MODS/ROWS auto-merged sorted,
+all entries preserved). kernel/src delta over the window is EMPTY
+(record-only lands) -- every live census assert stays live at the
+merged head; own-module re-run 13 passed + 3 expected-red,
+abi-freeze PASS x3 re-derived post-merge.

@@ -11617,6 +11617,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_merge38", /* Re-aim (audit-merge-38): this lane's pin mod admitted sorted */
         "r_audit_merge39", /* Re-aim (audit-merge-39): this lane's pin mod admitted sorted */
         "r_audit_merge40", /* Re-aim (audit-merge-40): this lane's pin mod admitted sorted */
+        "r_audit_pio_effects", /* Re-aim (w25-audit-pio-effects): this lane's pin mod admitted sorted */
         "r_audit_pmint", /* Re-aim (audit-pm-internals): this lane's mod admitted sorted */
         "r_audit_registry2", /* Re-aim (audit-registry-2): this lane's mod admitted sorted */
         "r_audit_shellsurf", /* Re-aim (audit-shell-surface): this lane's mod admitted sorted */
@@ -12304,6 +12305,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_fifo_pipe", /* Re-aim (rev-w25-fifo-pipe): review pin mod admitted sorted */
         "r_rev_w25_fileio_persist", /* Re-aim (rev-w25-fileio-persist): review pin mod admitted sorted */
         "r_rev_w25_fix_capspace", /* Re-aim (rev-w25-fix-capspace): review pin mod admitted sorted */
+        "r_rev_w25_fix_loader", /* Re-aim (rev-w25-fix-loader): review pin mod admitted sorted */
         "r_rev_w25_fix_vspace_ucv", /* Re-aim (rev-w25-fix-vspace-ucv): review pin mod admitted sorted */
         "r_rev_w25_fork_exec", /* Re-aim (rev-w25-fork-exec): review pin mod admitted sorted */
         "r_rev_w25_fspick", /* Re-aim (rev-w25-fspick): review pin mod admitted sorted */
@@ -12998,6 +13000,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-merge-40 |", /* Re-aim (audit-merge-40): this lane's ledger row admitted sorted */
         "| audit-mm-1 |",
         "| audit-pci-1 |",
+        "| audit-pio-effects |", /* Re-aim (w25-audit-pio-effects): this lane's ledger row admitted sorted */
         "| audit-pm-internals |", /* Re-aim (audit-pm-internals): this lane's ledger row admitted sorted */
         "| audit-plat-1 |",
         "| audit-registry-2 |", /* Re-aim (audit-registry-2): this lane's ledger row admitted sorted */
@@ -13829,6 +13832,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-landlock |", /* Re-aim (corr-w25-landlock): corr ledger row admitted sorted (pair-adjacent to the review row) */
         "| w25-loader |", /* Re-aim (fix-w25-loader): this lane's ledger row admitted sorted */
         "| w25-loader-harden |", /* Re-aim (w25-loader-harden): this lane's ledger row admitted sorted */
+        "| w25-loader-rev |", /* Re-aim (rev-w25-fix-loader): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-madvise |", /* Re-aim (w25-madvise): this lane's ledger row admitted sorted */
         /* Re-aim (corr-w25-madvise): pair moved to sorted position (F-W25MAD-REV-3) */
         "| w25-madvise-rev |", /* Re-aim (rev-w25-madvise): review ledger row admitted sorted (pair-adjacent to the impl row) */
@@ -29491,6 +29495,35 @@ pub mod r_corr_w25_fix_capspace_rev;
 // successor_admits hatch.
 /* Re-aim (audit-merge-28-w1): this lane's END decl */
 pub mod r_audit_merge28_w1;
+
+// Lane `rev-w25-fix-loader`: hostile review of the merged
+// fix-w25-loader chain (merge `1e6bee0e8` = PR #735 + integrator
+// re-aim `0f28ff9fa`), which healed audit `w25-audit-loader`'s
+// F-LD-1..5 (PR #733, `docs/tracku/reviews/w25-loader.md`,
+// ledger rows F-LD-1..5). Verdict CLEAN 0c/0M/0m/2n; findings
+// F-LDR-1..2 (n, records-class) queue `corr-w25-loader-rev`.
+// Lane doc `docs/tracku/reviews/rev-w25-fix-loader.md`;
+// sidecar `kernel/logs/solo-integration/
+// rev-w25-fix-loader.cmd.txt`; TRACK-U +1 END row
+// `| w25-loader-rev |`. Decl at END -- every prior END-reaching
+// reader carries the successor_admits hatch.
+/* Re-aim (rev-w25-fix-loader): this lane's END decl */
+pub mod r_rev_w25_fix_loader;
+
+// w25-audit-pio-effects (`lane/w25-audit-pio-effects`):
+// record-only exhaustive audit of the effect-before-
+// retire defect family (F-VR-5 class) across every VMM
+// interception leg + virtio device models at merge base
+// 42083ca8f. Audit doc docs/audits/AUDIT-PIO-EFFECTS-W1.md;
+// findings docs/tracku/reviews/w25-pio-effects.md; lane card
+// docs/tracku/AUDIT_PIO_EFFECTS_W1.md; sidecar
+// kernel/logs/solo-integration/audit-pio-effects.cmd.txt;
+// evidence kernel/logs/audit-pio-effects/; TRACK-U
+// +1 END row | audit-pio-effects |. Decl at END -- every
+// prior END-reaching reader carries the successor_admits
+// hatch.
+/* Re-aim (w25-audit-pio-effects): this lane's END decl */
+pub mod r_audit_pio_effects;
 
 // Lane audit-ipc-endpoint (`w25-audit-ipc-endpoint`)
 // pin mod -- record-only deep audit of the IPC

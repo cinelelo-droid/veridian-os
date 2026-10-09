@@ -1,0 +1,13 @@
+w25-audit-pio-effects -- retire failure reachability at merge base 42083ca8f
+vcpu_reg_write -> cap/space.rs:12050-12087 vcpu_regs door -> kernel/src/vm.rs:4119-4249 VcpuObject::regs/reg_write
+  refusal classes: dead CSpace root | cap not Vcpu / missing WRITE | invalid CDT | VcpuNotFound | latch.dying->VcpuDying | run_state!=Parked->VcpuNotParked | bad reg id | Nrip write | SVM VMCB ops (RSP/RIP/RFLAGS/sregs)
+  GPR writes (RAX/RBX/RCX/RDX): INFALLIBLE on all current backends
+    ModelOnly = array store; VMX = staged regs.set; SVM = frame.rax
+  -> every GPR-writeback finding is structural; trigger unproven (F-VD-2/F-VR-5 caveat class)
+vcpu_sreg_write (EFER/FS_BASE/GS_BASE/RIP): SVM backend touches the VMCB -> plausible (rare) refusal; VMX/ModelOnly staged-image -> infallible
+vm_inject_interrupt: InjectOccupied when staged_inject/pending_vector occupied -- REAL reachable refusal
+gmem_map / gmem_unmap / vcpu_reg_read: real refusals (cap/bounds/park classes)
+RIP advance: kernel-side inside vcpu_run for IO/MSR/CPUID exits
+  VMX vmxrun.rs:1508-1544 exit_advances_rip -> applied :1258 advance_guest_rip
+  SVM vm.rs:3381 svm_exit_advances_rip -> applied :3604-3613 (exitinfo2 IOIO / nrip)
+  EPT/NPF excluded both tables -> userspace retires RIP at linux_leg.rs:2989
