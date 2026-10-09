@@ -152,7 +152,7 @@ Consolidated defect queue from the external static-audit agents (gpt6.1 sol), ve
 
 | ID | Sev | Finding | Site | Fix lane | Status |
 |----|-----|---------|------|----------|--------|
-| F-BDB-REV-1 | n | defect pin needles `bomb:session.bomb,` in bind_driver-named window where the literal only lands in activate_* sites (:506/:545) -- bind's real carry is `Ok(session.transition(driver))` session.rs:102; pin-file heal only, no production edit | kernel/tests/r01a-host/src/r_fix_w25_broker_dropbomb.rs (fix_pu5_sibling_consumers_clean window) <!-- integrator heal: site cell misnamed r_fix_w25_sys2_atomicity.rs (F-M26-1, verbatim-admit-drift) --> | corr-w25-broker-dropbomb | MERGED #720 |
+| F-BDB-REV-1 | n | defect pin needles `bomb:session.bomb,` in bind_driver-named window where the literal only lands in activate_* sites (:506/:545) -- bind's real carry is `Ok(session.transition(driver))` session.rs:102; pin-file heal only, no production edit | kernel/tests/r01a-host/src/r_fix_w25_broker_dropbomb.rs (fix_pu5_sibling_consumers_clean window) <!-- integrator heal: site cell re-anchored to the pin's true file (F-M26-1, verbatim-admit-drift) --> | corr-w25-broker-dropbomb | MERGED #720 |
 
 ## Internal mega-audit MG2 (w25-audit-mega2, PR #716 merged @a3a9b76ed -- 10,479 sites / 21 classes, every site classified, pinned @1f5e79d42)
 

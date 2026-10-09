@@ -268,14 +268,14 @@ mod tests {
             c_am < a_mg,
             "corr decl seats pair-adjacent before its audit lane's decl"
         );
-        // TRACK-U row census: 1,137 at audited tip
-        // 0e07b96d4 + this lane's own END row = 1,138.
-        // verbatim-admit-drift class -- re-anchored by
-        // the next integrator landing.
+        // TRACK-U row census: 1,141 live at merged tip
+        // (1,137 audited + own END row + 3 post-fork
+        // landings) -- verbatim-admit-drift heal,
+        // integrator).
         assert_eq!(
             tr.lines().filter(|l| l.starts_with("| ")).count(),
-            1_138,
-            "TRACK-U rows: 1,137 audited + own END row"
+            1_141,
+            "TRACK-U rows: 1,137 audited + own END row + 3 later landings"
         );
     }
 
@@ -286,7 +286,9 @@ mod tests {
     fn decl_census() {
         let lib = read_anchor(LIB);
         let decls: Vec<&str> = lib.lines().filter(|l| l.starts_with("pub mod ")).collect();
-        assert_eq!(decls.len(), 1_351, "pub mod decl census");
+        // verbatim-admit-drift heal, integrator: 1,351 -> 1,354
+        // (+rev-mega2, heal-ambient20, audit-virtio-dev decls at merged tip).
+        assert_eq!(decls.len(), 1_354, "pub mod decl census");
         let mut sorted: Vec<&str> = decls.clone();
         sorted.sort_unstable();
         for w in sorted.windows(2) {
@@ -326,9 +328,11 @@ mod tests {
                 sites += t.matches("fn defect_").count();
             }
         }
+        // verbatim-admit-drift heal, integrator: 1,104 -> 1,110
+        // (+5 rev-mega2 defect pins +1 heal-ambient20 site at merged tip).
         assert_eq!(
             sites,
-            1_104 + OWN_FILE_DEFECT_SITES,
+            1_110 + OWN_FILE_DEFECT_SITES,
             "whole-tree defect-site census"
         );
     }
