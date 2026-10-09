@@ -365,10 +365,10 @@ Hostile re-verification of merge 38b56c569 (w25-fix-untyped-retype chain) -- REV
 
 | ID | Sev | Finding | Site | Fix lane | Status |
 |----|-----|---------|------|----------|--------|
-| F-UR-REV-1 | n | KERNEL_OWNED_MMIO misses kernel-programmed DMAR/HPET/ECAM windows -- slot-20 foreign-untyped scan admits an overlap the fix intended to refuse | cap/space.rs guard set | corr queued | OPEN |
-| F-UR-REV-2 | n | frames table unquota'd for Frame/IoMem retype products (12,288 shared slots; F-UR-2 class, disclosed scope cut) | cap registries | corr queued | OPEN |
+| F-UR-REV-1 | n | KERNEL_OWNED_MMIO misses kernel-programmed DMAR/HPET/ECAM windows -- slot-20 foreign-untyped scan admits an overlap the fix intended to refuse | cap/space.rs guard set | corr queued | MERGED (PR #761) |
+| F-UR-REV-2 | n | frames table unquota'd for Frame/IoMem retype products (12,288 shared slots; F-UR-2 class, disclosed scope cut) | cap registries | corr queued | MERGED (PR #761) |
 | F-UR-REV-3 | nn | audit F-UR-1/2 pin anchors stale after heal | r_audit_untyped_retype.rs | healed inline post-#754 | MERGED |
-| F-UR-REV-4 | nn | up-to-1-GiB scrub under the single CAP_SPACE lock, bound unaccounted (latency/DoS residual) | untyped retype scrub arm | corr queued | OPEN |
+| F-UR-REV-4 | nn | up-to-1-GiB scrub under the single CAP_SPACE lock, bound unaccounted (latency/DoS residual) | untyped retype scrub arm | corr queued | MERGED (PR #761) |
 
 ### audit-tlb-liveness (PR pending)
 
@@ -442,3 +442,15 @@ docs/tracku/AUDIT_VMEXIT_DISPATCH_W1.md. Pin: r_audit_vmexit_dispatch.
 | F-VXD-6 | n | partial-commit shape: `let _ = vmx::advance_guest_rip()` swallows Err, and the `emulate_cr0_write`+PDPT-repair `?` chain propagates after the instruction retired -- guest state advanced on a run that reports failure | kernel/src/arch/x86_64/vmxrun.rs:1258-1259,1279-1337 | fix lane pending | MERGED (PR #765) |
 | F-VXD-7 | n | backend parity gaps: SVM arm has no WRMSR legality fold (EFER `#GP` synthesis is VMX-only); `EXIT_NMI`/reason-0 type-2 both decode to `ExternalInterrupt{2}` conflating host-arrived NMIs with guest-deliverable events; SVM injects through a single V_IRQ slot where VMX has the staged/tail queue | kernel/src/vm.rs:3397-3641,3069 + vmxrun.rs:1244-1257 | fix lane pending | MERGED (PR #765) |
 | F-VXD-8 | n | LAPIC window split ownership: `observe` consumes `0xfee0_0000..0xfee0_1000` writes kernel-side while reads fall to the VMM, and `map_*` never refuses a gmem overlap of the window -- write/read incoherence a guest can observe | kernel/src/vm/guest_apic_runtime.rs:202-363 + vm.rs map doors | fix lane pending | MERGED (PR #765) |
+
+### rev-w25-corr-untyped-rev (PR #761)
+
+Hostile re-verification of merge 714b7445f (corr-w25-untyped-rev chain, healing F-UR-REV-1/2/4) -- REVISE 0c/0M/2m/1n/2nn. All three healed shapes verified correct as designed within their disclosed scopes (registration ordering + dedup + guard consult; ParentRef identity + quota-before-watermark; 2 MiB chunk bound under the disclosed single-lock hold); merge union byte-honest on kernel/src (space.rs identical to lane tip, main.rs clean 3-way union). Findings: one silent test-module decl loss carried through the merge, one AMD arm the registration never covers (already inside OPEN F-ACPI-1's scope), one audit module the heal itself drifted while the integrator re-aimed its siblings, one carried abi-freeze marker cite-shape FAIL, and one ledger clobber a POST-REVIEW upstream merge committed reverting this section's own MERGED flips.
+
+| ID | Sev | Finding | Site | Fix lane | Status |
+|----|-----|---------|------|----------|--------|
+| F-CUR-REV-1 | m | `pub mod r_urt_rev1;` silently dropped at merge f290658c5 where both parents carried it -- r_urt_rev1.rs (834 lines, 11 `#[test]` fns) dead on disk while MODS admit + census `"r_urt_rev1.rs" => 91` + the decl-block comment still claim it; r_audit_merge21/22/23 decl pins RED at merged tip; re-aimed decls cell 1_388 bakes the loss | kernel/tests/r01a-host/src/lib.rs | corr queued | MERGED (PR #766, healed inline by integrator) |
+| F-CUR-REV-2 | nn | `register_kernel_mmio_from_acpi` never reads `tables.ivrs` -- AMD-Vi IVHD `iommu_base` programmed via `AmdRegs::map` (amd_vi.rs:186 under `iommu-program`) admits through the slot-20 scan on AMD hosts; disclosed scope is DMAR/HPET/ECAM and the class is already OPEN as F-ACPI-1 | kernel/src/cap/space.rs:237-276 | inside F-ACPI-1 scope | OPEN |
+| F-CUR-REV-3 | n | `r_audit_untyped_retype.rs` red at merged tip -- drift authored by this lane's own heal (`defect_state_pins` anchors the dead single-shot `write_bytes(frame_ptr, 0, total_size as usize)`; `lexical_recount_matches_doc` 15/25 cells drifted) while declared "frozen, byte-untouched" in the corr sidecar and the integrator re-aimed its siblings; F-UR-REV-3-class | kernel/tests/r01a-host/src/r_audit_untyped_retype.rs:266 + lexical cells | corr queued | MERGED (PR #766, healed inline by integrator) |
+| F-CUR-REV-4 | nn | abi-freeze checker prints embedded `FAIL (regen provenance @ 240cc1078e09): amendment marker(s) cite evidence that does not resolve` -- `| wording |` cite shape at ABI-FREEZE-1.0.md:604-605 + manifest:1737-1738 predates the merge (Oct 1 ambient); final gate verdict still PASS | tools/check-abi-freeze.sh + conformance/abi-freeze-1.0.manifest.txt | -- | OPEN |
+| F-CUR-REV-5 | m | upstream merge 88370ea46 (PR #762, w25-audit-vmexit-dispatch) reverted the disclosed F-UR-REV-1/2/4 `MERGED (PR #761)` flips in this file back to the pre-#761 `corr queued \| OPEN` rows verbatim (stale-side union resolve on a lane branched before #761); still reverted at tip 3e5ba6917 -- the flips are verified correct at the merge under review | docs/tracku/AUDIT_FINDINGS.md:368-371 | corr queued | MERGED (PR #766, flips restored by integrator) |

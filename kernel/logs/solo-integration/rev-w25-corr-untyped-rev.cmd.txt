@@ -1,0 +1,114 @@
+TIMESTAMP: 2026-10-09 UTC
+RUNNER:    hostile re-verification lane rev-w25-corr-untyped-rev
+BASE:      714b7445fa87cc071982a463c5df5545b3fe65a1 (merged tip under
+           review -- the corr-w25-untyped-rev merge, PR #761);
+           lane rebased onto 3e5ba6917 mid-review after upstream
+           merges PR #762 + PR #763 landed on wave1/integration
+BRANCH:    rev/w25-corr-untyped-rev
+PR:        rev-w25-corr-untyped-rev -> wave1/integration
+VERDICT:   REVISE -- 0c/0M/2m/1n/2nn (F-CUR-REV-1..5)
+
+HOSTILE METHOD: per-file blob classification of the merge-vs-lane-tip
+diff (git diff --name-only P2 MERGE, per-file P1-vs-MERGE
+classification), 3-tree lexical drift recounts (P1 / lane tip /
+merge-base / merge) under the audit pin's own SCOPE_FULL+SCOPE_WINDOWS
+conventions, census cells recounted against the merge tree (TRACK-U
+rows 1_176, decls 1_388, dir_loc 168_443), TRACK-U ROWS walk, abi-
+freeze rerun + 6 amendment rows spot-checked to real diff hunks.
+
+REVIEW INVOCATION: Devin Bot dispatch -- "HOSTILE REVIEW LANE --
+rev-w25-corr-untyped-rev. Try to BREAK the corr-w25-untyped-rev merge
+(PR #761, merged @714b7445f, parents 7c714b46e + lane tip)."
+
+EVIDENCE: kernel/logs/rev-w25-corr-untyped-rev/
+  merge-identity.txt   -- 71-file classification (63 UNION-CARRYIN +
+                         8 INTEGRATOR-TOUCHED, all disclosed set +
+                         junctions)
+  urt-rev1-decl.txt    -- F-CUR-REV-1 graft attribution (decl 1 at
+                         BASE+LANE, 0 at P1+MERGE; 834-line file /
+                         11 tests dead)
+  audit-drift.txt      -- F-CUR-REV-3 3-tree drift recount (0 drift at
+                         P1/BASE, identical 15-cell drift at
+                         LANE+MERGE; dead anchor 1->0)
+  census.txt           -- live recounts vs asserted cells
+  suite.txt            -- module gate tail
+  fur-flips-revert.txt -- F-CUR-REV-5 attribution (rows MERGED at
+                         714b7445f, OPEN at 88370ea46/3e5ba6917,
+                         byte-identical to the pre-#761 text)
+  abi-freeze.txt       -- gate tail (final PASS + embedded FAIL cite)
+  fmt.txt              -- rustfmt --check own file
+  ascii.txt            -- authored-lines US-ASCII proof
+
+GATES (verbatim tails):
+
+$ cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=<wt> \
+    CARGO_TARGET_DIR=<isolated> \
+    cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml \
+    --lib r_rev_w25_corr_untyped_rev
+
+(post-rebase run at the re-frozen records-pin commit -- 11 green
+pins pass; the 4 failures are the expected-red defect_* pins
+asserting the corrected states for F-CUR-REV-1/2/3/5)
+
+running 15 tests
+test r_rev_w25_corr_untyped_rev::tests::defect_m_w25curx_rev5_fur_flips_reverted ... FAILED
+test r_rev_w25_corr_untyped_rev::tests::defect_n_w25curx_rev3_audit_untyped_re_anchored ... FAILED
+test r_rev_w25_corr_untyped_rev::tests::defect_nn_w25curx_rev2_ivrs_arm_unregistered ... FAILED
+test r_rev_w25_corr_untyped_rev::tests::defect_m_w25curx_rev1_urt_rev1_decl_eaten ... FAILED
+test r_rev_w25_corr_untyped_rev::tests::review_records_present ... ok
+test r_rev_w25_corr_untyped_rev::tests::lane_bookkeeping_and_ascii ... ok
+test r_rev_w25_corr_untyped_rev::tests::hostile_probes_hold ... ok
+test r_rev_w25_corr_untyped_rev::tests::abi_freeze_gate_and_amendments ... ok
+test r_rev_w25_corr_untyped_rev::tests::defect_pin_flips_true_healed ... ok
+test r_rev_w25_corr_untyped_rev::tests::merge_identity_and_fidelity ... ok
+test r_rev_w25_corr_untyped_rev::tests::census_cells_live_at_merge ... ok
+test r_rev_w25_corr_untyped_rev::tests::tracku_dedup_integrity ... ok
+test r_rev_w25_corr_untyped_rev::tests::fur_rev1_guard_coverage ... ok
+test r_rev_w25_corr_untyped_rev::tests::fur_rev2_quota_exact ... ok
+test r_rev_w25_corr_untyped_rev::tests::fur_rev4_chunk_bound ... ok
+test result: FAILED. 11 passed; 4 failed; 0 ignored; 0 measured; 14371 filtered out
+
+$ bash tools/check-abi-freeze.sh
+PASS (regen provenance @ ecf5fd01e99b) (amendment-backed drift): 2 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ ef498dc42ce8) (amendment-backed drift): 18 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 73a94cb1cbca) (amendment-backed drift): 4 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 2ab1e90cfc69) (amendment-backed drift): 18 drifted row(s) covered by 1 new marker(s)
+PASS: all 79 manifest-touching transition(s) since latest gated manifest commit 3bb2feb4a4e3 are amendment-covered
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+(carried embedded FAIL: "FAIL (regen provenance @ 240cc1078e09):
+ amendment marker(s) cite evidence that does not resolve:
+ decision A-IPC5-1-ABSOLUTE-DEADLINE.md: | wording |" -- F-CUR-REV-4)
+
+$ rustfmt --edition 2021 kernel/tests/r01a-host/src/r_rev_w25_corr_untyped_rev.rs
+(exit 0 -- file formats clean; rustfmt --check empty)
+
+$ authored-lines US-ASCII
+docs/tracku/reviews/corr-w25-untyped-rev.md: non-ascii-bytes=0
+kernel/tests/r01a-host/src/r_rev_w25_corr_untyped_rev.rs: non-ascii-bytes=0
+added non-ascii lines in shared junctions (TRACK-U / AUDIT_FINDINGS /
+.gitignore / lib.rs): 0
+
+PAIRED ATTRIBUTION: every finding is attributed to an authored commit
+by 3-tree recount -- F-CUR-REV-1 to f290658c5 (decl drop authored
+there, carried into this merge; both #756 parents carried it);
+F-CUR-REV-3 to the corr lane's own kernel delta (0 drift at P1 and
+merge-base, identical 15-cell drift at lane tip and merge);
+F-CUR-REV-4 to the Oct-1 ambient marker commit @240cc1078e09;
+F-CUR-REV-5 to upstream merge 88370ea46 (PR #762 -- its stale-side
+union resolve reverted the F-UR-REV-1/2/4 flips; PR #763 inherited);
+F-CUR-REV-2 is a coverage gap inside the already-OPEN F-ACPI-1 class.
+
+POST-REVIEW TRAFFIC: wave1/integration advanced
+714b7445f -> 3e5ba6917 mid-review (PR #762 audit-vmexit-dispatch +
+PR #763 w25-fix-tlb-liveness). Lane rebased; junction conflicts in
+.gitignore/TRACK-U/AUDIT_FINDINGS/lib.rs union-resolved
+chronologically (their blocks, then this lane's at END). LANE_HEAD
+re-frozen to post-rebase content commit 58a9b298a; window measured
+REBASE_BASE..LANE_HEAD -- zero production bytes, records surfaces
+only.
+
+RESIDUALS: PCI endpoint BARs / virtio MMIO windows are kernel-consumed
+MMIO outside both KERNEL_PROGRAMMED_MMIO and the disclosed heal scope
+-- inside OPEN F-ACPI-1. The rev pin's F-UR-REV-3 defect pin is green
+only on tag presence (weak-pin observation folded into F-CUR-REV-3).

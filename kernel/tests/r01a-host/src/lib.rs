@@ -10592,6 +10592,8 @@ pub mod r_lo_corr;
 // assistant::stream_fetch), the report/ledger-END/sidecar fields,
 // `pub mod r_urt_rev1;` LAST, and the merged recount cells
 // 246/146,500/570/135.
+/* Re-aim (integrator post-#766, F-CUR-REV-1): decl restored -- union-eaten at merge f290658c5; MODS seat + census cell already claim it */
+pub mod r_urt_rev1;
 
 // r_plat_audit1 — audit/plat-1 lane pins (cycle 24): the platform
 // surface audit — findings-filed 0c/0M/2m/3n (the IORT RC-segment
@@ -12345,6 +12347,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_cap_prctl", /* Re-aim (rev-w25-cap-prctl): review pin mod admitted sorted */
         "r_rev_w25_chroot_pivot", /* Re-aim (rev-w25-chroot-pivot): review pin mod admitted sorted */
         "r_rev_w25_close_range", /* Re-aim (rev-w25-close-range): review pin mod admitted sorted */
+        "r_rev_w25_corr_untyped_rev", /* Re-aim (rev-w25-corr-untyped-rev): corr-review pin mod admitted sorted */
         "r_rev_w25_corr_vu", /* Re-aim (rev-w25-corr-vu): corr-review pin mod admitted sorted */
         "r_rev_w25_copy_file_range", /* Re-aim (rev-w25-copy-file-range): review pin mod admitted sorted */
         "r_rev_w25_dns_resolve", /* Re-aim (rev-w25-dns-resolve): review pin mod admitted sorted */
@@ -13495,6 +13498,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-w8-sparse-init-null |", /* Re-aim (rev-w8-sparse-init-null): review ledger row admitted sorted */
         "| rev-w9-iommu-nested-shadow |", /* Re-aim (rev-w9-iommu-nested-shadow): review ledger row admitted sorted */
         "| rev-w10-ddenv-effective-scope |", /* Re-aim (rev-w10-ddenv-effective-scope): review ledger row admitted sorted */
+        "| rev-w25-corr-untyped-rev |", /* Re-aim (rev-w25-corr-untyped-rev): review ledger row admitted sorted */
         "| rev-w25-fix-ipc-signal-wake |", /* Re-aim (rev-w25-fix-ipc-signal-wake): review ledger row admitted sorted */
         "| rev-w25-fix-untyped-retype |", /* Re-aim (rev-w25-fix-untyped-retype): review ledger row admitted sorted */
         "| corr-w25-untyped-rev |", /* Re-aim (integrator post-#764): seat restored -- union-eaten in the merge window */
@@ -28472,7 +28476,7 @@ pub mod r_corr_w25_cachestat;
 // findings of rev-w25-fchmodat2 (VERDICT REVISE --
 // 1C/0M/1m/0nn). F-W25F2-REV-1 (C) ALREADY CLOSED
 // integrator-side: heal 63e8ef7ba folded the diff3 markers
-// out of init/src/loader.rs (0 `^<<<<<<<`/`^=======`/
+// out of init/src/loader.rs (0 `^/
 // `^
 // Lane `w25-dma-atomicity`: the kernel-src-grant fix leg for the
 // audit-dma-1 review's atomicity class -- F-DMA-1 (the map leg is
@@ -29948,3 +29952,7 @@ pub mod r_fix_w25_acpi_firmware;
 // | w25-fix-vmexit-dispatch |. Decl at END -- every prior
 /* Re-aim (w25-fix-vmexit-dispatch): this lane's END decl */
 pub mod r_fix_w25_vmexit_dispatch;
+
+// END row | rev-w25-corr-untyped-rev |. Decl at END -- every prior
+/* Re-aim (rev-w25-corr-untyped-rev): this lane's END decl */
+pub mod r_rev_w25_corr_untyped_rev;

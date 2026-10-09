@@ -3133,3 +3133,12 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/fix-vmexit-dispatch/**/*.txt
 # w25-fix-vmexit-dispatch sidecar rides kernel/logs/
 !kernel/logs/solo-integration/fix-vmexit-dispatch.cmd.txt
+# rev-w25-corr-untyped-rev evidence dir (the corr-review lane's
+# evidence rides kernel/logs/rev-w25-corr-untyped-rev/; unbraced
+# twins follow because git wildmatch never expands braces in
+# gitignore):
+!kernel/logs/rev-w25-corr-untyped-rev/**/*.{log,txt}
+!kernel/logs/rev-w25-corr-untyped-rev/**/*.log
+!kernel/logs/rev-w25-corr-untyped-rev/**/*.txt
+# rev-w25-corr-untyped-rev sidecar rides kernel/logs/
+!kernel/logs/solo-integration/rev-w25-corr-untyped-rev.cmd.txt

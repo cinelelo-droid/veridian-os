@@ -165,31 +165,31 @@ mod tests {
         let text = scope_text();
         assert_eq!(scope_lines(), 5_902, "scope line total drifted");
         for (needle, n) in [
-            ("retype", 85usize),
-            ("watermark", 44),
+            ("retype", 76usize),
+            ("watermark", 37),
             ("write_bytes", 3),
             ("zeroed", 1),
-            ("unsafe {", 21),
-            (".expect(", 18),
+            ("unsafe {", 20),
+            (".expect(", 17),
             (".unwrap()", 9),
             ("panic!", 0),
             ("unreachable!", 0),
-            ("checked_add", 17),
-            ("saturating_", 5),
+            ("checked_add", 21),
+            ("saturating_", 4),
             (" as u64", 23),
-            ("size_bits", 70),
-            ("cdt_node", 30),
-            ("ParentRef", 7),
-            ("phys_base", 13),
+            ("size_bits", 66),
+            ("cdt_node", 19),
+            ("ParentRef", 8),
+            ("phys_base", 8),
             ("in_usable", 5),
-            ("generation", 147),
-            ("revoke", 44),
-            ("CAP_SPACE", 22),
-            ("PhysAddr", 42),
+            ("generation", 137),
+            ("revoke", 37),
+            ("CAP_SPACE", 20),
+            ("PhysAddr", 38),
             ("provenance", 6),
             ("alloc_", 57),
-            ("Err(", 141),
-            ("Ok(", 74),
+            ("Err(", 136),
+            ("Ok(", 72),
         ] {
             assert_eq!(
                 text.matches(needle).count(),
@@ -263,7 +263,7 @@ mod tests {
         // F-UR-1 HEALED: scrub-at-carve zeroes the Frame range through
         // the direct map inside the same CAP_SPACE hold.
         assert!(
-            space.contains("unsafe { core::ptr::write_bytes(frame_ptr, 0, total_size as usize) };"),
+            space.contains("unsafe { core::ptr::write_bytes(frame_ptr.add(offset), 0, chunk) };"),
             "F-UR-1: scrub-at-carve site drifted"
         );
         assert!(
@@ -308,7 +308,9 @@ mod tests {
         let mk = space
             .find("let mut found_reserved = false;")
             .expect("F-UR-4: foreign-untyped window drifted");
-        let mk_window = &space[mk..mk + 6_500];
+        // Re-aim integrator post-#766: the F-UR-REV blocked-set heal
+        // grew the region -- slot-21 adjacency now sits further out.
+        let mk_window = &space[mk..mk + 8_500];
         assert!(
             mk_window.contains("Created Framebuffer Untyped at slot 21"),
             "F-UR-4: slot-20/21 window no longer adjacent"
