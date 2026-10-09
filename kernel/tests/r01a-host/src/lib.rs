@@ -11678,6 +11678,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_vfssrv", /* Re-aim (audit-vfs-server): this lane's mod admitted sorted */
         "r_audit_virtio_dev", /* Re-aim (audit-virtio-dev): this lane's mod admitted sorted */
         "r_audit_vmexit_dispatch", /* Re-aim (w25-audit-vmexit-dispatch): this lane's pin mod admitted sorted */
+        "r_audit_vspace_memory", /* Re-aim (w25-audit-vspace-memory): this lane's pin mod admitted sorted */
         "r_arch_corr",
         "r_arch_r1_corr",
         "r_arch_rev1",
@@ -13104,6 +13105,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-virt-1 |",
         "| audit-vmexit-dispatch |", /* Re-aim (w25-audit-vmexit-dispatch): this lane's ledger row admitted sorted */
         "| audit-vmm-1 |",
+        "| audit-vspace-memory |", /* Re-aim (w25-audit-vspace-memory): this lane's ledger row admitted sorted */
         "| boot-r1-corr |",
         "| boot-rev-1 |",
         "| cap-r1-corr |",
@@ -30098,3 +30100,16 @@ pub mod r_fix_w25_sched_smp;
 // prior END-reaching reader carries the successor_admits hatch.
 /* Re-aim (w25-audit-loader-spawn): this lane's END decl */
 pub mod r_audit_loader_spawn;
+
+// Lane w25-audit-vspace-memory: record-only deep static audit
+// of memory management + virtual address spaces
+// (kernel/src/mm/** end to end plus the syscall/cap/sched
+// consumers) at wave1/integration tip ba94bf018 -- findings
+// F-VS-1..10 (0c/1M/4m/5n); doc
+// docs/tracku/AUDIT_VSPACE_MEMORY.md; sidecar kernel/logs/
+// solo-integration/audit-vspace-memory.cmd.txt; evidence
+// kernel/logs/audit-vspace-memory/; TRACK-U +1 END row
+// | audit-vspace-memory |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (w25-audit-vspace-memory): this lane's END decl */
+pub mod r_audit_vspace_memory;

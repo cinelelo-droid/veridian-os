@@ -547,7 +547,7 @@ mod tests {
         // dedup of the stale fix-comp-parser row.
         assert_eq!(
             tr.lines().filter(|l| l.starts_with("| ")).count(),
-            1_191 /* Re-aim integrator post-#771 */,
+            1_192 /* Re-aim integrator post-#771 */,
             "TRACK-U row census drifted"
         );
         let lib = read_anchor(LIB_RS);
@@ -556,7 +556,7 @@ mod tests {
         // Re-aim (corr-w25-untyped-rev): +1 corr END decl.
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_404 /* Re-aim integrator post-#771 */,
+            1_405 /* Re-aim integrator post-#771 */,
             "pub mod decl census drifted"
         );
         let mut sites = 0usize;
@@ -570,7 +570,7 @@ mod tests {
         // Verbatim-admit-drift: 1,161 live at the integrator
         // tip + this lane's 5 own sites (4 authored defect
         // pins + 1 self-referential census-code mention).
-        assert_eq!(sites, 1_283 /* Re-aim integrator post-#776 */, "defect-site census drifted");
+        assert_eq!(sites, 1_296 /* Re-aim integrator post-#776 */, "defect-site census drifted");
         // Cap-scope 8-file census (the audit's set).
         let scope: usize = [
             "kernel/src/cap/capability.rs",

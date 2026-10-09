@@ -381,13 +381,13 @@ mod tests {
         let tracker = read_anchor(TRACKER);
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
-            1_191,
+            1_192,
             "TRACK-U row census"
         );
         let lib = read_anchor(LIB);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_404,
+            1_405,
             "pub mod decl census"
         );
         let src =
@@ -402,7 +402,7 @@ mod tests {
         }
         let mine = read_anchor(SELF_RS).matches("fn defect_").count();
         assert_eq!(mine, 9, "7 defect pins + 2 self-referential needles");
-        assert_eq!(sites, 1_274 + mine /* Re-aim integrator post-#776: lane authored at 1_283 live (own 9 included) */, "defect-site census drifted");
+        assert_eq!(sites, 1_287 + mine /* Re-aim integrator post-#776: lane authored at 1_296 live (own 9 included) */, "defect-site census drifted");
         assert_eq!(dir_loc("kernel/src"), 169_665, "kernel/src total loc");
     }
 
