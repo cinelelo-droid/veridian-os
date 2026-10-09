@@ -117,7 +117,7 @@ mod tests {
     /// records-pin commit that fills this constant rides above it and
     /// is not counted as the lane's authored surface (mega2
     /// convention).
-    const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+    const LANE_HEAD: &str = "7eb78e995ae32d382b7e811a6b0e75512a44554d";
 
     const LANE_DOC: &str = "docs/tracku/reviews/corr-w25-untyped-rev.md";
     const CORR_DOC: &str = "docs/tracku/CORR_W25_UNTYPED_REV.md";
@@ -459,10 +459,7 @@ mod tests {
         let lib = git(&["show", &format!("{MERGE}:{LIB_RS}")]);
         // The suite's decl census counts column-0 `pub mod ` decls
         // only (r_rev_w25_fix_untyped_retype convention).
-        let decls = lib
-            .lines()
-            .filter(|l| l.starts_with("pub mod "))
-            .count();
+        let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
         assert_eq!(decls, 1_388, "pub mod decl census at merge");
         // kernel/src dir_loc at the merge (wc_loc convention).
         let mut total = 0u64;
