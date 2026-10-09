@@ -2760,3 +2760,13 @@ kernel/logs/w13-virtio-rng/**/target/
 # audit-merge-26-w1 sidecar rides kernel/logs/
 # solo-integration/ (not the lane's own dir):
 !kernel/logs/solo-integration/audit-merge-26-w1.cmd.txt
+# w25-audit-capspace gate logs ride kernel/logs/
+# w25-audit-capspace/ (brace line kept verbatim for the
+# convention; the two unbraced twins below carry the real
+# negation -- git wildmatch does not expand braces):
+!kernel/logs/w25-audit-capspace/**/*.{log,txt}
+!kernel/logs/w25-audit-capspace/**/*.log
+!kernel/logs/w25-audit-capspace/**/*.txt
+# w25-audit-capspace sidecar rides kernel/logs/
+# solo-integration/ (not the lane's own dir):
+!kernel/logs/solo-integration/w25-audit-capspace.cmd.txt
