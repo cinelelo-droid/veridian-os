@@ -1,0 +1,32 @@
+LANE: fix-w25-loader
+TIMESTAMP: 2026-10-09T11:15Z
+RUNNER: devin session devin-9951f2fc7b0c4e74b20a7a4da37cbdc7 (integrator-programme dispatch)
+BRANCH: fix/w25-loader (BASE origin/wave1/integration 5d2b61e44; LANE_HEAD frozen eb0ba4261)
+VERDICT: 5/5 findings closed -- F-LD-1 (n) checked+bounded initramfs window with rollback, F-LD-2 (n) NO_EXECUTE on user-data maps, F-LD-3 (n) STACK_TOP-8 ABI rsp, F-LD-4 (n) exec byte-range e_entry + p_flags=0 materializes nothing, F-LD-5 (n SUSPECT) honest load_elf error returns
+
+SCOPE (kernel/src/loader + kernel/src/component production surface, the only granted files):
+  kernel/src/loader/mod.rs    -- F-LD-1: the initramfs window is validated once up front (page-rounded extent under checked_add, page-aligned phys base, phys end <= 2^52 architected width, VA end <= USER_STACK_TOPS[0] - USER_STACK_PAGES * PAGE_SIZE -- the first loader-reserved band above the window); a refused window exports 0/0 (the absent shape; spawn_user_process cannot return Err) and a mid-loop map Err rolls the partial window back via unmap_page. The wrapping `(size as usize + PAGE_SIZE - 1) / PAGE_SIZE as usize` literal and all three initramfs `.expect` sites are gone. F-LD-2: tar_flags carries NO_EXECUTE (same shape as the telemetry arm).
+  kernel/src/loader/inventory.rs -- F-LD-2: the publish map carries NO_EXECUTE (PRESENT|USER|NO_EXECUTE).
+  kernel/src/component/consumer.rs -- F-LD-3: spawn_component passes STACK_TOP - 8 as the initial RSP (the roottask arm's ABI fix, RSP % 16 == 8 on function entry).
+  kernel/src/loader/elf.rs    -- F-LD-4a: e_entry must land inside the byte range [p_vaddr, p_vaddr+p_memsz) of a PT_LOAD declaring PF_X (entry_in_exec_segment armed per gated segment, consulted post-loop); the page-granular any-mapped-page check is gone. F-LD-4b: p_flags == 0 ("no access") PT_LOADs are skipped before the flags mint -- uncopied bytes, unmapped VA. F-LD-5: the three load_elf `.expect` panic sites (remap/alloc/map) are honest `return None` refusals keeping the message text; the allocated-but-never-mapped frame returns via PMM.lock().free(frame, 0).
+  ZERO other kernel/src bytes. ZERO audit-pin re-aims.
+
+FINDINGS: F-LD-1..5 closed; fix doc docs/tracku/FIX_W25_LOADER.md
+EXPECTED-RED: r_audit_loader defect_state_pins flips on F-LD-1 (wrapping literal + map .expect gone -- first assert trips at src/r_audit_loader.rs:262 "F-LD-1 healed"), F-LD-2 (both two-flag literals gone), F-LD-3 (spawn-call window now carries STACK_TOP - 8, no STACK_TOP,), F-LD-4 (both page-granular e_entry literals gone), F-LD-5 (all three .expect literals gone) -- all flips REQUIRED by dispatch, re-verified on live text by this lane's own fix_audit_pin_untouched_and_flips pin and evidenced in kernel/logs/fix-w25-loader/audit-flip-tail.log. lexical_recount_matches_doc also red by construction (the doc's 62-file line/lexeme census counted pre-fix text) -- integrator-heal class; fix lanes do not re-anchor foreign census pins.
+PAIRED ATTRIBUTION: head-only suite reds riding the changed files (frozen-scope sibling pins that needle the healed literals -- e.g. any census counting the old .expect sites, the tar_flags two-flag literal, or the page-granular entry check) classify via paired base/head window diff per convention -- not chased.
+
+GATES (verbatim tails):
+  1. cargo check -p veridian-kernel --target x86_64-unknown-none
+     -> Finished dev profile (pre-existing ambient warnings only)  [kernel/logs/fix-w25-loader/gate-receipts.log]
+  2. cargo check -p veridian-kernel --target x86_64-unknown-none --features component-manifest
+     -> Finished dev profile -- covers the #[cfg(component-manifest)] mod spawn arm in consumer.rs  [same file]
+  3. cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=/tmp/r01a-target-fix-loader cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib r_fix_w25_loader
+     -> test result: ok. 12 passed; 0 failed               [kernel/logs/fix-w25-loader/own-pins.log]
+  4. same command, --lib r_audit_loader
+     -> defect_state_pins + lexical_recount_matches_doc FAILED, remaining 5 tests ok -- required flips + expected-red  [kernel/logs/fix-w25-loader/audit-flip-tail.log]
+  5. bash tools/check-abi-freeze.sh
+     -> PASS (3 lines)                                  [kernel/logs/fix-w25-loader/gate-receipts.log]
+  6. rustfmt --edition 2021 kernel/tests/r01a-host/src/r_fix_w25_loader.rs -- clean; production files unformatted (established style kept; all four already carry em-dashes)
+  7. US-ASCII: pin module + FIX_W25_LOADER.md + TRACK-U row + this sidecar -> 0 non-ASCII bytes (assert_ascii-pinned)
+
+PR: against wave1/integration; body lists per-finding fix evidence.

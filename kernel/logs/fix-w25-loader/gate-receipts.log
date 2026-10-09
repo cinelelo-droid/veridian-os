@@ -1,0 +1,13 @@
+=== cargo check default ===
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.13s
+=== component-manifest ===
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.10s
+=== abi-freeze ===
+PASS (bound proof @ 2ab1e90cfc69) (amendment-backed drift): 18 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 2ab1e90cfc69 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+=== rustfmt (own pin file) ===
+rustfmt clean
+=== US-ASCII authored surfaces ===
+docs/tracku/FIX_W25_LOADER.md: 0 non-ascii
+kernel/tests/r01a-host/src/r_fix_w25_loader.rs: 0 non-ascii

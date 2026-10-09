@@ -1,0 +1,12 @@
+test r_audit_loader::tests::audit_doc_exists_and_pins_sha ... ok
+test r_audit_loader::tests::findings_rows_present ... ok
+test r_audit_loader::tests::defect_state_pins ... FAILED
+test r_audit_loader::tests::self_audit_section ... ok
+test r_audit_loader::tests::lexical_recount_matches_doc ... FAILED
+test r_audit_loader::tests::window_diff_is_records_only ... ok
+test r_audit_loader::tests::lane_records_admitted ... ok
+thread 'r_audit_loader::tests::defect_state_pins' (15181) panicked at src/r_audit_loader.rs:262:9:
+F-LD-1 healed: initramfs page count no longer uses the wrapping add -- re-aim this pin
+thread 'r_audit_loader::tests::lexical_recount_matches_doc' (15184) panicked at src/r_audit_loader.rs:154:9:
+assertion `left == right` failed: scope line total drifted
+test result: FAILED. 5 passed; 2 failed; 0 ignored; 0 measured; 14029 filtered out; finished in 0.03s
