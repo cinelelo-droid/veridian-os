@@ -769,25 +769,12 @@ pub fn setup_local_timer() {
 pub fn lapic_set_oneshot(micros: u64) {
     let ticks_per_10ms = LAPIC_TICKS_10MS.load(Ordering::SeqCst) as u64;
 
-    if micros == 0 || ticks_per_10ms == 0 {
-        // SAFETY: callee contract -- LAPIC MMIO window mapped; reg is a LAPIC offset.
-        unsafe {
-            lapic_write(0x320, 32 | (1 << 16)); // Mask the timer
-            lapic_write(0x380, 0); // Stop it
-        }
-        return;
-    }
-
-    // Ticks per microsecond = ticks_per_10ms / 10000
-    // To avoid precision loss: initial_count = (micros * ticks_per_10ms) / 10000
-    // Use checked_mul: if the product overflows u64 (very large timeouts),
-    // clamp to u64::MAX which is then clamped to the 32-bit APIC max below.
-    let initial_count = lapic_oneshot_count(micros, ticks_per_10ms);
-
-    // SAFETY: callee contract -- LAPIC MMIO window mapped; reg is a LAPIC offset.
-    unsafe {
-        lapic_write(0x3E0, 0x03); // Divide by 16
-        lapic_write(0x320, 32); // Unmasked, One-Shot mode (bit 17 = 0), Vector = 32
+    if micros != 0 && ticks_per_10ms != 0 {
+        // Ticks per microsecond = ticks_per_10ms / 10000
+        // To avoid precision loss: initial_count = (micros * ticks_per_10ms) / 10000
+        // Use checked_mul: if the product overflows u64 (very large timeouts),
+        // clamp to u64::MAX which is then clamped to the 32-bit APIC max below.
+        let initial_count = lapic_oneshot_count(micros, ticks_per_10ms);
 
         // Ensure count doesn't exceed 32-bit APIC register limit
         let safe_count = if initial_count > 0xFFFFFFFF {
@@ -796,7 +783,26 @@ pub fn lapic_set_oneshot(micros: u64) {
             initial_count as u32
         };
 
-        lapic_write(0x380, safe_count);
+        // SAFETY: callee contract -- LAPIC MMIO window mapped; reg is a LAPIC offset.
+        unsafe {
+            lapic_write(0x3E0, 0x03); // Divide by 16
+            // F-IRQ-9: program the initial count BEFORE unmasking the
+            // LVT. The old order unmasked ~9 lines early, so a stale
+            // in-flight count could expire inside the window and
+            // deliver vector 32 at a time the caller accounts as the
+            // NEW interval (scheduler.rs charges `last_oneshot_us`
+            // per tick). Count -> LVT-unmask leaves no armed-but-stale
+            // window.
+            lapic_write(0x380, safe_count);
+            lapic_write(0x320, 32); // Unmasked, One-Shot mode (bit 17 = 0), Vector = 32
+        }
+        return;
+    }
+
+    // SAFETY: callee contract -- LAPIC MMIO window mapped; reg is a LAPIC offset.
+    unsafe {
+        lapic_write(0x320, 32 | (1 << 16)); // Mask the timer first so a still-counting arm cannot deliver
+        lapic_write(0x380, 0); // Stop it
     }
 }
 
@@ -2434,17 +2440,13 @@ pub unsafe fn send_preemption_ipi(logical: crate::arch::x86_64::smp_bootstrap_mo
         return;
     }
     #[cfg(not(feature = "r02b-i1-logical-topology"))]
-    // SAFETY: callee contract -- LAPIC MMIO window mapped; reg is a LAPIC offset.
+    // SAFETY: callee contract -- LAPIC MMIO window mapped; `apic_id` is
+    // the dense logical index (physical id == index on this model).
     unsafe {
         let cpu_id = logical.index();
-        // fix-w25-sched-smp (F-SCHED-6): bounded ICR wait -- a wedged
-        // bit drops the send instead of parking the (possibly
-        // lock-holding) caller forever.
-        if !icr_wait_idle() {
-            return;
-        }
-        lapic_write(0x310, (cpu_id as u32) << 24);
-        lapic_write(0x300, 0x000040FA); // Fixed, Assert, Vector 250 (0xFA)
+        // F-IRQ-2: the IRQ-atomic send helper — same preemption story
+        // as the topology arm. Fixed, Assert, Vector 250 (0xFA).
+        send_icr_atomic(cpu_id as u8, 250);
     }
 }
 
@@ -2471,15 +2473,12 @@ pub unsafe fn send_vcpu_kick_ipi(
         return;
     }
     #[cfg(not(feature = "r02b-i1-logical-topology"))]
-    // SAFETY: callee contract -- LAPIC MMIO window mapped; reg is a LAPIC offset.
+    // SAFETY: callee contract -- LAPIC MMIO window mapped; `apic_id` is
+    // the dense logical index (physical id == index on this model).
     unsafe {
         let cpu_id = logical.index();
-        // fix-w25-sched-smp (F-SCHED-6): bounded ICR wait.
-        if !icr_wait_idle() {
-            return;
-        }
-        lapic_write(0x310, (cpu_id as u32) << 24);
-        lapic_write(0x300, 0x000040FE); // Fixed, Assert, Vector 254 (0xFE)
+        // F-IRQ-2: IRQ-atomic send. Fixed, Assert, Vector 254 (0xFE).
+        send_icr_atomic(cpu_id as u8, VCPU_KICK_IPI_VECTOR);
     }
 }
 
@@ -2494,44 +2493,71 @@ pub unsafe fn send_pull_task_ipi(logical: crate::arch::x86_64::smp_bootstrap_mod
         return;
     }
     #[cfg(not(feature = "r02b-i1-logical-topology"))]
-    // SAFETY: callee contract -- LAPIC MMIO window mapped; reg is a LAPIC offset.
+    // SAFETY: callee contract -- LAPIC MMIO window mapped; `apic_id` is
+    // the dense logical index (physical id == index on this model).
     unsafe {
         let cpu_id = logical.index();
-        // fix-w25-sched-smp (F-SCHED-6): bounded ICR wait.
-        if !icr_wait_idle() {
-            return;
-        }
-        lapic_write(0x310, (cpu_id as u32) << 24);
-        lapic_write(0x300, 0x000040FC); // Fixed, Assert, Vector 252 (0xFC)
+        // F-IRQ-2: IRQ-atomic send. Fixed, Assert, Vector 252 (0xFC).
+        send_icr_atomic(cpu_id as u8, 252);
     }
+}
+
+/// F-IRQ-2: one IRQ-atomic xAPIC ICR send. The delivery-pending spin
+/// plus the ICR_HI -> ICR_LO pair run inside `without_interrupts`: a
+/// send preempted by an ISR whose handler sends its own IPI (vec252's
+/// `send_pull_task_ipi`, the TLB shootdown path) would otherwise tear
+/// the register pair — the ISR's ICR_LO could commit the preempted
+/// send's ICR_HI, and the resumed send then pairs its own LO with the
+/// ISR's HI. Every post-boot sender goes through here; INIT/SIPI
+/// writes stay bare on purpose (the boot sequence runs before any IDT
+/// is live, so nothing can preempt it).
+///
+// SAFETY: same contract as `lapic_write` -- LAPIC MMIO window mapped;
+/// `apic_id` is a resolved xAPIC destination id.
+pub(crate) unsafe fn send_icr_atomic(apic_id: u8, vector: u8) -> bool {
+    crate::arch::x86_64::interrupts::without_interrupts(|| {
+        // SAFETY: callee contract -- LAPIC MMIO window mapped; reg is a
+        // LAPIC offset.
+        unsafe {
+            if !icr_wait_idle() {
+                return false;
+            }
+            lapic_write(0x310, (apic_id as u32) << 24);
+            lapic_write(0x300, 0x0000_4000 | vector as u32);
+            true
+        }
+    })
 }
 
 /// Runtime IPI boundary: logical identity is resolved to the xAPIC destination
 /// immediately before the existing ICR write. INIT/SIPI deliberately do not use
 /// this function in R0.2B-I.1.
+///
+/// F-IRQ-2: the resolve + send runs inside `without_interrupts` — the
+/// `R02BI1_FROZEN_TOPOLOGY` lock is a `spin::Mutex`, so an ISR that
+/// sent an IPI while a preempted send held that lock would deadlock
+/// the same CPU, and the torn-ICR window applies to the ICR pair
+/// itself. The topology clone and both register writes are atomic
+/// with respect to interrupt delivery.
 #[cfg(feature = "r02b-i1-logical-topology")]
 // SAFETY: contract -- `apic_id`/`logical` names a live AP; LAPIC window mapped.
 pub unsafe fn send_ipi_to_logical(
     logical: crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId,
     vector: u8,
 ) -> Result<(), crate::arch::x86_64::smp_bootstrap_model::ModelError> {
-    let topology = r02bi1_topology()?;
-    let apic_id = topology.logical_to_apic(logical)?;
-    let apic_id = u8::try_from(apic_id)
-        .map_err(|_| crate::arch::x86_64::smp_bootstrap_model::ModelError::UnsupportedIcrTarget)?;
-    // SAFETY: callee contract -- LAPIC MMIO window mapped; reg is a LAPIC offset.
-    unsafe {
-        // fix-w25-sched-smp (F-SCHED-6): bounded ICR wait -- a wedged
-        // delivery bit reports OfflineIcrTarget (the target's queue is
-        // unreachable this send) instead of parking a sender that may
-        // still hold scheduler locks.
-        if !icr_wait_idle() {
+    crate::arch::x86_64::interrupts::without_interrupts(|| {
+        let topology = r02bi1_topology()?;
+        let apic_id = topology.logical_to_apic(logical)?;
+        let apic_id = u8::try_from(apic_id).map_err(|_| {
+            crate::arch::x86_64::smp_bootstrap_model::ModelError::UnsupportedIcrTarget
+        })?;
+        // SAFETY: callee contract -- LAPIC MMIO window mapped.
+        let sent = unsafe { send_icr_atomic(apic_id, vector) };
+        if !sent {
             return Err(crate::arch::x86_64::smp_bootstrap_model::ModelError::OfflineIcrTarget);
         }
-        lapic_write(0x310, (apic_id as u32) << 24);
-        lapic_write(0x300, 0x0000_4000 | vector as u32);
-    }
-    Ok(())
+        Ok(())
+    })
 }
 
 #[inline]

@@ -334,10 +334,20 @@ mod tests {
                 "F-SCHED-6 ICR needle missing: {needle}"
             );
         }
+        // Re-aim (merge-fix-irq-ipi integrator): the four send sites
+        // now route through `send_icr_atomic`, which gates the
+        // delivery-pending wait on `icr_wait_idle` internally -- the
+        // per-site gate collapsed into the helper; the four callers
+        // are the three broadcast arms + send_ipi_to_logical.
         assert_eq!(
             count(&smp, "if !icr_wait_idle() {"),
-            4,
-            "F-SCHED-6: not all four send sites gate on icr_wait_idle"
+            1,
+            "F-SCHED-6: send_icr_atomic does not gate on icr_wait_idle"
+        );
+        assert_eq!(
+            count(&smp, "send_icr_atomic("),
+            5,
+            "F-SCHED-6: not all four send sites route through send_icr_atomic"
         );
         assert!(
             smp.contains(
