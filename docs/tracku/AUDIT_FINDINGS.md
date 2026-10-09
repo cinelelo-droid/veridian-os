@@ -270,7 +270,7 @@ IPC endpoint core audit (queue discipline under destroy/migration, badge integri
 
 | ID | Sev | Finding | Site | Fix lane | Status |
 |----|-----|---------|------|----------|--------|
-| F-IE-1 | m | five residual idx-only `unblock_thread(` arms on SignalDelivery/commit-consumer paths -- destructure `..` past a generation the machinery already resolved; `alloc_slot` not CAP-serialized so remote delete+spawn in the gap lands stamp+wake on fresh incarnation | abi.rs:1317, abi.rs:1327, interrupts.rs:852, space.rs:6517, space.rs:6525 | w25-fix-ipc-signal-wake | OPEN |
+| F-IE-1 | m | five residual idx-only `unblock_thread(` arms on SignalDelivery/commit-consumer paths -- destructure `..` past a generation the machinery already resolved; `alloc_slot` not CAP-serialized so remote delete+spawn in the gap lands stamp+wake on fresh incarnation | abi.rs:1317, abi.rs:1327, interrupts.rs:852, space.rs:6517, space.rs:6525 | w25-fix-ipc-signal-wake | MERGED (PR #747) |
 | F-IE-2 | n | `reply_owed` unconditional overwrite -- silent orphan (seL4-faithful shape) | ipc endpoint core | -- | RULED (record; contract shape) |
 | F-IE-3 | n | `Notification::signal()` drops the popped generation (latent) | ipc endpoint core | -- | OPEN (record) |
 | F-IE-4 | n | reclaim wake `space.rs:1615` idx-only -- verified safe-by-lifecycle | kernel/src/cap/space.rs:1615 | -- | RULED (record; lifecycle-closed) |
@@ -292,6 +292,41 @@ Retype transaction audit (`SYS_RETYPE` -> `retype_into_slot` -> `untyped.retype`
 
 | ID | Sev | Finding | Site | Fix lane | Status |
 |----|-----|---------|------|----------|--------|
+| F-UR-1 | M | carved phys reaches userspace unscrubbed -- `untyped.retype` is pure accounting (zero `write_bytes`), Frame arm mints bare `phys_base`, `SYS_FRAME_MAP` installs it raw, PMM never scrubs on alloc/free. `SYS_VSPACE_MAP_ANON` zeroes the identical hazard (F-22-13) -- retype is the unpatched sibling; any untyped-cap holder can read recycled phys contents | kernel/src/cap/untyped.rs:161-206, kernel/src/syscall/mod.rs:1898-2006 | w25-fix-untyped-retype | MERGED (PR #748) |
+| F-UR-2 | m | per-domain bound is untyped bytes while objects land in the single global CAP_SPACE registries (256 ep/notif/cnode/tcb): ~16 KiB of a 4 MiB bootstrap untyped fills the endpoint table -> cross-domain object-creation DoS, no per-domain quota | kernel/src/cap/space.rs:202-209 | w25-fix-untyped-retype | MERGED (PR #748) |
+| F-UR-3 | n | inverted non-RAM refusal message | untyped.rs:3091 | w25-fix-untyped-retype | MERGED (PR #748) |
+| F-UR-4 | n | slot-20/21 foreign untypeds lack overlap check (conditional double IoMem ownership) | untyped.rs slot table | w25-fix-untyped-retype | MERGED (PR #748) |
+| F-UR-5 | n | `UntypedMemory::new` order guess `saturating_sub(12)` | untyped.rs | -- | MERGED (PR #748) |
+| F-UR-6 | n | undeclared foreign untyped reaches kernel-local MMIO (`0xFEC00000` fallback = LAPIC) | untyped.rs | w25-fix-untyped-retype | MERGED (PR #748) |
+| F-UR-7 | n | stale `MAX_RETYPE_COVERED_DEVICES` comment vs validator `{12,21,30}` | untyped.rs | -- | MERGED (PR #748) |
+
+### audit-pci-config (PR #746)
+
+PCI enumeration + config-space audit (12-file census: pci/* + acpi/{mcfg,dmar,ivrs} + iommu/scope + virtio/{transport,handoff} + platform/interrupt). Verdict 0C/0M/6m/6n + 1 withdrawn (F-PCI-13 self-audit). All capchain walkers verified bounded; source-ids pure BDF encodes.
+
+| ID | Sev | Finding | Site | Fix lane | Status |
+|----|-----|---------|------|----------|--------|
+| F-PCI-1 | P1 | BAR-probe restore leg discards every write error (`let _ =` x7): EcamTransient between mask-read and restore leaves BAR at 0xFFFF_FFFF while COMMAND restore re-enables MSE+BME; no restore-incomplete flag | kernel/src/main.rs:1017-1033 | w25-fix-pci-config | MERGED (PR #750) |
+| F-PCI-2 | P1 | probe arm loop header-blind: arms 6 BARs + ROM on every DMAR ENDPOINT function with no header_type gate -- on type-1, offsets are bus-number/forwarding regs; fabricated masks decode phantom MmioWindows | kernel/src/main.rs:980-1026 | w25-fix-pci-config | MERGED (PR #750) |
+| F-PCI-3 | P1 | authored MMIO windows checked only vs device-record overlaps, never vs physical map/kernel/firmware -- BAR-over-RAM authors a real MmioWindow grant | platform/device_tree.rs author_mmio_window + iommu_wiring.rs author_bar_window | w25-fix-pci-config | MERGED (PR #750) |
+| F-PCI-4 | P2 | probe COMMAND RMW covers STATUS high half under RW1C -- parity/abort evidence silently consumed (door path avoids this) | kernel/src/main.rs:965-1031 | w25-fix-pci-config | MERGED (PR #750) |
+| F-PCI-5 | P2 | isolation-key derivation trusts device-programmed bytes: bridge_scope_claim resolves subordinate range + walk_upstream picks parent from device-reported regs (emulated-device class) | iommu/intel_vtd.rs:332-370 + pci/capchain.rs:449-571 | w25-fix-pci-config | MERGED (PR #750) |
+| F-PCI-6 | P2 | interrupt_msi_bind bounds table_index <= 0x7FF (ABI) but never vs declared vector count -- out-of-table bind mints real IRTE + band slot | kernel/src/cap/space.rs:4783-4786 | w25-fix-pci-config | MERGED (PR #750) |
+| F-PCI-7 | n | door walk->write TOCTOU on live chain (bounded blast radius, device owns own bytes) | cap/space.rs:4400-4414 vs pci/ecam.rs:500-544 | -- | RULED (record) |
+| F-PCI-8 | n | config_phys never re-bounds device<32/function<8 (latent; every caller bounds upstream) | pci/ecam.rs:288-300 + pci/device.rs | w25-fix-pci-config | MERGED (PR #750) |
+| F-PCI-9 | n | decode_claim_target hardcodes segment 0 | cap/space.rs:2131-2146 | -- | RULED (record; coverage limit) |
+| F-PCI-10 | n | register_device admits duplicate BDFs; two mint-once latches per physical device (latent, no live trigger) | virtio/handoff.rs:182-197,253-263,332-337 | w25-fix-pci-config | MERGED (PR #750) |
+| F-PCI-11 | n | virtio vendor-cap walker spec-lenient (no 0x40..=0xFC/alignment gate; bounded by 48-hop+in-dump) | virtio/transport.rs:158-233 | -- | RULED (record) |
+| F-PCI-12 | n | push_device no dedup + 64-device silent drop (latent; fail-closed direction) | pci/topology.rs:25-30 + pci/ecam.rs:63-76 | -- | RULED (record) |
+| F-PCI-13 | -- | WITHDRAWN by audit self-audit (R0_14 167,338 cell live-true under wc_loc convention incl. non-UTF-8 kernel/src/test.rs +1) | docs/ring0/R0_14_TCB_STATEMENT.md:530 | -- | WITHDRAWN |
+
+### rev-w25-audit-ipc-endpoint (PR #749)
+
+Hostile re-verification of the audit-ipc-endpoint chain -- CLEAN 0c/0M/0m/1n. Every F-IE site re-read, every census re-derived, merge fidelity verified (kernel/src delta merge->tip: EMPTY).
+
+| ID | Sev | Finding | Site | Fix lane | Status |
+|----|-----|---------|------|----------|--------|
+| F-IE-REV-1 | n | audit pin bookkeeping raw END asserts displaced by successor landings (ambient verbatim-admit drift) | r_audit_ipc_endpoint.rs bookkeeping | -- | healed inline post-#749 by integrator (successor_admits hatches) | MERGED |
 | F-UR-1 | M | carved phys reaches userspace unscrubbed -- `untyped.retype` is pure accounting (zero `write_bytes`), Frame arm mints bare `phys_base`, `SYS_FRAME_MAP` installs it raw, PMM never scrubs on alloc/free. `SYS_VSPACE_MAP_ANON` zeroes the identical hazard (F-22-13) -- retype is the unpatched sibling; any untyped-cap holder can read recycled phys contents | kernel/src/cap/untyped.rs:161-206, kernel/src/syscall/mod.rs:1898-2006 | w25-fix-untyped-retype | OPEN |
 | F-UR-2 | m | per-domain bound is untyped bytes while objects land in the single global CAP_SPACE registries (256 ep/notif/cnode/tcb): ~16 KiB of a 4 MiB bootstrap untyped fills the endpoint table -> cross-domain object-creation DoS, no per-domain quota | kernel/src/cap/space.rs:202-209 | w25-fix-untyped-retype | OPEN |
 | F-UR-3 | n | inverted non-RAM refusal message | untyped.rs:3091 | w25-fix-untyped-retype | OPEN (record) |

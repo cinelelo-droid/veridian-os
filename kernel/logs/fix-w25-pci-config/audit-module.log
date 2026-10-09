@@ -1,0 +1,35 @@
+test r_audit_pci_config::tests::window_diff_is_records_only ... ok
+test r_audit_pci_config::tests::census_re_derived_at_pin_point ... FAILED
+test r_audit_pci_config::tests::lane_records_admitted ... ok
+
+failures:
+
+---- r_audit_pci_config::tests::lexical_recount_matches_doc stdout ----
+
+thread 'r_audit_pci_config::tests::lexical_recount_matches_doc' (19738) panicked at src/r_audit_pci_config.rs:188:9:
+assertion `left == right` failed: scope line census drifted
+  left: 3739
+ right: 3699
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- r_audit_pci_config::tests::defect_state_pins stdout ----
+
+thread 'r_audit_pci_config::tests::defect_state_pins' (19735) panicked at src/r_audit_pci_config.rs:225:9:
+F-PCI-1 healed: ROM restore no longer swallows the write error
+
+---- r_audit_pci_config::tests::census_re_derived_at_pin_point stdout ----
+
+thread 'r_audit_pci_config::tests::census_re_derived_at_pin_point' (19734) panicked at src/r_audit_pci_config.rs:338:9:
+assertion `left == right` failed: TRACK-U row census
+  left: 1162
+ right: 1161
+
+
+failures:
+    r_audit_pci_config::tests::census_re_derived_at_pin_point
+    r_audit_pci_config::tests::defect_state_pins
+    r_audit_pci_config::tests::lexical_recount_matches_doc
+
+test result: FAILED. 4 passed; 3 failed; 0 ignored; 0 measured; 14169 filtered out; finished in 0.03s
+
+error: test failed, to rerun pass `--lib`

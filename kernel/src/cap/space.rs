@@ -168,12 +168,22 @@ const MAX_CSPACE_WALK_DEPTH: usize = 8;
 // F-MM-1-7: crate-visible so the syscall doors that size mapping
 // scratch arrays derive from it instead of re-typing the literal.
 pub(crate) const MAX_MAPPINGS: usize = 4;
-/// F-24.8a-1: a retype IoMem window is always exactly one 4 KiB page
-/// (`size_bits=12, count=1`) and declared windows are aligned
-/// page-multiples that never overlap each other -- so `covered` holds at
-/// most one device in practice. The bound is defensive slack against
-/// future window-model changes; overflow fails closed.
+/// F-24.8a-1 + F-UR-7: a retype IoMem window spans one leaf granule
+/// (`size_bits` in {12,21,30}, `count=1` -- validator at
+/// `validate_retype_request`), so a 2 MiB / 1 GiB window can
+/// legitimately cover several declared devices. The bound keeps the
+/// covered-device bind loop bounded; overflow fails closed.
 const MAX_RETYPE_COVERED_DEVICES: usize = 8;
+
+/// F-UR-6 (w25-fix-untyped-retype): physical windows the kernel
+/// programs through the direct map -- the slot-20 foreign untyped must
+/// never cover them or INV-DD-12 minting would hand live IoMem caps
+/// over kernel-local registers to the SystemManager root. Bases:
+/// mm/mod.rs IOAPIC identity map and mm/tlb.rs `LAPIC_BASE`.
+const KERNEL_OWNED_MMIO: &[(u64, u64)] = &[
+    (0xFEC0_0000, 0x1000), // IOAPIC -- mm/mod.rs identity map
+    (0xFEE0_0000, 0x1000), // LAPIC -- mm/tlb.rs LAPIC_BASE
+];
 
 /// Bootstrap distribution profile for a new process root CSpace (ADR-0005).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -2930,12 +2940,52 @@ impl CapabilitySpace {
         let mut found_reserved = false;
         // SAFETY: the static is written once during init before concurrent readers run.
         let boot_info = unsafe { crate::BOOT_INFO };
+        // F-UR-4 (w25-fix-untyped-retype): the framebuffer range slot 21
+        // describes is computed before the slot-20 scan so a candidate
+        // that covers it (or a kernel-owned MMIO window, F-UR-6) is
+        // skipped -- two independent watermarks must never carve the
+        // same phys page.
+        let fb_range = boot_info
+            .and_then(|info| info.framebuffer)
+            .and_then(|fb| fb.address.checked_add(fb.size).map(|end| (fb.address, end)));
         if let Some(info) = boot_info {
             let regions = info.memory_map.regions();
             for region in regions {
                 if region.kind != veridian_shared::boot_info::MemoryRegionKind::Usable {
                     let base = region.start;
                     let size_bits = 12; // 4 KiB
+                    // F-UR-4 + F-UR-6 (w25-fix-untyped-retype): the page
+                    // must lie whole inside its declared descriptor and
+                    // overlap none of: a kernel-owned MMIO window
+                    // (IOAPIC/LAPIC -- the kernel programs those
+                    // registers itself), a bootloader-reserved range, or
+                    // the framebuffer range slot 21 describes.
+                    let blocked = match MmioWindow::new(base, 1u64 << size_bits) {
+                        Ok(candidate) => {
+                            let cand_end = base + (1u64 << size_bits);
+                            // The host BootInfo carries only memory_map +
+                            // framebuffer; the bootloader-reserved leg is
+                            // bare-metal-only there.
+                            #[cfg(target_os = "none")]
+                            let reserved_blocked = info
+                                .reserved_ranges
+                                .iter()
+                                .take(info.reserved_count as usize)
+                                .any(|&(rs, re)| base < re && rs < cand_end);
+                            #[cfg(not(target_os = "none"))]
+                            let reserved_blocked = false;
+                            KERNEL_OWNED_MMIO.iter().any(|&(kbase, klen)| {
+                                MmioWindow::new(kbase, klen)
+                                    .map_or(false, |kwin| kwin.overlaps(candidate))
+                            }) || reserved_blocked
+                                || fb_range
+                                    .map_or(false, |(fs, fe)| base < fe && fs < cand_end)
+                        }
+                        Err(_) => true, // an inexpressible window can never retype
+                    };
+                    if blocked || region.size < (1u64 << size_bits) {
+                        continue;
+                    }
                     if let Ok(ut_handle) = self.alloc_untyped(UntypedMemory::new_foreign(
                         crate::mm::address::PhysAddr::new(base),
                         size_bits,
@@ -2963,21 +3013,14 @@ impl CapabilitySpace {
             }
         }
         if !found_reserved {
-            let base = 0xFEC00000u64;
-            let size_bits = 12;
-            let ut_handle = self.alloc_untyped(UntypedMemory::new_foreign(
-                crate::mm::address::PhysAddr::new(base),
-                size_bits,
-            ))?;
-            let ut_cap = Capability::for_object(CapType::Untyped, CapRights::ALL, ut_handle);
-            self.insert_cap_slot(
-                root_cnode_id,
-                veridian_shared::slot_layout::BOOTSTRAP_ROOT_MMIO_RESERVED_SLOT as usize,
-                ut_cap,
-            )?;
+            // F-UR-6 (w25-fix-untyped-retype): no fixed fallback -- the
+            // old 0xFEC00000 arm pinned the IOAPIC page verbatim and
+            // handed the SystemManager root a retypeable cap over
+            // kernel-local MMIO. An absent slot-20 fails closed: mint
+            // copies tolerate the empty slot and the declared-device
+            // claim path is unaffected.
             crate::serial_println!(
-                "[CAP] Created fallback MMIO/Reserved Untyped at slot 20 for phys {0:#x}",
-                base
+                "[CAP] No eligible Reserved/MMIO region for slot 20 (kernel-owned/fb/reserved overlap or none mapped)"
             );
         }
 
@@ -3122,8 +3165,67 @@ impl CapabilitySpace {
             }
         } else {
             if !in_usable {
-                return Err("Non-RAM/Reserved memory can only be retyped to normal kernel objects");
+                // F-UR-3 (w25-fix-untyped-retype): refusal text restored
+                // to the arm it guards -- the IoMem arm is the only path
+                // that may retype outside usable RAM.
+                return Err("Non-RAM/Reserved memory can only be retyped to IoMem");
             }
+        }
+
+        // R-19-2: record the exact parentage (untyped index + slot
+        // generation) -- hoisted ahead of the carve so the F-UR-2 quota
+        // below can count this untyped's live children before the
+        // watermark moves.
+        let source_gen = self.untypeds[(source_untyped_id - 1) as usize].generation;
+        let parent_ref = ParentRef::Untyped {
+            index: source_untyped_id as u16,
+            generation: source_gen,
+        };
+
+        // F-UR-2 (w25-fix-untyped-retype): registry objects land in the
+        // single global CAP_SPACE tables while the per-domain bound is
+        // untyped BYTES -- and the carved bytes are phantom (registry
+        // objects never occupy them), so ~16 KiB of budget can fill the
+        // 256-entry endpoint table: a cross-domain object-creation DoS.
+        // The seL4 contract says the untyped IS the quota; make it the
+        // quota for the scarce resource the carve actually consumes:
+        // each untyped mints at most a quarter of each registry table,
+        // so one untyped can never fill a table and a domain's registry
+        // footprint stays bounded by the untypeds it was granted.
+        // Phys-bearing types (Frame/IoMem) keep the byte bound -- their
+        // carve consumes the range the object names.
+        let live_children = match object_type {
+            CapType::Endpoint => self
+                .endpoints
+                .iter()
+                .filter(|slot| slot.has_parent(parent_ref))
+                .count(),
+            CapType::Notification => self
+                .notifications
+                .iter()
+                .filter(|slot| slot.has_parent(parent_ref))
+                .count(),
+            CapType::CNode => self
+                .cnodes
+                .iter()
+                .filter(|slot| slot.has_parent(parent_ref))
+                .count(),
+            CapType::Tcb => self
+                .tcbs
+                .iter()
+                .filter(|slot| slot.has_parent(parent_ref))
+                .count(),
+            _ => 0,
+        };
+        let registry_quota = match object_type {
+            CapType::Endpoint => MAX_REGISTRY_ENDPOINTS / 4,
+            CapType::Notification => MAX_REGISTRY_NOTIFICATIONS / 4,
+            CapType::CNode => MAX_REGISTRY_CNODES / 4,
+            CapType::Tcb => MAX_REGISTRY_TCBS / 4,
+            _ => usize::MAX,
+        };
+        if live_children.saturating_add(count as usize) > registry_quota {
+            return Err("untyped registry-object quota exhausted");
         }
 
         let pre_watermark;
@@ -3157,13 +3259,28 @@ impl CapabilitySpace {
             }
         };
 
-        // R-19-2: record the exact parentage (untyped index + slot generation)
-        // on the newly allocated child slot.
-        let source_gen = self.untypeds[(source_untyped_id - 1) as usize].generation;
-        let parent_ref = ParentRef::Untyped {
-            index: source_untyped_id as u16,
-            generation: source_gen,
-        };
+        // F-UR-1 (w25-fix-untyped-retype): a Frame cap hands its carved
+        // phys to the holder verbatim -- every consumer (SYS_FRAME_MAP,
+        // the DMA and gmem install legs) maps the raw range, so the
+        // F-22-13 hazard class (PMM-recycled contents leaking across
+        // domains) lives at the carve, not at any one door. Scrub the
+        // range once here -- the seL4 retype-clear model -- covering all
+        // consumers at a single point. Only Frame is a phys-bearing RAM
+        // type: IoMem carves device ranges that must never be written,
+        // and the registry-only types expose no phys to the cap holder.
+        // Bare-metal only: on host the direct map does not exist.
+        #[cfg(target_os = "none")]
+        if object_type == CapType::Frame {
+            let frame_ptr = retyped
+                .phys_base
+                .as_u64()
+                .checked_add(crate::mm::address::DIRECT_MAP_OFFSET)
+                .expect("phys + direct-map offset overflows") as *mut u8;
+            // SAFETY: `frame_ptr` names the just-carved untyped window --
+            // usable RAM is direct-map resident and `total_size` was
+            // bound-checked against the untyped's own extent above.
+            unsafe { core::ptr::write_bytes(frame_ptr, 0, total_size as usize) };
+        }
 
         // A-19-4 (§3.8): the first cap of a carved object never exceeds the
         // authority of the source Untyped cap -- READ/WRITE/GRANT intersect,
@@ -4934,6 +5051,47 @@ impl CapabilitySpace {
         if !declares_msi {
             return Err(MsiBindError::KindAbsent);
         }
+        // w25-fix-pci-config (F-PCI-6): the 11-bit ceiling above is the
+        // ABI namespace bound, not the FUNCTION's own bound -- a bind
+        // past the declared MSI/MSI-X vector count mints a real IRTE
+        // and a reserved-band vector for an interrupt the device can
+        // never raise. The record's `msi_capability` evidence names
+        // each observed cap-header offset; read the declared count
+        // through the door's bounded ECAM read at that offset (MSI:
+        // message-control MMC field dword[19:17] -> 1<<n messages;
+        // MSI-X: message-control table size dword[26:16] + 1) and
+        // refuse an index outside every covering declaration's count.
+        // An unreadable control dword makes the declared count
+        // unproven -- fail closed, never guess.
+        let declared_limit = claim_inventory_tree()
+            .and_then(|tree| tree.device(&device))
+            .and_then(|record| record.resources().msi_capability())
+            .filter(|evidence| !evidence.list_malformed)
+            .map(|evidence| {
+                let msi_count = evidence
+                    .msi_offset
+                    .and_then(|offset| {
+                        crate::pci::ecam::door_cfg_read(bdf, u16::from(offset)).ok()
+                    })
+                    .map(|dword| 1u16 << ((dword >> 17) & 0x7))
+                    .unwrap_or(0);
+                let msix_count = evidence
+                    .msix_offset
+                    .and_then(|offset| {
+                        crate::pci::ecam::door_cfg_read(bdf, u16::from(offset)).ok()
+                    })
+                    .map(|dword| ((dword >> 16) & 0x7FF) as u16 + 1)
+                    .unwrap_or(0);
+                msi_count.max(msix_count)
+            });
+        match declared_limit {
+            Some(limit) if table_index < limit => {}
+            _ => {
+                return Err(MsiBindError::Invalid(
+                    "MSI table index exceeds the function's declared vector count",
+                ));
+            }
+        }
 
         let notification_cap = self
             .lookup_slot_cap(root_cnode.id, notification_cptr)
@@ -6543,23 +6701,52 @@ impl CapabilitySpace {
                     // spliced and armed, not just the wait queue.
                     match self.signal_notification_word_deliver_id(notif_id, word) {
                         Some(SignalDelivery::BoundWaiter {
-                            thread_idx, word, ..
+                            thread_idx,
+                            generation,
+                            word,
                         }) => {
-                            crate::sched::scheduler::with_tcb_mut(thread_idx, |tcb| {
-                                tcb.notification_bits = word;
-                                tcb.ipc_notified = true;
-                                tcb.ipc_deadline = 0;
-                                tcb.ipc_timed_out = false;
-                            });
-                            crate::sched::scheduler::unblock_thread(thread_idx);
+                            // w25-ipc-signal-wake (F-IE-1): stamp + wake
+                            // revalidate the (idx, generation) the bound
+                            // consult resolved under this same hold --
+                            // `alloc_slot` is not CAP-serialized, so a
+                            // remote delete+spawn in the gap must not
+                            // inherit either.
+                            let armed = crate::sched::scheduler::with_tcb_mut_if_generation(
+                                thread_idx,
+                                generation,
+                                |tcb| {
+                                    tcb.notification_bits = word;
+                                    tcb.ipc_notified = true;
+                                    tcb.ipc_deadline = 0;
+                                    tcb.ipc_timed_out = false;
+                                },
+                            );
+                            if armed.is_some() {
+                                crate::sched::scheduler::unblock_thread_if_generation(
+                                    thread_idx, generation,
+                                );
+                            }
                         }
                         Some(SignalDelivery::QueueWaiter {
-                            thread_idx, word, ..
+                            thread_idx,
+                            generation,
+                            word,
                         }) => {
-                            crate::sched::scheduler::with_tcb_mut(thread_idx, |tcb| {
-                                tcb.notification_bits = word;
-                            });
-                            crate::sched::scheduler::unblock_thread(thread_idx);
+                            // w25-ipc-signal-wake (F-IE-1): same
+                            // generation-exact stamp+wake as the door
+                            // arm -- a recycled slot drops both.
+                            let armed = crate::sched::scheduler::with_tcb_mut_if_generation(
+                                thread_idx,
+                                generation,
+                                |tcb| {
+                                    tcb.notification_bits = word;
+                                },
+                            );
+                            if armed.is_some() {
+                                crate::sched::scheduler::unblock_thread_if_generation(
+                                    thread_idx, generation,
+                                );
+                            }
                         }
                         Some(SignalDelivery::Idle) | None => {}
                     }

@@ -1,0 +1,54 @@
+rev-w25-audit-ipc-endpoint -- audit records honesty at merged tip
+=================================================================
+Review cut: wave1/integration tip 1f8316d0dee09829ee904d7822255e45bb6b0308
+
+TRACK-U-NATIVE-USERLAND.md:
+  `| audit-ipc-endpoint |` row present -- mid-table now (merge-29's
+  `| audit-merge-29-w1 |` appended chronologically after it). Row
+  content re-read: cites `lane/w25-audit-ipc-endpoint`, the audit
+  doc, sidecar, verdict 0c/0M/1m/3n, F-IE-1..4 enumeration,
+  `r_audit_ipc_endpoint` 16 tests, gates. Honest.
+
+lib.rs admits (kernel/tests/r01a-host/src/lib.rs):
+  - MODS sorted seat :11569 -- `r_audit_ipc_endpoint` after
+    `r_audit_door2`, before `r_audit_loader`, with Re-aim comment.
+  - ROWS sorted seat :12949 -- `| audit-ipc-endpoint |` after
+    `| audit-ipc-1 |`, before `| audit-kvcache-1 |`, with Re-aim
+    comment.
+  - END decl :29541-29542 -- `/* Re-aim (audit-ipc-endpoint): this
+    lane's END decl */ pub mod r_audit_ipc_endpoint;` with the lane
+    comment block, inside the w25-heal-ambient20 tail region.
+  All three admitted and correctly seated.
+
+.gitignore negations (all present):
+  !kernel/logs/audit-ipc-endpoint/**/*.{log,txt}
+  !kernel/logs/audit-ipc-endpoint/**/*.log        (unbraced twin)
+  !kernel/logs/audit-ipc-endpoint/**/*.txt        (unbraced twin)
+  !kernel/logs/solo-integration/audit-ipc-endpoint.cmd.txt
+
+Evidence dir kernel/logs/audit-ipc-endpoint/ (4 files, all live-true):
+  wake-sites.txt            -- the 6 idx-only wakes, verbatim
+  blocked-on-writes.txt     -- the 16+1 census, verbatim
+  reply-slot-sites.txt      -- the 34-write census, verbatim
+  queue-commit-sites.txt    -- commit->effect pairs, verbatim
+
+Sidecar kernel/logs/solo-integration/audit-ipc-endpoint.cmd.txt
+(92 lines): TIMESTAMP/RUNNER/BASE/BRANCH/PR/VERDICT/HOSTILE METHOD/
+INVOCATION/EVIDENCE/GATES/PAIRED ATTRIBUTION/RESIDUALS all present;
+gate tails verbatim incl. own-module "13 passed; 3 failed" (true at
+lane head; see gate-rerun.txt for the merged-tip re-run) and
+abi-freeze PASS x3 + merge-resolution note.
+
+AUDIT_FINDINGS.md :267-276 (post-#743/#744 integrator heal):
+  F-IE-1 OPEN -> routed `w25-fix-ipc-signal-wake`
+  F-IE-2 RULED
+  F-IE-3 OPEN (record)
+  F-IE-4 RULED
+  Attribution honest; this review does not touch the ledger
+  (dispatch: AUDIT_FINDINGS.md: do NOT touch).
+
+Pin module census claims (r_audit_ipc_endpoint.rs):
+  16 #[test] fns total == sidecar "16 tests" claim; 12 green +
+  bookkeeping + 3 defect at merged tip (13 green + 3 defect at
+  lane head -- the one delta is the displaced bookkeeping pin,
+  F-IE-REV-1).

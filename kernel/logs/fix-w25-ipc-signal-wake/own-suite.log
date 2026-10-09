@@ -1,0 +1,5 @@
+test r_fix_w25_ipc_signal_wake::tests::fix_bookkeeping ... ok
+test r_fix_w25_ipc_signal_wake::tests::fix_scope_defect_sites_only ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 14150 filtered out; finished in 0.06s
+

@@ -100,22 +100,12 @@ impl UntypedMemory {
         }
     }
 
-    /// Create a new Untyped memory region.
-    /// Defaults to `PmmOwned` with the order derived from `size_bits - 12`.
-    /// Callers that create device/firmware untypeds must use
-    /// `new_foreign`; callers that know the exact PMM order should use
-    /// `new_owned`.
-    pub fn new(base: PhysAddr, size_bits: u8) -> Self {
-        let order = size_bits.saturating_sub(12);
-        Self::new_owned(base, size_bits, order)
-    }
-
     /// Total size of this untyped region in bytes.
     ///
     /// Uses `checked_shl` so that an invalid `size_bits >= 64` returns 0
     /// instead of invoking undefined behaviour (shift by full bit width).
-    /// All current callers use `size_bits <= 30`, but `new()` is `pub` and
-    /// does not validate, so this is defense-in-depth.
+    /// All current callers use `size_bits <= 30`, but the constructors do
+    /// not validate `size_bits`, so this is defense-in-depth.
     #[inline]
     pub fn size(&self) -> u64 {
         1u64.checked_shl(self.size_bits as u32).unwrap_or(0)
@@ -230,7 +220,9 @@ mod tests {
     /// fails this test (the operation must return an error, never panic).
     #[test]
     fn retype_rejects_overflowing_count() {
-        let mut ut = UntypedMemory::new(PhysAddr::new(0x10_0000), 20); // 1 MiB
+        // F-UR-5: the guessing `new()` is gone -- the PMM order is stated
+        // explicitly (1 MiB = 2^8 pages of 4 KiB above the base granule).
+        let mut ut = UntypedMemory::new_owned(PhysAddr::new(0x10_0000), 20, 8); // 1 MiB
         // 2^62 objects of 4 KiB => 2^74 bytes, overflows u64.
         let overflowing_count: usize = 0x4000_0000_0000_0000;
         let res = ut.retype(CapType::Frame, 12, overflowing_count);
@@ -248,7 +240,7 @@ mod tests {
     /// returns 0, and `retype` fails safely with `InsufficientMemory`.
     #[test]
     fn size_does_not_panic_on_invalid_size_bits() {
-        let mut ut = UntypedMemory::new(PhysAddr::new(0), 64);
+        let mut ut = UntypedMemory::new_owned(PhysAddr::new(0), 64, 52);
         // Without checked_shl, this line panics in debug mode.
         assert_eq!(ut.size(), 0, "size() must return 0 for invalid size_bits");
         // retype must fail, not panic.

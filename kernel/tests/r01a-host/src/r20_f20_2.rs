@@ -142,7 +142,7 @@ mod tests {
         let (mut space, root) = fresh_space();
         // Live untyped as the retype source — the *root* goes stale.
         let ut = space
-            .alloc_untyped(UntypedMemory::new(PhysAddr::new(0xA0_0000), 20))
+            .alloc_untyped(UntypedMemory::new_owned(PhysAddr::new(0xA0_0000), 20, 8))
             .expect("untyped");
         space
             .test_insert_cap(
@@ -176,13 +176,13 @@ mod tests {
         let _g = TEST_LOCK.lock().unwrap();
         let (mut space, root) = fresh_space();
         let ut = space
-            .alloc_untyped(UntypedMemory::new(PhysAddr::new(0xA0_0000), 20))
+            .alloc_untyped(UntypedMemory::new_owned(PhysAddr::new(0xA0_0000), 20, 8))
             .expect("untyped");
         let stale_ut = crate::untyped_h(&space, ut.id);
         // Recycle the untyped slot: free + re-alloc reuses the index.
         space.test_free_untyped(ut.id);
         let ut2 = space
-            .alloc_untyped(UntypedMemory::new(PhysAddr::new(0xB0_0000), 20))
+            .alloc_untyped(UntypedMemory::new_owned(PhysAddr::new(0xB0_0000), 20, 8))
             .expect("recycled untyped");
         assert_eq!(ut2.id, ut.id, "untyped index recycled");
         assert_ne!(stale_ut.generation, ut2.generation);
@@ -206,7 +206,7 @@ mod tests {
         // The *live* handle for the recycled root passes the same gates.
         let live = crate::cnode_h(&space, root);
         let ut = space
-            .alloc_untyped(UntypedMemory::new(PhysAddr::new(0xA0_0000), 20))
+            .alloc_untyped(UntypedMemory::new_owned(PhysAddr::new(0xA0_0000), 20, 8))
             .expect("untyped");
         space
             .test_insert_cap(

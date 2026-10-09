@@ -99,7 +99,11 @@ mod tests {
         // Re-aim (merge-corr-w25-fix-capspace-rev integrator): 19_162
         // -> 19_181 (+19 space/cdt F-CFX-REV heal legs), wrapping_ 2 -> 3,
         // generation 391 -> 393.
-        assert_eq!(lines, 19_181, "scope line total drifted");
+        // Re-aim (w25-fix-ipc-signal-wake): 19_181 -> 19_210 (+29
+        // space.rs -- the two domain-fault owner-signal arms carry the
+        // resolved generation through a gen-exact stamp+wake, F-IE-1),
+        // generation 393 -> 405 (+12).
+        assert_eq!(lines, 19_210, "scope line total drifted");
         for (needle, n) in [
             ("unsafe {", 27usize),
             ("unwrap()", 10),
@@ -127,7 +131,7 @@ mod tests {
             ("unblock_thread", 4),
             (".push(", 65),
             (".pop(", 5),
-            ("generation", 393),
+            ("generation", 405), // Re-aim (w25-fix-ipc-signal-wake): +12 -- the healed arms bind + pass generation on both domain-fault legs
         ] {
             assert_eq!(
                 text.matches(needle).count(),

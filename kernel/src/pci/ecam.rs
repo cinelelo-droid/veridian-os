@@ -289,6 +289,14 @@ fn config_phys(entry: &McfgEntry, bdf: Bdf, offset: u16) -> Result<u64, PciError
     if offset > 0x0ffc || offset & 0x3 != 0 {
         return Err(PciError::EcamOverflow);
     }
+    // w25-fix-pci-config (F-PCI-8): `Bdf` is pub-constructible, so an
+    // out-of-range device/function field would silently slide the
+    // address into a neighbouring bus's window — the field bound is a
+    // caller contract on every live caller today, re-asserted here at
+    // the last line of defense (latent, cheap).
+    if bdf.device >= 32 || bdf.function >= 8 {
+        return Err(PciError::EcamOverflow);
+    }
     let bus_base = entry
         .config_base_for_bus(bdf.bus)
         .map_err(|_| PciError::EcamOverflow)?;

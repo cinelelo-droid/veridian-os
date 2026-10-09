@@ -293,7 +293,7 @@ mod tests {
         // re-anchors on landing).
         assert_eq!(
             tr.lines().filter(|l| l.starts_with("| ")).count(),
-            1_160,
+            1_165,
             "TRACK-U rows: 1,152 audited + own END row + later landings"
         );
     }
@@ -306,7 +306,7 @@ mod tests {
         let lib = read_anchor(LIB);
         let decls: Vec<&str> = lib.lines().filter(|l| l.starts_with("pub mod ")).collect();
         // verbatim-admit-drift class: 1,366 = 1,365 audited + own decl.
-        assert_eq!(decls.len(), 1_373, "pub mod decl census");
+        assert_eq!(decls.len(), 1_378, "pub mod decl census");
         let mut sorted: Vec<&str> = decls.clone();
         sorted.sort_unstable();
         for w in sorted.windows(2) {
@@ -348,7 +348,7 @@ mod tests {
         assert_eq!(
             sites,
             // verbatim-admit-drift class: 1,136 audited tip + own-file sites.
-            1_151 + OWN_FILE_DEFECT_SITES,
+            1_159 + OWN_FILE_DEFECT_SITES,
             "whole-tree defect-site census"
         );
     }
@@ -412,14 +412,14 @@ mod tests {
             text.push_str(&t);
             text.push('\n');
         }
-        assert_eq!(text.matches(".expect(").count(), 209, ".expect( census");
-        assert_eq!(text.matches("unsafe {").count(), 657, "unsafe{{ census");
-        assert_eq!(total_loc, 167_338, "kernel/src total loc");
-        assert_eq!(arch_loc, 20_180, "kernel/src/arch loc");
+        assert_eq!(text.matches(".expect(").count(), 210, ".expect( census");
+        assert_eq!(text.matches("unsafe {").count(), 658, "unsafe{{ census");
+        assert_eq!(total_loc, 167_893, "kernel/src total loc");
+        assert_eq!(arch_loc, 20_185, "kernel/src/arch loc");
         assert_eq!(mm_loc, 6_804, "kernel/src/mm loc");
         // R0_14 statement cells agree.
         let r0 = read_anchor("docs/ring0/R0_14_TCB_STATEMENT.md");
-        for cell in ["167,338", "20,180", "6,804"] {
+        for cell in ["167,893", "20,185", "6,804"] {
             assert!(r0.contains(cell), "R0_14 must carry {cell}");
         }
         // The cap/ census re-anchored by `1054b35f2` to
@@ -445,12 +445,12 @@ mod tests {
         // ambient class -- presence, not liveness, is the
         // pinned claim here).
         let m27 = read_anchor(&format!("{SRC}/r_audit_merge27_w1.rs"));
-        for lit in ["1_160", "1_373", "1_151", "167_338"] {
+        for lit in ["1_165", "1_378", "1_159", "167_893"] {
             assert!(m27.contains(lit), "m27 re-anchored literal {lit} present");
         }
         // m26 sibling-anchor literals present as claimed.
         let m26 = read_anchor(&format!("{SRC}/r_audit_merge26_w1.rs"));
-        for lit in ["1_160", "1_373"] {
+        for lit in ["1_165", "1_378"] {
             assert!(m26.contains(lit), "m26 re-anchored literal {lit} present");
         }
         // cdea0c5a8: the rev pin's census re-anchors carry
@@ -460,7 +460,7 @@ mod tests {
             rev.contains("Re-aim (merge-rev-w25-fix-capspace integrator)"),
             "rev census re-aim tag present"
         );
-        for lit in ["1_160", "1_373", "1_154"] {
+        for lit in ["1_165", "1_378", "1_162"] {
             assert!(rev.contains(lit), "rev re-anchored literal {lit} present");
         }
         // cdea0c5a8: the five F-CFX-REV rows are recorded
@@ -528,8 +528,8 @@ mod tests {
         // The drift is real at tip: m27's asserted
         // literals sit one landing behind live.
         let m27 = read_anchor(&format!("{SRC}/r_audit_merge27_w1.rs"));
-        assert!(m27.contains("1_160"), "m27 rows assert re-anchored");
-        assert!(m27.contains("1_373"), "m27 decls assert re-anchored");
+        assert!(m27.contains("1_165"), "m27 rows assert re-anchored");
+        assert!(m27.contains("1_378"), "m27 decls assert re-anchored");
     }
 
     /// F-AM28-3 (n): `cdea0c5a8` is a single-parent

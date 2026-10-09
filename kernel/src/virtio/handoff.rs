@@ -125,6 +125,13 @@ pub enum HandoffError {
     Integration(IntegrationError),
     /// VirtIO transport-level BAR/MMIO operation failed (e.g. address overflow).
     Transport(TransportError),
+    /// w25-fix-pci-config (F-PCI-10): a second registration offered for
+    /// a BDF the table already records — the BDF names one physical
+    /// function, so a duplicate entry would mint two independent
+    /// `handed_off` latches on one device (`entry_index_for_bdf`
+    /// resolves the first active match while the `_for_bdf` helpers
+    /// stamp every match).
+    DuplicateBdf,
 }
 
 impl From<IntegrationError> for HandoffError {
@@ -187,6 +194,13 @@ pub fn register_device(
 ) -> Result<u64, HandoffError> {
     validate_caps_against_grant(&device, mmio.length())?;
     let mut table = VIRTIO_DEVICES.lock();
+    // w25-fix-pci-config (F-PCI-10): the BDF names one physical
+    // function — a second live entry for it would split the device's
+    // `handed_off` lifecycle across two rows that `_for_bdf` helpers
+    // both resolve. Refuse the duplicate before the slot scan.
+    if table.iter().flatten().any(|e| e.bdf == bdf) {
+        return Err(HandoffError::DuplicateBdf);
+    }
     for (idx, slot) in table.iter_mut().enumerate() {
         if slot.is_none() {
             *slot = Some(VirtioDeviceEntry::new(device, authority, mmio, bdf));
