@@ -109,3 +109,18 @@ HOST ADAPTER INITIALIZATION:
   Fresh direct replay with that adapter: base 3 passed / 5 defect fails,
   corrected 8 passed / 0 failed; same five independent defect witnesses.
   Final clean-tree targeted verification and publication checks follow.
+
+FINAL CLEAN-TREE GATE:
+  TESTED TREE: e7f3220b8d3a816e765aed6a9247fb667c415a82
+  Neutral /tmp; RUSTUP_TOOLCHAIN=nightly-2026-09-02;
+  RUST_MIN_STACK=16777216; R01A_HOST_REPO_ROOT=/workspace/veridian-os;
+  CARGO_TARGET_DIR=/workspace/scratch/veridian-host-target.
+  cargo test --manifest-path /workspace/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib -- r_corr_w25_map_table_retention r_w25_vmm_atomicity r_fix_w25_sys2_atomicity::tests::f_sys2_6_uncertain_err_retains_and_quarantines r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes r_rev_w21_console_open::tests::zero_unowned_production_bytes --test-threads=1
+  test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 13863 filtered out; finished in 0.52s
+  Host fixture was rebuilt by that command using zeroed backing:
+  test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  Production/manifest byte identity with complete-suite content 6ef55207
+  is unchanged. Final metadata commit adds gate records only.
+  Own rustfmt/US-ASCII/diff checks PASS; other production roots untouched.
+  Complete suites remain red as recorded above; final targeted PASS
+  does not claim a full-suite rerun or hardware TLB delivery.
