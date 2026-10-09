@@ -108,7 +108,9 @@ mod tests {
                 .lines()
                 .count();
         }
-        assert_eq!(lines, 60_685, "scope line total drifted");
+        // Re-aim (merge-fix-w25-virtio-dev integrator): 60,685 -> 60,737
+        // (+52 = the fix lane's own text on the scoped surface).
+        assert_eq!(lines, 60_737, "scope line total drifted");
         for (needle, n) in [
             ("forbid(unsafe_code)", 22usize),
             ("unsafe {", 354),
@@ -207,11 +209,14 @@ mod tests {
             q.contains("pub const SPEC_MAX_TOTAL_BYTES: u64 = 1 << 32;"),
             "F-VD-1: SPEC_MAX_TOTAL_BYTES declaration drifted"
         );
+        // Re-aim (merge-fix-w25-virtio-dev integrator): the defect
+        // pin asserted the bound ABSENT; the heal landed
+        // `*total_bytes > SPEC_MAX_TOTAL_BYTES` in both chain-walk
+        // legs (:761 indirect, :844 direct). Flipped to assert the
+        // enforced state -- green post-fix.
         assert!(
-            !q.contains("total_bytes > SPEC_MAX_TOTAL_BYTES")
-                && !q.contains("total_bytes >= SPEC_MAX_TOTAL_BYTES")
-                && !q.contains("> SPEC_MAX_TOTAL_BYTES"),
-            "F-VD-1 healed: the VMM engine now enforces the chain-total bound -- re-aim this pin"
+            q.contains("total_bytes > SPEC_MAX_TOTAL_BYTES"),
+            "F-VD-1 regressed: the VMM engine no longer enforces the chain-total bound"
         );
         let con = std::fs::read_to_string(repo_root().join("vmm_smoke/src/virtio/console.rs"))
             .expect("console.rs");
@@ -228,18 +233,24 @@ mod tests {
         let engine_contact = svc
             .find("self.dev.queue_engine(Q_RX)")
             .unwrap_or(usize::MAX);
+        // Re-aim (merge-fix-w25-virtio-dev integrator): flipped to
+        // assert the healed ordering -- engine gate precedes the
+        // empty-wire early-out (:374 engine, :379 rx_len).
         assert!(
-            empty_first < engine_contact,
-            "F-VD-3 healed: console service_rx now reaches the queue engine before the empty-wire early-out -- re-aim this pin"
+            engine_contact < empty_first,
+            "F-VD-3 regressed: console service_rx empty-wire early-out precedes the queue engine gate"
         );
         let pci = std::fs::read_to_string(repo_root().join("vmm_smoke/src/virtio/pci.rs"))
             .expect("pci.rs");
         let dec = &pci[pci.find("fn msix_decide").expect("msix_decide")..];
         let dec_end = dec.find("\n    ///").unwrap_or(dec.len());
         let body = &dec[..dec_end.min(6_000)];
+        // Re-aim (merge-fix-w25-virtio-dev integrator): flipped to
+        // assert the gated state -- BUS_MASTER now in the MSI-X
+        // decision conjunct list (:1471).
         assert!(
-            !body.contains("BUS_MASTER"),
-            "F-VD-4 healed: msix_decide now gates on bus-master -- re-aim this pin"
+            body.contains("BUS_MASTER"),
+            "F-VD-4 regressed: msix_decide no longer gates on bus-master"
         );
     }
 
