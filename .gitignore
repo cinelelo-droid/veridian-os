@@ -2811,3 +2811,12 @@ kernel/logs/w13-virtio-rng/**/target/
 # fix-w25-capspace sidecar rides kernel/logs/
 # solo-integration/ (not the lane's own dir):
 !kernel/logs/solo-integration/fix-w25-capspace.cmd.txt
+# rev-w25-fix-capspace evidence dir (the hostile review's
+# re-derivation records live under
+# kernel/logs/rev-w25-fix-capspace/).
+!kernel/logs/rev-w25-fix-capspace/**/*.{log,txt}
+!kernel/logs/rev-w25-fix-capspace/**/*.log
+!kernel/logs/rev-w25-fix-capspace/**/*.txt
+# rev-w25-fix-capspace sidecar rides kernel/logs/
+# solo-integration/ (not the lane's own dir):
+!kernel/logs/solo-integration/rev-w25-fix-capspace.cmd.txt

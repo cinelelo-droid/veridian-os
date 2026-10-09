@@ -1,0 +1,36 @@
+# F-CFX-REV-2: four stale binds at merged tip 1054b35f2
+## (a) fix pin self-expiring -- asserts audit pin untouched:
+    fn fix_audit_pin_untouched_and_flips() {
+        let pin = read_anchor(AUDIT_PIN);
+        for needle in [
+            "advance < retired",
+            "mint_pos < ins_pos",
+            "rm_pos < dins_pos",
+            "frame.dma_ref_count = frame.dma_ref_count.checked_add(1).unwrap_or(u32::MAX);",
+            "frame.dma_ref_count = frame.dma_ref_count.saturating_sub(1);",
+        ] {
+            assert!(pin.contains(needle), "audit pin drifted: {needle}");
+## (b) r39_2_audit parity cite needle
+            "dma_map_and_record gone"
+        );
+        let space = read_anchor(SPACE_RS);
+        // F-39-2-A parity cite: the retained leg still retains.
+        assert!(
+            space.contains("frame.dma_ref_count = frame.dma_ref_count.checked_add(1)"),
+            "dma_domain_map retention (the parity cite) gone"
+## (c) r39_2_corr checked_add needle
+            "fn dma_retain_phys_range(",
+            "fn dma_release_phys_range(",
+            "frame.dma_ref_count",
+            "checked_add(1).unwrap_or(u32::MAX)",
+            "saturating_sub(1)",
+        ] {
+            assert!(space_src.contains(needle), "space.rs missing: {needle}");
+## (d) r_cnode_rev1 bare-? needle
+        assert!(sp.contains("size.checked_ilog2().map(|bits|bitsasu8)"));
+        // The funnel insert is typed now (F-7) — caller sites consume
+        // Result, never a bare Option.
+        assert!(sp.contains("letreplaced=cnode.insert(slot,cap)?;"));
+        let cap_mod = flat(&read_anchor(CAP_MOD_RS));
+        assert!(cap_mod.contains("cn.insert(3,cap).unwrap()"));
+    }
