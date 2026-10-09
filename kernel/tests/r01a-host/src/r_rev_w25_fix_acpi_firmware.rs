@@ -355,9 +355,9 @@ fn rev_census_cells_rederived() {
     assert_eq!(loc, KERNEL_SRC_LOC_CENSUS, "kernel/src loc drifted");
 }
 
-const ROWS_CENSUS: usize = 1_183; // Re-aim integrator post-#768: live
-const DECLS_CENSUS: usize = 1_429; // Re-aim integrator post-#768: live (matches-convention incl. comments)
-const DEFECT_SITES_CENSUS: usize = 1_232; // Re-aim integrator post-#768: live at merge (+9 own defect fns)
+const ROWS_CENSUS: usize = 1_185; // Re-aim integrator post-#768: live
+const DECLS_CENSUS: usize = 1_431; // Re-aim integrator post-#768: live (matches-convention incl. comments)
+const DEFECT_SITES_CENSUS: usize = 1_242; // Re-aim integrator post-#768: live at merge (+9 own defect fns)
 const KERNEL_SRC_LOC_CENSUS: usize = 169_191; // Re-aim integrator post-#768: live (all-files octet convention)
 
 // ---------------------------------------------------------------------

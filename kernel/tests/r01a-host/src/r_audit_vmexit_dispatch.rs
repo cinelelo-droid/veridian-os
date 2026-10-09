@@ -377,11 +377,11 @@ fn census_re_derived_at_pin_point() {
     // All counts re-derived at MY pin point, including this lane's own admits.
     let tracker = read_anchor(TRACKER);
     let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
-    assert_eq!(rows, 1_184 /* Re-aim integrator post-#769: corr-cur pin landed (+1 row/decl, +0 defect) */, "TRACK-U row census drifted");
+    assert_eq!(rows, 1_185 /* Re-aim integrator post-#770: audit-sst pin landed (+1 row/decl, +10 defect) */, "TRACK-U row census drifted");
 
     let lib = read_anchor(LIB);
     let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
-    assert_eq!(decls, 1_397 /* Re-aim integrator post-#769 */, "pub mod decl census drifted");
+    assert_eq!(decls, 1_398 /* Re-aim integrator post-#770 */, "pub mod decl census drifted");
 
     let tests_dir = repo_root().join("kernel/tests/r01a-host/src");
     let mut defect_sites = 0usize;
@@ -392,7 +392,7 @@ fn census_re_derived_at_pin_point() {
             defect_sites += String::from_utf8_lossy(&body).matches("fn defect_").count();
         }
     }
-    assert_eq!(defect_sites, 1_232 /* Re-aim integrator post-#769: unchanged */, "defect-site census drifted");
+    assert_eq!(defect_sites, 1_242 /* Re-aim integrator post-#770: +10 audit-sst defect fns */, "defect-site census drifted");
 
     let src = dir_loc(&repo_root().join("kernel/src"));
     assert_eq!(src, 169_128 /* Re-aim integrator post-#769: IVRS heal */, "kernel/src loc census drifted");
@@ -449,7 +449,7 @@ fn lane_records_admitted() {
     // appended -- hatch admits it at END.
     assert!(last_decl == "pub mod r_audit_vmexit_dispatch;" || crate::successor_admits(last_decl.trim()));
     // successor_admits hatch: this lane's decl is preceded by its lane comment.
-    let tail: String = lib.lines().rev().take(80).collect::<Vec<_>>().join("\n");
+    let tail: String = lib.lines().rev().take(140 /* Re-aim integrator post-#770: lane comment drifted past 80-line window */).collect::<Vec<_>>().join("\n");
     assert!(tail.contains("w25-audit-vmexit-dispatch"));
 
     // .gitignore negations (brace line verbatim + unbraced twins + sidecar).
