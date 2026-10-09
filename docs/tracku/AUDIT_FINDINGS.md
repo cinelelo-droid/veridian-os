@@ -365,10 +365,10 @@ Hostile re-verification of merge 38b56c569 (w25-fix-untyped-retype chain) -- REV
 
 | ID | Sev | Finding | Site | Fix lane | Status |
 |----|-----|---------|------|----------|--------|
-| F-UR-REV-1 | n | KERNEL_OWNED_MMIO misses kernel-programmed DMAR/HPET/ECAM windows -- slot-20 foreign-untyped scan admits an overlap the fix intended to refuse | cap/space.rs guard set | corr queued | OPEN |
-| F-UR-REV-2 | n | frames table unquota'd for Frame/IoMem retype products (12,288 shared slots; F-UR-2 class, disclosed scope cut) | cap registries | corr queued | OPEN |
+| F-UR-REV-1 | n | KERNEL_OWNED_MMIO misses kernel-programmed DMAR/HPET/ECAM windows -- slot-20 foreign-untyped scan admits an overlap the fix intended to refuse | cap/space.rs guard set | corr-w25-untyped-rev | MERGED (PR #761) |
+| F-UR-REV-2 | n | frames table unquota'd for Frame/IoMem retype products (12,288 shared slots; F-UR-2 class, disclosed scope cut) | cap registries | corr-w25-untyped-rev | MERGED (PR #761) |
 | F-UR-REV-3 | nn | audit F-UR-1/2 pin anchors stale after heal | r_audit_untyped_retype.rs | healed inline post-#754 | MERGED |
-| F-UR-REV-4 | nn | up-to-1-GiB scrub under the single CAP_SPACE lock, bound unaccounted (latency/DoS residual) | untyped retype scrub arm | corr queued | OPEN |
+| F-UR-REV-4 | nn | up-to-1-GiB scrub under the single CAP_SPACE lock, bound unaccounted (latency/DoS residual) | untyped retype scrub arm | corr-w25-untyped-rev | MERGED (PR #761) |
 
 ### audit-tlb-liveness (PR pending)
 

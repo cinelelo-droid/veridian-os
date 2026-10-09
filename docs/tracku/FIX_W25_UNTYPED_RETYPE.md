@@ -95,6 +95,20 @@ retype_into_slot scrub literally. DISCLOSED: the audit's
 F-UR-1 defect pins do not flip -- their anchors sit on the
 surfaces this design deliberately leaves unchanged.
 
+**Under-lock bound (F-UR-REV-4 / corr-w25-untyped-rev).**
+The scrub runs inside the single `CAP_SPACE lock` hold
+(`retype_into_slot` is entered under `CAP_SPACE.lock()`),
+so its worst-case memset bound is the carve extent -- up
+to 1 GiB at `object_size_bits == 30`. The memset is
+chunked into `FRAME_SCRUB_CHUNK_BYTES` (2 MiB) bursts so
+no single `write_bytes` runs unbounded. Residual: the
+whole scrub still completes under the same hold before
+the mint -- moving the zeroing off the CAP_SPACE lock
+would split the carve/mint critical section and re-open
+the untyped to concurrent revoke/retype between halves,
+an ordering change this lane does not take; the bound is
+accounted, not eliminated.
+
 ## F-UR-2 (m) -- per-domain bound is bytes while objects fill
 ## global registries
 

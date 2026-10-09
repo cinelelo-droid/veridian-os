@@ -423,7 +423,7 @@ mod tests {
         let lib = read_anchor(LIB);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_387,
+            1_388,
             "pub mod decl census"
         );
         let src =
@@ -438,7 +438,7 @@ mod tests {
         }
         let mine = read_anchor(SELF_RS).matches("fn defect_").count();
         assert_eq!(sites, 1_195 + mine, "defect-site census drifted");
-        assert_eq!(dir_loc("kernel/src"), 168_300, "kernel/src total loc");
+        assert_eq!(dir_loc("kernel/src"), 168_443, "kernel/src total loc");
     }
 
     /// Zero production bytes changed: the lane's authored window

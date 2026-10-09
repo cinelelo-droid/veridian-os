@@ -796,11 +796,12 @@ mod tests {
     #[test]
     fn fix_claims_and_censuses_rederived() {
         // kernel/src total loc under the wc_loc convention
-        // (dir_loc = 168,300 live -- Re-aim integrator post-#759:
-        // physdeny +10 landed between lane pin and merge).
+        // (dir_loc = 168,443 live -- Re-aim integrator post-#761:
+        // corr-untyped-rev production adds landed between lane
+        // pin and merge).
         assert_eq!(
             dir_loc("kernel/src"),
-            168_300,
+            168_443,
             "kernel/src loc census (wc_loc convention)"
         );
         // The audited 32-file component spine recount: 12,702 lines
@@ -862,7 +863,7 @@ mod tests {
         let lib = read_anchor(LIB_RS);
         let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
         assert!(
-            decls == 1_383 || decls == 1_384 || decls == 1_386 || decls == 1_387,
+            decls == 1_383 || decls == 1_384 || decls == 1_386 || decls == 1_387 || decls == 1_388,
             "pub mod decl census drifted to {decls}"
         );
         // The audit pin's healed-state asserts stand at merged tip.
