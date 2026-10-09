@@ -3006,3 +3006,8 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/rev-w25-fix-ipc-signal-wake/**/*.txt
 # rev-w25-fix-ipc-signal-wake sidecar rides kernel/logs/
 !kernel/logs/solo-integration/rev-w25-fix-ipc-signal-wake.cmd.txt
+# corr-w25-timer-genkey evidence + sidecar
+!kernel/logs/corr-w25-timer-genkey/**/*.{log,txt}
+!kernel/logs/corr-w25-timer-genkey/**/*.log
+!kernel/logs/corr-w25-timer-genkey/**/*.txt
+!kernel/logs/solo-integration/corr-w25-timer-genkey.cmd.txt
