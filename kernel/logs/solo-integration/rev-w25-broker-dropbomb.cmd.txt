@@ -69,26 +69,32 @@ EVIDENCE: kernel/logs/rev-w25-broker-dropbomb/
   abi-freeze.txt      -- gate tail
 
 GATES:
-  own pins: PENDING RUN
+  own pins: 9 green + 1 expected-red (recorded run)
     cd /tmp && RUST_MIN_STACK=16777216 \
       R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=/tmp/cargo-brokerdbrev \
       cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml \
       --lib r_rev_w25_broker_dropbomb
-    expected: 9 green + defect_n_w25bdb_rev1_bind_window_overclaim
-    FAILED (expected-red)
-  paired comm: PENDING RUN (base b4e44487a detached vs head;
-    classified vs AMBIENT_RED.md + own defect expected-red)
-  abi-freeze: PASS (verbatim tail -> abi-freeze.txt)
+    -> 9 passed; 1 failed =
+    defect_n_w25bdb_rev1_bind_window_overclaim FAILED
+    (expected-red, "F-BDB-REV-1 unhealed") -- tail in own-pins.log
+  paired comm (serial legs):
+    base b4e44487a detached: 12995 passed / 857 failed (322.78s)
+    head ccf0aeb5a committed: 13004 passed / 858 failed (270.78s)
+    head-only = {defect_n_w25bdb_rev1_bind_window_overclaim};
+    base-only = {} -- suite-failed-diff.txt
+  abi-freeze: PASS (3 PASS lines; verbatim tail -> abi-freeze.txt)
   rustfmt: `rustfmt --edition 2021` on own pin file -- clean
   US-ASCII: own surfaces checked -- 0 non-ASCII bytes
+  CI ambient: 0/18 on PR #713, identical 0/18 wall on merged #715
+    -- ambient class, not lane-caused (tcg-boot-smoke included)
 
-PAIRED ATTRIBUTION: PENDING -- head-only failures expected to be
-  (a) own defect pin expected-red, (b) bootstrap reds while the
-  review records were unwritten at BASE-cut time is N/A here
-  (records authored before the recorded head run), (c) ambient
-  foreign scope/bookkeeping flips already cataloged in
-  docs/tracku/AMBIENT_RED.md; base-only = lanes landed between
-  BASE and HEAD heal targets.
+PAIRED ATTRIBUTION: head-only[1] = own expected-red defect pin
+  (F-BDB-REV-1); base-only[0] = none. The remaining 857 reds are
+  byte-identical between legs -- ambient foreign
+  scope/bookkeeping classes cataloged in
+  docs/tracku/AMBIENT_RED.md; this lane's records trip zero
+  foreign pins (MODS/ROWS/TRACK-U admits stayed inside the
+  successor_admits hatch).
 
 RESIDUALS: none new beyond the lane's disclosed epoch-overflow
   ordering (verified benign above).
