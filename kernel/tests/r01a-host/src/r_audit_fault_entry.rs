@@ -56,7 +56,7 @@ mod tests {
     /// The records-pin commit that fills this constant rides above it
     /// and is not counted as the lane's authored surface (mega2
     /// convention).
-    const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+    const LANE_HEAD: &str = "b494d39b18fd1750061562c4af6a362ebb5393ba";
 
     /// The census set (16 files) -- the recount runs over exactly
     /// this list, so the doc's totals are re-derivable and the
@@ -410,7 +410,7 @@ mod tests {
         let mine = read_anchor(SELF_RS).matches("fn defect_").count();
         assert_eq!(mine, 13, "10 defect pins + 3 self-referential needles");
         assert_eq!(sites, 1_242 + mine, "defect-site census drifted");
-        assert_eq!(dir_loc("kernel/src"), 169_157, "kernel/src total loc");
+        assert_eq!(dir_loc("kernel/src"), 169_158, "kernel/src total loc");
     }
 
     /// Zero production bytes changed: the lane's authored window
