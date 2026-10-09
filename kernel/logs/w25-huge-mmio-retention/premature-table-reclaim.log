@@ -1,0 +1,129 @@
+
+running 23 tests
+test mm::vmm::allocation_refusal_before_publish_does_not_invalidate ... ok
+test mm::vmm::gigantic_acknowledged_rollback_reclaims_after_retry ... FAILED
+test mm::vmm::gigantic_unproven_rollback_retains_detached_tables ... FAILED
+test mm::vmm::huge_acknowledged_rollback_reclaims_after_retry ... FAILED
+test mm::vmm::huge_and_gigantic_collisions_preserve_existing_leaf ... ok
+test mm::vmm::huge_and_gigantic_success_keep_tables ... ok
+test mm::vmm::huge_partial_walk_oom_reclaims_only_after_ack ... FAILED
+test mm::vmm::huge_partial_walk_oom_timeout_retains_table ... FAILED
+test mm::vmm::huge_rollback_preserves_neighbor_in_existing_pd ... ok
+test mm::vmm::huge_unproven_rollback_retains_detached_tables ... FAILED
+test mm::vmm::mmio_acknowledged_rollback_reclaims_after_complete_range ... FAILED
+test mm::vmm::mmio_cross_chunk_partial_walk_oom_covers_prefix_and_attempt ... FAILED
+test mm::vmm::mmio_empty_overflow_and_unrepresentable_inputs_do_not_publish ... ok
+test mm::vmm::mmio_existing_leaf_rollback_restores_prior_attributes ... ok
+test mm::vmm::mmio_final_rollback_chunk_timeout_retains_all_tables ... FAILED
+test mm::vmm::mmio_later_ack_cannot_override_earlier_rollback_timeout ... FAILED
+test mm::vmm::mmio_leaf_journal_exhaustion_invalidates_published_failed_walk ... FAILED
+test mm::vmm::mmio_partial_walk_oom_includes_failed_attempt_in_invalidation ... FAILED
+test mm::vmm::mmio_partial_walk_oom_timeout_retains_table ... FAILED
+test mm::vmm::mmio_split_rollback_ack_restores_huge_leaf_before_reclaim ... FAILED
+test mm::vmm::mmio_split_rollback_timeout_restores_huge_leaf_and_retains_pt ... FAILED
+test mm::vmm::mmio_success_installs_uncacheable_nx_aliases ... ok
+test mm::vmm::mmio_unproven_rollback_retains_detached_tables ... FAILED
+
+failures:
+
+failures:
+    mm::vmm::gigantic_acknowledged_rollback_reclaims_after_retry
+    mm::vmm::gigantic_unproven_rollback_retains_detached_tables
+    mm::vmm::huge_acknowledged_rollback_reclaims_after_retry
+    mm::vmm::huge_partial_walk_oom_reclaims_only_after_ack
+    mm::vmm::huge_partial_walk_oom_timeout_retains_table
+    mm::vmm::huge_unproven_rollback_retains_detached_tables
+    mm::vmm::mmio_acknowledged_rollback_reclaims_after_complete_range
+    mm::vmm::mmio_cross_chunk_partial_walk_oom_covers_prefix_and_attempt
+    mm::vmm::mmio_final_rollback_chunk_timeout_retains_all_tables
+    mm::vmm::mmio_later_ack_cannot_override_earlier_rollback_timeout
+    mm::vmm::mmio_leaf_journal_exhaustion_invalidates_published_failed_walk
+    mm::vmm::mmio_partial_walk_oom_includes_failed_attempt_in_invalidation
+    mm::vmm::mmio_partial_walk_oom_timeout_retains_table
+    mm::vmm::mmio_split_rollback_ack_restores_huge_leaf_before_reclaim
+    mm::vmm::mmio_split_rollback_timeout_restores_huge_leaf_and_retains_pt
+    mm::vmm::mmio_unproven_rollback_retains_detached_tables
+
+test result: FAILED. 7 passed; 16 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+thread 'mm::vmm::gigantic_acknowledged_rollback_reclaims_after_retry' (51405) panicked at /workspace/scratch/huge-mmio-negative-controls/premature-table-reclaim/injected.rs:1086:13:
+assertion `left == right` failed: reclaim preceded ACK
+  left: [0, 1]
+ right: [0, 0]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+thread 'mm::vmm::gigantic_unproven_rollback_retains_detached_tables' (51406) panicked at /workspace/scratch/huge-mmio-negative-controls/premature-table-reclaim/injected.rs:1086:13:
+assertion `left == right` failed: reclaim preceded ACK
+  left: [0, 1]
+ right: [0, 0]
+
+thread 'mm::vmm::huge_acknowledged_rollback_reclaims_after_retry' (51407) panicked at /workspace/scratch/huge-mmio-negative-controls/premature-table-reclaim/injected.rs:1086:13:
+assertion `left == right` failed: reclaim preceded ACK
+  left: [0, 2]
+ right: [0, 0]
+
+thread 'mm::vmm::huge_partial_walk_oom_reclaims_only_after_ack' (51410) panicked at /workspace/scratch/huge-mmio-negative-controls/premature-table-reclaim/injected.rs:1086:13:
+assertion `left == right` failed: reclaim preceded ACK
+  left: [1]
+ right: [0]
+
+thread 'mm::vmm::huge_partial_walk_oom_timeout_retains_table' (51411) panicked at /workspace/scratch/huge-mmio-negative-controls/premature-table-reclaim/injected.rs:1086:13:
+assertion `left == right` failed: reclaim preceded ACK
+  left: [1]
+ right: [0]
+
+thread 'mm::vmm::huge_unproven_rollback_retains_detached_tables' (51413) panicked at /workspace/scratch/huge-mmio-negative-controls/premature-table-reclaim/injected.rs:1086:13:
+assertion `left == right` failed: reclaim preceded ACK
+  left: [0, 2]
+ right: [0, 0]
+
+thread 'mm::vmm::mmio_acknowledged_rollback_reclaims_after_complete_range' (51414) panicked at /workspace/scratch/huge-mmio-negative-controls/premature-table-reclaim/injected.rs:1086:13:
+assertion `left == right` failed: reclaim preceded ACK
+  left: [0, 3]
+ right: [0, 0]
+
+thread 'mm::vmm::mmio_cross_chunk_partial_walk_oom_covers_prefix_and_attempt' (51415) panicked at /workspace/scratch/huge-mmio-negative-controls/premature-table-reclaim/injected.rs:1086:13:
+assertion `left == right` failed: reclaim preceded ACK
+  left: [0, 4, 4]
+ right: [0, 0, 0]
+
+thread 'mm::vmm::mmio_final_rollback_chunk_timeout_retains_all_tables' (51418) panicked at /workspace/scratch/huge-mmio-negative-controls/premature-table-reclaim/injected.rs:1086:13:
+assertion `left == right` failed: reclaim preceded ACK
+  left: [0, 0, 3, 3]
+ right: [0, 0, 0, 0]
+
+thread 'mm::vmm::mmio_later_ack_cannot_override_earlier_rollback_timeout' (51419) panicked at /workspace/scratch/huge-mmio-negative-controls/premature-table-reclaim/injected.rs:1086:13:
+assertion `left == right` failed: reclaim preceded ACK
+  left: [0, 4, 4]
+ right: [0, 0, 0]
+
+thread 'mm::vmm::mmio_leaf_journal_exhaustion_invalidates_published_failed_walk' (51420) panicked at /workspace/scratch/huge-mmio-negative-controls/premature-table-reclaim/injected.rs:1086:13:
+assertion `left == right` failed: reclaim preceded ACK
+  left: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11]
+ right: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+
+thread 'mm::vmm::mmio_partial_walk_oom_includes_failed_attempt_in_invalidation' (51421) panicked at /workspace/scratch/huge-mmio-negative-controls/premature-table-reclaim/injected.rs:1086:13:
+assertion `left == right` failed: reclaim preceded ACK
+  left: [1]
+ right: [0]
+
+thread 'mm::vmm::mmio_partial_walk_oom_timeout_retains_table' (51422) panicked at /workspace/scratch/huge-mmio-negative-controls/premature-table-reclaim/injected.rs:1086:13:
+assertion `left == right` failed: reclaim preceded ACK
+  left: [1]
+ right: [0]
+
+thread 'mm::vmm::mmio_split_rollback_ack_restores_huge_leaf_before_reclaim' (51423) panicked at /workspace/scratch/huge-mmio-negative-controls/premature-table-reclaim/injected.rs:1086:13:
+assertion `left == right` failed: reclaim preceded ACK
+  left: [0, 1]
+ right: [0, 0]
+
+thread 'mm::vmm::mmio_split_rollback_timeout_restores_huge_leaf_and_retains_pt' (51424) panicked at /workspace/scratch/huge-mmio-negative-controls/premature-table-reclaim/injected.rs:1086:13:
+assertion `left == right` failed: reclaim preceded ACK
+  left: [0, 1]
+ right: [0, 0]
+
+thread 'mm::vmm::mmio_unproven_rollback_retains_detached_tables' (51426) panicked at /workspace/scratch/huge-mmio-negative-controls/premature-table-reclaim/injected.rs:1086:13:
+assertion `left == right` failed: reclaim preceded ACK
+  left: [0, 3]
+ right: [0, 0]

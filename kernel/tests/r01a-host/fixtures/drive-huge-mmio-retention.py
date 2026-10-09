@@ -46,6 +46,8 @@ methods = [
     "    fn alloc_table_journaled<",
     "    fn alloc_zeroed_table(",
 ]
+if "    fn rollback_large_install<" in vmm:
+    methods.append("    fn rollback_large_install<")
 values = {
     "@@FLAGS@@": vmm[flags_start:flags_end],
     "@@TABLE@@": "#[repr(C, align(4096))]\n" + item(vmm, "pub struct PageTable {"),

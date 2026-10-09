@@ -216,10 +216,11 @@ mod tests {
             vmm.contains("vmm.map_page_install(virt,p,flags,&mutjournal)"),
             "map_mmio_region bypasses the journal"
         );
-        // The rollback restores the journaled tree under VMM...
+        // Re-aim (w25-huge-mmio-retention): restoration and reclaim are
+        // separate now; keep this assertion on the restoration phase.
         let rb = flat(&body(&text, "fn rollback_mmio_installs("));
         assert!(
-            rb.contains("vmm.rollback_install(journal)"),
+            rb.contains("vmm.restore_install(journal)"),
             "the MMIO rollback does not restore the journaled tree"
         );
         assert!(
@@ -236,6 +237,13 @@ mod tests {
             rb.contains("mmiorollbackshootdownfailed"),
             "the rollback shootdown's failure is silent"
         );
+        let restored = rb.find("vmm.restore_install(journal)").unwrap();
+        let invalidated = rb.find("flush_kernel_mappings_batched").unwrap();
+        let reclaimed = rb
+            .find("VMM.lock().reclaim_install_tables(journal)")
+            .unwrap();
+        assert!(restored < invalidated && invalidated < reclaimed);
+        assert!(rb.contains("if!acknowledged{returnErr(UNPROVEN);}"));
     }
 
     /// The dispatch's grant covers exactly the proven defect site:

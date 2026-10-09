@@ -229,11 +229,10 @@ pub fn map_mmio_region(phys: u64, len: u64) -> Result<(), &'static str> {
     let mut journal = MMIO_JOURNAL.lock();
     journal.clear();
     let mut page = first;
+    // F-MAP-RET-3: include a failed walk that published an intermediate
+    // table even when it never admitted a leaf into the batch.
+    let mut rollback_end = first;
     while page < last {
-        // Installed pages are contiguous from `first`: the completed
-        // prefix is [first, chunk_start) and this chunk's installs are
-        // batch[..n] — together the full installed set on any Err.
-        let chunk_start = page;
         let mut batch = [VirtAddr::ZERO; MMIO_SHOOTDOWN_CHUNK];
         let mut n = 0usize;
         let mut install_err: Option<&'static str> = None;
@@ -256,6 +255,13 @@ pub fn map_mmio_region(phys: u64, len: u64) -> Result<(), &'static str> {
                     | PageFlags::NO_CACHE
                     | PageFlags::WRITE_THROUGH
                     | PageFlags::NO_EXECUTE;
+                rollback_end = match page.checked_add(PAGE_SIZE as u64) {
+                    Some(next) => next,
+                    None => {
+                        install_err = Some("mmio physical address overflow");
+                        break;
+                    }
+                };
                 // F-VMM-4: journal the install — the rollback can then
                 // restore prior leaf values and un-split direct-map
                 // leaves instead of clearing them.
@@ -265,13 +271,7 @@ pub fn map_mmio_region(phys: u64, len: u64) -> Result<(), &'static str> {
                 }
                 batch[n] = virt;
                 n += 1;
-                match page.checked_add(PAGE_SIZE as u64) {
-                    Some(next) => page = next,
-                    None => {
-                        install_err = Some("mmio physical address overflow");
-                        break;
-                    }
-                }
+                page = rollback_end;
             }
             vmm.pml4_phys
         };
@@ -280,7 +280,7 @@ pub fn map_mmio_region(phys: u64, len: u64) -> Result<(), &'static str> {
         // invalidation anywhere. Every chunk installed so far rolls
         // back, not just this one (R-MM-RRC-1-4).
         if let Some(e) = install_err {
-            rollback_mmio_installs(first, chunk_start, &batch[..n], &journal, root);
+            rollback_mmio_installs(first, rollback_end, &journal, root)?;
             crate::serial_println!(
                 "[VMM] map_mmio_region: install refused ({e}); install state restored"
             );
@@ -297,7 +297,7 @@ pub fn map_mmio_region(phys: u64, len: u64) -> Result<(), &'static str> {
             // chunks too — no partial install survives an Err.
             // F-VMM-4: restore, not clear — prior leaves and un-split
             // direct-map state come back.
-            rollback_mmio_installs(first, chunk_start, &batch[..n], &journal, root);
+            rollback_mmio_installs(first, rollback_end, &journal, root)?;
             crate::serial_println!(
                 "[VMM] map_mmio_region: shootdown failed ({error:?}); install state restored"
             );
@@ -308,80 +308,57 @@ pub fn map_mmio_region(phys: u64, len: u64) -> Result<(), &'static str> {
 }
 
 /// R-MM-RRC-1-4 (a-mm-rrc-corr): undo every page `map_mmio_region`
-/// installed before a failure — the contiguous completed prefix
-/// [first, chunk_start) plus the current chunk's installed tail.
-/// F-VMM-4: restore, not clear — the journal brings back the
-/// pre-install tree (overwritten leaves get their prior
-/// translations, split 2 MiB leaves un-split, created intermediate
-/// tables detach and free), a local `invlpg` runs on each installed
-/// page, and an acknowledged shootdown then covers every installed
-/// page so remote CPUs drop any new translation they briefly cached
-/// (the old rollback ran local `invlpg` only and left remotes
-/// stale).
+/// installed before a failure, including the failed walk's address.
+/// F-MAP-RET-3: restore leaves and links first, retain detached tables
+/// through every rollback batch, then reclaim only if every batch ACKs.
+/// Any unproven batch retains the whole table journal and returns Err.
 fn rollback_mmio_installs(
     first: u64,
-    chunk_start: u64,
-    tail: &[VirtAddr],
+    rollback_end: u64,
     journal: &InstallJournal<MMIO_JOURNAL_TABLES, MMIO_JOURNAL_LEAVES>,
     root: PhysAddr,
-) {
+) -> Result<(), &'static str> {
+    const UNPROVEN: &str = "mmio rollback invalidation unproven; table frames retained";
+    if journal.tables.is_empty() && journal.leaves.is_empty() {
+        return Ok(());
+    }
     {
         let mut vmm = VMM.lock();
-        vmm.rollback_install(journal);
-        let mut p = first;
-        while p < chunk_start {
-            if let Some(v) = PhysAddr::new(p).checked_to_virt() {
-                // SAFETY: `invlpg [{}]` -- privileged op; operands/options declare the effects.
-                unsafe {
-                    core::arch::asm!("invlpg [{}]", in(reg) v.as_u64(), options(nostack));
-                }
-            }
-            match p.checked_add(PAGE_SIZE as u64) {
-                Some(next) => p = next,
-                None => break,
-            }
+        vmm.restore_install(journal);
+        if rollback_end <= first {
+            return Err(UNPROVEN);
         }
-        for &v in tail {
-            // SAFETY: `invlpg [{}]` -- privileged op; operands/options declare the effects.
-            unsafe {
-                core::arch::asm!("invlpg [{}]", in(reg) v.as_u64(), options(nostack));
-            }
+        let mut p = first;
+        while p < rollback_end {
+            let v = PhysAddr::new(p).checked_to_virt().ok_or(UNPROVEN)?;
+            PageTableManager::invlpg(v);
+            p = p.checked_add(PAGE_SIZE as u64).ok_or(UNPROVEN)?;
         }
     }
-    // F-VMM-4: an acknowledged shootdown over the rolled-back range —
-    // [first, chunk_start) plus the contiguous tail — so a remote CPU
-    // that cached a freshly installed entry between publish and
-    // rollback drops it. A failure here degrades, never panics: the
-    // caller's Err is what propagates, and the software tables
-    // already hold the restored state.
-    let rollback_end = match chunk_start.checked_add((tail.len() as u64) * PAGE_SIZE as u64) {
-        Some(e) => e,
-        None => return,
-    };
+    // Drop VMM before the shared-kernel broadcast. Keep the journal's
+    // frames allocated until every batch has completed; a later ACK
+    // never erases an earlier unproven batch from this proof.
     let mut group = [VirtAddr::ZERO; MMIO_SHOOTDOWN_CHUNK];
     let mut m = 0usize;
     let mut p = first;
+    let mut acknowledged = true;
     while p < rollback_end {
-        if let Some(v) = PhysAddr::new(p).checked_to_virt() {
-            group[m] = v;
-            m += 1;
-            if m == MMIO_SHOOTDOWN_CHUNK {
-                if let Err(e) = crate::mm::tlb::flush_kernel_mappings_batched(
-                    root,
-                    &group,
-                    crate::mm::tlb_protocol::ShootdownOperation::Map,
-                ) {
-                    crate::serial_println!(
-                        "[VMM] mmio rollback shootdown failed ({e:?}); remotes may hold stale installs"
-                    );
-                }
-                m = 0;
+        group[m] = PhysAddr::new(p).checked_to_virt().ok_or(UNPROVEN)?;
+        m += 1;
+        if m == MMIO_SHOOTDOWN_CHUNK {
+            if let Err(e) = crate::mm::tlb::flush_kernel_mappings_batched(
+                root,
+                &group,
+                crate::mm::tlb_protocol::ShootdownOperation::Map,
+            ) {
+                acknowledged = false;
+                crate::serial_println!(
+                    "[VMM] mmio rollback shootdown failed ({e:?}); table frames retained"
+                );
             }
+            m = 0;
         }
-        match p.checked_add(PAGE_SIZE as u64) {
-            Some(next) => p = next,
-            None => break,
-        }
+        p = p.checked_add(PAGE_SIZE as u64).ok_or(UNPROVEN)?;
     }
     if m != 0 {
         if let Err(e) = crate::mm::tlb::flush_kernel_mappings_batched(
@@ -389,11 +366,17 @@ fn rollback_mmio_installs(
             &group[..m],
             crate::mm::tlb_protocol::ShootdownOperation::Map,
         ) {
+            acknowledged = false;
             crate::serial_println!(
-                "[VMM] mmio rollback shootdown failed ({e:?}); remotes may hold stale installs"
+                "[VMM] mmio rollback shootdown failed ({e:?}); table frames retained"
             );
         }
     }
+    if !acknowledged {
+        return Err(UNPROVEN);
+    }
+    VMM.lock().reclaim_install_tables(journal);
+    Ok(())
 }
 
 /// Serializes edits to page-table memory shared by independently constructed
@@ -1132,17 +1115,17 @@ impl PageTableManager {
             return Err("user page may not map into the kernel half");
         }
 
-        let pml4_idx = virt.pml4_index();
-        let pdpt_idx = virt.pdpt_index();
-        let pd_idx = virt.pd_index();
-
         let _page_table_edit = PAGE_TABLE_EDIT_LOCK.lock();
         // F-VMM-2: journal the walk's table allocations so a refused
         // install unwinds them instead of orphaning the frames.
         let mut journal = InstallJournal::<2, 0>::new();
         let installed = self.map_huge_install(virt, phys, flags, &mut journal);
         if let Err(e) = installed {
-            self.rollback_install(&journal);
+            if journal.tables.is_empty() {
+                self.rollback_install(&journal);
+            } else {
+                self.rollback_large_install(virt, &journal)?;
+            }
             return Err(e);
         }
 
@@ -1154,11 +1137,7 @@ impl PageTableManager {
             // F-VMM-2: clear the leaf, then unwind the tables the walk
             // created — the old `?`/clear path orphaned them.
             let _ = self.unmap_page_no_flush(virt);
-            self.rollback_install(&journal);
-            // SAFETY: `invlpg [{}]` -- privileged op; operands/options declare the effects.
-            unsafe {
-                core::arch::asm!("invlpg [{}]", in(reg) virt.as_u64(), options(nostack));
-            }
+            self.rollback_large_install(virt, &journal)?;
             crate::serial_println!(
                 "[TLB] huge map shootdown failed ({:?}); PDE rolled back",
                 error
@@ -1199,16 +1178,17 @@ impl PageTableManager {
             return Err("user page may not map into the kernel half");
         }
 
-        let pml4_idx = virt.pml4_index();
-        let pdpt_idx = virt.pdpt_index();
-
         let _page_table_edit = PAGE_TABLE_EDIT_LOCK.lock();
         // F-VMM-2: journal the walk's table allocations so a refused
         // install unwinds them instead of orphaning the frames.
         let mut journal = InstallJournal::<1, 0>::new();
         let installed = self.map_gigantic_install(virt, phys, flags, &mut journal);
         if let Err(e) = installed {
-            self.rollback_install(&journal);
+            if journal.tables.is_empty() {
+                self.rollback_install(&journal);
+            } else {
+                self.rollback_large_install(virt, &journal)?;
+            }
             return Err(e);
         }
 
@@ -1220,11 +1200,7 @@ impl PageTableManager {
             // F-VMM-2: clear the leaf, then unwind the tables the walk
             // created — the old `?`/clear path orphaned them.
             let _ = self.unmap_page_no_flush(virt);
-            self.rollback_install(&journal);
-            // SAFETY: `invlpg [{}]` -- privileged op; operands/options declare the effects.
-            unsafe {
-                core::arch::asm!("invlpg [{}]", in(reg) virt.as_u64(), options(nostack));
-            }
+            self.rollback_large_install(virt, &journal)?;
             crate::serial_println!(
                 "[TLB] gigantic map shootdown failed ({:?}); PDPTE rolled back",
                 error
@@ -1740,10 +1716,34 @@ impl PageTableManager {
     /// creation order and freed, so the tree is bit-identical to the
     /// pre-install state instead of cleared-but-changed.
     fn rollback_install<const T: usize, const L: usize>(&mut self, journal: &InstallJournal<T, L>) {
-        // Legacy no-flush/huge/MMIO callers retain their fused behavior.
-        // The acknowledged 4 KiB map path invokes these stages separately.
+        // No-flush callers retain their fused behavior. Acknowledged
+        // map paths invoke restore and reclaim on either side of ACK.
         self.restore_install(journal);
         self.reclaim_install_tables(journal);
+    }
+
+    /// F-MAP-RET-2: the caller clears an installed PS leaf first, then
+    /// this restores table links and retains frames through the retry.
+    /// The page-table edit guard stays held by the large-map caller.
+    fn rollback_large_install<const T: usize, const L: usize>(
+        &mut self,
+        virt: VirtAddr,
+        journal: &InstallJournal<T, L>,
+    ) -> Result<(), &'static str> {
+        self.restore_install(journal);
+        Self::invlpg(virt);
+        if let Err(error) = super::tlb::flush_vspace_invalidations_batched(
+            self.pml4_phys,
+            &[virt],
+            super::tlb_protocol::ShootdownOperation::Map,
+        ) {
+            crate::serial_println!(
+                "[TLB] large map rollback invalidation failed ({error:?}); tables retained"
+            );
+            return Err("large map rollback invalidation unproven; table frames retained");
+        }
+        self.reclaim_install_tables(journal);
+        Ok(())
     }
 
     /// Restore links and leaves while retaining frames remote walkers may use.

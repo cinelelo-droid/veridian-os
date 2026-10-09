@@ -51,8 +51,45 @@ rollback omits the failed attempted address. Existing success, collision,
 attribute restoration and malformed-input controls already pass.
 
 Raw witnesses are in `kernel/logs/w25-huge-mmio-retention/`; commands
-and exact validation boundaries are in the lane sidecar. Correction
-and comparative gates follow in later commits.
+and exact validation boundaries are in the lane sidecar.
+
+## Correction
+
+F-MAP-RET-2/3 are IMPLEMENTED, pending integration. The large-page
+caller keeps its existing page-table edit guard, clears a newly
+installed PS leaf on shootdown failure, and restores table links.
+`rollback_large_install` then invalidates locally, requests acknowledged
+invalidation, and releases table frames only on success. A published
+partial walk follows the same path. Refusals with no published table
+still return without a shootdown; present-leaf collisions remain intact.
+
+MMIO tracks the end of every representable attempted walk before its
+first mutation. On failure the whole-call journal restores prior PTE
+values, flags and covering huge leaves; invalidation includes the failed
+attempt. VMM is dropped before every shared-kernel broadcast. The
+rollback continues across all batches and accumulates failures, then
+reclaims the entire journal only if every batch acknowledged. An
+unproven batch returns a distinct static error and leaves all detached
+table frames allocated. No new lock-order edge was introduced.
+
+The static-string public APIs are unchanged. Syscall dispatch and the
+frozen manifest remain byte-identical to the combined base. The fused
+no-flush rollback is unchanged; acknowledged huge/gigantic/MMIO paths
+now use separate restore and reclaim phases.
+
+Direct corrected replay: **23 passed, 0 failed**. Four mutations of
+generated host copies were rejected: early table reclaim (16 failing
+cases), free after an unproven rollback (8), omission of the failed walk
+(5), and a later ACK erasing an earlier timeout (1). Production files
+were never mutated for these negative controls.
+
+The earlier `r_w25_vmm_atomicity` MMIO source assertion is re-aimed from
+the fused helper to `restore_install`; it additionally requires
+restore-before-invalidate-before-reclaim and the failed-ACK refusal.
+Its original restoration, remote-invalidation and non-clearing checks
+remain. Own MODS/ROWS admissions are seated before the existing i-prefix
+entries; other admissions are preserved. Complete comparative and
+kernel release gates are recorded separately in the sidecar.
 
 ## Limits
 
@@ -61,4 +98,9 @@ invalidation. Host replay proves finite allocation ownership and
 restore/invalidate/reclaim ordering; there is no hardware TLB claim.
 The earlier 4 KiB quarantine behavior remains the earlier lane's scope.
 Leaf data ownership and no-flush caller serialization are not closed
-by a table-frame correction. Kernel/userland interfaces remain frozen.
+by a table-frame correction. In particular, large-map callers retain
+their existing record/error behavior; this lane makes no closure claim
+about later destruction of a data frame after an unproven map. The
+large-page unmap still clears a newly installed PS slot, without a
+journal for nonpresent software leaf metadata. Kernel/userland
+interfaces remain frozen.

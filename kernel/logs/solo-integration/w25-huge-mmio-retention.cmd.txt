@@ -24,3 +24,35 @@ BASELINE DIRECT REPLAY:
   Official cargo clean removed obsolete host cache; old clean audit
   worktrees removed with git worktree remove; history/raw logs preserved.
   Full base suite restarted on clean combined source tree; gates pending.
+
+CORRECTED DIRECT REPLAY:
+  python3 kernel/tests/r01a-host/fixtures/drive-huge-mmio-retention.py /workspace/veridian-os /workspace/scratch/huge-mmio-corrected
+  test result: ok. 23 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  Four generated-copy negative controls: exits 101; failures 16/8/5/1
+  for premature reclaim / free after timeout / omitted failed walk /
+  later ACK overriding an earlier timeout. Exact Rust source hashes
+  and result tails in negative-controls.log; witnesses archived.
+
+INITIAL KERNEL GATES:
+  cargo check -p veridian-kernel --target x86_64-unknown-none
+  Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.18s
+  cargo check -p veridian-kernel -p veridian-shared -p init -p libveridian -p vmm_smoke -p vfs_server -p assistant -p userland_rt -p console -p shell -p tmpfs --target x86_64-unknown-none --features r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor-svm,hypervisor-vmx,vspace-map-anon,bringup-self-tests
+  Finished `dev` profile [unoptimized + debuginfo] target(s) in 4.68s
+  Both exit 0. Featured release, host scope and comparative gates follow.
+
+MECHANICAL RE-AIM:
+  r_w25_vmm_atomicity's MMIO restoration check now names restore_install
+  rather than the fused helper. Remote broadcast / non-clearing checks
+  kept; restore < invalidate < reclaim and failed-ACK refusal added.
+  Own lib.rs MODS/ROWS reseated before i-prefix entries (not after them).
+
+Evidence copies normalize line-end whitespace and final blank lines
+only; original command captures remain in /workspace/scratch. Detached
+retained tables have no deferred recovery; no hardware multi-CPU TLB run.
+
+SCOPED HOST GATE (neutral /tmp, serial, pinned nightly):
+  RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/workspace/veridian-os CARGO_TARGET_DIR=/workspace/scratch/veridian-host-target cargo test --manifest-path /workspace/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib -- r_corr_w25_huge_mmio_retention r_corr_w25_map_table_retention r_w25_vmm_atomicity r_fix_w25_sys2_atomicity::tests::f_sys2_6_uncertain_err_retains_and_quarantines --test-threads=1
+  test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 13903 filtered out; finished in 1.54s
+  Own four pins, earlier four, VMM five and legacy classifier one pass.
+  Both production-body drivers rebuilt: 23 new + 8 earlier scenarios.
+  Own rustfmt, authored ASCII and current delta diff-check PASS.

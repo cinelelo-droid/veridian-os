@@ -194,3 +194,13 @@ The historical finding row remains the pre-correction reproduction.
 |----|-----|---------|------|----------|--------|
 | F-MAP-RET-2 | P1 | Huge/gigantic map failure reclaims published table frames without acknowledged rollback; partial huge-walk OOM has no invalidation | kernel/src/mm/vmm.rs:map_huge_page, map_gigantic_page | w25-huge-mmio-retention | VERIFIED, correction in progress; W25_HUGE_MMIO_RETENTION.md |
 | F-MAP-RET-3 | P1 | MMIO rollback frees tables before invalidation and omits failed walks that can publish a table before OOM or leaf-journal exhaustion | kernel/src/mm/vmm.rs:map_mmio_region, rollback_mmio_installs | w25-huge-mmio-retention | VERIFIED, correction in progress; baseline production-body replay 6 green / 17 defect witnesses |
+
+Corrective disposition: F-MAP-RET-2/3 IMPLEMENTED on
+`corr/w25-huge-mmio-retention`, pending integration. Large-page table
+frames are restored and retained through an acknowledged rollback;
+MMIO includes partially published failed walks and requires every
+rollback batch to acknowledge before table reclaim. An unproven
+batch retains the complete table journal and returns Err. Production
+body replay: 23/23 green, with four rejected unsafe negative controls.
+This branch includes F-MAP-RET-1 as an explicit earlier dependency and
+the current integration base; no data-frame lifetime closure is claimed.

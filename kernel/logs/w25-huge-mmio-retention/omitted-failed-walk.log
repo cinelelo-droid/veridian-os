@@ -1,0 +1,63 @@
+
+running 23 tests
+test mm::vmm::allocation_refusal_before_publish_does_not_invalidate ... ok
+test mm::vmm::gigantic_acknowledged_rollback_reclaims_after_retry ... ok
+test mm::vmm::gigantic_unproven_rollback_retains_detached_tables ... ok
+test mm::vmm::huge_acknowledged_rollback_reclaims_after_retry ... ok
+test mm::vmm::huge_and_gigantic_collisions_preserve_existing_leaf ... ok
+test mm::vmm::huge_and_gigantic_success_keep_tables ... ok
+test mm::vmm::huge_partial_walk_oom_reclaims_only_after_ack ... ok
+test mm::vmm::huge_partial_walk_oom_timeout_retains_table ... ok
+test mm::vmm::huge_rollback_preserves_neighbor_in_existing_pd ... ok
+test mm::vmm::huge_unproven_rollback_retains_detached_tables ... ok
+test mm::vmm::mmio_acknowledged_rollback_reclaims_after_complete_range ... ok
+test mm::vmm::mmio_cross_chunk_partial_walk_oom_covers_prefix_and_attempt ... FAILED
+test mm::vmm::mmio_empty_overflow_and_unrepresentable_inputs_do_not_publish ... ok
+test mm::vmm::mmio_existing_leaf_rollback_restores_prior_attributes ... ok
+test mm::vmm::mmio_final_rollback_chunk_timeout_retains_all_tables ... ok
+test mm::vmm::mmio_later_ack_cannot_override_earlier_rollback_timeout ... FAILED
+test mm::vmm::mmio_leaf_journal_exhaustion_invalidates_published_failed_walk ... FAILED
+test mm::vmm::mmio_partial_walk_oom_includes_failed_attempt_in_invalidation ... FAILED
+test mm::vmm::mmio_partial_walk_oom_timeout_retains_table ... FAILED
+test mm::vmm::mmio_split_rollback_ack_restores_huge_leaf_before_reclaim ... ok
+test mm::vmm::mmio_split_rollback_timeout_restores_huge_leaf_and_retains_pt ... ok
+test mm::vmm::mmio_success_installs_uncacheable_nx_aliases ... ok
+test mm::vmm::mmio_unproven_rollback_retains_detached_tables ... ok
+
+failures:
+
+failures:
+    mm::vmm::mmio_cross_chunk_partial_walk_oom_covers_prefix_and_attempt
+    mm::vmm::mmio_later_ack_cannot_override_earlier_rollback_timeout
+    mm::vmm::mmio_leaf_journal_exhaustion_invalidates_published_failed_walk
+    mm::vmm::mmio_partial_walk_oom_includes_failed_attempt_in_invalidation
+    mm::vmm::mmio_partial_walk_oom_timeout_retains_table
+
+test result: FAILED. 18 passed; 5 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+thread 'mm::vmm::mmio_cross_chunk_partial_walk_oom_covers_prefix_and_attempt' (51521) panicked at /workspace/scratch/huge-mmio-negative-controls/omitted-failed-walk/injected.rs:1085:13:
+assertion `left == right` failed: shootdown coverage
+  left: [32, 32]
+ right: [32, 32, 1]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+thread 'mm::vmm::mmio_later_ack_cannot_override_earlier_rollback_timeout' (51525) panicked at /workspace/scratch/huge-mmio-negative-controls/omitted-failed-walk/injected.rs:1085:13:
+assertion `left == right` failed: shootdown coverage
+  left: [32, 32]
+ right: [32, 32, 1]
+
+thread 'mm::vmm::mmio_leaf_journal_exhaustion_invalidates_published_failed_walk' (51526) panicked at /workspace/scratch/huge-mmio-negative-controls/omitted-failed-walk/injected.rs:1085:13:
+assertion `left == right` failed: shootdown coverage
+  left: [32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32]
+ right: [32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 1]
+
+thread 'mm::vmm::mmio_partial_walk_oom_includes_failed_attempt_in_invalidation' (51527) panicked at /workspace/scratch/huge-mmio-negative-controls/omitted-failed-walk/injected.rs:1256:13:
+assertion `left == right` failed
+  left: "mmio rollback invalidation unproven; table frames retained"
+ right: "page table OOM"
+
+thread 'mm::vmm::mmio_partial_walk_oom_timeout_retains_table' (51528) panicked at /workspace/scratch/huge-mmio-negative-controls/omitted-failed-walk/injected.rs:1085:13:
+assertion `left == right` failed: shootdown coverage
+  left: []
+ right: [1]
