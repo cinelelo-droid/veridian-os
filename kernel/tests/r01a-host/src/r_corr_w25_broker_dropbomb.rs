@@ -53,9 +53,8 @@ mod tests {
     const SELF_RS: &str = "kernel/tests/r01a-host/src/r_corr_w25_broker_dropbomb.rs";
     /// The corr lane's own content head -- pins diff the literal
     /// lane window `BASE..LANE_HEAD`, never a moving HEAD.
-    /// Placeholder until the records commit lands, then frozen
-    /// to its sha.
-    const LANE_HEAD: &str = "TBD-UNSET";
+    /// Frozen to the records commit sha.
+    const LANE_HEAD: &str = "d47417692";
     /// The `origin/wave1-integration` (dash) tip this lane
     /// branched off -- the dispatch's BASE; the review merge
     /// already sat inside it.

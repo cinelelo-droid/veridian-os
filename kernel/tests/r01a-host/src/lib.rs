@@ -29120,3 +29120,20 @@ pub mod r_rev_w25_broker_dropbomb;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (w25-audit-mega2): this lane's END decl */
 pub mod r_audit_mega2;
+
+// Lane `corr-w25-broker-dropbomb`: the corrective leg closing
+// F-BDB-REV-1 of rev-w25-broker-dropbomb (review merge
+// 74fc9e458, PR #719) -- a pin-file-only heal:
+// fix_pu5_sibling_consumers_clean's bind window split at
+// `pub fn activate_device<` so bind_driver's own window
+// needles its true carry `Ok(session.transition(driver))`
+// while the activate pair's window owns the
+// `bomb:session.bomb,` count. Corr doc
+// docs/tracku/CORR_W25_BROKER_DROPBOMB.md; sidecar
+// kernel/logs/solo-integration/corr-w25-broker-dropbomb.cmd.txt;
+// evidence kernel/logs/corr-w25-broker-dropbomb/; TRACK-U +1
+// END row | corr-w25-broker-dropbomb |. Decl at END -- every
+// prior END-reaching reader carries the successor_admits
+// hatch.
+/* Re-aim (corr-w25-broker-dropbomb): this lane's END decl */
+pub mod r_corr_w25_broker_dropbomb;
