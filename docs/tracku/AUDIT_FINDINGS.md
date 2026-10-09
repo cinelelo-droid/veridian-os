@@ -166,11 +166,11 @@ Consolidated defect queue from the external static-audit agents (gpt6.1 sol), ve
 
 ## rev-w25-audit-mega2 findings (PR #723, hostile re-verification of the mega2 audit)
 
-| F-MG2-REV-1 | C | mega2 audit doc labels mm/vmm.rs:1820 telemetry `.expect` BOOT-ONLY while create_new_vspace is door-called (SYS_VSPACE_CREATE :4183, consumer.rs:536) -- user-reachable panic mislabeled at the pin (the SITE itself is F-SYS2-4, healed by PR #711; the finding is the doc's wrong classification + "0 CONFIRMED-USER-PANIC" claim) | docs/tracku/AUDIT_MEGA2.md site table | corr-w25-mega2-rev | OPEN |
-| F-MG2-REV-2 | M | TEST-SCOPE misapplied to 106 rows inside `#[cfg(not(test))]`/`all(not(test),..)`/`any(feature,test)` production-satisfiable code (cap/space dma-domain + sharedframe fns, ecam phys accessors, iommu, abi) -- 106 sites skipped semantic review | docs/tracku/AUDIT_MEGA2.md | corr-w25-mega2-rev | OPEN |
-| F-MG2-REV-3 | M | BOOT-ONLY misapplied to 54 rows -- 9 runtime fns (record_syscall at the door, PF/timer ISRs, sched) + 45 cfg(test) helper-fn rows with fabricated boot basis | docs/tracku/AUDIT_MEGA2.md | corr-w25-mega2-rev | OPEN |
-| F-MG2-REV-4 | m | site-line drift ~5% rows +/-1..3 (preview line vs actual site) | docs/tracku/AUDIT_MEGA2.md | corr-w25-mega2-rev | OPEN |
-| F-MG2-REV-5 | n | uncommented-unsafe count 147 vs independent recount 143 + per-fn verdict inconsistency + 166,284 vs 166,286 line total | docs/tracku/AUDIT_MEGA2.md | corr-w25-mega2-rev | OPEN |
+| F-MG2-REV-1 | C | mega2 audit doc labels mm/vmm.rs:1820 telemetry `.expect` BOOT-ONLY while create_new_vspace is door-called (SYS_VSPACE_CREATE :4183, consumer.rs:536) -- user-reachable panic mislabeled at the pin (the SITE itself is F-SYS2-4, healed by PR #711; the finding is the doc's wrong classification + "0 CONFIRMED-USER-PANIC" claim) | docs/tracku/AUDIT_MEGA2.md site table | corr-w25-mega2-rev | MERGED #729 |
+| F-MG2-REV-2 | M | TEST-SCOPE misapplied to 106 rows inside `#[cfg(not(test))]`/`all(not(test),..)`/`any(feature,test)` production-satisfiable code (cap/space dma-domain + sharedframe fns, ecam phys accessors, iommu, abi) -- 106 sites skipped semantic review | docs/tracku/AUDIT_MEGA2.md | corr-w25-mega2-rev | MERGED #729 |
+| F-MG2-REV-3 | M | BOOT-ONLY misapplied to 54 rows -- 9 runtime fns (record_syscall at the door, PF/timer ISRs, sched) + 45 cfg(test) helper-fn rows with fabricated boot basis | docs/tracku/AUDIT_MEGA2.md | corr-w25-mega2-rev | MERGED #729 |
+| F-MG2-REV-4 | m | site-line drift ~5% rows +/-1..3 (preview line vs actual site) | docs/tracku/AUDIT_MEGA2.md | corr-w25-mega2-rev | MERGED #729 |
+| F-MG2-REV-5 | n | uncommented-unsafe count 147 vs independent recount 143 + per-fn verdict inconsistency + 166,284 vs 166,286 line total | docs/tracku/AUDIT_MEGA2.md | corr-w25-mega2-rev | MERGED #729 |
 
 ## w25-audit-virtio-dev findings (PR #724, VMM virtio emulation surface audit)
 
