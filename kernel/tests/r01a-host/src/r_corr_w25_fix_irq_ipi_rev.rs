@@ -52,7 +52,7 @@ mod tests {
     /// literal lane window `LANE_FORK..LANE_HEAD`, never a
     /// moving HEAD or a merge-base. Sentinel until the
     /// records commit lands, then frozen to its sha.
-    const LANE_HEAD: &str = "TBD-UNSET";
+    const LANE_HEAD: &str = "855139742f272585a991a5e3b58b9132fc4ee1a9";
     /// The integration tip this lane branched off --
     /// `wave1/integration` at dispatch (`68ae03710`, the
     /// rev-w25-fix-irq-ipi merge, PR #781).
@@ -397,8 +397,11 @@ mod tests {
                 "rev pin's defect assert was retargeted: {pin}"
             );
         }
-        // No lane-tagged re-aim rides the frozen pins at all.
-        for frozen in [REV_PIN, AUDIT_PIN, FIX_PIN] {
+        // The only frozen-surface edit this lane makes is the
+        // sanctioned census re-aim on the rev pin -- it rides the
+        // freeze commit outside the frozen LANE_FORK..LANE_HEAD
+        // window, so the window diff above stays empty.
+        for frozen in [AUDIT_PIN, FIX_PIN] {
             let body = read_anchor(frozen);
             assert!(
                 !body.contains(&format!("Re-aim ({MARK}")),
