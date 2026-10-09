@@ -358,7 +358,7 @@ mod tests {
 
     /// Integrator re-aims, re-derived: the flipped defect asserts are
     /// the healed state (the pin carries the re-aim tags), the scope
-    /// census recounts to 60,737 on this lane's own file list, and
+    /// census recounts to 60,771 on this lane's own file list, and
     /// NEEDS_RESET recounts to 51 (the +1 is the gate's comment
     /// literal; the behavioral emit rides fail() -> set_needs_reset,
     /// still 14).
@@ -366,7 +366,7 @@ mod tests {
     fn reaim_fidelity_honest() {
         let audit = read_anchor(AUDIT_PIN);
         assert!(audit.contains("Re-aim (merge-fix-w25-virtio-dev integrator)"));
-        assert!(audit.contains("60_737"), "scope re-aim absent");
+        assert!(audit.contains("60_771"), "scope re-aim absent");
         assert!(
             audit.contains("Re-aim (fix-w25-virtio-dev)"),
             "F-VD-3 needle re-aim tag absent"
@@ -379,7 +379,10 @@ mod tests {
             lines += body.lines().count();
             resets += body.matches("NEEDS_RESET").count();
         }
-        assert_eq!(lines, 60_737, "scope line recount drifted");
+        // Re-aim (corr-w25-virtio-dev-rev, F-VR-5): 60,737 -> 60,771
+        // (+34 = the w25in_stage replay-journal consult the heal
+        // installs in the `in` leg).
+        assert_eq!(lines, 60_771, "scope line recount drifted");
         assert_eq!(resets, 51, "NEEDS_RESET recount drifted");
     }
 
@@ -539,15 +542,34 @@ mod tests {
     /// F-VR-5 (n): the PIO `in` leg commits consuming device reads
     /// before the fallible `vcpu_reg_write(RAX)` retire -- the
     /// read-side mirror of F-VD-2. Corrected state: no consuming-read
-    /// call precedes the retire writeback (staged/peek-commit
-    /// restructure, or the calls moved after it). The needle is the
-    /// ordering; a differently-shaped heal re-aims it.
+    /// call executes unguarded before the retire writeback
+    /// (staged/peek-commit restructure, the calls moved after it, or
+    /// a retry-safe consult). The needle is the ordering; a
+    /// differently-shaped heal re-aims it.
+    ///
+    /// Re-aim (corr-w25-virtio-dev-rev): the heal is the retry-safe
+    /// consult -- the value chain is journal-guarded by `w25in_stage`
+    /// (armed ahead of the fallible retire, consulted at chain head
+    /// so a writeback-failed replay serves the staged value, retired
+    /// on writeback success). The consuming calls keep their seats
+    /// inside the guarded window, so the asserted ordering is
+    /// consult < needle < writeback < disarm.
     #[test]
     fn defect_n_vdrev5_inleg_consuming_reads() {
         let ll = read_anchor("vmm_smoke/src/linux_leg.rs");
+        let consult = ll.find("match w25in_stage").expect("in-leg stage consult");
+        let arm = ll.find("w25in_stage = Some(").expect("in-leg stage arm");
         let rax = ll
             .find("if vcpu_reg_write(vcpu_cptr, VCPU_REG_RAX, v).is_err()")
             .expect("in-leg RAX writeback");
+        let disarm = ll[rax..]
+            .find("w25in_stage = None")
+            .map(|i| rax + i)
+            .expect("in-leg stage disarm");
+        assert!(
+            consult < arm && arm < rax && rax < disarm,
+            "F-VR-5: w25in_stage consult/arm/retire/disarm ordering broken"
+        );
         for needle in [
             "uart_rx.reg_read(",
             "pit.read_data(",
@@ -560,9 +582,10 @@ mod tests {
             "w13_rng.io_read(",
             "w22_con.io_read(",
         ] {
+            let i = ll.find(needle).unwrap_or(usize::MAX);
             assert!(
-                ll.find(needle).map(|i| i > rax).unwrap_or(true),
-                "F-VR-5: consuming read {needle} still lands before the retire writeback"
+                consult < i && i < rax,
+                "F-VR-5: consuming read {needle} outside the journal-guarded window"
             );
         }
     }

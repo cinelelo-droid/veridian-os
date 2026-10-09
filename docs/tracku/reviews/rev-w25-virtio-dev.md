@@ -151,3 +151,27 @@ All nit-class; verdict stays CLEAN.
 - F-VR-3/F-VR-4 are pin-fidelity nits: the fix pin's stronger
   needles already backstop the real healed state, so no coverage is
   actually lost at the merged tip.
+
+## Corrective addendum (corr-w25-virtio-dev-rev)
+
+Lane `corr-w25-virtio-dev-rev` (branch
+`corr/w25-virtio-dev-rev`, branched off
+`origin/wave1-integration` tip `62d4475e9` -- this review's own
+merge; no fuse needed). All five findings CLOSED. The F-VR-5
+heal is `vmm_smoke/src/linux_leg.rs` production bytes inside
+the dispatch grant (linux_leg.rs; vmm_smoke/src/virtio/*.rs was
+licensed "ONLY if needed" and stayed untouched -- the journal
+consult already covers the io_read family). Every other heal
+is a records or pin-file surface. Defect pins: all five
+`defect_n_vdrev*` assertions flip green -- the healed states
+they assert now hold on the bytes (defect_n_vdrev5 re-aimed in
+place to the journal-guarded ordering its own comment
+sanctions).
+
+| id | status | closure |
+| --- | --- | --- |
+| F-VR-1 | CLOSED | FIX_W25_VIRTIO_DEV.md gate tail restated to the true count `PASS (10/10)`; the TRACK-U `| w25-virtio-dev |` row records `10 tests` + `(10/10)`; the fix lane's commit subject is an immutable record and keeps the historical "8 finding/re-derivation" wording -- disclosed as such in docs/tracku/CORR_W25_VIRTIO_DEV_REV.md |
+| F-VR-2 | CLOSED | F-VD-2's site cell re-anchored to `vmm_smoke/src/linux_leg.rs:2880-2990`; the finding claim stays verbatim in the row and the drifted path is not re-quoted anywhere on it |
+| F-VR-3 | CLOSED | the re-aimed F-VD-4 assert in r_audit_virtio_dev.rs now needles `PCI_COMMAND_BUS_MASTER == 0` -- the conjunct itself, no longer comment-satisfiable |
+| F-VR-4 | CLOSED | the re-aimed F-VD-1 assert now counts `total_bytes > SPEC_MAX_TOTAL_BYTES` sites == 2 -- both chain-walk legs, like the fix pin |
+| F-VR-5 | CLOSED | the `in` leg is journal-guarded by `w25in_stage`: (port,size,rip,value) is armed ahead of the fallible RAX retire, consulted at chain head so a failed-writeback replay serves the staged value without re-draining devices, and retired on writeback success; all ten consuming calls stay inside the guarded window (sibling pins keep their literals) -- the F-VD-2 `out` ordering mirrored for `in` |

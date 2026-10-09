@@ -1,0 +1,4 @@
+$ cargo +nightly-2026-09-02 check -p vmm_smoke --target x86_64-unknown-none --features w22-virtio-console:
+warning: vmm_smoke (bin "vmm_smoke") generated 4 warnings
+Finished dev profile [unoptimized + debuginfo] target(s)
+(4 pre-existing warnings: W24_REIRQ_STRIDE dead const, W14Msix reirq fields, 2 others; zero new warnings)

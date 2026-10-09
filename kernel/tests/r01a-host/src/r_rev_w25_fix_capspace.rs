@@ -550,21 +550,23 @@ mod tests {
         let tr = read_anchor(TRACKER);
         // Re-aim (merge-rev-w25-fix-capspace integrator): 1,152 live
         // (1,151 pre-merge tip + own END row).
-        // Re-aim (corr-w25-fix-capspace-rev): 1,153 live
-        // (+1 corr END row; the w25-capspace row's count fix is an
-        // in-place edit, no row added).
+        // Re-aim (corr-w25-fix-capspace-rev): 1,154 live
+        // (+1 corr END row over the post-#738 base anchor at
+        // 1,153; the w25-capspace row's count fix is an in-place
+        // edit, no row added).
         assert_eq!(
             tr.lines().filter(|l| l.starts_with("| ")).count(),
-            1_153,
+            1_154,
             "TRACK-U row census drifted"
         );
         let lib = read_anchor(LIB_RS);
         // Re-aim (merge-rev-w25-fix-capspace integrator): 1,365 live
         // (1,364 pre-merge tip + own decl).
-        // Re-aim (corr-w25-fix-capspace-rev): 1,366 live (+1 corr decl).
+        // Re-aim (corr-w25-fix-capspace-rev): 1,367 live (+1 corr
+        // decl over the post-#738 base anchor at 1,366).
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_366,
+            1_367,
             "pub mod decl census drifted"
         );
         let mut sites = 0usize;
@@ -578,8 +580,12 @@ mod tests {
         // Re-aim (merge-rev-w25-fix-capspace integrator): 1,136 live
         // (1,130 pre-merge tip + this lane's 6 sites: 5 authored
         // defect pins + 1 self-referential census-code mention).
+        // Re-aim (post-#738 integrator): 1,138 live (+2
+        // corr-w25-virtio-dev-rev module self-referential sites;
+        // corr-w25-fix-capspace-rev adds zero -- its pin-name
+        // needles never spell the defect-pin fn-prefix literal).
         assert_eq!(
-            sites, 1_136,
+            sites, 1_138,
             "defect-site census drifted"
         );
         // Cap-scope 8-file census (the audit's set).
