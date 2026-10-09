@@ -432,13 +432,13 @@ mod tests {
         let tracker = read_anchor(TRACKER);
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
-            1_187 /* Re-aim integrator post-#772 */,
+            1_188 /* Re-aim integrator post-#773 */,
             "TRACK-U row census"
         );
         let lib = read_anchor(LIB);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_400 /* Re-aim integrator post-#772 */,
+            1_401 /* Re-aim integrator post-#773 */,
             "pub mod decl census"
         );
         let src =
@@ -453,8 +453,8 @@ mod tests {
         }
         let mine = read_anchor(SELF_RS).matches("fn defect_").count();
         assert_eq!(mine, 12, "10 defect pins + 2 self-referential needles");
-        assert_eq!(sites, 1_242 + mine, "defect-site census drifted");
-        assert_eq!(dir_loc("kernel/src"), 169_158 /* Re-aim integrator post-#772 */, "kernel/src total loc");
+        assert_eq!(sites, 1_242 + mine /* Re-aim integrator post-#773: live 1_254 - 12 own */, "defect-site census drifted");
+        assert_eq!(dir_loc("kernel/src"), 169_257 /* Re-aim integrator post-#772 */, "kernel/src total loc");
     }
 
     /// Zero production bytes changed: the lane's authored window

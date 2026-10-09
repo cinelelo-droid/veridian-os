@@ -547,7 +547,7 @@ mod tests {
         // dedup of the stale fix-comp-parser row.
         assert_eq!(
             tr.lines().filter(|l| l.starts_with("| ")).count(),
-            1_186 /* Re-aim integrator post-#771 */,
+            1_188 /* Re-aim integrator post-#771 */,
             "TRACK-U row census drifted"
         );
         let lib = read_anchor(LIB_RS);
@@ -556,7 +556,7 @@ mod tests {
         // Re-aim (corr-w25-untyped-rev): +1 corr END decl.
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_399 /* Re-aim integrator post-#771 */,
+            1_401 /* Re-aim integrator post-#771 */,
             "pub mod decl census drifted"
         );
         let mut sites = 0usize;
@@ -570,7 +570,7 @@ mod tests {
         // Verbatim-admit-drift: 1,161 live at the integrator
         // tip + this lane's 5 own sites (4 authored defect
         // pins + 1 self-referential census-code mention).
-        assert_eq!(sites, 1_242 /* Re-aim integrator post-#771 */, "defect-site census drifted");
+        assert_eq!(sites, 1_254 /* Re-aim integrator post-#771 */, "defect-site census drifted");
         // Cap-scope 8-file census (the audit's set).
         let scope: usize = [
             "kernel/src/cap/capability.rs",
@@ -632,13 +632,13 @@ mod tests {
         // Verbatim-admit-drift literals at the integrator tip
         // (this lane adds zero kernel/src bytes).
         assert_eq!(text.matches(".expect(").count(), 211 /* Re-aim integrator post-#771 */, ".expect( census");
-        assert_eq!(text.matches("unsafe {").count(), 666, "unsafe{{ census");
+        assert_eq!(text.matches("unsafe {").count(), 669, "unsafe{{ census");
         // Re-aim (corr-w25-untyped-rev): 167,893 at this lane's
         // fork (predecessor merges) + 143 lane loc (space.rs
         // +133 net, main.rs +10) -- live recount.
-        assert_eq!(total_loc, 169_158 /* Re-aim integrator post-#771: ftlb heals */, "kernel/src total loc");
+        assert_eq!(total_loc, 169_257 /* Re-aim integrator post-#771: ftlb heals */, "kernel/src total loc");
         assert_eq!(arch_loc, 20_231, "kernel/src/arch loc");
-        assert_eq!(mm_loc, 7_208 /* Re-aim integrator post-#771: ftlb heals in mm/ */, "kernel/src/mm loc");
+        assert_eq!(mm_loc, 7_221 /* Re-aim integrator post-#771: ftlb heals in mm/ */, "kernel/src/mm loc");
     }
 
     /// This lane's own bookkeeping: doc shape + ids + ASCII,

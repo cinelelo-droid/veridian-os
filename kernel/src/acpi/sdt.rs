@@ -84,6 +84,19 @@ pub fn read_descriptor(phys: u64) -> Result<SdtDescriptor, AcpiError> {
     if length as usize > MAX_SDT_LEN || (length as usize) < SDT_HEADER_LEN {
         return Err(AcpiError::InvalidSdt);
     }
+    // F-ACFIX-REV-2 (corr-w25-acfix-rev): the declared-length body is
+    // the extent this descriptor (and `table_bytes`) actually reads --
+    // a header parked at a region's tail passes the per-entry
+    // SDT_HEADER_LEN gate while its declared length runs the read
+    // window across the boundary into a device aperture. The class
+    // gate must cover `phys`+`length`, not just the header; BOOT_INFO
+    // absent -> false -> refuse (fail closed).
+    let body_in_class = unsafe { crate::BOOT_INFO }
+        .map(|info| crate::mm::phys_window_is_acpi_data(&info.memory_map, phys, length as u64))
+        .unwrap_or(false);
+    if !body_in_class {
+        return Err(AcpiError::InvalidSdt);
+    }
     // SAFETY: callee contract -- `phys`+`len` span a firmware region in the direct map.
     let full = unsafe { phys_slice(phys, length as usize)? };
     if !checksum_ok(full) {
@@ -107,6 +120,25 @@ fn enumerate_root(
     phys: u64,
     expected: Signature,
 ) -> Result<(SdtDescriptor, Vec<SdtDescriptor, MAX_SDT_TABLES>), AcpiError> {
+    // F-ACFIX-REV-2 (corr-w25-acfix-rev): the ROOT table phys is
+    // firmware-controlled (rsdp.xsdt_address/rsdt_address) and rides
+    // no XSDT entry -- it reaches the header-hunt reads with no class
+    // consult, so a hostile RSDP parks the root in a device hole.
+    // Gate the root header window the same way every entry phys is
+    // gated; BOOT_INFO absent -> false -> refuse (fail closed; an
+    // XSDT refusal falls back to the RSDT leg in discover_tables).
+    let root_in_class = unsafe { crate::BOOT_INFO }
+        .map(|info| {
+            crate::mm::phys_window_is_acpi_data(&info.memory_map, phys, SDT_HEADER_LEN as u64)
+        })
+        .unwrap_or(false);
+    if !root_in_class {
+        crate::serial_println!(
+            "[ACPI] root table phys {:#x} is not ACPI data; refused",
+            phys
+        );
+        return Err(AcpiError::InvalidSdt);
+    }
     let root = read_descriptor(phys)?;
     if root.signature != expected {
         return Err(AcpiError::InvalidSdt);
@@ -131,7 +163,7 @@ fn enumerate_root(
         }
         // F-ACPI-2 (w25-fix-acpi-firmware): an SDT entry's phys must
         // name ACPI data -- the memory_map region covering the
-        // descriptor window is AcpiReclaimable/AcpiNvs/Reserved,
+        // descriptor window is AcpiReclaimable/AcpiNvs,
         // never Usable RAM (a hostile XSDT parks checksum-valid fake
         // tables there) and never a device aperture (an SDT phys in
         // the MMIO hole reads real device registers while
