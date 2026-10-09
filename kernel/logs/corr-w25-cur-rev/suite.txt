@@ -1,25 +1,36 @@
-failures:
 
----- r_corr_w25_cur_rev::tests::corr_bookkeeping stdout ----
+running 7 tests
+test r_corr_w25_cur_rev::tests::corr_rev2_ivrs_block_shapes ... ok
+test r_corr_w25_cur_rev::tests::corr_review_doc_addendum ... ok
+test r_corr_w25_cur_rev::tests::corr_rev2_ivrs_arm_registered ... ok
+test r_corr_w25_cur_rev::tests::corr_defect_pins_verbatim ... ok
+test r_corr_w25_cur_rev::tests::corr_window_scope ... ok
+test r_corr_w25_cur_rev::tests::corr_rev4_cite_shape_healed ... ok
+test r_corr_w25_cur_rev::tests::corr_bookkeeping ... ok
 
-thread 'r_corr_w25_cur_rev::tests::corr_bookkeeping' (14525) panicked at src/r_corr_w25_cur_rev.rs:396:9:
-assertion `left != right` failed: freeze LANE_HEAD after the records commit
-  left: "PENDING_UNTIL_CONTENT_COMMIT"
- right: "PENDING_UNTIL_CONTENT_COMMIT"
-note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
-
----- r_corr_w25_cur_rev::tests::corr_window_scope stdout ----
-
-thread 'r_corr_w25_cur_rev::tests::corr_window_scope' (14531) panicked at src/r_corr_w25_cur_rev.rs:351:9:
-assertion `left != right` failed: freeze LANE_HEAD after the records commit
-  left: "PENDING_UNTIL_CONTENT_COMMIT"
- right: "PENDING_UNTIL_CONTENT_COMMIT"
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 14422 filtered out; finished in 0.11s
 
 
-failures:
-    r_corr_w25_cur_rev::tests::corr_bookkeeping
-    r_corr_w25_cur_rev::tests::corr_window_scope
+=== rev lane module (defect pins + re-aimed pins) ===
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.03s
+     Running unittests src/lib.rs (cargo-hm-cur/debug/deps/r01a_host_invariants-8903a1428ebdb0f0)
 
-test result: FAILED. 5 passed; 2 failed; 0 ignored; 0 measured; 14422 filtered out; finished in 0.00s
+running 15 tests
+test r_rev_w25_corr_untyped_rev::tests::defect_n_w25curx_rev3_audit_untyped_re_anchored ... ok
+test r_rev_w25_corr_untyped_rev::tests::defect_m_w25curx_rev5_fur_flips_reverted ... ok
+test r_rev_w25_corr_untyped_rev::tests::defect_pin_flips_true_healed ... ok
+test r_rev_w25_corr_untyped_rev::tests::defect_nn_w25curx_rev2_ivrs_arm_unregistered ... ok
+test r_rev_w25_corr_untyped_rev::tests::hostile_probes_hold ... ok
+test r_rev_w25_corr_untyped_rev::tests::abi_freeze_gate_and_amendments ... ok
+test r_rev_w25_corr_untyped_rev::tests::review_records_present ... ok
+test r_rev_w25_corr_untyped_rev::tests::defect_m_w25curx_rev1_urt_rev1_decl_eaten ... ok
+test r_rev_w25_corr_untyped_rev::tests::lane_bookkeeping_and_ascii ... ok
+test r_rev_w25_corr_untyped_rev::tests::fur_rev4_chunk_bound ... ok
+test r_rev_w25_corr_untyped_rev::tests::fur_rev1_guard_coverage ... ok
+test r_rev_w25_corr_untyped_rev::tests::fur_rev2_quota_exact ... ok
+test r_rev_w25_corr_untyped_rev::tests::census_cells_live_at_merge ... ok
+test r_rev_w25_corr_untyped_rev::tests::merge_identity_and_fidelity ... ok
+test r_rev_w25_corr_untyped_rev::tests::tracku_dedup_integrity ... ok
 
-error: test failed, to rerun pass `--lib`
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 14414 filtered out; finished in 8.36s
+
