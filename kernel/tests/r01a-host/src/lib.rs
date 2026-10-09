@@ -14371,7 +14371,7 @@ pub fn current_value(key: &str) -> &'static str {
         "census:fatal_pm_delegation" => "2",
         "census:fatal_pm_pack" => "6", // Re-aim (door-3-l1): +unrecordable-seed halt
         "census:fatal_kernel_panic" => "1",
-        "census:fatal_kernel_interrupts" => "2",
+        "census:fatal_kernel_interrupts" => "4", /* Re-aim (w25-release-pipeline late integration): IRQ heal adds GP/PF emergency FATAL strings; live count 2 -> 4 */
         // r_uart_rx: terminal-park sites in gauntlet sender_loop that
         // demote to ambient before spinning (the elevated yield-park
         // wedge fix).

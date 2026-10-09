@@ -12,6 +12,10 @@ amendment sets and retains the incoming body hashes/tail extraction change.
 No kernel implementation is authored by this phase; cap/space and syscall/mod
 merge automatically, while the other incoming production files retain their
 incoming bytes. Relevant host and compilation gates are repeated after it.
+The first post-merge host run exposed a stale central FATAL census (two
+recorded, four actual after the incoming GP/PF emergency prints). Its value
+is re-derived to four, and both exact messages join the existing forbidden
+scan coverage pin. The failed run is retained alongside the corrected run.
 
 The prior script built directly in its destination, removed a previous
 verify rebuild before compilation, silently omitted a missing model, split
@@ -85,7 +89,8 @@ The two existing `r42_3` pins for inline comparison and PE normalization
 are re-aimed at the shared verifier/normalizer. All other release feature,
 artifact, historical evidence and normative honesty pins remain unchanged.
 No host module or MODS admission is added; only one sorted ROWS admission
-and one ledger END row are required.
+and one ledger END row are required. The late integration also updates the
+existing central FATAL value and its two explicit message coverage cases.
 
 Final results, baseline defect replay, native compiler checks and source
 hashes are recorded with this lane's receipts. Fixture packaging does not

@@ -284,6 +284,11 @@ mod tests {
             (PM_PACK, "[SPAWN] FATAL: delegation pack frame map failed"),
             (PANIC_RS, "[FATAL] System halted. Reset required."),
             (INTERRUPTS, "[FATAL] Double Fault is unrecoverable"),
+            // Re-aim (w25-release-pipeline late integration): the incoming
+            // IRQ correction adds lock-free GP/PF fatal prints. Preserve
+            // exact-message and forbidden-scan coverage for both paths.
+            (INTERRUPTS, "[FATAL] General Protection Fault is unrecoverable"),
+            (INTERRUPTS, "[FATAL] Page Fault is unrecoverable"),
             (INTERRUPTS, "[FATAL] Machine Check"),
         ] {
             let src = read_anchor(file);
