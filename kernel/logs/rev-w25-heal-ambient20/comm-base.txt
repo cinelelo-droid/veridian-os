@@ -1,0 +1,7 @@
+comm / serial tail at BASE 4e2ff5df8 -- re-verified by this review:
+  16 frozen-window heals durable green at tip (each healed pin's
+    frozen BASE..LANE_HEAD window asserts green);
+  2 pair-adjacency censuses (itimer, sendfile) green;
+  2 merge-base re-anchors red (born red at merge -- see
+    failed-base.txt; the reviewed defect class F-HA20-1);
+  5 disclosed ambient rows red (unchanged, disclosed).

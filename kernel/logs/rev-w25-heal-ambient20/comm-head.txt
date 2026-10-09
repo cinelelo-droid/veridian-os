@@ -1,0 +1,17 @@
+comm / serial tail at HEAD (this branch) -- r_rev_w25_heal_ambient20
+======================================================================
+running 12 tests
+ok   heal_merge_identity_and_delta_scope
+ok   rescope_lane_heads_exact
+ok   content_commit_convention_verified
+ok   frozen_windows_match_recorded_bytes
+ok   reanchors_pinned_to_heal_fork_tip
+ok   census_pair_adjacency_rederived
+ok   ambient_fold_disclosures_honest
+ok   review_bookkeeping_and_ascii
+FAILED (expected-red, FIXED-state asserts):
+  defect_n_w25ha20_rev1_reanchors_self_expiring
+  defect_n_w25ha20_rev2_mods_sorted_admit
+  defect_n_w25ha20_rev3_class_partition
+  defect_n_w25ha20_rev4_addendum_sites_unarchived
+test result: 8 passed; 4 failed; verbatim tail in own-pins.log

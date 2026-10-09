@@ -12303,6 +12303,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_getrandom", /* Re-aim (rev-w25-getrandom): review pin mod admitted sorted */
         "r_rev_w25_guest_shell", /* Re-aim (rev-w25-guest-shell): review pin mod admitted sorted */
         "r_rev_w25_handle_at", /* Re-aim (rev-w25-handle-at): review pin mod admitted sorted */
+        "r_rev_w25_heal_ambient20", /* Re-aim (rev-w25-heal-ambient20): review pin mod admitted sorted */
         "r_rev_w25_inotify", /* Re-aim (rev-w25-inotify): review pin mod admitted sorted */
         "r_rev_w25_io_uring", /* Re-aim (rev-w25-io-uring): review pin mod admitted sorted */
         "r_rev_w25_ipv6", /* Re-aim (rev-w25-ipv6): review pin mod admitted sorted */
@@ -13776,6 +13777,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-guest-shell-rev |", /* Re-aim (rev-w25-guest-shell): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-handle-at |", /* Re-aim (w25-handle-at): this lane's ledger row admitted sorted */
         "| w25-heal-ambient20 |", /* Re-aim (w25-heal-ambient20): this lane's ledger row admitted sorted */
+        "| w25-heal-ambient20-rev |", /* Re-aim (rev-w25-heal-ambient20): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-heal-derived |", /* Re-aim (w25-heal-derived): this lane's ledger row admitted sorted */
         "| w25-handle-at-rev |", /* Re-aim (rev-w25-handle-at): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-handle-at |", /* Re-aim (corr-w25-handle-at): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -29284,3 +29286,18 @@ pub mod r_audit_capspace;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (corr-w25-mega2-rev): this lane's END decl */
 pub mod r_corr_w25_mega2_rev;
+
+// Lane `rev-w25-heal-ambient20`: hostile re-verification of
+// the w25-heal-ambient20 pin heals (merge `7c88d58f1`,
+// PR #725) -- 16 re-scoped LANE_HEAD/BASE pairs re-derived
+// exact, 18 frozen windows' contents recorded, both
+// merge-base re-anchors verified as the heal fork tip
+// (self-expiring; F-HA20-1 defect pin), itimer/sendfile
+// census adjacency, AMBIENT_RED fold honesty. Review doc
+// docs/tracku/reviews/w25-heal-ambient20.md; sidecar
+// kernel/logs/solo-integration/rev-w25-heal-ambient20.cmd.txt;
+// evidence kernel/logs/rev-w25-heal-ambient20/; TRACK-U +1
+// END row | w25-heal-ambient20-rev |. Decl at END -- every
+// prior END-reaching reader carries the successor_admits hatch.
+/* Re-aim (rev-w25-heal-ambient20): this lane's END decl */
+pub mod r_rev_w25_heal_ambient20;
