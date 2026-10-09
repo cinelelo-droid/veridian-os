@@ -1,0 +1,113 @@
+LANE: corr-w25-acfix-rev
+TIMESTAMP: 2026-10-09T19:55Z
+RUNNER: devin session devin-e8d406ee8280401f89afa607d7a883d1 (integrator-programme dispatch)
+BRANCH: corr/w25-acfix-rev (BASE origin/wave1/integration bcea25d85 = the rev-w25-fix-acpi-firmware merge itself; LANE_HEAD frozen at records commit)
+VERDICT: 7/7 findings healed -- F-ACFIX-REV-1 (M) intel_vtd leaf door gated, F-ACFIX-REV-2 (M) SDT root phys + declared-length body gated, F-ACFIX-REV-3 (m) Reserved class disjoint, F-ACFIX-REV-4 (m) dup of fence-carrying signature refuses, F-ACFIX-REV-5 (m) MADT reserved sweep completed, F-ACFIX-REV-6 (n) xAPIC 0xFF refused, F-ACFIX-REV-7 (n) recorded policy re-aligned to code
+
+SCOPE (5 kernel/src files + 1 host mirror + records, the granted surface):
+  kernel/src/iommu/intel_vtd.rs -- F-ACFIX-REV-1: map_domain_page consults
+    phys_window_is_device_mmio(&boot_info.memory_map, hpa.0, PAGE_SIZE)
+    before slpt_leaf (verbatim the amd_vi twin's consult); BOOT_INFO
+    absent => AddressOverflow. slpt_leaf/encode/write_volatile literals
+    preserved.
+  kernel/src/acpi/sdt.rs     -- F-ACFIX-REV-2: enumerate_root gates the
+    firmware-controlled root phys (rsdp.xsdt_address/rsdt_address) via
+    phys_window_is_acpi_data before read_descriptor(phys); read_descriptor
+    gates the declared-length phys+length body extent before phys_slice.
+    BOOT_INFO absent => refuse (fail closed).
+  kernel/src/mm/mod.rs       -- F-ACFIX-REV-3: phys_window_is_acpi_data drops
+    MemoryRegionKind::Reserved from its cover set; Reserved stays on the
+    device-mmio gate as the documented carve-out (doc comments updated on
+    both helpers). Classifiers now disjoint.
+  kernel/src/acpi/mod.rs     -- F-ACFIX-REV-4: find_table returns
+    Result<Option<SdtDescriptor>, AcpiError>; a duplicate of a
+    fence-carrying signature (DMAR or IVRS) returns Err(InvalidSdt);
+    descriptive signatures keep warn + first-match verbatim.
+  kernel/src/acpi/madt.rs    -- F-ACFIX-REV-5: reserved-byte sweep completed --
+    TYPE_LAPIC_ADDRESS_OVERRIDE entry[2..4], TYPE_LOCAL_X2APIC entry[2..4],
+    TYPE_LOCAL_X2APIC_NMI entry[9..12] refuse nonzero via
+    ReservedByteNonzero { kind }. F-ACFIX-REV-6: TYPE_LOCAL_APIC refuses
+    entry[3] == 0xFF via ReservedApicId before the cpus push.
+  kernel/tests/r01a-host/src/lib.rs -- host-harness mirror: pub mod mm's
+    phys_window_is_acpi_data drops its Reserved arm to stay rule-identical
+    with the kernel helper (tagged Re-aim comment).
+  kernel/tests/r01a-host/src/r_fix_w25_acpi_firmware.rs -- two tagged
+    Re-aim (corr-w25-acfix-rev) edits in fix_acpi2_sdt_entry_class_gated:
+    the Reserved needle drops from the acpi-data helper window (Reserved
+    now asserts on the device gate via fix_acpi1); the per-entry gate
+    ordering retargets the occurrence after the zero skip since the new
+    root gate is the window's first phys_window_is_acpi_data.
+  docs/tracku/FIX_W25_ACPI_FIRMWARE.md -- F-ACFIX-REV-7a: F-ACPI-3 paragraph
+    re-recorded (outer structures/blocks list refuses before record
+    classification; warn+under-claim = inner descriptive lists only);
+    F-ACPI-2/F-ACPI-4 paragraphs updated where the F-3/F-4 heals made
+    them stale.
+  docs/tracku/reviews/w25-fix-acpi-firmware.md -- append-only
+    "## Corrective addendum (corr-w25-acfix-rev)" with 7 CLOSED rows +
+    Defect pins paragraph. Findings text untouched.
+  kernel/logs/solo-integration/fix-w25-acpi-firmware.cmd.txt --
+    F-ACFIX-REV-7b: nonexistent dd_enable/deltadump claim removed; scope
+    lines re-recorded for the healed surfaces.
+  kernel/tests/r01a-host/src/r_corr_w25_acfix_rev.rs -- NEW host pin
+    re-deriving every healed literal + bookkeeping.
+  docs/verification/interrupt_projection.py -- tagged Re-aim: the
+    projection extracts map_domain_page verbatim into a stub crate;
+    the healed Intel consult needs stub models (root mod mm +
+    MemoryMap/phys_window_is_device_mmio, BootInfo/static BOOT_INFO,
+    PAGE_SIZE in native_mapper, IommuError::AddressOverflow). Stub
+    gate admits every hpa => extracted encode behaviour unchanged;
+    r_w25_iommu2_fixes + r_ext_iommu_dma products pins stay green.
+  TRACK-U-NATIVE-USERLAND.md +1 END row; .gitignore negations +
+    unbraced twins + sidecar line; docs/tracku/CORR_W25_ACFIX_REV.md;
+    evidence kernel/logs/corr-w25-acfix-rev/.
+  ZERO edits to the frozen rev pin r_rev_w25_fix_acpi_firmware.rs.
+
+EXPECTED-RED collateral (pin-name CLASS, not counted):
+  r_rev_w25_fix_acpi_firmware::rev_census_cells_rederived +
+    rev_bookkeeping_records_and_scope -- ROWS 1183->1184, DECLS/KERNEL_LOC
+    drift (+~99 authored kernel/src lines); frozen at the merge point.
+  Census recount cells in sibling pins (r_pci_audit1, r_iommu_audit1,
+    r_iommu_corr, r_iommu_r1_corr, r_iommu_rev1, r_mm_audit1,
+    r_mm_corr1, r_pdpt_corr, r_pdpt_rev1, r_mem_rev1, r_init_audit1,
+    r_init_corr1, r_init_r1_corr, r_init_rev1, r_boot_rev1,
+    r_audit_pci_config, r_audit_acpi_firmware, r_rev_w10_guest_tick,
+    r_rev_w25_fix_pci_config, r_rev_w25_fix_tlb_liveness):
+    kernel/src loc 169199/169200 actual vs epoch pins, TRACK-U 1184.
+  ledger_row_at_end_* fails name w25-audit-tlb-liveness (pre-existing
+    upstream row, not this lane).
+  Pre-existing upstream literal reds on untouched files:
+    r_fix_w25_acpi_firmware::fix_findings_verbatim (audit rows
+    MERGED-flipped upstream), r_fix_w25_untyped_retype x2, r_mem_audit1,
+    r_mem_corr, r_mem_rev1 x2, r_mm_audit1, r_mm_corr1, r_mm_rev1 x2,
+    r_pdpt_corr x2, r_pdpt_rev1 x3, r_boot_audit1 x2 (incl. vmm.rs
+    char-boundary panic), r_boot_corr, r_virt_r1_corr, r_virt_rev1,
+    r_init_corr1/r_init_r1_corr/r_init_rev1 zero-wire census,
+    r_rev_w25_fix_tlb_liveness x3.
+  The seven defect_*_w25acfix_rev* fns flip GREEN (they assert healed).
+
+PAIRED ATTRIBUTION: module suite runs land in
+  kernel/logs/corr-w25-acfix-rev/suite.txt; any head-only reds beyond
+  the EXPECTED-RED class classify per paired-window convention.
+
+GATES (verbatim tails; full logs in kernel/logs/corr-w25-acfix-rev/):
+  cargo-check.txt tail:
+    warning: `veridian-kernel` (bin "veridian-kernel") generated 1050 warnings (run `cargo fix --bin "veridian-kernel" -p veridian-kernel` to apply 72 suggestions)
+        Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.10s
+    warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+    note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+  suite.txt tail (full --lib sweep):
+    test result: FAILED. 13348 passed; 1101 failed; 19 ignored; 0 measured; 0 filtered out; finished in 901.90s
+    error: test failed, to rerun pass `--lib`
+  abi-freeze.txt tail:
+    PASS (bound proof @ 2ab1e90cfc69) (amendment-backed drift): 18 drifted row(s) covered by 1 new marker(s)
+    PASS: no manifest-touching commits since latest gated manifest commit 2ab1e90cfc69 -- provenance walk empty
+    PASS: frozen surface identical to committed manifest (regen provenance verified)
+  fmt.txt: rustfmt --edition 2021 --check on the pin = clean (empty diff output; exit 0)
+  Per-module sweep (43 r01a-host pin modules reading the healed
+  files): all 7 defect_*_w25acfix_rev* fns GREEN; every red
+  classified in EXPECTED-RED above (census recount drift +
+  pre-existing upstream literal reds + ledger-row supersedes);
+  r_w25_iommu2_fixes + r_ext_iommu_dma re-greened via the
+  projection stub re-aim.
+
+PR: one PR against wave1/integration; body lists per-finding heal evidence.

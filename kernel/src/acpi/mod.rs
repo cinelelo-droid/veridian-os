@@ -77,12 +77,12 @@ pub fn probe(boot_info: &'static BootInfo) -> Result<AcpiTables, AcpiError> {
         entries.len()
     );
 
-    let mcfg_desc = find_table(&entries, Signature::MCFG);
-    let madt = find_table(&entries, Signature::APIC);
-    let dmar = find_table(&entries, Signature::DMAR);
-    let ivrs = find_table(&entries, Signature::IVRS);
-    let hpet_desc = find_table(&entries, Signature::HPET);
-    let fadt_desc = find_table(&entries, Signature::FACP);
+    let mcfg_desc = find_table(&entries, Signature::MCFG)?;
+    let madt = find_table(&entries, Signature::APIC)?;
+    let dmar = find_table(&entries, Signature::DMAR)?;
+    let ivrs = find_table(&entries, Signature::IVRS)?;
+    let hpet_desc = find_table(&entries, Signature::HPET)?;
+    let fadt_desc = find_table(&entries, Signature::FACP)?;
 
     let mcfg = match mcfg_desc {
         Some(desc) => {
@@ -191,16 +191,32 @@ pub fn require_mcfg(tables: &AcpiTables) -> Result<&McfgTable, AcpiError> {
 fn find_table(
     entries: &Vec<SdtDescriptor, MAX_SDT_TABLES>,
     signature: Signature,
-) -> Option<SdtDescriptor> {
+) -> Result<Option<SdtDescriptor>, AcpiError> {
     // F-ACPI-4 (w25-fix-acpi-firmware): a duplicate signature is a
     // firmware defect -- warn with every phys so the shadowed
-    // duplicate is never invisible. First-match keeps precedence:
-    // every caller's forward path is unchanged.
+    // duplicate is never invisible.
+    //
+    // F-ACFIX-REV-4 (corr-w25-acfix-rev): first-match precedence on
+    // firmware-controlled order is gameable for a signature that
+    // carries deny windows -- a shadow DMAR/IVRS placed first in the
+    // XSDT wins the enumeration while the real table's RMRR/IVMD
+    // fences never register. A duplicate of a fence-carrying
+    // signature refuses the whole probe (fail closed); for the
+    // descriptive signatures first-match keeps precedence.
+    let fence_carrying = signature == Signature::DMAR || signature == Signature::IVRS;
     let mut seen = 0usize;
     for entry in entries.iter() {
         if entry.signature == signature {
             seen += 1;
             if seen > 1 {
+                if fence_carrying {
+                    crate::serial_println!(
+                        "[ACPI] duplicate of fence-carrying signature {} phys={:#x}; probe refused",
+                        signature,
+                        entry.phys
+                    );
+                    return Err(AcpiError::InvalidSdt);
+                }
                 crate::serial_println!(
                     "[ACPI] duplicate signature {} phys={:#x} shadowed by first match",
                     signature,
@@ -209,10 +225,10 @@ fn find_table(
             }
         }
     }
-    entries
+    Ok(entries
         .iter()
         .copied()
-        .find(|entry| entry.signature == signature)
+        .find(|entry| entry.signature == signature))
 }
 
 fn log_table_presence(name: &str, table: Option<SdtDescriptor>) {

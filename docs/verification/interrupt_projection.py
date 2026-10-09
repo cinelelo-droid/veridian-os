@@ -223,6 +223,13 @@ use crate::boot::uart16550;
                 read(f"kernel/src/iommu/{module}.rs")
                 code += f'#[path="{repo / ("kernel/src/iommu/"+module+".rs")}"] pub mod {module};\n'
             code += '}\nmod dma_domain {pub const DMA_PERM_READ:u8=1;pub const DMA_PERM_WRITE:u8=2;}\n'
+            # Re-aim (corr-w25-acfix-rev): the healed map_domain_page
+            # consults crate::mm::phys_window_is_device_mmio behind a
+            # BOOT_INFO presence check -- model both so the extracted
+            # body still compiles (stub map: never device mmio, so the
+            # gate admits and the encode path is unchanged).
+            code += 'mod mm{#[derive(Clone,Copy)]pub struct MemoryMap;pub fn phys_window_is_device_mmio(_:&MemoryMap,_:u64,_:u64)->bool{false}}\n'
+            code += '#[derive(Clone,Copy)]struct BootInfo{memory_map:mm::MemoryMap}\nstatic BOOT_INFO:Option<BootInfo>=Some(BootInfo{memory_map:mm::MemoryMap});\n'
             native = read("kernel/src/iommu/intel_vtd.rs")
             mapper = item(native, "fn map_domain_page(")
             slices.append(mapper)
@@ -239,8 +246,9 @@ use crate::native_iommu::intel_encoding::encode_slpt_leaf_entry;
 #[derive(Clone,Copy)]struct Iova(u64);
 #[derive(Clone,Copy)]struct Hpa(u64);
 #[derive(Clone,Copy)]struct DmaPerms{read:bool,write:bool}
-#[derive(Debug)]enum IommuError{Storage}
+#[derive(Debug)]enum IommuError{Storage,AddressOverflow}
 struct IommuManager{leaf:u64}
+const PAGE_SIZE:u64=4096;
 unsafe fn slpt_leaf(manager:&mut IommuManager,_:PhysAddr,_:u64,_:u8)->Result<*mut u64,IommuError>{Ok(&mut manager.leaf)}
 '''+permissions+'\n'+permission_impl+'\n'+mapper+'''
 pub fn encode(hpa:u64,read:bool,write:bool)->u64{

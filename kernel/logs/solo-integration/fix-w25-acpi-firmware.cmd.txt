@@ -8,7 +8,10 @@ SCOPE (10 production files + host-harness mirror, the granted surface):
   kernel/src/mm/mod.rs        -- F-ACPI-1: two new helpers phys_window_is_device_mmio /
     phys_window_is_acpi_data, both two-pass (RAM-class overlap => refuse; Mmio|Reserved
     cover or well-known ECAM-window cover => admit for the device helper;
-    AcpiReclaimable|AcpiNvs|Reserved cover => admit for the ACPI-data helper) with
+    AcpiReclaimable|AcpiNvs cover => admit for the ACPI-data helper --
+    corr-w25-acfix-rev F-ACFIX-REV-3 moved Reserved out of the ACPI class
+    so it belongs solely to the device class; the classifiers are now
+    disjoint) with
     len==0 / checked_add-overflow refusal; WELL_KNOWN_DEVICE_WINDOWS covers the
     {0xB000_0000,0xE000_0000} 256M windows the bootloader does not always label;
     map_hpet_mmio_pages consults the device gate on the full phys window.
@@ -22,12 +25,20 @@ SCOPE (10 production files + host-harness mirror, the granted surface):
   kernel/src/iommu/amd_vi.rs  -- F-ACPI-1: AmdRegs::map refuses non-device
     base..base+4*PAGE_SIZE; map_domain_page refuses non-device leaf hpa
     (IommuError::AddressOverflow) -- pin windows retain their needles.
+    Corr adds (F-ACFIX-REV-1): intel_vtd map_domain_page now carries the
+    same phys_window_is_device_mmio leaf gate before slpt_leaf.
   kernel/src/acpi/sdt.rs      -- F-ACPI-2: enumerate_root skips any entry whose
     SDT_HEADER_LEN header does not sit inside ACPI-classified memory per
-    phys_window_is_acpi_data (BOOT_INFO absent => skip + serial note; dd_enable
-    keeps the deltadump exemption by design).
+    phys_window_is_acpi_data (BOOT_INFO absent => skip + serial note).
+    Corr adds (F-ACFIX-REV-2): the root table phys is gated by the same
+    classifier before read_descriptor, and read_descriptor gates the
+    declared-length body extent phys+length so a tail-parked header cannot
+    read across a region boundary into a device aperture.
   kernel/src/acpi/mod.rs      -- F-ACPI-4: find_table serial-warns once per extra
-    entry carrying the requested signature (first match still wins verbatim).
+    entry carrying the requested signature (first match still wins verbatim
+    for descriptive signatures; F-ACFIX-REV-4: a duplicate of a
+    fence-carrying signature -- DMAR or IVRS -- refuses the probe via
+    Err(AcpiError::InvalidSdt); find_table now returns Result).
   kernel/src/acpi/fadt.rs     -- F-ACPI-8: `pm_tmr_len != 0 && pm_tmr_len != 4`
     replaced by `pm_tmr_len != 4` => Err(FadtError::InvalidPmTmrLen): a present
     block with a zero field can no longer mint a bogus FADT_TIMER at 0.
@@ -43,6 +54,11 @@ SCOPE (10 production files + host-harness mirror, the granted surface):
     via MadtError::ReservedByteNonzero (madt is already atomic-parse); F-ACPI-5:
     TYPE_LOCAL_X2APIC arm refuses the u32::MAX reserved apic_id via
     MadtError::ReservedApicId before the struct push (apic_id field verbatim kept).
+    Corr adds: F-ACFIX-REV-5 sweeps the remaining reserved fields --
+    TYPE_LAPIC_ADDRESS_OVERRIDE entry[2..4], TYPE_LOCAL_X2APIC entry[2..4],
+    TYPE_LOCAL_X2APIC_NMI entry[9..12] all refuse nonzero via
+    ReservedByteNonzero; F-ACFIX-REV-6: TYPE_LOCAL_APIC refuses the xAPIC
+    0xFF not-usable sentinel via ReservedApicId before the cpus push.
   kernel/tests/r01a-host/src/lib.rs -- host-harness mirror:
     crate::mm::phys_window_is_acpi_data added inside `pub mod mm` so the
     #[path]-mounted production sdt.rs compiles on host (enumerate_root has no

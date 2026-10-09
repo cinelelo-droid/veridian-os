@@ -386,6 +386,11 @@ pub fn map_hpet_mmio_pages(page_start_phys: u64, page_count: u32) -> Result<(), 
 ///   * it is covered by device-class evidence: one `Mmio` or
 ///     `Reserved` memory-map region contains the whole span, or the
 ///     whole span sits inside a well-known architectural device
+///     hole. `Reserved` admission is the documented device-side
+///     carve-out (F-ACFIX-REV-3, corr-w25-acfix-rev): real firmware
+///     reports chipset apertures as EfiReservedMemoryType, so the
+///     device class keeps it -- and it now belongs to this class
+///     ONLY, since `phys_window_is_acpi_data` no longer admits it.
 ///     window (the `0xE000_0000..4GiB` q35-class hole carrying the
 ///     LAPIC/IOAPIC/HPET/IOMMU/ECAM apertures and the i440fx-class
 ///     `0xB000_0000..0xC000_0000` ECAM hole -- regions firmware maps
@@ -443,12 +448,22 @@ pub fn phys_window_is_device_mmio(map: &MemoryMap, phys: u64, len: u64) -> bool 
 
 /// F-ACPI-2 (w25-fix-acpi-firmware): an SDT entry's phys must name
 /// ACPI data -- the `memory_map` region covering the descriptor
-/// window is `AcpiReclaimable`/`AcpiNvs`/`Reserved`, never Usable RAM
+/// window is `AcpiReclaimable`/`AcpiNvs`, never Usable RAM
 /// (a hostile XSDT parks checksum-valid fake tables there) and never
 /// a device aperture (an SDT phys in the MMIO hole reads real device
 /// registers while header-hunting). Uncovered phys refuses -- a
 /// table living in an unlisted hole is indistinguishable from a
 /// pointer into nothing.
+///
+/// F-ACFIX-REV-3 (corr-w25-acfix-rev): `Reserved` no longer admits
+/// this class. The bootloader maps every unenumerated UEFI type to
+/// `Reserved` (bootloader/src/main.rs `_ =>`), which on real
+/// firmware covers chipset apertures -- an SDT phys inside a
+/// Reserved-covered device window passed the old gate and the
+/// header-hunt read registers. With Reserved assigned solely to the
+/// device-mmio class the two classifiers are disjoint: ACPI data
+/// requires an AcpiReclaimable/AcpiNvs cover, a device window
+/// requires Mmio/Reserved cover or a well-known hole.
 pub fn phys_window_is_acpi_data(map: &MemoryMap, phys: u64, len: u64) -> bool {
     if len == 0 {
         return false;
@@ -462,9 +477,7 @@ pub fn phys_window_is_acpi_data(map: &MemoryMap, phys: u64, len: u64) -> bool {
         };
         matches!(
             region.kind,
-            MemoryRegionKind::AcpiReclaimable
-                | MemoryRegionKind::AcpiNvs
-                | MemoryRegionKind::Reserved
+            MemoryRegionKind::AcpiReclaimable | MemoryRegionKind::AcpiNvs
         ) && phys >= region.start
             && end <= rend
     })

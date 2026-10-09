@@ -1,0 +1,27 @@
+# w25-audit-irq-ipi -- deep-walk census (base 0b13f4bd9)
+# wc convention: '\n' count +1 if unterminated.
+kernel/src/arch/x86_64/idt.rs            571
+kernel/src/arch/x86_64/interrupts.rs     936
+kernel/src/arch/x86_64/smp.rs           2562
+kernel/src/arch/x86_64/ioapic.rs         208
+kernel/src/arch/x86_64/timer.rs          108
+kernel/src/arch/x86_64/syscall.rs       1310
+kernel/src/arch/x86_64/mod.rs            278
+kernel/src/arch/x86_64/pic.rs             30
+kernel/src/mm/tlb.rs                    1201
+kernel/src/mm/tlb_protocol.rs            237
+kernel/src/mm/tlb_targets.rs              70
+kernel/src/syscall/abi.rs               1628
+kernel/src/syscall/mod.rs               9408
+kernel/src/sched/scheduler.rs           6082
+kernel/src/platform/interrupt.rs         299
+TOTAL (15 files)                       24928
+# Enumerated only (not census-counted): kernel/src/acpi/madt.rs (1160),
+# kernel/src/platform/wiring.rs (1032), kernel/src/cap/space.rs
+# (claim/reclaim regions of 17580), kernel/src/arch/x86_64/context.rs
+# (461), kernel/src/main.rs (2146), kernel/src/vm.rs (4399),
+# kernel/src/arch/x86_64/svm.rs, kernel/src/serial.rs (435),
+# kernel/src/framebuffer.rs (366).
+# Live census at pin point: TRACK-U '| ' rows 1186 (+1 lane row);
+# lib.rs 'pub mod ' decls 1399 (+1); defect sites 1242 + 10 own;
+# kernel/src loc 169128.
