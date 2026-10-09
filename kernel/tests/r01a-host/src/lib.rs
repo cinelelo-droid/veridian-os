@@ -11698,6 +11698,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_vfssrv", /* Re-aim (audit-vfs-server): this lane's mod admitted sorted */
         "r_audit_virtio_dev", /* Re-aim (audit-virtio-dev): this lane's mod admitted sorted */
         "r_audit_vmexit_dispatch", /* Re-aim (w25-audit-vmexit-dispatch): this lane's pin mod admitted sorted */
+        "r_audit_vmx_worldswitch", /* Re-aim (w25-audit-vmx-worldswitch): this lane's pin mod admitted sorted */
         "r_audit_vspace_memory", /* Re-aim (w25-audit-vspace-memory): this lane's pin mod admitted sorted */
         "r_arch_corr",
         "r_arch_r1_corr",
@@ -13131,6 +13132,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-virt-1 |",
         "| audit-vmexit-dispatch |", /* Re-aim (w25-audit-vmexit-dispatch): this lane's ledger row admitted sorted */
         "| audit-vmm-1 |",
+        "| audit-vmx-worldswitch |", /* Re-aim (w25-audit-vmx-worldswitch): this lane's ledger row admitted sorted */
         "| audit-vspace-memory |", /* Re-aim (w25-audit-vspace-memory): this lane's ledger row admitted sorted */
         "| boot-r1-corr |",
         "| boot-rev-1 |",
@@ -30239,3 +30241,14 @@ pub mod r_rev_w25_fix_loader_spawn;
 // reader carries the successor_admits hatch.
 /* Re-aim (corr-w25-fix-irq-ipi-rev): this lane's END decl */
 pub mod r_corr_w25_fix_irq_ipi_rev;
+
+// Lane w25-audit-vmx-worldswitch: record-only deep static audit of the
+// VMX/SVM guest world-switch boundary. Audit doc
+// docs/tracku/AUDIT_VMX_WORLDSWITCH.md; findings F-VWS-1..10 OPEN in
+// docs/tracku/AUDIT_FINDINGS.md; sidecar kernel/logs/solo-integration/
+// audit-vmx-worldswitch.cmd.txt; evidence kernel/logs/
+// audit-vmx-worldswitch/; TRACK-U +1 END row
+// | audit-vmx-worldswitch |. Decl at END -- every prior END-reaching
+// reader carries the successor_admits hatch.
+/* Re-aim (w25-audit-vmx-worldswitch): this lane's END decl */
+pub mod r_audit_vmx_worldswitch;

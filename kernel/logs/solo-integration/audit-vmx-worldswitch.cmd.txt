@@ -1,0 +1,47 @@
+=== w25-audit-vmx-worldswitch record-sidecar ===
+TIMESTAMP: 2026-10-09T23:20Z
+RUNNER: devin session 79f095c07d3b41d6a173ad04ddb6636d
+BRANCH: audit/w25-vmx-worldswitch (base db82be8c4de7ea585aa685e893f82519d22093cf)
+VERDICT: 0c / 3M / 3m / 4n -- F-VWS-1..10 OPEN
+SCOPE: kernel/src/arch/x86_64/{vmx,vmxrun,svm}.rs end-to-end,
+  kernel/src/vm.rs run arm + doors + teardown + decoders,
+  kernel/src/vm/guest_apic_runtime.rs, cap/space.rs teardown sweeps,
+  syscall/abi.rs run-door encodings -- 7 files, 30,659 lines.
+FINDINGS: docs/tracku/AUDIT_VMX_WORLDSWITCH.md +
+  docs/tracku/AUDIT_FINDINGS.md ### w25-audit-vmx-worldswitch;
+  pin module kernel/tests/r01a-host/src/r_audit_vmx_worldswitch.rs
+  (10 x defect_vws* red-by-design per lane contract: healed-shape
+  literals, green when a fix lane lands the repair).
+GATES:
+[g1] cd /tmp && RUST_MIN_STACK=16777216 \
+     R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<iso> \
+     cargo test --manifest-path \
+     <wt>/kernel/tests/r01a-host/Cargo.toml --lib r_audit_vmx_worldswitch
+tail:
+test r_audit_vmx_worldswitch::tests::audit_doc_exists_and_pins_sha ... ok
+test r_audit_vmx_worldswitch::tests::findings_rows_present ... ok
+test r_audit_vmx_worldswitch::tests::lexical_spine_recount ... ok
+test r_audit_vmx_worldswitch::tests::defective_sites_verbatim_at_pin ... ok
+test r_audit_vmx_worldswitch::tests::honest_negatives_hold ... ok
+test r_audit_vmx_worldswitch::tests::census_re_derived_at_pin_point ... ok
+test r_audit_vmx_worldswitch::tests::lane_records_admitted ... ok
+7 passed; 12 failed (10 x defect_vws* red-by-design + window_diff
+  pending LANE_HEAD + ascii pending this sidecar); re-run after the
+  records-pin commit leaves only the 10 design reds.
+[g2] bash tools/check-abi-freeze.sh
+tail:
+PASS (regen provenance @ db82be8c4de7): no surface drift (0 new marker(s) recorded)
+PASS: all 88 manifest-touching transition(s) since latest gated manifest commit 3bb2feb4a4e3 are amendment-covered
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+[g3] rustfmt --edition 2021 kernel/tests/r01a-host/src/r_audit_vmx_worldswitch.rs
+tail: (no output; file already canonical)
+[g4] US-ASCII authored files
+tail:
+CLEAN docs/tracku/AUDIT_VMX_WORLDSWITCH.md
+CLEAN kernel/tests/r01a-host/src/r_audit_vmx_worldswitch.rs
+CLEAN kernel/logs/audit-vmx-worldswitch/sites.txt
+CLEAN kernel/logs/audit-vmx-worldswitch/census.txt
+CLEAN kernel/logs/audit-vmx-worldswitch/suite.log
+PAIRED ATTRIBUTION: sibling w25-audit-vspace-memory conventions
+carried verbatim (doc/findings/pin shape, defect polarity,
+records-window gate, successor_admits hatches, sidecar sections).
