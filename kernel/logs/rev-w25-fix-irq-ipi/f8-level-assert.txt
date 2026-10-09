@@ -1,0 +1,22 @@
+== F-IRQ-8: non-topology TLB sender ICR ==
+#[cfg(not(feature = "r02b-i1-logical-topology"))]
+// SAFETY: contract -- `apic_id`/`logical` names a live AP; LAPIC window mapped.
+unsafe fn send_tlb_shootdown_ipi_apic(apic_id: u8) {
+    // F-IRQ-2: the spin + ICR_HI -> ICR_LO pair runs IRQ-atomic like
+    // every other post-boot send — a preempted send could otherwise
+    // commit this send's HI with an ISR's LO (torn pair).
+    crate::arch::x86_64::interrupts::without_interrupts(|| {
+        let lapic = (LAPIC_BASE + crate::mm::address::DIRECT_MAP_OFFSET) as *mut u32;
+        // SAFETY: `lapic` is the direct-mapped LAPIC window at the constant `LAPIC_BASE`; the `0x300 / 4`/`0x310 / 4` ICR register offsets are constants inside its 4KiB page.
+        unsafe {
+            while lapic.add(0x300 / 4).read_volatile() & (1 << 12) != 0 {}
+            lapic.add(0x310 / 4).write_volatile((apic_id as u32) << 24);
+            // F-IRQ-8: Fixed delivery needs the Level-Assert bit —
+            // every smp.rs sender writes `0x0000_4000 | vector`; the
+            // bare vector left bit 14 clear (Level-Deassert), which
+            // real APICs never deliver.
+            lapic.add(0x300 / 4).write_volatile(0x0000_4000 | TLB_IPI_VECTOR);
+        }
+    });
+}
+

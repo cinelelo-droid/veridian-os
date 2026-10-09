@@ -511,6 +511,13 @@ Record-only deep static audit of the exception/fault/interrupt entry-exit machin
 | F-FE-9 | n | stale armed usercopy triple outlives its copy on a vacated CPU: disarm/recover clears only the CURRENT cpu's slots while `usercopy_redirect_target` scans all 4 (F-ARCH-1-6); benign today since the armed range is code-universal and every slot's recover_rip converges, but the redirect window outlives the owning copy | kernel/src/mm/usercopy.rs + kernel/src/arch/x86_64/interrupts.rs:354-412 | fix-w25-fault-entry | fix-w25-fault-entry | MERGED (PR #780) |
 | F-FE-10 | n | dead legacy KERNEL_GS_BASE save pair in vmx.rs: `save_kernel_gs_base_for_launch` never called; `restore_kernel_gs_base_after_launch` `swap(0)`s a static that is always 0 -> no-op; the real handoff is the W15_SWAP_MSRS per-VMCS load/store area -- the comment claims a save path that does not run | kernel/src/arch/x86_64/vmx.rs:36-48,68-78,1772-1799 | fix-w25-fault-entry | fix-w25-fault-entry | MERGED (PR #780) |
 
+### rev-w25-fix-irq-ipi
+Hostile re-verification of merged fix-w25-irq-ipi (PR #778). Verdict REVISE 0c/0M/1m/2n; all 10 heals verify TRUE at merged tip.
+| F-IIRQ-REV-1 | m | F-IRQ-7 emergency-write conversion partial: ~40 locked `serial_println!` sites survive inside 13 exception handlers + `park_faulted`/`unhandled_interrupt`/`usercopy_recovery_self_test` -- same lock-inversion class under #NMI | kernel/src/arch/x86_64/interrupts.rs (handler bodies) | corr pending | OPEN |
+| F-IIRQ-REV-2 | n | `send_tlb_shootdown_ipi_apic` unbounded ICR-idle spin inside `without_interrupts` (F-IRQ-2 class on the non-topology sender) | kernel/src/mm/tlb.rs:515 | corr pending | OPEN |
+| F-IIRQ-REV-3 | n | `IRQ_LINE_LEVEL` store precedes the masked reprogram hold -- live re-shapes consult new shape while HW delivers old | kernel/src/arch/x86_64/ioapic.rs:182 | corr pending | OPEN |
+
+
 
 
 

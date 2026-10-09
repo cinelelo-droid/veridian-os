@@ -243,7 +243,7 @@ mod tests {
         // 1,155 audited tip + own END row.
         assert_eq!(
             tr.lines().filter(|l| l.starts_with("| ")).count(),
-            1_195 /* Re-aim integrator post-#771 */,
+            1_196 /* Re-aim integrator post-#771 */,
             "TRACK-U rows: 1,155 audited + own END row"
         );
     }
@@ -256,7 +256,7 @@ mod tests {
         let lib = read_anchor(LIB);
         let decls: Vec<&str> = lib.lines().filter(|l| l.starts_with("pub mod ")).collect();
         // verbatim-admit-drift class: 1,369 = 1,368 audited + own decl.
-        assert_eq!(decls.len(), 1_408 /* Re-aim integrator post-#771 */, "pub mod decl census");
+        assert_eq!(decls.len(), 1_409 /* Re-aim integrator post-#771 */, "pub mod decl census");
         let mut sorted: Vec<&str> = decls.clone();
         sorted.sort_unstable();
         for w in sorted.windows(2) {
@@ -299,7 +299,7 @@ mod tests {
         assert_eq!(
             sites,
             // verbatim-admit-drift class: 1,141 audited tip + own-file sites.
-            1_310 + OWN_FILE_DEFECT_SITES, /* Re-aim integrator post-#776: live 1_313 - 3 own */
+            1_313 + OWN_FILE_DEFECT_SITES, /* Re-aim integrator post-#776: live 1_316 - 3 own */
             "whole-tree defect-site census"
         );
     }
@@ -364,7 +364,7 @@ mod tests {
         }
         assert_eq!(text.matches(".expect(").count(), 214 /* Re-aim integrator post-#778 */, ".expect( census");
         assert_eq!(text.matches("unsafe {").count(), 677 /* Re-aim integrator post-#778 */, "unsafe{{ census");
-        assert_eq!(total_loc, 170_970 /* Re-aim integrator post-#778 */, "kernel/src total loc");
+        assert_eq!(total_loc, 170_971 /* Re-aim integrator post-#778 */, "kernel/src total loc");
         assert_eq!(arch_loc, 20_754 /* Re-aim integrator post-#778 */, "kernel/src/arch loc");
         assert_eq!(mm_loc, 7_356 /* Re-aim integrator post-#771 */, "kernel/src/mm loc");
         // R0_14 statement cells agree.

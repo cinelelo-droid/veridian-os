@@ -385,12 +385,12 @@ fn census_re_derived_at_pin_point() {
     let tracker = read_anchor(TRACKER);
     let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
     // Re-aim integrator post-#764: live 1,179.
-    assert_eq!(rows, 1_195 /* Re-aim integrator post-#771: corr-tlb pin landed (+1 row/decl, +0 defect) */, "TRACK-U row census drifted");
+    assert_eq!(rows, 1_196 /* Re-aim integrator post-#771: corr-tlb pin landed (+1 row/decl, +0 defect) */, "TRACK-U row census drifted");
 
     let lib = read_anchor(LIB);
     let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
     // Re-aim integrator post-#764: live 1,391.
-    assert_eq!(decls, 1_408 /* Re-aim integrator post-#771 */, "pub mod decl census drifted");
+    assert_eq!(decls, 1_409 /* Re-aim integrator post-#771 */, "pub mod decl census drifted");
 
     let tests_dir = repo_root().join("kernel/tests/r01a-host/src");
     let mut defect_sites = 0usize;
@@ -403,11 +403,11 @@ fn census_re_derived_at_pin_point() {
     }
     // Re-aim integrator post-#763: live 1,214 (audit-vmexit's
     // defect_vxd pins + fix lanes' defect fns landed since pin).
-    assert_eq!(defect_sites, 1_313 /* Re-aim integrator post-#776 */, "defect-site census drifted");
+    assert_eq!(defect_sites, 1_316 /* Re-aim integrator post-#776 */, "defect-site census drifted");
 
     let src = dir_loc(&repo_root().join("kernel/src"));
     // Re-aim integrator post-#764: live 168,988 (F-ACPI heal adds).
-    assert_eq!(src, 170_970 /* Re-aim integrator post-#778 */, "kernel/src loc census drifted");
+    assert_eq!(src, 170_971 /* Re-aim integrator post-#778 */, "kernel/src loc census drifted");
 }
 
 #[test]
