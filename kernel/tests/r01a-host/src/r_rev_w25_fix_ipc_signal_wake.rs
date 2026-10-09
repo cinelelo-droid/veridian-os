@@ -566,14 +566,14 @@ mod tests {
         let tracker = read_anchor(TRACKER);
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
-            1_168,
-            "TRACK-U row census (1_165 + this lane's row; Re-aim post-#750)"
+            1_171,
+            "TRACK-U row census (1_167 + this lane's row; Re-aim post-#756)"
         );
         let lib = read_anchor(LIB_RS);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_381,
-            "pub mod decl census (1_378 + this lane's decl; Re-aim post-#750)"
+            1_383,
+            "pub mod decl census (1_379 + this lane's decl; Re-aim post-#756)"
         );
         let src = std::fs::read_dir(anchor_path("kernel/tests/r01a-host/src")).expect("src dir");
         let mut sites = 0usize;
@@ -587,8 +587,8 @@ mod tests {
             }
         }
         let mine = read_anchor(SELF_RS).matches("fn defect_").count();
-        assert_eq!(sites, 1_173 + mine, "defect-site census drifted");
-        assert_eq!(dir_loc("kernel/src"), 167_893, "kernel/src total loc");
+        assert_eq!(sites, 1_178 + mine, "defect-site census drifted");
+        assert_eq!(dir_loc("kernel/src"), 168_290, "kernel/src total loc");
         assert_eq!(dir_loc("kernel/src/arch"), 20_185, "arch loc");
         assert_eq!(dir_loc("kernel/src/mm"), 6_804, "mm loc");
     }

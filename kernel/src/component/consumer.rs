@@ -52,8 +52,8 @@
 #![forbid(unsafe_code)]
 
 use crate::component::types::{
-    CapabilityRequest, ComputeAccess, DeviceAccess, FilesystemAccess, NetworkOperation,
-    ServiceOperation,
+    CapabilityRequest, ComputeAccess, DeviceAccess, FilesystemAccess, FilesystemScope,
+    NetworkOperation, NetworkScope, ServiceOperation,
 };
 use crate::component::validator::{MAX_COMPONENTS, ManifestError};
 
@@ -66,7 +66,11 @@ const RIGHTS_WRITE: u32 = 1 << 1;
 /// GRANT bit — used in S3 when wiring the live capability system.
 #[allow(dead_code)]
 const RIGHTS_GRANT: u32 = 1 << 3;
-const RIGHTS_ALL: u32 = 0x1F;
+/// F-CP-6: rights a passive network bind (listen) may draw —
+/// receive-only. A listening endpoint accepts inbound connections and
+/// observes their state; it never originates traffic. The asymmetry
+/// against an outbound connect is deliberate policy, not a stub.
+const RIGHTS_LISTEN: u32 = RIGHTS_READ;
 
 /// Translate a Schema V3 validation rejection into a typed `ManifestError`.
 ///
@@ -163,18 +167,141 @@ fn capability_request_to_rights(req: &CapabilityRequest) -> u32 {
         },
         R::Network(net) => match net.operation() {
             NetworkOperation::Connect => RIGHTS_READ | RIGHTS_WRITE,
-            NetworkOperation::Listen => RIGHTS_READ,
+            NetworkOperation::Listen => RIGHTS_LISTEN,
         },
         R::Device(dev) => match dev.access() {
-            DeviceAccess::Shared | DeviceAccess::Exclusive => RIGHTS_READ | RIGHTS_WRITE,
+            // F-CP-6: shared access is read-only observation under
+            // arbitration; exclusive access is the read+write band.
+            DeviceAccess::Shared => RIGHTS_READ,
+            DeviceAccess::Exclusive => RIGHTS_READ | RIGHTS_WRITE,
         },
         R::Service(svc) => match svc.operation() {
-            ServiceOperation::Invoke | ServiceOperation::Subscribe => RIGHTS_READ,
+            // F-CP-6: invoke writes a request onto the endpoint and
+            // reads the reply; subscribe only receives published state.
+            ServiceOperation::Invoke => RIGHTS_READ | RIGHTS_WRITE,
+            ServiceOperation::Subscribe => RIGHTS_READ,
         },
         R::Compute(cmp) => match cmp.access() {
-            ComputeAccess::Shared | ComputeAccess::Exclusive => RIGHTS_READ | RIGHTS_WRITE,
+            ComputeAccess::Shared => RIGHTS_READ,
+            ComputeAccess::Exclusive => RIGHTS_READ | RIGHTS_WRITE,
         },
     }
+}
+
+/// F-CP-3: translate a bounded-parser rejection into the honest
+/// `ManifestError` class. The consume path previously flattened every
+/// parse failure to `ManifestTruncated`, making a malformed document
+/// indistinguishable from a short read in boot diagnostics.
+fn map_parse_error(err: crate::component::parse::ParseError) -> ManifestError {
+    use crate::component::parse::{ParseErrorDetail as D, ParseErrorKind as K};
+    match err.kind() {
+        K::InputTooLarge | K::LineTooLong | K::TooManyStatements => {
+            ManifestError::ManifestTooLarge
+        }
+        K::UnsupportedManifestVersion => ManifestError::UnsupportedVersion,
+        // A document that ended before a required field arrived is a
+        // truncation, not generic malformation.
+        K::MissingField => ManifestError::ManifestTruncated,
+        K::UnexpectedSyntax => match err.detail() {
+            D::UnterminatedString | D::ArrayUnterminated => ManifestError::ManifestTruncated,
+            _ => ManifestError::ManifestMalformed,
+        },
+        _ => ManifestError::ManifestMalformed,
+    }
+}
+
+/// F-CP-1: the boot-parent's rights ceiling for one declared request.
+///
+/// At boot the kernel IS the parent, but parent-derived does not mean
+/// unbounded: capability classes the schema defers to the platform
+/// broker have a zero ceiling at declaration time — internet-listen,
+/// shared-data read-write, and exclusive device/compute may not be
+/// declared into existence by a component manifest. Open classes may
+/// draw up to READ|WRITE.
+fn boot_parent_rights_ceiling(req: &CapabilityRequest) -> u32 {
+    use CapabilityRequest as R;
+    const OPEN: u32 = RIGHTS_READ | RIGHTS_WRITE;
+    match req {
+        R::Filesystem(fs) => match (fs.scope(), fs.access()) {
+            (FilesystemScope::SharedData, FilesystemAccess::ReadWrite) => 0,
+            _ => OPEN,
+        },
+        R::Network(net) => match (net.scope(), net.operation()) {
+            (NetworkScope::Internet, NetworkOperation::Listen) => 0,
+            _ => OPEN,
+        },
+        R::Device(dev) => match dev.access() {
+            DeviceAccess::Exclusive => 0,
+            DeviceAccess::Shared => OPEN,
+        },
+        R::Service(_) => OPEN,
+        R::Compute(cmp) => match cmp.access() {
+            ComputeAccess::Exclusive => 0,
+            ComputeAccess::Shared => OPEN,
+        },
+    }
+}
+
+/// F-CP-4: build the declared grant set from a parsed manifest's
+/// capability requests. V1/V2 schemas carry no request declarations, so
+/// they contribute an empty set. The Phase-6 mint leg consumes this set
+/// from the spawned `ComponentEntry`; the values now travel on the
+/// entry instead of being discarded at assembly.
+fn declared_cap_grants(
+    parsed: &crate::component::types::ParsedSourceManifest,
+) -> Result<crate::component::types::CapGrantSet, ManifestError> {
+    let mut grants = crate::component::types::CapGrantSet::new();
+    if let crate::component::types::ParsedSourceManifest::V3(v3) = parsed {
+        let requests = v3.capability_requests();
+        for i in 0..requests.len() {
+            if let Some(req) = requests.get(i) {
+                grants
+                    .push(crate::component::types::CapGrant {
+                        rights: capability_request_to_rights(&req),
+                        class: req.class(),
+                    })
+                    .map_err(|_| ManifestError::ArrayOverflow)?;
+            }
+        }
+    }
+    Ok(grants)
+}
+
+/// F-CP-4: declared memory/cpu/storage limits -> `RuntimeSpec`. The
+/// sched/loader-derived fields (`priority`, `stack_size_bytes`,
+/// `entry_point`) stay at their defaults — the schema does not declare
+/// them.
+fn declared_runtime_spec(
+    parsed: &crate::component::types::ParsedSourceManifest,
+) -> crate::component::types::RuntimeSpec {
+    use crate::component::types::{ParsedSourceManifest as P, RuntimeSpec};
+    let (memory_limit, cpu_limit, storage_limit) = match parsed {
+        P::V1(m) => (m.memory_limit(), m.cpu_limit(), m.storage_limit()),
+        P::V2(m) => (m.memory_limit(), m.cpu_limit(), m.storage_limit()),
+        P::V3(m) => (m.memory_limit(), m.cpu_limit(), m.storage_limit()),
+    };
+    RuntimeSpec {
+        memory_limit,
+        cpu_limit,
+        storage_limit,
+        ..RuntimeSpec::default()
+    }
+}
+
+/// F-CP-4: declared isolation policy. The schema exposes no MMIO/IRQ
+/// binding surface today, so the region lists stay empty — declared
+/// device/compute requests land in the grant set instead. The domain id
+/// derives deterministically from the component id (FNV-1a fold, biased
+/// nonzero) so distinct components land in distinct nonzero domains
+/// rather than all sharing the null domain 0.
+fn declared_isolation_policy(
+    component_id: crate::component::types::ComponentId,
+) -> crate::component::types::IsolationPolicy {
+    let mut hash: u32 = 0x811C_9DC5;
+    for b in component_id.as_str().bytes() {
+        hash = (hash ^ b as u32).wrapping_mul(0x0100_0193);
+    }
+    crate::component::types::IsolationPolicy::new(hash % (u32::MAX - 1) + 1)
 }
 
 /// F-16 hard gate: validate that every declared capability grant's rights
@@ -188,7 +315,7 @@ fn capability_request_to_rights(req: &CapabilityRequest) -> u32 {
 /// as defense-in-depth; the two semantics coexist by design.
 pub fn validate_declared_grants(
     parsed: &crate::component::types::ParsedSourceManifest,
-    parent_rights: u32,
+    parent_rights_ceiling: fn(&CapabilityRequest) -> u32,
 ) -> Result<(), ManifestError> {
     use crate::component::types::ParsedSourceManifest as P;
     match parsed {
@@ -203,7 +330,7 @@ pub fn validate_declared_grants(
                     let child_rights = capability_request_to_rights(&req);
                     crate::component::validator::validate_rights_subset(
                         child_rights,
-                        parent_rights,
+                        parent_rights_ceiling(&req),
                     )?;
                 }
             }
@@ -261,17 +388,16 @@ fn validate_and_build_spec_with_abi(
     }
 
     // Step 4: Parse the manifest (source text after the magic prefix)
-    // using the bounded parser.
+    // using the bounded parser, carrying the real error class so a
+    // malformed document is distinguishable from a truncated one
+    // (F-CP-3).
     let parsed = crate::component::parse::parse_manifest_document_default(&manifest.bytes[4..])
-        .map_err(|_| ManifestError::ManifestTruncated)?;
+        .map_err(map_parse_error)?;
 
-    // Step 5: Validate manifest version is supported.
-    let version = match &parsed {
-        crate::component::types::ParsedSourceManifest::V1(m) => m.manifest_version(),
-        crate::component::types::ParsedSourceManifest::V2(m) => m.manifest_version(),
-        crate::component::types::ParsedSourceManifest::V3(m) => m.manifest_version(),
-    };
-    crate::component::validator::validate_manifest_version(version)?;
+    // Step 5 (F-CP-3): the post-parse `validate_manifest_version` gate
+    // is gone — it was dead code (the bounded parser already rejects
+    // unsupported versions via `UnsupportedManifestVersion`, now mapped
+    // to `ManifestError::UnsupportedVersion` by `map_parse_error`).
 
     // Step 6: Run semantic validation (V2/V3 only; V1 has no separate validator).
     match &parsed {
@@ -287,20 +413,15 @@ fn validate_and_build_spec_with_abi(
         }
     }
 
-    // Step 7: F-16 hard gate — declared grant rights must be a subset of
-    // the parent's rights (fail-closed at declaration).
-    // a-comp-corr (F-COMP-1-3): `RIGHTS_ALL` is definitionally total at
-    // this sole call site — at boot the kernel IS the parent and holds
-    // all rights, so `child & !parent` is structurally zero here (every
-    // `capability_request_to_rights` output ⊆ READ|WRITE ⊆ 0x1F) and the
-    // gate is vacuous BY DESIGN, not by accident. Its teeth live in the
-    // delegation half: the future DeriveFrom/delegation call site —
-    // where a real supplying parent passes its own rights through
-    // `consume_and_spawn`/`consume_collection_and_spawn`'s spawn path —
-    // must thread that parent's actual rights into this call instead of
-    // copying this constant, or the subset check stays vacuous there
-    // too. `Capability::mint` remains the delegation-time mask half.
-    validate_declared_grants(&parsed, RIGHTS_ALL)?;
+    // Step 7: F-16 hard gate — declared grant rights must fit the
+    // parent-derived rights ceiling for their class (fail-closed at
+    // declaration). F-CP-1: `boot_parent_rights_ceiling` returns a real
+    // per-request ceiling, not RIGHTS_ALL — open classes may draw up to
+    // READ|WRITE while the broker-reserved closed classes (internet
+    // listen, shared-data read-write, exclusive device/compute) are
+    // bounded to zero at declaration time. `Capability::mint` remains
+    // the delegation-time mask half.
+    validate_declared_grants(&parsed, boot_parent_rights_ceiling)?;
 
     // Step 8: Aggregate into BootSpec and validate the component count.
     let mut boot_spec = crate::component::types::BootSpec::new();
@@ -312,12 +433,17 @@ fn validate_and_build_spec_with_abi(
     let identity =
         crate::component::types::Identity::try_from_name(component_id.as_str(), component_id)
             .map_err(|_| ManifestError::InvalidComponentName)?;
+    // F-CP-4: the entry carries the manifest's declared policy — the
+    // capability requests become the grant set, the declared limits the
+    // runtime spec, and the isolation domain derives from the component
+    // id — instead of the empty/default/null placeholders that discarded
+    // the declarations at assembly.
     let entry = crate::component::types::ComponentEntry {
         identity,
         abi,
-        grants: crate::component::types::CapGrantSet::new(),
-        runtime: crate::component::types::RuntimeSpec::default(),
-        isolation: crate::component::types::IsolationPolicy::new(0),
+        grants: declared_cap_grants(&parsed)?,
+        runtime: declared_runtime_spec(&parsed),
+        isolation: declared_isolation_policy(component_id),
     };
     boot_spec
         .push(entry)
@@ -428,17 +554,22 @@ pub fn resolve_binary_with_pins<'a>(
 ) -> Result<&'a [u8], ManifestError> {
     use sha2::{Digest, Sha256};
 
-    // Only V3 declares an entrypoint; V1/V2 manifests cannot be spawned.
+    // Only V3 declares an entrypoint; V1/V2 manifests cannot be spawned
+    // (F-CP-2: a typed rejection, not the unreachable sentinel — valid
+    // V1/V2 manifests do reach this gate).
     let entry = match parsed {
         crate::component::types::ParsedSourceManifest::V3(m) => m.entrypoint(),
-        _ => return Err(ManifestError::InternalInvariant),
+        crate::component::types::ParsedSourceManifest::V1(_)
+        | crate::component::types::ParsedSourceManifest::V2(_) => {
+            return Err(ManifestError::UnsupportedEntrypoint);
+        }
     };
     let name: &str = match &entry {
         crate::component::types::SourceEntrypoint::Native(sym) => sym.as_str(),
         // S3 spawns native components only; Linux executables are guest
-        // payloads, not boot components.
+        // payloads, not boot components (F-CP-2: typed, not sentinel).
         crate::component::types::SourceEntrypoint::Linux(_) => {
-            return Err(ManifestError::InternalInvariant);
+            return Err(ManifestError::UnsupportedEntrypoint);
         }
     };
 
@@ -519,14 +650,21 @@ mod spawn {
         }
     }
 
+    /// F-CP-4: spawn through the declared `ComponentEntry` — the
+    /// identity (and its validated name) plus the declared
+    /// grant/runtime/isolation policy travel on the entry. The Phase-6
+    /// mint leg consumes `spec.grants`/`spec.runtime`/`spec.isolation`;
+    /// today the name and abi are consumed here.
     pub(crate) fn spawn_component(
         elf: &[u8],
-        name: &str,
-        abi: crate::component::types::ComponentAbi,
+        spec: &crate::component::types::ComponentEntry,
     ) -> Result<BootedComponent, ManifestError> {
+        let name = core::str::from_utf8(spec.identity.name_bytes())
+            .map_err(|_| ManifestError::InvalidComponentName)?;
         if name.len() > 64 {
             return Err(ManifestError::InvalidComponentName);
         }
+        let abi = spec.abi;
 
         // 4d: fresh VSpace + minimal CSpace root. ADR-0005: components get
         // Minimal roots (self CNode + one bootstrap Untyped); authority
@@ -744,25 +882,16 @@ pub fn consume_and_spawn(
         .validate_root_task()
         .map_err(|_| ManifestError::RootTaskCountInvalid)?;
     let elf = resolve_binary_with_pins(&parsed, initramfs, PINNED_COMPONENT_HASHES)?;
-    // Copy the component name into a fixed buffer: `component_id()` returns
-    // an owned value whose `as_str` borrow cannot outlive this block.
-    let mut name_buf = [0u8; 64];
-    let name_len;
-    {
-        let id = match &parsed {
-            crate::component::types::ParsedSourceManifest::V3(m) => m.component_id(),
-            _ => return Err(ManifestError::InternalInvariant),
-        };
-        let s = id.as_str();
-        if s.len() > 64 {
-            return Err(ManifestError::InvalidComponentName);
-        }
-        name_buf[..s.len()].copy_from_slice(s.as_bytes());
-        name_len = s.len();
-    }
-    let name = core::str::from_utf8(&name_buf[..name_len])
-        .map_err(|_| ManifestError::InvalidComponentName)?;
-    let booted = spawn::spawn_component(elf, name, abi)?;
+    // F-CP-4: the shared core already assembled the single entry with
+    // the declared policy — spawn through it (the entry's identity
+    // carries the validated component name, so the per-variant
+    // component_id re-match that required the unreachable-sentinel arm
+    // is gone, F-CP-2).
+    let entry = boot_spec
+        .iter()
+        .next()
+        .ok_or(ManifestError::CountOverflow)?;
+    let booted = spawn::spawn_component(elf, entry)?;
     let mut set = BootSet::new();
     // comp-r1-corr (F-COMP-REV-1-3): the push failure arm unwinds the
     // just-spawned component through the shared teardown rather than
@@ -798,59 +927,100 @@ pub fn consume_collection_and_spawn(
     // either returns a fully-formed armed component or `Err` with zero
     // residue; the `set.components` rollback below only ever sees
     // components that spawned `Ok` and retires them with A1/A2 teardown.
-    let mut seen_names: [[u8; 64]; crate::component::validator::MAX_COMPONENTS] =
-        [[0; 64]; crate::component::validator::MAX_COMPONENTS];
-    let mut seen_count = 0usize;
-    let mut root_count = 0usize;
     let mut resolved: HVec<
-        (
-            &[u8],
-            [u8; 64],
-            usize,
-            crate::component::types::ComponentAbi,
-        ),
+        (&[u8], &[u8], crate::component::types::ComponentEntry),
         MAX_COMPONENTS,
     > = HVec::new();
 
     for frame in frames {
-        let (parsed, _boot_spec) =
+        let (parsed, boot_spec) =
             validate_and_build_spec_with_abi(EmbeddedManifest::new(frame.bytes), frame.abi)?;
-        if frame.abi.role() == crate::component::types::ComponentRole::RootTask {
-            root_count += 1;
-        }
         let elf = resolve_binary_with_pins(&parsed, initramfs, PINNED_COMPONENT_HASHES)?;
-        let mut name_buf = [0u8; 64];
-        let name_len;
-        {
-            let id = match &parsed {
-                crate::component::types::ParsedSourceManifest::V3(m) => m.component_id(),
-                _ => return Err(ManifestError::InternalInvariant),
-            };
-            let s = id.as_str();
-            if s.len() > 64 {
-                return Err(ManifestError::InvalidComponentName);
-            }
-            name_buf[..s.len()].copy_from_slice(s.as_bytes());
-            name_len = s.len();
-        }
-        // Duplicate component names within the collection.
-        for prior in &seen_names[..seen_count] {
-            if *prior == name_buf {
-                return Err(ManifestError::DuplicateComponentName);
-            }
-        }
-        seen_names[seen_count] = name_buf;
-        seen_count += 1;
+        // F-CP-4: the shared core assembles exactly one entry per frame
+        // carrying the declared grants/runtime/isolation; clone it so
+        // the declared policy rides to the spawn leg (the name comes
+        // from `entry.identity`, so the per-variant component_id
+        // re-match and its unreachable-sentinel arm are gone, F-CP-2).
+        let entry = boot_spec
+            .iter()
+            .next()
+            .cloned()
+            .ok_or(ManifestError::CountOverflow)?;
         resolved
-            .push((elf, name_buf, name_len, frame.abi))
+            .push((frame.bytes, elf, entry))
             .map_err(|_| ManifestError::ArrayOverflow)?;
     }
 
-    // Aggregate invariants BEFORE the first spawn.
-    crate::component::validator::validate_component_count(resolved.len())?;
-    if root_count != 1 {
-        return Err(ManifestError::RootTaskCountInvalid);
+    // F-CP-5: aggregate invariants BEFORE the first spawn, via the
+    // shared validators — the open-coded name-dedupe and root-count
+    // legs are deleted. `validate_memory_quota` stays unwired: its
+    // `available` input is the boot untyped pool size, which is not a
+    // consume-path datum today; `validate_ipc_allowlist_consistency`
+    // likewise awaits an ipc_allowlist schema field no manifest version
+    // declares yet.
+    let count = resolved.len();
+    crate::component::validator::validate_component_count(count)?;
+
+    let mut is_root_task = [false; MAX_COMPONENTS];
+    let mut orders = [0u32; MAX_COMPONENTS];
+    let mut name_refs: [&[u8]; MAX_COMPONENTS] = [&[]; MAX_COMPONENTS];
+    for (i, (_, _, entry)) in resolved.iter().enumerate() {
+        is_root_task[i] = entry.abi.role() == crate::component::types::ComponentRole::RootTask;
+        orders[i] = i as u32;
+        name_refs[i] = entry.identity.name_bytes();
     }
+    crate::component::validator::validate_root_task_uniqueness(&is_root_task[..count], &orders[..count])?;
+    crate::component::validator::validate_name_uniqueness(&name_refs[..count])?;
+
+    // Build the component-kind dependency adjacency and run the shared
+    // acyclicity gate. The manifest bodies are re-parsed for their
+    // required-dependency declarations (bounded; avoids storing a
+    // per-frame dependency pool through the spawn preflight). A
+    // service-kind requirement is an interface edge, not a component
+    // edge; a component-kind target naming no sibling is encoded as
+    // `count`, which `validate_acyclic` maps to DanglingGrant.
+    let mut dep_bufs = [[0usize; MAX_COMPONENTS]; MAX_COMPONENTS];
+    let mut dep_lens = [0usize; MAX_COMPONENTS];
+    for i in 0..count {
+        let bytes = resolved[i].0;
+        let document = bytes
+            .get(4..)
+            .ok_or(ManifestError::ManifestTruncated)?;
+        let parsed = crate::component::parse::parse_manifest_document_default(document)
+            .map_err(map_parse_error)?;
+        let required = match &parsed {
+            crate::component::types::ParsedSourceManifest::V2(v2) => {
+                Some(v2.service_dependencies().required())
+            }
+            crate::component::types::ParsedSourceManifest::V3(v3) => {
+                Some(v3.service_dependencies().required())
+            }
+            crate::component::types::ParsedSourceManifest::V1(_) => None,
+        };
+        if let Some(required) = required {
+            for dep in required.iter() {
+                if let Some(target_id) = dep.as_component() {
+                    let needle = target_id.as_str().as_bytes();
+                    let target = name_refs[..count]
+                        .iter()
+                        .position(|name| *name == needle)
+                        .unwrap_or(count);
+                    if !dep_bufs[i][..dep_lens[i]].contains(&target) {
+                        *dep_bufs
+                            .get_mut(i)
+                            .and_then(|row| row.get_mut(dep_lens[i]))
+                            .ok_or(ManifestError::ArrayOverflow)? = target;
+                        dep_lens[i] += 1;
+                    }
+                }
+            }
+        }
+    }
+    let mut dep_slices: [&[usize]; MAX_COMPONENTS] = [&[]; MAX_COMPONENTS];
+    for i in 0..count {
+        dep_slices[i] = &dep_bufs[i][..dep_lens[i]];
+    }
+    crate::component::validator::validate_acyclic(&dep_slices[..count])?;
 
     // SPAWN phase: every frame is validated and resolved; install them.
     // A spawn-TIME failure (PMM OOM, ELF load failure) rolls back every
@@ -858,10 +1028,8 @@ pub fn consume_collection_and_spawn(
     // closing the 7.1 atomicity residual: delete thread -> destroy CSpace
     // -> destroy VSpace, the same ordering SYS_PROCESS_EXIT uses.
     let mut set = BootSet::new();
-    for (elf, name_buf, name_len, abi) in resolved {
-        let name = core::str::from_utf8(&name_buf[..name_len])
-            .map_err(|_| ManifestError::InvalidComponentName)?;
-        match spawn::spawn_component(elf, name, abi) {
+    for (_, elf, entry) in resolved {
+        match spawn::spawn_component(elf, &entry) {
             Ok(booted) => {
                 // comp-r1-corr (F-COMP-REV-1-3): a push failure is no
                 // longer a bare early-return — the just-spawned
@@ -1081,9 +1249,11 @@ mod tests {
             SourceEntrypoint::Linux(LinuxGuestExecutable::new("/boot/vmlinux").unwrap()),
         );
         let pins = [("boot__vmlinux", [0u8; 32])];
+        // F-CP-2: a valid-but-unspawnable entrypoint is a typed
+        // rejection, not the internal-invariant sentinel.
         assert_eq!(
             resolve_binary_with_pins(&manifest, &tar, &pins),
-            Err(ManifestError::InternalInvariant)
+            Err(ManifestError::UnsupportedEntrypoint)
         );
     }
 
@@ -1429,15 +1599,130 @@ mod tests {
         let v3 = SourceManifestV3::try_from_parts(parts).expect("V3 construction should succeed");
         let parsed = crate::component::types::ParsedSourceManifest::V3(v3);
 
-        // Parent has only READ → child requests READ|WRITE → WRITE not in parent → reject.
-        let parent_read_only = RIGHTS_READ;
+        // F-CP-1: the ceiling arrives as a per-request function. A
+        // READ-only ceiling rejects a READ|WRITE request.
+        let parent_read_only: fn(&CapabilityRequest) -> u32 = |_| RIGHTS_READ;
         assert_eq!(
             validate_declared_grants(&parsed, parent_read_only),
             Err(ManifestError::RightsNotSubset)
         );
 
-        // Parent has READ|WRITE → child requests READ|WRITE → subset → accept.
-        let parent_rw = RIGHTS_READ | RIGHTS_WRITE;
+        // READ|WRITE ceiling → child requests READ|WRITE → subset → accept.
+        let parent_rw: fn(&CapabilityRequest) -> u32 = |_| RIGHTS_READ | RIGHTS_WRITE;
         assert!(validate_declared_grants(&parsed, parent_rw).is_ok());
+    }
+
+    #[test]
+    fn fcp6_access_qualifiers_split_rights() {
+        // F-CP-6: access qualifiers split the rights map — passive and
+        // shared forms are receive-only; active and exclusive forms
+        // draw the read+write band.
+        use crate::component::types::{
+            AcceleratorClass, CapabilityRequest, ComputeAccess, ComputeCapabilityRequest,
+            DeviceAccess, DeviceCapabilityRequest, DeviceClass, NetworkCapabilityRequest,
+            NetworkOperation, NetworkProtocol, NetworkScope, ServiceCapabilityRequest,
+            ServiceId, ServiceOperation,
+        };
+
+        let listen = CapabilityRequest::Network(NetworkCapabilityRequest::new(
+            NetworkScope::LocalNetwork,
+            NetworkProtocol::Tcp,
+            NetworkOperation::Listen,
+        ));
+        let connect = CapabilityRequest::Network(NetworkCapabilityRequest::new(
+            NetworkScope::LocalNetwork,
+            NetworkProtocol::Tcp,
+            NetworkOperation::Connect,
+        ));
+        assert_eq!(capability_request_to_rights(&listen), RIGHTS_LISTEN);
+        assert_eq!(
+            capability_request_to_rights(&connect),
+            RIGHTS_READ | RIGHTS_WRITE
+        );
+
+        let dev_shared = CapabilityRequest::Device(DeviceCapabilityRequest::new(
+            DeviceClass::Display,
+            DeviceAccess::Shared,
+        ));
+        let dev_excl = CapabilityRequest::Device(DeviceCapabilityRequest::new(
+            DeviceClass::Display,
+            DeviceAccess::Exclusive,
+        ));
+        assert_eq!(capability_request_to_rights(&dev_shared), RIGHTS_READ);
+        assert_eq!(
+            capability_request_to_rights(&dev_excl),
+            RIGHTS_READ | RIGHTS_WRITE
+        );
+
+        let invoke = CapabilityRequest::Service(ServiceCapabilityRequest::new(
+            ServiceId::new("org.example.svc").unwrap(),
+            ServiceOperation::Invoke,
+        ));
+        let subscribe = CapabilityRequest::Service(ServiceCapabilityRequest::new(
+            ServiceId::new("org.example.svc").unwrap(),
+            ServiceOperation::Subscribe,
+        ));
+        assert_eq!(
+            capability_request_to_rights(&invoke),
+            RIGHTS_READ | RIGHTS_WRITE
+        );
+        assert_eq!(capability_request_to_rights(&subscribe), RIGHTS_READ);
+
+        let cmp_shared = CapabilityRequest::Compute(ComputeCapabilityRequest::new(
+            AcceleratorClass::Gpu,
+            ComputeAccess::Shared,
+        ));
+        let cmp_excl = CapabilityRequest::Compute(ComputeCapabilityRequest::new(
+            AcceleratorClass::Gpu,
+            ComputeAccess::Exclusive,
+        ));
+        assert_eq!(capability_request_to_rights(&cmp_shared), RIGHTS_READ);
+        assert_eq!(
+            capability_request_to_rights(&cmp_excl),
+            RIGHTS_READ | RIGHTS_WRITE
+        );
+    }
+
+    #[test]
+    fn fcp1_closed_classes_have_zero_ceiling() {
+        // F-CP-1: the broker-reserved closed classes are bounded to zero
+        // at declaration time; open classes may draw up to READ|WRITE.
+        use crate::component::types::{
+            CapabilityRequest, FilesystemAccess, FilesystemCapabilityRequest, FilesystemScope,
+            NetworkCapabilityRequest, NetworkOperation, NetworkProtocol, NetworkScope,
+        };
+        use CapabilityRequest as R;
+
+        let internet_listen = R::Network(NetworkCapabilityRequest::new(
+            NetworkScope::Internet,
+            NetworkProtocol::Tcp,
+            NetworkOperation::Listen,
+        ));
+        assert_eq!(boot_parent_rights_ceiling(&internet_listen), 0);
+
+        let shared_rw = R::Filesystem(FilesystemCapabilityRequest::new(
+            FilesystemScope::SharedData,
+            FilesystemAccess::ReadWrite,
+        ));
+        assert_eq!(boot_parent_rights_ceiling(&shared_rw), 0);
+
+        let local_listen = R::Network(NetworkCapabilityRequest::new(
+            NetworkScope::LocalNetwork,
+            NetworkProtocol::Tcp,
+            NetworkOperation::Listen,
+        ));
+        assert_eq!(
+            boot_parent_rights_ceiling(&local_listen),
+            RIGHTS_READ | RIGHTS_WRITE
+        );
+
+        let shared_ro = R::Filesystem(FilesystemCapabilityRequest::new(
+            FilesystemScope::SharedData,
+            FilesystemAccess::ReadOnly,
+        ));
+        assert_eq!(
+            boot_parent_rights_ceiling(&shared_ro),
+            RIGHTS_READ | RIGHTS_WRITE
+        );
     }
 }

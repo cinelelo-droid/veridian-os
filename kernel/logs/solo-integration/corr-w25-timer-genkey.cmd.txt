@@ -1,0 +1,147 @@
+# corr-w25-timer-genkey -- corrective lane sidecar
+# Branch corr/w25-timer-genkey, branched off the
+# wave1/integration tip 56c15b9c9 (carries the
+# rev-w25-fix-ipc-signal-wake merge d20298084, PR #751, + the
+# integrator ledger follow-up recording F-ISWR-1 MERGED
+# inline and F-ISWR-2 OPEN queued to this lane).
+# PR: #755 -> wave1/integration
+
+LANE: heal F-ISWR-2 (n) from
+docs/tracku/reviews/rev-w25-fix-ipc-signal-wake.md --
+TimerEvent generation-free keying on the timer path (the
+F-IE-1 gen-checked-wake defect family). F-ISWR-1 (union
+junction comment dedup) was healed inline by the
+integrator at the merge and is untouched.
+Heal: `pub generation: u64` on `TimerEvent` stamped at arm
+from `entry.tcb.generation`; the drain survivor guard
+conjuncts `entry.tcb.generation == evt_generation`;
+`timer_event_live` conjuncts `entry.tcb.generation ==
+evt.generation`; the deferred re-push and the three
+sched/mod.rs self-test events carry the field.
+Grant: kernel/src/sched/{scheduler.rs, mod.rs} only.
+
+FINDINGS CLOSED: 1/1 -- F-ISWR-2 CLOSED (the
+AUDIT_FINDINGS row stays OPEN for the integrator to flip
+at merge).
+
+EXPECTED-RED AT BASE, GREEN AT HEAD (1 flip):
+  defect_n_iswr2_timer_event_generation
+
+STAYS EXPECTED-RED AT BOTH (integrator-owned):
+  defect_n_iswr1_union_junction_comment_dedup -- was red
+  at base until the integrator healed F-ISWR-1 inline;
+  verified green at this fork already.
+
+PAIRED ATTRIBUTION:
+- HEAD-ONLY reds (64, ambient classes, integrator-owned
+  at merge):
+  * foreign scope pins reading kernel/src over
+    merge_base..HEAD -- this lane legitimately carries
+    production bytes inside kernel/src/sched/
+    {scheduler.rs, mod.rs} (r_corr_w25_*::
+    corr_scope_zero_production_bytes x9 + census/scope
+    variants x5, r_rev_w{15,16,20,21,22}_*::
+    zero_(unowned_)production_bytes x11,
+    r_w25_*::scope_zero_frozen_bytes x11,
+    r_rev_w25_file_mmap::impl_scope_zero_production,
+    r_corr_ext_smp_pins::corr_scope_declared_surfaces,
+    r_corr_w25_unshare::corr_scope_declared_surfaces,
+    r_sweep_ext_virtq::t::scope_declared_surfaces,
+    r_w24_http_complete::lane_scope_is_evidence_only,
+    r_w25_vcpu_inject::scope_zero_production_bytes,
+    r_w25_chroot_pivot..r_w25_unshare scope pins);
+  * census/recount verbatim-admit-drift pins counting
+    TRACK-U rows / pub-mod decls / defect sites /
+    kernel-src loc -- this lane legitimately adds +1 row,
+    +1 decl, ~43 kernel/src lines:
+    r_rev_w25_fix_ipc_signal_wake::census_anchors_verbatim,
+    r_rev_w25_fix_capspace::rev_census_cells_rederived,
+    r_rev_w25_fix_loader::reaim_fidelity_honest,
+    r_rev_w16_unsafe_docs::bookkeeping,
+    r_audit_pci_config::census_re_derived_at_pin_point,
+    r_audit_merge{26,27,28,29}_w1::{decl_census,
+    disclosed_heals_verified, merge_unions_verified|
+    union_junctions_verified} (12 cells);
+  * foreign verbatim pins the heal itself legitimately
+    moves:
+    r_fp_rev1::drain_consult_defer_repush_verbatim
+    (asserts TimerEvent `pub` count == 3 -- the struct
+    grew to 4 by design; the deferred rebuild stays
+    total),
+    r_tcb_r1_corr::readmission_census_complete +
+    r_tcb_rev1::f_tcb_rev_1_3_ungated_unblock_arms_needles
+    (both flat-needle the drain survivor guard
+    `ipc_deadline==evt_deadline&&ipc_wait_seq==
+    evt_wait_seq=>{` -- the healed guard extends the
+    conjunct chain with `entry.tcb.generation ==
+    evt_generation` before `=>{`; the gated-sites census
+    cells hold);
+  * r_corr_w25_timer_genkey::corr_bookkeeping -- this
+    lane's own booking pin: red inside the head-leg run
+    only because the evidence files it asserts were
+    written after that run (bootstrap-expected; the pin
+    is green now, module run below);
+  * virtio_tests::handoff::revocation_lawful_order_
+    enforced -- flaky; alternates with the base-only
+    broker_handoff failure across identical reruns at
+    this head (3/3 reruns nondeterministic).
+- BASE-CARRIED (red at both, outside this lane): the
+  ~968-name ambient expected-red mass (defect pins across
+  the ledger) plus r_tcb_audit1::conformant_anchors_stand,
+  r_tcb_corr::f_tcb_1_4_gen_in_tuple_census,
+  r_mem_audit1::vspace_ops_conformant_anchors --
+  pre-existing ambient reds, not this lane's bytes.
+- BASE-ONLY: defect_n_iswr2_timer_event_generation (the
+  flip) + virtio_tests::handoff::broker_handoff_and_
+  cspace_rights_confinement (flaky, alternates -- see
+  above).
+
+GATES (verbatim tails):
+
+MODULE RUN (head, /tmp/tg-corr-genkey-tests):
+  r_corr_w25_timer_genkey 9/9 green:
+    test result: ok. 9 passed; 0 failed; 0 ignored;
+      0 measured; 14224 filtered out; finished in 0.09s
+  r_rev_w25_fix_ipc_signal_wake 10 green + 1 ambient:
+    defect_n_iswr2_timer_event_generation ... ok (flip)
+    census_anchors_verbatim ... FAILED (ambient drift
+      1_167/1_166 rows, 1_380/1_379 decls)
+    test result: FAILED. 22 passed; 1 failed; 0 ignored;
+      0 measured; 14210 filtered out; finished in 0.26s
+  tails: kernel/logs/corr-w25-timer-genkey/
+    module-gates.txt + defect-flips.txt
+
+PAIRED SUITE:
+  base 56c15b9c9 (detached /tmp/corr-genkey-base):
+    test result: FAILED. 13237 passed; 968 failed;
+      19 ignored; 0 measured; 0 filtered out;
+      finished in 769.66s
+  head (lane tip pre-evidence commit):
+    test result: FAILED. 13184 passed; 1030 failed;
+      19 ignored; 0 measured; 0 filtered out;
+      finished in 734.24s
+  comm diff: head-only 64 ambient-class names (above);
+    base-only 2 (the flip + one flaky virtio).
+  logs: suite-head.txt / suite-base.txt / head-only.txt /
+    base-only.txt
+
+ABI-FREEZE:
+  PASS (bound proof @ 2ab1e90cfc69) (amendment-backed
+  drift): 18 drifted row(s) covered by 1 new marker(s)
+  PASS: no manifest-touching commits since latest gated
+  manifest commit 2ab1e90cfc69 -- provenance walk empty
+  PASS: frozen surface identical to committed manifest
+  (regen provenance verified)
+  tail: abi-freeze.txt
+
+CARGO-CHECK:
+  cargo check -p veridian-kernel --target
+    x86_64-unknown-none -> Finished dev profile (584
+    warnings, no errors) -- the TimerEvent field + the
+    arm/drain/live conjuncts compile clean for no_std.
+  tail: cargo-check.txt
+
+RUSTFMT: rustfmt --edition 2021 --check own pin file ->
+  clean (no diff). tail: fmt.txt
+US-ASCII: pin + corr doc + sidecar asserted .is_ascii()
+  by corr_bookkeeping (green).

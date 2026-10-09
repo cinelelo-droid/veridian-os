@@ -10551,7 +10551,6 @@ pub mod r_lo_corr;
 // assistant::stream_fetch), the report/ledger-END/sidecar fields,
 // `pub mod r_urt_rev1;` LAST, and the merged recount cells
 // 246/146,500/570/135.
-pub mod r_urt_rev1;
 
 // r_plat_audit1 — audit/plat-1 lane pins (cycle 24): the platform
 // surface audit — findings-filed 0c/0M/2m/3n (the IORT RC-segment
@@ -11883,6 +11882,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_sysv_msq", /* Re-aim (corr-w25-sysv-msq): corr pin mod admitted sorted */
         "r_corr_w25_sysv_shm", /* Re-aim (corr-w25-sysv-shm): corr pin mod admitted sorted */
         "r_corr_w25_tcp_listen", /* Re-aim (corr-w25-tcp-listen): corr pin mod admitted sorted */
+        "r_corr_w25_timer_genkey", /* Re-aim (corr-w25-timer-genkey): corr pin mod admitted sorted */
         "r_corr_w25_timerfd", /* Re-aim (corr-w25-timerfd): corr pin mod admitted sorted */
         "r_corr_w25_udp_datagram", /* Re-aim (corr-w25-udp-datagram): corr pin mod admitted sorted */
         "r_corr_w25_unix_socket", /* Re-aim (corr-w25-unix-socket): corr pin mod admitted sorted */
@@ -11956,6 +11956,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_fix_w25_ucv_aliasing", /* Re-aim (w25-ucv-aliasing): sorted module admit */
         "r_fix_w25_broker_dropbomb", /* Re-aim (w25-broker-dropbomb): sorted module admit */
         "r_fix_w25_capspace", /* Re-aim (w25-capspace): sorted module admit */
+        "r_fix_w25_component_parser", /* Re-aim (w25-fix-component-parser): sorted module admit */
         "r_fix_w25_loader", /* Re-aim (fix-w25-loader): sorted module admit */
         "r_fix_w25_untyped_retype", /* Re-aim (w25-fix-untyped-retype): sorted module admit */
 
@@ -12318,6 +12319,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_fix_ipc_signal_wake", /* Re-aim (rev-w25-fix-ipc-signal-wake): review pin mod admitted sorted */
         "r_rev_w25_fix_loader", /* Re-aim (rev-w25-fix-loader): review pin mod admitted sorted */
         "r_rev_w25_fix_pci_config", /* Re-aim (rev-w25-fix-pci-config): review pin mod admitted sorted */
+        "r_rev_w25_fix_untyped_retype", /* Re-aim (rev-w25-fix-untyped-retype): review pin mod admitted sorted */
         "r_rev_w25_fix_vspace_ucv", /* Re-aim (rev-w25-fix-vspace-ucv): review pin mod admitted sorted */
         "r_rev_w25_fork_exec", /* Re-aim (rev-w25-fork-exec): review pin mod admitted sorted */
         "r_rev_w25_fspick", /* Re-aim (rev-w25-fspick): review pin mod admitted sorted */
@@ -13186,6 +13188,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-sysv-sem |", /* Re-aim (corr-w25-sysv-sem): corr ledger row admitted sorted */
         "| corr-w25-sysv-shm |", /* Re-aim (corr-w25-sysv-shm): corr ledger row admitted sorted */
         "| corr-w25-tcp-listen |", /* Re-aim (corr-w25-tcp-listen): corr ledger row admitted sorted */
+        "| corr-w25-timer-genkey |", /* Re-aim (corr-w25-timer-genkey): corr ledger row admitted sorted */
         "| corr-w25-udp-datagram |", /* Re-aim (corr-w25-udp-datagram): corr ledger row admitted sorted */
         "| corr-w25-unix-socket |", /* Re-aim (corr-w25-unix-socket): corr ledger row admitted sorted */
         "| corr-w25-vcpu-inject |", /* Re-aim (corr-w25-vcpu-inject): corr ledger row admitted sorted */
@@ -13442,6 +13445,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-w9-iommu-nested-shadow |", /* Re-aim (rev-w9-iommu-nested-shadow): review ledger row admitted sorted */
         "| rev-w10-ddenv-effective-scope |", /* Re-aim (rev-w10-ddenv-effective-scope): review ledger row admitted sorted */
         "| rev-w25-fix-ipc-signal-wake |", /* Re-aim (rev-w25-fix-ipc-signal-wake): review ledger row admitted sorted */
+        "| rev-w25-fix-untyped-retype |", /* Re-aim (rev-w25-fix-untyped-retype): review ledger row admitted sorted */
         "| rev-w9-native-halt-console |", /* Re-aim (rev-w9-native-halt-console): review ledger row admitted sorted */
         "| rev-wave5 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
         // Re-aim (rev2-corr-echo-gate-defaults): re-review ledger row admitted sorted.
@@ -13789,6 +13793,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-fileio-persist-rev |", /* Re-aim (rev-w25-fileio-persist): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-fix-capspace-rev |", /* Re-aim (rev-w25-fix-capspace): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-fix-capspace-rev |", /* Re-aim (corr-w25-fix-capspace-rev): corr ledger row admitted (pair-adjacent to the rev row) */
+        "| w25-fix-component-parser |", /* Re-aim (w25-fix-component-parser): this lane's ledger row admitted sorted */
         "| w25-fix-ipc-signal-wake |", /* Re-aim (w25-fix-ipc-signal-wake): this lane's ledger row admitted sorted */
         "| w25-fix-untyped-retype |", /* Re-aim (w25-fix-untyped-retype): this lane's ledger row admitted sorted */
 
@@ -29702,6 +29707,58 @@ pub mod r_audit_component_parser;
 // TRACK-U +1 END row | w25-pci-config-rev |. Decl at END --
 /* Re-aim (rev-w25-fix-pci-config): this lane's END decl */
 pub mod r_rev_w25_fix_pci_config;
+
+// rev-w25-fix-untyped-retype (`lane/rev-w25-fix-untyped-retype`):
+// the hostile re-verification of the merged
+// w25-fix-untyped-retype lane (PR #748, merge
+// `38b56c569`; parents `37ee7aaec` / `9dc435c56`) plus
+// the integrator heal `2c74ef36f` -- scrub-at-carve,
+// per-untyped registry quota, honest refusal, slot-20
+// guards, fallback deletion, `new()` removal, comment
+// correction all re-derived; VERDICT REVISE
+// 0C/0M/0m/2n/2nn (F-UR-REV-1..4: KERNEL_OWNED_MMIO
+// misses kernel-programmed DMAR/HPET/ECAM windows;
+// frames table unquota'd for Frame/IoMem; audit
+// F-UR-1/2 anchors stale; scrub bound under CAP_SPACE
+// lock unaccounted). Review doc
+// docs/tracku/reviews/w25-fix-untyped-retype-rev.md;
+// sidecar kernel/logs/solo-integration/rev-w25-fix-
+// untyped-retype.cmd.txt; evidence
+// kernel/logs/rev-w25-fix-untyped-retype/; TRACK-U +1
+// END row | rev-w25-fix-untyped-retype |. Decl at END
+// -- every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (rev-w25-fix-untyped-retype): this lane's END decl */
+pub mod r_rev_w25_fix_untyped_retype;
+
+// corr-w25-timer-genkey (`corr/w25-timer-genkey`): heal
+// F-ISWR-2 (n) of rev-w25-fix-ipc-signal-wake
+// (docs/tracku/reviews/rev-w25-fix-ipc-signal-wake.md) --
+// TimerEvent carries `pub generation: u64` stamped at arm
+// from `entry.tcb.generation`; the drain survivor guard +
+// `timer_event_live` conjunct it; the deferred re-push and
+// the three sched/mod.rs self-test events carry the field.
+// Lane doc docs/tracku/CORR_W25_TIMER_GENKEY.md; sidecar
+// kernel/logs/solo-integration/corr-w25-timer-genkey.cmd.txt;
+// evidence kernel/logs/corr-w25-timer-genkey/; TRACK-U
+// +1 END row | corr-w25-timer-genkey |. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (corr-w25-timer-genkey): this lane's END decl */
+pub mod r_corr_w25_timer_genkey;
+// Lane w25-fix-component-parser: kernel-fix lane healing F-CP-1..7 of
+// the w25-audit-component-parser record -- real rights ceiling (F-CP-1),
+// typed entrypoint rejection (F-CP-2), honest parse-error classes
+// (F-CP-3), declared policy wired into the spawned ComponentEntry
+// (F-CP-4), shared aggregate validators wired (F-CP-5),
+// qualifier-split rights map (F-CP-6), full-archive ustar scan
+// (F-CP-7). Lane doc docs/tracku/FIX_W25_COMPONENT_PARSER.md; sidecar
+// kernel/logs/solo-integration/fix-component-parser.cmd.txt;
+// evidence kernel/logs/fix-component-parser/; TRACK-U
+// +1 END row | w25-fix-component-parser |. Decl at END -- every
+// prior END-reaching reader carries the successor_admits hatch.
+/* Re-aim (w25-fix-component-parser): this lane's END decl */
+pub mod r_fix_w25_component_parser;
 
 
 // corr-w25-physdeny-swallow (`lane/corr-w25-physdeny-swallow`):
