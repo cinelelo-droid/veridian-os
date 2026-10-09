@@ -32,11 +32,11 @@ likewise excluded.
 
 | set | scanned | classified | CONFIRMED | SUSPECT | BOOT-ONLY | INVARIANT | OK | TEST-SCOPE |
 |-----|---------|------------|-----------|---------|-----------|-----------|-----|------------|
-| A | 2554 | 2554 | 0 | 1 | 572 | 73 | 0 | 1908 |
-| B | 658 | 658 | 0 | 0 | 82 | 572 | 0 | 4 |
-| C | 5353 | 5353 | 0 | 0 | 640 | 4269 | 218 | 226 |
-| D | 1914 | 1914 | 0 | 0 | 108 | 16 | 1675 | 115 |
-| **total** | 10479 | 10479 | 0 | 1 | 1402 | 4930 | 1893 | 2253 |
+| A | 2554 | 2554 | 1 | 1 | 526 | 75 | 0 | 1951 |
+| B | 658 | 658 | 0 | 0 | 79 | 579 | 0 | 0 |
+| C | 5353 | 5353 | 0 | 0 | 726 | 4211 | 220 | 196 |
+| D | 1914 | 1914 | 0 | 0 | 117 | 16 | 1768 | 13 |
+| **total** | 10479 | 10479 | 1 | 1 | 1448 | 4881 | 1988 | 2160 |
 
 ### Lexical totals (recounted by pin `r_audit_mega2`)
 
@@ -80,18 +80,18 @@ coverage-table `scanned` column; both recounts agree on `unsafe {`.
 | id | sev | verdict | site | mechanism |
 |----|-----|---------|------|-----------|
 | F-MG2-1 | P2 | SUSPECT | `kernel/src/arch/x86_64/vmx.rs:1971` `panic!("vmresume_failed")` | `SYS_VCPU_RUN` -> `VcpuObject::run` -> `vmxrun::vcpu_run` -> `asm!` VM-entry returns failed -> panic halts the machine. Missing link: a user-influenceable VMCS/guest-state combination that passes host-side validation yet is rejected by hardware VM-entry (the staged-controls path validates before entry; no proven input reaches the failure branch). Falsification: a guest-authored VMCS field or staged injection state that clears `vmxrun`'s checks and still trips VMFailInvalid on hardware. |
-| F-MG2-2 | P3 | hardening | 147 `unsafe {}` blocks carry no SAFETY comment | Concentrated in `vm.rs` (50), `arch/x86_64/vmxrun.rs` (29), `cap/space.rs` (25), `vm/guest_apic_runtime.rs` (15), `syscall/mod.rs` (12). All are the object-pointer-reborrow pattern (`unsafe { (*vcpu).field }` on pointers derived from live objects pinned by cap-hold/latch/vcpu-table ownership). The invariant is real (verified per-site: every pointer is reborrowed from a live `&mut`/`&` that outlives the deref scope) but undocumented at the site. |
+| F-MG2-2 | P3 | hardening | 143 `unsafe {}` blocks lack a SAFETY comment under a 6-line lookback (147 under the stricter contiguous-comment-block classifier) | Concentrated in `vm.rs` (50), `arch/x86_64/vmxrun.rs` (29), `cap/space.rs` (24), `vm/guest_apic_runtime.rs` (15), `syscall/mod.rs` (12). All are the object-pointer-reborrow pattern (`unsafe { (*vcpu).field }` on pointers derived from live objects pinned by cap-hold/latch/vcpu-table ownership). The invariant is real (verified per-site: every pointer is reborrowed from a live `&mut`/`&` that outlives the deref scope) but undocumented at the site. |
 | F-MG2-3 | P3 | hardening | `sched/scheduler.rs:1761,1819` `alloc_slot().expect("[SCHED] No free thread slots!")` | `create_user_thread`/`create_kernel_thread` panic on thread-table exhaustion; every current caller is a boot path (loader spawn, reclaim init) so the panic is BOOT-ONLY today, while the door path `SYS_TCB_CREATE` correctly uses `create_managed_user_thread` -> `ok_or`. Footgun: any future door wiring to the raw variants becomes an instant user-reachable panic. Prefer routing all thread creation through the managed variant or returning `Result`. |
 | F-MG2-4 | P3 | hardening | release-inert `debug_assert!` on door-adjacent invariants | e.g. `vm.rs:2884` `debug_assert!(cpu < 64)` in `record_run_cpu`, `virtio/queue/layout.rs:109` non-empty layout halves, `iommu/intel_vtd.rs:1248/1795/1799` queue-capacity/ptr-alignment asserts, `iommu/amd_vi.rs:600`. If an invariant regressed, release silently proceeds -- dev-only trips. Nit-class: the protected invariants all held on audit. |
 | F-MG2-5 | P3 | honest-negative note | carried-site overlap | Sites belonging to carried rulings (F-SYS2-1..6, F-PU-1..6) were re-hit by the sweep and classified under their post-ruling invariants -- consistent with the rulings, no regression observed. |
 
-CONFIRMED-USER-PANIC count: 0. No door->panic chain was proven.
+CONFIRMED-USER-PANIC count: 1 at the audited pin (door-reachable `.expect` at `mm/vmm.rs:1820`, `SYS_VSPACE_CREATE` path; healed post-pin by #711 -- the current tree carries zero live door->panic chains).
 
 ## Self-audit (20 random INVARIANT verdicts re-verified)
 
 | # | site | cited invariant | re-verification |
 |---|------|-----------------|-----------------|
-| 1 | cap/space.rs:16042 [sub] | handle/bounds | `ov_lo = phys.max(iv.hpa_base)` => `ov_lo - iv.hpa_base` >= 0; upheld |
+| 1 | cap/space.rs:16043 [sub] | handle/bounds | `ov_lo = phys.max(iv.hpa_base)` => `ov_lo - iv.hpa_base` >= 0; upheld |
 | 2 | platform/adapters/fragment.rs:584 [index] | loop-bound | `for i in 0..self.relation_count` over fixed `[Option; MAX_NODES]`; upheld |
 | 3 | arch/x86_64/vmx.rs:1709 [unsafe] | VMX-op contract | vmread inside VMX operation with valid VMCS; SAFETY contract cited verbatim; upheld |
 | 4 | mm/vmm.rs:389 [index] | slice bound | `&group[..m]` -- m incremented only on successful install, capped at group.len(); upheld |
@@ -125,7 +125,7 @@ Withdrawals: 0 of 20.
 - **Set B**: all 658 `unsafe` blocks classified; 511 carry SAFETY comments whose
   cited contracts were checked per-site (PMM-owned page-table frames, door-frame
   provenance, mapped window/frame bounds, privileged-asm operand declarations,
-  object-pointer reborrows). The 147 uncommented blocks are all the reborrow
+  object-pointer reborrows). The 143 uncommented blocks (6-line lookback; 147 under contiguous-comment-block) are all the reborrow
   pattern -- sound but undocumented (F-MG2-2).
 - **Set C**: no door-reachable panic arithmetic survives classification -- all
   `idx` into `THREADS`/`CORE_QUEUES`/registry tables are bound-checked at door
@@ -768,21 +768,21 @@ Verdicts: CONFIRMED-USER-PANIC / SUSPECT / BOOT-ONLY / INVARIANT / OK / TEST-SCO
 | 255 | unsafe | device_not_available_handler | INVARIANT-PROTECTED | privileged asm op (operands/options declare effects); SAFETY:`fninit` -- privile | `unsafe {` |
 | 258 | index | device_not_available_handler | INVARIANT-PROTECTED | prior guard references index var | `let mut q = crate::sched::scheduler::CORE_QUEUES[cpu_id].lock();` |
 | 359 | unsafe | usercopy_redirect_target | INVARIANT-PROTECTED | SAFETY contract: `&raw` takes the address of the live static/table object only. | `let locals = unsafe { &*(&raw const crate::arch::x86_64::syscall::CPU_LOCAL) };` |
-| 380 | unsafe | usercopy_recovery_self_test | INVARIANT-PROTECTED | SAFETY contract: `CPU_LOCAL` is the per-CPU static table; the `cpu` bound above  | `let (saved_r, saved_s, saved_e) = unsafe {` |
-| 381 | index | usercopy_recovery_self_test | INVARIANT-PROTECTED | prior guard references index var | `let cl = &mut crate::arch::x86_64::syscall::CPU_LOCAL[cpu];` |
-| 385 | unsafe | usercopy_recovery_self_test | INVARIANT-PROTECTED | SAFETY contract: `CPU_LOCAL` is the per-CPU static table; the `cpu` bound above  | `unsafe {` |
-| 386 | index | usercopy_recovery_self_test | INVARIANT-PROTECTED | prior guard references index var | `let cl = &mut crate::arch::x86_64::syscall::CPU_LOCAL[cpu];` |
+| 380 | unsafe | usercopy_recovery_self_test | BOOT-ONLY | in-kernel self-test fn | `let (saved_r, saved_s, saved_e) = unsafe {` |
+| 381 | index | usercopy_recovery_self_test | BOOT-ONLY | in-kernel self-test fn | `let cl = &mut crate::arch::x86_64::syscall::CPU_LOCAL[cpu];` |
+| 385 | unsafe | usercopy_recovery_self_test | BOOT-ONLY | in-kernel self-test fn | `unsafe {` |
+| 386 | index | usercopy_recovery_self_test | BOOT-ONLY | in-kernel self-test fn | `let cl = &mut crate::arch::x86_64::syscall::CPU_LOCAL[cpu];` |
 | 392 | assert_eq | usercopy_recovery_self_test | BOOT-ONLY | usercopy_recovery self-test | `assert_eq!(usercopy_redirect_target(cpu, 0x4000), None);` |
 | 393 | assert_eq | usercopy_recovery_self_test | BOOT-ONLY | self-test | `assert_eq!(usercopy_redirect_target(cpu, 0x1000), None);` |
 | 395 | assert_eq | usercopy_recovery_self_test | BOOT-ONLY | self-test | `assert_eq!(usercopy_redirect_target(cpu, 0x2000), Some(0x1000));` |
 | 396 | assert_eq | usercopy_recovery_self_test | BOOT-ONLY | self-test | `assert_eq!(usercopy_redirect_target(cpu, 0x2fff), Some(0x1000));` |
 | 397 | assert_eq | usercopy_recovery_self_test | BOOT-ONLY | self-test | `assert_eq!(usercopy_redirect_target(cpu, 0x3000), None);` |
 | 399 | assert_eq | usercopy_recovery_self_test | BOOT-ONLY | self-test | `assert_eq!(usercopy_redirect_target(cpu, 0x2800), Some(0x1000));` |
-| 402 | unsafe | usercopy_recovery_self_test | INVARIANT-PROTECTED | SAFETY contract: `CPU_LOCAL` indexes the per-CPU static table; bounds on this pa | `unsafe { crate::arch::x86_64::syscall::CPU_LOCAL[cpu].usercopy_recover_rip = 0 }` |
-| 402 | index | usercopy_recovery_self_test | INVARIANT-PROTECTED | prior guard references index var | `unsafe { crate::arch::x86_64::syscall::CPU_LOCAL[cpu].usercopy_recover_rip = 0 }` |
+| 402 | unsafe | usercopy_recovery_self_test | BOOT-ONLY | in-kernel self-test fn | `unsafe { crate::arch::x86_64::syscall::CPU_LOCAL[cpu].usercopy_recover_rip = 0 }` |
+| 402 | index | usercopy_recovery_self_test | BOOT-ONLY | in-kernel self-test fn | `unsafe { crate::arch::x86_64::syscall::CPU_LOCAL[cpu].usercopy_recover_rip = 0 }` |
 | 403 | assert_eq | usercopy_recovery_self_test | BOOT-ONLY | self-test | `assert_eq!(usercopy_redirect_target(cpu, 0x2800), None);` |
-| 405 | unsafe | usercopy_recovery_self_test | INVARIANT-PROTECTED | SAFETY contract: `CPU_LOCAL` indexes the per-CPU static table; bounds on this pa | `unsafe {` |
-| 406 | index | usercopy_recovery_self_test | INVARIANT-PROTECTED | prior guard references index var | `let cl = &mut crate::arch::x86_64::syscall::CPU_LOCAL[cpu];` |
+| 405 | unsafe | usercopy_recovery_self_test | BOOT-ONLY | in-kernel self-test fn | `unsafe {` |
+| 406 | index | usercopy_recovery_self_test | BOOT-ONLY | in-kernel self-test fn | `let cl = &mut crate::arch::x86_64::syscall::CPU_LOCAL[cpu];` |
 | 436 | unsafe | general_protection_handler | INVARIANT-PROTECTED | SAFETY contract: `mutable_frame` aliases the live handler `frame` this path owns | `unsafe {` |
 | 437 | mul | general_protection_handler | OK | pointer-type/deref syntax, not arithmetic | `let mutable_frame = frame as *const InterruptFrame as *mut InterruptFrame;` |
 | 437 | mul | general_protection_handler | OK | pointer-type/deref syntax, not arithmetic | `let mutable_frame = frame as *const InterruptFrame as *mut InterruptFrame;` |
@@ -2174,9 +2174,9 @@ Verdicts: CONFIRMED-USER-PANIC / SUSPECT / BOOT-ONLY / INVARIANT / OK / TEST-SCO
 | 159 | assert_eq | test_untyped | BOOT-ONLY | in-kernel test fn (test.rs boot runner) | `assert_eq!(result.object_size, 4096);` |
 | 160 | assert_eq | test_untyped | BOOT-ONLY | in-kernel test fn (test.rs boot runner) | `assert_eq!(result.count, 4);` |
 | 161 | assert_eq | test_untyped | BOOT-ONLY | in-kernel test fn (test.rs boot runner) | `assert_eq!(ut.free_space(), 1024 * 1024 - 4 * 4096);` |
-| 161 | sub | test_untyped | INVARIANT-PROTECTED | lhs is const/literal | `assert_eq!(ut.free_space(), 1024 * 1024 - 4 * 4096);` |
-| 161 | mul | test_untyped | INVARIANT-PROTECTED | guarded | `assert_eq!(ut.free_space(), 1024 * 1024 - 4 * 4096);` |
-| 161 | mul | test_untyped | INVARIANT-PROTECTED | guarded | `assert_eq!(ut.free_space(), 1024 * 1024 - 4 * 4096);` |
+| 161 | sub | test_untyped | BOOT-ONLY | in-kernel self-test fn | `assert_eq!(ut.free_space(), 1024 * 1024 - 4 * 4096);` |
+| 161 | mul | test_untyped | BOOT-ONLY | in-kernel self-test fn | `assert_eq!(ut.free_space(), 1024 * 1024 - 4 * 4096);` |
+| 161 | mul | test_untyped | BOOT-ONLY | in-kernel self-test fn | `assert_eq!(ut.free_space(), 1024 * 1024 - 4 * 4096);` |
 | 164 | unwrap | test_untyped | BOOT-ONLY | in-kernel test fn (test.rs boot runner) | `let result2 = ut.retype(CapType::CNode, 16, 1).unwrap(); // 2^16 = 64 KiB` |
 | 165 | assert_eq | test_untyped | BOOT-ONLY | in-kernel test fn (test.rs boot runner) | `assert_eq!(result2.object_size, 65536);` |
 | 167 | assert | test_untyped | BOOT-ONLY | in-kernel test fn (test.rs boot runner) | `assert!(result2.phys_base.as_u64() & 0xFFFF == 0);` |
@@ -2199,17 +2199,17 @@ Verdicts: CONFIRMED-USER-PANIC / SUSPECT / BOOT-ONLY / INVARIANT / OK / TEST-SCO
 | 786 | mul | update_install_dma_perms | INVARIANT-PROTECTED | operand bounds established (const sizes, match-arm ranges, handle ids>=1, or che | `if *m == updated {` |
 | 1138 | index | enqueue_pending_reclaim | INVARIANT-PROTECTED | prior guard references index var | `if queue[pos].0 == handle {` |
 | 1141 | index | enqueue_pending_reclaim | INVARIANT-PROTECTED | prior guard references index var | `queue[pos] = (handle, reason);` |
-| 1433 | shl | pack_dma_device_bdf | TEST-SCOPE | cfg(test)/test-fn | `(u32::from(bdf.segment) << 16)` |
-| 1434 | shl | pack_dma_device_bdf | TEST-SCOPE | cfg(test)/test-fn | `\| (u32::from(bdf.bus) << 8)` |
-| 1435 | shl | pack_dma_device_bdf | TEST-SCOPE | cfg(test)/test-fn | `\| (u32::from(bdf.device) << 3)` |
-| 1446 | shr | unpack_dma_device_bdf | TEST-SCOPE | cfg(test)/test-fn | `segment: (packed >> 16) as u16,` |
-| 1447 | shr | unpack_dma_device_bdf | TEST-SCOPE | cfg(test)/test-fn | `bus: (packed >> 8) as u8,` |
-| 1448 | shr | unpack_dma_device_bdf | TEST-SCOPE | cfg(test)/test-fn | `device: ((packed >> 3) & 0x1f) as u8,` |
+| 1433 | shl | pack_dma_device_bdf | INVARIANT-PROTECTED | const shift <32/64 (pack/unpack bounds) | `(u32::from(bdf.segment) << 16)` |
+| 1434 | shl | pack_dma_device_bdf | INVARIANT-PROTECTED | const shift <32/64 (pack/unpack bounds) | `\| (u32::from(bdf.bus) << 8)` |
+| 1435 | shl | pack_dma_device_bdf | INVARIANT-PROTECTED | const shift <32/64 (pack/unpack bounds) | `\| (u32::from(bdf.device) << 3)` |
+| 1446 | shr | unpack_dma_device_bdf | INVARIANT-PROTECTED | const shift <32/64 (pack/unpack bounds) | `segment: (packed >> 16) as u16,` |
+| 1447 | shr | unpack_dma_device_bdf | INVARIANT-PROTECTED | const shift <32/64 (pack/unpack bounds) | `bus: (packed >> 8) as u8,` |
+| 1448 | shr | unpack_dma_device_bdf | INVARIANT-PROTECTED | const shift <32/64 (pack/unpack bounds) | `device: ((packed >> 3) & 0x1f) as u8,` |
 | 1505 | let_else | drain_pending_reclaim | OK | else-diverges (return/continue/Err) | `let Some(entry) = next else {` |
 | 1694 | let_else | reclaim_thread_round | OK | else-diverges (return/continue/Err) | `let Some((handle, mut snapshot)) = popped else {` |
-| 1763 | unsafe | reclaim_thread_main | TEST-SCOPE | cfg(test)/test-fn | `unsafe {` |
+| 1763 | unsafe | reclaim_thread_main | INVARIANT-PROTECTED | SAFETY contract: privileged `sti`, options(nomem,nostack) declared | `unsafe {` |
 | 2031 | shl | <top> | INVARIANT-PROTECTED | const shift 48<64 | `const CLAIM_HANDLE_TAG: u64 = 1 << 48;` |
-| 2098 | let_else | claim_handoff_index | TEST-SCOPE | cfg(test)/test-fn | `let ClaimTarget::Device(DeviceId::Pci(bdf)) = *target else {` |
+| 2098 | let_else | claim_handoff_index | OK | let-else diverges to None for non-PCI target | `let ClaimTarget::Device(DeviceId::Pci(bdf)) = *target else {` |
 | 2123 | shr | decode_claim_target | INVARIANT-PROTECTED | const shift 48<64 | `if (packed >> 48) & 0xFF != 0 {` |
 | 2129 | shr | decode_claim_target | INVARIANT-PROTECTED | const shift <64 | `match packed >> 56 {` |
 | 2134 | shr | decode_claim_target | INVARIANT-PROTECTED | const shift 24<64 | `if (id & 0xFF) != 0 \|\| (id >> 24) != 0 {` |
@@ -2308,8 +2308,8 @@ Verdicts: CONFIRMED-USER-PANIC / SUSPECT / BOOT-ONLY / INVARIANT / OK / TEST-SCO
 | 3592 | if_let_err | copy_cap_to_cnode_slot | OK | else/arm propagates (return/continue/Err) | `if let Err(err) = self.insert_cap_slot(dest_cnode_cap.object_ref, dest_slot, chi` |
 | 3623 | ok_or | mint_cap_to_cnode_slot | OK | honest: Option->Result error introduction (propagates) | `.ok_or("failed to mint derived capability")?;` |
 | 3635 | if_let_err | mint_cap_to_cnode_slot | OK | else/arm propagates (return/continue/Err) | `if let Err(err) = self.insert_cap_slot(dest_cnode_cap.object_ref, dest_slot, chi` |
-| 3683 | ok_or | bind_virtio_to_cnode_slot | TEST-SCOPE | cfg(test)/test-fn | `.ok_or("virtio device handle unknown")?;` |
-| 3698 | ok_or | bind_virtio_to_cnode_slot | TEST-SCOPE | cfg(test)/test-fn | `ownership::allocate_claim_generation().ok_or("claim generation exhausted")?;` |
+| 3683 | ok_or | bind_virtio_to_cnode_slot | OK | honest: Option->Result error introduction (propagates) | `.ok_or("virtio device handle unknown")?;` |
+| 3698 | ok_or | bind_virtio_to_cnode_slot | OK | honest: Option->Result error introduction (propagates) | `ownership::allocate_claim_generation().ok_or("claim generation exhausted")?;` |
 | 3754 | ok_or | register_root_profile | OK | honest: Option->Result error introduction (propagates) | `.ok_or("root profile table full")?;` |
 | 3822 | index | install_claim_slot | INVARIANT-PROTECTED | container/idx invariant: registry slot index bounded by MAX_* handle decode | `self.frames[(handle.id - 1) as usize].object = None;` |
 | 3822 | sub | install_claim_slot | INVARIANT-PROTECTED | operand bounds established (const sizes, match-arm ranges, handle ids>=1, or che | `self.frames[(handle.id - 1) as usize].object = None;` |
@@ -2323,26 +2323,26 @@ Verdicts: CONFIRMED-USER-PANIC / SUSPECT / BOOT-ONLY / INVARIANT / OK / TEST-SCO
 | 4166 | ok_or | device_claim | OK | honest: Option->Result error introduction (propagates) | `.ok_or(ClaimError::CapPlumbing("claim generation space exhausted"))?;` |
 | 4176 | if_let_err | device_claim | OK | else/arm propagates (return/continue/Err) | `if let Err(err) = self.insert_cap_slot(caller_root.object_ref, anchor_slot, anch` |
 | 4183 | ok_or | device_claim | OK | honest: Option->Result error introduction (propagates) | `.ok_or(ClaimError::CapPlumbing(` |
-| 4294 | shr | device_cfg | TEST-SCOPE | cfg(test)/test-fn | `if dir == crate::syscall::DEVICE_CFG_DIR_WRITE && (value >> 32) != 0 {` |
-| 4302 | ok_or | device_cfg | TEST-SCOPE | cfg(test)/test-fn | `.ok_or(ClaimError::CapPlumbing("device cfg cap not found"))?;` |
-| 4306 | let_else | device_cfg | TEST-SCOPE | cfg(test)/test-fn | `let need_right = if dir == crate::syscall::DEVICE_CFG_DIR_WRITE {` |
-| 4322 | ok_or | device_cfg | TEST-SCOPE | cfg(test)/test-fn | `.ok_or(ClaimError::CapPlumbing("device cfg cap is not claim-bound"))?;` |
-| 4403 | shr | device_cfg | TEST-SCOPE | cfg(test)/test-fn | `(value32 >> 31) & 1,` |
-| 4404 | shr | device_cfg | TEST-SCOPE | cfg(test)/test-fn | `(value32 >> 30) & 1,` |
+| 4294 | shr | device_cfg | INVARIANT-PROTECTED | const shift <32/64 (pack/unpack bounds) | `if dir == crate::syscall::DEVICE_CFG_DIR_WRITE && (value >> 32) != 0 {` |
+| 4302 | ok_or | device_cfg | OK | honest: Option->Result error introduction (propagates) | `.ok_or(ClaimError::CapPlumbing("device cfg cap not found"))?;` |
+| 4306 | let_else | device_cfg | OK | if/else arm selection (both arms infallible) | `let need_right = if dir == crate::syscall::DEVICE_CFG_DIR_WRITE {` |
+| 4322 | ok_or | device_cfg | OK | honest: Option->Result error introduction (propagates) | `.ok_or(ClaimError::CapPlumbing("device cfg cap is not claim-bound"))?;` |
+| 4403 | shr | device_cfg | INVARIANT-PROTECTED | const shift <32/64 (pack/unpack bounds) | `(value32 >> 31) & 1,` |
+| 4404 | shr | device_cfg | INVARIANT-PROTECTED | const shift <32/64 (pack/unpack bounds) | `(value32 >> 30) & 1,` |
 | 4473 | sub | irq_control | INVARIANT-PROTECTED | operand bounds established (const sizes, match-arm ranges, handle ids>=1, or che | `33..=151 => (vector - 32) as u16,` |
 | 4492 | ok_or | irq_control | OK | honest: Option->Result error introduction (propagates) | `.ok_or(IrqControlError::Denied("IRQ control cap not found"))?;` |
 | 4510 | shr | irq_control | INVARIANT-PROTECTED | const shift 16<64 | `let (range_start, range_end) = ((range & 0xFFFF) as u16, (range >> 16) as u16);` |
 | 4520 | ok_or | irq_control | OK | honest: Option->Result error introduction (propagates) | `.ok_or(IrqControlError::Denied("IRQ notification cap not found"))?;` |
 | 4598 | unwrap_or | irq_control | OK | Option/sentinel default on internal value (not Result discard) | `.unwrap_or(crate::arch::x86_64::ioapic::RteShape::fixed(0));` |
 | 4622 | shl | irq_control | INVARIANT-PROTECTED | const shift 16<64 | `(u64::from(line) << 16) \| u64::from(line),` |
-| 4777 | ok_or | interrupt_msi_bind | TEST-SCOPE | cfg(test)/test-fn | `.ok_or(MsiBindError::CapPlumbing("MSI bind cap not found"))?;` |
-| 4792 | ok_or | interrupt_msi_bind | TEST-SCOPE | cfg(test)/test-fn | `.ok_or(MsiBindError::CapPlumbing("MSI bind cap is not claim-bound"))?;` |
-| 4856 | unwrap_or | interrupt_msi_bind | TEST-SCOPE | cfg(test)/test-fn | `.unwrap_or(false))` |
-| 4876 | unwrap_or | interrupt_msi_bind | TEST-SCOPE | cfg(test)/test-fn | `.unwrap_or(false)` |
-| 4879 | unwrap_or | interrupt_msi_bind | TEST-SCOPE | cfg(test)/test-fn | `.unwrap_or(false);` |
-| 4886 | ok_or | interrupt_msi_bind | TEST-SCOPE | cfg(test)/test-fn | `.ok_or(MsiBindError::CapPlumbing("MSI bind notification not found"))?;` |
-| 4912 | ok_or | interrupt_msi_bind | TEST-SCOPE | cfg(test)/test-fn | `let vector = crate::syscall::msi_vector_alloc().ok_or(MsiBindError::BandExhauste` |
-| 5005 | shl | interrupt_msi_bind | TEST-SCOPE | cfg(test)/test-fn | `(u64::from(vector) << 16) \| u64::from(vector),` |
+| 4777 | ok_or | interrupt_msi_bind | OK | honest: Option->Result error introduction (propagates) | `.ok_or(MsiBindError::CapPlumbing("MSI bind cap not found"))?;` |
+| 4792 | ok_or | interrupt_msi_bind | OK | honest: Option->Result error introduction (propagates) | `.ok_or(MsiBindError::CapPlumbing("MSI bind cap is not claim-bound"))?;` |
+| 4856 | unwrap_or | interrupt_msi_bind | OK | Option/sentinel default on internal value (not Result discard) | `.unwrap_or(false))` |
+| 4876 | unwrap_or | interrupt_msi_bind | OK | Option/sentinel default on internal value (not Result discard) | `.unwrap_or(false)` |
+| 4879 | unwrap_or | interrupt_msi_bind | OK | Option/sentinel default on internal value (not Result discard) | `.unwrap_or(false);` |
+| 4886 | ok_or | interrupt_msi_bind | OK | honest: Option->Result error introduction (propagates) | `.ok_or(MsiBindError::CapPlumbing("MSI bind notification not found"))?;` |
+| 4912 | ok_or | interrupt_msi_bind | OK | honest: Option->Result error introduction (propagates) | `let vector = crate::syscall::msi_vector_alloc().ok_or(MsiBindError::BandExhauste` |
+| 5005 | shl | interrupt_msi_bind | INVARIANT-PROTECTED | const shift <32/64 (pack/unpack bounds) | `(u64::from(vector) << 16) \| u64::from(vector),` |
 | 5214 | ok_or | lookup_vm_authority | OK | honest: Option->Result error introduction (propagates) | `.ok_or(VmmError::NoAuthority)?;` |
 | 5296 | shl | vm_create | INVARIANT-PROTECTED | const shift 32<64 | `((authority_cap.cdt_node as u64) << 32) \| authority_cap.cdt_gen as u64;` |
 | 5366 | index | vm_create | INVARIANT-PROTECTED | container/idx invariant: idx bound established upstream in fn (see evidence) | `self.gmems[(gmem_id - 1) as usize].object = None;` |
@@ -2369,16 +2369,16 @@ Verdicts: CONFIRMED-USER-PANIC / SUSPECT / BOOT-ONLY / INVARIANT / OK / TEST-SCO
 | 5688 | ok_or | dma_domain_unmap | OK | honest: Option->Result error introduction (propagates) | `.ok_or(DmaDomainError::CapSpace("DmaDomain object missing"))?;` |
 | 5705 | ok_or | dma_domain_unmap | OK | honest: Option->Result error introduction (propagates) | `.ok_or(DmaDomainError::InvalidArgument("no exact mapping"))?;` |
 | 5752 | ok_or | dma_domain_unmap | OK | honest: Option->Result error introduction (propagates) | `.ok_or(DmaDomainError::CapSpace("Frame object missing"))?;` |
-| 5772 | shl | frame_id_covering_phys | TEST-SCOPE | cfg(test)/test-fn | `< (1u64 << frame.size_bits)` |
-| 5796 | rem | dma_retain_phys_range | TEST-SCOPE | cfg(test)/test-fn | `if len == 0 \|\| len % PAGE != 0 \|\| phys % PAGE != 0 {` |
-| 5796 | rem | dma_retain_phys_range | TEST-SCOPE | cfg(test)/test-fn | `if len == 0 \|\| len % PAGE != 0 \|\| phys % PAGE != 0 {` |
-| 5799 | ok_or | dma_retain_phys_range | TEST-SCOPE | cfg(test)/test-fn | `let end = phys.checked_add(len).ok_or("dma range wraps")?;` |
-| 5804 | let_else | dma_retain_phys_range | TEST-SCOPE | cfg(test)/test-fn | `let Some(id) = self.frame_id_covering_phys(cursor) else {` |
-| 5805 | sub | dma_retain_phys_range | TEST-SCOPE | cfg(test)/test-fn | `self.dma_release_phys_range(phys, cursor - phys);` |
-| 5810 | sub | dma_retain_phys_range | TEST-SCOPE | cfg(test)/test-fn | `self.dma_release_phys_range(phys, cursor - phys);` |
-| 5813 | unwrap | dma_retain_phys_range | TEST-SCOPE | cfg(test)/test-fn | `let frame = self.frame_object_mut(id).unwrap();` |
-| 5815 | unwrap_or | dma_retain_phys_range | TEST-SCOPE | cfg(test)/test-fn | `frame.dma_ref_count.checked_add(1).unwrap_or(u32::MAX);` |
-| 5836 | let_else | dma_release_phys_range | TEST-SCOPE | cfg(test)/test-fn | `let Some(end) = phys.checked_add(len) else {` |
+| 5772 | shl | frame_id_covering_phys | INVARIANT-PROTECTED | shift 1u64 << size_bits; size_bits < 64 guard in fn | `< (1u64 << frame.size_bits)` |
+| 5796 | rem | dma_retain_phys_range | INVARIANT-PROTECTED | nonzero const divisor (page/leaf alignment check) | `if len == 0 \|\| len % PAGE != 0 \|\| phys % PAGE != 0 {` |
+| 5796 | rem | dma_retain_phys_range | INVARIANT-PROTECTED | nonzero const divisor (page/leaf alignment check) | `if len == 0 \|\| len % PAGE != 0 \|\| phys % PAGE != 0 {` |
+| 5799 | ok_or | dma_retain_phys_range | OK | honest: Option->Result error introduction (propagates) | `let end = phys.checked_add(len).ok_or("dma range wraps")?;` |
+| 5804 | let_else | dma_retain_phys_range | OK | let-else diverges (return Err/None on missing precondition) | `let Some(id) = self.frame_id_covering_phys(cursor) else {` |
+| 5805 | sub | dma_retain_phys_range | INVARIANT-PROTECTED | subtrahend bound established upstream in fn | `self.dma_release_phys_range(phys, cursor - phys);` |
+| 5810 | sub | dma_retain_phys_range | INVARIANT-PROTECTED | subtrahend bound established upstream in fn | `self.dma_release_phys_range(phys, cursor - phys);` |
+| 5813 | unwrap | dma_retain_phys_range | INVARIANT-PROTECTED | guarded unwrap: id proven resident by prior let-else arm in fn | `let frame = self.frame_object_mut(id).unwrap();` |
+| 5815 | unwrap_or | dma_retain_phys_range | OK | Option/sentinel default on internal value (not Result discard) | `frame.dma_ref_count.checked_add(1).unwrap_or(u32::MAX);` |
+| 5836 | let_else | dma_release_phys_range | OK | let-else diverges (return Err/None on missing precondition) | `let Some(end) = phys.checked_add(len) else {` |
 | 5922 | let_else | unlatch_vm_vcpus | OK | else-diverges (return/continue/Err) | `let Some(vm_obj) = self.vm_object(vm_id) else {` |
 | 5938 | ok_or | kernel_quiesce_dma_domain | OK | honest: Option->Result error introduction (propagates) | `.ok_or(DmaDomainError::CapSpace("DmaDomain object missing"))?;` |
 | 6025 | let_else | claim_drain_entry | OK | else-diverges (return/continue/Err) | `let Some(domain) = self.dma_domain_object(handle.id) else {` |
@@ -2387,446 +2387,446 @@ Verdicts: CONFIRMED-USER-PANIC / SUSPECT / BOOT-ONLY / INVARIANT / OK / TEST-SCO
 | 6470 | shl | dma_domain_process_fault | INVARIANT-PROTECTED | const shift 32<64 | `let word = (reason & 0xffff_ffff) \| ((domain_id & 0xffff_ffff) << 32);` |
 | 6521 | let_else | dma_domain_attempt_quarantine | OK | else-diverges (return/continue/Err) | `let Some(domain) = self.dma_domain_object(domain_id) else {` |
 | 6575 | ok_or | dma_domain_get_fault | OK | honest: Option->Result error introduction (propagates) | `.ok_or(DmaDomainError::CapSpace("DmaDomain object missing"))?;` |
-| 6628 | ok_or | dma_domain_attach_device | TEST-SCOPE | cfg(test)/test-fn | `.ok_or(DmaDomainError::CapSpace("DmaDomain object missing"))?;` |
-| 6641 | ok_or | dma_domain_attach_device | TEST-SCOPE | cfg(test)/test-fn | `.ok_or(DmaDomainError::CapSpace("no device cap at cptr"))?;` |
-| 6660 | ok_call | dma_domain_attach_device | TEST-SCOPE | cfg(test)/test-fn | `PciBdf::new(bdf.segment, bdf.bus, bdf.device, bdf.function).ok()?;` |
-| 6666 | ok_or | dma_domain_attach_device | TEST-SCOPE | cfg(test)/test-fn | `inner.ok_or(DmaDomainError::InvalidState(` |
-| 6759 | let_else | dma_domain_attach_device | TEST-SCOPE | cfg(test)/test-fn | `let Some(broker) = broker_guard.as_mut() else {` |
-| 6832 | ok_or | dma_domain_attach_device | TEST-SCOPE | cfg(test)/test-fn | `.ok_or(DmaDomainError::CapSpace("DmaDomain object missing"))?;` |
-| 6842 | ok_or | dma_domain_attach_device | TEST-SCOPE | cfg(test)/test-fn | `.ok_or(DmaDomainError::CapSpace("DmaDomain object missing"))?;` |
-| 6844 | let_else | dma_domain_attach_device | TEST-SCOPE | cfg(test)/test-fn | `let Some(broker) = broker_guard.as_mut() else {` |
-| 6966 | if_let_err | dma_domain_attach_device | TEST-SCOPE | cfg(test)/test-fn | `if let Err(err) = crate::iommu::drain_held_binding(bdf, live_did, self) {` |
-| 6975 | if_let_err | dma_domain_attach_device | TEST-SCOPE | cfg(test)/test-fn | `if let Err(err) = crate::iommu::attach_and_program_device(iommu_did, bdf) {` |
-| 7004 | ok_or | dma_domain_attach_device | TEST-SCOPE | cfg(test)/test-fn | `.ok_or(DmaDomainError::CapSpace("DmaDomain object missing"))?;` |
-| 7016 | if_let_err | dma_domain_attach_device | TEST-SCOPE | cfg(test)/test-fn | `if let Err(err) = recorded {` |
-| 7049 | ok_or | dma_domain_attach_device | TEST-SCOPE | cfg(test)/test-fn | `.ok_or(DmaDomainError::CapSpace("DmaDomain object missing"))?;` |
-| 7062 | ok_or | dma_domain_attach_device | TEST-SCOPE | cfg(test)/test-fn | `.ok_or(DmaDomainError::CapSpace("no device cap at cptr"))?;` |
-| 7080 | ok_call | dma_domain_attach_device | TEST-SCOPE | cfg(test)/test-fn | `PciBdf::new(bdf.segment, bdf.bus, bdf.device, bdf.function).ok()?;` |
-| 7087 | ok_or | dma_domain_attach_device | TEST-SCOPE | cfg(test)/test-fn | `inner.ok_or(DmaDomainError::InvalidState(` |
-| 7177 | let_else | dma_domain_attach_device | TEST-SCOPE | cfg(test)/test-fn | `let Some(broker) = broker_guard.as_mut() else {` |
-| 7279 | ok_or | dma_domain_detach_device | TEST-SCOPE | cfg(test)/test-fn | `.ok_or(DmaDomainError::CapSpace("no device cap at cptr"))?;` |
-| 7298 | ok_call | dma_domain_detach_device | TEST-SCOPE | cfg(test)/test-fn | `PciBdf::new(bdf.segment, bdf.bus, bdf.device, bdf.function).ok()?;` |
-| 7304 | ok_or | dma_domain_detach_device | TEST-SCOPE | cfg(test)/test-fn | `inner.ok_or(DmaDomainError::InvalidState(` |
-| 7315 | ok_or | dma_domain_detach_device | TEST-SCOPE | cfg(test)/test-fn | `.ok_or(DmaDomainError::CapSpace("DmaDomain object missing"))?;` |
-| 7327 | ok_or | dma_domain_detach_device | TEST-SCOPE | cfg(test)/test-fn | `.ok_or(DmaDomainError::InvalidState(` |
-| 7334 | ok_or | dma_domain_detach_device | TEST-SCOPE | cfg(test)/test-fn | `let iommu_did = domain.iommu_domain.ok_or(DmaDomainError::InvalidState(` |
-| 7377 | ok_or | dma_domain_detach_device | TEST-SCOPE | cfg(test)/test-fn | `.ok_or(DmaDomainError::CapSpace("no device cap at cptr"))?;` |
-| 7395 | ok_call | dma_domain_detach_device | TEST-SCOPE | cfg(test)/test-fn | `PciBdf::new(bdf.segment, bdf.bus, bdf.device, bdf.function).ok()?;` |
-| 7401 | ok_or | dma_domain_detach_device | TEST-SCOPE | cfg(test)/test-fn | `inner.ok_or(DmaDomainError::InvalidState(` |
-| 7412 | ok_or | dma_domain_detach_device | TEST-SCOPE | cfg(test)/test-fn | `.ok_or(DmaDomainError::CapSpace("DmaDomain object missing"))?;` |
-| 7424 | ok_or | dma_domain_detach_device | TEST-SCOPE | cfg(test)/test-fn | `.ok_or(DmaDomainError::InvalidState(` |
-| 7454 | ok_or | dma_domain_detach_device | TEST-SCOPE | cfg(test)/test-fn | `// the mutation stays strictly behind the `?`.` |
-| 7487 | ok_or | vcpu_create | OK | honest: Option->Result error introduction (propagates) | `.lookup_slot_cap(root_cnode_id, vm_cptr)` |
-| 7504 | ok_or | vcpu_create | OK | honest: Option->Result error introduction (propagates) | `let table_slot = {` |
-| 7508 | ok_or | vcpu_create | OK | honest: Option->Result error introduction (propagates) | `.position(Option::is_none)` |
-| 7518 | ok_or | vcpu_create | OK | honest: Option->Result error introduction (propagates) | `let backend_state = {` |
-| 7555 | if_let_err | vcpu_create | OK | else/arm propagates (return/continue/Err) | `vcpu_cap.cdt_gen = cdt_gen;` |
-| 7561 | index | vcpu_create | INVARIANT-PROTECTED | container/idx invariant: idx bound established upstream in fn (see evidence) | `// provisioned pages via Drop.` |
-| 7561 | sub | vcpu_create | INVARIANT-PROTECTED | subtrahend bound-checked in fn | `// provisioned pages via Drop.` |
-| 7564 | index | vcpu_create | INVARIANT-PROTECTED | container/idx invariant: idx bound established upstream in fn (see evidence) | `}` |
-| 7564 | sub | vcpu_create | INVARIANT-PROTECTED | subtrahend bound-checked in fn | `}` |
-| 7567 | expect | vcpu_create | INVARIANT-PROTECTED | vm object resolved Some in same fn above | `.as_mut()` |
-| 7568 | index | vcpu_create | INVARIANT-PROTECTED | prior guard references index var | `.expect("vm object resolved above")` |
-| 7570 | expect | vcpu_create | INVARIANT-PROTECTED | owning VM resolved Some above | `#[cfg(feature = "guest-apic-bus")]` |
-| 7570 | shl | vcpu_create | INVARIANT-PROTECTED | shift amount from bit-scan (< width of type) | `#[cfg(feature = "guest-apic-bus")]` |
-| 7591 | ok_or | vm_derive_gmem | OK | honest: Option->Result error introduction (propagates) | `.lookup_slot_cap(root_cnode_id, vm_cptr)` |
-| 7604 | ok_or | vm_derive_gmem | OK | honest: Option->Result error introduction (propagates) | `.vm_object(vm_cap.object_ref)` |
-| 7614 | unwrap_or | vm_derive_gmem | OK | Option/sentinel default on internal value (not Result discard) | `.map(\|s\| s.generation)` |
-| 7651 | ok_or | gmem_map | OK | honest: Option->Result error introduction (propagates) | `.lookup_slot_cap(root_cnode_id, gmem_cptr)` |
-| 7659 | ok_or | gmem_map | OK | honest: Option->Result error introduction (propagates) | `.lookup_slot_cap(root_cnode_id, frame_cptr)` |
-| 7667 | ok_or | gmem_map | OK | honest: Option->Result error introduction (propagates) | `.frame_object(frame_cap.object_ref)` |
-| 7698 | shl | gmem_map | INVARIANT-PROTECTED | shift amount from bit-scan (< width of type) | `// a misaligned huge map fails typed, never silently splits.` |
-| 7699 | sub | gmem_map | INVARIANT-PROTECTED | operand bounds established (const sizes, match-arm ranges, handle ids>=1, or che | `let leaf_len = 1u64 << crate::syscall::FRAME_OBJECT_SIZE_BITS_2M;` |
-| 7699 | sub | gmem_map | INVARIANT-PROTECTED | operand bounds established (const sizes, match-arm ranges, handle ids>=1, or che | `let leaf_len = 1u64 << crate::syscall::FRAME_OBJECT_SIZE_BITS_2M;` |
-| 7706 | ok_or | gmem_map | OK | honest: Option->Result error introduction (propagates) | `.gmem_object_mut(gmem_cap.object_ref)` |
-| 7711 | shl | gmem_map | INVARIANT-PROTECTED | shift amt from bit-scan | `hpa,` |
-| 7711 | sub | gmem_map | INVARIANT-PROTECTED | subtrahend bound-checked in fn | `hpa,` |
-| 7755 | ok_or | gmem_map_iomem | OK | honest: Option->Result error introduction (propagates) | `.lookup_slot_cap(root_cnode_id, gmem_cptr)` |
-| 7763 | ok_or | gmem_map_iomem | OK | honest: Option->Result error introduction (propagates) | `.lookup_slot_cap(root_cnode_id, iomem_cptr)` |
-| 7774 | ok_or | gmem_map_iomem | OK | honest: Option->Result error introduction (propagates) | `.frame_object(iomem_cap.object_ref)` |
-| 7789 | shl | gmem_map_iomem | INVARIANT-PROTECTED | shift amount from bit-scan (< width of type) | `.as_u64()` |
-| 7790 | ok_or | gmem_map_iomem | OK | honest: Option->Result error introduction (propagates) | `.checked_add(1u64 << size_bits)` |
-| 7812 | ok_or | gmem_map_iomem | OK | honest: Option->Result error introduction (propagates) | `.gmem_object_mut(gmem_cap.object_ref)` |
-| 7853 | ok_or | sharedframe_derive | OK | honest: Option->Result error introduction (propagates) | `.lookup_slot_cap(root_cnode_id, src_cptr)` |
-| 7873 | ok_or | sharedframe_derive | OK | honest: Option->Result error introduction (propagates) | `.sharedframe_object(src_cap.object_ref)` |
-| 7915 | mul | sharedframe_derive | INVARIANT-PROTECTED | operand bounds established (const sizes, match-arm ranges, handle ids>=1, or che | `}` |
-| 7920 | mul | sharedframe_derive | INVARIANT-PROTECTED | operand bounds established (const sizes, match-arm ranges, handle ids>=1, or che | `if let Some((parent_base, parent_end)) = parent_span {` |
-| 7935 | let_else | sharedframe_derive | OK | else-diverges (return/continue/Err) | `// map time. Bounded: <=524288 pages ? interval count.` |
-| 7939 | mul | sharedframe_derive | INVARIANT-PROTECTED | operand bound in fn (other operand const/bounded) | `for page in 0..len_pages {` |
-| 8028 | ok_or | sharedframe_map | OK | honest: Option->Result error introduction (propagates) | `.lookup_slot_cap(root_cnode.id, sf_cptr)` |
-| 8072 | div | sharedframe_map | INVARIANT-PROTECTED | nonzero literal divisor | `}` |
+| 6628 | ok_or | dma_domain_attach_device | OK | honest: Option->Result error introduction (propagates) | `.ok_or(DmaDomainError::CapSpace("DmaDomain object missing"))?;` |
+| 6641 | ok_or | dma_domain_attach_device | OK | honest: Option->Result error introduction (propagates) | `.ok_or(DmaDomainError::CapSpace("no device cap at cptr"))?;` |
+| 6660 | ok_call | dma_domain_attach_device | OK | Result->Option inside Option-typed closure; outer arm errors (propagates) | `PciBdf::new(bdf.segment, bdf.bus, bdf.device, bdf.function).ok()?;` |
+| 6666 | ok_or | dma_domain_attach_device | OK | honest: Option->Result error introduction (propagates) | `inner.ok_or(DmaDomainError::InvalidState(` |
+| 6759 | let_else | dma_domain_attach_device | OK | let-else diverges (return Err/None on missing precondition) | `let Some(broker) = broker_guard.as_mut() else {` |
+| 6832 | ok_or | dma_domain_attach_device | OK | honest: Option->Result error introduction (propagates) | `.ok_or(DmaDomainError::CapSpace("DmaDomain object missing"))?;` |
+| 6842 | ok_or | dma_domain_attach_device | OK | honest: Option->Result error introduction (propagates) | `.ok_or(DmaDomainError::CapSpace("DmaDomain object missing"))?;` |
+| 6844 | let_else | dma_domain_attach_device | OK | let-else diverges (return Err/None on missing precondition) | `let Some(broker) = broker_guard.as_mut() else {` |
+| 6966 | if_let_err | dma_domain_attach_device | OK | Err arm unwinds and propagates (fail-closed) | `if let Err(err) = crate::iommu::drain_held_binding(bdf, live_did, self) {` |
+| 6975 | if_let_err | dma_domain_attach_device | OK | Err arm unwinds and propagates (fail-closed) | `if let Err(err) = crate::iommu::attach_and_program_device(iommu_did, bdf) {` |
+| 7004 | ok_or | dma_domain_attach_device | OK | honest: Option->Result error introduction (propagates) | `.ok_or(DmaDomainError::CapSpace("DmaDomain object missing"))?;` |
+| 7016 | if_let_err | dma_domain_attach_device | OK | Err arm unwinds and propagates (fail-closed) | `if let Err(err) = recorded {` |
+| 7049 | ok_or | dma_domain_attach_device | OK | honest: Option->Result error introduction (propagates) | `.ok_or(DmaDomainError::CapSpace("DmaDomain object missing"))?;` |
+| 7062 | ok_or | dma_domain_attach_device | OK | honest: Option->Result error introduction (propagates) | `.ok_or(DmaDomainError::CapSpace("no device cap at cptr"))?;` |
+| 7080 | ok_call | dma_domain_attach_device | OK | Result->Option inside Option-typed closure; outer arm errors (propagates) | `PciBdf::new(bdf.segment, bdf.bus, bdf.device, bdf.function).ok()?;` |
+| 7087 | ok_or | dma_domain_attach_device | OK | honest: Option->Result error introduction (propagates) | `inner.ok_or(DmaDomainError::InvalidState(` |
+| 7177 | let_else | dma_domain_attach_device | OK | let-else diverges (return Err/None on missing precondition) | `let Some(broker) = broker_guard.as_mut() else {` |
+| 7279 | ok_or | dma_domain_detach_device | OK | honest: Option->Result error introduction (propagates) | `.ok_or(DmaDomainError::CapSpace("no device cap at cptr"))?;` |
+| 7298 | ok_call | dma_domain_detach_device | OK | Result->Option inside Option-typed closure; outer arm errors (propagates) | `PciBdf::new(bdf.segment, bdf.bus, bdf.device, bdf.function).ok()?;` |
+| 7304 | ok_or | dma_domain_detach_device | OK | honest: Option->Result error introduction (propagates) | `inner.ok_or(DmaDomainError::InvalidState(` |
+| 7315 | ok_or | dma_domain_detach_device | OK | honest: Option->Result error introduction (propagates) | `.ok_or(DmaDomainError::CapSpace("DmaDomain object missing"))?;` |
+| 7327 | ok_or | dma_domain_detach_device | OK | honest: Option->Result error introduction (propagates) | `.ok_or(DmaDomainError::InvalidState(` |
+| 7334 | ok_or | dma_domain_detach_device | OK | honest: Option->Result error introduction (propagates) | `let iommu_did = domain.iommu_domain.ok_or(DmaDomainError::InvalidState(` |
+| 7377 | ok_or | dma_domain_detach_device | OK | honest: Option->Result error introduction (propagates) | `.ok_or(DmaDomainError::CapSpace("no device cap at cptr"))?;` |
+| 7395 | ok_call | dma_domain_detach_device | OK | Result->Option inside Option-typed closure; outer arm errors (propagates) | `PciBdf::new(bdf.segment, bdf.bus, bdf.device, bdf.function).ok()?;` |
+| 7401 | ok_or | dma_domain_detach_device | OK | honest: Option->Result error introduction (propagates) | `inner.ok_or(DmaDomainError::InvalidState(` |
+| 7412 | ok_or | dma_domain_detach_device | OK | honest: Option->Result error introduction (propagates) | `.ok_or(DmaDomainError::CapSpace("DmaDomain object missing"))?;` |
+| 7424 | ok_or | dma_domain_detach_device | OK | honest: Option->Result error introduction (propagates) | `.ok_or(DmaDomainError::InvalidState(` |
+| 7455 | ok_or | dma_domain_detach_device | OK | honest: Option->Result error introduction (propagates) | `let iommu_did = domain.iommu_domain.ok_or(DmaDomainError::InvalidState(` |
+| 7488 | ok_or | vcpu_create | OK | honest: Option->Result error introduction (propagates) | `.ok_or(VmmError::VmNotFound)?;` |
+| 7505 | ok_or | vcpu_create | OK | honest: Option->Result error introduction (propagates) | `let vm = self.vm_object(vm_id).ok_or(VmmError::VmNotFound)?;` |
+| 7509 | ok_or | vcpu_create | OK | honest: Option->Result error introduction (propagates) | `.ok_or(VmmError::VcpuTableFull)?` |
+| 7519 | ok_or | vcpu_create | OK | honest: Option->Result error introduction (propagates) | `let vm = self.vm_object_mut(vm_id).ok_or(VmmError::VmNotFound)?;` |
+| 7556 | if_let_err | vcpu_create | OK | else/arm propagates (return/continue/Err) | `if let Err(err) = self` |
+| 7562 | index | vcpu_create | INVARIANT-PROTECTED | container/idx invariant: idx bound established upstream in fn (see evidence) | `self.vcpus[(vcpu_id - 1) as usize].object = None;` |
+| 7562 | sub | vcpu_create | INVARIANT-PROTECTED | subtrahend bound-checked in fn | `self.vcpus[(vcpu_id - 1) as usize].object = None;` |
+| 7565 | index | vcpu_create | INVARIANT-PROTECTED | container/idx invariant: idx bound established upstream in fn (see evidence) | `self.vms[(vm_id - 1) as usize]` |
+| 7565 | sub | vcpu_create | INVARIANT-PROTECTED | subtrahend bound-checked in fn | `self.vms[(vm_id - 1) as usize]` |
+| 7568 | expect | vcpu_create | INVARIANT-PROTECTED | vm object resolved Some in same fn above | `.expect("vm object resolved above")` |
+| 7569 | index | vcpu_create | INVARIANT-PROTECTED | prior guard references index var | `.vcpu_table[table_slot] = Some(vcpu_id);` |
+| 7571 | expect | vcpu_create | INVARIANT-PROTECTED | owning VM resolved Some above | `{ self.vm_object_mut(vm_id).expect("owning VM").guest_apic.lock().populated \|= 1` |
+| 7571 | shl | vcpu_create | INVARIANT-PROTECTED | shift amount from bit-scan (< width of type) | `{ self.vm_object_mut(vm_id).expect("owning VM").guest_apic.lock().populated \|= 1` |
+| 7592 | ok_or | vm_derive_gmem | OK | honest: Option->Result error introduction (propagates) | `.ok_or(VmmError::VmNotFound)?;` |
+| 7605 | ok_or | vm_derive_gmem | OK | honest: Option->Result error introduction (propagates) | `.ok_or(VmmError::VmNotFound)?` |
+| 7615 | unwrap_or | vm_derive_gmem | OK | Option/sentinel default on internal value (not Result discard) | `.unwrap_or(GEN_NONE);` |
+| 7652 | ok_or | gmem_map | OK | honest: Option->Result error introduction (propagates) | `.ok_or(VmmError::GmemNotFound)?;` |
+| 7660 | ok_or | gmem_map | OK | honest: Option->Result error introduction (propagates) | `.ok_or(VmmError::CapSpace("frame cap not found"))?;` |
+| 7668 | ok_or | gmem_map | OK | honest: Option->Result error introduction (propagates) | `.ok_or(VmmError::CapSpace("frame object not found"))?;` |
+| 7699 | shl | gmem_map | INVARIANT-PROTECTED | shift amount from bit-scan (< width of type) | `let leaf_len = 1u64 << crate::syscall::FRAME_OBJECT_SIZE_BITS_2M;` |
+| 7700 | sub | gmem_map | INVARIANT-PROTECTED | operand bounds established (const sizes, match-arm ranges, handle ids>=1, or che | `if (gpa & (leaf_len - 1)) != 0 \|\| (hpa.as_u64() & (leaf_len - 1)) != 0 {` |
+| 7700 | sub | gmem_map | INVARIANT-PROTECTED | operand bounds established (const sizes, match-arm ranges, handle ids>=1, or che | `if (gpa & (leaf_len - 1)) != 0 \|\| (hpa.as_u64() & (leaf_len - 1)) != 0 {` |
+| 7707 | ok_or | gmem_map | OK | honest: Option->Result error introduction (propagates) | `.ok_or(VmmError::GmemNotFound)?;` |
+| 7712 | shl | gmem_map | INVARIANT-PROTECTED | shift amt from bit-scan | `1 << (crate::syscall::FRAME_OBJECT_SIZE_BITS_2M - 12),` |
+| 7712 | sub | gmem_map | INVARIANT-PROTECTED | subtrahend bound-checked in fn | `1 << (crate::syscall::FRAME_OBJECT_SIZE_BITS_2M - 12),` |
+| 7756 | ok_or | gmem_map_iomem | OK | honest: Option->Result error introduction (propagates) | `.ok_or(VmmError::GmemNotFound)?;` |
+| 7764 | ok_or | gmem_map_iomem | OK | honest: Option->Result error introduction (propagates) | `.ok_or(VmmError::CapSpace("iomem cap not found"))?;` |
+| 7775 | ok_or | gmem_map_iomem | OK | honest: Option->Result error introduction (propagates) | `.ok_or(VmmError::CapSpace("iomem object not found"))?;` |
+| 7790 | shl | gmem_map_iomem | INVARIANT-PROTECTED | shift amount from bit-scan (< width of type) | `.checked_add(1u64 << size_bits)` |
+| 7791 | ok_or | gmem_map_iomem | OK | honest: Option->Result error introduction (propagates) | `.ok_or(VmmError::InvalidMapping("iomem extent overflows address space"))?;` |
+| 7813 | ok_or | gmem_map_iomem | OK | honest: Option->Result error introduction (propagates) | `.ok_or(VmmError::GmemNotFound)?;` |
+| 7854 | ok_or | sharedframe_derive | OK | honest: Option->Result error introduction (propagates) | `.ok_or(VmmError::CapSpace("shared-frame src cap not found"))?;` |
+| 7874 | ok_or | sharedframe_derive | OK | honest: Option->Result error introduction (propagates) | `.ok_or(VmmError::CapSpace("shared-frame parent window is stale"))?;` |
+| 7916 | mul | sharedframe_derive | INVARIANT-PROTECTED | operand bounds established (const sizes, match-arm ranges, handle ids>=1, or che | `vm::gpa_range_within_limit(gpa_base, len_pages * 4096)?;` |
+| 7921 | mul | sharedframe_derive | INVARIANT-PROTECTED | operand bounds established (const sizes, match-arm ranges, handle ids>=1, or che | `if gpa_base < parent_base \|\| gpa_base + len_pages * 4096 > parent_end {` |
+| 7936 | let_else | sharedframe_derive | OK | else-diverges (return/continue/Err) | `let Some(gmem) = self.gmem_object(gmem_handle.id) else {` |
+| 7940 | mul | sharedframe_derive | INVARIANT-PROTECTED | operand bound in fn (other operand const/bounded) | `let gpa = gpa_base + page * 4096;` |
+| 8029 | ok_or | sharedframe_map | OK | honest: Option->Result error introduction (propagates) | `.ok_or(VmmError::InvalidArgument("shared-frame cap not found"))?;` |
 | 8073 | div | sharedframe_map | INVARIANT-PROTECTED | nonzero literal divisor | `const HUGE_PAGES: u64 = crate::mm::address::HUGE_PAGE_SIZE / 4096;` |
-| 8074 | let_else | sharedframe_map | OK | let-if-else ternary or else-diverges (not an error swallow) | `const GIGANTIC_PAGES: u64 = crate::mm::address::GIGANTIC_PAGE_SIZE / 4096;` |
-| 8081 | let_else | sharedframe_map | OK | let-if-else ternary or else-diverges (not an error swallow) | `};` |
-| 8093 | ok_or | sharedframe_map | OK | honest: Option->Result error introduction (propagates) | `.sharedframe_object(sf_id)` |
-| 8111 | mul | sharedframe_map | INVARIANT-PROTECTED | operand bounds established (const sizes, match-arm ranges, handle ids>=1, or che | `}` |
-| 8131 | rem | sharedframe_map | INVARIANT-PROTECTED | divisor nonzero: const PAGE_SIZE/len>=1 queue/NonZero/num_colors>=1/timer_initia | `}` |
-| 8138 | rem | sharedframe_map | INVARIANT-PROTECTED | divisor zero-checked in fn | `}` |
-| 8156 | ok_or | sharedframe_map | OK | honest: Option->Result error introduction (propagates) | `let (hpa, uc) = {` |
-| 8160 | sub | sharedframe_map | INVARIANT-PROTECTED | subtrahend bound-checked in fn | `if iv.covers_gpa(gpa) {` |
-| 8165 | let_else | sharedframe_map | OK | else-diverges (return/continue/Err) | `};` |
-| 8181 | mul | sharedframe_map | INVARIANT-PROTECTED | const*bounded-var | `for i in 1..leaf_pages {` |
+| 8073 | div | sharedframe_map | INVARIANT-PROTECTED | nonzero literal divisor | `const HUGE_PAGES: u64 = crate::mm::address::HUGE_PAGE_SIZE / 4096;` |
+| 8075 | let_else | sharedframe_map | OK | let-if-else ternary or else-diverges (not an error swallow) | `let leaf_pages = if gigantic {` |
+| 8082 | let_else | sharedframe_map | OK | let-if-else ternary or else-diverges (not an error swallow) | `let leaf_size = if gigantic {` |
+| 8094 | ok_or | sharedframe_map | OK | honest: Option->Result error introduction (propagates) | `.ok_or(VmmError::CapSpace("shared-frame object not found"))?;` |
+| 8112 | mul | sharedframe_map | INVARIANT-PROTECTED | operand bounds established (const sizes, match-arm ranges, handle ids>=1, or che | `(sf.gmem_handle(), sf.gpa_base() + page_index * 4096)` |
+| 8132 | rem | sharedframe_map | INVARIANT-PROTECTED | divisor nonzero: const PAGE_SIZE/len>=1 queue/NonZero/num_colors>=1/timer_initia | `if (huge \|\| gigantic) && gpa % leaf_size != 0 {` |
+| 8139 | rem | sharedframe_map | INVARIANT-PROTECTED | divisor zero-checked in fn | `if (huge \|\| gigantic) && user_vaddr % leaf_size != 0 {` |
+| 8157 | ok_or | sharedframe_map | OK | honest: Option->Result error introduction (propagates) | `let gmem = self.gmem_object(gmem_handle.id).ok_or(VmmError::GmemNotFound)?;` |
+| 8161 | sub | sharedframe_map | INVARIANT-PROTECTED | subtrahend bound-checked in fn | `return Some((iv.hpa_base + (gpa - iv.gpa_base), iv.uc));` |
+| 8166 | let_else | sharedframe_map | OK | else-diverges (return/continue/Err) | `let Some((first, first_uc)) = resolve(gpa) else {` |
 | 8182 | mul | sharedframe_map | INVARIANT-PROTECTED | const*bounded-var | `match resolve(gpa + i * 4096) {` |
-| 8206 | let_else | sharedframe_map | OK | let-if-else ternary or else-diverges (not an error swallow) | `// either granularity still refuses.` |
-| 8226 | let_else | sharedframe_map | OK | else-diverges (return/continue/Err) | `});` |
-| 8241 | ok_or | sharedframe_map | OK | honest: Option->Result error introduction (propagates) | `.frame_object(frame_handle.id)` |
-| 8284 | unwrap_or | sharedframe_map | OK | Option/sentinel default on internal value (not Result discard) | `})` |
-| 8302 | ok_or | sharedframe_map | OK | honest: Option->Result error introduction (propagates) | `.dma_domain_object(domain_handle.id)` |
-| 8429 | ok_or | sharedframe_map | OK | honest: Option->Result error introduction (propagates) | `.frame_object_mut(frame_handle.id)` |
-| 8493 | unwrap_or | sharedframe_map | TEST-SCOPE | cfg(test)/test-fn | `.map(\|sf\| sf.dma_programmed_devices())` |
-| 8523 | unwrap_or | sharedframe_map | TEST-SCOPE | cfg(test)/test-fn | `})` |
-| 8568 | unwrap_or | sharedframe_map | TEST-SCOPE | cfg(test)/test-fn | `.map(\|sf\| sf.dma_programmed_devices())` |
-| 8602 | unwrap_or | sharedframe_map | TEST-SCOPE | cfg(test)/test-fn | `})` |
-| 8638 | unwrap_or | sharedframe_map | OK | Option/sentinel default on internal value (not Result discard) | `})` |
-| 8687 | unwrap_or | sharedframe_map | OK | Option/sentinel default on internal value (not Result discard) | `if let Some(frame) = self.frame_object_mut(frame_handle.id) {` |
-| 8715 | ok_or | sharedframe_map | OK | honest: Option->Result error introduction (propagates) | `.sharedframe_object_mut(sf_id)` |
-| 8761 | ok_or | sharedframe_unmap | OK | honest: Option->Result error introduction (propagates) | `.lookup_slot_cap(root_cnode.id, sf_cptr)` |
-| 8773 | ok_or | sharedframe_unmap | OK | honest: Option->Result error introduction (propagates) | `.map(\|sf\| sf.owner_cspace_root())` |
-| 8830 | ok_or | sharedframe_dma_bind | OK | honest: Option->Result error introduction (propagates) | `.lookup_slot_cap(root_cnode_id, shared_cptr)` |
-| 8844 | ok_or | sharedframe_dma_bind | OK | honest: Option->Result error introduction (propagates) | `.lookup_slot_cap(root_cnode_id, domain_cptr)` |
-| 8886 | unwrap_or | sharedframe_dma_bind | OK | Option/sentinel default on internal value (not Result discard) | `.map(\|sf\| sf.dma_bind_perms())` |
-| 8891 | let_else | sharedframe_dma_bind | OK | else/arm propagates (return/continue/Err) | `};` |
-| 8928 | ok_or | sharedframe_dma_bind | OK | honest: Option->Result error introduction (propagates) | `.dma_domain_object(domain_handle.id)` |
-| 8946 | ok_or | sharedframe_dma_bind | OK | honest: Option->Result error introduction (propagates) | `self.sharedframe_object_mut(sf_id)` |
-| 9010 | ok_or | sharedframe_dma_program | TEST-SCOPE | cfg(test)/test-fn | `.lookup_slot_cap(root_cnode_id, shared_cptr)` |
-| 9030 | ok_or | sharedframe_dma_program | TEST-SCOPE | cfg(test)/test-fn | `.and_then(\|sf\| sf.dma_binding())` |
-| 9040 | ok_or | sharedframe_dma_program | TEST-SCOPE | cfg(test)/test-fn | `.dma_domain_object(domain_handle.id)` |
-| 9053 | ok_or | sharedframe_dma_program | TEST-SCOPE | cfg(test)/test-fn | `// domain has no second-level page table to program.` |
-| 9060 | ok_or | sharedframe_dma_program | TEST-SCOPE | cfg(test)/test-fn | `.lookup_slot_cap(root_cnode_id, device_cptr)` |
-| 9082 | ok_or | sharedframe_dma_program | TEST-SCOPE | cfg(test)/test-fn | `};` |
-| 9124 | ok_or | sharedframe_dma_program | TEST-SCOPE | cfg(test)/test-fn | `.map(\|sf\| (sf.gpa_base(), sf.gpa_end()))` |
-| 9125 | sub | sharedframe_dma_program | TEST-SCOPE | cfg(test)/test-fn | `.ok_or(DmaDomainError::CapSpace("SharedFrame object missing"))?;` |
-| 9141 | ok_or | sharedframe_dma_program | TEST-SCOPE | cfg(test)/test-fn | `.sharedframe_object(sf_id)` |
-| 9143 | let_else | sharedframe_dma_program | TEST-SCOPE | cfg(test)/test-fn | `for install in sf.installed().iter().flatten() {` |
-| 9151 | mul | sharedframe_dma_program | TEST-SCOPE | cfg(test)/test-fn | `crate::iommu::Hpa(frame.phys_base().as_u64()),` |
-| 9164 | unwrap_or | sharedframe_dma_program | TEST-SCOPE | cfg(test)/test-fn | `})` |
-| 9191 | ok_or | sharedframe_dma_program | TEST-SCOPE | cfg(test)/test-fn | `.sharedframe_object(sf_id)` |
-| 9201 | mul | sharedframe_dma_program | TEST-SCOPE | cfg(test)/test-fn | `crate::iommu::Gpa(install.gpa),` |
-| 9209 | unwrap_or | sharedframe_dma_program | TEST-SCOPE | cfg(test)/test-fn | `})` |
-| 9238 | ok_or | sharedframe_dma_program | TEST-SCOPE | cfg(test)/test-fn | `self.sharedframe_object_mut(sf_id)` |
-| 9280 | ok_or | sharedframe_dma_program | TEST-SCOPE | cfg(test)/test-fn | `.lookup_slot_cap(root_cnode_id, shared_cptr)` |
-| 9300 | ok_or | sharedframe_dma_program | TEST-SCOPE | cfg(test)/test-fn | `.and_then(\|sf\| sf.dma_binding())` |
-| 9310 | ok_or | sharedframe_dma_program | TEST-SCOPE | cfg(test)/test-fn | `.dma_domain_object(domain_handle.id)` |
-| 9320 | ok_or | sharedframe_dma_program | TEST-SCOPE | cfg(test)/test-fn | `}` |
-| 9327 | ok_or | sharedframe_dma_program | TEST-SCOPE | cfg(test)/test-fn | `.lookup_slot_cap(root_cnode_id, device_cptr)` |
-| 9349 | ok_or | sharedframe_dma_program | TEST-SCOPE | cfg(test)/test-fn | `};` |
-| 9356 | ok_or | sharedframe_dma_program | TEST-SCOPE | cfg(test)/test-fn | `.sharedframe_object(sf_id)` |
-| 9379 | unwrap_or | sharedframe_dma_program | TEST-SCOPE | cfg(test)/test-fn | `})` |
-| 9409 | ok_or | sharedframe_dma_program | TEST-SCOPE | cfg(test)/test-fn | `.sharedframe_object(sf_id)` |
-| 9419 | mul | sharedframe_dma_program | TEST-SCOPE | cfg(test)/test-fn | `crate::iommu::Gpa(install.gpa),` |
-| 9427 | unwrap_or | sharedframe_dma_program | TEST-SCOPE | cfg(test)/test-fn | `})` |
-| 9444 | mul | sharedframe_dma_program | TEST-SCOPE | cfg(test)/test-fn | `{` |
-| 9449 | ok_or | sharedframe_dma_program | TEST-SCOPE | cfg(test)/test-fn | `self.sharedframe_object_mut(sf_id)` |
-| 9516 | ok_or | sharedframe_dma_unbind | TEST-SCOPE | cfg(test)/test-fn | `.lookup_slot_cap(root_cnode_id, shared_cptr)` |
-| 9536 | ok_or | sharedframe_dma_unbind | TEST-SCOPE | cfg(test)/test-fn | `.and_then(\|sf\| sf.dma_binding())` |
-| 9546 | ok_or | sharedframe_dma_unbind | TEST-SCOPE | cfg(test)/test-fn | `.dma_domain_object(domain_handle.id)` |
-| 9565 | ok_or | sharedframe_dma_unbind | TEST-SCOPE | cfg(test)/test-fn | `// counts.` |
-| 9583 | ok_or | sharedframe_dma_unbind | TEST-SCOPE | cfg(test)/test-fn | `.sharedframe_object(sf_id)` |
-| 9585 | let_else | sharedframe_dma_unbind | TEST-SCOPE | cfg(test)/test-fn | `for install in sf.installed().iter().flatten() {` |
-| 9618 | ok_or | sharedframe_dma_unbind | TEST-SCOPE | cfg(test)/test-fn | `self.sharedframe_object_mut(sf_id)` |
-| 9659 | ok_or | sharedframe_dma_unbind | TEST-SCOPE | cfg(test)/test-fn | `.lookup_slot_cap(root_cnode_id, shared_cptr)` |
-| 9679 | ok_or | sharedframe_dma_unbind | TEST-SCOPE | cfg(test)/test-fn | `.and_then(\|sf\| sf.dma_binding())` |
-| 9689 | ok_or | sharedframe_dma_unbind | TEST-SCOPE | cfg(test)/test-fn | `.dma_domain_object(domain_handle.id)` |
-| 9716 | ok_or | sharedframe_dma_unbind | TEST-SCOPE | cfg(test)/test-fn | `.sharedframe_object(sf_id)` |
-| 9743 | expect | sharedframe_dma_unbind | TEST-SCOPE | cfg(test)/test-fn | `{` |
-| 9746 | ok_or | sharedframe_dma_unbind | TEST-SCOPE | cfg(test)/test-fn | `.sharedframe_object(sf_id)` |
-| 9748 | let_else | sharedframe_dma_unbind | TEST-SCOPE | cfg(test)/test-fn | `for install in sf.installed().iter().flatten() {` |
-| 9763 | ok_or | sharedframe_dma_unbind | TEST-SCOPE | cfg(test)/test-fn | `self.sharedframe_object_mut(sf_id)` |
-| 9808 | ok_or | sharedframe_dma_widen | OK | honest: Option->Result error introduction (propagates) | `.lookup_slot_cap(root_cnode_id, shared_cptr)` |
-| 9840 | ok_or | sharedframe_dma_widen | OK | honest: Option->Result error introduction (propagates) | `.and_then(\|sf\| sf.dma_binding())` |
-| 9850 | ok_or | sharedframe_dma_widen | OK | honest: Option->Result error introduction (propagates) | `self.dma_domain_object(domain_handle.id)` |
-| 9866 | ok_or | sharedframe_dma_widen | OK | honest: Option->Result error introduction (propagates) | `.sharedframe_object(sf_id)` |
-| 9892 | ok_or | sharedframe_dma_widen | OK | honest: Option->Result error introduction (propagates) | `.sharedframe_object(sf_id)` |
-| 9915 | ok_or | sharedframe_dma_widen | OK | honest: Option->Result error introduction (propagates) | `self.sharedframe_object_mut(sf_id)` |
+| 8182 | mul | sharedframe_map | INVARIANT-PROTECTED | const*bounded-var | `match resolve(gpa + i * 4096) {` |
+| 8207 | let_else | sharedframe_map | OK | let-if-else ternary or else-diverges (not an error swallow) | `let wanted_size_bits = if gigantic {` |
+| 8227 | let_else | sharedframe_map | OK | else-diverges (return/continue/Err) | `let Some(frame_handle) = frame_handle else {` |
+| 8242 | ok_or | sharedframe_map | OK | honest: Option->Result error introduction (propagates) | `.ok_or(VmmError::CapSpace("backing frame object not found"))?;` |
+| 8285 | unwrap_or | sharedframe_map | OK | Option/sentinel default on internal value (not Result discard) | `.unwrap_or((None, 0, false));` |
+| 8303 | ok_or | sharedframe_map | OK | honest: Option->Result error introduction (propagates) | `.ok_or(VmmError::CapSpace("bound DmaDomain object missing"))?;` |
+| 8430 | ok_or | sharedframe_map | OK | honest: Option->Result error introduction (propagates) | `.ok_or(VmmError::CapSpace("backing frame object vanished"))` |
+| 8494 | unwrap_or | sharedframe_map | OK | Option/sentinel default on internal value (not Result discard) | `.unwrap_or([None; MAX_DMA_PROGRAMMED_DEVICES])` |
+| 8524 | unwrap_or | sharedframe_map | OK | Option/sentinel default on internal value (not Result discard) | `.unwrap_or(false);` |
+| 8569 | unwrap_or | sharedframe_map | OK | Option/sentinel default on internal value (not Result discard) | `.unwrap_or([None; MAX_DMA_PROGRAMMED_DEVICES])` |
+| 8603 | unwrap_or | sharedframe_map | OK | Option/sentinel default on internal value (not Result discard) | `.unwrap_or(false);` |
+| 8639 | unwrap_or | sharedframe_map | OK | Option/sentinel default on internal value (not Result discard) | `.unwrap_or(false);` |
+| 8688 | unwrap_or | sharedframe_map | OK | Option/sentinel default on internal value (not Result discard) | `frame.dma_ref_count = frame.dma_ref_count.checked_add(1).unwrap_or(u32::MAX);` |
+| 8716 | ok_or | sharedframe_map | OK | honest: Option->Result error introduction (propagates) | `.ok_or(VmmError::CapSpace("shared-frame object vanished"))?;` |
+| 8762 | ok_or | sharedframe_unmap | OK | honest: Option->Result error introduction (propagates) | `.ok_or(VmmError::InvalidArgument("shared-frame cap not found"))?;` |
+| 8774 | ok_or | sharedframe_unmap | OK | honest: Option->Result error introduction (propagates) | `.ok_or(VmmError::CapSpace("shared-frame object not found"))?;` |
+| 8831 | ok_or | sharedframe_dma_bind | OK | honest: Option->Result error introduction (propagates) | `.ok_or(VmmError::CapSpace("shared-frame cap not found"))?;` |
+| 8845 | ok_or | sharedframe_dma_bind | OK | honest: Option->Result error introduction (propagates) | `.ok_or(VmmError::CapSpace("dma domain cap not found"))?;` |
+| 8887 | unwrap_or | sharedframe_dma_bind | OK | Option/sentinel default on internal value (not Result discard) | `.unwrap_or(0)` |
+| 8892 | let_else | sharedframe_dma_bind | OK | else/arm propagates (return/continue/Err) | `let new = if bind_perms == 0 {` |
+| 8929 | ok_or | sharedframe_dma_bind | OK | honest: Option->Result error introduction (propagates) | `.ok_or(VmmError::CapSpace("DmaDomain object missing"))?;` |
+| 8947 | ok_or | sharedframe_dma_bind | OK | honest: Option->Result error introduction (propagates) | `.ok_or(VmmError::CapSpace("SharedFrame object missing"))?` |
+| 9011 | ok_or | sharedframe_dma_program | OK | honest: Option->Result error introduction (propagates) | `.ok_or(DmaDomainError::CapSpace("shared-frame cap not found"))?;` |
+| 9031 | ok_or | sharedframe_dma_program | OK | honest: Option->Result error introduction (propagates) | `.ok_or(DmaDomainError::InvalidState(` |
+| 9041 | ok_or | sharedframe_dma_program | OK | honest: Option->Result error introduction (propagates) | `.ok_or(DmaDomainError::CapSpace("bound DmaDomain object missing"))?;` |
+| 9054 | ok_or | sharedframe_dma_program | OK | honest: Option->Result error introduction (propagates) | `let did = domain.iommu_domain.map(crate::iommu::DmaDomainId).ok_or(` |
+| 9061 | ok_or | sharedframe_dma_program | OK | honest: Option->Result error introduction (propagates) | `.ok_or(DmaDomainError::CapSpace("no device cap at cptr"))?;` |
+| 9083 | ok_or | sharedframe_dma_program | OK | honest: Option->Result error introduction (propagates) | `inner.ok_or(DmaDomainError::InvalidState(` |
+| 9125 | ok_or | sharedframe_dma_program | OK | honest: Option->Result error introduction (propagates) | `.ok_or(DmaDomainError::CapSpace("SharedFrame object missing"))?;` |
+| 9126 | sub | sharedframe_dma_program | INVARIANT-PROTECTED | subtrahend bound established upstream in fn | `crate::iommu::authorize_domain_iova_span(did, gpa_base, gpa_end - gpa_base)` |
+| 9142 | ok_or | sharedframe_dma_program | OK | honest: Option->Result error introduction (propagates) | `.ok_or(DmaDomainError::CapSpace("SharedFrame object missing"))?;` |
+| 9144 | let_else | sharedframe_dma_program | OK | let-else diverges (return Err/None on missing precondition) | `let Some(frame) = self.frame_object_at(install.frame) else {` |
+| 9152 | mul | sharedframe_dma_program | INVARIANT-PROTECTED | bounded extent arithmetic (leaf_pages*4096 inside region bound) | `install.leaf_pages as u64 * 4096,` |
+| 9165 | unwrap_or | sharedframe_dma_program | OK | Option/sentinel default on internal value (not Result discard) | `.unwrap_or_else(\|\| {` |
+| 9192 | ok_or | sharedframe_dma_program | OK | honest: Option->Result error introduction (propagates) | `.ok_or(DmaDomainError::CapSpace("SharedFrame object missing"))?;` |
+| 9202 | mul | sharedframe_dma_program | INVARIANT-PROTECTED | bounded extent arithmetic (leaf_pages*4096 inside region bound) | `install.leaf_pages as u64 * 4096,` |
+| 9210 | unwrap_or | sharedframe_dma_program | OK | Option/sentinel default on internal value (not Result discard) | `.unwrap_or_else(\|\| {` |
+| 9239 | ok_or | sharedframe_dma_program | OK | honest: Option->Result error introduction (propagates) | `.ok_or(DmaDomainError::CapSpace("SharedFrame object missing"))?` |
+| 9281 | ok_or | sharedframe_dma_program | OK | honest: Option->Result error introduction (propagates) | `.ok_or(DmaDomainError::CapSpace("shared-frame cap not found"))?;` |
+| 9301 | ok_or | sharedframe_dma_program | OK | honest: Option->Result error introduction (propagates) | `.ok_or(DmaDomainError::InvalidState(` |
+| 9311 | ok_or | sharedframe_dma_program | OK | honest: Option->Result error introduction (propagates) | `.ok_or(DmaDomainError::CapSpace("bound DmaDomain object missing"))?;` |
+| 9321 | ok_or | sharedframe_dma_program | OK | honest: Option->Result error introduction (propagates) | `let did = domain.iommu_domain.map(crate::iommu::DmaDomainId).ok_or(` |
+| 9328 | ok_or | sharedframe_dma_program | OK | honest: Option->Result error introduction (propagates) | `.ok_or(DmaDomainError::CapSpace("no device cap at cptr"))?;` |
+| 9350 | ok_or | sharedframe_dma_program | OK | honest: Option->Result error introduction (propagates) | `inner.ok_or(DmaDomainError::InvalidState(` |
+| 9357 | ok_or | sharedframe_dma_program | OK | honest: Option->Result error introduction (propagates) | `.ok_or(DmaDomainError::CapSpace("SharedFrame object missing"))?;` |
+| 9380 | unwrap_or | sharedframe_dma_program | OK | Option/sentinel default on internal value (not Result discard) | `.unwrap_or(false);` |
+| 9410 | ok_or | sharedframe_dma_program | OK | honest: Option->Result error introduction (propagates) | `.ok_or(DmaDomainError::CapSpace("SharedFrame object missing"))?;` |
+| 9420 | mul | sharedframe_dma_program | INVARIANT-PROTECTED | bounded extent arithmetic: leaf_pages*4096, leaf count bounded by install set | `install.leaf_pages as u64 * 4096,` |
+| 9428 | unwrap_or | sharedframe_dma_program | OK | Option/sentinel default on internal value (not Result discard) | `.unwrap_or_else(\|\| {` |
+| 9445 | mul | sharedframe_dma_program | OK | comparison token inside `if *member != bdf`, not arithmetic | `if *member != bdf {` |
+| 9450 | ok_or | sharedframe_dma_program | OK | honest: Option->Result error introduction (propagates) | `.ok_or(DmaDomainError::CapSpace("SharedFrame object missing"))?` |
+| 9517 | ok_or | sharedframe_dma_unbind | OK | honest: Option->Result error introduction (propagates) | `.ok_or(DmaDomainError::CapSpace("shared-frame cap not found"))?;` |
+| 9537 | ok_or | sharedframe_dma_unbind | OK | honest: Option->Result error introduction (propagates) | `.ok_or(DmaDomainError::InvalidState(` |
+| 9547 | ok_or | sharedframe_dma_unbind | OK | honest: Option->Result error introduction (propagates) | `.ok_or(DmaDomainError::CapSpace("bound DmaDomain object missing"))?;` |
+| 9566 | ok_or | sharedframe_dma_unbind | OK | honest: Option->Result error introduction (propagates) | `let did = domain.iommu_domain.map(crate::iommu::DmaDomainId).ok_or(` |
+| 9584 | ok_or | sharedframe_dma_unbind | OK | honest: Option->Result error introduction (propagates) | `.ok_or(DmaDomainError::CapSpace("SharedFrame object missing"))?;` |
+| 9586 | let_else | sharedframe_dma_unbind | OK | let-else diverges (return Err/None on missing precondition) | `let Some(dma) = &install.dma else {` |
+| 9619 | ok_or | sharedframe_dma_unbind | OK | honest: Option->Result error introduction (propagates) | `.ok_or(DmaDomainError::CapSpace("SharedFrame object missing"))?` |
+| 9660 | ok_or | sharedframe_dma_unbind | OK | honest: Option->Result error introduction (propagates) | `.ok_or(DmaDomainError::CapSpace("shared-frame cap not found"))?;` |
+| 9680 | ok_or | sharedframe_dma_unbind | OK | honest: Option->Result error introduction (propagates) | `.ok_or(DmaDomainError::InvalidState(` |
+| 9690 | ok_or | sharedframe_dma_unbind | OK | honest: Option->Result error introduction (propagates) | `.ok_or(DmaDomainError::CapSpace("bound DmaDomain object missing"))?;` |
+| 9717 | ok_or | sharedframe_dma_unbind | OK | honest: Option->Result error introduction (propagates) | `.ok_or(DmaDomainError::CapSpace("SharedFrame object missing"))?;` |
+| 9744 | expect | sharedframe_dma_unbind | INVARIANT-PROTECTED | stamped-above invariant: iommu_domain proven Some by the program arm before this drain | `let did = crate::iommu::DmaDomainId(domain.iommu_domain.expect("stamped above"))` |
+| 9747 | ok_or | sharedframe_dma_unbind | OK | honest: Option->Result error introduction (propagates) | `.ok_or(DmaDomainError::CapSpace("SharedFrame object missing"))?;` |
+| 9749 | let_else | sharedframe_dma_unbind | OK | let-else diverges (return Err/None on missing precondition) | `let Some(dma) = &install.dma else {` |
+| 9764 | ok_or | sharedframe_dma_unbind | OK | honest: Option->Result error introduction (propagates) | `.ok_or(DmaDomainError::CapSpace("SharedFrame object missing"))?` |
+| 9809 | ok_or | sharedframe_dma_widen | OK | honest: Option->Result error introduction (propagates) | `.ok_or(VmmError::CapSpace("shared-frame cap not found"))?;` |
+| 9841 | ok_or | sharedframe_dma_widen | OK | honest: Option->Result error introduction (propagates) | `.ok_or(VmmError::InvalidMapping(` |
+| 9851 | ok_or | sharedframe_dma_widen | OK | honest: Option->Result error introduction (propagates) | `.ok_or(VmmError::CapSpace("bound DmaDomain object missing"))?` |
+| 9867 | ok_or | sharedframe_dma_widen | OK | honest: Option->Result error introduction (propagates) | `.ok_or(VmmError::CapSpace("SharedFrame object missing"))?` |
+| 9893 | ok_or | sharedframe_dma_widen | OK | honest: Option->Result error introduction (propagates) | `.ok_or(VmmError::CapSpace("SharedFrame object missing"))?;` |
+| 9916 | ok_or | sharedframe_dma_widen | OK | honest: Option->Result error introduction (propagates) | `.ok_or(VmmError::CapSpace("SharedFrame object missing"))?` |
 | 9924 | let_else | sharedframe_dma_widen | OK | else-diverges (return/continue/Err) | `let new_row_perms = install_perms & new_eff;` |
-| 9953 | unwrap_or | sharedframe_dma_widen | OK | Option/sentinel default on internal value (not Result discard) | `})` |
-| 9961 | unwrap_or | sharedframe_dma_widen | TEST-SCOPE | cfg(test)/test-fn | `.map(\|sf\| sf.dma_programmed_devices())` |
-| 10029 | unwrap_or | sharedframe_dma_widen | TEST-SCOPE | cfg(test)/test-fn | `.map(\|sf\| sf.dma_programmed_devices())` |
-| 10088 | let_else | sharedframe_descendants | OK | else-diverges (return/continue/Err) | `for idx in 0..MAX_REGISTRY_SHARED_FRAMES {` |
-| 10091 | let_else | sharedframe_descendants | OK | else-diverges (return/continue/Err) | `};` |
-| 10178 | let_else | sharedframe_effective_bound | OK | else-diverges (return/continue/Err) | `for _ in 0..MAX_REGISTRY_SHARED_FRAMES {` |
-| 10184 | let_else | sharedframe_effective_bound | OK | else-diverges (return/continue/Err) | `}` |
-| 10195 | sub | sharedframe_effective_bound | INVARIANT-PROTECTED | operand bounds established (const sizes, match-arm ranges, handle ids>=1, or che | `for b in self.shared_narrowed.iter().flatten() {` |
-| 10195 | mul | sharedframe_effective_bound | INVARIANT-PROTECTED | operand bounds established (const sizes, match-arm ranges, handle ids>=1, or che | `for b in self.shared_narrowed.iter().flatten() {` |
-| 10260 | ok_or | sharedframe_protect | OK | honest: Option->Result error introduction (propagates) | `.lookup_slot_cap(root_cnode.id, sf_cptr)` |
-| 10304 | ok_or | sharedframe_protect | OK | honest: Option->Result error introduction (propagates) | `.sharedframe_object(sf_id)` |
-| 10339 | let_else | sharedframe_protect | OK | else-diverges (return/continue/Err) | `{` |
-| 10354 | sub | sharedframe_protect | INVARIANT-PROTECTED | subtrahend bound-checked in fn | `\|\| (m.gpa < gpa_base` |
-| 10354 | mul | sharedframe_protect | INVARIANT-PROTECTED | operand bounds established (const sizes, match-arm ranges, handle ids>=1, or che | `\|\| (m.gpa < gpa_base` |
-| 10409 | unwrap_or | sharedframe_protect | OK | Option/sentinel default on internal value (not Result discard) | `})` |
-| 10475 | unwrap_or | sharedframe_protect | OK | Option/sentinel default on internal value (not Result discard) | `})` |
-| 10491 | let_else | sharedframe_protect | OK | let-if-else ternary or else-diverges (not an error swallow) | `// to the intersection, demote-only by construction.` |
-| 10509 | unwrap_or | sharedframe_protect | OK | Option/sentinel default on internal value (not Result discard) | `.map(\|f\| (f.phys_base(), f.size_bits()));` |
-| 10521 | let_else | sharedframe_protect | OK | let-if-else ternary or else-diverges (not an error swallow) | `// bit itself), silently restoring write-back.` |
-| 10573 | debug_assert | sharedframe_protect | INVARIANT-PROTECTED | protect path pre-check; release-inert | `// of orphaning the translation.` |
-| 10606 | sub | sharedframe_page_installs | INVARIANT-PROTECTED | operand bounds established (const sizes, match-arm ranges, handle ids>=1, or che | `\|\| (m.gpa < gpa_base` |
-| 10606 | mul | sharedframe_page_installs | INVARIANT-PROTECTED | operand bounds established (const sizes, match-arm ranges, handle ids>=1, or che | `\|\| (m.gpa < gpa_base` |
-| 10630 | let_else | sweep_shared_installs | OK | else-diverges (return/continue/Err) | `) -> Result<u32, ()> {` |
-| 10696 | unwrap_or | sweep_shared_installs | OK | Option/sentinel default on internal value (not Result discard) | `})` |
-| 10701 | unwrap_or | sweep_shared_installs | OK | Option/sentinel default on internal value (not Result discard) | `.map(\|f\| f.phys_base())` |
-| 10766 | unwrap_or | drop_shared_install_records | OK | Option default (not a fallible-op swallow) | `})` |
-| 10809 | let_else | drop_shared_dma_record | OK | let-if-else ternary or else-diverges (not an error swallow) | `fn drop_shared_dma_record(&mut self, dma: SharedDmaInstall) {` |
-| 10821 | unwrap_or | drop_shared_dma_record | OK | Option/default unwrap (no fallible-op swallow) | `})` |
-| 10916 | unwrap_or | update_shared_install_flags | OK | Option default (not a fallible-op swallow) | `})` |
-| 10945 | let_else | update_shared_install_flags | OK | let-if-else ternary or else-diverges (not an error swallow) | `// with a stale record.` |
-| 11008 | let_else | narrow_shared_dma_claim | OK | else-diverges (return/continue/Err) | `fn narrow_shared_dma_claim(&mut self, sf_id: u64, m: SharedInstall, new_flags: u` |
-| 11023 | let_else | narrow_shared_dma_claim | OK | else/arm propagates (return/continue/Err) | `}` |
-| 11049 | unwrap_or | narrow_shared_dma_claim | OK | Option/default unwrap (no fallible-op swallow) | `})` |
-| 11065 | unwrap_or | narrow_shared_dma_claim | TEST-SCOPE | cfg(test)/test-fn | `.map(\|sf\| sf.dma_programmed_devices())` |
-| 11112 | unwrap_or | narrow_shared_dma_claim | TEST-SCOPE | cfg(test)/test-fn | `.map(\|sf\| sf.dma_programmed_devices())` |
-| 11163 | let_else | free_sharedframe | OK | else-diverges (return/continue/Err) | `}` |
-| 11163 | sub | free_sharedframe | INVARIANT-PROTECTED | operand bounds established (const sizes, match-arm ranges, handle ids>=1, or che | `}` |
-| 11208 | ok_or | gmem_map_range | OK | honest: Option->Result error introduction (propagates) | `.lookup_slot_cap(root_cnode_id, gmem_cptr)` |
-| 11216 | ok_or | gmem_map_range | OK | honest: Option->Result error introduction (propagates) | `.lookup_slot_cap(root_cnode_id, window_cptr)` |
-| 11223 | ok_or | gmem_map_range | OK | honest: Option->Result error introduction (propagates) | `.cnode(window_cap.object_ref)` |
-| 11252 | sub | gmem_map_range | INVARIANT-PROTECTED | subtrahend bound-checked in fn | `};` |
-| 11279 | ok_or | gmem_map_range | OK | honest: Option->Result error introduction (propagates) | `.get(slot_base as usize)` |
-| 11289 | ok_or | gmem_map_range | OK | honest: Option->Result error introduction (propagates) | `.frame_object(cap.object_ref)` |
-| 11310 | shl | gmem_map_range | INVARIANT-PROTECTED | shift amount from bit-scan (< width of type) | `}` |
-| 11310 | sub | gmem_map_range | INVARIANT-PROTECTED | subtrahend bound-checked in fn | `}` |
-| 11320 | ok_or | gmem_map_range | OK | honest: Option->Result error introduction (propagates) | `.get((slot_base + i) as usize)` |
-| 11330 | ok_or | gmem_map_range | OK | honest: Option->Result error introduction (propagates) | `.frame_object(cap.object_ref)` |
-| 11347 | mul | gmem_map_range | INVARIANT-PROTECTED | operand bound in fn (other operand const/bounded) | `hpa_base = hpa;` |
-| 11357 | mul | gmem_map_range | INVARIANT-PROTECTED | bounded idx * const page/elem size | `// limit; a base at/above it aliases the low NPT/EPT space.` |
-| 11360 | ok_or | gmem_map_range | OK | honest: Option->Result error introduction (propagates) | `.gmem_object_mut(gmem_cap.object_ref)` |
-| 11385 | ok_or | gmem_unmap | OK | honest: Option->Result error introduction (propagates) | `.lookup_slot_cap(root_cnode_id, gmem_cptr)` |
-| 11395 | ok_or | gmem_unmap | OK | honest: Option->Result error introduction (propagates) | `.gmem_object_mut(gmem_cap.object_ref)` |
-| 11414 | ok_or | vm_inject_interrupt | OK | honest: Option->Result error introduction (propagates) | `.lookup_slot_cap(root_cnode_id, vm_cptr)` |
-| 11439 | index | vm_inject_interrupt | INVARIANT-PROTECTED | loop-bound index (for i in 0..n) | `for slot in 0..vm::MAX_VCPUS_PER_VM {` |
-| 11441 | mul | vm_inject_interrupt | OK | pointer-type/deref syntax, not arithmetic | `if let Some(vcpu) = self.vcpu_object_mut(vcpu_id) {` |
-| 11442 | unsafe | vm_inject_interrupt | INVARIANT-PROTECTED | object-pointer reborrow: raw ptr derived from a live object pinned by cap-hold/l | `let vcpu_ptr = vcpu as *mut vm::VcpuObject;` |
+| 9954 | unwrap_or | sharedframe_dma_widen | OK | Option/sentinel default on internal value (not Result discard) | `.unwrap_or((false, None));` |
+| 9962 | unwrap_or | sharedframe_dma_widen | OK | Option/sentinel default on internal value (not Result discard) | `.unwrap_or([None; MAX_DMA_PROGRAMMED_DEVICES]);` |
+| 10030 | unwrap_or | sharedframe_dma_widen | OK | Option/sentinel default on internal value (not Result discard) | `.unwrap_or([None; MAX_DMA_PROGRAMMED_DEVICES]);` |
+| 10089 | let_else | sharedframe_descendants | OK | else-diverges (return/continue/Err) | `let Some(slot) = self.shared_frames.get(idx) else {` |
+| 10092 | let_else | sharedframe_descendants | OK | else-diverges (return/continue/Err) | `let Some(obj) = slot.object.as_ref() else {` |
+| 10179 | let_else | sharedframe_effective_bound | OK | else-diverges (return/continue/Err) | `let Some(h) = current else {` |
+| 10185 | let_else | sharedframe_effective_bound | OK | else-diverges (return/continue/Err) | `let Some(sf) = self.sharedframe_object(h.id) else {` |
+| 10196 | sub | sharedframe_effective_bound | INVARIANT-PROTECTED | operand bounds established (const sizes, match-arm ranges, handle ids>=1, or che | `if b.owner == h && b.gpa > gpa && b.gpa - gpa < leaf_pages * 4096 {` |
+| 10196 | mul | sharedframe_effective_bound | INVARIANT-PROTECTED | operand bounds established (const sizes, match-arm ranges, handle ids>=1, or che | `if b.owner == h && b.gpa > gpa && b.gpa - gpa < leaf_pages * 4096 {` |
+| 10261 | ok_or | sharedframe_protect | OK | honest: Option->Result error introduction (propagates) | `.ok_or(VmmError::InvalidArgument("shared-frame cap not found"))?;` |
+| 10305 | ok_or | sharedframe_protect | OK | honest: Option->Result error introduction (propagates) | `.ok_or(VmmError::CapSpace("shared-frame object not found"))?;` |
+| 10340 | let_else | sharedframe_protect | OK | else-diverges (return/continue/Err) | `let Some(sf) = self.sharedframe_object(sf_id) else {` |
+| 10355 | sub | sharedframe_protect | INVARIANT-PROTECTED | subtrahend bound-checked in fn | `&& gpa_base - m.gpa < m.leaf_pages as u64 * 4096))` |
+| 10355 | mul | sharedframe_protect | INVARIANT-PROTECTED | operand bounds established (const sizes, match-arm ranges, handle ids>=1, or che | `&& gpa_base - m.gpa < m.leaf_pages as u64 * 4096))` |
+| 10410 | unwrap_or | sharedframe_protect | OK | Option/sentinel default on internal value (not Result discard) | `.unwrap_or(false);` |
+| 10476 | unwrap_or | sharedframe_protect | OK | Option/sentinel default on internal value (not Result discard) | `.unwrap_or(false);` |
+| 10492 | let_else | sharedframe_protect | OK | let-if-else ternary or else-diverges (not an error swallow) | `let new_flags = if is_target {` |
+| 10510 | unwrap_or | sharedframe_protect | OK | Option/sentinel default on internal value (not Result discard) | `let frame_phys = backing.map(\|(p, _)\| p).unwrap_or(PhysAddr::ZERO);` |
+| 10522 | let_else | sharedframe_protect | OK | let-if-else ternary or else-diverges (not an error swallow) | `let leaf_flags = if m.uc {` |
+| 10574 | debug_assert | sharedframe_protect | INVARIANT-PROTECTED | protect path pre-check; release-inert | `debug_assert!(self.update_shared_install_flags(sf_id, m, new_flags));` |
+| 10607 | sub | sharedframe_page_installs | INVARIANT-PROTECTED | operand bounds established (const sizes, match-arm ranges, handle ids>=1, or che | `&& gpa_base - m.gpa < m.leaf_pages as u64 * 4096)` |
+| 10607 | mul | sharedframe_page_installs | INVARIANT-PROTECTED | operand bounds established (const sizes, match-arm ranges, handle ids>=1, or che | `&& gpa_base - m.gpa < m.leaf_pages as u64 * 4096)` |
+| 10631 | let_else | sweep_shared_installs | OK | else-diverges (return/continue/Err) | `let Some(sf) = self.sharedframe_object(sf_id) else {` |
+| 10697 | unwrap_or | sweep_shared_installs | OK | Option/sentinel default on internal value (not Result discard) | `.unwrap_or(false);` |
+| 10702 | unwrap_or | sweep_shared_installs | OK | Option/sentinel default on internal value (not Result discard) | `.unwrap_or(PhysAddr::ZERO);` |
+| 10767 | unwrap_or | drop_shared_install_records | OK | Option default (not a fallible-op swallow) | `.unwrap_or(false);` |
+| 10810 | let_else | drop_shared_dma_record | OK | let-if-else ternary or else-diverges (not an error swallow) | `let (claim_idx, stamped_did) =` |
+| 10822 | unwrap_or | drop_shared_dma_record | OK | Option/default unwrap (no fallible-op swallow) | `.unwrap_or((None, None))` |
+| 10917 | unwrap_or | update_shared_install_flags | OK | Option default (not a fallible-op swallow) | `.unwrap_or(false);` |
+| 10946 | let_else | update_shared_install_flags | OK | let-if-else ternary or else-diverges (not an error swallow) | `if let Some(dma) = m.dma {` |
+| 11009 | let_else | narrow_shared_dma_claim | OK | else-diverges (return/continue/Err) | `let Some(dma) = m.dma else { return };` |
+| 11024 | let_else | narrow_shared_dma_claim | OK | else/arm propagates (return/continue/Err) | `let perms = if (new_flags & crate::syscall::FRAME_MAP_WRITE) != 0 {` |
+| 11050 | unwrap_or | narrow_shared_dma_claim | OK | Option/default unwrap (no fallible-op swallow) | `.unwrap_or(None);` |
+| 11066 | unwrap_or | narrow_shared_dma_claim | OK | Option/sentinel default on internal value (not Result discard) | `.unwrap_or([None; MAX_DMA_PROGRAMMED_DEVICES]);` |
+| 11113 | unwrap_or | narrow_shared_dma_claim | OK | Option/sentinel default on internal value (not Result discard) | `.unwrap_or([None; MAX_DMA_PROGRAMMED_DEVICES]);` |
+| 11164 | let_else | free_sharedframe | OK | else-diverges (return/continue/Err) | `let Some(slot) = self.shared_frames.get_mut((obj_id - 1) as usize) else {` |
+| 11164 | sub | free_sharedframe | INVARIANT-PROTECTED | operand bounds established (const sizes, match-arm ranges, handle ids>=1, or che | `let Some(slot) = self.shared_frames.get_mut((obj_id - 1) as usize) else {` |
+| 11209 | ok_or | gmem_map_range | OK | honest: Option->Result error introduction (propagates) | `.ok_or(VmmError::GmemNotFound)?;` |
+| 11217 | ok_or | gmem_map_range | OK | honest: Option->Result error introduction (propagates) | `.ok_or(VmmError::CapSpace("window cnode cap not found"))?;` |
+| 11224 | ok_or | gmem_map_range | OK | honest: Option->Result error introduction (propagates) | `.ok_or(VmmError::CapSpace("window cnode object missing"))?;` |
+| 11253 | sub | gmem_map_range | INVARIANT-PROTECTED | subtrahend bound-checked in fn | `if head_leaf_pages == 0 && page_count > window_slots - slot_base {` |
+| 11280 | ok_or | gmem_map_range | OK | honest: Option->Result error introduction (propagates) | `.ok_or(VmmError::InvalidMapping("window slot is empty"))?;` |
+| 11290 | ok_or | gmem_map_range | OK | honest: Option->Result error introduction (propagates) | `.ok_or(VmmError::InvalidMapping("window frame object missing"))?;` |
+| 11311 | shl | gmem_map_range | INVARIANT-PROTECTED | shift amount from bit-scan (< width of type) | `if (gpa_base & ((1u64 << leaf_bits) - 1)) != 0 {` |
+| 11311 | sub | gmem_map_range | INVARIANT-PROTECTED | subtrahend bound-checked in fn | `if (gpa_base & ((1u64 << leaf_bits) - 1)) != 0 {` |
+| 11321 | ok_or | gmem_map_range | OK | honest: Option->Result error introduction (propagates) | `.ok_or(VmmError::InvalidMapping("window slot is empty"))?;` |
+| 11331 | ok_or | gmem_map_range | OK | honest: Option->Result error introduction (propagates) | `.ok_or(VmmError::InvalidMapping("window frame object missing"))?;` |
+| 11348 | mul | gmem_map_range | INVARIANT-PROTECTED | operand bound in fn (other operand const/bounded) | `} else if hpa != hpa_base + i * 4096 {` |
+| 11358 | mul | gmem_map_range | INVARIANT-PROTECTED | bounded idx * const page/elem size | `vm::gpa_range_within_limit(gpa_base, run_pages * 4096)?;` |
+| 11361 | ok_or | gmem_map_range | OK | honest: Option->Result error introduction (propagates) | `.ok_or(VmmError::GmemNotFound)?;` |
+| 11386 | ok_or | gmem_unmap | OK | honest: Option->Result error introduction (propagates) | `.ok_or(VmmError::GmemNotFound)?;` |
+| 11396 | ok_or | gmem_unmap | OK | honest: Option->Result error introduction (propagates) | `.ok_or(VmmError::GmemNotFound)?;` |
+| 11415 | ok_or | vm_inject_interrupt | OK | honest: Option->Result error introduction (propagates) | `.ok_or(VmmError::VmNotFound)?;` |
+| 11440 | index | vm_inject_interrupt | INVARIANT-PROTECTED | loop-bound index (for i in 0..n) | `if let Some(vcpu_id) = self.vm_object(vm_id).and_then(\|vm\| vm.vcpu_table[slot]) ` |
+| 11442 | mul | vm_inject_interrupt | OK | pointer-type/deref syntax, not arithmetic | `let vcpu_ptr = vcpu as *mut vm::VcpuObject;` |
 | 11443 | unsafe | vm_inject_interrupt | INVARIANT-PROTECTED | object-pointer reborrow: raw ptr derived from a live object pinned by cap-hold/l | `let latch_ptr = unsafe { core::ptr::addr_of!((*vcpu_ptr).latch) };` |
-| 11474 | unwrap_or | vm_inject_interrupt | OK | Option/sentinel default on internal value (not Result discard) | `.map(\|vm\| vm.inject_pending_demotable(vector))` |
-| 11491 | unwrap_or | vm_inject_interrupt | OK | Option/sentinel default on internal value (not Result discard) | `})` |
-| 11492 | unsafe | vm_inject_interrupt | INVARIANT-PROTECTED | object-pointer reborrow: raw ptr derived from a live object pinned by cap-hold/l | `.unwrap_or(false)` |
-| 11507 | ok_or | vm_inject_interrupt | OK | honest: Option->Result error introduction (propagates) | `self.vm_object_mut(vm_id)` |
-| 11524 | unsafe | vm_inject_interrupt | INVARIANT-PROTECTED | object-pointer reborrow: raw ptr derived from a live object pinned by cap-hold/l | `let reflection_targeted = vector < 32` |
-| 11531 | unsafe | vm_inject_interrupt | INVARIANT-PROTECTED | object-pointer reborrow: raw ptr derived from a live object pinned by cap-hold/l | `for (vcpu_ptr, _latch) in latched.iter_mut() {` |
-| 11601 | ok_or | vm_reset | OK | honest: Option->Result error introduction (propagates) | `.lookup_slot_cap(root_cnode_id, vm_cptr)` |
-| 11618 | index | vm_reset | INVARIANT-PROTECTED | loop-bound index (for i in 0..n) | `for slot in 0..vm::MAX_VCPUS_PER_VM {` |
-| 11627 | mul | vm_reset | OK | pointer-type/deref syntax, not arithmetic | `// both ways at once (mirror of vcpu_pause).` |
-| 11628 | unsafe | vm_reset | INVARIANT-PROTECTED | object-pointer reborrow: raw ptr derived from a live object pinned by cap-hold/l | `let vcpu_ptr = vcpu as *mut vm::VcpuObject;` |
+| 11443 | unsafe | vm_inject_interrupt | INVARIANT-PROTECTED | object-pointer reborrow: raw ptr derived from a live object pinned by cap-hold/l | `let latch_ptr = unsafe { core::ptr::addr_of!((*vcpu_ptr).latch) };` |
+| 11475 | unwrap_or | vm_inject_interrupt | OK | Option/sentinel default on internal value (not Result discard) | `.unwrap_or(false);` |
+| 11492 | unwrap_or | vm_inject_interrupt | OK | Option/sentinel default on internal value (not Result discard) | `.unwrap_or(false)` |
+| 11493 | unsafe | vm_inject_interrupt | INVARIANT-PROTECTED | object-pointer reborrow: raw ptr derived from a live object pinned by cap-hold/l | `\|\| latched.iter().any(\|(vcpu_ptr, _latch)\| unsafe {` |
+| 11508 | ok_or | vm_inject_interrupt | OK | honest: Option->Result error introduction (propagates) | `.ok_or(VmmError::VmNotFound)?` |
+| 11525 | unsafe | vm_inject_interrupt | INVARIANT-PROTECTED | object-pointer reborrow: raw ptr derived from a live object pinned by cap-hold/l | `&& latched.iter().any(\|(vcpu_ptr, _latch)\| unsafe {` |
+| 11532 | unsafe | vm_inject_interrupt | INVARIANT-PROTECTED | object-pointer reborrow: raw ptr derived from a live object pinned by cap-hold/l | `let vcpu = unsafe { &mut **vcpu_ptr };` |
+| 11602 | ok_or | vm_reset | OK | honest: Option->Result error introduction (propagates) | `.ok_or(VmmError::VmNotFound)?;` |
+| 11619 | index | vm_reset | INVARIANT-PROTECTED | loop-bound index (for i in 0..n) | `if let Some(vcpu_id) = self.vm_object(vm_id).and_then(\|vm\| vm.vcpu_table[slot]) ` |
+| 11628 | mul | vm_reset | OK | pointer-type/deref syntax, not arithmetic | `let vcpu_ptr = vcpu as *mut vm::VcpuObject;` |
 | 11629 | unsafe | vm_reset | INVARIANT-PROTECTED | object-pointer reborrow: raw ptr derived from a live object pinned by cap-hold/l | `let latch_ptr = unsafe { core::ptr::addr_of!((*vcpu_ptr).latch) };` |
-| 11635 | unsafe | vm_reset | INVARIANT-PROTECTED | object-pointer reborrow: raw ptr derived from a live object pinned by cap-hold/l | `// other writer races the kick flag read.` |
-| 11653 | ok_or | vm_reset | OK | honest: Option->Result error introduction (propagates) | `.vm_object_mut(vm_id)` |
-| 11662 | unsafe | vm_reset | INVARIANT-PROTECTED | object-pointer reborrow: raw ptr derived from a live object pinned by cap-hold/l | `// frame holds -- exclusive for the borrow's duration.` |
-| 11681 | shl | vm_reset | INVARIANT-PROTECTED | const shift 8<64 | `.read_int_control()` |
-| 11682 | unwrap_or | vm_reset | OK | Option/sentinel default on internal value (not Result discard) | `.map(\|ctl\| ctl & (1u32 << 8) != 0)` |
-| 11744 | ok_or | vm_vcpu_init | OK | honest: Option->Result error introduction (propagates) | `.lookup_slot_cap(root_cnode.id, vm_cptr)` |
-| 11758 | ok_or | vm_vcpu_init | OK | honest: Option->Result error introduction (propagates) | `.vm_object(cap.object_ref)` |
-| 11759 | index | vm_vcpu_init | INVARIANT-PROTECTED | prior guard references index var | `.ok_or(VmmError::VmNotFound)?` |
-| 11760 | ok_or | vm_vcpu_init | OK | honest: Option->Result error introduction (propagates) | `.vcpu_table[target as usize]` |
-| 11766 | ok_or | vm_vcpu_init | OK | honest: Option->Result error introduction (propagates) | `#[cfg(feature = "guest-apic-bus")]` |
-| 11767 | mul | vm_vcpu_init | OK | pointer-type/deref syntax, not arithmetic | `let apic_vm = self.vm_object_mut(cap.object_ref).ok_or(VmmError::VmNotFound)?` |
-| 11768 | ok_or | vm_vcpu_init | OK | honest: Option->Result error introduction (propagates) | `as *mut vm::VmObject;` |
-| 11769 | mul | vm_vcpu_init | OK | pointer-type/deref syntax, not arithmetic | `let vcpu = self.vcpu_object_mut(id).ok_or(VmmError::VcpuNotFound)?;` |
-| 11770 | unsafe | vm_vcpu_init | INVARIANT-PROTECTED | object-pointer reborrow: raw ptr derived from a live object pinned by cap-hold/l | `let vcpu_ptr = vcpu as *mut vm::VcpuObject;` |
+| 11629 | unsafe | vm_reset | INVARIANT-PROTECTED | object-pointer reborrow: raw ptr derived from a live object pinned by cap-hold/l | `let latch_ptr = unsafe { core::ptr::addr_of!((*vcpu_ptr).latch) };` |
+| 11636 | unsafe | vm_reset | INVARIANT-PROTECTED | object-pointer reborrow: raw ptr derived from a live object pinned by cap-hold/l | `if unsafe { &*vcpu_ptr }` |
+| 11654 | ok_or | vm_reset | OK | honest: Option->Result error introduction (propagates) | `.ok_or(VmmError::VmNotFound)?` |
+| 11663 | unsafe | vm_reset | INVARIANT-PROTECTED | object-pointer reborrow: raw ptr derived from a live object pinned by cap-hold/l | `let vcpu = unsafe { &mut **vcpu_ptr };` |
+| 11682 | shl | vm_reset | INVARIANT-PROTECTED | const shift 8<64 | `.map(\|ctl\| ctl & (1u32 << 8) != 0)` |
+| 11683 | unwrap_or | vm_reset | OK | Option/sentinel default on internal value (not Result discard) | `.unwrap_or(false)` |
+| 11745 | ok_or | vm_vcpu_init | OK | honest: Option->Result error introduction (propagates) | `.ok_or(VmmError::VmNotFound)?;` |
+| 11759 | ok_or | vm_vcpu_init | OK | honest: Option->Result error introduction (propagates) | `.ok_or(VmmError::VmNotFound)?` |
+| 11760 | index | vm_vcpu_init | INVARIANT-PROTECTED | prior guard references index var | `.vcpu_table[target as usize]` |
+| 11761 | ok_or | vm_vcpu_init | OK | honest: Option->Result error introduction (propagates) | `.ok_or(VmmError::VcpuNotFound)?;` |
+| 11767 | ok_or | vm_vcpu_init | OK | honest: Option->Result error introduction (propagates) | `let apic_vm = self.vm_object_mut(cap.object_ref).ok_or(VmmError::VmNotFound)?` |
+| 11768 | mul | vm_vcpu_init | OK | pointer-type/deref syntax, not arithmetic | `as *mut vm::VmObject;` |
+| 11769 | ok_or | vm_vcpu_init | OK | honest: Option->Result error introduction (propagates) | `let vcpu = self.vcpu_object_mut(id).ok_or(VmmError::VcpuNotFound)?;` |
+| 11770 | mul | vm_vcpu_init | OK | pointer-type/deref syntax, not arithmetic | `let vcpu_ptr = vcpu as *mut vm::VcpuObject;` |
 | 11771 | unsafe | vm_vcpu_init | INVARIANT-PROTECTED | object-pointer reborrow: raw ptr derived from a live object pinned by cap-hold/l | `let latch_ptr = unsafe { core::ptr::addr_of!((*vcpu_ptr).latch) };` |
-| 11774 | unsafe | vm_vcpu_init | INVARIANT-PROTECTED | object-pointer reborrow: raw ptr derived from a live object pinned by cap-hold/l | `\|\| !matches!(latch.run_state, vm::VcpuRunState::Parked)` |
-| 11779 | unsafe | vm_vcpu_init | INVARIANT-PROTECTED | object-pointer reborrow: raw ptr derived from a live object pinned by cap-hold/l | `}` |
-| 11779 | mul | vm_vcpu_init | INVARIANT-PROTECTED | operand bounds established (const sizes, match-arm ranges, handle ids>=1, or che | `}` |
-| 11793 | unsafe | vm_vcpu_init | INVARIANT-PROTECTED | object-pointer reborrow: raw ptr derived from a live object pinned by cap-hold/l | `// Target latch stays held across both delivery-domain clears.` |
-| 11827 | ok_or | vm_set_msr_intercept | OK | honest: Option->Result error introduction (propagates) | `.lookup_slot_cap(root_cnode_id, vm_cptr)` |
-| 11835 | ok_or | vm_set_msr_intercept | OK | honest: Option->Result error introduction (propagates) | `.vm_object_mut(vm_cap.object_ref)` |
-| 11853 | ok_or | vm_set_io_intercept | OK | honest: Option->Result error introduction (propagates) | `.lookup_slot_cap(root_cnode_id, vm_cptr)` |
-| 11861 | ok_or | vm_set_io_intercept | OK | honest: Option->Result error introduction (propagates) | `.vm_object_mut(vm_cap.object_ref)` |
-| 11880 | ok_or | vcpu_run_prepare | OK | honest: Option->Result error introduction (propagates) | `.lookup_slot_cap(root_cnode_id, vcpu_cptr)` |
-| 11887 | ok_or | vcpu_run_prepare | OK | honest: Option->Result error introduction (propagates) | `let vcpu_id = vcpu_cap.object_ref;` |
-| 11889 | ok_or | vcpu_run_prepare | OK | honest: Option->Result error introduction (propagates) | `let vm_id = vcpu.vm_id;` |
+| 11771 | unsafe | vm_vcpu_init | INVARIANT-PROTECTED | object-pointer reborrow: raw ptr derived from a live object pinned by cap-hold/l | `let latch_ptr = unsafe { core::ptr::addr_of!((*vcpu_ptr).latch) };` |
+| 11775 | unsafe | vm_vcpu_init | INVARIANT-PROTECTED | object-pointer reborrow: raw ptr derived from a live object pinned by cap-hold/l | `\|\| unsafe { (*vcpu_ptr).kick_pending.load(Ordering::Acquire) }` |
+| 11780 | unsafe | vm_vcpu_init | INVARIANT-PROTECTED | object-pointer reborrow: raw ptr derived from a live object pinned by cap-hold/l | `let vcpu = unsafe { &mut *vcpu_ptr };` |
+| 11780 | mul | vm_vcpu_init | INVARIANT-PROTECTED | operand bounds established (const sizes, match-arm ranges, handle ids>=1, or che | `let vcpu = unsafe { &mut *vcpu_ptr };` |
+| 11794 | unsafe | vm_vcpu_init | INVARIANT-PROTECTED | object-pointer reborrow: raw ptr derived from a live object pinned by cap-hold/l | `let mut bus = unsafe { &(*apic_vm).guest_apic }.lock();` |
+| 11828 | ok_or | vm_set_msr_intercept | OK | honest: Option->Result error introduction (propagates) | `.ok_or(VmmError::VmNotFound)?;` |
+| 11836 | ok_or | vm_set_msr_intercept | OK | honest: Option->Result error introduction (propagates) | `.ok_or(VmmError::VmNotFound)?;` |
+| 11854 | ok_or | vm_set_io_intercept | OK | honest: Option->Result error introduction (propagates) | `.ok_or(VmmError::VmNotFound)?;` |
+| 11862 | ok_or | vm_set_io_intercept | OK | honest: Option->Result error introduction (propagates) | `.ok_or(VmmError::VmNotFound)?;` |
+| 11881 | ok_or | vcpu_run_prepare | OK | honest: Option->Result error introduction (propagates) | `.ok_or(VmmError::VcpuNotFound)?;` |
+| 11888 | ok_or | vcpu_run_prepare | OK | honest: Option->Result error introduction (propagates) | `let vcpu = self.vcpu_object(vcpu_id).ok_or(VmmError::VcpuNotFound)?;` |
 | 11890 | ok_or | vcpu_run_prepare | OK | honest: Option->Result error introduction (propagates) | `let vm = self.vm_object(vm_id).ok_or(VmmError::VmNotFound)?;` |
-| 11897 | mul | vcpu_run_prepare | OK | pointer-type/deref syntax, not arithmetic | `Ok(vm::VcpuRunContext {` |
-| 11897 | mul | vcpu_run_prepare | OK | pointer-type/deref syntax, not arithmetic | `Ok(vm::VcpuRunContext {` |
+| 11890 | ok_or | vcpu_run_prepare | OK | honest: Option->Result error introduction (propagates) | `let vm = self.vm_object(vm_id).ok_or(VmmError::VmNotFound)?;` |
+| 11898 | mul | vcpu_run_prepare | OK | pointer-type/deref syntax, not arithmetic | `vcpu: vcpu as *const _ as *mut _,` |
+| 11898 | mul | vcpu_run_prepare | OK | pointer-type/deref syntax, not arithmetic | `vcpu: vcpu as *const _ as *mut _,` |
 | 11898 | mul | vcpu_run_prepare | OK | pointer-type/deref syntax, not arithmetic | `vcpu: vcpu as *const _ as *mut _,` |
 | 11898 | mul | vcpu_run_prepare | OK | pointer-type/deref syntax, not arithmetic | `vcpu: vcpu as *const _ as *mut _,` |
 | 11899 | mul | vcpu_run_prepare | OK | pointer-type/deref syntax, not arithmetic | `vm: vm as *const _ as *mut _,` |
 | 11899 | mul | vcpu_run_prepare | OK | pointer-type/deref syntax, not arithmetic | `vm: vm as *const _ as *mut _,` |
-| 11916 | ok_or | vcpu_pause | OK | honest: Option->Result error introduction (propagates) | `.lookup_slot_cap(root_cnode_id, vcpu_cptr)` |
-| 11924 | ok_or | vcpu_pause | OK | honest: Option->Result error introduction (propagates) | `.vcpu_object_mut(vcpu_cap.object_ref)` |
-| 11928 | mul | vcpu_pause | OK | pointer-type/deref syntax, not arithmetic | `// not borrowed both ways at once.` |
-| 11929 | unsafe | vcpu_pause | INVARIANT-PROTECTED | object-pointer reborrow: raw ptr derived from a live object pinned by cap-hold/l | `let vcpu_ptr = vcpu as *mut VcpuObject;` |
+| 11917 | ok_or | vcpu_pause | OK | honest: Option->Result error introduction (propagates) | `.ok_or(VmmError::VcpuNotFound)?;` |
+| 11925 | ok_or | vcpu_pause | OK | honest: Option->Result error introduction (propagates) | `.ok_or(VmmError::VcpuNotFound)?;` |
+| 11929 | mul | vcpu_pause | OK | pointer-type/deref syntax, not arithmetic | `let vcpu_ptr = vcpu as *mut VcpuObject;` |
 | 11930 | unsafe | vcpu_pause | INVARIANT-PROTECTED | object-pointer reborrow: raw ptr derived from a live object pinned by cap-hold/l | `let latch_ptr = unsafe { core::ptr::addr_of!((*vcpu_ptr).latch) };` |
-| 11934 | unsafe | vcpu_pause | INVARIANT-PROTECTED | object-pointer reborrow: raw ptr derived from a live object pinned by cap-hold/l | `}` |
-| 11959 | ok_or | vcpu_kick | OK | honest: Option->Result error introduction (propagates) | `.lookup_slot_cap(root_cnode_id, vcpu_cptr)` |
-| 11967 | ok_or | vcpu_kick | OK | honest: Option->Result error introduction (propagates) | `.vcpu_object_mut(vcpu_cap.object_ref)` |
-| 11976 | unsafe | vcpu_kick | INVARIANT-PROTECTED | object-pointer reborrow: raw ptr derived from a live object pinned by cap-hold/l | `let table_slot = vcpu.table_slot;` |
-| 12010 | ok_or | vcpu_regs | OK | honest: Option->Result error introduction (propagates) | `.lookup_slot_cap(root_cnode_id, vcpu_cptr)` |
-| 12018 | ok_or | vcpu_regs | OK | honest: Option->Result error introduction (propagates) | `.vcpu_object_mut(vcpu_cap.object_ref)` |
-| 12020 | mul | vcpu_regs | OK | pointer-type/deref syntax, not arithmetic | `// Lock order: `CAP_SPACE` ? vCPU latch (mirror of vcpu_pause).` |
-| 12021 | unsafe | vcpu_regs | INVARIANT-PROTECTED | object-pointer reborrow: raw ptr derived from a live object pinned by cap-hold/l | `let vcpu_ptr = vcpu as *mut VcpuObject;` |
+| 11930 | unsafe | vcpu_pause | INVARIANT-PROTECTED | object-pointer reborrow: raw ptr derived from a live object pinned by cap-hold/l | `let latch_ptr = unsafe { core::ptr::addr_of!((*vcpu_ptr).latch) };` |
+| 11935 | unsafe | vcpu_pause | INVARIANT-PROTECTED | object-pointer reborrow: raw ptr derived from a live object pinned by cap-hold/l | `unsafe { vm::VcpuObject::pause(vcpu_ptr) }` |
+| 11960 | ok_or | vcpu_kick | OK | honest: Option->Result error introduction (propagates) | `.ok_or(VmmError::VcpuNotFound)?;` |
+| 11968 | ok_or | vcpu_kick | OK | honest: Option->Result error introduction (propagates) | `.ok_or(VmmError::VcpuNotFound)?;` |
+| 11977 | unsafe | vcpu_kick | INVARIANT-PROTECTED | object-pointer reborrow: raw ptr derived from a live object pinned by cap-hold/l | `unsafe { vm::VcpuObject::kick(vcpu)? };` |
+| 12011 | ok_or | vcpu_regs | OK | honest: Option->Result error introduction (propagates) | `.ok_or(VmmError::VcpuNotFound)?;` |
+| 12019 | ok_or | vcpu_regs | OK | honest: Option->Result error introduction (propagates) | `.ok_or(VmmError::VcpuNotFound)?;` |
+| 12021 | mul | vcpu_regs | OK | pointer-type/deref syntax, not arithmetic | `let vcpu_ptr = vcpu as *mut VcpuObject;` |
 | 12022 | unsafe | vcpu_regs | INVARIANT-PROTECTED | object-pointer reborrow: raw ptr derived from a live object pinned by cap-hold/l | `let latch_ptr = unsafe { core::ptr::addr_of!((*vcpu_ptr).latch) };` |
-| 12029 | unsafe | vcpu_regs | INVARIANT-PROTECTED | object-pointer reborrow: raw ptr derived from a live object pinned by cap-hold/l | `}` |
-| 12056 | ok_or | vcpu_sregs | OK | honest: Option->Result error introduction (propagates) | `.lookup_slot_cap(root_cnode_id, vcpu_cptr)` |
-| 12064 | ok_or | vcpu_sregs | OK | honest: Option->Result error introduction (propagates) | `.vcpu_object_mut(vcpu_cap.object_ref)` |
-| 12066 | mul | vcpu_sregs | OK | pointer-type/deref syntax, not arithmetic | `// Lock order: `CAP_SPACE` ? vCPU latch (mirror of vcpu_pause).` |
-| 12067 | unsafe | vcpu_sregs | INVARIANT-PROTECTED | object-pointer reborrow: raw ptr derived from a live object pinned by cap-hold/l | `let vcpu_ptr = vcpu as *mut VcpuObject;` |
+| 12022 | unsafe | vcpu_regs | INVARIANT-PROTECTED | object-pointer reborrow: raw ptr derived from a live object pinned by cap-hold/l | `let latch_ptr = unsafe { core::ptr::addr_of!((*vcpu_ptr).latch) };` |
+| 12030 | unsafe | vcpu_regs | INVARIANT-PROTECTED | object-pointer reborrow: raw ptr derived from a live object pinned by cap-hold/l | `unsafe { vm::VcpuObject::regs(vcpu_ptr, op, reg_id, value) }` |
+| 12057 | ok_or | vcpu_sregs | OK | honest: Option->Result error introduction (propagates) | `.ok_or(VmmError::VcpuNotFound)?;` |
+| 12065 | ok_or | vcpu_sregs | OK | honest: Option->Result error introduction (propagates) | `.ok_or(VmmError::VcpuNotFound)?;` |
+| 12067 | mul | vcpu_sregs | OK | pointer-type/deref syntax, not arithmetic | `let vcpu_ptr = vcpu as *mut VcpuObject;` |
 | 12068 | unsafe | vcpu_sregs | INVARIANT-PROTECTED | object-pointer reborrow: raw ptr derived from a live object pinned by cap-hold/l | `let latch_ptr = unsafe { core::ptr::addr_of!((*vcpu_ptr).latch) };` |
-| 12075 | unsafe | vcpu_sregs | INVARIANT-PROTECTED | object-pointer reborrow: raw ptr derived from a live object pinned by cap-hold/l | `}` |
+| 12068 | unsafe | vcpu_sregs | INVARIANT-PROTECTED | object-pointer reborrow: raw ptr derived from a live object pinned by cap-hold/l | `let latch_ptr = unsafe { core::ptr::addr_of!((*vcpu_ptr).latch) };` |
+| 12076 | unsafe | vcpu_sregs | INVARIANT-PROTECTED | object-pointer reborrow: raw ptr derived from a live object pinned by cap-hold/l | `unsafe { vm::VcpuObject::sregs(vcpu_ptr, op, sreg_id, value) }` |
 | 12091 | let_else | move_cap_between_slots | OK | else-diverges (return/continue/Err) | `let source_slot = usize::try_from(source_cptr).map_err(\|_\| "invalid source cptr"` |
-| 12098 | let_else | move_cap_between_slots | OK | else-diverges (return/continue/Err) | `}` |
-| 12127 | let_else | move_cap_between_slots | OK | else-diverges (return/continue/Err) | `{` |
-| 12141 | ok_or | move_cap_between_slots | OK | honest: Option->Result error introduction (propagates) | `.and_then(\|cn\| cn.remove(source_slot))` |
-| 12145 | ok_or | move_cap_between_slots | OK | honest: Option->Result error introduction (propagates) | `.cnode_mut(dest_cnode_id)` |
-| 12152 | debug_assert | move_cap_between_slots | INVARIANT-PROTECTED | move dest slot verified empty; release-inert | `let replaced = dest_cnode.insert(dest_slot, cap)?;` |
-| 12184 | shr | <top> | INVARIANT-PROTECTED | const shift 16<64 | `let start = (cap.object_ref & 0xFFFF) as u16;` |
-| 12186 | index | <top> | INVARIANT-PROTECTED | loop-bound index (for i in 0..n) | `for i in 0..crate::sched::tcb::MAX_IO_RANGES {` |
+| 12099 | let_else | move_cap_between_slots | OK | else-diverges (return/continue/Err) | `let Some(cap) = root_cnode.get(source_slot) else {` |
+| 12128 | let_else | move_cap_between_slots | OK | else-diverges (return/continue/Err) | `let Some(dest_cnode) = self.cnode(dest_cnode_id) else {` |
+| 12142 | ok_or | move_cap_between_slots | OK | honest: Option->Result error introduction (propagates) | `.ok_or("failed to remove source capability")?;` |
+| 12146 | ok_or | move_cap_between_slots | OK | honest: Option->Result error introduction (propagates) | `.ok_or("invalid destination CNode object")?;` |
+| 12153 | debug_assert | move_cap_between_slots | INVARIANT-PROTECTED | move dest slot verified empty; release-inert | `debug_assert!(replaced.is_none());` |
+| 12185 | shr | <top> | INVARIANT-PROTECTED | const shift 16<64 | `let end = ((cap.object_ref >> 16) & 0xFFFF) as u16;` |
+| 12187 | index | <top> | INVARIANT-PROTECTED | loop-bound index (for i in 0..n) | `if ranges[i].is_none() {` |
 | 12187 | index | <top> | INVARIANT-PROTECTED | loop-bound index (for i in 0..n) | `if ranges[i].is_none() {` |
 | 12208 | let_else | revoke_cap_in_slot | OK | else-diverges (return/continue/Err) | `let target_slot = usize::try_from(target_cptr).map_err(\|_\| "invalid target cptr"` |
-| 12215 | let_else | revoke_cap_in_slot | OK | else-diverges (return/continue/Err) | `}` |
-| 12256 | let_else | revoke_cap_in_slot | OK | else-diverges (return/continue/Err) | `for cnode_slot in self.cnodes.iter_mut() {` |
-| 12317 | index | revoke_cap_in_slot | INVARIANT-PROTECTED | container/idx invariant: idx bound established upstream in fn (see evidence) | `sever_inbound_root_edges: false,` |
-| 12371 | ok_call | <top> | OK | Result->Option in a chain whose None propagates as unreadable/absent | `&& u8::try_from(slot_cap.object_ref)` |
-| 12597 | ok_or | <top> | OK | honest: Option->Result error introduction (propagates) | `.cnode(receiver_root.id)` |
-| 12602 | index | <top> | INVARIANT-PROTECTED | container/idx invariant: idx bound established upstream in fn (see evidence) | `// a partial deposit.` |
-| 12630 | index | <top> | INVARIANT-PROTECTED | loop-bound index (for i in 0..n) | `for index in 0..count {` |
-| 12632 | ok_or | <top> | OK | honest: Option->Result error introduction (propagates) | `.as_ref()` |
-| 12673 | ok_or | <top> | OK | honest: Option->Result error introduction (propagates) | `.sharedframe_owner_cspace_root(cap.object_ref)` |
-| 12681 | ok_or | <top> | OK | honest: Option->Result error introduction (propagates) | `.frame_owner_cspace_root(cap.object_ref)` |
-| 12697 | index | <top> | INVARIANT-PROTECTED | container/idx invariant: idx bound established upstream in fn (see evidence) | `// verbatim, on the reply leg exactly like the send leg.` |
-| 12699 | index | <top> | INVARIANT-PROTECTED | prior guard references index var | `` |
-| 12740 | expect | <top> | INVARIANT-PROTECTED | first 0..count loop ok_or'd every caps[i]; all Some | `for index in 0..count {` |
-| 12740 | index | <top> | INVARIANT-PROTECTED | loop-bound index (for i in 0..n) | `for index in 0..count {` |
-| 12746 | expect | <top> | INVARIANT-PROTECTED | caps[..count] all Some (verified at :12631) | `for index in 0..count {` |
-| 12746 | index | <top> | INVARIANT-PROTECTED | loop-bound index (for i in 0..n) | `for index in 0..count {` |
+| 12216 | let_else | revoke_cap_in_slot | OK | else-diverges (return/continue/Err) | `let Some(cap) = root_cnode.get(target_slot) else {` |
+| 12257 | let_else | revoke_cap_in_slot | OK | else-diverges (return/continue/Err) | `let Some(cnode) = cnode_slot.object.as_mut() else {` |
+| 12318 | index | revoke_cap_in_slot | INVARIANT-PROTECTED | container/idx invariant: idx bound established upstream in fn (see evidence) | `candidates: &candidates[..],` |
+| 12372 | ok_call | <top> | OK | Result->Option in a chain whose None propagates as unreadable/absent | `.ok()` |
+| 12598 | ok_or | <top> | OK | honest: Option->Result error introduction (propagates) | `.ok_or("invalid receiver root CNode")?;` |
+| 12603 | index | <top> | INVARIANT-PROTECTED | container/idx invariant: idx bound established upstream in fn (see evidence) | `let bound_caps: usize = caps[..count]` |
+| 12631 | index | <top> | INVARIANT-PROTECTED | loop-bound index (for i in 0..n) | `let cap = caps[index]` |
+| 12633 | ok_or | <top> | OK | honest: Option->Result error introduction (propagates) | `.ok_or("missing IPC capability during transfer")?;` |
+| 12674 | ok_or | <top> | OK | honest: Option->Result error introduction (propagates) | `.ok_or("invalid shared-frame object in IPC transfer")?;` |
+| 12682 | ok_or | <top> | OK | honest: Option->Result error introduction (propagates) | `.ok_or("invalid frame object in IPC transfer")?;` |
+| 12698 | index | <top> | INVARIANT-PROTECTED | container/idx invariant: idx bound established upstream in fn (see evidence) | `delivered[index] = Some(cap.clone());` |
+| 12700 | index | <top> | INVARIANT-PROTECTED | prior guard references index var | `slots[index] = match slot_plan {` |
+| 12741 | expect | <top> | INVARIANT-PROTECTED | first 0..count loop ok_or'd every caps[i]; all Some | `let cap = caps[index].as_ref().expect("validated IPC cap");` |
+| 12741 | index | <top> | INVARIANT-PROTECTED | loop-bound index (for i in 0..n) | `let cap = caps[index].as_ref().expect("validated IPC cap");` |
+| 12747 | expect | <top> | INVARIANT-PROTECTED | caps[..count] all Some (verified at :12631) | `let cap = caps[index].as_ref().expect("validated IPC cap");` |
+| 12747 | index | <top> | INVARIANT-PROTECTED | loop-bound index (for i in 0..n) | `let cap = caps[index].as_ref().expect("validated IPC cap");` |
 | 12747 | let_else | <top> | OK | let-if-else ternary or else-diverges (not an error swallow) | `let cap = caps[index].as_ref().expect("validated IPC cap");` |
-| 12752 | let_else | <top> | OK | else/arm propagates (return/continue/Err) | `};` |
-| 12763 | index | <top> | INVARIANT-PROTECTED | loop-bound index (for i in 0..n) | `};` |
-| 12792 | expect | <top> | INVARIANT-PROTECTED | caps[..count] all Some (verified at :12631) | `for index in 0..count {` |
-| 12792 | index | <top> | INVARIANT-PROTECTED | loop-bound index (for i in 0..n) | `for index in 0..count {` |
-| 12810 | expect | <top> | INVARIANT-PROTECTED | caps[..count] all Some (verified at :12631) | `for index in 0..count {` |
-| 12810 | index | <top> | INVARIANT-PROTECTED | loop-bound index (for i in 0..n) | `for index in 0..count {` |
-| 12815 | index | <top> | INVARIANT-PROTECTED | loop-bound index (for i in 0..n) | `source.cdt_gen,` |
+| 12753 | let_else | <top> | OK | else/arm propagates (return/continue/Err) | `let Some(node) = node else {` |
+| 12764 | index | <top> | INVARIANT-PROTECTED | loop-bound index (for i in 0..n) | `derived_nodes[index] = node;` |
+| 12793 | expect | <top> | INVARIANT-PROTECTED | caps[..count] all Some (verified at :12631) | `let cap = caps[index].as_ref().expect("validated IPC cap");` |
+| 12793 | index | <top> | INVARIANT-PROTECTED | loop-bound index (for i in 0..n) | `let cap = caps[index].as_ref().expect("validated IPC cap");` |
+| 12811 | expect | <top> | INVARIANT-PROTECTED | caps[..count] all Some (verified at :12631) | `let source = caps[index].as_ref().expect("validated IPC cap");` |
+| 12811 | index | <top> | INVARIANT-PROTECTED | loop-bound index (for i in 0..n) | `let source = caps[index].as_ref().expect("validated IPC cap");` |
 | 12816 | index | <top> | INVARIANT-PROTECTED | loop-bound index (for i in 0..n) | `derived_nodes[index].0,` |
-| 12833 | unwrap_or | <top> | OK | Option/default unwrap (no fallible-op swallow) | `` |
-| 12836 | ok_or | <top> | OK | honest: Option->Result error introduction (propagates) | `.cnode_mut(insert_cnode_id)` |
-| 12838 | index | <top> | INVARIANT-PROTECTED | loop-bound index (for i in 0..n) | `for index in 0..count {` |
-| 12840 | expect | <top> | INVARIANT-PROTECTED | caps[..count] all Some (verified at :12631) | `.as_ref()` |
-| 12842 | index | <top> | INVARIANT-PROTECTED | loop-bound index (for i in 0..n) | `.clone();` |
+| 12816 | index | <top> | INVARIANT-PROTECTED | loop-bound index (for i in 0..n) | `derived_nodes[index].0,` |
+| 12834 | unwrap_or | <top> | OK | Option/default unwrap (no fallible-op swallow) | `let insert_cnode_id = window_dest.unwrap_or(receiver_root.id);` |
+| 12837 | ok_or | <top> | OK | honest: Option->Result error introduction (propagates) | `.ok_or("receiver deposit CNode disappeared during IPC transfer")?;` |
+| 12839 | index | <top> | INVARIANT-PROTECTED | loop-bound index (for i in 0..n) | `let mut derived = delivered[index]` |
+| 12841 | expect | <top> | INVARIANT-PROTECTED | caps[..count] all Some (verified at :12631) | `.expect("validated IPC cap")` |
 | 12843 | index | <top> | INVARIANT-PROTECTED | loop-bound index (for i in 0..n) | `derived.cdt_node = derived_nodes[index].0;` |
-| 12848 | index | <top> | INVARIANT-PROTECTED | loop-bound index (for i in 0..n) | `// every funnel invariant the source carried.` |
-| 12849 | debug_assert | <top> | INVARIANT-PROTECTED | receiver slot insert contract; release-inert | `let replaced = receiver.insert(slots[index] as usize, derived)?;` |
-| 12975 | let_else | <top> | OK | else-diverges (return/continue/Err) | `{` |
+| 12843 | index | <top> | INVARIANT-PROTECTED | loop-bound index (for i in 0..n) | `derived.cdt_node = derived_nodes[index].0;` |
+| 12849 | index | <top> | INVARIANT-PROTECTED | loop-bound index (for i in 0..n) | `let replaced = receiver.insert(slots[index] as usize, derived)?;` |
+| 12850 | debug_assert | <top> | INVARIANT-PROTECTED | receiver slot insert contract; release-inert | `debug_assert!(replaced.is_none());` |
+| 12976 | let_else | <top> | OK | else-diverges (return/continue/Err) | `let Some(peer_slot) = crate::sched::scheduler::THREADS.get(peer_idx) else {` |
 | 12979 | let_else | <top> | OK | else-diverges (return/continue/Err) | `let mut guard = peer_slot.lock();` |
-| 12999 | ok_or | <top> | OK | honest: Option->Result error introduction (propagates) | `.map(\|cap\| cap.object_handle())` |
-| 13014 | let_else | <top> | OK | let-if-else ternary or else-diverges (not an error swallow) | `// consult and before a single destination slot is written.` |
-| 13074 | ok_or | resolve_ipc_window | OK | honest: Option->Result error introduction (propagates) | `.checked_add(i)` |
-| 13098 | let_else | ipc_recv_window_fits | OK | else-diverges (return/continue/Err) | `});` |
-| 13101 | let_else | ipc_recv_window_fits | OK | else-diverges (return/continue/Err) | `};` |
-| 13104 | let_else | ipc_recv_window_fits | OK | else-diverges (return/continue/Err) | `};` |
-| 13146 | unreachable | ipc_endpoint_send_window_check | INVARIANT-PROTECTED | enum-contract: blocking send never yields WouldBlock | `// belongs to `send_nb`'s door alone.` |
-| 13184 | unreachable | ipc_endpoint_send_nb_window_ch | INVARIANT-PROTECTED | enum-contract: nonblocking send never yields Blocked | `crate::ipc::endpoint::SendResult::WouldBlock => IpcSendOutcome::WouldBlock,` |
-| 13232 | let_else | <top> | OK | else-diverges (return/continue/Err) | `.peek_send_candidate();` |
-| 13236 | unwrap_or | <top> | OK | Option default (not a fallible-op swallow) | `})` |
-| 13306 | ok_or | resolve_ipc_buffer_frame | OK | honest: Option->Result error introduction (propagates) | `.lookup_slot_cap(root_id, frame_cptr)` |
-| 13318 | ok_or | resolve_ipc_buffer_frame | OK | honest: Option->Result error introduction (propagates) | `.frame_object(cap.object_ref)` |
-| 13327 | ok_or | test_create_cnode | TEST-SCOPE | cfg(test)/test-fn | `pub(crate) fn test_create_cnode(&mut self, radix_bits: u8) -> Result<u64, &'stat` |
-| 13347 | let_else | place | TEST-SCOPE | cfg(test)/test-fn | `}` |
-| 13367 | sub | test_materialize_object | TEST-SCOPE | cfg(test)/test-fn | `}` |
-| 13384 | shl | test_materialize_object | TEST-SCOPE | cfg(test)/test-fn | `FrameObject {` |
-| 13444 | let_else | test_untyped_cap_edge | TEST-SCOPE | cfg(test)/test-fn | `for slot in self.cnodes.iter() {` |
-| 13582 | mul | test_create_frame | TEST-SCOPE | cfg(test)/test-fn | `let frame = FrameObject {` |
-| 13609 | mul | test_create_frame_2m | TEST-SCOPE | cfg(test)/test-fn | `let frame = FrameObject {` |
-| 13636 | mul | test_create_frame_1g | TEST-SCOPE | cfg(test)/test-fn | `let frame = FrameObject {` |
-| 13708 | unwrap_or | test_sharedframe_install_count | TEST-SCOPE | cfg(test)/test-fn | `.map(\|sf\| sf.installed().iter().flatten().count())` |
-| 13743 | unwrap_or | test_dma_domain_generation | TEST-SCOPE | cfg(test)/test-fn | `.map(\|s\| s.generation)` |
-| 13817 | let_else | caller_has_tcb_write_cap_for_v | OK | else-diverges (return/continue/Err) | `}` |
-| 13821 | let_else | caller_has_tcb_write_cap_for_v | OK | let-if-else ternary or else-diverges (not an error swallow) | `for slot_idx in 0..root_cnode.num_slots() {` |
-| 13836 | unwrap_or | caller_has_tcb_write_cap_for_v | OK | Option default (not a fallible-op swallow) | `})` |
-| 13870 | index | remove_thread_from_ipc_queues | INVARIANT-PROTECTED | container/idx invariant: thread_idx validated < MAX_THREADS at door decode/calle | `fn remove_thread_from_ipc_queues(&mut self, thread_idx: usize) {` |
-| 13879 | unwrap_or | remove_thread_from_ipc_queues | OK | Option default (not a fallible-op swallow) | `})` |
-| 13926 | index | purge_ipc_waiter | INVARIANT-PROTECTED | container/idx invariant: thread_idx validated < MAX_THREADS at door decode/calle | `) {` |
-| 13932 | let_else | purge_ipc_waiter | OK | else-diverges (return/continue/Err) | `// expected means a torn state -- refuse rather than scan.` |
-| 13968 | ok_or | resolve_bound_notification | OK | honest: Option->Result error introduction (propagates) | `.lookup_slot_cap(target_root_id, notif_cptr)` |
-| 13994 | ok_or | bind_notification_to_tcb | OK | honest: Option->Result error introduction (propagates) | `.notification_mut(notif_id)` |
-| 14038 | index | clear_bound_notification_for_t | INVARIANT-PROTECTED | prior guard references index var | `}` |
-| 14052 | let_else | clear_bound_pairing_of_notific | OK | else-diverges (return/continue/Err) | `.and_then(\|notif\| notif.bound_tcb());` |
-| 14053 | index | clear_bound_pairing_of_notific | INVARIANT-PROTECTED | prior guard references index var | `let Some((idx, bound_gen)) = bound else { return };` |
-| 14161 | unwrap_or | signal_deliver_legs | OK | Option default (not a fallible-op swallow) | `})` |
-| 14170 | unwrap_or | signal_deliver_legs | OK | Option default (not a fallible-op swallow) | `.map(\|ep\| ep.remove_thread(idx))` |
-| 14175 | unwrap_or | signal_deliver_legs | OK | Option default (not a fallible-op swallow) | `.and_then(\|n\| n.take_word())` |
-| 14223 | index | consume_bound_notification_wor | INVARIANT-PROTECTED | container/idx invariant: thread_idx validated < MAX_THREADS at door decode/calle | `) -> Option<u64> {` |
-| 14259 | let_else | test_set_slot_parent | TEST-SCOPE | cfg(test)/test-fn | `pub(crate) fn test_set_slot_parent(&mut self, cap_type: CapType, id: u64, parent` |
-| 14442 | index | <top> | INVARIANT-PROTECTED | container/idx invariant: comptime-sized array/literal-index | `thread_generation: u64,` |
-| 14457 | index | <top> | INVARIANT-PROTECTED | prior guard references index var | `{` |
-| 14635 | unsafe | is_address_in_usable_ram | INVARIANT-PROTECTED | SAFETY contract: the static is written once during init before concurrent reader | `// SAFETY: the static is written once during init before concurrent readers run.` |
-| 14642 | let_else | is_address_in_usable_ram | OK | else-diverges (return/continue/Err) | `// is never usable.` |
-| 14652 | let_else | is_address_in_usable_ram | OK | else-diverges (return/continue/Err) | `// region end names a malformed map -- never usable.` |
-| 14803 | index | <top> | INVARIANT-PROTECTED | container/idx invariant: idx bound established upstream in fn (see evidence) | `/// revoke trigger's 256-entry local share one pass.` |
-| 14935 | index | destroy_cspace_with | INVARIANT-PROTECTED | prior bounds check in fn | `while scan < tree.len() {` |
-| 14937 | let_else | destroy_cspace_with | OK | else-diverges (return/continue/Err) | `scan += 1;` |
-| 14972 | let_else | destroy_cspace_with | OK | else-diverges (return/continue/Err) | `for &id in tree.iter() {` |
-| 15001 | index | destroy_cspace_with | INVARIANT-PROTECTED | container/idx invariant: idx bound established upstream in fn (see evidence) | `let mut report = space.reclaim_pass(ReclaimScope {` |
-| 15114 | let_else | reclaim_pass | OK | else-diverges (return/continue/Err) | `for &id in scope.tree.iter() {` |
-| 15171 | let_else | reclaim_pass | OK | else-diverges (return/continue/Err) | `for cnode_slot in space.cnodes.iter() {` |
-| 15176 | let_else | reclaim_pass | OK | else-diverges (return/continue/Err) | `for i in 0..slots {` |
-| 15197 | let_else | reclaim_pass | OK | else-diverges (return/continue/Err) | `for cnode_slot in space.cnodes.iter_mut() {` |
-| 15344 | let_else | reclaim_pass | OK | let-if-else ternary or else-diverges (not an error swallow) | `// this vCPU's standalone free.` |
-| 15475 | let_else | reclaim_pass | OK | else-diverges (return/continue/Err) | `for cnode_slot in space.cnodes.iter_mut() {` |
-| 15479 | let_else | reclaim_pass | OK | else-diverges (return/continue/Err) | `for i in 0..cnode.num_slots() {` |
-| 15545 | unwrap_or | reclaim_pass | OK | Option/sentinel default on internal value (not Result discard) | `.live_handle(CapType::CNode, root_cnode_id)` |
-| 15552 | index | reclaim_pass | INVARIANT-PROTECTED | container/idx invariant: idx bound established upstream in fn (see evidence) | `{` |
-| 15552 | sub | reclaim_pass | INVARIANT-PROTECTED | subtrahend bound-checked in fn | `{` |
-| 15593 | sub | free_residual_object | INVARIANT-PROTECTED | operand bounds established (const sizes, match-arm ranges, handle ids>=1, or che | `}` |
-| 15605 | index | free_residual_object | INVARIANT-PROTECTED | prior guard references index var | `// cap survives the container's death.` |
-| 15617 | let_else | free_residual_object | OK | else-diverges (return/continue/Err) | `for i in 0..cnode.num_slots() {` |
-| 15660 | index | free_residual_object | INVARIANT-PROTECTED | prior guard references index var | `// bound -- `reclaim_pins` retains the bound/live case.` |
-| 15669 | index | free_residual_object | INVARIANT-PROTECTED | prior guard references index var | `// rank below CAP_SPACE in the established order.` |
-| 15686 | index | free_residual_object | INVARIANT-PROTECTED | prior guard references index var | `CapType::Notification => {` |
-| 15696 | index | free_residual_object | INVARIANT-PROTECTED | prior guard references index var | `if let Some(ref mut entry) =` |
-| 15734 | sub | free_untyped_object | INVARIANT-PROTECTED | operand bounds established (const sizes, match-arm ranges, handle ids>=1, or che | `let obj_id = handle.id;` |
+| 13000 | ok_or | <top> | OK | honest: Option->Result error introduction (propagates) | `.ok_or(DepositCommitError::PeerGone(` |
+| 13015 | let_else | <top> | OK | let-if-else ternary or else-diverges (not an error swallow) | `let owner_window_phys = if owner_is_peer {` |
+| 13075 | ok_or | resolve_ipc_window | OK | honest: Option->Result error introduction (propagates) | `.ok_or("declared receive window slot index overflow")?;` |
+| 13099 | let_else | ipc_recv_window_fits | OK | else-diverges (return/continue/Err) | `let Some((binding, root)) = info else {` |
+| 13102 | let_else | ipc_recv_window_fits | OK | else-diverges (return/continue/Err) | `let Some(binding) = binding else {` |
+| 13105 | let_else | ipc_recv_window_fits | OK | else-diverges (return/continue/Err) | `let Some(root) = root else {` |
+| 13147 | unreachable | ipc_endpoint_send_window_check | INVARIANT-PROTECTED | enum-contract: blocking send never yields WouldBlock | `crate::ipc::endpoint::SendResult::WouldBlock => unreachable!(` |
+| 13185 | unreachable | ipc_endpoint_send_nb_window_ch | INVARIANT-PROTECTED | enum-contract: nonblocking send never yields Blocked | `crate::ipc::endpoint::SendResult::Blocked => unreachable!(` |
+| 13233 | let_else | <top> | OK | else-diverges (return/continue/Err) | `let Some(sender_idx) = head else { break };` |
+| 13237 | unwrap_or | <top> | OK | Option default (not a fallible-op swallow) | `.unwrap_or(0);` |
+| 13307 | ok_or | resolve_ipc_buffer_frame | OK | honest: Option->Result error introduction (propagates) | `.ok_or("invalid IPC buffer frame capability pointer")?;` |
+| 13319 | ok_or | resolve_ipc_buffer_frame | OK | honest: Option->Result error introduction (propagates) | `.ok_or("IPC buffer frame object is absent")?;` |
+| 13328 | ok_or | test_create_cnode | TEST-SCOPE | cfg(test)/test-fn | `self.alloc_cnode(CNode::new(radix_bits, 0, 0).ok_or("test CNode allocation faile` |
+| 13348 | let_else | place | TEST-SCOPE | cfg(test)/test-fn | `let Some(next) = slot.generation.checked_add(1) else {` |
+| 13368 | sub | test_materialize_object | TEST-SCOPE | cfg(test)/test-fn | `let idx = (cap.object_ref - 1) as usize;` |
+| 13385 | shl | test_materialize_object | TEST-SCOPE | cfg(test)/test-fn | `phys_base: PhysAddr::new(cap.object_ref << 12),` |
+| 13445 | let_else | test_untyped_cap_edge | TEST-SCOPE | cfg(test)/test-fn | `let Some(cnode) = slot.object.as_ref() else {` |
+| 13583 | mul | test_create_frame | TEST-SCOPE | cfg(test)/test-fn | `phys_base: PhysAddr::new(0x1_0000_0000u64 + (slot as u64 * 0x1000)),` |
+| 13610 | mul | test_create_frame_2m | TEST-SCOPE | cfg(test)/test-fn | `phys_base: PhysAddr::new(0x2_0000_0000u64 + (slot as u64 * 0x20_0000)),` |
+| 13637 | mul | test_create_frame_1g | TEST-SCOPE | cfg(test)/test-fn | `phys_base: PhysAddr::new(0x4_0000_0000u64 + (slot as u64 * 0x4000_0000)),` |
+| 13709 | unwrap_or | test_sharedframe_install_count | TEST-SCOPE | cfg(test)/test-fn | `.unwrap_or(0)` |
+| 13744 | unwrap_or | test_dma_domain_generation | TEST-SCOPE | cfg(test)/test-fn | `.unwrap_or(0)` |
+| 13818 | let_else | caller_has_tcb_write_cap_for_v | OK | else-diverges (return/continue/Err) | `let Some(root_cnode) = self.cnode(caller_root.id) else {` |
+| 13822 | let_else | caller_has_tcb_write_cap_for_v | OK | let-if-else ternary or else-diverges (not an error swallow) | `if let Some(cap) = root_cnode.get(slot_idx) {` |
+| 13837 | unwrap_or | caller_has_tcb_write_cap_for_v | OK | Option default (not a fallible-op swallow) | `.unwrap_or((PhysAddr::ZERO, 0));` |
+| 13871 | index | remove_thread_from_ipc_queues | INVARIANT-PROTECTED | container/idx invariant: thread_idx validated < MAX_THREADS at door decode/calle | `let (blocked_on, has_links) = crate::sched::scheduler::THREADS[thread_idx]` |
+| 13880 | unwrap_or | remove_thread_from_ipc_queues | OK | Option default (not a fallible-op swallow) | `.unwrap_or((None, false));` |
+| 13927 | index | purge_ipc_waiter | INVARIANT-PROTECTED | container/idx invariant: thread_idx validated < MAX_THREADS at door decode/calle | `let live = crate::sched::scheduler::THREADS[thread_idx]` |
+| 13933 | let_else | purge_ipc_waiter | OK | else-diverges (return/continue/Err) | `let Some(expected) = expected else { return };` |
+| 13969 | ok_or | resolve_bound_notification | OK | honest: Option->Result error introduction (propagates) | `.ok_or("invalid bound notification capability pointer")?;` |
+| 13995 | ok_or | bind_notification_to_tcb | OK | honest: Option->Result error introduction (propagates) | `.ok_or("bound notification object is absent")?;` |
+| 14039 | index | clear_bound_notification_for_t | INVARIANT-PROTECTED | prior guard references index var | `if let Some(ref mut entry) = *crate::sched::scheduler::THREADS[thread_idx].lock(` |
+| 14053 | let_else | clear_bound_pairing_of_notific | OK | else-diverges (return/continue/Err) | `let Some((idx, bound_gen)) = bound else { return };` |
+| 14054 | index | clear_bound_pairing_of_notific | INVARIANT-PROTECTED | prior guard references index var | `if let Some(ref mut entry) = *crate::sched::scheduler::THREADS[idx].lock() {` |
+| 14162 | unwrap_or | signal_deliver_legs | OK | Option default (not a fallible-op swallow) | `.unwrap_or(false);` |
+| 14171 | unwrap_or | signal_deliver_legs | OK | Option default (not a fallible-op swallow) | `.unwrap_or(false);` |
+| 14176 | unwrap_or | signal_deliver_legs | OK | Option default (not a fallible-op swallow) | `.unwrap_or(0);` |
+| 14224 | index | consume_bound_notification_wor | INVARIANT-PROTECTED | container/idx invariant: thread_idx validated < MAX_THREADS at door decode/calle | `let bound = crate::sched::scheduler::THREADS[thread_idx]` |
+| 14260 | let_else | test_set_slot_parent | TEST-SCOPE | cfg(test)/test-fn | `let Some(table) = cap_type.registry_table() else {` |
+| 14443 | index | <top> | INVARIANT-PROTECTED | container/idx invariant: comptime-sized array/literal-index | `out: &mut [u64; MAX_REGISTRY_TCBS],` |
+| 14458 | index | <top> | INVARIANT-PROTECTED | prior guard references index var | `out[count] = (i + 1) as u64;` |
+| 14636 | unsafe | is_address_in_usable_ram | INVARIANT-PROTECTED | SAFETY contract: the static is written once during init before concurrent reader | `let boot_info = unsafe { crate::BOOT_INFO };` |
+| 14643 | let_else | is_address_in_usable_ram | OK | else-diverges (return/continue/Err) | `let Some(window_end) = phys_addr.checked_add(size) else {` |
+| 14653 | let_else | is_address_in_usable_ram | OK | else-diverges (return/continue/Err) | `let Some(region_end) = region.start.checked_add(region.size) else {` |
+| 14804 | index | <top> | INVARIANT-PROTECTED | container/idx invariant: idx bound established upstream in fn (see evidence) | `candidates: &'a [(CapType, ObjectHandle)],` |
+| 14936 | index | destroy_cspace_with | INVARIANT-PROTECTED | prior bounds check in fn | `let id = tree[scan];` |
+| 14938 | let_else | destroy_cspace_with | OK | else-diverges (return/continue/Err) | `let Some(cnode) = space.cnode(id) else {` |
+| 14973 | let_else | destroy_cspace_with | OK | else-diverges (return/continue/Err) | `let Some(cnode) = space.cnode(id) else {` |
+| 15002 | index | destroy_cspace_with | INVARIANT-PROTECTED | container/idx invariant: idx bound established upstream in fn (see evidence) | `candidates: &candidates[..],` |
+| 15115 | let_else | reclaim_pass | OK | else-diverges (return/continue/Err) | `let Some(cnode) = space.cnode_mut(id) else {` |
+| 15172 | let_else | reclaim_pass | OK | else-diverges (return/continue/Err) | `let Some(cnode) = cnode_slot.object.as_ref() else {` |
+| 15177 | let_else | reclaim_pass | OK | else-diverges (return/continue/Err) | `let Some(cap) = cnode.get(i) else {` |
+| 15198 | let_else | reclaim_pass | OK | else-diverges (return/continue/Err) | `let Some(cnode) = cnode_slot.object.as_mut() else {` |
+| 15345 | let_else | reclaim_pass | OK | let-if-else ternary or else-diverges (not an error swallow) | `let owner_is_candidate = if let Some(vcpu) = space.vcpu_object(obj_id) {` |
+| 15476 | let_else | reclaim_pass | OK | else-diverges (return/continue/Err) | `let Some(cnode) = cnode_slot.object.as_mut() else {` |
+| 15480 | let_else | reclaim_pass | OK | else-diverges (return/continue/Err) | `let Some(slot_cap) = cnode.get(i) else {` |
+| 15546 | unwrap_or | reclaim_pass | OK | Option/sentinel default on internal value (not Result discard) | `.unwrap_or(ObjectHandle {` |
+| 15553 | index | reclaim_pass | INVARIANT-PROTECTED | container/idx invariant: idx bound established upstream in fn (see evidence) | `space.cnodes[(root_cnode_id - 1) as usize].object = None;` |
+| 15553 | sub | reclaim_pass | INVARIANT-PROTECTED | subtrahend bound-checked in fn | `space.cnodes[(root_cnode_id - 1) as usize].object = None;` |
+| 15594 | sub | free_residual_object | INVARIANT-PROTECTED | operand bounds established (const sizes, match-arm ranges, handle ids>=1, or che | `let slot_idx = (handle.id - 1) as usize;` |
+| 15606 | index | free_residual_object | INVARIANT-PROTECTED | prior guard references index var | `if let Some(cnode) = self.cnodes[slot_idx].object.take() {` |
+| 15618 | let_else | free_residual_object | OK | else-diverges (return/continue/Err) | `let Some(cap) = cnode.get(i) else {` |
+| 15661 | index | free_residual_object | INVARIANT-PROTECTED | prior guard references index var | `self.tcbs[slot_idx].object = None;` |
+| 15670 | index | free_residual_object | INVARIANT-PROTECTED | prior guard references index var | `if let Some(mut ep) = self.endpoints[slot_idx].object.take() {` |
+| 15687 | index | free_residual_object | INVARIANT-PROTECTED | prior guard references index var | `if let Some(mut notif) = self.notifications[slot_idx].object.take() {` |
+| 15697 | index | free_residual_object | INVARIANT-PROTECTED | prior guard references index var | `*crate::sched::scheduler::THREADS[bidx].lock()` |
+| 15735 | sub | free_untyped_object | INVARIANT-PROTECTED | operand bounds established (const sizes, match-arm ranges, handle ids>=1, or che | `let slot_idx = (obj_id - 1) as usize;` |
 | 15735 | let_else | free_untyped_object | OK | else-diverges (return/continue/Err) | `let slot_idx = (obj_id - 1) as usize;` |
-| 15738 | let_else | free_untyped_object | OK | else-diverges (return/continue/Err) | `};` |
-| 15751 | shl | free_untyped_object | INVARIANT-PROTECTED | shift amount from bit-scan (< width of type) | `(untyped.base, untyped.size_bits(), untyped.provenance);` |
-| 15772 | index | free_untyped_object | INVARIANT-PROTECTED | prior guard references index var | `}` |
-| 15793 | sub | free_frame_object | INVARIANT-PROTECTED | operand bounds established (const sizes, match-arm ranges, handle ids>=1, or che | `let obj_id = handle.id;` |
-| 15817 | let_else | free_frame_object | OK | else-diverges (return/continue/Err) | `}` |
-| 15820 | let_else | free_frame_object | OK | else-diverges (return/continue/Err) | `};` |
-| 15825 | shl | free_frame_object | INVARIANT-PROTECTED | shift amount from bit-scan (< width of type) | `frame.phys_base(),` |
-| 15849 | index | free_frame_object | INVARIANT-PROTECTED | prior guard references index var | `}` |
+| 15739 | let_else | free_untyped_object | OK | else-diverges (return/continue/Err) | `let Some(untyped) = slot.object.as_ref() else {` |
+| 15752 | shl | free_untyped_object | INVARIANT-PROTECTED | shift amount from bit-scan (< width of type) | `let len = 1u64 << size_bits;` |
+| 15773 | index | free_untyped_object | INVARIANT-PROTECTED | prior guard references index var | `self.untypeds[slot_idx].object = None;` |
+| 15794 | sub | free_frame_object | INVARIANT-PROTECTED | operand bounds established (const sizes, match-arm ranges, handle ids>=1, or che | `let slot_idx = (obj_id - 1) as usize;` |
+| 15818 | let_else | free_frame_object | OK | else-diverges (return/continue/Err) | `let Some(slot) = self.frames.get(slot_idx) else {` |
+| 15821 | let_else | free_frame_object | OK | else-diverges (return/continue/Err) | `let Some(frame) = slot.object.as_ref() else {` |
+| 15826 | shl | free_frame_object | INVARIANT-PROTECTED | shift amount from bit-scan (< width of type) | `1u64 << frame.size_bits(),` |
+| 15850 | index | free_frame_object | INVARIANT-PROTECTED | prior guard references index var | `self.frames[slot_idx].object = None;` |
 | 15892 | let_else | unmap_frame_translations | OK | else-diverges (return/continue/Err) | `let obj_id = handle.id;` |
-| 16014 | shl | unmap_frame_translations | INVARIANT-PROTECTED | shift amount from bit-scan (< width of type) | `let phys = phys_base.as_u64();` |
-| 16016 | let_else | unmap_frame_translations | OK | else-diverges (return/continue/Err) | `for gmem_slot in self.gmems.iter_mut() {` |
-| 16039 | shl | unmap_frame_translations | INVARIANT-PROTECTED | shift amount from bit-scan (< width of type) | `// gpa?hpa relation of the snapshot.` |
-| 16042 | div | unmap_frame_translations | INVARIANT-PROTECTED | divisor nonzero: const PAGE_SIZE/len>=1 queue/NonZero/num_colors>=1/timer_initia | `let ov_hi = frame_end.min(iv.hpa_end());` |
-| 16042 | sub | unmap_frame_translations | INVARIANT-PROTECTED | operand bounds established (const sizes, match-arm ranges, handle ids>=1, or che | `let ov_hi = frame_end.min(iv.hpa_end());` |
-| 16042 | mul | unmap_frame_translations | OK | no real multiplication (deref/ptr syntax) | `let ov_hi = frame_end.min(iv.hpa_end());` |
-| 16085 | unwrap_or | reclaim_pins | OK | Option default (not a fallible-op swallow) | `})` |
-| 16087 | unwrap_or | reclaim_pins | OK | Option default (not a fallible-op swallow) | `})` |
-| 16094 | let_else | reclaim_pins | OK | else-diverges (return/continue/Err) | `}` |
-| 16103 | let_else | reclaim_pins | OK | else-diverges (return/continue/Err) | `// its vcpu_table -- `free_vm` would detach them.` |
-| 16122 | let_else | reclaim_pins | OK | else-diverges (return/continue/Err) | `// else is retained for the 19.9 kernel-initiated quiesce.` |
-| 16149 | let_else | reclaim_pins | OK | else-diverges (return/continue/Err) | `CapType::Frame \| CapType::IoMem => {` |
-| 16159 | let_else | reclaim_pins | OK | else-diverges (return/continue/Err) | `CapType::Untyped => {` |
-| 16237 | index | occupied_slot_at | INVARIANT-PROTECTED | prior guard references index var | `if off < self.$table.len() {` |
-| 16263 | index | occupied_slot_at | INVARIANT-PROTECTED | prior bounds check in fn | `if off < self.frames.len() {` |
+| 16015 | shl | unmap_frame_translations | INVARIANT-PROTECTED | shift amount from bit-scan (< width of type) | `let frame_end = phys + (1u64 << frame_size_bits);` |
+| 16017 | let_else | unmap_frame_translations | OK | else-diverges (return/continue/Err) | `let Some(gmem) = gmem_slot.object.as_mut() else {` |
+| 16040 | shl | unmap_frame_translations | INVARIANT-PROTECTED | shift amount from bit-scan (< width of type) | `let leaf_len = 1u64 << iv.granule_bits;` |
+| 16043 | div | unmap_frame_translations | INVARIANT-PROTECTED | divisor nonzero: const PAGE_SIZE/len>=1 queue/NonZero/num_colors>=1/timer_initia | `let mut off = ((ov_lo - iv.hpa_base) / leaf_len) * leaf_len;` |
+| 16043 | sub | unmap_frame_translations | INVARIANT-PROTECTED | operand bounds established (const sizes, match-arm ranges, handle ids>=1, or che | `let mut off = ((ov_lo - iv.hpa_base) / leaf_len) * leaf_len;` |
+| 16043 | mul | unmap_frame_translations | OK | no real multiplication (deref/ptr syntax) | `let mut off = ((ov_lo - iv.hpa_base) / leaf_len) * leaf_len;` |
+| 16086 | unwrap_or | reclaim_pins | OK | Option default (not a fallible-op swallow) | `.unwrap_or(false)` |
+| 16088 | unwrap_or | reclaim_pins | OK | Option default (not a fallible-op swallow) | `.unwrap_or(false);` |
+| 16095 | let_else | reclaim_pins | OK | else-diverges (return/continue/Err) | `let Some(vcpu) = self.vcpu_object(obj_id) else {` |
+| 16104 | let_else | reclaim_pins | OK | else-diverges (return/continue/Err) | `let Some(vm_obj) = self.vm_object(obj_id) else {` |
+| 16123 | let_else | reclaim_pins | OK | else-diverges (return/continue/Err) | `let Some(domain) = self.dma_domain_object(obj_id) else {` |
+| 16150 | let_else | reclaim_pins | OK | else-diverges (return/continue/Err) | `let Some(frame) = self.frame_object(obj_id) else {` |
+| 16160 | let_else | reclaim_pins | OK | else-diverges (return/continue/Err) | `let Some(slot) = Self::slot(&self.untypeds, obj_id) else {` |
+| 16238 | index | occupied_slot_at | INVARIANT-PROTECTED | prior guard references index var | `let slot = &self.$table[off];` |
+| 16264 | index | occupied_slot_at | INVARIANT-PROTECTED | prior bounds check in fn | `let slot = &self.frames[off];` |
 | 16265 | let_else | occupied_slot_at | OK | else/arm propagates (return/continue/Err) | `let frame = slot.object.as_ref()?;` |
-| 16267 | shl | occupied_slot_at | INVARIANT-PROTECTED | shift amount from bit-scan (< width of type) | `frame.phys_base().as_u64(),` |
-| 16310 | let_else | orphan_sweep | OK | else-diverges (return/continue/Err) | `};` |
-| 16385 | unwrap_or | process_exit_shared_sibling_ga | OK | Option/sentinel default on internal value (not Result discard) | `.map(\|(vs_match, cs_match, _)\| vs_match \|\| cs_match)` |
-| 16502 | let_else | object_referenced | OK | else-diverges (return/continue/Err) | `for slot in self.cnodes.iter() {` |
-| 16537 | let_else | object_referenced_valid | OK | else-diverges (return/continue/Err) | `for slot in self.cnodes.iter() {` |
-| 16670 | let_else | park_preflight | OK | else-diverges (return/continue/Err) | `}` |
-| 16706 | let_else | park_preflight | OK | else-diverges (return/continue/Err) | `}` |
+| 16268 | shl | occupied_slot_at | INVARIANT-PROTECTED | shift amount from bit-scan (< width of type) | `1u64 << frame.size_bits(),` |
+| 16311 | let_else | orphan_sweep | OK | else-diverges (return/continue/Err) | `let Some((cap_type, handle)) = self.occupied_slot_at(at) else {` |
+| 16386 | unwrap_or | process_exit_shared_sibling_ga | OK | Option/sentinel default on internal value (not Result discard) | `.unwrap_or(false);` |
+| 16503 | let_else | object_referenced | OK | else-diverges (return/continue/Err) | `let Some(cnode) = slot.object.as_ref() else {` |
+| 16538 | let_else | object_referenced_valid | OK | else-diverges (return/continue/Err) | `let Some(cnode) = slot.object.as_ref() else {` |
+| 16671 | let_else | park_preflight | OK | else-diverges (return/continue/Err) | `let Some(vcpu) = self.vcpu_object_mut(opt) else {` |
+| 16707 | let_else | park_preflight | OK | else-diverges (return/continue/Err) | `let Some(vcpu) = self.vcpu_object_mut(obj_id) else {` |
 | 16751 | let_else | free_vcpu | OK | else-diverges (return/continue/Err) | `let vcpu_id = handle.id;` |
-| 16766 | if_let_err | free_vcpu | OK | else/arm propagates (return/continue/Err) | `vcpu.dying_mirror.store(true, core::sync::atomic::Ordering::Release);` |
-| 16779 | index | free_vcpu | INVARIANT-PROTECTED | prior guard references index var | `if vm.vcpu_table.get(table_slot) == Some(&Some(vcpu_id)) {` |
-| 16783 | shl | free_vcpu | INVARIANT-PROTECTED | shift amount < width: size_bits door-bounded, idx<64 via sreg decode, cpu/logica | `let mut bus = vm.guest_apic.lock();` |
-| 16789 | index | free_vcpu | INVARIANT-PROTECTED | container/idx invariant: idx bound established upstream in fn (see evidence) | `` |
-| 16789 | sub | free_vcpu | INVARIANT-PROTECTED | operand bounds established (const sizes, match-arm ranges, handle ids>=1, or che | `` |
+| 16767 | if_let_err | free_vcpu | OK | else/arm propagates (return/continue/Err) | `if let Err(reason) = vcpu.detach() {` |
+| 16780 | index | free_vcpu | INVARIANT-PROTECTED | prior guard references index var | `vm.vcpu_table[table_slot] = None;` |
+| 16784 | shl | free_vcpu | INVARIANT-PROTECTED | shift amount < width: size_bits door-bounded, idx<64 via sreg decode, cpu/logica | `bus.populated &= !(1 << table_slot);` |
+| 16790 | index | free_vcpu | INVARIANT-PROTECTED | container/idx invariant: idx bound established upstream in fn (see evidence) | `self.vcpus[(vcpu_id - 1) as usize].object = None;` |
+| 16790 | sub | free_vcpu | INVARIANT-PROTECTED | operand bounds established (const sizes, match-arm ranges, handle ids>=1, or che | `self.vcpus[(vcpu_id - 1) as usize].object = None;` |
 | 16815 | let_else | free_vm | OK | else-diverges (return/continue/Err) | `let vm_id = handle.id;` |
-| 16864 | index | free_vm | INVARIANT-PROTECTED | container/idx invariant: idx bound established upstream in fn (see evidence) | `` |
-| 16864 | sub | free_vm | INVARIANT-PROTECTED | operand bounds established (const sizes, match-arm ranges, handle ids>=1, or che | `` |
+| 16865 | index | free_vm | INVARIANT-PROTECTED | container/idx invariant: idx bound established upstream in fn (see evidence) | `self.vms[(vm_id - 1) as usize].object = None;` |
+| 16865 | sub | free_vm | INVARIANT-PROTECTED | operand bounds established (const sizes, match-arm ranges, handle ids>=1, or che | `self.vms[(vm_id - 1) as usize].object = None;` |
 | 16888 | let_else | free_gmem | OK | else-diverges (return/continue/Err) | `let gmem_id = handle.id;` |
-| 16927 | index | free_gmem | INVARIANT-PROTECTED | container/idx invariant: idx bound established upstream in fn (see evidence) | `` |
-| 16927 | sub | free_gmem | INVARIANT-PROTECTED | operand bounds established (const sizes, match-arm ranges, handle ids>=1, or che | `` |
+| 16928 | index | free_gmem | INVARIANT-PROTECTED | container/idx invariant: idx bound established upstream in fn (see evidence) | `self.gmems[(gmem_id - 1) as usize].object = None;` |
+| 16928 | sub | free_gmem | INVARIANT-PROTECTED | operand bounds established (const sizes, match-arm ranges, handle ids>=1, or che | `self.gmems[(gmem_id - 1) as usize].object = None;` |
 | 16944 | let_else | free_dma_domain | OK | else-diverges (return/continue/Err) | `let domain_id = handle.id;` |
-| 16976 | let_else | free_dma_domain | OK | else-diverges (return/continue/Err) | `{` |
-| 16998 | index | free_dma_domain | INVARIANT-PROTECTED | container/idx invariant: idx bound established upstream in fn (see evidence) | `}` |
-| 16998 | sub | free_dma_domain | INVARIANT-PROTECTED | operand bounds established (const sizes, match-arm ranges, handle ids>=1, or che | `}` |
-| 17038 | let_else | dma_domain_teardown_preflight | OK | else-diverges (return/continue/Err) | `}` |
-| 17075 | let_else | object_referenced_valid_outsid | OK | else-diverges (return/continue/Err) | `}` |
-| 17106 | let_else | a2_cspace_destroy_self_test | OK | else-diverges (return/continue/Err) | `` |
-| 17121 | let_else | a2_cspace_destroy_self_test | OK | else-diverges (return/continue/Err) | `};` |
-| 17131 | let_else | a2_cspace_destroy_self_test | OK | else-diverges (return/continue/Err) | `let counts_mid = registry_counts();` |
+| 16977 | let_else | free_dma_domain | OK | else-diverges (return/continue/Err) | `let Some(domain) = self.dma_domain_object_mut(domain_id) else {` |
+| 16999 | index | free_dma_domain | INVARIANT-PROTECTED | container/idx invariant: idx bound established upstream in fn (see evidence) | `self.dma_domains[(domain_id - 1) as usize].object = None;` |
+| 16999 | sub | free_dma_domain | INVARIANT-PROTECTED | operand bounds established (const sizes, match-arm ranges, handle ids>=1, or che | `self.dma_domains[(domain_id - 1) as usize].object = None;` |
+| 17039 | let_else | dma_domain_teardown_preflight | OK | else-diverges (return/continue/Err) | `let Some(domain) = self.dma_domain_object(obj_id) else {` |
+| 17076 | let_else | object_referenced_valid_outsid | OK | else-diverges (return/continue/Err) | `let Some(cnode) = opt.object.as_ref() else {` |
+| 17107 | let_else | a2_cspace_destroy_self_test | BOOT-ONLY | in-kernel self-test fn | `let Ok(root_cap) = create_minimal_root_cspace() else {` |
+| 17122 | let_else | a2_cspace_destroy_self_test | BOOT-ONLY | in-kernel self-test fn | `let Some(ut_cap) = ut_cap else {` |
+| 17131 | let_else | a2_cspace_destroy_self_test | BOOT-ONLY | in-kernel self-test fn | `let counts_mid = registry_counts();` |
 
 ### `cap/untyped.rs` (11 sites)
 
@@ -2914,15 +2914,15 @@ Verdicts: CONFIRMED-USER-PANIC / SUSPECT / BOOT-ONLY / INVARIANT / OK / TEST-SCO
 
 | line | kind | fn | verdict | basis | site |
 |------|------|----|---------|-------|------|
-| 12 | unwrap | native_parts | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `manifest_version: ManifestVersion::new(1, 0).unwrap(),` |
-| 13 | unwrap | native_parts | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `component_id: ComponentId::new("org.example.app").unwrap(),` |
-| 15 | unwrap | native_parts | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `component_version: ComponentVersion::new(1, 0, 0).unwrap(),` |
-| 18 | unwrap | native_parts | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `entrypoint: SourceEntrypoint::Native(NativeSymbol::new("main").unwrap()),` |
-| 27 | unwrap | linux_parts | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `manifest_version: ManifestVersion::new(1, 0).unwrap(),` |
-| 28 | unwrap | linux_parts | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `component_id: ComponentId::new("org.example.svc").unwrap(),` |
-| 30 | unwrap | linux_parts | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `component_version: ComponentVersion::new(2, 1, 3).unwrap(),` |
-| 33 | unwrap | linux_parts | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `entrypoint: SourceEntrypoint::Linux(LinuxGuestExecutable::new("/usr/bin/svc").un` |
-| 41 | unwrap | src | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `SourceManifest::try_from_parts(parts).unwrap()` |
+| 12 | unwrap | native_parts | TEST-SCOPE | inside #[cfg(test)] host-test module | `manifest_version: ManifestVersion::new(1, 0).unwrap(),` |
+| 13 | unwrap | native_parts | TEST-SCOPE | inside #[cfg(test)] host-test module | `component_id: ComponentId::new("org.example.app").unwrap(),` |
+| 15 | unwrap | native_parts | TEST-SCOPE | inside #[cfg(test)] host-test module | `component_version: ComponentVersion::new(1, 0, 0).unwrap(),` |
+| 18 | unwrap | native_parts | TEST-SCOPE | inside #[cfg(test)] host-test module | `entrypoint: SourceEntrypoint::Native(NativeSymbol::new("main").unwrap()),` |
+| 27 | unwrap | linux_parts | TEST-SCOPE | inside #[cfg(test)] host-test module | `manifest_version: ManifestVersion::new(1, 0).unwrap(),` |
+| 28 | unwrap | linux_parts | TEST-SCOPE | inside #[cfg(test)] host-test module | `component_id: ComponentId::new("org.example.svc").unwrap(),` |
+| 30 | unwrap | linux_parts | TEST-SCOPE | inside #[cfg(test)] host-test module | `component_version: ComponentVersion::new(2, 1, 3).unwrap(),` |
+| 33 | unwrap | linux_parts | TEST-SCOPE | inside #[cfg(test)] host-test module | `entrypoint: SourceEntrypoint::Linux(LinuxGuestExecutable::new("/usr/bin/svc").un` |
+| 41 | unwrap | src | TEST-SCOPE | inside #[cfg(test)] host-test module | `SourceManifest::try_from_parts(parts).unwrap()` |
 | 50 | assert_eq | native_minimal | TEST-SCOPE | cfg(test)/test-fn | `assert_eq!(c.manifest_version().major(), 1);` |
 | 51 | assert_eq | native_minimal | TEST-SCOPE | cfg(test)/test-fn | `assert_eq!(c.manifest_version().minor(), 0);` |
 | 52 | assert_eq | native_minimal | TEST-SCOPE | cfg(test)/test-fn | `assert_eq!(c.component_id().as_str(), "org.example.app");` |
@@ -3550,7 +3550,7 @@ Verdicts: CONFIRMED-USER-PANIC / SUSPECT / BOOT-ONLY / INVARIANT / OK / TEST-SCO
 
 | line | kind | fn | verdict | basis | site |
 |------|------|----|---------|-------|------|
-| 5 | unwrap | service | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `ServiceId::new(value).unwrap()` |
+| 5 | unwrap | service | TEST-SCOPE | inside #[cfg(test)] host-test module | `ServiceId::new(value).unwrap()` |
 | 36 | assert_eq | every_vocabulary_variant_has_c | TEST-SCOPE | cfg(test)/test-fn | `assert_eq!(filesystem.scope(), FilesystemScope::SharedData);` |
 | 37 | assert_eq | every_vocabulary_variant_has_c | TEST-SCOPE | cfg(test)/test-fn | `assert_eq!(filesystem.access(), FilesystemAccess::ReadWrite);` |
 | 44 | assert_eq | every_vocabulary_variant_has_c | TEST-SCOPE | cfg(test)/test-fn | `assert_eq!(network.scope(), NetworkScope::Internet);` |
@@ -3878,8 +3878,8 @@ Verdicts: CONFIRMED-USER-PANIC / SUSPECT / BOOT-ONLY / INVARIANT / OK / TEST-SCO
 
 | line | kind | fn | verdict | basis | site |
 |------|------|----|---------|-------|------|
-| 7 | unwrap | svc | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `ServiceId::new(s).unwrap()` |
-| 15 | unwrap | dep_cmp | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `DependencyId::from_component(ComponentId::new(s).unwrap())` |
+| 7 | unwrap | svc | TEST-SCOPE | inside #[cfg(test)] host-test module | `ServiceId::new(s).unwrap()` |
+| 15 | unwrap | dep_cmp | TEST-SCOPE | inside #[cfg(test)] host-test module | `DependencyId::from_component(ComponentId::new(s).unwrap())` |
 | 22 | unwrap | provided_empty | TEST-SCOPE | cfg(test)/test-fn | `let p = ProvidedServiceDeclarations::try_from_slice(&[]).unwrap();` |
 | 23 | assert_eq | provided_empty | TEST-SCOPE | cfg(test)/test-fn | `assert_eq!(p.len(), 0);` |
 | 24 | assert | provided_empty | TEST-SCOPE | cfg(test)/test-fn | `assert!(p.is_empty());` |
@@ -3966,15 +3966,15 @@ Verdicts: CONFIRMED-USER-PANIC / SUSPECT / BOOT-ONLY / INVARIANT / OK / TEST-SCO
 
 | line | kind | fn | verdict | basis | site |
 |------|------|----|---------|-------|------|
-| 12 | unwrap | svc | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `ServiceId::new(s).unwrap()` |
-| 15 | unwrap | cmp | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `ComponentId::new(s).unwrap()` |
-| 26 | unwrap | empty_decls | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `ProvidedServiceDeclarations::try_from_slice(&[]).unwrap(),` |
-| 27 | unwrap | empty_decls | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `RequiredDependencyDeclarations::try_from_slice(&[]).unwrap(),` |
-| 33 | unwrap | decls | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `ProvidedServiceDeclarations::try_from_slice(provided).unwrap(),` |
-| 34 | unwrap | decls | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `RequiredDependencyDeclarations::try_from_slice(required).unwrap(),` |
-| 40 | unwrap | v2_parts | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `manifest_version: ManifestVersion::new(2, 0).unwrap(),` |
-| 43 | unwrap | v2_parts | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `component_version: ComponentVersion::new(1, 0, 0).unwrap(),` |
-| 46 | unwrap | v2_parts | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `entrypoint: SourceEntrypoint::Native(NativeSymbol::new("main").unwrap()),` |
+| 12 | unwrap | svc | TEST-SCOPE | inside #[cfg(test)] host-test module | `ServiceId::new(s).unwrap()` |
+| 15 | unwrap | cmp | TEST-SCOPE | inside #[cfg(test)] host-test module | `ComponentId::new(s).unwrap()` |
+| 26 | unwrap | empty_decls | TEST-SCOPE | inside #[cfg(test)] host-test module | `ProvidedServiceDeclarations::try_from_slice(&[]).unwrap(),` |
+| 27 | unwrap | empty_decls | TEST-SCOPE | inside #[cfg(test)] host-test module | `RequiredDependencyDeclarations::try_from_slice(&[]).unwrap(),` |
+| 33 | unwrap | decls | TEST-SCOPE | inside #[cfg(test)] host-test module | `ProvidedServiceDeclarations::try_from_slice(provided).unwrap(),` |
+| 34 | unwrap | decls | TEST-SCOPE | inside #[cfg(test)] host-test module | `RequiredDependencyDeclarations::try_from_slice(required).unwrap(),` |
+| 40 | unwrap | v2_parts | TEST-SCOPE | inside #[cfg(test)] host-test module | `manifest_version: ManifestVersion::new(2, 0).unwrap(),` |
+| 43 | unwrap | v2_parts | TEST-SCOPE | inside #[cfg(test)] host-test module | `component_version: ComponentVersion::new(1, 0, 0).unwrap(),` |
+| 46 | unwrap | v2_parts | TEST-SCOPE | inside #[cfg(test)] host-test module | `entrypoint: SourceEntrypoint::Native(NativeSymbol::new("main").unwrap()),` |
 | 56 | unwrap | valid_minimal | TEST-SCOPE | cfg(test)/test-fn | `let v2 = SourceManifestV2::try_from_parts(v2_parts(empty_decls())).unwrap();` |
 | 57 | assert_eq | valid_minimal | TEST-SCOPE | cfg(test)/test-fn | `assert_eq!(v2.manifest_version().major(), 2);` |
 | 58 | assert_eq | valid_minimal | TEST-SCOPE | cfg(test)/test-fn | `assert_eq!(v2.manifest_version().minor(), 0);` |
@@ -4039,12 +4039,12 @@ Verdicts: CONFIRMED-USER-PANIC / SUSPECT / BOOT-ONLY / INVARIANT / OK / TEST-SCO
 
 | line | kind | fn | verdict | basis | site |
 |------|------|----|---------|-------|------|
-| 12 | unwrap | base | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `component_id: ComponentId::new("org.example.app").unwrap(),` |
-| 14 | unwrap | base | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `component_version: ComponentVersion::new(1, 2, 3).unwrap(),` |
-| 17 | unwrap | base | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `entrypoint: SourceEntrypoint::Native(NativeSymbol::new("main").unwrap()),` |
-| 22 | unwrap | base | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `super::super::ProvidedServiceDeclarations::try_from_slice(&[]).unwrap(),` |
-| 23 | unwrap | base | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `super::super::RequiredDependencyDeclarations::try_from_slice(&[]).unwrap(),` |
-| 25 | unwrap | base | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `capability_requests: CapabilityRequestDeclarations::try_from_slice(&[]).unwrap()` |
+| 12 | unwrap | base | TEST-SCOPE | inside #[cfg(test)] host-test module | `component_id: ComponentId::new("org.example.app").unwrap(),` |
+| 14 | unwrap | base | TEST-SCOPE | inside #[cfg(test)] host-test module | `component_version: ComponentVersion::new(1, 2, 3).unwrap(),` |
+| 17 | unwrap | base | TEST-SCOPE | inside #[cfg(test)] host-test module | `entrypoint: SourceEntrypoint::Native(NativeSymbol::new("main").unwrap()),` |
+| 22 | unwrap | base | TEST-SCOPE | inside #[cfg(test)] host-test module | `super::super::ProvidedServiceDeclarations::try_from_slice(&[]).unwrap(),` |
+| 23 | unwrap | base | TEST-SCOPE | inside #[cfg(test)] host-test module | `super::super::RequiredDependencyDeclarations::try_from_slice(&[]).unwrap(),` |
+| 25 | unwrap | base | TEST-SCOPE | inside #[cfg(test)] host-test module | `capability_requests: CapabilityRequestDeclarations::try_from_slice(&[]).unwrap()` |
 | 32 | unwrap | minimal_and_full_v3_are_struct | TEST-SCOPE | cfg(test)/test-fn | `SourceManifestV3::try_from_parts(base(ManifestVersion::new(3, 0).unwrap())).unwr` |
 | 32 | unwrap | minimal_and_full_v3_are_struct | TEST-SCOPE | cfg(test)/test-fn | `SourceManifestV3::try_from_parts(base(ManifestVersion::new(3, 0).unwrap())).unwr` |
 | 33 | assert_eq | minimal_and_full_v3_are_struct | TEST-SCOPE | cfg(test)/test-fn | `assert_eq!(` |
@@ -4306,12 +4306,12 @@ Verdicts: CONFIRMED-USER-PANIC / SUSPECT / BOOT-ONLY / INVARIANT / OK / TEST-SCO
 
 | line | kind | fn | verdict | basis | site |
 |------|------|----|---------|-------|------|
-| 12 | unwrap | component | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `ComponentId::new("org.example.component.client").unwrap()` |
-| 16 | unwrap | service | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `ServiceId::new(value).unwrap()` |
-| 20 | unwrap | dependencies | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `let provided = ProvidedServiceDeclarations::try_from_slice(&[]).unwrap();` |
-| 21 | unwrap | dependencies | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `let required = RequiredDependencyDeclarations::try_from_slice(required).unwrap()` |
-| 26 | unwrap | dependencies | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `.unwrap()` |
-| 30 | unwrap | declarations | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `CapabilityRequestDeclarations::try_from_slice(requests).unwrap()` |
+| 12 | unwrap | component | TEST-SCOPE | inside #[cfg(test)] host-test module | `ComponentId::new("org.example.component.client").unwrap()` |
+| 16 | unwrap | service | TEST-SCOPE | inside #[cfg(test)] host-test module | `ServiceId::new(value).unwrap()` |
+| 20 | unwrap | dependencies | TEST-SCOPE | inside #[cfg(test)] host-test module | `let provided = ProvidedServiceDeclarations::try_from_slice(&[]).unwrap();` |
+| 21 | unwrap | dependencies | TEST-SCOPE | inside #[cfg(test)] host-test module | `let required = RequiredDependencyDeclarations::try_from_slice(required).unwrap()` |
+| 26 | unwrap | dependencies | TEST-SCOPE | inside #[cfg(test)] host-test module | `.unwrap()` |
+| 30 | unwrap | declarations | TEST-SCOPE | inside #[cfg(test)] host-test module | `CapabilityRequestDeclarations::try_from_slice(requests).unwrap()` |
 | 59 | unwrap | empty_and_one_per_class_are_va | TEST-SCOPE | cfg(test)/test-fn | `let empty = validate_capability_requests(&dependencies(&[]), declarations(&[])).` |
 | 60 | assert | empty_and_one_per_class_are_va | TEST-SCOPE | cfg(test)/test-fn | `assert!(empty.is_empty());` |
 | 79 | unwrap | empty_and_one_per_class_are_va | TEST-SCOPE | cfg(test)/test-fn | `.unwrap();` |
@@ -4401,14 +4401,14 @@ Verdicts: CONFIRMED-USER-PANIC / SUSPECT / BOOT-ONLY / INVARIANT / OK / TEST-SCO
 
 | line | kind | fn | verdict | basis | site |
 |------|------|----|---------|-------|------|
-| 12 | unwrap | source | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `manifest_version: ManifestVersion::new(3, 0).unwrap(),` |
-| 13 | unwrap | source | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `component_id: ComponentId::new("org.example.app").unwrap(),` |
-| 15 | unwrap | source | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `component_version: ComponentVersion::new(1, 0, 0).unwrap(),` |
-| 18 | unwrap | source | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `entrypoint: SourceEntrypoint::Native(NativeSymbol::new("main").unwrap()),` |
-| 23 | unwrap | source | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `ProvidedServiceDeclarations::try_from_slice(&[]).unwrap(),` |
-| 24 | unwrap | source | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `RequiredDependencyDeclarations::try_from_slice(required).unwrap(),` |
-| 26 | unwrap | source | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `capability_requests: CapabilityRequestDeclarations::try_from_slice(requests).unw` |
-| 28 | unwrap | source | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `.unwrap()` |
+| 12 | unwrap | source | TEST-SCOPE | inside #[cfg(test)] host-test module | `manifest_version: ManifestVersion::new(3, 0).unwrap(),` |
+| 13 | unwrap | source | TEST-SCOPE | inside #[cfg(test)] host-test module | `component_id: ComponentId::new("org.example.app").unwrap(),` |
+| 15 | unwrap | source | TEST-SCOPE | inside #[cfg(test)] host-test module | `component_version: ComponentVersion::new(1, 0, 0).unwrap(),` |
+| 18 | unwrap | source | TEST-SCOPE | inside #[cfg(test)] host-test module | `entrypoint: SourceEntrypoint::Native(NativeSymbol::new("main").unwrap()),` |
+| 23 | unwrap | source | TEST-SCOPE | inside #[cfg(test)] host-test module | `ProvidedServiceDeclarations::try_from_slice(&[]).unwrap(),` |
+| 24 | unwrap | source | TEST-SCOPE | inside #[cfg(test)] host-test module | `RequiredDependencyDeclarations::try_from_slice(required).unwrap(),` |
+| 26 | unwrap | source | TEST-SCOPE | inside #[cfg(test)] host-test module | `capability_requests: CapabilityRequestDeclarations::try_from_slice(requests).unw` |
+| 28 | unwrap | source | TEST-SCOPE | inside #[cfg(test)] host-test module | `.unwrap()` |
 | 34 | unwrap | validates_empty_and_copies_all | TEST-SCOPE | cfg(test)/test-fn | `let validated = validate_manifest_v3(&source).unwrap();` |
 | 35 | assert_eq | validates_empty_and_copies_all | TEST-SCOPE | cfg(test)/test-fn | `assert_eq!(` |
 | 37 | unwrap | validates_empty_and_copies_all | TEST-SCOPE | cfg(test)/test-fn | `ManifestVersion::new(3, 0).unwrap()` |
@@ -4459,10 +4459,10 @@ Verdicts: CONFIRMED-USER-PANIC / SUSPECT / BOOT-ONLY / INVARIANT / OK / TEST-SCO
 
 | line | kind | fn | verdict | basis | site |
 |------|------|----|---------|-------|------|
-| 7 | unwrap | svc | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `ServiceId::new(s).unwrap()` |
-| 10 | unwrap | cmp | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `ComponentId::new(s).unwrap()` |
-| 21 | unwrap | decl | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `ProvidedServiceDeclarations::try_from_slice(provided).unwrap(),` |
-| 22 | unwrap | decl | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `RequiredDependencyDeclarations::try_from_slice(required).unwrap(),` |
+| 7 | unwrap | svc | TEST-SCOPE | inside #[cfg(test)] host-test module | `ServiceId::new(s).unwrap()` |
+| 10 | unwrap | cmp | TEST-SCOPE | inside #[cfg(test)] host-test module | `ComponentId::new(s).unwrap()` |
+| 21 | unwrap | decl | TEST-SCOPE | inside #[cfg(test)] host-test module | `ProvidedServiceDeclarations::try_from_slice(provided).unwrap(),` |
+| 22 | unwrap | decl | TEST-SCOPE | inside #[cfg(test)] host-test module | `RequiredDependencyDeclarations::try_from_slice(required).unwrap(),` |
 | 32 | unwrap | empty_empty_valid | TEST-SCOPE | cfg(test)/test-fn | `let v = validate_service_dependencies(cmp(SELF), decl(&[], &[])).unwrap();` |
 | 33 | assert_eq | empty_empty_valid | TEST-SCOPE | cfg(test)/test-fn | `assert_eq!(v.provided_len(), 0);` |
 | 34 | assert_eq | empty_empty_valid | TEST-SCOPE | cfg(test)/test-fn | `assert_eq!(v.required_len(), 0);` |
@@ -5241,10 +5241,10 @@ Verdicts: CONFIRMED-USER-PANIC / SUSPECT / BOOT-ONLY / INVARIANT / OK / TEST-SCO
 | 638 | if_let_err | unwind_installed_range | OK | else/arm propagates (return/continue/Err) | `if let Err(err) = intel_vtd::flush_domain(self, domain, Some((iova, len))) {` |
 | 648 | if_let_err | unwind_installed_range | OK | else/arm propagates (return/continue/Err) | `if let Err(err) = amd_vi::unmap_domain_range(root, iova, len) {` |
 | 656 | if_let_err | unwind_installed_range | OK | else/arm propagates (return/continue/Err) | `if let Err(err) = amd_vi::flush_domain(self, Some(domain)) {` |
-| 754 | index | domain_fl_capable | TEST-SCOPE | cfg(test)/test-fn | `Ok(index) => &self.units[index],` |
-| 763 | unwrap_or | domain_fl_capable | TEST-SCOPE | cfg(test)/test-fn | `.unwrap_or(false);` |
-| 950 | unwrap_or | create_authorized_domain | TEST-SCOPE | cfg(test)/test-fn | `.unwrap_or(false)` |
-| 954 | index | create_authorized_domain | TEST-SCOPE | cfg(test)/test-fn | `let domain = &mut self.domains[index];` |
+| 754 | index | domain_fl_capable | INVARIANT-PROTECTED | idx < units.len()/domains.len() by prior resolve/Ok arm | `Ok(index) => &self.units[index],` |
+| 763 | unwrap_or | domain_fl_capable | OK | Option/sentinel default on internal value (not Result discard) | `.unwrap_or(false);` |
+| 950 | unwrap_or | create_authorized_domain | OK | Option/sentinel default on internal value (not Result discard) | `.unwrap_or(false)` |
+| 954 | index | create_authorized_domain | INVARIANT-PROTECTED | idx < units.len()/domains.len() by prior resolve/Ok arm | `let domain = &mut self.domains[index];` |
 | 1006 | index | program_blocked_domains | INVARIANT-PROTECTED | loop-bound index (for i in 0..n) | `match self.units[index].backend {` |
 | 1020 | index | program_blocked_domains | INVARIANT-PROTECTED | loop-bound index (for i in 0..n) | `let unit = &mut self.units[index];` |
 | 1026 | unwrap_or | program_blocked_domains | OK | Option/sentinel default on internal value (not Result discard) | `.unwrap_or(0);` |
@@ -5256,20 +5256,20 @@ Verdicts: CONFIRMED-USER-PANIC / SUSPECT / BOOT-ONLY / INVARIANT / OK / TEST-SCO
 | 1160 | mul | allocate_table_block | INVARIANT-PROTECTED | bounded idx * const page/elem size | `.checked_add(offset as u64 * PAGE_SIZE)` |
 | 1161 | ok_or | allocate_table_block | OK | honest: Option->Result error introduction (propagates) | `.ok_or(IommuError::AddressOverflow)?,` |
 | 1178 | if_let_err | allocate_table_block | OK | else/arm propagates (return/continue/Err) | `if let Err(free_err) = PMM.lock().free(phys, order) {` |
-| 1266 | index | msi_bind_route | TEST-SCOPE | cfg(test)/test-fn | `let unit = &self.units[unit_index];` |
-| 1276 | ok_or | msi_bind_route | TEST-SCOPE | cfg(test)/test-fn | `.ok_or(IommuError::ProgramGuardFailed)?` |
-| 1285 | index | msi_bind_route | TEST-SCOPE | cfg(test)/test-fn | `let (index, irte_owner_tag) = self.units[unit_index]` |
-| 1288 | ok_or | msi_bind_route | TEST-SCOPE | cfg(test)/test-fn | `.ok_or(IommuError::CapacityFull)?;` |
-| 1290 | if_let_err | msi_bind_route | TEST-SCOPE | cfg(test)/test-fn | `if let Err(err) =` |
-| 1295 | index | msi_bind_route | TEST-SCOPE | cfg(test)/test-fn | `self.units[unit_index].irte_band.free(index);` |
+| 1266 | index | msi_bind_route | INVARIANT-PROTECTED | idx < units.len()/domains.len() by prior resolve/Ok arm | `let unit = &self.units[unit_index];` |
+| 1276 | ok_or | msi_bind_route | OK | honest: Option->Result error introduction (propagates) | `.ok_or(IommuError::ProgramGuardFailed)?` |
+| 1285 | index | msi_bind_route | INVARIANT-PROTECTED | idx < units.len()/domains.len() by prior resolve/Ok arm | `let (index, irte_owner_tag) = self.units[unit_index]` |
+| 1288 | ok_or | msi_bind_route | OK | honest: Option->Result error introduction (propagates) | `.ok_or(IommuError::CapacityFull)?;` |
+| 1290 | if_let_err | msi_bind_route | OK | Err arm unwinds and propagates (fail-closed) | `if let Err(err) =` |
+| 1295 | index | msi_bind_route | INVARIANT-PROTECTED | idx < units.len()/domains.len() by prior resolve/Ok arm | `self.units[unit_index].irte_band.free(index);` |
 | 1412 | index | domain_intel_aw | INVARIANT-PROTECTED | container/idx invariant: unit_index from registry resolution < MAX_IOMMU_UNITS | `let unit = &self.units[index];` |
 | 1416 | ok_or | domain_intel_aw | OK | honest: Option->Result error introduction (propagates) | `.ok_or(IommuError::ProgramGuardFailed)?` |
 | 1433 | ok_or | domain_intel_aw | OK | honest: Option->Result error introduction (propagates) | `.ok_or(IommuError::ProgramGuardFailed)?` |
 | 1442 | ok_or | domain_intel_aw | OK | honest: Option->Result error introduction (propagates) | `aw.ok_or(IommuError::UnsupportedIommu)` |
 | 1539 | ok_or | domain | OK | honest: Option->Result error introduction (propagates) | `.ok_or(IommuError::DomainNotFound)` |
-| 1547 | ok_or | domain_mut | TEST-SCOPE | cfg(test)/test-fn | `.ok_or(IommuError::DomainNotFound)` |
-| 1596 | ok_or | release_held_binding | TEST-SCOPE | cfg(test)/test-fn | `.ok_or(IommuError::DomainNotFound)?;` |
-| 1621 | ok_or | release_held_binding | TEST-SCOPE | cfg(test)/test-fn | `.ok_or(IommuError::ProgramGuardFailed)?;` |
+| 1547 | ok_or | domain_mut | OK | honest: Option->Result error introduction (propagates) | `.ok_or(IommuError::DomainNotFound)` |
+| 1596 | ok_or | release_held_binding | OK | honest: Option->Result error introduction (propagates) | `.ok_or(IommuError::DomainNotFound)?;` |
+| 1621 | ok_or | release_held_binding | OK | honest: Option->Result error introduction (propagates) | `.ok_or(IommuError::ProgramGuardFailed)?;` |
 | 1664 | mul | detach_and_deprogram | INVARIANT-PROTECTED | operand bounds established (const sizes, match-arm ranges, handle ids>=1, or che | `intel_vtd::unprogram_device_context(&mut *self, domain, bdf, false)?;` |
 | 1736 | ok_or | drain_held_binding | OK | honest: Option->Result error introduction (propagates) | `.ok_or(IommuError::DomainNotFound)?;` |
 | 1877 | ok_or | drain_held_binding | OK | honest: Option->Result error introduction (propagates) | `let new_did = self.blocked_domain.ok_or(IommuError::ProgramGuardFailed)?;` |
@@ -5723,25 +5723,25 @@ Verdicts: CONFIRMED-USER-PANIC / SUSPECT / BOOT-ONLY / INVARIANT / OK / TEST-SCO
 | 1859 | panic | ipc_self_test | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `_ => panic!("[IPC] Expected send to block"),` |
 | 1868 | assert_eq | ipc_self_test | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `assert_eq!(sender_idx, 4);` |
 | 1869 | assert_eq | ipc_self_test | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `assert_eq!(message.words[0], 0xDEAD_BEEF);` |
-| 1869 | index | ipc_self_test | INVARIANT-PROTECTED | const/literal index | `assert_eq!(message.words[0], 0xDEAD_BEEF);` |
+| 1869 | index | ipc_self_test | BOOT-ONLY | in-kernel self-test fn | `assert_eq!(message.words[0], 0xDEAD_BEEF);` |
 | 1870 | assert_eq | ipc_self_test | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `assert_eq!(message.badge, 0x42);` |
 | 1871 | assert_eq | ipc_self_test | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `assert_eq!(message.info.label, 0xCAFE);` |
 | 1873 | panic | ipc_self_test | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `_ => panic!("[IPC] Expected immediate receive"),` |
 | 1884 | panic | ipc_self_test | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `_ => panic!("[IPC] Expected receive to block"),` |
 | 1894 | assert_eq | ipc_self_test | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `assert_eq!(receiver_idx, 6);` |
 | 1895 | assert_eq | ipc_self_test | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `assert_eq!(delivered_msg.words[0], 0xCAFE_BABE);` |
-| 1895 | index | ipc_self_test | INVARIANT-PROTECTED | const/literal index | `assert_eq!(delivered_msg.words[0], 0xCAFE_BABE);` |
+| 1895 | index | ipc_self_test | BOOT-ONLY | in-kernel self-test fn | `assert_eq!(delivered_msg.words[0], 0xCAFE_BABE);` |
 | 1896 | assert_eq | ipc_self_test | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `assert_eq!(delivered_msg.badge, 0x99);` |
 | 1898 | panic | ipc_self_test | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `_ => panic!("[IPC] Expected immediate delivery"),` |
 | 1909 | assert | ipc_self_test | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `assert!(matches!(` |
 | 1913 | assert | ipc_self_test | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `assert!(reuse_ep.remove_thread(4));` |
-| 1917 | index | ipc_self_test | INVARIANT-PROTECTED | const/literal index | `*sched::scheduler::THREADS[4].lock() = Some(sched::scheduler::ThreadEntry {` |
+| 1917 | index | ipc_self_test | BOOT-ONLY | in-kernel self-test fn | `*sched::scheduler::THREADS[4].lock() = Some(sched::scheduler::ThreadEntry {` |
 | 1923 | assert | ipc_self_test | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `assert!(matches!(reuse_ep.receive(5), ReceiveResult::Blocked));` |
 | 1924 | assert_eq | ipc_self_test | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `assert_eq!(` |
 | 1928 | assert | ipc_self_test | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `assert!(reuse_ep.remove_thread(5));` |
 | 1932 | assert_eq | ipc_self_test | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `assert_eq!(reuse_notification.wait(6), None);` |
 | 1933 | assert | ipc_self_test | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `assert!(reuse_notification.remove_thread(6));` |
-| 1937 | index | ipc_self_test | INVARIANT-PROTECTED | const/literal index | `*sched::scheduler::THREADS[6].lock() = Some(sched::scheduler::ThreadEntry {` |
+| 1937 | index | ipc_self_test | BOOT-ONLY | in-kernel self-test fn | `*sched::scheduler::THREADS[6].lock() = Some(sched::scheduler::ThreadEntry {` |
 | 1943 | assert_eq | ipc_self_test | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `assert_eq!(reuse_notification.signal(0xA5), None);` |
 | 1944 | assert_eq | ipc_self_test | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `assert_eq!(` |
 | 1953 | index | ipc_self_test | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `let mut thread = sched::scheduler::THREADS[idx].lock();` |
@@ -5991,14 +5991,14 @@ Verdicts: CONFIRMED-USER-PANIC / SUSPECT / BOOT-ONLY / INVARIANT / OK / TEST-SCO
 | 1165 | shl | deallocate_contiguous | INVARIANT-PROTECTED | shift amount < width: size_bits door-bounded, idx<64 via sreg decode, cpu/logica | `while (1usize << order) < count && order < MAX_ORDER {` |
 | 1173 | if_let_err | deallocate_contiguous | OK | else/arm propagates (return/continue/Err) | `if let Err(err) = self.free(frame.start_address(), order) {` |
 | 1196 | expect | self_test | BOOT-ONLY | pmm/vmm self-test (boot) | `frames[i] = pmm.allocate(0).expect("[PMM] Self-test: allocation failed");` |
-| 1196 | index | self_test | INVARIANT-PROTECTED | loop-bound index (for i in 0..n) | `frames[i] = pmm.allocate(0).expect("[PMM] Self-test: allocation failed");` |
+| 1196 | index | self_test | BOOT-ONLY | in-kernel self-test fn | `frames[i] = pmm.allocate(0).expect("[PMM] Self-test: allocation failed");` |
 | 1197 | assert | self_test | BOOT-ONLY | pmm/vmm self-test (boot) | `assert!(frames[i].is_aligned(), "[PMM] Self-test: frame not aligned");` |
-| 1197 | index | self_test | INVARIANT-PROTECTED | loop-bound index (for i in 0..n) | `assert!(frames[i].is_aligned(), "[PMM] Self-test: frame not aligned");` |
+| 1197 | index | self_test | BOOT-ONLY | in-kernel self-test fn | `assert!(frames[i].is_aligned(), "[PMM] Self-test: frame not aligned");` |
 | 1203 | assert_ne | self_test | BOOT-ONLY | pmm/vmm self-test (boot) | `assert_ne!(` |
-| 1204 | index | self_test | INVARIANT-PROTECTED | loop-bound index (for i in 0..n) | `frames[i], frames[j],` |
-| 1204 | index | self_test | INVARIANT-PROTECTED | loop-bound index (for i in 0..n) | `frames[i], frames[j],` |
+| 1204 | index | self_test | BOOT-ONLY | in-kernel self-test fn | `frames[i], frames[j],` |
+| 1204 | index | self_test | BOOT-ONLY | in-kernel self-test fn | `frames[i], frames[j],` |
 | 1213 | expect | self_test | BOOT-ONLY | pmm/vmm self-test (boot) | `pmm.free(frames[i], 0).expect("PMM self-test free");` |
-| 1213 | index | self_test | INVARIANT-PROTECTED | loop-bound index (for i in 0..n) | `pmm.free(frames[i], 0).expect("PMM self-test free");` |
+| 1213 | index | self_test | BOOT-ONLY | in-kernel self-test fn | `pmm.free(frames[i], 0).expect("PMM self-test free");` |
 | 1215 | assert_eq | self_test | BOOT-ONLY | pmm/vmm self-test (boot) | `assert_eq!(` |
 | 1225 | expect | self_test | BOOT-ONLY | pmm/vmm self-test (boot) | `.expect("[PMM] Self-test: order-4 alloc failed");` |
 | 1226 | assert | self_test | BOOT-ONLY | pmm/vmm self-test (boot) | `assert!(` |
@@ -6353,12 +6353,12 @@ Verdicts: CONFIRMED-USER-PANIC / SUSPECT / BOOT-ONLY / INVARIANT / OK / TEST-SCO
 | 1798 | mul | create_new_vspace | OK | pointer-type/deref syntax, not arithmetic | `let new_pml4 = &mut *(nvirt as *mut PageTable);` |
 | 1802 | index | create_new_vspace | INVARIANT-PROTECTED | container/idx invariant: idx bound established upstream in fn (see evidence) | `new_pml4.entries[i] = kernel_pml4.entries[i];` |
 | 1802 | index | create_new_vspace | INVARIANT-PROTECTED | container/idx invariant: idx bound established upstream in fn (see evidence) | `new_pml4.entries[i] = kernel_pml4.entries[i];` |
-| 1820 | expect | create_new_vspace | BOOT-ONLY | telemetry map at boot | `.expect("[VMM] telemetry mapping: page table OOM during boot");` |
+| 1820 | expect | create_new_vspace | CONFIRMED-USER-PANIC | door path SYS_VSPACE_CREATE->create_new_vspace (syscall/mod.rs:4183, consumer.rs:536); healed post-pin by #711 (expect->rollback+None) | `.expect("[VMM] telemetry mapping: page table OOM during boot");` |
 | 1840 | unsafe | active_pml4 | INVARIANT-PROTECTED | privileged asm op (operands/options declare effects); SAFETY:`mov {}, cr3` -- pr | `unsafe {` |
 | 1893 | expect | self_test | BOOT-ONLY | vmm self-test | `.expect("[VMM] Self-test: failed to allocate frame")` |
 | 1900 | expect | self_test | BOOT-ONLY | vmm self-test | `.expect("[VMM] Self-test: map_page failed");` |
 | 1905 | unsafe | self_test | BOOT-ONLY | vmm self-test | `unsafe {` |
-| 1906 | mul | self_test | OK | pointer-type/deref syntax, not arithmetic | `let ptr = test_virt.as_u64() as *mut u64;` |
+| 1906 | mul | self_test | BOOT-ONLY | in-kernel self-test fn | `let ptr = test_virt.as_u64() as *mut u64;` |
 | 1909 | assert_eq | self_test | BOOT-ONLY | vmm self-test | `assert_eq!(` |
 | 1920 | expect | self_test | BOOT-ONLY | vmm self-test | `.expect("[VMM] Self-test: translate failed");` |
 | 1921 | assert_eq | self_test | BOOT-ONLY | vmm self-test | `assert_eq!(` |
@@ -6393,8 +6393,8 @@ Verdicts: CONFIRMED-USER-PANIC / SUSPECT / BOOT-ONLY / INVARIANT / OK / TEST-SCO
 | 2474 | shl | destroy_vspace | INVARIANT-PROTECTED | const shift 21<64 | `\| ((pd_i as u64) << 21)` |
 | 2475 | shl | destroy_vspace | INVARIANT-PROTECTED | const shift 12<64 | `\| ((pt_i as u64) << 12);` |
 | 2535 | unsafe | destroy_vspace | INVARIANT-PROTECTED | privileged asm op (operands/options declare effects); SAFETY:`mov {}, cr3` -- pr | `unsafe {` |
-| 2583 | let_else | a1_vspace_destroy_self_test | OK | else-diverges (return/continue/Err) | `let Some(handle) = create_new_vspace(None) else {` |
-| 2597 | mul | a1_vspace_destroy_self_test | OK | no real multiplication (deref/ptr syntax) | `let va = VirtAddr::new(MAP_BASE + (i as u64) * 4096);` |
+| 2583 | let_else | a1_vspace_destroy_self_test | BOOT-ONLY | in-kernel self-test fn | `let Some(handle) = create_new_vspace(None) else {` |
+| 2597 | mul | a1_vspace_destroy_self_test | BOOT-ONLY | in-kernel self-test fn | `let va = VirtAddr::new(MAP_BASE + (i as u64) * 4096);` |
 
 ### `panic.rs` (2 sites)
 
@@ -6457,18 +6457,18 @@ Verdicts: CONFIRMED-USER-PANIC / SUSPECT / BOOT-ONLY / INVARIANT / OK / TEST-SCO
 | 206 | mul | <top> | INVARIANT-PROTECTED | operand bounds established (const sizes, match-arm ranges, handle ids>=1, or che | `let offset = BAR0_OFFSET + index as u16 * 4;` |
 | 208 | index | <top> | INVARIANT-PROTECTED | loop-bound index (for i in 0..n) | `bars[index] = Some(PciBar {` |
 | 225 | shr | classify_bar | INVARIANT-PROTECTED | const shift 1<64 | `match (raw >> 1) & 0b11 {` |
-| 242 | ok_or | read_dword_phys | TEST-SCOPE | cfg(test)/test-fn | `.ok_or(PciError::EcamOverflow)?;` |
-| 244 | unsafe | read_dword_phys | TEST-SCOPE | cfg(test)/test-fn | `Ok(unsafe { core::ptr::read_volatile(virt as *const u32) })` |
-| 244 | mul | read_dword_phys | TEST-SCOPE | cfg(test)/test-fn | `Ok(unsafe { core::ptr::read_volatile(virt as *const u32) })` |
-| 252 | ok_or | write_dword_phys | TEST-SCOPE | cfg(test)/test-fn | `.ok_or(PciError::EcamOverflow)?;` |
-| 254 | unsafe | write_dword_phys | TEST-SCOPE | cfg(test)/test-fn | `unsafe { core::ptr::write_volatile(virt as *mut u32, value) };` |
-| 254 | mul | write_dword_phys | TEST-SCOPE | cfg(test)/test-fn | `unsafe { core::ptr::write_volatile(virt as *mut u32, value) };` |
+| 242 | ok_or | read_dword_phys | OK | honest: Option->Result error introduction (propagates) | `.ok_or(PciError::EcamOverflow)?;` |
+| 244 | unsafe | read_dword_phys | INVARIANT-PROTECTED | SAFETY contract: ECAM page mapped + aligned phys before volatile deref | `Ok(unsafe { core::ptr::read_volatile(virt as *const u32) })` |
+| 244 | mul | read_dword_phys | OK | pointer type/deref token (*mut/*const), not arithmetic | `Ok(unsafe { core::ptr::read_volatile(virt as *const u32) })` |
+| 252 | ok_or | write_dword_phys | OK | honest: Option->Result error introduction (propagates) | `.ok_or(PciError::EcamOverflow)?;` |
+| 254 | unsafe | write_dword_phys | INVARIANT-PROTECTED | SAFETY contract: ECAM page mapped + aligned phys before volatile deref | `unsafe { core::ptr::write_volatile(virt as *mut u32, value) };` |
+| 254 | mul | write_dword_phys | OK | pointer type/deref token (*mut/*const), not arithmetic | `unsafe { core::ptr::write_volatile(virt as *mut u32, value) };` |
 | 273 | unwrap_or | read_dword_phys | TEST-SCOPE | cfg(test)/test-fn | `.unwrap_or(u32::MAX))` |
 | 296 | shl | config_phys | INVARIANT-PROTECTED | const shift 15<64 | `.checked_add((bdf.device as u64) << 15)` |
 | 297 | shl | config_phys | INVARIANT-PROTECTED | const shift 12<64 | `.and_then(\|addr\| addr.checked_add((bdf.function as u64) << 12))` |
 | 299 | ok_or | config_phys | OK | honest: Option->Result error introduction (propagates) | `.ok_or(PciError::EcamOverflow)` |
-| 321 | sub | map_ecam_page | TEST-SCOPE | cfg(test)/test-fn | `let page_phys = phys & !(PAGE_SIZE - 1);` |
-| 346 | unsafe | map_ecam_page | TEST-SCOPE | cfg(test)/test-fn | `unsafe {` |
+| 321 | sub | map_ecam_page | INVARIANT-PROTECTED | const expr PAGE_SIZE-1 inside align mask (no wrap) | `let page_phys = phys & !(PAGE_SIZE - 1);` |
+| 346 | unsafe | map_ecam_page | INVARIANT-PROTECTED | SAFETY contract: ECAM page mapped + aligned phys before volatile deref | `unsafe {` |
 | 373 | shr | read_intx_route | INVARIANT-PROTECTED | const shift 8<64 | `Ok((((dword >> 8) & 0xff) as u8, (dword & 0xff) as u8))` |
 | 386 | mul | <top> | INVARIANT-PROTECTED | operand bounds established (const sizes, match-arm ranges, handle ids>=1, or che | `*dword = read_config_u32(entry, bdf, BAR0_OFFSET + index as u16 * 4)?;` |
 | 410 | mul | <top> | INVARIANT-PROTECTED | operand bound in fn (other operand const/bounded) | `let offset = dword * 4;` |
@@ -9285,24 +9285,24 @@ Verdicts: CONFIRMED-USER-PANIC / SUSPECT / BOOT-ONLY / INVARIANT / OK / TEST-SCO
 | 105 | assert | test_slot_reservation_sequenti | BOOT-ONLY | in-kernel sched self-test fn | `assert!(slot >= 4, "reserved idle range 0-3 must not be returned");` |
 | 106 | assert | test_slot_reservation_sequenti | BOOT-ONLY | in-kernel sched self-test fn | `assert!(slot < scheduler::MAX_THREADS, "slot index must be in bounds");` |
 | 108 | assert_ne | test_slot_reservation_sequenti | BOOT-ONLY | in-kernel sched self-test fn | `assert_ne!(` |
-| 109 | index | test_slot_reservation_sequenti | INVARIANT-PROTECTED | loop-bound index (for i in 0..n) | `slots[j], slot,` |
-| 114 | index | test_slot_reservation_sequenti | INVARIANT-PROTECTED | loop-bound index (for i in 0..n) | `slots[i] = slot;` |
+| 109 | index | test_slot_reservation_sequenti | BOOT-ONLY | in-kernel self-test fn | `slots[j], slot,` |
+| 114 | index | test_slot_reservation_sequenti | BOOT-ONLY | in-kernel self-test fn | `slots[i] = slot;` |
 | 128 | expect | test_delete_switchout_refusal | BOOT-ONLY | in-kernel sched self-test fn | `let slot = scheduler::alloc_slot().expect("alloc_slot in AUD-055 self-test");` |
 | 130 | index | test_delete_switchout_refusal | BOOT-ONLY | in-kernel sched self-test fn | `let mut entry = scheduler::THREADS[slot].lock();` |
 | 139 | unwrap | test_delete_switchout_refusal | BOOT-ONLY | in-kernel sched self-test fn | `scheduler::THREADS[slot].lock().as_mut().unwrap().tcb.switch_out_pending = Some(` |
 | 139 | index | test_delete_switchout_refusal | BOOT-ONLY | in-kernel sched self-test fn | `scheduler::THREADS[slot].lock().as_mut().unwrap().tcb.switch_out_pending = Some(` |
 | 140 | assert | test_delete_switchout_refusal | BOOT-ONLY | in-kernel sched self-test fn | `assert!(` |
-| 145 | index | test_delete_switchout_refusal | INVARIANT-PROTECTED | prior guard references index var | `let entry = scheduler::THREADS[slot].lock();` |
+| 145 | index | test_delete_switchout_refusal | BOOT-ONLY | in-kernel self-test fn | `let entry = scheduler::THREADS[slot].lock();` |
 | 146 | assert | test_delete_switchout_refusal | BOOT-ONLY | in-kernel sched self-test fn | `assert!(entry.is_some(), "refused delete must keep the thread");` |
 | 147 | assert | test_delete_switchout_refusal | BOOT-ONLY | in-kernel sched self-test fn | `assert!(` |
 | 148 | unwrap | test_delete_switchout_refusal | BOOT-ONLY | in-kernel sched self-test fn | `!entry.as_ref().unwrap().tcb.dying,` |
 | 154 | unwrap | test_delete_switchout_refusal | BOOT-ONLY | in-kernel sched self-test fn | `scheduler::THREADS[slot].lock().as_mut().unwrap().tcb.switch_out_pending = None;` |
-| 154 | index | test_delete_switchout_refusal | INVARIANT-PROTECTED | prior guard references index var | `scheduler::THREADS[slot].lock().as_mut().unwrap().tcb.switch_out_pending = None;` |
+| 154 | index | test_delete_switchout_refusal | BOOT-ONLY | in-kernel self-test fn | `scheduler::THREADS[slot].lock().as_mut().unwrap().tcb.switch_out_pending = None;` |
 | 155 | assert | test_delete_switchout_refusal | BOOT-ONLY | in-kernel sched self-test fn | `assert!(` |
 | 159 | assert | test_delete_switchout_refusal | BOOT-ONLY | in-kernel sched self-test fn | `assert!(` |
-| 160 | index | test_delete_switchout_refusal | INVARIANT-PROTECTED | prior guard references index var | `scheduler::THREADS[slot].lock().is_none(),` |
+| 160 | index | test_delete_switchout_refusal | BOOT-ONLY | in-kernel self-test fn | `scheduler::THREADS[slot].lock().is_none(),` |
 | 167 | assert | test_delete_switchout_refusal | BOOT-ONLY | in-kernel sched self-test fn | `assert!(` |
-| 172 | index | test_delete_switchout_refusal | INVARIANT-PROTECTED | const/literal index | `let entry = scheduler::THREADS[0].lock();` |
+| 172 | index | test_delete_switchout_refusal | BOOT-ONLY | in-kernel self-test fn | `let entry = scheduler::THREADS[0].lock();` |
 | 173 | unwrap | test_delete_switchout_refusal | BOOT-ONLY | in-kernel sched self-test fn | `let e = entry.as_ref().unwrap();` |
 | 174 | assert | test_delete_switchout_refusal | BOOT-ONLY | in-kernel sched self-test fn | `assert!(!e.tcb.dying, "current-thread refusal must undo the dying mark");` |
 | 175 | assert | test_delete_switchout_refusal | BOOT-ONLY | in-kernel sched self-test fn | `assert!(matches!(e.tcb.state, ThreadState::Running));` |
@@ -9315,33 +9315,33 @@ Verdicts: CONFIRMED-USER-PANIC / SUSPECT / BOOT-ONLY / INVARIANT / OK / TEST-SCO
 | 225 | assert_eq | test_ipc_timeout_stale_event | BOOT-ONLY | in-kernel sched self-test fn | `assert_eq!(` |
 | 229 | assert_eq | test_ipc_timeout_stale_event | BOOT-ONLY | in-kernel sched self-test fn | `assert_eq!(ipc_timeout_count, 0, "stale event is not an IPC timeout");` |
 | 230 | assert | test_ipc_timeout_stale_event | BOOT-ONLY | in-kernel sched self-test fn | `assert!(q.timer_queue.is_empty(), "expired event was drained");` |
-| 240 | index | test_ipc_timeout_stale_event | INVARIANT-PROTECTED | prior guard references index var | `let expired_deadline = scheduler::CORE_QUEUES[cpu].lock().local_ticks;` |
-| 242 | index | test_ipc_timeout_stale_event | INVARIANT-PROTECTED | prior guard references index var | `let mut e = scheduler::THREADS[slot].lock();` |
+| 240 | index | test_ipc_timeout_stale_event | BOOT-ONLY | in-kernel self-test fn | `let expired_deadline = scheduler::CORE_QUEUES[cpu].lock().local_ticks;` |
+| 242 | index | test_ipc_timeout_stale_event | BOOT-ONLY | in-kernel self-test fn | `let mut e = scheduler::THREADS[slot].lock();` |
 | 243 | unwrap | test_ipc_timeout_stale_event | BOOT-ONLY | in-kernel sched self-test fn | `let t = &mut e.as_mut().unwrap().tcb;` |
-| 249 | index | test_ipc_timeout_stale_event | INVARIANT-PROTECTED | prior guard references index var | `let mut q = scheduler::CORE_QUEUES[cpu].lock();` |
+| 249 | index | test_ipc_timeout_stale_event | BOOT-ONLY | in-kernel self-test fn | `let mut q = scheduler::CORE_QUEUES[cpu].lock();` |
 | 258 | expect | test_ipc_timeout_stale_event | BOOT-ONLY | in-kernel sched self-test fn | `.expect("timer queue has room");` |
 | 261 | assert_eq | test_ipc_timeout_stale_event | BOOT-ONLY | in-kernel sched self-test fn | `assert_eq!(` |
 | 265 | assert_eq | test_ipc_timeout_stale_event | BOOT-ONLY | in-kernel sched self-test fn | `assert_eq!(ipc_timeout_count, 0, "stale event is not an IPC timeout");` |
 | 266 | assert | test_ipc_timeout_stale_event | BOOT-ONLY | in-kernel sched self-test fn | `assert!(q.timer_queue.is_empty(), "expired event was drained");` |
 | 267 | assert_eq | test_ipc_timeout_stale_event | BOOT-ONLY | in-kernel sched self-test fn | `assert_eq!(` |
 | 268 | unwrap | test_ipc_timeout_stale_event | BOOT-ONLY | in-kernel sched self-test fn | `scheduler::THREADS[slot].lock().as_ref().unwrap().tcb.state,` |
-| 268 | index | test_ipc_timeout_stale_event | INVARIANT-PROTECTED | prior guard references index var | `scheduler::THREADS[slot].lock().as_ref().unwrap().tcb.state,` |
-| 278 | index | test_ipc_timeout_stale_event | INVARIANT-PROTECTED | prior guard references index var | `let mut e = scheduler::THREADS[slot].lock();` |
+| 268 | index | test_ipc_timeout_stale_event | BOOT-ONLY | in-kernel self-test fn | `scheduler::THREADS[slot].lock().as_ref().unwrap().tcb.state,` |
+| 278 | index | test_ipc_timeout_stale_event | BOOT-ONLY | in-kernel self-test fn | `let mut e = scheduler::THREADS[slot].lock();` |
 | 279 | unwrap | test_ipc_timeout_stale_event | BOOT-ONLY | in-kernel sched self-test fn | `let t = &mut e.as_mut().unwrap().tcb;` |
-| 285 | index | test_ipc_timeout_stale_event | INVARIANT-PROTECTED | prior guard references index var | `let mut q = scheduler::CORE_QUEUES[cpu].lock();` |
+| 285 | index | test_ipc_timeout_stale_event | BOOT-ONLY | in-kernel self-test fn | `let mut q = scheduler::CORE_QUEUES[cpu].lock();` |
 | 294 | expect | test_ipc_timeout_stale_event | BOOT-ONLY | in-kernel sched self-test fn | `.expect("timer queue has room");` |
 | 297 | assert_eq | test_ipc_timeout_stale_event | BOOT-ONLY | in-kernel sched self-test fn | `assert_eq!(` |
 | 302 | assert_eq | test_ipc_timeout_stale_event | BOOT-ONLY | in-kernel sched self-test fn | `assert_eq!(ipc_timeout_count, 1);` |
 | 303 | assert_eq | test_ipc_timeout_stale_event | BOOT-ONLY | in-kernel sched self-test fn | `assert_eq!(ipc_timeouts[0].0, slot);` |
-| 303 | index | test_ipc_timeout_stale_event | INVARIANT-PROTECTED | const/literal index | `assert_eq!(ipc_timeouts[0].0, slot);` |
-| 306 | index | test_ipc_timeout_stale_event | INVARIANT-PROTECTED | prior guard references index var | `let e = scheduler::THREADS[slot].lock();` |
+| 303 | index | test_ipc_timeout_stale_event | BOOT-ONLY | in-kernel self-test fn | `assert_eq!(ipc_timeouts[0].0, slot);` |
+| 306 | index | test_ipc_timeout_stale_event | BOOT-ONLY | in-kernel self-test fn | `let e = scheduler::THREADS[slot].lock();` |
 | 307 | unwrap | test_ipc_timeout_stale_event | BOOT-ONLY | in-kernel sched self-test fn | `let t = &e.as_ref().unwrap().tcb;` |
 | 308 | assert | test_ipc_timeout_stale_event | BOOT-ONLY | in-kernel sched self-test fn | `assert!(t.ipc_timed_out, "timeout flag must be set");` |
 | 309 | assert_eq | test_ipc_timeout_stale_event | BOOT-ONLY | in-kernel sched self-test fn | `assert_eq!(t.ipc_deadline, 0, "deadline consumed");` |
 | 310 | assert | test_ipc_timeout_stale_event | BOOT-ONLY | in-kernel sched self-test fn | `assert!(matches!(t.state, ThreadState::Ready));` |
-| 315 | index | test_ipc_timeout_stale_event | INVARIANT-PROTECTED | prior guard references index var | `let mut q = scheduler::CORE_QUEUES[cpu].lock();` |
+| 315 | index | test_ipc_timeout_stale_event | BOOT-ONLY | in-kernel self-test fn | `let mut q = scheduler::CORE_QUEUES[cpu].lock();` |
 | 318 | unwrap | test_ipc_timeout_stale_event | BOOT-ONLY | in-kernel sched self-test fn | `scheduler::THREADS[slot].lock().as_mut().unwrap().tcb.ipc_timed_out = false;` |
-| 318 | index | test_ipc_timeout_stale_event | INVARIANT-PROTECTED | prior guard references index var | `scheduler::THREADS[slot].lock().as_mut().unwrap().tcb.ipc_timed_out = false;` |
+| 318 | index | test_ipc_timeout_stale_event | BOOT-ONLY | in-kernel self-test fn | `scheduler::THREADS[slot].lock().as_mut().unwrap().tcb.ipc_timed_out = false;` |
 | 319 | assert | test_ipc_timeout_stale_event | BOOT-ONLY | in-kernel sched self-test fn | `assert!(scheduler::delete_thread(slot, None).is_ok(), "probe cleanup");` |
 | 331 | expect | test_ipc_commit_window_recheck | BOOT-ONLY | in-kernel sched self-test fn | `let slot = scheduler::alloc_slot().expect("alloc_slot in F-20-8 self-test");` |
 | 333 | index | test_ipc_commit_window_recheck | BOOT-ONLY | in-kernel sched self-test fn | `let mut entry = scheduler::THREADS[slot].lock();` |
@@ -9351,17 +9351,17 @@ Verdicts: CONFIRMED-USER-PANIC / SUSPECT / BOOT-ONLY / INVARIANT / OK / TEST-SCO
 | 357 | index | test_ipc_commit_window_recheck | BOOT-ONLY | in-kernel sched self-test fn | `scheduler::THREADS[slot].lock().as_mut().unwrap().tcb.state =` |
 | 359 | assert | test_ipc_commit_window_recheck | BOOT-ONLY | in-kernel sched self-test fn | `assert!(` |
 | 368 | assert | test_ipc_commit_window_recheck | BOOT-ONLY | in-kernel sched self-test fn | `assert!(` |
-| 369 | index | test_ipc_commit_window_recheck | INVARIANT-PROTECTED | prior guard references index var | `scheduler::THREADS[slot]` |
+| 369 | index | test_ipc_commit_window_recheck | BOOT-ONLY | in-kernel self-test fn | `scheduler::THREADS[slot]` |
 | 372 | unwrap | test_ipc_commit_window_recheck | BOOT-ONLY | in-kernel sched self-test fn | `.unwrap()` |
 | 382 | unwrap | test_ipc_commit_window_recheck | BOOT-ONLY | in-kernel sched self-test fn | `scheduler::THREADS[slot].lock().as_mut().unwrap().tcb.state = ThreadState::Ready` |
-| 382 | index | test_ipc_commit_window_recheck | INVARIANT-PROTECTED | prior guard references index var | `scheduler::THREADS[slot].lock().as_mut().unwrap().tcb.state = ThreadState::Ready` |
-| 383 | index | test_ipc_commit_window_recheck | INVARIANT-PROTECTED | prior guard references index var | `scheduler::THREADS[slot]` |
+| 382 | index | test_ipc_commit_window_recheck | BOOT-ONLY | in-kernel self-test fn | `scheduler::THREADS[slot].lock().as_mut().unwrap().tcb.state = ThreadState::Ready` |
+| 383 | index | test_ipc_commit_window_recheck | BOOT-ONLY | in-kernel self-test fn | `scheduler::THREADS[slot]` |
 | 386 | unwrap | test_ipc_commit_window_recheck | BOOT-ONLY | in-kernel sched self-test fn | `.unwrap()` |
 | 389 | assert | test_ipc_commit_window_recheck | BOOT-ONLY | in-kernel sched self-test fn | `assert!(` |
 | 398 | assert | test_ipc_commit_window_recheck | BOOT-ONLY | in-kernel sched self-test fn | `assert!(` |
 | 410 | unwrap | test_ipc_commit_window_recheck | BOOT-ONLY | in-kernel sched self-test fn | `scheduler::THREADS[slot].lock().as_mut().unwrap().tcb.state =` |
-| 410 | index | test_ipc_commit_window_recheck | INVARIANT-PROTECTED | prior guard references index var | `scheduler::THREADS[slot].lock().as_mut().unwrap().tcb.state =` |
-| 412 | index | test_ipc_commit_window_recheck | INVARIANT-PROTECTED | prior guard references index var | `scheduler::THREADS[slot]` |
+| 410 | index | test_ipc_commit_window_recheck | BOOT-ONLY | in-kernel self-test fn | `scheduler::THREADS[slot].lock().as_mut().unwrap().tcb.state =` |
+| 412 | index | test_ipc_commit_window_recheck | BOOT-ONLY | in-kernel self-test fn | `scheduler::THREADS[slot]` |
 | 415 | unwrap | test_ipc_commit_window_recheck | BOOT-ONLY | in-kernel sched self-test fn | `.unwrap()` |
 | 418 | assert | test_ipc_commit_window_recheck | BOOT-ONLY | in-kernel sched self-test fn | `assert!(` |
 | 427 | expect | test_ipc_commit_window_recheck | BOOT-ONLY | in-kernel sched self-test fn | `let me = scheduler::current_thread_idx().expect("self-test runs on a thread");` |
@@ -9373,7 +9373,7 @@ Verdicts: CONFIRMED-USER-PANIC / SUSPECT / BOOT-ONLY / INVARIANT / OK / TEST-SCO
 | 449 | assert | test_ipc_commit_window_recheck | BOOT-ONLY | in-kernel sched self-test fn | `assert!(scheduler::delete_thread(slot, None).is_ok(), "probe cleanup");` |
 | 464 | expect | test_ipc_deposit_commit_atomic | BOOT-ONLY | in-kernel sched self-test fn | `let me = scheduler::current_thread_idx().expect("self-test runs on a thread");` |
 | 468 | expect | test_ipc_deposit_commit_atomic | BOOT-ONLY | in-kernel sched self-test fn | `.expect("minimal root cspace for NF-C1-1 self-test");` |
-| 475 | unwrap_or | test_ipc_deposit_commit_atomic | OK | Option/default unwrap (no fallible-op swallow) | `.unwrap_or(0)` |
+| 475 | unwrap_or | test_ipc_deposit_commit_atomic | BOOT-ONLY | in-kernel self-test fn | `.unwrap_or(0)` |
 | 478 | expect | test_ipc_deposit_commit_atomic | BOOT-ONLY | in-kernel sched self-test fn | `let slot = scheduler::alloc_slot().expect("alloc_slot in NF-C1-1 self-test");` |
 | 480 | index | test_ipc_deposit_commit_atomic | BOOT-ONLY | in-kernel sched self-test fn | `let mut entry = scheduler::THREADS[slot].lock();` |
 | 487 | index | test_ipc_deposit_commit_atomic | BOOT-ONLY | in-kernel sched self-test fn | `let probe_gen = scheduler::THREADS[slot]` |
@@ -9383,24 +9383,24 @@ Verdicts: CONFIRMED-USER-PANIC / SUSPECT / BOOT-ONLY / INVARIANT / OK / TEST-SCO
 | 538 | expect | test_ipc_deposit_commit_atomic | BOOT-ONLY | in-kernel sched self-test fn | `let (slots, count, ()) = res.expect("live peer deposit+commit");` |
 | 539 | assert_eq | test_ipc_deposit_commit_atomic | BOOT-ONLY | in-kernel sched self-test fn | `assert_eq!(count, 1, "one cap must be deposited");` |
 | 540 | assert | test_ipc_deposit_commit_atomic | BOOT-ONLY | in-kernel sched self-test fn | `assert!(committed, "commit must run in the same hold");` |
-| 542 | index | test_ipc_deposit_commit_atomic | INVARIANT-PROTECTED | prior guard references index var | `let entry = scheduler::THREADS[slot].lock();` |
+| 542 | index | test_ipc_deposit_commit_atomic | BOOT-ONLY | in-kernel self-test fn | `let entry = scheduler::THREADS[slot].lock();` |
 | 543 | unwrap | test_ipc_deposit_commit_atomic | BOOT-ONLY | in-kernel sched self-test fn | `let tcb = &entry.as_ref().unwrap().tcb;` |
 | 544 | assert | test_ipc_deposit_commit_atomic | BOOT-ONLY | in-kernel sched self-test fn | `assert!(tcb.pending_ipc.is_some(), "pending_ipc installed");` |
 | 545 | assert_eq | test_ipc_deposit_commit_atomic | BOOT-ONLY | in-kernel sched self-test fn | `assert_eq!(tcb.reply_owed, Some(me), "reply link installed");` |
 | 547 | assert_eq | test_ipc_deposit_commit_atomic | BOOT-ONLY | in-kernel sched self-test fn | `assert_eq!(` |
-| 556 | index | test_ipc_deposit_commit_atomic | INVARIANT-PROTECTED | prior guard references index var | `let mut entry = scheduler::THREADS[slot].lock();` |
+| 556 | index | test_ipc_deposit_commit_atomic | BOOT-ONLY | in-kernel self-test fn | `let mut entry = scheduler::THREADS[slot].lock();` |
 | 557 | unwrap | test_ipc_deposit_commit_atomic | BOOT-ONLY | in-kernel sched self-test fn | `let tcb = &mut entry.as_mut().unwrap().tcb;` |
 | 581 | assert | test_ipc_deposit_commit_atomic | BOOT-ONLY | in-kernel sched self-test fn | `assert!(` |
 | 585 | assert | test_ipc_deposit_commit_atomic | BOOT-ONLY | in-kernel sched self-test fn | `assert!(!commit_ran, "commit must not run after refusal");` |
 | 586 | assert_eq | test_ipc_deposit_commit_atomic | BOOT-ONLY | in-kernel sched self-test fn | `assert_eq!(` |
 | 594 | unwrap | test_ipc_deposit_commit_atomic | BOOT-ONLY | in-kernel sched self-test fn | `scheduler::THREADS[slot].lock().as_mut().unwrap().tcb.state =` |
-| 594 | index | test_ipc_deposit_commit_atomic | INVARIANT-PROTECTED | prior guard references index var | `scheduler::THREADS[slot].lock().as_mut().unwrap().tcb.state =` |
-| 596 | index | test_ipc_deposit_commit_atomic | INVARIANT-PROTECTED | prior guard references index var | `scheduler::THREADS[slot]` |
+| 594 | index | test_ipc_deposit_commit_atomic | BOOT-ONLY | in-kernel self-test fn | `scheduler::THREADS[slot].lock().as_mut().unwrap().tcb.state =` |
+| 596 | index | test_ipc_deposit_commit_atomic | BOOT-ONLY | in-kernel self-test fn | `scheduler::THREADS[slot]` |
 | 599 | unwrap | test_ipc_deposit_commit_atomic | BOOT-ONLY | in-kernel sched self-test fn | `.unwrap()` |
 | 622 | assert | test_ipc_deposit_commit_atomic | BOOT-ONLY | in-kernel sched self-test fn | `assert!(` |
 | 626 | assert | test_ipc_deposit_commit_atomic | BOOT-ONLY | in-kernel sched self-test fn | `assert!(!commit_ran, "commit must not run after a failed deposit");` |
 | 627 | assert_eq | test_ipc_deposit_commit_atomic | BOOT-ONLY | in-kernel sched self-test fn | `assert_eq!(` |
-| 637 | index | test_ipc_deposit_commit_atomic | INVARIANT-PROTECTED | const/literal index | `.revoke_cap_in_slot(own_root_handle.id, slots[0]);` |
+| 637 | index | test_ipc_deposit_commit_atomic | BOOT-ONLY | in-kernel self-test fn | `.revoke_cap_in_slot(own_root_handle.id, slots[0]);` |
 | 643 | assert | test_ipc_deposit_commit_atomic | BOOT-ONLY | in-kernel sched self-test fn | `assert!(scheduler::delete_thread(slot, None).is_ok(), "probe cleanup");` |
 
 ### `sched/pi_selftest.rs` (52 sites)
@@ -9428,14 +9428,14 @@ Verdicts: CONFIRMED-USER-PANIC / SUSPECT / BOOT-ONLY / INVARIANT / OK / TEST-SCO
 | 136 | unwrap | test_bounded_chain_depth | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `.unwrap()` |
 | 141 | let_else | test_bounded_chain_depth | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `let next = if w + 1 < 6 { Some(n[w + 1]) } else { None };` |
 | 141 | index | test_bounded_chain_depth | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `let next = if w + 1 < 6 { Some(n[w + 1]) } else { None };` |
-| 142 | index | test_bounded_chain_depth | INVARIANT-PROTECTED | prior guard references index var | `scheduler::THREADS[n[w]]` |
+| 142 | index | test_bounded_chain_depth | BOOT-ONLY | in-kernel self-test fn | `scheduler::THREADS[n[w]]` |
 | 145 | unwrap | test_bounded_chain_depth | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `.unwrap()` |
-| 151 | index | test_bounded_chain_depth | INVARIANT-PROTECTED | const/literal index | `scheduler::pi_move_donation(n[0], Some(n[1]));` |
-| 151 | index | test_bounded_chain_depth | INVARIANT-PROTECTED | const/literal index | `scheduler::pi_move_donation(n[0], Some(n[1]));` |
+| 151 | index | test_bounded_chain_depth | BOOT-ONLY | in-kernel self-test fn | `scheduler::pi_move_donation(n[0], Some(n[1]));` |
+| 151 | index | test_bounded_chain_depth | BOOT-ONLY | in-kernel self-test fn | `scheduler::pi_move_donation(n[0], Some(n[1]));` |
 | 155 | index | test_bounded_chain_depth | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `let (eff, record, _) = pi_fields(n[w]);` |
 | 156 | assert_eq | test_bounded_chain_depth | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `assert_eq!(` |
 | 161 | assert | test_bounded_chain_depth | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `assert!(` |
-| 167 | index | test_bounded_chain_depth | INVARIANT-PROTECTED | const/literal index | `let (eff5, rec5, _) = pi_fields(n[5]);` |
+| 167 | index | test_bounded_chain_depth | BOOT-ONLY | in-kernel self-test fn | `let (eff5, rec5, _) = pi_fields(n[5]);` |
 | 168 | assert_eq | test_bounded_chain_depth | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `assert_eq!(` |
 | 172 | assert | test_bounded_chain_depth | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `assert!(rec5.is_none(), "no record past the bound");` |
 | 194 | assert_eq | test_timeout_purge | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `assert_eq!(pi_fields(server).1, Some((client, DONOR_HI)));` |
@@ -9447,11 +9447,11 @@ Verdicts: CONFIRMED-USER-PANIC / SUSPECT / BOOT-ONLY / INVARIANT / OK / TEST-SCO
 | 223 | assert_eq | test_exit_purge | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `assert_eq!(pi_fields(server).1, Some((client, DONOR_HI)));` |
 | 225 | assert | test_exit_purge | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `assert!(` |
 | 229 | assert | test_exit_purge | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `assert!(` |
-| 230 | index | test_exit_purge | INVARIANT-PROTECTED | prior guard references index var | `scheduler::THREADS[client].lock().is_none(),` |
+| 230 | index | test_exit_purge | BOOT-ONLY | in-kernel self-test fn | `scheduler::THREADS[client].lock().is_none(),` |
 | 234 | assert | test_exit_purge | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `assert!(record.is_none(), "peer record must not survive the donor's exit");` |
 | 235 | assert_eq | test_exit_purge | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `assert_eq!(eff, BASE_LO);` |
 | 251 | assert_eq | test_migration_effective_dest_ | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `assert_eq!(pi_fields(mig).0, DONOR_HI, "setup: donation must be live");` |
-| 257 | index | test_migration_effective_dest_ | INVARIANT-PROTECTED | prior guard references index var | `let g = scheduler::THREADS[mig].lock();` |
+| 257 | index | test_migration_effective_dest_ | BOOT-ONLY | in-kernel self-test fn | `let g = scheduler::THREADS[mig].lock();` |
 | 258 | unwrap | test_migration_effective_dest_ | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `let e = g.as_ref().unwrap();` |
 | 259 | assert_eq | test_migration_effective_dest_ | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `assert_eq!(` |
 | 263 | assert_eq | test_migration_effective_dest_ | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `assert_eq!(` |
@@ -9805,24 +9805,24 @@ Verdicts: CONFIRMED-USER-PANIC / SUSPECT / BOOT-ONLY / INVARIANT / OK / TEST-SCO
 | 5097 | unsafe | ensure_fpu_saved_in_queue | INVARIANT-PROTECTED | SAFETY contract: callee contract -- `state` names a live FpuState under the FPU  | `unsafe {` |
 | 5119 | index | ensure_fpu_saved | INVARIANT-PROTECTED | container/idx invariant: cpu is LogicalCpuId/current_cpu_index < queue count | `let mut q = CORE_QUEUES[cpu_id].lock();` |
 | 5224 | assert_eq | exit_status_self_test | BOOT-ONLY | r01c1/exit-status smoke harness (boot) | `assert_eq!(take_exit_status(T0, 7), None);` |
-| 5225 | shl | exit_status_self_test | INVARIANT-PROTECTED | const shift 32<64 | `record_exit_status(T0, 7, (1 << 32) \| 42);` |
+| 5225 | shl | exit_status_self_test | BOOT-ONLY | in-kernel self-test fn | `record_exit_status(T0, 7, (1 << 32) \| 42);` |
 | 5226 | assert_eq | exit_status_self_test | BOOT-ONLY | r01c1/exit-status smoke harness (boot) | `assert_eq!(take_exit_status(T0, 7), Some((1 << 32) \| 42));` |
-| 5226 | shl | exit_status_self_test | INVARIANT-PROTECTED | const shift 32<64 | `assert_eq!(take_exit_status(T0, 7), Some((1 << 32) \| 42));` |
+| 5226 | shl | exit_status_self_test | BOOT-ONLY | in-kernel self-test fn | `assert_eq!(take_exit_status(T0, 7), Some((1 << 32) \| 42));` |
 | 5228 | assert_eq | exit_status_self_test | BOOT-ONLY | r01c1/exit-status smoke harness (boot) | `assert_eq!(take_exit_status(T0, 7), None);` |
-| 5231 | shl | exit_status_self_test | INVARIANT-PROTECTED | const shift 32<64 | `record_exit_status(T0, 8, 1 << 32);` |
-| 5232 | shl | exit_status_self_test | INVARIANT-PROTECTED | const shift 32<64 | `record_exit_status(T0, 8, (1 << 32) \| 5);` |
+| 5231 | shl | exit_status_self_test | BOOT-ONLY | in-kernel self-test fn | `record_exit_status(T0, 8, 1 << 32);` |
+| 5232 | shl | exit_status_self_test | BOOT-ONLY | in-kernel self-test fn | `record_exit_status(T0, 8, (1 << 32) \| 5);` |
 | 5233 | assert_eq | exit_status_self_test | BOOT-ONLY | r01c1/exit-status smoke harness (boot) | `assert_eq!(take_exit_status(T0, 8), Some(1 << 32));` |
-| 5233 | shl | exit_status_self_test | INVARIANT-PROTECTED | const shift 32<64 | `assert_eq!(take_exit_status(T0, 8), Some(1 << 32));` |
-| 5239 | shl | exit_status_self_test | INVARIANT-PROTECTED | const shift 32<64 | `*slot = (usize::MAX - 1 - i, 9, (2 << 32) \| i as u64);` |
-| 5239 | sub | exit_status_self_test | OK | explicit non-panicking sub | `*slot = (usize::MAX - 1 - i, 9, (2 << 32) \| i as u64);` |
-| 5242 | shl | exit_status_self_test | INVARIANT-PROTECTED | const shift 32<64 | `record_exit_status(T1, 3, 3 << 32);` |
+| 5233 | shl | exit_status_self_test | BOOT-ONLY | in-kernel self-test fn | `assert_eq!(take_exit_status(T0, 8), Some(1 << 32));` |
+| 5239 | shl | exit_status_self_test | BOOT-ONLY | in-kernel self-test fn | `*slot = (usize::MAX - 1 - i, 9, (2 << 32) \| i as u64);` |
+| 5239 | sub | exit_status_self_test | BOOT-ONLY | in-kernel self-test fn | `*slot = (usize::MAX - 1 - i, 9, (2 << 32) \| i as u64);` |
+| 5242 | shl | exit_status_self_test | BOOT-ONLY | in-kernel self-test fn | `record_exit_status(T1, 3, 3 << 32);` |
 | 5243 | assert_eq | exit_status_self_test | BOOT-ONLY | r01c1/exit-status smoke harness (boot) | `assert_eq!(take_exit_status(T1, 3), None);` |
-| 5248 | index | exit_status_self_test | INVARIANT-PROTECTED | const/literal index | `table[0] = (T1, 9, 9 << 32);` |
-| 5248 | shl | exit_status_self_test | INVARIANT-PROTECTED | const shift 32<64 | `table[0] = (T1, 9, 9 << 32);` |
-| 5250 | shl | exit_status_self_test | INVARIANT-PROTECTED | const shift 32<64 | `record_exit_status(T1, 4, 4 << 32);` |
+| 5248 | index | exit_status_self_test | BOOT-ONLY | in-kernel self-test fn | `table[0] = (T1, 9, 9 << 32);` |
+| 5248 | shl | exit_status_self_test | BOOT-ONLY | in-kernel self-test fn | `table[0] = (T1, 9, 9 << 32);` |
+| 5250 | shl | exit_status_self_test | BOOT-ONLY | in-kernel self-test fn | `record_exit_status(T1, 4, 4 << 32);` |
 | 5251 | assert_eq | exit_status_self_test | BOOT-ONLY | r01c1/exit-status smoke harness (boot) | `assert_eq!(take_exit_status(T1, 9), None);` |
 | 5252 | assert_eq | exit_status_self_test | BOOT-ONLY | r01c1/exit-status smoke harness (boot) | `assert_eq!(take_exit_status(T1, 4), Some(4 << 32));` |
-| 5252 | shl | exit_status_self_test | INVARIANT-PROTECTED | const shift 32<64 | `assert_eq!(take_exit_status(T1, 4), Some(4 << 32));` |
+| 5252 | shl | exit_status_self_test | BOOT-ONLY | in-kernel self-test fn | `assert_eq!(take_exit_status(T1, 4), Some(4 << 32));` |
 | 5322 | index | mark_dying_commit_pending_exit | INVARIANT-PROTECTED | container/idx invariant: thread_idx validated < MAX_THREADS at door decode/calle | `let mut thread = THREADS[thread_idx].lock();` |
 | 5489 | let_else | reap_exited_thread | OK | else/arm propagates (return/continue/Err) | `if let Err(reason) = &destroy_result {` |
 | 5489 | if_let_err | reap_exited_thread | OK | else/arm propagates (return/continue/Err) | `if let Err(reason) = &destroy_result {` |
@@ -9976,8 +9976,8 @@ Verdicts: CONFIRMED-USER-PANIC / SUSPECT / BOOT-ONLY / INVARIANT / OK / TEST-SCO
 | 1036 | shl | allocated_count | INVARIANT-PROTECTED | const shift amount | `(self.allocated & ((1 << MSI_VECTOR_COUNT) - 1)).count_ones() as u16` |
 | 1036 | sub | allocated_count | INVARIANT-PROTECTED | const-eval compile-time assert | `(self.allocated & ((1 << MSI_VECTOR_COUNT) - 1)).count_ones() as u16` |
 | 1096 | assert | <top> | INVARIANT-PROTECTED | const-eval compile-time assert | `const _: () = assert!(ORPHANED_MSI_ROUTES_MAX >= BOUND_INTERRUPTS_MAX);` |
-| 1176 | mul | drain_orphaned_msi_routes | TEST-SCOPE | cfg(test)/test-fn | `core::mem::swap(&mut parked, &mut *ORPHANED_MSI_ROUTES.lock());` |
-| 1179 | mul | drain_orphaned_msi_routes | TEST-SCOPE | cfg(test)/test-fn | `core::mem::swap(&mut parked, &mut *ORPHANED_MSI_ROUTES.lock());` |
+| 1176 | mul | drain_orphaned_msi_routes | OK | pointer-type deref `*`, not arithmetic | `core::mem::swap(&mut parked, &mut *ORPHANED_MSI_ROUTES.lock());` |
+| 1179 | mul | drain_orphaned_msi_routes | OK | pointer-type deref `*`, not arithmetic | `core::mem::swap(&mut parked, &mut *ORPHANED_MSI_ROUTES.lock());` |
 | 1289 | mul | drain_pending_irq_deliveries | INVARIANT-PROTECTED | const-eval compile-time assert | `core::mem::swap(&mut work, &mut *PENDING_IRQ_DELIVERIES.lock());` |
 | 1292 | mul | drain_pending_irq_deliveries | INVARIANT-PROTECTED | const-eval compile-time assert | `core::mem::swap(&mut work, &mut *PENDING_IRQ_DELIVERIES.lock());` |
 
@@ -10250,54 +10250,54 @@ Verdicts: CONFIRMED-USER-PANIC / SUSPECT / BOOT-ONLY / INVARIANT / OK / TEST-SCO
 | 8583 | expect | test_dma_window_validation | BOOT-ONLY | in-kernel self-test fn | `let b = pmm.allocate(0).expect("PMM frame for T6 test");` |
 | 8584 | expect | test_dma_window_validation | BOOT-ONLY | in-kernel self-test fn | `let mut second = pmm.allocate(0).expect("PMM frame for T6 test");` |
 | 8585 | if_let_err | test_dma_window_validation | BOOT-ONLY | in-kernel self-test fn | `if let Err(err) = pmm.free(b, 0) {` |
-| 8596 | index | test_dma_window_validation | INVARIANT-PROTECTED | prior bounds check in fn | `strays[stray_count] = second;` |
+| 8596 | index | test_dma_window_validation | BOOT-ONLY | in-kernel self-test fn | `strays[stray_count] = second;` |
 | 8598 | expect | test_dma_window_validation | BOOT-ONLY | in-kernel self-test fn | `second = pmm.allocate(0).expect("PMM frame for T6 test");` |
 | 8601 | assert_ne | test_dma_window_validation | BOOT-ONLY | in-kernel self-test fn | `assert_ne!(` |
 | 8609 | expect | test_dma_window_validation | BOOT-ONLY | in-kernel self-test fn | `.expect("map T6 frame A");` |
 | 8611 | expect | test_dma_window_validation | BOOT-ONLY | in-kernel self-test fn | `.expect("map T6 frame B");` |
 | 8614 | assert | test_dma_window_validation | BOOT-ONLY | in-kernel self-test fn | `assert!(validate_dma_window(&vmm, VA_BASE, 2 * PAGE_SIZE).is_err());` |
-| 8614 | mul | test_dma_window_validation | INVARIANT-PROTECTED | bounded idx * const page/elem size | `assert!(validate_dma_window(&vmm, VA_BASE, 2 * PAGE_SIZE).is_err());` |
+| 8614 | mul | test_dma_window_validation | BOOT-ONLY | in-kernel self-test fn | `assert!(validate_dma_window(&vmm, VA_BASE, 2 * PAGE_SIZE).is_err());` |
 | 8618 | expect | test_dma_window_validation | BOOT-ONLY | in-kernel self-test fn | `let mut d = pmm.allocate(0).expect("PMM frame for T6 test");` |
 | 8619 | expect | test_dma_window_validation | BOOT-ONLY | in-kernel self-test fn | `let mut e = pmm.allocate(0).expect("PMM frame for T6 test");` |
 | 8626 | expect | test_dma_window_validation | BOOT-ONLY | in-kernel self-test fn | `e = pmm.allocate(0).expect("PMM frame for T6 test");` |
 | 8629 | assert_eq | test_dma_window_validation | BOOT-ONLY | in-kernel self-test fn | `assert_eq!(` |
-| 8634 | mul | test_dma_window_validation | INVARIANT-PROTECTED | bounded idx * const page/elem size | `vmm.map_page(VirtAddr::new(VA_BASE + 2 * PAGE_SIZE), d, flags)` |
+| 8634 | mul | test_dma_window_validation | BOOT-ONLY | in-kernel self-test fn | `vmm.map_page(VirtAddr::new(VA_BASE + 2 * PAGE_SIZE), d, flags)` |
 | 8635 | expect | test_dma_window_validation | BOOT-ONLY | in-kernel self-test fn | `.expect("map T6 frame D");` |
-| 8636 | mul | test_dma_window_validation | INVARIANT-PROTECTED | bounded idx * const page/elem size | `vmm.map_page(VirtAddr::new(VA_BASE + 3 * PAGE_SIZE), e, flags)` |
+| 8636 | mul | test_dma_window_validation | BOOT-ONLY | in-kernel self-test fn | `vmm.map_page(VirtAddr::new(VA_BASE + 3 * PAGE_SIZE), e, flags)` |
 | 8637 | expect | test_dma_window_validation | BOOT-ONLY | in-kernel self-test fn | `.expect("map T6 frame E");` |
 | 8638 | assert_eq | test_dma_window_validation | BOOT-ONLY | in-kernel self-test fn | `assert_eq!(` |
-| 8639 | mul | test_dma_window_validation | INVARIANT-PROTECTED | bounded idx * const page/elem size | `validate_dma_window(&vmm, VA_BASE + 2 * PAGE_SIZE, 2 * PAGE_SIZE)` |
-| 8639 | mul | test_dma_window_validation | INVARIANT-PROTECTED | bounded idx * const page/elem size | `validate_dma_window(&vmm, VA_BASE + 2 * PAGE_SIZE, 2 * PAGE_SIZE)` |
+| 8639 | mul | test_dma_window_validation | BOOT-ONLY | in-kernel self-test fn | `validate_dma_window(&vmm, VA_BASE + 2 * PAGE_SIZE, 2 * PAGE_SIZE)` |
+| 8639 | mul | test_dma_window_validation | BOOT-ONLY | in-kernel self-test fn | `validate_dma_window(&vmm, VA_BASE + 2 * PAGE_SIZE, 2 * PAGE_SIZE)` |
 | 8645 | assert | test_dma_window_validation | BOOT-ONLY | in-kernel self-test fn | `assert!(validate_dma_window(&vmm, VA_BASE + 8 * PAGE_SIZE, 2 * PAGE_SIZE).is_err` |
-| 8645 | mul | test_dma_window_validation | INVARIANT-PROTECTED | bounded idx * const page/elem size | `assert!(validate_dma_window(&vmm, VA_BASE + 8 * PAGE_SIZE, 2 * PAGE_SIZE).is_err` |
-| 8645 | mul | test_dma_window_validation | INVARIANT-PROTECTED | bounded idx * const page/elem size | `assert!(validate_dma_window(&vmm, VA_BASE + 8 * PAGE_SIZE, 2 * PAGE_SIZE).is_err` |
+| 8645 | mul | test_dma_window_validation | BOOT-ONLY | in-kernel self-test fn | `assert!(validate_dma_window(&vmm, VA_BASE + 8 * PAGE_SIZE, 2 * PAGE_SIZE).is_err` |
+| 8645 | mul | test_dma_window_validation | BOOT-ONLY | in-kernel self-test fn | `assert!(validate_dma_window(&vmm, VA_BASE + 8 * PAGE_SIZE, 2 * PAGE_SIZE).is_err` |
 | 8646 | assert | test_dma_window_validation | BOOT-ONLY | in-kernel self-test fn | `assert!(validate_dma_window(&vmm, VA_BASE + 0x80, PAGE_SIZE).is_err());` |
 | 8647 | assert | test_dma_window_validation | BOOT-ONLY | in-kernel self-test fn | `assert!(validate_dma_window(&vmm, VA_BASE, 0).is_err());` |
 | 8648 | assert | test_dma_window_validation | BOOT-ONLY | in-kernel self-test fn | `assert!(validate_dma_window(&vmm, VA_BASE, PAGE_SIZE + 0x80).is_err());` |
 | 8653 | assert | test_dma_window_validation | BOOT-ONLY | in-kernel self-test fn | `assert!(crate::mm::usercopy::copy_from_user(VA_BASE + 2 * PAGE_SIZE, &mut buf).i` |
-| 8653 | mul | test_dma_window_validation | INVARIANT-PROTECTED | bounded idx * const page/elem size | `assert!(crate::mm::usercopy::copy_from_user(VA_BASE + 2 * PAGE_SIZE, &mut buf).i` |
+| 8653 | mul | test_dma_window_validation | BOOT-ONLY | in-kernel self-test fn | `assert!(crate::mm::usercopy::copy_from_user(VA_BASE + 2 * PAGE_SIZE, &mut buf).i` |
 | 8657 | unsafe | test_dma_window_validation | BOOT-ONLY | in-kernel self-test fn | `let cl = unsafe { &crate::arch::x86_64::syscall::CPU_LOCAL[cpu] };` |
-| 8657 | index | test_dma_window_validation | INVARIANT-PROTECTED | prior guard references index var | `let cl = unsafe { &crate::arch::x86_64::syscall::CPU_LOCAL[cpu] };` |
+| 8657 | index | test_dma_window_validation | BOOT-ONLY | in-kernel self-test fn | `let cl = unsafe { &crate::arch::x86_64::syscall::CPU_LOCAL[cpu] };` |
 | 8658 | assert_eq | test_dma_window_validation | BOOT-ONLY | in-kernel self-test fn | `assert_eq!(cl.usercopy_recover_rip, 0, "recover slot must clear after copy");` |
 | 8659 | assert_eq | test_dma_window_validation | BOOT-ONLY | in-kernel self-test fn | `assert_eq!(cl.usercopy_start_rip, 0, "start slot must clear after copy");` |
 | 8660 | assert_eq | test_dma_window_validation | BOOT-ONLY | in-kernel self-test fn | `assert_eq!(cl.usercopy_end_rip, 0, "end slot must clear after copy");` |
 | 8662 | assert | test_dma_window_validation | BOOT-ONLY | in-kernel self-test fn | `assert!(crate::mm::usercopy::copy_from_user(VA_BASE + 8 * PAGE_SIZE, &mut buf).i` |
-| 8662 | mul | test_dma_window_validation | INVARIANT-PROTECTED | bounded idx * const page/elem size | `assert!(crate::mm::usercopy::copy_from_user(VA_BASE + 8 * PAGE_SIZE, &mut buf).i` |
+| 8662 | mul | test_dma_window_validation | BOOT-ONLY | in-kernel self-test fn | `assert!(crate::mm::usercopy::copy_from_user(VA_BASE + 8 * PAGE_SIZE, &mut buf).i` |
 | 8666 | unsafe | test_dma_window_validation | BOOT-ONLY | in-kernel self-test fn | `let cl = unsafe { &crate::arch::x86_64::syscall::CPU_LOCAL[cpu] };` |
-| 8666 | index | test_dma_window_validation | INVARIANT-PROTECTED | prior guard references index var | `let cl = unsafe { &crate::arch::x86_64::syscall::CPU_LOCAL[cpu] };` |
+| 8666 | index | test_dma_window_validation | BOOT-ONLY | in-kernel self-test fn | `let cl = unsafe { &crate::arch::x86_64::syscall::CPU_LOCAL[cpu] };` |
 | 8667 | assert_eq | test_dma_window_validation | BOOT-ONLY | in-kernel self-test fn | `assert_eq!(cl.usercopy_recover_rip, 0, "no stale armed window after early-exit c` |
-| 8673 | mul | test_dma_window_validation | INVARIANT-PROTECTED | operand bound in fn (other operand const/bounded) | `if let Ok(phys) = vmm.unmap_page(VirtAddr::new(VA_BASE + i * PAGE_SIZE)) {` |
+| 8673 | mul | test_dma_window_validation | BOOT-ONLY | in-kernel self-test fn | `if let Ok(phys) = vmm.unmap_page(VirtAddr::new(VA_BASE + i * PAGE_SIZE)) {` |
 | 8674 | if_let_err | test_dma_window_validation | BOOT-ONLY | in-kernel self-test fn | `if let Err(err) = pmm.free(phys, 0) {` |
 | 8680 | if_let_err | test_dma_window_validation | BOOT-ONLY | in-kernel self-test fn | `if let Err(err) = pmm.free(strays[i], 0) {` |
-| 8680 | index | test_dma_window_validation | INVARIANT-PROTECTED | loop-bound index (for i in 0..n) | `if let Err(err) = pmm.free(strays[i], 0) {` |
+| 8680 | index | test_dma_window_validation | BOOT-ONLY | in-kernel self-test fn | `if let Err(err) = pmm.free(strays[i], 0) {` |
 | 8685 | if_let_err | test_dma_window_validation | BOOT-ONLY | in-kernel self-test fn | `if let Err(err) = pmm.free(strays2[i], 0) {` |
 | 8698 | expect | test_ioport_recompute | BOOT-ONLY | in-kernel self-test fn | `let root_cap = crate::cap::space::create_process_root_cspace().expect("root cspa` |
 | 8706 | expect | test_ioport_recompute | BOOT-ONLY | in-kernel self-test fn | `.expect("managed thread for T8b");` |
 | 8710 | expect | test_ioport_recompute | BOOT-ONLY | in-kernel self-test fn | `let ranges = scheduler::with_tcb_mut(idx, \|tcb\| tcb.allowed_io_ranges).expect("T` |
 | 8711 | assert_eq | test_ioport_recompute | BOOT-ONLY | in-kernel self-test fn | `assert_eq!(ranges[0], Some((0, 0xFFFF)));` |
-| 8711 | index | test_ioport_recompute | INVARIANT-PROTECTED | const/literal index | `assert_eq!(ranges[0], Some((0, 0xFFFF)));` |
+| 8711 | index | test_ioport_recompute | BOOT-ONLY | in-kernel self-test fn | `assert_eq!(ranges[0], Some((0, 0xFFFF)));` |
 | 8712 | assert_eq | test_ioport_recompute | BOOT-ONLY | in-kernel self-test fn | `assert_eq!(ranges[1], None);` |
-| 8712 | index | test_ioport_recompute | INVARIANT-PROTECTED | const/literal index | `assert_eq!(ranges[1], None);` |
+| 8712 | index | test_ioport_recompute | BOOT-ONLY | in-kernel self-test fn | `assert_eq!(ranges[1], None);` |
 | 8721 | panic | test_ioport_recompute | BOOT-ONLY | in-kernel test fn test_ioport_recompute | `panic!("T8b: real revoke path must work for a bootstrap IoPort cap");` |
 | 8725 | expect | test_ioport_recompute | BOOT-ONLY | in-kernel self-test fn | `let ranges = scheduler::with_tcb_mut(idx, \|tcb\| tcb.allowed_io_ranges).expect("T` |
 | 8726 | assert_eq | test_ioport_recompute | BOOT-ONLY | in-kernel self-test fn | `assert_eq!(ranges, [None; 4]);` |
@@ -10319,16 +10319,16 @@ Verdicts: CONFIRMED-USER-PANIC / SUSPECT / BOOT-ONLY / INVARIANT / OK / TEST-SCO
 | 9061 | expect | cspace_dispatch_self_test | BOOT-ONLY | in-kernel self-test fn | `.expect("self-test endpoint retype");` |
 | 9070 | expect | cspace_dispatch_self_test | BOOT-ONLY | in-kernel self-test fn | `.expect("self-test destination CNode retype");` |
 | 9072 | assert_eq | cspace_dispatch_self_test | BOOT-ONLY | in-kernel self-test fn | `assert_eq!(` |
-| 9083 | shl | cspace_dispatch_self_test | INVARIANT-PROTECTED | const shift amount | `let copied_cptr = DEST_CNODE_CPTR \| (1 << ROOT_RADIX_BITS);` |
+| 9083 | shl | cspace_dispatch_self_test | BOOT-ONLY | in-kernel self-test fn | `let copied_cptr = DEST_CNODE_CPTR \| (1 << ROOT_RADIX_BITS);` |
 | 9084 | assert_eq | cspace_dispatch_self_test | BOOT-ONLY | in-kernel self-test fn | `assert_eq!(` |
 | 9086 | expect | cspace_dispatch_self_test | BOOT-ONLY | in-kernel self-test fn | `.expect("copied capability")` |
 | 9091 | assert_eq | cspace_dispatch_self_test | BOOT-ONLY | in-kernel self-test fn | `assert_eq!(` |
 | 9102 | assert_eq | cspace_dispatch_self_test | BOOT-ONLY | in-kernel self-test fn | `assert_eq!(` |
 | 9113 | assert | cspace_dispatch_self_test | BOOT-ONLY | in-kernel self-test fn | `assert!(` |
-| 9114 | shl | cspace_dispatch_self_test | INVARIANT-PROTECTED | const shift amount | `crate::cap::space::lookup_cap(&root, DEST_CNODE_CPTR \| (2 << ROOT_RADIX_BITS)).i` |
+| 9114 | shl | cspace_dispatch_self_test | BOOT-ONLY | in-kernel self-test fn | `crate::cap::space::lookup_cap(&root, DEST_CNODE_CPTR \| (2 << ROOT_RADIX_BITS)).i` |
 | 9117 | assert_eq | cspace_dispatch_self_test | BOOT-ONLY | in-kernel self-test fn | `assert_eq!(` |
 | 9128 | assert | cspace_dispatch_self_test | BOOT-ONLY | in-kernel self-test fn | `assert!(crate::cap::space::lookup_cap(&root, SOURCE_CPTR).is_none());` |
-| 9129 | shl | cspace_dispatch_self_test | INVARIANT-PROTECTED | const shift amount | `let moved_cptr = DEST_CNODE_CPTR \| (3 << ROOT_RADIX_BITS);` |
+| 9129 | shl | cspace_dispatch_self_test | BOOT-ONLY | in-kernel self-test fn | `let moved_cptr = DEST_CNODE_CPTR \| (3 << ROOT_RADIX_BITS);` |
 | 9130 | assert | cspace_dispatch_self_test | BOOT-ONLY | in-kernel self-test fn | `assert!(crate::cap::space::lookup_cap(&root, moved_cptr).is_some());` |
 | 9131 | assert_eq | cspace_dispatch_self_test | BOOT-ONLY | in-kernel self-test fn | `assert_eq!(` |
 | 9142 | assert | cspace_dispatch_self_test | BOOT-ONLY | in-kernel self-test fn | `assert!(crate::cap::space::lookup_cap(&root, LIMITED_SOURCE_CPTR).is_none());` |
@@ -10356,40 +10356,40 @@ Verdicts: CONFIRMED-USER-PANIC / SUSPECT / BOOT-ONLY / INVARIANT / OK / TEST-SCO
 | 14 | expect | init_telemetry_page | BOOT-ONLY | init_telemetry_page at boot | `.expect("[TELEMETRY] Failed to allocate physical frame");` |
 | 18 | mul | init_telemetry_page | OK | pointer-type/deref syntax, not arithmetic | `(TELEMETRY_PHYS_FRAME + crate::mm::address::DIRECT_MAP_OFFSET) as *mut Telemetry` |
 | 42 | unsafe | init_telemetry_page | BOOT-ONLY | init_telemetry_page at boot | `unsafe { TELEMETRY_PHYS_FRAME }` |
-| 49 | unsafe | record_context_switch | BOOT-ONLY | init_telemetry_page at boot | `unsafe {` |
+| 49 | unsafe | record_context_switch | INVARIANT-PROTECTED | SAFETY contract: TELEMETRY_PHYS_FRAME != 0 gate before direct-map deref (runtime door/ISR/sched callers) | `unsafe {` |
 | 52 | mul | record_context_switch | OK | pointer-type/deref syntax, not arithmetic | `as *const TelemetryData;` |
 | 56 | index | record_context_switch | INVARIANT-PROTECTED | prior guard references index var | `(*ptr).context_switches_cores[cpu].fetch_add(1, Ordering::Relaxed);` |
-| 68 | unsafe | note_cpu_online | BOOT-ONLY | init_telemetry_page at boot | `unsafe {` |
+| 68 | unsafe | note_cpu_online | INVARIANT-PROTECTED | SAFETY contract: TELEMETRY_PHYS_FRAME != 0 gate before direct-map deref (runtime door/ISR/sched callers) | `unsafe {` |
 | 71 | mul | note_cpu_online | OK | pointer-type/deref syntax, not arithmetic | `as *const TelemetryData;` |
-| 74 | shl | note_cpu_online | BOOT-ONLY | init_telemetry_page at boot | `.fetch_or(1u64 << cpu_index, Ordering::Release);` |
-| 82 | unsafe | record_syscall | BOOT-ONLY | init_telemetry_page at boot | `unsafe {` |
+| 74 | shl | note_cpu_online | INVARIANT-PROTECTED | const shift: 1u64 << cpu_index, cpu < 64 bound in sole caller (cpu_bit gate) | `.fetch_or(1u64 << cpu_index, Ordering::Release);` |
+| 82 | unsafe | record_syscall | INVARIANT-PROTECTED | SAFETY contract: TELEMETRY_PHYS_FRAME != 0 gate before direct-map deref (runtime door/ISR/sched callers) | `unsafe {` |
 | 85 | mul | record_syscall | OK | pointer-type/deref syntax, not arithmetic | `as *const TelemetryData;` |
-| 94 | unsafe | record_page_fault | BOOT-ONLY | init_telemetry_page at boot | `unsafe {` |
+| 94 | unsafe | record_page_fault | INVARIANT-PROTECTED | SAFETY contract: TELEMETRY_PHYS_FRAME != 0 gate before direct-map deref (runtime door/ISR/sched callers) | `unsafe {` |
 | 97 | mul | record_page_fault | OK | pointer-type/deref syntax, not arithmetic | `as *const TelemetryData;` |
-| 106 | unsafe | record_cpu_tick | BOOT-ONLY | init_telemetry_page at boot | `unsafe {` |
+| 106 | unsafe | record_cpu_tick | INVARIANT-PROTECTED | SAFETY contract: TELEMETRY_PHYS_FRAME != 0 gate before direct-map deref (runtime door/ISR/sched callers) | `unsafe {` |
 | 109 | mul | record_cpu_tick | OK | pointer-type/deref syntax, not arithmetic | `as *const TelemetryData;` |
-| 124 | unsafe | publish_sched_now_us | BOOT-ONLY | init_telemetry_page at boot | `unsafe {` |
+| 124 | unsafe | publish_sched_now_us | INVARIANT-PROTECTED | SAFETY contract: TELEMETRY_PHYS_FRAME != 0 gate before direct-map deref (runtime door/ISR/sched callers) | `unsafe {` |
 | 127 | mul | publish_sched_now_us | OK | pointer-type/deref syntax, not arithmetic | `as *const TelemetryData;` |
-| 140 | unsafe | sched_now_us | BOOT-ONLY | init_telemetry_page at boot | `unsafe {` |
+| 140 | unsafe | sched_now_us | INVARIANT-PROTECTED | SAFETY contract: TELEMETRY_PHYS_FRAME != 0 gate before direct-map deref (runtime door/ISR/sched callers) | `unsafe {` |
 | 145 | mul | sched_now_us | OK | pointer-type/deref syntax, not arithmetic | `as *const TelemetryData;` |
 
 ### `virtio/boot_selftest.rs` (36 sites)
 
 | line | kind | fn | verdict | basis | site |
 |------|------|----|---------|-------|------|
-| 44 | let_else | run_boot_test | OK | else-diverges (return/continue/Err) | `let Some(dev) = virtio_dev else {` |
-| 59 | let_else | run_boot_test | OK | else-diverges (return/continue/Err) | `let Some(entry_cfg) = ecam::mcfg_entry_for_bus(mcfg_entries, dev.bdf.bus) else {` |
+| 44 | let_else | run_boot_test | BOOT-ONLY | in-kernel self-test fn | `let Some(dev) = virtio_dev else {` |
+| 59 | let_else | run_boot_test | BOOT-ONLY | in-kernel self-test fn | `let Some(entry_cfg) = ecam::mcfg_entry_for_bus(mcfg_entries, dev.bdf.bus) else {` |
 | 65 | if_let_err | run_boot_test | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `if let Err(err) = ecam::write_config_u32(entry_cfg, dev.bdf, 0x04, 0x0000_0007) ` |
-| 78 | let_else | run_boot_test | OK | else-diverges (return/continue/Err) | `let Ok(config_dump) = ecam::read_config_dump(entry_cfg, dev.bdf) else {` |
+| 78 | let_else | run_boot_test | BOOT-ONLY | in-kernel self-test fn | `let Ok(config_dump) = ecam::read_config_dump(entry_cfg, dev.bdf) else {` |
 | 82 | if_let_err | run_boot_test | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `if let Err(err) = device_model.parse_capabilities(&config_dump) {` |
-| 86 | let_else | run_boot_test | OK | else-diverges (return/continue/Err) | `let Some(common_cap) = device_model.common_cfg else {` |
+| 86 | let_else | run_boot_test | BOOT-ONLY | in-kernel self-test fn | `let Some(common_cap) = device_model.common_cfg else {` |
 | 95 | mul | run_boot_test | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `let off = 0x10 + idx * 4;` |
-| 97 | index | run_boot_test | INVARIANT-PROTECTED | prior guard references index var | `config_dump[off],` |
-| 98 | index | run_boot_test | INVARIANT-PROTECTED | prior guard references index var | `config_dump[off + 1],` |
-| 99 | index | run_boot_test | INVARIANT-PROTECTED | prior guard references index var | `config_dump[off + 2],` |
-| 100 | index | run_boot_test | INVARIANT-PROTECTED | prior guard references index var | `config_dump[off + 3],` |
-| 133 | shl | run_boot_test | INVARIANT-PROTECTED | const shift <64 | `(dev.bdf.bus as u64) << 16 \| (dev.bdf.device as u64) << 8 \| dev.bdf.function as ` |
-| 133 | shl | run_boot_test | INVARIANT-PROTECTED | const shift <64 | `(dev.bdf.bus as u64) << 16 \| (dev.bdf.device as u64) << 8 \| dev.bdf.function as ` |
+| 97 | index | run_boot_test | BOOT-ONLY | in-kernel self-test fn | `config_dump[off],` |
+| 98 | index | run_boot_test | BOOT-ONLY | in-kernel self-test fn | `config_dump[off + 1],` |
+| 99 | index | run_boot_test | BOOT-ONLY | in-kernel self-test fn | `config_dump[off + 2],` |
+| 100 | index | run_boot_test | BOOT-ONLY | in-kernel self-test fn | `config_dump[off + 3],` |
+| 133 | shl | run_boot_test | BOOT-ONLY | in-kernel self-test fn | `(dev.bdf.bus as u64) << 16 \| (dev.bdf.device as u64) << 8 \| dev.bdf.function as ` |
+| 133 | shl | run_boot_test | BOOT-ONLY | in-kernel self-test fn | `(dev.bdf.bus as u64) << 16 \| (dev.bdf.device as u64) << 8 \| dev.bdf.function as ` |
 | 143 | expect | run_boot_test | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `.expect("[PHASE4] invalid BDF for broker manifest"),` |
 | 160 | expect | run_boot_test | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `.expect("[PHASE4] broker manifest register failed");` |
 | 177 | if_let_err | run_boot_test | BOOT-ONLY | file reachable only during boot (firmware/loader/adapter path) | `if let Err(err) = broker_session.receive_mmio(mmio_grant) {` |
@@ -11716,3 +11716,716 @@ doc-gap findings below. Doc:
 | --- | --- | --- | --- |
 | F-MG2-2 | P3 | CLOSED | `// SAFETY:` comment naming the true per-site invariant added above all 147 sites (146 commented; one dead `unsafe {}` in `svm.rs::reset_init_delivery` removed instead -- it wrapped two safe `write_u64` calls). Undocumented-unsafe recount now 0; `unsafe {` census 658 -> 657. |
 | F-MG2-3 | P3 | CLOSED | `create_user_thread`/`create_kernel_thread` now return `Option<usize>` with `alloc_slot()?`; the three boot callers updated (consumer maps `None` onto `unwind_spawn`+`Err(InternalInvariant)`; loader + reclaim carry bound-named `.expect` boot asserts). `.expect(` census net-zero at 216. |
+
+
+
+
+
+## Corrective addendum (corr-w25-mega2-rev)
+
+Lane `corr-w25-mega2-rev` (branch `corr/w25-mega2-rev`, base
+`0ca9b8157` = wave1/integration tip) closes the five RECORD/doc
+findings of rev-w25-audit-mega2 (PR #723, review doc
+`docs/tracku/reviews/w25-audit-mega2.md`). Zero `kernel/src` bytes
+changed; every heal below is a record correction. Doc:
+`docs/tracku/CORR_W25_MEGA2_REV.md`; sidecar
+`kernel/logs/solo-integration/corr-w25-mega2-rev.cmd.txt`; evidence
+`kernel/logs/corr-w25-mega2-rev/`.
+
+| finding | severity | status | heal |
+| --- | --- | --- | --- |
+| F-MG2-REV-1 | C | CLOSED | `mm/vmm.rs:1820` `.expect` reclassified BOOT-ONLY -> CONFIRMED-USER-PANIC (door-reachable via `SYS_VSPACE_CREATE` -> `create_new_vspace`; kernel site healed post-pin by #711 `expect`->rollback+`None`). Headline claim corrected: "CONFIRMED-USER-PANIC count: 0" -> "1 at the audited pin (healed post-pin; current tree 0)". Coverage table CONFIRMED column 0 -> 1 (set A). |
+| F-MG2-REV-2 | M | CLOSED | All 106 TEST-SCOPE-on-production census rows reclassified by the semantic pass the audit skipped, PLUS 32 sibling rows inside the same flagged fns that the census under-covered (sharedframe_dma_program tail, sharedframe_dma_unbind, dma_domain_* tails, one ecam row -- healed for consistency so no per-fn verdict mix survives): 107 -> OK (propagation arms, sentinel defaults, pointer-token `*`, closure `.ok()`), 31 -> INVARIANT-PROTECTED (const shifts, bound-established sub/rem/index, SAFETY-contracted unsafe, stamped-above expect). A 33rd same-name row excluded: `pci/ecam.rs:273` `read_dword_phys` is a second #[cfg(test)] fn of the same name and stays TEST-SCOPE. Per-row verdicts + bases in the reclassification table below. |
+| F-MG2-REV-3 | M | CLOSED | 54 BOOT-ONLY rows reclassified: 9 runtime-fn rows -> honest classes (8 `syscall/telemetry.rs` rows -> INVARIANT-PROTECTED under the `TELEMETRY_PHYS_FRAME != 0` publish gate; the `mm/vmm.rs:1820` row under F-MG2-REV-1), 45 `#[cfg(test)]` host-test helper rows in `component/**/tests.rs` -> TEST-SCOPE. |
+| F-MG2-REV-4 | m | CLOSED | All drifted site rows re-verified against the pinned tree (`1f5e79d4`): 383 rows in `cap/space.rs` carried a +1 line-map offset below :7446 (a `\`-newline string continuation fused by the emitter); each row's `line` and site-preview cells rewritten to the true token line under the proven emit convention (strip -> non-ASCII `?` -> truncate 80 -> escape `|`). Full per-row delta in the drift table below; zero rows elsewhere drifted, one false flag (`framebuffer.rs:44`, `b'?' - FIRST_CHAR` char literal) excluded; the self-audit cite `cap/space.rs:16042` corrected to the true token line `:16043`. |
+| F-MG2-REV-5 | n | CLOSED | Counts re-derived under stated methods: uncommented `unsafe {}` = 143 under a 6-line SAFETY lookback (147 under the audit's contiguous-comment-block classifier; the 4 divergent sites are `main.rs:343`, `arch/x86_64/smp.rs:314`, `smp.rs:1850`, `iommu/amd_vi.rs:279`); `cap/space.rs` concentration 24 in both recounts (doc claimed 25); line total 166,284 `\n`-terminated lines verified (166,285 logical counting unterminated `test.rs` tail; the review's 166,286 overcounts by one under its own method). Per-fn verdict mix normalized: 100 rows inside boot/self-test-only fns (`test_*`, `*_self_test`, `run_boot_test`) unified to BOOT-ONLY -- the audit's own reachability convention (a reachable-at-runtime invariant inside self-test-only code is not a production invariant). `vm.rs:1231` (cfg(feature) region) and `cap/space.rs:16998` pair (drift artifacts) stand as their verdicts already were. |
+
+### Reclassification table (292 rows)
+
+Row = physical line in this document; `site` = `file:line` of the
+audited row (corrected line where drift applied); `old -> new` is the
+verdict transition; `basis` is the one-line justification now carried
+in the row.
+
+| row | site | kind | fn | old | new | basis |
+| --- | --- | --- | --- | --- | --- | --- |
+| 771 | `arch/x86_64/interrupts.rs:380` | unsafe | usercopy_recovery_self_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 772 | `arch/x86_64/interrupts.rs:381` | index | usercopy_recovery_self_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 773 | `arch/x86_64/interrupts.rs:385` | unsafe | usercopy_recovery_self_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 774 | `arch/x86_64/interrupts.rs:386` | index | usercopy_recovery_self_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 781 | `arch/x86_64/interrupts.rs:402` | unsafe | usercopy_recovery_self_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 782 | `arch/x86_64/interrupts.rs:402` | index | usercopy_recovery_self_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 784 | `arch/x86_64/interrupts.rs:405` | unsafe | usercopy_recovery_self_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 785 | `arch/x86_64/interrupts.rs:406` | index | usercopy_recovery_self_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 2177 | `cap/mod.rs:161` | sub | test_untyped | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 2178 | `cap/mod.rs:161` | mul | test_untyped | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 2179 | `cap/mod.rs:161` | mul | test_untyped | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 2202 | `cap/space.rs:1433` | shl | pack_dma_device_bdf | TEST-SCOPE | INVARIANT-PROTECTED | const shift <32/64 (pack/unpack bounds) |
+| 2203 | `cap/space.rs:1434` | shl | pack_dma_device_bdf | TEST-SCOPE | INVARIANT-PROTECTED | const shift <32/64 (pack/unpack bounds) |
+| 2204 | `cap/space.rs:1435` | shl | pack_dma_device_bdf | TEST-SCOPE | INVARIANT-PROTECTED | const shift <32/64 (pack/unpack bounds) |
+| 2205 | `cap/space.rs:1446` | shr | unpack_dma_device_bdf | TEST-SCOPE | INVARIANT-PROTECTED | const shift <32/64 (pack/unpack bounds) |
+| 2206 | `cap/space.rs:1447` | shr | unpack_dma_device_bdf | TEST-SCOPE | INVARIANT-PROTECTED | const shift <32/64 (pack/unpack bounds) |
+| 2207 | `cap/space.rs:1448` | shr | unpack_dma_device_bdf | TEST-SCOPE | INVARIANT-PROTECTED | const shift <32/64 (pack/unpack bounds) |
+| 2210 | `cap/space.rs:1763` | unsafe | reclaim_thread_main | TEST-SCOPE | INVARIANT-PROTECTED | SAFETY contract: privileged `sti`, options(nomem,nostack) declared |
+| 2212 | `cap/space.rs:2098` | let_else | claim_handoff_index | TEST-SCOPE | OK | let-else diverges to None for non-PCI target |
+| 2311 | `cap/space.rs:3683` | ok_or | bind_virtio_to_cnode_slot | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2312 | `cap/space.rs:3698` | ok_or | bind_virtio_to_cnode_slot | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2326 | `cap/space.rs:4294` | shr | device_cfg | TEST-SCOPE | INVARIANT-PROTECTED | const shift <32/64 (pack/unpack bounds) |
+| 2327 | `cap/space.rs:4302` | ok_or | device_cfg | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2328 | `cap/space.rs:4306` | let_else | device_cfg | TEST-SCOPE | OK | if/else arm selection (both arms infallible) |
+| 2329 | `cap/space.rs:4322` | ok_or | device_cfg | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2330 | `cap/space.rs:4403` | shr | device_cfg | TEST-SCOPE | INVARIANT-PROTECTED | const shift <32/64 (pack/unpack bounds) |
+| 2331 | `cap/space.rs:4404` | shr | device_cfg | TEST-SCOPE | INVARIANT-PROTECTED | const shift <32/64 (pack/unpack bounds) |
+| 2338 | `cap/space.rs:4777` | ok_or | interrupt_msi_bind | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2339 | `cap/space.rs:4792` | ok_or | interrupt_msi_bind | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2340 | `cap/space.rs:4856` | unwrap_or | interrupt_msi_bind | TEST-SCOPE | OK | Option/sentinel default on internal value (not Result discard) |
+| 2341 | `cap/space.rs:4876` | unwrap_or | interrupt_msi_bind | TEST-SCOPE | OK | Option/sentinel default on internal value (not Result discard) |
+| 2342 | `cap/space.rs:4879` | unwrap_or | interrupt_msi_bind | TEST-SCOPE | OK | Option/sentinel default on internal value (not Result discard) |
+| 2343 | `cap/space.rs:4886` | ok_or | interrupt_msi_bind | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2344 | `cap/space.rs:4912` | ok_or | interrupt_msi_bind | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2345 | `cap/space.rs:5005` | shl | interrupt_msi_bind | TEST-SCOPE | INVARIANT-PROTECTED | const shift <32/64 (pack/unpack bounds) |
+| 2372 | `cap/space.rs:5772` | shl | frame_id_covering_phys | TEST-SCOPE | INVARIANT-PROTECTED | shift 1u64 << size_bits; size_bits < 64 guard in fn |
+| 2373 | `cap/space.rs:5796` | rem | dma_retain_phys_range | TEST-SCOPE | INVARIANT-PROTECTED | nonzero const divisor (page/leaf alignment check) |
+| 2374 | `cap/space.rs:5796` | rem | dma_retain_phys_range | TEST-SCOPE | INVARIANT-PROTECTED | nonzero const divisor (page/leaf alignment check) |
+| 2375 | `cap/space.rs:5799` | ok_or | dma_retain_phys_range | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2376 | `cap/space.rs:5804` | let_else | dma_retain_phys_range | TEST-SCOPE | OK | let-else diverges (return Err/None on missing precondition) |
+| 2377 | `cap/space.rs:5805` | sub | dma_retain_phys_range | TEST-SCOPE | INVARIANT-PROTECTED | subtrahend bound established upstream in fn |
+| 2378 | `cap/space.rs:5810` | sub | dma_retain_phys_range | TEST-SCOPE | INVARIANT-PROTECTED | subtrahend bound established upstream in fn |
+| 2379 | `cap/space.rs:5813` | unwrap | dma_retain_phys_range | TEST-SCOPE | INVARIANT-PROTECTED | guarded unwrap: id proven resident by prior let-else arm in fn |
+| 2380 | `cap/space.rs:5815` | unwrap_or | dma_retain_phys_range | TEST-SCOPE | OK | Option/sentinel default on internal value (not Result discard) |
+| 2381 | `cap/space.rs:5836` | let_else | dma_release_phys_range | TEST-SCOPE | OK | let-else diverges (return Err/None on missing precondition) |
+| 2390 | `cap/space.rs:6628` | ok_or | dma_domain_attach_device | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2391 | `cap/space.rs:6641` | ok_or | dma_domain_attach_device | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2392 | `cap/space.rs:6660` | ok_call | dma_domain_attach_device | TEST-SCOPE | OK | Result->Option inside Option-typed closure; outer arm errors (propagates) |
+| 2393 | `cap/space.rs:6666` | ok_or | dma_domain_attach_device | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2394 | `cap/space.rs:6759` | let_else | dma_domain_attach_device | TEST-SCOPE | OK | let-else diverges (return Err/None on missing precondition) |
+| 2395 | `cap/space.rs:6832` | ok_or | dma_domain_attach_device | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2396 | `cap/space.rs:6842` | ok_or | dma_domain_attach_device | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2397 | `cap/space.rs:6844` | let_else | dma_domain_attach_device | TEST-SCOPE | OK | let-else diverges (return Err/None on missing precondition) |
+| 2398 | `cap/space.rs:6966` | if_let_err | dma_domain_attach_device | TEST-SCOPE | OK | Err arm unwinds and propagates (fail-closed) |
+| 2399 | `cap/space.rs:6975` | if_let_err | dma_domain_attach_device | TEST-SCOPE | OK | Err arm unwinds and propagates (fail-closed) |
+| 2400 | `cap/space.rs:7004` | ok_or | dma_domain_attach_device | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2401 | `cap/space.rs:7016` | if_let_err | dma_domain_attach_device | TEST-SCOPE | OK | Err arm unwinds and propagates (fail-closed) |
+| 2402 | `cap/space.rs:7049` | ok_or | dma_domain_attach_device | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2403 | `cap/space.rs:7062` | ok_or | dma_domain_attach_device | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2404 | `cap/space.rs:7080` | ok_call | dma_domain_attach_device | TEST-SCOPE | OK | Result->Option inside Option-typed closure; outer arm errors (propagates) |
+| 2405 | `cap/space.rs:7087` | ok_or | dma_domain_attach_device | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2406 | `cap/space.rs:7177` | let_else | dma_domain_attach_device | TEST-SCOPE | OK | let-else diverges (return Err/None on missing precondition) |
+| 2407 | `cap/space.rs:7279` | ok_or | dma_domain_detach_device | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2408 | `cap/space.rs:7298` | ok_call | dma_domain_detach_device | TEST-SCOPE | OK | Result->Option inside Option-typed closure; outer arm errors (propagates) |
+| 2409 | `cap/space.rs:7304` | ok_or | dma_domain_detach_device | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2410 | `cap/space.rs:7315` | ok_or | dma_domain_detach_device | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2411 | `cap/space.rs:7327` | ok_or | dma_domain_detach_device | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2412 | `cap/space.rs:7334` | ok_or | dma_domain_detach_device | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2413 | `cap/space.rs:7377` | ok_or | dma_domain_detach_device | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2414 | `cap/space.rs:7395` | ok_call | dma_domain_detach_device | TEST-SCOPE | OK | Result->Option inside Option-typed closure; outer arm errors (propagates) |
+| 2415 | `cap/space.rs:7401` | ok_or | dma_domain_detach_device | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2416 | `cap/space.rs:7412` | ok_or | dma_domain_detach_device | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2417 | `cap/space.rs:7424` | ok_or | dma_domain_detach_device | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2418 | `cap/space.rs:7454` -> :7455 | ok_or | dma_domain_detach_device | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2476 | `cap/space.rs:8493` -> :8494 | unwrap_or | sharedframe_map | TEST-SCOPE | OK | Option/sentinel default on internal value (not Result discard) |
+| 2477 | `cap/space.rs:8523` -> :8524 | unwrap_or | sharedframe_map | TEST-SCOPE | OK | Option/sentinel default on internal value (not Result discard) |
+| 2478 | `cap/space.rs:8568` -> :8569 | unwrap_or | sharedframe_map | TEST-SCOPE | OK | Option/sentinel default on internal value (not Result discard) |
+| 2479 | `cap/space.rs:8602` -> :8603 | unwrap_or | sharedframe_map | TEST-SCOPE | OK | Option/sentinel default on internal value (not Result discard) |
+| 2491 | `cap/space.rs:9010` -> :9011 | ok_or | sharedframe_dma_program | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2492 | `cap/space.rs:9030` -> :9031 | ok_or | sharedframe_dma_program | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2493 | `cap/space.rs:9040` -> :9041 | ok_or | sharedframe_dma_program | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2494 | `cap/space.rs:9053` -> :9054 | ok_or | sharedframe_dma_program | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2495 | `cap/space.rs:9060` -> :9061 | ok_or | sharedframe_dma_program | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2496 | `cap/space.rs:9082` -> :9083 | ok_or | sharedframe_dma_program | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2497 | `cap/space.rs:9124` -> :9125 | ok_or | sharedframe_dma_program | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2498 | `cap/space.rs:9125` -> :9126 | sub | sharedframe_dma_program | TEST-SCOPE | INVARIANT-PROTECTED | subtrahend bound established upstream in fn |
+| 2499 | `cap/space.rs:9141` -> :9142 | ok_or | sharedframe_dma_program | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2500 | `cap/space.rs:9143` -> :9144 | let_else | sharedframe_dma_program | TEST-SCOPE | OK | let-else diverges (return Err/None on missing precondition) |
+| 2501 | `cap/space.rs:9151` -> :9152 | mul | sharedframe_dma_program | TEST-SCOPE | INVARIANT-PROTECTED | bounded extent arithmetic (leaf_pages*4096 inside region bound) |
+| 2502 | `cap/space.rs:9164` -> :9165 | unwrap_or | sharedframe_dma_program | TEST-SCOPE | OK | Option/sentinel default on internal value (not Result discard) |
+| 2503 | `cap/space.rs:9191` -> :9192 | ok_or | sharedframe_dma_program | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2504 | `cap/space.rs:9201` -> :9202 | mul | sharedframe_dma_program | TEST-SCOPE | INVARIANT-PROTECTED | bounded extent arithmetic (leaf_pages*4096 inside region bound) |
+| 2505 | `cap/space.rs:9209` -> :9210 | unwrap_or | sharedframe_dma_program | TEST-SCOPE | OK | Option/sentinel default on internal value (not Result discard) |
+| 2506 | `cap/space.rs:9238` -> :9239 | ok_or | sharedframe_dma_program | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2507 | `cap/space.rs:9280` -> :9281 | ok_or | sharedframe_dma_program | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2508 | `cap/space.rs:9300` -> :9301 | ok_or | sharedframe_dma_program | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2509 | `cap/space.rs:9310` -> :9311 | ok_or | sharedframe_dma_program | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2510 | `cap/space.rs:9320` -> :9321 | ok_or | sharedframe_dma_program | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2511 | `cap/space.rs:9327` -> :9328 | ok_or | sharedframe_dma_program | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2512 | `cap/space.rs:9349` -> :9350 | ok_or | sharedframe_dma_program | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2513 | `cap/space.rs:9356` -> :9357 | ok_or | sharedframe_dma_program | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2514 | `cap/space.rs:9379` -> :9380 | unwrap_or | sharedframe_dma_program | TEST-SCOPE | OK | Option/sentinel default on internal value (not Result discard) |
+| 2515 | `cap/space.rs:9409` -> :9410 | ok_or | sharedframe_dma_program | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2516 | `cap/space.rs:9419` -> :9420 | mul | sharedframe_dma_program | TEST-SCOPE | INVARIANT-PROTECTED | bounded extent arithmetic: leaf_pages*4096, leaf count bounded by install set |
+| 2517 | `cap/space.rs:9427` -> :9428 | unwrap_or | sharedframe_dma_program | TEST-SCOPE | OK | Option/sentinel default on internal value (not Result discard) |
+| 2518 | `cap/space.rs:9444` -> :9445 | mul | sharedframe_dma_program | TEST-SCOPE | OK | comparison token inside `if *member != bdf`, not arithmetic |
+| 2519 | `cap/space.rs:9449` -> :9450 | ok_or | sharedframe_dma_program | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2520 | `cap/space.rs:9516` -> :9517 | ok_or | sharedframe_dma_unbind | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2521 | `cap/space.rs:9536` -> :9537 | ok_or | sharedframe_dma_unbind | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2522 | `cap/space.rs:9546` -> :9547 | ok_or | sharedframe_dma_unbind | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2523 | `cap/space.rs:9565` -> :9566 | ok_or | sharedframe_dma_unbind | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2524 | `cap/space.rs:9583` -> :9584 | ok_or | sharedframe_dma_unbind | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2525 | `cap/space.rs:9585` -> :9586 | let_else | sharedframe_dma_unbind | TEST-SCOPE | OK | let-else diverges (return Err/None on missing precondition) |
+| 2526 | `cap/space.rs:9618` -> :9619 | ok_or | sharedframe_dma_unbind | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2527 | `cap/space.rs:9659` -> :9660 | ok_or | sharedframe_dma_unbind | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2528 | `cap/space.rs:9679` -> :9680 | ok_or | sharedframe_dma_unbind | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2529 | `cap/space.rs:9689` -> :9690 | ok_or | sharedframe_dma_unbind | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2530 | `cap/space.rs:9716` -> :9717 | ok_or | sharedframe_dma_unbind | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2531 | `cap/space.rs:9743` -> :9744 | expect | sharedframe_dma_unbind | TEST-SCOPE | INVARIANT-PROTECTED | stamped-above invariant: iommu_domain proven Some by the program arm before this drain |
+| 2532 | `cap/space.rs:9746` -> :9747 | ok_or | sharedframe_dma_unbind | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2533 | `cap/space.rs:9748` -> :9749 | let_else | sharedframe_dma_unbind | TEST-SCOPE | OK | let-else diverges (return Err/None on missing precondition) |
+| 2534 | `cap/space.rs:9763` -> :9764 | ok_or | sharedframe_dma_unbind | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2543 | `cap/space.rs:9961` -> :9962 | unwrap_or | sharedframe_dma_widen | TEST-SCOPE | OK | Option/sentinel default on internal value (not Result discard) |
+| 2544 | `cap/space.rs:10029` -> :10030 | unwrap_or | sharedframe_dma_widen | TEST-SCOPE | OK | Option/sentinel default on internal value (not Result discard) |
+| 2575 | `cap/space.rs:11065` -> :11066 | unwrap_or | narrow_shared_dma_claim | TEST-SCOPE | OK | Option/sentinel default on internal value (not Result discard) |
+| 2576 | `cap/space.rs:11112` -> :11113 | unwrap_or | narrow_shared_dma_claim | TEST-SCOPE | OK | Option/sentinel default on internal value (not Result discard) |
+| 2827 | `cap/space.rs:17106` -> :17107 | let_else | a2_cspace_destroy_self_test | OK | BOOT-ONLY | in-kernel self-test fn |
+| 2828 | `cap/space.rs:17121` -> :17122 | let_else | a2_cspace_destroy_self_test | OK | BOOT-ONLY | in-kernel self-test fn |
+| 2829 | `cap/space.rs:17131` | let_else | a2_cspace_destroy_self_test | OK | BOOT-ONLY | in-kernel self-test fn |
+| 2917 | `component/canonical/tests.rs:12` | unwrap | native_parts | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 2918 | `component/canonical/tests.rs:13` | unwrap | native_parts | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 2919 | `component/canonical/tests.rs:15` | unwrap | native_parts | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 2920 | `component/canonical/tests.rs:18` | unwrap | native_parts | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 2921 | `component/canonical/tests.rs:27` | unwrap | linux_parts | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 2922 | `component/canonical/tests.rs:28` | unwrap | linux_parts | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 2923 | `component/canonical/tests.rs:30` | unwrap | linux_parts | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 2924 | `component/canonical/tests.rs:33` | unwrap | linux_parts | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 2925 | `component/canonical/tests.rs:41` | unwrap | src | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 3553 | `component/types/capability_request/tests.rs:5` | unwrap | service | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 3881 | `component/types/service_dependency/tests.rs:7` | unwrap | svc | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 3882 | `component/types/service_dependency/tests.rs:15` | unwrap | dep_cmp | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 3969 | `component/types/source_manifest_v2/tests.rs:12` | unwrap | svc | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 3970 | `component/types/source_manifest_v2/tests.rs:15` | unwrap | cmp | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 3971 | `component/types/source_manifest_v2/tests.rs:26` | unwrap | empty_decls | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 3972 | `component/types/source_manifest_v2/tests.rs:27` | unwrap | empty_decls | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 3973 | `component/types/source_manifest_v2/tests.rs:33` | unwrap | decls | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 3974 | `component/types/source_manifest_v2/tests.rs:34` | unwrap | decls | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 3975 | `component/types/source_manifest_v2/tests.rs:40` | unwrap | v2_parts | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 3976 | `component/types/source_manifest_v2/tests.rs:43` | unwrap | v2_parts | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 3977 | `component/types/source_manifest_v2/tests.rs:46` | unwrap | v2_parts | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 4042 | `component/types/source_manifest_v3/tests.rs:12` | unwrap | base | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 4043 | `component/types/source_manifest_v3/tests.rs:14` | unwrap | base | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 4044 | `component/types/source_manifest_v3/tests.rs:17` | unwrap | base | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 4045 | `component/types/source_manifest_v3/tests.rs:22` | unwrap | base | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 4046 | `component/types/source_manifest_v3/tests.rs:23` | unwrap | base | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 4047 | `component/types/source_manifest_v3/tests.rs:25` | unwrap | base | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 4309 | `component/validate/capability_request/tests.rs:12` | unwrap | component | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 4310 | `component/validate/capability_request/tests.rs:16` | unwrap | service | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 4311 | `component/validate/capability_request/tests.rs:20` | unwrap | dependencies | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 4312 | `component/validate/capability_request/tests.rs:21` | unwrap | dependencies | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 4313 | `component/validate/capability_request/tests.rs:26` | unwrap | dependencies | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 4314 | `component/validate/capability_request/tests.rs:30` | unwrap | declarations | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 4404 | `component/validate/manifest_v3/tests.rs:12` | unwrap | source | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 4405 | `component/validate/manifest_v3/tests.rs:13` | unwrap | source | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 4406 | `component/validate/manifest_v3/tests.rs:15` | unwrap | source | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 4407 | `component/validate/manifest_v3/tests.rs:18` | unwrap | source | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 4408 | `component/validate/manifest_v3/tests.rs:23` | unwrap | source | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 4409 | `component/validate/manifest_v3/tests.rs:24` | unwrap | source | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 4410 | `component/validate/manifest_v3/tests.rs:26` | unwrap | source | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 4411 | `component/validate/manifest_v3/tests.rs:28` | unwrap | source | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 4462 | `component/validate/service_dependency/tests.rs:7` | unwrap | svc | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 4463 | `component/validate/service_dependency/tests.rs:10` | unwrap | cmp | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 4464 | `component/validate/service_dependency/tests.rs:21` | unwrap | decl | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 4465 | `component/validate/service_dependency/tests.rs:22` | unwrap | decl | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 5244 | `iommu/mod.rs:754` | index | domain_fl_capable | TEST-SCOPE | INVARIANT-PROTECTED | idx < units.len()/domains.len() by prior resolve/Ok arm |
+| 5245 | `iommu/mod.rs:763` | unwrap_or | domain_fl_capable | TEST-SCOPE | OK | Option/sentinel default on internal value (not Result discard) |
+| 5246 | `iommu/mod.rs:950` | unwrap_or | create_authorized_domain | TEST-SCOPE | OK | Option/sentinel default on internal value (not Result discard) |
+| 5247 | `iommu/mod.rs:954` | index | create_authorized_domain | TEST-SCOPE | INVARIANT-PROTECTED | idx < units.len()/domains.len() by prior resolve/Ok arm |
+| 5259 | `iommu/mod.rs:1266` | index | msi_bind_route | TEST-SCOPE | INVARIANT-PROTECTED | idx < units.len()/domains.len() by prior resolve/Ok arm |
+| 5260 | `iommu/mod.rs:1276` | ok_or | msi_bind_route | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 5261 | `iommu/mod.rs:1285` | index | msi_bind_route | TEST-SCOPE | INVARIANT-PROTECTED | idx < units.len()/domains.len() by prior resolve/Ok arm |
+| 5262 | `iommu/mod.rs:1288` | ok_or | msi_bind_route | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 5263 | `iommu/mod.rs:1290` | if_let_err | msi_bind_route | TEST-SCOPE | OK | Err arm unwinds and propagates (fail-closed) |
+| 5264 | `iommu/mod.rs:1295` | index | msi_bind_route | TEST-SCOPE | INVARIANT-PROTECTED | idx < units.len()/domains.len() by prior resolve/Ok arm |
+| 5270 | `iommu/mod.rs:1547` | ok_or | domain_mut | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 5271 | `iommu/mod.rs:1596` | ok_or | release_held_binding | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 5272 | `iommu/mod.rs:1621` | ok_or | release_held_binding | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 5726 | `main.rs:1869` | index | ipc_self_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 5733 | `main.rs:1895` | index | ipc_self_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 5738 | `main.rs:1917` | index | ipc_self_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 5744 | `main.rs:1937` | index | ipc_self_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 5994 | `mm/pmm.rs:1196` | index | self_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 5996 | `mm/pmm.rs:1197` | index | self_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 5998 | `mm/pmm.rs:1204` | index | self_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 5999 | `mm/pmm.rs:1204` | index | self_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 6001 | `mm/pmm.rs:1213` | index | self_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 6356 | `mm/vmm.rs:1820` | expect | create_new_vspace | BOOT-ONLY | CONFIRMED-USER-PANIC | door path SYS_VSPACE_CREATE->create_new_vspace (syscall/mod.rs:4183, consumer.rs:536); healed post-pin by #711 (expect->rollback+None) |
+| 6361 | `mm/vmm.rs:1906` | mul | self_test | OK | BOOT-ONLY | in-kernel self-test fn |
+| 6396 | `mm/vmm.rs:2583` | let_else | a1_vspace_destroy_self_test | OK | BOOT-ONLY | in-kernel self-test fn |
+| 6397 | `mm/vmm.rs:2597` | mul | a1_vspace_destroy_self_test | OK | BOOT-ONLY | in-kernel self-test fn |
+| 6460 | `pci/ecam.rs:242` | ok_or | read_dword_phys | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 6461 | `pci/ecam.rs:244` | unsafe | read_dword_phys | TEST-SCOPE | INVARIANT-PROTECTED | SAFETY contract: ECAM page mapped + aligned phys before volatile deref |
+| 6462 | `pci/ecam.rs:244` | mul | read_dword_phys | TEST-SCOPE | OK | pointer type/deref token (*mut/*const), not arithmetic |
+| 6463 | `pci/ecam.rs:252` | ok_or | write_dword_phys | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 6464 | `pci/ecam.rs:254` | unsafe | write_dword_phys | TEST-SCOPE | INVARIANT-PROTECTED | SAFETY contract: ECAM page mapped + aligned phys before volatile deref |
+| 6465 | `pci/ecam.rs:254` | mul | write_dword_phys | TEST-SCOPE | OK | pointer type/deref token (*mut/*const), not arithmetic |
+| 6470 | `pci/ecam.rs:321` | sub | map_ecam_page | TEST-SCOPE | INVARIANT-PROTECTED | const expr PAGE_SIZE-1 inside align mask (no wrap) |
+| 6471 | `pci/ecam.rs:346` | unsafe | map_ecam_page | TEST-SCOPE | INVARIANT-PROTECTED | SAFETY contract: ECAM page mapped + aligned phys before volatile deref |
+| 9288 | `sched/mod.rs:109` | index | test_slot_reservation_sequenti | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9289 | `sched/mod.rs:114` | index | test_slot_reservation_sequenti | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9295 | `sched/mod.rs:145` | index | test_delete_switchout_refusal | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9300 | `sched/mod.rs:154` | index | test_delete_switchout_refusal | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9303 | `sched/mod.rs:160` | index | test_delete_switchout_refusal | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9305 | `sched/mod.rs:172` | index | test_delete_switchout_refusal | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9318 | `sched/mod.rs:240` | index | test_ipc_timeout_stale_event | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9319 | `sched/mod.rs:242` | index | test_ipc_timeout_stale_event | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9321 | `sched/mod.rs:249` | index | test_ipc_timeout_stale_event | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9328 | `sched/mod.rs:268` | index | test_ipc_timeout_stale_event | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9329 | `sched/mod.rs:278` | index | test_ipc_timeout_stale_event | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9331 | `sched/mod.rs:285` | index | test_ipc_timeout_stale_event | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9336 | `sched/mod.rs:303` | index | test_ipc_timeout_stale_event | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9337 | `sched/mod.rs:306` | index | test_ipc_timeout_stale_event | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9342 | `sched/mod.rs:315` | index | test_ipc_timeout_stale_event | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9344 | `sched/mod.rs:318` | index | test_ipc_timeout_stale_event | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9354 | `sched/mod.rs:369` | index | test_ipc_commit_window_recheck | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9357 | `sched/mod.rs:382` | index | test_ipc_commit_window_recheck | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9358 | `sched/mod.rs:383` | index | test_ipc_commit_window_recheck | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9363 | `sched/mod.rs:410` | index | test_ipc_commit_window_recheck | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9364 | `sched/mod.rs:412` | index | test_ipc_commit_window_recheck | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9376 | `sched/mod.rs:475` | unwrap_or | test_ipc_deposit_commit_atomic | OK | BOOT-ONLY | in-kernel self-test fn |
+| 9386 | `sched/mod.rs:542` | index | test_ipc_deposit_commit_atomic | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9391 | `sched/mod.rs:556` | index | test_ipc_deposit_commit_atomic | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9397 | `sched/mod.rs:594` | index | test_ipc_deposit_commit_atomic | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9398 | `sched/mod.rs:596` | index | test_ipc_deposit_commit_atomic | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9403 | `sched/mod.rs:637` | index | test_ipc_deposit_commit_atomic | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9431 | `sched/pi_selftest.rs:142` | index | test_bounded_chain_depth | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9433 | `sched/pi_selftest.rs:151` | index | test_bounded_chain_depth | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9434 | `sched/pi_selftest.rs:151` | index | test_bounded_chain_depth | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9438 | `sched/pi_selftest.rs:167` | index | test_bounded_chain_depth | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9450 | `sched/pi_selftest.rs:230` | index | test_exit_purge | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9454 | `sched/pi_selftest.rs:257` | index | test_migration_effective_dest_ | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9808 | `sched/scheduler.rs:5225` | shl | exit_status_self_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9810 | `sched/scheduler.rs:5226` | shl | exit_status_self_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9812 | `sched/scheduler.rs:5231` | shl | exit_status_self_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9813 | `sched/scheduler.rs:5232` | shl | exit_status_self_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9815 | `sched/scheduler.rs:5233` | shl | exit_status_self_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9816 | `sched/scheduler.rs:5239` | shl | exit_status_self_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9817 | `sched/scheduler.rs:5239` | sub | exit_status_self_test | OK | BOOT-ONLY | in-kernel self-test fn |
+| 9818 | `sched/scheduler.rs:5242` | shl | exit_status_self_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9820 | `sched/scheduler.rs:5248` | index | exit_status_self_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9821 | `sched/scheduler.rs:5248` | shl | exit_status_self_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9822 | `sched/scheduler.rs:5250` | shl | exit_status_self_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9825 | `sched/scheduler.rs:5252` | shl | exit_status_self_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9979 | `syscall/abi.rs:1176` | mul | drain_orphaned_msi_routes | TEST-SCOPE | OK | pointer-type deref `*`, not arithmetic |
+| 9980 | `syscall/abi.rs:1179` | mul | drain_orphaned_msi_routes | TEST-SCOPE | OK | pointer-type deref `*`, not arithmetic |
+| 10253 | `syscall/mod.rs:8596` | index | test_dma_window_validation | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 10259 | `syscall/mod.rs:8614` | mul | test_dma_window_validation | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 10264 | `syscall/mod.rs:8634` | mul | test_dma_window_validation | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 10266 | `syscall/mod.rs:8636` | mul | test_dma_window_validation | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 10269 | `syscall/mod.rs:8639` | mul | test_dma_window_validation | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 10270 | `syscall/mod.rs:8639` | mul | test_dma_window_validation | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 10272 | `syscall/mod.rs:8645` | mul | test_dma_window_validation | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 10273 | `syscall/mod.rs:8645` | mul | test_dma_window_validation | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 10278 | `syscall/mod.rs:8653` | mul | test_dma_window_validation | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 10280 | `syscall/mod.rs:8657` | index | test_dma_window_validation | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 10285 | `syscall/mod.rs:8662` | mul | test_dma_window_validation | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 10287 | `syscall/mod.rs:8666` | index | test_dma_window_validation | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 10289 | `syscall/mod.rs:8673` | mul | test_dma_window_validation | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 10292 | `syscall/mod.rs:8680` | index | test_dma_window_validation | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 10298 | `syscall/mod.rs:8711` | index | test_ioport_recompute | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 10300 | `syscall/mod.rs:8712` | index | test_ioport_recompute | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 10322 | `syscall/mod.rs:9083` | shl | cspace_dispatch_self_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 10328 | `syscall/mod.rs:9114` | shl | cspace_dispatch_self_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 10331 | `syscall/mod.rs:9129` | shl | cspace_dispatch_self_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 10359 | `syscall/telemetry.rs:49` | unsafe | record_context_switch | BOOT-ONLY | INVARIANT-PROTECTED | SAFETY contract: TELEMETRY_PHYS_FRAME != 0 gate before direct-map deref (runtime door/ISR/sched callers) |
+| 10362 | `syscall/telemetry.rs:68` | unsafe | note_cpu_online | BOOT-ONLY | INVARIANT-PROTECTED | SAFETY contract: TELEMETRY_PHYS_FRAME != 0 gate before direct-map deref (runtime door/ISR/sched callers) |
+| 10364 | `syscall/telemetry.rs:74` | shl | note_cpu_online | BOOT-ONLY | INVARIANT-PROTECTED | const shift: 1u64 << cpu_index, cpu < 64 bound in sole caller (cpu_bit gate) |
+| 10365 | `syscall/telemetry.rs:82` | unsafe | record_syscall | BOOT-ONLY | INVARIANT-PROTECTED | SAFETY contract: TELEMETRY_PHYS_FRAME != 0 gate before direct-map deref (runtime door/ISR/sched callers) |
+| 10367 | `syscall/telemetry.rs:94` | unsafe | record_page_fault | BOOT-ONLY | INVARIANT-PROTECTED | SAFETY contract: TELEMETRY_PHYS_FRAME != 0 gate before direct-map deref (runtime door/ISR/sched callers) |
+| 10369 | `syscall/telemetry.rs:106` | unsafe | record_cpu_tick | BOOT-ONLY | INVARIANT-PROTECTED | SAFETY contract: TELEMETRY_PHYS_FRAME != 0 gate before direct-map deref (runtime door/ISR/sched callers) |
+| 10371 | `syscall/telemetry.rs:124` | unsafe | publish_sched_now_us | BOOT-ONLY | INVARIANT-PROTECTED | SAFETY contract: TELEMETRY_PHYS_FRAME != 0 gate before direct-map deref (runtime door/ISR/sched callers) |
+| 10373 | `syscall/telemetry.rs:140` | unsafe | sched_now_us | BOOT-ONLY | INVARIANT-PROTECTED | SAFETY contract: TELEMETRY_PHYS_FRAME != 0 gate before direct-map deref (runtime door/ISR/sched callers) |
+| 10380 | `virtio/boot_selftest.rs:44` | let_else | run_boot_test | OK | BOOT-ONLY | in-kernel self-test fn |
+| 10381 | `virtio/boot_selftest.rs:59` | let_else | run_boot_test | OK | BOOT-ONLY | in-kernel self-test fn |
+| 10383 | `virtio/boot_selftest.rs:78` | let_else | run_boot_test | OK | BOOT-ONLY | in-kernel self-test fn |
+| 10385 | `virtio/boot_selftest.rs:86` | let_else | run_boot_test | OK | BOOT-ONLY | in-kernel self-test fn |
+| 10387 | `virtio/boot_selftest.rs:97` | index | run_boot_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 10388 | `virtio/boot_selftest.rs:98` | index | run_boot_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 10389 | `virtio/boot_selftest.rs:99` | index | run_boot_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 10390 | `virtio/boot_selftest.rs:100` | index | run_boot_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 10391 | `virtio/boot_selftest.rs:133` | shl | run_boot_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 10392 | `virtio/boot_selftest.rs:133` | shl | run_boot_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+
+### Site-line drift corrections (383 rows, all `cap/space.rs`, all +1)
+
+| row | stated line | corrected line | corrected preview |
+| --- | --- | --- | --- |
+| 2418 | 7454 | 7455 | `let iommu_did = domain.iommu_domain.ok_or(DmaDomainError::InvalidState(` |
+| 2419 | 7487 | 7488 | `.ok_or(VmmError::VmNotFound)?;` |
+| 2420 | 7504 | 7505 | `let vm = self.vm_object(vm_id).ok_or(VmmError::VmNotFound)?;` |
+| 2421 | 7508 | 7509 | `.ok_or(VmmError::VcpuTableFull)?` |
+| 2422 | 7518 | 7519 | `let vm = self.vm_object_mut(vm_id).ok_or(VmmError::VmNotFound)?;` |
+| 2423 | 7555 | 7556 | `if let Err(err) = self` |
+| 2424 | 7561 | 7562 | `self.vcpus[(vcpu_id - 1) as usize].object = None;` |
+| 2425 | 7561 | 7562 | `self.vcpus[(vcpu_id - 1) as usize].object = None;` |
+| 2426 | 7564 | 7565 | `self.vms[(vm_id - 1) as usize]` |
+| 2427 | 7564 | 7565 | `self.vms[(vm_id - 1) as usize]` |
+| 2428 | 7567 | 7568 | `.expect("vm object resolved above")` |
+| 2429 | 7568 | 7569 | `.vcpu_table[table_slot] = Some(vcpu_id);` |
+| 2430 | 7570 | 7571 | `{ self.vm_object_mut(vm_id).expect("owning VM").guest_apic.lock().populated \|= 1` |
+| 2431 | 7570 | 7571 | `{ self.vm_object_mut(vm_id).expect("owning VM").guest_apic.lock().populated \|= 1` |
+| 2432 | 7591 | 7592 | `.ok_or(VmmError::VmNotFound)?;` |
+| 2433 | 7604 | 7605 | `.ok_or(VmmError::VmNotFound)?` |
+| 2434 | 7614 | 7615 | `.unwrap_or(GEN_NONE);` |
+| 2435 | 7651 | 7652 | `.ok_or(VmmError::GmemNotFound)?;` |
+| 2436 | 7659 | 7660 | `.ok_or(VmmError::CapSpace("frame cap not found"))?;` |
+| 2437 | 7667 | 7668 | `.ok_or(VmmError::CapSpace("frame object not found"))?;` |
+| 2438 | 7698 | 7699 | `let leaf_len = 1u64 << crate::syscall::FRAME_OBJECT_SIZE_BITS_2M;` |
+| 2439 | 7699 | 7700 | `if (gpa & (leaf_len - 1)) != 0 \|\| (hpa.as_u64() & (leaf_len - 1)) != 0 {` |
+| 2440 | 7699 | 7700 | `if (gpa & (leaf_len - 1)) != 0 \|\| (hpa.as_u64() & (leaf_len - 1)) != 0 {` |
+| 2441 | 7706 | 7707 | `.ok_or(VmmError::GmemNotFound)?;` |
+| 2442 | 7711 | 7712 | `1 << (crate::syscall::FRAME_OBJECT_SIZE_BITS_2M - 12),` |
+| 2443 | 7711 | 7712 | `1 << (crate::syscall::FRAME_OBJECT_SIZE_BITS_2M - 12),` |
+| 2444 | 7755 | 7756 | `.ok_or(VmmError::GmemNotFound)?;` |
+| 2445 | 7763 | 7764 | `.ok_or(VmmError::CapSpace("iomem cap not found"))?;` |
+| 2446 | 7774 | 7775 | `.ok_or(VmmError::CapSpace("iomem object not found"))?;` |
+| 2447 | 7789 | 7790 | `.checked_add(1u64 << size_bits)` |
+| 2448 | 7790 | 7791 | `.ok_or(VmmError::InvalidMapping("iomem extent overflows address space"))?;` |
+| 2449 | 7812 | 7813 | `.ok_or(VmmError::GmemNotFound)?;` |
+| 2450 | 7853 | 7854 | `.ok_or(VmmError::CapSpace("shared-frame src cap not found"))?;` |
+| 2451 | 7873 | 7874 | `.ok_or(VmmError::CapSpace("shared-frame parent window is stale"))?;` |
+| 2452 | 7915 | 7916 | `vm::gpa_range_within_limit(gpa_base, len_pages * 4096)?;` |
+| 2453 | 7920 | 7921 | `if gpa_base < parent_base \|\| gpa_base + len_pages * 4096 > parent_end {` |
+| 2454 | 7935 | 7936 | `let Some(gmem) = self.gmem_object(gmem_handle.id) else {` |
+| 2455 | 7939 | 7940 | `let gpa = gpa_base + page * 4096;` |
+| 2456 | 8028 | 8029 | `.ok_or(VmmError::InvalidArgument("shared-frame cap not found"))?;` |
+| 2457 | 8072 | 8073 | `const HUGE_PAGES: u64 = crate::mm::address::HUGE_PAGE_SIZE / 4096;` |
+| 2459 | 8074 | 8075 | `let leaf_pages = if gigantic {` |
+| 2460 | 8081 | 8082 | `let leaf_size = if gigantic {` |
+| 2461 | 8093 | 8094 | `.ok_or(VmmError::CapSpace("shared-frame object not found"))?;` |
+| 2462 | 8111 | 8112 | `(sf.gmem_handle(), sf.gpa_base() + page_index * 4096)` |
+| 2463 | 8131 | 8132 | `if (huge \|\| gigantic) && gpa % leaf_size != 0 {` |
+| 2464 | 8138 | 8139 | `if (huge \|\| gigantic) && user_vaddr % leaf_size != 0 {` |
+| 2465 | 8156 | 8157 | `let gmem = self.gmem_object(gmem_handle.id).ok_or(VmmError::GmemNotFound)?;` |
+| 2466 | 8160 | 8161 | `return Some((iv.hpa_base + (gpa - iv.gpa_base), iv.uc));` |
+| 2467 | 8165 | 8166 | `let Some((first, first_uc)) = resolve(gpa) else {` |
+| 2468 | 8181 | 8182 | `match resolve(gpa + i * 4096) {` |
+| 2470 | 8206 | 8207 | `let wanted_size_bits = if gigantic {` |
+| 2471 | 8226 | 8227 | `let Some(frame_handle) = frame_handle else {` |
+| 2472 | 8241 | 8242 | `.ok_or(VmmError::CapSpace("backing frame object not found"))?;` |
+| 2473 | 8284 | 8285 | `.unwrap_or((None, 0, false));` |
+| 2474 | 8302 | 8303 | `.ok_or(VmmError::CapSpace("bound DmaDomain object missing"))?;` |
+| 2475 | 8429 | 8430 | `.ok_or(VmmError::CapSpace("backing frame object vanished"))` |
+| 2476 | 8493 | 8494 | `.unwrap_or([None; MAX_DMA_PROGRAMMED_DEVICES])` |
+| 2477 | 8523 | 8524 | `.unwrap_or(false);` |
+| 2478 | 8568 | 8569 | `.unwrap_or([None; MAX_DMA_PROGRAMMED_DEVICES])` |
+| 2479 | 8602 | 8603 | `.unwrap_or(false);` |
+| 2480 | 8638 | 8639 | `.unwrap_or(false);` |
+| 2481 | 8687 | 8688 | `frame.dma_ref_count = frame.dma_ref_count.checked_add(1).unwrap_or(u32::MAX);` |
+| 2482 | 8715 | 8716 | `.ok_or(VmmError::CapSpace("shared-frame object vanished"))?;` |
+| 2483 | 8761 | 8762 | `.ok_or(VmmError::InvalidArgument("shared-frame cap not found"))?;` |
+| 2484 | 8773 | 8774 | `.ok_or(VmmError::CapSpace("shared-frame object not found"))?;` |
+| 2485 | 8830 | 8831 | `.ok_or(VmmError::CapSpace("shared-frame cap not found"))?;` |
+| 2486 | 8844 | 8845 | `.ok_or(VmmError::CapSpace("dma domain cap not found"))?;` |
+| 2487 | 8886 | 8887 | `.unwrap_or(0)` |
+| 2488 | 8891 | 8892 | `let new = if bind_perms == 0 {` |
+| 2489 | 8928 | 8929 | `.ok_or(VmmError::CapSpace("DmaDomain object missing"))?;` |
+| 2490 | 8946 | 8947 | `.ok_or(VmmError::CapSpace("SharedFrame object missing"))?` |
+| 2491 | 9010 | 9011 | `.ok_or(DmaDomainError::CapSpace("shared-frame cap not found"))?;` |
+| 2492 | 9030 | 9031 | `.ok_or(DmaDomainError::InvalidState(` |
+| 2493 | 9040 | 9041 | `.ok_or(DmaDomainError::CapSpace("bound DmaDomain object missing"))?;` |
+| 2494 | 9053 | 9054 | `let did = domain.iommu_domain.map(crate::iommu::DmaDomainId).ok_or(` |
+| 2495 | 9060 | 9061 | `.ok_or(DmaDomainError::CapSpace("no device cap at cptr"))?;` |
+| 2496 | 9082 | 9083 | `inner.ok_or(DmaDomainError::InvalidState(` |
+| 2497 | 9124 | 9125 | `.ok_or(DmaDomainError::CapSpace("SharedFrame object missing"))?;` |
+| 2498 | 9125 | 9126 | `crate::iommu::authorize_domain_iova_span(did, gpa_base, gpa_end - gpa_base)` |
+| 2499 | 9141 | 9142 | `.ok_or(DmaDomainError::CapSpace("SharedFrame object missing"))?;` |
+| 2500 | 9143 | 9144 | `let Some(frame) = self.frame_object_at(install.frame) else {` |
+| 2501 | 9151 | 9152 | `install.leaf_pages as u64 * 4096,` |
+| 2502 | 9164 | 9165 | `.unwrap_or_else(\|\| {` |
+| 2503 | 9191 | 9192 | `.ok_or(DmaDomainError::CapSpace("SharedFrame object missing"))?;` |
+| 2504 | 9201 | 9202 | `install.leaf_pages as u64 * 4096,` |
+| 2505 | 9209 | 9210 | `.unwrap_or_else(\|\| {` |
+| 2506 | 9238 | 9239 | `.ok_or(DmaDomainError::CapSpace("SharedFrame object missing"))?` |
+| 2507 | 9280 | 9281 | `.ok_or(DmaDomainError::CapSpace("shared-frame cap not found"))?;` |
+| 2508 | 9300 | 9301 | `.ok_or(DmaDomainError::InvalidState(` |
+| 2509 | 9310 | 9311 | `.ok_or(DmaDomainError::CapSpace("bound DmaDomain object missing"))?;` |
+| 2510 | 9320 | 9321 | `let did = domain.iommu_domain.map(crate::iommu::DmaDomainId).ok_or(` |
+| 2511 | 9327 | 9328 | `.ok_or(DmaDomainError::CapSpace("no device cap at cptr"))?;` |
+| 2512 | 9349 | 9350 | `inner.ok_or(DmaDomainError::InvalidState(` |
+| 2513 | 9356 | 9357 | `.ok_or(DmaDomainError::CapSpace("SharedFrame object missing"))?;` |
+| 2514 | 9379 | 9380 | `.unwrap_or(false);` |
+| 2515 | 9409 | 9410 | `.ok_or(DmaDomainError::CapSpace("SharedFrame object missing"))?;` |
+| 2516 | 9419 | 9420 | `install.leaf_pages as u64 * 4096,` |
+| 2517 | 9427 | 9428 | `.unwrap_or_else(\|\| {` |
+| 2518 | 9444 | 9445 | `if *member != bdf {` |
+| 2519 | 9449 | 9450 | `.ok_or(DmaDomainError::CapSpace("SharedFrame object missing"))?` |
+| 2520 | 9516 | 9517 | `.ok_or(DmaDomainError::CapSpace("shared-frame cap not found"))?;` |
+| 2521 | 9536 | 9537 | `.ok_or(DmaDomainError::InvalidState(` |
+| 2522 | 9546 | 9547 | `.ok_or(DmaDomainError::CapSpace("bound DmaDomain object missing"))?;` |
+| 2523 | 9565 | 9566 | `let did = domain.iommu_domain.map(crate::iommu::DmaDomainId).ok_or(` |
+| 2524 | 9583 | 9584 | `.ok_or(DmaDomainError::CapSpace("SharedFrame object missing"))?;` |
+| 2525 | 9585 | 9586 | `let Some(dma) = &install.dma else {` |
+| 2526 | 9618 | 9619 | `.ok_or(DmaDomainError::CapSpace("SharedFrame object missing"))?` |
+| 2527 | 9659 | 9660 | `.ok_or(DmaDomainError::CapSpace("shared-frame cap not found"))?;` |
+| 2528 | 9679 | 9680 | `.ok_or(DmaDomainError::InvalidState(` |
+| 2529 | 9689 | 9690 | `.ok_or(DmaDomainError::CapSpace("bound DmaDomain object missing"))?;` |
+| 2530 | 9716 | 9717 | `.ok_or(DmaDomainError::CapSpace("SharedFrame object missing"))?;` |
+| 2531 | 9743 | 9744 | `let did = crate::iommu::DmaDomainId(domain.iommu_domain.expect("stamped above"))` |
+| 2532 | 9746 | 9747 | `.ok_or(DmaDomainError::CapSpace("SharedFrame object missing"))?;` |
+| 2533 | 9748 | 9749 | `let Some(dma) = &install.dma else {` |
+| 2534 | 9763 | 9764 | `.ok_or(DmaDomainError::CapSpace("SharedFrame object missing"))?` |
+| 2535 | 9808 | 9809 | `.ok_or(VmmError::CapSpace("shared-frame cap not found"))?;` |
+| 2536 | 9840 | 9841 | `.ok_or(VmmError::InvalidMapping(` |
+| 2537 | 9850 | 9851 | `.ok_or(VmmError::CapSpace("bound DmaDomain object missing"))?` |
+| 2538 | 9866 | 9867 | `.ok_or(VmmError::CapSpace("SharedFrame object missing"))?` |
+| 2539 | 9892 | 9893 | `.ok_or(VmmError::CapSpace("SharedFrame object missing"))?;` |
+| 2540 | 9915 | 9916 | `.ok_or(VmmError::CapSpace("SharedFrame object missing"))?` |
+| 2542 | 9953 | 9954 | `.unwrap_or((false, None));` |
+| 2543 | 9961 | 9962 | `.unwrap_or([None; MAX_DMA_PROGRAMMED_DEVICES]);` |
+| 2544 | 10029 | 10030 | `.unwrap_or([None; MAX_DMA_PROGRAMMED_DEVICES]);` |
+| 2545 | 10088 | 10089 | `let Some(slot) = self.shared_frames.get(idx) else {` |
+| 2546 | 10091 | 10092 | `let Some(obj) = slot.object.as_ref() else {` |
+| 2547 | 10178 | 10179 | `let Some(h) = current else {` |
+| 2548 | 10184 | 10185 | `let Some(sf) = self.sharedframe_object(h.id) else {` |
+| 2549 | 10195 | 10196 | `if b.owner == h && b.gpa > gpa && b.gpa - gpa < leaf_pages * 4096 {` |
+| 2550 | 10195 | 10196 | `if b.owner == h && b.gpa > gpa && b.gpa - gpa < leaf_pages * 4096 {` |
+| 2551 | 10260 | 10261 | `.ok_or(VmmError::InvalidArgument("shared-frame cap not found"))?;` |
+| 2552 | 10304 | 10305 | `.ok_or(VmmError::CapSpace("shared-frame object not found"))?;` |
+| 2553 | 10339 | 10340 | `let Some(sf) = self.sharedframe_object(sf_id) else {` |
+| 2554 | 10354 | 10355 | `&& gpa_base - m.gpa < m.leaf_pages as u64 * 4096))` |
+| 2555 | 10354 | 10355 | `&& gpa_base - m.gpa < m.leaf_pages as u64 * 4096))` |
+| 2556 | 10409 | 10410 | `.unwrap_or(false);` |
+| 2557 | 10475 | 10476 | `.unwrap_or(false);` |
+| 2558 | 10491 | 10492 | `let new_flags = if is_target {` |
+| 2559 | 10509 | 10510 | `let frame_phys = backing.map(\|(p, _)\| p).unwrap_or(PhysAddr::ZERO);` |
+| 2560 | 10521 | 10522 | `let leaf_flags = if m.uc {` |
+| 2561 | 10573 | 10574 | `debug_assert!(self.update_shared_install_flags(sf_id, m, new_flags));` |
+| 2562 | 10606 | 10607 | `&& gpa_base - m.gpa < m.leaf_pages as u64 * 4096)` |
+| 2563 | 10606 | 10607 | `&& gpa_base - m.gpa < m.leaf_pages as u64 * 4096)` |
+| 2564 | 10630 | 10631 | `let Some(sf) = self.sharedframe_object(sf_id) else {` |
+| 2565 | 10696 | 10697 | `.unwrap_or(false);` |
+| 2566 | 10701 | 10702 | `.unwrap_or(PhysAddr::ZERO);` |
+| 2567 | 10766 | 10767 | `.unwrap_or(false);` |
+| 2568 | 10809 | 10810 | `let (claim_idx, stamped_did) =` |
+| 2569 | 10821 | 10822 | `.unwrap_or((None, None))` |
+| 2570 | 10916 | 10917 | `.unwrap_or(false);` |
+| 2571 | 10945 | 10946 | `if let Some(dma) = m.dma {` |
+| 2572 | 11008 | 11009 | `let Some(dma) = m.dma else { return };` |
+| 2573 | 11023 | 11024 | `let perms = if (new_flags & crate::syscall::FRAME_MAP_WRITE) != 0 {` |
+| 2574 | 11049 | 11050 | `.unwrap_or(None);` |
+| 2575 | 11065 | 11066 | `.unwrap_or([None; MAX_DMA_PROGRAMMED_DEVICES]);` |
+| 2576 | 11112 | 11113 | `.unwrap_or([None; MAX_DMA_PROGRAMMED_DEVICES]);` |
+| 2577 | 11163 | 11164 | `let Some(slot) = self.shared_frames.get_mut((obj_id - 1) as usize) else {` |
+| 2578 | 11163 | 11164 | `let Some(slot) = self.shared_frames.get_mut((obj_id - 1) as usize) else {` |
+| 2579 | 11208 | 11209 | `.ok_or(VmmError::GmemNotFound)?;` |
+| 2580 | 11216 | 11217 | `.ok_or(VmmError::CapSpace("window cnode cap not found"))?;` |
+| 2581 | 11223 | 11224 | `.ok_or(VmmError::CapSpace("window cnode object missing"))?;` |
+| 2582 | 11252 | 11253 | `if head_leaf_pages == 0 && page_count > window_slots - slot_base {` |
+| 2583 | 11279 | 11280 | `.ok_or(VmmError::InvalidMapping("window slot is empty"))?;` |
+| 2584 | 11289 | 11290 | `.ok_or(VmmError::InvalidMapping("window frame object missing"))?;` |
+| 2585 | 11310 | 11311 | `if (gpa_base & ((1u64 << leaf_bits) - 1)) != 0 {` |
+| 2586 | 11310 | 11311 | `if (gpa_base & ((1u64 << leaf_bits) - 1)) != 0 {` |
+| 2587 | 11320 | 11321 | `.ok_or(VmmError::InvalidMapping("window slot is empty"))?;` |
+| 2588 | 11330 | 11331 | `.ok_or(VmmError::InvalidMapping("window frame object missing"))?;` |
+| 2589 | 11347 | 11348 | `} else if hpa != hpa_base + i * 4096 {` |
+| 2590 | 11357 | 11358 | `vm::gpa_range_within_limit(gpa_base, run_pages * 4096)?;` |
+| 2591 | 11360 | 11361 | `.ok_or(VmmError::GmemNotFound)?;` |
+| 2592 | 11385 | 11386 | `.ok_or(VmmError::GmemNotFound)?;` |
+| 2593 | 11395 | 11396 | `.ok_or(VmmError::GmemNotFound)?;` |
+| 2594 | 11414 | 11415 | `.ok_or(VmmError::VmNotFound)?;` |
+| 2595 | 11439 | 11440 | `if let Some(vcpu_id) = self.vm_object(vm_id).and_then(\|vm\| vm.vcpu_table[slot]) ` |
+| 2596 | 11441 | 11442 | `let vcpu_ptr = vcpu as *mut vm::VcpuObject;` |
+| 2597 | 11442 | 11443 | `let latch_ptr = unsafe { core::ptr::addr_of!((*vcpu_ptr).latch) };` |
+| 2599 | 11474 | 11475 | `.unwrap_or(false);` |
+| 2600 | 11491 | 11492 | `.unwrap_or(false)` |
+| 2601 | 11492 | 11493 | `\|\| latched.iter().any(\|(vcpu_ptr, _latch)\| unsafe {` |
+| 2602 | 11507 | 11508 | `.ok_or(VmmError::VmNotFound)?` |
+| 2603 | 11524 | 11525 | `&& latched.iter().any(\|(vcpu_ptr, _latch)\| unsafe {` |
+| 2604 | 11531 | 11532 | `let vcpu = unsafe { &mut **vcpu_ptr };` |
+| 2605 | 11601 | 11602 | `.ok_or(VmmError::VmNotFound)?;` |
+| 2606 | 11618 | 11619 | `if let Some(vcpu_id) = self.vm_object(vm_id).and_then(\|vm\| vm.vcpu_table[slot]) ` |
+| 2607 | 11627 | 11628 | `let vcpu_ptr = vcpu as *mut vm::VcpuObject;` |
+| 2608 | 11628 | 11629 | `let latch_ptr = unsafe { core::ptr::addr_of!((*vcpu_ptr).latch) };` |
+| 2610 | 11635 | 11636 | `if unsafe { &*vcpu_ptr }` |
+| 2611 | 11653 | 11654 | `.ok_or(VmmError::VmNotFound)?` |
+| 2612 | 11662 | 11663 | `let vcpu = unsafe { &mut **vcpu_ptr };` |
+| 2613 | 11681 | 11682 | `.map(\|ctl\| ctl & (1u32 << 8) != 0)` |
+| 2614 | 11682 | 11683 | `.unwrap_or(false)` |
+| 2615 | 11744 | 11745 | `.ok_or(VmmError::VmNotFound)?;` |
+| 2616 | 11758 | 11759 | `.ok_or(VmmError::VmNotFound)?` |
+| 2617 | 11759 | 11760 | `.vcpu_table[target as usize]` |
+| 2618 | 11760 | 11761 | `.ok_or(VmmError::VcpuNotFound)?;` |
+| 2619 | 11766 | 11767 | `let apic_vm = self.vm_object_mut(cap.object_ref).ok_or(VmmError::VmNotFound)?` |
+| 2620 | 11767 | 11768 | `as *mut vm::VmObject;` |
+| 2621 | 11768 | 11769 | `let vcpu = self.vcpu_object_mut(id).ok_or(VmmError::VcpuNotFound)?;` |
+| 2622 | 11769 | 11770 | `let vcpu_ptr = vcpu as *mut vm::VcpuObject;` |
+| 2623 | 11770 | 11771 | `let latch_ptr = unsafe { core::ptr::addr_of!((*vcpu_ptr).latch) };` |
+| 2625 | 11774 | 11775 | `\|\| unsafe { (*vcpu_ptr).kick_pending.load(Ordering::Acquire) }` |
+| 2626 | 11779 | 11780 | `let vcpu = unsafe { &mut *vcpu_ptr };` |
+| 2627 | 11779 | 11780 | `let vcpu = unsafe { &mut *vcpu_ptr };` |
+| 2628 | 11793 | 11794 | `let mut bus = unsafe { &(*apic_vm).guest_apic }.lock();` |
+| 2629 | 11827 | 11828 | `.ok_or(VmmError::VmNotFound)?;` |
+| 2630 | 11835 | 11836 | `.ok_or(VmmError::VmNotFound)?;` |
+| 2631 | 11853 | 11854 | `.ok_or(VmmError::VmNotFound)?;` |
+| 2632 | 11861 | 11862 | `.ok_or(VmmError::VmNotFound)?;` |
+| 2633 | 11880 | 11881 | `.ok_or(VmmError::VcpuNotFound)?;` |
+| 2634 | 11887 | 11888 | `let vcpu = self.vcpu_object(vcpu_id).ok_or(VmmError::VcpuNotFound)?;` |
+| 2635 | 11889 | 11890 | `let vm = self.vm_object(vm_id).ok_or(VmmError::VmNotFound)?;` |
+| 2637 | 11897 | 11898 | `vcpu: vcpu as *const _ as *mut _,` |
+| 2638 | 11897 | 11898 | `vcpu: vcpu as *const _ as *mut _,` |
+| 2643 | 11916 | 11917 | `.ok_or(VmmError::VcpuNotFound)?;` |
+| 2644 | 11924 | 11925 | `.ok_or(VmmError::VcpuNotFound)?;` |
+| 2645 | 11928 | 11929 | `let vcpu_ptr = vcpu as *mut VcpuObject;` |
+| 2646 | 11929 | 11930 | `let latch_ptr = unsafe { core::ptr::addr_of!((*vcpu_ptr).latch) };` |
+| 2648 | 11934 | 11935 | `unsafe { vm::VcpuObject::pause(vcpu_ptr) }` |
+| 2649 | 11959 | 11960 | `.ok_or(VmmError::VcpuNotFound)?;` |
+| 2650 | 11967 | 11968 | `.ok_or(VmmError::VcpuNotFound)?;` |
+| 2651 | 11976 | 11977 | `unsafe { vm::VcpuObject::kick(vcpu)? };` |
+| 2652 | 12010 | 12011 | `.ok_or(VmmError::VcpuNotFound)?;` |
+| 2653 | 12018 | 12019 | `.ok_or(VmmError::VcpuNotFound)?;` |
+| 2654 | 12020 | 12021 | `let vcpu_ptr = vcpu as *mut VcpuObject;` |
+| 2655 | 12021 | 12022 | `let latch_ptr = unsafe { core::ptr::addr_of!((*vcpu_ptr).latch) };` |
+| 2657 | 12029 | 12030 | `unsafe { vm::VcpuObject::regs(vcpu_ptr, op, reg_id, value) }` |
+| 2658 | 12056 | 12057 | `.ok_or(VmmError::VcpuNotFound)?;` |
+| 2659 | 12064 | 12065 | `.ok_or(VmmError::VcpuNotFound)?;` |
+| 2660 | 12066 | 12067 | `let vcpu_ptr = vcpu as *mut VcpuObject;` |
+| 2661 | 12067 | 12068 | `let latch_ptr = unsafe { core::ptr::addr_of!((*vcpu_ptr).latch) };` |
+| 2663 | 12075 | 12076 | `unsafe { vm::VcpuObject::sregs(vcpu_ptr, op, sreg_id, value) }` |
+| 2665 | 12098 | 12099 | `let Some(cap) = root_cnode.get(source_slot) else {` |
+| 2666 | 12127 | 12128 | `let Some(dest_cnode) = self.cnode(dest_cnode_id) else {` |
+| 2667 | 12141 | 12142 | `.ok_or("failed to remove source capability")?;` |
+| 2668 | 12145 | 12146 | `.ok_or("invalid destination CNode object")?;` |
+| 2669 | 12152 | 12153 | `debug_assert!(replaced.is_none());` |
+| 2670 | 12184 | 12185 | `let end = ((cap.object_ref >> 16) & 0xFFFF) as u16;` |
+| 2671 | 12186 | 12187 | `if ranges[i].is_none() {` |
+| 2674 | 12215 | 12216 | `let Some(cap) = root_cnode.get(target_slot) else {` |
+| 2675 | 12256 | 12257 | `let Some(cnode) = cnode_slot.object.as_mut() else {` |
+| 2676 | 12317 | 12318 | `candidates: &candidates[..],` |
+| 2677 | 12371 | 12372 | `.ok()` |
+| 2678 | 12597 | 12598 | `.ok_or("invalid receiver root CNode")?;` |
+| 2679 | 12602 | 12603 | `let bound_caps: usize = caps[..count]` |
+| 2680 | 12630 | 12631 | `let cap = caps[index]` |
+| 2681 | 12632 | 12633 | `.ok_or("missing IPC capability during transfer")?;` |
+| 2682 | 12673 | 12674 | `.ok_or("invalid shared-frame object in IPC transfer")?;` |
+| 2683 | 12681 | 12682 | `.ok_or("invalid frame object in IPC transfer")?;` |
+| 2684 | 12697 | 12698 | `delivered[index] = Some(cap.clone());` |
+| 2685 | 12699 | 12700 | `slots[index] = match slot_plan {` |
+| 2686 | 12740 | 12741 | `let cap = caps[index].as_ref().expect("validated IPC cap");` |
+| 2687 | 12740 | 12741 | `let cap = caps[index].as_ref().expect("validated IPC cap");` |
+| 2688 | 12746 | 12747 | `let cap = caps[index].as_ref().expect("validated IPC cap");` |
+| 2689 | 12746 | 12747 | `let cap = caps[index].as_ref().expect("validated IPC cap");` |
+| 2691 | 12752 | 12753 | `let Some(node) = node else {` |
+| 2692 | 12763 | 12764 | `derived_nodes[index] = node;` |
+| 2693 | 12792 | 12793 | `let cap = caps[index].as_ref().expect("validated IPC cap");` |
+| 2694 | 12792 | 12793 | `let cap = caps[index].as_ref().expect("validated IPC cap");` |
+| 2695 | 12810 | 12811 | `let source = caps[index].as_ref().expect("validated IPC cap");` |
+| 2696 | 12810 | 12811 | `let source = caps[index].as_ref().expect("validated IPC cap");` |
+| 2697 | 12815 | 12816 | `derived_nodes[index].0,` |
+| 2699 | 12833 | 12834 | `let insert_cnode_id = window_dest.unwrap_or(receiver_root.id);` |
+| 2700 | 12836 | 12837 | `.ok_or("receiver deposit CNode disappeared during IPC transfer")?;` |
+| 2701 | 12838 | 12839 | `let mut derived = delivered[index]` |
+| 2702 | 12840 | 12841 | `.expect("validated IPC cap")` |
+| 2703 | 12842 | 12843 | `derived.cdt_node = derived_nodes[index].0;` |
+| 2705 | 12848 | 12849 | `let replaced = receiver.insert(slots[index] as usize, derived)?;` |
+| 2706 | 12849 | 12850 | `debug_assert!(replaced.is_none());` |
+| 2707 | 12975 | 12976 | `let Some(peer_slot) = crate::sched::scheduler::THREADS.get(peer_idx) else {` |
+| 2709 | 12999 | 13000 | `.ok_or(DepositCommitError::PeerGone(` |
+| 2710 | 13014 | 13015 | `let owner_window_phys = if owner_is_peer {` |
+| 2711 | 13074 | 13075 | `.ok_or("declared receive window slot index overflow")?;` |
+| 2712 | 13098 | 13099 | `let Some((binding, root)) = info else {` |
+| 2713 | 13101 | 13102 | `let Some(binding) = binding else {` |
+| 2714 | 13104 | 13105 | `let Some(root) = root else {` |
+| 2715 | 13146 | 13147 | `crate::ipc::endpoint::SendResult::WouldBlock => unreachable!(` |
+| 2716 | 13184 | 13185 | `crate::ipc::endpoint::SendResult::Blocked => unreachable!(` |
+| 2717 | 13232 | 13233 | `let Some(sender_idx) = head else { break };` |
+| 2718 | 13236 | 13237 | `.unwrap_or(0);` |
+| 2719 | 13306 | 13307 | `.ok_or("invalid IPC buffer frame capability pointer")?;` |
+| 2720 | 13318 | 13319 | `.ok_or("IPC buffer frame object is absent")?;` |
+| 2721 | 13327 | 13328 | `self.alloc_cnode(CNode::new(radix_bits, 0, 0).ok_or("test CNode allocation faile` |
+| 2722 | 13347 | 13348 | `let Some(next) = slot.generation.checked_add(1) else {` |
+| 2723 | 13367 | 13368 | `let idx = (cap.object_ref - 1) as usize;` |
+| 2724 | 13384 | 13385 | `phys_base: PhysAddr::new(cap.object_ref << 12),` |
+| 2725 | 13444 | 13445 | `let Some(cnode) = slot.object.as_ref() else {` |
+| 2726 | 13582 | 13583 | `phys_base: PhysAddr::new(0x1_0000_0000u64 + (slot as u64 * 0x1000)),` |
+| 2727 | 13609 | 13610 | `phys_base: PhysAddr::new(0x2_0000_0000u64 + (slot as u64 * 0x20_0000)),` |
+| 2728 | 13636 | 13637 | `phys_base: PhysAddr::new(0x4_0000_0000u64 + (slot as u64 * 0x4000_0000)),` |
+| 2729 | 13708 | 13709 | `.unwrap_or(0)` |
+| 2730 | 13743 | 13744 | `.unwrap_or(0)` |
+| 2731 | 13817 | 13818 | `let Some(root_cnode) = self.cnode(caller_root.id) else {` |
+| 2732 | 13821 | 13822 | `if let Some(cap) = root_cnode.get(slot_idx) {` |
+| 2733 | 13836 | 13837 | `.unwrap_or((PhysAddr::ZERO, 0));` |
+| 2734 | 13870 | 13871 | `let (blocked_on, has_links) = crate::sched::scheduler::THREADS[thread_idx]` |
+| 2735 | 13879 | 13880 | `.unwrap_or((None, false));` |
+| 2736 | 13926 | 13927 | `let live = crate::sched::scheduler::THREADS[thread_idx]` |
+| 2737 | 13932 | 13933 | `let Some(expected) = expected else { return };` |
+| 2738 | 13968 | 13969 | `.ok_or("invalid bound notification capability pointer")?;` |
+| 2739 | 13994 | 13995 | `.ok_or("bound notification object is absent")?;` |
+| 2740 | 14038 | 14039 | `if let Some(ref mut entry) = *crate::sched::scheduler::THREADS[thread_idx].lock(` |
+| 2741 | 14052 | 14053 | `let Some((idx, bound_gen)) = bound else { return };` |
+| 2742 | 14053 | 14054 | `if let Some(ref mut entry) = *crate::sched::scheduler::THREADS[idx].lock() {` |
+| 2743 | 14161 | 14162 | `.unwrap_or(false);` |
+| 2744 | 14170 | 14171 | `.unwrap_or(false);` |
+| 2745 | 14175 | 14176 | `.unwrap_or(0);` |
+| 2746 | 14223 | 14224 | `let bound = crate::sched::scheduler::THREADS[thread_idx]` |
+| 2747 | 14259 | 14260 | `let Some(table) = cap_type.registry_table() else {` |
+| 2748 | 14442 | 14443 | `out: &mut [u64; MAX_REGISTRY_TCBS],` |
+| 2749 | 14457 | 14458 | `out[count] = (i + 1) as u64;` |
+| 2750 | 14635 | 14636 | `let boot_info = unsafe { crate::BOOT_INFO };` |
+| 2751 | 14642 | 14643 | `let Some(window_end) = phys_addr.checked_add(size) else {` |
+| 2752 | 14652 | 14653 | `let Some(region_end) = region.start.checked_add(region.size) else {` |
+| 2753 | 14803 | 14804 | `candidates: &'a [(CapType, ObjectHandle)],` |
+| 2754 | 14935 | 14936 | `let id = tree[scan];` |
+| 2755 | 14937 | 14938 | `let Some(cnode) = space.cnode(id) else {` |
+| 2756 | 14972 | 14973 | `let Some(cnode) = space.cnode(id) else {` |
+| 2757 | 15001 | 15002 | `candidates: &candidates[..],` |
+| 2758 | 15114 | 15115 | `let Some(cnode) = space.cnode_mut(id) else {` |
+| 2759 | 15171 | 15172 | `let Some(cnode) = cnode_slot.object.as_ref() else {` |
+| 2760 | 15176 | 15177 | `let Some(cap) = cnode.get(i) else {` |
+| 2761 | 15197 | 15198 | `let Some(cnode) = cnode_slot.object.as_mut() else {` |
+| 2762 | 15344 | 15345 | `let owner_is_candidate = if let Some(vcpu) = space.vcpu_object(obj_id) {` |
+| 2763 | 15475 | 15476 | `let Some(cnode) = cnode_slot.object.as_mut() else {` |
+| 2764 | 15479 | 15480 | `let Some(slot_cap) = cnode.get(i) else {` |
+| 2765 | 15545 | 15546 | `.unwrap_or(ObjectHandle {` |
+| 2766 | 15552 | 15553 | `space.cnodes[(root_cnode_id - 1) as usize].object = None;` |
+| 2767 | 15552 | 15553 | `space.cnodes[(root_cnode_id - 1) as usize].object = None;` |
+| 2768 | 15593 | 15594 | `let slot_idx = (handle.id - 1) as usize;` |
+| 2769 | 15605 | 15606 | `if let Some(cnode) = self.cnodes[slot_idx].object.take() {` |
+| 2770 | 15617 | 15618 | `let Some(cap) = cnode.get(i) else {` |
+| 2771 | 15660 | 15661 | `self.tcbs[slot_idx].object = None;` |
+| 2772 | 15669 | 15670 | `if let Some(mut ep) = self.endpoints[slot_idx].object.take() {` |
+| 2773 | 15686 | 15687 | `if let Some(mut notif) = self.notifications[slot_idx].object.take() {` |
+| 2774 | 15696 | 15697 | `*crate::sched::scheduler::THREADS[bidx].lock()` |
+| 2775 | 15734 | 15735 | `let slot_idx = (obj_id - 1) as usize;` |
+| 2777 | 15738 | 15739 | `let Some(untyped) = slot.object.as_ref() else {` |
+| 2778 | 15751 | 15752 | `let len = 1u64 << size_bits;` |
+| 2779 | 15772 | 15773 | `self.untypeds[slot_idx].object = None;` |
+| 2780 | 15793 | 15794 | `let slot_idx = (obj_id - 1) as usize;` |
+| 2781 | 15817 | 15818 | `let Some(slot) = self.frames.get(slot_idx) else {` |
+| 2782 | 15820 | 15821 | `let Some(frame) = slot.object.as_ref() else {` |
+| 2783 | 15825 | 15826 | `1u64 << frame.size_bits(),` |
+| 2784 | 15849 | 15850 | `self.frames[slot_idx].object = None;` |
+| 2786 | 16014 | 16015 | `let frame_end = phys + (1u64 << frame_size_bits);` |
+| 2787 | 16016 | 16017 | `let Some(gmem) = gmem_slot.object.as_mut() else {` |
+| 2788 | 16039 | 16040 | `let leaf_len = 1u64 << iv.granule_bits;` |
+| 2789 | 16042 | 16043 | `let mut off = ((ov_lo - iv.hpa_base) / leaf_len) * leaf_len;` |
+| 2790 | 16042 | 16043 | `let mut off = ((ov_lo - iv.hpa_base) / leaf_len) * leaf_len;` |
+| 2791 | 16042 | 16043 | `let mut off = ((ov_lo - iv.hpa_base) / leaf_len) * leaf_len;` |
+| 2792 | 16085 | 16086 | `.unwrap_or(false)` |
+| 2793 | 16087 | 16088 | `.unwrap_or(false);` |
+| 2794 | 16094 | 16095 | `let Some(vcpu) = self.vcpu_object(obj_id) else {` |
+| 2795 | 16103 | 16104 | `let Some(vm_obj) = self.vm_object(obj_id) else {` |
+| 2796 | 16122 | 16123 | `let Some(domain) = self.dma_domain_object(obj_id) else {` |
+| 2797 | 16149 | 16150 | `let Some(frame) = self.frame_object(obj_id) else {` |
+| 2798 | 16159 | 16160 | `let Some(slot) = Self::slot(&self.untypeds, obj_id) else {` |
+| 2799 | 16237 | 16238 | `let slot = &self.$table[off];` |
+| 2800 | 16263 | 16264 | `let slot = &self.frames[off];` |
+| 2802 | 16267 | 16268 | `1u64 << frame.size_bits(),` |
+| 2803 | 16310 | 16311 | `let Some((cap_type, handle)) = self.occupied_slot_at(at) else {` |
+| 2804 | 16385 | 16386 | `.unwrap_or(false);` |
+| 2805 | 16502 | 16503 | `let Some(cnode) = slot.object.as_ref() else {` |
+| 2806 | 16537 | 16538 | `let Some(cnode) = slot.object.as_ref() else {` |
+| 2807 | 16670 | 16671 | `let Some(vcpu) = self.vcpu_object_mut(opt) else {` |
+| 2808 | 16706 | 16707 | `let Some(vcpu) = self.vcpu_object_mut(obj_id) else {` |
+| 2810 | 16766 | 16767 | `if let Err(reason) = vcpu.detach() {` |
+| 2811 | 16779 | 16780 | `vm.vcpu_table[table_slot] = None;` |
+| 2812 | 16783 | 16784 | `bus.populated &= !(1 << table_slot);` |
+| 2813 | 16789 | 16790 | `self.vcpus[(vcpu_id - 1) as usize].object = None;` |
+| 2814 | 16789 | 16790 | `self.vcpus[(vcpu_id - 1) as usize].object = None;` |
+| 2816 | 16864 | 16865 | `self.vms[(vm_id - 1) as usize].object = None;` |
+| 2817 | 16864 | 16865 | `self.vms[(vm_id - 1) as usize].object = None;` |
+| 2819 | 16927 | 16928 | `self.gmems[(gmem_id - 1) as usize].object = None;` |
+| 2820 | 16927 | 16928 | `self.gmems[(gmem_id - 1) as usize].object = None;` |
+| 2822 | 16976 | 16977 | `let Some(domain) = self.dma_domain_object_mut(domain_id) else {` |
+| 2823 | 16998 | 16999 | `self.dma_domains[(domain_id - 1) as usize].object = None;` |
+| 2824 | 16998 | 16999 | `self.dma_domains[(domain_id - 1) as usize].object = None;` |
+| 2825 | 17038 | 17039 | `let Some(domain) = self.dma_domain_object(obj_id) else {` |
+| 2826 | 17075 | 17076 | `let Some(cnode) = opt.object.as_ref() else {` |
+| 2827 | 17106 | 17107 | `let Ok(root_cap) = create_minimal_root_cspace() else {` |
+| 2828 | 17121 | 17122 | `let Some(ut_cap) = ut_cap else {` |

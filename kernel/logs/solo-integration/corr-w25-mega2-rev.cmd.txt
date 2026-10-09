@@ -1,0 +1,70 @@
+corr-w25-mega2-rev -- the corrective leg closing the five
+RECORD/doc findings of rev-w25-audit-mega2 (PR #723, merged
+a952a1cc1; review doc docs/tracku/reviews/w25-audit-mega2.md).
+
+TIMESTAMP: 2026-10-09T08:40Z.. (authored across the session)
+RUNNER: Devin session devin-62f7802569864d2582f73bcf2426e8a0
+BRANCH: corr/w25-mega2-rev
+BASE: 0ca9b81570e000383841138a1ac0605f1e4c9804 (wave1/integration tip)
+LANE_HEAD: f620bdd2c7ed85c4e1385e4fd21590f371f95f13 (content head;
+  the freeze commit sets LANE_HEAD and carries this sidecar)
+VERDICT: all five findings CLOSED -- records/doc heal, zero
+  kernel/src production bytes.
+SCOPE: docs/tracku/AUDIT_MEGA2.md (620 row cell edits +
+  append-only corrective addendum), docs/tracku/
+  CORR_W25_MEGA2_REV.md, kernel/tests/r01a-host/src/
+  r_corr_w25_mega2_rev.rs + lib.rs admits, TRACK-U END row,
+  .gitignore negations, kernel/logs/corr-w25-mega2-rev/ evidence.
+FINDINGS CLOSED:
+  F-MG2-REV-1 (C): mm/vmm.rs:1820 row BOOT-ONLY ->
+    CONFIRMED-USER-PANIC (door-reachable via SYS_VSPACE_CREATE;
+    healed post-pin by #711). Headline corrected count 0 -> 1.
+  F-MG2-REV-2 (M): 138 TEST-SCOPE-on-production rows reclassified
+    (106 census + 32 census-missed siblings; a 33rd same-name
+    cfg(test) twin stays): 107 OK + 31 INVARIANT-PROTECTED.
+  F-MG2-REV-3 (M): 54 BOOT-ONLY rows reclassified -- 8 telemetry
+    -> INVARIANT-PROTECTED (TELEMETRY_PHYS_FRAME != 0 gate),
+    vmm.rs:1820 -> CONFIRMED-USER-PANIC, 45 cfg(test) helpers ->
+    TEST-SCOPE.
+  F-MG2-REV-4 (m): 383-row +1 cap/space.rs drift corrected; every
+    corrected preview re-emitted byte-exact under the proven
+    convention; self-audit cite :16042 -> :16043 healed.
+  F-MG2-REV-5 (n): 143 (6-line lookback) vs 147 (contiguous
+    block) both disclosed with the 4 divergent sites; 166,284
+    line count verified; coverage table respliced
+    (1/1/1448/4881/1988/2160); 100 self-test-fn rows normalized
+    to BOOT-ONLY.
+EXPECTED-RED: none at head. (Bootstrap pass-1 reds while
+  LANE_HEAD="TBD_LANE_HEAD" were expected; the freeze commit
+  pins the content sha.)
+PAIRED ATTRIBUTION: the five defect_* pins in
+  r_rev_w25_audit_mega2.rs flip green on this doc heal -- the
+  rev module is byte-identical at lane head.
+
+GATES (verbatim tails):
+
+$ cargo test --lib r_corr_w25_mega2_rev (pass-1, TBD_LANE_HEAD):
+test result: FAILED. 6 passed; 2 failed; 0 ignored
+  (corr_scope_records_only + corr_bookkeeping -- expected
+   bootstrap reds: TBD_LANE_HEAD unresolvable, sidecar absent)
+
+$ cargo test --lib r_rev_w25_audit_mega2:
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured;
+  13939 filtered out; finished in 0.54s
+  (all 5 defect_* pins flip green on the doc heal)
+
+$ bash tools/check-abi-freeze.sh:
+PASS (bound proof @ 2ab1e90cfc69) (amendment-backed drift):
+  18 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest
+  commit 2ab1e90cfc69 -- provenance walk empty
+PASS: frozen surface identical to committed manifest (regen
+  provenance verified)
+
+$ rustfmt --edition 2021 --check r_corr_w25_mega2_rev.rs: clean
+$ US-ASCII authored surfaces: 0 non-ASCII bytes on
+  CORR_W25_MEGA2_REV.md / r_corr_w25_mega2_rev.rs /
+  kernel/logs/corr-w25-mega2-rev/* / sidecar / TRACKER row.
+
+Final heads-up re-run after the freeze commit is recorded in
+the PR body (8/8 + 12/12).
