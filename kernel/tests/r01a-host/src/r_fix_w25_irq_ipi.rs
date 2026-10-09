@@ -529,7 +529,7 @@ mod tests {
         for needle in [
             "32 => super::timer::timer_tick()",
             "crate::mm::tlb::handle_tlb_shootdown_ipi();",
-            "yield_now()",
+            "yield_now_from_ipi()",
             "crate::sched::scheduler::handle_pull_task_ipi();",
             "254 => {",
         ] {

@@ -197,3 +197,31 @@ anchor sites (lock call in the evict sweep, the two ICR writes, the
 `write_register(ioapic, high_reg, high_value)`) are all preserved
 verbatim inside the healed shapes. Census/tracker cells drift with
 the new rows and loc -- integrator re-aims, same as every lane.
+
+## Union resolution -- merge of wave1/integration @93aeb60b9+
+
+The lane merged `wave1/integration` (through `w25-audit-loader-spawn`
+records `9746e0695`) at `17913c254`. Junctions resolved
+chronological keep-both: `.gitignore` negation blocks, the TRACK-U
+END row, and lib.rs MODS/ROWS/END decls are pure unions.
+
+The one production junction was `smp.rs` vs `fix-w25-sched-smp`
+(PR #775): their F-SCHED-6 heal bounded every ICR delivery wait via
+`icr_wait_idle()` (+ `OfflineIcrTarget` on the topology arm); this
+lane's F-IRQ-2 heal wrapped the same four send sites in
+`without_interrupts`/`send_icr_atomic`. The union keeps both
+guards: each of the four send sites runs
+`if !icr_wait_idle() { ... }` INSIDE its `without_interrupts`
+section before calling `send_icr_atomic` (the bounded wait stays
+literal at exactly the four sites their pin counts), and
+`send_icr_atomic` itself routes its internal wait through
+`let ready = icr_wait_idle()` so the F-IRQ-10 `send_ipi` door and
+every nested caller share the wedge counter + drop semantics.
+`send_ipi_to_logical` keeps `Err(OfflineIcrTarget)` on the wedge
+path inside the atomic resolve+send.
+
+Own-pin re-aim under the union: `fix_doors_and_dispatch_intact`'s
+vec250 dispatch needle `yield_now()` -> `yield_now_from_ipi()`
+(the sched lane's F-SCHED-4 arm rename). `r_fix_w25_sched_smp`
+is 12/12 green against the union; every `defect_irq*` pin stays
+green; the two expected-red verbatim/census pins are unchanged.
