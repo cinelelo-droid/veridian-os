@@ -72,7 +72,7 @@ mod tests {
     /// lane window `BASE..LANE_HEAD`, never a moving HEAD.
     /// Filled by the freeze commit that follows the content
     /// commit (mega2 convention).
-    const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+    const LANE_HEAD: &str = "7704f946c4513df3f3189059a8cf13dac5b14138";
     const BASE: &str = "2addd45455039fe09ec8a470c49e5d4bd76f80e7";
     const LANE: &str = "w25-fix-untyped-retype";
     const SPACE_RS: &str = "kernel/src/cap/space.rs";

@@ -1,0 +1,20 @@
+--lib r_audit_untyped_retype (post-heal, on lane tip):
+  defect_state_pins FAIL src/r_audit_untyped_retype.rs:327
+    "F-UR-3 healed: the inverted refusal message was corrected"
+    (first tripped arm; F-UR-4 overlaps(, F-UR-6 fallback,
+    F-UR-5 saturating_sub(12), F-UR-7 stale comment arms would
+    trip identically in order -- all verified landed on live
+    text by r_fix_w25_untyped_retype::fix_audit_pin_untouched_and_flips)
+  lexical_recount_matches_doc FAIL :163
+    "scope line total drifted  left: 5902  right: 5909"
+    (expected-red by construction: the doc census counted
+    pre-fix text; integrator re-aim class)
+  GREEN: audit_docs_exist_and_pin_sha, findings_rows_present,
+    self_audit_section, window_diff_is_records_only,
+    lane_records_admitted (5/7)
+  GREEN-BY-DESIGN inside defect_state_pins: F-UR-1 anchors
+    (untyped.rs write_bytes=0, pmm.rs write_bytes=1, Frame-mint
+    900-char window, SYS_FRAME_MAP 6000-char window -- the scrub
+    sits in retype_into_slot, one level up from every anchor)
+    and F-UR-2 presence needles (registries + table-full intact;
+    the quota is new code the audit did not pin).
