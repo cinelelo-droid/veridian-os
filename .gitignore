@@ -2614,3 +2614,14 @@ kernel/logs/w13-virtio-rng/**/target/
 # fix-w25-ucv-aliasing sidecar rides kernel/logs/
 # solo-integration/ (not the lane's own dir):
 !kernel/logs/solo-integration/fix-w25-ucv-aliasing.cmd.txt
+# rev-w25-fix-vspace-ucv hostile-review evidence dir under
+# kernel/logs/rev-w25-fix-vspace-ucv/.
+!kernel/logs/rev-w25-fix-vspace-ucv/**/*.{log,txt}
+# (unbraced twins: this git's wildmatch does not expand
+# {log,txt}, so the brace negation alone leaves *.log
+# ignored -- these two lines are what un-ignore)
+!kernel/logs/rev-w25-fix-vspace-ucv/**/*.log
+!kernel/logs/rev-w25-fix-vspace-ucv/**/*.txt
+# rev-w25-fix-vspace-ucv sidecar rides kernel/logs/
+# solo-integration/ (not the lane's own dir):
+!kernel/logs/solo-integration/rev-w25-fix-vspace-ucv.cmd.txt

@@ -1,0 +1,12 @@
+# TRACK-U conflict-marker residue (authored by a5986f5bd)
+
+| w25-heal-derived | `feat/w25-heal-derived` | `w25-heal-derived: heal verbatim-admit-drif
+<<<<<<< HEAD
+| w25-sys2-vspace | `fix/w25-sys2-vspace` | `w25-sys2-vspace: close F-SYS2-2/-3/-4 VSpace 
+||||||| 1f5e79d42
+=======
+| w25-ucv-aliasing | `fix/w25-ucv-aliasing` | `fix-w25-ucv-aliasing: close F-PU-2/3/4 user
+>>>>>>> pr-712
+| w25-fix-vspace-ucv-rev | `rev/w25-fix-vspace-ucv` | `rev-w25-fix-vspace-ucv: hostile rev
+
+a5986f5bd merge w25-ucv-aliasing (PR #712): F-PU-2/3/4 closed -- InterruptFrame &mut signature (provenance once at isr_common_stub; both *const->*mut casts deleted); UsercopyRecoveryCell AtomicU64 repr(transparent) at gs 16/96/104 with bounds-before-recover publication; table_at shared split for 17 readers + table_at_mut for 21 writers under EDIT_LOCK. ipc_fase1-6 END-decl chains unioned (sys2-vspace + ucv admits both kept)
