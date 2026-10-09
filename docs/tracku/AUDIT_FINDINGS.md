@@ -394,3 +394,12 @@ Pin: r_audit_tlb_liveness.
 | F-TLB-6 | n | tlb_protocol ShootdownModel diverges from production: model ack accepts only WaitingForAcks (handler accepts Published|IpisSent too), rejects DuplicateAck (handler ORs silently), complete() lacks the state gate, Faulted never produced -- spec mirror, not simulable | kernel/src/mm/tlb_protocol.rs:20,129-161 vs tlb.rs:541-609 | fix lane pending | OPEN |
 | F-TLB-7 | n | mark_inactive_threads_stale sweeps all MAX_THREADS=256 entries under per-entry locks post-completion while caller's PAGE_TABLE_EDIT_LOCK is still held -- latency amplification on every vspace shootdown | kernel/src/mm/tlb.rs:385,611-620 | fix lane pending | OPEN |
 | F-TLB-8 | n | non-topology build indexes the tracker by raw APIC id (current_cpu_index :202-204, send `cpu as u8` :488) -- dense-0..3 assumption; non-dense APIC ids either refuse registration or park records in dead slots (F-TLB-4) | kernel/src/mm/tlb.rs:202-204,228,488 | fix lane pending | OPEN |
+
+### rev-w25-fix-component-parser (PR #756)
+
+Hostile re-verification of merge f290658c5 (w25-fix-component-parser chain) -- CLEAN 0c/0M/0m/1n/1nn. All F-CP heal sites re-derived on the merged bytes; merge union byte-honest (four kernel/src grant files identical to lane tip; kernel/src delta confined to the declared grant).
+
+| ID | Sev | Finding | Site | Fix lane | Status |
+|----|-----|---------|------|----------|--------|
+| F-CPFX-REV-1 | n | TRACK-U `w25-fix-component-parser` row restates "10 tests" but `r_fix_w25_component_parser` carries 11 `#[test]` fns (the lane's own sidecar tail reads "running 11 tests ... 11 passed"); doc drift only | TRACK-U-NATIVE-USERLAND.md :1617 | corr queued | MERGED (PR #759, healed inline by integrator) |
+| F-CPFX-REV-2 | nn | `r_audit_component_parser::findings_rows_present` asserts every F-CP row ends `\| OPEN \|` but this merge flipped the rows to `\| MERGED (PR #756) \|` -- audit module 15/16 at merged tip vs the claimed 16/16 (F-UR-REV-3 class; pin-file heal only) | kernel/tests/r01a-host/src/r_audit_component_parser.rs:174 | corr queued | MERGED (PR #759, healed inline by integrator) |

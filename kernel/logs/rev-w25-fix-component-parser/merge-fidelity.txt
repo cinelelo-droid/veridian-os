@@ -1,0 +1,63 @@
+=== merge identity (re-derived via git, not the merge message) ===
+MERGE=f290658c52a29dcbffd3c8d79f492ef18a19ec29
+PARENTS=44415e001f4a96f9712a93f3dcadbe9960b42faf 203f325c08c8d0193d9897fead0562fbd0008677
+SUBJECT=Merge w25-fix-component-parser (PR #756): F-CP-1..7 closed
+
+=== lane tip identification ===
+LANE_TIP=203f325c08c8d0193d9897fead0562fbd0008677 merge origin/wave1/integration into lane/w25-fix-component-parser: union junctions (gitignore/TRACK-U/lib.rs END) kept chronological
+LANE_MERGE_BASE=143c4ad8084b689fe4000ee69a5a4620e74653e2
+
+=== kernel/src delta P1..MERGE (must equal the 4-file grant) ===
+kernel/src/component/consumer.rs
+kernel/src/component/types/component_model.rs
+kernel/src/component/ustar.rs
+kernel/src/component/validator.rs
+
+=== lane-tip vs merge, per grant file (empty = byte-identical) ===
+--- kernel/src/component/consumer.rs
+--- kernel/src/component/types/component_model.rs
+--- kernel/src/component/ustar.rs
+--- kernel/src/component/validator.rs
+
+=== full merge contribution P1..MERGE ===
+.gitignore
+TRACK-U-NATIVE-USERLAND.md
+docs/tracku/AUDIT_FINDINGS.md
+docs/tracku/FIX_W25_COMPONENT_PARSER.md
+kernel/logs/fix-component-parser/abi-freeze.log
+kernel/logs/fix-component-parser/audit-module.log
+kernel/logs/fix-component-parser/cargo-check-feature.log
+kernel/logs/fix-component-parser/cargo-check.log
+kernel/logs/fix-component-parser/own-pins.log
+kernel/logs/solo-integration/fix-component-parser.cmd.txt
+kernel/src/component/consumer.rs
+kernel/src/component/types/component_model.rs
+kernel/src/component/ustar.rs
+kernel/src/component/validator.rs
+kernel/tests/r01a-host/src/lib.rs
+kernel/tests/r01a-host/src/r_audit_component_parser.rs
+kernel/tests/r01a-host/src/r_fix_w25_component_parser.rs
+kernel/tests/r01a-host/src/r_rev_w25_fix_ipc_signal_wake.rs
+kernel/tests/r01a-host/src/r_rev_w25_fix_untyped_retype.rs
+
+=== lane delta LANE_BASE..LANE_TIP (confinement) ===
+.gitignore
+TRACK-U-NATIVE-USERLAND.md
+docs/tracku/FIX_W25_COMPONENT_PARSER.md
+kernel/logs/fix-component-parser/abi-freeze.log
+kernel/logs/fix-component-parser/audit-module.log
+kernel/logs/fix-component-parser/cargo-check-feature.log
+kernel/logs/fix-component-parser/cargo-check.log
+kernel/logs/fix-component-parser/own-pins.log
+kernel/logs/solo-integration/fix-component-parser.cmd.txt
+kernel/src/component/consumer.rs
+kernel/src/component/types/component_model.rs
+kernel/src/component/ustar.rs
+kernel/src/component/validator.rs
+kernel/tests/r01a-host/src/lib.rs
+kernel/tests/r01a-host/src/r_fix_w25_component_parser.rs
+
+=== conflict residue scan on merge-touched files (empty = clean) ===
+(w25-fchmodat2.md diff3 residue check at both parents)
+P1-count=3
+P2-count=3

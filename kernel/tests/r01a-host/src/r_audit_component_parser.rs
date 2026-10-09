@@ -171,7 +171,12 @@ mod tests {
             let row = format!("| F-CP-{n} |");
             let at = tail.find(&row).expect(&row);
             let line = tail[at..].lines().next().expect("row line");
-            assert!(line.ends_with("| OPEN |"), "F-CP-{n} row not OPEN: {line}");
+                        // Re-aim (post-#759): rows flipped to MERGED at the fix
+            // merge -- assert the MERGED attribution landed.
+            assert!(
+                line.contains("| MERGED (PR #756) |"),
+                "F-CP-{n} row missing or not MERGED: {line}"
+            );
         }
     }
 
@@ -412,13 +417,13 @@ mod tests {
         let tracker = read_anchor(TRACKER);
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
-            1_171,
+            1_174,
             "TRACK-U row census"
         );
         let lib = read_anchor(LIB);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_383,
+            1_386,
             "pub mod decl census"
         );
         let src =
