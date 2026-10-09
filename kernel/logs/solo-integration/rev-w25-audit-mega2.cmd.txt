@@ -5,6 +5,9 @@ RUNNER: Devin session (cognition.ai) -- worktree
 BASE: a31977f0344d0eab0a687b5c53754b4ee9815fcc (origin/wave1-integration
   dash tip; origin/wave1/integration slash resolves identical)
 BRANCH: rev/w25-audit-mega2 (forked at BASE)
+LANE_HEAD (freeze): a86fb9f80707752415005715264bd63aa928f334 -- the
+  evidence commit carrying doc+pin+records; this bookkeeping commit
+  records it and is the PR tip.
 PR: pending -- base wave1/integration (slash)
 REVIEWED LANE: feat/w25-audit-mega2, merged PR #716 at a3a9b76ed;
   lane head e99daeee316c96b6a48ccdb521f1319411544cc6; audit doc
