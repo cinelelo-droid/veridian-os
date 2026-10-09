@@ -2922,3 +2922,14 @@ kernel/logs/w13-virtio-rng/**/target/
 # audit-pio-effects sidecar rides kernel/logs/
 # solo-integration/ (not the lane's own dir):
 !kernel/logs/solo-integration/audit-pio-effects.cmd.txt
+
+# audit-untyped-retype gate logs ride kernel/logs/
+# audit-untyped-retype/ (brace line kept verbatim for the
+# sibling convention; the unbraced twins follow because git
+# wildmatch never expands braces in gitignore):
+!kernel/logs/audit-untyped-retype/**/*.{log,txt}
+!kernel/logs/audit-untyped-retype/**/*.log
+!kernel/logs/audit-untyped-retype/**/*.txt
+# audit-untyped-retype sidecar rides kernel/logs/
+# solo-integration/ (not the lane's own dir):
+!kernel/logs/solo-integration/audit-untyped-retype.cmd.txt

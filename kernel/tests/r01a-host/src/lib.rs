@@ -11620,6 +11620,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_pmint", /* Re-aim (audit-pm-internals): this lane's mod admitted sorted */
         "r_audit_registry2", /* Re-aim (audit-registry-2): this lane's mod admitted sorted */
         "r_audit_shellsurf", /* Re-aim (audit-shell-surface): this lane's mod admitted sorted */
+        "r_audit_untyped_retype", /* Re-aim (w25-audit-untyped-retype): this lane's pin mod admitted sorted */
         "r_audit_userlandrt", /* Re-aim (audit-userland-rt): this lane's mod admitted sorted */
         "r_audit_vfssrv", /* Re-aim (audit-vfs-server): this lane's mod admitted sorted */
         "r_audit_virtio_dev", /* Re-aim (audit-virtio-dev): this lane's mod admitted sorted */
@@ -13978,6 +13979,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-unshare |", /* Re-aim (w25-unshare): this lane's ledger row admitted sorted */
         "| w25-unshare-rev |", /* Re-aim (rev-w25-unshare): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-unshare |", /* Re-aim (corr-w25-unshare): corr ledger row admitted (pair-adjacent to the rev row) */
+        "| w25-untyped-retype |", /* Re-aim (w25-audit-untyped-retype): this lane's ledger row admitted sorted */
         "| w25-userfaultfd |", /* Re-aim (w25-userfaultfd): this lane's ledger row admitted sorted */
         "| w25-userfaultfd-rev |", /* Re-aim (rev-w25-userfaultfd): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-userfaultfd |", /* Re-aim (corr-w25-userfaultfd): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -29522,3 +29524,18 @@ pub mod r_rev_w25_fix_loader;
 // hatch.
 /* Re-aim (w25-audit-pio-effects): this lane's END decl */
 pub mod r_audit_pio_effects;
+
+// w25-audit-untyped-retype (`lane/w25-audit-untyped-retype`):
+// record-only static audit of the untyped retype +
+// object-creation machinery (the ownership-conversion
+// boundary at the bottom of the capability tree) at merge
+// base 7a7fc467e. Audit doc docs/audits/AUDIT-UNTYPED-RETYPE-W1.md;
+// findings docs/tracku/reviews/w25-untyped-retype.md; lane card
+// docs/tracku/AUDIT_UNTYPED_RETYPE_W1.md; sidecar
+// kernel/logs/solo-integration/audit-untyped-retype.cmd.txt;
+// evidence kernel/logs/audit-untyped-retype/; TRACK-U
+// +1 END row | w25-untyped-retype |. Decl at END -- every
+// prior END-reaching reader carries the successor_admits
+// hatch.
+/* Re-aim (w25-audit-untyped-retype): this lane's END decl */
+pub mod r_audit_untyped_retype;
