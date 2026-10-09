@@ -297,7 +297,11 @@ mod tests {
         // The live insert shape is the minted_edge guard +
         // match, not a bare `?` -- re-derived on space.rs.
         let space = read_anchor(SPACE_RS);
-        let ics = window(&space, "fn insert_cap_slot(", "fn destination_slot_is_empty(");
+        let ics = window(
+            &space,
+            "fn insert_cap_slot(",
+            "fn destination_slot_is_empty(",
+        );
         assert!(
             ics.contains("let minted_edge = cap.cdt_node == CDT_NODE_NONE;")
                 && ics.contains("match cnode.insert(slot, cap)"),
@@ -554,7 +558,9 @@ mod tests {
             "the w25-capspace corrected row is missing"
         );
         assert!(
-            added.iter().any(|b| b.starts_with("| corr-w25-fix-capspace-rev |")),
+            added
+                .iter()
+                .any(|b| b.starts_with("| corr-w25-fix-capspace-rev |")),
             "the corr END row is missing"
         );
         // lib.rs delta: only this lane's admits.
@@ -582,8 +588,7 @@ mod tests {
             if let Some(b) = l.strip_prefix('+') {
                 if !l.starts_with("+++") && !b.trim().is_empty() {
                     assert!(
-                        b.contains("corr-w25-fix-capspace-rev")
-                            || b.trim_start().starts_with('#'),
+                        b.contains("corr-w25-fix-capspace-rev") || b.trim_start().starts_with('#'),
                         ".gitignore delta touched foreign patterns: {b:?}"
                     );
                 }
@@ -630,8 +635,7 @@ mod tests {
             .rfind(|l| l.starts_with("| "))
             .expect("a ledger row");
         assert!(
-            last_row.starts_with("| corr-w25-fix-capspace-rev |")
-                || successor_admits(last_row),
+            last_row.starts_with("| corr-w25-fix-capspace-rev |") || successor_admits(last_row),
             "the END row admits this lane"
         );
         let corr_row = tracker_row(&ledger, "corr-w25-fix-capspace-rev");
@@ -644,8 +648,7 @@ mod tests {
             .expect("a pub mod decl")
             .trim();
         assert!(
-            last_mod == "pub mod r_corr_w25_fix_capspace_rev;"
-                || successor_admits(last_mod),
+            last_mod == "pub mod r_corr_w25_fix_capspace_rev;" || successor_admits(last_mod),
             "the END decl block carries this pin"
         );
         assert!(
