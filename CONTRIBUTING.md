@@ -88,6 +88,12 @@ The TCG runners that accept `--manifest` share `tools/manifest-roster.sh`.
 Run `python3 tools/test-manifest-runners.py` to apply that preflight contract
 to every such runner; the matrix also covers the shared function directly.
 
+`tools/release.sh --manifest PATH` selects a release composition with the
+same flag/environment priority and caller-relative paths. It validates
+the roster before output creation or `--verify` rebuild cleanup. Run
+`python3 tools/test-release-manifest.py` for its preflight and output
+preservation tests; Cargo stops at its first call in isolated fixtures.
+
 ## The honesty doctrine
 
 Five rules, every lane follows them:

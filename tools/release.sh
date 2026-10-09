@@ -36,6 +36,7 @@
 # the manifest is the artefact a future key signs.
 set -euo pipefail
 
+invocation_dir="$PWD"
 project_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$project_root"
 
@@ -44,6 +45,7 @@ cd "$project_root"
 unset BASH_ENV || true
 
 out_dir="target/release-1.0"
+manifest_path="${USERLAND_MANIFEST-$project_root/manifest/userland.toml}"
 verify=0
 with_assistant=1
 jobs="$(nproc)"
@@ -54,6 +56,9 @@ Usage:
   tools/release.sh [options]
 
 Options:
+  --manifest PATH    Composition manifest; overrides USERLAND_MANIFEST.
+                     Relative paths use the caller directory; the default
+                     is this repository's manifest/userland.toml.
   --verify           Rebuild the release set from the pinned inputs
                      into <out>.verify/ and diff MANIFEST.sha256 —
                      byte-identical artefacts = the reproducibility
@@ -91,6 +96,7 @@ die() { printf '[ERROR] %s\n' "$*" >&2; exit 1; }
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
+        --manifest) manifest_path="${2:?missing PATH}"; shift 2 ;;
         --verify) verify=1; shift ;;
         --out) out_dir="${2:?missing DIR}"; shift 2 ;;
         --no-assistant) with_assistant=0; shift ;;
@@ -99,6 +105,12 @@ while [[ $# -gt 0 ]]; do
         *) die "unknown argument: $1" ;;
     esac
 done
+
+# Validate and capture the selected roster before dependencies or output work.
+# In particular, a reader failure must precede --verify's rebuild cleanup.
+source "$project_root/tools/manifest-roster.sh"
+manifest_roster_read "$project_root" "$invocation_dir" "$manifest_path" || exit 1
+log "[RELEASE] $manifest_path declares ${#manifest_rows[@]} members"
 
 export PATH="$PATH:$HOME/.cargo/bin"
 for c in cargo rustc python3 tar sha256sum llvm-objcopy; do
@@ -112,10 +124,6 @@ command -v qemu-system-x86_64 >/dev/null \
     || die "qemu-system-x86_64 not found (a pinned INPUT, not a build dep)"
 
 out_dir="$(realpath -m "$out_dir")"
-manifest_path="${USERLAND_MANIFEST:-manifest/userland.toml}"
-[[ -f "$manifest_path" ]] || die "manifest not found: $manifest_path"
-python3 tools/manifest.py check >/dev/null \
-    || die "manifest.py check failed on $manifest_path"
 
 # The runner's pinned build profile — the release IS the QUICKSTART set.
 kernel_features="r02b-i1-logical-topology,pci-program,iommu-program-confirm"
@@ -182,15 +190,6 @@ cargo build -p veridian-kernel --target x86_64-unknown-none --release \
 with_rustflags "$INIT_RUSTFLAGS" \
     cargo build -p init --target x86_64-unknown-none --release \
     --features "$init_features"
-
-# The member list is manifest.py's output, verbatim — never a
-# script-local list (P42-R5).
-manifest_rows=()
-while IFS='|' read -r m_name m_kind m_elf m_package m_run m_features m_optional; do
-    manifest_rows+=("$m_name|$m_kind|$m_elf|$m_package|$m_run|$m_features|$m_optional")
-done < <(python3 tools/manifest.py members)
-[[ "${#manifest_rows[@]}" -gt 0 ]] || die "manifest declared no members"
-log "[RELEASE] manifest declares ${#manifest_rows[@]} members"
 
 stage="$build_dir/build-stage"
 mkdir -p "$stage"

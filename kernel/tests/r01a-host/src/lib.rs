@@ -13959,6 +13959,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-quotactl |", /* Re-aim (w25-quotactl): this lane's ledger row admitted sorted */
         "| w25-quotactl-rev |", /* Re-aim (rev-w25-quotactl): review ledger row pair-adjacent */
         "| corr-w25-quotactl |", /* Re-aim (corr-w25-quotactl): corr ledger row admitted (pair-adjacent to the rev row) */
+        "| w25-release-manifest |", /* Re-aim (w25-release-manifest): release preflight lane admitted sorted */
         "| w25-rlimit-rusage |", /* Re-aim (w25-rlimit-rusage): this lane's ledger row admitted sorted */
         "| w25-rlimit-rusage-rev |", /* Re-aim (rev-w25-rlimit-rusage): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-rlimit-rusage |", /* Re-aim (corr-w25-rlimit-rusage): corr ledger row admitted (pair-adjacent to the rev row) */
