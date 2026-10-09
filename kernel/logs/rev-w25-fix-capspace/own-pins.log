@@ -1,0 +1,35 @@
+    |         ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `crate::successor_admits`
+  --> src/r_audit_merge36.rs:83:9
+   |
+83 |     use crate::successor_admits;
+   |         ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `crate::successor_admits`
+   --> src/r_audit_merge37.rs:103:9
+    |
+103 |     use crate::successor_admits;
+    |         ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `std::sync::OnceLock`
+   --> src/r_rev_w25_scm_rights.rs:101:9
+    |
+101 |     use std::sync::OnceLock;
+    |         ^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `anchor_path`
+  --> src/r_w25_heal_derived.rs:21:30
+   |
+21 |     use crate::source_pins::{anchor_path, read_anchor, repo_root};
+   |                              ^^^^^^^^^^^
+
+error[E0152]: duplicate lang item in crate `core` (which `r01a_host_invariants` depends on): `sized`
+  |
+  = note: the lang item is first defined in crate `core` (which `std` depends on)
+  = note: first definition in `core` loaded from /home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-linux-gnu/lib/libcore-14b0ed2240a5ee9c.rlib, /home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-linux-gnu/lib/libcore-14b0ed2240a5ee9c.rmeta
+  = note: second definition in `core` loaded from /home/ubuntu/repos/veridian-os-rev-w25-fix-capspace/kernel/tests/r01a-host/target/debug/build/core/92d43ce953e89857/out/libcore-92d43ce953e89857.rlib, /home/ubuntu/repos/veridian-os-rev-w25-fix-capspace/kernel/tests/r01a-host/target/debug/build/core/92d43ce953e89857/out/libcore-92d43ce953e89857.rmeta
+
+For more information about this error, try `rustc --explain E0152`.
+warning: `r01a-host-invariants` (lib test) generated 477 warnings
+error: could not compile `r01a-host-invariants` (lib test) due to 1 previous error; 477 warnings emitted

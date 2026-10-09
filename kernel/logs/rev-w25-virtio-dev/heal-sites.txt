@@ -1,0 +1,70 @@
+=== rev-w25-virtio-dev heal-site re-verification at tip 875fdaec6 ===
+
+--- F-VD-1: bound in both chain-walk legs (queue.rs) ---
+55:pub const SPEC_MAX_TOTAL_BYTES: u64 = 1 << 32;
+171:    /// Chain's total payload exceeded [`SPEC_MAX_TOTAL_BYTES`].
+761:            if *total_bytes > SPEC_MAX_TOTAL_BYTES {
+844:            if total_bytes > SPEC_MAX_TOTAL_BYTES {
+kernel mirrors:
+kernel/src/virtio/queue/chain.rs:1197:        if self.total_bytes > self.max_bytes {
+kernel/src/virtio/queue/packed/chain.rs:929:        if new_total > limits.max_total_bytes {
+
+--- F-VD-2: staged-then-commit order (linux_leg.rs w11_mmio_service) ---
+2788:enum Mmio<'a> {
+2796:    fn read(&self, off: u64, size: u8) -> u64 {
+2866:    let Ok(rip) = vcpu_reg_read(vcpu_cptr, VCPU_REG_RIP) else {
+2915:            staged = Some((v, size));
+2918:            staged = Some((imm & mask8(size), size));
+2943:            staged = Some((alu.apply(m, r) & mask8(size), size));
+2958:                    staged = Some((r, size));
+2962:                staged = Some((r, size));
+2986:    if !apply_ok {
+2991:        VCPU_REG_RIP,
+2999:        let _ = dev.write(off, v, size);
+
+--- F-VD-3: engine gate before empty-wire (console.rs service_rx) ---
+    pub fn service_rx(
+        &mut self,
+        mem: &mut GuestMem,
+        scratch: &mut [Option<ValidatedDesc>],
+    ) -> Result<ConsoleStep, ConsoleError> {
+        // A kick/service on a queue the driver never enabled is a
+        // routed violation — checked before the empty-wire early-out
+        // so it can never hide behind `rx_len() == 0` (net.rs sibling
+        // order: NotifyUnconfiguredQueue + NEEDS_RESET first).
+        if self.dev.queue_engine(Q_RX).is_none() {
+            return Err(self.fail(ConsoleError::Transport(
+                VirtioPciError::NotifyUnconfiguredQueue { qid: Q_RX },
+            )));
+        }
+        if self.rx_len == 0 {
+            return Ok(Self::idle(Q_RX));
+        }
+        let chain = match self.pop(Q_RX, mem, scratch)? {
+            Some(c) => c,
+            None => return Ok(Self::idle(Q_RX)),
+        };
+599:        self.dev.set_needs_reset();
+net.rs reference order:
+        if self.dev.queue_engine(Q_RX).is_none() {
+            return Err(self.fail(NetError::Transport(
+                VirtioPciError::NotifyUnconfiguredQueue { qid: Q_RX },
+            )));
+        }
+        if backend.rx_len() == 0 {
+            return Ok(Self::idle(Q_RX));
+
+--- F-VD-4: BUS_MASTER conjunct (pci.rs msix_decide) ---
+            return Ok(InjectDecision::Unmapped);
+        }
+        // MSI/MSI-X messages are posted DMA writes — real hardware
+        // gates delivery on PCI_COMMAND.BUS_MASTER as well as MSI-X
+        // enable, MEM decode, and a nonzero table base.
+        if !self.msix_enabled()
+            || !self.mem_decode_enabled()
+            || self.command() & PCI_COMMAND_BUS_MASTER == 0
+            || self.msix_bar_base() == 0
+        {
+            return Ok(InjectDecision::Disabled);
+        }
+        let (addr, data, ctrl) = self.msix_table_entry(mem, vector)?;

@@ -1,0 +1,29 @@
+=== 5938bdb06 rev-w25-fix-capspace (PR #736): P1..M name-status+stat ===
+ .gitignore                                         |    10 +
+ TRACK-U-NATIVE-USERLAND.md                         |     1 +
+ docs/tracku/reviews/w25-fix-capspace.md            |   205 +
+ kernel/logs/rev-w25-fix-capspace/abi-freeze.log    |    85 +
+ kernel/logs/rev-w25-fix-capspace/base-tips.txt     |     2 +
+ .../logs/rev-w25-fix-capspace/census-rederiv.txt   |     8 +
+ kernel/logs/rev-w25-fix-capspace/comm-base.txt     |     4 +
+ kernel/logs/rev-w25-fix-capspace/comm-head.txt     |    10 +
+ .../rev-w25-fix-capspace/cs1-retired-producers.txt |    29 +
+ kernel/logs/rev-w25-fix-capspace/cs2-callers.txt   |    44 +
+ .../logs/rev-w25-fix-capspace/cs3-dma-census.txt   |    26 +
+ kernel/logs/rev-w25-fix-capspace/failed-base.txt   |   892 +
+ kernel/logs/rev-w25-fix-capspace/failed-head.txt   |   907 +
+ kernel/logs/rev-w25-fix-capspace/lane-window.txt   |    28 +
+ .../logs/rev-w25-fix-capspace/merge-identity.txt   |    10 +
+ kernel/logs/rev-w25-fix-capspace/own-pins.log      |    35 +
+ .../logs/rev-w25-fix-capspace/reaim-residuals.txt  |    36 +
+ kernel/logs/rev-w25-fix-capspace/suite-base.log    | 48895 ++++++++++++++++++
+ kernel/logs/rev-w25-fix-capspace/suite-head.log    | 48928 +++++++++++++++++++
+ .../solo-integration/rev-w25-fix-capspace.cmd.txt  |    51 +
+ kernel/tests/r01a-host/src/lib.rs                  |    19 +
+ .../tests/r01a-host/src/r_rev_w25_fix_capspace.rs  |   800 +
+ 22 files changed, 101025 insertions(+)
+ docs/tracku/AUDIT_FINDINGS.md                       | 10 ++++++++++
+ .../tests/r01a-host/src/r_rev_w25_fix_capspace.rs   | 21 +++++++++++++--------
+ 2 files changed, 23 insertions(+), 8 deletions(-)
+ kernel/tests/r01a-host/src/r_audit_merge27_w1.rs | 36 +++++++++++++++---------
+ 1 file changed, 22 insertions(+), 14 deletions(-)

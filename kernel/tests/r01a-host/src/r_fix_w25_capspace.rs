@@ -386,19 +386,21 @@ mod tests {
         assert!(row.contains("F-CS-"), "row lost the findings");
     }
 
-    /// The audit pin module is untouched -- its three defect
-    /// asserts still pin the pre-heal literals, and the healed
-    /// code flips each one red at run time (the integrator re-aims
-    /// them at merge). This pin re-verifies each flip is REAL on
-    /// the live text.
+    /// Re-aim (corr-w25-fix-capspace-rev): the audit pin was re-aimed
+    /// by the integrator heal `1054b35f2` -- its asserts now pin the
+    /// HEALED literals (retired-before-advance, minted_edge + match,
+    /// dins_pos < rm_pos, saturating forms). This pin re-verifies the
+    /// healed needles are present AND that each flip is REAL on the
+    /// live text.
     #[test]
     fn fix_audit_pin_untouched_and_flips() {
         let pin = read_anchor(AUDIT_PIN);
         for needle in [
-            "advance < retired",
-            "mint_pos < ins_pos",
-            "rm_pos < dins_pos",
-            "frame.dma_ref_count = frame.dma_ref_count.checked_add(1).unwrap_or(u32::MAX);",
+            "retired < advance",
+            "let minted_edge = cap.cdt_node == CDT_NODE_NONE;",
+            "match cnode.insert(slot, cap)",
+            "dins_pos < rm_pos",
+            "frame.dma_ref_count = frame.dma_ref_count.saturating_add(1);",
             "frame.dma_ref_count = frame.dma_ref_count.saturating_sub(1);",
         ] {
             assert!(pin.contains(needle), "audit pin drifted: {needle}");

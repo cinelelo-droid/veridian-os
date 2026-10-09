@@ -204,7 +204,11 @@ mod tests {
         assert!(sp.contains("size.checked_ilog2().map(|bits|bitsasu8)"));
         // The funnel insert is typed now (F-7) — caller sites consume
         // Result, never a bare Option.
-        assert!(sp.contains("letreplaced=cnode.insert(slot,cap)?;"));
+        // Re-aim (corr-w25-fix-capspace-rev): the funnel insert is a
+        // minted_edge guard + match post-fix-w25-capspace, not a bare
+        // `?` on the result.
+        assert!(sp.contains("letminted_edge=cap.cdt_node==CDT_NODE_NONE;"));
+        assert!(sp.contains("matchcnode.insert(slot,cap)"));
         let cap_mod = flat(&read_anchor(CAP_MOD_RS));
         assert!(cap_mod.contains("cn.insert(3,cap).unwrap()"));
     }

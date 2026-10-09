@@ -1,0 +1,40 @@
+=== own module: cargo test --lib r_rev_w25_fix_loader ===
+RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=/tmp/ct-rev-ldr
+run at committed-state worktree (LANE_HEAD 54c349eff + records on disk)
+
+running 11 tests
+test r_rev_w25_fix_loader::tests::heal_ld2_user_data_maps_nx ... ok
+test r_rev_w25_fix_loader::tests::heal_ld5_honest_error_returns ... ok
+test r_rev_w25_fix_loader::tests::defect_n_ldrrev2_ledger_elf_path ... FAILED
+test r_rev_w25_fix_loader::tests::heal_ld1_initramfs_window_checked_bounded_rollback ... ok
+test r_rev_w25_fix_loader::tests::heal_ld3_spawn_rsp_minus8 ... ok
+test r_rev_w25_fix_loader::tests::heal_ld4_exec_entry_gate_and_flags0 ... ok
+test r_rev_w25_fix_loader::tests::defect_n_ldrrev1_r014_cluster_cells_stale ... FAILED
+test r_rev_w25_fix_loader::tests::review_records_present ... ok
+test r_rev_w25_fix_loader::tests::lane_bookkeeping_and_ascii ... ok
+test r_rev_w25_fix_loader::tests::reaim_fidelity_honest ... ok
+test r_rev_w25_fix_loader::tests::merge_union_byte_honest ... ok
+
+failures:
+
+---- r_rev_w25_fix_loader::tests::defect_n_ldrrev2_ledger_elf_path stdout ----
+
+thread 'r_rev_w25_fix_loader::tests::defect_n_ldrrev2_ledger_elf_path' (18365) panicked at src/r_rev_w25_fix_loader.rs:818:13:
+| F-LD-4 | still names the never-existent path
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- r_rev_w25_fix_loader::tests::defect_n_ldrrev1_r014_cluster_cells_stale stdout ----
+
+thread 'r_rev_w25_fix_loader::tests::defect_n_ldrrev1_r014_cluster_cells_stale' (18364) panicked at src/r_rev_w25_fix_loader.rs:794:9:
+assertion `left == right` failed: loader/ cell stale vs live recount
+  left: 931
+ right: 1027
+
+
+failures:
+    r_rev_w25_fix_loader::tests::defect_n_ldrrev1_r014_cluster_cells_stale
+    r_rev_w25_fix_loader::tests::defect_n_ldrrev2_ledger_elf_path
+
+test result: FAILED. 9 passed; 2 failed; 0 ignored; 0 measured; 14049 filtered out; finished in 0.37s
+
+error: test failed, to rerun pass `--lib`

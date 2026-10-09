@@ -1,0 +1,18 @@
+w25-audit-pio-effects -- consuming device ops at merge base 42083ca8f
+uart16550.rs:420-442   reg_read(0) RBR drain (rbr_full=false, rbr_reads++); reg_read(5) LSR lsr_oe=false; refresh_irq() every read
+pit.rs  read_data      status_latch.take() + count_latch release + high_next toggle (ACCESS_LO/HI release; lo-hi alternation)
+consumer.rs:532        pit2.read -- latched release + high_next toggle (same PIT latch class)
+rtc.rs  read_data      REG_C read clears every flag bit (IRQF/PF/AF/UF); UIP render pure
+pic.rs  read_cmd       poll-read = INTA: poll=false, IRR->ISR commit on arbitration win; read_isr selector reads pure
+pci.rs:1040            io_read ISR byte -> self.isr = 0 (spec 4.1.4.5 clear-on-read)
+queue.rs:931-959       pop_avail -- last_avail advance after chain validation; Err -> NEEDS_RESET, cursor unmoved
+pci.rs:1385            service_doorbell -- queue engine dispatch from NPF doorbell legs
+consumer.rs:1257       lapic.write -- reg file apply + LAPIC_EOI/ICR/TSCD commit (wrmsr arm, post-retire)
+ioapic_guest.rs:421    eoi -- remote-IRR clear + pend re-assert (Eoi exit + eoi_bus::retire drains)
+eoi_bus.rs:38          retire -- one-shot IN_SERVICE bit clear (consumed once)
+consumer.rs:1322       lapic.read -- &mut but read-only: no drain/take in body (idempotent content)
+ioapic_guest.rs        mmio_read -- &self; remote-IRR is a reflect, not a clear
+hpet.rs  mmio_read     &self slot read
+pcihost.rs:152         Cf8::read -- &self byte-window render
+pci.rs:608             cfg_read -- &self; BAR probe state is write-side
+smp.rs:107 / con::cpuid_result -- pure table compute

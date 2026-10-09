@@ -1,0 +1,51 @@
+TIMESTAMP: 2026-10-09T10:46Z..(run window; see git log commit time for landing)
+LANE: w25-audit-merge-27 (record-only first-parent merge-fidelity audit)
+BRANCH: lane/w25-audit-merge-27
+BASE: origin/wave1/integration tip 8d5a223d3
+WINDOW: 0e07b96d4..8d5a223d3 -- 10 first-parent merges, 11 spine heal/ledger commits
+PR: (this lane's PR against wave1/integration)
+VERDICT: 0c/0M/0m/2n -- all 10 merges byte-honest; F-AM27-1 (n) dispatch enumeration delta; F-AM27-2 (n) ambient verbatim-admit-drift on r_audit_merge26_w1 literals
+FINDINGS: F-AM27-1 (n) window carries 10 merges vs dispatch "~9" -- 7c88d58f1 PR #725 w25-heal-ambient20 in-window since bound precedes it | F-AM27-2 (n) r_audit_merge26_w1 re-anchored asserts stale +1 rows/decls at tip via #732 -- integrator-owned ambient class
+EVIDENCE: kernel/logs/audit-merge-27-w1/union-fidelity.txt + merge-diffstats.txt + marker-sweep.txt + census-heals.txt
+
+GATES (verbatim tails follow; own-module run first, then full suite, then abi-freeze, then rustfmt):
+
+--- own-module pins (cargo test --lib r_audit_merge27_w1) ---
+running 10 tests
+test r_audit_merge27_w1::tests::finding_am27_1_recorded ... ok
+test r_audit_merge27_w1::tests::finding_am27_2_recorded ... ok
+test r_audit_merge27_w1::tests::own_artifacts ... ok
+test r_audit_merge27_w1::tests::merge_survival_table ... ok
+test r_audit_merge27_w1::tests::claimed_heals_landed ... ok
+test r_audit_merge27_w1::tests::merge_unions_verified ... ok
+test r_audit_merge27_w1::tests::decl_census ... ok
+test r_audit_merge27_w1::tests::disclosed_heals_verified ... ok
+test r_audit_merge27_w1::tests::window_lanes_admitted ... ok
+test r_audit_merge27_w1::tests::defect_states_verbatim ... ok
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 14017 filtered out; finished in 0.12s
+
+--- full suite (cargo test --lib) ---
+test result: FAILED. 13120 passed; 888 failed; 19 ignored; 0 measured; 0 filtered out; finished in 995.89s
+(888 failures = the ambient expected-red defect pins -- zero
+authored by this lane; r_audit_merge27_w1's 10 pins all green
+in the own-module run above)
+
+--- abi-freeze (bash tools/check-abi-freeze.sh) ---
+PASS: all 79 manifest-touching transition(s) since latest gated manifest commit 3bb2feb4a4e3 are amendment-covered
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+exit 0
+
+--- rustfmt ---
+rustfmt --edition 2021 kernel/tests/r01a-host/src/r_audit_merge27_w1.rs -- clean, no diff
+
+EXPECTED-RED classification: this lane authors zero defect_* pins
+(both findings are n-class record observations asserting no FIXED
+state -- nothing red-by-design here). The ~830 ambient expected-red
+pins in the suite remain integrator-owned (each sibling lane's
+defect pins stay red until that lane's corr/fix leg heals them);
+r_audit_merge26_w1's rows/decls literal asserts are ambient-red at
+this tip (F-AM27-2, verbatim-admit-drift class).
+
+PAIRED ATTRIBUTION: analysis + docs + pin + ledger admits by
+Devin (lane w25-audit-merge-27) under the integrator programme's
+hostile-review convention; zero production bytes authored.

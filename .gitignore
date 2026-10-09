@@ -2833,6 +2833,129 @@ kernel/logs/w13-virtio-rng/**/target/
 # solo-integration/ (not the lane's own dir):
 !kernel/logs/solo-integration/w25-audit-loader.cmd.txt
 
+# rev-w25-virtio-dev gate logs ride kernel/logs/
+# rev-w25-virtio-dev/ (brace line kept verbatim for the
+# sibling convention; the unbraced twins follow because git
+# wildmatch never expands braces in gitignore):
+!kernel/logs/rev-w25-virtio-dev/**/*.{log,txt}
+!kernel/logs/rev-w25-virtio-dev/**/*.log
+!kernel/logs/rev-w25-virtio-dev/**/*.txt
+# rev-w25-virtio-dev sidecar rides kernel/logs/
+# solo-integration/ (not the lane's own dir):
+!kernel/logs/solo-integration/rev-w25-virtio-dev.cmd.txt
+
+# fix-w25-loader gate logs ride kernel/logs/
+# fix-w25-loader/ (brace line kept verbatim for the
+# record even where the git version does not expand it):
+!kernel/logs/fix-w25-loader/**/*.{log,txt}
+!kernel/logs/fix-w25-loader/**/*.log
+!kernel/logs/fix-w25-loader/**/*.txt
+# fix-w25-loader sidecar rides kernel/logs/
+# solo-integration/ (not the lane's own dir):
+!kernel/logs/solo-integration/fix-w25-loader.cmd.txt
+# audit-merge-27-w1 gate logs ride kernel/logs/
+# audit-merge-27-w1/ (brace line kept verbatim for the
+# sibling convention; the unbraced twins follow because git
+# wildmatch never expands braces in gitignore):
+!kernel/logs/audit-merge-27-w1/**/*.{log,txt}
+!kernel/logs/audit-merge-27-w1/**/*.log
+!kernel/logs/audit-merge-27-w1/**/*.txt
+# audit-merge-27-w1 sidecar rides kernel/logs/
+# solo-integration/ (not the lane's own dir):
+!kernel/logs/solo-integration/audit-merge-27-w1.cmd.txt
+
+# rev-w25-fix-capspace evidence dir (the hostile review's
+# re-derivation records live under
+# kernel/logs/rev-w25-fix-capspace/).
+!kernel/logs/rev-w25-fix-capspace/**/*.{log,txt}
+!kernel/logs/rev-w25-fix-capspace/**/*.log
+!kernel/logs/rev-w25-fix-capspace/**/*.txt
+# rev-w25-fix-capspace sidecar rides kernel/logs/
+# solo-integration/ (not the lane's own dir):
+!kernel/logs/solo-integration/rev-w25-fix-capspace.cmd.txt
+
+# corr-w25-virtio-dev-rev gate logs ride kernel/logs/
+# corr-w25-virtio-dev-rev/ (brace line kept verbatim for the
+# sibling convention; the unbraced twins follow because git
+# wildmatch never expands braces in gitignore):
+!kernel/logs/corr-w25-virtio-dev-rev/**/*.{log,txt}
+!kernel/logs/corr-w25-virtio-dev-rev/**/*.log
+!kernel/logs/corr-w25-virtio-dev-rev/**/*.txt
+# corr-w25-virtio-dev-rev sidecar rides kernel/logs/
+# solo-integration/ (not the lane's own dir):
+!kernel/logs/solo-integration/corr-w25-virtio-dev-rev.cmd.txt
+
+# corr-w25-fix-capspace-rev evidence + sidecar
+!kernel/logs/corr-w25-fix-capspace-rev/**/*.{log,txt}
+!kernel/logs/corr-w25-fix-capspace-rev/**/*.log
+!kernel/logs/corr-w25-fix-capspace-rev/**/*.txt
+!kernel/logs/solo-integration/corr-w25-fix-capspace-rev.cmd.txt
+
+# audit-merge-28-w1 gate logs ride kernel/logs/
+# audit-merge-28-w1/ (brace line kept verbatim for the
+# sibling convention; the unbraced twins follow because git
+# wildmatch never expands braces in gitignore):
+!kernel/logs/audit-merge-28-w1/**/*.{log,txt}
+!kernel/logs/audit-merge-28-w1/**/*.log
+!kernel/logs/audit-merge-28-w1/**/*.txt
+# audit-merge-28-w1 sidecar rides kernel/logs/
+# solo-integration/ (not the lane's own dir):
+!kernel/logs/solo-integration/audit-merge-28-w1.cmd.txt
+
+# rev-w25-fix-loader gate logs ride kernel/logs/
+# rev-w25-fix-loader/ (brace line kept verbatim for the
+# record even where the git version does not expand it):
+!kernel/logs/rev-w25-fix-loader/**/*.{log,txt}
+!kernel/logs/rev-w25-fix-loader/**/*.log
+!kernel/logs/rev-w25-fix-loader/**/*.txt
+# rev-w25-fix-loader sidecar rides kernel/logs/
+# solo-integration/ (not the lane's own dir):
+!kernel/logs/solo-integration/rev-w25-fix-loader.cmd.txt
+
+# audit-pio-effects gate logs ride kernel/logs/
+# audit-pio-effects/ (brace line kept verbatim for the
+# sibling convention; the unbraced twins follow because git
+# wildmatch never expands braces in gitignore):
+!kernel/logs/audit-pio-effects/**/*.{log,txt}
+!kernel/logs/audit-pio-effects/**/*.log
+!kernel/logs/audit-pio-effects/**/*.txt
+# audit-pio-effects sidecar rides kernel/logs/
+# solo-integration/ (not the lane's own dir):
+!kernel/logs/solo-integration/audit-pio-effects.cmd.txt
+
+# audit-ipc-endpoint gate logs ride kernel/logs/
+# audit-ipc-endpoint/ (brace line kept verbatim for the
+# sibling convention; the unbraced twins follow because git
+# wildmatch never expands braces in gitignore):
+!kernel/logs/audit-ipc-endpoint/**/*.{log,txt}
+!kernel/logs/audit-ipc-endpoint/**/*.log
+!kernel/logs/audit-ipc-endpoint/**/*.txt
+# audit-ipc-endpoint sidecar rides kernel/logs/
+# solo-integration/ (not the lane's own dir):
+!kernel/logs/solo-integration/audit-ipc-endpoint.cmd.txt
+
+# audit-merge-29-w1 gate logs ride kernel/logs/
+# audit-merge-29-w1/ (brace line kept verbatim for the
+# record; the unbraced twins carry the pattern -- brace
+# expansion is not a gitignore feature).
+!kernel/logs/audit-merge-29-w1/**/*.{log,txt}
+!kernel/logs/audit-merge-29-w1/**/*.log
+!kernel/logs/audit-merge-29-w1/**/*.txt
+# audit-merge-29-w1 sidecar rides kernel/logs/
+# solo-integration/.
+!kernel/logs/solo-integration/audit-merge-29-w1.cmd.txt
+
+# audit-untyped-retype gate logs ride kernel/logs/
+# audit-untyped-retype/ (brace line kept verbatim for the
+# sibling convention; the unbraced twins follow because git
+# wildmatch never expands braces in gitignore):
+!kernel/logs/audit-untyped-retype/**/*.{log,txt}
+!kernel/logs/audit-untyped-retype/**/*.log
+!kernel/logs/audit-untyped-retype/**/*.txt
+# audit-untyped-retype sidecar rides kernel/logs/
+# solo-integration/ (not the lane's own dir):
+!kernel/logs/solo-integration/audit-untyped-retype.cmd.txt
+
 # w25-map-table-retention production-body fault evidence
 !kernel/logs/w25-map-table-retention/
 !kernel/logs/w25-map-table-retention/**

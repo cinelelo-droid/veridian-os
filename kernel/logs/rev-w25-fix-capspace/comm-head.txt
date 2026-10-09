@@ -1,0 +1,10 @@
+# head leg (rev/w25-fix-capspace tip 76e754eca)
+RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=$PWD CARGO_TARGET_DIR=$PWD/kernel/tests/r01a-host/target cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml --lib
+# -> test result: FAILED. 13100 passed; 906 failed; 19 ignored (890.50s)
+# head-only reds vs base (comm -13 failed-base.txt failed-head.txt):
+  - 5x this lane's defect_* pins (expected-red until healed)
+  - 10x verbatim-admit-drift census/scope pins that bind mutable
+    counts my END row / mod decl / defect sites / admitted files
+    legitimately bump (merge26 x3, corr scope x6, w16 bookkeeping,
+    virtq sweep scope) -- integrator re-anchors at merge.
+# zero production-attributable reds.

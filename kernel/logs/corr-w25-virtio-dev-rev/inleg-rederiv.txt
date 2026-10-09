@@ -1,0 +1,20 @@
+in-leg journal ordering re-derivation (corr-w25-virtio-dev-rev)
+consult (match w25in_stage)      byte 1089458
+arm     (w25in_stage = Some()   byte 1122201
+retire  (vcpu_reg_write RAX)    byte 1122380
+disarm  (w25in_stage = None)    byte 1122615
+ordering decl < consult < arm < retire < disarm : True
+
+uart_rx.reg_read(      first-occurrence 1091603  inside-window=True
+pit.read_data(         first-occurrence 1091855  inside-window=True
+pit2.read(             first-occurrence 1092119  inside-window=True
+rtc.read_data()        first-occurrence 1094211  inside-window=True
+pic.read_data(         first-occurrence 1095422  inside-window=True
+w11_cf8.read(          first-occurrence 1103491  inside-window=True
+w11_blk.io_read(       first-occurrence 1114128  inside-window=True
+w12_net.io_read(       first-occurrence 1115938  inside-window=True
+w13_rng.io_read(       first-occurrence 1117694  inside-window=True
+w22_con.io_read(       first-occurrence 1119935  inside-window=True
+
+decl byte 551160 < consult 1089458: True
+line counts (25-file audit SCOPE): 60737 at base -> 60771 head (+34 journal text)

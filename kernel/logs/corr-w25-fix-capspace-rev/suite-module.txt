@@ -1,0 +1,12 @@
+cargo test --lib r_corr_w25_fix_capspace_rev (filtered from the head suite)
+test r_corr_w25_fix_capspace_rev::tests::corr_defect_pins_verbatim ... ok
+test r_corr_w25_fix_capspace_rev::tests::corr_rev1_saturation_direction_honest ... ok
+test r_corr_w25_fix_capspace_rev::tests::corr_rev2_reaim_residuals_healed ... ok
+test r_corr_w25_fix_capspace_rev::tests::corr_rev3_premise_disclosed ... ok
+test r_corr_w25_fix_capspace_rev::tests::corr_rev4_retired_ghost_stays_counted ... ok
+test r_corr_w25_fix_capspace_rev::tests::corr_rev5_row_test_count_live ... ok
+test r_corr_w25_fix_capspace_rev::tests::corr_bookkeeping ... ok
+test r_corr_w25_fix_capspace_rev::tests::corr_window_identity ... ok
+test r_corr_w25_fix_capspace_rev::tests::corr_scope_declared_surfaces_only ... ok
+
+test result: FAILED. 13114 passed; 950 failed; 19 ignored; 0 measured; 0 filtered out; finished in 717.61s

@@ -121,11 +121,12 @@ mod tests {
     /// The anchor resolves: `dma_map_and_record` retains the resolved
     /// HPA range under CAP_SPACE BEFORE `map_domain_iova` installs the
     /// SLPT record — the same `dma_ref_count` mechanism (not a
-    /// parallel one), bump via `checked_add(1).unwrap_or(u32::MAX)`
-    /// exactly as `dma_domain_map` does, and the install-failure arm
-    /// unwinds the bump (net-zero — the architect's "failure arms
-    /// decrement nothing" reads as nothing *persists*: the unwind
-    /// undoes only this call's own bump).
+    /// parallel one), bump via `saturating_add(1)` exactly as
+    /// `dma_domain_map` does (Re-aim (corr-w25-fix-capspace-rev): the
+    /// pre-heal checked_add->u32::MAX form is gone), and the
+    /// install-failure arm unwinds the bump (net-zero — the
+    /// architect's "failure arms decrement nothing" reads as nothing
+    /// *persists*: the unwind undoes only this call's own bump).
     #[test]
     fn map_path_retains_before_install_source_probe() {
         let src = read_anchor(SYSCALL);
@@ -146,11 +147,13 @@ mod tests {
         // The helpers are the same dma_ref_count field — no parallel
         // counter exists for the SLPT path.
         let space_src = read_anchor(SPACE_RS);
+        // Re-aim (corr-w25-fix-capspace-rev): the retention counter
+        // increments are `saturating_add(1)` post-fix-w25-capspace.
         for needle in [
             "fn dma_retain_phys_range(",
             "fn dma_release_phys_range(",
             "frame.dma_ref_count",
-            "checked_add(1).unwrap_or(u32::MAX)",
+            "saturating_add(1)",
             "saturating_sub(1)",
         ] {
             assert!(space_src.contains(needle), "space.rs missing: {needle}");

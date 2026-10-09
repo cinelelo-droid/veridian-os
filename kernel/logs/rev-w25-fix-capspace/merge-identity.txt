@@ -1,0 +1,10 @@
+# merge identity re-derived (git objects)
+a98ea2543d233031a58caedf7c68d1422f0129c7
+fd5cd204cd93f7a635de0d36feef180819407f8e
+# integrator heal
+1054b35f205d9dacad1be457fe10a6842106eb48 d0f2444829642dd7e3511274080a07942afd8372 heal (integrator): re-aim pins post merge-fix-w25-capspace -- r_audit_capspace defect pins flipped to healed states (retired-before-advance, match+revoke Err arm, insert-before-remove, saturating_add x3), lexical census re-anchored (19,119->19,162); r_fix_w25_capspace findings pin asserts MERGED status; r_audit_merge26_w1 censuses re-anchored (rows 1,141->1,146, decls 1,354->1,359, defect sites 1,110->1,115, loc 167,177->167,220); R0_14 total cell re-derived
+# heal delta (name-only)
+docs/ring0/R0_14_TCB_STATEMENT.md
+kernel/tests/r01a-host/src/r_audit_capspace.rs
+kernel/tests/r01a-host/src/r_audit_merge26_w1.rs
+kernel/tests/r01a-host/src/r_fix_w25_capspace.rs

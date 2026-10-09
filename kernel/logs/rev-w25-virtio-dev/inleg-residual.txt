@@ -1,0 +1,35 @@
+=== F-VR-5: in-leg consuming reads before the retire writeback ===
+fallible retire: linux_leg.rs:23332 'if vcpu_reg_write(vcpu_cptr, VCPU_REG_RAX, v).is_err() { break; }'
+consuming-read call sites landing BEFORE the retire:
+2798:            Mmio::Hpet(h) => h.mmio_read(off, size),
+2799:            Mmio::IoApic(i) => i.mmio_read(off, size),
+22875:                                u64::from(uart_rx.reg_read(
+22879:                                pit.read_data(0)
+22881:                                pit.read_data(1)
+22883:                                pit2.read(1)
+22915:                                let rv = rtc.read_data();
+22934:                                pic.read_data(true)
+22938:                                pic.read_data(false)
+23053:                                        w11_cf8.read((port - PCI_CONFIG_ADDR_PORT) as u8, n),
+23209:                                    let rv = match w11_blk.io_read(
+23237:                                    let rv = match w12_net.io_read(
+23264:                                    let rv = match w13_rng.io_read(
+23298:                                        let rv = match w22_con.io_read(
+
+proof the virtio io_read consumes: pci.rs:1035-1038 clears self.isr on ISR touch:
+        for (i, b) in buf[..usize::from(size)].iter_mut().enumerate() {
+            let o = off + i as u32;
+            *b = if o < COMMON_LEN {
+                img[o as usize]
+            } else if o >= ISR_OFF && o < ISR_OFF + ISR_LEN {
+                isr_touched = true;
+                self.isr
+            } else if o >= DEVCFG_OFF {
+                let d = (o - DEVCFG_OFF) as usize;
+                self.device_cfg.get(d).copied().unwrap_or(0)
+            } else {
+                0 // hole [0x39, 0x40)
+            };
+        }
+        if isr_touched {
+            self.isr = 0;

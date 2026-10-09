@@ -1,0 +1,72 @@
+# solo-integration runner record -- corr-w25-virtio-dev-rev
+#
+# TIMESTAMP: 2026-10-09 (UTC)
+# RUNNER: Devin session (corrective leg, veridian-os integrator programme)
+# BRANCH: corr/w25-virtio-dev-rev
+# BASE: 62d4475e9e464b96cd4eabbba30767b1a013bd2f (wave1/integration tip = rev-w25-virtio-dev merge, PR #734)
+# LANE_HEAD: 971994033bb1facd45bde7a0825f73f428a3abb7 (content commit; freeze commit carries sidecar+evidence)
+#
+# VERDICT: corrective leg over rev-w25-virtio-dev findings F-VR-1..5 (all CLOSED)
+#
+# SCOPE GRANT:
+#   vmm_smoke/src/linux_leg.rs (F-VR-5 journal guard)
+#   vmm_smoke/src/virtio/*.rs   (F-VR-5 alternative -- NOT needed, unused)
+#   kernel/tests/r01a-host/src/r_audit_virtio_dev.rs  (F-VR-3/F-VR-4 re-aims)
+#   kernel/tests/r01a-host/src/r_rev_w25_virtio_dev.rs (F-VR-5 re-aim + census)
+#   kernel/tests/r01a-host/src/r_corr_w25_virtio_dev_rev.rs (self)
+#   kernel/tests/r01a-host/src/lib.rs (x3 admits)
+#   docs/tracku/FIX_W25_VIRTIO_DEV.md (F-VR-1 restatement 8->10)
+#   TRACK-U-NATIVE-USERLAND.md (F-VR-1 restatement + END row)
+#   docs/tracku/AUDIT_FINDINGS.md (F-VR-2 site cell + F-VR ledger rows)
+#   docs/tracku/reviews/rev-w25-virtio-dev.md (corrective addendum, append-only)
+#   docs/tracku/CORR_W25_VIRTIO_DEV_REV.md (self)
+#   .gitignore + kernel/logs/** (lane records)
+#
+# FINDINGS CLOSED:
+#   F-VR-1: FIX_W25_VIRTIO_DEV.md PASS (8/8) -> PASS (10/10); TRACK-U
+#           `| w25-virtio-dev |` row "8 tests" -> "10 tests", "(8/8)" ->
+#           "(10/10)". Immutable fix commit subject disclosed in corr doc.
+#   F-VR-2: AUDIT_FINDINGS F-VD-2 SITE cell re-anchored
+#           kernel/src/boot/linux_leg.rs -> vmm_smoke/src/linux_leg.rs
+#           (:2880-2990). Original claim kept verbatim; bad path absent
+#           from the F-VD-2 row.
+#   F-VR-3: r_audit_virtio_dev defect_state_pins F-VD-4 assert now needles
+#           conjunct "PCI_COMMAND_BUS_MASTER == 0" (was bare BUS_MASTER,
+#           satisfiable by the gate's own comment at pci.rs:1467-1469).
+#   F-VR-4: r_audit_virtio_dev F-VD-1 assert counts both
+#           "total_bytes > SPEC_MAX_TOTAL_BYTES" sites (assert_eq!(.., 2);
+#           was presence-only contains, comment claimed both legs).
+#   F-VR-5: vmm_smoke/src/linux_leg.rs `in` leg journal-guarded by
+#           w25in_stage: consuming reads run once, (port,size,rip,value)
+#           armed ahead of the fallible RAX retire, a replayed `in`
+#           consults the stage instead of re-draining device state, the
+#           cell disarms on successful retire. Ordering mirrors the F-VD-2
+#           `out` heal: commit ordered after the fallible retire.
+#           defect_n_vdrev5 re-aimed in place to the journal shape
+#           (consult < arm < retire < disarm; all 10 consuming-read
+#           needles' first occurrences inside the read leg).
+#
+# EXPECTED-RED (bootstrap): corr_records_window_discipline +
+# corr_bookkeeping red while LANE_HEAD was PENDING; both green on live
+# text after the freeze commit. No other expected-red delta vs base.
+#
+# PAIRED ATTRIBUTION: full --lib suite run at BASE (62d4475e9) and
+# LANE_HEAD-side working tree; failed-name diff attributed below in
+# evidence/paired-suite-diff.txt. Ambient pre-existing reds (~898 both
+# sides) unchanged; no new failures attributable to the lane beyond the
+# two bootstrap windows already green post-freeze.
+#
+# GATES:
+#   own module (r_corr_w25_virtio_dev_rev): 9/9 green post-freeze
+#   r_rev_w25_virtio_dev: 13/13 green (all 5 defect_n_vdrev* pins flip green)
+#   r_audit_virtio_dev: 7/7 green
+#   r_fix_w25_virtio_dev: 10/10 green
+#   tools/check-abi-freeze.sh: PASS
+#   cargo +nightly-2026-09-02 check -p vmm_smoke --target x86_64-unknown-none
+#     --features w22-virtio-console: PASS (4 pre-existing warnings)
+#   ASCII: 0 non-ASCII bytes on authored surfaces; AUDIT_FINDINGS/TRACK-U/
+#     .gitignore pre-existing counts identical to base.
+#   rustfmt --edition 2021 clean on authored/edited pin files.
+#
+# AUDIT_FINDINGS F-VR-1..5 ledger rows: appended, status OPEN, pointing at
+# this lane (integrator bookkeeping flips at merge per lane convention).

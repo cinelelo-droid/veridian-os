@@ -175,7 +175,7 @@ Consolidated defect queue from the external static-audit agents (gpt6.1 sol), ve
 ## w25-audit-virtio-dev findings (PR #724, VMM virtio emulation surface audit)
 
 | F-VD-1 | P3 | `SPEC_MAX_TOTAL_BYTES` (1<<32) declared in vmm_smoke virtio queue.rs but never enforced -- walk_chain accumulates to ~2^47; used.len truncates u64->u32 (blk.rs:599, net.rs:565). Accounting-only, no memory safety; kernel chain.rs:255 enforces the bound -- VMM mirror is the gap | vmm_smoke/src/virtio/queue.rs:55,171,755-757,832-834 | fix-w25-virtio-dev | MERGED #727 |
-| F-VD-2 | P3 | MMIO emulation applies device effect before retire commit (linux_leg.rs:2914-2984): Write/Rmw/Xchg arms call dev.write() then w11_write_gpr + vcpu_reg_write RIP; failed writeback re-faults+replays -> Rmw/Xchg double-apply. Missing link: no guest-controlled input reaches the writeback calls -- SUSPECT | kernel/src/boot/linux_leg.rs:2880-2990 | fix-w25-virtio-dev | MERGED #727 (SUSPECT closed: retire-commits-before-effect landed) |
+| F-VD-2 | P3 | MMIO emulation applies device effect before retire commit (linux_leg.rs:2914-2984): Write/Rmw/Xchg arms call dev.write() then w11_write_gpr + vcpu_reg_write RIP; failed writeback re-faults+replays -> Rmw/Xchg double-apply. Missing link: no guest-controlled input reaches the writeback calls -- SUSPECT | vmm_smoke/src/linux_leg.rs:2880-2990 | fix-w25-virtio-dev | MERGED #727 (SUSPECT closed: retire-commits-before-effect landed) |
 | F-VD-3 | n | virtio-console service_rx early-outs on rx_len()==0 before checking queue engine exists (console.rs:370-372) vs net's opposite order (net.rs:493-499) -- doorbell NPF on unconfigured RX queue silently ignored instead of NotifyUnconfiguredQueue + NEEDS_RESET. Benign inconsistency | vmm_smoke console.rs:370-372 vs net.rs:493-499 | fix-w25-virtio-dev | MERGED #727 |
 | F-VD-4 | n | msix_decide gates MSI-X on enable+MEM decode+nonzero table but NOT PCI_COMMAND.BUS_MASTER -- delivers interrupts to guest that cleared BME (spec deviation, informational) | vmm_smoke pci.rs msix_decide | fix-w25-virtio-dev | MERGED #727 |
 
@@ -191,11 +191,11 @@ Consolidated defect queue from the external static-audit agents (gpt6.1 sol), ve
 
 | ID | Sev | Finding | Site | Fix lane | Status |
 |----|-----|---------|------|----------|--------|
-| F-LD-1 | n (P3) | `spawn_user_process` initramfs map leg: `(size + PAGE_SIZE-1)/PAGE_SIZE` usize wrap + unbounded `.expect` map loop over BootInfo-declared `initramfs_size` | kernel/src/loader/mod.rs:187,192-208 | fix-w25-loader | OPEN |
-| F-LD-2 | n (P3) | initramfs + inventory user maps R+X (`PRESENT\|USER`, no `NO_EXECUTE`) vs tree's own n-WAVE5-4 NX convention | loader/mod.rs:192, inventory.rs:45-46 | fix-w25-loader | OPEN |
-| F-LD-3 | n (P4) | `spawn_component` passes page-aligned `STACK_TOP` verbatim as initial RSP vs roottask path's `stack_top.0 - 8` ABI fix | component/consumer.rs:655 vs loader/mod.rs:259 | fix-w25-loader | OPEN |
-| F-LD-4 | n (P4) | page-granular `e_entry` check accepts entries into NX/W pages or alignment slack; `p_flags=0` PT_LOAD widened to readable | component/elf.rs:405-424,113-127 | fix-w25-loader | OPEN |
-| F-LD-5 | n | `.expect` panic-on-alloc sites inside `load_elf` reachable on unauthenticated initrd bytes | component/elf.rs:329,347,360 | fix-w25-loader | OPEN (SUSPECT) |
+| F-LD-1 | n (P3) | `spawn_user_process` initramfs map leg: `(size + PAGE_SIZE-1)/PAGE_SIZE` usize wrap + unbounded `.expect` map loop over BootInfo-declared `initramfs_size` | kernel/src/loader/mod.rs:187,192-208 | fix-w25-loader | MERGED (PR #735) |
+| F-LD-2 | n (P3) | initramfs + inventory user maps R+X (`PRESENT\|USER`, no `NO_EXECUTE`) vs tree's own n-WAVE5-4 NX convention | loader/mod.rs:192, inventory.rs:45-46 | fix-w25-loader | MERGED (PR #735) |
+| F-LD-3 | n (P4) | `spawn_component` passes page-aligned `STACK_TOP` verbatim as initial RSP vs roottask path's `stack_top.0 - 8` ABI fix | component/consumer.rs:655 vs loader/mod.rs:259 | fix-w25-loader | MERGED (PR #735) |
+| F-LD-4 | n (P4) | page-granular `e_entry` check accepts entries into NX/W pages or alignment slack; `p_flags=0` PT_LOAD widened to readable | loader/elf.rs:405-424,113-127 | fix-w25-loader | MERGED (PR #735) |
+| F-LD-5 | n | `.expect` panic-on-alloc sites inside `load_elf` reachable on unauthenticated initrd bytes | loader/elf.rs:329,347,360 | fix-w25-loader | MERGED (PR #735, SUSPECT) |
 
 ## rev-w25-heal-ambient20 findings (PR #730 -- integrator-verified via defect pins red at tip)
 
@@ -206,16 +206,99 @@ Consolidated defect queue from the external static-audit agents (gpt6.1 sol), ve
 | F-HA20-3 | nn | fold class partition "17 verbatim + 1 merge-base + 2 ledger" -- true partition 16+2+2 (pidfd's red was merge-base-drift) | docs/tracku/AMBIENT_RED.md addendum fold text | corr-w25-heal-ambient20-rev | MERGED (PR #732) |
 | F-HA20-4 | nn | deleted 20-row addendum per-row failure sites live only in git history at 7c88d58f1^1 -- heal log never carried them forward | HEAL_AMBIENT20_LOG.md | corr-w25-heal-ambient20-rev | MERGED (PR #732) |
 
+## rev-w25-virtio-dev findings (hostile re-verification of the F-VD fix chain; verdict CLEAN, all n)
+
+| F-VR-1 | n | durable records restate the fix pin count as "8": FIX_W25_VIRTIO_DEV.md gates "PASS (8/8)", TRACK-U `| w25-virtio-dev |` row "8 tests"/"(8/8)", fix commit subject "8 finding/re-derivation + 3 frozen-window pins" -- the module carries 10 tests (own-pins.log + sidecar honest at 10). Verdict-neutral stale restatement | docs/tracku/FIX_W25_VIRTIO_DEV.md gates section; TRACK-U `| w25-virtio-dev |` row | corr-w25-virtio-dev-rev | MERGED (PR #738) |
+| F-VR-2 | n | F-VD-2's site cell names `kernel/src/boot/linux_leg.rs:2880-2990` -- a path that does not exist (real file vmm_smoke/src/linux_leg.rs; fix doc/sidecar disclose the drift but the cell was never re-anchored). F-M26-1 class | docs/tracku/AUDIT_FINDINGS.md F-VD-2 row | corr-w25-virtio-dev-rev | MERGED (PR #738) |
+| F-VR-3 | n | re-aimed F-VD-4 audit-pin assert needles the bare token `BUS_MASTER`; the gate's own `//` comment (pci.rs:1467-1469) carries the word inside the pinned window so the assert is satisfiable by comment alone -- weaker than the "gates" claim; the conjunct itself is covered only by the fix pin's `PCI_COMMAND_BUS_MASTER == 0` needle | kernel/tests/r01a-host/src/r_audit_virtio_dev.rs defect_state_pins | corr-w25-virtio-dev-rev | MERGED (PR #738) |
+| F-VR-4 | n | re-aimed F-VD-1 audit-pin assert is presence-only (`contains`) though its comment claims "both chain-walk legs" -- a one-leg heal/regression is invisible; two-site coverage lives only in the fix pin's `count() == 2` | kernel/tests/r01a-host/src/r_audit_virtio_dev.rs defect_state_pins | corr-w25-virtio-dev-rev | MERGED (PR #738) |
+| F-VR-5 | n | residual effect-before-retire family in the PIO `in` leg: consuming device reads (uart_rx.reg_read RBR drain :22875, pit/pit2/rtc/pic reads, w11_cf8.read :23053, virtio io_read sites :23209/:23237/:23264/:23298 whose pci.rs:1035-1038 ISR touch is read-to-clear) commit device state before the fallible `vcpu_reg_write(RAX)` retire :23332 -- a failed writeback replays `in` and drops the consumed state; the audit's interception-layer "else clean" claim missed the read-side mirror of F-VD-2. Same unproven-trigger caveat (no observed writeback failure) | vmm_smoke/src/linux_leg.rs:22875-23332 + vmm_smoke/src/virtio/pci.rs:1035-1038 | corr-w25-virtio-dev-rev | MERGED (PR #738) |
+
+## rev-w25-fix-loader findings (hostile re-verification of the F-LD fix chain; verdict CLEAN, all n)
+
+| F-LDR-1 | n | `docs/ring0/R0_14_TCB_STATEMENT.md` cluster cells `loader/` (931) + `component/` (18,050) were not re-aimed under this chain -- live recounts are 1,027/18,053, the +99 the total row's own re-aim comment claims applied only to the total cell (167,319, live-true); ambient pre-existing staleness in sibling cells disclosed in the rev doc, not charged | docs/ring0/R0_14_TCB_STATEMENT.md cluster table (loader/, component/ rows) | healed inline post-#741 by integrator | MERGED |
+| F-LDR-2 | n | F-LD-4/F-LD-5 site cells name `component/elf.rs` -- a path that never existed at any revision (real file `kernel/src/loader/elf.rs`; audit doc `w25-loader.md` names it correctly, only the ledger cells drifted). F-VR-2/F-M26-1 class | docs/tracku/AUDIT_FINDINGS.md F-LD-4/F-LD-5 rows | healed inline post-#741 by integrator | MERGED |
+
 ## Prior kernel-defect queue (closed)
 
 F-CFG-8 (capability-scan bound) — MERGED @2dcf8d5df · F-INJ-2/3/4 (event injection) — MERGED @7db54d663 · F-ENUM-6 (x2APIC VERSION read-only) — MERGED @4e5512139 · F-TMR-6 — closed previously.
 
 ## Resolution protocol
 
+### rev-w25-fix-capspace (PR #736) -- hostile review of fix-w25-capspace: REVISE 0C/0M/0m/2n/3nn
+
+| id | sev | finding | site | fix lane | status |
+|----|-----|---------|------|----------|--------|
+| F-CFX-REV-1 | n | F-CS-3 space.rs comments claim saturating refcount is fail-CLOSED "retained forever" -- mechanically inverted (saturating_sub unwinds to 0; stored MAX under-counts -> 0 early -> premature reclaim = fail-OPEN; true property is never-wrap only) | kernel/src/cap/space.rs:5676-5681,5837-5840,8713-8714 | corr-w25-fix-capspace-rev | MERGED (PR #739) |
+| F-CFX-REV-2 | n | integrator heal 1054b35f2 re-aim coverage incomplete: 4 sibling/own pins still bind healed-away literals (r_fix_w25_capspace::fix_audit_pin_untouched_and_flips pre-heal needles; r39_2_audit parity cite; r39_2_corr checked_add needle; r_cnode_rev1 pre-heal insert shape) | kernel/tests/r01a-host/src/r_fix_w25_capspace.rs:395-440, r39_2_audit.rs:114, r39_2_corr.rs:153, r_cnode_rev1.rs:207 | corr-w25-fix-capspace-rev | MERGED (PR #739) |
+| F-CFX-REV-3 | nn | F-CS-1 defect premise vacuous: no path queues a NODE_GEN_RETIRED node on the free list (free RETIRED arm never pushes; alloc pops only gen<MAX; init runs once at boot pre-retirement) -- skip loop is honest dead-code hardening but comment claims reachable premise; audit F-CS-1 severity overstated | kernel/src/cap/cdt.rs:408-417,432-442,456-468,151-170 | corr-w25-fix-capspace-rev | MERGED (PR #739) |
+| F-CFX-REV-4 | nn | retired-ghost accounting asymmetric: parked retired node stays allocated+counted while freed retired node un-counts (available() overstates arena) -- convention split should align to park's keep-counted | kernel/src/cap/cdt.rs:413-416 vs 458-468 | corr-w25-fix-capspace-rev | MERGED (PR #739) |
+| F-CFX-REV-5 | nn | TRACK-U `| w25-capspace |` row claims pin has "9 tests" -- r_fix_w25_capspace carries 11 #[test] fns | TRACK-U-NATIVE-USERLAND.md row `| w25-capspace |` | corr-w25-fix-capspace-rev | MERGED (PR #739) |
+
 - Integrator updates Status on each merge: IN-LANE at dispatch, MERGED with the merge SHA at landing.
 - CONDITIONAL findings get an architect ruling recorded here before a fix lane is dispatched.
 - BENIGN findings stay listed (evidence recorded) but consume no lane capacity.
 - New audit reports append new sections; IDs never recycle.
+
+### audit-merge-28 (PR #740)
+
+Hostile-quality window audit, verdict 0c/0M/0m/4n -- all n-class record observations, no integrator defect.
+
+| ID | Sev | Finding | Site | Fix lane | Status |
+|----|-----|---------|------|----------|--------|
+| F-AM28-1 | n | gap merges `d204f87c7`/`62d4475e9`/`1e6bee0e8` (+ spine `5d2b61e44`/`0f28ff9fa`) landed between m27's audited tip and landing -- bound-construction exclusion, covered by no merge-fidelity audit | git log first-parent 8d5a223d3..db4e6ccf0 | -- | RULED (record observation; bound closed by next audit's bound) |
+| F-AM28-2 | n | ambient verbatim-admit-drift on m27/m26 re-anchored literals (integrator-owned perpetual class; records lanes do not re-anchor sibling pins) | r_audit_merge27_w1.rs / r_audit_merge26_w1.rs | integrator | RESOLVED (re-anchored post-#738/#739/#740) |
+| F-AM28-3 | n | `cdea0c5a8` single-parent commit titled "Merge ... follow-up" -- --merges correctly excludes it; naming nit | git log | -- | RULED (naming nit; honest heal) |
+| F-AM28-4 | n | `| audit-merge-27-w1 |` TRACK-U row claims "9 tests"; module carries 10 #[test] fns -- same restatement class as F-CFX-REV-5 | TRACK-U-NATIVE-USERLAND.md:1596 | integrator | MERGED (healed inline post-#740; m28 pin re-aimed) |
+
+### audit-pio-effects (PR #742)
+
+Effect-before-retire interception audit across every VMM interception leg (`vmm_smoke/src/linux_leg.rs` + `virtio/*` + `boot/*` device surfaces), verdict 0C/0M/0m/6n. F-VR-5/F-VD-2 ordering heads verified healed at pin `42083ca8f`. All n-class records -- no door-reachable production defect.
+
+| ID | Sev | Finding | Site | Fix lane | Status |
+|----|-----|---------|------|----------|--------|
+| F-PE-1 | n | journal consult unreachable under break-on-writeback-failure -- replay cannot re-present; lost reply not re-drain (defense-in-depth correct) | vmm_smoke/src/linux_leg.rs:23367 | -- | RULED (record) |
+| F-PE-2 | n | `efer = p1` shadow commits before `vcpu_sreg_write(EFER)` -- refusal diverges shadow rdmsr | linux_leg.rs:23440,23493 | -- | OPEN (record) |
+| F-PE-3 | n | fs_base/gs_base shadows commit with `let _`-discarded sreg writes -- silent divergence | linux_leg.rs:23459-23466 | -- | OPEN (record) |
+| F-PE-4 | n | HALT wake arm drains pit2 irq0 + credit + pic.raise_line before vm_inject_interrupt gate -- refused inject diverges tick accounting | linux_leg.rs:24526-24563 | -- | OPEN (record) |
+| F-PE-5 | n | rdmsr two-step retire: RAX write commits before fallible RDX write | linux_leg.rs:23501-23521 | -- | OPEN (record) |
+| F-PE-6 | n | CPUID four-step short-circuit retire -- partial writeback granularity | linux_leg.rs:23390-23393 | -- | OPEN (record) |
+
+### audit-ipc-endpoint (PR #743)
+
+IPC endpoint core audit (queue discipline under destroy/migration, badge integrity, reply ABA, lock ordering, generation machinery). Verdict 0c/0M/1m/3n. Merged heals F-IPC-1/F-TCB-DEEP-1/F-SYS2-1/F-SYS2-5 re-derived TRUE.
+
+| ID | Sev | Finding | Site | Fix lane | Status |
+|----|-----|---------|------|----------|--------|
+| F-IE-1 | m | five residual idx-only `unblock_thread(` arms on SignalDelivery/commit-consumer paths -- destructure `..` past a generation the machinery already resolved; `alloc_slot` not CAP-serialized so remote delete+spawn in the gap lands stamp+wake on fresh incarnation | abi.rs:1317, abi.rs:1327, interrupts.rs:852, space.rs:6517, space.rs:6525 | w25-fix-ipc-signal-wake | OPEN |
+| F-IE-2 | n | `reply_owed` unconditional overwrite -- silent orphan (seL4-faithful shape) | ipc endpoint core | -- | RULED (record; contract shape) |
+| F-IE-3 | n | `Notification::signal()` drops the popped generation (latent) | ipc endpoint core | -- | OPEN (record) |
+| F-IE-4 | n | reclaim wake `space.rs:1615` idx-only -- verified safe-by-lifecycle | kernel/src/cap/space.rs:1615 | -- | RULED (record; lifecycle-closed) |
+
+### audit-merge-29 (PR #744)
+
+Window audit cdea0c5a8..42083ca8f, verdict 0c/0M/0m/4n -- all three merges byte-honest re-derived.
+
+| ID | Sev | Finding | Site | Fix lane | Status |
+|----|-----|---------|------|----------|--------|
+| F-AM29-1 | n | bound construction closes the F-AM28-1 gap class | audit doc | -- | RULED (record) |
+| F-AM29-2 | n | ambient verbatim-admit-drift on sibling literals (+1/+1/+3 via own admits) | merge-audit family pins | integrator | RESOLVED (re-anchored post-#744) |
+| F-AM29-3 | n | `d21471248` subject-only merge message vs junction-disclosure convention (vacuous -- byte-exact union) | git log | -- | RULED (record; convention gap acknowledged) |
+| F-AM29-4 | n | dispatch expected-list sampled 4/7 window commits | audit doc | -- | RULED (record) |
+
+### audit-untyped-retype (PR #745)
+
+Retype transaction audit (`SYS_RETYPE` -> `retype_into_slot` -> `untyped.retype` -> `retype_alloc` -> CDT edge -> `insert_cap_slot`), 10 files / 5,909 lines. Verdict 0C/1M/1m/5n. Watermark abort atomicity, CDT edge ordering, CAP_SPACE revoke serialization, gen-exact ParentRef, door bounds all checked clean.
+
+| ID | Sev | Finding | Site | Fix lane | Status |
+|----|-----|---------|------|----------|--------|
+| F-UR-1 | M | carved phys reaches userspace unscrubbed -- `untyped.retype` is pure accounting (zero `write_bytes`), Frame arm mints bare `phys_base`, `SYS_FRAME_MAP` installs it raw, PMM never scrubs on alloc/free. `SYS_VSPACE_MAP_ANON` zeroes the identical hazard (F-22-13) -- retype is the unpatched sibling; any untyped-cap holder can read recycled phys contents | kernel/src/cap/untyped.rs:161-206, kernel/src/syscall/mod.rs:1898-2006 | w25-fix-untyped-retype | OPEN |
+| F-UR-2 | m | per-domain bound is untyped bytes while objects land in the single global CAP_SPACE registries (256 ep/notif/cnode/tcb): ~16 KiB of a 4 MiB bootstrap untyped fills the endpoint table -> cross-domain object-creation DoS, no per-domain quota | kernel/src/cap/space.rs:202-209 | w25-fix-untyped-retype | OPEN |
+| F-UR-3 | n | inverted non-RAM refusal message | untyped.rs:3091 | w25-fix-untyped-retype | OPEN (record) |
+| F-UR-4 | n | slot-20/21 foreign untypeds lack overlap check (conditional double IoMem ownership) | untyped.rs slot table | w25-fix-untyped-retype | OPEN (record) |
+| F-UR-5 | n | `UntypedMemory::new` order guess `saturating_sub(12)` | untyped.rs | -- | OPEN (record) |
+| F-UR-6 | n | undeclared foreign untyped reaches kernel-local MMIO (`0xFEC00000` fallback = LAPIC) | untyped.rs | w25-fix-untyped-retype | OPEN (record) |
+| F-UR-7 | n | stale `MAX_RETYPE_COVERED_DEVICES` comment vs validator `{12,21,30}` | untyped.rs | -- | OPEN (record) |
 
 ## 4 KiB map rollback ownership (architect re-verification 2026-10-09)
 

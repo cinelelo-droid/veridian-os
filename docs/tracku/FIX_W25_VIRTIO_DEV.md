@@ -164,7 +164,7 @@ inside the `msix_decide` window, before the
    x86_64-unknown-none --features w22-virtio-console` -- PASS,
    3 pre-existing warnings only.
 2. `cargo test --manifest-path kernel/tests/r01a-host/
-   Cargo.toml --lib r_fix_w25_virtio_dev` -- PASS (8/8).
+   Cargo.toml --lib r_fix_w25_virtio_dev` -- PASS (10/10).
 3. `cargo test --manifest-path kernel/tests/r01a-host/
    Cargo.toml --lib r_audit_virtio_dev` -- defect-state pins
    flip on F-VD-1/3/4 as required (the flip tails are in

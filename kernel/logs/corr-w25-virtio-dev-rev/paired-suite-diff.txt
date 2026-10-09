@@ -1,0 +1,30 @@
+PAIRED ATTRIBUTION -- corr-w25-virtio-dev-rev
+base (62d4475e9): 13125 passed / 893 failed; head: 13127 passed / 900 failed
+
+BASE-ONLY (flipped green by this lane):
+  r_rev_w25_virtio_dev::tests::defect_n_vdrev1_test_count_restate
+  r_rev_w25_virtio_dev::tests::defect_n_vdrev2_findings_site_cell
+  r_rev_w25_virtio_dev::tests::defect_n_vdrev3_vd4_bare_token_needle
+  r_rev_w25_virtio_dev::tests::defect_n_vdrev4_vd1_presence_only
+  r_rev_w25_virtio_dev::tests::defect_n_vdrev5_inleg_consuming_reads
+
+HEAD-ONLY:
+  -- own bootstrap reds (LANE_HEAD was PENDING during the suite run;
+     window_ready hatch; both green on live text post-freeze):
+    r_corr_w25_virtio_dev_rev::tests::corr_bookkeeping
+    r_corr_w25_virtio_dev_rev::tests::corr_records_window_discipline
+  -- sibling lane-window pins perturbed by the +34-line linux_leg
+     journal text (expected production-byte drift; each sibling's
+     own re-derivation heals at merge -- the documented class):
+    r_rev_w16_nohz_broadcast::tests::zero_production_bytes
+    r_rev_w16_unsafe_docs::tests::bookkeeping
+    r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+    r_rev_w21_blk_write::tests::zero_unowned_production_bytes
+    r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes
+    r_rev_w21_console_open::tests::zero_unowned_production_bytes
+    r_rev_w22_blk_persist::tests::zero_unowned_production_bytes
+    r_rev_w25_file_mmap::tests::impl_scope_zero_production
+    r_sweep_ext_virtq::tests::t::scope_declared_surfaces
+    r_w24_http_complete::tests::lane_scope_is_evidence_only
+
+No other failure attributable to the lane.

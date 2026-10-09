@@ -1,0 +1,29 @@
+# every NODE_GEN_RETIRED mention in cdt.rs (stamp sites == 1: alloc_node dead arm :437)
+93:const NODE_GEN_RETIRED: u32 = u32::MAX;
+410:            && self.nodes[self.free_head as usize].generation == NODE_GEN_RETIRED
+433:            // F-CNODE-1-5: documented-dead arm — NODE_GEN_RETIRED entries
+437:            self.nodes[idx].generation = NODE_GEN_RETIRED;
+458:        if self.nodes[idx].generation == NODE_GEN_RETIRED {
+# init preserves generation (cdt.rs:160-163)
+        for i in 0..actual_cap {
+            let generation = self.nodes[i].generation;
+            self.nodes[i] = CdtEntry::empty();
+            self.nodes[i].generation = generation;
+        }
+# free_node live arm is the only free-list producer
+        self.nodes[idx].allocated = false;
+        self.nodes[idx].valid = false;
+        self.nodes[idx].parent = CDT_NONE;
+        self.nodes[idx].first_child = CDT_NONE;
+        self.nodes[idx].next_sibling = self.free_head;
+        self.free_head = node;
+        self.count -= 1;
+# generation writes in cdt.rs
+161:            let generation = self.nodes[i].generation;
+163:            self.nodes[i].generation = generation;
+353:        if node == CDT_NONE || generation == 0 {
+360:            && self.nodes[idx].generation == generation
+410:            && self.nodes[self.free_head as usize].generation == NODE_GEN_RETIRED
+435:            // `generation == u32::MAX` can never reach this point. Kept as
+437:            self.nodes[idx].generation = NODE_GEN_RETIRED;
+458:        if self.nodes[idx].generation == NODE_GEN_RETIRED {

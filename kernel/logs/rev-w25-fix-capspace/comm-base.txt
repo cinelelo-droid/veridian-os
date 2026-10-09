@@ -1,0 +1,4 @@
+# base leg (detached worktree at 1054b35f2 -- reviewed merge tip, pre-lane)
+cd /home/ubuntu/repos/veridian-os-rev-w25-fix-capspace-base
+RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=$PWD CARGO_TARGET_DIR=$PWD/kernel/tests/r01a-host/target cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml --lib
+# -> test result: FAILED. 13100 passed; 891 failed; 19 ignored (821.23s)

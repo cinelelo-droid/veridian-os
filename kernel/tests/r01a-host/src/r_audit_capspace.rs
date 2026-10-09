@@ -96,7 +96,10 @@ mod tests {
         // to the healed scope -- lines 19_119 -> 19_162 (+43),
         // checked_add 20 -> 17, saturating_ 7 -> 11, ` as usize`
         // 76 -> 78, CDT.lock 38 -> 39 (the F-CS-1..3 heals).
-        assert_eq!(lines, 19_162, "scope line total drifted");
+        // Re-aim (merge-corr-w25-fix-capspace-rev integrator): 19_162
+        // -> 19_181 (+19 space/cdt F-CFX-REV heal legs), wrapping_ 2 -> 3,
+        // generation 391 -> 393.
+        assert_eq!(lines, 19_181, "scope line total drifted");
         for (needle, n) in [
             ("unsafe {", 27usize),
             ("unwrap()", 10),
@@ -106,7 +109,7 @@ mod tests {
             ("checked_add", 17),
             ("checked_sub", 1),
             ("checked_mul", 2),
-            ("wrapping_", 2),
+            ("wrapping_", 3),
             ("saturating_", 11),
             (" as u32", 11),
             (" as u16", 24),
@@ -124,7 +127,7 @@ mod tests {
             ("unblock_thread", 4),
             (".push(", 65),
             (".pop(", 5),
-            ("generation", 391),
+            ("generation", 393),
         ] {
             assert_eq!(
                 text.matches(needle).count(),

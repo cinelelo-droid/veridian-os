@@ -110,10 +110,12 @@ mod tests {
             "dma_map_and_record gone"
         );
         let space = read_anchor(SPACE_RS);
-        // F-39-2-A parity cite: the retained leg still retains.
+        // Re-aim (corr-w25-fix-capspace-rev): F-39-2-A parity cite now
+        // binds the healed saturating form -- the retained leg still
+        // retains.
         assert!(
-            space.contains("frame.dma_ref_count = frame.dma_ref_count.checked_add(1)"),
-            "dma_domain_map retention (the parity cite) gone"
+            space.contains("frame.dma_ref_count = frame.dma_ref_count.saturating_add(1)"),
+            "the dma_domain_map retain leg (parity cite) gone"
         );
         // F-39-2-B: 39.2-corr re-aim — the wrap band the finding cites
         // (`off + D3_CHUNK_BYTES > 2048` at both consume sites) is

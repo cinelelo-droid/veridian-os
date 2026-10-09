@@ -1,0 +1,8 @@
+# census cells re-derived at lane head
+TRACK-U '| ' rows: 1147  (assert 1,147)
+pub mod decls in lib.rs: 1360  (assert 1,360)
+fn defect_ sites across src: 1125  (assert 1,125)
+cap-scope 8-file lines (wc conv): 19162  (assert 19,162)
+space.rs F-CS-3 saturating_add(1) sites: 3
+space.rs saturating_sub(1) sites: 4
+space.rs CDT.lock().revoke( sites: 11

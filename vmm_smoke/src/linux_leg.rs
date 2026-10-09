@@ -13200,6 +13200,16 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w25r_sts = 0u64;
     let mut w25r_ram = 0u64;
     let mut w25r_log = 0u64;
+    // F-VR-5 (corr-w25-virtio-dev-rev): the PIO `in` replay
+    // journal. The `in` value chain performs consuming device
+    // reads (UART RBR drain, VirtIO ISR read-to-clear, the
+    // pit/rtc latch releases) whose effects commit before the
+    // fallible RAX retire -- a failed `vcpu_reg_write` replays
+    // `in` and would re-drain. (port,size,rip,value) is armed
+    // just ahead of the writeback and consulted at chain head:
+    // a retry serves the staged value, the device reads run
+    // once, and success retires the cell.
+    let mut w25in_stage: Option<(u16, u64, u64, u64)> = None;
     // W25 (process-lifecycle): the lifecycle persona's chain
     // markers, counted per emitting side as they cross the UART
     // door -- `pl` is the parent's lines (init/fork/wait0/wait/
@@ -22847,492 +22857,516 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 }
                             }
                         } else {
-                            let v = if port == 0x61 {
-                                // PIT port B: bit5 = ch2 OUT — the
-                                // real latch now (w10): the old
-                                // per-read toggle ended the
-                                // calibrate wait on its first
-                                // sample.
-                                pit2.read_port_b()
-                            } else if (con::SERIAL_PORT..=con::SERIAL_PORT + 7).contains(&port) {
-                                // W13: the 16550 register file --
-                                // RBR drain (clears DR), computed
-                                // LSR/IIR (LSR.OE read-clears),
-                                // latched IER/LCR/MCR/SCR reads,
-                                // MSR pin image, DLL/DLM under DLAB.
-                                // W16: an IIR (+2) read is the
-                                // guest's ISR-status touch -- the
-                                // handler's own first act inside the
-                                // IRQ4 vector.
-                                if (port - con::SERIAL_PORT) as u8 == 2 {
-                                    w16_iir_reads += 1;
+                            // F-VR-5 (corr-w25-virtio-dev-rev):
+                            // consume-once consult. A failed RAX
+                            // writeback replays this `in`; the armed
+                            // (port,size,rip) stage serves the
+                            // recorded value instead of re-running
+                            // the consuming reads. Ordering: reads ->
+                            // stage arm -> fallible retire -> retire
+                            // the stage (the F-VD-2 `out` ordering
+                            // mirrored for `in`).
+                            let in_rip =
+                                vcpu_reg_read(vcpu_cptr, VCPU_REG_RIP).unwrap_or(u64::MAX);
+                            let in_size = con::io_size(p0);
+                            let v = match w25in_stage {
+                                Some((p_, s_, r_, sv))
+                                    if p_ == port && s_ == in_size && r_ == in_rip =>
+                                {
+                                    sv
                                 }
-                                // W20: the read-side census by
-                                // register -- LSR/IIR/RBR reads are
-                                // the bound-driver's polling shape.
-                                let uoff = (port - con::SERIAL_PORT) as usize;
-                                w20_urd[uoff & 7] += 1;
-                                u64::from(uart_rx.reg_read(
-                                    (port - con::SERIAL_PORT) as u8,
-                                ))
-                            } else if port == pit::PIT_CH0_PORT {
-                                pit.read_data(0)
-                            } else if port == pit::PIT_CH1_PORT {
-                                pit.read_data(1)
-                            } else if port == con::PIT2_DATA_PORT {
-                                pit2.read(1)
-                            } else if port == rtc::RTC_INDEX_PORT {
-                                w25r_ird += 1;
-                                let iv = u64::from(rtc.index_byte());
-                                if w25r_log < W25RTC_LOG_BUDGET {
-                                    w25r_log += 1;
-                                    print("[vmm_smoke] w25rtc io 0x70 rd v=");
-                                    print_hex(iv);
-                                    print(" sel=");
-                                    print(w25rtc_reg_name(iv as u8));
-                                    print(" @exit=");
-                                    print_u64(exits);
-                                    print("\n");
-                                }
-                                iv
-                            } else if port == rtc::RTC_DATA_PORT {
-                                // W25 (rtc-wallclock): the read side
-                                // census splits by the latched index
-                                // -- reg-A reads are UIP polls, the
-                                // calendar/century indices are the
-                                // BCD fields, B/C/D the status regs,
-                                // the rest plain CMOS RAM.
-                                w25r_drd += 1;
-                                let ridx = rtc.index_byte() & 0x7f;
-                                match ridx {
-                                    0x0a => w25r_uip += 1,
-                                    0x00..=0x09 | 0x32 => {
-                                        w25r_bcd += 1;
-                                    }
-                                    0x0b..=0x0d => w25r_sts += 1,
-                                    _ => w25r_ram += 1,
-                                }
-                                let rv = rtc.read_data();
-                                if w25r_log < W25RTC_LOG_BUDGET {
-                                    w25r_log += 1;
-                                    print("[vmm_smoke] w25rtc io 0x71 rd reg=");
-                                    print(w25rtc_reg_name(ridx));
-                                    print(" v=");
-                                    print_hex(rv & 0xff);
-                                    if ridx == 0x0a {
-                                        print(" uip=");
-                                        print_u64((rv >> 7) & 1);
-                                    }
-                                    print(" @exit=");
-                                    print_u64(exits);
-                                    print("\n");
-                                }
-                                rv
-                            } else if port == pic::PIC_MASTER_CMD_PORT {
-                                pic.read_cmd(true)
-                            } else if port == pic::PIC_MASTER_DATA_PORT {
-                                pic.read_data(true)
-                            } else if port == pic::PIC_SLAVE_CMD_PORT {
-                                pic.read_cmd(false)
-                            } else if port == pic::PIC_SLAVE_DATA_PORT {
-                                pic.read_data(false)
-                            } else if port == pic::ELCR0_PORT {
-                                pic.read_elcr(0)
-                            } else if port == pic::ELCR1_PORT {
-                                pic.read_elcr(1)
-                            } else if port == W17R_CF9_PORT {
-                                // W17 (clean-reboot): the LPC reset
-                                // register reads back its latched
-                                // byte -- again NOT a CF8 lane, so
-                                // it sits ahead of the window.
-                                u64::from(w17r_cf9_shadow)
-                            } else if port == W17R_KBD_PORT {
-                                // W17 (clean-reboot): the 8042
-                                // status register -- a read-only
-                                // face for the reset door's poll
-                                // (`kb_wait` spins on IBF until it
-                                // can write the pulse). System flag
-                                // set, both buffers empty; data
-                                // port writes never fill IBF in
-                                // this model. A dead 0xFF here made
-                                // the guest probe skip i8042 -- the
-                                // arm trades that for a bounded
-                                // failed-init but keeps the
-                                // reset-path poll honest.
-                                0x04
-                            } else if (W25_PM1A_EVT_PORT..W25_PM1A_CNT_PORT)
-                                .contains(&port)
-                            {
-                                // W25 (acpi-poweroff): PM1a_EVT --
-                                // the read face of the event block:
-                                // PM1_STS @0xB000, PM1_EN @0xB002,
-                                // each a 16-bit latch the write arm
-                                // composes byte-lane by byte-lane
-                                // (a non-aligned access still
-                                // answers honestly).
-                                w25_evt_r += 1;
-                                let mut v = 0u64;
-                                let size = con::io_size(p0) as u64;
-                                for i in 0..size {
-                                    let a = port.wrapping_add(i as u16);
-                                    let b = if a < W25_PM1A_EVT_PORT + 2 {
-                                        (w25_pm1a_evt_sts
-                                            >> (8 * u32::from(a - W25_PM1A_EVT_PORT)))
-                                            & 0xff
-                                    } else {
-                                        (w25_pm1a_evt_en
-                                            >> (8 * u32::from(a - W25_PM1A_EVT_PORT - 2)))
-                                            & 0xff
-                                    };
-                                    v |= u64::from(b) << (8 * i);
-                                }
-                                v
-                            } else if (W25_PM1A_CNT_PORT..W25_PM1A_CNT_PORT + 2)
-                                .contains(&port)
-                            {
-                                // W25 (acpi-poweroff): PM1a_CNT --
-                                // PM1_CNT, the control word
-                                // `acpi_hw_register_read`
-                                // (PM1_CONTROL) comes back for
-                                // right before the split SLP_TYP/
-                                // SLP_EN write pair. The latched
-                                // value is what silicon would
-                                // return -- SCI_EN included, which
-                                // the guest's own enable write set.
-                                w25_cnt_r += 1;
-                                let mut v = 0u64;
-                                let size = con::io_size(p0) as u64;
-                                for i in 0..size {
-                                    let a = port.wrapping_add(i as u16) - W25_PM1A_CNT_PORT;
-                                    v |= u64::from((w25_pm1a_cnt >> (8 * u32::from(a))) & 0xff)
-                                        << (8 * i);
-                                }
-                                v
-                            } else if (W25_SLP_CTL_PORT..W25_SLP_STS_PORT + 4)
-                                .contains(&port)
-                            {
-                                // W25 (acpi-poweroff): the extended-
-                                // sleep pair's read face --
-                                // SLEEP_CONTROL returns its latch
-                                // (`acpi_hw_extended_sleep`'s
-                                // post-door WAK_STS poll reads the
-                                // pair back); SLEEP_STATUS reads
-                                // WAK_STS=0 -- the clear write
-                                // consumed it.
-                                w25_xslp_r += 1;
-                                let mut v = 0u64;
-                                let size = con::io_size(p0) as u64;
-                                for i in 0..size {
-                                    let a = port.wrapping_add(i as u16);
-                                    let b = if a == W25_SLP_CTL_PORT {
-                                        w25_xslp_ctl
-                                    } else if a == W25_SLP_STS_PORT {
-                                        0
-                                    } else {
-                                        0xff
-                                    };
-                                    v |= u64::from(b) << (8 * i);
-                                }
-                                v
-                            } else if (PCI_CONFIG_ADDR_PORT..PCI_CONFIG_DATA_PORT + 4)
-                                .contains(&port)
-                            {
-                                // W13 (pci-hostbridge): the same lane
-                                // partition as the write side — CF8
-                                // lanes answer from the latch, CFC
-                                // lanes dispatch to the latched
-                                // function, lanes past 0xCFF read the
-                                // dead-bus fill.
-                                let size = con::io_size(p0) as u8;
-                                let mut v = 0u64;
-                                let mut lanes = 0u8;
-                                if port < PCI_CONFIG_DATA_PORT {
-                                    let n =
-                                        (PCI_CONFIG_DATA_PORT - port).min(u16::from(size)) as u8;
-                                    v |= u64::from(
-                                        w11_cf8.read((port - PCI_CONFIG_ADDR_PORT) as u8, n),
-                                    );
-                                    w13_pci.latch_reads += 1;
-                                    lanes += n;
-                                }
-                                let cfc_port = port.max(PCI_CONFIG_DATA_PORT);
-                                let cfc_n = (u64::from(port) + u64::from(size))
-                                    .min(0xD00)
-                                    .saturating_sub(u64::from(cfc_port))
-                                    as u8;
-                                if cfc_n != 0 {
-                                    w13_pci.data_reads += 1;
-                                    let (pci_slot, off) = w11_cfg_decode(&w11_cf8, cfc_port);
-                                    let w = match pci_slot {
-                                        0 if w11_present => {
-                                            w13_pci.blk += 1;
-                                            w14_blk.cfg_rd += 1;
-                                            w17_blk.cfr += 1;
-                                            let w = w11_cfg_read(
-                                                &mut w11_blk,
-                                                off,
-                                                cfc_n,
-                                                w11_bar3_shadow,
-                                                w11_bar3_written,
-                                                w11_bar3_probe,
+                                _ => {
+                                    let v = if port == 0x61 {
+                                        // PIT port B: bit5 = ch2 OUT — the
+                                        // real latch now (w10): the old
+                                        // per-read toggle ended the
+                                        // calibrate wait on its first
+                                        // sample.
+                                        pit2.read_port_b()
+                                    } else if (con::SERIAL_PORT..=con::SERIAL_PORT + 7).contains(&port) {
+                                        // W13: the 16550 register file --
+                                        // RBR drain (clears DR), computed
+                                        // LSR/IIR (LSR.OE read-clears),
+                                        // latched IER/LCR/MCR/SCR reads,
+                                        // MSR pin image, DLL/DLM under DLAB.
+                                        // W16: an IIR (+2) read is the
+                                        // guest's ISR-status touch -- the
+                                        // handler's own first act inside the
+                                        // IRQ4 vector.
+                                        if (port - con::SERIAL_PORT) as u8 == 2 {
+                                            w16_iir_reads += 1;
+                                        }
+                                        // W20: the read-side census by
+                                        // register -- LSR/IIR/RBR reads are
+                                        // the bound-driver's polling shape.
+                                        let uoff = (port - con::SERIAL_PORT) as usize;
+                                        w20_urd[uoff & 7] += 1;
+                                        u64::from(uart_rx.reg_read(
+                                            (port - con::SERIAL_PORT) as u8,
+                                        ))
+                                    } else if port == pit::PIT_CH0_PORT {
+                                        pit.read_data(0)
+                                    } else if port == pit::PIT_CH1_PORT {
+                                        pit.read_data(1)
+                                    } else if port == con::PIT2_DATA_PORT {
+                                        pit2.read(1)
+                                    } else if port == rtc::RTC_INDEX_PORT {
+                                        w25r_ird += 1;
+                                        let iv = u64::from(rtc.index_byte());
+                                        if w25r_log < W25RTC_LOG_BUDGET {
+                                            w25r_log += 1;
+                                            print("[vmm_smoke] w25rtc io 0x70 rd v=");
+                                            print_hex(iv);
+                                            print(" sel=");
+                                            print(w25rtc_reg_name(iv as u8));
+                                            print(" @exit=");
+                                            print_u64(exits);
+                                            print("\n");
+                                        }
+                                        iv
+                                    } else if port == rtc::RTC_DATA_PORT {
+                                        // W25 (rtc-wallclock): the read side
+                                        // census splits by the latched index
+                                        // -- reg-A reads are UIP polls, the
+                                        // calendar/century indices are the
+                                        // BCD fields, B/C/D the status regs,
+                                        // the rest plain CMOS RAM.
+                                        w25r_drd += 1;
+                                        let ridx = rtc.index_byte() & 0x7f;
+                                        match ridx {
+                                            0x0a => w25r_uip += 1,
+                                            0x00..=0x09 | 0x32 => {
+                                                w25r_bcd += 1;
+                                            }
+                                            0x0b..=0x0d => w25r_sts += 1,
+                                            _ => w25r_ram += 1,
+                                        }
+                                        let rv = rtc.read_data();
+                                        if w25r_log < W25RTC_LOG_BUDGET {
+                                            w25r_log += 1;
+                                            print("[vmm_smoke] w25rtc io 0x71 rd reg=");
+                                            print(w25rtc_reg_name(ridx));
+                                            print(" v=");
+                                            print_hex(rv & 0xff);
+                                            if ridx == 0x0a {
+                                                print(" uip=");
+                                                print_u64((rv >> 7) & 1);
+                                            }
+                                            print(" @exit=");
+                                            print_u64(exits);
+                                            print("\n");
+                                        }
+                                        rv
+                                    } else if port == pic::PIC_MASTER_CMD_PORT {
+                                        pic.read_cmd(true)
+                                    } else if port == pic::PIC_MASTER_DATA_PORT {
+                                        pic.read_data(true)
+                                    } else if port == pic::PIC_SLAVE_CMD_PORT {
+                                        pic.read_cmd(false)
+                                    } else if port == pic::PIC_SLAVE_DATA_PORT {
+                                        pic.read_data(false)
+                                    } else if port == pic::ELCR0_PORT {
+                                        pic.read_elcr(0)
+                                    } else if port == pic::ELCR1_PORT {
+                                        pic.read_elcr(1)
+                                    } else if port == W17R_CF9_PORT {
+                                        // W17 (clean-reboot): the LPC reset
+                                        // register reads back its latched
+                                        // byte -- again NOT a CF8 lane, so
+                                        // it sits ahead of the window.
+                                        u64::from(w17r_cf9_shadow)
+                                    } else if port == W17R_KBD_PORT {
+                                        // W17 (clean-reboot): the 8042
+                                        // status register -- a read-only
+                                        // face for the reset door's poll
+                                        // (`kb_wait` spins on IBF until it
+                                        // can write the pulse). System flag
+                                        // set, both buffers empty; data
+                                        // port writes never fill IBF in
+                                        // this model. A dead 0xFF here made
+                                        // the guest probe skip i8042 -- the
+                                        // arm trades that for a bounded
+                                        // failed-init but keeps the
+                                        // reset-path poll honest.
+                                        0x04
+                                    } else if (W25_PM1A_EVT_PORT..W25_PM1A_CNT_PORT)
+                                        .contains(&port)
+                                    {
+                                        // W25 (acpi-poweroff): PM1a_EVT --
+                                        // the read face of the event block:
+                                        // PM1_STS @0xB000, PM1_EN @0xB002,
+                                        // each a 16-bit latch the write arm
+                                        // composes byte-lane by byte-lane
+                                        // (a non-aligned access still
+                                        // answers honestly).
+                                        w25_evt_r += 1;
+                                        let mut v = 0u64;
+                                        let size = con::io_size(p0) as u64;
+                                        for i in 0..size {
+                                            let a = port.wrapping_add(i as u16);
+                                            let b = if a < W25_PM1A_EVT_PORT + 2 {
+                                                (w25_pm1a_evt_sts
+                                                    >> (8 * u32::from(a - W25_PM1A_EVT_PORT)))
+                                                    & 0xff
+                                            } else {
+                                                (w25_pm1a_evt_en
+                                                    >> (8 * u32::from(a - W25_PM1A_EVT_PORT - 2)))
+                                                    & 0xff
+                                            };
+                                            v |= u64::from(b) << (8 * i);
+                                        }
+                                        v
+                                    } else if (W25_PM1A_CNT_PORT..W25_PM1A_CNT_PORT + 2)
+                                        .contains(&port)
+                                    {
+                                        // W25 (acpi-poweroff): PM1a_CNT --
+                                        // PM1_CNT, the control word
+                                        // `acpi_hw_register_read`
+                                        // (PM1_CONTROL) comes back for
+                                        // right before the split SLP_TYP/
+                                        // SLP_EN write pair. The latched
+                                        // value is what silicon would
+                                        // return -- SCI_EN included, which
+                                        // the guest's own enable write set.
+                                        w25_cnt_r += 1;
+                                        let mut v = 0u64;
+                                        let size = con::io_size(p0) as u64;
+                                        for i in 0..size {
+                                            let a = port.wrapping_add(i as u16) - W25_PM1A_CNT_PORT;
+                                            v |= u64::from((w25_pm1a_cnt >> (8 * u32::from(a))) & 0xff)
+                                                << (8 * i);
+                                        }
+                                        v
+                                    } else if (W25_SLP_CTL_PORT..W25_SLP_STS_PORT + 4)
+                                        .contains(&port)
+                                    {
+                                        // W25 (acpi-poweroff): the extended-
+                                        // sleep pair's read face --
+                                        // SLEEP_CONTROL returns its latch
+                                        // (`acpi_hw_extended_sleep`'s
+                                        // post-door WAK_STS poll reads the
+                                        // pair back); SLEEP_STATUS reads
+                                        // WAK_STS=0 -- the clear write
+                                        // consumed it.
+                                        w25_xslp_r += 1;
+                                        let mut v = 0u64;
+                                        let size = con::io_size(p0) as u64;
+                                        for i in 0..size {
+                                            let a = port.wrapping_add(i as u16);
+                                            let b = if a == W25_SLP_CTL_PORT {
+                                                w25_xslp_ctl
+                                            } else if a == W25_SLP_STS_PORT {
+                                                0
+                                            } else {
+                                                0xff
+                                            };
+                                            v |= u64::from(b) << (8 * i);
+                                        }
+                                        v
+                                    } else if (PCI_CONFIG_ADDR_PORT..PCI_CONFIG_DATA_PORT + 4)
+                                        .contains(&port)
+                                    {
+                                        // W13 (pci-hostbridge): the same lane
+                                        // partition as the write side — CF8
+                                        // lanes answer from the latch, CFC
+                                        // lanes dispatch to the latched
+                                        // function, lanes past 0xCFF read the
+                                        // dead-bus fill.
+                                        let size = con::io_size(p0) as u8;
+                                        let mut v = 0u64;
+                                        let mut lanes = 0u8;
+                                        if port < PCI_CONFIG_DATA_PORT {
+                                            let n =
+                                                (PCI_CONFIG_DATA_PORT - port).min(u16::from(size)) as u8;
+                                            v |= u64::from(
+                                                w11_cf8.read((port - PCI_CONFIG_ADDR_PORT) as u8, n),
                                             );
-                                            w17_cfg_trace(
+                                            w13_pci.latch_reads += 1;
+                                            lanes += n;
+                                        }
+                                        let cfc_port = port.max(PCI_CONFIG_DATA_PORT);
+                                        let cfc_n = (u64::from(port) + u64::from(size))
+                                            .min(0xD00)
+                                            .saturating_sub(u64::from(cfc_port))
+                                            as u8;
+                                        if cfc_n != 0 {
+                                            w13_pci.data_reads += 1;
+                                            let (pci_slot, off) = w11_cfg_decode(&w11_cf8, cfc_port);
+                                            let w = match pci_slot {
+                                                0 if w11_present => {
+                                                    w13_pci.blk += 1;
+                                                    w14_blk.cfg_rd += 1;
+                                                    w17_blk.cfr += 1;
+                                                    let w = w11_cfg_read(
+                                                        &mut w11_blk,
+                                                        off,
+                                                        cfc_n,
+                                                        w11_bar3_shadow,
+                                                        w11_bar3_written,
+                                                        w11_bar3_probe,
+                                                    );
+                                                    w17_cfg_trace(
+                                                        &mut w17_blk,
+                                                        "blk",
+                                                        false,
+                                                        off,
+                                                        cfc_n,
+                                                        w,
+                                                    );
+                                                    w
+                                                }
+                                                1 if w12_present => {
+                                                    w13_pci.net += 1;
+                                                    w14_net.cfg_rd += 1;
+                                                    w15_cen.cfr += 1;
+                                                    let w = w12_cfg_read(
+                                                        &W12PciDev::Net(&mut w12_net),
+                                                        off,
+                                                        cfc_n,
+                                                        w12_bar3_shadow,
+                                                        w12_bar3_written,
+                                                        w12_bar3_probe,
+                                                    );
+                                                    w15_cfg_trace(
+                                                        &mut *w15_cen, false, off, cfc_n, w,
+                                                    );
+                                                    w
+                                                }
+                                                2 => {
+                                                    w13_pci.host += 1;
+                                                    match w13_host.cfg_read(off, cfc_n) {
+                                                        Ok(w) => u64::from(w),
+                                                        Err(_) => {
+                                                            w13_pci.malformed += 1;
+                                                            con::bus_in_default(u64::from(cfc_n))
+                                                        }
+                                                    }
+                                                }
+                                                3 if w13_present => {
+                                                    w13_pci.rng += 1;
+                                                    w14_rng.cfg_rd += 1;
+                                                    w17_rng.cfr += 1;
+                                                    let w = w12_cfg_read(
+                                                        &W12PciDev::Rng(&mut w13_rng),
+                                                        off,
+                                                        cfc_n,
+                                                        w13_bar3_shadow,
+                                                        w13_bar3_written,
+                                                        w13_bar3_probe,
+                                                    );
+                                                    w17_cfg_trace(
+                                                        &mut w17_rng,
+                                                        "rng",
+                                                        false,
+                                                        off,
+                                                        cfc_n,
+                                                        w,
+                                                    );
+                                                    w
+                                                }
+                                                #[cfg(feature = "w22-virtio-console")]
+                                                4 if w22_present => {
+                                                    w13_pci.con += 1;
+                                                    w14_con.cfg_rd += 1;
+                                                    w22_io.cfr += 1;
+                                                    let w = w12_cfg_read(
+                                                        &W12PciDev::Con(&mut *w22_con),
+                                                        off,
+                                                        cfc_n,
+                                                        w22_bar3_shadow,
+                                                        w22_bar3_written,
+                                                        w22_bar3_probe,
+                                                    );
+                                                    w17_cfg_trace(&mut w22_io, "con", false, off, cfc_n, w);
+                                                    w
+                                                }
+                                                _ => {
+                                                    if w11_cf8.enabled() {
+                                                        w13_pci.absent += 1;
+                                                    } else {
+                                                        w13_pci.disabled += 1;
+                                                    }
+                                                    con::bus_in_default(u64::from(cfc_n))
+                                                }
+                                            };
+                                            v |= w << (u64::from(lanes) * 8);
+                                            lanes += cfc_n;
+                                        }
+                                        // Lanes past 0xCFF (a straddling
+                                        // access) read the dead-bus fill —
+                                        // one 0xFF byte per dead lane.
+                                        let dead_n = size.saturating_sub(lanes);
+                                        if dead_n != 0 {
+                                            let fill = if dead_n >= 8 {
+                                                u64::MAX
+                                            } else {
+                                                (1u64 << (u32::from(dead_n) * 8)) - 1
+                                            };
+                                            v |= fill.checked_shl(u32::from(lanes) * 8).unwrap_or(0);
+                                        }
+                                        v
+                                    } else {
+                                        // Device I/O BARs — each model's own
+                                        // 256-byte window; the first hit owns
+                                        // the port, else the read is dead-bus.
+                                        let blk_hit = w11_present && {
+                                            let iob = w11_blk.transport().io_bar_base();
+                                            iob != 0
+                                                && u64::from(port).wrapping_sub(u64::from(iob))
+                                                    < 0x100
+                                        };
+                                        let net_hit = !blk_hit && w12_present && {
+                                            let iob = w12_net.transport().io_bar_base();
+                                            iob != 0
+                                                && u64::from(port).wrapping_sub(u64::from(iob))
+                                                    < 0x100
+                                        };
+                                        let rng_hit = !blk_hit && !net_hit && w13_present && {
+                                            let iob = w13_rng.transport().io_bar_base();
+                                            iob != 0
+                                                && u64::from(port).wrapping_sub(u64::from(iob))
+                                                    < 0x100
+                                        };
+                                        #[cfg(feature = "w22-virtio-console")]
+                                        let con_hit = !blk_hit && !net_hit && !rng_hit && w22_present && {
+                                            let iob = w22_con.transport().io_bar_base();
+                                            iob != 0
+                                                && u64::from(port).wrapping_sub(u64::from(iob))
+                                                    < 0x100
+                                        };
+                                        if blk_hit {
+                                            let rv = match w11_blk.io_read(
+                                                port,
+                                                con::io_size(p0) as u8,
+                                            ) {
+                                                Ok(v) => u64::from(v),
+                                                Err(e) => {
+                                                    if w11_svc_log < 16 {
+                                                        w11_svc_log += 1;
+                                                        print("[vmm_smoke] w11 io_read err ");
+                                                        print_hex(u64::from(port));
+                                                        print("\n");
+                                                    }
+                                                    let _ = e;
+                                                    con::bus_in_default(con::io_size(p0))
+                                                }
+                                            };
+                                            w17_io(
                                                 &mut w17_blk,
                                                 "blk",
                                                 false,
-                                                off,
-                                                cfc_n,
-                                                w,
+                                                u64::from(port).wrapping_sub(u64::from(
+                                                    w11_blk.transport().io_bar_base(),
+                                                )),
+                                                con::io_size(p0) as u8,
+                                                rv,
                                             );
-                                            w
-                                        }
-                                        1 if w12_present => {
-                                            w13_pci.net += 1;
-                                            w14_net.cfg_rd += 1;
-                                            w15_cen.cfr += 1;
-                                            let w = w12_cfg_read(
-                                                &W12PciDev::Net(&mut w12_net),
-                                                off,
-                                                cfc_n,
-                                                w12_bar3_shadow,
-                                                w12_bar3_written,
-                                                w12_bar3_probe,
-                                            );
-                                            w15_cfg_trace(
-                                                &mut *w15_cen, false, off, cfc_n, w,
-                                            );
-                                            w
-                                        }
-                                        2 => {
-                                            w13_pci.host += 1;
-                                            match w13_host.cfg_read(off, cfc_n) {
-                                                Ok(w) => u64::from(w),
-                                                Err(_) => {
-                                                    w13_pci.malformed += 1;
-                                                    con::bus_in_default(u64::from(cfc_n))
+                                            rv
+                                        } else if net_hit {
+                                            let rv = match w12_net.io_read(
+                                                port,
+                                                con::io_size(p0) as u8,
+                                            ) {
+                                                Ok(v) => u64::from(v),
+                                                Err(e) => {
+                                                    if w12_svc_log < 16 {
+                                                        w12_svc_log += 1;
+                                                        print("[vmm_smoke] w12 io_read err ");
+                                                        print_hex(u64::from(port));
+                                                        print("\n");
+                                                    }
+                                                    let _ = e;
+                                                    con::bus_in_default(con::io_size(p0))
                                                 }
-                                            }
-                                        }
-                                        3 if w13_present => {
-                                            w13_pci.rng += 1;
-                                            w14_rng.cfg_rd += 1;
-                                            w17_rng.cfr += 1;
-                                            let w = w12_cfg_read(
-                                                &W12PciDev::Rng(&mut w13_rng),
-                                                off,
-                                                cfc_n,
-                                                w13_bar3_shadow,
-                                                w13_bar3_written,
-                                                w13_bar3_probe,
+                                            };
+                                            w15_io(
+                                                &mut *w15_cen,
+                                                false,
+                                                u64::from(port).wrapping_sub(u64::from(
+                                                    w12_net.transport().io_bar_base(),
+                                                )),
+                                                con::io_size(p0) as u8,
+                                                rv,
                                             );
-                                            w17_cfg_trace(
+                                            rv
+                                        } else if rng_hit {
+                                            let rv = match w13_rng.io_read(
+                                                port,
+                                                con::io_size(p0) as u8,
+                                            ) {
+                                                Ok(v) => u64::from(v),
+                                                Err(e) => {
+                                                    if w13_svc_log < 16 {
+                                                        w13_svc_log += 1;
+                                                        print("[vmm_smoke] w13 io_read err ");
+                                                        print_hex(u64::from(port));
+                                                        print("\n");
+                                                    }
+                                                    let _ = e;
+                                                    con::bus_in_default(con::io_size(p0))
+                                                }
+                                            };
+                                            w17_io(
                                                 &mut w17_rng,
                                                 "rng",
                                                 false,
-                                                off,
-                                                cfc_n,
-                                                w,
+                                                u64::from(port).wrapping_sub(u64::from(
+                                                    w13_rng.transport().io_bar_base(),
+                                                )),
+                                                con::io_size(p0) as u8,
+                                                rv,
                                             );
-                                            w
-                                        }
-                                        #[cfg(feature = "w22-virtio-console")]
-                                        4 if w22_present => {
-                                            w13_pci.con += 1;
-                                            w14_con.cfg_rd += 1;
-                                            w22_io.cfr += 1;
-                                            let w = w12_cfg_read(
-                                                &W12PciDev::Con(&mut *w22_con),
-                                                off,
-                                                cfc_n,
-                                                w22_bar3_shadow,
-                                                w22_bar3_written,
-                                                w22_bar3_probe,
-                                            );
-                                            w17_cfg_trace(&mut w22_io, "con", false, off, cfc_n, w);
-                                            w
-                                        }
-                                        _ => {
-                                            if w11_cf8.enabled() {
-                                                w13_pci.absent += 1;
+                                            rv
+                                        } else {
+                                            // W22: the console I/O BAR read
+                                            // sits inside the dead-bus else
+                                            // (an `else if` arm cannot carry
+                                            // the feature gate).
+                                            #[cfg(feature = "w22-virtio-console")]
+                                            if con_hit {
+                                                let rv = match w22_con.io_read(
+                                                    port,
+                                                    con::io_size(p0) as u8,
+                                                ) {
+                                                    Ok(v) => u64::from(v),
+                                                    Err(e) => {
+                                                        if w22_svc_log < 16 {
+                                                            w22_svc_log += 1;
+                                                            print("[vmm_smoke] w22 io_read err ");
+                                                            print_hex(u64::from(port));
+                                                            print("\n");
+                                                        }
+                                                        let _ = e;
+                                                        con::bus_in_default(con::io_size(p0))
+                                                    }
+                                                };
+                                                w17_io(
+                                                    &mut w22_io,
+                                                    "con",
+                                                    false,
+                                                    u64::from(port).wrapping_sub(u64::from(
+                                                        w22_con.transport().io_bar_base(),
+                                                    )),
+                                                    con::io_size(p0) as u8,
+                                                    rv,
+                                                );
+                                                rv
                                             } else {
-                                                w13_pci.disabled += 1;
-                                            }
-                                            con::bus_in_default(u64::from(cfc_n))
-                                        }
-                                    };
-                                    v |= w << (u64::from(lanes) * 8);
-                                    lanes += cfc_n;
-                                }
-                                // Lanes past 0xCFF (a straddling
-                                // access) read the dead-bus fill —
-                                // one 0xFF byte per dead lane.
-                                let dead_n = size.saturating_sub(lanes);
-                                if dead_n != 0 {
-                                    let fill = if dead_n >= 8 {
-                                        u64::MAX
-                                    } else {
-                                        (1u64 << (u32::from(dead_n) * 8)) - 1
-                                    };
-                                    v |= fill.checked_shl(u32::from(lanes) * 8).unwrap_or(0);
-                                }
-                                v
-                            } else {
-                                // Device I/O BARs — each model's own
-                                // 256-byte window; the first hit owns
-                                // the port, else the read is dead-bus.
-                                let blk_hit = w11_present && {
-                                    let iob = w11_blk.transport().io_bar_base();
-                                    iob != 0
-                                        && u64::from(port).wrapping_sub(u64::from(iob))
-                                            < 0x100
-                                };
-                                let net_hit = !blk_hit && w12_present && {
-                                    let iob = w12_net.transport().io_bar_base();
-                                    iob != 0
-                                        && u64::from(port).wrapping_sub(u64::from(iob))
-                                            < 0x100
-                                };
-                                let rng_hit = !blk_hit && !net_hit && w13_present && {
-                                    let iob = w13_rng.transport().io_bar_base();
-                                    iob != 0
-                                        && u64::from(port).wrapping_sub(u64::from(iob))
-                                            < 0x100
-                                };
-                                #[cfg(feature = "w22-virtio-console")]
-                                let con_hit = !blk_hit && !net_hit && !rng_hit && w22_present && {
-                                    let iob = w22_con.transport().io_bar_base();
-                                    iob != 0
-                                        && u64::from(port).wrapping_sub(u64::from(iob))
-                                            < 0x100
-                                };
-                                if blk_hit {
-                                    let rv = match w11_blk.io_read(
-                                        port,
-                                        con::io_size(p0) as u8,
-                                    ) {
-                                        Ok(v) => u64::from(v),
-                                        Err(e) => {
-                                            if w11_svc_log < 16 {
-                                                w11_svc_log += 1;
-                                                print("[vmm_smoke] w11 io_read err ");
-                                                print_hex(u64::from(port));
-                                                print("\n");
-                                            }
-                                            let _ = e;
-                                            con::bus_in_default(con::io_size(p0))
-                                        }
-                                    };
-                                    w17_io(
-                                        &mut w17_blk,
-                                        "blk",
-                                        false,
-                                        u64::from(port).wrapping_sub(u64::from(
-                                            w11_blk.transport().io_bar_base(),
-                                        )),
-                                        con::io_size(p0) as u8,
-                                        rv,
-                                    );
-                                    rv
-                                } else if net_hit {
-                                    let rv = match w12_net.io_read(
-                                        port,
-                                        con::io_size(p0) as u8,
-                                    ) {
-                                        Ok(v) => u64::from(v),
-                                        Err(e) => {
-                                            if w12_svc_log < 16 {
-                                                w12_svc_log += 1;
-                                                print("[vmm_smoke] w12 io_read err ");
-                                                print_hex(u64::from(port));
-                                                print("\n");
-                                            }
-                                            let _ = e;
-                                            con::bus_in_default(con::io_size(p0))
-                                        }
-                                    };
-                                    w15_io(
-                                        &mut *w15_cen,
-                                        false,
-                                        u64::from(port).wrapping_sub(u64::from(
-                                            w12_net.transport().io_bar_base(),
-                                        )),
-                                        con::io_size(p0) as u8,
-                                        rv,
-                                    );
-                                    rv
-                                } else if rng_hit {
-                                    let rv = match w13_rng.io_read(
-                                        port,
-                                        con::io_size(p0) as u8,
-                                    ) {
-                                        Ok(v) => u64::from(v),
-                                        Err(e) => {
-                                            if w13_svc_log < 16 {
-                                                w13_svc_log += 1;
-                                                print("[vmm_smoke] w13 io_read err ");
-                                                print_hex(u64::from(port));
-                                                print("\n");
-                                            }
-                                            let _ = e;
-                                            con::bus_in_default(con::io_size(p0))
-                                        }
-                                    };
-                                    w17_io(
-                                        &mut w17_rng,
-                                        "rng",
-                                        false,
-                                        u64::from(port).wrapping_sub(u64::from(
-                                            w13_rng.transport().io_bar_base(),
-                                        )),
-                                        con::io_size(p0) as u8,
-                                        rv,
-                                    );
-                                    rv
-                                } else {
-                                    // W22: the console I/O BAR read
-                                    // sits inside the dead-bus else
-                                    // (an `else if` arm cannot carry
-                                    // the feature gate).
-                                    #[cfg(feature = "w22-virtio-console")]
-                                    if con_hit {
-                                        let rv = match w22_con.io_read(
-                                            port,
-                                            con::io_size(p0) as u8,
-                                        ) {
-                                            Ok(v) => u64::from(v),
-                                            Err(e) => {
-                                                if w22_svc_log < 16 {
-                                                    w22_svc_log += 1;
-                                                    print("[vmm_smoke] w22 io_read err ");
-                                                    print_hex(u64::from(port));
-                                                    print("\n");
-                                                }
-                                                let _ = e;
                                                 con::bus_in_default(con::io_size(p0))
                                             }
-                                        };
-                                        w17_io(
-                                            &mut w22_io,
-                                            "con",
-                                            false,
-                                            u64::from(port).wrapping_sub(u64::from(
-                                                w22_con.transport().io_bar_base(),
-                                            )),
-                                            con::io_size(p0) as u8,
-                                            rv,
-                                        );
-                                        rv
-                                    } else {
-                                        con::bus_in_default(con::io_size(p0))
-                                    }
-                                    #[cfg(not(feature = "w22-virtio-console"))]
-                                    con::bus_in_default(con::io_size(p0))
+                                            #[cfg(not(feature = "w22-virtio-console"))]
+                                            con::bus_in_default(con::io_size(p0))
+                                        }
+                                    };
+                                    w25in_stage = Some((port, in_size, in_rip, v));
+                                    v
                                 }
                             };
                             if vcpu_reg_write(vcpu_cptr, VCPU_REG_RAX, v).is_err() {
                                 print("[vmm_smoke] w4 in-reply write failed\n");
                                 break;
                             }
+                            w25in_stage = None;
                         }
                         // W25 (acpi-poweroff): an S5 door write on
                         // this exit commits the park -- on silicon

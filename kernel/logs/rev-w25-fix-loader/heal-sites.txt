@@ -1,0 +1,98 @@
+=== HEAL SITES: file:line re-reads at tip 0f28ff9fa ===
+
+--- F-LD-1: initramfs window (kernel/src/loader/mod.rs) ---
+23:pub(crate) const INITRAMFS_USER_VA: u64 = 0x6000_0000_0000;
+50:            .checked_add(1)
+52:            .expect("[LOADER] user stack offset overflow");
+55:            .expect("[LOADER] user stack vaddr underflow");
+59:            .expect("Failed to allocate user stack frame");
+63:            .checked_add(DIRECT_MAP_OFFSET)
+64:            .expect("[LOADER] user stack frame direct-map overflow")
+73:            .expect("Failed to map user stack page");
+96:        .expect("Failed to allocate PML4 for new process");
+101:        .checked_add(crate::mm::address::DIRECT_MAP_OFFSET)
+102:        .expect("[LOADER] PML4 direct-map overflow")
+113:        .checked_add(crate::mm::address::DIRECT_MAP_OFFSET)
+114:        .expect("[LOADER] current PML4 direct-map overflow")
+142:        .expect("Failed to load ELF binary");
+164:        .expect("Failed to map telemetry page");
+197:        let window_top = USER_STACK_TOPS[0] - USER_STACK_PAGES * PAGE_SIZE;
+198:        let honest_len = (|| {
+202:            let len = size.checked_add(PAGE_SIZE - 1)? / PAGE_SIZE * PAGE_SIZE;
+203:            let phys_end = phys_start.checked_add(len)?;
+204:            let va_end = INITRAMFS_USER_VA.checked_add(len)?;
+205:            if phys_end <= (1u64 << 52) && va_end <= window_top {
+211:        match honest_len {
+222:                while mapped < pages {
+225:                            VirtAddr(INITRAMFS_USER_VA + mapped * PAGE_SIZE),
+237:                if mapped == pages {
+238:                    initramfs_user_va = INITRAMFS_USER_VA;
+251:                            .unmap_page(VirtAddr(INITRAMFS_USER_VA + i * PAGE_SIZE));
+277:            .expect("Failed to create process CSpace root");
+313:            stack_top.0 - 8, // ABI expects RSP % 16 == 8 on function entry (simulating a pushed return address)
+320:        .expect("[LOADER] init thread slot exhausted at boot (MAX_THREADS=256)");
+
+--- F-LD-2: NO_EXECUTE in loader + inventory ---
+kernel/src/loader/mod.rs:45:        | PageFlags::NO_EXECUTE;
+kernel/src/loader/mod.rs:152:    // arm (vmm.rs) already armed NO_EXECUTE.
+kernel/src/loader/mod.rs:157:        PageFlags::PRESENT | PageFlags::USER | PageFlags::NO_EXECUTE;
+kernel/src/loader/mod.rs:218:                let tar_flags =
+kernel/src/loader/mod.rs:219:                    PageFlags::PRESENT | PageFlags::USER | PageFlags::NO_EXECUTE;
+kernel/src/loader/mod.rs:229:                            tar_flags,
+kernel/src/loader/inventory.rs:49:            PageFlags::PRESENT | PageFlags::USER | PageFlags::NO_EXECUTE,
+
+--- F-LD-3: STACK_TOP - 8 into create_user_thread ---
+21://!   `sched::scheduler::create_user_thread` -- these are Phase 6 spawn-pipeline
+474:pub(crate) const STACK_TOP: u64 = 0x7FFF_FFFF_F000;
+479:    use super::{BootedComponent, ManifestError, STACK_PAGES, STACK_TOP};
+578:        let stack_start = STACK_TOP - STACK_PAGES * 4096;
+651:        let thread_idx = match crate::sched::scheduler::create_user_thread(
+658:            STACK_TOP - 8,
+
+--- F-LD-4: exec entry gate + p_flags=0 (kernel/src/loader/elf.rs) ---
+45:const PF_X: u32 = 1;
+116:    if (p_flags & PF_W) != 0 && (p_flags & PF_X) != 0 {
+123:    if (p_flags & PF_X) == 0 {
+225:    let mut entry_in_exec_segment = false;
+252:            // F-LD-4: a PT_LOAD declaring `p_flags == 0` ("no access")
+257:            if phdr.p_flags == 0 {
+276:            let end_vaddr = start_vaddr.checked_add(phdr.p_memsz)?;
+277:            if end_vaddr > USER_SPACE_LIMIT {
+286:            let end_page = end_vaddr
+312:            // p_vaddr + p_memsz) of a segment that declares PF_X,
+314:            if (phdr.p_flags & PF_X) != 0
+316:                && header.e_entry < end_vaddr
+318:                entry_in_exec_segment = true;
+324:                end_vaddr,
+454:    // range of a PT_LOAD that declares PF_X -- the page-granular check
+460:    if !entry_in_exec_segment {
+
+--- F-LD-5: honest error returns (surviving expects inventory) ---
+10:use crate::serial_println;
+136:        serial_println!("[ELF] W^X violation on overlapping PT_LOAD pages");
+159:        serial_println!("[ELF] Binary too small to contain header");
+175:        serial_println!("[ELF] Invalid magic number");
+188:        serial_println!("[ELF] Unsupported ELF class/data/version/type");
+194:        serial_println!("[ELF] Not an x86_64 binary");
+204:        serial_println!("[ELF] Program header entry smaller than Elf64Phdr");
+211:        serial_println!("[ELF] Program header table out of bounds");
+231:            serial_println!("[ELF] Program header entry out of bounds");
+246:                serial_println!("[ELF] PT_LOAD filesz exceeds memsz");
+263:                serial_println!("[ELF] PT_LOAD file range out of bounds");
+272:                serial_println!("[ELF] PT_LOAD vaddr in kernel space");
+278:                serial_println!("[ELF] PT_LOAD segment extends into kernel space");
+290:                serial_println!("[ELF] Segment wrap after page alignment");
+300:                serial_println!("[ELF] PT_LOAD collides with a reserved user VA window");
+306:                serial_println!("[ELF] PT_LOAD segment too large ({} pages)", num_pages);
+321:            serial_println!(
+357:                            serial_println!("[ELF] Failed to remap ELF segment page");
+369:                        serial_println!(
+381:                        serial_println!("[ELF] Failed to allocate physical frame for ELF segment");
+399:                        serial_println!("[ELF] Failed to map ELF segment page");
+400:                        let _ = crate::mm::pmm::PMM.lock().free(frame, 0);
+428:                        serial_println!("[ELF] Segment copy range out of bounds");
+449:        serial_println!("[ELF] Entry point in kernel space");
+461:        serial_println!("[ELF] Entry point outside every executable PT_LOAD byte range");
+
+--- init guard for absent window (init/src/main.rs) ---
+160:        if initramfs_size > 0 {

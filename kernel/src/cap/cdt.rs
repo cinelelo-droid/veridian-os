@@ -400,12 +400,18 @@ impl CapDerivationTree {
 
     fn alloc_node(&mut self) -> Option<(CdtNodeId, u32)> {
         // F-CS-1: park retired nodes queued at the free head BEFORE
-        // judging exhaustion — a retired node can never be recycled
-        // (R-19-1: retire rather than wrap), but consuming one must not
-        // report `None` while live free nodes still queue behind it.
-        // Each skipped node stays parked (allocated + invalid so
-        // `free_node` never re-links it): the intended retire
-        // mechanics, permanently shrinking the arena.
+        // judging exhaustion -- defensive depth, not a live-defect fix:
+        // the premise is unreachable under single-init. No path queues
+        // a `generation == NODE_GEN_RETIRED` node onto the free list --
+        // `free_node`'s RETIRED arm clears links and never pushes,
+        // `init` runs exactly once at boot (cap/mod.rs) before any
+        // retirement exists and preserves generation rather than
+        // resetting it, and a re-init on a populated CDT would corrupt
+        // live `next_sibling` links anyway. The retired-head state the
+        // loop guards against never reaches the free list; the loop is
+        // honest dead-code hardening (the audit's F-CS-1 severity was
+        // overstated -- no live starvation was reachable). Parked nodes
+        // stay counted, permanently shrinking the arena.
         while self.free_head != CDT_NONE
             && self.nodes[self.free_head as usize].generation == NODE_GEN_RETIRED
         {
@@ -463,7 +469,11 @@ impl CapDerivationTree {
             self.nodes[idx].parent = CDT_NONE;
             self.nodes[idx].first_child = CDT_NONE;
             self.nodes[idx].next_sibling = CDT_NONE;
-            self.count -= 1;
+            // F-CFX-REV-4 (corr-w25-fix-capspace-rev): keep the ghost
+            // counted -- park-convention parity with alloc_node's skip
+            // loop. A retired node can never re-enter the arena, so
+            // un-counting it here would inflate `available()` by
+            // permanently-unreachable slots.
             return;
         }
         self.nodes[idx].allocated = false;

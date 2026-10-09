@@ -1,0 +1,17 @@
+audit-merge-28-w1 census walk (rows/decls at each window commit)
+bound db4e6ccf0 (m27 landing merge): rows=1151 decls=1364
+spine 149cdee30 (m27 re-anchor heal): rows=1151 decls=1364 defect_sites=1130
+merge 5938bdb06 (rev-w25-fix-capspace #736): rows=1152 decls=1365
+tip cdea0c5a8 (rev re-anchor + F-CFX ledger heal): rows=1152 decls=1365 defect_sites=1136
+
+walk: +1 row per merge landing, +1 decl per merge landing -- chain holds;
+spine heals add neither row nor decl (149cdee30 touched only
+r_audit_merge27_w1.rs; cdea0c5a8 touched only AUDIT_FINDINGS.md +
+r_rev_w25_fix_capspace.rs).
+
+kernel/src at tip (wc-convention, .rs only): loc=167319 arch=20180 mm=6804
+files=250 .expect(=209 unsafe{=657 -- matches re-anchored R0_14 cells.
+
+gap merges (outside window bound, F-AM28-1): d204f87c7 #733 +1/+1,
+62d4475e9 #734 +1/+1, 1e6bee0e8 #735 +1/+1 -- accounted inside the
+db4e6ccf0 bound (1,151 = m27-audited 1,147 + 3 gap landings + m27 own row).

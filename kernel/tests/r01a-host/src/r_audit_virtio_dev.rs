@@ -110,7 +110,10 @@ mod tests {
         }
         // Re-aim (merge-fix-w25-virtio-dev integrator): 60,685 -> 60,737
         // (+52 = the fix lane's own text on the scoped surface).
-        assert_eq!(lines, 60_737, "scope line total drifted");
+        // Re-aim (corr-w25-virtio-dev-rev, F-VR-5): 60,737 -> 60,771
+        // (+34 = the w25in_stage replay-journal consult in the
+        // linux_leg `in` leg).
+        assert_eq!(lines, 60_771, "scope line total drifted");
         for (needle, n) in [
             ("forbid(unsafe_code)", 22usize),
             ("unsafe {", 354),
@@ -216,9 +219,13 @@ mod tests {
         // `*total_bytes > SPEC_MAX_TOTAL_BYTES` in both chain-walk
         // legs (:761 indirect, :844 direct). Flipped to assert the
         // enforced state -- green post-fix.
-        assert!(
-            q.contains("total_bytes > SPEC_MAX_TOTAL_BYTES"),
-            "F-VD-1 regressed: the VMM engine no longer enforces the chain-total bound"
+        // Re-aim (corr-w25-virtio-dev-rev, F-VR-4): the presence-only
+        // `contains` greened on a one-leg heal -- count the two
+        // comparison sites like the fix pin does.
+        assert_eq!(
+            q.matches("total_bytes > SPEC_MAX_TOTAL_BYTES").count(),
+            2,
+            "F-VD-1 regressed: the VMM engine no longer enforces the chain-total bound in both legs"
         );
         let con = std::fs::read_to_string(repo_root().join("vmm_smoke/src/virtio/console.rs"))
             .expect("console.rs");
@@ -250,8 +257,11 @@ mod tests {
         // Re-aim (merge-fix-w25-virtio-dev integrator): flipped to
         // assert the gated state -- BUS_MASTER now in the MSI-X
         // decision conjunct list (:1471).
+        // Re-aim (corr-w25-virtio-dev-rev, F-VR-3): the bare token
+        // was satisfiable by the gate's own `//` comment inside the
+        // pinned window -- needle the conjunct itself.
         assert!(
-            body.contains("BUS_MASTER"),
+            body.contains("PCI_COMMAND_BUS_MASTER == 0"),
             "F-VD-4 regressed: msix_decide no longer gates on bus-master"
         );
     }

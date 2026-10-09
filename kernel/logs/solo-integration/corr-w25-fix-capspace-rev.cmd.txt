@@ -1,0 +1,117 @@
+# corr-w25-fix-capspace-rev -- corrective lane sidecar
+# Branch corr/w25-fix-capspace-rev, branched off the
+# wave1/integration tip cdea0c5a8 (carries the
+# rev-w25-fix-capspace merge 5938bdb06, PR #736, + the
+# integrator follow-up recording F-CFX-REV-1..5 OPEN).
+# PR: <pending -- filled after git_create_pr>
+
+LANE: heal F-CFX-REV-1..5 from
+docs/tracku/reviews/w25-fix-capspace.md (all n/nn --
+records/narrative disclosures; the F-CS-1..3 production
+heals verified CORRECT and stand untouched).
+Heals: space.rs F-CS-3 comment blocks x3 rewritten honest
+(under-count -> early-0 unwind = fail-open; only
+never-wrap-in-one-step defended); cdt.rs alloc_node
+comment discloses the retired-head premise unreachable
+under single-init (F-CS-1 severity overstated); cdt.rs
+free_node RETIRED arm drops `self.count -= 1` (ghost
+stays counted -- park parity); TRACK-U `| w25-capspace |`
+row 9 -> 11 tests (live census); four stale binds
+re-aimed tagged `Re-aim (corr-w25-fix-capspace-rev)`
+(r_fix_w25_capspace healed needles, r39_2_audit parity
+cite, r39_2_corr saturating needle, r_cnode_rev1 flat
+minted_edge/match shape); r_rev_w25_fix_capspace census
+cells re-anchored in-lane (rows 1,153 / decls 1,366 /
+cap-scope 19,181 -- verbatim-admit-drift, corr-tagged).
+Grant: kernel/src/cap/{space,cdt}.rs comments + the
+RETIRED arm edit only.
+
+FINDINGS CLOSED: 5/5 -- F-CFX-REV-1..5 CLOSED (review
+addendum `## Corrective addendum
+(corr-w25-fix-capspace-rev)` + ledger rows stay OPEN for
+the integrator to flip at merge).
+
+EXPECTED-RED AT BASE, GREEN AT HEAD (9 flips):
+  defect_n_w25cfx_rev1_saturate_comment_direction
+  defect_n_w25cfx_rev2_reaim_residuals
+  defect_nn_w25cfx_rev3_skip_loop_premise_vacuous
+  defect_nn_w25cfx_rev4_retired_count_asymmetry
+  defect_nn_w25cfx_rev5_fix_row_test_count_stale
+  r_fix_w25_capspace::fix_audit_pin_untouched_and_flips
+  r39_2_audit::finding_anchors_rederive_at_head
+  r39_2_corr::map_path_retains_before_install_source_probe
+  r_cnode_rev1::cdt_cnode_untyped_mechanics
+
+PAIRED ATTRIBUTION:
+- HEAD-ONLY reds (44, ambient classes, integrator-owned at
+  merge): foreign `zero_production_bytes` /
+  `zero_unowned_production_bytes` / `impl_scope_*` /
+  `corr_scope_*` / `lane_scope_*` / `zero_frozen_bytes`
+  scope pins reading kernel/src over merge_base..HEAD (this
+  lane legitimately carries production bytes inside
+  kernel/src/cap/{cdt,space}.rs); census/recount pins
+  (`r_audit_capspace::lexical_recount_matches_doc`,
+  `r_audit_merge{26,27}_w1::disclosed_heals_verified`,
+  `r_rev_w16_unsafe_docs::bookkeeping`,
+  `r_rev_w25_file_mmap::impl_scope_zero_production`,
+  `r_corr_ext_smp_pins::corr_scope_declared_surfaces`,
+  `r_sweep_ext_virtq::t::scope_declared_surfaces`,
+  `r_w24_http_complete::lane_scope_is_evidence_only`) --
+  same verbatim-admit-drift class the integrator owns.
+- BASE-CARRIED (red at both, outside this lane):
+  `r39_2_corr::retire_paths_release_through_space_source_probe`
+  (binds pre-rename `domain.mappings`, stale since
+  merge-base a98ea2543);
+  `r_cnode_rev1::recount_and_cluster_cells` (space.rs LoC
+  pin 16,663 vs 17,214+ -- was already red at base; this
+  lane's comment lines move it further, same class).
+- The 5 defect pins assert FIXED states: red at base,
+  green at head = the heal flips.
+
+GATES (verbatim tails):
+
+MODULE RUN (head, /tmp/corr-cfx-target):
+  test result: 57 passed; 2 failed; 0 ignored; 0 measured;
+    14024 filtered out; finished in 0.14s
+  r_corr_w25_fix_capspace_rev 9/9 green;
+  r_rev_w25_fix_capspace 15/15 green (all 5 defect pins
+  flipped); r_fix_w25_capspace 11/11 green;
+  r39_2_audit + r39_2_corr + r_cnode_rev1 green modulo the
+  two base-carried ambient reds above.
+  tails: kernel/logs/corr-w25-fix-capspace-rev/
+  module-gates.txt + suite-module.txt + defect-flips.txt
+
+PAIRED SUITE:
+  base cdea0c5a8 (detached /tmp/corr-cfx-base):
+    test result: FAILED. 13142 passed; 913 failed;
+      19 ignored; 0 measured; 0 filtered out;
+      finished in 714.74s
+  head bf5649cce (lane tip, pre-evidence commit):
+    test result: FAILED. 13114 passed; 950 failed;
+      19 ignored; 0 measured; 0 filtered out;
+      finished in 717.61s
+  comm diff: head-only 44 ambient-class names (above);
+  base-only 9 healed flips (above). logs:
+  suite-head.txt / suite-base.txt / head-only.txt /
+  base-only.txt
+
+ABI-FREEZE:
+  PASS (bound proof @ 2ab1e90cfc69) (amendment-backed
+  drift): 18 drifted row(s) covered by 1 new marker(s)
+  PASS: no manifest-touching commits since latest gated
+  manifest commit 2ab1e90cfc69 -- provenance walk empty
+  PASS: frozen surface identical to committed manifest
+  (regen provenance verified)
+  tail: abi-freeze.txt
+
+CARGO-CHECK:
+  cargo check -p veridian-kernel --target
+    x86_64-unknown-none -> Finished dev profile
+    (581 warnings, no errors) -- cdt.rs arm edit +
+    cdt/space comments compile clean.
+  tail: cargo-check.txt
+
+RUSTFMT: rustfmt --edition 2021 own pin file, reflow-only
+  diff in the evidence commit. tail: fmt.txt
+US-ASCII: pin + corr doc + review-doc addition + sidecar
+  asserted .is_ascii() by corr_bookkeeping (green).

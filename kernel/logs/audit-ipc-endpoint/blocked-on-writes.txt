@@ -1,0 +1,17 @@
+== .blocked_on = write sites ==
+kernel/src/sched/scheduler.rs:4823:        entry.tcb.blocked_on = None;
+kernel/src/ipc/endpoint.rs:106:            entry.tcb.blocked_on = None;
+kernel/src/ipc/endpoint.rs:118:        entry.tcb.blocked_on = Some(BlockedOn::Endpoint(self.self_handle));
+kernel/src/ipc/endpoint.rs:415:        entry.tcb.blocked_on = None;
+kernel/src/ipc/endpoint.rs:519:                    entry.tcb.blocked_on = None;
+kernel/src/ipc/endpoint.rs:545:                entry.tcb.blocked_on = None;
+kernel/src/ipc/endpoint.rs:747:                    entry.tcb.blocked_on = None;
+kernel/src/ipc/endpoint.rs:779:                entry.tcb.blocked_on = None;
+kernel/src/ipc/endpoint.rs:953:            entry.tcb.blocked_on = None;
+kernel/src/ipc/endpoint.rs:981:        entry.tcb.blocked_on = None;
+kernel/src/ipc/endpoint.rs:1063:            entry.tcb.blocked_on = None;
+kernel/src/ipc/endpoint.rs:1092:        entry.tcb.blocked_on = None;
+kernel/src/ipc/endpoint.rs:1168:            entry.tcb.blocked_on = None;
+kernel/src/ipc/notification.rs:199:                    entry.tcb.blocked_on = None;
+kernel/src/ipc/notification.rs:315:                entry.tcb.blocked_on = None;
+kernel/src/ipc/notification.rs:397:            entry.tcb.blocked_on = None;

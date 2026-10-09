@@ -1,0 +1,51 @@
+LANE: rev-w25-fix-capspace
+TIMESTAMP: 2026-10-09 (UTC)
+RUNNER: devin session rev-w25-fix-capspace (hostile review lane)
+BASE: wave1/integration tip 1054b35f2 (reviewed merge
+  d0f244482, parents a98ea2543 + fd5cd204c, plus integrator
+  heal 1054b35f2; reviewed lane window d287f7a23..fd5cd204c)
+BRANCH: rev/w25-fix-capspace
+PR: rev-w25-fix-capspace (base wave1/integration)
+VERDICT: REVISE -- 0C/0M/0m/2n/3nn (F-CFX-REV-1..5)
+
+HOSTILE METHOD: nothing trusted from the lane's docs or pins.
+Merge parents re-derived via `git rev-parse d0f244482^1
+d0f244482^2`; the reviewed lane's frozen window re-diffed
+name-only and matched to its declared surface (15 files,
+kernel/src delta == {cap/cdt.rs, cap/space.rs} exactly);
+post-LANE_HEAD commit enumerated (8 record files); the
+integrator heal's own delta diffed (4 record files). Every
+production line the merge touched was read in full context.
+Each touched pin was re-run live at 1054b35f2; reds
+attributed merge-caused vs ambient by replaying the same
+modules at merge-base a98ea2543 and by `git show` of the
+pre-merge text. Every asserted needle located verbatim in
+live text before being cited.
+
+REVIEW INVOCATION: see docs/tracku/reviews/w25-fix-capspace.md
+(HOSTILE METHOD section) for the full command list.
+
+EVIDENCE: kernel/logs/rev-w25-fix-capspace/
+  merge-identity.txt        merge parents + heal commit + 4-file delta
+  lane-window.txt           15-file window + grant confinement + 8-file post-LANE_HEAD
+  cs1-retired-producers.txt NODE_GEN_RETIRED enumeration + free_node arms + init preserve
+  cs2-callers.txt           minted_edge region + funnel pre-checks + cnode.insert arms + caller revoke census
+  cs3-dma-census.txt        dma_ref_count site census + iommu comment-only + literal absence
+  reaim-residuals.txt       the four stale binds' asserting text at merged tip
+  census-rederiv.txt        live census cells (1,147 / 1,360 / 1,125 / 19,162 / 3 / 4 / 11)
+  own-pins.log              r_rev_w25_fix_capspace module run (10 green + 5 expected-red)
+  base-tips.txt             leg tips for the paired run
+  suite-base.log / suite-head.log      paired full-suite logs
+  failed-base.txt / failed-head.txt    paired FAILED lists
+  comm-base.txt / comm-head.txt        paired run commands + tails
+
+GATES:
+1. cargo test --lib r_rev_w25_fix_capspace  (this module:
+   10 green + 5 expected-red defect_* pins) -> own-pins.log
+2. Paired suite at BASE=1054b35f2 (detached worktree) vs HEAD:
+   head-only reds = this lane's 5 defect_* pins + the
+   verbatim-admit-drift census cells my END row/decl/sites
+   legitimately bump (integrator re-anchors at merge).
+3. rustfmt --edition 2021 r_rev_w25_fix_capspace.rs -- clean
+4. US-ASCII on all authored files -- clean
+5. bash tools/check-abi-freeze.sh -- see comm-*.txt

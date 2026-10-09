@@ -1,0 +1,42 @@
+# audit-ipc-endpoint evidence -- captured at HEAD 42083ca8f (wave1/integration tip)
+
+== idx-only unblock_thread( call sites (unconditional wake; generation NOT carried) ==
+kernel/src/arch/x86_64/interrupts.rs:852:                crate::sched::scheduler::unblock_thread(receiver_idx);
+kernel/src/cap/space.rs:1615:        crate::sched::scheduler::unblock_thread(idx);
+kernel/src/cap/space.rs:6517:                            crate::sched::scheduler::unblock_thread(thread_idx);
+kernel/src/cap/space.rs:6525:                            crate::sched::scheduler::unblock_thread(thread_idx);
+kernel/src/syscall/abi.rs:1317:                crate::sched::scheduler::unblock_thread(bound_idx);
+kernel/src/syscall/abi.rs:1327:                crate::sched::scheduler::unblock_thread(thread_idx);
+
+== unblock_thread_if_generation( call sites ==
+kernel/src/sched/scheduler.rs:3226:        unblock_thread_if_generation(idx, generation);
+kernel/src/sched/scheduler.rs:3254:        unblock_thread_if_generation(thread_idx, generation);
+kernel/src/syscall/mod.rs:918:                    scheduler::unblock_thread_if_generation(receiver.idx, receiver.generation);
+kernel/src/syscall/mod.rs:1098:                            scheduler::unblock_thread_if_generation(sender_idx, sender.generation);
+kernel/src/syscall/mod.rs:1152:                            scheduler::unblock_thread_if_generation(sender_idx, sender.generation);
+kernel/src/syscall/mod.rs:1170:                            scheduler::unblock_thread_if_generation(sender_idx, sender.generation);
+kernel/src/syscall/mod.rs:1191:                        scheduler::unblock_thread_if_generation(sender_idx, sender.generation);
+kernel/src/syscall/mod.rs:1587:                    scheduler::unblock_thread_if_generation(receiver.idx, receiver.generation);
+kernel/src/syscall/mod.rs:1706:                            scheduler::unblock_thread_if_generation(sender_idx, sender.generation);
+kernel/src/syscall/mod.rs:1749:                            scheduler::unblock_thread_if_generation(sender_idx, sender.generation);
+kernel/src/syscall/mod.rs:1760:                            scheduler::unblock_thread_if_generation(sender_idx, sender.generation);
+kernel/src/syscall/mod.rs:1772:                        scheduler::unblock_thread_if_generation(sender_idx, sender.generation);
+kernel/src/syscall/mod.rs:3816:                        scheduler::unblock_thread_if_generation(thread_idx, generation);
+kernel/src/syscall/mod.rs:3845:                        scheduler::unblock_thread_if_generation(thread_idx, generation);
+kernel/src/syscall/mod.rs:5114:                        scheduler::unblock_thread_if_generation(rx_idx, rx_gen);
+kernel/src/syscall/mod.rs:5275:                                scheduler::unblock_thread_if_generation(rx_idx, rx_gen);
+kernel/src/syscall/mod.rs:5666:                                scheduler::unblock_thread_if_generation(tx_idx, tx_gen);
+kernel/src/syscall/mod.rs:5751:                                    scheduler::unblock_thread_if_generation(next_idx, next_gen);
+kernel/src/syscall/mod.rs:5753:                                scheduler::unblock_thread_if_generation(tx_idx, tx_gen);
+kernel/src/syscall/mod.rs:5794:                                scheduler::unblock_thread_if_generation(tx_idx, tx_gen);
+kernel/src/syscall/mod.rs:5805:                                scheduler::unblock_thread_if_generation(tx_idx, tx_gen);
+kernel/src/syscall/mod.rs:5839:                            scheduler::unblock_thread_if_generation(tx_idx, tx_gen);
+kernel/src/syscall/mod.rs:5854:                        scheduler::unblock_thread_if_generation(tx_idx, tx_gen);
+kernel/src/syscall/mod.rs:6100:                            scheduler::unblock_thread_if_generation(sender_idx, sender_gen);
+kernel/src/syscall/mod.rs:6285:                    scheduler::unblock_thread_if_generation(tx_idx, tx_gen);
+
+== unblock_thread_if_pending_send_error( call sites ==
+kernel/src/syscall/mod.rs:1052:                scheduler::unblock_thread_if_pending_send_error(refused_idx, SYS_ERR_IPC_NO_RECV_SLOTS);
+kernel/src/syscall/mod.rs:1659:                scheduler::unblock_thread_if_pending_send_error(refused_idx, SYS_ERR_IPC_NO_RECV_SLOTS);
+kernel/src/syscall/mod.rs:5610:                    scheduler::unblock_thread_if_pending_send_error(refused_idx, SYS_ERR_IPC_NO_RECV_SLOTS);
+kernel/src/syscall/mod.rs:5982:                    scheduler::unblock_thread_if_pending_send_error(refused_idx, SYS_ERR_IPC_NO_RECV_SLOTS);

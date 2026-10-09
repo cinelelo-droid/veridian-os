@@ -1,0 +1,44 @@
+rev-w25-virtio-dev paired-suite attribution (base 875fdaec6 detached vs lane head)
+====================================================================================
+
+base --lib : 13072 passed; 881 failed; 19 ignored   (ambient red wall)
+head --lib : 13072 passed; 894 failed; 19 ignored   (889 unique failed names)
+head-only failures (comm -23 head-failed.txt base-failed.txt) classify as:
+
+MINE -- expected-red by design (assert FIXED state; green when corr heals):
+  r_rev_w25_virtio_dev::tests::defect_n_vdrev1_test_count_restate
+  r_rev_w25_virtio_dev::tests::defect_n_vdrev2_findings_site_cell
+  r_rev_w25_virtio_dev::tests::defect_n_vdrev3_vd4_bare_token_needle
+  r_rev_w25_virtio_dev::tests::defect_n_vdrev4_vd1_presence_only
+  r_rev_w25_virtio_dev::tests::defect_n_vdrev5_inleg_consuming_reads
+
+MINE -- found and fixed in-lane (first head run flagged it; re-run green):
+  r_evid_corr::tests::slicers_terminate_indent_aware
+  -- my pin module introduced 7 bare find("\n    fn ") window slicers;
+     the evid pin tolerates exactly 2 tree-wide and counts pin sources.
+     Replaced with named-fn boundary needles (pub fn walk_chain /
+     fn walk_indirect( / fn w9_halt_census / pub fn service_tx /
+     fn fail(&mut self tail / fn idle(qid / fn write(&mut self).
+     Verified: slicers_terminate_indent_aware ok; own pins still 8g/5r.
+     Side effect: the named needles also bound each window tighter than
+     the bare slicer did (bare \n    fn skipped `pub fn` items and free
+     fns, so e.g. the w11 window had been running ~1090 lines wide).
+
+AMBIENT -- integration friction, flips whenever any new lane lands its
+record files inside a sibling lane's watched delta; integrator re-aims:
+  r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces
+      undeclared file in the lane delta: docs/tracku/reviews/rev-w25-virtio-dev.md
+  r_corr_w25_acct::tests::corr_scope_records_and_declared_surfaces_only
+      undeclared surface in the delta: docs/tracku/reviews/rev-w25-virtio-dev.md
+  r_corr_w25_ptrace::tests::corr_scope_persona_and_records_only
+      undeclared path in the lane delta: docs/tracku/reviews/rev-w25-virtio-dev.md
+  r_corr_w25_syslog_kmsg::tests::corr_scope_census_machinery_only
+      undeclared path in the lane delta: docs/tracku/reviews/rev-w25-virtio-dev.md
+  r_corr_w25_unshare::tests::corr_scope_declared_surfaces
+      undeclared file in the lane delta: docs/tracku/reviews/rev-w25-virtio-dev.md
+  r_rev_w16_unsafe_docs::tests::bookkeeping
+      reviewed-lane byte touched: docs/tracku/reviews/rev-w25-virtio-dev.md
+  r_audit_merge26_w1::tests::defect_states_verbatim
+      whole-tree defect-site census 1121 vs 1114 (+7 = 5 F-VR rows + defect pins)
+
+base-only (healed by this lane): none.

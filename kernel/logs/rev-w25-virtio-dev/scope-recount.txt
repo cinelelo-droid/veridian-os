@@ -1,0 +1,27 @@
+=== scope census re-derivation (this lane's own 25-file list) ===
+vmm_smoke/src/virtio/guestmem.rs                           178 lines  NEEDS_RESET=0
+vmm_smoke/src/virtio/queue.rs                             1044 lines  NEEDS_RESET=2
+vmm_smoke/src/virtio/pci.rs                               1555 lines  NEEDS_RESET=13
+vmm_smoke/src/virtio/blk.rs                                735 lines  NEEDS_RESET=5
+vmm_smoke/src/virtio/net.rs                                711 lines  NEEDS_RESET=5
+vmm_smoke/src/virtio/console.rs                            602 lines  NEEDS_RESET=6
+vmm_smoke/src/virtio/rng.rs                                474 lines  NEEDS_RESET=5
+vmm_smoke/src/virtio/vsock.rs                             1865 lines  NEEDS_RESET=5
+vmm_smoke/src/virtio/mod.rs                                 61 lines  NEEDS_RESET=0
+vmm_smoke/src/boot/insn.rs                                 357 lines  NEEDS_RESET=0
+vmm_smoke/src/linux_leg.rs                               34696 lines  NEEDS_RESET=10
+vmm_smoke/src/pt_leg.rs                                   3478 lines  NEEDS_RESET=0
+vmm_smoke/src/pt/mod.rs                                    355 lines  NEEDS_RESET=0
+vmm_smoke/src/pt/teardown.rs                               258 lines  NEEDS_RESET=0
+vmm_smoke/src/pt/cfgshadow.rs                             1073 lines  NEEDS_RESET=0
+vmm_smoke/src/pt/barmirror.rs                              505 lines  NEEDS_RESET=0
+vmm_smoke/src/pt/bookkeep.rs                               350 lines  NEEDS_RESET=0
+vmm_smoke/src/pt/ioapic.rs                                 365 lines  NEEDS_RESET=0
+vmm_smoke/src/pt/msi.rs                                    240 lines  NEEDS_RESET=0
+vmm_smoke/src/iommu.rs                                     653 lines  NEEDS_RESET=0
+kernel/src/vm.rs                                          4329 lines  NEEDS_RESET=0
+kernel/src/vm/guest_apic_runtime.rs                        363 lines  NEEDS_RESET=0
+kernel/src/arch/x86_64/vmx.rs                             2996 lines  NEEDS_RESET=0
+kernel/src/arch/x86_64/svm.rs                             1932 lines  NEEDS_RESET=0
+kernel/src/arch/x86_64/vmxrun.rs                          1562 lines  NEEDS_RESET=0
+TOTAL lines=60737  NEEDS_RESET=51  (re-aimed doc values: 60737 / 51 -- exact)

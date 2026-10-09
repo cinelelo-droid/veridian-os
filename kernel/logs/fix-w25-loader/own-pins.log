@@ -1,0 +1,13 @@
+test r_fix_w25_loader::tests::fix_ld1_initramfs_window_checked_and_bounded ... ok
+test r_fix_w25_loader::tests::fix_ld1_initramfs_map_rolls_back ... ok
+test r_fix_w25_loader::tests::fix_audit_pin_untouched_and_flips ... ok
+test r_fix_w25_loader::tests::fix_ld2_user_data_windows_nx ... ok
+test r_fix_w25_loader::tests::fix_ld5_load_elf_honest_errors ... ok
+test r_fix_w25_loader::tests::fix_ld4_entry_inside_exec_byte_range ... ok
+test r_fix_w25_loader::tests::fix_ld4_pflags_zero_materializes_nothing ... ok
+test r_fix_w25_loader::tests::fix_ld3_spawn_rsp_abi_aligned ... ok
+test r_fix_w25_loader::tests::fix_declared_files_only ... ok
+test r_fix_w25_loader::tests::fix_scope_grant_confined ... ok
+test r_fix_w25_loader::tests::fix_findings_verbatim ... ok
+test r_fix_w25_loader::tests::fix_bookkeeping ... ok
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 14024 filtered out; finished in 0.02s
