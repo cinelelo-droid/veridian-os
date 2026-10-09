@@ -558,9 +558,13 @@ mod tests {
             lib.contains("\"r_rev_w25_fix_vspace_ucv\""),
             "MODS admit missing"
         );
+        // Re-aim (merge-corr-w25-fix-vspace-ucv integrator): armed-literal
+        // superseded -- the corr lane's own END decl now follows; same
+        // successor_admits hatch the fix lanes carry.
+        let last_mod = lib.trim_end().lines().last().unwrap_or("").trim();
         assert!(
-            lib.trim_end()
-                .ends_with("pub mod r_rev_w25_fix_vspace_ucv;"),
+            last_mod == "pub mod r_rev_w25_fix_vspace_ucv;"
+                || crate::successor_admits(last_mod),
             "END decl missing"
         );
         assert!(
