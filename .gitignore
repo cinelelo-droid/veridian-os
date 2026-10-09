@@ -3047,3 +3047,13 @@ kernel/logs/w13-virtio-rng/**/target/
 # fix-component-parser sidecar rides kernel/logs/
 # solo-integration/ (not the lane's own dir):
 !kernel/logs/solo-integration/fix-component-parser.cmd.txt
+# rev-w25-fix-component-parser gate logs ride kernel/logs/
+# rev-w25-fix-component-parser/ (brace line kept verbatim for the
+# sibling convention; the unbraced twins follow because git
+# wildmatch never expands braces in gitignore):
+!kernel/logs/rev-w25-fix-component-parser/**/*.{log,txt}
+!kernel/logs/rev-w25-fix-component-parser/**/*.log
+!kernel/logs/rev-w25-fix-component-parser/**/*.txt
+# rev-w25-fix-component-parser sidecar rides kernel/logs/
+# solo-integration/ (not the lane's own dir):
+!kernel/logs/solo-integration/rev-w25-fix-component-parser.cmd.txt

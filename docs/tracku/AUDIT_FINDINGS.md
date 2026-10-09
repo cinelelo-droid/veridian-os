@@ -369,3 +369,12 @@ Hostile re-verification of merge 38b56c569 (w25-fix-untyped-retype chain) -- REV
 | F-UR-REV-2 | n | frames table unquota'd for Frame/IoMem retype products (12,288 shared slots; F-UR-2 class, disclosed scope cut) | cap registries | corr queued | OPEN |
 | F-UR-REV-3 | nn | audit F-UR-1/2 pin anchors stale after heal | r_audit_untyped_retype.rs | healed inline post-#754 | MERGED |
 | F-UR-REV-4 | nn | up-to-1-GiB scrub under the single CAP_SPACE lock, bound unaccounted (latency/DoS residual) | untyped retype scrub arm | corr queued | OPEN |
+
+### rev-w25-fix-component-parser (PR #756)
+
+Hostile re-verification of merge f290658c5 (w25-fix-component-parser chain) -- CLEAN 0c/0M/0m/1n/1nn. All F-CP heal sites re-derived on the merged bytes; merge union byte-honest (four kernel/src grant files identical to lane tip; kernel/src delta confined to the declared grant).
+
+| ID | Sev | Finding | Site | Fix lane | Status |
+|----|-----|---------|------|----------|--------|
+| F-CPFX-REV-1 | n | TRACK-U `w25-fix-component-parser` row restates "10 tests" but `r_fix_w25_component_parser` carries 11 `#[test]` fns (the lane's own sidecar tail reads "running 11 tests ... 11 passed"); doc drift only | TRACK-U-NATIVE-USERLAND.md :1617 | corr queued | OPEN |
+| F-CPFX-REV-2 | nn | `r_audit_component_parser::findings_rows_present` asserts every F-CP row ends `\| OPEN \|` but this merge flipped the rows to `\| MERGED (PR #756) \|` -- audit module 15/16 at merged tip vs the claimed 16/16 (F-UR-REV-3 class; pin-file heal only) | kernel/tests/r01a-host/src/r_audit_component_parser.rs:174 | corr queued | OPEN |
