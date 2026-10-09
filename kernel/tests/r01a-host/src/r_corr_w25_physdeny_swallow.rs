@@ -53,7 +53,7 @@ mod tests {
     /// literal lane window `LANE_FORK..LANE_HEAD`, never a
     /// moving HEAD or a merge-base. Sentinel until the
     /// records commit lands, then frozen to its sha.
-    const LANE_HEAD: &str = "TBD-UNSET";
+    const LANE_HEAD: &str = "b939de40805ce8a43dec76f29cfa51fd55e3462c";
     /// The integration tip this lane branched off --
     /// `wave1/integration` at dispatch (`28e5a5942`, the
     /// rev-w25-fix-pci-config merge tip).
@@ -199,10 +199,7 @@ mod tests {
             "push_deny(start, end)?",
             "push_deny(ecam.base_address, end)?",
         ] {
-            assert!(
-                build.contains(needle),
-                "propagating push missing: {needle}"
-            );
+            assert!(build.contains(needle), "propagating push missing: {needle}");
         }
         assert_eq!(
             build.matches("push_deny(start, end)?").count(),

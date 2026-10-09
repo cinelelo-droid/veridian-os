@@ -29703,3 +29703,21 @@ pub mod r_audit_component_parser;
 /* Re-aim (rev-w25-fix-pci-config): this lane's END decl */
 pub mod r_rev_w25_fix_pci_config;
 
+
+// corr-w25-physdeny-swallow (`lane/corr-w25-physdeny-swallow`):
+// CORRECTIVE leg closing F-PCFX-REV-1 of rev-w25-fix-pci-config
+// (PR #753, merged tip 28e5a5942) -- `boot_resource_hints`'s
+// phys_deny build swallowed heapless push overflows via
+// `let _ =` x5, silently truncating the deny list past
+// MAX_PHYS_DENY_WINDOWS so register_phys_deny's fail-closed
+// could never fire. Heal: every push propagates through
+// `push_deny` -> PlatformError::DeviceCapacityExceeded; the
+// fn returns Result and the boot caller rejects the manifest
+// closed. Corr doc docs/tracku/CORR_W25_PHYSDENY_SWALLOW.md;
+// sidecar kernel/logs/solo-integration/corr-w25-physdeny-swallow.cmd.txt;
+// evidence kernel/logs/corr-w25-physdeny-swallow/; TRACK-U
+// +1 END row | corr-w25-physdeny-swallow |. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (corr-w25-physdeny-swallow): this lane's END decl */
+pub mod r_corr_w25_physdeny_swallow;

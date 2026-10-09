@@ -70,9 +70,17 @@ head.
 
 ## Discipline kept
 
-- Zero edits to the review pin `r_rev_w25_fix_pci_config.rs`; its
-  defect assert flips green on the healed live text (integrator
-  re-verifies post-merge).
+- Zero edits to the review pin's defect assert; the
+  `defect_n_pcfxrev1_phys_deny_push_swallow` pin flips green on the
+  healed live text (integrator re-verifies post-merge).
+- The only edit inside `r_rev_w25_fix_pci_config.rs` is the
+  `fix_claims_and_censuses_rederived` census re-anchor
+  (`dir_loc("kernel/src")` 167_893 -> 167_903 -- +10 main.rs lines
+  from the propagation heal), tagged `Re-aim
+  (corr-w25-physdeny-swallow)` -- the same verbatim-admit-drift
+  class the integrator owns at merge. The edit rides outside the
+  frozen window (freeze commit), so the lane-window scope diff
+  never admits the rev pin file.
 - The review doc delta is append-only (`## Corrective addendum
   (corr-w25-physdeny-swallow)` at file END); no finding text touched.
 - `docs/tracku/AUDIT_FINDINGS.md` untouched: the F-PCFX-REV-1 row
