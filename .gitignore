@@ -2655,3 +2655,15 @@ kernel/logs/w13-virtio-rng/**/target/
 # corr-w25-fix-vspace-ucv sidecar rides kernel/logs/
 # solo-integration/ (not the lane's own dir):
 !kernel/logs/solo-integration/corr-w25-fix-vspace-ucv.cmd.txt
+
+# audit-merge-25-w1 evidence dir under
+# kernel/logs/audit-merge-25-w1/.
+!kernel/logs/audit-merge-25-w1/**/*.{log,txt}
+# (unbraced twins: this git's wildmatch does not expand
+# {log,txt}, so the brace negation alone leaves *.log
+# ignored -- these two lines are what un-ignore)
+!kernel/logs/audit-merge-25-w1/**/*.log
+!kernel/logs/audit-merge-25-w1/**/*.txt
+# audit-merge-25-w1 sidecar rides kernel/logs/
+# solo-integration/ (not the lane's own dir):
+!kernel/logs/solo-integration/audit-merge-25-w1.cmd.txt
