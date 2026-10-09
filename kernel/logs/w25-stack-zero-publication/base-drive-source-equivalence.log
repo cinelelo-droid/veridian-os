@@ -1,0 +1,5 @@
+The original 19-case baseline drive used cba195f5; these exact production inputs are unchanged in clean full-suite baseline 8f2f5163.
+kernel/src/mm/pmm.rs SHA256 d0918255f476c0356e8cfdcff7efc867aa496899a2e36160ab1fafd97868afd1 identical
+kernel/src/mm/vmm.rs SHA256 aad155605d47dd400be6f3f47411ad8efbe41b7f5809919e879ea5b0d532ea95 identical
+kernel/src/syscall/mod.rs SHA256 ce569097b0aaa43f068928ca92e24c33d6b7446c2235843b4903ba78f83c49ae identical
+kernel/src/component/consumer.rs SHA256 acb2d17077dd730f8c4e9f82f0397e71a9469b09b2a854300ea91ad349aab8cf identical

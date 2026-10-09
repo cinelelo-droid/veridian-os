@@ -1,0 +1,30 @@
+BASE 8f2f5163: (13093, 930, 19)
+CONTENT e94765b8: (13092, 935, 19)
+Head-only: 5; base-only: 0
+
+r_comp_audit1::tests::f_comp_1_1_record_armed_before_check_and_rollback_only_covers_spawned
+
+thread 'r_comp_audit1::tests::f_comp_1_1_record_armed_before_check_and_rollback_only_covers_spawned' (220948) panicked at src/r_comp_audit1.rs:173:9:
+assertion failed: flat_c.contains("pmm.allocate(0)")
+
+r_mem_r1_corr::tests::rev1_3_detector_offline_degrades_not_wedges
+
+thread 'r_mem_r1_corr::tests::rev1_3_detector_offline_degrades_not_wedges' (234377) panicked at src/r_mem_r1_corr.rs:252:9:
+a silent free discard survives
+
+r_mem_r1_corr::tests::rev1_5_7_minors_dispositioned
+
+thread 'r_mem_r1_corr::tests::rev1_5_7_minors_dispositioned' (234379) panicked at src/r_mem_r1_corr.rs:321:13:
+a silent free discard survives in kernel/src/mm/pmm.rs
+
+r_mem_rev1::tests::rev1_3_detector_offline_wedge_anchors
+
+thread 'r_mem_rev1::tests::rev1_3_detector_offline_wedge_anchors' (234385) panicked at src/r_mem_rev1.rs:331:9:
+assertion failed: !flat_pmm.contains("let_=self.free(")
+
+r_mem_rev1::tests::rev1_7_doc_drift_anchors
+
+thread 'r_mem_rev1::tests::rev1_7_doc_drift_anchors' (234389) panicked at src/r_mem_rev1.rs:494:9:
+assertion failed: !flat_pmm.contains("let_=self.free(")
+
+BASE-ONLY WITNESSES

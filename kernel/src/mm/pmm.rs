@@ -949,9 +949,12 @@ impl BuddyAllocator {
     pub(crate) fn allocate_zeroed_page(&mut self) -> Option<PhysAddr> {
         let phys = self.allocate(0)?;
         let Some(virt) = phys.checked_to_virt() else {
-            // No mapping or external owner has received this allocation.
-            // A refused free conservatively retains it; never return it.
-            let _ = self.free(phys, 0);
+            // Free-list reinsertion also needs a valid direct-map address.
+            // Keep this unpublished allocation reserved when it is unproven.
+            crate::serial_println!(
+                "[PMM] zeroed page retained: direct-map conversion refused for {}",
+                phys,
+            );
             return None;
         };
         // SAFETY: allocate(0) reserved one aligned, exclusively owned RAM

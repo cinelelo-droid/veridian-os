@@ -170,7 +170,9 @@ mod tests {
         );
         assert!(flat_c.contains("crate::mm::vmm::create_new_vspace(None)"));
         assert!(flat_c.contains("crate::cap::space::create_minimal_root_cspace()"));
-        assert!(flat_c.contains("pmm.allocate(0)"));
+        // Re-aim (w25-stack-zero-publication): the same one-page PMM
+        // acquisition clears private stack data before any user leaf.
+        assert!(flat_c.contains("pmm.allocate_zeroed_page()"));
         assert!(flat_c.contains("vmm.map_page(va,stack_frames[p],flags)"));
         assert!(flat_c.contains("crate::sched::scheduler::create_user_thread("));
         // The caller rollback covers only already-pushed

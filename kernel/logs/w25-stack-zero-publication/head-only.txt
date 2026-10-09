@@ -1,0 +1,5 @@
+r_comp_audit1::tests::f_comp_1_1_record_armed_before_check_and_rollback_only_covers_spawned
+r_mem_r1_corr::tests::rev1_3_detector_offline_degrades_not_wedges
+r_mem_r1_corr::tests::rev1_5_7_minors_dispositioned
+r_mem_rev1::tests::rev1_3_detector_offline_wedge_anchors
+r_mem_rev1::tests::rev1_7_doc_drift_anchors

@@ -2,15 +2,30 @@ TIMESTAMP: 2026-10-09 UTC
 RUNNER: managed cloud workspace; nightly-2026-09-02; no QEMU/KVM
 BASE: 8f2f5163c7fcaaa9ec05d540ad5b8c160e8ea138 (published stack retention plus latest observed integration 5d2b61e4)
 BRANCH: corr/w25-stack-zero-publication
-COMMITS: content/gate receipts appended after validation
+COMMITS: e94765b899c63351d232ee14d9ba80a008c972dc initial zeroing content; final guard and paired receipts committed after validation
 SCOPE: PMM private zeroed 4 KiB allocation; automatic/component stack callers; inherited retention driver source seams; new byte-level driver/pins; R0_14 mm/syscall/total census; naming record/manifest and END admissions
 never_touched: syscall constants, wire types, register maps, authority checks, stack addresses/flags, general/color allocation and FrameAllocator trait, TLB hardware, scheduler protocol, unrelated defect assertions
 
 Baseline common 19 cases: 17 passed / 2 failed, both publication-byte checks.
-Corrected common 19: all passed; plus three private allocation/address/refund controls, 22/0.
+Corrected common 19: all passed; plus three private allocation/address controls, 22/0; final address-refusal semantics recorded below.
 Prior retention replay: 17/0 with actual PMM helper extracted; only source-extraction/host-address seams changed.
 Default kernel check PASS; eleven-package featured check incl component-manifest PASS 10.66s; featured release PASS 24.03s.
 Feature flags: r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor-svm,hypervisor-vmx,vspace-map-anon,bringup-self-tests,component-manifest.
 Scoped rebake: two drifted rows (SYS_TCB_CONFIGURE body + naming record), one marker; no wire change.
-Four generated-source mutants and final host comparisons pending receipts below. Heavy compilers serialized, neutral /tmp host cwd, CARGO_INCREMENTAL=0 and RUST_MIN_STACK=16777216.
-Raw originals remain in /workspace/scratch/stack-zero-*; checked-in copies strip line-end whitespace/terminal blank lines only. No recovery queue for refund refusal or existing uncertainty pins; no hardware claim.
+Initial content receipts above; final generated-source mutants and host comparisons recorded below. Heavy compilers serialized, neutral /tmp host cwd, CARGO_INCREMENTAL=0 and RUST_MIN_STACK=16777216.
+Raw originals remain in /workspace/scratch/stack-zero-*; checked-in copies strip line-end whitespace/terminal blank lines only. No recovery queue for conversion refusal or existing uncertainty pins; no hardware claim.
+
+CLEAN FULL PAIR: source/docs/HEAD immutable for both runs; heavy compilers serialized.
+BASE 8f2f5163: 13093 passed / 930 failed / 19 ignored, 1844.24s.
+INITIAL CONTENT e94765b8: 13092 passed / 935 failed / 19 ignored, 1838.85s.
+FAILURE SETS: 5 head-only / 0 base-only / 930 common; 668 identical normalized witnesses / 262 changed, 30 delta groups inspected. Only repo/target paths and panic thread IDs normalized.
+HEAD-ONLY REPAIRS: one allocation-name re-aim preserving all other component-audit assertions; four verbatim memory audits now pass because conversion refusal retains with a PMM diagnostic and performs no free-list write or silent free-result discard.
+POST-SUITE GUARD: PMM +3 lines over e947; mm/ LoC 6883, kernel/src newline LoC 167392; SYS_TCB_CONFIGURE body/naming record unchanged. Diagnostic lock edge already exists in PMM.
+FINAL LIVE BODY: common 19/0 plus three private-page/automatic/component-conversion cases = 22/0; previous retention drive 17/0. Conversion refusal executes zero free attempts and never publishes the reserved page.
+FINAL MUTANTS: auto raw allocation 19/3; component raw allocation 20/2; 4095-byte clear 18/4; conversion guard bypass 20/2. All compile, assertion exit101. Portable builder recorded in fixtures; bypass retains live backing. Initial e947 conversion mutant receipt is superseded because it returned freed host backing.
+FINAL BUILDS: default kernel check PASS 1.39s; featured eleven-package check including component-manifest PASS 2.64s; featured kernel release PASS 24.50s.
+FINAL HOST: 55 passed / 0 failed, 3.87s; new/earlier lifetime lanes, ABI/VMM/reclaim/loader census plus all five initial head-only failures. No unrelated red threshold/assertion changed.
+FULL SUITE LIMIT: the complete pair predates the final guard and one source-pin repair; full suite not rerun and no final global failure count inferred. Raw originals retained, checked-in copies strip edge whitespace/terminal empty lines only. No hardware or integration-merge claim.
+REPLAY: host cargo from neutral /tmp with CARGO_INCREMENTAL=0, RUST_MIN_STACK=16777216, explicit R01A_HOST_REPO_ROOT and CARGO_TARGET_DIR. Final test names appear in final-targeted.log.
+COMMAND (neutral /tmp, cargo env sourced): CARGO_INCREMENTAL=0 RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/workspace/veridian-stack-zero CARGO_TARGET_DIR=/workspace/scratch/map-retention-base-target cargo test --manifest-path /workspace/veridian-stack-zero/kernel/tests/r01a-host/Cargo.toml --lib -- r_corr_w25_stack_zero_publication r_corr_w25_stack_map_retention r_corr_w25_frame_map_retention r_corr_w25_huge_mmio_retention r_corr_w25_map_table_retention abi_gates r_w25_vmm_atomicity r19_reclaim_a2 r_audit_loader::tests::lexical_recount_matches_doc r_comp_audit1::tests::f_comp_1_1_record_armed_before_check_and_rollback_only_covers_spawned r_mem_r1_corr::tests::rev1_3_detector_offline_degrades_not_wedges r_mem_r1_corr::tests::rev1_5_7_minors_dispositioned r_mem_rev1::tests::rev1_3_detector_offline_wedge_anchors r_mem_rev1::tests::rev1_7_doc_drift_anchors --test-threads=1
+ABI provenance and publication receipts appended after committing the reviewed result.

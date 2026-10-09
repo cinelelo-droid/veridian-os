@@ -90,19 +90,22 @@ fn address_conversion_refusal_returns_no_page_and_never_maps() {
     let root = setup();
     DIRECT_MAP_OK.store(false, Ordering::Relaxed);
     assert_eq!(auto_stack(root, VirtAddr::new(AUTO_VA)), u64::MAX);
-    assert_eq!(PMM.lock().live.len(), 1);
-    assert_eq!(PMM.lock().freed.len(), 1);
+    assert_eq!(PMM.lock().live.len(), 2);
+    assert!(PMM.lock().freed.is_empty());
+    assert_eq!(PMM.lock().free_attempts, 0);
     assert!(CALLS.lock().is_empty());
 }
 #[test]
-fn refused_refund_retains_unpublished_page_and_returns_none() {
+fn component_conversion_refusal_retains_unpublished_page_and_never_maps() {
     let root = setup();
     DIRECT_MAP_OK.store(false, Ordering::Relaxed);
     PMM.lock().refuse_free = true;
-    assert_eq!(auto_stack(root, VirtAddr::new(AUTO_VA)), u64::MAX);
+    assert!(spawn_stack(root).is_err());
     assert_eq!(PMM.lock().live.len(), 2);
     assert!(PMM.lock().freed.is_empty());
+    assert_eq!(PMM.lock().free_attempts, 0);
     assert!(CALLS.lock().is_empty());
+    assert_eq!(DESTROYS.lock().len(), 1);
 }
 ''',
     "@@ALLOC_ZEROED@@": item(pmm, "    pub(crate) fn allocate_zeroed_page(")

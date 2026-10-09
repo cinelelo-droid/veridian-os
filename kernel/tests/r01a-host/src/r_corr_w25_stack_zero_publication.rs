@@ -53,7 +53,7 @@ mod tests {
     fn failed_conversion_never_returns_or_maps_uncleared_data() {
         cases(&[
             "address_conversion_refusal_returns_no_page_and_never_maps",
-            "refused_refund_retains_unpublished_page_and_returns_none",
+            "component_conversion_refusal_retains_unpublished_page_and_never_maps",
         ]);
     }
 
@@ -77,6 +77,15 @@ mod tests {
         let body = &pmm[begin..pmm[begin..].find("\n    }").unwrap() + begin];
         assert!(body.find("write_bytes").unwrap() < body.find("Some(phys)").unwrap());
         assert!(!body.contains("PMM.lock()"), "allocator self-lock cycle");
+        let refusal = &body[..body.find("// SAFETY:").unwrap()];
+        assert!(
+            !refusal.contains("self.free("),
+            "unproven direct-map free-list write"
+        );
+        assert!(
+            refusal.contains("zeroed page retained"),
+            "missing retention diagnostic"
+        );
         let record = read_anchor("docs/tracku/W25_STACK_ZERO_PUBLICATION.md");
         for name in [
             "F-STACK-ZERO-1",

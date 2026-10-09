@@ -73,9 +73,10 @@ struct Pmm {
     alloc_calls: usize,
     allocated: Vec<u64>,
     refuse_free: bool,
+    free_attempts: usize,
 }
 impl Pmm {
-    const fn new() -> Self { Self { live: BTreeMap::new(), freed: Vec::new(), budget: None, alloc_calls: 0, allocated: Vec::new(), refuse_free: false } }
+    const fn new() -> Self { Self { live: BTreeMap::new(), freed: Vec::new(), budget: None, alloc_calls: 0, allocated: Vec::new(), refuse_free: false, free_attempts: 0 } }
     fn allocate_with_color(&mut self, _order: u8, _color: Option<usize>) -> Option<PhysAddr> {
         self.alloc_calls += 1;
         if let Some(ref mut remaining) = self.budget {
@@ -99,6 +100,7 @@ impl Pmm {
     }
     @@ALLOC_ZEROED@@
     fn free<O>(&mut self, phys: PhysAddr, _order: O) -> Result<(), &'static str> {
+        self.free_attempts += 1;
         if self.refuse_free { return Err("refund refused"); }
         let layout = self.live.remove(&phys.0).ok_or("double or foreign free")?;
         self.freed.push(phys.0);
