@@ -358,3 +358,14 @@ Hostile re-verification of merge adaf5a7cf (w25-fix-pci-config chain) -- CLEAN 0
 | ID | Sev | Finding | Site | Fix lane | Status |
 |----|-----|---------|------|----------|--------|
 | F-PCFX-REV-1 | n | phys_deny push swallow -- a phys_deny-table-full push drops the denial silently (bounded; table is 16-deep) | platform/device_tree.rs phys_deny path | corr queued on next slot | OPEN |
+
+### rev-w25-fix-untyped-retype (PR #754)
+
+Hostile re-verification of merge 38b56c569 (w25-fix-untyped-retype chain) -- REVISE 0C/0M/0m/2n/2nn. All 7 heals verified correct as designed (scrub-at-carve ordering/extent/coverage, quota parent+pre-watermark, guards/fallback/new()).
+
+| ID | Sev | Finding | Site | Fix lane | Status |
+|----|-----|---------|------|----------|--------|
+| F-UR-REV-1 | n | KERNEL_OWNED_MMIO misses kernel-programmed DMAR/HPET/ECAM windows -- slot-20 foreign-untyped scan admits an overlap the fix intended to refuse | cap/space.rs guard set | corr queued | OPEN |
+| F-UR-REV-2 | n | frames table unquota'd for Frame/IoMem retype products (12,288 shared slots; F-UR-2 class, disclosed scope cut) | cap registries | corr queued | OPEN |
+| F-UR-REV-3 | nn | audit F-UR-1/2 pin anchors stale after heal | r_audit_untyped_retype.rs | healed inline post-#754 | MERGED |
+| F-UR-REV-4 | nn | up-to-1-GiB scrub under the single CAP_SPACE lock, bound unaccounted (latency/DoS residual) | untyped retype scrub arm | corr queued | OPEN |
