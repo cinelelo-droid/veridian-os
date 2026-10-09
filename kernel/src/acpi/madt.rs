@@ -226,6 +226,15 @@ pub fn parse(bytes: &[u8]) -> Result<Madt, MadtError> {
         match kind {
             TYPE_LOCAL_APIC => {
                 require_len(entry, 8, kind)?;
+                // F-ACFIX-REV-6 (corr-w25-acfix-rev): 0xFF is the
+                // xAPIC id-space's not-usable sentinel -- a record
+                // naming it must not mint a boot candidate, same
+                // defect class as the x2APIC u32::MAX arm.
+                if entry[3] == 0xFF {
+                    return Err(MadtError::ReservedApicId {
+                        apic_id: 0xFF,
+                    });
+                }
                 push(
                     &mut madt.cpus,
                     RawCpu {
@@ -286,6 +295,12 @@ pub fn parse(bytes: &[u8]) -> Result<Madt, MadtError> {
             }
             TYPE_LAPIC_ADDRESS_OVERRIDE => {
                 require_len(entry, 12, kind)?;
+                // F-ACFIX-REV-5 (corr-w25-acfix-rev): reserved u16
+                // entry[2..4] -- nonzero is a spec violation like
+                // every other reserved field in this sweep.
+                if read_u16(entry, 2).unwrap() != 0 {
+                    return Err(MadtError::ReservedByteNonzero { kind });
+                }
                 let address = read_u64(entry, 4).unwrap();
                 if address == 0 {
                     return Err(MadtError::InvalidLapicAddress);
@@ -294,6 +309,12 @@ pub fn parse(bytes: &[u8]) -> Result<Madt, MadtError> {
             }
             TYPE_LOCAL_X2APIC => {
                 require_len(entry, 16, kind)?;
+                // F-ACFIX-REV-5 (corr-w25-acfix-rev): reserved u16
+                // entry[2..4] -- nonzero is a spec violation like
+                // every other reserved field in this sweep.
+                if read_u16(entry, 2).unwrap() != 0 {
+                    return Err(MadtError::ReservedByteNonzero { kind });
+                }
                 // F-ACPI-5 (w25-fix-acpi-firmware): 0xFFFF_FFFF is
                 // the x2APIC "not present" sentinel -- refuse it as a
                 // CPU id before it mints a boot candidate.
@@ -315,6 +336,12 @@ pub fn parse(bytes: &[u8]) -> Result<Madt, MadtError> {
             }
             TYPE_LOCAL_X2APIC_NMI => {
                 require_len(entry, 12, kind)?;
+                // F-ACFIX-REV-5 (corr-w25-acfix-rev): reserved bytes
+                // entry[9..12] -- nonzero is a spec violation like
+                // every other reserved field in this sweep.
+                if entry[9..12].iter().any(|b| *b != 0) {
+                    return Err(MadtError::ReservedByteNonzero { kind });
+                }
                 push(
                     &mut madt.nmis,
                     NmiDescriptor {

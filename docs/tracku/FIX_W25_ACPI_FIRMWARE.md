@@ -79,11 +79,21 @@ checksum-valid fake table in Usable RAM.
 
 **Heal.** `mm::phys_window_is_acpi_data` requires the
 SDT-header window to be contained in one
-AcpiReclaimable/AcpiNvs/Reserved region; the gate sits
+AcpiReclaimable/AcpiNvs region (corr-w25-acfix-rev,
+F-ACFIX-REV-3: `Reserved` moved out of this class -- the
+bootloader maps every unenumerated UEFI type to Reserved,
+which covers chipset apertures on real firmware; the class
+now stays disjoint from the device-mmio class, which keeps
+Reserved as its documented carve-out); the gate sits
 between the `table_phys == 0` skip and `read_descriptor`
 inside `enumerate_root`. A refused phys skips its entry
 (serial-noted) -- one bogus pointer cannot sink the walk;
 `BOOT_INFO` absent skips all entries (fail closed).
+Corr addendum: F-ACFIX-REV-2 gates the root table phys
+(the firmware-controlled rsdp address) before
+`read_descriptor`, and gates the declared-length body
+extent `phys`+`length` inside `read_descriptor` so a
+tail-parked header cannot read across a region boundary.
 
 ## F-ACPI-3 (n) -- cap truncation drops denial-carrying records
 
@@ -95,11 +105,16 @@ claimed by an earlier include-all unit.
 **Heal.** Denial-carrying caps refuse: the DMAR structures
 list and `rmrrs` list return `Err(AcpiError::InvalidDmar)`
 on overflow; the IVRS `blocks` list and `ivmds` list return
-`Err(AcpiError::InvalidIvrs)`. Descriptive caps
-(`drhds`/`ivhds`) keep warn+under-claim -- dropping a
-discovered unit under-claims coverage, which is already
-fail-closed. The MCFG entries and device-scope caps were
-enumerated as under-claim-only and are unchanged.
+`Err(AcpiError::InvalidIvrs)`.
+Corr addendum (F-ACFIX-REV-7): the outer `structures`/
+`blocks` list cap is itself denial-carrying and refuses the
+whole table BEFORE record classification -- the
+warn+under-claim boundary applies only to the inner
+descriptive (`drhds`/`ivhds`) lists, which keep
+warn+under-claim: dropping a discovered unit under-claims
+coverage, which is already fail-closed. The MCFG entries
+and device-scope caps were enumerated as under-claim-only
+and are unchanged.
 
 ## F-ACPI-4 (n) -- find_table first-match collapses duplicates
 
@@ -112,6 +127,14 @@ serial-warns every shadowed duplicate with its phys, then
 returns the first match unchanged -- detection and
 disclosure without altering precedence semantics any caller
 relies on.
+Corr addendum (F-ACFIX-REV-4): first-match precedence is
+gameable for a signature carrying deny windows -- a shadow
+DMAR/IVRS placed first by the XSDT writer wins while the
+real table's RMRR/IVMD fences never register. A duplicate
+of a fence-carrying signature (DMAR or IVRS) now refuses
+the whole probe (`Err(AcpiError::InvalidSdt)`); descriptive
+signatures keep warn + first-match. `find_table` returns
+`Result<Option<SdtDescriptor>, AcpiError>`.
 
 ## F-ACPI-5 (n) -- x2APIC reserved APIC id accepted
 
