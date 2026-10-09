@@ -140,3 +140,19 @@ POST-PUSH CI NOTE: lane-PR CI on wave1/integration runs ambient
   red (host 15/15, abi-freeze 2/2, tcg-smoke 1/1 fail on every
   recent PR incl. merged ones -- job blobs BlobNotFound,
   infra-level). Local gates above are authoritative.
+
+POST-MERGE NOTE (union-resolve vs origin/wave1/integration @68ae03710):
+Base moved +3 merges during the lane (fix-w25-loader-spawn #779, fix-w25-fault-entry
+#780, rev-w25-fix-irq-ipi #781). Six paths conflicted and were union-resolved
+chronologically (upstream rows/decls first, this lane's at END): TRACK-U rows,
+lib.rs END decl/MODS/ROWS seats, AUDIT_FINDINGS (theirs wholesale + this lane's
+10 F-VS assignee cells re-applied), .gitignore negations, ABI-FREEZE-1.0.md marker
+rows, manifest marker region. Production files auto-merged with zero conflicts;
+sibling heals in tlb.rs/usercopy.rs/cap/space.rs/syscall/mod.rs compile together
+with this lane's heals (cargo check PASS on merged tree).
+Own-pin census cells re-derived live on the merged tip (own pin only; sibling
+literal cells untouched, integrator re-anchors): TRACK-U rows 1_197, pub mod
+decls 1_410, defect sites 1_318+mine, kernel/src loc 171_493.
+Re-verified post-merge: cargo test --lib r_fix_w25_vspace_memory = 15/15;
+tools/check-abi-freeze.sh = PASS (all amendment-covered, surface identical);
+cargo check -p veridian-kernel --target x86_64-unknown-none = clean.
