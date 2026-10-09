@@ -34,7 +34,7 @@ re-reading live text at the review tip:
    waiter loses a signal; refused commits leave the receiver's
    armed TimerEvent.
 6. Re-aims honest -- IDX_ONLY_WAKE_CENSUS 0,0,1 matches recount;
-   DEFECT_IE1_SITES needles live; capspace +29 (=+43/-14 numstat)
+   DEFECT_IE1_SITES needles live; capspace +29 (=+42/-13 numstat)
    and generation +12 verified; sch_rev1/sch_r1_corr needles live.
 
 FINDINGS (recorded for the integrator):

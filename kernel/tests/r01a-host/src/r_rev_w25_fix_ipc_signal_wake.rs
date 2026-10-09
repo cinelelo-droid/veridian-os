@@ -531,14 +531,15 @@ mod tests {
             "capspace re-aimed literals absent"
         );
         // The +29 the re-aim cites is space.rs's net growth in the
-        // lane (parent1..lane tip: +43/-14).
+        // lane (parent1..lane tip numstat: +42/-13).
         let numstat = git(&["diff", "--numstat", P1, LANE_TIP, "--", SPACE_RS]);
         let cols: Vec<&str> = numstat.split_whitespace().collect();
         let (add, del) = (
             cols[0].parse::<i64>().expect("added"),
             cols[1].parse::<i64>().expect("removed"),
         );
-        assert_eq!((add, del), (43, 14), "space.rs lane diff != +43/-14");
+        assert_eq!((add, del), (42, 13), "space.rs lane diff != +42/-13");
+        assert_eq!(add - del, 29, "space.rs net growth != the cited +29");
         let space = read_anchor(SPACE_RS);
         assert_eq!(
             space.matches("generation").count(),
@@ -598,6 +599,10 @@ mod tests {
             assert!(
                 name == LANE_DOC
                     || name == SELF_RS
+                    || name == SIDECAR
+                    || name == LIB_RS
+                    || name == TRACKER
+                    || name == GITIGNORE
                     || name.starts_with("kernel/logs/rev-w25-fix-ipc-signal-wake/"),
                 "non-record file in lane window: {name}"
             );

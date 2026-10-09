@@ -92,8 +92,8 @@ re-derives every claim and carries two expected-red defect pins.
 - **Re-aim honesty.** `IDX_ONLY_WAKE_CENSUS` 6->1 matches the
   recount; the `DEFECT_IE1_SITES` needles are live literals
   (abi.rs:1327/:1345, interrupts.rs:857, space.rs:6531/:6552);
-  `r_audit_capspace` 19,181->19,210 (+29 net = +43/-14 verified
-  in the diff) and `generation` 393->405 (+12 verified);
+  `r_audit_capspace` 19,181->19,210 (+29 net = +42/-13 numstat
+  verified) and `generation` 393->405 (+12 verified);
   `r_sch_rev1`/`r_sch_r1_corr` needles assert the live healed
   shape. Lane logs show own suite 12/12 green.
 
