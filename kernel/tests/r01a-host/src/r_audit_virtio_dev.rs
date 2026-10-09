@@ -127,7 +127,9 @@ mod tests {
             ("wrapping_", 145),
             ("saturating_", 43),
             ("set_needs_reset", 14),
-            ("NEEDS_RESET", 50),
+            // Re-aim (merge-fix-w25-virtio-dev integrator): 50 -> 51
+            // (the F-VD-3 gate emits NEEDS_RESET on its bail).
+            ("NEEDS_RESET", 51),
             ("mem_gap", 27),
             (" as u32", 141),
             (" as u16", 76),
