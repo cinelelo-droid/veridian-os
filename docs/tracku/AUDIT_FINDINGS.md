@@ -327,3 +327,12 @@ Hostile re-verification of the audit-ipc-endpoint chain -- CLEAN 0c/0M/0m/1n. Ev
 | ID | Sev | Finding | Site | Fix lane | Status |
 |----|-----|---------|------|----------|--------|
 | F-IE-REV-1 | n | audit pin bookkeeping raw END asserts displaced by successor landings (ambient verbatim-admit drift) | r_audit_ipc_endpoint.rs bookkeeping | -- | healed inline post-#749 by integrator (successor_admits hatches) | MERGED |
+
+### rev-w25-fix-ipc-signal-wake (PR #751)
+
+Hostile review of fix-w25-ipc-signal-wake (PR #747, merge 8da266a84) -- MERGE SOUND 0C/0M/0m/2n. F-IE-1 closure verified byte-exact (all 5 arms gen-checked, armed-gated); F-IE-4 ruling verified (reclaim wake sole survivor, kernel-spawned, cap-unreachable). Two n findings on the merge surface itself.
+
+| ID | Sev | Finding | Site | Fix lane | Status |
+|----|-----|---------|------|----------|--------|
+| F-ISWR-1 | n | #747 chronological-dedup union dropped ~125 verbatim-identical comment/blank lines (END-decl comment blocks across lanes) + 4 .gitignore lines; dedup UNSAFE for comment/text files | lib.rs END blocks + .gitignore | healed inline post-#751 by integrator (SequenceMatcher union vs P1) | MERGED |
+| F-ISWR-2 | n | TimerEvent keyed (vcpu_idx, cycle_deadline) generation-free -- narrow stale-expiry residual: a timer queued pre-reset can fire at post-reset vcpu | kernel/src/sched/timer.rs + vmx run loop | corr-w25-timer-genkey (queued) | OPEN |
