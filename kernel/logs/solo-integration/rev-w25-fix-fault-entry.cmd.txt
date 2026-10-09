@@ -3,7 +3,7 @@ TIMESTAMP: 2026-10-09T22:20Z
 RUNNER: devin-96cc63332f7b4a1fb55471346b6d55a6
 BASE: a3dd5060e352d6a8793ef5a0dccd772c845c74e5 (merged tip)
 BRANCH: rev/w25-fix-fault-entry
-PR: pending
+PR: #785 (wave1/integration)
 VERDICT: REVISE -- 0C/1M/0m/5n
 
 HOSTILE METHOD:
