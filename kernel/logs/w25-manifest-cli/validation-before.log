@@ -1,0 +1,14 @@
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-cli-base/tools/manifest.py", line 192, in <module>
+    sys.exit(main(sys.argv))
+             ^^^^^^^^^^^^^^
+  File "/workspace/scratch/manifest-cli-base/tools/manifest.py", line 180, in main
+    problems = check(path)
+               ^^^^^^^^^^^
+  File "/workspace/scratch/manifest-cli-base/tools/manifest.py", line 149, in check
+    actual = next(m["kind"] for m in members if m.get("name") == name)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/manifest-cli-base/tools/manifest.py", line 149, in <genexpr>
+    actual = next(m["kind"] for m in members if m.get("name") == name)
+                  ~^^^^^^^^
+KeyError: 'kind'

@@ -1,0 +1,43 @@
+Raw receipts remain in /workspace/scratch.
+Checked-in logs remove trailing spaces/tabs and terminal blank lines only.
+Non-log staging stream snapshots remain byte-exact.
+
+base-tests.log
+  raw: ba546146742ee2e612404c08dc51f31f738630808d612d311c70fd53819c08e8  27901 bytes  /workspace/scratch/manifest-cli-base-tests.log
+  saved: 3bff865d2642514e43f9e039d952f3e1a196b0c0a17d1d99599cea7ac4db43cf  27893 bytes
+head-tests.log
+  raw: c99dc4683104a00b98365c910232e08982851a433f1d742b19f556ada12fb491  2465 bytes  /workspace/scratch/manifest-cli-head-tests.log
+  saved: c99dc4683104a00b98365c910232e08982851a433f1d742b19f556ada12fb491  2465 bytes
+validation-before.log
+  raw: 00320198aca1795e33cb29bb6b80e0fb9da4f69f540fe8b4b52b5223cb369d11  746 bytes  /workspace/scratch/manifest-cli-validation-before.log
+  saved: 00320198aca1795e33cb29bb6b80e0fb9da4f69f540fe8b4b52b5223cb369d11  746 bytes
+validation-after.log
+  raw: a1c1416f29c68e638b26fc07a4b08e0a2aa5d7a2f50fe9e518f1c1b4e4f5382a  48 bytes  /workspace/scratch/manifest-cli-validation-after.log
+  saved: a1c1416f29c68e638b26fc07a4b08e0a2aa5d7a2f50fe9e518f1c1b4e4f5382a  48 bytes
+related-host.log
+  raw: 3051548be763c092c827258fb95eac1f2260fdfcfcdede5147bf4babd816c7ad  406786 bytes  /workspace/scratch/manifest-cli-related-host.log
+  saved: c0fa51051533038259386fe664dfe28a64a741eca548dcef1c8b90adb5659366  406785 bytes
+kernel-check.log
+  raw: 67fbf517d49b775d3fc93df778ddb855191a1e0783f4c776ad4d2064cc76d2ac  196043 bytes  /workspace/scratch/manifest-cli-kernel-check.log
+  saved: 67fbf517d49b775d3fc93df778ddb855191a1e0783f4c776ad4d2064cc76d2ac  196043 bytes
+featured-check.log
+  raw: 2e78568f22ef70e6398014d7c53b92ea9b501763b464e9f579bf4fcb3a4de1bb  403478 bytes  /workspace/scratch/manifest-cli-featured-check.log
+  saved: 2e78568f22ef70e6398014d7c53b92ea9b501763b464e9f579bf4fcb3a4de1bb  403478 bytes
+content-abi.log
+  raw: c4464449a1321586d84b2fb4928cfbabd7ff0c7c3d17dfa88df9b308cf6b3a0f  213 bytes  /workspace/scratch/manifest-cli-content-abi.log
+  saved: c4464449a1321586d84b2fb4928cfbabd7ff0c7c3d17dfa88df9b308cf6b3a0f  213 bytes
+static.log
+  raw: ab97265965dffd477e82bb5a13e67cfb8bbb25c0cd8e91c393ce8552701aed84  413 bytes  /workspace/scratch/manifest-cli-static.log
+  saved: ab97265965dffd477e82bb5a13e67cfb8bbb25c0cd8e91c393ce8552701aed84  413 bytes
+help.log
+  raw: 7f2eacc8107b5abf25f4c54017f5527d741acf27326e140dcb87da03bd8b6a35  506 bytes  /workspace/scratch/manifest-cli-help.log
+  saved: 7f2eacc8107b5abf25f4c54017f5527d741acf27326e140dcb87da03bd8b6a35  506 bytes
+runner-help.log
+  raw: 00507b886b2d622c77462a7247f3cbb99fb066d3a1c2351178a3a1d888331465  1707 bytes  /workspace/scratch/manifest-cli-runner-help.log
+  saved: 00507b886b2d622c77462a7247f3cbb99fb066d3a1c2351178a3a1d888331465  1707 bytes
+base-members.txt
+  raw: c2c48af5518db0d83ab43c43892ccf8b206efe1eec0291ecff4bb53b60d26722  992 bytes  /workspace/scratch/manifest-cli-baseline-members.txt
+  saved: c2c48af5518db0d83ab43c43892ccf8b206efe1eec0291ecff4bb53b60d26722  992 bytes
+head-members.txt
+  raw: c2c48af5518db0d83ab43c43892ccf8b206efe1eec0291ecff4bb53b60d26722  992 bytes  /workspace/scratch/manifest-cli-head-members.txt
+  saved: c2c48af5518db0d83ab43c43892ccf8b206efe1eec0291ecff4bb53b60d26722  992 bytes

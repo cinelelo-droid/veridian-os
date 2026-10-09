@@ -1,0 +1,324 @@
+test_absolute_environment_override_is_supported (__main__.ManifestCLITest.test_absolute_environment_override_is_supported) ... ok
+test_bad_grammar_reports_the_file_and_line (__main__.ManifestCLITest.test_bad_grammar_reports_the_file_and_line) ... ok
+test_default_check_works_outside_the_repository (__main__.ManifestCLITest.test_default_check_works_outside_the_repository) ...
+  test_default_check_works_outside_the_repository (__main__.ManifestCLITest.test_default_check_works_outside_the_repository) (args=()) ... FAIL
+  test_default_check_works_outside_the_repository (__main__.ManifestCLITest.test_default_check_works_outside_the_repository) (args=('check',)) ... FAIL
+test_directory_instead_of_file_reports_an_error (__main__.ManifestCLITest.test_directory_instead_of_file_reports_an_error) ...
+  test_directory_instead_of_file_reports_an_error (__main__.ManifestCLITest.test_directory_instead_of_file_reports_an_error) (command='check') ... FAIL
+  test_directory_instead_of_file_reports_an_error (__main__.ManifestCLITest.test_directory_instead_of_file_reports_an_error) (command='members') ... FAIL
+test_empty_environment_override_does_not_silently_use_the_default (__main__.ManifestCLITest.test_empty_environment_override_does_not_silently_use_the_default) ... FAIL
+test_explicit_path_takes_precedence_over_the_environment (__main__.ManifestCLITest.test_explicit_path_takes_precedence_over_the_environment) ...
+  test_explicit_path_takes_precedence_over_the_environment (__main__.ManifestCLITest.test_explicit_path_takes_precedence_over_the_environment) (command='check') ... FAIL
+  test_explicit_path_takes_precedence_over_the_environment (__main__.ManifestCLITest.test_explicit_path_takes_precedence_over_the_environment) (command='members') ... FAIL
+test_help_does_not_try_to_read_the_manifest (__main__.ManifestCLITest.test_help_does_not_try_to_read_the_manifest) ...
+  test_help_does_not_try_to_read_the_manifest (__main__.ManifestCLITest.test_help_does_not_try_to_read_the_manifest) (flag='--help') ... FAIL
+  test_help_does_not_try_to_read_the_manifest (__main__.ManifestCLITest.test_help_does_not_try_to_read_the_manifest) (flag='-h') ... FAIL
+test_incomplete_member_before_a_complete_duplicate_does_not_crash (__main__.ManifestCLITest.test_incomplete_member_before_a_complete_duplicate_does_not_crash) ... FAIL
+test_invalid_invocations_are_not_ignored (__main__.ManifestCLITest.test_invalid_invocations_are_not_ignored) ...
+  test_invalid_invocations_are_not_ignored (__main__.ManifestCLITest.test_invalid_invocations_are_not_ignored) (args=('unknown',)) ... FAIL
+  test_invalid_invocations_are_not_ignored (__main__.ManifestCLITest.test_invalid_invocations_are_not_ignored) (args=('check', 'extra')) ... FAIL
+  test_invalid_invocations_are_not_ignored (__main__.ManifestCLITest.test_invalid_invocations_are_not_ignored) (args=('--manifest',)) ... FAIL
+  test_invalid_invocations_are_not_ignored (__main__.ManifestCLITest.test_invalid_invocations_are_not_ignored) (args=('--unknown',)) ... FAIL
+test_members_preserves_order_features_and_optional_defaults (__main__.ManifestCLITest.test_members_preserves_order_features_and_optional_defaults) ... FAIL
+test_members_remains_a_seven_column_stream (__main__.ManifestCLITest.test_members_remains_a_seven_column_stream) ... FAIL
+test_missing_file_reports_an_error_without_a_traceback (__main__.ManifestCLITest.test_missing_file_reports_an_error_without_a_traceback) ...
+  test_missing_file_reports_an_error_without_a_traceback (__main__.ManifestCLITest.test_missing_file_reports_an_error_without_a_traceback) (command='check') ... FAIL
+  test_missing_file_reports_an_error_without_a_traceback (__main__.ManifestCLITest.test_missing_file_reports_an_error_without_a_traceback) (command='members') ... FAIL
+test_non_utf8_manifest_reports_a_decode_error (__main__.ManifestCLITest.test_non_utf8_manifest_reports_a_decode_error) ... ok
+test_quickstart_program_example_is_accepted_verbatim (__main__.ManifestCLITest.test_quickstart_program_example_is_accepted_verbatim) ... FAIL
+test_relative_environment_override_uses_the_working_directory (__main__.ManifestCLITest.test_relative_environment_override_uses_the_working_directory) ... ok
+test_relative_explicit_path_with_spaces_and_option_order (__main__.ManifestCLITest.test_relative_explicit_path_with_spaces_and_option_order) ...
+  test_relative_explicit_path_with_spaces_and_option_order (__main__.ManifestCLITest.test_relative_explicit_path_with_spaces_and_option_order) (args=('check', '--manifest', 'profile with spaces.toml')) ... FAIL
+  test_relative_explicit_path_with_spaces_and_option_order (__main__.ManifestCLITest.test_relative_explicit_path_with_spaces_and_option_order) (args=('--manifest', 'profile with spaces.toml', 'check')) ... FAIL
+  test_relative_explicit_path_with_spaces_and_option_order (__main__.ManifestCLITest.test_relative_explicit_path_with_spaces_and_option_order) (args=('--manifest', 'profile with spaces.toml')) ... FAIL
+test_wrong_roster_and_program_operand_are_still_rejected (__main__.ManifestCLITest.test_wrong_roster_and_program_operand_are_still_rejected) ... ok
+
+======================================================================
+FAIL: test_default_check_works_outside_the_repository (__main__.ManifestCLITest.test_default_check_works_outside_the_repository) (args=())
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-cli-base/tools/test-manifest.py", line 66, in test_default_check_works_outside_the_repository
+    self.assertEqual(result.returncode, 0, result.stderr)
+AssertionError: 1 != 0 : Traceback (most recent call last):
+  File "/workspace/scratch/manifest-cli-base/tools/manifest.py", line 192, in <module>
+    sys.exit(main(sys.argv))
+             ^^^^^^^^^^^^^^
+  File "/workspace/scratch/manifest-cli-base/tools/manifest.py", line 180, in main
+    problems = check(path)
+               ^^^^^^^^^^^
+  File "/workspace/scratch/manifest-cli-base/tools/manifest.py", line 112, in check
+    _, members = parse(path)
+                 ^^^^^^^^^^^
+  File "/workspace/scratch/manifest-cli-base/tools/manifest.py", line 68, in parse
+    with open(path, "r", encoding="utf-8") as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'manifest/userland.toml'
+
+
+======================================================================
+FAIL: test_default_check_works_outside_the_repository (__main__.ManifestCLITest.test_default_check_works_outside_the_repository) (args=('check',))
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-cli-base/tools/test-manifest.py", line 66, in test_default_check_works_outside_the_repository
+    self.assertEqual(result.returncode, 0, result.stderr)
+AssertionError: 1 != 0 : Traceback (most recent call last):
+  File "/workspace/scratch/manifest-cli-base/tools/manifest.py", line 192, in <module>
+    sys.exit(main(sys.argv))
+             ^^^^^^^^^^^^^^
+  File "/workspace/scratch/manifest-cli-base/tools/manifest.py", line 180, in main
+    problems = check(path)
+               ^^^^^^^^^^^
+  File "/workspace/scratch/manifest-cli-base/tools/manifest.py", line 112, in check
+    _, members = parse(path)
+                 ^^^^^^^^^^^
+  File "/workspace/scratch/manifest-cli-base/tools/manifest.py", line 68, in parse
+    with open(path, "r", encoding="utf-8") as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'manifest/userland.toml'
+
+
+======================================================================
+FAIL: test_directory_instead_of_file_reports_an_error (__main__.ManifestCLITest.test_directory_instead_of_file_reports_an_error) (command='check')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-cli-base/tools/test-manifest.py", line 154, in test_directory_instead_of_file_reports_an_error
+    self.assert_manifest_error(self.run_tool(command, env=env), str(self.cwd))
+  File "/workspace/scratch/manifest-cli-base/tools/test-manifest.py", line 58, in assert_manifest_error
+    self.assertIn("manifest.py:", result.stderr)
+AssertionError: 'manifest.py:' not found in 'Traceback (most recent call last):\n  File "/workspace/scratch/manifest-cli-base/tools/manifest.py", line 192, in <module>\n    sys.exit(main(sys.argv))\n             ^^^^^^^^^^^^^^\n  File "/workspace/scratch/manifest-cli-base/tools/manifest.py", line 180, in main\n    problems = check(path)\n               ^^^^^^^^^^^\n  File "/workspace/scratch/manifest-cli-base/tools/manifest.py", line 112, in check\n    _, members = parse(path)\n                 ^^^^^^^^^^^\n  File "/workspace/scratch/manifest-cli-base/tools/manifest.py", line 68, in parse\n    with open(path, "r", encoding="utf-8") as f:\n         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nIsADirectoryError: [Errno 21] Is a directory: \'/tmp/veridian-manifest-10lluzyt\'\n'
+
+======================================================================
+FAIL: test_directory_instead_of_file_reports_an_error (__main__.ManifestCLITest.test_directory_instead_of_file_reports_an_error) (command='members')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-cli-base/tools/test-manifest.py", line 154, in test_directory_instead_of_file_reports_an_error
+    self.assert_manifest_error(self.run_tool(command, env=env), str(self.cwd))
+  File "/workspace/scratch/manifest-cli-base/tools/test-manifest.py", line 58, in assert_manifest_error
+    self.assertIn("manifest.py:", result.stderr)
+AssertionError: 'manifest.py:' not found in 'Traceback (most recent call last):\n  File "/workspace/scratch/manifest-cli-base/tools/manifest.py", line 192, in <module>\n    sys.exit(main(sys.argv))\n             ^^^^^^^^^^^^^^\n  File "/workspace/scratch/manifest-cli-base/tools/manifest.py", line 160, in main\n    _, members = parse(path)\n                 ^^^^^^^^^^^\n  File "/workspace/scratch/manifest-cli-base/tools/manifest.py", line 68, in parse\n    with open(path, "r", encoding="utf-8") as f:\n         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nIsADirectoryError: [Errno 21] Is a directory: \'/tmp/veridian-manifest-10lluzyt\'\n'
+
+======================================================================
+FAIL: test_empty_environment_override_does_not_silently_use_the_default (__main__.ManifestCLITest.test_empty_environment_override_does_not_silently_use_the_default)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-cli-base/tools/test-manifest.py", line 158, in test_empty_environment_override_does_not_silently_use_the_default
+    self.assert_manifest_error(result, "No such file")
+  File "/workspace/scratch/manifest-cli-base/tools/test-manifest.py", line 58, in assert_manifest_error
+    self.assertIn("manifest.py:", result.stderr)
+AssertionError: 'manifest.py:' not found in 'Traceback (most recent call last):\n  File "/workspace/scratch/manifest-cli-base/tools/manifest.py", line 192, in <module>\n    sys.exit(main(sys.argv))\n             ^^^^^^^^^^^^^^\n  File "/workspace/scratch/manifest-cli-base/tools/manifest.py", line 180, in main\n    problems = check(path)\n               ^^^^^^^^^^^\n  File "/workspace/scratch/manifest-cli-base/tools/manifest.py", line 112, in check\n    _, members = parse(path)\n                 ^^^^^^^^^^^\n  File "/workspace/scratch/manifest-cli-base/tools/manifest.py", line 68, in parse\n    with open(path, "r", encoding="utf-8") as f:\n         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nFileNotFoundError: [Errno 2] No such file or directory: \'\'\n'
+
+======================================================================
+FAIL: test_explicit_path_takes_precedence_over_the_environment (__main__.ManifestCLITest.test_explicit_path_takes_precedence_over_the_environment) (command='check')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-cli-base/tools/test-manifest.py", line 102, in test_explicit_path_takes_precedence_over_the_environment
+    self.assertEqual(result.returncode, 0, result.stderr)
+AssertionError: 1 != 0 : Traceback (most recent call last):
+  File "/workspace/scratch/manifest-cli-base/tools/manifest.py", line 192, in <module>
+    sys.exit(main(sys.argv))
+             ^^^^^^^^^^^^^^
+  File "/workspace/scratch/manifest-cli-base/tools/manifest.py", line 180, in main
+    problems = check(path)
+               ^^^^^^^^^^^
+  File "/workspace/scratch/manifest-cli-base/tools/manifest.py", line 112, in check
+    _, members = parse(path)
+                 ^^^^^^^^^^^
+  File "/workspace/scratch/manifest-cli-base/tools/manifest.py", line 68, in parse
+    with open(path, "r", encoding="utf-8") as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: '/tmp/veridian-manifest-qf2_en2h/absent.toml'
+
+
+======================================================================
+FAIL: test_explicit_path_takes_precedence_over_the_environment (__main__.ManifestCLITest.test_explicit_path_takes_precedence_over_the_environment) (command='members')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-cli-base/tools/test-manifest.py", line 102, in test_explicit_path_takes_precedence_over_the_environment
+    self.assertEqual(result.returncode, 0, result.stderr)
+AssertionError: 1 != 0 : Traceback (most recent call last):
+  File "/workspace/scratch/manifest-cli-base/tools/manifest.py", line 192, in <module>
+    sys.exit(main(sys.argv))
+             ^^^^^^^^^^^^^^
+  File "/workspace/scratch/manifest-cli-base/tools/manifest.py", line 160, in main
+    _, members = parse(path)
+                 ^^^^^^^^^^^
+  File "/workspace/scratch/manifest-cli-base/tools/manifest.py", line 68, in parse
+    with open(path, "r", encoding="utf-8") as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: '/tmp/veridian-manifest-qf2_en2h/absent.toml'
+
+
+======================================================================
+FAIL: test_help_does_not_try_to_read_the_manifest (__main__.ManifestCLITest.test_help_does_not_try_to_read_the_manifest) (flag='--help')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-cli-base/tools/test-manifest.py", line 200, in test_help_does_not_try_to_read_the_manifest
+    self.assertEqual(result.returncode, 0, result.stderr)
+AssertionError: 1 != 0 : manifest.py: unknown command '--help' (members|check)
+
+
+======================================================================
+FAIL: test_help_does_not_try_to_read_the_manifest (__main__.ManifestCLITest.test_help_does_not_try_to_read_the_manifest) (flag='-h')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-cli-base/tools/test-manifest.py", line 200, in test_help_does_not_try_to_read_the_manifest
+    self.assertEqual(result.returncode, 0, result.stderr)
+AssertionError: 1 != 0 : manifest.py: unknown command '-h' (members|check)
+
+
+======================================================================
+FAIL: test_incomplete_member_before_a_complete_duplicate_does_not_crash (__main__.ManifestCLITest.test_incomplete_member_before_a_complete_duplicate_does_not_crash)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-cli-base/tools/test-manifest.py", line 180, in test_incomplete_member_before_a_complete_duplicate_does_not_crash
+    self.assert_manifest_error(result, "member init: missing keys ['kind']")
+  File "/workspace/scratch/manifest-cli-base/tools/test-manifest.py", line 57, in assert_manifest_error
+    self.assertIn(needle, result.stderr)
+AssertionError: "member init: missing keys ['kind']" not found in 'Traceback (most recent call last):\n  File "/workspace/scratch/manifest-cli-base/tools/manifest.py", line 192, in <module>\n    sys.exit(main(sys.argv))\n             ^^^^^^^^^^^^^^\n  File "/workspace/scratch/manifest-cli-base/tools/manifest.py", line 180, in main\n    problems = check(path)\n               ^^^^^^^^^^^\n  File "/workspace/scratch/manifest-cli-base/tools/manifest.py", line 149, in check\n    actual = next(m["kind"] for m in members if m.get("name") == name)\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File "/workspace/scratch/manifest-cli-base/tools/manifest.py", line 149, in <genexpr>\n    actual = next(m["kind"] for m in members if m.get("name") == name)\n                  ~^^^^^^^^\nKeyError: \'kind\'\n'
+
+======================================================================
+FAIL: test_invalid_invocations_are_not_ignored (__main__.ManifestCLITest.test_invalid_invocations_are_not_ignored) (args=('unknown',))
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-cli-base/tools/test-manifest.py", line 209, in test_invalid_invocations_are_not_ignored
+    self.assertEqual(result.returncode, 2, result.stderr)
+AssertionError: 1 != 2 : manifest.py: unknown command 'unknown' (members|check)
+
+
+======================================================================
+FAIL: test_invalid_invocations_are_not_ignored (__main__.ManifestCLITest.test_invalid_invocations_are_not_ignored) (args=('check', 'extra'))
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-cli-base/tools/test-manifest.py", line 209, in test_invalid_invocations_are_not_ignored
+    self.assertEqual(result.returncode, 2, result.stderr)
+AssertionError: 0 != 2 :
+
+======================================================================
+FAIL: test_invalid_invocations_are_not_ignored (__main__.ManifestCLITest.test_invalid_invocations_are_not_ignored) (args=('--manifest',))
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-cli-base/tools/test-manifest.py", line 209, in test_invalid_invocations_are_not_ignored
+    self.assertEqual(result.returncode, 2, result.stderr)
+AssertionError: 1 != 2 : manifest.py: unknown command '--manifest' (members|check)
+
+
+======================================================================
+FAIL: test_invalid_invocations_are_not_ignored (__main__.ManifestCLITest.test_invalid_invocations_are_not_ignored) (args=('--unknown',))
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-cli-base/tools/test-manifest.py", line 209, in test_invalid_invocations_are_not_ignored
+    self.assertEqual(result.returncode, 2, result.stderr)
+AssertionError: 1 != 2 : manifest.py: unknown command '--unknown' (members|check)
+
+
+======================================================================
+FAIL: test_members_preserves_order_features_and_optional_defaults (__main__.ManifestCLITest.test_members_preserves_order_features_and_optional_defaults)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-cli-base/tools/test-manifest.py", line 136, in test_members_preserves_order_features_and_optional_defaults
+    self.assertEqual(result.returncode, 0, result.stderr)
+AssertionError: 1 != 0 : Traceback (most recent call last):
+  File "/workspace/scratch/manifest-cli-base/tools/manifest.py", line 192, in <module>
+    sys.exit(main(sys.argv))
+             ^^^^^^^^^^^^^^
+  File "/workspace/scratch/manifest-cli-base/tools/manifest.py", line 160, in main
+    _, members = parse(path)
+                 ^^^^^^^^^^^
+  File "/workspace/scratch/manifest-cli-base/tools/manifest.py", line 68, in parse
+    with open(path, "r", encoding="utf-8") as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'manifest/userland.toml'
+
+
+======================================================================
+FAIL: test_members_remains_a_seven_column_stream (__main__.ManifestCLITest.test_members_remains_a_seven_column_stream)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-cli-base/tools/test-manifest.py", line 72, in test_members_remains_a_seven_column_stream
+    self.assertEqual(result.returncode, 0, result.stderr)
+AssertionError: 1 != 0 : Traceback (most recent call last):
+  File "/workspace/scratch/manifest-cli-base/tools/manifest.py", line 192, in <module>
+    sys.exit(main(sys.argv))
+             ^^^^^^^^^^^^^^
+  File "/workspace/scratch/manifest-cli-base/tools/manifest.py", line 160, in main
+    _, members = parse(path)
+                 ^^^^^^^^^^^
+  File "/workspace/scratch/manifest-cli-base/tools/manifest.py", line 68, in parse
+    with open(path, "r", encoding="utf-8") as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'manifest/userland.toml'
+
+
+======================================================================
+FAIL: test_missing_file_reports_an_error_without_a_traceback (__main__.ManifestCLITest.test_missing_file_reports_an_error_without_a_traceback) (command='check')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-cli-base/tools/test-manifest.py", line 148, in test_missing_file_reports_an_error_without_a_traceback
+    self.assert_manifest_error(self.run_tool(command, env=env), path.name)
+  File "/workspace/scratch/manifest-cli-base/tools/test-manifest.py", line 58, in assert_manifest_error
+    self.assertIn("manifest.py:", result.stderr)
+AssertionError: 'manifest.py:' not found in 'Traceback (most recent call last):\n  File "/workspace/scratch/manifest-cli-base/tools/manifest.py", line 192, in <module>\n    sys.exit(main(sys.argv))\n             ^^^^^^^^^^^^^^\n  File "/workspace/scratch/manifest-cli-base/tools/manifest.py", line 180, in main\n    problems = check(path)\n               ^^^^^^^^^^^\n  File "/workspace/scratch/manifest-cli-base/tools/manifest.py", line 112, in check\n    _, members = parse(path)\n                 ^^^^^^^^^^^\n  File "/workspace/scratch/manifest-cli-base/tools/manifest.py", line 68, in parse\n    with open(path, "r", encoding="utf-8") as f:\n         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nFileNotFoundError: [Errno 2] No such file or directory: \'/tmp/veridian-manifest-k_sapvtc/does-not-exist.toml\'\n'
+
+======================================================================
+FAIL: test_missing_file_reports_an_error_without_a_traceback (__main__.ManifestCLITest.test_missing_file_reports_an_error_without_a_traceback) (command='members')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-cli-base/tools/test-manifest.py", line 148, in test_missing_file_reports_an_error_without_a_traceback
+    self.assert_manifest_error(self.run_tool(command, env=env), path.name)
+  File "/workspace/scratch/manifest-cli-base/tools/test-manifest.py", line 58, in assert_manifest_error
+    self.assertIn("manifest.py:", result.stderr)
+AssertionError: 'manifest.py:' not found in 'Traceback (most recent call last):\n  File "/workspace/scratch/manifest-cli-base/tools/manifest.py", line 192, in <module>\n    sys.exit(main(sys.argv))\n             ^^^^^^^^^^^^^^\n  File "/workspace/scratch/manifest-cli-base/tools/manifest.py", line 160, in main\n    _, members = parse(path)\n                 ^^^^^^^^^^^\n  File "/workspace/scratch/manifest-cli-base/tools/manifest.py", line 68, in parse\n    with open(path, "r", encoding="utf-8") as f:\n         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nFileNotFoundError: [Errno 2] No such file or directory: \'/tmp/veridian-manifest-k_sapvtc/does-not-exist.toml\'\n'
+
+======================================================================
+FAIL: test_quickstart_program_example_is_accepted_verbatim (__main__.ManifestCLITest.test_quickstart_program_example_is_accepted_verbatim)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-cli-base/tools/test-manifest.py", line 220, in test_quickstart_program_example_is_accepted_verbatim
+    self.assertEqual(result.returncode, 0, result.stderr)
+AssertionError: 1 != 0 : manifest.py: /tmp/veridian-manifest-unbbdiex/profile.toml:202: non-string value for 'kind': '"program"          # services boot-spawn; programs only run via `run`' (the manifest's grammar is string-valued keys only)
+
+
+======================================================================
+FAIL: test_relative_explicit_path_with_spaces_and_option_order (__main__.ManifestCLITest.test_relative_explicit_path_with_spaces_and_option_order) (args=('check', '--manifest', 'profile with spaces.toml'))
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-cli-base/tools/test-manifest.py", line 114, in test_relative_explicit_path_with_spaces_and_option_order
+    self.assertEqual(result.returncode, 0, result.stderr)
+AssertionError: 1 != 0 : Traceback (most recent call last):
+  File "/workspace/scratch/manifest-cli-base/tools/manifest.py", line 192, in <module>
+    sys.exit(main(sys.argv))
+             ^^^^^^^^^^^^^^
+  File "/workspace/scratch/manifest-cli-base/tools/manifest.py", line 180, in main
+    problems = check(path)
+               ^^^^^^^^^^^
+  File "/workspace/scratch/manifest-cli-base/tools/manifest.py", line 112, in check
+    _, members = parse(path)
+                 ^^^^^^^^^^^
+  File "/workspace/scratch/manifest-cli-base/tools/manifest.py", line 68, in parse
+    with open(path, "r", encoding="utf-8") as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'manifest/userland.toml'
+
+
+======================================================================
+FAIL: test_relative_explicit_path_with_spaces_and_option_order (__main__.ManifestCLITest.test_relative_explicit_path_with_spaces_and_option_order) (args=('--manifest', 'profile with spaces.toml', 'check'))
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-cli-base/tools/test-manifest.py", line 114, in test_relative_explicit_path_with_spaces_and_option_order
+    self.assertEqual(result.returncode, 0, result.stderr)
+AssertionError: 1 != 0 : manifest.py: unknown command '--manifest' (members|check)
+
+
+======================================================================
+FAIL: test_relative_explicit_path_with_spaces_and_option_order (__main__.ManifestCLITest.test_relative_explicit_path_with_spaces_and_option_order) (args=('--manifest', 'profile with spaces.toml'))
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-cli-base/tools/test-manifest.py", line 114, in test_relative_explicit_path_with_spaces_and_option_order
+    self.assertEqual(result.returncode, 0, result.stderr)
+AssertionError: 1 != 0 : manifest.py: unknown command '--manifest' (members|check)
+
+
+----------------------------------------------------------------------
+Ran 17 tests in 0.399s
+
+FAILED (failures=22)

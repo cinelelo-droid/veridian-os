@@ -1,0 +1,7 @@
+Python syntax: tools/manifest.py: PASS
+Python syntax: tools/test-manifest.py: PASS
+Production, manifest, frozen ABI and runner: no diff against lane base
+Harness: no new modules; exactly one successor row, in the sorted slot
+Ledger: exactly one appended END row; prior bytes unchanged
+Staging stream: 21 rows, byte-identical
+Staging stream sha256: c2c48af5518db0d83ab43c43892ccf8b206efe1eec0291ecff4bb53b60d26722

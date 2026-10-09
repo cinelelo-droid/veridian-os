@@ -1,0 +1,57 @@
+TIMESTAMP: 2026-10-09T16:24:14+00:00
+RUNNER: Codex, managed cloud workspace /workspace/veridian-os
+BASE: 13d7e0eb86fb6018aa92d1d2e316bae1b5b971f4
+BRANCH: corr/w25-manifest-cli
+COMMITS: content 08bcfe7c48458ba74b73a2331aece64a43c44510; subsequent w25-manifest-cli evidence commit
+INTEGRATION: 143c4ad8, fetched 2026-10-09; combined with the previously published feature chain in 13d7e0eb
+SCOPE: tools/manifest.py + tools/test-manifest.py; CONTRIBUTING.md; docs/QUICKSTART.md; docs/tracku/W25_MANIFEST_CLI.md; one TRACK-U END row; one sorted successor ROWS admission in host lib.rs; .gitignore evidence negations; this sidecar and kernel/logs/w25-manifest-cli/.
+
+The user requested a different task after a platform UI notice. The six
+uncommitted files from the previous task were preserved, byte-checked,
+and removed from this branch before this lane began. The backup is at
+/workspace/scratch/parked-table-direct-map-retention/ (tracked.patch,
+exact file copies, SHA256SUMS, base note). That task was not published.
+
+GATES re-derived on the content tree (local checks):
+1. python3 tools/test-manifest.py -v
+   PASS: 17 test methods. Fresh temporary working directories and actual CLI subprocesses.
+   Receipt: kernel/logs/w25-manifest-cli/head-tests.log
+2. Base replay of the same tests:
+   git show BASE:tools/manifest.py, BASE:manifest/userland.toml,
+   BASE:docs/QUICKSTART.md into /workspace/scratch/manifest-cli-base/;
+   copy the corrected tools/test-manifest.py into its tools/ directory;
+   cd /workspace/scratch/manifest-cli-base && python3 tools/test-manifest.py -v
+   Expected exit 1: 17 methods, 12 failing methods, 22 failed cases/subtests.
+   Receipt: base-tests.log. The direct incomplete-member replay records
+   the original KeyError and the corrected exit-1 diagnostic separately
+   in validation-before.log / validation-after.log.
+3. python3 tools/manifest.py members at BASE vs content tree
+   PASS: 21 rows, byte-identical (base-members.txt / head-members.txt).
+   sha256: c2c48af5518db0d83ab43c43892ccf8b206efe1eec0291ecff4bb53b60d26722
+4. Neutral /tmp cwd, after sourcing the pinned Cargo environment:
+   CARGO_INCREMENTAL=0 RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/workspace/veridian-os CARGO_TARGET_DIR=/workspace/scratch/map-retention-base-target cargo test --manifest-path /workspace/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib -- u7_demos::tests:: track_u10::tests:: r_contrib::tests:: r_w16_doc_drift::tests::manifest_expected_covers_full_roster r_pm_domain::tests::pm_is_manifest_member_and_workspace_crate --test-threads=1
+   PASS: 20 passed, 0 failed; 14282 filtered out. Related-host.log.
+   This is a selected compatibility check, not a full-suite verdict.
+5. CARGO_TARGET_DIR=/workspace/scratch/veridian-kernel-target cargo check -p veridian-kernel --target x86_64-unknown-none
+   PASS: exit 0, existing warning output preserved in kernel-check.log.
+6. CARGO_TARGET_DIR=/workspace/scratch/veridian-kernel-target cargo check -p veridian-kernel -p veridian-shared -p init -p libveridian -p vmm_smoke -p vfs_server -p assistant -p userland_rt -p console -p shell -p tmpfs --target x86_64-unknown-none --features r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor-svm,hypervisor-vmx
+   PASS: exit 0; featured-check.log.
+7. bash -n tools/run-userland-tcg.sh; bash tools/run-userland-tcg.sh --help
+   PASS: exit 0; runner-help.log. No guest boot attempted.
+8. python3 tools/manifest.py check; python3 tools/manifest.py --help
+   PASS: all 21 expected members declared; help.log.
+9. ABI_FREEZE_REPLAY_BASE=13d7e0eb86fb6018aa92d1d2e316bae1b5b971f4 bash tools/check-abi-freeze.sh
+   PASS at committed content: empty provenance walk; frozen surface identical. content-abi.log.
+10. Python syntax, production/manifest/runner scope, module multiplicity,
+    exactly one sorted successor row and one appended END row,
+    byte-identical staging stream: static.log; git diff --check PASS.
+
+DELIVERABLES: CLI with --manifest, --help and argument validation; cwd-independent default;
+read-error diagnostics; incomplete-member validation without KeyError;
+17 subprocess tests; directly usable QUICKSTART example; developer guidance;
+lane doc and receipts.
+NEVER_TOUCHED relative to BASE: kernel/src; shared; init; libveridian; userland_rt;
+vmm_smoke; userland manifest; conformance; tools/run-userland-tcg.sh.
+No production Rust, guest boot, hardware, full host-suite or CI claim.
+Evidence normalization and raw/saved SHA256 are in evidence-normalization.txt.
+Source hashes bind the tested runtime inputs; follow-up edits are records only.

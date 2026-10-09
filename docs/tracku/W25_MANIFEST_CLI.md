@@ -47,6 +47,11 @@ The same tests against the base command and base QUICKSTART reproduce
 22 failing cases/subtests across 12 methods. The corrected command passes
 all 17 methods.
 
+The 20 selected host tests for manifest composition, the runner, QUICKSTART,
+and contribution guidance pass. The default kernel check and the documented
+featured 11-package check pass. Shell syntax/help checks and the committed
+ABI-freeze guard also pass. These are local checks, not a full host-suite run.
+
 Evidence and exact commands are recorded in
 `kernel/logs/w25-manifest-cli/` and
 `kernel/logs/solo-integration/w25-manifest-cli.cmd.txt`.

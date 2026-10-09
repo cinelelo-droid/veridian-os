@@ -1,0 +1,14 @@
+usage: manifest.py [-h] [--manifest PATH] [{check,members}]
+
+Read or validate the VeridianOS userland composition manifest.
+
+positional arguments:
+  {check,members}  check the grammar and roster (default), or print staging
+                   rows
+
+options:
+  -h, --help       show this help message and exit
+  --manifest PATH  manifest file; overrides USERLAND_MANIFEST (default: this
+                   repository's manifest/userland.toml)
+
+Exit status: 0 success, 1 manifest error, 2 command-line error.
