@@ -2688,3 +2688,14 @@ kernel/logs/w13-virtio-rng/**/target/
 # rev-w25-broker-dropbomb sidecar rides kernel/logs/
 # solo-integration/ (not the lane's own dir):
 !kernel/logs/solo-integration/rev-w25-broker-dropbomb.cmd.txt
+
+# rev-w25-audit-mega2 gate logs ride kernel/logs/
+# rev-w25-audit-mega2/ (brace line kept verbatim for the
+# sibling convention; the unbraced twins follow because git
+# wildmatch never expands braces in gitignore):
+!kernel/logs/rev-w25-audit-mega2/**/*.{log,txt}
+!kernel/logs/rev-w25-audit-mega2/**/*.log
+!kernel/logs/rev-w25-audit-mega2/**/*.txt
+# rev-w25-audit-mega2 sidecar rides kernel/logs/
+# solo-integration/ (not the lane's own dir):
+!kernel/logs/solo-integration/rev-w25-audit-mega2.cmd.txt

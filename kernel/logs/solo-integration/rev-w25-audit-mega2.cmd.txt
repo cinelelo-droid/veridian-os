@@ -1,0 +1,104 @@
+TIMESTAMP: 2026-10-09 UTC (lane rev-w25-audit-mega2)
+RUNNER: Devin session (cognition.ai) -- worktree
+  /home/ubuntu/repos/veridian-os-rev-w25-audit-mega2 (separate lane
+  worktree; main checkout untouched).
+BASE: a31977f0344d0eab0a687b5c53754b4ee9815fcc (origin/wave1-integration
+  dash tip; origin/wave1/integration slash resolves identical)
+BRANCH: rev/w25-audit-mega2 (forked at BASE)
+PR: pending -- base wave1/integration (slash)
+REVIEWED LANE: feat/w25-audit-mega2, merged PR #716 at a3a9b76ed;
+  lane head e99daeee316c96b6a48ccdb521f1319411544cc6; audit doc
+  docs/tracku/AUDIT_MEGA2.md pinned at
+  1f5e79d429abf5d428276bebb446a262aa1dc890.
+VERDICT: REVISE -- 1C / 2M / 1m / 2n (see
+  docs/tracku/reviews/w25-audit-mega2.md).
+
+HOSTILE METHOD (nothing trusted):
+  - git archive of 1f5e79d42 kernel/src extracted out-of-tree; every
+    re-derivation ran against the extraction or `git show` bytes,
+    never against doc claims.
+  - lexical census: naive byte-level substring count of the 10
+    recorded tokens -> byte-exact (10/10 tokens match doc).
+  - site table: all 10,479 `| line | kind | fn | verdict | basis |
+    site |` rows parsed; per-set verdict histograms match coverage
+    table exactly.
+  - seeded sample: random.Random(0xD31DB0).sample(pool,10) per set ->
+    40 rows re-classified independently, 39/40 upheld.
+  - corpus sweep: independent cfg-region evaluator (region test-only
+    iff cfg() unsatisfiable at test=false) -> 106 TEST-SCOPE-on-
+    production rows + 54 BOOT-ONLY mislabels + 1 door-reachable
+    .expect labeled BOOT-ONLY (F-MG2-REV-1).
+  - findings F-MG2-1..5 rows + sites verified; self-audit's 20 cited
+    rows membership-checked INVARIANT + 6 independently re-derived.
+  - window diff 1f5e79d42..e99daeee3 name-only -> exactly 5 records
+    surfaces (doc/tracker/pin/lib.rs/sidecar), zero production bytes.
+
+REVIEW INVOCATION (verbatim):
+  "You are lane rev-w25-audit-mega2 in cinelelo-droid/veridian-os --
+  HOSTILE REVIEW of the w25-audit-mega2 exhaustive audit (merged PR
+  #716, doc docs/tracku/AUDIT_MEGA2.md, pinned at 1f5e79d42, claims
+  10,479 sites classified across 21 classes with 0
+  CONFIRMED-USER-PANIC and findings F-MG2-1..5)."
+  Sub-tasks: re-derive lexical census at pin vs doc table; seeded
+  ~40-site semantic re-verification across 4 sets; verify F-MG2-1..5
+  rows + severity honesty + F-MG2-1 missing-link reasoning; re-run
+  independent self-audit sample; check window-diff records-only.
+  Deliverables: review doc + pin module with green pins (verified
+  claims verbatim) + defect_* pins (expected-red until a corr lane
+  heals); verdict PASS or REVISE with C/M/m/n counts; records
+  bookkeeping; gates; PR base wave1/integration.
+
+EVIDENCE: kernel/logs/rev-w25-audit-mega2/
+  - census-rederiv.txt  -- pinned-tree naive recount vs doc (10
+    tokens + file/line counts).
+  - sample-reclass.txt  -- seed 0xD31DB0 40-row independent
+    re-classification + corpus-sweep summary.
+  - scope-mislabels.txt -- cfg-evaluator census: per-row lists of
+    the 106 TEST-SCOPE and 54 BOOT-ONLY mislabels incl. the
+    F-MG2-REV-1 vmm.rs:1820 row.
+  - window-diff.txt     -- PIN..LANE_HEAD file list (records-only).
+
+GATES (verbatim tails at freeze):
+  - module pin (isolated CARGO_TARGET_DIR, RUST_MIN_STACK=16777216):
+      cd /tmp && RUST_MIN_STACK=16777216 \
+        R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-rev-w25-audit-mega2 \
+        CARGO_TARGET_DIR=/tmp/mega2-target \
+        cargo test --manifest-path \
+        /home/ubuntu/repos/veridian-os-rev-w25-audit-mega2/kernel/tests/r01a-host/Cargo.toml \
+        --lib r_rev_w25_audit_mega2
+      -> 12 tests: 7 green PASS, 5 defect_* expected-RED
+      (defect_c_mg2rev1_door_panic_labeled_boot_only,
+      defect_m_mg2rev2_test_scope_on_production,
+      defect_m_mg2rev3_boot_only_on_runtime_and_test,
+      defect_n_mg2rev4_site_line_drift,
+      defect_n_mg2rev5_residual_counts) -- RED by design until a
+      corr lane heals the doc rows/addendum.
+  - rustfmt --edition 2021 on own pin file: clean.
+  - US-ASCII scan on authored files: 0 non-ASCII bytes (pin guard
+    lane_bookkeeping_and_ascii).
+  - bash tools/check-abi-freeze.sh: PASS (records-only window).
+  - paired base/head: base leg (detached at BASE) + head leg run
+    with base-suite.log/head-suite.log/base-failed.txt/
+    head-failed.txt/suite-failed-diff.txt/suite-comm.txt under
+    kernel/logs/rev-w25-audit-mega2/paired/.
+
+PAIRED ATTRIBUTION: base leg 807 reds / head leg 813 reds at full
+  --lib; suite-comm.txt = 807 common (ambient defect_* ledger).
+  Head-only = 6: this lane's five defect_* pins (expected-red until a
+  corr lane heals the doc) plus ONE ambient foreign drift --
+  r_audit_merge25_w1::tests::defect_states_verbatim hardcodes
+  1102+2 `fn defect_` text sites and this lane's +5 shifts the
+  census; lanes do not re-anchor it, the integrator heal does
+  (precedent bd49e3092, verbatim-admit-drift class). Zero base-only
+  (nothing healed).
+
+RESIDUALS:
+  - Sites flagged only through the audit's mislabels were
+    spot-verified, not exhaustively re-audited; the corr lane owns
+    the full 106+54-row re-verdict.
+  - `any(feature,test)` dual-scope rows may want a distinct verdict
+    label rather than plain production re-bucketing.
+  - F-MG2-1 remains SUSPECT (CONDITIONAL-BENIGN family, F-PU-6
+    ruling) -- unchanged by this review.
+  - line-total nit: doc claims 166,284 vs 166,286 re-derived
+    (newline-convention delta).
