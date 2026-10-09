@@ -12368,6 +12368,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_userfaultfd", /* Re-aim (rev-w25-userfaultfd): review pin mod admitted sorted */
         "r_rev_w25_vcpu_inject", /* Re-aim (rev-w25-vcpu-inject): review pin mod admitted sorted */
         "r_rev_w25_vfs_links", /* Re-aim (rev-w25-vfs-links): review pin mod admitted sorted */
+        "r_rev_w25_virtio_dev", /* Re-aim (rev-w25-virtio-dev): review pin mod admitted sorted */
         "r_rev_w25_xattr", /* Re-aim (rev-w25-xattr): review pin mod admitted sorted */
 
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
@@ -13973,6 +13974,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-vfs-links |", /* Re-aim (corr-w25-vfs-links): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-vfs-mock |", /* Re-aim (w25-vfs-mock): this lane's ledger row admitted sorted */
         "| w25-virtio-dev |", /* Re-aim (w25-virtio-dev): this lane's ledger row admitted sorted */
+        "| w25-virtio-dev-rev |", /* Re-aim (rev-w25-virtio-dev): this lane's ledger row admitted sorted */
         "| w25-vmm-atomicity |", /* Re-aim (w25-vmm-atomicity): this lane's ledger row admitted sorted */
         "| w25-vmm-destroy |", /* Re-aim (w25-vmm-destroy): this lane's ledger row admitted sorted */
         "| w25-vmx-ept |",       /* Re-aim (w25-vmx-ept): this lane's ledger row admitted sorted */
@@ -29367,3 +29369,17 @@ pub mod r_corr_w25_heal_ambient20_rev;
 // prior END-reaching reader carries the successor_admits hatch.
 /* Re-aim (w25-audit-loader): this lane's END decl */
 pub mod r_audit_loader;
+
+// Lane `rev-w25-virtio-dev`: the hostile independent review of the
+// merged audit-virtio-dev fix chain (audit PR #724, fix PR #727,
+// integrator re-aims) -- verifies all four heals file:line, both
+// merge junctions byte-honest, and the re-aimed defect pins /
+// scope/NEEDS_RESET recounts exact. Verdict CLEAN with five n-class
+// findings (F-VR-1..5) for a corr leg. Review doc
+// docs/tracku/reviews/rev-w25-virtio-dev.md; sidecar
+// kernel/logs/solo-integration/rev-w25-virtio-dev.cmd.txt;
+// evidence kernel/logs/rev-w25-virtio-dev/; TRACK-U +1 END row
+// | w25-virtio-dev-rev |. Decl at END -- every prior END-reaching
+// reader carries the successor_admits hatch.
+/* Re-aim (rev-w25-virtio-dev): this lane's END decl */
+pub mod r_rev_w25_virtio_dev;
