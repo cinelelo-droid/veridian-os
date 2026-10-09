@@ -1,0 +1,18 @@
+# m-AM25-2 heal evidence -- `| w25-fix-vspace-ucv-rev |` row restore
+# merge bae339c7d (PR #714) truncated the P2-authored row mid-cell:
+# the row quotes the pr-712 marker literals inside backticks and the
+# union resolution cut the line at the first quote.
+
+pre-heal (HEAD) row length: 1960 chars
+post-heal row length:       3724 chars
+authored source:            git show 16694a3bb:TRACK-U-NATIVE-USERLAND.md (rev lane tip, byte-exact)
+
+pre-heal tail fragment: 'arries live conflict markers :1564-1569 (` ` `>>>>>>> pr-714'
+post-heal tail:         'v-w25-fix-vspace-ucv.cmd.txt`; PR base `wave1/integration` |'
+
+post-heal contains F-VU-REV-3: True
+post-heal contains F-VU-REV-4: True
+post-heal contains F-VU-REV-5: True
+post-heal row |-closed:        True
+pre-heal dangling 'pr-714' residual present: True
+post-heal 'pr-714' residual present:         False

@@ -2666,6 +2666,18 @@ kernel/logs/w13-virtio-rng/**/target/
 # solo-integration/ (not the lane's own dir):
 !kernel/logs/solo-integration/rev-w25-corr-vu.cmd.txt
 
+# audit-merge-25-w1 evidence dir under
+# kernel/logs/audit-merge-25-w1/.
+!kernel/logs/audit-merge-25-w1/**/*.{log,txt}
+# (unbraced twins: this git's wildmatch does not expand
+# {log,txt}, so the brace negation alone leaves *.log
+# ignored -- these two lines are what un-ignore)
+!kernel/logs/audit-merge-25-w1/**/*.log
+!kernel/logs/audit-merge-25-w1/**/*.txt
+# audit-merge-25-w1 sidecar rides kernel/logs/
+# solo-integration/ (not the lane's own dir):
+!kernel/logs/solo-integration/audit-merge-25-w1.cmd.txt
+
 # rev-w25-broker-dropbomb gate logs ride kernel/logs/
 # rev-w25-broker-dropbomb/ (brace line kept verbatim for the
 # sibling convention; the unbraced twins follow because git
