@@ -12403,6 +12403,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_fix_component_parser", /* Re-aim (rev-w25-fix-component-parser): review pin mod admitted sorted */
         "r_rev_w25_fix_ipc_signal_wake", /* Re-aim (rev-w25-fix-ipc-signal-wake): review pin mod admitted sorted */
         "r_rev_w25_fix_loader", /* Re-aim (rev-w25-fix-loader): review pin mod admitted sorted */
+        "r_rev_w25_fix_loader_spawn", /* Re-aim (rev-w25-fix-loader-spawn): review pin mod admitted sorted */
         "r_rev_w25_fix_pci_config", /* Re-aim (rev-w25-fix-pci-config): review pin mod admitted sorted */
         "r_rev_w25_fix_tlb_liveness", /* Re-aim (rev-w25-fix-tlb-liveness): review pin mod admitted sorted */
         "r_rev_w25_fix_untyped_retype", /* Re-aim (rev-w25-fix-untyped-retype): review pin mod admitted sorted */
@@ -13965,6 +13966,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-loader-harden |", /* Re-aim (w25-loader-harden): this lane's ledger row admitted sorted */
         "| w25-loader-rev |", /* Re-aim (rev-w25-fix-loader): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-loader-spawn |", /* Re-aim (fix-w25-loader-spawn): this lane's ledger row admitted sorted */
+        "| w25-loader-spawn-rev |", /* Re-aim (rev-w25-fix-loader-spawn): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-madvise |", /* Re-aim (w25-madvise): this lane's ledger row admitted sorted */
         /* Re-aim (corr-w25-madvise): pair moved to sorted position (F-W25MAD-REV-3) */
         "| w25-madvise-rev |", /* Re-aim (rev-w25-madvise): review ledger row admitted sorted (pair-adjacent to the impl row) */
@@ -30180,3 +30182,15 @@ pub mod r_fix_w25_loader_spawn;
 // decl before it.
 /* Re-aim (fix-w25-fault-entry): this lane's END decl */
 pub mod r_fix_w25_fault_entry;
+/* Re-aim (rev-w25-fix-loader-spawn): this lane's END decl */
+// Lane rev-w25-fix-loader-spawn: hostile independent
+// review of merged fix-w25-loader-spawn (PR #779) --
+// F-LS-1..7 heal mechanisms re-derived at the fused
+// tip; verdict CLEAN 0c/0M/0m/1n (F-LSR-1 records drift
+// queued for corr). Review doc docs/tracku/reviews/
+// w25-fix-loader-spawn.md; sidecar kernel/logs/
+// solo-integration/rev-w25-fix-loader-spawn.cmd.txt;
+// evidence kernel/logs/rev-w25-fix-loader-spawn/;
+// TRACK-U +1 END row | w25-loader-spawn-rev |. Decl at
+// END -- every prior decl before it.
+pub mod r_rev_w25_fix_loader_spawn;

@@ -2911,6 +2911,15 @@ kernel/logs/w13-virtio-rng/**/target/
 # rev-w25-fix-loader sidecar rides kernel/logs/
 # solo-integration/ (not the lane's own dir):
 !kernel/logs/solo-integration/rev-w25-fix-loader.cmd.txt
+# rev-w25-fix-loader-spawn gate logs ride kernel/logs/
+# rev-w25-fix-loader-spawn/ (brace line kept verbatim for the
+# record; the unbraced twins below are what git matches)
+!kernel/logs/rev-w25-fix-loader-spawn/**/*.{log,txt}
+!kernel/logs/rev-w25-fix-loader-spawn/**/*.log
+!kernel/logs/rev-w25-fix-loader-spawn/**/*.txt
+# rev-w25-fix-loader-spawn sidecar rides kernel/logs/
+# solo-integration/
+!kernel/logs/solo-integration/rev-w25-fix-loader-spawn.cmd.txt
 
 # audit-pio-effects gate logs ride kernel/logs/
 # audit-pio-effects/ (brace line kept verbatim for the
