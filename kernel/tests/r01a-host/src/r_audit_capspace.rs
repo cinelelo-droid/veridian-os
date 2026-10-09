@@ -92,27 +92,31 @@ mod tests {
                 .lines()
                 .count();
         }
-        assert_eq!(lines, 19_119, "scope line total drifted");
+        // Re-aim (merge-fix-w25-capspace integrator): re-anchored
+        // to the healed scope -- lines 19_119 -> 19_162 (+43),
+        // checked_add 20 -> 17, saturating_ 7 -> 11, ` as usize`
+        // 76 -> 78, CDT.lock 38 -> 39 (the F-CS-1..3 heals).
+        assert_eq!(lines, 19_162, "scope line total drifted");
         for (needle, n) in [
             ("unsafe {", 27usize),
             ("unwrap()", 10),
             (".expect(", 11),
             ("panic!", 0),
             ("unreachable!", 3),
-            ("checked_add", 20),
+            ("checked_add", 17),
             ("checked_sub", 1),
             ("checked_mul", 2),
             ("wrapping_", 2),
-            ("saturating_", 7),
+            ("saturating_", 11),
             (" as u32", 11),
             (" as u16", 24),
             (" as u64", 54),
-            (" as usize", 76),
+            (" as usize", 78),
             (" as u8", 22),
             ("mark_deleted", 3),
             ("is_valid_at", 30),
             ("mark_orphan_work", 34),
-            ("CDT.lock", 38),
+            ("CDT.lock", 39),
             ("without_interrupts", 7),
             ("heapless", 120),
             ("spin::Mutex", 6),
@@ -174,24 +178,22 @@ mod tests {
         }
     }
 
-    /// Defect-state pins: assert the audited (defective) state so a
-    /// corrective leg's heal flips them and the integrator re-aims.
+    /// Re-aim (merge-fix-w25-capspace integrator): the pins now
+    /// assert the HEALED states -- F-CS-1..3 closed by PR #731.
     ///
-    /// F-CS-1: `cdt::alloc_node` pops the free node and advances
-    /// `free_head` BEFORE the `NODE_GEN_RETIRED` check, which then
-    /// returns `None` outright (one spurious failure; the queued nodes
-    /// behind it are skipped). The pin asserts that exact ordering and
-    /// the unconditional `None` arm: a heal walks the free list to the
-    /// next node and the ordering needle disappears.
+    /// F-CS-1: `cdt::alloc_node`'s skip loop parks every retired head
+    /// (allocated + invalid + counted) ahead of the exhaustion check
+    /// -- the `NODE_GEN_RETIRED` consult precedes the `free_head`
+    /// advance.
     ///
-    /// F-CS-2: `insert_cap_slot` mints the CDT root edge
-    /// (`ensure_root_cdt_node(&mut cap)?`) before `cnode.insert(slot,
-    /// cap)`; `move_cap_between_slots` removes the source slot before
-    /// `dest_cnode.insert`. The pin asserts both latent orderings.
+    /// F-CS-2: `insert_cap_slot` captures `minted_edge` and matches on
+    /// `cnode.insert`, revoking the minted edge in the Err arm;
+    /// `move_cap_between_slots` commits `dest_cnode.insert` before
+    /// `cn.remove(source_slot)`.
     ///
-    /// F-CS-3: `frame.dma_ref_count` saturates via
-    /// `checked_add(1).unwrap_or(u32::MAX)` while the decrement is
-    /// `saturating_sub(1)` -- the pin asserts the asymmetric pair.
+    /// F-CS-3: all three `frame.dma_ref_count` increment sites are
+    /// explicit `saturating_add(1)`, symmetric with the
+    /// `saturating_sub(1)` decrements.
     #[test]
     fn defect_state_pins() {
         let cdt =
@@ -202,19 +204,20 @@ mod tests {
             .expect("free-head advance");
         let retired = alloc.find("NODE_GEN_RETIRED").expect("retired check");
         assert!(
-            advance < retired,
-            "F-CS-1 healed: alloc_node checks the retired generation before consuming the free node -- re-aim this pin"
+            retired < advance,
+            "F-CS-1: the retired-generation consult must precede the free-head advance (healed skip loop)"
         );
         let space =
             std::fs::read_to_string(repo_root().join("kernel/src/cap/space.rs")).expect("space.rs");
         let ics = &space[space.find("fn insert_cap_slot").expect("insert_cap_slot")..];
-        let mint_pos = ics
-            .find("Self::ensure_root_cdt_node(&mut cap)?")
-            .expect("root-edge mint");
-        let ins_pos = ics.find("cnode.insert(slot, cap)?").expect("cnode insert");
         assert!(
-            mint_pos < ins_pos,
-            "F-CS-2(a) healed: insert_cap_slot no longer mints the edge before insert -- re-aim this pin"
+            ics.contains("let minted_edge = cap.cdt_node == CDT_NODE_NONE;")
+                && ics.contains("match cnode.insert(slot, cap)"),
+            "F-CS-2(a): insert_cap_slot must match on cnode.insert with the minted_edge rollback"
+        );
+        assert!(
+            ics.contains("CDT.lock().revoke"),
+            "F-CS-2(a): the Err arm must revoke the minted edge"
         );
         let mv = &space[space
             .find("fn move_cap_between_slots")
@@ -224,14 +227,15 @@ mod tests {
             .find("dest_cnode.insert(dest_slot, cap)?")
             .expect("dest insert");
         assert!(
-            rm_pos < dins_pos,
-            "F-CS-2(b) healed: move_cap_between_slots no longer removes before insert -- re-aim this pin"
+            dins_pos < rm_pos,
+            "F-CS-2(b): move_cap_between_slots must insert dest before removing source"
         );
-        assert!(
-            space.contains(
-                "frame.dma_ref_count = frame.dma_ref_count.checked_add(1).unwrap_or(u32::MAX);"
-            ),
-            "F-CS-3 healed: dma_ref_count no longer saturates at u32::MAX -- re-aim this pin"
+        assert_eq!(
+            space
+                .matches("frame.dma_ref_count = frame.dma_ref_count.saturating_add(1);")
+                .count(),
+            3,
+            "F-CS-3: all three increment sites must saturate explicitly"
         );
         assert!(
             space.contains("frame.dma_ref_count = frame.dma_ref_count.saturating_sub(1);"),

@@ -357,9 +357,11 @@ mod tests {
     //     bookkeeping.
 
     /// The audit ledger keeps the F-CS-1..3 rows pointed at this
-    /// lane (status stays OPEN -- the integrator flips it at
-    /// merge); the lane doc dispositions each finding; the TRACK-U
-    /// row carries the branch + finding ids.
+    /// lane; the integrator flips the status cell at merge, so
+    /// the live rows assert the merged state. The lane doc
+    /// dispositions each finding; the TRACK-U row carries the
+    /// branch + finding ids. Re-aim (merge-fix-w25-capspace
+    /// integrator): status cell flipped at merge.
     #[test]
     fn fix_findings_verbatim() {
         let audit = read_anchor(AUDIT);
@@ -369,7 +371,7 @@ mod tests {
                 .find(|l| l.starts_with(&format!("| {id} |")))
                 .unwrap_or_else(|| panic!("{id} row missing"));
             assert!(row.contains("fix-w25-capspace"), "{id} row lost the lane");
-            assert!(row.contains("OPEN"), "{id} row status drifted");
+            assert!(row.contains("MERGED"), "{id} row not merged");
         }
         let doc = read_anchor(LANE_DOC);
         for id in ["F-CS-1", "F-CS-2", "F-CS-3", LANE] {
