@@ -1,0 +1,32 @@
+assertion failed: fadt.contains("pm_tmr_len != 0 && pm_tmr_len != 4")
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- r_audit_acpi_firmware::tests::lexical_spine_recount stdout ----
+
+thread 'r_audit_acpi_firmware::tests::lexical_spine_recount' (20610) panicked at src/r_audit_acpi_firmware.rs:168:9:
+assertion `left == right` failed: scope line census drifted
+  left: 18454
+ right: 18157
+
+---- r_audit_acpi_firmware::tests::census_re_derived_at_pin_point stdout ----
+
+thread 'r_audit_acpi_firmware::tests::census_re_derived_at_pin_point' (20597) panicked at src/r_audit_acpi_firmware.rs:399:9:
+assertion `left == right` failed: TRACK-U row census
+  left: 1178
+ right: 1172
+
+---- r_audit_acpi_firmware::tests::lane_records_admitted stdout ----
+
+thread 'r_audit_acpi_firmware::tests::lane_records_admitted' (20609) panicked at src/r_audit_acpi_firmware.rs:464:9:
+lib.rs MODS missing r_audit_acpi_firmware
+
+
+failures:
+    r_audit_acpi_firmware::tests::census_re_derived_at_pin_point
+    r_audit_acpi_firmware::tests::defective_sites_verbatim_at_pin
+    r_audit_acpi_firmware::tests::lane_records_admitted
+    r_audit_acpi_firmware::tests::lexical_spine_recount
+
+test result: FAILED. 13 passed; 4 failed; 0 ignored; 0 measured; 14355 filtered out; finished in 0.02s
+
+error: test failed, to rerun pass `--lib`

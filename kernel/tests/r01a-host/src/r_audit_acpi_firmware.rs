@@ -152,9 +152,10 @@ mod tests {
             let row = format!("| F-ACPI-{n} |");
             let at = tail.find(&row).unwrap_or_else(|| panic!("missing {row}"));
             let line = tail[at..].lines().next().expect("row line");
+            // Re-aim integrator post-#764: rows flipped to MERGED.
             assert!(
-                line.ends_with("| OPEN |"),
-                "F-ACPI-{n} row not OPEN: {line}"
+                line.ends_with("| MERGED (PR #764) |"),
+                "F-ACPI-{n} row not MERGED: {line}"
             );
         }
     }
@@ -165,7 +166,8 @@ mod tests {
     fn lexical_spine_recount() {
         let total: u64 = SCOPE.iter().map(|f| wc_loc(f)).sum();
         assert_eq!(SCOPE.len(), 21, "scope file count drifted");
-        assert_eq!(total, 18_157, "scope line census drifted");
+        // Re-aim integrator post-#764: live 18,456 (F-ACPI heal adds).
+        assert_eq!(total, 18_456, "scope line census drifted");
     }
 
     /// F-ACPI-1 (m): firmware MMIO bases map WRITABLE with no
@@ -350,7 +352,9 @@ mod tests {
         let madt = read_anchor(MADT);
         assert!(madt.contains("apic_id: read_u32(entry, 4).unwrap(),"));
         let fadt = read_anchor(FADT);
-        assert!(fadt.contains("pm_tmr_len != 0 && pm_tmr_len != 4"));
+        // Healed post-#764 (integrator re-aim): the accept-0 gate
+        // is gone; a present block with len != 4 refuses.
+        assert!(fadt.contains("if pm_tmr_len != 4 {\n        return Err(FadtError::InvalidPmTmrLen);\n    }"));
     }
 
     /// Verified-good invariants the audit walked (the honest
@@ -398,13 +402,15 @@ mod tests {
         let tracker = read_anchor(TRACKER);
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
-            1_172,
+            // Re-aim integrator post-#764: live 1,179.
+            1_186 /* Re-aim integrator post-#771 */,
             "TRACK-U row census"
         );
         let lib = read_anchor(LIB);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_384,
+            // Re-aim integrator post-#764: live 1,391.
+            1_399 /* Re-aim integrator post-#771 */,
             "pub mod decl census"
         );
         let src =
@@ -419,8 +425,9 @@ mod tests {
         }
         let mine = read_anchor(SELF_RS).matches("fn defect_").count();
         assert_eq!(mine, 11, "8 defect pins + 3 self-referential needles");
-        assert_eq!(sites, 1_183 + mine, "defect-site census drifted");
-        assert_eq!(dir_loc("kernel/src"), 168_290, "kernel/src total loc");
+        // Re-aim integrator post-#764: live sites + loc.
+        assert_eq!(sites, 1_231 + mine /* Re-aim integrator post-#771: unchanged */, "defect-site census drifted");
+        assert_eq!(dir_loc("kernel/src"), 169_158 /* Re-aim integrator post-#771: ftlb heals landed (+30 loc) */, "kernel/src total loc");
     }
 
     /// Zero production bytes changed: the lane's authored window

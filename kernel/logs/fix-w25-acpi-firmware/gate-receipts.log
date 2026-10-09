@@ -1,0 +1,58 @@
+=== gate: cargo check -p veridian-kernel --target x86_64-unknown-none (default)
+warning: `veridian-kernel` (bin "veridian-kernel") generated 587 warnings (run `cargo fix --bin "veridian-kernel" -p veridian-kernel` to apply 51 suggestions)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.10s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+
+=== gate: cargo check -p veridian-kernel --target x86_64-unknown-none --features pci-program,r02b-i3af0-hpet,r02b-i3af0w-pm-timer
+warning: `veridian-kernel` (bin "veridian-kernel") generated 1079 warnings (run `cargo fix --bin "veridian-kernel" -p veridian-kernel` to apply 72 suggestions)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.10s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+
+=== gate: rustfmt --edition 2021 on authored surfaces
+pin: clean
+kernel/src/acpi/dmar.rs: (pre-existing style divergence retained)
+kernel/src/acpi/fadt.rs: clean
+kernel/src/acpi/ivrs.rs: (pre-existing style divergence retained)
+kernel/src/acpi/madt.rs: (pre-existing style divergence retained)
+kernel/src/acpi/mod.rs: (pre-existing style divergence retained)
+kernel/src/acpi/sdt.rs: (pre-existing style divergence retained)
+kernel/src/iommu/amd_vi.rs: (pre-existing style divergence retained)
+kernel/src/iommu/intel_vtd.rs: (pre-existing style divergence retained)
+kernel/src/mm/mod.rs: (pre-existing style divergence retained)
+kernel/src/pci/ecam.rs: (pre-existing style divergence retained)
+
+=== gate: US-ASCII
+authored-file scan:
+kernel/tests/r01a-host/src/r_fix_w25_acpi_firmware.rs: 0 non-ASCII lines
+docs/tracku/FIX_W25_ACPI_FIRMWARE.md: 0 non-ASCII lines
+kernel/src/mm/mod.rs: 29 non-ASCII lines
+kernel/src/acpi/dmar.rs: 11 non-ASCII lines
+kernel/src/acpi/fadt.rs: 3 non-ASCII lines
+kernel/src/acpi/ivrs.rs: 2 non-ASCII lines
+kernel/src/acpi/madt.rs: 1 non-ASCII lines
+kernel/src/acpi/mod.rs: 2 non-ASCII lines
+kernel/src/acpi/sdt.rs: 0 non-ASCII lines
+kernel/src/iommu/amd_vi.rs: 13 non-ASCII lines
+kernel/src/iommu/intel_vtd.rs: 140 non-ASCII lines
+kernel/src/pci/ecam.rs: 28 non-ASCII lines
+
+=== gate: bash tools/check-abi-freeze.sh
+PASS (bound proof @ 2ab1e90cfc69) (amendment-backed drift): 18 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 2ab1e90cfc69 -- provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+=== rebased-tip re-receipts (BASE 88370ea46, HEAD 44c0228ed)
+--- abi-freeze
+PASS (bound proof @ 2ab1e90cfc69) (amendment-backed drift): 18 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 2ab1e90cfc69 -- provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+--- US-ASCII added lines
+0
+--- cargo check x86_64-unknown-none (default)
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+--- cargo check --features pci-program,r02b-i3af0-hpet,r02b-i3af0w-pm-timer
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`

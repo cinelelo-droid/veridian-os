@@ -1,0 +1,2 @@
+rustfmt --edition 2021 --check kernel/tests/r01a-host/src/r_corr_w25_cur_rev.rs kernel/tests/r01a-host/src/r_rev_w25_corr_untyped_rev.rs
+-> OWN_FILES_FMT_OK (no diffs on either file)

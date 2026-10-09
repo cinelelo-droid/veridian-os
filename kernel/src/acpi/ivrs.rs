@@ -4,6 +4,7 @@ use heapless::Vec;
 
 use super::sdt::{SDT_HEADER_LEN, SdtDescriptor, Signature, table_bytes};
 use super::{AcpiError, read_u16, read_u32, read_u64};
+use crate::mm::address::PAGE_SIZE;
 
 pub const MAX_IVRS_BLOCKS: usize = 32;
 pub const MAX_IVHD_BLOCKS: usize = 8;
@@ -110,10 +111,12 @@ pub fn parse(desc: SdtDescriptor) -> Result<IvrsTable, AcpiError> {
             length,
         };
         if table.blocks.push(block).is_err() {
+            // F-ACPI-3: denial-carrying IVMD records may not
+            // truncate; refuse the table (w25-fix-acpi-firmware).
             crate::serial_println!(
-                "[IOMMU][AMD-Vi] block list full; remaining IVRS blocks truncated"
+                "[IOMMU][AMD-Vi] block list full; IVRS refused (denial-record truncation)"
             );
-            break;
+            return Err(AcpiError::InvalidIvrs);
         }
 
         let slice = &bytes[offset..offset + length];
@@ -142,7 +145,12 @@ pub fn parse(desc: SdtDescriptor) -> Result<IvrsTable, AcpiError> {
                     ivmd.device_id
                 );
                 if table.ivmds.push(ivmd).is_err() {
-                    crate::serial_println!("[IOMMU][AMD-Vi] IVMD list full; IVMD truncated");
+                    // F-ACPI-3: IVMDs are deny windows; dropping one
+                    // un-fences its devices -- refusal, not warn.
+                    crate::serial_println!(
+                        "[IOMMU][AMD-Vi] IVMD list full; IVRS refused (denial-record truncation)"
+                    );
+                    return Err(AcpiError::InvalidIvrs);
                 }
             }
             _ => crate::serial_println!(
@@ -203,6 +211,20 @@ fn parse_ivmd(bytes: &[u8]) -> Result<IvmdBlock, AcpiError> {
     let aux_data = read_u16(bytes, 6).ok_or(AcpiError::InvalidIvrs)?;
     let memory_base = read_u64(bytes, 16).ok_or(AcpiError::InvalidIvrs)?;
     let memory_length = read_u64(bytes, 24).ok_or(AcpiError::InvalidIvrs)?;
+    // F-ACPI-6 (w25-fix-acpi-firmware): mirror the DMAR RMRR gates on
+    // IVMD -- the consumer preserves each IVMD as a deny-list
+    // candidate, so a zero-length, wrapping, or unaligned window
+    // authors a wrong DMA fence. Non-zero length; base/limit derived
+    // via checked_add; page alignment on both ends.
+    if memory_length == 0 {
+        return Err(AcpiError::InvalidIvrs);
+    }
+    let memory_limit = memory_base
+        .checked_add(memory_length)
+        .ok_or(AcpiError::InvalidIvrs)?;
+    if memory_base % PAGE_SIZE != 0 || memory_limit % PAGE_SIZE != 0 {
+        return Err(AcpiError::InvalidIvrs);
+    }
 
     Ok(IvmdBlock {
         block_type,

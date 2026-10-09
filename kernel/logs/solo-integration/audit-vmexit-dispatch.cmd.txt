@@ -1,0 +1,70 @@
+# w25-audit-vmexit-dispatch sidecar -- verbatim gate tails
+# Lane: lane/w25-audit-vmexit-dispatch off origin/wave1/integration @ 53d07ad011b4
+# Base pin SHA: 53d07ad011b4c18ea5fcf72dfca298ac13d96fa6
+# Records commit (LANE_HEAD): 83280a3ba7751f880bb779c9ab70fa3717acc19c
+#
+# === own-module suite ===
+# $ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<isolated> \
+#   cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib r_audit_vmexit_dispatch
+#
+# running 17 tests
+# test r_audit_vmexit_dispatch::added_files_ascii ... ok
+# test r_audit_vmexit_dispatch::audit_doc_exists_and_pins_sha ... ok
+# test r_audit_vmexit_dispatch::census_re_derived_at_pin_point ... ok
+# test r_audit_vmexit_dispatch::defect_vxd1_unhandled_instruction_never_retires ... FAILED
+# test r_audit_vmexit_dispatch::defect_vxd2_svm_maps_fail_closed ... FAILED
+# test r_audit_vmexit_dispatch::defect_vxd3_kick_preserves_exit_record ... FAILED
+# test r_audit_vmexit_dispatch::defect_vxd4_io_string_ops_decode_or_refuse ... FAILED
+# test r_audit_vmexit_dispatch::defect_vxd5_cr0_write_fixed_reconciled ... FAILED
+# test r_audit_vmexit_dispatch::defect_vxd6_no_post_advance_partial_commit ... FAILED
+# test r_audit_vmexit_dispatch::defect_vxd7_svm_wrmsr_legality_fold ... FAILED
+# test r_audit_vmexit_dispatch::defect_vxd8_lapic_window_sole_owner ... FAILED
+# test r_audit_vmexit_dispatch::defective_sites_verbatim_at_pin ... ok
+# test r_audit_vmexit_dispatch::findings_rows_present ... ok
+# test r_audit_vmexit_dispatch::honest_negatives_hold ... ok
+# test r_audit_vmexit_dispatch::lane_records_admitted ... ok
+# test r_audit_vmexit_dispatch::lexical_recount ... ok
+# test r_audit_vmexit_dispatch::window_diff_is_records_only ... ok
+#
+# test result: FAILED. 9 passed; 8 failed; 0 ignored; 0 measured; 14316 filtered out
+# 9 green record pins + 8 red-by-design defect_* pins asserting healed shapes
+# (expected-red until a fix lane lands -- lane contract).
+#
+# === abi-freeze ===
+# $ bash tools/check-abi-freeze.sh
+# PASS (bound proof @ 2ab1e90cfc69) (amendment-backed drift): 18 drifted row(s) covered by 1 new marker(s)
+# PASS: no manifest-touching commits since latest gated manifest commit 2ab1e90cfc69 -- provenance walk empty
+# PASS: frozen surface identical to committed manifest (regen provenance verified)
+#
+# === rustfmt ===
+# $ rustfmt --edition 2021 kernel/tests/r01a-host/src/r_audit_vmexit_dispatch.rs
+# (clean, exit 0)
+#
+# === US-ASCII (LC_ALL=C grep -cP '[^\x00-\x7F]' -> 0 hits each) ===
+# docs/tracku/AUDIT_VMEXIT_DISPATCH_W1.md: 0
+# kernel/tests/r01a-host/src/r_audit_vmexit_dispatch.rs: 0
+# kernel/logs/audit-vmexit-dispatch/{sites,census,suite}.{txt,log}: 0
+# kernel/logs/solo-integration/audit-vmexit-dispatch.cmd.txt: 0
+#
+# Note: abi-freeze em-dash normalized to -- (physdeny sidecar convention).
+#
+# === post-merge union-resolve (origin/wave1/integration -> 714b7445f) ===
+# Merge commit: 6c9215a0c (this branch). Junctions resolved chronologically:
+# upstream rows/decls/negations first (audit-acpi-firmware,
+# corr-w25-untyped-rev), this lane's END-row/decl/negation last.
+# Audited surfaces untouched by the merge (kernel/src/vm.rs, kernel/src/vm/*,
+# vmx.rs, vmxrun.rs, svm.rs) -- site literals hold at merged tip.
+# Post-merge censuses re-aimed to merged truth (pin-point values recorded
+# in census.txt history): TRACK-U rows 1,177; pub mod decls 1,389;
+# defect sites 1,214; kernel/src loc 168,443.
+#
+# === own-module suite @ merged head ===
+# $ (same command as above)
+# test result: FAILED. 9 passed; 8 failed; 0 ignored; 0 measured; 14341 filtered out
+# 9 green + 8 red-by-design defect_* pins -- lane contract preserved
+# across the merge.
+#
+# === abi-freeze @ merged head ===
+# PASS (bound proof @ 2ab1e90cfc69) (amendment-backed drift): 18 drifted row(s) covered by 1 new marker(s)
+# PASS: no manifest-touching commits since latest gated manifest commit 2ab1e90cfc69 -- provenance walk empty
+# PASS: frozen surface identical to committed manifest (regen provenance verified)

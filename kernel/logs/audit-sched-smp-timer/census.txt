@@ -1,0 +1,30 @@
+w25-audit-sched-smp-timer -- census re-derived live at pin (BASE 2d46a7cf6)
+
+deep-walk SCOPE (14 files, 16,472 lines by wc_loc convention):
+  kernel/src/sched/scheduler.rs       6,082
+  kernel/src/sched/mod.rs               674
+  kernel/src/sched/tcb.rs               674
+  kernel/src/sched/sc.rs                 76
+  kernel/src/sched/pi.rs                 66
+  kernel/src/sched/timer_rearm.rs        70
+  kernel/src/sched/placement.rs         514
+  kernel/src/arch/x86_64/timer.rs       108
+  kernel/src/arch/x86_64/idt.rs         571
+  kernel/src/arch/x86_64/interrupts.rs  936
+  kernel/src/arch/x86_64/smp.rs       2,562
+  kernel/src/arch/x86_64/syscall.rs   1,310
+  kernel/src/mm/tlb.rs                1,201
+  kernel/src/syscall/abi.rs           1,628
+                                      16,472
+
+enumerated only (not counted in SCOPE):
+  kernel/src/arch/x86_64/smp_bootstrap_model.rs  1,178
+  kernel/src/arch/x86_64/ioapic.rs                 208
+  kernel/src/sched/pi_selftest.rs                  356
+  arch vmrun GIF window + context.rs switch_to + cap/space lock interiors
+
+live ledger censuses (asserted in the pin, include this lane's admits):
+  TRACK-U rows              1,182   (+1 this lane)
+  lib.rs pub mod decls      1,395   (+1 this lane)
+  defect_ sites total       1,229   (others 1,219 + mine 10)
+  kernel/src loc          169,101   (unchanged -- records-only lane)

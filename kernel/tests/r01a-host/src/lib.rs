@@ -513,6 +513,39 @@ pub mod mm {
     // the module itself is mounted top-level below.
     pub use crate::user_range;
 
+    /// Re-aim (w25-fix-acpi-firmware): host mirror of the kernel
+    /// `mm::phys_window_is_acpi_data` -- the mounted production
+    /// `acpi/sdt.rs::enumerate_root` consults it through the
+    /// `crate::mm` path. Same class rule as the kernel helper over
+    /// the host kind enum (which has no `AcpiNvs` arm): contained
+    /// in one AcpiReclaimable/Reserved region, else refuse.
+    /// `enumerate_root` has no host callers (discovery is a
+    /// kernel-only leg); the mirror exists so the mounted file
+    /// compiles.
+    pub fn phys_window_is_acpi_data(
+        map: &crate::MemoryMap,
+        phys: u64,
+        len: u64,
+    ) -> bool {
+        use crate::boot_info::MemoryRegionKind;
+        if len == 0 {
+            return false;
+        }
+        let Some(end) = phys.checked_add(len) else {
+            return false;
+        };
+        map.regions().iter().any(|region| {
+            let Some(rend) = region.start.checked_add(region.size) else {
+                return false;
+            };
+            matches!(
+                region.kind,
+                MemoryRegionKind::AcpiReclaimable | MemoryRegionKind::Reserved
+            ) && phys >= region.start
+                && end <= rend
+        })
+    }
+
     pub mod address {
         pub const DIRECT_MAP_OFFSET: u64 = 0xFFFF_8000_0000_0000;
         pub const PAGE_SIZE: u64 = 4096;
@@ -3663,6 +3696,9 @@ mod tests {
         );
         model.publish(request.id).unwrap();
         model.ipis_sent(request.id).unwrap();
+        /* Re-aim (w25-fix-tlb-liveness): F-TLB-6 -- drive the production
+           store sequence IpisSent -> WaitingForAcks explicitly. */
+        model.waiting_for_acks(request.id).unwrap();
         model.acknowledge(request.id, 0).unwrap();
         assert_eq!(model.complete(request.id), Err(ProtocolError::Incomplete));
         model.acknowledge(request.id, 3).unwrap();
@@ -3685,15 +3721,15 @@ mod tests {
             .unwrap();
         model.publish(request.id).unwrap();
         model.ipis_sent(request.id).unwrap();
+        /* Re-aim (w25-fix-tlb-liveness): F-TLB-6 -- production's IPI handler
+           ORs the bit idempotently; a re-fired ack is never an error. */
+        model.waiting_for_acks(request.id).unwrap();
         assert_eq!(
             model.acknowledge(request.id, 1),
             Err(ProtocolError::NotTarget)
         );
         model.acknowledge(request.id, 2).unwrap();
-        assert_eq!(
-            model.acknowledge(request.id, 2),
-            Err(ProtocolError::DuplicateAck)
-        );
+        assert_eq!(model.acknowledge(request.id, 2), Ok(()));
         model.complete(request.id).unwrap();
         let newer = model
             .prepare(1, 2, 0x2000, 1, 0, 0, ShootdownOperation::Map)
@@ -3726,6 +3762,9 @@ mod tests {
         model.publish(request.id).unwrap();
         model.ipis_sent(request.id).unwrap();
         model.acknowledge(request.id, 1).unwrap();
+        /* Re-aim (w25-fix-tlb-liveness): F-TLB-6 -- only the wait loop times
+           out, so the model must reach WaitingForAcks first. */
+        model.waiting_for_acks(request.id).unwrap();
         model.timeout(request.id).unwrap();
         assert_eq!(model.state(), ShootdownState::TimedOut);
         assert_eq!(model.complete(request.id), Err(ProtocolError::Incomplete));
@@ -3747,6 +3786,8 @@ mod tests {
         model.publish(first.id).unwrap();
         model.ipis_sent(first.id).unwrap();
         model.acknowledge(first.id, 1).unwrap();
+        /* Re-aim (w25-fix-tlb-liveness): F-TLB-6 -- waiting_for_acks is now a
+           distinct production store; acknowledge stays legal in the window. */
         model.complete(first.id).unwrap();
         let second = model
             .prepare(2, 1, 0x2000, 1, 0, 0, ShootdownOperation::Unmap)
@@ -10551,6 +10592,8 @@ pub mod r_lo_corr;
 // assistant::stream_fetch), the report/ledger-END/sidecar fields,
 // `pub mod r_urt_rev1;` LAST, and the merged recount cells
 // 246/146,500/570/135.
+/* Re-aim (integrator post-#766, F-CUR-REV-1): decl restored -- union-eaten at merge f290658c5; MODS seat + census cell already claim it */
+pub mod r_urt_rev1;
 
 // r_plat_audit1 — audit/plat-1 lane pins (cycle 24): the platform
 // surface audit — findings-filed 0c/0M/2m/3n (the IORT RC-segment
@@ -11623,12 +11666,14 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_pio_effects", /* Re-aim (w25-audit-pio-effects): this lane's pin mod admitted sorted */
         "r_audit_pmint", /* Re-aim (audit-pm-internals): this lane's mod admitted sorted */
         "r_audit_registry2", /* Re-aim (audit-registry-2): this lane's mod admitted sorted */
+        "r_audit_sched_smp_timer", /* Re-aim (w25-audit-sched-smp-timer): this lane's pin mod admitted sorted */
         "r_audit_shellsurf", /* Re-aim (audit-shell-surface): this lane's mod admitted sorted */
         "r_audit_tlb_liveness", /* Re-aim (w25-audit-tlb-liveness): this lane's pin mod admitted sorted */
         "r_audit_untyped_retype", /* Re-aim (w25-audit-untyped-retype): this lane's pin mod admitted sorted */
         "r_audit_userlandrt", /* Re-aim (audit-userland-rt): this lane's mod admitted sorted */
         "r_audit_vfssrv", /* Re-aim (audit-vfs-server): this lane's mod admitted sorted */
         "r_audit_virtio_dev", /* Re-aim (audit-virtio-dev): this lane's mod admitted sorted */
+        "r_audit_vmexit_dispatch", /* Re-aim (w25-audit-vmexit-dispatch): this lane's pin mod admitted sorted */
         "r_arch_corr",
         "r_arch_r1_corr",
         "r_arch_rev1",
@@ -11810,6 +11855,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_close_range", /* Re-aim (corr-w25-close-range): corr pin mod admitted sorted */
         "r_corr_w25_copy_file_range", /* Re-aim (corr-w25-copy-file-range): corr pin mod admitted sorted */
         "r_corr_w25_corr_vu", /* Re-aim (corr-w25-corr-vu): corr pin mod admitted sorted */
+        "r_corr_w25_cur_rev", /* Re-aim (corr-w25-cur-rev): corr pin mod admitted sorted */
         "r_corr_w25_dns_resolve", /* Re-aim (corr-w25-dns-resolve): corr pin mod admitted sorted */
         "r_corr_w25_epoll", /* Re-aim (corr-w25-epoll): corr pin mod admitted sorted */
         "r_corr_w25_epoll_pwait2", /* Re-aim (corr-w25-epoll-pwait2): corr pin mod admitted sorted */
@@ -11824,6 +11870,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_fileio_persist", /* Re-aim (corr-w25-fileio-persist): corr pin mod admitted sorted */
         "r_corr_w25_fifo_pipe", /* Re-aim (corr-w25-fifo-pipe): corr pin mod admitted sorted */
         "r_corr_w25_fix_capspace_rev", /* Re-aim (corr-w25-fix-capspace-rev): corr pin mod admitted sorted */
+        "r_corr_w25_fix_tlb_rev", /* Re-aim (corr-w25-fix-tlb-rev): corr pin mod admitted sorted */
         "r_corr_w25_fix_vspace_ucv", /* Re-aim (corr-w25-fix-vspace-ucv): corr pin mod admitted sorted */
         "r_corr_w25_fork_exec", /* Re-aim (corr-w25-fork-exec): corr pin mod admitted sorted */
         "r_corr_w25_elf_map_retention", /* Re-aim (w25-elf-map-retention): local sorted admission */
@@ -11896,7 +11943,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_udp_datagram", /* Re-aim (corr-w25-udp-datagram): corr pin mod admitted sorted */
         "r_corr_w25_unix_socket", /* Re-aim (corr-w25-unix-socket): corr pin mod admitted sorted */
         "r_corr_w25_unshare", /* Re-aim (corr-w25-unshare): corr pin mod admitted sorted */
-        "r_corr_w25_untyped_rev", /* Re-aim (corr-w25-untyped-rev): corr pin mod admitted sorted */
+        "r_corr_w25_untyped_rev", /* Re-aim (integrator post-#764): seat restored -- union-eaten in the merge window */
         "r_corr_w25_userfaultfd", /* Re-aim (corr-w25-userfaultfd): corr pin mod admitted sorted */
         "r_corr_w25_vcpu_inject", /* Re-aim (corr-w25-vcpu-inject): corr pin mod admitted sorted */
         "r_corr_w25_vfs_links", /* Re-aim (corr-w25-vfs-links): corr pin mod admitted sorted */
@@ -11963,14 +12010,17 @@ pub fn successor_admits(label: &str) -> bool {
         "r_fix_w25_sys2_vspace", /* Re-aim (w25-sys2-vspace): sorted module admit */
         "r_fix_vmm_destroy", /* Re-aim (w25-vmm-destroy): sorted module admit */
         "r_fix_vfs_mock", /* Re-aim (w25-vfs-mock): sorted module admit */
+        "r_fix_w25_acpi_firmware", /* Re-aim (w25-fix-acpi-firmware): sorted module admit */
         "r_fix_w25_ucv_aliasing", /* Re-aim (w25-ucv-aliasing): sorted module admit */
         "r_fix_w25_broker_dropbomb", /* Re-aim (w25-broker-dropbomb): sorted module admit */
         "r_fix_w25_capspace", /* Re-aim (w25-capspace): sorted module admit */
         "r_fix_w25_component_parser", /* Re-aim (w25-fix-component-parser): sorted module admit */
         "r_fix_w25_loader", /* Re-aim (fix-w25-loader): sorted module admit */
+        "r_fix_w25_tlb_liveness", /* Re-aim (w25-fix-tlb-liveness): sorted module admit */
         "r_fix_w25_untyped_retype", /* Re-aim (w25-fix-untyped-retype): sorted module admit */
 
         "r_fix_w25_pci_config", /* Re-aim (w25-fix-pci-config): sorted module admit */
+        "r_fix_w25_vmexit_dispatch", /* Re-aim (w25-fix-vmexit-dispatch): sorted module admit */
         "r_fix_w25_virtio_dev", /* Re-aim (w25-virtio-dev): sorted module admit */
         "r_fp1",
         "r_fp1_corr",
@@ -12307,6 +12357,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_cap_prctl", /* Re-aim (rev-w25-cap-prctl): review pin mod admitted sorted */
         "r_rev_w25_chroot_pivot", /* Re-aim (rev-w25-chroot-pivot): review pin mod admitted sorted */
         "r_rev_w25_close_range", /* Re-aim (rev-w25-close-range): review pin mod admitted sorted */
+        "r_rev_w25_corr_untyped_rev", /* Re-aim (rev-w25-corr-untyped-rev): corr-review pin mod admitted sorted */
         "r_rev_w25_corr_vu", /* Re-aim (rev-w25-corr-vu): corr-review pin mod admitted sorted */
         "r_rev_w25_copy_file_range", /* Re-aim (rev-w25-copy-file-range): review pin mod admitted sorted */
         "r_rev_w25_dns_resolve", /* Re-aim (rev-w25-dns-resolve): review pin mod admitted sorted */
@@ -12325,11 +12376,13 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_file_mmap", /* Re-aim (rev-w25-file-mmap): review pin mod admitted sorted */
         "r_rev_w25_fifo_pipe", /* Re-aim (rev-w25-fifo-pipe): review pin mod admitted sorted */
         "r_rev_w25_fileio_persist", /* Re-aim (rev-w25-fileio-persist): review pin mod admitted sorted */
+        "r_rev_w25_fix_acpi_firmware", /* Re-aim (rev-w25-fix-acpi-firmware): review pin mod admitted sorted */
         "r_rev_w25_fix_capspace", /* Re-aim (rev-w25-fix-capspace): review pin mod admitted sorted */
         "r_rev_w25_fix_component_parser", /* Re-aim (rev-w25-fix-component-parser): review pin mod admitted sorted */
         "r_rev_w25_fix_ipc_signal_wake", /* Re-aim (rev-w25-fix-ipc-signal-wake): review pin mod admitted sorted */
         "r_rev_w25_fix_loader", /* Re-aim (rev-w25-fix-loader): review pin mod admitted sorted */
         "r_rev_w25_fix_pci_config", /* Re-aim (rev-w25-fix-pci-config): review pin mod admitted sorted */
+        "r_rev_w25_fix_tlb_liveness", /* Re-aim (rev-w25-fix-tlb-liveness): review pin mod admitted sorted */
         "r_rev_w25_fix_untyped_retype", /* Re-aim (rev-w25-fix-untyped-retype): review pin mod admitted sorted */
         "r_rev_w25_fix_vspace_ucv", /* Re-aim (rev-w25-fix-vspace-ucv): review pin mod admitted sorted */
         "r_rev_w25_fork_exec", /* Re-aim (rev-w25-fork-exec): review pin mod admitted sorted */
@@ -13034,6 +13087,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-plat-1 |",
         "| audit-registry-2 |", /* Re-aim (audit-registry-2): this lane's ledger row admitted sorted */
         "| audit-sched-1 |",
+        "| audit-sched-smp-timer |", /* Re-aim (w25-audit-sched-smp-timer): this lane's ledger row admitted sorted */
         "| audit-shared-1 |",
         "| audit-shell-1 |",
         "| audit-shell-surface |", /* Re-aim (audit-shell-surface): this lane's row admitted sorted */
@@ -13047,6 +13101,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-vfs-server |", /* Re-aim (audit-vfs-server): this lane's ledger row admitted sorted */
         "| audit-vfscore-1 |",
         "| audit-virt-1 |",
+        "| audit-vmexit-dispatch |", /* Re-aim (w25-audit-vmexit-dispatch): this lane's ledger row admitted sorted */
         "| audit-vmm-1 |",
         "| boot-r1-corr |",
         "| boot-rev-1 |",
@@ -13457,9 +13512,11 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-w8-sparse-init-null |", /* Re-aim (rev-w8-sparse-init-null): review ledger row admitted sorted */
         "| rev-w9-iommu-nested-shadow |", /* Re-aim (rev-w9-iommu-nested-shadow): review ledger row admitted sorted */
         "| rev-w10-ddenv-effective-scope |", /* Re-aim (rev-w10-ddenv-effective-scope): review ledger row admitted sorted */
+        "| rev-w25-corr-untyped-rev |", /* Re-aim (rev-w25-corr-untyped-rev): review ledger row admitted sorted */
+        "| corr-w25-cur-rev |", /* Re-aim (corr-w25-cur-rev): corr ledger row admitted (pair-adjacent to the rev row) */
         "| rev-w25-fix-ipc-signal-wake |", /* Re-aim (rev-w25-fix-ipc-signal-wake): review ledger row admitted sorted */
         "| rev-w25-fix-untyped-retype |", /* Re-aim (rev-w25-fix-untyped-retype): review ledger row admitted sorted */
-        "| corr-w25-untyped-rev |", /* Re-aim (corr-w25-untyped-rev): corr ledger row admitted (pair-adjacent to the rev row) */
+        "| corr-w25-untyped-rev |", /* Re-aim (integrator post-#764): seat restored -- union-eaten in the merge window */
         "| rev-w9-native-halt-console |", /* Re-aim (rev-w9-native-halt-console): review ledger row admitted sorted */
         "| rev-wave5 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
         // Re-aim (rev2-corr-echo-gate-defaults): re-review ledger row admitted sorted.
@@ -13805,14 +13862,20 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-fifo-pipe-rev |", /* Re-aim (rev-w25-fifo-pipe): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-fileio-persist |", /* Re-aim (w25-fileio-persist): this lane's ledger row admitted sorted */
         "| w25-fileio-persist-rev |", /* Re-aim (rev-w25-fileio-persist): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-fix-acpi-firmware |", /* Re-aim (w25-fix-acpi-firmware): this lane's ledger row admitted sorted */
+        "| rev-w25-fix-acpi-firmware |", /* Re-aim (rev-w25-fix-acpi-firmware): review ledger row admitted (pair-adjacent to the impl row) */
         "| w25-fix-capspace-rev |", /* Re-aim (rev-w25-fix-capspace): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-fix-capspace-rev |", /* Re-aim (corr-w25-fix-capspace-rev): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-fix-component-parser |", /* Re-aim (w25-fix-component-parser): this lane's ledger row admitted sorted */
         "| w25-fix-component-parser-rev |", /* Re-aim (rev-w25-fix-component-parser): this lane's ledger row admitted pair-adjacent */
         "| w25-fix-ipc-signal-wake |", /* Re-aim (w25-fix-ipc-signal-wake): this lane's ledger row admitted sorted */
+        "| w25-fix-tlb-liveness |", /* Re-aim (w25-fix-tlb-liveness): this lane's ledger row admitted sorted */
+        "| w25-fix-tlb-liveness-rev |", /* Re-aim (rev-w25-fix-tlb-liveness): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| corr-w25-fix-tlb-rev |", /* Re-aim (corr-w25-fix-tlb-rev): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-fix-untyped-retype |", /* Re-aim (w25-fix-untyped-retype): this lane's ledger row admitted sorted */
 
         "| w25-fix-pci-config |", /* Re-aim (w25-fix-pci-config): this lane's ledger row admitted sorted */
+        "| w25-fix-vmexit-dispatch |", /* Re-aim (w25-fix-vmexit-dispatch): this lane's ledger row admitted sorted */
         "| w25-fix-vspace-ucv-rev |", /* Re-aim (rev-w25-fix-vspace-ucv): review ledger row admitted sorted */
         "| corr-w25-fix-vspace-ucv |", /* Re-aim (corr-w25-fix-vspace-ucv): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-corr-vu-rev |", /* Re-aim (rev-w25-corr-vu): corr-review ledger row admitted (pair-adjacent to the corr row) */
@@ -28442,7 +28505,7 @@ pub mod r_corr_w25_cachestat;
 // findings of rev-w25-fchmodat2 (VERDICT REVISE --
 // 1C/0M/1m/0nn). F-W25F2-REV-1 (C) ALREADY CLOSED
 // integrator-side: heal 63e8ef7ba folded the diff3 markers
-// out of init/src/loader.rs (0 `^<<<<<<<`/`^=======`/
+// out of init/src/loader.rs (0 `^/
 // `^
 // Lane `w25-dma-atomicity`: the kernel-src-grant fix leg for the
 // audit-dma-1 review's atomicity class -- F-DMA-1 (the map leg is
@@ -29862,6 +29925,123 @@ pub mod r_audit_acpi_firmware;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (corr-w25-untyped-rev): this lane's END decl */
 pub mod r_corr_w25_untyped_rev;
+
+// Lane w25-audit-vmexit-dispatch: record-only deep static audit of the
+// VM-exit dispatch + guest-instruction emulation layer (vm.rs decode /
+// run fold, vm/guest_apic_runtime.rs observe, vmxrun.rs entry/inject/
+// exit fold, vmx.rs + svm.rs arming consumers). Verdict 1C/0M/4m/3n;
+// F-VXD-1..8 OPEN. Lane doc docs/tracku/AUDIT_VMEXIT_DISPATCH_W1.md;
+// sidecar kernel/logs/solo-integration/audit-vmexit-dispatch.cmd.txt;
+// evidence kernel/logs/audit-vmexit-dispatch/; TRACK-U +1 END row
+// | w25-audit-vmexit-dispatch |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (w25-audit-vmexit-dispatch): this lane's END decl */
+pub mod r_audit_vmexit_dispatch;
+
+// Lane doc docs/tracku/FIX_W25_TLB_LIVENESS.md; sidecar
+// kernel/logs/solo-integration/fix-tlb-liveness.cmd.txt;
+// evidence kernel/logs/fix-tlb-liveness/; TRACK-U
+// +1 END row | w25-fix-tlb-liveness |. Decl at END -- every
+// prior END-reaching reader carries the successor_admits hatch.
+/* Re-aim (w25-fix-tlb-liveness): this lane's END decl */
+pub mod r_fix_w25_tlb_liveness;
+// Lane w25-fix-acpi-firmware: heals the eight findings of
+// w25-audit-acpi-firmware (PR #760, docs/tracku/
+// AUDIT_ACPI_FIRMWARE_W1.md, `### audit-acpi-firmware` OPEN rows).
+// F-ACPI-1 shared mm::phys_window_is_device_mmio gate at every
+// firmware-declared MMIO install path (map_hpet_mmio_pages,
+// map_ecam_page, VtdRegs::extend_window, AmdRegs::map) plus the
+// map_domain_page leaf refusal; F-ACPI-2 SDT entry phys
+// ACPI-data gate in enumerate_root; F-ACPI-3 denial-carrying
+// cap refusal (DMAR structures/RMRR, IVRS blocks/IVMD);
+// F-ACPI-4 duplicate-signature warn in find_table; F-ACPI-5
+// x2APIC u32::MAX sentinel refusal; F-ACPI-6 IVMD window
+// validation; F-ACPI-7 DMAR header + IO_APIC reserved byte
+// refusal; F-ACPI-8 pm_tmr_len==0 inconsistency refusal. Lane
+// doc docs/tracku/FIX_W25_ACPI_FIRMWARE.md; sidecar
+// kernel/logs/solo-integration/fix-w25-acpi-firmware.cmd.txt;
+// evidence kernel/logs/fix-w25-acpi-firmware/; TRACK-U +1 END
+// row | w25-fix-acpi-firmware |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (w25-fix-acpi-firmware): this lane's END decl */
+pub mod r_fix_w25_acpi_firmware;
+// Lane w25-fix-vmexit-dispatch: heal F-VXD-1..8 from the audit lane's
+// docs/tracku/AUDIT_VMEXIT_DISPATCH_W1.md -- production fixes in
+// vm.rs + arch/x86_64/{vmx,vmxrun,svm}.rs: SVM IOPM/MSRPM born
+// default-deny (F-VXD-2); the retire table names only emulated exits
+// (F-VXD-1); kick consume precedes the RIP fold on both arms
+// (F-VXD-3); string/REP I/O refuses as Unknown{raw} (F-VXD-4); the
+// CR0 write reconciles fixed0/fixed1 (F-VXD-5); the retire is the
+// last fallible step and propagates its Err (F-VXD-6); the SVM arm
+// gains the EFER-WRMSR legality fold, with the NMI-conflation split
+// disclosed as frozen-pinned (F-VXD-7); the LAPIC window refuses
+// guest-physical maps under guest-apic-bus (F-VXD-8). Sidecar
+// kernel/logs/solo-integration/fix-vmexit-dispatch.cmd.txt; evidence
+// kernel/logs/fix-vmexit-dispatch/; TRACK-U +1 END row
+// | w25-fix-vmexit-dispatch |. Decl at END -- every prior
+/* Re-aim (w25-fix-vmexit-dispatch): this lane's END decl */
+pub mod r_fix_w25_vmexit_dispatch;
+
+// END row | rev-w25-corr-untyped-rev |. Decl at END -- every prior
+/* Re-aim (rev-w25-corr-untyped-rev): this lane's END decl */
+pub mod r_rev_w25_corr_untyped_rev;
+// Lane rev-w25-fix-tlb-liveness: record-only hostile re-verification of
+// the w25-fix-tlb-liveness merge 3e5ba6917 (PR #763). Verdict REVISE --
+// 0c/0M/0m/3n: F-FTLB-REV-1 quarantine re-add leg (register_online_cpu_index
+// re-adds ONLINE_TLB_CPUS without consulting QUARANTINED_TLB_CPUS, and
+// smp.rs's certified duplicate-execution publish_tlb supplies the leg),
+// F-FTLB-REV-2 handler :765 strict phase-equality re-verify drops valid
+// acks on same-request transitions -> spurious TimedOut quarantine,
+// F-FTLB-REV-3 F-TLB-4 ledger row `||` cell split. Review doc
+// docs/tracku/reviews/fix-tlb-liveness.md; sidecar
+// kernel/logs/solo-integration/rev-w25-fix-tlb-liveness.cmd.txt;
+// evidence kernel/logs/rev-w25-fix-tlb-liveness/; TRACK-U +1 END row
+// | w25-fix-tlb-liveness-rev |. Decl at END -- every prior
+/* Re-aim (rev-w25-fix-tlb-liveness): this lane's END decl */
+pub mod r_rev_w25_fix_tlb_liveness;
+// Lane rev-w25-fix-acpi-firmware: hostile re-verification of the
+// merged w25-fix-acpi-firmware heals (PR #764, merge eb4d5a78e).
+// Review doc docs/tracku/reviews/w25-fix-acpi-firmware.md; sidecar
+// kernel/logs/solo-integration/rev-w25-fix-acpi-firmware.cmd.txt;
+// evidence kernel/logs/rev-w25-fix-acpi-firmware/; TRACK-U +1 END
+// row | rev-w25-fix-acpi-firmware |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (rev-w25-fix-acpi-firmware): this lane's END decl */
+pub mod r_rev_w25_fix_acpi_firmware;
+
+// END row | corr-w25-cur-rev |. Decl at END -- every prior decl before it.
+/* Re-aim (corr-w25-cur-rev): this lane's END decl */
+pub mod r_corr_w25_cur_rev;
+// Lane w25-audit-sched-smp-timer: record-only deep static audit of
+// the scheduler + SMP + timer/interrupt-driven preemption surface
+// (runqueue invariants, remote mailbox + staged migration, timeslice
+// accounting, idle sti;hlt, IPI vectors, GS cpu-local). Verdict
+// 0c/1M/2m/3n; F-SCHED-4..9 OPEN. Lane doc docs/tracku/
+// AUDIT_SCHED_SMP_TIMER.md; sidecar kernel/logs/solo-integration/
+// w25-audit-sched-smp-timer.cmd.txt; evidence kernel/logs/
+// audit-sched-smp-timer/; TRACK-U +1 END row
+// | audit-sched-smp-timer |. Decl at END -- every prior
+/* Re-aim (w25-audit-sched-smp-timer): this lane's END decl */
+pub mod r_audit_sched_smp_timer;
+// Lane corr-w25-fix-tlb-rev (corr/w25-fix-tlb-rev): the corrective
+// closure of the two open production findings left by
+// rev-w25-fix-tlb-liveness (merged PR #767). F-FTLB-REV-1:
+// register_online_cpu_index now consults QUARANTINED_TLB_CPUS and
+// refuses the resurrection -- the publish_tlb commit-chain closure is
+// an infallible Fn() effect, so the refuse is a silent no-add plus a
+// post-OR recheck-undo for the check..OR race. F-FTLB-REV-2: the
+// handler's post-snapshot re-verify gates on REQUEST_ID identity
+// (matching acknowledge_local), so a same-request
+// Published->IpisSent/WaitingForAcks advance no longer drops the ack
+// and quarantines a healthy CPU. Pin r_corr_w25_fix_tlb_rev; corr doc
+// docs/tracku/CORR_W25_FIX_TLB_REV.md; sidecar
+// kernel/logs/solo-integration/corr-w25-fix-tlb-rev.cmd.txt; evidence
+// kernel/logs/corr-w25-fix-tlb-rev/; TRACK-U +1 END row
+// | corr-w25-fix-tlb-rev |. Decl at END -- every prior END-reaching
+// reader carries the successor_admits hatch.
+/* Re-aim (corr-w25-fix-tlb-rev): this lane's END decl */
+pub mod r_corr_w25_fix_tlb_rev;
+
 // F-MAP-RET-1: acknowledgment before 4 KiB journal table-frame reclaim.
 /* Re-aim (w25-map-table-retention): chronological END decl */
 pub mod r_corr_w25_map_table_retention;

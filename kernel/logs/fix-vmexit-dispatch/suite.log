@@ -1,0 +1,16 @@
+w25-fix-vmexit-dispatch paired-suite tail -- own runs on this worktree.
+
+run A (pre-freeze, C1 tree): 7/11 healed-shape tests green; fix_scope_confined /
+     fix_witness_surfaces_untouched / fix_bookkeeping blocked on LANE_HEAD pending
+     (per convention: window tests green up only after the pin-only freeze lands)
+     and fix_vxd5 tripped on a flat-needle idiom (re-aimed to raw contains in the
+     same pin commit -- recorded honestly).
+run B (post-freeze, C2 tree): 11/11 green -- `test result: ok. 11 passed; 0 failed`.
+     Full per-test tail in the sidecar (kernel/logs/solo-integration/
+     fix-vmexit-dispatch.cmd.txt, FINAL TAILS section).
+
+cargo check -p veridian-kernel --target x86_64-unknown-none:
+  default + --features hypervisor-svm + --features guest-apic-bus + both: zero errors.
+bash tools/check-abi-freeze.sh: 3x PASS (drift-covered / provenance-empty / manifest-identical).
+rustfmt --edition 2021 kernel/tests/r01a-host/src/r_fix_w25_vmexit_dispatch.rs: clean.
+US-ASCII authored surfaces: 0 non-ASCII bytes.

@@ -43,6 +43,14 @@ pub enum MadtError {
     BspMissing { apic_id: u32 },
     BspNotBootCandidate { apic_id: u32 },
     InconsistentCpuEntry { apic_id: u32 },
+    /// F-ACPI-5 (w25-fix-acpi-firmware): an x2APIC id of `u32::MAX`
+    /// is the "not present" sentinel, never a live CPU id -- a MADT
+    /// naming it must not mint a boot candidate.
+    ReservedApicId { apic_id: u32 },
+    /// F-ACPI-7 (w25-fix-acpi-firmware): a MADT entry reserved byte
+    /// must read zero, same strictness the rest of the record parser
+    /// applies to reserved fields.
+    ReservedByteNonzero { kind: u8 },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -231,6 +239,12 @@ pub fn parse(bytes: &[u8]) -> Result<Madt, MadtError> {
             }
             TYPE_IO_APIC => {
                 require_len(entry, 12, kind)?;
+                // F-ACPI-7 (w25-fix-acpi-firmware): the reserved byte
+                // at entry[3] is checked like every other reserved
+                // field in this parser -- nonzero refuses the table.
+                if entry[3] != 0 {
+                    return Err(MadtError::ReservedByteNonzero { kind });
+                }
                 push(
                     &mut madt.io_apics,
                     IoApicDescriptor {
@@ -280,6 +294,14 @@ pub fn parse(bytes: &[u8]) -> Result<Madt, MadtError> {
             }
             TYPE_LOCAL_X2APIC => {
                 require_len(entry, 16, kind)?;
+                // F-ACPI-5 (w25-fix-acpi-firmware): 0xFFFF_FFFF is
+                // the x2APIC "not present" sentinel -- refuse it as a
+                // CPU id before it mints a boot candidate.
+                if read_u32(entry, 4).unwrap() == u32::MAX {
+                    return Err(MadtError::ReservedApicId {
+                        apic_id: u32::MAX,
+                    });
+                }
                 push(
                     &mut madt.cpus,
                     RawCpu {

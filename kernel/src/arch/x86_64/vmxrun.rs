@@ -1226,6 +1226,23 @@ pub(crate) fn vcpu_run(
             );
         }
     }
+    // A-36-1 twin: a kick latched mid-flight is consumed at the exit
+    // fold, exactly like the SVM arm's `svm_exitcode_to_vmexit`
+    // precedence -- but VMX has no host INTR intercept this lane, so the
+    // mid-flight kick only lands via the next entry's generic consume.
+    // w25-fix-vmexit-dispatch (F-VXD-3): the consume runs BEFORE the
+    // guest-RIP advance, not after -- a pending kick then simply
+    // re-takes the exit on the next entry (the instruction was never
+    // retired, so the re-run produces the same record) instead of
+    // dropping the decoded event of an instruction the arm already
+    // retired.
+    // SAFETY: `vcpu` names the pinned live object per `vcpu_run`'s contract; atomic kick consume under the held latch.
+    if unsafe { (*vcpu).kick_pending.swap(false, Ordering::AcqRel) } {
+        // w25-inj-fixes (F-INJ-4): same designation lifetime as the
+        // SVM twin and the entry consumes -- `inject_dest` is
+        // commit-consumed, never wake-consumed.
+        return Ok(VmExit::Kick);
+    }
     // W21 (efer-door): a guest `WRMSR` to EFER gets silicon's
     // legality here at the fold -- the layer that already emulates
     // instruction legality for the masked CR accesses below. A
@@ -1255,22 +1272,24 @@ pub(crate) fn vcpu_run(
             );
         }
     }
-    if !entry_failed && !w21_efer_gp && exit_advances_rip(ctx.basic_reason) {
-        let _ = vmx::advance_guest_rip();
-    }
-
     // W4: fold the exit's GPR stash and the post-advance trio back
     // into the regs-door image — a `Parked` door read observes the
     // parked state and the next entry restores it verbatim.
+    // w25-fix-vmexit-dispatch (F-VXD-6): the sync runs BEFORE the
+    // retire now -- every fallible emulation below lands before the
+    // instruction commits, so a propagated failure re-faults cleanly
+    // instead of reporting a run error after retirement.
     vmx::sync_regs_from_vmcs(regs, &frame)
         .map_err(|e| vmx_err_to_vmm(e, "vmcs regs sync failed"))?;
 
     // W4 (bzimage-consumer): CR0.PG is masked (see the `cr0_mask`
     // site), so a guest `mov cr0` reaches this arm as a CR-access
     // exit — qual[3:0] = CR index, [5:4] = access type (0 = mov to
-    // CR), [11:8] = source GPR. RIP is already advanced; emulate the
-    // write into the VMCS and return the exit record so the caller's
-    // next resume enters the (un)paged image atomically.
+    // CR), [11:8] = source GPR. w25-fix-vmexit-dispatch (F-VXD-6):
+    // the write is emulated BEFORE the retire now -- a failure
+    // propagates with RIP still on the `mov cr0`, so the reported
+    // state and the guest-visible state cannot diverge. The advance
+    // below then commits the (un)paged image atomically.
     if ctx.basic_reason == crate::vm::VM_VMX_EXIT_REASON_CR_ACCESS
         && (ctx.qualification & 0xf) == 0
         && (ctx.qualification >> 4) & 0x3 == 0
@@ -1391,16 +1410,14 @@ pub(crate) fn vcpu_run(
         cr_access_set_gpr(regs, (ctx.qualification >> 8) & 0xf, shadow);
     }
 
-    // A-36-1 twin: a kick latched mid-flight is consumed at the exit
-    // fold, exactly like the SVM arm's `svm_exitcode_to_vmexit`
-    // precedence — but VMX has no host INTR intercept this lane, so the
-    // mid-flight kick only lands via the next entry's generic consume.
-    // SAFETY: `vcpu` names the pinned live object per `vcpu_run`'s contract; atomic kick consume under the held latch.
-    if unsafe { (*vcpu).kick_pending.swap(false, Ordering::AcqRel) } {
-        // w25-inj-fixes (F-INJ-4): same designation lifetime as the
-        // SVM twin and the entry consumes -- `inject_dest` is
-        // commit-consumed, never wake-consumed.
-        return Ok(VmExit::Kick);
+    // w25-fix-vmexit-dispatch (F-VXD-6): the retire is the LAST
+    // fallible step of the fold -- every emulation above committed or
+    // refused before this point, so a failure here leaves the guest
+    // re-faulting at the same RIP with no partial commit to misread.
+    // The advance's own `Err` propagates rather than being swallowed.
+    if !entry_failed && !w21_efer_gp && exit_advances_rip(ctx.basic_reason) {
+        vmx::advance_guest_rip()
+            .map_err(|e| vmx_err_to_vmm(e, "guest rip advance failed"))?;
     }
     if ctx.basic_reason == crate::vm::VM_VMX_EXIT_REASON_HLT && pause_consumed {
         return Ok(VmExit::Pause);
@@ -1505,6 +1522,15 @@ pub(crate) fn reset_entry_surface(vmcs: &vmx::Vmcs) -> Result<u64, VmmError> {
 /// skipped. An instruction reason missing from the table leaves the
 /// guest re-executing at the same RIP — a bounded, honest loop a
 /// caller can see, instead of silently discarded instructions.
+/// w25-fix-vmexit-dispatch (F-VXD-1): the table now names ONLY the
+/// exit classes the fold or the leg actually emulates -- CPUID/HLT,
+/// scalar I/O, RDMSR/WRMSR (incl. the W21 EFER-reflect), and the
+/// masked CR accesses. The never-emulated unconditional instruction
+/// exits (VMCALL/GETSEC/INVD, the VMX instruction window, INVEPT,
+/// INVVPID, VMFUNC, and every other instruction-caused reason that
+/// cannot form a real record) no longer retire: they re-fault at the
+/// same RIP in a bounded, leg-visible loop instead of reporting
+/// `Unknown{raw}` on a silently retired instruction.
 fn exit_advances_rip(basic_reason: u64) -> bool {
     use crate::vm as v;
     matches!(
@@ -1515,48 +1541,5 @@ fn exit_advances_rip(basic_reason: u64) -> bool {
             | v::VM_VMX_EXIT_REASON_RDMSR
             | v::VM_VMX_EXIT_REASON_WRMSR
             | v::VM_VMX_EXIT_REASON_CR_ACCESS
-            | 11  // GETSEC
-            | 13  // INVD
-            | 14  // INVLPG
-            | 15  // RDPMC
-            | 16  // RDTSC
-            | 17  // RSM
-            | 18  // VMCALL
-            | 19  // VMCLEAR
-            | 20  // VMLAUNCH
-            | 21  // VMPTRLD
-            | 22  // VMPTRST
-            | 23  // VMREAD
-            | 24  // VMRESUME
-            | 25  // VMWRITE
-            | 26  // VMXOFF
-            | 27  // VMXON
-            | 29  // DR access
-            | 36  // MWAIT
-            | 39  // MONITOR
-            | 40  // PAUSE
-            | 46  // GDTR/IDTR access
-            | 47  // LDTR/TR access
-            | 50  // INVEPT
-            | 51  // RDTSCP
-            | 53  // INVVPID
-            | 54  // WBINVD
-            | 55  // XSETBV
-            | 56  // APIC write (the write instruction exits for emulation)
-            | 57  // RDRAND
-            | 58  // INVPCID
-            | 59  // VMFUNC
-            | 60  // ENCLS
-            | 61  // RDSEED
-            | 63  // XSAVES
-            | 64  // XRSTORS
-            | 65  // PCONFIG
-            | 67  // UMWAIT
-            | 68  // TPAUSE
-            | 69  // LOADIWKEY
-            | 70  // ENCLV
-            | 72  // ENQCMD PASID translation
-            | 73  // ENQCMDS PASID translation
-            | 75  // NOTIFY
     )
 }

@@ -14,7 +14,7 @@ use crate::mm::tlb_targets::{MAX_TRACKED_CPUS, TRACKED_CPU_MASK};
 use crate::sched::tcb::ThreadState;
 #[cfg(any(feature = "r01d-tlb-ack", feature = "bringup-self-tests"))]
 use core::sync::atomic::AtomicBool;
-use core::sync::atomic::{AtomicU8, AtomicU64, Ordering};
+use core::sync::atomic::{AtomicU64, AtomicU8, Ordering};
 use spin::Mutex;
 
 /// There are four scheduler queues.  Do not widen this through the TLB path.
@@ -76,6 +76,40 @@ static PENDING_VSPACES: [AtomicU64; MAX_TRACKED_CPUS] = [
 
 /// CPUs which completed AP initialization and can receive the TLB IPI.
 pub static ONLINE_TLB_CPUS: AtomicU64 = AtomicU64::new(0);
+
+/// F-TLB-5: CPUs that missed a shootdown ack deadline. `mark_tlb_cpu_offline`
+/// clears the bit in `ONLINE_TLB_CPUS` (the send mask immediately stops
+/// targeting the CPU) and records it here so the eviction stays observable.
+static QUARANTINED_TLB_CPUS: AtomicU64 = AtomicU64::new(0);
+
+/// F-TLB-2: publication sequence lock. `drive_shootdown` bumps it odd while
+/// it writes the request fields and even once `Published` lands, so a handler
+/// that observes an odd or moved sequence knows its (state, id, mask) triple
+/// straddled a republish and must not ack a torn pair into a successor's mask.
+static PUBLISH_SEQ: AtomicU64 = AtomicU64::new(0);
+
+/// F-TLB-5: TSC-cycle budget for the remote-ack wait -- the wedged-CPU bound
+/// is a wall-clock duration, not a machine-speed spin count. Roughly
+/// 150-250 ms at common TSC rates; comfortably longer than any healthy AP's
+/// interrupt-off window so a busy target is never falsely quarantined.
+const TLB_ACK_DEADLINE_TSC: u64 = 500_000_000;
+
+/// F-TLB-7: armed deferred stale-mark slots. A completed vspace shootdown
+/// records `pml4 | 1` here instead of sweeping MAX_THREADS TCB locks under
+/// the caller's `PAGE_TABLE_EDIT_LOCK`; `drain_stale_sweeps` runs the marks
+/// from the vspace publish paths and `stale_sweep_pending_for` closes the
+/// arm..drain dispatch window. The ring is sized well past the number of
+/// concurrently completable shootdowns (bounded by the online CPU count and
+/// drained on every publish); a wrap can only drop a mark after a run of
+/// back-to-back flushes with no intervening publish anywhere -- unreachable
+/// under normal scheduling where every dispatch publishes.
+const STALE_SWEEP_SLOTS: usize = 8;
+static PENDING_STALE_SWEEPS: [AtomicU64; STALE_SWEEP_SLOTS] = {
+    const ZERO: AtomicU64 = AtomicU64::new(0);
+    [ZERO; STALE_SWEEP_SLOTS]
+};
+static PENDING_STALE_CURSOR: AtomicU64 = AtomicU64::new(0);
+static PENDING_STALE_COUNT: AtomicU64 = AtomicU64::new(0);
 
 /// Current online scheduler-CPU bitmask (bit i = fixed index i is online).
 /// This is also the migration-target gate: a CPU whose bit is clear has no
@@ -198,9 +232,38 @@ pub fn current_cpu_index() -> usize {
         .index()
 }
 
+/// F-TLB-8 (non-topology only): sparse APIC id -> dense TLB index claim
+/// table. `u8::MAX` marks an unclaimed id; registration allocates slots in
+/// boot order so every array index stays < MAX_ONLINE_TLB_CPUS no matter how
+/// sparse the platform's APIC ids are.
+#[cfg(not(feature = "r02b-i1-logical-topology"))]
+static APIC_TO_TLB_INDEX: [AtomicU8; 256] = {
+    const UNCLAIMED: AtomicU8 = AtomicU8::new(u8::MAX);
+    [UNCLAIMED; 256]
+};
+/// F-TLB-8 (non-topology only): reverse map for the send loop -- the IPI
+/// needs the real APIC id back out of the dense target index.
+#[cfg(not(feature = "r02b-i1-logical-topology"))]
+static TLB_INDEX_TO_APIC: [AtomicU8; MAX_ONLINE_TLB_CPUS] = {
+    const ZERO: AtomicU8 = AtomicU8::new(0);
+    [ZERO; MAX_ONLINE_TLB_CPUS]
+};
+#[cfg(not(feature = "r02b-i1-logical-topology"))]
+static NEXT_TLB_CPU_INDEX: AtomicU64 = AtomicU64::new(0);
+
+/// F-TLB-8 (non-topology only): dense index for a raw APIC id, or None when
+/// the CPU has not registered yet (callers fail closed on `usize::MAX`).
+#[cfg(not(feature = "r02b-i1-logical-topology"))]
+fn apic_to_tlb_index(apic_id: u32) -> Option<usize> {
+    let mapped = APIC_TO_TLB_INDEX[apic_id as usize & 0xFF].load(Ordering::Acquire);
+    (mapped != u8::MAX).then_some(mapped as usize)
+}
+
 #[cfg(not(feature = "r02b-i1-logical-topology"))]
 pub fn current_cpu_index() -> usize {
-    current_apic_id() as usize
+    // F-TLB-8: the dense registration slot, never the raw APIC id -- an
+    // unregistered CPU fails closed instead of indexing past the bound.
+    apic_to_tlb_index(current_apic_id()).unwrap_or(usize::MAX)
 }
 
 /// Register an initialized scheduler CPU by its fixed array index.
@@ -208,7 +271,29 @@ fn register_online_cpu_index(cpu: usize, pml4: PhysAddr) -> Result<(), TlbShootd
     let bit = cpu_bit(cpu).ok_or(TlbShootdownError::UnsupportedCpu)?;
     ACTIVE_VSPACES[cpu].store(pml4.as_u64(), Ordering::Release);
     PENDING_VSPACES[cpu].store(0, Ordering::Release);
+    // F-FTLB-REV-1: a quarantined CPU never rejoins target masks --
+    // consult the quarantine record and refuse the resurrection.
+    if QUARANTINED_TLB_CPUS.load(Ordering::Acquire) & bit != 0 {
+        return Ok(());
+    }
     ONLINE_TLB_CPUS.fetch_or(bit, Ordering::Release);
+    // F-FTLB-REV-1 (corr-w25-fix-tlb-rev): mark_tlb_cpu_offline's
+    // eviction is terminal for the boot, not advisory. The re-add leg
+    // is real: publish_tlb is a certified idempotent,
+    // duplicate-execution-safe commit-chain effect (smp.rs
+    // help_commit_chain), so a retry/duplicate run re-enters here for
+    // an evicted CPU. The refusal returns Ok because the commit-chain
+    // closure is an infallible Fn() effect that .expect()s success --
+    // this CPU's online state is already resolved as evicted. The
+    // vspace records above still publish: they are the fail-closed
+    // evidence the destroy consult reads, and a still-executing
+    // quarantined CPU keeps them accurate.
+    // Re-check after the OR: a quarantine that landed in the check..OR
+    // gap still wins -- undo our own bit rather than resurrect.
+    if QUARANTINED_TLB_CPUS.load(Ordering::Acquire) & bit != 0 {
+        ONLINE_TLB_CPUS.fetch_and(!bit, Ordering::AcqRel);
+        return Ok(());
+    }
     crate::syscall::note_cpu_online(cpu);
     Ok(())
 }
@@ -222,24 +307,47 @@ pub fn register_online_cpu(
     register_online_cpu_index(logical.index(), pml4)
 }
 
-/// Legacy registration API retained only while the logical-topology feature is
-/// disabled.
+/// Legacy registration API retained only while the logical-topology feature
+/// is disabled. The argument is the raw APIC id; first sight of it allocates
+/// the next dense index (F-TLB-8), so BSP -> slot 0 and APs -> slots 1.. in
+/// boot order regardless of how sparse their hardware ids are.
 #[cfg(not(feature = "r02b-i1-logical-topology"))]
-pub fn register_online_cpu(cpu: usize, pml4: PhysAddr) -> Result<(), TlbShootdownError> {
-    register_online_cpu_index(cpu, pml4)
+pub fn register_online_cpu(apic_id: usize, pml4: PhysAddr) -> Result<(), TlbShootdownError> {
+    let slot = match apic_to_tlb_index(apic_id as u32) {
+        Some(slot) => slot,
+        None => {
+            let next = NEXT_TLB_CPU_INDEX.fetch_add(1, Ordering::AcqRel);
+            if next >= MAX_ONLINE_TLB_CPUS as u64 {
+                return Err(TlbShootdownError::UnsupportedCpu);
+            }
+            let slot = next as usize;
+            APIC_TO_TLB_INDEX[apic_id & 0xFF].store(slot as u8, Ordering::Release);
+            TLB_INDEX_TO_APIC[slot].store(apic_id as u8, Ordering::Release);
+            slot
+        }
+    };
+    register_online_cpu_index(slot, pml4)
 }
 
 /// Announce the CR3 a CPU is about to install.  The caller must follow this
 /// with `publish_active_vspace` after the architectural CR3 write.
+/// F-TLB-7: publishes are the deferred stale-mark drain site -- they run on
+/// every dispatch's CR3 install and every syscall-entry re-sync, always
+/// outside `PAGE_TABLE_EDIT_LOCK`, so an armed sweep is marked within one
+/// publish of its shootdown completing.
 pub fn publish_pending_vspace(cpu: usize, pml4: PhysAddr) {
-    if cpu < MAX_TRACKED_CPUS {
+    drain_stale_sweeps();
+    // F-TLB-4: bounded by the online width -- dead slots 4..7 of the wider
+    // tracked array are never written again.
+    if cpu < MAX_ONLINE_TLB_CPUS {
         PENDING_VSPACES[cpu].store(pml4.as_u64(), Ordering::Release);
     }
 }
 
 /// Update the active-CR3 record after a completed CR3 switch.
 pub fn publish_active_vspace(cpu: usize, pml4: PhysAddr) {
-    if cpu < MAX_TRACKED_CPUS {
+    drain_stale_sweeps();
+    if cpu < MAX_ONLINE_TLB_CPUS {
         ACTIVE_VSPACES[cpu].store(pml4.as_u64(), Ordering::Release);
         PENDING_VSPACES[cpu].store(0, Ordering::Release);
     }
@@ -248,7 +356,7 @@ pub fn publish_active_vspace(cpu: usize, pml4: PhysAddr) {
 /// Synchronize a CPU's record at a safe syscall entry, clearing any pending
 /// fast-path hand-off that already completed in assembly.
 pub fn synchronize_current_vspace(cpu: usize) {
-    if cpu >= MAX_TRACKED_CPUS {
+    if cpu >= MAX_ONLINE_TLB_CPUS {
         return;
     }
     let cr3: u64;
@@ -270,7 +378,9 @@ pub fn synchronize_current_vspace(cpu: usize) {
 /// the next entry re-syncs — fail-closed for destroy.
 pub fn vspace_recorded_live(root: PhysAddr) -> bool {
     let root_u64 = root.as_u64();
-    for cpu in 0..MAX_TRACKED_CPUS {
+    // F-TLB-4: bounded by the online width -- slots past MAX_ONLINE_TLB_CPUS
+    // are unreachable and could pin a dead PENDING record forever.
+    for cpu in 0..MAX_ONLINE_TLB_CPUS {
         if ACTIVE_VSPACES[cpu].load(Ordering::Acquire) == root_u64
             || PENDING_VSPACES[cpu].load(Ordering::Acquire) == root_u64
         {
@@ -278,6 +388,73 @@ pub fn vspace_recorded_live(root: PhysAddr) -> bool {
         }
     }
     false
+}
+
+/// F-TLB-5: record a CPU loss. The ONLINE bit is cleared so later target
+/// masks exclude the CPU, and the eviction is kept in `QUARANTINED_TLB_CPUS`
+/// for diagnostics. The CPU's ACTIVE/PENDING records deliberately stay: a
+/// wedged CPU can still be executing the root, so the records remain the
+/// fail-closed evidence the destroy consult reads. Wired today by the
+/// ack-deadline path -- a CPU that cannot acknowledge a shootdown cannot
+/// safely remain a shootdown target; a future hot-unplug path performs the
+/// same transition here.
+pub fn mark_tlb_cpu_offline(cpu: usize) -> bool {
+    let Some(bit) = cpu_bit(cpu) else {
+        return false;
+    };
+    QUARANTINED_TLB_CPUS.fetch_or(bit, Ordering::AcqRel);
+    ONLINE_TLB_CPUS.fetch_and(!bit, Ordering::AcqRel);
+    true
+}
+
+/// F-TLB-7: is a deferred stale-mark for `root` still armed? The scheduler
+/// consults this next to `tlb_stale` on every dispatch so a thread whose
+/// sweep has not drained yet is force-flushed anyway -- the arm..drain
+/// window is closed by construction.
+pub fn stale_sweep_pending_for(root: PhysAddr) -> bool {
+    if PENDING_STALE_COUNT.load(Ordering::Acquire) == 0 {
+        return false;
+    }
+    let root_u64 = root.as_u64();
+    PENDING_STALE_SWEEPS
+        .iter()
+        .any(|slot| slot.load(Ordering::Acquire) & !0xFFF == root_u64)
+}
+
+/// F-TLB-7: record a completed vspace shootdown's stale-mark target. The
+/// sweep itself is deferred to `drain_stale_sweeps` so it never runs under
+/// the caller's `PAGE_TABLE_EDIT_LOCK`. Bit 0 marks the slot armed; roots
+/// are 4KiB-aligned so the low bits are free.
+fn arm_stale_sweep(pml4: PhysAddr) {
+    let slot = (PENDING_STALE_CURSOR.fetch_add(1, Ordering::AcqRel) as usize) % STALE_SWEEP_SLOTS;
+    PENDING_STALE_SWEEPS[slot].store(pml4.as_u64() | 1, Ordering::Release);
+    PENDING_STALE_COUNT.fetch_add(1, Ordering::AcqRel);
+}
+
+/// F-TLB-7: run any armed stale-mark sweeps. Called from the vspace publish
+/// paths (every CR3 install and every syscall-entry re-sync), i.e. always
+/// outside `PAGE_TABLE_EDIT_LOCK` and `TLB_COORDINATOR`. Per slot the order
+/// is sweep-then-claim: concurrent drainers may sweep the same root twice
+/// (marks are idempotent), but only the compare-exchange winner releases the
+/// armed slot, and a dispatch that observes the cleared slot with Acquire
+/// also observes the marks the winner wrote before its Release store.
+fn drain_stale_sweeps() {
+    if PENDING_STALE_COUNT.load(Ordering::Acquire) == 0 {
+        return;
+    }
+    for slot in &PENDING_STALE_SWEEPS {
+        let armed = slot.load(Ordering::Acquire);
+        if armed & 1 == 0 {
+            continue;
+        }
+        mark_inactive_threads_stale(PhysAddr::new(armed & !0xFFF));
+        if slot
+            .compare_exchange(armed, 0, Ordering::AcqRel, Ordering::Acquire)
+            .is_ok()
+        {
+            PENDING_STALE_COUNT.fetch_sub(1, Ordering::AcqRel);
+        }
+    }
 }
 
 /// Send a TLB shootdown IPI to an already-resolved xAPIC destination.
@@ -375,14 +552,17 @@ pub fn flush_vspace_invalidations_batched(
 
     match drive_shootdown(pml4, pages, operation, initiator, target_mask) {
         Ok((id, acknowledged)) => {
-            // Release the coordinator BEFORE the THREADS sweep: a concurrent
-            // delete_thread holds a THREADS lock while unmapping (THREADS ->
-            // TLB_COORDINATOR); taking THREADS under the coordinator would
-            // close an AB-BA cycle and deadlock both CPUs.
-            drop(_serial);
+            // F-TLB-7: arm the deferred stale-mark sweep instead of running
+            // it here -- the caller's PAGE_TABLE_EDIT_LOCK spans this call
+            // and the 256-entry THREADS sweep must not run under it.
+            arm_stale_sweep(pml4);
+            // F-TLB-1: the terminal store rides the coordinator hold -- a
+            // post-release store is unordered against the next initiator's
+            // publish and could clobber its live Published/IpisSent/
+            // WaitingForAcks state into a guaranteed spurious TimedOut.
             REQUEST_STATE.store(ShootdownState::Completed as u8, Ordering::Release);
+            drop(_serial);
             r01d_trace("TLB_COMPLETE", id, pml4, initiator, acknowledged);
-            mark_inactive_threads_stale(pml4);
             Ok(())
         }
         Err(err) => Err(err),
@@ -420,16 +600,17 @@ pub fn flush_kernel_mappings_batched(
 
     let online_mask =
         ONLINE_TLB_CPUS.load(Ordering::Acquire) & ONLINE_TLB_CPU_MASK & TRACKED_CPU_MASK;
-    let mut target_mask = crate::mm::tlb_targets::shared_kernel_shootdown_targets(
-        online_mask,
-        initiator,
-    );
+    let mut target_mask =
+        crate::mm::tlb_targets::shared_kernel_shootdown_targets(online_mask, initiator);
     target_mask |= local_bit;
 
     match drive_shootdown(vspace_label, pages, operation, initiator, target_mask) {
         Ok((id, acknowledged)) => {
-            drop(_serial);
+            // F-TLB-1: same epoch rule -- a terminal store never races a
+            // successor's publish. No stale sweep (shared-half entries are
+            // non-global and leave TLBs at the shootdown itself).
             REQUEST_STATE.store(ShootdownState::Completed as u8, Ordering::Release);
+            drop(_serial);
             r01d_trace("TLB_COMPLETE", id, vspace_label, initiator, acknowledged);
             Ok(())
         }
@@ -450,6 +631,10 @@ fn drive_shootdown(
     target_mask: u64,
 ) -> Result<(u64, u64), TlbShootdownError> {
     let id = next_nonzero_id();
+    // F-TLB-2: odd sequence -- the request fields are being republished, so
+    // a handler that sampled the previous epoch's (state, id, mask) knows it
+    // is looking at a torn pair and must not ack it.
+    PUBLISH_SEQ.fetch_add(1, Ordering::AcqRel);
     REQUEST_ID.store(id, Ordering::Relaxed);
     REQUEST_VSPACE.store(vspace.as_u64(), Ordering::Relaxed);
     REQUEST_GENERATION.store(id, Ordering::Relaxed);
@@ -468,6 +653,10 @@ fn drive_shootdown(
     local_invalidate(pages);
     // All request fields above happen-before a handler that observes Published.
     REQUEST_STATE.store(ShootdownState::Published as u8, Ordering::Release);
+    // F-TLB-2: seal the epoch -- (id, mask, state) is now stable under an
+    // even PUBLISH_SEQ. A handler that saw the sequence odd or sees it move
+    // past the even value bails instead of completing a torn ack.
+    PUBLISH_SEQ.fetch_add(1, Ordering::AcqRel);
     r01d_trace("TLB_PUBLISH", id, vspace, initiator, target_mask);
 
     for cpu in 0..MAX_ONLINE_TLB_CPUS {
@@ -480,12 +669,22 @@ fn drive_shootdown(
                     crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId::try_new(cpu as u8)
                         .expect("TLB target mask must contain only logical CPU IDs");
                 // SAFETY: callee contract -- IPI via the mapped LAPIC window.
-                unsafe { send_tlb_shootdown_ipi(logical) }?;
+                // F-TLB-3: a mid-loop send failure terminates the request
+                // before the error propagates -- nothing stays
+                // handler-acceptable (Published) on a dead request.
+                if let Err(err) = unsafe { send_tlb_shootdown_ipi(logical) } {
+                    REQUEST_STATE.store(ShootdownState::Faulted as u8, Ordering::Release);
+                    r01d_trace("TLB_FAULT", id, vspace, cpu, target_mask);
+                    return Err(err);
+                }
             }
             #[cfg(not(feature = "r02b-i1-logical-topology"))]
             // SAFETY: callee contract -- IPI via the mapped LAPIC window.
+            // F-TLB-8: `cpu` is the dense TLB index; the IPI needs the real
+            // APIC id recorded at registration, not `cpu as u8` (which only
+            // happened to be right when APIC ids were dense 0..3).
             unsafe {
-                send_tlb_shootdown_ipi(cpu as u8)
+                send_tlb_shootdown_ipi(TLB_INDEX_TO_APIC[cpu].load(Ordering::Acquire))
             };
         }
     }
@@ -501,17 +700,38 @@ fn drive_shootdown(
     );
     REQUEST_STATE.store(ShootdownState::WaitingForAcks as u8, Ordering::Release);
 
-    for _ in 0..TLB_ACK_SPIN_LIMIT {
-        let acknowledged = ACKNOWLEDGED_MASK.load(Ordering::Acquire);
+    // F-TLB-5: the ack wait is deadline-bounded (TSC cycles), not a bare
+    // machine-speed spin count -- a wedged CPU is defined as a duration.
+    // TLB_ACK_SPIN_LIMIT stays only as a pathological-timekeeping backstop.
+    let deadline = crate::arch::x86_64::bootstrap_deadline::read_ordered_tsc()
+        .wrapping_add(TLB_ACK_DEADLINE_TSC);
+    let mut spins = 0usize;
+    let mut acknowledged = ACKNOWLEDGED_MASK.load(Ordering::Acquire);
+    loop {
         if acknowledged == target_mask && ACK_FOR_ID.load(Ordering::Acquire) == id {
             return Ok((id, acknowledged));
         }
+        spins += 1;
+        let now = crate::arch::x86_64::bootstrap_deadline::read_ordered_tsc();
+        if now.wrapping_sub(deadline) < (1u64 << 63) || spins > TLB_ACK_SPIN_LIMIT * 64 {
+            break;
+        }
         core::hint::spin_loop();
+        acknowledged = ACKNOWLEDGED_MASK.load(Ordering::Acquire);
     }
 
-    let acknowledged = ACKNOWLEDGED_MASK.load(Ordering::Acquire);
     REQUEST_STATE.store(ShootdownState::TimedOut as u8, Ordering::Release);
     r01d_trace("TLB_TIMEOUT", id, vspace, initiator, acknowledged);
+    // F-TLB-5: every target that never acknowledged is recorded as a CPU
+    // loss -- its ONLINE bit is cleared so the next shootdown stops
+    // targeting it, which ends the old "wedged AP poisons every unmap
+    // permanently" mode. Records stay (see mark_tlb_cpu_offline).
+    let missing = target_mask & !acknowledged;
+    for cpu in 0..MAX_ONLINE_TLB_CPUS {
+        if missing & (1u64 << cpu) != 0 {
+            mark_tlb_cpu_offline(cpu);
+        }
+    }
     #[cfg(feature = "r01e-tcb-pf-diagnostic")]
     crate::serial_println!(
         "[R01E] TLB_TIMEOUT_DIAG id={} target={:#x} ack={:#x} stages=[{},{},{},{}]",
@@ -538,6 +758,15 @@ pub fn handle_tlb_shootdown_ipi() {
     if cpu < MAX_ONLINE_TLB_CPUS {
         R01E_TLB_HANDLER_STAGE[cpu].store(1, Ordering::Relaxed);
     }
+    // F-TLB-2: the (state, id, mask) triple is read under the publish
+    // sequence. An odd sequence means a republish is in flight; a moved
+    // sequence after the fields are sampled means this handler straddled it
+    // -- either way the assembled pair is torn and must not ack, or a stale
+    // bit lands inside a successor's strict-equality ACKNOWLEDGED_MASK.
+    let seq = PUBLISH_SEQ.load(Ordering::Acquire);
+    if seq & 1 != 0 {
+        return;
+    }
     let state = REQUEST_STATE.load(Ordering::Acquire);
     if state != ShootdownState::Published as u8
         && state != ShootdownState::IpisSent as u8
@@ -550,6 +779,22 @@ pub fn handle_tlb_shootdown_ipi() {
     let id = REQUEST_ID.load(Ordering::Acquire);
     let Some(bit) = cpu_bit(cpu) else { return };
     let target_mask = REQUEST_TARGET_MASK.load(Ordering::Acquire);
+    if PUBLISH_SEQ.load(Ordering::Acquire) != seq {
+        return;
+    }
+    // F-FTLB-REV-2 (corr-w25-fix-tlb-rev): re-verify request IDENTITY
+    // before invalidating, not phase equality. The request's own
+    // Published->IpisSent / IpisSent->WaitingForAcks advances legitimately
+    // move REQUEST_STATE under a stalled handler -- the old phase-equality
+    // gate dropped a targeted ack and manufactured a spurious TimedOut
+    // that quarantined a healthy CPU. A terminated-without-republish
+    // request keeps its id, so this arm can only waste one redundant CR3
+    // reload; a republish changes REQUEST_ID and is refused here, and
+    // acknowledge_local re-verifies the same id before accepting a bit,
+    // so a torn sample can never land an ack.
+    if REQUEST_ID.load(Ordering::Acquire) != id {
+        return;
+    }
     if target_mask & bit == 0 {
         return;
     }
