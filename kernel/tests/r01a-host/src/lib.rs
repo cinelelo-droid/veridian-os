@@ -11816,6 +11816,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_io_uring", /* Re-aim (corr-w25-io-uring): corr pin mod admitted sorted */
         "r_corr_w25_ipv6", /* Re-aim (corr-w25-ipv6): corr pin mod admitted sorted */
         "r_corr_w25_itimer", /* Re-aim (corr-w25-itimer): corr pin mod admitted sorted */
+        "r_corr_w25_huge_mmio_retention", /* Re-aim (w25-huge-mmio-retention): sorted MODS */
         "r_corr_w25_kcmp", /* Re-aim (corr-w25-kcmp): corr pin mod admitted sorted */
         "r_corr_w25_keyctl", /* Re-aim (corr-w25-keyctl): corr pin mod admitted sorted */
         "r_corr_w25_landlock", /* Re-aim (corr-w25-landlock): corr pin mod admitted sorted */
@@ -13779,6 +13780,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-itimer |", /* Re-aim (w25-itimer): this lane's ledger row admitted sorted */
         "| w25-itimer-rev |", /* Re-aim (rev-w25-itimer): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-itimer-corr |", /* Re-aim (corr-w25-itimer): corr ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-huge-mmio-retention |", /* Re-aim (w25-huge-mmio-retention): sorted ROWS */
         "| w25-kcmp |", /* Re-aim (w25-kcmp): this lane's ledger row admitted sorted */
         "| w25-kcmp-rev |", /* Re-aim (rev-w25-kcmp): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-kcmp |", /* Re-aim (corr-w25-kcmp): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -29123,3 +29125,7 @@ pub mod r_audit_mega2;
 // F-MAP-RET-1: acknowledgment before 4 KiB journal table-frame reclaim.
 /* Re-aim (w25-map-table-retention): chronological END decl */
 pub mod r_corr_w25_map_table_retention;
+
+// F-MAP-RET-2/3: huge/gigantic/MMIO acknowledgment before table-frame reclaim.
+/* Re-aim (w25-huge-mmio-retention): chronological END decl */
+pub mod r_corr_w25_huge_mmio_retention;

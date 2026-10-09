@@ -187,3 +187,10 @@ are separate; 4 KiB table-frame release follows acknowledgment on both
 failed-install and failed-shootdown paths. Unproven invalidation retains
 the detached tables and reaches the existing anonymous-frame quarantine.
 The historical finding row remains the pre-correction reproduction.
+
+## Huge/gigantic and MMIO rollback ownership (2026-10-09)
+
+| ID | Sev | Finding | Site | Fix lane | Status |
+|----|-----|---------|------|----------|--------|
+| F-MAP-RET-2 | P1 | Huge/gigantic map failure reclaims published table frames without acknowledged rollback; partial huge-walk OOM has no invalidation | kernel/src/mm/vmm.rs:map_huge_page, map_gigantic_page | w25-huge-mmio-retention | VERIFIED, correction in progress; W25_HUGE_MMIO_RETENTION.md |
+| F-MAP-RET-3 | P1 | MMIO rollback frees tables before invalidation and omits failed walks that can publish a table before OOM or leaf-journal exhaustion | kernel/src/mm/vmm.rs:map_mmio_region, rollback_mmio_installs | w25-huge-mmio-retention | VERIFIED, correction in progress; baseline production-body replay 6 green / 17 defect witnesses |

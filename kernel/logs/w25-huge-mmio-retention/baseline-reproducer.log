@@ -1,0 +1,121 @@
+
+running 23 tests
+test mm::vmm::allocation_refusal_before_publish_does_not_invalidate ... ok
+test mm::vmm::gigantic_acknowledged_rollback_reclaims_after_retry ... FAILED
+test mm::vmm::gigantic_unproven_rollback_retains_detached_tables ... FAILED
+test mm::vmm::huge_acknowledged_rollback_reclaims_after_retry ... FAILED
+test mm::vmm::huge_and_gigantic_collisions_preserve_existing_leaf ... ok
+test mm::vmm::huge_and_gigantic_success_keep_tables ... ok
+test mm::vmm::huge_partial_walk_oom_reclaims_only_after_ack ... FAILED
+test mm::vmm::huge_partial_walk_oom_timeout_retains_table ... FAILED
+test mm::vmm::huge_rollback_preserves_neighbor_in_existing_pd ... FAILED
+test mm::vmm::huge_unproven_rollback_retains_detached_tables ... FAILED
+test mm::vmm::mmio_acknowledged_rollback_reclaims_after_complete_range ... FAILED
+test mm::vmm::mmio_cross_chunk_partial_walk_oom_covers_prefix_and_attempt ... FAILED
+test mm::vmm::mmio_empty_overflow_and_unrepresentable_inputs_do_not_publish ... ok
+test mm::vmm::mmio_existing_leaf_rollback_restores_prior_attributes ... ok
+test mm::vmm::mmio_final_rollback_chunk_timeout_retains_all_tables ... FAILED
+test mm::vmm::mmio_later_ack_cannot_override_earlier_rollback_timeout ... FAILED
+test mm::vmm::mmio_leaf_journal_exhaustion_invalidates_published_failed_walk ... FAILED
+test mm::vmm::mmio_partial_walk_oom_includes_failed_attempt_in_invalidation ... FAILED
+test mm::vmm::mmio_partial_walk_oom_timeout_retains_table ... FAILED
+test mm::vmm::mmio_split_rollback_ack_restores_huge_leaf_before_reclaim ... FAILED
+test mm::vmm::mmio_split_rollback_timeout_restores_huge_leaf_and_retains_pt ... FAILED
+test mm::vmm::mmio_success_installs_uncacheable_nx_aliases ... ok
+test mm::vmm::mmio_unproven_rollback_retains_detached_tables ... FAILED
+
+failures:
+
+failures:
+    mm::vmm::gigantic_acknowledged_rollback_reclaims_after_retry
+    mm::vmm::gigantic_unproven_rollback_retains_detached_tables
+    mm::vmm::huge_acknowledged_rollback_reclaims_after_retry
+    mm::vmm::huge_partial_walk_oom_reclaims_only_after_ack
+    mm::vmm::huge_partial_walk_oom_timeout_retains_table
+    mm::vmm::huge_rollback_preserves_neighbor_in_existing_pd
+    mm::vmm::huge_unproven_rollback_retains_detached_tables
+    mm::vmm::mmio_acknowledged_rollback_reclaims_after_complete_range
+    mm::vmm::mmio_cross_chunk_partial_walk_oom_covers_prefix_and_attempt
+    mm::vmm::mmio_final_rollback_chunk_timeout_retains_all_tables
+    mm::vmm::mmio_later_ack_cannot_override_earlier_rollback_timeout
+    mm::vmm::mmio_leaf_journal_exhaustion_invalidates_published_failed_walk
+    mm::vmm::mmio_partial_walk_oom_includes_failed_attempt_in_invalidation
+    mm::vmm::mmio_partial_walk_oom_timeout_retains_table
+    mm::vmm::mmio_split_rollback_ack_restores_huge_leaf_before_reclaim
+    mm::vmm::mmio_split_rollback_timeout_restores_huge_leaf_and_retains_pt
+    mm::vmm::mmio_unproven_rollback_retains_detached_tables
+
+test result: FAILED. 6 passed; 17 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+thread 'mm::vmm::gigantic_acknowledged_rollback_reclaims_after_retry' (42555) panicked at /workspace/scratch/huge-mmio-baseline/injected.rs:1074:13:
+assertion `left == right` failed: shootdown coverage
+  left: [1]
+ right: [1, 1]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+thread 'mm::vmm::gigantic_unproven_rollback_retains_detached_tables' (42556) panicked at /workspace/scratch/huge-mmio-baseline/injected.rs:1145:13:
+assertion failed: huge_map(root, true).unwrap_err().contains("retained")
+
+thread 'mm::vmm::huge_acknowledged_rollback_reclaims_after_retry' (42557) panicked at /workspace/scratch/huge-mmio-baseline/injected.rs:1074:13:
+assertion `left == right` failed: shootdown coverage
+  left: [1]
+ right: [1, 1]
+
+thread 'mm::vmm::huge_partial_walk_oom_reclaims_only_after_ack' (42560) panicked at /workspace/scratch/huge-mmio-baseline/injected.rs:1074:13:
+assertion `left == right` failed: shootdown coverage
+  left: []
+ right: [1]
+
+thread 'mm::vmm::huge_partial_walk_oom_timeout_retains_table' (42561) panicked at /workspace/scratch/huge-mmio-baseline/injected.rs:1166:13:
+assertion failed: huge_map(root, false).unwrap_err().contains("retained")
+
+thread 'mm::vmm::huge_rollback_preserves_neighbor_in_existing_pd' (42562) panicked at /workspace/scratch/huge-mmio-baseline/injected.rs:1074:13:
+assertion `left == right` failed: shootdown coverage
+  left: [1]
+ right: [1, 1]
+
+thread 'mm::vmm::huge_unproven_rollback_retains_detached_tables' (42563) panicked at /workspace/scratch/huge-mmio-baseline/injected.rs:1135:13:
+assertion failed: huge_map(root, false).unwrap_err().contains("retained")
+
+thread 'mm::vmm::mmio_acknowledged_rollback_reclaims_after_complete_range' (42564) panicked at /workspace/scratch/huge-mmio-baseline/injected.rs:1076:13:
+assertion `left == right` failed: reclaim preceded ACK
+  left: [0, 3]
+ right: [0, 0]
+
+thread 'mm::vmm::mmio_cross_chunk_partial_walk_oom_covers_prefix_and_attempt' (42565) panicked at /workspace/scratch/huge-mmio-baseline/injected.rs:1074:13:
+assertion `left == right` failed: shootdown coverage
+  left: [32, 32]
+ right: [32, 32, 1]
+
+thread 'mm::vmm::mmio_final_rollback_chunk_timeout_retains_all_tables' (42568) panicked at /workspace/scratch/huge-mmio-baseline/injected.rs:1306:13:
+assertion failed: map_mmio_region(0x4000, PAGE_SIZE * 34).unwrap_err().contains("retained")
+
+thread 'mm::vmm::mmio_later_ack_cannot_override_earlier_rollback_timeout' (42569) panicked at /workspace/scratch/huge-mmio-baseline/injected.rs:1296:13:
+assertion failed: map_mmio_region(first, PAGE_SIZE * 33).unwrap_err().contains("retained")
+
+thread 'mm::vmm::mmio_leaf_journal_exhaustion_invalidates_published_failed_walk' (42570) panicked at /workspace/scratch/huge-mmio-baseline/injected.rs:1074:13:
+assertion `left == right` failed: shootdown coverage
+  left: [32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32]
+ right: [32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 1]
+
+thread 'mm::vmm::mmio_partial_walk_oom_includes_failed_attempt_in_invalidation' (42571) panicked at /workspace/scratch/huge-mmio-baseline/injected.rs:1074:13:
+assertion `left == right` failed: shootdown coverage
+  left: []
+ right: [1]
+
+thread 'mm::vmm::mmio_partial_walk_oom_timeout_retains_table' (42572) panicked at /workspace/scratch/huge-mmio-baseline/injected.rs:1256:13:
+assertion failed: map_mmio_region(0x4000, PAGE_SIZE).unwrap_err().contains("retained")
+
+thread 'mm::vmm::mmio_split_rollback_ack_restores_huge_leaf_before_reclaim' (42573) panicked at /workspace/scratch/huge-mmio-baseline/injected.rs:1076:13:
+assertion `left == right` failed: reclaim preceded ACK
+  left: [0, 1]
+ right: [0, 0]
+
+thread 'mm::vmm::mmio_split_rollback_timeout_restores_huge_leaf_and_retains_pt' (42574) panicked at /workspace/scratch/huge-mmio-baseline/injected.rs:1076:13:
+assertion `left == right` failed: reclaim preceded ACK
+  left: [0, 1]
+ right: [0, 0]
+
+thread 'mm::vmm::mmio_unproven_rollback_retains_detached_tables' (42576) panicked at /workspace/scratch/huge-mmio-baseline/injected.rs:1235:13:
+assertion failed: map_mmio_region(0x4000, PAGE_SIZE * 2).unwrap_err().contains("retained")

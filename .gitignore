@@ -2693,3 +2693,8 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/w25-map-table-retention/
 !kernel/logs/w25-map-table-retention/**
 !kernel/logs/solo-integration/w25-map-table-retention.cmd.txt
+
+# w25-huge-mmio-retention production-body evidence
+!kernel/logs/w25-huge-mmio-retention/
+!kernel/logs/w25-huge-mmio-retention/**
+!kernel/logs/solo-integration/w25-huge-mmio-retention.cmd.txt

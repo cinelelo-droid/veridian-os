@@ -1,0 +1,26 @@
+TIMESTAMP: 2026-10-09 UTC
+RUNNER: Codex, second architect, managed cloud /workspace
+BASE: 68ec7ddc461a6c62bd1a76d1e5f79f0e4828d2f1
+BRANCH: corr/w25-huge-mmio-retention
+COMMITS: combined integration base, finding/fixture, correction, gate records
+SCOPE: F-MAP-RET-2/3; huge/gigantic and MMIO journal table-frame ownership
+never_touched: kernel/userland wire, syscall dispatch, frozen manifest,
+  cap/space.rs, scheduler, IPC, shared/, libveridian/, init/, tools/
+
+BASE CONSTRUCTION:
+  Earlier feature tip 3598a5eff508 + newest fetched integration a31977f0344d.
+  Merge conflicts in .gitignore, TRACK-U and lib.rs END blocks resolved
+  keep-both: integration records first, earlier feature records after.
+  Upstream historical evidence has three diff-check whitespace findings;
+  kept verbatim. Own conflict resolutions passed scoped diff-check.
+  No prior correction was present on either synchronized integration ref.
+
+BASELINE DIRECT REPLAY:
+  python3 kernel/tests/r01a-host/fixtures/drive-huge-mmio-retention.py /workspace/veridian-huge-base /workspace/scratch/huge-mmio-baseline
+  test result: FAILED. 6 passed; 17 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  Exit 101: independent production-body witnesses; no privileged op runs.
+  Initial host compile adapter lacked const PhysAddr::new; repaired before
+  this result. First full-suite compile stopped at ENOSPC, no test result.
+  Official cargo clean removed obsolete host cache; old clean audit
+  worktrees removed with git worktree remove; history/raw logs preserved.
+  Full base suite restarted on clean combined source tree; gates pending.
