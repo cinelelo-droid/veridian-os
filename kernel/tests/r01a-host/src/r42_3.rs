@@ -25,8 +25,7 @@ mod tests {
 
     #[test]
     fn release_script_exists_and_is_executable() {
-        let meta = std::fs::metadata(anchor_path(SCRIPT))
-            .expect("tools/release.sh is absent");
+        let meta = std::fs::metadata(anchor_path(SCRIPT)).expect("tools/release.sh is absent");
         use std::os::unix::fs::PermissionsExt;
         assert!(
             meta.permissions().mode() & 0o111 != 0,
@@ -140,24 +139,28 @@ mod tests {
             );
         }
         // Pinned, never shipped: the header must name the input posture.
-        assert!(s.contains("never shipped"), "the pinned-never-shipped note is absent");
+        assert!(
+            s.contains("never shipped"),
+            "the pinned-never-shipped note is absent"
+        );
     }
 
     #[test]
     fn script_carries_the_verify_leg() {
         let s = script();
-        for needle in [
-            "--verify",
-            "[VERIFY]",
-            "byte-identical",
-        ] {
+        for needle in ["--verify", "[VERIFY]", "byte-identical"] {
             assert!(s.contains(needle), "verify leg missing: {needle}");
         }
-        // Verify = rebuild + manifest diff over the artefact lines.
+        // Re-aim (w25-release-pipeline): comparison now validates both
+        // trees before comparing artifact maps and exact input-pin keys.
         assert!(
-            s.contains("grep -v '^#'"),
-            "verify must diff the artefact lines (manifest minus the pin header)"
+            s.contains("\"$release_tool\" compare \"$out_dir\" \"$final_dir\""),
+            "verify must compare the reference and completed rebuilt trees"
         );
+        let verifier = read_anchor("tools/release_artifacts.py");
+        assert!(verifier.contains("check(reference)"));
+        assert!(verifier.contains("check(rebuilt)"));
+        assert!(verifier.contains("old_records.get(path) != new_records.get(path)"));
         // A clean linux-guest rebuild, not an incremental reuse.
         assert!(
             s.contains("buildroot-*/output"),
@@ -171,10 +174,14 @@ mod tests {
         // BOOTX64.EFI: rust-lld stamps the COFF TimeDateStamp and the
         // CodeView record (stamp + RSDS GUID) with the wall clock —
         // the shipped copy is normalized or --verify drifts.
-        for needle in ["TimeDateStamp", "RSDS", "PEEOF"] {
+        // Re-aim (w25-release-pipeline): the bounded normalizer is shared
+        // with offline verification; the pinned PE byte recipe is retained.
+        assert!(s.contains("\"$release_tool\" normalize-pe"));
+        let normalizer = read_anchor("tools/release_artifacts.py");
+        for needle in ["TimeDateStamp", "RSDS", "def normalize_pe", "def pe_fields"] {
             assert!(
-                s.contains(needle),
-                "release.sh missing the PE normalization leg: {needle}"
+                normalizer.contains(needle),
+                "release helper missing the PE normalization leg: {needle}"
             );
         }
         // linux-guest: Buildroot's setlocalversion walks up into the
@@ -199,7 +206,10 @@ mod tests {
     fn script_profiles_the_optional_assistant() {
         let s = script();
         for needle in ["--no-assistant", "stories260k.gguf", "--model-file"] {
-            assert!(s.contains(needle), "assistant profile leg missing: {needle}");
+            assert!(
+                s.contains(needle),
+                "assistant profile leg missing: {needle}"
+            );
         }
     }
 
@@ -237,7 +247,10 @@ mod tests {
             "pinned",
             "never shipped",
         ] {
-            assert!(d.contains(needle), "RELEASE-1.0 missing input pin: {needle}");
+            assert!(
+                d.contains(needle),
+                "RELEASE-1.0 missing input pin: {needle}"
+            );
         }
     }
 
@@ -304,7 +317,7 @@ mod tests {
             .expect("sign-off missing");
         let row = ledger
             .lines()
-            .find(|l| l.starts_with("| 42.3 |") )
+            .find(|l| l.starts_with("| 42.3 |"))
             .expect("ledger missing the 42.3 row");
         assert!(
             row.contains("done") && row.contains("phase42 42.3:"),

@@ -85,7 +85,9 @@ def build_image(
     needed = SECTOR_SIZE + sum(
         len(content) for _, content in files
     ) + len(files) * (SECTOR_SIZE - 1)  # per-file round-up bound
-    image_size = IMAGE_SIZE if model_file is None else max(IMAGE_SIZE, needed)
+    image_size = IMAGE_SIZE if model_file is None else max(
+        IMAGE_SIZE, ((needed + SECTOR_SIZE - 1) // SECTOR_SIZE) * SECTOR_SIZE
+    )
     image = bytearray(image_size)
     image[:8] = MAGIC
     struct.pack_into("<II", image, 8, len(files), WRITABLE_MASK)

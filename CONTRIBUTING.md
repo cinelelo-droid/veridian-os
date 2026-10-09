@@ -97,9 +97,24 @@ release and smoke gate; release tests also preserve an existing verify rebuild.
 
 `tools/release.sh --manifest PATH` selects a release composition with the
 same flag/environment priority and caller-relative paths. It validates
-the roster before output creation or `--verify` rebuild cleanup. Run
+the roster before output creation, freezes composition/model inputs, builds
+in a sibling staging directory, and validates the package before replacing
+an output. `--verify` first checks the reference's actual files and preserves
+the previous completed rebuild on build failure. Unknown nonempty output
+directories are refused; use a new output for legacy releases. Run
 `python3 tools/test-release-manifest.py` for its preflight and output
 preservation tests; Cargo stops at its first call in isolated fixtures.
+Run `python3 tools/release_artifacts.py check target/release-1.0 --json`
+for an offline package check with Python's standard library alone. It checks
+full checksum coverage, the composition snapshot, normalized PE fields,
+tar membership/content and D1 extents/model bytes. `compare REFERENCE REBUILT`
+checks both trees before comparing artifacts and exact input-pin keys.
+`python3 tools/test-release-artifacts.py` covers integrity and publication
+rollback; `python3 tools/test-release-pipeline.py` runs complete packaging
+with real tar/checksums/disk construction and synthetic compiler/Linux outputs.
+These fixture tests do not prove native release reproduction or guest boot.
+Builds require GNU tar/sha256sum and `flock`; the repository lock serializes
+the shared Linux-guest cache as well as release publication.
 
 The optional smoke gate and echo wrapper also accept `--manifest PATH`.
 They validate before output creation and use one roster snapshot for

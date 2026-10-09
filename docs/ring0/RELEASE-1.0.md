@@ -26,6 +26,7 @@ recipe artefacts:
 | `disks/d1.img` | `tools/build_d1_disk.py` — `--model-file assist_engine/fixtures/stories260k.gguf` iff the optional `assistant` member is in the profile | VRD1FS, deterministic construction |
 | `vmm_smoke.elf` | `cargo build -p vmm_smoke --target x86_64-unknown-none --release` | the roadmap's "`vmm`" leg — the Ring-3 VMM persona is the only reproducible `vmm` artefact today; the production LDD `vmm` domain is a parked K deliverable |
 | `linux-guest/bzImage` + `linux-guest/initramfs.cpio` | `tools/linux-guest/build.sh` — Buildroot `2026.08` (tarball sha256-pinned), `BR2_REPRODUCIBLE=y`, and the recipe's `.git` sentinel: Buildroot's `setlocalversion` would otherwise `git describe` up into the enclosing repo and bake `-g<commit>-dirty` into gcc's `--with-pkgversion` (vmlinux banner, `IKCFG` config.gz, busybox); the sentinel pins `BR2_VERSION_FULL` to the tarball's own `2026.08` — the source state stays pinned as `source_commit` | reproducible artefacts whose **runtime consumption is K-gated**; the recipe is kept test-infrastructure post-39.4 |
+| `metadata/userland.toml` | exact byte snapshot of the selected composition consumed by the build | w25-release-pipeline packaging metadata; hashed alongside the payloads |
 
 `tools/release.sh --no-assistant` drops the `assistant` member and
 `model.gguf` — a manifest-flagged profile of the same release, not a
@@ -37,6 +38,10 @@ different release.
 the build consumed:
 
 - `source_commit` / `source_tree_dirty` — the source tree state.
+- `release_format=veridian-release-1` — the offline package contract.
+- `composition_sha256` — the exact shipped composition snapshot.
+- `model_sha256` — the model bytes copied before the build and staged in
+  D1, or `none` for the no-assistant profile.
 - `toolchain_channel` — `nightly-2026-09-02`, the
   `rust-toolchain.toml` pin verbatim, plus the file's own sha256.
 - `rustc_version` — the compiler version string.
@@ -90,7 +95,10 @@ reuse) — regenerates the manifest, and diffs:
   bytes either reproduce or they don't. (This is the semantics 42-rev
   re-runs at merge HEAD.)
 
-A failed diff exits non-zero and prints the drifted lines.
+A failed comparison exits non-zero and names the changed artifact paths
+and input-pin keys. Both trees' actual bytes and packaging are checked first.
+A complete rebuild is retained at `<out>.verify/` even when comparison
+reports drift. An incomplete rebuild preserves the prior completed rebuild.
 
 Two artefact bytes would not be byte-reproducible without recipe
 intervention, and both are named: `BOOTX64.EFI`'s PE timestamp fields
@@ -115,3 +123,42 @@ ships is deterministic at the pinned inputs as emitted.
   is not a 1.0 artefact.
 - **The `--no-assistant` profile** is a manifest-flagged profile of
   this release, not a second release.
+
+## 6. Offline validation and publication (w25-release-pipeline)
+
+`python3 tools/release_artifacts.py check <out> --json` validates a package
+without Cargo, QEMU, host firmware, or network access. The standard-library
+verifier rejects missing, unrecorded and symlinked shipped files; checks
+every hash; derives the exact payload set from `metadata/userland.toml`;
+checks tar declaration order, regular-file type, zero owner/mtime and
+member bytes against `userland/`; checks normalized PE timestamp/GUID
+fields; and checks D1 directory extents, fixed files, model hash and padding.
+Private `cargo-target/` and `build-stage/` directories are excluded from
+the shipped set. Hashes use GNU sha256sum-compatible filename escaping,
+including spaces and backslashes. Flat ustar names up to 100 UTF-8 bytes
+are supported; nested member paths and a noncanonical init recipe are
+refused before compilation. The pinned compiler recipes above are unchanged.
+
+`compare <reference> <rebuilt> --json` validates both packages and compares
+their hash maps and all non-source input pins. Only the exact keys
+`source_commit` and `source_tree_dirty` may differ; their change is reported.
+Integrity checking provides no signature, provenance authentication, ELF
+execution validation, or guest-boot evidence.
+
+The release script freezes composition and model inputs before building.
+An assistant build requires the model; `--no-assistant` requires the
+composition to mark the assistant optional. Each invocation builds in a
+fresh sibling temporary directory. A repository `flock` protects the shared
+Linux-guest cache. Publication validates the new package and existing
+destination, renames the previous directory to a backup, then renames the
+completed staging directory into place. If the second rename fails, the
+previous directory is restored. This is a rollback protocol, not a single
+atomic exchange or power-loss guarantee; readers can observe a brief rename
+gap. Temporary directories created by this invocation are cleaned on exit.
+
+Only empty, absent, or valid `veridian-release-1` destinations are replaced.
+An unknown nonempty directory or legacy bundle is preserved and refused;
+create a new output for a legacy release. These changes extend packaging
+metadata and host tooling; kernel ABI and the guest payload recipes remain
+unchanged. Evidence for this extension is recorded in
+`kernel/logs/solo-integration/w25-release-pipeline.cmd.txt`.

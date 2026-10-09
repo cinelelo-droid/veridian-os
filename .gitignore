@@ -3302,3 +3302,8 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/w25-manifest-validation/
 !kernel/logs/w25-manifest-validation/**
 !kernel/logs/solo-integration/w25-manifest-validation.cmd.txt
+
+# w25-release-pipeline: package integrity, publication and full fixture-flow receipts.
+!kernel/logs/w25-release-pipeline/
+!kernel/logs/w25-release-pipeline/**
+!kernel/logs/solo-integration/w25-release-pipeline.cmd.txt

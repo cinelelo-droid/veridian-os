@@ -7,6 +7,8 @@ import subprocess
 import unittest
 from pathlib import Path
 
+import build_d1_disk
+import release_test_fixtures
 
 TOOLS = Path(__file__).resolve().parent
 spec = importlib.util.spec_from_file_location(
@@ -24,14 +26,16 @@ class ReleaseManifestTest(runner_contract.RunnerManifestTest):
         # Its firmware fallback and input metadata are fixtures; Cargo stops
         # at its first call and never compiles or packages an artifact.
         self.repo = self.cwd / "release repository with spaces"
-        for directory in ("tools", "manifest", "target/ovmf"):
+        for directory in ("tools", "manifest", "target/ovmf", "assist_engine/fixtures"):
             (self.repo / directory).mkdir(parents=True, exist_ok=True)
         for relative in (
             "tools/release.sh", "tools/manifest-roster.sh", "tools/manifest.py",
+            "tools/release_artifacts.py", "tools/build_d1_disk.py",
             "manifest/userland.toml", "rust-toolchain.toml", "Cargo.lock",
         ):
             shutil.copy2(TOOLS.parent / relative, self.repo / relative)
         (self.repo / "target/ovmf/OVMF.fd").write_bytes(b"fixture firmware\n")
+        (self.repo / "assist_engine/fixtures/stories260k.gguf").write_bytes(build_d1_disk.model_gguf())
         self.runner = self.repo / "tools/release.sh"
         self.executable("git", '''#!/bin/sh
 case "$*" in
@@ -123,11 +127,18 @@ printf '%s\\n' '{version}'
                     diagnostic, reference, sentinel,
                 )
 
-    def test_verify_valid_profile_reaches_build_and_replaces_previous_rebuild(self):
-        reference, sentinel = self.previous_release()
+    def test_verify_valid_profile_build_failure_preserves_previous_rebuild(self):
+        release_test_fixtures.bundle(self.artifacts)
+        rebuild = Path(str(self.artifacts) + ".verify")
+        release_test_fixtures.bundle(rebuild)
+        (rebuild / "cargo-target").mkdir()
+        sentinel = rebuild / "cargo-target/keep.bin"
+        sentinel.write_bytes(b"previous rebuild\x00\xff")
+        reference = self.artifacts / "MANIFEST.sha256"
+        before = reference.read_bytes()
         self.assert_build_started(self.run_runner("--verify", "--manifest", self.profile()), 22)
-        self.assertEqual(reference.read_bytes(), b"existing release manifest\n")
-        self.assertFalse(sentinel.exists())
+        self.assertEqual(reference.read_bytes(), before)
+        self.assertEqual(sentinel.read_bytes(), b"previous rebuild\x00\xff")
         self.assertTrue(sentinel.parent.is_dir())
 
     def test_no_assistant_keeps_the_selected_roster_before_build(self):
