@@ -49,3 +49,41 @@ test r_fix_w25_vmexit_dispatch::tests::fix_bookkeeping ... FAILED (sidecar not y
 
 POST-PUSH CI NOTE: repository CI is ambient-red (GitHub billing block on the org;
 workflows fail at checkout with BlobNotFound on unrelated lanes). Recorded, not chased.
+
+FINAL TAILS (post-freeze runs on the C2 tree -- the authoritative tails):
+
+[gate 1 -- pin module (verbatim tail):]
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 27.13s
+     Running unittests src/lib.rs (w25-vxd-host/debug/deps/r01a_host_invariants-8b3bbb4f7c63b0e9)
+
+running 11 tests
+test r_fix_w25_vmexit_dispatch::tests::fix_vxd4_string_io_refused ... ok
+test r_fix_w25_vmexit_dispatch::tests::fix_vxd6_emulate_then_retire ... ok
+test r_fix_w25_vmexit_dispatch::tests::fix_vxd3_kick_before_advance ... ok
+test r_fix_w25_vmexit_dispatch::tests::fix_vxd5_cr0_fixed_reconcile ... ok
+test r_fix_w25_vmexit_dispatch::tests::fix_vxd2_maps_default_deny ... ok
+test r_fix_w25_vmexit_dispatch::tests::fix_vxd8_lapic_window_owner ... ok
+test r_fix_w25_vmexit_dispatch::tests::fix_vxd7_svm_efer_legality ... ok
+test r_fix_w25_vmexit_dispatch::tests::fix_vxd1_unhandled_exits_no_retire ... ok
+test r_fix_w25_vmexit_dispatch::tests::fix_witness_surfaces_untouched ... ok
+test r_fix_w25_vmexit_dispatch::tests::fix_bookkeeping ... ok
+test r_fix_w25_vmexit_dispatch::tests::fix_scope_confined ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 14358 filtered out; finished in 0.07s
+
+[gate 2-5 -- cargo check tails (default / +hypervisor-svm / +guest-apic-bus / +both):]
+    zero `^error` lines on all four runs; `Finished` on each (warnings ambient/pre-existing).
+
+[gate 6 -- bash tools/check-abi-freeze.sh (verbatim tail):]
+PASS (bound proof @ 2ab1e90cfc69) (amendment-backed drift): 18 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 2ab1e90cfc69 -- provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+[gate 7 -- rustfmt --edition 2021 on the pin file: clean/stable; US-ASCII on authored surfaces: 0 bytes.]
+
+DISCLOSED RESIDUAL (F-VXD-7): the `VM_SVM_EXIT_NMI => VmExit::ExternalInterrupt{vector:2}`
+conflation stays standing -- it is frozen-pinned verbatim by r29_4 (direct value assert) and
+r41_2 (SVM<->VMX decode parity assert); splitting the taxonomy would break frozen pins outside
+this lane's production grant. The pin documents it; the integrator owns the re-aim window.
+The single-deep SVM V_IRQ slot vs the VMX staged queue is a capacity-parity note: the
+InjectOccupied refusal is already typed and visible -- nothing drops silently.
