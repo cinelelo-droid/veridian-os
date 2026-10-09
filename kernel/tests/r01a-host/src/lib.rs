@@ -11562,7 +11562,6 @@ pub fn successor_admits(label: &str) -> bool {
         "r42_6",
         "r42_rev",
         "r_arch_audit1",
-        "r_audit_acpi_firmware", /* Re-aim (w25-audit-acpi-firmware): this lane's pin mod admitted sorted */
         "r_audit_capspace", /* Re-aim (w25-audit-capspace): this lane's pin mod admitted sorted */
         "r_audit_component_parser", /* Re-aim (w25-audit-component-parser): this lane's pin mod admitted sorted */
         "r_audit_door1", /* Re-aim (audit-door-1): this lane's pin mod admitted sorted */
@@ -11629,6 +11628,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_userlandrt", /* Re-aim (audit-userland-rt): this lane's mod admitted sorted */
         "r_audit_vfssrv", /* Re-aim (audit-vfs-server): this lane's mod admitted sorted */
         "r_audit_virtio_dev", /* Re-aim (audit-virtio-dev): this lane's mod admitted sorted */
+        "r_audit_vmexit_dispatch", /* Re-aim (w25-audit-vmexit-dispatch): this lane's pin mod admitted sorted */
         "r_arch_corr",
         "r_arch_r1_corr",
         "r_arch_rev1",
@@ -11889,7 +11889,6 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_udp_datagram", /* Re-aim (corr-w25-udp-datagram): corr pin mod admitted sorted */
         "r_corr_w25_unix_socket", /* Re-aim (corr-w25-unix-socket): corr pin mod admitted sorted */
         "r_corr_w25_unshare", /* Re-aim (corr-w25-unshare): corr pin mod admitted sorted */
-        "r_corr_w25_untyped_rev", /* Re-aim (corr-w25-untyped-rev): corr pin mod admitted sorted */
         "r_corr_w25_userfaultfd", /* Re-aim (corr-w25-userfaultfd): corr pin mod admitted sorted */
         "r_corr_w25_vcpu_inject", /* Re-aim (corr-w25-vcpu-inject): corr pin mod admitted sorted */
         "r_corr_w25_vfs_links", /* Re-aim (corr-w25-vfs-links): corr pin mod admitted sorted */
@@ -12953,7 +12952,6 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-class-2 |",
         "| audit-class-3 |", /* Re-aim (audit-class-3): class audit row admitted sorted */
         "| audit-cnode-1 |",
-        "| audit-acpi-firmware |", /* Re-aim (w25-audit-acpi-firmware): this lane's ledger row admitted sorted */
         "| audit-comp-1 |",
         "| audit-conformance-1 |", /* Re-aim (audit-conformance-1): the conformance audit row admitted at END */
         "| audit-component-parser |", /* Re-aim (w25-audit-component-parser): this lane's ledger row admitted sorted */
@@ -13040,6 +13038,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-vfs-server |", /* Re-aim (audit-vfs-server): this lane's ledger row admitted sorted */
         "| audit-vfscore-1 |",
         "| audit-virt-1 |",
+        "| audit-vmexit-dispatch |", /* Re-aim (w25-audit-vmexit-dispatch): this lane's ledger row admitted sorted */
         "| audit-vmm-1 |",
         "| boot-r1-corr |",
         "| boot-rev-1 |",
@@ -13452,7 +13451,6 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-w10-ddenv-effective-scope |", /* Re-aim (rev-w10-ddenv-effective-scope): review ledger row admitted sorted */
         "| rev-w25-fix-ipc-signal-wake |", /* Re-aim (rev-w25-fix-ipc-signal-wake): review ledger row admitted sorted */
         "| rev-w25-fix-untyped-retype |", /* Re-aim (rev-w25-fix-untyped-retype): review ledger row admitted sorted */
-        "| corr-w25-untyped-rev |", /* Re-aim (corr-w25-untyped-rev): corr ledger row admitted (pair-adjacent to the rev row) */
         "| rev-w9-native-halt-console |", /* Re-aim (rev-w9-native-halt-console): review ledger row admitted sorted */
         "| rev-wave5 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
         // Re-aim (rev2-corr-echo-gate-defaults): re-review ledger row admitted sorted.
@@ -29844,3 +29842,15 @@ pub mod r_audit_acpi_firmware;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (corr-w25-untyped-rev): this lane's END decl */
 pub mod r_corr_w25_untyped_rev;
+
+// Lane w25-audit-vmexit-dispatch: record-only deep static audit of the
+// VM-exit dispatch + guest-instruction emulation layer (vm.rs decode /
+// run fold, vm/guest_apic_runtime.rs observe, vmxrun.rs entry/inject/
+// exit fold, vmx.rs + svm.rs arming consumers). Verdict 1C/0M/4m/3n;
+// F-VXD-1..8 OPEN. Lane doc docs/tracku/AUDIT_VMEXIT_DISPATCH_W1.md;
+// sidecar kernel/logs/solo-integration/audit-vmexit-dispatch.cmd.txt;
+// evidence kernel/logs/audit-vmexit-dispatch/; TRACK-U +1 END row
+// | w25-audit-vmexit-dispatch |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (w25-audit-vmexit-dispatch): this lane's END decl */
+pub mod r_audit_vmexit_dispatch;

@@ -365,10 +365,10 @@ Hostile re-verification of merge 38b56c569 (w25-fix-untyped-retype chain) -- REV
 
 | ID | Sev | Finding | Site | Fix lane | Status |
 |----|-----|---------|------|----------|--------|
-| F-UR-REV-1 | n | KERNEL_OWNED_MMIO misses kernel-programmed DMAR/HPET/ECAM windows -- slot-20 foreign-untyped scan admits an overlap the fix intended to refuse | cap/space.rs guard set | corr-w25-untyped-rev | MERGED (PR #761) |
-| F-UR-REV-2 | n | frames table unquota'd for Frame/IoMem retype products (12,288 shared slots; F-UR-2 class, disclosed scope cut) | cap registries | corr-w25-untyped-rev | MERGED (PR #761) |
+| F-UR-REV-1 | n | KERNEL_OWNED_MMIO misses kernel-programmed DMAR/HPET/ECAM windows -- slot-20 foreign-untyped scan admits an overlap the fix intended to refuse | cap/space.rs guard set | corr queued | OPEN |
+| F-UR-REV-2 | n | frames table unquota'd for Frame/IoMem retype products (12,288 shared slots; F-UR-2 class, disclosed scope cut) | cap registries | corr queued | OPEN |
 | F-UR-REV-3 | nn | audit F-UR-1/2 pin anchors stale after heal | r_audit_untyped_retype.rs | healed inline post-#754 | MERGED |
-| F-UR-REV-4 | nn | up-to-1-GiB scrub under the single CAP_SPACE lock, bound unaccounted (latency/DoS residual) | untyped retype scrub arm | corr-w25-untyped-rev | MERGED (PR #761) |
+| F-UR-REV-4 | nn | up-to-1-GiB scrub under the single CAP_SPACE lock, bound unaccounted (latency/DoS residual) | untyped retype scrub arm | corr queued | OPEN |
 
 ### audit-tlb-liveness (PR pending)
 
@@ -403,7 +403,6 @@ Hostile re-verification of merge f290658c5 (w25-fix-component-parser chain) -- C
 |----|-----|---------|------|----------|--------|
 | F-CPFX-REV-1 | n | TRACK-U `w25-fix-component-parser` row restates "10 tests" but `r_fix_w25_component_parser` carries 11 `#[test]` fns (the lane's own sidecar tail reads "running 11 tests ... 11 passed"); doc drift only | TRACK-U-NATIVE-USERLAND.md :1617 | corr queued | MERGED (PR #759, healed inline by integrator) |
 | F-CPFX-REV-2 | nn | `r_audit_component_parser::findings_rows_present` asserts every F-CP row ends `\| OPEN \|` but this merge flipped the rows to `\| MERGED (PR #756) \|` -- audit module 15/16 at merged tip vs the claimed 16/16 (F-UR-REV-3 class; pin-file heal only) | kernel/tests/r01a-host/src/r_audit_component_parser.rs:174 | corr queued | MERGED (PR #759, healed inline by integrator) |
-
 ### audit-acpi-firmware
 
 ACPI/firmware-table ingestion audit (21-file deep-walk census 18,157 lines: acpi/{rsdp,sdt,mod,fadt,hpet,mcfg,madt,dmar,ivrs} + consumers main/pci-ecam/mm/pre_if_hpet/hpet_temp_enable/pre_if_pm_timer/intel_vtd/amd_vi/platform-wiring,interrupt,device_tree; enumerated-only adapters + arch platform wiring ~42,700 lines). Verdict 0C/0M/1m/7n. All trust-anchor gates (signature/length/checksum) verified before fields consumed; entry-stride arithmetic bounded; re-parse idempotent. Residual class: firmware-declared phys addresses reach WRITABLE direct-map leaves un-gated on the memory map.
@@ -418,3 +417,28 @@ ACPI/firmware-table ingestion audit (21-file deep-walk census 18,157 lines: acpi
 | F-ACPI-6 | n | IVMD memory_base/memory_length unvalidated (zero-length, wrap, misaligned all parse) while RMRR at least refuses base>limit; consumer registers each IVMD as a deny-list candidate so a bad window authors a wrong DMA fence | acpi/ivrs.rs:195-213 + iommu/amd_vi.rs:122-129 | -- | OPEN |
 | F-ACPI-7 | n | reserved/flag bytes checked asymmetrically: DMAR scope reserved refused but DMAR header reserved, IO_APIC reserved byte unchecked; MADT PCAT_COMPAT + DMAR flags carried-unused | acpi/dmar.rs scope vs header, acpi/madt.rs:232 | -- | OPEN |
 | F-ACPI-8 | n | FADT accepts pm_tmr_len == 0 with a present PM_TMR_BLK -- inconsistent descriptor frozen verbatim instead of normalized/refused | acpi/fadt.rs:140-149 | -- | OPEN |
+
+### audit-vmexit-dispatch (PR pending)
+
+Deep static audit of the VM-exit dispatch + guest-instruction emulation
+layer -- the `VcpuObject::run` entry/inject/exit fold
+(`arch/x86_64/vmxrun.rs`), both exit-code decoders and the `VmExit`
+taxonomy (`vm.rs`), the in-kernel LAPIC-write emulation
+(`vm/guest_apic_runtime.rs`), and the arming consumers
+(`vmx.rs` controls/emulators/`vmexit_stub`, `svm.rs` VMCB doors +
+IOPM/MSRPM maps). Both decoders are total and the inject machinery
+never drops uncounted; the live defect class is the SVM permission
+maps born all-zero (unlisted guest port/MSR accesses run on real
+hardware). Verdict 1C/0M/4m/3n. Doc:
+docs/tracku/AUDIT_VMEXIT_DISPATCH_W1.md. Pin: r_audit_vmexit_dispatch.
+
+| ID | Sev | Finding | Site | Fix lane | Status |
+|----|-----|---------|------|----------|--------|
+| F-VXD-1 | m | unconditional instruction exits retire un-emulated -- `exit_advances_rip` advances RIP for VMCALL/GETSEC/INVD/all VMX insns/INVEPT/INVVPID/VMFUNC while the decode maps them to `Unknown{raw}`: the guest's instruction is retired without effect and the leg cannot tell skipped from emulated | kernel/src/arch/x86_64/vmxrun.rs:1258-1260,1508-1561 + vm.rs:3354-3360 | fix lane pending | OPEN |
+| F-VXD-2 | C | SVM IOPM/MSRPM born zeroed -- `SvmMaps::new_zeroed_order` fills neither map except inside `#[cfg(guest-apic-bus)]` (iopm 0xff + 6 MSR indexes + x2APIC window): under plain `hypervisor-svm` all 64k I/O ports and every MSR execute on real hardware; under `gab` every unlisted MSR still does (MTRR/PCI-CF8/microcode/SPEC_CTRL/MC banks on guest terms) | kernel/src/arch/x86_64/svm.rs SvmMaps ctor + vm.rs:2068,2126 | fix lane pending | OPEN |
+| F-VXD-3 | m | mid-flight `kick_pending` consume precedes the exit decode on both arms while `advance_guest_rip`/`nrip` already retired the instruction -- a CPUID/IO/MSR/CR exit racing a kick reports `VmExit::Kick` and the emulation request is permanently lost | kernel/src/arch/x86_64/vmxrun.rs:1258,1399-1403 + vm.rs:3604-3626 | fix lane pending | OPEN |
+| F-VXD-4 | m | I/O decode drops string/REP qualifiers and cannot express `ins*` -- `rep outsb` truncates to one element, `ins*` reports `write=false` whose leg answer lands in RAX not guest [RDI]; wire encode has no string/count fields | kernel/src/vm.rs:3241-3266,3009-3035,564-569 | fix lane pending | OPEN |
+| F-VXD-5 | m | `emulate_cr0_write` stores the guest's literal `value` into `VMCS_GUEST_CR0` with no fixed0/fixed1 reconcile or #GP synthesis (the CR4 twin and `sreg_effective` both reconcile; the legality gate exists only for EFER) -- a fixed-1-missing value wedges the vCPU on permanent entry-failure | kernel/src/arch/x86_64/vmx.rs:2611-2631 vs 2639-2649,2684-2690 | fix lane pending | OPEN |
+| F-VXD-6 | n | partial-commit shape: `let _ = vmx::advance_guest_rip()` swallows Err, and the `emulate_cr0_write`+PDPT-repair `?` chain propagates after the instruction retired -- guest state advanced on a run that reports failure | kernel/src/arch/x86_64/vmxrun.rs:1258-1259,1279-1337 | fix lane pending | OPEN |
+| F-VXD-7 | n | backend parity gaps: SVM arm has no WRMSR legality fold (EFER `#GP` synthesis is VMX-only); `EXIT_NMI`/reason-0 type-2 both decode to `ExternalInterrupt{2}` conflating host-arrived NMIs with guest-deliverable events; SVM injects through a single V_IRQ slot where VMX has the staged/tail queue | kernel/src/vm.rs:3397-3641,3069 + vmxrun.rs:1244-1257 | fix lane pending | OPEN |
+| F-VXD-8 | n | LAPIC window split ownership: `observe` consumes `0xfee0_0000..0xfee0_1000` writes kernel-side while reads fall to the VMM, and `map_*` never refuses a gmem overlap of the window -- write/read incoherence a guest can observe | kernel/src/vm/guest_apic_runtime.rs:202-363 + vm.rs map doors | fix lane pending | OPEN |

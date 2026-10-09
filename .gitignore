@@ -3098,3 +3098,10 @@ kernel/logs/w13-virtio-rng/**/target/
 # corr-w25-untyped-rev sidecar rides kernel/logs/
 # solo-integration/ (not the lane's own dir):
 !kernel/logs/solo-integration/corr-w25-untyped-rev.cmd.txt
+# w25-audit-vmexit-dispatch evidence dir + sidecar ride kernel/logs/:
+!kernel/logs/audit-vmexit-dispatch/**/*.{log,txt}
+!kernel/logs/audit-vmexit-dispatch/**/*.log
+!kernel/logs/audit-vmexit-dispatch/**/*.txt
+# w25-audit-vmexit-dispatch sidecar rides kernel/logs/
+# solo-integration/ (not the lane's own dir):
+!kernel/logs/solo-integration/audit-vmexit-dispatch.cmd.txt
