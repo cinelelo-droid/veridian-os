@@ -1,45 +1,17 @@
-thread 'r_audit_loader_spawn::tests::added_files_ascii' (9252) panicked at src/r_audit_loader_spawn.rs:499:73:
-read kernel/logs/solo-integration/audit-loader-spawn.cmd.txt: No such file or directory (os error 2)
-
----- r_audit_loader_spawn::tests::defect_ls5_bootset_discarded stdout ----
-
-thread 'r_audit_loader_spawn::tests::defect_ls5_bootset_discarded' (9259) panicked at src/r_audit_loader_spawn.rs:258:9:
-F-LS-5 healed: the booted component set is persisted
-
----- r_audit_loader_spawn::tests::defect_ls7_create_inherits_parent_roots stdout ----
-
-thread 'r_audit_loader_spawn::tests::defect_ls7_create_inherits_parent_roots' (9261) panicked at src/r_audit_loader_spawn.rs:297:9:
-F-LS-7 healed: the child's roots are no longer inherited wholesale
-
----- r_audit_loader_spawn::tests::defect_ls1_configure_root_override_needs_read_only stdout ----
-
-thread 'r_audit_loader_spawn::tests::defect_ls1_configure_root_override_needs_read_only' (9255) panicked at src/r_audit_loader_spawn.rs:183:9:
-F-LS-1 healed: the r8 cspace-root override gates on GRANT
-
----- r_audit_loader_spawn::tests::defect_ls6_ipc_buffer_resolves_in_target_root stdout ----
-
-thread 'r_audit_loader_spawn::tests::defect_ls6_ipc_buffer_resolves_in_target_root' (9260) panicked at src/r_audit_loader_spawn.rs:278:9:
-F-LS-6 healed: the frame resolves outside the target's root
-
----- r_audit_loader_spawn::tests::window_diff_is_records_only stdout ----
-
-thread 'r_audit_loader_spawn::tests::window_diff_is_records_only' (9267) panicked at src/r_audit_loader_spawn.rs:410:9:
-assertion `left != right` failed: records-pin commit must fill LANE_HEAD
-  left: "PENDING_UNTIL_CONTENT_COMMIT"
- right: "PENDING_UNTIL_CONTENT_COMMIT"
-
-
-failures:
-    r_audit_loader_spawn::tests::added_files_ascii
-    r_audit_loader_spawn::tests::defect_ls1_configure_root_override_needs_read_only
-    r_audit_loader_spawn::tests::defect_ls2_declared_grants_never_minted
-    r_audit_loader_spawn::tests::defect_ls3_init_vspace_registration_discarded
-    r_audit_loader_spawn::tests::defect_ls4_init_spawn_expect_panics
-    r_audit_loader_spawn::tests::defect_ls5_bootset_discarded
-    r_audit_loader_spawn::tests::defect_ls6_ipc_buffer_resolves_in_target_root
-    r_audit_loader_spawn::tests::defect_ls7_create_inherits_parent_roots
-    r_audit_loader_spawn::tests::window_diff_is_records_only
-
-test result: FAILED. 7 passed; 9 failed; 0 ignored; 0 measured; 14519 filtered out; finished in 0.17s
-
-error: test failed, to rerun pass `--lib`
+test r_audit_loader_spawn::tests::defect_ls4_init_spawn_expect_panics ... FAILED
+test r_audit_loader_spawn::tests::defect_ls3_init_vspace_registration_discarded ... FAILED
+test r_audit_loader_spawn::tests::added_files_ascii ... ok
+test r_audit_loader_spawn::tests::defect_ls5_bootset_discarded ... FAILED
+test r_audit_loader_spawn::tests::defect_ls2_declared_grants_never_minted ... FAILED
+test r_audit_loader_spawn::tests::audit_doc_exists_and_pins_sha ... ok
+test r_audit_loader_spawn::tests::defect_ls7_create_inherits_parent_roots ... FAILED
+test r_audit_loader_spawn::tests::defect_ls6_ipc_buffer_resolves_in_target_root ... FAILED
+test r_audit_loader_spawn::tests::defect_ls1_configure_root_override_needs_read_only ... FAILED
+test r_audit_loader_spawn::tests::findings_rows_present ... ok
+test r_audit_loader_spawn::tests::lexical_spine_recount ... ok
+test r_audit_loader_spawn::tests::window_diff_is_records_only ... ok
+test r_audit_loader_spawn::tests::defective_sites_verbatim_at_pin ... ok
+test r_audit_loader_spawn::tests::honest_negatives_hold ... ok
+test r_audit_loader_spawn::tests::lane_records_admitted ... ok
+test r_audit_loader_spawn::tests::census_re_derived_at_pin_point ... ok
+test result: FAILED. 9 passed; 7 failed; 0 ignored; 0 measured; 14519 filtered out; finished in 0.14s
