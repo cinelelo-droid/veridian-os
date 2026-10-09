@@ -2980,3 +2980,8 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/w25-stack-zero-publication/
 !kernel/logs/w25-stack-zero-publication/**
 !kernel/logs/solo-integration/w25-stack-zero-publication.cmd.txt
+
+# w25-stack-unmap-identity production-body evidence
+!kernel/logs/w25-stack-unmap-identity/
+!kernel/logs/w25-stack-unmap-identity/**
+!kernel/logs/solo-integration/w25-stack-unmap-identity.cmd.txt

@@ -4996,20 +4996,15 @@ fn delete_thread_impl(
                 crate::mm::vmm::VSpaceRegistration::Registered => {
                     if vspace_root != PhysAddr::ZERO && stack_va != 0 {
                         let mut vmm = PageTableManager::new_for_process(vspace_root);
-                        match vmm.unmap_page(VirtAddr::new(stack_va)) {
-                            Ok(_) => {}
-                            Err(crate::mm::vmm::UnmapError::NotMapped) => {
-                                crate::serial_println!(
-                                    "[SCHED] delete_thread: stack VA {:#x} was not mapped",
-                                    stack_va
-                                );
-                            }
+                        // F-STACK-UNMAP-1: the erased index may already
+                        // have a new stack at this VA before cleanup.
+                        match vmm.unmap_stack_page_expect(VirtAddr::new(stack_va), stack_phys) {
+                            Ok(_) => {} // Every outcome includes an invalidation ACK.
                             Err(err) => {
-                                // PTE removed but the shootdown is unproven on some
-                                // CPU: the R0.1D contract forbids reclaiming the
-                                // frame. Leak it rather than risk reuse.
+                                // Identity or invalidation is unproven:
+                                // retain the recorded frame rather than risk reuse.
                                 crate::serial_println!(
-                                    "[SCHED] delete_thread: stack shootdown failed ({:?}); stack frame NOT reclaimed",
+                                    "[SCHED] delete_thread: stack unmap unproven ({:?}); stack frame NOT reclaimed",
                                     err
                                 );
                                 return Ok(());

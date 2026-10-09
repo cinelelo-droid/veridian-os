@@ -1,0 +1,177 @@
+// Both cleanup consumers execute verbatim. Thread erasure and lifecycle
+// lookup are explicit adapters; this does not execute a scheduler race.
+static RELEASE_ACTIVE: AtomicBool = AtomicBool::new(false);
+static RELEASE_NEEDS_CAP: AtomicBool = AtomicBool::new(false);
+static REGISTRATION: Lock<mm::vmm::VSpaceRegistration> =
+    Lock::new(mm::vmm::VSpaceRegistration::Registered);
+static CONSULTS: Lock<Vec<(PhysAddr, u64)>> = Lock::new(Vec::new());
+
+mod sys_helpers {
+    use crate::{PhysAddr, VirtAddr, PageTableManager};
+    @@HELPER@@
+}
+
+fn delete_stack_tail(provisioned_stack: Option<(PhysAddr, u64, PhysAddr, u64)>)
+    -> Result<(), &'static str>
+{
+    @@DELETE_CLEANUP@@
+    Ok(())
+}
+
+#[derive(Clone, Copy)]
+enum Door { Configure, Delete }
+
+fn release(door: Door, root: PhysAddr, frame: PhysAddr, va: u64) {
+    RELEASE_NEEDS_CAP.store(root != PhysAddr::ZERO && va != 0, Ordering::Relaxed);
+    RELEASE_ACTIVE.store(true, Ordering::Relaxed);
+    match door {
+        Door::Configure => sys_helpers::release_provisioned_user_stack(root, 33, frame, va),
+        Door::Delete => assert_eq!(delete_stack_tail(Some((root, 33, frame, va))), Ok(())),
+    }
+    RELEASE_ACTIVE.store(false, Ordering::Relaxed);
+}
+
+fn release_setup() -> (PhysAddr, PhysAddr) {
+    RELEASE_ACTIVE.store(false, Ordering::Relaxed);
+    RELEASE_NEEDS_CAP.store(false, Ordering::Relaxed);
+    let root = setup();
+    *REGISTRATION.lock() = mm::vmm::VSpaceRegistration::Registered;
+    CONSULTS.lock().clear();
+    let data = PMM.lock().allocate_zeroed_page().unwrap();
+    PageTableManager::new_for_process(root).map_page(
+        VirtAddr::new(AUTO_VA), data,
+        PageFlags::PRESENT | PageFlags::WRITABLE | PageFlags::USER | PageFlags::NO_EXECUTE,
+    ).unwrap();
+    CALLS.lock().clear();
+    (root, data)
+}
+
+fn replacement_survives(door: Door) {
+    let (root, old) = release_setup();
+    let fresh = PMM.lock().allocate_zeroed_page().unwrap();
+    PageTableManager::new_for_process(root).map_page(
+        VirtAddr::new(AUTO_VA), fresh,
+        PageFlags::PRESENT | PageFlags::WRITABLE | PageFlags::USER | PageFlags::NO_EXECUTE,
+    ).unwrap();
+    CALLS.lock().clear();
+    release(door, root, old, AUTO_VA);
+    assert_eq!(PageTableManager::new_for_process(root).translate(VirtAddr::new(AUTO_VA)), Some(fresh),
+               "stale stack record cleared the replacement leaf");
+    assert_freed(old.as_u64());
+    assert_live(fresh.as_u64());
+    assert_eq!(CALLS.lock().len(), 1, "replacement needs an ACK before old-frame reuse");
+    assert_eq!(CALLS.lock()[0].frees, 0, "old frame freed before ACK");
+    assert_eq!(&*CONSULTS.lock(), &[(root, 33)]);
+}
+
+fn acknowledged_release(door: Door) {
+    let (root, data) = release_setup();
+    release(door, root, data, AUTO_VA);
+    assert_restored(root, AUTO_VA);
+    assert_freed(data.as_u64());
+    assert_eq!(CALLS.lock().len(), 1);
+    assert_eq!(CALLS.lock()[0].frees, 0, "free before unmap ACK");
+    assert_eq!(PMM.lock().free_attempts, 1);
+}
+
+fn replacement_timeout_retains(door: Door) {
+    let (root, old) = release_setup();
+    let fresh = PMM.lock().allocate_zeroed_page().unwrap();
+    PageTableManager::new_for_process(root).map_page(
+        VirtAddr::new(AUTO_VA), fresh,
+        PageFlags::PRESENT | PageFlags::WRITABLE | PageFlags::USER | PageFlags::NO_EXECUTE,
+    ).unwrap();
+    CALLS.lock().clear();
+    FLUSH_SCRIPT.lock().push_back(timeout());
+    release(door, root, old, AUTO_VA);
+    assert_eq!(PageTableManager::new_for_process(root).translate(VirtAddr::new(AUTO_VA)), Some(fresh));
+    assert_live(old.as_u64());
+    assert_live(fresh.as_u64());
+    assert_eq!(PMM.lock().free_attempts, 0);
+    assert_eq!(CALLS.lock().len(), 1);
+}
+
+fn failed_shootdown_retains(door: Door, retry: bool) {
+    let (root, data) = release_setup();
+    FLUSH_SCRIPT.lock().push_back(timeout());
+    release(door, root, data, AUTO_VA);
+    assert_restored(root, AUTO_VA);
+    assert_live(data.as_u64());
+    assert_eq!(PMM.lock().free_attempts, 0);
+    assert_eq!(CALLS.lock().len(), 1);
+    if retry {
+        // Replay a stale cleanup record. This is a fault-conditioned
+        // consumer contract check, not two successful delete syscalls.
+        FLUSH_SCRIPT.lock().push_back(timeout());
+        release(door, root, data, AUTO_VA);
+        assert_live(data.as_u64());
+        assert_eq!(PMM.lock().free_attempts, 0, "absent leaf is not an ACK");
+        assert_eq!(CALLS.lock().len(), 2);
+    }
+}
+
+fn absent_retry_ack_reclaims(door: Door) {
+    let (root, data) = release_setup();
+    FLUSH_SCRIPT.lock().push_back(timeout());
+    release(door, root, data, AUTO_VA);
+    assert_live(data.as_u64());
+    release(door, root, data, AUTO_VA);
+    assert_freed(data.as_u64());
+    assert_eq!(CALLS.lock().len(), 2, "absent leaf needs a fresh ACK");
+    assert_eq!(CALLS.lock()[1].frees, 0);
+}
+
+fn lifecycle_refusal(door: Door, state: mm::vmm::VSpaceRegistration) {
+    let (root, data) = release_setup();
+    *REGISTRATION.lock() = state;
+    release(door, root, data, AUTO_VA);
+    assert_eq!(PageTableManager::new_for_process(root).translate(VirtAddr::new(AUTO_VA)), Some(data));
+    assert_live(data.as_u64());
+    assert_eq!(PMM.lock().free_attempts, 0);
+    assert!(CALLS.lock().is_empty());
+    assert_eq!(&*CONSULTS.lock(), &[(root, 33)]);
+}
+
+fn raw_unpublished_release(door: Door, zero_root: bool) {
+    RELEASE_ACTIVE.store(false, Ordering::Relaxed);
+    let root = setup();
+    *REGISTRATION.lock() = mm::vmm::VSpaceRegistration::Registered;
+    CONSULTS.lock().clear();
+    let data = PMM.lock().allocate_zeroed_page().unwrap();
+    release(door, if zero_root { PhysAddr::ZERO } else { root }, data, 0);
+    assert_freed(data.as_u64());
+    assert!(CALLS.lock().is_empty());
+}
+
+fn refused_free_retains(door: Door) {
+    let (root, data) = release_setup();
+    PMM.lock().refuse_free = true;
+    release(door, root, data, AUTO_VA);
+    assert_restored(root, AUTO_VA);
+    assert_live(data.as_u64());
+    assert_eq!(PMM.lock().free_attempts, 1);
+    assert_eq!(CALLS.lock().len(), 1);
+}
+
+#[test] fn stack_unmap_configure_preserves_replacement() { replacement_survives(Door::Configure); }
+#[test] fn stack_unmap_delete_preserves_replacement() { replacement_survives(Door::Delete); }
+#[test] fn stack_unmap_configure_replacement_timeout_retains() { replacement_timeout_retains(Door::Configure); }
+#[test] fn stack_unmap_delete_replacement_timeout_retains() { replacement_timeout_retains(Door::Delete); }
+#[test] fn stack_unmap_configure_ack_then_free() { acknowledged_release(Door::Configure); }
+#[test] fn stack_unmap_delete_ack_then_free() { acknowledged_release(Door::Delete); }
+#[test] fn stack_unmap_configure_timeout_retains() { failed_shootdown_retains(Door::Configure, false); }
+#[test] fn stack_unmap_delete_timeout_retains() { failed_shootdown_retains(Door::Delete, false); }
+#[test] fn stack_unmap_configure_absence_after_timeout_retains() { failed_shootdown_retains(Door::Configure, true); }
+#[test] fn stack_unmap_delete_absence_after_timeout_retains() { failed_shootdown_retains(Door::Delete, true); }
+#[test] fn stack_unmap_configure_absent_retry_ack_reclaims() { absent_retry_ack_reclaims(Door::Configure); }
+#[test] fn stack_unmap_delete_absent_retry_ack_reclaims() { absent_retry_ack_reclaims(Door::Delete); }
+#[test] fn stack_unmap_configure_destroyed_skips_walk() { lifecycle_refusal(Door::Configure, mm::vmm::VSpaceRegistration::Destroyed); }
+#[test] fn stack_unmap_delete_destroyed_skips_walk() { lifecycle_refusal(Door::Delete, mm::vmm::VSpaceRegistration::Destroyed); }
+#[test] fn stack_unmap_configure_unregistered_skips_walk() { lifecycle_refusal(Door::Configure, mm::vmm::VSpaceRegistration::NeverRegistered); }
+#[test] fn stack_unmap_delete_unregistered_skips_walk() { lifecycle_refusal(Door::Delete, mm::vmm::VSpaceRegistration::NeverRegistered); }
+#[test] fn stack_unmap_configure_zero_root_raw_free() { raw_unpublished_release(Door::Configure, true); }
+#[test] fn stack_unmap_delete_zero_root_raw_free() { raw_unpublished_release(Door::Delete, true); }
+#[test] fn stack_unmap_configure_zero_va_raw_free() { raw_unpublished_release(Door::Configure, false); }
+#[test] fn stack_unmap_delete_zero_va_raw_free() { raw_unpublished_release(Door::Delete, false); }
+#[test] fn stack_unmap_configure_refused_free_retains() { refused_free_retains(Door::Configure); }
+#[test] fn stack_unmap_delete_refused_free_retains() { refused_free_retains(Door::Delete); }

@@ -1,0 +1,36 @@
+TIMESTAMP: 2026-10-09 UTC (raw runner time)
+RUNNER: managed cloud workspace; nightly-2026-09-02; host adapters; no QEMU/KVM execution
+BASE: 2eb110681cd4765711a60bfd6f427a8c5b95fbf0 (integration 2addd454 plus published 72ab898b dependency chain)
+BRANCH: corr/w25-stack-unmap-identity
+COMMITS: integrated clean base 2eb11068; content and provenance receipts recorded after validation
+SCOPE: private 4 KiB stack conditional clear with ACK on every successful outcome; both existing cleanup consumers; source census/admission re-aims; production-body driver and evidence; active R0 line cells
+never_touched: syscall dispatch bodies/constants/args/return values, frozen wires/manifest/naming rows, generic unmap APIs, frame-map classifiers, PMM general/color allocation, authority checks, thread slot/queue erasure, scheduler admission protocol, stack addresses/flags, hardware TLB/boot claims, unrelated defect assertions
+
+Integration snapshot 2addd454 merged with both END histories and all parent admissions preserved. Incoming source/log whitespace preserved; own diff checked relative to combined 2eb11068.
+Common 44-case baseline: 36 passed / 8 failed; corrected common 44/0 plus two geometry controls = 46/0. Prior 22 stack retention/zeroing cases unchanged inside the replay.
+Consumers: complete release_provisioned_user_stack body and exact scheduler post-erase stack block. Registry and allocator backing are adapters; CAP_SPACE/edit/free hold assertions run in the host. Slot erasure/authority/full dispatch/hardware race are outside execution scope.
+Base selected host: 54/1; loader historical-snapshot/live-census composition drift (18981 vs 19080). Re-aim source to frozen healed integration 2addd454, preserving all 23 upstream count/token assertions and original report/BASE. One stack-audit method-name anchor strengthened to expected-frame method; other assertions unchanged.
+No frame accumulation on acknowledged nominal replacement. Any unproven invalidation retains the old page; no recovery queue. Absence is not an ACK, and fault replay does not claim two successful delete syscalls.
+Host cargo from neutral /tmp with CARGO_INCREMENTAL=0, RUST_MIN_STACK=16777216, explicit R01A_HOST_REPO_ROOT/CARGO_TARGET_DIR. Heavy compilers serialized. Raw receipts in /workspace/scratch/stack-unmap-*; checked-in copies strip edge whitespace and terminal blank lines only.
+HEAD selected host: 60 passed / 0 failed, 5.91s, including five new pins and every prior selected lane pin. Related 49-test baseline/head pair: identical 42 pass / 7 fail sets (1.15s / 0.95s). Six normalized witnesses match exactly; inherited R0 recount witness changes only current total +22 to 167532, not its old expected tuple. See related-comparison.txt and both related logs. No new related failure; unrelated historical assertions untouched. Full ambient suite not rerun or claimed green.
+Negative generated-source controls: removed identity 42/4, skipped absent/replaced invalidation 38/8, discarded invalidation error 38/8, disabled geometry 44/2. All compile and exit 101 at intended assertions. Unaligned-byte sampling bounded to the owning heap page; no production mutation.
+Default kernel check exit 0 (4.47s); eleven-package featured check exit 0 (10.55s); featured kernel release exit 0 (26.92s). Existing compiler warnings preserved. Target x86_64-unknown-none; nightly-2026-09-02.
+Source verification: only vmm.rs (+31), sched/scheduler.rs (-5), syscall/helpers.rs (-4) production paths; no unsafe-token count delta. Generic unmap bodies and frozen dispatch/manifest/freeze document byte-identical. Replay hashes match production. Active mm 6914, sched 8461, syscall 11866, cap 19257, loader 1027, component 18061, tracked kernel/src 250 files / 167532 newline count; pre-existing non-UTF8 test.rs counted by bytes.
+
+Commands (source "$HOME/.cargo/env" first):
+python3 kernel/tests/r01a-host/fixtures/drive-stack-unmap-identity.py /workspace/veridian-stack-base /workspace/scratch/stack-unmap-base-drive
+python3 kernel/tests/r01a-host/fixtures/drive-stack-unmap-identity.py /workspace/veridian-os /workspace/scratch/stack-unmap-head-drive
+python3 kernel/tests/r01a-host/fixtures/mutate-stack-unmap-identity.py /workspace/scratch/stack-unmap-head-drive/injected.rs /workspace/scratch/stack-unmap-negative-controls
+cd /tmp
+CARGO_INCREMENTAL=0 RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/workspace/veridian-os CARGO_TARGET_DIR=/workspace/scratch/map-retention-base-target cargo test --manifest-path /workspace/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib -- r_corr_w25_stack_unmap_identity r_corr_w25_stack_zero_publication r_corr_w25_stack_map_retention r_corr_w25_frame_map_retention r_corr_w25_huge_mmio_retention r_corr_w25_map_table_retention abi_gates r_w25_vmm_atomicity r19_reclaim_a2 r_audit_loader::tests::lexical_recount_matches_doc r_comp_audit1::tests::f_comp_1_1_record_armed_before_check_and_rollback_only_covers_spawned r_mem_r1_corr::tests::rev1_3_detector_offline_degrades_not_wedges r_mem_r1_corr::tests::rev1_5_7_minors_dispositioned r_mem_rev1::tests::rev1_3_detector_offline_wedge_anchors r_mem_rev1::tests::rev1_7_doc_drift_anchors --test-threads=1
+Base selected command: same filters except the absent new module, R01A_HOST_REPO_ROOT=/workspace/veridian-stack-base, manifest at that tree, CARGO_TARGET_DIR=/workspace/scratch/veridian-host-target; 54/1.
+Related pair: same per-tree neutral-cwd cargo environment, filters r_mem_r1_corr r_mem_rev1 r_tcb_corr r_tcb_audit1 r_mem_audit1::tests::f_mem_1_1_stack_release_and_reply_doors --test-threads=1.
+cd /workspace/veridian-os
+CARGO_TARGET_DIR=/workspace/scratch/veridian-kernel-target cargo check -p veridian-kernel --target x86_64-unknown-none
+CARGO_TARGET_DIR=/workspace/scratch/veridian-kernel-target cargo check -p veridian-kernel -p veridian-shared -p init -p libveridian -p vmm_smoke -p vfs_server -p assistant -p userland_rt -p console -p shell -p tmpfs --target x86_64-unknown-none --features r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor-svm,hypervisor-vmx,vspace-map-anon,bringup-self-tests,component-manifest
+CARGO_TARGET_DIR=/workspace/scratch/veridian-kernel-target cargo build -p veridian-kernel --release --target x86_64-unknown-none --features r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor-svm,hypervisor-vmx,vspace-map-anon,bringup-self-tests,component-manifest
+rustfmt --edition 2021 --config skip_children=true --check kernel/tests/r01a-host/src/r_corr_w25_stack_unmap_identity.rs
+git diff --check 2eb110681cd4765711a60bfd6f427a8c5b95fbf0
+ABI_FREEZE_REPLAY_BASE=2eb110681cd4765711a60bfd6f427a8c5b95fbf0 bash tools/check-abi-freeze.sh (committed receipts appended below).
+
+Integration pending; feature branch publication only. No QEMU/KVM boot or hardware ACK execution.

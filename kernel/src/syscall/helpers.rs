@@ -298,19 +298,15 @@ pub(super) fn release_provisioned_user_stack(
             crate::mm::vmm::VSpaceRegistration::Registered => {}
         }
         let mut vmm = PageTableManager::new_for_process(vspace_root);
-        match vmm.unmap_page(VirtAddr::new(stack_va)) {
-            Ok(_) => {}
-            Err(crate::mm::vmm::UnmapError::NotMapped) => {
-                crate::serial_println!(
-                    "[SYSCALL] release_provisioned_user_stack: stack VA {:#x} was not mapped",
-                    stack_va
-                );
-            }
+        // F-STACK-UNMAP-1: the VA can already belong to a replacement.
+        // Verify the recorded frame inside the existing edit-lock hold.
+        match vmm.unmap_stack_page_expect(VirtAddr::new(stack_va), stack_phys) {
+            Ok(_) => {} // Every outcome includes an invalidation ACK.
             Err(err) => {
-                // Shootdown unproven: the PTE is gone but stale translations
-                // may persist on another CPU — the frame must not be reused.
+                // Identity or invalidation is unproven. Stale translations
+                // may persist, so the frame must not be reused.
                 crate::serial_println!(
-                    "[SYSCALL] release_provisioned_user_stack: shootdown failed ({:?}); frame NOT reclaimed",
+                    "[SYSCALL] release_provisioned_user_stack: stack unmap unproven ({:?}); frame NOT reclaimed",
                     err
                 );
                 return;

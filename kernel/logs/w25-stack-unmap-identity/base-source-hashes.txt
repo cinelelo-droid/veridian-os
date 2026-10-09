@@ -1,0 +1,7 @@
+{
+  "kernel/src/mm/vmm.rs": "aad155605d47dd400be6f3f47411ad8efbe41b7f5809919e879ea5b0d532ea95",
+  "kernel/src/mm/pmm.rs": "e21b5032d48b8ea30d6106b6e0cffed3c1e58ed88fd06de480ed49627b43ffe2",
+  "kernel/src/syscall/helpers.rs": "f3e87633da3a3b75eda39d73a979b5df7f13a0b21094e68637e2bfefb3c212fa",
+  "kernel/src/sched/scheduler.rs": "34c203b82654c6d755c1d59d2f40fd4f69ef5175d67e600c01ff2302484a883f",
+  "generated_replay": "0c14f5f2bb012c5dfa9581878f23798a9a6a6ffd3576f1783c83778e1deb2f2a"
+}

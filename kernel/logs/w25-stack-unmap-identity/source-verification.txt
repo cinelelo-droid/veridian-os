@@ -1,0 +1,27 @@
+{
+  "base": "2eb110681cd4765711a60bfd6f427a8c5b95fbf0",
+  "production_files": [
+    "kernel/src/mm/vmm.rs",
+    "kernel/src/sched/scheduler.rs",
+    "kernel/src/syscall/helpers.rs"
+  ],
+  "generic_unmap_bodies": "byte-identical",
+  "frozen_files": [
+    "kernel/src/syscall/mod.rs",
+    "conformance/abi-freeze-1.0.manifest.txt",
+    "docs/ring0/ABI-FREEZE-1.0.md"
+  ],
+  "frozen_status": "byte-identical",
+  "unsafe_token_counts": "unchanged",
+  "recount": {
+    "mm": 6914,
+    "sched": 8461,
+    "syscall": 11866,
+    "cap": 19257,
+    "loader": 1027,
+    "component": 18061,
+    "total": 167532,
+    "files": 250
+  },
+  "replay_source_hashes": "match current production"
+}

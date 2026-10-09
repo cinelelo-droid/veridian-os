@@ -139,21 +139,23 @@ mod tests {
         }
     }
 
-    /// Re-aim (w25-stack-map-retention): the report names BASE's audited
-    /// snapshot. Preserve every count assertion against those exact bytes;
-    /// later production fixes must not rewrite a historical audit census.
+    /// Re-aim (w25-stack-unmap-identity): upstream re-derived the census
+    /// after the loader heals, while preserving the original report.
+    /// Read that exact integration snapshot for the updated assertions;
+    /// BASE still names the original audit window everywhere else.
     #[test]
     fn lexical_recount_matches_doc() {
+        const CENSUS_BASE: &str = "2addd454";
         let root = repo_root();
         let mut text = String::new();
         let mut lines = 0usize;
         for f in SCOPE {
             let output = Command::new("git")
                 .current_dir(&root)
-                .args(["show", &format!("{BASE}:{f}")])
+                .args(["show", &format!("{CENSUS_BASE}:{f}")])
                 .output()
-                .expect("audited snapshot");
-            assert!(output.status.success(), "missing {BASE}:{f}");
+                .expect("post-heal census snapshot");
+            assert!(output.status.success(), "missing {CENSUS_BASE}:{f}");
             let source = String::from_utf8(output.stdout).expect("audited UTF-8");
             lines += source.lines().count();
             text.push_str(&source);

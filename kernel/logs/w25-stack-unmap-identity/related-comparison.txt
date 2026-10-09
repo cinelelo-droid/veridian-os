@@ -1,0 +1,36 @@
+{
+  "baseline": "2eb110681cd4765711a60bfd6f427a8c5b95fbf0",
+  "base_result": "test result: FAILED. 42 passed; 7 failed; 0 ignored; 0 measured; 14130 filtered out; finished in 1.15s",
+  "head_result": "test result: FAILED. 42 passed; 7 failed; 0 ignored; 0 measured; 14135 filtered out; finished in 0.95s",
+  "test_sets": "identical 49 names and statuses; 42 pass / 7 inherited fail",
+  "failures": [
+    {
+      "test": "r_mem_r1_corr::tests::rev1_1_incarnation_plumbing_end_to_end",
+      "witness": "identical after thread/source-position normalization"
+    },
+    {
+      "test": "r_mem_r1_corr::tests::rev1_2_consult_and_op_share_the_hold",
+      "witness": "identical after thread/source-position normalization"
+    },
+    {
+      "test": "r_mem_rev1::tests::rev1_2_consult_walk_toctou_anchors",
+      "witness": "identical after thread/source-position normalization"
+    },
+    {
+      "test": "r_mem_rev1::tests::rev1_5_midwalk_err_leak_anchors",
+      "witness": "identical after thread/source-position normalization"
+    },
+    {
+      "test": "r_mem_rev1::tests::verified_recount_cells_rederive",
+      "witness": "only current total newline census +22 (167510 -> 167532); historical expected count unchanged"
+    },
+    {
+      "test": "r_tcb_audit1::tests::conformant_anchors_stand",
+      "witness": "identical after thread/source-position normalization"
+    },
+    {
+      "test": "r_tcb_corr::tests::f_tcb_1_4_gen_in_tuple_census",
+      "witness": "identical after thread/source-position normalization"
+    }
+  ]
+}

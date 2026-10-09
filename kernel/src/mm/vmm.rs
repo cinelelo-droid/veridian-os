@@ -1414,6 +1414,37 @@ impl PageTableManager {
         Ok(outcome)
     }
 
+    /// Retire one private 4 KiB stack binding without removing a replacement.
+    /// The identity check and invalidation share the edit hold. Every Ok
+    /// outcome includes an ACK, including absent or replaced leaves: a
+    /// previous timeout's absent PTE alone never authorizes frame reuse.
+    pub(crate) fn unmap_stack_page_expect(
+        &mut self,
+        virt: VirtAddr,
+        expected: PhysAddr,
+    ) -> Result<ExpectUnmap, UnmapError> {
+        if virt.page_offset() != 0 || expected.as_u64() & (PAGE_SIZE - 1) != 0 {
+            return Err(UnmapError::NotMapped);
+        }
+        crate::mm::tlb::r01d_vmm_edit_attempt(virt);
+        let _page_table_edit = PAGE_TABLE_EDIT_LOCK.lock();
+        crate::mm::tlb::r01d_vmm_edit_locked(virt);
+        let outcome = match self.translate(virt) {
+            None => ExpectUnmap::Absent,
+            Some(phys) if phys != expected => ExpectUnmap::PhysMismatch(phys),
+            Some(_) => ExpectUnmap::Unmapped(
+                self.unmap_page_no_flush(virt).ok_or(UnmapError::NotMapped)?,
+            ),
+        };
+        super::tlb::flush_vspace_invalidations_batched(
+            self.pml4_phys,
+            &[virt],
+            super::tlb_protocol::ShootdownOperation::Unmap,
+        )
+        .map_err(UnmapError::ShootdownFailed)?;
+        Ok(outcome)
+    }
+
     /// F-MM-1-8: conditional re-protect — rewrite the leaf's flags at
     /// `virt` iff it currently maps `expected`. The phys check and the
     /// flag swap run inside ONE `PAGE_TABLE_EDIT_LOCK` hold: the VA

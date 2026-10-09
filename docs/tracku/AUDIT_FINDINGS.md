@@ -360,3 +360,10 @@ no recovery queue; unknown/legacy shootdown errors retain conservatively.
 | --- | --- | --- | --- |
 | F-STACK-ZERO-1 | P1 | IMPLEMENTED, pending integration | Automatic stack map exposed recycled bytes before its later zeroing; failure skipped zeroing entirely. Private PMM zeroed-page allocation now precedes every user PTE. Byte capture at first real-map flush fails in baseline and passes in head; no hardware exploit claim. `docs/tracku/W25_STACK_ZERO_PUBLICATION.md`. |
 | F-STACK-ZERO-2 | P1 | IMPLEMENTED, pending integration | Four component stack pages retained recycled contents after successful map. Each is now cleared privately by the allocator. All-byte checks cover first publication and successful return. Same report and production-body driver. |
+
+## Private stack cleanup identity
+
+| ID | Sev | Status | Evidence |
+|----|-----|--------|----------|
+| F-STACK-UNMAP-1 | P2 | IMPLEMENTED, pending integration | Both cleanup consumers previously removed a replacement at the recorded VA. Private conditional 4 KiB unmap preserves that leaf and confirms invalidation before reclaiming the old page. `docs/tracku/W25_STACK_UNMAP_IDENTITY.md`; actual VMM/helper/post-erase block replay. |
+| F-STACK-UNMAP-2 | P2 conditional hardening | IMPLEMENTED, pending integration | An absent PTE after timeout previously allowed free without a fresh ACK in a stale-record fault replay. Every successful stack retirement now confirms invalidation; timeout retains. This does not establish two successful delete syscalls or a hardware/public retry exploit. Same report and replay. |

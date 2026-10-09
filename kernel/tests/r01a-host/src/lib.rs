@@ -11659,6 +11659,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_class_rrc_rev1", /* Re-aim (class-rrc-rev-1) */
         "r_class_rrc_rev_c_rev1",
         "r_corr_w25_stack_map_retention", /* Re-aim (w25-stack-map-retention): sorted module admit */
+        "r_corr_w25_stack_unmap_identity",
         "r_corr_w25_stack_zero_publication", /* Re-aim (w25-stack-zero-publication): sorted module admit */
         "r_wave5_corr", /* Re-aim (merge class-rrc): wave5-corr mod admitted at END */
         "r_mtcore_audit1", /* Re-aim (merge class-rrc): mtcore audit mod label unioned */
@@ -13957,6 +13958,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-splice |", /* Re-aim (w25-splice): this lane's ledger row admitted sorted */
         "| w25-splice-rev |", /* Re-aim (rev-w25-splice): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-stack-map-retention |", /* Re-aim (w25-stack-map-retention): sorted ledger admit */
+        "| w25-stack-unmap-identity |",
         "| w25-stack-zero-publication |", /* Re-aim (w25-stack-zero-publication): sorted row admit */
         "| w25-statfs |", /* Re-aim (w25-statfs): this lane's ledger row admitted sorted */
         "| w25-statfs-rev |", /* Re-aim (rev-w25-statfs): review ledger row admitted sorted (pair-adjacent to the impl row) */
@@ -29603,3 +29605,7 @@ pub mod r_corr_w25_stack_map_retention;
 // F-STACK-ZERO-1/2: private clearing precedes every raw-stack user leaf.
 /* Re-aim (w25-stack-zero-publication): chronological END decl */
 pub mod r_corr_w25_stack_zero_publication;
+
+// F-STACK-UNMAP-1/2: preserve replacements and ACK every stack retirement.
+/* Re-aim (w25-stack-unmap-identity): chronological END admission */
+pub mod r_corr_w25_stack_unmap_identity;

@@ -302,7 +302,9 @@ mod tests {
             .expect("release fn end missing");
         let rel = &helpers[rel_start..rel_end];
         assert!(rel.contains("PageTableManager::new_for_process(vspace_root)"));
-        assert!(rel.contains("vmm.unmap_page(VirtAddr::new(stack_va))"));
+        // Re-aim (w25-stack-unmap-identity): stack cleanup now verifies
+        // the recorded frame and acknowledges absent/replaced leaves too.
+        assert!(rel.contains("vmm.unmap_stack_page_expect(VirtAddr::new(stack_va), stack_phys)"));
         assert!(
             rel.contains("vspace_registration_state"),
             "release_provisioned_user_stack lost its consult — re-aim"
