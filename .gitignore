@@ -2980,3 +2980,13 @@ kernel/logs/w13-virtio-rng/**/target/
 # fix-w25-untyped-retype sidecar rides kernel/logs/
 # solo-integration/ (not the lane's own dir):
 !kernel/logs/solo-integration/fix-w25-untyped-retype.cmd.txt
+# rev-w25-fix-untyped-retype evidence dir (the hostile
+# review's evidence rides kernel/logs/rev-w25-fix-untyped-
+# retype/; unbraced twins follow because git wildmatch
+# never expands braces in gitignore):
+!kernel/logs/rev-w25-fix-untyped-retype/**/*.{log,txt}
+!kernel/logs/rev-w25-fix-untyped-retype/**/*.log
+!kernel/logs/rev-w25-fix-untyped-retype/**/*.txt
+# rev-w25-fix-untyped-retype sidecar rides kernel/logs/
+# solo-integration/ (not the lane's own dir):
+!kernel/logs/solo-integration/rev-w25-fix-untyped-retype.cmd.txt

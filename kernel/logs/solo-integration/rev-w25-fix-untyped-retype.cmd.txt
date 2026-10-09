@@ -1,0 +1,10 @@
+# rev-w25-fix-untyped-retype -- hostile re-verification sidecar
+# (records-only lane; zero production bytes)
+# Branch lane/rev-w25-fix-untyped-retype off wave1-integration
+# tip 2c74ef36f; PR base wave1/integration.
+# Reviewed: merge 38b56c569 (PR #748; P1 37ee7aaec /
+# P2 9dc435c56) + integrator heal 2c74ef36f.
+# VERDICT: REVISE -- 0C/0M/0m/2n/2nn (F-UR-REV-1..4)
+# Pin: kernel/tests/r01a-host/src/r_rev_w25_fix_untyped_retype.rs
+# Doc: docs/tracku/reviews/w25-fix-untyped-retype-rev.md
+# Gates + verbatim tails appended after the recorded runs.
