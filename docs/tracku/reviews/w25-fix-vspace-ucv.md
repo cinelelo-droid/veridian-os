@@ -155,3 +155,24 @@ it does not a defect_* pin asserts the fixed state.
 - defect_n_vu_rev5_torn_triple_across_rearm -- green when
   the reader re-loads recover after bounds or a seq field
   guards the record.
+
+## Corrective addendum (corr-w25-fix-vspace-ucv)
+
+Corrective lane `corr-w25-fix-vspace-ucv` (branch
+`corr/w25-fix-vspace-ucv`, forked at this review's merge `bae339c7d`)
+heals the four open findings; the corr doc is
+`docs/tracku/CORR_W25_FIX_VSPACE_UCV.md` and the corr pin module is
+`kernel/tests/r01a-host/src/r_corr_w25_fix_vspace_ucv.rs` (8 tests).
+
+| id | status | closure |
+| --- | --- | --- |
+| F-VU-REV-1 | CLOSED | `destroy_vspace` rescans the THREADS binder set under its own CAP_SPACE -> PAGE_TABLE_EDIT_LOCK hold (after the bind-pending consult, before the tombstone), refusing on `vspace_root == root && vspace_generation == generation && !tcb.dying`. A commit before the rescan is observed by the slot-lock-serialized read; a commit after it still carries the mark the consult refused. `CAP -> EDIT -> THREADS[i]` adds no cycle (THREADS stays the leaf rung). |
+| F-VU-REV-2 | CLOSED | Already healed integrator-side before this lane branched (the #710 union removed the TRACK-U conflict markers); verified green at base and re-verified at LANE_HEAD -- zero marker-leading lines stand. |
+| F-VU-REV-3 | CLOSED | Doc-honesty arm: `table_at_mut`'s comment now enumerates the true per-class contract -- process trees under PAGE_TABLE_EDIT_LOCK in the map/unmap/reprotect family, the kernel PML4 under VMM.lock() callers of the *_no_flush twins (amd_vi.rs:581, intel_vtd.rs:1764, mm/mod.rs:176/181/336) -- and states the same-table disjointness invariant. API untouched; no same-table cross-hold gap found in the audit. |
+| F-VU-REV-4 | CLOSED | `create_new_vspace` carries zero `.expect`/`.unwrap`: the new-PML4 arm frees the raw frame via `PMM.lock().free` and returns None; the kernel-PML4 arm rolls back via `reclaim_unregistered_vspace` + `return None` (the F-SYS2-4 shape). No user-triggerable panic on the VSPACE_CREATE door. |
+| F-VU-REV-5 | CLOSED | `usercopy_redirect_target` re-loads `usercopy_recover_rip` (Acquire) after the bounds pair and `continue`s past a record that changed across the read pair -- the torn triple is refused. Cell layout and GS offsets untouched. |
+
+Defect pins: `defect_m_vu_rev1`, `defect_m_vu_rev3`,
+`defect_n_vu_rev4`, `defect_n_vu_rev5` flip green under this lane's
+heals; `defect_m_vu_rev2` was green at base (integrator heal) and
+stays green -- module filter `r_rev_w25_fix_vspace_ucv` runs 15/15.

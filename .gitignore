@@ -2644,3 +2644,14 @@ kernel/logs/w13-virtio-rng/**/target/
 # rev-w25-fix-vspace-ucv sidecar rides kernel/logs/
 # solo-integration/ (not the lane's own dir):
 !kernel/logs/solo-integration/rev-w25-fix-vspace-ucv.cmd.txt
+
+# corr-w25-fix-vspace-ucv gate logs ride kernel/logs/
+# corr-w25-fix-vspace-ucv/ (brace line kept verbatim for the
+# sibling convention; the unbraced twins follow because git
+# wildmatch never expands braces in gitignore):
+!kernel/logs/corr-w25-fix-vspace-ucv/**/*.{log,txt}
+!kernel/logs/corr-w25-fix-vspace-ucv/**/*.log
+!kernel/logs/corr-w25-fix-vspace-ucv/**/*.txt
+# corr-w25-fix-vspace-ucv sidecar rides kernel/logs/
+# solo-integration/ (not the lane's own dir):
+!kernel/logs/solo-integration/corr-w25-fix-vspace-ucv.cmd.txt
