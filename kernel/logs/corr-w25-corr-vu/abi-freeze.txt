@@ -1,0 +1,14 @@
+bash tools/check-abi-freeze.sh at lane head 9ae12810f:
+
+  PASS: all 79 manifest-touching transition(s) since latest
+        gated manifest commit 3bb2feb4a4e3 are
+        amendment-covered
+  PASS: frozen surface identical to committed manifest
+        (regen provenance verified)
+
+(one mid-stream FAIL line at 240cc1078e09 -- 'amendment
+marker(s) cite evidence that does not resolve: decision
+A-IPC5-1-ABSOLUTE-DEADLINE.md: | wording |' -- pre-existing
+marker-evidence note, immediately followed by that commit's
+own PASS amendment-backed-drift line; the closing verdict is
+PASS.)
