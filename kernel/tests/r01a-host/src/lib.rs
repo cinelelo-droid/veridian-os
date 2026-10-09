@@ -11812,6 +11812,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_file_mmap", /* Re-aim (corr-w25-file-mmap): corr pin mod admitted sorted */
         "r_corr_w25_fileio_persist", /* Re-aim (corr-w25-fileio-persist): corr pin mod admitted sorted */
         "r_corr_w25_fifo_pipe", /* Re-aim (corr-w25-fifo-pipe): corr pin mod admitted sorted */
+        "r_corr_w25_fix_capspace_rev", /* Re-aim (corr-w25-fix-capspace-rev): corr pin mod admitted sorted */
         "r_corr_w25_fix_vspace_ucv", /* Re-aim (corr-w25-fix-vspace-ucv): corr pin mod admitted sorted */
         "r_corr_w25_fork_exec", /* Re-aim (corr-w25-fork-exec): corr pin mod admitted sorted */
         "r_corr_w25_fspick", /* Re-aim (corr-w25-fspick): corr pin mod admitted sorted */
@@ -13763,6 +13764,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-fileio-persist |", /* Re-aim (w25-fileio-persist): this lane's ledger row admitted sorted */
         "| w25-fileio-persist-rev |", /* Re-aim (rev-w25-fileio-persist): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-fix-capspace-rev |", /* Re-aim (rev-w25-fix-capspace): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| corr-w25-fix-capspace-rev |", /* Re-aim (corr-w25-fix-capspace-rev): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-fix-vspace-ucv-rev |", /* Re-aim (rev-w25-fix-vspace-ucv): review ledger row admitted sorted */
         "| corr-w25-fix-vspace-ucv |", /* Re-aim (corr-w25-fix-vspace-ucv): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-corr-vu-rev |", /* Re-aim (rev-w25-corr-vu): corr-review ledger row admitted (pair-adjacent to the corr row) */
@@ -29437,3 +29439,4 @@ pub mod r_audit_merge27_w1;
 // hatch.
 /* Re-aim (rev-w25-fix-capspace): this lane's END decl */
 pub mod r_rev_w25_fix_capspace;
+

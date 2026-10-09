@@ -550,17 +550,21 @@ mod tests {
         let tr = read_anchor(TRACKER);
         // Re-aim (merge-rev-w25-fix-capspace integrator): 1,152 live
         // (1,151 pre-merge tip + own END row).
+        // Re-aim (corr-w25-fix-capspace-rev): 1,153 live
+        // (+1 corr END row; the w25-capspace row's count fix is an
+        // in-place edit, no row added).
         assert_eq!(
             tr.lines().filter(|l| l.starts_with("| ")).count(),
-            1_152,
+            1_153,
             "TRACK-U row census drifted"
         );
         let lib = read_anchor(LIB_RS);
         // Re-aim (merge-rev-w25-fix-capspace integrator): 1,365 live
         // (1,364 pre-merge tip + own decl).
+        // Re-aim (corr-w25-fix-capspace-rev): 1,366 live (+1 corr decl).
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_365,
+            1_366,
             "pub mod decl census drifted"
         );
         let mut sites = 0usize;
@@ -592,7 +596,10 @@ mod tests {
         .iter()
         .map(|f| loc_wc(f))
         .sum();
-        assert_eq!(scope, 19_162, "cap-scope line census drifted");
+        // Re-aim (corr-w25-fix-capspace-rev): 19,181 live (+19 -- the
+        // F-CFX-REV-1/3/4 honest-direction and premise disclosures
+        // add comment/arm lines inside cdt.rs + space.rs).
+        assert_eq!(scope, 19_181, "cap-scope line census drifted");
     }
 
     /// This lane's own bookkeeping: doc shape + ids + ASCII,

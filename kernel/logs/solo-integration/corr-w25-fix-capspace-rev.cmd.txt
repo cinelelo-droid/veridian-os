@@ -1,0 +1,34 @@
+# corr-w25-fix-capspace-rev -- corrective lane sidecar
+# Branch corr/w25-fix-capspace-rev, branched off the
+# wave1/integration tip cdea0c5a8 (carries the
+# rev-w25-fix-capspace merge 5938bdb06, PR #736, + the
+# integrator follow-up recording F-CFX-REV-1..5 OPEN).
+# PR: <pending -- filled after git_create_pr>
+
+LANE: heal F-CFX-REV-1..5 from
+docs/tracku/reviews/w25-fix-capspace.md (all n/nn --
+records/narrative disclosures; the F-CS-1..3 production
+heals verified CORRECT and stand untouched).
+Heals: space.rs F-CS-3 comment blocks x3 rewritten honest
+(under-count -> early-0 unwind = fail-open; only
+never-wrap-in-one-step defended); cdt.rs alloc_node
+comment discloses the retired-head premise unreachable
+under single-init (F-CS-1 severity overstated); cdt.rs
+free_node RETIRED arm drops `self.count -= 1` (ghost
+stays counted -- park parity); TRACK-U `| w25-capspace |`
+row 9 -> 11 tests (live census); four stale binds
+re-aimed tagged `Re-aim (corr-w25-fix-capspace-rev)`
+(r_fix_w25_capspace healed needles, r39_2_audit parity
+cite, r39_2_corr saturating needle, r_cnode_rev1 flat
+minted_edge/match shape); r_rev_w25_fix_capspace census
+cells re-anchored in-lane (rows 1,153 / decls 1,366 /
+cap-scope 19,181 -- verbatim-admit-drift, corr-tagged).
+Grant: kernel/src/cap/{space,cdt}.rs comments + the
+RETIRED arm edit only.
+
+GATES (verbatim tails land below as they run):
+
+MODULE RUN slot: PENDING
+PAIRED SUITE slot: PENDING
+ABI-FREEZE slot: PENDING
+CARGO-CHECK slot: PENDING
