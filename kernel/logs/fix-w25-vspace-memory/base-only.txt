@@ -1,0 +1,11 @@
+r_audit_vspace_memory::tests::defect_vs10_detector_designed_off
+r_audit_vspace_memory::tests::defect_vs1_kernel_half_divergence
+r_audit_vspace_memory::tests::defect_vs2_shootdown_failed_drops_phys
+r_audit_vspace_memory::tests::defect_vs3_reclaim_walks_destroyed
+r_audit_vspace_memory::tests::defect_vs4_pmm_free_order_unverified
+r_audit_vspace_memory::tests::defect_vs5_usercopy_arm_no_nesting
+r_audit_vspace_memory::tests::defect_vs6_remove_free_unbounded
+r_audit_vspace_memory::tests::defect_vs7_tables_never_reclaimed
+r_audit_vspace_memory::tests::defect_vs8_stale_sweep_arm_ordering
+r_audit_vspace_memory::tests::defect_vs9_per_page_serial_diagnostics
+virtio_tests::handoff::revocation_lawful_order_enforced

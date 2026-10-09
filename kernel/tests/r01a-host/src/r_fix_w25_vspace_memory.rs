@@ -152,8 +152,7 @@ mod tests {
 
     /// Line count of every `.rs` under `dir` (newline convention).
     fn wc_loc(rel: &str) -> u64 {
-        let b =
-            std::fs::read(repo_root().join(rel)).unwrap_or_else(|e| panic!("read {rel}: {e}"));
+        let b = std::fs::read(repo_root().join(rel)).unwrap_or_else(|e| panic!("read {rel}: {e}"));
         let t = String::from_utf8_lossy(&b);
         t.matches('\n').count() as u64 + u64::from(!t.is_empty() && !t.ends_with('\n'))
     }
