@@ -10,10 +10,10 @@ docs/ring0/R0_14_TCB_STATEMENT.md cluster table (:516-529):
 | `loader/` | 4 | 931 | 10 | 0 | <!-- Re-aim (corr-w25-audit-mega2): fused-tip recount -- loader/ 920 -> 931 (+11; mega2 boot-expect reflow 
 | `acpi/` | 9 | 2,962 | 10 | 0 | `rsdp` 4, `sdt` 3, `mod` 2, `madt` 1 <!-- Re-aim (merge-corr-ipc-fase1): cluster/total cells re-derived at 
 | `cap/` | 8 | 19,119 | 27 | 1 | <!-- Re-aim (corr-w25-audit-mega2): fused-tip recount -- cap/ 18,593 -> 19,119, unsafe{ 16 -> 27 (mega2 +24
-| `virtio/` | 35 | 15,299 | 7 | 0 | all 7 in `transport.rs` — §4.2(b) <!-- Re-aim (merge-corr-ipc-fase1): cluster/total cells re-derived 
-| `pci/` | 5 | 1,294 | 3 | 1 | `ecam.rs` 3/1 — the §4.1/§4.3 volatile pair <!-- Re-aim (merge-corr-ipc-fase1): cluster/total cells re-de
+| `virtio/` | 35 | 15,299 | 7 | 0 | all 7 in `transport.rs` -- sec.4.2(b) <!-- Re-aim (merge-corr-ipc-fase1): cluster/total cells re-derived 
+| `pci/` | 5 | 1,294 | 3 | 1 | `ecam.rs` 3/1 -- the sec.4.1/sec.4.3 volatile pair <!-- Re-aim (merge-corr-ipc-fase1): cluster/total cells re-de
 | `ipc/` | 5 | 2,146 | 5 | 0 | <!-- Re-aim (sweep-w16-census): ipc/ 2,123 -> 2,146 (+23 -- fase5/fase6 endpoint legs at fused tip) --> <!-- 
-| `platform/` | 55 | 42,671 | 0 | 0 | ported-model half — `#![forbid(unsafe_code)]` roots <!-- Re-aim (merge-corr-ipc-fase1): cluster/tota
+| `platform/` | 55 | 42,671 | 0 | 0 | ported-model half -- `#![forbid(unsafe_code)]` roots <!-- Re-aim (merge-corr-ipc-fase1): cluster/tota
 | `component/` | 58 | 18,050 | 0 | 0 | <!-- Re-aim (corr-w25-audit-mega2): component/ 18,041 -> 18,050 (+9 -- the consumer.rs match arm for 
 | top-level (`kernel/src/*.rs`) | 8 | 7,710 | 86 | 16 | <!-- Re-aim (corr-w25-audit-mega2): fused-tip recount -- files 7 -> 8 (+guest_apic.r
 | **total** | **250** | **167,319** | <!-- Re-aim (merge-fix-w25-loader integrator): fused-tip recount -- kernel/src 167,220 -> 167,319 (+99

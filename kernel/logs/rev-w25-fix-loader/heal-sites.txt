@@ -42,7 +42,7 @@ kernel/src/loader/mod.rs:229:                            tar_flags,
 kernel/src/loader/inventory.rs:49:            PageFlags::PRESENT | PageFlags::USER | PageFlags::NO_EXECUTE,
 
 --- F-LD-3: STACK_TOP - 8 into create_user_thread ---
-21://!   `sched::scheduler::create_user_thread` — these are Phase 6 spawn-pipeline
+21://!   `sched::scheduler::create_user_thread` -- these are Phase 6 spawn-pipeline
 474:pub(crate) const STACK_TOP: u64 = 0x7FFF_FFFF_F000;
 479:    use super::{BootedComponent, ManifestError, STACK_PAGES, STACK_TOP};
 578:        let stack_start = STACK_TOP - STACK_PAGES * 4096;
@@ -64,7 +64,7 @@ kernel/src/loader/inventory.rs:49:            PageFlags::PRESENT | PageFlags::US
 316:                && header.e_entry < end_vaddr
 318:                entry_in_exec_segment = true;
 324:                end_vaddr,
-454:    // range of a PT_LOAD that declares PF_X — the page-granular check
+454:    // range of a PT_LOAD that declares PF_X -- the page-granular check
 460:    if !entry_in_exec_segment {
 
 --- F-LD-5: honest error returns (surviving expects inventory) ---

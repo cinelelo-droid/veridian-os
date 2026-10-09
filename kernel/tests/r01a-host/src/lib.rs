@@ -12298,6 +12298,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_file_mmap", /* Re-aim (rev-w25-file-mmap): review pin mod admitted sorted */
         "r_rev_w25_fifo_pipe", /* Re-aim (rev-w25-fifo-pipe): review pin mod admitted sorted */
         "r_rev_w25_fileio_persist", /* Re-aim (rev-w25-fileio-persist): review pin mod admitted sorted */
+        "r_rev_w25_fix_loader", /* Re-aim (rev-w25-fix-loader): review pin mod admitted sorted */
         "r_rev_w25_fix_vspace_ucv", /* Re-aim (rev-w25-fix-vspace-ucv): review pin mod admitted sorted */
         "r_rev_w25_fork_exec", /* Re-aim (rev-w25-fork-exec): review pin mod admitted sorted */
         "r_rev_w25_fspick", /* Re-aim (rev-w25-fspick): review pin mod admitted sorted */
@@ -13818,6 +13819,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-landlock |", /* Re-aim (corr-w25-landlock): corr ledger row admitted sorted (pair-adjacent to the review row) */
         "| w25-loader |", /* Re-aim (fix-w25-loader): this lane's ledger row admitted sorted */
         "| w25-loader-harden |", /* Re-aim (w25-loader-harden): this lane's ledger row admitted sorted */
+        "| w25-loader-rev |", /* Re-aim (rev-w25-fix-loader): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-madvise |", /* Re-aim (w25-madvise): this lane's ledger row admitted sorted */
         /* Re-aim (corr-w25-madvise): pair moved to sorted position (F-W25MAD-REV-3) */
         "| w25-madvise-rev |", /* Re-aim (rev-w25-madvise): review ledger row admitted sorted (pair-adjacent to the impl row) */
@@ -29401,3 +29403,17 @@ pub mod r_rev_w25_virtio_dev;
 // hatch.
 /* Re-aim (fix-w25-loader): this lane's END decl */
 pub mod r_fix_w25_loader;
+
+// Lane `rev-w25-fix-loader`: hostile review of the merged
+// fix-w25-loader chain (merge `1e6bee0e8` = PR #735 + integrator
+// re-aim `0f28ff9fa`), which healed audit `w25-audit-loader`'s
+// F-LD-1..5 (PR #733, `docs/tracku/reviews/w25-loader.md`,
+// ledger rows F-LD-1..5). Verdict CLEAN 0c/0M/0m/2n; findings
+// F-LDR-1..2 (n, records-class) queue `corr-w25-loader-rev`.
+// Lane doc `docs/tracku/reviews/rev-w25-fix-loader.md`;
+// sidecar `kernel/logs/solo-integration/
+// rev-w25-fix-loader.cmd.txt`; TRACK-U +1 END row
+// `| w25-loader-rev |`. Decl at END -- every prior END-reaching
+// reader carries the successor_admits hatch.
+/* Re-aim (rev-w25-fix-loader): this lane's END decl */
+pub mod r_rev_w25_fix_loader;

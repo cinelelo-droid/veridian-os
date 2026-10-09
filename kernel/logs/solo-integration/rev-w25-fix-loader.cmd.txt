@@ -1,0 +1,143 @@
+TIMESTAMP: 2026-10-09 UTC (lane rev-w25-fix-loader)
+RUNNER: Devin session (cognition.ai) -- worktree
+  /home/ubuntu/repos/veridian-os-rev-w25-fix-loader (separate
+  lane worktree; main checkout untouched).
+BASE: 0f28ff9fa0868c290316813493047f001a712ac0 (review cut =
+  the integrator's post-#735 re-aim commit; origin/wave1/integration
+  and origin/wave1-integration resolve identical at cut time)
+BRANCH: rev/w25-fix-loader (forked at BASE)
+LANE_HEAD (freeze): 54c349eff8400177506c0e14c449f3a856e4f83b -- the
+  content commit carrying doc+pin+evidence; this records
+  commit rides above it and is the PR tip.
+PR: PENDING
+REVIEWED CHAIN: audit lane w25-audit-loader merged PR #733
+  (lane tip b53d4eee, pinned base a98ea2543); fix lane
+  fix/w25-loader merged PR #735 at 1e6bee0e8 (parents
+  62d4475e9 + 9f8291d5b, lane content eb0ba4261); integrator
+  re-aim 0f28ff9fa on r_audit_loader.rs + merge26 census +
+  AUDIT_FINDINGS + R0_14.
+VERDICT: CLEAN -- 0c / 0M / 0m / 2n (see
+  docs/tracku/reviews/rev-w25-fix-loader.md). Findings
+  F-LDR-1..2 both nit-class records defects, queued
+  corr-w25-loader-rev; defect_* pins expected-red until a
+  corr leg lands.
+
+HOSTILE METHOD (nothing trusted):
+  - every heal site re-read at the review tip, never trusted
+    from docs: mod.rs initramfs window :182-267 (absent-shape
+    defaults, honest_len closure with the size==0/unaligned
+    refuse leg, checked_add trio, phys_end<=2^52 +
+    va_end<=window_top bound, `while mapped < pages` Err
+    break, `mapped == pages` export gate, unmap rollback);
+    tar_flags :218-219 + telemetry :156-157 + inventory.rs :49
+    all PRESENT|USER|NO_EXECUTE; consumer.rs :651-664
+    create_user_thread STACK_TOP - 8 (:658); elf.rs
+    entry_in_exec_segment decl :225 / p_flags==0 skip :257
+    ordered before the :282 mint / PF_X byte-range arm
+    :314-318 / post-loop consult :460; F-LD-5 serial+None
+    refusals :353-359/:377-383/:398-402 with free(frame, 0)
+    reclaim and zero `.expect(` file-wide.
+  - merge union byte-honesty re-derived via git, not trusted
+    from the merge message: every file 1e6bee0e8 touched vs
+    parent1 62d4475e9 is byte-identical to lane tip 9f8291d5b
+    or a pure line-set union (0 foreign lines, 0 parent1 lines
+    lost across all 13 touched files); union set = exactly the
+    3 declared junctions (.gitignore / TRACK-U-NATIVE-USERLAND /
+    lib.rs), chronological; kernel/src drift confined to the
+    declared four files.
+  - re-aim fidelity: audit-pin defect asserts carry healed
+    needles (entry_in_exec_segment, STACK_TOP - 8, NO_EXECUTE,
+    unmap_page, checked_add); own 62-file recount 19,080 +
+    every needle exact (31/39/10/11/12/52/24/244); merge26
+    anchors live-true (rows 1,150 -> 1,151 w/ mine, decls
+    1,363 -> 1,364 w/ mine, defect sites 1,127 +2 mine,
+    kernel/src 167,319, arch 20,180, mm 6,804, .expect( 209,
+    unsafe{ 657); R0_14 total cell 167,319 honest.
+  - records surfaces opened and cross-checked: TRACK-U END
+    row, lib.rs x3, .gitignore negations, sidecar, evidence
+    logs, AUDIT_FINDINGS +2 OPEN rows (F-LDR-1..2).
+  - findings: F-LDR-1 R0_14 loader/+component/ cells stale
+    (931/18,050 vs live 1,027/18,053 -- the +99 claimed on the
+    total row only; +138 sibling-cell drift disclosed
+    ambient); F-LDR-2 F-LD-4/F-LD-5 site cells name
+    never-existent component/elf.rs (0 adds in all history).
+
+REVIEW INVOCATION (verbatim):
+  "You are lane rev-w25-fix-loader in the veridian-os
+  integrator programme -- a hostile independent review leg.
+  Repo: cinelelo-droid/veridian-os. Branch rev/w25-fix-loader
+  from wave1/integration tip. MISSION: hostile re-verification
+  of the merged fix-w25-loader chain (fix PR #735 + integrator
+  re-aim commit 0f28ff9fa)." (sub-tasks: F-LD-1..5 heal sites
+  live-verified; union byte-honesty of 1e6bee0e8 independently
+  via git; re-aim semantics + lexical recounts + census
+  anchors live-true; records presence; ZERO production edits)
+
+EVIDENCE: kernel/logs/rev-w25-fix-loader/
+  heal-sites.txt      -- per-finding file:line re-reads
+  merge-fidelity.txt  -- byte-honesty receipts (union =
+                         0 foreign / 0 lost; 3 junctions only)
+  reaim-recount.txt   -- independent 62-file + merge26 anchors
+  finding-sites.txt   -- F-LDR-1..2 site receipts
+  own-pins.log        -- this module at committed state
+  paired/             -- base/head full --lib suite logs +
+                         failure diffs
+  paired-attribution.txt -- new-red classification receipts
+
+GATES (verbatim tails):
+  1. cargo test --lib r_rev_w25_fix_loader (host crate,
+     R01A_HOST_REPO_ROOT=<wt>, isolated CARGO_TARGET_DIR)
+     -> "test result: FAILED. 9 passed; 2 failed"
+     where the 2 failures are exactly the lane's own
+     expected-red defect_* pins   [kernel/logs/
+       rev-w25-fix-loader/own-pins.log]
+  2. paired suite: full --lib on detached base worktree
+     (0f28ff9fa) then this worktree at head, sequential,
+     per-leg CARGO_TARGET_DIR -> failure sets diff:
+     base 13,128p/902f; head 13,127p/904f; new reds 12
+     (2 own expected-reds + 10 ambient census/scope flips);
+     healed 0                        [paired/]
+  3. bash tools/check-abi-freeze.sh -> "PASS: all 79
+     manifest-touching transition(s) ... amendment-covered"
+     + "PASS: frozen surface identical to committed
+     manifest (regen provenance verified)"
+  4. rustfmt --edition 2021 r_rev_w25_fix_loader.rs ->
+     clean (0 output); production files untouched
+     (ZERO production edits: diff vs BASE touches only
+     docs/tracku/reviews + kernel/logs + r01a-host)
+  5. US-ASCII: pin module + review doc + TRACK-U row + this
+     sidecar -> clean; evidence files sanitized to ASCII
+     (foreign em-dashes/arrows in pasted ledger cells
+     transliterated)
+
+PAIRED ATTRIBUTION (investigated, per the pre-PR rule):
+  12 head-only reds = 2 own expected-reds
+  (defect_n_ldrrev1/2) + 3 ambient census flips on
+  r_audit_merge26_w1 (decl_census 1363->1364 = this END
+  decl; merge_unions_verified TRACK-U 1150->1151 = this
+  END row; defect_states_verbatim 1127->1131 = this
+  module's 2 fn sites + 2 literal "fn defect_" string
+  sites in its own census helper) + 7 ambient
+  scope/delta flips (r_corr_w25_acct/_ptrace/
+  _syslog_kmsg/_unshare, r_corr_ext_smp_pins,
+  r_rev_w16_unsafe_docs::bookkeeping,
+  r_sweep_ext_virtq::t::scope_declared_surfaces) -- all
+  panic on "undeclared ... in the lane delta: docs/
+  tracku/reviews/rev-w25-fix-loader.md", i.e. sibling
+  scope pins tripping on this lane's new review doc.
+  Zero surprise reds; zero healed (records-only leg).
+  Receipts: kernel/logs/rev-w25-fix-loader/
+  paired-attribution.txt
+
+RESIDUALS:
+  - F-LDR-1's charged cells are a strict subset of the table's
+    drift: six sibling cells are stale +138 LoC from earlier
+    chains, and kernel/src/vm/ (1 file, 363 LoC) is a live dir
+    with no row -- a fuller re-aim pass belongs to the corr
+    leg's call, not silently to this one.
+  - F-LDR-2: the audit doc names loader/elf.rs correctly; only
+    the ledger cells drifted.
+  - spawn_user_process returns InitThreadIndices (no Err arm)
+    -- degrade-to-absent is the honest-error path, matching
+    the fix doc's disclosure and init's initramfs_size>0
+    guard.

@@ -90,7 +90,7 @@ mod tests {
     /// The records-pin commit that fills this constant rides above
     /// it and is not counted as the lane's authored surface
     /// (mega2 convention).
-    const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+    const LANE_HEAD: &str = "54c349eff8400177506c0e14c449f3a856e4f83b";
 
     const LANE_DOC: &str = "docs/tracku/reviews/rev-w25-fix-loader.md";
     const FIX_DOC: &str = "docs/tracku/FIX_W25_LOADER.md";
