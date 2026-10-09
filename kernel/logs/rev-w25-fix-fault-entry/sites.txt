@@ -1,0 +1,109 @@
+rev-w25-fix-fault-entry -- per-heal site re-derivation
+at merged tip a3dd5060e352d6a8793ef5a0dccd772c845c74e5
+(every literal grepped live in the merged tree; line numbers
+are 1-based against the committed bytes)
+
+=== F-FE-1 (M) fault forward persists ===
+kernel/src/ipc/endpoint.rs:61   pending_fault: Option<FaultNotification>
+kernel/src/ipc/endpoint.rs:71   pub struct FaultNotification
+kernel/src/ipc/endpoint.rs:1331 pub fn send_fault(
+kernel/src/ipc/endpoint.rs:1357 self.pending_fault = Some(FaultNotification {
+kernel/src/ipc/endpoint.rs:1363 SendResult::FaultRecorded
+kernel/src/ipc/endpoint.rs:1377 receive:    self.pending_fault.take() (FIRST)
+kernel/src/ipc/endpoint.rs:1449 receive_nb: self.pending_fault.take() (FIRST)
+kernel/src/arch/x86_64/interrupts.rs:879-881
+    with_endpoint_mut(&fault_handler, |ep| ep.send_fault(current_idx, msg, 0))
+kernel/src/arch/x86_64/interrupts.rs:946  FaultRecorded arm -> block_current(Faulted)
+kernel/src/arch/x86_64/interrupts.rs:951-954  WouldBlock|Blocked -> unreachable!()
+kernel/src/syscall/mod.rs:1248,1854,6272  ReceiveResult::FaultNotification arms
+    (copyout + word0 return; no deposit/reply/unblock)
+
+=== F-FE-2 (m) atomic send-or-record ===
+pop_recv + record inside ONE with_endpoint_mut hold; no send
+node exists for a fault forward (the insert-then-withdraw
+window cannot form). Ordinary sends consume
+take_last_delivered inside the same hold
+(kernel/src/cap/space.rs:13596-13632); the fault door's
+Delivered arm re-acquires for a second hold -- F-FER-3.
+
+=== F-FE-3 (M) SMEP|SMAP in host CR4 ===
+kernel/src/arch/x86_64/context.rs:22  pub static SMAP_ACTIVE
+kernel/src/arch/x86_64/context.rs:28  pub fn smap_active()
+kernel/src/arch/x86_64/context.rs:366 cr4 |= (1 << 9) | (1 << 10)  (OSFXSR|OSXMMEXCPT)
+kernel/src/arch/x86_64/context.rs:391 cr4 |= 1 << 20  (SMEP, EBX[7])
+kernel/src/arch/x86_64/context.rs:394 cr4 |= 1 << 21  (SMAP, EBX[20])
+kernel/src/arch/x86_64/context.rs:395 SMAP_ACTIVE.store(true, Ordering::Release)
+kernel/src/mm/usercopy.rs:146-151  copy_from_user stac bracket
+kernel/src/mm/usercopy.rs:234-256  copy_to_user: NO stac (F-FER-1)
+
+=== F-FE-4 (m) committed fastpath re-verify ===
+kernel/src/arch/x86_64/syscall.rs:340-342 fastpath_rx_idx/rx_gen/armed (112/120/128)
+kernel/src/arch/x86_64/syscall.rs:365-367 offset_of! static asserts
+kernel/src/arch/x86_64/syscall.rs:170   entry backstop: mov gs:[112], 0
+kernel/src/arch/x86_64/syscall.rs:295   consume leg:  mov gs:[112], 0
+kernel/src/arch/x86_64/syscall.rs:826-832,1136-1142,1409-1415
+    rx_idx=(idx+1), rx_gen=generation, armed.store(1, Release) LAST
+kernel/src/sched/scheduler.rs:5369-5383 destroy-side 3-way re-verify
+    + "reclaim DEFERRED (generation re-verify)"
+NOTE: armed (gs:[128]) never cleared -- F-FER-4.
+
+=== F-FE-5 (m) redirect before diagnostics (fused F-IRQ-7) ===
+kernel/src/arch/x86_64/interrupts.rs:518-581 general_protection_handler
+    :528-537 redirect consult -> frame.rip = recover_rip; return
+    :543-551 [#GP DEBUG] emergency_write (lock-free) -- post-recovery only
+    :552     handle_user_fault
+    :557-573 [EXCEPTION] #GP emergency box
+    :578     bounded_stack_dump (emergency_write-only, :72-95)
+    :580     halt_loop
+kernel/src/arch/x86_64/interrupts.rs:587-691 page_fault_handler
+    :597-605 [#PF-EMERG] emergency_write (lock-free, pre-redirect)
+    :615-625 redirect consult -> frame.rip = recover_rip;
+              record_page_fault(); return
+    :627-628 r01e diag (cfg-gated), :633-643 [#PF DEBUG],
+    :645 record_page_fault, :647 handle_user_fault,
+    :669-685 [EXCEPTION] #PF emergency box, :689 dump, :691 halt
+kernel/src/arch/x86_64/interrupts.rs:392-450 usercopy_redirect_target
+    -- pure Ordering::Acquire loads over CPU_LOCAL; zero .lock();
+    full-triple seq-lock re-confirm (F-VU-REV-5/F-CVU-REV-3)
+VERDICT: no path takes a LOCKED print before the consult; no
+path both prints-locked AND redirects; non-recovered faults
+always get a lock-free record. #GP recovered class leaves NO
+record (F-FER-5); #PF keeps EMERG+count for the same class.
+
+=== F-FE-6 (n) unhandled fails closed ===
+interrupts.rs:762-779  if frame.vector < 32 { halt_loop(); }
+
+=== F-FE-7 (n) IDT stub invariant ===
+idt.rs isr_common_stub: F-22-12/F-FE-7 comment block; entry
+test [rsp+24],3 -> jz -> swapgs -> cld -> pushes -> mov rdi,rsp
+-> call; exit pops -> add rsp,16 -> test [rsp+8],3 -> jz ->
+swapgs -> iretq. Zero gs-relative ops in either window.
+
+=== F-FE-8 (n) syscall_frame cleared ===
+syscall/mod.rs:44-56   dispatch exit: with_tcb_mut -> t.syscall_frame = 0
+syscall.rs:838         receiver_entry.tcb.syscall_frame = 0
+syscall.rs:1147        client_entry.tcb.syscall_frame = 0
+syscall.rs:1420        current_entry.tcb.syscall_frame = 0
+
+=== F-FE-9 (n) epoch-keyed stale arm sweep ===
+usercopy.rs USERCOPY_ARM_EPOCH.fetch_add(1, Relaxed)+1
+usercopy.rs:121,223   mov gs:[136], {epoch} published FIRST
+usercopy.rs:186,270   disarm_stale_slots(arm_epoch) after both doors
+disarm: CAS sweep all 4 CPU_LOCAL slots (epoch match -> clear
+recover/start/end Release)
+
+=== F-FE-10 (n) dead kgs pair removed ===
+vmx.rs: no save_kernel_gs_base_for_launch /
+restore_kernel_gs_base_after_launch; comment records the W15
+swap list covers IA32_KERNEL_GS_BASE (const :16, list :36)
+
+=== residual same-class ===
+ring-3-raisable vectors dispatch handle_user_fault first
+(#DE,#DB,#BP,#NP,#SS,#AC,#XM); kernel-only doors documented
+(#OF,#BR,#VE,#TS,#MF,#MC,NMI,#DF); #NM try_lock discipline;
+#DF/NMI/#MC emit emergency_write only.
+Residual locked serial_println! kernel legs: #DE:104-105,
+#DB:120, #BP:149, #OF:155, #BR:162-166, #UD:179-197,
+#TS:330-338, #NP:354-360, #SS:370-376, #MF:695,
+#AC:712-716, #XM:746-749, #VE:755, unhandled:764-768
+(F-FER-2).

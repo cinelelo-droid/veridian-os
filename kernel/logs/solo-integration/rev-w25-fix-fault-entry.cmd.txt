@@ -1,0 +1,85 @@
+LANE: rev-w25-fix-fault-entry
+TIMESTAMP: 2026-10-09T22:20Z
+RUNNER: devin-96cc63332f7b4a1fb55471346b6d55a6
+BASE: a3dd5060e352d6a8793ef5a0dccd772c845c74e5 (merged tip)
+BRANCH: rev/w25-fix-fault-entry
+PR: pending
+VERDICT: REVISE -- 0C/1M/0m/5n
+
+HOSTILE METHOD:
+  Independent re-derivation at merged tip a3dd5060e -- no
+  trust of the impl lane's graft claims, the audit ledger,
+  or the flip commit's assertions. Every heal was
+  re-grepped live; every ordering claim was walked in the
+  fused #GP/#PF junction; every defect pin was re-run at
+  tip (audit 18/19, fix 14/15 -- both single reds are the
+  documented OPEN->MERGED ambient class, not merge
+  defects). Union fidelity checked per-file:
+  kernel/src delta P1->merge is exactly the lane's
+  declared 10-file PROD grant; interrupts.rs carries a
+  whole-file CRLF->LF normalization as the only out-of-
+  content noise. The base pins' audit-time `| OPEN |`
+  assertions on the ledger are ambient red post-flip.
+
+REVIEW INVOCATION (verbatim):
+  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=<wt> \
+    CARGO_TARGET_DIR=<isolated> \
+    cargo test --manifest-path \
+    <wt>/kernel/tests/r01a-host/Cargo.toml --lib \
+    r_rev_w25_fix_fault_entry
+  && bash tools/check-abi-freeze.sh
+
+EVIDENCE:
+  kernel/logs/rev-w25-fix-fault-entry/sites.txt
+    -- per-heal live literals + line cites at tip
+  kernel/logs/rev-w25-fix-fault-entry/junction.txt
+    -- the fused #GP/#PF ordering walk
+  kernel/logs/rev-w25-fix-fault-entry/census.txt
+    -- rows/decls/defect-sites/kernel-src loc re-derivation
+  kernel/logs/rev-w25-fix-fault-entry/scope-audit.txt
+    -- merge identity + file-scope audit
+  kernel/logs/rev-w25-fix-fault-entry/own-module.log
+    -- this pin's gate tail (10 heal/records green +
+       6 expected-red defect pins)
+  kernel/logs/rev-w25-fix-fault-entry/audit-module.log
+    -- audit pin at tip: 18/19 (ambient red only)
+  kernel/logs/rev-w25-fix-fault-entry/fix-module.log
+    -- fix pin at tip: 14/15 (ambient red only)
+  kernel/logs/rev-w25-fix-fault-entry/base-suite.log
+    -- paired base suite tail
+  kernel/logs/rev-w25-fix-fault-entry/head-suite.log
+    -- paired head suite tail
+  kernel/logs/rev-w25-fix-fault-entry/suite-failed-diff.txt
+    -- base-only vs head-only red classification
+  kernel/logs/rev-w25-fix-fault-entry/abi-freeze.log
+    -- check-abi-freeze tail
+
+GATES (verbatim tails):
+
+  own module:
+    $ cargo test --lib r_rev_w25_fix_fault_entry
+      10 passed; 11 failed -- 10 heal/records pins green,
+      6 expected-red defect pins + window_diff (LANE_HEAD
+      pending) + sidecar/records-dependent pins red until
+      the records commit lands.
+
+  abi-freeze:
+    $ bash tools/check-abi-freeze.sh
+      (see kernel/logs/rev-w25-fix-fault-entry/abi-freeze.log)
+
+PAIRED ATTRIBUTION:
+  base a3dd5060e --lib suite vs head --lib suite; base-only
+  red = ambient (audit/fix findings-row classes + any
+  pre-existing); head-only red = this lane's defect pins +
+  records hatches. See suite-failed-diff.txt.
+
+RESIDUALS (review findings, queued to
+corr-w25-fix-fault-entry-rev via AUDIT_FINDINGS):
+  F-FER-1 (M) copy_to_user never stacs under SMAP
+  F-FER-2 (n) locked serial_println! on ~14 vector legs
+  F-FER-3 (n) inherited two-hold take_last_delivered peer
+  F-FER-4 (n) fastpath_armed never cleared
+  F-FER-5 (n) recovered #GP silent; stale "unconditional"
+            comment at interrupts.rs:539-542
+  F-FER-6 (n) single-slot pending_fault overwrite

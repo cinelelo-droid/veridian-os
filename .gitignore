@@ -3270,3 +3270,13 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/fix-w25-fault-entry/**/*.txt
 # fix-w25-fault-entry sidecar rides kernel/logs/
 !kernel/logs/solo-integration/fix-w25-fault-entry.cmd.txt
+# rev-w25-fix-fault-entry evidence dir (the hostile review of the
+# merged fix-w25-fault-entry lane; brace line kept verbatim; the
+# unbraced twins carry the same negations for engines that do not
+# expand braces)
+!kernel/logs/rev-w25-fix-fault-entry/**/*.{log,txt}
+!kernel/logs/rev-w25-fix-fault-entry/**/*.log
+!kernel/logs/rev-w25-fix-fault-entry/**/*.txt
+# rev-w25-fix-fault-entry sidecar rides kernel/logs/
+# solo-integration/ (bare filename negation)
+!kernel/logs/solo-integration/rev-w25-fix-fault-entry.cmd.txt

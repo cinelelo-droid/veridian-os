@@ -12401,6 +12401,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_fix_acpi_firmware", /* Re-aim (rev-w25-fix-acpi-firmware): review pin mod admitted sorted */
         "r_rev_w25_fix_capspace", /* Re-aim (rev-w25-fix-capspace): review pin mod admitted sorted */
         "r_rev_w25_fix_component_parser", /* Re-aim (rev-w25-fix-component-parser): review pin mod admitted sorted */
+        "r_rev_w25_fix_fault_entry", /* Re-aim (rev-w25-fix-fault-entry): review pin mod admitted sorted */
         "r_rev_w25_fix_ipc_signal_wake", /* Re-aim (rev-w25-fix-ipc-signal-wake): review pin mod admitted sorted */
         "r_rev_w25_fix_loader", /* Re-aim (rev-w25-fix-loader): review pin mod admitted sorted */
         "r_rev_w25_fix_pci_config", /* Re-aim (rev-w25-fix-pci-config): review pin mod admitted sorted */
@@ -13330,6 +13331,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| fabric-hygiene |", /* Re-aim (fabric-hygiene): this lane's ledger row admitted sorted */
         "| fix-irq-ipi |", /* Re-aim (fix-irq-ipi): this lane's ledger row admitted sorted */
         "| fix-w25-fault-entry |", /* Re-aim (fix-w25-fault-entry): this lane's ledger row admitted sorted */
+        "| rev-w25-fix-fault-entry |", /* Re-aim (rev-w25-fix-fault-entry): review ledger row admitted (pair-adjacent to the impl row) */
         "| fp-rev-1 |",
         "| g17-assistant-mutate |",
         "| g18-multitool |",
@@ -30180,3 +30182,23 @@ pub mod r_fix_w25_loader_spawn;
 // decl before it.
 /* Re-aim (fix-w25-fault-entry): this lane's END decl */
 pub mod r_fix_w25_fault_entry;
+// Hostile review rev-w25-fix-fault-entry of the merged
+// fix-w25-fault-entry lane (PR #780, merge 0a725f294,
+// parents 31f604dce + a0b9ceef6, base ba94bf018e, flip
+// cedae9b38, re-derivation a3dd5060e) -- all ten heals
+// re-derived at merged tip, the fused F-FE-5/F-IRQ-7
+// #GP/#PF junction verified honest (redirect consult
+// precedes every emit; the only pre-redirect emit is the
+// lock-free [#PF-EMERG]), union fidelity holds, defect
+// pins green at tip. Verdict REVISE 0C/1M/0m/5n:
+// F-FER-1 (M) copy_to_user never stacs under SMAP;
+// F-FER-2..6 (n) locked vector prints, two-hold peer
+// consult, armed never cleared, silent recovered #GP,
+// single-slot pending_fault. Review doc
+// docs/tracku/reviews/w25-fix-fault-entry.md; sidecar
+// kernel/logs/solo-integration/rev-w25-fix-fault-entry.
+// cmd.txt; evidence kernel/logs/rev-w25-fix-fault-entry/;
+// TRACK-U +1 END row | rev-w25-fix-fault-entry |. Decl
+// at END -- every prior decl before it.
+/* Re-aim (rev-w25-fix-fault-entry): this lane's END decl */
+pub mod r_rev_w25_fix_fault_entry;
