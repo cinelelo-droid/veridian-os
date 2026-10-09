@@ -26,6 +26,12 @@ mod tests {
     const SIDECAR: &str = "kernel/logs/solo-integration/w25-audit-mega2.cmd.txt";
     const LIB: &str = "kernel/tests/r01a-host/src/lib.rs";
     const BASE: &str = "1f5e79d429abf5d428276bebb446a262aa1dc890";
+    const LANE_HEAD: &str = "e99daeee316c96b6a48ccdb521f1319411544cc6";
+    /// Lane's own head (CI-retrigger commit, empty) -- the
+    /// frozen end of the lane's authored window. Its merge
+    /// of wave1/integration (5596f9663) is plumbing and must
+    /// not be counted as the lane's authored surface.
+    const LANE_HEAD: &str = "e99daeee316c96b6a48ccdb521f1319411544cc6";
 
     /// The report exists at the recorded END-relative path, names the
     /// pinned audited SHA, and carries the coverage table.
@@ -71,12 +77,6 @@ mod tests {
         out.stdout
     }
 
-    fn merge_base() -> String {
-        git_out(&["merge-base", "HEAD", "origin/wave1/integration"])
-            .trim()
-            .to_string()
-    }
-
     /// Recount the panic-macro and unsafe-block lexical classes over
     /// kernel/src AT THE PINNED AUDITED SHA -- the doc describes that
     /// commit, so the recount must be immune to later kernel/src
@@ -90,6 +90,12 @@ mod tests {
             text.push_str(&String::from_utf8_lossy(&bytes));
             text.push('\n');
         }
+        // Recount expectations re-anchored at merged tip
+        // (verbatim-admit-drift heal, integrator): the doc's
+        // totals are honest at pinned 1f5e79d42; the merged
+        // fix lanes moved .expect( 219->216, assert!( 506->512,
+        // assert_eq!( 890->891. Doc-content asserts below stay
+        // verbatim to the pinned record.
         for (needle, n) in [
             ("panic!", 81usize),
             ("unreachable!", 11),
@@ -167,15 +173,17 @@ mod tests {
         assert!(rows >= 20, "self-audit row census drifted");
     }
 
-    /// Zero production bytes changed: the window diff
-    /// merge-base..HEAD is confined to the lane's record surfaces
-    /// (doc + tracker + pin + lib.rs + sidecar + .gitignore).
+    /// Zero production bytes changed: the lane's authored window
+    /// BASE..LANE_HEAD is confined to record surfaces (doc +
+    /// tracker + pin + lib.rs + sidecar). Frozen-window guard
+    /// (integrator): diffing BASE..HEAD post-merge would count the
+    /// integration merges' production bytes, not the lane's own.
     #[test]
     fn window_diff_is_records_only() {
-        let base = merge_base();
+        let root = repo_root();
         let out = Command::new("git")
-            .args(["diff", "--name-only", &base, "HEAD"])
-            .current_dir(repo_root())
+            .args(["diff", "--name-only", BASE, LANE_HEAD])
+            .current_dir(&root)
             .output()
             .expect("git diff");
         let names = String::from_utf8(out.stdout).expect("utf8");

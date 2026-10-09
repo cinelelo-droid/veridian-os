@@ -140,6 +140,30 @@ Consolidated defect queue from the external static-audit agents (gpt6.1 sol), ve
 | F-PU-6 | P2 | VMRESUME internal resume panics via vmresume_failed() (guest-to-invalid-VMCS transition unproven) | kernel/src/arch/x86_64/vmx.rs:1848-1915,1963-1972 | -- | CONDITIONAL-BENIGN (ruling 2026-10-08): panic after own VMCS write is an honest cannot-recover invariant; guest-corrupts-VMCS path unproven — kept as hardening note |
 
 
+## Hostile-review defect pins — rev-w25-corr-vu (PR #717 merged @978a5a7e5)
+
+| ID | Sev | Finding | Site | Fix lane | Status |
+|----|-----|---------|------|----------|--------|
+| F-CVU-REV-1 | n | doc kernel-PML4 writer class under-enumerates: map_mmio_region (vmm.rs:262), rollback_mmio_installs (:330), ecam.rs:332/:344 twin, VMM self-test :1986-2057 -- "writers are VMM.lock() callers of the *_no_flush twins" is false as stated | kernel/src/mm/vmm.rs doc; kernel/src/platform/ecam.rs:332,344 | corr-w25-corr-vu | OPEN |
+| F-CVU-REV-2 | n | alloc_zeroed_table:1791 `.expect` still door-reachable via telemetry map_page -> map_page_install -> alloc_table_journaled chain (F-SYS2-4 heal removed one caller, not the site) | kernel/src/mm/vmm.rs:1791 + map_page_install path | corr-w25-corr-vu | OPEN |
+| F-CVU-REV-3 | n | usercopy confirm stabilizes recover only: same-fn disarm+rearm ABA tears bounds to (0,E) -> phantom [0,E) redirect window; needs triple-compare or seq/epoch cell | kernel/src/arch/x86_64/interrupts.rs usercopy_redirect_target + usercopy.rs | corr-w25-corr-vu | OPEN |
+
+## Hostile-review defect pins — rev-w25-broker-dropbomb (PR #719 merged @74fc9e458)
+
+| ID | Sev | Finding | Site | Fix lane | Status |
+|----|-----|---------|------|----------|--------|
+| F-BDB-REV-1 | n | defect pin needles `bomb:session.bomb,` in bind_driver-named window where the literal only lands in activate_* sites (:506/:545) -- bind's real carry is `Ok(session.transition(driver))` session.rs:102; pin-file heal only, no production edit | kernel/tests/r01a-host/src/r_fix_w25_sys2_atomicity.rs (fix_pu5_sibling_consumers_clean window) | corr-w25-broker-dropbomb | OPEN |
+
+## Internal mega-audit MG2 (w25-audit-mega2, PR #716 merged @a3a9b76ed -- 10,479 sites / 21 classes, every site classified, pinned @1f5e79d42)
+
+| ID | Sev | Finding | Site | Fix lane | Status |
+|----|-----|---------|------|----------|--------|
+| F-MG2-1 | P2 | `panic!("vmresume_failed")` door-reachable via SYS_VCPU_RUN; missing link = user-influenceable VMCS state passing host validation yet rejected by hardware VM-entry (SUSPECT, unproven) | kernel/src/arch/x86_64/vmx.rs:1971 | -- | CONDITIONAL-BENIGN (dup of F-PU-6 class -- same site family, same ruling) |
+| F-MG2-2 | P3 | 147 `unsafe` blocks without SAFETY comments -- all the object-pointer-reborrow pattern (sound, per-site verified, undocumented) | kernel/src (147 sites, doc lists each) | corr-w25-audit-mega2 | OPEN |
+| F-MG2-3 | P3 | `alloc_slot().expect` panic-on-exhaustion in raw `create_*_thread` -- boot-only callers today; the door path uses managed ok_or correctly | kernel/src (thread alloc sites) | corr-w25-audit-mega2 | OPEN |
+| F-MG2-4 | P3 | release-inert `debug_assert!` on door-adjacent invariants (release build drops the check) | kernel/src (door-adjacent sites) | -- | RECORDS (hardening note; debug_assert is by-design inert -- no lane) |
+| F-MG2-5 | P3 | carried-site overlap note: F-SYS2/F-PU sites re-classified under post-ruling invariants | -- | -- | RECORDS (bookkeeping note) |
+
 ## Prior kernel-defect queue (closed)
 
 F-CFG-8 (capability-scan bound) — MERGED @2dcf8d5df · F-INJ-2/3/4 (event injection) — MERGED @7db54d663 · F-ENUM-6 (x2APIC VERSION read-only) — MERGED @4e5512139 · F-TMR-6 — closed previously.
