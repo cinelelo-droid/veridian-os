@@ -1,0 +1,265 @@
+{
+ "window": "0e07b96d4..8d5a223d3",
+ "merges": {
+  "a952a1cc1": {
+   "base": "a31977f03",
+   "p1": "0e07b96d4",
+   "p2": "b7a92638b",
+   "contested": [
+    ".gitignore",
+    "TRACK-U-NATIVE-USERLAND.md",
+    "kernel/tests/r01a-host/src/lib.rs"
+   ],
+   "drops": [],
+   "born_files": [],
+   "fidelity_violations": [],
+   "lost": [],
+   "surplus": [],
+   "born_lines": [],
+   "markers": [],
+   "written_count": 16
+  },
+  "7c88d58f1": {
+   "base": "0e07b96d4",
+   "p1": "0ca9b8157",
+   "p2": "393bac8f3",
+   "contested": [
+    ".gitignore",
+    "TRACK-U-NATIVE-USERLAND.md",
+    "kernel/tests/r01a-host/src/lib.rs"
+   ],
+   "drops": [],
+   "born_files": [],
+   "fidelity_violations": [],
+   "lost": [],
+   "surplus": [],
+   "born_lines": [],
+   "markers": [],
+   "written_count": 47
+  },
+  "6dde870e8": {
+   "base": "0e07b96d4",
+   "p1": "7c88d58f1",
+   "p2": "b684ed094",
+   "contested": [
+    ".gitignore",
+    "TRACK-U-NATIVE-USERLAND.md",
+    "kernel/tests/r01a-host/src/lib.rs"
+   ],
+   "drops": [],
+   "born_files": [],
+   "fidelity_violations": [],
+   "lost": [],
+   "surplus": [],
+   "born_lines": [],
+   "markers": [],
+   "written_count": 6
+  },
+  "6542814cf": {
+   "base": "0e07b96d4",
+   "p1": "4e2ff5df8",
+   "p2": "65f947efe",
+   "contested": [
+    ".gitignore",
+    "TRACK-U-NATIVE-USERLAND.md",
+    "kernel/tests/r01a-host/src/lib.rs"
+   ],
+   "drops": [],
+   "born_files": [],
+   "fidelity_violations": [],
+   "lost": [],
+   "surplus": [],
+   "born_lines": [],
+   "markers": [],
+   "written_count": 12
+  },
+  "00b80bb9e": {
+   "base": "4e2ff5df8",
+   "p1": "4acb0718e",
+   "p2": "6adc7b67c",
+   "contested": [
+    ".gitignore",
+    "TRACK-U-NATIVE-USERLAND.md",
+    "kernel/tests/r01a-host/src/lib.rs"
+   ],
+   "drops": [],
+   "born_files": [],
+   "fidelity_violations": [],
+   "lost": [],
+   "surplus": [],
+   "born_lines": [],
+   "markers": [],
+   "written_count": 16
+  },
+  "eeea8054d": {
+   "base": "4acb0718e",
+   "p1": "875fdaec6",
+   "p2": "7aaf4a7ee",
+   "contested": [
+    ".gitignore",
+    "TRACK-U-NATIVE-USERLAND.md",
+    "kernel/tests/r01a-host/src/lib.rs"
+   ],
+   "drops": [],
+   "born_files": [],
+   "fidelity_violations": [],
+   "lost": [],
+   "surplus": [],
+   "born_lines": [],
+   "markers": [],
+   "written_count": 6
+  },
+  "6d399505d": {
+   "base": "0ca9b8157",
+   "p1": "d287f7a23",
+   "p2": "33250d167",
+   "contested": [
+    ".gitignore",
+    "TRACK-U-NATIVE-USERLAND.md",
+    "kernel/tests/r01a-host/src/lib.rs"
+   ],
+   "drops": [],
+   "born_files": [],
+   "fidelity_violations": [],
+   "lost": [],
+   "surplus": [],
+   "born_lines": [],
+   "markers": [],
+   "written_count": 11
+  },
+  "ba99f7d53": {
+   "base": "4e2ff5df8",
+   "p1": "d41e6646e",
+   "p2": "6b3f17ab0",
+   "contested": [
+    ".gitignore",
+    "TRACK-U-NATIVE-USERLAND.md",
+    "kernel/tests/r01a-host/src/lib.rs"
+   ],
+   "drops": [],
+   "born_files": [],
+   "fidelity_violations": [],
+   "lost": [],
+   "surplus": [],
+   "born_lines": [],
+   "markers": [],
+   "written_count": 18
+  },
+  "d0f244482": {
+   "base": "d287f7a23",
+   "p1": "a98ea2543",
+   "p2": "fd5cd204c",
+   "contested": [
+    ".gitignore",
+    "TRACK-U-NATIVE-USERLAND.md",
+    "docs/tracku/AUDIT_FINDINGS.md",
+    "kernel/tests/r01a-host/src/lib.rs"
+   ],
+   "drops": [],
+   "born_files": [],
+   "fidelity_violations": [],
+   "lost": [
+    [
+     "docs/tracku/AUDIT_FINDINGS.md",
+     1,
+     "| F-CS-3 | n | `frame.dma_ref_count` saturating asymmetry: increment `checked_add(1).unwrap_or(u32::MAX)` vs d"
+    ],
+    [
+     "docs/tracku/AUDIT_FINDINGS.md",
+     1,
+     "| F-CS-1 | n | `cdt::alloc_node` pops free_head and advances before the NODE_GEN_RETIRED check returns None ou"
+    ],
+    [
+     "docs/tracku/AUDIT_FINDINGS.md",
+     1,
+     "| F-CS-2 | n | `insert_cap_slot` mints the CDT root edge (ensure_root_cdt_node) before `cnode.insert` errs-abl"
+    ]
+   ],
+   "surplus": [],
+   "born_lines": [
+    [
+     "docs/tracku/AUDIT_FINDINGS.md",
+     1,
+     "| F-CS-3 | n | `frame.dma_ref_count` saturating asymmetry: increment `checked_add(1).unwrap_or(u32::MAX)` vs d"
+    ],
+    [
+     "docs/tracku/AUDIT_FINDINGS.md",
+     1,
+     "| F-CS-2 | n | `insert_cap_slot` mints the CDT root edge (ensure_root_cdt_node) before `cnode.insert` errs-abl"
+    ],
+    [
+     "docs/tracku/AUDIT_FINDINGS.md",
+     1,
+     "| F-CS-1 | n | `cdt::alloc_node` pops free_head and advances before the NODE_GEN_RETIRED check returns None ou"
+    ]
+   ],
+   "markers": [],
+   "written_count": 15
+  },
+  "a1d04d1e0": {
+   "base": "a98ea2543",
+   "p1": "1054b35f2",
+   "p2": "e4568e441",
+   "contested": [
+    ".gitignore",
+    "TRACK-U-NATIVE-USERLAND.md",
+    "kernel/tests/r01a-host/src/lib.rs"
+   ],
+   "drops": [],
+   "born_files": [],
+   "fidelity_violations": [],
+   "lost": [],
+   "surplus": [],
+   "born_lines": [],
+   "markers": [],
+   "written_count": 19
+  }
+ },
+ "census": {
+  "0e07b96d4": {
+   "tracku_rows": 1137,
+   "pub_mod": 1350
+  },
+  "a952a1cc1": {
+   "tracku_rows": 1138,
+   "pub_mod": 1351
+  },
+  "7c88d58f1": {
+   "tracku_rows": 1139,
+   "pub_mod": 1352
+  },
+  "6dde870e8": {
+   "tracku_rows": 1140,
+   "pub_mod": 1353
+  },
+  "6542814cf": {
+   "tracku_rows": 1141,
+   "pub_mod": 1354
+  },
+  "00b80bb9e": {
+   "tracku_rows": 1142,
+   "pub_mod": 1355
+  },
+  "eeea8054d": {
+   "tracku_rows": 1143,
+   "pub_mod": 1356
+  },
+  "6d399505d": {
+   "tracku_rows": 1144,
+   "pub_mod": 1357
+  },
+  "ba99f7d53": {
+   "tracku_rows": 1145,
+   "pub_mod": 1358
+  },
+  "d0f244482": {
+   "tracku_rows": 1146,
+   "pub_mod": 1359
+  },
+  "a1d04d1e0": {
+   "tracku_rows": 1147,
+   "pub_mod": 1360
+  }
+ },
+ "defect_sites_at_tip": 1119
+}

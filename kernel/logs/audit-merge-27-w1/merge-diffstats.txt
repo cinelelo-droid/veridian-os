@@ -1,0 +1,195 @@
+=== a952a1cc1 16 files changed, 46062 insertions(+) ===
+ .gitignore                                         |    11 +
+ TRACK-U-NATIVE-USERLAND.md                         |     1 +
+ docs/tracku/reviews/w25-audit-mega2.md             |   236 +
+ kernel/logs/rev-w25-audit-mega2/census-rederiv.txt |    18 +
+ .../rev-w25-audit-mega2/paired/base-failed.txt     |   808 +
+ .../logs/rev-w25-audit-mega2/paired/base-suite.log | 21233 ++++++++++++++++++
+ .../rev-w25-audit-mega2/paired/head-failed.txt     |   814 +
+ .../logs/rev-w25-audit-mega2/paired/head-suite.log | 21283 +++++++++++++++++++
+ .../logs/rev-w25-audit-mega2/paired/suite-comm.txt |   807 +
+ .../paired/suite-failed-diff.txt                   |    23 +
+ kernel/logs/rev-w25-audit-mega2/sample-reclass.txt |    50 +
+ .../logs/rev-w25-audit-mega2/scope-mislabels.txt   |   178 +
+ kernel/logs/rev-w25-audit-mega2/window-diff.txt    |    10 +
+ .../solo-integration/rev-w25-audit-mega2.cmd.txt   |   107 +
+ kernel/tests/r01a-host/src/lib.rs                  |    15 +
+ .../tests/r01a-host/src/r_rev_w25_audit_mega2.rs   |   468 +
+ 16 files changed, 46062 insertions(+)
+
+=== 7c88d58f1 47 files changed, 174306 insertions(+), 214 deletions(-) ===
+ .gitignore                                         |    6 +
+ TRACK-U-NATIVE-USERLAND.md                         |    2 +
+ docs/tracku/AMBIENT_RED.md                         |   50 +-
+ docs/tracku/HEAL_AMBIENT20_LOG.md                  |   42 +
+ .../solo-integration/w25-heal-ambient20.cmd.txt    |   42 +
+ .../r_corr_w25_blk_write_path.txt                  | 8680 +++++++++++++++++++
+ .../w25-heal-ambient20/r_corr_w25_dns_resolve.txt  | 8680 +++++++++++++++++++
+ .../logs/w25-heal-ambient20/r_corr_w25_eventfd.txt | 8678 +++++++++++++++++++
+ .../w25-heal-ambient20/r_corr_w25_exit_freeze.txt  | 8681 +++++++++++++++++++
+ .../w25-heal-ambient20/r_corr_w25_fifo_pipe.txt    | 8679 +++++++++++++++++++
+ .../r_corr_w25_fileio_persist.txt                  | 8682 +++++++++++++++++++
+ .../r_corr_w25_fix_vspace_ucv.txt                  | 8680 +++++++++++++++++++
+ .../logs/w25-heal-ambient20/r_corr_w25_futex.txt   | 8702 +++++++++++++++++++
+ kernel/logs/w25-heal-ambient20/r_corr_w25_ipv6.txt | 8678 +++++++++++++++++++
+ .../logs/w25-heal-ambient20/r_corr_w25_itimer.txt  | 8694 +++++++++++++++++++
+ .../logs/w25-heal-ambient20/r_corr_w25_madvise.txt | 8678 +++++++++++++++++++
+ .../logs/w25-heal-ambient20/r_corr_w25_pidfd.txt   | 8680 +++++++++++++++++++
+ .../r_corr_w25_rtc_wallclock.txt                   | 8679 +++++++++++++++++++
+ .../logs/w25-heal-ambient20/r_corr_w25_sched.txt   | 8705 ++++++++++++++++++++
+ .../w25-heal-ambient20/r_corr_w25_scm_rights.txt   | 8678 +++++++++++++++++++
+ .../w25-heal-ambient20/r_corr_w25_sendfile.txt     | 8679 +++++++++++++++++++
+ .../w25-heal-ambient20/r_corr_w25_signalfd.txt     | 8680 +++++++++++++++++++
+ .../logs/w25-heal-ambient20/r_corr_w25_splice.txt  | 8681 +++++++++++++++++++
+ .../w25-heal-ambient20/r_corr_w25_sysv_msq.txt     | 8690 +++++++++++++++++++
+ .../w25-heal-ambient20/r_corr_w25_sysv_shm.txt     | 8681 +++++++++++++++++++
+ kernel/tests/r01a-host/src/lib.rs                  |   15 +
+ .../r01a-host/src/r_corr_w25_blk_write_path.rs     |   33 +-
+ .../tests/r01a-host/src/r_corr_w25_dns_resolve.rs  |   31 +-
+ kernel/tests/r01a-host/src/r_corr_w25_eventfd.rs   |   33 +-
+ .../tests/r01a-host/src/r_corr_w25_exit_freeze.rs  |   33 +-
+ kernel/tests/r01a-host/src/r_corr_w25_fifo_pipe.rs |   39 +-
+ .../r01a-host/src/r_corr_w25_fileio_persist.rs     |   33 +-
+ .../r01a-host/src/r_corr_w25_fix_vspace_ucv.rs     |    7 +-
+ kernel/tests/r01a-host/src/r_corr_w25_futex.rs     |   34 +-
+ kernel/tests/r01a-host/src/r_corr_w25_ipv6.rs      |   33 +-
+ kernel/tests/r01a-host/src/r_corr_w25_itimer.rs    |   17 +-
+ kernel/tests/r01a-host/src/r_corr_w25_madvise.rs   |   34 +-
+ kernel/tests/r01a-host/src/r_corr_w25_pidfd.rs     |    6 +-
+ .../r01a-host/src/r_corr_w25_rtc_wallclock.rs      |   33 +-
+ kernel/tests/r01a-host/src/r_corr_w25_sched.rs     |   33 +-
+ .../tests/r01a-host/src/r_corr_w25_scm_rights.rs   |   34 +-
+ kernel/tests/r01a-host/src/r_corr_w25_sendfile.rs  |   22 +-
+ kernel/tests/r01a-host/src/r_corr_w25_signalfd.rs  |   33 +-
+ kernel/tests/r01a-host/src/r_corr_w25_splice.rs    |   33 +-
+ kernel/tests/r01a-host/src/r_corr_w25_sysv_msq.rs  |   33 +-
+ kernel/tests/r01a-host/src/r_corr_w25_sysv_shm.rs  |   33 +-
+ kernel/tests/r01a-host/src/r_w25_heal_ambient20.rs |  111 +
+ 47 files changed, 174306 insertions(+), 214 deletions(-)
+
+=== 6dde870e8 6 files changed, 593 insertions(+) ===
+ .gitignore                                         |  11 +
+ TRACK-U-NATIVE-USERLAND.md                         |   2 +
+ docs/tracku/reviews/w25-virtio-dev.md              | 168 ++++++++++++
+ .../solo-integration/w25-audit-virtio-dev.cmd.txt  |  98 +++++++
+ kernel/tests/r01a-host/src/lib.rs                  |  19 ++
+ kernel/tests/r01a-host/src/r_audit_virtio_dev.rs   | 295 +++++++++++++++++++++
+ 6 files changed, 593 insertions(+)
+
+=== 6542814cf 12 files changed, 1177 insertions(+) ===
+ .gitignore                                         |  11 +
+ TRACK-U-NATIVE-USERLAND.md                         |   1 +
+ docs/audits/AUDIT-MERGE-26-W1.md                   | 106 ++++
+ docs/tracku/AUDIT_MERGE_26_W1.md                   |  53 ++
+ docs/tracku/reviews/w25-merge-26.md                | 147 +++++
+ kernel/logs/audit-merge-26-w1/census-heals.txt     |  38 ++
+ kernel/logs/audit-merge-26-w1/marker-sweep.txt     |  14 +
+ kernel/logs/audit-merge-26-w1/merge-diffstats.txt  |  21 +
+ kernel/logs/audit-merge-26-w1/union-fidelity.txt   | 105 ++++
+ .../solo-integration/audit-merge-26-w1.cmd.txt     |  64 +++
+ kernel/tests/r01a-host/src/lib.rs                  |  17 +
+ kernel/tests/r01a-host/src/r_audit_merge26_w1.rs   | 600 +++++++++++++++++++++
+ 12 files changed, 1177 insertions(+)
+
+=== 00b80bb9e 16 files changed, 18239 insertions(+), 15 deletions(-) ===
+ .gitignore                                         |   11 +
+ TRACK-U-NATIVE-USERLAND.md                         |    2 +
+ docs/tracku/FIX_W25_VIRTIO_DEV.md                  |  175 +
+ kernel/logs/fix-w25-virtio-dev/abi-freeze.log      |    3 +
+ kernel/logs/fix-w25-virtio-dev/audit-flips.txt     |   16 +
+ kernel/logs/fix-w25-virtio-dev/audit-module.log    | 8700 ++++++++++++++++++++
+ kernel/logs/fix-w25-virtio-dev/own-pins.log        | 8682 +++++++++++++++++++
+ kernel/logs/fix-w25-virtio-dev/vmm-check.log       |   57 +
+ .../solo-integration/fix-w25-virtio-dev.cmd.txt    |   32 +
+ kernel/tests/r01a-host/src/lib.rs                  |   20 +
+ kernel/tests/r01a-host/src/r_audit_virtio_dev.rs   |   12 +-
+ kernel/tests/r01a-host/src/r_fix_w25_virtio_dev.rs |  464 ++
+ vmm_smoke/src/linux_leg.rs                         |   48 +-
+ vmm_smoke/src/virtio/console.rs                    |    9 +
+ vmm_smoke/src/virtio/pci.rs                        |   11 +-
+ vmm_smoke/src/virtio/queue.rs                      |   12 +
+ 16 files changed, 18239 insertions(+), 15 deletions(-)
+
+=== eeea8054d 6 files changed, 488 insertions(+) ===
+ .gitignore                                         |  10 +
+ TRACK-U-NATIVE-USERLAND.md                         |   1 +
+ docs/tracku/reviews/w25-capspace.md                | 128 +++++++++
+ .../solo-integration/w25-audit-capspace.cmd.txt    |  32 +++
+ kernel/tests/r01a-host/src/lib.rs                  |  16 ++
+ kernel/tests/r01a-host/src/r_audit_capspace.rs     | 301 +++++++++++++++++++++
+ 6 files changed, 488 insertions(+)
+
+=== 6d399505d 11 files changed, 2972 insertions(+), 629 deletions(-) ===
+ .gitignore                                         |   11 +
+ TRACK-U-NATIVE-USERLAND.md                         |    1 +
+ docs/tracku/AUDIT_MEGA2.md                         | 1971 +++++++++++++-------
+ docs/tracku/CORR_W25_MEGA2_REV.md                  |  148 ++
+ kernel/logs/corr-w25-mega2-rev/counts-rederiv.txt  |   26 +
+ kernel/logs/corr-w25-mega2-rev/drift-rederiv.txt   |  395 ++++
+ kernel/logs/corr-w25-mega2-rev/inverse-eval.txt    |   13 +
+ kernel/logs/corr-w25-mega2-rev/reclass-census.txt  |  308 +++
+ .../solo-integration/corr-w25-mega2-rev.cmd.txt    |   70 +
+ kernel/tests/r01a-host/src/lib.rs                  |   15 +
+ kernel/tests/r01a-host/src/r_corr_w25_mega2_rev.rs |  643 +++++++
+ 11 files changed, 2972 insertions(+), 629 deletions(-)
+
+=== ba99f7d53 18 files changed, 1828 insertions(+) ===
+ .gitignore                                         |   9 +
+ TRACK-U-NATIVE-USERLAND.md                         |   1 +
+ docs/tracku/reviews/w25-heal-ambient20.md          | 284 +++++++
+ .../logs/rev-w25-heal-ambient20/ambient-fold.txt   |  23 +
+ kernel/logs/rev-w25-heal-ambient20/base-tips.txt   |   3 +
+ .../logs/rev-w25-heal-ambient20/census-rederiv.txt |  10 +
+ kernel/logs/rev-w25-heal-ambient20/comm-base.txt   |   7 +
+ kernel/logs/rev-w25-heal-ambient20/comm-head.txt   |  17 +
+ kernel/logs/rev-w25-heal-ambient20/failed-base.txt |  16 +
+ kernel/logs/rev-w25-heal-ambient20/failed-head.txt |  19 +
+ kernel/logs/rev-w25-heal-ambient20/lane-delta.txt  |  52 ++
+ .../rev-w25-heal-ambient20/lane-head-rederiv.txt   |  38 +
+ kernel/logs/rev-w25-heal-ambient20/own-pins.log    |  20 +
+ .../rev-w25-heal-ambient20/reanchor-status.txt     |  16 +
+ .../rev-w25-heal-ambient20/window-contents.txt     | 285 +++++++
+ .../rev-w25-heal-ambient20.cmd.txt                 |  69 ++
+ kernel/tests/r01a-host/src/lib.rs                  |  17 +
+ .../r01a-host/src/r_rev_w25_heal_ambient20.rs      | 942 +++++++++++++++++++++
+ 18 files changed, 1828 insertions(+)
+
+=== d0f244482 15 files changed, 3581 insertions(+), 22 deletions(-) ===
+ .gitignore                                         |   10 +
+ TRACK-U-NATIVE-USERLAND.md                         |    1 +
+ docs/tracku/AUDIT_FINDINGS.md                      |    6 +-
+ docs/tracku/FIX_W25_CAPSPACE.md                    |  169 ++
+ kernel/logs/fix-w25-capspace/abi-freeze.log        |    3 +
+ kernel/logs/fix-w25-capspace/audit-flips.txt       |   32 +
+ kernel/logs/fix-w25-capspace/audit-module.log      |   32 +
+ .../logs/fix-w25-capspace/kernel-check-iommu.log   |    8 +
+ kernel/logs/fix-w25-capspace/kernel-check.log      |    8 +
+ kernel/logs/fix-w25-capspace/own-pins.log          | 2652 ++++++++++++++++++++
+ .../logs/solo-integration/fix-w25-capspace.cmd.txt |   32 +
+ kernel/src/cap/cdt.rs                              |   24 +-
+ kernel/src/cap/space.rs                            |   57 +-
+ kernel/tests/r01a-host/src/lib.rs                  |   23 +
+ kernel/tests/r01a-host/src/r_fix_w25_capspace.rs   |  546 ++++
+ 15 files changed, 3581 insertions(+), 22 deletions(-)
+
+=== a1d04d1e0 19 files changed, 1187 insertions(+), 37 deletions(-) ===
+ .gitignore                                         |  11 +
+ TRACK-U-NATIVE-USERLAND.md                         |   1 +
+ docs/tracku/AMBIENT_RED.md                         |  22 +-
+ docs/tracku/CORR_W25_HEAL_AMBIENT20_REV.md         | 124 ++++
+ docs/tracku/HEAL_AMBIENT20_LOG.md                  |  49 +-
+ docs/tracku/reviews/w25-heal-ambient20.md          |  19 +
+ .../corr-w25-heal-ambient20-rev/abi-freeze.txt     |   3 +
+ .../corr-w25-heal-ambient20-rev/healed-modules.log |  28 +
+ .../logs/corr-w25-heal-ambient20-rev/own-pins.log  |  14 +
+ .../partition-rederiv.txt                          |  39 ++
+ .../reanchor-rederiv.txt                           |  13 +
+ .../logs/corr-w25-heal-ambient20-rev/rev-pins.log  |  20 +
+ .../corr-w25-heal-ambient20-rev/seat-rederiv.txt   |  10 +
+ .../corr-w25-heal-ambient20-rev/sites-archived.txt |  21 +
+ .../corr-w25-heal-ambient20-rev.cmd.txt            | 115 ++++
+ kernel/tests/r01a-host/src/lib.rs                  |  29 +-
+ .../r01a-host/src/r_corr_w25_fix_vspace_ucv.rs     |  48 +-
+ .../r01a-host/src/r_corr_w25_heal_ambient20_rev.rs | 627 +++++++++++++++++++++
+ kernel/tests/r01a-host/src/r_corr_w25_pidfd.rs     |  31 +-
+ 19 files changed, 1187 insertions(+), 37 deletions(-)
