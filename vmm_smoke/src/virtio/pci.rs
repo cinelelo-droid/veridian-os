@@ -334,7 +334,7 @@ pub enum InjectDecision {
     Masked,
     /// `0xFFFF` or beyond the MSI-X table — no delivery possible.
     Unmapped,
-    /// MSI-X enable or `PCI_COMMAND.MEM` is clear.
+    /// MSI-X enable or `PCI_COMMAND.MEM`/`PCI_COMMAND.BUS_MASTER` is clear.
     Disabled,
 }
 
@@ -1463,7 +1463,14 @@ impl<'a, const NQ: usize> VirtioPciDevice<'a, NQ> {
         if vector == MSIX_VECTOR_NONE || usize::from(vector) >= NQ + 1 {
             return Ok(InjectDecision::Unmapped);
         }
-        if !self.msix_enabled() || !self.mem_decode_enabled() || self.msix_bar_base() == 0 {
+        // MSI/MSI-X messages are posted DMA writes — real hardware
+        // gates delivery on PCI_COMMAND.BUS_MASTER as well as MSI-X
+        // enable, MEM decode, and a nonzero table base.
+        if !self.msix_enabled()
+            || !self.mem_decode_enabled()
+            || self.command() & PCI_COMMAND_BUS_MASTER == 0
+            || self.msix_bar_base() == 0
+        {
             return Ok(InjectDecision::Disabled);
         }
         let (addr, data, ctrl) = self.msix_table_entry(mem, vector)?;

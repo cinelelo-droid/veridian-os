@@ -2903,14 +2903,19 @@ fn w11_mmio_service(
         dev = Mmio::Lapic(_lapic);
     }
     let mut apply_ok = true;
+    // The device-side write is STAGED, never applied inside the match:
+    // every retire writeback (the arm's `w11_write_gpr` plus the RIP
+    // advance below) must commit before the staged effect lands --
+    // see the ordering invariant at the commit point.
+    let mut staged: Option<(u64, u8)> = None;
     match dec.op {
         insn::Op::Write { gpr, size } => {
             let door = insn::DOOR_GPR[gpr as usize & 0xF] as u64;
             let v = vcpu_reg_read(vcpu_cptr, door).unwrap_or(0) & mask8(size);
-            let _ = dev.write(off, v, size);
+            staged = Some((v, size));
         }
         insn::Op::WriteImm { imm, size } => {
-            let _ = dev.write(off, imm & mask8(size), size);
+            staged = Some((imm & mask8(size), size));
         }
         insn::Op::Read { gpr, size } => {
             let v = dev.read(off, size) & mask8(size);
@@ -2935,7 +2940,7 @@ fn w11_mmio_service(
             let door = insn::DOOR_GPR[gpr as usize & 0xF] as u64;
             let m = dev.read(off, size);
             let r = vcpu_reg_read(vcpu_cptr, door).unwrap_or(0) & mask8(size);
-            let _ = dev.write(off, alu.apply(m, r) & mask8(size), size);
+            staged = Some((alu.apply(m, r) & mask8(size), size));
         }
         insn::Op::Xchg {
             gpr,
@@ -2950,11 +2955,11 @@ fn w11_mmio_service(
                 let acc = vcpu_reg_read(vcpu_cptr, VCPU_REG_RAX).unwrap_or(0) & mask8(size);
                 apply_ok = w11_write_gpr(vcpu_cptr, 0, m, size.max(4));
                 if acc == m {
-                    let _ = dev.write(off, r, size);
+                    staged = Some((r, size));
                 }
             } else {
-                let _ = dev.write(off, r, size);
                 apply_ok = w11_write_gpr(vcpu_cptr, gpr, m, size);
+                staged = Some((r, size));
             }
         }
     }
@@ -2968,13 +2973,32 @@ fn w11_mmio_service(
         print_u64(dec.len as u64);
         print("\n");
     }
-    apply_ok
-        && vcpu_reg_write(
-            vcpu_cptr,
-            VCPU_REG_RIP,
-            rip.wrapping_add(dec.len as u64),
-        )
-        .is_ok()
+    // Ordering invariant (F-VD-2): retire commits precede device
+    // effects. `w11_write_gpr`/`vcpu_reg_write` are post-validation
+    // door calls not observed to fail, but a `false` return here
+    // re-faults the access and the exit replays -- landing the staged
+    // device write only after every writeback has succeeded means a
+    // replay can never double-apply a non-idempotent `Rmw`/`Xchg`
+    // (or a plain `Write`/`WriteImm`). The model reads above stay
+    // inside the match: all three `mmio_read`/`xapic_read`
+    // implementations are pure `&self`, so a replayed read is
+    // idempotent.
+    if !apply_ok {
+        return false;
+    }
+    if vcpu_reg_write(
+        vcpu_cptr,
+        VCPU_REG_RIP,
+        rip.wrapping_add(dec.len as u64),
+    )
+    .is_err()
+    {
+        return false;
+    }
+    if let Some((v, size)) = staged {
+        let _ = dev.write(off, v, size);
+    }
+    true
 }
 /// W9 census: the halt-arm state dump — names whether the park is
 /// an interrupt wait (IF=1) or a terminal halt (IF=0), who called
