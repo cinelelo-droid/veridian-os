@@ -1,6 +1,14 @@
+TIMESTAMP: 2026-10-09 UTC
+RUNNER: Devin session (host VM, r01a-host crate, CARGO_TARGET_DIR isolated)
 LANE: rev-w25-fix-ipc-signal-wake
 BRANCH: lane/rev-w25-fix-ipc-signal-wake
 BASE: 37ee7aaec525d986cdef04ded1e328aec30d5f92 (origin/wave1-integration tip at branch)
+COMMITS: 55e3e75c2 (content: pin+doc+bookmarks+sidecar) 71f42b91a
+(LANE_HEAD freeze) 0445b7008 1e2687325 ac70191f3 (records fixes)
+b1cd280d7 (gate tails+evidence); LANE_HEAD=55e3e75c26d601aa5b2e4e5afcb8d62428f79ad3
+SCOPE: record-only -- docs/tracku/reviews/, kernel/tests/r01a-host/src/
+own pin + lib.rs x3 admits, TRACK-U END row, .gitignore negations,
+kernel/logs/{solo-integration,rev-w25-fix-ipc-signal-wake}/
 MISSION: HOSTILE REVIEW (record-only, ZERO production bytes) of merge
 8da266a84 (w25-fix-ipc-signal-wake, PR #747 chain; lane tip 260e0d85a):
 F-IE-1 heal claim -- five residual idx-only unblock_thread( arms on
@@ -59,6 +67,21 @@ MODS + sorted ROWS + END decl); TRACK-U +1 END row
 `| rev-w25-fix-ipc-signal-wake |`; .gitignore negations (+unbraced
 twins); evidence kernel/logs/rev-w25-fix-ipc-signal-wake/.
 AUDIT_FINDINGS.md untouched. PR base wave1/integration.
+
+PAIRED ATTRIBUTION (own-module run at HEAD): 9 green
+re-derivation/bookkeeping pins + 2 red `defect_states` (own
+expected-red defect_n_iswr1/defect_n_iswr2 asserting corrected
+shapes -- red until a corr leg heals). No foreign reds attributed
+in this scoped run; mid-run bootstrap reds seen before records
+landed (review_records_present on missing own sidecar,
+lane_bookkeeping pre-LANE_HEAD-freeze) -- self class, resolved.
+
+RESIDUALS: consumed-word drop on armed==None (dead recipient,
+F-IPC-1 semantic); committed==None drops delivery without re-queue
+(pre-existing); space.rs DEFECT_IE1_SITES needles pin the weaker
+argument-list literal; census literals rows 1_162/decls 1_375/
+defects 1_161 are verbatim-admit-drift (this lane re-derives them
++own admits as 1_163/1_376/1_161+own -- pinned live-true).
 
 GATES: verbatim tails appended below.
 
