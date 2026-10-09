@@ -1,0 +1,19 @@
+w25-audit-pmm-cdt census @991a48ce96780c3d9373b77f09bb03fe4ffc5b13
+
+scope spine (9 files, 31,532 lines; wc_loc convention):
+  kernel/src/mm/pmm.rs                1379   deep-walked
+  kernel/src/mm/frame.rs               150   deep-walked
+  kernel/src/cap/untyped.rs            255   deep-walked
+  kernel/src/cap/cdt.rs                532   deep-walked
+  kernel/src/cap/cnode.rs              248   targeted (slot ops)
+  kernel/src/cap/capability.rs         685   targeted (stamp/mint)
+  kernel/src/cap/space.rs            17720   targeted interiors (retype/mint/copy/revoke/destroy/reclaim/dma-ref)
+  kernel/src/platform/ownership.rs     924   targeted (claim leaf)
+  kernel/src/syscall/mod.rs           9639   door arms only
+  deep-walked subtotal: 2,316  /  targeted subtotal: 29,216
+
+host-side census cells at pin point (live-recount asserted):
+  TRACK-U "| " rows              1199   (incl. this lane's END row)
+  lib.rs "pub mod " decls        1412   (incl. this lane's END decl)
+  "fn defect_" occurrences       1344   (1,336 prior + 8 in r_audit_pmm_cdt.rs)
+  kernel/src dir_loc (.rs only)  171493

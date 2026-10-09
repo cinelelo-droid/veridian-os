@@ -1,0 +1,83 @@
+w25-audit-pmm-cdt -- verbatim gate tails (record-only audit lane)
+
+lane: w25-audit-pmm-cdt (branch lane/w25-audit-pmm-cdt)
+base: 991a48ce96780c3d9373b77f09bb03fe4ffc5b13 (wave1/integration tip)
+content commit: 684fc9cd05bda58bd967b3ca2495ab2282975da7 (LANE_HEAD)
+freeze commit: b5d77c7 (patches LANE_HEAD sentinel -> content sha)
+
+== gate 1: own-module pins ==
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> \
+  CARGO_TARGET_DIR=/tmp/r01a-target-pmmcdt cargo test \
+  --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib \
+  r_audit_pmm_cdt
+
+post-freeze run (sidecar not yet written):
+running 14 tests
+test r_audit_pmm_cdt::tests::audit_doc_exists_and_pins_sha ... ok
+test r_audit_pmm_cdt::tests::findings_rows_present ... ok
+test r_audit_pmm_cdt::tests::honest_negatives_hold ... ok
+test r_audit_pmm_cdt::tests::lexical_spine_recount ... ok
+test r_audit_pmm_cdt::tests::defective_sites_verbatim_at_pin ... ok
+test r_audit_pmm_cdt::tests::lane_records_admitted ... ok
+test r_audit_pmm_cdt::tests::census_re_derived_at_pin_point ... ok
+test r_audit_pmm_cdt::tests::window_diff_is_records_only ... ok
+test r_audit_pmm_cdt::tests::defect_pc1_uncovered_segment_free_bypassed ... FAILED
+test r_audit_pmm_cdt::tests::defect_pc2_membership_oracle_wraps ... FAILED
+test r_audit_pmm_cdt::tests::defect_pc3_cross_segment_coalesce ... FAILED
+test r_audit_pmm_cdt::tests::defect_pc4_dma_ref_masked_imbalance ... FAILED
+test r_audit_pmm_cdt::tests::defect_pc5_unmanage_overflow_keeps_map_managed ... FAILED
+test r_audit_pmm_cdt::tests::added_files_ascii ... FAILED (sidecar absent at run time)
+
+The five defect_* reds are red-by-design: each asserts the healed
+shape of F-PC-1..5 and flips green only when a fix lane lands the
+heal. added_files_ascii resolves once this sidecar lands.
+
+== gate 2: abi-freeze ==
+$ bash tools/check-abi-freeze.sh
+  FAIL: committed manifest is stale or the surface drifted without
+  an amendment -- bake landed markers through the gated regen path
+  exit 1
+  AMBIENT: the same FAIL reproduces on a pristine worktree of the
+  base commit 991a48ce9 itself (verified via `git worktree` run at
+  that sha -- manifest predates the tip merge chain). Zero
+  kernel/src production bytes on this lane; no wire surface
+  touched. Recorded ambient, matching the sibling-PR wall pattern.
+
+== gate 3: rustfmt ==
+$ rustfmt --edition 2021 kernel/tests/r01a-host/src/r_audit_pmm_cdt.rs
+  (write pass applied clean, no diagnostics)
+
+== gate 4: US-ASCII ==
+python byte scan over authored files (AUDIT_PMM_CDT.md,
+r_audit_pmm_cdt.rs, sites.txt, census.txt, suite.log,
+audit-pmm-cdt.cmd.txt): zero non-ASCII bytes. suite.log was
+normalized byte-wise (0x3F substitution) after the tee'd cargo
+run carried rustc's unicode warnings glyphs; every pinned source
+anchor is US-ASCII upstream.
+
+== final state (sidecar + evidence landed) ==
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> \
+  CARGO_TARGET_DIR=/tmp/r01a-target-pmmcdt cargo test \
+  --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib \
+  r_audit_pmm_cdt
+
+running 14 tests
+test r_audit_pmm_cdt::tests::audit_doc_exists_and_pins_sha ... ok
+test r_audit_pmm_cdt::tests::findings_rows_present ... ok
+test r_audit_pmm_cdt::tests::honest_negatives_hold ... ok
+test r_audit_pmm_cdt::tests::lexical_spine_recount ... ok
+test r_audit_pmm_cdt::tests::defective_sites_verbatim_at_pin ... ok
+test r_audit_pmm_cdt::tests::lane_records_admitted ... ok
+test r_audit_pmm_cdt::tests::census_re_derived_at_pin_point ... ok
+test r_audit_pmm_cdt::tests::window_diff_is_records_only ... ok
+test r_audit_pmm_cdt::tests::added_files_ascii ... ok
+test r_audit_pmm_cdt::tests::defect_pc1_uncovered_segment_free_bypassed ... FAILED
+test r_audit_pmm_cdt::tests::defect_pc2_membership_oracle_wraps ... FAILED
+test r_audit_pmm_cdt::tests::defect_pc3_cross_segment_coalesce ... FAILED
+test r_audit_pmm_cdt::tests::defect_pc4_dma_ref_masked_imbalance ... FAILED
+test r_audit_pmm_cdt::tests::defect_pc5_unmanage_overflow_keeps_map_managed ... FAILED
+
+test result: FAILED. 9 passed; 5 failed; 0 ignored; 0 measured;
+14677 filtered out; finished in 0.12s
+(9 green record/census pins + 5 expected-red defect pins -- the
+designed state until a fix lane heals F-PC-1..5)

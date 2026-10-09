@@ -11689,6 +11689,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_pci_config", /* Re-aim (w25-audit-pci-config): this lane's pin mod admitted sorted */
         "r_audit_pio_effects", /* Re-aim (w25-audit-pio-effects): this lane's pin mod admitted sorted */
         "r_audit_pmint", /* Re-aim (audit-pm-internals): this lane's mod admitted sorted */
+        "r_audit_pmm_cdt", /* Re-aim (w25-audit-pmm-cdt): this lane's pin mod admitted sorted */
         "r_audit_registry2", /* Re-aim (audit-registry-2): this lane's mod admitted sorted */
         "r_audit_sched_smp_timer", /* Re-aim (w25-audit-sched-smp-timer): this lane's pin mod admitted sorted */
         "r_audit_shellsurf", /* Re-aim (audit-shell-surface): this lane's mod admitted sorted */
@@ -13115,6 +13116,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-pio-effects |", /* Re-aim (w25-audit-pio-effects): this lane's ledger row admitted sorted */
         "| audit-pm-internals |", /* Re-aim (audit-pm-internals): this lane's ledger row admitted sorted */
         "| audit-plat-1 |",
+        "| audit-pmm-cdt |", /* Re-aim (w25-audit-pmm-cdt): this lane's ledger row admitted sorted */
         "| audit-registry-2 |", /* Re-aim (audit-registry-2): this lane's ledger row admitted sorted */
         "| audit-sched-1 |",
         "| audit-sched-smp-timer |", /* Re-aim (w25-audit-sched-smp-timer): this lane's ledger row admitted sorted */
@@ -30280,3 +30282,17 @@ pub mod r_rev_w25_fix_fault_entry;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (rev-w25-fix-vspace-memory): this lane's END decl */
 pub mod r_rev_w25_fix_vspace_memory;
+
+// Lane w25-audit-pmm-cdt: record-only deep static audit of
+// physical-frame accounting + untyped retype + CDT/revocation
+// at wave1/integration tip 991a48ce9 -- F-PC-1..5 recorded OPEN
+// (uncovered-segment free bypass M; membership-oracle wrap m;
+// cross-segment coalescing m; dma_ref masked imbalance n;
+// unmanage-overflow map pages n). Doc
+// docs/tracku/AUDIT_PMM_CDT.md; sidecar kernel/logs/
+// solo-integration/audit-pmm-cdt.cmd.txt; evidence
+// kernel/logs/audit-pmm-cdt/; TRACK-U +1 END row
+// | audit-pmm-cdt |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (w25-audit-pmm-cdt): this lane's END decl */
+pub mod r_audit_pmm_cdt;
