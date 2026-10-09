@@ -1,0 +1,29 @@
+# rev-w25-fix-pci-config evidence: censuses re-derived at adaf5a7cf
+
+## kernel/src loc (wc -l convention)
+ 167892 total
+(wc_loc convention with unterminated-line bonus: 167,893 -- the lane's cell)
+
+## audited 12-file scope recount
+568 kernel/src/pci/ecam.rs
+589 kernel/src/pci/capchain.rs
+95 kernel/src/pci/device.rs
+31 kernel/src/pci/topology.rs
+41 kernel/src/pci/mod.rs
+109 kernel/src/acpi/mcfg.rs
+362 kernel/src/acpi/dmar.rs
+284 kernel/src/acpi/ivrs.rs
+187 kernel/src/iommu/scope.rs
+481 kernel/src/virtio/transport.rs
+693 kernel/src/virtio/handoff.rs
+299 kernel/src/platform/interrupt.rs
+scope total + return Err census:
+lines: 3739  return Err: 59
+
+## EndpointBarProbe site census (14 = 13 inits + struct def)
+1 kernel/src/main.rs
+1 kernel/src/platform/iommu_wiring.rs
+4 kernel/tests/r01a-host/src/r32_2.rs
+4 kernel/tests/r01a-host/src/r33_2.rs
+2 kernel/tests/r01a-host/src/r38_1.rs
+2 kernel/tests/r01a-host/src/r38_3.rs

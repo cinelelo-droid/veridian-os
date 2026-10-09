@@ -1,0 +1,122 @@
+# rev-w25-fix-pci-config evidence: healed-shape sites at merged tip adaf5a7cf
+# every line ref re-read on the merged bytes; file:line anchors
+
+## F-PCI-1 restore journaled (kernel/src/main.rs)
+1017:                let mut restored = true;
+1040:                                armed[index] = pci::ecam::write_config_u32(
+1060:                                if armed[index] {
+1077:                                restored &= pci::ecam::write_config_u32(
+1087:                                restored &= pci::ecam::write_config_u32(
+1095:                            restored &= pci::ecam::write_config_u32(
+1102:                            if !restored {
+1103:                                masks = [0; 6];
+1104:                                rom_mask = 0;
+1110:                    "[P32-MMIO] probe {} bars=0x{:08x} 0x{:08x} 0x{:08x} 0x{:08x} 0x{:08x} 0x{:08x} rom=0x{:08x} masks=0x{:08x} 0x{:08x} 0x{:08x} 0x{:08x} 0x{:08x} 0x{:08x} rom_mask=0x{:08x} restored={}",
+swallow census (must be 0):
+0
+
+## F-PCI-2 header gate (main.rs)
+875:const HEADER_TYPE_DWORD_OFFSET: u16 = 0x0C;
+881:const TYPE1_ROM_BAR_OFFSET: u16 = 0x38;
+994:                    HEADER_TYPE_DWORD_OFFSET,
+996:                .map(|dword| ((dword >> 16) & 0x7f) as u8);
+997:                let bar_slots = match header_type {
+1002:                for index in bar_slots..6 {
+1005:                let rom_offset = match header_type {
+1007:                    Ok(0x01) => Some(TYPE1_ROM_BAR_OFFSET),
+1018:                if bar_slots > 0 || rom_offset.is_some() {
+1038:                            for index in 0..bar_slots {
+1059:                            for index in 0..bar_slots {
+1085:                            for index in 0..bar_slots {
+199:    let bar_count = match header_type & 0x7f {
+
+## F-PCI-3 phys_deny build + consult
+kernel/src/main.rs:1438:    let mut phys_deny: heapless::Vec<
+kernel/src/main.rs:1451:                                let _ = phys_deny.push(
+kernel/src/main.rs:1473:                        let _ = phys_deny.push(
+kernel/src/main.rs:1486:                            let _ = phys_deny.push(
+kernel/src/main.rs:1495:                    let _ = phys_deny.push(
+kernel/src/main.rs:1506:                        let _ = phys_deny.push(
+kernel/src/platform/wiring.rs:224:fn author_declared_resources(
+kernel/src/platform/wiring.rs:939:            state.device_tree.register_phys_deny(*deny)?;
+kernel/src/platform/wiring.rs:945:        author_declared_resources(&mut state.device_tree, hints)?;
+kernel/src/platform/wiring.rs:950:        if let Some(dmar) = &hints.dmar {
+171:pub struct PhysDenyWindow {
+192:pub const MAX_PHYS_DENY_WINDOWS: usize = 288;
+353:            return Err(PlatformError::DeviceCapacityExceeded);
+384:            return Err(PlatformError::DeviceCapacityExceeded);
+424:            return Err(PlatformError::DeviceCapacityExceeded);
+1352:    phys_deny: [Option<PhysDenyWindow>; MAX_PHYS_DENY_WINDOWS],
+1369:            phys_deny: [None; MAX_PHYS_DENY_WINDOWS],
+1436:            .ok_or(PlatformError::DeviceCapacityExceeded)?;
+1457:            .ok_or(PlatformError::DeviceCapacityExceeded)?;
+1558:    /// exhaustion fails closed (`DeviceCapacityExceeded`) — a truncated
+760:fn author_bar_window<const N: usize>(
+789:    match tree.author_mmio_window(id, window) {
+
+## F-PCI-4 STATUS preserved
+kernel/src/main.rs:978:                // (`(command & 0xFFFF) ...`), the same high16=0
+kernel/src/main.rs:1022:                        if pci::ecam::write_config_u32(
+kernel/src/main.rs:1026:                            (command & 0xFFFF) & !COMMAND_MSE_BME,
+kernel/src/main.rs:1040:                                armed[index] = pci::ecam::write_config_u32(
+kernel/src/main.rs:1050:                                    pci::ecam::write_config_u32(
+kernel/src/main.rs:1077:                                restored &= pci::ecam::write_config_u32(
+kernel/src/main.rs:1087:                                restored &= pci::ecam::write_config_u32(
+kernel/src/main.rs:1095:                            restored &= pci::ecam::write_config_u32(
+kernel/src/main.rs:1099:                                command & 0xFFFF,
+kernel/src/pci/ecam.rs:426:pub fn write_config_u32(
+
+## F-PCI-5 claimant + cross-check
+78:pub(crate) const MAX_CHAIN_HOPS: usize = 8;
+467:        let mut claimants = topology.devices.iter().filter(|device| {
+471:        let (parent, second) = (claimants.next(), claimants.next());
+472:        if second.is_some() {
+82:                DmarScopeClaim::BridgeSubHierarchy {
+296:    BridgeSubHierarchy { bridge: Bdf, first: u8, last: u8 },
+327:fn bridge_scope_claim(
+378:            let honest = topology
+388:                    for _ in 0..crate::pci::capchain::MAX_CHAIN_HOPS {
+398:                                claimed_bus = parent.bdf.bus;
+405:            if !honest {
+408:            return DmarScopeClaim::BridgeSubHierarchy {
+
+## F-PCI-6 declared-count bound (space.rs)
+4900:        if table_index > 0x7FF {
+4974:        // (`list_malformed` evidence is refused wholesale: a broken
+4987:                            !ev.list_malformed
+5003:                                        !ev.list_malformed
+5029:        let declared_limit = claim_inventory_tree()
+5032:            .filter(|evidence| !evidence.list_malformed)
+5037:                        crate::pci::ecam::door_cfg_read(bdf, u16::from(offset)).ok()
+5039:                    .map(|dword| 1u16 << ((dword >> 17) & 0x7))
+5044:                        crate::pci::ecam::door_cfg_read(bdf, u16::from(offset)).ok()
+5046:                    .map(|dword| ((dword >> 16) & 0x7FF) as u16 + 1)
+5054:                    "MSI table index exceeds the function's declared vector count",
+5087:            let vector = crate::syscall::msi_vector_alloc().ok_or(MsiBindError::BandExhausted)?;
+
+## F-PCI-8 bdf bound
+288:fn config_phys(entry: &McfgEntry, bdf: Bdf, offset: u16) -> Result<u64, PciError> {
+297:    if bdf.device >= 32 || bdf.function >= 8 {
+300:    let bus_base = entry
+
+## F-PCI-10 dup-BDF
+134:    DuplicateBdf,
+189:pub fn register_device(
+201:    if table.iter().flatten().any(|e| e.bdf == bdf) {
+202:        return Err(HandoffError::DuplicateBdf);
+204:    for (idx, slot) in table.iter_mut().enumerate() {
+350:        .position(|slot| slot.as_ref().map_or(false, |e| e.active && e.bdf == bdf))
+
+## ruled surfaces (unchanged)
+508:pub fn door_msix_cap_offset(bdf: Bdf) -> Result<Option<u16>, PciError> {
+546:pub fn door_cfg_write_msix_mc(bdf: Bdf, offset: u16, value: u32) -> Result<(), PciError> {
+550:    let new = (current & !mask) | (value & mask);
+2149:            let bdf = PciBdf::new(
+3818:            let bdf = PciBdf::new(bdf.segment, bdf.bus, bdf.device, bdf.function)
+6879:                            PciBdf::new(bdf.segment, bdf.bus, bdf.device, bdf.function).ok()?;
+161:        while cap_ptr != 0 && cap_ptr + 2 <= config_space.len() && hops < 48 {
+9:pub const MAX_PCI_DEVICES: usize = 64;
+13:    pub devices: Vec<PciDevice, MAX_PCI_DEVICES>,
+14:    truncated_devices: bool,
+21:            truncated_devices: false,
+25:    pub fn push_device(&mut self, device: PciDevice) {
