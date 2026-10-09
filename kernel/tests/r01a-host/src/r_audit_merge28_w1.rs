@@ -293,7 +293,7 @@ mod tests {
         // re-anchors on landing).
         assert_eq!(
             tr.lines().filter(|l| l.starts_with("| ")).count(),
-            1_184 /* Re-aim integrator post-#769 */,
+            1_185 /* Re-aim integrator post-#770 */,
             "TRACK-U rows: 1,152 audited + own END row + later landings"
         );
     }
@@ -306,7 +306,7 @@ mod tests {
         let lib = read_anchor(LIB);
         let decls: Vec<&str> = lib.lines().filter(|l| l.starts_with("pub mod ")).collect();
         // verbatim-admit-drift class: 1,366 = 1,365 audited + own decl.
-        assert_eq!(decls.len(), 1_397 /* Re-aim integrator post-#769 */, "pub mod decl census");
+        assert_eq!(decls.len(), 1_398 /* Re-aim integrator post-#770 */, "pub mod decl census");
         let mut sorted: Vec<&str> = decls.clone();
         sorted.sort_unstable();
         for w in sorted.windows(2) {
@@ -348,7 +348,7 @@ mod tests {
         assert_eq!(
             sites,
             // verbatim-admit-drift class: 1,136 audited tip + own-file sites.
-            1_229 + OWN_FILE_DEFECT_SITES, /* Re-aim integrator post-#769: live 1_232 - 3 own */
+            1_239 + OWN_FILE_DEFECT_SITES, /* Re-aim integrator post-#770: live 1_242 - 3 own */
             "whole-tree defect-site census"
         );
     }
@@ -460,7 +460,7 @@ mod tests {
             rev.contains("Re-aim (merge-rev-w25-fix-capspace integrator)"),
             "rev census re-aim tag present"
         );
-        for lit in ["1_184", "1_397", "1_232"] /* Re-aim integrator post-#769: rev cells now carry live */ {
+        for lit in ["1_185", "1_398", "1_242"] /* Re-aim integrator post-#770: rev cells now carry live */ {
             assert!(rev.contains(lit), "rev re-anchored literal {lit} present");
         }
         // cdea0c5a8: the five F-CFX-REV rows are recorded

@@ -243,7 +243,7 @@ mod tests {
         // 1,155 audited tip + own END row.
         assert_eq!(
             tr.lines().filter(|l| l.starts_with("| ")).count(),
-            1_184 /* Re-aim integrator post-#769 */,
+            1_185 /* Re-aim integrator post-#770 */,
             "TRACK-U rows: 1,155 audited + own END row"
         );
     }
@@ -256,7 +256,7 @@ mod tests {
         let lib = read_anchor(LIB);
         let decls: Vec<&str> = lib.lines().filter(|l| l.starts_with("pub mod ")).collect();
         // verbatim-admit-drift class: 1,369 = 1,368 audited + own decl.
-        assert_eq!(decls.len(), 1_397 /* Re-aim integrator post-#769 */, "pub mod decl census");
+        assert_eq!(decls.len(), 1_398 /* Re-aim integrator post-#770 */, "pub mod decl census");
         let mut sorted: Vec<&str> = decls.clone();
         sorted.sort_unstable();
         for w in sorted.windows(2) {
@@ -299,7 +299,7 @@ mod tests {
         assert_eq!(
             sites,
             // verbatim-admit-drift class: 1,141 audited tip + own-file sites.
-            1_229 + OWN_FILE_DEFECT_SITES, /* Re-aim integrator post-#769: live 1_232 - 3 own */
+            1_239 + OWN_FILE_DEFECT_SITES, /* Re-aim integrator post-#770: live 1_242 - 3 own */
             "whole-tree defect-site census"
         );
     }
@@ -401,7 +401,7 @@ mod tests {
             assert!(m27.contains(lit), "m27 re-anchored literal {lit} present");
         }
         let rev = read_anchor(&format!("{SRC}/r_rev_w25_fix_capspace.rs"));
-        for lit in ["1_184", "1_397", "1_232"] /* Re-aim integrator post-#769: rev cells now carry live */ {
+        for lit in ["1_185", "1_398", "1_242"] /* Re-aim integrator post-#770: rev cells now carry live */ {
             assert!(rev.contains(lit), "rev re-anchored literal {lit} present");
         }
         let m28 = read_anchor(&format!("{SRC}/r_audit_merge28_w1.rs"));
