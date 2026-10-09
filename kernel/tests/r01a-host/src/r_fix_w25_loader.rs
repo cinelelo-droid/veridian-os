@@ -67,7 +67,7 @@ mod tests {
     /// lane window `BASE..LANE_HEAD`, never a moving HEAD.
     /// Filled by the freeze commit that follows the content
     /// commit (mega2 convention).
-    const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+    const LANE_HEAD: &str = "eb0ba4261fc460b284174c35155528398fc78e68";
     const BASE: &str = "5d2b61e440eeac18e75a289ef8b21f3baab82f79";
     const LANE: &str = "w25-loader";
     const MOD_RS: &str = "kernel/src/loader/mod.rs";
