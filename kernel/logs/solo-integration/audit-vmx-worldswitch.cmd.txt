@@ -47,3 +47,15 @@ CLEAN kernel/logs/audit-vmx-worldswitch/suite.log
 PAIRED ATTRIBUTION: sibling w25-audit-vspace-memory conventions
 carried verbatim (doc/findings/pin shape, defect polarity,
 records-window gate, successor_admits hatches, sidecar sections).
+
+MERGE NOTE (2026-10-09T23:45Z): wave1/integration advanced past the
+lane base (PR #785 rev-w25-fix-fault-entry, PR #786
+rev-w25-fix-vspace-memory, PR #787 audit-pmm-cdt). Union-merged the
+four record surfaces (.gitignore, TRACK-U, AUDIT_FINDINGS, lib.rs);
+LANE_HEAD stays the content commit 9e619e2b (BASE..LANE_HEAD window
+unchanged and green). Post-merge suite: 8 passed / 11 failed =
+10 x defect_vws* (red-by-design) + 1 ambient recount red
+(census TRACK-U rows 1,203 vs pinned 1,200 -- the three successor
+rows; ambient per lane convention, cells frozen at pin point).
+lane_records_admitted green via the successor_admits hatches
+(audit-pmm-cdt END row + r_audit_pmm_cdt END decl admitted).
