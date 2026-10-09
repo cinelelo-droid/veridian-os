@@ -51,7 +51,7 @@ mod tests {
     const SELF_RS: &str = "kernel/tests/r01a-host/src/r_fix_w25_virtio_dev.rs";
     /// The lane's own records head -- pins diff the literal lane
     /// window `BASE..LANE_HEAD`, never a moving HEAD.
-    const LANE_HEAD: &str = "TBD-UNSET";
+    const LANE_HEAD: &str = "30062b651";
     const BASE: &str = "4e2ff5df8";
     const LANE: &str = "w25-virtio-dev";
     const QUEUE_RS: &str = "vmm_smoke/src/virtio/queue.rs";

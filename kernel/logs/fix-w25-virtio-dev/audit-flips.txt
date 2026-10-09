@@ -1,0 +1,16 @@
+=== r_audit_virtio_dev defect_state_pins -- flip evidence (post-fix) ===
+LIVE PANIC (first assert reached):
+  panicked at src/r_audit_virtio_dev.rs:210:9: F-VD-1 healed: the VMM engine now enforces the chain-total bound -- re-aim this pin
+
+F-VD-3 (re-aimed needle): svc.find("self.rx_len == 0")=644 vs svc.find("self.dev.queue_engine(Q_RX)")=437
+  assert(empty_first < engine_contact) -> false -> RED (healed; gate at :374 precedes empty-wire at :379)
+F-VD-4: 'BUS_MASTER' present in msix_decide window (dec.find("\n    ///") cap 6000) -> assert(!contains) -> RED (healed)
+
+All three defect-state asserts flip red as required by the dispatch. The F-VD-1 fire
+aborts the test fn before 3/4 are reached (one panic per run); 3/4 verified by the
+same assert arithmetic reproduced above.
+
+lexical_recount_matches_doc: FAILED as expected -- 'scope line total drifted
+  left: 60737 / right: 60685' (+52 lines = the four fixes' added text). The doc's
+  census counted pre-fix text; expected-red / integrator-heal class per lane
+  convention (fix lanes do not re-anchor foreign census pins).

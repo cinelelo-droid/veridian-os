@@ -1,0 +1,32 @@
+LANE: fix-w25-virtio-dev
+TIMESTAMP: 2026-10-09T09:05Z
+RUNNER: devin session devin-4a15e883fc8642b19b1fa68f7d201992 (integrator-programme dispatch)
+BRANCH: fix/w25-virtio-dev (BASE origin/wave1/integration 4e2ff5df8; LANE_HEAD frozen 30062b651)
+VERDICT: 4/4 findings closed -- F-VD-1 (P3) enforced, F-VD-2 (P3 SUSPECT) staged-commit ordering, F-VD-3 (n) engine-check order, F-VD-4 (n) BME gate
+
+SCOPE (vmm_smoke production surface):
+  vmm_smoke/src/virtio/queue.rs    -- F-VD-1: both chain-walk legs compare accumulated total > SPEC_MAX_TOTAL_BYTES -> TotalBytesOverflow after checked_add (kernel chain.rs/packed chain.rs comparison point + error class verbatim)
+  vmm_smoke/src/linux_leg.rs     -- F-VD-2: w11_mmio_service stages Write/WriteImm/Rmw/Xchg device effects (staged: Option<(u64,u8)>, 5 sites) and commits the single dev.write only after !apply_ok bail + w11_write_gpr + vcpu_reg_write RIP succeed; ordering invariant commented. Dispatch's `kernel/src/boot/linux_leg.rs` path is drifted -- real file per audit's own scope list.
+  vmm_smoke/src/virtio/console.rs -- F-VD-3: service_rx consults queue_engine(Q_RX).is_none() -> fail(Transport(NotifyUnconfiguredQueue)) + NEEDS_RESET BEFORE the rx_len==0 early-out (net.rs:493-499 order)
+  vmm_smoke/src/virtio/pci.rs    -- F-VD-4: msix_decide gate gains `self.command() & PCI_COMMAND_BUS_MASTER == 0`; Disabled doc updated
+  ZERO kernel/src production bytes.
+
+FINDINGS: F-VD-1..4 closed; fix doc docs/tracku/FIX_W25_VIRTIO_DEV.md
+EXPECTED-RED: r_audit_virtio_dev defect_state_pins flips on F-VD-1 (live panic :210), F-VD-3 (re-aimed needle computes red), F-VD-4 (BUS_MASTER present in window) -- all three flips REQUIRED by dispatch, verified in kernel/logs/fix-w25-virtio-dev/audit-flips.txt. lexical_recount_matches_doc also red: 'scope line total drifted left: 60737 / right: 60685' (+52 = fix text) -- integrator-heal class; fix lanes do not re-anchor foreign census pins.
+PAIRED ATTRIBUTION: head-only suite reds (corr_scope_*/census pins riding the changed files) classify via paired base/head window diff per convention -- not chased.
+
+PIN RE-AIM (records-side, tagged in r_audit_virtio_dev.rs): the F-VD-3 defect needle's `self.pop(` engine-contact proxy cannot see the new queue_engine gate (pop still sits after the early-out in healed code); needle re-aimed to `self.dev.queue_engine(Q_RX)` with 'Re-aim (fix-w25-virtio-dev)' tag -- absent at base so defect-state semantics preserved (green at base, red once the gate lands).
+
+GATES (verbatim tails):
+  1. cargo +nightly-2026-09-02 check -p vmm_smoke --target x86_64-unknown-none --features w22-virtio-console
+     -> Finished dev profile; 3 pre-existing warnings only   [kernel/logs/fix-w25-virtio-dev/vmm-check.log]
+  2. cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=/tmp/cargo-vd cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib r_fix_w25_virtio_dev
+     -> test result: ok. 10 passed; 0 failed               [kernel/logs/fix-w25-virtio-dev/own-pins.log]
+  3. same command, --lib r_audit_virtio_dev
+     -> 5 ok / 2 FAILED (defect_state_pins + lexical_recount_matches_doc) -- required flip + expected-red  [kernel/logs/fix-w25-virtio-dev/audit-module.log]
+  4. bash tools/check-abi-freeze.sh
+     -> PASS (bound proof @ 2ab1e90cfc69, amendment-backed; frozen surface identical)  [kernel/logs/fix-w25-virtio-dev/abi-freeze.log]
+  5. rustfmt --edition 2021 kernel/tests/r01a-host/src/r_fix_w25_virtio_dev.rs -- clean; production files unformatted (established style kept)
+  6. US-ASCII: pin module + FIX_W25_VIRTIO_DEV.md + TRACK-U row + this sidecar -> 0 non-ASCII bytes
+
+PR: against wave1/integration; body lists per-finding fix evidence.
