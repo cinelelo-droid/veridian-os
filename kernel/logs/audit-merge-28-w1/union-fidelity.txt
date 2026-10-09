@@ -1,0 +1,64 @@
+{
+ "window": "db4e6ccf0..cdea0c5a8",
+ "merges": {
+  "5938bdb06": {
+   "base": "0f28ff9fa",
+   "p1": "149cdee30",
+   "p2": "b01d3d881",
+   "contested": [
+    ".gitignore",
+    "TRACK-U-NATIVE-USERLAND.md",
+    "kernel/tests/r01a-host/src/lib.rs"
+   ],
+   "audit_set": [
+    ".gitignore",
+    "TRACK-U-NATIVE-USERLAND.md",
+    "kernel/tests/r01a-host/src/lib.rs"
+   ],
+   "drops": [],
+   "born_files": [],
+   "fidelity_violations": [],
+   "lost": [],
+   "surplus": [],
+   "born_lines": [],
+   "markers": [],
+   "written_count": 22,
+   "written_file_markers": []
+  }
+ },
+ "census": {
+  "db4e6ccf0": {
+   "tracku_rows": 1151,
+   "pub_mod": 1364
+  },
+  "5938bdb06": {
+   "tracku_rows": 1152,
+   "pub_mod": 1365
+  },
+  "cdea0c5a8": {
+   "tracku_rows": 1152,
+   "pub_mod": 1365
+  },
+  "149cdee30": {
+   "tracku_rows": 1151,
+   "pub_mod": 1364
+  }
+ },
+ "defect_sites_at_tip": 1136,
+ "kernel_src_at_tip": {
+  "loc": 167319,
+  "arch": 20180,
+  "mm": 6804,
+  "expect": 209,
+  "unsafe": 657,
+  "files": 250
+ },
+ "kernel_src_at_149cdee30": {
+  "loc": 167319,
+  "arch": 20180,
+  "mm": 6804,
+  "expect": 209,
+  "unsafe": 657
+ },
+ "defect_sites_at_149cdee30": 1130
+}

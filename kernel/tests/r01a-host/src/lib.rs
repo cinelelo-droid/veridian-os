@@ -11601,6 +11601,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_merge26", /* Re-aim (audit-merge-26): this lane's pin mod admitted sorted */
         "r_audit_merge26_w1", /* Re-aim (audit-merge-26-w1): this lane's pin mod admitted sorted */
         "r_audit_merge27_w1", /* Re-aim (audit-merge-27-w1): this lane's pin mod admitted sorted */
+        "r_audit_merge28_w1", /* Re-aim (audit-merge-28-w1): this lane's pin mod admitted sorted */
         "r_audit_merge_27", /* Re-aim (audit-merge-27): this lane's pin mod admitted sorted */
         "r_audit_merge_28", /* Re-aim (audit-merge-28): this lane's pin mod admitted sorted */
         "r_audit_merge29", /* Re-aim (audit-merge-29): this lane's pin mod admitted sorted */
@@ -12980,6 +12981,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-merge-27 |", /* Re-aim (audit-merge-27): this lane's ledger row admitted sorted */
         "| audit-merge-27-w1 |", /* Re-aim (audit-merge-27-w1): this lane's ledger row admitted sorted */
         "| audit-merge-28 |", /* Re-aim (audit-merge-28): this lane's ledger row admitted sorted */
+        "| audit-merge-28-w1 |", /* Re-aim (audit-merge-28-w1): this lane's ledger row admitted sorted */
         "| audit-merge-29 |", /* Re-aim (audit-merge-29): this lane's ledger row admitted sorted */
         "| audit-merge-30 |", /* Re-aim (audit-merge-30): this lane's ledger row admitted sorted */
         "| audit-merge-31 |", /* Re-aim (audit-merge-31): this lane's ledger row admitted sorted */
@@ -29472,3 +29474,18 @@ pub mod r_corr_w25_virtio_dev_rev;
 // hatch.
 /* Re-aim (corr-w25-fix-capspace-rev): this lane's END decl */
 pub mod r_corr_w25_fix_capspace_rev;
+
+// w25-audit-merge-28 (`lane/w25-audit-merge-28`):
+// record-only first-parent merge-fidelity audit of
+// `db4e6ccf0..cdea0c5a8` (1 merge + 2 spine heals; PR
+// #736 rev-w25-fix-capspace). Audit doc
+// docs/audits/AUDIT-MERGE-28-W1.md; findings
+// docs/tracku/reviews/w25-merge-28.md; lane card
+// docs/tracku/AUDIT_MERGE_28_W1.md; sidecar
+// kernel/logs/solo-integration/audit-merge-28-w1.cmd.txt;
+// evidence kernel/logs/audit-merge-28-w1/; TRACK-U
+// +1 END row | audit-merge-28-w1 |. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (audit-merge-28-w1): this lane's END decl */
+pub mod r_audit_merge28_w1;
