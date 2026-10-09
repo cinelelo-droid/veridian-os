@@ -28,6 +28,7 @@ pub mod usercopy;
 pub mod vmm;
 
 use veridian_shared::BootInfo;
+use veridian_shared::boot_info::{MemoryMap, MemoryRegionKind};
 
 /// Initialize the memory management subsystem.
 ///
@@ -326,6 +327,22 @@ pub fn map_hpet_mmio_pages(page_start_phys: u64, page_count: u32) -> Result<(), 
     if page_start_phys % PAGE_SIZE != 0 {
         return Err(());
     }
+    // F-ACPI-1 (w25-fix-acpi-firmware): the firmware-declared window
+    // must be device aperture per the boot memory_map before any
+    // writable direct-map leaf installs -- a GAS/PM-TMR base over
+    // RAM is a write-what-where under the kernel's own mapping.
+    let Some(boot_info) = (unsafe { crate::BOOT_INFO }) else {
+        return Err(());
+    };
+    let window_len = (page_count as u64).checked_mul(PAGE_SIZE).ok_or(())?;
+    if !phys_window_is_device_mmio(&boot_info.memory_map, page_start_phys, window_len) {
+        crate::serial_println!(
+            "[MM] firmware MMIO window {:#x}+{:#x} is not device aperture; map refused",
+            page_start_phys,
+            window_len
+        );
+        return Err(());
+    }
     let flags = hpet_mmio_flags();
     let mut vmm = vmm::VMM.lock();
     for i in 0..page_count {
@@ -356,6 +373,103 @@ pub fn map_hpet_mmio_pages(page_start_phys: u64, page_count: u32) -> Result<(), 
 /// BootInfo-derived subtraction — `stack_top - stack_size` in
 /// `mm::init` — is out of this `+` census's scope and stands as a
 /// documented residual.
+
+/// F-ACPI-1 (w25-fix-acpi-firmware): the shared device-window gate
+/// every firmware-declared MMIO map path consults. A phys window is
+/// device aperture iff
+///   * it does not overlap a RAM-class `memory_map` region
+///     (`Usable`, `BootloaderReclaimable`, `KernelAndModules`,
+///     `AcpiReclaimable`, `AcpiNvs`, `Framebuffer`) -- RAM-class
+///     overlap refuses unconditionally (firmware pointing a device
+///     window at RAM is a write-what-where once the caller installs
+///     its writable direct-map leaf), and
+///   * it is covered by device-class evidence: one `Mmio` or
+///     `Reserved` memory-map region contains the whole span, or the
+///     whole span sits inside a well-known architectural device
+///     window (the `0xE000_0000..4GiB` q35-class hole carrying the
+///     LAPIC/IOAPIC/HPET/IOMMU/ECAM apertures and the i440fx-class
+///     `0xB000_0000..0xC000_0000` ECAM hole -- regions firmware maps
+///     do not always list).
+/// Unlisted whitespace outside those windows refuses.
+const WELL_KNOWN_DEVICE_WINDOWS: [(u64, u64); 2] = [
+    // i440fx ECAM hole (legacy PCI host bridge aperture).
+    (0xB000_0000, 0xC000_0000),
+    // q35-class device hole: ECAM at 0xE000_0000 plus the LAPIC
+    // (0xFEE0_0000), IOAPIC (0xFEC0_0000), HPET (0xFED0_0000), and
+    // VT-d/AMD-Vi register windows (0xFED9_xxxx) up to 4 GiB.
+    (0xE000_0000, 0x1_0000_0000),
+];
+
+pub fn phys_window_is_device_mmio(map: &MemoryMap, phys: u64, len: u64) -> bool {
+    if len == 0 {
+        return false;
+    }
+    let Some(end) = phys.checked_add(len) else {
+        return false;
+    };
+    // Pass 1: any RAM-class overlap refuses outright.
+    for region in map.regions() {
+        let Some(rend) = region.start.checked_add(region.size) else {
+            continue;
+        };
+        if phys < rend && region.start < end {
+            match region.kind {
+                MemoryRegionKind::Usable
+                | MemoryRegionKind::BootloaderReclaimable
+                | MemoryRegionKind::KernelAndModules
+                | MemoryRegionKind::AcpiReclaimable
+                | MemoryRegionKind::AcpiNvs
+                | MemoryRegionKind::Framebuffer => return false,
+                MemoryRegionKind::Mmio | MemoryRegionKind::Reserved => {}
+            }
+        }
+    }
+    // Pass 2: one device-class region covers the whole window.
+    let covered = map.regions().iter().any(|region| {
+        let Some(rend) = region.start.checked_add(region.size) else {
+            return false;
+        };
+        matches!(
+            region.kind,
+            MemoryRegionKind::Mmio | MemoryRegionKind::Reserved
+        ) && phys >= region.start
+            && end <= rend
+    });
+    covered
+        || WELL_KNOWN_DEVICE_WINDOWS
+            .iter()
+            .any(|(lo, hi)| phys >= *lo && end <= *hi)
+}
+
+/// F-ACPI-2 (w25-fix-acpi-firmware): an SDT entry's phys must name
+/// ACPI data -- the `memory_map` region covering the descriptor
+/// window is `AcpiReclaimable`/`AcpiNvs`/`Reserved`, never Usable RAM
+/// (a hostile XSDT parks checksum-valid fake tables there) and never
+/// a device aperture (an SDT phys in the MMIO hole reads real device
+/// registers while header-hunting). Uncovered phys refuses -- a
+/// table living in an unlisted hole is indistinguishable from a
+/// pointer into nothing.
+pub fn phys_window_is_acpi_data(map: &MemoryMap, phys: u64, len: u64) -> bool {
+    if len == 0 {
+        return false;
+    }
+    let Some(end) = phys.checked_add(len) else {
+        return false;
+    };
+    map.regions().iter().any(|region| {
+        let Some(rend) = region.start.checked_add(region.size) else {
+            return false;
+        };
+        matches!(
+            region.kind,
+            MemoryRegionKind::AcpiReclaimable
+                | MemoryRegionKind::AcpiNvs
+                | MemoryRegionKind::Reserved
+        ) && phys >= region.start
+            && end <= rend
+    })
+}
+
 fn calculate_total_physical(boot_info: &BootInfo) -> u64 {
     use veridian_shared::boot_info::MemoryRegionKind;
 

@@ -118,9 +118,10 @@ fn findings_rows_present() {
         .collect();
     assert_eq!(rows.len(), 8, "exactly F-TLB-1..8 rows");
     for row in rows {
+        // Re-aim integrator post-#763: rows flipped to MERGED.
         assert!(
-            row.ends_with("| OPEN |"),
-            "F-TLB row stays OPEN until its fix lane: {row}"
+            row.ends_with("| MERGED (PR #763) |"),
+            "F-TLB row flipped to MERGED by the fix lane: {row}"
         );
     }
     assert!(
@@ -381,13 +382,13 @@ fn census_re_derived_at_pin_point() {
     // All counts re-derived at MY pin point, including this lane's own admits.
     let tracker = read_anchor(TRACKER);
     let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
-    // Re-aim integrator post-#763: live 1,178.
-    assert_eq!(rows, 1_178, "TRACK-U row census drifted");
+    // Re-aim integrator post-#764: live 1,179.
+    assert_eq!(rows, 1_179, "TRACK-U row census drifted");
 
     let lib = read_anchor(LIB);
     let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
-    // Re-aim integrator post-#763: live 1,390.
-    assert_eq!(decls, 1_390, "pub mod decl census drifted");
+    // Re-aim integrator post-#764: live 1,391.
+    assert_eq!(decls, 1_391, "pub mod decl census drifted");
 
     let tests_dir = repo_root().join("kernel/tests/r01a-host/src");
     let mut defect_sites = 0usize;
@@ -403,8 +404,8 @@ fn census_re_derived_at_pin_point() {
     assert_eq!(defect_sites, 1_214, "defect-site census drifted");
 
     let src = dir_loc(&repo_root().join("kernel/src"));
-    // Re-aim integrator post-#763: live 168,711 (F-TLB heal adds).
-    assert_eq!(src, 168_711, "kernel/src loc census drifted");
+    // Re-aim integrator post-#764: live 168,988 (F-ACPI heal adds).
+    assert_eq!(src, 168_988, "kernel/src loc census drifted");
 }
 
 #[test]

@@ -143,7 +143,11 @@ pub fn parse_fadt_pm_timer(bytes: &[u8]) -> Result<PmTimerDescriptor, FadtError>
         4
     };
     // PM_TMR_LEN is the byte length of the PM timer block; architectural is 4.
-    if pm_tmr_len != 0 && pm_tmr_len != 4 {
+    // F-ACPI-8 (w25-fix-acpi-firmware): a 0 length is not "absent" --
+    // it leaves PM_TMR_BLK present with a declared width of zero
+    // bytes, an inconsistent block. Refuse it with the same
+    // malformedness class as every other non-4 length.
+    if pm_tmr_len != 4 {
         return Err(FadtError::InvalidPmTmrLen);
     }
 

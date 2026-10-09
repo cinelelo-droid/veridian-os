@@ -513,6 +513,39 @@ pub mod mm {
     // the module itself is mounted top-level below.
     pub use crate::user_range;
 
+    /// Re-aim (w25-fix-acpi-firmware): host mirror of the kernel
+    /// `mm::phys_window_is_acpi_data` -- the mounted production
+    /// `acpi/sdt.rs::enumerate_root` consults it through the
+    /// `crate::mm` path. Same class rule as the kernel helper over
+    /// the host kind enum (which has no `AcpiNvs` arm): contained
+    /// in one AcpiReclaimable/Reserved region, else refuse.
+    /// `enumerate_root` has no host callers (discovery is a
+    /// kernel-only leg); the mirror exists so the mounted file
+    /// compiles.
+    pub fn phys_window_is_acpi_data(
+        map: &crate::MemoryMap,
+        phys: u64,
+        len: u64,
+    ) -> bool {
+        use crate::boot_info::MemoryRegionKind;
+        if len == 0 {
+            return false;
+        }
+        let Some(end) = phys.checked_add(len) else {
+            return false;
+        };
+        map.regions().iter().any(|region| {
+            let Some(rend) = region.start.checked_add(region.size) else {
+                return false;
+            };
+            matches!(
+                region.kind,
+                MemoryRegionKind::AcpiReclaimable | MemoryRegionKind::Reserved
+            ) && phys >= region.start
+                && end <= rend
+        })
+    }
+
     pub mod address {
         pub const DIRECT_MAP_OFFSET: u64 = 0xFFFF_8000_0000_0000;
         pub const PAGE_SIZE: u64 = 4096;
@@ -11570,6 +11603,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r42_6",
         "r42_rev",
         "r_arch_audit1",
+        "r_audit_acpi_firmware", /* Re-aim (w25-audit-acpi-firmware): this lane's pin mod admitted sorted */
         "r_audit_capspace", /* Re-aim (w25-audit-capspace): this lane's pin mod admitted sorted */
         "r_audit_component_parser", /* Re-aim (w25-audit-component-parser): this lane's pin mod admitted sorted */
         "r_audit_door1", /* Re-aim (audit-door-1): this lane's pin mod admitted sorted */
@@ -11897,6 +11931,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_udp_datagram", /* Re-aim (corr-w25-udp-datagram): corr pin mod admitted sorted */
         "r_corr_w25_unix_socket", /* Re-aim (corr-w25-unix-socket): corr pin mod admitted sorted */
         "r_corr_w25_unshare", /* Re-aim (corr-w25-unshare): corr pin mod admitted sorted */
+        "r_corr_w25_untyped_rev", /* Re-aim (integrator post-#764): seat restored -- union-eaten in the merge window */
         "r_corr_w25_userfaultfd", /* Re-aim (corr-w25-userfaultfd): corr pin mod admitted sorted */
         "r_corr_w25_vcpu_inject", /* Re-aim (corr-w25-vcpu-inject): corr pin mod admitted sorted */
         "r_corr_w25_vfs_links", /* Re-aim (corr-w25-vfs-links): corr pin mod admitted sorted */
@@ -11963,6 +11998,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_fix_w25_sys2_vspace", /* Re-aim (w25-sys2-vspace): sorted module admit */
         "r_fix_vmm_destroy", /* Re-aim (w25-vmm-destroy): sorted module admit */
         "r_fix_vfs_mock", /* Re-aim (w25-vfs-mock): sorted module admit */
+        "r_fix_w25_acpi_firmware", /* Re-aim (w25-fix-acpi-firmware): sorted module admit */
         "r_fix_w25_ucv_aliasing", /* Re-aim (w25-ucv-aliasing): sorted module admit */
         "r_fix_w25_broker_dropbomb", /* Re-aim (w25-broker-dropbomb): sorted module admit */
         "r_fix_w25_capspace", /* Re-aim (w25-capspace): sorted module admit */
@@ -13460,6 +13496,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-w10-ddenv-effective-scope |", /* Re-aim (rev-w10-ddenv-effective-scope): review ledger row admitted sorted */
         "| rev-w25-fix-ipc-signal-wake |", /* Re-aim (rev-w25-fix-ipc-signal-wake): review ledger row admitted sorted */
         "| rev-w25-fix-untyped-retype |", /* Re-aim (rev-w25-fix-untyped-retype): review ledger row admitted sorted */
+        "| corr-w25-untyped-rev |", /* Re-aim (integrator post-#764): seat restored -- union-eaten in the merge window */
         "| rev-w9-native-halt-console |", /* Re-aim (rev-w9-native-halt-console): review ledger row admitted sorted */
         "| rev-wave5 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
         // Re-aim (rev2-corr-echo-gate-defaults): re-review ledger row admitted sorted.
@@ -13805,6 +13842,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-fifo-pipe-rev |", /* Re-aim (rev-w25-fifo-pipe): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-fileio-persist |", /* Re-aim (w25-fileio-persist): this lane's ledger row admitted sorted */
         "| w25-fileio-persist-rev |", /* Re-aim (rev-w25-fileio-persist): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-fix-acpi-firmware |", /* Re-aim (w25-fix-acpi-firmware): this lane's ledger row admitted sorted */
         "| w25-fix-capspace-rev |", /* Re-aim (rev-w25-fix-capspace): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-fix-capspace-rev |", /* Re-aim (corr-w25-fix-capspace-rev): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-fix-component-parser |", /* Re-aim (w25-fix-component-parser): this lane's ledger row admitted sorted */
@@ -29872,3 +29910,23 @@ pub mod r_audit_vmexit_dispatch;
 // prior END-reaching reader carries the successor_admits hatch.
 /* Re-aim (w25-fix-tlb-liveness): this lane's END decl */
 pub mod r_fix_w25_tlb_liveness;
+// Lane w25-fix-acpi-firmware: heals the eight findings of
+// w25-audit-acpi-firmware (PR #760, docs/tracku/
+// AUDIT_ACPI_FIRMWARE_W1.md, `### audit-acpi-firmware` OPEN rows).
+// F-ACPI-1 shared mm::phys_window_is_device_mmio gate at every
+// firmware-declared MMIO install path (map_hpet_mmio_pages,
+// map_ecam_page, VtdRegs::extend_window, AmdRegs::map) plus the
+// map_domain_page leaf refusal; F-ACPI-2 SDT entry phys
+// ACPI-data gate in enumerate_root; F-ACPI-3 denial-carrying
+// cap refusal (DMAR structures/RMRR, IVRS blocks/IVMD);
+// F-ACPI-4 duplicate-signature warn in find_table; F-ACPI-5
+// x2APIC u32::MAX sentinel refusal; F-ACPI-6 IVMD window
+// validation; F-ACPI-7 DMAR header + IO_APIC reserved byte
+// refusal; F-ACPI-8 pm_tmr_len==0 inconsistency refusal. Lane
+// doc docs/tracku/FIX_W25_ACPI_FIRMWARE.md; sidecar
+// kernel/logs/solo-integration/fix-w25-acpi-firmware.cmd.txt;
+// evidence kernel/logs/fix-w25-acpi-firmware/; TRACK-U +1 END
+// row | w25-fix-acpi-firmware |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (w25-fix-acpi-firmware): this lane's END decl */
+pub mod r_fix_w25_acpi_firmware;

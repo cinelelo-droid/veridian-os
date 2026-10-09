@@ -107,6 +107,17 @@ pub fn parse(desc: SdtDescriptor) -> Result<DmarTable, AcpiError> {
 
     let host_address_width = bytes[SDT_HEADER_LEN];
     let flags = bytes[SDT_HEADER_LEN + 1];
+    // F-ACPI-7 (w25-fix-acpi-firmware): the DMAR fixed header's own
+    // reserved field -- the 10 bytes after host_address_width/flags --
+    // is examined with the same strictness this parser already
+    // applies to scope reserved bytes: nonzero refuses.
+    if bytes[SDT_HEADER_LEN + 2..DMAR_HEADER_LEN]
+        .iter()
+        .any(|reserved_byte| *reserved_byte != 0)
+    {
+        crate::serial_println!("[IOMMU][VT-d] DMAR header reserved bytes nonzero; table refused");
+        return Err(AcpiError::InvalidDmar);
+    }
     crate::serial_println!(
         "[IOMMU][VT-d] haw={} flags={:#04x}",
         host_address_width as u16 + 1,
@@ -144,10 +155,12 @@ pub fn parse(desc: SdtDescriptor) -> Result<DmarTable, AcpiError> {
             length,
         };
         if table.structures.push(structure).is_err() {
+            // F-ACPI-3: denial-carrying RMRR records may not
+            // truncate; refuse the table (w25-fix-acpi-firmware).
             crate::serial_println!(
-                "[IOMMU][VT-d] structure list full; remaining DMAR structures truncated"
+                "[IOMMU][VT-d] structure list full; DMAR refused (denial-record truncation)"
             );
-            break;
+            return Err(AcpiError::InvalidDmar);
         }
 
         let slice = &bytes[offset..offset + length];
@@ -175,7 +188,12 @@ pub fn parse(desc: SdtDescriptor) -> Result<DmarTable, AcpiError> {
                     rmrr.scopes.len()
                 );
                 if table.rmrrs.push(rmrr).is_err() {
-                    crate::serial_println!("[IOMMU][VT-d] RMRR list full; RMRR truncated");
+                    // F-ACPI-3: RMRRs are deny windows; dropping one
+                    // un-fences its devices -- refusal, not warn.
+                    crate::serial_println!(
+                        "[IOMMU][VT-d] RMRR list full; DMAR refused (denial-record truncation)"
+                    );
+                    return Err(AcpiError::InvalidDmar);
                 }
             }
             DMAR_STRUCT_ATSR | DMAR_STRUCT_RHSA => {

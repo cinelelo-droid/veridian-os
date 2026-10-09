@@ -192,6 +192,23 @@ fn find_table(
     entries: &Vec<SdtDescriptor, MAX_SDT_TABLES>,
     signature: Signature,
 ) -> Option<SdtDescriptor> {
+    // F-ACPI-4 (w25-fix-acpi-firmware): a duplicate signature is a
+    // firmware defect -- warn with every phys so the shadowed
+    // duplicate is never invisible. First-match keeps precedence:
+    // every caller's forward path is unchanged.
+    let mut seen = 0usize;
+    for entry in entries.iter() {
+        if entry.signature == signature {
+            seen += 1;
+            if seen > 1 {
+                crate::serial_println!(
+                    "[ACPI] duplicate signature {} phys={:#x} shadowed by first match",
+                    signature,
+                    entry.phys
+                );
+            }
+        }
+    }
     entries
         .iter()
         .copied()

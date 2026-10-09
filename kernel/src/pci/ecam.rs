@@ -327,6 +327,21 @@ fn config_phys(entry: &McfgEntry, bdf: Bdf, offset: u16) -> Result<u64, PciError
 #[cfg(not(test))]
 fn map_ecam_page(phys: u64) -> Result<(), PciError> {
     let page_phys = phys & !(PAGE_SIZE - 1);
+    // F-ACPI-1 (w25-fix-acpi-firmware): the MCFG-declared ECAM base
+    // must be device aperture per the boot memory_map -- a base over
+    // RAM would alias kernel memory through this writable leaf.
+    // Malformedness class (permanent firmware defect): EcamOverflow,
+    // not the retryable EcamTransient.
+    let Some(boot_info) = (unsafe { crate::BOOT_INFO }) else {
+        return Err(PciError::EcamOverflow);
+    };
+    if !crate::mm::phys_window_is_device_mmio(&boot_info.memory_map, page_phys, PAGE_SIZE) {
+        crate::serial_println!(
+            "[ECAM] firmware ECAM base {:#x} is not device aperture; map refused",
+            page_phys
+        );
+        return Err(PciError::EcamOverflow);
+    }
     let virt = VirtAddr::new(page_phys + DIRECT_MAP_OFFSET);
     let flags = PageFlags::PRESENT
         | PageFlags::WRITABLE
