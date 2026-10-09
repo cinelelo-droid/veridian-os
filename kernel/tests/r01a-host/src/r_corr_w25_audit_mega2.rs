@@ -298,8 +298,10 @@ mod tests {
         );
     }
 
-    /// `.expect(` census stays net-zero at 216 (two removed in
-    /// scheduler.rs, two added at the loader/reclaim call sites).
+    /// `.expect(` census stays net-zero at 215 (two removed in
+    /// scheduler.rs, two added at the loader/reclaim call sites;
+    /// the merged corr-corr-vu heal removed one further site --
+    /// 216 -> 215 verbatim-admit-drift, integrator).
     #[test]
     fn f_mg2_3_expect_census_net_zero() {
         let mut text = String::new();
@@ -311,8 +313,8 @@ mod tests {
         }
         assert_eq!(
             text.matches(".expect(").count(),
-            216,
-            ".expect( census drifted (was 216 at merged tip)"
+            215,
+            ".expect( census drifted (was 215 at merged tip)"
         );
     }
 

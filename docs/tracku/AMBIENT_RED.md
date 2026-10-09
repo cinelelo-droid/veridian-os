@@ -1819,3 +1819,39 @@ class, correct heal or ambient-accepted rationale.
   (e.g. `VcpuObject::new` arity, `take_inject_dest`, `pending_dest`).
   Heal: re-generate the staged model or re-anchor the extractor.
 - `git-state` is empty on this run: the suite ran on a clean tree.
+
+## Post-census addendum — corr-wave-25 merged tip (ae94102c6+, integrator)
+
+20 new red rows observed after the corr-corr-vu / corr-broker-dropbomb /
+corr-audit-mega2 merge wave pushed `wave1/integration` to the merged tip.
+All 20 are instances of the cataloged ambient classes (zero new classes,
+zero regressions): the corr lanes' frozen `BASE..HEAD` scope guards now
+diff through the merged heal legs' production bytes
+(interrupts.rs/svm.rs/vmx.rs/cap-space/vmm/sched/syscall-mod et al), the
+merge-base live-tracker drifted, and two pair-adjacency censuses moved.
+Heal convention: integrator re-anchors scope guards to frozen
+`BASE..LANE_HEAD` windows and re-derives the ledger cells (the
+verbatim-admit-drift / merge-base-drift / ledger-count heal classes).
+
+| test | site | failure | class |
+| --- | --- | --- | --- |
+| r_corr_w25_blk_write_path::tests::corr_scope_zero_production_bytes | kernel/tests/r01a-host/src/r_corr_w25_blk_write_path.rs:407 | corr lane authored bytes in kernel/src (merged heal legs in frozen window) | verbatim-admit-drift |
+| r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only | kernel/tests/r01a-host/src/r_corr_w25_dns_resolve.rs:416 | corr lane authored production/persona bytes (same 17-file merged-heal set) | verbatim-admit-drift |
+| r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only | kernel/tests/r01a-host/src/r_corr_w25_eventfd.rs:389 | corr lane authored production bytes (merged heal legs) | verbatim-admit-drift |
+| r_corr_w25_exit_freeze::tests::corr_scope_zero_production_bytes | kernel/tests/r01a-host/src/r_corr_w25_exit_freeze.rs:432 | corr lane authored bytes in kernel/src (merged heal legs) | verbatim-admit-drift |
+| r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only | kernel/tests/r01a-host/src/r_corr_w25_fifo_pipe.rs:348 | corr lane authored bytes in kernel/src (merged heal legs) | verbatim-admit-drift |
+| r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only | kernel/tests/r01a-host/src/r_corr_w25_fileio_persist.rs:562 | corr lane authored bytes in kernel/src (merged heal legs) | verbatim-admit-drift |
+| r_corr_w25_futex::tests::corr_scope_declared_surfaces | kernel/tests/r01a-host/src/r_corr_w25_futex.rs:390 | corr lane authored production bytes (merged heal legs) | verbatim-admit-drift |
+| r_corr_w25_ipv6::tests::corr_scope_declared_surfaces | kernel/tests/r01a-host/src/r_corr_w25_ipv6.rs:413 | corr lane authored production bytes (merged heal legs) | verbatim-admit-drift |
+| r_corr_w25_madvise::tests::corr_scope_record_surfaces_only | kernel/tests/r01a-host/src/r_corr_w25_madvise.rs:521 | corr lane authored production bytes (merged heal legs) | verbatim-admit-drift |
+| r_corr_w25_pidfd::tests::corr_scope_declared_surfaces | kernel/tests/r01a-host/src/r_corr_w25_pidfd.rs:365 | corr lane authored production bytes (merged heal legs) | verbatim-admit-drift |
+| r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes | kernel/tests/r01a-host/src/r_corr_w25_rtc_wallclock.rs:354 | corr lane authored bytes in kernel/src (merged heal legs) | verbatim-admit-drift |
+| r_corr_w25_sched::tests::corr_scope_zero_production_bytes | kernel/tests/r01a-host/src/r_corr_w25_sched.rs:303 | corr lane authored bytes in kernel/src (merged heal legs) | verbatim-admit-drift |
+| r_corr_w25_scm_rights::tests::corr_scope_record_surfaces_only | kernel/tests/r01a-host/src/r_corr_w25_scm_rights.rs:550 | corr lane authored production bytes (merged heal legs) | verbatim-admit-drift |
+| r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only | kernel/tests/r01a-host/src/r_corr_w25_signalfd.rs:387 | corr lane authored bytes in kernel/src (merged heal legs) | verbatim-admit-drift |
+| r_corr_w25_splice::tests::corr_scope_record_surfaces_only | kernel/tests/r01a-host/src/r_corr_w25_splice.rs:442 | corr lane authored bytes in kernel/src (merged heal legs) | verbatim-admit-drift |
+| r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only | kernel/tests/r01a-host/src/r_corr_w25_sysv_msq.rs:362 | corr lane authored production bytes (merged heal legs) | verbatim-admit-drift |
+| r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only | kernel/tests/r01a-host/src/r_corr_w25_sysv_shm.rs:441 | corr lane authored production bytes (merged heal legs) | verbatim-admit-drift |
+| r_corr_w25_fix_vspace_ucv::tests::corr_window_identity | kernel/tests/r01a-host/src/r_corr_w25_fix_vspace_ucv.rs:465 | merge-base drifted from the branch-time record | merge-base-drift |
+| r_corr_w25_itimer::tests::corr_bookkeeping | kernel/tests/r01a-host/src/r_corr_w25_itimer.rs:689 | corr row not pair-adjacent to the impl row (left 13786 right 13785) | ledger-count |
+| r_corr_w25_sendfile::tests::corr_bookkeeping | kernel/tests/r01a-host/src/r_corr_w25_sendfile.rs:732 | corr row not pair-adjacent to the impl row (left 13901 right 13900) | ledger-count |
