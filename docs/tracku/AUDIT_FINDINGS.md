@@ -358,6 +358,17 @@ Hostile re-verification of merge adaf5a7cf (w25-fix-pci-config chain) -- CLEAN 0
 | ID | Sev | Finding | Site | Fix lane | Status |
 |----|-----|---------|------|----------|--------|
 | F-PCFX-REV-1 | n | phys_deny push swallow -- a phys_deny-table-full push drops the denial silently (bounded; table is 16-deep) | platform/device_tree.rs phys_deny path | corr queued on next slot | OPEN |
+
+### rev-w25-fix-untyped-retype (PR #754)
+
+Hostile re-verification of merge 38b56c569 (w25-fix-untyped-retype chain) -- REVISE 0C/0M/0m/2n/2nn. All 7 heals verified correct as designed (scrub-at-carve ordering/extent/coverage, quota parent+pre-watermark, guards/fallback/new()).
+
+| ID | Sev | Finding | Site | Fix lane | Status |
+|----|-----|---------|------|----------|--------|
+| F-UR-REV-1 | n | KERNEL_OWNED_MMIO misses kernel-programmed DMAR/HPET/ECAM windows -- slot-20 foreign-untyped scan admits an overlap the fix intended to refuse | cap/space.rs guard set | corr queued | OPEN |
+| F-UR-REV-2 | n | frames table unquota'd for Frame/IoMem retype products (12,288 shared slots; F-UR-2 class, disclosed scope cut) | cap registries | corr queued | OPEN |
+| F-UR-REV-3 | nn | audit F-UR-1/2 pin anchors stale after heal | r_audit_untyped_retype.rs | healed inline post-#754 | MERGED |
+| F-UR-REV-4 | nn | up-to-1-GiB scrub under the single CAP_SPACE lock, bound unaccounted (latency/DoS residual) | untyped retype scrub arm | corr queued | OPEN |
 | F-UR-1 | M | carved phys reaches userspace unscrubbed -- `untyped.retype` is pure accounting (zero `write_bytes`), Frame arm mints bare `phys_base`, `SYS_FRAME_MAP` installs it raw, PMM never scrubs on alloc/free. `SYS_VSPACE_MAP_ANON` zeroes the identical hazard (F-22-13) -- retype is the unpatched sibling; any untyped-cap holder can read recycled phys contents | kernel/src/cap/untyped.rs:161-206, kernel/src/syscall/mod.rs:1898-2006 | w25-fix-untyped-retype | OPEN |
 | F-UR-2 | m | per-domain bound is untyped bytes while objects land in the single global CAP_SPACE registries (256 ep/notif/cnode/tcb): ~16 KiB of a 4 MiB bootstrap untyped fills the endpoint table -> cross-domain object-creation DoS, no per-domain quota | kernel/src/cap/space.rs:202-209 | w25-fix-untyped-retype | OPEN |
 | F-UR-3 | n | inverted non-RAM refusal message | untyped.rs:3091 | w25-fix-untyped-retype | OPEN (record) |

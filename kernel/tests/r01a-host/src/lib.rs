@@ -12324,6 +12324,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_fix_ipc_signal_wake", /* Re-aim (rev-w25-fix-ipc-signal-wake): review pin mod admitted sorted */
         "r_rev_w25_fix_loader", /* Re-aim (rev-w25-fix-loader): review pin mod admitted sorted */
         "r_rev_w25_fix_pci_config", /* Re-aim (rev-w25-fix-pci-config): review pin mod admitted sorted */
+        "r_rev_w25_fix_untyped_retype", /* Re-aim (rev-w25-fix-untyped-retype): review pin mod admitted sorted */
         "r_rev_w25_fix_vspace_ucv", /* Re-aim (rev-w25-fix-vspace-ucv): review pin mod admitted sorted */
         "r_rev_w25_fork_exec", /* Re-aim (rev-w25-fork-exec): review pin mod admitted sorted */
         "r_rev_w25_fspick", /* Re-aim (rev-w25-fspick): review pin mod admitted sorted */
@@ -13448,6 +13449,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-w9-iommu-nested-shadow |", /* Re-aim (rev-w9-iommu-nested-shadow): review ledger row admitted sorted */
         "| rev-w10-ddenv-effective-scope |", /* Re-aim (rev-w10-ddenv-effective-scope): review ledger row admitted sorted */
         "| rev-w25-fix-ipc-signal-wake |", /* Re-aim (rev-w25-fix-ipc-signal-wake): review ledger row admitted sorted */
+        "| rev-w25-fix-untyped-retype |", /* Re-aim (rev-w25-fix-untyped-retype): review ledger row admitted sorted */
         "| rev-w9-native-halt-console |", /* Re-aim (rev-w9-native-halt-console): review ledger row admitted sorted */
         "| rev-wave5 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
         // Re-aim (rev2-corr-echo-gate-defaults): re-review ledger row admitted sorted.
@@ -29715,6 +29717,28 @@ pub mod r_audit_component_parser;
 /* Re-aim (rev-w25-fix-pci-config): this lane's END decl */
 pub mod r_rev_w25_fix_pci_config;
 
+// rev-w25-fix-untyped-retype (`lane/rev-w25-fix-untyped-retype`):
+// the hostile re-verification of the merged
+// w25-fix-untyped-retype lane (PR #748, merge
+// `38b56c569`; parents `37ee7aaec` / `9dc435c56`) plus
+// the integrator heal `2c74ef36f` -- scrub-at-carve,
+// per-untyped registry quota, honest refusal, slot-20
+// guards, fallback deletion, `new()` removal, comment
+// correction all re-derived; VERDICT REVISE
+// 0C/0M/0m/2n/2nn (F-UR-REV-1..4: KERNEL_OWNED_MMIO
+// misses kernel-programmed DMAR/HPET/ECAM windows;
+// frames table unquota'd for Frame/IoMem; audit
+// F-UR-1/2 anchors stale; scrub bound under CAP_SPACE
+// lock unaccounted). Review doc
+// docs/tracku/reviews/w25-fix-untyped-retype-rev.md;
+// sidecar kernel/logs/solo-integration/rev-w25-fix-
+// untyped-retype.cmd.txt; evidence
+// kernel/logs/rev-w25-fix-untyped-retype/; TRACK-U +1
+// END row | rev-w25-fix-untyped-retype |. Decl at END
+// -- every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (rev-w25-fix-untyped-retype): this lane's END decl */
+pub mod r_rev_w25_fix_untyped_retype;
 // F-MAP-RET-1: acknowledgment before 4 KiB journal table-frame reclaim.
 /* Re-aim (w25-map-table-retention): chronological END decl */
 pub mod r_corr_w25_map_table_retention;
