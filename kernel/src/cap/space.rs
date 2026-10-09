@@ -5673,12 +5673,17 @@ impl CapabilitySpace {
         let frame = self
             .frame_object_mut(frame_cap.object_ref)
             .ok_or(DmaDomainError::CapSpace("Frame object missing"))?;
-        // F-CS-3: saturate, never wrap -- a count that reaches u32::MAX
-        // is retained forever because `saturating_sub` on unmap can
-        // never bring it back to 0. That direction is fail-closed
-        // (retention, never double-free); the pinned invariant is that
+        // F-CS-3: saturate, never wrap -- the pinned invariant is that
         // every increment site saturates the same way, so no path can
-        // wrap a live count to 0 or mask a double-unmap.
+        // wrap a live count to 0 in one step (a wrapping_add at MAX
+        // would instantly unpin a live frame) or mask a double-unmap.
+        // Saturation is NOT fail-closed: increments past u32::MAX are
+        // dropped, so the stored count under-counts the true refs and
+        // `saturating_sub` unwinds honestly (MAX -> MAX-1 -> ... -> 0),
+        // reaching 0 EARLY while true references remain -- premature
+        // release, the fail-open direction. Unreachable in practice
+        // (>2^32 live refs to one frame); the only defended property
+        // is never-wrap-in-one-step.
         frame.dma_ref_count = frame.dma_ref_count.saturating_add(1);
 
         // R0.8 §4 / Phase 24.5c: mark only after the mapping committed --
@@ -5834,9 +5839,11 @@ impl CapabilitySpace {
                     return Err("dma range covers no live frame");
                 }
                 let frame = self.frame_object_mut(id).unwrap();
-                // F-CS-3: saturate-retains parity with dma_domain_map --
-                // a saturated count never returns to 0, the fail-closed
-                // direction.
+                // F-CS-3: saturate parity with dma_domain_map -- the
+                // defended property is only never-wrap-in-one-step.
+                // Saturation under-counts past MAX (dropped
+                // increments), so a saturated count unwinds toward 0
+                // early -- fail-open, not retained.
                 frame.dma_ref_count = frame.dma_ref_count.saturating_add(1);
                 last_id = id;
                 retained += 1;
@@ -8710,7 +8717,9 @@ impl CapabilitySpace {
                 ));
             }
             if let Some(frame) = self.frame_object_mut(frame_handle.id) {
-                // F-CS-3: saturate-retains parity -- never wraps to 0.
+                // F-CS-3: saturate parity -- never wraps to 0 in one
+                // step; past-MAX increments are dropped (under-count),
+                // so the count unwinds to 0 early -- fail-open.
                 frame.dma_ref_count = frame.dma_ref_count.saturating_add(1);
             }
             // Mark after the claim row commits -- a failed plant is not
