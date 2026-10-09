@@ -24,7 +24,7 @@
 
 use heapless::Vec as HVec;
 
-use super::{CapabilityClass, ComponentId};
+use super::{ByteCount, CapabilityClass, ComponentId, MilliCores, OptionalLimit};
 use crate::component::validator::{MAX_CAPS_PER_COMPONENT, MAX_COMPONENTS};
 
 /// Maximum MMIO regions per component (DECIDED: symmetric with MAX_DEPS).
@@ -151,7 +151,10 @@ impl Default for CapGrantSet {
 
 /// Runtime parameters for a component.
 ///
-/// Extracted from the manifest's entrypoint and limits in S3.
+/// Extracted from the manifest's entrypoint and limits in S3. The
+/// declared resource ceilings travel here from the manifest (F-CP-4);
+/// `priority`/`stack_size_bytes`/`entry_point` remain loader/sched
+/// outputs — the schema does not declare them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RuntimeSpec {
     /// Scheduler priority (0 = highest).
@@ -160,6 +163,12 @@ pub struct RuntimeSpec {
     pub stack_size_bytes: u64,
     /// Entry point address (resolved from ELF in S3).
     pub entry_point: u64,
+    /// Declared memory ceiling (`Unspecified` = none declared).
+    pub memory_limit: OptionalLimit<ByteCount>,
+    /// Declared CPU ceiling (`Unspecified` = none declared).
+    pub cpu_limit: OptionalLimit<MilliCores>,
+    /// Declared storage ceiling (`Unspecified` = none declared).
+    pub storage_limit: OptionalLimit<ByteCount>,
 }
 
 impl Default for RuntimeSpec {
@@ -168,6 +177,9 @@ impl Default for RuntimeSpec {
             priority: 0,
             stack_size_bytes: 0,
             entry_point: 0,
+            memory_limit: OptionalLimit::Unspecified,
+            cpu_limit: OptionalLimit::Unspecified,
+            storage_limit: OptionalLimit::Unspecified,
         }
     }
 }
