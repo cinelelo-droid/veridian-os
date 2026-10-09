@@ -1,0 +1,16 @@
+rev-w25-heal-ambient20 merge-base re-anchor status (F-HA20-1)
+==============================================================
+heal merge 7c88d58f1 parents: 0ca9b8157 + 393bac8f3
+heal lane fork tip: 0e07b96d4b39f55a42b3fee22c3e5161a5a81f79
+pidfd MERGE_BASE const: 0e07b96d4b39f55a42b3fee22c3e5161a5a81f79
+fix_vspace_ucv BASE_SHA const: 0e07b96d4
+live merge_base() at reviewed tip 4e2ff5df8: 4e2ff5df8a32123db5a3c1dba31595bce86f23b4
+
+=> both re-anchors pin live-resolving asserts to the heal
+   lane's own fork tip; red since merge 7c88d58f1 itself
+   (verified empirically: pidfd corr_scope_declared_surfaces
+   left=4e2ff5df8 right=0e07b96d4; fix_vspace_ucv
+   corr_window_identity "merge-base drifted").
+   Frozen window endpoints stay consistent: merge-base
+   bae339c7d 59ce97049 = bae339c7df80332952ae3a5b34bb666a06b4f04b
+   (the durable anchor shape F-HA20-1's defect pin asserts).

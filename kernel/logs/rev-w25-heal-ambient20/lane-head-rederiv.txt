@@ -1,0 +1,38 @@
+rev-w25-heal-ambient20 LANE_HEAD/BASE re-derivation (verify item 1)
+=====================================================================
+For each healed re-scope: MERGE = the named corr lane's own
+integration merge (the merge whose ^2 carried the lane head);
+LANE_HEAD must equal `git rev-parse MERGE^2`; BASE must equal
+`git merge-base MERGE^1 MERGE^2`. The ipv6/sched/sysv_msq pin
+files reached first-parent via later union grafts
+(corr-w25-seccomp union 2c0b00781, feat/w25-dns-resolve union
+d4cb8b158) so the lanes' own integration merges are named
+directly. All 16 verified exact.
+blk_write_path merge=0f181d5e7 LANE_HEAD=2f4a508ff BASE=46efd095a -> ^2=2f4a508ff mb=46efd095a [MATCH]
+dns_resolve merge=44471e336 LANE_HEAD=87dd1950b BASE=9efdc3137 -> ^2=87dd1950b mb=9efdc3137 [MATCH]
+eventfd merge=2bc961864 LANE_HEAD=57260240a BASE=df79c9ef7 -> ^2=57260240a mb=df79c9ef7 [MATCH]
+exit_freeze merge=6841cad71 LANE_HEAD=465aa11f2 BASE=4743cfa20 -> ^2=465aa11f2 mb=4743cfa20 [MATCH]
+fifo_pipe merge=436673d2b LANE_HEAD=9e3a1d1ea BASE=a75b429b9 -> ^2=9e3a1d1ea mb=a75b429b9 [MATCH]
+fileio_persist merge=62bea4dad LANE_HEAD=50922ec1e BASE=2382535c6 -> ^2=50922ec1e mb=2382535c6 [MATCH]
+futex merge=db37bfcf6 LANE_HEAD=6c7ff33f8 BASE=287bcffe5 -> ^2=6c7ff33f8 mb=287bcffe5 [MATCH]
+ipv6 merge=21dfae959 LANE_HEAD=ef629bd02 BASE=42e2c5aad -> ^2=ef629bd02 mb=42e2c5aad [MATCH]
+madvise merge=487b25b25 LANE_HEAD=378c6608b BASE=89de722c5 -> ^2=378c6608b mb=89de722c5 [MATCH]
+rtc_wallclock merge=457603047 LANE_HEAD=2ce68da0b BASE=c202a613e -> ^2=2ce68da0b mb=c202a613e [MATCH]
+sched merge=61dcd4de93 LANE_HEAD=935d6f876 BASE=e84a710c5 -> ^2=935d6f876 mb=e84a710c5 [MATCH]
+scm_rights merge=336d76130 LANE_HEAD=52ea7fe8a BASE=91283b8ca -> ^2=52ea7fe8a mb=91283b8ca [MATCH]
+signalfd merge=d5efe7493 LANE_HEAD=c6f39b683 BASE=44f642181 -> ^2=c6f39b683 mb=44f642181 [MATCH]
+splice merge=7accd28ca LANE_HEAD=da7377d07 BASE=4ce57e000 -> ^2=da7377d07 mb=4ce57e000 [MATCH]
+sysv_msq merge=4fc4e7a4d LANE_HEAD=3f74c3e77 BASE=36c8ac12e -> ^2=3f74c3e77 mb=36c8ac12e [MATCH]
+sysv_shm merge=60160baa9 LANE_HEAD=a14fc8f53 BASE=4a61d37da -> ^2=a14fc8f53 mb=4a61d37da [MATCH]
+
+Content-commit convention (verify item 1, second half):
+- pidfd: integration merge fea32d094 ^2=02a8839dd (lane tip),
+  merge-base = a4483279b == pinned BASE_SHA; pinned LANE_HEAD
+  e11b33b2e is a declared content commit; the 4 commits above
+  it touch only {r_corr_w25_pidfd.rs, corr sidecar, corr logs}.
+- fix_vspace_ucv: integration merge 3e776e238 merge-base =
+  bae339c7d == pinned LANE_FORK; pinned LANE_HEAD 59ce97049
+  is a declared content commit; the 2 commits above it touch
+  {r_corr_w25_fix_vspace_ucv.rs, lib.rs, sidecar, corr logs} plus a
+  disclosed fmt reflow on declared defect files kernel/src/mm/vmm.rs +
+  kernel/src/syscall/mod.rs (30cd0bebc subject line) -- honest.

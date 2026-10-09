@@ -1,0 +1,23 @@
+rev-w25-heal-ambient20 AMBIENT_RED fold audit (verify item 5)
+==============================================================
+Deleted at 7c88d58f1: the 20-row addendum table (test | site |
+failure | class). Fold prose (post-merge) carries: all three
+class names, 17/1/2 counts (F-HA20-3: true partition is
+16/2/2 -- pidfd's :365 row was its live merge_base tracker,
+a merge-base-drift signature, recorded verbatim-admit-drift
+with a foreign-bytes failure text a frozen window cannot
+produce), 0e07b96d4 for both re-anchors, both census
+descriptions, "Verified green at lane head" qualifier, and a
+disclosed 5-name left-red list (all 5 confirmed red at tip).
+Per-row site/failure detail is history-only (F-HA20-4) --
+HEAL_AMBIENT20_LOG.md carries pin/file/window/result columns.
+
+Deleted table's pidfd row (the mislabeled one), verbatim
+from 7c88d58f1^1:docs/tracku/AMBIENT_RED.md:
+| r_corr_w25_pidfd::tests::corr_scope_declared_surfaces |
+  kernel/tests/r01a-host/src/r_corr_w25_pidfd.rs:365 |
+  corr lane authored production bytes (merged heal legs) |
+  verbatim-admit-drift |
+Site :365 is the `assert_eq!(merge_base(), MERGE_BASE)` line
+in the pre-heal file -- the panic site proves the failure was
+the live tracker, not a window admit.

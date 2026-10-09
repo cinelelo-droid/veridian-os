@@ -1,0 +1,63 @@
+LANE: rev-w25-heal-ambient20
+TIMESTAMP: 2026-10-09 (UTC)
+RUNNER: devin session rev-w25-heal-ambient20 (hostile review lane)
+BASE: wave1/integration tip 4e2ff5df8 (reviewed heal merge
+  7c88d58f1, parents 0ca9b8157 + 393bac8f3, fork 0e07b96d4)
+BRANCH: rev/w25-heal-ambient20
+PR: <pending>
+VERDICT: REVISE -- 0C/0M/0m/2n/2nn (F-HA20-1..4)
+
+HOSTILE METHOD: nothing trusted from the lane's docs or log.
+Every re-scoped LANE_HEAD recomputed as `rev-parse MERGE^2`
+of the named corr lane's own integration merge (16 triples,
+incl. ipv6/sched/sysv_msq resolved past the union grafts
+2c0b00781 + d4cb8b158); every BASE recomputed as
+`merge-base MERGE^1 MERGE^2`; every frozen window's
+`diff --name-only BASE..LANE_HEAD` re-run and compared to a
+recorded set (18 windows, incl. honestly declared production
+bytes); both content-commit lanes' post-LANE_HEAD commits
+enumerated and confined; the lane delta re-diffed (47
+record/test files, zero kernel/src); AMBIENT_RED fold
+re-read plus the deleted table recovered at 7c88d58f1^1;
+itimer/sendfile ROWS adjacency counted live; per-row healed
+green state re-run at the merged tip (16 frozen heals durable
+green; the 2 merge-base re-anchors red again at tip -- both
+born red at the merge itself; the 5 disclosed ambient rows
+confirmed still red; the two censuses green).
+
+REVIEW INVOCATION: see docs/tracku/reviews/w25-heal-ambient20.md
+(HOSTILE METHOD section) for the full command list.
+
+EVIDENCE: kernel/logs/rev-w25-heal-ambient20/
+  lane-delta.txt        heal-merge parents + 47-file delta
+  lane-head-rederiv.txt 16 merge/^2/BASE triples + content-commit notes
+  window-contents.txt   18 BASE..LANE_HEAD name-only diffs
+  reanchor-status.txt   0e07b96d4 fork-tip identity + live-vs-frozen
+  census-rederiv.txt    ROWS impl<rev<corr adjacency positions
+  ambient-fold.txt      fold audit + deleted-table pidfd row verbatim
+  own-pins.log          r_rev_w25_heal_ambient20 module run
+  base-tips.txt / failed-{base,head}.txt / comm-{base,head}.txt
+                        paired suite evidence (below)
+
+GATES:
+1. cargo test --lib r_rev_w25_heal_ambient20  (this module:
+   8 green + 4 expected-red defect_* pins) -> own-pins.log
+2. Paired suite at BASE=4e2ff5df8 vs HEAD: healed-module
+   greens durable, defect pins red on both sides.
+3. rustfmt --edition 2021 r_rev_w25_heal_ambient20.rs -- clean
+4. US-ASCII on all authored files -- clean
+5. bash tools/check-abi-freeze.sh -- see comm-*.txt
+
+PAIRED ATTRIBUTION: BASE 4e2ff5df8 (reviewed tip) vs HEAD
+(this branch). Delta = review-doc + pin + admits + evidence
++ sidecar; zero production bytes, so suite attribution is
+identical aside from this lane's own module.
+
+RESIDUALS (still red at tip, all disclosed):
+  r_corr_w25_pidfd::corr_scope_declared_surfaces (F-HA20-1)
+  r_corr_w25_fix_vspace_ucv::corr_window_identity (F-HA20-1)
+  r_corr_w25_sched::corr_rev2_mods_rows_sorted_admit
+  r_corr_w25_sysv_msq::corr_rev2_healed_by_integrator
+  r_corr_w25_itimer::corr_rev4_merged_frame_provenance
+  r_corr_w25_futex_waitv::corr_scope_declared_surfaces
+  r_corr_w25_sched_attr::corr_scope_declared_surfaces
