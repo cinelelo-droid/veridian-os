@@ -548,16 +548,20 @@ mod tests {
     #[test]
     fn rev_census_cells_rederived() {
         let tr = read_anchor(TRACKER);
+        // Re-aim (merge-rev-w25-fix-capspace integrator): 1,152 live
+        // (1,151 pre-merge tip + own END row).
         assert_eq!(
             tr.lines().filter(|l| l.starts_with("| ")).count(),
-            1_147,
-            "TRACK-U row census drifted (1,146 reviewed + this lane's END row)"
+            1_152,
+            "TRACK-U row census drifted"
         );
         let lib = read_anchor(LIB_RS);
+        // Re-aim (merge-rev-w25-fix-capspace integrator): 1,365 live
+        // (1,364 pre-merge tip + own decl).
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_360,
-            "pub mod decl census drifted (1,359 reviewed + this lane's decl)"
+            1_365,
+            "pub mod decl census drifted"
         );
         let mut sites = 0usize;
         for e in fs::read_dir(anchor_path(SRC_DIR)).unwrap() {
@@ -567,11 +571,12 @@ mod tests {
                 sites += t.matches("fn defect_").count();
             }
         }
-        // 6 sites in this file: 5 authored defect pins + 1
-        // self-referential census-code mention.
+        // Re-aim (merge-rev-w25-fix-capspace integrator): 1,136 live
+        // (1,130 pre-merge tip + this lane's 6 sites: 5 authored
+        // defect pins + 1 self-referential census-code mention).
         assert_eq!(
-            sites, 1_125,
-            "defect-site census drifted (1,119 reviewed + this lane's 6)"
+            sites, 1_136,
+            "defect-site census drifted"
         );
         // Cap-scope 8-file census (the audit's set).
         let scope: usize = [

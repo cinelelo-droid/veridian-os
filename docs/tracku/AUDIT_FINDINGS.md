@@ -220,6 +220,16 @@ F-CFG-8 (capability-scan bound) — MERGED @2dcf8d5df · F-INJ-2/3/4 (event inje
 
 ## Resolution protocol
 
+### rev-w25-fix-capspace (PR #736) -- hostile review of fix-w25-capspace: REVISE 0C/0M/0m/2n/3nn
+
+| id | sev | finding | site | fix lane | status |
+|----|-----|---------|------|----------|--------|
+| F-CFX-REV-1 | n | F-CS-3 space.rs comments claim saturating refcount is fail-CLOSED "retained forever" -- mechanically inverted (saturating_sub unwinds to 0; stored MAX under-counts -> 0 early -> premature reclaim = fail-OPEN; true property is never-wrap only) | kernel/src/cap/space.rs:5676-5681,5837-5840,8713-8714 | corr-w25-fix-capspace-rev | OPEN |
+| F-CFX-REV-2 | n | integrator heal 1054b35f2 re-aim coverage incomplete: 4 sibling/own pins still bind healed-away literals (r_fix_w25_capspace::fix_audit_pin_untouched_and_flips pre-heal needles; r39_2_audit parity cite; r39_2_corr checked_add needle; r_cnode_rev1 pre-heal insert shape) | kernel/tests/r01a-host/src/r_fix_w25_capspace.rs:395-440, r39_2_audit.rs:114, r39_2_corr.rs:153, r_cnode_rev1.rs:207 | corr-w25-fix-capspace-rev | OPEN |
+| F-CFX-REV-3 | nn | F-CS-1 defect premise vacuous: no path queues a NODE_GEN_RETIRED node on the free list (free RETIRED arm never pushes; alloc pops only gen<MAX; init runs once at boot pre-retirement) -- skip loop is honest dead-code hardening but comment claims reachable premise; audit F-CS-1 severity overstated | kernel/src/cap/cdt.rs:408-417,432-442,456-468,151-170 | corr-w25-fix-capspace-rev | OPEN |
+| F-CFX-REV-4 | nn | retired-ghost accounting asymmetric: parked retired node stays allocated+counted while freed retired node un-counts (available() overstates arena) -- convention split should align to park's keep-counted | kernel/src/cap/cdt.rs:413-416 vs 458-468 | corr-w25-fix-capspace-rev | OPEN |
+| F-CFX-REV-5 | nn | TRACK-U `| w25-capspace |` row claims pin has "9 tests" -- r_fix_w25_capspace carries 11 #[test] fns | TRACK-U-NATIVE-USERLAND.md row `| w25-capspace |` | corr-w25-fix-capspace-rev | OPEN |
+
 - Integrator updates Status on each merge: IN-LANE at dispatch, MERGED with the merge SHA at landing.
 - CONDITIONAL findings get an architect ruling recorded here before a fix lane is dispatched.
 - BENIGN findings stay listed (evidence recorded) but consume no lane capacity.
