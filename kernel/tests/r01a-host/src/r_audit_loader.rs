@@ -151,30 +151,33 @@ mod tests {
                 .lines()
                 .count();
         }
-        assert_eq!(lines, 18_981, "scope line total drifted");
+        // Re-aim (fix-w25-loader merged @1e6bee0e8, integrator): live
+        // recount at merged tip -- the fix's own +99 scope lines and
+        // lexical deltas re-derived below (doc totals stay verbatim-admit).
+        assert_eq!(lines, 19_080, "scope line total drifted");
         for (needle, n) in [
             ("unsafe {", 10usize),
             ("unwrap()", 281),
-            (".expect(", 37),
+            (".expect(", 31),
             ("panic!", 40),
             ("unreachable!", 2),
-            ("checked_add", 38),
+            ("checked_add", 39),
             ("checked_sub", 2),
             ("checked_mul", 9),
             ("wrapping_", 2),
-            ("saturating_", 53),
-            (" as u64", 25),
+            ("saturating_", 52),
+            (" as u64", 24),
             (" as u32", 50),
             (" as u16", 111),
-            (" as usize", 247),
+            (" as usize", 244),
             (" as u8", 24),
             ("copy_nonoverlapping", 2),
             ("read_unaligned", 3),
             ("copy_from_slice", 30),
-            ("map_page", 10),
-            ("let _ =", 10),
+            ("map_page", 11),
+            ("let _ =", 12),
             ("Sha256", 15),
-            ("NO_EXECUTE", 8),
+            ("NO_EXECUTE", 10),
             ("verify_hash_match", 6),
         ] {
             assert_eq!(
@@ -255,29 +258,33 @@ mod tests {
     /// F-LD-5: the three `.expect` panic sites inside `load_elf`
     /// (remap / frame alloc / map) -- the pin asserts all three
     /// strings.
+    ///
+    /// Re-aim (fix-w25-loader merged @1e6bee0e8, integrator): all five
+    /// findings healed -- the pin now asserts the FIXED states.
     #[test]
     fn defect_state_pins() {
         let loader_mod =
             std::fs::read_to_string(repo_root().join("kernel/src/loader/mod.rs")).expect("mod.rs");
+        // F-LD-1 fixed: checked page-count + bounded window + rollback
+        // unmap on mid-loop failure; no panic-on-map leg.
         assert!(
-            loader_mod.contains(
-                "let pages = (size as usize + PAGE_SIZE as usize - 1) / PAGE_SIZE as usize;"
-            ),
-            "F-LD-1 healed: initramfs page count no longer uses the wrapping add -- re-aim this pin"
+            loader_mod.contains("size.checked_add(PAGE_SIZE - 1)?")
+                && loader_mod.contains("INITRAMFS_USER_VA.checked_add(len)")
+                && loader_mod.contains(".unmap_page(VirtAddr(INITRAMFS_USER_VA + i * PAGE_SIZE))"),
+            "F-LD-1 regressed: checked/bounded initramfs window or rollback unmap drifted"
         );
+        // F-LD-2 fixed: initramfs + inventory publish maps carry
+        // NO_EXECUTE like the telemetry arm.
         assert!(
-            loader_mod.contains(".expect(\"Failed to map initramfs page\")"),
-            "F-LD-1: initramfs map panic site drifted"
-        );
-        assert!(
-            loader_mod.contains("let tar_flags = PageFlags::PRESENT | PageFlags::USER;"),
-            "F-LD-2 healed: initramfs map gained NO_EXECUTE -- re-aim this pin"
+            loader_mod
+                .contains("PageFlags::PRESENT | PageFlags::USER | PageFlags::NO_EXECUTE"),
+            "F-LD-2 regressed: initramfs map lost NO_EXECUTE"
         );
         let inventory = std::fs::read_to_string(repo_root().join("kernel/src/loader/inventory.rs"))
             .expect("inventory.rs");
         assert!(
-            inventory.contains("PageFlags::PRESENT | PageFlags::USER,"),
-            "F-LD-2 healed: inventory publish map gained NO_EXECUTE -- re-aim this pin"
+            inventory.contains("PageFlags::PRESENT | PageFlags::USER | PageFlags::NO_EXECUTE,"),
+            "F-LD-2 regressed: inventory publish map lost NO_EXECUTE"
         );
         let consumer =
             std::fs::read_to_string(repo_root().join("kernel/src/component/consumer.rs"))
@@ -289,9 +296,10 @@ mod tests {
             .find("crate::sched::scheduler::create_user_thread(")
             .expect("create_user_thread call");
         let call = &spawn[cut..cut + 400];
+        // F-LD-3 fixed: spawn_component passes the -8 ABI-aligned RSP.
         assert!(
-            call.contains("STACK_TOP,") && !call.contains("STACK_TOP - 8"),
-            "F-LD-3 healed: spawn_component initial RSP now carries the -8 ABI fix -- re-aim this pin"
+            call.contains("STACK_TOP - 8"),
+            "F-LD-3 regressed: spawn_component initial RSP lost the -8 ABI fix"
         );
         assert!(
             loader_mod.contains("stack_top.0 - 8"),
@@ -299,30 +307,31 @@ mod tests {
         );
         let elf =
             std::fs::read_to_string(repo_root().join("kernel/src/loader/elf.rs")).expect("elf.rs");
+        // F-LD-4 fixed: e_entry must land inside a PF_X segment's byte
+        // range (entry_in_exec_segment armed, consulted post-loop) and
+        // p_flags == 0 segments materialize nothing.
         assert!(
-            elf.contains("header.e_entry >= p.vaddr_page")
-                && elf.contains("header.e_entry < p.vaddr_page.saturating_add(PAGE_SIZE as u64)"),
-            "F-LD-4 healed: entry check is no longer page-granular -- re-aim this pin"
+            elf.contains("if phdr.p_flags == 0")
+                && elf.contains("entry_in_exec_segment = true")
+                && elf.contains("if !entry_in_exec_segment"),
+            "F-LD-4 regressed: exec byte-range entry gate or p_flags=0 skip drifted"
         );
-        let spf = &elf[elf
-            .find("fn segment_page_flags")
-            .expect("segment_page_flags")..];
-        let spf_end = spf.find("fn merge_page_flags").expect("merge_page_flags");
-        let spf = &spf[..spf_end];
-        assert!(
-            spf.contains("PageFlags::USER | PageFlags::PRESENT | PageFlags::ACCESSED"),
-            "F-LD-4: p_flags=0 widening base drifted"
-        );
+        // F-LD-5 fixed: load_elf returns honest errors instead of
+        // panicking -- the three panic sites are gone.
         for site in [
             ".expect(\"Failed to remap ELF segment page\")",
             ".expect(\"Failed to allocate physical frame for ELF segment\")",
             ".expect(\"Failed to map ELF segment page\")",
         ] {
             assert!(
-                elf.contains(site),
-                "F-LD-5 healed: load_elf panic site `{site}` gone -- re-aim this pin"
+                !elf.contains(site),
+                "F-LD-5 regressed: load_elf panic site `{site}` back"
             );
         }
+        assert!(
+            elf.contains("serial_println!(\"[ELF] Failed to remap ELF segment page\");"),
+            "F-LD-5 regressed: honest error-report arm drifted"
+        );
     }
 
     /// Zero production bytes changed: the lane's authored window

@@ -268,14 +268,13 @@ mod tests {
             c_am < a_mg,
             "corr decl seats pair-adjacent before its audit lane's decl"
         );
-        // TRACK-U row census: 1,146 live at merged tip
-        // (1,141 re-anchored + audit-capspace/corr-mega2-rev/
-        // rev-heal-ambient20/fix-virtio-dev/fix-capspace END
-        // rows) -- verbatim-admit-drift heal, integrator.
+        // TRACK-U row census: 1,150 live at merged tip
+        // (re-anchored +1 | w25-loader | @1e6bee0e8 --
+        // verbatim-admit-drift heal, integrator).
         assert_eq!(
             tr.lines().filter(|l| l.starts_with("| ")).count(),
-            1_146,
-            "TRACK-U rows: 1,137 audited + own END row + 8 later landings"
+            1_150,
+            "TRACK-U rows: 1,137 audited + own END row + later landings"
         );
     }
 
@@ -286,10 +285,9 @@ mod tests {
     fn decl_census() {
         let lib = read_anchor(LIB);
         let decls: Vec<&str> = lib.lines().filter(|l| l.starts_with("pub mod ")).collect();
-        // verbatim-admit-drift heal, integrator: 1,354 -> 1,359
-        // (+audit-capspace, corr-mega2-rev, rev-heal-ambient20,
-        // fix-virtio-dev, fix-capspace decls at merged tip).
-        assert_eq!(decls.len(), 1_359, "pub mod decl census");
+        // verbatim-admit-drift heal, integrator: 1,359 -> 1,363
+        // (+fix-w25-loader decl at merged tip @1e6bee0e8).
+        assert_eq!(decls.len(), 1_363, "pub mod decl census");
         let mut sorted: Vec<&str> = decls.clone();
         sorted.sort_unstable();
         for w in sorted.windows(2) {
@@ -329,11 +327,11 @@ mod tests {
                 sites += t.matches("fn defect_").count();
             }
         }
-        // verbatim-admit-drift heal, integrator: 1,110 -> 1,115
-        // (+capspace/corr-mega2-rev/rev-heal-ambient20 defect sites).
+        // verbatim-admit-drift heal, integrator: 1,115 -> 1,123
+        // (+rev-w25-virtio-dev defect_n_vdrev text sites).
         assert_eq!(
             sites,
-            1_115 + OWN_FILE_DEFECT_SITES,
+            1_123 + OWN_FILE_DEFECT_SITES,
             "whole-tree defect-site census"
         );
     }
@@ -396,16 +394,18 @@ mod tests {
             text.push_str(&t);
             text.push('\n');
         }
-        assert_eq!(text.matches(".expect(").count(), 215, ".expect( census");
+        // verbatim-admit-drift heal, integrator: .expect( 215 -> 209
+        // (fix-w25-loader honest-error conversions in elf.rs/mod.rs).
+        assert_eq!(text.matches(".expect(").count(), 209, ".expect( census");
         assert_eq!(text.matches("unsafe {").count(), 657, "unsafe{{ census");
-        // verbatim-admit-drift heal, integrator: 167,177 ->
-        // 167,220 (+43 fix-capspace cdt/space heal legs).
-        assert_eq!(total_loc, 167_220, "kernel/src total loc");
+        // verbatim-admit-drift heal, integrator: 167,220 ->
+        // 167,319 (+99 fix-w25-loader heal legs).
+        assert_eq!(total_loc, 167_319, "kernel/src total loc");
         assert_eq!(arch_loc, 20_180, "kernel/src/arch loc");
         assert_eq!(mm_loc, 6_804, "kernel/src/mm loc");
         // R0_14 statement cells agree.
         let r0 = read_anchor("docs/ring0/R0_14_TCB_STATEMENT.md");
-        for cell in ["167,220", "20,180", "6,804"] {
+        for cell in ["167,319", "20,180", "6,804"] {
             assert!(r0.contains(cell), "R0_14 must carry {cell}");
         }
         // LANE_HEAD frozen-window pattern: the audit pin
