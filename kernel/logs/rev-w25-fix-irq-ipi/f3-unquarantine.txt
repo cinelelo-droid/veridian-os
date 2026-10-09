@@ -1,0 +1,55 @@
+== F-IRQ-3: unquarantine_tlb_cpu + pulse ==
+/// is covered by the normal IPI -> CR3-reload path. A CPU that still
+/// cannot ack is re-quarantined by the same ack deadline that evicted
+/// it, so the fail-closed bound is unchanged. The boot-time re-add leg
+/// stays refused (F-FTLB-REV-1: it cannot flush — this door can and
+/// does).
+pub fn unquarantine_tlb_cpu(cpu: usize) -> bool {
+    let Some(bit) = cpu_bit(cpu) else {
+        return false;
+    };
+    if QUARANTINED_TLB_CPUS.load(Ordering::Acquire) & bit == 0 {
+        return false;
+    }
+    ONLINE_TLB_CPUS.fetch_or(bit, Ordering::AcqRel);
+    // Full local TLB flush — a same-value CR3 reload drops every
+    // non-global stale translation the eviction window left behind.
+    // SAFETY: `mov cr3` -- privileged op; a same-value reload is the
+    // defined full flush the shootdown handler itself uses.
+    unsafe {
+        let cr3: u64;
+        core::arch::asm!("mov {}, cr3", out(reg) cr3, options(nomem, nostack));
+        core::arch::asm!("mov cr3, {}", in(reg) cr3, options(nostack));
+    }
+    QUARANTINED_TLB_CPUS.fetch_and(!bit, Ordering::AcqRel);
+    true
+}
+
+/// F-IRQ-3: the liveness pulse — called from each CPU's own LAPIC
+/// tick. A live-but-evicted CPU re-onboards here (its own flush is the
+/// only sound one); a truly wedged CPU never ticks, so its quarantine
+/// still binds.
+pub fn maybe_reonboard_tlb_cpu() {
+    let _ = unquarantine_tlb_cpu(current_cpu_index());
+}
+
+/// F-TLB-7: is a deferred stale-mark for `root` still armed? The scheduler
+/// consults this next to `tlb_stale` on every dispatch so a thread whose
+/// sweep has not drained yet is force-flushed anyway -- the arm..drain
+/// window is closed by construction.
+pub fn stale_sweep_pending_for(root: PhysAddr) -> bool {
+    if PENDING_STALE_COUNT.load(Ordering::Acquire) == 0 {
+        return false;
+    }
+    let root_u64 = root.as_u64();
+    PENDING_STALE_SWEEPS
+        .iter()
+        .any(|slot| slot.load(Ordering::Acquire) & !0xFFF == root_u64)
+}
+
+/// F-TLB-7: record a completed vspace shootdown's stale-mark target. The
+/// sweep itself is deferred to `drain_stale_sweeps` so it never runs under
+/// the caller's `PAGE_TABLE_EDIT_LOCK`. Bit 0 marks the slot armed; roots
+== pulse site ==
+kernel/src/arch/x86_64/timer.rs:86:    crate::mm::tlb::maybe_reonboard_tlb_cpu();
+kernel/src/mm/tlb.rs:450:pub fn maybe_reonboard_tlb_cpu() {

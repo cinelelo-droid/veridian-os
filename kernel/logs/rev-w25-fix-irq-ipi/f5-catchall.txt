@@ -1,0 +1,75 @@
+== F-IRQ-5: idt dispatch arms ==
+            let irq = (frame.vector - 32) as u8;
+            // F-IRQ-6: mask-on-arrival applies only to LEVEL-triggered
+            // lines. A level RTE re-delivers the still-asserted input
+            // after EOI unless masked, so masking is the storm
+            // prevention there (`SYS_IRQ_ACK` re-arms by unmasking the
+            // same line). An edge RTE latches exactly one edge per
+            // assertion with no queue — masking on arrival silently
+            // drops every edge that lands while an ack is pending,
+            // which is how sharer-less lines still lose interrupts
+            // (and under the singleton-per-line policy, one bound
+            // line's mask once suppressed every same-IRQ sharer too).
+            // Edge lines deliver edge -> queue -> EOI with no mask;
+            // their re-arm is implicit.
+            // (dispatch lines are 1..=119 — inside the RTE index
+            // bound — so this cannot fail).
+            if super::ioapic::line_is_level(u16::from(irq)) {
+                let _ = super::ioapic::mask(u16::from(irq));
+            }
+            crate::syscall::trigger_hardware_interrupt(irq);
+            // SAFETY: `lapic` names the LAPIC MMIO window (0xFEE0_0000 + direct map); 0xB0 is the EOI register.
+            unsafe {
+                // Send EOI to Local APIC
+                let lapic = (0xFEE00000u64 + crate::mm::address::DIRECT_MAP_OFFSET) as *mut u32;
+                lapic.add(0xB0 / 4).write_volatile(0);
+            }
+        }
+        // A-36-2 (DQ-36-5(a)): the reserved MSI/MSI-X band — a delivered
+        // vector routes straight to its binding's `signal_and_consume`.
+        // Edge-triggered: no RTE exists to mask; re-arm is the driver's
+        // `SYS_IRQ_ACK` on the minted cap.
+        152..=167 => {
+            crate::syscall::trigger_hardware_interrupt(frame.vector as u8);
+            // SAFETY: `lapic` names the LAPIC MMIO window (0xFEE0_0000 + direct map); 0xB0 is the EOI register.
+            unsafe {
+                // Send EOI to Local APIC
+                let lapic = (0xFEE00000u64 + crate::mm::address::DIRECT_MAP_OFFSET) as *mut u32;
+                lapic.add(0xB0 / 4).write_volatile(0);
+            }
+        }
+        250 => {
+            // Preemption IPI
+            // SAFETY: `lapic` names the LAPIC MMIO window (0xFEE0_0000 + direct map); 0xB0 is the EOI register.
+            unsafe {
+                // Send EOI to APIC
+                let lapic = (0xFEE00000u64 + crate::mm::address::DIRECT_MAP_OFFSET) as *mut u32;
+                lapic.add(0xB0 / 4).write_volatile(0);
+            }
+            // Trigger preemption yield -- fix-w25-sched-smp (F-SCHED-4):
+            // the IPI arm never takes a blocking queue acquisition in
+            // hardirq; a contended queue defers the reschedule to the
+            // next timer tick or drain point.
+            crate::sched::scheduler::yield_now_from_ipi();
+        }
+        251 => {
+            // Acknowledge the published TLB request after local invalidation.
+            crate::mm::tlb::handle_tlb_shootdown_ipi();
+            // SAFETY: `lapic` names the LAPIC MMIO window (0xFEE0_0000 + direct map); 0xB0 is the EOI register.
+            unsafe {
+                // Send EOI to APIC
+                let lapic = (0xFEE00000u64 + crate::mm::address::DIRECT_MAP_OFFSET) as *mut u32;
+                lapic.add(0xB0 / 4).write_volatile(0);
+== catch-all ==
+19:static STRAY_VECTOR_LOGGED: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
+303:        // F-IRQ-5: the unassigned delivery band 168..=249 and the
+304:        // spurious vector 255 have real gates now. A stray LAPIC
+312:        168..=249 | 255 => {
+316:            if STRAY_VECTOR_LOGGED[slot].fetch_or(bit, Ordering::Relaxed) & bit == 0 {
+515:// band 168..=249 and the spurious vector 255 — every vector the LAPIC
+600:isr_no_error!(isr_255, 255);
+683:        // 255 = spurious)
+686:        // F-IRQ-5: stray-delivery catch-all vectors 168..=249 and the
+687:        // spurious vector 255 — a misdelivery now journals + EOIs +
+705:        // The SVR programs the spurious vector to 255 — it needs a
+707:        set(255, isr_255, 0);

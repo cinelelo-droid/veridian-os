@@ -1,0 +1,44 @@
+== F-IRQ-7: emergency_write usage ==
+88
+91
+== residual serial_println! inside exception handlers (defect surface) ==
+104:    crate::serial_println!("[EXCEPTION] #DE Division Error at RIP={:#018x}", frame.rip);
+105:    crate::serial_println!("            This is fatal — halting.");
+120:    crate::serial_println!("[EXCEPTION] #DB Debug at RIP={:#018x}", frame.rip);
+127:    // `serial_println!` path would deadlock mid-NMI, so the record
+149:    crate::serial_println!("[EXCEPTION] #BP Breakpoint at RIP={:#018x}", frame.rip);
+155:    crate::serial_println!("[EXCEPTION] #OF Overflow at RIP={:#018x}", frame.rip);
+162:    crate::serial_println!(
+178:    crate::serial_println!("╔══════════════════════════════════════════╗");
+179:    crate::serial_println!("║     INVALID OPCODE (#UD)                 ║");
+180:    crate::serial_println!("╠══════════════════════════════════════════╣");
+181:    crate::serial_println!("║ RIP:    {:#018x}             ║", frame.rip);
+182:    crate::serial_println!("║ RSP:    {:#018x}             ║", frame.rsp);
+183:    crate::serial_println!("║ CS:     {:#06x}                         ║", frame.cs);
+184:    crate::serial_println!("║ Error:  {:#018x}             ║", frame.error_code);
+185:    crate::serial_println!("║ RAX:    {:#018x}             ║", frame.rax);
+186:    crate::serial_println!("║ RBX:    {:#018x}             ║", frame.rbx);
+187:    crate::serial_println!("║ RCX:    {:#018x}             ║", frame.rcx);
+188:    crate::serial_println!("║ RDX:    {:#018x}             ║", frame.rdx);
+189:    crate::serial_println!("║ RSI:    {:#018x}             ║", frame.rsi);
+190:    crate::serial_println!("║ RDI:    {:#018x}             ║", frame.rdi);
+191:    crate::serial_println!("║ R8:     {:#018x}             ║", frame.r8);
+192:    crate::serial_println!("║ R9:     {:#018x}             ║", frame.r9);
+193:    crate::serial_println!("║ R10:    {:#018x}             ║", frame.r10);
+194:    crate::serial_println!("║ R11:    {:#018x}             ║", frame.r11);
+195:    crate::serial_println!("║ R12:    {:#018x}             ║", frame.r12);
+196:    crate::serial_println!("║ R13:    {:#018x}             ║", frame.r13);
+197:    crate::serial_println!("║ R14:    {:#018x}             ║", frame.r14);
+198:    crate::serial_println!("║ R15:    {:#018x}             ║", frame.r15);
+199:    crate::serial_println!("╚══════════════════════════════════════════╝");
+312:    // lock-free path -- the locked `serial_println!` box that used to
+335:    crate::serial_println!(
+356:    crate::serial_println!(
+372:    crate::serial_println!(
+505:    crate::serial_println!(
+689:    crate::serial_println!("[EXCEPTION] #MF x87 FPU Error at RIP={:#018x}", frame.rip);
+705:    crate::serial_println!(
+739:    crate::serial_println!(
+748:    crate::serial_println!("[EXCEPTION] #VE Virtualization at RIP={:#018x}", frame.rip);
+757:    crate::serial_println!(
+771:    crate::serial_println!(

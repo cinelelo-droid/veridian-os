@@ -12381,6 +12381,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_fix_capspace", /* Re-aim (rev-w25-fix-capspace): review pin mod admitted sorted */
         "r_rev_w25_fix_component_parser", /* Re-aim (rev-w25-fix-component-parser): review pin mod admitted sorted */
         "r_rev_w25_fix_ipc_signal_wake", /* Re-aim (rev-w25-fix-ipc-signal-wake): review pin mod admitted sorted */
+        "r_rev_w25_fix_irq_ipi", /* Re-aim (rev-w25-fix-irq-ipi): review pin mod admitted sorted */
         "r_rev_w25_fix_loader", /* Re-aim (rev-w25-fix-loader): review pin mod admitted sorted */
         "r_rev_w25_fix_pci_config", /* Re-aim (rev-w25-fix-pci-config): review pin mod admitted sorted */
         "r_rev_w25_fix_tlb_liveness", /* Re-aim (rev-w25-fix-tlb-liveness): review pin mod admitted sorted */
@@ -13308,6 +13309,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| ext-vmcs-state |",      /* Re-aim (ext-vmcs-state): sorted row admit */
         "| fabric-hygiene |", /* Re-aim (fabric-hygiene): this lane's ledger row admitted sorted */
         "| fix-irq-ipi |", /* Re-aim (fix-irq-ipi): this lane's ledger row admitted sorted */
+        "| rev-w25-fix-irq-ipi |", /* Re-aim (rev-w25-fix-irq-ipi): review ledger row admitted (pair-adjacent to the impl row) */
         "| fp-rev-1 |",
         "| g17-assistant-mutate |",
         "| g18-multitool |",
@@ -30123,3 +30125,14 @@ pub mod r_audit_vspace_memory;
 // decl stays put.
 /* Re-aim (fix-irq-ipi): this lane's END decl */
 pub mod r_fix_w25_irq_ipi;
+// Lane rev-w25-fix-irq-ipi: hostile independent verification of the
+// merged fix-w25-irq-ipi lane (PR #778, merge 542ab16e7, parents
+// ecb33d768 + 8aaf5864d), reviewed at merged tip 587ba8387. Verdict
+// REVISE 0c/0M/1m/2n; F-IIRQ-REV-1..3 OPEN. Review doc
+// docs/tracku/reviews/w25-fix-irq-ipi.md; sidecar kernel/logs/
+// solo-integration/rev-w25-fix-irq-ipi.cmd.txt; evidence
+// kernel/logs/rev-w25-fix-irq-ipi/; TRACK-U +1 END row
+// | rev-w25-fix-irq-ipi |. Decl at END -- every prior END-reaching
+// reader carries the successor_admits hatch.
+/* Re-aim (rev-w25-fix-irq-ipi): this lane's END decl */
+pub mod r_rev_w25_fix_irq_ipi;
