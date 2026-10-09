@@ -11628,6 +11628,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_userlandrt", /* Re-aim (audit-userland-rt): this lane's mod admitted sorted */
         "r_audit_vfssrv", /* Re-aim (audit-vfs-server): this lane's mod admitted sorted */
         "r_audit_virtio_dev", /* Re-aim (audit-virtio-dev): this lane's mod admitted sorted */
+        "r_audit_vmexit_dispatch", /* Re-aim (w25-audit-vmexit-dispatch): this lane's pin mod admitted sorted */
         "r_arch_corr",
         "r_arch_r1_corr",
         "r_arch_rev1",
@@ -13037,6 +13038,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-vfs-server |", /* Re-aim (audit-vfs-server): this lane's ledger row admitted sorted */
         "| audit-vfscore-1 |",
         "| audit-virt-1 |",
+        "| audit-vmexit-dispatch |", /* Re-aim (w25-audit-vmexit-dispatch): this lane's ledger row admitted sorted */
         "| audit-vmm-1 |",
         "| boot-r1-corr |",
         "| boot-rev-1 |",
@@ -29804,3 +29806,15 @@ pub mod r_audit_tlb_liveness;
 // prior END-reaching reader carries the successor_admits hatch.
 /* Re-aim (rev-w25-fix-component-parser): this lane's END decl */
 pub mod r_rev_w25_fix_component_parser;
+
+// Lane w25-audit-vmexit-dispatch: record-only deep static audit of the
+// VM-exit dispatch + guest-instruction emulation layer (vm.rs decode /
+// run fold, vm/guest_apic_runtime.rs observe, vmxrun.rs entry/inject/
+// exit fold, vmx.rs + svm.rs arming consumers). Verdict 1C/0M/4m/3n;
+// F-VXD-1..8 OPEN. Lane doc docs/tracku/AUDIT_VMEXIT_DISPATCH_W1.md;
+// sidecar kernel/logs/solo-integration/audit-vmexit-dispatch.cmd.txt;
+// evidence kernel/logs/audit-vmexit-dispatch/; TRACK-U +1 END row
+// | w25-audit-vmexit-dispatch |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (w25-audit-vmexit-dispatch): this lane's END decl */
+pub mod r_audit_vmexit_dispatch;

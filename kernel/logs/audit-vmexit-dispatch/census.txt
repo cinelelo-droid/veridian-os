@@ -1,0 +1,33 @@
+w25-audit-vmexit-dispatch -- pin-point censuses (re-derived at HEAD of lane)
+BASE = 53d07ad011b4c18ea5fcf72dfca298ac13d96fa6 (wave1/integration)
+
+deep-walk scope (every line read): 3 files / 6,254 lines
+  kernel/src/vm.rs                                4,329
+  kernel/src/vm/guest_apic_runtime.rs               363
+  kernel/src/arch/x86_64/vmxrun.rs                1,562
+
+consumer sites enumerated + read at site:
+  kernel/src/arch/x86_64/vmx.rs   (configure_vmcs_execution_controls, msr_swap,
+                                   handle_vmexit/vmexit_stub/LAST_VMEXIT,
+                                   VmExitContext::read, advance_guest_rip,
+                                   emulate_cr0_write/cr4_write/efer_wrmsr_illegal,
+                                   sreg_effective, Ept::translate_gpa)
+  kernel/src/arch/x86_64/svm.rs   (SvmMaps ctor + intercept_io_range/intercept_msr,
+                                   VmcbPage doors, svm_vmrun_stub, NPT translate)
+  kernel/src/syscall/abi.rs       (VCPU_RUN_EXIT_* wire consts)
+
+census at pin point (includes this lane's own admits):
+  TRACK-U rows        1,175
+  pub mod decls       1,387
+  defect sites        1,203  (fn defect_ raw matches across kernel/tests/r01a-host/src)
+  kernel/src loc      168,300
+
+findings: F-VXD-1..8 -- verdict 1C/0M/4m/3n
+  F-VXD-1 m   unconditional instruction exits retire un-emulated
+  F-VXD-2 C   SVM IOPM/MSRPM born zeroed -- guest port/MSR native on real hardware
+  F-VXD-3 m   kick consume drops the decoded exit after RIP advance
+  F-VXD-4 m   IO decode drops string/REP qualifiers; ins* inexpressible
+  F-VXD-5 m   emulate_cr0_write verbatim store (no fixed reconcile)
+  F-VXD-6 n   partial-commit shape on emulated-CR0 arm
+  F-VXD-7 n   backend legality parity gaps (EFER fold VMX-only; NMI conflation)
+  F-VXD-8 n   LAPIC window split ownership (kernel writes / VMM reads)
