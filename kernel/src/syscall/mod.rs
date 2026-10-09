@@ -3327,10 +3327,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         0x7FFE_FFFF_0000u64.wrapping_sub((target_idx as u64) * 2 * PAGE_SIZE);
                     let stack_va = VirtAddr::new(stack_va_base - PAGE_SIZE);
 
-                    // Allocate a physical frame for the stack.
+                    // Allocate and zero privately, before any user PTE.
                     let stack_phys = {
                         let mut pmm = crate::mm::pmm::PMM.lock();
-                        match pmm.allocate(0) {
+                        match pmm.allocate_zeroed_page() {
                             Some(phys) => phys,
                             None => {
                                 crate::serial_println!(
@@ -3367,13 +3367,6 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             );
                         }
                         return u64::MAX;
-                    }
-
-                    // Zero the page via direct map.
-                    // SAFETY: `ptr` names the window/frame mapped or bounded above.
-                    unsafe {
-                        let ptr = (stack_phys.as_u64() + DIRECT_MAP_OFFSET) as *mut u8;
-                        core::ptr::write_bytes(ptr, 0, PAGE_SIZE as usize);
                     }
 
                     let provisioned_top = stack_va.as_u64() + PAGE_SIZE; // top of the 4 KiB page

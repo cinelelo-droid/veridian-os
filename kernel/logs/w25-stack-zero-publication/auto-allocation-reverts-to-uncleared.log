@@ -1,0 +1,54 @@
+
+running 22 tests
+test address_conversion_refusal_returns_no_page_and_never_maps ... FAILED
+test all_component_stack_pages_are_zero_before_publication_and_on_success ... ok
+test auto_allocator_oom_has_no_data_or_flush ... ok
+test auto_legacy_rollback_ack_retains_conservatively ... ok
+test auto_map_timeout_retains_data ... ok
+test auto_partial_oom_timeout_retains_conservatively ... ok
+test auto_safe_oom_reclaims_data ... ok
+test auto_stack_is_zero_at_first_leaf_publication ... FAILED
+test auto_success_keeps_mapping_and_zeroes_stack ... FAILED
+test auto_timeout_restores_existing_neighbor_and_retains_new_data ... ok
+test private_allocator_clears_the_whole_page_before_return ... ok
+test refused_refund_retains_unpublished_page_and_returns_none ... FAILED
+test shared_classifier_matches_anon_and_denies_future_errors ... ok
+test spawn_allocation_oom_frees_never_mapped_frames ... ok
+test spawn_legacy_rollback_ack_retains_conservatively ... ok
+test spawn_partial_oom_timeout_skips_only_failed_frame ... ok
+test spawn_safe_oom_frees_entire_unmapped_tail ... ok
+test spawn_success_leaves_all_four_frames_owned_by_tree ... ok
+test spawn_timeout_at_first_retains_failed_frame ... ok
+test spawn_timeout_at_last_retains_failed_frame ... ok
+test spawn_timeout_at_second_retains_failed_frame ... ok
+test spawn_timeout_at_third_retains_failed_frame ... ok
+
+failures:
+
+failures:
+    address_conversion_refusal_returns_no_page_and_never_maps
+    auto_stack_is_zero_at_first_leaf_publication
+    auto_success_keeps_mapping_and_zeroes_stack
+    refused_refund_retains_unpublished_page_and_returns_none
+
+test result: FAILED. 18 passed; 4 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+thread 'address_conversion_refusal_returns_no_page_and_never_maps' (209389) panicked at /workspace/scratch/stack-zero-negative-controls/auto-allocation-reverts-to-uncleared.rs:1140:5:
+assertion `left == right` failed
+  left: 0
+ right: 18446744073709551615
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+thread 'auto_stack_is_zero_at_first_leaf_publication' (209396) panicked at /workspace/scratch/stack-zero-negative-controls/auto-allocation-reverts-to-uncleared.rs:1114:5:
+recycled data visible before stack zeroing
+
+thread 'auto_success_keeps_mapping_and_zeroes_stack' (209397) panicked at /workspace/scratch/stack-zero-negative-controls/auto-allocation-reverts-to-uncleared.rs:999:5:
+assertion failed: unsafe {
+            std::slice::from_raw_parts(data as *const u8, 4096)
+        }.iter().all(|b| *b == 0)
+
+thread 'refused_refund_retains_unpublished_page_and_returns_none' (209400) panicked at /workspace/scratch/stack-zero-negative-controls/auto-allocation-reverts-to-uncleared.rs:1150:5:
+assertion `left == right` failed
+  left: 0
+ right: 18446744073709551615

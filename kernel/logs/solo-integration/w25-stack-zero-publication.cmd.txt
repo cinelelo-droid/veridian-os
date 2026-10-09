@@ -1,0 +1,16 @@
+TIMESTAMP: 2026-10-09 UTC
+RUNNER: managed cloud workspace; nightly-2026-09-02; no QEMU/KVM
+BASE: 8f2f5163c7fcaaa9ec05d540ad5b8c160e8ea138 (published stack retention plus latest observed integration 5d2b61e4)
+BRANCH: corr/w25-stack-zero-publication
+COMMITS: content/gate receipts appended after validation
+SCOPE: PMM private zeroed 4 KiB allocation; automatic/component stack callers; inherited retention driver source seams; new byte-level driver/pins; R0_14 mm/syscall/total census; naming record/manifest and END admissions
+never_touched: syscall constants, wire types, register maps, authority checks, stack addresses/flags, general/color allocation and FrameAllocator trait, TLB hardware, scheduler protocol, unrelated defect assertions
+
+Baseline common 19 cases: 17 passed / 2 failed, both publication-byte checks.
+Corrected common 19: all passed; plus three private allocation/address/refund controls, 22/0.
+Prior retention replay: 17/0 with actual PMM helper extracted; only source-extraction/host-address seams changed.
+Default kernel check PASS; eleven-package featured check incl component-manifest PASS 10.66s; featured release PASS 24.03s.
+Feature flags: r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor-svm,hypervisor-vmx,vspace-map-anon,bringup-self-tests,component-manifest.
+Scoped rebake: two drifted rows (SYS_TCB_CONFIGURE body + naming record), one marker; no wire change.
+Four generated-source mutants and final host comparisons pending receipts below. Heavy compilers serialized, neutral /tmp host cwd, CARGO_INCREMENTAL=0 and RUST_MIN_STACK=16777216.
+Raw originals remain in /workspace/scratch/stack-zero-*; checked-in copies strip line-end whitespace/terminal blank lines only. No recovery queue for refund refusal or existing uncertainty pins; no hardware claim.

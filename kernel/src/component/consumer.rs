@@ -583,7 +583,7 @@ mod spawn {
         {
             let mut pmm = crate::mm::pmm::PMM.lock();
             while frames_allocated < STACK_PAGES as usize {
-                match pmm.allocate(0) {
+                match pmm.allocate_zeroed_page() {
                     Some(frame) => {
                         stack_frames[frames_allocated] = frame;
                         frames_allocated += 1;

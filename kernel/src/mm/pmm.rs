@@ -943,6 +943,24 @@ impl BuddyAllocator {
         self.allocate_with_color(order, None)
     }
 
+    /// Allocate a private 4 KiB page with its recycled contents cleared.
+    /// F-STACK-ZERO-1/2: callers may publish the returned page to user mode;
+    /// zero it before returning, while this allocator still owns the page.
+    pub(crate) fn allocate_zeroed_page(&mut self) -> Option<PhysAddr> {
+        let phys = self.allocate(0)?;
+        let Some(virt) = phys.checked_to_virt() else {
+            // No mapping or external owner has received this allocation.
+            // A refused free conservatively retains it; never return it.
+            let _ = self.free(phys, 0);
+            return None;
+        };
+        // SAFETY: allocate(0) reserved one aligned, exclusively owned RAM
+        // page; the initialized direct map covers that RAM. Address
+        // conversion is checked above. No user leaf has been published.
+        unsafe { core::ptr::write_bytes(virt.as_u64() as *mut u8, 0, PAGE_SIZE as usize) };
+        Some(phys)
+    }
+
     /// Free a block of the given order.
     ///
     /// Attempts to coalesce with the buddy block. If the buddy is also

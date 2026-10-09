@@ -1,0 +1,37 @@
+
+running 19 tests
+test all_component_stack_pages_are_zero_before_publication_and_on_success ... FAILED
+test auto_allocator_oom_has_no_data_or_flush ... ok
+test auto_legacy_rollback_ack_retains_conservatively ... ok
+test auto_map_timeout_retains_data ... ok
+test auto_partial_oom_timeout_retains_conservatively ... ok
+test auto_safe_oom_reclaims_data ... ok
+test auto_stack_is_zero_at_first_leaf_publication ... FAILED
+test auto_success_keeps_mapping_and_zeroes_stack ... ok
+test auto_timeout_restores_existing_neighbor_and_retains_new_data ... ok
+test shared_classifier_matches_anon_and_denies_future_errors ... ok
+test spawn_allocation_oom_frees_never_mapped_frames ... ok
+test spawn_legacy_rollback_ack_retains_conservatively ... ok
+test spawn_partial_oom_timeout_skips_only_failed_frame ... ok
+test spawn_safe_oom_frees_entire_unmapped_tail ... ok
+test spawn_success_leaves_all_four_frames_owned_by_tree ... ok
+test spawn_timeout_at_first_retains_failed_frame ... ok
+test spawn_timeout_at_last_retains_failed_frame ... ok
+test spawn_timeout_at_second_retains_failed_frame ... ok
+test spawn_timeout_at_third_retains_failed_frame ... ok
+
+failures:
+
+failures:
+    all_component_stack_pages_are_zero_before_publication_and_on_success
+    auto_stack_is_zero_at_first_leaf_publication
+
+test result: FAILED. 17 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+thread 'all_component_stack_pages_are_zero_before_publication_and_on_success' (207696) panicked at /workspace/scratch/stack-zero-base-drive/injected.rs:1112:5:
+component published recycled data
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+thread 'auto_stack_is_zero_at_first_leaf_publication' (207702) panicked at /workspace/scratch/stack-zero-base-drive/injected.rs:1104:5:
+recycled data visible before stack zeroing

@@ -270,3 +270,10 @@ no recovery queue; unknown/legacy shootdown errors retain conservatively.
 | --- | --- | --- | --- |
 | F-STACK-RET-1 | P1 | IMPLEMENTED, pending integration | SYS_TCB_CONFIGURE raw stack map/free: live VMM timeout/restore body returns unrecorded backing to PMM in baseline. Shared fail-closed classifier preserves safe reclaim and retains uncertain data. `docs/tracku/W25_STACK_MAP_RETENTION.md`; finite baseline 6/10 versus head lifetime 16/0 plus classifier 1/0. |
 | F-STACK-RET-2 | P2 | IMPLEMENTED, pending integration | Component stack failed frame previously joined the direct-free tail before destroy. Exclude only the uncertain attempted frame; preserve never-attempted suffix reclaim. Conditional error-path hardening; fresh-root remote timeout exploit not established. Same report/driver; four fault positions and exact unwind. |
+
+## w25-stack-zero-publication (2026-10-09, pending integration)
+
+| ID | Severity | State | Evidence and disposition |
+| --- | --- | --- | --- |
+| F-STACK-ZERO-1 | P1 | IMPLEMENTED, pending integration | Automatic stack map exposed recycled bytes before its later zeroing; failure skipped zeroing entirely. Private PMM zeroed-page allocation now precedes every user PTE. Byte capture at first real-map flush fails in baseline and passes in head; no hardware exploit claim. `docs/tracku/W25_STACK_ZERO_PUBLICATION.md`. |
+| F-STACK-ZERO-2 | P1 | IMPLEMENTED, pending integration | Four component stack pages retained recycled contents after successful map. Each is now cleared privately by the allocator. All-byte checks cover first publication and successful return. Same report and production-body driver. |

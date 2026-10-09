@@ -21,13 +21,14 @@ args = parser.parse_args()
 vmm = (args.root / "kernel/src/mm/vmm.rs").read_text()
 syscall = (args.root / "kernel/src/syscall/mod.rs").read_text()
 consumer = (args.root / "kernel/src/component/consumer.rs").read_text()
+pmm = (args.root / "kernel/src/mm/pmm.rs").read_text()
 flags_start = vmm.index("#[derive(Clone, Copy, PartialEq, Eq)]\npub struct PageFlags")
 flags_end = vmm.index("impl core::fmt::Debug for PageFlags") + len(
     item(vmm, "impl core::fmt::Debug for PageFlags")
 )
 journal_start = vmm.index("#[derive(Clone, Copy)]\nstruct TableCreate")
 journal_end = vmm.index("/// F-VMM-4:", journal_start)
-auto_start = syscall.index("                    // Allocate a physical frame for the stack.")
+auto_start = syscall.index("                    let stack_phys =", syscall.index("        SYS_TCB_CONFIGURE =>"))
 auto_end = syscall.index("                    let provisioned_top =", auto_start)
 spawn_start = consumer.index("        let stack_start = STACK_TOP - STACK_PAGES * 4096;")
 spawn_end = consumer.index("        // 4e: load the ELF", spawn_start)
@@ -75,6 +76,8 @@ fn shared_classifier_matches_anon_and_denies_future_errors() {
 }
 ''',
     "@@AUTO_STACK@@": syscall[auto_start:auto_end],
+    "@@ALLOC_ZEROED@@": item(pmm, "    pub(crate) fn allocate_zeroed_page(")
+        if "    pub(crate) fn allocate_zeroed_page(" in pmm else "",
     "@@SPAWN_STACK@@": consumer[spawn_start:spawn_end],
     "@@UNWIND@@": item(consumer, "    fn unwind_spawn("),
 }

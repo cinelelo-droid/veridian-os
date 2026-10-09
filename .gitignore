@@ -2852,3 +2852,8 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/w25-stack-map-retention/
 !kernel/logs/w25-stack-map-retention/**
 !kernel/logs/solo-integration/w25-stack-map-retention.cmd.txt
+
+# w25-stack-zero-publication byte-level source evidence
+!kernel/logs/w25-stack-zero-publication/
+!kernel/logs/w25-stack-zero-publication/**
+!kernel/logs/solo-integration/w25-stack-zero-publication.cmd.txt
