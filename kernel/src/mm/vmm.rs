@@ -304,6 +304,11 @@ pub fn map_mmio_region(phys: u64, len: u64) -> Result<(), &'static str> {
             return Err("map_mmio_region: TLB shootdown failed; rolled back");
         }
     }
+    // F-VS-1: the committed kernel-half install(s) mirror into every
+    // registered VSpace root -- a fresh PML4 slot is no longer
+    // boot-root-only. Takes PAGE_TABLE_EDIT_LOCK itself (callers
+    // hold only the MMIO journal).
+    propagate_kernel_half();
     Ok(())
 }
 
@@ -500,10 +505,14 @@ pub struct PageTableManager {
 /// Outcome of an unmap. `NotMapped` changed nothing; `ShootdownFailed`
 /// removed the PTE but the acknowledged shootdown did not complete, so
 /// the R0.1D contract forbids reclaiming the frame.
+/// F-VS-2 (fix-w25-vspace-memory): the variant now NAMES the cleared
+/// leaf's frame so every caller can retain/quarantine it -- the phys
+/// can never be dropped silently while a remote translation is
+/// unproven.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UnmapError {
     NotMapped,
-    ShootdownFailed(crate::mm::tlb::TlbShootdownError),
+    ShootdownFailed(PhysAddr, crate::mm::tlb::TlbShootdownError),
 }
 
 /// F-MEM-1-1: outcome of `unmap_page_expect` — the conditional unmap the
@@ -572,6 +581,9 @@ impl PageTableManager {
         }
         self.pml4_phys = PhysAddr::new(cr3 & PTE_ADDR_MASK);
         self.initialized = true;
+        // F-VS-1 (fix-w25-vspace-memory): stamp the canonical kernel
+        // root -- the boot PML4 every kernel-half install lands on.
+        KERNEL_PML4_ROOT.store(self.pml4_phys.as_u64(), Ordering::Release);
         crate::serial_println!("[VMM] PML4 at {}", self.pml4_phys);
     }
 
@@ -1000,6 +1012,11 @@ impl PageTableManager {
             );
             return Err("map shootdown failed; mapping rolled back");
         }
+        // F-VS-1: a committed kernel-half install on the canonical
+        // root mirrors into every registered VSpace (EDIT held here).
+        if self.pml4_phys == kernel_root_pml4() && virt.pml4_index() >= 256 {
+            propagate_kernel_half_locked();
+        }
         Ok(())
     }
 
@@ -1154,6 +1171,9 @@ impl PageTableManager {
             );
             return Err("map shootdown failed; mapping rolled back");
         }
+        if self.pml4_phys == kernel_root_pml4() && virt.pml4_index() >= 256 {
+            propagate_kernel_half_locked();
+        }
         Ok(())
     }
 
@@ -1220,6 +1240,9 @@ impl PageTableManager {
             );
             return Err("map shootdown failed; mapping rolled back");
         }
+        if self.pml4_phys == kernel_root_pml4() && virt.pml4_index() >= 256 {
+            propagate_kernel_half_locked();
+        }
         Ok(())
     }
 
@@ -1245,6 +1268,13 @@ impl PageTableManager {
     /// R-MM-REV-1-1: `pub(crate)` so the ECAM map path can roll a
     /// leaf back when its acknowledged shootdown times out — the same
     /// fail-closed exit `map_page`'s F-20-9 arm uses internally.
+    /// F-VS-7 (fix-w25-vspace-memory): does this table still carry a
+    /// present entry? An emptied intermediate table is reclaimable on
+    /// the unmap path instead of surviving until VSpace destroy.
+    fn table_has_present(table: &PageTable) -> bool {
+        table.entries.iter().any(|e| PageTable::pte_present(*e))
+    }
+
     pub(crate) fn unmap_page_no_flush(&mut self, virt: VirtAddr) -> Option<PhysAddr> {
         let pml4_idx = virt.pml4_index();
         let pdpt_idx = virt.pdpt_index();
@@ -1253,12 +1283,13 @@ impl PageTableManager {
 
         // SAFETY: callee contract -- table frames are PMM-owned and direct-mapped.
         unsafe {
-            let pml4 = Self::table_at(self.pml4_phys);
+            let pml4 = Self::table_at_mut(self.pml4_phys);
             if !PageTable::pte_present(pml4.entries[pml4_idx]) {
                 return None;
             }
 
-            let pdpt = Self::table_at_mut(PageTable::pte_addr(pml4.entries[pml4_idx]));
+            let pdpt_phys = PageTable::pte_addr(pml4.entries[pml4_idx]);
+            let pdpt = Self::table_at_mut(pdpt_phys);
             let pdpt_entry = pdpt.entries[pdpt_idx];
             if !PageTable::pte_present(pdpt_entry) {
                 return None;
@@ -1266,10 +1297,25 @@ impl PageTableManager {
             // A 1 GiB leaf has no PD to descend into — clear the entry.
             if PageTable::pte_huge(pdpt_entry) {
                 pdpt.entries[pdpt_idx] = 0;
+                // F-VS-7: reclaim an emptied PDPT -- user half only
+                // (pml4_idx < 256); kernel-half tables are shared by
+                // every VSpace and must never be freed here.
+                if pml4_idx < 256 && !Self::table_has_present(pdpt) {
+                    pml4.entries[pml4_idx] = 0;
+                    let pmm = &PMM;
+                    if let Err(e) = pmm.lock().free(pdpt_phys, 0) {
+                        crate::serial_println!(
+                            "[VMM] unmap table reclaim: free {} refused ({:?})",
+                            pdpt_phys,
+                            e
+                        );
+                    }
+                }
                 return Some(PageTable::pte_addr(pdpt_entry));
             }
 
-            let pd = Self::table_at_mut(PageTable::pte_addr(pdpt_entry));
+            let pd_phys = PageTable::pte_addr(pdpt_entry);
+            let pd = Self::table_at_mut(pd_phys);
             let pd_entry = pd.entries[pd_idx];
             if !PageTable::pte_present(pd_entry) {
                 return None;
@@ -1277,16 +1323,78 @@ impl PageTableManager {
             // G8: a 2 MiB leaf (PS set) — clear the PDE, return its base.
             if PageTable::pte_huge(pd_entry) {
                 pd.entries[pd_idx] = 0;
+                // F-VS-7: reclaim emptied PD/PDPT upward (user half only).
+                if pml4_idx < 256 {
+                    let pmm = &PMM;
+                    if !Self::table_has_present(pd) {
+                        pdpt.entries[pdpt_idx] = 0;
+                        if let Err(e) = pmm.lock().free(pd_phys, 0) {
+                            crate::serial_println!(
+                                "[VMM] unmap table reclaim: free {} refused ({:?})",
+                                pd_phys,
+                                e
+                            );
+                        }
+                        if !Self::table_has_present(pdpt) {
+                            pml4.entries[pml4_idx] = 0;
+                            if let Err(e) = pmm.lock().free(pdpt_phys, 0) {
+                                crate::serial_println!(
+                                    "[VMM] unmap table reclaim: free {} refused ({:?})",
+                                    pdpt_phys,
+                                    e
+                                );
+                            }
+                        }
+                    }
+                }
                 return Some(PageTable::pte_addr(pd_entry));
             }
 
-            let pt = Self::table_at_mut(PageTable::pte_addr(pd_entry));
+            let pt_phys = PageTable::pte_addr(pd_entry);
+            let pt = Self::table_at_mut(pt_phys);
             if !PageTable::pte_present(pt.entries[pt_idx]) {
                 return None;
             }
 
             let phys = PageTable::pte_addr(pt.entries[pt_idx]);
             pt.entries[pt_idx] = 0;
+
+            // F-VS-7: reclaim emptied PT/PD/PDPT frames upward -- the
+            // unmap path returns kernel table frames to the PMM inside
+            // a live VSpace instead of charging them until destroy.
+            // User half only: kernel-half tables are shared and this
+            // same edit hold already serializes every PTE mutation.
+            if pml4_idx < 256 && !Self::table_has_present(pt) {
+                let pmm = &PMM;
+                pd.entries[pd_idx] = 0;
+                if let Err(e) = pmm.lock().free(pt_phys, 0) {
+                    crate::serial_println!(
+                        "[VMM] unmap table reclaim: free {} refused ({:?})",
+                        pt_phys,
+                        e
+                    );
+                }
+                if !Self::table_has_present(pd) {
+                    pdpt.entries[pdpt_idx] = 0;
+                    if let Err(e) = pmm.lock().free(pd_phys, 0) {
+                        crate::serial_println!(
+                            "[VMM] unmap table reclaim: free {} refused ({:?})",
+                            pd_phys,
+                            e
+                        );
+                    }
+                    if !Self::table_has_present(pdpt) {
+                        pml4.entries[pml4_idx] = 0;
+                        if let Err(e) = pmm.lock().free(pdpt_phys, 0) {
+                            crate::serial_println!(
+                                "[VMM] unmap table reclaim: free {} refused ({:?})",
+                                pdpt_phys,
+                                e
+                            );
+                        }
+                    }
+                }
+            }
 
             Some(phys)
         }
@@ -1306,12 +1414,15 @@ impl PageTableManager {
         // A timed-out shootdown forbids reclaim: propagate instead of
         // panicking — this path is reachable from syscalls and from
         // delete_thread, which must not take the kernel down.
+        // F-VS-2: the error names the cleared frame so callers can
+        // retain it (pending mark / retry), never silently freed
+        // unproven-remote.
         super::tlb::flush_vspace_invalidations_batched(
             self.pml4_phys,
             &[virt],
             super::tlb_protocol::ShootdownOperation::Unmap,
         )
-        .map_err(UnmapError::ShootdownFailed)?;
+        .map_err(|e| UnmapError::ShootdownFailed(phys, e))?;
         Ok(phys)
     }
 
@@ -1384,13 +1495,13 @@ impl PageTableManager {
             }
         };
 
-        if let ExpectUnmap::Unmapped(_) = outcome {
+        if let ExpectUnmap::Unmapped(phys) = outcome {
             super::tlb::flush_vspace_invalidations_batched(
                 self.pml4_phys,
                 &[virt],
                 super::tlb_protocol::ShootdownOperation::Unmap,
             )
-            .map_err(UnmapError::ShootdownFailed)?;
+            .map_err(|e| UnmapError::ShootdownFailed(phys, e))?;
         }
         Ok(outcome)
     }
@@ -1474,13 +1585,13 @@ impl PageTableManager {
             }
         };
 
-        if let ExpectReprotect::Reprotected(_) = outcome {
+        if let ExpectReprotect::Reprotected(phys) = outcome {
             super::tlb::flush_vspace_invalidations_batched(
                 self.pml4_phys,
                 &[virt],
                 super::tlb_protocol::ShootdownOperation::Protect,
             )
-            .map_err(UnmapError::ShootdownFailed)?;
+            .map_err(|e| UnmapError::ShootdownFailed(phys, e))?;
         }
         Ok(outcome)
     }
@@ -1877,8 +1988,12 @@ pub fn create_new_vspace(color: Option<usize>) -> Option<VSpaceHandle> {
         core::ptr::write_bytes(ptr, 0, PAGE_SIZE as usize);
     }
 
-    // Copy kernel upper-half entries (indices 256..512) from the current kernel PML4.
-    let kernel_pml4_phys = active_pml4();
+    // Copy kernel upper-half entries (indices 256..512) from the
+    // CANONICAL kernel root -- the boot PML4 every kernel-half install
+    // lands on. F-VS-1: the caller's active root is not authoritative
+    // (it inherits whatever divergence already exists), so the copy
+    // always re-derives from `kernel_root_pml4()`.
+    let kernel_pml4_phys = kernel_root_pml4();
     // F-VU-REV-4: a kernel PML4 the direct map cannot name fails the
     // create too -- the new tree IS nameable (checked above), so the
     // full reclaim walk rolls back its root plus any partial state.
@@ -2123,6 +2238,79 @@ pub struct VSpaceRecord {
 }
 
 pub static CREATED_VSPACES: Mutex<[Option<VSpaceRecord>; 128]> = Mutex::new([const { None }; 128]);
+
+// ─── F-VS-1: canonical kernel root + kernel-half propagation ────────────
+
+/// F-VS-1 (fix-w25-vspace-memory): the canonical kernel root -- the
+/// boot PML4 `init_from_current` stamps once. Every post-boot
+/// kernel-half install (`map_mmio_region`, `map_ecam_page`, the MMIO
+/// flag helpers, kernel-tree `map_page`) lands on THIS root, so it is
+/// the authoritative source of the shared upper half -- never the
+/// caller's `active_pml4()`.
+static KERNEL_PML4_ROOT: AtomicU64 = AtomicU64::new(0);
+
+/// The canonical kernel root. Before `init_from_current` stamps it the
+/// only readers are pre-registry boot paths, which fall back to the
+/// live CR3 -- every user-facing path (create/register/propagate)
+/// runs long after the stamp.
+pub fn kernel_root_pml4() -> PhysAddr {
+    let stamped = KERNEL_PML4_ROOT.load(Ordering::Acquire);
+    if stamped != 0 {
+        PhysAddr::new(stamped)
+    } else {
+        active_pml4()
+    }
+}
+
+/// F-VS-1: copy the canonical root's kernel half (PML4[256..512])
+/// verbatim into `root`'s PML4. The kernel half's PDPTs are shared by
+/// construction, so mirroring the 256 entries re-derives the whole
+/// shared tree -- including every post-boot install.
+fn sync_kernel_half_to(root: PhysAddr) {
+    let kernel_root = kernel_root_pml4();
+    if kernel_root.as_u64() == 0 || root == kernel_root || !root.is_aligned() {
+        return;
+    }
+    let Some(kernel_virt) = kernel_root.as_u64().checked_add(DIRECT_MAP_OFFSET) else {
+        return;
+    };
+    let Some(root_virt) = root.as_u64().checked_add(DIRECT_MAP_OFFSET) else {
+        return;
+    };
+    // SAFETY: kernel_root/root name PMM-owned PML4 frames,
+    // direct-mapped; the kernel-half slots are written only here and
+    // by install paths under the established holds.
+    unsafe {
+        let src = &*(kernel_virt as *const PageTable);
+        let dst = &mut *(root_virt as *mut PageTable);
+        dst.entries[256..512].copy_from_slice(&src.entries[256..512]);
+    }
+}
+
+/// F-VS-1: mirror the canonical root's kernel half into EVERY
+/// registered VSpace root. Called after a kernel-half install commits
+/// on the boot root so a newly published PML4 slot reaches roots that
+/// already exist. Caller must hold `PAGE_TABLE_EDIT_LOCK`: the hold
+/// serializes against `destroy_vspace`'s teardown (CAP_SPACE -> EDIT
+/// order), so a target PML4 cannot be freed mid-write; CREATED_VSPACES
+/// is leafward of EDIT in the established order. Roots registered
+/// after this pass are healed by `register_vspace_record`'s own
+/// `sync_kernel_half_to`.
+pub(crate) fn propagate_kernel_half_locked() {
+    let registry = CREATED_VSPACES.lock();
+    for rec in registry.iter().flatten() {
+        sync_kernel_half_to(rec.root);
+    }
+}
+
+/// F-VS-1: take the edit hold, then mirror into every registered
+/// root -- the variant for kernel-half install paths that do not
+/// already hold `PAGE_TABLE_EDIT_LOCK` (the `map_mmio_region` chunk
+/// tail, the mm/mod.rs MMIO helpers, the IOMMU maps).
+pub(crate) fn propagate_kernel_half() {
+    let _edit = PAGE_TABLE_EDIT_LOCK.lock();
+    propagate_kernel_half_locked();
+}
 
 /// C2-N1: tri-state registration classification for a VSpace root.
 /// `Registered` = a live record exists — the page tables are live.
@@ -2371,6 +2559,11 @@ pub fn register_vspace_record(
                 owner_cspace_root,
                 generation,
             });
+            // F-VS-1: heal a root whose create-time kernel-half copy
+            // predates the latest install -- the propagation passes
+            // only reach registered roots, so registration re-syncs
+            // the shared upper half from the canonical root.
+            sync_kernel_half_to(root);
             return Some(generation);
         }
     }
@@ -2882,9 +3075,13 @@ pub fn reclaim_unregistered_vspace(root: PhysAddr) -> DestroyVSpaceReport {
     }
     let cap_space = crate::cap::space::CAP_SPACE.lock();
     let _edit = PAGE_TABLE_EDIT_LOCK.lock();
-    if vspace_registration_state(root) == VSpaceRegistration::Registered {
+    // F-VS-3 (fix-w25-vspace-memory): refuse ANYTHING but a
+    // never-registered root. A `Destroyed` root's tables were already
+    // freed and its phys possibly reissued -- walking it reads
+    // garbage entries and can free frames a live incarnation owns.
+    if vspace_registration_state(root) != VSpaceRegistration::NeverRegistered {
         crate::serial_println!(
-            "[VMM] reclaim_unregistered_vspace: {} is registered — refusing",
+            "[VMM] reclaim_unregistered_vspace: {} is not never-registered -- refusing",
             root
         );
         return report;

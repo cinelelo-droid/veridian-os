@@ -412,13 +412,15 @@ pub fn mark_tlb_cpu_offline(cpu: usize) -> bool {
 /// sweep has not drained yet is force-flushed anyway -- the arm..drain
 /// window is closed by construction.
 pub fn stale_sweep_pending_for(root: PhysAddr) -> bool {
-    if PENDING_STALE_COUNT.load(Ordering::Acquire) == 0 {
-        return false;
-    }
+    // F-VS-8: the consult gates on the armed bit, not the count --
+    // an arm commits at its slot store, so any consult that lands
+    // after the store must observe the mark regardless of what the
+    // count read.
     let root_u64 = root.as_u64();
-    PENDING_STALE_SWEEPS
-        .iter()
-        .any(|slot| slot.load(Ordering::Acquire) & !0xFFF == root_u64)
+    PENDING_STALE_SWEEPS.iter().any(|slot| {
+        let armed = slot.load(Ordering::Acquire);
+        armed & 1 != 0 && armed & !0xFFF == root_u64
+    })
 }
 
 /// F-TLB-7: record a completed vspace shootdown's stale-mark target. The
@@ -426,9 +428,27 @@ pub fn stale_sweep_pending_for(root: PhysAddr) -> bool {
 /// the caller's `PAGE_TABLE_EDIT_LOCK`. Bit 0 marks the slot armed; roots
 /// are 4KiB-aligned so the low bits are free.
 fn arm_stale_sweep(pml4: PhysAddr) {
-    let slot = (PENDING_STALE_CURSOR.fetch_add(1, Ordering::AcqRel) as usize) % STALE_SWEEP_SLOTS;
-    PENDING_STALE_SWEEPS[slot].store(pml4.as_u64() | 1, Ordering::Release);
+    // F-VS-8 (fix-w25-vspace-memory): the count lands BEFORE the slot
+    // store -- the arm is only complete once the armed slot is visible,
+    // so a concurrent consult can never read a committed-but-invisible
+    // mark. A wrapped cursor probes for a clear slot instead of
+    // overwriting a still-armed one; a full ring is loud (the
+    // displaced sweep is dropped, never silently).
     PENDING_STALE_COUNT.fetch_add(1, Ordering::AcqRel);
+    let start = (PENDING_STALE_CURSOR.fetch_add(1, Ordering::AcqRel) as usize) % STALE_SWEEP_SLOTS;
+    let mut slot = start;
+    for _ in 0..STALE_SWEEP_SLOTS {
+        if PENDING_STALE_SWEEPS[slot].load(Ordering::Acquire) & 1 == 0 {
+            PENDING_STALE_SWEEPS[slot].store(pml4.as_u64() | 1, Ordering::Release);
+            return;
+        }
+        slot = (slot + 1) % STALE_SWEEP_SLOTS;
+    }
+    PENDING_STALE_COUNT.fetch_sub(1, Ordering::AcqRel);
+    crate::serial_println!(
+        "[TLB] stale-sweep ring full: dropping armed sweep for {}",
+        pml4
+    );
 }
 
 /// F-TLB-7: run any armed stale-mark sweeps. Called from the vspace publish

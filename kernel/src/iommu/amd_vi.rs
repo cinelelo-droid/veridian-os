@@ -606,6 +606,9 @@ impl AmdRegs {
                 .ok_or(IommuError::AddressOverflow)?;
             vmm.map_page_no_flush(VirtAddr::new(virt), PhysAddr::new(phys), flags)
                 .map_err(|_| IommuError::OutOfMemory)?;
+            // F-VS-1: mirror each committed kernel-half leaf's parent
+            // slot into every registered VSpace root.
+            crate::mm::vmm::propagate_kernel_half();
             // F-IOMMU-1-15 (audit-iommu-1): drop any stale huge-page TLB
             // entry for the re-mapped VA (see `VtdRegs::extend_window` —
             // only the mapping core dereferences the window, so a local

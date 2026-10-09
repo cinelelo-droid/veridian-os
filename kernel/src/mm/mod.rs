@@ -183,6 +183,8 @@ pub fn init(boot_info: &'static BootInfo) {
         let ioapic_virt = address::VirtAddr::new(0xFEC00000 + address::DIRECT_MAP_OFFSET);
         vmm.map_page_no_flush(ioapic_virt, ioapic_phys, mmio_flags)
             .expect("[MM] IOAPIC mapping: page table OOM during boot");
+        // F-VS-1: propagate the committed kernel-half installs.
+        vmm::propagate_kernel_half();
 
         // Map the Framebuffer in the Direct Physical Map with Write-Combining flags (using PAT MSR)
         if let Some(fb_info) = boot_info.framebuffer {
@@ -354,6 +356,8 @@ pub fn map_hpet_mmio_pages(page_start_phys: u64, page_count: u32) -> Result<(), 
         let _ = usize::try_from(virt_u).map_err(|_| ())?;
         vmm.map_page_no_flush(VirtAddr::new(virt_u), PhysAddr::new(phys_u), flags)
             .map_err(|_| ())?;
+        // F-VS-1: propagate the committed kernel-half installs.
+        vmm::propagate_kernel_half();
     }
     Ok(())
 }

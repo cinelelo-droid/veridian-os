@@ -66,6 +66,26 @@ pub fn copy_from_user(user_ptr: u64, dst: &mut [u8]) -> Result<(), UserCopyError
     let len = dst.len();
     let dst_ptr = dst.as_mut_ptr();
 
+    // F-VS-5 (fix-w25-vspace-memory): save the prior armed window
+    // BEFORE this copy arms its own. A nested copy on this CPU
+    // (preemptible syscall path or an IRQ-context caller) arms over
+    // the outer triple and clears it on exit; restoring `prior_arm`
+    // after the asm re-arms the outer window instead of leaving the
+    // outer rep movsb unguarded.
+    let mut prior_arm = (0u64, 0u64, 0u64);
+    // SAFETY: reads the same per-CPU gs cells the arm writes; pure reads.
+    unsafe {
+        core::arch::asm!(
+            "mov {}, gs:[16]",
+            "mov {}, gs:[96]",
+            "mov {}, gs:[104]",
+            out(reg) prior_arm.0,
+            out(reg) prior_arm.1,
+            out(reg) prior_arm.2,
+            options(nostack, preserves_flags, readonly)
+        );
+    }
+
     // SAFETY: `mov rax, 0` -- privileged op; operands/options declare the effects.
     unsafe {
         core::arch::asm!(
@@ -118,6 +138,20 @@ pub fn copy_from_user(user_ptr: u64, dst: &mut [u8]) -> Result<(), UserCopyError
             out("rcx") _, out("rsi") _, out("rdi") _,
         );
     }
+    // F-VS-5: restore the prior armed triple (0 for a top-level copy --
+    // the disarm this copy already wrote). Covers both exit paths.
+    // SAFETY: writes the same per-CPU gs cells; pure stores.
+    unsafe {
+        core::arch::asm!(
+            "mov gs:[16], {}",
+            "mov gs:[96], {}",
+            "mov gs:[104], {}",
+            in(reg) prior_arm.0,
+            in(reg) prior_arm.1,
+            in(reg) prior_arm.2,
+            options(nostack, preserves_flags)
+        );
+    }
 
     if error != 0 {
         Err(UserCopyError::Unmapped)
@@ -143,6 +177,23 @@ pub fn copy_to_user(user_ptr: u64, src: &[u8]) -> Result<(), UserCopyError> {
     let mut error: u64 = 0;
     let len = src.len();
     let src_ptr = src.as_ptr();
+
+    // F-VS-5 (fix-w25-vspace-memory): save the prior armed window --
+    // see `copy_from_user`. A nested copy's disarm would otherwise
+    // clear the outer arm; `prior_arm` is restored after the asm.
+    let mut prior_arm = (0u64, 0u64, 0u64);
+    // SAFETY: reads the same per-CPU gs cells the arm writes; pure reads.
+    unsafe {
+        core::arch::asm!(
+            "mov {}, gs:[16]",
+            "mov {}, gs:[96]",
+            "mov {}, gs:[104]",
+            out(reg) prior_arm.0,
+            out(reg) prior_arm.1,
+            out(reg) prior_arm.2,
+            options(nostack, preserves_flags, readonly)
+        );
+    }
 
     // SAFETY: `mov rax, 0` -- privileged op; operands/options declare the effects.
     unsafe {
@@ -184,6 +235,19 @@ pub fn copy_to_user(user_ptr: u64, src: &[u8]) -> Result<(), UserCopyError> {
             out("rdx") _,
             out("r8") _, out("r9") _,
             out("rcx") _, out("rsi") _, out("rdi") _,
+        );
+    }
+    // F-VS-5: restore the prior armed triple (see `copy_from_user`).
+    // SAFETY: writes the same per-CPU gs cells; pure stores.
+    unsafe {
+        core::arch::asm!(
+            "mov gs:[16], {}",
+            "mov gs:[96], {}",
+            "mov gs:[104], {}",
+            in(reg) prior_arm.0,
+            in(reg) prior_arm.1,
+            in(reg) prior_arm.2,
+            options(nostack, preserves_flags)
         );
     }
 
@@ -321,28 +385,25 @@ pub fn validate_user_window(
         required_leaf |= PageFlags::WRITABLE.bits();
     }
 
+    // F-VS-9 (fix-w25-vspace-memory): ONE diagnostic per call, not
+    // per page -- a large bad window used to run ~262K locked
+    // serial_println sites inside a single syscall, serializing every
+    // CPU's diagnostics. The first failure's detail is captured and
+    // emitted once; the return value is unchanged.
+    let mut fail: Option<(UserCopyError, u64, u64)> = None;
     loop {
         let inspection = vmm.inspect_page(VirtAddr::new(page));
-        let leaf = inspection.leaf.ok_or_else(|| {
-            crate::serial_println!(
-                "[DEBUG USERCOPY] Translation failed for page {:#x} in PML4 {}",
-                page,
-                active_pml4()
-            );
-            UserCopyError::Unmapped
-        })?;
+        let Some(leaf) = inspection.leaf else {
+            fail = Some((UserCopyError::Unmapped, page, 0));
+            break;
+        };
         // U/S must hold at every walked level: a user-leaf PTE under a
         // supervisor PD/PDPT is still supervisor-only to ring 3. Entries
         // that were not walked are None and skipped; `pml4e` is always read.
         let levels_user = inspection_all_levels_user(&inspection);
         if !levels_user || leaf & required_leaf != required_leaf {
-            crate::serial_println!(
-                "[DEBUG USERCOPY] Supervisor-only or read-only leaf for page {:#x} in PML4 {} (leaf={:#x})",
-                page,
-                active_pml4(),
-                leaf
-            );
-            return Err(UserCopyError::NotWritable);
+            fail = Some((UserCopyError::NotWritable, page, leaf));
+            break;
         }
         if page == last_page {
             break;
@@ -350,6 +411,16 @@ pub fn validate_user_window(
         page = page
             .checked_add(PAGE_SIZE)
             .ok_or(UserCopyError::RangeOverflow)?;
+    }
+    if let Some((error, page, leaf)) = fail {
+        crate::serial_println!(
+            "[DEBUG USERCOPY] {:?} at page {:#x} in PML4 {} (leaf={:#x})",
+            error,
+            page,
+            active_pml4(),
+            leaf
+        );
+        return Err(error);
     }
 
     Ok(())
