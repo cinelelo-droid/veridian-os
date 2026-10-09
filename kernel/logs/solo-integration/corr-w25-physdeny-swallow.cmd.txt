@@ -3,7 +3,7 @@
 # wave1/integration tip 28e5a5942 (the rev-w25-fix-pci-config
 # merge, PR #753, + the integrator follow-up recording
 # F-PCFX-REV-1 OPEN).
-# PR: <pending -- filled after git_create_pr>
+# PR: #757 (base wave1/integration)
 
 TIMESTAMP: 2026-10-09 (UTC)
 RUNNER: devin-dd447baca74a499e9d0eb0379e76fc33 (Devin session)
