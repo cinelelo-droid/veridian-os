@@ -1,0 +1,7 @@
+# kernel/src merge-delta (0592b932e^1..0592b932e):
+kernel/src/platform/broker/broker.rs
+# merge^2..merge diff lines on broker.rs (0 = merged file identical to lane tip):
+0
+# merge^1..merge diff lines on session.rs (0 = untouched):
+0
+# heals on reviewed files since merge (empty = none):

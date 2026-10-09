@@ -1,0 +1,94 @@
+TIMESTAMP: 2026-10-09T05:40Z
+RUNNER: devin-51737884510b4ffc9d4dab74f92ffde3 (hostile review lane rev-w25-broker-dropbomb)
+BASE: b4e44487a (origin/wave1-integration dash tip -- the merge 0592b932e is landed there; the remote also carries wave1/integration slash at 1f5e79d42 without the merges. Per dispatch "review at merged tip": the reviewed merge is an ancestor of BASE)
+BRANCH: rev/w25-broker-dropbomb
+PR: PENDING (patched post-PR)
+
+VERDICT: REVISE -- 0C/0M/0m/1n
+Finding: F-BDB-REV-1 (n) r_fix_w25_broker_dropbomb.rs:268-279
+  fix_pu5_sibling_consumers_clean needles `bomb:session.bomb,`
+  in a `pub fn bind_driver<`..`/// F-11: revocation applies`
+  window spanning bind_driver + activate_device +
+  activate_factory_device; the literal lands only at
+  broker.rs:506/:545 while bind_driver's own carry is
+  `Ok(session.transition(driver))` (session.rs:102
+  `bomb: self.bomb`) -- vacuous for the stated "bind moves the
+  armed bomb" claim in both directions. Expected-red pin:
+  defect_n_w25bdb_rev1_bind_window_overclaim.
+
+HOSTILE METHOD: every dispatch claim re-derived from the merged
+tree; nothing taken from the fix lane's own text. Own census of
+revoke_device's arm->commit span (comments stripped, flat);
+per-consumer window audit widened to all seven session
+consumers; merge fidelity via `git diff merge^2..merge`;
+residual mechanism-checked against provision_device's gate and
+deliver_mmio's duplicate gate; fix-pin non-vacuity audited
+textually (literal counts + splice drive + DEFUSES counter +
+armed-drop panic stub).
+
+REVIEW INVOCATION (dispatch bullets -> disposition):
+- census complete: VERIFIED -- 4 returns (:569/:573/:577/:601),
+  each disarm-first; 5 defuses total; zero `?`; no mem::forget;
+  panic-capable ops in span are structurally-bounded indexing
+  (abort-class, not error exits); no other exit class.
+- disarm before return, documented protocol: VERIFIED -- each
+  arm's defuse precedes its return unconditionally; commit tail
+  `defuse(); drop(session); Ok(())` verbatim, sole Ok.
+- siblings clean: VERIFIED (wider than claimed) -- bind_driver
+  tuple-returns both Err arms + moves via transition; activate
+  pair tuple-return + bomb-carry rebuild; release_provisioned /
+  retire_session unconditional tail defuse, zero exits;
+  provision_device materialises the bomb only in the Ok tail
+  (dma Err arm rolls all 5 fields back); bootstrap_devices
+  routes armed sessions only to defuse doors (capacity return
+  precedes session creation, unreachable via DeviceTree<512>).
+- epoch-overflow residual: BENIGN by mechanism -- handle
+  consumed by value (no same-session retry); Revoked is
+  provision_device's ratified re-admit state (fresh generation
+  + epoch bump retire stale tokens); stale issued_mmio entry
+  fail-CLOSED via deliver_mmio's ResourceAlreadyDelivered gate;
+  arm unreachable (u64 cycles); disclosed accurately. Noted
+  asymmetry: revoke does not roll back states[index] where
+  provision_device does roll back on its dma Err arm --
+  pre-existing ordering, out of F-PU-5 scope.
+- scope: VERIFIED -- kernel/src merge-window delta = broker.rs
+  only; session.rs 0-line diff; no heals on reviewed files
+  since the merge.
+- fix pins non-vacuous: VERIFIED with F-1 nit -- census literals
+  trip on reintroduced `?`/dropped defuse; splice drive compiles
+  verbatim fn text via rustc and exercises all 5 arms with a
+  DEFUSES counter + armed-drop panics; sibling pin vacuous on
+  the bind-carry claim (F-BDB-REV-1, n).
+
+EVIDENCE: kernel/logs/rev-w25-broker-dropbomb/
+  census-rederiv.txt  -- own exit census + panic-op sweep
+  sibling-windows.txt -- per-consumer windows + dispositions
+  scope-diff.txt      -- merge fidelity + zero heals since
+  own-pins.log        -- this module's run
+  suite-failed-diff.txt -- paired comm classification
+  abi-freeze.txt      -- gate tail
+
+GATES:
+  own pins: PENDING RUN
+    cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=/tmp/cargo-brokerdbrev \
+      cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml \
+      --lib r_rev_w25_broker_dropbomb
+    expected: 9 green + defect_n_w25bdb_rev1_bind_window_overclaim
+    FAILED (expected-red)
+  paired comm: PENDING RUN (base b4e44487a detached vs head;
+    classified vs AMBIENT_RED.md + own defect expected-red)
+  abi-freeze: PASS (verbatim tail -> abi-freeze.txt)
+  rustfmt: `rustfmt --edition 2021` on own pin file -- clean
+  US-ASCII: own surfaces checked -- 0 non-ASCII bytes
+
+PAIRED ATTRIBUTION: PENDING -- head-only failures expected to be
+  (a) own defect pin expected-red, (b) bootstrap reds while the
+  review records were unwritten at BASE-cut time is N/A here
+  (records authored before the recorded head run), (c) ambient
+  foreign scope/bookkeeping flips already cataloged in
+  docs/tracku/AMBIENT_RED.md; base-only = lanes landed between
+  BASE and HEAD heal targets.
+
+RESIDUALS: none new beyond the lane's disclosed epoch-overflow
+  ordering (verified benign above).

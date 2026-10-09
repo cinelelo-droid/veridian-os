@@ -1,0 +1,56 @@
+# sibling session-consumer spot-check (this review's own)
+# every consumer of an armed DriverSession re-audited for an exit
+# between arm and disarm
+
+== provision_device (:120-193) ==
+   returns: 2   '?' in code: True   defuse: 0   session-moved-or-returned: False
+
+== bind_driver (:459-481) ==
+   returns: 2   '?' in code: False   defuse: 0   session-moved-or-returned: True
+
+== activate_device (:481-517) ==
+   returns: 2   '?' in code: False   defuse: 0   session-moved-or-returned: True
+
+== activate_factory_device (:517-555) ==
+   returns: 2   '?' in code: False   defuse: 0   session-moved-or-returned: True
+
+== revoke_device (:564-626) ==
+   returns: 4   '?' in code: False   defuse: 5   session-moved-or-returned: True
+
+== release_provisioned (:633-669) ==
+   returns: 0   '?' in code: False   defuse: 1   session-moved-or-returned: True
+
+== retire_session (:673-681) ==
+   returns: 0   '?' in code: False   defuse: 1   session-moved-or-returned: True
+
+== bootstrap_devices (:681-729) ==
+   returns: 1   '?' in code: False   defuse: 0   session-moved-or-returned: False
+
+== consumer disposition ==
+provision_device       : armed session materialises ONLY in the Ok tail
+                          (bomb: DropBomb::armed() at :182); the dma_domain
+                          Err arm rolls back state/generation/attachment/
+                          epoch before `return Err` -- no bomb exists on
+                          any error exit
+bind_driver            : driver-Ok  -> session.transition(driver) carries
+                          `bomb: self.bomb` (session.rs:102); both Err arms
+                          return the armed session by value (:469, :473) ->
+                          caller owns disarm
+activate_device        : driver-Ok  -> rebuilt fn::Bound {bomb:session.bomb,};
+                          Err -> (e, session) tuple return (find_index :491,
+                          Bound gate :494, driver Err :511; states->Failed)
+activate_factory_device: same shape via fn::Provisioned (:526, :530, :548)
+revoke_device          : armed -> defuse on all 5 exits (fix under review)
+release_provisioned    : find_index miss -> not in states => not armed
+                          (bootstrap_devices arms only pushed sessions);
+                          armed path -> unconditional tail defuse+drop; epoch
+                          bump best-effort (never Err); zero return/?.
+retire_session         : unconditional defuse+drop; zero exits
+bootstrap_devices      : armed sessions route only to defuse doors:
+                          instantiate Err -> release_provisioned;
+                          bind Err -> release_provisioned; activate Err ->
+                          retire_session; Ok parks in results[]. The
+                          `i >= results.len()` capacity return precedes
+                          session creation and is unreachable anyway
+                          (manifest = DeviceTree<512> == results.len()).
+
