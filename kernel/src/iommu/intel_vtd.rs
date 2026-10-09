@@ -1788,6 +1788,22 @@ impl VtdRegs {
     /// the object still covers only the pages actually mapped: callers
     /// propagate the error and no out-of-window access is reachable.
     fn extend_window(&mut self, end: u64) -> Result<(), IommuError> {
+        // F-ACPI-1 (w25-fix-acpi-firmware): the DRHD-declared register
+        // window must be device aperture per the boot memory_map
+        // before the page loop installs writable direct-map leaves --
+        // a register_base over RAM maps kernel memory into the unit
+        // (same polarity as the usable-RAM gate in `map`).
+        let Some(boot_info) = (unsafe { crate::BOOT_INFO }) else {
+            return Err(IommuError::InvalidAcpiTable);
+        };
+        if !crate::mm::phys_window_is_device_mmio(&boot_info.memory_map, self.base, end) {
+            crate::serial_println!(
+                "[IOMMU][VT-d] register window base={:#x} len={:#x} not device aperture; refused",
+                self.base,
+                end
+            );
+            return Err(IommuError::InvalidAcpiTable);
+        }
         let flags = PageFlags::PRESENT
             | PageFlags::WRITABLE
             | PageFlags::NO_CACHE

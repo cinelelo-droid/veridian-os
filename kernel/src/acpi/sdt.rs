@@ -129,6 +129,30 @@ fn enumerate_root(
         if table_phys == 0 {
             continue;
         }
+        // F-ACPI-2 (w25-fix-acpi-firmware): an SDT entry's phys must
+        // name ACPI data -- the memory_map region covering the
+        // descriptor window is AcpiReclaimable/AcpiNvs/Reserved,
+        // never Usable RAM (a hostile XSDT parks checksum-valid fake
+        // tables there) and never a device aperture (an SDT phys in
+        // the MMIO hole reads real device registers while
+        // header-hunting). A refused phys skips the entry -- one
+        // bogus pointer must not sink the rest of the walk.
+        let acpi_data = unsafe { crate::BOOT_INFO }
+            .map(|info| {
+                crate::mm::phys_window_is_acpi_data(
+                    &info.memory_map,
+                    table_phys,
+                    SDT_HEADER_LEN as u64,
+                )
+            })
+            .unwrap_or(false);
+        if !acpi_data {
+            crate::serial_println!(
+                "[ACPI] SDT entry phys {:#x} is not ACPI data; skipped",
+                table_phys
+            );
+            continue;
+        }
         match read_descriptor(table_phys) {
             Ok(desc) => {
                 if tables.push(desc).is_err() {

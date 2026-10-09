@@ -3105,3 +3105,13 @@ kernel/logs/w13-virtio-rng/**/target/
 # w25-audit-vmexit-dispatch sidecar rides kernel/logs/
 # solo-integration/ (not the lane's own dir):
 !kernel/logs/solo-integration/audit-vmexit-dispatch.cmd.txt
+# fix-w25-acpi-firmware gate logs ride kernel/logs/
+# fix-w25-acpi-firmware/ (brace line kept verbatim for the
+# sibling convention; the unbraced twins follow because git
+# wildmatch never expands braces in gitignore):
+!kernel/logs/fix-w25-acpi-firmware/**/*.{log,txt}
+!kernel/logs/fix-w25-acpi-firmware/**/*.log
+!kernel/logs/fix-w25-acpi-firmware/**/*.txt
+# fix-w25-acpi-firmware sidecar rides kernel/logs/
+# solo-integration/ (not the lane's own dir):
+!kernel/logs/solo-integration/fix-w25-acpi-firmware.cmd.txt

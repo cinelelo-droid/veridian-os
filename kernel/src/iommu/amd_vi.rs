@@ -328,6 +328,16 @@ fn map_domain_page(
     hpa: Hpa,
     perms: DmaPerms,
 ) -> Result<(), IommuError> {
+    // F-ACPI-1 (w25-fix-acpi-firmware): a domain leaf must translate
+    // to RAM, never into a device aperture per the boot memory_map --
+    // an IOVA -> register-window leaf would let the device DMA into
+    // MMIO space through its own second-level table.
+    let Some(boot_info) = (unsafe { crate::BOOT_INFO }) else {
+        return Err(IommuError::AddressOverflow);
+    };
+    if crate::mm::phys_window_is_device_mmio(&boot_info.memory_map, hpa.0, PAGE_SIZE) {
+        return Err(IommuError::AddressOverflow);
+    }
     // SAFETY: callee contract -- `page_table_leaf` returns a leaf slot inside PMM-owned table pages.
     let leaf = unsafe { page_table_leaf(manager, root, iova.0)? };
     let encoded = encode_page_leaf_entry(hpa.0, perms.read, perms.write);
@@ -562,6 +572,21 @@ impl AmdRegs {
             return Err(IommuError::InvalidAcpiTable);
         }
         let page_phys = base & !(PAGE_SIZE - 1);
+        // F-ACPI-1 (w25-fix-acpi-firmware): the IVHD-declared register
+        // base must be device aperture per the boot memory_map before
+        // the 4-page writable window installs (parity with the VT-d
+        // map/extend_window gates -- the AMD path had no RAM-overlap
+        // or map-region check at all).
+        let Some(boot_info) = (unsafe { crate::BOOT_INFO }) else {
+            return Err(IommuError::InvalidAcpiTable);
+        };
+        if !crate::mm::phys_window_is_device_mmio(&boot_info.memory_map, page_phys, 4 * PAGE_SIZE) {
+            crate::serial_println!(
+                "[IOMMU][AMD-Vi] IVHD base {:#x} not device aperture; map refused",
+                page_phys
+            );
+            return Err(IommuError::InvalidAcpiTable);
+        }
         let flags = PageFlags::PRESENT
             | PageFlags::WRITABLE
             | PageFlags::NO_CACHE
