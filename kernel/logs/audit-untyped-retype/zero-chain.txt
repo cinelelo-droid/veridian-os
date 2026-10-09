@@ -1,0 +1,62 @@
+w25-audit-untyped-retype -- F-UR-1 no-scrub evidence chain (HEAD 7a7fc467e)
+==========================================================================
+
+Claim: a carved Frame reaches userspace with stale physical contents;
+nothing on the retype->map chain scrubs. Every hop verified.
+
+1. kernel/src/cap/untyped.rs -- `write_bytes` count = 0.
+   retype() (:161-209) is pure accounting: phys_base computed at :200,
+   watermark advanced at :201. No memset, no zero, no scrub anywhere
+   in the file.
+
+2. kernel/src/cap/space.rs:3327-3338 -- the Frame arm of retype_alloc:
+       FrameObject { phys_base, size_bits: object_size_bits,
+                     owner_cspace_root: root_cnode,
+                     mappings: [None; MAX_MAPPINGS],
+                     dma_ref_count: 0, pmm_order: None }
+   The object records the bare phys_base; no touch of the range.
+   (Endpoint/Notification/CNode/Tcb arms build registry objects --
+   the carved phys is phantom for them; only Frame/IoMem expose it.)
+
+3. kernel/src/syscall/mod.rs:1898-2010 -- SYS_FRAME_MAP:
+       :1980 vmm.map_huge_page(user_vaddr, frame_obj.phys_base(), ..)
+       :1983 vmm.map_page(user_vaddr, frame_obj.phys_base(), ..)
+   Installs PTEs on the dirty phys. `write_bytes` count in the window
+   = 0. (map_huge_page refuses a non-2MiB-aligned phys at vmm.rs:1116
+   -- a separate bounds check, not a scrub.)
+
+4. kernel/src/mm/pmm.rs:888-1046 -- buddy allocate/free contain ZERO
+   data scrubs. The single `write_bytes` in the file is :856 --
+   `core::ptr::write_bytes(Self::phys_to_ptr::<u8>(self.alloc_map),
+   0xFF, bytes)` -- the alloc-map bitmap init marking every page
+   allocated at boot. Not a scrub of handed-out memory.
+
+5. The return side is dirty too:
+   - space.rs:15794-15845 free_untyped_object -- PmmOwned ->
+     PMM.free(base, order), no scrub before return.
+   - space.rs:15903-15914 free_frame_object ParentRef::None arm ->
+     PMM.free, no scrub.
+
+6. THE CONTROL -- the sibling door already carries the fix:
+   syscall/mod.rs:6664-6673 (SYS_VSPACE_MAP_ANON):
+       unsafe { core::ptr::write_bytes(frame_ptr, 0, PAGE_SIZE as usize) }
+   comment: "F-22-13 (22.4c): anonymous frames must be zeroed before
+   mapping -- PMM hands out recycled frames whose stale contents would
+   otherwise leak." The hazard class is documented and patched on that
+   door; the retype->FRAME_MAP path is the unpatched sibling.
+
+Consequence chain: domain A's freed frames/untypeds return to the PMM
+dirty -> the PMM hands the range to domain B as a bootstrap or
+agent-pool untyped -> B retypes a Frame (bare phys_base) -> B maps it
+(SYS_FRAME_MAP, no scrub) -> B reads A's stale contents. Sources of
+stale data: prior-domain user pages, freed kernel allocations (page
+tables, kernel stacks -- all PMM-backed), initrd/boot residue.
+
+Reachability: every root profile receives the bootstrap untyped
+(space.rs:2829, before the Minimal early-return :2833); SYS_RETYPE
+requires only WRITE right on the untyped cap; delegation can widen
+the holder set further. Same class applies to carved frames installed
+as guest RAM via gmem_map (space.rs:7670+).
+
+seL4 scrubs untyped memory at retype for exactly this reason
+(retype.c untyped zeroing). Confidence: CONFIRMED, static.
