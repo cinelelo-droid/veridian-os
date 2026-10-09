@@ -1,0 +1,93 @@
+rev-w25-audit-ipc-endpoint -- F-IE-1 site re-reads at merged tip
+=================================================================
+Review cut: wave1/integration tip 1f8316d0dee09829ee904d7822255e45bb6b0308
+kernel/src delta audit-merge a82fac434 -> tip: EMPTY (claims transfer
+verbatim).
+
+Every site carries the audit's claimed shape: a SignalDelivery match arm
+that destructures `..` past `generation`, stamps via idx-only
+`with_tcb_mut` (not `with_tcb_mut_if_generation`), then wakes via idx-only
+`unblock_thread` (scheduler.rs:3320 -> `unblock_thread_inner(_, None)`).
+Generation exists at resolve time on every site; the gen-exact fix fns
+exist (unblock_thread_if_generation :3331, with_tcb_mut_if_generation
+:1915).
+
+Site 1 -- kernel/src/syscall/abi.rs:1303-1317 (IRQ-drain BoundWaiter)
+  match delivered {
+      Some(crate::cap::space::SignalDelivery::BoundWaiter {
+          thread_idx: bound_idx,
+          word: bound_word,
+          ..                              <- generation dropped here
+      }) => {
+          crate::sched::scheduler::with_tcb_mut(bound_idx, |tcb| {
+              tcb.notification_bits = bound_word;
+              tcb.ipc_notified = true;
+              tcb.ipc_deadline = 0;
+              tcb.ipc_timed_out = false;
+          });
+          crate::sched::scheduler::unblock_thread(bound_idx);   <- :1317
+
+Site 2 -- kernel/src/syscall/abi.rs:1319-1327 (IRQ-drain QueueWaiter)
+      Some(crate::cap::space::SignalDelivery::QueueWaiter {
+          thread_idx,
+          word,
+          ..                              <- generation dropped here
+      }) => {
+          crate::sched::scheduler::with_tcb_mut(thread_idx, |tcb| {
+              tcb.notification_bits = word
+          });
+          crate::sched::scheduler::unblock_thread(thread_idx);  <- :1327
+
+Site 3 -- kernel/src/arch/x86_64/interrupts.rs:826-852 (fault-forward
+post-commit wake; generation literally in scope as p.generation)
+      let peer = crate::cap::space::with_endpoint_mut(&fault_handler, |ep| {
+          ep.take_last_delivered()
+      }).flatten();
+      let committed = peer.map(|p| {
+          crate::sched::scheduler::commit_pending_ipc(
+              receiver_idx,
+              p.generation,                 <- generation in scope
+              ... )
+      }).unwrap_or(false);
+      if committed {
+          crate::sched::scheduler::unblock_thread(receiver_idx);  <- :852
+      }
+
+Site 4 -- kernel/src/cap/space.rs:6507-6517 (domain-fault owner-signal
+BoundWaiter arm)
+      Some(SignalDelivery::BoundWaiter {
+          thread_idx, word, ..            <- generation dropped here
+      }) => {
+          crate::sched::scheduler::with_tcb_mut(thread_idx, |tcb| {
+              tcb.notification_bits = word;
+              tcb.ipc_notified = true;
+              tcb.ipc_deadline = 0;
+              tcb.ipc_timed_out = false;
+          });
+          crate::sched::scheduler::unblock_thread(thread_idx);    <- :6517
+
+Site 5 -- kernel/src/cap/space.rs:6519-6525 (domain-fault owner-signal
+QueueWaiter arm)
+      Some(SignalDelivery::QueueWaiter {
+          thread_idx, word, ..            <- generation dropped here
+      }) => {
+          crate::sched::scheduler::with_tcb_mut(thread_idx, |tcb| {
+              tcb.notification_bits = word;
+          });
+          crate::sched::scheduler::unblock_thread(thread_idx);    <- :6525
+
+Supporting objects (verbatim):
+- SignalDelivery enum (kernel/src/cap/space.rs:967): variants
+  QueueWaiter{thread_idx,generation,word} and BoundWaiter{thread_idx,
+  generation,word} -- the variant doc itself says the generation is
+  carried "so the post-lock write+wake revalidates (thread_idx,
+  generation)" -- the check the `..` arms skip.
+- PoppedPeer (kernel/src/ipc/endpoint.rs:17): { idx, generation }.
+- idx-only unblock_thread census: `crate::sched::scheduler::
+  unblock_thread(` over kernel/src = 6 sites total -- the five above
+  plus space.rs:1615 (F-IE-4 reclaim). Audit's IDX_ONLY_WAKE_CENSUS
+  [(ABI,2),(IRQ,1),(SPACE,3)] re-derives exactly.
+
+VERDICT on the audit's claim: all five sites re-derive TRUE at merged
+tip; the generation exists at resolve time on every site; mechanism
+closes. No site fails the claim.
