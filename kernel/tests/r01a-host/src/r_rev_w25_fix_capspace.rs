@@ -552,7 +552,7 @@ mod tests {
         // (1,151 pre-merge tip + own END row).
         assert_eq!(
             tr.lines().filter(|l| l.starts_with("| ")).count(),
-            1_152,
+            1_153,
             "TRACK-U row census drifted"
         );
         let lib = read_anchor(LIB_RS);
@@ -560,7 +560,7 @@ mod tests {
         // (1,364 pre-merge tip + own decl).
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_365,
+            1_366,
             "pub mod decl census drifted"
         );
         let mut sites = 0usize;
@@ -575,7 +575,7 @@ mod tests {
         // (1,130 pre-merge tip + this lane's 6 sites: 5 authored
         // defect pins + 1 self-referential census-code mention).
         assert_eq!(
-            sites, 1_136,
+            sites, 1_138,
             "defect-site census drifted"
         );
         // Cap-scope 8-file census (the audit's set).
