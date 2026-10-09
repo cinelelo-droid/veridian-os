@@ -1,0 +1,20 @@
+warning: `r01a-host-invariants` (lib test) generated 1075 warnings (5 duplicates) (run `cargo fix --lib -p r01a-host-invariants --tests` to apply 189 suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.03s
+     Running unittests src/lib.rs (corr-ha20-target/debug/deps/r01a_host_invariants-7b11ad38e043f0dd)
+
+running 12 tests
+test r_rev_w25_heal_ambient20::tests::defect_n_w25ha20_rev3_class_partition ... ok
+test r_rev_w25_heal_ambient20::tests::defect_n_w25ha20_rev4_addendum_sites_unarchived ... ok
+test r_rev_w25_heal_ambient20::tests::defect_n_w25ha20_rev1_reanchors_self_expiring ... ok
+test r_rev_w25_heal_ambient20::tests::ambient_fold_disclosures_honest ... ok
+test r_rev_w25_heal_ambient20::tests::defect_n_w25ha20_rev2_mods_sorted_admit ... ok
+test r_rev_w25_heal_ambient20::tests::reanchors_pinned_to_heal_fork_tip ... ok
+test r_rev_w25_heal_ambient20::tests::content_commit_convention_verified ... ok
+test r_rev_w25_heal_ambient20::tests::census_pair_adjacency_rederived ... ok
+test r_rev_w25_heal_ambient20::tests::review_bookkeeping_and_ascii ... ok
+test r_rev_w25_heal_ambient20::tests::heal_merge_identity_and_delta_scope ... ok
+test r_rev_w25_heal_ambient20::tests::frozen_windows_match_recorded_bytes ... ok
+test r_rev_w25_heal_ambient20::tests::rescope_lane_heads_exact ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 13994 filtered out; finished in 0.07s
+

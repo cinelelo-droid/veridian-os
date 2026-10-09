@@ -69,9 +69,8 @@ mod tests {
     const BASE: &str = "a98ea2543d233031a58caedf7c68d1422f0129c7";
     /// The corr lane's own content head -- pins diff the literal
     /// lane window `BASE..LANE_HEAD`, never a moving HEAD.
-    /// Placeholder until the records commit lands, then frozen
-    /// to its sha.
-    const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+    /// Frozen to the content commit's sha by the freeze commit.
+    const LANE_HEAD: &str = "6ac2c64445a16c9829a7c3c7fb4b974dc7c795c8";
     /// The placeholder literal for the window hatch.
     const PENDING: &str = "PENDING_UNTIL_CONTENT_COMMIT";
     const REVIEW_DOC: &str = "docs/tracku/reviews/w25-heal-ambient20.md";

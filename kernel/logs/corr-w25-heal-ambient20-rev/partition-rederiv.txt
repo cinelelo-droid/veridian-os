@@ -1,0 +1,39 @@
+F-HA20-3 partition re-derivation:
+$ fold span (Post-census addendum .. next "## "):
+All 20 rows above healed by lane `w25-heal-ambient20`
+(branch `lane/w25-heal-ambient20`): 16 verbatim-admit-drift
+scope guards re-scoped from the live `merge_base()..HEAD`
+window to each lane's frozen `BASE..LANE_HEAD` window (the
+`const LANE_HEAD` precedent in r_corr_w25_audit_mega2.rs /
+r_corr_w25_itimer.rs), 2 merge-base-drift records re-anchored
+to the merged tip `0e07b96d4` (r_corr_w25_fix_vspace_ucv
+BASE_SHA 1f5e79d42 -> 0e07b96d4 and r_corr_w25_pidfd
+MERGE_BASE b1cec22c6 -> 0e07b96d4 -- pidfd's red was its
+:365 live `merge_base()==MERGE_BASE` tracker, not the
+foreign-bytes signature the deleted table recorded;
+partition corrected 17+1+2 -> 16+2+2 by
+corr-w25-heal-ambient20-rev, F-HA20-3), and 2 ledger-count
+pair-adjacency censuses re-derived at merged tip (impl <
+rev < corr for both w25-itimer and w25-sendfile). Every
+healed pin carries an inline `healed by w25-heal-ambient20`
+disclosure; per-row outcomes in
+docs/tracku/HEAL_AMBIENT20_LOG.md. Zero
+`deferred:` rows -- every frozen window contains only the
+lane's own bytes. Verified green at lane head with the
+per-module `cargo test --lib r_corr_w25_<name>` invocation
+(RUST_MIN_STACK=16777216, R01A_HOST_REPO_ROOT=<worktree>,
+isolated CARGO_TARGET_DIR).
+
+$ heal-log preamble:
+Mass-heal over the 20 ambient-red rows of the
+`## Post-census addendum -- corr-wave-25 merged tip` table in
+docs/tracku/AMBIENT_RED.md (wave1/integration tip `0e07b96d4`,
+PRs #720/#721/#722 merged): 16 `verbatim-admit-drift`
+`corr_scope_*` guards, 2 `merge-base-drift` records, 2
+`ledger-count` censuses. (Partition corrected 17+1+2 -> 16+2+2
+by corr-w25-heal-ambient20-rev, F-HA20-3: the pidfd row's red
+was its live merge-base tracker, so it belongs to
+merge-base-drift, not the scope-guard class.) Heal convention:
+each scope guard
+
+Recorded partition: 16 verbatim-admit-drift + 2 merge-base-drift + 2 ledger-count
