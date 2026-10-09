@@ -32,10 +32,11 @@
 # only: no KVM claims, no hardware claims.
 set -euo pipefail
 
+invocation_dir="$PWD"
 project_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$project_root"
 
-manifest_path="${USERLAND_MANIFEST:-manifest/userland.toml}"
+manifest_path="${USERLAND_MANIFEST-$project_root/manifest/userland.toml}"
 build_mode="release"
 memory_mib=256
 smp=1
@@ -60,7 +61,8 @@ Usage:
 Options:
   --manifest PATH       Composition manifest (default:
                         manifest/userland.toml — the declared member
-                        roster; --manifest switches the whole image)
+                        roster; overrides USERLAND_MANIFEST, relative
+                        paths use the caller's directory)
   --features FEATURES   Kernel features (default:
                         r02b-i1-logical-topology,pci-program,iommu-program-confirm
                         — the P26-R6 milestone triple)
@@ -115,6 +117,30 @@ done
 [[ "$repeat_n" =~ ^[0-9]+$ ]] && [[ "$repeat_n" -ge 1 ]] || die "--repeat must be a positive integer"
 [[ "$smp" == "1" ]] || die "TCG fixture is pinned to -smp 1"
 
+# ── Manifest preflight ───────────────────────────────────────────────
+# Resolve overrides against the caller directory saved above, while
+# builds run from the repository. Validate before creating any artifacts.
+[[ -n "$manifest_path" ]] || die "manifest path must not be empty"
+[[ "$manifest_path" == /* ]] || manifest_path="$invocation_dir/$manifest_path"
+command -v python3 >/dev/null || die "python3 not found"
+[[ -f "$manifest_path" ]] || die "manifest not found: $manifest_path"
+python3 tools/manifest.py check --manifest "$manifest_path" >/dev/null \
+    || die "invalid composition manifest: $manifest_path"
+
+# The tar member list is READ from this same manifest. Capture the
+# command's status explicitly; process substitution hides a reader error.
+# `manifest.py members` emits name|kind|elf|package|run|features|
+# optional per member. Optional assistant members may be skipped below.
+manifest_data="$(python3 tools/manifest.py members --manifest "$manifest_path")" \
+    || die "cannot read manifest members: $manifest_path"
+[[ -n "$manifest_data" ]] || die "manifest declared no members: $manifest_path"
+manifest_rows=()
+while IFS='|' read -r m_name m_kind m_elf m_package m_run m_features m_optional; do
+    manifest_rows+=("$m_name|$m_kind|$m_elf|$m_package|$m_run|$m_features|$m_optional")
+done <<< "$manifest_data"
+unset manifest_data
+log "[MANIFEST] $manifest_path declares ${#manifest_rows[@]} members"
+
 export PATH="$PATH:$HOME/.cargo/bin"
 command -v cargo >/dev/null || die "cargo not found"
 command -v rustc >/dev/null || die "rustc not found"
@@ -122,8 +148,6 @@ command -v "$qemu_bin" >/dev/null || die "qemu-system-x86_64 not found"
 command -v timeout >/dev/null || die "timeout not found"
 command -v tar >/dev/null || die "tar not found"
 command -v mkfifo >/dev/null || die "mkfifo not found"
-command -v python3 >/dev/null || die "python3 not found"
-[[ -f "$manifest_path" ]] || die "manifest not found: $manifest_path"
 
 if [[ -n "$run_root" ]]; then
     mkdir -p "$run_root"/{logs,esp,ovmf,serial,disks}
@@ -163,18 +187,6 @@ with_rustflags() {
 
 AGENT_RUSTFLAGS="-C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker"
 
-# ── Manifest-driven staging ──────────────────────────────────────────
-# The tar member list is READ from the manifest, not declared here —
-# `manifest.py members` emits name|kind|elf|package|run|features|
-# optional per member; the loop builds each package and stages it
-# under its declared elf name. `optional = "yes"` members skipped by
-# a profile flag (assistant) drop out without breaking the wire.
-manifest_rows=()
-while IFS='|' read -r m_name m_kind m_elf m_package m_run m_features m_optional; do
-    manifest_rows+=("$m_name|$m_kind|$m_elf|$m_package|$m_run|$m_features|$m_optional")
-done < <(python3 tools/manifest.py members)
-[[ "${#manifest_rows[@]}" -gt 0 ]] || die "manifest declared no members: $manifest_path"
-log "[MANIFEST] $manifest_path declares ${#manifest_rows[@]} members"
 tar_entries=()
 
 build_disk() {

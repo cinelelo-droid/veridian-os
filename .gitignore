@@ -3098,3 +3098,8 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/w25-manifest-cli/
 !kernel/logs/w25-manifest-cli/**
 !kernel/logs/solo-integration/w25-manifest-cli.cmd.txt
+
+# w25-runner-manifest: composition preflight receipts and run record.
+!kernel/logs/w25-runner-manifest/
+!kernel/logs/w25-runner-manifest/**
+!kernel/logs/solo-integration/w25-runner-manifest.cmd.txt

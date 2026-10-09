@@ -13961,6 +13961,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-restart-syscall |", /* Re-aim (corr-w25-restart-syscall): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-rtc-wallclock |", /* Re-aim (w25-rtc-wallclock): this lane's ledger row admitted sorted */
         "| w25-rtc-wallclock-rev |", /* Re-aim (rev-w25-rtc-wallclock): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-runner-manifest |", /* Re-aim (w25-runner-manifest): Python runner tests lane admitted sorted */
         "| w25-sched |", /* Re-aim (w25-sched): this lane's ledger row admitted sorted */ /* Re-aim (corr-w25-sched): F-W25SD-REV-2 -- seat re-sorted from admission order (was after seccomp) */
         "| w25-sched-rev |", /* Re-aim (rev-w25-sched): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-sched |", /* Re-aim (corr-w25-sched): corr ledger row admitted sorted */

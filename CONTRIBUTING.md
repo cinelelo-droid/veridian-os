@@ -80,6 +80,11 @@ is the composition runner (its `--help` lists the flags; `--log` +
 `--esp` or `--run-root` are required). The milestone `run-rNN-*-tcg.sh`
 scripts are the per-phase evidence legs.
 
+The composition runner validates its selected manifest before creating
+artifacts or starting a build. Its preflight regression tests run with
+`python3 tools/test-userland-runner-manifest.py`; they execute the runner
+with a stub that stops at the first Cargo call, without building or booting.
+
 ## The honesty doctrine
 
 Five rules, every lane follows them:

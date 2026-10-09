@@ -44,10 +44,16 @@ log/esp/ovmf/disks/target under one root instead. See
 `tools/run-userland-tcg.sh --help` for the remaining knobs (`--no-assistant`,
 `--repeat`, `--timeout`, `--memory`, `--debug`).
 
+To select a composition profile, pass `--manifest PATH` to the runner.
+It overrides `USERLAND_MANIFEST`; relative paths use the directory from
+which you invoke the runner. The default is this repository's manifest.
+The runner validates the selected grammar and required roster before
+creating artifacts or building packages, and reports errors on stderr.
+
 The script then:
 
 1. builds the bootloader (uefi), the kernel, and `init` for
-   `x86_64-unknown-none`, then every member `manifest/userland.toml`
+   `x86_64-unknown-none`, then every member the selected manifest
    declares — the tar member list is `tools/manifest.py members`' output,
    never a script-local list;
 2. builds the D1 VRD1FS disk (with `model.gguf` when the assistant member
