@@ -12017,6 +12017,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_fix_w25_untyped_retype", /* Re-aim (w25-fix-untyped-retype): sorted module admit */
 
         "r_fix_w25_pci_config", /* Re-aim (w25-fix-pci-config): sorted module admit */
+        "r_fix_w25_sched_smp", /* Re-aim (fix-w25-sched-smp): sorted module admit */
         "r_fix_w25_vmexit_dispatch", /* Re-aim (w25-fix-vmexit-dispatch): sorted module admit */
         "r_fix_w25_virtio_dev", /* Re-aim (w25-virtio-dev): sorted module admit */
         "r_fp1",
@@ -14034,6 +14035,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-sched-attr-rev |", /* Re-aim (rev-w25-sched-attr): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-sched-attr |", /* Re-aim (corr-w25-sched-attr): corr ledger row admitted sorted (pair-adjacent to the review row) */
         "| w25-sched-idle |", /* Re-aim (w25-sched-idle): this lane's ledger row admitted sorted */
+        "| w25-sched-smp |", /* Re-aim (fix-w25-sched-smp): this lane's ledger row admitted sorted */
         "| w25-scm-rights |", /* Re-aim (w25-scm-rights): this lane's ledger row admitted sorted */
         "| w25-scm-rights-rev |", /* Re-aim (rev-w25-scm-rights): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-scm-rights |", /* Re-aim (corr-w25-scm-rights): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -30066,3 +30068,17 @@ pub mod r_corr_w25_acfix_rev;
 /* Re-aim (w25-audit-fault-entry): this lane's END decl */
 pub mod r_audit_fault_entry;
 
+// Lane fix-w25-sched-smp: heals the six OPEN findings
+// F-SCHED-4..9 of audit-sched-smp-timer (PR #770; doc
+// docs/tracku/AUDIT_SCHED_SMP_TIMER.md) -- IRQ-side
+// try_lock+defer, IRQ-atomic thread-side holds,
+// publish-then-kick IPI ordering + bounded ICR spin,
+// TSC-measured tick charge + tail to the preempted incumbent,
+// single-dequeue pull IPI + counted drops, guard above the
+// committed switch's side effects. Lane doc
+// docs/tracku/FIX_W25_SCHED_SMP.md; sidecar kernel/logs/
+// solo-integration/fix-w25-sched-smp.cmd.txt; evidence
+// kernel/logs/fix-w25-sched-smp/; TRACK-U +1 END row
+// | w25-sched-smp |. Decl at END -- every prior decl before it.
+/* Re-aim (fix-w25-sched-smp): this lane's END decl */
+pub mod r_fix_w25_sched_smp;

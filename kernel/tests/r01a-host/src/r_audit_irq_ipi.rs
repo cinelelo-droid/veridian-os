@@ -166,7 +166,7 @@ mod tests {
     fn lexical_spine_recount() {
         let total: u64 = SCOPE.iter().map(|f| wc_loc(f)).sum();
         assert_eq!(SCOPE.len(), 15, "scope file count drifted");
-        assert_eq!(total, 24_958 /* Re-aim integrator post-#772: ftlb heals in scope */, "scope line census drifted");
+        assert_eq!(total, 25_366 /* Re-aim integrator post-#775: sched heals in scope */, "scope line census drifted");
     }
 
     /// F-IRQ-1 (M): the dead-notification evict sweep inside
@@ -412,7 +412,7 @@ mod tests {
             "super::timer::timer_tick()",
             "crate::mm::tlb::handle_tlb_shootdown_ipi();",
             "crate::sched::scheduler::handle_pull_task_ipi();",
-            "crate::sched::scheduler::yield_now();",
+            "crate::sched::scheduler::yield_now_from_ipi();", /* Re-aim integrator post-#775: vec250 healed */
         ] {
             assert!(idt.contains(n), "idt dispatch arm drifted: {n}");
         }
@@ -432,13 +432,13 @@ mod tests {
         let tracker = read_anchor(TRACKER);
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
-            1_188 /* Re-aim integrator post-#773 */,
+            1_190 /* Re-aim integrator post-#773 */,
             "TRACK-U row census"
         );
         let lib = read_anchor(LIB);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_401 /* Re-aim integrator post-#773 */,
+            1_403 /* Re-aim integrator post-#773 */,
             "pub mod decl census"
         );
         let src =
@@ -453,8 +453,8 @@ mod tests {
         }
         let mine = read_anchor(SELF_RS).matches("fn defect_").count();
         assert_eq!(mine, 12, "10 defect pins + 2 self-referential needles");
-        assert_eq!(sites, 1_242 + mine /* Re-aim integrator post-#773: live 1_254 - 12 own */, "defect-site census drifted");
-        assert_eq!(dir_loc("kernel/src"), 169_257 /* Re-aim integrator post-#772 */, "kernel/src total loc");
+        assert_eq!(sites, 1_262 + mine /* Re-aim integrator post-#775: live 1_274 - 12 own */, "defect-site census drifted");
+        assert_eq!(dir_loc("kernel/src"), 169_665 /* Re-aim integrator post-#772 */, "kernel/src total loc");
     }
 
     /// Zero production bytes changed: the lane's authored window
