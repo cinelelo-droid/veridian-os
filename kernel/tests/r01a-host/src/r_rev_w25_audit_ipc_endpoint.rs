@@ -171,7 +171,7 @@ mod tests {
             .find(|l| l.contains("| F-IE-1 |"))
             .expect("F-IE-1 row");
         assert!(
-            fie1.contains("OPEN") && fie1.contains("w25-fix-ipc-signal-wake"),
+            fie1.contains("MERGED (PR #747)") && fie1.contains("w25-fix-ipc-signal-wake"),
             "F-IE-1 attribution drifted"
         );
         for id in ["| F-IE-2 |", "| F-IE-4 |"] {
@@ -225,24 +225,24 @@ mod tests {
             "abi BoundWaiter arm shape"
         );
         assert!(
-            abi.contains("unblock_thread(bound_idx)"),
-            "abi.rs:1317 idx-only wake"
+            abi.contains("unblock_thread_if_generation(bound_idx, bound_gen)"),
+            "abi.rs BoundWaiter gen-exact wake (F-IE-1 healed post-pin)"
         );
         assert!(
-            abi.contains("unblock_thread(thread_idx)"),
-            "abi.rs:1327 idx-only wake"
+            abi.contains("unblock_thread_if_generation(thread_idx, generation)"),
+            "abi.rs QueueWaiter gen-exact wake (F-IE-1 healed post-pin)"
         );
         let irq = read_anchor(INTERRUPTS_RS);
         assert!(
-            irq.contains("unblock_thread(receiver_idx)"),
-            "interrupts.rs:852 idx-only wake"
+            irq.contains("unblock_thread_if_generation(receiver_idx, generation)"),
+            "interrupts.rs fault-forward gen-exact wake (F-IE-1 healed post-pin)"
         );
         let space = read_anchor(SPACE_RS);
         // :6517 + :6525 domain-fault owner-signal arms.
         assert_eq!(
-            space.matches("unblock_thread(thread_idx)").count(),
+            space.matches("unblock_thread_if_generation(").count(),
             2,
-            "space.rs domain-fault idx-only wake pair"
+            "space.rs domain-fault gen-exact wake pair (F-IE-1 healed post-pin)"
         );
         // Every site sits under a `..` destructure that drops the
         // variant's generation field.
@@ -386,9 +386,9 @@ mod tests {
     #[test]
     fn audit_censuses_rederived() {
         // IDX_ONLY_WAKE_CENSUS [(ABI,2),(IRQ,1),(SPACE,3)] == 6.
-        assert_eq!(idx_only_wake_sites(ABI_RS), 2, "abi idx-only wakes");
-        assert_eq!(idx_only_wake_sites(INTERRUPTS_RS), 1, "irq idx-only wake");
-        assert_eq!(idx_only_wake_sites(SPACE_RS), 3, "space idx-only wakes");
+        assert_eq!(idx_only_wake_sites(ABI_RS), 0, "abi idx-only wakes (F-IE-1 healed post-pin)");
+        assert_eq!(idx_only_wake_sites(INTERRUPTS_RS), 0, "irq idx-only wake (F-IE-1 healed post-pin)");
+        assert_eq!(idx_only_wake_sites(SPACE_RS), 1, "space idx-only wakes (F-IE-4 survivor; 2 healed post-pin)");
         // `.blocked_on = ` writes == 16: endpoint 12 + notif 3 + sched 1.
         assert_eq!(
             read_anchor(ENDPOINT_RS).matches(".blocked_on = ").count(),
@@ -535,7 +535,7 @@ mod tests {
         for rel in [ABI_RS, INTERRUPTS_RS, SPACE_RS] {
             total += idx_only_wake_sites(rel);
         }
-        assert_eq!(total, 6, "idx-only wake census drifted");
+        assert_eq!(total, 1, "idx-only wake census drifted (F-IE-1 healed post-pin; F-IE-4 survivor)");
         // No other kernel/src file carries the spelling at all.
         for rel in [
             SYSCALL_MOD_RS,

@@ -319,3 +319,11 @@ PCI enumeration + config-space audit (12-file census: pci/* + acpi/{mcfg,dmar,iv
 | F-PCI-11 | n | virtio vendor-cap walker spec-lenient (no 0x40..=0xFC/alignment gate; bounded by 48-hop+in-dump) | virtio/transport.rs:158-233 | -- | RULED (record) |
 | F-PCI-12 | n | push_device no dedup + 64-device silent drop (latent; fail-closed direction) | pci/topology.rs:25-30 + pci/ecam.rs:63-76 | -- | RULED (record) |
 | F-PCI-13 | -- | WITHDRAWN by audit self-audit (R0_14 167,338 cell live-true under wc_loc convention incl. non-UTF-8 kernel/src/test.rs +1) | docs/ring0/R0_14_TCB_STATEMENT.md:530 | -- | WITHDRAWN |
+
+### rev-w25-audit-ipc-endpoint (PR #749)
+
+Hostile re-verification of the audit-ipc-endpoint chain -- CLEAN 0c/0M/0m/1n. Every F-IE site re-read, every census re-derived, merge fidelity verified (kernel/src delta merge->tip: EMPTY).
+
+| ID | Sev | Finding | Site | Fix lane | Status |
+|----|-----|---------|------|----------|--------|
+| F-IE-REV-1 | n | audit pin bookkeeping raw END asserts displaced by successor landings (ambient verbatim-admit drift) | r_audit_ipc_endpoint.rs bookkeeping | -- | healed inline post-#749 by integrator (successor_admits hatches) | MERGED |
