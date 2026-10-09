@@ -1,0 +1,501 @@
+Common failures: 875
+Identical normalized witnesses: 585
+Changed normalized witnesses: 290
+Distinct delta groups: 35
+
+GROUP 1: 91 witness(es)
+-  left: (250, 167013, 728, 139)
++  left: (250, 167101, 728, 139)
+TESTS:
+r_audit_merge4::tests::central_table_at_merged_truth
+r_class3_corr::tests::recount_cells_corrective_truth
+r_class_audit3::tests::recount_cells_unchanged
+r_conf_r1_corr::tests::kernel_src_recount_unchanged
+r_conf_r1_rev1::tests::kernel_src_recount_unchanged
+r_conf_r2_corr::tests::kernel_src_recount_unchanged
+r_conf_r2_rev1::tests::kernel_src_recount_unchanged
+r_conf_rev::tests::kernel_src_recount_unchanged
+r_evid_corr::tests::recount_cells_merged_truth
+r_exit_status1::tests::recount_cells_lane_truth
+r_exit_status_r1_corr::tests::recount_cells_corrective_truth
+r_exit_status_r1_rev1::tests::recount_cells_base_truth
+r_exit_status_r2_corr::tests::recount_cells_unchanged
+r_exit_status_rev1::tests::recount_cells_base_truth
+r_g17::tests::recount_cells_merged_truth
+r_g18::tests::recount_cells_merged_truth
+r_g18_r1_corr::tests::recount_cells_merged_truth
+r_g18_rev1::tests::recount_cells_merged_truth
+r_g19::tests::recount_cells_merged_truth
+r_g20::tests::recount_cells_merged_truth
+r_g21::tests::recount_cells_merged_truth
+r_g22::tests::recount_cells_merged_truth
+r_g22_r1_corr::tests::kernel_src_zero_drift
+r_g22_r1_corr_rev1::tests::kernel_src_zero_drift
+r_g22_r2_corr::tests::kernel_src_zero_drift
+r_g22_r2_corr_rev1::tests::kernel_src_zero_drift
+r_g22_r3_corr::tests::kernel_src_zero_drift
+r_g22_rev1::tests::kernel_src_zero_drift
+r_g23::tests::recount_cells_merged_truth
+r_g24::tests::recount_cells_merged_truth
+r_g25::tests::recount_cells_merged_truth
+r_g26::tests::recount_cells_merged_truth
+r_g27::tests::recount_cells_merged_truth
+r_iommu_r1_corr::tests::mechanical_recount_cells
+r_iommu_rev1::tests::kernel_src_recount_cell
+r_kvcache_corr::tests::kernel_src_recount_unchanged
+r_kvcache_r1_corr::tests::kernel_src_recount_unchanged
+r_kvcache_r1_rev::tests::kernel_src_recount_unchanged
+r_kvcache_r2_corr::tests::kernel_src_recount_unchanged
+r_kvcache_r2_rev1::tests::kernel_src_recount_unchanged
+r_kvcache_r3_corr::tests::kernel_src_recount_unchanged
+r_kvcache_rev1::tests::kernel_src_recount_unchanged
+r_llm_audit1::tests::recount_cells_merged_truth
+r_llm_r2_corr::tests::merged_recount_cells_at_truth
+r_lo_rev1::tests::recount_cells_merged_truth
+r_mem_rev1::tests::verified_recount_cells_rederive
+r_mm_audit1::tests::recount_cells_merged_truth
+r_mm_corr1::tests::recount_cells_at_this_head
+r_mtcore_r1_corr::tests::kernel_src_recount_unchanged
+r_mtcore_rev1::tests::kernel_src_recount_unchanged
+r_pci_rev1::tests::recount_cells_merged_truth
+r_pci_rev1_corr::tests::mechanical_recount_cells
+r_pdpt_corr::tests::recount_cells_remeasured
+r_pdpt_rev1::tests::recount_cells_unchanged
+r_plat_rev1::tests::recount_cells_merged_truth
+r_plat_wire1::tests::kernel_src_recount_cell
+r_plat_wire2::tests::mechanical_recount_cells
+r_plat_wire2_rev::tests::mechanical_recount_cells
+r_plat_wire_r1_corr::tests::mechanical_recount_cells
+r_plat_wire_rev1::tests::recount_merged_truth
+r_rev_w10_guest_tick::tests::rev_kernel_census_rederived
+r_shared_audit1::tests::recount_cells_merged_truth
+r_shared_corr::tests::recount_cells_merged_truth
+r_shared_rev1::tests::recount_cells_merged_truth
+r_shellverbs_rev1::tests::kernel_src_recount_unchanged
+r_sweep_w16_census::tests::t::census_at_sweep_truth
+r_u23::tests::recount_cells_merged_truth
+r_u25::tests::recount_cells_merged_truth
+r_u27::tests::recount_cells_merged_truth
+r_u29::tests::u29_lib_end_and_recount
+r_u2::tests::kernel_recount_measured
+r_u31::tests::u31_lib_end_and_recount
+r_u38::tests::u38_kernel_recount
+r_u39::tests::u39_kernel_recount
+r_u40::tests::u40_kernel_recount
+r_u4::tests::kernel_recount_measured
+r_u5::tests::kernel_recount_measured
+r_urt_r1_corr::tests::recount_cells_merged_truth
+r_urt_rev1::tests::recount_cells_merged_truth
+r_vfs2_corr::tests::recount_cells_merged_truth
+r_vfs2_rev1::tests::kernel_src_zero_drift_recount
+r_vfs3_corr::tests::recount_cells_merged_truth
+r_vfs3_rev1::tests::escape_census_and_recount_merged_truth
+r_vfs_corr1::tests::recount_cells_merged_truth
+r_vfs_rev1::tests::recount_cells_merged_truth
+r_vfscore_corr::tests::recount_cells_merged_truth
+r_vfscore_r1_corr::tests::recount_cells_merged_truth
+r_vfscore_r1_rev1::tests::recount_cells_merged_truth
+r_vfscore_r2_corr::tests::recount_cells_merged_truth
+r_vfscore_rev1::tests::recount_cells_merged_truth
+r_wave4_corr::tests::kernel_recount_measured
+
+GROUP 2: 29 witness(es)
+-  left: 1136
++  left: 1137
+TESTS:
+r_audit_merge11_w1::tests::merge_unions_verified
+r_audit_merge12_w1::tests::merge_unions_verified
+r_audit_merge25_w1::tests::merge_unions_verified
+r_audit_merge29::tests::merge_unions_verified
+r_audit_merge30::tests::merge_unions_verified
+r_audit_merge31::tests::merge_unions_verified
+r_audit_merge32::tests::merge_unions_verified
+r_audit_merge33::tests::merge_unions_verified
+r_audit_merge34::tests::merge_unions_verified
+r_audit_merge37::tests::merge_unions_verified
+r_corr_w10_ddenv_effective_scope::tests::corr_tracker_census
+r_corr_w12_pit_rtc::tests::corr_bookkeeping
+r_corr_w25_vfs_links::tests::corr_rev6_integrator_healed_at_base
+r_corr_w9_iommu_nested_shadow::tests::corr_tracker_census
+r_echo_bounds::tests::lane_bookkeeping_and_evidence_limits
+r_echo_envp_argc0::tests::lane_bookkeeping_and_evidence_limits
+r_echo_readback_r1::tests::lane_bookkeeping_and_evidence_limits
+r_rev_probe_death_siblings::tests::reaim_census
+r_rev_w11_hpet_ioapic::tests::rev_tracker_census_and_bookkeeping
+r_rev_w13_pic_8259::tests::review_evidence_and_bookkeeping
+r_rev_w14_userfault_thread7::tests::census_literals_rederived
+r_rev_w15_exception_delivery::tests::literals_rederived
+r_rev_w15_net_bind::tests::bookkeeping_rederived
+r_rev_w25_statx::tests::merge_cascade_healed
+r_rev_w9_native_halt_console::tests::rev_tracker_census_and_bookkeeping
+r_w12_pit_rtc_rev1::tests::rev_tracker_census_and_bookkeeping
+r_w15_blk_mount::tests::evidence_and_bookkeeping
+r_w15_exception_delivery::tests::evidence_and_bookkeeping
+r_w15_init_runs::tests::evidence_and_bookkeeping
+
+GROUP 3: 24 witness(es)
+-corr lane authored production bytes: ["kernel/src/mm/vmm.rs"]
++corr lane authored production bytes: ["kernel/src/cap/space.rs", "kernel/src/mm/vmm.rs", "kernel/src/syscall/mod.rs"]
+TESTS:
+r_corr_w24_ap_bringup_bound::tests::corr_scope_is_test_domain
+r_corr_w24_blk_persist_verify::tests::corr_scope_zero_production_bytes
+r_corr_w24_boot_gen3::tests::corr_scope_is_records_domain
+r_corr_w24_dns_udp::tests::corr_scope_zero_production_bytes
+r_corr_w24_http_complete::tests::corr_scope_zero_production_bytes
+r_corr_w24_hvc0_input::tests::corr_scope_zero_production_bytes
+r_corr_w24_init_progress::tests::corr_scope_zero_production_bytes
+r_corr_w24_multi_conn::tests::corr_scope_is_test_domain
+r_corr_w24_post_exec_io::tests::corr_scope_is_records_domain
+r_corr_w25_acct::tests::corr_scope_records_and_declared_surfaces_only
+r_corr_w25_blk_write_path::tests::corr_scope_zero_production_bytes
+r_corr_w25_exit_freeze::tests::corr_scope_zero_production_bytes
+r_corr_w25_fd_notify::tests::corr_scope_zero_production_bytes
+r_corr_w25_file_mmap::tests::corr_scope_records_and_test_domain
+r_corr_w25_fork_exec::tests::corr_scope_zero_production_bytes
+r_corr_w25_mmap_fault::tests::corr_scope_zero_production_bytes
+r_corr_w25_pthread::tests::corr_scope_record_surfaces_only
+r_corr_w25_ptrace::tests::corr_scope_persona_and_records_only
+r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes
+r_corr_w25_sched::tests::corr_scope_zero_production_bytes
+r_corr_w25_signal_delivery::tests::corr_scope_zero_production_bytes
+r_corr_w25_syslog_kmsg::tests::corr_scope_census_machinery_only
+r_corr_w25_tcp_listen::tests::corr_scope_zero_production_bytes
+r_corr_w25_unix_socket::tests::corr_scope_zero_production_bytes
+
+GROUP 4: 20 witness(es)
+-corr lane authored kernel/src bytes: ["kernel/src/mm/vmm.rs"]
++corr lane authored kernel/src bytes: ["kernel/src/cap/space.rs", "kernel/src/mm/vmm.rs", "kernel/src/syscall/mod.rs"]
+TESTS:
+r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces
+r_corr_w25_chroot_pivot::tests::corr_scope_comment_only_surfaces
+r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only
+r_corr_w25_futex::tests::corr_scope_declared_surfaces
+r_corr_w25_ipv6::tests::corr_scope_declared_surfaces
+r_corr_w25_landlock::tests::corr_scope_records_domain_only
+r_corr_w25_madvise::tests::corr_scope_record_surfaces_only
+r_corr_w25_memfd_seal::tests::corr_scope_declared_surfaces
+r_corr_w25_posix_mq::tests::corr_scope_record_surfaces_only
+r_corr_w25_posix_timer::tests::corr_scope_declared_surfaces
+r_corr_w25_rlimit_rusage::tests::corr_scope_declared_surfaces
+r_corr_w25_scm_rights::tests::corr_scope_record_surfaces_only
+r_corr_w25_seccomp::tests::corr_scope_declared_surfaces
+r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only
+r_corr_w25_splice::tests::corr_scope_record_surfaces_only
+r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only
+r_corr_w25_sysv_sem::tests::corr_scope_declared_surfaces
+r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only
+r_corr_w25_timerfd::tests::corr_scope_records_and_mode_only
+r_corr_w25_unshare::tests::corr_scope_declared_surfaces
+
+GROUP 5: 16 witness(es)
+-  left: (250, 167013)
++  left: (250, 167101)
+TESTS:
+r_cnode_audit1::tests::kernel_src_recount_cell
+r_fp1::tests::kernel_src_recount_unchanged
+r_fp1_corr::tests::kernel_src_recount_merged
+r_fp_rev1::tests::kernel_src_zero_drift_recount
+r_iommu_audit1::tests::kernel_src_recount_cell
+r_iommu_corr::tests::kernel_src_recount_cell
+r_lo_audit1::tests::kernel_src_recount_cell
+r_lo_corr::tests::kernel_src_recount_cell
+r_pci_audit1::tests::kernel_src_recount_cell
+r_pci_corr::tests::kernel_src_recount_cell
+r_plat_audit1::tests::kernel_src_recount_cell
+r_plat_corr::tests::kernel_src_recount_cell
+r_shell_rev1::tests::re_aims_and_kernel_src_zero_drift
+r_u32::tests::u32_lib_end_and_recount
+r_urt_audit1::tests::kernel_src_recount_cell
+r_urt_corr::tests::kernel_src_recount_unchanged_by_lane
+
+GROUP 6: 15 witness(es)
+-  left: 167013
++  left: 167101
+TESTS:
+r42_2::tests::published_counts_rederive_in_pin
+r_corr_w3_sharedframe_2mib::tests::census_cells_recounted
+r_exp_irq::tests::census_cells_and_bookkeeping
+r_exp_revoke::tests::census_cells_match_live_recount
+r_init_audit1::tests::kernel_src_recount_unchanged
+r_init_corr1::tests::kernel_src_recount_unchanged
+r_init_r1_corr::tests::kernel_src_recount_at_lane_truth
+r_init_rev1::tests::kernel_src_recount_unchanged
+r_rev_w3_sharedframe_2mib::tests::census_cells_recounted
+r_rev_w4_sharedframe_1gib::tests::census_cells_recounted
+r_rev_w5_sharedframe_uc_iomem::tests::rev_amendment_and_wire_surface
+r_rev_w7_linux_guest_init::tests::census_cells
+r_w4_bzimage_consumer::tests::w4_lane_grammar
+r_w5_sharedframe_uc_iomem::tests::tracker_census_and_bookkeeping
+r_w8_dma_bind_widen::tests::census_cells_and_bookkeeping
+
+GROUP 7: 14 witness(es)
+-production bytes changed under the frozen surface: kernel/src/mm/vmm.rs
++production bytes changed under the frozen surface: kernel/src/cap/space.rs
++kernel/src/mm/vmm.rs
++kernel/src/syscall/mod.rs
+TESTS:
+r_w25_chroot_pivot::tests::scope_zero_frozen_bytes
+r_w25_clone3::tests::scope_zero_frozen_bytes
+r_w25_dns_resolve::tests::scope_zero_frozen_bytes
+r_w25_io_uring::tests::scope_zero_frozen_bytes
+r_w25_ipv6::tests::scope_zero_frozen_bytes
+r_w25_landlock::tests::scope_zero_frozen_bytes
+r_w25_openat2::tests::scope_zero_frozen_bytes
+r_w25_pidfd::tests::scope_zero_frozen_bytes
+r_w25_sched::tests::scope_zero_frozen_bytes
+r_w25_seccomp::tests::scope_zero_frozen_bytes
+r_w25_tcp_listen::tests::scope_zero_frozen_bytes
+r_w25_udp_datagram::tests::scope_zero_frozen_bytes
+r_w25_unshare::tests::scope_zero_frozen_bytes
+r_w25_vcpu_inject::tests::scope_zero_production_bytes
+
+GROUP 8: 12 witness(es)
+-  left: 1349
++  left: 1350
+TESTS:
+r_audit_merge24::tests::merge_unions_verified
+r_audit_merge25::tests::merge_unions_verified
+r_audit_merge25_w1::tests::decl_census
+r_audit_merge26::tests::merge_unions_verified
+r_audit_merge35::tests::merge_unions_verified
+r_audit_merge36::tests::merge_unions_verified
+r_audit_merge37::tests::decl_census
+r_audit_merge38::tests::decl_census
+r_audit_merge39::tests::decl_census
+r_audit_merge40::tests::decl_census
+r_audit_merge_27::tests::merge_unions_verified
+r_audit_merge_28::tests::merge_unions_verified
+
+GROUP 9: 12 witness(es)
+- right: 167013
++ right: 167101
+TESTS:
+r_corr_ipc_fase0::evidence_and_bookkeeping
+r_corr_w4_bzimage_consumer::tests::evidence_and_bookkeeping
+r_corr_w5_sharedframe_rights_narrowing::tests::evidence_and_bookkeeping
+r_corr_w6_dma_bind_perms::tests::evidence_and_bookkeeping
+r_corr_w6_gmem_large_map::tests::evidence_and_bookkeeping
+r_corr_w6_sf_dma_program::tests::evidence_and_bookkeeping
+r_corr_w7_linux_guest_init::tests::evidence_and_bookkeeping
+r_corr_w7_sf_dma_unbind::tests::evidence_and_bookkeeping
+r_corr_w8_dma_bind_widen::tests::evidence_and_bookkeeping
+r_corr_w8_sparse_init_null::tests::evidence_and_bookkeeping
+r_corr_w9_native_halt_console::tests::evidence_and_bookkeeping
+r_w6_dma_bind_perms::tests::census_cells_and_bookkeeping
+
+GROUP 10: 7 witness(es)
+-production byte touched: kernel/src/mm/vmm.rs
++production byte touched: kernel/src/cap/space.rs
+TESTS:
+r_rev_w15_blk_mount::tests::zero_production_bytes
+r_rev_w15_exception_delivery::tests::zero_production_bytes_rederived
+r_rev_w15_init_runs::tests::zero_production_bytes_rederived
+r_rev_w15_net_bind::tests::zero_production_bytes_rederived
+r_rev_w16_nohz_broadcast::tests::zero_production_bytes
+r_rev_w21_blk_write::tests::zero_unowned_production_bytes
+r_rev_w22_blk_persist::tests::zero_unowned_production_bytes
+
+GROUP 11: 6 witness(es)
+-assertion `left == right` failed: kernel/src recount drifted: 250/167013/728/139
+-  left: (250, 167013, 728, 139)
++assertion `left == right` failed: kernel/src recount drifted: 250/167101/728/139
++  left: (250, 167101, 728, 139)
+TESTS:
+r_class_audit1::tests::recount_cells_merged_truth
+r_class_audit2::tests::recount_cells
+r_class_rev1::tests::recount_cells_unchanged
+r_class_rev_corr_rev1::tests::recount_cells_unchanged
+r_class_rrc_rev1::tests::recount_cells
+r_class_rrc_rev_c_rev1::tests::recount_cells
+
+GROUP 12: 5 witness(es)
+-rev lane authored production bytes: ["init/src/loader.rs", "kernel/src/mm/vmm.rs", "tools/linux-guest/pack-w24-hvc0-initramfs.sh", "tools/linux-guest/pack-w25-dns-initramfs.sh", "tools/linux-guest/pack-w25-getrandom-initramfs.sh", "tools/linux-guest/pack-w25-map-shadow-stack-initramfs.sh", "tools/linux-guest/pack-w25-seccomp-initramfs.sh", "tools/linux-guest/pack-w25-timerfd-initramfs.sh", "tools/linux-guest/src/w24-hvc0-init.c", "tools/linux-guest/src/w25-dns-init.c", "tools/linux-guest/src/w25-faccessat2-init.c", "tools/linux-guest/src/w25-getrandom-init.c", "tools/linux-guest/src/w25-getrandom-uart.h", "tools/linux-guest/src/w25-map-shadow-stack-init.c", "tools/linux-guest/src/w25-seccomp-init.c", "tools/linux-guest/src/w25-seccomp-uart.h", "tools/linux-guest/src/w25-timerfd-init.c", "tools/linux-guest/src/w25-timerfd-uart.h", "vmm_smoke/src/boot/consumer.rs", "vmm_smoke/src/boot/enumeration.rs", "vmm_smoke/src/boot/mod.rs", "vmm_smoke/src/boot/smp.rs", "vmm_smoke/src/linux_leg.rs", "vmm_smoke/src/linux_leg/smp_entry.rs"]
++rev lane authored production bytes: ["init/src/loader.rs", "kernel/src/cap/space.rs", "kernel/src/mm/vmm.rs", "kernel/src/syscall/mod.rs", "tools/linux-guest/pack-w24-hvc0-initramfs.sh", "tools/linux-guest/pack-w25-dns-initramfs.sh", "tools/linux-guest/pack-w25-getrandom-initramfs.sh", "tools/linux-guest/pack-w25-map-shadow-stack-initramfs.sh", "tools/linux-guest/pack-w25-seccomp-initramfs.sh", "tools/linux-guest/pack-w25-timerfd-initramfs.sh", "tools/linux-guest/src/w24-hvc0-init.c", "tools/linux-guest/src/w25-dns-init.c", "tools/linux-guest/src/w25-faccessat2-init.c", "tools/linux-guest/src/w25-getrandom-init.c", "tools/linux-guest/src/w25-getrandom-uart.h", "tools/linux-guest/src/w25-map-shadow-stack-init.c", "tools/linux-guest/src/w25-seccomp-init.c", "tools/linux-guest/src/w25-seccomp-uart.h", "tools/linux-guest/src/w25-timerfd-init.c", "tools/linux-guest/src/w25-timerfd-uart.h", "vmm_smoke/src/boot/consumer.rs", "vmm_smoke/src/boot/enumeration.rs", "vmm_smoke/src/boot/mod.rs", "vmm_smoke/src/boot/smp.rs", "vmm_smoke/src/linux_leg.rs", "vmm_smoke/src/linux_leg/smp_entry.rs"]
+TESTS:
+r_rev_w24_ap_bringup_bound::tests::impl_scope_zero_production_bytes
+r_rev_w24_blk_persist_verify::tests::impl_and_rev_zero_production_bytes
+r_rev_w24_cpuhp_online::tests::scope_zero_production_bytes
+r_rev_w24_http_complete::tests::impl_scope_zero_production_bytes
+r_rev_w24_init_progress::tests::scope_zero_production_bytes
+
+GROUP 13: 4 witness(es)
+-corr lane authored bytes in kernel/src: ["kernel/src/mm/vmm.rs"]
++corr lane authored bytes in kernel/src: ["kernel/src/cap/space.rs", "kernel/src/mm/vmm.rs", "kernel/src/syscall/mod.rs"]
+TESTS:
+r_corr_w25_epoll::tests::corr_scope_zero_production_bytes
+r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
+r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+r_corr_w25_inotify::tests::corr_scope_zero_production_bytes
+
+GROUP 14: 4 witness(es)
+-rev lane authored production bytes: ["init/src/loader.rs", "kernel/src/mm/vmm.rs", "tools/linux-guest/pack-w25-dns-initramfs.sh", "tools/linux-guest/pack-w25-getrandom-initramfs.sh", "tools/linux-guest/pack-w25-map-shadow-stack-initramfs.sh", "tools/linux-guest/pack-w25-seccomp-initramfs.sh", "tools/linux-guest/pack-w25-timerfd-initramfs.sh", "tools/linux-guest/src/w25-dns-init.c", "tools/linux-guest/src/w25-faccessat2-init.c", "tools/linux-guest/src/w25-getrandom-init.c", "tools/linux-guest/src/w25-getrandom-uart.h", "tools/linux-guest/src/w25-map-shadow-stack-init.c", "tools/linux-guest/src/w25-seccomp-init.c", "tools/linux-guest/src/w25-seccomp-uart.h", "tools/linux-guest/src/w25-timerfd-init.c", "tools/linux-guest/src/w25-timerfd-uart.h", "vmm_smoke/src/boot/consumer.rs", "vmm_smoke/src/boot/enumeration.rs", "vmm_smoke/src/boot/mod.rs", "vmm_smoke/src/boot/smp.rs", "vmm_smoke/src/linux_leg.rs", "vmm_smoke/src/linux_leg/smp_entry.rs"]
++rev lane authored production bytes: ["init/src/loader.rs", "kernel/src/cap/space.rs", "kernel/src/mm/vmm.rs", "kernel/src/syscall/mod.rs", "tools/linux-guest/pack-w25-dns-initramfs.sh", "tools/linux-guest/pack-w25-getrandom-initramfs.sh", "tools/linux-guest/pack-w25-map-shadow-stack-initramfs.sh", "tools/linux-guest/pack-w25-seccomp-initramfs.sh", "tools/linux-guest/pack-w25-timerfd-initramfs.sh", "tools/linux-guest/src/w25-dns-init.c", "tools/linux-guest/src/w25-faccessat2-init.c", "tools/linux-guest/src/w25-getrandom-init.c", "tools/linux-guest/src/w25-getrandom-uart.h", "tools/linux-guest/src/w25-map-shadow-stack-init.c", "tools/linux-guest/src/w25-seccomp-init.c", "tools/linux-guest/src/w25-seccomp-uart.h", "tools/linux-guest/src/w25-timerfd-init.c", "tools/linux-guest/src/w25-timerfd-uart.h", "vmm_smoke/src/boot/consumer.rs", "vmm_smoke/src/boot/enumeration.rs", "vmm_smoke/src/boot/mod.rs", "vmm_smoke/src/boot/smp.rs", "vmm_smoke/src/linux_leg.rs", "vmm_smoke/src/linux_leg/smp_entry.rs"]
+TESTS:
+r_rev_w24_dns_udp::tests::scope_zero_production_bytes
+r_rev_w24_hvc0_input::tests::scope_zero_production_bytes
+r_rev_w24_multi_conn::tests::scope_zero_production_bytes
+r_rev_w25_blk_write_path::tests::scope_zero_production_bytes
+
+GROUP 15: 3 witness(es)
+- right: 19095
++ right: 19171
+TESTS:
+r_corr_w5_sharedframe_nested::tests::f1_r014_cluster_cells_reaimed
+r_rev_w5_sharedframe_nested::tests::defect_n_w5sn_rev1_r014_cluster_census
+r_w5_sharedframe_rights_narrowing::tests::r0_14_cap_cluster_cell_tracks_space_rs
+
+GROUP 16: 3 witness(es)
+-assertion `left == right` failed: kernel/src LoC drifted: 167013
+-  left: 167013
++assertion `left == right` failed: kernel/src LoC drifted: 167101
++  left: 167101
+TESTS:
+r42_6::tests::inventory_counts_rederive_in_pin
+r_boot_rev1::tests::rev1_recount_mechanical
+r_comp_rev1::tests::rev1_recount_mechanical
+
+GROUP 17: 3 witness(es)
+-assertion `left == right` failed: merged recount drifted: 250 files 167013 LoC 728 unsafe 139 asm!
+-  left: (250, 167013, 728, 139)
++assertion `left == right` failed: merged recount drifted: 250 files 167101 LoC 728 unsafe 139 asm!
++  left: (250, 167101, 728, 139)
+TESTS:
+r_u26::tests::u26_lib_end_and_recount
+r_u28::tests::u28_lib_end_and_recount
+r_wave5_corr::tests::kernel_src_recount_at_lane_truth
+
+GROUP 18: 2 witness(es)
+-corr lane authored production bytes in kernel/src: ["kernel/src/mm/vmm.rs"]
++corr lane authored production bytes in kernel/src: ["kernel/src/cap/space.rs", "kernel/src/mm/vmm.rs", "kernel/src/syscall/mod.rs"]
+TESTS:
+r_corr_w25_mount_fs::tests::corr_scope_zero_production_bytes
+r_corr_w25_udp_datagram::tests::corr_scope_zero_production_bytes
+
+GROUP 19: 2 witness(es)
+-corr lane authored production bytes: kernel/src/mm/vmm.rs
++corr lane authored production bytes: kernel/src/cap/space.rs
++kernel/src/mm/vmm.rs
++kernel/src/syscall/mod.rs
+TESTS:
+r_corr_w21_cf9_reset::tests::corr_scope_is_test_domain
+r_corr_w24_http_fetch::tests::corr_scope_is_test_domain
+
+GROUP 20: 2 witness(es)
+-lane authored production bytes: kernel/src/mm/vmm.rs
++lane authored production bytes: kernel/src/cap/space.rs
++kernel/src/mm/vmm.rs
++kernel/src/syscall/mod.rs
+TESTS:
+r_w24_http_complete::tests::lane_scope_is_evidence_only
+r_w24_multi_conn::tests::lane_scope_is_test_domain
+
+GROUP 21: 2 witness(es)
+-rev lane authored production bytes: kernel/src/mm/vmm.rs
++rev lane authored production bytes: kernel/src/cap/space.rs
++kernel/src/syscall/mod.rs
++kernel/src/mm/vmm.rs
+TESTS:
+r_rev_w23_post_userspace::tests::zero_production_bytes
+r_rev_w24_http_fetch::tests::zero_production_bytes
+
+GROUP 22: 1 witness(es)
+-  left: 1077
++  left: 1078
+TESTS:
+r_ext_virtq_correctness::tests::census_module_rows_stage_and_scope
+
+GROUP 23: 1 witness(es)
+-  left: 13783
+- right: 13782
++  left: 13785
++ right: 13784
+TESTS:
+r_corr_w25_itimer::tests::corr_bookkeeping
+
+GROUP 24: 1 witness(es)
+-  left: 13899
+- right: 13898
++  left: 13901
++ right: 13900
+TESTS:
+r_corr_w25_sendfile::tests::corr_bookkeeping
+
+GROUP 25: 1 witness(es)
+-  left: 17165
++  left: 17241
+TESTS:
+r_cnode_rev1::tests::recount_and_cluster_cells
+
+GROUP 26: 1 witness(es)
+-  left: 24
++  left: 26
+TESTS:
+r_rev_w24_third_reset_bound::tests::impl_scope_and_rev_purity
+
+GROUP 27: 1 witness(es)
+- right: "167_013"
++ right: "167_101"
+TESTS:
+r_succ_table_corr::tests::kernel_loc_cell_live
+
+GROUP 28: 1 witness(es)
+-assertion `left == right` failed: F-W25VL-REV-6 unhealed: w10 census 0 != live 1136
++assertion `left == right` failed: F-W25VL-REV-6 unhealed: w10 census 0 != live 1137
+- right: 1136
++ right: 1137
+TESTS:
+r_rev_w25_vfs_links::tests::defect_n_w25vl_rev6_merge_cascade_misses
+
+GROUP 29: 1 witness(es)
+-assertion `left == right` failed: F-W5PL-REV-1: R0_14 total row != live recount (167013)
++assertion `left == right` failed: F-W5PL-REV-1: R0_14 total row != live recount (167101)
+- right: 167013
++ right: 167101
+TESTS:
+r_corr_w5_sharedframe_protect_leaf::tests::f1_r014_total_reaimed_at_live_recount
+
+GROUP 30: 1 witness(es)
+-corr lane authored production/persona bytes: ["kernel/src/mm/vmm.rs"]
++corr lane authored production/persona bytes: ["kernel/src/cap/space.rs", "kernel/src/mm/vmm.rs", "kernel/src/syscall/mod.rs"]
+TESTS:
+r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only
+
+GROUP 31: 1 witness(es)
+-mod.rs:2275 no longer anchors the a-fp-corr decode: "                }"
++mod.rs:2275 no longer anchors the a-fp-corr decode: ""
+TESTS:
+r_sys_r1_corr::tests::f_sys_rev_1_2_caprights_anchor_at_2174
+
+GROUP 32: 1 witness(es)
+-rev lane carried production bytes: ["kernel/src/mm/vmm.rs"]
++rev lane carried production bytes: ["kernel/src/cap/space.rs", "kernel/src/mm/vmm.rs", "kernel/src/syscall/mod.rs"]
+TESTS:
+r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+
+GROUP 33: 1 witness(es)
+-sweep lane touched undeclared surface docs/tracku/AUDIT_FINDINGS.md
++sweep lane touched undeclared surface conformance/abi-freeze-1.0.manifest.txt
+TESTS:
+r_sweep_ext_virtq::tests::t::scope_declared_surfaces
+
+GROUP 34: 1 witness(es)
+-thread '<test>' (<tid>) panicked at src/r_cnode_audit1.rs:283:9:
++thread '<test>' (<tid>) panicked at src/r_cnode_audit1.rs:276:9:
+-  left: 17165
+- right: 16663
++  left: 17241
++ right: 17165
+TESTS:
+r_cnode_audit1::tests::census_counts_and_constants
+
+GROUP 35: 1 witness(es)
+-thread '<test>' (<tid>) panicked at src/r_rev_w6_dma_bind_perms.rs:753:9:
+-assertion `left == right` failed: libveridian census
+-  left: 2318
+- right: 2261
++thread '<test>' (<tid>) panicked at src/r_rev_w6_dma_bind_perms.rs:746:9:
++assertion `left == right` failed: space.rs census
++  left: 17241
++ right: 17165
+TESTS:
+r_rev_w6_dma_bind_perms::tests::census_and_conventions_verified

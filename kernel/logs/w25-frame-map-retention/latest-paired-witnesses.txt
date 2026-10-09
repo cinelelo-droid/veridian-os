@@ -1,0 +1,26 @@
+BASE 38888a42: (13057, 885, 19)
+CONTENT 52296a4f: (13060, 888, 19)
+Head-only: 3; base-only: 0
+
+r_corr_w5_sharedframe_nested::tests::f1_r014_cluster_cells_reaimed
+
+thread 'r_corr_w5_sharedframe_nested::tests::f1_r014_cluster_cells_reaimed' (133408) panicked at src/r_corr_w5_sharedframe_nested.rs:226:9:
+assertion `left == right` failed: F-W5SN-REV-1: R0_14 `cap/` LoC cell != live recount
+  left: 19119
+ right: 19195
+
+r_rev_w5_sharedframe_nested::tests::defect_n_w5sn_rev1_r014_cluster_census
+
+thread 'r_rev_w5_sharedframe_nested::tests::defect_n_w5sn_rev1_r014_cluster_census' (153010) panicked at src/r_rev_w5_sharedframe_nested.rs:622:9:
+assertion `left == right` failed: F-W5SN-REV-1: R0_14 `cap/` LoC cell != live recount
+  left: 19119
+ right: 19195
+
+r_w5_sharedframe_rights_narrowing::tests::r0_14_cap_cluster_cell_tracks_space_rs
+
+thread 'r_w5_sharedframe_rights_narrowing::tests::r0_14_cap_cluster_cell_tracks_space_rs' (161018) panicked at src/r_w5_sharedframe_rights_narrowing.rs:878:9:
+assertion `left == right` failed: R0_14 `cap/` LoC cell != live recount
+  left: 19119
+ right: 19195
+
+BASE-ONLY WITNESSES

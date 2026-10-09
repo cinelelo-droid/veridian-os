@@ -19,3 +19,26 @@ Pre-full-suite gates (executed against working tree):
 - python3 tools/freeze_manifest.py --amend -o conformance/abi-freeze-1.0.manifest.txt: PASS, 4 drifted rows covered by 1 naming marker. Exactly two body rows change; constants, wire types, register maps and error alphabet are untouched.
 - own pin rustfmt; all added authored files ASCII; git diff --check PASS. Existing production formatting is preserved outside the 95 added/7 removed scope lines.
 - baseline clean full host suite: 13023 passed / 875 failed / 19 ignored (849.76s), exit 101. Raw /workspace/scratch/frame-retention-base-suite.log. No source changes during this run.
+
+FINAL UPDATED BASE: 38888a429b07a65ebf7a9132d6b513c58649b3df (prior 7e2abfe2 plus latest observed integration 4e2ff5df).
+TESTED PRODUCTION HEAD: 52296a4fa4a70bed2bcecf02626d60df1a4c4451 (a06c02cb feature plus integration).
+SCOPE ADDENDUM: active R0_14 cap/syscall cluster LoC cells re-derived; assertions unchanged. Feature kernel/src delta vs final base is still exactly cap/space.rs + syscall/mod.rs. All other kernel bytes came from integration.
+
+Latest drivers: baseline 5/15; head 20/0. Latest generated-source negative controls rejected: 5/15, 5/15, 6/14, 19/1. Hash receipts preserved.
+Latest default kernel check PASS 4.42s; eleven-package featured check PASS 6.35s; featured kernel release PASS 33.63s. Feature flags: r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor-svm,hypervisor-vmx,vspace-map-anon,bringup-self-tests.
+ABI_FREEZE_REPLAY_BASE=7e2abfe2438b087140c0f5d8e108ab82e2894aef bash tools/check-abi-freeze.sh: committed provenance PASS; one manifest transition a06c02cb, four drifted rows named by one marker; current derived surface identical. Exact two-body rows plus naming record; no new wire surface.
+
+Updated full suite command (separate roots/targets; neutral /tmp cwd):
+RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<root> CARGO_TARGET_DIR=<dedicated-target> cargo test --manifest-path <root>/kernel/tests/r01a-host/Cargo.toml --lib -- --test-threads=1
+- base 38888a42: 13057 passed / 885 failed / 19 ignored, 880.22s, exit 101.
+- head 52296a4f: 13060 passed / 888 failed / 19 ignored, 906.04s, exit 101.
+- base-only 0; head-only 3, all unchanged assertions measuring R0_14 cap/ cluster LoC 19119 vs live 19195.
+- metadata fix: two active cells only, cap/ +76, syscall/ +12; historical markers and all assertions preserved.
+- final targeted run: six own tests + abi_gates + r_corr_w25_huge_mmio_retention + r_corr_w25_map_table_retention + r19_reclaim_a2 + r_w25_vmm_atomicity + the three head-only test names; 44 passed / 0 failed, 2.68s.
+- full suite not rerun after the two-cell documentation correction; no feature source changed after 52296a4f.
+- all 885 common witnesses inspected: 614 identical, 271 changed in 31 groups; only path/thread-ID normalization. Census, historical scope-window, stale source-anchor and first-offending-file changes; no behavioral witness change found.
+- initial full pair preserved: 13023/875/19 at 7e2abfe2 vs 13029/875/19 at a06c02cb; zero head-only/base-only. All 875 common witnesses classified: 585 identical, 290 changed in 35 groups, census/window/anchor deltas.
+- resource interruption: first concurrent updated-base compile SIGKILL (memory.events oom_kill=1), archived; same clean source rerun with heavy compiler alone completed the full suite. No tests weakened.
+- latest full-suite injection byte-equal to latest fault driver: ed767c1b278f3b9a1e83a9d31cfe6e8ec9a8d121a18d106eb8390ab9609c0d57.
+
+Publication remains pending only until the final evidence commit is pushed. No PR or integration-branch mutation is performed by this lane. No hardware TLB claim; monotonic data pins have no recovery queue.

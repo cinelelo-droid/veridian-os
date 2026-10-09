@@ -1,0 +1,94 @@
+
+running 20 tests
+test carved_child_survives_refused_map ... FAILED
+test destroyed_registry_cannot_clear_quarantine ... FAILED
+test existing_large_leaf_refusal_preserves_neighbor_and_reclaim ... ok
+test frame_2m_timeout_pins_data ... FAILED
+test frame_4k_timeout_pins_data ... FAILED
+test iomem_slot_also_retains_unproven_map ... FAILED
+test later_success_and_record_removal_do_not_clear_quarantine ... FAILED
+test legacy_shootdown_error_retains_conservatively_after_rollback_ack ... FAILED
+test partial_walk_oom_ack_preserves_reclaim ... ok
+test partial_walk_oom_timeout_retains_data ... FAILED
+test repeated_errors_keep_one_pin_and_no_mapping_records ... FAILED
+test safe_allocation_refusal_preserves_reclaim ... ok
+test shared_frame_1g_timeout_pins_data ... FAILED
+test shared_frame_2m_timeout_pins_data ... FAILED
+test shared_frame_4k_timeout_pins_data ... FAILED
+test stale_handle_never_reclaims_quarantined_successor ... ok
+test success_keeps_normal_record_and_reclaims_on_ack ... ok
+test unregistered_root_cannot_clear_quarantine ... FAILED
+test vspace_frame_2m_timeout_pins_data ... FAILED
+test vspace_frame_4k_timeout_pins_data ... FAILED
+
+failures:
+
+failures:
+    carved_child_survives_refused_map
+    destroyed_registry_cannot_clear_quarantine
+    frame_2m_timeout_pins_data
+    frame_4k_timeout_pins_data
+    iomem_slot_also_retains_unproven_map
+    later_success_and_record_removal_do_not_clear_quarantine
+    legacy_shootdown_error_retains_conservatively_after_rollback_ack
+    partial_walk_oom_timeout_retains_data
+    repeated_errors_keep_one_pin_and_no_mapping_records
+    shared_frame_1g_timeout_pins_data
+    shared_frame_2m_timeout_pins_data
+    shared_frame_4k_timeout_pins_data
+    unregistered_root_cannot_clear_quarantine
+    vspace_frame_2m_timeout_pins_data
+    vspace_frame_4k_timeout_pins_data
+
+test result: FAILED. 5 passed; 15 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+thread 'carved_child_survives_refused_map' (128844) panicked at /workspace/scratch/frame-retention-latest-negative-controls/direct-free-bypasses-pin.rs:1672:5:
+refused map reclaimed backing: object_absent=true, data_returned_to_pmm=false, carved=true
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+thread 'destroyed_registry_cannot_clear_quarantine' (128845) panicked at /workspace/scratch/frame-retention-latest-negative-controls/direct-free-bypasses-pin.rs:1672:5:
+refused map reclaimed backing: object_absent=true, data_returned_to_pmm=true, carved=false
+
+thread 'frame_2m_timeout_pins_data' (128847) panicked at /workspace/scratch/frame-retention-latest-negative-controls/direct-free-bypasses-pin.rs:1672:5:
+refused map reclaimed backing: object_absent=true, data_returned_to_pmm=true, carved=false
+
+thread 'frame_4k_timeout_pins_data' (128848) panicked at /workspace/scratch/frame-retention-latest-negative-controls/direct-free-bypasses-pin.rs:1672:5:
+refused map reclaimed backing: object_absent=true, data_returned_to_pmm=true, carved=false
+
+thread 'iomem_slot_also_retains_unproven_map' (128849) panicked at /workspace/scratch/frame-retention-latest-negative-controls/direct-free-bypasses-pin.rs:1758:5:
+assertion failed: !space.free_frame_object(CapType::IoMem, handle,
+        &mut DestroyCspaceReport::default())
+
+thread 'later_success_and_record_removal_do_not_clear_quarantine' (128850) panicked at /workspace/scratch/frame-retention-latest-negative-controls/direct-free-bypasses-pin.rs:1741:5:
+assertion failed: !space.free_frame_object(CapType::Frame, handle,
+        &mut DestroyCspaceReport::default())
+
+thread 'legacy_shootdown_error_retains_conservatively_after_rollback_ack' (128851) panicked at /workspace/scratch/frame-retention-latest-negative-controls/direct-free-bypasses-pin.rs:1782:9:
+legacy error has no typed ACK proof for the caller
+
+thread 'partial_walk_oom_timeout_retains_data' (128853) panicked at /workspace/scratch/frame-retention-latest-negative-controls/direct-free-bypasses-pin.rs:1729:9:
+assertion failed: !space.free_frame_object(CapType::Frame, handle,
+        &mut DestroyCspaceReport::default())
+
+thread 'repeated_errors_keep_one_pin_and_no_mapping_records' (128854) panicked at /workspace/scratch/frame-retention-latest-negative-controls/direct-free-bypasses-pin.rs:1796:5:
+assertion failed: !space.free_frame_object(CapType::Frame, handle,
+        &mut DestroyCspaceReport::default())
+
+thread 'shared_frame_1g_timeout_pins_data' (128856) panicked at /workspace/scratch/frame-retention-latest-negative-controls/direct-free-bypasses-pin.rs:1672:5:
+refused map reclaimed backing: object_absent=true, data_returned_to_pmm=true, carved=false
+
+thread 'shared_frame_2m_timeout_pins_data' (128857) panicked at /workspace/scratch/frame-retention-latest-negative-controls/direct-free-bypasses-pin.rs:1672:5:
+refused map reclaimed backing: object_absent=true, data_returned_to_pmm=true, carved=false
+
+thread 'shared_frame_4k_timeout_pins_data' (128858) panicked at /workspace/scratch/frame-retention-latest-negative-controls/direct-free-bypasses-pin.rs:1672:5:
+refused map reclaimed backing: object_absent=true, data_returned_to_pmm=true, carved=false
+
+thread 'unregistered_root_cannot_clear_quarantine' (128861) panicked at /workspace/scratch/frame-retention-latest-negative-controls/direct-free-bypasses-pin.rs:1672:5:
+refused map reclaimed backing: object_absent=true, data_returned_to_pmm=true, carved=false
+
+thread 'vspace_frame_2m_timeout_pins_data' (128862) panicked at /workspace/scratch/frame-retention-latest-negative-controls/direct-free-bypasses-pin.rs:1672:5:
+refused map reclaimed backing: object_absent=true, data_returned_to_pmm=true, carved=false
+
+thread 'vspace_frame_4k_timeout_pins_data' (128863) panicked at /workspace/scratch/frame-retention-latest-negative-controls/direct-free-bypasses-pin.rs:1672:5:
+refused map reclaimed backing: object_absent=true, data_returned_to_pmm=true, carved=false

@@ -1,0 +1,91 @@
+kernel/logs/corr-w25-broker-dropbomb/suite-module.log:53: new blank line at EOF.
+kernel/logs/corr-w25-corr-vu/suite-base.txt:10: new blank line at EOF.
+kernel/logs/corr-w25-corr-vu/suite-head.txt:10: new blank line at EOF.
+kernel/logs/rev-w25-audit-mega2/paired/base-suite.log:15023: trailing whitespace.
++assertion `left == right` failed: unexpected vmm_smoke bytes in the lane delta:
+kernel/logs/rev-w25-audit-mega2/paired/base-suite.log:15081: trailing whitespace.
++assertion `left == right` failed: unexpected vmm_smoke bytes in the lane delta:
+kernel/logs/rev-w25-audit-mega2/paired/base-suite.log:17688: trailing whitespace.
++missing
+kernel/logs/rev-w25-audit-mega2/paired/base-suite.log:20061: trailing whitespace.
++assertion `left == right` failed: test-domain delta drifted:
+kernel/logs/rev-w25-audit-mega2/paired/base-suite.log:21233: new blank line at EOF.
+kernel/logs/rev-w25-audit-mega2/paired/head-suite.log:15042: trailing whitespace.
++assertion `left == right` failed: unexpected vmm_smoke bytes in the lane delta:
+kernel/logs/rev-w25-audit-mega2/paired/head-suite.log:15100: trailing whitespace.
++assertion `left == right` failed: unexpected vmm_smoke bytes in the lane delta:
+kernel/logs/rev-w25-audit-mega2/paired/head-suite.log:17707: trailing whitespace.
++missing
+kernel/logs/rev-w25-audit-mega2/paired/head-suite.log:20105: trailing whitespace.
++assertion `left == right` failed: test-domain delta drifted:
+kernel/logs/rev-w25-audit-mega2/paired/head-suite.log:21283: new blank line at EOF.
+kernel/logs/w25-heal-ambient20/r_corr_w25_blk_write_path.txt:8680: new blank line at EOF.
+kernel/logs/w25-heal-ambient20/r_corr_w25_dns_resolve.txt:8680: new blank line at EOF.
+kernel/logs/w25-heal-ambient20/r_corr_w25_eventfd.txt:8678: new blank line at EOF.
+kernel/logs/w25-heal-ambient20/r_corr_w25_exit_freeze.txt:8681: new blank line at EOF.
+kernel/logs/w25-heal-ambient20/r_corr_w25_fifo_pipe.txt:8679: new blank line at EOF.
+kernel/logs/w25-heal-ambient20/r_corr_w25_fileio_persist.txt:8682: new blank line at EOF.
+kernel/logs/w25-heal-ambient20/r_corr_w25_fix_vspace_ucv.txt:8680: new blank line at EOF.
+kernel/logs/w25-heal-ambient20/r_corr_w25_ipv6.txt:8678: new blank line at EOF.
+kernel/logs/w25-heal-ambient20/r_corr_w25_madvise.txt:8678: new blank line at EOF.
+kernel/logs/w25-heal-ambient20/r_corr_w25_pidfd.txt:8680: new blank line at EOF.
+kernel/logs/w25-heal-ambient20/r_corr_w25_rtc_wallclock.txt:8679: new blank line at EOF.
+kernel/logs/w25-heal-ambient20/r_corr_w25_scm_rights.txt:8678: new blank line at EOF.
+kernel/logs/w25-heal-ambient20/r_corr_w25_sendfile.txt:8679: new blank line at EOF.
+kernel/logs/w25-heal-ambient20/r_corr_w25_signalfd.txt:8680: new blank line at EOF.
+kernel/logs/w25-heal-ambient20/r_corr_w25_splice.txt:8681: new blank line at EOF.
+kernel/logs/w25-heal-ambient20/r_corr_w25_sysv_shm.txt:8681: new blank line at EOF.
+kernel/src/arch/x86_64/interrupts.rs:373: trailing whitespace.
++        let start_rip = cl.usercopy_start_rip.load(Ordering::Acquire);
+kernel/src/arch/x86_64/interrupts.rs:374: trailing whitespace.
++        let end_rip = cl.usercopy_end_rip.load(Ordering::Acquire);
+kernel/src/arch/x86_64/interrupts.rs:375: trailing whitespace.
++        if recover_rip != 0 && rip >= start_rip && rip < end_rip {
+kernel/src/arch/x86_64/interrupts.rs:388: trailing whitespace.
++            // F-CVU-REV-3 (corr-w25-corr-vu): the recover-only confirm
+kernel/src/arch/x86_64/interrupts.rs:389: trailing whitespace.
++            // left one ABA open -- a same-function disarm+rearm
+kernel/src/arch/x86_64/interrupts.rs:390: trailing whitespace.
++            // republishes the IDENTICAL triple, so bounds read inside
+kernel/src/arch/x86_64/interrupts.rs:391: trailing whitespace.
++            // the (clear, rearm) gap could tear to (0,E) while recover
+kernel/src/arch/x86_64/interrupts.rs:392: trailing whitespace.
++            // still re-confirmed R: a phantom [0,E) window admitting
+kernel/src/arch/x86_64/interrupts.rs:393: trailing whitespace.
++            // any kernel rip < E. The confirm now re-loads the FULL
+kernel/src/arch/x86_64/interrupts.rs:394: trailing whitespace.
++            // triple in publication order (bounds first, recover last
+kernel/src/arch/x86_64/interrupts.rs:395: trailing whitespace.
++            // -- matching the arm sequence): every field must match
+kernel/src/arch/x86_64/interrupts.rs:396: trailing whitespace.
++            // its first-read value. A torn observation then survives
+kernel/src/arch/x86_64/interrupts.rs:397: trailing whitespace.
++            // only if the identical torn values re-publish inside the
+kernel/src/arch/x86_64/interrupts.rs:398: trailing whitespace.
++            // confirm span -- i.e. the remote's complete
+kernel/src/arch/x86_64/interrupts.rs:399: trailing whitespace.
++            // disarm(r->s->e)+arm(s->e->r) store sequence landing
+kernel/src/arch/x86_64/interrupts.rs:400: trailing whitespace.
++            // between two adjacent reader loads, not the single
+kernel/src/arch/x86_64/interrupts.rs:401: trailing whitespace.
++            // recover rewrite the old check admitted.
+kernel/src/arch/x86_64/interrupts.rs:402: trailing whitespace.
++            if cl.usercopy_start_rip.load(Ordering::Acquire) != start_rip
+kernel/src/arch/x86_64/interrupts.rs:403: trailing whitespace.
++                || cl.usercopy_end_rip.load(Ordering::Acquire) != end_rip
+kernel/src/arch/x86_64/interrupts.rs:404: trailing whitespace.
++                || cl.usercopy_recover_rip.load(Ordering::Acquire) != recover_rip
+kernel/src/arch/x86_64/interrupts.rs:405: trailing whitespace.
++            {
+kernel/src/loader/mod.rs:66: trailing whitespace.
++        // SAFETY: `frame_ptr` names the window/frame mapped or bounded above.
+kernel/src/loader/mod.rs:104: trailing whitespace.
++    // SAFETY: `direct_pml4` names the window/frame mapped or bounded above.
+kernel/src/loader/mod.rs:120: trailing whitespace.
++    // SAFETY: `src` names the window/frame mapped or bounded above.
+kernel/src/loader/mod.rs:153: trailing whitespace.
++    // SAFETY: the static is written once during init before concurrent readers run.
+kernel/src/loader/mod.rs:265: trailing whitespace.
++        )
+kernel/src/loader/mod.rs:266: trailing whitespace.
++        .expect("[LOADER] init thread slot exhausted at boot (MAX_THREADS=256)");

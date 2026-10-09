@@ -1,0 +1,35 @@
+
+running 20 tests
+test carved_child_survives_refused_map ... ok
+test destroyed_registry_cannot_clear_quarantine ... ok
+test existing_large_leaf_refusal_preserves_neighbor_and_reclaim ... ok
+test frame_2m_timeout_pins_data ... ok
+test frame_4k_timeout_pins_data ... ok
+test iomem_slot_also_retains_unproven_map ... ok
+test later_success_and_record_removal_do_not_clear_quarantine ... ok
+test legacy_shootdown_error_retains_conservatively_after_rollback_ack ... ok
+test partial_walk_oom_ack_preserves_reclaim ... ok
+test partial_walk_oom_timeout_retains_data ... ok
+test repeated_errors_keep_one_pin_and_no_mapping_records ... FAILED
+test safe_allocation_refusal_preserves_reclaim ... ok
+test shared_frame_1g_timeout_pins_data ... ok
+test shared_frame_2m_timeout_pins_data ... ok
+test shared_frame_4k_timeout_pins_data ... ok
+test stale_handle_never_reclaims_quarantined_successor ... ok
+test success_keeps_normal_record_and_reclaims_on_ack ... ok
+test unregistered_root_cannot_clear_quarantine ... ok
+test vspace_frame_2m_timeout_pins_data ... ok
+test vspace_frame_4k_timeout_pins_data ... ok
+
+failures:
+
+failures:
+    repeated_errors_keep_one_pin_and_no_mapping_records
+
+test result: FAILED. 19 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+thread 'repeated_errors_keep_one_pin_and_no_mapping_records' (129070) panicked at /workspace/scratch/frame-retention-latest-negative-controls/later-safe-refusal-clears-pin.rs:1801:5:
+assertion failed: !space.free_frame_object(CapType::Frame, handle,
+        &mut DestroyCspaceReport::default())
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace

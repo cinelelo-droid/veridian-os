@@ -225,3 +225,14 @@ the current integration base; no data-frame lifetime closure is claimed.
 | ID | Sev | Finding | Site | Fix lane | Status |
 |----|-----|---------|------|----------|--------|
 | F-FRAME-RET-1 | P1 | Map error precedes success bookkeeping, allowing direct data-frame free or carved-child removal after unproven rollback invalidation | kernel/src/syscall/mod.rs:SYS_FRAME_MAP, SYS_VSPACE_MAP_FRAME; kernel/src/cap/space.rs:sharedframe_map, free_frame_object | w25-frame-map-retention | VERIFIED: baseline drive 5 green / 15 defect and conservative-policy witnesses; correction implemented, final gates pending |
+
+Corrective disposition: F-FRAME-RET-1 IMPLEMENTED on
+`corr/w25-frame-map-retention`, pending integration. A monotonic
+FrameObject pin covers all seven refused host-map tails, gates direct
+and orphan reclaim, and keeps carved parents live. Updated integration
+4e2ff5df is included. Live-body drive 20/20; four unsafe generated-source
+controls rejected; final targeted run 44/44, including the three
+unchanged census checks repaired through two derived document cells.
+Full paired results and all inherited-failure witness classifications
+are recorded in W25_FRAME_MAP_RETENTION.md. No hardware TLB claim and
+no recovery queue; unknown/legacy shootdown errors retain conservatively.
