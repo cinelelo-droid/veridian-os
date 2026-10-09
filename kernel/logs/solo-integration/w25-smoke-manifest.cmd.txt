@@ -1,0 +1,100 @@
+TIMESTAMP: 2026-10-09T20:49:43+00:00
+RUNNER: Codex, managed cloud /workspace/veridian-os
+BASE: 5bf90e320dfcb283c84c25ea8caa9b017c0f8bf7
+BRANCH: corr/w25-smoke-manifest
+COMMITS: implementation 7c7cc8d41a9ab4a8400b5cf46b3ae8251791a76a; latest integration merge 7b48b76a9569782e4b04ca5400b3f92dbf7ff91b; subsequent w25-smoke-manifest evidence commit
+INTEGRATION: ed65093ae2cfec1add7d963df82505b158dbf6b3 at lane start; 84716871708f6bb758f62eab878382db00f69664 fetched and incorporated before publish
+SCOPE: tools/check-boot-smoke.sh; tools/test-smoke-manifest.py; three source pins (r_tcg_gate_r1, r_user_elf_args, track_u10); one sorted successor ROWS admission in lib.rs; one TRACK-U END row; CONTRIBUTING.md; docs/tracku/W25_SMOKE_MANIFEST.md; .gitignore; this sidecar and kernel/logs/w25-smoke-manifest/. Incoming integration changes are recorded separately below.
+
+Problem: the smoke gate read init features before option parsing and
+silently swallowed parser failures, resolved environment paths after
+changing directory, and reread build/staging rosters after creating output.
+Result: --manifest overrides USERLAND_MANIFEST; relative selections use
+the caller directory; default stays repository-local. The unchanged shared
+reader checks grammar, required members and reader status before output or
+build, even with --skip-build. Errors return HARNESS-FAIL (3) with no new
+artifact directory/sidecar. One captured roster supplies init defaults,
+builds and staging. Feature flags override non-empty feature environment,
+then the selected row; explicit empty flags and empty-environment fallback
+retain the old semantics. Help does not run a parser. The unchanged echo
+wrapper forwards options through the same gate.
+
+GATES:
+1. python3 tools/test-smoke-manifest.py -v
+   PASS 26/26 methods; head-tests.log. Baseline: 26 failed methods, exit 1,
+   including new-option expectations; base-tests.log and baseline hashes.
+   Sixteen actual-runner preflight scenarios plus five init Cargo argument
+   tests, parser-free help, skip-build status, echo forwarding and two
+   staging snapshots. Real Bash/Python execute copied checked script bytes;
+   firmware/disk and compiler output are fixtures. Most stop at first Cargo,
+   feature tests at init. Staging runs real tar with dummy binary bytes and
+   stops before FIFO/QEMU; 22-member selections stage 20/21 entries, and
+   exactly one check plus one members subprocess runs. No Rust build or
+   guest-boot proof is claimed from these fixtures.
+2. python3 tools/test-manifest-runners.py -v
+   PASS existing 274/274; fleet-tests.log.
+3. python3 tools/test-release-manifest.py -v
+   PASS existing 22/22; release-tests.log.
+4. python3 tools/test-manifest.py -v
+   PASS existing 17/17; cli-tests.log.
+5. python3 tools/test-verify-echo-readback.py -v
+   PASS existing 7/7; echo-tests.log.
+   These 346 Python methods passed on implementation inputs; the late
+   integration preserves those input bytes (latest-merge-static.log).
+6. Neutral /tmp cwd after sourcing the pinned Cargo environment:
+   CARGO_INCREMENTAL=0 RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/workspace/veridian-os CARGO_TARGET_DIR=/workspace/scratch/map-retention-base-target cargo test --manifest-path /workspace/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib -- r_tcg_gate::tests:: r_tcg_gate_r1::tests:: r_tcg_gate_r2::tests:: r_tcg_smoke2::tests:: r_tcg_smoke2_r1::tests:: r_user_elf_args::tests:: r42_3::tests:: u7_demos::tests:: track_u10::tests:: r_contrib::tests:: r_w16_doc_drift::tests::manifest_expected_covers_full_roster r_pm_domain::tests::pm_is_manifest_member_and_workspace_crate r_wave_a_c1::tests::manifest_and_runner_packing r_wave_a_c3::tests::r01c2_feature_forwarding --test-threads=1
+   PASS final 76/76, 14475 filtered out; related-host.log. Selected
+   compatibility suite only. Initial run: 75 pass / 1 fail because a third
+   old direct-parser literal remained; initial-related-host.log. Re-aiming
+   that pin keeps its staging/echo assertions; the pre-update and final
+   merged-tree runs both pass all 76. No tests dropped and no new host module.
+7. CARGO_TARGET_DIR=/workspace/scratch/veridian-kernel-target cargo check -p veridian-kernel --target x86_64-unknown-none
+   PASS final merged tree, exit 0; kernel-check.log.
+8. CARGO_TARGET_DIR=/workspace/scratch/veridian-kernel-target cargo check -p veridian-kernel -p veridian-shared -p init -p libveridian -p vmm_smoke -p vfs_server -p assistant -p userland_rt -p console -p shell -p tmpfs --target x86_64-unknown-none --features r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor-svm,hypervisor-vmx
+   PASS final merged tree, exit 0; featured-check.log.
+9. CARGO_TARGET_DIR=/workspace/scratch/veridian-kernel-target cargo check -p veridian-kernel --target x86_64-unknown-none --features r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor-svm,hypervisor-vmx,vspace-map-anon,bringup-self-tests,component-manifest
+   PASS final merged tree, exit 0; component-check.log. This verifies the
+   inherited feature-chain configuration after the late upstream changes.
+10. bash -n smoke/helper/echo scripts; both --help paths from /tmp; Python
+    AST; guest/marker/compiler/staging byte comparisons and ledger scope:
+    PASS; static.log + help.log + members.txt. Guest tail SHA256:
+    5b7675079a987a156c44b8811bcb29e674217151e7d650f3bdb51a62151adf09.
+    Default roster remains 21 rows / 992 bytes, SHA256:
+    c2c48af5518db0d83ab43c43892ccf8b206efe1eec0291ecff4bb53b60d26722.
+11. ABI_FREEZE_REPLAY_BASE=5bf90e320dfcb283c84c25ea8caa9b017c0f8bf7 bash tools/check-abi-freeze.sh
+    PASS at committed final integration tree: provenance walk empty and
+    frozen surface identical; content-abi.log. Re-run after evidence commit.
+
+INTEGRATION RECORD:
+Initial merge 5bf90e320dfcb283c84c25ea8caa9b017c0f8bf7 brings ed65093a into the prior published chain
+ff0b5c5b028521b881ff650813a9ddc58ad96fd9. Record conflicts preserve parent
+declarations, MODS/ROWS and ledger/finding rows, including a valid audit-acpi
+admission that upstream had removed. Active arch/mm/syscall/total LoC cells
+were recounted at that merge (20,231 / 7,318 / 11,885 / 169,360). Fresh frozen
+derivation matches the merged manifest. ABI guard from ff0b validates both
+manifest-touching transitions (1bbce4a2 and 5bf90e32), including amendment
+coverage; merge-static.log + merge-abi.log. Twenty-five whitespace locations
+are inherited upstream evidence, preserved verbatim; merge-whitespace.log.
+Late merge 7b48b76a9569782e4b04ca5400b3f92dbf7ff91b brings 84716871708f6bb758f62eab878382db00f69664 into the checked
+implementation. Three append conflicts retain both parent blocks. Both
+parents' declarations/admissions and ledger/finding labels are retained.
+Five incoming production files match integration bytes; no manual production
+edits. Tooling/test/roster/ABI/CI/userland inputs and the three re-aimed pins
+keep implementation bytes; latest-merge-static.log. Nine further inherited
+evidence whitespace locations are recorded without altering upstream logs;
+latest-merge-whitespace.log. Required compilation and selected Rust tests
+are repeated after this integration. Own implementation/evidence whitespace
+checks pass; no claim that upstream evidence whitespace was repaired.
+
+DELIVERABLES: selected-manifest preflight and one snapshot for smoke init,
+build and staging; 26 test methods; three re-aimed compatibility pins;
+guidance, lane doc and receipts. Final local count: 26 + 274 + 22 + 17 + 7
++ 76 = 422 passing tests; both required checks plus component check pass.
+NEVER_TOUCHED by the smoke implementation: production Rust; shared reader;
+CLI and its tests; all TCG runners; release tool; echo wrapper/verifier;
+userland roster; frozen surface; normative docs. Marker helpers, compiler
+recipes and guest tail retain base bytes. Upstream production integration
+is separately identified above. No full host-suite, guest boot, hardware,
+full-release build or CI claim. Parked work remains intact (six file hashes
+verified) and is not resumed. Raw/saved hashes: evidence-normalization.txt;
+checked final input hashes: source-hashes.txt. Follow-up is records only.

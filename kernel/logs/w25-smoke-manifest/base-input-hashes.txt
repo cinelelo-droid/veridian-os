@@ -1,0 +1,4 @@
+5e1104d8941fc64bea20261a96b53db16fb7c96b8c4d74b00b8877bcac7b85d3  tools/check-boot-smoke.sh
+6e7341bd49e54d1799c77ea24e513de27181395a80c2efc49e915f4cdb4cf2ea  tools/manifest-roster.sh
+a001e409ad7d467e8cdb617f63412810fbef2c0ba193ecb7f543e3d4ba067f65  tools/manifest.py
+6bf7bfa096454649a15567f43f2eef852b6f5eb3ecd553ad805a66d0ea0656a5  manifest/userland.toml

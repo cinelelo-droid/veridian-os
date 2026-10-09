@@ -1,0 +1,22 @@
+test_absolute_environment_override_is_supported (__main__.ManifestCLITest.test_absolute_environment_override_is_supported) ... ok
+test_bad_grammar_reports_the_file_and_line (__main__.ManifestCLITest.test_bad_grammar_reports_the_file_and_line) ... ok
+test_default_check_works_outside_the_repository (__main__.ManifestCLITest.test_default_check_works_outside_the_repository) ... ok
+test_directory_instead_of_file_reports_an_error (__main__.ManifestCLITest.test_directory_instead_of_file_reports_an_error) ... ok
+test_empty_environment_override_does_not_silently_use_the_default (__main__.ManifestCLITest.test_empty_environment_override_does_not_silently_use_the_default) ... ok
+test_explicit_path_takes_precedence_over_the_environment (__main__.ManifestCLITest.test_explicit_path_takes_precedence_over_the_environment) ... ok
+test_help_does_not_try_to_read_the_manifest (__main__.ManifestCLITest.test_help_does_not_try_to_read_the_manifest) ... ok
+test_incomplete_member_before_a_complete_duplicate_does_not_crash (__main__.ManifestCLITest.test_incomplete_member_before_a_complete_duplicate_does_not_crash) ... ok
+test_invalid_invocations_are_not_ignored (__main__.ManifestCLITest.test_invalid_invocations_are_not_ignored) ... ok
+test_members_preserves_order_features_and_optional_defaults (__main__.ManifestCLITest.test_members_preserves_order_features_and_optional_defaults) ... ok
+test_members_remains_a_seven_column_stream (__main__.ManifestCLITest.test_members_remains_a_seven_column_stream) ... ok
+test_missing_file_reports_an_error_without_a_traceback (__main__.ManifestCLITest.test_missing_file_reports_an_error_without_a_traceback) ... ok
+test_non_utf8_manifest_reports_a_decode_error (__main__.ManifestCLITest.test_non_utf8_manifest_reports_a_decode_error) ... ok
+test_quickstart_program_example_is_accepted_verbatim (__main__.ManifestCLITest.test_quickstart_program_example_is_accepted_verbatim) ... ok
+test_relative_environment_override_uses_the_working_directory (__main__.ManifestCLITest.test_relative_environment_override_uses_the_working_directory) ... ok
+test_relative_explicit_path_with_spaces_and_option_order (__main__.ManifestCLITest.test_relative_explicit_path_with_spaces_and_option_order) ... ok
+test_wrong_roster_and_program_operand_are_still_rejected (__main__.ManifestCLITest.test_wrong_roster_and_program_operand_are_still_rejected) ... ok
+
+----------------------------------------------------------------------
+Ran 17 tests in 1.993s
+
+OK

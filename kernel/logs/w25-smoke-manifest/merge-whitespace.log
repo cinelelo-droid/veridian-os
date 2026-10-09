@@ -1,0 +1,45 @@
+kernel/logs/corr-w25-cur-rev/suite.txt:36: new blank line at EOF.
+kernel/logs/fix-tlb-liveness/audit-module.log:57: new blank line at EOF.
+kernel/logs/fix-tlb-liveness/own-pins.log:17: new blank line at EOF.
+kernel/logs/fix-w25-acpi-firmware/own-pins.log:22: new blank line at EOF.
+kernel/logs/rev-w25-corr-untyped-rev/audit-drift.txt:3: trailing whitespace.
++P1: scope_lines=5902 drifted=0 ::
+kernel/logs/rev-w25-corr-untyped-rev/audit-drift.txt:5: trailing whitespace.
++BASE: scope_lines=5902 drifted=0 ::
+kernel/logs/rev-w25-fix-acpi-firmware/base-suite.log:24994: trailing whitespace.
++assertion `left == right` failed: unexpected vmm_smoke bytes in the lane delta:
+kernel/logs/rev-w25-fix-acpi-firmware/base-suite.log:25052: trailing whitespace.
++assertion `left == right` failed: unexpected vmm_smoke bytes in the lane delta:
+kernel/logs/rev-w25-fix-acpi-firmware/base-suite.log:36629: trailing whitespace.
++missing
+kernel/logs/rev-w25-fix-acpi-firmware/base-suite.log:38218: trailing whitespace.
++TRACK-U-NATIVE-USERLAND.md carries >>>>>>>
+kernel/logs/rev-w25-fix-acpi-firmware/base-suite.log:43456: trailing whitespace.
++assertion `left == right` failed: test-domain delta drifted:
+kernel/logs/rev-w25-fix-acpi-firmware/base-suite.log:43502: trailing whitespace.
++production products failed:
+kernel/logs/rev-w25-fix-acpi-firmware/base-suite.log:43525: trailing whitespace.
++production products failed:
+kernel/logs/rev-w25-fix-acpi-firmware/base-suite.log:43541: trailing whitespace.
++production products failed:
+kernel/logs/rev-w25-fix-acpi-firmware/base-suite.log:43557: trailing whitespace.
++production products failed:
+kernel/logs/rev-w25-fix-acpi-firmware/head-suite.log:25044: trailing whitespace.
++assertion `left == right` failed: unexpected vmm_smoke bytes in the lane delta:
+kernel/logs/rev-w25-fix-acpi-firmware/head-suite.log:25102: trailing whitespace.
++assertion `left == right` failed: unexpected vmm_smoke bytes in the lane delta:
+kernel/logs/rev-w25-fix-acpi-firmware/head-suite.log:36767: trailing whitespace.
++missing
+kernel/logs/rev-w25-fix-acpi-firmware/head-suite.log:38361: trailing whitespace.
++TRACK-U-NATIVE-USERLAND.md carries >>>>>>>
+kernel/logs/rev-w25-fix-acpi-firmware/head-suite.log:43651: trailing whitespace.
++assertion `left == right` failed: test-domain delta drifted:
+kernel/logs/rev-w25-fix-acpi-firmware/head-suite.log:43697: trailing whitespace.
++production products failed:
+kernel/logs/rev-w25-fix-acpi-firmware/head-suite.log:43713: trailing whitespace.
++production products failed:
+kernel/logs/rev-w25-fix-acpi-firmware/head-suite.log:43736: trailing whitespace.
++production products failed:
+kernel/logs/rev-w25-fix-acpi-firmware/head-suite.log:43752: trailing whitespace.
++production products failed:
+kernel/logs/rev-w25-fix-acpi-firmware/suite-failed-diff.txt:23: new blank line at EOF.

@@ -1,0 +1,11 @@
+QEMU/serial/probe/readback/cleanup tail: byte-identical; sha256 5b7675079a987a156c44b8811bcb29e674217151e7d650f3bdb51a62151adf09
+Marker arrays, conditional choreo expectations and marker helpers: byte-identical
+Compiler recipes and build_one: byte-identical
+ESP/disk/tar stage: only the cached-roster loop replaces process substitution
+Selected roster capture precedes artifacts/dependency checks/build; no repeated members subprocess
+Bash syntax, both help paths from unrelated cwd and Python AST: PASS
+Production/frozen/normative/CI/helper/CLI/runner/release/echo-verifier bytes: no diff
+Harness: no new modules; exactly one sorted successor ROWS admission (signalfd < smoke-manifest < splice)
+TRACK-U: one appended END row; earlier bytes unchanged
+Default roster: 21 rows, byte-identical; sha256 c2c48af5518db0d83ab43c43892ccf8b206efe1eec0291ecff4bb53b60d26722
+Lane git diff --check: PASS

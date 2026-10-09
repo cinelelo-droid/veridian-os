@@ -1,0 +1,5 @@
+provenance walk: 2 manifest-touching commit(s) since ff0b5c5b028521b881ff650813a9ddc58ad96fd9 merge-base ff0b5c5b0285
+PASS (regen provenance @ 1bbce4a2f99d): no surface drift (1 new marker(s) recorded)
+PASS (regen provenance @ 5bf90e320dfc): no surface drift (1 new marker(s) recorded)
+PASS: all 2 manifest-touching transition(s) since ff0b5c5b028521b881ff650813a9ddc58ad96fd9 merge-base ff0b5c5b0285 are amendment-covered
+PASS: frozen surface identical to committed manifest (regen provenance verified)

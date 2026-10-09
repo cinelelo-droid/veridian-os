@@ -3,6 +3,8 @@
 Lane `w25-smoke-manifest`, branch `corr/w25-smoke-manifest`.
 Base: `5bf90e320dfcb283c84c25ea8caa9b017c0f8bf7`, incorporating
 integration `ed65093a` and the previously published feature chain.
+Implementation: `7c7cc8d4`. Before publication, merge `7b48b76a` also
+incorporates integration `84716871`; it leaves the tooling inputs intact.
 
 ## Behavior
 
@@ -65,6 +67,20 @@ row, retaining their echo/guest/provenance assertions. No host module is
 added; one sorted successor admission and one TRACK-U END row register
 this lane.
 
+The existing matrix, release, CLI and echo-verifier suites add 320
+passing methods. On the final merged tree, the selected host suite passes
+76/76 (14475 filtered out), for 422 passing local tests overall. The
+initial host run was 75/76 because a third legacy direct-parser pin had
+not yet been re-aimed; both subsequent runs pass all 76. The later merge
+leaves the 346 Python methods' checked runtime/test inputs unchanged.
+
+Both required compilation checks pass, as does the kernel profile adding
+`vspace-map-anon,bringup-self-tests,component-manifest`. These checks were
+repeated after the last integration merge. The ABI guard passes on that
+committed tree with an empty provenance walk from the lane base. Subsequent
+changes are documentation and receipts only; the guard is repeated before
+push. No full host suite, guest boot, hardware or CI claim is made.
+
 ## Records and integration
 
 Receipts: `kernel/logs/w25-smoke-manifest/`.
@@ -76,5 +92,13 @@ The auto-merged frozen manifest matches fresh derivation; both manifest
 transitions from the previous branch pass amendment-provenance validation.
 Inherited whitespace in upstream evidence logs was preserved and recorded.
 
-After this base, production Rust, userland manifest, frozen surface and
-normative documents are unchanged. The prior parked work remains preserved.
+The later integration merge retains both parents' module declarations,
+MODS/ROWS admissions and ledger/finding labels. Its three append conflicts
+retain both blocks. Five incoming production files match integration bytes;
+the tooling, tests, roster, ABI/CI and userland inputs remain unchanged
+from the checked implementation. Its inherited evidence whitespace is
+also recorded without altering upstream log bytes.
+
+The smoke implementation changes no production Rust, userland manifest,
+frozen surface or normative documents. Integration changes are identified
+separately above. The prior parked work remains preserved.

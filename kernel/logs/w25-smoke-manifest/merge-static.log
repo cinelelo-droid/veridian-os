@@ -1,0 +1,12 @@
+Merged TCB arch LoC: 20,231 -> 20,231
+Merged TCB mm LoC: 7,178 -> 7,318
+Merged TCB syscall LoC: 11,860 -> 11,885
+Merged TCB total LoC: 169,128 -> 169,360
+module declarations retained from both parents
+MODS admissions retained from both parents
+kernel/tests/r01a-host/src/lib.rs all parent declarations/admissions/row labels retained
+TRACK-U-NATIVE-USERLAND.md all parent declarations/admissions/row labels retained
+docs/tracku/AUDIT_FINDINGS.md all parent declarations/admissions/row labels retained
+Published tooling, manifest and guidance: byte-identical to previous HEAD
+Auto-merged frozen manifest: identical to fresh derivation, no regeneration needed
+Conflict markers absent; parked work not resumed

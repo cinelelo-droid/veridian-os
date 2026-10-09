@@ -1,0 +1,23 @@
+Usage: tools/check-boot-smoke.sh [options]
+
+Options:
+  --manifest PATH    Composition manifest; overrides USERLAND_MANIFEST.
+                     Relative paths use the caller directory; the default
+                     is this repository's manifest/userland.toml.
+  --timeout S        Boot timeout (default: TCG_SMOKE_TIMEOUT or 900).
+  --features F       Kernel features (TCG_SMOKE_KERNEL_FEATURES override).
+  --init-features F  Init features; overrides TCG_SMOKE_INIT_FEATURES and
+                     the selected manifest row. An empty flag is allowed.
+  --with-assistant   Include optional manifest members.
+  --skip-build       Stage existing artifacts; still validate the manifest.
+  --esp DIR          ESP directory (default: under the run directory).
+  --disk IMG         D1 disk (default: under the run directory).
+  --log PATH         Serial log (default: under the run directory).
+  --memory MiB       QEMU memory (default: 256).
+  --display          Show the QEMU display.
+  --echo-readback    Check the echo program's argv/envp readback.
+  --keep             Keep run artifacts.
+  -h, --help         Show this help without reading a manifest.
+
+RUN_ROOT selects the artifact root (default: target/runs in the repository).
+Exit codes: 0 PASS; 2 BOOT-FAIL; 3 HARNESS-FAIL.

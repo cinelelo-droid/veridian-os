@@ -1,0 +1,8 @@
+Both parents: module declarations, MODS/ROWS admissions and ledger/finding labels retained
+Smoke implementation, tests, reader, CLI, echo wrapper, release, roster and guidance unchanged from tested content
+Five incoming production files match integration bytes; no manual production edits
+Three re-aimed smoke source pins unchanged from tested content
+All three append conflicts resolved by retaining both parent blocks
+Four baseline runtime hashes match lane base
+Latest merge leaves all tooling/test/roster/ABI/CI/userland inputs unchanged
+Merged smoke guest tail remains byte-identical to lane base
