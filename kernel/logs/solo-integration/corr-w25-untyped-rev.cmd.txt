@@ -1,0 +1,3 @@
+# corr-w25-untyped-rev gate tails
+
+(placeholders -- real tails land with the evidence commit)

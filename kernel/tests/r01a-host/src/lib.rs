@@ -11886,6 +11886,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_udp_datagram", /* Re-aim (corr-w25-udp-datagram): corr pin mod admitted sorted */
         "r_corr_w25_unix_socket", /* Re-aim (corr-w25-unix-socket): corr pin mod admitted sorted */
         "r_corr_w25_unshare", /* Re-aim (corr-w25-unshare): corr pin mod admitted sorted */
+        "r_corr_w25_untyped_rev", /* Re-aim (corr-w25-untyped-rev): corr pin mod admitted sorted */
         "r_corr_w25_userfaultfd", /* Re-aim (corr-w25-userfaultfd): corr pin mod admitted sorted */
         "r_corr_w25_vcpu_inject", /* Re-aim (corr-w25-vcpu-inject): corr pin mod admitted sorted */
         "r_corr_w25_vfs_links", /* Re-aim (corr-w25-vfs-links): corr pin mod admitted sorted */
@@ -13443,6 +13444,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-w10-ddenv-effective-scope |", /* Re-aim (rev-w10-ddenv-effective-scope): review ledger row admitted sorted */
         "| rev-w25-fix-ipc-signal-wake |", /* Re-aim (rev-w25-fix-ipc-signal-wake): review ledger row admitted sorted */
         "| rev-w25-fix-untyped-retype |", /* Re-aim (rev-w25-fix-untyped-retype): review ledger row admitted sorted */
+        "| corr-w25-untyped-rev |", /* Re-aim (corr-w25-untyped-rev): corr ledger row admitted (pair-adjacent to the rev row) */
         "| rev-w9-native-halt-console |", /* Re-aim (rev-w9-native-halt-console): review ledger row admitted sorted */
         "| rev-wave5 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
         // Re-aim (rev2-corr-echo-gate-defaults): re-review ledger row admitted sorted.
@@ -29725,3 +29727,26 @@ pub mod r_rev_w25_fix_pci_config;
 // successor_admits hatch.
 /* Re-aim (rev-w25-fix-untyped-retype): this lane's END decl */
 pub mod r_rev_w25_fix_untyped_retype;
+
+// corr-w25-untyped-rev (`corr/w25-untyped-rev`): the corrective
+// leg closing F-UR-REV-1/2/4 of the hostile review
+// docs/tracku/reviews/w25-fix-untyped-retype-rev.md
+// (F-UR-REV-3 heals integrator-side -- defect pin not re-aimed
+// here). Heals: the slot-20 kernel-MMIO guard gains its dynamic
+// half (KERNEL_PROGRAMMED_MMIO populated by
+// register_kernel_mmio_from_acpi from the same parsed tables the
+// phys-deny / inventory join consumes -- DMAR DRHD
+// register_base pages, the HPET window, MCFG ECAM spans);
+// Frame/IoMem join the per-untyped live-children quota against
+// MAX_REGISTRY_FRAMES / 4 (the shared 12,288-entry frames
+// registry was the unquota'd scarce resource); the F-UR-1
+// scrub chunks into FRAME_SCRUB_CHUNK_BYTES (2 MiB) bursts
+// under the CAP_SPACE hold with the 1 GiB worst-case extent
+// disclosed in FIX_W25_UNTYPED_RETYPE.md. Doc
+// docs/tracku/CORR_W25_UNTYPED_REV.md; sidecar
+// kernel/logs/solo-integration/corr-w25-untyped-rev.cmd.txt;
+// evidence kernel/logs/corr-w25-untyped-rev/; TRACK-U +1
+// END row | corr-w25-untyped-rev |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (corr-w25-untyped-rev): this lane's END decl */
+pub mod r_corr_w25_untyped_rev;

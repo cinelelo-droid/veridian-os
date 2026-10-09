@@ -153,6 +153,16 @@ fn run_phase11a_probe(boot_info: &'static BootInfo) {
                 tables.pm_timer.is_some()
             );
 
+            // F-UR-REV-1 (corr-w25-untyped-rev): register the
+            // kernel-programmed MMIO windows this probe reports --
+            // DMAR DRHD register bases, the HPET window, MCFG ECAM
+            // spans -- into the slot-20 foreign-untyped guard set
+            // before any device programming consumes the tables and
+            // long before the loader carves the SystemManager
+            // untypeds. Same sources `boot_resource_hints` feeds
+            // the phys-deny / inventory join.
+            crate::cap::space::register_kernel_mmio_from_acpi(&tables);
+
             #[cfg(feature = "r02b-i3af0w-pm-timer")]
             run_r02bi3af0w_pm_timer_prereq(tables.pm_timer);
 
