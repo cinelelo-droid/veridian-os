@@ -12309,6 +12309,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_fifo_pipe", /* Re-aim (rev-w25-fifo-pipe): review pin mod admitted sorted */
         "r_rev_w25_fileio_persist", /* Re-aim (rev-w25-fileio-persist): review pin mod admitted sorted */
         "r_rev_w25_fix_capspace", /* Re-aim (rev-w25-fix-capspace): review pin mod admitted sorted */
+        "r_rev_w25_fix_ipc_signal_wake", /* Re-aim (rev-w25-fix-ipc-signal-wake): review pin mod admitted sorted */
         "r_rev_w25_fix_loader", /* Re-aim (rev-w25-fix-loader): review pin mod admitted sorted */
         "r_rev_w25_fix_vspace_ucv", /* Re-aim (rev-w25-fix-vspace-ucv): review pin mod admitted sorted */
         "r_rev_w25_fork_exec", /* Re-aim (rev-w25-fork-exec): review pin mod admitted sorted */
@@ -13431,6 +13432,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-w8-sparse-init-null |", /* Re-aim (rev-w8-sparse-init-null): review ledger row admitted sorted */
         "| rev-w9-iommu-nested-shadow |", /* Re-aim (rev-w9-iommu-nested-shadow): review ledger row admitted sorted */
         "| rev-w10-ddenv-effective-scope |", /* Re-aim (rev-w10-ddenv-effective-scope): review ledger row admitted sorted */
+        "| rev-w25-fix-ipc-signal-wake |", /* Re-aim (rev-w25-fix-ipc-signal-wake): review ledger row admitted sorted */
         "| rev-w9-native-halt-console |", /* Re-aim (rev-w9-native-halt-console): review ledger row admitted sorted */
         "| rev-wave5 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
         // Re-aim (rev2-corr-echo-gate-defaults): re-review ledger row admitted sorted.
@@ -29604,3 +29606,20 @@ pub mod r_audit_pci_config;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (w25-fix-ipc-signal-wake): this lane's END decl */
 pub mod r_fix_w25_ipc_signal_wake;
+
+// rev-w25-fix-ipc-signal-wake (`lane/rev-w25-fix-ipc-signal-wake`):
+// HOSTILE REVIEW (record-only) of merge 8da266a84 (PR #747
+// chain) -- F-IE-1 heal verified at all five arms (record
+// generation, never a TCB re-read; wakes gated on
+// armed.is_some() / committed), F-IE-4 lifecycle ruling
+// independently re-derived, census recounted (1/31/5). VERDICT
+// merge sound + F-ISWR-1 (n) union-junction comment dedup +
+// F-ISWR-2 (n) TimerEvent residual. Review doc
+// docs/tracku/reviews/rev-w25-fix-ipc-signal-wake.md; sidecar
+// kernel/logs/solo-integration/rev-w25-fix-ipc-signal-wake.cmd.txt;
+// evidence kernel/logs/rev-w25-fix-ipc-signal-wake/; TRACK-U
+// +1 END row `| rev-w25-fix-ipc-signal-wake |`. Decl at END --
+// every prior END-reaching reader carries the successor_admits
+// hatch.
+/* Re-aim (rev-w25-fix-ipc-signal-wake): this lane's END decl */
+pub mod r_rev_w25_fix_ipc_signal_wake;

@@ -2971,3 +2971,14 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/fix-w25-ipc-signal-wake/**/*.txt
 # fix-w25-ipc-signal-wake sidecar rides kernel/logs/
 !kernel/logs/solo-integration/fix-w25-ipc-signal-wake.cmd.txt
+
+# rev-w25-fix-ipc-signal-wake gate logs ride kernel/logs/
+# rev-w25-fix-ipc-signal-wake/ (brace line kept verbatim for the
+# sibling convention; the unbraced twins follow because git
+# wildmatch never expands braces in gitignore):
+!kernel/logs/rev-w25-fix-ipc-signal-wake/**/*.{log,txt}
+!kernel/logs/rev-w25-fix-ipc-signal-wake/**/*.log
+!kernel/logs/rev-w25-fix-ipc-signal-wake/**/*.txt
+# rev-w25-fix-ipc-signal-wake sidecar rides kernel/logs/
+# solo-integration/ (not the lane's own dir):
+!kernel/logs/solo-integration/rev-w25-fix-ipc-signal-wake.cmd.txt

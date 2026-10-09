@@ -1,0 +1,63 @@
+LANE: rev-w25-fix-ipc-signal-wake
+BRANCH: lane/rev-w25-fix-ipc-signal-wake
+BASE: 37ee7aaec525d986cdef04ded1e328aec30d5f92 (origin/wave1-integration tip at branch)
+MISSION: HOSTILE REVIEW (record-only, ZERO production bytes) of merge
+8da266a84 (w25-fix-ipc-signal-wake, PR #747 chain; lane tip 260e0d85a):
+F-IE-1 heal claim -- five residual idx-only unblock_thread( arms on
+SignalDelivery/commit-consumer paths now carry the resolved
+(idx,generation) to with_tcb_mut_if_generation +
+unblock_thread_if_generation gated on armed.is_some(); F-IE-4 ruled
+safe-by-lifecycle (space.rs:1615 reclaim wake); census idx-only=1 /
+if_generation=31.
+
+VERDICT: MERGE SOUND. All six attack surfaces verified clean by
+re-reading live text at the review tip:
+1. Gen provenance -- every arm's generation is destructured from the
+   delivery record resolved under CAP_SPACE (bound_endpoint_wait
+   validates t.generation == bound_gen; pop_wait captures
+   entry.tcb.generation at unlink; fault-forward carries
+   .then_some(p.generation) out of the commit proof). No TCB re-read.
+2. armed.is_some() gate -- with_tcb_mut_if_generation returns Option
+   (None on absent slot / gen mismatch); every wake is textually
+   inside `if armed.is_some()` (x4 destructure arms) or
+   `if let Some(generation) = committed` (fault-forward).
+3. F-IE-4 lifecycle -- spawn-once before scheduler::start,
+   RECLAIM_THREAD_IDX store-once-never-cleared, create_kernel_thread
+   mints no TcbObject (cap-unreachable -> generation cannot cycle),
+   flag-first ordering. Ruling independently substantiated.
+4. Sibling sweep -- qualified idx-only = 1 (space.rs:1615);
+   if_generation = 31; if_pending_send_error = 5; SYS_SIGNAL door
+   arms already gen-exact; reply-waiter/destroy wakes gen-exact;
+   fastpath Ready flips under held THREADS guards. No missed arm.
+5. Lost wakeup -- armed==None only for a dead/recycled recipient;
+   the consumed word drops with it (F-IPC-1 semantic). No live
+   waiter loses a signal; refused commits leave the receiver's
+   armed TimerEvent.
+6. Re-aims honest -- IDX_ONLY_WAKE_CENSUS 0,0,1 matches recount;
+   DEFECT_IE1_SITES needles live; capspace +29 (=+43/-14 numstat)
+   and generation +12 verified; sch_rev1/sch_r1_corr needles live.
+
+FINDINGS (recorded for the integrator):
+- F-ISWR-1 (n): union-junction comment dedup -- merge 8da266a84 vs P1
+  dropped 6 duplicate comment/blank lines: .gitignore audit-pci-config
+  block lost its brace-comment tail (dangling "(brace line kept
+  verbatim for the") + the sidecar's "# solo-integration/" marker
+  line; lib.rs lost the pci END-comment's "prior END-reaching reader
+  carries the successor_admits" + "// hatch." tail ("Decl at END --
+  every" unterminated). Zero functional lines lost.
+- F-ISWR-2 (n): TimerEvent carries (deadline, thread_idx, wait_seq)
+  not generation; drain_expired_timer_events revalidates
+  wait-instance fields only -- a slot recycled + re-armed to the same
+  seq+deadline inside one frozen tick can absorb a stale expiry.
+  Narrow, pre-existing, same defect family as F-IE-1.
+
+DELIVERABLES: docs/tracku/reviews/rev-w25-fix-ipc-signal-wake.md;
+host pin kernel/tests/r01a-host/src/r_rev_w25_fix_ipc_signal_wake.rs
+(11 tests: 9 green re-derivation + defect_n_iswr1/defect_n_iswr2
+expected-red asserting corrected shapes); lib.rs x3 admits (sorted
+MODS + sorted ROWS + END decl); TRACK-U +1 END row
+`| rev-w25-fix-ipc-signal-wake |`; .gitignore negations (+unbraced
+twins); evidence kernel/logs/rev-w25-fix-ipc-signal-wake/.
+AUDIT_FINDINGS.md untouched. PR base wave1/integration.
+
+GATES: verbatim tails appended below.
