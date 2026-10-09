@@ -1,0 +1,15 @@
+audit-merge-27-w1 census walk (rows/decls at each merge commit)
+base 0e07b96d4: rows=1137 decls=1350
+a952a1cc1: TRACK-U | rows=1138 decls=1351
+7c88d58f1: TRACK-U | rows=1139 decls=1352
+6dde870e8: TRACK-U | rows=1140 decls=1353
+6542814cf: TRACK-U | rows=1141 decls=1354
+00b80bb9e: TRACK-U | rows=1142 decls=1355
+eeea8054d: TRACK-U | rows=1143 decls=1356
+6d399505d: TRACK-U | rows=1144 decls=1357
+ba99f7d53: TRACK-U | rows=1145 decls=1358
+d0f244482: TRACK-U | rows=1146 decls=1359
+a1d04d1e0: TRACK-U | rows=1147 decls=1360
+tip 8d5a223d3: rows=1147 decls=1360 defect_sites=1119
+
+walk: +1 row per landing, +1 decl per landing -- chain holds
