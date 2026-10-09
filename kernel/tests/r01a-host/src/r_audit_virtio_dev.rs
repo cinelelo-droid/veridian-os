@@ -217,7 +217,17 @@ mod tests {
             .expect("console.rs");
         let svc = &con[con.find("fn service_rx").expect("service_rx")..];
         let empty_first = svc.find("self.rx_len == 0").expect("rx_len check");
-        let engine_contact = svc.find("self.pop(").expect("pop/engine contact");
+        // Re-aim (fix-w25-virtio-dev): the heal installs an explicit
+        // `self.dev.queue_engine(Q_RX)` existence gate before the
+        // empty-wire early-out (net.rs order); the original
+        // `self.pop(` proxy could not see that gate -- `pop` still
+        // sits after the early-out in healed code. The re-aimed
+        // needle names the gate itself; absent (audited state) the
+        // assert still passes, so the pin keeps its defect-state
+        // semantics: green at base, red once the gate lands.
+        let engine_contact = svc
+            .find("self.dev.queue_engine(Q_RX)")
+            .unwrap_or(usize::MAX);
         assert!(
             empty_first < engine_contact,
             "F-VD-3 healed: console service_rx now reaches the queue engine before the empty-wire early-out -- re-aim this pin"

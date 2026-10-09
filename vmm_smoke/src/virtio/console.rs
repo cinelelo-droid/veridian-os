@@ -367,6 +367,15 @@ impl<'a> VirtioConsole<'a> {
         mem: &mut GuestMem,
         scratch: &mut [Option<ValidatedDesc>],
     ) -> Result<ConsoleStep, ConsoleError> {
+        // A kick/service on a queue the driver never enabled is a
+        // routed violation — checked before the empty-wire early-out
+        // so it can never hide behind `rx_len() == 0` (net.rs sibling
+        // order: NotifyUnconfiguredQueue + NEEDS_RESET first).
+        if self.dev.queue_engine(Q_RX).is_none() {
+            return Err(self.fail(ConsoleError::Transport(
+                VirtioPciError::NotifyUnconfiguredQueue { qid: Q_RX },
+            )));
+        }
         if self.rx_len == 0 {
             return Ok(Self::idle(Q_RX));
         }

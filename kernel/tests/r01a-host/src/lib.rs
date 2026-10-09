@@ -11938,6 +11938,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_fix_vfs_mock", /* Re-aim (w25-vfs-mock): sorted module admit */
         "r_fix_w25_ucv_aliasing", /* Re-aim (w25-ucv-aliasing): sorted module admit */
         "r_fix_w25_broker_dropbomb", /* Re-aim (w25-broker-dropbomb): sorted module admit */
+        "r_fix_w25_virtio_dev", /* Re-aim (w25-virtio-dev): sorted module admit */
         "r_fp1",
         "r_fp1_corr",
         "r_fp_rev1",
@@ -13957,6 +13958,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-vfs-links-rev |", /* Re-aim (rev-w25-vfs-links): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-vfs-links |", /* Re-aim (corr-w25-vfs-links): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-vfs-mock |", /* Re-aim (w25-vfs-mock): this lane's ledger row admitted sorted */
+        "| w25-virtio-dev |", /* Re-aim (w25-virtio-dev): this lane's ledger row admitted sorted */
         "| w25-vmm-atomicity |", /* Re-aim (w25-vmm-atomicity): this lane's ledger row admitted sorted */
         "| w25-vmm-destroy |", /* Re-aim (w25-vmm-destroy): this lane's ledger row admitted sorted */
         "| w25-vmx-ept |",       /* Re-aim (w25-vmx-ept): this lane's ledger row admitted sorted */
@@ -29216,3 +29218,21 @@ pub mod r_w25_heal_ambient20;
 // prior END-reaching reader carries the successor_admits hatch.
 /* Re-aim (w25-audit-virtio-dev): this lane's END decl */
 pub mod r_audit_virtio_dev;
+
+// Lane `fix-w25-virtio-dev`: kernel-fix lane closing the four
+// findings of w25-audit-virtio-dev -- F-VD-1 enforces
+// SPEC_MAX_TOTAL_BYTES post-accumulate in both queue.rs walk
+// legs (TotalBytesOverflow, kernel chain.rs comparison point);
+// F-VD-2 stages the w11_mmio_service device write and commits it
+// only after the retire writebacks succeed (no Rmw/Xchg
+// double-apply on re-fault replay); F-VD-3 moves console
+// service_rx's queue_engine existence check before the
+// empty-wire early-out (net.rs order); F-VD-4 adds
+// PCI_COMMAND.BUS_MASTER to the msix_decide delivery gate.
+// Fix doc docs/tracku/FIX_W25_VIRTIO_DEV.md; sidecar
+// kernel/logs/solo-integration/fix-w25-virtio-dev.cmd.txt;
+// evidence kernel/logs/fix-w25-virtio-dev/; TRACK-U +1 END row
+// | w25-virtio-dev |. Decl at END -- every prior END-reaching
+// reader carries the successor_admits hatch.
+/* Re-aim (fix-w25-virtio-dev): this lane's END decl */
+pub mod r_fix_w25_virtio_dev;
