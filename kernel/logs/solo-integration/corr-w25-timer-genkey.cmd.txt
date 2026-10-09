@@ -4,7 +4,7 @@
 # rev-w25-fix-ipc-signal-wake merge d20298084, PR #751, + the
 # integrator ledger follow-up recording F-ISWR-1 MERGED
 # inline and F-ISWR-2 OPEN queued to this lane).
-# PR: <pending -- filled after git_create_pr>
+# PR: #755 -> wave1/integration
 
 LANE: heal F-ISWR-2 (n) from
 docs/tracku/reviews/rev-w25-fix-ipc-signal-wake.md --
