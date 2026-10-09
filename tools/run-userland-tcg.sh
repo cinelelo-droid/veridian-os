@@ -117,28 +117,9 @@ done
 [[ "$repeat_n" =~ ^[0-9]+$ ]] && [[ "$repeat_n" -ge 1 ]] || die "--repeat must be a positive integer"
 [[ "$smp" == "1" ]] || die "TCG fixture is pinned to -smp 1"
 
-# ── Manifest preflight ───────────────────────────────────────────────
-# Resolve overrides against the caller directory saved above, while
-# builds run from the repository. Validate before creating any artifacts.
-[[ -n "$manifest_path" ]] || die "manifest path must not be empty"
-[[ "$manifest_path" == /* ]] || manifest_path="$invocation_dir/$manifest_path"
-command -v python3 >/dev/null || die "python3 not found"
-[[ -f "$manifest_path" ]] || die "manifest not found: $manifest_path"
-python3 tools/manifest.py check --manifest "$manifest_path" >/dev/null \
-    || die "invalid composition manifest: $manifest_path"
-
-# The tar member list is READ from this same manifest. Capture the
-# command's status explicitly; process substitution hides a reader error.
-# `manifest.py members` emits name|kind|elf|package|run|features|
-# optional per member. Optional assistant members may be skipped below.
-manifest_data="$(python3 tools/manifest.py members --manifest "$manifest_path")" \
-    || die "cannot read manifest members: $manifest_path"
-[[ -n "$manifest_data" ]] || die "manifest declared no members: $manifest_path"
-manifest_rows=()
-while IFS='|' read -r m_name m_kind m_elf m_package m_run m_features m_optional; do
-    manifest_rows+=("$m_name|$m_kind|$m_elf|$m_package|$m_run|$m_features|$m_optional")
-done <<< "$manifest_data"
-unset manifest_data
+# Shared manifest preflight precedes dependency and artifact/build work.
+source "$project_root/tools/manifest-roster.sh"
+manifest_roster_read "$project_root" "$invocation_dir" "$manifest_path" || exit 1
 log "[MANIFEST] $manifest_path declares ${#manifest_rows[@]} members"
 
 export PATH="$PATH:$HOME/.cargo/bin"

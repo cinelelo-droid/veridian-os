@@ -293,11 +293,20 @@ mod tests {
     fn u7_runner_is_manifest_driven_and_order_pinned() {
         let src = read_anchor(RUNNER);
         let f = flat(&src);
-        // The tar member list comes from the manifest, not a script-
-        // local list — `manifest.py members` is the stage loop's input.
+        // Re-aim (w25-manifest-fleet): the selected manifest reader now
+        // lives in the shared preflight; pin the actual delegation.
         assert!(
-            src.contains("tools/manifest.py members"),
-            "runner does not stage from manifest.py members"
+            src.contains("source \"$project_root/tools/manifest-roster.sh\""),
+            "runner does not source the shared manifest reader"
+        );
+        assert!(
+            f.contains("manifest_roster_read\"$project_root\"\"$invocation_dir\"\"$manifest_path\"||exit1"),
+            "runner does not pass its selected profile to preflight"
+        );
+        let preflight = read_anchor("tools/manifest-roster.sh");
+        assert!(
+            preflight.contains("python3 \"$manifest_tool\" members --manifest \"$selected_path\""),
+            "preflight does not read the selected manifest members"
         );
         assert!(
             !f.contains("formemberinvirtio_blk_drivervfs_server"),

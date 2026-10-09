@@ -60,10 +60,11 @@
 # only.
 set -euo pipefail
 
+invocation_dir="$PWD"
 project_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$project_root"
 
-manifest_path="${USERLAND_MANIFEST:-manifest/userland.toml}"
+manifest_path="${USERLAND_MANIFEST-$project_root/manifest/userland.toml}"
 build_mode="release"
 memory_mib=256
 smp=1
@@ -85,7 +86,8 @@ Usage:
   tools/run-g23-tcg.sh [options]
 
 Options:
-  --manifest PATH       Composition manifest (default:
+  --manifest PATH       Composition manifest; overrides USERLAND_MANIFEST,
+                        relative paths use the caller directory (default:
                         manifest/userland.toml — G.23 needs the
                         assistant + tmpfs + shell + ask members)
   --features FEATURES   Kernel features (default:
@@ -135,6 +137,11 @@ done
 [[ "$repeat_n" =~ ^[0-9]+$ ]] && [[ "$repeat_n" -ge 1 ]] || die "--repeat must be a positive integer"
 [[ "$smp" == "1" ]] || die "TCG fixture is pinned to -smp 1"
 
+# Shared manifest preflight precedes dependency and artifact/build work.
+source "$project_root/tools/manifest-roster.sh"
+manifest_roster_read "$project_root" "$invocation_dir" "$manifest_path" || exit 1
+log "[MANIFEST] $manifest_path declares ${#manifest_rows[@]} members"
+
 export PATH="$PATH:$HOME/.cargo/bin"
 command -v cargo >/dev/null || die "cargo not found"
 command -v rustc >/dev/null || die "rustc not found"
@@ -142,8 +149,6 @@ command -v "$qemu_bin" >/dev/null || die "qemu-system-x86_64 not found"
 command -v timeout >/dev/null || die "timeout not found"
 command -v tar >/dev/null || die "tar not found"
 command -v mkfifo >/dev/null || die "mkfifo not found"
-command -v python3 >/dev/null || die "python3 not found"
-[[ -f "$manifest_path" ]] || die "manifest not found: $manifest_path"
 
 if [[ -n "$run_root" ]]; then
     mkdir -p "$run_root"/{logs,esp,ovmf,serial,disks}
@@ -177,14 +182,6 @@ with_rustflags() {
 
 AGENT_RUSTFLAGS="-C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker"
 
-# Manifest-driven staging — identical to run-userland-tcg.sh: every
-# declared member builds and stages under its declared elf name.
-manifest_rows=()
-while IFS='|' read -r m_name m_kind m_elf m_package m_run m_features m_optional; do
-    manifest_rows+=("$m_name|$m_kind|$m_elf|$m_package|$m_run|$m_features|$m_optional")
-done < <(python3 tools/manifest.py members)
-[[ "${#manifest_rows[@]}" -gt 0 ]] || die "manifest declared no members: $manifest_path"
-log "[MANIFEST] $manifest_path declares ${#manifest_rows[@]} members"
 tar_entries=()
 
 build_disk() {

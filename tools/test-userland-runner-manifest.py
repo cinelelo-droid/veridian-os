@@ -27,6 +27,8 @@ BUILD_STOP = 81
 
 
 class RunnerManifestTest(unittest.TestCase):
+    runner = RUNNER
+
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory(prefix="veridian-runner-manifest-")
         self.addCleanup(self.directory.cleanup)
@@ -63,7 +65,7 @@ exit 81
 
     def run_runner(self, *args, env=None):
         return subprocess.run(
-            ["bash", str(RUNNER), "--run-root", str(self.artifacts), *map(str, args)],
+            ["bash", str(self.runner), "--run-root", str(self.artifacts), *map(str, args)],
             cwd=self.cwd,
             env=self.env if env is None else env,
             text=True,
@@ -91,11 +93,15 @@ exit 81
         # check still executes the real Python tool. Only the members
         # subprocess is replaced, to test Bash's handling of its status.
         self.executable("python3", f'''#!/bin/sh
-if [ "$1" = "tools/manifest.py" ] && [ "$2" = "members" ]; then
-    printf '%s' {shlex.quote(payload)}
-    printf '%s\\n' 'fixture members status {status}' >&2
-    exit {status}
-fi
+case "$1" in
+    */manifest.py)
+        if [ "$2" = "members" ]; then
+            printf '%s' {shlex.quote(payload)}
+            printf '%s\\n' 'fixture members status {status}' >&2
+            exit {status}
+        fi
+        ;;
+esac
 exec {shlex.quote(sys.executable)} "$@"
 ''')
 

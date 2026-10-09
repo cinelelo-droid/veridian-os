@@ -84,6 +84,9 @@ The composition runner validates its selected manifest before creating
 artifacts or starting a build. Its preflight regression tests run with
 `python3 tools/test-userland-runner-manifest.py`; they execute the runner
 with a stub that stops at the first Cargo call, without building or booting.
+The TCG runners that accept `--manifest` share `tools/manifest-roster.sh`.
+Run `python3 tools/test-manifest-runners.py` to apply that preflight contract
+to every such runner; the matrix also covers the shared function directly.
 
 ## The honesty doctrine
 

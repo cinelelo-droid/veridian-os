@@ -3123,3 +3123,8 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/w25-runner-manifest/
 !kernel/logs/w25-runner-manifest/**
 !kernel/logs/solo-integration/w25-runner-manifest.cmd.txt
+
+# w25-manifest-fleet: shared-reader matrix receipts and run record.
+!kernel/logs/w25-manifest-fleet/
+!kernel/logs/w25-manifest-fleet/**
+!kernel/logs/solo-integration/w25-manifest-fleet.cmd.txt
