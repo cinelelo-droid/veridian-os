@@ -78,7 +78,7 @@ mod tests {
     const SELF_RS: &str = "kernel/tests/r01a-host/src/r_fix_w25_ipc_signal_wake.rs";
     /// The lane's own content head -- pins diff the literal lane
     /// window `BASE..LANE_HEAD`, never a moving HEAD.
-    const LANE_HEAD: &str = "1f8316d0dee09829ee904d7822255e45bb6b0308";
+    const LANE_HEAD: &str = "8fea77afb46cb4b070c088d0fa60101b9ca66d8c";
     const BASE: &str = "1f8316d0dee09829ee904d7822255e45bb6b0308";
     const ABI_RS: &str = "kernel/src/syscall/abi.rs";
     const IRQ_RS: &str = "kernel/src/arch/x86_64/interrupts.rs";
