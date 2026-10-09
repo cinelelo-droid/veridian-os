@@ -11867,6 +11867,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_fileio_persist", /* Re-aim (corr-w25-fileio-persist): corr pin mod admitted sorted */
         "r_corr_w25_fifo_pipe", /* Re-aim (corr-w25-fifo-pipe): corr pin mod admitted sorted */
         "r_corr_w25_fix_capspace_rev", /* Re-aim (corr-w25-fix-capspace-rev): corr pin mod admitted sorted */
+        "r_corr_w25_fix_tlb_rev", /* Re-aim (corr-w25-fix-tlb-rev): corr pin mod admitted sorted */
         "r_corr_w25_fix_vspace_ucv", /* Re-aim (corr-w25-fix-vspace-ucv): corr pin mod admitted sorted */
         "r_corr_w25_fork_exec", /* Re-aim (corr-w25-fork-exec): corr pin mod admitted sorted */
         "r_corr_w25_fspick", /* Re-aim (corr-w25-fspick): corr pin mod admitted sorted */
@@ -13862,6 +13863,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-fix-ipc-signal-wake |", /* Re-aim (w25-fix-ipc-signal-wake): this lane's ledger row admitted sorted */
         "| w25-fix-tlb-liveness |", /* Re-aim (w25-fix-tlb-liveness): this lane's ledger row admitted sorted */
         "| w25-fix-tlb-liveness-rev |", /* Re-aim (rev-w25-fix-tlb-liveness): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| corr-w25-fix-tlb-rev |", /* Re-aim (corr-w25-fix-tlb-rev): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-fix-untyped-retype |", /* Re-aim (w25-fix-untyped-retype): this lane's ledger row admitted sorted */
 
         "| w25-fix-pci-config |", /* Re-aim (w25-fix-pci-config): this lane's ledger row admitted sorted */
@@ -30002,3 +30004,22 @@ pub mod r_corr_w25_cur_rev;
 // | audit-sched-smp-timer |. Decl at END -- every prior
 /* Re-aim (w25-audit-sched-smp-timer): this lane's END decl */
 pub mod r_audit_sched_smp_timer;
+// Lane corr-w25-fix-tlb-rev (corr/w25-fix-tlb-rev): the corrective
+// closure of the two open production findings left by
+// rev-w25-fix-tlb-liveness (merged PR #767). F-FTLB-REV-1:
+// register_online_cpu_index now consults QUARANTINED_TLB_CPUS and
+// refuses the resurrection -- the publish_tlb commit-chain closure is
+// an infallible Fn() effect, so the refuse is a silent no-add plus a
+// post-OR recheck-undo for the check..OR race. F-FTLB-REV-2: the
+// handler's post-snapshot re-verify gates on REQUEST_ID identity
+// (matching acknowledge_local), so a same-request
+// Published->IpisSent/WaitingForAcks advance no longer drops the ack
+// and quarantines a healthy CPU. Pin r_corr_w25_fix_tlb_rev; corr doc
+// docs/tracku/CORR_W25_FIX_TLB_REV.md; sidecar
+// kernel/logs/solo-integration/corr-w25-fix-tlb-rev.cmd.txt; evidence
+// kernel/logs/corr-w25-fix-tlb-rev/; TRACK-U +1 END row
+// | corr-w25-fix-tlb-rev |. Decl at END -- every prior END-reaching
+// reader carries the successor_admits hatch.
+/* Re-aim (corr-w25-fix-tlb-rev): this lane's END decl */
+pub mod r_corr_w25_fix_tlb_rev;
+

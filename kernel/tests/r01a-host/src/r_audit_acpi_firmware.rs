@@ -403,14 +403,14 @@ mod tests {
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
             // Re-aim integrator post-#764: live 1,179.
-            1_185 /* Re-aim integrator post-#770 */,
+            1_186 /* Re-aim integrator post-#771 */,
             "TRACK-U row census"
         );
         let lib = read_anchor(LIB);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
             // Re-aim integrator post-#764: live 1,391.
-            1_398 /* Re-aim integrator post-#770 */,
+            1_399 /* Re-aim integrator post-#771 */,
             "pub mod decl census"
         );
         let src =
@@ -426,8 +426,8 @@ mod tests {
         let mine = read_anchor(SELF_RS).matches("fn defect_").count();
         assert_eq!(mine, 11, "8 defect pins + 3 self-referential needles");
         // Re-aim integrator post-#764: live sites + loc.
-        assert_eq!(sites, 1_231 + mine /* Re-aim integrator post-#770: +10 audit-sst defect fns */, "defect-site census drifted");
-        assert_eq!(dir_loc("kernel/src"), 169_128 /* Re-aim integrator post-#769: IVRS heal landed (+27 loc) */, "kernel/src total loc");
+        assert_eq!(sites, 1_231 + mine /* Re-aim integrator post-#771: unchanged */, "defect-site census drifted");
+        assert_eq!(dir_loc("kernel/src"), 169_158 /* Re-aim integrator post-#771: ftlb heals landed (+30 loc) */, "kernel/src total loc");
     }
 
     /// Zero production bytes changed: the lane's authored window

@@ -1,0 +1,46 @@
+# Classification of the seven head-only reds (four-module paired run,
+# frozen at LANE_HEAD=0cdd67247 / freeze 2f1bc5257).
+#
+# HEALED BY THIS LANE (green at head -- the defect pins flip by the
+# production heals alone, zero edits to the rev pin):
+  r_rev_w25_fix_tlb_liveness::tests::defect_n_ftlb_rev1_quarantine_readd_leg
+  r_rev_w25_fix_tlb_liveness::tests::defect_n_ftlb_rev2_state_reverify_bail
+  (defect_n_ftlb_rev3_ledger_row_cell_split was already green at this
+   lane's base -- integrator healed the F-TLB-4 `||` split in the
+   merge's union window)
+#
+# BOOTSTRAP (self-resolving once this evidence commit lands):
+  r_corr_w25_fix_tlb_rev::tests::corr_bookkeeping
+  -- "sidecar absent": asserts kernel/logs/solo-integration/
+     corr-w25-fix-tlb-rev.cmd.txt + this evidence dir exist. Green
+     from the evidence commit on.
+#
+# INTEGRATOR-OWNED head-only reds (disclosed in
+# docs/tracku/CORR_W25_FIX_TLB_REV.md "Head-only reds"):
+  r_rev_w25_fix_tlb_liveness::tests::census_cells_live_at_merge
+  -- live recounts enumerate lane surfaces: TRACK-U rows 1,182->1,183
+     (+1 END row); the same +1 reaches audit deep-walk scope and
+     kernel/src loc. Re-aim class: the corr lane legitimately drifts
+     the rev pin's at-merge census cells.
+  r_rev_w25_fix_tlb_liveness::tests::rev_bookkeeping
+  -- asserts `pub mod r_rev_w25_fix_tlb_liveness;` is the lib.rs END
+     decl; this lane's `pub mod r_corr_w25_fix_tlb_rev;` supersedes it
+     (successor_admits convention -- every prior END-reaching reader
+     carries the hatch).
+  r_audit_tlb_liveness::census_re_derived_at_pin_point
+  -- same census cells (TRACK-U 1,182->1,183 first failing cell).
+  r_audit_tlb_liveness::lexical_recount
+  -- deep-walk scope 1,508 -> 1,538: the tlb.rs heal adds 30 lines.
+  r_audit_tlb_liveness::defective_sites_verbatim_at_pin
+  -- asserts the superseded `REQUEST_STATE != state` re-verify literal
+     is present in tlb.rs; the F-FTLB-REV-2 heal replaces it with the
+     `REQUEST_ID != id` identity gate. Stale-literal class.
+  r_fix_w25_tlb_liveness::tests::fix_tlb2_handler_epoch_seqlocked
+  -- same stale literal ("the handler does not re-verify the
+     live-state gate"). The heal keeps >=3 epoch loads in-window
+     (accept-set read + seq recheck + identity re-verify).
+#
+# NOT RED: ledger stays frozen -- F-FTLB-REV-1/2 rows remain
+# `| OPEN |` for the integrator to flip at merge (corr lanes never
+# edit AUDIT_FINDINGS.md); no `fn defect_` site in this lane's pin,
+# so the defect-site census cell (1,223) is untouched.
