@@ -282,3 +282,22 @@ ZERO production bytes -- review, not patch. Zero edits to
 the reviewed lane's files (the healed pins are not this
 review's to rewrite; the defect pins record the fixed
 states for the integrator).
+
+## Corrective addendum (corr-w25-heal-ambient20-rev)
+
+Lane `corr-w25-heal-ambient20-rev` (branch
+`corr/w25-heal-ambient20-rev`, branched off
+`origin/wave1-integration` tip `a98ea2543` -- the
+AUDIT_FINDINGS record tip; the review merge `ba99f7d53`
+is an ancestor, no fuse needed). All four findings
+CLOSED; records/test-files only, zero kernel/src bytes.
+Defect pins: all four `defect_*` assertions flip green
+(the healed states they assert are now true on the
+bytes).
+
+| id | status | closure |
+| --- | --- | --- |
+| F-HA20-1 | CLOSED | both re-anchors dropped the live-resolving arm for the durable frozen-endpoint form -- `r_corr_w25_pidfd::corr_scope_declared_surfaces` asserts `merge_base_of(BASE_SHA, LANE_HEAD) == BASE_SHA` (a4483279b) and `r_corr_w25_fix_vspace_ucv::corr_window_identity` asserts `merge_base_of(LANE_FORK, LANE_HEAD).starts_with(LANE_FORK)` (bae339c7d); the stale `0e07b96d4` consts are retained verbatim as provenance (r_rev pins them) with `#[allow(dead_code)]` |
+| F-HA20-2 | CLOSED | `r_w25_heal_ambient20` re-seated in lib.rs MODS between `r_w25_handle_at` and `r_w25_heal_mechanical` (ambient20 < mechanical) -- the "admitted sorted" arm comment is true on the bytes again; the seat carries a `Re-aim (corr-w25-heal-ambient20-rev): F-HA20-2` disclosure; the pre-existing mechanical>derived disorder is the mechanical lane's, untouched |
+| F-HA20-3 | CLOSED | the AMBIENT_RED.md addendum fold now records `16 verbatim-admit-drift + 2 merge-base-drift + 2 ledger-count` with the pidfd reclassification stated inline; HEAL_AMBIENT20_LOG.md's preamble partition corrected the same way |
+| F-HA20-4 | CLOSED | the deleted 20-row addendum table is carried forward verbatim into `docs/tracku/HEAL_AMBIENT20_LOG.md` under `## Archived failure-site table (corr-w25-heal-ambient20-rev, F-HA20-4)` -- all 20 `r_corr_w25_*.rs:<line>` site strings in-tree |
