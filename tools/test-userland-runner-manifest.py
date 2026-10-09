@@ -142,6 +142,36 @@ exec {shlex.quote(sys.executable)} "$@"
         profile = self.profile(text)
         self.assert_preflight_error(self.run_runner("--manifest", profile), "missing keys ['kind']")
 
+    def test_empty_package_stops_before_build_and_artifacts(self):
+        text = MANIFEST.read_text(encoding="utf-8").replace('package = "init"', 'package = ""', 1)
+        self.assert_preflight_error(
+            self.run_runner("--manifest", self.profile(text)), "empty required values ['package']",
+        )
+
+    def test_invalid_optional_stops_before_build_and_artifacts(self):
+        text = MANIFEST.read_text(encoding="utf-8").replace('optional = "yes"\n', 'optional = "maybe"\n', 1)
+        self.assert_preflight_error(self.run_runner("--manifest", self.profile(text)), "bad optional")
+
+    def test_staging_delimiter_stops_before_build_and_artifacts(self):
+        text = MANIFEST.read_text(encoding="utf-8").replace(
+            'features = "blk-conf-profile"', 'features = "blk-conf-profile|extra-column"', 1,
+        )
+        self.assert_preflight_error(
+            self.run_runner("--manifest", self.profile(text)), "unrepresentable staging value for 'features'",
+        )
+
+    def test_staging_nul_stops_before_build_and_artifacts(self):
+        text = MANIFEST.read_text(encoding="utf-8").replace(
+            'features = "blk-conf-profile"', 'features = "blk-conf-profile\x00suffix"', 1,
+        )
+        self.assert_preflight_error(
+            self.run_runner("--manifest", self.profile(text)), "unrepresentable staging value for 'features'",
+        )
+
+    def test_duplicate_schema_stops_before_build_and_artifacts(self):
+        text = 'schema = "ignored"\n' + MANIFEST.read_text(encoding="utf-8")
+        self.assert_preflight_error(self.run_runner("--manifest", self.profile(text)), "duplicate schema")
+
     def test_missing_expected_member_stops_before_build_and_artifacts(self):
         text = MANIFEST.read_text(encoding="utf-8").replace('name = "echo"', 'name = "renamed"')
         profile = self.profile(text)

@@ -13953,6 +13953,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-madvise |", /* Re-aim (corr-w25-madvise): corr ledger row admitted sorted (pair-adjacent to the review row) */
         "| w25-manifest-cli |", /* Re-aim (w25-manifest-cli): Python tooling lane admitted sorted */
         "| w25-manifest-fleet |", /* Re-aim (w25-manifest-fleet): shared TCG roster lane admitted sorted */
+        "| w25-manifest-validation |", /* Re-aim (w25-manifest-validation): field-validation tooling lane admitted sorted */
         "| w25-map-shadow-stack |", /* Re-aim (w25-map-shadow-stack): this lane's ledger row admitted sorted */
         "| w25-map-shadow-stack-rev |", /* Re-aim (rev-w25-map-shadow-stack): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-map-shadow-stack |", /* Re-aim (corr-w25-map-shadow-stack): corr ledger row admitted (pair-adjacent to the rev row) */

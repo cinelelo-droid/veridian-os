@@ -23,6 +23,8 @@ Two emittable shapes:
 Anything outside the grammar — a bare key outside a member, a
 non-string value, an unrecognised key — is a hard parse error so a
 typo can never stage the wrong image silently.
+The schema may be declared only once. Staging fields cannot contain
+the row separator `|` or NUL; notes are not staging fields.
 
 Both commands accept --manifest PATH. It takes precedence over
 USERLAND_MANIFEST; without either override, the default manifest is
@@ -96,6 +98,8 @@ def parse(path):
                     raise ValueError(
                         f"{path}:{lineno}: key {key!r} outside any [[member]] and not schema"
                     )
+                if schema is not None:
+                    raise ValueError(f"{path}:{lineno}: duplicate schema")
                 schema = value
             else:
                 if key not in KNOWN_KEYS:
@@ -105,6 +109,11 @@ def parse(path):
                     )
                 if key in cur:
                     raise ValueError(f"{path}:{lineno}: duplicate key {key!r} in member")
+                if key != "note" and ("|" in value or "\x00" in value):
+                    raise ValueError(
+                        f"{path}:{lineno}: unrepresentable staging value for {key!r}: "
+                        "contains '|' or NUL"
+                    )
                 cur[key] = value
     if schema != "userland-1":
         raise ValueError(f"{path}: schema must be \"userland-1\", got {schema!r}")
@@ -127,6 +136,12 @@ def check(path):
             problems.append(f"member {m.get('name', '?')}: missing keys {sorted(missing)}")
             continue
         name, kind, elf, package = m["name"], m["kind"], m["elf"], m["package"]
+        empty = sorted(key for key in REQUIRED_KEYS if not m[key].strip())
+        if empty:
+            problems.append(f"member {name or '?'}: empty required values {empty}")
+        optional = m.get("optional", "no")
+        if optional not in {"yes", "no"}:
+            problems.append(f"{name}: bad optional {optional!r} (expected 'yes' or 'no')")
         if name in seen_names:
             problems.append(f"duplicate member name {name!r}")
         seen_names.add(name)

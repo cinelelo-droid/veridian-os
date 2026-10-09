@@ -58,6 +58,15 @@ class ManifestCLITest(unittest.TestCase):
         self.assertIn("manifest.py:", result.stderr)
         self.assertNotIn("Traceback", result.stderr)
 
+    def first_value_profile(self, key, value):
+        text, count = re.subn(
+            rf'^{key} = "[^"\n]*"$',
+            lambda match: f'{key} = "{value}"',
+            MANIFEST.read_text(encoding="utf-8"), count=1, flags=re.M,
+        )
+        self.assertEqual(count, 1, f"Fixture has no {key} value")
+        return self.write_profile(text)
+
     def test_default_check_works_outside_the_repository(self):
         # No manifest directory exists in this fresh working directory.
         for args in [(), ("check",)]:
@@ -171,6 +180,94 @@ run = "second"
         for command in ["check", "members"]:
             with self.subTest(command=command):
                 self.assert_manifest_error(self.run_tool(command, env=env), f"{path}:3:")
+
+    def test_duplicate_schema_is_rejected_instead_of_overwriting(self):
+        for first in ("userland-1", "ignored"):
+            profile = self.write_profile(
+                f'schema = "{first}"\n' + MANIFEST.read_text(encoding="utf-8")
+            )
+            for command in ("check", "members"):
+                with self.subTest(first=first, command=command):
+                    self.assert_manifest_error(
+                        self.run_tool(command, "--manifest", profile), "duplicate schema",
+                    )
+
+    def test_pipe_in_staging_fields_cannot_break_the_stream(self):
+        for key in ("name", "kind", "elf", "package", "run", "features", "optional"):
+            profile = self.first_value_profile(key, "value|extra-column")
+            for command in ("check", "members"):
+                with self.subTest(key=key, command=command):
+                    self.assert_manifest_error(
+                        self.run_tool(command, "--manifest", profile),
+                        f"unrepresentable staging value for {key!r}",
+                    )
+
+    def test_nul_in_staging_fields_is_rejected(self):
+        for key in ("name", "kind", "elf", "package", "run", "features", "optional"):
+            profile = self.first_value_profile(key, "value\x00suffix")
+            for command in ("check", "members"):
+                with self.subTest(key=key, command=command):
+                    self.assert_manifest_error(
+                        self.run_tool(command, "--manifest", profile),
+                        f"unrepresentable staging value for {key!r}",
+                    )
+
+    def test_required_values_cannot_be_empty(self):
+        for key in ("name", "kind", "elf", "package"):
+            with self.subTest(key=key):
+                profile = self.first_value_profile(key, "")
+                self.assert_manifest_error(
+                    self.run_tool("check", "--manifest", profile),
+                    f"empty required values ['{key}']",
+                )
+
+    def test_required_values_cannot_be_whitespace(self):
+        for key in ("name", "kind", "elf", "package"):
+            with self.subTest(key=key):
+                profile = self.first_value_profile(key, " \t ")
+                self.assert_manifest_error(
+                    self.run_tool("check", "--manifest", profile),
+                    f"empty required values ['{key}']",
+                )
+
+    def test_invalid_optional_values_are_rejected(self):
+        for value in ("", "true", "false", "YES", "No", " no ", "maybe"):
+            with self.subTest(value=value):
+                profile = self.first_value_profile("optional", value)
+                self.assert_manifest_error(
+                    self.run_tool("check", "--manifest", profile), "bad optional",
+                )
+
+    def test_optional_yes_no_and_default_preserve_the_stream(self):
+        original = MANIFEST.read_text(encoding="utf-8")
+        for value in ("yes", "no", None):
+            with self.subTest(value=value):
+                replacement = f'optional = "{value}"\n' if value is not None else ""
+                profile = self.write_profile(original.replace('optional = "yes"\n', replacement, 1))
+                check = self.run_tool("check", "--manifest", profile)
+                self.assertEqual(check.returncode, 0, check.stderr)
+                members = self.run_tool("members", "--manifest", profile)
+                self.assertEqual(members.returncode, 0, members.stderr)
+                assistant = next(row for row in members.stdout.splitlines() if row.startswith("assistant|"))
+                self.assertEqual(assistant.split("|")[-1], value or "no")
+
+    def test_empty_notes_run_and_features_remain_allowed(self):
+        original = MANIFEST.read_text(encoding="utf-8")
+        profile = self.write_profile(original.replace(
+            'package = "registry"\n',
+            'package = "registry"\nrun = ""\nfeatures = ""\n', 1,
+        ).replace('note = "naming server — every lookup goes through it"', 'note = ""', 1))
+        check = self.run_tool("check", "--manifest", profile)
+        self.assertEqual(check.returncode, 0, check.stderr)
+        self.assertEqual(self.run_tool("members", "--manifest", profile).stdout, self.run_tool("members").stdout)
+
+    def test_pipes_in_notes_do_not_become_staging_columns(self):
+        profile = self.first_value_profile("note", "description | with a pipe")
+        check = self.run_tool("check", "--manifest", profile)
+        self.assertEqual(check.returncode, 0, check.stderr)
+        members = self.run_tool("members", "--manifest", profile)
+        self.assertEqual(members.returncode, 0, members.stderr)
+        self.assertEqual(members.stdout, self.run_tool("members").stdout)
 
     def test_incomplete_member_before_a_complete_duplicate_does_not_crash(self):
         original = MANIFEST.read_text(encoding="utf-8")

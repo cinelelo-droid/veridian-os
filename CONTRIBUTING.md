@@ -45,6 +45,11 @@ use the caller's working directory. `--help` lists the options; exit
 status is 0 for success, 1 for a manifest error, and 2 for a usage error.
 The CLI regression tests run with `python3 tools/test-manifest.py`.
 
+The schema is declared once. `check` requires non-blank name/kind/elf/package
+values and accepts only `optional = "yes"` or `"no"` (omitted means `"no"`).
+Both commands reject `|` and NUL in staging fields so each member remains
+a seven-column row; descriptive notes are excluded from the staging stream.
+
 The runner evals `members` into its build/stage loop — building an ELF
 means building its `package` workspace member for the target it boots
 as (init/services: `x86_64-unknown-none` via the runner; `manifest.py`
@@ -87,6 +92,8 @@ with a stub that stops at the first Cargo call, without building or booting.
 The TCG runners that accept `--manifest` share `tools/manifest-roster.sh`.
 Run `python3 tools/test-manifest-runners.py` to apply that preflight contract
 to every such runner; the matrix also covers the shared function directly.
+The common preflight tests cover invalid staging fields in each runner,
+release and smoke gate; release tests also preserve an existing verify rebuild.
 
 `tools/release.sh --manifest PATH` selects a release composition with the
 same flag/environment priority and caller-relative paths. It validates

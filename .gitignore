@@ -3287,3 +3287,8 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/w25-smoke-manifest/
 !kernel/logs/w25-smoke-manifest/**
 !kernel/logs/solo-integration/w25-smoke-manifest.cmd.txt
+
+# w25-manifest-validation: grammar/field preflight receipts and run record.
+!kernel/logs/w25-manifest-validation/
+!kernel/logs/w25-manifest-validation/**
+!kernel/logs/solo-integration/w25-manifest-validation.cmd.txt

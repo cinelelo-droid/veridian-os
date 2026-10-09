@@ -106,6 +106,23 @@ printf '%s\\n' '{version}'
             "non-string value", reference, sentinel,
         )
 
+    def test_verify_bad_staging_fields_preserve_previous_output(self):
+        reference, sentinel = self.previous_release()
+        original = runner_contract.MANIFEST.read_text(encoding="utf-8")
+        for text, diagnostic in (
+            (original.replace('package = "init"', 'package = ""', 1), "empty required values ['package']"),
+            (original.replace('optional = "yes"\n', 'optional = "maybe"\n', 1), "bad optional"),
+            (original.replace('features = "blk-conf-profile"', 'features = "blk-conf-profile|extra"', 1), "unrepresentable staging value"),
+            (original.replace('features = "blk-conf-profile"', 'features = "blk-conf-profile\x00extra"', 1), "unrepresentable staging value"),
+            ('schema = "ignored"\n' + original, "duplicate schema"),
+        ):
+            with self.subTest(diagnostic=diagnostic):
+                profile = self.profile(text)
+                self.assert_verify_preflight_error(
+                    self.run_runner("--verify", "--manifest", profile),
+                    diagnostic, reference, sentinel,
+                )
+
     def test_verify_valid_profile_reaches_build_and_replaces_previous_rebuild(self):
         reference, sentinel = self.previous_release()
         self.assert_build_started(self.run_runner("--verify", "--manifest", self.profile()), 22)
