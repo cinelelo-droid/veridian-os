@@ -29,7 +29,7 @@ mod tests {
     const BASE: &str = "a31977f0344d0eab0a687b5c53754b4ee9815fcc";
     /// The corr lane's own content head -- pins diff the literal
     /// lane window `BASE..LANE_HEAD`, never a moving HEAD.
-    const LANE_HEAD: &str = "TBD_LANE_HEAD";
+    const LANE_HEAD: &str = "8687bd518";
     const AUDIT_DOC: &str = "docs/tracku/AUDIT_MEGA2.md";
     const CORR_DOC: &str = "docs/tracku/CORR_W25_AUDIT_MEGA2.md";
     const AUDIT_PIN: &str = "kernel/tests/r01a-host/src/r_audit_mega2.rs";
@@ -122,7 +122,10 @@ mod tests {
     fn undocumented_unsafe_count() -> usize {
         let mut n = 0usize;
         for p in kernel_src_files() {
-            let text = std::fs::read_to_string(&p).expect("read rs");
+            let bytes = std::fs::read(&p).expect("read rs");
+            // kernel/src/test.rs is the one non-UTF-8 source file;
+            // lossy-decode (the audit classifier does the same).
+            let text = String::from_utf8_lossy(&bytes);
             let lines: Vec<&str> = text.lines().collect();
             for (i, ln) in lines.iter().enumerate() {
                 if !ln.contains("unsafe {") {
@@ -179,11 +182,12 @@ mod tests {
                 if p.is_dir() {
                     stack.push(p);
                 } else if p.extension().is_some_and(|x| x == "rs") {
-                    loc += std::fs::read(&p)
-                        .expect("source read")
-                        .iter()
-                        .filter(|b| **b == b'\n')
-                        .count() as u64;
+                    let b = std::fs::read(&p).expect("source read");
+                    // R0_14's wc-style census counts an
+                    // unterminated last line too (kernel/src/
+                    // test.rs is the sole such file).
+                    loc += b.iter().filter(|c| **c == b'\n').count() as u64
+                        + u64::from(b.last().is_some_and(|c| *c != b'\n'));
                 }
             }
         }
@@ -399,7 +403,7 @@ mod tests {
         assert_eq!(
             cell(total_row, 4),
             unsafe_brace_census() as u64,
-            "R0_14 total unsafe{ cell drifted"
+            "R0_14 total unsafe{{ cell drifted"
         );
         // The touched cluster rows carry live recounts.
         for (name, dir) in [
