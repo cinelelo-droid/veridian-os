@@ -212,3 +212,22 @@ and verified benign above.
 `own-pins.log` (this module's run), `suite-failed-diff.txt`
 (paired comm classification), `abi-freeze.txt` (gate tail).
 Sidecar: `kernel/logs/solo-integration/rev-w25-broker-dropbomb.cmd.txt`.
+
+## Corrective addendum (corr-w25-broker-dropbomb)
+
+Corrective lane `corr-w25-broker-dropbomb` (branch
+`corr/w25-broker-dropbomb`, forked at `origin/wave1-integration`
+dash tip `a31977f03` -- this review's merge `74fc9e458` had
+already landed, so no fuse was needed) heals the one open
+finding; the corr doc is `docs/tracku/CORR_W25_BROKER_DROPBOMB.md`
+and the corr pin module is
+`kernel/tests/r01a-host/src/r_corr_w25_broker_dropbomb.rs`
+(6 tests). The heal is pin-file-only -- zero kernel/src bytes.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-BDB-REV-1 | CLOSED | `fix_pu5_sibling_consumers_clean`'s window split at `pub fn activate_device<`: the bind-scoped window `pub fn bind_driver<` .. `pub fn activate_device<` now needles bind_driver's true carry `Ok(session.transition(driver))` (the armed bomb rides inside `transition()` -- session.rs:102 `bomb: self.bomb`) plus BOTH Err-arm tuple returns including the `Err((BrokerError::InvalidStateTransition,session))` arm this review noted was never asserted; the activate pair's own window `pub fn activate_device<` .. `/// F-11: revocation applies` owns the `bomb:session.bomb,` count (exactly 2, at :506/:545). The stale bind-window `contains("bomb:session.bomb,")` needle is gone -- the literal is asserted only where it lands. |
+
+Defect pins: `defect_n_w25bdb_rev1_bind_window_overclaim` flips
+green under this lane's heal -- module filter
+`r_rev_w25_broker_dropbomb` runs 10/10.

@@ -1,0 +1,70 @@
+# corr-w25-broker-dropbomb -- corrective lane sidecar
+# Branch corr/w25-broker-dropbomb, forked at a31977f03
+# (origin/wave1-integration dash tip -- the rev-w25-broker-dropbomb
+# merge 74fc9e458 / PR #719 had already landed, so no fuse was
+# needed; the remote also carries wave1/integration slash at
+# 1f5e79d42 without the merges -- PR base stays the slash branch).
+# PR: #720 (base wave1/integration slash)
+
+LANE: heal F-BDB-REV-1 (n) from
+docs/tracku/reviews/w25-broker-dropbomb.md -- the fix pin
+fix_pu5_sibling_consumers_clean
+(kernel/tests/r01a-host/src/r_fix_w25_broker_dropbomb.rs; the
+dispatch's r_fix_w25_sys2_atomicity.rs name drifted) needled
+`bomb:session.bomb,` inside a bind_driver-named window spanning
+all three sibling-consumer fns, so the literal fired only at the
+activate pair's rebuild sites (:506/:545) while the assert
+claimed bind_driver's carry.
+
+HEAL (pin file only, ZERO kernel/src bytes): the window splits
+at `pub fn activate_device<` -- the bind-scoped window needles
+the true carry `Ok(session.transition(driver))` (the armed bomb
+rides inside transition(), session.rs:102 `bomb: self.bomb`;
+disarm-on-error still applied: every error path returns the
+session live in the tuple, and `session.bomb.defuse()` count in
+the window is pinned at 0) plus BOTH Err-arm tuple returns
+(including the InvalidStateTransition arm the review flagged as
+never asserted); the activate pair's own window owns the
+`bomb:session.bomb,` count (exactly 2). The defect pin
+defect_n_w25bdb_rev1_bind_window_overclaim flips green.
+
+EXPECTED-RED: none added. The defect pin was red at base by
+design and goes green under the heal (base-only comm entry).
+Head-only ambient reds are the integrator-owned frozen-scope /
+verbatim-admit-drift / census classes (AMBIENT_RED.md).
+
+PAIRED ATTRIBUTION (serial legs, isolated target dirs):
+
+  head  : 13071 passed; 825 failed; 19 ignored (352.01s)
+  base  : 13083 passed; 807 failed; 19 ignored (386.29s)
+  base-only.txt (fails at base, green at head): exactly 1 --
+    r_rev_w25_broker_dropbomb::tests::defect_n_w25bdb_rev1_bind_window_overclaim
+    i.e. the healed pin, nothing else.
+  head-only.txt: 19 reds, all the ambient census class --
+    sibling-lane corr_scope_*/bookkeeping/scope_declared_surfaces
+    pins that read shared delta surfaces and flag this lane's new
+    doc/records as foreign to THEIR declared sets (e.g.
+    r_corr_w25_acct: "undeclared surface in the delta:
+    docs/tracku/CORR_W25_BROKER_DROPBOMB.md";
+    r_rev_w16_unsafe_docs: "reviewed-lane byte touched:
+    docs/tracku/CORR_W25_BROKER_DROPBOMB.md").
+    Integrator-owned; heals as lanes merge (same class as
+    corr-w25-xattr's 30-name head-only list at base).
+
+GATES (verbatim tails):
+
+  corr module filter (head): test result: ok. 6 passed; 0 failed
+  rev module filter (head):  test result: ok. 10 passed; 0 failed
+    (defect pin flips green -- was FAILED at base)
+  fix module filter (head):  test result: ok. 11 passed; 0 failed
+    (see kernel/logs/corr-w25-broker-dropbomb/suite-module.log)
+  serial suite paired legs:  see heads of this section; logs in
+    kernel/logs/corr-w25-broker-dropbomb/suite-{head,base}.log
+    (status-filtered: every test verdict line + final result)
+  abi-freeze: PASS -- all 79 manifest-touching transitions
+    amendment-covered; frozen surface identical to committed
+    manifest (abi-freeze.txt)
+  rustfmt own files + US-ASCII: rustfmt --check clean (one
+    reflow landed post-records, pin-file-only per the
+    corr-w25-statfs doc-delta precedent); 0 non-ascii bytes on
+    every authored surface (fmt.txt)

@@ -11786,6 +11786,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_acct", /* Re-aim (corr-w25-acct): corr pin mod admitted sorted */
         "r_corr_w25_blk_write_path", /* Re-aim (corr-w25-blk-write-path): corr pin mod admitted sorted */
         "r_corr_w25_bpf", /* Re-aim (corr-w25-bpf): corr pin mod admitted sorted */
+        "r_corr_w25_broker_dropbomb", /* Re-aim (corr-w25-broker-dropbomb): corr pin mod admitted sorted */
         "r_corr_w25_cachestat", /* Re-aim (corr-w25-cachestat): corr pin mod admitted sorted */
         "r_corr_w25_cap_prctl", /* Re-aim (corr-w25-cap-prctl): corr pin mod admitted sorted */
         "r_corr_w25_chroot_pivot", /* Re-aim (corr-w25-chroot-pivot): corr pin mod admitted sorted */
@@ -13674,6 +13675,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-bpf-corr |", /* Re-aim (corr-w25-bpf): corr ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-broker-dropbomb |", /* Re-aim (fix-w25-broker-dropbomb): this lane's ledger row admitted sorted */
         "| w25-broker-dropbomb-rev |", /* Re-aim (rev-w25-broker-dropbomb): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| corr-w25-broker-dropbomb |", /* Re-aim (corr-w25-broker-dropbomb): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-cachestat |", /* Re-aim (w25-cachestat): this lane's ledger row admitted sorted */
         "| w25-cachestat-rev |", /* Re-aim (rev-w25-cachestat): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-cachestat |", /* Re-aim (corr-w25-cachestat): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -29118,3 +29120,20 @@ pub mod r_rev_w25_broker_dropbomb;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (w25-audit-mega2): this lane's END decl */
 pub mod r_audit_mega2;
+
+// Lane `corr-w25-broker-dropbomb`: the corrective leg closing
+// F-BDB-REV-1 of rev-w25-broker-dropbomb (review merge
+// 74fc9e458, PR #719) -- a pin-file-only heal:
+// fix_pu5_sibling_consumers_clean's bind window split at
+// `pub fn activate_device<` so bind_driver's own window
+// needles its true carry `Ok(session.transition(driver))`
+// while the activate pair's window owns the
+// `bomb:session.bomb,` count. Corr doc
+// docs/tracku/CORR_W25_BROKER_DROPBOMB.md; sidecar
+// kernel/logs/solo-integration/corr-w25-broker-dropbomb.cmd.txt;
+// evidence kernel/logs/corr-w25-broker-dropbomb/; TRACK-U +1
+// END row | corr-w25-broker-dropbomb |. Decl at END -- every
+// prior END-reaching reader carries the successor_admits
+// hatch.
+/* Re-aim (corr-w25-broker-dropbomb): this lane's END decl */
+pub mod r_corr_w25_broker_dropbomb;

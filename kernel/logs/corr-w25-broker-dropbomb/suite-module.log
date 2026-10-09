@@ -1,0 +1,53 @@
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=/tmp/cargo-corrbdb cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib r_corr_w25_broker_dropbomb
+warning: `r01a-host-invariants` (lib test) generated 1074 warnings (5 duplicates) (run `cargo fix --lib -p r01a-host-invariants --tests` to apply 189 suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 24.08s
+     Running unittests src/lib.rs (cargo-corrbdb/debug/deps/r01a_host_invariants-808ce470cce40503)
+
+running 6 tests
+test r_corr_w25_broker_dropbomb::tests::corr_defect_pins_verbatim ... ok
+test r_corr_w25_broker_dropbomb::tests::corr_rev1_healed_pin_shape ... ok
+test r_corr_w25_broker_dropbomb::tests::corr_rev1_bind_carry_true ... ok
+test r_corr_w25_broker_dropbomb::tests::corr_window_identity ... ok
+test r_corr_w25_broker_dropbomb::tests::corr_bookkeeping ... ok
+test r_corr_w25_broker_dropbomb::tests::corr_scope_records_only ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 13909 filtered out; finished in 0.13s
+
+
+$ same, --lib r_rev_w25_broker_dropbomb
+     Running unittests src/lib.rs (cargo-corrbdb/debug/deps/r01a_host_invariants-808ce470cce40503)
+
+running 10 tests
+test r_rev_w25_broker_dropbomb::tests::arm_census_rederived ... ok
+test r_rev_w25_broker_dropbomb::tests::defect_n_w25bdb_rev1_bind_window_overclaim ... ok
+test r_rev_w25_broker_dropbomb::tests::every_error_exit_disarms_first ... ok
+test r_rev_w25_broker_dropbomb::tests::residual_mechanism_verified ... ok
+test r_rev_w25_broker_dropbomb::tests::disarm_protocol_unchanged ... ok
+test r_rev_w25_broker_dropbomb::tests::fix_pins_nonvacuous ... ok
+test r_rev_w25_broker_dropbomb::tests::merge_identity_and_records ... ok
+test r_rev_w25_broker_dropbomb::tests::sibling_consumers_independently_clean ... ok
+test r_rev_w25_broker_dropbomb::tests::scope_merge_fidelity ... ok
+test r_rev_w25_broker_dropbomb::tests::bookkeeping_and_ascii ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 13905 filtered out; finished in 0.03s
+
+
+$ same, --lib r_fix_w25_broker_dropbomb
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.03s
+     Running unittests src/lib.rs (cargo-corrbdb/debug/deps/r01a_host_invariants-808ce470cce40503)
+
+running 11 tests
+test r_fix_w25_broker_dropbomb::tests::fix_pu5_epoch_arm_disarms ... ok
+test r_fix_w25_broker_dropbomb::tests::fix_pu5_find_index_arm_disarms ... ok
+test r_fix_w25_broker_dropbomb::tests::fix_pu5_every_early_return_disarms ... ok
+test r_fix_w25_broker_dropbomb::tests::fix_pu5_disarm_protocol_unchanged ... ok
+test r_fix_w25_broker_dropbomb::tests::fix_pu5_sibling_consumers_clean ... ok
+test r_fix_w25_broker_dropbomb::tests::fix_scope_grant_confined ... ok
+test r_fix_w25_broker_dropbomb::tests::fix_declared_files_only ... ok
+test r_fix_w25_broker_dropbomb::tests::fix_findings_verbatim ... ok
+test r_fix_w25_broker_dropbomb::tests::fix_pu5_green_merge_evidence ... ok
+test r_fix_w25_broker_dropbomb::tests::fix_bookkeeping ... ok
+test r_fix_w25_broker_dropbomb::tests::fix_pu5_spliced_revoke_drives ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 13904 filtered out; finished in 0.28s
+
