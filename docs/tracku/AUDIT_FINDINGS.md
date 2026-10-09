@@ -369,3 +369,28 @@ Hostile re-verification of merge 38b56c569 (w25-fix-untyped-retype chain) -- REV
 | F-UR-REV-2 | n | frames table unquota'd for Frame/IoMem retype products (12,288 shared slots; F-UR-2 class, disclosed scope cut) | cap registries | corr queued | OPEN |
 | F-UR-REV-3 | nn | audit F-UR-1/2 pin anchors stale after heal | r_audit_untyped_retype.rs | healed inline post-#754 | MERGED |
 | F-UR-REV-4 | nn | up-to-1-GiB scrub under the single CAP_SPACE lock, bound unaccounted (latency/DoS residual) | untyped retype scrub arm | corr queued | OPEN |
+
+### audit-tlb-liveness (PR pending)
+
+Deep static audit of the TLB liveness bookkeeping state machine -- the
+acknowledged-shootdown coordinator (`ShootdownState` machine, REQUEST_*
+publication slots, ACKNOWLEDGED_MASK/ACK_FOR_ID epoch accounting, per-CPU
+ACTIVE/PENDING vspace records, ONLINE_TLB_CPUS set, `tlb_stale` TCB sweep)
+and every consumer of that bookkeeping (IDT vector 251, syscall entry +
+fastpath publishes, scheduler install, VMM flush callers + destroy consult,
+SMP registration, ECAM shared-half flush). Single-request protocol is sound:
+completion cannot be forged, stale/duplicate acks are contained, every defect
+is fail-closed. Live defect class: the non-atomic epoch handoff around
+REQUEST_STATE. Verdict 0C/0M/1m/7n. Doc: docs/tracku/AUDIT_TLB_LIVENESS_W1.md.
+Pin: r_audit_tlb_liveness.
+
+| ID | Sev | Finding | Site | Fix lane | Status |
+|----|-----|---------|------|----------|--------|
+| F-TLB-1 | m | post-release `Completed` store can clobber a successor request's Published/IpisSent/WaitingForAcks -- remote handlers early-return on terminal state, successor's target_mask never satisfiable, spurious TimedOut under back-to-back shootdowns (fail-closed, caller rollback) | kernel/src/mm/tlb.rs:382-383,431-432 | fix lane pending | OPEN |
+| F-TLB-2 | n | torn (state,id,mask) handler reads across an epoch boundary let a stale in-flight handler inject a bit outside the successor's real target_mask into ACKNOWLEDGED_MASK -- strict equality never holds, spurious TimedOut | kernel/src/mm/tlb.rs:541-576,596-609 | fix lane pending | OPEN |
+| F-TLB-3 | n | mid-loop IPI send failure (`?` at :483) aborts with REQUEST_STATE left Published (non-terminal) -- dead request stays handler-acceptable until the next prepare, no terminal transition recorded | kernel/src/mm/tlb.rs:470-483 | fix lane pending | OPEN |
+| F-TLB-4 | n | 8-slot ACTIVE/PENDING registry vs 4-CPU online-mask bound mismatch -- publish_* write cpu<8, registration/shootdown cap cpu<4: slots 4..7 recordable-but-never-targetable, stale PENDING there permanently blocks destroy_vspace | kernel/src/mm/tlb.rs:21,207-208,235-245,273-277 + tlb_targets.rs:4 | fix lane pending | OPEN |
+| F-TLB-5 | n | ONLINE_TLB_CPUS is set-only (register fetch_or, no clear path) -- a wedged/removed AP poisons every later shootdown permanently; TLB_ACK_SPIN_LIMIT is a fixed loop count not a duration | kernel/src/mm/tlb.rs:24,78,211 | fix lane pending | OPEN |
+| F-TLB-6 | n | tlb_protocol ShootdownModel diverges from production: model ack accepts only WaitingForAcks (handler accepts Published|IpisSent too), rejects DuplicateAck (handler ORs silently), complete() lacks the state gate, Faulted never produced -- spec mirror, not simulable | kernel/src/mm/tlb_protocol.rs:20,129-161 vs tlb.rs:541-609 | fix lane pending | OPEN |
+| F-TLB-7 | n | mark_inactive_threads_stale sweeps all MAX_THREADS=256 entries under per-entry locks post-completion while caller's PAGE_TABLE_EDIT_LOCK is still held -- latency amplification on every vspace shootdown | kernel/src/mm/tlb.rs:385,611-620 | fix lane pending | OPEN |
+| F-TLB-8 | n | non-topology build indexes the tracker by raw APIC id (current_cpu_index :202-204, send `cpu as u8` :488) -- dense-0..3 assumption; non-dense APIC ids either refuse registration or park records in dead slots (F-TLB-4) | kernel/src/mm/tlb.rs:202-204,228,488 | fix lane pending | OPEN |
