@@ -29440,3 +29440,15 @@ pub mod r_audit_merge27_w1;
 /* Re-aim (rev-w25-fix-capspace): this lane's END decl */
 pub mod r_rev_w25_fix_capspace;
 
+
+// `r_corr_w25_fix_capspace_rev` -- the corr-w25-fix-capspace-rev
+// corrective leg: heals the five n/nn findings of
+// rev-w25-fix-capspace (PR #736); corr doc
+// docs/tracku/CORR_W25_FIX_CAPSPACE_REV.md; sidecar
+// kernel/logs/solo-integration/corr-w25-fix-capspace-rev.cmd.txt;
+// evidence kernel/logs/corr-w25-fix-capspace-rev/; TRACK-U +1
+// END row | corr-w25-fix-capspace-rev |. Decl at END -- every
+// prior END-reaching reader carries the successor_admits
+// hatch.
+/* Re-aim (corr-w25-fix-capspace-rev): this lane's END decl */
+pub mod r_corr_w25_fix_capspace_rev;
