@@ -3142,3 +3142,12 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/rev-w25-corr-untyped-rev/**/*.txt
 # rev-w25-corr-untyped-rev sidecar rides kernel/logs/
 !kernel/logs/solo-integration/rev-w25-corr-untyped-rev.cmd.txt
+# audit-sched-smp-timer gate logs ride kernel/logs/
+# audit-sched-smp-timer/ (brace line kept verbatim for the
+# ledger; the unbraced twins carry the real negation on git 2.34.1)
+!kernel/logs/audit-sched-smp-timer/**/*.{log,txt}
+!kernel/logs/audit-sched-smp-timer/**/*.log
+!kernel/logs/audit-sched-smp-timer/**/*.txt
+# w25-audit-sched-smp-timer sidecar rides kernel/logs/
+# solo-integration/ (not the lane's own dir):
+!kernel/logs/solo-integration/w25-audit-sched-smp-timer.cmd.txt

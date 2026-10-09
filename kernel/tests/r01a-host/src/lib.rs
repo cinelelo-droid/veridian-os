@@ -11666,6 +11666,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_pio_effects", /* Re-aim (w25-audit-pio-effects): this lane's pin mod admitted sorted */
         "r_audit_pmint", /* Re-aim (audit-pm-internals): this lane's mod admitted sorted */
         "r_audit_registry2", /* Re-aim (audit-registry-2): this lane's mod admitted sorted */
+        "r_audit_sched_smp_timer", /* Re-aim (w25-audit-sched-smp-timer): this lane's pin mod admitted sorted */
         "r_audit_shellsurf", /* Re-aim (audit-shell-surface): this lane's mod admitted sorted */
         "r_audit_tlb_liveness", /* Re-aim (w25-audit-tlb-liveness): this lane's pin mod admitted sorted */
         "r_audit_untyped_retype", /* Re-aim (w25-audit-untyped-retype): this lane's pin mod admitted sorted */
@@ -13074,6 +13075,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-plat-1 |",
         "| audit-registry-2 |", /* Re-aim (audit-registry-2): this lane's ledger row admitted sorted */
         "| audit-sched-1 |",
+        "| audit-sched-smp-timer |", /* Re-aim (w25-audit-sched-smp-timer): this lane's ledger row admitted sorted */
         "| audit-shared-1 |",
         "| audit-shell-1 |",
         "| audit-shell-surface |", /* Re-aim (audit-shell-surface): this lane's row admitted sorted */
@@ -29956,3 +29958,16 @@ pub mod r_fix_w25_vmexit_dispatch;
 // END row | rev-w25-corr-untyped-rev |. Decl at END -- every prior
 /* Re-aim (rev-w25-corr-untyped-rev): this lane's END decl */
 pub mod r_rev_w25_corr_untyped_rev;
+
+// Lane w25-audit-sched-smp-timer: record-only deep static audit of
+// the scheduler + SMP + timer/interrupt-driven preemption surface
+// (runqueue invariants, remote mailbox + staged migration, timeslice
+// accounting, idle sti;hlt, IPI vectors, GS cpu-local). Verdict
+// 0c/1M/2m/3n; F-SCHED-4..9 OPEN. Lane doc docs/tracku/
+// AUDIT_SCHED_SMP_TIMER.md; sidecar kernel/logs/solo-integration/
+// w25-audit-sched-smp-timer.cmd.txt; evidence kernel/logs/
+// audit-sched-smp-timer/; TRACK-U +1 END row
+// | audit-sched-smp-timer |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (w25-audit-sched-smp-timer): this lane's END decl */
+pub mod r_audit_sched_smp_timer;
