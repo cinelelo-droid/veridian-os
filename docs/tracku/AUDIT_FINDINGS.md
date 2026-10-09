@@ -263,3 +263,25 @@ Effect-before-retire interception audit across every VMM interception leg (`vmm_
 | F-PE-4 | n | HALT wake arm drains pit2 irq0 + credit + pic.raise_line before vm_inject_interrupt gate -- refused inject diverges tick accounting | linux_leg.rs:24526-24563 | -- | OPEN (record) |
 | F-PE-5 | n | rdmsr two-step retire: RAX write commits before fallible RDX write | linux_leg.rs:23501-23521 | -- | OPEN (record) |
 | F-PE-6 | n | CPUID four-step short-circuit retire -- partial writeback granularity | linux_leg.rs:23390-23393 | -- | OPEN (record) |
+
+### audit-ipc-endpoint (PR #743)
+
+IPC endpoint core audit (queue discipline under destroy/migration, badge integrity, reply ABA, lock ordering, generation machinery). Verdict 0c/0M/1m/3n. Merged heals F-IPC-1/F-TCB-DEEP-1/F-SYS2-1/F-SYS2-5 re-derived TRUE.
+
+| ID | Sev | Finding | Site | Fix lane | Status |
+|----|-----|---------|------|----------|--------|
+| F-IE-1 | m | five residual idx-only `unblock_thread(` arms on SignalDelivery/commit-consumer paths -- destructure `..` past a generation the machinery already resolved; `alloc_slot` not CAP-serialized so remote delete+spawn in the gap lands stamp+wake on fresh incarnation | abi.rs:1317, abi.rs:1327, interrupts.rs:852, space.rs:6517, space.rs:6525 | w25-fix-ipc-signal-wake | OPEN |
+| F-IE-2 | n | `reply_owed` unconditional overwrite -- silent orphan (seL4-faithful shape) | ipc endpoint core | -- | RULED (record; contract shape) |
+| F-IE-3 | n | `Notification::signal()` drops the popped generation (latent) | ipc endpoint core | -- | OPEN (record) |
+| F-IE-4 | n | reclaim wake `space.rs:1615` idx-only -- verified safe-by-lifecycle | kernel/src/cap/space.rs:1615 | -- | RULED (record; lifecycle-closed) |
+
+### audit-merge-29 (PR #744)
+
+Window audit cdea0c5a8..42083ca8f, verdict 0c/0M/0m/4n -- all three merges byte-honest re-derived.
+
+| ID | Sev | Finding | Site | Fix lane | Status |
+|----|-----|---------|------|----------|--------|
+| F-AM29-1 | n | bound construction closes the F-AM28-1 gap class | audit doc | -- | RULED (record) |
+| F-AM29-2 | n | ambient verbatim-admit-drift on sibling literals (+1/+1/+3 via own admits) | merge-audit family pins | integrator | RESOLVED (re-anchored post-#744) |
+| F-AM29-3 | n | `d21471248` subject-only merge message vs junction-disclosure convention (vacuous -- byte-exact union) | git log | -- | RULED (record; convention gap acknowledged) |
+| F-AM29-4 | n | dispatch expected-list sampled 4/7 window commits | audit doc | -- | RULED (record) |
