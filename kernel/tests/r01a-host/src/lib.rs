@@ -11564,6 +11564,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r42_rev",
         "r_arch_audit1",
         "r_audit_capspace", /* Re-aim (w25-audit-capspace): this lane's pin mod admitted sorted */
+        "r_audit_component_parser", /* Re-aim (w25-audit-component-parser): this lane's pin mod admitted sorted */
         "r_audit_door1", /* Re-aim (audit-door-1): this lane's pin mod admitted sorted */
         "r_audit_door2", /* Re-aim (audit-door-2): this lane's pin mod admitted sorted */
         "r_audit_ipc_endpoint", /* Re-aim (audit-ipc-endpoint): this lane's pin mod admitted sorted */
@@ -12320,7 +12321,9 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_fifo_pipe", /* Re-aim (rev-w25-fifo-pipe): review pin mod admitted sorted */
         "r_rev_w25_fileio_persist", /* Re-aim (rev-w25-fileio-persist): review pin mod admitted sorted */
         "r_rev_w25_fix_capspace", /* Re-aim (rev-w25-fix-capspace): review pin mod admitted sorted */
+        "r_rev_w25_fix_ipc_signal_wake", /* Re-aim (rev-w25-fix-ipc-signal-wake): review pin mod admitted sorted */
         "r_rev_w25_fix_loader", /* Re-aim (rev-w25-fix-loader): review pin mod admitted sorted */
+        "r_rev_w25_fix_pci_config", /* Re-aim (rev-w25-fix-pci-config): review pin mod admitted sorted */
         "r_rev_w25_fix_vspace_ucv", /* Re-aim (rev-w25-fix-vspace-ucv): review pin mod admitted sorted */
         "r_rev_w25_fork_exec", /* Re-aim (rev-w25-fork-exec): review pin mod admitted sorted */
         "r_rev_w25_fspick", /* Re-aim (rev-w25-fspick): review pin mod admitted sorted */
@@ -12952,6 +12955,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-cnode-1 |",
         "| audit-comp-1 |",
         "| audit-conformance-1 |", /* Re-aim (audit-conformance-1): the conformance audit row admitted at END */
+        "| audit-component-parser |", /* Re-aim (w25-audit-component-parser): this lane's ledger row admitted sorted */
         "| audit-d3-1 |",
         "| audit-door-1 |", /* Re-aim (audit-door-1): this lane's ledger row admitted sorted */
         "| audit-door-2 |", /* Re-aim (audit-door-2): this lane's ledger row admitted sorted */
@@ -13443,6 +13447,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-w8-sparse-init-null |", /* Re-aim (rev-w8-sparse-init-null): review ledger row admitted sorted */
         "| rev-w9-iommu-nested-shadow |", /* Re-aim (rev-w9-iommu-nested-shadow): review ledger row admitted sorted */
         "| rev-w10-ddenv-effective-scope |", /* Re-aim (rev-w10-ddenv-effective-scope): review ledger row admitted sorted */
+        "| rev-w25-fix-ipc-signal-wake |", /* Re-aim (rev-w25-fix-ipc-signal-wake): review ledger row admitted sorted */
         "| rev-w9-native-halt-console |", /* Re-aim (rev-w9-native-halt-console): review ledger row admitted sorted */
         "| rev-wave5 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
         // Re-aim (rev2-corr-echo-gate-defaults): re-review ledger row admitted sorted.
@@ -13901,6 +13906,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-openat2 |", /* Re-aim (w25-openat2): this lane's ledger row admitted sorted */
         "| w25-openat2-rev |", /* Re-aim (rev-w25-openat2): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-pci-config |", /* Re-aim (w25-audit-pci-config): this lane's ledger row admitted sorted */
+        "| w25-pci-config-rev |", /* Re-aim (rev-w25-fix-pci-config): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-perf-event |", /* Re-aim (w25-perf-event): this lane's ledger row admitted sorted */
         "| w25-perf-event-rev |", /* Re-aim (rev-w25-perf-event): review ledger row admitted pair-adjacent to the impl row */
         "| w25-perf-event-corr |", /* Re-aim (corr-w25-perf-event): corr ledger row admitted pair-adjacent to the impl row */
@@ -28417,7 +28423,8 @@ pub mod r_corr_w25_cachestat;
 // findings of rev-w25-fchmodat2 (VERDICT REVISE --
 // 1C/0M/1m/0nn). F-W25F2-REV-1 (C) ALREADY CLOSED
 // integrator-side: heal 63e8ef7ba folded the diff3 markers
-// out of init/src/loader.rs (0 `^// `^
+// out of init/src/loader.rs (0 `^<<<<<<<`/`^=======`/
+// `^
 // Lane `w25-dma-atomicity`: the kernel-src-grant fix leg for the
 // audit-dma-1 review's atomicity class -- F-DMA-1 (the map leg is
 // now transactional: install + publish-invalidate commit together,
@@ -28489,6 +28496,8 @@ pub mod r_rev_w25_mount_setattr;
 // kernel/logs/solo-integration/corr-w25-map-shadow-stack.cmd.txt;
 // evidence kernel/logs/corr-w25-map-shadow-stack/.
 // TRACK-U +1 END row | corr-w25-map-shadow-stack |.
+// Decl at END -- every prior END-reaching reader carries
+// the successor_admits hatch.
 /* Re-aim (corr-w25-map-shadow-stack): this lane's END decl */
 pub mod r_corr_w25_map_shadow_stack;
 // LANE corr-w25-mount-setattr -- the corrective leg closing
@@ -28513,6 +28522,8 @@ pub mod r_corr_w25_map_shadow_stack;
 // corr-w25-mount-setattr.cmd.txt; evidence
 // kernel/logs/corr-w25-mount-setattr/; TRACK-U +1 END row
 // | corr-w25-mount-setattr |.
+// Decl at END -- every prior END-reaching reader carries
+// the successor_admits hatch.
 /* Re-aim (corr-w25-mount-setattr): this lane's END decl */
 pub mod r_corr_w25_mount_setattr;
 // Lane `dma-record-fix`: the fix leg of the external
@@ -28537,8 +28548,11 @@ pub mod r_corr_w25_mount_setattr;
 // sidecar kernel/logs/solo-integration/fix-w25-dma-record.cmd.txt;
 // evidence kernel/logs/fix-w25-dma-record/;
 // TRACK-U +1 END row | dma-record-fix |.
+// Decl at END -- every prior END-reaching reader carries
+// the successor_admits hatch.
 /* Re-aim (dma-record-fix): this lane's END decl */
 pub mod r_fix_w25_dma_record;
+
 // LANE w25-vmm-atomicity -- the kernel-src grant closing the three
 // VSpace/memory transactional defects the static audit ledger
 // (docs/tracku/AUDIT_FINDINGS.md) assigned `w25-vmm-atomicity`:
@@ -28575,8 +28589,11 @@ pub mod r_w25_vmm_atomicity;
 // kernel/logs/solo-integration/w25-cap-destroy.cmd.txt;
 // evidence kernel/logs/w25-cap-destroy/; TRACK-U +1 END row
 // | w25-cap-destroy |.
+// Decl at END -- every prior END-reaching reader carries
+// the successor_admits hatch.
 /* Re-aim (w25-cap-destroy): this lane's END decl */
 pub mod r_fix_cap_destroy;
+
 // LANE w25-sched-idle -- the kernel-src grant closing three
 // scheduler/timer/syscall audit findings. F-SCHED-1 (P1): the
 // ap_idle_loop decide-and-halt region now runs with interrupts
@@ -28596,8 +28613,10 @@ pub mod r_fix_cap_destroy;
 // kernel/logs/solo-integration/w25-sched-idle.cmd.txt; evidence
 // kernel/logs/w25-sched-idle/; TRACK-U +1 END row
 // | w25-sched-idle |. Decl at END -- every prior END-reaching
+// reader carries the successor_admits hatch.
 /* Re-aim (w25-sched-idle): this lane's END decl */
 pub mod r_fix_sched_idle;
+
 // LANE w25-vmm-destroy -- the kernel-src grant closing
 // F-VMM-5 (P2), the destroy_vspace defect the static audit
 // ledger (docs/tracku/AUDIT_FINDINGS.md) assigned
@@ -28616,8 +28635,10 @@ pub mod r_fix_sched_idle;
 // kernel/logs/solo-integration/w25-vmm-destroy.cmd.txt;
 // evidence kernel/logs/w25-vmm-destroy/; TRACK-U +1 END
 // row | w25-vmm-destroy |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
 /* Re-aim (w25-vmm-destroy): this lane's END decl */
 pub mod r_fix_vmm_destroy;
+
 // LANE w25-ipc-signal-gen -- the kernel-src grant closing the two
 // wrong-incarnation deferred-wake defects the static audit ledger
 // (docs/tracku/AUDIT_FINDINGS.md) assigned this lane:
@@ -28645,6 +28666,7 @@ pub mod r_fix_vmm_destroy;
 // kernel/logs/solo-integration/w25-ipc-signal-gen.cmd.txt;
 // evidence kernel/logs/w25-ipc-signal-gen/; TRACK-U +1 END row
 // | w25-ipc-signal-gen |. Decl at END -- every prior END-reaching
+// reader carries the successor_admits hatch.
 /* Re-aim (w25-ipc-signal-gen): this lane's END decl */
 pub mod r_fix_ipc_signal_gen;
 // LANE w25-arch-diag -- the kernel-fix leg closing audit
@@ -28663,8 +28685,11 @@ pub mod r_fix_ipc_signal_gen;
 // W25_ARCH_DIAG.md; sidecar kernel/logs/solo-integration/
 // w25-arch-diag.cmd.txt; evidence kernel/logs/w25-arch-diag/;
 // TRACK-U +1 END row | w25-arch-diag |.
+// Decl at END -- every prior END-reaching reader carries
+// the successor_admits hatch.
 /* Re-aim (w25-arch-diag): this lane's END decl */
 pub mod r_fix_arch_diag;
+
 // Lane w25-loader-harden (fix/w25-loader-harden) -- kernel-fix
 // leg closing F-ELF-1 + F-TAR-1 + F-BOOT-1 + F-SPAWN-1 +
 // F-SPAWN-2 + F-VIRTIO-1 in init/src/{loader.rs,tar.rs} +
@@ -28674,6 +28699,7 @@ pub mod r_fix_arch_diag;
 // kernel/logs/solo-integration/w25-loader-harden.cmd.txt;
 // evidence kernel/logs/w25-loader-harden/; TRACK-U +1 END
 // row | w25-loader-harden |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
 /* Re-aim (w25-loader-harden): this lane's END decl */
 pub mod r_fix_loader_harden;
 // LANE w25-vfs-mock -- the crates/veridian-vfs-core fix leg closing
@@ -28695,6 +28721,7 @@ pub mod r_fix_loader_harden;
 // successor_admits hatch.
 /* Re-aim (w25-vfs-mock): this lane's END decl */
 pub mod r_fix_vfs_mock;
+
 // w25-vmx-ept lane: the kernel-src grant closing audit findings
 // F-VMX-01 + F-VMX-02. F-VMX-01 (P1): GuestMemory live-map
 // mutations now gate on the recorded run-CPU set BEFORE the PTE
@@ -28713,6 +28740,7 @@ pub mod r_fix_vfs_mock;
 // carries the successor_admits hatch.
 /* Re-aim (w25-vmx-ept): this lane's END decl */
 pub mod r_fix_vmx_ept;
+
 // LANE w25-faccessat2 -- the first dedicated faccessat2(2)
 // surface (x86_64 nr 439, live since 5.8) proven end to end
 // in the guest as the measured object: the honest-access
@@ -28739,6 +28767,7 @@ pub mod r_fix_vmx_ept;
 // TRACK-U +1 END row | w25-faccessat2 |.
 /* Re-aim (w25-faccessat2): this lane's END decl */
 pub mod r_w25_faccessat2;
+
 // w25-fspick lane: the guest's first dedicated fspick(2)
 // surface -- nr 433, the detached-mount pick door of the new
 // mount API: pick a mount ROOT -> fscontext fd ->
@@ -28746,12 +28775,14 @@ pub mod r_w25_faccessat2;
 // the MNT flags refuse -EINVAL on tmpfs). Persona
 // tools/linux-guest/src/w25-fspick-init.c +
 // w25-fspick-uart.h; pack pack-w25-fspick-initramfs.sh;
+// census graft the compact AtomicU16/.data-blob shape in
 // vmm_smoke/src/linux_leg.rs; doc docs/tracku/W25_FSPICK.md;
 // evidence kernel/logs/w25-fspick/; sidecar
 // kernel/logs/solo-integration/w25-fspick.cmd.txt; TRACK-U
 // +1 END row | w25-fspick |.
 /* Re-aim (w25-fspick): this lane's END decl */
 pub mod r_w25_fspick;
+
 // w25-v03-virtio-enable lane: the kernel-src grant closing audit
 // finding V-03 -- mmio::setup_queue armed the queue (offset 28
 // write) before reading queue_notify_off (offset 30), so a read
@@ -28764,8 +28795,10 @@ pub mod r_w25_fspick;
 // kernel/logs/solo-integration/w25-v03-virtio-enable.cmd.txt;
 // evidence kernel/logs/w25-v03-virtio-enable/; TRACK-U +1 END row
 // | w25-v03-virtio-enable |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
 /* Re-aim (w25-v03-virtio-enable): this lane's END decl */
 pub mod r_fix_v03_virtio_enable;
+
 // rev-w25-faccessat2: the hostile review lane's pin mod.
 // Review doc docs/tracku/reviews/w25-faccessat2.md; sidecar
 // kernel/logs/solo-integration/rev-w25-faccessat2.cmd.txt;
@@ -28773,6 +28806,7 @@ pub mod r_fix_v03_virtio_enable;
 // | w25-faccessat2-rev | (pair-adjacent).
 /* Re-aim (rev-w25-faccessat2): this lane's END decl */
 pub mod r_rev_w25_faccessat2;
+
 // corr-w25-faccessat2: the corrective lane's pin mod -- heals
 // the two rev-w25-faccessat2 doc-grade defects (the
 // linux_leg.rs graft comment's 94B counter cost + the init.c
@@ -28781,8 +28815,10 @@ pub mod r_rev_w25_faccessat2;
 // kernel/logs/solo-integration/corr-w25-faccessat2.cmd.txt;
 // TRACK-U +1 END row | corr-w25-faccessat2 |. Decl at END --
 // every prior END-reaching reader carries the
+// successor_admits hatch.
 /* Re-aim (corr-w25-faccessat2): this lane's END decl */
 pub mod r_corr_w25_faccessat2;
+
 // w25-boot-deposit lane: repairs the F-BOOT-1 fail-closed
 // overshoot (w25-loader-harden d15cb790f) that hard-blocked every
 // guest carrier run at `775/2325 kernel deposit pages pre-owned`.
@@ -28803,8 +28839,10 @@ pub mod r_corr_w25_faccessat2;
 // kernel/logs/solo-integration/w25-boot-deposit.cmd.txt; evidence
 // kernel/logs/w25-boot-deposit/; TRACK-U +1 END row
 // | w25-boot-deposit |. Decl at END -- every prior END-reaching
+// reader carries the successor_admits hatch.
 /* Re-aim (w25-boot-deposit): this lane's END decl */
 pub mod r_fix_boot_deposit;
+
 // w25-process-madvise: FIRST dedicated process_madvise(2)
 // surface (nr 440) -- the pidfd + iovec remote-advice door
 // driven on another task's mm. Persona + pack +
@@ -28813,10 +28851,13 @@ pub mod r_fix_boot_deposit;
 // done print) + host-probe/dry-run/carrier evidence under
 // kernel/logs/w25-process-madvise/; TRACK-U +1 END row
 // | w25-process-madvise |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
 /* Re-aim (w25-process-madvise): this lane's END decl */
 pub mod r_w25_process_madvise;
+
 /* Re-aim (w25-epoll-pwait2): this lane's END decl */
 pub mod r_w25_epoll_pwait2;
+
 // Lane `w25-mempolicy-home`: the first dedicated
 // set_mempolicy_home_node(2) surface (x86_64 nr 450, the
 // home-node steering door for MPOL_BIND + MPOL_PREFERRED_MANY
@@ -28829,8 +28870,11 @@ pub mod r_w25_epoll_pwait2;
 // kernel/logs/w25-mempolicy-home/; sidecar
 // kernel/logs/solo-integration/w25-mempolicy-home.cmd.txt;
 // TRACK-U +1 END row | w25-mempolicy-home |. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch.
 /* Re-aim (w25-mempolicy-home): this lane's END decl */
 pub mod r_w25_mempolicy_home;
+
 // rev-w25-fspick: the hostile review lane's pin mod.
 // Review doc docs/tracku/reviews/w25-fspick.md; sidecar
 // kernel/logs/solo-integration/rev-w25-fspick.cmd.txt;
@@ -28840,6 +28884,7 @@ pub mod r_w25_mempolicy_home;
 // hatch.
 /* Re-aim (rev-w25-fspick): this lane's END decl */
 pub mod r_rev_w25_fspick;
+
 // rev-w25-process-madvise: the hostile independent review
 // of the w25-process-madvise merge (71d7a79f4). Re-derives
 // merge identity, the 32-mark carrier wire + census graft,
@@ -28853,8 +28898,11 @@ pub mod r_rev_w25_fspick;
 // kernel/logs/solo-integration/rev-w25-process-madvise.cmd.txt;
 // evidence kernel/logs/rev-w25-process-madvise/; TRACK-U +1
 // END row | w25-process-madvise-rev |. Decl at END -- every
+// prior END-reaching reader carries the successor_admits
+// hatch.
 /* Re-aim (rev-w25-process-madvise): this lane's END decl */
 pub mod r_rev_w25_process_madvise;
+
 // rev-w25-epoll-pwait2: the hostile review lane's pin mod.
 // Review doc docs/tracku/reviews/w25-epoll-pwait2.md; sidecar
 // kernel/logs/solo-integration/rev-w25-epoll-pwait2.cmd.txt;
@@ -28862,6 +28910,7 @@ pub mod r_rev_w25_process_madvise;
 // | w25-epoll-pwait2-rev | (pair-adjacent).
 /* Re-aim (rev-w25-epoll-pwait2): this lane's END decl */
 pub mod r_rev_w25_epoll_pwait2;
+
 // Re-aim (rev-w25-mempolicy-home): the hostile independent
 // review of the w25-mempolicy-home merge e1adbd4d9 (parents
 // 580f72c15 / 0e079cb97). Every claimed measurement
@@ -28891,15 +28940,20 @@ pub mod r_rev_w25_epoll_pwait2;
 // | w25-mempolicy-home-rev |. Decl at END.
 /* Re-aim (rev-w25-mempolicy-home): this review's END decl */
 pub mod r_rev_w25_mempolicy_home;
-// ==== corr-w25-fspick -- END decl ===========/* Re-aim (corr-w25-fspick): this lane's END decl */
+
+// ==== corr-w25-fspick -- END decl ==================/* Re-aim (corr-w25-fspick): this lane's END decl */
 pub mod r_corr_w25_fspick;
+
 // corr-w25-epoll-pwait2: the corrective lane's pin mod.
 // Corr doc docs/tracku/CORR_W25_EPOLL_PWAIT2.md; sidecar
 // kernel/logs/solo-integration/corr-w25-epoll-pwait2.cmd.txt;
 // evidence kernel/logs/corr-w25-epoll-pwait2/; TRACK-U +1 row
 // | w25-epoll-pwait2-corr | (pair-adjacent after the rev row).
+// Decl at END -- every prior END-reaching reader carries
+// the successor_admits hatch.
 /* Re-aim (corr-w25-epoll-pwait2): this lane's END decl */
 pub mod r_corr_w25_epoll_pwait2;
+
 // Re-aim (corr-w25-process-madvise): the corrective leg of
 // rev-w25-process-madvise -- both findings were doc-grade
 // mislabels healed on their own record surfaces (the done
@@ -28912,11 +28966,15 @@ pub mod r_corr_w25_epoll_pwait2;
 // kernel/tests/r01a-host/src/r_corr_w25_process_madvise.rs;
 // corr doc docs/tracku/CORR_W25_PROCESS_MADVISE.md; review
 // addendum in docs/tracku/reviews/w25-process-madvise.md;
+// sidecar
 // kernel/logs/solo-integration/corr-w25-process-madvise.cmd.txt;
 // evidence kernel/logs/corr-w25-process-madvise/; TRACK-U
 // +1 END row | w25-process-madvise-corr |. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch.
 /* Re-aim (corr-w25-process-madvise): this lane's END decl */
 pub mod r_corr_w25_process_madvise;
+
 // Lane `corr-w25-mempolicy-home`: corrective leg closing the
 // two findings of `rev-w25-mempolicy-home` (report
 // docs/tracku/reviews/w25-mempolicy-home.md) --
@@ -28934,13 +28992,17 @@ pub mod r_corr_w25_process_madvise;
 // rev sidecar, and the rev evidence (an append-only
 // `## Corrective addendum` closes the report). Corr doc
 // docs/tracku/CORR_W25_MEMPOLICY_HOME.md; corr sidecar
+// kernel/logs/solo-integration/
 // corr-w25-mempolicy-home.cmd.txt; evidence
 // kernel/logs/corr-w25-mempolicy-home/; TRACK-U +1 END row
 // | w25-mempolicy-home-corr |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
 /* Re-aim (corr-w25-mempolicy-home): this lane's END decl */
 pub mod r_corr_w25_mempolicy_home;
+
 /* Re-aim (w25-ambient-inventory): this lane's END decl */
 pub mod r_w25_ambient_inventory;
+
 // corr-w25-pidfd -- corrective leg of the w25-pidfd review
 // (docs/tracku/reviews/w25-pidfd.md, REVISE 0C/1M/0m/2n,
 // doc-only). Heals the M-1 falsified union re-measure
@@ -28953,6 +29015,7 @@ pub mod r_w25_ambient_inventory;
 // kernel/logs/solo-integration/corr-w25-pidfd.cmd.txt;
 // evidence kernel/logs/corr-w25-pidfd/; TRACK-U +1 END row
 // | w25-pidfd-corr |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
 /* Re-aim (corr-w25-pidfd): this lane's END decl */
 pub mod r_corr_w25_pidfd;
 // Lane `w25-enosys-frontier`: the LAST unmeasured syscall
@@ -28983,6 +29046,7 @@ pub mod r_w25_enosys_frontier;
 // | w25-integrator-union-rev |. Decl at END -- every prior
 /* Re-aim (rev-integrator-union): this lane's END decl */
 pub mod r_rev_integrator_union;
+
 // r_fix_w25_sys2_atomicity -- w25-sys2-atomicity lane (fix; 3 P1
 // commit-then-fallible-effect findings: SYS_TCB_SUSPEND
 // unlink-before-suspend + index-only unlink, 21 index-only
@@ -28991,6 +29055,7 @@ pub mod r_rev_integrator_union;
 // docs/tracku/FIX_W25_SYS2_ATOMICITY.md; evidence
 // kernel/logs/fix-w25-sys2-atomicity/; TRACK-U +1 row
 // | w25-sys2-atomicity |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
 /* Re-aim (w25-sys2-atomicity): this lane's END decl */
 pub mod r_fix_w25_sys2_atomicity;
 // Lane `rev-w25-enosys-frontier`: the hostile independent
@@ -29013,10 +29078,12 @@ pub mod r_fix_w25_sys2_atomicity;
 // frontier.cmd.txt; evidence kernel/logs/rev-w25-enosys-
 // frontier/; TRACK-U +1 END row | w25-enosys-frontier-rev |
 // (pair-adjacent). Decl at END -- every prior END-reaching
+// reader carries the successor_admits hatch.
 /* Re-aim (rev-w25-enosys-frontier): this lane's END decl */
 pub mod r_rev_w25_enosys_frontier;
 /* Re-aim (w25-heal-mechanical): this lane's END decl */
 pub mod r_w25_heal_mechanical;
+
 // w25-heal-derived: mass-heal lane over the two
 // derivation ambient classes (verbatim-admit-drift +
 // ledger-count) in docs/tracku/AMBIENT_RED.md. Log
@@ -29025,8 +29092,10 @@ pub mod r_w25_heal_mechanical;
 // evidence kernel/logs/w25-heal-derived/; TRACK-U +1
 // END row | w25-heal-derived |. Decl at END -- every
 // prior END-reaching reader carries the
+// successor_admits hatch.
 /* Re-aim (w25-heal-derived): this lane's END decl */
 pub mod r_w25_heal_derived;
+
 // fix lane w25-sys2-vspace -- pin module
 // r_fix_w25_sys2_vspace.rs (F-SYS2-2/-3/-4, VSpace
 // lifecycle: PML4 reclaim on register refusal,
@@ -29036,16 +29105,21 @@ pub mod r_w25_heal_derived;
 // kernel/logs/solo-integration/fix-w25-sys2-vspace.cmd.txt;
 // evidence kernel/logs/fix-w25-sys2-vspace/; TRACK-U +1
 // END row | w25-sys2-vspace |. Decl at END -- every
+// prior END-reaching reader carries the
+// successor_admits hatch.
 /* Re-aim (w25-sys2-vspace): this lane's END decl */
 pub mod r_fix_w25_sys2_vspace;
+
 // w25-ucv-aliasing: kernel-fix lane closing F-PU-2 + F-PU-3 +
 // F-PU-4 (the usercopy/fault-recovery/page-table unsafe-invariant
 // violations). Doc docs/tracku/FIX_W25_UCV_ALIASING.md; sidecar
 // kernel/logs/solo-integration/fix-w25-ucv-aliasing.cmd.txt;
 // evidence kernel/logs/fix-w25-ucv-aliasing/; TRACK-U +1 END row
 // | w25-ucv-aliasing |. Decl at END -- every prior END-reaching
+// reader carries the successor_admits hatch.
 /* Re-aim (fix-w25-ucv-aliasing): this lane's END decl */
 pub mod r_fix_w25_ucv_aliasing;
+
 // w25-broker-dropbomb: kernel-fix lane closing F-PU-5 --
 // revoke_device dropped the armed DropBomb on two error arms
 // (find_index ? + attachment_epoch ok_or ?); both now disarm
@@ -29054,8 +29128,10 @@ pub mod r_fix_w25_ucv_aliasing;
 // kernel/logs/solo-integration/w25-broker-dropbomb.cmd.txt;
 // evidence kernel/logs/w25-broker-dropbomb/; TRACK-U +1 END row
 // | w25-broker-dropbomb |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
 /* Re-aim (fix-w25-broker-dropbomb): this lane's END decl */
 pub mod r_fix_w25_broker_dropbomb;
+
 // Lane `rev-w25-fix-vspace-ucv`: the hostile independent
 // review of the w25-sys2-vspace + w25-ucv-aliasing kernel-fix
 // merges (PRs #711 + #712, merged-tip 8c72766ae). Doc
@@ -29063,8 +29139,11 @@ pub mod r_fix_w25_broker_dropbomb;
 // kernel/logs/solo-integration/rev-w25-fix-vspace-ucv.cmd.txt;
 // evidence kernel/logs/rev-w25-fix-vspace-ucv/; TRACK-U +1
 // END row | w25-fix-vspace-ucv-rev |. Decl at END -- every
+// prior END-reaching reader carries the successor_admits
+// hatch.
 /* Re-aim (rev-w25-fix-vspace-ucv): this lane's END decl */
 pub mod r_rev_w25_fix_vspace_ucv;
+
 // Lane `corr-w25-fix-vspace-ucv`: the corrective leg closing
 // F-VU-REV-1/3/4/5 from the rev-w25-fix-vspace-ucv review
 // (REV-2 was pre-healed integrator-side). Doc
@@ -29072,8 +29151,11 @@ pub mod r_rev_w25_fix_vspace_ucv;
 // kernel/logs/solo-integration/corr-w25-fix-vspace-ucv.cmd.txt;
 // evidence kernel/logs/corr-w25-fix-vspace-ucv/; TRACK-U +1
 // END row | corr-w25-fix-vspace-ucv |. Decl at END -- every
+// prior END-reaching reader carries the successor_admits
+// hatch.
 /* Re-aim (corr-w25-fix-vspace-ucv): this lane's END decl */
 pub mod r_corr_w25_fix_vspace_ucv;
+
 // Lane `rev-w25-corr-vu`: the hostile re-verification of
 // the corr-w25-fix-vspace-ucv heals (PR #715) at merged
 // tip `b4e44487a`. Doc
@@ -29081,8 +29163,10 @@ pub mod r_corr_w25_fix_vspace_ucv;
 // kernel/logs/solo-integration/rev-w25-corr-vu.cmd.txt;
 // evidence kernel/logs/rev-w25-corr-vu/; TRACK-U +1 END
 // row | w25-corr-vu-rev |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
 /* Re-aim (rev-w25-corr-vu): this lane's END decl */
 pub mod r_rev_w25_corr_vu;
+
 // Lane `audit-merge-25-w1`: first-parent merge-fidelity
 // audit of `f871b3cfd..b4e44487a` -- the w25 audit-fix
 // chain (PR #708 heal-derived through PR #715
@@ -29095,15 +29179,20 @@ pub mod r_rev_w25_corr_vu;
 // kernel/logs/solo-integration/audit-merge-25-w1.cmd.txt;
 // evidence kernel/logs/audit-merge-25-w1/; TRACK-U +1 END
 // row | audit-merge-25-w1 |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
 /* Re-aim (audit-merge-25-w1): this lane's END decl */
 pub mod r_audit_merge25_w1;
+
 // rev-w25-broker-dropbomb: the hostile independent review of the
 // w25-broker-dropbomb merge 0592b932e (PR #713) -- 9 green
 // re-derivation pins + 1 expected-red defect pin (F-BDB-REV-1);
 // evidence kernel/logs/rev-w25-broker-dropbomb/; TRACK-U +1
 // END row | w25-broker-dropbomb-rev |. Decl at END -- every
+// prior END-reaching reader carries the successor_admits
+// hatch.
 /* Re-aim (rev-w25-broker-dropbomb): this lane's END decl */
 pub mod r_rev_w25_broker_dropbomb;
+
 // Lane `corr-w25-audit-mega2`: the corrective leg closing
 // F-MG2-2 (147 undocumented unsafe blocks -> per-site
 // `// SAFETY:` invariants, one dead svm.rs wrapper removed)
@@ -29114,16 +29203,21 @@ pub mod r_rev_w25_broker_dropbomb;
 // kernel/logs/solo-integration/corr-w25-audit-mega2.cmd.txt;
 // evidence kernel/logs/corr-w25-audit-mega2/; TRACK-U +1
 // END row | corr-w25-audit-mega2 |. Decl at END -- every
+// prior END-reaching reader carries the successor_admits
+// hatch.
 /* Re-aim (corr-w25-audit-mega2): this lane's END decl */
 pub mod r_corr_w25_audit_mega2;
+
 // w25-audit-mega2: exhaustive four-set kernel audit over kernel/src
 // at pinned tip 1f5e79d42 (10,479 sites, every site semantically
 // classified; F-MG2-1..5). Report docs/tracku/AUDIT_MEGA2.md; pin
 // kernel/tests/r01a-host/src/r_audit_mega2.rs; sidecar
 // kernel/logs/solo-integration/w25-audit-mega2.cmd.txt; TRACK-U +1
 // END row | w25-audit-mega2 |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
 /* Re-aim (w25-audit-mega2): this lane's END decl */
 pub mod r_audit_mega2;
+
 // Lane `corr-w25-broker-dropbomb`: the corrective leg closing
 // F-BDB-REV-1 of rev-w25-broker-dropbomb (review merge
 // 74fc9e458, PR #719) -- a pin-file-only heal:
@@ -29136,8 +29230,11 @@ pub mod r_audit_mega2;
 // kernel/logs/solo-integration/corr-w25-broker-dropbomb.cmd.txt;
 // evidence kernel/logs/corr-w25-broker-dropbomb/; TRACK-U +1
 // END row | corr-w25-broker-dropbomb |. Decl at END -- every
+// prior END-reaching reader carries the successor_admits
+// hatch.
 /* Re-aim (corr-w25-broker-dropbomb): this lane's END decl */
 pub mod r_corr_w25_broker_dropbomb;
+
 // Lane `corr-w25-corr-vu`: the corrective leg closing
 // F-CVU-REV-1/2/3 from the rev-w25-corr-vu review
 // (PR #717, merged at wave1-integration tip a31977f03).
@@ -29145,8 +29242,10 @@ pub mod r_corr_w25_broker_dropbomb;
 // kernel/logs/solo-integration/corr-w25-corr-vu.cmd.txt;
 // evidence kernel/logs/corr-w25-corr-vu/; TRACK-U +1 END
 // row | corr-w25-corr-vu |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
 /* Re-aim (corr-w25-corr-vu): this lane's END decl */
 pub mod r_corr_w25_corr_vu;
+
 // rev-w25-audit-mega2: hostile independent review of the
 // w25-audit-mega2 exhaustive audit (merge a3a9b76ed, PR #716;
 // audit pinned at 1f5e79d42). Review doc
@@ -29156,8 +29255,10 @@ pub mod r_corr_w25_corr_vu;
 // kernel/logs/solo-integration/rev-w25-audit-mega2.cmd.txt;
 // TRACK-U +1 END row | w25-audit-mega2-rev |. Decl at END --
 // every prior END-reaching reader carries the successor_admits
+// hatch.
 /* Re-aim (rev-w25-audit-mega2): this lane's END decl */
 pub mod r_rev_w25_audit_mega2;
+
 // w25-heal-ambient20: mass-heal lane over the 20
 // ambient-red rows of docs/tracku/AMBIENT_RED.md's
 // post-census addendum (verbatim-admit-drift x17,
@@ -29166,8 +29267,11 @@ pub mod r_rev_w25_audit_mega2;
 // kernel/logs/solo-integration/w25-heal-ambient20.cmd.txt;
 // evidence kernel/logs/w25-heal-ambient20/; TRACK-U +1
 // END row | w25-heal-ambient20 |. Decl at END -- every
+// prior END-reaching reader carries the
+// successor_admits hatch.
 /* Re-aim (w25-heal-ambient20): this lane's END decl */
 pub mod r_w25_heal_ambient20;
+
 // Lane `w25-audit-virtio-dev`: record-only internal audit lane --
 // exhaustive hostile audit of the VMM-side VirtIO device emulation +
 // MMIO/PIO interception surface (vmm_smoke/src/virtio/* models +
@@ -29184,6 +29288,7 @@ pub mod r_w25_heal_ambient20;
 // prior END-reaching reader carries the successor_admits hatch.
 /* Re-aim (w25-audit-virtio-dev): this lane's END decl */
 pub mod r_audit_virtio_dev;
+
 // Lane `audit-merge-26-w1`: RECORD-ONLY first-parent
 // merge-fidelity audit of `b4e44487a..0e07b96d4` (the
 // w25 corr-wave: PRs #717/#718/#719/#716/#720/#722/#721
@@ -29194,8 +29299,11 @@ pub mod r_audit_virtio_dev;
 // kernel/logs/solo-integration/audit-merge-26-w1.cmd.txt;
 // evidence kernel/logs/audit-merge-26-w1/; TRACK-U +1
 // END row | audit-merge-26-w1 |. Decl at END -- every
+// prior END-reaching reader carries the successor_admits
+// hatch.
 /* Re-aim (audit-merge-26-w1): this lane's END decl */
 pub mod r_audit_merge26_w1;
+
 // Lane `fix-w25-virtio-dev`: kernel-fix lane closing the four
 // findings of w25-audit-virtio-dev -- F-VD-1 enforces
 // SPEC_MAX_TOTAL_BYTES post-accumulate in both queue.rs walk
@@ -29210,8 +29318,10 @@ pub mod r_audit_merge26_w1;
 // kernel/logs/solo-integration/fix-w25-virtio-dev.cmd.txt;
 // evidence kernel/logs/fix-w25-virtio-dev/; TRACK-U +1 END row
 // | w25-virtio-dev |. Decl at END -- every prior END-reaching
+// reader carries the successor_admits hatch.
 /* Re-aim (fix-w25-virtio-dev): this lane's END decl */
 pub mod r_fix_w25_virtio_dev;
+
 // Lane `w25-audit-capspace`: record-only internal audit lane --
 // exhaustive hostile audit of kernel/src/cap/space.rs + cap
 // lifecycle internals (cdt.rs, cnode.rs, capability.rs, untyped.rs,
@@ -29222,8 +29332,10 @@ pub mod r_fix_w25_virtio_dev;
 // docs/tracku/reviews/w25-capspace.md; sidecar
 // kernel/logs/solo-integration/w25-audit-capspace.cmd.txt;
 // TRACK-U +1 END row | w25-audit-capspace |. Decl at END -- every
+// prior END-reaching reader carries the successor_admits hatch.
 /* Re-aim (w25-audit-capspace): this lane's END decl */
 pub mod r_audit_capspace;
+
 // Lane `corr-w25-mega2-rev`: the corrective leg closing
 // F-MG2-REV-1..5 from the rev-w25-audit-mega2 review
 // (PR #723, merged a952a1cc1 at wave1-integration tip
@@ -29233,8 +29345,10 @@ pub mod r_audit_capspace;
 // kernel/logs/solo-integration/corr-w25-mega2-rev.cmd.txt;
 // evidence kernel/logs/corr-w25-mega2-rev/; TRACK-U +1 END
 // row | corr-w25-mega2-rev |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
 /* Re-aim (corr-w25-mega2-rev): this lane's END decl */
 pub mod r_corr_w25_mega2_rev;
+
 // Lane `rev-w25-heal-ambient20`: hostile re-verification of
 // the w25-heal-ambient20 pin heals (merge `7c88d58f1`,
 // PR #725) -- 16 re-scoped LANE_HEAD/BASE pairs re-derived
@@ -29246,8 +29360,10 @@ pub mod r_corr_w25_mega2_rev;
 // kernel/logs/solo-integration/rev-w25-heal-ambient20.cmd.txt;
 // evidence kernel/logs/rev-w25-heal-ambient20/; TRACK-U +1
 // END row | w25-heal-ambient20-rev |. Decl at END -- every
+// prior END-reaching reader carries the successor_admits hatch.
 /* Re-aim (rev-w25-heal-ambient20): this lane's END decl */
 pub mod r_rev_w25_heal_ambient20;
+
 // Lane `fix-w25-capspace`: kernel-fix lane closing the three
 // findings of w25-audit-capspace -- F-CS-1 parks retired
 // free-list nodes in a skip loop ahead of alloc_node's
@@ -29265,8 +29381,10 @@ pub mod r_rev_w25_heal_ambient20;
 // kernel/logs/solo-integration/fix-w25-capspace.cmd.txt;
 // evidence kernel/logs/fix-w25-capspace/; TRACK-U +1 END row
 // | w25-capspace |. Decl at END -- every prior END-reaching
+// reader carries the successor_admits hatch.
 /* Re-aim (fix-w25-capspace): this lane's END decl */
 pub mod r_fix_w25_capspace;
+
 // Lane `corr-w25-heal-ambient20-rev`: the corrective leg
 // closing F-HA20-1..4 of rev-w25-heal-ambient20 (PR #730,
 // merged ba99f7d53 at wave1-integration tip 4e2ff5df8; branched
@@ -29283,11 +29401,15 @@ pub mod r_fix_w25_capspace;
 // forward into docs/tracku/HEAL_AMBIENT20_LOG.md. Corr doc
 // docs/tracku/CORR_W25_HEAL_AMBIENT20_REV.md; addendum
 // `## Corrective addendum (corr-w25-heal-ambient20-rev)` in
+// docs/tracku/reviews/w25-heal-ambient20.md; sidecar
 // kernel/logs/solo-integration/corr-w25-heal-ambient20-rev.cmd.txt;
 // evidence kernel/logs/corr-w25-heal-ambient20-rev/; TRACK-U
 // +1 END row | corr-w25-heal-ambient20-rev |. Decl at END --
+// every prior END-reaching reader carries the successor_admits
+// hatch.
 /* Re-aim (corr-w25-heal-ambient20-rev): this lane's END decl */
 pub mod r_corr_w25_heal_ambient20_rev;
+
 // Lane `w25-audit-loader`: record-only internal audit lane --
 // exhaustive hostile audit of the kernel-side loader /
 // component-spawn surface at pinned wave1/integration tip
@@ -29298,8 +29420,10 @@ pub mod r_corr_w25_heal_ambient20_rev;
 // Findings F-LD-1..5 in docs/tracku/reviews/w25-loader.md;
 // sidecar kernel/logs/solo-integration/w25-audit-loader.cmd.txt;
 // TRACK-U +1 END row | w25-audit-loader |. Decl at END -- every
+// prior END-reaching reader carries the successor_admits hatch.
 /* Re-aim (w25-audit-loader): this lane's END decl */
 pub mod r_audit_loader;
+
 // Lane `rev-w25-virtio-dev`: the hostile independent review of the
 // merged audit-virtio-dev fix chain (audit PR #724, fix PR #727,
 // integrator re-aims) -- verifies all four heals file:line, both
@@ -29310,8 +29434,10 @@ pub mod r_audit_loader;
 // kernel/logs/solo-integration/rev-w25-virtio-dev.cmd.txt;
 // evidence kernel/logs/rev-w25-virtio-dev/; TRACK-U +1 END row
 // | w25-virtio-dev-rev |. Decl at END -- every prior END-reaching
+// reader carries the successor_admits hatch.
 /* Re-aim (rev-w25-virtio-dev): this lane's END decl */
 pub mod r_rev_w25_virtio_dev;
+
 // Lane `fix-w25-loader`: kernel fix lane healing the five
 // findings of `w25-audit-loader` (PR #733,
 // `docs/tracku/reviews/w25-loader.md`, ledger rows F-LD-1..5).
@@ -29323,8 +29449,11 @@ pub mod r_rev_w25_virtio_dev;
 // doc `docs/tracku/FIX_W25_LOADER.md`; sidecar
 // `kernel/logs/solo-integration/fix-w25-loader.cmd.txt`;
 // TRACK-U +1 END row `| w25-loader |`. Decl at END -- every
+// prior END-reaching reader carries the successor_admits
+// hatch.
 /* Re-aim (fix-w25-loader): this lane's END decl */
 pub mod r_fix_w25_loader;
+
 // `r_audit_merge27_w1` -- lane audit-merge-27-w1
 // (`w25-audit-merge-27`): record-only first-parent
 // merge-fidelity audit of `0e07b96d4..8d5a223d3` (10
@@ -29335,8 +29464,11 @@ pub mod r_fix_w25_loader;
 // kernel/logs/solo-integration/audit-merge-27-w1.cmd.txt;
 // evidence kernel/logs/audit-merge-27-w1/; TRACK-U
 // +1 END row | audit-merge-27-w1 |. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch.
 /* Re-aim (audit-merge-27-w1): this lane's END decl */
 pub mod r_audit_merge27_w1;
+
 // rev-w25-fix-capspace: hostile re-verification of the
 // merged fix-w25-capspace lane (PR #731 merge d0f244482 +
 // integrator heal 1054b35f2) -- F-CS-1..3 re-derived
@@ -29349,8 +29481,11 @@ pub mod r_audit_merge27_w1;
 // kernel/logs/solo-integration/rev-w25-fix-capspace.cmd.txt;
 // evidence kernel/logs/rev-w25-fix-capspace/; TRACK-U +1
 // END row | w25-fix-capspace-rev |. Decl at END -- every
+// prior END-reaching reader carries the successor_admits
+// hatch.
 /* Re-aim (rev-w25-fix-capspace): this lane's END decl */
 pub mod r_rev_w25_fix_capspace;
+
 // Lane `corr-w25-virtio-dev-rev`: the corrective leg closing the
 // five findings F-VR-1..5 of `rev-w25-virtio-dev` (PR #734) --
 // records restated to the true 10-test count, the F-VD-2 ledger
@@ -29361,11 +29496,15 @@ pub mod r_rev_w25_fix_capspace;
 // failed-writeback replay, cell retired on success). Corr doc
 // docs/tracku/CORR_W25_VIRTIO_DEV_REV.md; addendum
 // `## Corrective addendum (corr-w25-virtio-dev-rev)` in
+// docs/tracku/reviews/rev-w25-virtio-dev.md; sidecar
 // kernel/logs/solo-integration/corr-w25-virtio-dev-rev.cmd.txt;
 // evidence kernel/logs/corr-w25-virtio-dev-rev/; TRACK-U +1 END
 // row | corr-w25-virtio-dev-rev |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
 /* Re-aim (corr-w25-virtio-dev-rev): this lane's END decl */
 pub mod r_corr_w25_virtio_dev_rev;
+
+
 // `r_corr_w25_fix_capspace_rev` -- the corr-w25-fix-capspace-rev
 // corrective leg: heals the five n/nn findings of
 // rev-w25-fix-capspace (PR #736); corr doc
@@ -29373,8 +29512,11 @@ pub mod r_corr_w25_virtio_dev_rev;
 // kernel/logs/solo-integration/corr-w25-fix-capspace-rev.cmd.txt;
 // evidence kernel/logs/corr-w25-fix-capspace-rev/; TRACK-U +1
 // END row | corr-w25-fix-capspace-rev |. Decl at END -- every
+// prior END-reaching reader carries the successor_admits
+// hatch.
 /* Re-aim (corr-w25-fix-capspace-rev): this lane's END decl */
 pub mod r_corr_w25_fix_capspace_rev;
+
 // w25-audit-merge-28 (`lane/w25-audit-merge-28`):
 // record-only first-parent merge-fidelity audit of
 // `db4e6ccf0..cdea0c5a8` (1 merge + 2 spine heals; PR
@@ -29385,8 +29527,11 @@ pub mod r_corr_w25_fix_capspace_rev;
 // kernel/logs/solo-integration/audit-merge-28-w1.cmd.txt;
 // evidence kernel/logs/audit-merge-28-w1/; TRACK-U
 // +1 END row | audit-merge-28-w1 |. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch.
 /* Re-aim (audit-merge-28-w1): this lane's END decl */
 pub mod r_audit_merge28_w1;
+
 // Lane `rev-w25-fix-loader`: hostile review of the merged
 // fix-w25-loader chain (merge `1e6bee0e8` = PR #735 + integrator
 // re-aim `0f28ff9fa`), which healed audit `w25-audit-loader`'s
@@ -29397,8 +29542,10 @@ pub mod r_audit_merge28_w1;
 // sidecar `kernel/logs/solo-integration/
 // rev-w25-fix-loader.cmd.txt`; TRACK-U +1 END row
 // `| w25-loader-rev |`. Decl at END -- every prior END-reaching
+// reader carries the successor_admits hatch.
 /* Re-aim (rev-w25-fix-loader): this lane's END decl */
 pub mod r_rev_w25_fix_loader;
+
 // w25-audit-pio-effects (`lane/w25-audit-pio-effects`):
 // record-only exhaustive audit of the effect-before-
 // retire defect family (F-VR-5 class) across every VMM
@@ -29409,8 +29556,11 @@ pub mod r_rev_w25_fix_loader;
 // kernel/logs/solo-integration/audit-pio-effects.cmd.txt;
 // evidence kernel/logs/audit-pio-effects/; TRACK-U
 // +1 END row | audit-pio-effects |. Decl at END -- every
+// prior END-reaching reader carries the successor_admits
+// hatch.
 /* Re-aim (w25-audit-pio-effects): this lane's END decl */
 pub mod r_audit_pio_effects;
+
 // Lane audit-ipc-endpoint (`w25-audit-ipc-endpoint`)
 // pin mod -- record-only deep audit of the IPC
 // endpoint core at wave1/integration tip 42083ca8f.
@@ -29420,9 +29570,13 @@ pub mod r_audit_pio_effects;
 // sidecar kernel/logs/solo-integration/audit-ipc-endpoint.cmd.txt;
 // evidence kernel/logs/audit-ipc-endpoint/; TRACK-U
 // +1 END row | audit-ipc-endpoint |. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch.
 /* Re-aim (audit-ipc-endpoint): this lane's END decl */
 pub mod r_audit_ipc_endpoint;
+
 // w25-audit-merge-29 (`lane/w25-audit-merge-29`):
+// record-only first-parent merge-fidelity audit of
 // `cdea0c5a8..42083ca8f` (3 merges + 4 spine heals; PRs
 // #738 corr-w25-virtio-dev-rev, #739
 // corr-w25-fix-capspace-rev, #740 w25-audit-merge-28).
@@ -29432,8 +29586,11 @@ pub mod r_audit_ipc_endpoint;
 // kernel/logs/solo-integration/audit-merge-29-w1.cmd.txt;
 // evidence kernel/logs/audit-merge-29-w1/; TRACK-U
 // +1 END row | audit-merge-29-w1 |. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch.
 /* Re-aim (audit-merge-29-w1): this lane's END decl */
 pub mod r_audit_merge29_w1;
+
 // w25-audit-untyped-retype (`lane/w25-audit-untyped-retype`):
 // record-only static audit of the untyped retype +
 // object-creation machinery (the ownership-conversion
@@ -29444,8 +29601,11 @@ pub mod r_audit_merge29_w1;
 // kernel/logs/solo-integration/audit-untyped-retype.cmd.txt;
 // evidence kernel/logs/audit-untyped-retype/; TRACK-U
 // +1 END row | w25-untyped-retype |. Decl at END -- every
+// prior END-reaching reader carries the successor_admits
+// hatch.
 /* Re-aim (w25-audit-untyped-retype): this lane's END decl */
 pub mod r_audit_untyped_retype;
+
 // w25-audit-pci-config (`lane/w25-audit-pci-config`):
 // record-only exhaustive audit of PCI enumeration +
 // config-space machinery -- capability-chain walkers,
@@ -29457,6 +29617,8 @@ pub mod r_audit_untyped_retype;
 // kernel/logs/solo-integration/audit-pci-config.cmd.txt;
 // evidence kernel/logs/audit-pci-config/; TRACK-U
 // +1 END row | w25-pci-config |. Decl at END -- every
+// prior END-reaching reader carries the successor_admits
+// hatch.
 /* Re-aim (w25-audit-pci-config): this lane's END decl */
 pub mod r_audit_pci_config;
 // `r_fix_w25_ipc_signal_wake` -- lane w25-fix-ipc-signal-wake:
@@ -29513,6 +29675,45 @@ pub mod r_rev_w25_audit_ipc_endpoint;
 // +1 END row | w25-fix-pci-config |. Decl at END -- every
 /* Re-aim (w25-fix-pci-config): this lane's END decl */
 pub mod r_fix_w25_pci_config;
+// rev-w25-fix-ipc-signal-wake (`lane/rev-w25-fix-ipc-signal-wake`):
+// HOSTILE REVIEW (record-only) of merge 8da266a84 (PR #747
+// chain) -- F-IE-1 heal verified at all five arms (record
+// generation, never a TCB re-read; wakes gated on
+// armed.is_some() / committed), F-IE-4 lifecycle ruling
+// independently re-derived, census recounted (1/31/5). VERDICT
+// merge sound + F-ISWR-1 (n) union-junction comment dedup +
+// F-ISWR-2 (n) TimerEvent residual. Review doc
+// docs/tracku/reviews/rev-w25-fix-ipc-signal-wake.md; sidecar
+// kernel/logs/solo-integration/rev-w25-fix-ipc-signal-wake.cmd.txt;
+// evidence kernel/logs/rev-w25-fix-ipc-signal-wake/; TRACK-U
+// +1 END row `| rev-w25-fix-ipc-signal-wake |`. Decl at END --
+// every prior END-reaching reader carries the successor_admits
+// hatch.
+/* Re-aim (rev-w25-fix-ipc-signal-wake): this lane's END decl */
+pub mod r_rev_w25_fix_ipc_signal_wake;
+// Lane w25-audit-component-parser: record-only deep static audit of
+// the component manifest parse->validate->consume spine at tip
+// c6079fd3f -- verdict 0C/0M/1m/6n (F-CP-1..7). Doc
+// docs/tracku/AUDIT_COMPONENT_PARSER.md; findings rows under
+// `### audit-component-parser` in docs/tracku/AUDIT_FINDINGS.md;
+// evidence kernel/logs/audit-component-parser/; TRACK-U +1 END row
+// | audit-component-parser |. Decl at END -- every prior END-reaching
+// reader carries the successor_admits hatch.
+/* Re-aim (w25-audit-component-parser): this lane's END decl */
+pub mod r_audit_component_parser;
+
+// rev-w25-fix-pci-config (`lane/rev-w25-fix-pci-config`):
+// HOSTILE independent re-verification of the merged
+// w25-fix-pci-config heal at merge `adaf5a7cf` (PR #750;
+// heals docs/tracku/FIX_W25_PCI_CONFIG.md against
+// docs/tracku/reviews/w25-pci-config.md +
+// docs/audits/AUDIT-PCI-CONFIG-W1.md). Record-only lane;
+// review doc docs/tracku/reviews/rev-w25-fix-pci-config.md;
+// evidence kernel/logs/rev-w25-fix-pci-config/; sidecar
+// kernel/logs/solo-integration/rev-w25-fix-pci-config.cmd.txt;
+// TRACK-U +1 END row | w25-pci-config-rev |. Decl at END --
+/* Re-aim (rev-w25-fix-pci-config): this lane's END decl */
+pub mod r_rev_w25_fix_pci_config;
 
 // F-MAP-RET-1: acknowledgment before 4 KiB journal table-frame reclaim.
 /* Re-aim (w25-map-table-retention): chronological END decl */

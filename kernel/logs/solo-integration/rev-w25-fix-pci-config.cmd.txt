@@ -1,0 +1,80 @@
+TIMESTAMP: 2026-10-09T15:30Z
+RUNNER: Devin session (rev lane worktree
+/home/ubuntu/repos/veridian-os-rev-w25-fix-pci-config)
+BASE: adaf5a7cf2902f9e80dc2bfc4bd1aa53b3e5117d (wave1/integration tip =
+the merge under review, PR #750)
+BRANCH: lane/rev-w25-fix-pci-config
+PR: base wave1/integration
+VERDICT: CLEAN -- 0c/0M/0m/1n (finding F-PCFX-REV-1 n: phys_deny hint
+pushes via let _ = silently truncate at MAX_PHYS_DENY_WINDOWS; the
+fail-closed register path can never observe an over-bound list)
+
+HOSTILE METHOD: nothing from the reviewed chain was trusted. The merge
+was re-derived (parents c6079fd3f + afde28881; lane base 4c59d2645;
+all eight non-union kernel/src files byte-identical to the lane tip;
+every lane-added space.rs line survives the untyped-retype union; the
+lane delta is confined to its declared 9-file grant + records). Every
+F-PCI heal was re-read on the merged bytes; every census re-derived
+from live text; every records claim checked against git objects.
+
+REVIEW INVOCATION:
+  cd /tmp && RUST_MIN_STACK=16777216 \
+  R01A_HOST_REPO_ROOT=<worktree> CARGO_TARGET_DIR=<isolated> \
+  cargo test --manifest-path <worktree>/kernel/tests/r01a-host/Cargo.toml \
+  --lib r_rev_w25_fix_pci_config
+
+EVIDENCE:
+  kernel/logs/rev-w25-fix-pci-config/merge-fidelity.txt
+  kernel/logs/rev-w25-fix-pci-config/fpci-healed-sites.txt
+  kernel/logs/rev-w25-fix-pci-config/hostile-probes.txt
+  kernel/logs/rev-w25-fix-pci-config/censuses-rederived.txt
+  kernel/logs/rev-w25-fix-pci-config/records-verified.txt
+  kernel/logs/rev-w25-fix-pci-config/gate-rerun.txt
+
+GATES:
+  1. Own module -- verbatim tail (records-pin commit, LANE_HEAD frozen):
+
+     running 14 tests
+     ... 13 ok / defect_n_pcfxrev1_phys_deny_push_swallow FAILED
+     test result: FAILED. 13 passed; 1 failed; 0 ignored; 0 measured;
+                  14213 filtered out
+
+     EXPECTED-RED: defect_n_pcfxrev1_phys_deny_push_swallow asserts
+     the corrected state (no swallowed push on the deny build); red by
+     design until an integrator heal propagates or pre-bounds the
+     candidate count. Excluded from the green count and declared here.
+
+  2. Fix module re-run at merged tip (hostile re-verification of the
+     fix lane's own gate claim "12 passed") -- verbatim tail:
+
+     running 12 tests
+     test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured;
+                  14215 filtered out; finished in 0.02s
+
+     Re-derives clean: all 12 fix pins green at adaf5a7cf.
+
+  3. abi-freeze -- verbatim tail:
+
+     PASS: all 79 manifest-touching transition(s) since latest gated
+           manifest commit 3bb2feb4a4e3 are amendment-covered
+     PASS: frozen surface identical to committed manifest (regen
+           provenance verified)
+
+     ambient note: the run prints one internal FAIL line
+     @240cc1078e09 (evidence citation "decision
+     A-IPC5-1-ABSOLUTE-DEADLINE.md | wording" does not resolve) then
+     PASSes the same commit -- a historical marker artifact, not this
+     merge's surface.
+
+PAIRED ATTRIBUTION: this lane re-verifies `w25-fix-pci-config`
+(PR #750), which healed `w25-audit-pci-config` (PR #746). The audit
+pin's re-aimed healed-state asserts stand at merged tip; no audit-pin
+re-aims needed (its defect pins flipped on the heals by design).
+
+RESIDUALS:
+  - F-PCFX-REV-1 (n): let _ = phys_deny.push(...) x5 in
+    boot_resource_hints (main.rs:1451/:1473/:1486/:1495/:1506); a
+    >288-candidate firmware map (<=256 map regions + kernel/stack +
+    2 ramdisks + <=24 reserved_ranges + MCFG spans) under-denies
+    silently, MCFG ECAM spans dropping first.
+  - F-PCI-7/9/11/12 rulings verified standing on unchanged code.

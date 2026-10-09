@@ -1,0 +1,52 @@
+w25-audit-component-parser -- audited sites @ c6079fd3f1ad
+
+F-CP-1 (m) vacuous rights gate:
+  consumer.rs:69    const RIGHTS_ALL: u32 = 0x1F;
+  consumer.rs:303   validate_declared_grants(&parsed, RIGHTS_ALL)?;
+  validator.rs:255  if child_rights & !parent_rights != 0 -> RightsNotSubset
+  consumer.rs:292   a-comp-corr (F-COMP-1-3) disclosure comment
+
+F-CP-2 (n) InternalInvariant on valid input:
+  consumer.rs:434   ParsedSourceManifest V1/V2 arm -> InternalInvariant
+  consumer.rs:441   SourceEntrypoint::Linux arm -> InternalInvariant
+  consumer.rs:754   consume_and_spawn id arm -> InternalInvariant
+  consumer.rs:827   consume_collection_and_spawn id arm -> InternalInvariant
+
+F-CP-3 (n) flatten + dead gate:
+  consumer.rs:266   .map_err(|_| ManifestError::ManifestTruncated)?
+  consumer.rs:274   validator::validate_manifest_version(version)?; (dead)
+
+F-CP-4 (n) dropped declarations:
+  consumer.rs:318   grants: CapGrantSet::new()
+  consumer.rs:319   runtime: RuntimeSpec::default()
+  consumer.rs:320   isolation: IsolationPolicy::new(0)
+  types/component_model.rs:19-20  deferred-fill disclosure
+
+F-CP-5 (n) unwired aggregate validators:
+  validator.rs:146  validate_bounded_count
+  validator.rs:169  validate_root_task_uniqueness
+  validator.rs:196  validate_name_uniqueness
+  validator.rs:214  validate_acyclic (recursive dfs, bounded <=32)
+  validator.rs:267  validate_memory_quota
+  validator.rs:289  validate_ipc_allowlist_consistency
+  consumer.rs:842   open-coded seen_names dedupe
+  consumer.rs:850   validate_component_count(resolved.len()) (the only wired one)
+
+F-CP-6 (n) rights-map asymmetries:
+  consumer.rs:165   Connect => R|W
+  consumer.rs:166   Listen => R        (passive bind < active dial)
+  consumer.rs:169   Device Shared|Exclusive => R|W
+  consumer.rs:172   Invoke|Subscribe => R
+  consumer.rs:175   Compute Shared|Exclusive => R|W
+
+F-CP-7 (n) ustar early-EoA + first-match:
+  ustar.rs:43-45    header[0]==0 && header[1]==0 -> None (EoA)
+  ustar.rs:60       first exact-name match wins
+
+Honest negatives verified:
+  collection.rs:55  count bound -> seen_names write safe (HN-1)
+  ustar.rs:54       data_end bound precedes (size+511) pad (HN-2)
+  parser.rs         count_statement x3, mark_dup x5, checked_add/mul x2 each
+  consumer.rs       preflight validates all frames before spawn (HN-8)
+  consumer.rs       PINNED_COMPONENT_HASHES + SHA-256 + const-time verify (HN-9)
+  main.rs:1699      manifest.vcmf fetched from initramfs (runtime-supplied input)

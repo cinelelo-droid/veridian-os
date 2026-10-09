@@ -1,0 +1,9 @@
+w25-audit-component-parser -- census at lane head
+TRACK-U rows:                1,165
+lib.rs pub mod decls:        1,378
+r01a-host fn defect_ sites:  1,169 (1,162 prior + 7 this module)
+kernel/src loc (wc_loc):     167,501
+scope deep-walk:             32 files / 12,346 lines
+enumerated-only:             26 files / ~5,700 lines
+consumer.rs InternalInvariant: 12 sites
+parser.rs checked_add: 2, checked_mul: 2, count_statement: 3

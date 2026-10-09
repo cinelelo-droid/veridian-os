@@ -327,6 +327,37 @@ Hostile re-verification of the audit-ipc-endpoint chain -- CLEAN 0c/0M/0m/1n. Ev
 | ID | Sev | Finding | Site | Fix lane | Status |
 |----|-----|---------|------|----------|--------|
 | F-IE-REV-1 | n | audit pin bookkeeping raw END asserts displaced by successor landings (ambient verbatim-admit drift) | r_audit_ipc_endpoint.rs bookkeeping | -- | healed inline post-#749 by integrator (successor_admits hatches) | MERGED |
+
+### rev-w25-fix-ipc-signal-wake (PR #751)
+
+Hostile review of fix-w25-ipc-signal-wake (PR #747, merge 8da266a84) -- MERGE SOUND 0C/0M/0m/2n. F-IE-1 closure verified byte-exact (all 5 arms gen-checked, armed-gated); F-IE-4 ruling verified (reclaim wake sole survivor, kernel-spawned, cap-unreachable). Two n findings on the merge surface itself.
+
+| ID | Sev | Finding | Site | Fix lane | Status |
+|----|-----|---------|------|----------|--------|
+| F-ISWR-1 | n | #747 chronological-dedup union dropped ~125 verbatim-identical comment/blank lines (END-decl comment blocks across lanes) + 4 .gitignore lines; dedup UNSAFE for comment/text files | lib.rs END blocks + .gitignore | healed inline post-#751 by integrator (SequenceMatcher union vs P1) | MERGED |
+| F-ISWR-2 | n | TimerEvent keyed (vcpu_idx, cycle_deadline) generation-free -- narrow stale-expiry residual: a timer queued pre-reset can fire at post-reset vcpu | kernel/src/sched/timer.rs + vmx run loop | corr-w25-timer-genkey (queued) | OPEN |
+
+### audit-component-parser
+
+Component manifest parser/validator audit (32-file deep-walk census 12,346 lines: parse/{parser,error,limits,mod} + validator + validate/* + types/* + consumer + collection + ustar + policy; enumerated-only canonical/lifecycle/update_assessment + residue types, 26 files). Verdict 0C/0M/1m/6n. Grammar verified single-canonical-form; all arithmetic checked; pin integrity end-to-end; partial-consume fail-closed. All findings conditional on the Phase-6 mint being wired.
+
+| ID | Sev | Finding | Site | Fix lane | Status |
+|----|-----|---------|------|----------|--------|
+| F-CP-1 | m | only rights gate on the mint path is vacuous: `validate_declared_grants(&parsed, RIGHTS_ALL)` passes parent=0x1F so every closed-class capability request (internet-listen, shared-data RW, exclusive device/compute) passes declaration-time bounding unchecked; latent trap for the future DeriveFrom call site (disclosed F-COMP-1-3) | kernel/src/component/consumer.rs:69,303 + validator.rs:255 | -- | OPEN |
+| F-CP-2 | n | `InternalInvariant` sentinel reachable from valid input: V1/V2 manifest or V3 `linux_executable` manifest parses clean then hits InternalInvariant arms in the pin resolver + both consume paths (F-17a residual class) | kernel/src/component/consumer.rs:434,441,754,827 | -- | OPEN |
+| F-CP-3 | n | consume-step diagnostics flatten all ~30 ParseError classes to `ManifestTruncated` (incl. InputTooLarge where input is too LONG); post-parse `validate_manifest_version` is a dead gate (parser enforces the same set) | kernel/src/component/consumer.rs:266,274 | -- | OPEN |
+| F-CP-4 | n | declared policy surface parsed+validated then discarded: every ComponentEntry gets `CapGrantSet::new()` / `RuntimeSpec::default()` / `IsolationPolicy::new(0)` -- capability_requests and memory/cpu/storage limits have zero effect on the spawned entry | kernel/src/component/consumer.rs:318-320 + types/component_model.rs:19-20 | -- | OPEN |
+| F-CP-5 | n | aggregate validators unwired: validate_acyclic (recursive dfs, bounded 32) / name_uniqueness / root_task_uniqueness / memory_quota / ipc_allowlist_consistency exist only in tests; consumer open-codes dedupe+root+count instead -- duplicate-implementation drift surface | kernel/src/component/validator.rs:169,196,214,267,289 vs consumer.rs:833-853 | -- | OPEN |
+| F-CP-6 | n | capability_request_to_rights ignores access qualifiers: Listen->R vs Connect->R|W (passive bind gets fewer rights than active dial); Shared==Exclusive->R|W for device+compute; Invoke==Subscribe->R | kernel/src/component/consumer.rs:157-176 | -- | OPEN |
+| F-CP-7 | n | ustar find_file early-EoA (first NUL-byte pair) + first-match semantics: crafted initramfs can shadow the pinned member behind a fake-EoA block or front-run a same-named decoy -- both fail closed (InitramfsFileAbsent / HashMismatch), availability-only | kernel/src/component/ustar.rs:43-45,60 | -- | OPEN |
+
+### rev-w25-fix-pci-config (PR #753)
+
+Hostile re-verification of merge adaf5a7cf (w25-fix-pci-config chain) -- CLEAN 0c/0M/0m/1n. All F-PCI heal sites re-derived; merge fidelity byte-honest.
+
+| ID | Sev | Finding | Site | Fix lane | Status |
+|----|-----|---------|------|----------|--------|
+| F-PCFX-REV-1 | n | phys_deny push swallow -- a phys_deny-table-full push drops the denial silently (bounded; table is 16-deep) | platform/device_tree.rs phys_deny path | corr queued on next slot | OPEN |
 | F-UR-1 | M | carved phys reaches userspace unscrubbed -- `untyped.retype` is pure accounting (zero `write_bytes`), Frame arm mints bare `phys_base`, `SYS_FRAME_MAP` installs it raw, PMM never scrubs on alloc/free. `SYS_VSPACE_MAP_ANON` zeroes the identical hazard (F-22-13) -- retype is the unpatched sibling; any untyped-cap holder can read recycled phys contents | kernel/src/cap/untyped.rs:161-206, kernel/src/syscall/mod.rs:1898-2006 | w25-fix-untyped-retype | OPEN |
 | F-UR-2 | m | per-domain bound is untyped bytes while objects land in the single global CAP_SPACE registries (256 ep/notif/cnode/tcb): ~16 KiB of a 4 MiB bootstrap untyped fills the endpoint table -> cross-domain object-creation DoS, no per-domain quota | kernel/src/cap/space.rs:202-209 | w25-fix-untyped-retype | OPEN |
 | F-UR-3 | n | inverted non-RAM refusal message | untyped.rs:3091 | w25-fix-untyped-retype | OPEN (record) |
