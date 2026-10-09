@@ -129,7 +129,7 @@ mod tests {
     const FORK: &str = "1054b35f205d9dacad1be457fe10a6842106eb48";
     /// THIS lane's last records commit; sentinel until the
     /// freeze commit rides.
-    const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+    const LANE_HEAD: &str = "b1ed11252645705c6b85d7642ff647d15c2df13a";
 
     /// Declared record surfaces this lane may touch inside
     /// `FORK..LANE_HEAD` (evidence dir members ride the
