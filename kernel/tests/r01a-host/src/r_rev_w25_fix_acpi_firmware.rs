@@ -383,7 +383,7 @@ fn defect_m_w25acfix_rev2_root_and_body_ungated() {
     // declared-length body window pass through
     // phys_window_is_acpi_data, not just the 36-byte header.
     let sdt = read("kernel/src/acpi/sdt.rs");
-    let w = window(&sdt, "pub fn enumerate_root", "fn read_descriptor");
+    let w = window(&sdt, "fn enumerate_root", "fn read_descriptor");
     let root_read = w
         .find("read_descriptor(phys)")
         .expect("root read site gone");
@@ -405,7 +405,11 @@ fn defect_m_w25acfix_rev3_reserved_nondisjoint() {
     // BOTH classes -- acpi_data refuses Reserved-only cover, or
     // device_mmio stops treating every Reserved byte as aperture.
     let mm = read("kernel/src/mm/mod.rs");
-    let w = window(&mm, "pub fn phys_window_is_acpi_data", "const WELL_KNOWN");
+    let w = window(
+        &mm,
+        "pub fn phys_window_is_acpi_data",
+        "fn calculate_total_physical",
+    );
     let admits_reserved_in_acpi = w.contains("Reserved");
     let w2 = window(
         &mm,
