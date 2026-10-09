@@ -11851,6 +11851,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_close_range", /* Re-aim (corr-w25-close-range): corr pin mod admitted sorted */
         "r_corr_w25_copy_file_range", /* Re-aim (corr-w25-copy-file-range): corr pin mod admitted sorted */
         "r_corr_w25_corr_vu", /* Re-aim (corr-w25-corr-vu): corr pin mod admitted sorted */
+        "r_corr_w25_cur_rev", /* Re-aim (corr-w25-cur-rev): corr pin mod admitted sorted */
         "r_corr_w25_dns_resolve", /* Re-aim (corr-w25-dns-resolve): corr pin mod admitted sorted */
         "r_corr_w25_epoll", /* Re-aim (corr-w25-epoll): corr pin mod admitted sorted */
         "r_corr_w25_epoll_pwait2", /* Re-aim (corr-w25-epoll-pwait2): corr pin mod admitted sorted */
@@ -13501,6 +13502,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-w9-iommu-nested-shadow |", /* Re-aim (rev-w9-iommu-nested-shadow): review ledger row admitted sorted */
         "| rev-w10-ddenv-effective-scope |", /* Re-aim (rev-w10-ddenv-effective-scope): review ledger row admitted sorted */
         "| rev-w25-corr-untyped-rev |", /* Re-aim (rev-w25-corr-untyped-rev): review ledger row admitted sorted */
+        "| corr-w25-cur-rev |", /* Re-aim (corr-w25-cur-rev): corr ledger row admitted (pair-adjacent to the rev row) */
         "| rev-w25-fix-ipc-signal-wake |", /* Re-aim (rev-w25-fix-ipc-signal-wake): review ledger row admitted sorted */
         "| rev-w25-fix-untyped-retype |", /* Re-aim (rev-w25-fix-untyped-retype): review ledger row admitted sorted */
         "| corr-w25-untyped-rev |", /* Re-aim (integrator post-#764): seat restored -- union-eaten in the merge window */
@@ -29983,3 +29985,7 @@ pub mod r_rev_w25_fix_tlb_liveness;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (rev-w25-fix-acpi-firmware): this lane's END decl */
 pub mod r_rev_w25_fix_acpi_firmware;
+
+// END row | corr-w25-cur-rev |. Decl at END -- every prior decl before it.
+/* Re-aim (corr-w25-cur-rev): this lane's END decl */
+pub mod r_corr_w25_cur_rev;

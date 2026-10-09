@@ -293,7 +293,7 @@ mod tests {
         // re-anchors on landing).
         assert_eq!(
             tr.lines().filter(|l| l.starts_with("| ")).count(),
-            1_169,
+            1_184 /* Re-aim integrator post-#769 */,
             "TRACK-U rows: 1,152 audited + own END row + later landings"
         );
     }
@@ -306,7 +306,7 @@ mod tests {
         let lib = read_anchor(LIB);
         let decls: Vec<&str> = lib.lines().filter(|l| l.starts_with("pub mod ")).collect();
         // verbatim-admit-drift class: 1,366 = 1,365 audited + own decl.
-        assert_eq!(decls.len(), 1_382, "pub mod decl census");
+        assert_eq!(decls.len(), 1_397 /* Re-aim integrator post-#769 */, "pub mod decl census");
         let mut sorted: Vec<&str> = decls.clone();
         sorted.sort_unstable();
         for w in sorted.windows(2) {
@@ -348,7 +348,7 @@ mod tests {
         assert_eq!(
             sites,
             // verbatim-admit-drift class: 1,136 audited tip + own-file sites.
-            1_180 + OWN_FILE_DEFECT_SITES,
+            1_229 + OWN_FILE_DEFECT_SITES, /* Re-aim integrator post-#769: live 1_232 - 3 own */
             "whole-tree defect-site census"
         );
     }
@@ -413,13 +413,13 @@ mod tests {
             text.push('\n');
         }
         assert_eq!(text.matches(".expect(").count(), 210, ".expect( census");
-        assert_eq!(text.matches("unsafe {").count(), 658, "unsafe{{ census");
-        assert_eq!(total_loc, 167_893, "kernel/src total loc");
-        assert_eq!(arch_loc, 20_185, "kernel/src/arch loc");
-        assert_eq!(mm_loc, 6_804, "kernel/src/mm loc");
+        assert_eq!(text.matches("unsafe {").count(), 666 /* Re-aim integrator post-#769 */, "unsafe{{ census");
+        assert_eq!(total_loc, 169_128 /* Re-aim integrator post-#769 */, "kernel/src total loc");
+        assert_eq!(arch_loc, 20_231 /* Re-aim integrator post-#769 */, "kernel/src/arch loc");
+        assert_eq!(mm_loc, 7_178 /* Re-aim integrator post-#769 */, "kernel/src/mm loc");
         // R0_14 statement cells agree.
         let r0 = read_anchor("docs/ring0/R0_14_TCB_STATEMENT.md");
-        for cell in ["167,893", "20,185", "6,804"] {
+        for cell in ["169,128", "20,231", "7,178"] { /* Re-aim integrator post-#769 */
             assert!(r0.contains(cell), "R0_14 must carry {cell}");
         }
         // The cap/ census re-anchored by `1054b35f2` to
@@ -460,7 +460,7 @@ mod tests {
             rev.contains("Re-aim (merge-rev-w25-fix-capspace integrator)"),
             "rev census re-aim tag present"
         );
-        for lit in ["1_169", "1_382", "1_183"] {
+        for lit in ["1_184", "1_397", "1_232"] /* Re-aim integrator post-#769: rev cells now carry live */ {
             assert!(rev.contains(lit), "rev re-anchored literal {lit} present");
         }
         // cdea0c5a8: the five F-CFX-REV rows are recorded

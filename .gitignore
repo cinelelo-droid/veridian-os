@@ -3162,3 +3162,12 @@ kernel/logs/w13-virtio-rng/**/target/
 # rev-w25-fix-acpi-firmware sidecar rides kernel/logs/
 # solo-integration/ (not the lane's own dir):
 !kernel/logs/solo-integration/rev-w25-fix-acpi-firmware.cmd.txt
+# corr-w25-cur-rev evidence dir (the corrective lane's
+# evidence rides kernel/logs/corr-w25-cur-rev/; unbraced
+# twins follow because git wildmatch never expands braces in
+# gitignore):
+!kernel/logs/corr-w25-cur-rev/**/*.{log,txt}
+!kernel/logs/corr-w25-cur-rev/**/*.log
+!kernel/logs/corr-w25-cur-rev/**/*.txt
+# corr-w25-cur-rev sidecar rides kernel/logs/
+!kernel/logs/solo-integration/corr-w25-cur-rev.cmd.txt

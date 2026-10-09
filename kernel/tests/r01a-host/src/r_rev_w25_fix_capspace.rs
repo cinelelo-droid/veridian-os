@@ -556,7 +556,7 @@ mod tests {
         // edit, no row added).
         assert_eq!(
             tr.lines().filter(|l| l.starts_with("| ")).count(),
-            1_169,
+            1_184 /* Re-aim integrator post-#769 */,
             "TRACK-U row census drifted"
         );
         let lib = read_anchor(LIB_RS);
@@ -566,7 +566,7 @@ mod tests {
         // decl over the post-#738 base anchor at 1,366).
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_382,
+            1_397 /* Re-aim integrator post-#769 */,
             "pub mod decl census drifted"
         );
         let mut sites = 0usize;
@@ -585,7 +585,7 @@ mod tests {
         // corr-w25-fix-capspace-rev adds zero -- its pin-name
         // needles never spell the defect-pin fn-prefix literal).
         assert_eq!(
-            sites, 1_183,
+            sites, 1_232 /* Re-aim integrator post-#769: live defect-site census */,
             "defect-site census drifted"
         );
         // Cap-scope 8-file census (the audit's set).
@@ -607,7 +607,7 @@ mod tests {
         // add comment/arm lines inside cdt.rs + space.rs).
         // Re-aim (post-#750): 19,361 live (+41 -- w25-fix-pci-config's
         // declared-vector-count bind bound lands inside space.rs).
-        assert_eq!(scope, 19_361, "cap-scope line census drifted");
+        assert_eq!(scope, 19_521 /* Re-aim integrator post-#769: IVRS heal +27, pinned heals cumulative */, "cap-scope line census drifted");
     }
 
     /// This lane's own bookkeeping: doc shape + ids + ASCII,
@@ -654,9 +654,10 @@ mod tests {
             .iter()
             .position(|m| *m == "r_rev_w25_fix_capspace")
             .expect("MODS seat");
-        assert_eq!(mods[mi - 1], "r_rev_w25_fileio_persist");
-        // Re-aim (post-#751): r_rev_w25_fix_ipc_signal_wake sorts in.
-        assert_eq!(mods[mi + 1], "r_rev_w25_fix_ipc_signal_wake");
+        // Re-aim (integrator post-#769): r_rev_w25_fix_acpi_firmware sorted in.
+        assert_eq!(mods[mi - 1], "r_rev_w25_fix_acpi_firmware");
+        // Re-aim (integrator post-#769): component_parser sorted in ahead of ipc_signal_wake.
+        assert_eq!(mods[mi + 1], "r_rev_w25_fix_component_parser");
         let gi = read_anchor(GITIGNORE);
         for needle in [
             "!kernel/logs/rev-w25-fix-capspace/**/*.{log,txt}",

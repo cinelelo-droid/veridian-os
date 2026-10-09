@@ -547,7 +547,7 @@ mod tests {
         // dedup of the stale fix-comp-parser row.
         assert_eq!(
             tr.lines().filter(|l| l.starts_with("| ")).count(),
-            1_180,
+            1_184 /* Re-aim integrator post-#769 */,
             "TRACK-U row census drifted"
         );
         let lib = read_anchor(LIB_RS);
@@ -556,7 +556,7 @@ mod tests {
         // Re-aim (corr-w25-untyped-rev): +1 corr END decl.
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_392,
+            1_397 /* Re-aim integrator post-#769 */,
             "pub mod decl census drifted"
         );
         let mut sites = 0usize;
@@ -570,7 +570,7 @@ mod tests {
         // Verbatim-admit-drift: 1,161 live at the integrator
         // tip + this lane's 5 own sites (4 authored defect
         // pins + 1 self-referential census-code mention).
-        assert_eq!(sites, 1_214, "defect-site census drifted");
+        assert_eq!(sites, 1_232 /* Re-aim integrator post-#769 */, "defect-site census drifted");
         // Cap-scope 8-file census (the audit's set).
         let scope: usize = [
             "kernel/src/cap/capability.rs",
@@ -592,7 +592,7 @@ mod tests {
         // fork (predecessor merges) + 133 lane delta on
         // space.rs (F-UR-REV-1 dynamic window table +
         // F-UR-REV-2 quota arms + F-UR-REV-4 chunked scrub).
-        assert_eq!(scope, 19_494, "cap-scope line census drifted");
+        assert_eq!(scope, 19_521 /* Re-aim integrator post-#769: IVRS heal +27 in space.rs */, "cap-scope line census drifted");
     }
 
     /// kernel/src wc-loc census: total / arch / mm plus the
@@ -636,7 +636,7 @@ mod tests {
         // Re-aim (corr-w25-untyped-rev): 167,893 at this lane's
         // fork (predecessor merges) + 143 lane loc (space.rs
         // +133 net, main.rs +10) -- live recount.
-        assert_eq!(total_loc, 169_101, "kernel/src total loc");
+        assert_eq!(total_loc, 169_128 /* Re-aim integrator post-#769: IVRS heal */, "kernel/src total loc");
         assert_eq!(arch_loc, 20_231, "kernel/src/arch loc");
         assert_eq!(mm_loc, 7_178 /* Re-aim integrator post-#764 */, "kernel/src/mm loc");
     }
@@ -687,7 +687,8 @@ mod tests {
             .position(|m| *m == "r_rev_w25_fix_untyped_retype")
             .expect("MODS seat");
         // Re-aim (post-#753): r_rev_w25_fix_pci_config sorts in.
-        assert_eq!(mods[mi - 1], "r_rev_w25_fix_pci_config");
+        // Re-aim (integrator post-#769): fix_tlb_liveness sorted in between.
+        assert_eq!(mods[mi - 1], "r_rev_w25_fix_tlb_liveness");
         assert_eq!(mods[mi + 1], "r_rev_w25_fix_vspace_ucv");
         let gi = read_anchor(GITIGNORE);
         for needle in [
