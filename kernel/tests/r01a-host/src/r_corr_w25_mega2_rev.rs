@@ -55,7 +55,7 @@ mod tests {
     const BASE: &str = "0ca9b81570e000383841138a1ac0605f1e4c9804";
     /// The corr lane's own content head -- pins diff the literal
     /// lane window `BASE..LANE_HEAD`, never a moving HEAD.
-    const LANE_HEAD: &str = "TBD_LANE_HEAD";
+    const LANE_HEAD: &str = "f620bdd2c7ed85c4e1385e4fd21590f371f95f13";
     /// The audit doc's pinned tree (verbatim from the doc header).
     const PIN: &str = "1f5e79d429abf5d428276bebb446a262aa1dc890";
     const AUDIT_DOC: &str = "docs/tracku/AUDIT_MEGA2.md";
