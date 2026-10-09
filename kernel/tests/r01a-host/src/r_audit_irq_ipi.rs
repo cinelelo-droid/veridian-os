@@ -70,7 +70,7 @@ mod tests {
     /// The records-pin commit that fills this constant rides above it
     /// and is not counted as the lane's authored surface (mega2
     /// convention).
-    const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+    const LANE_HEAD: &str = "dd37d48c7b2fbd1a7454f607b77f64e182f2bb91";
 
     /// The deep-walk census set (15 files) -- the recount runs over
     /// exactly this list, so the doc's totals are re-derivable and
@@ -277,7 +277,7 @@ mod tests {
         let f = s.find("33..=151 => {").expect("IRQ arm drifted");
         let w = &s[f..s.len().min(f + 900)];
         assert!(
-            w.contains("level") || w.contains("trigger"),
+            w.contains("level"),
             "F-IRQ-6 healed: the ISR mask is conditioned on trigger mode"
         );
     }

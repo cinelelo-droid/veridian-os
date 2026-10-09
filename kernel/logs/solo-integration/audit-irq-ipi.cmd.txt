@@ -1,0 +1,2 @@
+# w25-audit-irq-ipi -- lane contract sidecar (record-only audit)
+# Placeholder: gate tails patched verbatim after the post-LANE_HEAD re-run.
