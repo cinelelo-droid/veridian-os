@@ -644,8 +644,11 @@ mod spawn {
             }
         };
 
-        // 4g: scheduler thread.
-        let thread_idx = crate::sched::scheduler::create_user_thread(
+        // 4g: scheduler thread. Thread-table exhaustion (alloc_slot's
+        // 4..MAX_THREADS scan) maps onto the same internal-invariant
+        // failure as the other spawn legs; every frame dies with the
+        // page tables in the destroy walk.
+        let thread_idx = match crate::sched::scheduler::create_user_thread(
             name,
             128,
             entry,
@@ -655,7 +658,13 @@ mod spawn {
             0,
             0,
             root_cap.clone(),
-        );
+        ) {
+            Some(idx) => idx,
+            None => {
+                unwind_spawn(vspace, vspace_generation, Some(root_cap.object_handle()), &[]);
+                return Err(ManifestError::InternalInvariant);
+            }
+        };
 
         // 4h: record in the BootSet.
         let mut name_bytes = [0u8; 64];

@@ -2103,6 +2103,7 @@ unsafe fn table_mut(phys: PhysAddr) -> &'static mut [u64; 512] {
         .as_u64()
         .checked_add(DIRECT_MAP_OFFSET)
         .expect("table_mut: phys + DIRECT_MAP_OFFSET overflow");
+    // SAFETY: `phys` names a PMM-owned, direct-mapped EPT table frame per the contract above; `virt` checked non-wrapping.
     unsafe { &mut *(virt as *mut [u64; 512]) }
 }
 
@@ -2198,6 +2199,7 @@ unsafe fn read_cr3() -> u64 {
 /// so a reflected (or re-delivered) #PF lands with the faulting
 /// linear address the exit recorded verbatim.
 pub unsafe fn write_cr2(value: u64) {
+    // SAFETY: `mov cr2, {}` -- privileged op; operands/options declare the effects.
     unsafe {
         asm!("mov cr2, {}", in(reg) value, options(nostack));
     }

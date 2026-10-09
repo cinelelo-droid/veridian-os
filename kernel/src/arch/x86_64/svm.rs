@@ -946,6 +946,7 @@ unsafe fn npt_table_mut(phys: PhysAddr) -> &'static mut [u64; 512] {
         .as_u64()
         .checked_add(DIRECT_MAP_OFFSET)
         .expect("npt_table_mut: phys + DIRECT_MAP_OFFSET overflow");
+    // SAFETY: `phys` names a PMM-owned, direct-mapped NPT table frame per the walk contract above; `virt` checked non-wrapping.
     unsafe { &mut *(virt as *mut [u64; 512]) }
 }
 
@@ -1108,10 +1109,8 @@ impl VmcbPage {
         let control = self.read_int_control()?;
         self.set_int_control(control & !(1 << 8))?;
         self.set_int_vector(0)?;
-        unsafe {
             self.write_u64(0x68, 0)?;
             self.write_u64(0xa8, 0)
-        }
     }
 
     /// Phase 29 (DQ-29-8): arm the MISC1 INTR/NMI intercepts so a host
@@ -1851,6 +1850,7 @@ impl SvmInterceptBitmaps {
             // The Linux device model owns guest port I/O and APIC MSRs.
             // Keep unrelated MSRs native: VMCB VMLOAD/VMSAVE owns STAR,
             // LSTAR, CSTAR, SFMASK and KERNEL_GS_BASE across vCPU switches.
+            // SAFETY: `maps.iopm.virt` names the just-allocated IOPM span (IOPM_ORDER=2 -> 16 KiB covers the 12 KiB map) before any alias exists.
             unsafe { core::ptr::write_bytes(maps.iopm.virt as *mut u8, 0xff, 12 * 1024); }
             for msr in [0x1b, 0x6e0, 0xc0000080, 0xc0000100, 0xc0000101] {
                 maps.intercept_msr(msr, true, true, true)?;

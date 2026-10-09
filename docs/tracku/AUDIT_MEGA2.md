@@ -11703,3 +11703,16 @@ Verdicts: CONFIRMED-USER-PANIC / SUSPECT / BOOT-ONLY / INVARIANT / OK / TEST-SCO
 | 320 | shr | observe | INVARIANT-PROTECTED | const shift 18<64 | `target, icr, recipients, (value >> 18) & 3, if x2 { icr >> 32 } else { icr >> 56` |
 | 320 | shr | observe | INVARIANT-PROTECTED | const shift 18<64 | `target, icr, recipients, (value >> 18) & 3, if x2 { icr >> 32 } else { icr >> 56` |
 | 340 | unwrap_or | observe | OK | Option/sentinel default on internal value (not Result discard) | `vector: eoi_vector.unwrap_or(0),` |
+
+## Corrective addendum (corr-w25-audit-mega2)
+
+Lane `corr-w25-audit-mega2` (branch `corr/w25-audit-mega2`, base
+`a31977f0344d0eab0a687b5c53754b4ee9815fcc`) healed the two OPEN P3
+doc-gap findings below. Doc:
+`docs/tracku/CORR_W25_AUDIT_MEGA2.md`; sidecar
+`kernel/logs/solo-integration/corr-w25-audit-mega2.cmd.txt`.
+
+| finding | severity | status | heal |
+| --- | --- | --- | --- |
+| F-MG2-2 | P3 | CLOSED | `// SAFETY:` comment naming the true per-site invariant added above all 147 sites (146 commented; one dead `unsafe {}` in `svm.rs::reset_init_delivery` removed instead -- it wrapped two safe `write_u64` calls). Undocumented-unsafe recount now 0; `unsafe {` census 658 -> 657. |
+| F-MG2-3 | P3 | CLOSED | `create_user_thread`/`create_kernel_thread` now return `Option<usize>` with `alloc_slot()?`; the three boot callers updated (consumer maps `None` onto `unwind_spawn`+`Err(InternalInvariant)`; loader + reclaim carry bound-named `.expect` boot asserts). `.expect(` census net-zero at 216. |

@@ -11784,6 +11784,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w24_third_reset_bound", /* Re-aim (corr-w24-third-reset-bound): corr pin mod admitted sorted */
         "r_corr_w24_virtio_rng", /* Re-aim (corr-w24-virtio-rng): corr pin mod admitted sorted */
         "r_corr_w25_acct", /* Re-aim (corr-w25-acct): corr pin mod admitted sorted */
+        "r_corr_w25_audit_mega2", /* Re-aim (corr-w25-audit-mega2): corr pin mod admitted sorted */
         "r_corr_w25_blk_write_path", /* Re-aim (corr-w25-blk-write-path): corr pin mod admitted sorted */
         "r_corr_w25_bpf", /* Re-aim (corr-w25-bpf): corr pin mod admitted sorted */
         "r_corr_w25_cachestat", /* Re-aim (corr-w25-cachestat): corr pin mod admitted sorted */
@@ -13666,6 +13667,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-aio |", /* Re-aim (w25-aio): this lane's ledger row admitted sorted */
         "| w25-aio-rev |", /* Re-aim (rev-w25-aio): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-audit-mega2 |", /* Re-aim (w25-audit-mega2): this lane's ledger row admitted sorted */
+        "| corr-w25-audit-mega2 |", /* Re-aim (corr-w25-audit-mega2): corr ledger row admitted pair-adjacent to the audit row */
         "| w25-blk-write-path |", /* Re-aim (w25-blk-write-path): this lane's ledger row admitted sorted */
         "| w25-blk-write-path-rev |", /* Re-aim (rev-w25-blk-write-path): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-boot-deposit |", /* Re-aim (w25-boot-deposit): this lane's ledger row admitted sorted */
@@ -29108,6 +29110,21 @@ pub mod r_audit_merge25_w1;
 // hatch.
 /* Re-aim (rev-w25-broker-dropbomb): this lane's END decl */
 pub mod r_rev_w25_broker_dropbomb;
+
+// Lane `corr-w25-audit-mega2`: the corrective leg closing
+// F-MG2-2 (147 undocumented unsafe blocks -> per-site
+// `// SAFETY:` invariants, one dead svm.rs wrapper removed)
+// and F-MG2-3 (raw `create_*_thread` `alloc_slot().expect`
+// -> `Option<usize>` + fallible callers) from the
+// w25-audit-mega2 exhaustive audit (PR #716). Doc
+// docs/tracku/CORR_W25_AUDIT_MEGA2.md; sidecar
+// kernel/logs/solo-integration/corr-w25-audit-mega2.cmd.txt;
+// evidence kernel/logs/corr-w25-audit-mega2/; TRACK-U +1
+// END row | corr-w25-audit-mega2 |. Decl at END -- every
+// prior END-reaching reader carries the successor_admits
+// hatch.
+/* Re-aim (corr-w25-audit-mega2): this lane's END decl */
+pub mod r_corr_w25_audit_mega2;
 
 // w25-audit-mega2: exhaustive four-set kernel audit over kernel/src
 // at pinned tip 1f5e79d42 (10,479 sites, every site semantically

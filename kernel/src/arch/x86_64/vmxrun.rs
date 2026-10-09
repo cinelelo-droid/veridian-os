@@ -190,6 +190,7 @@ pub(crate) fn vcpu_run(
     vmcs: &mut vmx::Vmcs,
     regs: &mut VmxRegsImage,
 ) -> Result<VmExit, VmmError> {
+    // SAFETY: `vm` names the pinned live `VmObject` per `vcpu_run`'s contract; shared reborrow for the capability probe.
     let caps = match unsafe { &(*vm).backend_state } {
         VmBackendState::Vmx { caps } => *caps,
         _ => return Err(VmmError::ProbeFailed("vmx vcpu on non-vmx vm")),
@@ -209,6 +210,7 @@ pub(crate) fn vcpu_run(
     if !caps.unrestricted_guest {
         return Err(VmmError::MissingCapability("unrestricted_guest"));
     }
+    // SAFETY: `gmem` names the pinned live `GuestMemoryObject` per `vcpu_run`'s contract; exclusive reborrow for the EPT pointer.
     let ept = match unsafe { &mut (*gmem).backend_state } {
         GmemBackendState::Vmx { ept } => ept,
         _ => return Err(VmmError::ProbeFailed("vmx vcpu on non-vmx gmem")),
@@ -237,10 +239,12 @@ pub(crate) fn vcpu_run(
     // controls block rather than inside it.
     vmx::configure_vmcs_msr_swap(vmcs).map_err(|e| vmx_err_to_vmm(e, "vmcs msr swap failed"))?;
 
+    // SAFETY: `vcpu` names the pinned live object per `vcpu_run`'s contract; `init_pending` read under the latch `run` holds.
     let init_pending = unsafe { (*vcpu).init_pending };
     if init_pending {
         vmcs.sregs.reset_init_delivery();
     }
+    // SAFETY: `vcpu` names the pinned live object per `vcpu_run`'s contract; `ever_entered` read under the held latch.
     let first_entry = vmcs_clear || !unsafe { (*vcpu).ever_entered } || init_pending;
     if first_entry {
         // W15 (syscall-delivery): the arm marker -- the swap machinery
@@ -290,6 +294,7 @@ pub(crate) fn vcpu_run(
             .map_err(|e| vmx_err_to_vmm(e, "vmcs regs apply failed"))?;
     }
 
+    // SAFETY: `vcpu` names the pinned live object per `vcpu_run`'s contract; `init_pending` write under the held latch.
     unsafe {
         (*vcpu).init_pending = false;
     }
@@ -298,7 +303,9 @@ pub(crate) fn vcpu_run(
     // a HLT exit into `VmExit::Pause` (the VMX analogue of the SVM
     // arm's HLT-intercept fold — unconditional HLT exiting is already
     // armed, so no control write is needed).
+    // SAFETY: `vcpu` names the pinned live object per `vcpu_run`'s contract; `pause_pending` read under the held latch.
     let pause_consumed = unsafe { (*vcpu).pause_pending };
+    // SAFETY: `vcpu` names the pinned live object per `vcpu_run`'s contract; `pause_pending` write under the held latch.
     unsafe { (*vcpu).pause_pending = false; }
 
     // W9 (native-halt-console): consume the injected-interrupt doors
@@ -318,6 +325,7 @@ pub(crate) fn vcpu_run(
     // external interrupt is async. Real hardware takes the exception
     // first regardless of commit order, so the head promotes any
     // queued exception ahead of an armed async event.
+    // SAFETY: `vcpu` names the pinned live object per `vcpu_run`'s contract; the staged-channel consume mutates fields under the held latch.
     let (inject_vector, exc, staged_slot) = unsafe {
         let staged = (*vcpu).staged_inject.take();
         let mut head_code = if staged.is_some() {
@@ -561,6 +569,7 @@ pub(crate) fn vcpu_run(
                 // vmx.rs); RFLAGS rides the regs image already applied.
                 // F-W16NB-REV-3: the read fails CLOSED -- u64::MAX has
                 // every block bit set, so a phantom read defers.
+                // SAFETY: callee contract -- executing in VMX operation; a current VMCS was loaded by `ensure_current_vmcs` above.
                 let guest_intst = unsafe { vmx::vmread_field(0x4824) }.unwrap_or(u64::MAX);
                 if guest_intst == u64::MAX {
                     // W17: the fail-closed phantom persisted across an
@@ -579,6 +588,7 @@ pub(crate) fn vcpu_run(
                 // recorded exit kind -- the VMCS activity field reads
                 // ACTIVE after a HLT exit, so 0x4826 cannot tell a parked
                 // guest.
+                // SAFETY: `vcpu` names the pinned live object per `vcpu_run`'s contract; `last_exit_hlt` read under the held latch.
                 let halted = unsafe { (*vcpu).last_exit_hlt };
                 let mut intst = guest_intst;
                 if halted && guest_intst & 0xf != 0 {
@@ -597,6 +607,7 @@ pub(crate) fn vcpu_run(
                     // halted NMI-handler's wake must leave bit3 armed
                     // or a second NMI nests inside the first.
                     if guest_intst != u64::MAX {
+                        // SAFETY: callee contract -- executing in VMX operation with the current VMCS; 0x4824 is the guest-interruptibility field.
                         unsafe {
                             let _ = vmx::vmwrite_field(0x4824, guest_intst & !0x7);
                         }
@@ -615,6 +626,7 @@ pub(crate) fn vcpu_run(
                     // that boundary exit forward. The tail and the staged
                     // park are exclusive defer channels -- a vector never
                     // lives in two places.
+                    // SAFETY: `vcpu` names the pinned live object per `vcpu_run`'s contract; tail requeue mutates staged fields under the held latch.
                     unsafe {
                         // F-W16PF-REV-7: the same vector never lives
                         // twice in the tail -- a copy already queued
@@ -694,6 +706,7 @@ pub(crate) fn vcpu_run(
                             vector,
                             intst,
                             halted as u64,
+                            // SAFETY: callee contract -- VMX operation, current VMCS; 0x681E is the guest-RIP field.
                             unsafe { vmx::vmread_field(0x681E) }.unwrap_or(0)
                         );
                     }
@@ -711,6 +724,7 @@ pub(crate) fn vcpu_run(
                 // NMI: not IF-maskable, but a blocked-by-NMI shadow defers
                 // -- staged UNARMED (the window exit certifies ext-int
                 // readiness only, F-W16NB-REV-2).
+                // SAFETY: callee contract -- VMX operation, current VMCS; 0x4824 is the guest-interruptibility field.
                 let intst = unsafe { vmx::vmread_field(0x4824) }.unwrap_or(u64::MAX);
                 if intst == u64::MAX {
                     // W17: same fail-closed phantom, NMI arm.
@@ -741,6 +755,7 @@ pub(crate) fn vcpu_run(
         None => (0, 0),
     };
     if deferred_vector.is_some() {
+        // SAFETY: `vcpu` names the pinned live object per `vcpu_run`'s contract; deferred-vector park writes under the held latch.
         unsafe {
             // W17 (inject-starvation): a parked vector that survives a
             // bounded number of consume passes without landing demotes
@@ -877,6 +892,7 @@ pub(crate) fn vcpu_run(
                 "[HYP] w16 del vec={:#x} ty={} rip={:#x}",
                 intr_info & 0xff,
                 (intr_info >> 8) & 7,
+                // SAFETY: callee contract -- VMX operation, current VMCS; 0x681E is the guest-RIP field.
                 unsafe { vmx::vmread_field(0x681E) }.unwrap_or(0)
             );
         }
@@ -884,13 +900,17 @@ pub(crate) fn vcpu_run(
 
     #[cfg(feature = "guest-apic-bus")]
     let mut apic_claim = crate::vm::guest_apic_runtime::claim(vm,
+        // SAFETY: `vcpu` names the pinned live object per `vcpu_run`'s contract; `table_slot` read under the held latch.
         unsafe { (*vcpu).table_slot as usize },
+        // SAFETY: callee contract -- VMX operation, current VMCS; 0x6820 is the guest-RFLAGS field.
         unsafe { vmx::vmread_field(0x6820) }.map_err(|e| vmx_err_to_vmm(e, "ICR flags read"))?,
+        // SAFETY: callee contract -- VMX operation, current VMCS; 0x4824 is the guest-interruptibility field.
         unsafe { vmx::vmread_field(0x4824) }.map_err(|e| vmx_err_to_vmm(e, "ICR shadow read"))?,
         intr_info & (1 << 31) != 0);
     #[cfg(feature = "guest-apic-bus")]
     let intr_info = if apic_claim.encoding() != 0 {
         let info = apic_claim.encoding();
+        // SAFETY: callee contract -- VMX operation, current VMCS; 0x4016 is the VM-entry interruption-information write.
         unsafe { vmx::vmwrite_field(0x4016, info) }
             .map_err(|e| vmx_err_to_vmm(e, "ICR entry write"))?;
         info
@@ -913,6 +933,7 @@ pub(crate) fn vcpu_run(
     // print shows the pre-write shadow against the fresh load.
     {
         static W20_PDPTR_CENSUS: AtomicU64 = AtomicU64::new(0);
+        // SAFETY: callee contract -- VMX operation, current VMCS; `f` names an encoded VMCS field.
         let rd = |f: u64| unsafe { vmx::vmread_field(f) }.unwrap_or(0);
         let cr0_l = rd(vmx::VMCS_GUEST_CR0);
         let cr4_l = rd(vmx::VMCS_GUEST_CR4);
@@ -1004,6 +1025,7 @@ pub(crate) fn vcpu_run(
     // stashed qualification inside the interrupts-off window so the
     // delivered/re-delivered #PF -- and any in-handler continuation
     // entry -- lands with guest CR2 intact.
+    // SAFETY: `vcpu` names the pinned live object per `vcpu_run`'s contract; `reported_pf_qual` read under the held latch.
     let guest_cr2 = unsafe { (*vcpu).reported_pf_qual };
     let status = if first_entry {
         // SAFETY: callee contract -- `vmlaunch_entry` asm entry; `frame` names the live exit image.
@@ -1039,6 +1061,7 @@ pub(crate) fn vcpu_run(
         // (error 7) names a write this run path just made -- dump the
         // event-delivery + entry-control surfaces so the bad field is
         // evidence, not a guess.
+        // SAFETY: callee contract -- VMX operation, current VMCS; `f` names an encoded VMCS field.
         let rd = |f: u64| unsafe { vmx::vmread_field(f) }.unwrap_or(0xffff_ffff_ffff_ffff);
         crate::serial_println!(
             "[HYP] entry-fail ctl: ii={:#x} ec={:#x} intst={:#x} act={:#x} pdbg={:#x} proc={:#x} proc2={:#x} bmp={:#x} ent={:#x} ptm={:#x} msl={:#x}",
@@ -1069,6 +1092,7 @@ pub(crate) fn vcpu_run(
         // silently losing the inject. Same silent-loss class as
         // the deferred latch, on the surface that contract missed.
         if intr_info & (1u64 << 31) != 0 && inject_vector.is_some() {
+            // SAFETY: `vcpu` names the pinned live object per `vcpu_run`'s contract; entry-fail relatch writes staged fields under the held latch.
             unsafe {
                 (*vcpu).staged_inject = inject_vector;
                 (*vcpu).staged_inject_code = exc
@@ -1119,6 +1143,7 @@ pub(crate) fn vcpu_run(
     let entry_failed = ctx.reason & (1u64 << 31) != 0;
     #[cfg(feature = "guest-apic-bus")]
     if !entry_failed {
+        // SAFETY: callee contract -- VMX operation, current VMCS; 0x4408 is the IDT-vectoring field.
         let vectoring = unsafe { vmx::vmread_field(0x4408) }
             .map_err(|e| vmx_err_to_vmm(e, "ICR vectoring read"))?;
         // w25-inj-fixes (F-INJ-2): a valid IDT-vectoring word means
@@ -1134,6 +1159,7 @@ pub(crate) fn vcpu_run(
         // vectoring names the CLAIMED bus delivery, which the
         // complete below restores -- a legacy copy would double it.
         if apic_claim.encoding() == 0 && vectoring & (1u64 << 31) != 0 {
+            // SAFETY: callee contract -- VMX operation + current VMCS for the vmread; `vcpu` pinned live, relatch writes under the held latch.
             unsafe {
                 let interrupted = (vectoring & 0xff) as u8;
                 let code = if vectoring & 0x800 != 0 {
@@ -1185,6 +1211,7 @@ pub(crate) fn vcpu_run(
     // inject path. A deferred vector is never armed, so this can
     // never collide with the re-park above.
     if entry_failed && intr_info & (1u64 << 31) != 0 && inject_vector.is_some() {
+        // SAFETY: `vcpu` names the pinned live object per `vcpu_run`'s contract; entry-fail relatch writes staged fields under the held latch.
         unsafe {
             (*vcpu).staged_inject = inject_vector;
             (*vcpu).staged_inject_code = exc
@@ -1368,6 +1395,7 @@ pub(crate) fn vcpu_run(
     // fold, exactly like the SVM arm's `svm_exitcode_to_vmexit`
     // precedence — but VMX has no host INTR intercept this lane, so the
     // mid-flight kick only lands via the next entry's generic consume.
+    // SAFETY: `vcpu` names the pinned live object per `vcpu_run`'s contract; atomic kick consume under the held latch.
     if unsafe { (*vcpu).kick_pending.swap(false, Ordering::AcqRel) } {
         // w25-inj-fixes (F-INJ-4): same designation lifetime as the
         // SVM twin and the entry consumes -- `inject_dest` is
@@ -1415,6 +1443,7 @@ pub(crate) fn vcpu_run(
         crate::vm::vmx_exit_reason_to_vmexit(&record)
     };
     if let VmExit::Exception { vector: 14, .. } = exit {
+        // SAFETY: `vcpu` names the pinned live object per `vcpu_run`'s contract; `reported_pf_qual` write under the held latch.
         unsafe { (*vcpu).reported_pf_qual = Some(record.qualification) };
     }
     Ok(exit)

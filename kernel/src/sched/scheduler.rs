@@ -1747,6 +1747,11 @@ pub fn init() {
 }
 
 /// Create a new user thread.
+///
+/// F-MG2-3: returns `None` when the thread table is exhausted
+/// (`alloc_slot` scans `4..MAX_THREADS`, MAX_THREADS=256). Callers
+/// are boot paths today; the door path routes through the managed
+/// `create_managed_user_thread` fallible variant.
 pub fn create_user_thread(
     name: &str,
     priority: u8,
@@ -1757,8 +1762,8 @@ pub fn create_user_thread(
     rsi: u64,
     user_arg0: u64,
     cspace: crate::cap::capability::Capability,
-) -> usize {
-    let idx = alloc_slot().expect("[SCHED] No free thread slots!");
+) -> Option<usize> {
+    let idx = alloc_slot()?;
     let stack_top = get_kernel_stack_top(idx);
 
     let mut tcb = Tcb::new(name);
@@ -1801,7 +1806,7 @@ pub fn create_user_thread(
     r01e_trace_tcb("TCB_ENQUEUE", idx);
     #[cfg(feature = "r01e-tcb-pf-diagnostic")]
     crate::serial_println!("[R01E] TCB mapping validated");
-    idx
+    Some(idx)
 }
 
 /// G-19-1 / R-20-1: create a kernel-mode thread — an ordinary scheduled
@@ -1815,8 +1820,8 @@ pub fn create_kernel_thread(
     name: &str,
     priority: u8,
     entry: extern "C" fn() -> !,
-) -> usize {
-    let idx = alloc_slot().expect("[SCHED] No free thread slots!");
+) -> Option<usize> {
+    let idx = alloc_slot()?;
     let stack_top = get_kernel_stack_top(idx);
 
     let mut tcb = Tcb::new(name);
@@ -1847,7 +1852,7 @@ pub fn create_kernel_thread(
         idx,
         stack_top
     );
-    idx
+    Some(idx)
 }
 
 /// Create an inactive managed user thread.

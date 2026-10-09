@@ -368,6 +368,7 @@ pub fn dump_held_ring() {
 /// will not cause undefined hardware behavior.
 #[inline(always)]
 unsafe fn outb(port: u16, value: u8) {
+    // SAFETY: `out dx, al` -- privileged port write to the caller-named valid port; operands/options declare the effects.
     unsafe {
         core::arch::asm!(
             "out dx, al",
@@ -385,6 +386,7 @@ unsafe fn outb(port: u16, value: u8) {
 #[inline(always)]
 unsafe fn inb(port: u16) -> u8 {
     let value: u8;
+    // SAFETY: `in al, dx` -- privileged port read from the caller-named valid port; operands/options declare the effects.
     unsafe {
         core::arch::asm!(
             "in al, dx",
