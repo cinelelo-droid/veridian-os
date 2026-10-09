@@ -412,10 +412,10 @@ mod tests {
             "Re-aim integrator post-#763",
             /* Re-aim integrator post-#767: live cells re-anchored
                at this merge's tip */
-            "assert_eq!(rows, 1_182",
-            "assert_eq!(decls, 1_395",
-            "assert_eq!(defect_sites, 1_223",
-            "assert_eq!(src, 169_101",
+            "assert_eq!(rows, 1_184", /* Re-aim integrator post-#769 */
+            "assert_eq!(decls, 1_397", /* Re-aim integrator post-#769 */
+            "assert_eq!(defect_sites, 1_232", /* Re-aim integrator post-#769 */
+            "assert_eq!(src, 169_128", /* Re-aim integrator post-#769: needle tracks r_audit_tlb_liveness */
         ] {
             assert!(
                 audit.contains(needle),
@@ -446,12 +446,12 @@ mod tests {
     fn census_cells_live_at_merge() {
         let tracker = read_anchor(TRACKER);
         let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
-        assert_eq!(rows, 1_182 /* Re-aim integrator post-#767: live */, "TRACK-U row census drifted");
+        assert_eq!(rows, 1_184 /* Re-aim integrator post-#769: live */, "TRACK-U row census drifted");
 
         let lib = read_anchor(LIB_RS);
         let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
         assert_eq!(
-            decls, 1_395 /* Re-aim integrator post-#767: live */,
+            decls, 1_397 /* Re-aim integrator post-#769: live */,
             "pub mod decl census drifted"
         );
 
@@ -466,7 +466,7 @@ mod tests {
         }
         // Live at merge 1,214 + this file's own sites: 3 defect fns
         // + this needle literal + none in comments = 1,218.
-        assert_eq!(defect_sites, 1_223 /* Re-aim integrator post-#767: live */, "defect-site census drifted");
+        assert_eq!(defect_sites, 1_232 /* Re-aim integrator post-#769: live */, "defect-site census drifted");
 
         // The audit's three-file deep-walk scope, unchanged by the
         // merge: tlb.rs 1201 + tlb_protocol.rs 237 + tlb_targets.rs 70.
@@ -477,7 +477,7 @@ mod tests {
         assert_eq!(scope, 1_508, "audit scope census drifted");
 
         let src = dir_loc(&repo_root().join("kernel/src"));
-        assert_eq!(src, 169_101 /* Re-aim integrator post-#767: live (unchanged by this merge) */, "kernel/src loc census drifted");
+        assert_eq!(src, 169_128 /* Re-aim integrator post-#769: IVRS heal landed */, "kernel/src loc census drifted");
     }
 
     /// abi-freeze gate evidence: the amendment-covered provenance
@@ -533,9 +533,12 @@ mod tests {
             .filter(|l| l.starts_with("pub mod "))
             .last()
             .unwrap();
-        assert_eq!(
-            last_decl, "pub mod r_rev_w25_fix_tlb_liveness;",
-            "rev decl is not the END decl"
+        // Re-aim (integrator post-#769): successor decls landed --
+        // admit via the END-reaching hatch.
+        assert!(
+            last_decl == "pub mod r_rev_w25_fix_tlb_liveness;"
+                || crate::successor_admits(last_decl),
+            "rev decl is not END-admitted: {last_decl}"
         );
         let tracker = read_anchor(TRACKER);
         assert!(

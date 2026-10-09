@@ -11851,6 +11851,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_close_range", /* Re-aim (corr-w25-close-range): corr pin mod admitted sorted */
         "r_corr_w25_copy_file_range", /* Re-aim (corr-w25-copy-file-range): corr pin mod admitted sorted */
         "r_corr_w25_corr_vu", /* Re-aim (corr-w25-corr-vu): corr pin mod admitted sorted */
+        "r_corr_w25_cur_rev", /* Re-aim (corr-w25-cur-rev): corr pin mod admitted sorted */
         "r_corr_w25_dns_resolve", /* Re-aim (corr-w25-dns-resolve): corr pin mod admitted sorted */
         "r_corr_w25_epoll", /* Re-aim (corr-w25-epoll): corr pin mod admitted sorted */
         "r_corr_w25_epoll_pwait2", /* Re-aim (corr-w25-epoll-pwait2): corr pin mod admitted sorted */
@@ -12367,6 +12368,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_file_mmap", /* Re-aim (rev-w25-file-mmap): review pin mod admitted sorted */
         "r_rev_w25_fifo_pipe", /* Re-aim (rev-w25-fifo-pipe): review pin mod admitted sorted */
         "r_rev_w25_fileio_persist", /* Re-aim (rev-w25-fileio-persist): review pin mod admitted sorted */
+        "r_rev_w25_fix_acpi_firmware", /* Re-aim (rev-w25-fix-acpi-firmware): review pin mod admitted sorted */
         "r_rev_w25_fix_capspace", /* Re-aim (rev-w25-fix-capspace): review pin mod admitted sorted */
         "r_rev_w25_fix_component_parser", /* Re-aim (rev-w25-fix-component-parser): review pin mod admitted sorted */
         "r_rev_w25_fix_ipc_signal_wake", /* Re-aim (rev-w25-fix-ipc-signal-wake): review pin mod admitted sorted */
@@ -13501,6 +13503,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-w9-iommu-nested-shadow |", /* Re-aim (rev-w9-iommu-nested-shadow): review ledger row admitted sorted */
         "| rev-w10-ddenv-effective-scope |", /* Re-aim (rev-w10-ddenv-effective-scope): review ledger row admitted sorted */
         "| rev-w25-corr-untyped-rev |", /* Re-aim (rev-w25-corr-untyped-rev): review ledger row admitted sorted */
+        "| corr-w25-cur-rev |", /* Re-aim (corr-w25-cur-rev): corr ledger row admitted (pair-adjacent to the rev row) */
         "| rev-w25-fix-ipc-signal-wake |", /* Re-aim (rev-w25-fix-ipc-signal-wake): review ledger row admitted sorted */
         "| rev-w25-fix-untyped-retype |", /* Re-aim (rev-w25-fix-untyped-retype): review ledger row admitted sorted */
         "| corr-w25-untyped-rev |", /* Re-aim (integrator post-#764): seat restored -- union-eaten in the merge window */
@@ -13850,6 +13853,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-fileio-persist |", /* Re-aim (w25-fileio-persist): this lane's ledger row admitted sorted */
         "| w25-fileio-persist-rev |", /* Re-aim (rev-w25-fileio-persist): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-fix-acpi-firmware |", /* Re-aim (w25-fix-acpi-firmware): this lane's ledger row admitted sorted */
+        "| rev-w25-fix-acpi-firmware |", /* Re-aim (rev-w25-fix-acpi-firmware): review ledger row admitted (pair-adjacent to the impl row) */
         "| w25-fix-capspace-rev |", /* Re-aim (rev-w25-fix-capspace): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-fix-capspace-rev |", /* Re-aim (corr-w25-fix-capspace-rev): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-fix-component-parser |", /* Re-aim (w25-fix-component-parser): this lane's ledger row admitted sorted */
@@ -29974,7 +29978,19 @@ pub mod r_rev_w25_corr_untyped_rev;
 // | w25-fix-tlb-liveness-rev |. Decl at END -- every prior
 /* Re-aim (rev-w25-fix-tlb-liveness): this lane's END decl */
 pub mod r_rev_w25_fix_tlb_liveness;
-// Lane corr-w25-fix-tlb-rev (corr/w25-fix-tlb-rev): the corrective
+// Lane rev-w25-fix-acpi-firmware: hostile re-verification of the
+// merged w25-fix-acpi-firmware heals (PR #764, merge eb4d5a78e).
+// Review doc docs/tracku/reviews/w25-fix-acpi-firmware.md; sidecar
+// kernel/logs/solo-integration/rev-w25-fix-acpi-firmware.cmd.txt;
+// evidence kernel/logs/rev-w25-fix-acpi-firmware/; TRACK-U +1 END
+// row | rev-w25-fix-acpi-firmware |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (rev-w25-fix-acpi-firmware): this lane's END decl */
+pub mod r_rev_w25_fix_acpi_firmware;
+
+// END row | corr-w25-cur-rev |. Decl at END -- every prior decl before it.
+/* Re-aim (corr-w25-cur-rev): this lane's END decl */
+pub mod r_corr_w25_cur_rev;// Lane corr-w25-fix-tlb-rev (corr/w25-fix-tlb-rev): the corrective
 // closure of the two open production findings left by
 // rev-w25-fix-tlb-liveness (merged PR #767). F-FTLB-REV-1:
 // register_online_cpu_index now consults QUARANTINED_TLB_CPUS and
@@ -29992,3 +30008,4 @@ pub mod r_rev_w25_fix_tlb_liveness;
 // reader carries the successor_admits hatch.
 /* Re-aim (corr-w25-fix-tlb-rev): this lane's END decl */
 pub mod r_corr_w25_fix_tlb_rev;
+
