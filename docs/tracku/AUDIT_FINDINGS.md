@@ -172,6 +172,13 @@ Consolidated defect queue from the external static-audit agents (gpt6.1 sol), ve
 | F-MG2-REV-4 | m | site-line drift ~5% rows +/-1..3 (preview line vs actual site) | docs/tracku/AUDIT_MEGA2.md | corr-w25-mega2-rev | OPEN |
 | F-MG2-REV-5 | n | uncommented-unsafe count 147 vs independent recount 143 + per-fn verdict inconsistency + 166,284 vs 166,286 line total | docs/tracku/AUDIT_MEGA2.md | corr-w25-mega2-rev | OPEN |
 
+## w25-audit-virtio-dev findings (PR #724, VMM virtio emulation surface audit)
+
+| F-VD-1 | P3 | `SPEC_MAX_TOTAL_BYTES` (1<<32) declared in vmm_smoke virtio queue.rs but never enforced -- walk_chain accumulates to ~2^47; used.len truncates u64->u32 (blk.rs:599, net.rs:565). Accounting-only, no memory safety; kernel chain.rs:255 enforces the bound -- VMM mirror is the gap | vmm_smoke/src/virtio/queue.rs:55,171,755-757,832-834 | fix-w25-virtio-dev | OPEN |
+| F-VD-2 | P3 | MMIO emulation applies device effect before retire commit (linux_leg.rs:2914-2984): Write/Rmw/Xchg arms call dev.write() then w11_write_gpr + vcpu_reg_write RIP; failed writeback re-faults+replays -> Rmw/Xchg double-apply. Missing link: no guest-controlled input reaches the writeback calls -- SUSPECT | kernel/src/boot/linux_leg.rs:2880-2990 | fix-w25-virtio-dev | OPEN (SUSPECT -- ordering hazard) |
+| F-VD-3 | n | virtio-console service_rx early-outs on rx_len()==0 before checking queue engine exists (console.rs:370-372) vs net's opposite order (net.rs:493-499) -- doorbell NPF on unconfigured RX queue silently ignored instead of NotifyUnconfiguredQueue + NEEDS_RESET. Benign inconsistency | vmm_smoke console.rs:370-372 vs net.rs:493-499 | fix-w25-virtio-dev | OPEN |
+| F-VD-4 | n | msix_decide gates MSI-X on enable+MEM decode+nonzero table but NOT PCI_COMMAND.BUS_MASTER -- delivers interrupts to guest that cleared BME (spec deviation, informational) | vmm_smoke pci.rs msix_decide | fix-w25-virtio-dev | OPEN |
+
 ## Prior kernel-defect queue (closed)
 
 F-CFG-8 (capability-scan bound) — MERGED @2dcf8d5df · F-INJ-2/3/4 (event injection) — MERGED @7db54d663 · F-ENUM-6 (x2APIC VERSION read-only) — MERGED @4e5512139 · F-TMR-6 — closed previously.
