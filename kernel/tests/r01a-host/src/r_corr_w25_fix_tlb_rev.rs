@@ -234,7 +234,10 @@ mod tests {
         // The charged leg is the commit-chain closure seated after
         // the idempotency audit comment (smp.rs:2289) -- an earlier
         // same-named closure exists at :1748 and is not the one.
-        let audit = pos(&smp, "// Idempotency audit (commit-chain effect publishers):");
+        let audit = pos(
+            &smp,
+            "// Idempotency audit (commit-chain effect publishers):",
+        );
         assert_ne!(audit, usize::MAX, "idempotency audit comment missing");
         let after = &smp[audit..];
         let publish = window(after, "let publish_tlb = || {", "};");
