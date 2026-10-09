@@ -199,6 +199,7 @@ mod tests {
             }
             SendResult::Blocked => panic!("bound waiter must pop"),
             SendResult::WouldBlock => unreachable!("blocking send never resolves would-block"),
+            SendResult::FaultRecorded => unreachable!("send() never records a fault"),
         }
         assert_eq!(ep.pop_recv().map(|p| p.idx), None);
         assert_eq!(ep.take_last_delivered().map(|p| p.idx), Some(0));
@@ -231,6 +232,7 @@ mod tests {
             }
             SendResult::Blocked => panic!("a suspended waiter still pops"),
             SendResult::WouldBlock => unreachable!("blocking send never resolves would-block"),
+            SendResult::FaultRecorded => unreachable!("send() never records a fault"),
         }
         assert_eq!(ep.take_last_delivered().map(|p| p.idx), Some(0));
     }

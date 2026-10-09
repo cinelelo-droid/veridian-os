@@ -1806,6 +1806,10 @@ pub mod sched {
             /// of an endpoint wait.
             pub bound_notification: Option<crate::cap::capability::ObjectHandle>,
             pub ipc_notified: bool,
+            /// fix-w25-fault-entry mirror field: the thread's tid --
+            /// `send_fault` records it on the fault notification for
+            /// the receiver-side provenance word.
+            pub tid: u64,
         }
 
         impl TestTcb {
@@ -1838,6 +1842,7 @@ pub mod sched {
                     ipc_reply_lost: false,
                     bound_notification: None,
                     ipc_notified: false,
+                    tid: 0,
                 }
             }
         }
@@ -3189,6 +3194,9 @@ mod tests {
             }
             ReceiveResult::Blocked => panic!("first sender should be queued"),
             ReceiveResult::WouldBlock => unreachable!("blocking recv reported WouldBlock"),
+            ReceiveResult::FaultNotification { .. } => {
+                panic!("no fault was recorded")
+            }
         }
         match endpoint.receive(3) {
             ReceiveResult::Received {
@@ -3201,6 +3209,9 @@ mod tests {
             }
             ReceiveResult::Blocked => panic!("third sender should remain queued"),
             ReceiveResult::WouldBlock => unreachable!("blocking recv reported WouldBlock"),
+            ReceiveResult::FaultNotification { .. } => {
+                panic!("no fault was recorded")
+            }
         }
         assert_eq!(endpoint.send_head(), None);
         assert_eq!(THREADS[1].lock().as_ref().unwrap().tcb.prev_blocked, None);
@@ -3231,6 +3242,9 @@ mod tests {
             }
             SendResult::Blocked => panic!("receiver should be queued"),
             SendResult::WouldBlock => unreachable!("blocking send reported WouldBlock"),
+            SendResult::FaultRecorded => {
+                unreachable!("send() never records a fault")
+            }
         }
         assert_eq!(endpoint.recv_head(), None);
         assert_eq!(THREADS[1].lock().as_ref().unwrap().tcb.prev_blocked, None);
@@ -3280,6 +3294,9 @@ mod tests {
                         SendResult::WouldBlock => {
                             unreachable!("blocking send reported WouldBlock")
                         }
+                        SendResult::FaultRecorded => {
+                            unreachable!("send() never records a fault")
+                        }
                     },
                     2 | 3 => match endpoint.receive(operation) {
                         ReceiveResult::Received {
@@ -3292,6 +3309,9 @@ mod tests {
                         ReceiveResult::Blocked => {}
                         ReceiveResult::WouldBlock => {
                             unreachable!("blocking recv reported WouldBlock")
+                        }
+                        ReceiveResult::FaultNotification { .. } => {
+                            panic!("no fault was recorded")
                         }
                     },
                     _ => unreachable!(),
@@ -12015,7 +12035,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_fix_w25_loader", /* Re-aim (fix-w25-loader): sorted module admit */
         "r_fix_w25_tlb_liveness", /* Re-aim (w25-fix-tlb-liveness): sorted module admit */
         "r_fix_w25_untyped_retype", /* Re-aim (w25-fix-untyped-retype): sorted module admit */
-
+        "r_fix_w25_fault_entry", /* Re-aim (fix-w25-fault-entry): sorted module admit */
         "r_fix_w25_pci_config", /* Re-aim (w25-fix-pci-config): sorted module admit */
         "r_fix_w25_sched_smp", /* Re-aim (fix-w25-sched-smp): sorted module admit */
         "r_fix_w25_vmexit_dispatch", /* Re-aim (w25-fix-vmexit-dispatch): sorted module admit */
@@ -13302,6 +13322,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| sweep-ext-virtq |", /* Re-aim (sweep-ext-virtq): pair-adjacent ROWS admit after the swept union */
         "| ext-vmcs-state |",      /* Re-aim (ext-vmcs-state): sorted row admit */
         "| fabric-hygiene |", /* Re-aim (fabric-hygiene): this lane's ledger row admitted sorted */
+        "| fix-w25-fault-entry |", /* Re-aim (fix-w25-fault-entry): this lane's ledger row admitted sorted */
         "| fp-rev-1 |",
         "| g17-assistant-mutate |",
         "| g18-multitool |",
@@ -30082,3 +30103,25 @@ pub mod r_audit_fault_entry;
 // | w25-sched-smp |. Decl at END -- every prior decl before it.
 /* Re-aim (fix-w25-sched-smp): this lane's END decl */
 pub mod r_fix_w25_sched_smp;
+
+// Lane fix-w25-fault-entry: heals the ten OPEN findings
+// F-FE-1..10 of audit-fault-entry (PR #774; doc
+// docs/tracku/AUDIT_FAULT_ENTRY.md) -- a persistent
+// endpoint-side fault notification (pending_fault slot +
+// send_fault door + FaultNotification receive arms across
+// SYS_RECV/NBRECV/REPLY_RECV), SMEP|SMAP in host CR4
+// (CPUID.7.0:EBX gated) with stac/clac-bracketed usercopy,
+// a committed-fastpath marker + generation re-verify at
+// gs:[112]/gs:[120]/gs:[128], redirect-first #PF/#GP
+// ordering, fail-closed unhandled_interrupt for
+// architected vectors, the IDT-stub swapgs-window
+// invariant, syscall_frame cleared on dispatch exit, the
+// cpu-indexed stale-arm sweep, and the dead
+// KERNEL_GS_BASE save pair removed. Lane doc
+// docs/tracku/FIX_W25_FAULT_ENTRY.md; sidecar kernel/logs/
+// solo-integration/fix-w25-fault-entry.cmd.txt; evidence
+// kernel/logs/fix-w25-fault-entry/; TRACK-U +1 END row
+// | fix-w25-fault-entry |. Decl at END -- every prior
+// decl before it.
+/* Re-aim (fix-w25-fault-entry): this lane's END decl */
+pub mod r_fix_w25_fault_entry;

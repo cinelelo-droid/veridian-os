@@ -507,19 +507,15 @@ pub fn usercopy_recovery_self_test() {
 /// `frame.rip` through real mutability instead of re-deriving a `*mut`
 /// write handle from a live shared reference (F-PU-2, w25-ucv-aliasing).
 pub extern "C" fn general_protection_handler(frame: &mut InterruptFrame) {
-    // DEBUG: Unconditional print to catch ALL #GP faults
-    crate::serial_println!(
-        "[#GP DEBUG] RIP={:#x} CS={:#x} err={:#x} RSP={:#x}",
-        frame.rip,
-        frame.cs,
-        frame.error_code,
-        frame.rsp
-    );
-    // Intercept kernel GP faults inside the current CPU's armed usercopy
-    // window and recover gracefully. Only redirect when the faulting RIP
-    // is inside the [start, end) interval recorded by the copy routine;
-    // otherwise a nested fault in another kernel context would be misdirected
-    // to the usercopy recovery label.
+    // fix-w25-fault-entry (F-FE-5): recovery FIRST -- the armed
+    // usercopy redirect must run before any serial diagnostic. A
+    // `rep movsb` fault under an in-flight copy could otherwise
+    // deadlock on the print lock while the recovery arm stands armed.
+    // Intercept kernel GP faults inside the current CPU's armed
+    // usercopy window and recover gracefully. Only redirect when the
+    // faulting RIP is inside the [start, end) interval recorded by
+    // the copy routine; otherwise a nested fault in another kernel
+    // context would be misdirected to the usercopy recovery label.
     if frame.cs & 3 != 3 {
         if let Some(recover_rip) =
             usercopy_redirect_target(crate::mm::tlb::current_cpu_index(), frame.rip)
@@ -531,6 +527,14 @@ pub extern "C" fn general_protection_handler(frame: &mut InterruptFrame) {
         }
     }
 
+    // DEBUG: Unconditional print to catch ALL #GP faults
+    crate::serial_println!(
+        "[#GP DEBUG] RIP={:#x} CS={:#x} err={:#x} RSP={:#x}",
+        frame.rip,
+        frame.cs,
+        frame.error_code,
+        frame.rsp
+    );
     if handle_user_fault(frame, 0) {
         return;
     }
@@ -579,6 +583,26 @@ pub extern "C" fn page_fault_handler(frame: &mut InterruptFrame) {
     crate::serial::emergency_write_hex(frame.error_code);
     crate::serial::emergency_write_str("\n");
 
+    // fix-w25-fault-entry (F-FE-5): recovery FIRST -- the armed
+    // usercopy redirect must be consulted before the diagnostic
+    // block: a `rep movsb` fault taken through the print path could
+    // deadlock on the serial lock while the copy's own recovery arm
+    // stands ready. Only redirect when the faulting RIP is in the
+    // [start, end) window the copy armed; the same misdirection guard
+    // as before (a nested handler's unrelated kernel #PF must not
+    // ride the recovery label).
+    if frame.cs & 3 != 3 {
+        if let Some(recover_rip) =
+            usercopy_redirect_target(crate::mm::tlb::current_cpu_index(), frame.rip)
+        {
+            // Redirect by rewriting the faulting RIP through the &mut
+            // frame handle owned since the dispatch boundary.
+            frame.rip = recover_rip;
+            crate::syscall::record_page_fault();
+            return;
+        }
+    }
+
     #[cfg(feature = "r01e-tcb-pf-diagnostic")]
     crate::sched::scheduler::r01e_note_page_fault(frame, faulting_address);
 
@@ -591,23 +615,6 @@ pub extern "C" fn page_fault_handler(frame: &mut InterruptFrame) {
         frame.error_code,
         frame.rsp
     );
-
-    // Intercept kernel #PF only when it occurs inside the armed usercopy
-    // window. The faulting RIP must be in [start, end); this prevents
-    // misdirecting an unrelated kernel #PF (e.g. inside a nested interrupt
-    // handler that ran while `rep movsb` was interrupted) to the usercopy
-    // recovery path.
-    if frame.cs & 3 != 3 {
-        if let Some(recover_rip) =
-            usercopy_redirect_target(crate::mm::tlb::current_cpu_index(), frame.rip)
-        {
-            // Redirect by rewriting the faulting RIP through the &mut
-            // frame handle owned since the dispatch boundary.
-            frame.rip = recover_rip;
-            crate::syscall::record_page_fault();
-            return;
-        }
-    }
 
     crate::syscall::record_page_fault();
 
@@ -731,6 +738,16 @@ pub extern "C" fn unhandled_interrupt(frame: &InterruptFrame) {
         frame.vector,
         frame.rip
     );
+    // fix-w25-fault-entry (F-FE-6): fail-CLOSED for architected
+    // vectors (0-31). The IDT wires stubs for every vector, so a
+    // delivery here is a reserved-vector (21-31) or unwired exception
+    // delivery -- printing and returning resumes the faulting RIP and
+    // livelocks on the same delivery. Halt like the wired doors.
+    // Vectors 32+ are IRQ space: a stray line is benign -- EOI was
+    // already issued and the print is the record.
+    if frame.vector < 32 {
+        halt_loop();
+    }
 }
 
 // ─── Userland Exception Routing ──────────────────────────────────────────
@@ -827,8 +844,12 @@ fn handle_user_fault(frame: &InterruptFrame, fault_addr: u64) -> bool {
     // REV-01: the retained handler cap resolves only while it names the
     // exact live endpoint on a live edge — a stale cap (recycled slot or
     // revoked edge) is inert and falls back to the default handler.
+    // fix-w25-fault-entry (F-FE-1/F-FE-2): the fault door — a
+    // persistent endpoint-side record when no receiver is parked, so
+    // the faulting thread never joins the send queue and the
+    // insert-then-withdraw node-steal window cannot exist.
     let send_result = crate::cap::space::with_endpoint_mut(&fault_handler, |ep| {
-        ep.send(current_idx, msg, 0)
+        ep.send_fault(current_idx, msg, 0)
     });
 
     match send_result {
@@ -888,23 +909,20 @@ fn handle_user_fault(frame: &InterruptFrame, fault_addr: u64) -> bool {
             crate::sched::scheduler::block_current(crate::sched::tcb::ThreadState::Faulted);
             true
         }
-        Some(crate::ipc::endpoint::SendResult::Blocked) => {
-            // a-ipc-corr (F-IPC-1-7): the forward queued but no live
-            // receiver exists — a node left linked parks undeliverable
-            // (the revalidation gates can never pass a Faulted mark)
-            // and would ghost-pop a spurious wake into a later peer.
-            // Pop it back out before the Faulted park so a later-armed
-            // handler sees park_faulted-equivalent semantics. Runs
-            // outside every scheduler hold: CAP_SPACE may not nest
-            // under CQ+THREADS.
-            crate::cap::space::remove_thread_from_ipc_queues(current_idx);
+        Some(crate::ipc::endpoint::SendResult::FaultRecorded) => {
+            // fix-w25-fault-entry (F-FE-1/F-FE-2): no receiver was
+            // parked — the notification is recorded on the endpoint's
+            // `pending_fault` slot and the next receive arm consumes
+            // it. The faulting thread never entered the queue, so
+            // there is nothing to withdraw: park Faulted directly.
             crate::sched::scheduler::block_current(crate::sched::tcb::ThreadState::Faulted);
             true
         }
-        // IPC-FASE2: `ep.send` never produces WouldBlock — the poll
-        // variant `send_nb` owns that result.
-        Some(crate::ipc::endpoint::SendResult::WouldBlock) => {
-            unreachable!("blocking send reported WouldBlock")
+        // IPC-FASE2: `send_fault` reports only Delivered or
+        // FaultRecorded — a queued/poll shape is a broken invariant.
+        Some(crate::ipc::endpoint::SendResult::WouldBlock)
+        | Some(crate::ipc::endpoint::SendResult::Blocked) => {
+            unreachable!("fault send reported a queued/poll result")
         }
         // F-ARCH-REV-1-3 (arch-r1-corr): `with_endpoint_mut` returned
         // `None` — the registered handler cap is stale or dead (revoked

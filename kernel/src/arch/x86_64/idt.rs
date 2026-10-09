@@ -90,6 +90,23 @@ macro_rules! isr_with_error {
     };
 }
 
+// fix-w25-fault-entry (F-FE-7): the F-22-12 swapgs-window invariant
+// applies on the IDT stub side exactly as on the syscall door
+// (arch/x86_64/syscall.rs documents it for the post-swapgs ->
+// pre-sysretq window). Between `swapgs` and `iretq` below -- and
+// symmetrically between a ring-3 entry's `swapgs` and the Rust
+// handler's first gs-relative access -- KERNEL_GS already names the
+// USER's GS base while a kernel-cs frame is still executing. ANY
+// gs-relative access in that window reads user GS, never the
+// kernel's CPU_LOCAL table. This stub performs none in either
+// window (the only gs-touching instruction is `swapgs` itself,
+// gated on the iretq frame's cs&3), and that is asserted
+// structurally: adding a gs-relative op between a `swapgs` and the
+// matching `iretq`/`call` boundary here is a fault-class bug -- it
+// would dereference an attacker-controlled GS base. Keep the
+// window empty; the syscall-side counterpart carries the same
+// contract comment so both doors state it at the asm site.
+//
 // SAFETY: `naked` -- the asm body is the whole routine; register effects are explicit.
 #[unsafe(naked)]
 extern "C" fn isr_common_stub() {
