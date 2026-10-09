@@ -81,7 +81,7 @@ mod tests {
     /// records-pin commit that fills this constant rides above it and
     /// is not counted as the lane's authored surface (mega2
     /// convention).
-    const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+    const LANE_HEAD: &str = "5eb9da839fd6ef440a2bde367f334fc284c14d68";
 
     const LANE_DOC: &str = "docs/tracku/reviews/rev-w25-audit-ipc-endpoint.md";
     const AUDIT_DOC: &str = "docs/audits/AUDIT-IPC-ENDPOINT-W1.md";
@@ -188,7 +188,10 @@ mod tests {
         assert!(fie3.contains("OPEN"), "F-IE-3 not OPEN");
         // The audit's own records: TRACK-U row + evidence dir.
         let tracker = read_anchor(TRACKER);
-        assert!(tracker.contains("| audit-ipc-endpoint |"), "audit row missing");
+        assert!(
+            tracker.contains("| audit-ipc-endpoint |"),
+            "audit row missing"
+        );
         let ev = anchor_path("kernel/logs/audit-ipc-endpoint");
         for f in [
             "wake-sites.txt",
@@ -260,7 +263,9 @@ mod tests {
     fn fie1_generation_at_resolve_time() {
         let space = read_anchor(SPACE_RS);
         // SignalDelivery carries generation in both waiter variants.
-        let enum_at = space.find("enum SignalDelivery").expect("SignalDelivery enum");
+        let enum_at = space
+            .find("enum SignalDelivery")
+            .expect("SignalDelivery enum");
         let region = &space[enum_at..enum_at + 4000];
         for needle in ["QueueWaiter", "BoundWaiter", "generation: u64"] {
             assert!(region.contains(needle), "SignalDelivery missing {needle}");
@@ -275,7 +280,10 @@ mod tests {
             "PoppedPeer drops generation"
         );
         let irq = read_anchor(INTERRUPTS_RS);
-        assert!(irq.contains("p.generation"), "interrupts p.generation in scope");
+        assert!(
+            irq.contains("p.generation"),
+            "interrupts p.generation in scope"
+        );
         // The gen-exact fix fns exist.
         let sched = read_anchor(SCHED_RS);
         for needle in [
@@ -299,8 +307,18 @@ mod tests {
         let scm = read_anchor(SCHED_MOD_RS);
         assert_eq!(sm.matches("reply_owed = Some").count(), 9, "mod.rs arms");
         assert_eq!(ar.matches("reply_owed = Some").count(), 23, "arch arms");
-        assert_eq!(scm.matches("reply_owed = Some").count(), 2, "sched/mod arms");
-        for rel in [SYSCALL_MOD_RS, ARCH_SYSCALL_RS, SCHED_MOD_RS, SPACE_RS, ENDPOINT_RS] {
+        assert_eq!(
+            scm.matches("reply_owed = Some").count(),
+            2,
+            "sched/mod arms"
+        );
+        for rel in [
+            SYSCALL_MOD_RS,
+            ARCH_SYSCALL_RS,
+            SCHED_MOD_RS,
+            SPACE_RS,
+            ENDPOINT_RS,
+        ] {
             assert!(
                 !read_anchor(rel).contains("reply_owed.is_none()"),
                 "{rel} gained an is_none guard"
@@ -378,7 +396,9 @@ mod tests {
             "endpoint blocked_on writes"
         );
         assert_eq!(
-            read_anchor(NOTIFICATION_RS).matches(".blocked_on = ").count(),
+            read_anchor(NOTIFICATION_RS)
+                .matches(".blocked_on = ")
+                .count(),
             3,
             "notif blocked_on writes"
         );
@@ -582,8 +602,7 @@ mod tests {
             .expect("a pub mod decl")
             .trim();
         assert!(
-            last_mod == "pub mod r_rev_w25_audit_ipc_endpoint;"
-                || successor_admits(last_mod),
+            last_mod == "pub mod r_rev_w25_audit_ipc_endpoint;" || successor_admits(last_mod),
             "the END decl block carries this pin"
         );
         assert!(lib.contains("pub mod r_rev_w25_audit_ipc_endpoint;"));
@@ -591,10 +610,7 @@ mod tests {
             lib.contains("\"r_rev_w25_audit_ipc_endpoint\""),
             "MODS admit"
         );
-        assert!(
-            lib.contains("\"| audit-ipc-endpoint-rev |\""),
-            "ROWS admit"
-        );
+        assert!(lib.contains("\"| audit-ipc-endpoint-rev |\""), "ROWS admit");
         // Sorted MODS seat: "r_rev_w25_aio" <
         // "r_rev_w25_audit_ipc_endpoint" < "r_rev_w25_audit_mega2".
         let pos = |n: &str| {
@@ -611,8 +627,7 @@ mod tests {
         // "| audit-ipc-endpoint-rev |" < "| audit-kvcache-1 |".
         let my_row = pos("\"| audit-ipc-endpoint-rev |\"");
         assert!(
-            pos("\"| audit-ipc-endpoint |\"") < my_row
-                && my_row < pos("\"| audit-kvcache-1 |\""),
+            pos("\"| audit-ipc-endpoint |\"") < my_row && my_row < pos("\"| audit-kvcache-1 |\""),
             "ROWS insert not pair-adjacent"
         );
         // .gitignore negations for the evidence dir + sidecar
@@ -627,20 +642,14 @@ mod tests {
             assert!(gi.contains(needle), ".gitignore negation: {needle}");
         }
         for path in [SELF_RS, LANE_DOC, SIDECAR] {
-            let bytes = read_anchor(path)
-                .bytes()
-                .filter(|b| !b.is_ascii())
-                .count();
+            let bytes = read_anchor(path).bytes().filter(|b| !b.is_ascii()).count();
             assert_eq!(bytes, 0, "{path} carries non-ASCII bytes");
         }
-        for line in lib
-            .lines()
-            .filter(|l| {
-                l.contains("r_rev_w25_audit_ipc_endpoint")
-                    || l.contains("rev-w25-audit-ipc-endpoint")
-                    || l.contains("audit-ipc-endpoint-rev")
-            })
-        {
+        for line in lib.lines().filter(|l| {
+            l.contains("r_rev_w25_audit_ipc_endpoint")
+                || l.contains("rev-w25-audit-ipc-endpoint")
+                || l.contains("audit-ipc-endpoint-rev")
+        }) {
             assert!(line.is_ascii(), "non-ASCII lane line in lib.rs");
         }
     }

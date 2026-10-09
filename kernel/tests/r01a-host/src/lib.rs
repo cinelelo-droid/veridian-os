@@ -12279,6 +12279,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_acct", /* Re-aim (rev-w25-acct): review pin mod admitted sorted */
         "r_rev_w25_acpi_poweroff", /* Re-aim (rev-w25-acpi-poweroff): review pin mod admitted sorted */
         "r_rev_w25_aio", /* Re-aim (rev-w25-aio): review pin mod admitted sorted */
+        "r_rev_w25_audit_ipc_endpoint", /* Re-aim (rev-w25-audit-ipc-endpoint): review pin mod admitted sorted */
         "r_rev_w25_audit_mega2", /* Re-aim (rev-w25-audit-mega2): review pin mod admitted sorted */
         "r_rev_w25_blk_write_path", /* Re-aim (rev-w25-blk-write-path): review pin mod admitted sorted */
         "r_rev_w25_bpf", /* Re-aim (rev-w25-bpf): review pin mod admitted sorted */
@@ -12947,6 +12948,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-iommu-1 |",
         "| audit-ipc-1 |",
         "| audit-ipc-endpoint |", /* Re-aim (audit-ipc-endpoint): this lane's ledger row admitted sorted */
+        "| audit-ipc-endpoint-rev |", /* Re-aim (rev-w25-audit-ipc-endpoint): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| audit-kvcache-1 |",
         "| audit-leftover-1 |",
         "| audit-llm-1 |",
@@ -29556,3 +29558,17 @@ pub mod r_audit_ipc_endpoint;
 // successor_admits hatch.
 /* Re-aim (audit-merge-29-w1): this lane's END decl */
 pub mod r_audit_merge29_w1;
+
+// Lane rev-w25-audit-ipc-endpoint: the hostile re-verification of
+// the merged w25-audit-ipc-endpoint chain (PR #743, merge
+// a82fac434; audit pinned at 42083ca8f; reviewed at merged tip
+// 1f8316d0d). Review doc
+// docs/tracku/reviews/rev-w25-audit-ipc-endpoint.md; pin
+// kernel/tests/r01a-host/src/r_rev_w25_audit_ipc_endpoint.rs;
+// evidence kernel/logs/rev-w25-audit-ipc-endpoint/; sidecar
+// kernel/logs/solo-integration/rev-w25-audit-ipc-endpoint.cmd.txt;
+// TRACK-U +1 END row | audit-ipc-endpoint-rev |. Decl at END --
+// every prior END-reaching reader carries the successor_admits
+// hatch.
+/* Re-aim (rev-w25-audit-ipc-endpoint): this lane's END decl */
+pub mod r_rev_w25_audit_ipc_endpoint;

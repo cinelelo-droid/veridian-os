@@ -1,0 +1,38 @@
+PAIRED BASE-VS-HEAD --lib ATTRIBUTION (rev-w25-audit-ipc-endpoint)
+
+base = 1f8316d0dee09829ee904d7822255e45bb6b0308 (wave1/integration tip)
+head = lane/rev-w25-audit-ipc-endpoint records-pin working tree
+invocation: RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> <test-binary> --include-ignored
+
+base tail: test result: FAILED. 13227 passed; 923 failed; 0 ignored; 0 measured; 0 filtered out; finished in 845.43s
+head tail: test result: FAILED. 13221 passed; 942 failed; 0 ignored; 0 measured; 0 filtered out; finished in 802.48s
+
+head-only reds (comm -23, 19):
+  r_audit_merge26_w1::tests::decl_census
+  r_audit_merge26_w1::tests::defect_states_verbatim
+  r_audit_merge26_w1::tests::merge_unions_verified
+  r_audit_merge27_w1::tests::decl_census
+  r_audit_merge27_w1::tests::defect_states_verbatim
+  r_audit_merge27_w1::tests::merge_unions_verified
+  r_audit_merge28_w1::tests::decl_census
+  r_audit_merge28_w1::tests::defect_states_verbatim
+  r_audit_merge28_w1::tests::merge_unions_verified
+  r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces
+  r_corr_w25_acct::tests::corr_scope_records_and_declared_surfaces_only
+  r_corr_w25_ptrace::tests::corr_scope_persona_and_records_only
+  r_corr_w25_syslog_kmsg::tests::corr_scope_census_machinery_only
+  r_corr_w25_unshare::tests::corr_scope_declared_surfaces
+  r_rev_w16_unsafe_docs::tests::bookkeeping
+  r_rev_w25_audit_ipc_endpoint::tests::defect_n_ierev1_audit_bookkeeping_end_asserts
+  r_rev_w25_fix_capspace::tests::rev_census_cells_rederived
+  r_rev_w25_fix_loader::tests::reaim_fidelity_honest
+  r_sweep_ext_virtq::tests::t::scope_declared_surfaces
+
+base-only reds (comm -13): 0
+
+ATTRIBUTION:
+  own:      r_rev_w25_audit_ipc_endpoint::defect_n_ierev1_audit_bookkeeping_end_asserts (expected-red defect pin, declared)
+  ambient:  18 sibling verbatim-literal drift pins red on this lane's records appends (+1 TRACK-U row, +1 MODS member, +1 END decl, +1 evidence dir + sidecar) -- the integrator-owned re-aim drift class (F-AM28-2/F-AM29-2 precedent), healed by the next census re-anchor:
+            r_audit_merge26/27/28_w1 {decl_census, defect_states_verbatim, merge_unions_verified} x9
+            r_corr_ext_smp_pins, r_corr_w25_acct, r_corr_w25_ptrace, r_corr_w25_syslog_kmsg, r_corr_w25_unshare (corr-scope declared-surfaces census) x5
+            r_rev_w16_unsafe_docs::bookkeeping, r_rev_w25_fix_capspace::rev_census_cells_rederived, r_rev_w25_fix_loader::reaim_fidelity_honest, r_sweep_ext_virtq::t::scope_declared_surfaces x4

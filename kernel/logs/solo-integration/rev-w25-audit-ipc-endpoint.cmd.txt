@@ -1,0 +1,92 @@
+TIMESTAMP: 2026-10-09T13:55Z
+RUNNER: Devin session (rev lane worktree
+/home/ubuntu/repos/veridian-os-rev-w25-audit-ipc-endpoint)
+BASE: 1f8316d0dee09829ee904d7822255e45bb6b0308 (wave1/integration tip =
+post-#743/#744 integrator heal)
+BRANCH: lane/rev-w25-audit-ipc-endpoint
+PR: base wave1/integration
+VERDICT: CLEAN -- 0c/0M/0m/1n (finding F-IE-REV-1 n: audit pin
+bookkeeping raw END asserts displaced by merge-29; ambient
+verbatim-admit drift, integrator-owned heal)
+
+HOSTILE METHOD: nothing from the reviewed chain was trusted. Every
+F-IE-1..4 site was re-read at the merged tip; every census number was
+re-derived from live text; every records claim was checked against git
+objects (merge a82fac434, parents 7a7fc467e + cd79f34e1; successor
+merge 093d9572b; heal 1f8316d0d). kernel/src delta merge -> tip: EMPTY
+-- all source claims transfer verbatim.
+
+REVIEW INVOCATION:
+  cd /tmp && RUST_MIN_STACK=16777216 \
+  R01A_HOST_REPO_ROOT=<worktree> CARGO_TARGET_DIR=<isolated> \
+  cargo test --manifest-path <worktree>/kernel/tests/r01a-host/Cargo.toml \
+  --lib r_rev_w25_audit_ipc_endpoint
+
+EVIDENCE:
+  kernel/logs/rev-w25-audit-ipc-endpoint/fie1-sites.txt
+  kernel/logs/rev-w25-audit-ipc-endpoint/fie2-3-4-sites.txt
+  kernel/logs/rev-w25-audit-ipc-endpoint/census-rederived.txt
+  kernel/logs/rev-w25-audit-ipc-endpoint/gate-rerun.txt
+  kernel/logs/rev-w25-audit-ipc-endpoint/merge-fidelity.txt
+  kernel/logs/rev-w25-audit-ipc-endpoint/records-verified.txt
+  kernel/logs/rev-w25-audit-ipc-endpoint/own-pins.log
+  kernel/logs/rev-w25-audit-ipc-endpoint/paired-attribution.txt
+
+GATES:
+  1. Own module -- verbatim tail:
+
+     running 13 tests
+     ... 12 ok / defect_n_ierev1_audit_bookkeeping_end_asserts FAILED
+     test result: FAILED. 12 passed; 1 failed; 0 ignored; 0 measured;
+                  14150 filtered out
+
+     EXPECTED-RED: defect_n_ierev1_audit_bookkeeping_end_asserts
+     asserts the corrected state (audit pin bookkeeping carries the
+     successor_admits hatch); red by design until an integrator heal
+     re-anchors the displaced asserts. Excluded from the green count
+     and declared here.
+
+  2. Audit module re-run at merged tip (hostile re-verification of the
+     audit's own gate claim "13 passed; 3 failed"):
+     test result: FAILED. 12 passed; 4 failed; 0 ignored; 0 measured;
+                  14134 filtered out
+     failures: bookkeeping (ambient END-assert displacement --
+     F-IE-REV-1) plus the three declared expected-reds
+     defect_ie1_domain_fault_idx_only_wake,
+     defect_ie1_fault_forward_idx_only_wake and
+     defect_ie1_irq_drain_idx_only_wake -- each asserting a healed
+     state (correct).
+
+  3. Paired --lib suite (base-vs-head, --include-ignored, see
+     kernel/logs/rev-w25-audit-ipc-endpoint/paired-attribution.txt):
+     base 13227 pass / 923 fail; head 13221 pass / 942 fail.
+     Head-only reds = 19: 1 own expected-red defect pin + 18 ambient
+     verbatim-literal drift pins displaced by this lane's records
+     appends (re-aim drift class, integrator-owned re-anchor).
+     Base-only reds = 0.
+
+  4. bash tools/check-abi-freeze.sh -> PASS (record-only lane; no ABI
+     surface touched).
+
+  5. rustfmt --edition 2021 on
+     kernel/tests/r01a-host/src/r_rev_w25_audit_ipc_endpoint.rs ->
+     clean.
+
+  6. US-ASCII on every authored surface (doc/pin/sidecar/evidence/
+     lib.rs lane lines/TRACK-U row).
+
+PAIRED ATTRIBUTION: base = BASE (1f8316d0d); head = records-pin
+commit. Own authored surface: docs/tracku/reviews/rev-w25-audit-
+ipc-endpoint.md + kernel/tests/r01a-host/src/r_rev_w25_audit_ipc_
+endpoint.rs + kernel/logs/rev-w25-audit-ipc-endpoint/* + this
+sidecar + TRACK-U END row + lib.rs x3 admits + .gitignore negations.
+AUDIT_FINDINGS.md untouched (dispatch).
+
+RESIDUALS:
+  - Raw END-assert shape is a living convention (r_audit_merge29_w1
+    authored the same form after); displacement is chronological,
+    severity (n).
+  - F-IE-1 remains a live (m) defect owned by w25-fix-ipc-signal-wake
+    per the ledger; this review verified the mechanism only.
+  - Notification::signal dead-on-doors rests on the main.rs
+    self-test staying the sole caller.
