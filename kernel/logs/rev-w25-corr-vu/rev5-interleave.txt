@@ -1,0 +1,52 @@
+rev-w25-corr-vu evidence -- REV-5 seq-lock confirm analysis
+===========================================================
+
+Writer (single per-CPU slot, TSO total store order):
+  arm    (copy_from_user usercopy.rs:86-91; copy_to_user
+          :154-159):  start -> S, end -> E, recover -> R
+  disarm (:100-102 / :107-109, :168-170 / :175-177):
+          recover -> 0, start -> 0, end -> 0
+  Per-function triples are CONSTANT (labels 5f/2f/3f are
+  fixed code addresses); copy_from_user's (S,E,R) differs
+  from copy_to_user's (S',E',R').
+
+Reader (usercopy_redirect_target interrupts.rs:354-396,
+4-slot bounded loop):
+  r_a = load(recover, Acquire)
+  if r_a != 0 && rip >= load(start, Acquire)
+              && rip <  load(end, Acquire):
+      if load(recover, Acquire) != r_a { continue }
+      return r_a
+
+Ordering reality: two Acquire loads on the same atomic are
+ordered vs each other and cannot be elided -- the confirm
+is real. A changed recover forces `continue` -> next slot.
+
+Cross-function straddle: always caught -- a disarm+rearm
+that changes the armed function republishes R' != R, so the
+confirm mismatches and skips.
+
+RESIDUAL -- same-function rearm ABA (the (0,E) phantom):
+slot timeline under one disarm+rearm of the SAME function:
+  (S,E,R) ->disarm-> (S,E,0) -> (0,E,0) -> (0,0,0)
+          ->rearm -> (S,0,0) -> (S,E,0) -> (S,E,R)
+interleave the reader as:
+  r#1: r = R          (before disarm's r->0)
+  s  : s = 0          (anywhere in [disarm s->0 .. rearm s->S]
+                       -- the idle gap can be arbitrarily long)
+  e  : e = E          (inside [s->0 .. e->0) or after rearm e->E)
+  r#2: r = R          (after rearm r->R)
+  => admit test `0 <= rip < E` passes for ANY kernel rip
+     below the copy fn's end label; confirm matches (same R)
+     => return R: a phantom [0,E) window -> wrong redirect.
+Requires a four-way interleave spanning a remote CPU's whole
+disarm+rearm; the consults are kernel-fault-only
+(`frame.cs & 3 != 3` at interrupts.rs:478 / :555). Narrow,
+but "the torn triple is refused" is not literally closed --
+the confirm stabilizes one field, not the triple.
+=> F-CVU-REV-3 (n). Closure = triple compare (re-load all
+three fields) or a seq/epoch cell.
+
+Same-CPU self-consistency: the faulting CPU reads its own
+slot program-ordered -- no self-tear; the redirect consult
+is the primary (correct) case.

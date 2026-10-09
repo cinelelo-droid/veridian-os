@@ -1,0 +1,51 @@
+rev-w25-corr-vu evidence -- REV-1 binder-rescan serialization
+============================================================
+
+The race the rescan must close (F-VU-REV-1): a bind whose
+mark -> commit -> unmark all landed inside the TCB_DELETE
+door's lock-free scan (:2581-2587) -> destroy gap used to
+mint a bound ref destroy could no longer see.
+
+Hold-serialization algebra at merged tip b4e44487a:
+
+BIND (SYS_TCB_CONFIGURE, kernel/src/syscall/mod.rs):
+  :3300s  registration-state consult          [inside CAP hold]
+  :3380   mark_vspace_bind_pending(root)      [inside CAP hold]
+  :3417   configure_user_thread -> THREADS[i] vspace_root=v,
+          vspace_generation=vspace_generation_of(v) [inside CAP]
+  :3428   unmark_vspace_bind_pending          [both arms, in CAP]
+
+DESTROY (kernel/src/mm/vmm.rs destroy_vspace):
+  :2440   CAP_SPACE.lock()
+  :2441   PAGE_TABLE_EDIT_LOCK.lock()
+  :2495   vspace_bind_is_pending(root) consult [inside CAP+EDIT]
+  :2528   rescan (0..MAX_THREADS).any(with_tcb_mut) [CAP+EDIT]
+  :2538+  tombstone commit, then the walk      [CAP+EDIT]
+
+CAP_SPACE serializes the two holds TOTALLY:
+  case A: bind's CAP hold entirely before destroy's ->
+    the THREADS[i] commit is complete; the rescan observes
+    it under the slot lock (root+gen written under the same
+    slot lock => atomic pair) and refuses.
+  case B: destroy's CAP hold entirely before bind's ->
+    tombstone commits first; the bind door's own
+    registration-state consult inside ITS CAP hold reads
+    Destroyed and refuses before mark/commit.
+  No third interleaving exists (a single mutex).
+
+'!dying' admit: a pending-exit reap re-drives destroy while
+its own dying incumbent still occupies the slot
+(scheduler.rs:5489-5503); without !dying the destroy would
+dead-refuse forever. A dying slot's stale root is inert:
+dying threads are never scheduled again, and the reaper
+erases the record after.
+
+Refusal reality: `return Err("vspace still has live
+binders")` is pre-tombstone (F-VMM-5 contract: Err only
+pre-tombstone); the door's Err arm logs
+`SYS_TCB_DELETE: VSpace {:#x} retained ({})` (mod.rs:2596);
+the record survives, the next sweep/delete retries.
+
+Retry: reap_exited_thread keeps the record and the next
+sweep re-drives destroy (resolved-list :5552-5561); the
+door propagates Err to the caller, retained not skipped.

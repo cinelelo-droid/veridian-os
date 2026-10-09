@@ -2655,3 +2655,13 @@ kernel/logs/w13-virtio-rng/**/target/
 # corr-w25-fix-vspace-ucv sidecar rides kernel/logs/
 # solo-integration/ (not the lane's own dir):
 !kernel/logs/solo-integration/corr-w25-fix-vspace-ucv.cmd.txt
+# rev-w25-corr-vu hostile-review evidence dir under
+# kernel/logs/rev-w25-corr-vu/ (brace line kept verbatim for
+# the pattern record; unbraced twins carry the negation --
+# git 2.34.1 does not expand braces in negations):
+!kernel/logs/rev-w25-corr-vu/**/*.{log,txt}
+!kernel/logs/rev-w25-corr-vu/**/*.log
+!kernel/logs/rev-w25-corr-vu/**/*.txt
+# rev-w25-corr-vu sidecar rides kernel/logs/
+# solo-integration/ (not the lane's own dir):
+!kernel/logs/solo-integration/rev-w25-corr-vu.cmd.txt
