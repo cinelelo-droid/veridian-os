@@ -183,9 +183,9 @@ Consolidated defect queue from the external static-audit agents (gpt6.1 sol), ve
 
 | ID | Sev | Finding | Site | Fix lane | Status |
 |----|-----|---------|------|----------|--------|
-| F-CS-1 | n | `cdt::alloc_node` pops free_head and advances before the NODE_GEN_RETIRED check returns None outright -- one spurious alloc failure while free nodes queue behind (needs generation u32::MAX; practically unreachable) | kernel/src/cap/cdt.rs:402-420 | unassigned | OPEN |
-| F-CS-2 | n | `insert_cap_slot` mints the CDT root edge (ensure_root_cdt_node) before `cnode.insert` errs-able point; `move_cap_between_slots` removes source before dest insert -- edge leak / cap loss if insert ever errs (latent: Err arms unreachable behind pre-checks) | kernel/src/cap/space.rs:2531-2533 + move_cap_between_slots | unassigned | OPEN (latent) |
-| F-CS-3 | n | `frame.dma_ref_count` saturating asymmetry: increment `checked_add(1).unwrap_or(u32::MAX)` vs decrement `saturating_sub(1)` -- saturated count never reaches 0 (retention-safe direction; ~4e9 maps to reach) -- SUSPECT | kernel/src/cap/space.rs:5659 vs :5753,:5846,:10889,:17009 | unassigned | OPEN (SUSPECT) |
+| F-CS-1 | n | `cdt::alloc_node` pops free_head and advances before the NODE_GEN_RETIRED check returns None outright -- one spurious alloc failure while free nodes queue behind (needs generation u32::MAX; practically unreachable) | kernel/src/cap/cdt.rs:402-420 | fix-w25-capspace | OPEN |
+| F-CS-2 | n | `insert_cap_slot` mints the CDT root edge (ensure_root_cdt_node) before `cnode.insert` errs-able point; `move_cap_between_slots` removes source before dest insert -- edge leak / cap loss if insert ever errs (latent: Err arms unreachable behind pre-checks) | kernel/src/cap/space.rs:2531-2533 + move_cap_between_slots | fix-w25-capspace | OPEN (latent) |
+| F-CS-3 | n | `frame.dma_ref_count` saturating asymmetry: increment `checked_add(1).unwrap_or(u32::MAX)` vs decrement `saturating_sub(1)` -- saturated count never reaches 0 (retention-safe direction; ~4e9 maps to reach) -- SUSPECT | kernel/src/cap/space.rs:5659 vs :5753,:5846,:10889,:17009 | fix-w25-capspace | OPEN (SUSPECT) |
 
 ## Prior kernel-defect queue (closed)
 
