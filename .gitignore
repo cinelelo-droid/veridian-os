@@ -2971,3 +2971,12 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/fix-w25-ipc-signal-wake/**/*.txt
 # fix-w25-ipc-signal-wake sidecar rides kernel/logs/
 !kernel/logs/solo-integration/fix-w25-ipc-signal-wake.cmd.txt
+# fix-w25-untyped-retype evidence + sidecar (same negation
+# sibling convention; the unbraced twins follow because git
+# wildmatch never expands braces in gitignore):
+!kernel/logs/fix-w25-untyped-retype/**/*.{log,txt}
+!kernel/logs/fix-w25-untyped-retype/**/*.log
+!kernel/logs/fix-w25-untyped-retype/**/*.txt
+# fix-w25-untyped-retype sidecar rides kernel/logs/
+# solo-integration/ (not the lane's own dir):
+!kernel/logs/solo-integration/fix-w25-untyped-retype.cmd.txt

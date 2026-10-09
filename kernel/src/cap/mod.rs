@@ -149,7 +149,8 @@ fn test_untyped() {
     use untyped::UntypedMemory;
 
     // Create a 1 MiB untyped region at physical address 0x10_0000
-    let mut ut = UntypedMemory::new(PhysAddr::new(0x10_0000), 20); // 2^20 = 1 MiB
+    // F-UR-5: `new()` is gone -- the PMM order is explicit (2^8 pages).
+    let mut ut = UntypedMemory::new_owned(PhysAddr::new(0x10_0000), 20, 8); // 2^20 = 1 MiB
     assert_eq!(ut.size(), 1024 * 1024);
     assert_eq!(ut.free_space(), 1024 * 1024);
 

@@ -1,0 +1,15 @@
+1. cargo check -p veridian-kernel --target x86_64-unknown-none
+   -> Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.38s
+      (581 warnings, all pre-existing ambient)
+2. cargo check --tests (host crate, cfg(test) build)
+   -> Finished `dev` profile [unoptimized + debuginfo] target(s) in 1m 10s
+3. cargo test --lib r_fix_w25_untyped_retype -> ok. 12 passed; 0 failed  [own-pins.log]
+4. cargo test --lib r_audit_untyped_retype -> 5 ok + 2 expected-red   [audit-flip-tail.log]
+5. cargo test --lib r20_f20_2 -> ok. 4 passed; 0 failed (migration regression)
+6. bash tools/check-abi-freeze.sh
+   -> PASS: all 79 manifest-touching transition(s) ... amendment-covered
+      PASS: frozen surface identical to committed manifest
+      (pre-existing inline FAIL line at 240cc1078e09 re: A-IPC5-1
+      amendment evidence citation -- unrelated to this lane; exit 0)
+7. rustfmt --edition 2021 kernel/tests/r01a-host/src/r_fix_w25_untyped_retype.rs -> clean
+8. US-ASCII: pin module + FIX doc + TRACK-U row + sidecar -> 0 non-ASCII bytes (assert_ascii-pinned)

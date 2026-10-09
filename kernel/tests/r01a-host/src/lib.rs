@@ -11955,6 +11955,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_fix_w25_broker_dropbomb", /* Re-aim (w25-broker-dropbomb): sorted module admit */
         "r_fix_w25_capspace", /* Re-aim (w25-capspace): sorted module admit */
         "r_fix_w25_loader", /* Re-aim (fix-w25-loader): sorted module admit */
+        "r_fix_w25_untyped_retype", /* Re-aim (w25-fix-untyped-retype): sorted module admit */
         "r_fix_w25_virtio_dev", /* Re-aim (w25-virtio-dev): sorted module admit */
         "r_fp1",
         "r_fp1_corr",
@@ -13779,6 +13780,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-fix-capspace-rev |", /* Re-aim (rev-w25-fix-capspace): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-fix-capspace-rev |", /* Re-aim (corr-w25-fix-capspace-rev): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-fix-ipc-signal-wake |", /* Re-aim (w25-fix-ipc-signal-wake): this lane's ledger row admitted sorted */
+        "| w25-fix-untyped-retype |", /* Re-aim (w25-fix-untyped-retype): this lane's ledger row admitted sorted */
         "| w25-fix-vspace-ucv-rev |", /* Re-aim (rev-w25-fix-vspace-ucv): review ledger row admitted sorted */
         "| corr-w25-fix-vspace-ucv |", /* Re-aim (corr-w25-fix-vspace-ucv): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-corr-vu-rev |", /* Re-aim (rev-w25-corr-vu): corr-review ledger row admitted (pair-adjacent to the corr row) */
@@ -29604,3 +29606,19 @@ pub mod r_audit_pci_config;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (w25-fix-ipc-signal-wake): this lane's END decl */
 pub mod r_fix_w25_ipc_signal_wake;
+
+// w25-fix-untyped-retype (`lane/w25-fix-untyped-retype`):
+// heals the seven findings of the w25-audit-untyped-retype
+// record lane (PR #745) -- scrub-at-carve on the Frame retype
+// (F-22-13 sibling class closed at the carve, covering
+// SYS_FRAME_MAP + DMA/gmem legs), per-untyped registry quota
+// (MAX_*/4 live children), honest IoMem refusal text, slot-20
+// overlap guard set (kernel MMIO + bootloader-reserved + fb +
+// descriptor containment), 0xFEC00000 fallback removed,
+// `new()` order guesser removed, covered-devices comment
+// corrected. Lane doc docs/tracku/FIX_W25_UNTYPED_RETYPE.md;
+// sidecar kernel/logs/solo-integration/fix-w25-untyped-retype.cmd.txt;
+// evidence kernel/logs/fix-w25-untyped-retype/; TRACK-U +1 END
+// row | w25-fix-untyped-retype |. Decl at END -- every prior
+/* Re-aim (w25-fix-untyped-retype): this lane's END decl */
+pub mod r_fix_w25_untyped_retype;
