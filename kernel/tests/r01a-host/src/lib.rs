@@ -12316,6 +12316,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_fix_capspace", /* Re-aim (rev-w25-fix-capspace): review pin mod admitted sorted */
         "r_rev_w25_fix_ipc_signal_wake", /* Re-aim (rev-w25-fix-ipc-signal-wake): review pin mod admitted sorted */
         "r_rev_w25_fix_loader", /* Re-aim (rev-w25-fix-loader): review pin mod admitted sorted */
+        "r_rev_w25_fix_pci_config", /* Re-aim (rev-w25-fix-pci-config): review pin mod admitted sorted */
         "r_rev_w25_fix_vspace_ucv", /* Re-aim (rev-w25-fix-vspace-ucv): review pin mod admitted sorted */
         "r_rev_w25_fork_exec", /* Re-aim (rev-w25-fork-exec): review pin mod admitted sorted */
         "r_rev_w25_fspick", /* Re-aim (rev-w25-fspick): review pin mod admitted sorted */
@@ -13894,6 +13895,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-openat2 |", /* Re-aim (w25-openat2): this lane's ledger row admitted sorted */
         "| w25-openat2-rev |", /* Re-aim (rev-w25-openat2): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-pci-config |", /* Re-aim (w25-audit-pci-config): this lane's ledger row admitted sorted */
+        "| w25-pci-config-rev |", /* Re-aim (rev-w25-fix-pci-config): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-perf-event |", /* Re-aim (w25-perf-event): this lane's ledger row admitted sorted */
         "| w25-perf-event-rev |", /* Re-aim (rev-w25-perf-event): review ledger row admitted pair-adjacent to the impl row */
         "| w25-perf-event-corr |", /* Re-aim (corr-w25-perf-event): corr ledger row admitted pair-adjacent to the impl row */
@@ -29685,3 +29687,16 @@ pub mod r_rev_w25_fix_ipc_signal_wake;
 // reader carries the successor_admits hatch.
 /* Re-aim (w25-audit-component-parser): this lane's END decl */
 pub mod r_audit_component_parser;
+
+// rev-w25-fix-pci-config (`lane/rev-w25-fix-pci-config`):
+// HOSTILE independent re-verification of the merged
+// w25-fix-pci-config heal at merge `adaf5a7cf` (PR #750;
+// heals docs/tracku/FIX_W25_PCI_CONFIG.md against
+// docs/tracku/reviews/w25-pci-config.md +
+// docs/audits/AUDIT-PCI-CONFIG-W1.md). Record-only lane;
+// review doc docs/tracku/reviews/rev-w25-fix-pci-config.md;
+// evidence kernel/logs/rev-w25-fix-pci-config/; sidecar
+// kernel/logs/solo-integration/rev-w25-fix-pci-config.cmd.txt;
+// TRACK-U +1 END row | w25-pci-config-rev |. Decl at END --
+/* Re-aim (rev-w25-fix-pci-config): this lane's END decl */
+pub mod r_rev_w25_fix_pci_config;
