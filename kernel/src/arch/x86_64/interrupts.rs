@@ -374,6 +374,21 @@ fn usercopy_redirect_target(cpu: usize, rip: u64) -> Option<u64> {
             && rip >= cl.usercopy_start_rip.load(Ordering::Acquire)
             && rip < cl.usercopy_end_rip.load(Ordering::Acquire)
         {
+            // F-VU-REV-5 (corr-w25-fix-vspace-ucv): seq-lock confirm --
+            // the triple was assembled field-by-field under per-FIELD
+            // atomicity (F-PU-3), so a disarm+rearm straddle can leave
+            // bounds read from the old armed incarnation paired with a
+            // recover rip republished for the new one. Re-load recover
+            // (Acquire) after the bounds pair and discard the record
+            // if it changed across the read pair: the release-order
+            // publication stores bounds before recover, so a confirm
+            // match proves the bounds belong to the same incarnation
+            // the returned rip does. A mismatch skips this slot; the
+            // next armed slot may still hold a valid window for the
+            // migrated copy (F-ARCH-1-6).
+            if cl.usercopy_recover_rip.load(Ordering::Acquire) != recover_rip {
+                continue;
+            }
             return Some(recover_rip);
         }
     }

@@ -2565,12 +2565,16 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             // and retained, never folded into the delete's result.
             // 28.8 (28-rev F-8): the scan below and `destroy_vspace` are
             // NOT atomic — the two acquisitions stay separate by design,
-            // but the window's outcome is now closed (F-SYS2-2): a
+            // but the window's outcome is now closed (F-SYS2-2 + its
+            // F-VU-REV-1 completion in corr-w25-fix-vspace-ucv): a
             // TCB_CONFIGURE bind authorized between scan and tombstone
             // carries a bind-pending mark that `destroy_vspace`
             // consults inside its own CAP_SPACE hold and refuses the
-            // reclaim on, so the dangling bound reference this
-            // residual once allowed can no longer be minted.
+            // reclaim on, and a bind whose mark -> commit -> unmark all
+            // landed inside this gap is caught by the binder rescan
+            // `destroy_vspace` now runs under its CAP -> EDIT hold
+            // before tombstoning — the dangling bound reference can no
+            // longer be minted in either interleaving.
             if bound_vspace != PhysAddr::ZERO
                 && crate::mm::vmm::vspace_registration_state_at(bound_vspace, bound_generation)
                     == crate::mm::vmm::VSpaceRegistration::Registered
