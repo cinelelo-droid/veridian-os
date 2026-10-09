@@ -417,13 +417,13 @@ mod tests {
         let tracker = read_anchor(TRACKER);
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
-            1_182 /* Re-aim integrator post-#767 */,
+            1_183 /* Re-aim integrator post-#768 */,
             "TRACK-U row census"
         );
         let lib = read_anchor(LIB);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_395 /* Re-aim integrator post-#767 */,
+            1_396 /* Re-aim integrator post-#768 */,
             "pub mod decl census"
         );
         let src =
@@ -437,7 +437,7 @@ mod tests {
             }
         }
         let mine = read_anchor(SELF_RS).matches("fn defect_").count();
-        assert_eq!(sites, 1_213 + mine /* Re-aim integrator post-#767 */, "defect-site census drifted");
+        assert_eq!(sites, 1_222 + mine /* Re-aim integrator post-#768 */, "defect-site census drifted");
         assert_eq!(dir_loc("kernel/src"), 169_101, "kernel/src total loc");
     }
 

@@ -1,0 +1,130 @@
+=== source-audit.log -- rev-w25-fix-acpi-firmware verbatim evidence slices ===
+
+--- F-ACFIX-REV-1: intel_vtd map_domain_page ungated (vs amd twin gated) ---
+kernel/src/iommu/intel_vtd.rs:801:fn map_domain_page(
+kernel/src/iommu/amd_vi.rs:324:fn map_domain_page(
+--- intel_vtd: only ONE phys_window_is_device_mmio site (extend_window :1799) ---
+1799:        if !crate::mm::phys_window_is_device_mmio(&boot_info.memory_map, self.base, end) {
+--- amd_vi: TWO sites (AmdRegs::map + map_domain_page) ---
+338:    if crate::mm::phys_window_is_device_mmio(&boot_info.memory_map, hpa.0, PAGE_SIZE) {
+583:        if !crate::mm::phys_window_is_device_mmio(&boot_info.memory_map, page_phys, 4 * PAGE_SIZE) {
+
+--- F-ACFIX-REV-2: enumerate_root gate covers entry header only ---
+fn enumerate_root(
+    phys: u64,
+    expected: Signature,
+) -> Result<(SdtDescriptor, Vec<SdtDescriptor, MAX_SDT_TABLES>), AcpiError> {
+    let root = read_descriptor(phys)?;
+    if root.signature != expected {
+        return Err(AcpiError::InvalidSdt);
+    }
+    let bytes = table_bytes(&root)?;
+    let entry_size = if expected == Signature::XSDT { 8 } else { 4 };
+    let payload_len = root.length as usize - SDT_HEADER_LEN;
+        let acpi_data = unsafe { crate::BOOT_INFO }
+            .map(|info| {
+                crate::mm::phys_window_is_acpi_data(
+                    &info.memory_map,
+                    table_phys,
+                    SDT_HEADER_LEN as u64,
+                )
+            })
+            .unwrap_or(false);
+        if !acpi_data {
+            crate::serial_println!(
+                "[ACPI] SDT entry phys {:#x} is not ACPI data; skipped",
+                table_phys
+            );
+            continue;
+        }
+        match read_descriptor(table_phys) {
+            Ok(desc) => {
+                if tables.push(desc).is_err() {
+                    crate::serial_println!("[ACPI] table list full; remaining SDTs truncated");
+                    return Err(AcpiError::TableListFull);
+--- read_descriptor: declared-length read bounded by MAX_SDT_LEN only ---
+pub fn read_descriptor(phys: u64) -> Result<SdtDescriptor, AcpiError> {
+    // SAFETY: callee contract -- `phys`+`len` span a firmware region in the direct map.
+    let header = unsafe { phys_slice(phys, SDT_HEADER_LEN)? };
+    let signature = Signature::from_slice(&header[0..4]).ok_or(AcpiError::InvalidSdt)?;
+    let length = read_u32(header, 4).ok_or(AcpiError::InvalidSdt)?;
+    if length as usize > MAX_SDT_LEN || (length as usize) < SDT_HEADER_LEN {
+        return Err(AcpiError::InvalidSdt);
+    }
+    // SAFETY: callee contract -- `phys`+`len` span a firmware region in the direct map.
+    let full = unsafe { phys_slice(phys, length as usize)? };
+    if !checksum_ok(full) {
+        return Err(AcpiError::InvalidChecksum);
+    }
+
+    Ok(SdtDescriptor {
+        signature,
+        phys,
+        length,
+        revision: header[8],
+    })
+}
+
+pub fn table_bytes(desc: &SdtDescriptor) -> Result<&'static [u8], AcpiError> {
+    // SAFETY: callee contract -- `phys`+`len` span a firmware region in the direct map.
+    unsafe { phys_slice(desc.phys, desc.length as usize) }
+
+--- F-ACFIX-REV-3: Reserved nondisjoint ---
+387:///     `Reserved` memory-map region contains the whole span, or the
+423:                MemoryRegionKind::Mmio | MemoryRegionKind::Reserved => {}
+434:            MemoryRegionKind::Mmio | MemoryRegionKind::Reserved
+446:/// window is `AcpiReclaimable`/`AcpiNvs`/`Reserved`, never Usable RAM
+467:                | MemoryRegionKind::Reserved
+            MemoryType::ACPI_RECLAIM => MemoryRegionKind::AcpiReclaimable,
+            MemoryType::ACPI_NON_VOLATILE => MemoryRegionKind::AcpiNvs,
+            MemoryType::MMIO | MemoryType::MMIO_PORT_SPACE => MemoryRegionKind::Mmio,
+            _ => MemoryRegionKind::Reserved,
+        };
+
+--- F-ACFIX-REV-4: find_table warn+first-match ---
+    entries: &Vec<SdtDescriptor, MAX_SDT_TABLES>,
+    signature: Signature,
+) -> Option<SdtDescriptor> {
+    // F-ACPI-4 (w25-fix-acpi-firmware): a duplicate signature is a
+    // firmware defect -- warn with every phys so the shadowed
+    // duplicate is never invisible. First-match keeps precedence:
+    // every caller's forward path is unchanged.
+    let mut seen = 0usize;
+    for entry in entries.iter() {
+        if entry.signature == signature {
+            seen += 1;
+            if seen > 1 {
+                crate::serial_println!(
+                    "[ACPI] duplicate signature {} phys={:#x} shadowed by first match",
+                    signature,
+                    entry.phys
+                );
+            }
+        }
+    }
+    entries
+        .iter()
+        .copied()
+        .find(|entry| entry.signature == signature)
+}
+
+--- F-ACFIX-REV-5/6: MADT arms ---
+228:                require_len(entry, 8, kind)?;
+233:                        apic_id: entry[3] as u32,
+235:                        availability: CpuAvailability::from_flags(read_u32(entry, 4).unwrap()),
+241:                require_len(entry, 12, kind)?;
+243:                // at entry[3] is checked like every other reserved
+245:                if entry[3] != 0 {
+252:                        address: read_u32(entry, 4).unwrap(),
+259:                require_len(entry, 10, kind)?;
+266:                        source_irq: entry[3],
+267:                        gsi: read_u32(entry, 4).unwrap(),
+275:                require_len(entry, 6, kind)?;
+288:                require_len(entry, 12, kind)?;
+289:                let address = read_u64(entry, 4).unwrap();
+296:                require_len(entry, 16, kind)?;
+300:                if read_u32(entry, 4).unwrap() == u32::MAX {
+309:                        apic_id: read_u32(entry, 4).unwrap(),
+317:                require_len(entry, 12, kind)?;
+321:                        firmware_uid: read_u32(entry, 4).unwrap(),
+653:fn require_len(entry: &[u8], minimum: usize, kind: u8) -> Result<(), MadtError> {

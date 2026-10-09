@@ -12366,6 +12366,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_file_mmap", /* Re-aim (rev-w25-file-mmap): review pin mod admitted sorted */
         "r_rev_w25_fifo_pipe", /* Re-aim (rev-w25-fifo-pipe): review pin mod admitted sorted */
         "r_rev_w25_fileio_persist", /* Re-aim (rev-w25-fileio-persist): review pin mod admitted sorted */
+        "r_rev_w25_fix_acpi_firmware", /* Re-aim (rev-w25-fix-acpi-firmware): review pin mod admitted sorted */
         "r_rev_w25_fix_capspace", /* Re-aim (rev-w25-fix-capspace): review pin mod admitted sorted */
         "r_rev_w25_fix_component_parser", /* Re-aim (rev-w25-fix-component-parser): review pin mod admitted sorted */
         "r_rev_w25_fix_ipc_signal_wake", /* Re-aim (rev-w25-fix-ipc-signal-wake): review pin mod admitted sorted */
@@ -13849,6 +13850,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-fileio-persist |", /* Re-aim (w25-fileio-persist): this lane's ledger row admitted sorted */
         "| w25-fileio-persist-rev |", /* Re-aim (rev-w25-fileio-persist): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-fix-acpi-firmware |", /* Re-aim (w25-fix-acpi-firmware): this lane's ledger row admitted sorted */
+        "| rev-w25-fix-acpi-firmware |", /* Re-aim (rev-w25-fix-acpi-firmware): review ledger row admitted (pair-adjacent to the impl row) */
         "| w25-fix-capspace-rev |", /* Re-aim (rev-w25-fix-capspace): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-fix-capspace-rev |", /* Re-aim (corr-w25-fix-capspace-rev): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-fix-component-parser |", /* Re-aim (w25-fix-component-parser): this lane's ledger row admitted sorted */
@@ -29972,3 +29974,12 @@ pub mod r_rev_w25_corr_untyped_rev;
 // | w25-fix-tlb-liveness-rev |. Decl at END -- every prior
 /* Re-aim (rev-w25-fix-tlb-liveness): this lane's END decl */
 pub mod r_rev_w25_fix_tlb_liveness;
+// Lane rev-w25-fix-acpi-firmware: hostile re-verification of the
+// merged w25-fix-acpi-firmware heals (PR #764, merge eb4d5a78e).
+// Review doc docs/tracku/reviews/w25-fix-acpi-firmware.md; sidecar
+// kernel/logs/solo-integration/rev-w25-fix-acpi-firmware.cmd.txt;
+// evidence kernel/logs/rev-w25-fix-acpi-firmware/; TRACK-U +1 END
+// row | rev-w25-fix-acpi-firmware |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (rev-w25-fix-acpi-firmware): this lane's END decl */
+pub mod r_rev_w25_fix_acpi_firmware;
