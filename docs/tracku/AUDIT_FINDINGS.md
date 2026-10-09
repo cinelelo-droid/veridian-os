@@ -187,6 +187,15 @@ Consolidated defect queue from the external static-audit agents (gpt6.1 sol), ve
 | F-CS-2 | n | `insert_cap_slot` mints the CDT root edge (ensure_root_cdt_node) before `cnode.insert` errs-able point; `move_cap_between_slots` removes source before dest insert -- edge leak / cap loss if insert ever errs (latent: Err arms unreachable behind pre-checks) | kernel/src/cap/space.rs:2531-2533 + move_cap_between_slots | unassigned | OPEN (latent) |
 | F-CS-3 | n | `frame.dma_ref_count` saturating asymmetry: increment `checked_add(1).unwrap_or(u32::MAX)` vs decrement `saturating_sub(1)` -- saturated count never reaches 0 (retention-safe direction; ~4e9 maps to reach) -- SUSPECT | kernel/src/cap/space.rs:5659 vs :5753,:5846,:10889,:17009 | unassigned | OPEN (SUSPECT) |
 
+## rev-w25-heal-ambient20 findings (PR #730 -- integrator-verified via defect pins red at tip)
+
+| ID | Sev | Finding | Site | Fix lane | Status |
+|----|-----|---------|------|----------|--------|
+| F-HA20-1 | n | merge-base re-anchors pin live-resolving asserts (`merge_base()==MERGE_BASE`) to the heal fork tip `0e07b96d4` -- born red at merge, self-expiring; durable frozen-endpoint assert existed (`merge-base bae339c7d 59ce97049` = bae339c7d) | pidfd pin file (r_corr_w25_pidfd.rs :365 window) + sibling re-anchor site | corr-w25-heal-ambient20-rev | OPEN |
+| F-HA20-2 | n | MODS admit `r_w25_heal_ambient20` seated after `r_w25_heal_mechanical` though ambient20 < mechanical -- "admitted sorted" arm comment falsified on bytes | kernel/tests/r01a-host/src/lib.rs MODS block | corr-w25-heal-ambient20-rev | OPEN |
+| F-HA20-3 | nn | fold class partition "17 verbatim + 1 merge-base + 2 ledger" -- true partition 16+2+2 (pidfd's red was merge-base-drift) | docs/tracku/AMBIENT_RED.md addendum fold text | corr-w25-heal-ambient20-rev | OPEN |
+| F-HA20-4 | nn | deleted 20-row addendum per-row failure sites live only in git history at 7c88d58f1^1 -- heal log never carried them forward | HEAL_AMBIENT20_LOG.md | corr-w25-heal-ambient20-rev | OPEN |
+
 ## Prior kernel-defect queue (closed)
 
 F-CFG-8 (capability-scan bound) — MERGED @2dcf8d5df · F-INJ-2/3/4 (event injection) — MERGED @7db54d663 · F-ENUM-6 (x2APIC VERSION read-only) — MERGED @4e5512139 · F-TMR-6 — closed previously.
