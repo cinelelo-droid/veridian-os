@@ -1,0 +1,33 @@
+corr-w25-fix-irq-ipi-rev -- lane command + gate record
+Repo: cinelelo-droid/veridian-os  Branch: corr/w25-fix-irq-ipi-rev
+Base: wave1/integration tip 68ae03710 (rev-w25-fix-irq-ipi merge, PR #781)
+Worktree: /home/ubuntu/repos/veridian-os-corr-w25-fix-irq-ipi-rev
+
+Gates (verbatim):
+
+  cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> \
+    CARGO_TARGET_DIR=<iso> cargo test \
+    --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml \
+    --lib r_corr_w25_fix_irq_ipi_rev
+
+  cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> \
+    CARGO_TARGET_DIR=<iso> cargo test \
+    --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml \
+    --lib r_rev_w25_fix_irq_ipi
+
+  bash tools/check-abi-freeze.sh
+
+  cargo check -p veridian-kernel --target x86_64-unknown-none
+
+  rustfmt --edition 2021 --check \
+    kernel/tests/r01a-host/src/r_corr_w25_fix_irq_ipi_rev.rs
+
+PAIRED ATTRIBUTION (expected-red defect pins on sibling lanes read
+this lane's head): cells classified by NAME class only --
+census_cells_live_at_merge rows/decls/loc/scope re-aimed on the
+rev pin in the freeze commit (tagged `Re-aim
+(corr-w25-fix-irq-ipi-rev)`, outside the frozen window); no other
+head-only sibling pin is re-aimed here.
+
+Tails are appended at gate time; evidence files land under
+kernel/logs/corr-w25-fix-irq-ipi-rev/.

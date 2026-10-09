@@ -101,8 +101,13 @@ pub extern "C" fn divide_error_handler(frame: &InterruptFrame) {
     if handle_user_fault(frame, 0) {
         return;
     }
-    crate::serial_println!("[EXCEPTION] #DE Division Error at RIP={:#018x}", frame.rip);
-    crate::serial_println!("            This is fatal — halting.");
+    // corr-w25-fix-irq-ipi-rev (F-IIRQ-REV-1): exception-context prints
+    // ride the lock-free emergency path -- a fault raised while a
+    // preempted locked print still holds the SERIAL mutex deadlocks on
+    // re-entry with no record. Same idiom as the F-IRQ-7 #GP/#PF legs.
+    crate::serial::emergency_write_str("\n[EXCEPTION] #DE Division Error rip=0x");
+    crate::serial::emergency_write_hex(frame.rip);
+    crate::serial::emergency_write_str("\n            This is fatal -- halting.\n");
     halt_loop();
 }
 
@@ -117,14 +122,17 @@ pub extern "C" fn debug_handler(frame: &InterruptFrame) {
     if handle_user_fault(frame, 0) {
         return;
     }
-    crate::serial_println!("[EXCEPTION] #DB Debug at RIP={:#018x}", frame.rip);
+    // F-IIRQ-REV-1: lock-free emergency record (see #DE).
+    crate::serial::emergency_write_str("\n[EXCEPTION] #DB Debug rip=0x");
+    crate::serial::emergency_write_hex(frame.rip);
+    crate::serial::emergency_write_str("\n");
 }
 
 /// Non-Maskable Interrupt (NMI, vector 2)
 pub extern "C" fn nmi_handler(frame: &InterruptFrame) {
     // F-ARCH-A3 (w25-arch-diag): NMI lands on its IST stack and may
-    // preempt a context holding the SERIAL mutex -- the locked
-    // `serial_println!` path would deadlock mid-NMI, so the record
+    // preempt a context holding the SERIAL mutex -- the locked print
+    // path would deadlock mid-NMI, so the record
     // rides the lock-free emergency write end to end. The
     // `[EXCEPTION]` marker shape is kept verbatim so the TCG
     // exception_hit gate keeps counting a live NMI.
@@ -146,23 +154,30 @@ pub extern "C" fn breakpoint_handler(frame: &InterruptFrame) {
     if handle_user_fault(frame, 0) {
         return;
     }
-    crate::serial_println!("[EXCEPTION] #BP Breakpoint at RIP={:#018x}", frame.rip);
+    // F-IIRQ-REV-1: lock-free emergency record (see #DE); the
+    // `[EXCEPTION] #BP` marker stays verbatim for the TCG gate.
+    crate::serial::emergency_write_str("\n[EXCEPTION] #BP Breakpoint rip=0x");
+    crate::serial::emergency_write_hex(frame.rip);
+    crate::serial::emergency_write_str("\n");
     // Breakpoints are non-fatal — used for debugging
 }
 
 /// Overflow (#OF, vector 4)
 pub extern "C" fn overflow_handler(frame: &InterruptFrame) {
-    crate::serial_println!("[EXCEPTION] #OF Overflow at RIP={:#018x}", frame.rip);
+    // F-IIRQ-REV-1: lock-free emergency record (see #DE).
+    crate::serial::emergency_write_str("\n[EXCEPTION] #OF Overflow rip=0x");
+    crate::serial::emergency_write_hex(frame.rip);
+    crate::serial::emergency_write_str("\n");
     // #OF is not ring-3-raisable in long mode (`into` is #UD in 64-bit);
     // the non-fatal print+return is correct.
 }
 
 /// Bound Range Exceeded (#BR, vector 5)
 pub extern "C" fn bound_range_handler(frame: &InterruptFrame) {
-    crate::serial_println!(
-        "[EXCEPTION] #BR Bound Range Exceeded at RIP={:#018x}",
-        frame.rip
-    );
+    // F-IIRQ-REV-1: lock-free emergency record (see #DE).
+    crate::serial::emergency_write_str("\n[EXCEPTION] #BR Bound Range Exceeded rip=0x");
+    crate::serial::emergency_write_hex(frame.rip);
+    crate::serial::emergency_write_str("\n");
     // F-ARCH-REV-1-1 (arch-r1-corr): kernel-only — `bound` is #UD in
     // 64-bit mode, so this is a dead vector ring-3 cannot raise; the
     // Faulted park's "halt_loop unreachable from ring-3 faults" claim
@@ -175,28 +190,47 @@ pub extern "C" fn invalid_opcode_handler(frame: &InterruptFrame) {
     if handle_user_fault(frame, 0) {
         return;
     }
-    crate::serial_println!("╔══════════════════════════════════════════╗");
-    crate::serial_println!("║     INVALID OPCODE (#UD)                 ║");
-    crate::serial_println!("╠══════════════════════════════════════════╣");
-    crate::serial_println!("║ RIP:    {:#018x}             ║", frame.rip);
-    crate::serial_println!("║ RSP:    {:#018x}             ║", frame.rsp);
-    crate::serial_println!("║ CS:     {:#06x}                         ║", frame.cs);
-    crate::serial_println!("║ Error:  {:#018x}             ║", frame.error_code);
-    crate::serial_println!("║ RAX:    {:#018x}             ║", frame.rax);
-    crate::serial_println!("║ RBX:    {:#018x}             ║", frame.rbx);
-    crate::serial_println!("║ RCX:    {:#018x}             ║", frame.rcx);
-    crate::serial_println!("║ RDX:    {:#018x}             ║", frame.rdx);
-    crate::serial_println!("║ RSI:    {:#018x}             ║", frame.rsi);
-    crate::serial_println!("║ RDI:    {:#018x}             ║", frame.rdi);
-    crate::serial_println!("║ R8:     {:#018x}             ║", frame.r8);
-    crate::serial_println!("║ R9:     {:#018x}             ║", frame.r9);
-    crate::serial_println!("║ R10:    {:#018x}             ║", frame.r10);
-    crate::serial_println!("║ R11:    {:#018x}             ║", frame.r11);
-    crate::serial_println!("║ R12:    {:#018x}             ║", frame.r12);
-    crate::serial_println!("║ R13:    {:#018x}             ║", frame.r13);
-    crate::serial_println!("║ R14:    {:#018x}             ║", frame.r14);
-    crate::serial_println!("║ R15:    {:#018x}             ║", frame.r15);
-    crate::serial_println!("╚══════════════════════════════════════════╝");
+    // F-IIRQ-REV-1: the register dump rides the lock-free emergency
+    // path -- same flat idiom as the #GP/#PF legs; the boxed locked
+    // dump deadlocked whenever #UD landed inside a
+    // SERIAL hold (or nested inside one of these very prints).
+    crate::serial::emergency_write_str("\n[EXCEPTION] #UD INVALID OPCODE rip=0x");
+    crate::serial::emergency_write_hex(frame.rip);
+    crate::serial::emergency_write_str(" rsp=0x");
+    crate::serial::emergency_write_hex(frame.rsp);
+    crate::serial::emergency_write_str(" cs=0x");
+    crate::serial::emergency_write_hex(frame.cs);
+    crate::serial::emergency_write_str(" err=0x");
+    crate::serial::emergency_write_hex(frame.error_code);
+    crate::serial::emergency_write_str("\n rax=0x");
+    crate::serial::emergency_write_hex(frame.rax);
+    crate::serial::emergency_write_str(" rbx=0x");
+    crate::serial::emergency_write_hex(frame.rbx);
+    crate::serial::emergency_write_str(" rcx=0x");
+    crate::serial::emergency_write_hex(frame.rcx);
+    crate::serial::emergency_write_str(" rdx=0x");
+    crate::serial::emergency_write_hex(frame.rdx);
+    crate::serial::emergency_write_str(" rsi=0x");
+    crate::serial::emergency_write_hex(frame.rsi);
+    crate::serial::emergency_write_str(" rdi=0x");
+    crate::serial::emergency_write_hex(frame.rdi);
+    crate::serial::emergency_write_str("\n r8=0x");
+    crate::serial::emergency_write_hex(frame.r8);
+    crate::serial::emergency_write_str(" r9=0x");
+    crate::serial::emergency_write_hex(frame.r9);
+    crate::serial::emergency_write_str(" r10=0x");
+    crate::serial::emergency_write_hex(frame.r10);
+    crate::serial::emergency_write_str(" r11=0x");
+    crate::serial::emergency_write_hex(frame.r11);
+    crate::serial::emergency_write_str(" r12=0x");
+    crate::serial::emergency_write_hex(frame.r12);
+    crate::serial::emergency_write_str(" r13=0x");
+    crate::serial::emergency_write_hex(frame.r13);
+    crate::serial::emergency_write_str("\n r14=0x");
+    crate::serial::emergency_write_hex(frame.r14);
+    crate::serial::emergency_write_str(" r15=0x");
+    crate::serial::emergency_write_hex(frame.r15);
+    crate::serial::emergency_write_str("\n");
 
     bounded_stack_dump(frame);
     halt_loop();
@@ -309,7 +343,7 @@ pub extern "C" fn double_fault_handler(frame: &InterruptFrame) {
     crate::serial::emergency_write_hex(frame.rsp);
     crate::serial::emergency_write_str("\n");
     // F-ARCH-A3 (w25-arch-diag): the full frame record rides the same
-    // lock-free path -- the locked `serial_println!` box that used to
+    // lock-free path -- the locked box print that used to
     // follow deadlocked whenever #DF landed inside a serial critical
     // section, discarding every diagnostic after the preamble.
     crate::serial::emergency_write_str("[#DF] cs=0x");
@@ -332,11 +366,12 @@ pub extern "C" fn double_fault_handler(frame: &InterruptFrame) {
 
 /// Invalid TSS (#TS, vector 10)
 pub extern "C" fn invalid_tss_handler(frame: &InterruptFrame) {
-    crate::serial_println!(
-        "[EXCEPTION] #TS Invalid TSS at RIP={:#018x}, error={:#x}",
-        frame.rip,
-        frame.error_code
-    );
+    // F-IIRQ-REV-1: lock-free emergency record (see #DE).
+    crate::serial::emergency_write_str("\n[EXCEPTION] #TS Invalid TSS rip=0x");
+    crate::serial::emergency_write_hex(frame.rip);
+    crate::serial::emergency_write_str(" error=0x");
+    crate::serial::emergency_write_hex(frame.error_code);
+    crate::serial::emergency_write_str("\n");
     // F-ARCH-REV-1-1 (arch-r1-corr): kernel-only — hardware task
     // switching is disabled in long mode, so no ring-3 instruction
     // raises #TS; a delivery here means a corrupt TSS/IST (a kernel
@@ -353,11 +388,12 @@ pub extern "C" fn segment_not_present_handler(frame: &InterruptFrame) {
     if handle_user_fault(frame, 0) {
         return;
     }
-    crate::serial_println!(
-        "[EXCEPTION] #NP Segment Not Present at RIP={:#018x}, selector={:#x}",
-        frame.rip,
-        frame.error_code
-    );
+    // F-IIRQ-REV-1: lock-free emergency record (see #DE).
+    crate::serial::emergency_write_str("\n[EXCEPTION] #NP Segment Not Present rip=0x");
+    crate::serial::emergency_write_hex(frame.rip);
+    crate::serial::emergency_write_str(" selector=0x");
+    crate::serial::emergency_write_hex(frame.error_code);
+    crate::serial::emergency_write_str("\n");
     halt_loop();
 }
 
@@ -369,11 +405,12 @@ pub extern "C" fn stack_segment_handler(frame: &InterruptFrame) {
     if handle_user_fault(frame, 0) {
         return;
     }
-    crate::serial_println!(
-        "[EXCEPTION] #SS Stack Fault at RIP={:#018x}, error={:#x}",
-        frame.rip,
-        frame.error_code
-    );
+    // F-IIRQ-REV-1: lock-free emergency record (see #DE).
+    crate::serial::emergency_write_str("\n[EXCEPTION] #SS Stack Fault rip=0x");
+    crate::serial::emergency_write_hex(frame.rip);
+    crate::serial::emergency_write_str(" error=0x");
+    crate::serial::emergency_write_hex(frame.error_code);
+    crate::serial::emergency_write_str("\n");
     halt_loop();
 }
 
@@ -502,8 +539,10 @@ pub fn usercopy_recovery_self_test() {
         cl.usercopy_end_rip.store(saved_e, Ordering::Relaxed);
         cl.usercopy_recover_rip.store(saved_r, Ordering::Release);
     }
-    crate::serial_println!(
-        "[B011] usercopy recovery window: PASS (outside no-redirect, inside redirect, half-open, disarmed)"
+    // F-IIRQ-REV-1: the self-test mark rides the lock-free path too --
+    // this fn runs at boot but shares the file's no-locked-print rule.
+    crate::serial::emergency_write_str(
+        "[B011] usercopy recovery window: PASS (outside no-redirect, inside redirect, half-open, disarmed)\n",
     );
 }
 
@@ -693,7 +732,10 @@ pub extern "C" fn page_fault_handler(frame: &mut InterruptFrame) {
 
 /// x87 FPU Error (#MF, vector 16)
 pub extern "C" fn x87_fpu_handler(frame: &InterruptFrame) {
-    crate::serial_println!("[EXCEPTION] #MF x87 FPU Error at RIP={:#018x}", frame.rip);
+    // F-IIRQ-REV-1: lock-free emergency record (see #DE).
+    crate::serial::emergency_write_str("\n[EXCEPTION] #MF x87 FPU Error rip=0x");
+    crate::serial::emergency_write_hex(frame.rip);
+    crate::serial::emergency_write_str("\n");
     // F-ARCH-REV-1-1 (arch-r1-corr): kernel-only in practice —
     // `init_fpu` never sets CR0.NE (context.rs leaves bit 5 clear), so
     // x87 errors route to legacy IRQ13, not this vector. A delivery
@@ -709,11 +751,12 @@ pub extern "C" fn alignment_check_handler(frame: &InterruptFrame) {
     if handle_user_fault(frame, 0) {
         return;
     }
-    crate::serial_println!(
-        "[EXCEPTION] #AC Alignment Check at RIP={:#018x}, error={:#x}",
-        frame.rip,
-        frame.error_code
-    );
+    // F-IIRQ-REV-1: lock-free emergency record (see #DE).
+    crate::serial::emergency_write_str("\n[EXCEPTION] #AC Alignment Check rip=0x");
+    crate::serial::emergency_write_hex(frame.rip);
+    crate::serial::emergency_write_str(" error=0x");
+    crate::serial::emergency_write_hex(frame.error_code);
+    crate::serial::emergency_write_str("\n");
     halt_loop();
 }
 
@@ -743,16 +786,19 @@ pub extern "C" fn simd_fp_handler(frame: &InterruptFrame) {
     if handle_user_fault(frame, 0) {
         return;
     }
-    crate::serial_println!(
-        "[EXCEPTION] #XM SIMD Floating-Point at RIP={:#018x}",
-        frame.rip
-    );
+    // F-IIRQ-REV-1: lock-free emergency record (see #DE).
+    crate::serial::emergency_write_str("\n[EXCEPTION] #XM SIMD Floating-Point rip=0x");
+    crate::serial::emergency_write_hex(frame.rip);
+    crate::serial::emergency_write_str("\n");
     halt_loop();
 }
 
 /// Virtualization Exception (#VE, vector 20)
 pub extern "C" fn virtualization_handler(frame: &InterruptFrame) {
-    crate::serial_println!("[EXCEPTION] #VE Virtualization at RIP={:#018x}", frame.rip);
+    // F-IIRQ-REV-1: lock-free emergency record (see #DE).
+    crate::serial::emergency_write_str("\n[EXCEPTION] #VE Virtualization rip=0x");
+    crate::serial::emergency_write_hex(frame.rip);
+    crate::serial::emergency_write_str("\n");
     // F-ARCH-REV-1-1 (arch-r1-corr): kernel-only — #VE is produced by
     // VT-x machinery (EPT violations exit to the VMM, not the host IDT);
     // native ring-3 cannot raise it.
@@ -761,11 +807,12 @@ pub extern "C" fn virtualization_handler(frame: &InterruptFrame) {
 
 /// Default handler for unregistered/reserved interrupt vectors.
 pub extern "C" fn unhandled_interrupt(frame: &InterruptFrame) {
-    crate::serial_println!(
-        "[INT] Unhandled interrupt vector {} at RIP={:#018x}",
-        frame.vector,
-        frame.rip
-    );
+    // F-IIRQ-REV-1: lock-free emergency record (see #DE).
+    crate::serial::emergency_write_str("\n[INT] Unhandled interrupt vector ");
+    crate::serial::emergency_write_dec(frame.vector);
+    crate::serial::emergency_write_str(" at RIP=0x");
+    crate::serial::emergency_write_hex(frame.rip);
+    crate::serial::emergency_write_str("\n");
     // fix-w25-fault-entry (F-FE-6): fail-CLOSED for architected
     // vectors (0-31). The IDT wires stubs for every vector, so a
     // delivery here is a reserved-vector (21-31) or unwired exception
@@ -785,12 +832,17 @@ pub extern "C" fn unhandled_interrupt(frame: &InterruptFrame) {
 /// no forward can run: no registered handler, a registered-but-dead
 /// handler cap (F-ARCH-REV-1-3), or a forward the endpoint queued.
 fn park_faulted(current_idx: usize, frame: &InterruptFrame, why: &'static str) -> bool {
-    crate::serial_println!(
-        "[USERFAULT] ring-3 fault, {why} — parking thread {} as Faulted (vector={} rip={:#x})",
-        current_idx,
-        frame.vector,
-        frame.rip
-    );
+    // F-IIRQ-REV-1: the park record is exception context -- lock-free
+    // emergency write (see #DE); the `[USERFAULT]` marker is verbatim.
+    crate::serial::emergency_write_str("\n[USERFAULT] ring-3 fault, ");
+    crate::serial::emergency_write_str(why);
+    crate::serial::emergency_write_str(" -- parking thread ");
+    crate::serial::emergency_write_dec(current_idx as u64);
+    crate::serial::emergency_write_str(" as Faulted (vector=");
+    crate::serial::emergency_write_dec(frame.vector);
+    crate::serial::emergency_write_str(" rip=0x");
+    crate::serial::emergency_write_hex(frame.rip);
+    crate::serial::emergency_write_str(")\n");
     // ADR-0013: kernel-assigned FAULTED status — the parked thread
     // stays bound, so a TCB cap holder can read+reap it via
     // SYS_TCB_EXIT_STATUS. `code` packs vector | (error_code << 8).

@@ -512,7 +512,15 @@ unsafe fn send_tlb_shootdown_ipi_apic(apic_id: u8) {
         let lapic = (LAPIC_BASE + crate::mm::address::DIRECT_MAP_OFFSET) as *mut u32;
         // SAFETY: `lapic` is the direct-mapped LAPIC window at the constant `LAPIC_BASE`; the `0x300 / 4`/`0x310 / 4` ICR register offsets are constants inside its 4KiB page.
         unsafe {
-            while lapic.add(0x300 / 4).read_volatile() & (1 << 12) != 0 {}
+            // corr-w25-fix-irq-ipi-rev (F-IIRQ-REV-2): the delivery-pending
+            // wait is bounded -- the shared `icr_wait_idle` budget, so a
+            // wedged delivery bit drops the send (counted on
+            // ICR_DELIVERY_TIMEOUTS) instead of parking this CPU at IF=0
+            // forever inside the without_interrupts hold. The shootdown's
+            // own ack wait then fails honestly as TimedOut.
+            if !crate::arch::x86_64::smp::icr_wait_idle() {
+                return;
+            }
             lapic.add(0x310 / 4).write_volatile((apic_id as u32) << 24);
             // F-IRQ-8: Fixed delivery needs the Level-Assert bit —
             // every smp.rs sender writes `0x0000_4000 | vector`; the

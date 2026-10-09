@@ -2404,8 +2404,11 @@ pub static ICR_DELIVERY_TIMEOUTS: core::sync::atomic::AtomicU64 =
 /// Bounded wait for the LAPIC ICR delivery-status bit (0x300 bit 12).
 /// Returns false when the bit never cleared within the spin budget.
 /// SAFETY: callee contract -- LAPIC MMIO window mapped.
+/// corr-w25-fix-irq-ipi-rev (F-IIRQ-REV-2): widened to pub(crate) so the
+/// non-topology TLB shootdown sender in mm::tlb gates on the same
+/// budget instead of spinning unbounded at IF=0.
 #[inline]
-unsafe fn icr_wait_idle() -> bool {
+pub(crate) unsafe fn icr_wait_idle() -> bool {
     let mut spins = 0u32;
     while (lapic_read(0x300) & (1 << 12)) != 0 {
         core::hint::spin_loop();

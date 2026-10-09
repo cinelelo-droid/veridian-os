@@ -176,11 +176,6 @@ pub fn configure_irq_shaped(
     let low_value = vector as u32 | mask_bit | trigger_bit | polarity_bit;
     let high_value = (shape.dest as u32) << 24;
 
-    // F-IRQ-6: record the trigger shape before the RTE can deliver —
-    // the ISR's arrival-mask policy reads it, and a still-masked RTE
-    // raises no delivery that could race this store.
-    IRQ_LINE_LEVEL[usize::from(irq)].store(shape.level as u8, Ordering::Release);
-
     // SAFETY: callee contract -- `ioapic` names the mapped IO-APIC window.
     unsafe {
         crate::arch::x86_64::interrupts::without_interrupts(|| {
@@ -193,6 +188,15 @@ pub fn configure_irq_shaped(
             // atomically from the device's point of view.
             let current = read_register(ioapic, low_reg);
             write_register(ioapic, low_reg, current | (1 << 16));
+            // corr-w25-fix-irq-ipi-rev (F-IIRQ-REV-3): the trigger-shape
+            // record lands INSIDE the masked window, after the pre-mask
+            // and before the RTE pair commits -- a re-shape of a live
+            // line can no longer let an ISR consult the new shape while
+            // the hardware still delivers under the old one: any
+            // delivery before the pre-mask saw the old record (correct,
+            // the old RTE stood), and no delivery is possible while the
+            // line is masked, so the record and the RTE flip together.
+            IRQ_LINE_LEVEL[usize::from(irq)].store(shape.level as u8, Ordering::Release);
             write_register(ioapic, high_reg, high_value);
             write_register(ioapic, low_reg, low_value);
         });

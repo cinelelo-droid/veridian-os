@@ -288,3 +288,21 @@ END decl appended with the successor-admit hatch; `.gitignore`
 negations for `kernel/logs/rev-w25-fix-irq-ipi/` (brace + unbraced
 twins) plus the sidecar path. Zero kernel/src production bytes --
 review, not patch.
+
+## Corrective addendum (corr-w25-fix-irq-ipi-rev)
+
+Corrective leg closing the three OPEN findings. Heals verified by
+the lane's own pin module `r_corr_w25_fix_irq_ipi_rev` and the rev
+module's `defect_*` pins flipping green; zero edits to this file's
+findings, to the rev pin, and to the audit/fix pins.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-IIRQ-REV-1 | CLOSED | All 40 locked `serial_println!` sites converted to the lock-free `emergency_write_str`/`emergency_write_hex`/`emergency_write_dec` path -- thirteen exception handlers (#DE/#DB/#BP/#OF/#BR/#UD register dump/#TS/#NP/#SS/#MF/#AC/#XM/#VE) plus `park_faulted`, `unhandled_interrupt`, and `usercopy_recovery_self_test`; zero `serial_println` text survives in interrupts.rs. Marker shapes kept verbatim (`[EXCEPTION] #XX`, `[USERFAULT]`, `[INT]`, `[B011]`). |
+| F-IIRQ-REV-2 | CLOSED | `send_tlb_shootdown_ipi_apic` gates the delivery-pending wait on the shared bounded `icr_wait_idle` (widened to pub(crate) in smp.rs); a wedge drops the send counted on `ICR_DELIVERY_TIMEOUTS` instead of parking the CPU at IF=0 -- the shootdown's own ack wait then fails honestly as TimedOut. The `0x0000_4000 | TLB_IPI_VECTOR` Level-Assert pair inside `without_interrupts` is unchanged. |
+| F-IIRQ-REV-3 | CLOSED | `IRQ_LINE_LEVEL[irq].store` moved inside the `IOAPIC_LOCK` + `without_interrupts` hold, after the pre-mask write and before the RTE hi->lo pair: the record now flips only while the line is provably masked, so no delivery can consult the new shape under the old RTE (or the old shape under the new). |
+
+Defect pins: `defect_m_iirq_rev1_locked_exception_prints`,
+`defect_n_iirq_rev2_tlb_sender_unbounded_spin`,
+`defect_n_iirq_rev3_line_level_before_mask` -- all green at the
+lane head.
