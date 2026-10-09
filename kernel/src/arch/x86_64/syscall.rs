@@ -167,6 +167,11 @@ pub unsafe extern "C" fn syscall_entry() {
         // from a consume that faulted mid-leg. The leg clears it
         // itself in the normal case; this line only bounds the
         // deferral window a remote TCB destroy consults.
+        // corr-w25-fix-fault-entry-rev (F-FER-4): gs:[128] (armed)
+        // clears first -- the armed sentinel is always the first
+        // field disarmed and the last published, so armed==1 only
+        // ever names a fully-published (idx,gen) triple.
+        "mov qword ptr gs:[128], 0",
         "mov qword ptr gs:[112], 0",
 
         // Push SyscallFrame
@@ -291,7 +296,10 @@ pub unsafe extern "C" fn syscall_entry() {
         // TCB destroy consulting gs:[112] past this point may reclaim
         // the target stack immediately, since nothing reads it again.
         // KERNEL_GS is still the kernel's here (swapgs has not run),
-        // so the gs:[112] store names this CPU's own record.
+        // so the gs:[128]/gs:[112] stores name this CPU's own record.
+        // corr-w25-fix-fault-entry-rev (F-FER-4): armed (gs:[128])
+        // clears first -- same sentinel-first disarm as the backstop.
+        "mov qword ptr gs:[128], 0",
         "mov qword ptr gs:[112], 0",
 
         // F-22-12 invariant (verified 22.4b): same exit window as the
@@ -329,13 +337,15 @@ pub struct CpuLocal {
     pub usercopy_start_rip: UsercopyRecoveryCell,   // offset 96
     pub usercopy_end_rip: UsercopyRecoveryCell,     // offset 104
     // fix-w25-fault-entry (F-FE-4): committed-fastpath marker +
-    // generation re-verify record. `fastpath_armed` is set LAST at
-    // commit (release) and cleared by the consume leg itself at
-    // gs:[112] once the kframe reads complete — the window a remote
-    // TCB destroy must defer reclaim across is exactly
-    // armed==1. `fastpath_rx_idx`/`fastpath_rx_gen` name the
-    // consumed thread's (idx+1, generation) incarnation so the
-    // destroy-side re-verify binds the deferral to that exact
+    // generation re-verify record. Each commit stores
+    // `fastpath_armed` = 0 FIRST (corr-w25-fix-fault-entry-rev
+    // F-FER-4: a stale armed bit must never cover the (idx,gen)
+    // rewrite) and = 1 LAST (release); the consume leg and the entry
+    // backstop clear gs:[128] then gs:[112] once the kframe reads
+    // complete -- the window a remote TCB destroy must defer reclaim
+    // across is exactly armed==1. `fastpath_rx_idx`/`fastpath_rx_gen`
+    // name the consumed thread's (idx+1, generation) incarnation so
+    // the destroy-side re-verify binds the deferral to that exact
     // incarnation, never a recycled slot.
     pub fastpath_rx_idx: UsercopyRecoveryCell, // offset 112
     pub fastpath_rx_gen: UsercopyRecoveryCell, // offset 120
@@ -819,10 +829,10 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
             CPU_LOCAL[cpu].target_rdx = frame.rdx; // label
             CPU_LOCAL[cpu].target_kframe = rx_frame_addr;
             // fix-w25-fault-entry (F-FE-4): arm the committed-consume
-            // marker LAST — a remote TCB destroy re-verifies
-            // (idx,generation) and defers the kframe's stack reclaim
-            // across this inter-leg window; the consume leg itself
-            // clears gs:[112] once every kframe read is done.
+            // marker LAST -- F-FER-4 disarms it FIRST so a stale armed
+            // bit never covers the (idx,gen) rewrite; the leg clears
+            // gs:[128]+gs:[112] once every kframe read is done.
+            CPU_LOCAL[cpu].fastpath_armed.store(0, Ordering::Release);
             CPU_LOCAL[cpu]
                 .fastpath_rx_idx
                 .store((receiver_idx + 1) as u64, Ordering::Release);
@@ -1133,6 +1143,8 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
                     // committed-consume marker — generation
                     // re-verify on the destroy side binds the
                     // reclaim deferral to this incarnation.
+                    // F-FER-4: disarm FIRST (see the F-FE-4 site).
+                    CPU_LOCAL[cpu].fastpath_armed.store(0, Ordering::Release);
                     CPU_LOCAL[cpu]
                         .fastpath_rx_idx
                         .store((reply_idx + 1) as u64, Ordering::Release);
@@ -1406,6 +1418,8 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
             // fix-w25-fault-entry (F-FE-4): same committed-consume
             // marker — the consumed frame is the running server's
             // own, so idx+generation re-verify names it exactly.
+            // F-FER-4: disarm FIRST (see the F-FE-4 site).
+            CPU_LOCAL[cpu].fastpath_armed.store(0, Ordering::Release);
             CPU_LOCAL[cpu]
                 .fastpath_rx_idx
                 .store((current_idx + 1) as u64, Ordering::Release);

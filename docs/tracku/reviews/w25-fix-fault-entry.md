@@ -412,3 +412,45 @@ loss class pinned so the boundary is deliberate).
   OPEN rows queue `corr-w25-fix-fault-entry-rev`.
 - Zero kernel/src + shared + libveridian + pm + vmm_smoke +
   init/src + tools bytes (REVIEW ONLY).
+
+## Corrective addendum (corr-w25-fix-fault-entry-rev)
+
+Lane `corr-w25-fix-fault-entry-rev` (branch
+`corr/w25-fix-fault-entry-rev`, branched off
+`origin/wave1/integration` tip `734e60bb8` -- this review's own
+merge; no fuse needed). All six findings CLOSED. The heals are
+production bytes inside the dispatch grant
+(`kernel/src/mm/usercopy.rs`,
+`kernel/src/arch/x86_64/interrupts.rs`,
+`kernel/src/arch/x86_64/syscall.rs`,
+`kernel/src/ipc/endpoint.rs`) plus records surfaces; the frozen
+pins (`r_rev_w25_fix_fault_entry.rs`, `r_audit_fault_entry.rs`,
+`r_fix_w25_fault_entry.rs`) carry zero edits. Defect pins: all
+six `defect_*_w25fe_rev*` assertions flip green -- the healed
+states they assert now hold on the bytes. Two adjacent-pin reds
+are the documented integrator-aimed classes, disclosed in
+docs/tracku/CORR_W25_FIX_FAULT_ENTRY_REV.md: the fix pin's
+F-FE-1/F-FE-2 Option-shape needles (`pending_fault:
+Option<FaultNotification>`, `self.pending_fault =
+Some(FaultNotification`) name the pre-F-FER-6 representation,
+and the rev pin's own `heal_fe1_fe2_fault_persists_atomic` /
+`census_re_derived_at_pin_point` re-derive the pre-heal
+literal / kernel/src LoC (+110). The integrator re-aims those
+cells; this lane does not edit frozen pin text.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-FER-1 | CLOSED | `copy_to_user` runs the same `stac`/`clac` SMAP bracket `copy_from_user` runs -- `test {smap}/jz 6f` gate, `stac` before `rep movsb`, and the converged `4:` tail drops AC on every exit (normal `2f` and recovery `3f`); the SMAP-less shape stays un-bracketed (a bare `stac` would #UD); F-PU-3 publication order (gs:[136] epoch, gs:[96]/[104] bounds, gs:[16] recover_rip last) undisturbed |
+| F-FER-2 | CLOSED | zero `serial_println` text anywhere in interrupts.rs -- the corr-w25-fix-irq-ipi-rev conversion already covers all fourteen listed handler legs plus unhandled_interrupt; this lane's pin re-derives the healed state (the finding's site list was authored against a stale rev parent) |
+| F-FER-3 | CLOSED | `handle_user_fault` takes exactly one CAP_SPACE hold: the `with_endpoint_mut(&fault_handler, ...)` closure returns `(send_fault_result, take_last_delivered())`, so the peer a `commit_pending_ipc` generation re-verify consumes is the peer this same hold popped -- no between-holds race window |
+| F-FER-4 | CLOSED | `fastpath_armed` (gs:[128]) is disarmed alongside rx_idx: the entry backstop and the consume leg each clear gs:[128] then gs:[112] (sentinel-first, matching arm-last publish), and all three commit sites store `fastpath_armed` = 0 before re-publishing (idx,gen) and = 1 last; the 3-way destroy consult semantics are unchanged |
+| F-FER-5 | CLOSED | the #GP redirect arm emits `[#GP-EMERG] rip=.. err=.. rsp=.. -> recover_rip=..` through the lock-free `emergency_write_*` path and bumps `record_page_fault()` before `return;` -- the same record class the #PF twin emits; the stale "unconditional print to catch ALL #GP faults" comment is reworded to the post-recovery truth |
+| F-FER-6 | CLOSED | `pending_fault` is the deliberate `PendingFault` type: `PENDING_FAULT_CAPACITY = 1` names the disclosed single-slot boundary, `record()` counts each displaced notification on `overwritten`, and `take()` keeps the receive legs' consult-first order -- smallest correct change per the dispatch's own latitude |
+
+Defect pins: `defect_m_w25fe_rev1_copy_to_user_never_stacs`,
+`defect_n_w25fe_rev2_locked_vector_prints`,
+`defect_n_w25fe_rev3_peer_two_holds`,
+`defect_n_w25fe_rev4_armed_never_cleared`,
+`defect_n_w25fe_rev5_gp_recovered_silent`,
+`defect_n_w25fe_rev6_pending_fault_coalesces` -- all green at
+the lane head.

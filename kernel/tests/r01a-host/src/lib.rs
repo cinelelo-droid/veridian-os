@@ -11893,6 +11893,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_fileio_persist", /* Re-aim (corr-w25-fileio-persist): corr pin mod admitted sorted */
         "r_corr_w25_fifo_pipe", /* Re-aim (corr-w25-fifo-pipe): corr pin mod admitted sorted */
         "r_corr_w25_fix_capspace_rev", /* Re-aim (corr-w25-fix-capspace-rev): corr pin mod admitted sorted */
+        "r_corr_w25_fix_fault_entry_rev", /* Re-aim (corr-w25-fix-fault-entry-rev): corr pin mod admitted sorted */
         "r_corr_w25_fix_irq_ipi_rev", /* Re-aim (corr-w25-fix-irq-ipi-rev): corr pin mod admitted sorted */
         "r_corr_w25_fix_tlb_rev", /* Re-aim (corr-w25-fix-tlb-rev): corr pin mod admitted sorted */
         "r_corr_w25_fix_vspace_ucv", /* Re-aim (corr-w25-fix-vspace-ucv): corr pin mod admitted sorted */
@@ -13338,6 +13339,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-fix-irq-ipi-rev |", /* Re-aim (corr-w25-fix-irq-ipi-rev): corr ledger row admitted (pair-adjacent to the rev row) */
         "| fix-w25-fault-entry |", /* Re-aim (fix-w25-fault-entry): this lane's ledger row admitted sorted */
         "| rev-w25-fix-fault-entry |", /* Re-aim (rev-w25-fix-fault-entry): review ledger row admitted (pair-adjacent to the impl row) */
+        "| corr-w25-fix-fault-entry-rev |", /* Re-aim (corr-w25-fix-fault-entry-rev): corr ledger row admitted (pair-adjacent to the rev row) */
         "| fp-rev-1 |",
         "| g17-assistant-mutate |",
         "| g18-multitool |",
@@ -30261,3 +30263,20 @@ pub mod r_corr_w25_fix_irq_ipi_rev;
 // at END -- every prior decl before it.
 /* Re-aim (rev-w25-fix-fault-entry): this lane's END decl */
 pub mod r_rev_w25_fix_fault_entry;
+// Lane corr-w25-fix-fault-entry-rev: corrective leg healing the six
+// OPEN findings of the rev-w25-fix-fault-entry hostile
+// re-verification (merged PR #785, integration tip 734e60bb8) --
+// F-FER-1 SMAP stac bracket on the copy_to_user write door,
+// F-FER-2 zero locked-print residual (closed at base by
+// corr-w25-fix-irq-ipi-rev's conversion), F-FER-3 one-hold peer
+// consult in handle_user_fault, F-FER-4 fastpath_armed disarm
+// (gs:[128] clears + commit-site disarm-first stores), F-FER-5
+// [#GP-EMERG] record for the recovered class, F-FER-6 deliberate
+// counted single-slot PendingFault. Corr doc
+// docs/tracku/CORR_W25_FIX_FAULT_ENTRY_REV.md; sidecar
+// kernel/logs/solo-integration/corr-w25-fix-fault-entry-rev.cmd.txt;
+// evidence kernel/logs/corr-w25-fix-fault-entry-rev/; TRACK-U +1 END
+// row | corr-w25-fix-fault-entry-rev |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (corr-w25-fix-fault-entry-rev): this lane's END decl */
+pub mod r_corr_w25_fix_fault_entry_rev;

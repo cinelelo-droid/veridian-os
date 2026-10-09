@@ -568,17 +568,33 @@ pub extern "C" fn general_protection_handler(frame: &mut InterruptFrame) {
         if let Some(recover_rip) =
             usercopy_redirect_target(crate::mm::tlb::current_cpu_index(), frame.rip)
         {
+            // corr-w25-fix-fault-entry-rev (F-FER-5): the recovered
+            // class emits the same record the #PF twin emits -- a
+            // lock-free EMERG line plus the recovered-fault counter
+            // bump -- so an armed-window #GP is no longer invisible.
+            crate::serial::emergency_write_str("\n[#GP-EMERG] rip=0x");
+            crate::serial::emergency_write_hex(frame.rip);
+            crate::serial::emergency_write_str(" err=0x");
+            crate::serial::emergency_write_hex(frame.error_code);
+            crate::serial::emergency_write_str(" rsp=0x");
+            crate::serial::emergency_write_hex(frame.rsp);
+            crate::serial::emergency_write_str(" -> recover_rip=0x");
+            crate::serial::emergency_write_hex(recover_rip);
+            crate::serial::emergency_write_str("\n");
             // Redirect by rewriting the faulting RIP through the &mut
             // frame handle owned since the dispatch boundary.
             frame.rip = recover_rip;
+            crate::syscall::record_page_fault();
             return;
         }
     }
 
-    // F-IRQ-7: unconditional print to catch ALL #GP faults -- through
-    // the lock-free emergency path; a #GP raised inside a SERIAL hold
-    // would re-lock the same mutex on the faulting stack and lose the
-    // CPU with no record.
+    // F-IRQ-7: print on every non-recovered #GP -- the recovered
+    // usercopy class already returned through its own [#GP-EMERG]
+    // record in the redirect arm above (F-FER-5). Still the lock-free
+    // emergency path: a #GP raised inside a SERIAL hold would
+    // re-lock the same mutex on the faulting stack and lose the CPU
+    // with no record.
     crate::serial::emergency_write_str("\n[#GP DEBUG] rip=0x");
     crate::serial::emergency_write_hex(frame.rip);
     crate::serial::emergency_write_str(" cs=0x");
@@ -928,15 +944,28 @@ fn handle_user_fault(frame: &InterruptFrame, fault_addr: u64) -> bool {
     // persistent endpoint-side record when no receiver is parked, so
     // the faulting thread never joins the send queue and the
     // insert-then-withdraw node-steal window cannot exist.
+    // corr-w25-fix-fault-entry-rev (F-FER-3): the popped peer rides
+    // back inside the SAME CAP_SPACE hold that delivered it. A second
+    // hold gave a racing send-side call a window to clear or rewrite
+    // `last_delivered`; commit_pending_ipc's generation re-verify
+    // then refused the peer that was really ours and wedged the
+    // already-popped receiver BlockedOnReceive off-queue. The
+    // ordinary send doors get the same one-hold atomicity inside
+    // `ipc_endpoint_send_window_checked`.
     let send_result = crate::cap::space::with_endpoint_mut(&fault_handler, |ep| {
-        ep.send_fault(current_idx, msg, 0)
+        let result = ep.send_fault(current_idx, msg, 0);
+        let peer = ep.take_last_delivered();
+        (result, peer)
     });
 
     match send_result {
-        Some(crate::ipc::endpoint::SendResult::Delivered {
-            receiver_idx,
-            delivered_msg,
-        }) => {
+        Some((
+            crate::ipc::endpoint::SendResult::Delivered {
+                receiver_idx,
+                delivered_msg,
+            },
+            peer,
+        )) => {
             // 28.8 (28-rev F-1/F-4): deposit-time class + identity — a
             // fault forward is a send (no reply capability; the faulted
             // thread is resumed by SYS_TCB_FAULT_REPLY, not the IPC
@@ -955,11 +984,8 @@ fn handle_user_fault(frame: &InterruptFrame, fault_addr: u64) -> bool {
             // generation rides back on the popped peer `send()` just
             // delivered; a refused commit drops the forward (the
             // faulted thread still parks on Faulted for
-            // SYS_TCB_FAULT_REPLY).
-            let peer = crate::cap::space::with_endpoint_mut(&fault_handler, |ep| {
-                ep.take_last_delivered()
-            })
-            .flatten();
+            // SYS_TCB_FAULT_REPLY). The peer itself rode back on the
+            // fused F-FER-3 hold above.
             let committed = peer
                 .map(|p| {
                     crate::sched::scheduler::commit_pending_ipc(
@@ -989,7 +1015,7 @@ fn handle_user_fault(frame: &InterruptFrame, fault_addr: u64) -> bool {
             crate::sched::scheduler::block_current(crate::sched::tcb::ThreadState::Faulted);
             true
         }
-        Some(crate::ipc::endpoint::SendResult::FaultRecorded) => {
+        Some((crate::ipc::endpoint::SendResult::FaultRecorded, _)) => {
             // fix-w25-fault-entry (F-FE-1/F-FE-2): no receiver was
             // parked — the notification is recorded on the endpoint's
             // `pending_fault` slot and the next receive arm consumes
@@ -1000,8 +1026,8 @@ fn handle_user_fault(frame: &InterruptFrame, fault_addr: u64) -> bool {
         }
         // IPC-FASE2: `send_fault` reports only Delivered or
         // FaultRecorded — a queued/poll shape is a broken invariant.
-        Some(crate::ipc::endpoint::SendResult::WouldBlock)
-        | Some(crate::ipc::endpoint::SendResult::Blocked) => {
+        Some((crate::ipc::endpoint::SendResult::WouldBlock, _))
+        | Some((crate::ipc::endpoint::SendResult::Blocked, _)) => {
             unreachable!("fault send reported a queued/poll result")
         }
         // F-ARCH-REV-1-3 (arch-r1-corr): `with_endpoint_mut` returned
