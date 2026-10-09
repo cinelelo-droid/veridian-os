@@ -1,0 +1,25 @@
+failures:
+
+---- r_corr_w25_cur_rev::tests::corr_bookkeeping stdout ----
+
+thread 'r_corr_w25_cur_rev::tests::corr_bookkeeping' (14525) panicked at src/r_corr_w25_cur_rev.rs:396:9:
+assertion `left != right` failed: freeze LANE_HEAD after the records commit
+  left: "PENDING_UNTIL_CONTENT_COMMIT"
+ right: "PENDING_UNTIL_CONTENT_COMMIT"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- r_corr_w25_cur_rev::tests::corr_window_scope stdout ----
+
+thread 'r_corr_w25_cur_rev::tests::corr_window_scope' (14531) panicked at src/r_corr_w25_cur_rev.rs:351:9:
+assertion `left != right` failed: freeze LANE_HEAD after the records commit
+  left: "PENDING_UNTIL_CONTENT_COMMIT"
+ right: "PENDING_UNTIL_CONTENT_COMMIT"
+
+
+failures:
+    r_corr_w25_cur_rev::tests::corr_bookkeeping
+    r_corr_w25_cur_rev::tests::corr_window_scope
+
+test result: FAILED. 5 passed; 2 failed; 0 ignored; 0 measured; 14422 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--lib`

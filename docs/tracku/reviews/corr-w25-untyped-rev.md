@@ -374,3 +374,31 @@ kernel-consumed MMIO outside both KERNEL_PROGRAMMED_MMIO
 and the disclosed heal scope -- already inside OPEN
 F-ACPI-1. Soft-pin observation on the rev3 tag-presence
 check folded into F-CUR-REV-3.
+
+## Corrective addendum (corr-w25-cur-rev)
+
+Append-only closure record for the two findings this review
+left OPEN (F-CUR-REV-1 integrator-side, F-CUR-REV-3 healed
+inline at merge, F-CUR-REV-5 healed inline at merge).
+
+- F-CUR-REV-2 (nn): CLOSED -- `register_kernel_mmio_from_acpi`
+  gains an `#[cfg(feature = "iommu")]`-gated IVRS arm:
+  `tables.ivrs` parsed via `crate::acpi::ivrs::parse`, every
+  IVHD `iommu_base` register page and each IVMD
+  `memory_base`/`memory_length` window pushed into
+  `KERNEL_PROGRAMMED_MMIO` through the same dedup'd,
+  fail-closed push discipline as the DMAR arm; bound
+  `MAX_KERNEL_PROGRAMMED_MMIO` grew 32 -> 48 for the proven
+  33-window worst case. The defect pin
+  `defect_nn_w25curx_rev2_ivrs_arm_unregistered` asserts the
+  healed shape and flips green; the lane's only edits inside
+  the review pin are tagged `Re-aim (corr-w25-cur-rev)`
+  re-aims on the bound literal and the push-site census.
+- F-CUR-REV-4 (nn): CLOSED -- the live cite shape was already
+  demoted by `b88e748fc`; the residual
+  `FAIL (regen provenance @ 240cc1078e09)` line is the same
+  cell read out of `240cc1078e09`'s immutable committed
+  bytes. Adjudicated by the section-13 record-class errata row
+  `corr-w25-cur-rev` in `docs/ring0/ABI-FREEZE-1.0.md` plus a
+  gated `--amend` manifest rebake (+1 row, zero other
+  drift); the gate's final verdict remains PASS.

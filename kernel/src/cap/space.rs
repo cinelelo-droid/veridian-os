@@ -189,8 +189,11 @@ const FRAME_SCRUB_CHUNK_BYTES: u64 = 2 * 1024 * 1024;
 /// two static bases -- the kernel also programs MMIO windows at
 /// firmware-reported dynamic bases this table cannot name: every VT-d
 /// DMAR DRHD unit's `register_base` (iommu/intel_vtd.rs `VtdRegs::map`),
-/// the HPET `physical_address` window (acpi/hpet.rs), and each MCFG
-/// ECAM span (pci/ecam.rs `map_ecam_page`). Those live in
+/// the HPET `physical_address` window (acpi/hpet.rs), each MCFG
+/// ECAM span (pci/ecam.rs `map_ecam_page`), and -- F-CUR-REV-2
+/// (corr-w25-cur-rev) -- every AMD-Vi IVRS IVHD unit's `iommu_base`
+/// register page (iommu/amd_vi.rs `AmdRegs::map`) plus each IVMD
+/// device-range window (acpi/ivrs.rs). Those live in
 /// `KERNEL_PROGRAMMED_MMIO`, populated by
 /// `register_kernel_mmio_from_acpi` from the same parsed tables the
 /// phys-deny / inventory join consumes.
@@ -202,22 +205,27 @@ const KERNEL_OWNED_MMIO: &[(u64, u64)] = &[
 /// F-UR-REV-1 (corr-w25-untyped-rev): bound for the dynamic guard set
 /// -- MAX_DMAR_DRHDS (8) register pages + MAX_MCFG_ENTRIES (8) ECAM
 /// spans + the HPET window can never reach it, so a denied push is
-/// impossible by construction.
-const MAX_KERNEL_PROGRAMMED_MMIO: usize = 32;
+/// impossible by construction. F-CUR-REV-2 (corr-w25-cur-rev): the
+/// bound grew for the IVRS arm -- + MAX_IVHD_BLOCKS (8) IVHD register
+/// pages + MAX_IVMD_BLOCKS (8) device-range windows raises the proven
+/// worst case to 33, still unreachable here.
+const MAX_KERNEL_PROGRAMMED_MMIO: usize = 48;
 
 /// F-UR-REV-1 (corr-w25-untyped-rev): kernel-programmed MMIO windows
 /// at dynamic, firmware-reported bases -- the second half of the
 /// slot-20 guard set. Populated once at the ACPI probe from the same
 /// parsed tables `boot_resource_hints` feeds the phys-deny /
 /// inventory join: each DMAR DRHD `register_base` page, the HPET
-/// `physical_address` window, every MCFG ECAM span.
+/// `physical_address` window, every MCFG ECAM span, each AMD-Vi IVHD
+/// `iommu_base` page, and every IVMD device-range window.
 static KERNEL_PROGRAMMED_MMIO: Mutex<heapless::Vec<(u64, u64), MAX_KERNEL_PROGRAMMED_MMIO>> =
     Mutex::new(heapless::Vec::new());
 
 /// F-UR-REV-1 (corr-w25-untyped-rev): true when `candidate` overlaps a
 /// registered kernel-programmed MMIO window -- a DMAR DRHD
-/// `register_base` page, the HPET `physical_address` window, or an
-/// MCFG ECAM span.
+/// `register_base` page, the HPET `physical_address` window, an
+/// MCFG ECAM span, an AMD-Vi IVHD `iommu_base` page, or an IVMD
+/// device-range window.
 fn kernel_programmed_mmio_overlaps(candidate: MmioWindow) -> bool {
     KERNEL_PROGRAMMED_MMIO.lock().iter().any(|&(base, len)| {
         MmioWindow::new(base, len).map_or(false, |kwin| kwin.overlaps(candidate))
@@ -228,8 +236,9 @@ fn kernel_programmed_mmio_overlaps(candidate: MmioWindow) -> bool {
 /// from the parsed ACPI tables -- the same sources
 /// `boot_resource_hints` feeds the phys-deny / inventory join. Every
 /// VT-d DMAR DRHD unit's `register_base` page, the HPET
-/// `physical_address` window, and each MCFG ECAM span joins the
-/// registry the slot-20 scan consults. Dedup keeps a replayed probe
+/// `physical_address` window, each MCFG ECAM span, every AMD-Vi IVHD
+/// unit's `iommu_base` page, and each IVMD device-range window joins
+/// the registry the slot-20 scan consults. Dedup keeps a replayed probe
 /// idempotent; the registry bound provably covers the sources, so a
 /// dropped push cannot under-guard. `acpi`-gated like its only caller
 /// -- a build without ACPI has no DMAR/HPET/MCFG to program, so the
@@ -252,6 +261,24 @@ pub fn register_kernel_mmio_from_acpi(tables: &crate::acpi::AcpiTables) {
                 // One 4 KiB register page per DRHD unit -- the
                 // alignment `VtdRegs::map` requires.
                 push(drhd.register_base, 0x1000);
+            }
+        }
+    }
+    // F-CUR-REV-2 (corr-w25-cur-rev): the IVRS parser compiles only
+    // under iommu -- exactly the builds where the kernel programs
+    // AMD-Vi IVHD registers (`AmdRegs::map`), so the leg is gated
+    // identically. IVMD windows are already validated page-aligned,
+    // nonzero, and non-wrapping by `parse_ivmd` (F-ACPI-6).
+    #[cfg(feature = "iommu")]
+    if let Some(desc) = tables.ivrs {
+        if let Ok(ivrs) = crate::acpi::ivrs::parse(desc) {
+            for ivhd in ivrs.ivhds.iter() {
+                // One 4 KiB register page per IVHD unit -- the
+                // alignment `AmdRegs::map` requires.
+                push(ivhd.iommu_base, 0x1000);
+            }
+            for ivmd in ivrs.ivmds.iter() {
+                push(ivmd.memory_base, ivmd.memory_length);
             }
         }
     }

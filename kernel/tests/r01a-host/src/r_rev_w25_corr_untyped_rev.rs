@@ -361,7 +361,9 @@ mod tests {
     fn fur_rev1_guard_coverage() {
         let space = read_anchor(SPACE_RS);
         let main = read_anchor(MAIN_RS);
-        assert!(space.contains("MAX_KERNEL_PROGRAMMED_MMIO: usize = 32"));
+        // Re-aim (corr-w25-cur-rev): F-CUR-REV-2's IVRS arm grew the
+        // proven worst case to 33; the bound literal is now 48.
+        assert!(space.contains("MAX_KERNEL_PROGRAMMED_MMIO: usize = 48"));
         assert!(flat(&space).contains(&flat(
             "if len != 0 && !windows.iter().any(|&w| w == (base, len))"
         )));
@@ -560,10 +562,12 @@ mod tests {
             .map(|i| fn_start + i)
             .expect("fn end");
         let body = &space[fn_start..fn_end];
+        // Re-aim (corr-w25-cur-rev): F-CUR-REV-2 adjoined the IVRS
+        // arm's two push sites (IVHD iommu_base page + IVMD window).
         assert_eq!(
             body.matches("push(").count() - body.matches("windows.push(").count(),
-            3,
-            "registration has a push site outside DRHD/HPET/MCFG"
+            5,
+            "registration has a push site outside DRHD/HPET/MCFG/IVHD/IVMD"
         );
         // The IVHD gap is inside the already-OPEN F-ACPI-1 class.
         let findings = read_anchor(FINDINGS);
