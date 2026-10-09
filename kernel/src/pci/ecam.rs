@@ -372,6 +372,9 @@ fn map_ecam_page(phys: u64) -> Result<(), PciError> {
             crate::serial_println!("[ECAM] map shootdown failed; leaf rolled back");
             return Err(PciError::EcamTransient);
         }
+        // F-VS-1: mirror the committed kernel-half install into every
+        // registered VSpace root -- PAGE_TABLE_EDIT_LOCK is held here.
+        crate::mm::vmm::propagate_kernel_half_locked();
     }
     Ok(())
 }

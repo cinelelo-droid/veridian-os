@@ -1831,6 +1831,9 @@ impl VtdRegs {
             VMM.lock()
                 .map_page_no_flush(VirtAddr::new(virt), PhysAddr::new(phys), flags)
                 .map_err(|_| IommuError::OutOfMemory)?;
+            // F-VS-1: mirror each committed kernel-half leaf's parent
+            // slot into every registered VSpace root.
+            crate::mm::vmm::propagate_kernel_half();
             // F-IOMMU-1-15 (audit-iommu-1): the same-VA re-map can leave a
             // stale huge-page TLB entry cached from an earlier (huge)
             // translation; the local invalidate drops it — cheap and

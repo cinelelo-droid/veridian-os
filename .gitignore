@@ -3279,3 +3279,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # rev-w25-fix-irq-ipi sidecar rides kernel/logs/solo-integration/
 # (not the lane's own dir):
 !kernel/logs/solo-integration/rev-w25-fix-irq-ipi.cmd.txt
+# Lane fix-w25-vspace-memory: evidence + sidecar
+!kernel/logs/fix-w25-vspace-memory/**/*.{log,txt}
+!kernel/logs/fix-w25-vspace-memory/**/*.log
+!kernel/logs/fix-w25-vspace-memory/**/*.txt
+!kernel/logs/solo-integration/fix-w25-vspace-memory.cmd.txt

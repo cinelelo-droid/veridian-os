@@ -8876,7 +8876,22 @@ impl CapabilitySpace {
             })
             .is_err()
         {
-            let _ = vmm.unmap_page(crate::mm::address::VirtAddr::new(user_vaddr));
+            // F-VS-2: on a wedged shootdown re-drive once and mark any
+            // record pending -- the frame is never silently freed
+            // unproven-remote.
+            let unmap_unproven = matches!(
+                vmm.unmap_page(crate::mm::address::VirtAddr::new(user_vaddr)),
+                Err(crate::mm::vmm::UnmapError::ShootdownFailed(..))
+            ) && crate::mm::vmm::PageTableManager::retry_vspace_shootdown(
+                target_vspace,
+                crate::mm::address::VirtAddr::new(user_vaddr),
+            )
+            .is_err();
+            if unmap_unproven {
+                if let Some(frame) = self.frame_object_mut(frame_handle.id) {
+                    frame.mark_mapping_pending(target_vspace, user_vaddr);
+                }
+            }
             return Err(VmmError::InvalidMapping(
                 "frame mapping record capacity reached",
             ));
@@ -8964,16 +8979,30 @@ impl CapabilitySpace {
                     })
                     .unwrap_or(false);
                 if !slpt_ok {
-                    let _ = vmm.unmap_page(crate::mm::address::VirtAddr::new(user_vaddr));
+                    // F-VS-2: unproven-remote frame -- re-drive once; a
+                    // still-wedged remote keeps the record pending so
+                    // the next sweep re-drives it.
+                    let unmap_unproven = matches!(
+                        vmm.unmap_page(crate::mm::address::VirtAddr::new(user_vaddr)),
+                        Err(crate::mm::vmm::UnmapError::ShootdownFailed(..))
+                    ) && crate::mm::vmm::PageTableManager::retry_vspace_shootdown(
+                        target_vspace,
+                        crate::mm::address::VirtAddr::new(user_vaddr),
+                    )
+                    .is_err();
                     if let Some(frame) = self.frame_object_mut(frame_handle.id) {
-                        frame.remove_mapping_exact(FrameMapping {
-                            vspace_root: target_vspace,
-                            vspace_generation,
-                            user_vaddr,
-                            map_flags,
-                            mapper_cspace_root: root_cnode,
-                            shootdown_pending: false,
-                        });
+                        if unmap_unproven {
+                            frame.mark_mapping_pending(target_vspace, user_vaddr);
+                        } else {
+                            frame.remove_mapping_exact(FrameMapping {
+                                vspace_root: target_vspace,
+                                vspace_generation,
+                                user_vaddr,
+                                map_flags,
+                                mapper_cspace_root: root_cnode,
+                                shootdown_pending: false,
+                            });
+                        }
                     }
                     return Err(VmmError::InvalidMapping(
                         "bound dma domain slpt install refused",
@@ -9043,16 +9072,27 @@ impl CapabilitySpace {
                     })
                     .unwrap_or(false);
                 if !fl_ok {
-                    let _ = vmm.unmap_page(crate::mm::address::VirtAddr::new(user_vaddr));
+                    let unmap_unproven = matches!(
+                        vmm.unmap_page(crate::mm::address::VirtAddr::new(user_vaddr)),
+                        Err(crate::mm::vmm::UnmapError::ShootdownFailed(..))
+                    ) && crate::mm::vmm::PageTableManager::retry_vspace_shootdown(
+                        target_vspace,
+                        crate::mm::address::VirtAddr::new(user_vaddr),
+                    )
+                    .is_err();
                     if let Some(frame) = self.frame_object_mut(frame_handle.id) {
-                        frame.remove_mapping_exact(FrameMapping {
-                            vspace_root: target_vspace,
-                            vspace_generation,
-                            user_vaddr,
-                            map_flags,
-                            mapper_cspace_root: root_cnode,
-                            shootdown_pending: false,
-                        });
+                        if unmap_unproven {
+                            frame.mark_mapping_pending(target_vspace, user_vaddr);
+                        } else {
+                            frame.remove_mapping_exact(FrameMapping {
+                                vspace_root: target_vspace,
+                                vspace_generation,
+                                user_vaddr,
+                                map_flags,
+                                mapper_cspace_root: root_cnode,
+                                shootdown_pending: false,
+                            });
+                        }
                     }
                     return Err(VmmError::InvalidMapping(
                         "bound dma domain fl install refused",
@@ -9079,16 +9119,27 @@ impl CapabilitySpace {
                 })
                 .unwrap_or(false);
             if !planted {
-                let _ = vmm.unmap_page(crate::mm::address::VirtAddr::new(user_vaddr));
+                let unmap_unproven = matches!(
+                    vmm.unmap_page(crate::mm::address::VirtAddr::new(user_vaddr)),
+                    Err(crate::mm::vmm::UnmapError::ShootdownFailed(..))
+                ) && crate::mm::vmm::PageTableManager::retry_vspace_shootdown(
+                    target_vspace,
+                    crate::mm::address::VirtAddr::new(user_vaddr),
+                )
+                .is_err();
                 if let Some(frame) = self.frame_object_mut(frame_handle.id) {
-                    frame.remove_mapping_exact(FrameMapping {
-                        vspace_root: target_vspace,
-                        vspace_generation,
-                        user_vaddr,
-                        map_flags,
-                        mapper_cspace_root: root_cnode,
-                        shootdown_pending: false,
-                    });
+                    if unmap_unproven {
+                        frame.mark_mapping_pending(target_vspace, user_vaddr);
+                    } else {
+                        frame.remove_mapping_exact(FrameMapping {
+                            vspace_root: target_vspace,
+                            vspace_generation,
+                            user_vaddr,
+                            map_flags,
+                            mapper_cspace_root: root_cnode,
+                            shootdown_pending: false,
+                        });
+                    }
                 }
                 // A-D1-8: an SLPT row whose claim twin could not commit
                 // is drained -- nothing stays mapped unrecorded.
@@ -9162,11 +9213,24 @@ impl CapabilitySpace {
             // Unreachable after the pre-check under this hold -- unwind
             // every committed record rather than leave a trace-less
             // PTE or an orphan domain row.
-            let _ = vmm.unmap_page(crate::mm::address::VirtAddr::new(user_vaddr));
+            // F-VS-2: on a wedged shootdown re-drive once, then keep the
+            // record pending -- see the F-VS-2 arms above.
+            let unmap_unproven = matches!(
+                vmm.unmap_page(crate::mm::address::VirtAddr::new(user_vaddr)),
+                Err(crate::mm::vmm::UnmapError::ShootdownFailed(..))
+            ) && crate::mm::vmm::PageTableManager::retry_vspace_shootdown(
+                target_vspace,
+                crate::mm::address::VirtAddr::new(user_vaddr),
+            )
+            .is_err();
             if let Some(dma) = install.dma {
                 self.drop_shared_dma_record(dma);
             }
-            if let Some(frame) = self.frame_object_mut(frame_handle.id) {
+            if unmap_unproven {
+                if let Some(frame) = self.frame_object_mut(frame_handle.id) {
+                    frame.mark_mapping_pending(target_vspace, user_vaddr);
+                }
+            } else if let Some(frame) = self.frame_object_mut(frame_handle.id) {
                 frame.remove_mapping_exact(FrameMapping {
                     vspace_root: target_vspace,
                     vspace_generation,
@@ -11005,7 +11069,7 @@ impl CapabilitySpace {
                     Err(crate::mm::vmm::UnmapError::NotMapped) => {
                         blocked = true;
                     }
-                    Err(crate::mm::vmm::UnmapError::ShootdownFailed(_)) => {
+                    Err(crate::mm::vmm::UnmapError::ShootdownFailed(..)) => {
                         // The re-flag COMMITTED -- the leaf is authoritative
                         // and still translating; only the acknowledged
                         // Protect shootdown is unproven. Record the
@@ -11167,7 +11231,7 @@ impl CapabilitySpace {
                             self.drop_shared_install_records(sf_id, m);
                             removed += 1;
                         }
-                        Err(crate::mm::vmm::UnmapError::ShootdownFailed(_)) => {
+                        Err(crate::mm::vmm::UnmapError::ShootdownFailed(..)) => {
                             // R0.1D + F-20-4: PTE cleared, shootdown unproven
                             // -- mark the frame record pending so the next
                             // pass re-drives it; the window stays live.
@@ -16473,7 +16537,7 @@ impl CapabilitySpace {
                             frame.remove_mapping_exact(m);
                         }
                     }
-                    Err(crate::mm::vmm::UnmapError::ShootdownFailed(_)) => {
+                    Err(crate::mm::vmm::UnmapError::ShootdownFailed(..)) => {
                         // R0.1D + F-20-4: the PTE is cleared but the
                         // shootdown is unproven -- mark the record pending
                         // so the NEXT pass re-drives the shootdown rather
