@@ -1,0 +1,30 @@
+test r_rev_w25_fix_ipc_signal_wake::tests::reaim_fidelity_honest ... ok
+test r_rev_w25_fix_ipc_signal_wake::tests::lane_bookkeeping_and_ascii ... ok
+test r_rev_w25_fix_ipc_signal_wake::tests::heal_ie1_armed_gate_stamp_wake ... ok
+test r_rev_w25_fix_ipc_signal_wake::tests::heal_ie1_arm_provenance_gen ... ok
+test r_rev_w25_fix_ipc_signal_wake::tests::heal_ie4_reclaim_lifecycle_premise ... ok
+test r_rev_w25_fix_ipc_signal_wake::tests::merge_union_junction_honesty ... ok
+test r_rev_w25_fix_ipc_signal_wake::tests::census_anchors_verbatim ... ok
+test r_rev_w25_fix_ipc_signal_wake::tests::wake_census_recount ... ok
+
+failures:
+
+---- r_rev_w25_fix_ipc_signal_wake::tests::defect_n_iswr2_timer_event_generation stdout ----
+
+thread 'r_rev_w25_fix_ipc_signal_wake::tests::defect_n_iswr2_timer_event_generation' (19951) panicked at src/r_rev_w25_fix_ipc_signal_wake.rs:747:9:
+TimerEvent must carry the waiter's generation
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- r_rev_w25_fix_ipc_signal_wake::tests::defect_n_iswr1_union_junction_comment_dedup stdout ----
+
+thread 'r_rev_w25_fix_ipc_signal_wake::tests::defect_n_iswr1_union_junction_comment_dedup' (19950) panicked at src/r_rev_w25_fix_ipc_signal_wake.rs:699:9:
+.gitignore audit-pci-config block lost its brace-comment tail
+
+
+failures:
+    r_rev_w25_fix_ipc_signal_wake::tests::defect_n_iswr1_union_junction_comment_dedup
+    r_rev_w25_fix_ipc_signal_wake::tests::defect_n_iswr2_timer_event_generation
+
+test result: FAILED. 9 passed; 2 failed; 0 ignored; 0 measured; 14176 filtered out; finished in 0.21s
+
+error: test failed, to rerun pass `--lib`
