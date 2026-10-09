@@ -369,3 +369,18 @@ Hostile re-verification of merge 38b56c569 (w25-fix-untyped-retype chain) -- REV
 | F-UR-REV-2 | n | frames table unquota'd for Frame/IoMem retype products (12,288 shared slots; F-UR-2 class, disclosed scope cut) | cap registries | corr queued | OPEN |
 | F-UR-REV-3 | nn | audit F-UR-1/2 pin anchors stale after heal | r_audit_untyped_retype.rs | healed inline post-#754 | MERGED |
 | F-UR-REV-4 | nn | up-to-1-GiB scrub under the single CAP_SPACE lock, bound unaccounted (latency/DoS residual) | untyped retype scrub arm | corr queued | OPEN |
+
+### audit-acpi-firmware
+
+ACPI/firmware-table ingestion audit (21-file deep-walk census 18,157 lines: acpi/{rsdp,sdt,mod,fadt,hpet,mcfg,madt,dmar,ivrs} + consumers main/pci-ecam/mm/pre_if_hpet/hpet_temp_enable/pre_if_pm_timer/intel_vtd/amd_vi/platform-wiring,interrupt,device_tree; enumerated-only adapters + arch platform wiring ~42,700 lines). Verdict 0C/0M/1m/7n. All trust-anchor gates (signature/length/checksum) verified before fields consumed; entry-stride arithmetic bounded; re-parse idempotent. Residual class: firmware-declared phys addresses reach WRITABLE direct-map leaves un-gated on the memory map.
+
+| ID | Sev | Finding | Site | Fix lane | Status |
+|----|-----|---------|------|----------|--------|
+| F-ACPI-1 | m | firmware-declared MMIO bases (HPET GAS, MCFG base, DMAR DRHD register_base, IVRS IVHD iommu_base, FADT SystemMemory PM-TMR) reach WRITABLE direct-map leaves with no memory-map/ownership gate -- phys_slice bounds only the table READ; a base over kernel RAM/initrd/framebuffer is a write-what-where via the kernel's own NC|WT|W alias (kernel-side complement of OPEN F-UR-REV-1 slot-20 residual) | acpi/{hpet,mcfg,dmar,ivrs,fadt}.rs field -> mm/mod.rs:318, pci/ecam.rs:328, iommu/intel_vtd.rs:1790, iommu/amd_vi.rs:571, arch/x86_64/pre_if_pm_timer.rs:421 | -- | OPEN |
+| F-ACPI-2 | n | XSDT/RSDT entry phys bounded only by direct_map_phys_extent, not region class -- extent >= ~4 GiB puts LAPIC/IOAPIC/HPET/ECAM hole inside the read window (device-register reads while header-hunting); hostile XSDT can also park checksum-valid fake tables in Usable RAM feeding F-ACPI-1 | acpi/mod.rs phys_slice + acpi/sdt.rs enumerate_root | -- | OPEN |
+| F-ACPI-3 | n | capacity truncation silently drops denial-carrying records: DMAR structures >32 and IVRS blocks >32 break the walk, so a tail RMRR/IVMD never registers its deny window while its device is still claimed by an earlier include-all unit; MCFG >8/scopes >16/IVHD entries >32 also break (under-claim, fail-closed) | acpi/dmar.rs:148, ivrs.rs:112, mcfg.rs:95, dmar.rs:329,357, ivrs.rs:275 | -- | OPEN |
+| F-ACPI-4 | n | find_table first-match: duplicate same-signature entries (dup FACP/HPET/MCFG segment) silently collapse to the first with no dup record | acpi/mod.rs find_table | -- | OPEN |
+| F-ACPI-5 | n | x2APIC record accepts reserved APIC id 0xFFFFFFFF verbatim; with Enabled it is a boot candidate and INIT-SIPI targets the reserved id | acpi/madt.rs:281-293 | -- | OPEN |
+| F-ACPI-6 | n | IVMD memory_base/memory_length unvalidated (zero-length, wrap, misaligned all parse) while RMRR at least refuses base>limit; consumer registers each IVMD as a deny-list candidate so a bad window authors a wrong DMA fence | acpi/ivrs.rs:195-213 + iommu/amd_vi.rs:122-129 | -- | OPEN |
+| F-ACPI-7 | n | reserved/flag bytes checked asymmetrically: DMAR scope reserved refused but DMAR header reserved, IO_APIC reserved byte unchecked; MADT PCAT_COMPAT + DMAR flags carried-unused | acpi/dmar.rs scope vs header, acpi/madt.rs:232 | -- | OPEN |
+| F-ACPI-8 | n | FADT accepts pm_tmr_len == 0 with a present PM_TMR_BLK -- inconsistent descriptor frozen verbatim instead of normalized/refused | acpi/fadt.rs:140-149 | -- | OPEN |

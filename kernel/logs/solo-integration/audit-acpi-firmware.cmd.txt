@@ -1,0 +1,16 @@
+# audit-acpi-firmware sidecar -- w25-audit-acpi-firmware
+# record-only audit lane; verbatim gate tails below.
+# pin point: f290658c52a29dcbffd3c8d79f492ef18a19ec29
+# content commit (LANE_HEAD): PENDING_UNTIL_CONTENT_COMMIT
+
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<isolated> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib r_audit_acpi_firmware
+(gate tail pending -- filled by the records-pin commit)
+
+$ bash tools/check-abi-freeze.sh
+(gate tail pending -- filled by the records-pin commit)
+
+$ rustfmt --edition 2021 kernel/tests/r01a-host/src/r_audit_acpi_firmware.rs && rustfmt --edition 2021 --check kernel/tests/r01a-host/src/r_audit_acpi_firmware.rs
+(gate tail pending -- filled by the records-pin commit)
+
+$ LC_ALL=C grep -cP '[^\x00-\x7F]' <authored files>
+(gate tail pending -- filled by the records-pin commit)
