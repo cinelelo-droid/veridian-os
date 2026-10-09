@@ -3302,6 +3302,16 @@ kernel/logs/w13-virtio-rng/**/target/
 # corr-w25-fix-irq-ipi-rev sidecar rides kernel/logs/solo-integration/
 # (not the lane's own dir):
 !kernel/logs/solo-integration/corr-w25-fix-irq-ipi-rev.cmd.txt
+# w25-audit-vmx-worldswitch evidence rides kernel/logs/
+# audit-vmx-worldswitch/ (brace line kept verbatim for the
+# record; git 2.34.1 does not expand braces, so the
+# unbraced twins carry the real exclusions):
+!kernel/logs/audit-vmx-worldswitch/**/*.{log,txt}
+!kernel/logs/audit-vmx-worldswitch/**/*.log
+!kernel/logs/audit-vmx-worldswitch/**/*.txt
+# w25-audit-vmx-worldswitch sidecar rides kernel/logs/
+# solo-integration/.
+!kernel/logs/solo-integration/audit-vmx-worldswitch.cmd.txt
 # rev-w25-fix-fault-entry evidence dir (the hostile review of the
 # merged fix-w25-fault-entry lane; brace line kept verbatim; the
 # unbraced twins carry the same negations for engines that do not
