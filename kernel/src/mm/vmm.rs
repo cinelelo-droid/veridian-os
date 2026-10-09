@@ -602,13 +602,31 @@ impl PageTableManager {
     /// via the Direct Physical Map — the WRITER variant.
     ///
     /// F-PU-4 (w25-ucv-aliasing): only the walk sites that store into
-    /// `.entries[...]` use this. SAFETY: every `table_at_mut` caller
-    /// runs under `PAGE_TABLE_EDIT_LOCK` (taken by `map_page`,
-    /// `map_huge_page`, `map_gigantic_page`, `unmap_page`,
-    /// `unmap_page_expect`, `reprotect_page_expect`, or the ecam.rs
-    /// caller of the `*_no_flush` twins), which serializes table edits —
-    /// the returned `&'static mut` is the only live `&mut` to the table
-    /// for the lock's hold interval.
+    /// `.entries[...]` use this. F-VU-REV-3 (corr-w25-fix-vspace-ucv):
+    /// the earlier "every caller runs under PAGE_TABLE_EDIT_LOCK"
+    /// claim was false -- exclusivity is per caller class, enumerated
+    /// honestly here:
+    ///
+    /// - Process-VSpace writers take `PAGE_TABLE_EDIT_LOCK` inside
+    ///   `map_page`, `map_huge_page`, `map_gigantic_page`,
+    ///   `unmap_page`, `unmap_page_expect`, or
+    ///   `reprotect_page_expect`: the returned `&'static mut` is the
+    ///   only live `&mut` to the table for that lock's hold interval.
+    /// - Kernel-PML4 writers are VMM.lock() callers of the *_no_flush
+    ///   twins -- `map_page_no_flush`/`unmap_page_no_flush` take no
+    ///   lock of their own. amd_vi.rs:581, intel_vtd.rs:1764, and
+    ///   mm/mod.rs:176/181/336 all reach them under `VMM.lock()`
+    ///   (direct-map setup, LAPIC/IOAPIC/HPET/IOMMU MMIO windows),
+    ///   which serializes every kernel-table mut accessor.
+    ///
+    /// SAFETY: the two holds never produce concurrent `&mut`s to one
+    /// table -- kernel-PML4 writes route exclusively through
+    /// `VMM.lock()`-held managers (no `new_for_kernel` + EDIT path
+    /// exists) and process-tree writes route exclusively through the
+    /// EDIT-lock family, so the disjoint trees are each single-
+    /// accessor at any instant. The API contract a future caller must
+    /// keep: any writer of kernel-managed tables holds `VMM.lock()`;
+    /// any writer of a process tree holds `PAGE_TABLE_EDIT_LOCK`.
     #[inline]
     // SAFETY: contract -- `phys` names a PMM-owned page-table frame in the direct map.
     unsafe fn table_at_mut(phys: PhysAddr) -> &'static mut PageTable {
@@ -1803,33 +1821,52 @@ pub fn create_new_vspace(color: Option<usize>) -> Option<VSpaceHandle> {
         pmm.allocate_with_color(0, color)?
     };
 
+    // F-VU-REV-4 (corr-w25-fix-vspace-ucv): a fresh PML4 phys the
+    // direct map cannot name fails the create instead of panicking --
+    // same propagation shape as the F-SYS2-4 telemetry arm below. The
+    // frame goes back to the PMM raw: it is not a registered table
+    // tree yet, so no walk applies (and a wrapped direct-map address
+    // would make any walk itself unreachable).
+    let Some(new_pml4_virt) = new_pml4_phys.as_u64().checked_add(DIRECT_MAP_OFFSET) else {
+        crate::serial_println!(
+            "[VMM] create_new_vspace: new PML4 {} unreachable in direct map -- refusing create",
+            new_pml4_phys
+        );
+        if let Err(err) = PMM.lock().free(new_pml4_phys, 0) {
+            crate::serial_println!(
+                "[VMM] create_new_vspace: rollback free of {new_pml4_phys} refused ({err:?})"
+            );
+        }
+        return None;
+    };
+
     // Zero the new PML4 via direct map.
-    // SAFETY: `ptr` names the window/frame mapped or bounded above.
+    // SAFETY: `new_pml4_virt` names the PMM-owned frame; checked_add above.
     unsafe {
-        let virt = new_pml4_phys
-            .as_u64()
-            .checked_add(DIRECT_MAP_OFFSET)
-            .expect("[VMM] Direct map overflow for new PML4");
-        let ptr = virt as *mut u8;
+        let ptr = new_pml4_virt as *mut u8;
         core::ptr::write_bytes(ptr, 0, PAGE_SIZE as usize);
     }
 
     // Copy kernel upper-half entries (indices 256..512) from the current kernel PML4.
     let kernel_pml4_phys = active_pml4();
+    // F-VU-REV-4: a kernel PML4 the direct map cannot name fails the
+    // create too -- the new tree IS nameable (checked above), so the
+    // full reclaim walk rolls back its root plus any partial state.
+    let Some(kernel_pml4_virt) = kernel_pml4_phys.as_u64().checked_add(DIRECT_MAP_OFFSET) else {
+        crate::serial_println!(
+            "[VMM] create_new_vspace: kernel PML4 {} unreachable in direct map -- reclaiming {}",
+            kernel_pml4_phys,
+            new_pml4_phys
+        );
+        reclaim_unregistered_vspace(new_pml4_phys);
+        return None;
+    };
     // SAFETY: `phys`+`DIRECT_MAP_OFFSET` names a PMM-owned frame/table page; checked above.
     // F-SYS2-4: the block's tail reports the telemetry map's outcome so
     // an OOM fails the create instead of panicking on a door path.
     let telemetry_mapped = unsafe {
-        let kvirt = kernel_pml4_phys
-            .as_u64()
-            .checked_add(DIRECT_MAP_OFFSET)
-            .expect("[VMM] Direct map overflow for kernel PML4");
-        let nvirt = new_pml4_phys
-            .as_u64()
-            .checked_add(DIRECT_MAP_OFFSET)
-            .expect("[VMM] Direct map overflow for new PML4");
-        let kernel_pml4 = &*(kvirt as *const PageTable);
-        let new_pml4 = &mut *(nvirt as *mut PageTable);
+        let kernel_pml4 = &*(kernel_pml4_virt as *const PageTable);
+        let new_pml4 = &mut *(new_pml4_virt as *mut PageTable);
 
         // Copy upper-half (kernel) entries — these are shared between all VSpaces.
         for i in 256..512 {
@@ -2457,6 +2494,45 @@ pub fn destroy_vspace(
     // not landed yet (the 28-rev F-8 scan→destroy window is closed).
     if vspace_bind_is_pending(root) {
         return Err("vspace bind in flight");
+    }
+
+    // F-VU-REV-1 (corr-w25-fix-vspace-ucv): the pending consult above
+    // covers only binds in flight AT THIS INSTANT -- a bind whose
+    // mark -> THREADS commit -> unmark all landed inside the delete
+    // door's scan -> destroy gap minted a bound ref the consult can no
+    // longer see. Re-scan the binder set under THIS CAP_SPACE ->
+    // PAGE_TABLE_EDIT_LOCK hold. Lock graph: CAP_SPACE is outermost
+    // (destroy, free_frame_object, the configure door); EDIT is
+    // established leafward of CAP; VSPACE_BIND_PENDING is leafmost
+    // under CAP; THREADS[i] is the leaf rung under CAP (the
+    // CAP -> THREADS edge is already established by the IPC-buffer
+    // gate's any_ipc_buffer_binding walk, and configure itself drops
+    // the slot lock before taking CAP -- no THREADS -> CAP/EDIT/BIND
+    // inverse exists). The new CAP -> EDIT -> THREADS[i] edge keeps
+    // THREADS leafward: acyclic, no new order cycle.
+    //
+    // Ordering argument: a bind fully inside the delete door's gap
+    // still carried its mark across [mark .. unmark]; the consult
+    // above ran AFTER that whole window, so an unseen mark means the
+    // unmark (hence the commit) already happened -- the commit is then
+    // strictly before this rescan and the slot-lock-serialized read
+    // below observes it. A commit AFTER this rescan still carries its
+    // mark, which the consult above already refused. Every
+    // interleaving now refuses the teardown.
+    //
+    // `!dying`: a pending-exit reap re-drives this destroy while its
+    // own incumbent still occupies the slot (destroy runs BEFORE the
+    // reaper erases the record), so a live, non-dying binding is the
+    // only refusal class -- the dying incumbent must not block its own
+    // reclaim.
+    let still_bound = (0..crate::sched::scheduler::MAX_THREADS).any(|idx| {
+        crate::sched::scheduler::with_tcb_mut(idx, |tcb| {
+            tcb.vspace_root == root && tcb.vspace_generation == generation && !tcb.dying
+        })
+        .unwrap_or(false)
+    });
+    if still_bound {
+        return Err("vspace still has live binders");
     }
 
     // F-MEM-1-4: tombstone FIRST — release the registry record and write
