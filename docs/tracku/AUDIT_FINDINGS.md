@@ -343,13 +343,13 @@ Component manifest parser/validator audit (32-file deep-walk census 12,346 lines
 
 | ID | Sev | Finding | Site | Fix lane | Status |
 |----|-----|---------|------|----------|--------|
-| F-CP-1 | m | only rights gate on the mint path is vacuous: `validate_declared_grants(&parsed, RIGHTS_ALL)` passes parent=0x1F so every closed-class capability request (internet-listen, shared-data RW, exclusive device/compute) passes declaration-time bounding unchecked; latent trap for the future DeriveFrom call site (disclosed F-COMP-1-3) | kernel/src/component/consumer.rs:69,303 + validator.rs:255 | -- | OPEN |
-| F-CP-2 | n | `InternalInvariant` sentinel reachable from valid input: V1/V2 manifest or V3 `linux_executable` manifest parses clean then hits InternalInvariant arms in the pin resolver + both consume paths (F-17a residual class) | kernel/src/component/consumer.rs:434,441,754,827 | -- | OPEN |
-| F-CP-3 | n | consume-step diagnostics flatten all ~30 ParseError classes to `ManifestTruncated` (incl. InputTooLarge where input is too LONG); post-parse `validate_manifest_version` is a dead gate (parser enforces the same set) | kernel/src/component/consumer.rs:266,274 | -- | OPEN |
-| F-CP-4 | n | declared policy surface parsed+validated then discarded: every ComponentEntry gets `CapGrantSet::new()` / `RuntimeSpec::default()` / `IsolationPolicy::new(0)` -- capability_requests and memory/cpu/storage limits have zero effect on the spawned entry | kernel/src/component/consumer.rs:318-320 + types/component_model.rs:19-20 | -- | OPEN |
-| F-CP-5 | n | aggregate validators unwired: validate_acyclic (recursive dfs, bounded 32) / name_uniqueness / root_task_uniqueness / memory_quota / ipc_allowlist_consistency exist only in tests; consumer open-codes dedupe+root+count instead -- duplicate-implementation drift surface | kernel/src/component/validator.rs:169,196,214,267,289 vs consumer.rs:833-853 | -- | OPEN |
-| F-CP-6 | n | capability_request_to_rights ignores access qualifiers: Listen->R vs Connect->R|W (passive bind gets fewer rights than active dial); Shared==Exclusive->R|W for device+compute; Invoke==Subscribe->R | kernel/src/component/consumer.rs:157-176 | -- | OPEN |
-| F-CP-7 | n | ustar find_file early-EoA (first NUL-byte pair) + first-match semantics: crafted initramfs can shadow the pinned member behind a fake-EoA block or front-run a same-named decoy -- both fail closed (InitramfsFileAbsent / HashMismatch), availability-only | kernel/src/component/ustar.rs:43-45,60 | -- | OPEN |
+| F-CP-1 | m | only rights gate on the mint path is vacuous: `validate_declared_grants(&parsed, RIGHTS_ALL)` passes parent=0x1F so every closed-class capability request (internet-listen, shared-data RW, exclusive device/compute) passes declaration-time bounding unchecked; latent trap for the future DeriveFrom call site (disclosed F-COMP-1-3) | kernel/src/component/consumer.rs:69,303 + validator.rs:255 | -- | MERGED (PR #756) |
+| F-CP-2 | n | `InternalInvariant` sentinel reachable from valid input: V1/V2 manifest or V3 `linux_executable` manifest parses clean then hits InternalInvariant arms in the pin resolver + both consume paths (F-17a residual class) | kernel/src/component/consumer.rs:434,441,754,827 | -- | MERGED (PR #756) |
+| F-CP-3 | n | consume-step diagnostics flatten all ~30 ParseError classes to `ManifestTruncated` (incl. InputTooLarge where input is too LONG); post-parse `validate_manifest_version` is a dead gate (parser enforces the same set) | kernel/src/component/consumer.rs:266,274 | -- | MERGED (PR #756) |
+| F-CP-4 | n | declared policy surface parsed+validated then discarded: every ComponentEntry gets `CapGrantSet::new()` / `RuntimeSpec::default()` / `IsolationPolicy::new(0)` -- capability_requests and memory/cpu/storage limits have zero effect on the spawned entry | kernel/src/component/consumer.rs:318-320 + types/component_model.rs:19-20 | -- | MERGED (PR #756) |
+| F-CP-5 | n | aggregate validators unwired: validate_acyclic (recursive dfs, bounded 32) / name_uniqueness / root_task_uniqueness / memory_quota / ipc_allowlist_consistency exist only in tests; consumer open-codes dedupe+root+count instead -- duplicate-implementation drift surface | kernel/src/component/validator.rs:169,196,214,267,289 vs consumer.rs:833-853 | -- | MERGED (PR #756) |
+| F-CP-6 | n | capability_request_to_rights ignores access qualifiers: Listen->R vs Connect->R|W (passive bind gets fewer rights than active dial); Shared==Exclusive->R|W for device+compute; Invoke==Subscribe->R | kernel/src/component/consumer.rs:157-176 | -- | MERGED (PR #756) |
+| F-CP-7 | n | ustar find_file early-EoA (first NUL-byte pair) + first-match semantics: crafted initramfs can shadow the pinned member behind a fake-EoA block or front-run a same-named decoy -- both fail closed (InitramfsFileAbsent / HashMismatch), availability-only | kernel/src/component/ustar.rs:43-45,60 | -- | MERGED (PR #756) |
 
 ### rev-w25-fix-pci-config (PR #753)
 
@@ -357,7 +357,7 @@ Hostile re-verification of merge adaf5a7cf (w25-fix-pci-config chain) -- CLEAN 0
 
 | ID | Sev | Finding | Site | Fix lane | Status |
 |----|-----|---------|------|----------|--------|
-| F-PCFX-REV-1 | n | phys_deny push swallow -- a phys_deny-table-full push drops the denial silently (bounded; table is 16-deep) | platform/device_tree.rs phys_deny path | corr queued on next slot | OPEN |
+| F-PCFX-REV-1 | n | phys_deny push swallow -- a phys_deny-table-full push drops the denial silently (bounded; table is 16-deep) | platform/device_tree.rs phys_deny path | corr queued on next slot | MERGED (PR #757) |
 
 ### rev-w25-fix-untyped-retype (PR #754)
 

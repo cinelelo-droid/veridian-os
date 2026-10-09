@@ -1,0 +1,29 @@
+cargo check gates at lane tip 451179a17.
+
+BARE (dispatch gate):
+  cd /home/ubuntu/repos/veridian-os-corr-w25-physdeny-swallow &&
+  CARGO_TARGET_DIR=/tmp/kcheck-target \
+    cargo check -p veridian-kernel --target x86_64-unknown-none
+  -> warning: `veridian-kernel` (bin "veridian-kernel")
+     generated 584 warnings
+     Finished `dev` profile [unoptimized + debuginfo]
+     target(s) in 15.77s
+  0 errors; 584 warnings all pre-existing (unused imports /
+  cfg names / future-incompat core note).
+
+FEATURE-GATED (compiles the heal site + caller, cfg'd under
+r02b-i1-logical-topology <- pci-program):
+  CARGO_TARGET_DIR=/tmp/kcheck-target \
+    cargo check -p veridian-kernel --target x86_64-unknown-none \
+    --features pci-program
+  -> warning: `veridian-kernel` (bin "veridian-kernel")
+     generated 1052 warnings
+     Finished `dev` profile [unoptimized + debuginfo]
+     target(s) in 6.38s
+  0 errors; 1052 warnings all pre-existing. The heal's
+  `push_deny` closure, the Result signature, and the
+  caller's match arm compile under the feature.
+
+NOTE: bare `cargo check` compiles neither `boot_resource_hints`
+nor its caller (feature default = []); the pci-program leg is
+required to cover the heal bytes.

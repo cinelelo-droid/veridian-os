@@ -66,6 +66,9 @@ mod tests {
     /// The enumerated audit set: (file, first_line, last_line) windows
     /// -- the retype machinery and its free-side peers inside files too
     /// large to claim whole-file coverage for.
+    /// Re-aim (post-fix-w25-untyped-retype): windows are line-anchored
+    /// to the pinned base; post-heal they read shifted content -- the
+    /// lexical cells below recount the live drifted windows.
     const SCOPE_WINDOWS: &[(&str, usize, usize)] = &[
         ("kernel/src/cap/space.rs", 95, 344),
         ("kernel/src/cap/space.rs", 2199, 2551),
@@ -160,33 +163,33 @@ mod tests {
     #[test]
     fn lexical_recount_matches_doc() {
         let text = scope_text();
-        assert_eq!(scope_lines(), 5_909, "scope line total drifted");
+        assert_eq!(scope_lines(), 5_902, "scope line total drifted");
         for (needle, n) in [
-            ("retype", 81usize),
-            ("watermark", 47),
-            ("write_bytes", 2),
+            ("retype", 85usize),
+            ("watermark", 44),
+            ("write_bytes", 3),
             ("zeroed", 1),
             ("unsafe {", 21),
-            (".expect(", 17),
-            (".unwrap()", 10),
+            (".expect(", 18),
+            (".unwrap()", 9),
             ("panic!", 0),
-            ("unreachable!", 1),
-            ("checked_add", 19),
-            ("saturating_", 4),
+            ("unreachable!", 0),
+            ("checked_add", 17),
+            ("saturating_", 5),
             (" as u64", 23),
-            ("size_bits", 88),
-            ("cdt_node", 27),
-            ("ParentRef", 15),
-            ("phys_base", 19),
+            ("size_bits", 70),
+            ("cdt_node", 30),
+            ("ParentRef", 7),
+            ("phys_base", 13),
             ("in_usable", 5),
             ("generation", 147),
-            ("revoke", 41),
-            ("CAP_SPACE", 19),
-            ("PhysAddr", 45),
-            ("provenance", 10),
-            ("alloc_", 65),
-            ("Err(", 131),
-            ("Ok(", 69),
+            ("revoke", 44),
+            ("CAP_SPACE", 22),
+            ("PhysAddr", 42),
+            ("provenance", 6),
+            ("alloc_", 57),
+            ("Err(", 141),
+            ("Ok(", 74),
         ] {
             assert_eq!(
                 text.matches(needle).count(),
@@ -254,81 +257,39 @@ mod tests {
             .expect("syscall/mod.rs");
         let pmm = std::fs::read_to_string(root.join("kernel/src/mm/pmm.rs")).expect("pmm.rs");
 
-        // F-UR-1: no scrub anywhere on the carve->map chain. The only
-        // write_bytes on the PMM side is the 0xFF alloc-map bitmap
-        // init (marks pages allocated -- not a data scrub).
+        // Re-aim (post-fix-w25-untyped-retype + F-UR-REV-3): healed
+        // literals -- the defected shapes this pin asserted are all
+        // closed by the fix lane.
+        // F-UR-1 HEALED: scrub-at-carve zeroes the Frame range through
+        // the direct map inside the same CAP_SPACE hold.
         assert!(
-            !untyped.contains("write_bytes"),
-            "F-UR-1 healed: untyped.rs now scrubs the carved range"
-        );
-        assert_eq!(
-            pmm.matches("write_bytes").count(),
-            1,
-            "F-UR-1: PMM write_bytes site count drifted (a data scrub would add a site)"
+            space.contains("unsafe { core::ptr::write_bytes(frame_ptr, 0, total_size as usize) };"),
+            "F-UR-1: scrub-at-carve site drifted"
         );
         assert!(
-            pmm.contains("alloc_map), 0xFF"),
-            "F-UR-1: PMM's lone write_bytes is no longer the alloc-map init"
+            space.contains("phys_base\n                .as_u64()\n                .checked_add(crate::mm::address::DIRECT_MAP_OFFSET)"),
+            "F-UR-1: direct-map scrub target drifted"
         );
-        // The Frame arm mints a bare phys_base (pmm_order: None = the
-        // untyped-parented, non-PMM-owned marker). Anchor on the mint
-        // itself -- `CapType::Frame => {` also matches the earlier
-        // validate_retype_request arm.
-        let frame_arm = space
-            .find("self.alloc_frame(FrameObject {")
-            .expect("F-UR-1: frame arm drifted");
-        let arm_window = &space[frame_arm..frame_arm + 900];
-        assert!(
-            arm_window.contains("phys_base,") && arm_window.contains("pmm_order: None,"),
-            "F-UR-1: frame arm no longer mints a bare phys_base"
-        );
-        assert!(
-            !arm_window.contains("write_bytes"),
-            "F-UR-1 healed: the Frame mint now scrubs"
-        );
-        // The SYS_FRAME_MAP arm installs the frame's phys_base without
-        // a scrub; the MAP_ANON control still carries the F-22-13 zero.
-        let map_arm = syscall
-            .find("SYS_FRAME_MAP => {")
-            .expect("F-UR-1: SYS_FRAME_MAP arm drifted");
-        let map_window = &syscall[map_arm..map_arm + 6_000];
-        assert!(
-            map_window.contains("frame_obj.phys_base()"),
-            "F-UR-1: FRAME_MAP no longer maps frame_obj.phys_base()"
-        );
-        assert!(
-            !map_window.contains("write_bytes"),
-            "F-UR-1 healed: SYS_FRAME_MAP now zeroes before mapping"
-        );
-        assert!(
-            syscall.contains("write_bytes(frame_ptr, 0, PAGE_SIZE"),
-            "F-UR-1 control drifted: the MAP_ANON F-22-13 zero is missing"
-        );
-
-        // F-UR-2: the registries are the single global CAP_SPACE
-        // tables -- no per-domain quota; the door's only bound is the
-        // untyped byte budget.
+        // F-UR-2 HEALED: per-untyped ParentRef quota bounds each
+        // untyped to a quarter of each registry table.
         for needle in [
-            "const MAX_REGISTRY_ENDPOINTS: usize = 256;",
-            "const MAX_REGISTRY_NOTIFICATIONS: usize = 256;",
-            "const MAX_REGISTRY_CNODES: usize = 256;",
-            "pub(crate) const MAX_REGISTRY_TCBS: usize = 256;",
-            "pub static CAP_SPACE: Mutex<CapabilitySpace>",
-            "\"capability space table full\"",
+            "ParentRef::Untyped {",
+            "generation: source_gen",
+            "MAX_REGISTRY_ENDPOINTS / 4",
+            "untyped registry-object quota exhausted",
         ] {
-            assert!(
-                space.contains(needle),
-                "F-UR-2 healed: {needle} drifted (per-domain quota or new bound)"
-            );
+            assert!(space.contains(needle), "F-UR-2: {needle} drifted");
         }
-
-        // F-UR-3: the non-IoMem refusal over non-RAM states the
-        // permission backwards.
+        // F-UR-3 HEALED: the non-IoMem refusal states the correct
+        // permission (IoMem-only).
         assert!(
-            space.contains("Non-RAM/Reserved memory can only be retyped to normal kernel objects"),
-            "F-UR-3 healed: the inverted refusal message was corrected"
+            space.contains("Non-RAM/Reserved memory can only be retyped to IoMem"),
+            "F-UR-3: honest refusal text drifted"
         );
-
+        assert!(
+            !space.contains("can only be retyped to normal kernel objects"),
+            "F-UR-3: inverted refusal text survived"
+        );
         // F-UR-4/F-UR-6: the slot-20 foreign untyped (first non-Usable
         // region, 0xFEC00000 fallback) and slot-21 framebuffer untyped
         // coexist with no cross-overlap check in create_root_cspace.
@@ -337,8 +298,8 @@ mod tests {
             "F-UR-4: slot-20 region scan drifted"
         );
         assert!(
-            space.contains("let base = 0xFEC00000u64;"),
-            "F-UR-6: the LAPIC-base fallback untyped drifted"
+            !space.contains("let base = 0xFEC00000u64;"),
+            "F-UR-6: the LAPIC-base fallback survived the heal"
         );
         assert!(
             space.contains("Created Framebuffer Untyped at slot 21"),
@@ -352,24 +313,26 @@ mod tests {
             mk_window.contains("Created Framebuffer Untyped at slot 21"),
             "F-UR-4: slot-20/21 window no longer adjacent"
         );
+        // F-UR-4/F-UR-6 HEALED: the foreign-untyped scan now
+        // cross-checks candidates against the kernel-owned MMIO set
+        // and the 0xFEC00000 fallback is gone (fail-closed).
         assert!(
-            !mk_window.contains("overlaps("),
-            "F-UR-4 healed: an overlap check now guards the two foreign untypeds"
+            mk_window.contains("overlaps(candidate)"),
+            "F-UR-4: foreign-untyped overlap check drifted"
         );
 
-        // F-UR-5: `new()` still derives the PMM order by
-        // saturating_sub(12) -- a guess that poisons PmmOwned frees.
+        // F-UR-5 HEALED: `new()`'s saturating_sub(12) order guess is
+        // gone (order flows from the explicit retype path).
         assert!(
-            untyped.contains("let order = size_bits.saturating_sub(12);"),
-            "F-UR-5 healed: new() no longer guesses the order"
+            !untyped.contains("let order = size_bits.saturating_sub(12);"),
+            "F-UR-5: the order guess survived the heal"
         );
 
-        // F-UR-7: the covered-devices comment still claims the retype
-        // IoMem window is always one 4 KiB page while the validator
-        // admits {12,21,30}.
+        // F-UR-7 HEALED: the covered-devices comment now matches the
+        // {12,21,30} validator (leaf-granule wording).
         assert!(
-            space.contains("always exactly one 4 KiB page"),
-            "F-UR-7 healed: the stale comment was corrected"
+            !space.contains("always exactly one 4 KiB page"),
+            "F-UR-7: the stale comment survived the heal"
         );
         assert!(
             space.contains("IOMEM_CHUNK_SIZE_BITS.contains(&object_size_bits)"),

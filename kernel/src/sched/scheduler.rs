@@ -130,6 +130,14 @@ pub struct TimerEvent {
     /// indistinguishable from the thread's currently armed wait and the
     /// drain would time out a healthy block.
     pub wait_seq: u64,
+    /// The slot generation of the arming incarnation, stamped by
+    /// `arm_ipc_timeout` from `entry.tcb.generation` (corr-w25-timer-genkey,
+    /// F-ISWR-2). `thread_idx` is recyclable and `wait_seq` can repeat
+    /// across incarnations, so the (deadline, wait_seq) pair alone cannot
+    /// keep a queued event a dead owner left behind from passing for the
+    /// live wait a recycled slot armed to the same pair; the drain and
+    /// `timer_event_live` conjunct it against `entry.tcb.generation`.
+    pub generation: u64,
 }
 
 impl core::cmp::Ord for TimerEvent {
@@ -2537,6 +2545,7 @@ pub(crate) fn drain_expired_timer_events(
             let thread_idx = evt.thread_idx;
             let evt_deadline = evt.deadline;
             let evt_wait_seq = evt.wait_seq;
+            let evt_generation = evt.generation;
             q.timer_queue.pop();
             let mut is_ipc_timeout = false;
             // a-sch-corr (F-SCH-1-2a): the waiter's `blocked_on` binding
@@ -2560,9 +2569,16 @@ pub(crate) fn drain_expired_timer_events(
                             // (`local_ticks` is frozen between ticks) but
                             // never its sequence tag. A stale event must not
                             // poison an unrelated, unarmed, or re-armed block.
+                            // corr-w25-timer-genkey (F-ISWR-2): the event must
+                            // also still name the arming INCARNATION — a slot
+                            // recycled and re-armed to the same
+                            // (deadline, wait_seq) pair inside one tick is a
+                            // different wait, and the dead owner's queued
+                            // event must not mark it timed-out.
                             ThreadState::BlockedOnSend | ThreadState::BlockedOnReceive
                                 if entry.tcb.ipc_deadline == evt_deadline
-                                    && entry.tcb.ipc_wait_seq == evt_wait_seq =>
+                                    && entry.tcb.ipc_wait_seq == evt_wait_seq
+                                    && entry.tcb.generation == evt_generation =>
                             {
                                 // a-fp-corr (F-FP-1-2): a blocked
                                 // state published while the thread
@@ -2582,6 +2598,7 @@ pub(crate) fn drain_expired_timer_events(
                                         deadline: evt_deadline,
                                         thread_idx,
                                         wait_seq: evt_wait_seq,
+                                        generation: evt_generation,
                                     });
                                 } else {
                                     is_ipc_timeout = true;
@@ -2765,7 +2782,8 @@ fn timer_event_live(evt: &TimerEvent) -> bool {
             entry.tcb.state,
             ThreadState::BlockedOnSend | ThreadState::BlockedOnReceive
         ) && entry.tcb.ipc_deadline == evt.deadline
-            && entry.tcb.ipc_wait_seq == evt.wait_seq,
+            && entry.tcb.ipc_wait_seq == evt.wait_seq
+            && entry.tcb.generation == evt.generation,
         None => false,
     }
 }
@@ -2881,10 +2899,21 @@ pub fn arm_ipc_timeout(deadline_us: u64, door: &'static str, ep: u64) -> bool {
     let deadline = q.local_ticks.saturating_add(remaining_us);
     let wait_seq = q.next_wait_seq;
     q.next_wait_seq = q.next_wait_seq.wrapping_add(1);
+    // corr-w25-timer-genkey (F-ISWR-2): the event pins the arming
+    // incarnation, not just the slot index — the generation is read
+    // under the same THREADS consult the stamping below uses. It is
+    // released before `push_timer_event`, whose stale-eviction sweep
+    // takes sibling THREADS holds.
+    let generation = THREADS[idx]
+        .lock()
+        .as_ref()
+        .map(|entry| entry.tcb.generation)
+        .unwrap_or(0);
     let pushed = push_timer_event(&mut q, TimerEvent {
         deadline,
         thread_idx: idx,
         wait_seq,
+        generation,
     })
     .is_ok();
     let vspace = if let Some(entry) = THREADS[idx].lock().as_mut() {

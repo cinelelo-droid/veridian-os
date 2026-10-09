@@ -1,0 +1,2 @@
+r_rev_w25_fix_ipc_signal_wake::tests::defect_n_iswr2_timer_event_generation
+virtio_tests::handoff::broker_handoff_and_cspace_rights_confinement

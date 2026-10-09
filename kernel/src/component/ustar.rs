@@ -33,15 +33,25 @@ fn parse_octal(field: &[u8]) -> Option<u64> {
 /// Look up `name` in the ustar archive and return its data slice.
 ///
 /// Fail-closed: returns `None` on any malformed header, unterminated
-/// archive, size overflow, or missing entry. Regular files only
+/// archive, size overflow, missing entry, or a duplicate member name
+/// (two same-named regular files are ambiguous — the scan refuses both
+/// rather than silently taking the first). Regular files only
 /// (typeflag `'0'`); hard/symlinks are not component payloads.
+///
+/// F-CP-7: the scan walks the WHOLE archive. An all-zero block is an
+/// end-of-archive marker, not an entry — it is skipped, not halted on,
+/// so a member written after an early EoA marker still resolves. A
+/// pinned name that appears twice is ambiguous and fails closed.
 pub fn find_file<'a>(archive: &'a [u8], name: &str) -> Option<&'a [u8]> {
     let mut off = 0usize;
+    let mut found: Option<&'a [u8]> = None;
     while off + HEADER_LEN <= archive.len() {
         let header = &archive[off..off + HEADER_LEN];
-        // Empty name (two consecutive NULs) = end of archive.
-        if header[0] == 0 && header[1] == 0 {
-            return None;
+        // A fully-zero block is an end-of-archive marker, not an entry:
+        // skip the block and keep scanning — members may still follow.
+        if header.iter().all(|b| *b == 0) {
+            off += HEADER_LEN;
+            continue;
         }
         // Require the ustar magic: anything else is a malformed archive.
         if &header[257..263] != USTAR_MAGIC {
@@ -58,14 +68,17 @@ pub fn find_file<'a>(archive: &'a [u8], name: &str) -> Option<&'a [u8]> {
         if typeflag == b'0' || typeflag == 0 {
             let name_len = header[0..100].iter().position(|&b| b == 0).unwrap_or(100);
             if &header[0..name_len] == name.as_bytes() {
-                return Some(&archive[data_off..data_end]);
+                if found.is_some() {
+                    return None;
+                }
+                found = Some(&archive[data_off..data_end]);
             }
         }
         // Advance to the next header: data padded to a 512-byte boundary.
         let padded = (size + 511) & !511;
         off = data_off.checked_add(padded)?;
     }
-    None
+    found
 }
 
 #[cfg(test)]
@@ -118,5 +131,35 @@ mod tests {
         // Truncated data region.
         let bad = &tar[..tar.len() - 600];
         assert_eq!(find_file(bad, "a.elf"), None);
+    }
+
+    #[test]
+    fn member_after_early_end_marker_still_resolves() {
+        // F-CP-7: a zero block before the last member must not end the
+        // scan — the member after it resolves.
+        let mut tar: Vec<u8> = Vec::new();
+        tar.extend_from_slice(&header("a.elf", 3, b'0'));
+        tar.extend_from_slice(b"abc");
+        tar.extend_from_slice(&[0u8; 509]);
+        tar.extend_from_slice(&[0u8; 1024]); // end-of-archive marker
+        tar.extend_from_slice(&header("late.elf", 4, b'0'));
+        tar.extend_from_slice(b"data");
+        tar.extend_from_slice(&[0u8; 508]);
+        assert_eq!(find_file(&tar, "late.elf"), Some(&b"data"[..]));
+        assert_eq!(find_file(&tar, "a.elf"), Some(&b"abc"[..]));
+    }
+
+    #[test]
+    fn duplicate_member_name_fails_closed() {
+        // F-CP-7: two same-named regular files are ambiguous — refuse
+        // both rather than silently taking the first.
+        let mut tar: Vec<u8> = Vec::new();
+        tar.extend_from_slice(&header("dup.elf", 1, b'0'));
+        tar.extend_from_slice(b"a");
+        tar.extend_from_slice(&[0u8; 511]);
+        tar.extend_from_slice(&header("dup.elf", 1, b'0'));
+        tar.extend_from_slice(b"b");
+        tar.extend_from_slice(&[0u8; 511]);
+        assert_eq!(find_file(&tar, "dup.elf"), None);
     }
 }

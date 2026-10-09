@@ -195,6 +195,15 @@ fn test_ipc_timeout_stale_event() {
             sched_ctx: sc::SchedContext::default(),
         });
     }
+    // corr-w25-timer-genkey (F-ISWR-2): the events carry the probe's
+    // own generation so each scenario's rejection still isolates the
+    // state/seq-tag discrimination it names.
+    let probe_gen = scheduler::THREADS[slot]
+        .lock()
+        .as_ref()
+        .unwrap()
+        .tcb
+        .generation;
 
     // sch-r1-corr (F-SCH-REV-1-6): the collect tuple carries the wait
     // instance (`ipc_block_seq`) alongside the object binding.
@@ -217,6 +226,7 @@ fn test_ipc_timeout_stale_event() {
                 deadline: expired_deadline,
                 thread_idx: slot,
                 wait_seq: 7,
+                generation: probe_gen,
             },
         )
         .expect("timer queue has room");
@@ -253,6 +263,7 @@ fn test_ipc_timeout_stale_event() {
                 deadline: expired_deadline,
                 thread_idx: slot,
                 wait_seq: 4,
+                generation: probe_gen,
             },
         )
         .expect("timer queue has room");
@@ -289,6 +300,7 @@ fn test_ipc_timeout_stale_event() {
                 deadline: expired_deadline,
                 thread_idx: slot,
                 wait_seq: 9,
+                generation: probe_gen,
             },
         )
         .expect("timer queue has room");

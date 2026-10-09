@@ -647,7 +647,17 @@ fn r02bi1_freeze_topology(
     // untouched either way. The hints mirror the exact sources the
     // SystemManager foreign untypeds (slots 20/21) are carved from, so a
     // declared record bounds the same authority Ring 3 can already reach.
-    let hints = boot_resource_hints(dmar, mcfg);
+    // corr-w25-physdeny-swallow (F-PCFX-REV-1): the deny build itself
+    // is fallible -- an over-bound candidate map rejects the manifest
+    // with the same typed capacity error the registration path uses,
+    // never a silently truncated list.
+    let hints = match boot_resource_hints(dmar, mcfg) {
+        Ok(hints) => hints,
+        Err(error) => {
+            crate::serial_println!("[PHASE2] platform manifest rejected error={:?}", error);
+            return;
+        }
+    };
     match crate::platform::wiring::install_from_madt(topology, &hints) {
         Ok(true) => {
             crate::serial_println!(
@@ -1391,7 +1401,10 @@ fn collect_endpoint_irq_probes(
 fn boot_resource_hints(
     dmar: Option<acpi::dmar::DmarTable>,
     mcfg: Option<&acpi::mcfg::McfgTable>,
-) -> crate::platform::wiring::BootResourceHints {
+) -> core::result::Result<
+    crate::platform::wiring::BootResourceHints,
+    crate::platform::error::PlatformError,
+> {
     let endpoint_irq = collect_endpoint_irq_probes(dmar.as_ref(), mcfg);
     let endpoint_bars = collect_endpoint_bar_probes(dmar.as_ref(), mcfg);
     let endpoint_chains = collect_endpoint_chain_probes(dmar.as_ref(), mcfg);
@@ -1441,6 +1454,19 @@ fn boot_resource_hints(
     > = heapless::Vec::new();
     {
         use veridian_shared::boot_info::MemoryRegionKind as K;
+        // corr-w25-physdeny-swallow (F-PCFX-REV-1): every push
+        // propagates -- a candidate map over MAX_PHYS_DENY_WINDOWS
+        // overflows typed (`DeviceCapacityExceeded`, the same error
+        // class `register_phys_deny` fails the install with) so the
+        // install fails closed instead of silently under-denying. The
+        // heapless Vec caps at that same bound, so a swallowed push
+        // would drop the tail before the install's own bound could
+        // fire.
+        let mut push_deny = |start: u64, end: u64| {
+            phys_deny
+                .push(crate::platform::device_tree::PhysDenyWindow { start, end })
+                .map_err(|_| crate::platform::error::PlatformError::DeviceCapacityExceeded)
+        };
         if let Some(info) = boot_info {
             for region in info.memory_map.regions() {
                 match region.kind {
@@ -1448,12 +1474,7 @@ fn boot_resource_hints(
                     | K::BootloaderReclaimable | K::KernelAndModules | K::Framebuffer => {
                         if let Some(end) = region.start.checked_add(region.size) {
                             if end > region.start {
-                                let _ = phys_deny.push(
-                                    crate::platform::device_tree::PhysDenyWindow {
-                                        start: region.start,
-                                        end,
-                                    },
-                                );
+                                push_deny(region.start, end)?;
                             }
                         }
                     }
@@ -1470,9 +1491,7 @@ fn boot_resource_hints(
             for (base, size) in spans {
                 if let Some(end) = base.checked_add(size) {
                     if end > base {
-                        let _ = phys_deny.push(
-                            crate::platform::device_tree::PhysDenyWindow { start: base, end },
-                        );
+                        push_deny(base, end)?;
                     }
                 }
             }
@@ -1483,18 +1502,14 @@ fn boot_resource_hints(
                 if let (Some(start), Some(size)) = pair {
                     if let Some(end) = start.checked_add(size) {
                         if end > start {
-                            let _ = phys_deny.push(
-                                crate::platform::device_tree::PhysDenyWindow { start, end },
-                            );
+                            push_deny(start, end)?;
                         }
                     }
                 }
             }
             for (start, end) in info.reserved_ranges.iter().copied() {
                 if end > start {
-                    let _ = phys_deny.push(
-                        crate::platform::device_tree::PhysDenyWindow { start, end },
-                    );
+                    push_deny(start, end)?;
                 }
             }
         }
@@ -1503,18 +1518,13 @@ fn boot_resource_hints(
                 let span = u64::from(ecam.end_bus) - u64::from(ecam.start_bus) + 1;
                 if let Some(end) = ecam.base_address.checked_add(span << 20) {
                     if end > ecam.base_address {
-                        let _ = phys_deny.push(
-                            crate::platform::device_tree::PhysDenyWindow {
-                                start: ecam.base_address,
-                                end,
-                            },
-                        );
+                        push_deny(ecam.base_address, end)?;
                     }
                 }
             }
         }
     }
-    crate::platform::wiring::BootResourceHints {
+    Ok(crate::platform::wiring::BootResourceHints {
         framebuffer,
         reserved_page,
         dmar,
@@ -1523,7 +1533,7 @@ fn boot_resource_hints(
         endpoint_chains,
         endpoint_msi,
         phys_deny,
-    }
+    })
 }
 
 #[cfg(feature = "r02a1-topology-reconcile")]
