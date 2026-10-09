@@ -1,0 +1,5 @@
+cli: 26 methods; 47 failing cells; only added defect methods fail
+fleet: 359 methods; 85 failing cells; only added defect methods fail
+release: 28 methods; 10 failing cells; only added defect methods fail
+smoke: 31 methods; 5 failing cells; only added defect methods fail
+Final corrected replay tests, consumer scripts and manifest match current checked input bytes

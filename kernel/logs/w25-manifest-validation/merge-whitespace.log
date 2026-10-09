@@ -1,0 +1,69 @@
+kernel/logs/fix-w25-sched-smp/own-pins.log:8876: new blank line at EOF.
+kernel/src/arch/x86_64/interrupts.rs:220: trailing whitespace.
++        // fix-w25-sched-smp (F-SCHED-5): an exception context can never
+kernel/src/arch/x86_64/interrupts.rs:221: trailing whitespace.
++        // spin on scheduler locks -- exceptions ignore IF, so a contended
+kernel/src/arch/x86_64/interrupts.rs:222: trailing whitespace.
++        // acquisition parks this CPU inside #NM until the preempted
+kernel/src/arch/x86_64/interrupts.rs:223: trailing whitespace.
++        // holder runs again (it cannot). A busy queue or TCB slot takes
+kernel/src/arch/x86_64/interrupts.rs:224: trailing whitespace.
++        // the deferred-correct arm: fninit + return with `fpu_owner`
+kernel/src/arch/x86_64/interrupts.rs:225: trailing whitespace.
++        // untouched, so the next #NM retries the switch.
+kernel/src/arch/x86_64/interrupts.rs:226: trailing whitespace.
++        let Some(mut q) = crate::sched::scheduler::CORE_QUEUES[cpu_id].try_lock() else {
+kernel/src/arch/x86_64/interrupts.rs:227: trailing whitespace.
++            // SAFETY: `fninit` -- privileged op; operands/options declare the effects.
+kernel/src/arch/x86_64/interrupts.rs:228: trailing whitespace.
++            unsafe {
+kernel/src/arch/x86_64/interrupts.rs:229: trailing whitespace.
++                core::arch::asm!("fninit", options(nomem, nostack));
+kernel/src/arch/x86_64/interrupts.rs:230: trailing whitespace.
++            }
+kernel/src/arch/x86_64/interrupts.rs:231: trailing whitespace.
++            return;
+kernel/src/arch/x86_64/interrupts.rs:232: trailing whitespace.
++        };
+kernel/src/arch/x86_64/interrupts.rs:237: trailing whitespace.
++                let saved = crate::sched::scheduler::with_tcb_mut(last_idx, |tcb| {
+kernel/src/arch/x86_64/interrupts.rs:241: trailing whitespace.
++                if saved.is_none() {
+kernel/src/arch/x86_64/interrupts.rs:242: trailing whitespace.
++                    // TCB slot contended: leave `fpu_owner` and retry on
+kernel/src/arch/x86_64/interrupts.rs:243: trailing whitespace.
++                    // the next fault instead of spinning inside #NM.
+kernel/src/arch/x86_64/interrupts.rs:244: trailing whitespace.
++                    // SAFETY: `fninit` -- privileged op; operands/options declare the effects.
+kernel/src/arch/x86_64/interrupts.rs:245: trailing whitespace.
++                    unsafe {
+kernel/src/arch/x86_64/interrupts.rs:246: trailing whitespace.
++                        core::arch::asm!("fninit", options(nomem, nostack));
+kernel/src/arch/x86_64/interrupts.rs:247: trailing whitespace.
++                    }
+kernel/src/arch/x86_64/interrupts.rs:248: trailing whitespace.
++                    return;
+kernel/src/arch/x86_64/interrupts.rs:249: trailing whitespace.
++                }
+kernel/src/arch/x86_64/interrupts.rs:253: trailing whitespace.
++            let restored = crate::sched::scheduler::with_tcb_mut(current_idx, |tcb| {
+kernel/src/arch/x86_64/interrupts.rs:270: trailing whitespace.
++            if restored.is_none() {
+kernel/src/arch/x86_64/interrupts.rs:271: trailing whitespace.
++                // SAFETY: `fninit` -- privileged op; operands/options declare the effects.
+kernel/src/arch/x86_64/interrupts.rs:272: trailing whitespace.
++                unsafe {
+kernel/src/arch/x86_64/interrupts.rs:273: trailing whitespace.
++                    core::arch::asm!("fninit", options(nomem, nostack));
+kernel/src/arch/x86_64/interrupts.rs:274: trailing whitespace.
++                }
+kernel/src/arch/x86_64/interrupts.rs:275: trailing whitespace.
++                return;
+kernel/src/arch/x86_64/interrupts.rs:276: trailing whitespace.
++            }
+kernel/src/arch/x86_64/interrupts.rs:286: trailing whitespace.
++        if let Some(mut q) = crate::sched::scheduler::CORE_QUEUES[cpu_id].try_lock() {
+kernel/src/arch/x86_64/interrupts.rs:287: trailing whitespace.
++            q.fpu_owner = None;
+kernel/src/arch/x86_64/interrupts.rs:288: trailing whitespace.
++        }

@@ -1,0 +1,95 @@
+TIMESTAMP: 2026-10-09T21:15:50+00:00
+RUNNER: Codex, managed cloud /workspace/veridian-os
+BASE: a4c5da6ce9039716eb534f9a731443998da03ce4
+BRANCH: corr/w25-manifest-validation
+COMMITS: content 5d82a81a7a10530e1dfe2ae822d4218d382677e7; subsequent w25-manifest-validation evidence commit
+INTEGRATION: ba94bf018ecf9f43d7557c01e905a7ebc76587f0, fetched at lane start; merge a4c5da6ce9039716eb534f9a731443998da03ce4 retains the published tooling/feature chain from 5a312cf7
+SCOPE: tools/manifest.py; tools/test-manifest.py; tools/test-userland-runner-manifest.py; tools/test-release-manifest.py; CONTRIBUTING.md; docs/tracku/W25_MANIFEST_VALIDATION.md; one sorted successor ROWS admission in kernel/tests/r01a-host/src/lib.rs; one TRACK-U END row; .gitignore; this sidecar and kernel/logs/w25-manifest-validation/.
+
+Problem: duplicate schemas overwrite silently; pipes add staging columns;
+NUL is silently removed by Bash command substitution. Blank required fields
+and unrecognised optional switches pass check, reaching output/build work.
+Result: parse refuses duplicate schemas and pipe/NUL in staging fields,
+with file/line/key diagnostics, before any members output. Check refuses
+blank name/kind/elf/package values and optional flags other than yes/no.
+Omitted optional stays no. Notes remain off-stream; empty features/notes
+and service run defaults remain supported. Members stays a grammar reader,
+without full-roster validation. Valid values/output/CLI selection rules and
+all consumers are unchanged; shared preflight propagates the new errors.
+
+GATES:
+1. PYTHONDONTWRITEBYTECODE=1 python3 tools/test-manifest.py -v
+   PASS 26/26; head-cli.log. Nine methods added; every staging key tested
+   with pipe/NUL under both commands, required fields empty/whitespace,
+   duplicate identical/overwritten schemas, optional flags and valid controls.
+2. PYTHONDONTWRITEBYTECODE=1 python3 tools/test-manifest-runners.py -v
+   PASS 359/359; head-fleet.log. 17 actual runners x 21 common preflight
+   methods plus two shared-function controls; five new field cases per runner.
+3. PYTHONDONTWRITEBYTECODE=1 python3 tools/test-release-manifest.py -v
+   PASS 28/28; head-release.log. Five inherited new preflight methods plus
+   one verify-preservation method with five invalid selections; prior release
+   manifest and rebuild contents remain intact, with no Cargo call.
+4. PYTHONDONTWRITEBYTECODE=1 python3 tools/test-smoke-manifest.py -v
+   PASS 31/31; head-smoke.log. The five common cases retain HARNESS-FAIL (3).
+5. PYTHONDONTWRITEBYTECODE=1 python3 tools/test-verify-echo-readback.py -v
+   PASS 7/7; head-echo.log. Python total 26+359+28+31+7 = 451 passing methods.
+   Real Python/Bash execute actual scripts. Valid preflight calls stop at
+   recording Cargo stubs; no compilation or boot from these fixtures. The
+   existing smoke staging methods use real tar and dummy binaries, stopping
+   before FIFO/QEMU. Release firmware/version metadata are fixtures.
+6. Final corrected tests replayed in /workspace/scratch/manifest-validation-baseline-replay, copying checked inputs and restoring ONLY tools/manifest.py with git show a4c5da6ce9039716eb534f9a731443998da03ce4:tools/manifest.py.
+   The same first four Python commands return 1 as expected: CLI 26 methods
+   / 47 failing subtest cells in six methods; matrix 359 / 85 failures;
+   release 28 / 10 cells in six methods; smoke 31 / 5 failures. Only the new
+   defect-method sets fail; existing cases and new valid controls pass.
+   base-*.log + baseline-analysis.log + baseline-inputs.txt bind the replay.
+   base-input-hashes.txt records original base files, including the original
+   CLI test before extensions; the replay uses final corrected test hashes
+   separately recorded in baseline-inputs.txt.
+   First head run: 17 matrix failures, five release cells and one smoke
+   failure because optional substitution hit the comment header. The fixture
+   was corrected to target the declaration; original failed head logs are
+   saved as initial-head-*.log. Baseline replay and final passes follow that
+   fixture correction; no runtime workaround or dropped test.
+7. Neutral /tmp cwd after sourcing the pinned Cargo environment:
+   CARGO_INCREMENTAL=0 RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/workspace/veridian-os CARGO_TARGET_DIR=/workspace/scratch/map-retention-base-target cargo test --manifest-path /workspace/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib -- r_tcg_gate::tests:: r_tcg_gate_r1::tests:: r_tcg_gate_r2::tests:: r_tcg_smoke2::tests:: r_tcg_smoke2_r1::tests:: r_user_elf_args::tests:: r42_3::tests:: u7_demos::tests:: track_u10::tests:: r_contrib::tests:: r_w16_doc_drift::tests::manifest_expected_covers_full_roster r_pm_domain::tests::pm_is_manifest_member_and_workspace_crate r_wave_a_c1::tests::manifest_and_runner_packing r_wave_a_c3::tests::r01c2_feature_forwarding --test-threads=1
+   PASS 76/76, 14507 filtered out; related-host.log. Selected existing
+   compatibility suite; no host module or source pin changed.
+8. CARGO_TARGET_DIR=/workspace/scratch/veridian-kernel-target cargo check -p veridian-kernel --target x86_64-unknown-none
+   PASS exit 0; kernel-check.log.
+9. CARGO_TARGET_DIR=/workspace/scratch/veridian-kernel-target cargo check -p veridian-kernel -p veridian-shared -p init -p libveridian -p vmm_smoke -p vfs_server -p assistant -p userland_rt -p console -p shell -p tmpfs --target x86_64-unknown-none --features r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor-svm,hypervisor-vmx
+   PASS exit 0; featured-check.log.
+10. CARGO_TARGET_DIR=/workspace/scratch/veridian-kernel-target cargo check -p veridian-kernel --target x86_64-unknown-none --features r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor-svm,hypervisor-vmx,vspace-map-anon,bringup-self-tests,component-manifest
+    PASS exit 0; component-check.log. Additional inherited-feature-chain
+    compatibility after the incoming scheduler update and automatic merge.
+11. Python AST checks; main CLI/member serialization function byte-identical;
+    grammar key/kind/roster constants unchanged; consumer/production/frozen/
+    normative/CI bytes unchanged from BASE; one sorted ROWS admission and
+    one END ledger row; canonical 21 rows/992 bytes exact; static.log and
+    members.txt. Members SHA256:
+    c2c48af5518db0d83ab43c43892ccf8b206efe1eec0291ecff4bb53b60d26722.
+    Own git diff --check PASS.
+12. ABI_FREEZE_REPLAY_BASE=a4c5da6ce9039716eb534f9a731443998da03ce4 bash tools/check-abi-freeze.sh
+    PASS at committed content: empty provenance walk and frozen surface
+    identical; content-abi.log. Repeated after the evidence commit.
+
+INTEGRATION RECORD: three append conflicts retain both parent blocks;
+declarations, MODS/ROWS admissions and ledger/finding labels retained.
+Incoming scheduler auto-merges with the prior feature chain; no manual
+production edits. Guard from 5a312cf7 to BASE passes with no touching
+manifest commits; merge-static.log + merge-abi.log. One incoming evidence
+EOF blank and 34 incoming CRLF source-line whitespace warnings are
+recorded in merge-whitespace.log; both affected files match integration
+bytes. No upstream log or production line-ending normalization is claimed.
+
+DELIVERABLES: typed composition field validation and pre-build refusal;
+nine CLI methods, five shared field methods across 17 runners/release/smoke,
+plus release verify-preservation; guidance, lane doc and receipts. Local
+count: 451 Python + 76 selected Rust = 527 passing tests; both required
+compile checks plus component check pass.
+NEVER_TOUCHED after BASE: production Rust; userland manifest; shared reader;
+all runner/release/smoke/echo scripts; default roster; frozen surface;
+normative docs; CI; existing host source pins. No full-host-suite, guest
+boot, hardware, full-release reproducibility or CI result claim. Parked
+work remains preserved. Raw/saved hashes: evidence-normalization.txt;
+checked final inputs: source-hashes.txt. Follow-up is records only.

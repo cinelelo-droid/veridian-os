@@ -1,0 +1,86 @@
+test_absolute_environment_profile_selects_its_roster (__main__.SmokeManifestTest.test_absolute_environment_profile_selects_its_roster) ... ok
+test_bad_grammar_stops_before_build_and_artifacts (__main__.SmokeManifestTest.test_bad_grammar_stops_before_build_and_artifacts) ... ok
+test_build_and_staging_use_one_selected_snapshot (__main__.SmokeManifestTest.test_build_and_staging_use_one_selected_snapshot) ... ok
+test_default_manifest_from_another_working_directory (__main__.SmokeManifestTest.test_default_manifest_from_another_working_directory) ... ok
+test_duplicate_schema_stops_before_build_and_artifacts (__main__.SmokeManifestTest.test_duplicate_schema_stops_before_build_and_artifacts) ... FAIL
+test_echo_wrapper_uses_the_same_preflight (__main__.SmokeManifestTest.test_echo_wrapper_uses_the_same_preflight) ... ok
+test_empty_environment_features_keep_the_manifest_default (__main__.SmokeManifestTest.test_empty_environment_features_keep_the_manifest_default) ... ok
+test_empty_environment_override_is_reported (__main__.SmokeManifestTest.test_empty_environment_override_is_reported) ... ok
+test_empty_members_command_stops_before_artifacts (__main__.SmokeManifestTest.test_empty_members_command_stops_before_artifacts) ... ok
+test_empty_package_stops_before_build_and_artifacts (__main__.SmokeManifestTest.test_empty_package_stops_before_build_and_artifacts) ... FAIL
+test_environment_features_override_the_manifest_row (__main__.SmokeManifestTest.test_environment_features_override_the_manifest_row) ... ok
+test_explicit_absolute_profile_selects_its_roster (__main__.SmokeManifestTest.test_explicit_absolute_profile_selects_its_roster) ... ok
+test_explicit_empty_flag_features_are_kept (__main__.SmokeManifestTest.test_explicit_empty_flag_features_are_kept) ... ok
+test_explicit_profile_overrides_a_missing_environment_profile (__main__.SmokeManifestTest.test_explicit_profile_overrides_a_missing_environment_profile) ... ok
+test_explicit_relative_profile_with_spaces_uses_caller_directory (__main__.SmokeManifestTest.test_explicit_relative_profile_with_spaces_uses_caller_directory) ... ok
+test_failed_members_command_cannot_stage_its_partial_output (__main__.SmokeManifestTest.test_failed_members_command_cannot_stage_its_partial_output) ... ok
+test_flag_features_override_environment_and_manifest (__main__.SmokeManifestTest.test_flag_features_override_environment_and_manifest) ... ok
+test_help_does_not_execute_the_parser (__main__.SmokeManifestTest.test_help_does_not_execute_the_parser) ... ok
+test_help_does_not_read_a_profile_or_start_a_build (__main__.SmokeManifestTest.test_help_does_not_read_a_profile_or_start_a_build) ... ok
+test_incomplete_member_stops_before_build_and_artifacts (__main__.SmokeManifestTest.test_incomplete_member_stops_before_build_and_artifacts) ... ok
+test_invalid_optional_stops_before_build_and_artifacts (__main__.SmokeManifestTest.test_invalid_optional_stops_before_build_and_artifacts) ... FAIL
+test_missing_expected_member_stops_before_build_and_artifacts (__main__.SmokeManifestTest.test_missing_expected_member_stops_before_build_and_artifacts) ... ok
+test_missing_profile_stops_before_build_and_artifacts (__main__.SmokeManifestTest.test_missing_profile_stops_before_build_and_artifacts) ... ok
+test_non_utf8_profile_stops_before_build_and_artifacts (__main__.SmokeManifestTest.test_non_utf8_profile_stops_before_build_and_artifacts) ... ok
+test_relative_environment_profile_uses_caller_directory (__main__.SmokeManifestTest.test_relative_environment_profile_uses_caller_directory) ... ok
+test_selected_manifest_features_reach_the_init_build (__main__.SmokeManifestTest.test_selected_manifest_features_reach_the_init_build) ... ok
+test_skip_build_still_rejects_a_failed_reader (__main__.SmokeManifestTest.test_skip_build_still_rejects_a_failed_reader) ... ok
+test_staging_delimiter_stops_before_build_and_artifacts (__main__.SmokeManifestTest.test_staging_delimiter_stops_before_build_and_artifacts) ... FAIL
+test_staging_nul_stops_before_build_and_artifacts (__main__.SmokeManifestTest.test_staging_nul_stops_before_build_and_artifacts) ... FAIL
+test_with_assistant_stages_the_selected_snapshot (__main__.SmokeManifestTest.test_with_assistant_stages_the_selected_snapshot) ... ok
+test_wrong_program_staging_name_stops_before_build_and_artifacts (__main__.SmokeManifestTest.test_wrong_program_staging_name_stops_before_build_and_artifacts) ... ok
+
+======================================================================
+FAIL: test_duplicate_schema_stops_before_build_and_artifacts (__main__.SmokeManifestTest.test_duplicate_schema_stops_before_build_and_artifacts)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-userland-runner-manifest.py", line 173, in test_duplicate_schema_stops_before_build_and_artifacts
+    self.assert_preflight_error(self.run_runner("--manifest", self.profile(text)), "duplicate schema")
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-smoke-manifest.py", line 66, in assert_preflight_error
+    self.assertIn(diagnostic, result.stderr)
+AssertionError: 'duplicate schema' not found in ''
+
+======================================================================
+FAIL: test_empty_package_stops_before_build_and_artifacts (__main__.SmokeManifestTest.test_empty_package_stops_before_build_and_artifacts)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-userland-runner-manifest.py", line 147, in test_empty_package_stops_before_build_and_artifacts
+    self.assert_preflight_error(
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-smoke-manifest.py", line 66, in assert_preflight_error
+    self.assertIn(diagnostic, result.stderr)
+AssertionError: "empty required values ['package']" not found in ''
+
+======================================================================
+FAIL: test_invalid_optional_stops_before_build_and_artifacts (__main__.SmokeManifestTest.test_invalid_optional_stops_before_build_and_artifacts)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-userland-runner-manifest.py", line 153, in test_invalid_optional_stops_before_build_and_artifacts
+    self.assert_preflight_error(self.run_runner("--manifest", self.profile(text)), "bad optional")
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-smoke-manifest.py", line 66, in assert_preflight_error
+    self.assertIn(diagnostic, result.stderr)
+AssertionError: 'bad optional' not found in ''
+
+======================================================================
+FAIL: test_staging_delimiter_stops_before_build_and_artifacts (__main__.SmokeManifestTest.test_staging_delimiter_stops_before_build_and_artifacts)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-userland-runner-manifest.py", line 159, in test_staging_delimiter_stops_before_build_and_artifacts
+    self.assert_preflight_error(
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-smoke-manifest.py", line 66, in assert_preflight_error
+    self.assertIn(diagnostic, result.stderr)
+AssertionError: "unrepresentable staging value for 'features'" not found in ''
+
+======================================================================
+FAIL: test_staging_nul_stops_before_build_and_artifacts (__main__.SmokeManifestTest.test_staging_nul_stops_before_build_and_artifacts)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-userland-runner-manifest.py", line 167, in test_staging_nul_stops_before_build_and_artifacts
+    self.assert_preflight_error(
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-smoke-manifest.py", line 66, in assert_preflight_error
+    self.assertIn(diagnostic, result.stderr)
+AssertionError: "unrepresentable staging value for 'features'" not found in '/tmp/veridian-runner-manifest-q6trjgrq/smoke repository with spaces/tools/manifest-roster.sh: line 34: warning: command substitution: ignored null byte in input\n'
+
+----------------------------------------------------------------------
+Ran 31 tests in 9.064s
+
+FAILED (failures=5)

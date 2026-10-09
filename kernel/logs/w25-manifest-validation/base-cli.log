@@ -1,0 +1,548 @@
+test_absolute_environment_override_is_supported (__main__.ManifestCLITest.test_absolute_environment_override_is_supported) ... ok
+test_bad_grammar_reports_the_file_and_line (__main__.ManifestCLITest.test_bad_grammar_reports_the_file_and_line) ... ok
+test_default_check_works_outside_the_repository (__main__.ManifestCLITest.test_default_check_works_outside_the_repository) ... ok
+test_directory_instead_of_file_reports_an_error (__main__.ManifestCLITest.test_directory_instead_of_file_reports_an_error) ... ok
+test_duplicate_schema_is_rejected_instead_of_overwriting (__main__.ManifestCLITest.test_duplicate_schema_is_rejected_instead_of_overwriting) ...
+  test_duplicate_schema_is_rejected_instead_of_overwriting (__main__.ManifestCLITest.test_duplicate_schema_is_rejected_instead_of_overwriting) (first='userland-1', command='check') ... FAIL
+  test_duplicate_schema_is_rejected_instead_of_overwriting (__main__.ManifestCLITest.test_duplicate_schema_is_rejected_instead_of_overwriting) (first='userland-1', command='members') ... FAIL
+  test_duplicate_schema_is_rejected_instead_of_overwriting (__main__.ManifestCLITest.test_duplicate_schema_is_rejected_instead_of_overwriting) (first='ignored', command='check') ... FAIL
+  test_duplicate_schema_is_rejected_instead_of_overwriting (__main__.ManifestCLITest.test_duplicate_schema_is_rejected_instead_of_overwriting) (first='ignored', command='members') ... FAIL
+test_empty_environment_override_does_not_silently_use_the_default (__main__.ManifestCLITest.test_empty_environment_override_does_not_silently_use_the_default) ... ok
+test_empty_notes_run_and_features_remain_allowed (__main__.ManifestCLITest.test_empty_notes_run_and_features_remain_allowed) ... ok
+test_explicit_path_takes_precedence_over_the_environment (__main__.ManifestCLITest.test_explicit_path_takes_precedence_over_the_environment) ... ok
+test_help_does_not_try_to_read_the_manifest (__main__.ManifestCLITest.test_help_does_not_try_to_read_the_manifest) ... ok
+test_incomplete_member_before_a_complete_duplicate_does_not_crash (__main__.ManifestCLITest.test_incomplete_member_before_a_complete_duplicate_does_not_crash) ... ok
+test_invalid_invocations_are_not_ignored (__main__.ManifestCLITest.test_invalid_invocations_are_not_ignored) ... ok
+test_invalid_optional_values_are_rejected (__main__.ManifestCLITest.test_invalid_optional_values_are_rejected) ...
+  test_invalid_optional_values_are_rejected (__main__.ManifestCLITest.test_invalid_optional_values_are_rejected) (value='') ... FAIL
+  test_invalid_optional_values_are_rejected (__main__.ManifestCLITest.test_invalid_optional_values_are_rejected) (value='true') ... FAIL
+  test_invalid_optional_values_are_rejected (__main__.ManifestCLITest.test_invalid_optional_values_are_rejected) (value='false') ... FAIL
+  test_invalid_optional_values_are_rejected (__main__.ManifestCLITest.test_invalid_optional_values_are_rejected) (value='YES') ... FAIL
+  test_invalid_optional_values_are_rejected (__main__.ManifestCLITest.test_invalid_optional_values_are_rejected) (value='No') ... FAIL
+  test_invalid_optional_values_are_rejected (__main__.ManifestCLITest.test_invalid_optional_values_are_rejected) (value=' no ') ... FAIL
+  test_invalid_optional_values_are_rejected (__main__.ManifestCLITest.test_invalid_optional_values_are_rejected) (value='maybe') ... FAIL
+test_members_preserves_order_features_and_optional_defaults (__main__.ManifestCLITest.test_members_preserves_order_features_and_optional_defaults) ... ok
+test_members_remains_a_seven_column_stream (__main__.ManifestCLITest.test_members_remains_a_seven_column_stream) ... ok
+test_missing_file_reports_an_error_without_a_traceback (__main__.ManifestCLITest.test_missing_file_reports_an_error_without_a_traceback) ... ok
+test_non_utf8_manifest_reports_a_decode_error (__main__.ManifestCLITest.test_non_utf8_manifest_reports_a_decode_error) ... ok
+test_nul_in_staging_fields_is_rejected (__main__.ManifestCLITest.test_nul_in_staging_fields_is_rejected) ...
+  test_nul_in_staging_fields_is_rejected (__main__.ManifestCLITest.test_nul_in_staging_fields_is_rejected) (key='name', command='check') ... FAIL
+  test_nul_in_staging_fields_is_rejected (__main__.ManifestCLITest.test_nul_in_staging_fields_is_rejected) (key='name', command='members') ... FAIL
+  test_nul_in_staging_fields_is_rejected (__main__.ManifestCLITest.test_nul_in_staging_fields_is_rejected) (key='kind', command='check') ... FAIL
+  test_nul_in_staging_fields_is_rejected (__main__.ManifestCLITest.test_nul_in_staging_fields_is_rejected) (key='kind', command='members') ... FAIL
+  test_nul_in_staging_fields_is_rejected (__main__.ManifestCLITest.test_nul_in_staging_fields_is_rejected) (key='elf', command='check') ... FAIL
+  test_nul_in_staging_fields_is_rejected (__main__.ManifestCLITest.test_nul_in_staging_fields_is_rejected) (key='elf', command='members') ... FAIL
+  test_nul_in_staging_fields_is_rejected (__main__.ManifestCLITest.test_nul_in_staging_fields_is_rejected) (key='package', command='check') ... FAIL
+  test_nul_in_staging_fields_is_rejected (__main__.ManifestCLITest.test_nul_in_staging_fields_is_rejected) (key='package', command='members') ... FAIL
+  test_nul_in_staging_fields_is_rejected (__main__.ManifestCLITest.test_nul_in_staging_fields_is_rejected) (key='run', command='check') ... FAIL
+  test_nul_in_staging_fields_is_rejected (__main__.ManifestCLITest.test_nul_in_staging_fields_is_rejected) (key='run', command='members') ... FAIL
+  test_nul_in_staging_fields_is_rejected (__main__.ManifestCLITest.test_nul_in_staging_fields_is_rejected) (key='features', command='check') ... FAIL
+  test_nul_in_staging_fields_is_rejected (__main__.ManifestCLITest.test_nul_in_staging_fields_is_rejected) (key='features', command='members') ... FAIL
+  test_nul_in_staging_fields_is_rejected (__main__.ManifestCLITest.test_nul_in_staging_fields_is_rejected) (key='optional', command='check') ... FAIL
+  test_nul_in_staging_fields_is_rejected (__main__.ManifestCLITest.test_nul_in_staging_fields_is_rejected) (key='optional', command='members') ... FAIL
+test_optional_yes_no_and_default_preserve_the_stream (__main__.ManifestCLITest.test_optional_yes_no_and_default_preserve_the_stream) ... ok
+test_pipe_in_staging_fields_cannot_break_the_stream (__main__.ManifestCLITest.test_pipe_in_staging_fields_cannot_break_the_stream) ...
+  test_pipe_in_staging_fields_cannot_break_the_stream (__main__.ManifestCLITest.test_pipe_in_staging_fields_cannot_break_the_stream) (key='name', command='check') ... FAIL
+  test_pipe_in_staging_fields_cannot_break_the_stream (__main__.ManifestCLITest.test_pipe_in_staging_fields_cannot_break_the_stream) (key='name', command='members') ... FAIL
+  test_pipe_in_staging_fields_cannot_break_the_stream (__main__.ManifestCLITest.test_pipe_in_staging_fields_cannot_break_the_stream) (key='kind', command='check') ... FAIL
+  test_pipe_in_staging_fields_cannot_break_the_stream (__main__.ManifestCLITest.test_pipe_in_staging_fields_cannot_break_the_stream) (key='kind', command='members') ... FAIL
+  test_pipe_in_staging_fields_cannot_break_the_stream (__main__.ManifestCLITest.test_pipe_in_staging_fields_cannot_break_the_stream) (key='elf', command='check') ... FAIL
+  test_pipe_in_staging_fields_cannot_break_the_stream (__main__.ManifestCLITest.test_pipe_in_staging_fields_cannot_break_the_stream) (key='elf', command='members') ... FAIL
+  test_pipe_in_staging_fields_cannot_break_the_stream (__main__.ManifestCLITest.test_pipe_in_staging_fields_cannot_break_the_stream) (key='package', command='check') ... FAIL
+  test_pipe_in_staging_fields_cannot_break_the_stream (__main__.ManifestCLITest.test_pipe_in_staging_fields_cannot_break_the_stream) (key='package', command='members') ... FAIL
+  test_pipe_in_staging_fields_cannot_break_the_stream (__main__.ManifestCLITest.test_pipe_in_staging_fields_cannot_break_the_stream) (key='run', command='check') ... FAIL
+  test_pipe_in_staging_fields_cannot_break_the_stream (__main__.ManifestCLITest.test_pipe_in_staging_fields_cannot_break_the_stream) (key='run', command='members') ... FAIL
+  test_pipe_in_staging_fields_cannot_break_the_stream (__main__.ManifestCLITest.test_pipe_in_staging_fields_cannot_break_the_stream) (key='features', command='check') ... FAIL
+  test_pipe_in_staging_fields_cannot_break_the_stream (__main__.ManifestCLITest.test_pipe_in_staging_fields_cannot_break_the_stream) (key='features', command='members') ... FAIL
+  test_pipe_in_staging_fields_cannot_break_the_stream (__main__.ManifestCLITest.test_pipe_in_staging_fields_cannot_break_the_stream) (key='optional', command='check') ... FAIL
+  test_pipe_in_staging_fields_cannot_break_the_stream (__main__.ManifestCLITest.test_pipe_in_staging_fields_cannot_break_the_stream) (key='optional', command='members') ... FAIL
+test_pipes_in_notes_do_not_become_staging_columns (__main__.ManifestCLITest.test_pipes_in_notes_do_not_become_staging_columns) ... ok
+test_quickstart_program_example_is_accepted_verbatim (__main__.ManifestCLITest.test_quickstart_program_example_is_accepted_verbatim) ... ok
+test_relative_environment_override_uses_the_working_directory (__main__.ManifestCLITest.test_relative_environment_override_uses_the_working_directory) ... ok
+test_relative_explicit_path_with_spaces_and_option_order (__main__.ManifestCLITest.test_relative_explicit_path_with_spaces_and_option_order) ... ok
+test_required_values_cannot_be_empty (__main__.ManifestCLITest.test_required_values_cannot_be_empty) ...
+  test_required_values_cannot_be_empty (__main__.ManifestCLITest.test_required_values_cannot_be_empty) (key='name') ... FAIL
+  test_required_values_cannot_be_empty (__main__.ManifestCLITest.test_required_values_cannot_be_empty) (key='kind') ... FAIL
+  test_required_values_cannot_be_empty (__main__.ManifestCLITest.test_required_values_cannot_be_empty) (key='elf') ... FAIL
+  test_required_values_cannot_be_empty (__main__.ManifestCLITest.test_required_values_cannot_be_empty) (key='package') ... FAIL
+test_required_values_cannot_be_whitespace (__main__.ManifestCLITest.test_required_values_cannot_be_whitespace) ...
+  test_required_values_cannot_be_whitespace (__main__.ManifestCLITest.test_required_values_cannot_be_whitespace) (key='name') ... FAIL
+  test_required_values_cannot_be_whitespace (__main__.ManifestCLITest.test_required_values_cannot_be_whitespace) (key='kind') ... FAIL
+  test_required_values_cannot_be_whitespace (__main__.ManifestCLITest.test_required_values_cannot_be_whitespace) (key='elf') ... FAIL
+  test_required_values_cannot_be_whitespace (__main__.ManifestCLITest.test_required_values_cannot_be_whitespace) (key='package') ... FAIL
+test_wrong_roster_and_program_operand_are_still_rejected (__main__.ManifestCLITest.test_wrong_roster_and_program_operand_are_still_rejected) ... ok
+
+======================================================================
+FAIL: test_duplicate_schema_is_rejected_instead_of_overwriting (__main__.ManifestCLITest.test_duplicate_schema_is_rejected_instead_of_overwriting) (first='userland-1', command='check')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 191, in test_duplicate_schema_is_rejected_instead_of_overwriting
+    self.assert_manifest_error(
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 55, in assert_manifest_error
+    self.assertEqual(result.returncode, 1, result.stderr)
+AssertionError: 0 != 1 :
+
+======================================================================
+FAIL: test_duplicate_schema_is_rejected_instead_of_overwriting (__main__.ManifestCLITest.test_duplicate_schema_is_rejected_instead_of_overwriting) (first='userland-1', command='members')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 191, in test_duplicate_schema_is_rejected_instead_of_overwriting
+    self.assert_manifest_error(
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 55, in assert_manifest_error
+    self.assertEqual(result.returncode, 1, result.stderr)
+AssertionError: 0 != 1 :
+
+======================================================================
+FAIL: test_duplicate_schema_is_rejected_instead_of_overwriting (__main__.ManifestCLITest.test_duplicate_schema_is_rejected_instead_of_overwriting) (first='ignored', command='check')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 191, in test_duplicate_schema_is_rejected_instead_of_overwriting
+    self.assert_manifest_error(
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 55, in assert_manifest_error
+    self.assertEqual(result.returncode, 1, result.stderr)
+AssertionError: 0 != 1 :
+
+======================================================================
+FAIL: test_duplicate_schema_is_rejected_instead_of_overwriting (__main__.ManifestCLITest.test_duplicate_schema_is_rejected_instead_of_overwriting) (first='ignored', command='members')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 191, in test_duplicate_schema_is_rejected_instead_of_overwriting
+    self.assert_manifest_error(
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 55, in assert_manifest_error
+    self.assertEqual(result.returncode, 1, result.stderr)
+AssertionError: 0 != 1 :
+
+======================================================================
+FAIL: test_invalid_optional_values_are_rejected (__main__.ManifestCLITest.test_invalid_optional_values_are_rejected) (value='')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 237, in test_invalid_optional_values_are_rejected
+    self.assert_manifest_error(
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 55, in assert_manifest_error
+    self.assertEqual(result.returncode, 1, result.stderr)
+AssertionError: 0 != 1 :
+
+======================================================================
+FAIL: test_invalid_optional_values_are_rejected (__main__.ManifestCLITest.test_invalid_optional_values_are_rejected) (value='true')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 237, in test_invalid_optional_values_are_rejected
+    self.assert_manifest_error(
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 55, in assert_manifest_error
+    self.assertEqual(result.returncode, 1, result.stderr)
+AssertionError: 0 != 1 :
+
+======================================================================
+FAIL: test_invalid_optional_values_are_rejected (__main__.ManifestCLITest.test_invalid_optional_values_are_rejected) (value='false')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 237, in test_invalid_optional_values_are_rejected
+    self.assert_manifest_error(
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 55, in assert_manifest_error
+    self.assertEqual(result.returncode, 1, result.stderr)
+AssertionError: 0 != 1 :
+
+======================================================================
+FAIL: test_invalid_optional_values_are_rejected (__main__.ManifestCLITest.test_invalid_optional_values_are_rejected) (value='YES')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 237, in test_invalid_optional_values_are_rejected
+    self.assert_manifest_error(
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 55, in assert_manifest_error
+    self.assertEqual(result.returncode, 1, result.stderr)
+AssertionError: 0 != 1 :
+
+======================================================================
+FAIL: test_invalid_optional_values_are_rejected (__main__.ManifestCLITest.test_invalid_optional_values_are_rejected) (value='No')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 237, in test_invalid_optional_values_are_rejected
+    self.assert_manifest_error(
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 55, in assert_manifest_error
+    self.assertEqual(result.returncode, 1, result.stderr)
+AssertionError: 0 != 1 :
+
+======================================================================
+FAIL: test_invalid_optional_values_are_rejected (__main__.ManifestCLITest.test_invalid_optional_values_are_rejected) (value=' no ')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 237, in test_invalid_optional_values_are_rejected
+    self.assert_manifest_error(
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 55, in assert_manifest_error
+    self.assertEqual(result.returncode, 1, result.stderr)
+AssertionError: 0 != 1 :
+
+======================================================================
+FAIL: test_invalid_optional_values_are_rejected (__main__.ManifestCLITest.test_invalid_optional_values_are_rejected) (value='maybe')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 237, in test_invalid_optional_values_are_rejected
+    self.assert_manifest_error(
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 55, in assert_manifest_error
+    self.assertEqual(result.returncode, 1, result.stderr)
+AssertionError: 0 != 1 :
+
+======================================================================
+FAIL: test_nul_in_staging_fields_is_rejected (__main__.ManifestCLITest.test_nul_in_staging_fields_is_rejected) (key='name', command='check')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 210, in test_nul_in_staging_fields_is_rejected
+    self.assert_manifest_error(
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 57, in assert_manifest_error
+    self.assertIn(needle, result.stderr)
+AssertionError: "unrepresentable staging value for 'name'" not found in "manifest.py: expected member 'init' (kind init) not declared\n"
+
+======================================================================
+FAIL: test_nul_in_staging_fields_is_rejected (__main__.ManifestCLITest.test_nul_in_staging_fields_is_rejected) (key='name', command='members')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 210, in test_nul_in_staging_fields_is_rejected
+    self.assert_manifest_error(
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 55, in assert_manifest_error
+    self.assertEqual(result.returncode, 1, result.stderr)
+AssertionError: 0 != 1 :
+
+======================================================================
+FAIL: test_nul_in_staging_fields_is_rejected (__main__.ManifestCLITest.test_nul_in_staging_fields_is_rejected) (key='kind', command='check')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 210, in test_nul_in_staging_fields_is_rejected
+    self.assert_manifest_error(
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 57, in assert_manifest_error
+    self.assertIn(needle, result.stderr)
+AssertionError: "unrepresentable staging value for 'kind'" not found in "manifest.py: init: bad kind 'value\\x00suffix' (expected one of ['init', 'program', 'service'])\nmanifest.py: member 'init': kind 'value\\x00suffix', expected 'init'\n"
+
+======================================================================
+FAIL: test_nul_in_staging_fields_is_rejected (__main__.ManifestCLITest.test_nul_in_staging_fields_is_rejected) (key='kind', command='members')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 210, in test_nul_in_staging_fields_is_rejected
+    self.assert_manifest_error(
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 55, in assert_manifest_error
+    self.assertEqual(result.returncode, 1, result.stderr)
+AssertionError: 0 != 1 :
+
+======================================================================
+FAIL: test_nul_in_staging_fields_is_rejected (__main__.ManifestCLITest.test_nul_in_staging_fields_is_rejected) (key='elf', command='check')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 210, in test_nul_in_staging_fields_is_rejected
+    self.assert_manifest_error(
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 55, in assert_manifest_error
+    self.assertEqual(result.returncode, 1, result.stderr)
+AssertionError: 0 != 1 :
+
+======================================================================
+FAIL: test_nul_in_staging_fields_is_rejected (__main__.ManifestCLITest.test_nul_in_staging_fields_is_rejected) (key='elf', command='members')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 210, in test_nul_in_staging_fields_is_rejected
+    self.assert_manifest_error(
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 55, in assert_manifest_error
+    self.assertEqual(result.returncode, 1, result.stderr)
+AssertionError: 0 != 1 :
+
+======================================================================
+FAIL: test_nul_in_staging_fields_is_rejected (__main__.ManifestCLITest.test_nul_in_staging_fields_is_rejected) (key='package', command='check')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 210, in test_nul_in_staging_fields_is_rejected
+    self.assert_manifest_error(
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 55, in assert_manifest_error
+    self.assertEqual(result.returncode, 1, result.stderr)
+AssertionError: 0 != 1 :
+
+======================================================================
+FAIL: test_nul_in_staging_fields_is_rejected (__main__.ManifestCLITest.test_nul_in_staging_fields_is_rejected) (key='package', command='members')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 210, in test_nul_in_staging_fields_is_rejected
+    self.assert_manifest_error(
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 55, in assert_manifest_error
+    self.assertEqual(result.returncode, 1, result.stderr)
+AssertionError: 0 != 1 :
+
+======================================================================
+FAIL: test_nul_in_staging_fields_is_rejected (__main__.ManifestCLITest.test_nul_in_staging_fields_is_rejected) (key='run', command='check')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 210, in test_nul_in_staging_fields_is_rejected
+    self.assert_manifest_error(
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 57, in assert_manifest_error
+    self.assertIn(needle, result.stderr)
+AssertionError: "unrepresentable staging value for 'run'" not found in "manifest.py: hello: run='value\\x00suffix' but elf='user-hello.elf' — the pm door resolves user-<run>.elf (M-U-1a)\n"
+
+======================================================================
+FAIL: test_nul_in_staging_fields_is_rejected (__main__.ManifestCLITest.test_nul_in_staging_fields_is_rejected) (key='run', command='members')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 210, in test_nul_in_staging_fields_is_rejected
+    self.assert_manifest_error(
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 55, in assert_manifest_error
+    self.assertEqual(result.returncode, 1, result.stderr)
+AssertionError: 0 != 1 :
+
+======================================================================
+FAIL: test_nul_in_staging_fields_is_rejected (__main__.ManifestCLITest.test_nul_in_staging_fields_is_rejected) (key='features', command='check')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 210, in test_nul_in_staging_fields_is_rejected
+    self.assert_manifest_error(
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 55, in assert_manifest_error
+    self.assertEqual(result.returncode, 1, result.stderr)
+AssertionError: 0 != 1 :
+
+======================================================================
+FAIL: test_nul_in_staging_fields_is_rejected (__main__.ManifestCLITest.test_nul_in_staging_fields_is_rejected) (key='features', command='members')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 210, in test_nul_in_staging_fields_is_rejected
+    self.assert_manifest_error(
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 55, in assert_manifest_error
+    self.assertEqual(result.returncode, 1, result.stderr)
+AssertionError: 0 != 1 :
+
+======================================================================
+FAIL: test_nul_in_staging_fields_is_rejected (__main__.ManifestCLITest.test_nul_in_staging_fields_is_rejected) (key='optional', command='check')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 210, in test_nul_in_staging_fields_is_rejected
+    self.assert_manifest_error(
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 55, in assert_manifest_error
+    self.assertEqual(result.returncode, 1, result.stderr)
+AssertionError: 0 != 1 :
+
+======================================================================
+FAIL: test_nul_in_staging_fields_is_rejected (__main__.ManifestCLITest.test_nul_in_staging_fields_is_rejected) (key='optional', command='members')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 210, in test_nul_in_staging_fields_is_rejected
+    self.assert_manifest_error(
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 55, in assert_manifest_error
+    self.assertEqual(result.returncode, 1, result.stderr)
+AssertionError: 0 != 1 :
+
+======================================================================
+FAIL: test_pipe_in_staging_fields_cannot_break_the_stream (__main__.ManifestCLITest.test_pipe_in_staging_fields_cannot_break_the_stream) (key='name', command='check')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 200, in test_pipe_in_staging_fields_cannot_break_the_stream
+    self.assert_manifest_error(
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 57, in assert_manifest_error
+    self.assertIn(needle, result.stderr)
+AssertionError: "unrepresentable staging value for 'name'" not found in "manifest.py: expected member 'init' (kind init) not declared\n"
+
+======================================================================
+FAIL: test_pipe_in_staging_fields_cannot_break_the_stream (__main__.ManifestCLITest.test_pipe_in_staging_fields_cannot_break_the_stream) (key='name', command='members')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 200, in test_pipe_in_staging_fields_cannot_break_the_stream
+    self.assert_manifest_error(
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 55, in assert_manifest_error
+    self.assertEqual(result.returncode, 1, result.stderr)
+AssertionError: 0 != 1 :
+
+======================================================================
+FAIL: test_pipe_in_staging_fields_cannot_break_the_stream (__main__.ManifestCLITest.test_pipe_in_staging_fields_cannot_break_the_stream) (key='kind', command='check')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 200, in test_pipe_in_staging_fields_cannot_break_the_stream
+    self.assert_manifest_error(
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 57, in assert_manifest_error
+    self.assertIn(needle, result.stderr)
+AssertionError: "unrepresentable staging value for 'kind'" not found in "manifest.py: init: bad kind 'value|extra-column' (expected one of ['init', 'program', 'service'])\nmanifest.py: member 'init': kind 'value|extra-column', expected 'init'\n"
+
+======================================================================
+FAIL: test_pipe_in_staging_fields_cannot_break_the_stream (__main__.ManifestCLITest.test_pipe_in_staging_fields_cannot_break_the_stream) (key='kind', command='members')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 200, in test_pipe_in_staging_fields_cannot_break_the_stream
+    self.assert_manifest_error(
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 55, in assert_manifest_error
+    self.assertEqual(result.returncode, 1, result.stderr)
+AssertionError: 0 != 1 :
+
+======================================================================
+FAIL: test_pipe_in_staging_fields_cannot_break_the_stream (__main__.ManifestCLITest.test_pipe_in_staging_fields_cannot_break_the_stream) (key='elf', command='check')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 200, in test_pipe_in_staging_fields_cannot_break_the_stream
+    self.assert_manifest_error(
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 55, in assert_manifest_error
+    self.assertEqual(result.returncode, 1, result.stderr)
+AssertionError: 0 != 1 :
+
+======================================================================
+FAIL: test_pipe_in_staging_fields_cannot_break_the_stream (__main__.ManifestCLITest.test_pipe_in_staging_fields_cannot_break_the_stream) (key='elf', command='members')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 200, in test_pipe_in_staging_fields_cannot_break_the_stream
+    self.assert_manifest_error(
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 55, in assert_manifest_error
+    self.assertEqual(result.returncode, 1, result.stderr)
+AssertionError: 0 != 1 :
+
+======================================================================
+FAIL: test_pipe_in_staging_fields_cannot_break_the_stream (__main__.ManifestCLITest.test_pipe_in_staging_fields_cannot_break_the_stream) (key='package', command='check')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 200, in test_pipe_in_staging_fields_cannot_break_the_stream
+    self.assert_manifest_error(
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 55, in assert_manifest_error
+    self.assertEqual(result.returncode, 1, result.stderr)
+AssertionError: 0 != 1 :
+
+======================================================================
+FAIL: test_pipe_in_staging_fields_cannot_break_the_stream (__main__.ManifestCLITest.test_pipe_in_staging_fields_cannot_break_the_stream) (key='package', command='members')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 200, in test_pipe_in_staging_fields_cannot_break_the_stream
+    self.assert_manifest_error(
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 55, in assert_manifest_error
+    self.assertEqual(result.returncode, 1, result.stderr)
+AssertionError: 0 != 1 :
+
+======================================================================
+FAIL: test_pipe_in_staging_fields_cannot_break_the_stream (__main__.ManifestCLITest.test_pipe_in_staging_fields_cannot_break_the_stream) (key='run', command='check')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 200, in test_pipe_in_staging_fields_cannot_break_the_stream
+    self.assert_manifest_error(
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 57, in assert_manifest_error
+    self.assertIn(needle, result.stderr)
+AssertionError: "unrepresentable staging value for 'run'" not found in "manifest.py: hello: run='value|extra-column' but elf='user-hello.elf' — the pm door resolves user-<run>.elf (M-U-1a)\n"
+
+======================================================================
+FAIL: test_pipe_in_staging_fields_cannot_break_the_stream (__main__.ManifestCLITest.test_pipe_in_staging_fields_cannot_break_the_stream) (key='run', command='members')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 200, in test_pipe_in_staging_fields_cannot_break_the_stream
+    self.assert_manifest_error(
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 55, in assert_manifest_error
+    self.assertEqual(result.returncode, 1, result.stderr)
+AssertionError: 0 != 1 :
+
+======================================================================
+FAIL: test_pipe_in_staging_fields_cannot_break_the_stream (__main__.ManifestCLITest.test_pipe_in_staging_fields_cannot_break_the_stream) (key='features', command='check')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 200, in test_pipe_in_staging_fields_cannot_break_the_stream
+    self.assert_manifest_error(
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 55, in assert_manifest_error
+    self.assertEqual(result.returncode, 1, result.stderr)
+AssertionError: 0 != 1 :
+
+======================================================================
+FAIL: test_pipe_in_staging_fields_cannot_break_the_stream (__main__.ManifestCLITest.test_pipe_in_staging_fields_cannot_break_the_stream) (key='features', command='members')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 200, in test_pipe_in_staging_fields_cannot_break_the_stream
+    self.assert_manifest_error(
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 55, in assert_manifest_error
+    self.assertEqual(result.returncode, 1, result.stderr)
+AssertionError: 0 != 1 :
+
+======================================================================
+FAIL: test_pipe_in_staging_fields_cannot_break_the_stream (__main__.ManifestCLITest.test_pipe_in_staging_fields_cannot_break_the_stream) (key='optional', command='check')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 200, in test_pipe_in_staging_fields_cannot_break_the_stream
+    self.assert_manifest_error(
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 55, in assert_manifest_error
+    self.assertEqual(result.returncode, 1, result.stderr)
+AssertionError: 0 != 1 :
+
+======================================================================
+FAIL: test_pipe_in_staging_fields_cannot_break_the_stream (__main__.ManifestCLITest.test_pipe_in_staging_fields_cannot_break_the_stream) (key='optional', command='members')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 200, in test_pipe_in_staging_fields_cannot_break_the_stream
+    self.assert_manifest_error(
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 55, in assert_manifest_error
+    self.assertEqual(result.returncode, 1, result.stderr)
+AssertionError: 0 != 1 :
+
+======================================================================
+FAIL: test_required_values_cannot_be_empty (__main__.ManifestCLITest.test_required_values_cannot_be_empty) (key='name')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 219, in test_required_values_cannot_be_empty
+    self.assert_manifest_error(
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 57, in assert_manifest_error
+    self.assertIn(needle, result.stderr)
+AssertionError: "empty required values ['name']" not found in "manifest.py: expected member 'init' (kind init) not declared\n"
+
+======================================================================
+FAIL: test_required_values_cannot_be_empty (__main__.ManifestCLITest.test_required_values_cannot_be_empty) (key='kind')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 219, in test_required_values_cannot_be_empty
+    self.assert_manifest_error(
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 57, in assert_manifest_error
+    self.assertIn(needle, result.stderr)
+AssertionError: "empty required values ['kind']" not found in "manifest.py: init: bad kind '' (expected one of ['init', 'program', 'service'])\nmanifest.py: member 'init': kind '', expected 'init'\n"
+
+======================================================================
+FAIL: test_required_values_cannot_be_empty (__main__.ManifestCLITest.test_required_values_cannot_be_empty) (key='elf')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 219, in test_required_values_cannot_be_empty
+    self.assert_manifest_error(
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 55, in assert_manifest_error
+    self.assertEqual(result.returncode, 1, result.stderr)
+AssertionError: 0 != 1 :
+
+======================================================================
+FAIL: test_required_values_cannot_be_empty (__main__.ManifestCLITest.test_required_values_cannot_be_empty) (key='package')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 219, in test_required_values_cannot_be_empty
+    self.assert_manifest_error(
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 55, in assert_manifest_error
+    self.assertEqual(result.returncode, 1, result.stderr)
+AssertionError: 0 != 1 :
+
+======================================================================
+FAIL: test_required_values_cannot_be_whitespace (__main__.ManifestCLITest.test_required_values_cannot_be_whitespace) (key='name')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 228, in test_required_values_cannot_be_whitespace
+    self.assert_manifest_error(
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 57, in assert_manifest_error
+    self.assertIn(needle, result.stderr)
+AssertionError: "empty required values ['name']" not found in "manifest.py: expected member 'init' (kind init) not declared\n"
+
+======================================================================
+FAIL: test_required_values_cannot_be_whitespace (__main__.ManifestCLITest.test_required_values_cannot_be_whitespace) (key='kind')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 228, in test_required_values_cannot_be_whitespace
+    self.assert_manifest_error(
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 57, in assert_manifest_error
+    self.assertIn(needle, result.stderr)
+AssertionError: "empty required values ['kind']" not found in "manifest.py: init: bad kind ' \\t ' (expected one of ['init', 'program', 'service'])\nmanifest.py: member 'init': kind ' \\t ', expected 'init'\n"
+
+======================================================================
+FAIL: test_required_values_cannot_be_whitespace (__main__.ManifestCLITest.test_required_values_cannot_be_whitespace) (key='elf')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 228, in test_required_values_cannot_be_whitespace
+    self.assert_manifest_error(
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 55, in assert_manifest_error
+    self.assertEqual(result.returncode, 1, result.stderr)
+AssertionError: 0 != 1 :
+
+======================================================================
+FAIL: test_required_values_cannot_be_whitespace (__main__.ManifestCLITest.test_required_values_cannot_be_whitespace) (key='package')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 228, in test_required_values_cannot_be_whitespace
+    self.assert_manifest_error(
+  File "/workspace/scratch/manifest-validation-baseline-replay/tools/test-manifest.py", line 55, in assert_manifest_error
+    self.assertEqual(result.returncode, 1, result.stderr)
+AssertionError: 0 != 1 :
+
+----------------------------------------------------------------------
+Ran 26 tests in 9.053s
+
+FAILED (failures=47)

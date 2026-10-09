@@ -1,0 +1,17 @@
+Baseline replay parser: git show a4c5da6ce9039716eb534f9a731443998da03ce4:tools/manifest.py
+Parser SHA256: a001e409ad7d467e8cdb617f63412810fbef2c0ba193ecb7f543e3d4ba067f65
+Tools/scripts/manifest/recipe inputs copied from checked tree; parser alone restored to lane base
+Corrected optional fixture changes the actual declaration; header comment remains intact
+Replay tests use final corrected test bytes with the original parser
+Replay/current byte equality and SHA256 (parser intentionally excluded):
+a993b9370332d03d0c88797b8eefa43c31b07956b168c449ea979837b7ac280b  tools/test-manifest.py
+163c95f7ccb5565ce5b67f9768e44666e107408114c4c8c1c7478399d9bff7c6  tools/test-userland-runner-manifest.py
+2915e21fb596100ffd5044b2d2da677ae02bcb1df52e46827d6748a056954dc7  tools/test-release-manifest.py
+1f998be1406e5ad0530b0e729705bfaa24b2c767bddfeed64fc5825956d984d6  tools/test-manifest-runners.py
+7a1fa440e3b8c1fcb58fddb690396f8c66b0cb9746156f22496dbe6351311a2c  tools/test-smoke-manifest.py
+6e7341bd49e54d1799c77ea24e513de27181395a80c2efc49e915f4cdb4cf2ea  tools/manifest-roster.sh
+631b16a279b3dc4759f07ea71df0762b04bc766d133349697b570bf8c4e4e283  tools/release.sh
+f49cf6d2cdcf424abb6d9cd456c40e54a7220e33b5fdc465f7ac973dde4cd5a9  tools/check-boot-smoke.sh
+a743b256dc9becfda0c1bc84998a946058816bbd141cc3475412b0692aabaebf  tools/run-userland-tcg.sh
+6bf7bfa096454649a15567f43f2eef852b6f5eb3ecd553ad805a66d0ea0656a5  manifest/userland.toml
+9c1f89eb7154c20f97df5162a8342575c343bc6a59170913417997a3f081faa5  docs/QUICKSTART.md

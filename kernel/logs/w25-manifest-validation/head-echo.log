@@ -1,0 +1,12 @@
+test_complete_session (__main__.EchoReadbackTest.test_complete_session) ... ok
+test_offset_binds_current_injection_across_partial_prompt (__main__.EchoReadbackTest.test_offset_binds_current_injection_across_partial_prompt) ... ok
+test_refusal_legs_reject_spawned_children (__main__.EchoReadbackTest.test_refusal_legs_reject_spawned_children) ... ok
+test_refused_export_and_latest_injection (__main__.EchoReadbackTest.test_refused_export_and_latest_injection) ... ok
+test_refused_export_cannot_pass_on_stale_re_echo (__main__.EchoReadbackTest.test_refused_export_cannot_pass_on_stale_re_echo) ... ok
+test_refuses_absent_or_mismatched_markers (__main__.EchoReadbackTest.test_refuses_absent_or_mismatched_markers) ... ok
+test_refuses_stale_or_out_of_order_answers (__main__.EchoReadbackTest.test_refuses_stale_or_out_of_order_answers) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 0.007s
+
+OK

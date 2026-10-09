@@ -64,6 +64,22 @@ fixtures provide no compilation, release reproducibility or guest-boot proof.
 No host module is added and no existing source pin is changed. One sorted
 successor ROWS admission and one appended TRACK-U END row register the lane.
 
+The corrected tree passes 26 CLI, 359 runner-matrix, 28 release, 31 smoke
+and seven echo-verifier methods: 451 Python tests. The selected host suite
+passes 76/76 (14507 filtered out), for 527 passing local tests overall.
+Both required compilation checks pass, plus the kernel profile adding
+`vspace-map-anon,bringup-self-tests,component-manifest` to the five-feature
+configuration. The ABI guard passes on committed content with an empty
+provenance walk from the lane base. The follow-up changes only records;
+the guard is repeated before push. No full host suite, guest boot, hardware,
+release reproducibility or CI result is claimed.
+
+The first head run exposed a fixture error: optional-value replacement
+matched a header comment. It was changed to target the declaration, then
+the corrected suites were replayed against an isolated copy of the base
+parser and against the corrected tree. The recorded baseline failures use
+those final test bytes; replay input hashes and failed-method sets are saved.
+
 ## Records and integration
 
 Receipts: `kernel/logs/w25-manifest-validation/`.

@@ -1,0 +1,8 @@
+CLI flags/path/status/member serialization function: byte-identical
+Grammar key sets, kinds and required 21-member roster: unchanged
+All six related Python ASTs: PASS
+Production/roster/reader/consumer scripts/frozen/normative/CI bytes: unchanged from lane base
+Host library: one sorted ROWS admission; no new module or source-pin changes
+TRACK-U: exactly one appended END row; all earlier bytes retained
+Canonical 21-member stream: byte-identical; SHA256 c2c48af5518db0d83ab43c43892ccf8b206efe1eec0291ecff4bb53b60d26722
+Own git diff --check: PASS
