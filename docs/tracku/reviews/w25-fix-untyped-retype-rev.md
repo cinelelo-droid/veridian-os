@@ -276,3 +276,28 @@ PINS:    kernel/tests/r01a-host/src/r_rev_w25_fix_
          untyped_retype.rs -- 16 tests
          (12 green re-derivation + 4 defect_* red)
 ```
+
+## Corrective addendum (corr-w25-untyped-rev)
+
+| id | status | closure |
+|----|--------|---------|
+| F-UR-REV-1 | CLOSED | Dynamic half of the slot-20 kernel-MMIO guard: `KERNEL_PROGRAMMED_MMIO` (bounded 32, dedup'd) populated by `register_kernel_mmio_from_acpi` from the same parsed ACPI tables `boot_resource_hints` feeds the phys-deny / inventory join -- every DMAR DRHD `register_base` page, the HPET `physical_address` window, each MCFG ECAM span. Registered at `run_phase11a_probe` before any device programming; the scan now consults const + dynamic sets. |
+| F-UR-REV-2 | CLOSED | Frame/IoMem products join the F-UR-2 per-untyped live-children quota against `MAX_REGISTRY_FRAMES / 4` -- the carved bytes stay phantom; the scarce resource is the shared 12,288-entry frames registry, bounded identically to the 256-entry tables. |
+| F-UR-REV-4 | CLOSED | The under-CAP_SPACE-lock scrub bound is accounted: the memset chunks into `FRAME_SCRUB_CHUNK_BYTES` (2 MiB) `write_bytes` bursts -- no single unbounded write -- and the worst-case extent (1 GiB at `object_size_bits == 30`) is disclosed in FIX_W25_UNTYPED_RETYPE.md (F-UR-1 "Under-lock bound"). Residual disclosed: the whole scrub still completes under the same hold; splitting the carve/mint critical section would re-open the untyped to concurrent revoke/retype. |
+
+Defect pins: `defect_n_w25urx_rev1_kernel_mmio_set_incomplete`,
+`defect_n_w25urx_rev2_frames_table_unquota`, and
+`defect_nn_w25urx_rev4_scrub_under_global_lock` flip green by
+healing the surfaces (zero edits to the rev pin's defect
+asserts); `defect_nn_w25urx_rev3_audit_anchor_stale` stays with
+the integrator (F-UR-REV-3 heals integrator-side per the corr
+dispatch) and is not re-aimed by this lane.
+
+Tagged re-aims (F-CFX-REV-2 convention; every cell carries
+`Re-aim (corr-w25-untyped-rev)`): this file's
+`rev_fur1_scrub_arm_shape` needle and the TRACK-U row /
+`pub mod` decl / cap-scope / kernel-src LoC census cells are
+re-anchored to live (1,170 / 1,383 / 19,494 / 168,036);
+`r_fix_w25_untyped_retype.rs::fix_ur1_frame_carve_scrubbed_at_retype`
+is re-anchored to the chunked scrub literal. The audit pin,
+the ledger, and the defect asserts stay byte-untouched.
