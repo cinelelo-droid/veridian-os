@@ -11652,6 +11652,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_class_rev_corr_rev1",
         "r_class_rrc_rev1", /* Re-aim (class-rrc-rev-1) */
         "r_class_rrc_rev_c_rev1",
+        "r_corr_w25_stack_map_retention", /* Re-aim (w25-stack-map-retention): sorted module admit */
         "r_wave5_corr", /* Re-aim (merge class-rrc): wave5-corr mod admitted at END */
         "r_mtcore_audit1", /* Re-aim (merge class-rrc): mtcore audit mod label unioned */
         "r_mtcore_corr", /* Re-aim (a-mtcore-corr): the corrective's pin file admitted at END */
@@ -13933,6 +13934,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-signalfd |", /* Re-aim (corr-w25-signalfd): corr ledger row admitted sorted */
         "| w25-splice |", /* Re-aim (w25-splice): this lane's ledger row admitted sorted */
         "| w25-splice-rev |", /* Re-aim (rev-w25-splice): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-stack-map-retention |", /* Re-aim (w25-stack-map-retention): sorted ledger admit */
         "| w25-statfs |", /* Re-aim (w25-statfs): this lane's ledger row admitted sorted */
         "| w25-statfs-rev |", /* Re-aim (rev-w25-statfs): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-statfs |", /* Re-aim (corr-w25-statfs): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -29385,3 +29387,7 @@ pub mod r_corr_w25_huge_mmio_retention;
 // F-FRAME-RET-1: refused map data lifetime survives missing success records.
 /* Re-aim (w25-frame-map-retention): chronological END decl */
 pub mod r_corr_w25_frame_map_retention;
+
+// F-STACK-RET-1/2: uncertain unrecorded-stack installs retain backing.
+/* Re-aim (w25-stack-map-retention): chronological END decl */
+pub mod r_corr_w25_stack_map_retention;

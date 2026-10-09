@@ -3343,19 +3343,24 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
 
                     // Map into the target's VSpace.
                     let mut vmm = PageTableManager::new_for_process(vspace_root);
-                    if vmm
-                        .map_page(
-                            stack_va,
-                            stack_phys,
-                            PageFlags::PRESENT
-                                | PageFlags::WRITABLE
-                                | PageFlags::USER
-                                | PageFlags::NO_EXECUTE,
-                        )
-                        .is_err()
-                    {
-                        crate::serial_println!("[SYSCALL] stack map: page table OOM");
-                        if let Err(err) = crate::mm::pmm::PMM.lock().free(stack_phys, 0) {
+                    if let Err(map_err) = vmm.map_page(
+                        stack_va,
+                        stack_phys,
+                        PageFlags::PRESENT
+                            | PageFlags::WRITABLE
+                            | PageFlags::USER
+                            | PageFlags::NO_EXECUTE,
+                    ) {
+                        crate::serial_println!("[SYSCALL] stack map: {}", map_err);
+                        // F-STACK-RET-1: this frame has no capability or
+                        // provisioned-stack record yet. Retain it directly
+                        // when rollback cannot prove invalidation; a later
+                        // destroy cannot find the restored-away leaf.
+                        if !crate::mm::vmm::map_page_error_allows_frame_reclaim(map_err) {
+                            crate::serial_println!(
+                                "[SYSCALL] stack rollback invalidation unproven; data frame retained"
+                            );
+                        } else if let Err(err) = crate::mm::pmm::PMM.lock().free(stack_phys, 0) {
                             crate::serial_println!(
                                 "[SYSCALL] SYS_TCB_CONFIGURE: stack rollback free refused ({:?})",
                                 err

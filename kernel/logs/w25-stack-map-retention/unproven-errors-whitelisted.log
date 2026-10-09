@@ -1,0 +1,73 @@
+
+running 17 tests
+test auto_allocator_oom_has_no_data_or_flush ... ok
+test auto_legacy_rollback_ack_retains_conservatively ... FAILED
+test auto_map_timeout_retains_data ... FAILED
+test auto_partial_oom_timeout_retains_conservatively ... FAILED
+test auto_safe_oom_reclaims_data ... ok
+test auto_success_keeps_mapping_and_zeroes_stack ... ok
+test auto_timeout_restores_existing_neighbor_and_retains_new_data ... FAILED
+test shared_classifier_matches_anon_and_denies_future_errors ... FAILED
+test spawn_allocation_oom_frees_never_mapped_frames ... ok
+test spawn_legacy_rollback_ack_retains_conservatively ... FAILED
+test spawn_partial_oom_timeout_skips_only_failed_frame ... FAILED
+test spawn_safe_oom_frees_entire_unmapped_tail ... ok
+test spawn_success_leaves_all_four_frames_owned_by_tree ... ok
+test spawn_timeout_at_first_retains_failed_frame ... FAILED
+test spawn_timeout_at_last_retains_failed_frame ... FAILED
+test spawn_timeout_at_second_retains_failed_frame ... FAILED
+test spawn_timeout_at_third_retains_failed_frame ... FAILED
+
+failures:
+
+failures:
+    auto_legacy_rollback_ack_retains_conservatively
+    auto_map_timeout_retains_data
+    auto_partial_oom_timeout_retains_conservatively
+    auto_timeout_restores_existing_neighbor_and_retains_new_data
+    shared_classifier_matches_anon_and_denies_future_errors
+    spawn_legacy_rollback_ack_retains_conservatively
+    spawn_partial_oom_timeout_skips_only_failed_frame
+    spawn_timeout_at_first_retains_failed_frame
+    spawn_timeout_at_last_retains_failed_frame
+    spawn_timeout_at_second_retains_failed_frame
+    spawn_timeout_at_third_retains_failed_frame
+
+test result: FAILED. 6 passed; 11 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+thread 'auto_legacy_rollback_ack_retains_conservatively' (174941) panicked at /workspace/scratch/stack-retention-negative-controls/unproven-errors-whitelisted.rs:914:29:
+stack data 0x7f0934007000 returned to PMM
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+thread 'auto_map_timeout_retains_data' (174942) panicked at /workspace/scratch/stack-retention-negative-controls/unproven-errors-whitelisted.rs:914:29:
+stack data 0x7f0934007000 returned to PMM
+
+thread 'auto_partial_oom_timeout_retains_conservatively' (174943) panicked at /workspace/scratch/stack-retention-negative-controls/unproven-errors-whitelisted.rs:914:29:
+stack data 0x7f0934007000 returned to PMM
+
+thread 'auto_timeout_restores_existing_neighbor_and_retains_new_data' (174946) panicked at /workspace/scratch/stack-retention-negative-controls/unproven-errors-whitelisted.rs:914:29:
+stack data 0x7f093400f000 returned to PMM
+
+thread 'shared_classifier_matches_anon_and_denies_future_errors' (174947) panicked at /workspace/scratch/stack-retention-negative-controls/unproven-errors-whitelisted.rs:1086:9:
+assertion `left == right` failed: classification drift: map shootdown failed; mapping rolled back
+  left: true
+ right: false
+
+thread 'spawn_legacy_rollback_ack_retains_conservatively' (174949) panicked at /workspace/scratch/stack-retention-negative-controls/unproven-errors-whitelisted.rs:914:29:
+stack data 0x7f093400b000 returned to PMM
+
+thread 'spawn_partial_oom_timeout_skips_only_failed_frame' (174950) panicked at /workspace/scratch/stack-retention-negative-controls/unproven-errors-whitelisted.rs:914:29:
+stack data 0x7f0934007000 returned to PMM
+
+thread 'spawn_timeout_at_first_retains_failed_frame' (174953) panicked at /workspace/scratch/stack-retention-negative-controls/unproven-errors-whitelisted.rs:914:29:
+stack data 0x7f0934007000 returned to PMM
+
+thread 'spawn_timeout_at_last_retains_failed_frame' (174954) panicked at /workspace/scratch/stack-retention-negative-controls/unproven-errors-whitelisted.rs:914:29:
+stack data 0x7f093400d000 returned to PMM
+
+thread 'spawn_timeout_at_second_retains_failed_frame' (174955) panicked at /workspace/scratch/stack-retention-negative-controls/unproven-errors-whitelisted.rs:914:29:
+stack data 0x7f0934009000 returned to PMM
+
+thread 'spawn_timeout_at_third_retains_failed_frame' (174956) panicked at /workspace/scratch/stack-retention-negative-controls/unproven-errors-whitelisted.rs:914:29:
+stack data 0x7f093400b000 returned to PMM

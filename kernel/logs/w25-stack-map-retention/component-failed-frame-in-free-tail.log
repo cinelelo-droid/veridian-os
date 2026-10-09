@@ -1,0 +1,51 @@
+
+running 17 tests
+test auto_allocator_oom_has_no_data_or_flush ... ok
+test auto_legacy_rollback_ack_retains_conservatively ... ok
+test auto_map_timeout_retains_data ... ok
+test auto_partial_oom_timeout_retains_conservatively ... ok
+test auto_safe_oom_reclaims_data ... ok
+test auto_success_keeps_mapping_and_zeroes_stack ... ok
+test auto_timeout_restores_existing_neighbor_and_retains_new_data ... ok
+test shared_classifier_matches_anon_and_denies_future_errors ... ok
+test spawn_allocation_oom_frees_never_mapped_frames ... ok
+test spawn_legacy_rollback_ack_retains_conservatively ... FAILED
+test spawn_partial_oom_timeout_skips_only_failed_frame ... FAILED
+test spawn_safe_oom_frees_entire_unmapped_tail ... ok
+test spawn_success_leaves_all_four_frames_owned_by_tree ... ok
+test spawn_timeout_at_first_retains_failed_frame ... FAILED
+test spawn_timeout_at_last_retains_failed_frame ... FAILED
+test spawn_timeout_at_second_retains_failed_frame ... FAILED
+test spawn_timeout_at_third_retains_failed_frame ... FAILED
+
+failures:
+
+failures:
+    spawn_legacy_rollback_ack_retains_conservatively
+    spawn_partial_oom_timeout_skips_only_failed_frame
+    spawn_timeout_at_first_retains_failed_frame
+    spawn_timeout_at_last_retains_failed_frame
+    spawn_timeout_at_second_retains_failed_frame
+    spawn_timeout_at_third_retains_failed_frame
+
+test result: FAILED. 11 passed; 6 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+thread 'spawn_legacy_rollback_ack_retains_conservatively' (174908) panicked at /workspace/scratch/stack-retention-negative-controls/component-failed-frame-in-free-tail.rs:912:29:
+stack data 0x7fad1c00b000 returned to PMM
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+thread 'spawn_partial_oom_timeout_skips_only_failed_frame' (174909) panicked at /workspace/scratch/stack-retention-negative-controls/component-failed-frame-in-free-tail.rs:912:29:
+stack data 0x7fad1c007000 returned to PMM
+
+thread 'spawn_timeout_at_first_retains_failed_frame' (174912) panicked at /workspace/scratch/stack-retention-negative-controls/component-failed-frame-in-free-tail.rs:912:29:
+stack data 0x7fad1c007000 returned to PMM
+
+thread 'spawn_timeout_at_last_retains_failed_frame' (174913) panicked at /workspace/scratch/stack-retention-negative-controls/component-failed-frame-in-free-tail.rs:912:29:
+stack data 0x7fad1c00d000 returned to PMM
+
+thread 'spawn_timeout_at_second_retains_failed_frame' (174914) panicked at /workspace/scratch/stack-retention-negative-controls/component-failed-frame-in-free-tail.rs:912:29:
+stack data 0x7fad1c009000 returned to PMM
+
+thread 'spawn_timeout_at_third_retains_failed_frame' (174915) panicked at /workspace/scratch/stack-retention-negative-controls/component-failed-frame-in-free-tail.rs:912:29:
+stack data 0x7fad1c00b000 returned to PMM

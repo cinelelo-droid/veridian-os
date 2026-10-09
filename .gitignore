@@ -2847,3 +2847,8 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/w25-frame-map-retention/
 !kernel/logs/w25-frame-map-retention/**
 !kernel/logs/solo-integration/w25-frame-map-retention.cmd.txt
+
+# w25-stack-map-retention production-body and paired-suite evidence
+!kernel/logs/w25-stack-map-retention/
+!kernel/logs/w25-stack-map-retention/**
+!kernel/logs/solo-integration/w25-stack-map-retention.cmd.txt

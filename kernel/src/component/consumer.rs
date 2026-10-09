@@ -483,13 +483,15 @@ mod spawn {
     /// vspace → cspace → vspace record → stack frames → mappings — and
     /// every fallible leg after `create_new_vspace` funnels here, so the
     /// function is internally transaction-complete: it returns a
-    /// fully-formed armed component, or `Err` with ZERO residue (no
-    /// orphaned vspace/cspace/frames/record). The caller's
+    /// fully-formed armed component, or `Err` after attempting each
+    /// resource's unwind. Refused teardown and unproven map invalidation
+    /// retain memory rather than permitting reuse. The caller's
     /// `set.components` rollback stays "already-spawned only."
     ///
     /// Order is reverse-acquisition: `unmapped_stack_frames` were
-    /// allocated but never mapped, so the destroy walk cannot reach
-    /// them and they return to the PMM directly; `destroy_vspace`
+    /// allocated but never attempted, or refused with proven-safe map
+    /// errors, so they return to the PMM directly. A failed frame with
+    /// unproven invalidation is excluded from this slice; `destroy_vspace`
     /// tombstones FIRST (the armed vspace record is retired before the
     /// frame walk — the destroy-path that cannot half-roll — a mid-walk
     /// refusal still leaves no live record for the phys), then frees
@@ -603,6 +605,7 @@ mod spawn {
         }
         let mut frames_mapped = 0usize;
         let mut map_failed = false;
+        let mut failed_frame_retained = false;
         {
             let mut vmm = crate::mm::vmm::PageTableManager::new_for_process(vspace);
             for p in 0..STACK_PAGES as usize {
@@ -611,23 +614,28 @@ mod spawn {
                     | crate::mm::vmm::PageFlags::USER
                     | crate::mm::vmm::PageFlags::WRITABLE
                     | crate::mm::vmm::PageFlags::NO_EXECUTE;
-                // Every map_page Err path leaves no PTE for this VA —
-                // the frame stays unmapped and is freed directly below.
-                if vmm.map_page(va, stack_frames[p], flags).is_err() {
+                if let Err(map_err) = vmm.map_page(va, stack_frames[p], flags) {
                     map_failed = true;
+                    // F-STACK-RET-2: a restored-away PTE does not prove
+                    // invalidation. Only this attempted frame is uncertain;
+                    // the never-attempted suffix can still be reclaimed.
+                    failed_frame_retained =
+                        !crate::mm::vmm::map_page_error_allows_frame_reclaim(map_err);
                     break;
                 }
                 frames_mapped += 1;
             }
         }
         if map_failed {
-            // stack_frames[..frames_mapped] die with the page tables in
-            // the destroy walk; the unmapped tail is freed directly.
+            // The destroy walk owns the mapped prefix. Exclude the failed
+            // frame when uncertain, even if teardown later refuses; no
+            // success record or surviving leaf can protect it otherwise.
+            let reclaim_from = frames_mapped + usize::from(failed_frame_retained);
             unwind_spawn(
                 vspace,
                 vspace_generation,
                 Some(root_cap.object_handle()),
-                &stack_frames[frames_mapped..],
+                &stack_frames[reclaim_from..],
             );
             return Err(ManifestError::InternalInvariant);
         }

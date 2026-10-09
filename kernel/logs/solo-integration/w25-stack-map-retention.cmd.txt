@@ -1,0 +1,15 @@
+TIMESTAMP: 2026-10-09 UTC
+RUNNER: managed cloud workspace; nightly-2026-09-02; no QEMU/KVM
+BASE: c6f9a1867b3f4451c4c96de26ad241ef0f55a899 (prior b013f855 plus integration 5d2b61e4)
+BRANCH: corr/w25-stack-map-retention
+COMMITS: integration c6f9a186; content and final receipts appended after gates
+SCOPE: VMM pure 4 KiB classifier; SYS_TCB_CONFIGURE raw-stack failure/free arm; component stack error-tail selection and unwind contract; naming record and scoped manifest; own driver/pins/docs/evidence and END admissions; active R0_14 four cluster/total LoC cells
+never_touched: syscall constants, register maps, wire types, rights checks, stack addresses/flags, scheduler bind protocol, physical allocator, TLB hardware protocol, unrelated defect assertions
+
+Integration conflict union preserved incoming and prior local admission blocks. Incoming tracked logs include terminal blank lines; preserved verbatim, excluded from this lane's delta check against c6f9a186.
+Finite lifetime drive: base 6/10, head 16/0; head additionally executes the new classifier equivalence test, total 17/0.
+Four generated-source negative controls: pending receipt below.
+Full host comparison: separate clean roots/targets, neutral /tmp cwd, CARGO_INCREMENTAL=0, RUST_MIN_STACK=16777216, R01A_HOST_REPO_ROOT=<root>, cargo test --manifest-path <root>/kernel/tests/r01a-host/Cargo.toml --lib -- --test-threads=1. Heavy compilers run serially.
+First baseline link interrupted by full disk (ld signal 7), preserved in scratch. Build caches cleaned and obsolete own clean worktree removed; logs/source retained. Next invocation inherited in-repo .cargo config (duplicate core E0152), preserved; corrected to neutral cwd for the same source. No tests weakened.
+Scoped manifest rebake: exactly one SYS_TCB_CONFIGURE body plus its section-13 record; two drifted rows covered by one marker. Correct row number 17 recorded before the atomic content commit.
+Retention has no recovery queue. Component proof is conditional hardening; fresh-root remote timeout reachability is not claimed. Kernel/full-host gates pending, appended below after execution.

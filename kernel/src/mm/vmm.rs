@@ -182,6 +182,24 @@ impl PageTable {
 /// Global page table manager.
 pub static VMM: Mutex<PageTableManager> = Mutex::new(PageTableManager::empty());
 
+/// Whether a failed 4 KiB map proves that its data frame may be reclaimed.
+/// F-STACK-RET-1/2: restoring a PTE alone does not exclude a stale remote
+/// translation. Argument/shape refusals publish no new leaf; partial table
+/// allocation failures keep their original error only after rollback ACK.
+/// Unknown errors (including both shootdown error strings) retain the frame.
+/// Keep this safe set aligned with MAP_ANON's existing fail-closed policy.
+pub(crate) fn map_page_error_allows_frame_reclaim(error: &'static str) -> bool {
+    matches!(
+        error,
+        "physical address is not page-aligned"
+            | "user page may not map into the kernel half"
+            | "present 1 GiB PDPT leaf (unsupported)"
+            | "2 MiB region already mapped"
+            | "page table OOM"
+            | "install journal exhausted"
+    )
+}
+
 /// Back the direct-map aliases of a physical MMIO region with present 4 KiB
 /// pages (UC/WT, non-executable). The direct map is only populated for RAM at
 /// bootstrap, so device BARs above the RAM top (e.g. the q35 64-bit PCI hole)

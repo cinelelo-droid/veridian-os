@@ -263,3 +263,10 @@ unchanged census checks repaired through two derived document cells.
 Full paired results and all inherited-failure witness classifications
 are recorded in W25_FRAME_MAP_RETENTION.md. No hardware TLB claim and
 no recovery queue; unknown/legacy shootdown errors retain conservatively.
+
+## w25-stack-map-retention (2026-10-09, pending integration)
+
+| ID | Severity | State | Evidence and disposition |
+| --- | --- | --- | --- |
+| F-STACK-RET-1 | P1 | IMPLEMENTED, pending integration | SYS_TCB_CONFIGURE raw stack map/free: live VMM timeout/restore body returns unrecorded backing to PMM in baseline. Shared fail-closed classifier preserves safe reclaim and retains uncertain data. `docs/tracku/W25_STACK_MAP_RETENTION.md`; finite baseline 6/10 versus head lifetime 16/0 plus classifier 1/0. |
+| F-STACK-RET-2 | P2 | IMPLEMENTED, pending integration | Component stack failed frame previously joined the direct-free tail before destroy. Exclude only the uncertain attempted frame; preserve never-attempted suffix reclaim. Conditional error-path hardening; fresh-root remote timeout exploit not established. Same report/driver; four fault positions and exact unwind. |

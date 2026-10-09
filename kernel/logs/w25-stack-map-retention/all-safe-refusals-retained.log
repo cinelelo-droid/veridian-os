@@ -1,0 +1,41 @@
+
+running 17 tests
+test auto_allocator_oom_has_no_data_or_flush ... ok
+test auto_legacy_rollback_ack_retains_conservatively ... ok
+test auto_map_timeout_retains_data ... ok
+test auto_partial_oom_timeout_retains_conservatively ... ok
+test auto_safe_oom_reclaims_data ... FAILED
+test auto_success_keeps_mapping_and_zeroes_stack ... ok
+test auto_timeout_restores_existing_neighbor_and_retains_new_data ... ok
+test shared_classifier_matches_anon_and_denies_future_errors ... FAILED
+test spawn_allocation_oom_frees_never_mapped_frames ... ok
+test spawn_legacy_rollback_ack_retains_conservatively ... ok
+test spawn_partial_oom_timeout_skips_only_failed_frame ... ok
+test spawn_safe_oom_frees_entire_unmapped_tail ... FAILED
+test spawn_success_leaves_all_four_frames_owned_by_tree ... ok
+test spawn_timeout_at_first_retains_failed_frame ... ok
+test spawn_timeout_at_last_retains_failed_frame ... ok
+test spawn_timeout_at_second_retains_failed_frame ... ok
+test spawn_timeout_at_third_retains_failed_frame ... ok
+
+failures:
+
+failures:
+    auto_safe_oom_reclaims_data
+    shared_classifier_matches_anon_and_denies_future_errors
+    spawn_safe_oom_frees_entire_unmapped_tail
+
+test result: FAILED. 14 passed; 3 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+thread 'auto_safe_oom_reclaims_data' (174985) panicked at /workspace/scratch/stack-retention-negative-controls/all-safe-refusals-retained.rs:903:30:
+safe stack data 0x7fea7c007000 not reclaimed
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+thread 'shared_classifier_matches_anon_and_denies_future_errors' (174988) panicked at /workspace/scratch/stack-retention-negative-controls/all-safe-refusals-retained.rs:1074:9:
+assertion `left == right` failed: classification drift: physical address is not page-aligned
+  left: false
+ right: true
+
+thread 'spawn_safe_oom_frees_entire_unmapped_tail' (174992) panicked at /workspace/scratch/stack-retention-negative-controls/all-safe-refusals-retained.rs:903:30:
+safe stack data 0x7fea7c007000 not reclaimed
