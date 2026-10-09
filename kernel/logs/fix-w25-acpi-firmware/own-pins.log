@@ -1,20 +1,17 @@
-585 |     fn defect_M_w25enf_rev1_census_misbucket() {
-    |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: convert the identifier to snake case: `defect_m_w25enf_rev1_census_misbucket`
-
 warning: `r01a-host-invariants` (lib test) generated 1090 warnings (5 duplicates) (run `cargo fix --lib -p r01a-host-invariants --tests` to apply 193 suggestions)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 45.09s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 21.99s
      Running unittests src/lib.rs (cargo-w25-acpi/debug/deps/r01a_host_invariants-878127cfd2d95f5c)
 
 running 14 tests
-test r_fix_w25_acpi_firmware::tests::fix_acpi4_duplicate_signatures_logged ... ok
-test r_fix_w25_acpi_firmware::tests::fix_acpi5_x2apic_sentinel_refused ... ok
-test r_fix_w25_acpi_firmware::tests::fix_acpi6_ivmd_window_validated ... ok
+test r_fix_w25_acpi_firmware::tests::fix_acpi1_install_paths_gated ... ok
 test r_fix_w25_acpi_firmware::tests::fix_acpi2_sdt_entry_class_gated ... ok
 test r_fix_w25_acpi_firmware::tests::fix_acpi3_denial_caps_refuse ... ok
+test r_fix_w25_acpi_firmware::tests::fix_acpi4_duplicate_signatures_logged ... ok
+test r_fix_w25_acpi_firmware::tests::fix_acpi1_shared_device_window_gate ... ok
+test r_fix_w25_acpi_firmware::tests::fix_acpi6_ivmd_window_validated ... ok
 test r_fix_w25_acpi_firmware::tests::fix_acpi7_reserved_symmetric ... ok
 test r_fix_w25_acpi_firmware::tests::fix_acpi8_pm_tmr_len_inconsistent_refused ... ok
-test r_fix_w25_acpi_firmware::tests::fix_acpi1_install_paths_gated ... ok
-test r_fix_w25_acpi_firmware::tests::fix_acpi1_shared_device_window_gate ... ok
+test r_fix_w25_acpi_firmware::tests::fix_acpi5_x2apic_sentinel_refused ... ok
 test r_fix_w25_acpi_firmware::tests::fix_audit_pin_untouched_and_flips ... ok
 test r_fix_w25_acpi_firmware::tests::fix_scope_grant_confined ... ok
 test r_fix_w25_acpi_firmware::tests::fix_declared_files_only ... ok

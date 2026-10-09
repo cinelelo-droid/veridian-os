@@ -42,3 +42,17 @@ kernel/src/pci/ecam.rs: 28 non-ASCII lines
 PASS (bound proof @ 2ab1e90cfc69) (amendment-backed drift): 18 drifted row(s) covered by 1 new marker(s)
 PASS: no manifest-touching commits since latest gated manifest commit 2ab1e90cfc69 -- provenance walk empty
 PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+=== rebased-tip re-receipts (BASE 88370ea46, HEAD 44c0228ed)
+--- abi-freeze
+PASS (bound proof @ 2ab1e90cfc69) (amendment-backed drift): 18 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 2ab1e90cfc69 -- provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+--- US-ASCII added lines
+0
+--- cargo check x86_64-unknown-none (default)
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+--- cargo check --features pci-program,r02b-i3af0-hpet,r02b-i3af0w-pm-timer
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
