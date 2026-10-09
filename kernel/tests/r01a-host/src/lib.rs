@@ -11824,6 +11824,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_landlock", /* Re-aim (corr-w25-landlock): corr pin mod admitted sorted */
         "r_corr_w25_madvise", /* Re-aim (corr-w25-madvise): corr pin mod admitted sorted */
         "r_corr_w25_map_shadow_stack", /* Re-aim (corr-w25-map-shadow-stack): corr pin mod admitted sorted */
+        "r_corr_w25_mega2_rev", /* Re-aim (corr-w25-mega2-rev): corr pin mod admitted sorted */
         "r_corr_w25_membarrier", /* Re-aim (corr-w25-membarrier): corr pin mod admitted sorted */
         "r_corr_w25_memfd_seal", /* Re-aim (corr-w25-memfd-seal): corr pin mod admitted sorted */
         "r_corr_w25_memfd_secret", /* Re-aim (corr-w25-memfd-secret): corr pin mod admitted sorted */
@@ -13672,6 +13673,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-audit-mega2 |", /* Re-aim (w25-audit-mega2): this lane's ledger row admitted sorted */
         "| corr-w25-audit-mega2 |", /* Re-aim (corr-w25-audit-mega2): corr ledger row admitted pair-adjacent to the audit row */
         "| w25-audit-mega2-rev |", /* Re-aim (rev-w25-audit-mega2): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| corr-w25-mega2-rev |", /* Re-aim (corr-w25-mega2-rev): corr ledger row admitted pair-adjacent to the rev row */
         "| w25-blk-write-path |", /* Re-aim (w25-blk-write-path): this lane's ledger row admitted sorted */
         "| w25-blk-write-path-rev |", /* Re-aim (rev-w25-blk-write-path): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-boot-deposit |", /* Re-aim (w25-boot-deposit): this lane's ledger row admitted sorted */
@@ -29182,3 +29184,16 @@ pub mod r_corr_w25_corr_vu;
 // hatch.
 /* Re-aim (rev-w25-audit-mega2): this lane's END decl */
 pub mod r_rev_w25_audit_mega2;
+
+// Lane `corr-w25-mega2-rev`: the corrective leg closing
+// F-MG2-REV-1..5 from the rev-w25-audit-mega2 review
+// (PR #723, merged a952a1cc1 at wave1-integration tip
+// 0ca9b8157). Doc docs/tracku/CORR_W25_MEGA2_REV.md;
+// addendum `## Corrective addendum (corr-w25-mega2-rev)`
+// in docs/tracku/AUDIT_MEGA2.md; sidecar
+// kernel/logs/solo-integration/corr-w25-mega2-rev.cmd.txt;
+// evidence kernel/logs/corr-w25-mega2-rev/; TRACK-U +1 END
+// row | corr-w25-mega2-rev |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (corr-w25-mega2-rev): this lane's END decl */
+pub mod r_corr_w25_mega2_rev;

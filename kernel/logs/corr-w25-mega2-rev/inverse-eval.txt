@@ -1,0 +1,13 @@
+corr-w25-mega2-rev inverse-evaluator disposition
+(rev scope-mislabels.txt inverse section: 48 non-TEST-SCOPE rows
+inside evaluator-flagged test-required regions)
+
+  45 rows: component/**/tests.rs #[cfg(test)] host-test helpers
+         labeled BOOT-ONLY -> reclassified TEST-SCOPE (REV-3).
+   2 rows: cap/space.rs:16998 index+sub free_dma_domain -- the
+         inverse hit was the +1 drift artifact; rows corrected to
+         :16999, verdict INVARIANT-PROTECTED stands (production).
+   1 row : vm.rs:1231 let_else backend_map_range -- sits inside a
+         cfg(feature = "hypervisor-vmx") production-satisfiable
+         arm; the statement-level cfg(test) at :1195/:1199 does
+         not cover it. Verdict OK stands. false positive.

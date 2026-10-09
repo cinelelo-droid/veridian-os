@@ -1,0 +1,308 @@
+corr-w25-mega2-rev reclassification census
+generator: /tmp/mg2/gen_fixes.py over the 10,479-row site-table parse
+(escaped-pipe aware split); verdict rules per (file,fn,kind) with
+per-site basis overrides. Transitions (deduped doclines):
+
+  BOOT-ONLY -> CONFIRMED-USER-PANIC: 1
+  BOOT-ONLY -> INVARIANT-PROTECTED: 8
+  BOOT-ONLY -> TEST-SCOPE: 45
+  INVARIANT-PROTECTED -> BOOT-ONLY: 88
+  OK -> BOOT-ONLY: 12
+  TEST-SCOPE -> INVARIANT-PROTECTED: 31
+  TEST-SCOPE -> OK: 107
+  total rows reclassified: 292
+
+| docrow | site | kind | fn | old | new | basis |
+| --- | --- | --- | --- | --- | --- | --- |
+| 771 | arch/x86_64/interrupts.rs:380 | unsafe | usercopy_recovery_self_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 772 | arch/x86_64/interrupts.rs:381 | index | usercopy_recovery_self_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 773 | arch/x86_64/interrupts.rs:385 | unsafe | usercopy_recovery_self_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 774 | arch/x86_64/interrupts.rs:386 | index | usercopy_recovery_self_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 781 | arch/x86_64/interrupts.rs:402 | unsafe | usercopy_recovery_self_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 782 | arch/x86_64/interrupts.rs:402 | index | usercopy_recovery_self_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 784 | arch/x86_64/interrupts.rs:405 | unsafe | usercopy_recovery_self_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 785 | arch/x86_64/interrupts.rs:406 | index | usercopy_recovery_self_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 2177 | cap/mod.rs:161 | sub | test_untyped | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 2178 | cap/mod.rs:161 | mul | test_untyped | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 2179 | cap/mod.rs:161 | mul | test_untyped | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 2202 | cap/space.rs:1433 | shl | pack_dma_device_bdf | TEST-SCOPE | INVARIANT-PROTECTED | const shift <32/64 (pack/unpack bounds) |
+| 2203 | cap/space.rs:1434 | shl | pack_dma_device_bdf | TEST-SCOPE | INVARIANT-PROTECTED | const shift <32/64 (pack/unpack bounds) |
+| 2204 | cap/space.rs:1435 | shl | pack_dma_device_bdf | TEST-SCOPE | INVARIANT-PROTECTED | const shift <32/64 (pack/unpack bounds) |
+| 2205 | cap/space.rs:1446 | shr | unpack_dma_device_bdf | TEST-SCOPE | INVARIANT-PROTECTED | const shift <32/64 (pack/unpack bounds) |
+| 2206 | cap/space.rs:1447 | shr | unpack_dma_device_bdf | TEST-SCOPE | INVARIANT-PROTECTED | const shift <32/64 (pack/unpack bounds) |
+| 2207 | cap/space.rs:1448 | shr | unpack_dma_device_bdf | TEST-SCOPE | INVARIANT-PROTECTED | const shift <32/64 (pack/unpack bounds) |
+| 2210 | cap/space.rs:1763 | unsafe | reclaim_thread_main | TEST-SCOPE | INVARIANT-PROTECTED | SAFETY contract: privileged `sti`, options(nomem,nostack) declared |
+| 2212 | cap/space.rs:2098 | let_else | claim_handoff_index | TEST-SCOPE | OK | let-else diverges to None for non-PCI target |
+| 2311 | cap/space.rs:3683 | ok_or | bind_virtio_to_cnode_slot | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2312 | cap/space.rs:3698 | ok_or | bind_virtio_to_cnode_slot | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2326 | cap/space.rs:4294 | shr | device_cfg | TEST-SCOPE | INVARIANT-PROTECTED | const shift <32/64 (pack/unpack bounds) |
+| 2327 | cap/space.rs:4302 | ok_or | device_cfg | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2328 | cap/space.rs:4306 | let_else | device_cfg | TEST-SCOPE | OK | if/else arm selection (both arms infallible) |
+| 2329 | cap/space.rs:4322 | ok_or | device_cfg | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2330 | cap/space.rs:4403 | shr | device_cfg | TEST-SCOPE | INVARIANT-PROTECTED | const shift <32/64 (pack/unpack bounds) |
+| 2331 | cap/space.rs:4404 | shr | device_cfg | TEST-SCOPE | INVARIANT-PROTECTED | const shift <32/64 (pack/unpack bounds) |
+| 2338 | cap/space.rs:4777 | ok_or | interrupt_msi_bind | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2339 | cap/space.rs:4792 | ok_or | interrupt_msi_bind | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2340 | cap/space.rs:4856 | unwrap_or | interrupt_msi_bind | TEST-SCOPE | OK | Option/sentinel default on internal value (not Result discard) |
+| 2341 | cap/space.rs:4876 | unwrap_or | interrupt_msi_bind | TEST-SCOPE | OK | Option/sentinel default on internal value (not Result discard) |
+| 2342 | cap/space.rs:4879 | unwrap_or | interrupt_msi_bind | TEST-SCOPE | OK | Option/sentinel default on internal value (not Result discard) |
+| 2343 | cap/space.rs:4886 | ok_or | interrupt_msi_bind | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2344 | cap/space.rs:4912 | ok_or | interrupt_msi_bind | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2345 | cap/space.rs:5005 | shl | interrupt_msi_bind | TEST-SCOPE | INVARIANT-PROTECTED | const shift <32/64 (pack/unpack bounds) |
+| 2372 | cap/space.rs:5772 | shl | frame_id_covering_phys | TEST-SCOPE | INVARIANT-PROTECTED | shift 1u64 << size_bits; size_bits < 64 guard in fn |
+| 2373 | cap/space.rs:5796 | rem | dma_retain_phys_range | TEST-SCOPE | INVARIANT-PROTECTED | nonzero const divisor (page/leaf alignment check) |
+| 2374 | cap/space.rs:5796 | rem | dma_retain_phys_range | TEST-SCOPE | INVARIANT-PROTECTED | nonzero const divisor (page/leaf alignment check) |
+| 2375 | cap/space.rs:5799 | ok_or | dma_retain_phys_range | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2376 | cap/space.rs:5804 | let_else | dma_retain_phys_range | TEST-SCOPE | OK | let-else diverges (return Err/None on missing precondition) |
+| 2377 | cap/space.rs:5805 | sub | dma_retain_phys_range | TEST-SCOPE | INVARIANT-PROTECTED | subtrahend bound established upstream in fn |
+| 2378 | cap/space.rs:5810 | sub | dma_retain_phys_range | TEST-SCOPE | INVARIANT-PROTECTED | subtrahend bound established upstream in fn |
+| 2379 | cap/space.rs:5813 | unwrap | dma_retain_phys_range | TEST-SCOPE | INVARIANT-PROTECTED | guarded unwrap: id proven resident by prior let-else arm in fn |
+| 2380 | cap/space.rs:5815 | unwrap_or | dma_retain_phys_range | TEST-SCOPE | OK | Option/sentinel default on internal value (not Result discard) |
+| 2381 | cap/space.rs:5836 | let_else | dma_release_phys_range | TEST-SCOPE | OK | let-else diverges (return Err/None on missing precondition) |
+| 2390 | cap/space.rs:6628 | ok_or | dma_domain_attach_device | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2391 | cap/space.rs:6641 | ok_or | dma_domain_attach_device | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2392 | cap/space.rs:6660 | ok_call | dma_domain_attach_device | TEST-SCOPE | OK | Result->Option inside Option-typed closure; outer arm errors (propagates) |
+| 2393 | cap/space.rs:6666 | ok_or | dma_domain_attach_device | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2394 | cap/space.rs:6759 | let_else | dma_domain_attach_device | TEST-SCOPE | OK | let-else diverges (return Err/None on missing precondition) |
+| 2395 | cap/space.rs:6832 | ok_or | dma_domain_attach_device | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2396 | cap/space.rs:6842 | ok_or | dma_domain_attach_device | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2397 | cap/space.rs:6844 | let_else | dma_domain_attach_device | TEST-SCOPE | OK | let-else diverges (return Err/None on missing precondition) |
+| 2398 | cap/space.rs:6966 | if_let_err | dma_domain_attach_device | TEST-SCOPE | OK | Err arm unwinds and propagates (fail-closed) |
+| 2399 | cap/space.rs:6975 | if_let_err | dma_domain_attach_device | TEST-SCOPE | OK | Err arm unwinds and propagates (fail-closed) |
+| 2400 | cap/space.rs:7004 | ok_or | dma_domain_attach_device | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2401 | cap/space.rs:7016 | if_let_err | dma_domain_attach_device | TEST-SCOPE | OK | Err arm unwinds and propagates (fail-closed) |
+| 2402 | cap/space.rs:7049 | ok_or | dma_domain_attach_device | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2403 | cap/space.rs:7062 | ok_or | dma_domain_attach_device | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2404 | cap/space.rs:7080 | ok_call | dma_domain_attach_device | TEST-SCOPE | OK | Result->Option inside Option-typed closure; outer arm errors (propagates) |
+| 2405 | cap/space.rs:7087 | ok_or | dma_domain_attach_device | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2406 | cap/space.rs:7177 | let_else | dma_domain_attach_device | TEST-SCOPE | OK | let-else diverges (return Err/None on missing precondition) |
+| 2407 | cap/space.rs:7279 | ok_or | dma_domain_detach_device | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2408 | cap/space.rs:7298 | ok_call | dma_domain_detach_device | TEST-SCOPE | OK | Result->Option inside Option-typed closure; outer arm errors (propagates) |
+| 2409 | cap/space.rs:7304 | ok_or | dma_domain_detach_device | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2410 | cap/space.rs:7315 | ok_or | dma_domain_detach_device | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2411 | cap/space.rs:7327 | ok_or | dma_domain_detach_device | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2412 | cap/space.rs:7334 | ok_or | dma_domain_detach_device | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2413 | cap/space.rs:7377 | ok_or | dma_domain_detach_device | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2414 | cap/space.rs:7395 | ok_call | dma_domain_detach_device | TEST-SCOPE | OK | Result->Option inside Option-typed closure; outer arm errors (propagates) |
+| 2415 | cap/space.rs:7401 | ok_or | dma_domain_detach_device | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2416 | cap/space.rs:7412 | ok_or | dma_domain_detach_device | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2417 | cap/space.rs:7424 | ok_or | dma_domain_detach_device | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2418 | cap/space.rs:7454 -> :7455 | ok_or | dma_domain_detach_device | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2476 | cap/space.rs:8493 -> :8494 | unwrap_or | sharedframe_map | TEST-SCOPE | OK | Option/sentinel default on internal value (not Result discard) |
+| 2477 | cap/space.rs:8523 -> :8524 | unwrap_or | sharedframe_map | TEST-SCOPE | OK | Option/sentinel default on internal value (not Result discard) |
+| 2478 | cap/space.rs:8568 -> :8569 | unwrap_or | sharedframe_map | TEST-SCOPE | OK | Option/sentinel default on internal value (not Result discard) |
+| 2479 | cap/space.rs:8602 -> :8603 | unwrap_or | sharedframe_map | TEST-SCOPE | OK | Option/sentinel default on internal value (not Result discard) |
+| 2491 | cap/space.rs:9010 -> :9011 | ok_or | sharedframe_dma_program | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2492 | cap/space.rs:9030 -> :9031 | ok_or | sharedframe_dma_program | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2493 | cap/space.rs:9040 -> :9041 | ok_or | sharedframe_dma_program | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2494 | cap/space.rs:9053 -> :9054 | ok_or | sharedframe_dma_program | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2495 | cap/space.rs:9060 -> :9061 | ok_or | sharedframe_dma_program | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2496 | cap/space.rs:9082 -> :9083 | ok_or | sharedframe_dma_program | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2497 | cap/space.rs:9124 -> :9125 | ok_or | sharedframe_dma_program | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2498 | cap/space.rs:9125 -> :9126 | sub | sharedframe_dma_program | TEST-SCOPE | INVARIANT-PROTECTED | subtrahend bound established upstream in fn |
+| 2499 | cap/space.rs:9141 -> :9142 | ok_or | sharedframe_dma_program | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2500 | cap/space.rs:9143 -> :9144 | let_else | sharedframe_dma_program | TEST-SCOPE | OK | let-else diverges (return Err/None on missing precondition) |
+| 2501 | cap/space.rs:9151 -> :9152 | mul | sharedframe_dma_program | TEST-SCOPE | INVARIANT-PROTECTED | bounded extent arithmetic (leaf_pages*4096 inside region bound) |
+| 2502 | cap/space.rs:9164 -> :9165 | unwrap_or | sharedframe_dma_program | TEST-SCOPE | OK | Option/sentinel default on internal value (not Result discard) |
+| 2503 | cap/space.rs:9191 -> :9192 | ok_or | sharedframe_dma_program | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2504 | cap/space.rs:9201 -> :9202 | mul | sharedframe_dma_program | TEST-SCOPE | INVARIANT-PROTECTED | bounded extent arithmetic (leaf_pages*4096 inside region bound) |
+| 2505 | cap/space.rs:9209 -> :9210 | unwrap_or | sharedframe_dma_program | TEST-SCOPE | OK | Option/sentinel default on internal value (not Result discard) |
+| 2506 | cap/space.rs:9238 -> :9239 | ok_or | sharedframe_dma_program | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2507 | cap/space.rs:9280 -> :9281 | ok_or | sharedframe_dma_program | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2508 | cap/space.rs:9300 -> :9301 | ok_or | sharedframe_dma_program | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2509 | cap/space.rs:9310 -> :9311 | ok_or | sharedframe_dma_program | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2510 | cap/space.rs:9320 -> :9321 | ok_or | sharedframe_dma_program | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2511 | cap/space.rs:9327 -> :9328 | ok_or | sharedframe_dma_program | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2512 | cap/space.rs:9349 -> :9350 | ok_or | sharedframe_dma_program | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2513 | cap/space.rs:9356 -> :9357 | ok_or | sharedframe_dma_program | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2514 | cap/space.rs:9379 -> :9380 | unwrap_or | sharedframe_dma_program | TEST-SCOPE | OK | Option/sentinel default on internal value (not Result discard) |
+| 2515 | cap/space.rs:9409 -> :9410 | ok_or | sharedframe_dma_program | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2516 | cap/space.rs:9419 -> :9420 | mul | sharedframe_dma_program | TEST-SCOPE | INVARIANT-PROTECTED | bounded extent arithmetic: leaf_pages*4096, leaf count bounded by install set |
+| 2517 | cap/space.rs:9427 -> :9428 | unwrap_or | sharedframe_dma_program | TEST-SCOPE | OK | Option/sentinel default on internal value (not Result discard) |
+| 2518 | cap/space.rs:9444 -> :9445 | mul | sharedframe_dma_program | TEST-SCOPE | OK | comparison token inside `if *member != bdf`, not arithmetic |
+| 2519 | cap/space.rs:9449 -> :9450 | ok_or | sharedframe_dma_program | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2520 | cap/space.rs:9516 -> :9517 | ok_or | sharedframe_dma_unbind | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2521 | cap/space.rs:9536 -> :9537 | ok_or | sharedframe_dma_unbind | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2522 | cap/space.rs:9546 -> :9547 | ok_or | sharedframe_dma_unbind | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2523 | cap/space.rs:9565 -> :9566 | ok_or | sharedframe_dma_unbind | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2524 | cap/space.rs:9583 -> :9584 | ok_or | sharedframe_dma_unbind | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2525 | cap/space.rs:9585 -> :9586 | let_else | sharedframe_dma_unbind | TEST-SCOPE | OK | let-else diverges (return Err/None on missing precondition) |
+| 2526 | cap/space.rs:9618 -> :9619 | ok_or | sharedframe_dma_unbind | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2527 | cap/space.rs:9659 -> :9660 | ok_or | sharedframe_dma_unbind | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2528 | cap/space.rs:9679 -> :9680 | ok_or | sharedframe_dma_unbind | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2529 | cap/space.rs:9689 -> :9690 | ok_or | sharedframe_dma_unbind | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2530 | cap/space.rs:9716 -> :9717 | ok_or | sharedframe_dma_unbind | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2531 | cap/space.rs:9743 -> :9744 | expect | sharedframe_dma_unbind | TEST-SCOPE | INVARIANT-PROTECTED | stamped-above invariant: iommu_domain proven Some by the program arm before this drain |
+| 2532 | cap/space.rs:9746 -> :9747 | ok_or | sharedframe_dma_unbind | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2533 | cap/space.rs:9748 -> :9749 | let_else | sharedframe_dma_unbind | TEST-SCOPE | OK | let-else diverges (return Err/None on missing precondition) |
+| 2534 | cap/space.rs:9763 -> :9764 | ok_or | sharedframe_dma_unbind | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 2543 | cap/space.rs:9961 -> :9962 | unwrap_or | sharedframe_dma_widen | TEST-SCOPE | OK | Option/sentinel default on internal value (not Result discard) |
+| 2544 | cap/space.rs:10029 -> :10030 | unwrap_or | sharedframe_dma_widen | TEST-SCOPE | OK | Option/sentinel default on internal value (not Result discard) |
+| 2575 | cap/space.rs:11065 -> :11066 | unwrap_or | narrow_shared_dma_claim | TEST-SCOPE | OK | Option/sentinel default on internal value (not Result discard) |
+| 2576 | cap/space.rs:11112 -> :11113 | unwrap_or | narrow_shared_dma_claim | TEST-SCOPE | OK | Option/sentinel default on internal value (not Result discard) |
+| 2827 | cap/space.rs:17106 -> :17107 | let_else | a2_cspace_destroy_self_test | OK | BOOT-ONLY | in-kernel self-test fn |
+| 2828 | cap/space.rs:17121 -> :17122 | let_else | a2_cspace_destroy_self_test | OK | BOOT-ONLY | in-kernel self-test fn |
+| 2829 | cap/space.rs:17131 | let_else | a2_cspace_destroy_self_test | OK | BOOT-ONLY | in-kernel self-test fn |
+| 2917 | component/canonical/tests.rs:12 | unwrap | native_parts | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 2918 | component/canonical/tests.rs:13 | unwrap | native_parts | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 2919 | component/canonical/tests.rs:15 | unwrap | native_parts | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 2920 | component/canonical/tests.rs:18 | unwrap | native_parts | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 2921 | component/canonical/tests.rs:27 | unwrap | linux_parts | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 2922 | component/canonical/tests.rs:28 | unwrap | linux_parts | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 2923 | component/canonical/tests.rs:30 | unwrap | linux_parts | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 2924 | component/canonical/tests.rs:33 | unwrap | linux_parts | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 2925 | component/canonical/tests.rs:41 | unwrap | src | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 3553 | component/types/capability_request/tests.rs:5 | unwrap | service | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 3881 | component/types/service_dependency/tests.rs:7 | unwrap | svc | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 3882 | component/types/service_dependency/tests.rs:15 | unwrap | dep_cmp | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 3969 | component/types/source_manifest_v2/tests.rs:12 | unwrap | svc | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 3970 | component/types/source_manifest_v2/tests.rs:15 | unwrap | cmp | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 3971 | component/types/source_manifest_v2/tests.rs:26 | unwrap | empty_decls | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 3972 | component/types/source_manifest_v2/tests.rs:27 | unwrap | empty_decls | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 3973 | component/types/source_manifest_v2/tests.rs:33 | unwrap | decls | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 3974 | component/types/source_manifest_v2/tests.rs:34 | unwrap | decls | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 3975 | component/types/source_manifest_v2/tests.rs:40 | unwrap | v2_parts | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 3976 | component/types/source_manifest_v2/tests.rs:43 | unwrap | v2_parts | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 3977 | component/types/source_manifest_v2/tests.rs:46 | unwrap | v2_parts | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 4042 | component/types/source_manifest_v3/tests.rs:12 | unwrap | base | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 4043 | component/types/source_manifest_v3/tests.rs:14 | unwrap | base | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 4044 | component/types/source_manifest_v3/tests.rs:17 | unwrap | base | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 4045 | component/types/source_manifest_v3/tests.rs:22 | unwrap | base | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 4046 | component/types/source_manifest_v3/tests.rs:23 | unwrap | base | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 4047 | component/types/source_manifest_v3/tests.rs:25 | unwrap | base | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 4309 | component/validate/capability_request/tests.rs:12 | unwrap | component | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 4310 | component/validate/capability_request/tests.rs:16 | unwrap | service | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 4311 | component/validate/capability_request/tests.rs:20 | unwrap | dependencies | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 4312 | component/validate/capability_request/tests.rs:21 | unwrap | dependencies | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 4313 | component/validate/capability_request/tests.rs:26 | unwrap | dependencies | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 4314 | component/validate/capability_request/tests.rs:30 | unwrap | declarations | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 4404 | component/validate/manifest_v3/tests.rs:12 | unwrap | source | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 4405 | component/validate/manifest_v3/tests.rs:13 | unwrap | source | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 4406 | component/validate/manifest_v3/tests.rs:15 | unwrap | source | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 4407 | component/validate/manifest_v3/tests.rs:18 | unwrap | source | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 4408 | component/validate/manifest_v3/tests.rs:23 | unwrap | source | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 4409 | component/validate/manifest_v3/tests.rs:24 | unwrap | source | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 4410 | component/validate/manifest_v3/tests.rs:26 | unwrap | source | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 4411 | component/validate/manifest_v3/tests.rs:28 | unwrap | source | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 4462 | component/validate/service_dependency/tests.rs:7 | unwrap | svc | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 4463 | component/validate/service_dependency/tests.rs:10 | unwrap | cmp | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 4464 | component/validate/service_dependency/tests.rs:21 | unwrap | decl | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 4465 | component/validate/service_dependency/tests.rs:22 | unwrap | decl | BOOT-ONLY | TEST-SCOPE | inside #[cfg(test)] host-test module |
+| 5244 | iommu/mod.rs:754 | index | domain_fl_capable | TEST-SCOPE | INVARIANT-PROTECTED | idx < units.len()/domains.len() by prior resolve/Ok arm |
+| 5245 | iommu/mod.rs:763 | unwrap_or | domain_fl_capable | TEST-SCOPE | OK | Option/sentinel default on internal value (not Result discard) |
+| 5246 | iommu/mod.rs:950 | unwrap_or | create_authorized_domain | TEST-SCOPE | OK | Option/sentinel default on internal value (not Result discard) |
+| 5247 | iommu/mod.rs:954 | index | create_authorized_domain | TEST-SCOPE | INVARIANT-PROTECTED | idx < units.len()/domains.len() by prior resolve/Ok arm |
+| 5259 | iommu/mod.rs:1266 | index | msi_bind_route | TEST-SCOPE | INVARIANT-PROTECTED | idx < units.len()/domains.len() by prior resolve/Ok arm |
+| 5260 | iommu/mod.rs:1276 | ok_or | msi_bind_route | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 5261 | iommu/mod.rs:1285 | index | msi_bind_route | TEST-SCOPE | INVARIANT-PROTECTED | idx < units.len()/domains.len() by prior resolve/Ok arm |
+| 5262 | iommu/mod.rs:1288 | ok_or | msi_bind_route | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 5263 | iommu/mod.rs:1290 | if_let_err | msi_bind_route | TEST-SCOPE | OK | Err arm unwinds and propagates (fail-closed) |
+| 5264 | iommu/mod.rs:1295 | index | msi_bind_route | TEST-SCOPE | INVARIANT-PROTECTED | idx < units.len()/domains.len() by prior resolve/Ok arm |
+| 5270 | iommu/mod.rs:1547 | ok_or | domain_mut | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 5271 | iommu/mod.rs:1596 | ok_or | release_held_binding | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 5272 | iommu/mod.rs:1621 | ok_or | release_held_binding | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 5726 | main.rs:1869 | index | ipc_self_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 5733 | main.rs:1895 | index | ipc_self_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 5738 | main.rs:1917 | index | ipc_self_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 5744 | main.rs:1937 | index | ipc_self_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 5994 | mm/pmm.rs:1196 | index | self_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 5996 | mm/pmm.rs:1197 | index | self_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 5998 | mm/pmm.rs:1204 | index | self_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 5999 | mm/pmm.rs:1204 | index | self_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 6001 | mm/pmm.rs:1213 | index | self_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 6356 | mm/vmm.rs:1820 | expect | create_new_vspace | BOOT-ONLY | CONFIRMED-USER-PANIC | door path SYS_VSPACE_CREATE->create_new_vspace (syscall/mod.rs:4183, consumer.rs:536); healed post-pin by #711 (expect->rollback+None) |
+| 6361 | mm/vmm.rs:1906 | mul | self_test | OK | BOOT-ONLY | in-kernel self-test fn |
+| 6396 | mm/vmm.rs:2583 | let_else | a1_vspace_destroy_self_test | OK | BOOT-ONLY | in-kernel self-test fn |
+| 6397 | mm/vmm.rs:2597 | mul | a1_vspace_destroy_self_test | OK | BOOT-ONLY | in-kernel self-test fn |
+| 6460 | pci/ecam.rs:242 | ok_or | read_dword_phys | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 6461 | pci/ecam.rs:244 | unsafe | read_dword_phys | TEST-SCOPE | INVARIANT-PROTECTED | SAFETY contract: ECAM page mapped + aligned phys before volatile deref |
+| 6462 | pci/ecam.rs:244 | mul | read_dword_phys | TEST-SCOPE | OK | pointer type/deref token (*mut/*const), not arithmetic |
+| 6463 | pci/ecam.rs:252 | ok_or | write_dword_phys | TEST-SCOPE | OK | honest: Option->Result error introduction (propagates) |
+| 6464 | pci/ecam.rs:254 | unsafe | write_dword_phys | TEST-SCOPE | INVARIANT-PROTECTED | SAFETY contract: ECAM page mapped + aligned phys before volatile deref |
+| 6465 | pci/ecam.rs:254 | mul | write_dword_phys | TEST-SCOPE | OK | pointer type/deref token (*mut/*const), not arithmetic |
+| 6470 | pci/ecam.rs:321 | sub | map_ecam_page | TEST-SCOPE | INVARIANT-PROTECTED | const expr PAGE_SIZE-1 inside align mask (no wrap) |
+| 6471 | pci/ecam.rs:346 | unsafe | map_ecam_page | TEST-SCOPE | INVARIANT-PROTECTED | SAFETY contract: ECAM page mapped + aligned phys before volatile deref |
+| 9288 | sched/mod.rs:109 | index | test_slot_reservation_sequenti | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9289 | sched/mod.rs:114 | index | test_slot_reservation_sequenti | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9295 | sched/mod.rs:145 | index | test_delete_switchout_refusal | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9300 | sched/mod.rs:154 | index | test_delete_switchout_refusal | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9303 | sched/mod.rs:160 | index | test_delete_switchout_refusal | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9305 | sched/mod.rs:172 | index | test_delete_switchout_refusal | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9318 | sched/mod.rs:240 | index | test_ipc_timeout_stale_event | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9319 | sched/mod.rs:242 | index | test_ipc_timeout_stale_event | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9321 | sched/mod.rs:249 | index | test_ipc_timeout_stale_event | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9328 | sched/mod.rs:268 | index | test_ipc_timeout_stale_event | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9329 | sched/mod.rs:278 | index | test_ipc_timeout_stale_event | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9331 | sched/mod.rs:285 | index | test_ipc_timeout_stale_event | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9336 | sched/mod.rs:303 | index | test_ipc_timeout_stale_event | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9337 | sched/mod.rs:306 | index | test_ipc_timeout_stale_event | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9342 | sched/mod.rs:315 | index | test_ipc_timeout_stale_event | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9344 | sched/mod.rs:318 | index | test_ipc_timeout_stale_event | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9354 | sched/mod.rs:369 | index | test_ipc_commit_window_recheck | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9357 | sched/mod.rs:382 | index | test_ipc_commit_window_recheck | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9358 | sched/mod.rs:383 | index | test_ipc_commit_window_recheck | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9363 | sched/mod.rs:410 | index | test_ipc_commit_window_recheck | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9364 | sched/mod.rs:412 | index | test_ipc_commit_window_recheck | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9376 | sched/mod.rs:475 | unwrap_or | test_ipc_deposit_commit_atomic | OK | BOOT-ONLY | in-kernel self-test fn |
+| 9386 | sched/mod.rs:542 | index | test_ipc_deposit_commit_atomic | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9391 | sched/mod.rs:556 | index | test_ipc_deposit_commit_atomic | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9397 | sched/mod.rs:594 | index | test_ipc_deposit_commit_atomic | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9398 | sched/mod.rs:596 | index | test_ipc_deposit_commit_atomic | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9403 | sched/mod.rs:637 | index | test_ipc_deposit_commit_atomic | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9431 | sched/pi_selftest.rs:142 | index | test_bounded_chain_depth | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9433 | sched/pi_selftest.rs:151 | index | test_bounded_chain_depth | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9434 | sched/pi_selftest.rs:151 | index | test_bounded_chain_depth | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9438 | sched/pi_selftest.rs:167 | index | test_bounded_chain_depth | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9450 | sched/pi_selftest.rs:230 | index | test_exit_purge | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9454 | sched/pi_selftest.rs:257 | index | test_migration_effective_dest_ | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9808 | sched/scheduler.rs:5225 | shl | exit_status_self_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9810 | sched/scheduler.rs:5226 | shl | exit_status_self_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9812 | sched/scheduler.rs:5231 | shl | exit_status_self_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9813 | sched/scheduler.rs:5232 | shl | exit_status_self_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9815 | sched/scheduler.rs:5233 | shl | exit_status_self_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9816 | sched/scheduler.rs:5239 | shl | exit_status_self_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9817 | sched/scheduler.rs:5239 | sub | exit_status_self_test | OK | BOOT-ONLY | in-kernel self-test fn |
+| 9818 | sched/scheduler.rs:5242 | shl | exit_status_self_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9820 | sched/scheduler.rs:5248 | index | exit_status_self_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9821 | sched/scheduler.rs:5248 | shl | exit_status_self_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9822 | sched/scheduler.rs:5250 | shl | exit_status_self_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9825 | sched/scheduler.rs:5252 | shl | exit_status_self_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 9979 | syscall/abi.rs:1176 | mul | drain_orphaned_msi_routes | TEST-SCOPE | OK | pointer-type deref `*`, not arithmetic |
+| 9980 | syscall/abi.rs:1179 | mul | drain_orphaned_msi_routes | TEST-SCOPE | OK | pointer-type deref `*`, not arithmetic |
+| 10253 | syscall/mod.rs:8596 | index | test_dma_window_validation | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 10259 | syscall/mod.rs:8614 | mul | test_dma_window_validation | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 10264 | syscall/mod.rs:8634 | mul | test_dma_window_validation | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 10266 | syscall/mod.rs:8636 | mul | test_dma_window_validation | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 10269 | syscall/mod.rs:8639 | mul | test_dma_window_validation | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 10270 | syscall/mod.rs:8639 | mul | test_dma_window_validation | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 10272 | syscall/mod.rs:8645 | mul | test_dma_window_validation | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 10273 | syscall/mod.rs:8645 | mul | test_dma_window_validation | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 10278 | syscall/mod.rs:8653 | mul | test_dma_window_validation | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 10280 | syscall/mod.rs:8657 | index | test_dma_window_validation | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 10285 | syscall/mod.rs:8662 | mul | test_dma_window_validation | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 10287 | syscall/mod.rs:8666 | index | test_dma_window_validation | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 10289 | syscall/mod.rs:8673 | mul | test_dma_window_validation | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 10292 | syscall/mod.rs:8680 | index | test_dma_window_validation | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 10298 | syscall/mod.rs:8711 | index | test_ioport_recompute | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 10300 | syscall/mod.rs:8712 | index | test_ioport_recompute | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 10322 | syscall/mod.rs:9083 | shl | cspace_dispatch_self_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 10328 | syscall/mod.rs:9114 | shl | cspace_dispatch_self_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 10331 | syscall/mod.rs:9129 | shl | cspace_dispatch_self_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 10359 | syscall/telemetry.rs:49 | unsafe | record_context_switch | BOOT-ONLY | INVARIANT-PROTECTED | SAFETY contract: TELEMETRY_PHYS_FRAME != 0 gate before direct-map deref (runtime door/ISR/sched callers) |
+| 10362 | syscall/telemetry.rs:68 | unsafe | note_cpu_online | BOOT-ONLY | INVARIANT-PROTECTED | SAFETY contract: TELEMETRY_PHYS_FRAME != 0 gate before direct-map deref (runtime door/ISR/sched callers) |
+| 10364 | syscall/telemetry.rs:74 | shl | note_cpu_online | BOOT-ONLY | INVARIANT-PROTECTED | const shift: 1u64 << cpu_index, cpu < 64 bound in sole caller (cpu_bit gate) |
+| 10365 | syscall/telemetry.rs:82 | unsafe | record_syscall | BOOT-ONLY | INVARIANT-PROTECTED | SAFETY contract: TELEMETRY_PHYS_FRAME != 0 gate before direct-map deref (runtime door/ISR/sched callers) |
+| 10367 | syscall/telemetry.rs:94 | unsafe | record_page_fault | BOOT-ONLY | INVARIANT-PROTECTED | SAFETY contract: TELEMETRY_PHYS_FRAME != 0 gate before direct-map deref (runtime door/ISR/sched callers) |
+| 10369 | syscall/telemetry.rs:106 | unsafe | record_cpu_tick | BOOT-ONLY | INVARIANT-PROTECTED | SAFETY contract: TELEMETRY_PHYS_FRAME != 0 gate before direct-map deref (runtime door/ISR/sched callers) |
+| 10371 | syscall/telemetry.rs:124 | unsafe | publish_sched_now_us | BOOT-ONLY | INVARIANT-PROTECTED | SAFETY contract: TELEMETRY_PHYS_FRAME != 0 gate before direct-map deref (runtime door/ISR/sched callers) |
+| 10373 | syscall/telemetry.rs:140 | unsafe | sched_now_us | BOOT-ONLY | INVARIANT-PROTECTED | SAFETY contract: TELEMETRY_PHYS_FRAME != 0 gate before direct-map deref (runtime door/ISR/sched callers) |
+| 10380 | virtio/boot_selftest.rs:44 | let_else | run_boot_test | OK | BOOT-ONLY | in-kernel self-test fn |
+| 10381 | virtio/boot_selftest.rs:59 | let_else | run_boot_test | OK | BOOT-ONLY | in-kernel self-test fn |
+| 10383 | virtio/boot_selftest.rs:78 | let_else | run_boot_test | OK | BOOT-ONLY | in-kernel self-test fn |
+| 10385 | virtio/boot_selftest.rs:86 | let_else | run_boot_test | OK | BOOT-ONLY | in-kernel self-test fn |
+| 10387 | virtio/boot_selftest.rs:97 | index | run_boot_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 10388 | virtio/boot_selftest.rs:98 | index | run_boot_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 10389 | virtio/boot_selftest.rs:99 | index | run_boot_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 10390 | virtio/boot_selftest.rs:100 | index | run_boot_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 10391 | virtio/boot_selftest.rs:133 | shl | run_boot_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
+| 10392 | virtio/boot_selftest.rs:133 | shl | run_boot_test | INVARIANT-PROTECTED | BOOT-ONLY | in-kernel self-test fn |
