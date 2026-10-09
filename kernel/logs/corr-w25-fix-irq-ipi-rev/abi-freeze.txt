@@ -1,0 +1,3 @@
+PASS (bound proof @ 0a725f294e07) (amendment-backed drift): 6 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 0a725f294e07 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)

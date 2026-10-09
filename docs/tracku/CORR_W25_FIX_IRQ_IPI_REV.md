@@ -11,7 +11,7 @@ F-IIRQ-REV-2, and F-IIRQ-REV-3 -- all three open production
 findings.
 
 Corr pin module:
-`kernel/tests/r01a-host/src/r_corr_w25_fix_irq_ipi_rev.rs` (7 tests).
+`kernel/tests/r01a-host/src/r_corr_w25_fix_irq_ipi_rev.rs` (8 tests).
 Sidecar:
 `kernel/logs/solo-integration/corr-w25-fix-irq-ipi-rev.cmd.txt`;
 gate logs `kernel/logs/corr-w25-fix-irq-ipi-rev/`.
@@ -115,10 +115,10 @@ Ran verbatim per the lane contract; tails are in the sidecar
 `kernel/logs/solo-integration/corr-w25-fix-irq-ipi-rev.cmd.txt`
 and full logs under `kernel/logs/corr-w25-fix-irq-ipi-rev/`:
 
-- `cargo test --lib r_corr_w25_fix_irq_ipi_rev` -- 7/7 green.
-- `cargo test --lib r_rev_w25_fix_irq_ipi` -- the three
-  `defect_*_iirq_rev*` pins flip green; the census/literal-anchor
-  cells are expected reds at this lane's head.
+- `cargo test --lib r_corr_w25_fix_irq_ipi_rev` -- 8/8 green.
+- `cargo test --lib r_rev_w25_fix_irq_ipi` -- 19/19 green at this
+  lane's head: the three `defect_*_iirq_rev*` pins flipped and the
+  census cells ride the re-aimed live values.
 - `bash tools/check-abi-freeze.sh` -- PASS.
 - `cargo check -p veridian-kernel --target x86_64-unknown-none`
   -- clean (also under `--features r02b-i1-logical-topology`,

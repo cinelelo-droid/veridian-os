@@ -635,7 +635,7 @@ mod tests {
         }
         assert_eq!(sites, 1_318, "defect-site census drifted");
         let loc = dir_loc(&repo_root().join("kernel/src"));
-        assert_eq!(loc, 171_038, "kernel/src loc census drifted"); /* Re-aim (corr-w25-fix-irq-ipi-rev): +68 loc over the three F-IIRQ heals at corr head */
+        assert_eq!(loc, 171_037, "kernel/src loc census drifted"); /* Re-aim (corr-w25-fix-irq-ipi-rev): +67 loc over the three F-IIRQ heals at corr head */
         let scope: usize = [
             "kernel/src/arch/x86_64/idt.rs",
             "kernel/src/arch/x86_64/interrupts.rs",
