@@ -1,1 +1,10 @@
-PENDING -- filled by the gate-evidence commit at lane head
+serial gate -- HEAD leg (lane head 9ae12810f, records+freeze head):
+
+    r_w6_dma_bind_perms::tests::census_cells_and_bookkeeping
+    r_w8_dma_bind_widen::tests::census_cells_and_bookkeeping
+    r_wave4_corr::tests::kernel_recount_measured
+    r_wave5_corr::tests::kernel_src_recount_at_lane_truth
+    r_wave_a_c6::tests::init_src_file_set_and_loc_final
+
+test result: FAILED. 13034 passed; 864 failed; 19 ignored; 0 measured; 0 filtered out; finished in 277.93s
+

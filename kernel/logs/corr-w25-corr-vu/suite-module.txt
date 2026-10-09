@@ -1,1 +1,10 @@
-PENDING -- filled by the gate-evidence commit at lane head
+module filters at lane head (verbatim):
+
+  $ cargo test --lib r_rev_w25_corr_vu
+  running 14 tests -- all ok:
+  test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 13903 filtered out
+  (all three defect_*_cvu_rev* pins flipped green)
+
+  $ cargo test --lib r_corr_w25_corr_vu
+  running 8 tests -- all ok:
+  test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 13909 filtered out

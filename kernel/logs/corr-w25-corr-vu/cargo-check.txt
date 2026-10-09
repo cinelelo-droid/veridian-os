@@ -1,1 +1,18 @@
-PENDING -- filled by the gate-evidence commit at lane head
+cargo check -p veridian-kernel --target x86_64-unknown-none
+x4 profiles at lane head 9ae12810f (CARGO_TARGET_DIR
+/tmp/cargo-check-corrcvu):
+
+  default:               Finished `dev` profile [unoptimized
+    + debuginfo] target(s) in 17.06s -- 581 warnings, 0 errors
+  --features virtio:     Finished `dev` profile [unoptimized
+    + debuginfo] target(s) in 4.54s
+  --features bringup-self-tests:
+    Finished `dev` profile [unoptimized + debuginfo]
+    target(s) in 3.59s
+  --features iommu-program:
+    Finished `dev` profile [unoptimized + debuginfo]
+    target(s) in 4.22s
+
+All four Finished clean (warnings are the standing ambient
+set; the future-incompat note on compiler-builtins core is
+pre-existing toolchain noise).

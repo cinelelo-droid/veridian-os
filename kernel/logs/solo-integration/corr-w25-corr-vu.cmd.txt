@@ -9,8 +9,8 @@ LANE
            merge; the PR-base wave1/integration slash tip
            coincides at branch time)
   PR base: wave1/integration
-  lane head (LANE_HEAD): PENDING -- frozen at the freeze
-           commit to the records-commit sha
+  lane head (LANE_HEAD): 4b7878689 (records commit sha;
+           frozen at the freeze commit 9ae12810f)
   review:  docs/tracku/reviews/w25-corr-vu.md (REVISE
            0C/0M/0m/3n, merged PR #717)
   corr doc: docs/tracku/CORR_W25_CORR_VU.md
@@ -43,17 +43,37 @@ GATES
   serial suite: cd /tmp && RUST_MIN_STACK=16777216 \
     R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=/tmp/cargo-corrcvu \
     cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
-    PENDING -- paired base/head legs at the freeze head;
-    verbatim tails + comm land under
-    kernel/logs/corr-w25-corr-vu/
+    head (9ae12810f): 13034 passed; 864 failed; 19 ignored;
+      finished in 277.93s
+    base (a31977f03 detached /tmp/corrcvu-base): FAILED.
+      13083 passed; 807 failed; 19 ignored; 294.71s
+    sorted FAILED lists: kernel/logs/corr-w25-corr-vu/
+      suite-head.txt + suite-base.txt
+    comm:
+      head-only (60) -- all verbatim-admit-drift /
+        ledger-count per AMBIENT_RED.md (frozen scope/byte/
+        census sweeps of earlier lanes widened by this
+        lane's sanctioned kernel/src delta + records
+        surfaces; mega2 lexical recount drifted by +46
+        kernel/src LoC). Full per-pin map in
+        kernel/logs/corr-w25-corr-vu/head-only.txt
+      base-only (3) -- exactly the healed defect pins:
+        defect_n_cvu_rev1_writer_class_incomplete,
+        defect_n_cvu_rev2_door_path_transitive_panic,
+        defect_n_cvu_rev3_confirm_stabilizes_triple
+        (base-only.txt)
 
   module filters (pre-recorded): r_rev_w25_corr_vu 14/14
     (3 defect pins flipped); r_corr_w25_corr_vu 8/8.
 
   cargo check -p veridian-kernel --target
-    x86_64-unknown-none x4 profiles: PENDING.
+    x86_64-unknown-none x4 profiles
+    (default/virtio/bringup-self-tests/iommu-program):
+    all Finished clean (cargo-check.txt)
 
-  abi-freeze: bash tools/check-abi-freeze.sh: PENDING.
+  abi-freeze: bash tools/check-abi-freeze.sh -> PASS, all
+    79 manifest-touching transitions amendment-covered
+    (verbatim tail abi-freeze.txt)
 
   rustfmt: pin file fmt-clean; my vmm.rs arm reflowed
     (whole-file rustfmt zero delta); interrupts.rs is CRLF

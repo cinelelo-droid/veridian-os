@@ -1,1 +1,18 @@
-PENDING -- filled by the gate-evidence commit at lane head
+rustfmt --edition 2021 on the lane's own files:
+
+  kernel/tests/r01a-host/src/r_corr_w25_corr_vu.rs:
+    --check clean (zero diff).
+  kernel/src/mm/vmm.rs: whole-file rustfmt emits zero delta
+    (my doc bullet + let-else arm are fmt-clean in place).
+  kernel/src/arch/x86_64/interrupts.rs: the file is CRLF and
+    carries ~26 lines of pre-existing foreign drift outside
+    my span (sibling lane documented the same); whole-file
+    rustfmt would reflow foreign bytes + rewrite line
+    endings, so it is NOT run on the file -- my confirm arm
+    was extracted and verified byte-identical against
+    rustfmt's own output (ARM FMT-CLEAN).
+
+US-ASCII audit: authored surfaces (pin file, corr doc,
+review addendum, sidecar, evidence files) all ASCII; the
+kernel/src added lines are ASCII (pre-existing non-ASCII in
+interrupts.rs comments predates the lane).
