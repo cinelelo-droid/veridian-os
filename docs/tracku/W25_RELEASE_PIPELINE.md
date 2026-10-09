@@ -92,6 +92,44 @@ No host module or MODS admission is added; only one sorted ROWS admission
 and one ledger END row are required. The late integration also updates the
 existing central FATAL value and its two explicit message coverage cases.
 
+Final results: 48 integrity/publication + 24 full-pipeline + 28 release
+preflight + 359 runner-matrix + 31 smoke + 26 CLI + seven echo tests pass:
+523 Python methods. After the late integration and FATAL census correction,
+the related host set passes 76/76 (14557 filtered) and ten incoming
+IRQ/IPI shape pins pass 10/10 (14623 filtered): 609 passing tests
+in total, excluding baseline controls and preliminary/repeated runs.
+
+The same final tests against the base release script reproduce eight defects
+in nine selected methods; the unchanged compiler/linker-recipe control passes.
+Against the base disk builder, the large real-model alignment method fails
+(size modulo 512 is 375); two default-disk/normalization controls pass. Replay
+inputs and exact failing-method sets are hashed and recorded. The initial
+integrity run also exposed a malformed synthetic symlink-tar fixture, fixed
+to carry no data. The initial full-pipeline run exposed GNU tar's default
+unquoting of backslashes; the recipe now passes `--no-unquote`. Those initial
+failed logs are retained; no failed case is dropped.
+
+All three kernel compilation profiles pass again after upstream integration:
+default, the required five-feature package set, and that kernel profile plus
+`vspace-map-anon,bringup-self-tests,component-manifest`. An actual pinned Cargo
+UEFI release build passes. Normalizing its 52,224-byte output changes only 24
+bytes in the expected fields and produces exactly the base recipe's bytes.
+The actual 1,185,344-byte repository model produces an 8 MiB D1 image identical
+to the base builder; its extents, fixed files, model hash and padding check.
+UEFI/shared inputs are unchanged by the late merge, so these native receipts
+still bind the final source. The merged active TCB table re-derives to
+250 files / 170,333 newline LoC / 749 lexical unsafe lines / 144 asm lines;
+the historical headline and subsplit claims are outside this recount.
+
+The committed ABI guard passes with two manifest-touching transitions, each
+covered by the inherited IRQ amendment. The merged manifest equals the
+re-derived surface without a new amendment or manual rebake. Both parents'
+amendment rows are retained verbatim; all parent module, ROWS and ledger
+admissions survive. Release tooling/test bytes are unchanged across the late
+merge, as recorded in `final-static.log`; their Python results are reused.
+The first post-merge host failure and its corrected pass are both retained.
+The follow-up commit writes records only; the guard is repeated before push.
+
 Final results, baseline defect replay, native compiler checks and source
 hashes are recorded with this lane's receipts. Fixture packaging does not
 prove native full-release reproducibility, Linux recipe compilation, guest

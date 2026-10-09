@@ -1,0 +1,29 @@
+test_artifact_drift_keeps_completed_rebuild_and_reference (__main__.ReleasePipelineTest.test_artifact_drift_keeps_completed_rebuild_and_reference) ... ok
+test_bad_parallelism_is_refused_before_output_or_build (__main__.ReleasePipelineTest.test_bad_parallelism_is_refused_before_output_or_build) ... ok
+test_build_consumes_snapshot_despite_later_manifest_and_model_edits (__main__.ReleasePipelineTest.test_build_consumes_snapshot_despite_later_manifest_and_model_edits) ... ok
+test_compile_failure_keeps_existing_release_byte_for_byte (__main__.ReleasePipelineTest.test_compile_failure_keeps_existing_release_byte_for_byte) ... ok
+test_corrupt_reference_is_refused_before_any_build_or_rebuild_cleanup (__main__.ReleasePipelineTest.test_corrupt_reference_is_refused_before_any_build_or_rebuild_cleanup) ... ok
+test_custom_member_with_spaces_and_backslashes_is_packed_and_hashed (__main__.ReleasePipelineTest.test_custom_member_with_spaces_and_backslashes_is_packed_and_hashed) ... ok
+test_failed_verify_keeps_previous_completed_rebuild (__main__.ReleasePipelineTest.test_failed_verify_keeps_previous_completed_rebuild) ... ok
+test_full_default_packaging_validates_every_shipped_byte (__main__.ReleasePipelineTest.test_full_default_packaging_validates_every_shipped_byte) ... ok
+test_full_no_assistant_profile_has_no_model_or_assistant_build (__main__.ReleasePipelineTest.test_full_no_assistant_profile_has_no_model_or_assistant_build) ... ok
+test_input_pin_drift_is_not_hidden_by_source_commit_substring (__main__.ReleasePipelineTest.test_input_pin_drift_is_not_hidden_by_source_commit_substring) ... ok
+test_invalid_pe_keeps_existing_release_byte_for_byte (__main__.ReleasePipelineTest.test_invalid_pe_keeps_existing_release_byte_for_byte) ... ok
+test_linker_and_feature_recipes_remain_canonical (__main__.ReleasePipelineTest.test_linker_and_feature_recipes_remain_canonical) ... ok
+test_linux_failure_keeps_existing_release_byte_for_byte (__main__.ReleasePipelineTest.test_linux_failure_keeps_existing_release_byte_for_byte) ... ok
+test_missing_model_is_refused_before_output_or_build (__main__.ReleasePipelineTest.test_missing_model_is_refused_before_output_or_build) ... ok
+test_no_assistant_build_does_not_require_host_model (__main__.ReleasePipelineTest.test_no_assistant_build_does_not_require_host_model) ... ok
+test_noncanonical_init_and_nested_member_are_refused_before_build (__main__.ReleasePipelineTest.test_noncanonical_init_and_nested_member_are_refused_before_build) ... ok
+test_profile_replacement_removes_old_optional_artifacts_and_private_caches (__main__.ReleasePipelineTest.test_profile_replacement_removes_old_optional_artifacts_and_private_caches) ... ok
+test_required_assistant_cannot_be_dropped_before_build (__main__.ReleasePipelineTest.test_required_assistant_cannot_be_dropped_before_build) ... ok
+test_shared_cache_lock_refuses_concurrent_build_before_cargo (__main__.ReleasePipelineTest.test_shared_cache_lock_refuses_concurrent_build_before_cargo) ... ok
+test_source_only_change_is_allowed_during_full_verify (__main__.ReleasePipelineTest.test_source_only_change_is_allowed_during_full_verify) ... ok
+test_source_repository_cannot_be_the_output (__main__.ReleasePipelineTest.test_source_repository_cannot_be_the_output) ... ok
+test_two_complete_builds_verify_with_normalized_pe_and_clean_linux (__main__.ReleasePipelineTest.test_two_complete_builds_verify_with_normalized_pe_and_clean_linux) ... ok
+test_unknown_nonempty_output_is_never_removed (__main__.ReleasePipelineTest.test_unknown_nonempty_output_is_never_removed) ... ok
+test_unknown_previous_verify_output_is_preserved (__main__.ReleasePipelineTest.test_unknown_previous_verify_output_is_preserved) ... ok
+
+----------------------------------------------------------------------
+Ran 24 tests in 55.333s
+
+OK

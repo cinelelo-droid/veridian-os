@@ -1,0 +1,121 @@
+TIMESTAMP: 2026-10-09T22:04:23+00:00
+RUNNER: Codex managed cloud /workspace/veridian-os, bash; pinned nightly-2026-09-02
+BRANCH: corr/w25-release-pipeline
+BASE: 61d5eb93d9b119fd935720f8e221e06dfade17b6; initial upstream 459d45f82d0d94a7d0afe0f8b955307c440d2c88
+COMMITS: implementation c6ed700829a84f5a754f024cb88654ec6a4fa8ee; late integration 781296586b073cc0119ba8422d0e461069529c87; verified source 27ea98d98a2bec9c4d200c4b2cac77e4afd0e202; subsequent records-only evidence commit
+INTEGRATION: final upstream 587ba83875e3be3a25c2917d9bee4d17efec7f16; no PR, feature branch pushed for integrator
+SCOPE: release host tooling, offline verifier, fixture tests, packaging metadata and release docs; two r42_3 legacy pins re-aimed; one sorted ROWS admission/ledger END row; late-integration FATAL census re-derived with two exact-message coverage cases. No kernel implementation authored. Upstream IRQ/IPI source and ABI changes retained, including automatic cap/space + syscall/mod merges. Six parked files preserve original checksums.
+
+RESULT: completed release packaging validates before publication. Exact
+composition/model snapshots, fresh Cargo/staging, full checksum inventory,
+GNU-compatible escaped filenames, ustar member bytes/normalized metadata,
+PE bounds/zero stamps+GUID, D1 content/extents/model/padding, and structured
+offline check/compare errors. A missing model, required-assistant omission,
+unsupported init/leaf name, bad jobs, symlink/unknown destination or busy
+repository lock refuses before compilation. Existing complete output is
+preserved on build/pack failures. Publication uses sibling rename+backup
+with rollback on the second rename failure (not a power-loss guarantee or
+atomic exchange). --verify validates reference bytes first; a complete but
+drifted rebuild is retained; an incomplete rebuild preserves the old one.
+Large real-model D1 images round up to sectors; canonical 8 MiB bytes stay
+unchanged. Same feature/linker recipes; new format snapshot is host metadata.
+
+GATES:
+  PYTHONDONTWRITEBYTECODE=1 python3 tools/test-release-artifacts.py -v
+  PASS 48/48; head-artifacts.log
+  PYTHONDONTWRITEBYTECODE=1 python3 tools/test-release-pipeline.py -v
+  PASS 24/24; head-e2e.log
+  PYTHONDONTWRITEBYTECODE=1 python3 tools/test-release-manifest.py -v
+  PASS 28/28; head-preflight.log
+  PYTHONDONTWRITEBYTECODE=1 python3 tools/test-manifest-runners.py -v
+  PASS 359/359; head-fleet.log
+  PYTHONDONTWRITEBYTECODE=1 python3 tools/test-smoke-manifest.py -v
+  PASS 31/31; head-smoke.log
+  PYTHONDONTWRITEBYTECODE=1 python3 tools/test-manifest.py -v
+  PASS 26/26; head-cli.log
+  PYTHONDONTWRITEBYTECODE=1 python3 tools/test-verify-echo-readback.py -v
+  PASS 7/7; head-echo.log
+
+Python total: 523 passing methods. Actual Bash/Python/tar/sha256sum/flock/disk
+construction/validation/publication. Cargo, objcopy, Linux outputs, firmware
+and version metadata are synthetic in full-flow fixtures; they do not prove
+native release reproduction or guest boot. Existing preflight tests stop at
+first Cargo; smoke staging fixtures stop before FIFO/QEMU. Final tool/test
+bytes match tested implementation across upstream merge (final-static.log).
+
+BASELINE REPLAY:
+  RELEASE_PIPELINE_BASELINE_SCRIPT=/workspace/scratch/release-pipeline-baseline-release.sh PYTHONDONTWRITEBYTECODE=1 python3 tools/test-release-pipeline.py -v ReleasePipelineTest.test_compile_failure_keeps_existing_release_byte_for_byte ReleasePipelineTest.test_linux_failure_keeps_existing_release_byte_for_byte ReleasePipelineTest.test_failed_verify_keeps_previous_completed_rebuild ReleasePipelineTest.test_corrupt_reference_is_refused_before_any_build_or_rebuild_cleanup ReleasePipelineTest.test_missing_model_is_refused_before_output_or_build ReleasePipelineTest.test_unknown_nonempty_output_is_never_removed ReleasePipelineTest.test_custom_member_with_spaces_and_backslashes_is_packed_and_hashed ReleasePipelineTest.test_input_pin_drift_is_not_hidden_by_source_commit_substring ReleasePipelineTest.test_linker_and_feature_recipes_remain_canonical
+  Original script from git show 61d5eb93d9b119fd935720f8e221e06dfade17b6:tools/release.sh.
+  Expected status 1: 9 methods, eight defect failures, one recipe control green.
+  PYTHONDONTWRITEBYTECODE=1 python3 /workspace/scratch/release-pipeline-baseline-artifacts/test-release-artifacts.py -v ReleaseArtifactsTest.test_large_real_model_image_remains_sector_aligned ReleaseArtifactsTest.test_default_disk_bytes_remain_unchanged ReleaseArtifactsTest.test_pe_normalization_changes_only_stamps_and_guid_and_is_idempotent
+  Only builder replaced with git show 61d5eb93d9b119fd935720f8e221e06dfade17b6:tools/build_d1_disk.py.
+  Expected status 1: three methods, one defect failure (375 modulo 512),
+  two controls green. Replay input hashes and failure-name sets recorded in
+  baseline-inputs.txt + baseline-analysis.log; base-input-hashes.txt binds the
+  original five base inputs. Every defect method passes in the corrected tree.
+  initial-artifacts.log: nonregular synthetic tar entry incorrectly included
+  data; corrected to empty payload. initial-e2e.log: real GNU tar unquotes
+  backslashes; --no-unquote fixes the production recipe. No case dropped.
+
+HOST (neutral /tmp cwd, . "$HOME/.cargo/env"):
+  CARGO_INCREMENTAL=0 RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/workspace/veridian-os CARGO_TARGET_DIR=/workspace/scratch/map-retention-base-target cargo test --manifest-path /workspace/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib -- r_tcg_gate::tests:: r_tcg_gate_r1::tests:: r_tcg_gate_r2::tests:: r_tcg_smoke2::tests:: r_tcg_smoke2_r1::tests:: r_user_elf_args::tests:: r42_3::tests:: u7_demos::tests:: track_u10::tests:: r_contrib::tests:: r_w16_doc_drift::tests::manifest_expected_covers_full_roster r_pm_domain::tests::pm_is_manifest_member_and_workspace_crate r_wave_a_c1::tests::manifest_and_runner_packing r_wave_a_c3::tests::r01c2_feature_forwarding --test-threads=1
+  PASS 76/76; 14557 filtered; final-related-host.log. Earlier 76/76 at
+  implementation source in related-host.log. First post-merge run 75/1:
+  central FATAL value 2 vs actual 4 after incoming GP/PF emergency messages;
+  first-post-merge-host.log retained. Corrected value 4 and explicit GP/PF
+  string pins strengthen existing forbidden-scan coverage, then 76/76 pass.
+  CARGO_INCREMENTAL=0 RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/workspace/veridian-os CARGO_TARGET_DIR=/workspace/scratch/map-retention-base-target cargo test --manifest-path /workspace/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib -- r_fix_w25_irq_ipi::tests::fix_irq --test-threads=1
+  PASS 10/10; 14623 filtered; irq-merge-host.log (incoming IRQ heals).
+  Total 523+76+10=609 passing tests, excluding controls and repeated runs.
+  No full host-suite claim; unrelated historical census/expected-red pins
+  outside these filters are not run or repaired by this phase.
+
+COMPILATION (repo cwd, . "$HOME/.cargo/env", serialize native Rust):
+  CARGO_TARGET_DIR=/workspace/scratch/veridian-kernel-target cargo check -p veridian-kernel --target x86_64-unknown-none
+  PASS; final-kernel-check.log
+  CARGO_TARGET_DIR=/workspace/scratch/veridian-kernel-target cargo check -p veridian-kernel -p veridian-shared -p init -p libveridian -p vmm_smoke -p vfs_server -p assistant -p userland_rt -p console -p shell -p tmpfs --target x86_64-unknown-none --features r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor-svm,hypervisor-vmx
+  PASS; final-featured-check.log
+  CARGO_TARGET_DIR=/workspace/scratch/veridian-kernel-target cargo check -p veridian-kernel --target x86_64-unknown-none --features r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor-svm,hypervisor-vmx,vspace-map-anon,bringup-self-tests,component-manifest
+  PASS; final-component-check.log
+  Three earlier profiles also pass; kernel-check/featured-check/component-check.log.
+  CARGO_TARGET_DIR=/workspace/scratch/veridian-kernel-target cargo build -p veridian-bootloader --target x86_64-unknown-uefi --release
+  PASS; native-bootloader.log, actual Cargo compilation. Native PE proof in
+  native-pe.log: 52,224 bytes; 24 changed bytes confined to expected fields;
+  new normalized bytes exactly equal the base inline normalization and are
+  idempotent. Cargo-target original stays intact. Actual repository model
+  disk in native-disk.log: 1,185,344 model bytes; 8 MiB image byte-identical
+  to base, extents/fixed content/model/padding verify. Native UEFI/shared
+  inputs unchanged after upstream merge; final-static.log binds this reuse.
+
+ABI/INTEGRATION/STATIC:
+  ABI_FREEZE_REPLAY_BASE=61d5eb93d9b119fd935720f8e221e06dfade17b6 bash tools/check-abi-freeze.sh
+  PASS on committed verified source; content-abi.log: two manifest transitions
+  (incoming evidence 8aaf5864d22e + late merge 781296586b07), five drift rows
+  covered by inherited IRQ marker on each transition. Re-derived surface
+  matches committed manifest without manual rebake or new amendment. Both
+  parent amendment sets preserved verbatim. Final guard repeated after the
+  records commit before push (same source/surface, no records bake).
+  Initial merge e08f3a87 unions record junctions; base follow-up 61d5eb93 keeps
+  vm cluster. Initial static/ABI/whitespace receipts retained. Late merge
+  resolves six junctions: .gitignore/ledger/lib/amendment doc+manifest unions
+  incoming first + retained local; active TCB rows adopt incoming annotations,
+  preserve 36 unique local comments + vm row and recount source. Final active
+  total 250 / 170,333 / 749 / 144 (file/newline/lexical unsafe/asm). Historical
+  headline and subsplits outside recount. No manual kernel edits; eight
+  incoming production files byte-identical, two automatic three-way merges.
+  Every parent module/ROWS/ledger admission survives (late-merge-static.log).
+  git diff --check + bash -n tools/release.sh + rustfmt --edition 2021 --check kernel/tests/r01a-host/src/r42_3.rs kernel/tests/r01a-host/src/r_tcg_gate.rs
+  PASS; default member stream 992 bytes / 21 rows unchanged (members.txt).
+  Scope/feature/linker/hash checks in static.log + final-static.log. Parked
+  files SHA256SUMS six/six pass, parked-check.log. Logs normalized only as
+  stated in evidence-normalization.txt; raw/saved byte/hash pairs recorded.
+  Source input hashes bind final tree; original native images stay scratch.
+
+BOUNDS: no full native release or native Linux Buildroot build, no QEMU or
+guest boot, no cryptographic signature, no hardware or CI claim. Only the
+UEFI bootloader was compiled natively as a release payload. Fixtures prove
+host packaging/integrity/publication behavior. This phase authors no kernel
+implementation; upstream fixes and existing published features are retained.
+
+SIGN-OFF: Codex second architect; phase complete after non-force branch push
+and remote SHA/clean-tree verification. No PR created, integrator merges.

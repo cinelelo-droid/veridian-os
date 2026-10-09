@@ -1,0 +1,12 @@
+base-e2e.log: PASS replay analysis; 9 methods / 8 expected defect failures / 1 controls green
+  reproduced: test_compile_failure_keeps_existing_release_byte_for_byte
+  reproduced: test_corrupt_reference_is_refused_before_any_build_or_rebuild_cleanup
+  reproduced: test_custom_member_with_spaces_and_backslashes_is_packed_and_hashed
+  reproduced: test_failed_verify_keeps_previous_completed_rebuild
+  reproduced: test_input_pin_drift_is_not_hidden_by_source_commit_substring
+  reproduced: test_linux_failure_keeps_existing_release_byte_for_byte
+  reproduced: test_missing_model_is_refused_before_output_or_build
+  reproduced: test_unknown_nonempty_output_is_never_removed
+base-artifacts.log: PASS replay analysis; 3 methods / 1 expected defect failures / 2 controls green
+  reproduced: test_large_real_model_image_remains_sector_aligned
+Only the lane-base release script or disk builder is substituted; final tests and remaining checked inputs are identical.

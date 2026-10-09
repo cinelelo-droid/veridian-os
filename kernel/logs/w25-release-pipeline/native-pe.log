@@ -1,0 +1,8 @@
+Native UEFI build: actual pinned Cargo release output, not a fixture
+Original bytes: 52224 sha256: 6c4c931db06de712f1e8b6b8f7bfc6906e67b0284d20d7bd84deb567d3f76485
+Normalized bytes: 52224 sha256: a458d59c9dd76708656e5aacc580c539d3b381121a804fe4ea9c2dddbcf345f2
+Located timestamp/GUID fields: [(128, 4), (50364, 4), (50392, 16)]
+Changed byte positions: 24 confined to normalization fields
+PASS: normalized bytes match the lane-base PE recipe exactly
+PASS: bounds checks, zero stamps/GUIDs, stable length and idempotence
+BOUND: no full native release, Linux build, QEMU or guest boot executed

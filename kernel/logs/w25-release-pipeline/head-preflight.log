@@ -1,0 +1,33 @@
+test_absolute_environment_profile_selects_its_roster (__main__.ReleaseManifestTest.test_absolute_environment_profile_selects_its_roster) ... ok
+test_bad_grammar_stops_before_build_and_artifacts (__main__.ReleaseManifestTest.test_bad_grammar_stops_before_build_and_artifacts) ... ok
+test_default_manifest_from_another_working_directory (__main__.ReleaseManifestTest.test_default_manifest_from_another_working_directory) ... ok
+test_duplicate_schema_stops_before_build_and_artifacts (__main__.ReleaseManifestTest.test_duplicate_schema_stops_before_build_and_artifacts) ... ok
+test_empty_environment_override_is_reported (__main__.ReleaseManifestTest.test_empty_environment_override_is_reported) ... ok
+test_empty_members_command_stops_before_artifacts (__main__.ReleaseManifestTest.test_empty_members_command_stops_before_artifacts) ... ok
+test_empty_package_stops_before_build_and_artifacts (__main__.ReleaseManifestTest.test_empty_package_stops_before_build_and_artifacts) ... ok
+test_explicit_absolute_profile_selects_its_roster (__main__.ReleaseManifestTest.test_explicit_absolute_profile_selects_its_roster) ... ok
+test_explicit_profile_overrides_a_missing_environment_profile (__main__.ReleaseManifestTest.test_explicit_profile_overrides_a_missing_environment_profile) ... ok
+test_explicit_profile_overrides_an_existing_environment_profile (__main__.ReleaseManifestTest.test_explicit_profile_overrides_an_existing_environment_profile) ... ok
+test_explicit_relative_profile_with_spaces_uses_caller_directory (__main__.ReleaseManifestTest.test_explicit_relative_profile_with_spaces_uses_caller_directory) ... ok
+test_failed_members_command_cannot_stage_its_partial_output (__main__.ReleaseManifestTest.test_failed_members_command_cannot_stage_its_partial_output) ... ok
+test_help_does_not_read_a_profile_or_start_a_build (__main__.ReleaseManifestTest.test_help_does_not_read_a_profile_or_start_a_build) ... ok
+test_help_preserves_previous_rebuild_output (__main__.ReleaseManifestTest.test_help_preserves_previous_rebuild_output) ... ok
+test_incomplete_member_stops_before_build_and_artifacts (__main__.ReleaseManifestTest.test_incomplete_member_stops_before_build_and_artifacts) ... ok
+test_invalid_optional_stops_before_build_and_artifacts (__main__.ReleaseManifestTest.test_invalid_optional_stops_before_build_and_artifacts) ... ok
+test_missing_expected_member_stops_before_build_and_artifacts (__main__.ReleaseManifestTest.test_missing_expected_member_stops_before_build_and_artifacts) ... ok
+test_missing_profile_stops_before_build_and_artifacts (__main__.ReleaseManifestTest.test_missing_profile_stops_before_build_and_artifacts) ... ok
+test_no_assistant_keeps_the_selected_roster_before_build (__main__.ReleaseManifestTest.test_no_assistant_keeps_the_selected_roster_before_build) ... ok
+test_non_utf8_profile_stops_before_build_and_artifacts (__main__.ReleaseManifestTest.test_non_utf8_profile_stops_before_build_and_artifacts) ... ok
+test_relative_environment_profile_uses_caller_directory (__main__.ReleaseManifestTest.test_relative_environment_profile_uses_caller_directory) ... ok
+test_staging_delimiter_stops_before_build_and_artifacts (__main__.ReleaseManifestTest.test_staging_delimiter_stops_before_build_and_artifacts) ... ok
+test_staging_nul_stops_before_build_and_artifacts (__main__.ReleaseManifestTest.test_staging_nul_stops_before_build_and_artifacts) ... ok
+test_verify_bad_grammar_preserves_previous_output (__main__.ReleaseManifestTest.test_verify_bad_grammar_preserves_previous_output) ... ok
+test_verify_bad_staging_fields_preserve_previous_output (__main__.ReleaseManifestTest.test_verify_bad_staging_fields_preserve_previous_output) ... ok
+test_verify_reader_failures_preserve_previous_output (__main__.ReleaseManifestTest.test_verify_reader_failures_preserve_previous_output) ... ok
+test_verify_valid_profile_build_failure_preserves_previous_rebuild (__main__.ReleaseManifestTest.test_verify_valid_profile_build_failure_preserves_previous_rebuild) ... ok
+test_wrong_program_staging_name_stops_before_build_and_artifacts (__main__.ReleaseManifestTest.test_wrong_program_staging_name_stops_before_build_and_artifacts) ... ok
+
+----------------------------------------------------------------------
+Ran 28 tests in 10.594s
+
+OK

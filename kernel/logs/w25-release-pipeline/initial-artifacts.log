@@ -1,0 +1,65 @@
+test_absolute_parent_and_cache_checksum_paths_are_rejected (__main__.ReleaseArtifactsTest.test_absolute_parent_and_cache_checksum_paths_are_rejected) ... ok
+test_artifact_drift_reports_path_after_integrity_checks (__main__.ReleaseArtifactsTest.test_artifact_drift_reports_path_after_integrity_checks) ... ok
+test_bad_checksum_escaping_is_rejected (__main__.ReleaseArtifactsTest.test_bad_checksum_escaping_is_rejected) ... ok
+test_checksum_record_duplicates_and_malformed_hashes_are_rejected (__main__.ReleaseArtifactsTest.test_checksum_record_duplicates_and_malformed_hashes_are_rejected) ... ok
+test_cli_errors_are_structured_and_have_no_traceback (__main__.ReleaseArtifactsTest.test_cli_errors_are_structured_and_have_no_traceback) ... ok
+test_cli_json_success_and_usage_status (__main__.ReleaseArtifactsTest.test_cli_json_success_and_usage_status) ... ok
+test_comparison_checks_actual_reference_and_rebuilt_bytes (__main__.ReleaseArtifactsTest.test_comparison_checks_actual_reference_and_rebuilt_bytes) ... ok
+test_complete_ovmf_pair_is_valid_without_host_firmware (__main__.ReleaseArtifactsTest.test_complete_ovmf_pair_is_valid_without_host_firmware) ... ok
+test_cross_parent_publication_is_rejected (__main__.ReleaseArtifactsTest.test_cross_parent_publication_is_rejected) ... ok
+test_default_bundle_reports_complete_inventory (__main__.ReleaseArtifactsTest.test_default_bundle_reports_complete_inventory) ... ok
+test_default_disk_bytes_remain_unchanged (__main__.ReleaseArtifactsTest.test_default_disk_bytes_remain_unchanged) ... ok
+test_disk_fixed_payload_model_and_padding_are_checked (__main__.ReleaseArtifactsTest.test_disk_fixed_payload_model_and_padding_are_checked) ... ok
+test_disk_magic_size_count_mask_and_extent_corruptions_are_rejected (__main__.ReleaseArtifactsTest.test_disk_magic_size_count_mask_and_extent_corruptions_are_rejected) ... ok
+test_duplicate_and_missing_input_pins_are_rejected (__main__.ReleaseArtifactsTest.test_duplicate_and_missing_input_pins_are_rejected) ... ok
+test_each_artifact_class_detects_corrupted_bytes (__main__.ReleaseArtifactsTest.test_each_artifact_class_detects_corrupted_bytes) ... ok
+test_empty_artifact_is_rejected_even_with_matching_checksum (__main__.ReleaseArtifactsTest.test_empty_artifact_is_rejected_even_with_matching_checksum) ... ok
+test_extra_hashed_member_cannot_bypass_composition_layout (__main__.ReleaseArtifactsTest.test_extra_hashed_member_cannot_bypass_composition_layout) ... ok
+test_incomplete_and_ambiguous_ovmf_pair_are_rejected (__main__.ReleaseArtifactsTest.test_incomplete_and_ambiguous_ovmf_pair_are_rejected) ... ok
+test_invalid_hash_source_firmware_and_buildroot_pins_are_rejected (__main__.ReleaseArtifactsTest.test_invalid_hash_source_firmware_and_buildroot_pins_are_rejected) ... ok
+test_invalid_staging_cannot_replace_previous_release (__main__.ReleaseArtifactsTest.test_invalid_staging_cannot_replace_previous_release) ... ok
+test_invalid_write_keeps_existing_manifest (__main__.ReleaseArtifactsTest.test_invalid_write_keeps_existing_manifest) ... ok
+test_large_real_model_image_remains_sector_aligned (__main__.ReleaseArtifactsTest.test_large_real_model_image_remains_sector_aligned) ... ok
+test_legacy_and_invalid_format_are_rejected (__main__.ReleaseArtifactsTest.test_legacy_and_invalid_format_are_rejected) ... ok
+test_missing_and_unrecorded_files_are_rejected (__main__.ReleaseArtifactsTest.test_missing_and_unrecorded_files_are_rejected) ... ok
+test_model_pin_and_assistant_profile_must_agree (__main__.ReleaseArtifactsTest.test_model_pin_and_assistant_profile_must_agree) ... ok
+test_no_assistant_profile_omits_member_and_disk_model (__main__.ReleaseArtifactsTest.test_no_assistant_profile_omits_member_and_disk_model) ... ok
+test_non_normalized_pe_is_rejected_with_fresh_checksum (__main__.ReleaseArtifactsTest.test_non_normalized_pe_is_rejected_with_fresh_checksum) ... ok
+test_non_source_pin_drift_is_strict_and_exact_key_based (__main__.ReleaseArtifactsTest.test_non_source_pin_drift_is_strict_and_exact_key_based) ... ok
+test_pe_malformed_headers_sections_and_debug_bounds_preserve_original (__main__.ReleaseArtifactsTest.test_pe_malformed_headers_sections_and_debug_bounds_preserve_original) ... ok
+test_pe_normalization_changes_only_stamps_and_guid_and_is_idempotent (__main__.ReleaseArtifactsTest.test_pe_normalization_changes_only_stamps_and_guid_and_is_idempotent) ... ok
+test_private_build_caches_are_outside_shipped_inventory (__main__.ReleaseArtifactsTest.test_private_build_caches_are_outside_shipped_inventory) ... ok
+test_publication_rename_failure_rolls_back_previous_directory (__main__.ReleaseArtifactsTest.test_publication_rename_failure_rolls_back_previous_directory) ... ok
+test_release_rejects_noncanonical_init_and_nested_member_before_packaging (__main__.ReleaseArtifactsTest.test_release_rejects_noncanonical_init_and_nested_member_before_packaging) ... ok
+test_required_assistant_cannot_be_silently_dropped (__main__.ReleaseArtifactsTest.test_required_assistant_cannot_be_silently_dropped) ... ok
+test_snapshot_hash_pin_is_checked_independently (__main__.ReleaseArtifactsTest.test_snapshot_hash_pin_is_checked_independently) ... ok
+test_source_only_changes_are_reported_and_allowed (__main__.ReleaseArtifactsTest.test_source_only_changes_are_reported_and_allowed) ... ok
+test_spaces_backslashes_unicode_and_dash_names_work_with_gnu_sha256sum (__main__.ReleaseArtifactsTest.test_spaces_backslashes_unicode_and_dash_names_work_with_gnu_sha256sum) ... ok
+test_successful_publication_replaces_valid_release_without_old_caches (__main__.ReleaseArtifactsTest.test_successful_publication_replaces_valid_release_without_old_caches) ... ok
+test_symlink_artifact_and_manifest_are_rejected (__main__.ReleaseArtifactsTest.test_symlink_artifact_and_manifest_are_rejected) ... ok
+test_symlink_destination_ancestor_is_refused (__main__.ReleaseArtifactsTest.test_symlink_destination_ancestor_is_refused) ... ok
+test_symlink_directory_and_root_are_rejected (__main__.ReleaseArtifactsTest.test_symlink_directory_and_root_are_rejected) ... ok
+test_tar_member_bytes_must_match_individual_elf (__main__.ReleaseArtifactsTest.test_tar_member_bytes_must_match_individual_elf) ... ok
+test_tar_missing_duplicate_and_reordered_members_are_rejected (__main__.ReleaseArtifactsTest.test_tar_missing_duplicate_and_reordered_members_are_rejected) ... ok
+test_tar_owner_mtime_and_nonregular_entries_are_rejected (__main__.ReleaseArtifactsTest.test_tar_owner_mtime_and_nonregular_entries_are_rejected) ...
+  test_tar_owner_mtime_and_nonregular_entries_are_rejected (__main__.ReleaseArtifactsTest.test_tar_owner_mtime_and_nonregular_entries_are_rejected) (field='type') ... FAIL
+test_unknown_destination_and_source_ancestor_are_preserved (__main__.ReleaseArtifactsTest.test_unknown_destination_and_source_ancestor_are_preserved) ... ok
+test_unknown_root_entries_are_rejected (__main__.ReleaseArtifactsTest.test_unknown_root_entries_are_rejected) ... ok
+
+======================================================================
+FAIL: test_tar_owner_mtime_and_nonregular_entries_are_rejected (__main__.ReleaseArtifactsTest.test_tar_owner_mtime_and_nonregular_entries_are_rejected) (field='type')
+----------------------------------------------------------------------
+release_artifacts.ReleaseError: initramfs membership/order differs from composition
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/workspace/veridian-os/tools/test-release-artifacts.py", line 221, in test_tar_owner_mtime_and_nonregular_entries_are_rejected
+    with self.error("metadata is not normalized"):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: "metadata is not normalized" does not match "initramfs membership/order differs from composition"
+
+----------------------------------------------------------------------
+Ran 46 tests in 6.754s
+
+FAILED (failures=1)

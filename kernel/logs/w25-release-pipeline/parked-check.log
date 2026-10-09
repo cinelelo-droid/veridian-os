@@ -1,0 +1,6 @@
+files/kernel/src/mm/vmm.rs: OK
+files/kernel/tests/r01a-host/src/r_corr_w25_corr_vu.rs: OK
+files/kernel/tests/r01a-host/src/r_corr_w25_fix_vspace_ucv.rs: OK
+files/kernel/tests/r01a-host/src/r_rev_w25_corr_vu.rs: OK
+files/kernel/tests/r01a-host/fixtures/drive-table-direct-map-retention.py: OK
+files/kernel/tests/r01a-host/fixtures/table-direct-map-retention.rs.in: OK

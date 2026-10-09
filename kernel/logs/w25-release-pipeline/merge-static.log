@@ -1,0 +1,20 @@
+Parents: 65164b30487df1b471e8707ef96594acbf5808b8 + 459d45f82d0d94a7d0afe0f8b955307c440d2c88
+Both parents: declarations, MODS/ROWS and ledger/finding labels retained
+Three append conflicts retain both parent blocks
+TCB conflict uses incoming rows, preserves 27 unique local annotations and recounts all active cluster/total cells
+arch: (25, 20305, 325, 94) -> (25, 20305, 376, 94)
+mm: (10, 7221, 62, 20) -> (10, 7331, 67, 15)
+syscall: (5, 11879, 51, 0) -> (5, 11885, 50, 0)
+iommu: (14, 9320, 48, 2) -> (14, 9320, 53, 2)
+sched: (8, 8846, 19, 13) -> (8, 8841, 20, 13)
+loader: (4, 1027, 10, 0) -> (4, 1035, 10, 0)
+acpi: (9, 3154, 12, 0) -> (9, 3154, 13, 0)
+cap: (8, 19521, 28, 1) -> (8, 19597, 28, 1)
+virtio: (35, 15299, 7, 0) -> (35, 15354, 7, 0)
+pci: (5, 1294, 3, 1) -> (5, 1339, 4, 1)
+platform: (55, 42671, 0, 0) -> (55, 42794, 0, 0)
+component: (58, 18053, 0, 0) -> (58, 18417, 0, 0)
+top-level: (8, 7962, 86, 16) -> (8, 7962, 95, 16)
+total: (250, 169664, 672, 147) -> (250, 169867, 743, 142)
+No manual production edits; parked work not resumed
+Previously omitted vm/ cluster retained in active table: (1, 363, 15, 0)

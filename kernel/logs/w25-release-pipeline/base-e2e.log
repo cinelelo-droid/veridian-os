@@ -1,0 +1,226 @@
+test_compile_failure_keeps_existing_release_byte_for_byte (__main__.ReleasePipelineTest.test_compile_failure_keeps_existing_release_byte_for_byte) ... FAIL
+test_linux_failure_keeps_existing_release_byte_for_byte (__main__.ReleasePipelineTest.test_linux_failure_keeps_existing_release_byte_for_byte) ... FAIL
+test_failed_verify_keeps_previous_completed_rebuild (__main__.ReleasePipelineTest.test_failed_verify_keeps_previous_completed_rebuild) ... FAIL
+test_corrupt_reference_is_refused_before_any_build_or_rebuild_cleanup (__main__.ReleasePipelineTest.test_corrupt_reference_is_refused_before_any_build_or_rebuild_cleanup) ... FAIL
+test_missing_model_is_refused_before_output_or_build (__main__.ReleasePipelineTest.test_missing_model_is_refused_before_output_or_build) ... FAIL
+test_unknown_nonempty_output_is_never_removed (__main__.ReleasePipelineTest.test_unknown_nonempty_output_is_never_removed) ... FAIL
+test_custom_member_with_spaces_and_backslashes_is_packed_and_hashed (__main__.ReleasePipelineTest.test_custom_member_with_spaces_and_backslashes_is_packed_and_hashed) ... FAIL
+test_input_pin_drift_is_not_hidden_by_source_commit_substring (__main__.ReleasePipelineTest.test_input_pin_drift_is_not_hidden_by_source_commit_substring) ... FAIL
+test_linker_and_feature_recipes_remain_canonical (__main__.ReleasePipelineTest.test_linker_and_feature_recipes_remain_canonical) ... ok
+
+======================================================================
+FAIL: test_compile_failure_keeps_existing_release_byte_for_byte (__main__.ReleasePipelineTest.test_compile_failure_keeps_existing_release_byte_for_byte)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/veridian-os/tools/test-release-pipeline.py", line 218, in test_compile_failure_keeps_existing_release_byte_for_byte
+    self.assertEqual(fixture.tree_bytes(self.output), before)
+AssertionError: {'MAN[33678231 chars]ernelfailed update', 'cargo-target/x86_64-unkn[133786 chars]x00'} != {'MAN[33678231 chars]ernelstable', 'cargo-target/x86_64-unknown-uef[133779 chars]x00'}
+Diff is 50216474 characters long. Set self.maxDiff to None to see it.
+
+======================================================================
+FAIL: test_linux_failure_keeps_existing_release_byte_for_byte (__main__.ReleasePipelineTest.test_linux_failure_keeps_existing_release_byte_for_byte)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/veridian-os/tools/test-release-pipeline.py", line 226, in test_linux_failure_keeps_existing_release_byte_for_byte
+    self.assertEqual(fixture.tree_bytes(self.output), before)
+AssertionError: {'MAN[33678183 chars]ernelfailed update', 'cargo-target/x86_64-unkn[133793 chars]x00'} != {'MAN[33678183 chars]ernelstable', 'cargo-target/x86_64-unknown-uef[133779 chars]x00'}
+Diff is 50216660 characters long. Set self.maxDiff to None to see it.
+
+======================================================================
+FAIL: test_failed_verify_keeps_previous_completed_rebuild (__main__.ReleasePipelineTest.test_failed_verify_keeps_previous_completed_rebuild)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/veridian-os/tools/test-release-pipeline.py", line 246, in test_failed_verify_keeps_previous_completed_rebuild
+    self.assertEqual(fixture.tree_bytes(rebuilt), before)
+AssertionError: {'cargo-target/x86_64-unknown-none/release/[8137 chars]x00'} != {'MANIFEST.sha256': b'# VeridianOS MANIFEST[33812018 chars]x00'}
+Diff is 50216613 characters long. Set self.maxDiff to None to see it.
+
+======================================================================
+FAIL: test_corrupt_reference_is_refused_before_any_build_or_rebuild_cleanup (__main__.ReleasePipelineTest.test_corrupt_reference_is_refused_before_any_build_or_rebuild_cleanup)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/veridian-os/tools/test-release-pipeline.py", line 207, in test_corrupt_reference_is_refused_before_any_build_or_rebuild_cleanup
+    self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+AssertionError: 0 != 1 : [RELEASE] /tmp/veridian-release-pipeline-p9y3svy6/source repository with spaces/manifest/userland.toml declares 21 members
+[RELEASE] out=/tmp/veridian-release-pipeline-p9y3svy6/release output with spaces.verify mode=verify commit=0000000000000000000000000000000000000001 dirty=no
+[RELEASE] member registry.elf <- registry (kind=service)
+[RELEASE] member virtio_blk_driver.elf <- virtio-blk-driver (kind=service)
+[RELEASE] member vfs_server.elf <- vfs_server (kind=service)
+[RELEASE] member tmpfs.elf <- tmpfs (kind=service)
+[RELEASE] member console.elf <- console (kind=service)
+[RELEASE] member shell.elf <- shell (kind=service)
+[RELEASE] member bootcheck.elf <- bootcheck (kind=service)
+[RELEASE] member pm.elf <- pm (kind=service)
+[RELEASE] member assistant.elf <- assistant (kind=service)
+[RELEASE] member user-hello.elf <- hello (kind=program)
+[RELEASE] member user-bye.elf <- bye (kind=program)
+[RELEASE] member user-filereader.elf <- filereader (kind=program)
+[RELEASE] member user-fetch.elf <- fetch (kind=program)
+[RELEASE] member user-ask.elf <- ask (kind=program)
+[RELEASE] member user-bench.elf <- bench (kind=program)
+[RELEASE] member user-bulkread.elf <- bulkread (kind=program)
+[RELEASE] member user-fsbind.elf <- fsbind (kind=program)
+[RELEASE] member user-fsprobe.elf <- fsprobe (kind=program)
+[RELEASE] member user-pmprobe.elf <- pmprobe (kind=program)
+[RELEASE] member user-echo.elf <- echo (kind=program)
+[RELEASE] esp staged: BOOTX64.EFI kernel.bin init.elf initramfs.tar (20 members; PE stamps normalized)
+[RELEASE] d1.img staged (assistant=1)
+[RELEASE] vmm_smoke.elf staged
+[RELEASE] MANIFEST.sha256: 28 artefacts + input-pins header
+[RELEASE] self-check: sha256sum -c clean
+[VERIFY] reference=/tmp/veridian-release-pipeline-p9y3svy6/release output with spaces/MANIFEST.sha256
+[VERIFY] rebuilt  =/tmp/veridian-release-pipeline-p9y3svy6/release output with spaces.verify/MANIFEST.sha256
+[VERIFY] artefacts: byte-identical across the rebuild (28 lines)
+[VERIFY] input pins: identical (toolchain/lockfile/ovmf/qemu/buildroot/features)
+[VERIFY] PASS — manifest reproduced byte-identical on the pinned inputs (28 artefacts)
+
+
+======================================================================
+FAIL: test_missing_model_is_refused_before_output_or_build (__main__.ReleasePipelineTest.test_missing_model_is_refused_before_output_or_build)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/veridian-os/tools/test-release-pipeline.py", line 279, in test_missing_model_is_refused_before_output_or_build
+    self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+AssertionError: 0 != 1 : [RELEASE] /tmp/veridian-release-pipeline-1glo0u1m/source repository with spaces/manifest/userland.toml declares 21 members
+[RELEASE] out=/tmp/veridian-release-pipeline-1glo0u1m/release output with spaces mode=build commit=0000000000000000000000000000000000000001 dirty=no
+[RELEASE] member registry.elf <- registry (kind=service)
+[RELEASE] member virtio_blk_driver.elf <- virtio-blk-driver (kind=service)
+[RELEASE] member vfs_server.elf <- vfs_server (kind=service)
+[RELEASE] member tmpfs.elf <- tmpfs (kind=service)
+[RELEASE] member console.elf <- console (kind=service)
+[RELEASE] member shell.elf <- shell (kind=service)
+[RELEASE] member bootcheck.elf <- bootcheck (kind=service)
+[RELEASE] member pm.elf <- pm (kind=service)
+[RELEASE] member assistant.elf <- assistant (kind=service)
+[RELEASE] member user-hello.elf <- hello (kind=program)
+[RELEASE] member user-bye.elf <- bye (kind=program)
+[RELEASE] member user-filereader.elf <- filereader (kind=program)
+[RELEASE] member user-fetch.elf <- fetch (kind=program)
+[RELEASE] member user-ask.elf <- ask (kind=program)
+[RELEASE] member user-bench.elf <- bench (kind=program)
+[RELEASE] member user-bulkread.elf <- bulkread (kind=program)
+[RELEASE] member user-fsbind.elf <- fsbind (kind=program)
+[RELEASE] member user-fsprobe.elf <- fsprobe (kind=program)
+[RELEASE] member user-pmprobe.elf <- pmprobe (kind=program)
+[RELEASE] member user-echo.elf <- echo (kind=program)
+[RELEASE] esp staged: BOOTX64.EFI kernel.bin init.elf initramfs.tar (20 members; PE stamps normalized)
+[RELEASE] d1.img staged (assistant=1)
+[RELEASE] vmm_smoke.elf staged
+[RELEASE] MANIFEST.sha256: 28 artefacts + input-pins header
+[RELEASE] self-check: sha256sum -c clean
+
+
+======================================================================
+FAIL: test_unknown_nonempty_output_is_never_removed (__main__.ReleasePipelineTest.test_unknown_nonempty_output_is_never_removed)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/veridian-os/tools/test-release-pipeline.py", line 261, in test_unknown_nonempty_output_is_never_removed
+    self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+AssertionError: 0 != 1 : [RELEASE] /tmp/veridian-release-pipeline-xg9bbul_/source repository with spaces/manifest/userland.toml declares 21 members
+[RELEASE] out=/tmp/veridian-release-pipeline-xg9bbul_/release output with spaces mode=build commit=0000000000000000000000000000000000000001 dirty=no
+[RELEASE] member registry.elf <- registry (kind=service)
+[RELEASE] member virtio_blk_driver.elf <- virtio-blk-driver (kind=service)
+[RELEASE] member vfs_server.elf <- vfs_server (kind=service)
+[RELEASE] member tmpfs.elf <- tmpfs (kind=service)
+[RELEASE] member console.elf <- console (kind=service)
+[RELEASE] member shell.elf <- shell (kind=service)
+[RELEASE] member bootcheck.elf <- bootcheck (kind=service)
+[RELEASE] member pm.elf <- pm (kind=service)
+[RELEASE] member assistant.elf <- assistant (kind=service)
+[RELEASE] member user-hello.elf <- hello (kind=program)
+[RELEASE] member user-bye.elf <- bye (kind=program)
+[RELEASE] member user-filereader.elf <- filereader (kind=program)
+[RELEASE] member user-fetch.elf <- fetch (kind=program)
+[RELEASE] member user-ask.elf <- ask (kind=program)
+[RELEASE] member user-bench.elf <- bench (kind=program)
+[RELEASE] member user-bulkread.elf <- bulkread (kind=program)
+[RELEASE] member user-fsbind.elf <- fsbind (kind=program)
+[RELEASE] member user-fsprobe.elf <- fsprobe (kind=program)
+[RELEASE] member user-pmprobe.elf <- pmprobe (kind=program)
+[RELEASE] member user-echo.elf <- echo (kind=program)
+[RELEASE] esp staged: BOOTX64.EFI kernel.bin init.elf initramfs.tar (20 members; PE stamps normalized)
+[RELEASE] d1.img staged (assistant=1)
+[RELEASE] vmm_smoke.elf staged
+[RELEASE] MANIFEST.sha256: 28 artefacts + input-pins header
+[RELEASE] self-check: sha256sum -c clean
+
+
+======================================================================
+FAIL: test_custom_member_with_spaces_and_backslashes_is_packed_and_hashed (__main__.ReleasePipelineTest.test_custom_member_with_spaces_and_backslashes_is_packed_and_hashed)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/veridian-os/tools/test-release-pipeline.py", line 159, in test_custom_member_with_spaces_and_backslashes_is_packed_and_hashed
+    self.build("--manifest", self.profile(text))
+  File "/workspace/veridian-os/tools/test-release-pipeline.py", line 122, in build
+    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+AssertionError: 64 != 0 : [RELEASE] /tmp/veridian-release-pipeline-mtfcanob/selected profile with spaces.toml declares 22 members
+[RELEASE] out=/tmp/veridian-release-pipeline-mtfcanob/release output with spaces mode=build commit=0000000000000000000000000000000000000001 dirty=no
+[RELEASE] member registry.elf <- registry (kind=service)
+[RELEASE] member virtio_blk_driver.elf <- virtio-blk-driver (kind=service)
+[RELEASE] member vfs_server.elf <- vfs_server (kind=service)
+[RELEASE] member tmpfs.elf <- tmpfs (kind=service)
+[RELEASE] member console.elf <- console (kind=service)
+[RELEASE] member shell.elf <- shell (kind=service)
+[RELEASE] member bootcheck.elf <- bootcheck (kind=service)
+[RELEASE] member pm.elf <- pm (kind=service)
+[RELEASE] member assistant.elf <- assistant (kind=service)
+[RELEASE] member user-hello.elf <- hello (kind=program)
+[RELEASE] member user-bye.elf <- bye (kind=program)
+[RELEASE] member user-filereader.elf <- filereader (kind=program)
+[RELEASE] member user-fetch.elf <- fetch (kind=program)
+[RELEASE] member user-ask.elf <- ask (kind=program)
+[RELEASE] member user-bench.elf <- bench (kind=program)
+[RELEASE] member user-bulkread.elf <- bulkread (kind=program)
+[RELEASE] member user-fsbind.elf <- fsbind (kind=program)
+[RELEASE] member user-fsprobe.elf <- fsprobe (kind=program)
+[RELEASE] member user-pmprobe.elf <- pmprobe (kind=program)
+[RELEASE] member user-echo.elf <- echo (kind=program)
+[RELEASE] member -local é\name.elf <- local (kind=service)
+tar: invalid option -- ' '
+Try 'tar --help' or 'tar --usage' for more information.
+
+
+======================================================================
+FAIL: test_input_pin_drift_is_not_hidden_by_source_commit_substring (__main__.ReleasePipelineTest.test_input_pin_drift_is_not_hidden_by_source_commit_substring)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/veridian-os/tools/test-release-pipeline.py", line 194, in test_input_pin_drift_is_not_hidden_by_source_commit_substring
+    self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+AssertionError: 0 != 1 : [RELEASE] /tmp/veridian-release-pipeline-qdz4vz2p/source repository with spaces/manifest/userland.toml declares 21 members
+[RELEASE] out=/tmp/veridian-release-pipeline-qdz4vz2p/release output with spaces.verify mode=verify commit=0000000000000000000000000000000000000001 dirty=no
+[RELEASE] member registry.elf <- registry (kind=service)
+[RELEASE] member virtio_blk_driver.elf <- virtio-blk-driver (kind=service)
+[RELEASE] member vfs_server.elf <- vfs_server (kind=service)
+[RELEASE] member tmpfs.elf <- tmpfs (kind=service)
+[RELEASE] member console.elf <- console (kind=service)
+[RELEASE] member shell.elf <- shell (kind=service)
+[RELEASE] member bootcheck.elf <- bootcheck (kind=service)
+[RELEASE] member pm.elf <- pm (kind=service)
+[RELEASE] member assistant.elf <- assistant (kind=service)
+[RELEASE] member user-hello.elf <- hello (kind=program)
+[RELEASE] member user-bye.elf <- bye (kind=program)
+[RELEASE] member user-filereader.elf <- filereader (kind=program)
+[RELEASE] member user-fetch.elf <- fetch (kind=program)
+[RELEASE] member user-ask.elf <- ask (kind=program)
+[RELEASE] member user-bench.elf <- bench (kind=program)
+[RELEASE] member user-bulkread.elf <- bulkread (kind=program)
+[RELEASE] member user-fsbind.elf <- fsbind (kind=program)
+[RELEASE] member user-fsprobe.elf <- fsprobe (kind=program)
+[RELEASE] member user-pmprobe.elf <- pmprobe (kind=program)
+[RELEASE] member user-echo.elf <- echo (kind=program)
+[RELEASE] esp staged: BOOTX64.EFI kernel.bin init.elf initramfs.tar (20 members; PE stamps normalized)
+[RELEASE] d1.img staged (assistant=1)
+[RELEASE] vmm_smoke.elf staged
+[RELEASE] MANIFEST.sha256: 28 artefacts + input-pins header
+[RELEASE] self-check: sha256sum -c clean
+[VERIFY] reference=/tmp/veridian-release-pipeline-qdz4vz2p/release output with spaces/MANIFEST.sha256
+[VERIFY] rebuilt  =/tmp/veridian-release-pipeline-qdz4vz2p/release output with spaces.verify/MANIFEST.sha256
+[VERIFY] artefacts: byte-identical across the rebuild (28 lines)
+[VERIFY] input pins: identical (toolchain/lockfile/ovmf/qemu/buildroot/features)
+[VERIFY] PASS — manifest reproduced byte-identical on the pinned inputs (28 artefacts)
+
+
+----------------------------------------------------------------------
+Ran 9 tests in 31.712s
+
+FAILED (failures=8)

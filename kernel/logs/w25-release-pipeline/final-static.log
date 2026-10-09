@@ -1,0 +1,30 @@
+BYTE-IDENTICAL to tested release implementation: tools/release.sh 849b5a0033351dfd84ab8f1a30ad2f8cbe23f74422e9ad0c8bce5b1fe81bf966
+BYTE-IDENTICAL to tested release implementation: tools/release_artifacts.py 3ebc1fc4fd29da4451258e61512709e8db22e3368b0d3a18c9c5d3879ffb04ed
+BYTE-IDENTICAL to tested release implementation: tools/build_d1_disk.py bdd7fc86b1be69e709970d4bfb0632d55dea27b528ba8c7fb9e641e0d5c80f54
+BYTE-IDENTICAL to tested release implementation: tools/release_test_fixtures.py 8bcbdf7d4089750cf2562d28aa61624cb042ffa1b294e54ae02833e7c32a3cdd
+BYTE-IDENTICAL to tested release implementation: tools/test-release-artifacts.py 70cc10e1ba4473cdbee3b4c548df40f9cad184cc3f76874732fb4ef68c5a9982
+BYTE-IDENTICAL to tested release implementation: tools/test-release-pipeline.py 2868486db89e4aeaaff187deaa89053ecd19d8c931ced01ac805283897187437
+BYTE-IDENTICAL to tested release implementation: tools/test-release-manifest.py 5715773101605fcabda3886bcf8d340ffb8f5a2eb573126ad49a4637dc2f03f5
+BYTE-IDENTICAL to tested release implementation: tools/manifest.py 0e2ff1a04b68ab4e8c3eed20367fa94de2e8b44b10c37609471ac0b427b5de62
+BYTE-IDENTICAL to tested release implementation: tools/manifest-roster.sh 6e7341bd49e54d1799c77ea24e513de27181395a80c2efc49e915f4cdb4cf2ea
+BYTE-IDENTICAL to tested release implementation: tools/test-manifest.py a993b9370332d03d0c88797b8eefa43c31b07956b168c449ea979837b7ac280b
+BYTE-IDENTICAL to tested release implementation: tools/test-manifest-runners.py 1f998be1406e5ad0530b0e729705bfaa24b2c767bddfeed64fc5825956d984d6
+BYTE-IDENTICAL to tested release implementation: tools/test-smoke-manifest.py 7a1fa440e3b8c1fcb58fddb690396f8c66b0cb9746156f22496dbe6351311a2c
+BYTE-IDENTICAL to tested release implementation: tools/test-verify-echo-readback.py c35fe93229a4ed939ca8734817242d6c2dd5c8520900bcba7e923d62eb672762
+BYTE-IDENTICAL to tested release implementation: tools/check-boot-smoke.sh f49cf6d2cdcf424abb6d9cd456c40e54a7220e33b5fdc465f7ac973dde4cd5a9
+BYTE-IDENTICAL to tested release implementation: tools/check-echo-readback.sh 8a11f043846aad44c6a2f71b50a0b30d4fbb59e2714dfc89ff0b771124760e12
+BYTE-IDENTICAL to tested release implementation: tools/verify-echo-readback.py 95ffdb351a8debd7c909b8717007ea556afbd2a2f15755f4e9b8c3c2af133c89
+BYTE-IDENTICAL to tested release implementation: tools/linux-guest/build.sh 5334e4eaa775632c316b69529f2ca573abe64246c79e24e2bc4074d96e30c6f6
+BYTE-IDENTICAL to tested release implementation: tools/linux-guest/defconfig ab786114fd4b586cdd1e4392a14443b87725442acf1e21adf6058baa53449368
+BYTE-IDENTICAL to tested release implementation: manifest/userland.toml 6bf7bfa096454649a15567f43f2eef852b6f5eb3ecd553ad805a66d0ea0656a5
+BYTE-IDENTICAL to tested release implementation: Cargo.lock 37f56940a57798b0202aa05aeff2e60a643e458c8cea09a778c2c24faf29d550
+BYTE-IDENTICAL to tested release implementation: rust-toolchain.toml bbd0cb7fcd20cc158cb8329d031c0c69afbb80b81ad3ea8bc55a0a8c0de9d0d7
+BYTE-IDENTICAL to tested release implementation: assist_engine/fixtures/stories260k.gguf 3c4a7c3a8313e00ae6a6b64df717828f4ba18391ea31ffb01abe9a2c4f7bb9a9
+BYTE-IDENTICAL to tested release implementation: kernel/tests/r01a-host/src/r42_3.rs b0ad816fe7502c10af36f4ba7caf09c1b9f413fd648dfd7c7acd8f9e5f0f6d5d
+BYTE-IDENTICAL to tested release implementation: CONTRIBUTING.md b5deb324afb94a16ae0cb43844367d0284a6967579e0936ebc6cf78738231e8e
+BYTE-IDENTICAL to tested release implementation: docs/ring0/RELEASE-1.0.md f45d9f98320d51b97c99c9bd09f1d5f16cebea594388b2f56aa6d82587e00e98
+Native UEFI inputs unchanged across late merge: bootloader
+Native UEFI inputs unchanged across late merge: shared
+PASS: one sorted ROWS admission and one END row retained after merge
+PASS: merged committed manifest equals re-derived surface, without any manual rebake
+PASS: every parent ABI amendment row preserved verbatim

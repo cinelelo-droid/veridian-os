@@ -1,0 +1,5 @@
+Actual repository model bytes: 1185344 sha256: 3c4a7c3a8313e00ae6a6b64df717828f4ba18391ea31ffb01abe9a2c4f7bb9a9
+Actual-model D1 bytes: 8388608 sha256: 556012f2499e92a69cd3132e0f555932543fcbdac76d2a2e009498c06bd921ab
+PASS: byte-identical to lane-base image with the same real model
+PASS: offline directory extents, fixed files, model bytes and padding
+BOUND: host disk construction/check only; no model inference or guest boot

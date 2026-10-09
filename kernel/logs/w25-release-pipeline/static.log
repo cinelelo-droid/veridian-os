@@ -1,0 +1,26 @@
+UNCHANGED vs lane base: kernel/src
+UNCHANGED vs lane base: shared
+UNCHANGED vs lane base: init
+UNCHANGED vs lane base: libveridian
+UNCHANGED vs lane base: vmm_smoke
+UNCHANGED vs lane base: bootloader
+UNCHANGED vs lane base: conformance
+UNCHANGED vs lane base: .github
+UNCHANGED: tools/manifest.py 0e2ff1a04b68ab4e8c3eed20367fa94de2e8b44b10c37609471ac0b427b5de62
+UNCHANGED: tools/manifest-roster.sh 6e7341bd49e54d1799c77ea24e513de27181395a80c2efc49e915f4cdb4cf2ea
+UNCHANGED: tools/check-boot-smoke.sh f49cf6d2cdcf424abb6d9cd456c40e54a7220e33b5fdc465f7ac973dde4cd5a9
+UNCHANGED: tools/check-echo-readback.sh 8a11f043846aad44c6a2f71b50a0b30d4fbb59e2714dfc89ff0b771124760e12
+UNCHANGED: tools/linux-guest/build.sh 5334e4eaa775632c316b69529f2ca573abe64246c79e24e2bc4074d96e30c6f6
+UNCHANGED: tools/linux-guest/defconfig ab786114fd4b586cdd1e4392a14443b87725442acf1e21adf6058baa53449368
+UNCHANGED: manifest/userland.toml 6bf7bfa096454649a15567f43f2eef852b6f5eb3ecd553ad805a66d0ea0656a5
+UNCHANGED: Cargo.lock 37f56940a57798b0202aa05aeff2e60a643e458c8cea09a778c2c24faf29d550
+UNCHANGED: rust-toolchain.toml bbd0cb7fcd20cc158cb8329d031c0c69afbb80b81ad3ea8bc55a0a8c0de9d0d7
+UNCHANGED: assist_engine/fixtures/stories260k.gguf 3c4a7c3a8313e00ae6a6b64df717828f4ba18391ea31ffb01abe9a2c4f7bb9a9
+UNCHANGED: all TCG runner script bytes
+CANONICAL RECIPE RETAINED: kernel_features
+CANONICAL RECIPE RETAINED: init_features
+CANONICAL RECIPE RETAINED: AGENT_RUSTFLAGS
+CANONICAL RECIPE RETAINED: INIT_RUSTFLAGS
+PASS: one ledger END row and one sorted ROWS admission
+PASS: canonical member stream 992 bytes / 21 rows / c2c48af5518db0d83ab43c43892ccf8b206efe1eec0291ecff4bb53b60d26722
+PASS: git diff --check and bash syntax are checked separately

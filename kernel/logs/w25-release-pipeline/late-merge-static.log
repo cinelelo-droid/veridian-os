@@ -1,0 +1,33 @@
+Union incoming first + retained local: .gitignore
+Union incoming first + retained local: TRACK-U-NATIVE-USERLAND.md
+Union incoming first + retained local: kernel/tests/r01a-host/src/lib.rs
+Union incoming first + retained local: docs/ring0/ABI-FREEZE-1.0.md
+Union incoming first + retained local: conformance/abi-freeze-1.0.manifest.txt
+TCB active cluster values: files / newline LoC / lexical unsafe lines / asm lines
+acpi [9, 3154, 13, 0]
+arch [25, 20576, 381, 94]
+cap [8, 19659, 28, 1]
+component [58, 18417, 0, 0]
+top-level [8, 7962, 95, 16]
+iommu [14, 9320, 53, 2]
+ipc [5, 2170, 5, 0]
+loader [4, 1035, 10, 0]
+mm [10, 7384, 68, 17]
+pci [5, 1339, 4, 1]
+platform [55, 42794, 0, 0]
+sched [8, 8841, 20, 13]
+syscall [5, 11965, 50, 0]
+virtio [35, 15354, 7, 0]
+vm [1, 363, 15, 0]
+total [250, 170333, 749, 144]
+Retained unique local HTML annotations: 36
+PASS: every parent module declaration, ROWS admission and ledger label preserved
+Production file byte-identical to incoming: kernel/src/arch/x86_64/idt.rs
+Production file byte-identical to incoming: kernel/src/arch/x86_64/interrupts.rs
+Production file byte-identical to incoming: kernel/src/arch/x86_64/ioapic.rs
+Production file byte-identical to incoming: kernel/src/arch/x86_64/mod.rs
+Production file byte-identical to incoming: kernel/src/arch/x86_64/smp.rs
+Production file byte-identical to incoming: kernel/src/arch/x86_64/timer.rs
+Production file byte-identical to incoming: kernel/src/mm/tlb.rs
+Production file byte-identical to incoming: kernel/src/syscall/abi.rs
+cap/space.rs and syscall/mod.rs are automatic three-way merges; no manual production edits

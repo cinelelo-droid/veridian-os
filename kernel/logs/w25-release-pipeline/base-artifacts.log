@@ -1,0 +1,16 @@
+test_large_real_model_image_remains_sector_aligned (__main__.ReleaseArtifactsTest.test_large_real_model_image_remains_sector_aligned) ... FAIL
+test_default_disk_bytes_remain_unchanged (__main__.ReleaseArtifactsTest.test_default_disk_bytes_remain_unchanged) ... ok
+test_pe_normalization_changes_only_stamps_and_guid_and_is_idempotent (__main__.ReleaseArtifactsTest.test_pe_normalization_changes_only_stamps_and_guid_and_is_idempotent) ... ok
+
+======================================================================
+FAIL: test_large_real_model_image_remains_sector_aligned (__main__.ReleaseArtifactsTest.test_large_real_model_image_remains_sector_aligned)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/release-pipeline-baseline-artifacts/test-release-artifacts.py", line 286, in test_large_real_model_image_remains_sector_aligned
+    self.assertEqual(len(image) % 512, 0)
+AssertionError: 375 != 0
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.247s
+
+FAILED (failures=1)
