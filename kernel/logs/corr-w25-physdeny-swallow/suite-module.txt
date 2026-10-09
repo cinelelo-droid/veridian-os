@@ -1,0 +1,44 @@
+Module-scoped suite runs at lane tip (post-freeze, sidecar absent at
+run time -- corr_bookkeeping resolves it in the records pass; see
+module-gates.txt for the post-sidecar 6/6).
+
+=== r_corr_w25_physdeny_swallow ===
+test r_corr_w25_physdeny_swallow::tests::corr_pcfxrev1_overflow_model ... ok
+test r_corr_w25_physdeny_swallow::tests::corr_defect_pins_verbatim ... ok
+test r_corr_w25_physdeny_swallow::tests::corr_pcfxrev1_deny_push_propagates ... ok
+test r_corr_w25_physdeny_swallow::tests::corr_window_identity ... ok
+test r_corr_w25_physdeny_swallow::tests::corr_bookkeeping ... FAILED
+test r_corr_w25_physdeny_swallow::tests::corr_scope_declared_surfaces_only ... ok
+test result: FAILED. 5 passed; 1 failed; 0 ignored; 0 measured; 14254 filtered out; finished in 0.11s
+
+=== r_rev_w25_fix_pci_config ===
+test r_rev_w25_fix_pci_config::tests::fpci10_dup_bdf ... ok
+test r_rev_w25_fix_pci_config::tests::fpci5_unique_claimant_crosscheck ... ok
+test r_rev_w25_fix_pci_config::tests::fpci1_restore_journaled ... ok
+test r_rev_w25_fix_pci_config::tests::defect_n_pcfxrev1_phys_deny_push_swallow ... ok
+test r_rev_w25_fix_pci_config::tests::fpci4_status_preserved ... ok
+test r_rev_w25_fix_pci_config::tests::fpci2_header_type_gate ... ok
+test r_rev_w25_fix_pci_config::tests::fpci8_bdf_bound ... ok
+test r_rev_w25_fix_pci_config::tests::rulings_stand_untouched ... ok
+test r_rev_w25_fix_pci_config::tests::fpci6_declared_count_bound ... ok
+test r_rev_w25_fix_pci_config::tests::fpci3_phys_deny ... ok
+test r_rev_w25_fix_pci_config::tests::fix_claims_and_censuses_rederived ... ok
+test r_rev_w25_fix_pci_config::tests::review_records_present ... ok
+test r_rev_w25_fix_pci_config::tests::merge_identity_and_fidelity ... ok
+test r_rev_w25_fix_pci_config::tests::lane_bookkeeping_and_ascii ... ok
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 14246 filtered out; finished in 0.05s
+
+=== r_fix_w25_pci_config ===
+test r_fix_w25_pci_config::tests::fix_declared_files ... ok
+test r_fix_w25_pci_config::tests::fix_pci10_dup_bdf_refused ... ok
+test r_fix_w25_pci_config::tests::fix_pci4_status_half_zeroed ... ok
+test r_fix_w25_pci_config::tests::fix_pci2_header_gate ... ok
+test r_fix_w25_pci_config::tests::fix_pci8_bdf_bound ... ok
+test r_fix_w25_pci_config::tests::fix_pci1_restore_journaled ... ok
+test r_fix_w25_pci_config::tests::fix_pci3_phys_deny ... ok
+test r_fix_w25_pci_config::tests::fix_pci5_trust_bounds ... ok
+test r_fix_w25_pci_config::tests::fix_scope_confined ... ok
+test r_fix_w25_pci_config::tests::fix_pci6_vector_bound ... ok
+test r_fix_w25_pci_config::tests::fix_defect_needles_gone ... ok
+test r_fix_w25_pci_config::tests::fix_bookkeeping ... ok
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 14248 filtered out; finished in 0.03s

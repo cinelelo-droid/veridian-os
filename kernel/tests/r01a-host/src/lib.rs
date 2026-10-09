@@ -11850,6 +11850,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_mount_setattr", /* Re-aim (corr-w25-mount-setattr): corr pin mod admitted sorted */
         "r_corr_w25_netlink_route", /* Re-aim (corr-w25-netlink-route): corr pin mod admitted sorted */
         "r_corr_w25_perf_event", /* Re-aim (corr-w25-perf-event): corr pin mod admitted sorted */
+        "r_corr_w25_physdeny_swallow", /* Re-aim (corr-w25-physdeny-swallow): corr pin mod admitted sorted */
         "r_corr_w25_pidfd", /* Re-aim (corr-w25-pidfd): corr pin mod admitted sorted */
         "r_corr_w25_pkeys", /* Re-aim (corr-w25-pkeys): corr pin mod admitted sorted */
         "r_corr_w25_posix_mq", /* Re-aim (corr-w25-posix-mq): corr pin mod admitted sorted */
@@ -13901,6 +13902,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-openat2-rev |", /* Re-aim (rev-w25-openat2): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-pci-config |", /* Re-aim (w25-audit-pci-config): this lane's ledger row admitted sorted */
         "| w25-pci-config-rev |", /* Re-aim (rev-w25-fix-pci-config): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| corr-w25-physdeny-swallow |", /* Re-aim (corr-w25-physdeny-swallow): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-perf-event |", /* Re-aim (w25-perf-event): this lane's ledger row admitted sorted */
         "| w25-perf-event-rev |", /* Re-aim (rev-w25-perf-event): review ledger row admitted pair-adjacent to the impl row */
         "| w25-perf-event-corr |", /* Re-aim (corr-w25-perf-event): corr ledger row admitted pair-adjacent to the impl row */
@@ -29757,3 +29759,22 @@ pub mod r_corr_w25_timer_genkey;
 // prior END-reaching reader carries the successor_admits hatch.
 /* Re-aim (w25-fix-component-parser): this lane's END decl */
 pub mod r_fix_w25_component_parser;
+
+
+// corr-w25-physdeny-swallow (`lane/corr-w25-physdeny-swallow`):
+// CORRECTIVE leg closing F-PCFX-REV-1 of rev-w25-fix-pci-config
+// (PR #753, merged tip 28e5a5942) -- `boot_resource_hints`'s
+// phys_deny build swallowed heapless push overflows via
+// `let _ =` x5, silently truncating the deny list past
+// MAX_PHYS_DENY_WINDOWS so register_phys_deny's fail-closed
+// could never fire. Heal: every push propagates through
+// `push_deny` -> PlatformError::DeviceCapacityExceeded; the
+// fn returns Result and the boot caller rejects the manifest
+// closed. Corr doc docs/tracku/CORR_W25_PHYSDENY_SWALLOW.md;
+// sidecar kernel/logs/solo-integration/corr-w25-physdeny-swallow.cmd.txt;
+// evidence kernel/logs/corr-w25-physdeny-swallow/; TRACK-U
+// +1 END row | corr-w25-physdeny-swallow |. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (corr-w25-physdeny-swallow): this lane's END decl */
+pub mod r_corr_w25_physdeny_swallow;

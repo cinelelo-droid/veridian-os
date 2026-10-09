@@ -357,7 +357,7 @@ Hostile re-verification of merge adaf5a7cf (w25-fix-pci-config chain) -- CLEAN 0
 
 | ID | Sev | Finding | Site | Fix lane | Status |
 |----|-----|---------|------|----------|--------|
-| F-PCFX-REV-1 | n | phys_deny push swallow -- a phys_deny-table-full push drops the denial silently (bounded; table is 16-deep) | platform/device_tree.rs phys_deny path | corr queued on next slot | OPEN |
+| F-PCFX-REV-1 | n | phys_deny push swallow -- a phys_deny-table-full push drops the denial silently (bounded; table is 16-deep) | platform/device_tree.rs phys_deny path | corr queued on next slot | MERGED (PR #757) |
 
 ### rev-w25-fix-untyped-retype (PR #754)
 
