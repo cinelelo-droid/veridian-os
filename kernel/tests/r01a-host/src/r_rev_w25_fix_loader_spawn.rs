@@ -79,7 +79,7 @@ const FIX_MERGE: &str = "5b3807f283af763d73c70182cc578f1b43ac8541";
 const FIX_MERGE_P1: &str = "587ba83875e3be3a25c2917d9bee4d17efec7f16";
 const FIX_MERGE_P2: &str = "38b8da375b0d3480be40c3032faaff609b8fe1d0";
 const FIX_LANE_HEAD: &str = "f0861070da985cc8650f3292fb9571730ad715b9";
-const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+const LANE_HEAD: &str = "6b38964cba8373e6fc6562f08158041033fa5097";
 
 const TRACKU: &str = "TRACK-U-NATIVE-USERLAND.md";
 const LIB_RS: &str = "kernel/tests/r01a-host/src/lib.rs";
