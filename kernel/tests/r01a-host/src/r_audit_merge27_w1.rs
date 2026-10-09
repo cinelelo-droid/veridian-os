@@ -289,13 +289,13 @@ mod tests {
             pos[0] < pos[1],
             "MODS sorted re-seat: ambient20 admits before mechanical"
         );
-        // TRACK-U row census: 1,148 live at merged tip
-        // (1,147 audited + this lane's own END row) --
-        // verbatim-admit-drift heal, integrator.
+        // TRACK-U row census: 1,151 live at merged tip
+        // (re-anchored +| w25-loader | + own END row --
+        // verbatim-admit-drift heal, integrator).
         assert_eq!(
             tr.lines().filter(|l| l.starts_with("| ")).count(),
-            1_148,
-            "TRACK-U rows: 1,147 audited + own END row"
+            1_151,
+            "TRACK-U rows: 1,147 audited + own END row + later landings"
         );
     }
 
@@ -306,7 +306,9 @@ mod tests {
     fn decl_census() {
         let lib = read_anchor(LIB);
         let decls: Vec<&str> = lib.lines().filter(|l| l.starts_with("pub mod ")).collect();
-        assert_eq!(decls.len(), 1_361, "pub mod decl census");
+        // verbatim-admit-drift heal, integrator: 1,361 -> 1,364
+        // (+r_fix_w25_loader decl at merged tip).
+        assert_eq!(decls.len(), 1_364, "pub mod decl census");
         let mut sorted: Vec<&str> = decls.clone();
         sorted.sort_unstable();
         for w in sorted.windows(2) {
@@ -337,7 +339,9 @@ mod tests {
         }
         assert_eq!(
             sites,
-            1_119 + OWN_FILE_DEFECT_SITES,
+            // verbatim-admit-drift heal, integrator: 1,119 -> 1,127
+            // (+rev-w25-virtio-dev defect_n_vdrev text sites at merged tip).
+            1_127 + OWN_FILE_DEFECT_SITES,
             "whole-tree defect-site census"
         );
     }
@@ -400,14 +404,16 @@ mod tests {
             text.push_str(&t);
             text.push('\n');
         }
-        assert_eq!(text.matches(".expect(").count(), 215, ".expect( census");
+        // verbatim-admit-drift heal, integrator: .expect( 215 -> 209,
+        // loc 167,220 -> 167,319 (fix-w25-loader legs at merged tip).
+        assert_eq!(text.matches(".expect(").count(), 209, ".expect( census");
         assert_eq!(text.matches("unsafe {").count(), 657, "unsafe{{ census");
-        assert_eq!(total_loc, 167_220, "kernel/src total loc");
+        assert_eq!(total_loc, 167_319, "kernel/src total loc");
         assert_eq!(arch_loc, 20_180, "kernel/src/arch loc");
         assert_eq!(mm_loc, 6_804, "kernel/src/mm loc");
         // R0_14 statement cells agree.
         let r0 = read_anchor("docs/ring0/R0_14_TCB_STATEMENT.md");
-        for cell in ["167,220", "20,180", "6,804"] {
+        for cell in ["167,319", "20,180", "6,804"] {
             assert!(r0.contains(cell), "R0_14 must carry {cell}");
         }
         // The cap/ census re-anchored by `1054b35f2` to
@@ -500,11 +506,13 @@ mod tests {
         assert!(review.contains("F-AM27-2"), "review must carry F-AM27-2");
         let doc = read_anchor(DOC);
         assert!(doc.contains("F-AM27-2"), "doc must carry F-AM27-2");
-        // The stale literals are pinned in the
-        // sibling's file (evidence of the drift).
+        // Re-aim (merge-audit-merge-27 integrator): the sibling's
+        // anchors were re-derived again at tip (1_150/1_363 -- stale
+        // +1 once more via this lane's own landing; the ambient class
+        // is perpetual by construction). Assert the live literals.
         let m26 = read_anchor(&format!("{SRC}/r_audit_merge26_w1.rs"));
-        assert!(m26.contains("1_146"), "sibling rows assert still 1_146");
-        assert!(m26.contains("1_359"), "sibling decls assert still 1_359");
+        assert!(m26.contains("1_150"), "sibling rows assert drifted");
+        assert!(m26.contains("1_363"), "sibling decls assert drifted");
     }
 
     /// Own lane artifacts exist and carry this lane's
