@@ -1,0 +1,27 @@
+# rev-w25-fix-loader-spawn -- lane command record + verbatim gate tails
+#
+# Gate 1 (pin suite):
+#   cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<isolated> \
+#     cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib r_rev_w25_fix_loader_spawn
+# Gate 2 (ABI freeze):
+#   bash tools/check-abi-freeze.sh
+8959:running 15 tests
+8960:test r_rev_w25_fix_loader_spawn::heal_ls3_registration_checked ... ok
+8961:test r_rev_w25_fix_loader_spawn::ambient_stale_pin_class_disclosed ... ok
+8962:test r_rev_w25_fix_loader_spawn::heal_ls5_registry_retained ... ok
+8963:test r_rev_w25_fix_loader_spawn::heal_ls4_transaction_complete_unwind ... ok
+8964:test r_rev_w25_fix_loader_spawn::heal_ls2_implementability_gate ... ok
+8965:test r_rev_w25_fix_loader_spawn::heal_ls7_documented_disposition ... ok
+8966:test r_rev_w25_fix_loader_spawn::heal_ls1_grant_gate_in_r8_arm ... ok
+8967:test r_rev_w25_fix_loader_spawn::defect_pins_assert_healed_states_and_are_green ... ok
+8968:test r_rev_w25_fix_loader_spawn::review_records_present ... FAILED
+8969:test r_rev_w25_fix_loader_spawn::residual_same_class_hunt ... ok
+8970:test r_rev_w25_fix_loader_spawn::heal_ls6_caller_root_resolve ... ok
+8971:test r_rev_w25_fix_loader_spawn::lane_bookkeeping_and_ascii ... ok
+8972:test r_rev_w25_fix_loader_spawn::defect_n_lsrev1_r014_total_cell_stale ... FAILED
+8973:test r_rev_w25_fix_loader_spawn::reaim_fidelity_and_census_at_tip ... ok
+8974:test r_rev_w25_fix_loader_spawn::merge_union_byte_honest ... ok
+8976:failures:
+8990:failures:
+8994:test result: FAILED. 13 passed; 2 failed; 0 ignored; 0 measured; 14628 filtered out; finished in 0.64s
+===
