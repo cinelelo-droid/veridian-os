@@ -616,10 +616,10 @@ mod tests {
     fn census_cells_live_at_merge() {
         let tracker = read_anchor(TRACKER);
         let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
-        assert_eq!(rows, 1_196, "TRACK-U row census drifted");
+        assert_eq!(rows, 1_197, "TRACK-U row census drifted"); /* Re-aim (corr-w25-fix-irq-ipi-rev): +1 END row at corr head */
         let lib = read_anchor(LIB_RS);
         let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
-        assert_eq!(decls, 1_409, "lib.rs decl census drifted");
+        assert_eq!(decls, 1_410, "lib.rs decl census drifted"); /* Re-aim (corr-w25-fix-irq-ipi-rev): +1 pub mod decl at corr head */
         let mut sites = 0usize;
         let mut stack = vec![repo_root().join("kernel/tests/r01a-host/src")];
         while let Some(d) = stack.pop() {
@@ -635,7 +635,7 @@ mod tests {
         }
         assert_eq!(sites, 1_318, "defect-site census drifted");
         let loc = dir_loc(&repo_root().join("kernel/src"));
-        assert_eq!(loc, 170_970, "kernel/src loc census drifted");
+        assert_eq!(loc, 171_037, "kernel/src loc census drifted"); /* Re-aim (corr-w25-fix-irq-ipi-rev): +67 loc over the three F-IIRQ heals at corr head */
         let scope: usize = [
             "kernel/src/arch/x86_64/idt.rs",
             "kernel/src/arch/x86_64/interrupts.rs",
@@ -656,7 +656,7 @@ mod tests {
         .iter()
         .map(|f| wc_loc(&read_anchor(f)))
         .sum();
-        assert_eq!(scope, 26_123, "audit scope census drifted");
+        assert_eq!(scope, 26_190, "audit scope census drifted"); /* Re-aim (corr-w25-fix-irq-ipi-rev): +67 in the 15-file audit scope (interrupts/ioapic/smp/tlb heals) at corr head */
     }
 
     /// This review's own bookkeeping: sorted MODS admit + pair-adjacent

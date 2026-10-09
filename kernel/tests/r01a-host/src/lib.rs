@@ -11893,6 +11893,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_fileio_persist", /* Re-aim (corr-w25-fileio-persist): corr pin mod admitted sorted */
         "r_corr_w25_fifo_pipe", /* Re-aim (corr-w25-fifo-pipe): corr pin mod admitted sorted */
         "r_corr_w25_fix_capspace_rev", /* Re-aim (corr-w25-fix-capspace-rev): corr pin mod admitted sorted */
+        "r_corr_w25_fix_irq_ipi_rev", /* Re-aim (corr-w25-fix-irq-ipi-rev): corr pin mod admitted sorted */
         "r_corr_w25_fix_tlb_rev", /* Re-aim (corr-w25-fix-tlb-rev): corr pin mod admitted sorted */
         "r_corr_w25_fix_vspace_ucv", /* Re-aim (corr-w25-fix-vspace-ucv): corr pin mod admitted sorted */
         "r_corr_w25_fork_exec", /* Re-aim (corr-w25-fork-exec): corr pin mod admitted sorted */
@@ -13333,6 +13334,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| fabric-hygiene |", /* Re-aim (fabric-hygiene): this lane's ledger row admitted sorted */
         "| fix-irq-ipi |", /* Re-aim (fix-irq-ipi): this lane's ledger row admitted sorted */
         "| rev-w25-fix-irq-ipi |", /* Re-aim (rev-w25-fix-irq-ipi): review ledger row admitted (pair-adjacent to the impl row) */
+        "| corr-w25-fix-irq-ipi-rev |", /* Re-aim (corr-w25-fix-irq-ipi-rev): corr ledger row admitted (pair-adjacent to the rev row) */
         "| fix-w25-fault-entry |", /* Re-aim (fix-w25-fault-entry): this lane's ledger row admitted sorted */
         "| fp-rev-1 |",
         "| g17-assistant-mutate |",
@@ -30225,3 +30227,15 @@ pub mod r_fix_w25_vspace_memory;
 // TRACK-U +1 END row | w25-loader-spawn-rev |. Decl at
 // END -- every prior decl before it.
 pub mod r_rev_w25_fix_loader_spawn;
+// Lane corr-w25-fix-irq-ipi-rev: corrective leg healing the three OPEN
+// findings of the rev-w25-fix-irq-ipi hostile re-verification (merged
+// PR #781, tip 68ae03710) -- F-IIRQ-REV-1 lock-free exception prints,
+// F-IIRQ-REV-2 bounded ICR wait in the non-topology TLB sender,
+// F-IIRQ-REV-3 IRQ_LINE_LEVEL store inside the masked hold. Corr doc
+// docs/tracku/CORR_W25_FIX_IRQ_IPI_REV.md; sidecar kernel/logs/
+// solo-integration/corr-w25-fix-irq-ipi-rev.cmd.txt; evidence
+// kernel/logs/corr-w25-fix-irq-ipi-rev/; TRACK-U +1 END row
+// | corr-w25-fix-irq-ipi-rev |. Decl at END -- every prior END-reaching
+// reader carries the successor_admits hatch.
+/* Re-aim (corr-w25-fix-irq-ipi-rev): this lane's END decl */
+pub mod r_corr_w25_fix_irq_ipi_rev;

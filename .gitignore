@@ -3293,3 +3293,12 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/fix-w25-vspace-memory/**/*.log
 !kernel/logs/fix-w25-vspace-memory/**/*.txt
 !kernel/logs/solo-integration/fix-w25-vspace-memory.cmd.txt
+# corr-w25-fix-irq-ipi-rev evidence dir (the corrective leg healing the
+# rev-w25-fix-irq-ipi OPEN findings); brace line kept verbatim for the
+# sibling convention, unbraced twins carry the real negation on git 2.34.1:
+!kernel/logs/corr-w25-fix-irq-ipi-rev/**/*.{log,txt}
+!kernel/logs/corr-w25-fix-irq-ipi-rev/**/*.log
+!kernel/logs/corr-w25-fix-irq-ipi-rev/**/*.txt
+# corr-w25-fix-irq-ipi-rev sidecar rides kernel/logs/solo-integration/
+# (not the lane's own dir):
+!kernel/logs/solo-integration/corr-w25-fix-irq-ipi-rev.cmd.txt
