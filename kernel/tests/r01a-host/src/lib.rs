@@ -12280,6 +12280,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_file_mmap", /* Re-aim (rev-w25-file-mmap): review pin mod admitted sorted */
         "r_rev_w25_fifo_pipe", /* Re-aim (rev-w25-fifo-pipe): review pin mod admitted sorted */
         "r_rev_w25_fileio_persist", /* Re-aim (rev-w25-fileio-persist): review pin mod admitted sorted */
+        "r_rev_w25_fix_vspace_ucv", /* Re-aim (rev-w25-fix-vspace-ucv): review pin mod admitted sorted */
         "r_rev_w25_fork_exec", /* Re-aim (rev-w25-fork-exec): review pin mod admitted sorted */
         "r_rev_w25_fspick", /* Re-aim (rev-w25-fspick): review pin mod admitted sorted */
         "r_rev_w25_fsync_dir", /* Re-aim (rev-w25-fsync-dir): review pin mod admitted sorted */
@@ -13725,6 +13726,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-fifo-pipe-rev |", /* Re-aim (rev-w25-fifo-pipe): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-fileio-persist |", /* Re-aim (w25-fileio-persist): this lane's ledger row admitted sorted */
         "| w25-fileio-persist-rev |", /* Re-aim (rev-w25-fileio-persist): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-fix-vspace-ucv-rev |", /* Re-aim (rev-w25-fix-vspace-ucv): review ledger row admitted sorted */
         "| w25-fork-exec |", /* Re-aim (w25-fork-exec): this lane's ledger row admitted sorted */
         "| w25-fork-exec-rev |", /* Re-aim (rev-w25-fork-exec): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-fspick |", /* Re-aim (w25-fspick): this lane's ledger row admitted sorted */
@@ -29035,3 +29037,15 @@ pub mod r_fix_w25_ucv_aliasing;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (fix-w25-broker-dropbomb): this lane's END decl */
 pub mod r_fix_w25_broker_dropbomb;
+
+// Lane `rev-w25-fix-vspace-ucv`: the hostile independent
+// review of the w25-sys2-vspace + w25-ucv-aliasing kernel-fix
+// merges (PRs #711 + #712, merged-tip 8c72766ae). Doc
+// docs/tracku/reviews/w25-fix-vspace-ucv.md; sidecar
+// kernel/logs/solo-integration/rev-w25-fix-vspace-ucv.cmd.txt;
+// evidence kernel/logs/rev-w25-fix-vspace-ucv/; TRACK-U +1
+// END row | w25-fix-vspace-ucv-rev |. Decl at END -- every
+// prior END-reaching reader carries the successor_admits
+// hatch.
+/* Re-aim (rev-w25-fix-vspace-ucv): this lane's END decl */
+pub mod r_rev_w25_fix_vspace_ucv;

@@ -1,0 +1,22 @@
+# PAGE_TABLE_EDIT_LOCK acquisitions (all files)
+kernel/src/pci/ecam.rs:329:    let _page_table_edit = crate::mm::vmm::PAGE_TABLE_EDIT_LOCK.lock();
+kernel/src/mm/vmm.rs:926:        let _page_table_edit = PAGE_TABLE_EDIT_LOCK.lock();
+kernel/src/mm/vmm.rs:1098:        let _page_table_edit = PAGE_TABLE_EDIT_LOCK.lock();
+kernel/src/mm/vmm.rs:1164:        let _page_table_edit = PAGE_TABLE_EDIT_LOCK.lock();
+kernel/src/mm/vmm.rs:1205:        let _page_table_edit = PAGE_TABLE_EDIT_LOCK.lock();
+kernel/src/mm/vmm.rs:1271:        let _page_table_edit = PAGE_TABLE_EDIT_LOCK.lock();
+kernel/src/mm/vmm.rs:1301:        let _page_table_edit = PAGE_TABLE_EDIT_LOCK.lock();
+kernel/src/mm/vmm.rs:1389:        let _page_table_edit = PAGE_TABLE_EDIT_LOCK.lock();
+kernel/src/mm/vmm.rs:2404:    let _edit = PAGE_TABLE_EDIT_LOCK.lock();
+kernel/src/mm/vmm.rs:2778:    let _edit = PAGE_TABLE_EDIT_LOCK.lock();
+kernel/src/mm/usercopy.rs:221:    let _edit = crate::mm::vmm::PAGE_TABLE_EDIT_LOCK.lock();
+
+# *_no_flush external callers
+kernel/src/iommu/amd_vi.rs:581:            vmm.map_page_no_flush(VirtAddr::new(virt), PhysAddr::new(phys), flags)
+kernel/src/iommu/intel_vtd.rs:1764:                .map_page_no_flush(VirtAddr::new(virt), PhysAddr::new(phys), flags)
+kernel/src/pci/ecam.rs:332:        vmm.map_page_no_flush(virt, PhysAddr::new(page_phys), flags)
+kernel/src/pci/ecam.rs:344:            let _ = vmm.unmap_page_no_flush(virt);
+kernel/src/mm/vmm.rs:1274:            .unmap_page_no_flush(virt)
+kernel/src/mm/mod.rs:176:        vmm.map_page_no_flush(lapic_virt, lapic_phys, mmio_flags)
+kernel/src/mm/mod.rs:181:        vmm.map_page_no_flush(ioapic_virt, ioapic_phys, mmio_flags)
+kernel/src/mm/mod.rs:336:        vmm.map_page_no_flush(VirtAddr::new(virt_u), PhysAddr::new(phys_u), flags)

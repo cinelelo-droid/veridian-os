@@ -1,0 +1,16 @@
+# P1 merge kernel/src delta (git diff --name-only 1377e7e12^1 1377e7e12 -- kernel/src/)
+kernel/src/mm/vmm.rs
+kernel/src/syscall/mod.rs
+
+# P2 merge kernel/src delta (git diff --name-only a5986f5bd^1 a5986f5bd -- kernel/src/)
+kernel/src/arch/x86_64/idt.rs
+kernel/src/arch/x86_64/interrupts.rs
+kernel/src/arch/x86_64/syscall.rs
+kernel/src/mm/usercopy.rs
+kernel/src/mm/vmm.rs
+
+# merges present on HEAD
+8c72766ae audit-ledger: rulings on F-PU-5 (FIXABLE — panic-on-error-arm defect class, F-SYS2-4 precedent) + F-PU-6 (CONDITIONAL-BENIGN — honest cannot-recover invariant); rev-w25-fix-vspace-ucv lane noted
+ed46f4eb8 audit-ledger: F-PU-2/3/4 -> MERGED via PR #712 (InterruptFrame &mut, UsercopyRecoveryCell AtomicU64 + ordered publication, table_at shared/mut split 17+21)
+4c1ac8792 heal (integrator, verbatim-admit-drift): R0_14 total re-derived post PR #712 -- kernel/src 166,717 (+157 ucv-aliasing legs), unsafe{ 658 (-1), files 250 / asm 144
+d4fa290bb heal (integrator): close residual merge markers in lib.rs + .gitignore from PR #712 union -- both END decls (sys2-vspace then ucv-aliasing) + both lane negation blocks kept verbatim
