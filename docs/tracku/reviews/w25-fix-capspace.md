@@ -203,3 +203,44 @@ bytes -- review, not patch. Zero edits to the reviewed
 lane's files: the stale pins and the inverted comment are
 recorded, not rewritten (a corr leg / integrator heal owns
 the re-aims).
+
+## Corrective addendum (corr-w25-fix-capspace-rev)
+
+Lane `corr-w25-fix-capspace-rev` (branch
+`corr/w25-fix-capspace-rev`, PR base `wave1/integration`)
+closed all five findings. All are n/nn class --
+narrative/accounting disclosures; the F-CS-1..3 production
+heals verified CORRECT above are untouched. The corr pin
+module `kernel/tests/r01a-host/src/
+r_corr_w25_fix_capspace_rev.rs` re-derives every healed
+state host-side; the five `defect_*_w25cfx_rev*` pins in
+this lane's pin file flip green at the corr head.
+
+| id | status | closure |
+|----|--------|---------|
+| F-CFX-REV-1 | CLOSED | the three F-CS-3 comment blocks in `kernel/src/cap/space.rs` no longer claim permanent retention / fail-closed; they name the honest direction -- `saturating_add` drops increments past u32::MAX so the stored count under-counts true refs and unwinds to 0 EARLY (fail-open), and the only defended property is never-wrap-in-one-step |
+| F-CFX-REV-2 | CLOSED | all four stale binds re-aimed, each tagged `Re-aim (corr-w25-fix-capspace-rev)`: `r_fix_w25_capspace::fix_audit_pin_untouched_and_flips` now asserts the audit pin's healed needles (retired < advance, minted_edge + `match cnode.insert`, dins_pos < rm_pos, saturating forms); `r39_2_audit` parity cite binds `saturating_add(1)`; `r39_2_corr` needles `saturating_add(1)`; `r_cnode_rev1` binds the flat `letminted_edge=cap.cdt_node==CDT_NODE_NONE;` + `matchcnode.insert(slot,cap)` shape |
+| F-CFX-REV-3 | CLOSED | the `alloc_node` comment in `kernel/src/cap/cdt.rs` now discloses the retired-head premise is unreachable under single-init (the retired free arm never pushes; `init` runs once pre-retirement) -- honest dead-code hardening, and the comment notes the audit's F-CS-1 severity was overstated |
+| F-CFX-REV-4 | CLOSED | the `free_node` RETIRED arm no longer carries `self.count -= 1` -- a permanently-unreachable ghost stays counted, park-convention parity with the skip loop (the code alignment the dispatch preferred over a disclosure) |
+| F-CFX-REV-5 | CLOSED | the TRACK-U `| w25-capspace |` row now declares the live count -- 11 `#[test]` fns in `r_fix_w25_capspace.rs` |
+
+Defect pins: `defect_n_w25cfx_rev1_saturate_comment_direction`,
+`defect_n_w25cfx_rev2_reaim_residuals`,
+`defect_nn_w25cfx_rev3_skip_loop_premise_vacuous`,
+`defect_nn_w25cfx_rev4_retired_count_asymmetry`,
+`defect_nn_w25cfx_rev5_fix_row_test_count_stale` -- all five
+assert FIXED states and all five verified green at the corr
+head (module tail in
+`kernel/logs/corr-w25-fix-capspace-rev/defect-flips.txt`).
+
+Census re-anchors inside `r_rev_w25_fix_capspace.rs`
+(`rev_census_cells_rederived`): this lane's deliverables
+legitimately move the live-count cells -- TRACK-U rows
+1,152 -> 1,153, `pub mod` decls 1,365 -> 1,366, cap-scope
+8-file lines 19,162 -> 19,181 (the healed comment text
+adds lines). Each re-anchored cell is tagged
+`Re-aim (corr-w25-fix-capspace-rev)`, the same
+verbatim-admit-drift class the integrator owns at merge.
+The defect-site cell stands at 1,136 (the corr module
+builds its pin-name needles without spelling the
+defect-pin fn-prefix literal).

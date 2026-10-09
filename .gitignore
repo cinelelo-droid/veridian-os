@@ -2884,3 +2884,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # corr-w25-virtio-dev-rev sidecar rides kernel/logs/
 # solo-integration/ (not the lane's own dir):
 !kernel/logs/solo-integration/corr-w25-virtio-dev-rev.cmd.txt
+
+# corr-w25-fix-capspace-rev evidence + sidecar
+!kernel/logs/corr-w25-fix-capspace-rev/**/*.{log,txt}
+!kernel/logs/corr-w25-fix-capspace-rev/**/*.log
+!kernel/logs/corr-w25-fix-capspace-rev/**/*.txt
+!kernel/logs/solo-integration/corr-w25-fix-capspace-rev.cmd.txt

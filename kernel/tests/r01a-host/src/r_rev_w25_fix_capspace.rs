@@ -550,17 +550,23 @@ mod tests {
         let tr = read_anchor(TRACKER);
         // Re-aim (merge-rev-w25-fix-capspace integrator): 1,152 live
         // (1,151 pre-merge tip + own END row).
+        // Re-aim (corr-w25-fix-capspace-rev): 1,154 live
+        // (+1 corr END row over the post-#738 base anchor at
+        // 1,153; the w25-capspace row's count fix is an in-place
+        // edit, no row added).
         assert_eq!(
             tr.lines().filter(|l| l.starts_with("| ")).count(),
-            1_153,
+            1_154,
             "TRACK-U row census drifted"
         );
         let lib = read_anchor(LIB_RS);
         // Re-aim (merge-rev-w25-fix-capspace integrator): 1,365 live
         // (1,364 pre-merge tip + own decl).
+        // Re-aim (corr-w25-fix-capspace-rev): 1,367 live (+1 corr
+        // decl over the post-#738 base anchor at 1,366).
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_366,
+            1_367,
             "pub mod decl census drifted"
         );
         let mut sites = 0usize;
@@ -574,6 +580,10 @@ mod tests {
         // Re-aim (merge-rev-w25-fix-capspace integrator): 1,136 live
         // (1,130 pre-merge tip + this lane's 6 sites: 5 authored
         // defect pins + 1 self-referential census-code mention).
+        // Re-aim (post-#738 integrator): 1,138 live (+2
+        // corr-w25-virtio-dev-rev module self-referential sites;
+        // corr-w25-fix-capspace-rev adds zero -- its pin-name
+        // needles never spell the defect-pin fn-prefix literal).
         assert_eq!(
             sites, 1_138,
             "defect-site census drifted"
@@ -592,7 +602,10 @@ mod tests {
         .iter()
         .map(|f| loc_wc(f))
         .sum();
-        assert_eq!(scope, 19_162, "cap-scope line census drifted");
+        // Re-aim (corr-w25-fix-capspace-rev): 19,181 live (+19 -- the
+        // F-CFX-REV-1/3/4 honest-direction and premise disclosures
+        // add comment/arm lines inside cdt.rs + space.rs).
+        assert_eq!(scope, 19_181, "cap-scope line census drifted");
     }
 
     /// This lane's own bookkeeping: doc shape + ids + ASCII,
