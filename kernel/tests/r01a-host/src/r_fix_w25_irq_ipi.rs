@@ -55,7 +55,7 @@ mod tests {
     /// literal lane window `LANE_FORK..LANE_HEAD`, never a
     /// moving HEAD or a merge-base. Sentinel until the
     /// records commit lands, then frozen to its sha.
-    const LANE_HEAD: &str = "TBD-UNSET";
+    const LANE_HEAD: &str = "a54312721571f1b41cabfd93324c6d4afca8d442";
     /// The integration tip this lane branched off --
     /// `wave1/integration` at dispatch (`624d53a4e`, the
     /// w25-audit-irq-ipi merge).
