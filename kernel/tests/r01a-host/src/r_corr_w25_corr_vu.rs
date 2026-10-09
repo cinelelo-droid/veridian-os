@@ -91,7 +91,7 @@ mod tests {
     /// literal lane window `a31977f03..LANE_HEAD`, never a
     /// moving HEAD or a merge-base. Placeholder until the
     /// records commit lands, then frozen to its sha.
-    const LANE_HEAD: &str = "PENDING";
+    const LANE_HEAD: &str = "4b7878689";
     /// The wave1-integration tip this lane branches off --
     /// the authored window's start (carries the review's
     /// PR-#717 merge).

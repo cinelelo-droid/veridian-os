@@ -29120,3 +29120,14 @@ pub mod r_rev_w25_broker_dropbomb;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (w25-audit-mega2): this lane's END decl */
 pub mod r_audit_mega2;
+
+// Lane `corr-w25-corr-vu`: the corrective leg closing
+// F-CVU-REV-1/2/3 from the rev-w25-corr-vu review
+// (PR #717, merged at wave1-integration tip a31977f03).
+// Doc docs/tracku/CORR_W25_CORR_VU.md; sidecar
+// kernel/logs/solo-integration/corr-w25-corr-vu.cmd.txt;
+// evidence kernel/logs/corr-w25-corr-vu/; TRACK-U +1 END
+// row | corr-w25-corr-vu |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (corr-w25-corr-vu): this lane's END decl */
+pub mod r_corr_w25_corr_vu;
