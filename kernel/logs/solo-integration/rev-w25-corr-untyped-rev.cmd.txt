@@ -42,27 +42,26 @@ $ cd /tmp && RUST_MIN_STACK=16777216 \
     cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml \
     --lib r_rev_w25_corr_untyped_rev
 
-(content-commit run -- pre-freeze state: 9 ok / 5 fail; the 5 = the 3
-expected-red defect pins + lane_bookkeeping_and_ascii LANE_HEAD
-pending + review_records_present sidecar pending; post-freeze run
-rides the records-pin commit tail below)
+(post-freeze run at the records-pin commit -- 11 green pins pass;
+the 3 failures are the expected-red defect_* pins asserting the
+corrected states for F-CUR-REV-1/2/3)
 
 running 14 tests
 test r_rev_w25_corr_untyped_rev::tests::defect_n_w25curx_rev3_audit_untyped_re_anchored ... FAILED
 test r_rev_w25_corr_untyped_rev::tests::defect_pin_flips_true_healed ... ok
 test r_rev_w25_corr_untyped_rev::tests::defect_nn_w25curx_rev2_ivrs_arm_unregistered ... FAILED
 test r_rev_w25_corr_untyped_rev::tests::hostile_probes_hold ... ok
-test r_rev_w25_corr_untyped_rev::tests::lane_bookkeeping_and_ascii ... FAILED
-test r_rev_w25_corr_untyped_rev::tests::review_records_present ... FAILED
 test r_rev_w25_corr_untyped_rev::tests::abi_freeze_gate_and_amendments ... ok
-test r_rev_w25_corr_untyped_rev::tests::merge_identity_and_fidelity ... ok
+test r_rev_w25_corr_untyped_rev::tests::review_records_present ... ok
 test r_rev_w25_corr_untyped_rev::tests::defect_m_w25curx_rev1_urt_rev1_decl_eaten ... FAILED
+test r_rev_w25_corr_untyped_rev::tests::lane_bookkeeping_and_ascii ... ok
 test r_rev_w25_corr_untyped_rev::tests::fur_rev4_chunk_bound ... ok
-test r_rev_w25_corr_untyped_rev::tests::fur_rev1_guard_coverage ... ok
 test r_rev_w25_corr_untyped_rev::tests::fur_rev2_quota_exact ... ok
+test r_rev_w25_corr_untyped_rev::tests::fur_rev1_guard_coverage ... ok
 test r_rev_w25_corr_untyped_rev::tests::census_cells_live_at_merge ... ok
+test r_rev_w25_corr_untyped_rev::tests::merge_identity_and_fidelity ... ok
 test r_rev_w25_corr_untyped_rev::tests::tracku_dedup_integrity ... ok
-test result: FAILED. 9 passed; 5 failed; 0 ignored; 0 measured; 14341 filtered out
+test result: FAILED. 11 passed; 3 failed; 0 ignored; 0 measured; 14341 filtered out; finished in 10.39s
 
 $ bash tools/check-abi-freeze.sh
 PASS (regen provenance @ ecf5fd01e99b) (amendment-backed drift): 2 drifted row(s) covered by 1 new marker(s)
