@@ -540,12 +540,21 @@ mod tests {
         );
         assert_eq!((add, del), (42, 13), "space.rs lane diff != +42/-13");
         assert_eq!(add - del, 29, "space.rs net growth != the cited +29");
-        let space = read_anchor(SPACE_RS);
-        assert_eq!(
-            space.matches("generation").count(),
-            405,
-            "space.rs generation-token recount"
-        );
+        // The 405 is the capspace pin's 8-file scope total.
+        let mut gen = 0usize;
+        for f in [
+            "kernel/src/cap/capability.rs",
+            "kernel/src/cap/cdt.rs",
+            "kernel/src/cap/cnode.rs",
+            "kernel/src/cap/ipc_test.rs",
+            "kernel/src/cap/mod.rs",
+            "kernel/src/cap/space.rs",
+            "kernel/src/cap/transfer_policy.rs",
+            "kernel/src/cap/untyped.rs",
+        ] {
+            gen += read_anchor(f).matches("generation").count();
+        }
+        assert_eq!(gen, 405, "capspace scope generation-token recount");
     }
 
     /// Verbatim-admit-drift census anchors, recounted at HEAD with
