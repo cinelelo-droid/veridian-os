@@ -263,23 +263,29 @@ mod tests {
         assert_eq!(loader.lines().count(), 5_497, "loader.rs live recount");
         assert!(3840 + 212 <= 4096, "armed band covers demand 212");
         assert!(loader.contains("staging demand"));
-        // TRACK-U row census at this lane's head:
-        // 1,130 at audited tip + this lane's own END row.
+        // TRACK-U row census re-anchored at merged tip:
+        // 1,130 at audited tip + this lane's own END row
+        // + | w25-corr-vu-rev | (PR #717) + | w25-broker-
+        // dropbomb-rev | (PR #719) merged after this lane's
+        // fork -- verbatim-admit-drift heal (integrator).
         assert_eq!(
             tr.lines().filter(|l| l.starts_with("| ")).count(),
-            1_131,
-            "TRACK-U rows: 1,130 at audited tip + this lane's own"
+            1_133,
+            "TRACK-U rows: 1,130 audited + own + corr-vu-rev + broker-dropbomb-rev"
         );
     }
 
-    /// `pub mod` decl census: 1,343 at the audited tip
-    /// (+8 window lane decls over base, #709 records-
-    /// only flat) + 1 this lane = 1,344 live.
+    /// `pub mod` decl census re-anchored at merged tip:
+    /// 1,343 at the audited tip (+8 window lane decls over
+    /// base, #709 records-only flat) + 1 this lane + 2
+    /// post-fork rev decls (r_rev_w25_corr_vu #717,
+    /// r_rev_w25_broker_dropbomb #719) = 1,346 live.
+    /// verbatim-admit-drift heal (integrator).
     #[test]
     fn decl_census() {
         let lib = read_anchor(LIB);
         let decls: Vec<&str> = lib.lines().filter(|l| l.starts_with("pub mod ")).collect();
-        assert_eq!(decls.len(), 1_344, "pub mod decl census");
+        assert_eq!(decls.len(), 1_346, "pub mod decl census");
         let mut sorted: Vec<&str> = decls.clone();
         sorted.sort_unstable();
         for w in sorted.windows(2) {
@@ -303,8 +309,10 @@ mod tests {
     }
 
     /// Defect-pin census verbatim: 1,097 `fn defect_`
-    /// text sites at the audited tip + this file's
-    /// own authored sites.
+    /// text sites at the audited tip + 5 post-fork sites
+    /// (rev-w25-corr-vu + rev-w25-broker-dropbomb pin
+    /// files) + this file's own authored sites.
+    /// verbatim-admit-drift heal (integrator).
     #[test]
     fn defect_states_verbatim() {
         let mut sites = 0usize;
@@ -317,7 +325,7 @@ mod tests {
         }
         assert_eq!(
             sites,
-            1_097 + OWN_FILE_DEFECT_SITES,
+            1_102 + OWN_FILE_DEFECT_SITES,
             "whole-tree defect-site census"
         );
     }
