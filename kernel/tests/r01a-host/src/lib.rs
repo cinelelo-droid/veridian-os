@@ -11616,6 +11616,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_merge38", /* Re-aim (audit-merge-38): this lane's pin mod admitted sorted */
         "r_audit_merge39", /* Re-aim (audit-merge-39): this lane's pin mod admitted sorted */
         "r_audit_merge40", /* Re-aim (audit-merge-40): this lane's pin mod admitted sorted */
+        "r_audit_pci_config", /* Re-aim (w25-audit-pci-config): this lane's pin mod admitted sorted */
         "r_audit_pio_effects", /* Re-aim (w25-audit-pio-effects): this lane's pin mod admitted sorted */
         "r_audit_pmint", /* Re-aim (audit-pm-internals): this lane's mod admitted sorted */
         "r_audit_registry2", /* Re-aim (audit-registry-2): this lane's mod admitted sorted */
@@ -13873,6 +13874,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-netlink-route |", /* Re-aim (corr-w25-netlink-route): corr ledger row admitted sorted (pair-adjacent to the review row) */
         "| w25-openat2 |", /* Re-aim (w25-openat2): this lane's ledger row admitted sorted */
         "| w25-openat2-rev |", /* Re-aim (rev-w25-openat2): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-pci-config |", /* Re-aim (w25-audit-pci-config): this lane's ledger row admitted sorted */
         "| w25-perf-event |", /* Re-aim (w25-perf-event): this lane's ledger row admitted sorted */
         "| w25-perf-event-rev |", /* Re-aim (rev-w25-perf-event): review ledger row admitted pair-adjacent to the impl row */
         "| w25-perf-event-corr |", /* Re-aim (corr-w25-perf-event): corr ledger row admitted pair-adjacent to the impl row */
@@ -29522,3 +29524,19 @@ pub mod r_rev_w25_fix_loader;
 // hatch.
 /* Re-aim (w25-audit-pio-effects): this lane's END decl */
 pub mod r_audit_pio_effects;
+
+// w25-audit-pci-config (`lane/w25-audit-pci-config`):
+// record-only exhaustive audit of PCI enumeration +
+// config-space machinery -- capability-chain walkers,
+// BAR sizing probes, ECAM bounds, MSI/MSI-X parse,
+// enumeration trust, partial-consume -- at pin point
+// 7a7fc467e. Audit doc docs/audits/AUDIT-PCI-CONFIG-W1.md;
+// findings docs/tracku/reviews/w25-pci-config.md; lane
+// card docs/tracku/AUDIT_PCI_CONFIG_W1.md; sidecar
+// kernel/logs/solo-integration/audit-pci-config.cmd.txt;
+// evidence kernel/logs/audit-pci-config/; TRACK-U
+// +1 END row | w25-pci-config |. Decl at END -- every
+// prior END-reaching reader carries the successor_admits
+// hatch.
+/* Re-aim (w25-audit-pci-config): this lane's END decl */
+pub mod r_audit_pci_config;
