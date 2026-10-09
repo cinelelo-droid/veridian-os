@@ -84,7 +84,9 @@ GATES:
     base-only = {} -- suite-failed-diff.txt
   abi-freeze: PASS (3 PASS lines; verbatim tail -> abi-freeze.txt)
   rustfmt: `rustfmt --edition 2021` on own pin file -- clean
-  US-ASCII: own surfaces checked -- 0 non-ASCII bytes
+  US-ASCII: authored surfaces checked -- 0 non-ASCII bytes
+    (abi-freeze.txt keeps the tool-emitted em-dash verbatim,
+    outside the authored set the ASCII pin asserts on)
   CI ambient: 0/18 on PR #713, identical 0/18 wall on merged #715
     -- ambient class, not lane-caused (tcg-boot-smoke included)
 
