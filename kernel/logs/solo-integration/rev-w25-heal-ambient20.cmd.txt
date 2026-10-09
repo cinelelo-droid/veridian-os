@@ -61,3 +61,9 @@ RESIDUALS (still red at tip, all disclosed):
   r_corr_w25_itimer::corr_rev4_merged_frame_provenance
   r_corr_w25_futex_waitv::corr_scope_declared_surfaces
   r_corr_w25_sched_attr::corr_scope_declared_surfaces
+
+CI: tcg-boot-smoke fails on this PR -- identical failure on
+record-only PRs #724 + #725 (both merged); this lane's delta
+is 18 files of record/test surface with zero kernel/src or
+vmm_smoke bytes, so the failure is unattributable to the
+diff (repo-level boot-smoke environment issue).
