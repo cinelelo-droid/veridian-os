@@ -187,6 +187,16 @@ Consolidated defect queue from the external static-audit agents (gpt6.1 sol), ve
 | F-CS-2 | n | `insert_cap_slot` mints the CDT root edge (ensure_root_cdt_node) before `cnode.insert` errs-able point; `move_cap_between_slots` removes source before dest insert -- edge leak / cap loss if insert ever errs (latent: Err arms unreachable behind pre-checks) | kernel/src/cap/space.rs:2531-2533 + move_cap_between_slots | fix-w25-capspace | MERGED (PR #731, latent) |
 | F-CS-3 | n | `frame.dma_ref_count` saturating asymmetry: increment `checked_add(1).unwrap_or(u32::MAX)` vs decrement `saturating_sub(1)` -- saturated count never reaches 0 (retention-safe direction; ~4e9 maps to reach) -- SUSPECT | kernel/src/cap/space.rs:5659 vs :5753,:5846,:10889,:17009 | fix-w25-capspace | MERGED (PR #731, SUSPECT) |
 
+## w25-audit-loader findings (PR #733 -- integrator-verified 5/5 via defect pins green at tip)
+
+| ID | Sev | Finding | Site | Fix lane | Status |
+|----|-----|---------|------|----------|--------|
+| F-LD-1 | n (P3) | `spawn_user_process` initramfs map leg: `(size + PAGE_SIZE-1)/PAGE_SIZE` usize wrap + unbounded `.expect` map loop over BootInfo-declared `initramfs_size` | kernel/src/loader/mod.rs:187,192-208 | fix-w25-loader | OPEN |
+| F-LD-2 | n (P3) | initramfs + inventory user maps R+X (`PRESENT\|USER`, no `NO_EXECUTE`) vs tree's own n-WAVE5-4 NX convention | loader/mod.rs:192, inventory.rs:45-46 | fix-w25-loader | OPEN |
+| F-LD-3 | n (P4) | `spawn_component` passes page-aligned `STACK_TOP` verbatim as initial RSP vs roottask path's `stack_top.0 - 8` ABI fix | component/consumer.rs:655 vs loader/mod.rs:259 | fix-w25-loader | OPEN |
+| F-LD-4 | n (P4) | page-granular `e_entry` check accepts entries into NX/W pages or alignment slack; `p_flags=0` PT_LOAD widened to readable | component/elf.rs:405-424,113-127 | fix-w25-loader | OPEN |
+| F-LD-5 | n | `.expect` panic-on-alloc sites inside `load_elf` reachable on unauthenticated initrd bytes | component/elf.rs:329,347,360 | fix-w25-loader | OPEN (SUSPECT) |
+
 ## rev-w25-heal-ambient20 findings (PR #730 -- integrator-verified via defect pins red at tip)
 
 | ID | Sev | Finding | Site | Fix lane | Status |
