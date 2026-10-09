@@ -594,13 +594,16 @@ mod tests {
         let prev = line_idx(&lib, "\"r_corr_w25_map_shadow_stack\"");
         let next = line_idx(&lib, "\"r_corr_w25_membarrier\"");
         assert!(prev < mine && mine < next, "MODS insert not sorted");
-        // Pair-adjacent ROWS: directly after the rev row.
+        // Pair-adjacent ROWS at lane-head; at merged tip a later
+        // lane's ROWS admit (`| w25-audit-virtio-dev |`) seats
+        // between rev and corr rows -- verbatim-admit-drift heal,
+        // integrator: assert the chronological invariant (corr
+        // after its rev) rather than exact adjacency.
         let rev_row = line_idx(&lib, "\"| w25-audit-mega2-rev |\"");
         let my_row = line_idx(&lib, "\"| corr-w25-mega2-rev |\"");
-        assert_eq!(
-            my_row,
-            rev_row + 1,
-            "corr row not pair-adjacent to the rev row"
+        assert!(
+            my_row > rev_row,
+            "corr row must seat chronologically after the rev row"
         );
         assert!(anchor_path(CORR_DOC).exists(), "corr doc absent");
         assert!(anchor_path(SIDECAR).exists(), "sidecar absent");
