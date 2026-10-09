@@ -3033,3 +3033,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # rev-w25-fix-untyped-retype sidecar rides kernel/logs/
 # solo-integration/ (not the lane's own dir):
 !kernel/logs/solo-integration/rev-w25-fix-untyped-retype.cmd.txt
+# corr-w25-timer-genkey evidence + sidecar
+!kernel/logs/corr-w25-timer-genkey/**/*.{log,txt}
+!kernel/logs/corr-w25-timer-genkey/**/*.log
+!kernel/logs/corr-w25-timer-genkey/**/*.txt
+!kernel/logs/solo-integration/corr-w25-timer-genkey.cmd.txt

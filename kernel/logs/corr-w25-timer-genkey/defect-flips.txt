@@ -1,0 +1,14 @@
+EXPECTED-RED AT BASE -> GREEN AT HEAD (the flip):
+
+r_rev_w25_fix_ipc_signal_wake::tests::defect_n_iswr2_timer_event_generation
+
+BASE 56c15b9c9 (/tmp/genkey-suite-base.log):
+test r_rev_w25_fix_ipc_signal_wake::tests::defect_n_iswr2_timer_event_generation ... FAILED
+---- r_rev_w25_fix_ipc_signal_wake::tests::defect_n_iswr2_timer_event_generation stdout ----
+
+thread 'r_rev_w25_fix_ipc_signal_wake::tests::defect_n_iswr2_timer_event_generation' (29998) panicked at src/r_rev_w25_fix_ipc_signal_wake.rs:747:9:
+TimerEvent must carry the waiter's generation
+
+
+HEAD (lane tip, module run):
+test r_rev_w25_fix_ipc_signal_wake::tests::defect_n_iswr2_timer_event_generation ... ok
