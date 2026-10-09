@@ -93,5 +93,10 @@
     "raw": "/workspace/scratch/elf-map-host-comparison.json",
     "raw_sha256": "c47af60e5cf078734544552920e67d1ea656398532b9fb6bc8d22db9cf128d27",
     "checked_in_sha256": "c47af60e5cf078734544552920e67d1ea656398532b9fb6bc8d22db9cf128d27"
+  },
+  "content-abi.log": {
+    "raw": "/workspace/scratch/elf-map-content-abi.log",
+    "raw_sha256": "755509b6c3ce249a19bde8b0aaecd55a7e212f4e6f4db7e2aab2e08a9e8d7a09",
+    "checked_in_sha256": "755509b6c3ce249a19bde8b0aaecd55a7e212f4e6f4db7e2aab2e08a9e8d7a09"
   }
 }

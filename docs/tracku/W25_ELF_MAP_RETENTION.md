@@ -104,6 +104,9 @@ kernel/src newline total is 168095 over the same 250 Rust files; the
 pre-existing non-UTF8 test.rs is counted by bytes.
 
 Validation logs live in kernel/logs/w25-elf-map-retention/ and the lane
-sidecar. Final committed ABI provenance follows there. The full ambient
-host suite is not rerun or claimed green; no global failure count is
+sidecar. Committed content 94d4e87b passes the ABI gate: frozen surface
+identical and regeneration provenance verified, with no manifest-touching
+transition, amendment or rebake. Receipt-only updates preserve all tested
+production and fixture bytes. The full ambient host suite is not rerun
+or claimed green; no global failure count is
 inferred. Integration pending; feature-branch publication only.

@@ -2,7 +2,7 @@ TIMESTAMP: 2026-10-09 UTC
 RUNNER: managed cloud workspace; nightly-2026-09-02; aligned host adapters; no QEMU/KVM execution
 BASE: clean combined 6b037fe8 (integration adaf5a7cf2902f9e80dc2bfc4bd1aa53b3e5117d plus published 30f08222072531c71e575110907c3cfa2b4d0a36)
 BRANCH: corr/w25-elf-map-retention
-COMMITS: clean integration merge 6b037fe8; validated content/provenance receipts follow
+COMMITS: clean integration merge 6b037fe8c36e032a0de33173398567c04f3f9600; validated content 94d4e87b9d09bc310b364069d3705b8a4dfec58b; subsequent receipt-only commit
 SCOPE: one new-page ELF map-error block; shared fail-closed data-lifetime classifier; refused-free diagnostic; complete ELF/VMM replay, profiles and negative controls; one related method-window re-aim; admissions and active line cells
 never_touched: syscall dispatch/constants/registers/error alphabet, freeze document/manifest/wires, generic VMM APIs/classifier bodies, PMM allocation/free implementation, loader signature/parser/flags/byte copy/zeroing/color argument, roottask/component spawn and unwind bodies, historical defect assertions, hardware/cache/boot claims
 
@@ -33,3 +33,7 @@ git -c core.whitespace=cr-at-eol diff --check 6b037fe8c36e032a0de33173398567c04f
 ABI_FREEZE_REPLAY_BASE=6b037fe8c36e032a0de33173398567c04f3f9600 bash tools/check-abi-freeze.sh (committed receipts appended below).
 
 Integration pending; branch publication only. No QEMU/KVM/hardware ACK execution. No recovery queue for retained orphaned data.
+
+Committed content ABI receipt (94d4e87b9d09bc310b364069d3705b8a4dfec58b): exit 0, frozen surface identical, regeneration provenance verified, no manifest-touching commit since combined base. No amendment or rebake required; content-abi.log checked in.
+Receipt-only updates keep every tested Rust/fixture/production/frozen byte unchanged. Final ABI rechecked after those records; raw final receipt preserved in scratch.
+Validation completed: 2026-10-09 15:30:06 UTC.
