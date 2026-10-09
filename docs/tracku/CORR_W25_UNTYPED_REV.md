@@ -98,19 +98,36 @@ lane does not take; the bound is accounted, not eliminated).
 Verified by `corr_rev4_scrub_bounded_disclosed` and the green
 flip of `defect_nn_w25urx_rev4_scrub_under_global_lock`.
 
+## Re-aimed (tagged)
+
+Per the F-CFX-REV-2 convention, stale binds this lane's own
+heals legitimately moved are re-anchored in place, each tagged
+`Re-aim (corr-w25-untyped-rev)`:
+
+- `r_fix_w25_untyped_retype.rs` -- `fix_ur1_frame_carve_scrubbed_at_retype`
+  bound the unbounded memset literal the F-UR-REV-4 heal chunked;
+  both sites now bind `write_bytes(frame_ptr.add(offset), 0, chunk)`.
+- `r_rev_w25_fix_untyped_retype.rs` -- census/shape cells only
+  (zero defect-assert edits): `rev_fur1_scrub_arm_shape`'s scrub
+  needle re-anchored to the chunked literal; the TRACK-U row /
+  `pub mod` decl / cap-scope / kernel-src total-LoC cells
+  re-derived to live (1,170 / 1,383 / 19,494 / 168,036). The
+  three healed findings' `defect_*` pins flip green by the
+  production heals alone, and
+  `defect_nn_w25urx_rev3_audit_anchor_stale` stays red-expected
+  until the integrator re-aims the audit pin's F-UR-1/F-UR-2
+  anchors post-merge.
+
 ## Not re-aimed
 
-- `r_rev_w25_fix_untyped_retype.rs` -- zero edits in the lane
-  window; its three healed findings' `defect_*` pins flip green by
-  the production heals, and `defect_nn_w25urx_rev3_audit_anchor_stale`
-  stays red-expected until the integrator re-aims the audit pin's
-  F-UR-1/F-UR-2 anchors post-merge.
 - `r_audit_untyped_retype.rs` -- untouched; no
   `Re-aim (corr-w25-untyped-rev...)` tag anywhere (the audit-pin
   anchor re-aim is the integrator's F-UR-REV-3 heal, not this
   lane's).
 - `docs/tracku/AUDIT_FINDINGS.md` -- untouched; ledger rows are
   the integrator's to flip.
+- `r_rev_w25_fix_untyped_retype.rs` defect asserts -- verbatim;
+  only the census/scrub-shape cells above carry the tag.
 
 ## Surfaces
 
@@ -124,6 +141,9 @@ paragraph), `docs/tracku/reviews/w25-fix-untyped-retype-rev.md`
 (append-only `## Corrective addendum (corr-w25-untyped-rev)`),
 `docs/tracku/CORR_W25_UNTYPED_REV.md` (this doc),
 `kernel/tests/r01a-host/src/r_corr_w25_untyped_rev.rs` (pin),
+`kernel/tests/r01a-host/src/r_rev_w25_fix_untyped_retype.rs`
+(tagged census/scrub re-aims), `kernel/tests/r01a-host/src/
+r_fix_w25_untyped_retype.rs` (tagged scrub re-aim),
 `kernel/tests/r01a-host/src/lib.rs` (sorted MODS + sorted ROWS +
 END decl + comment), `TRACK-U-NATIVE-USERLAND.md` (+1 END row),
 `.gitignore` (evidence + sidecar negations),

@@ -288,7 +288,16 @@ PINS:    kernel/tests/r01a-host/src/r_rev_w25_fix_
 Defect pins: `defect_n_w25urx_rev1_kernel_mmio_set_incomplete`,
 `defect_n_w25urx_rev2_frames_table_unquota`, and
 `defect_nn_w25urx_rev4_scrub_under_global_lock` flip green by
-healing the surfaces (zero edits to the rev pin file);
-`defect_nn_w25urx_rev3_audit_anchor_stale` stays with the
-integrator (F-UR-REV-3 heals integrator-side per the corr
+healing the surfaces (zero edits to the rev pin's defect
+asserts); `defect_nn_w25urx_rev3_audit_anchor_stale` stays with
+the integrator (F-UR-REV-3 heals integrator-side per the corr
 dispatch) and is not re-aimed by this lane.
+
+Tagged re-aims (F-CFX-REV-2 convention; every cell carries
+`Re-aim (corr-w25-untyped-rev)`): this file's
+`rev_fur1_scrub_arm_shape` needle and the TRACK-U row /
+`pub mod` decl / cap-scope / kernel-src LoC census cells are
+re-anchored to live (1,170 / 1,383 / 19,494 / 168,036);
+`r_fix_w25_untyped_retype.rs::fix_ur1_frame_carve_scrubbed_at_retype`
+is re-anchored to the chunked scrub literal. The audit pin,
+the ledger, and the defect asserts stay byte-untouched.

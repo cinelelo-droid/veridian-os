@@ -256,9 +256,11 @@ mod tests {
             "untyped.retype(object_type, object_size_bits, count)",
         );
         let gate = pos(funnel, "#[cfg(target_os = \"none\")]");
+        // Re-aim (corr-w25-untyped-rev): the F-UR-REV-4 heal
+        // chunks the scrub into FRAME_SCRUB_CHUNK_BYTES bursts.
         let scrub = pos(
             funnel,
-            "core::ptr::write_bytes(frame_ptr, 0, total_size as usize)",
+            "core::ptr::write_bytes(frame_ptr.add(offset), 0, chunk)",
         );
         let mint = pos(funnel, "self.retype_alloc(");
         assert!(
@@ -540,17 +542,19 @@ mod tests {
         let tr = read_anchor(TRACKER);
         // Verbatim-admit-drift: 1,163 live at the integrator
         // tip + this lane's own END row.
+        // Re-aim (corr-w25-untyped-rev): +1 corr END row.
         assert_eq!(
             tr.lines().filter(|l| l.starts_with("| ")).count(),
-            1_169,
+            1_170,
             "TRACK-U row census drifted"
         );
         let lib = read_anchor(LIB_RS);
         // Verbatim-admit-drift: 1,376 live at the integrator
         // tip + this lane's own END decl.
+        // Re-aim (corr-w25-untyped-rev): +1 corr END decl.
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_382,
+            1_383,
             "pub mod decl census drifted"
         );
         let mut sites = 0usize;
@@ -582,7 +586,11 @@ mod tests {
         // Re-aim (integrator 2c74ef36f): 19,320 live post
         // F-UR heals (untyped.rs +20 net, space.rs +171-42,
         // mod.rs +3).
-        assert_eq!(scope, 19_320, "cap-scope line census drifted");
+        // Re-aim (corr-w25-untyped-rev): 19,361 at this lane's
+        // fork (predecessor merges) + 133 lane delta on
+        // space.rs (F-UR-REV-1 dynamic window table +
+        // F-UR-REV-2 quota arms + F-UR-REV-4 chunked scrub).
+        assert_eq!(scope, 19_494, "cap-scope line census drifted");
     }
 
     /// kernel/src wc-loc census: total / arch / mm plus the
@@ -623,7 +631,10 @@ mod tests {
         // (this lane adds zero kernel/src bytes).
         assert_eq!(text.matches(".expect(").count(), 210, ".expect( census");
         assert_eq!(text.matches("unsafe {").count(), 658, "unsafe{{ census");
-        assert_eq!(total_loc, 167_501, "kernel/src total loc");
+        // Re-aim (corr-w25-untyped-rev): 167,893 at this lane's
+        // fork (predecessor merges) + 143 lane loc (space.rs
+        // +133 net, main.rs +10) -- live recount.
+        assert_eq!(total_loc, 168_036, "kernel/src total loc");
         assert_eq!(arch_loc, 20_185, "kernel/src/arch loc");
         assert_eq!(mm_loc, 6_804, "kernel/src/mm loc");
     }

@@ -156,7 +156,9 @@ mod tests {
         for needle in [
             "#[cfg(target_os = \"none\")]",
             "if object_type == CapType::Frame {",
-            "core::ptr::write_bytes(frame_ptr, 0, total_size as usize)",
+            /* Re-aim (corr-w25-untyped-rev): the F-UR-REV-4 heal
+            chunks the scrub memset -- the bound burst literal. */
+            "core::ptr::write_bytes(frame_ptr.add(offset), 0, chunk)",
             "crate::mm::address::DIRECT_MAP_OFFSET",
             "checked_add(crate::mm::address::DIRECT_MAP_OFFSET)",
         ] {
@@ -167,7 +169,9 @@ mod tests {
             .find("untyped.retype(object_type, object_size_bits, count)")
             .expect("retype call");
         let scrub = s
-            .find("core::ptr::write_bytes(frame_ptr, 0, total_size as usize)")
+            /* Re-aim (corr-w25-untyped-rev): same scrub, chunked
+            into FRAME_SCRUB_CHUNK_BYTES bursts. */
+            .find("core::ptr::write_bytes(frame_ptr.add(offset), 0, chunk)")
             .expect("scrub");
         let mint = s
             .find("let created_rights = created_cap_rights(object_type, source_rights);")

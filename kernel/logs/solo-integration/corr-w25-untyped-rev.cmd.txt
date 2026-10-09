@@ -1,3 +1,61 @@
-# corr-w25-untyped-rev gate tails
+# corr-w25-untyped-rev -- sidecar (heal F-UR-REV-1/2/4; REV-3 integrator-side)
+# Fork: 143c4ad80 (rev-w25-fix-untyped-retype merge). Records 85f9e9b24,
+# freeze 59a010d7d. VERDICT on review: heal applied + disclosed.
 
-(placeholders -- real tails land with the evidence commit)
+== gate 1: own module green ==
+cd /tmp && RUST_MIN_STACK=16777216 \
+  R01A_HOST_REPO_ROOT=$HOME/repos/veridian-os-corr-w25-untyped-rev \
+  CARGO_TARGET_DIR=/tmp/r01a-urv-target \
+  cargo test --manifest-path $HOME/repos/veridian-os-corr-w25-untyped-rev/kernel/tests/r01a-host/Cargo.toml \
+  --lib -- r_corr_w25_untyped_rev::
+result: test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 14270
+filtered out; finished in 0.11s
+(8/8 green: corr_rev1_dynamic_mmio_guard, corr_rev1_probe_registration,
+corr_rev2_frames_quota, corr_rev4_scrub_bounded_disclosed,
+corr_rev3_left_to_integrator, review_doc_addendum, corr_window_scope,
+corr_bookkeeping)
+
+== gate 2: healed defect pins flip green ==
+same command, --lib -- r_rev_w25_fix_untyped_retype:: r_fix_w25_untyped_retype:: r_corr_w25_untyped_rev::
+result: 33 passed; 3 failed -- only: defect_nn_w25urx_rev3_audit_anchor_stale
+(red-expected, integrator-side F-UR-REV-3), fix_findings_verbatim (ambient
+ledger drift, pre-fork), corr_bookkeeping (red only until this evidence
+commit landed; green above). defect_n_w25urx_rev1/2 +
+defect_nn_w25urx_rev4 = GREEN (flipped by the heals, not by pin edits).
+
+== gate 3: full --lib suite ==
+cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> \
+  CARGO_TARGET_DIR=/tmp/r01a-urv-target cargo test --manifest-path \
+  <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+result: test result: FAILED. 13219 passed; 1040 failed; 19 ignored;
+0 measured; 0 filtered out; finished in 900.49s. rc=101
+New-vs-record 118 = ambient classes only (34 off-trunk scope pins,
+~45 r24_4/F-PCI-10 poison-cascade reds, verbatim census drift, sibling
+expected-red defect pins). Zero lane-attributed reds once re-aims land;
+classification in kernel/logs/corr-w25-untyped-rev/suite-comm.txt.
+
+== gate 4: cargo check ==
+cargo check -p veridian-kernel --target x86_64-unknown-none
+result: Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.47s; rc=0
+spot-checks: --features acpi -> Finished in 0.09s/0.10s; rc=0
+             --features iommu (DMAR leg cfg) -> Finished in 14.25s; rc=0
+
+== gate 5: abi-freeze ==
+bash tools/check-abi-freeze.sh
+result: PASS (bound proof @ 2ab1e90cfc69) (amendment-backed drift):
+18 drifted row(s) covered by 1 new marker(s); PASS: no manifest-touching
+commits since latest gated manifest commit 2ab1e90cfc69 -- provenance
+walk empty; PASS: frozen surface identical to committed manifest
+(regen provenance verified); rc=0
+
+== gate 6: hygiene ==
+rustfmt --edition 2021 --check r_corr_w25_untyped_rev.rs \
+  r_rev_w25_fix_untyped_retype.rs r_fix_w25_untyped_retype.rs -> clean; rc=0
+US-ASCII on authored surfaces (SELF_RS/CORR_DOC/REVIEW_DOC/SIDECAR whole
+file; corr lines in TRACK-U/lib.rs) -- asserted in corr_bookkeeping.
+
+== scope ==
+kernel/src: {cap/space.rs, main.rs} only. Tagged re-aims: rev pin census/
+scrub-shape cells + fix pin scrub literal (Re-aim (corr-w25-untyped-rev)).
+Frozen: r_audit_untyped_retype.rs, docs/tracku/AUDIT_FINDINGS.md, the rev
+pin's defect asserts -- byte-untouched.

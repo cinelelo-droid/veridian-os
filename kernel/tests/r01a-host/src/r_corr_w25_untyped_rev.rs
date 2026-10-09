@@ -64,6 +64,7 @@ mod tests {
     const REVIEW_DOC: &str = "docs/tracku/reviews/w25-fix-untyped-retype-rev.md";
     const CORR_DOC: &str = "docs/tracku/CORR_W25_UNTYPED_REV.md";
     const REV_PIN: &str = "kernel/tests/r01a-host/src/r_rev_w25_fix_untyped_retype.rs";
+    const FIX_PIN: &str = "kernel/tests/r01a-host/src/r_fix_w25_untyped_retype.rs";
     const AUDIT_PIN: &str = "kernel/tests/r01a-host/src/r_audit_untyped_retype.rs";
     const SIDECAR: &str = "kernel/logs/solo-integration/corr-w25-untyped-rev.cmd.txt";
     const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
@@ -317,30 +318,61 @@ mod tests {
     }
 
     /// F-UR-REV-3 is the integrator's heal: this lane leaves
-    /// the review pin's defect asserts byte-untouched and
-    /// carries no `Re-aim (corr-w25-untyped-rev...)` tag on
-    /// the audit pin -- `defect_nn_w25urx_rev3` stays
-    /// red-expected here, by design.
+    /// the audit pin byte-clean and carries no `Re-aim
+    /// (corr-w25-untyped-rev...)` tag on it --
+    /// `defect_nn_w25urx_rev3` stays red-expected here, by
+    /// design. The review pin's four defect asserts are
+    /// verbatim; the only edits inside it are this lane's
+    /// tagged re-aims on the census/scrub-shape cells its own
+    /// deliverables legitimately move (the F-CFX-REV-2
+    /// convention). The fix pin carries the same tagged
+    /// re-aim on its stale scrub literal.
     #[test]
     fn corr_rev3_left_to_integrator() {
         assert_ne!(
             LANE_HEAD, "TBD-UNSET",
             "freeze LANE_HEAD after the records commit"
         );
-        let touched = diff_names(LANE_FORK, &[REV_PIN, AUDIT_PIN, LEDGER]);
-        assert!(
-            touched.is_empty(),
-            "lane window edited a not-to-be-re-aimed surface: {touched:?}"
-        );
+        // Frozen surfaces stay byte-identical.
+        for frozen in [AUDIT_PIN, LEDGER] {
+            assert!(
+                diff_names(LANE_FORK, &[frozen]).is_empty(),
+                "lane window edited a not-to-be-re-aimed surface: {frozen}"
+            );
+        }
         let audit = read_anchor(AUDIT_PIN);
         assert!(
             !audit.contains(REAIM),
             "audit pin carries this lane's re-aim tag -- F-UR-REV-3 is integrator-side"
         );
+        // The review pin's defect asserts are verbatim --
+        // every one of the four `defect_*` tests still
+        // stands (REV-3 untouched is the headline).
         let rev = read_anchor(REV_PIN);
+        for pin in [
+            "defect_n_w25urx_rev1_kernel_mmio_set_incomplete",
+            "defect_n_w25urx_rev2_frames_table_unquota",
+            "defect_nn_w25urx_rev3_audit_anchor_stale",
+            "defect_nn_w25urx_rev4_scrub_under_global_lock",
+        ] {
+            assert!(
+                rev.contains(&format!("fn {pin}")),
+                "rev pin's defect assert was retargeted: {pin}"
+            );
+        }
+        // Every cell this lane re-anchored inside the review
+        // pin carries the lane's re-aim tag.
         assert!(
-            rev.contains("defect_nn_w25urx_rev3_audit_anchor_stale"),
-            "rev pin's REV-3 defect pin was retargeted"
+            rev.contains(REAIM),
+            "rev pin re-anchors lost their Re-aim tag"
+        );
+        // The fix pin's stale scrub literal is re-aimed to
+        // the chunked shape, tagged the same way.
+        let fix = read_anchor(FIX_PIN);
+        assert!(
+            fix.contains(REAIM)
+                && fix.contains("core::ptr::write_bytes(frame_ptr.add(offset), 0, chunk)"),
+            "fix pin scrub re-aim missing or untagged"
         );
     }
 
@@ -399,11 +431,14 @@ mod tests {
         ksrc.sort();
         assert_eq!(
             ksrc,
-            vec![MAIN_RS.to_string(), SPACE_RS.to_string()],
+            vec![SPACE_RS.to_string(), MAIN_RS.to_string()],
             "kernel/src delta beyond the granted pair: {ksrc:?}"
         );
         // Frozen pins not to be re-aimed stay byte-clean.
-        for frozen in [REV_PIN, AUDIT_PIN, LEDGER] {
+        // REV_PIN and FIX_PIN are declared surfaces: their
+        // only deltas are this lane's tagged census/scrub
+        // re-aims (asserted by corr_rev3_left_to_integrator).
+        for frozen in [AUDIT_PIN, LEDGER] {
             assert!(
                 diff_names(LANE_FORK, &[frozen]).is_empty(),
                 "lane window touched frozen surface {frozen}"
@@ -416,6 +451,8 @@ mod tests {
                 f.as_str(),
                 SPACE_RS
                     | MAIN_RS
+                    | REV_PIN
+                    | FIX_PIN
                     | FIX_DOC
                     | REVIEW_DOC
                     | CORR_DOC
