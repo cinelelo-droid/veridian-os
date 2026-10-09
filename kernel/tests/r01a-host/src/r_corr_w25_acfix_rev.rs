@@ -68,11 +68,11 @@ mod tests {
     /// literal lane window `LANE_FORK..LANE_HEAD`, never a
     /// moving HEAD or a merge-base. Sentinel until the
     /// records commit lands, then frozen to its sha.
-    const LANE_HEAD: &str = "TBD-UNSET";
+    const LANE_HEAD: &str = "1513e14ac189e687ad02aa353a8a794bbe9146bf";
     /// The integration tip this lane branched off --
     /// `wave1/integration` at dispatch (`bcea25d85`, the
     /// rev-w25-fix-acpi-firmware merge).
-    const LANE_FORK: &str = "bcea25d85";
+    const LANE_FORK: &str = "bcea25d855bab13a7f7ba200bd72d6936e414dbd";
     const INTEL_VTD_RS: &str = "kernel/src/iommu/intel_vtd.rs";
     const SDT_RS: &str = "kernel/src/acpi/sdt.rs";
     const MM_RS: &str = "kernel/src/mm/mod.rs";
