@@ -191,10 +191,10 @@ Consolidated defect queue from the external static-audit agents (gpt6.1 sol), ve
 
 | ID | Sev | Finding | Site | Fix lane | Status |
 |----|-----|---------|------|----------|--------|
-| F-HA20-1 | n | merge-base re-anchors pin live-resolving asserts (`merge_base()==MERGE_BASE`) to the heal fork tip `0e07b96d4` -- born red at merge, self-expiring; durable frozen-endpoint assert existed (`merge-base bae339c7d 59ce97049` = bae339c7d) | pidfd pin file (r_corr_w25_pidfd.rs :365 window) + sibling re-anchor site | corr-w25-heal-ambient20-rev | OPEN |
-| F-HA20-2 | n | MODS admit `r_w25_heal_ambient20` seated after `r_w25_heal_mechanical` though ambient20 < mechanical -- "admitted sorted" arm comment falsified on bytes | kernel/tests/r01a-host/src/lib.rs MODS block | corr-w25-heal-ambient20-rev | OPEN |
-| F-HA20-3 | nn | fold class partition "17 verbatim + 1 merge-base + 2 ledger" -- true partition 16+2+2 (pidfd's red was merge-base-drift) | docs/tracku/AMBIENT_RED.md addendum fold text | corr-w25-heal-ambient20-rev | OPEN |
-| F-HA20-4 | nn | deleted 20-row addendum per-row failure sites live only in git history at 7c88d58f1^1 -- heal log never carried them forward | HEAL_AMBIENT20_LOG.md | corr-w25-heal-ambient20-rev | OPEN |
+| F-HA20-1 | n | merge-base re-anchors pin live-resolving asserts (`merge_base()==MERGE_BASE`) to the heal fork tip `0e07b96d4` -- born red at merge, self-expiring; durable frozen-endpoint assert existed (`merge-base bae339c7d 59ce97049` = bae339c7d) | pidfd pin file (r_corr_w25_pidfd.rs :365 window) + sibling re-anchor site | corr-w25-heal-ambient20-rev | MERGED (PR #732) |
+| F-HA20-2 | n | MODS admit `r_w25_heal_ambient20` seated after `r_w25_heal_mechanical` though ambient20 < mechanical -- "admitted sorted" arm comment falsified on bytes | kernel/tests/r01a-host/src/lib.rs MODS block | corr-w25-heal-ambient20-rev | MERGED (PR #732) |
+| F-HA20-3 | nn | fold class partition "17 verbatim + 1 merge-base + 2 ledger" -- true partition 16+2+2 (pidfd's red was merge-base-drift) | docs/tracku/AMBIENT_RED.md addendum fold text | corr-w25-heal-ambient20-rev | MERGED (PR #732) |
+| F-HA20-4 | nn | deleted 20-row addendum per-row failure sites live only in git history at 7c88d58f1^1 -- heal log never carried them forward | HEAL_AMBIENT20_LOG.md | corr-w25-heal-ambient20-rev | MERGED (PR #732) |
 
 ## Prior kernel-defect queue (closed)
 
