@@ -1,0 +1,11 @@
+# F-CUR-REV-3: r_audit_untyped_retype lexical drift attribution (asserted v live per tree)
+# scope = SCOPE_FULL 7 files + SCOPE_WINDOWS 11 line-anchored slices (scope_lines=5902 exact at all trees)
+P1: scope_lines=5902 drifted=0 :: 
+LANE: scope_lines=5902 drifted=15 :: watermark=44v37; unsafe {=21v20; .expect(=18v17; checked_add=17v21; saturating_=5v4; size_bits=70v66; cdt_node=30v19; ParentRef=7v8; phys_base=13v8; generation=147v137; revoke=44v37; CAP_SPACE=22v20; PhysAddr=42v38; Err(=141v136; Ok(=74v72
+BASE: scope_lines=5902 drifted=0 :: 
+MERGE: scope_lines=5902 drifted=15 :: watermark=44v37; unsafe {=21v20; .expect(=18v17; checked_add=17v21; saturating_=5v4; size_bits=70v66; cdt_node=30v19; ParentRef=7v8; phys_base=13v8; generation=147v137; revoke=44v37; CAP_SPACE=22v20; PhysAddr=42v38; Err(=141v136; Ok(=74v72
+# defect_state_pins anchor: occurrences of write_bytes(frame_ptr, 0, total_size as usize) in space.rs
+P1 pre-heal-literal-count=1
+LANE pre-heal-literal-count=0
+BASE pre-heal-literal-count=1
+MERGE pre-heal-literal-count=0

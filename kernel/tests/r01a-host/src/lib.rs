@@ -12308,6 +12308,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_cap_prctl", /* Re-aim (rev-w25-cap-prctl): review pin mod admitted sorted */
         "r_rev_w25_chroot_pivot", /* Re-aim (rev-w25-chroot-pivot): review pin mod admitted sorted */
         "r_rev_w25_close_range", /* Re-aim (rev-w25-close-range): review pin mod admitted sorted */
+        "r_rev_w25_corr_untyped_rev", /* Re-aim (rev-w25-corr-untyped-rev): corr-review pin mod admitted sorted */
         "r_rev_w25_corr_vu", /* Re-aim (rev-w25-corr-vu): corr-review pin mod admitted sorted */
         "r_rev_w25_copy_file_range", /* Re-aim (rev-w25-copy-file-range): review pin mod admitted sorted */
         "r_rev_w25_dns_resolve", /* Re-aim (rev-w25-dns-resolve): review pin mod admitted sorted */
@@ -13458,6 +13459,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-w8-sparse-init-null |", /* Re-aim (rev-w8-sparse-init-null): review ledger row admitted sorted */
         "| rev-w9-iommu-nested-shadow |", /* Re-aim (rev-w9-iommu-nested-shadow): review ledger row admitted sorted */
         "| rev-w10-ddenv-effective-scope |", /* Re-aim (rev-w10-ddenv-effective-scope): review ledger row admitted sorted */
+        "| rev-w25-corr-untyped-rev |", /* Re-aim (rev-w25-corr-untyped-rev): review ledger row admitted sorted */
         "| rev-w25-fix-ipc-signal-wake |", /* Re-aim (rev-w25-fix-ipc-signal-wake): review ledger row admitted sorted */
         "| rev-w25-fix-untyped-retype |", /* Re-aim (rev-w25-fix-untyped-retype): review ledger row admitted sorted */
         "| rev-w9-native-halt-console |", /* Re-aim (rev-w9-native-halt-console): review ledger row admitted sorted */
@@ -29872,3 +29874,8 @@ pub mod r_audit_vmexit_dispatch;
 // prior END-reaching reader carries the successor_admits hatch.
 /* Re-aim (w25-fix-tlb-liveness): this lane's END decl */
 pub mod r_fix_w25_tlb_liveness;
+
+// END row | rev-w25-corr-untyped-rev |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (rev-w25-corr-untyped-rev): this lane's END decl */
+pub mod r_rev_w25_corr_untyped_rev;

@@ -1,0 +1,13 @@
+Diff in /home/ubuntu/repos/veridian-os-rev-w25-corr-untyped-rev/kernel/tests/r01a-host/src/r_rev_w25_corr_untyped_rev.rs:459:
+         let lib = git(&["show", &format!("{MERGE}:{LIB_RS}")]);
+         // The suite's decl census counts column-0 `pub mod ` decls
+         // only (r_rev_w25_fix_untyped_retype convention).
+-        let decls = lib
+-            .lines()
+-            .filter(|l| l.starts_with("pub mod "))
+-            .count();
++        let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
+         assert_eq!(decls, 1_388, "pub mod decl census at merge");
+         // kernel/src dir_loc at the merge (wc_loc convention).
+         let mut total = 0u64;
+rustfmt --check exit: 1 (empty file = clean)

@@ -3115,3 +3115,13 @@ kernel/logs/w13-virtio-rng/**/target/
 # w25-fix-tlb-liveness sidecar rides kernel/logs/
 # solo-integration/:
 !kernel/logs/solo-integration/fix-tlb-liveness.cmd.txt
+# rev-w25-corr-untyped-rev evidence dir (the corr-review lane's
+# evidence rides kernel/logs/rev-w25-corr-untyped-rev/; unbraced
+# twins follow because git wildmatch never expands braces in
+# gitignore):
+!kernel/logs/rev-w25-corr-untyped-rev/**/*.{log,txt}
+!kernel/logs/rev-w25-corr-untyped-rev/**/*.log
+!kernel/logs/rev-w25-corr-untyped-rev/**/*.txt
+# rev-w25-corr-untyped-rev sidecar rides kernel/logs/
+# solo-integration/ (not the lane's own dir):
+!kernel/logs/solo-integration/rev-w25-corr-untyped-rev.cmd.txt
