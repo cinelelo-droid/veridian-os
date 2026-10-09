@@ -1,0 +1,58 @@
+== endpoint queue op definitions ==
+132:    fn is_bound_here(&self, bound: Option<BlockedOn>) -> bool {
+143:    fn cursor_bound_here(&self, cursor: Option<usize>) -> bool {
+160:    fn last_bound_from_head(&self, head: Option<usize>) -> Option<usize> {
+186:    fn first_bound_from_head(&self, head: Option<usize>) -> Option<usize> {
+208:    pub fn push_send(&mut self, thread_idx: usize) {
+255:    pub fn push_send_front(&mut self, thread_idx: usize) {
+377:    fn unlink_ordered_already_locked(
+419:    pub fn pop_send(&mut self) -> Option<PoppedPeer> {
+564:    pub fn push_recv(&mut self, thread_idx: usize) {
+613:    pub fn push_recv_front(&mut self, thread_idx: usize) {
+650:    pub fn pop_recv(&mut self) -> Option<PoppedPeer> {
+885:    pub fn pop_recv_already_locked(
+995:    pub fn pop_send_already_locked(
+1104:    fn remove_from_queue(
+1174:    pub fn remove_thread(&mut self, thread_idx: usize) -> bool {
+1234:    pub fn send_head(&self) -> Option<usize> {
+1273:    pub fn send(&mut self, sender_idx: usize, msg: MessageRegisters, badge: u64) -> SendResult {
+1300:    pub fn receive(&mut self, receiver_idx: usize) -> ReceiveResult {
+1331:    pub fn send_nb(
+1355:    pub fn receive_nb(&mut self, _receiver_idx: usize) -> ReceiveResult {
+
+== notification queue ops ==
+106:    pub fn bound_endpoint_wait(&self) -> Option<(usize, u64, ObjectHandle)> {
+262:    pub fn pop_wait(&mut self) -> Option<PoppedPeer> {
+325:    pub fn remove_thread(&mut self, thread_idx: usize) -> bool {
+404:    pub fn signal(&mut self, bits: u64) -> Option<usize> {
+440:    pub fn signal_and_consume(&mut self, bits: u64) -> SignalConsume {
+467:    pub fn wait(&mut self, thread_idx: usize) -> Option<u64> {
+
+== commit fns ==
+923:pub fn alloc_slot() -> Option<usize> {
+3185:pub fn wake_reply_waiters_of(server_idx: usize) {
+3238:pub fn wake_with_object_destroyed(thread_idx: usize, generation: u64) {
+3267:pub fn commit_pending_ipc(
+3293:pub fn commit_reply_link(
+3320:pub fn unblock_thread(thread_idx: usize) {
+3331:pub fn unblock_thread_if_generation(thread_idx: usize, generation: u64) {
+3343:pub fn unblock_thread_if_pending_send_error(thread_idx: usize, expected_error: u64) {
+3353:fn unblock_thread_inner_pred(
+3443:pub fn remove_thread_from_ipc_queues_if_generation(thread_idx: usize, generation: u64) {
+3618:pub fn suspend_thread(
+
+== cap-space endpoint ops ==
+3619:    pub(crate) fn mint_cap_to_cnode_slot(
+12959:    pub fn ipc_deposit_and_commit<P, C, R>(
+12997:    pub fn ipc_reply_deposit_and_commit<P, C, R>(
+13187:    pub(crate) fn ipc_endpoint_send_window_checked(
+13291:    fn ipc_skip_refused_senders(
+13325:    pub(crate) fn ipc_endpoint_recv_window_checked(
+13938:    fn remove_thread_from_ipc_queues(&mut self, thread_idx: usize) {
+13989:    fn purge_ipc_waiter(
+14095:    pub(crate) fn clear_bound_notification_for_thread(
+14210:    fn signal_deliver_legs(&mut self, notif_id: u64) -> Option<SignalDelivery> {
+14466:pub(crate) fn remove_thread_from_ipc_queues(thread_idx: usize) {
+14474:pub(crate) fn clear_bound_notification_for_thread(thread_idx: usize, generation: u64) {
+14484:pub(crate) fn purge_ipc_waiter(
+14618:pub fn mint_cap_to_cnode_slot(
