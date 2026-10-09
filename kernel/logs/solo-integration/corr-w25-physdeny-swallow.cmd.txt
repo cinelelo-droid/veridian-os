@@ -1,0 +1,140 @@
+# corr-w25-physdeny-swallow -- corrective lane sidecar
+# Branch corr/w25-physdeny-swallow, branched off the
+# wave1/integration tip 28e5a5942 (the rev-w25-fix-pci-config
+# merge, PR #753, + the integrator follow-up recording
+# F-PCFX-REV-1 OPEN).
+# PR: <pending -- filled after git_create_pr>
+
+TIMESTAMP: 2026-10-09 (UTC)
+RUNNER: devin-dd447baca74a499e9d0eb0379e76fc33 (Devin session)
+BRANCH: corr/w25-physdeny-swallow
+VERDICT: 1/1 findings closed; heal carries one production
+file (kernel/src/main.rs).
+
+LANE: heal F-PCFX-REV-1 from
+docs/tracku/reviews/rev-w25-fix-pci-config.md (the only
+finding, n class -- conditional edge-honesty gap in the
+merged F-PCI-3 heal).
+Heal: `boot_resource_hints` (kernel/src/main.rs) now returns
+`Result<BootResourceHints, PlatformError>`; all five
+phys_deny candidate pushes go through a `push_deny` closure
+mapping the heapless overflow to
+`PlatformError::DeviceCapacityExceeded` -- the same typed
+error class `register_phys_deny` fails the install with --
+and propagate with `?`. The `r02bi1_freeze_topology` caller
+matches the result: `Ok(hints)` proceeds to
+`install_from_madt` unchanged; `Err(error)` prints the same
+`[PHASE2] platform manifest rejected error={:?}` marker +
+`return;` the install's own Err arm produces. A truncated
+deny list fails the install closed, never silently
+under-denies (F-PCI-3 class stays closed on an honest
+>288-candidate firmware map).
+Grant: kernel/src/main.rs only (deny build + caller arm).
+Re-aim (verbatim-admit-drift, freeze commit):
+r_rev_w25_fix_pci_config::fix_claims_and_censuses_rederived
+kernel/src dir_loc census 167_893 -> 167_903 (+10 lines);
+the defect pin itself is unedited.
+
+SCOPE: kernel/src delta == main.rs (frozen window
+28e5a5942..b939de408). Record surfaces: corr pin module +
+corr doc + review addendum + TRACK-U END row + lib.rs x3
+(MODS sorted / ROWS pair-adjacent / END decl) + .gitignore
+negations (brace line + unbraced twins + sidecar) + this
+sidecar + kernel/logs/corr-w25-physdeny-swallow/ evidence.
+AUDIT_FINDINGS.md untouched (F-PCFX-REV-1 stays OPEN --
+integrator flips at merge). REVIEW doc delta append-only.
+
+FINDINGS CLOSED: 1/1 -- F-PCFX-REV-1 CLOSED (review
+addendum `## Corrective addendum
+(corr-w25-physdeny-swallow)` + ledger row stays OPEN for
+the integrator to flip at merge).
+
+EXPECTED-RED AT BASE, GREEN AT HEAD (1 flip + 1 flake):
+  defect_n_pcfxrev1_phys_deny_push_swallow (the review's own
+    defect pin asserting the corrected shape -- red at base,
+    green at head, unedited in-lane)
+  virtio_tests::handoff::revocation_lawful_order_enforced
+    (flake twin of the head-only broker_handoff red: live
+    timing tests, opposite-direction legs, not literal pins)
+
+PAIRED ATTRIBUTION:
+- HEAD-ONLY reds (62 at suite time, ambient classes,
+  integrator-owned at merge, none touched): foreign
+  `zero_production_bytes` / `zero_unowned_production_bytes` /
+  `zero_frozen_bytes` / `impl_scope_*` / `corr_scope_*` /
+  `lane_scope_*` / `scope_declared_surfaces` pins reading
+  kernel/src over their own frozen windows (this lane
+  legitimately carries production bytes inside
+  kernel/src/main.rs); census/recount pins perturbed by the
+  +10-line main.rs heal (r_audit_merge{26,27,28,29}_w1
+  census triples, r_audit_component_parser +
+  r_audit_pci_config census_re_derived_at_pin_point,
+  r_rev_w25_fix_capspace::rev_census_cells_rederived,
+  r_rev_w25_fix_ipc_signal_wake::census_anchors_verbatim,
+  r_rev_w25_fix_loader::reaim_fidelity_honest,
+  r_rev_w16_unsafe_docs::bookkeeping,
+  r_rev_w25_file_mmap::impl_scope_zero_production);
+  r_rev_w25_fix_pci_config::fix_claims_and_censuses_rederived
+  (dir_loc 167_893 -> 167_903 -- re-anchored in-lane in the
+  freeze commit, GREEN at tip); own sentinel
+  corr_bookkeeping (sidecar absent at suite time, resolves
+  in the records commit); the virtio flake twin.
+- BASE-CARRIED: every other red in base-failed.txt is
+  identical at head (ambient expected-red pins, untouched).
+- The defect pin asserts the FIXED state: red at base,
+  green at head = the heal flip.
+
+GATES (verbatim tails):
+
+MODULE RUNS (head, CARGO_TARGET_DIR=/tmp/r01a-head-target):
+  r_corr_w25_physdeny_swallow 5/6 at suite time -- only the
+    own-sentinel corr_bookkeeping red on the not-yet-written
+    sidecar; 6/6 once this sidecar + evidence land.
+  r_rev_w25_fix_pci_config 14/14 (defect pin flipped green;
+    census re-anchored green).
+  r_fix_w25_pci_config 12/12 (F-PCI-3 machinery pins stand).
+  tails: kernel/logs/corr-w25-physdeny-swallow/
+  suite-module.txt + module-gates.txt + defect-flips.txt
+
+PAIRED SUITE:
+  base 28e5a5942 (detached
+  /home/ubuntu/repos/veridian-os-w25-physdeny-base):
+    test result: FAILED. 13259 passed; 976 failed;
+      19 ignored; 0 measured; 0 filtered out;
+      finished in 742.59s
+  head 451179a17 (lane tip, pre-evidence commit):
+    test result: FAILED. 13204 passed; 1037 failed;
+      19 ignored; 0 measured; 0 filtered out;
+      finished in 767.32s
+  comm diff: head-only 62 ambient-class names (attributed
+  above); base-only 1 healed flip + 1 flake (above). logs:
+  suite-head.txt / suite-base.txt / head-only.txt /
+  base-only.txt
+
+ABI-FREEZE:
+  PASS (bound proof @ 2ab1e90cfc69) (amendment-backed
+  drift): 18 drifted row(s) covered by 1 new marker(s)
+  PASS: no manifest-touching commits since latest gated
+  manifest commit 2ab1e90cfc69 -- provenance walk empty
+  PASS: frozen surface identical to committed manifest
+  (regen provenance verified)
+  tail: abi-freeze.txt
+
+CARGO-CHECK:
+  cargo check -p veridian-kernel --target
+    x86_64-unknown-none -> Finished dev profile
+    (584 warnings, no errors)
+  + --features pci-program -> Finished dev profile
+    (1052 warnings, no errors) -- required leg: bare check
+    compiles neither the cfg(r02b-i1-logical-topology)-gated
+    heal site nor its caller.
+  tail: cargo-check.txt
+
+RUSTFMT: rustfmt --edition 2021 own files -- pin file clean
+  (reflow-only diff in freeze commit); main.rs heal region
+  zero fmt-delta lines. tail: fmt.txt
+
+US-ASCII: pin + corr doc + review-doc addition + sidecar
+  asserted .is_ascii() by corr_bookkeeping (green); main.rs
+  carries 96 pre-existing non-ASCII lines -- the
+  lane-authored lines are asserted ASCII line-wise.
