@@ -3179,3 +3179,14 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/audit-sched-smp-timer/**/*.txt
 # w25-audit-sched-smp-timer sidecar rides kernel/logs/
 !kernel/logs/solo-integration/w25-audit-sched-smp-timer.cmd.txt
+# corr-w25-fix-tlb-rev evidence dir (the corrective lane's
+# evidence rides kernel/logs/corr-w25-fix-tlb-rev/; unbraced
+# twins follow because git wildmatch never expands braces in
+# gitignore):
+!kernel/logs/corr-w25-fix-tlb-rev/**/*.{log,txt}
+!kernel/logs/corr-w25-fix-tlb-rev/**/*.log
+!kernel/logs/corr-w25-fix-tlb-rev/**/*.txt
+# corr-w25-fix-tlb-rev sidecar rides kernel/logs/
+# solo-integration/ (not the lane's own dir):
+!kernel/logs/solo-integration/corr-w25-fix-tlb-rev.cmd.txt
+

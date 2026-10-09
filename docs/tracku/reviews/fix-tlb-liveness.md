@@ -266,3 +266,29 @@ states (red until `corr-w25-fix-tlb-liveness-rev` heals them).
 Gates, verbatim tails, and evidence pointers live in
 `kernel/logs/solo-integration/rev-w25-fix-tlb-liveness.cmd.txt` +
 `kernel/logs/rev-w25-fix-tlb-liveness/`.
+
+## Corrective addendum (corr-w25-fix-tlb-rev)
+
+Lane `corr-w25-fix-tlb-rev` (branch `corr/w25-fix-tlb-rev`, forked at
+the `wave1/integration` tip `562c23202` carrying this review's merge)
+closes the two open production findings. F-FTLB-REV-3 was already
+healed in the merge's union window (the F-TLB-4 row is clean at the
+merged tip; `defect_n_ftlb_rev3_ledger_row_cell_split` is green at
+base) -- nothing left for this lane there.
+
+| id | status | closure |
+| -- | ------ | ------- |
+| F-FTLB-REV-1 | CLOSED | `register_online_cpu_index` (kernel/src/mm/tlb.rs) now consults `QUARANTINED_TLB_CPUS` before re-adding the ONLINE bit: a quarantined CPU's re-registration leg (the certified duplicate-execution `publish_tlb` chain, smp.rs:2289-2291) is refused -- the ONLINE bit stays clear and the eviction stays terminal for the boot. The refusal returns `Ok(())` because `publish_tlb` is an infallible `Fn()` commit-chain effect that `.expect()`s success; an `Err` would panic the helper chain. The vspace records still publish (fail-closed destroy evidence stays accurate for a still-executing quarantined CPU), and a post-`fetch_or` recheck undoes our own bit when a quarantine lands in the check..OR gap, so the race cannot silently resurrect either. |
+| F-FTLB-REV-2 | CLOSED | the post-snapshot re-verify inside `handle_tlb_shootdown_ipi` now gates on request identity (`REQUEST_ID.load(Ordering::Acquire) != id`) instead of `REQUEST_STATE` phase equality -- the request's own Published->IpisSent / IpisSent->WaitingForAcks advances no longer drop a targeted ack, so no spurious TimedOut and no healthy-CPU quarantine. This matches the identity check `acknowledge_local` already performs, and converges the ShootdownModel spec mirror (which never had a phase-equality analog). A terminated-without-republish request keeps its id -- the arm can then only waste one redundant CR3 reload, never ack wrongly (the ack itself re-verifies the same id). |
+| F-FTLB-REV-3 | CLOSED at merge | integrator-healed in the union window -- the F-TLB-4 ledger row is clean at the merged tip; verified green at this lane's base. |
+
+Defect pins: `defect_n_ftlb_rev1_quarantine_readd_leg` and
+`defect_n_ftlb_rev2_state_reverify_bail` in
+`kernel/tests/r01a-host/src/r_rev_w25_fix_tlb_liveness.rs` assert the
+healed literals verbatim and flip green on the healed production
+shape; `defect_n_ftlb_rev3_ledger_row_cell_split` was already green at
+base. Zero edits to the review pin. Frozen census/bookkeeping cells
+that enumerate lane files (row/decl/loc counts, END-decl identity)
+drift red by the successor-admit convention and are the integrator's
+post-merge re-aims, disclosed in
+`kernel/logs/solo-integration/corr-w25-fix-tlb-rev.cmd.txt`.
