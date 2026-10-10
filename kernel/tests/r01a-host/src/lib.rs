@@ -11920,6 +11920,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_heal_ambient20_rev", /* Re-aim (corr-w25-heal-ambient20-rev): corr pin mod admitted sorted */
         "r_corr_w25_inotify", /* Re-aim (corr-w25-inotify): corr pin mod admitted sorted */
         "r_corr_w25_io_irte", /* Re-aim (corr-w25-io-irte): corr pin mod admitted sorted */
+
+        "r_corr_w25_io_amd", /* Re-aim (corr-w25-io-amd): corr pin mod admitted sorted */
         "r_corr_w25_io_uring", /* Re-aim (corr-w25-io-uring): corr pin mod admitted sorted */
         "r_corr_w25_ipc_doors", /* Re-aim (corr-w25-ipc-doors): corr pin mod admitted sorted */
         "r_corr_w25_ipc_pairing", /* Re-aim (corr-w25-ipc-pairing): corr pin mod admitted sorted */
@@ -13103,6 +13105,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-init-1 |",
         "| audit-iommu |", /* Re-aim (w25-audit-iommu): this lane's ledger row admitted sorted */
         "| corr-w25-io-irte |", /* Re-aim (corr-w25-io-irte): corr ledger row admitted pair-adjacent to the audit-iommu row */
+
+        "| corr-w25-io-amd |", /* Re-aim (corr-w25-io-amd): corr ledger row admitted pair-adjacent */
         "| audit-iommu-1 |",
         "| audit-ipc-1 |",
         "| audit-ipc-endpoint |", /* Re-aim (audit-ipc-endpoint): this lane's ledger row admitted sorted */
@@ -31082,3 +31086,24 @@ pub mod r_corr_w25_ld2_bootinfo;
 // reader carries the successor_admits hatch.
 /* Re-aim (corr-w25-io-irte): this lane's END decl */
 pub mod r_corr_w25_io_irte;
+
+
+// Lane corr-w25-io-amd: corrective leg healing
+// F-IO-4 + F-IO-5 (w25-audit-iommu OPEN findings) --
+// the AMD-Vi map path's mint journal (page_table_leaf
+// stamps parent_slot on every minted intermediate;
+// map_domain_range's failure arm rewinds the stamped,
+// all-zero suffix deepest-first through free_table_page,
+// the intel_vtd.rs:856-931 journal shape) and
+// revoke_domain_mappings's empty-mappings arm reporting
+// Ok(0) instead of the DomainNotFound lie (domain
+// existence already proven by the self.domain probe).
+// Corr doc docs/tracku/CORR_W25_IO_AMD.md; review
+// addendum in docs/tracku/AUDIT_IOMMU.md; sidecar
+// kernel/logs/solo-integration/corr-io-amd.cmd.txt;
+// evidence kernel/logs/corr-w25-io-amd/; TRACK-U +1
+// END row | corr-w25-io-amd |. Decl at END -- every
+// prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (corr-w25-io-amd): this lane's END decl */
+pub mod r_corr_w25_io_amd;
