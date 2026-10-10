@@ -426,14 +426,14 @@ fn fix_census_re_derived() {
     let tracker = read_rel(TRACKER);
     assert_eq!(
         tracker.lines().filter(|l| l.starts_with("| ")).count(),
-        1_212,
-        "TRACK-U row census at lane tip"
+        1_213,
+        "TRACK-U row census -- Re-aim (corr-w25-fix-vmx-worldswitch-rev): +1 post-union corr row"
     );
     let lib = read_rel(LIB_RS);
     assert_eq!(
         lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-        1_425,
-        "pub mod declaration census at lane tip"
+        1_426,
+        "pub mod declaration census -- Re-aim (corr-w25-fix-vmx-worldswitch-rev): +1 post-union decl"
     );
     // Defect-site census: defect-pin function occurrences across the
     // pin suite. The needle is assembled so this file contributes zero
@@ -450,8 +450,8 @@ fn fix_census_re_derived() {
                 .count();
         }
     }
-    assert_eq!(sites, 1_404, "defect-site census at lane tip");
-    assert_eq!(dir_loc("kernel/src"), 172_940, "kernel/src line census");
+    assert_eq!(sites, 1_407, "defect-site census -- Re-aim (corr-w25-fix-vmx-worldswitch-rev): +3 corr pin sites post-union");
+    assert_eq!(dir_loc("kernel/src"), 173_098, "kernel/src line census -- Re-aim (corr-w25-fix-vmx-worldswitch-rev): post-union");
     assert_eq!(wc_loc(SPACE_RS), 17_873, "space.rs line census");
     assert_eq!(wc_loc(SYSMOD_RS), 9_678, "syscall/mod.rs line census");
 }
