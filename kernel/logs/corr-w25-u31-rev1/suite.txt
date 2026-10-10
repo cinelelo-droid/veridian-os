@@ -1,0 +1,33 @@
+(preliminary run at PENDING-RECORDS-COMMIT -- bootstrap-expected
+reds on the freeze placeholder + absent evidence; patched to the
+post-freeze tail by the suite-tail commit)
+
+running 7 tests
+test r_corr_w25_u31_rev1::tests::corr_window_scope ... FAILED
+test r_corr_w25_u31_rev1::tests::review_doc_addendum ... ok
+test r_corr_w25_u31_rev1::tests::defect_pin_parse_targets_healed_cell ... ok
+test r_corr_w25_u31_rev1::tests::corr_bookkeeping ... FAILED
+test r_corr_w25_u31_rev1::tests::tuple_sweep_honest_negatives ... FAILED
+test r_corr_w25_u31_rev1::tests::live_census_cells ... ok
+test r_corr_w25_u31_rev1::tests::healed_literal_rederivation ... ok
+
+failures:
+
+---- r_corr_w25_u31_rev1::tests::corr_window_scope stdout ----
+
+thread 'r_corr_w25_u31_rev1::tests::corr_window_scope' (9038) panicked at src/r_corr_w25_u31_rev1.rs:372:9:
+assertion `left != right` failed: freeze LANE_HEAD after the records commit
+  left: "PENDING-RECORDS-COMMIT"
+ right: "PENDING-RECORDS-COMMIT"
+
+---- r_corr_w25_u31_rev1::tests::corr_bookkeeping stdout ----
+
+thread 'r_corr_w25_u31_rev1::tests::corr_bookkeeping' (9037) panicked at src/r_corr_w25_u31_rev1.rs:542:9:
+sidecar absent
+
+---- r_corr_w25_u31_rev1::tests::tuple_sweep_honest_negatives stdout ----
+
+thread 'r_corr_w25_u31_rev1::tests::tuple_sweep_honest_negatives' (9043) panicked at src/r_corr_w25_u31_rev1.rs:245:9:
+git ["diff", "--unified=0", "f2f7bed5a..PENDING-RECORDS-COMMIT", "--", "kernel/tests/r01a-host/src/r_u31.rs"] failed
+
+test result: FAILED. 4 passed; 3 failed; 0 ignored; 0 measured; 15185 filtered out

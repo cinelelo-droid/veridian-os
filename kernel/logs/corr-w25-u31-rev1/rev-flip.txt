@@ -1,0 +1,38 @@
+== baseline (worktree /tmp/u31base @ f2f7bed5a, pre-heal cell) ==
+
+$ cargo test --lib defect_n_u31rev1_u31_loc_cell_stale
+running 1 test
+test r_rev_corr_vmx_rip_order::r_rev_corr_vmx_rip_order::defect_n_u31rev1_u31_loc_cell_stale ... FAILED
+
+failures:
+
+---- r_rev_corr_vmx_rip_order::r_rev_corr_vmx_rip_order::defect_n_u31rev1_u31_loc_cell_stale stdout ----
+
+thread 'r_rev_corr_vmx_rip_order::r_rev_corr_vmx_rip_order::defect_n_u31rev1_u31_loc_cell_stale' (14202) panicked at src/r_rev_corr_vmx_rip_order.rs:1242:9:
+assertion `left == right` failed: u31 tuple loc cell is stale (174753 vs live 174804) -- re-aim missed by the lifecycle merge
+  left: 174753
+ right: 174804
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 15184 filtered out
+
+== post-heal (lane head, healed cell 174_804) ==
+
+$ cargo test --lib defect_n_u31rev1_u31_loc_cell_stale
+running 1 test
+test r_rev_corr_vmx_rip_order::r_rev_corr_vmx_rip_order::defect_n_u31rev1_u31_loc_cell_stale ... ok
+
+test result: ok. 1 passed; 0 failed
+
+$ cargo test --lib r_u31
+running 9 tests
+test r_u31::tests::u31_depth_bound_typed ... ok
+test r_u31::tests::u31_join_and_reparse_shape ... ok
+test r_u31::tests::u31_ledger_row_and_sidecar ... ok
+test r_u31::tests::u31_zero_wire ... ok
+test r_u31::tests::u31_grammar_table_verbatim ... ok
+test r_u31::tests::u31_divergence_membership ... ok
+test r_u31::tests::u31_bounds_consts_verbatim ... ok
+test r_u31::tests::u31_re_aims_equal_or_greater ... ok
+test r_u31::tests::u31_lib_end_and_recount ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 15183 filtered out

@@ -237,3 +237,19 @@ are byte-identical merge->tip.
   --lib r_rev_corr_vmx_rip_order` + `bash tools/check-abi-freeze.sh`
   + `rustfmt --edition 2021` on the pin file only -- verbatim tails
   in the sidecar.
+
+## Corrective addendum (corr-w25-u31-rev1)
+
+Corrective leg at `wave1/integration` tip `f2f7bed5a` closing the
+one OPEN finding. Heal shape: the literal re-aim -- the tuple
+loc cell in `r_u31.rs` restored to the live newline-byte recipe
+value so the cell reads the same truth the recipe measures; the
+frozen pin's asserts were never edited -- the armed defect pin
+flips green via the real literal.
+
+| id | status | closure |
+|----|--------|---------|
+| F-U31-REV-1 | CLOSED | `r_u31::u31_lib_end_and_recount`'s tuple loc cell re-aimed `174_753` -> `174_804` (live newline-byte recipe `nl_loc` = 174,804 at the lane head; the +51 `0e082167d` lifecycle-merge debt cap/space.rs +19 / vm.rs +26 / vm/guest_apic_runtime.rs +6 that the five-merge re-aim chain missed on this one file), `Re-aim (corr-w25-u31-rev1)` provenance prepended in the cell's comment chain; files/unsafe/asm cells (250/834/171) re-derived live-true honest negatives, verbatim. `defect_n_u31rev1_u31_loc_cell_stale` + `u31_lib_end_and_recount` green at lane head. Corr doc `docs/tracku/CORR_W25_U31_REV1.md`; pin `r_corr_w25_u31_rev1`. |
+
+The frozen findings table, verdict, coverage and every byte above
+this heading are verbatim -- this addendum is append-only.
