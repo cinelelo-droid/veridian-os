@@ -456,6 +456,8 @@ mod tests {
                     | GITIGNORE
                     | FINDINGS
                     | SIDECAR
+                    | "conformance/abi-freeze-1.0.manifest.txt"
+                    | "docs/ring0/ABI-FREEZE-1.0.md"
             ) || f.starts_with("kernel/logs/corr-w25-ipc-pairing/");
             assert!(declared, "undeclared surface in lane window: {f}");
         }
