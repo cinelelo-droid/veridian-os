@@ -1,0 +1,59 @@
+LANE rev-w25-audit-pmm-cdt -- hostile record-only re-verification of merged PR #787 (w25-audit-pmm-cdt)
+RUNNER Devin session devin-42e5236758cc487d829630b25b7d86a6
+BRANCH rev/w25-audit-pmm-cdt (parent base wave1/integration @ 3b8609481)
+VERDICT CLEAN -- 0c/0M/0m/1n (F-PC-1..5 all re-derived TRUE; honest negatives hold; merge disclosures byte-verified)
+
+SCOPE
+  merge under review: 9f220a464cefb1eea630ecaa435ed9c26b651041 (P1 e048ebb81, P2 fe9e71048)
+  audit base 991a48ce9 / audit LANE_HEAD 684fc9cd05bda58bd967b3ca2495ab2282975da7
+  spine under review: mm/{pmm,frame} + cap/{untyped,cdt,cnode,capability,space}
+                      + platform/ownership + syscall/mod (9 files, 31_532 loc,
+                      byte-identical merge->review tip)
+
+FINDINGS (F-PC-REV-*)
+  F-PC-REV-1 (n): audit pin census literals 1_202/1_415/1_351/171_560 displaced by
+                  ambient merges #788/#789 (live 1_204/1_417/1_372/171_670). Same
+                  integrator-owned re-aim class as F-IE-REV-1; records-only red.
+
+GATES -- verbatim tails
+
+$ cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=/tmp/r01a-target-revpmmcdt \
+    cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml \
+    --lib r_rev_w25_audit_pmm_cdt          (post-freeze, pre-sidecar)
+
+running 14 tests
+test r_rev_w25_audit_pmm_cdt::tests::audit_defect_pins_assert_healed_states ... ok
+test r_rev_w25_audit_pmm_cdt::tests::fpc2_membership_oracle_wraps ... ok
+test r_rev_w25_audit_pmm_cdt::tests::fpc1_uncovered_segment_gate_bypass ... ok
+test r_rev_w25_audit_pmm_cdt::tests::fpc5_unmanage_overflow_keeps_map_managed ... ok
+test r_rev_w25_audit_pmm_cdt::tests::fpc3_cross_segment_coalesce ... ok
+test r_rev_w25_audit_pmm_cdt::tests::review_records_present ... FAILED
+test r_rev_w25_audit_pmm_cdt::tests::fpc4_dma_ref_masked_imbalance ... ok
+test r_rev_w25_audit_pmm_cdt::tests::honest_negatives_reverified ... ok
+test r_rev_w25_audit_pmm_cdt::tests::window_records_only ... ok
+test r_rev_w25_audit_pmm_cdt::tests::audit_scope_spine_unchanged ... ok
+test r_rev_w25_audit_pmm_cdt::tests::merge_records_only_union ... ok
+test r_rev_w25_audit_pmm_cdt::tests::lane_bookkeeping_and_ascii ... FAILED
+test r_rev_w25_audit_pmm_cdt::tests::defect_n_pcrev1_audit_census_literals_drift ... FAILED
+test r_rev_w25_audit_pmm_cdt::tests::merge_census_disclosures_reverified ... ok
+
+failures:
+    defect_n_pcrev1_audit_census_literals_drift   (expected-red: asserts re-aim)
+    lane_bookkeeping_and_ascii                    (bootstrap: sidecar lands in evidence commit)
+    review_records_present                        (bootstrap: sidecar lands in evidence commit)
+
+test result: FAILED. 11 passed; 3 failed; 0 ignored; 0 measured; 14769 filtered out
+
+$ bash tools/check-abi-freeze.sh
+
+PASS: all 88 manifest-touching transition(s) since latest gated manifest commit 3bb2feb4a4e3 are amendment-covered
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+$ rustfmt --edition 2021 --check kernel/tests/r01a-host/src/r_rev_w25_audit_pmm_cdt.rs
+exit 0 (clean)
+
+$ US-ASCII scan of authored bytes (doc, pin, evidence, sidecar) + shared-hunk adds
+all clean (see lane_bookkeeping_and_ascii pin; audit pin's added_files_ascii also covers doc+pin)
+
+ZERO kernel/src production bytes authored. RECORD-ONLY lane.
