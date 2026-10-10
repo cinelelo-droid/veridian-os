@@ -5791,8 +5791,16 @@ impl CapabilitySpace {
             );
             vm_cap.cdt_node = cdt_node;
             vm_cap.cdt_gen = cdt_gen;
-            self.insert_cap_slot(dest_cnode_cap.object_ref, dest_slot, vm_cap)
-                .map_err(VmmError::CapSpace)?;
+            if let Err(err) = self
+                .insert_cap_slot(dest_cnode_cap.object_ref, dest_slot, vm_cap)
+                .map_err(VmmError::CapSpace)
+            {
+                // F-CLR-REV-1: the derived edge is the caller's to
+                // release -- the registry rollback below frees objects,
+                // never CDT nodes.
+                CDT.lock().revoke(cdt_node);
+                return Err(err);
+            }
             Ok(backend.as_u64())
         })();
 
@@ -5914,6 +5922,9 @@ impl CapabilitySpace {
             .insert_cap_slot(dest_cnode_cap.object_ref, dest_slot, domain_cap)
             .map_err(DmaDomainError::CapSpace)
         {
+            // F-CLR-REV-1: release the derived edge before the registry
+            // rollback -- the object free never reaches CDT nodes.
+            CDT.lock().revoke(cdt_node);
             self.dma_domains[(domain_handle.id - 1) as usize].object = None;
             return Err(err);
         }
@@ -8110,6 +8121,9 @@ impl CapabilitySpace {
             .insert_cap_slot(dest_cnode_cap.object_ref, dest_slot, vcpu_cap)
             .map_err(VmmError::CapSpace)
         {
+            // F-CLR-REV-1: release the derived edge first -- the
+            // registry rollback below frees objects, never CDT nodes.
+            CDT.lock().revoke(cdt_node);
             // Roll back the registry slot -- the dropped object frees any
             // provisioned pages via Drop.
             self.vcpus[(vcpu_id - 1) as usize].object = None;
@@ -8178,8 +8192,16 @@ impl CapabilitySpace {
         );
         gmem_cap.cdt_node = cdt_node;
         gmem_cap.cdt_gen = cdt_gen;
-        self.insert_cap_slot(dest_cnode_cap.object_ref, dest_slot, gmem_cap)
+        if let Err(err) = self
+            .insert_cap_slot(dest_cnode_cap.object_ref, dest_slot, gmem_cap)
             .map_err(VmmError::CapSpace)
+        {
+            // F-CLR-REV-1: the GuestMemory object is the Vm's own -- only
+            // the freshly derived edge needs the unwind.
+            CDT.lock().revoke(cdt_node);
+            return Err(err);
+        }
+        Ok(())
     }
 
     /// `SYS_GMEM_MAP` -- §2.3: map one 4 KiB `Frame` backing page into the
@@ -8531,8 +8553,18 @@ impl CapabilitySpace {
         );
         sf_cap.cdt_node = cdt_node;
         sf_cap.cdt_gen = cdt_gen;
-        self.insert_cap_slot(dest_cnode_cap.object_ref, dest_slot, sf_cap)
+        if let Err(err) = self
+            .insert_cap_slot(dest_cnode_cap.object_ref, dest_slot, sf_cap)
             .map_err(VmmError::CapSpace)
+        {
+            // F-CLR-REV-1: the derived edge AND the window object minted
+            // for this derive both unwind -- the sibling doors' registry
+            // rollback shape (`shared_frames` had no rollback at all).
+            CDT.lock().revoke(cdt_node);
+            self.shared_frames[(handle.id - 1) as usize].object = None;
+            return Err(err);
+        }
+        Ok(())
     }
 
     /// A-D1-1 `SYS_SHAREDFRAME_MAP` -- install one page of the window into
@@ -11802,7 +11834,9 @@ impl CapabilitySpace {
         };
         slot.object = None;
         report.shared_frames_freed += 1;
-        let _ = report.events.push((CapType::SharedFrame, obj_id, 5));
+        if report.events.push((CapType::SharedFrame, obj_id, 5)).is_err() {
+            report.events_dropped += 1;
+        }
         true
     }
 
@@ -14519,6 +14553,19 @@ impl CapabilitySpace {
             };
             for slot_idx in 0..cnode.num_slots() {
                 if let Some(cap) = cnode.get(slot_idx) {
+                    // F-CLR-REV-2: the match AND the descent consult the
+                    // same liveness oracle `ioport_ranges_for_root`
+                    // applies -- a dead-edge Tcb+WRITE cap authorizes
+                    // nothing (the zombie-grant class F-CL-1 closed for
+                    // IoPorts), and a dead-edge CNode cap's subtree is
+                    // not walked. `cap_edge_valid` takes `CDT.lock()`
+                    // per cap and releases it, so the scan never holds
+                    // CDT across the `with_tcb_mut` latch below (the
+                    // ratified order is CAP_SPACE -> CDT / latch, never
+                    // CDT -> latch).
+                    if !self.cap_names_live_object(&cap) || !Self::cap_edge_valid(&cap) {
+                        continue;
+                    }
                     if cap.cap_type == CapType::Tcb && cap.has_right(CapRights::WRITE) {
                         if let Some(tcb_obj) = self.tcb(cap.object_ref) {
                             // a-tcb-corr (F-TCB-1-4): the probe revalidates
@@ -15481,6 +15528,10 @@ pub struct DestroyCspaceReport {
     /// Each entry is (cap_type, object_id, rank). Used to assert ordering
     /// instead of end-state counts.
     pub events: heapless::Vec<(CapType, u64, u8), 256>,
+    /// F-CLR-REV-3: frees beyond the journal's 256-entry bound are
+    /// counted here instead of dropping silently -- the same named
+    /// truncation `drain_dropped` carries for the candidate vec.
+    pub events_dropped: usize,
     /// R-19-2: IoMem slots reclaimed from the shared `frames` table.
     pub iomems: usize,
     /// R-19-3 §3.4: candidates that were NOT teardown-eligible and are
@@ -15512,6 +15563,7 @@ impl DestroyCspaceReport {
             phys_bytes_freed: 0,
             removed_ioport: false,
             events: heapless::Vec::new(),
+            events_dropped: 0,
             iomems: 0,
             retained: 0,
             orphans_freed: 0,
@@ -16454,7 +16506,9 @@ impl CapabilitySpace {
             }
             _ => return false,
         }
-        let _ = report.events.push((cap_type, handle.id, 5));
+        if report.events.push((cap_type, handle.id, 5)).is_err() {
+            report.events_dropped += 1;
+        }
         true
     }
 
@@ -16514,7 +16568,9 @@ impl CapabilitySpace {
         }
         self.untypeds[slot_idx].object = None;
         report.untypeds += 1;
-        let _ = report.events.push((CapType::Untyped, obj_id, 6));
+        if report.events.push((CapType::Untyped, obj_id, 6)).is_err() {
+            report.events_dropped += 1;
+        }
         true
     }
 
@@ -16595,7 +16651,9 @@ impl CapabilitySpace {
         } else {
             report.iomems += 1;
         }
-        let _ = report.events.push((cap_type, obj_id, 5));
+        if report.events.push((cap_type, obj_id, 5)).is_err() {
+            report.events_dropped += 1;
+        }
         true
     }
 
@@ -17539,7 +17597,9 @@ impl CapabilitySpace {
             vcpu_id,
             was_entered
         );
-        let _ = report.events.push((CapType::Vcpu, vcpu_id, rank));
+        if report.events.push((CapType::Vcpu, vcpu_id, rank)).is_err() {
+            report.events_dropped += 1;
+        }
         true
     }
 
@@ -17613,7 +17673,9 @@ impl CapabilitySpace {
             vm_id,
             run_cpu_mask
         );
-        let _ = report.events.push((CapType::Vm, vm_id, 2));
+        if report.events.push((CapType::Vm, vm_id, 2)).is_err() {
+            report.events_dropped += 1;
+        }
         true
     }
 
@@ -17669,7 +17731,9 @@ impl CapabilitySpace {
 
         self.gmems[(gmem_id - 1) as usize].object = None;
         report.gmems_freed += 1;
-        let _ = report.events.push((CapType::GuestMemory, gmem_id, 4));
+        if report.events.push((CapType::GuestMemory, gmem_id, 4)).is_err() {
+            report.events_dropped += 1;
+        }
         true
     }
 
@@ -17749,7 +17813,9 @@ impl CapabilitySpace {
         // generation may linger to be drained later.
         purge_pending_reclaim(domain_id);
         report.dma_domains_freed += 1;
-        let _ = report.events.push((CapType::DmaDomain, domain_id, 3));
+        if report.events.push((CapType::DmaDomain, domain_id, 3)).is_err() {
+            report.events_dropped += 1;
+        }
         // R0.8 §4.3 (Phase 24.5c): reaching free means this domain
         // completed a containment-confirming teardown -- the late
         // confirmation a claim parked `Indeterminate` on it waits for.
