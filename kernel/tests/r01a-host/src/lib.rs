@@ -12206,6 +12206,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_echo_gate_chain",
         "r_rev_exp_irq",   /* Re-aim (rev-exp-irq): review pin file admitted sorted */
         "r_rev_fix_cap_lifecycle", /* Re-aim (rev-w25-fix-cap-lifecycle): review pin mod admitted sorted */
+        "r_rev_fix_ipc_threads", /* Re-aim (rev-fix-ipc-threads): review pin mod admitted sorted */
         "r_rev_fix_pmm_cdt", /* Re-aim (rev-fix-pmm-cdt): review pin mod admitted sorted */
         "r_rev_fix_vmx_worldswitch", /* Re-aim (rev-w25-fix-vmx-worldswitch): review pin mod admitted sorted */
         "r_rev_integrator_union", /* Re-aim (rev-integrator-union): review pin mod admitted sorted */
@@ -13362,6 +13363,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| fix-cap-lifecycle |", /* Re-aim (fix-w25-cap-lifecycle): this lane's ledger row admitted sorted */
         "| rev-w25-fix-cap-lifecycle |", /* Re-aim (rev-w25-fix-cap-lifecycle): review ledger row admitted (pair-adjacent to the impl row) */
         "| fix-ipc-threads |", /* Re-aim (fix-w25-ipc-threads): this lane's ledger row admitted sorted */
+        "| rev-fix-ipc-threads |", /* Re-aim (rev-fix-ipc-threads): review ledger row admitted (pair-adjacent to the impl row) */
         "| fix-irq-ipi |", /* Re-aim (fix-irq-ipi): this lane's ledger row admitted sorted */
         "| rev-w25-fix-irq-ipi |", /* Re-aim (rev-w25-fix-irq-ipi): review ledger row admitted (pair-adjacent to the impl row) */
         "| corr-w25-fix-irq-ipi-rev |", /* Re-aim (corr-w25-fix-irq-ipi-rev): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -30623,3 +30625,22 @@ pub mod r_rev_corr_pmm_cdt;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (rev-audit-ipc-threads): this lane's END decl */
 pub mod r_rev_audit_ipc_threads;
+
+// Lane rev-fix-ipc-threads: hostile re-verification of merge
+// 8a5974105 (PR #801, fix-w25-ipc-threads healing F-IT-1..4 of
+// audit-ipc-threads PR #798 merge 628049c2c), reviewed at
+// wave1/integration tip 7e4a38cff. VERDICT REVISE --
+// 0C/0M/4m/1n: all four heals verify as designed on their own
+// doors; F-IT-REV-1 (displaced waiter torn but never woken),
+// F-IT-REV-2 (ungated reply_owed install on the live arch
+// fastpath), F-IT-REV-3 (SYS_TCB_START admits Suspended->Ready
+// with no pairing consult), F-IT-REV-4 (displaced resolve lacks
+// a generation check -> recycled-slot self-tear), F-IT-REV-5
+// (reclaim walk is single-erasure-only). Review doc
+// docs/tracku/REV_FIX_IPC_THREADS.md; sidecar
+// kernel/logs/solo-integration/rev-fix-ipc-threads.cmd.txt;
+// evidence kernel/logs/rev-fix-ipc-threads/; TRACK-U +1 END row
+// | rev-fix-ipc-threads |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (rev-fix-ipc-threads): this lane's END decl */
+pub mod r_rev_fix_ipc_threads;
