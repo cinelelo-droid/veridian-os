@@ -17,9 +17,9 @@ mod tests {
 
     const SELF_RS: &str = "kernel/tests/r01a-host/src/r_corr_w25_space_doors.rs";
     // Records commit hash pinned post-commit (lane records frozen at
-    // 4a91e34e8 -- update to the records commit before flipping the
+    // 6eaceaa84 -- update to the records commit before flipping the
     // bookkeeping pin; stays the sentinel until then).
-    const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+    const LANE_HEAD: &str = "6eaceaa843850360393eb7281d5c44095328a7f9";
     const LANE_FORK: &str = "95dfc054d1535d72b113f5fcd65aeae0c25af0d6";
     const SPACE_RS: &str = "kernel/src/cap/space.rs";
     const REV_AUDIT_PIN: &str = "kernel/tests/r01a-host/src/r_audit_space_doors.rs";
