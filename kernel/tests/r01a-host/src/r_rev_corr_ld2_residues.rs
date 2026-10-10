@@ -198,7 +198,7 @@ const CORR_RECORDS: &str = "434f161e3f8e45c0736716efa8d26edddd03921a";
 const REVIEW_TIP: &str = "b28d9e34f9a97c3857c7d9b394f1719a72c9afd0";
 
 const BASE: &str = "b28d9e34f9a97c3857c7d9b394f1719a72c9afd0";
-const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+const LANE_HEAD: &str = "7a3ed5d9fed24e5273a2d558f1a04512236b1328";
 
 const GITIGNORE: &str = ".gitignore";
 const TRACK_U: &str = "TRACK-U-NATIVE-USERLAND.md";
