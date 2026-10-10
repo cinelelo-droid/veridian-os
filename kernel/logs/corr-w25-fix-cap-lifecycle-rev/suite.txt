@@ -1,0 +1,12 @@
+running 9 tests
+test r_corr_w25_fix_cap_lifecycle_rev::r_corr_w25_fix_cap_lifecycle_rev::corr_rev2_scan_edge_oracle ... ok
+test r_corr_w25_fix_cap_lifecycle_rev::r_corr_w25_fix_cap_lifecycle_rev::corr_defect_pins_verbatim ... ok
+test r_corr_w25_fix_cap_lifecycle_rev::r_corr_w25_fix_cap_lifecycle_rev::review_doc_addendum ... ok
+test r_corr_w25_fix_cap_lifecycle_rev::r_corr_w25_fix_cap_lifecycle_rev::corr_rev3_events_journal_counted ... ok
+test r_corr_w25_fix_cap_lifecycle_rev::r_corr_w25_fix_cap_lifecycle_rev::corr_bookkeeping ... ok
+test r_corr_w25_fix_cap_lifecycle_rev::r_corr_w25_fix_cap_lifecycle_rev::corr_rev1_sibling_insert_unwinds ... ok
+test r_corr_w25_fix_cap_lifecycle_rev::r_corr_w25_fix_cap_lifecycle_rev::added_files_ascii ... ok
+test r_corr_w25_fix_cap_lifecycle_rev::r_corr_w25_fix_cap_lifecycle_rev::corr_window_scope ... ok
+test r_corr_w25_fix_cap_lifecycle_rev::r_corr_w25_fix_cap_lifecycle_rev::corr_census_cells_live ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 14943 filtered out; finished in 0.15s

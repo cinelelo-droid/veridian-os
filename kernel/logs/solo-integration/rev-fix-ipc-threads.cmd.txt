@@ -1,0 +1,50 @@
+# rev-fix-ipc-threads sidecar -- verbatim gate tails
+# lane: rev/w25-fix-ipc-threads off wave1/integration tip 7e4a38cff
+# reviewed: merge 8a5974105 (PR #801) -- hostile re-verification of the
+# F-IT-1..4 heal chain. VERDICT REVISE 0C/0M/4m/1n.
+
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<isolated> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib r_rev_fix_ipc_threads
+running 13 tests
+test r_rev_fix_ipc_threads::tests::added_files_ascii ... ok
+test r_rev_fix_ipc_threads::tests::defect_rev2_fastpath_install_ungated ... FAILED
+test r_rev_fix_ipc_threads::tests::defect_rev1_displaced_waiter_never_woken ... FAILED
+test r_rev_fix_ipc_threads::tests::defect_rev4_displaced_resolve_no_generation ... FAILED
+test r_rev_fix_ipc_threads::tests::defect_rev3_tcb_start_skips_pairing_consult ... FAILED
+test r_rev_fix_ipc_threads::tests::review_doc_discloses ... ok
+test r_rev_fix_ipc_threads::tests::window_is_records_only ... ok
+test r_rev_fix_ipc_threads::tests::defect_rev5_reclaim_single_erasure_only ... FAILED
+test r_rev_fix_ipc_threads::tests::healed_literals_re_derived ... ok
+test r_rev_fix_ipc_threads::tests::union_junctions_clean ... ok
+test r_rev_fix_ipc_threads::tests::records_admitted ... ok
+test r_rev_fix_ipc_threads::tests::merge_identity_re_derived ... ok
+test r_rev_fix_ipc_threads::tests::census_re_derived ... ok
+failures:
+    r_rev_fix_ipc_threads::tests::defect_rev1_displaced_waiter_never_woken
+    r_rev_fix_ipc_threads::tests::defect_rev2_fastpath_install_ungated
+    r_rev_fix_ipc_threads::tests::defect_rev3_tcb_start_skips_pairing_consult
+    r_rev_fix_ipc_threads::tests::defect_rev4_displaced_resolve_no_generation
+    r_rev_fix_ipc_threads::tests::defect_rev5_reclaim_single_erasure_only
+test result: FAILED. 8 passed; 5 failed; 0 ignored; 0 measured; 14916 filtered out; finished in 0.15s
+(defect_rev1..rev5 = EXPECTED-RED: each asserts the corrected state of one
+open F-IT-REV-* finding; post-freeze run at LANE_HEAD-stamped tip)
+
+$ bash tools/check-abi-freeze.sh
+PASS (bound proof @ b4270e704270) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit b4270e704270 -- provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+$ rustfmt --edition 2021 kernel/tests/r01a-host/src/r_rev_fix_ipc_threads.rs
+(clean; zero drift on own file)
+
+$ git status --porcelain (records surfaces only)
+ M .gitignore
+ M TRACK-U-NATIVE-USERLAND.md
+ M docs/tracku/AUDIT_FINDINGS.md
+ M kernel/tests/r01a-host/src/lib.rs
+?? docs/tracku/REV_FIX_IPC_THREADS.md
+?? kernel/logs/rev-fix-ipc-threads/census.txt
+?? kernel/logs/rev-fix-ipc-threads/merge-identity.txt
+?? kernel/logs/rev-fix-ipc-threads/sites.txt
+?? kernel/logs/rev-fix-ipc-threads/suite.txt
+?? kernel/logs/solo-integration/rev-fix-ipc-threads.cmd.txt
+?? kernel/tests/r01a-host/src/r_rev_fix_ipc_threads.rs

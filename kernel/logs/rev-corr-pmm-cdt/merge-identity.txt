@@ -1,0 +1,45 @@
+rev-list --parents -n1 8766b231bd16280b6e645237857af561d4e2b51e:
+8766b231bd16280b6e645237857af561d4e2b51e e1f8a980d1536588f7521336a90ddd949b8eb5cb 5fcd3d27f0e3c17470517a6561d777a8768cb41f
+
+merge-base 5fcd3d27f0e3c17470517a6561d777a8768cb41f e1f8a980d1536588f7521336a90ddd949b8eb5cb:
+a4c1304d5fad61da756ae5f85e3cc0106cdee04f
+
+tip->merge kernel/src names:
+kernel/src/arch/x86_64/context.rs
+kernel/src/arch/x86_64/svm.rs
+kernel/src/arch/x86_64/vmx.rs
+kernel/src/arch/x86_64/vmxrun.rs
+kernel/src/cap/space.rs
+kernel/src/syscall/mod.rs
+kernel/src/vm.rs
+
+merge-base..first-parent kernel/src names:
+kernel/src/arch/x86_64/context.rs
+kernel/src/arch/x86_64/svm.rs
+kernel/src/arch/x86_64/vmx.rs
+kernel/src/arch/x86_64/vmxrun.rs
+kernel/src/cap/space.rs
+kernel/src/syscall/mod.rs
+kernel/src/vm.rs
+
+pmm.rs tip->merge quiet:
+IDENTICAL
+
+junction minus-lines tip->merge:
+.gitignore: 0
+TRACK-U-NATIVE-USERLAND.md: 0
+kernel/tests/r01a-host/src/lib.rs: 0
+
+ledger minus-lines:
+-| F-PC-REV-1 | m | the F-PC-1 uncovered/degraded fallback oracle is a point query on the freed block's BASE page (`free_list_contains(addr)`) -- it can refuse only what the free list itself disproves; interior-page frees of live allocations, wrong-order frees at a live base, and coverage-boundary straddlers inside one managed segment are accepted, pushed, and reissued by `allocate()` (F-PC-1 aliasing class behind the weaker degraded oracle) | kernel/src/mm/pmm.rs:1173 + :1178-1184 + free_list_contains :669-688 + mark_block :853-858 | corr-w25-fix-pmm-cdt-rev | OPEN |
+-| F-PC-REV-2 | n | `dma_domain_map` commits the mapping row before the fallible frame retain -- a frame-miss Err strands a phantom row: the domain's IOVA wedges and a later unmap/teardown decs a never-retained frame (spurious floor diagnostic); defensive arm only under CAP_SPACE hold | kernel/src/cap/space.rs:6049 + :6058-6060 | corr-w25-fix-pmm-cdt-rev | OPEN (record) |
+
+rev pin minus-lines:
+-            rows, 1_210,
+-            decls, 1_423,
+-        assert_eq!(sites, 1_384 + mine, "defect-site census drifted");
+-            loc, 173_086,
+
+space.rs tip->merge minus-lines not int-side: 0
+
+lane space.rs added lines missing at merge: 0 (verified: all 97 survive)

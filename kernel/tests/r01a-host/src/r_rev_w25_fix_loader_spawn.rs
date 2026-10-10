@@ -67,8 +67,8 @@
 //! against (post-ledger-flip a3dd5060e). Window diff BASE..LANE_HEAD must be
 //! confined to the records surfaces declared below.
 
-use crate::successor_admits;
 use crate::source_pins::{anchor_path, read_anchor, repo_root};
+use crate::successor_admits;
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::process::Command;
@@ -190,8 +190,7 @@ const LANE_DECLARED_PROD: &[&str] = &[
 fn review_records_present() {
     let review = read_anchor(REVIEW_DOC);
     assert!(
-        review.contains("rev-w25-fix-loader-spawn")
-            && review.contains("w25-fix-loader-spawn"),
+        review.contains("rev-w25-fix-loader-spawn") && review.contains("w25-fix-loader-spawn"),
         "review doc does not name lane + target"
     );
     let findings = read_anchor(FINDINGS);
@@ -201,8 +200,14 @@ fn review_records_present() {
             .lines()
             .find(|l| l.starts_with(&tag))
             .unwrap_or_else(|| panic!("missing {tag}"));
-        assert!(row.contains("MERGED (PR #779)"), "{tag} not flipped MERGED: {row}");
-        assert!(row.contains("fix-w25-loader-spawn"), "{tag} missing assignee");
+        assert!(
+            row.contains("MERGED (PR #779)"),
+            "{tag} not flipped MERGED: {row}"
+        );
+        assert!(
+            row.contains("fix-w25-loader-spawn"),
+            "{tag} missing assignee"
+        );
     }
     for n in 1..=10u8 {
         let tag = format!("| F-IRQ-{n} |");
@@ -237,7 +242,10 @@ fn review_records_present() {
         "audit doc missing F-LS spine"
     );
     for (pin, needle) in [
-        (AUDIT_PIN, "fn defect_ls1_configure_root_override_needs_read_only"),
+        (
+            AUDIT_PIN,
+            "fn defect_ls1_configure_root_override_needs_read_only",
+        ),
         (AUDIT_PIN, "fn defect_ls7_create_inherits_parent_roots"),
         (FIX_PIN, "fn fix_ls1_cspace_override_requires_grant"),
         (FIX_PIN, "fn fix_ls7_inherited_roots_documented"),
@@ -245,8 +253,14 @@ fn review_records_present() {
         assert!(read_anchor(pin).contains(needle), "{pin} missing {needle}");
     }
     assert!(
-        std::path::Path::new(&anchor_path("kernel/logs/solo-integration/fix-w25-loader-spawn.cmd.txt")).exists()
-            && std::path::Path::new(&anchor_path("kernel/logs/solo-integration/audit-loader-spawn.cmd.txt")).exists(),
+        std::path::Path::new(&anchor_path(
+            "kernel/logs/solo-integration/fix-w25-loader-spawn.cmd.txt"
+        ))
+        .exists()
+            && std::path::Path::new(&anchor_path(
+                "kernel/logs/solo-integration/audit-loader-spawn.cmd.txt"
+            ))
+            .exists(),
         "missing fix/audit sidecars"
     );
     // My own sidecar is evidence-commit (C) content -- a hard assert; the
@@ -257,7 +271,11 @@ fn review_records_present() {
     );
     let tracku = read_anchor(TRACKU);
     assert!(
-        tracku.lines().last().unwrap().contains("w25-loader-spawn-rev")
+        tracku
+            .lines()
+            .last()
+            .unwrap()
+            .contains("w25-loader-spawn-rev")
             || successor_admits("| w25-loader-spawn-rev |"),
         "TRACK-U does not END on my row and no successor_admits hatch"
     );
@@ -266,7 +284,10 @@ fn review_records_present() {
 #[test]
 fn heal_ls1_grant_gate_in_r8_arm() {
     let s = read_anchor(SYSMOD);
-    let i_read = line_idx(&s, "lookup_typed_cptr(frame.r8, CapType::CNode, CapRights::READ)");
+    let i_read = line_idx(
+        &s,
+        "lookup_typed_cptr(frame.r8, CapType::CNode, CapRights::READ)",
+    );
     let i_cfg = line_idx(&s, "SYS_TCB_CONFIGURE");
     assert!(
         i_cfg < i_read && i_read - i_cfg < 120,
@@ -276,7 +297,10 @@ fn heal_ls1_grant_gate_in_r8_arm() {
     let grant = window
         .iter()
         .position(|l| l.contains("cap.has_right(CapRights::GRANT)"));
-    assert!(grant.is_some(), "no GRANT gate on the resolved cspace-root cap");
+    assert!(
+        grant.is_some(),
+        "no GRANT gate on the resolved cspace-root cap"
+    );
     assert!(
         window.iter().any(|l| l.contains("return u64::MAX")),
         "r8 override refusal leg missing"
@@ -300,7 +324,10 @@ fn heal_ls2_implementability_gate() {
     let s = read_anchor(CONSUMER);
     let i_fn = line_idx(&s, "pub(crate) fn spawn_component(");
     let i_gate = line_idx(&s, "spec.grants.is_empty()");
-    assert!(i_fn < i_gate && i_gate - i_fn < 60, "policy gate outside spawn_component head");
+    assert!(
+        i_fn < i_gate && i_gate - i_fn < 60,
+        "policy gate outside spawn_component head"
+    );
     let window: Vec<&str> = s.lines().skip(i_gate.saturating_sub(2)).take(16).collect();
     for needle in [
         "memory_limit.is_unspecified()",
@@ -326,7 +353,8 @@ fn heal_ls2_implementability_gate() {
     // Variant + stable reason string wired.
     let v = read_anchor(VALIDATOR);
     assert!(
-        v.contains("DeclaredPolicyUnimplementable") && v.contains("cm-declared-policy-unimplementable"),
+        v.contains("DeclaredPolicyUnimplementable")
+            && v.contains("cm-declared-policy-unimplementable"),
         "ManifestError::DeclaredPolicyUnimplementable / reason missing"
     );
     // domain_id lands on the BootedComponent record.
@@ -353,7 +381,9 @@ fn heal_ls3_registration_checked() {
     );
     let window: Vec<&str> = s.lines().skip(i).take(14).collect();
     assert!(
-        window.iter().any(|l| l.contains("vspace record registration refused")),
+        window
+            .iter()
+            .any(|l| l.contains("vspace record registration refused")),
         "registration refusal leg missing"
     );
     assert!(
@@ -386,7 +416,10 @@ fn heal_ls4_transaction_complete_unwind() {
     // generation-exact vspace destroy.
     let i_unw = line_idx(&s, "fn unwind_init_spawn");
     let unw: Vec<&str> = s.lines().skip(i_unw).take(40).collect();
-    let i_del = unw.iter().position(|l| l.contains("delete_thread")).unwrap();
+    let i_del = unw
+        .iter()
+        .position(|l| l.contains("delete_thread"))
+        .unwrap();
     let i_cspace = unw
         .iter()
         .position(|l| l.contains("destroy_cspace_handle"))
@@ -400,7 +433,8 @@ fn heal_ls4_transaction_complete_unwind() {
         "unwind order wrong (threads -> cspace -> vspace)"
     );
     assert!(
-        unw.iter().any(|l| l.contains("generation") || l.contains("vspace_generation")),
+        unw.iter()
+            .any(|l| l.contains("generation") || l.contains("vspace_generation")),
         "unwind does not pass the incarnation generation"
     );
     // Honest-Err legs: loader/mod.rs + inventory.rs carry ZERO `.expect(`.
@@ -424,10 +458,14 @@ fn heal_ls4_transaction_complete_unwind() {
         "inventory::publish not Result"
     );
     // The last create_user_thread leg returns honest Err through let-Some.
-    let i_cut = line_idx(&s, "let Some(thread_idx) = crate::sched::scheduler::create_user_thread(");
+    let i_cut = line_idx(
+        &s,
+        "let Some(thread_idx) = crate::sched::scheduler::create_user_thread(",
+    );
     let w: Vec<&str> = s.lines().skip(i_cut).take(18).collect();
     assert!(
-        w.iter().any(|l| l.contains("unwind_init_spawn")) && w.iter().any(|l| l.contains("return Err")),
+        w.iter().any(|l| l.contains("unwind_init_spawn"))
+            && w.iter().any(|l| l.contains("return Err")),
         "create_user_thread leg does not unwind + Err"
     );
     // main.rs holds the single commit .expect on the spawn call.
@@ -470,7 +508,8 @@ fn heal_ls5_registry_retained() {
         "main.rs Ok arm does not install the registry"
     );
     assert!(
-        w.iter().any(|l| l.contains("let booted = set.components.len()")),
+        w.iter()
+            .any(|l| l.contains("let booted = set.components.len()")),
         "main.rs does not retain the component count"
     );
 }
@@ -508,7 +547,8 @@ fn heal_ls6_caller_root_resolve() {
     let i_n = line_idx(&space, "pub(crate) fn resolve_bound_notification(");
     let wn: Vec<&str> = space.lines().skip(i_n).take(40).collect();
     assert!(
-        wn.iter().any(|l| l.contains("CapRights::READ")) && wn.iter().any(|l| l.contains("CapRights::GRANT")),
+        wn.iter().any(|l| l.contains("CapRights::READ"))
+            && wn.iter().any(|l| l.contains("CapRights::GRANT")),
         "resolve_bound_notification missing READ|GRANT"
     );
     // Isolation consult still in place on both doors.
@@ -535,7 +575,8 @@ fn heal_ls7_documented_disposition() {
     let i = line_idx(&s, "pub fn create_managed_user_thread(");
     let w: Vec<&str> = s.lines().skip(i.saturating_sub(40)).take(40).collect();
     assert!(
-        w.iter().any(|l| l.contains("frozen ABI") || l.contains("ABI row")),
+        w.iter()
+            .any(|l| l.contains("frozen ABI") || l.contains("ABI row")),
         "inherit-disposition doc comment missing the frozen-ABI contract"
     );
     assert!(
@@ -546,7 +587,8 @@ fn heal_ls7_documented_disposition() {
     // not a code change): caller root fields still propagate.
     let body: Vec<&str> = s.lines().skip(i).take(80).collect();
     assert!(
-        body.iter().any(|l| l.contains("inherited_cspace") || l.contains("inherited_vspace")),
+        body.iter()
+            .any(|l| l.contains("inherited_cspace") || l.contains("inherited_vspace")),
         "callee no longer consumes the inherited roots"
     );
 }
@@ -556,7 +598,8 @@ fn residual_same_class_hunt() {
     let s = read_anchor(SYSMOD);
     // F-LS-6 class: no door resolves an operand cptr inside the TARGET's root.
     assert!(
-        !s.contains("resolve_ipc_buffer_frame(target_root") && !s.contains("resolve_bound_notification(target_root"),
+        !s.contains("resolve_ipc_buffer_frame(target_root")
+            && !s.contains("resolve_bound_notification(target_root"),
         "residual target-root operand resolve in the door"
     );
     // F-LS-1 class: the only lookup_typed_cptr for a CNode cap that installs
@@ -574,7 +617,11 @@ fn residual_same_class_hunt() {
             let head = &t[..off];
             let line_start = head.rfind('\n').map(|x| x + 1).unwrap_or(0);
             let line = head[line_start..].trim_start();
-            if line.starts_with("pub fn register_vspace_record") || line.starts_with("fn register_vspace_record") || line.starts_with("///") || line.starts_with("//") {
+            if line.starts_with("pub fn register_vspace_record")
+                || line.starts_with("fn register_vspace_record")
+                || line.starts_with("///")
+                || line.starts_with("//")
+            {
                 continue; // the definition/doc, not a call site
             }
             let direct = line.starts_with("let Some")
@@ -610,7 +657,10 @@ fn residual_same_class_hunt() {
     // F-LS-5 class: exactly one registry write site (install-once), zero
     // interior replaces outside install.
     assert!(
-        read_anchor(CONSUMER).matches("BOOTED_COMPONENT_REGISTRY").count() >= 4,
+        read_anchor(CONSUMER)
+            .matches("BOOTED_COMPONENT_REGISTRY")
+            .count()
+            >= 4,
         "registry only referenced once -- install/readers missing"
     );
 }
@@ -633,12 +683,18 @@ fn merge_union_byte_honest() {
         "merge second parent does not descend from the heal commit"
     );
     // kernel/src drift P1 -> merge must be confined to the lane's declared 8.
-    let drift = git(&["diff", "--name-only", FIX_MERGE_P1, FIX_MERGE, "--", "kernel/src/"]);
+    let drift = git(&[
+        "diff",
+        "--name-only",
+        FIX_MERGE_P1,
+        FIX_MERGE,
+        "--",
+        "kernel/src/",
+    ]);
     let drifted: HashSet<&str> = drift.lines().collect();
     let declared: HashSet<&str> = LANE_DECLARED_PROD.iter().copied().collect();
     assert_eq!(
-        drifted,
-        declared,
+        drifted, declared,
         "kernel/src drift outside the lane's declared files: {drift}"
     );
     // Foreign-line check on every changed file: a merge line is 'foreign'
@@ -699,7 +755,10 @@ fn merge_union_byte_honest() {
     // (P2's production lines carried, not silently dropped in the union).
     for (f, needle) in [
         (SYSMOD, "cap.has_right(CapRights::GRANT)"),
-        (CONSUMER, "Err(ManifestError::DeclaredPolicyUnimplementable)"),
+        (
+            CONSUMER,
+            "Err(ManifestError::DeclaredPolicyUnimplementable)",
+        ),
         (LOADER_MOD, "let Some(vspace_generation) = "),
         (LOADER_MOD, "fn unwind_init_spawn"),
         (CONSUMER, "BOOTED_COMPONENT_REGISTRY"),
@@ -730,7 +789,10 @@ fn reaim_fidelity_and_census_at_tip() {
         "CapRights::GRANT",
         "spec.grants",
     ] {
-        assert!(audit.contains(needle), "audit pin missing healed needle {needle}");
+        assert!(
+            audit.contains(needle),
+            "audit pin missing healed needle {needle}"
+        );
     }
     // The fix pin's defect-pins-green claim is live-verified by test
     // defect_pins_assert_healed_states_and_are_green below; here check the
@@ -745,15 +807,24 @@ fn reaim_fidelity_and_census_at_tip() {
         "fn fix_ls6_bindings_resolve_in_caller_root",
         "fn fix_ls7_inherited_roots_documented",
     ] {
-        assert!(fix.contains(needle), "fix pin missing heal re-derivation {needle}");
+        assert!(
+            fix.contains(needle),
+            "fix pin missing heal re-derivation {needle}"
+        );
     }
     // Census re-derivations at MY head: TRACK-U rows +1 (my row), lib.rs
     // pub mod decls +1, defect sites = prior 1_313 + this file's own, dir_loc
     // kernel/src unchanged (review authors zero production bytes).
-    let rows = read_anchor(TRACKU).lines().filter(|l| l.starts_with("| ")).count();
-    assert_eq!(rows, 1_198, "TRACK-U row census drifted");
-    let decls = read_anchor(LIB_RS).lines().filter(|l| l.starts_with("pub mod ")).count();
-    assert_eq!(decls, 1_411, "lib.rs decl census drifted");
+    let rows = read_anchor(TRACKU)
+        .lines()
+        .filter(|l| l.starts_with("| "))
+        .count();
+    assert_eq!(rows, 1_223, "TRACK-U row census drifted"); /* Re-aim (merge-corr-w25-lsr-doccell): 1_198 -> 1_223 */
+    let decls = read_anchor(LIB_RS)
+        .lines()
+        .filter(|l| l.starts_with("pub mod "))
+        .count();
+    assert_eq!(decls, 1_437, "lib.rs decl census drifted"); /* Re-aim (merge-corr-w25-lsr-doccell): 1_411 -> 1_437 */
     let mut sites = 0usize;
     for e in std::fs::read_dir(anchor_path("kernel/tests/r01a-host/src")).unwrap() {
         let p = e.unwrap().path();
@@ -765,8 +836,9 @@ fn reaim_fidelity_and_census_at_tip() {
         }
     }
     let mine = read_anchor(SELF_RS).matches("fn defect_").count();
-    assert_eq!(sites, 1_322 + mine, "defect-site census drifted");
-    assert_eq!(dir_loc("kernel/src"), 171_493, "kernel/src dir_loc drifted");
+    // Re-aim (merge-corr-w25-lsr-doccell): base 1_322 -> 1_428 (in-window pin landings)
+    assert_eq!(sites, 1_428 + mine, "defect-site census drifted");
+    assert_eq!(dir_loc("kernel/src"), 173_804, "kernel/src dir_loc drifted"); /* Re-aim (merge-corr-w25-lsr-doccell): 171_493 -> 173_804 */
 }
 
 #[test]
@@ -839,7 +911,8 @@ fn ambient_stale_pin_class_disclosed() {
     );
     let fix = read_anchor(FIX_PIN);
     assert!(
-        fix.contains("fn fix_findings_verbatim") && fix.contains("fn fix_audit_pin_untouched_and_flips"),
+        fix.contains("fn fix_findings_verbatim")
+            && fix.contains("fn fix_audit_pin_untouched_and_flips"),
         "fix pin bookkeeping surfaces renamed -- re-scope this pin"
     );
     // Sibling merged pins carry the identical class (ambient proof).
@@ -896,19 +969,30 @@ fn lane_bookkeeping_and_ascii() {
     let declared: HashSet<&str> = WINDOW_DECLARED.iter().copied().collect();
     let off: Vec<&str> = diff
         .lines()
-        .filter(|p| !p.starts_with("kernel/logs/rev-w25-fix-loader-spawn/") && !declared.contains(p))
+        .filter(|p| {
+            !p.starts_with("kernel/logs/rev-w25-fix-loader-spawn/") && !declared.contains(p)
+        })
         .collect();
-    assert!(off.is_empty(), "window touches undeclared surfaces: {off:?}");
+    assert!(
+        off.is_empty(),
+        "window touches undeclared surfaces: {off:?}"
+    );
     // TRACK-U END row + successor_admits.
     let t = read_anchor(TRACKU);
     assert!(
-        t.lines().last().unwrap().contains("| w25-loader-spawn-rev |")
+        t.lines()
+            .last()
+            .unwrap()
+            .contains("| w25-loader-spawn-rev |")
             || successor_admits("| w25-loader-spawn-rev |"),
         "TRACK-U does not END on my row"
     );
     // lib.rs x3: sorted MODS + sorted ROWS + END decl + lane comment.
     let lib = read_anchor(LIB_RS);
-    assert!(lib.contains("pub mod r_rev_w25_fix_loader_spawn;"), "END decl missing");
+    assert!(
+        lib.contains("pub mod r_rev_w25_fix_loader_spawn;"),
+        "END decl missing"
+    );
     assert!(
         lib.contains("\"r_rev_w25_fix_loader_spawn\""),
         "MODS seat missing"

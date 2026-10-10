@@ -11897,6 +11897,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_file_mmap", /* Re-aim (corr-w25-file-mmap): corr pin mod admitted sorted */
         "r_corr_w25_fileio_persist", /* Re-aim (corr-w25-fileio-persist): corr pin mod admitted sorted */
         "r_corr_w25_fifo_pipe", /* Re-aim (corr-w25-fifo-pipe): corr pin mod admitted sorted */
+        "r_corr_w25_fix_cap_lifecycle_rev", /* Re-aim (corr-w25-fix-cap-lifecycle-rev): corr pin mod admitted sorted */
         "r_corr_w25_fix_capspace_rev", /* Re-aim (corr-w25-fix-capspace-rev): corr pin mod admitted sorted */
         "r_corr_w25_fix_fault_entry_rev", /* Re-aim (corr-w25-fix-fault-entry-rev): corr pin mod admitted sorted */
         "r_corr_w25_fix_irq_ipi_rev", /* Re-aim (corr-w25-fix-irq-ipi-rev): corr pin mod admitted sorted */
@@ -11915,11 +11916,13 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_heal_ambient20_rev", /* Re-aim (corr-w25-heal-ambient20-rev): corr pin mod admitted sorted */
         "r_corr_w25_inotify", /* Re-aim (corr-w25-inotify): corr pin mod admitted sorted */
         "r_corr_w25_io_uring", /* Re-aim (corr-w25-io-uring): corr pin mod admitted sorted */
+        "r_corr_w25_ipc_doors", /* Re-aim (corr-w25-ipc-doors): corr pin mod admitted sorted */
         "r_corr_w25_ipv6", /* Re-aim (corr-w25-ipv6): corr pin mod admitted sorted */
         "r_corr_w25_itimer", /* Re-aim (corr-w25-itimer): corr pin mod admitted sorted */
         "r_corr_w25_kcmp", /* Re-aim (corr-w25-kcmp): corr pin mod admitted sorted */
         "r_corr_w25_keyctl", /* Re-aim (corr-w25-keyctl): corr pin mod admitted sorted */
         "r_corr_w25_landlock", /* Re-aim (corr-w25-landlock): corr pin mod admitted sorted */
+        "r_corr_w25_lsr_doccell", /* Re-aim (corr-w25-lsr-doccell): corr pin mod admitted sorted */
         "r_corr_w25_madvise", /* Re-aim (corr-w25-madvise): corr pin mod admitted sorted */
         "r_corr_w25_map_shadow_stack", /* Re-aim (corr-w25-map-shadow-stack): corr pin mod admitted sorted */
         "r_corr_w25_mega2_rev", /* Re-aim (corr-w25-mega2-rev): corr pin mod admitted sorted */
@@ -12191,8 +12194,10 @@ pub fn successor_admits(label: &str) -> bool {
         "r_registry_tidpin",
         // Re-aim (rev2-corr-echo-gate-defaults): re-review pin file admitted sorted.
         "r_rev2_corr_echo_gate_defaults",
+        "r_rev_audit_ipc_threads", /* Re-aim (rev-audit-ipc-threads): rev-of-audit pin mod admitted sorted */
         // Re-aim (cnode-gates-d1-rev-1): review pin file admitted sorted.
         "r_rev_cnode_gates_d1",
+        "r_rev_corr_pmm_cdt", /* Re-aim (rev-corr-pmm-cdt): corr-review pin mod admitted sorted */
         "r_rev_corr_vmx_ws", /* Re-aim (rev-corr-vmx-ws): rev-of-corr pin mod admitted sorted */
         "r_rev_door3_1", /* Re-aim (rev-door-3-1): review pin file admitted sorted */
         "r_rev_door_3_l1_1", /* Re-aim (rev-door-3-l1-1): re-review pin file admitted sorted */
@@ -12205,6 +12210,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_echo_gate_chain",
         "r_rev_exp_irq",   /* Re-aim (rev-exp-irq): review pin file admitted sorted */
         "r_rev_fix_cap_lifecycle", /* Re-aim (rev-w25-fix-cap-lifecycle): review pin mod admitted sorted */
+        "r_rev_fix_ipc_threads", /* Re-aim (rev-fix-ipc-threads): review pin mod admitted sorted */
         "r_rev_fix_pmm_cdt", /* Re-aim (rev-fix-pmm-cdt): review pin mod admitted sorted */
         "r_rev_fix_vmx_worldswitch", /* Re-aim (rev-w25-fix-vmx-worldswitch): review pin mod admitted sorted */
         "r_rev_integrator_union", /* Re-aim (rev-integrator-union): review pin mod admitted sorted */
@@ -13075,6 +13081,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-ipc-endpoint |", /* Re-aim (audit-ipc-endpoint): this lane's ledger row admitted sorted */
         "| audit-ipc-endpoint-rev |", /* Re-aim (rev-w25-audit-ipc-endpoint): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| audit-ipc-threads |", /* Re-aim (w25-audit-ipc-threads): this lane's ledger row admitted sorted */
+        "| rev-audit-ipc-threads |", /* Re-aim (rev-audit-ipc-threads): review ledger row admitted pair-adjacent */
         "| audit-irq-ipi |", /* Re-aim (w25-audit-irq-ipi): this lane's ledger row admitted sorted */
         "| audit-kvcache-1 |",
         "| audit-leftover-1 |",
@@ -13360,7 +13367,10 @@ pub fn successor_admits(label: &str) -> bool {
         "| fabric-hygiene |", /* Re-aim (fabric-hygiene): this lane's ledger row admitted sorted */
         "| fix-cap-lifecycle |", /* Re-aim (fix-w25-cap-lifecycle): this lane's ledger row admitted sorted */
         "| rev-w25-fix-cap-lifecycle |", /* Re-aim (rev-w25-fix-cap-lifecycle): review ledger row admitted (pair-adjacent to the impl row) */
+        "| corr-w25-fix-cap-lifecycle-rev |", /* Re-aim (corr-w25-fix-cap-lifecycle-rev): corr ledger row admitted (pair-adjacent to the rev row) */
         "| fix-ipc-threads |", /* Re-aim (fix-w25-ipc-threads): this lane's ledger row admitted sorted */
+        "| rev-fix-ipc-threads |", /* Re-aim (rev-fix-ipc-threads): review ledger row admitted (pair-adjacent to the impl row) */
+        "| corr-w25-ipc-doors |", /* Re-aim (corr-w25-ipc-doors): corr ledger row admitted (pair-adjacent to the rev row) */
         "| fix-irq-ipi |", /* Re-aim (fix-irq-ipi): this lane's ledger row admitted sorted */
         "| rev-w25-fix-irq-ipi |", /* Re-aim (rev-w25-fix-irq-ipi): review ledger row admitted (pair-adjacent to the impl row) */
         "| corr-w25-fix-irq-ipi-rev |", /* Re-aim (corr-w25-fix-irq-ipi-rev): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -14003,6 +14013,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-loader-rev |", /* Re-aim (rev-w25-fix-loader): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-loader-spawn |", /* Re-aim (fix-w25-loader-spawn): this lane's ledger row admitted sorted */
         "| w25-loader-spawn-rev |", /* Re-aim (rev-w25-fix-loader-spawn): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| corr-w25-lsr-doccell |", /* Re-aim (corr-w25-lsr-doccell): corr ledger row admitted sorted (pair-adjacent to the review row) */
         "| w25-madvise |", /* Re-aim (w25-madvise): this lane's ledger row admitted sorted */
         /* Re-aim (corr-w25-madvise): pair moved to sorted position (F-W25MAD-REV-3) */
         "| w25-madvise-rev |", /* Re-aim (rev-w25-madvise): review ledger row admitted sorted (pair-adjacent to the impl row) */
@@ -14059,6 +14070,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-pmm-cdt |", /* Re-aim (fix-w25-pmm-cdt): this lane's ledger row admitted sorted */
         "| rev-fix-pmm-cdt |", /* Re-aim (rev-fix-pmm-cdt): review ledger row admitted (pair-adjacent to the impl row) */
         "| corr-fix-pmm-cdt-rev |", /* Re-aim (corr-w25-fix-pmm-cdt-rev): corr ledger row admitted pair-adjacent to the rev row */
+        "| rev-corr-pmm-cdt |", /* Re-aim (rev-corr-pmm-cdt): corr-review ledger row admitted pair-adjacent to the corr row */
         "| w25-posix-mq |", /* Re-aim (w25-posix-mq): this lane's ledger row admitted sorted */
         "| w25-posix-mq-rev |", /* Re-aim (rev-w25-posix-mq): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-posix-timer |", /* Re-aim (w25-posix-timer): this lane's ledger row admitted sorted */
@@ -30576,6 +30588,127 @@ pub mod r_rev_corr_vmx_ws;
 // successor_admits hatch.
 /* Re-aim (rev-w25-fix-cap-lifecycle): this lane's END decl */
 pub mod r_rev_fix_cap_lifecycle;
+
+// Lane `rev-w25-corr-pmm-cdt-rev`: the hostile re-verification of
+// the corr-w25-fix-pmm-cdt-rev merge `8766b231b` (PR #800, parents
+// `e1f8a980d` integration / `5fcd3d27f` corr tip, merge-base
+// `a4c1304d5` = PR #795) at merged tip `de7ecec04`. Both claimed
+// heals re-derive clean (extent oracle + degraded_orders gate
+// REAL; retain-before-commit REAL); defect flips are real
+// literals; union byte-honest; census honest. Verdict SOUND
+// 0c/0M/0m/2n -- findings F-PC-CORR-REV-1/2 (doc residual +
+// collateral pin reds, both n). Review doc
+// docs/tracku/REV_CORR_PMM_CDT.md; sidecar
+// kernel/logs/solo-integration/rev-corr-pmm-cdt.cmd.txt;
+// evidence kernel/logs/rev-corr-pmm-cdt/; TRACK-U +1 END row
+// | rev-corr-pmm-cdt |. Decl at END -- every prior END-reaching
+// reader carries the successor_admits hatch.
+/* Re-aim (rev-corr-pmm-cdt): this lane's END decl */
+pub mod r_rev_corr_pmm_cdt;
+
+
+// Lane rev-audit-ipc-threads: hostile re-verification of the
+// w25-audit-ipc-threads audit merge `628049c2c` (PR #798; parents
+// `343d318bf` integration / `9376b929d` lane tip; audit base
+// `4ece2db3b`, audit lane head `3beddc67e`) plus post-hoc
+// verification of the F-IT-1..4 heal merge `8a5974105` (PR #801).
+// RECORD-ONLY -- zero kernel/src production bytes. All four
+// findings verify REAL at audit base and HEALED at tip: resume
+// consult in resume_thread_inner; gate_reply_owed +
+// resolve_displaced_reply_debt on every mod.rs assign;
+// take_ipc_notified-before-take_pending_ipc on all three consume
+// sites; bounded prev_blocked reclaim on all three erased-entry
+// arms. Merge byte-honest (records-only P1->M; P2->M = union rows
+// + census re-aim only). VERDICT REVISE 0c/1M/1m/0n: F-ITA-REV-1
+// (M) arch/x86_64/syscall.rs:731 fastpath pairing still installs
+// reply_owed unconditionally (audit coverage named interrupts.rs
+// as the only arch surface; the rax==33 door was never walked);
+// F-ITA-REV-2 (m) scheduler.rs:1700-1702+:2047-2081 ready-queue
+// erased-entry head-stall -- the F-IT-4 class on the ready queue
+// (dead node stays queue.head, level masked, ready_count leaks).
+// Review doc docs/tracku/REV_AUDIT_IPC_THREADS.md; sidecar
+// kernel/logs/solo-integration/rev-audit-ipc-threads.cmd.txt;
+// evidence kernel/logs/rev-audit-ipc-threads/; TRACK-U +1 END row
+// | rev-audit-ipc-threads |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (rev-audit-ipc-threads): this lane's END decl */
+pub mod r_rev_audit_ipc_threads;
+
+// Lane rev-fix-ipc-threads: hostile re-verification of merge
+// 8a5974105 (PR #801, fix-w25-ipc-threads healing F-IT-1..4 of
+// audit-ipc-threads PR #798 merge 628049c2c), reviewed at
+// wave1/integration tip 7e4a38cff. VERDICT REVISE --
+// 0C/0M/4m/1n: all four heals verify as designed on their own
+// doors; F-IT-REV-1 (displaced waiter torn but never woken),
+// F-IT-REV-2 (ungated reply_owed install on the live arch
+// fastpath), F-IT-REV-3 (SYS_TCB_START admits Suspended->Ready
+// with no pairing consult), F-IT-REV-4 (displaced resolve lacks
+// a generation check -> recycled-slot self-tear), F-IT-REV-5
+// (reclaim walk is single-erasure-only). Review doc
+// docs/tracku/REV_FIX_IPC_THREADS.md; sidecar
+// kernel/logs/solo-integration/rev-fix-ipc-threads.cmd.txt;
+// evidence kernel/logs/rev-fix-ipc-threads/; TRACK-U +1 END row
+// | rev-fix-ipc-threads |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (rev-fix-ipc-threads): this lane's END decl */
+pub mod r_rev_fix_ipc_threads;
+
+// Lane corr-w25-fix-cap-lifecycle-rev: the corrective leg for
+// rev-w25-fix-cap-lifecycle. Heals F-CLR-REV-1..3 inside
+// kernel/src/cap/space.rs: the five sibling derive-then-insert
+// doors (vm_create / dma_domain_create / vcpu_create /
+// vm_derive_gmem / sharedframe_derive) now revoke the stamped
+// CDT edge on insert refusal (sharedframe_derive also rolls back
+// its freshly allocated SharedFrame registry object); the nested
+// caller_has_tcb_write_cap_for_vspace DFS gates the Tcb+WRITE
+// match AND the CNode descent on cap_names_live_object +
+// cap_edge_valid (per-cap CDT lock, never CDT -> latch); and the
+// DestroyCspaceReport journal names its 256-bound truncation via
+// events_dropped instead of eight silent `let _ =` pushes. The 3
+// defect pins in r_rev_fix_cap_lifecycle flip green on real
+// literals (asserts verbatim). Corr doc
+// docs/tracku/CORR_W25_FIX_CAP_LIFECYCLE_REV.md; sidecar
+// kernel/logs/solo-integration/corr-w25-fix-cap-lifecycle-rev.
+// cmd.txt; evidence kernel/logs/corr-w25-fix-cap-lifecycle-rev/;
+// TRACK-U +1 END row | corr-w25-fix-cap-lifecycle-rev |. Decl at
+// END -- every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (corr-w25-fix-cap-lifecycle-rev): this lane's END decl */
+pub mod r_corr_w25_fix_cap_lifecycle_rev;
+// Lane corr-w25-lsr-doccell: corrective leg healing the one OPEN
+// finding (F-LSR-1 records drift) of the rev-w25-fix-loader-spawn
+// hostile review (merged PR #779) -- R0_14 **total** LoC cell +
+// same-class census sweep re-derived to live dir_loc recount
+// 173,581/830/171 at wave1/integration tip d298fd295. Corr doc
+// docs/tracku/CORR_W25_LSR_DOCCELL.md; sidecar kernel/logs/
+// solo-integration/corr-w25-lsr-doccell.cmd.txt; evidence
+// kernel/logs/corr-w25-lsr-doccell/; TRACK-U +1 END row
+// | corr-w25-lsr-doccell |. Decl at END -- every prior END-reaching
+// reader carries the successor_admits hatch.
+/* Re-aim (corr-w25-lsr-doccell): this lane's END decl */
+pub mod r_corr_w25_lsr_doccell;
+
+// Lane corr-w25-ipc-doors: the corrective leg for the
+// rev-fix-ipc-threads + rev-audit-ipc-threads door findings.
+// Heals F-IT-REV-3 + F-IT-REV-5 + F-ITA-REV-2 inside
+// kernel/src: start_thread_inner runs the same pairing consult
+// resume_thread_inner carries before the Ready mark (standing
+// reply_thread dies, deadline disarms, ipc_reply_lost arms
+// unless a pending_ipc stands); the F-IT-4 tail-ward reclaim
+// walk in both endpoint queues + pop_wait now re-derives a
+// dead/foreign node's predecessor by inversion from bound
+// members' next_blocked (bound_pred_here) instead of breaking
+// at the first erasure; remove_from_ready_queues_inner's erased
+// arm reclaims the dead node by live-neighbour inversion +
+// head/tail cursor re-point instead of early-returning. Review
+// doc addenda append-only; corr doc
+// docs/tracku/CORR_W25_IPC_DOORS.md; sidecar
+// kernel/logs/solo-integration/corr-w25-ipc-doors.cmd.txt;
+// evidence kernel/logs/corr-w25-ipc-doors/; TRACK-U +1 END row
+// | corr-w25-ipc-doors |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (corr-w25-ipc-doors): this lane's END decl */
+pub mod r_corr_w25_ipc_doors;
 
 // Lane w25-audit-vm-runloop: record-only deep static audit of the VMM
 // run-loop + instruction-emulation interior and the SYS_VM_*/SYS_VCPU_*

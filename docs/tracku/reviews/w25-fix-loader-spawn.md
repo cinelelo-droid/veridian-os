@@ -108,3 +108,23 @@ ZERO production bytes -- review records only.
 `cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<isolated> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib r_rev_w25_fix_loader_spawn`
 + `bash tools/check-abi-freeze.sh`. Verbatim tails in the sidecar
 `kernel/logs/solo-integration/rev-w25-fix-loader-spawn.cmd.txt`.
+
+## Corrective addendum (corr-w25-lsr-doccell)
+
+| id | status | closure |
+|---|---|---|
+| F-LSR-1 | CLOSED | `docs/ring0/R0_14_TCB_STATEMENT.md` **total** row LoC cell re-derived to the pin-asserted live recount `**173,581**` at corr tip `d298fd295` (the doc's own dir_loc recipe: `wc -l` over `kernel/src/**/*.rs` +1 per unterminated/non-UTF-8 file -- `test.rs` edge included). The sweep also re-derived the row's sibling census cells (unsafe `682` -> `830`, `asm!` `153` -> `171`) and every other stale live-claim census cell across section 3/section 3.1/section 4.1/section 4.2 (full heal list + honest-negatives in `docs/tracku/CORR_W25_LSR_DOCCELL.md`). |
+
+Defect pins: `fn defect_n_lsrev1_r014_total_cell_stale` in
+`kernel/tests/r01a-host/src/r_rev_w25_fix_loader_spawn.rs` (pin file
+untouched -- frozen review window) flips green via the real healed
+`**173,581**` literal: the pin computes `want` from a live `dir_loc`
+recount and asserts the `| **total**` line contains it. Two older
+expected-red census pins flip green under the same heals:
+`defect_n_ldrrev1_r014_cluster_cells_stale`
+(`kernel/tests/r01a-host/src/r_rev_w25_fix_loader.rs`) -- `loader/`
+1,027 -> 1,190 and `component/` 18,053 -> 18,495 now equal live
+`dir_loc` recounts -- and `defect_n_w5sn_rev1_r014_cluster_census`
+(`kernel/tests/r01a-host/src/r_rev_w5_sharedframe_nested.rs`) --
+`cap/` -> 19,854 and `syscall/` -> 12,343 re-derived to bare numeric
+cells so the pins' positional LoC parses succeed again.

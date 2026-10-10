@@ -3,11 +3,14 @@
 # Content commit: 7929a46294c0066482e65bd1d0bf6f3563d5b4e8
 # Record-only deep static audit: VMM run-loop + emulation interior + SYS_VM_*/SYS_VCPU_* door arms.
 # VERDICT: 0c / 1M / 2m / 4n  (F-VR-1..7, docs/tracku/AUDIT_VM_RUNLOOP.md)
+# Mid-lane union: merged wave1/integration a4e1f78b8 (corr-w25-ipc-doors) -- junctions
+# union-resolved; census re-aimed rows 1,224/decls 1,438/sites 1,450/loc 173,804.
 
 ### 1) own-module suite @ lane head
 $ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<worktree> CARGO_TARGET_DIR=/tmp/tg-vmrunloop \
     cargo test --manifest-path <worktree>/kernel/tests/r01a-host/Cargo.toml --lib r_audit_vm_runloop
 
+(verbatim tail -- run at base tip d298fd295, before the mid-lane union)
 running 16 tests
 test r_audit_vm_runloop::audit_doc_exists_and_pins_sha ... ok
 test r_audit_vm_runloop::added_files_ascii ... ok
@@ -26,6 +29,26 @@ test r_audit_vm_runloop::honest_negatives_hold ... ok
 test r_audit_vm_runloop::lane_records_admitted ... ok
 test r_audit_vm_runloop::census_re_derived_at_pin_point ... ok
 test result: FAILED. 9 passed; 7 failed; 0 ignored; 0 measured; 14943 filtered out
+
+(verbatim tail -- re-run at merged tip a4e1f78b8 after the union)
+running 16 tests
+test r_audit_vm_runloop::audit_doc_exists_and_pins_sha ... ok
+test r_audit_vm_runloop::defect_vr1_parked_rip_is_post_advance ... FAILED
+test r_audit_vm_runloop::defect_vr4_model_arm_accounts_consumed_inject ... FAILED
+test r_audit_vm_runloop::added_files_ascii ... ok
+test r_audit_vm_runloop::defect_vr2_svm_vintr_bookkeeping_checked ... FAILED
+test r_audit_vm_runloop::defect_vr3_svm_relatches_entry_pendings ... FAILED
+test r_audit_vm_runloop::defect_vr6_observe_commits_after_last_fallible ... FAILED
+test r_audit_vm_runloop::lexical_recount ... ok
+test r_audit_vm_runloop::findings_rows_present ... ok
+test r_audit_vm_runloop::defect_vr5_teardown_scrubs_inject_designation ... FAILED
+test r_audit_vm_runloop::window_diff_is_records_only ... ok
+test r_audit_vm_runloop::defective_sites_verbatim_at_pin ... ok
+test r_audit_vm_runloop::honest_negatives_hold ... ok
+test r_audit_vm_runloop::lane_records_admitted ... ok
+test r_audit_vm_runloop::defect_vr7_asid_commits_after_provision ... FAILED
+test r_audit_vm_runloop::census_re_derived_at_pin_point ... ok
+test result: FAILED. 9 passed; 7 failed; 0 ignored; 0 measured; 15008 filtered out
 
 9 green record pins + 7 red-by-design defect_* pins asserting healed states (expected-red
 until a fix lane lands -- lane contract, same as prior audit lanes).

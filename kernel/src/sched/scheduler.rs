@@ -1698,6 +1698,80 @@ pub(crate) fn remove_from_ready_queues_inner(q: &mut CoreQueue, thread_idx: usiz
                 entry.tcb.ready_pri as usize,
             )
         } else {
+            // corr-w25-ipc-doors (F-ITA-REV-2): the entry is erased, so
+            // its own links died with it -- but the node may still be
+            // queue-linked, and an early return abandons it as a dead
+            // `queue.head` that masks the level forever (the pick loop
+            // resolves it to `next == None` and stalls). Reclaim by
+            // table scan: the live neighbours still naming this index
+            // are the only handles on its position -- `next_ready`
+            // names its predecessor, `prev_ready` its successor, and
+            // either reports the level through its recorded
+            // `ready_pri`.
+            let mut pred = None;
+            let mut succ = None;
+            let mut level = None;
+            for i in 0..MAX_THREADS {
+                if i == thread_idx {
+                    continue;
+                }
+                let other = THREADS[i].lock();
+                let Some(ref e) = *other else {
+                    continue;
+                };
+                if e.tcb.next_ready == Some(thread_idx) {
+                    pred = Some(i);
+                    level = Some(e.tcb.ready_pri as usize);
+                }
+                if e.tcb.prev_ready == Some(thread_idx) {
+                    succ = Some(i);
+                    level = Some(e.tcb.ready_pri as usize);
+                }
+            }
+            // No neighbour names it -- fall back to the head/tail
+            // cursors (a sole-member dead node owns no inbound link);
+            // still nothing means the node was never linked here.
+            let Some(pri) = level.or_else(|| {
+                (0..NUM_PRIORITIES).find(|&l| {
+                    q.ready[l].head == Some(thread_idx) || q.ready[l].tail == Some(thread_idx)
+                })
+            }) else {
+                return;
+            };
+            let queue = &mut q.ready[pri];
+            let mut was_in_queue = false;
+            if queue.head == Some(thread_idx) {
+                queue.head = succ;
+                was_in_queue = true;
+            }
+            if queue.tail == Some(thread_idx) {
+                queue.tail = pred;
+                was_in_queue = true;
+            }
+            if pred.is_some() || succ.is_some() {
+                was_in_queue = true;
+            }
+            // Re-verify each neighbour's link still names the dead
+            // index before rewriting it -- the scan ran under dropped
+            // per-slot holds, so a re-linked neighbour is not ours to
+            // splice (the F-SCH-REV-1-1 identity discipline).
+            if let Some(pred_idx) = pred {
+                if let Some(ref mut e) = *THREADS[pred_idx].lock() {
+                    if e.tcb.next_ready == Some(thread_idx) {
+                        e.tcb.next_ready = succ;
+                    }
+                }
+            }
+            if let Some(succ_idx) = succ {
+                if let Some(ref mut e) = *THREADS[succ_idx].lock() {
+                    if e.tcb.prev_ready == Some(thread_idx) {
+                        e.tcb.prev_ready = pred;
+                    }
+                }
+            }
+            if was_in_queue {
+                q.ready_count = q.ready_count.saturating_sub(1);
+            }
             return;
         }
     };
@@ -4603,6 +4677,24 @@ fn start_thread_inner(
 
         if entry.tcb.state != ThreadState::Inactive && entry.tcb.state != ThreadState::Suspended {
             return Err("thread is already started/active");
+        }
+
+        // corr-w25-ipc-doors (F-IT-REV-3): TCB_START is the second
+        // Suspended->Ready door -- a suspended reply-waiter re-admitted
+        // here resumes its SYS_CALL consume chain with no flag armed
+        // (suspend deliberately skipped the cancel arm on the standing
+        // pairing), so word0 would be the saved syscall number: the
+        // audited phantom. Resolve the residue under this hold exactly
+        // as resume_thread_inner does: the pairing dies, the reply-lost
+        // arm reports SYS_ERR_IPC_REPLY_LOST on the consume, and the
+        // stale deadline is disarmed. A standing `pending_ipc` IS the
+        // delivered reply -- no loss flag fires.
+        if entry.tcb.reply_thread.is_some() {
+            entry.tcb.reply_thread = None;
+            entry.tcb.ipc_deadline = 0;
+            if entry.tcb.pending_ipc.is_none() {
+                entry.tcb.ipc_reply_lost = true;
+            }
         }
 
         entry.tcb.state = ThreadState::Ready;

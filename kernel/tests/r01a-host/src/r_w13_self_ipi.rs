@@ -413,7 +413,7 @@ mod tests {
             .last()
             .expect("TRACK-U row");
         assert!(
-            last_row.starts_with("| w13-guest-oom |") /* Re-aim (merge-w13-guest-oom union): guest-oom END row landed after this lane */ || last_row.starts_with("| w13-self-ipi |") || last_row.starts_with("| sweep-w16-census |"), /* Re-aim (sweep-w16-census): this lane's END row admitted */
+            last_row.starts_with("| w13-guest-oom |") /* Re-aim (merge-w13-guest-oom union): guest-oom END row landed after this lane */ || last_row.starts_with("| w13-self-ipi |") || last_row.starts_with("| sweep-w16-census |") || last_row.starts_with("| corr-w25-fix-cap-lifecycle-rev |") || last_row.starts_with("| corr-w25-lsr-doccell |"), /* Re-aim (merge-corr-w25-lsr-doccell): later lane rows land at END */
             "w13 row is not the END row"
         );
         let lib = read_anchor(LIB);
@@ -423,7 +423,7 @@ mod tests {
             .last()
             .unwrap();
         assert!(
-            last_mod.trim() == "pub mod r_w13_guest_oom;" /* Re-aim (merge-w13-guest-oom union): END decl is the guest-oom lane at fused tip */ || last_mod.trim() == "pub mod r_w13_self_ipi;" || last_mod.trim() == "pub mod r_sweep_w16_census;" /* Re-aim (sweep-w16-census): END decl is the sweep lane at merged tip */
+            last_mod.trim() == "pub mod r_w13_guest_oom;" /* Re-aim (merge-w13-guest-oom union): END decl is the guest-oom lane at fused tip */ || last_mod.trim() == "pub mod r_w13_self_ipi;" || last_mod.trim() == "pub mod r_sweep_w16_census;" /* Re-aim (sweep-w16-census): END decl is the sweep lane at merged tip */ || crate::successor_admits(last_mod.trim()) /* Re-aim (merge-corr-w25-lsr-doccell): later lane decls land at END */
         );
         assert!(successor_admits("pub mod r_w13_self_ipi;"));
         assert!(successor_admits("| w13-self-ipi |"));

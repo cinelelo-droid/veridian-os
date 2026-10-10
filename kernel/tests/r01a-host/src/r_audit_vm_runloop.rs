@@ -393,14 +393,14 @@ fn census_re_derived_at_pin_point() {
     let tracker = read_anchor(TRACKER);
     let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
     assert_eq!(
-        rows, 1_218, /* audit-vm-runloop: +1 END row over base 1,217 */
+        rows, 1_224, /* audit-vm-runloop: +1 END row over merged tip 1,223 */
         "TRACK-U row census drifted"
     );
 
     let lib = read_anchor(LIB);
     let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
     assert_eq!(
-        decls, 1_432, /* audit-vm-runloop: +1 END decl over base 1,431 */
+        decls, 1_438, /* audit-vm-runloop: +1 END decl over merged tip 1,437 */
         "pub mod decl census drifted"
     );
 
@@ -415,13 +415,14 @@ fn census_re_derived_at_pin_point() {
     }
     assert_eq!(
         defect_sites,
-        1_428, /* audit-vm-runloop: +7 defect_* fns + this module's own census literal over base 1,420 */
+        1_450, /* audit-vm-runloop: +7 defect_* fns + this module's own census literal over merged tip 1,442 */
         "defect-site census drifted"
     );
 
     let src = dir_loc(&repo_root().join("kernel/src"));
     assert_eq!(
-        src, 173_581, /* audit-vm-runloop: zero kernel/src bytes */
+        src,
+        173_804, /* audit-vm-runloop: zero kernel/src bytes; corr-w25-ipc-doors landed +223 */
         "kernel/src loc census drifted"
     );
 }
