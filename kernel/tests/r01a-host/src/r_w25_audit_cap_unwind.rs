@@ -49,7 +49,7 @@ mod tests {
     /// Frozen end of the lane's authored window: the content commit.
     /// The records commit that fills this constant rides above it and
     /// is not counted as the lane's authored surface.
-    const CONTENT_HEAD: &str = "bf6034c6cdf09d13326f4131103df76e47f2a976";
+    const CONTENT_HEAD: &str = "75031d21009f153cc0364322c48c3b5e41602bbb";
 
     /// Comment-stripped code: `//` line comments removed line-wise so
     /// prose can never satisfy a needle (same convention the sibling
