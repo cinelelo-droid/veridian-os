@@ -3832,3 +3832,14 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/corr-w25-sched-affinity-wake/**/*.txt
 # corr-w25-sched-affinity-wake sidecar rides kernel/logs/
 !kernel/logs/solo-integration/corr-sched-affinity-wake.cmd.txt
+
+# w25-audit-syscall-boundary2 gate logs ride kernel/logs/
+# w25-audit-syscall-boundary2/ (brace line kept verbatim for the
+# dispatch; unbraced twins ride since git's own glob never
+# expands {log,txt}).
+!kernel/logs/w25-audit-syscall-boundary2/**/*.{log,txt}
+!kernel/logs/w25-audit-syscall-boundary2/**/*.log
+!kernel/logs/w25-audit-syscall-boundary2/**/*.txt
+# w25-audit-syscall-boundary2 sidecar rides kernel/logs/
+# solo-integration/
+!kernel/logs/solo-integration/w25-audit-syscall-boundary2.cmd.txt

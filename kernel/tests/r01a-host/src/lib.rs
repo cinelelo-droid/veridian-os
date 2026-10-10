@@ -12769,6 +12769,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_ambient_inventory", /* Re-aim (w25-ambient-inventory): this lane's pin mod admitted sorted */
 
         "r_w25_aio", /* Re-aim (w25-aio): this lane's pin mod admitted sorted */
+        "r_w25_audit_syscall_boundary2", /* Re-aim (w25-audit-syscall-boundary2): this lane's pin mod admitted sorted */
         "r_w25_blk_write_path", /* Re-aim (w25-blk-write-path): this lane's pin mod admitted sorted */
         "r_w25_bpf", /* Re-aim (w25-bpf): this lane's pin mod admitted sorted */
         "r_w25_cachestat", /* Re-aim (w25-cachestat): this lane's pin mod admitted sorted */
@@ -13919,6 +13920,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-audit-mega2 |", /* Re-aim (w25-audit-mega2): this lane's ledger row admitted sorted */
         "| corr-w25-audit-mega2 |", /* Re-aim (corr-w25-audit-mega2): corr ledger row admitted pair-adjacent to the audit row */
         "| w25-audit-mega2-rev |", /* Re-aim (rev-w25-audit-mega2): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-audit-syscall-boundary2 |", /* Re-aim (w25-audit-syscall-boundary2): this lane's ledger row admitted sorted */
         "| w25-audit-virtio-dev |", /* Re-aim (w25-audit-virtio-dev): this lane's ledger row admitted sorted */
         "| corr-w25-mega2-rev |", /* Re-aim (corr-w25-mega2-rev): corr ledger row admitted pair-adjacent to the rev row */
         "| w25-blk-write-path |", /* Re-aim (w25-blk-write-path): this lane's ledger row admitted sorted */
@@ -31152,3 +31154,21 @@ pub mod r_corr_w25_sched_switch_reap;
 // hatch.
 /* Re-aim (corr-w25-sched-affinity-wake): this lane's END decl */
 pub mod r_corr_w25_sched_affinity_wake;
+
+
+// w25-audit-syscall-boundary2: record-only hostile audit of the
+// syscall door boundary -- kernel/src/syscall/{abi,helpers,mod,
+// r01b3_trace,telemetry}.rs + shared/src/syscall_abi.rs (13,980
+// lines, ~94 dispatcher arms) at frozen base 2fcdfc2094. Verdict
+// 0c/1M/0m/2n: F-SB2-1 (M) reap_dead_bound_interrupts' evict
+// predicate drops route identity vs the class2-r3-healed drain
+// sweep; F-SB2-2 (n) SYS_IRQ_ACK consult->act TOCTOU; F-SB2-3 (n)
+// ORPHANED_MSI_ROUTES doc claims a dead ISR producer. Review doc
+// docs/tracku/reviews/w25-audit-syscall-boundary2.md; ledger
+// ### w25-audit-syscall-boundary2; sidecar kernel/logs/
+// solo-integration/w25-audit-syscall-boundary2.cmd.txt; evidence
+// kernel/logs/w25-audit-syscall-boundary2/; TRACK-U +1 END row
+// | w25-audit-syscall-boundary2 |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (w25-audit-syscall-boundary2): this lane's END decl */
+pub mod r_w25_audit_syscall_boundary2;
