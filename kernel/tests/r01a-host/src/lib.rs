@@ -12200,6 +12200,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_audit_ipc_threads", /* Re-aim (rev-audit-ipc-threads): rev-of-audit pin mod admitted sorted */
         // Re-aim (cnode-gates-d1-rev-1): review pin file admitted sorted.
         "r_rev_cnode_gates_d1",
+        "r_rev_corr_cap_lifecycle_rev", /* Re-aim (rev-corr-cap-lifecycle-rev): corr-review pin mod admitted sorted */
         "r_rev_corr_pmm_cdt", /* Re-aim (rev-corr-pmm-cdt): corr-review pin mod admitted sorted */
         "r_rev_corr_vmx_ws", /* Re-aim (rev-corr-vmx-ws): rev-of-corr pin mod admitted sorted */
         "r_rev_door3_1", /* Re-aim (rev-door-3-1): review pin file admitted sorted */
@@ -13372,6 +13373,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| fix-cap-lifecycle |", /* Re-aim (fix-w25-cap-lifecycle): this lane's ledger row admitted sorted */
         "| rev-w25-fix-cap-lifecycle |", /* Re-aim (rev-w25-fix-cap-lifecycle): review ledger row admitted (pair-adjacent to the impl row) */
         "| corr-w25-fix-cap-lifecycle-rev |", /* Re-aim (corr-w25-fix-cap-lifecycle-rev): corr ledger row admitted (pair-adjacent to the rev row) */
+        "| rev-corr-cap-lifecycle-rev |", /* Re-aim (rev-corr-cap-lifecycle-rev): corr-review ledger row admitted (pair-adjacent to the corr row) */
         "| fix-ipc-threads |", /* Re-aim (fix-w25-ipc-threads): this lane's ledger row admitted sorted */
         "| rev-fix-ipc-threads |", /* Re-aim (rev-fix-ipc-threads): review ledger row admitted (pair-adjacent to the impl row) */
         "| corr-w25-ipc-doors |", /* Re-aim (corr-w25-ipc-doors): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -30771,3 +30773,16 @@ pub mod r_audit_vm_runloop;
 // reader carries the successor_admits hatch.
 /* Re-aim (corr-w25-pmm-freedoc): this lane's END decl */
 pub mod r_corr_w25_pmm_freedoc;
+
+// Lane rev-corr-cap-lifecycle-rev: hostile record-only
+// re-verification of the corr-w25-fix-cap-lifecycle-rev merge
+// 49c272388 (PR #807) healing F-CLR-REV-1..3 -- verdict SOUND
+// 0c/0M/0m/0n, zero new findings (clean-records ledger note).
+// Review doc docs/tracku/REV_CORR_CAP_LIFECYCLE.md; sidecar
+// kernel/logs/solo-integration/rev-corr-cap-lifecycle-rev.
+// cmd.txt; evidence kernel/logs/rev-corr-cap-lifecycle-rev/;
+// TRACK-U +1 END row | rev-corr-cap-lifecycle-rev |. Decl at
+// END -- every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (rev-corr-cap-lifecycle-rev): this lane's END decl */
+pub mod r_rev_corr_cap_lifecycle_rev;

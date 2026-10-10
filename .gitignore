@@ -3576,3 +3576,15 @@ kernel/logs/w13-virtio-rng/**/target/
 # corr-w25-pmm-freedoc sidecar rides kernel/logs/
 # solo-integration/
 !kernel/logs/solo-integration/corr-w25-pmm-freedoc.cmd.txt
+
+# rev-corr-cap-lifecycle-rev evidence dir (the hostile
+# re-verification of the corr-w25-fix-cap-lifecycle-rev merge
+# rides kernel/logs/; braces first for verbatim sibling
+# convention, unbraced twins carry the real negation on git
+# 2.34.1):
+!kernel/logs/rev-corr-cap-lifecycle-rev/**/*.{log,txt}
+!kernel/logs/rev-corr-cap-lifecycle-rev/**/*.log
+!kernel/logs/rev-corr-cap-lifecycle-rev/**/*.txt
+# rev-corr-cap-lifecycle-rev sidecar rides kernel/logs/
+# solo-integration/ (bare filename negation)
+!kernel/logs/solo-integration/rev-corr-cap-lifecycle-rev.cmd.txt
