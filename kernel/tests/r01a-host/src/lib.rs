@@ -12214,6 +12214,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (rev2-corr-echo-gate-defaults): re-review pin file admitted sorted.
         "r_rev2_corr_echo_gate_defaults",
         "r_rev_audit_ipc_threads", /* Re-aim (rev-audit-ipc-threads): rev-of-audit pin mod admitted sorted */
+        "r_rev_audit_sched", /* Re-aim (rev-audit-sched): rev-of-audit pin mod admitted sorted */
         // Re-aim (cnode-gates-d1-rev-1): review pin file admitted sorted.
         "r_rev_cnode_gates_d1",
         "r_rev_corr_cap_lifecycle_rev", /* Re-aim (rev-corr-cap-lifecycle-rev): corr-review pin mod admitted sorted */
@@ -13219,6 +13220,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-ld2-bootinfo |", /* Re-aim (corr-w25-ld2-bootinfo): corr ledger row admitted pair-adjacent to the audit row */
         "| rev-corr-ld2-bootinfo |", /* Re-aim (rev-corr-ld2-bootinfo): corr-review ledger row admitted pair-adjacent to the corr row */
         "| audit-w25-sched |", /* Re-aim (audit-w25-sched): this lane's ledger row admitted sorted */
+        "| rev-audit-sched |", /* Re-aim (rev-audit-sched): rev-of-audit ledger row admitted pair-adjacent to the audit row */
         "| corr-w25-sched-switch-reap |", /* Re-aim (corr-w25-sched-switch-reap): corr ledger row admitted pair-adjacent to the audit row */
         "| rev-corr-sched-switch-reap |", /* Re-aim (rev-corr-sched-switch-reap): corr-review ledger row admitted pair-adjacent to the corr row */
 
@@ -31269,6 +31271,31 @@ pub mod r_rev_corr_sched_switch_reap;
 // prior END-reaching reader carries the successor_admits hatch.
 /* Re-aim (rev-corr-ld2-bootinfo): this lane's END decl */
 pub mod r_rev_corr_ld2_bootinfo;
+
+// Lane rev-audit-sched: hostile re-verification of the
+// w25-audit-sched audit merge c5fe9808c (PR #832; the
+// records-only audit that minted F-SCHED-10..17, verdict
+// 1c/2M/2m/3n) plus post-hoc verification of heal merges
+// 518bbb28e (PR #837, F-SCHED-10/11) and 5dcf9b86f (PR #838,
+// F-SCHED-12/13/14). Record-only review at base bed02437b.
+// VERDICT: SOUND -- 0c/0M/0m/2n. All eight findings re-derived
+// REAL at audit base ac73c9c31 via git-show receipts; the
+// heals re-derived LANDED on live sources; defect_sched15/16/17
+// stay armed-honest (OPEN). Merge byte-honest: zero kernel/src
+// on both edges, junction unions byte-clean, pin-point census
+// exact at merge, re-aims disclosed-only. Two (n) findings on
+// the merged records: F-SAS-REV-1 (defect_sched15's assert is
+// unflippable by construction -- exec derived inside
+// body[store..] then store > exec asserted) + F-SAS-REV-2
+// (F-SCHED-13's `resume (~4201)` site cite names an arm with
+// no sched_ctx call at base). Review doc
+// docs/tracku/REV_AUDIT_SCHED.md; sidecar
+// kernel/logs/solo-integration/rev-audit-sched.cmd.txt;
+// evidence kernel/logs/rev-audit-sched/; TRACK-U +1 END row
+// | rev-audit-sched |. Decl at END -- every prior END-reaching
+// reader carries the successor_admits hatch.
+/* Re-aim (rev-audit-sched): this lane's END decl */
+pub mod r_rev_audit_sched;
 
 // Lane corr-w25-syscall-boundary: corrective leg healing
 // F-SB2-1 + F-SB2-4 + F-SB2-3 (w25-audit-syscall-boundary2 OPEN
