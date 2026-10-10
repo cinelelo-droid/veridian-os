@@ -81,9 +81,18 @@ pre-freeze/pre-sidecar reds were the LANE_HEAD=TBD-UNSET hatches
 and the sidecar-exists check -- both now satisfied.
 
 ## PAIRED ATTRIBUTION
-ambient CI red wall rides all wave1 PRs (integrator merges over
-red); compare vs sibling PRs, not logs. This lane's named gates
-are green locally (below); kernel cargo check 0 errors.
+PR #799 (head 60a42c011): 18/18 checks red on two consecutive runs
+(~01:45 and ~01:48 UTC), every job failing in under ~2 min with
+zero log output produced -- never-executed signature, including
+checks on crates this diff cannot touch (check assistant/registry/
+shell/userland_rt, crate-tests microtensor-*/vfs-core). Sibling PRs
+#796/#797/#798 ran minutes earlier and show only the ambient
+tcg-boot-smoke failure, so the matrix itself was live then; a
+full-fleet runner-side outage beginning ~01:45 is the consistent
+reading (org convention: integrator merges over the ambient wall;
+job log blobs are reclaimed org-wide, so per-job forensics are
+unavailable). This lane's named gates are green locally (below);
+kernel cargo check 0 errors; PR is mergeable with no conflicts.
 
 ## GATES (verbatim tails)
 
