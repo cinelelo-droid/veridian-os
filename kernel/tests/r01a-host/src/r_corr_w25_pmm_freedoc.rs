@@ -417,14 +417,14 @@ mod tests {
             .lines()
             .filter(|l| l.starts_with("| "))
             .count();
-        // Re-aim (corr-w25-pmm-freedoc post-merge): 1_223 -> 1_224 (corr-w25-ipc-doors row landed)
-        assert_eq!(rows, 1_224, "TRACK-U row census drifted");
+        // Re-aim (corr-w25-pmm-freedoc post-merge): 1_223 -> 1_225 (ipc-doors + audit-space-doors rows landed)
+        assert_eq!(rows, 1_225, "TRACK-U row census drifted");
         let decls = read_anchor(LIB_RS)
             .lines()
             .filter(|l| l.starts_with("pub mod "))
             .count();
-        // Re-aim (corr-w25-pmm-freedoc post-merge): 1_437 -> 1_438 (corr-w25-ipc-doors decl landed)
-        assert_eq!(decls, 1_438, "lib.rs decl census drifted");
+        // Re-aim (corr-w25-pmm-freedoc post-merge): 1_437 -> 1_439 (ipc-doors + audit-space-doors decls landed)
+        assert_eq!(decls, 1_439, "lib.rs decl census drifted");
         let mut sites = 0usize;
         let mut stack = vec![anchor_path("kernel/tests/r01a-host/src")];
         while let Some(d) = stack.pop() {
@@ -439,7 +439,8 @@ mod tests {
             }
         }
         let mine = read_anchor(SELF_RS).matches("fn defect_").count();
-        assert_eq!(sites, 1_442 + mine, "defect-site census drifted");
+        // Re-aim (corr-w25-pmm-freedoc post-merge): base 1_442 -> 1_450 (audit-space-doors pin occurrences landed)
+        assert_eq!(sites, 1_450 + mine, "defect-site census drifted");
         // Re-aim (corr-w25-pmm-freedoc post-merge): 173_653 -> 173_810 (ipc-doors kernel heals landed)
         assert_eq!(dir_loc("kernel/src"), 173_810, "kernel/src dir_loc drifted");
     }
