@@ -1,5 +1,5 @@
 TRACK-U | rows: 1_230
 lib.rs pub mod decls: 1_444
 fn defect_ sites: 1_466 + mine(2 self-needles) = 1_468 live
-kernel/src dir_loc: 174_755
+kernel/src dir_loc: 174_754
 union base: b61fea65e (PR #817 vmx-rip-order merge)

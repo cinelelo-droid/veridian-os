@@ -359,7 +359,7 @@ mod tests {
         let mine = body_of(SELF_RS).matches("fn defect_").count();
         assert_eq!(sites, 1_466 + mine, "defect-site count drifted");
         let loc = dir_loc(&dir.join("kernel/src"));
-        assert_eq!(loc, 174_755, "kernel/src dir_loc drifted");
+        assert_eq!(loc, 174_754, "kernel/src dir_loc drifted");
     }
 
     // ----------------------------------------------------------
@@ -438,7 +438,7 @@ mod tests {
             "1_230",
             "1_444",
             "1_466",
-            "174_755",
+            "174_754",
             "CORR_W25_SPACE_DOORS.md",
             "wave1/integration",
         ] {
