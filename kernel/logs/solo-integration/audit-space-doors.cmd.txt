@@ -1,0 +1,2 @@
+# audit-space-doors sidecar -- verbatim gate tails appended after gate runs.
+# lane w25-audit-space-doors; base d298fd2956fd2bb12763ed02c943ca9441116636
