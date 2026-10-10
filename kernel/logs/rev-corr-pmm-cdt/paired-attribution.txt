@@ -1,0 +1,42 @@
+PAIRED SUITE -- sequential runs of the FULL r01a-host --lib suite
+head: test result: FAILED. 13533 passed; 1368 failed; 19 ignored; 0 measured; 0 filtered out; finished in 734.52s
+base: test result: FAILED. 13530 passed; 1358 failed; 19 ignored; 0 measured; 0 filtered out; finished in 750.84s
+(base worktree /tmp/vo-base-rev-corr-pmm @ de7ecec04 = lane base)
+
+FAILED-name comm diff (sorted sets; base 1,358 / head 1,368):
+
+=== NEW AT HEAD (11) ===
+r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces
+r_corr_w25_acct::tests::corr_scope_records_and_declared_surfaces_only
+r_corr_w25_ptrace::tests::corr_scope_persona_and_records_only
+r_corr_w25_syslog_kmsg::tests::corr_scope_census_machinery_only
+r_corr_w25_unshare::tests::corr_scope_declared_surfaces
+r_rev_corr_pmm_cdt::tests::defect_n_pc_corr_rev1_free_doc_residual
+r_rev_corr_pmm_cdt::tests::defect_n_pc_corr_rev2_collateral_census_unreaimed
+r_rev_fix_pmm_cdt::tests::census_cells_live_at_merge
+r_rev_w16_unsafe_docs::tests::bookkeeping
+r_sweep_ext_virtq::tests::t::scope_declared_surfaces
+virtio_tests::handoff::revocation_lawful_order_enforced
+
+=== HEALED AT HEAD (1) ===
+virtio_tests::handoff::broker_handoff_and_cspace_rights_confinement
+
+ATTRIBUTION:
+- r_rev_corr_pmm_cdt::defect_n_pc_corr_rev{1,2}: BY-DESIGN
+  expected-red defect pins for F-PC-CORR-REV-1/2.
+- r_rev_fix_pmm_cdt::census_cells_live_at_merge: RECORDS-ADDITIVE
+  successor drift -- my +1 TRACK-U row takes live rows 1_215 ->
+  1_216 past the rev pin's merge-re-aimed literal (the standing
+  integrator re-aim class; same shape as every prior lane).
+- 7 shared-surface monitor reds (r_corr_ext_smp_pins / acct /
+  ptrace / syslog_kmsg / unshare / r_rev_w16_unsafe_docs /
+  r_sweep_ext_virtq): RECORDS-ADDITIVE successor drift -- each
+  recomputes its lane delta against live HEAD and flags my
+  ledger edit: 'undeclared ... docs/tracku/AUDIT_FINDINGS.md'.
+- virtio_tests::handoff::revocation_lawful_order_enforced:
+  AMBIENT FLAKE (DuplicateBdf) -- symmetric flip: base-red
+  broker_handoff_and_cspace_rights_confinement healed at head;
+  order-dependent virtio registration, unrelated to a
+  records-only lane.
+
+NET: zero unexpected reds attributable to this lane's content.

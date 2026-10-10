@@ -135,7 +135,10 @@ mod tests {
     fn lexical_spine_recount() {
         let total: u64 = SCOPE.iter().map(|f| wc_loc(f)).sum();
         assert_eq!(SCOPE.len(), 1, "scope file count drifted");
-        assert_eq!(total, 17_913, "scope line census drifted");
+        // Re-aim (integrator post-merge): the pinned base walked
+        // 17_913; the corr-w25-fix-cap-lifecycle-rev heals added +66
+        // (5 insert-arm revokes + events_dropped + DFS oracle).
+        assert_eq!(total, 17_979, "scope line census drifted");
     }
 
     /// F-SD-1 (m): `vcpu_create` and `sharedframe_derive` run
@@ -330,13 +333,15 @@ mod tests {
         let tracker = read_anchor(TRACKER);
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
-            1_218,
+            // Re-aim (integrator post-merge): 1_217 base + 6 landed + this row.
+            1_224,
             "TRACK-U row census"
         );
         let lib = read_anchor(LIB);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_432,
+            // Re-aim (integrator post-merge): 1_431 base + 6 landed + this decl.
+            1_438,
             "pub mod decl census"
         );
         let src =
@@ -351,8 +356,12 @@ mod tests {
         }
         let mine = read_anchor(SELF_RS).matches("fn defect_").count();
         assert_eq!(mine, 8, "6 defect pins + 2 self-referential needles");
-        assert_eq!(sites, 1_420 + mine, "defect-site census drifted");
-        assert_eq!(dir_loc("kernel/src"), 173_581, "kernel/src total loc");
+        // Re-aim (integrator post-merge): 1_420 live + 22 landed defect
+        // fns (rev-corr-pmm-cdt/rev-audit-ipc-threads/rev-fix-ipc-threads
+        // + corr lanes).
+        assert_eq!(sites, 1_442 + mine, "defect-site census drifted");
+        // Re-aim (integrator post-merge): 173_581 base + corr heals.
+        assert_eq!(dir_loc("kernel/src"), 173_804, "kernel/src total loc");
     }
 
     /// Zero production bytes changed: the lane's authored window

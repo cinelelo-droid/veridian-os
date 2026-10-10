@@ -1,0 +1,22 @@
+== F-IT-2: REAL at base (unconditional reply_owed assigns) ==
+186:                tcb.reply_owed = Some(pending.sender_idx)
+596:                    tcb.reply_owed = Some(tx_idx)
+613:                    tcb.reply_owed = Some(tx_idx)
+1203:                            tcb.reply_owed = Some(sender_idx)
+1821:                            tcb.reply_owed = Some(sender_idx)
+5226:                                tcb.reply_owed = Some(sender_idx);
+5336:                                    tcb.reply_owed = Some(sender_idx);
+5893:                                        tcb.reply_owed = Some(next_idx)
+6245:                                tcb.reply_owed = Some(sender_idx)
+0
+(0 = no gate existed at base)
+== HEALED at tip: gate + displaced-debt resolver ==
+222:    fn gate_reply_owed(
+242:    fn resolve_displaced_reply_debt(server_idx: usize, displaced_idx: usize) {
+653:                    gate_reply_owed(tcb, tx_idx)
+677:                    gate_reply_owed(tcb, tx_idx)
+1910:                            gate_reply_owed(tcb, sender_idx)
+5331:                                    gate_reply_owed(tcb, sender_idx);
+5449:                                        gate_reply_owed(tcb, sender_idx);
+6015:                                        |tcb| gate_reply_owed(tcb, next_idx),
+6378:                                    gate_reply_owed(tcb, sender_idx)

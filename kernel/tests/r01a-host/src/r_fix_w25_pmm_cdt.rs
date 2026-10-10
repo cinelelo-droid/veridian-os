@@ -236,9 +236,12 @@ mod tests {
             s.contains("frame.dma_ref_count -= 1;"),
             "F-PC-4: the honest decrement is missing"
         );
+        // Re-aim (merge-rev-corr-pmm-cdt, F-PC-CORR-REV-2): 4 -> 7 --
+        // the corr heal's three dma_domain_map_retain_unwind sites are
+        // legitimate new callsites routed through the same helper.
         assert_eq!(
             count(&s, "Self::dma_ref_dec("),
-            4,
+            7,
             "F-PC-4: dma_ref_dec site census drifted"
         );
         // The three increments keep the F-CS-3 saturating shape.
@@ -338,7 +341,10 @@ mod tests {
             "fn defect_pc3_cross_segment_coalesce",
             "fn defect_pc4_dma_ref_masked_imbalance",
             "fn defect_pc5_unmanage_overflow_keeps_map_managed",
-            "} else if self.detector_disabled && self.free_list_contains(addr.as_u64()) {",
+            // Re-aim (merge-rev-corr-pmm-cdt, F-PC-CORR-REV-2): the
+            // #793 integrator flip rewrote the audit pin's defective
+            // literal to the healed-form needle below (wrapper-free).
+            "self.detector_disabled && self.free_list_contains(addr.as_u64())",
             "addr + size <= e",
             "bitmap pages stay managed",
             "frame.dma_ref_count = frame.dma_ref_count.saturating_sub(1);",
@@ -382,7 +388,9 @@ mod tests {
                 .find(|l| l.starts_with(&format!("| {id} |")))
                 .unwrap_or_else(|| panic!("{id} row missing"));
             assert!(row.contains("fix-w25-pmm-cdt"), "{id} row lost the lane");
-            assert!(row.contains("| OPEN |"), "{id} row lost the OPEN status");
+            // Re-aim (merge-rev-corr-pmm-cdt, F-PC-CORR-REV-2): the
+            // integrator flip landed @8766b231b; OPEN -> MERGED.
+            assert!(row.contains("MERGED"), "{id} row lost the MERGED stamp");
         }
         let doc = read_anchor(LANE_DOC);
         for needle in [

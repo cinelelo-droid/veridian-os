@@ -239,3 +239,25 @@ liveness oracle (dead-edge Tcb caps still authorize vspace decode
   negation; evidence `kernel/logs/rev-w25-fix-cap-lifecycle/`;
   sidecar `kernel/logs/solo-integration/rev-w25-fix-cap-lifecycle
   .cmd.txt`. Zero kernel/src production bytes.
+
+## Corrective addendum (corr-w25-fix-cap-lifecycle-rev)
+
+Lane `corr-w25-fix-cap-lifecycle-rev` (branch
+`corr/w25-fix-cap-lifecycle-rev`, off `wave1/integration` tip
+`d298fd295`) closed all three findings. The defect asserts
+`defect_m_clr_rev1_sibling_insert_leak`,
+`defect_m_clr_rev2_tcb_scan_no_edge_oracle` and
+`defect_n_clr_rev3_events_journal_silent` read green at the lane
+head -- every assert verbatim, flipped on real literals.
+
+| Finding | Status | Heal |
+| --- | --- | --- |
+| F-CLR-REV-1 | CLOSED | every stamp+insert door now revokes the derived edge on `insert_cap_slot` refusal (`CDT.lock().revoke(cdt_node)` inside the Err arm): `vm_create`, `dma_domain_create`, `vcpu_create`, `vm_derive_gmem`, `sharedframe_derive` -- the last also rolls back the `SharedFrame` registry object it allocates (`self.shared_frames[(handle.id - 1) as usize].object = None`). The corr pin audits ALL nine `derive_cdt_node` -> `insert_cap_slot` sequences in space.rs, not just the five named. Defect pin: `defect_m_clr_rev1_sibling_insert_leak`. |
+| F-CLR-REV-2 | CLOSED | the nested DFS gates both the Tcb+WRITE match AND the CNode descent on `cap_names_live_object` + `cap_edge_valid` (`continue` on a dead edge); each gate takes its own `CDT.lock()`, preserving the CAP_SPACE -> CDT / never-CDT -> latch order. DFS shape, descent oracle and the function's contract unchanged. Defect pin: `defect_m_clr_rev2_tcb_scan_no_edge_oracle`. |
+| F-CLR-REV-3 | CLOSED | `DestroyCspaceReport.events_dropped: usize` names the truncation: all 8 `let _ = report.events.push` sites now count refused pushes (`report.events_dropped += 1`); zero `let _ =` sites remain. Defect pin: `defect_n_clr_rev3_events_journal_silent`. |
+
+Pin: `kernel/tests/r01a-host/src/r_corr_w25_fix_cap_lifecycle_rev.rs`;
+sidecar
+`kernel/logs/solo-integration/corr-w25-fix-cap-lifecycle-rev.cmd.txt`;
+evidence `kernel/logs/corr-w25-fix-cap-lifecycle-rev/`; corr doc
+`docs/tracku/CORR_W25_FIX_CAP_LIFECYCLE_REV.md`.

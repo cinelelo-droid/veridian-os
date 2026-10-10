@@ -1,0 +1,20 @@
+
+---- r_rev_audit_ipc_threads::tests::defect_m_itarev2_ready_queue_erased_reclaim stdout ----
+
+thread 'r_rev_audit_ipc_threads::tests::defect_m_itarev2_ready_queue_erased_reclaim' (24614) panicked at src/r_rev_audit_ipc_threads.rs:660:9:
+F-ITA-REV-2 healed: erased ready-queue entry is reclaimed, not abandoned
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- r_rev_audit_ipc_threads::tests::defect_m_itarev1_fastpath_reply_owed_gated stdout ----
+
+thread 'r_rev_audit_ipc_threads::tests::defect_m_itarev1_fastpath_reply_owed_gated' (24613) panicked at src/r_rev_audit_ipc_threads.rs:640:9:
+F-ITA-REV-1 healed: the fastpath reply_owed install is gated
+
+
+failures:
+    r_rev_audit_ipc_threads::tests::defect_m_itarev1_fastpath_reply_owed_gated
+    r_rev_audit_ipc_threads::tests::defect_m_itarev2_ready_queue_erased_reclaim
+
+test result: FAILED. 12 passed; 2 failed; 0 ignored; 0 measured; 14943 filtered out; finished in 0.13s
+
+error: test failed, to rerun pass `--lib`
