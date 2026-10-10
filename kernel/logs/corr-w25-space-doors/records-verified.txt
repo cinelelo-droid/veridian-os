@@ -1,0 +1,1 @@
+records verified: audit pin untouched; audit doc append-only; kernel/src delta == cap/space.rs

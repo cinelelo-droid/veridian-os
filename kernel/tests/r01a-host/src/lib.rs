@@ -11962,6 +11962,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_sendfile", /* Re-aim (corr-w25-sendfile): corr pin mod admitted sorted */
         "r_corr_w25_signal_delivery", /* Re-aim (corr-w25-signal-delivery): corr pin mod admitted sorted */
         "r_corr_w25_signalfd", /* Re-aim (corr-w25-signalfd): corr pin mod admitted sorted */
+        "r_corr_w25_space_doors", /* Re-aim (corr-w25-space-doors): corr pin mod admitted sorted */
         "r_corr_w25_splice", /* Re-aim (corr-w25-splice): corr pin mod admitted sorted */
         "r_corr_w25_statfs", /* Re-aim (corr-w25-statfs): corr pin mod admitted sorted */
         "r_corr_w25_statx", /* Re-aim (corr-w25-statx): corr pin mod admitted sorted */
@@ -13152,6 +13153,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-shell-1 |",
         "| audit-shell-surface |", /* Re-aim (audit-shell-surface): this lane's row admitted sorted */
         "| audit-space-doors |", /* Re-aim (w25-audit-space-doors): this lane's ledger row admitted sorted */
+        "| corr-w25-space-doors |", /* Re-aim (corr-w25-space-doors): corr ledger row admitted pair-adjacent */
         "| audit-syscall-1 |",
         "| audit-tcb-1 |",
         "| audit-tlb-liveness |", /* Re-aim (w25-audit-tlb-liveness): this lane's row admitted sorted */
@@ -30738,3 +30740,21 @@ pub mod r_audit_space_doors;
 // prior END-reaching reader carries the successor_admits hatch.
 /* Re-aim (corr-w25-ipc-pairing): this lane's END decl */
 pub mod r_corr_w25_ipc_pairing;
+
+// Lane corr-w25-space-doors: corrective heal of F-SD-1..6 (the
+// w25-audit-space-doors findings on the space.rs door arms). Kernel
+// heals: derive-last inside vcpu_create + sharedframe_derive
+// (authority prologue extracted to sharedframe_derive_check so the
+// install sequence stands contiguous); sharedframe_map refuse arms
+// classify drain results; sharedframe_dma_widen +
+// narrow_shared_dma_claim restore the OLD ledger/mirror word and
+// best-effort re-plant it when a leg cannot complete; device_claim's
+// anchor re-read revokes on miss; create_root_cspace commits
+// all-or-nothing via rollback_bootstrap_chain; irq/msi/dma-attach
+// unwind legs record revert results. Corr doc
+// docs/tracku/CORR_W25_SPACE_DOORS.md; sidecar
+// kernel/logs/solo-integration/corr-w25-space-doors.cmd.txt;
+// TRACK-U +1 END row | corr-w25-space-doors |. Decl at END -- every
+// prior END-reaching reader carries the successor_admits hatch.
+/* Re-aim (corr-w25-space-doors): this lane's END decl */
+pub mod r_corr_w25_space_doors;
