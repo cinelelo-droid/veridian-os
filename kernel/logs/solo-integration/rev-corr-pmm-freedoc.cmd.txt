@@ -49,6 +49,6 @@ r_rev_corr_pmm_freedoc.rs: all bytes < 0x80 (ok)
 REV_CORR_PMM_FREEDOC.md: all bytes < 0x80 (ok)
 rev-corr-pmm-freedoc.cmd.txt: all bytes < 0x80 (ok; gate tails transcribed em-dash -> --)
 
-PAIRED ATTRIBUTION: ambient frozen-cell reds at tip (r_rev_corr_pmm_cdt rows/decls 1_236/1_450 vs live 1_237/1_451; r_corr_w25_pmm_freedoc same class; r_rev_fix_pmm_cdt rows) -- minted by PR #823 re-aim coverage, NOT defects of merge 48e7b79ac (self-heals next re-aim). See kernel/logs/rev-corr-pmm-freedoc/paired-attribution.txt.
+PAIRED ATTRIBUTION: ambient frozen-cell reds at tip dd9290376 (r_rev_corr_pmm_cdt 12/13 rows/decls 1_236/1_450 vs live 1_239/1_453; r_corr_w25_pmm_freedoc 6/7 same class; r_rev_fix_pmm_cdt 13/14; post-union sibling set: r_corr_w25_lsr_rev1 6/7, r_rev_corr_lsr_doccell 9/10, r_rev_corr_vcpu_lifecycle_order 11/13 incl. its bookkeeping seat displaced by this lane's END records) -- minted by later merges' records, NOT defects of merge 48e7b79ac (self-heals next re-aim). See kernel/logs/rev-corr-pmm-freedoc/paired-attribution.txt.
 
 RESIDUALS: F-PC-CORR-REV-2 stays integrator-owned (healed at merge-rev-corr-pmm-cdt); covered-arm compare is order + 1 (nibble-1 encoding), doc names the compare not the encoding; Err(Parked) cannot escalate (callers serial-log / let _ =); frozen-window honesty kept -- every merge-time cell re-measured via git show.
