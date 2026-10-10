@@ -1,0 +1,92 @@
+rev-w25-audit-pmm-cdt -- per-finding re-derivation + hostile-negative attack log
+
+== F-PC-1 (M) VERIFIED-REAL, STRENGTHENED ==
+free() gate chain (:1119-1141): a managed-but-uncovered segment fails
+`cover_index` (no entry -- refusal leaves cover[seg] (0,0,0)) and falls
+to `:1136 else if self.detector_disabled && free_list_contains`. On a
+partial carve detector_disabled is FALSE (:956 `carved == 0` is the only
+set), so NO check runs: double-free accepted, frame pushed twice,
+allocate() double-issues. The `cover[ci].2 == 0` arm (:1132-1134) is
+dead by construction: every recorded cover entry has nonzero map and
+refused carves write no entry. Concrete trigger: a contiguous Usable
+span >~32 GiB (span map needs order >= MAX_ORDER, carve refused) beside
+a carved segment -- or any finalize-time allocate() refusal. On a 40 GiB+
+map with a small carved segment, every free in the 40 GiB is unchecked.
+Severity M honest -- silent double-issue is the class the detector
+exists to kill.
+
+== F-PC-2 (m) VERIFIED-REAL ==
+Both oracles use unchecked `addr + size <= e` (:780/:789). Wrapped end
+passes `addr >= s && end <= e`; `(addr - seg_start)/PAGE` then indexes
+wildly: nibble_at READ is unconditional once admitted; set_nibble WRITE
+fires when the garbage nibble reads 0xF (order check skipped) or a
+matching order+1; the wild phys lands on a free list via push_free.
+The `addr & (size-1)` alignment check passes on aligned wild addrs.
+Reachability conditioned on callers naming wild phys (registry/buggy)
+-- m honest, matching the F-CLASS-2-3 precedent family.
+
+== F-PC-3 (m) VERIFIED-REAL ==
+Coalesce merges `current_addr.min(buddy)` on remove_free success with
+no segment consult (:1147-1159); push_free :1163 publishes. Straddler
+needs two segments touching at B, B mod 0x2000 == 0x1000 for order-0
+(generalizes per-order); reservation-clipped pieces are hole-separated
+so genuinely touching Usable entries are required -- real UEFI maps do
+emit adjacent Usable entries. Straddler is unmarkable (cover_index None
+-> silent :830-834), unfreeable (range_managed fails -> NotOwned), and
+its frames read free (nibble-0) while allocated -- permanent leak +
+detector divergence. Cannot double-issue (both constituent segs keep
+nibble-0 until a stray free). Audit cited :1144-1157; push_free :1163
+is excluded by that range -- citation nit only, mechanism exact.
+
+== F-PC-4 (n) VERIFIED-REAL ==
+Four bare `saturating_sub(1)` decs :6161/:6258/:11397/:17540; incs
+:6067/:6227; :6156 `domain.mappings.remove(idx)` precedes the :6161 dec
+-- a frame-miss Err strands the imbalance signal; guarded sites skip
+updates unlogged; :9183 install arm can commit with no retention.
+Over-dec clamps at 0 silently. n honest -- each element needs a second
+bug to matter.
+
+== F-PC-5 (n) VERIFIED-REAL, CONSERVATIVE-WARD CORRECTION ==
+unmanage_range overflow arm :875-879 keeps map pages managed when the
+list is full (64). Audit doc says map nibbles read "order+1" -- they
+actually read 0xF (ORDER_UNKNOWN_NIBBLE): the 0xFF seed (:941) survives
+because mark_block during the carve's allocate() cannot see cover[seg]
+(written at :948 AFTER allocate). So the stray free's recorded_order
+check is SKIPPED -- accepted at ANY order -- and the accepted free's
+mark_block write lands INSIDE the live map array (the map frames'
+nibbles live in the map) -- self-corruption begins at the accepted
+free, before any reissue write. Same defect, honest direction, n kept.
+
+== HONEST-NEGATIVES ATTACKED -- ALL HOLD ==
+- untyped.rs retype: checked_add/checked_mul/checked_shl on every
+  extent; watermark move post-carve only.
+- space.rs retype atomicity: every fallible arm after the watermark
+  move routes abort_retype (:3426/:3439/:3461/:3472/:3489/:3506);
+  derived edge revoked on insert-fail legs (:3469 covered, :3506
+  non-covered); covered-arm bind failure unwinds slot+bindings+edge+
+  watermark (:3479-3495). No orphaned product edge.
+- IoMem arm fail-closed: "Non-RAM/Reserved memory can only be retyped
+  to IoMem" refusal verbatim.
+- A3 destruction ordering refusal verbatim.
+- CDT: bounded worklists + gen-exact edge validity (is_valid_at).
+- cnode: remove() returns the taken cap.
+- capability: mint preserves object_gen.
+- ownership: CLAIM_TABLES leaf lock present.
+- Lock order CAP_SPACE -> PMM one-directional: pmm.rs acquires no
+  other lock.
+- verify_reservations `frame + size` unchecked add (:633) --
+  diagnostic-only over registry-valid frames; not a defect.
+
+== MISSED-DEFECT HUNT (free/alloc/coalesce/cover machinery) ==
+- init() re-init keeps stale free_lists/total_frames: host-harness-only
+  path, cosmetic -- excluded.
+- exact-split `(e,e)` dead managed slot: slot waste only -- excluded.
+- free_frames accounting symmetric across coalesce -- clean.
+- straddle generalizes per-order -- same class as F-PC-3, not new.
+- No worse missed defect found.
+
+== F-PC-REV-1 (n) -- the one finding this review adds ==
+Audit pin's census literals re-aimed at merge are already displaced by
+merges #788/#789 (live 1_204/1_417/1_372/171_670 vs asserted
+1_202/1_415/1_351/171_560): module reads 8 green + 6 red at review
+tip. Integrator-owned re-aim class = F-IE-REV-1 precedent.

@@ -21,6 +21,7 @@ use crate::arch::x86_64::hypervisor::cpu::{
 };
 use crate::mm::address::{DIRECT_MAP_OFFSET, PAGE_SIZE, PhysAddr};
 use crate::mm::pmm::PMM;
+use crate::mm::tlb::current_cpu_index;
 
 const IA32_EFER: u32 = 0xc000_0080;
 const IA32_PAT: u32 = 0x0000_0277;
@@ -109,6 +110,18 @@ const VMCB_SAVE_RSP: usize = 0x5d8;
 const VMCB_SAVE_RAX: usize = 0x5f8;
 const VMCB_SAVE_CR2: usize = 0x640;
 const VMCB_SAVE_G_PAT: usize = 0x648;
+// fix-w25-vmx-worldswitch (F-VWS-1): the save-area G_* MSR block the
+// host-save page carries (also the VMLOAD/VMSAVE subset).
+const VMCB_G_STAR: usize = 0x600;
+const VMCB_G_LSTAR: usize = 0x608;
+const VMCB_G_CSTAR: usize = 0x610;
+const VMCB_G_SFMASK: usize = 0x618;
+const VMCB_G_KERNEL_GS_BASE: usize = 0x620;
+const VMCB_G_SYSENTER_CS: usize = 0x628;
+const VMCB_G_SYSENTER_ESP: usize = 0x630;
+const VMCB_G_SYSENTER_EIP: usize = 0x638;
+const VMCB_G_DEBUGCTL: usize = 0x650;
+const IA32_DEBUGCTL: u32 = 0x0000_01d9;
 
 const SVM_INTERCEPT_CPUID: u64 = 1 << 18;
 const SVM_INTERCEPT_HLT: u64 = 1 << 24;
@@ -1363,6 +1376,39 @@ impl VmcbPage {
         self.write_u64(offset + 0x8, segment.base)
     }
 
+    /// fix-w25-vmx-worldswitch (F-VWS-6): the SDM INIT architectural
+    /// state -- the real-mode baseline plus the INIT deltas: CS at
+    /// the reset vector (sel=0xf000, base=0xffff0000, RIP=0xfff0),
+    /// CR0=0x60000010 (CD|NW|ET), CR4=0, EFER=SVME-only (`vmrun`
+    /// requires the bit even though INIT proper clears EFER),
+    /// RFLAGS=0x2, PAT default. A real SIPI's vector<<12 landing is
+    /// not expressible in the door ABI -- the parked image is the
+    /// INIT-delivery posture.
+    pub fn set_guest_init_state(&mut self) -> Result<(), SvmError> {
+        self.set_guest_boot_real_mode()?;
+        self.set_guest_cr0(0x6000_0010)?;
+        self.set_guest_cr4(0)?;
+        self.set_guest_cr3(0)?;
+        self.set_guest_efer(EFER_SVME)?;
+        self.set_guest_dr6(DR6_RESET)?;
+        self.set_guest_dr7(DR7_RESET)?;
+        self.set_guest_rflags(0x2)?;
+        self.set_guest_rip(0xfff0)?;
+        self.set_guest_rsp(0)?;
+        self.set_guest_rax(0)?;
+        self.set_guest_cpl(0)?;
+        self.write_segment(
+            VMCB_SAVE_CS,
+            VmcbSegment {
+                selector: 0xf000,
+                attrib: 0x009b,
+                limit: 0xffff,
+                base: 0xffff_0000,
+            },
+        )?;
+        Ok(())
+    }
+
     fn check_offset(&self, offset: usize, len: usize) -> Result<(), SvmError> {
         if offset
             .checked_add(len)
@@ -1690,6 +1736,18 @@ pub(crate) unsafe fn svm_vmrun_stub(
             "push rdi",
             "push rsi",
             "push rdx",
+            // fix-w25-vmx-worldswitch (F-VWS-1): the only dynamic VMSA
+            // fields -- RSP is this exact stack slot (the post-exit
+            // `[rsp]`/`[rsp+16]` reads below depend on it), RIP the
+            // post-`vmrun` continuation at label 4. Rewritten every
+            // entry so a stale pair can never drop a #VMEXIT into
+            // dead state. rdx still holds `host_save_pa`; the direct
+            // map gives the page's virtual address.
+            "mov rax, {dm}",
+            "add rax, rdx",
+            "mov [rax + 0x5d8], rsp",
+            "lea rcx, [rip + 4f]",
+            "mov [rax + 0x578], rcx",
             "mov rax, [rsp]",
             ".byte 0x0f, 0x01, 0xdb",
             "mov rax, [rsp + 16]",
@@ -1717,6 +1775,10 @@ pub(crate) unsafe fn svm_vmrun_stub(
             "sti",
             ".endif",
             ".byte 0x0f, 0x01, 0xd8",
+            // F-VWS-1: #VMEXIT lands here -- VMSA.RIP names label 4
+            // and VMSA.RSP the saved slot, so the guest-rdi push
+            // rebases onto the host frame correctly.
+            "4:",
             ".if {preemptible}",
             "cli",
             ".endif",
@@ -1761,6 +1823,7 @@ pub(crate) unsafe fn svm_vmrun_stub(
             lateout("r10") _,
             lateout("r11") _,
             preemptible = const cfg!(feature = "guest-apic-bus") as u32,
+            dm = const DIRECT_MAP_OFFSET,
         );
     }
     status
@@ -1792,9 +1855,298 @@ pub(crate) fn ensure_bsp_host_svm() -> Result<u64, SvmError> {
     enable_svme()?;
     let hsave = host.ensure_hsave()?;
     let hsave_pa = hsave.phys.as_u64();
+    // fix-w25-vmx-worldswitch (F-VWS-1): the page came back zeroed
+    // and only `VM_HSAVE_PA` was written -- the first #VMEXIT would
+    // have restored a zeroed machine (RIP=0, GDTR/IDTR empty ->
+    // triple fault). Populate the host-state area before arming it.
+    populate_hsave(hsave)?;
     write_vm_hsave_pa(hsave_pa)?;
     host.state = SvmInitState::Enabled;
     Ok(hsave_pa)
+}
+
+// fix-w25-vmx-worldswitch (F-VWS-1/2): VMSA host-state authoring
+// and the live debug/TPR pair.
+
+/// fix-w25-vmx-worldswitch (F-VWS-2): DR0-DR3 and CR8 carry no VMCB
+/// save-area field and ride the live registers through the world
+/// switch; DR6/DR7 are VMCB-resident and swap with `vmrun`/`#VMEXIT`
+/// on their own. The vm.rs arm swaps this image inside the IRQ-off
+/// window.
+#[derive(Debug, Clone, Copy)]
+pub struct SvmDebugRegs {
+    pub dr0: u64,
+    pub dr1: u64,
+    pub dr2: u64,
+    pub dr3: u64,
+    pub cr8: u64,
+}
+
+impl SvmDebugRegs {
+    /// Guest reset image: DR0-3=0, CR8=0.
+    pub const fn guest_reset() -> Self {
+        Self {
+            dr0: 0,
+            dr1: 0,
+            dr2: 0,
+            dr3: 0,
+            cr8: 0,
+        }
+    }
+}
+
+macro_rules! svm_dr_access {
+    ($read_fn:ident, $write_fn:ident, $dr:literal) => {
+        // SAFETY: contract -- privileged debug-register op in ring-0 context.
+        unsafe fn $read_fn() -> u64 {
+            let value: u64;
+            unsafe {
+                asm!(concat!("mov {}, ", $dr), out(reg) value, options(nomem, nostack));
+            }
+            value
+        }
+        // SAFETY: contract -- privileged debug-register op in ring-0 context.
+        unsafe fn $write_fn(value: u64) {
+            unsafe {
+                asm!(concat!("mov ", $dr, ", {}"), in(reg) value, options(nostack));
+            }
+        }
+    };
+}
+svm_dr_access!(svm_read_dr0, svm_write_dr0, "dr0");
+svm_dr_access!(svm_read_dr1, svm_write_dr1, "dr1");
+svm_dr_access!(svm_read_dr2, svm_write_dr2, "dr2");
+svm_dr_access!(svm_read_dr3, svm_write_dr3, "dr3");
+
+// SAFETY: contract -- privileged task-priority-register op in ring-0 context.
+unsafe fn svm_read_cr8() -> u64 {
+    let value: u64;
+    unsafe {
+        asm!("mov {}, cr8", out(reg) value, options(nomem, nostack));
+    }
+    value
+}
+
+// SAFETY: contract -- privileged task-priority-register op in ring-0 context.
+unsafe fn svm_write_cr8(value: u64) {
+    unsafe {
+        asm!("mov cr8, {}", in(reg) value, options(nostack));
+    }
+}
+
+/// fix-w25-vmx-worldswitch (F-VWS-2): capture the live DR0-3/CR8 set
+/// -- the host's pre-entry, the guest's post-exit.
+pub(crate) unsafe fn svm_save_debug_regs() -> SvmDebugRegs {
+    // SAFETY: callee contract -- privileged ops inside the run arm's IRQ-off window.
+    unsafe {
+        SvmDebugRegs {
+            dr0: svm_read_dr0(),
+            dr1: svm_read_dr1(),
+            dr2: svm_read_dr2(),
+            dr3: svm_read_dr3(),
+            cr8: svm_read_cr8(),
+        }
+    }
+}
+
+/// fix-w25-vmx-worldswitch (F-VWS-2): install a DR0-3/CR8 image --
+/// the guest's pre-entry, the host's post-exit.
+pub(crate) unsafe fn svm_restore_debug_regs(regs: &SvmDebugRegs) {
+    // SAFETY: callee contract -- privileged ops inside the run arm's IRQ-off window.
+    unsafe {
+        svm_write_dr0(regs.dr0);
+        svm_write_dr1(regs.dr1);
+        svm_write_dr2(regs.dr2);
+        svm_write_dr3(regs.dr3);
+        svm_write_cr8(regs.cr8);
+    }
+}
+
+/// Table-pointer pair `sgdt`/`sidt` produce (u16 limit + u64 base).
+#[repr(C, packed)]
+struct SvmTablePointer {
+    limit: u16,
+    base: u64,
+}
+
+// SAFETY: contract -- `sgdt`/`sidt` are unprivileged table reads.
+unsafe fn svm_sgdt() -> SvmTablePointer {
+    let mut ptr = SvmTablePointer { limit: 0, base: 0 };
+    unsafe {
+        asm!("sgdt [{}]", in(reg) &mut ptr, options(nostack, preserves_flags));
+    }
+    ptr
+}
+
+// SAFETY: contract -- `sidt` is an unprivileged table read.
+unsafe fn svm_sidt() -> SvmTablePointer {
+    let mut ptr = SvmTablePointer { limit: 0, base: 0 };
+    unsafe {
+        asm!("sidt [{}]", in(reg) &mut ptr, options(nostack, preserves_flags));
+    }
+    ptr
+}
+
+macro_rules! svm_sreg_read {
+    ($fn_name:ident, $instr:literal) => {
+        // SAFETY: contract -- privileged/unprivileged selector reads in ring-0 context.
+        unsafe fn $fn_name() -> u16 {
+            let value: u16;
+            unsafe {
+                asm!($instr, out(reg) value, options(nostack, preserves_flags));
+            }
+            value
+        }
+    };
+}
+svm_sreg_read!(svm_read_str, "str {0:x}");
+svm_sreg_read!(svm_read_sldt, "sldt {0:x}");
+svm_sreg_read!(svm_read_cs, "mov {0:x}, cs");
+svm_sreg_read!(svm_read_ds, "mov {0:x}, ds");
+svm_sreg_read!(svm_read_es, "mov {0:x}, es");
+svm_sreg_read!(svm_read_ss, "mov {0:x}, ss");
+svm_sreg_read!(svm_read_fs, "mov {0:x}, fs");
+svm_sreg_read!(svm_read_gs, "mov {0:x}, gs");
+
+// SAFETY: contract -- `pushfq; pop` reads the live RFLAGS in ring-0 context.
+unsafe fn svm_read_rflags() -> u64 {
+    let value: u64;
+    unsafe {
+        asm!("pushfq", "pop {}", out(reg) value, options(nostack));
+    }
+    value
+}
+
+/// Decode a host GDT descriptor into the VMCB segment record the
+/// VMSA wants: the access byte lands in attrib[7:0] and G/D|B/L/AVL
+/// in attrib[11:8]; system descriptors (TSS/LDT) carry a 16-byte
+/// base, so the second qword supplies base[63:32]. A null selector
+/// decodes to an all-zero record (the null descriptor's own posture).
+unsafe fn svm_gdt_seg_record(gdt_base: u64, selector: u16) -> VmcbSegment {
+    if selector == 0 {
+        return VmcbSegment {
+            selector: 0,
+            attrib: 0,
+            limit: 0,
+            base: 0,
+        };
+    }
+    // SAFETY: `gdt_base + (selector & !7)` names a live GDT descriptor.
+    let desc = unsafe { ((gdt_base + u64::from(selector & 0xfff8)) as *const u64).read_volatile() };
+    let attrib = (((desc >> 40) & 0xff) | (((desc >> 52) & 0xf) << 8)) as u16;
+    let mut limit = ((desc & 0xffff) | ((desc >> 32) & 0xf0000)) as u32;
+    if attrib & 0x800 != 0 {
+        limit = (limit << 12) | 0xfff;
+    }
+    let mut base = ((desc >> 16) & 0x00ff_ffff) | ((desc >> 56) << 24);
+    if attrib & 0x10 == 0 {
+        // SAFETY: `gdt_base + sel + 8` names the descriptor's high qword.
+        let hi = unsafe { ((gdt_base + u64::from(selector & 0xfff8) + 8) as *const u64).read_volatile() };
+        base |= hi << 32;
+    }
+    VmcbSegment {
+        selector,
+        attrib,
+        limit,
+        base,
+    }
+}
+
+fn vmsa_write_u16(virt: u64, offset: usize, value: u16) {
+    // SAFETY: `virt + offset` names a field inside the provisioned host-save page.
+    unsafe { ((virt + offset as u64) as *mut u16).write_unaligned(value) }
+}
+fn vmsa_write_u32(virt: u64, offset: usize, value: u32) {
+    // SAFETY: `virt + offset` names a field inside the provisioned host-save page.
+    unsafe { ((virt + offset as u64) as *mut u32).write_unaligned(value) }
+}
+fn vmsa_write_u64(virt: u64, offset: usize, value: u64) {
+    // SAFETY: `virt + offset` names a field inside the provisioned host-save page.
+    unsafe { ((virt + offset as u64) as *mut u64).write_unaligned(value) }
+}
+fn vmsa_write_seg(virt: u64, offset: usize, segment: VmcbSegment) {
+    vmsa_write_u16(virt, offset, segment.selector);
+    vmsa_write_u16(virt, offset + 2, segment.attrib);
+    vmsa_write_u32(virt, offset + 4, segment.limit);
+    vmsa_write_u64(virt, offset + 8, segment.base);
+}
+
+/// fix-w25-vmx-worldswitch (F-VWS-1): populate the host-save VMSA.
+/// AMD restores the COMPLETE host state from this page on every
+/// #VMEXIT, and the stub's `vmsave` covers only the
+/// FS/GS/TR/LDTR/STAR set -- a zeroed page restored a zeroed machine
+/// (RIP=0, CR0=0, GDTR/IDTR empty -> triple fault on the first exit).
+/// Everything `vmsave` does not refresh is authored once here;
+/// VMSA.RIP/RSP stay dynamic -- `svm_vmrun_stub` rewrites them on
+/// every entry (the post-`vmrun` continuation and the stack it lands
+/// on).
+fn populate_hsave(hsave: &SvmPage) -> Result<(), SvmError> {
+    let virt = hsave.virt;
+    let gdtr = unsafe { svm_sgdt() };
+    let idtr = unsafe { svm_sidt() };
+    // SAFETY: callee contract -- SVM armed (SVME set), live register
+    // and descriptor reads under the BSP provisioning context.
+    unsafe {
+        let tr_sel = svm_read_str();
+        let ldtr_sel = svm_read_sldt();
+        let mut tr = svm_gdt_seg_record(gdtr.base, tr_sel);
+        // The launching core's TSS is the live TR base (the descriptor
+        // base names the authoring core's TSS for per-CPU tables).
+        tr.base = crate::arch::x86_64::tss::tss_ptr_core(current_cpu_index()) as u64;
+        vmsa_write_seg(virt, VMCB_SAVE_ES, svm_gdt_seg_record(gdtr.base, svm_read_es()));
+        vmsa_write_seg(virt, VMCB_SAVE_CS, svm_gdt_seg_record(gdtr.base, svm_read_cs()));
+        vmsa_write_seg(virt, VMCB_SAVE_SS, svm_gdt_seg_record(gdtr.base, svm_read_ss()));
+        vmsa_write_seg(virt, VMCB_SAVE_DS, svm_gdt_seg_record(gdtr.base, svm_read_ds()));
+        vmsa_write_seg(virt, VMCB_SAVE_FS, svm_gdt_seg_record(gdtr.base, svm_read_fs()));
+        vmsa_write_seg(virt, VMCB_SAVE_GS, svm_gdt_seg_record(gdtr.base, svm_read_gs()));
+        vmsa_write_seg(
+            virt,
+            VMCB_SAVE_GDTR,
+            VmcbSegment {
+                selector: 0,
+                attrib: 0,
+                limit: u32::from(gdtr.limit),
+                base: gdtr.base,
+            },
+        );
+        vmsa_write_seg(
+            virt,
+            VMCB_SAVE_IDTR,
+            VmcbSegment {
+                selector: 0,
+                attrib: 0,
+                limit: u32::from(idtr.limit),
+                base: idtr.base,
+            },
+        );
+        vmsa_write_seg(virt, VMCB_SAVE_TR, tr);
+        vmsa_write_seg(virt, VMCB_SAVE_LDTR, svm_gdt_seg_record(gdtr.base, ldtr_sel));
+        vmsa_write_u64(virt, VMCB_SAVE_CR0, read_cr0());
+        vmsa_write_u64(virt, VMCB_SAVE_CR3, read_cr3());
+        vmsa_write_u64(virt, VMCB_SAVE_CR4, read_cr4());
+        vmsa_write_u64(virt, VMCB_SAVE_EFER, read_msr(IA32_EFER));
+        vmsa_write_u64(virt, VMCB_SAVE_RFLAGS, svm_read_rflags());
+        vmsa_write_u64(virt, VMCB_SAVE_DR6, DR6_RESET);
+        vmsa_write_u64(virt, VMCB_SAVE_DR7, DR7_RESET);
+        vmsa_write_u64(virt, VMCB_SAVE_G_PAT, read_msr(IA32_PAT));
+        vmsa_write_u64(virt, VMCB_G_DEBUGCTL, read_msr(IA32_DEBUGCTL));
+        vmsa_write_u64(virt, VMCB_G_STAR, read_msr(IA32_STAR));
+        vmsa_write_u64(virt, VMCB_G_LSTAR, read_msr(IA32_LSTAR));
+        vmsa_write_u64(virt, VMCB_G_CSTAR, read_msr(IA32_CSTAR));
+        vmsa_write_u64(virt, VMCB_G_SFMASK, read_msr(IA32_SFMASK));
+        vmsa_write_u64(virt, VMCB_G_KERNEL_GS_BASE, read_msr(IA32_KERNEL_GS_BASE));
+        vmsa_write_u64(virt, VMCB_G_SYSENTER_CS, read_msr(IA32_SYSENTER_CS));
+        vmsa_write_u64(virt, VMCB_G_SYSENTER_ESP, read_msr(IA32_SYSENTER_ESP));
+        vmsa_write_u64(virt, VMCB_G_SYSENTER_EIP, read_msr(IA32_SYSENTER_EIP));
+    }
+    // What stays zeroed and why: VMSA.RIP/RSP are rewritten inside
+    // `svm_vmrun_stub` every entry; VMSA.RAX is host-side scratch the
+    // frame already records; CPL=0 (kernel host) is what the zeroed
+    // byte already says; and DR0-3 ride the explicit pair the vm.rs
+    // arm added around the stub (F-VWS-2). XCR0 carries no
+    // architected VMSA slot in this codebase's APM revision -- the
+    // FXSAVE pair covers the xstate surface it supports.
+    Ok(())
 }
 
 /// Highest-priority host LAPIC vector that is in-service (ISR) or

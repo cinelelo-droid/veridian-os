@@ -157,6 +157,13 @@ pub struct BuddyAllocator {
     /// F-MEM-REV-1-3: count of frees parked because the detector could
     /// not cover them — the honest bound on the degraded-mode leak.
     parked_frees: usize,
+    /// F-PC-5 (fix-w25-pmm-cdt): the carved detector-map blocks
+    /// themselves -- (start, end) per carved segment map. Detector-map
+    /// pages are NEVER freeable, whether or not `unmanage_range` could
+    /// split them out of the managed oracle: a stray free of map
+    /// memory would corrupt the records every free check reads.
+    detector_maps: [(u64, u64); MAX_MANAGED_RANGES],
+    detector_maps_count: usize,
 }
 
 /// F-20-10: bound on recorded managed segments. Overflow disables the
@@ -196,6 +203,8 @@ impl BuddyAllocator {
             cover_count: 0,
             detector_disabled: false,
             parked_frees: 0,
+            detector_maps: [(0, 0); MAX_MANAGED_RANGES],
+            detector_maps_count: 0,
         }
     }
 
@@ -340,6 +349,8 @@ impl BuddyAllocator {
         self.span_frames = 0;
         self.alloc_map = 0;
         self.alloc_map_words = 0;
+        self.detector_maps = [(0, 0); MAX_MANAGED_RANGES];
+        self.detector_maps_count = 0;
 
         // F-BOOT-1-3: phase-1 import covers only the identity window
         // [0, 4 GiB) — free-block headers there stay reachable while
@@ -775,18 +786,30 @@ impl BuddyAllocator {
     /// never straddle two segments or a hole, so whole-block-in-one-
     /// segment is the exact membership test.
     fn range_managed(&self, addr: u64, size: u64) -> bool {
+        // F-PC-2 (fix-w25-pmm-cdt): the membership end is checked -- a
+        // wrapped `addr + size` can never satisfy "inside one segment"
+        // and refuses instead of indexing wildly.
+        let Some(end) = addr.checked_add(size) else {
+            return false;
+        };
         self.managed[..self.managed_count.min(MAX_MANAGED_RANGES)]
             .iter()
-            .any(|&(s, e)| addr >= s && addr + size <= e)
+            .any(|&(s, e)| addr >= s && end <= e)
     }
 
     /// F-VS-10: which coverage entry holds `[addr, addr+size)`?
     /// Coverage is recorded at import-segment granularity, so a
-    /// segment split by `unmanage_range` keeps its map.
+    /// segment split by `unmanage_range` keeps its map. F-PC-2
+    /// (fix-w25-pmm-cdt): a wrapped end has no coverage entry --
+    /// returning None here routes the free to the recorded free-list
+    /// walk (F-PC-1) instead of reading the nibble space wildly.
     fn cover_index(&self, addr: u64, size: u64) -> Option<usize> {
+        let Some(end) = addr.checked_add(size) else {
+            return None;
+        };
         self.cover[..self.cover_count.min(MAX_MANAGED_RANGES)]
             .iter()
-            .position(|&(s, e, _)| addr >= s && addr + size <= e)
+            .position(|&(s, e, _)| addr >= s && end <= e)
     }
 
     /// F-VS-4: read the recorded nibble for frame `f` inside coverage
@@ -873,14 +896,31 @@ impl BuddyAllocator {
                     self.managed[self.managed_count] = (end, e);
                     self.managed_count += 1;
                 } else {
-                    // No room to split: keep the segment whole. The
-                    // bitmap pages stay "managed" with bits set — a stray
-                    // free is then accepted once (documented residual).
-                    crate::serial_println!("[PMM] F-20-10: managed list full; bitmap pages stay managed");
+                    // No room to split: keep the segment whole. The map
+                    // pages stay inside the managed oracle -- but the
+                    // detector-map protected set still refuses every
+                    // free that overlaps them (F-PC-5), so the map can
+                    // never be freed and self-corrupted.
+                    crate::serial_println!("[PMM] F-20-10: managed list full; detector-map pages stay protected");
                 }
                 return;
             }
         }
+    }
+
+    /// F-PC-5 (fix-w25-pmm-cdt): does `[addr, addr + size)` overlap a
+    /// carved detector-map block? Map pages are never freeable -- a
+    /// stray free of map memory is refused even when `unmanage_range`
+    /// could not split it out of the managed oracle (managed-list
+    /// overflow), and even when the coverage map itself is absent.
+    fn detector_map_overlaps(&self, addr: u64, size: u64) -> bool {
+        let Some(end) = addr.checked_add(size) else {
+            // A wrapped window cannot prove it clears the maps.
+            return true;
+        };
+        self.detector_maps[..self.detector_maps_count.min(MAX_MANAGED_RANGES)]
+            .iter()
+            .any(|&(s, e)| addr < e && end > s)
     }
 
     /// Carve and seed the allocated-frame bitmap, then flip the detector
@@ -951,6 +991,13 @@ impl BuddyAllocator {
             // carved block (incl. any order tail) out of the
             // membership oracle so freeing one is `NotOwned`.
             self.unmanage_range(map, Self::block_size(ord));
+            // F-PC-5: record the carved block in the protected set --
+            // even when the split above cannot run (managed list full)
+            // the map pages stay unfreeable via detector_map_overlaps.
+            if self.detector_maps_count < MAX_MANAGED_RANGES {
+                self.detector_maps[self.detector_maps_count] = (map, map + Self::block_size(ord));
+                self.detector_maps_count += 1;
+            }
             carved += 1;
         }
         if carved == 0 {
@@ -1133,11 +1180,20 @@ impl BuddyAllocator {
             } else if self.free_list_contains(addr.as_u64()) {
                 return Err(PmmError::DoubleFree);
             }
-        } else if self.detector_disabled && self.free_list_contains(addr.as_u64()) {
-            // No bitmap (span too large / carve failed): the recorded
-            // free lists are the only double-free evidence — a free of a
-            // block already on a list is refused at diagnostic cost.
+        } else if self.free_list_contains(addr.as_u64()) {
+            // F-PC-1 (fix-w25-pmm-cdt): a managed-but-uncovered window
+            // runs the recorded free-list walk keyed on COVERAGE absence,
+            // not the global `detector_disabled` flag -- a partially
+            // carved machine checks frees the same way a disabled
+            // detector does, and only a truly foreign phys parks.
             return Err(PmmError::DoubleFree);
+        }
+        // F-PC-5 (fix-w25-pmm-cdt): a free overlapping a carved
+        // detector-map block is never accepted -- the map is the
+        // evidence every check above reads; freeing it corrupts the
+        // detector itself.
+        if self.detector_map_overlaps(addr.as_u64(), size) {
+            return Err(PmmError::NotOwned);
         }
 
         let mut current_addr = addr.as_u64();
@@ -1151,7 +1207,16 @@ impl BuddyAllocator {
             if self.remove_free(current_order, buddy) {
                 // Buddy was free — coalesce!
                 // The merged block starts at the lower address
-                current_addr = current_addr.min(buddy);
+                let merged = current_addr.min(buddy);
+                // F-PC-3 (fix-w25-pmm-cdt): a merge is confined to one
+                // managed segment -- a straddler extent would be
+                // unmarkable, unfreeable, and detector-invisible, so
+                // the buddy goes back on its list and merging stops.
+                if !self.range_managed(merged, Self::block_size(current_order + 1)) {
+                    self.push_free(current_order, buddy);
+                    break;
+                }
+                current_addr = merged;
                 current_order += 1;
             } else {
                 // Buddy is in use — can't coalesce further

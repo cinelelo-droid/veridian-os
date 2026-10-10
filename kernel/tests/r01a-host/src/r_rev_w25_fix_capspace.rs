@@ -468,12 +468,19 @@ mod tests {
             3,
             "increment census"
         );
+        // Re-aim (fix-w25-pmm-cdt, F-PC-4): the bare saturating_sub
+        // decs are gone -- every decrement routes through dma_ref_dec.
         assert_eq!(
             space
                 .matches("frame.dma_ref_count = frame.dma_ref_count.saturating_sub(1);")
                 .count(),
+            0,
+            "decrement census -- bare saturating_sub count"
+        );
+        assert_eq!(
+            space.matches("Self::dma_ref_dec(").count(),
             4,
-            "decrement census"
+            "decrement census -- dma_ref_dec sites"
         );
         assert_eq!(space.matches("dma_ref_count: 0,").count(), 7, "init census");
         assert_eq!(

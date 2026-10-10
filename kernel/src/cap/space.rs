@@ -1311,6 +1311,12 @@ static RECLAIM_WAKEUP: AtomicBool = AtomicBool::new(false);
 /// harness's observable of the door's kick (no scheduler exists there).
 static RECLAIM_SIGNALS: AtomicU64 = AtomicU64::new(0);
 
+/// F-PC-4 (fix-w25-pmm-cdt): how many times a `dma_ref_count`
+/// decrement hit the 0 floor -- the count a masked over-decrement
+/// used to hide. Bounded observability like `parked_frees`: the
+/// caller-visible count never wraps, and every masked hit is named.
+static DMA_REF_FLOOR_HITS: AtomicU64 = AtomicU64::new(0);
+
 /// G-19-1: the reclaim thread's TCB slot -- `usize::MAX` until
 /// `spawn_reclaim_thread` publishes it. Door drain points before the
 /// publish keep the inline drain (the R-20-1 addendum's carve-out: the
@@ -6075,6 +6081,23 @@ impl CapabilitySpace {
         Ok(())
     }
 
+    /// F-PC-4 (fix-w25-pmm-cdt): one `dma_ref_count` decrement with a
+    /// floor diagnostic. The bare `saturating_sub(1)` clamped an
+    /// over-decrement at 0 with no record (under-reported pin beside a
+    /// stale mapping -- the fail-open direction). The floor now counts
+    /// the masked hits and names the site; the count itself still
+    /// cannot go negative.
+    fn dma_ref_dec(frame: &mut FrameObject, site: &str) {
+        if frame.dma_ref_count == 0 {
+            let hits = DMA_REF_FLOOR_HITS.fetch_add(1, Ordering::Relaxed) + 1;
+            crate::serial_println!(
+                "[CAP] dma_ref_count floor hit at {site} (over-decrement masked; hits {hits})"
+            );
+            return;
+        }
+        frame.dma_ref_count -= 1;
+    }
+
     /// R0.6 §2.5: `SYS_DMA_UNMAP`. Remove an exact IOVA → Frame mapping.
     /// The domain cap must have `WRITE`.
     pub(crate) fn dma_domain_unmap(
@@ -6153,12 +6176,20 @@ impl CapabilitySpace {
                 Err(err) => return Err(map_iommu_error(err)),
             }
         }
-        let mapping = domain.mappings.remove(idx);
-
+        // F-PC-4 (fix-w25-pmm-cdt): dec-then-remove -- the count is
+        // the frame's pin, so it releases BEFORE the record retires.
+        // A frame miss now refuses with the row still intact
+        // (retryable); the old order dropped the row first and then
+        // reported failure after the committed unmap.
+        let frame_ref = domain.mappings[idx].frame_ref;
         let frame = self
-            .frame_object_mut(mapping.frame_ref)
+            .frame_object_mut(frame_ref)
             .ok_or(DmaDomainError::CapSpace("Frame object missing"))?;
-        frame.dma_ref_count = frame.dma_ref_count.saturating_sub(1);
+        Self::dma_ref_dec(frame, "dma_domain_unmap");
+        let domain = self
+            .dma_domain_object_mut(domain_id)
+            .ok_or(DmaDomainError::CapSpace("DmaDomain object missing"))?;
+        domain.mappings.remove(idx);
 
         Ok(())
     }
@@ -6255,7 +6286,14 @@ impl CapabilitySpace {
             if let Some(id) = self.frame_id_covering_phys(cursor) {
                 if id != last_id {
                     if let Some(frame) = self.frame_object_mut(id) {
-                        frame.dma_ref_count = frame.dma_ref_count.saturating_sub(1);
+                        Self::dma_ref_dec(frame, "dma_release_phys_range");
+                    } else {
+                        // F-PC-4: a resolved id that names no live
+                        // frame must not pass unlogged.
+                        crate::serial_println!(
+                            "[CAP] dma_release_phys_range: frame {} missing -- ref dec skipped",
+                            id
+                        );
                     }
                     last_id = id;
                     released += 1;
@@ -9181,6 +9219,13 @@ impl CapabilitySpace {
                 // step; past-MAX increments are dropped (under-count),
                 // so the count unwinds to 0 early -- fail-open.
                 frame.dma_ref_count = frame.dma_ref_count.saturating_add(1);
+            } else {
+                // F-PC-4 (fix-w25-pmm-cdt): an install that commits
+                // with its retention skipped is named, never silent.
+                crate::serial_println!(
+                    "[CAP] shared dma install: frame {} missing -- retention skipped",
+                    frame_handle.id
+                );
             }
             // Mark after the claim row commits -- a failed plant is not
             // delivered-cap use.
@@ -11390,11 +11435,20 @@ impl CapabilitySpace {
                     return;
                 }
             }
+            // F-PC-4 (fix-w25-pmm-cdt): dec-then-remove -- release
+            // the frame pin before the ledger row retires (the same
+            // contract dma_domain_unmap keeps); a missing frame is
+            // logged, never silently skipped.
+            if let Some(frame) = self.frame_object_mut(dma.mapping.frame_ref) {
+                Self::dma_ref_dec(frame, "drop_shared_dma_record");
+            } else {
+                crate::serial_println!(
+                    "[CAP] shared dma drop: frame {} missing -- ref dec skipped",
+                    dma.mapping.frame_ref
+                );
+            }
             if let Some(domain) = self.dma_domain_object_mut(dma.domain.id) {
                 domain.mappings.remove(idx);
-            }
-            if let Some(frame) = self.frame_object_mut(dma.mapping.frame_ref) {
-                frame.dma_ref_count = frame.dma_ref_count.saturating_sub(1);
             }
         }
     }
@@ -17537,7 +17591,13 @@ impl CapabilitySpace {
         }
         for mapping in mappings.iter() {
             if let Some(frame) = self.frame_object_mut(mapping.frame_ref) {
-                frame.dma_ref_count = frame.dma_ref_count.saturating_sub(1);
+                Self::dma_ref_dec(frame, "free_dma_domain");
+            } else {
+                crate::serial_println!(
+                    "[TEARDOWN] DmaDomain {} mapping frame {} missing -- ref dec skipped",
+                    domain_id,
+                    mapping.frame_ref
+                );
             }
         }
 

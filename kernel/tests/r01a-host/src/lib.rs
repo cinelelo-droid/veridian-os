@@ -12047,9 +12047,11 @@ pub fn successor_admits(label: &str) -> bool {
         "r_fix_w25_untyped_retype", /* Re-aim (w25-fix-untyped-retype): sorted module admit */
         "r_fix_w25_fault_entry", /* Re-aim (fix-w25-fault-entry): sorted module admit */
         "r_fix_w25_pci_config", /* Re-aim (w25-fix-pci-config): sorted module admit */
+        "r_fix_w25_pmm_cdt", /* Re-aim (fix-w25-pmm-cdt): sorted module admit */
         "r_fix_w25_sched_smp", /* Re-aim (fix-w25-sched-smp): sorted module admit */
         "r_fix_w25_vmexit_dispatch", /* Re-aim (w25-fix-vmexit-dispatch): sorted module admit */
         "r_fix_w25_virtio_dev", /* Re-aim (w25-virtio-dev): sorted module admit */
+        "r_fix_w25_vmx_worldswitch", /* Re-aim (fix-w25-vmx-worldswitch): sorted module admit */
         "r_fix_w25_vspace_memory", /* Re-aim (fix-w25-vspace-memory): sorted module admit */
         "r_fp1",
         "r_fp1_corr",
@@ -12379,6 +12381,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_aio", /* Re-aim (rev-w25-aio): review pin mod admitted sorted */
         "r_rev_w25_audit_ipc_endpoint", /* Re-aim (rev-w25-audit-ipc-endpoint): review pin mod admitted sorted */
         "r_rev_w25_audit_mega2", /* Re-aim (rev-w25-audit-mega2): review pin mod admitted sorted */
+        "r_rev_w25_audit_pmm_cdt", /* Re-aim (rev-w25-audit-pmm-cdt): review pin mod admitted sorted */
         "r_rev_w25_blk_write_path", /* Re-aim (rev-w25-blk-write-path): review pin mod admitted sorted */
         "r_rev_w25_bpf", /* Re-aim (rev-w25-bpf): review pin mod admitted sorted */
         "r_rev_w25_broker_dropbomb", /* Re-aim (rev-w25-broker-dropbomb): review pin mod admitted sorted */
@@ -13122,6 +13125,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-pm-internals |", /* Re-aim (audit-pm-internals): this lane's ledger row admitted sorted */
         "| audit-plat-1 |",
         "| audit-pmm-cdt |", /* Re-aim (w25-audit-pmm-cdt): this lane's ledger row admitted sorted */
+        "| rev-w25-audit-pmm-cdt |", /* Re-aim (rev-w25-audit-pmm-cdt): review ledger row admitted pair-adjacent */
         "| audit-registry-2 |", /* Re-aim (audit-registry-2): this lane's ledger row admitted sorted */
         "| audit-sched-1 |",
         "| audit-sched-smp-timer |", /* Re-aim (w25-audit-sched-smp-timer): this lane's ledger row admitted sorted */
@@ -14037,6 +14041,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-pkeys |", /* Re-aim (w25-pkeys): this lane's ledger row admitted sorted */
         "| w25-pkeys-rev |", /* Re-aim (rev-w25-pkeys): review ledger row admitted pair-adjacent to the impl row */
         "| corr-w25-pkeys |", /* Re-aim (corr-w25-pkeys): corr ledger row admitted pair-adjacent to the impl/rev rows */
+        "| w25-pmm-cdt |", /* Re-aim (fix-w25-pmm-cdt): this lane's ledger row admitted sorted */
         "| w25-posix-mq |", /* Re-aim (w25-posix-mq): this lane's ledger row admitted sorted */
         "| w25-posix-mq-rev |", /* Re-aim (rev-w25-posix-mq): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-posix-timer |", /* Re-aim (w25-posix-timer): this lane's ledger row admitted sorted */
@@ -14155,6 +14160,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-w25-fix-vspace-memory |", /* Re-aim (rev-w25-fix-vspace-memory): review ledger row admitted (pair-adjacent to the impl row) */
         "| corr-w25-fix-vspace-memory-rev |", /* Re-aim (corr-w25-fix-vspace-memory-rev): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-vmx-ept |",       /* Re-aim (w25-vmx-ept): this lane's ledger row admitted sorted */
+        "| w25-vmx-worldswitch |", /* Re-aim (fix-w25-vmx-worldswitch): this lane's ledger row admitted sorted */
         "| w25-xattr |",         /* Re-aim (w25-xattr): this lane's ledger row admitted sorted */
         "| w25-xattr-rev |", /* Re-aim (rev-w25-xattr): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-xattr |", /* Re-aim (corr-w25-xattr): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -30343,6 +30349,47 @@ pub mod r_corr_w25_fix_fault_entry_rev;
 // prior END-reaching reader carries the successor_admits hatch.
 /* Re-aim (corr-w25-fix-vspace-memory-rev): this lane's END decl */
 pub mod r_corr_w25_fix_vspace_memory_rev;
+
+// Lane fix-w25-pmm-cdt: heals the five OPEN findings
+// F-PC-1..5 of merged audit lane w25-audit-pmm-cdt
+// (PR #787, doc docs/tracku/AUDIT_PMM_CDT.md) --
+// uncovered-segment free bypass, membership-oracle
+// wrap, cross-segment coalescing, dma_ref masked
+// imbalance, unmanage-overflow map pages. Doc
+// docs/tracku/FIX_W25_PMM_CDT.md; sidecar kernel/logs/
+// solo-integration/fix-w25-pmm-cdt.cmd.txt; evidence
+// kernel/logs/fix-w25-pmm-cdt/; TRACK-U +1 END row
+// | w25-pmm-cdt |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (fix-w25-pmm-cdt): this lane's END decl */
+pub mod r_fix_w25_pmm_cdt;
+
+// Lane fix-w25-vmx-worldswitch: heal leg for the
+// w25-audit-vmx-worldswitch findings F-VWS-1..10 (doc
+// docs/tracku/AUDIT_VMX_WORLDSWITCH.md; ledger
+// AUDIT_FINDINGS.md `### w25-audit-vmx-worldswitch` rows
+// reassigned to this lane, status stays OPEN). kernel/src
+// grant: vm.rs + arch/x86_64/{vmx,vmxrun,svm}.rs; FIX doc
+// docs/tracku/FIX_W25_VMX_WORLDSWITCH.md; sidecar
+// kernel/logs/solo-integration/fix-w25-vmx-worldswitch.cmd.txt;
+// evidence kernel/logs/fix-w25-vmx-worldswitch/; TRACK-U +1
+// END row | w25-vmx-worldswitch |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (fix-w25-vmx-worldswitch): this lane's END decl */
+pub mod r_fix_w25_vmx_worldswitch;
+
+// Lane rev-w25-audit-pmm-cdt: hostile re-verification of merged PR
+// #787 (merge 9f220a464, parents e048ebb81/fe9e71048; audit lane
+// w25-audit-pmm-cdt at base 991a48ce9). RECORD-ONLY review -- zero
+// kernel/src production bytes. Review doc
+// docs/tracku/reviews/w25-audit-pmm-cdt.md; sidecar
+// kernel/logs/solo-integration/rev-w25-audit-pmm-cdt.cmd.txt;
+// evidence kernel/logs/rev-w25-audit-pmm-cdt/; TRACK-U row
+// | rev-w25-audit-pmm-cdt | seated pair-adjacent after
+// | audit-pmm-cdt |. Decl at END -- every prior END-reaching reader
+// carries the successor_admits hatch.
+/* Re-aim (rev-w25-audit-pmm-cdt): this lane's END decl */
+pub mod r_rev_w25_audit_pmm_cdt;
 
 // Lane w25-audit-cap-lifecycle: record-only deep static audit of the
 // capability space lifecycle + object graph consistency (cap/** +
