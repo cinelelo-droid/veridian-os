@@ -107,6 +107,19 @@ without touching runtime:
   motivated F-SB2-4), replacing "false means STALE";
 - two inline comments reworded "ISR-orphaned" → "deferred-orphaned".
 
+Two precision corrections on review (docs only, no runtime change):
+
+- the queue's header doc dropped a false justification ("the
+  registry-adjacent hold must not take `SMOKE_MANAGER`" — the reap's
+  in-hold `BOUND_INTERRUPTS → SMOKE_MANAGER` release edge is legal);
+  it now says the producer is the thread-side evict sweep, the release
+  is deferred to the sibling drain pass, and the queue guard is leaf;
+- the drain's verdict doc no longer says "in both cases the drain
+  frees neither side": on owner-mismatch nothing is freed (the
+  re-minted binding owns slot+vector), while on IEC-failure the
+  `release_msi_route` callee has already freed the band slot and only
+  the vector stays reserved (`iommu/mod.rs` IEC arm).
+
 No runtime change to the drain; `without_interrupts` retained.
 
 ## Verification
@@ -114,17 +127,32 @@ No runtime change to the drain; `without_interrupts` retained.
 - `cargo check -p veridian-kernel` and `--features iommu-program`: both
   PASS (pre-existing warnings only; verbatim tails in
   `kernel/logs/corr-w25-syscall-boundary/`).
-- Host gate `r_corr_w25_syscall_boundary`: 4/4 green — the healed
-  literal shapes are re-derived comment-stripped (comparator clause +
-  handler tuple leg; verdict-gated frees at both sites + the drain's
-  gate intact; the doc needles), plus a scope-confinement pin asserting
-  the window `4128429c8..HEAD` touches only `abi.rs` + records.
+- Host gate `r_corr_w25_syscall_boundary`: 8/8 green — four lexical
+  pins (comparator clause + handler tuple leg; verdict-gated frees at
+  both sites + the drain's gate intact; doc needles; frozen scope
+  window `bed02437b..CONTENT_HEAD` — CONTENT_HEAD is the literal SHA
+  of the content commit, so later foreign merges can't trip the
+  allowlist; git-error status checked before parsing) plus four
+  **behavioral** pins driving the real callers end-to-end on host:
+  `unbind_irq_lines_for_claim` and `reap_dead_bound_interrupts`, each
+  with a minted binding — release `true` frees the vector
+  (`msi_vector_allocated_count` 1→0, `is_allocated` flips), release
+  `false` via a stamped owner-mismatch on the band slot (re-minted
+  iommu manager; contractual proxy for the false verdict — no
+  dynamic-IEC claim on host) retains it (count stays 1) while the
+  binding is still evicted. Fixtures reuse the class2 machinery
+  (`test_install_iommu_unit`, `test_reset_iommu_manager`, CDT/claim/
+  door-MCFG installs) under `HARNESS_TEST_LOCK` with full reset; the
+  `None`-msi INTx leg is untouched (IOAPIC path is `target_os` gated).
 - Adjacent pins (`r_class2*`, `r24_8b`, `r36_8`, `irq` filter): failure
   sets byte-identical to the unmodified tip `4128429c8` (paired
   run-vs-base `comm` zero both directions) — the 11 class2 + 2 r36_8 +
   15 irq-set failures are ambient, not lane-induced.
-- `tools/check-abi-freeze.sh` PASS; `rustfmt --edition 2021` on the own
-  pin clean.
+- `tools/check-abi-freeze.sh` PASS. `rustfmt --edition 2021 --check`
+  on the own pin: rc0. On the whole `abi.rs`: the same 5-diff set as
+  unmodified `bed02437b` (:903/:1136/:1285/:1381/:1536 — baseline
+  positions, only shifted by this lane's inserted lines); foreign
+  source left unformatted on purpose.
 
 ## Expected-red / dependency note
 

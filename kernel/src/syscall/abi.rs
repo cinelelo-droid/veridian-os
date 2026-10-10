@@ -1079,17 +1079,17 @@ pub(crate) const BOUND_INTERRUPTS_MAX: usize = 16;
 pub static BOUND_INTERRUPTS: Mutex<[Option<BoundInterrupt>; BOUND_INTERRUPTS_MAX]> =
     Mutex::new([const { None }; BOUND_INTERRUPTS_MAX]);
 
-/// class2-r2 (R-CLASS2-CORR-1-2): routes the dead-notification evict
-/// sweep cannot release in place — release needs
-/// `SMOKE_MANAGER.lock()`, which the registry-adjacent hold must not
-/// take. The thread-side sweep in `drain_pending_irq_deliveries` parks
-/// each evicted route here (F-SB2-3: the sole producer — there is no
-/// ISR producer); the two syscall-side release paths
-/// (`unbind_irq_lines_for_claim`, `reap_dead_bound_interrupts`) drain
-/// it, so the band slot + authored IRTE + reserved vector return to
-/// circulation on the next teardown/reap pass instead of leaking
-/// forever (and a try-lock-failed quiesce's present bit is cleared by
-/// the deferred unprogram — never left live).
+/// class2-r2 (R-CLASS2-CORR-1-2): routes the thread-side evict sweep
+/// in `drain_pending_irq_deliveries` parks for deferred release
+/// (F-SB2-3: the sole producer — there is no ISR producer); the two
+/// syscall-side release paths (`unbind_irq_lines_for_claim`,
+/// `reap_dead_bound_interrupts`) and `drain_orphaned_msi_routes`
+/// release them, so the band slot + authored IRTE + reserved vector
+/// return to circulation on the next teardown/reap pass instead of
+/// leaking forever (and a try-lock-failed quiesce's present bit is
+/// cleared by the deferred unprogram — never left live). The queue's
+/// own guard is a leaf lock (push/swap only); the release's
+/// `SMOKE_MANAGER` take lands on the drain side, outside this hold.
 ///
 /// class2-r3 (R-CLASS2-R2-1-2): the queue's capacity, derived from the
 /// registry's bound — the depth ≥ slots invariant is structural (a
@@ -1165,12 +1165,13 @@ pub(crate) fn orphaned_msi_routes_dropped() -> u64 {
 ///
 /// class2-r3 (R-CLASS2-R2-1-1): `release_msi_route` returns the release
 /// verdict — `false` means either the band slot's owner tag no longer
-/// matches (a teardown+rebind re-minted the slot, and the re-minted
-/// binding owns both slot and vector) or the IRTE unprogram reported
-/// failure (IEC-failure, the authored entry potentially still cached);
-/// in both cases the drain frees neither side and leaves the reserved
-/// vector allocated rather than hand it to the next allocation (F-SB2-4
-/// records where callers used to free anyway).
+/// matches (a teardown+rebind re-minted the slot: the re-minted
+/// binding owns both slot and vector, so nothing is freed) or the
+/// IRTE unprogram reported failure (IEC-failure — the callee has
+/// already freed the band slot, the authored entry is potentially
+/// still cached); in both cases the vector stays allocated rather
+/// than being handed to the next allocation (F-SB2-4 records where
+/// callers used to free anyway).
 #[cfg(any(feature = "iommu-program", test))]
 pub fn drain_orphaned_msi_routes() {
     let mut parked = heapless::Vec::<MsiRoute, ORPHANED_MSI_ROUTES_MAX>::new();
@@ -1551,18 +1552,12 @@ pub fn reap_dead_bound_interrupts() -> heapless::Vec<u16, 16> {
         let mut evict = || {
             let mut registry = BOUND_INTERRUPTS.lock();
             for slot in registry.iter_mut() {
-                // F-SB2-1: the evict predicate must identify THIS
-                // binding's incarnation, not just its irq + notification
-                // — a teardown+rebind inside the snapshot→evict window
-                // re-mints the same `(irq, notification)` pair. `msi`
-                // distinguishes routes (the drain sweep's class2-r3
-                // comparator); for INTx (`msi == None` on both sides)
-                // the handler's `(cdt_node, cdt_gen)` edge tuple is the
-                // generational leg — a re-mint lands on a fresh CDT
-                // node. `Capability` has no `PartialEq`, so the
-                // comparison is over the Option-mapped tuple, which
-                // keeps `None` ≠ `Some(_)` and never lets a mint-window
-                // `None` match a different entry's `None`.
+                // F-SB2-1: identify THIS binding's incarnation — irq +
+                // notification alone can be re-minted inside the
+                // snapshot→evict window. `msi` is the route comparator
+                // (INTx binds `None` on both sides); the handler leg
+                // compares the `(cdt_node, cdt_gen)` generation —
+                // `Capability` has no `PartialEq`.
                 let same_entry = slot.as_ref().map_or(false, |entry| {
                     entry.irq == bound.irq
                         && entry.notification.cdt_node == bound.notification.cdt_node
