@@ -74,7 +74,7 @@ mod tests {
     /// Lane base == reviewed merged tip; LANE_HEAD is filled
     /// after the content commit (records surfaces land first).
     const BASE: &str = "886bf0321";
-    const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+    const LANE_HEAD: &str = "c6da90e640a47cc6925af5e64bc1b69f92c37c12";
 
     /// wc-style line count under the merge26 convention: lossy decode,
     /// '\n' count +1 when the last line is unterminated.
