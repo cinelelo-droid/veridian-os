@@ -86,7 +86,7 @@ mod tests {
     /// Frozen at the content commit: the records-pin commit that fills
     /// this constant rides above it and is not counted as the lane's
     /// authored surface (mega2 convention).
-    const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+    const LANE_HEAD: &str = "04b05450ee135dcbb1ff1d7307d005403c8ecb6e";
 
     fn git(args: &[&str]) -> String {
         let out = Command::new("git")
