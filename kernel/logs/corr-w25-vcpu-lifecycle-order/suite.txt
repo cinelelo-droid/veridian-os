@@ -1,40 +1,18 @@
-    |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: convert the identifier to snake case: `defect_m_w25enf_rev1_census_misbucket`
 
 warning: `r01a-host-invariants` (lib test) generated 1130 warnings (5 duplicates) (run `cargo fix --lib -p r01a-host-invariants --tests` to apply 206 suggestions)
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.03s
      Running unittests src/lib.rs (tgt-vcpu-lifecycle/debug/deps/r01a_host_invariants-81451e8bb74b7de2)
 
 running 9 tests
-test r_corr_w25_vcpu_lifecycle_order::r_corr_w25_vcpu_lifecycle_order::corr_window_scope ... FAILED
 test r_corr_w25_vcpu_lifecycle_order::r_corr_w25_vcpu_lifecycle_order::corr_vr6_observe_retires_before_commit ... ok
 test r_corr_w25_vcpu_lifecycle_order::r_corr_w25_vcpu_lifecycle_order::corr_vr7_asid_commits_after_provision ... ok
-test r_corr_w25_vcpu_lifecycle_order::r_corr_w25_vcpu_lifecycle_order::corr_defect_pins_verbatim ... FAILED
 test r_corr_w25_vcpu_lifecycle_order::r_corr_w25_vcpu_lifecycle_order::corr_vr5_teardown_scrubs_designation ... ok
 test r_corr_w25_vcpu_lifecycle_order::r_corr_w25_vcpu_lifecycle_order::review_doc_addendum ... ok
+test r_corr_w25_vcpu_lifecycle_order::r_corr_w25_vcpu_lifecycle_order::corr_defect_pins_verbatim ... ok
 test r_corr_w25_vcpu_lifecycle_order::r_corr_w25_vcpu_lifecycle_order::corr_bookkeeping ... ok
 test r_corr_w25_vcpu_lifecycle_order::r_corr_w25_vcpu_lifecycle_order::added_files_ascii ... ok
+test r_corr_w25_vcpu_lifecycle_order::r_corr_w25_vcpu_lifecycle_order::corr_window_scope ... ok
 test r_corr_w25_vcpu_lifecycle_order::r_corr_w25_vcpu_lifecycle_order::corr_census_cells_live ... ok
 
-failures:
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 15055 filtered out; finished in 0.15s
 
----- r_corr_w25_vcpu_lifecycle_order::r_corr_w25_vcpu_lifecycle_order::corr_window_scope stdout ----
-
-thread 'r_corr_w25_vcpu_lifecycle_order::r_corr_w25_vcpu_lifecycle_order::corr_window_scope' (28791) panicked at src/r_corr_w25_vcpu_lifecycle_order.rs:385:9:
-assertion `left != right` failed: LANE_HEAD must be frozen to the commit asserting it
-  left: "0000000000000000000000000000000000000000"
- right: "0000000000000000000000000000000000000000"
-note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
-
----- r_corr_w25_vcpu_lifecycle_order::r_corr_w25_vcpu_lifecycle_order::corr_defect_pins_verbatim stdout ----
-
-thread 'r_corr_w25_vcpu_lifecycle_order::r_corr_w25_vcpu_lifecycle_order::corr_defect_pins_verbatim' (28787) panicked at src/r_corr_w25_vcpu_lifecycle_order.rs:125:9:
-git ["diff", "--name-only", "48e7b79ac..0000000000000000000000000000000000000000", "--", "kernel/tests/r01a-host/src/r_audit_vm_runloop.rs"] failed
-
-
-failures:
-    r_corr_w25_vcpu_lifecycle_order::r_corr_w25_vcpu_lifecycle_order::corr_defect_pins_verbatim
-    r_corr_w25_vcpu_lifecycle_order::r_corr_w25_vcpu_lifecycle_order::corr_window_scope
-
-test result: FAILED. 7 passed; 2 failed; 0 ignored; 0 measured; 15055 filtered out; finished in 0.14s
-
-error: test failed, to rerun pass `--lib`
