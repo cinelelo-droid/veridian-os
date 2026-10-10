@@ -13,7 +13,7 @@ expected reds (integrator re-aim, frozen-pin snapshots):
   lexical_spine_recount -- frozen spine 17_979; live space.rs is
     18_653+ after the heal machinery (integrator re-derives).
   census_re_derived_at_pin_point -- frozen TRACK-U 1_225 /
-    kernel/src 173_897; live 1_229 / 174_726.
+    kernel/src 173_897; live 1_230 / 174_755 (union b61fea65e).
 
 $ cargo test --lib r_corr_w25_space_doors
 test result: ok. 11 passed; 0 failed; 0 ignored; 15032 filtered out

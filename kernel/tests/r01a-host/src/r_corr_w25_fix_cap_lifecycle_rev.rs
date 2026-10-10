@@ -570,14 +570,14 @@ mod r_corr_w25_fix_cap_lifecycle_rev {
         let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
         // Re-aim (corr-w25-fix-cap-lifecycle-rev): 1_217 at fork + 1 row.
         // Re-aim (merge-corr-w25-fix-cap-lifecycle-rev): 1_218 -> 1_221 live.
-        assert_eq!(rows, 1_228, /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 1_227 -> 1_228 */ /* Re-aim (merge-corr-w25-pmm-freedoc): 1_226 -> 1_227 */ "TRACK-U `| ` row census drifted"); /* Re-aim (merge-audit-space-doors): 1_223 -> 1_224 */
+        assert_eq!(rows, 1_229, /* Re-aim (merge-corr-w25-vmx-rip-order): 1_228 -> 1_229 */ /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 1_227 -> 1_228 */ /* Re-aim (merge-corr-w25-pmm-freedoc): 1_226 -> 1_227 */ "TRACK-U `| ` row census drifted"); /* Re-aim (merge-audit-space-doors): 1_223 -> 1_224 */
  /* Re-aim (merge-corr-w25-ipc-pairing): 1_224 -> 1_225 */
         /* Re-aim (merge-corr-w25-lsr-doccell): 1_221 -> 1_223 */
         let lib = read_anchor(LIB_RS);
         let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
         // Re-aim (corr-w25-fix-cap-lifecycle-rev): 1_431 at fork + 1 decl.
         // Re-aim (merge-corr-w25-fix-cap-lifecycle-rev): 1_432 -> 1_435 live.
-        assert_eq!(decls, 1_442, /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 1_441 -> 1_442 */ /* Re-aim (merge-corr-w25-pmm-freedoc): 1_440 -> 1_441 */ "pub mod decl census drifted"); /* Re-aim (merge-audit-space-doors): 1_437 -> 1_438 */
+        assert_eq!(decls, 1_443, /* Re-aim (merge-corr-w25-vmx-rip-order): 1_442 -> 1_443 */ /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 1_441 -> 1_442 */ /* Re-aim (merge-corr-w25-pmm-freedoc): 1_440 -> 1_441 */ "pub mod decl census drifted"); /* Re-aim (merge-audit-space-doors): 1_437 -> 1_438 */
  /* Re-aim (merge-corr-w25-ipc-pairing): 1_438 -> 1_439 */
         /* Re-aim (merge-corr-w25-lsr-doccell): 1_435 -> 1_437 */
         let src_dir = anchor_path("kernel/tests/r01a-host/src");
@@ -600,12 +600,12 @@ mod r_corr_w25_fix_cap_lifecycle_rev {
         assert_eq!(mine, 0, "own pin must carry no defect_ fn sites");
         // Re-aim (merge-corr-w25-fix-cap-lifecycle-rev): 1_420 -> 1_438 --
         // three rev pins landed in the merge window (+18 defect-fn).
-        assert_eq!(sites, 1_462 + mine /* Re-aim (merge-corr-w25-pmm-freedoc): base 1_458 -> 1_462 */ /* Re-aim (merge-audit-vm-runloop): base 1_450 -> 1_458 */, "defect_ site census drifted"); /* Re-aim (merge-audit-space-doors): base 1_442 -> 1_450 */
+        assert_eq!(sites, 1_466 + mine /* Re-aim (merge-corr-w25-vmx-rip-order): base 1_462 -> 1_466 */ /* Re-aim (merge-corr-w25-pmm-freedoc): base 1_458 -> 1_462 */ /* Re-aim (merge-audit-vm-runloop): base 1_450 -> 1_458 */, "defect_ site census drifted"); /* Re-aim (merge-audit-space-doors): base 1_442 -> 1_450 */
         /* Re-aim (merge-corr-w25-lsr-doccell): base 1_438 -> 1_442 */
         let loc = dir_loc(&anchor_path("kernel/src"));
         // Re-aim (corr-w25-fix-cap-lifecycle-rev): 173_581 at fork
         // + 66 lines of heals in space.rs.
-        assert_eq!(loc, 174_007, "kernel/src dir_loc drifted"); /* Re-aim (merge-corr-w25-pmm-freedoc): 173_897 -> 173_903 (+6 pmm.rs free() doc heal) */ /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 173_903 -> 174_007 (+104 vm.rs pending-relatch heals) */
+        assert_eq!(loc, 174_035, "kernel/src dir_loc drifted"); /* Re-aim (merge-corr-w25-pmm-freedoc): 173_897 -> 173_903 (+6 pmm.rs free() doc heal) */ /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 173_903 -> 174_007 (+104 vm.rs pending-relatch heals) */ /* Re-aim (merge-corr-w25-vmx-rip-order): 174_007 -> 174_035 (+28 vmx/vmxrun rip-order heals) */
     }
 
     /// Every authored file on this lane is US-ASCII, and each line

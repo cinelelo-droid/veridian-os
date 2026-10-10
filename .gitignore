@@ -3586,6 +3586,15 @@ kernel/logs/w13-virtio-rng/**/target/
 # corr-w25-vcpu-pending-relatch sidecar rides kernel/logs/
 # solo-integration/
 !kernel/logs/solo-integration/corr-w25-vcpu-pending-relatch.cmd.txt
+# corr-w25-vmx-rip-order gate logs ride kernel/logs/
+# corr-w25-vmx-rip-order/ (brace line kept verbatim for the
+# dispatch; unbraced twins ride since git's own glob never
+# expands {log,txt}).
+!kernel/logs/corr-w25-vmx-rip-order/**/*.{log,txt}
+!kernel/logs/corr-w25-vmx-rip-order/**/*.log
+!kernel/logs/corr-w25-vmx-rip-order/**/*.txt
+# corr-w25-vmx-rip-order sidecar rides kernel/logs/
+!kernel/logs/solo-integration/corr-w25-vmx-rip-order.cmd.txt
 
 # corr-w25-space-doors evidence rides kernel/logs/
 !kernel/logs/corr-w25-space-doors/**/*.{log,txt}

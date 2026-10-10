@@ -167,7 +167,7 @@ mod tests {
             .expect("R0_14 total row missing");
         let live = dir_loc("kernel/src");
         assert_eq!(
-            live, 174_007, /* Re-aim (merge-corr-w25-ipc-pairing): 173_804 -> 173_897 */
+            live, 174_035, /* Re-aim (merge-corr-w25-ipc-pairing): 173_804 -> 173_897 */ /* Re-aim (merge-corr-w25-vmx-rip-order): 174_007 -> 174_035 (+28 vmx/vmxrun rip-order heals) */
             /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 173_903 -> 174_007 (+104 vm.rs pending-relatch heals) */
             /* Re-aim (merge-corr-w25-pmm-freedoc): 173_897 -> 173_903 (+6 pmm.rs free() doc heal) */
             /* Re-aim (merge-corr-w25-lsr-doccell): 173_581 -> 173_804 (F-CLR-REV space.rs legs) */
@@ -202,14 +202,14 @@ mod tests {
         let r0 = read_anchor(R0_14);
         // Healed cells -- every one named in the corr doc.
         for needle in [
-            "**174,007**", /* Re-aim (merge-corr-w25-vcpu-pending-relatch): doc cell fused +104 */
+            "**174,035**", /* Re-aim (merge-corr-w25-vmx-rip-order): doc cell fused +28 */ /* Re-aim (merge-corr-w25-vcpu-pending-relatch): doc cell fused +104 */
             /* Re-aim (merge-corr-w25-pmm-freedoc): doc cell fused +6 pmm doc heal */
             /* Re-aim (merge-corr-w25-ipc-pairing): doc cell fused +93 */
             /* Re-aim (merge-corr-w25-ipc-doors): doc cell fused +157 */
             /* Re-aim (merge-corr-w25-lsr-doccell): doc cell fused +66 */
             "**830**",
             "**171**",
-            "**21,633**", /* Re-aim (merge-corr-w25-ipc-pairing): arch cell +16 */
+            "**21,661**" /* Re-aim (merge-corr-w25-vmx-rip-order): arch cell +28 */, /* Re-aim (merge-corr-w25-ipc-pairing): arch cell +16 */
             "**436**",
             "**112**",
             "**8,199**", /* Re-aim (merge-corr-w25-pmm-freedoc): mm cell +6 */
@@ -235,7 +235,7 @@ mod tests {
             "1,627 lines",
             "2,349 lines",
             "2,633",
-            "21,633 LoC", /* Re-aim (merge-corr-w25-ipc-pairing): arch cell +16 */
+            "21,661 LoC" /* Re-aim (merge-corr-w25-vmx-rip-order): arch total cell +28 */, /* Re-aim (merge-corr-w25-ipc-pairing): arch cell +16 */
             "9,326",
             "26/42 MSR sites",
             "3,154 lines",
@@ -263,7 +263,7 @@ mod tests {
             let digits: String = loc_cell.chars().filter(|c| c.is_ascii_digit()).collect();
             sum += digits.parse::<u64>().expect("loc cell numeric");
         }
-        assert_eq!(sum, 174_007, "cluster LoC cells no longer sum to the total"); /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 173_903 -> 174_007 (+104 top-level vm.rs pending-relatch heals) */ /* Re-aim (merge-corr-w25-ipc-pairing): 173_804 -> 173_897 */
+        assert_eq!(sum, 174_035, /* Re-aim (merge-corr-w25-vmx-rip-order): 174_007 -> 174_035 (+28 arch vmx/vmxrun rip-order heals) */ "cluster LoC cells no longer sum to the total"); /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 173_903 -> 174_007 (+104 top-level vm.rs pending-relatch heals) */ /* Re-aim (merge-corr-w25-ipc-pairing): 173_804 -> 173_897 */
         /* Re-aim (merge-corr-w25-pmm-freedoc): 173_897 -> 173_903 (+6 pmm.rs free() doc heal) */
         /* Re-aim (merge-corr-w25-lsr-doccell): 173_581 -> 173_804 */
         // Honest-negatives verified live-true at tip: framebuffer's
@@ -376,7 +376,7 @@ mod tests {
             .filter(|l| l.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 1_228, /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 1_227 -> 1_228 */
+            rows, 1_229, /* Re-aim (merge-corr-w25-vmx-rip-order): 1_228 -> 1_229 */ /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 1_227 -> 1_228 */
             /* Re-aim (merge-corr-w25-pmm-freedoc): 1_226 -> 1_227 */
             "TRACK-U row census drifted"
         ); /* Re-aim (merge-audit-space-doors): 1_223 -> 1_224 */
@@ -387,7 +387,7 @@ mod tests {
             .filter(|l| l.starts_with("pub mod "))
             .count();
         assert_eq!(
-            decls, 1_442, /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 1_441 -> 1_442 */
+            decls, 1_443, /* Re-aim (merge-corr-w25-vmx-rip-order): 1_442 -> 1_443 */ /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 1_441 -> 1_442 */
             /* Re-aim (merge-corr-w25-pmm-freedoc): 1_440 -> 1_441 */
             "lib.rs decl census drifted"
         ); /* Re-aim (merge-audit-space-doors): 1_437 -> 1_438 */
@@ -407,11 +407,11 @@ mod tests {
         // Re-aim (merge-corr-w25-lsr-doccell): base 1_420 -> 1_438 (in-window pin landings)
         assert_eq!(
             sites,
-            1_458 + mine, /* Re-aim (merge-corr-w25-pmm-freedoc): base 1_454 -> 1_458 */
+            1_462 + mine, /* Re-aim (merge-corr-w25-vmx-rip-order): base 1_458 -> 1_462 (+4 r_corr_w25_vmx_rip_order pin occurrences) */ /* Re-aim (merge-corr-w25-pmm-freedoc): base 1_454 -> 1_458 */
             /* Re-aim (merge-audit-vm-runloop): base 1_446 -> 1_454 */
             "defect-site census drifted"
         ); /* Re-aim (merge-audit-space-doors): base 1_438 -> 1_446 */
-        assert_eq!(dir_loc("kernel/src"), 174_007, "kernel/src dir_loc drifted"); /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 173_903 -> 174_007 (+104 top-level vm.rs pending-relatch heals) */
+        assert_eq!(dir_loc("kernel/src"), 174_035, /* Re-aim (merge-corr-w25-vmx-rip-order): 174_007 -> 174_035 (+28 arch vmx/vmxrun rip-order heals) */ "kernel/src dir_loc drifted"); /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 173_903 -> 174_007 (+104 top-level vm.rs pending-relatch heals) */
         /* Re-aim (merge-corr-w25-pmm-freedoc): 173_897 -> 173_903 (+6 pmm.rs free() doc heal) */
         /* Re-aim (merge-corr-w25-ipc-pairing): 173_804 -> 173_897 */
         /* Re-aim (merge-corr-w25-lsr-doccell): 173_581 -> 173_804 */
@@ -560,7 +560,7 @@ mod tests {
         }
         // The healed bold literals are unique -- no stale twin
         // shadows the live cell.
-        assert_eq!(r0.matches("**174,007**").count(), 1); /* Re-aim (merge-corr-w25-vcpu-pending-relatch): healed bold tracks fused cell */
+        assert_eq!(r0.matches("**174,035**").count(), 1); /* Re-aim (merge-corr-w25-vmx-rip-order): healed bold tracks fused cell */ /* Re-aim (merge-corr-w25-vcpu-pending-relatch): healed bold tracks fused cell */
         /* Re-aim (merge-corr-w25-pmm-freedoc): healed bold tracks fused cell */
         /* Re-aim (merge-corr-w25-ipc-pairing): healed bold tracks fused cell */
         /* Re-aim (merge-corr-w25-ipc-doors): healed bold tracks fused cell */

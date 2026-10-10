@@ -145,7 +145,8 @@ fn findings_rows_present() {
     assert_eq!(rows.len(), 7, "exactly F-VR-1..7 rows");
     for r in &rows {
         let id = r.split('|').nth(1).unwrap().trim();
-        let want = if ["F-VR-2", "F-VR-3", "F-VR-4"].contains(&id) {
+        let want = if ["F-VR-1", "F-VR-2", "F-VR-3", "F-VR-4"].contains(&id) {
+            /* Re-aim (merge-corr-w25-vmx-rip-order): F-VR-1 flip landed */
             "| MERGED |" /* Re-aim (merge-corr-w25-vcpu-pending-relatch): corr flips landed */
         } else {
             "| OPEN |"
@@ -159,7 +160,7 @@ fn lexical_recount() {
     // Deep-walk census re-derived at the pin point.
     let total: usize = SCOPE.iter().map(|p| wc_loc(&scope_text(p))).sum();
     assert_eq!(SCOPE.len(), 3);
-    assert_eq!(total, 2_305, "deep-walk census drifted");
+    assert_eq!(total, 2_322, "deep-walk census drifted"); /* Re-aim (merge-corr-w25-vmx-rip-order): 2_305 -> 2_322 (vmxrun +17 heal) */
 }
 
 #[test]
@@ -407,7 +408,8 @@ fn census_re_derived_at_pin_point() {
     let tracker = read_anchor(TRACKER);
     let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
     assert_eq!(
-        rows, 1_228, /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 1_227 -> 1_228 */
+        rows, 1_229, /* Re-aim (merge-corr-w25-vmx-rip-order): 1_228 -> 1_229 */
+        /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 1_227 -> 1_228 */
         /* audit-vm-runloop: +1 END row over merged tip 1,224 */
         "TRACK-U row census drifted"
     );
@@ -415,7 +417,8 @@ fn census_re_derived_at_pin_point() {
     let lib = read_anchor(LIB);
     let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
     assert_eq!(
-        decls, 1_442, /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 1_441 -> 1_442 */
+        decls, 1_443, /* Re-aim (merge-corr-w25-vmx-rip-order): 1_442 -> 1_443 */
+        /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 1_441 -> 1_442 */
         /* audit-vm-runloop: +1 END decl over merged tip 1,438 */
         "pub mod decl census drifted"
     );
@@ -431,7 +434,8 @@ fn census_re_derived_at_pin_point() {
     }
     assert_eq!(
         defect_sites,
-        1_462, /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 1_458 -> 1_462 (+4 r_corr_w25_vcpu_pending_relatch pin occurrences) */
+        1_466, /* Re-aim (merge-corr-w25-vmx-rip-order): 1_462 -> 1_466 (+4 r_corr_w25_vmx_rip_order pin occurrences) */
+        /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 1_458 -> 1_462 (+4 r_corr_w25_vcpu_pending_relatch pin occurrences) */
         /* audit-vm-runloop: +7 defect_* fns + this module's own census literal over merged tip 1,450 */
         "defect-site census drifted"
     );
@@ -439,7 +443,8 @@ fn census_re_derived_at_pin_point() {
     let src = dir_loc(&repo_root().join("kernel/src"));
     assert_eq!(
         src,
-        174_007, /* Re-aim (merge-audit-vm-runloop): 173_804 -> 173_897 (corr-w25-ipc-pairing landed +93) */
+        174_035, /* Re-aim (merge-corr-w25-vmx-rip-order): 174_007 -> 174_035 (+28 vmx/vmxrun rip-order heals) */
+        /* Re-aim (merge-audit-vm-runloop): 173_804 -> 173_897 (corr-w25-ipc-pairing landed +93) */
         /* Re-aim (merge-corr-w25-pmm-freedoc): 173_897 -> 173_903 (+6 pmm.rs free() doc heal) */ /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 173_903 -> 174_007 (+104 vm.rs pending-relatch heals) */
         /* audit-vm-runloop: zero kernel/src bytes; corr-w25-ipc-doors landed +223 */
         "kernel/src loc census drifted"

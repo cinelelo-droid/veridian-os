@@ -24,7 +24,7 @@ mod tests {
     // Union base after the corr-w25-vcpu-pending-relatch merge: the
     // integrator re-aimed the audit pin's live cells there -- the
     // frozen-file check diffs against this tip, not the fork.
-    const UNION_BASE: &str = "aa2e667dc58d90c185a9b1c699b0d925f86252dc";
+    const UNION_BASE: &str = "b61fea65e90f3f97842efaded8bc13659602da29";
     const SPACE_RS: &str = "kernel/src/cap/space.rs";
     const REV_AUDIT_PIN: &str = "kernel/tests/r01a-host/src/r_audit_space_doors.rs";
     const LIB_RS: &str = "kernel/tests/r01a-host/src/lib.rs";
@@ -343,10 +343,10 @@ mod tests {
         let dir = repo_root();
         let track = body_of(TRACKER);
         let rows = track.lines().filter(|l| l.starts_with("| ")).count();
-        assert_eq!(rows, 1_229, "TRACK-U `| ` rows drifted");
+        assert_eq!(rows, 1_230, "TRACK-U `| ` rows drifted");
         let lib = body_of(LIB_RS);
         let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
-        assert_eq!(decls, 1_443, "lib.rs `pub mod ` decls drifted");
+        assert_eq!(decls, 1_444, "lib.rs `pub mod ` decls drifted");
         let mut sites = 0usize;
         for ent in walkdir(&dir.join("kernel/tests/r01a-host/src")) {
             if ent.extension().is_some_and(|e| e == "rs") {
@@ -357,9 +357,9 @@ mod tests {
             }
         }
         let mine = body_of(SELF_RS).matches("fn defect_").count();
-        assert_eq!(sites, 1_462 + mine, "defect-site count drifted");
+        assert_eq!(sites, 1_466 + mine, "defect-site count drifted");
         let loc = dir_loc(&dir.join("kernel/src"));
-        assert_eq!(loc, 174_726, "kernel/src dir_loc drifted");
+        assert_eq!(loc, 174_755, "kernel/src dir_loc drifted");
     }
 
     // ----------------------------------------------------------
@@ -435,10 +435,10 @@ mod tests {
         }
         let row = tracker_row(&track, "| corr-w25-space-doors |");
         for h in [
-            "1_229",
-            "1_443",
-            "1_462",
-            "174_726",
+            "1_230",
+            "1_444",
+            "1_466",
+            "174_755",
             "CORR_W25_SPACE_DOORS.md",
             "wave1/integration",
         ] {

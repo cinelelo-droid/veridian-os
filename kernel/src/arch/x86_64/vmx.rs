@@ -2100,6 +2100,17 @@ fn advance_guest_rip_by(rip: u64, len: u64) -> Result<(), VmxError> {
     unsafe { vmwrite_checked(VMCS_GUEST_RIP, new_rip, "guest_rip_advance") }
 }
 
+/// corr-w25-vmx-rip-order (F-VR-1): read `VMCS_GUEST_RIP` after the
+/// retire so the exit fold can re-fold the parked `regs.rip` -- the
+/// trio sync runs before `advance_guest_rip` (F-VXD-6 ordering), so
+/// the image's `rip` still latches the fault RIP until the
+/// post-advance write makes it the next instruction `VcpuReg::Nrip`
+/// answers and the next entry's `apply_regs_to_vmcs` restores.
+pub(crate) fn read_guest_rip() -> Result<u64, VmxError> {
+    // SAFETY: callee contract -- executing in VMX operation with a current VMCS.
+    unsafe { vmread(VMCS_GUEST_RIP) }
+}
+
 fn control_msr(caps: VmxCapabilities, true_msr: u32, legacy_msr: u32) -> u32 {
     if caps.true_controls {
         true_msr
