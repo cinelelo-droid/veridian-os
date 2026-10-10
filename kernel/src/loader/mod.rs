@@ -413,7 +413,7 @@ pub fn spawn_user_process(
             if !(phys_end <= (1u64 << 52) && va_end <= window_top) {
                 return None;
             }
-            // F-LD2-1 (corr-w25-ld2-bootinfo): provenance — the window
+            // F-LD2-1 (corr-w25-ld2-bootinfo): provenance -- the window
             // must name the BootInfo-declared initramfs archive itself:
             // inside the declared page span, inside the bootloader's
             // explicit reserved_ranges inventory, disjoint from the
