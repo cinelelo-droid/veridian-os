@@ -344,10 +344,7 @@ mod tests {
             !full.contains("pmm.lock().free("),
             "the impl window still frees table frames pre-shootdown"
         );
-        let walk_end = full
-            .find("\n    }\n")
-            .map(|j| j + 6)
-            .unwrap_or(full.len());
+        let walk_end = full.find("\n    }\n").map(|j| j + 6).unwrap_or(full.len());
         let body = &full[..walk_end];
         assert!(
             body.trim_start()

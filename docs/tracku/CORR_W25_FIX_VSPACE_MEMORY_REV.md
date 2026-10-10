@@ -11,7 +11,7 @@ F-VSM-REV-2, and F-VSM-REV-3 -- all three open production findings.
 
 Corr pin module:
 `kernel/tests/r01a-host/src/r_corr_w25_fix_vspace_memory_rev.rs`
-(8 tests). Sidecar:
+(10 tests). Sidecar:
 `kernel/logs/solo-integration/corr-w25-fix-vspace-memory-rev.cmd.txt`;
 gate logs `kernel/logs/corr-w25-fix-vspace-memory-rev/`.
 
@@ -126,10 +126,10 @@ Ran verbatim per the lane contract; tails are in the sidecar
 `kernel/logs/solo-integration/corr-w25-fix-vspace-memory-rev.cmd.txt`
 and full logs under `kernel/logs/corr-w25-fix-vspace-memory-rev/`:
 
-- `cargo test --lib r_corr_w25_fix_vspace_memory_rev` -- 8/8 green.
-- `cargo test --lib r_rev_w25_fix_vspace_memory` -- the three
-  `defect_*_vsm_rev*` pins flipped green; the census cells ride the
-  re-aimed live values.
+- `cargo test --lib r_corr_w25_fix_vspace_memory_rev` -- 10/10 green.
+- `cargo test --lib r_rev_w25_fix_vspace_memory` -- 19/19 green:
+  the three `defect_*_vsm_rev*` pins flipped and the census cells
+  ride the re-aimed live values.
 - `cargo check -p veridian-kernel --target x86_64-unknown-none`
   -- clean.
 - `bash tools/check-abi-freeze.sh` -- PASS.

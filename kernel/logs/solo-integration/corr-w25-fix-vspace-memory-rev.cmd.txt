@@ -5,8 +5,8 @@ branch:   corr/w25-fix-vspace-memory-rev
 base:     wave1/integration @ e048ebb81 (the rev-w25-fix-vspace-memory
           merge, PR #786)
 worktree: /home/ubuntu/repos/veridian-os-corr-w25-fix-vspace-memory-rev
-LANE_HEAD: TBD-UNSET until the records commit lands (the pin's
-          lane-window pins freeze on A's sha at commit B)
+LANE_HEAD: 50f6792d0b9f (records-commit A sha; frozen at
+          freeze commit 252ae9b2d)
 
 MISSION: heal the three OPEN findings F-VSM-REV-1..3 of merged
 PR #786 (rev-w25-fix-vspace-memory, doc
@@ -64,7 +64,36 @@ riding the freeze commit tagged `Re-aim
 
 == Gate tails ==
 
-(pasted verbatim at the evidence commit)
+$ cargo test --lib r_corr_w25_fix_vspace_memory_rev   (tail)
+  test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured;
+  14725 filtered out; finished in 0.06s
+
+$ cargo test --lib r_rev_w25_fix_vspace_memory      (tail)
+  test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured;
+  14716 filtered out; finished in 23.01s
+  (the three defect_*_vsm_rev* pins flipped green;
+  abi_freeze_gate_observed green on the amendment-backed bake)
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none  (tail)
+  Finished `dev` profile [unoptimized + debuginfo] target(s)
+
+$ bash tools/check-abi-freeze.sh                    (tail)
+  PASS (regen provenance @ 50f6792d0b9f)
+    (amendment-backed drift): 2 drifted row(s) covered by 1 new
+    marker(s)
+  PASS: all 89 manifest-touching transition(s) since latest gated
+    manifest commit 3bb2feb4a4e3 are amendment-covered
+  PASS: frozen surface identical to committed manifest (regen
+    provenance verified)
+
+$ rustfmt --edition 2021 --check \
+    kernel/tests/r01a-host/src/r_corr_w25_fix_vspace_memory_rev.rs
+  (no output -- clean)
+
+US-ASCII: authored files byte-clean; added lines on
+TRACK-U/ABI-FREEZE/ledger/review-doc/.gitignore/lib.rs ASCII;
+production-file added lines ASCII (pre-existing non-ASCII in
+usercopy.rs:146 untouched).
 
 Full logs: kernel/logs/corr-w25-fix-vspace-memory-rev/{suite.txt,
 rev-flip.txt, cargo-check.txt, abi-freeze.txt, fmt.txt}
