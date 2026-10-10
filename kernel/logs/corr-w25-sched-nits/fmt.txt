@@ -1,1 +1,1 @@
-own pin fmt: clean
+fmt clean

@@ -77,7 +77,7 @@ mod tests {
     /// lane window `merge_base(LANE_FORK, LANE_HEAD)..LANE_HEAD`,
     /// never a moving HEAD. Frozen to this lane's records-commit
     /// sha at the freeze commit.
-    const LANE_HEAD: &str = "7926c02b4cb20a3dd7487980437fcf5a100bf121";
+    const LANE_HEAD: &str = "40c0b2a7467ad6770f1f733787a6dbca289ea173";
     /// The integration tip the lane was forked on --
     /// `wave1-integration` = `7926c02b4` (already carrying the
     /// corr-w25-sched-switch-reap + corr-w25-sched-affinity-wake
@@ -516,8 +516,8 @@ mod tests {
         assert_eq!(
             tests,
             vec![
-                AUDIT_PIN.to_string(),
                 LIB_RS.to_string(),
+                AUDIT_PIN.to_string(),
                 SELF_RS.to_string(),
             ],
             "kernel/tests window drift"

@@ -9195,47 +9195,18 @@ warning: function `defect_M_w25enf_rev1_census_misbucket` should have a snake ca
     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: convert the identifier to snake case: `defect_m_w25enf_rev1_census_misbucket`
 
 warning: `r01a-host-invariants` (lib test) generated 1158 warnings (5 duplicates) (run `cargo fix --lib -p r01a-host-invariants --tests` to apply 219 suggestions)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.05s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.06s
      Running unittests src/lib.rs (/home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/target/debug/deps/r01a_host_invariants-81451e8bb74b7de2)
 
 running 8 tests
 test r_corr_w25_sched_nits::tests::corr_defect_pins_verbatim ... ok
 test r_corr_w25_sched_nits::tests::audit_doc_addendum ... ok
 test r_corr_w25_sched_nits::tests::sweep_same_class ... ok
-test r_corr_w25_sched_nits::tests::corr_window_scope ... FAILED
 test r_corr_w25_sched_nits::tests::armed_and_expected_reds ... ok
 test r_corr_w25_sched_nits::tests::healed_shapes_rederived ... ok
-test r_corr_w25_sched_nits::tests::corr_bookkeeping ... FAILED
-test r_corr_w25_sched_nits::tests::live_census_cells ... FAILED
+test r_corr_w25_sched_nits::tests::corr_window_scope ... ok
+test r_corr_w25_sched_nits::tests::corr_bookkeeping ... ok
+test r_corr_w25_sched_nits::tests::live_census_cells ... ok
 
-failures:
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 15416 filtered out; finished in 0.15s
 
----- r_corr_w25_sched_nits::tests::corr_window_scope stdout ----
-
-thread 'r_corr_w25_sched_nits::tests::corr_window_scope' (19587) panicked at src/r_corr_w25_sched_nits.rs:511:9:
-assertion `left == right` failed: kernel/src window drift
-  left: []
- right: ["kernel/src/sched/scheduler.rs"]
-note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
-
----- r_corr_w25_sched_nits::tests::corr_bookkeeping stdout ----
-
-thread 'r_corr_w25_sched_nits::tests::corr_bookkeeping' (19585) panicked at src/r_corr_w25_sched_nits.rs:820:13:
-corr doc missing CLOSED
-
----- r_corr_w25_sched_nits::tests::live_census_cells stdout ----
-
-thread 'r_corr_w25_sched_nits::tests::live_census_cells' (19589) panicked at src/r_corr_w25_sched_nits.rs:677:9:
-assertion `left == right` failed: kernel/src dir_loc drifted
-  left: 175410
- right: 175413
-
-
-failures:
-    r_corr_w25_sched_nits::tests::corr_bookkeeping
-    r_corr_w25_sched_nits::tests::corr_window_scope
-    r_corr_w25_sched_nits::tests::live_census_cells
-
-test result: FAILED. 5 passed; 3 failed; 0 ignored; 0 measured; 15416 filtered out; finished in 0.25s
-
-error: test failed, to rerun pass `--lib`
