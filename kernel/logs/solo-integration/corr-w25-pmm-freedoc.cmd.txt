@@ -100,3 +100,12 @@ rustfmt --edition 2021 --check \
 # restored as provenance comments (not Re-aim-tagged -- own pin's
 # verbatim assert forbids the tag on frozen set). Assert values left
 # at integration literals (integrator-owned re-aim class).
+
+== post-merge #2 (corr-w25-ipc-pairing) ==
+# wave1/integration moved (95dfc054d, PR #809). Merged in; union
+# resolutions on .gitignore/TRACK-U/lib.rs (integrated entries first,
+# own last). Census re-derived at merged head: rev pin rows 1_226 /
+# decls 1_440 / sites 1_446+mine / dir_loc 173_903; own pin 1_226 /
+# 1_440 / 1_450+mine / 173_903. rev-fix pin provenance comments kept
+# (integrator re-aimed its live cells; assert values left at
+# integration literals -- integrator-owned ambient class).

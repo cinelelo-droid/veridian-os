@@ -1,3 +1,5 @@
 PASS (bound proof @ b4270e704270) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
-PASS: no manifest-touching commits since latest gated manifest commit b4270e704270 — provenance walk empty
+provenance walk: 1 manifest-touching commit(s) since latest gated manifest commit b4270e704270
+PASS (regen provenance @ 2b8d92b20bbd) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+PASS: all 1 manifest-touching transition(s) since latest gated manifest commit b4270e704270 are amendment-covered
 PASS: frozen surface identical to committed manifest (regen provenance verified)
