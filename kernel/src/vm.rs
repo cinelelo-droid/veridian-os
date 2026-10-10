@@ -1568,6 +1568,12 @@ pub const fn gmap_perms_from_bits(bits: u64) -> Result<u8, VmmError> {
 static W17_DEMOTED: AtomicU64 = AtomicU64::new(0);
 static W17_DEMOTE_DROP: AtomicU64 = AtomicU64::new(0);
 static W17_TAIL_DUP: AtomicU64 = AtomicU64::new(0);
+/// corr-w25-vcpu-pending-relatch (F-VR-4): slots the ModelOnly run
+/// arm consumes and drops -- the model backend has no delivery path
+/// for the staged machinery, so the honest shape is consume +
+/// census (the same W17 contract the hardware arms write through
+/// their defer/age paths), never a silent `let _ =` discard.
+static W17_MODEL_DROP: AtomicU64 = AtomicU64::new(0);
 
 impl VmObject {
     /// §2.4 `Vm::inject_interrupt(vector)` -- deliver a virtual interrupt.
@@ -2446,8 +2452,55 @@ impl VcpuObject {
                         None
                     };
 
-                    // The model run exits immediately as `Halt`.
-                    let _ = (staged_inject, staged_msr, staged_io, pending_vector);
+                    // The model run exits immediately as `Halt`; the
+                    // staged machinery has no delivery path on a model
+                    // backend, so the consume is honest only if it is
+                    // counted.
+                    // corr-w25-vcpu-pending-relatch (F-VR-4): every
+                    // occupied slot consumed above lands in the W17
+                    // census instead of a `let _ =` discard -- a
+                    // door-committed vector stops vanishing uncounted.
+                    // `staged_inject_tail` plus the head's
+                    // `staged_inject_code`/`staged_inject_age` drain
+                    // alongside so a demoted ext-int cannot park
+                    // behind the head's consume forever.
+                    // SAFETY: `vcpu` names the pinned live object per `run`'s contract; `addr_of_mut!` names the tail field without an intermediate `&mut` -- read under the held latch; the Copy slots read by value.
+                    let (staged_tail, staged_code, staged_age) = unsafe {
+                        (
+                            core::ptr::read(core::ptr::addr_of_mut!(
+                                (*vcpu).staged_inject_tail
+                            )),
+                            (*vcpu).staged_inject_code,
+                            (*vcpu).staged_inject_age,
+                        )
+                    };
+                    // SAFETY: `vcpu` names the pinned live object per `run`'s contract; `addr_of_mut!` field write under the held latch; the Copy slots write by value.
+                    unsafe {
+                        core::ptr::write(
+                            core::ptr::addr_of_mut!((*vcpu).staged_inject_tail),
+                            heapless::Vec::new(),
+                        );
+                        (*vcpu).staged_inject_code = None;
+                        (*vcpu).staged_inject_age = 0;
+                    }
+                    let dropped = staged_inject.is_some() as u64
+                        + staged_tail.len() as u64
+                        + staged_code.is_some() as u64
+                        + (staged_age != 0) as u64
+                        + staged_msr.len() as u64
+                        + staged_io.len() as u64
+                        + pending_vector.is_some() as u64;
+                    if dropped != 0 {
+                        let n = W17_MODEL_DROP.fetch_add(dropped, Ordering::Relaxed);
+                        if n < 8 {
+                            crate::serial_println!(
+                                "[HYP] w17 model drop vec={:?} pend={:?} slots={}",
+                                staged_inject,
+                                pending_vector,
+                                n + dropped
+                            );
+                        }
+                    }
                     Ok(VmExit::Halt)
                 }
                 #[cfg(feature = "hypervisor-vmx")]
@@ -3538,6 +3591,41 @@ fn svm_vcpu_run(
         return Err(VmmError::UnsupportedBackendFeature("svm run arm is BSP-only"));
     }
     let hsave_pa = svm::ensure_bsp_host_svm().map_err(svm_err_to_vmm)?;
+    // corr-w25-vcpu-pending-relatch (F-VR-3): the pendings consumed
+    // below lapse with a refused entry -- relatch them on every
+    // post-consume `?` Err leg and on `VM_SVM_EXIT_INVALID`, the same
+    // re-presentation the VMX arm's F-VWS-8 heal writes verbatim on
+    // its entry-fail leg (`vmxrun.rs`). `Drop` covers the `?` fan-out
+    // (every VMCB write, the APIC claim, the NMI refusal) with no
+    // per-site edit; a real entry -- any exit code other than
+    // `VM_SVM_EXIT_INVALID` -- disarms the guard below.
+    struct SvmEntryRelatch {
+        vcpu: *mut VcpuObject,
+        init: bool,
+        pause: bool,
+        armed: bool,
+    }
+    impl Drop for SvmEntryRelatch {
+        fn drop(&mut self) {
+            if self.armed {
+                // SAFETY: `vcpu` names the pinned live object per `svm_vcpu_run`'s contract; relatch writes under the held latch.
+                unsafe {
+                    if self.init {
+                        (*self.vcpu).init_pending = true;
+                    }
+                    if self.pause {
+                        (*self.vcpu).pause_pending = true;
+                    }
+                }
+            }
+        }
+    }
+    let mut relatch = SvmEntryRelatch {
+        vcpu,
+        init: false,
+        pause: false,
+        armed: true,
+    };
     // SAFETY: `vcpu` names the pinned live object per `run`'s contract; `init_pending` read under the held latch.
     if unsafe { (*vcpu).init_pending } {
         vmcb.reset_init_delivery().map_err(svm_err_to_vmm)?;
@@ -3545,6 +3633,7 @@ fn svm_vcpu_run(
         unsafe {
             (*vcpu).init_pending = false;
         }
+        relatch.init = true;
     }
 
     // DQ-30-1(b): the cold-boot guest state was authored at vcpu-create
@@ -3631,6 +3720,7 @@ fn svm_vcpu_run(
     let pause_consumed = unsafe { (*vcpu).pause_pending };
     // SAFETY: `vcpu` names the pinned live object per `run`'s contract; `pause_pending` write under the held latch.
     unsafe { (*vcpu).pause_pending = false; }
+    relatch.pause = pause_consumed;
     vmcb.set_guest_rax(frame.rax).map_err(svm_err_to_vmm)?;
 
     #[cfg(feature = "guest-apic-bus")]
@@ -3719,6 +3809,16 @@ fn svm_vcpu_run(
     frame.rax = vmcb.read_guest_rax().map_err(svm_err_to_vmm)?;
 
     let raw_exitcode = vmcb.read_exitcode().map_err(svm_err_to_vmm)?;
+    // corr-w25-vcpu-pending-relatch (F-VR-3): `VM_SVM_EXIT_INVALID`
+    // is the hardware consistency-check refusal -- the entry never
+    // ran, so the guard stays armed and relatches the consumed
+    // pendings on every exit leg (the APIC-claim Err above, the
+    // `Unknown` fold below, an early `Kick`). Any other exit code
+    // means the entry executed and the INIT delivery / pause fold
+    // committed with it -- the consume is honest, so disarm.
+    if raw_exitcode != VM_SVM_EXIT_INVALID {
+        relatch.armed = false;
+    }
     let vector = if raw_exitcode == VM_SVM_EXIT_VINTR {
         // The delivered virtual vector, not a host line.
         vmcb.read_int_vector().map_err(svm_err_to_vmm)? as u8
@@ -3751,8 +3851,12 @@ fn svm_vcpu_run(
         // vmexit-dispatch (F-VXD-3): this bookkeeping keeps running
         // ahead of the kick consume -- a delivered V_IRQ must not be
         // re-armed by an early `Kick` return.
-        let _ = vmcb.set_int_vector(0);
-        let _ = vmcb.set_int_control(0);
+        // corr-w25-vcpu-pending-relatch (F-VR-2): the clears map
+        // through `svm_err_to_vmm` like every neighboring VMCB write
+        // -- a swallowed Err left the delivered V_IRQ armed for a
+        // re-inject on the next entry.
+        vmcb.set_int_vector(0).map_err(svm_err_to_vmm)?;
+        vmcb.set_int_control(0).map_err(svm_err_to_vmm)?;
     }
     // A-36-1 (DQ-36-1(a)/DQ-36-2(a)): a kick latched mid-flight forced
     // this exit through the armed INTR intercept -- consume the flag and

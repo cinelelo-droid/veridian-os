@@ -144,7 +144,13 @@ fn findings_rows_present() {
         .collect();
     assert_eq!(rows.len(), 7, "exactly F-VR-1..7 rows");
     for r in &rows {
-        assert!(r.ends_with("| OPEN |"), "audit findings land OPEN: {r}");
+        let id = r.split('|').nth(1).unwrap().trim();
+        let want = if ["F-VR-2", "F-VR-3", "F-VR-4"].contains(&id) {
+            "| MERGED |" /* Re-aim (merge-corr-w25-vcpu-pending-relatch): corr flips landed */
+        } else {
+            "| OPEN |"
+        };
+        assert!(r.ends_with(want), "finding {id} not {want}: {r}");
     }
 }
 
@@ -283,21 +289,29 @@ fn defective_sites_verbatim_at_pin() {
     assert!(vm.contains("VcpuReg::Nrip => self.rip,"));
 
     // F-VR-2: the VINTR bookkeeping swallows both clears verbatim.
-    assert!(
-        vm.contains("let _ = vmcb.set_int_vector(0);\n        let _ = vmcb.set_int_control(0);")
-    );
+    // Re-aim (merge-corr-w25-vcpu-pending-relatch): F-VR-2 healed -- clears now propagate
+    // through `svm_err_to_vmm` verbatim (evidence updated, not edited).
+    assert!(vm.contains("vmcb.set_int_vector(0).map_err(svm_err_to_vmm)?;"));
+    assert!(vm.contains("vmcb.set_int_control(0).map_err(svm_err_to_vmm)?;"));
 
     // F-VR-3: the SVM arm consumes init_pending/pause_pending and has
     // no relatch write anywhere in the arm.
     let body = free_fn_body(&vm, "fn svm_vcpu_run");
     assert!(body.contains("(*vcpu).init_pending = false;"));
     assert!(body.contains("(*vcpu).pause_pending = false;"));
-    assert!(!body.contains("init_pending = true"));
-    assert!(!body.contains("pause_pending = true"));
+    // Re-aim (merge-corr-w25-vcpu-pending-relatch): F-VR-3 healed -- the SvmEntryRelatch
+    // drop guard relatches both pendings on refused entries (healed
+    // evidence, not defect verbatim).
+    assert!(body.contains("SvmEntryRelatch"));
+    assert!(body.contains("init_pending = true"));
+    assert!(body.contains("pause_pending = true"));
 
     // F-VR-4: the model arm consumes the staged machinery then
     // discards it verbatim.
-    assert!(vm.contains("let _ = (staged_inject, staged_msr, staged_io, pending_vector);"));
+    // Re-aim (merge-corr-w25-vcpu-pending-relatch): F-VR-4 healed -- consumed slots are
+    // drained into the W17_MODEL_DROP census + serial log, not
+    // discarded verbatim.
+    assert!(vm.contains("W17_MODEL_DROP.fetch_add"));
 
     // F-VR-5: teardown clears the table slot + bus bits and touches
     // no irq_injection cell.
@@ -393,14 +407,16 @@ fn census_re_derived_at_pin_point() {
     let tracker = read_anchor(TRACKER);
     let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
     assert_eq!(
-        rows, 1_227, /* audit-vm-runloop: +1 END row over merged tip 1,224 */
+        rows, 1_228, /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 1_227 -> 1_228 */
+        /* audit-vm-runloop: +1 END row over merged tip 1,224 */
         "TRACK-U row census drifted"
     );
 
     let lib = read_anchor(LIB);
     let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
     assert_eq!(
-        decls, 1_441, /* audit-vm-runloop: +1 END decl over merged tip 1,438 */
+        decls, 1_442, /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 1_441 -> 1_442 */
+        /* audit-vm-runloop: +1 END decl over merged tip 1,438 */
         "pub mod decl census drifted"
     );
 
@@ -415,14 +431,16 @@ fn census_re_derived_at_pin_point() {
     }
     assert_eq!(
         defect_sites,
-        1_458, /* audit-vm-runloop: +7 defect_* fns + this module's own census literal over merged tip 1,450 */
+        1_462, /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 1_458 -> 1_462 (+4 r_corr_w25_vcpu_pending_relatch pin occurrences) */
+        /* audit-vm-runloop: +7 defect_* fns + this module's own census literal over merged tip 1,450 */
         "defect-site census drifted"
     );
 
     let src = dir_loc(&repo_root().join("kernel/src"));
     assert_eq!(
         src,
-        173_903, /* Re-aim (merge-audit-vm-runloop): 173_804 -> 173_897 (corr-w25-ipc-pairing landed +93) */ /* Re-aim (merge-corr-w25-pmm-freedoc): 173_897 -> 173_903 (+6 pmm.rs free() doc heal) */
+        174_007, /* Re-aim (merge-audit-vm-runloop): 173_804 -> 173_897 (corr-w25-ipc-pairing landed +93) */
+        /* Re-aim (merge-corr-w25-pmm-freedoc): 173_897 -> 173_903 (+6 pmm.rs free() doc heal) */ /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 173_903 -> 174_007 (+104 vm.rs pending-relatch heals) */
         /* audit-vm-runloop: zero kernel/src bytes; corr-w25-ipc-doors landed +223 */
         "kernel/src loc census drifted"
     );
