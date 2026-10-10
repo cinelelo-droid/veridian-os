@@ -16,18 +16,23 @@ finalize). Prior coverage deduped against `AUDIT-REPORT-BOOT-1.md`
 (F-BOOT-1-1..12, A-BOOT-1-1..6), `W25_BOOT_DEPOSIT.md` residuals,
 F-LD2-1..5 (reserved -- not re-minted), F-INIT-1-*, F-MEM-1-6.
 
-## Verdict: 0c / 1M / 1m / 4n
+## Verdict: 0c / 1M / 1m / 4n new + 1 reclassification
+
+F-BH2-3 is a reclassification of canonical A-BOOT-1-3
+(`AUDIT-REPORT-BOOT-1.md:661-678`) -- not a new finding; counted
+separately.
 
 ## Findings
 
 | ID | Sev | Finding | Site | Minimal heal |
 |----|-----|---------|------|--------------|
-| F-BH2-1 | M | `.bss` tail double-ownership: the boot-PT kernel window maps `kernel_size + KERNEL_STACK_SIZE + 64MiB` phys from `deposit_phys`, but only `kernel_pages = ceil(file_len/4096)` pages were claimed and pushed to `reserved_ranges`. kernel.bin carries no `.bss` (objcopy flat image; NOBITS), so the kernel's `.bss` (~2.3 MiB measured: `[PMM init] end phys 0x2c19000` span 0xA19000 vs ~7.9 MiB file) executes BSS-zero at `_start` on phys pages that were never claimed -- CONVENTIONAL -> imported into the PMM free pool while live as kernel `.bss` (double-owned frames), and post-claim loader allocs (initrd/initramfs/stack/PT/boot_info/exit-map, all `MaxAddress`-bounded) may legally land inside the tail and be zeroed before use. Masked while `deposit == 0x200000` by the stale `kernel_phys_range` (F-BH2-2); live on every relocated deposit. | `bootloader/src/main.rs:144` (push covers `kernel_pages*4096` only), `:213-216` (`kernel_pages` from file len), `bootloader/src/paging.rs:75-93` (total_size slack window), `kernel/src/main.rs:1678-1688` (BSS zero), `kernel/src/mm/pmm.rs:407-432` (stale range masks only at 0x200000) | Reserve+claim the whole mapped window (`[deposit, deposit + num_huge_pages*2MiB)`) or make the deposit claim span the full virtual image (file + `.bss`); recompute `kernel_phys_range` from `boot_info.kernel_phys_start` + link span. |
+| F-BH2-1 | M | The boot-PT kernel window maps `kernel_size + KERNEL_STACK_SIZE + 64MiB` phys from `deposit_phys`, but only `kernel_pages = ceil(file_len/4096)` pages are claimed and pushed to `reserved_ranges` -- the tail of the mapped window past the file image (link `.bss`/alignment, then the +64 MiB slack) is *always* unclaimed+unreserved, by construction. Consequence is conditional, not universal: a tail page becomes allocator-double-owned only when it is (a) firmware-`Usable`/CONVENTIONAL *and* (b) outside the stale `kernel_phys_range` reservation `[0x200000, 0x200000+~10MiB)` -- so at `deposit == 0x200000` the head of the tail is masked by F-BH2-2, and any relocated tail portion overlapping `[2MiB,44MiB]` is likewise masked; every other `Usable` tail byte is BSS-zeroed live at `_start` before `mm::init` and then imported free by `import_region_window` (double-owned while in use), and `MaxAddress`-bounded loader allocs (initrd/initramfs/stack/PT/boot_info/exit-map) may also legally land in it and be zeroed before use. Extent NOT freshly measured: the committed carrier log (`kernel/logs/w25-boot-deposit/carrier-release.host-smp1-m768.log`, frozen 518bbb28) shows deposit 0x1600000 (2326 pages), kernel file 9,526,128 bytes, `kernel start 0x200000 / end 0x2c2f000` -> link span 0x2a2f000 (~42.18 MiB, `__kernel_end` incl. `.bss`), i.e. ~33 MiB of file-vs-link tail *on that build* (alignment included); log spans differ across artifacts, so the precise current `.bss` is unmeasured. | `bootloader/src/main.rs:144` (push covers `kernel_pages*4096` only), `:213-216` (`kernel_pages` from file len), `bootloader/src/paging.rs:75-93` (total_size slack window), `kernel/src/main.rs:1678-1688` (BSS zero), `kernel/src/mm/pmm.rs:407-432` (stale range masks a window below 44 MiB only) | Reserve+claim the whole mapped window (`[deposit, deposit + num_huge_pages*2MiB)`) or make the deposit claim span the full virtual image (file + `.bss`); recompute `kernel_phys_range` from `boot_info.kernel_phys_start` + link span. |
 | F-BH2-2 | n | `kernel_phys_range` hardcodes `kernel_start_phys = 0x200000`: under a relocated deposit it reserves a foreign ~10 MiB window the kernel never occupies (over-reserve + false `[PMM init] kernel start phys` log) while doing nothing for the real image. `W25_BOOT_DEPOSIT.md` disclosed the hardcode as cosmetic ("no kernel-side consumer") -- it is consumed by `collect_reservations` as the first reservation. | `kernel/src/mm/pmm.rs:411-425` + `:449` | Derive start/end from `boot_info.kernel_phys_start` + the linker-provided span (or drop once F-BH2-1's claim covers the real window). |
-| F-BH2-3 | m | Boot page tables carry `PRESENT\|WRITABLE\|HUGE` on every entry -- identity 4 GiB, kernel higher-half (`.text` included), `pd_extra` phys-0..1GiB window: no `NO_EXECUTE` anywhere. `init_from_current` adopts the boot PML4 as the running kernel CR3 and nothing re-tightens it (`finalize_identity_teardown` clears only identity PDPT[1..3]) -- kernel `.text` stays writable+executable forever and 0..1GiB remains a W+X identity alias (the AP trampoline needs only the 0x8000 page). The kernel's own `map_page_install` would `panic!` on this W+X shape. | `bootloader/src/paging.rs:93-94,103-109` + `kernel/src/mm/mod.rs:275-290` + `kernel/src/mm/vmm.rs:895-900` | NX (bit 63) on every writable mapping; drop WRITABLE on `.text` leaves (needs 4 KiB page-splitting of mixed sections, or accept a writable+NX data window); shrink the kept identity window to the trampoline page. |
-| F-BH2-4 | n | `claim_deposit_span` abandons partially-claimed pages on a failed candidate -- claims accumulate into `failed` but claimed pages are never freed and never pushed to `reserved_ranges`; they persist as `LOADER_DATA`/`BootloaderReclaimable` and are withheld forever (bounded ~`kernel_pages` per failed candidate; reachable only on post-scan map drift). | `bootloader/src/main.rs:437-452` | Roll back the candidate's claimed pages with `free_pages` before falling through. |
-| F-BH2-5 | n | `MemoryRegionKind::BootloaderReclaimable` is never reclaimed: `collect_reservations` pushes every non-`Usable` region as a reservation and no later pass imports `BOOT_SERVICES_*` pages -- the whole "reclaimable" class is withheld for the kernel's lifetime (bounded by firmware BS_* usage, MiBs-scale). | `kernel/src/mm/pmm.rs:451-458` (+ `shared/src/boot_info.rs:39,125`) | A `reclaim_boot` pass after the direct map is live (e.g. `pmm::reclaim_bootloader_pages`) that imports the `BootloaderReclaimable` windows minus `reserved_ranges`. |
+| F-BH2-3 | (m) | **Reclassification of canonical A-BOOT-1-3** (`AUDIT-REPORT-BOOT-1.md:661-678`) -- not a new finding. The prior note already records: boot-table *leaf* PTEs carry `PRESENT\|WRITABLE\|HUGE_PAGE` (upper-level entries are `WRITABLE` without `HUGE`), no `NO_EXECUTE` anywhere, the `pd_extra` phys-0..1GiB writable alias, `PT_FRAMES` 24-slot stash, `num_huge_pages.min(512)` cap, +64 MiB slack. This lane's added fact (kernel-adoption context only): `init_from_current` adopts the boot PML4 as the running CR3 and nothing re-tightens it (`finalize_identity_teardown` clears only identity PDPT[1..3]), so kernel `.text` stays writable+executable forever and the kernel's own `map_page_install` would `panic!` on that W+X shape (vmm.rs:895-900). Tracked under A-BOOT-1-3; ledger row kept as a dedup receipt. | `bootloader/src/paging.rs:93-94,103-109` + `kernel/src/mm/mod.rs:275-290` + `kernel/src/mm/vmm.rs:895-900` | NX (bit 63) on writable mappings; drop WRITABLE on `.text` leaves; shrink the kept identity window to the trampoline page. |
+| F-BH2-4 | n | `claim_deposit_span` leaks a failed candidate's already-claimed pages: on `allocate_pages` failure it pushes the *failing* phys into `failed` and falls through, but the pages claimed earlier for that candidate are never `free_pages`'d and never pushed to `reserved_ranges`. They remain firmware `LOADER_DATA`, which the exit-map conversion maps to `MemoryRegionKind::Reserved` (`main.rs:349-357`), so they are withheld from the PMM forever (bounded ~`kernel_pages` per failed candidate; reachable only on scan->alloc drift). | `bootloader/src/main.rs:437-452` | Roll back the candidate's claimed pages with `free_pages` before falling through. |
+| F-BH2-5 | n | `MemoryRegionKind::BootloaderReclaimable` is never reclaimed: `collect_reservations` pushes every non-`Usable` region as a reservation and no later pass imports `BOOT_SERVICES_*` pages -- the whole "reclaimable" class (incl. the `BOOT_SERVICES_CODE` handoff-stub page) is withheld for the kernel's lifetime (bounded by firmware BS_* usage, MiBs-scale). | `kernel/src/mm/pmm.rs:451-458` (+ `shared/src/boot_info.rs:39,125`) | A `reclaim_boot` pass after the direct map is live (e.g. `pmm::reclaim_bootloader_pages`) that imports the `BootloaderReclaimable` windows minus `reserved_ranges`. |
 | F-BH2-6 | n | `load_file` preallocates `vec![0u8; file_size]` straight from firmware-reported SFS metadata with no sanity bound -- an inflated/huge size aborts boot (fail-closed alloc OOM) or starves every later loader alloc; same shape for initrd/initramfs. | `bootloader/src/main.rs:571-574` | Bound `file_size` (e.g. `MAX_KERNEL_FILE` sanity cap / streaming read) before preallocating. |
+| F-BH2-7 | m | `&mut BootInfo` is formed over uninitialized LOADER_DATA pages: `let boot_info = unsafe { &mut *(boot_info_phys as *mut BootInfo) }` (:283) points a live reference at firmware-recycled bytes -- no zeroing. `BootInfo` contains validity-invariant fields (enum `MemoryRegionKind`/`PixelFormat` `repr(u32)` discriminants inside `MemoryMap.entries`/`framebuffer`, `Option<FramebufferInfo>`/`Option<u64>` tags): arbitrary bytes are invalid values, so the reference formation alone is UB per the `MaybeUninit` contract (field-by-field init through `&raw mut` then `assume_init_mut`, or zero the pages first). Producer-side construction defect, independent of firmware correctness -- distinct from deferred F-BOOT-1-10 (foreign-writer ABI handshake). All listed fields are written before kernel reads them, and `reserved_count` is zeroed before `add_reserved`, but those writes post-date the already-UB `&mut`. | `bootloader/src/main.rs:283-306` + `shared/src/boot_info.rs:15-50,95-170` | Init via `MaybeUninit<BootInfo>`/`addr_of_mut!` field-by-field (or `write_bytes` zero + `unsafe`) before forming the reference; match the loader's own `HANDOFF_STUB` `copy_nonoverlapping` posture. |
 
 ## Honest negatives (verified-clean surfaces)
 
@@ -72,36 +77,43 @@ F-LD2-1..5 (reserved -- not re-minted), F-INIT-1-*, F-MEM-1-6.
   map is live.
 - Firmware-trust boundary (not minted): `desc.page_count*4096`
   unchecked (A-BOOT-1-1), `num_huge_pages.min(512)` + `pd_extra`
-  WRITABLE alias + `+64MiB` slack (A-BOOT-1-3), first-match
-  RSDP/GOP (A-BOOT-1-4), free=0 wedge neighbor (A-BOOT-1-5),
-  0x8000 trampoline + initrd `from_raw_parts` + DMAR RMRR
-  (A-BOOT-1-6), `BootInfo` uninit-page `&mut` formation (all fields
-  written before read), un-checked `first + len` on the exit-map
-  buffer (asserted fail-closed downstream).
+  WRITABLE alias + `+64MiB` slack + leaf `WRITABLE`-no-NX
+  (A-BOOT-1-3, see F-BH2-3 dedup), first-match RSDP/GOP
+  (A-BOOT-1-4), free=0 wedge neighbor (A-BOOT-1-5), 0x8000
+  trampoline + initrd `from_raw_parts` + DMAR RMRR (A-BOOT-1-6),
+  un-checked `first + len` on the exit-map buffer (asserted
+  fail-closed downstream).
 
-## Function coverage (audited / reason)
+## Function coverage matrix
 
-`main.rs`: `main`, `load_kernel_file`, `load_file`,
-`claim_deposit_span`, `map_window_free`, `deposit_census`,
-`dump_low_window`, `find_rsdp`, `get_framebuffer_info`,
-`PendingReservedSink::push`, drain+conversion loops -- all audited.
-`paging.rs`: `alloc_page_table`, `setup_page_tables` -- audited.
-`boot_info.rs`: `empty`, `regions`, `add_region`, `add_reserved`,
-`is_valid`, `MemoryRegion`/`MemoryRegionKind`/`FramebufferInfo`
-contracts -- audited. Kernel traces: `_start` phases,
-`mm::init`/`collect_reservations`/`import_region_window`/
-`import_above_identity_window`/`verify_reservations`/
-`kernel_phys_range`/`setup_direct_map`/`init_from_current`/
-`finalize_identity_teardown` -- read-only.
+| Function (site) | Proof sites | Invariant / contract | Disposition | cfg notes |
+|-----------------|-------------|----------------------|-------------|-----------|
+| `main` (main.rs:~110-345) | :144,:173,:197,:226,:231,:257,:271,:283,:297,:329,:349 | staged allocs -> deposit -> PT -> BootInfo -> EBS -> conversion | audited; F-BH2-1/4/7 sites | `--` |
+| `load_kernel_file` (:~560+) | :571-580 | bounded read? none today | audited; F-BH2-6 site | `--` |
+| `claim_deposit_span` (:~400-453) | :412,:421,:437-452 | claim-or-drift; verified not trusted | audited; F-BH2-4 site | `--` |
+| `map_window_free` (:~456-473) | :462-473 | every page inside CONVENTIONAL | audited clean | `--` |
+| `deposit_census`, `dump_low_window` (:~474-555) | :554 `for handle in handles.iter()` | diagnosis on the None path | audited clean | `--` |
+| `find_rsdp` (:~373), `get_framebuffer_info` (:~330) | first-match GUID/GOP | first-match lottery | audited; A-BOOT-1-4 | `--` |
+| `PendingReservedSink::push` (:79-95) | :144,:276,:286 | bounded 24 + panic 25th | audited; F-INIT-1-2 | `--` |
+| conversion loops (:345-365) | :349-357 kind table | fail-closed asserts | audited; kind map feeds F-BH2-4/5 | `--` |
+| `alloc_page_table`/`setup_page_tables` (paging.rs) | :46 `write_bytes`, :75-93,:100-109 | zeroed frames; window sizing | audited; F-BH2-1/3 sites | `--` |
+| `boot_info.rs` `empty`/`regions`/`add_region`/`add_reserved`/`is_valid` | :76-84,:200-225 | clamps + asserts | audited clean | `--` |
+| `_start` + `mm::init` + `collect_reservations` + `import_*` + `verify_reservations` + `kernel_phys_range` + `setup_direct_map` + `init_from_current` + `finalize_identity_teardown` (kernel) | pmm.rs:407-458,:568,:648; vmm.rs:850-900 | reservation/import/teardown | read-only traces; F-BH2-1/2/5 consumer sites | identity vs direct-map arms gated by `phys_to_ptr` |
 
 ## Limitations
 
-- Boot-time-only paths: corruption reach under F-BH2-1 is
-  alloc-order dependent (not an observed crash); `.bss` extent
-  measured from `[PMM init]` log span 0xA19000 minus file size, not
-  a fresh ELF link (build toolchain not runnable on-box).
+- Boot-time-only paths: F-BH2-1 corruption reach is alloc-order
+  dependent (no observed crash); the `.bss`/tail extent is inferred
+  from the committed carrier log of a *different* build
+  (deposit 0x1600000, file 9,526,128, end 0x2c2f000 -> ~33 MiB
+  file-vs-link tail incl. alignment) -- not a fresh ELF link
+  (toolchain not runnable on-box); the precise current `.bss`
+  remains unmeasured.
 - cfg arms not taken on-target were read but not executed
   (host `(0,0)` `kernel_phys_range`, feature-gated HPET window).
+- Defect pins assert *healed shapes lexically* (presence/absence of
+  corrected literals), not dynamic proofs; their contracts are
+  stated per-test in the pin.
 - Firmware is a trust anchor per F-BOOT-1-10's deferred handshake;
   crafted-map attacks are out of scope by design and recorded as
   that class.

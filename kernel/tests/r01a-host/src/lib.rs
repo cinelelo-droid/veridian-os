@@ -31142,11 +31142,11 @@ pub mod r_corr_w25_sched_switch_reap;
 // w25-audit-boot-handoff2: record-only deep audit of
 // bootloader/src/{main,paging}.rs + shared/src/boot_info.rs at
 // frozen base 518bbb28 (kernel early BootInfo consumers read-only
-// traces). Verdict 0c/1M/1m/4n -- F-BH2-1 (M) relocated deposit's
-// .bss tail unclaimed/unreserved (PMM imports live .bss frames);
-// F-BH2-2 (n) kernel_phys_range stale 0x200000; F-BH2-3 (m) boot
-// tables all WRITABLE+exec (no NX; kernel .text writable forever,
-// 0..1GiB W+X identity kept); F-BH2-4/5/6 (n). Review doc
+// traces). Verdict 0c/1M/1m/4n new + 1 dedup -- F-BH2-1 (M)
+// deposit tail unclaimed/unreserved (Usable tail outside the
+// stale reserve is PMM-double-owned); F-BH2-2 (n) kernel_phys_range
+// stale 0x200000; F-BH2-3 dedup of A-BOOT-1-3; F-BH2-4/5/6 (n);
+// F-BH2-7 (m) &mut BootInfo over uninit pages is UB. Review doc
 // docs/tracku/reviews/w25-audit-boot-handoff2.md; sidecar
 // kernel/logs/solo-integration/audit-w25-boot-handoff2.cmd.txt;
 // evidence kernel/logs/audit-w25-boot-handoff2/; TRACK-U +1 END

@@ -10,28 +10,28 @@
 //!     -- 1,042 lines deep-walked; kernel early BootInfo consumers
 //!     (main `_start`, mm::{mod,pmm,vmm} reservation/direct-map
 //!     setup) read as read-only supporting traces.
-//!   * Verdicts: 0c / 1M / 1m / 4n -- F-BH2-1 (M) the `.bss` tail of
-//!     the relocated kernel deposit is never claimed nor reserved:
-//!     the boot-PT window maps `kernel_size + stack + 64MiB` of phys
-//!     while the claim/reserved span covers file bytes only, so the
-//!     kernel's `.bss` zeroes onto CONVENTIONAL pages the PMM then
-//!     imports free (live `.bss` frames double-owned); F-BH2-2 (n)
-//!     `kernel_phys_range` still anchors at 0x200000 and now
-//!     reserves a foreign span; F-BH2-3 (m) every boot-table entry
-//!     is `PRESENT|WRITABLE|HUGE` with no `NO_EXECUTE` -- kernel
-//!     `.text` stays writable+executable in the adopted CR3 and
-//!     0..1GiB stays a W+X identity alias; n-class F-BH2-4
-//!     (partially-claimed deposit pages never freed on a failed
-//!     candidate), F-BH2-5 (`BootloaderReclaimable` is never
-//!     reclaimed), F-BH2-6 (`load_file` preallocates on
-//!     firmware-reported size with no bound).
-//!   * Findings F-BH2-1..6 in
+//!   * Verdicts: 0c / 1M / 1m / 4n new + 1 reclassification --
+//!     F-BH2-1 (M) the deposit tail of the mapped kernel window is
+//!     always unclaimed/unreserved (claim covers file pages only);
+//!     PMM double-ownership only where tail bytes are `Usable` and
+//!     outside the stale `[2MiB,44MiB]` reserve; F-BH2-2 (n)
+//!     `kernel_phys_range` hardcodes 0x200000 so a relocated image
+//!     reserves a foreign span; F-BH2-3 is a DEDUP of canonical
+//!     A-BOOT-1-3 (leaf PTEs `WRITABLE` no-NX, pd_extra alias,
+//!     min(512), PT_FRAMES stash, +64MiB slack) kept as a dedup
+//!     seat; n-class F-BH2-4 (`claim_deposit_span` leaks
+//!     claimed-but-failed LOADER_DATA -> Reserved), F-BH2-5
+//!     (`BootloaderReclaimable` is never reclaimed), F-BH2-6
+//!     (`load_file` preallocates on firmware size), F-BH2-7 (m)
+//!     `&mut BootInfo` over uninitialized LOADER_DATA pages is
+//!     producer-side UB (enum/Option discriminants).
+//!   * Findings F-BH2-1..7 in
 //!     `docs/tracku/reviews/w25-audit-boot-handoff2.md` +
 //!     `docs/tracku/AUDIT_FINDINGS.md` `### w25-audit-boot-handoff2`;
 //!     `| audit-w25-boot-handoff2 |` is the TRACK-U END row; the
 //!     contract sidecar
 //!     `kernel/logs/solo-integration/audit-w25-boot-handoff2.cmd.txt`
-//!     rides the lane window. The six expected-red defect_bh2* test
+//!     rides the lane window. The seven expected-red defect_bh2* test
 //!     fns pin each finding's healed shape; the defect-site needle
 //!     appears only inside them plus the census counter below.
 
@@ -101,8 +101,9 @@ mod tests {
             "518bbb28",
             "0c / 1M / 1m / 4n",
             "F-BH2-1",
-            "F-BH2-6",
+            "F-BH2-7",
             "Honest negatives",
+            "Function coverage matrix",
             "1,042",
             "## Gates",
         ] {
@@ -110,7 +111,7 @@ mod tests {
         }
     }
 
-    /// AUDIT_FINDINGS carries the lane section with all six rows
+    /// AUDIT_FINDINGS carries the lane section with all seven rows
     /// recorded Status OPEN.
     #[test]
     fn findings_rows_present() {
@@ -121,7 +122,7 @@ mod tests {
         );
         let sec = f.find("### w25-audit-boot-handoff2").expect("section");
         let tail = &f[sec..];
-        for n in 1..=6 {
+        for n in 1..=7 {
             let row = format!("| F-BH2-{n} |");
             let at = tail.find(&row).unwrap_or_else(|| panic!("missing {row}"));
             let line = tail[at..].lines().next().expect("row line");
@@ -142,7 +143,7 @@ mod tests {
         assert_eq!(total, 1_042, "scope line census drifted");
     }
 
-    /// F-BH2-1 (M): the `.bss` tail is unclaimed and unreserved --
+    /// F-BH2-1 (M): the mapped-window tail is unclaimed and unreserved --
     /// the deposit `PendingReservedSink::push` covers only
     /// `kernel_pages` (file bytes) while `setup_page_tables` maps
     /// `kernel_size + KERNEL_STACK_SIZE + 64MiB` of phys; `_start`'s
@@ -176,13 +177,14 @@ mod tests {
         );
     }
 
-    /// F-BH2-3 (m): every boot-table entry is
-    /// `PRESENT | WRITABLE | HUGE_PAGE` -- no `NO_EXECUTE` anywhere,
-    /// so the adopted CR3 keeps kernel `.text` writable+executable
-    /// and 0..1GiB a W+X identity alias; the kernel's own
-    /// `map_page_install` would panic on that shape. Healed shape:
-    /// NX (bit 63) on writable mappings / WRITABLE dropped from
-    /// executable pages.
+    /// F-BH2-3: DEDUP seat of canonical A-BOOT-1-3
+    /// (AUDIT-REPORT-BOOT-1.md:661-678) -- leaf boot-table PTEs are
+    /// `PRESENT | WRITABLE | HUGE_PAGE` with no `NO_EXECUTE`
+    /// anywhere (upper entries carry WRITABLE only); the adopted
+    /// CR3 keeps kernel `.text` writable+executable and 0..1GiB a
+    /// W+X identity alias; the kernel's own `map_page_install`
+    /// would panic on that shape. Healed shape: NX (bit 63) on
+    /// writable mappings / WRITABLE dropped from executable pages.
     #[test]
     fn defect_bh2_3_boot_tables_writable_executable() {
         let s = read_anchor(BL_PAGING);
@@ -191,14 +193,15 @@ mod tests {
                 || s.contains("EXECUTE_DISABLE")
                 || s.contains("1u64 << 63")
                 || s.contains("1 << 63"),
-            "F-BH2-3 healed: boot page tables set NX on writable mappings"
+            "A-BOOT-1-3 (dup F-BH2-3) healed: boot page tables set NX on writable mappings"
         );
     }
 
-    /// F-BH2-4 (n): `claim_deposit_span` abandons partially-claimed
-    /// pages on a failed candidate -- they stay LOADER_DATA forever,
-    /// never freed nor recorded. Healed shape: the candidate's
-    /// claims are rolled back with `free_pages`.
+    /// F-BH2-4 (n): `claim_deposit_span` leaks a failed
+    /// candidate's already-claimed pages -- they stay LOADER_DATA
+    /// (conversion maps it to `Reserved`), never freed nor
+    /// recorded. Healed shape: the candidate's claims are rolled
+    /// back with `free_pages`.
     #[test]
     fn defect_bh2_4_claim_leaks_partial_candidate() {
         let s = read_anchor(BL_MAIN);
@@ -236,6 +239,21 @@ mod tests {
         assert!(
             !w.contains("vec![0u8; file_size]"),
             "F-BH2-6 healed: file_size is bounded before preallocating"
+        );
+    }
+
+    /// F-BH2-7 (m): `&mut BootInfo` over uninitialized LOADER_DATA
+    /// pages is UB (enum/Option discriminants read as arbitrary
+    /// bytes). Healed shape: construction goes through
+    /// `MaybeUninit`/`addr_of_mut!` field-by-field init or the pages
+    /// are zeroed before the reference is formed -- the raw
+    /// `&mut *(... *mut BootInfo)` literal is gone.
+    #[test]
+    fn defect_bh2_7_boot_info_uninit_ref() {
+        let s = read_anchor(BL_MAIN);
+        assert!(
+            !s.contains("&mut *(boot_info_phys as *mut BootInfo)"),
+            "F-BH2-7 healed: BootInfo initialized via MaybeUninit/zeroing before &mut"
         );
     }
 
@@ -359,7 +377,7 @@ mod tests {
             }
         }
         let mine = read_anchor(SELF_RS).matches("fn defect_").count();
-        assert_eq!(mine, 8, "6 defect pins + 2 self-referential needles");
+        assert_eq!(mine, 9, "7 defect pins + 2 self-referential needles");
         assert_eq!(
             sites,
             1_569 + mine, /* Re-aim (w25-audit-boot-handoff2): base 1_569 + this lane's pins */

@@ -30,3 +30,12 @@ F-BH2-5 (n) reclaimable never reclaimed:
 
 F-BH2-6 (n) unbounded prealloc:
 573:        let mut data = alloc::vec![0u8; file_size];
+
+-- F-BH2-7 receipts --
+main.rs:283 (uninit &mut BootInfo formation):
+283:    let boot_info = unsafe { &mut *(boot_info_phys as *mut BootInfo) };
+boot_info.rs validity-invariant fields: enum MemoryRegionKind
+repr(u32) :27; PixelFormat repr(u32); Option<FramebufferInfo>;
+Option<u64>; MemoryMap._padding :46 never producer-written.
+Kind conversion (main.rs:349-357): LOADER_DATA -> Reserved;
+BOOT_SERVICES_* -> BootloaderReclaimable.
