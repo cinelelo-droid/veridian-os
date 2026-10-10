@@ -1,2 +1,28 @@
 # audit-space-doors sidecar -- verbatim gate tails appended after gate runs.
 # lane w25-audit-space-doors; base d298fd2956fd2bb12763ed02c943ca9441116636
+
+=== cargo test --lib r_audit_space_doors (frozen LANE_HEAD) ===
+running 15 tests
+9 passed: audit_doc_exists_and_pins_sha, findings_rows_present,
+lexical_spine_recount, defective_sites_verbatim_at_pin,
+honest_negatives_hold, census_re_derived_at_pin_point,
+window_diff_is_records_only, lane_records_admitted, added_files_ascii
+6 expected-red: defect_sd1, defect_sd2, defect_sd3, defect_sd4,
+defect_sd5, defect_sd6 (each asserts the healed state; a fix lane
+flips them)
+test result: FAILED. 9 passed; 6 failed (all expected-red); 14943 filtered out
+
+=== bash tools/check-abi-freeze.sh (tail) ===
+PASS: all 90 manifest-touching transition(s) since latest gated manifest commit 3bb2feb4a4e3 are amendment-covered
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+=== rustfmt --edition 2021 r_audit_space_doors.rs ===
+clean (no diff)
+
+=== US-ASCII ===
+ascii ok: docs/tracku/AUDIT_SPACE_DOORS.md
+ascii ok: kernel/tests/r01a-host/src/r_audit_space_doors.rs
+ascii ok: kernel/logs/audit-space-doors/sites.txt
+ascii ok: kernel/logs/audit-space-doors/census.txt
+ascii ok: kernel/logs/audit-space-doors/suite.log
+ascii ok: kernel/logs/solo-integration/audit-space-doors.cmd.txt
