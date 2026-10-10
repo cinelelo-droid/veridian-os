@@ -239,14 +239,52 @@ mod tests {
     /// bound. Healed shape: `file_size` is bounded before the
     /// preallocation (cap or streaming read).
     #[test]
+    /// F-BH2-6 classifier (lexical, source-order): the `vec![0u8;
+    /// file_size]` prealloc is guarded iff a bound on `file_size`
+    /// appears BEFORE it in the same `fn load_file` window --
+    /// `file_size >`, `file_size >=`, `file_size.min(`, or
+    /// `min(file_size`. An absent literal or a bound preceding the
+    /// alloc counts as healed; a bound after the alloc does not.
+    /// Limitations: lexical only, no semantic/dynamic proof.
+    const FILE_BOUND_TOKENS: [&str; 4] = [
+        "file_size >",
+        "file_size >=",
+        "file_size.min(",
+        "min(file_size",
+    ];
+
+    fn unbounded_prealloc(src: &str) -> bool {
+        let stripped = strip_comments(src);
+        let f = stripped.find("fn load_file").expect("fn drifted");
+        let w = &stripped[f..stripped.len().min(f + 4_000)];
+        match w.find("vec![0u8; file_size]") {
+            None => false,
+            Some(at) => !FILE_BOUND_TOKENS.iter().any(|t| w[..at].contains(t)),
+        }
+    }
+
     fn defect_bh2_6_load_file_unbounded_prealloc() {
         let s = read_anchor(BL_MAIN);
-        let f = s.find("fn load_file").expect("fn drifted");
-        let w = &s[f..s.len().min(f + 4_000)];
         assert!(
-            !w.contains("vec![0u8; file_size]"),
+            !unbounded_prealloc(&s),
             "F-BH2-6 healed: file_size is bounded before preallocating"
         );
+    }
+
+    /// F-BH2-6 classifier fixtures -- green today (they pin the
+    /// classifier, not production): bare prealloc rejected,
+    /// bound-before-prealloc accepted, bound-after rejected.
+    #[test]
+    fn bh2_6_classifier_fixtures() {
+        let bare = "fn load_file() { let mut v = vec![0u8; file_size]; }";
+        assert!(unbounded_prealloc(bare), "bare prealloc accepted");
+        let bounded = "fn load_file() { if file_size > MAX { return None; } let mut v = vec![0u8; file_size]; }";
+        assert!(
+            !unbounded_prealloc(bounded),
+            "bound-before-prealloc rejected"
+        );
+        let after = "fn load_file() { let mut v = vec![0u8; file_size]; if file_size > MAX { v.clear(); } }";
+        assert!(unbounded_prealloc(after), "bound-after accepted");
     }
 
     /// The defected shapes, verbatim at pin time (green).
