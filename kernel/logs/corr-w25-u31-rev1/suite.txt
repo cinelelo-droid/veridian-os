@@ -1,33 +1,16 @@
-(preliminary run at PENDING-RECORDS-COMMIT -- bootstrap-expected
-reds on the freeze placeholder + absent evidence; patched to the
-post-freeze tail by the suite-tail commit)
-
+$ cargo test --lib r_corr_w25_u31_rev1  (post-freeze, LANE_HEAD ec319f2e0)
 running 7 tests
-test r_corr_w25_u31_rev1::tests::corr_window_scope ... FAILED
+test r_corr_w25_u31_rev1::tests::armed_pin_parse_targets_healed_cell ... ok
 test r_corr_w25_u31_rev1::tests::review_doc_addendum ... ok
-test r_corr_w25_u31_rev1::tests::defect_pin_parse_targets_healed_cell ... ok
-test r_corr_w25_u31_rev1::tests::corr_bookkeeping ... FAILED
-test r_corr_w25_u31_rev1::tests::tuple_sweep_honest_negatives ... FAILED
+test r_corr_w25_u31_rev1::tests::corr_window_scope ... ok
+test r_corr_w25_u31_rev1::tests::corr_bookkeeping ... ok
+test r_corr_w25_u31_rev1::tests::tuple_sweep_honest_negatives ... ok
 test r_corr_w25_u31_rev1::tests::live_census_cells ... ok
 test r_corr_w25_u31_rev1::tests::healed_literal_rederivation ... ok
 
-failures:
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 15185 filtered out; finished in 0.16s
 
----- r_corr_w25_u31_rev1::tests::corr_window_scope stdout ----
-
-thread 'r_corr_w25_u31_rev1::tests::corr_window_scope' (9038) panicked at src/r_corr_w25_u31_rev1.rs:372:9:
-assertion `left != right` failed: freeze LANE_HEAD after the records commit
-  left: "PENDING-RECORDS-COMMIT"
- right: "PENDING-RECORDS-COMMIT"
-
----- r_corr_w25_u31_rev1::tests::corr_bookkeeping stdout ----
-
-thread 'r_corr_w25_u31_rev1::tests::corr_bookkeeping' (9037) panicked at src/r_corr_w25_u31_rev1.rs:542:9:
-sidecar absent
-
----- r_corr_w25_u31_rev1::tests::tuple_sweep_honest_negatives stdout ----
-
-thread 'r_corr_w25_u31_rev1::tests::tuple_sweep_honest_negatives' (9043) panicked at src/r_corr_w25_u31_rev1.rs:245:9:
-git ["diff", "--unified=0", "f2f7bed5a..PENDING-RECORDS-COMMIT", "--", "kernel/tests/r01a-host/src/r_u31.rs"] failed
-
-test result: FAILED. 4 passed; 3 failed; 0 ignored; 0 measured; 15185 filtered out
+== preliminary tail at PENDING-RECORDS-COMMIT (bootstrap-expected) ==
+4 ok / 3 bootstrap reds: corr_window_scope + tuple_sweep_honest_negatives
+("freeze LANE_HEAD after the records commit" -- placeholder diff fails
+by design), corr_bookkeeping ("sidecar absent" pre-evidence).
