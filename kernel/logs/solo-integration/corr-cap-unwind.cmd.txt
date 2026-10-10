@@ -1,0 +1,82 @@
+corr-w25-cap-unwind -- corrective lane healing F-SB2-5 (n)
+
+Branch devin/1791670500-w25-corr-cap-unwind, frozen
+BASE=a31b80b39e7a3d80f65b352caf2df994f93df392 / frozen
+CONTENT_HEAD=884b225c302fba668bf8dfb9ea040f99a4c4f8e0 (heal + pin + doc +
+lib/TRACK-U/.gitignore admits). Live scope arm CURRENT_TIP re-aimed at each
+union merge (b28d9e34f9a97c3857c7d9b394f1719a72c9afd0 at this tail).
+
+Production: kernel/src/cap/space.rs ONLY -- the three post-mint
+interrupt_msi_bind refusal arms (:5554/:5580/:5599 at BASE). Each keeps the
+verbatim false-release serial residue log and moves the existing
+msi_vector_free(vector) under the release==true else:
+
+  if !crate::iommu::release_msi_route(&route) {
+      crate::serial_println!("[CAP] msi unwind residue: route release miss at vector={vector}");
+  } else {
+      crate::syscall::msi_vector_free(vector);
+  }
+
+No pre-mint / success-arm changes; no false free outside else; cnode/CDT/
+BOUND cleanup + per-arm error variant verbatim. release=false retains the
+stale route's reserved vector fail-closed (leak tradeoff: retained, not
+recovered -- honest, no leak-free claim).
+
+Host gate (verbatim):
+
+  cd /home/ubuntu && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=/tmp/veridian-corr-capu \
+    CARGO_TARGET_DIR=<isolated> \
+    cargo test --manifest-path /tmp/veridian-corr-capu/kernel/tests/r01a-host/Cargo.toml \
+    --lib r_corr_w25_cap_unwind -- --test-threads=1
+
+RUST_MIN_STACK>=8MiB required (lib.rs stack floor); cwd outside the repo
+(E0152). Result: 12 passed / 0 failed.
+
+  mod tests        4: corr_arms_healed (per-arm else leg, comment-stripped),
+                     corr_scope_confined_to_cap_space_and_records
+                     (BASE..CONTENT_HEAD allowlist, git-status gated +
+                     CURRENT_TIP..HEAD kernel/src == [cap/space.rs]),
+                     lib_and_records_admits, census_cells_live
+  mod extracted    6: unwind_arm{1,2,3}_{insert,insert_derived_cap,bind_cap}
+                     x {true_frees,false_retains} -- source-extracted authored
+                     unwind suffix, parity + drift refusal, 1:1 transcription
+                     under adapters (release verdict = controlled parameter,
+                     free leg = REAL msi_vector_free, Ev trace asserts the
+                     exact authored serial literal once + returned Err token)
+  mod reachability 2: reach_insert_derived_cap_cdt_exhaustion +
+                     reach_bind_cap_capacity_exceeded (real-caller true-leg
+                     refusal exercises ported from the audit pin)
+
+Negative control (uncommitted, separate worktree /tmp/veridian-capu-corr-mut
+= content commit 884b225c3 detached, the three guards reverted to
+unconditional free, current pin file copied in): FAILS
+unwind_arm{1,2,3}_*_false_retains + corr_arms_healed (heal absent) --
+plus census_cells_live + corr_scope_* which read worktree state
+(mutation HEAD predates the b28d9e34f merge: rows 1_259 vs 1_262, live
+arm sees sched.rs). GREEN: the three true controls + both native-caller
+refusals + lib_and_records_admits. Never pushed; no #[ignore], no
+weakened asserts.
+
+Armed defect pin: r_w25_audit_cap_unwind::defect_capunwind (PR #850) flips
+green when the healed space.rs is present (verified by copying the file
+into the audit worktree; audit pin run stays against its own records, no
+all-11 claim against this branch -- it does not carry #850 records).
+
+Paired suites (immutable worktrees, identical flags --test-threads=1,
+RUST_MIN_STACK=16777216, /home/ubuntu cwd):
+  BASE  b28d9e34f detached /tmp/veridian-capu-base
+  HEAD  this branch detached-check equivalent /tmp/veridian-corr-capu
+  --lib interrupt: 39p/15f on both; failed-name sets comm-identical
+  --lib msi:       59p/17f on both; failed-name sets comm-identical
+  raw tails: corr-cap-unwind/{interrupt,msi}-{base,head}.log
+
+Gates: cargo check -p veridian-kernel rc0 (default + --features
+iommu-program); bash tools/check-abi-freeze.sh PASS; rustfmt --edition 2021
+own files rc0; whole-file rustfmt --check kernel/src/cap/space.rs NOT rc0 --
+identical 179-diff set to b28d9e34f baseline, every changed position a +3
+shift of the heal insertions (no foreign formatting normalized).
+
+CI: 18/18 checks red on this PR class repo-wide; job logs return
+BlobNotFound -- cause UNVERIFIED (no green claim, no infrastructure
+causality claim). Verbatim paragraph retained in the PR body.
