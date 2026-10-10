@@ -14,3 +14,7 @@ Gate 3: rustfmt --edition 2021 kernel/tests/r01a-host/src/r_rev_corr_affinity_wa
 -> clean (no diff outside lane file; cargo fmt NOT run; lib.rs untouched by fmt)
 
 Gate 4: US-ASCII -- authored files verified ascii-clean by rev_corr_bookkeeping_and_ascii.
+
+POST-FREEZE tail (LANE_HEAD = fd01a9dc9aa97cde0bc7f8876f88f822e64fb363):
+  test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 15435 filtered out;
+  finished in 3.96s

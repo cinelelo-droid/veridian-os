@@ -186,7 +186,7 @@ const INTEG_HEALS: &str = "2fcdfc2094a6be8e3670163d34f7918db88260ed";
 const REVIEW_TIP: &str = "185e6acc2e4860c6407f970b102a93cb3b8fed83";
 
 const BASE: &str = "185e6acc2e4860c6407f970b102a93cb3b8fed83";
-const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+const LANE_HEAD: &str = "fd01a9dc9aa97cde0bc7f8876f88f822e64fb363";
 
 const GITIGNORE: &str = ".gitignore";
 const TRACK_U: &str = "TRACK-U-NATIVE-USERLAND.md";
