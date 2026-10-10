@@ -1,0 +1,80 @@
+f-vl2-2-inject-dest-gate — heal lane command log
+================================================
+Frozen BASE (tip at branch time): 7926c02b4cb20a3dd7487980437fcf5a100bf121
+Branch: devin/1791684000-f-vl2-2-inject-dest-gate
+Production surface: kernel/src/vm.rs VmObject::inject_interrupt ONLY.
+
+The defect (F-VL2-2, minted in PR #848 w25-audit-vm-lifecycle2):
+designate-kick latches `inject_dest`; the unconditional
+`pending_dest = self.take_inject_dest()` inside `inject_interrupt`
+consumed the designation on EVERY commit class, including <32
+exception-class commits that cannot deliver it. A <32 commit on an
+empty latch ate the hint; the next >=32 commit broadcast instead of
+targeting the designated slot.
+
+Heal: `pending_dest = if vector >= 32 { self.take_inject_dest() } else { None };`
+- >=32 commits consume the designation into pending_dest (unchanged).
+- <32 commits stage None and leave inject_dest latched.
+- take_inject_dest semantics, occupancy, latch shape, consume arms,
+  reset policy, door bodies: all untouched.
+
+Witnesses (r_f_vl2_2_inject_dest_gate.rs, real vcpu_kick +
+vm_inject_interrupt door bodies, ModelOnly fixtures, TEST_LOCK):
+  f_vl2_2_exception_commit_preserves_designation_then_delivers
+  f_vl2_2_directed_commit_consumes_designation
+  f_vl2_2_undesignated_commit_stays_broadcast
+  f_vl2_2_occupied_refusal_preserves_surviving_hint
+  f_vl2_2_threshold_31_preserves_32_consumes
+  f_vl2_2_demotable_exception_keeps_latched_dest
+  f_vl2_2_consume_gated_on_deliverable_class (source pin)
+
+Commands (cwd /tmp, RUST_MIN_STACK=16777216,
+R01A_HOST_REPO_ROOT=<wt>, CARGO_TARGET_DIR=<isolated>):
+  cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml \
+    --lib r_f_vl2_2_inject_dest_gate                       -> 7/7 PASS (head)
+  cargo test ... --lib r_f_vl2_2_inject_dest_gate \
+    -- --test-threads=1                                    -> serial same
+  per-test fresh process on negative-control WT /tmp/vl2-neg
+  (BASE 7926c02b4 = unconditional take, uncommitted):
+    exception_preserves FAIL :159 (pending_dest staged Some(0))
+    occupied_refusal     FAIL :253 (hint eaten at first <32 commit)
+    threshold_31_32      FAIL :285 (31 consumes on base)
+    consume_gated pin    FAIL :352 (gate absent on base)
+    directed_commit      PASS (control)
+    undesignated_bcast   PASS (control)
+    demotable_exception  PASS (control)
+
+Neighbor suites (fix head vs bare tip 7926c02b4, --test-threads=1):
+  r_vmm_corr                  11/11 pass
+  r_w25_vcpu_inject           14/14 pass
+  r_corr_w25_vcpu_inject       5/5  pass
+  r_w25_irq_delivery_fixes    8/1f  (irq7_designation_channel_wired
+                                   :322 — lexical record pin asserts
+                                   the healed literal; foreign owner
+                                   re-aims on integration)
+  r_w25_inj_fixes             2/5f  (f_inj_4 :234 real flip — record
+                                   pin detects the heal; :104
+                                   extractor + :329 scope fail
+                                   identically on base, preexisting)
+  r_w17_inject_starvation     8/1f  (frozen_consume :399 — identical
+                                   on base, preexisting)
+  r_rev_w17_inject_starvation 8/4f  (identical on base, preexisting)
+  r_w19_vm_reset_op          15/2f  (identical on base, preexisting)
+  r_rev_w19_vm_reset_op      12/1f  (review_bookkeeping :589 —
+                                   asserts no uncommitted production
+                                   bytes; self-heals post-commit)
+  r_ext_event_injection       2/15f (identical on base, preexisting)
+  r_deep_interrupt_audit      2/13f (identical on base, preexisting)
+  r_corr_w25_vcpu_lifecycle_order 6/3f (corr_window_scope :464 —
+                                   asserts untracked surfaces vs its
+                                   declared lane list; self-heals
+                                   post-commit)
+
+No full-host paired run: one-if heal; affected filters frozen and
+compared base-vs-head (above). Runtime door/SMP/hardware not claimed:
+witnesses run door bodies on host ModelOnly fixtures; the run-arm
+consume is replayed verbatim on the same latch cells.
+
+CI: backend suite runs 18/18 red on all current PRs with BlobNotFound
+job logs — cause UNKNOWN, not asserted ambient or preexisting; PR is
+not CI-green.
