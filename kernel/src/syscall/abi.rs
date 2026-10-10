@@ -1084,12 +1084,16 @@ pub static BOUND_INTERRUPTS: Mutex<[Option<BoundInterrupt>; BOUND_INTERRUPTS_MAX
 /// (F-SB2-3: the sole producer — there is no ISR producer); the two
 /// syscall-side release paths (`unbind_irq_lines_for_claim`,
 /// `reap_dead_bound_interrupts`) and `drain_orphaned_msi_routes`
-/// release them, so the band slot + authored IRTE + reserved vector
-/// return to circulation on the next teardown/reap pass instead of
-/// leaking forever (and a try-lock-failed quiesce's present bit is
-/// cleared by the deferred unprogram — never left live). The queue's
-/// own guard is a leaf lock (push/swap only); the release's
-/// `SMOKE_MANAGER` take lands on the drain side, outside this hold.
+/// release them on the next teardown/reap pass under the
+/// `release_msi_route` verdict — on `true` the band slot + authored
+/// IRTE + reserved vector all return to circulation; on `false` they
+/// are deliberately NOT recycled (owner-mismatch: the re-minted
+/// binding owns slot and vector, nothing is freed; IEC-failure: the
+/// callee freed the band slot, but the vector stays reserved and the
+/// authored entry may still be cached — leak-by-design, fail-closed).
+/// The queue's own guard is a leaf lock (push/swap only); the
+/// release's `SMOKE_MANAGER` take lands on the drain side, outside
+/// this hold.
 ///
 /// class2-r3 (R-CLASS2-R2-1-2): the queue's capacity, derived from the
 /// registry's bound — the depth ≥ slots invariant is structural (a
@@ -1129,7 +1133,9 @@ pub static ORPHANED_MSI_ROUTES: Mutex<heapless::Vec<MsiRoute, ORPHANED_MSI_ROUTE
 
 /// class2-r2 (R-CLASS2-CORR-1-2): park an evicted route for deferred
 /// release — the thread-side evict sweep hands it here;
-/// `drain_orphaned_msi_routes` frees it on the next syscall-side pass.
+/// `drain_orphaned_msi_routes` releases it on the next syscall-side
+/// pass under the `release_msi_route` verdict (a `false` verdict
+/// keeps the vector reserved rather than freed).
 pub(crate) fn orphan_msi_route(route: MsiRoute) {
     // The queue's capacity IS the registry's bound and a registered
     // route is orphaned at most once (the evict gate) — a failed push
@@ -1154,14 +1160,17 @@ pub(crate) fn orphaned_msi_routes_dropped() -> u64 {
     ORPHANED_MSI_ROUTES_DROPPED.load(core::sync::atomic::Ordering::Relaxed)
 }
 
-/// class2-r2 (R-CLASS2-CORR-1-2): release every parked route —
-/// authored IRTE unprogrammed (`release_msi_route` clears P under
-/// SMOKE_MANAGER, covering a try-lock-failed quiesce), band slot freed
-/// (owner tag cleared), reserved vector freed. The orphan guard is
-/// dropped before the nested takes so the producer's leaf push stays
-/// leaf; on the syscall side the swap hold runs inside
-/// `without_interrupts`, matching the IRQ-atomic shape of every
-/// `BOUND_INTERRUPTS`-adjacent hold.
+/// class2-r2 (R-CLASS2-CORR-1-2): release every parked route under
+/// the `release_msi_route` verdict — on `true` the authored IRTE is
+/// unprogrammed (P cleared under SMOKE_MANAGER, covering a
+/// try-lock-failed quiesce), the band slot freed (owner tag cleared),
+/// and the reserved vector freed; the `false` cases in the next
+/// paragraph keep the vector reserved (and on IEC-failure the
+/// authored entry may remain cached — the residue is serial-logged
+/// by the callee). The orphan guard is dropped before the nested
+/// takes so the producer's leaf push stays leaf; on the syscall side
+/// the swap hold runs inside `without_interrupts`, matching the
+/// IRQ-atomic shape of every `BOUND_INTERRUPTS`-adjacent hold.
 ///
 /// class2-r3 (R-CLASS2-R2-1-1): `release_msi_route` returns the release
 /// verdict — `false` means either the band slot's owner tag no longer

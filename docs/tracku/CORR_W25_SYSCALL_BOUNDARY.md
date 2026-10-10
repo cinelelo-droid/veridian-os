@@ -1,8 +1,12 @@
 # CORR_W25_SYSCALL_BOUNDARY — corrective lane for F-SB2-1 / F-SB2-3 / F-SB2-4
 
-Corrective leg at `wave1/integration` tip
-`4128429c815de1c340fc09ccda81e1f3d194062c` (branch
-`devin/1791665375-w25-corr-syscall-boundary`), healing three of the four
+Corrective leg on branch `devin/1791665375-w25-corr-syscall-boundary`,
+cut at `wave1/integration` tip
+`4128429c815de1c340fc09ccda81e1f3d194062c` and since union-merged with
+the records-only tip `bed02437b5272121e0bd2ccb6c01b7ca654ed47a` — the
+latter is the effective diff base (the frozen scope window measures
+`bed02437b..CONTENT_HEAD`); `4128429c8` stays the original cut/paired
+attribution tip. Healing three of the four
 OPEN findings minted by the records-only audit
 `w25-audit-syscall-boundary2` (PR #841 — **must land first**: the
 F-SB2-* ledger rows, the defect pins, and the expected-red classes all
@@ -66,8 +70,11 @@ reachable-Err-gate confirmation. Per-arm honesty: `SYS_INTERRUPT_BIND`
 serialization (theoretical / injected-only); `insert_derived_cap` Err,
 ownership-bind `CapacityFull`, and an IEC-failure verdict inside
 `release_msi_route` are the real candidates to confirm. This lane makes
-no "all callers safe" claim, and F-SB2-4 stays `OPEN` in the global
-ledger until that review lands.
+no "all callers safe" claim. F-SB2-4 stays `OPEN` until THIS abi.rs
+heal itself integrates (its scope is the two ABI callers — nothing more
+closes it); the cap/space unwind arms are tracked separately as
+F-SB2-5, and neither this review nor #846's integration closes that
+separate finding.
 
 Cross-seam follow-up (also deferred, verified at `4128429c8`, dedupe
 vs F-IO-*/F-IOMMU-* pending): `cap/space.rs:5491` frees the vector on
@@ -135,12 +142,15 @@ No runtime change to the drain; `without_interrupts` retained.
   allowlist; git-error status checked before parsing) plus four
   **behavioral** pins driving the real callers end-to-end on host:
   `unbind_irq_lines_for_claim` and `reap_dead_bound_interrupts`, each
-  with a minted binding — release `true` frees the vector
-  (`msi_vector_allocated_count` 1→0, `is_allocated` flips), release
-  `false` via a stamped owner-mismatch on the band slot (re-minted
-  iommu manager; contractual proxy for the false verdict — no
-  dynamic-IEC claim on host) retains it (count stays 1) while the
-  binding is still evicted. Fixtures reuse the class2 machinery
+  with minted bindings — release `true` frees the vector
+  (`msi_vector_allocated_count` 1→0, `is_allocated` flips); release
+  `false` via a REAL stamped owner-mismatch — the minted route's band
+  slot is released (vector kept reserved), then a second bind re-mints
+  the SAME index under a new owner tag (index/tag asserted equal/
+  different, the stale route's direct `release_msi_route` observed
+  `false`; contractual proxy, no dynamic-IEC claim on host) — retains
+  the stale vector (count 2→1) while both bindings still evict and the
+  re-minted route releases `true`. Fixtures reuse the class2 machinery
   (`test_install_iommu_unit`, `test_reset_iommu_manager`, CDT/claim/
   door-MCFG installs) under `HARNESS_TEST_LOCK` with full reset; the
   `None`-msi INTx leg is untouched (IOAPIC path is `target_os` gated).

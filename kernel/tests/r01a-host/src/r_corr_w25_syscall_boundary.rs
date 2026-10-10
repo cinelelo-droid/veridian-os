@@ -27,7 +27,7 @@ use crate::source_pins::{read_anchor, repo_root};
 /// never `HEAD`, so foreign integration rows merged on top stay
 /// outside the asserted window.
 const CONTENT_HEAD_PENDING: &str = "PENDING_CONTENT_HEAD";
-const CONTENT_HEAD: &str = "105bf0b3a1312fb9b38ddc93ad47519b0f0439d6";
+const CONTENT_HEAD: &str = "PENDING_CONTENT_HEAD";
 
 /// `//` line comments stripped -- prose can never satisfy a needle.
 fn strip_line_comments(body: &str) -> String {
@@ -353,7 +353,9 @@ mod behavior {
     /// Resets every shared surface this pin touches, on entry and
     /// exit: ownership, claim device tree, registry, orphan queue,
     /// the real MSI vector pool, CDT, iommu manager, and the door
-    /// MCFG.
+    /// MCFG. Honest limit: `BOOT_INFO` is re-seeded per `claim_space`
+    /// and left installed on drop (the sibling harness convention --
+    /// no pre-existing value exists to restore under this suite).
     struct MsiFixture;
     impl MsiFixture {
         fn setup() -> Self {
@@ -381,6 +383,7 @@ mod behavior {
             }
             crate::iommu::test_reset_iommu_manager();
             crate::pci::ecam::reset_door_mcfg();
+            CDT.lock().init(2048);
         }
     }
 
@@ -434,61 +437,141 @@ mod behavior {
             .expect("target cap in caller root");
         (space, root, caller_cap, target)
     }
-
-    /// Mint a live claim + notification + covering unit + real MSI
-    /// binding through `interrupt_msi_bind`; returns
+    /// Mint a live claim + notification + real MSI binding through
+    /// `interrupt_msi_bind` against the already-installed covering
+    /// unit; returns
     /// `(claim_gen, outcome)` with the binding registered in
-    /// `BOUND_INTERRUPTS`.
+    /// `BOUND_INTERRUPTS`. `notif_slot`/`out_slot` pick the target
+    /// CNode slots so a second binding can coexist on the same claim.
     fn minted_binding(
         space: &mut CapabilitySpace,
         caller_cap: &Capability,
         target: u64,
+        claim_gen: Option<u32>,
+        notif_slot: u64,
+        out_slot: u64,
+        table_index: u64,
     ) -> (u32, crate::cap::space::MsiBindOutcome) {
         let target_handle = space
             .test_handle_for(CapType::CNode, target)
             .expect("target handle");
-        let claim_gen = space
-            .device_claim(
-                caller_cap,
-                claim_target(MSI_BDF),
-                TARGET_CPTR,
-                BASE_SLOT,
-                0,
-                ANCHOR_SLOT,
-            )
-            .expect("claim succeeds");
-        assert_eq!(
-            ownership::claim_state(&dev(MSI_BDF)),
-            Some(ClaimRecordState::Live),
-            "claim must publish a live record"
-        );
+        let claim_gen = match claim_gen {
+            Some(generation) => generation,
+            None => {
+                let generation = space
+                    .device_claim(
+                        caller_cap,
+                        claim_target(MSI_BDF),
+                        TARGET_CPTR,
+                        BASE_SLOT,
+                        0,
+                        ANCHOR_SLOT,
+                    )
+                    .expect("claim succeeds");
+                assert_eq!(
+                    ownership::claim_state(&dev(MSI_BDF)),
+                    Some(ClaimRecordState::Live),
+                    "claim must publish a live record"
+                );
+                generation
+            }
+        };
         space
-            .test_create_notification(target, NOTIF_SLOT as usize)
+            .test_create_notification(target, notif_slot as usize)
             .expect("notification install");
-        install_covering_unit(0xC0, 0x100);
         let outcome = space
-            .interrupt_msi_bind(target_handle, BASE_SLOT, 0, NOTIF_SLOT, 0xABCD, OUT_SLOT)
+            .interrupt_msi_bind(
+                target_handle,
+                BASE_SLOT,
+                table_index,
+                notif_slot,
+                0xABCD,
+                out_slot,
+            )
             .expect("bind mints");
         (claim_gen, outcome)
     }
 
-    /// Forge a `release_msi_route` owner-mismatch verdict: re-mint the
-    /// iommu manager so the band slot's stamped owner no longer equals
-    /// the route's `irte_owner_tag`. This is the CONTRACTUAL proxy for
-    /// the false verdict -- it exercises the exact production `false`
-    /// arm (early return, nothing freed) without claiming a dynamic
-    /// IEC failure on host.
-    fn remint_iommu_unit() {
-        install_covering_unit(0xC0, 0x100);
+    /// The `MsiRoute` a registered binding carries (irq == vector for
+    /// MSI binds) -- read straight out of `BOUND_INTERRUPTS`.
+    fn route_of(vector: u16) -> crate::syscall::MsiRoute {
+        BOUND_INTERRUPTS
+            .lock()
+            .iter()
+            .filter_map(|entry| entry.as_ref())
+            .find(|bound| bound.irq == vector)
+            .and_then(|bound| bound.msi)
+            .expect("binding registered")
+    }
+
+    /// Forge a REAL owner-mismatch verdict (never a manager restart --
+    /// `IrteBand::new` restarts `stamp_seq` and would only observe
+    /// `owner == None` on an empty slot): release the minted route's
+    /// band slot WITHOUT freeing its vector, then mint a second
+    /// binding on the same claim -- `alloc_stamped` re-uses the freed
+    /// index under a new owner tag. Asserts same index / different
+    /// tag and observes the direct `release_msi_route == false`
+    /// verdict on the stale route -- the contractual proxy for the
+    /// false arm (early return, nothing freed), with no dynamic-IEC
+    /// claim made on host. Returns the second binding's outcome.
+    fn forge_owner_mismatch(
+        space: &mut CapabilitySpace,
+        caller_cap: &Capability,
+        target: u64,
+        claim_gen: u32,
+        first: &crate::cap::space::MsiBindOutcome,
+    ) -> crate::cap::space::MsiBindOutcome {
+        let stale = route_of(first.vector);
+        // Live-path release on the minted route frees ONLY the band
+        // slot; the caller contract leaves the vector reserved here.
+        assert!(
+            crate::iommu::release_msi_route(&stale),
+            "live-path release must succeed before the forge"
+        );
+        let (_generation, second) = minted_binding(
+            space,
+            caller_cap,
+            target,
+            Some(claim_gen),
+            NOTIF_SLOT + 1,
+            OUT_SLOT + 1,
+            1,
+        );
+        let reminted = route_of(second.vector);
+        assert_eq!(
+            reminted.irte_index, stale.irte_index,
+            "the second bind must re-mint the SAME freed band index"
+        );
+        assert_ne!(
+            reminted.irte_owner_tag, stale.irte_owner_tag,
+            "the re-minted slot must carry a NEW owner tag"
+        );
+        // The stale route now observes the documented false verdict:
+        // the slot's live owner is `Some(reminted tag)` -- a different
+        // owner, not an empty slot.
+        assert!(
+            !crate::iommu::release_msi_route(&stale),
+            "stale route must observe owner-mismatch false"
+        );
+        second
     }
 
     /// `release == true`: claim teardown frees the band vector.
     #[test]
     fn sb2_4_unbind_true_release_frees_vector() {
-        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _g = TEST_LOCK.lock().expect("HARNESS_TEST_LOCK poisoned");
         let _f = MsiFixture::setup();
         let (mut space, _root, caller_cap, target) = claim_space();
-        let (claim_gen, outcome) = minted_binding(&mut space, &caller_cap, target);
+        install_covering_unit(0xC0, 0x100);
+        let (claim_gen, outcome) = minted_binding(
+            &mut space,
+            &caller_cap,
+            target,
+            None,
+            NOTIF_SLOT,
+            OUT_SLOT,
+            0,
+        );
         assert_eq!(msi_vector_allocated_count(), 1);
         assert!(msi_vector_is_allocated(outcome.vector));
 
@@ -505,38 +588,64 @@ mod behavior {
         assert!(!msi_vector_is_allocated(outcome.vector));
     }
 
-    /// `release == false` (stamped owner-mismatch proxy): claim
-    /// teardown still evicts the binding but must NOT free the vector.
+    /// `release == false` (real stamped owner-mismatch): claim teardown
+    /// still evicts BOTH bindings but must NOT free the stale vector --
+    /// the re-minted one frees normally.
     #[test]
     fn sb2_4_unbind_false_release_retains_vector() {
-        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _g = TEST_LOCK.lock().expect("HARNESS_TEST_LOCK poisoned");
         let _f = MsiFixture::setup();
         let (mut space, _root, caller_cap, target) = claim_space();
-        let (claim_gen, outcome) = minted_binding(&mut space, &caller_cap, target);
+        install_covering_unit(0xC0, 0x100);
+        let (claim_gen, first) = minted_binding(
+            &mut space,
+            &caller_cap,
+            target,
+            None,
+            NOTIF_SLOT,
+            OUT_SLOT,
+            0,
+        );
         assert_eq!(msi_vector_allocated_count(), 1);
 
-        remint_iommu_unit();
+        let second = forge_owner_mismatch(&mut space, &caller_cap, target, claim_gen, &first);
+        assert_eq!(msi_vector_allocated_count(), 2);
+
         let evicted = crate::syscall::unbind_irq_lines_for_claim(dev(MSI_BDF), claim_gen);
         assert!(
-            evicted.iter().any(|irq| *irq == outcome.vector),
-            "the minted binding must still be evicted on verdict=false"
+            evicted.iter().any(|irq| *irq == first.vector)
+                && evicted.iter().any(|irq| *irq == second.vector),
+            "both claim bindings must be evicted: {evicted:?}"
         );
         assert_eq!(
             msi_vector_allocated_count(),
             1,
-            "release=false must retain the vector (fail-closed)"
+            "release=false must retain the stale vector (fail-closed)"
         );
-        assert!(msi_vector_is_allocated(outcome.vector));
+        assert!(msi_vector_is_allocated(first.vector));
+        assert!(
+            !msi_vector_is_allocated(second.vector),
+            "the live re-minted route must still release true"
+        );
     }
 
     /// `release == true`: the dead-notification reap frees the band
     /// vector under the registry hold.
     #[test]
     fn sb2_4_reap_true_release_frees_vector() {
-        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _g = TEST_LOCK.lock().expect("HARNESS_TEST_LOCK poisoned");
         let _f = MsiFixture::setup();
         let (mut space, _root, caller_cap, target) = claim_space();
-        let (_claim_gen, outcome) = minted_binding(&mut space, &caller_cap, target);
+        install_covering_unit(0xC0, 0x100);
+        let (_claim_gen, outcome) = minted_binding(
+            &mut space,
+            &caller_cap,
+            target,
+            None,
+            NOTIF_SLOT,
+            OUT_SLOT,
+            0,
+        );
         assert_eq!(msi_vector_allocated_count(), 1);
 
         {
@@ -558,33 +667,50 @@ mod behavior {
         assert!(!msi_vector_is_allocated(outcome.vector));
     }
 
-    /// `release == false` (stamped owner-mismatch proxy): the reap
-    /// still evicts the dead binding but must NOT free the vector.
+    /// `release == false` (real stamped owner-mismatch): the reap
+    /// still evicts BOTH dead bindings but must NOT free the stale
+    /// vector -- the re-minted one frees normally.
     #[test]
     fn sb2_4_reap_false_release_retains_vector() {
-        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _g = TEST_LOCK.lock().expect("HARNESS_TEST_LOCK poisoned");
         let _f = MsiFixture::setup();
         let (mut space, _root, caller_cap, target) = claim_space();
-        let (_claim_gen, outcome) = minted_binding(&mut space, &caller_cap, target);
+        install_covering_unit(0xC0, 0x100);
+        let (_claim_gen, first) = minted_binding(
+            &mut space,
+            &caller_cap,
+            target,
+            None,
+            NOTIF_SLOT,
+            OUT_SLOT,
+            0,
+        );
         assert_eq!(msi_vector_allocated_count(), 1);
 
-        {
+        let second = forge_owner_mismatch(&mut space, &caller_cap, target, _claim_gen, &first);
+        assert_eq!(msi_vector_allocated_count(), 2);
+
+        for slot in [NOTIF_SLOT, NOTIF_SLOT + 1] {
             let notif = space
-                .test_slot_cap(target, NOTIF_SLOT as usize)
+                .test_slot_cap(target, slot as usize)
                 .expect("notification cap");
             CDT.lock().revoke(notif.cdt_node);
         }
-        remint_iommu_unit();
         let evicted = crate::syscall::reap_dead_bound_interrupts();
         assert!(
-            evicted.iter().any(|irq| *irq == outcome.vector),
-            "the dead binding must still be reaped on verdict=false"
+            evicted.iter().any(|irq| *irq == first.vector)
+                && evicted.iter().any(|irq| *irq == second.vector),
+            "both dead bindings must be reaped: {evicted:?}"
         );
         assert_eq!(
             msi_vector_allocated_count(),
             1,
-            "release=false must retain the vector (fail-closed)"
+            "release=false must retain the stale vector (fail-closed)"
         );
-        assert!(msi_vector_is_allocated(outcome.vector));
+        assert!(msi_vector_is_allocated(first.vector));
+        assert!(
+            !msi_vector_is_allocated(second.vector),
+            "the live re-minted route must still release true"
+        );
     }
 }
