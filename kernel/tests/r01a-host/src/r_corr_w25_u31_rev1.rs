@@ -52,7 +52,7 @@ mod tests {
     /// lane window `LANE_FORK..LANE_HEAD`, never a moving HEAD or a
     /// merge-base. Frozen to this lane's records-commit sha at the
     /// freeze commit.
-    const LANE_HEAD: &str = "c0b84814f9c9d1cbbbe2cf68de7a6567ad7aa060";
+    const LANE_HEAD: &str = "ec319f2e0694fc33bd2897d3874bcdbef7681abb";
     /// The integration tip this lane branched off --
     /// `wave1/integration` at dispatch (`f2f7bed5a`, already
     /// carrying the rev-corr-vmx-rip-order merge).
