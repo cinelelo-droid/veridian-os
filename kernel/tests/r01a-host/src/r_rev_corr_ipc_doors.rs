@@ -805,13 +805,13 @@ mod r_rev_corr_ipc_doors {
         let tracker = read_anchor(TRACKER);
         let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
         assert_eq!(
-            rows, 1_234, /* Re-aim (merge-rev-corr-ipc-doors): 1_232 -> 1_234 (+2 rev-corr rows landed between lane measure and merge) */
+            rows, 1_235, /* Re-aim (merge-rev-corr-vcpu-pending-relatch): 1_234 -> 1_235 */ /* Re-aim (merge-rev-corr-ipc-doors): 1_232 -> 1_234 (+2 rev-corr rows landed between lane measure and merge) */
             "TRACK-U row census drifted -- expected +1 rev-corr row"
         );
         let lib = read_anchor(LIB_RS);
         let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
         assert_eq!(
-            decls, 1_448, /* Re-aim (merge-rev-corr-ipc-doors): 1_446 -> 1_448 (+2 rev-corr decls landed between lane measure and merge) */
+            decls, 1_449, /* Re-aim (merge-rev-corr-vcpu-pending-relatch): 1_448 -> 1_449 */ /* Re-aim (merge-rev-corr-ipc-doors): 1_446 -> 1_448 (+2 rev-corr decls landed between lane measure and merge) */
             "lib.rs decl census drifted -- expected +1 rev-corr decl"
         );
         let mut sites = 0usize;
@@ -834,7 +834,7 @@ mod r_rev_corr_ipc_doors {
              re-verifier name + the sites-loop needle + the git-grep needle \
              + the self-count needle + this assert's message literal"
         );
-        assert_eq!(sites, 1_487 + mine, /* Re-aim (merge-rev-corr-ipc-doors): base 1_473 -> 1_487 (+8 lsr-doccell +6 ipc-pairing pin occurrences landed between lane measure and merge) */ "defect-site census drifted");
+        assert_eq!(sites, 1_492 + mine, /* Re-aim (merge-rev-corr-vcpu-pending-relatch): base 1_487 -> 1_492 (+5 r_rev_corr_vcpu_pending_relatch pin occurrences) */ /* Re-aim (merge-rev-corr-ipc-doors): base 1_473 -> 1_487 (+8 lsr-doccell +6 ipc-pairing pin occurrences landed between lane measure and merge) */ "defect-site census drifted");
         let loc = dir_loc(&repo_root().join("kernel/src"));
         assert_eq!(loc, 174_754, "kernel/src loc census drifted");
     }

@@ -718,7 +718,7 @@ mod r_rev_corr_cap_lifecycle_rev {
         let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
         assert_eq!(
             rows,
-            1_234, /* Re-aim (merge-rev-corr-ipc-doors): 1_233 -> 1_234 */ /* Re-aim (merge-rev-corr-lsr-doccell): 1_232 -> 1_233 */ /* Re-aim (merge-rev-corr-ipc-pairing): 1_231 -> 1_232 */ /* Re-aim (merge-rev-corr-cap-lifecycle-rev): 1_230 -> 1_231 (+1 corr-w25-space-doors row) */
+            1_235, /* Re-aim (merge-rev-corr-vcpu-pending-relatch): 1_234 -> 1_235 */ /* Re-aim (merge-rev-corr-ipc-doors): 1_233 -> 1_234 */ /* Re-aim (merge-rev-corr-lsr-doccell): 1_232 -> 1_233 */ /* Re-aim (merge-rev-corr-ipc-pairing): 1_231 -> 1_232 */ /* Re-aim (merge-rev-corr-cap-lifecycle-rev): 1_230 -> 1_231 (+1 corr-w25-space-doors row) */
             /* Re-aim (rev-corr-cap-lifecycle-rev post-merge-2): +1 corr-w25-vmx-rip-order row */
             "TRACK-U row census drifted -- expected +1 rev-corr row"
         );
@@ -726,7 +726,7 @@ mod r_rev_corr_cap_lifecycle_rev {
         let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
         assert_eq!(
             decls,
-            1_448, /* Re-aim (merge-rev-corr-ipc-doors): 1_447 -> 1_448 */ /* Re-aim (merge-rev-corr-lsr-doccell): 1_446 -> 1_447 */ /* Re-aim (merge-rev-corr-ipc-pairing): 1_445 -> 1_446 */ /* Re-aim (merge-rev-corr-cap-lifecycle-rev): 1_444 -> 1_445 (+1 corr-w25-space-doors decl) */
+            1_449, /* Re-aim (merge-rev-corr-vcpu-pending-relatch): 1_448 -> 1_449 */ /* Re-aim (merge-rev-corr-ipc-doors): 1_447 -> 1_448 */ /* Re-aim (merge-rev-corr-lsr-doccell): 1_446 -> 1_447 */ /* Re-aim (merge-rev-corr-ipc-pairing): 1_445 -> 1_446 */ /* Re-aim (merge-rev-corr-cap-lifecycle-rev): 1_444 -> 1_445 (+1 corr-w25-space-doors decl) */
             /* Re-aim (rev-corr-cap-lifecycle-rev post-merge-2): +1 corr-w25-vmx-rip-order decl */
             "lib.rs decl census drifted -- expected +1 rev-corr decl"
         );
@@ -752,7 +752,7 @@ mod r_rev_corr_cap_lifecycle_rev {
         );
         // Re-aim (rev-corr-cap-lifecycle-rev post-merge-2): site base
         // 1_462 -> 1_466 across corr-w25-vcpu-pending-relatch + corr-w25-vmx-rip-order.
-        assert_eq!(sites, 1_487 + mine /* Re-aim (merge-rev-corr-ipc-doors): base 1_482 -> 1_487 (+5 r_rev_corr_ipc_doors pin occurrences) */ /* Re-aim (merge-rev-corr-lsr-doccell): base 1_474 -> 1_482 (+8 r_rev_corr_lsr_doccell pin occurrences) */ /* Re-aim (merge-rev-corr-ipc-pairing): base 1_468 -> 1_474 (+6 r_rev_corr_ipc_pairing pin occurrences) */, "defect-site census drifted"); /* Re-aim (merge-rev-corr-cap-lifecycle-rev): base 1_466 -> 1_468 (+2 r_corr_w25_space_doors pin occurrences) */
+        assert_eq!(sites, 1_492 + mine /* Re-aim (merge-rev-corr-vcpu-pending-relatch): base 1_487 -> 1_492 (+5 r_rev_corr_vcpu_pending_relatch pin occurrences) */ /* Re-aim (merge-rev-corr-ipc-doors): base 1_482 -> 1_487 (+5 r_rev_corr_ipc_doors pin occurrences) */ /* Re-aim (merge-rev-corr-lsr-doccell): base 1_474 -> 1_482 (+8 r_rev_corr_lsr_doccell pin occurrences) */ /* Re-aim (merge-rev-corr-ipc-pairing): base 1_468 -> 1_474 (+6 r_rev_corr_ipc_pairing pin occurrences) */, "defect-site census drifted"); /* Re-aim (merge-rev-corr-cap-lifecycle-rev): base 1_466 -> 1_468 (+2 r_corr_w25_space_doors pin occurrences) */
         let loc = dir_loc(&repo_root().join("kernel/src"));
         // Re-aim (rev-corr-cap-lifecycle-rev post-merge-2): 174_007 +
         // corr-w25-vmx-rip-order's +28 kernel/src lines.
