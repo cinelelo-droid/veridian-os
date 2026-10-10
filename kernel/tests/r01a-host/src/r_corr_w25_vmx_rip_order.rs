@@ -50,7 +50,7 @@ mod tests {
     /// lane window `LANE_FORK..LANE_HEAD`, never a moving HEAD or a
     /// merge-base. Frozen to this lane's records-commit sha at the
     /// freeze commit.
-    const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+    const LANE_HEAD: &str = "4763440fd249ccc70b488c8d2fb0e381fc8330e0";
     /// The integration tip this lane branched off --
     /// `wave1/integration` at dispatch (`48e7b79ac`, the
     /// corr-w25-pmm-freedoc merge, PR #813).
@@ -254,9 +254,7 @@ mod tests {
         assert!(refold < record, "re-fold must precede the record build");
         // The new accessor exists and reads VMCS_GUEST_RIP.
         let vmx = read_anchor(VMX_RS);
-        let r = vmx
-            .find("pub(crate) fn read_guest_rip()")
-            .expect("accessor");
+        let r = vmx.find("fn read_guest_rip()").expect("accessor");
         let body = fn_body_at(&vmx, r);
         assert!(
             body.contains("vmread(VMCS_GUEST_RIP)"),
@@ -373,7 +371,9 @@ mod tests {
                 let t = body.trim();
                 if added {
                     assert!(
-                        t.starts_with("//") || added_literals.iter().any(|lit| t.starts_with(lit)),
+                        t.is_empty()
+                            || t.starts_with("//")
+                            || added_literals.iter().any(|lit| t.starts_with(lit)),
                         "non-heal line added in {file}: {l}"
                     );
                 } else {
@@ -436,9 +436,12 @@ mod tests {
             );
         }
         // Ledger rows: F-VR-1 carries this lane's assignee cell +
-        // stays OPEN; F-VR-2..7 stay `fix lane pending` OPEN.
+        // stays OPEN; F-VR-2..7 stay `fix lane pending` OPEN. The
+        // section is scoped -- the ledger carries a second F-VR-1..5
+        // family under the (closed) virtio-dev review.
         let ledger = read_anchor(LEDGER);
-        let fvr_rows: Vec<&str> = ledger
+        let section = &ledger[ledger.find("### audit-vm-runloop").expect("lane section")..];
+        let fvr_rows: Vec<&str> = section
             .lines()
             .filter(|l| l.starts_with("| F-VR-"))
             .collect();

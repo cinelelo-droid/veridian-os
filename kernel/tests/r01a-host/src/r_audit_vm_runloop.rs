@@ -153,7 +153,9 @@ fn lexical_recount() {
     // Deep-walk census re-derived at the pin point.
     let total: usize = SCOPE.iter().map(|p| wc_loc(&scope_text(p))).sum();
     assert_eq!(SCOPE.len(), 3);
-    assert_eq!(total, 2_305, "deep-walk census drifted");
+    // Re-aim (corr-w25-vmx-rip-order): 2_305 -> 2_322 (vmxrun.rs +17
+    // heal lines: the post-retire rip re-fold + its comment block).
+    assert_eq!(total, 2_322, "deep-walk census drifted");
 }
 
 #[test]
@@ -393,14 +395,16 @@ fn census_re_derived_at_pin_point() {
     let tracker = read_anchor(TRACKER);
     let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
     assert_eq!(
-        rows, 1_227, /* audit-vm-runloop: +1 END row over merged tip 1,224 */
+        rows, 1_228, /* audit-vm-runloop: +1 END row over merged tip 1,224 */
+        /* Re-aim (corr-w25-vmx-rip-order): 1_227 -> 1_228 (corr row landed) */
         "TRACK-U row census drifted"
     );
 
     let lib = read_anchor(LIB);
     let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
     assert_eq!(
-        decls, 1_441, /* audit-vm-runloop: +1 END decl over merged tip 1,438 */
+        decls, 1_442, /* audit-vm-runloop: +1 END decl over merged tip 1,438 */
+        /* Re-aim (corr-w25-vmx-rip-order): 1_441 -> 1_442 (corr decl landed) */
         "pub mod decl census drifted"
     );
 
@@ -415,14 +419,15 @@ fn census_re_derived_at_pin_point() {
     }
     assert_eq!(
         defect_sites,
-        1_458, /* audit-vm-runloop: +7 defect_* fns + this module's own census literal over merged tip 1,450 */
+        1_466, /* audit-vm-runloop: +7 defect_* fns + this module's own census literal over merged tip 1,450 */
+        /* Re-aim (corr-w25-vmx-rip-order): 1_458 -> 1_466 live at lane head (+4 ambient since pin + this corr pin's own 4 census literals) */
         "defect-site census drifted"
     );
 
     let src = dir_loc(&repo_root().join("kernel/src"));
     assert_eq!(
         src,
-        173_903, /* Re-aim (merge-audit-vm-runloop): 173_804 -> 173_897 (corr-w25-ipc-pairing landed +93) */ /* Re-aim (merge-corr-w25-pmm-freedoc): 173_897 -> 173_903 (+6 pmm.rs free() doc heal) */
+        173_931, /* Re-aim (merge-audit-vm-runloop): 173_804 -> 173_897 (corr-w25-ipc-pairing landed +93) */ /* Re-aim (merge-corr-w25-pmm-freedoc): 173_897 -> 173_903 (+6 pmm.rs free() doc heal) */ /* Re-aim (corr-w25-vmx-rip-order): 173_903 -> 173_931 (+28 heal lines: vmxrun +17, vmx +11) */
         /* audit-vm-runloop: zero kernel/src bytes; corr-w25-ipc-doors landed +223 */
         "kernel/src loc census drifted"
     );
