@@ -1,0 +1,69 @@
+rev-corr-pmm-cdt -- hostile review lane on wave1/integration
+Lane mark: rev-corr-pmm-cdt | Row: | rev-corr-pmm-cdt |
+Branch: rev/w25-corr-pmm-cdt-rev | Base (LANE_BASE): de7ecec04
+(wave1/integration tip, carrying the corr-w25-fix-pmm-cdt-rev merge
+8766b231b, PR #800) | Records-commit head (LANE_HEAD): patched at
+the records-pin commit | Freeze commit: patched at the records-pin
+commit
+
+Mission: hostile re-verification of the corr-w25-fix-pmm-cdt-rev
+merge 8766b231b (parents e1f8a980d integration / 5fcd3d27f corr
+tip; merge-base a4c1304d5 = the rev-fix-pmm-cdt merge, PR #795).
+Re-derive both claimed heals (F-PC-REV-1 extent oracle +
+degraded_orders record; F-PC-REV-2 retain-before-commit), the merge
+identity + union byte-honesty, the defect-flip literal honesty, and
+the integrator's census re-aim -- trusting nothing.
+
+Hostile method: every check re-derives from the tree/git objects,
+never from the lane's own prose; the merge junctions are checked
+line-exact (minus-lines classified per file); the defect flips are
+asserted against real production literals; the merge-time census
+literals are re-measured at the merge commit via git show/git grep.
+
+Verdict: SOUND -- 0c/0M/0m/2n. New findings (recorded under
+"### rev-corr-pmm-cdt findings" in docs/tracku/AUDIT_FINDINGS.md):
+  F-PC-CORR-REV-1 (n): healed free() doc residual claims
+    wrong-order frees are a caller contract unconditionally --
+    falsified post-heal except pre-finalize (pmm.rs:1319-1321).
+  F-PC-CORR-REV-2 (n): merge-caused collateral pin reds unre-aimed
+    (fix pin dma_ref_dec census 4->7; corr pin OPEN assert rotted
+    on the status stamp); the merge message cites lane-tip
+    "7/7 green", false at the merge commit.
+
+Gates (verbatim tails below; full logs under
+kernel/logs/rev-corr-pmm-cdt/):
+
+[1] cargo test --lib r_rev_corr_pmm_cdt   (own pins)
+    cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=<this worktree> \
+      CARGO_TARGET_DIR=/tmp/target-iso-rev-corr-pmm \
+      cargo test --manifest-path \
+      <this worktree>/kernel/tests/r01a-host/Cargo.toml \
+      --lib r_rev_corr_pmm_cdt
+
+[2] cargo test --lib r_rev_fix_pmm_cdt    (the healed defect pins
+    stay green at the merged tip)
+
+[3] cargo test --lib pmm_cdt              (paired: all four pmm_cdt
+    pin modules, head tree vs BASE tree, sequential)
+
+[4] cargo check --bin veridian-kernel
+
+[5] bash tools/check-abi-freeze.sh
+
+[6] rustfmt --edition 2021 kernel/tests/r01a-host/src/r_rev_corr_pmm_cdt.rs
+
+[7] US-ASCII on authored surfaces (doc + pin + sidecar whole-file;
+    lib.rs/TRACK-U/ledger lane lines).
+
+Verbatim tails:
+
+--- [1] own-suite tail (pre-freeze, LANE_HEAD pending) ---
+  running 13 tests
+  test result: FAILED. 9 passed; 4 failed; 0 ignored
+    (2 design-red defect pins F-PC-CORR-REV-1/2 + the
+     LANE_HEAD-pending records-diff pin + bookkeeping red until
+     the sidecar lands; post-freeze tail patched at commit 2)
+
+--- [2..7] post-freeze tails ---
+  patched at the records-pin commit (real numbers).

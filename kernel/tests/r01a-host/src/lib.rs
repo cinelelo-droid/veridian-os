@@ -12191,6 +12191,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev2_corr_echo_gate_defaults",
         // Re-aim (cnode-gates-d1-rev-1): review pin file admitted sorted.
         "r_rev_cnode_gates_d1",
+        "r_rev_corr_pmm_cdt", /* Re-aim (rev-corr-pmm-cdt): corr-review pin mod admitted sorted */
         "r_rev_door3_1", /* Re-aim (rev-door-3-1): review pin file admitted sorted */
         "r_rev_door_3_l1_1", /* Re-aim (rev-door-3-l1-1): re-review pin file admitted sorted */
         "r_rev_door_3_l2_1", /* Re-aim (rev-door-3-l2-1): re-review pin file admitted sorted */
@@ -14052,6 +14053,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-pmm-cdt |", /* Re-aim (fix-w25-pmm-cdt): this lane's ledger row admitted sorted */
         "| rev-fix-pmm-cdt |", /* Re-aim (rev-fix-pmm-cdt): review ledger row admitted (pair-adjacent to the impl row) */
         "| corr-fix-pmm-cdt-rev |", /* Re-aim (corr-w25-fix-pmm-cdt-rev): corr ledger row admitted pair-adjacent to the rev row */
+        "| rev-corr-pmm-cdt |", /* Re-aim (rev-corr-pmm-cdt): corr-review ledger row admitted pair-adjacent to the corr row */
         "| w25-posix-mq |", /* Re-aim (w25-posix-mq): this lane's ledger row admitted sorted */
         "| w25-posix-mq-rev |", /* Re-aim (rev-w25-posix-mq): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-posix-timer |", /* Re-aim (w25-posix-timer): this lane's ledger row admitted sorted */
@@ -30510,3 +30512,20 @@ pub mod r_corr_w25_fix_vmx_worldswitch_rev;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (corr-w25-fix-pmm-cdt-rev): this lane's END decl */
 pub mod r_corr_w25_fix_pmm_cdt_rev;
+
+// Lane `rev-w25-corr-pmm-cdt-rev`: the hostile re-verification of
+// the corr-w25-fix-pmm-cdt-rev merge `8766b231b` (PR #800, parents
+// `e1f8a980d` integration / `5fcd3d27f` corr tip, merge-base
+// `a4c1304d5` = PR #795) at merged tip `de7ecec04`. Both claimed
+// heals re-derive clean (extent oracle + degraded_orders gate
+// REAL; retain-before-commit REAL); defect flips are real
+// literals; union byte-honest; census honest. Verdict SOUND
+// 0c/0M/0m/2n -- findings F-PC-CORR-REV-1/2 (doc residual +
+// collateral pin reds, both n). Review doc
+// docs/tracku/REV_CORR_PMM_CDT.md; sidecar
+// kernel/logs/solo-integration/rev-corr-pmm-cdt.cmd.txt;
+// evidence kernel/logs/rev-corr-pmm-cdt/; TRACK-U +1 END row
+// | rev-corr-pmm-cdt |. Decl at END -- every prior END-reaching
+// reader carries the successor_admits hatch.
+/* Re-aim (rev-corr-pmm-cdt): this lane's END decl */
+pub mod r_rev_corr_pmm_cdt;
