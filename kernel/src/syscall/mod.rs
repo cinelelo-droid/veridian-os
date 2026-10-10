@@ -182,9 +182,23 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
         })
         .unwrap_or(false);
         if paired {
-            scheduler::with_tcb_mut(receiver_idx, |tcb| {
-                tcb.reply_owed = Some(pending.sender_idx)
-            });
+            // fix-w25-ipc-threads (F-IT-2): the debt arm is gated --
+            // a free slot takes the pairing; a busy slot keeps the
+            // newest pairing and the displaced client resolves
+            // post-hold to the typed reply-lost error instead of an
+            // indefinite wait.
+            let displaced = scheduler::with_tcb_mut(receiver_idx, |tcb| {
+                if tcb.reply_owed.is_none() {
+                    tcb.reply_owed = Some(pending.sender_idx);
+                    None
+                } else {
+                    tcb.reply_owed.replace(pending.sender_idx)
+                }
+            })
+            .flatten();
+            if let Some(idx) = displaced {
+                resolve_displaced_reply_debt(receiver_idx, idx);
+            }
             // C2-D3 (feature `pi-inheritance`): the caller now
             // reply-waits on the receiver — publish the donation.
             #[cfg(feature = "pi-inheritance")]
@@ -195,6 +209,46 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                 pending.sender_idx
             );
         }
+    }
+
+    /// fix-w25-ipc-threads (F-IT-2): `reply_owed` is a single-slot
+    /// bare-index debt -- a second call's pairing must never
+    /// silently overwrite a standing one. Every assign arms
+    /// through this gate: a free slot takes the pairing directly;
+    /// a busy slot keeps the newest pairing and reports the
+    /// displaced client so `resolve_displaced_reply_debt` can
+    /// resolve it post-hold to the typed SYS_ERR_IPC_REPLY_LOST
+    /// instead of an indefinite wait.
+    fn gate_reply_owed(
+        tcb: &mut crate::sched::tcb::Tcb,
+        client_idx: usize,
+    ) -> Option<usize> {
+        if tcb.reply_owed.is_none() {
+            tcb.reply_owed = Some(client_idx);
+            None
+        } else {
+            tcb.reply_owed.replace(client_idx)
+        }
+    }
+
+    /// The post-hold half of the F-IT-2 gate: tear the displaced
+    /// client's pairing under the same identity check the reply
+    /// leg's discard arm carries (`reply_thread` still naming
+    /// THIS server) -- no flag on a moved-on thread, and the
+    /// reply-lost arm fires only when no committed `pending_ipc`
+    /// stands to deliver (a standing pending IS the reply).
+    /// Never call inside a commit-hold closure: it takes its own
+    /// THREADS lock.
+    fn resolve_displaced_reply_debt(server_idx: usize, displaced_idx: usize) {
+        scheduler::with_tcb_mut(displaced_idx, |tcb| {
+            if tcb.reply_thread == Some(server_idx) {
+                tcb.reply_thread = None;
+                tcb.ipc_deadline = 0;
+                if tcb.pending_ipc.is_none() {
+                    tcb.ipc_reply_lost = true;
+                }
+            }
+        });
     }
 
     /// w25-sys2-atomicity (F-SYS2-6): map_page error classes for the
@@ -592,9 +646,16 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                 // ADR's "restaura reply_owed" and the model's
                 // `reply_deliver` shape) and the server returns
                 // NO_RECV_SLOTS without ever entering a receive leg.
-                scheduler::with_tcb_mut(server_idx, |tcb| {
-                    tcb.reply_owed = Some(tx_idx)
-                });
+                // fix-w25-ipc-threads (F-IT-2): gated debt restore --
+                // a busy slot keeps the newest pairing; the displaced
+                // client resolves post-hold to a typed error.
+                let displaced = scheduler::with_tcb_mut(server_idx, |tcb| {
+                    gate_reply_owed(tcb, tx_idx)
+                })
+                .flatten();
+                if let Some(idx) = displaced {
+                    resolve_displaced_reply_debt(server_idx, idx);
+                }
                 crate::serial_println!(
                     "[SYSCALL] {}: reply window refused: {}",
                     door,
@@ -609,9 +670,16 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                     tx_idx,
                     err.message()
                 );
-                scheduler::with_tcb_mut(server_idx, |tcb| {
-                    tcb.reply_owed = Some(tx_idx)
-                });
+                // fix-w25-ipc-threads (F-IT-2): gated debt restore --
+                // a busy slot keeps the newest pairing; the displaced
+                // client resolves post-hold to a typed error.
+                let displaced = scheduler::with_tcb_mut(server_idx, |tcb| {
+                    gate_reply_owed(tcb, tx_idx)
+                })
+                .flatten();
+                if let Some(idx) = displaced {
+                    resolve_displaced_reply_debt(server_idx, idx);
+                }
                 ReplyLeg::Refuse(u64::MAX)
             }
         }
@@ -1199,9 +1267,21 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                     };
 
                     if is_syscall {
-                        scheduler::with_tcb_mut(receiver_idx, |tcb| {
-                            tcb.reply_owed = Some(sender_idx)
-                        });
+                        // fix-w25-ipc-threads (F-IT-2): gated debt arm --
+                        // a busy slot keeps the newest pairing; the
+                        // displaced client resolves post-hold.
+                        let displaced = scheduler::with_tcb_mut(receiver_idx, |tcb| {
+                            if tcb.reply_owed.is_none() {
+                                tcb.reply_owed = Some(sender_idx);
+                                None
+                            } else {
+                                tcb.reply_owed.replace(sender_idx)
+                            }
+                        })
+                        .flatten();
+                        if let Some(idx) = displaced {
+                            resolve_displaced_reply_debt(receiver_idx, idx);
+                        }
                         // C2-D3 (feature `pi-inheritance`): the caller now
                         // reply-waits on the receiver — publish the donation.
                         #[cfg(feature = "pi-inheritance")]
@@ -1312,29 +1392,16 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                         None,
                         Some(resumed_idx),
                     );
-                    #[cfg(feature = "r01b-runtime-ipc")]
-                    r01b3_trace::event(
-                        "PENDING_BEFORE_TAKE",
-                        endpoint_cap,
-                        None,
-                        Some(resumed_idx),
-                    );
-
-                    let pending =
-                        scheduler::with_tcb_mut(resumed_idx, |tcb| tcb.take_pending_ipc())
-                            .and_then(|v| v);
-                    #[cfg(feature = "r01b-runtime-ipc")]
-                    r01b3_trace::event(
-                        "PENDING_AFTER_TAKE",
-                        endpoint_cap,
-                        None,
-                        Some(resumed_idx),
-                    );
                     // IPC-FASE4 (B.10): a bound-signal wake delivers
                     // the signal-class output — consulted before the
                     // message consume (the classes are mutually
                     // exclusive by construction; the order is
                     // explicit).
+                    // fix-w25-ipc-threads (F-IT-3): the notified
+                    // consult precedes the destructive pending take --
+                    // when the signal class wins, a standing
+                    // `pending_ipc` survives for its own consume
+                    // instead of being dropped untaken.
                     if let Some(word) = scheduler::take_ipc_notified() {
                         let recv_buffer = scheduler::with_tcb_mut(resumed_idx, |t| {
                             t.ipc_buffer.map(|b| b.phys)
@@ -1353,6 +1420,25 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                         }
                         return word;
                     }
+
+                    #[cfg(feature = "r01b-runtime-ipc")]
+                    r01b3_trace::event(
+                        "PENDING_BEFORE_TAKE",
+                        endpoint_cap,
+                        None,
+                        Some(resumed_idx),
+                    );
+
+                    let pending =
+                        scheduler::with_tcb_mut(resumed_idx, |tcb| tcb.take_pending_ipc())
+                            .and_then(|v| v);
+                    #[cfg(feature = "r01b-runtime-ipc")]
+                    r01b3_trace::event(
+                        "PENDING_AFTER_TAKE",
+                        endpoint_cap,
+                        None,
+                        Some(resumed_idx),
+                    );
                     let Some(pending) = pending else {
                         // Woken up without pending IPC. Might be fastpath direct copy
                         // or other valid wake up. Preserve the frame.
@@ -1817,9 +1903,16 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                     };
 
                     if is_syscall {
-                        scheduler::with_tcb_mut(receiver_idx, |tcb| {
-                            tcb.reply_owed = Some(sender_idx)
-                        });
+                        // fix-w25-ipc-threads (F-IT-2): gated debt arm --
+                        // a busy slot keeps the newest pairing; the
+                        // displaced client resolves post-hold.
+                        let displaced = scheduler::with_tcb_mut(receiver_idx, |tcb| {
+                            gate_reply_owed(tcb, sender_idx)
+                        })
+                        .flatten();
+                        if let Some(idx) = displaced {
+                            resolve_displaced_reply_debt(receiver_idx, idx);
+                        }
                         #[cfg(feature = "pi-inheritance")]
                         scheduler::pi_note_reply_wait(sender_idx, receiver_idx);
                     } else {
@@ -5220,6 +5313,7 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                         // NF-C1-1: recheck → deposit → reply link +
                         // pending_ipc under ONE combined hold
                         // (CAP_SPACE → THREADS[rx]).
+                        let mut displaced_reply_debt = None;
                         match crate::cap::space::CAP_SPACE.lock().ipc_deposit_and_commit(
                             rx_idx,
                             rx_gen,
@@ -5227,7 +5321,14 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                             None,
                             |_| Ok((msg.cap_transfer.clone(), msg.info.extra_caps)),
                             |tcb, cap_slots, cap_count| {
-                                tcb.reply_owed = Some(sender_idx);
+                                // fix-w25-ipc-threads (F-IT-2): gated
+                                // debt arm -- a busy slot keeps the
+                                // newest pairing; the displaced client
+                                // resolves post-hold (THREADS pair
+                                // locks are illegal inside the commit
+                                // hold, so only the index is stashed).
+                                displaced_reply_debt =
+                                    gate_reply_owed(tcb, sender_idx);
                                 // a-ulib-corr (F-ULIB-1-1): a
                                 // call-sourced pending must carry the
                                 // same delivered provenance the SEND
@@ -5268,6 +5369,9 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                                 return u64::MAX;
                             }
                         }
+                        if let Some(idx) = displaced_reply_debt {
+                            resolve_displaced_reply_debt(rx_idx, idx);
+                        }
                         scheduler::unblock_thread_if_generation(rx_idx, rx_gen);
                         // PLAN-PHASE10 10.1 (review-by-boot): the arch fastpath
                         // pairs BOTH reply-chain links; the slowpath delivery set
@@ -5307,6 +5411,7 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                         // lives until the match ends — binding the Result
                         // first drops the CAP_SPACE guard before any arm
                         // runs, so a descheduled caller never holds it.
+                        let mut displaced_reply_debt = None;
                         let reply_commit = crate::cap::space::CAP_SPACE
                             .lock()
                             .ipc_deposit_and_commit(
@@ -5337,7 +5442,11 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                                     ))
                                 },
                                 |tcb, cap_slots, cap_count| {
-                                    tcb.reply_owed = Some(sender_idx);
+                                    // fix-w25-ipc-threads (F-IT-2):
+                                    // gated debt arm -- displaced
+                                    // client resolves post-hold.
+                                    displaced_reply_debt =
+                                        gate_reply_owed(tcb, sender_idx);
                                     // SAFETY: `syscall_frame` names the receiver's own frame; exclusive reborrow for the reply write under the commit hold.
                                     let rx_frame = unsafe {
                                         &mut *(tcb.syscall_frame as *mut SyscallFrame)
@@ -5429,6 +5538,11 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                             );
                         match reply_commit {
                             Ok(..) => {
+                                // fix-w25-ipc-threads (F-IT-2): a
+                                // displaced debt resolves post-hold.
+                                if let Some(idx) = displaced_reply_debt {
+                                    resolve_displaced_reply_debt(rx_idx, idx);
+                                }
                                 scheduler::unblock_thread_if_generation(rx_idx, rx_gen);
                                 // PLAN-PHASE10 10.1 (review-by-boot): pair the
                                 // caller-side reply link (fastpath parity).
@@ -5893,9 +6007,17 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                                 // typed copyout refusal below can
                                 // return without stranding them.
                                 if next_is_syscall {
-                                    scheduler::with_tcb_mut(server_idx, |tcb| {
-                                        tcb.reply_owed = Some(next_idx)
-                                    });
+                                    // fix-w25-ipc-threads (F-IT-2): gated
+                                    // debt arm -- the displaced client
+                                    // resolves post-hold.
+                                    let displaced = scheduler::with_tcb_mut(
+                                        server_idx,
+                                        |tcb| gate_reply_owed(tcb, next_idx),
+                                    )
+                                    .flatten();
+                                    if let Some(idx) = displaced {
+                                        resolve_displaced_reply_debt(server_idx, idx);
+                                    }
                                     // C2-D3 (feature `pi-inheritance`): the
                                     // chained client now reply-waits on the
                                     // server — publish the donation. (Note:
@@ -6020,15 +6142,16 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                             Some(idx) => idx,
                             None => return u64::MAX,
                         };
-                        let pending =
-                            scheduler::with_tcb_mut(resumed_idx, |tcb| tcb.take_pending_ipc())
-                                .flatten();
                         // IPC-FASE4-corr (F-IPC4-REV-1): the bound-signal
                         // wake resolves the signal class -- consumed here
                         // like SYS_RECV :1248 so a spliced server never
                         // exits on the raw frame fallback with
                         // ipc_notified/notification_bits left armed for
                         // its next unrelated wait.
+                        // fix-w25-ipc-threads (F-IT-3): the notified
+                        // consult precedes the destructive pending take
+                        // -- a standing pending survives for its own
+                        // consume when the signal class wins.
                         if let Some(word) = scheduler::take_ipc_notified() {
                             if let Err(err) = write_notification_output_buffered_or(
                                 server_ipc_buffer_phys,
@@ -6043,6 +6166,9 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                             }
                             return word;
                         }
+                        let pending =
+                            scheduler::with_tcb_mut(resumed_idx, |tcb| tcb.take_pending_ipc())
+                                .flatten();
                         if let Some(pending) = pending {
                             // 28.8 (28-rev F-1): pair iff the pending's
                             // deposit-time class carries reply
@@ -6245,9 +6371,16 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                                 }
                             };
                         if is_syscall {
-                            scheduler::with_tcb_mut(server_idx, |tcb| {
-                                tcb.reply_owed = Some(sender_idx)
-                            });
+                            // fix-w25-ipc-threads (F-IT-2): gated debt arm --
+                            // the displaced client resolves post-hold.
+                            let displaced =
+                                scheduler::with_tcb_mut(server_idx, |tcb| {
+                                    gate_reply_owed(tcb, sender_idx)
+                                })
+                                .flatten();
+                            if let Some(idx) = displaced {
+                                resolve_displaced_reply_debt(server_idx, idx);
+                            }
                             // C2-D3 (feature `pi-inheritance`): the caller
                             // now reply-waits on the server — publish the
                             // donation.
@@ -6356,14 +6489,15 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                             Some(idx) => idx,
                             None => return u64::MAX,
                         };
-                        let pending =
-                            scheduler::with_tcb_mut(resumed_idx, |tcb| tcb.take_pending_ipc())
-                                .flatten();
                         // IPC-FASE4-corr (F-IPC4-REV-1): the bound-signal
                         // wake resolves the signal class -- consumed here
                         // like SYS_RECV :1248 so a spliced server never
                         // exits on the raw frame fallback with
                         // ipc_notified/notification_bits left armed.
+                        // fix-w25-ipc-threads (F-IT-3): the notified
+                        // consult precedes the destructive pending take
+                        // -- a standing pending survives for its own
+                        // consume when the signal class wins.
                         if let Some(word) = scheduler::take_ipc_notified() {
                             if let Err(err) = write_notification_output_buffered_or(
                                 server_ipc_buffer_phys,
@@ -6378,6 +6512,9 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                             }
                             return word;
                         }
+                        let pending =
+                            scheduler::with_tcb_mut(resumed_idx, |tcb| tcb.take_pending_ipc())
+                                .flatten();
                         if let Some(pending) = pending {
                             // 28.8 (28-rev F-1): pair iff the pending's
                             // deposit-time class carries reply capability —

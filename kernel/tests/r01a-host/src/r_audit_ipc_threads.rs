@@ -146,7 +146,7 @@ mod tests {
     fn lexical_spine_recount() {
         let total: u64 = SCOPE.iter().map(|f| wc_loc(f)).sum();
         assert_eq!(SCOPE.len(), 15, "scope file count drifted");
-        assert_eq!(total, 21_628, "scope line census drifted");
+        assert_eq!(total, 21_868, "scope line census drifted");
     }
 
     /// F-IT-1 (M): a suspended-then-resumed reply-waiting CALL client
@@ -334,13 +334,13 @@ mod tests {
         let tracker = read_anchor(TRACKER);
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
-            1_213,
+            1_215,
             "TRACK-U row census"
         );
         let lib = read_anchor(LIB);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_426,
+            1_429,
             "pub mod decl census"
         );
         let src =
@@ -355,8 +355,8 @@ mod tests {
         }
         let mine = read_anchor(SELF_RS).matches("fn defect_").count();
         assert_eq!(mine, 7, "4 defect pins + 3 self-referential needles");
-        assert_eq!(sites, 1_404 + mine, "defect-site census drifted");
-        assert_eq!(dir_loc("kernel/src"), 172_940, "kernel/src total loc");
+        assert_eq!(sites, 1_407 + mine, "defect-site census drifted");
+        assert_eq!(dir_loc("kernel/src"), 173_581, "kernel/src total loc");
     }
 
     /// Zero production bytes changed: the lane's authored window

@@ -3446,3 +3446,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # (not the lane's own dir):
 !kernel/logs/solo-integration/corr-fix-pmm-cdt-rev.cmd.txt
 
+# fix-w25-ipc-threads evidence + sidecar
+!kernel/logs/fix-w25-ipc-threads/**/*.{log,txt}
+!kernel/logs/fix-w25-ipc-threads/**/*.log
+!kernel/logs/fix-w25-ipc-threads/**/*.txt
+!kernel/logs/solo-integration/fix-w25-ipc-threads.cmd.txt
