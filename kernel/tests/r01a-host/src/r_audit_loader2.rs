@@ -324,13 +324,13 @@ mod tests {
         let tracker = read_anchor(TRACKER);
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
-            1_244, /* Re-aim (merge-w25-audit-loader): 1_242 -> 1_244 (+2 rows incl. own) */
+            1_245, /* Re-aim (merge-w25-audit-iommu): 1_244 -> 1_245 */ /* Re-aim (merge-w25-audit-loader): 1_242 -> 1_244 (+2 rows incl. own) */
             "TRACK-U row census"
         );
         let lib = read_anchor(LIB);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_458, /* Re-aim (merge-w25-audit-loader): 1_456 -> 1_458 (+2 decls incl. own) */
+            1_459, /* Re-aim (merge-w25-audit-iommu): 1_458 -> 1_459 */ /* Re-aim (merge-w25-audit-loader): 1_456 -> 1_458 (+2 decls incl. own) */
             "pub mod decl census"
         );
         let src =
@@ -345,7 +345,7 @@ mod tests {
         }
         let mine = read_anchor(SELF_RS).matches("fn defect_").count();
         assert_eq!(mine, 7, "5 defect pins + 2 self-referential needles");
-        assert_eq!(sites, 1_532 + mine, /* Re-aim (merge-w25-audit-loader): base 1_524 -> 1_532 (+8 r_rev_corr_lsr_rev1 pin occurrences) */ "defect-site census drifted");
+        assert_eq!(sites, 1_539 + mine, /* Re-aim (merge-w25-audit-iommu): base 1_532 -> 1_539 (+7) */ /* Re-aim (merge-w25-audit-loader): base 1_524 -> 1_532 (+8 r_rev_corr_lsr_rev1 pin occurrences) */ "defect-site census drifted");
         assert_eq!(dir_loc("kernel/src"), 174_805, "kernel/src total loc");
         assert_eq!(dir_loc("kernel/src/arch"), 21_661, "kernel/src/arch loc");
     }

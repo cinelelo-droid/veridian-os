@@ -11633,6 +11633,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_door1", /* Re-aim (audit-door-1): this lane's pin mod admitted sorted */
         "r_audit_door2", /* Re-aim (audit-door-2): this lane's pin mod admitted sorted */
         "r_audit_fault_entry", /* Re-aim (w25-audit-fault-entry): this lane's pin mod admitted sorted */
+        "r_audit_iommu", /* Re-aim (w25-audit-iommu): this lane's pin mod admitted sorted */
         "r_audit_ipc_endpoint", /* Re-aim (audit-ipc-endpoint): this lane's pin mod admitted sorted */
         "r_audit_ipc_threads", /* Re-aim (w25-audit-ipc-threads): this lane's pin mod admitted sorted */
         "r_audit_irq_ipi", /* Re-aim (w25-audit-irq-ipi): this lane's pin mod admitted sorted */
@@ -13096,6 +13097,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-fault-entry |", /* Re-aim (w25-audit-fault-entry): this lane's ledger row admitted sorted */
         "| audit-fp-1 |",
         "| audit-init-1 |",
+        "| audit-iommu |", /* Re-aim (w25-audit-iommu): this lane's ledger row admitted sorted */
         "| audit-iommu-1 |",
         "| audit-ipc-1 |",
         "| audit-ipc-endpoint |", /* Re-aim (audit-ipc-endpoint): this lane's ledger row admitted sorted */
@@ -31006,3 +31008,15 @@ pub mod r_rev_corr_lsr_rev1;
 pub mod r_corr_w25_u31_rev1;
 /* Re-aim (audit-w25-loader): this lane's END decl */
 pub mod r_audit_loader2;
+
+// w25-audit-iommu -- record-only hostile deep static audit of
+// kernel/src/iommu/ (VT-d DMA translation: domain setup, table
+// walks, attach/detach, invalidation ordering, DMA-domain cap
+// wiring) at wave1-integration tip 18501d4b9. Findings F-IO-1..5
+// recorded OPEN in docs/tracku/AUDIT_FINDINGS.md; audit doc
+// docs/tracku/AUDIT_IOMMU.md; evidence kernel/logs/audit-iommu/;
+// sidecar kernel/logs/solo-integration/audit-iommu.cmd.txt;
+// TRACK-U +1 END row | audit-iommu |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (w25-audit-iommu): this lane's END decl */
+pub mod r_audit_iommu;
