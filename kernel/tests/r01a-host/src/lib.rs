@@ -11914,6 +11914,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_heal_ambient20_rev", /* Re-aim (corr-w25-heal-ambient20-rev): corr pin mod admitted sorted */
         "r_corr_w25_inotify", /* Re-aim (corr-w25-inotify): corr pin mod admitted sorted */
         "r_corr_w25_io_uring", /* Re-aim (corr-w25-io-uring): corr pin mod admitted sorted */
+        "r_corr_w25_ipc_pairing", /* Re-aim (corr-w25-ipc-pairing): corr pin mod admitted sorted */
         "r_corr_w25_ipv6", /* Re-aim (corr-w25-ipv6): corr pin mod admitted sorted */
         "r_corr_w25_itimer", /* Re-aim (corr-w25-itimer): corr pin mod admitted sorted */
         "r_corr_w25_kcmp", /* Re-aim (corr-w25-kcmp): corr pin mod admitted sorted */
@@ -13364,6 +13365,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-w25-fix-cap-lifecycle |", /* Re-aim (rev-w25-fix-cap-lifecycle): review ledger row admitted (pair-adjacent to the impl row) */
         "| fix-ipc-threads |", /* Re-aim (fix-w25-ipc-threads): this lane's ledger row admitted sorted */
         "| rev-fix-ipc-threads |", /* Re-aim (rev-fix-ipc-threads): review ledger row admitted (pair-adjacent to the impl row) */
+        "| corr-w25-ipc-pairing |", /* Re-aim (corr-w25-ipc-pairing): corr ledger row admitted (pair-adjacent to the rev row) */
         "| fix-irq-ipi |", /* Re-aim (fix-irq-ipi): this lane's ledger row admitted sorted */
         "| rev-w25-fix-irq-ipi |", /* Re-aim (rev-w25-fix-irq-ipi): review ledger row admitted (pair-adjacent to the impl row) */
         "| corr-w25-fix-irq-ipi-rev |", /* Re-aim (corr-w25-fix-irq-ipi-rev): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -30644,3 +30646,18 @@ pub mod r_rev_audit_ipc_threads;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (rev-fix-ipc-threads): this lane's END decl */
 pub mod r_rev_fix_ipc_threads;
+
+// Lane corr-w25-ipc-pairing: corrective heal of F-ITA-REV-1 +
+// F-IT-REV-{1,2,4} (reply_owed/displaced-debt findings of the
+// rev-audit-ipc-threads and rev-fix-ipc-threads hostile reviews).
+// kernel/src heals: arch fastpath CALL-arm install gated (busy debt
+// defers to the slowpath gate + displaced resolve);
+// resolve_displaced_reply_debt wakes the torn BlockedOnReceive waiter
+// post-hold; every reply_owed install stamps Tcb.reply_owed_gen and
+// the displaced resolve re-verifies the occupant's generation before
+// tearing. Corr doc docs/tracku/CORR_W25_IPC_PAIRING.md; sidecar
+// kernel/logs/solo-integration/corr-w25-ipc-pairing.cmd.txt;
+// TRACK-U +1 END row | corr-w25-ipc-pairing |. Decl at END -- every
+// prior END-reaching reader carries the successor_admits hatch.
+/* Re-aim (corr-w25-ipc-pairing): this lane's END decl */
+pub mod r_corr_w25_ipc_pairing;

@@ -220,3 +220,11 @@ no graft. Record-only, union byte-honest. Receipts:
   hatch).
 - Live census at pin: TRACK-U rows 1,218; `pub mod` decls 1,432;
   r01a-host `fn defect_` sites 1,420 + this file's own; kernel/src loc 173,581.
+
+## Corrective addendum (corr-w25-ipc-pairing)
+
+| id | status | closure |
+|----|--------|---------|
+| F-ITA-REV-1 | CLOSED | the `rax==33` fastpath CALL arm no longer installs `reply_owed` unconditionally -- the leg refuses a busy debt (`!receiver_entry.tcb.reply_owed.is_none()` gate, arch/x86_64/syscall.rs) before `pop_recv_already_locked`, so a receiver already owing a reply takes the slowpath SYS_CALL where `gate_reply_owed` + `resolve_displaced_reply_debt` own the busy-slot discipline. The arch-equivalent gate preserves the no-allocation try_lock-only contract; the install literal and the :897 take / :1328 gate-equivalent install / ~20 `Some(reply_idx)` take-restore preserves are untouched. The install also stamps `reply_owed_gen` (F-IT-REV-4 heal). |
+
+Defect pins: `defect_m_itarev1_fastpath_reply_owed_gated` (this file's pin, `r_rev_audit_ipc_threads.rs`) flipped GREEN by the gate literal; `defect_rev2_fastpath_install_ungated` (r_rev_fix_ipc_threads.rs) flipped GREEN by the same heal -- the two reviews reported one defect. Heal commit `41f47b0fa` on `corr/w25-ipc-pairing`; corr doc `docs/tracku/CORR_W25_IPC_PAIRING.md`.
