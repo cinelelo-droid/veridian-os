@@ -3650,3 +3650,13 @@ kernel/logs/w13-virtio-rng/**/target/
 # rev-corr-ipc-doors sidecar rides kernel/logs/solo-integration/
 # (bare filename negation)
 !kernel/logs/solo-integration/rev-corr-ipc-doors.cmd.txt
+
+# rev-corr-vcpu-pending-relatch evidence + sidecar (the {log,txt} brace
+# form is conventional, unbraced twins carry the real negation on git
+# 2.34.1):
+!kernel/logs/rev-corr-vcpu-pending-relatch/**/*.{log,txt}
+!kernel/logs/rev-corr-vcpu-pending-relatch/**/*.log
+!kernel/logs/rev-corr-vcpu-pending-relatch/**/*.txt
+# rev-corr-vcpu-pending-relatch sidecar rides kernel/logs/solo-integration/
+# (bare filename negation)
+!kernel/logs/solo-integration/rev-corr-vcpu-pending-relatch.cmd.txt

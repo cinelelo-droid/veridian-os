@@ -1,0 +1,21 @@
+== subject pins at reviewed tip 038c3c489 ==
+r_corr_w25_vcpu_pending_relatch: 9/9 green (verbatim tail below)
+r_audit_vm_runloop: 13/16 -- defect_vr1/2/3/4 green via real literals
+  (vr1 flipped by corr-w25-vmx-rip-order PR #817, later than the
+  reviewed merge; the merge's 'armed' disclosure was time-true at
+  aa2e667dc); defect_vr5/6/7 armed-red pending own corr lanes.
+
+-- r_corr_w25_vcpu_pending_relatch tail --
+test result: ok. 9 passed; 0 failed; 15120 filtered out
+  corr_vr2_vintr_clears_checked ok / corr_vr3_svm_entry_relatch ok /
+  corr_vr4_model_drop_counted ok / corr_defect_pins_verbatim ok /
+  review_doc_addendum ok / corr_bookkeeping ok / added_files_ascii ok /
+  corr_window_scope ok / corr_census_cells_live ok
+
+-- r_audit_vm_runloop tail --
+test result: FAILED. 13 passed; 3 failed; 15113 filtered out
+  FAIL: defect_vr5_teardown_scrubs_inject_designation (armed)
+  FAIL: defect_vr6_observe_commits_after_last_fallible (armed)
+  FAIL: defect_vr7_asid_commits_after_provision (armed)
+  green: defect_vr1/2/3/4 + census_re_derived_at_pin_point +
+         lane_records_admitted + honest_negatives_hold + verbatim sites
