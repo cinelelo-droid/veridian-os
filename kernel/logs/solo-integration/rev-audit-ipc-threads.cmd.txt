@@ -1,0 +1,128 @@
+LANE rev-audit-ipc-threads -- hostile re-verification of the
+w25-audit-ipc-threads audit itself plus post-hoc verification of
+the F-IT-1..4 heal merge (records-only; zero kernel/src bytes).
+
+TIMESTAMP: 2026-10-10T04:12Z (UTC)
+RUNNER:    Devin session devin-f9d9ba4e6b6043498ae560e35a10a261
+BASE:      wave1/integration tip d298fd2956fd2bb12763ed02c943ca9441116636
+BRANCH:    rev/audit-ipc-threads
+PR:        (one PR to wave1/integration)
+VERDICT:   REVISE 0c/1M/1m/0n
+
+REVIEW INVOCATION (dispatch, verbatim mission):
+  hostile re-verification of the audit-ipc-threads audit itself
+  (PR #798, merge 628049c2c; doc docs/tracku/AUDIT_IPC_THREADS.md,
+  verdict 0c/2M/2m/0n) -- the fix lane healed F-IT-1..4 via PR
+  #801 merge 8a5974105, so ALSO verify post-hoc whether each
+  finding was real (mechanism present at audit time) and whether
+  the heal actually closed it. Plus residual hunt in the same
+  classes, merge identity, and misclassification check.
+
+HOSTILE METHOD:
+  - re-derived every finding at audit base 4ece2db3b via `git
+    show <sha>:<file>` at the audit's own pinned sites -- never
+    from the audit doc's prose (fit1..4-verify.txt receipts).
+  - re-derived every heal from live sources at review tip --
+    fn-body windows on kernel/src/sched/scheduler.rs,
+    kernel/src/syscall/mod.rs, kernel/src/ipc/endpoint.rs,
+    kernel/src/ipc/notification.rs.
+  - merge identity: rev-list parents + P1->M / P2->M name-only
+    deltas + audit-pin diff line classification + union
+    no-deletion check (merge-identity.txt).
+  - residual hunt walked EVERY site of each class, not the
+    audit's enumerated subset: all reply_owed/reply_thread/
+    pending_ipc writes incl. the arch fastpath, all
+    take_pending_ipc consumes, all queue pops incl. the ready
+    queue, all resume-door rax paths (residual-scan.txt).
+  - audit defect pins defect_it1..4 read GREEN at tip via real
+    literals (audit_defect_pins_flipped_green).
+
+VERDICT DETAIL:
+  All four findings REAL at base; all four heals LANDED.
+  F-IT-1 M: resume consult added before the Ready mark
+  (scheduler.rs:4117-4123 -- reply_thread torn down, deadline
+  disarmed, ipc_reply_lost armed only when pending_ipc is
+  none). F-IT-2 M: gate_reply_owed + resolve_displaced_reply_debt
+  cover every mod.rs install (3 surviving `reply_owed = Some`
+  writes, each inside an is_none-gated body). F-IT-3 m: notified
+  before pending on all three consume sites. F-IT-4 m: all
+  three erased-entry arms bound-walk prev_blocked tail-ward.
+  But two residual variants survive in the audit-missed scope:
+  F-ITA-REV-1 (M): arch/x86_64/syscall.rs:731 fastpath pairing
+  still installs reply_owed unconditionally -- the audit walked
+  interrupts.rs ~991 and called it the arch surface; the
+  1444-line rax==33 door impl was never read, so the fix
+  inherited the miss. F-ITA-REV-2 (m): scheduler.rs:1700-1702
+  + :2047-2081 ready-queue erased-entry head-stall -- the
+  F-IT-4 class on the ready queue (unlink early-returns, dead
+  node stays queue.head, level masked, ready_count leaks).
+  Misclassification check: severities hold; no ruled row found
+  defective; the scope-table arch-surface mislabel is recorded
+  inside F-ITA-REV-1.
+  Ledger rows appended OPEN with assignee `corr pending`; two
+  expected-red defect_* pins assert the healed states.
+
+GATES (verbatim tails):
+  own module:
+    $ cd /tmp && RUST_MIN_STACK=16777216 \
+        R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<isolated> \
+        cargo test --manifest-path \
+        <wt>/kernel/tests/r01a-host/Cargo.toml --lib \
+        r_rev_audit_ipc_threads
+    (see kernel/logs/rev-audit-ipc-threads/suite.log for the
+    verbatim tail -- "test result: FAILED. 12 passed; 2 failed;
+    0 ignored" where the 2 failures are the expected-red
+    defect_m_itarev1/defect_m_itarev2 pins; steady state = 12
+    green + 2 expected-red once the corr leg lands)
+  abi-freeze:
+    $ bash tools/check-abi-freeze.sh   (full tail also in
+      kernel/logs/rev-audit-ipc-threads/abi-freeze.txt)
+    PASS (bound proof @ b4270e704270) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+    PASS: no manifest-touching commits since latest gated manifest commit b4270e704270 -- provenance walk empty
+    PASS: frozen surface identical to committed manifest (regen provenance verified)
+    exit 0
+  fmt:
+    $ rustfmt --edition 2021 kernel/tests/r01a-host/src/r_rev_audit_ipc_threads.rs
+    exit 0
+  US-ASCII:
+    authored files carry no byte >0x7e (lane_bookkeeping_and_ascii
+    pin enumerates them; verbatim source receipts normalized --
+    em-dashes to --, arrows to ->).
+
+EVIDENCE:
+  kernel/logs/rev-audit-ipc-threads/
+    merge-identity.txt    -- parents/deltas/re-aim/union receipts
+    fit1-verify.txt .. fit4-verify.txt -- base-defect + heal re-derivations
+    residual-scan.txt     -- class-wide sweep + F-ITA-REV-1/2 sites
+    census-rederived.txt  -- live census cells (1218/1432/1420+3/173581)
+    records-verified.txt  -- honest negatives + misclassification
+    suite.log             -- own-module verbatim tail
+    abi-freeze.txt        -- gate tail
+  pin module:
+    kernel/tests/r01a-host/src/r_rev_audit_ipc_threads.rs
+  review doc:
+    docs/tracku/REV_AUDIT_IPC_THREADS.md
+  ledger:
+    docs/tracku/AUDIT_FINDINGS.md +2 rows (F-ITA-REV-1/2, OPEN,
+    corr pending)
+
+PAIRED ATTRIBUTION:
+  base = detached worktree at the merged tip d298fd295 (the
+  PR #802 sibling-rev merge -- integration movement between the
+  reviewed merges and this review disclosed; all findings
+  re-derived on live sources). Self-bootstrap reds at the
+  bootstrap commits only (bookkeeping/sidecar content land in
+  the same content commit); steady state = 12 green + 2
+  expected-red defect pins. Ambient reds on other lanes' pin
+  families are out of scope (universal post-merge drift class
+  recorded as F-VWS-CORR-REV-1); the ambient tcg-boot-smoke /
+  billing-block CI red wall does not gate merges -- host-side
+  gates are authoritative.
+
+RESIDUALS:
+  F-ITA-REV-1 M (OPEN, corr pending); F-ITA-REV-2 m (OPEN, corr
+  pending). Corr leg expected to route the fastpath pairing
+  install through the busy-debt gate (or an arch-local sibling)
+  and to repair the ready-queue unlink's erased-entry arm
+  (reclaim or head repair instead of early-return abandonment,
+  unmasking the level).
