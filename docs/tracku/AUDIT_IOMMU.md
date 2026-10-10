@@ -61,7 +61,7 @@ Sites: `kernel/src/iommu/intel_vtd.rs:1196-1222` (sequence order),
 `:1265` (the arm-time global IEC that then runs through a queue the
 manager never installs), `:1267-1268` (bookkeeping commit).
 
-The §5.4 enable sequence allocates + zeroes the IRTE table, builds `irta`,
+The section-5.4 enable sequence allocates + zeroes the IRTE table, builds `irta`,
 and runs `IrEnable::run(regs)` -- which writes IRTA, commits
 GCMD.SIRTP -> GSTS.IRTPS, then GCMD.IRE -> GSTS.IES. Only *after* that does
 the code check `ecap_qi(caps.ecap)`:

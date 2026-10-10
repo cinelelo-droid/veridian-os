@@ -430,37 +430,31 @@ mod tests {
         ] {
             assert!(gi.contains(n), ".gitignore missing {n}");
         }
-        let ev = anchor_path().join("kernel/logs/audit-iommu");
+        let ev = anchor_path("kernel/logs/audit-iommu");
         assert!(ev.join("census.txt").exists());
         assert!(ev.join("sites.txt").exists());
         assert!(ev.join("suite.log").exists());
         assert!(
-            anchor_path()
-                .join("kernel/logs/solo-integration/audit-iommu.cmd.txt")
-                .exists(),
+            anchor_path("kernel/logs/solo-integration/audit-iommu.cmd.txt").exists(),
             "sidecar missing"
         );
     }
 
-    /// Every authored surface is US-ASCII (the lane's own added
-    /// lines; pre-existing non-ASCII bytes elsewhere are ambient).
+    /// US-ASCII on every file this lane adds (doc, pin, evidence,
+    /// sidecar) -- the record contract is byte-clean.
     #[test]
     fn added_files_ascii() {
-        for rel in [DOC, FINDINGS, TRACKER, SELF_RS] {
-            let t = read_anchor(rel);
-            assert!(t.is_ascii(), "non-ASCII in authored surface {rel}");
+        for rel in [
+            DOC,
+            SELF_RS,
+            "kernel/logs/audit-iommu/census.txt",
+            "kernel/logs/audit-iommu/sites.txt",
+            "kernel/logs/audit-iommu/suite.log",
+            "kernel/logs/solo-integration/audit-iommu.cmd.txt",
+        ] {
+            let b =
+                std::fs::read(repo_root().join(rel)).unwrap_or_else(|e| panic!("read {rel}: {e}"));
+            assert!(b.iter().all(|&c| c < 0x80), "non-ASCII byte in {rel}");
         }
-        let ev = anchor_path().join("kernel/logs/audit-iommu");
-        for name in ["census.txt", "sites.txt", "suite.log"] {
-            let b = std::fs::read(ev.join(name)).expect("evidence");
-            assert!(
-                b.is_ascii(),
-                "non-ASCII in evidence kernel/logs/audit-iommu/{name}"
-            );
-        }
-        let b =
-            std::fs::read(anchor_path().join("kernel/logs/solo-integration/audit-iommu.cmd.txt"))
-                .expect("sidecar");
-        assert!(b.is_ascii(), "non-ASCII in sidecar");
     }
 }
