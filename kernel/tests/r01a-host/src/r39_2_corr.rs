@@ -149,12 +149,14 @@ mod tests {
         let space_src = read_anchor(SPACE_RS);
         // Re-aim (corr-w25-fix-capspace-rev): the retention counter
         // increments are `saturating_add(1)` post-fix-w25-capspace.
+        // Re-aim (fix-w25-pmm-cdt, F-PC-4): decrements route through
+        // `Self::dma_ref_dec` -- no bare `saturating_sub(1)` remains.
         for needle in [
             "fn dma_retain_phys_range(",
             "fn dma_release_phys_range(",
             "frame.dma_ref_count",
             "saturating_add(1)",
-            "saturating_sub(1)",
+            "Self::dma_ref_dec(",
         ] {
             assert!(space_src.contains(needle), "space.rs missing: {needle}");
         }

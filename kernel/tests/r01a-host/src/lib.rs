@@ -12043,6 +12043,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_fix_w25_untyped_retype", /* Re-aim (w25-fix-untyped-retype): sorted module admit */
         "r_fix_w25_fault_entry", /* Re-aim (fix-w25-fault-entry): sorted module admit */
         "r_fix_w25_pci_config", /* Re-aim (w25-fix-pci-config): sorted module admit */
+        "r_fix_w25_pmm_cdt", /* Re-aim (fix-w25-pmm-cdt): sorted module admit */
         "r_fix_w25_sched_smp", /* Re-aim (fix-w25-sched-smp): sorted module admit */
         "r_fix_w25_vmexit_dispatch", /* Re-aim (w25-fix-vmexit-dispatch): sorted module admit */
         "r_fix_w25_virtio_dev", /* Re-aim (w25-virtio-dev): sorted module admit */
@@ -14030,6 +14031,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-pkeys |", /* Re-aim (w25-pkeys): this lane's ledger row admitted sorted */
         "| w25-pkeys-rev |", /* Re-aim (rev-w25-pkeys): review ledger row admitted pair-adjacent to the impl row */
         "| corr-w25-pkeys |", /* Re-aim (corr-w25-pkeys): corr ledger row admitted pair-adjacent to the impl/rev rows */
+        "| w25-pmm-cdt |", /* Re-aim (fix-w25-pmm-cdt): this lane's ledger row admitted sorted */
         "| w25-posix-mq |", /* Re-aim (w25-posix-mq): this lane's ledger row admitted sorted */
         "| w25-posix-mq-rev |", /* Re-aim (rev-w25-posix-mq): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-posix-timer |", /* Re-aim (w25-posix-timer): this lane's ledger row admitted sorted */
@@ -30296,3 +30298,17 @@ pub mod r_rev_w25_fix_vspace_memory;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (w25-audit-pmm-cdt): this lane's END decl */
 pub mod r_audit_pmm_cdt;
+
+// Lane fix-w25-pmm-cdt: heals the five OPEN findings
+// F-PC-1..5 of merged audit lane w25-audit-pmm-cdt
+// (PR #787, doc docs/tracku/AUDIT_PMM_CDT.md) --
+// uncovered-segment free bypass, membership-oracle
+// wrap, cross-segment coalescing, dma_ref masked
+// imbalance, unmanage-overflow map pages. Doc
+// docs/tracku/FIX_W25_PMM_CDT.md; sidecar kernel/logs/
+// solo-integration/fix-w25-pmm-cdt.cmd.txt; evidence
+// kernel/logs/fix-w25-pmm-cdt/; TRACK-U +1 END row
+// | w25-pmm-cdt |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (fix-w25-pmm-cdt): this lane's END decl */
+pub mod r_fix_w25_pmm_cdt;

@@ -244,9 +244,11 @@ mod tests {
             3,
             "F-CS-3: all three increment sites must saturate explicitly"
         );
+        // Re-aim (fix-w25-pmm-cdt, F-PC-4): the bare saturating_sub
+        // decs are gone -- every decrement routes through dma_ref_dec.
         assert!(
-            space.contains("frame.dma_ref_count = frame.dma_ref_count.saturating_sub(1);"),
-            "F-CS-3: saturating_sub decrement site drifted"
+            !space.contains("frame.dma_ref_count = frame.dma_ref_count.saturating_sub(1);"),
+            "F-PC-4: a bare saturating_sub decrement site drifted back"
         );
     }
 
