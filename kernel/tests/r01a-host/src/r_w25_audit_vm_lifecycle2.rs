@@ -1,0 +1,369 @@
+//! w25-audit-vm-lifecycle2 -- record-only audit pin module.
+//!
+//! Deep static audit of the VM lifecycle boundary: every `SYS_VM_*` /
+//! `SYS_VCPU_*` door arm in `cap/space.rs` (create / derive / map /
+//! unmap / inject / reset / init / intercept / run_prepare / pause /
+//! kick / regs / sregs) and the owning state machinery in `vm.rs`
+//! (provision, run, pause, kick, detach, inject delivery epoch,
+//! teardown, flush masks), plus the guest-apic bus runtime and the
+//! vmx/vmxrun/svm handoff surfaces as re-verified healed seams.
+//! Verdict 0c / 0M / 0m / 3n. This module asserts the lane records
+//! exist, re-derives the pin-point censuses, pins defective sites
+//! verbatim, and carries `defect_vl2_*` pins asserting the HEALED
+//! shape of each finding -- those are red-by-design until a fix lane
+//! lands. Record-only contract: zero `kernel/src` bytes in the window.
+
+use std::fs;
+use std::path::Path;
+use std::path::PathBuf;
+
+const DOC: &str = "docs/tracku/reviews/w25-audit-vm-lifecycle2.md";
+const FINDINGS: &str = "docs/tracku/AUDIT_FINDINGS.md";
+const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
+const LIB: &str = "kernel/tests/r01a-host/src/lib.rs";
+const GITIGNORE: &str = ".gitignore";
+const SELF_RS: &str = "kernel/tests/r01a-host/src/r_w25_audit_vm_lifecycle2.rs";
+
+// Deep-walk census scope (every line read).
+const VM_RS: &str = "kernel/src/vm.rs";
+const GUEST_APIC_RUNTIME_RS: &str = "kernel/src/vm/guest_apic_runtime.rs";
+const VMX_RS: &str = "kernel/src/arch/x86_64/vmx.rs";
+const VMXRUN_RS: &str = "kernel/src/arch/x86_64/vmxrun.rs";
+const SVM_RS: &str = "kernel/src/arch/x86_64/svm.rs";
+
+const SCOPE: &[&str] = &[VM_RS, GUEST_APIC_RUNTIME_RS, VMX_RS, VMXRUN_RS, SVM_RS];
+
+// Enumerated consumer sites read at site.
+const SPACE_RS: &str = "kernel/src/cap/space.rs";
+const MOD_RS: &str = "kernel/src/syscall/mod.rs";
+
+const BASE: &str = "bed02437b5272121e0bd2ccb6c01b7ca654ed47a";
+const BASE_SHORT: &str = "bed02437b";
+
+// The records-pin commit fills this once content lands.
+const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+
+fn repo_root() -> PathBuf {
+    PathBuf::from(
+        std::env::var("R01A_HOST_REPO_ROOT")
+            .expect("R01A_HOST_REPO_ROOT must name the repository root"),
+    )
+}
+
+fn read_anchor(path: &str) -> String {
+    let full = repo_root().join(path);
+    fs::read_to_string(&full).unwrap_or_else(|e| panic!("read {path}: {e}"))
+}
+
+fn scope_text(path: &str) -> String {
+    read_anchor(path)
+}
+
+fn wc_loc(text: &str) -> usize {
+    text.lines().count()
+}
+
+/// Strip `//` line comments (line-at-a-time; the codebase does not
+/// nest block comments inside code lines we needle) so a lexical
+/// assert can never be satisfied by a comment's word alone -- the
+/// F-BH2 / F-VD-3 re-aim class this lane learned the hard way.
+fn strip_comments(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut in_block = false;
+    for line in text.lines() {
+        let mut work = line.to_string();
+        loop {
+            if in_block {
+                match work.find("*/") {
+                    Some(i) => {
+                        work = work[i + 2..].to_string();
+                        in_block = false;
+                    }
+                    None => {
+                        work.clear();
+                        break;
+                    }
+                }
+            } else if let Some(i) = work.find("/*") {
+                match work[i..].find("*/") {
+                    Some(j) => {
+                        work = format!("{}{}", &work[..i], &work[i + j + 2..]);
+                    }
+                    None => {
+                        work = work[..i].to_string();
+                        in_block = true;
+                        break;
+                    }
+                }
+            } else {
+                break;
+            }
+        }
+        if let Some(i) = work.find("//") {
+            work = work[..i].to_string();
+        }
+        out.push_str(&work);
+        out.push('\n');
+    }
+    out
+}
+
+/// The body of a col-4 impl method (e.g. `    fn inject_interrupt`),
+/// sliced to the next col-4 `fn` boundary.
+fn method_body<'a>(text: &'a str, marker: &str) -> &'a str {
+    let start = text.find(marker).unwrap_or_else(|| panic!("find {marker}"));
+    let rest = &text[start..];
+    let end = rest[1..]
+        .find("\n    fn ")
+        .map(|i| i + 1)
+        .unwrap_or(rest.len());
+    &rest[..end]
+}
+
+#[test]
+fn audit_doc_exists_and_pins_sha() {
+    let doc = read_anchor(DOC);
+    assert!(doc.contains("w25-audit-vm-lifecycle2"), "doc names its lane");
+    assert!(
+        doc.contains(BASE_SHORT),
+        "doc pins the wave1/integration tip sha it audited"
+    );
+    assert!(
+        doc.contains("0c / 0M / 0m / 3n"),
+        "doc carries the verdict census"
+    );
+    assert!(
+        doc.contains("F-VL2-3"),
+        "doc enumerates through the last finding"
+    );
+}
+
+#[test]
+fn findings_rows_present() {
+    let f = read_anchor(FINDINGS);
+    assert!(
+        f.contains("### audit-w25-vm-lifecycle2"),
+        "findings ledger carries the lane section"
+    );
+    let section = &f[f
+        .find("### audit-w25-vm-lifecycle2")
+        .expect("lane section")..];
+    let rows: Vec<&str> = section
+        .lines()
+        .filter(|l| l.starts_with("| F-VL2-"))
+        .collect();
+    assert_eq!(rows.len(), 3, "exactly F-VL2-1..3 rows");
+    for r in &rows {
+        assert!(
+            r.ends_with("| OPEN |"),
+            "finding row not OPEN (integrator flips): {r}"
+        );
+        assert!(
+            r.contains("fix lane pending"),
+            "finding row missing fix-lane cell: {r}"
+        );
+    }
+}
+
+#[test]
+fn lexical_recount() {
+    // Deep-walk census re-derived at the pin point.
+    let total: usize = SCOPE.iter().map(|p| wc_loc(&scope_text(p))).sum();
+    assert_eq!(SCOPE.len(), 5);
+    assert_eq!(total, 12_338, "deep-walk census drifted");
+}
+
+#[test]
+fn defect_vl2_1_svm_init_image_err_propagates() {
+    // F-VL2-1: `init_vcpu_delivery`'s SVM arm must not swallow the
+    // `set_guest_init_state` verdict -- a refused VMCB write reports
+    // Ok INIT while the architectural image is half-authored. Healed
+    // shape: the call propagates (`?`/`map_err`) or feeds the reset
+    // census `backend_errors`; the bare `let _ =` discard is gone.
+    let vm = strip_comments(&scope_text(VM_RS));
+    let body = method_body(&vm, "fn init_vcpu_delivery(");
+    assert!(
+        !body.contains("let _ = vmcb.set_guest_init_state()"),
+        "heal: the INIT-image VMCB write must propagate its verdict"
+    );
+}
+
+#[test]
+fn defect_vl2_2_dest_consumed_only_by_deliverable_class() {
+    // F-VL2-2: `take_inject_dest` must not run on a commit class that
+    // never applies `pending_dest`. A <32 (exception/reflection)
+    // commit today consumes a designation meant for the next >=32
+    // inject -- silently retargeting-loss for the following commit.
+    // Healed shape: the designation is only consumed when the vector
+    // is deliverable-class (>= 32), or an equivalent guard names it.
+    let vm = strip_comments(&scope_text(VM_RS));
+    let body = method_body(&vm, "fn inject_interrupt(");
+    let take = body
+        .find("take_inject_dest()")
+        .expect("designation consume site");
+    // Healed: a `vector >= 32` guard (or a `!vector < 32` conjunct)
+    // brackets the consume inside this fn body.
+    let guarded = body[..take].contains("vector >= 32")
+        || body[..take].contains(">= 32")
+        || body.contains("take_inject_dest() if");
+    assert!(
+        guarded,
+        "heal: designation consume is gated to the deliverable commit class"
+    );
+}
+
+#[test]
+fn defect_vl2_3_pause_pending_cleared_at_epoch_boundary() {
+    // F-VL2-3: `reset_delivery_epoch` clears every delivery occupant
+    // but leaves `pause_pending` -- a pre-reset PAUSE survives the
+    // generation boundary and forces a pause-shaped first exit on the
+    // rebuilt VM. Healed shape: the latched loop also clears the
+    // flag (or an explicit cross-epoch comment names it deliberate).
+    let vm = strip_comments(&scope_text(VM_RS));
+    let body = method_body(&vm, "fn reset_delivery_epoch(");
+    assert!(
+        body.contains("pause_pending = false"),
+        "heal: the epoch scrub covers the pause delivery flag"
+    );
+}
+
+#[test]
+fn census_cells_live() {
+    // Re-derived live at the pin point; integrator re-aims on drift.
+    let tracker = read_anchor(TRACKER);
+    let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
+    assert_eq!(rows, 1_256 + 1, "TRACK-U `^| ` row count (this lane +1)");
+    let lib = read_anchor(LIB);
+    let decls = lib
+        .lines()
+        .filter(|l| l.starts_with("pub mod "))
+        .count();
+    assert_eq!(decls, 1_470 + 1, "lib.rs `^pub mod ` decls (this lane +1)");
+    let src_dir = repo_root().join("kernel/tests/r01a-host/src");
+    let mut foreign_sites = 0usize;
+    let mut own_sites = 0usize;
+    for e in fs::read_dir(&src_dir).expect("src dir") {
+        let e = e.expect("entry");
+        let name = e.file_name().to_string_lossy().into_owned();
+        if !name.ends_with(".rs") {
+            continue;
+        }
+        let text = fs::read_to_string(e.path()).expect("pin file");
+        let n = text.matches("fn defect_").count();
+        if name == "r_w25_audit_vm_lifecycle2.rs" {
+            own_sites = n;
+        } else {
+            foreign_sites += n;
+        }
+    }
+    assert_eq!(foreign_sites, 1_603, "foreign defect_ sites census");
+    assert_eq!(own_sites, 3, "own defect_ sites census");
+    // kernel/src dir_loc (records-only: unchanged by this lane).
+    let kernel_src = repo_root().join("kernel/src");
+    let mut dir_loc = 0usize;
+    fn walk(dir: &Path, acc: &mut usize) {
+        for e in fs::read_dir(dir).expect("dir") {
+            let e = e.expect("entry");
+            let p = e.path();
+            if p.is_dir() {
+                walk(&p, acc);
+            } else if p.extension().is_some_and(|x| x == "rs") {
+                *acc += fs::read_to_string(&p).expect("rs").lines().count();
+            }
+        }
+    }
+    walk(&kernel_src, &mut dir_loc);
+    assert_eq!(dir_loc, 175_269, "kernel/src dir_loc census");
+}
+
+#[test]
+fn frozen_window_is_records_only() {
+    // BASE..LANE_HEAD production diff must be empty; the lane's own
+    // records files are the only admitted surfaces. Verified via git.
+    let root = repo_root();
+    let out = std::process::Command::new("git")
+        .args(["-C"])
+        .arg(&root)
+        .args([
+            "diff",
+            "--name-only",
+            &format!("{BASE}..{LANE_HEAD}"),
+        ])
+        .output()
+        .expect("git diff");
+    let names = String::from_utf8_lossy(&out.stdout);
+    let allow = [
+        DOC,
+        FINDINGS,
+        TRACKER,
+        LIB,
+        GITIGNORE,
+        SELF_RS,
+    ];
+    for line in names.lines() {
+        let ok = allow.contains(&line)
+            || line.starts_with("kernel/logs/w25-audit-vm-lifecycle2/")
+            || line == "kernel/logs/solo-integration/w25-audit-vm-lifecycle2.cmd.txt";
+        assert!(ok, "window carried non-records path: {line}");
+    }
+}
+
+#[test]
+fn lib_admits_seated() {
+    let lib = read_anchor(LIB);
+    assert!(
+        lib.contains("pub mod r_w25_audit_vm_lifecycle2;"),
+        "END decl missing"
+    );
+    assert!(
+        lib.contains("\"r_w25_audit_vm_lifecycle2\""),
+        "MODS seat missing"
+    );
+    assert!(
+        lib.contains("| audit-w25-vm-lifecycle2 |"),
+        "ROWS seat missing"
+    );
+}
+
+#[test]
+fn tracker_row_present() {
+    let tracker = read_anchor(TRACKER);
+    assert!(
+        tracker.contains("| audit-w25-vm-lifecycle2 |"),
+        "TRACK-U END row missing"
+    );
+}
+
+#[test]
+fn gitignore_negations_present() {
+    let gi = read_anchor(GITIGNORE);
+    assert!(
+        gi.contains("!kernel/logs/w25-audit-vm-lifecycle2/"),
+        "evidence negation missing"
+    );
+    assert!(
+        gi.contains("!kernel/logs/solo-integration/w25-audit-vm-lifecycle2.cmd.txt"),
+        "sidecar negation missing"
+    );
+}
+
+#[test]
+fn no_conflict_markers_own_files() {
+    for path in [DOC, FINDINGS, TRACKER, LIB, SELF_RS] {
+        let text = read_anchor(path);
+        for marker in ["<<<<<<<", "=======", ">>>>>>>", "|||||||"] {
+            let hit = text
+                .lines()
+                .any(|l| l.starts_with(marker));
+            assert!(!hit, "conflict marker {marker} in {path}");
+        }
+    }
+}
+
+#[test]
+fn own_files_us_ascii() {
+    for path in [DOC, SELF_RS] {
+        let text = read_anchor(path);
+        assert!(text.is_ascii(), "{path} carries non-ASCII bytes");
+    }
+}

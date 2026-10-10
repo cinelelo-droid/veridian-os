@@ -12773,6 +12773,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_ambient_inventory", /* Re-aim (w25-ambient-inventory): this lane's pin mod admitted sorted */
 
         "r_w25_aio", /* Re-aim (w25-aio): this lane's pin mod admitted sorted */
+        "r_w25_audit_vm_lifecycle2", /* Re-aim (w25-audit-vm-lifecycle2): this lane's pin mod admitted sorted */
         "r_w25_blk_write_path", /* Re-aim (w25-blk-write-path): this lane's pin mod admitted sorted */
         "r_w25_bpf", /* Re-aim (w25-bpf): this lane's pin mod admitted sorted */
         "r_w25_cachestat", /* Re-aim (w25-cachestat): this lane's pin mod admitted sorted */
@@ -13222,6 +13223,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-corr-sched-switch-reap |", /* Re-aim (rev-corr-sched-switch-reap): corr-review ledger row admitted pair-adjacent to the corr row */
 
         "| corr-w25-sched-affinity-wake |", /* Re-aim (corr-w25-sched-affinity-wake): corr ledger row admitted pair-adjacent to the audit row */
+        "| audit-w25-vm-lifecycle2 |", /* Re-aim (w25-audit-vm-lifecycle2): this lane's ledger row admitted sorted */
         "| boot-r1-corr |",
         "| boot-rev-1 |",
         "| cap-r1-corr |",
@@ -31267,3 +31269,17 @@ pub mod r_rev_corr_sched_switch_reap;
 // prior END-reaching reader carries the successor_admits hatch.
 /* Re-aim (rev-corr-ld2-bootinfo): this lane's END decl */
 pub mod r_rev_corr_ld2_bootinfo;
+
+// w25-audit-vm-lifecycle2: record-only audit of the VM lifecycle
+// boundary -- all SYS_VM_*/SYS_VCPU_* door arms + vm.rs lifecycle
+// machinery + guest-apic runtime + vmx/vmxrun/svm healed seams.
+// Verdict 0c/0M/0m/3n: F-VL2-1 SVM INIT-image Err swallow + F-VL2-2
+// designation consumed by wrong commit class + F-VL2-3 pause_pending
+// survives reset epoch (all OPEN). Audit doc
+// docs/tracku/reviews/w25-audit-vm-lifecycle2.md; sidecar
+// kernel/logs/solo-integration/w25-audit-vm-lifecycle2.cmd.txt;
+// evidence kernel/logs/w25-audit-vm-lifecycle2/; TRACK-U +1 END row
+// | audit-w25-vm-lifecycle2 |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (w25-audit-vm-lifecycle2): this lane's END decl */
+pub mod r_w25_audit_vm_lifecycle2;
