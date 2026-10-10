@@ -140,12 +140,13 @@ evidence needles + the per-row want + census cells, all tagged
 REAL healed literal and passes at tip -- vr2 on the absent
 `let _ =` clears, vr3 on `init_pending = true`/`pause_pending = true`
 inside `fn svm_vcpu_run`, vr4 on the absent `let _ = (...)` discard.
-`defect_vr1` also stands green at tip -- flipped by the LATER
-corr-w25-vmx-rip-order merge `b61fea65e` (PR #817), so the merge's
-disclosure ("defect_vr_1/5/6/7 armed") was time-true at `aa2e667dc`
-and the pin moved ambiently with it. `defect_vr5`/`vr6`/`vr7`
-remain armed-red (13/16 on `r_audit_vm_runloop`, verbatim tail in
-evidence). The corr pin stands 9/9 green at tip.
+F-VR-1 (`defect_vr1`) also stands green at tip -- flipped by the
+LATER corr-w25-vmx-rip-order merge `b61fea65e` (PR #817), so the
+merge's disclosure ("defect_vr_1/5/6/7 armed") was time-true at
+`aa2e667dc` and the pin moved ambiently with it. F-VR-5, F-VR-6, F-VR-7
+(`defect_vr5`/`vr6`/`vr7`) remain armed-red (13/16 on
+`r_audit_vm_runloop`, verbatim tail in evidence). The corr pin
+stands 9/9 green at tip.
 
 ### 6. Union byte-honesty -- CLEAN
 
@@ -179,9 +180,10 @@ occurrences.
 ## Collateral reds at the merge (disclosed, not defects of the heal)
 
 - `r_corr_w25_vcpu_pending_relatch`: 9/9 green at tip.
-- `r_audit_vm_runloop`: 13/16 at tip -- `defect_vr5`/`vr6`/`vr7`
-  armed by design (OPEN, corr lane pending); `defect_vr1` flipped
-  green by the subsequent corr-w25-vmx-rip-order merge.
+- `r_audit_vm_runloop`: 13/16 at tip -- F-VR-5, F-VR-6,
+  F-VR-7 (`defect_vr5`/`vr6`/`vr7`) armed by design (OPEN, corr lane
+  pending); F-VR-1 (`defect_vr1`) flipped green by the subsequent
+  corr-w25-vmx-rip-order merge.
 - The standing live-census drift class (`*_census*_live*` pins
   re-measure rows/decls/sites/loc on every merge -- integrator
   re-aims follow on subsequent merges, the disclosed posture).
