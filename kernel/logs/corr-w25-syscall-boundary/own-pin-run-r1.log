@@ -1,0 +1,20 @@
+    |
+585 |     fn defect_M_w25enf_rev1_census_misbucket() {
+    |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: convert the identifier to snake case: `defect_m_w25enf_rev1_census_misbucket`
+
+warning: `r01a-host-invariants` (lib test) generated 1159 warnings (5 duplicates) (run `cargo fix --lib -p r01a-host-invariants --tests` to apply 219 suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 25.11s
+     Running unittests src/lib.rs (/home/ubuntu/.cache/veridian-w25-corr-target/debug/deps/r01a_host_invariants-d929a9db6c10aa75)
+
+running 8 tests
+test r_corr_w25_syscall_boundary::sb2_3_orphan_docs_name_real_producer_and_verdict ... ok
+test r_corr_w25_syscall_boundary::sb2_1_reap_predicate_carries_route_and_handler_edge ... ok
+test r_corr_w25_syscall_boundary::sb2_4_vector_frees_verdict_gated_both_sites ... ok
+test r_corr_w25_syscall_boundary::corr_scope_confined_to_abi_and_records ... ok
+test r_corr_w25_syscall_boundary::behavior::sb2_4_reap_false_release_retains_vector ... ok
+test r_corr_w25_syscall_boundary::behavior::sb2_4_unbind_true_release_frees_vector ... ok
+test r_corr_w25_syscall_boundary::behavior::sb2_4_reap_true_release_frees_vector ... ok
+test r_corr_w25_syscall_boundary::behavior::sb2_4_unbind_false_release_retains_vector ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 15399 filtered out; finished in 0.02s
+

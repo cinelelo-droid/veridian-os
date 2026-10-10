@@ -4,12 +4,17 @@ Scope: kernel/src/syscall/abi.rs ONLY (F-SB2-1 + F-SB2-3 + F-SB2-4); F-SB2-2 sta
 
 == own pin ==
 $ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=/tmp/cargo-target-corr cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib r_corr_w25_syscall_boundary
-running 4 tests
+running 8 tests
 test r_corr_w25_syscall_boundary::sb2_3_orphan_docs_name_real_producer_and_verdict ... ok
 test r_corr_w25_syscall_boundary::sb2_1_reap_predicate_carries_route_and_handler_edge ... ok
 test r_corr_w25_syscall_boundary::sb2_4_vector_frees_verdict_gated_both_sites ... ok
 test r_corr_w25_syscall_boundary::corr_scope_confined_to_abi_and_records ... ok
-test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 15385 filtered out; finished in 0.00s
+test r_corr_w25_syscall_boundary::behavior::sb2_4_unbind_true_release_frees_vector ... ok
+test r_corr_w25_syscall_boundary::behavior::sb2_4_unbind_false_release_retains_vector ... ok
+test r_corr_w25_syscall_boundary::behavior::sb2_4_reap_true_release_frees_vector ... ok
+test r_corr_w25_syscall_boundary::behavior::sb2_4_reap_false_release_retains_vector ... ok
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 15399 filtered out; finished in 0.03s
+(Behavioral pins: real unbind/reap calls on minted MSI bindings — release=true frees the vector, stamped owner-mismatch release=false retains it; owner-mismatch is the contractual false-verdict proxy, no dynamic-IEC claim on host.)
 
 == kernel check ==
 $ cargo check -p veridian-kernel
@@ -26,6 +31,8 @@ PASS: frozen surface identical to committed manifest (regen provenance verified)
 == rustfmt ==
 $ rustfmt --edition 2021 --check kernel/tests/r01a-host/src/r_corr_w25_syscall_boundary.rs
 rc=0 (clean)
+$ rustfmt --edition 2021 --check kernel/src/syscall/abi.rs
+NOT rc0 — same 5-diff set as unmodified bed02437b (:903/:1136/:1285/:1381/:1536 head = baseline :903/:1136/:1282/:1378/:1524 shifted by this lane's inserted lines only); foreign hunks deliberately not normalized.
 
 == adjacent-pin attribution (head vs unmodified tip 4128429c8, detached worktree /tmp/veridian-tip-412) ==
 r_class2 filter: base 28p/11f, head 28p/11f — failed-name sets comm-identical both directions (0 head-only, 0 healed; the 11 are ambient fixture/defect reds, e.g. "MSI table index exceeds the function's declared vector count").
@@ -35,7 +42,7 @@ r24_8b: head 6p/0f.
 Logs: adjacent-{base,head}-{class2,irq}.log, adjacent-head-r36.log in kernel/logs/corr-w25-syscall-boundary/.
 
 == window ==
-$ git diff --name-only bed02437b5272121e0bd2ccb6c01b7ca654ed47a..HEAD  # lane sits on merged tip bed02437b (= 4128429c8 + records-only #845)
+$ git diff --name-only bed02437b5272121e0bd2ccb6c01b7ca654ed47a..<CONTENT_HEAD>  # FROZEN literal-SHA window; lane sits on merged tip bed02437b (= 4128429c8 + records-only #845); CONTENT_HEAD pins the content commit so later foreign merges stay outside
 .gitignore / TRACK-U-NATIVE-USERLAND.md / docs/tracku/CORR_W25_SYSCALL_BOUNDARY.md / kernel/logs/corr-w25-syscall-boundary/* / kernel/logs/solo-integration/corr-syscall-boundary.cmd.txt / kernel/src/syscall/abi.rs / kernel/tests/r01a-host/src/lib.rs / kernel/tests/r01a-host/src/r_corr_w25_syscall_boundary.rs
 Production delta confined to kernel/src/syscall/abi.rs (175-line prod-diff.patch in evidence).
 

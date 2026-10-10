@@ -1,8 +1,8 @@
 diff --git a/kernel/src/syscall/abi.rs b/kernel/src/syscall/abi.rs
-index dc571685f..864aff8a8 100644
+index dc571685f..bb9cee1d1 100644
 --- a/kernel/src/syscall/abi.rs
 +++ b/kernel/src/syscall/abi.rs
-@@ -1079,10 +1079,12 @@ pub(crate) const BOUND_INTERRUPTS_MAX: usize = 16;
+@@ -1079,15 +1079,17 @@ pub(crate) const BOUND_INTERRUPTS_MAX: usize = 16;
  pub static BOUND_INTERRUPTS: Mutex<[Option<BoundInterrupt>; BOUND_INTERRUPTS_MAX]> =
      Mutex::new([const { None }; BOUND_INTERRUPTS_MAX]);
  
@@ -10,15 +10,25 @@ index dc571685f..864aff8a8 100644
 -/// sweep evicts but cannot release in interrupt context — release
 -/// needs `SMOKE_MANAGER.lock()`, un-takeable under IRQ. The sweep
 -/// parks each evicted route here; the two syscall-side release paths
-+/// class2-r2 (R-CLASS2-CORR-1-2): routes the dead-notification evict
-+/// sweep cannot release in place — release needs
-+/// `SMOKE_MANAGER.lock()`, which the registry-adjacent hold must not
-+/// take. The thread-side sweep in `drain_pending_irq_deliveries` parks
-+/// each evicted route here (F-SB2-3: the sole producer — there is no
-+/// ISR producer); the two syscall-side release paths
- /// (`unbind_irq_lines_for_claim`, `reap_dead_bound_interrupts`) drain
- /// it, so the band slot + authored IRTE + reserved vector return to
- /// circulation on the next teardown/reap pass instead of leaking
+-/// (`unbind_irq_lines_for_claim`, `reap_dead_bound_interrupts`) drain
+-/// it, so the band slot + authored IRTE + reserved vector return to
+-/// circulation on the next teardown/reap pass instead of leaking
+-/// forever (and a try-lock-failed quiesce's present bit is cleared by
+-/// the deferred unprogram — never left live).
++/// class2-r2 (R-CLASS2-CORR-1-2): routes the thread-side evict sweep
++/// in `drain_pending_irq_deliveries` parks for deferred release
++/// (F-SB2-3: the sole producer — there is no ISR producer); the two
++/// syscall-side release paths (`unbind_irq_lines_for_claim`,
++/// `reap_dead_bound_interrupts`) and `drain_orphaned_msi_routes`
++/// release them, so the band slot + authored IRTE + reserved vector
++/// return to circulation on the next teardown/reap pass instead of
++/// leaking forever (and a try-lock-failed quiesce's present bit is
++/// cleared by the deferred unprogram — never left live). The queue's
++/// own guard is a leaf lock (push/swap only); the release's
++/// `SMOKE_MANAGER` take lands on the drain side, outside this hold.
+ ///
+ /// class2-r3 (R-CLASS2-R2-1-2): the queue's capacity, derived from the
+ /// registry's bound — the depth ≥ slots invariant is structural (a
 @@ -1114,22 +1116,20 @@ static ORPHANED_MSI_ROUTES_DROPPED: core::sync::atomic::AtomicU64 =
  /// SMOKE_MANAGER/MSI_VECTORS, so the only cross-lock edge stays the
  /// pre-existing `BOUND_INTERRUPTS → SMOKE_MANAGER` (reap's in-hold
@@ -51,7 +61,7 @@ index dc571685f..864aff8a8 100644
  pub(crate) fn orphan_msi_route(route: MsiRoute) {
      // The queue's capacity IS the registry's bound and a registered
      // route is orphaned at most once (the evict gate) — a failed push
-@@ -1158,16 +1158,19 @@ pub(crate) fn orphaned_msi_routes_dropped() -> u64 {
+@@ -1158,16 +1158,20 @@ pub(crate) fn orphaned_msi_routes_dropped() -> u64 {
  /// authored IRTE unprogrammed (`release_msi_route` clears P under
  /// SMOKE_MANAGER, covering a try-lock-failed quiesce), band slot freed
  /// (owner tag cleared), reserved vector freed. The orphan guard is
@@ -71,16 +81,17 @@ index dc571685f..864aff8a8 100644
 -/// neither.
 +/// class2-r3 (R-CLASS2-R2-1-1): `release_msi_route` returns the release
 +/// verdict — `false` means either the band slot's owner tag no longer
-+/// matches (a teardown+rebind re-minted the slot, and the re-minted
-+/// binding owns both slot and vector) or the IRTE unprogram reported
-+/// failure (IEC-failure, the authored entry potentially still cached);
-+/// in both cases the drain frees neither side and leaves the reserved
-+/// vector allocated rather than hand it to the next allocation (F-SB2-4
-+/// records where callers used to free anyway).
++/// matches (a teardown+rebind re-minted the slot: the re-minted
++/// binding owns both slot and vector, so nothing is freed) or the
++/// IRTE unprogram reported failure (IEC-failure — the callee has
++/// already freed the band slot, the authored entry is potentially
++/// still cached); in both cases the vector stays allocated rather
++/// than being handed to the next allocation (F-SB2-4 records where
++/// callers used to free anyway).
  #[cfg(any(feature = "iommu-program", test))]
  pub fn drain_orphaned_msi_routes() {
      let mut parked = heapless::Vec::<MsiRoute, ORPHANED_MSI_ROUTES_MAX>::new();
-@@ -1466,8 +1469,17 @@ pub fn unbind_irq_lines_for_claim(
+@@ -1466,8 +1470,17 @@ pub fn unbind_irq_lines_for_claim(
              // path. `release_msi_route` is absent only where routes
              // can never be minted (no program surface).
              #[cfg(any(feature = "iommu-program", test))]
@@ -100,7 +111,7 @@ index dc571685f..864aff8a8 100644
          } else {
              // The IOAPIC mask is bare-metal-only: the host harness does
              // not mount `crate::arch`, so the MMIO call is gated on
-@@ -1478,7 +1490,7 @@ pub fn unbind_irq_lines_for_claim(
+@@ -1478,7 +1491,7 @@ pub fn unbind_irq_lines_for_claim(
          }
          let _ = lines.push(bound.irq);
      }
@@ -109,22 +120,16 @@ index dc571685f..864aff8a8 100644
      // routes — claim teardown is one of the two release paths that
      // consume the deferred queue.
      #[cfg(any(feature = "iommu-program", test))]
-@@ -1539,10 +1551,25 @@ pub fn reap_dead_bound_interrupts() -> heapless::Vec<u16, 16> {
+@@ -1539,10 +1552,19 @@ pub fn reap_dead_bound_interrupts() -> heapless::Vec<u16, 16> {
          let mut evict = || {
              let mut registry = BOUND_INTERRUPTS.lock();
              for slot in registry.iter_mut() {
-+                // F-SB2-1: the evict predicate must identify THIS
-+                // binding's incarnation, not just its irq + notification
-+                // — a teardown+rebind inside the snapshot→evict window
-+                // re-mints the same `(irq, notification)` pair. `msi`
-+                // distinguishes routes (the drain sweep's class2-r3
-+                // comparator); for INTx (`msi == None` on both sides)
-+                // the handler's `(cdt_node, cdt_gen)` edge tuple is the
-+                // generational leg — a re-mint lands on a fresh CDT
-+                // node. `Capability` has no `PartialEq`, so the
-+                // comparison is over the Option-mapped tuple, which
-+                // keeps `None` ≠ `Some(_)` and never lets a mint-window
-+                // `None` match a different entry's `None`.
++                // F-SB2-1: identify THIS binding's incarnation — irq +
++                // notification alone can be re-minted inside the
++                // snapshot→evict window. `msi` is the route comparator
++                // (INTx binds `None` on both sides); the handler leg
++                // compares the `(cdt_node, cdt_gen)` generation —
++                // `Capability` has no `PartialEq`.
                  let same_entry = slot.as_ref().map_or(false, |entry| {
                      entry.irq == bound.irq
                          && entry.notification.cdt_node == bound.notification.cdt_node
@@ -135,7 +140,7 @@ index dc571685f..864aff8a8 100644
                  });
                  if same_entry {
                      *slot = None;
-@@ -1550,12 +1577,19 @@ pub fn reap_dead_bound_interrupts() -> heapless::Vec<u16, 16> {
+@@ -1550,12 +1572,19 @@ pub fn reap_dead_bound_interrupts() -> heapless::Vec<u16, 16> {
                      // A-36-2: a dead notification releases the authored
                      // route it rode on — same teardown as the claim sweep.
                      if let Some(route) = bound.msi {
@@ -160,7 +165,7 @@ index dc571685f..864aff8a8 100644
                      }
                  }
              }
-@@ -1565,9 +1599,9 @@ pub fn reap_dead_bound_interrupts() -> heapless::Vec<u16, 16> {
+@@ -1565,9 +1594,9 @@ pub fn reap_dead_bound_interrupts() -> heapless::Vec<u16, 16> {
          #[cfg(not(target_os = "none"))]
          evict();
      }
