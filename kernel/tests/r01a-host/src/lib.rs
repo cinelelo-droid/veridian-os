@@ -11925,6 +11925,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_kcmp", /* Re-aim (corr-w25-kcmp): corr pin mod admitted sorted */
         "r_corr_w25_keyctl", /* Re-aim (corr-w25-keyctl): corr pin mod admitted sorted */
         "r_corr_w25_landlock", /* Re-aim (corr-w25-landlock): corr pin mod admitted sorted */
+        "r_corr_w25_ld2_bootinfo", /* Re-aim (corr-w25-ld2-bootinfo): this lane's pin mod admitted sorted */
         "r_corr_w25_lsr_doccell", /* Re-aim (corr-w25-lsr-doccell): corr pin mod admitted sorted */
         "r_corr_w25_lsr_rev1", /* Re-aim (corr-w25-lsr-rev1): corr pin mod admitted sorted */
         "r_corr_w25_madvise", /* Re-aim (corr-w25-madvise): corr pin mod admitted sorted */
@@ -13195,6 +13196,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-vmx-worldswitch |", /* Re-aim (w25-audit-vmx-worldswitch): this lane's ledger row admitted sorted */
         "| audit-vspace-memory |", /* Re-aim (w25-audit-vspace-memory): this lane's ledger row admitted sorted */
         "| audit-w25-loader |", /* Re-aim (audit-w25-loader): this lane's ledger row admitted sorted */
+        "| corr-w25-ld2-bootinfo |", /* Re-aim (corr-w25-ld2-bootinfo): corr ledger row admitted pair-adjacent to the audit row */
         "| boot-r1-corr |",
         "| boot-rev-1 |",
         "| cap-r1-corr |",
@@ -31006,3 +31008,22 @@ pub mod r_rev_corr_lsr_rev1;
 pub mod r_corr_w25_u31_rev1;
 /* Re-aim (audit-w25-loader): this lane's END decl */
 pub mod r_audit_loader2;
+
+// Lane corr-w25-ld2-bootinfo: corrective leg healing
+// F-LD2-1 + F-LD2-3 (audit-w25-loader OPEN findings) --
+// initramfs phys-window provenance gate
+// (declared_ramdisk_window_base: BootInfo-declared span
+// inside the bootloader reserved_ranges journal, disjoint
+// kernel image + PMM free pool) inside honest_len, and
+// bounded spawn boundaries at both main.rs legs (usize
+// bound + no-physmap-wrap + provenance; .expect/panic on
+// BootInfo geometry deleted for the manifest-missing /
+// idle arms). Corr doc docs/tracku/CORR_W25_LD2_BOOTINFO.md;
+// review addendum in docs/tracku/reviews/w25-audit-loader.md;
+// sidecar kernel/logs/solo-integration/corr-ld2-bootinfo.cmd.txt;
+// evidence kernel/logs/corr-w25-ld2-bootinfo/; TRACK-U +1
+// END row | corr-w25-ld2-bootinfo |. Decl at END -- every
+// prior END-reaching reader carries the successor_admits
+// hatch.
+/* Re-aim (corr-w25-ld2-bootinfo): this lane's END decl */
+pub mod r_corr_w25_ld2_bootinfo;

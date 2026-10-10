@@ -97,6 +97,83 @@ pub type InitThreadIndices = [usize; 2];
 /// kernel-owned and skipped, and the shared kernel half is never
 /// touched. Every teardown door is `let _ =`: the unwind never masks
 /// the `Err` already in flight.
+
+/// F-LD2-1 + F-LD2-3 (corr-w25-ld2-bootinfo): provenance gate for a
+/// physical window a boot boundary is about to alias into a user
+/// vspace or parse through the direct map as a boot-delivered
+/// ramdisk. `(decl_start, decl_size)` is the BootInfo-declared
+/// `(start, size)` pair for the archive the window claims to be;
+/// `[win_start, win_start + win_len)` is the extent the caller will
+/// actually touch. The gate requires, failing closed:
+///
+///   * the declared pair is non-empty and non-wrapping, and the
+///     window sits inside the declared page span -- never outside
+///     the BootInfo-declared archive region;
+///   * the whole declared page span is covered by the bootloader's
+///     explicit `reserved_ranges` inventory -- its own allocation
+///     journal, so the frames are boot-chain-owned, not
+///     PMM-managed and not kernel-resident;
+///   * the declared span is disjoint from the declared kernel-image
+///     span -- a window naming kernel-resident frames is refused
+///     even under a forged journal entry;
+///   * no frame of the declared page span still sits on a PMM free
+///     list -- an under-reserved declared span would leave pool
+///     frames inside the alias, and their later contents would
+///     leak through it.
+///
+/// Returns the window's checked direct-map base on success; `None`
+/// on any refusal (callers degrade to their absent-archive arm --
+/// never a panic on BootInfo geometry).
+pub fn declared_ramdisk_window_base(
+    decl_start: u64,
+    decl_size: u64,
+    win_start: u64,
+    win_len: u64,
+) -> Option<u64> {
+    if decl_size == 0 || win_len == 0 {
+        return None;
+    }
+    let decl_len = decl_size.checked_add(PAGE_SIZE - 1)? / PAGE_SIZE * PAGE_SIZE;
+    let decl_end = decl_start.checked_add(decl_len)?;
+    let win_end = win_start.checked_add(win_len)?;
+    if win_start < decl_start || win_end > decl_end {
+        return None;
+    }
+    // BOOT_INFO is the boot-frozen handoff published once during mm
+    // init -- read-only here, same access shape `map_hpet_mmio_pages`
+    // and `boot_resource_hints` already carry.
+    let boot = unsafe { crate::BOOT_INFO }?;
+    // Union-coverage walk over the bootloader's explicit reservation
+    // journal: every byte of the declared page span must sit inside
+    // some `reserved_ranges` entry (adjacent entries chain).
+    let n = (boot.reserved_count as usize).min(boot.reserved_ranges.len());
+    let mut covered = decl_start;
+    while covered < decl_end {
+        let mut next = covered;
+        for &(s, e) in &boot.reserved_ranges[..n] {
+            if s <= covered && e > next {
+                next = e;
+            }
+        }
+        if next == covered {
+            return None;
+        }
+        covered = next;
+    }
+    if let Some(kend) = boot.kernel_phys_start.checked_add(boot.kernel_size) {
+        if decl_start < kend && boot.kernel_phys_start < decl_end {
+            return None;
+        }
+    }
+    if crate::mm::pmm::PMM
+        .lock()
+        .free_list_overlaps(decl_start, decl_len)
+    {
+        return None;
+    }
+    win_start.checked_add(DIRECT_MAP_OFFSET)
+}
+
 fn unwind_init_spawn(
     pml4_frame: crate::mm::address::PhysAddr,
     vspace_generation: u64,
@@ -333,11 +410,22 @@ pub fn spawn_user_process(
             let len = size.checked_add(PAGE_SIZE - 1)? / PAGE_SIZE * PAGE_SIZE;
             let phys_end = phys_start.checked_add(len)?;
             let va_end = INITRAMFS_USER_VA.checked_add(len)?;
-            if phys_end <= (1u64 << 52) && va_end <= window_top {
-                Some(len)
-            } else {
-                None
+            if !(phys_end <= (1u64 << 52) && va_end <= window_top) {
+                return None;
             }
+            // F-LD2-1 (corr-w25-ld2-bootinfo): provenance — the window
+            // must name the BootInfo-declared initramfs archive itself:
+            // inside the declared page span, inside the bootloader's
+            // explicit reserved_ranges inventory, disjoint from the
+            // declared kernel image, and disjoint from every frame the
+            // PMM free pool can still issue. A BootInfo-declared phys
+            // range overlapping PMM-managed or kernel-resident memory
+            // is refused the same absent-initramfs shape as a malformed
+            // one rather than installed PRESENT|USER|NO_EXECUTE into
+            // the SystemManager vspace.
+            let (decl_start, decl_size) = (unsafe { crate::BOOT_INFO })
+                .and_then(|b| b.initramfs_start.zip(b.initramfs_size))?;
+            declared_ramdisk_window_base(decl_start, decl_size, phys_start, len).map(|_| len)
         })();
         match honest_len {
             Some(map_len) => {
