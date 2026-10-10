@@ -32,7 +32,7 @@ PASS: frozen surface identical to committed manifest (regen provenance verified)
 $ rustfmt --edition 2021 --check kernel/tests/r01a-host/src/r_corr_w25_syscall_boundary.rs
 rc=0 (clean)
 $ rustfmt --edition 2021 --check kernel/src/syscall/abi.rs
-NOT rc0 — same 5-diff set as unmodified bed02437b (:903/:1136/:1285/:1381/:1536 head = baseline :903/:1136/:1282/:1378/:1524 shifted by this lane's inserted lines only); foreign hunks deliberately not normalized.
+NOT rc0 — same 5-diff set as unmodified bed02437b (r2 head :903/:1142/:1295/:1391/:1546 = baseline :903/:1136/:1282/:1378/:1524 shifted by this lane's inserted lines only); foreign hunks deliberately not normalized.
 
 == adjacent-pin attribution (head vs unmodified tip 4128429c8, detached worktree /tmp/veridian-tip-412) ==
 r_class2 filter: base 28p/11f, head 28p/11f — failed-name sets comm-identical both directions (0 head-only, 0 healed; the 11 are ambient fixture/defect reds, e.g. "MSI table index exceeds the function's declared vector count").
@@ -52,3 +52,11 @@ Same systemic pattern as PR #841: job logs BlobNotFound; CI causality unverified
 == deferred seams (verified at 4128429c8, NOT this PR) ==
 cap/space.rs :5554/5559, :5580/5585, :5599/5604 — `if !release_msi_route(&route){serial residue}` + unconditional msi_vector_free (F-SB2-5 pending; per-arm reachability honesty: msi_insert late-Err possibly unreachable under CAP_SPACE serialization; insert_derived_cap Err / ownership-bind CapacityFull / IEC-fail are the real candidates).
 cap/space.rs:5491 free on msi_bind_route Err vs iommu/mod.rs:1289..1296 band-only free after intel_vtd.rs:1542..1546 authored IRTE write + fence before iec_invalidate_irte `?` — IEC-fail post-write residue (dedupe vs F-IO-*/F-IOMMU-* pending).
+
+== r2 (round-2 review) ==
+$ cargo test ... --lib r_corr_w25_syscall_boundary  # cwd=/tmp, RUST_MIN_STACK=16777216, R01A_HOST_REPO_ROOT=<wt>, CARGO_TARGET_DIR=/home/ubuntu/.cache/veridian-w25-corr-target
+8 passed; 0 failed; 15399 filtered -- see kernel/logs/corr-w25-syscall-boundary/own-pin-run-r2.log
+- HARNESS_TEST_LOCK .expect("... poisoned") (PoisonError never hidden)
+- real owner-mismatch forge: release_msi_route frees the minted route's band slot (vector stays reserved) -> same-claim re-bind re-mints the SAME irte_index under a new owner tag -> stale route's direct release observed false; count 2->1, stale vector retained, re-minted released true
+- own pin fmt rc0; whole-abi same baseline 5-diff set (shifted); abi-freeze PASS; cargo check rc0 (default + iommu-program)
+- MsiFixture Drop re-inits CDT; BOOT_INFO limit declared (re-seeded per claim_space, left installed -- sibling harness convention)

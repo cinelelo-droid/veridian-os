@@ -160,9 +160,10 @@ No runtime change to the drain; `without_interrupts` retained.
   15 irq-set failures are ambient, not lane-induced.
 - `tools/check-abi-freeze.sh` PASS. `rustfmt --edition 2021 --check`
   on the own pin: rc0. On the whole `abi.rs`: the same 5-diff set as
-  unmodified `bed02437b` (:903/:1136/:1285/:1381/:1536 — baseline
-  positions, only shifted by this lane's inserted lines); foreign
-  source left unformatted on purpose.
+  unmodified `bed02437b` (r2 positions :903/:1142/:1295/:1391/:1546 —
+  the same baseline hunks :903/:1136/:1282/:1378/:1524, only shifted
+  by this lane's inserted lines); foreign source left unformatted on
+  purpose.
 
 ## Expected-red / dependency note
 

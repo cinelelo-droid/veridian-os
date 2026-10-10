@@ -27,7 +27,7 @@ use crate::source_pins::{read_anchor, repo_root};
 /// never `HEAD`, so foreign integration rows merged on top stay
 /// outside the asserted window.
 const CONTENT_HEAD_PENDING: &str = "PENDING_CONTENT_HEAD";
-const CONTENT_HEAD: &str = "PENDING_CONTENT_HEAD";
+const CONTENT_HEAD: &str = "1f887d4b918ff448a46f6d1f892352cdba078799";
 
 /// `//` line comments stripped -- prose can never satisfy a needle.
 fn strip_line_comments(body: &str) -> String {
