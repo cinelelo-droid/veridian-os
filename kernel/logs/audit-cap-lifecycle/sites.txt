@@ -1,0 +1,6 @@
+F-CL-1 space.rs:12716-12738 ioport_ranges_for_root -- scan at 12722-12733 counts cap.cap_type==IoPort with no cap_edge_valid; recompute_ioport_ranges syscall/mod.rs:8889-8901 re-derives allowed_io_ranges from zombies; orphan_sweep standalone drains space.rs:1685,1846,6629 produce the dead-edge caps
+F-CL-2 space.rs:4061-4074 insert_derived_cap -- derive_cdt_node then insert_cap_slot(cnode_id,slot,cap.clone())? propagates Err without revoking the node; sole non-unwinding derive site
+F-CL-3 space.rs:2601-2632 insert_cap_slot -- `if let Some(live_gen) = live_gen` gates the stale-gen tripwire; live_gen==None (empty slot) admits any object_gen
+F-CL-4 space.rs:12623 usize::try_from(source_cptr) + space.rs:12749 usize::try_from(target_cptr) -- flat root-slot decode while COPY/MINT resolve full cptrs; door arms syscall/mod.rs:3756-3850
+F-CL-5 space.rs:14365-14418 caller_has_tcb_write_cap_for_vspace -- `root_cnode.get(slot_idx)` top-level-only scan; nested Tcb+WRITE caps never authorize
+F-CL-6 space.rs:16144 heapless::Vec<(CapType,ObjectHandle),512> + space.rs:16200 `let _ = drained.push((` -- silent truncation vs 4096-slot cnodes
