@@ -60,7 +60,7 @@ mod tests {
     /// The records-pin commit that fills this constant rides above it
     /// and is not counted as the lane's authored surface (mega2
     /// convention).
-    const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+    const LANE_HEAD: &str = "a3fd91caeabcf13b9cbad0c49bb7e00556529e61";
 
     /// The deep-walk census set (14 files) -- the recount runs over
     /// exactly this list, so the doc's totals are re-derivable and
