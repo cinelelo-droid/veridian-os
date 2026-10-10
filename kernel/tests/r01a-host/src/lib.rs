@@ -12209,6 +12209,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_corr_ipc_pairing", /* Re-aim (rev-corr-ipc-pairing): corr-review pin mod admitted sorted */
         "r_rev_corr_lsr_doccell", /* Re-aim (rev-corr-lsr-doccell): corr-review pin mod admitted sorted */
         "r_rev_corr_pmm_cdt", /* Re-aim (rev-corr-pmm-cdt): corr-review pin mod admitted sorted */
+        "r_rev_corr_vcpu_lifecycle_order", /* Re-aim (rev-corr-vcpu-lifecycle-order): corr-review pin mod admitted sorted */
         "r_rev_corr_vcpu_pending_relatch", /* Re-aim (rev-corr-vcpu-pending-relatch): corr-review pin mod admitted sorted */
         "r_rev_corr_vmx_ws", /* Re-aim (rev-corr-vmx-ws): rev-of-corr pin mod admitted sorted */
         "r_rev_door3_1", /* Re-aim (rev-door-3-1): review pin file admitted sorted */
@@ -13178,6 +13179,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-vmx-rip-order |", /* Re-aim (corr-w25-vmx-rip-order): corr ledger row admitted pair-adjacent to the audit row */ /* Re-aim (w25-audit-vm-runloop): this lane's ledger row admitted sorted */
         "| audit-vm-runloop |", /* Re-aim (w25-audit-vm-runloop): this lane's ledger row admitted sorted */
         "| corr-w25-vcpu-lifecycle-order |", /* Re-aim (corr-w25-vcpu-lifecycle-order): corr ledger row admitted pair-adjacent to the audit row */
+        "| rev-corr-vcpu-lifecycle-order |", /* Re-aim (rev-corr-vcpu-lifecycle-order): rev-corr ledger row admitted pair-adjacent */
         "| audit-vmexit-dispatch |", /* Re-aim (w25-audit-vmexit-dispatch): this lane's ledger row admitted sorted */
         "| audit-vmm-1 |",
         "| audit-vmx-worldswitch |", /* Re-aim (w25-audit-vmx-worldswitch): this lane's ledger row admitted sorted */
@@ -30895,3 +30897,14 @@ pub mod r_rev_corr_vcpu_pending_relatch;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (corr-w25-vcpu-lifecycle-order): this lane's END decl */
 pub mod r_corr_w25_vcpu_lifecycle_order;
+
+// rev-corr-vcpu-lifecycle-order: hostile re-verification of the
+// corr-w25-vcpu-lifecycle-order merge (PR #822, merge 0e082167d,
+// janitorial 775edf04b). Pin r_rev_corr_vcpu_lifecycle_order;
+// rev doc docs/tracku/REV_CORR_VCPU_LIFECYCLE_ORDER.md; review
+// doc docs/tracku/AUDIT_VM_RUNLOOP.md; sidecar kernel/logs/
+// solo-integration/rev-corr-vcpu-lifecycle-order.cmd.txt; evidence
+// kernel/logs/rev-corr-vcpu-lifecycle-order/; TRACK-U +1 END row
+// | rev-corr-vcpu-lifecycle-order |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+pub mod r_rev_corr_vcpu_lifecycle_order;
