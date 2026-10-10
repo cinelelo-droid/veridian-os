@@ -750,19 +750,23 @@ mod tests {
     //        carry +1 own admits; sites carry this file's own
     //        count (zero -- needles assembled); dir_loc carries
     //        the +137 heal legs; arch is untouched.
+    //        Re-aim (corr-w25-ld2-bootinfo union merge): wave1-
+    //        integration fused +3 sibling rows/decls and +30 defect
+    //        sites (audit-iommu, rev-corr-u31-rev1, audit-w25-sched)
+    //        -- cells re-derived live at the merge tip.
 
     #[test]
     fn live_census_cells() {
         let tracker = read_anchor(TRACKER);
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
-            1_245,
+            1_248,
             "TRACK-U row census"
         );
         let lib = read_anchor(LIB_RS);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_459,
+            1_462,
             "pub mod decl census"
         );
         let src =
@@ -778,7 +782,7 @@ mod tests {
         }
         let mine = read_anchor(SELF_RS).matches(&needle).count();
         assert_eq!(mine, 0, "a corr lane mints zero defect-site cells");
-        assert_eq!(sites, 1_539 + mine, "defect-site census drifted");
+        assert_eq!(sites, 1_569 + mine, "defect-site census drifted");
         assert_eq!(dir_loc("kernel/src"), 174_942, "kernel/src total loc");
         assert_eq!(dir_loc("kernel/src/arch"), 21_661, "kernel/src/arch loc");
     }
