@@ -64,7 +64,7 @@ test result: FAILED. 7 passed; 3 failed; 0 ignored; 0 measured; 15094 filtered o
 
 2) bash tools/check-abi-freeze.sh:
 PASS (bound proof @ 2b8d92b20bbd) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
-PASS: no manifest-touching commits since latest gated manifest commit 2b8d92b20bbd — provenance walk empty
+PASS: no manifest-touching commits since latest gated manifest commit 2b8d92b20bbd -- provenance walk empty
 PASS: frozen surface identical to committed manifest (regen provenance verified)
 exit 0
 
@@ -75,7 +75,18 @@ exit 0
    authored lines in TRACK-U/lib.rs/ledger ASCII (whole-file
    non-ASCII is pre-existing in those junctions).
 
-5) post-commit re-run tail appended below after LANE_HEAD fill.
+5) post-commit re-run (LANE_HEAD filled, sidecar present) -- all
+   records pins green; only the expected-red defect pin remains red:
+
+test result: FAILED. 9 passed; 1 failed; 0 ignored; 0 measured; 15094 filtered out; finished in 0.93s
+   (9 green: merge_identity_and_window, union_junctions_byte_honest,
+    healed_literals_at_merge, defect_flips_green_at_merge,
+    census_at_merge, merge_to_tip_window_disclosed, census_cells_live,
+    window_diff_is_records_only, rev_corr_bookkeeping_and_ascii
+   1 red: defect_n_lsrrev1_r014_positional_cells_regressed --
+    expected-red F-LSR-REV-1 pin asserting the healed state;
+    flips green when a corr lane restores the bare-cell form or
+    re-aims the positional parser)
 
 RESIDUALS:
 - F-LSR-REV-1 sits OPEN -- heals by re-baring the cap/ + syscall/
