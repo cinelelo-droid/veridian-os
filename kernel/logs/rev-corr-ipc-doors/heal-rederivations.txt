@@ -1,0 +1,42 @@
+# heal re-derivations at tip ec562162a (all positional, live source)
+
+## F-IT-REV-3 -- start_thread_inner consult (scheduler.rs)
+4670:        if entry.tcb.dying {
+4678:        if entry.tcb.state != ThreadState::Inactive && entry.tcb.state != ThreadState::Suspended {
+4682:        // corr-w25-ipc-doors (F-IT-REV-3): TCB_START is the second
+4692:        if entry.tcb.reply_thread.is_some() {
+4693:            entry.tcb.reply_thread = None;
+4694:            entry.tcb.ipc_deadline = 0;
+4695:            if entry.tcb.pending_ipc.is_none() {
+4696:                entry.tcb.ipc_reply_lost = true;
+        if entry.tcb.reply_thread.is_some() {
+            entry.tcb.reply_thread = None;
+            entry.tcb.ipc_deadline = 0;
+            if entry.tcb.pending_ipc.is_none() {
+                entry.tcb.ipc_reply_lost = true;
+            }
+        }
+
+        entry.tcb.state = ThreadState::Ready;
+
+## F-IT-REV-5 -- bound_pred_here + walk uses
+kernel/src/ipc/endpoint.rs:238:    fn bound_pred_here(&self, c: usize) -> Option<usize> {
+kernel/src/ipc/endpoint.rs:245:                        e.tcb.next_blocked == Some(c) && self.is_bound_here(e.tcb.blocked_on)
+kernel/src/ipc/endpoint.rs:598:                        cur = self.bound_pred_here(c);
+kernel/src/ipc/endpoint.rs:866:                        cur = self.bound_pred_here(c);
+kernel/src/ipc/notification.rs:169:    fn bound_pred_here(&self, c: usize) -> Option<usize> {
+kernel/src/ipc/notification.rs:176:                        e.tcb.next_blocked == Some(c) && self.is_bound_here(e.tcb.blocked_on)
+kernel/src/ipc/notification.rs:330:                            cur = self.bound_pred_here(c);
+if!bound{break; count (both files): 0 -- whitespace-insensitive count: 0
+
+## F-ITA-REV-2 -- erased arm reclaim (scheduler.rs :1700-1776)
+1701:            // corr-w25-ipc-doors (F-ITA-REV-2): the entry is erased, so
+1714:            for i in 0..MAX_THREADS {
+1715:                if i == thread_idx {
+1722:                if e.tcb.next_ready == Some(thread_idx) {
+1726:                if e.tcb.prev_ready == Some(thread_idx) {
+1735:                (0..NUM_PRIORITIES).find(|&l| {
+1760:                    if e.tcb.next_ready == Some(thread_idx) {
+1767:                    if e.tcb.prev_ready == Some(thread_idx) {
+1773:                q.ready_count = q.ready_count.saturating_sub(1);
+1814:        q.ready_count = q.ready_count.saturating_sub(1);

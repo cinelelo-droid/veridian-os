@@ -1,0 +1,12 @@
+# suite receipts at tip ec562162a + merge a4e1f78b8
+
+## at merge a4e1f78b8 (subject suites, git-show source of truth):
+r_corr_w25_ipc_doors at M: 9 records tests authored by the lane
+r_rev_fix_ipc_threads at M: 13 tests (5 defect_* armed until corr heal)
+r_rev_audit_ipc_threads at M: 14 tests (F-ITA-REV-2 armed until corr heal)
+
+## at merged tip ec562162a (run output, this lane):
+r_corr_w25_ipc_doors ......... 9/9 green
+r_rev_fix_ipc_threads ........ 12/13 (census_re_derived red: +5 'fn defect_' occurrences from THIS lane's pin = disclosed drift class)
+r_rev_audit_ipc_threads ...... 13/14 (census_cells_live_at_tip red: +1 TRACK-U row from THIS lane = same class)
+r_rev_corr_ipc_doors ......... 12/12 green (this module)

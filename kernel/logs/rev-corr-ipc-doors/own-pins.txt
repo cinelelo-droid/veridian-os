@@ -1,0 +1,21 @@
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<iso> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib r_rev_corr_ipc_doors
+warning: `r01a-host-invariants` (lib test) generated 1147 warnings (5 duplicates) (run `cargo fix --lib -p r01a-host-invariants --tests` to apply 217 suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 23.25s
+     Running unittests src/lib.rs (/home/ubuntu/r01a-target-revipc/debug/deps/r01a_host_invariants-702276c5fbde6415)
+
+running 12 tests
+test r_rev_corr_ipc_doors::r_rev_corr_ipc_doors::rev3_tcb_start_pairing_consult_healed ... ok
+test r_rev_corr_ipc_doors::r_rev_corr_ipc_doors::itarev2_erased_arm_reclaims ... ok
+test r_rev_corr_ipc_doors::r_rev_corr_ipc_doors::defect_flips_via_real_literals ... ok
+test r_rev_corr_ipc_doors::r_rev_corr_ipc_doors::rev5_reclaim_inversion_healed ... ok
+test r_rev_corr_ipc_doors::r_rev_corr_ipc_doors::merge_to_tip_window_disclosed ... ok
+test r_rev_corr_ipc_doors::r_rev_corr_ipc_doors::window_diff_is_records_only ... ok
+test r_rev_corr_ipc_doors::r_rev_corr_ipc_doors::merge_identity_and_window ... ok
+test r_rev_corr_ipc_doors::r_rev_corr_ipc_doors::rev_corr_bookkeeping_and_ascii ... ok
+test r_rev_corr_ipc_doors::r_rev_corr_ipc_doors::union_junctions_byte_honest ... ok
+test r_rev_corr_ipc_doors::r_rev_corr_ipc_doors::census_cells_live ... ok
+test r_rev_corr_ipc_doors::r_rev_corr_ipc_doors::integrator_edits_disclosed_and_census_honest ... ok
+test r_rev_corr_ipc_doors::r_rev_corr_ipc_doors::abi_freeze_gate_observed ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 15094 filtered out; finished in 0.70s
+
