@@ -463,21 +463,24 @@ mod tests {
         }
     }
 
-    /// Live census cells re-measured at this head: TRACK-U rows,
-    /// lib.rs `pub mod ` decls, defect-site census (base + this
-    /// file's own count), kernel/src dir_loc.
+    /// Live census cells re-measured at the union head: TRACK-U
+    /// rows, lib.rs `pub mod ` decls, defect-site census (base +
+    /// this file's own count), kernel/src dir_loc. Re-aim
+    /// (corr-w25-ipc-pairing, union re-measure at the
+    /// corr-w25-ipc-doors merge): rows 1_221->1_224, decls
+    /// 1_435->1_438, sites 1_438->1_442, loc 173_674->173_897.
     #[test]
     fn census_cells_live_at_tip() {
         let tracker = read_anchor(TRACKER);
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
-            1_221,
+            1_224,
             "TRACK-U row census"
         );
         let lib = read_anchor(LIB_RS);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_435,
+            1_438,
             "pub mod decl census"
         );
         let mut sites = 0usize;
@@ -493,8 +496,8 @@ mod tests {
             .matches(&["fn ", "defect_"].concat())
             .count();
         assert_eq!(mine, 0, "corr pin names no defect fns");
-        assert_eq!(sites, 1_438 + mine, "defect-site census drifted");
-        assert_eq!(dir_loc("kernel/src"), 173_674, "kernel/src total loc");
+        assert_eq!(sites, 1_442 + mine, "defect-site census drifted");
+        assert_eq!(dir_loc("kernel/src"), 173_897, "kernel/src total loc");
     }
 
     /// TRACK-U END row + lib.rs admits (sorted MODS,
@@ -552,14 +555,22 @@ mod tests {
         let prev = line_idx(&lib, "\"r_corr_w25_io_uring\"");
         let next = line_idx(&lib, "\"r_corr_w25_ipv6\"");
         assert!(prev < mine && mine < next, "MODS insert not sorted");
-        // Pair-adjacent ROWS: directly after
-        // | rev-fix-ipc-threads |.
+        // Pair-adjacent ROWS: directly after the sibling corr row
+        // `| corr-w25-ipc-doors |` (Re-aim corr-w25-ipc-pairing, union
+        // re-measure: the ipc-doors merge seated its corr row at
+        // rev+1; this lane's row rides rev+2, doors+1).
+        let doors_row_idx = line_idx(&lib, "\"| corr-w25-ipc-doors |\"");
         let rev_row_idx = line_idx(&lib, "\"| rev-fix-ipc-threads |\"");
+        assert_eq!(
+            doors_row_idx,
+            rev_row_idx + 1,
+            "doors row not pair-adjacent"
+        );
         let my_row = line_idx(&lib, "\"| corr-w25-ipc-pairing |\"");
         assert_eq!(
             my_row,
-            rev_row_idx + 1,
-            "corr row not pair-adjacent to the review row"
+            doors_row_idx + 1,
+            "corr row not pair-adjacent to the doors row"
         );
         assert!(anchor_path(CORR_DOC).exists(), "corr doc absent");
         assert!(anchor_path(SIDECAR).exists(), "sidecar absent");

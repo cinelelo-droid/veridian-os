@@ -3512,3 +3512,36 @@ kernel/logs/w13-virtio-rng/**/target/
 # corr-w25-ipc-pairing sidecar rides kernel/logs/
 # solo-integration/ (bare filename negation)
 !kernel/logs/solo-integration/corr-w25-ipc-pairing.cmd.txt
+
+# corr-w25-fix-cap-lifecycle-rev evidence dir (the corrective leg
+# for the cap-lifecycle review rides kernel/logs/; braces first
+# for verbatim sibling convention, unbraced twins carry the real
+# negation on git 2.34.1):
+!kernel/logs/corr-w25-fix-cap-lifecycle-rev/**/*.{log,txt}
+!kernel/logs/corr-w25-fix-cap-lifecycle-rev/**/*.log
+!kernel/logs/corr-w25-fix-cap-lifecycle-rev/**/*.txt
+# corr-w25-fix-cap-lifecycle-rev sidecar rides kernel/logs/
+# solo-integration/ (bare filename negation)
+!kernel/logs/solo-integration/corr-w25-fix-cap-lifecycle-rev.cmd.txt
+
+# corr-w25-lsr-doccell gate logs ride kernel/logs/
+# corr-w25-lsr-doccell/ (brace line kept verbatim for the
+# dispatch; unbraced twins ride since git's own glob never
+# expands {log,txt}).
+!kernel/logs/corr-w25-lsr-doccell/**/*.{log,txt}
+!kernel/logs/corr-w25-lsr-doccell/**/*.log
+!kernel/logs/corr-w25-lsr-doccell/**/*.txt
+# corr-w25-lsr-doccell sidecar rides kernel/logs/
+# solo-integration/
+!kernel/logs/solo-integration/corr-w25-lsr-doccell.cmd.txt
+# corr-w25-ipc-doors evidence dir (the corrective leg for the
+# ipc-threads door findings rides kernel/logs/; braces first for
+# verbatim sibling convention, unbraced twins carry the real
+# negation on git 2.34.1):
+!kernel/logs/corr-w25-ipc-doors/**/*.{log,txt}
+!kernel/logs/corr-w25-ipc-doors/**/*.log
+!kernel/logs/corr-w25-ipc-doors/**/*.txt
+# corr-w25-ipc-doors sidecar rides kernel/logs/
+# solo-integration/ (bare filename negation)
+!kernel/logs/solo-integration/corr-w25-ipc-doors.cmd.txt
+

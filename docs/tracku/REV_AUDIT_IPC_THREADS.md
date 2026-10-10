@@ -221,6 +221,24 @@ no graft. Record-only, union byte-honest. Receipts:
 - Live census at pin: TRACK-U rows 1,218; `pub mod` decls 1,432;
   r01a-host `fn defect_` sites 1,420 + this file's own; kernel/src loc 173,581.
 
+## Corrective addendum (corr-w25-ipc-doors)
+
+Lane `corr-w25-ipc-doors` (branch `corr/w25-ipc-doors`, off
+`wave1/integration` tip `49c272388`) closed this doc's owned door
+finding (F-ITA-REV-1 belongs to sibling lane
+`corr-w25-ipc-pairing`). The defect assert
+`defect_m_itarev2_ready_queue_erased_reclaim` reads green at the
+lane head -- every assert verbatim, flipped on real literals.
+
+| Finding | Status | Heal |
+| --- | --- | --- |
+| F-ITA-REV-2 | CLOSED | `remove_from_ready_queues_inner`'s erased-entry arm no longer early-returns: the dead node's queue position is recovered by inversion -- a table scan finds the live predecessor (`next_ready` names the dead index) and successor (`prev_ready` names it), the level comes from the neighbour's `ready_pri` with `ready[l].head`/`tail` cursor coverage for the sole-member edge; each neighbour link is re-verified to still name the dead index before the splice, head/tail re-point, `ready_count` decrements. `pick_next_inner` can no longer mask an entire priority level on a stale `queue.head`. Defect pin: `defect_m_itarev2_ready_queue_erased_reclaim`. |
+
+Pin: `kernel/tests/r01a-host/src/r_corr_w25_ipc_doors.rs`;
+sidecar `kernel/logs/solo-integration/corr-w25-ipc-doors.cmd.txt`;
+evidence `kernel/logs/corr-w25-ipc-doors/`; corr doc
+`docs/tracku/CORR_W25_IPC_DOORS.md`.
+
 ## Corrective addendum (corr-w25-ipc-pairing)
 
 | id | status | closure |
@@ -228,3 +246,4 @@ no graft. Record-only, union byte-honest. Receipts:
 | F-ITA-REV-1 | CLOSED | the `rax==33` fastpath CALL arm no longer installs `reply_owed` unconditionally -- the leg refuses a busy debt (`!receiver_entry.tcb.reply_owed.is_none()` gate, arch/x86_64/syscall.rs) before `pop_recv_already_locked`, so a receiver already owing a reply takes the slowpath SYS_CALL where `gate_reply_owed` + `resolve_displaced_reply_debt` own the busy-slot discipline. The arch-equivalent gate preserves the no-allocation try_lock-only contract; the install literal and the :897 take / :1328 gate-equivalent install / ~20 `Some(reply_idx)` take-restore preserves are untouched. The install also stamps `reply_owed_gen` (F-IT-REV-4 heal). |
 
 Defect pins: `defect_m_itarev1_fastpath_reply_owed_gated` (this file's pin, `r_rev_audit_ipc_threads.rs`) flipped GREEN by the gate literal; `defect_rev2_fastpath_install_ungated` (r_rev_fix_ipc_threads.rs) flipped GREEN by the same heal -- the two reviews reported one defect. Heal commit `41f47b0fa` on `corr/w25-ipc-pairing`; corr doc `docs/tracku/CORR_W25_IPC_PAIRING.md`.
+

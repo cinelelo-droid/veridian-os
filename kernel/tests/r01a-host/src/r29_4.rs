@@ -14,8 +14,8 @@ mod tests {
     use crate::vm::{
         svm_exitcode_to_vmexit, MemAccess, SvmExitRecord, VmExit, VM_SVM_EXIT_CPUID,
         VM_SVM_EXIT_EXCP_BASE, VM_SVM_EXIT_EXCP_MAX, VM_SVM_EXIT_HLT, VM_SVM_EXIT_INTR,
-        VM_SVM_EXIT_INVALID, VM_SVM_EXIT_IOIO, VM_SVM_EXIT_MSR, VM_SVM_EXIT_NMI,
-        VM_SVM_EXIT_NPF, VM_SVM_EXIT_SHUTDOWN, VM_SVM_EXIT_VINTR,
+        VM_SVM_EXIT_INVALID, VM_SVM_EXIT_IOIO, VM_SVM_EXIT_MSR, VM_SVM_EXIT_NMI, VM_SVM_EXIT_NPF,
+        VM_SVM_EXIT_SHUTDOWN, VM_SVM_EXIT_VINTR,
     };
 
     fn record(exitcode: u64) -> SvmExitRecord {
@@ -43,11 +43,20 @@ mod tests {
         // mov eax,0 ; cpuid
         assert_eq!(&blob[0x00..0x08], &[0x66, 0xb8, 0, 0, 0, 0, 0x0f, 0xa2]);
         // mov edx,0xe9 ; mov al,'V' ; out dx,al
-        assert_eq!(&blob[0x08..0x11], &[0x66, 0xba, 0xe9, 0, 0, 0, 0xb0, 0x56, 0xee]);
+        assert_eq!(
+            &blob[0x08..0x11],
+            &[0x66, 0xba, 0xe9, 0, 0, 0, 0xb0, 0x56, 0xee]
+        );
         // mov ecx,0xc0010114 ; rdmsr
-        assert_eq!(&blob[0x11..0x19], &[0x66, 0xb9, 0x14, 0x01, 0x01, 0xc0, 0x0f, 0x32]);
+        assert_eq!(
+            &blob[0x11..0x19],
+            &[0x66, 0xb9, 0x14, 0x01, 0x01, 0xc0, 0x0f, 0x32]
+        );
         // mov eax,0 ; mov edx,0 ; wrmsr
-        assert_eq!(&blob[0x19..0x27], &[0x66, 0xb8, 0, 0, 0, 0, 0x66, 0xba, 0, 0, 0, 0, 0x0f, 0x30]);
+        assert_eq!(
+            &blob[0x19..0x27],
+            &[0x66, 0xb8, 0, 0, 0, 0, 0x66, 0xba, 0, 0, 0, 0, 0x0f, 0x30]
+        );
         // mov ax,[0x2000] ; hlt
         assert_eq!(&blob[0x27..0x2b], &[0xa1, 0x00, 0x20, 0xf4]);
         assert!(
@@ -184,23 +193,29 @@ mod tests {
         // NPF — access decoded from the nested-#PF fault bits, GPA from
         // exitinfo2.
         for (bits, access) in [
-            (0x01u64, MemAccess::Read),   // P, not-present read
-            (0x03, MemAccess::Write),     // P|RW
-            (0x11, MemAccess::Exec),      // P|ID
-            (0x10, MemAccess::Exec),      // ID without P still Exec
+            (0x01u64, MemAccess::Read), // P, not-present read
+            (0x03, MemAccess::Write),   // P|RW
+            (0x11, MemAccess::Exec),    // P|ID
+            (0x10, MemAccess::Exec),    // ID without P still Exec
         ] {
             let mut r = record(VM_SVM_EXIT_NPF);
             r.exitinfo1 = bits;
             r.exitinfo2 = 0x2000;
             assert_eq!(
                 svm_exitcode_to_vmexit(&r),
-                VmExit::Npf { gpa: 0x2000, access },
+                VmExit::Npf {
+                    gpa: 0x2000,
+                    access
+                },
                 "NPF fault bits {bits:#x} misdecoded"
             );
         }
 
         // Terminals.
-        assert_eq!(svm_exitcode_to_vmexit(&record(VM_SVM_EXIT_HLT)), VmExit::Halt);
+        assert_eq!(
+            svm_exitcode_to_vmexit(&record(VM_SVM_EXIT_HLT)),
+            VmExit::Halt
+        );
         assert_eq!(
             svm_exitcode_to_vmexit(&record(VM_SVM_EXIT_SHUTDOWN)),
             VmExit::Shutdown
@@ -300,7 +315,13 @@ mod tests {
         // The gates must not touch the VMCB, the frame, the IRQ window,
         // or the pause flag — nothing guest-visible precedes them.
         let gate_window = &body[..nrips];
-        for banned in ["vmcb.", "frame.", "irq_injection", "pause_pending", "svm_vmrun_stub"] {
+        for banned in [
+            "vmcb.",
+            "frame.",
+            "irq_injection",
+            "pause_pending",
+            "svm_vmrun_stub",
+        ] {
             assert!(
                 !gate_window.contains(banned),
                 "svm_vcpu_run touches `{banned}` before the capability gates"
@@ -310,9 +331,9 @@ mod tests {
         assert!(
             vm.contains("if result.is_ok() && completed_guest_exit {"),
             /* Re-aim (corr-ext-smp-pins): the ext-smp-concurrency grant
-               added the completed_guest_exit conjunct to the currency
-               gate (vm.rs:2241) so non-committed AP exits skip the
-               records -- the is_ok guard survives inside the conjunct. */
+            added the completed_guest_exit conjunct to the currency
+            gate (vm.rs:2241) so non-committed AP exits skip the
+            records -- the is_ok guard survives inside the conjunct. */
             "VcpuObject::run lost the result.is_ok() currency guard"
         );
     }

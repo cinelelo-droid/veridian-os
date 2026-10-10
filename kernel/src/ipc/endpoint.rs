@@ -228,6 +228,26 @@ impl IpcEndpoint {
             .unwrap_or(false)
     }
 
+    /// corr-w25-ipc-doors (F-IT-REV-5): the predecessor of cursor `c`
+    /// in THIS queue -- the live bound-here node whose `next_blocked`
+    /// still names it. An erased entry's `prev_blocked` is unreadable
+    /// and a foreign-bound node's is its LIVE link in another queue
+    /// (never followed), so the tail-ward reclaim re-derives the
+    /// predecessor relation by inversion instead of trusting `c`'s
+    /// own links.
+    fn bound_pred_here(&self, c: usize) -> Option<usize> {
+        (0..MAX_THREADS).find(|&i| {
+            i != c
+                && THREADS[i]
+                    .lock()
+                    .as_ref()
+                    .map(|e| {
+                        e.tcb.next_blocked == Some(c) && self.is_bound_here(e.tcb.blocked_on)
+                    })
+                    .unwrap_or(false)
+        })
+    }
+
     /// sch-r1-corr (F-SCH-REV-1-1): refuse-and-scan — when an append
     /// cursor fails `cursor_bound_here`, re-derive the anchor by walking
     /// `next_blocked` forward from the head cursor (bounded, read-only —
@@ -553,6 +573,13 @@ impl IpcEndpoint {
                 // tail cursor keeps naming the live tail. Only when
                 // nothing bound is reachable do both cursors die --
                 // honest truncation, no orphaning.
+                // corr-w25-ipc-doors (F-IT-REV-5): a dead or foreign
+                // link no longer stops the walk -- an erased entry's
+                // `prev_blocked` is unreadable and a foreign node's is
+                // its LIVE link elsewhere (never followed), so the
+                // predecessor is re-derived by inversion from the bound
+                // members' `next_blocked`. The walk skips every dead
+                // link until it reaches the deepest live bound node.
                 let mut new_head = None;
                 let mut cur = self.send_tail;
                 for _ in 0..MAX_THREADS {
@@ -564,11 +591,12 @@ impl IpcEndpoint {
                             (e.tcb.prev_blocked, self.is_bound_here(e.tcb.blocked_on))
                         })
                         .unwrap_or((None, false));
-                    if !bound {
-                        break;
+                    if bound {
+                        new_head = Some(c);
+                        cur = prev;
+                    } else {
+                        cur = self.bound_pred_here(c);
                     }
-                    new_head = Some(c);
-                    cur = prev;
                 }
                 self.send_head = new_head;
                 if new_head.is_none() {
@@ -813,6 +841,13 @@ impl IpcEndpoint {
                 // tail cursor keeps naming the live tail. Only when
                 // nothing bound is reachable do both cursors die --
                 // honest truncation, no orphaning.
+                // corr-w25-ipc-doors (F-IT-REV-5): a dead or foreign
+                // link no longer stops the walk -- an erased entry's
+                // `prev_blocked` is unreadable and a foreign node's is
+                // its LIVE link elsewhere (never followed), so the
+                // predecessor is re-derived by inversion from the bound
+                // members' `next_blocked`. The walk skips every dead
+                // link until it reaches the deepest live bound node.
                 let mut new_head = None;
                 let mut cur = self.recv_tail;
                 for _ in 0..MAX_THREADS {
@@ -824,11 +859,12 @@ impl IpcEndpoint {
                             (e.tcb.prev_blocked, self.is_bound_here(e.tcb.blocked_on))
                         })
                         .unwrap_or((None, false));
-                    if !bound {
-                        break;
+                    if bound {
+                        new_head = Some(c);
+                        cur = prev;
+                    } else {
+                        cur = self.bound_pred_here(c);
                     }
-                    new_head = Some(c);
-                    cur = prev;
                 }
                 self.recv_head = new_head;
                 if new_head.is_none() {

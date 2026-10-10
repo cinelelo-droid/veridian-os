@@ -177,6 +177,26 @@ suite.txt (this pin module's run), audit-fix-modules.txt
 (green re-derivations + 5 expected-red defect pins
 asserting the corrected states).
 
+## Corrective addendum (corr-w25-ipc-doors)
+
+Lane `corr-w25-ipc-doors` (branch `corr/w25-ipc-doors`, off
+`wave1/integration` tip `49c272388`) closed this doc's two owned
+door findings (F-IT-REV-1/2/4 belong to sibling lane
+`corr-w25-ipc-pairing`). The defect asserts
+`defect_rev3_tcb_start_skips_pairing_consult` and
+`defect_rev5_reclaim_single_erasure_only` read green at the lane
+head -- every assert verbatim, flipped on real literals.
+
+| Finding | Status | Heal |
+| --- | --- | --- |
+| F-IT-REV-3 | CLOSED | `start_thread_inner` runs the same pairing consult `resume_thread_inner` carries: placed after the Inactive/Suspended admission check and before the Ready mark, a standing `reply_thread` pairing dies under the hold, `ipc_deadline` disarms, and `ipc_reply_lost` arms when no `pending_ipc` stands (a standing pending IS the delivered reply -- no loss flag). The last ungated Suspended->Ready door is closed; the consume tail can no longer read the saved syscall number as word0 on a Running thread still paired. Defect pin: `defect_rev3_tcb_start_skips_pairing_consult`. |
+| F-IT-REV-5 | CLOSED | the F-IT-4 tail-ward reclaim walk in both endpoint queues (send + recv) and `pop_wait` (notification) no longer breaks at the first erased/foreign node: `bound_pred_here(c)` re-derives the predecessor by inversion from live bound members' `next_blocked` (never writing through a foreign-bound node's links), and the walk steps to the re-derived predecessor until it bottoms at the deepest live bound node -- bounded by the existing `0..MAX_THREADS` loop. Defect pin: `defect_rev5_reclaim_single_erasure_only`. |
+
+Pin: `kernel/tests/r01a-host/src/r_corr_w25_ipc_doors.rs`;
+sidecar `kernel/logs/solo-integration/corr-w25-ipc-doors.cmd.txt`;
+evidence `kernel/logs/corr-w25-ipc-doors/`; corr doc
+`docs/tracku/CORR_W25_IPC_DOORS.md`.
+
 ## Corrective addendum (corr-w25-ipc-pairing)
 
 | id | status | closure |
@@ -186,3 +206,4 @@ asserting the corrected states).
 | F-IT-REV-4 | CLOSED | debts are generation-stamped: new `Tcb.reply_owed_gen` carries the client's `tcb.generation` at every install (gate_reply_owed, the pair_pending_call + SYS_RECV inline gates, the fastpath install and its chained next-client install, the self-test seeds). The gate returns the displaced `(idx, gen)` pair; the resolve re-verifies `tcb.generation == displaced_gen` under the same `reply_thread == Some(server_idx)` identity check before tearing, so a slot reincarnated since the debt was stamped (e.g. reborn as the new caller on a pair-first arm) keeps its live pairing. A debt already naming the installing client reports no displacement -- a same-idx re-pair refreshes the stamp only. |
 
 Defect pins: `defect_rev1_displaced_waiter_never_woken` / `defect_rev2_fastpath_install_ungated` / `defect_rev4_displaced_resolve_no_generation` (this file's pin) flipped GREEN; `defect_m_itarev1_fastpath_reply_owed_gated` (r_rev_audit_ipc_threads.rs) flipped GREEN by the same F-IT-REV-2/F-ITA-REV-1 heal. Heal commit `41f47b0fa` on `corr/w25-ipc-pairing`; corr doc `docs/tracku/CORR_W25_IPC_PAIRING.md`.
+
