@@ -12204,9 +12204,9 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (cnode-gates-d1-rev-1): review pin file admitted sorted.
         "r_rev_cnode_gates_d1",
         "r_rev_corr_cap_lifecycle_rev", /* Re-aim (rev-corr-cap-lifecycle-rev): corr-review pin mod admitted sorted */
+        "r_rev_corr_ipc_doors", /* Re-aim (rev-corr-ipc-doors): corr-review pin mod admitted sorted */
         "r_rev_corr_ipc_pairing", /* Re-aim (rev-corr-ipc-pairing): corr-review pin mod admitted sorted */
         "r_rev_corr_lsr_doccell", /* Re-aim (rev-corr-lsr-doccell): corr-review pin mod admitted sorted */
-        "r_rev_corr_ipc_doors", /* Re-aim (rev-corr-ipc-doors): corr-review pin mod admitted sorted */
         "r_rev_corr_pmm_cdt", /* Re-aim (rev-corr-pmm-cdt): corr-review pin mod admitted sorted */
         "r_rev_corr_vmx_ws", /* Re-aim (rev-corr-vmx-ws): rev-of-corr pin mod admitted sorted */
         "r_rev_door3_1", /* Re-aim (rev-door-3-1): review pin file admitted sorted */

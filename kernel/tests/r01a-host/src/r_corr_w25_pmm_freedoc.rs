@@ -420,7 +420,7 @@ mod tests {
             .count();
         // Re-aim (corr-w25-pmm-freedoc post-merge): 1_223 -> 1_225 (ipc-doors + audit-space-doors rows landed)
         assert_eq!(
-            rows, 1_233, /* Re-aim (merge-rev-corr-lsr-doccell): 1_232 -> 1_233 */ /* Re-aim (merge-rev-corr-ipc-pairing): 1_231 -> 1_232 */ /* Re-aim (merge-rev-corr-cap-lifecycle-rev): 1_230 -> 1_231 */ /* Re-aim (merge-corr-w25-space-doors): 1_229 -> 1_230 */ /* Re-aim (merge-corr-w25-vmx-rip-order): 1_228 -> 1_229 */
+            rows, 1_234, /* Re-aim (merge-rev-corr-ipc-doors): 1_233 -> 1_234 */ /* Re-aim (merge-rev-corr-lsr-doccell): 1_232 -> 1_233 */ /* Re-aim (merge-rev-corr-ipc-pairing): 1_231 -> 1_232 */ /* Re-aim (merge-rev-corr-cap-lifecycle-rev): 1_230 -> 1_231 */ /* Re-aim (merge-corr-w25-space-doors): 1_229 -> 1_230 */ /* Re-aim (merge-corr-w25-vmx-rip-order): 1_228 -> 1_229 */
             /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 1_227 -> 1_228 */
             "TRACK-U row census drifted"
         ); /* Re-aim (merge-corr-w25-pmm-freedoc): 1_225 -> 1_227 */
@@ -430,7 +430,7 @@ mod tests {
             .count();
         // Re-aim (corr-w25-pmm-freedoc post-merge): 1_437 -> 1_439 (ipc-doors + audit-space-doors decls landed)
         assert_eq!(
-            decls, 1_447, /* Re-aim (merge-rev-corr-lsr-doccell): 1_446 -> 1_447 */ /* Re-aim (merge-rev-corr-ipc-pairing): 1_445 -> 1_446 */ /* Re-aim (merge-rev-corr-cap-lifecycle-rev): 1_444 -> 1_445 */ /* Re-aim (merge-corr-w25-space-doors): 1_443 -> 1_444 */ /* Re-aim (merge-corr-w25-vmx-rip-order): 1_442 -> 1_443 */
+            decls, 1_448, /* Re-aim (merge-rev-corr-ipc-doors): 1_447 -> 1_448 */ /* Re-aim (merge-rev-corr-lsr-doccell): 1_446 -> 1_447 */ /* Re-aim (merge-rev-corr-ipc-pairing): 1_445 -> 1_446 */ /* Re-aim (merge-rev-corr-cap-lifecycle-rev): 1_444 -> 1_445 */ /* Re-aim (merge-corr-w25-space-doors): 1_443 -> 1_444 */ /* Re-aim (merge-corr-w25-vmx-rip-order): 1_442 -> 1_443 */
             /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 1_441 -> 1_442 */
             "lib.rs decl census drifted"
         ); /* Re-aim (merge-corr-w25-pmm-freedoc): 1_439 -> 1_441 */
@@ -449,7 +449,7 @@ mod tests {
         }
         let mine = read_anchor(SELF_RS).matches("fn defect_").count();
         // Re-aim (corr-w25-pmm-freedoc post-merge): base 1_442 -> 1_450 (audit-space-doors pin occurrences landed)
-        assert_eq!(sites, 1_483 + mine /* Re-aim (merge-rev-corr-lsr-doccell): base 1_475 -> 1_483 (+8 r_rev_corr_lsr_doccell pin occurrences) */ /* Re-aim (merge-rev-corr-ipc-pairing): base 1_469 -> 1_475 (+6 r_rev_corr_ipc_pairing pin occurrences) */ /* Re-aim (merge-rev-corr-cap-lifecycle-rev): base 1_464 -> 1_469 */ /* Re-aim (merge-corr-w25-space-doors): base 1_462 -> 1_464 */ /* Re-aim (merge-corr-w25-vmx-rip-order): base 1_458 -> 1_462 */, "defect-site census drifted"); /* Re-aim (merge-corr-w25-pmm-freedoc): base 1_450 -> 1_458 */
+        assert_eq!(sites, 1_488 + mine /* Re-aim (merge-rev-corr-ipc-doors): base 1_483 -> 1_488 (+5 r_rev_corr_ipc_doors pin occurrences) */ /* Re-aim (merge-rev-corr-lsr-doccell): base 1_475 -> 1_483 (+8 r_rev_corr_lsr_doccell pin occurrences) */ /* Re-aim (merge-rev-corr-ipc-pairing): base 1_469 -> 1_475 (+6 r_rev_corr_ipc_pairing pin occurrences) */ /* Re-aim (merge-rev-corr-cap-lifecycle-rev): base 1_464 -> 1_469 */ /* Re-aim (merge-corr-w25-space-doors): base 1_462 -> 1_464 */ /* Re-aim (merge-corr-w25-vmx-rip-order): base 1_458 -> 1_462 */, "defect-site census drifted"); /* Re-aim (merge-corr-w25-pmm-freedoc): base 1_450 -> 1_458 */
         // Re-aim (corr-w25-pmm-freedoc post-merge): 173_653 -> 173_810 (ipc-doors kernel heals landed)
         assert_eq!(dir_loc("kernel/src"), 174_754, "kernel/src dir_loc drifted"); /* Re-aim (merge-corr-w25-vmx-rip-order): 174_007 -> 174_035 (+28 vmx/vmxrun rip-order heals) */ /* Re-aim (merge-corr-w25-space-doors): 174_035 -> 174_754 (+719 cap/space.rs door-arm heals, .rs-only) */
         /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 173_903 -> 174_007 (+104 vm.rs pending-relatch heals) */

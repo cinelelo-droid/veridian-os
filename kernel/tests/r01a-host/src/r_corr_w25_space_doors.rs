@@ -365,14 +365,14 @@ mod tests {
         let track = body_of(TRACKER);
         let rows = track.lines().filter(|l| l.starts_with("| ")).count();
         assert_eq!(
-            rows, 1_233, /* Re-aim (merge-rev-corr-lsr-doccell): 1_232 -> 1_233 */ /* Re-aim (merge-rev-corr-ipc-pairing): 1_231 -> 1_232 */
+            rows, 1_234, /* Re-aim (merge-rev-corr-ipc-doors): 1_233 -> 1_234 */ /* Re-aim (merge-rev-corr-lsr-doccell): 1_232 -> 1_233 */ /* Re-aim (merge-rev-corr-ipc-pairing): 1_231 -> 1_232 */
             /* Re-aim (merge-rev-corr-cap-lifecycle-rev): 1_230 -> 1_231 */
             "TRACK-U `| ` rows drifted"
         ); /* Re-aim (merge-corr-w25-space-doors): 1_229 -> 1_230 */
         let lib = body_of(LIB_RS);
         let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
         assert_eq!(
-            decls, 1_447, /* Re-aim (merge-rev-corr-lsr-doccell): 1_446 -> 1_447 */ /* Re-aim (merge-rev-corr-ipc-pairing): 1_445 -> 1_446 */
+            decls, 1_448, /* Re-aim (merge-rev-corr-ipc-doors): 1_447 -> 1_448 */ /* Re-aim (merge-rev-corr-lsr-doccell): 1_446 -> 1_447 */ /* Re-aim (merge-rev-corr-ipc-pairing): 1_445 -> 1_446 */
             /* Re-aim (merge-rev-corr-cap-lifecycle-rev): 1_444 -> 1_445 */
             "lib.rs `pub mod ` decls drifted"
         ); /* Re-aim (merge-corr-w25-space-doors): 1_443 -> 1_444 */
@@ -388,7 +388,7 @@ mod tests {
         let mine = body_of(SELF_RS).matches("fn defect_").count();
         assert_eq!(
             sites,
-            1_485 + mine /* Re-aim (merge-rev-corr-lsr-doccell): base 1_477 -> 1_485 (+8 r_rev_corr_lsr_doccell pin occurrences) */ /* Re-aim (merge-rev-corr-ipc-pairing): base 1_471 -> 1_477 (+6 r_rev_corr_ipc_pairing pin occurrences) */, /* Re-aim (merge-rev-corr-cap-lifecycle-rev): base 1_466 -> 1_471 */
+            1_490 + mine /* Re-aim (merge-rev-corr-ipc-doors): base 1_485 -> 1_490 (+5 r_rev_corr_ipc_doors pin occurrences) */ /* Re-aim (merge-rev-corr-lsr-doccell): base 1_477 -> 1_485 (+8 r_rev_corr_lsr_doccell pin occurrences) */ /* Re-aim (merge-rev-corr-ipc-pairing): base 1_471 -> 1_477 (+6 r_rev_corr_ipc_pairing pin occurrences) */, /* Re-aim (merge-rev-corr-cap-lifecycle-rev): base 1_466 -> 1_471 */
             "defect-site count drifted"
         ); /* Re-aim (merge-corr-w25-space-doors): base 1_462 -> 1_466 (+4 r_corr_w25_vmx_rip_order pin occurrences) */
         let loc = dir_loc(&dir.join("kernel/src"));
