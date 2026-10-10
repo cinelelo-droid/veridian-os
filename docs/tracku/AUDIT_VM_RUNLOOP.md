@@ -199,9 +199,39 @@ the review text above stays verbatim.
 | F-VR-2 | CLOSED | the VINTR bookkeeping's `let _ =` swallow is gone file-wide -- `vmcb.set_int_vector(0)`/`set_int_control(0)` map through `svm_err_to_vmm` inside the VINTR leg ahead of the kick consume; defect `defect_vr2_svm_vintr_bookkeeping_checked` flips green on the real literals |
 | F-VR-3 | CLOSED | `SvmEntryRelatch` (Drop guard armed at the first consume) relatches `init_pending`/`pause_pending` on every post-consume `?` Err leg and on `VM_SVM_EXIT_INVALID`; any other exit code disarms it -- the F-VWS-8 shape the VMX arm writes verbatim; defect `defect_vr3_svm_relatches_entry_pendings` flips green on `init_pending = true`/`pause_pending = true` inside `fn svm_vcpu_run` |
 | F-VR-4 | CLOSED | the ModelOnly arm's `let _ = (...)` discard is gone file-wide -- the staged slots (incl. `staged_inject_tail` + `staged_inject_code`/`staged_inject_age`, previously never consumed) drain into the new `W17_MODEL_DROP` census; defect `defect_vr4_model_arm_accounts_consumed_inject` flips green on the real literal |
-+
-+## Corrective addendum (corr-w25-vmx-rip-order)
-+
-+| id | status | closure |
-+|----|--------|---------|
-+| F-VR-1 | CLOSED | `regs.rip` re-folds from the post-retire `VMCS_GUEST_RIP` via new `vmx::read_guest_rip()`, landed immediately after the advance and before the HLT/`Pause` early return (`vmxrun.rs:1519-1520`, helper `vmx.rs:2109-2112`); the trio sync keeps its pre-retire position (F-VXD-6 ordering intact -- `rsp`/`rflags` are never written by the retire) so the parked image now answers the next instruction on `VcpuReg::Nrip` reads and the next entry's unconditional `apply_regs_to_vmcs` restores it instead of rewinding the guest onto the exited instruction. Defect pin `defect_vr1_parked_rip_is_post_advance` flips green via `run[adv..].contains("regs.rip")`. SVM arm boundary checked: `svm_vcpu_run` commits `vmcb.set_guest_rip(next)` (NRIP/EXITINFO2-sourced) inside its own exit fold and the VMCB persists between runs -- no parked-image reapply exists on that arm, so the ordering defect is VMX-arm-specific (named, not healed). |
+
+## Corrective addendum (corr-w25-vmx-rip-order)
+
+| id | status | closure |
+|----|--------|---------|
+| F-VR-1 | CLOSED | `regs.rip` re-folds from the post-retire `VMCS_GUEST_RIP` via new `vmx::read_guest_rip()`, landed immediately after the advance and before the HLT/`Pause` early return (`vmxrun.rs:1519-1520`, helper `vmx.rs:2109-2112`); the trio sync keeps its pre-retire position (F-VXD-6 ordering intact -- `rsp`/`rflags` are never written by the retire) so the parked image now answers the next instruction on `VcpuReg::Nrip` reads and the next entry's unconditional `apply_regs_to_vmcs` restores it instead of rewinding the guest onto the exited instruction. Defect pin `defect_vr1_parked_rip_is_post_advance` flips green via `run[adv..].contains("regs.rip")`. SVM arm boundary checked: `svm_vcpu_run` commits `vmcb.set_guest_rip(next)` (NRIP/EXITINFO2-sourced) inside its own exit fold and the VMCB persists between runs -- no parked-image reapply exists on that arm, so the ordering defect is VMX-arm-specific (named, not healed). |
+
+## Corrective addendum (corr-w25-vcpu-lifecycle-order)
+
+Lane `corr-w25-vcpu-lifecycle-order`, branch
+`feat/corr-w25-vcpu-lifecycle-order`, branched off the
+`wave1-integration` tip `48e7b79ac` (which already carries this
+audit merge -- PR #812). Heals F-VR-5, F-VR-6, F-VR-7 -- the
+lifecycle/commit-order family -- with real literals inside
+`kernel/src`; F-VR-1..4 remain OPEN to their own sibling lanes.
+Defect pins: `defect_vr5_teardown_scrubs_inject_designation`,
+`defect_vr6_observe_commits_after_last_fallible`,
+`defect_vr7_asid_commits_after_provision` in
+`kernel/tests/r01a-host/src/r_audit_vm_runloop.rs` -- all three
+flip green on the healed literals, never edited asserts. The
+frozen pins that record the defective pin-point state
+(`lexical_recount`, `defective_sites_verbatim_at_pin`,
+`census_re_derived_at_pin_point`) go red at this lane's head --
+the standard frozen-collateral class the integrator re-derives at
+merge, verbatim-red disclosed in the sidecar.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-VR-5 | CLOSED | `free_vcpu` (kernel/src/cap/space.rs) now scrubs the dying slot's designation: `inject_dest` compare-exchanged back to `INJECT_DEST_NONE` when it names `table_slot`, and a `pending_dest == Some(table_slot)` latch drains `pending_vector` + `pending_dest` together (the `reset_delivery_epoch` scrub narrowed to the dying slot) -- a slot-reused vCPU inherits nothing and a dead-slot pending can no longer wedge the shared latch `InjectOccupied`. Pin `defect_vr5_teardown_scrubs_inject_designation` green: `fn free_vcpu(` body carries `inject_dest`/`pending_dest`/`irq_injection`. |
+| F-VR-6 | CLOSED | `guest_apic_runtime::observe` (kernel/src/vm/guest_apic_runtime.rs) now runs the complete arms' only fallible step -- `v.reg_write(VcpuReg::Rip, next)?` -- inside the bus-lock critical section BEFORE the shadow side-effects commit: a `retires` match computes completion without mutating (EOI always; ICR-low exactly when `send` would Deliver, decided on the read-only `targets` surface plus the legality predicate), so a refused `set_guest_rip` propagates with every LAPIC state untouched -- the F-VD-2 effect-before-retire ordering the fix direction named. Pin `defect_vr6_observe_commits_after_last_fallible` green: the banned `drop(bus); if complete { if let Some(next) = next { v.reg_write(...) }` ordering is gone. |
+| F-VR-7 | CLOSED | `provision_vcpu_state` (kernel/src/vm.rs) now bumps `*next_asid` only after `VmcbPage::new_zeroed()`, `set_asid`, and `set_guest_boot_real_mode` have all succeeded -- a refused `SYS_VCPU_CREATE` leaves the bounded ASID pool untouched (the F-CLR-REV-1 registry-preflight shape, one level down). Pin `defect_vr7_asid_commits_after_provision` green: `VmcbPage::new_zeroed()` precedes `*next_asid += 1`. |
+
+Corr doc `docs/tracku/CORR_W25_VCPU_LIFECYCLE_ORDER.md`; corr pin
+`kernel/tests/r01a-host/src/r_corr_w25_vcpu_lifecycle_order.rs`;
+sidecar `kernel/logs/solo-integration/corr-w25-vcpu-lifecycle-order.cmd.txt`;
+gate logs `kernel/logs/corr-w25-vcpu-lifecycle-order/`.

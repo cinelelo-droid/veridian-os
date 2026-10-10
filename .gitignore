@@ -3660,3 +3660,14 @@ kernel/logs/w13-virtio-rng/**/target/
 # rev-corr-vcpu-pending-relatch sidecar rides kernel/logs/solo-integration/
 # (bare filename negation)
 !kernel/logs/solo-integration/rev-corr-vcpu-pending-relatch.cmd.txt
+
+# corr-w25-vcpu-lifecycle-order gate logs ride kernel/logs/
+# corr-w25-vcpu-lifecycle-order/ (brace line kept verbatim for
+# the dispatch; unbraced twins ride since git's own glob never
+# expands {log,txt}).
+!kernel/logs/corr-w25-vcpu-lifecycle-order/**/*.{log,txt}
+!kernel/logs/corr-w25-vcpu-lifecycle-order/**/*.log
+!kernel/logs/corr-w25-vcpu-lifecycle-order/**/*.txt
+# corr-w25-vcpu-lifecycle-order sidecar rides kernel/logs/
+# solo-integration/
+!kernel/logs/solo-integration/corr-w25-vcpu-lifecycle-order.cmd.txt

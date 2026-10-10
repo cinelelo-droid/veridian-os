@@ -718,7 +718,7 @@ mod r_rev_corr_cap_lifecycle_rev {
         let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
         assert_eq!(
             rows,
-            1_235, /* Re-aim (merge-rev-corr-vcpu-pending-relatch): 1_234 -> 1_235 */ /* Re-aim (merge-rev-corr-ipc-doors): 1_233 -> 1_234 */ /* Re-aim (merge-rev-corr-lsr-doccell): 1_232 -> 1_233 */ /* Re-aim (merge-rev-corr-ipc-pairing): 1_231 -> 1_232 */ /* Re-aim (merge-rev-corr-cap-lifecycle-rev): 1_230 -> 1_231 (+1 corr-w25-space-doors row) */
+            1_236, /* Re-aim (merge-corr-w25-vcpu-lifecycle-order): 1_235 -> 1_236 */ /* Re-aim (merge-rev-corr-vcpu-pending-relatch): 1_234 -> 1_235 */ /* Re-aim (merge-rev-corr-ipc-doors): 1_233 -> 1_234 */ /* Re-aim (merge-rev-corr-lsr-doccell): 1_232 -> 1_233 */ /* Re-aim (merge-rev-corr-ipc-pairing): 1_231 -> 1_232 */ /* Re-aim (merge-rev-corr-cap-lifecycle-rev): 1_230 -> 1_231 (+1 corr-w25-space-doors row) */
             /* Re-aim (rev-corr-cap-lifecycle-rev post-merge-2): +1 corr-w25-vmx-rip-order row */
             "TRACK-U row census drifted -- expected +1 rev-corr row"
         );
@@ -726,7 +726,7 @@ mod r_rev_corr_cap_lifecycle_rev {
         let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
         assert_eq!(
             decls,
-            1_449, /* Re-aim (merge-rev-corr-vcpu-pending-relatch): 1_448 -> 1_449 */ /* Re-aim (merge-rev-corr-ipc-doors): 1_447 -> 1_448 */ /* Re-aim (merge-rev-corr-lsr-doccell): 1_446 -> 1_447 */ /* Re-aim (merge-rev-corr-ipc-pairing): 1_445 -> 1_446 */ /* Re-aim (merge-rev-corr-cap-lifecycle-rev): 1_444 -> 1_445 (+1 corr-w25-space-doors decl) */
+            1_450, /* Re-aim (merge-corr-w25-vcpu-lifecycle-order): 1_449 -> 1_450 */ /* Re-aim (merge-rev-corr-vcpu-pending-relatch): 1_448 -> 1_449 */ /* Re-aim (merge-rev-corr-ipc-doors): 1_447 -> 1_448 */ /* Re-aim (merge-rev-corr-lsr-doccell): 1_446 -> 1_447 */ /* Re-aim (merge-rev-corr-ipc-pairing): 1_445 -> 1_446 */ /* Re-aim (merge-rev-corr-cap-lifecycle-rev): 1_444 -> 1_445 (+1 corr-w25-space-doors decl) */
             /* Re-aim (rev-corr-cap-lifecycle-rev post-merge-2): +1 corr-w25-vmx-rip-order decl */
             "lib.rs decl census drifted -- expected +1 rev-corr decl"
         );
@@ -756,7 +756,7 @@ mod r_rev_corr_cap_lifecycle_rev {
         let loc = dir_loc(&repo_root().join("kernel/src"));
         // Re-aim (rev-corr-cap-lifecycle-rev post-merge-2): 174_007 +
         // corr-w25-vmx-rip-order's +28 kernel/src lines.
-        assert_eq!(loc, 174_754, "kernel/src loc census drifted"); /* Re-aim (merge-rev-corr-cap-lifecycle-rev): 174_035 -> 174_754 (+719 cap/space.rs F-SD heals) */
+        assert_eq!(loc, 174_805 /* Re-aim (merge-corr-w25-vcpu-lifecycle-order): 174_754 -> 174_805 (+51 lifecycle heals vm.rs/space.rs/guest_apic_runtime.rs, .rs-only) */, "kernel/src loc census drifted"); /* Re-aim (merge-rev-corr-cap-lifecycle-rev): 174_035 -> 174_754 (+719 cap/space.rs F-SD heals) */
     }
 
     /// Zero production bytes changed: this lane's authored window

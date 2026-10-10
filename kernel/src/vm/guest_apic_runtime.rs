@@ -269,6 +269,35 @@ pub fn observe(
     // other complete arm leaves the pair empty.
     let mut eoi_vector = None;
     let mut eoi_seen = false;
+    // F-VR-6 (corr-w25-vcpu-lifecycle-order): the complete arms' RIP
+    // advance is the only fallible step -- it runs BEFORE the shadow
+    // side-effects commit, still inside the critical section, so a
+    // refused `set_guest_rip` propagates with every LAPIC state
+    // untouched (the reset transaction's all-or-nothing shape; the
+    // F-VD-2 effect-before-retire ordering). `retires` names the
+    // arms that can complete: the EOI arm always does; the ICR-low
+    // arm completes exactly when `send` would Deliver, which the
+    // read-only `targets` surface and the legality predicate decide
+    // without mutating.
+    let retires = match offset {
+        0xb0 => true,
+        0x300 if matches!((value >> 8) & 7, 0 | 1 | 4) => {
+            let icr = if x2 {
+                value
+            } else {
+                (u64::from(bus.local[target].icr_high) << 32) | value
+            };
+            let low = icr as u32;
+            !(((low >> 8) & 7) != 4 && (low as u8) < 16)
+                && bus.targets(target, icr, x2, bus.populated).is_some()
+        }
+        _ => false,
+    };
+    if retires {
+        if let Some(next) = next {
+            v.reg_write(VcpuReg::Rip, next)?;
+        }
+    }
     let complete = match offset {
         0x80 => {
             bus.local[target].tpr = value as u8;
@@ -342,9 +371,6 @@ pub fn observe(
     };
     drop(bus);
     if complete {
-        if let Some(next) = next {
-            v.reg_write(VcpuReg::Rip, next)?;
-        }
         if eoi_seen {
             // F-IRQ-6 (corr-w25-irq-delivery-fixes): the EOI-complete
             // exit carries the retired vector in the payload register

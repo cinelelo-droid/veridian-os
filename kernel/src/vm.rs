@@ -3004,7 +3004,6 @@ pub(crate) fn provision_vcpu_state(vm: &mut VmObject) -> Result<VcpuBackendState
                 return Err(VmmError::VcpuTableFull);
             }
             let asid = *next_asid;
-            *next_asid += 1;
             let mut vmcb = crate::arch::x86_64::svm::VmcbPage::new_zeroed()
                 .map_err(|_| VmmError::OutOfMemory("vmcb page"))?;
             vmcb
@@ -3018,6 +3017,13 @@ pub(crate) fn provision_vcpu_state(vm: &mut VmObject) -> Result<VcpuBackendState
             vmcb
                 .set_guest_boot_real_mode()
                 .map_err(svm_err_to_vmm)?;
+            // F-VR-7 (corr-w25-vcpu-lifecycle-order): the ASID
+            // counter commits only once every fallible provision
+            // step has succeeded -- a refused `SYS_VCPU_CREATE`
+            // leaves the bounded pool untouched (the F-CLR-REV-1
+            // registry-preflight shape, one level down: a consumed
+            // ASID has no object to retire into).
+            *next_asid += 1;
             Ok(VcpuBackendState::Svm {
                 vmcb,
                 asid,

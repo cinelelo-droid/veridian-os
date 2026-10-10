@@ -365,14 +365,14 @@ mod tests {
         let track = body_of(TRACKER);
         let rows = track.lines().filter(|l| l.starts_with("| ")).count();
         assert_eq!(
-            rows, 1_235, /* Re-aim (merge-rev-corr-vcpu-pending-relatch): 1_234 -> 1_235 */ /* Re-aim (merge-rev-corr-ipc-doors): 1_233 -> 1_234 */ /* Re-aim (merge-rev-corr-lsr-doccell): 1_232 -> 1_233 */ /* Re-aim (merge-rev-corr-ipc-pairing): 1_231 -> 1_232 */
+            rows, 1_236, /* Re-aim (merge-corr-w25-vcpu-lifecycle-order): 1_235 -> 1_236 */ /* Re-aim (merge-rev-corr-vcpu-pending-relatch): 1_234 -> 1_235 */ /* Re-aim (merge-rev-corr-ipc-doors): 1_233 -> 1_234 */ /* Re-aim (merge-rev-corr-lsr-doccell): 1_232 -> 1_233 */ /* Re-aim (merge-rev-corr-ipc-pairing): 1_231 -> 1_232 */
             /* Re-aim (merge-rev-corr-cap-lifecycle-rev): 1_230 -> 1_231 */
             "TRACK-U `| ` rows drifted"
         ); /* Re-aim (merge-corr-w25-space-doors): 1_229 -> 1_230 */
         let lib = body_of(LIB_RS);
         let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
         assert_eq!(
-            decls, 1_449, /* Re-aim (merge-rev-corr-vcpu-pending-relatch): 1_448 -> 1_449 */ /* Re-aim (merge-rev-corr-ipc-doors): 1_447 -> 1_448 */ /* Re-aim (merge-rev-corr-lsr-doccell): 1_446 -> 1_447 */ /* Re-aim (merge-rev-corr-ipc-pairing): 1_445 -> 1_446 */
+            decls, 1_450, /* Re-aim (merge-corr-w25-vcpu-lifecycle-order): 1_449 -> 1_450 */ /* Re-aim (merge-rev-corr-vcpu-pending-relatch): 1_448 -> 1_449 */ /* Re-aim (merge-rev-corr-ipc-doors): 1_447 -> 1_448 */ /* Re-aim (merge-rev-corr-lsr-doccell): 1_446 -> 1_447 */ /* Re-aim (merge-rev-corr-ipc-pairing): 1_445 -> 1_446 */
             /* Re-aim (merge-rev-corr-cap-lifecycle-rev): 1_444 -> 1_445 */
             "lib.rs `pub mod ` decls drifted"
         ); /* Re-aim (merge-corr-w25-space-doors): 1_443 -> 1_444 */
@@ -392,7 +392,7 @@ mod tests {
             "defect-site count drifted"
         ); /* Re-aim (merge-corr-w25-space-doors): base 1_462 -> 1_466 (+4 r_corr_w25_vmx_rip_order pin occurrences) */
         let loc = dir_loc(&dir.join("kernel/src"));
-        assert_eq!(loc, 174_754, "kernel/src dir_loc drifted"); /* Re-aim (merge-corr-w25-space-doors): 174_726 -> 174_754 (+28 vmx/vmxrun interleave) */
+        assert_eq!(loc, 174_805 /* Re-aim (merge-corr-w25-vcpu-lifecycle-order): 174_754 -> 174_805 (+51 lifecycle heals vm.rs/space.rs/guest_apic_runtime.rs, .rs-only) */, "kernel/src dir_loc drifted"); /* Re-aim (merge-corr-w25-space-doors): 174_726 -> 174_754 (+28 vmx/vmxrun interleave) */
     }
 
     // ----------------------------------------------------------

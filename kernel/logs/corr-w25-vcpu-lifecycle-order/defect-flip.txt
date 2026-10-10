@@ -1,0 +1,50 @@
+heal: the model arm counts or preserves consumed inject state
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- r_audit_vm_runloop::defect_vr1_parked_rip_is_post_advance stdout ----
+
+thread 'r_audit_vm_runloop::defect_vr1_parked_rip_is_post_advance' (28827) panicked at src/r_audit_vm_runloop.rs:172:5:
+heal: the parked regs image carries the post-advance RIP
+
+---- r_audit_vm_runloop::defect_vr3_svm_relatches_entry_pendings stdout ----
+
+thread 'r_audit_vm_runloop::defect_vr3_svm_relatches_entry_pendings' (28829) panicked at src/r_audit_vm_runloop.rs:200:5:
+heal: a refused SVM entry relatches init_pending
+
+---- r_audit_vm_runloop::defect_vr2_svm_vintr_bookkeeping_checked stdout ----
+
+thread 'r_audit_vm_runloop::defect_vr2_svm_vintr_bookkeeping_checked' (28828) panicked at src/r_audit_vm_runloop.rs:184:5:
+heal: V_IRQ vector clear propagates errors
+
+---- r_audit_vm_runloop::lexical_recount stdout ----
+
+thread 'r_audit_vm_runloop::lexical_recount' (28838) panicked at src/r_audit_vm_runloop.rs:156:5:
+assertion `left == right` failed: deep-walk census drifted
+  left: 2331
+ right: 2305
+
+---- r_audit_vm_runloop::census_re_derived_at_pin_point stdout ----
+
+thread 'r_audit_vm_runloop::census_re_derived_at_pin_point' (28826) panicked at src/r_audit_vm_runloop.rs:395:5:
+assertion `left == right` failed: TRACK-U row census drifted
+  left: 1228
+ right: 1227
+
+---- r_audit_vm_runloop::defective_sites_verbatim_at_pin stdout ----
+
+thread 'r_audit_vm_runloop::defective_sites_verbatim_at_pin' (28834) panicked at src/r_audit_vm_runloop.rs:308:5:
+assertion failed: !fv.contains("inject_dest") && !fv.contains("pending_dest")
+
+
+failures:
+    r_audit_vm_runloop::census_re_derived_at_pin_point
+    r_audit_vm_runloop::defect_vr1_parked_rip_is_post_advance
+    r_audit_vm_runloop::defect_vr2_svm_vintr_bookkeeping_checked
+    r_audit_vm_runloop::defect_vr3_svm_relatches_entry_pendings
+    r_audit_vm_runloop::defect_vr4_model_arm_accounts_consumed_inject
+    r_audit_vm_runloop::defective_sites_verbatim_at_pin
+    r_audit_vm_runloop::lexical_recount
+
+test result: FAILED. 9 passed; 7 failed; 0 ignored; 0 measured; 15048 filtered out; finished in 0.02s
+
+error: test failed, to rerun pass `--lib`

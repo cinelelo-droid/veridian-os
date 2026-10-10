@@ -985,13 +985,13 @@ mod r_rev_corr_vcpu_pending_relatch {
         let tracker = read_anchor(TRACKER);
         let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
         assert_eq!(
-            rows, 1_235,
+            rows, 1_236, /* Re-aim (merge-corr-w25-vcpu-lifecycle-order): 1_235 -> 1_236 */
             "TRACK-U row census drifted -- expected +1 rev-corr row over lane base 1_234"
         );
         let lib = read_anchor(LIB_RS);
         let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
         assert_eq!(
-            decls, 1_449,
+            decls, 1_450, /* Re-aim (merge-corr-w25-vcpu-lifecycle-order): 1_449 -> 1_450 */
             "lib.rs decl census drifted -- expected +1 rev-corr decl over lane base 1_448"
         );
         let mut sites = 0usize;
@@ -1016,7 +1016,7 @@ mod r_rev_corr_vcpu_pending_relatch {
         );
         assert_eq!(sites, 1_492 + mine, "defect-site census drifted");
         let loc = dir_loc(&repo_root().join("kernel/src"));
-        assert_eq!(loc, 174_754, "kernel/src loc census drifted");
+        assert_eq!(loc, 174_805 /* Re-aim (merge-corr-w25-vcpu-lifecycle-order): 174_754 -> 174_805 (+51 lifecycle heals vm.rs/space.rs/guest_apic_runtime.rs, .rs-only) */, "kernel/src loc census drifted");
     }
 
     /// Zero production bytes changed: this lane's authored window

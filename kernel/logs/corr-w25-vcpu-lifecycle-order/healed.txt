@@ -1,0 +1,4 @@
+r05_vm_a1::tests::vcpu_create_requires_vm_write_and_links_table
+r_audit_vm_runloop::defect_vr5_teardown_scrubs_inject_designation
+r_audit_vm_runloop::defect_vr6_observe_commits_after_last_fallible
+r_audit_vm_runloop::defect_vr7_asid_commits_after_provision
