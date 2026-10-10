@@ -12210,6 +12210,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_corr_ipc_pairing", /* Re-aim (rev-corr-ipc-pairing): corr-review pin mod admitted sorted */
         "r_rev_corr_lsr_doccell", /* Re-aim (rev-corr-lsr-doccell): corr-review pin mod admitted sorted */
         "r_rev_corr_pmm_cdt", /* Re-aim (rev-corr-pmm-cdt): corr-review pin mod admitted sorted */
+        "r_rev_corr_space_doors", /* Re-aim (rev-corr-space-doors): corr-review pin mod admitted sorted */
         "r_rev_corr_vcpu_pending_relatch", /* Re-aim (rev-corr-vcpu-pending-relatch): corr-review pin mod admitted sorted */
         "r_rev_corr_vmx_ws", /* Re-aim (rev-corr-vmx-ws): rev-of-corr pin mod admitted sorted */
         "r_rev_door3_1", /* Re-aim (rev-door-3-1): review pin file admitted sorted */
@@ -13165,6 +13166,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-shell-surface |", /* Re-aim (audit-shell-surface): this lane's row admitted sorted */
         "| audit-space-doors |", /* Re-aim (w25-audit-space-doors): this lane's ledger row admitted sorted */
         "| corr-w25-space-doors |", /* Re-aim (corr-w25-space-doors): corr ledger row admitted pair-adjacent */
+        "| rev-corr-space-doors |", /* Re-aim (rev-corr-space-doors): rev-corr ledger row admitted pair-adjacent to the corr row */
         "| audit-syscall-1 |",
         "| audit-tcb-1 |",
         "| audit-tlb-liveness |", /* Re-aim (w25-audit-tlb-liveness): this lane's row admitted sorted */
@@ -30910,3 +30912,16 @@ pub mod r_corr_w25_vcpu_lifecycle_order;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (corr-w25-lsr-rev1): this lane's END decl */
 pub mod r_corr_w25_lsr_rev1;
+
+// Lane rev-corr-space-doors: hostile RECORD-ONLY re-verification of
+// the corr-w25-space-doors merge `8f4e9c906` (PR #816) at merged tip
+// `73d924531` -- merge identity, the six F-SD heals positionally,
+// defect flips on real literals, union byte-honesty, merge-time + live
+// census, merge->tip disclosed window, sanctioned-edits + rollback
+// sweeps. Review doc docs/tracku/REV_CORR_SPACE_DOORS.md; sidecar
+// kernel/logs/solo-integration/rev-corr-space-doors.cmd.txt; evidence
+// kernel/logs/rev-corr-space-doors/; TRACK-U +1 END row
+// | rev-corr-space-doors |. Decl at END -- every prior END-reaching
+// reader carries the successor_admits hatch.
+/* Re-aim (rev-corr-space-doors): this lane's END decl */
+pub mod r_rev_corr_space_doors;
