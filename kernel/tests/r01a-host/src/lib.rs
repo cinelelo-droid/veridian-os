@@ -11943,6 +11943,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_physdeny_swallow", /* Re-aim (corr-w25-physdeny-swallow): corr pin mod admitted sorted */
         "r_corr_w25_pidfd", /* Re-aim (corr-w25-pidfd): corr pin mod admitted sorted */
         "r_corr_w25_pkeys", /* Re-aim (corr-w25-pkeys): corr pin mod admitted sorted */
+        "r_corr_w25_pmm_freedoc", /* Re-aim (corr-w25-pmm-freedoc): corr pin mod admitted sorted */
         "r_corr_w25_posix_mq", /* Re-aim (corr-w25-posix-mq): corr pin mod admitted sorted */
         "r_corr_w25_posix_timer", /* Re-aim (corr-w25-posix-timer): corr pin mod admitted sorted */
         "r_corr_w25_ppoll", /* Re-aim (corr-w25-ppoll): corr pin mod admitted sorted */
@@ -14075,6 +14076,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-fix-pmm-cdt |", /* Re-aim (rev-fix-pmm-cdt): review ledger row admitted (pair-adjacent to the impl row) */
         "| corr-fix-pmm-cdt-rev |", /* Re-aim (corr-w25-fix-pmm-cdt-rev): corr ledger row admitted pair-adjacent to the rev row */
         "| rev-corr-pmm-cdt |", /* Re-aim (rev-corr-pmm-cdt): corr-review ledger row admitted pair-adjacent to the corr row */
+        "| corr-w25-pmm-freedoc |", /* Re-aim (corr-w25-pmm-freedoc): corr ledger row admitted pair-adjacent to the rev row */
         "| w25-posix-mq |", /* Re-aim (w25-posix-mq): this lane's ledger row admitted sorted */
         "| w25-posix-mq-rev |", /* Re-aim (rev-w25-posix-mq): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-posix-timer |", /* Re-aim (w25-posix-timer): this lane's ledger row admitted sorted */
@@ -30757,3 +30759,15 @@ pub mod r_corr_w25_ipc_pairing;
 // reader carries the successor_admits hatch.
 /* Re-aim (w25-audit-vm-runloop): this lane's END decl */
 pub mod r_audit_vm_runloop;
+
+// corr-w25-pmm-freedoc: heal F-PC-CORR-REV-1 -- the `free()` doc
+// residual re-aimed honest (decided-detector order verification;
+// pre-finalize scope). Pin r_corr_w25_pmm_freedoc; corr doc
+// docs/tracku/CORR_W25_PMM_FREEDOC.md; review addendum
+// docs/tracku/REV_CORR_PMM_CDT.md; sidecar kernel/logs/
+// solo-integration/corr-w25-pmm-freedoc.cmd.txt; evidence
+// kernel/logs/corr-w25-pmm-freedoc/; TRACK-U +1 END row
+// | corr-w25-pmm-freedoc |. Decl at END -- every prior END-reaching
+// reader carries the successor_admits hatch.
+/* Re-aim (corr-w25-pmm-freedoc): this lane's END decl */
+pub mod r_corr_w25_pmm_freedoc;

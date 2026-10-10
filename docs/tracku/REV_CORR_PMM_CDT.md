@@ -257,3 +257,17 @@ state) or the pins carry a documented successor admit.
   route through `cover_index -> None` -> the gate, so the
   degraded-mode leak shrank further than the finding required --
   credited, not charged.
+
+## Corrective addendum (corr-w25-pmm-freedoc)
+
+| id | status | closure |
+|---|---|---|
+| F-PC-CORR-REV-1 | CLOSED | the `free()` doc's residual paragraph in `kernel/src/mm/pmm.rs` re-aimed honest: a wrong-order free IS order-verified wherever the detector has decided -- the covered arm answers `recorded_order` -> `OrderMismatch`, and the `degraded_orders` record proves the extent at `degraded_free_gate` (disagree -> `OrderMismatch`, unproven -> `Parked`); only pre-finalize allocations (`ORDER_UNKNOWN_NIBBLE`, no record kept) keep the unverified caller-contract posture. Doc-comment-only heal -- zero functional changes. |
+
+Defect pins: `defect_n_pc_corr_rev1_free_doc_residual` in
+`kernel/tests/r01a-host/src/r_rev_corr_pmm_cdt.rs` (pin file
+untouched -- frozen review window) flips green via the real healed
+literal: the residual's tail now scopes the surviving caller
+contract to pre-finalize allocations while naming both verification
+paths. F-PC-CORR-REV-2 stays integrator-owned (re-aimed MERGED at
+the review merge) -- outside this lane's scope.

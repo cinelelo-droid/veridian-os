@@ -393,14 +393,14 @@ fn census_re_derived_at_pin_point() {
     let tracker = read_anchor(TRACKER);
     let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
     assert_eq!(
-        rows, 1_226, /* audit-vm-runloop: +1 END row over merged tip 1,224 */
+        rows, 1_227, /* audit-vm-runloop: +1 END row over merged tip 1,224 */
         "TRACK-U row census drifted"
     );
 
     let lib = read_anchor(LIB);
     let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
     assert_eq!(
-        decls, 1_440, /* audit-vm-runloop: +1 END decl over merged tip 1,438 */
+        decls, 1_441, /* audit-vm-runloop: +1 END decl over merged tip 1,438 */
         "pub mod decl census drifted"
     );
 
@@ -422,7 +422,7 @@ fn census_re_derived_at_pin_point() {
     let src = dir_loc(&repo_root().join("kernel/src"));
     assert_eq!(
         src,
-        173_897, /* Re-aim (merge-audit-vm-runloop): 173_804 -> 173_897 (corr-w25-ipc-pairing landed +93) */
+        173_903, /* Re-aim (merge-audit-vm-runloop): 173_804 -> 173_897 (corr-w25-ipc-pairing landed +93) */ /* Re-aim (merge-corr-w25-pmm-freedoc): 173_897 -> 173_903 (+6 pmm.rs free() doc heal) */
         /* audit-vm-runloop: zero kernel/src bytes; corr-w25-ipc-doors landed +223 */
         "kernel/src loc census drifted"
     );

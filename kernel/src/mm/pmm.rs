@@ -1316,9 +1316,15 @@ impl BuddyAllocator {
     /// `parked_frees`, logged — a named, leak-bounded outcome, never a
     /// silent skip and never a halt.
     ///
-    /// Residual: a free with the right base but the WRONG order is not
-    /// order-verified (the checks track allocation/membership, not
-    /// allocation order) — order mismatches remain a caller contract.
+    /// Residual: a free with the right base but the WRONG order IS
+    /// order-verified wherever the detector has decided -- the
+    /// covered arm answers `recorded_order` -> `OrderMismatch`, and
+    /// `degraded_free_gate` checks the extent against the
+    /// `degraded_orders` record (disagree -> `OrderMismatch`,
+    /// unproven -> `Parked`). The unverified posture survives only
+    /// for pre-finalize allocations (`ORDER_UNKNOWN_NIBBLE`, no
+    /// `degraded_orders` record kept): order mismatches remain a
+    /// caller contract for them alone.
     /// And the leak bound is honest: every parked block is lost until
     /// reboot; `parked_frees` is the observability channel for it.
     pub fn free(&mut self, addr: PhysAddr, order: usize) -> Result<(), PmmError> {

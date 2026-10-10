@@ -338,13 +338,13 @@ mod tests {
         let tracker = read_anchor(TRACKER);
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
-            1_226, /* Re-aim (merge-audit-vm-runloop): 1_225 -> 1_226 */
+            1_227, /* Re-aim (merge-corr-w25-pmm-freedoc): 1_226 -> 1_227 */ /* Re-aim (merge-audit-vm-runloop): 1_225 -> 1_226 */
             "TRACK-U row census"
         );
         let lib = read_anchor(LIB);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_440, /* Re-aim (merge-audit-vm-runloop): 1_439 -> 1_440 */
+            1_441, /* Re-aim (merge-corr-w25-pmm-freedoc): 1_440 -> 1_441 */ /* Re-aim (merge-audit-vm-runloop): 1_439 -> 1_440 */
             "pub mod decl census"
         );
         let src =
@@ -359,8 +359,8 @@ mod tests {
         }
         let mine = read_anchor(SELF_RS).matches("fn defect_").count();
         assert_eq!(mine, 8, "6 defect pins + 2 self-referential needles");
-        assert_eq!(sites, 1_450 + mine /* Re-aim (merge-audit-vm-runloop): base 1_442 -> 1_450 */, "defect-site census drifted");
-        assert_eq!(dir_loc("kernel/src"), 173_897, "kernel/src total loc");
+        assert_eq!(sites, 1_454 + mine /* Re-aim (merge-corr-w25-pmm-freedoc): base 1_450 -> 1_454 */ /* Re-aim (merge-audit-vm-runloop): base 1_442 -> 1_450 */, "defect-site census drifted");
+        assert_eq!(dir_loc("kernel/src"), 173_903, "kernel/src total loc"); /* Re-aim (merge-corr-w25-pmm-freedoc): 173_897 -> 173_903 (+6 pmm.rs free() doc heal) */
     }
 
     /// Zero production bytes changed: the lane's authored window

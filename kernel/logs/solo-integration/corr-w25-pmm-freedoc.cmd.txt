@@ -1,0 +1,102 @@
+# corr-w25-pmm-freedoc -- corrective leg closing F-PC-CORR-REV-1 (the
+# one OPEN finding of rev-corr-pmm-cdt, hostile re-verification of the
+# corr-w25-fix-pmm-cdt-rev merge, PR #804; verdict SOUND 0c/0M/0m/2n).
+# Doc-comment-only heal in kernel/src/mm/pmm.rs (+6 doc lines); zero
+# functional bytes. Worktree /home/ubuntu/repos/
+# veridian-os-corr-w25-pmm-freedoc on branch corr/w25-pmm-freedoc off
+# origin/wave1-integration tip 6845d383f. Gate logs ride
+# kernel/logs/corr-w25-pmm-freedoc/ (see that dir for verbatim tails).
+
+== setup ==
+cd /home/ubuntu/repos/veridian-os
+git fetch origin
+git worktree add /home/ubuntu/repos/veridian-os-corr-w25-pmm-freedoc -b corr/w25-pmm-freedoc 6845d383f
+cd /home/ubuntu/repos/veridian-os-corr-w25-pmm-freedoc
+
+== F-PC-CORR-REV-1 heal (kernel/src/mm/pmm.rs, doc above `pub fn free`) ==
+# The residual paragraph claimed wrong-order frees are "not
+# order-verified" and "order mismatches remain a caller contract"
+# unconditionally -- falsified for every decided-detector path:
+#   covered arm   : `recorded_order` -> `OrderMismatch` (fix merge)
+#   degraded arm  : `degraded_orders` record at `degraded_free_gate`
+#                   (corr heal; disagree -> OrderMismatch, unproven -> Parked)
+#   pre-finalize  : `ORDER_UNKNOWN_NIBBLE`, no record kept -> the only
+#                   surviving unverified posture.
+# Healed residual names both verification paths and scopes the
+# surviving caller contract to pre-finalize allocations.
+# `defect_n_pc_corr_rev1_free_doc_residual` (r_rev_corr_pmm_cdt.rs,
+# frozen -- zero edits in the lane window) flips green via the real
+# healed literal: tail drops the unconditional literal AND names
+# `pre-finalize`.
+
+== scope ==
+# kernel/src delta in LANE_FORK..LANE_HEAD: mm/pmm.rs only, every
+#   changed line a `///` doc line (+9/-3 -> +6 net).
+# Frozen pins: r_rev_corr_pmm_cdt + r_fix_w25_pmm_cdt +
+#   r_audit_pmm_cdt + r_rev_w25_audit_pmm_cdt + r_rev_fix_pmm_cdt +
+#   r_corr_w25_fix_pmm_cdt_rev -- zero in-window edits.
+# Review doc: append-only `## Corrective addendum
+#   (corr-w25-pmm-freedoc)` with `| F-PC-CORR-REV-1 | CLOSED |` naming
+#   the defect pin; F-PC-CORR-REV-2 stays integrator-owned (MERGED).
+# AUDIT_FINDINGS.md: F-PC-CORR-REV-1 assignee ->
+#   `corr-w25-pmm-freedoc (rev-corr-pmm-cdt)` (OPEN stays; the
+#   rev-lane provenance the rev pin asserts is kept).
+# TRACK-U +1 END row `| corr-w25-pmm-freedoc |`; lib.rs x3 (sorted
+#   MODS seat r_corr_w25_pkeys < it < r_corr_w25_posix_mq,
+#   pair-adjacent ROWS `| corr-w25-pmm-freedoc |` after
+#   `| rev-corr-pmm-cdt |`, END decl `pub mod
+#   r_corr_w25_pmm_freedoc;` + lane comment + successor_admits hatch).
+# .gitignore negations `!kernel/logs/corr-w25-pmm-freedoc/**/*.{log,txt}`
+#   (+unbraced twins -- git's glob never expands {log,txt}) +
+#   `!kernel/logs/solo-integration/corr-w25-pmm-freedoc.cmd.txt`.
+# Rev-pin live-census re-aims (sanctioned verbatim-admit-drift class,
+# tagged `Re-aim (corr-w25-pmm-freedoc)`, riding the evidence commit
+# above LANE_HEAD): TRACK-U rows 1_222 -> 1_223, pub mod decls
+# 1_436 -> 1_437, fn defect_ sites base 1_434 -> 1_438 (+4 own file
+# occurrences), dir_loc kernel/src 173_647 -> 173_653 (+6 doc lines).
+
+== expected-red (paired attribution) ==
+# Ambient head-only class this lane cannot hold: sibling pins whose
+# live-census cells (rows/decls/sites/dir_loc) re-measure at merge --
+# integrator-owned re-aim class, disclosed by the merge message.
+# defect_n_pc_corr_rev1 was the only armed pin this lane owns; no
+# lane-added reds beyond the ambient census class.
+
+== gates ==
+cd /tmp && RUST_MIN_STACK=16777216 \
+  R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-corr-w25-pmm-freedoc \
+  CARGO_TARGET_DIR=/tmp/tgt-pmm-freedoc \
+  cargo test --manifest-path \
+  /home/ubuntu/repos/veridian-os-corr-w25-pmm-freedoc/kernel/tests/r01a-host/Cargo.toml \
+  --lib r_corr_w25_pmm_freedoc
+#   tail: <see kernel/logs/corr-w25-pmm-freedoc/suite.txt>
+cd /tmp && RUST_MIN_STACK=16777216 \
+  R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-corr-w25-pmm-freedoc \
+  CARGO_TARGET_DIR=/tmp/tgt-pmm-freedoc \
+  cargo test --manifest-path \
+  /home/ubuntu/repos/veridian-os-corr-w25-pmm-freedoc/kernel/tests/r01a-host/Cargo.toml \
+  --lib r_rev_corr_pmm_cdt
+#   tail: <see kernel/logs/corr-w25-pmm-freedoc/rev-flip.txt>
+cd /home/ubuntu/repos/veridian-os-corr-w25-pmm-freedoc && \
+  bash tools/check-abi-freeze.sh
+#   tail: <see kernel/logs/corr-w25-pmm-freedoc/abi-freeze.txt>
+rustfmt --edition 2021 --check \
+  kernel/tests/r01a-host/src/r_corr_w25_pmm_freedoc.rs
+#   tail: <see kernel/logs/corr-w25-pmm-freedoc/fmt.txt>
+
+== paired attribution ==
+# BASE=6845d383f HEAD=d51c6f6db1; the lane's authored window is
+# heal + records only. Sibling lanes in flight land on the same tip;
+# integrator unions at merge per convention.
+
+== post-merge (audit-space-doors) ==
+# wave1/integration moved (67da4698b, PR #811). Merged in; union
+# resolutions on TRACK-U/lib.rs (integrated entries first, own last).
+# Census re-derived at merged head: rev pin rows 1_225 / decls 1_439 /
+# sites base 1_446+mine / dir_loc 173_810; own pin 1_225 / 1_439 /
+# 1_450+mine / 173_810.
+# The audit merge's re-aims dropped the `1_215`/`1_428` provenance
+# literals from r_rev_fix_pmm_cdt.rs (fails at integration tip too);
+# restored as provenance comments (not Re-aim-tagged -- own pin's
+# verbatim assert forbids the tag on frozen set). Assert values left
+# at integration literals (integrator-owned re-aim class).

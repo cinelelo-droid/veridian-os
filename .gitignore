@@ -3565,3 +3565,14 @@ kernel/logs/w13-virtio-rng/**/target/
 # w25-audit-vm-runloop sidecar rides kernel/logs/
 # solo-integration/ (bare filename negation)
 !kernel/logs/solo-integration/audit-vm-runloop.cmd.txt
+
+# corr-w25-pmm-freedoc gate logs ride kernel/logs/
+# corr-w25-pmm-freedoc/ (brace line kept verbatim for the
+# dispatch; unbraced twins ride since git's own glob never
+# expands {log,txt}).
+!kernel/logs/corr-w25-pmm-freedoc/**/*.{log,txt}
+!kernel/logs/corr-w25-pmm-freedoc/**/*.log
+!kernel/logs/corr-w25-pmm-freedoc/**/*.txt
+# corr-w25-pmm-freedoc sidecar rides kernel/logs/
+# solo-integration/
+!kernel/logs/solo-integration/corr-w25-pmm-freedoc.cmd.txt
