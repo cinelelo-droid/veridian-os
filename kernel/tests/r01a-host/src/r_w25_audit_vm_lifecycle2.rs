@@ -273,10 +273,18 @@ fn census_cells_live() {
     // Re-derived live at the pin point; integrator re-aims on drift.
     let tracker = read_anchor(TRACKER);
     let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
-    assert_eq!(rows, 1_256 + 1, "TRACK-U `^| ` row count (this lane +1)");
+    assert_eq!(
+        rows,
+        1_256 + 2,
+        "TRACK-U `^| ` row count (+1 foreign rev-audit-sched +1 this lane)"
+    );
     let lib = read_anchor(LIB);
     let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
-    assert_eq!(decls, 1_470 + 1, "lib.rs `^pub mod ` decls (this lane +1)");
+    assert_eq!(
+        decls,
+        1_470 + 2,
+        "lib.rs `^pub mod ` decls (+1 foreign rev-audit-sched +1 this lane)"
+    );
     let src_dir = repo_root().join("kernel/tests/r01a-host/src");
     let mut foreign_sites = 0usize;
     let mut own_sites = 0usize;
@@ -294,7 +302,11 @@ fn census_cells_live() {
             foreign_sites += n;
         }
     }
-    assert_eq!(foreign_sites, 1_603, "foreign defect_ sites census");
+    assert_eq!(
+        foreign_sites,
+        1_603 + 15,
+        "foreign defect_ sites census (+15 foreign rev-audit-sched)"
+    );
     assert_eq!(own_sites, 1, "own defect_ sites census");
     // kernel/src dir_loc (records-only: unchanged by this lane).
     let kernel_src = repo_root().join("kernel/src");
@@ -331,6 +343,11 @@ fn frozen_window_is_records_only() {
         .args(["diff", "--name-only", &format!("{BASE}..{LANE_HEAD}")])
         .output()
         .expect("git diff");
+    assert!(
+        out.status.success(),
+        "git diff {BASE}..{LANE_HEAD} failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let names = String::from_utf8_lossy(&out.stdout);
     let allow = [DOC, FINDINGS, TRACKER, LIB, GITIGNORE, SELF_RS];
     for line in names.lines() {
