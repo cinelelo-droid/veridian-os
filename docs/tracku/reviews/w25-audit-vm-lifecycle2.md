@@ -2,7 +2,7 @@
 
 Lane: `devin/1791666093-w25-audit-vm-lifecycle2` (second-architect SWE-2 lane, parent-dispatched).
 Frozen base: `bed02437b5272121e0bd2ccb6c01b7ca654ed47a` (`origin/wave1/integration` tip at branch time, both aliases verified equal).
-Lane head (records commit): `PENDING_LANE_HEAD` -- frozen literally in `r_w25_audit_vm_lifecycle2.rs`.
+Lane head (records commit): `f6c0be431f43a5f9d002481e75ef733e601303a1` -- frozen literally in `r_w25_audit_vm_lifecycle2.rs`.
 
 Record-only: zero `kernel/src`, `bootloader`, `shared`, `libveridian`, `.github` bytes in the
 audit window. All findings cite the frozen base verbatim; tip drift is disclosure, never a rebase.
