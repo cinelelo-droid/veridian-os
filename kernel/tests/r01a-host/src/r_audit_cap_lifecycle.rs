@@ -9,7 +9,8 @@
 //!     untyped, space, mod, ipc_test, transfer_policy) plus the cap
 //!     doors in `kernel/src/syscall/mod.rs` (SYS_RETYPE, CNODE_COPY /
 //!     MINT / MOVE / REVOKE, SYS_SIGNAL, `recompute_ioport_ranges`) --
-//!     9 files, 29,335 lines.
+//!     9 files, 29,395 lines at the merged tip (29,335 at base;
+//!     space.rs +60 via upstream heals).
 //!   * Verdicts: 0c/0M/2m/4n -- F-CL-1 (m) `ioport_ranges_for_root`
 //!     counts caps with no `cap_edge_valid`, so dead-edge IoPort
 //!     zombies keep granting `allowed_io_ranges`; F-CL-2 (m)
@@ -147,7 +148,7 @@ mod tests {
     fn lexical_spine_recount() {
         let total: u64 = SCOPE.iter().map(|f| wc_loc(f)).sum();
         assert_eq!(SCOPE.len(), 9, "scope file count drifted");
-        assert_eq!(total, 29_335, "scope line census drifted");
+        assert_eq!(total, 29_395, "scope line census drifted");
     }
 
     /// F-CL-1 (m): `ioport_ranges_for_root` counts every top-level
@@ -324,13 +325,13 @@ mod tests {
         let tracker = read_anchor(TRACKER);
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
-            1_206,
+            1_209,
             "TRACK-U row census"
         );
         let lib = read_anchor(LIB);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_419,
+            1_422,
             "pub mod decl census"
         );
         let src =
@@ -345,8 +346,8 @@ mod tests {
         }
         let mine = read_anchor(SELF_RS).matches("fn defect_").count();
         assert_eq!(mine, 9, "6 defect pins + 3 self-referential needles");
-        assert_eq!(sites, 1_372 + mine, "defect-site census drifted");
-        assert_eq!(dir_loc("kernel/src"), 171_910, "kernel/src total loc");
+        assert_eq!(sites, 1_384 + mine, "defect-site census drifted");
+        assert_eq!(dir_loc("kernel/src"), 172_843, "kernel/src total loc");
     }
 
     /// Zero production bytes changed: the lane's authored window

@@ -16,3 +16,10 @@ lib.rs `pub mod ` decls at pin point:    1419
 `fn defect_` occurrences at pin point:   1380 (1372 base + 8 this file)
 BASE    = 8c70f7109c94e408bd2d8c2dcc48098ad8c35f59
 LANE_HEAD (content commit) = 9375c4c0077c62ba466b3b33698359ccf0d98a41
+
+-- merged-tip re-aim (wave1/integration merged into lane at 4ece2db3b):
+scope total:                              29395 (space.rs 17780, +60 via upstream heals)
+kernel/src dir_loc:                       172843
+TRACK-U `| ` rows:                        1209
+lib.rs `pub mod ` decls:                  1422
+`fn defect_` occurrences:                 1393 (1384 others + 9 this file)
