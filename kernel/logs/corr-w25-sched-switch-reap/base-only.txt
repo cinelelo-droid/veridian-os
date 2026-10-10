@@ -1,0 +1,2 @@
+r_audit_sched::tests::defect_sched10_remote_switch_on_caller_cpu
+r_audit_sched::tests::defect_sched11_reaper_blocking_in_hardirq

@@ -37,7 +37,7 @@
 //! blob, checks the lane's frozen window (the audit pin
 //! untouched; the ledger's only delta is the two F-SCHED
 //! assignee cells), re-derives the LIVE census cells (TRACK-U
-//! `| ` rows / `pub mod ` decls / `fn defect_` sites base+mine /
+//! `| ` rows / `pub mod ` decls / defect_ fn sites base+mine /
 //! kernel/src + sched/ dir_loc), and pins the lane's bookkeeping
 //! admits (END tracker row, sorted MODS + pair-adjacent ROWS +
 //! END decl, corr doc, sidecar, evidence dir, .gitignore
@@ -56,14 +56,12 @@ mod r_corr_w25_sched_switch_reap {
     use std::path::Path;
     use std::process::Command;
 
-    const SELF_RS: &str =
-        "kernel/tests/r01a-host/src/r_corr_w25_sched_switch_reap.rs";
+    const SELF_RS: &str = "kernel/tests/r01a-host/src/r_corr_w25_sched_switch_reap.rs";
     const SCHED_RS: &str = "kernel/src/sched/scheduler.rs";
     const REVIEW_DOC: &str = "docs/tracku/reviews/w25-audit-sched.md";
     const CORR_DOC: &str = "docs/tracku/CORR_W25_SCHED_SWITCH_REAP.md";
     const AUDIT_PIN: &str = "kernel/tests/r01a-host/src/r_audit_sched.rs";
-    const SIDECAR: &str =
-        "kernel/logs/solo-integration/corr-sched-switch-reap.cmd.txt";
+    const SIDECAR: &str = "kernel/logs/solo-integration/corr-sched-switch-reap.cmd.txt";
     const EVID_DIR: &str = "kernel/logs/corr-w25-sched-switch-reap";
     const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
     const LIB_RS: &str = "kernel/tests/r01a-host/src/lib.rs";
@@ -189,7 +187,7 @@ mod r_corr_w25_sched_switch_reap {
     #[test]
     fn corr_sched10_remote_switch_on_victim_cpu() {
         let s = read_anchor(SCHED_RS);
-        let body = fn_body_at(&s, pos(&s, "pub fn suspend_thread"));
+        let body = fn_body_at(&s, pos(&s, "fn suspend_thread("));
         assert!(
             body.contains("let mut remote_suspend_kick: Option<usize> = None;"),
             "remote_suspend_kick decl missing"
@@ -205,7 +203,10 @@ mod r_corr_w25_sched_switch_reap {
             "pending = do_switch_inner(&mut q, cpu, thread_idx, next_idx);",
             "remote_suspend_kick = Some(cpu);",
         ] {
-            assert!(arm_body.contains(needle), "sched10 heal literal drifted: {needle}");
+            assert!(
+                arm_body.contains(needle),
+                "sched10 heal literal drifted: {needle}"
+            );
         }
         // The remote leg banks nothing locally: between the else
         // arm's opener and the arm close, no do_switch_inner /
@@ -224,7 +225,10 @@ mod r_corr_w25_sched_switch_reap {
             "send_preemption_ipi(",
             "LogicalCpuId::try_new(",
         ] {
-            assert!(body.contains(needle), "sched10 kick literal drifted: {needle}");
+            assert!(
+                body.contains(needle),
+                "sched10 kick literal drifted: {needle}"
+            );
         }
         let kick = pos(body, "remote_suspend_kick");
         let kick2 = pos(&body[kick + 1..], "remote_suspend_kick") + kick + 1;
@@ -268,7 +272,7 @@ mod r_corr_w25_sched_switch_reap {
         );
         // Both hardirq-reachable callsites wrap execute_switch in
         // the IN_IRQ_SWITCH span.
-        let timer = fn_body_at(&s, pos(&s, "pub fn timer_tick"));
+        let timer = fn_body_at(&s, pos(&s, "fn timer_tick(_tick"));
         let tick_span = pos(timer, "execute_switch(pending);");
         assert!(
             timer[..tick_span].contains("IN_IRQ_SWITCH[cpu].store(true, Ordering::Release);")
@@ -276,12 +280,11 @@ mod r_corr_w25_sched_switch_reap {
                     .contains("IN_IRQ_SWITCH[cpu].store(false, Ordering::Release);"),
             "timer-IRQ tail execute_switch is not wrapped"
         );
-        let ipi = fn_body_at(&s, pos(&s, "pub fn yield_now_from_ipi"));
+        let ipi = fn_body_at(&s, pos(&s, "fn yield_now_from_ipi()"));
         let ipi_span = pos(ipi, "execute_switch(pending);");
         assert!(
             ipi[..ipi_span].contains("IN_IRQ_SWITCH[cpu].store(true, Ordering::Release);")
-                && ipi[ipi_span..]
-                    .contains("IN_IRQ_SWITCH[cpu].store(false, Ordering::Release);"),
+                && ipi[ipi_span..].contains("IN_IRQ_SWITCH[cpu].store(false, Ordering::Release);"),
             "vec250 arm execute_switch is not wrapped"
         );
         // No un-wrapped execute_switch may sit in the two
@@ -419,15 +422,7 @@ mod r_corr_w25_sched_switch_reap {
             "ledger rows must attribute {MARK}"
         );
         let declared = [
-            SCHED_RS,
-            REVIEW_DOC,
-            CORR_DOC,
-            SELF_RS,
-            LIB_RS,
-            TRACKER,
-            GITIGNORE,
-            LEDGER,
-            R0_14,
+            SCHED_RS, REVIEW_DOC, CORR_DOC, SELF_RS, LIB_RS, TRACKER, GITIGNORE, LEDGER, R0_14,
             SIDECAR,
         ];
         let mut all = git(&["diff", "--name-only", &format!("{LANE_FORK}..{LANE_HEAD}")]);
@@ -544,7 +539,7 @@ mod r_corr_w25_sched_switch_reap {
     /// The review's census pins projected the LIVE cells at merge;
     /// this lane re-derives them at its own head: TRACK-U `| ` rows
     /// grew by exactly the lane's END row, `pub mod ` decls grew by
-    /// exactly the lane's END decl, `fn defect_` sites are the fork
+    /// exactly the lane's END decl, defect_ fn sites are the fork
     /// total plus this module's own count (which stays zero -- the
     /// names appear only as bare strings, never as `fn` text), and
     /// kernel/src + sched/ dir_loc grew only by the heal delta.
@@ -614,7 +609,9 @@ mod r_corr_w25_sched_switch_reap {
             let row = tracker_row(&ledger, f);
             assert!(row.is_ascii(), "ledger {f} row not ASCII");
         }
-        for rel in [SELF_RS, CORR_DOC, REVIEW_DOC, LEDGER, TRACKER, LIB_RS, R0_14] {
+        for rel in [
+            SELF_RS, CORR_DOC, REVIEW_DOC, LEDGER, TRACKER, LIB_RS, R0_14,
+        ] {
             let body = read_anchor(rel);
             assert!(
                 !body.lines().any(|l| {

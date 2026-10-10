@@ -175,7 +175,9 @@ correctness input.
 * `cargo check -p veridian-kernel` -- clean (warnings only,
   pre-existing).
 * `bash tools/check-abi-freeze.sh` -- PASS.
-* `rustfmt --edition 2021` on the own pin file + scheduler.rs.
+* `rustfmt --edition 2021` on the own pin file only (scheduler.rs
+  carries pre-existing fmt drift at base -- ambient; the added
+  legs mimic the file's own cpu_online multiline shape).
 * Marker scan `^(<{7}|>{7}|\|{7})` empty on touched files.
 * US-ASCII on every authored file.
 

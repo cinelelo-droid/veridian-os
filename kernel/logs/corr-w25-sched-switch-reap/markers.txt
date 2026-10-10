@@ -1,0 +1,10 @@
+## marker scan ^(<{7}|>{7}|\|{7}) on touched surfaces
+kernel/src/sched/scheduler.rs: 0
+kernel/tests/r01a-host/src/r_corr_w25_sched_switch_reap.rs: 0
+kernel/tests/r01a-host/src/lib.rs: 0
+docs/tracku/CORR_W25_SCHED_SWITCH_REAP.md: 0
+docs/tracku/reviews/w25-audit-sched.md: 0
+docs/tracku/AUDIT_FINDINGS.md: 0
+TRACK-U-NATIVE-USERLAND.md: 0
+docs/ring0/R0_14_TCB_STATEMENT.md: 0
+.gitignore: 0
