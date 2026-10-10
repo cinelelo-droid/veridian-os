@@ -2726,7 +2726,13 @@ pub fn timer_tick(_tick: u64) {
     }
 
     if let Some(pending) = pending {
+        // corr-w25-sched-switch-reap (F-SCHED-11): this execute_switch
+        // runs inside the timer-IRQ tail -- mark the window so the
+        // reap sweep inside `clear_last_switched_out` defers its
+        // blocking-lock work to a non-IRQ pass.
+        IN_IRQ_SWITCH[cpu].store(true, Ordering::Release);
         execute_switch(pending);
+        IN_IRQ_SWITCH[cpu].store(false, Ordering::Release);
     }
 }
 
@@ -2947,7 +2953,12 @@ pub fn yield_now_from_ipi() {
         None => None,
     };
     if let Some(pending) = pending {
+        // corr-w25-sched-switch-reap (F-SCHED-11): this execute_switch
+        // runs inside the vec250 yield-IPI hardirq arm -- same defer
+        // discipline as the timer tail.
+        IN_IRQ_SWITCH[cpu].store(true, Ordering::Release);
         execute_switch(pending);
+        IN_IRQ_SWITCH[cpu].store(false, Ordering::Release);
     }
 }
 
@@ -3978,6 +3989,16 @@ pub fn suspend_thread(
     // thread, and the stale unlink would ghost that new waiter's
     // queue position.
     let mut unlink_ipc_gen = 0u64;
+    // corr-w25-sched-switch-reap (F-SCHED-10): a suspend whose victim
+    // runs on a REMOTE core cannot have its switch performed here --
+    // `execute_switch` snapshots the local cpu, so running it on the
+    // caller banks the caller's registers into the victim core's
+    // switch slot and resumes the remote pick's frame locally (the
+    // same idx live on two cores). The remote arm marks the victim
+    // Suspended under its own queue hold and records the kick here;
+    // the victim's vec250/timer arm reschedules its suspended current
+    // away on ITS cpu.
+    let mut remote_suspend_kick: Option<usize> = None;
     let result = loop {
         let cpu = {
             let thread = THREADS[thread_idx].lock();
@@ -4079,9 +4100,24 @@ pub fn suspend_thread(
                     break Err("running thread is not current on its core");
                 }
                 entry.tcb.state = ThreadState::Suspended;
-                drop(thread);
-                let next_idx = pick_next_inner(&mut q);
-                pending = do_switch_inner(&mut q, cpu, thread_idx, next_idx);
+                let my_cpu = crate::mm::tlb::current_cpu_index();
+                if cpu == my_cpu {
+                    // Local suspend (self-suspend): the switch belongs
+                    // on this cpu -- the pre-heal shape verbatim.
+                    drop(thread);
+                    let next_idx = pick_next_inner(&mut q);
+                    pending = do_switch_inner(&mut q, cpu, thread_idx, next_idx);
+                } else {
+                    // corr-w25-sched-switch-reap (F-SCHED-10): the
+                    // remote victim's switch runs on the VICTIM core.
+                    // The Suspended mark published under the victim's
+                    // queue hold is the release edge; `pick_next` +
+                    // `do_switch_inner` + `execute_switch` then run on
+                    // the victim cpu inside its own reschedule pass
+                    // (reschedule_current_inner treats the non-Running
+                    // current as a park: no re-queue, pick, switch).
+                    remote_suspend_kick = Some(cpu);
+                }
                 break Ok(());
             }
         }
@@ -4111,6 +4147,29 @@ pub fn suspend_thread(
         // not whenever (if ever) the thread resumes. Post-hold, same
         // class as the unlink above.
         wake_reply_waiters_of(thread_idx);
+    }
+    if let Some(victim_cpu) = remote_suspend_kick {
+        // corr-w25-sched-switch-reap (F-SCHED-10): kick the victim so
+        // its vec250 arm (or next unconditional reschedule point)
+        // performs the suspended current's switch on ITS cpu. The
+        // mark is the source of truth, the IPI only the delivery hint
+        // -- a contended queue defers to the victim's next tick/drain,
+        // same shape as the F-SCHED-4 deferred-retry discipline. An
+        // offline target needs no kick: the mark stands either way.
+        if veridian_shared::sched_gate::cpu_online(
+            crate::mm::tlb::online_cpus_mask(),
+            victim_cpu,
+        ) {
+            // SAFETY: callee contract -- IPI via the mapped LAPIC window.
+            unsafe {
+                crate::arch::x86_64::smp::send_preemption_ipi(
+                    crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId::try_new(
+                        victim_cpu as u8,
+                    )
+                    .expect("suspend victim must be a logical CPU"),
+                );
+            }
+        }
     }
     if let Some(p) = pending {
         execute_switch(p);
@@ -6026,6 +6085,25 @@ pub static A3_EXIT_BASELINE: Mutex<Option<(usize, crate::cap::space::RegistryCou
 /// occupant — a retained record re-driven destroy-only, never erasing a
 /// live slot (class3-r1-corr, R-CLASS3-1). `(vspace, vspace_gen)` is the
 /// record's own identity, captured by the sweep under the table lock.
+/// corr-w25-sched-switch-reap (F-SCHED-11): per-CPU marker set for
+/// the span of a hardirq-reachable `execute_switch` -- the timer-IRQ
+/// tail and the vec250 yield-IPI arm. `clear_last_switched_out`'s
+/// pending-exit sweep reaches blocking CAP_SPACE/THREADS/VMM locks;
+/// inside hardirq a preempted IF=1 holder (`drain_pending_irq_deliveries`,
+/// the reclaim thread's sti window) can never release before this IRQ
+/// returns -- the F-SCHED-4 preempted-holder deadlock class. The sweep
+/// defers instead.
+static IN_IRQ_SWITCH: [AtomicBool; CORE_QUEUE_COUNT] =
+    [const { AtomicBool::new(false) }; CORE_QUEUE_COUNT];
+
+/// corr-w25-sched-switch-reap (F-SCHED-11): latches that a pending-exit
+/// reap pass was deferred on this cpu. The PENDING_EXIT_VSPACES table
+/// already tolerates arbitrary retry delay -- the next non-IRQ
+/// `clear_last_switched_out` drains the backlog -- so the flag is
+/// visibility for the deferred class, not a correctness input.
+static DEFERRED_REAP: [AtomicBool; CORE_QUEUE_COUNT] =
+    [const { AtomicBool::new(false) }; CORE_QUEUE_COUNT];
+
 fn reap_exited_thread(
     thread_idx: usize,
     incumbent_generation: Option<u64>,
@@ -6227,6 +6305,22 @@ pub extern "C" fn clear_last_switched_out() {
             }
         }
     }
+
+    // corr-w25-sched-switch-reap (F-SCHED-11): the pending-exit sweep
+    // below reaches blocking CAP_SPACE/THREADS/VMM locks through
+    // `reap_exited_thread` -> `delete_thread_reaping` ->
+    // `remove_thread_from_ipc_queues`/`destroy_vspace`/`PMM.lock()`.
+    // On a hardirq-reachable entry (IN_IRQ_SWITCH is set by the timer
+    // tail and the vec250 arm around their execute_switch) a preempted
+    // IF=1 holder can never release before this IRQ returns -- the
+    // same-CPU deadlock F-SCHED-4 converted everywhere except this
+    // channel. The record table retries forever by design, so the
+    // sweep defers to the next non-IRQ pass.
+    if IN_IRQ_SWITCH[cpu].load(Ordering::Acquire) {
+        DEFERRED_REAP[cpu].store(true, Ordering::Release);
+        return;
+    }
+    DEFERRED_REAP[cpu].store(false, Ordering::Release);
 
     // A3 reaper sweep: process every pending exit whose thread is already
     // dying + Inactive (permanently blocked). Runs in this (current)

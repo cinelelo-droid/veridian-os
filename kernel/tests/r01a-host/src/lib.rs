@@ -11963,6 +11963,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_rtc_wallclock", /* Re-aim (corr-w25-rtc-wallclock): corr pin mod admitted sorted */
         "r_corr_w25_sched", /* Re-aim (corr-w25-sched): corr pin mod admitted sorted */
         "r_corr_w25_sched_attr", /* Re-aim (corr-w25-sched-attr): corr pin mod admitted sorted */
+        "r_corr_w25_sched_switch_reap", /* Re-aim (corr-w25-sched-switch-reap): this lane's pin mod admitted sorted */
         "r_corr_w25_scm_rights", /* Re-aim (corr-w25-scm-rights): corr pin mod admitted sorted */
         "r_corr_w25_seccomp", /* Re-aim (corr-w25-seccomp): corr pin mod admitted sorted */
         "r_corr_w25_sendfile", /* Re-aim (corr-w25-sendfile): corr pin mod admitted sorted */
@@ -13201,6 +13202,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-vspace-memory |", /* Re-aim (w25-audit-vspace-memory): this lane's ledger row admitted sorted */
         "| audit-w25-loader |", /* Re-aim (audit-w25-loader): this lane's ledger row admitted sorted */
         "| audit-w25-sched |", /* Re-aim (audit-w25-sched): this lane's ledger row admitted sorted */
+        "| corr-w25-sched-switch-reap |", /* Re-aim (corr-w25-sched-switch-reap): corr ledger row admitted pair-adjacent to the audit row */
         "| boot-r1-corr |",
         "| boot-rev-1 |",
         "| cap-r1-corr |",
@@ -31042,3 +31044,23 @@ pub mod r_rev_corr_u31_rev1;
 // TRACK-U +1 END row | audit-w25-sched |.
 /* Re-aim (w25-audit-sched): this lane's END decl */
 pub mod r_audit_sched;
+
+// Lane corr-w25-sched-switch-reap: corrective leg healing
+// F-SCHED-10 + F-SCHED-11 (w25-audit-sched OPEN findings) --
+// the remote-victim suspend arm no longer runs execute_switch
+// on the caller's cpu (the Suspended mark lands under the
+// victim's queue hold; the victim's own reschedule pass picks
+// + switches on ITS cpu after a vec250 kick), and the
+// pending-exit reaper sweep inside clear_last_switched_out
+// defers on a hardirq-reachable execute_switch entry
+// (IN_IRQ_SWITCH span over the timer tail + vec250 arm;
+// DEFERRED_REAP latches the deferred class). Corr doc
+// docs/tracku/CORR_W25_SCHED_SWITCH_REAP.md; review addendum
+// in docs/tracku/reviews/w25-audit-sched.md; sidecar
+// kernel/logs/solo-integration/corr-sched-switch-reap.cmd.txt;
+// evidence kernel/logs/corr-w25-sched-switch-reap/; TRACK-U
+// +1 END row | corr-w25-sched-switch-reap |. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (corr-w25-sched-switch-reap): this lane's END decl */
+pub mod r_corr_w25_sched_switch_reap;

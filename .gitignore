@@ -3783,3 +3783,13 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/audit-sched/**/*.txt
 # w25-audit-sched sidecar rides kernel/logs/solo-integration/
 !kernel/logs/solo-integration/audit-sched.cmd.txt
+# corr-w25-sched-switch-reap gate logs ride kernel/logs/
+# corr-w25-sched-switch-reap/ (brace line kept verbatim for the
+# dispatch; unbraced twins ride since git's own glob never
+# expands {log,txt}).
+!kernel/logs/corr-w25-sched-switch-reap/**/*.{log,txt}
+!kernel/logs/corr-w25-sched-switch-reap/**/*.log
+!kernel/logs/corr-w25-sched-switch-reap/**/*.txt
+# corr-w25-sched-switch-reap sidecar rides kernel/logs/
+# solo-integration/
+!kernel/logs/solo-integration/corr-sched-switch-reap.cmd.txt
