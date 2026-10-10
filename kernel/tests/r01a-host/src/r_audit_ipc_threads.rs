@@ -365,7 +365,7 @@ mod tests {
     #[test]
     fn window_diff_is_records_only() {
         assert_ne!(
-            LANE_HEAD, "3beddc67e391ded491378a6f72fbbbdd7d4d05f1",
+            LANE_HEAD, "PENDING_UNTIL_CONTENT_COMMIT",
             "records-pin commit must fill LANE_HEAD"
         );
         let root = repo_root();
