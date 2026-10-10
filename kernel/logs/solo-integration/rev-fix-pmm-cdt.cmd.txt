@@ -48,7 +48,23 @@ Gate runs
    the FIXED state (red until corr-w25-fix-pmm-cdt-rev).
 
    VERBATIM tail (final run):
-   <FINAL_SUITE_TAIL>
+   test r_rev_fix_pmm_cdt::tests::healed_pc3_merge_confined_with_restore ... ok
+   test r_rev_fix_pmm_cdt::tests::added_files_ascii ... ok
+   test r_rev_fix_pmm_cdt::tests::healed_pc1_uncovered_fallback_is_a_real_walk ... ok
+   test r_rev_fix_pmm_cdt::tests::healed_pc2_membership_ends_checked ... ok
+   test r_rev_fix_pmm_cdt::tests::defect_m_pc_rev1_uncovered_walk_is_base_only ... FAILED
+   test r_rev_fix_pmm_cdt::tests::integrator_heals_honest ... ok
+   test r_rev_fix_pmm_cdt::tests::healed_pc5_detector_maps_never_freeable ... ok
+   test r_rev_fix_pmm_cdt::tests::defect_n_pc_rev2_map_row_before_retain ... FAILED
+   test r_rev_fix_pmm_cdt::tests::window_diff_is_records_only ... ok
+   test r_rev_fix_pmm_cdt::tests::healed_pc4_dec_before_remove_floor_named ... ok
+   test r_rev_fix_pmm_cdt::tests::merge_identity_and_window ... ok
+   test r_rev_fix_pmm_cdt::tests::rev_bookkeeping ... ok
+   test r_rev_fix_pmm_cdt::tests::census_cells_live_at_merge ... ok
+   test r_rev_fix_pmm_cdt::tests::abi_freeze_gate_observed ... ok
+   test result: FAILED. 12 passed; 2 failed; 0 ignored; 0 measured; 14790 filtered out
+   (the two reds are the expected-red defect pins asserting FIXED
+   states; every records pin green)
 
 2) abi-freeze gate `bash tools/check-abi-freeze.sh` at lane
    head -- OBSERVED GREEN:
