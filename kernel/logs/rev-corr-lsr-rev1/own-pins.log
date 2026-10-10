@@ -1,0 +1,19 @@
+cargo test --lib -- r_rev_corr_lsr_rev1::  (RUST_MIN_STACK=16777216,
+R01A_HOST_REPO_ROOT=<wt>, neutral cwd /tmp)
+
+running 12 tests
+test r_rev_corr_lsr_rev1::abi_freeze_gate_observed ... ok
+test r_rev_corr_lsr_rev1::defect_flips_via_real_literals ... ok
+test r_rev_corr_lsr_rev1::review_doc_addendum_closes_row ... ok
+test r_rev_corr_lsr_rev1::lsr_rev1_heal_positional_cells_rederived ... ok
+test r_rev_corr_lsr_rev1::window_diff_is_records_only ... ok
+test r_rev_corr_lsr_rev1::merge_identity_and_window ... ok
+test r_rev_corr_lsr_rev1::ambient_reds_predate_window ... ok
+test r_rev_corr_lsr_rev1::rev_corr_bookkeeping_and_ascii ... ok
+test r_rev_corr_lsr_rev1::union_junctions_byte_honest ... ok
+test r_rev_corr_lsr_rev1::census_cells_live ... ok
+test r_rev_corr_lsr_rev1::merge_to_tip_janitorial_disclosed ... ok
+test r_rev_corr_lsr_rev1::integrator_edits_disclosed_and_census_honest ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured;
+15171 filtered out; finished in 4.64s

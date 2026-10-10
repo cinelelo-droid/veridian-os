@@ -101,4 +101,19 @@ PAIRED ATTRIBUTION:
 RESIDUALS: none.
 
 == GATE TAILS ==
-(pending -- filled at head freeze)
+cargo test --lib -- r_rev_corr_lsr_rev1::
+  test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured;
+  15171 filtered out; finished in 4.64s
+
+bash tools/check-abi-freeze.sh:
+  PASS (bound proof @ 2b8d92b20bbd) (amendment-backed drift): 8
+  drifted row(s) covered by 1 new marker(s)
+  PASS: no manifest-touching commits since latest gated manifest
+  commit 2b8d92b20bbd -- provenance walk empty
+  PASS: frozen surface identical to committed manifest (regen
+  provenance verified)
+
+paired ambient run:
+  defect_n_w5sn_rev1 + defect_n_lsrrev1 green at tip; 3 ambient
+  space.rs-drift reds; r_corr_w25_lsr_rev1::live_census_cells
+  armed-red in-lane only (pending integrator re-aim at merge).

@@ -69,7 +69,7 @@ const VCPU_LIFECYCLE_MERGE: &str = "0e082167d3fafa787d073ba956d3eec671afcdca"; /
 const RELATCH_REV_MERGE: &str = "752a62eaa7fdb57f828f3ac269dd0fa3f360862a"; // records-only
 /// This lane's records window.
 const BASE: &str = "dd92903766c8c8759d3f0f282091b05274f0806a";
-const LANE_HEAD: &str = "LANE_HEAD_TOFREEZE";
+const LANE_HEAD: &str = "43416a5e946b5a1db7b06ec42f1df4ee97180a02";
 
 const GITIGNORE: &str = ".gitignore";
 const TRACK_U: &str = "TRACK-U-NATIVE-USERLAND.md";
