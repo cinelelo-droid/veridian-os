@@ -209,7 +209,7 @@ const MERGE_BASE: &str = "7926c02b4cb20a3dd7487980437fcf5a100bf121";
 const REVIEW_TIP: &str = "f3609529793c853a6e98a98db7982d5805c02e19";
 
 const BASE: &str = "f3609529793c853a6e98a98db7982d5805c02e19";
-const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+const LANE_HEAD: &str = "e7fe9770b193a24e9a99ed4f2bb334ffa52cdb3b";
 
 const GITIGNORE: &str = ".gitignore";
 const TRACK_U: &str = "TRACK-U-NATIVE-USERLAND.md";
