@@ -98,7 +98,7 @@ const MERGE_BASE: &str = "c5fe9808c337bd91ebff2143c46a495c89c3c0b6";
 
 // Review tip = this lane's base (10 successor commits on).
 const BASE: &str = "4128429c815de1c340fc09ccda81e1f3d194062c";
-const LANE_HEAD: &str = "7f81968ecd086357770376ef5101e7547af214da";
+const LANE_HEAD: &str = "303107bb940864d51f0952619a4f1cd110509faa";
 
 const GITIGNORE: &str = ".gitignore";
 const TRACK_U: &str = "TRACK-U-NATIVE-USERLAND.md";

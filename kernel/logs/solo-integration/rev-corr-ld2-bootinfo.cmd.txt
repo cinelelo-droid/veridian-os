@@ -43,3 +43,22 @@ bash tools/check-abi-freeze.sh
 rustfmt --edition 2021 kernel/tests/r01a-host/src/r_rev_corr_ld2_bootinfo.rs
 
 GATE RESULTS: see below (appended after run).
+
+== cargo test --lib r_rev_corr_ld2_bootinfo (tail)
+running 14 tests
+12 passed; 2 failed -- the two armed defect_n_* pins red as
+designed (F-LD2B-REV-1 re-aim chain corruption still live;
+F-LD2B-REV-2 corr sidecar still zero-byte). Every identity,
+heal-rederivation, disclosure, census and bookkeeping assert
+green.
+
+== bash tools/check-abi-freeze.sh (tail)
+PASS (bound proof @ 2b8d92b20bbd) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 2b8d92b20bbd -- provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+== rustfmt --edition 2021 (own pin file only): clean, no diff.
+== US-ASCII: pin + REV doc + sidecar + authored junction lines all clean.
+== COMMITS: 303107bb940864d51f0952619a4f1cd110509faa (content,
+   LANE_HEAD) + this freeze commit (LANE_HEAD const + sidecar
+   gate tails).
