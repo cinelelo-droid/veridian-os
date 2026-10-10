@@ -1,0 +1,88 @@
+TIMESTAMP: 2026-10-10T~11:50Z (UTC)
+RUNNER: devin-79b3bbeb18ed44c1b20404ec79acae3f (lane session)
+BASE: ec562162ad296821273cad9afbb1856660371f34 (origin/wave1-integration tip at lane head; slash and dash refs agree)
+BRANCH: rev/w25-corr-ipc-doors
+PR: pending (one PR to wave1/integration; do NOT merge)
+LANE_HEAD: PENDING_UNTIL_CONTENT_COMMIT
+
+VERDICT: SOUND -- 0c/0M/0m/0n. Zero new findings; ledger records a
+clean-records note. F-VR-5/6/7 stay OPEN under their own corr lane
+(audit-vm-runloop family), outside this merge's scope.
+
+HOSTILE METHOD: every claim re-derived from live source at the merged
+tip, never the lane's own pin text. Merge identity classified per-file
+via blob equality (P2 == M == TIP on all three heal files); heal
+literals re-grepped positionally in kernel/src/sched + kernel/src/ipc;
+defect flips run green at tip; census re-measured AT the merge sha via
+git show/git grep/git ls-tree per-file walks; the heal machinery swept
+under the same hostile lens (lock-order hypotheses: edition-2024
+scrutinee-temporary drop, caller THREADS-guard audit on every pop and
+remove call site, _already_locked bypass); ambient reds bisected to
+the disclosed drift classes.
+
+REVIEW INVOCATION (from dispatch): re-verify merge a4e1f78b8 (PR #810,
+lane corr/w25-ipc-doors) -- merge identity, healed literals
+F-IT-REV-3/5 + F-ITA-REV-2, defect flips honest, union honesty, census
+arithmetic at merge, NEW defects by the heal machinery. Deliverables:
+REV doc + ledger section + pin module + evidence + sidecar + TRACK-U
+row + lib.rs seats + successor_admits hatch + .gitignore negations.
+Gates: own-module cargo test + abi-freeze + rustfmt + US-ASCII,
+verbatim tails here. ONE PR to wave1/integration. Do NOT merge.
+
+EVIDENCE: kernel/logs/rev-corr-ipc-doors/
+  merge-identity.txt     -- parents/merge-base/per-file delta, all three
+                           heal files byte-identical P2->M->TIP
+  heal-rederivations.txt -- TCB_START consult, bound_pred_here
+                           inversion x3, erased-arm reclaim
+  union-census.txt       -- junction/ledger/pin minus-lines + merge-time
+                           census re-measure
+  own-pins.txt           -- this module's suite output tail
+  paired-attribution.txt -- rev/corr pin state at tip + drift-class
+                           attribution
+
+GATES (verbatim tails):
+
+$ cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<iso> cargo test \
+    --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml \
+    --lib r_rev_corr_ipc_doors
+<tail lands at freeze commit>
+
+$ bash tools/check-abi-freeze.sh
+<tail lands at freeze commit>
+
+$ rustfmt --edition 2021 --check \
+    kernel/tests/r01a-host/src/r_rev_corr_ipc_doors.rs
+<clean, rc=0>
+
+$ python3 -c 'US-ASCII whole-file check on authored surfaces'
+ascii ok (r_rev_corr_ipc_doors.rs, REV_CORR_IPC_DOORS.md, this
+sidecar; lane lines in lib.rs/TRACK-U/ledger ASCII)
+
+PAIRED ATTRIBUTION (state of the subject pins at tip ec562162a):
+- r_corr_w25_ipc_doors: 9/9 green at tip.
+- r_rev_fix_ipc_threads: 12/13 -- census_re_derived red ONLY on this
+  lane's +5 `fn defect_` occurrences (1473 -> 1478); all 5 defect_*
+  asserts green via real literals.
+- r_rev_audit_ipc_threads: 13/14 -- census_cells_live_at_tip red ONLY
+  on this lane's +1 TRACK-U row (1231 -> 1232); F-ITA-REV-2 defect
+  assert green. Both reds are the disclosed live-census drift class
+  every successor merge re-aims.
+
+RESIDUALS:
+- F-VR-5/6/7 (OPEN, corr lane pending) ledger the audit-vm-runloop
+  consumed-pending family -- outside this merge's scope, not a new
+  finding.
+- bound_pred_here's full-range THREADS scan runs inside the else arm
+  of the reclaim loops (edition-2024 drops the `if let` scrutinee
+  temporary before the arm -- no self-deadlock); no caller holds a
+  THREADS guard across the pops (lock order THREADS below
+  CAP_SPACE/ENDPOINT); _already_locked variants bypass it entirely.
+- The ready-queue erased arm skips its own held index (i == thread_idx);
+  no caller holds a foreign THREADS guard across
+  remove_from_ready_queues_inner.
+- ipc_reply_lost asymmetry is by design: a standing pending_ipc IS the
+  delivered reply -- no loss flag (resume_thread_inner parity).
+- Frozen-cell drift: this lane's +1 TRACK-U row/decl and +5 defect-site
+  occurrences drift the merged-state census cells of the rev pins by
+  exactly the records delta -- integrator re-aim class, disclosed.

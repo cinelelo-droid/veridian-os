@@ -3616,3 +3616,11 @@ kernel/logs/w13-virtio-rng/**/target/
 # rev-corr-cap-lifecycle-rev sidecar rides kernel/logs/
 # solo-integration/ (bare filename negation)
 !kernel/logs/solo-integration/rev-corr-cap-lifecycle-rev.cmd.txt
+# rev-corr-ipc-doors evidence + sidecar (the {log,txt} brace form is
+# conventional, unbraced twins carry the real negation on git 2.34.1):
+!kernel/logs/rev-corr-ipc-doors/**/*.{log,txt}
+!kernel/logs/rev-corr-ipc-doors/**/*.log
+!kernel/logs/rev-corr-ipc-doors/**/*.txt
+# rev-corr-ipc-doors sidecar rides kernel/logs/solo-integration/
+# (bare filename negation)
+!kernel/logs/solo-integration/rev-corr-ipc-doors.cmd.txt
