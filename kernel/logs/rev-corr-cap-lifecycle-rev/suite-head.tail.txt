@@ -1,0 +1,7 @@
+== suite heads/tails ==
+merge commit 49c272388 full suite: 13,588 passed / 1,385 failed / 19 ignored
+  (ambient armed defect pins + r_ext_*/virtio/phase3 model reds dominate;
+   the merge's own claim is the two pin modules: corr 9/9 + rev 15/15 -- held)
+tip 48e7b79ac rev+corr modules: 21 pass / 3 fail (frozen-census drift only,
+  see paired-attribution.txt)
+tip r05_vm_a1: 3 pass / 5 fail -- identical signature at P1 (ambient)

@@ -1,0 +1,18 @@
+== own pins: r_rev_corr_cap_lifecycle_rev @ tip 48e7b79ac (+ lane commits) ==
+cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib r_rev_corr_cap_lifecycle_rev
+
+running 12 tests
+test r_rev_corr_cap_lifecycle_rev::r_rev_corr_cap_lifecycle_rev::defect_flips_via_real_literals ... ok
+test r_rev_corr_cap_lifecycle_rev::r_rev_corr_cap_lifecycle_rev::rev2_dfs_gate_liveness_and_order ... ok
+test r_rev_corr_cap_lifecycle_rev::r_rev_corr_cap_lifecycle_rev::merge_to_tip_window_disclosed ... ok
+test r_rev_corr_cap_lifecycle_rev::r_rev_corr_cap_lifecycle_rev::rev3_events_dropped_named_and_counted ... ok
+test r_rev_corr_cap_lifecycle_rev::r_rev_corr_cap_lifecycle_rev::window_diff_is_records_only ... ok
+test r_rev_corr_cap_lifecycle_rev::r_rev_corr_cap_lifecycle_rev::rev1_all_nine_doors_unwind_and_rollback ... ok
+test r_rev_corr_cap_lifecycle_rev::r_rev_corr_cap_lifecycle_rev::merge_identity_and_window ... ok
+test r_rev_corr_cap_lifecycle_rev::r_rev_corr_cap_lifecycle_rev::union_junctions_byte_honest ... ok
+test r_rev_corr_cap_lifecycle_rev::r_rev_corr_cap_lifecycle_rev::rev_corr_bookkeeping_and_ascii ... ok
+test r_rev_corr_cap_lifecycle_rev::r_rev_corr_cap_lifecycle_rev::census_cells_live ... ok
+test r_rev_corr_cap_lifecycle_rev::r_rev_corr_cap_lifecycle_rev::integrator_edits_disclosed_and_census_honest ... ok
+test r_rev_corr_cap_lifecycle_rev::r_rev_corr_cap_lifecycle_rev::abi_freeze_gate_observed ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 15055 filtered out; finished in 0.82s
