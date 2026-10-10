@@ -1,0 +1,127 @@
+# corr-w25-io-irte -- corrective leg closing F-IO-1/2/3 of the five
+# OPEN findings minted by w25-audit-iommu (0c/0M/3m/2n, merge
+# ac73c9c31 = PR #831); F-IO-4/5 stay armed for the next lane.
+# Production heals in kernel/src/iommu/{intel_vtd,mod}.rs; every
+# other surface is records. Worktree
+# /home/ubuntu/repos/veridian-os-corr-io-irte on branch
+# corr/w25-io-irte; lane resumed on wave1-integration tip c5fe9808c
+# (rev-corr-u31-rev1 + w25-audit-sched merges, records-only for
+# kernel/src) via `git merge origin/wave1-integration` -- the heals
+# were already committed at ac73c9c31 and carried cleanly.
+# Gate logs ride kernel/logs/corr-w25-io-irte/ (verbatim tails).
+
+== setup ==
+cd /home/ubuntu/repos/veridian-os
+git fetch origin
+git worktree add /home/ubuntu/repos/veridian-os-corr-io-irte \
+  -b corr/w25-io-irte ac73c9c31
+cd /home/ubuntu/repos/veridian-os-corr-io-irte
+# dispatch file /home/ubuntu/dispatch/corr-io-irte.txt was absent on
+# this VM -- the lane was reconstructed from the audit doc + armed
+# defect pins + lane conventions (same heal shapes the dispatch
+# names); flagged here for provenance.
+git add kernel/src/iommu/mod.rs kernel/src/iommu/intel_vtd.rs
+git commit -m "corr-w25-io-irte: heal F-IO-1/2/3"  # 9e561b689
+git merge origin/wave1-integration  # 420d50ccd, c5fe9808c in
+
+== F-IO-1 heal (QI gate above the IRE commit) ==
+# kernel/src/iommu/intel_vtd.rs enable_unit_ir: the
+# `if !ecap_qi(caps.ecap)` refusal moved above the whole commit
+# sequence -- interrupt_remap early-Ok < qi gate < ir_table_size_sel
+# < allocate_table_block < IrEnable::begin < machine.run(regs).
+# Err(UnsafeToEnable) before any register commit; no table alloc,
+# no arming, no page mints. Doc-comment Err contract updated.
+
+== F-IO-2 heal (release verdict folds the revert) ==
+# kernel/src/iommu/mod.rs release_msi_route: `let _ =` ->
+# `if let Err(err) = intel_vtd::unprogram_msi_irte(..)` -- serial-log
+# `route release residue`, band slot still freed (self-healing
+# re-mint), `return false` = fail closed (caller refuses the vector
+# free; drain_orphaned_msi_routes frees only on true). `-> bool`,
+# owner-check < unprogram < happy-free ordering preserved.
+
+== F-IO-3 heal (attach teardown classifies) ==
+# kernel/src/iommu/mod.rs: attach_gate_program_irte's
+# verdict-refused arm + unprogram_irte_for_attach's tail both moved
+# `let _ =` -> `if let Err(err)` + serial-println `gate refusal
+# residue` / `attach unwind residue` (the unprogram_irte_under_lease
+# shape). `let _ = intel_vtd::unprogram_device_irte` count: 2 -> 0.
+
+== baseline red (paired leg at resume tip c5fe9808c) ==
+# r_audit_iommu defect_io1/2/3: RED at fork (defected shapes:
+# run < qi, `let _ =` msi literal, 2 device discards).
+# <see kernel/logs/corr-w25-io-irte/audit-flip-base.txt>
+
+== head leg (lane head) ==
+# r_audit_iommu defect_io1/2/3: GREEN via real literals.
+# <see kernel/logs/corr-w25-io-irte/audit-flip-head.txt>
+# own module r_corr_w25_io_irte: GREEN (7 tests).
+# <see kernel/logs/corr-w25-io-irte/suite.txt>
+
+== expected reds at head (classes, never this lane's findings) ==
+# Armed for the next lane: defect_io4 (AMD-Vi mint journal),
+#   defect_io5 (revoke empty-mappings mislabel) -- F-IO-4/5 out of
+#   scope, verified still armed (no parent_slot, no journal_start,
+#   DomainNotFound arm verbatim).
+# Integrator re-aim class (frozen literals asserting the defected
+#   shape or stale census): r_audit_iommu::defective_sites_verbatim_
+#   at_pin (run<qi + `let _ =` literals), lexical_spine_recount
+#   (9_326 -> 9_384), census_re_derived_at_pin_point (rows 1_247 ->
+#   1_248, decls 1_461 -> 1_462, dir_loc 174_805 -> 174_863; sites
+#   arm stays green 1_569 = 1_562+7, this file adds 0),
+#   r34_6::gate_created_slot_still_tears_down_on_refusal and
+#   r34_6::gate_and_unwind_carry_the_lease_provenance (flattened
+#   `let_=intel_vtd::unprogram_device_irte` literals -- the calls
+#   survive as `ifletErr(err)=` proof).
+# Ambient (pre-existing at c5fe9808c, verified in the base leg):
+#   r34_6::door_conditions_the_unstamp_on_released_held (syscall
+#   literal in cap/space.rs + syscall/mod.rs -- surfaces this lane
+#   never touched).
+# Ambient every-lane class: sibling live-census pins drift by the
+#   mandatory +1 TRACK-U row / +1 pub mod decl.
+
+== gates ==
+cd /tmp && RUST_MIN_STACK=16777216 \
+  R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-corr-io-irte \
+  CARGO_TARGET_DIR=/tmp/tgt-io-irte \
+  cargo test --manifest-path \
+  /home/ubuntu/repos/veridian-os-corr-io-irte/kernel/tests/r01a-host/Cargo.toml \
+  --lib r_corr_w25_io_irte
+#   tail: <kernel/logs/corr-w25-io-irte/suite.txt>
+cd /tmp && RUST_MIN_STACK=16777216 \
+  R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-corr-io-irte \
+  CARGO_TARGET_DIR=/tmp/tgt-io-irte \
+  cargo test --manifest-path \
+  /home/ubuntu/repos/veridian-os-corr-io-irte/kernel/tests/r01a-host/Cargo.toml \
+  --lib r_audit_iommu
+#   tail: <kernel/logs/corr-w25-io-irte/audit-flip-head.txt>
+cd /tmp && RUST_MIN_STACK=16777216 \
+  R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-corr-io-irte \
+  CARGO_TARGET_DIR=/tmp/tgt-io-irte \
+  cargo test --manifest-path \
+  /home/ubuntu/repos/veridian-os-corr-io-irte/kernel/tests/r01a-host/Cargo.toml \
+  --lib r34_6
+cargo check -p veridian-kernel --target x86_64-unknown-none \
+  --features iommu-program
+bash tools/check-abi-freeze.sh
+rustfmt --edition 2021 kernel/tests/r01a-host/src/r_corr_w25_io_irte.rs
+
+# -- verbatim tails ------------------------------------------------
+# r_corr_w25_io_irte (head): 7/7 GREEN
+#   test result: ok. 7 passed; 0 failed; 15299 filtered out
+# r_audit_iommu (head): defect_io1/2/3 ok (flipped via real
+#   literals); defect_io4/5 + defective_sites_verbatim_at_pin +
+#   lexical_spine_recount + census_re_derived_at_pin_point FAILED
+#   (armed / frozen-literal re-aim classes)
+# r_audit_iommu::tests::defect (base c5fe9808c): all 5 FAILED --
+#   defects present at resume tip (paired red leg)
+# r34_6 (head): 3 FAILED -- gate_created_slot_still_tears_down_
+#   on_refusal + gate_and_unwind_carry_the_lease_provenance
+#   (flattened let_= re-aim) + door_conditions_the_unstamp_on_
+#   released_held (ambient); 7 passed
+# r34_6 (base): 1 FAILED -- door_conditions... only (ambient)
+# bash tools/check-abi-freeze.sh: PASS (frozen surface identical,
+#   91 amendment-covered transitions)
+# cargo check -p veridian-kernel --target x86_64-unknown-none
+#   --features iommu-program: exit 0
+# rustfmt --edition 2021 --check r_corr_w25_io_irte.rs: clean

@@ -1327,6 +1327,13 @@ impl IommuManager {
     /// observe a half-freed or half-reminted slot: `None` (slot freed,
     /// never re-minted) means whoever released it already freed the
     /// vector too, so `false` is still the honest verdict.
+    ///
+    /// F-IO-2 (corr-w25-io-irte): `false` ALSO reports teardown residue
+    /// — a failed index-selective IEC inside the IRTE revert leaves the
+    /// authored route possibly cached, so the release folds the
+    /// hardware-revert verdict into the owner verdict (serial-logged,
+    /// band slot still freed for the self-healing re-mint) and the
+    /// caller refuses the vector free, the fail-closed direction.
     #[cfg(any(feature = "iommu-program", test))]
     pub fn release_msi_route(&mut self, route: &crate::syscall::MsiRoute) -> bool {
         if let Some(unit) = self.units.get(route.unit_index) {
@@ -1339,7 +1346,28 @@ impl IommuManager {
         }
         #[cfg(feature = "iommu-program")]
         {
-            let _ = intel_vtd::unprogram_msi_irte(self, route.unit_index, route.irte_index);
+            // F-IO-2 (corr-w25-io-irte): the hardware-revert verdict is
+            // folded into the owner verdict -- a failed index-selective
+            // IEC leaves the authored route possibly cached, so the
+            // release reports `false` (the caller then refuses the
+            // vector free, the fail-closed direction) and the residue
+            // is serial-logged like the sibling teardown arms. The
+            // band slot is still freed: a re-mint re-writes and
+            // re-invalidates the slot, self-healing the cached line.
+            if let Err(err) =
+                intel_vtd::unprogram_msi_irte(self, route.unit_index, route.irte_index)
+            {
+                if let Some(unit) = self.units.get_mut(route.unit_index) {
+                    unit.irte_band.free(route.irte_index);
+                }
+                crate::serial_println!(
+                    "[IOMMU][VT-d] route release residue: revert {:?} unit={} index={}",
+                    err,
+                    route.unit_index,
+                    route.irte_index
+                );
+                return false;
+            }
         }
         if let Some(unit) = self.units.get_mut(route.unit_index) {
             unit.irte_band.free(route.irte_index);
@@ -2758,8 +2786,21 @@ pub fn attach_gate_program_irte(
             // §6.6: a refused verdict never leaves an IRTE the gate itself
             // created behind — but a slot that pre-dated the gate is
             // restored, not torn down (identical encode = same payload).
+            // F-IO-3 (corr-w25-io-irte): the teardown verdict is
+            // classified like `unprogram_irte_under_lease` — a failed
+            // IEC keeps the sid recorded (forget_sid trails the
+            // invalidate) and possibly a stale cached entry, so the
+            // residue is serial-logged, never swallowed.
             if !lease.slot_preexisted() {
-                let _ = intel_vtd::unprogram_device_irte(&mut manager, unit_index, bdf);
+                if let Err(err) =
+                    intel_vtd::unprogram_device_irte(&mut manager, unit_index, bdf)
+                {
+                    crate::serial_println!(
+                        "[IOMMU][VT-d] gate refusal residue: IRTE teardown {:?} for {}",
+                        err,
+                        bdf
+                    );
+                }
             }
             Err(IommuError::UnsafeToEnable)
         }
@@ -2787,7 +2828,17 @@ pub fn unprogram_irte_for_attach(lease: GateIrteLease) {
         );
         return;
     }
-    let _ = intel_vtd::unprogram_device_irte(&mut manager, unit_index, bdf);
+    // F-IO-3 (corr-w25-io-irte): same residue classification as
+    // `unprogram_irte_under_lease` — the unprogram verdict is logged,
+    // never swallowed; on IEC failure the sid record honestly stays
+    // programmed for the retry the record claims.
+    if let Err(err) = intel_vtd::unprogram_device_irte(&mut manager, unit_index, bdf) {
+        crate::serial_println!(
+            "[IOMMU][VT-d] attach unwind residue: IRTE teardown {:?} for {}",
+            err,
+            bdf
+        );
+    }
 }
 
 /// A-36-2 thread-safe entry for `SYS_INTERRUPT_MSI_BIND`'s route leg —
@@ -2813,8 +2864,10 @@ pub fn msi_bind_route(
 /// Returns the owner verdict (class2-r3, R-CLASS2-R2-1-1): `false` =
 /// the route is stale — its band slot is live for a different owner —
 /// and the caller must not free `route.vector` (the re-minted binding
-/// owns it). Live-path callers (unbind/reap on a still-owned route)
-/// always see `true`.
+/// owns it), OR the IRTE revert left residue (F-IO-2: a failed IEC
+/// keeps the authored route possibly cached — the vector stays
+/// reserved, fail closed). Live-path callers (unbind/reap on a
+/// still-owned route) always see `true`.
 #[cfg(any(feature = "iommu-program", test))]
 pub fn release_msi_route(route: &crate::syscall::MsiRoute) -> bool {
     SMOKE_MANAGER.lock().release_msi_route(route)

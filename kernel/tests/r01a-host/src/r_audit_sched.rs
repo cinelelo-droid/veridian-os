@@ -409,14 +409,14 @@ mod tests {
         let tracker = read_anchor(TRACKER);
         let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
         assert_eq!(
-            rows, 1_248, /* Re-aim (merge-corr-w25-ld2-bootinfo): +1 row */
+            rows, 1_249, /* Re-aim (merge-corr-w25-io-irte): +1 row */ /* Re-aim (merge-corr-w25-ld2-bootinfo): +1 row */
             /* Re-aim (merge-w25-audit-sched): +1 newer row */
             "TRACK-U `| ` rows == 1,247 at lane tip"
         );
         let lib = read_anchor(LIB);
         let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
         assert_eq!(
-            decls, 1_462, /* Re-aim (merge-corr-w25-ld2-bootinfo): +1 decl */
+            decls, 1_463, /* Re-aim (merge-corr-w25-io-irte): +1 decl */ /* Re-aim (merge-corr-w25-ld2-bootinfo): +1 decl */
             /* Re-aim (merge-w25-audit-sched): +1 newer decl */
             "lib.rs `pub mod ` decls == 1,461"
         );

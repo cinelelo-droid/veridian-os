@@ -759,14 +759,16 @@ fn census_cells_live() {
     let tu = read_anchor(TRACK_U);
     assert_eq!(
         tu.lines().filter(|l| l.starts_with("| ")).count(),
-        1_248, /* Re-aim (merge-corr-w25-ld2-bootinfo): +1 row */ /* Re-aim (merge-w25-audit-sched): +1 END row */
+        1_249, /* Re-aim (merge-corr-w25-io-irte): +1 row */
+        /* Re-aim (merge-corr-w25-ld2-bootinfo): +1 row */ /* Re-aim (merge-w25-audit-sched): +1 END row */
         /* Re-aim (merge-rev-corr-u31-rev1): +1 END row */ /* Re-aim (merge-w25-audit-iommu): +1 END row */ /* Re-aim (merge-w25-audit-loader): +1 END row */ /* Re-aim (merge-corr-w25-u31-rev1): +1 END row */ /* Re-aim (merge-rev-corr-lsr-rev1): +1 END row */ /* Re-aim (merge-rev-corr-space-doors): +1 END row */ /* Re-aim (merge-rev-corr-pmm-freedoc): +1 END row */ /* Re-aim (merge-rev-corr-vmx-rip-order): +1 END row */ /* Re-aim (merge-rev-corr-vcpu-lifecycle-order): +1 lane END row since pin-point */
         "TRACK-U `| ` row census drifted"
     );
     let lib = read_anchor(LIB_RS);
     assert_eq!(
         lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-        1_462, /* Re-aim (merge-corr-w25-ld2-bootinfo): +1 decl */ /* Re-aim (merge-w25-audit-sched): +1 END decl */
+        1_463, /* Re-aim (merge-corr-w25-io-irte): +1 decl */
+        /* Re-aim (merge-corr-w25-ld2-bootinfo): +1 decl */ /* Re-aim (merge-w25-audit-sched): +1 END decl */
         /* Re-aim (merge-rev-corr-u31-rev1): +1 END decl */ /* Re-aim (merge-w25-audit-iommu): +1 END decl */ /* Re-aim (merge-w25-audit-loader): +1 END decl */ /* Re-aim (merge-corr-w25-u31-rev1): +1 END decl */ /* Re-aim (merge-rev-corr-lsr-rev1): +1 END decl */ /* Re-aim (merge-rev-corr-space-doors): +1 END decl */ /* Re-aim (merge-rev-corr-pmm-freedoc): +1 END decl */ /* Re-aim (merge-rev-corr-vmx-rip-order): +1 END decl */ /* Re-aim (merge-rev-corr-vcpu-lifecycle-order): +1 lane END decl since pin-point */
         "pub mod decl census drifted"
     );
@@ -791,7 +793,12 @@ fn census_cells_live() {
         /* Re-aim (merge-w25-audit-sched): base 1_546 -> 1_560 (+14) */ /* Re-aim (merge-rev-corr-u31-rev1): base 1_537 -> 1_546 (+9) */ /* Re-aim (merge-w25-audit-iommu): base 1_530 -> 1_537 (+7) */ /* Re-aim (merge-w25-audit-loader): base 1_523 -> 1_530 (+7) */ /* Re-aim (merge-rev-corr-lsr-rev1): base 1_515 -> 1_523 (+8) */ /* Re-aim (merge-rev-corr-space-doors): base 1_508 -> 1_515 (+7) */ /* Re-aim (merge-rev-corr-pmm-freedoc): base 1_503 -> 1_508 (+5 r_rev_corr_pmm_freedoc pin occurrences) */
         "defect_ site census drifted"
     ); /* Re-aim (merge-rev-corr-vmx-rip-order): base 1_497 -> 1_503 (+6 r_rev_corr_vmx_rip_order pin occurrences) */
-    assert_eq!(dir_loc("kernel/src"), 174_942, /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_805 -> 174_942 */ "kernel/src dir_loc drifted");
+    assert_eq!(
+        dir_loc("kernel/src"),
+        174_942,
+        /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_805 -> 174_942 */
+        "kernel/src dir_loc drifted"
+    );
 }
 
 #[test]
@@ -835,8 +842,8 @@ fn rev_corr_bookkeeping_and_ascii() {
         .position(|m| *m == "r_rev_corr_vcpu_lifecycle_order")
         .expect("MODS seat");
     assert_eq!(mods[i - 1], "r_rev_corr_u31_rev1"); /* Re-aim (merge-rev-corr-u31-rev1): u31_rev1 sorts between space_doors and mine */
- /* Re-aim (merge-rev-corr-space-doors): space_doors sorts between pmm_freedoc and mine */
- /* Re-aim (merge-rev-corr-pmm-freedoc): newer pin admitted sorted between pmm_cdt and mine */
+    /* Re-aim (merge-rev-corr-space-doors): space_doors sorts between pmm_freedoc and mine */
+    /* Re-aim (merge-rev-corr-pmm-freedoc): newer pin admitted sorted between pmm_cdt and mine */
     assert_eq!(mods[i + 1], "r_rev_corr_vcpu_pending_relatch");
 
     // ROWS pair-adjacent after the corr row.
@@ -888,7 +895,8 @@ fn rev_corr_bookkeeping_and_ascii() {
             || tail.starts_with("| audit-iommu |")
             || tail.starts_with("| rev-corr-u31-rev1 |")
             || tail.starts_with("| audit-w25-sched |")
-            || tail.starts_with("| corr-w25-ld2-bootinfo |"), /* Re-aim (merge-w25-audit-sched): newer lane END row */
+            || tail.starts_with("| corr-w25-ld2-bootinfo |")
+            || tail.starts_with("| corr-w25-io-irte |"), /* Re-aim (merge-corr-w25-io-irte): newer lane END row */
         "TRACK-U END row"
     );
     assert!(

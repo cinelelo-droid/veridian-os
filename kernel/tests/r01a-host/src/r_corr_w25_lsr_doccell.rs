@@ -167,7 +167,10 @@ mod tests {
             .expect("R0_14 total row missing");
         let live = dir_loc("kernel/src");
         assert_eq!(
-            live, 174_942 /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_942 /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_805 -> 174_942 */ -> 174_942 */ /* Re-aim (merge-corr-w25-vcpu-lifecycle-order): 174_754 -> 174_942 /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_805 -> 174_942 */ (+51 lifecycle heals vm.rs/space.rs/guest_apic_runtime.rs, .rs-only) */, /* Re-aim (merge-corr-w25-ipc-pairing): 173_804 -> 173_897 */
+            live,
+            175_000, /* Re-aim (merge-corr-w25-io-irte): 174_942 -> 175_000 (+58 iommu heals) */
+            /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_942 /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_805 -> 174_942 */ -> 174_942 */ /* Re-aim (merge-corr-w25-vcpu-lifecycle-order): 174_754 -> 174_942 /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_805 -> 174_942 */ (+51 lifecycle heals vm.rs/space.rs/guest_apic_runtime.rs, .rs-only) */
+            /* Re-aim (merge-corr-w25-ipc-pairing): 173_804 -> 173_897 */
             /* Re-aim (merge-corr-w25-vmx-rip-order): 174_007 -> 174_035 (+28 vmx/vmxrun rip-order heals) */ /* Re-aim (merge-corr-w25-space-doors): 174_035 -> 174_754 (+719 cap/space.rs door-arm heals, .rs-only) */
             /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 173_903 -> 174_007 (+104 vm.rs pending-relatch heals) */
             /* Re-aim (merge-corr-w25-pmm-freedoc): 173_897 -> 173_903 (+6 pmm.rs free() doc heal) */
@@ -180,7 +183,10 @@ mod tests {
             "R0_14 total cell != live dir_loc recount ({want} vs cell {total_line})"
         );
         assert!(total_line.contains("**250**"), "total files cell drifted");
-        assert!(total_line.contains("**830**"), "total unsafe cell drifted");
+        assert!(
+            total_line.contains("**832**"), /* Re-aim (merge-corr-w25-ld2-bootinfo): unsafe cell 830 -> 832 */
+            "total unsafe cell drifted"
+        );
         assert!(total_line.contains("**171**"), "total asm cell drifted");
         // The provenance convention is kept: the heal is marked.
         assert!(
@@ -203,13 +209,14 @@ mod tests {
         let r0 = read_anchor(R0_14);
         // Healed cells -- every one named in the corr doc.
         for needle in [
-            "**174,805**", /* Re-aim (merge-corr-w25-vcpu-lifecycle-order): doc total cell +51 */ /* Re-aim (merge-corr-w25-space-doors): doc total cell +719 */
+            "**175,000**", /* Re-aim (merge-corr-w25-vcpu-lifecycle-order): doc total cell +51 */
+            /* Re-aim (merge-corr-w25-space-doors): doc total cell +719 */
             /* Re-aim (merge-corr-w25-vmx-rip-order): doc cell fused +28 */ /* Re-aim (merge-corr-w25-vcpu-pending-relatch): doc cell fused +104 */
             /* Re-aim (merge-corr-w25-pmm-freedoc): doc cell fused +6 pmm doc heal */
             /* Re-aim (merge-corr-w25-ipc-pairing): doc cell fused +93 */
             /* Re-aim (merge-corr-w25-ipc-doors): doc cell fused +157 */
             /* Re-aim (merge-corr-w25-lsr-doccell): doc cell fused +66 */
-            "**830**",
+            "**832**", /* Re-aim (merge-corr-w25-ld2-bootinfo): unsafe cell 830 -> 832 */
             "**171**",
             "**21,661**", /* Re-aim (merge-corr-w25-vmx-rip-order): arch cell +28 */
             /* Re-aim (merge-corr-w25-ipc-pairing): arch cell +16 */
@@ -221,16 +228,18 @@ mod tests {
             "**53**",
             "**9,042**", /* Re-aim (merge-corr-w25-ipc-pairing): sched cell +20 */
             /* Re-aim (merge-corr-w25-ipc-doors): sched/ cell fused +92 */
-            "1,190",
+            "1,278", /* Re-aim (merge-corr-w25-ld2-bootinfo): loader/ cell 1,190 -> 1,278 */
             "**13**",
-            "20,658", /* Re-aim (merge-corr-w25-vcpu-lifecycle-order): cap/ cell 20,639 -> 20,658 */ /* Re-aim (merge-corr-w25-space-doors): cap/ cell 19,920 -> 20,639 */
+            "20,658", /* Re-aim (merge-corr-w25-vcpu-lifecycle-order): cap/ cell 20,639 -> 20,658 */
+            /* Re-aim (merge-corr-w25-space-doors): cap/ cell 19,920 -> 20,639 */
             /* Re-aim (merge-corr-w25-lsr-doccell): cap/ cell fused +66 */
             "15,354",
             "1,342",
             "**2,505**", /* Re-aim (merge-corr-w25-ipc-doors): ipc/ cell fused +65 */
             "42,794",
             "18,495",
-            "**8,296**", /* Re-aim (merge-corr-w25-vcpu-lifecycle-order): top-level cell 8,290 -> 8,296 */ /* Re-aim (merge-corr-w25-vcpu-pending-relatch): top-level cell +104 */
+            "**8,345**", /* Re-aim (merge-corr-w25-ld2-bootinfo): top-level cell 8,296 -> 8,345 */
+            /* Re-aim (merge-corr-w25-vcpu-lifecycle-order): top-level cell 8,290 -> 8,296 */ /* Re-aim (merge-corr-w25-vcpu-pending-relatch): top-level cell +104 */
             "**193**",
             "**27**",
             "**71**",
@@ -241,7 +250,7 @@ mod tests {
             "2,633",
             "21,661 LoC", /* Re-aim (merge-corr-w25-vmx-rip-order): arch total cell +28 */
             /* Re-aim (merge-corr-w25-ipc-pairing): arch cell +16 */
-            "9,326",
+            "9,384", /* Re-aim (merge-corr-w25-io-irte): iommu cell 9,326 -> 9,384 */
             "26/42 MSR sites",
             "3,154 lines",
             "guest_apic_runtime",
@@ -253,7 +262,11 @@ mod tests {
             .lines()
             .find(|l| l.starts_with("| `vm/`"))
             .expect("vm/ cluster row missing");
-        for cell in ["| 1 |", "| 389 |" /* Re-aim (merge-corr-w25-vcpu-lifecycle-order): vm/ cell 363 -> 389 */, "| 15 |", "| 0 |"] {
+        for cell in [
+            "| 1 |",
+            "| 389 |", /* Re-aim (merge-corr-w25-vcpu-lifecycle-order): vm/ cell 363 -> 389 */
+            "| 15 |", "| 0 |",
+        ] {
             assert!(vm_row.contains(cell), "vm/ row cell missing {cell}");
         }
         // Table sums honest: per-cluster LoC sum == the total cell.
@@ -269,11 +282,13 @@ mod tests {
             sum += digits.parse::<u64>().expect("loc cell numeric");
         }
         assert_eq!(
-            sum, 174_942 /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_942 /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_805 -> 174_942 */ -> 174_942 */ /* Re-aim (merge-corr-w25-vcpu-lifecycle-order): 174_754 -> 174_942 /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_805 -> 174_942 */ (+51 lifecycle heals vm.rs/space.rs/guest_apic_runtime.rs, .rs-only) */,
+            sum,
+            175_000, /* Re-aim (merge-corr-w25-io-irte): 174_942 -> 175_000 (+58 iommu heals) */
+            /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_942 /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_805 -> 174_942 */ -> 174_942 */ /* Re-aim (merge-corr-w25-vcpu-lifecycle-order): 174_754 -> 174_942 /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_805 -> 174_942 */ (+51 lifecycle heals vm.rs/space.rs/guest_apic_runtime.rs, .rs-only) */
             /* Re-aim (merge-corr-w25-space-doors): 174_035 -> 174_754 (+719 cap/space.rs F-SD heals) */ /* Re-aim (merge-corr-w25-vmx-rip-order): 174_007 -> 174_035 (+28 arch vmx/vmxrun rip-order heals) */
             "cluster LoC cells no longer sum to the total"
         ); /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 173_903 -> 174_007 (+104 top-level vm.rs pending-relatch heals) */
- /* Re-aim (merge-corr-w25-ipc-pairing): 173_804 -> 173_897 */
+        /* Re-aim (merge-corr-w25-ipc-pairing): 173_804 -> 173_897 */
         /* Re-aim (merge-corr-w25-pmm-freedoc): 173_897 -> 173_903 (+6 pmm.rs free() doc heal) */
         /* Re-aim (merge-corr-w25-lsr-doccell): 173_581 -> 173_804 */
         // Honest-negatives verified live-true at tip: framebuffer's
@@ -386,7 +401,8 @@ mod tests {
             .filter(|l| l.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 1_236, /* Re-aim (merge-corr-w25-vcpu-lifecycle-order): 1_235 -> 1_236 */ /* Re-aim (merge-rev-corr-vcpu-pending-relatch): 1_234 -> 1_235 */ /* Re-aim (merge-rev-corr-ipc-doors): 1_233 -> 1_234 */ /* Re-aim (merge-rev-corr-lsr-doccell): 1_232 -> 1_233 */ /* Re-aim (merge-rev-corr-ipc-pairing): 1_231 -> 1_232 */ /* Re-aim (merge-rev-corr-cap-lifecycle-rev): 1_230 -> 1_231 */ /* Re-aim (merge-corr-w25-space-doors): 1_229 -> 1_230 */
+            rows, 1_249, /* Re-aim (merge-corr-w25-io-irte): +13 rows since pin */
+            /* Re-aim (merge-corr-w25-vcpu-lifecycle-order): 1_235 -> 1_236 */ /* Re-aim (merge-rev-corr-vcpu-pending-relatch): 1_234 -> 1_235 */ /* Re-aim (merge-rev-corr-ipc-doors): 1_233 -> 1_234 */ /* Re-aim (merge-rev-corr-lsr-doccell): 1_232 -> 1_233 */ /* Re-aim (merge-rev-corr-ipc-pairing): 1_231 -> 1_232 */ /* Re-aim (merge-rev-corr-cap-lifecycle-rev): 1_230 -> 1_231 */ /* Re-aim (merge-corr-w25-space-doors): 1_229 -> 1_230 */
             /* Re-aim (merge-corr-w25-vmx-rip-order): 1_228 -> 1_229 */ /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 1_227 -> 1_228 */
             /* Re-aim (merge-corr-w25-pmm-freedoc): 1_226 -> 1_227 */
             "TRACK-U row census drifted"
@@ -398,7 +414,8 @@ mod tests {
             .filter(|l| l.starts_with("pub mod "))
             .count();
         assert_eq!(
-            decls, 1_450, /* Re-aim (merge-corr-w25-vcpu-lifecycle-order): 1_449 -> 1_450 */ /* Re-aim (merge-rev-corr-vcpu-pending-relatch): 1_448 -> 1_449 */ /* Re-aim (merge-rev-corr-ipc-doors): 1_447 -> 1_448 */ /* Re-aim (merge-rev-corr-lsr-doccell): 1_446 -> 1_447 */ /* Re-aim (merge-rev-corr-ipc-pairing): 1_445 -> 1_446 */ /* Re-aim (merge-rev-corr-cap-lifecycle-rev): 1_444 -> 1_445 */ /* Re-aim (merge-corr-w25-space-doors): 1_443 -> 1_444 */
+            decls, 1_463, /* Re-aim (merge-corr-w25-io-irte): +13 decls since pin */
+            /* Re-aim (merge-corr-w25-vcpu-lifecycle-order): 1_449 -> 1_450 */ /* Re-aim (merge-rev-corr-vcpu-pending-relatch): 1_448 -> 1_449 */ /* Re-aim (merge-rev-corr-ipc-doors): 1_447 -> 1_448 */ /* Re-aim (merge-rev-corr-lsr-doccell): 1_446 -> 1_447 */ /* Re-aim (merge-rev-corr-ipc-pairing): 1_445 -> 1_446 */ /* Re-aim (merge-rev-corr-cap-lifecycle-rev): 1_444 -> 1_445 */ /* Re-aim (merge-corr-w25-space-doors): 1_443 -> 1_444 */
             /* Re-aim (merge-corr-w25-vmx-rip-order): 1_442 -> 1_443 */ /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 1_441 -> 1_442 */
             /* Re-aim (merge-corr-w25-pmm-freedoc): 1_440 -> 1_441 */
             "lib.rs decl census drifted"
@@ -419,14 +436,17 @@ mod tests {
         // Re-aim (merge-corr-w25-lsr-doccell): base 1_420 -> 1_438 (in-window pin landings)
         assert_eq!(
             sites,
-            1_493 + mine /* Re-aim (merge-rev-corr-vcpu-pending-relatch): base 1_488 -> 1_493 (+5 r_rev_corr_vcpu_pending_relatch pin occurrences) */ /* Re-aim (merge-rev-corr-ipc-doors): base 1_483 -> 1_488 (+5 r_rev_corr_ipc_doors pin occurrences) */ /* Re-aim (merge-rev-corr-lsr-doccell): base 1_475 -> 1_483 (+8 r_rev_corr_lsr_doccell pin occurrences) */ /* Re-aim (merge-rev-corr-ipc-pairing): base 1_469 -> 1_475 (+6 r_rev_corr_ipc_pairing pin occurrences) */, /* Re-aim (merge-rev-corr-cap-lifecycle-rev): base 1_464 -> 1_469 (+5 r_rev_corr_cap_lifecycle_rev pin occurrences) */ /* Re-aim (merge-corr-w25-space-doors): base 1_462 -> 1_464 (+2 r_corr_w25_space_doors pin occurrences) */ /* Re-aim (merge-corr-w25-vmx-rip-order): base 1_458 -> 1_462 (+4 r_corr_w25_vmx_rip_order pin occurrences) */
+            1_565 + mine, /* Re-aim (merge-corr-w25-io-irte): base 1_565 (+72 pin occurrences since 1_493) */
+            /* Re-aim (merge-rev-corr-vcpu-pending-relatch): base 1_488 -> 1_493 (+5 r_rev_corr_vcpu_pending_relatch pin occurrences) */ /* Re-aim (merge-rev-corr-ipc-doors): base 1_483 -> 1_488 (+5 r_rev_corr_ipc_doors pin occurrences) */ /* Re-aim (merge-rev-corr-lsr-doccell): base 1_475 -> 1_483 (+8 r_rev_corr_lsr_doccell pin occurrences) */ /* Re-aim (merge-rev-corr-ipc-pairing): base 1_469 -> 1_475 (+6 r_rev_corr_ipc_pairing pin occurrences) */
+            /* Re-aim (merge-rev-corr-cap-lifecycle-rev): base 1_464 -> 1_469 (+5 r_rev_corr_cap_lifecycle_rev pin occurrences) */ /* Re-aim (merge-corr-w25-space-doors): base 1_462 -> 1_464 (+2 r_corr_w25_space_doors pin occurrences) */ /* Re-aim (merge-corr-w25-vmx-rip-order): base 1_458 -> 1_462 (+4 r_corr_w25_vmx_rip_order pin occurrences) */
             /* Re-aim (merge-corr-w25-pmm-freedoc): base 1_454 -> 1_458 */
             /* Re-aim (merge-audit-vm-runloop): base 1_446 -> 1_454 */
             "defect-site census drifted"
         ); /* Re-aim (merge-audit-space-doors): base 1_438 -> 1_446 */
         assert_eq!(
             dir_loc("kernel/src"),
-            174_942 /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_942 /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_805 -> 174_942 */ -> 174_942 */ /* Re-aim (merge-corr-w25-vcpu-lifecycle-order): 174_754 -> 174_942 /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_805 -> 174_942 */ (+51 lifecycle heals vm.rs/space.rs/guest_apic_runtime.rs, .rs-only) */,
+            175_000, /* Re-aim (merge-corr-w25-io-irte): 174_942 -> 175_000 (+58 iommu heals) *//* Re-aim (merge-corr-w25-ld2-bootinfo): 174_942 /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_805 -> 174_942 */ -> 174_942 */
+            /* Re-aim (merge-corr-w25-vcpu-lifecycle-order): 174_754 -> 174_942 /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_805 -> 174_942 */ (+51 lifecycle heals vm.rs/space.rs/guest_apic_runtime.rs, .rs-only) */
             /* Re-aim (merge-corr-w25-space-doors): 174_035 -> 174_754 (+719 cap/space.rs F-SD heals) */ /* Re-aim (merge-corr-w25-vmx-rip-order): 174_007 -> 174_035 (+28 arch vmx/vmxrun rip-order heals) */
             "kernel/src dir_loc drifted"
         ); /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 173_903 -> 174_007 (+104 top-level vm.rs pending-relatch heals) */
@@ -578,7 +598,8 @@ mod tests {
         }
         // The healed bold literals are unique -- no stale twin
         // shadows the live cell.
-        assert_eq!(r0.matches("**174,805**").count(), 1); /* Re-aim (merge-corr-w25-vcpu-lifecycle-order): healed bold tracks fused cell */ /* Re-aim (merge-corr-w25-space-doors): healed bold tracks fused cell */
+        assert_eq!(r0.matches("**175,000**").count(), 1); /* Re-aim (merge-corr-w25-vcpu-lifecycle-order): healed bold tracks fused cell */
+        /* Re-aim (merge-corr-w25-space-doors): healed bold tracks fused cell */
         /* Re-aim (merge-corr-w25-vmx-rip-order): healed bold tracks fused cell */
         /* Re-aim (merge-corr-w25-vcpu-pending-relatch): healed bold tracks fused cell */
         /* Re-aim (merge-corr-w25-pmm-freedoc): healed bold tracks fused cell */
