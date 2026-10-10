@@ -1,0 +1,18 @@
+w25-audit-syscall-boundary2 census at frozen base 2fcdfc2094a6be8e3670163d34f7918db88260ed
+scope (6 files): kernel/src/syscall/{abi,helpers,mod,r01b3_trace,telemetry}.rs + shared/src/syscall_abi.rs
+  abi.rs            1660
+  helpers.rs         683
+  mod.rs            9872
+  r01b3_trace.rs      36
+  telemetry.rs       149
+  syscall_abi.rs    1580
+  total            13980
+dispatcher arms: ~94 selector arms SYS_YIELD(0)..SYS_VM_VCPU_INIT(94) + '_' catch-all
+kernel/shared SYS_* selector tables: identical (104 consts each, diff empty)
+pin-time live recounts:
+  TRACK-U '| ' rows: 1252 pre-lane -> 1253 (+1 this row)
+  lib.rs 'pub mod ' decls: 1466 -> 1467 (+1 this decl)
+  'fn defect_' sites under kernel/tests/r01a-host/src: 1569 + mine(5) = 1574
+  kernel/src dir_loc: 175270
+  kernel/src/sched dir_loc: 9242
+verdict: 0c/1M/0m/2n

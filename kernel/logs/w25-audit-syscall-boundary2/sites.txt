@@ -1,0 +1,24 @@
+defect sites verbatim at pin (frozen base 2fcdfc2094a6be8e3670163d34f7918db88260ed)
+
+F-SB2-1 (M) kernel/src/syscall/abi.rs:1506-1573
+  reap_dead_bound_interrupts evict sweep predicate (:1542-1546):
+    entry.irq == bound.irq
+        && entry.notification.cdt_node == bound.notification.cdt_node
+        && entry.notification.cdt_gen == bound.notification.cdt_gen
+  -- lacks the route identity the sibling drain sweep carries (:1385):
+    && reg.msi == entry.msi
+  evict arm releases bound.msi via release_msi_route then frees
+  route.vector unconditionally (:1550-1559); the :1553 comment claims
+  the owner verdict is always true, which is false once the band slot
+  has been re-minted inside the snapshot->evict window.
+
+F-SB2-2 (n) kernel/src/syscall/mod.rs:6765-6795 (MSI) + :6826-6839 (INTx)
+  consult under without_interrupts -> 'let Some(bound) = bound else'
+  (hold dropped) -> abi::irq_ack_allowed(&bound, &interrupt_cap) ->
+  abi::msi_rearm(irq) / ioapic::unmask(irq) outside the hold.
+
+F-SB2-3 (n) kernel/src/syscall/abi.rs:1108-1126
+  ORPHANED_MSI_ROUTES doc: 'the ISR pushes to this queue bare' --
+  post-F-EXPIRQ-REV-3 the ISR only queues PendingIrqDelivery;
+  orphan_msi_route's sole caller is drain_pending_irq_deliveries
+  (:1406), thread context. Stale contract.

@@ -1,0 +1,40 @@
+w25-audit-syscall-boundary2 records-only gate sidecar
+base 2fcdfc2094a6be8e3670163d34f7918db88260ed (wave1/integration, slash+dash equal at dispatch)
+lane branch devin/1791660682-w25-audit-syscall-boundary2
+lane_head (records window end) 174b56b2c3b631e41a7bfad32e50ee7a4dfea629
+
+note: verbatim tails below; non-ASCII (em-dash, unicode elision) normalized to
+'--' / dropped per lane convention.
+
+--- gate 1: targeted host suite (this pin) ---
+cd /tmp && RUST_MIN_STACK=16777216 \
+  R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-w25-audit-syscall-boundary2 \
+  CARGO_TARGET_DIR=/tmp/cargo-target-w25sb2 \
+  cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib r_w25_audit_syscall_boundary2
+
+result: 9 passed; 3 failed; 0 ignored; 15338 filtered out
+expected-reds (proved defects asserting healed production shape):
+  defect_sb2_1_reap_evict_lacks_route_identity ... FAILED (F-SB2-1 live)
+  defect_sb2_2_irq_ack_consult_act_toctou ....... FAILED (F-SB2-2 live)
+  defect_sb2_3_orphan_queue_doc_stale_isr_claim . FAILED (F-SB2-3 live)
+greens: audit_doc_exists_and_pins_sha, findings_rows_present,
+  defective_sites_verbatim_at_pin, honest_negatives_hold,
+  lexical_spine_recount, census_re_derived_at_pin_point,
+  window_diff_is_records_only, lane_records_admitted, added_files_ascii
+
+--- gate 2: rustfmt own pin ---
+rustfmt --edition 2021 --check kernel/tests/r01a-host/src/r_w25_audit_syscall_boundary2.rs
+result: clean (exit 0)
+
+--- gate 3: abi freeze ---
+bash tools/check-abi-freeze.sh
+tail:
+  PASS: all 91 manifest-touching transition(s) since latest gated manifest commit 3bb2feb4a4e3 are amendment-covered
+  PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+--- paired full --lib base/head ---
+not run: full --lib is 15.3k tests and hours-scale on this box; the
+targeted lane pin above plus window_diff_is_records_only (records-only
+window, no production bytes touched) is the honest gate for a
+records-only audit. Ambient failures in sibling lanes are not caused
+by this window.
