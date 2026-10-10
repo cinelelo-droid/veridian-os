@@ -3650,3 +3650,14 @@ kernel/logs/w13-virtio-rng/**/target/
 # rev-corr-ipc-doors sidecar rides kernel/logs/solo-integration/
 # (bare filename negation)
 !kernel/logs/solo-integration/rev-corr-ipc-doors.cmd.txt
+
+# corr-w25-lsr-rev1 gate logs ride kernel/logs/
+# corr-w25-lsr-rev1/ (brace line kept verbatim for the
+# dispatch; unbraced twins ride since git's own glob never
+# expands {log,txt}).
+!kernel/logs/corr-w25-lsr-rev1/**/*.{log,txt}
+!kernel/logs/corr-w25-lsr-rev1/**/*.log
+!kernel/logs/corr-w25-lsr-rev1/**/*.txt
+# corr-w25-lsr-rev1 sidecar rides kernel/logs/
+# solo-integration/
+!kernel/logs/solo-integration/corr-w25-lsr-rev1.cmd.txt

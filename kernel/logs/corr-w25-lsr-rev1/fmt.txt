@@ -1,0 +1,4 @@
+$ rustfmt --edition 2021 --check kernel/tests/r01a-host/src/r_corr_w25_lsr_rev1.rs
+(clean -- no diff)
+$ python3 -c "b=open('kernel/tests/r01a-host/src/r_corr_w25_lsr_rev1.rs','rb').read(); print(sum(1 for x in b if x>127))"
+0

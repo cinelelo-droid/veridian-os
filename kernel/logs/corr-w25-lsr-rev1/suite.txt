@@ -1,0 +1,30 @@
+   --> src/r_rev_w25_mempolicy_home.rs:661:8
+661 |     fn defect_F_w25mh_rev1_stale_graft_narrative() {
+   --> src/r_rev_w25_mempolicy_home.rs:702:8
+702 |     fn defect_F_w25mh_rev2_prc_wire_seat() {
+   --> src/r_rev_w25_enosys_frontier.rs:585:8
+585 |     fn defect_M_w25enf_rev1_census_misbucket() {
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.03s
+     Running unittests src/lib.rs (tgt-lsrrev1/debug/deps/r01a_host_invariants-7dfa7eb7d5f90be8)
+running 7 tests
+test r_corr_w25_lsr_rev1::tests::corr_window_scope ... FAILED
+test r_corr_w25_lsr_rev1::tests::review_doc_addendum ... ok
+test r_corr_w25_lsr_rev1::tests::provenance_chain_honest ... ok
+test r_corr_w25_lsr_rev1::tests::bare_cell_contract_form ... ok
+test r_corr_w25_lsr_rev1::tests::healed_literal_rederivation ... ok
+test r_corr_w25_lsr_rev1::tests::corr_bookkeeping ... FAILED
+test r_corr_w25_lsr_rev1::tests::live_census_cells ... ok
+failures:
+---- r_corr_w25_lsr_rev1::tests::corr_window_scope stdout ----
+thread 'r_corr_w25_lsr_rev1::tests::corr_window_scope' (17479) panicked at src/r_corr_w25_lsr_rev1.rs:296:9:
+assertion `left != right` failed: freeze LANE_HEAD after the records commit
+  left: "PENDING-RECORDS-COMMIT"
+ right: "PENDING-RECORDS-COMMIT"
+---- r_corr_w25_lsr_rev1::tests::corr_bookkeeping stdout ----
+thread 'r_corr_w25_lsr_rev1::tests::corr_bookkeeping' (17478) panicked at src/r_corr_w25_lsr_rev1.rs:505:13:
+gate evidence missing: kernel/logs/corr-w25-lsr-rev1/suite.txt
+failures:
+    r_corr_w25_lsr_rev1::tests::corr_bookkeeping
+    r_corr_w25_lsr_rev1::tests::corr_window_scope
+test result: FAILED. 5 passed; 2 failed; 0 ignored; 0 measured; 15129 filtered out; finished in 0.16s
+error: test failed, to rerun pass `--lib`

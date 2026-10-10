@@ -229,3 +229,21 @@ w5sn parser and this pin's strict extraction with it.
 - The tip moved during review only by merging lanes disclosed in
   the merge->tip window table; the review tip is pinned at
   `ec562162a` = this lane's base.
+
+## Corrective addendum (corr-w25-lsr-rev1)
+
+Corrective leg at `wave1/integration` tip `038c3c489` closing the
+one OPEN finding. Heal shape: the doc fix (preferred by the
+finding's own disposition) -- the four positionally-parsed LoC
+cells restored to bare `N` so the number leads its own
+`row.split('|').nth(3)` cell and provenance rides a LATER cell;
+the contract is now documented in the section-3 preface so future
+integrator re-aims keep it. The frozen pins' asserts were never
+edited -- both defect pins flip green via the real literals.
+
+| id | status | closure |
+|----|--------|---------|
+| F-LSR-REV-1 | CLOSED | `cap/` LoC cell re-bared `<!-- Re-aim (merge-corr-w25-space-doors): 19,920 -> 20,639 (+719 ...) --> 20,639` -> `20,639` (provenance relocated to the unsafe cell; the displaced strings survive exactly once each); `syscall/` LoC cell re-bared `<!-- Re-aim (merge-corr-w25-ipc-pairing): 12,343 -> 12,400 (+57 ...) --> 12,400` -> `12,400` (provenance relocated to the composition cell); `loader/` + `component/` already bare (honest negatives, verbatim). All four cells strict-parse `nth(3)` -> u64 and equal the live `dir_loc` recount (loader/ 1,190; component/ 18,495; cap/ 20,639; syscall/ 12,400). `defect_n_w5sn_rev1_r014_cluster_census` + `defect_n_lsrrev1_r014_positional_cells_regressed` green at lane head. Contract note `Positional-cell contract (corr-w25-lsr-rev1, F-LSR-REV-1)` added to the section-3 preface. Corr doc `docs/tracku/CORR_W25_LSR_REV1.md`; pin `r_corr_w25_lsr_rev1`. |
+
+The frozen findings table, verdict, coverage and every byte above
+this heading are verbatim -- this addendum is append-only.
