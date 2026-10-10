@@ -340,7 +340,7 @@ mod tests {
         let tracker = read_anchor(TRACKER);
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
-            1_232, /* Re-aim (merge-rev-corr-ipc-pairing): 1_231 -> 1_232 */ /* Re-aim (merge-rev-corr-cap-lifecycle-rev): 1_230 -> 1_231 */
+            1_233, /* Re-aim (merge-rev-corr-lsr-doccell): 1_232 -> 1_233 */ /* Re-aim (merge-rev-corr-ipc-pairing): 1_231 -> 1_232 */ /* Re-aim (merge-rev-corr-cap-lifecycle-rev): 1_230 -> 1_231 */
             /* Re-aim (merge-corr-w25-space-doors): 1_229 -> 1_230 */
             /* Re-aim (merge-corr-w25-vmx-rip-order): 1_228 -> 1_229 */ /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 1_227 -> 1_228 */ /* Re-aim (merge-corr-w25-pmm-freedoc): 1_226 -> 1_227 */ /* Re-aim (merge-audit-vm-runloop): 1_225 -> 1_226 */
             "TRACK-U row census"
@@ -348,7 +348,7 @@ mod tests {
         let lib = read_anchor(LIB);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_446, /* Re-aim (merge-rev-corr-ipc-pairing): 1_445 -> 1_446 */ /* Re-aim (merge-rev-corr-cap-lifecycle-rev): 1_444 -> 1_445 */
+            1_447, /* Re-aim (merge-rev-corr-lsr-doccell): 1_446 -> 1_447 */ /* Re-aim (merge-rev-corr-ipc-pairing): 1_445 -> 1_446 */ /* Re-aim (merge-rev-corr-cap-lifecycle-rev): 1_444 -> 1_445 */
             /* Re-aim (merge-corr-w25-space-doors): 1_443 -> 1_444 */
             /* Re-aim (merge-corr-w25-vmx-rip-order): 1_442 -> 1_443 */ /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 1_441 -> 1_442 */ /* Re-aim (merge-corr-w25-pmm-freedoc): 1_440 -> 1_441 */ /* Re-aim (merge-audit-vm-runloop): 1_439 -> 1_440 */
             "pub mod decl census"
@@ -367,7 +367,7 @@ mod tests {
         assert_eq!(mine, 8, "6 defect pins + 2 self-referential needles");
         assert_eq!(
             sites,
-            1_471 + mine /* Re-aim (merge-rev-corr-ipc-pairing): base 1_465 -> 1_471 (+6 r_rev_corr_ipc_pairing pin occurrences) */, /* Re-aim (merge-rev-corr-cap-lifecycle-rev): base 1_460 -> 1_465 (+5 r_rev_corr_cap_lifecycle_rev pin occurrences) */
+            1_479 + mine /* Re-aim (merge-rev-corr-lsr-doccell): base 1_471 -> 1_479 (+8 r_rev_corr_lsr_doccell pin occurrences) */ /* Re-aim (merge-rev-corr-ipc-pairing): base 1_465 -> 1_471 (+6 r_rev_corr_ipc_pairing pin occurrences) */, /* Re-aim (merge-rev-corr-cap-lifecycle-rev): base 1_460 -> 1_465 (+5 r_rev_corr_cap_lifecycle_rev pin occurrences) */
             /* Re-aim (merge-corr-w25-space-doors): base 1_458 -> 1_460 (+2 r_corr_w25_space_doors pin occurrences) */ /* Re-aim (merge-corr-w25-vmx-rip-order): base 1_454 -> 1_458 */ /* Re-aim (merge-corr-w25-pmm-freedoc): base 1_450 -> 1_454 */ /* Re-aim (merge-audit-vm-runloop): base 1_442 -> 1_450 */
             "defect-site census drifted"
         );
