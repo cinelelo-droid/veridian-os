@@ -1,0 +1,53 @@
+# w25-audit-vm-lifecycle2 sidecar -- records-only deep audit of the VM lifecycle boundary.
+# branch devin/1791666093-w25-audit-vm-lifecycle2, worktree /tmp/vl2.
+# Frozen window: BASE bed02437b5272121e0bd2ccb6c01b7ca654ed47a (origin/wave1/integration
+#   tip at branch creation, verified) .. LANE_HEAD f6c0be431f43a5f9d002481e75ef733e601303a1
+#   (records commit) .. CONTENT/final HEAD 8b24dfb780515a568516b04a5e91d7bd8fe73bcd
+#   (pin classifier fixes + rustfmt + independent-review reclassification; pin+docs only).
+# Scope: kernel/src/vm.rs (4711) + kernel/src/vm/guest_apic_runtime.rs (389) +
+#   kernel/src/arch/x86_64/{vmx,vmxrun,svm}.rs (3245/1644/2349) = 12338 deep-walk lines;
+#   enumerated consumers read at site: kernel/src/cap/space.rs all vm/vcpu/gmem door arms +
+#   park_preflight + free_vm/free_vcpu + destroy_cspace_with; kernel/src/syscall/mod.rs dispatch.
+# Zero kernel/src/bootloader/shared/libveridian/.github edits. Records files only:
+#   doc, AUDIT_FINDINGS section, TRACK-U END row, lib.rs x3, pin, .gitignore, evidence, sidecar.
+#
+# FINDINGS: F-VL2-2 minted (n, OPEN): vm.rs:1602 unconditional take_inject_dest
+#   eats a designate-kick designation on a legal <32 commit; ModelOnly own-consume
+#   clears pending_dest (vm.rs:2440-2446) -> next >=32 broadcast. Candidates (not
+#   minted): C-VL2-1 let _ = vmcb.set_guest_init_state() (latent hardening gap --
+#   all offsets constant, Err unreachable); C-VL2-3 pause_pending survives
+#   reset_delivery_epoch (contract-ambiguity: W19 clause 5 lists delivery surfaces).
+#
+# GATES (all commands run with cwd outside the repo, explicit R01A_HOST_REPO_ROOT,
+# isolated CARGO_TARGET_DIR per tree; RUST_MIN_STACK=16777216):
+#
+# [1] targeted suite (head WT /tmp/vl2):
+#   cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/tmp/vl2 \
+#     CARGO_TARGET_DIR=/tmp/vl2-target cargo test \
+#     --manifest-path /tmp/vl2/kernel/tests/r01a-host/Cargo.toml --lib r_w25_audit_vm_lifecycle2
+#   OBSERVED: 13 tests = 12 ok + 1 expected-red (defect_vl2_2 armed red-by-design).
+#   rc=101. Log: kernel/logs/w25-audit-vm-lifecycle2/suite.log (raw, whitespace preserved).
+#
+# [2] rustfmt:
+#   rustfmt --edition 2021 --check kernel/tests/r01a-host/src/r_w25_audit_vm_lifecycle2.rs
+#   OBSERVED: rc=0 after rustfmt pass (initial diffs applied then re-checked clean).
+#
+# [3] abi-freeze:
+#   cd /tmp/vl2 && bash tools/check-abi-freeze.sh
+#   OBSERVED: rc=0. "PASS (regen provenance @ b4270e704270) (amendment-backed drift):
+#   8 drifted row(s) covered by 1 new marker(s)" x2 + "PASS: all 91 manifest-touching
+#   transition(s) since latest gated manifest commit 3bb2feb4a4e3 are amendment-covered"
+#   + "PASS: frozen surface identical to committed manifest". Log: /tmp/vl2-abi.log ->
+#   kernel/logs/w25-audit-vm-lifecycle2/abi-freeze.log.
+#
+# [4] paired full --lib runs in detached immutable worktrees (no edits while running):
+#   base: /tmp/vl2-pair-base @ bed02437b, CARGO_TARGET_DIR=/tmp/vl2-pair-base-target
+#   head: /tmp/vl2-pair-head @ 8b24dfb78, CARGO_TARGET_DIR=/tmp/vl2-pair-head-target
+#   OBSERVED base: 13904 passed / 1476 failed rc=101 (808.62s).
+#   OBSERVED head: see pair-head counts below.
+#   comm buckets in kernel/logs/w25-audit-vm-lifecycle2/pair-comm.txt.
+#
+# CI: PRs on this repo currently show 18/18 checks failed and job logs BlobNotFound --
+#   root cause UNKNOWN (records-only diff touches no build inputs; not asserted
+#   ambient/preexisting). Raw logs kept byte-exact (trailing whitespace preserved);
+#   metadata/source diff checks exclude kernel/logs/*.
