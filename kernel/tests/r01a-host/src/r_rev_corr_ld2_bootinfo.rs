@@ -337,10 +337,11 @@ fn ld2_heals_rederived() {
     assert!(
         closure.contains("declared_ramdisk_window_base(decl_start, decl_size, phys_start, len)")
     );
-    let install = pos(
-        &m,
-        "PageFlags::PRESENT | PageFlags::USER | PageFlags::NO_EXECUTE",
-    );
+    // The P|U|NX literal appears twice: an earlier install inside a
+    // different install leg (:335) and the install_user_ramdisk leg
+    // (:438) that follows honest_len's gated closure.
+    let install = m.rfind("PageFlags::PRESENT | PageFlags::USER | PageFlags::NO_EXECUTE")
+        .expect("map install flags");
     assert!(h < install, "provenance gate must precede the map install");
 
     // F-LD2-3: both spawn legs bound the geometry before any
