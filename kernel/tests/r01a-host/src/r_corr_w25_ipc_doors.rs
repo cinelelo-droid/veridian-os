@@ -340,8 +340,12 @@ mod r_corr_w25_ipc_doors {
         let ledger = read_anchor(LEDGER);
         for f in FINDINGS {
             let row = tracker_row(&ledger, f);
+            // F-IT-REV-3/5 carry the bare lane name this lane wrote;
+            // F-ITA-REV-2 keeps the cap-lifecycle integrator's
+            // `corr-w25-ipc-doors (queued; rev-audit-ipc-threads)`
+            // pre-naming -- substring attribution covers both.
             assert!(
-                row.contains(&format!("| {MARK} |")),
+                row.contains(MARK),
                 "{f} ledger row not attributed to {MARK}"
             );
             assert!(
