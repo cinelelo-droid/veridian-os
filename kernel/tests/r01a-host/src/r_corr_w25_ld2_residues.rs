@@ -72,7 +72,7 @@ mod tests {
     /// lane window `LANE_FORK..LANE_HEAD`, never a moving HEAD or
     /// a merge-base. Sentinel until the records commit lands,
     /// then frozen to its sha.
-    const LANE_HEAD: &str = "TBD-UNSET";
+    const LANE_HEAD: &str = "434f161e3f8e45c0736716efa8d26edddd03921a";
     /// The integration tip this lane branched off --
     /// `wave1-integration` at dispatch (`bed02437b`, the
     /// rev-corr-ld2-bootinfo merge tip, PR #845).
@@ -300,7 +300,7 @@ mod tests {
             "a p_vaddr of 0 maps the NULL page -- refused"
         );
         // Every sub-floor start refuses, page-aligned or not.
-        assert!(!segment_ok(0x3ff_f000));
+        assert!(!segment_ok(0x3f_f000));
         assert!(!segment_ok(MIN_USER_VA - 1));
         // The floor is inclusive: the conventional first user
         // page (every shipped image's link address) passes.
@@ -312,7 +312,7 @@ mod tests {
         assert!(!segment_ok(USER_SPACE_LIMIT + 0x1000));
         // The defect shape contrasted: the upper-only gate
         // accepted every refused low case.
-        for v in [0u64, 0x3ff_f000, MIN_USER_VA - 1] {
+        for v in [0u64, 0x3f_f000, MIN_USER_VA - 1] {
             assert!(v < USER_SPACE_LIMIT, "the upper-only gate accepted {v:#x}");
         }
         // The entry gate is the same floor+ceiling pair ANDed
