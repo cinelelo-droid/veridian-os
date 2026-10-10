@@ -23,7 +23,7 @@
 //!     loc cell read `174_753` while the live newline-byte
 //!     recipe measured 174,804: the corr-w25-vcpu-lifecycle-order
 //!     merge `0e082167d` grew kernel/src +51 (cap/space.rs +19,
-//!     vm.rs +26, vm/guest_apic_runtime.rs +6) and neither the
+//!     vm.rs +6, vm/guest_apic_runtime.rs +26) and neither the
 //!     merge nor its janitorial re-aim pass touched `r_u31.rs`
 //!     -- the first miss in an unbroken five-merge re-aim chain
 //!     (space-doors / vmx-rip-order / ipc-pairing / pmm-freedoc /

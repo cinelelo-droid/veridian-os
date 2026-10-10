@@ -11989,6 +11989,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_timer_genkey", /* Re-aim (corr-w25-timer-genkey): corr pin mod admitted sorted */
         "r_corr_w25_timerfd", /* Re-aim (corr-w25-timerfd): corr pin mod admitted sorted */
         "r_corr_w25_u31_rev1", /* Re-aim (corr-w25-u31-rev1): corr pin mod admitted sorted */
+        "r_corr_w25_u31r1_records", /* Re-aim (corr-w25-u31r1-records): corr pin mod admitted sorted */
         "r_corr_w25_udp_datagram", /* Re-aim (corr-w25-udp-datagram): corr pin mod admitted sorted */
         "r_corr_w25_unix_socket", /* Re-aim (corr-w25-unix-socket): corr pin mod admitted sorted */
         "r_corr_w25_unshare", /* Re-aim (corr-w25-unshare): corr pin mod admitted sorted */
@@ -13211,6 +13212,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-corr-vmx-rip-order |", /* Re-aim (rev-corr-vmx-rip-order): corr-review ledger row admitted pair-adjacent to the corr row */
         "| corr-w25-u31-rev1 |", /* Re-aim (corr-w25-u31-rev1): corr ledger row admitted pair-adjacent to the vmx-rip-order review row */
         "| rev-corr-u31-rev1 |", /* Re-aim (rev-corr-u31-rev1): rev-corr ledger row admitted pair-adjacent */
+        "| corr-w25-u31r1-records |", /* Re-aim (corr-w25-u31r1-records): corr ledger row admitted pair-adjacent to the u31-rev1 review row */
         "| audit-vm-runloop |", /* Re-aim (w25-audit-vm-runloop): this lane's ledger row admitted sorted */
         "| corr-w25-vcpu-lifecycle-order |", /* Re-aim (corr-w25-vcpu-lifecycle-order): corr ledger row admitted pair-adjacent to the audit row */
         "| rev-corr-vcpu-lifecycle-order |", /* Re-aim (rev-corr-vcpu-lifecycle-order): rev-corr ledger row admitted pair-adjacent */
@@ -31337,6 +31339,32 @@ pub mod r_corr_w25_ld2_residues;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (corr-w25-sched-nits): this lane's END decl */
 pub mod r_corr_w25_sched_nits;
+
+// corr-w25-u31r1-records: heal F-U31R1-REV-1 +
+// F-U31R1-REV-2 + F-U31R1-REV-3 (rev-corr-u31-rev1
+// OPEN findings, all n-severity records nits on
+// healable surfaces) + F-LD2B-REV-1 (rev-corr-
+// ld2-bootinfo finding minted at PR #845) -- the
+// sidecar's false `live_census_cells` sibling
+// attribution corrected to the true carriers
+// (r_corr_w25_lsr_doccell / r_corr_w25_lsr_rev1 /
+// r_corr_w25_pmm_freedoc at the u31-rev1 lane fork
+// f2f7bed5a), the swapped +51 per-file attribution
+// restored to true deltas (vm.rs +6 /
+// vm/guest_apic_runtime.rs +26) on every healable
+// carrier, the stale lsr cite corrected to the
+// fork-true literals (1_239 / 1_453), and the
+// corrupted `174_805` re-aim comment chains cleaned
+// across 31 pin files (needle literals assembled in
+// the two asserting pins). Corr doc
+// docs/tracku/CORR_W25_U31R1_RECORDS.md; sidecar
+// kernel/logs/solo-integration/corr-u31r1-records.cmd.txt;
+// evidence kernel/logs/corr-w25-u31r1-records/;
+// TRACK-U +1 END row | corr-w25-u31r1-records |.
+// Decl at END -- every prior END-reaching reader
+// carries the successor_admits hatch.
+/* Re-aim (corr-w25-u31r1-records): this lane's END decl */
+pub mod r_corr_w25_u31r1_records;
 
 // LANE w25-audit-cap-unwind -- records-only hostile audit of
 // `interrupt_msi_bind`'s three unwind arms in kernel/src/cap/space.rs
