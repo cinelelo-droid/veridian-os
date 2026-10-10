@@ -18,7 +18,7 @@ use std::path::Path;
 use std::process::Command;
 
 const SELF_RS: &str = "kernel/tests/r01a-host/src/r_fix_w25_ipc_threads.rs";
-const LANE_HEAD: &str = "TBD-UNSET"; // frozen in the freeze commit
+const LANE_HEAD: &str = "47e54e4119f2d90be0aa639dc8e69210994a679f"; // frozen in the freeze commit
 const LANE_FORK: &str = "628049c2c";
 const SCHED_RS: &str = "kernel/src/sched/scheduler.rs";
 const SYSMOD_RS: &str = "kernel/src/syscall/mod.rs";
