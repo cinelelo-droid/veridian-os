@@ -11980,6 +11980,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_statx", /* Re-aim (corr-w25-statx): corr pin mod admitted sorted */
         "r_corr_w25_syncfs", /* Re-aim (corr-w25-syncfs): corr pin mod admitted sorted */
         "r_corr_w25_syslog_kmsg", /* Re-aim (corr-w25-syslog-kmsg): corr pin mod admitted sorted */
+        "r_corr_w25_syscall_boundary", /* Re-aim (corr-w25-syscall-boundary): corr pin mod admitted sorted */
         "r_corr_w25_sysv_sem", /* Re-aim (corr-w25-sysv-sem): corr pin mod admitted sorted */
         "r_corr_w25_sysv_msq", /* Re-aim (corr-w25-sysv-msq): corr pin mod admitted sorted */
         "r_corr_w25_sysv_shm", /* Re-aim (corr-w25-sysv-shm): corr pin mod admitted sorted */
@@ -13370,6 +13371,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-signal-delivery |", /* Re-aim (corr-w25-signal-delivery): corr ledger row admitted sorted */
         "| corr-w25-splice |", /* Re-aim (corr-w25-splice): corr ledger row admitted sorted */
         "| corr-w25-syslog-kmsg |", /* Re-aim (corr-w25-syslog-kmsg): corr ledger row admitted sorted */
+        "| corr-w25-syscall-boundary |", /* Re-aim (corr-w25-syscall-boundary): corr ledger row admitted sorted -- pair row | audit-w25-syscall-boundary2 | arrives with PR #841 */
         "| corr-w25-sysv-sem |", /* Re-aim (corr-w25-sysv-sem): corr ledger row admitted sorted */
         "| corr-w25-sysv-shm |", /* Re-aim (corr-w25-sysv-shm): corr ledger row admitted sorted */
         "| corr-w25-tcp-listen |", /* Re-aim (corr-w25-tcp-listen): corr ledger row admitted sorted */
@@ -31229,3 +31231,19 @@ pub mod r_rev_corr_io_irte;
 // prior END-reaching reader carries the successor_admits hatch.
 /* Re-aim (rev-corr-sched-switch-reap): this lane's END decl */
 pub mod r_rev_corr_sched_switch_reap;
+
+// Lane corr-w25-syscall-boundary: corrective leg healing
+// F-SB2-1 + F-SB2-4 + F-SB2-3 (w25-audit-syscall-boundary2 OPEN
+// findings; F-SB2-2 stays OPEN for its own phase) on
+// kernel/src/syscall/abi.rs only -- reap same_entry gains
+// `entry.msi == bound.msi` + the Option-mapped handler
+// (cdt_node, cdt_gen) edge tuple; both vector frees gate on
+// the release verdict; ORPHANED_MSI_ROUTES docs name the
+// thread-side evict sweep. Review doc
+// docs/tracku/CORR_W25_SYSCALL_BOUNDARY.md; sidecar
+// kernel/logs/solo-integration/corr-syscall-boundary.cmd.txt;
+// evidence kernel/logs/corr-w25-syscall-boundary/; TRACK-U +1
+// END row | corr-w25-syscall-boundary |. Decl at END -- every
+// prior END-reaching reader carries the successor_admits hatch.
+/* Re-aim (corr-w25-syscall-boundary): this lane's END decl */
+pub mod r_corr_w25_syscall_boundary;
