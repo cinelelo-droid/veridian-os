@@ -3555,6 +3555,16 @@ kernel/logs/w13-virtio-rng/**/target/
 # solo-integration/ (bare filename negation)
 !kernel/logs/solo-integration/corr-w25-ipc-doors.cmd.txt
 
+# w25-audit-vm-runloop evidence dir (record-only audit of the VMM
+# run-loop + instruction-emulation interior and the SYS_VM door
+# arms); brace line kept verbatim for the sibling convention,
+# unbraced twins carry the real negation on git 2.34.1:
+!kernel/logs/audit-vm-runloop/**/*.{log,txt}
+!kernel/logs/audit-vm-runloop/**/*.log
+!kernel/logs/audit-vm-runloop/**/*.txt
+# w25-audit-vm-runloop sidecar rides kernel/logs/
+# solo-integration/ (bare filename negation)
+!kernel/logs/solo-integration/audit-vm-runloop.cmd.txt
 # corr-w25-pmm-freedoc gate logs ride kernel/logs/
 # corr-w25-pmm-freedoc/ (brace line kept verbatim for the
 # dispatch; unbraced twins ride since git's own glob never

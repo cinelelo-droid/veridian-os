@@ -687,7 +687,7 @@ mod tests {
             mine, 6,
             "3 defect pins + 3 self-referential needles/comments in this file"
         );
-        assert_eq!(sites, 1_345 + mine, "defect-site census drifted");
+        assert_eq!(sites, 1_452 + mine /* Re-aim (merge-audit-vm-runloop): base 1_345 -> 1_452 */, "defect-site census drifted");
         let loc = dir_loc(&repo_root().join("kernel/src"));
         assert_eq!(
             loc, 171_800,

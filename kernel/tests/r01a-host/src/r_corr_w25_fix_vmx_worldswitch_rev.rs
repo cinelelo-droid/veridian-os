@@ -522,12 +522,12 @@ mod tests {
     fn corr_census_cells_live() {
         let tracker = read_anchor(TRACKER);
         let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
-        assert_eq!(rows, 1_225, "TRACK-U row census drifted"); /* Re-aim (merge-audit-space-doors): 1_223 -> 1_224 */
+        assert_eq!(rows, 1_226, "TRACK-U row census drifted"); /* Re-aim (merge-audit-space-doors): 1_223 -> 1_224 */
  /* Re-aim (merge-corr-w25-ipc-pairing): 1_224 -> 1_225 */
         /* Re-aim (merge-corr-w25-lsr-doccell): 1_214 -> 1_223 */
         let lib = read_anchor(LIB_RS);
         let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
-        assert_eq!(decls, 1_439, "lib.rs decl census drifted"); /* Re-aim (merge-audit-space-doors): 1_437 -> 1_438 */
+        assert_eq!(decls, 1_440, "lib.rs decl census drifted"); /* Re-aim (merge-audit-space-doors): 1_437 -> 1_438 */
  /* Re-aim (merge-corr-w25-ipc-pairing): 1_438 -> 1_439 */
         /* Re-aim (merge-corr-w25-lsr-doccell): 1_427 -> 1_437 */
         let mut sites = 0usize;
