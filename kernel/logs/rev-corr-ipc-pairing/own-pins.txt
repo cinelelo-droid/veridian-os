@@ -1,0 +1,17 @@
+OWN SUITE -- r_rev_corr_ipc_pairing (13 pins)
+$ cargo test --lib r_rev_corr_ipc_pairing  (RUST_MIN_STACK=16777216, /tmp cwd, iso target)
+running 13 tests
+test r_rev_corr_ipc_pairing::r_rev_corr_ipc_pairing::heal_fastpath_busy_debt_gate_real ... ok
+test r_rev_corr_ipc_pairing::r_rev_corr_ipc_pairing::defect_flips_via_real_literals ... ok
+test r_rev_corr_ipc_pairing::r_rev_corr_ipc_pairing::new_defect_sweep_clean ... ok
+test r_rev_corr_ipc_pairing::r_rev_corr_ipc_pairing::heal_displaced_waiter_unblock_real ... ok
+test r_rev_corr_ipc_pairing::r_rev_corr_ipc_pairing::merge_to_tip_window_disclosed ... ok
+test r_rev_corr_ipc_pairing::r_rev_corr_ipc_pairing::window_diff_is_records_only ... ok
+test r_rev_corr_ipc_pairing::r_rev_corr_ipc_pairing::merge_identity_and_window ... ok
+test r_rev_corr_ipc_pairing::r_rev_corr_ipc_pairing::rev_corr_bookkeeping_and_ascii ... ok
+test r_rev_corr_ipc_pairing::r_rev_corr_ipc_pairing::heal_generation_stamp_and_reverify_real ... ok
+test r_rev_corr_ipc_pairing::r_rev_corr_ipc_pairing::union_junctions_byte_honest ... ok
+test r_rev_corr_ipc_pairing::r_rev_corr_ipc_pairing::census_cells_live ... ok
+test r_rev_corr_ipc_pairing::r_rev_corr_ipc_pairing::integrator_edits_disclosed_and_census_honest ... ok
+test r_rev_corr_ipc_pairing::r_rev_corr_ipc_pairing::abi_freeze_gate_observed ... ok
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 15094 filtered out

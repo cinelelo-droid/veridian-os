@@ -3,7 +3,8 @@ RUNNER: devin-df35401b16db45e08376c2315067753e (lane session)
 BASE: ec562162ad296821273cad9afbb1856660371f34 (origin/wave1-integration tip at lane head; review window cut once, no re-cut needed)
 BRANCH: rev/w25-corr-ipc-pairing
 PR: pending (one PR to wave1/integration; do NOT merge)
-LANE_HEAD: PENDING_UNTIL_CONTENT_COMMIT (content commit fills this)
+LANE_HEAD: 262d114a61173b4e8663af32a45549c4b1b43dc6 (content commit;
+freeze commit on top fills pin LANE_HEAD + these tails)
 
 VERDICT: SOUND -- 0c/0M/0m/0n. Zero new findings; ledger records a
 clean-records note. F-IT-REV-3/REV-5 stay the sibling
@@ -56,17 +57,38 @@ $ cd /tmp && RUST_MIN_STACK=16777216 \
     CARGO_TARGET_DIR=/tmp/tgt-rev-corr-ipc-pairing cargo test \
     --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml \
     --lib r_rev_corr_ipc_pairing
-PENDING_FINAL_RUN
+running 13 tests
+test ...::heal_fastpath_busy_debt_gate_real ... ok
+test ...::defect_flips_via_real_literals ... ok
+test ...::new_defect_sweep_clean ... ok
+test ...::heal_displaced_waiter_unblock_real ... ok
+test ...::merge_to_tip_window_disclosed ... ok
+test ...::window_diff_is_records_only ... ok
+test ...::merge_identity_and_window ... ok
+test ...::rev_corr_bookkeeping_and_ascii ... ok
+test ...::heal_generation_stamp_and_reverify_real ... ok
+test ...::union_junctions_byte_honest ... ok
+test ...::census_cells_live ... ok
+test ...::integrator_edits_disclosed_and_census_honest ... ok
+test ...::abi_freeze_gate_observed ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 15094 filtered out
 
 $ bash tools/check-abi-freeze.sh
-PENDING_FINAL_RUN
+PASS (bound proof @ 2b8d92b20bbd) (amendment-backed drift): 8 drifted
+  row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit
+  2b8d92b20bbd -- provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance
+  verified)
 
 $ rustfmt --edition 2021 --check \
     kernel/tests/r01a-host/src/r_rev_corr_ipc_pairing.rs
-PENDING_FINAL_RUN
+<clean, rc=0>
 
 $ python3 -c 'US-ASCII whole-file check on authored surfaces'
-PENDING_FINAL_RUN
+ascii ok (r_rev_corr_ipc_pairing.rs, REV_CORR_IPC_PAIRING.md,
+this sidecar; lane lines in lib.rs/TRACK-U/ledger ASCII)
 
 PAIRED ATTRIBUTION (state of the subject pins at tip ec562162a):
 - r_rev_fix_ipc_threads: 13/13 green incl. all defect_* pins

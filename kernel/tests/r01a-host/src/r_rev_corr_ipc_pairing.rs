@@ -115,7 +115,7 @@ mod r_rev_corr_ipc_pairing {
     /// Lane base == reviewed merged tip; LANE_HEAD is filled after
     /// the content commit (records surfaces land first).
     const BASE: &str = MERGED_TIP;
-    const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+    const LANE_HEAD: &str = "262d114a61173b4e8663af32a45549c4b1b43dc6";
 
     /// The lane's own kernel/src delta vs merge-base.
     const HEAL_FILES: &[&str] = &[
@@ -407,7 +407,11 @@ mod r_rev_corr_ipc_pairing {
         // lines; the total pin minus census is 79.
         let pin_minus_total: usize = git(&["diff", "--name-only", LANE_TIP, CORR_MERGE])
             .lines()
-            .filter(|f| f.starts_with("kernel/tests/r01a-host/src/") && f.ends_with(".rs"))
+            .filter(|f| {
+                f.starts_with("kernel/tests/r01a-host/src/")
+                    && f.ends_with(".rs")
+                    && *f != LIB_RS /* junction handled above */
+            })
             .map(|f| {
                 let m = minus_lines(LANE_TIP, CORR_MERGE, f);
                 for l in &m {
