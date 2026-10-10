@@ -610,7 +610,7 @@ mod tests {
         // Re-aim (merge-rev-corr-pmm-cdt): 1_216 -> 1_218 -- three
         // lane rows landed in the merge window (+1 this lane kept).
         assert_eq!(
-            rows, 1_223, /* Re-aim (merge-corr-w25-lsr-doccell): 1_218 -> 1_223 */
+            rows, 1_224, /* Re-aim (merge-audit-space-doors): 1_223 -> 1_224 */
             "TRACK-U row census drifted -- expected +1 rev-corr row"
         );
         let lib = read_anchor(LIB_RS);
@@ -618,7 +618,7 @@ mod tests {
         // Re-aim (merge-rev-corr-pmm-cdt): 1_429 -> 1_432 -- three
         // lane decls landed in the merge window (+1 this lane kept).
         assert_eq!(
-            decls, 1_437, /* Re-aim (merge-corr-w25-lsr-doccell): 1_432 -> 1_437 */
+            decls, 1_438, /* Re-aim (merge-audit-space-doors): 1_437 -> 1_438 */
             "lib.rs decl census drifted -- expected +1 rev-corr decl"
         );
         let mut sites = 0usize;
@@ -643,7 +643,7 @@ mod tests {
         // #802 rev pin's six defect-fn occurrences landed in the
         // merge window.
         // Re-aim (merge-corr-w25-lsr-doccell): base 1_420 -> 1_434 (in-window pin landings)
-        assert_eq!(sites, 1_434 + mine, "defect-site census drifted");
+        assert_eq!(sites, 1_442 + mine, "defect-site census drifted"); /* Re-aim (merge-audit-space-doors): base 1_434 -> 1_442 */
     }
 
     /// Zero production bytes changed: this lane's authored window

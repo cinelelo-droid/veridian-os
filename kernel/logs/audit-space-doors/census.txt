@@ -1,0 +1,5 @@
+TRACK-U rows (live, incl this lane): 1218
+lib.rs pub mod decls (live, incl this lane): 1432
+fn defect_ sites across kernel/tests/r01a-host/src (live, incl own 8): 1428
+kernel/src dir_loc (python lossy+unterminated convention): 173581
+scope spine kernel/src/cap/space.rs wc_loc: 17913

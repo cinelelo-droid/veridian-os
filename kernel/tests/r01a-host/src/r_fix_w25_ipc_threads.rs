@@ -409,13 +409,13 @@ fn fix_census_re_derived() {
     let tracker = read_rel(TRACKER);
     assert_eq!(
         tracker.lines().filter(|l| l.starts_with("| ")).count(),
-        1_223, /* Re-aim (merge-corr-w25-lsr-doccell): 1_215 -> 1_223 */
+        1_224, /* Re-aim (merge-audit-space-doors): 1_223 -> 1_224 */
         "TRACK-U row census at lane tip"
     );
     let lib = read_rel(LIB_RS);
     assert_eq!(
         lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-        1_437, /* Re-aim (merge-corr-w25-lsr-doccell): 1_429 -> 1_437 */
+        1_438, /* Re-aim (merge-audit-space-doors): 1_437 -> 1_438 */
         "pub mod declaration census at lane tip"
     );
     // Defect-site census: defect-pin function occurrences across the
@@ -434,7 +434,8 @@ fn fix_census_re_derived() {
                 .count();
         }
     }
-    assert_eq!(sites, 1_442, "defect-site census at lane tip"); /* Re-aim (merge-corr-w25-lsr-doccell): 1_414 -> 1_442 */
+    assert_eq!(sites, 1_450, "defect-site census at lane tip"); /* Re-aim (merge-audit-space-doors): 1_442 -> 1_450 */
+    /* Re-aim (merge-corr-w25-lsr-doccell): 1_414 -> 1_442 */
     assert_eq!(dir_loc("kernel/src"), 173_804, "kernel/src line census"); /* Re-aim (merge-corr-w25-lsr-doccell): 173_581 -> 173_804 */
     assert_eq!(wc_loc(SCHED_RS), 6_592, "scheduler.rs line census"); /* Re-aim (merge-corr-w25-ipc-doors): 6_500 -> 6_592 */
     assert_eq!(wc_loc(SYSMOD_RS), 9_815, "syscall/mod.rs line census");

@@ -522,10 +522,12 @@ mod tests {
     fn corr_census_cells_live() {
         let tracker = read_anchor(TRACKER);
         let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
-        assert_eq!(rows, 1_223, "TRACK-U row census drifted"); /* Re-aim (merge-corr-w25-lsr-doccell): 1_214 -> 1_223 */
+        assert_eq!(rows, 1_224, "TRACK-U row census drifted"); /* Re-aim (merge-audit-space-doors): 1_223 -> 1_224 */
+        /* Re-aim (merge-corr-w25-lsr-doccell): 1_214 -> 1_223 */
         let lib = read_anchor(LIB_RS);
         let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
-        assert_eq!(decls, 1_437, "lib.rs decl census drifted"); /* Re-aim (merge-corr-w25-lsr-doccell): 1_427 -> 1_437 */
+        assert_eq!(decls, 1_438, "lib.rs decl census drifted"); /* Re-aim (merge-audit-space-doors): 1_437 -> 1_438 */
+        /* Re-aim (merge-corr-w25-lsr-doccell): 1_427 -> 1_437 */
         let mut sites = 0usize;
         let mut stack = vec![repo_root().join("kernel/tests/r01a-host/src")];
         while let Some(d) = stack.pop() {
@@ -543,7 +545,7 @@ mod tests {
         assert_eq!(mine, 3, "this pin's own text sites (doc + 2 matches)");
         assert_eq!(
             sites,
-            1_439 + mine, /* Re-aim (merge-corr-w25-lsr-doccell): base 1_411 -> 1_439 */
+            1_447 + mine, /* Re-aim (merge-audit-space-doors): base 1_439 -> 1_447 (+8 audit-space-doors sites) */
             "defect-site census drifted: base 1398 + rev pin's 6 + audit-ipc pin's 7 + this pin's"
         );
         let loc = dir_loc(&repo_root().join("kernel/src"));

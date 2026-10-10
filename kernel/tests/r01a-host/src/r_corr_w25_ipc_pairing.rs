@@ -467,20 +467,21 @@ mod tests {
     /// rows, lib.rs `pub mod ` decls, defect-site census (base +
     /// this file's own count), kernel/src dir_loc. Re-aim
     /// (corr-w25-ipc-pairing, union re-measure at the
-    /// corr-w25-ipc-doors merge): rows 1_221->1_224, decls
-    /// 1_435->1_438, sites 1_438->1_442, loc 173_674->173_897.
+    /// corr-w25-ipc-doors + w25-audit-space-doors merges): rows
+    /// 1_221->1_225, decls 1_435->1_439, sites 1_438->1_450, loc
+    /// 173_674->173_897.
     #[test]
     fn census_cells_live_at_tip() {
         let tracker = read_anchor(TRACKER);
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
-            1_224,
+            1_225,
             "TRACK-U row census"
         );
         let lib = read_anchor(LIB_RS);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_438,
+            1_439,
             "pub mod decl census"
         );
         let mut sites = 0usize;
@@ -496,7 +497,7 @@ mod tests {
             .matches(&["fn ", "defect_"].concat())
             .count();
         assert_eq!(mine, 0, "corr pin names no defect fns");
-        assert_eq!(sites, 1_442 + mine, "defect-site census drifted");
+        assert_eq!(sites, 1_450 + mine, "defect-site census drifted");
         assert_eq!(dir_loc("kernel/src"), 173_897, "kernel/src total loc");
     }
 
