@@ -12209,6 +12209,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_corr_ipc_doors", /* Re-aim (rev-corr-ipc-doors): corr-review pin mod admitted sorted */
         "r_rev_corr_ipc_pairing", /* Re-aim (rev-corr-ipc-pairing): corr-review pin mod admitted sorted */
         "r_rev_corr_lsr_doccell", /* Re-aim (rev-corr-lsr-doccell): corr-review pin mod admitted sorted */
+        "r_rev_corr_lsr_rev1", /* Re-aim (rev-corr-lsr-rev1): corr-review pin mod admitted sorted */
         "r_rev_corr_pmm_cdt", /* Re-aim (rev-corr-pmm-cdt): corr-review pin mod admitted sorted */
         "r_rev_corr_pmm_freedoc", /* Re-aim (rev-corr-pmm-freedoc): corr-review pin mod admitted sorted */
         "r_rev_corr_space_doors", /* Re-aim (rev-corr-space-doors): corr-review pin mod admitted sorted */
@@ -14047,6 +14048,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-lsr-doccell |", /* Re-aim (corr-w25-lsr-doccell): corr ledger row admitted sorted (pair-adjacent to the review row) */
         "| rev-corr-lsr-doccell |", /* Re-aim (rev-corr-lsr-doccell): corr-review ledger row admitted pair-adjacent to the corr row */
         "| corr-w25-lsr-rev1 |", /* Re-aim (corr-w25-lsr-rev1): corr ledger row admitted pair-adjacent to the lsr-doccell pair */
+        "| rev-corr-lsr-rev1 |", /* Re-aim (rev-corr-lsr-rev1): rev-corr ledger row admitted pair-adjacent */
         "| w25-madvise |", /* Re-aim (w25-madvise): this lane's ledger row admitted sorted */
         /* Re-aim (corr-w25-madvise): pair moved to sorted position (F-W25MAD-REV-3) */
         "| w25-madvise-rev |", /* Re-aim (rev-w25-madvise): review ledger row admitted sorted (pair-adjacent to the impl row) */
@@ -30971,3 +30973,15 @@ pub mod r_rev_corr_pmm_freedoc;
 // reader carries the successor_admits hatch.
 /* Re-aim (rev-corr-space-doors): this lane's END decl */
 pub mod r_rev_corr_space_doors;
+
+// rev-corr-lsr-rev1: hostile re-verification of the corr-w25-lsr-rev1
+// merge (PR #823, merge 73d924531) at merged tip dd9290376. Pin
+// r_rev_corr_lsr_rev1; rev doc docs/tracku/REV_CORR_LSR_REV1.md;
+// review doc docs/tracku/REV_CORR_LSR_DOCCELL.md; corr doc
+// docs/tracku/CORR_W25_LSR_REV1.md; sidecar kernel/logs/
+// solo-integration/rev-corr-lsr-rev1.cmd.txt; evidence
+// kernel/logs/rev-corr-lsr-rev1/; TRACK-U +1 END row
+// | rev-corr-lsr-rev1 |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (rev-corr-lsr-rev1): this lane's END decl */
+pub mod r_rev_corr_lsr_rev1;
