@@ -5,7 +5,7 @@
 ==TIMESTAMP== 2026-10-10 UTC
 ==RUNNER== devin session devin-bcdfdfcb406349ccb13178feae090734
 ==BRANCH== corr/w25-ipc-pairing
-==VERDICT== heals landed; defect pins flipped GREEN via real literals
+==VERDICT== heals landed; 9/9 own pins green; defect pins flipped GREEN via real literals
 
 ==SCOPE== kernel/src heals for F-ITA-REV-1 + F-IT-REV-{1,2,4}
 (F-IT-REV-3 / F-IT-REV-5 ride other lanes; F-ITA-REV-2 rides
@@ -48,7 +48,17 @@ flipped GREEN by the single arch gate).
 ==GATES (verbatim tails)==
 
 $ cargo test --lib r_corr_w25_ipc_pairing
-(see kernel/logs/corr-w25-ipc-pairing/own-pins.log)
+running 9 tests
+test r_corr_w25_ipc_pairing::tests::corr_fitarev1_fitrev2_fastpath_install_gated ... ok
+test r_corr_w25_ipc_pairing::tests::corr_fitrev1_displaced_waiter_woken ... ok
+test r_corr_w25_ipc_pairing::tests::corr_fitrev4_debt_generation_stamped ... ok
+test r_corr_w25_ipc_pairing::tests::corr_gate_discipline_kept ... ok
+test r_corr_w25_ipc_pairing::tests::corr_defect_pins_verbatim ... ok
+test r_corr_w25_ipc_pairing::tests::corr_review_docs_append_only ... ok
+test r_corr_w25_ipc_pairing::tests::corr_window_scope ... ok
+test r_corr_w25_ipc_pairing::tests::corr_bookkeeping ... ok
+test r_corr_w25_ipc_pairing::tests::census_cells_live_at_tip ... ok
+test result: ok. 9 passed; 0 failed
 
 $ cargo test --lib r_rev_audit_ipc_threads
 test r_rev_audit_ipc_threads::tests::defect_m_itarev1_fastpath_reply_owed_gated ... ok
