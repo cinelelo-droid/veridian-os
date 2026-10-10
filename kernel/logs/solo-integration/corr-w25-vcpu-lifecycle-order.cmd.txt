@@ -34,9 +34,9 @@ OPEN to their own sibling lanes.
 == SCOPE ==
 # kernel/src delta in LANE_FORK..LANE_HEAD: exactly the three
 #   named sites -- cap/space.rs (`free_vcpu` teardown scrub,
-#   +27/-0), vm/guest_apic_runtime.rs (`observe` retires the RIP
+#   +19/-0), vm/guest_apic_runtime.rs (`observe` retires the RIP
 #   write inside the critical section before the side-effect
-#   arms, +24/-4), vm.rs (`provision_vcpu_state` ASID bump after
+#   arms, +29/-3), vm.rs (`provision_vcpu_state` ASID bump after
 #   the fallible provisions, +7/-1). Net +51 lines incl the
 #   finding-tagged comments.
 # Frozen pin: r_audit_vm_runloop.rs -- zero in-window edits; all
