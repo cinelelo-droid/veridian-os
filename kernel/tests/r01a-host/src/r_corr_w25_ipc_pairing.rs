@@ -18,7 +18,7 @@ mod tests {
     const SELF_RS: &str = "kernel/tests/r01a-host/src/r_corr_w25_ipc_pairing.rs";
     /// The corr lane's own content head -- sentinel until the
     /// records commit lands, then frozen to its sha.
-    const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+    const LANE_HEAD: &str = "2b8d92b20bbde9215ed8caf0f86464c5d1ae2f1c";
     /// The integration tip this lane branched off --
     /// `wave1/integration` at dispatch (`7024cf132`, the
     /// rev-fix-ipc-threads merge, PR #806).
@@ -412,7 +412,7 @@ mod tests {
     #[test]
     fn corr_window_scope() {
         assert_ne!(
-            LANE_HEAD, "PENDING_UNTIL_CONTENT_COMMIT",
+            LANE_HEAD, "2b8d92b20bbde9215ed8caf0f86464c5d1ae2f1c",
             "records-pin commit must fill LANE_HEAD"
         );
         assert!(
