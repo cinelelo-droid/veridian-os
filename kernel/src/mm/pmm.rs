@@ -995,8 +995,7 @@ impl BuddyAllocator {
             // even when the split above cannot run (managed list full)
             // the map pages stay unfreeable via detector_map_overlaps.
             if self.detector_maps_count < MAX_MANAGED_RANGES {
-                self.detector_maps[self.detector_maps_count] =
-                    (map, map + Self::block_size(ord));
+                self.detector_maps[self.detector_maps_count] = (map, map + Self::block_size(ord));
                 self.detector_maps_count += 1;
             }
             carved += 1;

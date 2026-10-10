@@ -243,7 +243,10 @@ mod tests {
         );
         // The three increments keep the F-CS-3 saturating shape.
         assert_eq!(
-            count(&s, "frame.dma_ref_count = frame.dma_ref_count.saturating_add(1);"),
+            count(
+                &s,
+                "frame.dma_ref_count = frame.dma_ref_count.saturating_add(1);"
+            ),
             3,
             "F-CS-3 increment census drifted"
         );
@@ -265,7 +268,9 @@ mod tests {
     #[test]
     fn fix_pc4_dec_then_remove() {
         let s = read_anchor(SPACE);
-        let u = s.find("pub(crate) fn dma_domain_unmap(").expect("unmap drifted");
+        let u = s
+            .find("pub(crate) fn dma_domain_unmap(")
+            .expect("unmap drifted");
         let uw = &s[u..s.len().min(u + 4_600)];
         let dec = uw.find("Self::dma_ref_dec(").expect("unmap dec missing");
         let rm = uw
@@ -489,8 +494,7 @@ mod tests {
         // Sorted ROWS seat: "| corr-w25-pkeys |" <
         // "| w25-pmm-cdt |" < "| w25-posix-mq |".
         assert!(
-            "| corr-w25-pkeys |" < "| w25-pmm-cdt |"
-                && "| w25-pmm-cdt |" < "| w25-posix-mq |",
+            "| corr-w25-pkeys |" < "| w25-pmm-cdt |" && "| w25-pmm-cdt |" < "| w25-posix-mq |",
             "ROWS seat unsorted"
         );
         let mods_pos = lib.find("\"r_fix_w25_pmm_cdt\"").expect("MODS entry");
@@ -498,21 +502,13 @@ mod tests {
             lib.find("\"r_fix_w25_pci_config\"")
                 .expect("pci_config MODS")
                 < mods_pos
-                && mods_pos
-                    < lib
-                        .find("\"r_fix_w25_sched_smp\"")
-                        .expect("sched_smp MODS"),
+                && mods_pos < lib.find("\"r_fix_w25_sched_smp\"").expect("sched_smp MODS"),
             "MODS seat is not between pci_config and sched_smp"
         );
         let rows_pos = lib.find("\"| w25-pmm-cdt |\"").expect("ROWS entry");
         assert!(
-            lib.find("\"| corr-w25-pkeys |\"")
-                .expect("pkeys-corr ROWS")
-                < rows_pos
-                && rows_pos
-                    < lib
-                        .find("\"| w25-posix-mq |\"")
-                        .expect("posix-mq ROWS"),
+            lib.find("\"| corr-w25-pkeys |\"").expect("pkeys-corr ROWS") < rows_pos
+                && rows_pos < lib.find("\"| w25-posix-mq |\"").expect("posix-mq ROWS"),
             "ROWS seat is not between corr-w25-pkeys and w25-posix-mq"
         );
         let doc = read_anchor(LANE_DOC);

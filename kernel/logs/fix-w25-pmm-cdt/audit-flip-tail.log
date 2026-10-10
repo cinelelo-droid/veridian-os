@@ -1,0 +1,26 @@
+test r_audit_pmm_cdt::tests::defect_pc3_cross_segment_coalesce ... ok
+test r_audit_pmm_cdt::tests::defect_pc5_unmanage_overflow_keeps_map_managed ... ok
+test r_audit_pmm_cdt::tests::defect_pc1_uncovered_segment_free_bypassed ... ok
+test r_audit_pmm_cdt::tests::defect_pc2_membership_oracle_wraps ... ok
+test r_audit_pmm_cdt::tests::audit_doc_exists_and_pins_sha ... ok
+test r_audit_pmm_cdt::tests::defective_sites_verbatim_at_pin ... FAILED
+test r_audit_pmm_cdt::tests::findings_rows_present ... ok
+test r_audit_pmm_cdt::tests::defect_pc4_dma_ref_masked_imbalance ... ok
+test r_audit_pmm_cdt::tests::added_files_ascii ... ok
+test r_audit_pmm_cdt::tests::lexical_spine_recount ... FAILED
+test r_audit_pmm_cdt::tests::window_diff_is_records_only ... ok
+test r_audit_pmm_cdt::tests::honest_negatives_hold ... ok
+test r_audit_pmm_cdt::tests::census_re_derived_at_pin_point ... FAILED
+test r_audit_pmm_cdt::tests::lane_records_admitted ... ok
+---- r_audit_pmm_cdt::tests::defective_sites_verbatim_at_pin stdout ----
+thread 'r_audit_pmm_cdt::tests::defective_sites_verbatim_at_pin' (15449) panicked at src/r_audit_pmm_cdt.rs:241:9:
+---- r_audit_pmm_cdt::tests::lexical_spine_recount stdout ----
+thread 'r_audit_pmm_cdt::tests::lexical_spine_recount' (15453) panicked at src/r_audit_pmm_cdt.rs:145:9:
+assertion `left == right` failed: scope line census drifted
+---- r_audit_pmm_cdt::tests::census_re_derived_at_pin_point stdout ----
+thread 'r_audit_pmm_cdt::tests::census_re_derived_at_pin_point' (15443) panicked at src/r_audit_pmm_cdt.rs:329:9:
+assertion `left == right` failed: TRACK-U row census
+    r_audit_pmm_cdt::tests::census_re_derived_at_pin_point
+    r_audit_pmm_cdt::tests::defective_sites_verbatim_at_pin
+    r_audit_pmm_cdt::tests::lexical_spine_recount
+test result: FAILED. 11 passed; 3 failed; 0 ignored; 0 measured; 14736 filtered out; finished in 0.02s

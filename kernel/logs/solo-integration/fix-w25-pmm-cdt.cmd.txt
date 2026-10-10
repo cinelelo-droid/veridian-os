@@ -1,0 +1,37 @@
+LANE: fix-w25-pmm-cdt
+TIMESTAMP: 2026-10-10T00:14Z
+RUNNER: devin session devin-e8915e9a67ec497f8cc5ef6fb197e04b (integrator-programme dispatch)
+BRANCH: fix/w25-pmm-cdt (BASE origin/wave1/integration 9f220a464; LANE_HEAD frozen d0e7b9c8e)
+VERDICT: 5/5 findings closed -- F-PC-1 (M) uncovered-segment free fallback re-keyed on coverage absence, F-PC-2 (m) membership oracle ends checked_add, F-PC-3 (m) coalesce confined to a single managed range, F-PC-4 (n) dma_ref_count floor diagnostic + logged misses + dec-then-remove, F-PC-5 (n) detector-map pages never freeable via protected set
+
+SCOPE (kernel/src/mm/{pmm,frame}*.rs + dma_ref_count surface -- the granted production surface; dma_ref_count discovered at kernel/src/cap/space.rs):
+  kernel/src/mm/pmm.rs             -- F-PC-1: free()'s uncovered arm is `} else if self.free_list_contains(addr.as_u64()) {` (the `detector_disabled &&` pair is gone) -- the recorded free-list walk runs for ANY managed-but-uncovered address; only a truly foreign phys parks/refuses. F-PC-2: range_managed + cover_index take `let Some(end) = addr.checked_add(size) else {...}` -- a wrapped end is no managed range / no coverage entry. F-PC-3: the coalesce loop gates `let merged = current_addr.min(buddy);` on `self.range_managed(merged, Self::block_size(current_order + 1))`; a straddler merge restores the buddy via push_free and breaks. F-PC-5: finalize_detector records every carved map block in the new `detector_maps: [(u64, u64); MAX_MANAGED_RANGES]` protected set; free() refuses any extent overlapping one via detector_map_overlaps (checked_add-guarded); the unmanage-range overflow arm's "bitmap pages stay managed" acceptance comment is replaced by the named-protection log.
+  kernel/src/cap/space.rs          -- F-PC-4: all four dec sites (dma_domain_unmap, dma_release_phys_range, drop_shared_dma_record, free_dma_domain) route through Self::dma_ref_dec(frame, site) -- a dec hitting the 0 floor counts on DMA_REF_FLOOR_HITS and names the site in a `[CAP] dma_ref_count floor hit` log; the three guarded `if let Some` dec sites and the shared-dma install bump site log their miss (`-- ref dec skipped` / `-- retention skipped`) instead of skipping silently; dma_domain_unmap + drop_shared_dma_record are dec-then-remove (frame-miss in unmap refuses with the row intact -- retryable).
+  ZERO other kernel/src bytes. ZERO frame*.rs edits needed (dma_ref_count lives entirely in space.rs).
+RECORDS-SIDE RE-AIMS (structure pins needling the pre-heal space.rs dec shape, each tagged `/* Re-aim (fix-w25-pmm-cdt, F-PC-4) */`):
+  kernel/tests/r01a-host/src/r_w25_dma_atomicity.rs  -- ordering pin now needles `Self::dma_ref_dec(` before `mappings.remove(idx)` (dec-then-remove).
+  kernel/tests/r01a-host/src/r_fix_w25_capspace.rs   -- bare saturating_sub census 4 -> 0; new `Self::dma_ref_dec(` count == 4.
+  kernel/tests/r01a-host/src/r_rev_w25_fix_capspace.rs -- split census cell re-aimed the same way.
+  kernel/tests/r01a-host/src/r_audit_capspace.rs     -- census assert now also negates the bare-sub literal.
+  kernel/tests/r01a-host/src/r39_2_corr.rs           -- presence needle `saturating_sub(1)` -> `Self::dma_ref_dec(`.
+  r_audit_pmm_cdt.rs itself is UNTOUCHED -- its defect_pc1..5 asserts flip green on the heals (re-verified on live text by this lane's fix_audit_pin_untouched_and_flips pin).
+
+FINDINGS: F-PC-1..5 closed; ledger Fix cells `fix lane pending` -> `fix-w25-pmm-cdt` (status stays OPEN; integrator flips at merge); fix doc docs/tracku/FIX_W25_PMM_CDT.md
+EXPECTED-RED: defective_sites_verbatim_at_pin (literal anchors name pre-heal text -- first missing needle `} else if self.detector_disabled && self.free_list_contains(addr.as_u64()) {` is healed away; keep-green anchors intact); lexical_spine_recount (31,532 -> 31,658 scope lines on healed text); census_re_derived_at_pin_point (first failing cell TRACK-U rows 1,202 -> 1,203 after this END row) -- all three are census/literal-anchor class pins whose frozen values name pre-heal text; required flips by dispatch, re-verified by this lane's own pins; evidenced kernel/logs/fix-w25-pmm-cdt/audit-flip-tail.log. Integrator re-aims at merge; fix lanes do not re-anchor foreign census pins.
+PAIRED ATTRIBUTION: head-only suite reds riding the changed files (frozen-scope sibling pins that needle healed literals or count scope lines) classify via paired base/head window diff per convention -- not chased. The five re-aimed sibling pin files above are in-lane tagged edits, not unowned drift.
+
+GATES (verbatim tails):
+  1. cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<iso> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib r_fix_w25_pmm_cdt
+     -> test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 14739 filtered out; finished in 0.02s               [kernel/logs/fix-w25-pmm-cdt/own-pins.log]
+  2. same command, --lib r_audit_pmm_cdt
+     -> test result: FAILED. 11 passed; 3 failed -- defect_pc1..5 all green (healed); expected-reds: defective_sites_verbatim_at_pin (literal anchors on healed text), lexical_spine_recount (31658 vs 31532), census_re_derived_at_pin_point (1203 vs 1202 TRACK-U rows)  [kernel/logs/fix-w25-pmm-cdt/audit-flip-tail.log]
+  3. cargo check -p veridian-kernel --target x86_64-unknown-none
+     -> Finished `dev` profile; 0 errors               [kernel/logs/fix-w25-pmm-cdt/cargo-check-default.log]
+  4. same, --features pci-program
+     -> Finished `dev` profile; 0 errors               [kernel/logs/fix-w25-pmm-cdt/cargo-check-pci-program.log]
+  5. bash tools/check-abi-freeze.sh
+     -> PASS: all 88 manifest-touching transition(s) since latest gated manifest commit 3bb2feb4a4e3 are amendment-covered; PASS: frozen surface identical to committed manifest (regen provenance verified)               [kernel/logs/fix-w25-pmm-cdt/abi-freeze.log]
+  6. rustfmt --edition 2021 --check kernel/tests/r01a-host/src/r_fix_w25_pmm_cdt.rs -- clean (exit 0); touched production regions fmt-clean (file-level ambient drift left alone)               [kernel/logs/fix-w25-pmm-cdt/rustfmt.log]
+  7. US-ASCII: pin module + FIX_W25_PMM_CDT.md -> 0 non-ASCII bytes; records diff (TRACK-U/AUDIT_FINDINGS/lib.rs/.gitignore/pmm.rs/space.rs/re-aims) adds 0 non-ASCII added lines; this sidecar ASCII               [kernel/logs/fix-w25-pmm-cdt/ascii.log]
+
+PR: against wave1/integration; body lists per-finding fix evidence.
