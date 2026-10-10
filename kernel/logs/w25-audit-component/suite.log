@@ -1,16 +1,16 @@
 w25-audit-component host suite receipts
 
-$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=/tmp/cargo-target-w25-audit-component cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib r_audit_component
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os CARGO_TARGET_DIR=/tmp/cargo-target-w25-audit-component cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib r_audit_component
 
-run 1 (pre-suite.log, LANE_HEAD pending):
-  GREEN (7): audit_doc_exists_and_pins_sha, findings_rows_present, lexical_spine_recount,
-    defective_sites_verbatim_at_pin, honest_negatives_hold, census_re_derived_at_pin_point,
-    defect_cmp_3 needle re-armed
+final run (post-freeze, LANE_HEAD=65e79b619):
+  GREEN (8 non-defect): audit_doc_exists_and_pins_sha, findings_rows_present,
+    lexical_spine_recount (7 files = 4_361), defective_sites_verbatim_at_pin,
+    honest_negatives_hold, window_diff_is_records_only, lane_records_admitted,
+    census_re_derived_at_pin_point (rows 1_263 / decls 1_477 / sites 1_629+7 /
+    dir_loc 175_459 / arch 21_661), added_files_ascii
   armed-RED by design (5): defect_cmp_1_order_machinery_dead, defect_cmp_2_registry_no_retire,
     defect_cmp_3_ustar_checksum_pax, defect_cmp_4_bootset_no_drop_guard,
     defect_cmp_5_diagnostic_class_drift
-  pending until artifacts/commits (3): added_files_ascii (suite.log absent), lane_records_admitted
-    (suite.log absent), window_diff_is_records_only (LANE_HEAD placeholder)
   ambient sibling reds (not this lane, disclosed):
     r_audit_component_parser::lexical_spine_recount (scope census 12_802 vs pinned 12_702 -- post-pin ambient drift)
     r_audit_component_parser::census_re_derived_at_pin_point (TRACK-U rows 1_263 vs pinned 1_196 -- census re-aim class)
