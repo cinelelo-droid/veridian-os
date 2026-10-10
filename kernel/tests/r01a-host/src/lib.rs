@@ -12040,6 +12040,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_fix_w25_acpi_firmware", /* Re-aim (w25-fix-acpi-firmware): sorted module admit */
         "r_fix_w25_ucv_aliasing", /* Re-aim (w25-ucv-aliasing): sorted module admit */
         "r_fix_w25_broker_dropbomb", /* Re-aim (w25-broker-dropbomb): sorted module admit */
+        "r_fix_w25_cap_lifecycle", /* Re-aim (fix-w25-cap-lifecycle): sorted module admit */
         "r_fix_w25_capspace", /* Re-aim (w25-capspace): sorted module admit */
         "r_fix_w25_component_parser", /* Re-aim (w25-fix-component-parser): sorted module admit */
         "r_fix_w25_loader", /* Re-aim (fix-w25-loader): sorted module admit */
@@ -13349,6 +13350,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| sweep-ext-virtq |", /* Re-aim (sweep-ext-virtq): pair-adjacent ROWS admit after the swept union */
         "| ext-vmcs-state |",      /* Re-aim (ext-vmcs-state): sorted row admit */
         "| fabric-hygiene |", /* Re-aim (fabric-hygiene): this lane's ledger row admitted sorted */
+        "| fix-cap-lifecycle |", /* Re-aim (fix-w25-cap-lifecycle): this lane's ledger row admitted sorted */
         "| fix-irq-ipi |", /* Re-aim (fix-irq-ipi): this lane's ledger row admitted sorted */
         "| rev-w25-fix-irq-ipi |", /* Re-aim (rev-w25-fix-irq-ipi): review ledger row admitted (pair-adjacent to the impl row) */
         "| corr-w25-fix-irq-ipi-rev |", /* Re-aim (corr-w25-fix-irq-ipi-rev): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -30444,6 +30446,21 @@ pub mod r_audit_cap_lifecycle;
 // successor_admits hatch.
 /* Re-aim (rev-w25-fix-vmx-worldswitch): this lane's END decl */
 pub mod r_rev_fix_vmx_worldswitch;
+// Lane fix-w25-cap-lifecycle: heal leg for audit-cap-lifecycle
+// findings F-CL-1..6 in kernel/src/cap/space.rs +
+// kernel/src/syscall/mod.rs door arms -- ioport zombie grants gated
+// on edge liveness, insert_derived_cap edge unwind on refusal,
+// insert_cap_slot empty-slot tripwire refusal, MOVE/REVOKE full-cptr
+// resolution via lookup_slot_cap_coords, TCB-write probe walking the
+// reachable tree (cspace_reaches_cnode DFS, MAX_CSPACE_WALK_DEPTH),
+// drain drops counted into report.retained. Fix doc
+// docs/tracku/FIX_W25_CAP_LIFECYCLE.md; sidecar
+// kernel/logs/solo-integration/fix-w25-cap-lifecycle.cmd.txt;
+// evidence kernel/logs/fix-w25-cap-lifecycle/; TRACK-U +1 END row
+// | fix-cap-lifecycle |. Decl at END -- every prior END-reaching
+// reader carries the successor_admits hatch.
+/* Re-aim (fix-w25-cap-lifecycle): this lane's END decl */
+pub mod r_fix_w25_cap_lifecycle;
 
 // Lane corr-w25-fix-vmx-worldswitch-rev: corrective closing the
 // rev-w25-fix-vmx-worldswitch findings (merged PR #796 at fork
