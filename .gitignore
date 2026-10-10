@@ -3783,3 +3783,14 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/audit-sched/**/*.txt
 # w25-audit-sched sidecar rides kernel/logs/solo-integration/
 !kernel/logs/solo-integration/audit-sched.cmd.txt
+
+# corr-w25-ld2-bootinfo gate logs ride kernel/logs/
+# corr-w25-ld2-bootinfo/ (brace line kept verbatim for the
+# dispatch; unbraced twins ride since git's own glob never
+# expands {log,txt}).
+!kernel/logs/corr-w25-ld2-bootinfo/**/*.{log,txt}
+!kernel/logs/corr-w25-ld2-bootinfo/**/*.log
+!kernel/logs/corr-w25-ld2-bootinfo/**/*.txt
+# corr-w25-ld2-bootinfo sidecar rides kernel/logs/
+# solo-integration/
+!kernel/logs/solo-integration/corr-ld2-bootinfo.cmd.txt

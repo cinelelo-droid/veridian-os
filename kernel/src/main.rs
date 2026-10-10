@@ -1873,12 +1873,34 @@ pub extern "C" fn _start(boot_info: &'static BootInfo) -> ! {
         {
             match (boot_info.initramfs_start, boot_info.initramfs_size) {
                 (Some(start), Some(size)) => {
-                    let base = (start as u64)
-                        .checked_add(mm::address::DIRECT_MAP_OFFSET)
-                        .expect("[CM] initramfs physical address overflow");
-                    let initramfs =
-                        // SAFETY: base+len span the region sized or checked directly above.
-                        unsafe { core::slice::from_raw_parts(base as *const u8, size as usize) };
+                    // F-LD2-3 (corr-w25-ld2-bootinfo): the BootInfo-declared
+                    // (start, size) must convert to a usize window that cannot
+                    // wrap the physmap top, then pass the loader provenance
+                    // gate — inside the bootloader's reserved_ranges
+                    // inventory, disjoint from the declared kernel image and
+                    // from every PMM free frame. A refused window parses as an
+                    // empty archive (manifest-missing arm) rather than
+                    // panicking on untrusted geometry.
+                    let initrd_len = size.try_into().ok().filter(|&len: &usize| {
+                        len > 0
+                            && start
+                                .checked_add(len as u64)
+                                .map_or(false, |end| {
+                                    end <= u64::MAX - mm::address::DIRECT_MAP_OFFSET
+                                })
+                    });
+                    let base = initrd_len.and_then(|len| {
+                        loader::declared_ramdisk_window_base(start, size, start, len as u64)
+                    });
+                    let initramfs = match base {
+                        Some(base) =>
+                        // SAFETY: base+size span the provenance-gated window
+                        // bounded above; `size` bounds the parse window.
+                        unsafe {
+                            core::slice::from_raw_parts(base as *const u8, size as usize)
+                        },
+                        None => &[][..],
+                    };
                     match crate::component::ustar::find_file(initramfs, "manifest.vcmf") {
                         Some(collection) => {
                             // A3 bringup evidence: conservation baseline at
@@ -1953,29 +1975,56 @@ pub extern "C" fn _start(boot_info: &'static BootInfo) -> ! {
                 }
             };
 
-            // Since we are still running in the identity-mapped lower half (or using direct map),
-            // we can access the physical memory using the direct map offset.
-            let direct_ptr =
-                match (initrd_start as u64).checked_add(mm::address::DIRECT_MAP_OFFSET) {
-                    Some(vaddr) => vaddr as *mut u8,
-                    None => {
-                        panic!("[KERN] initrd physical address overflow with direct map offset");
-                    }
-                };
-            let initrd_data =
-                // SAFETY: base+len span the region sized or checked directly above.
-                unsafe { core::slice::from_raw_parts(direct_ptr, initrd_size as usize) };
+            // F-LD2-3 (corr-w25-ld2-bootinfo): bound the BootInfo
+            // geometry before any direct-map slice — the declared
+            // (initrd_start, initrd_size) must convert to a usize
+            // window that cannot wrap the physmap top, then pass the
+            // loader provenance gate (inside the bootloader's
+            // reserved_ranges inventory, disjoint from the declared
+            // kernel image and from every PMM free frame). A refused
+            // window skips the spawn with a warning rather than
+            // panicking on untrusted geometry.
+            let initrd_len = (initrd_size as u64).try_into().ok().filter(|&len: &usize| {
+                len > 0
+                    && (initrd_start as u64)
+                        .checked_add(len as u64)
+                        .map_or(false, |end| {
+                            end <= u64::MAX - mm::address::DIRECT_MAP_OFFSET
+                        })
+            });
+            let initrd_data = initrd_len
+                .and_then(|len| {
+                    loader::declared_ramdisk_window_base(
+                        initrd_start as u64,
+                        initrd_size as u64,
+                        initrd_start as u64,
+                        len as u64,
+                    )
+                })
+                .map(|base| unsafe {
+                    // SAFETY: base+len span the provenance-gated window
+                    // bounded above; `initrd_size` bounds the parse.
+                    core::slice::from_raw_parts(base as *const u8, initrd_size as usize)
+                });
 
-            // F-LS-4: a mid-spawn failure unwinds the half-armed
-            // vspace/CSpace/threads inside the loader and reports an
-            // error string; this expect is the single commit point
-            // the transaction-complete convention documents.
-            let init_threads = loader::spawn_user_process(initrd_data, None, initramfs_info)
-                .expect("init spawn failed after transaction-complete unwind");
-            #[cfg(feature = "r01c2-smp-migration")]
-            sched::scheduler::r01c2_prepare_runtime(init_threads);
-            #[cfg(not(feature = "r01c2-smp-migration"))]
-            let _ = init_threads;
+            match initrd_data {
+                Some(initrd_data) => {
+                    // F-LS-4: a mid-spawn failure unwinds the half-armed
+                    // vspace/CSpace/threads inside the loader and reports an
+                    // error string; this expect is the single commit point
+                    // the transaction-complete convention documents.
+                    let init_threads =
+                        loader::spawn_user_process(initrd_data, None, initramfs_info)
+                            .expect("init spawn failed after transaction-complete unwind");
+                    #[cfg(feature = "r01c2-smp-migration")]
+                    sched::scheduler::r01c2_prepare_runtime(init_threads);
+                    #[cfg(not(feature = "r01c2-smp-migration"))]
+                    let _ = init_threads;
+                }
+                None => {
+                    kprintln!("[KERN] WARNING: initrd phys window refused (untrusted geometry). System will idle.");
+                }
+            }
         }
     } else {
         kprintln!("[KERN] WARNING: No initrd found. System will idle.");
