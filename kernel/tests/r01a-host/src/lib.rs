@@ -31403,3 +31403,20 @@ pub mod r_rev_corr_affinity_wake;
 // successor_admits hatch.
 /* Re-aim (rev-corr-ld2-residues): this lane's END decl */
 pub mod r_rev_corr_ld2_residues;
+
+
+// LANE w25-audit-cap-unwind -- records-only hostile audit of
+// `interrupt_msi_bind`'s three unwind arms in kernel/src/cap/space.rs
+// at frozen base `bed02437b` (branch
+// devin/1791669034-w25-audit-cap-unwind): F-SB2-5 (n) OPEN --
+// `if !release_msi_route(&route) { residue }` then UNCONDITIONAL
+// `msi_vector_free(vector)` at :5554/:5580/:5599; the residual
+// fail-closed contract F-IO-2 introduced after F-SD-6's
+// observability heal (MERGED, not reopened). Verdict 0c/0M/0m/1n.
+// Doc docs/tracku/reviews/w25-audit-cap-unwind.md; sidecar
+// kernel/logs/solo-integration/audit-cap-unwind.cmd.txt; evidence
+// kernel/logs/audit-cap-unwind/; TRACK-U +1 END row
+// | w25-audit-cap-unwind |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (w25-audit-cap-unwind): this lane's END decl */
+pub mod r_w25_audit_cap_unwind;
