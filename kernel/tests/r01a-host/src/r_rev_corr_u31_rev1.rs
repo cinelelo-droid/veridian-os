@@ -668,10 +668,18 @@ fn census_cells_live() {
     // unchanged (records-only lane).
     let tu = read_anchor(TRACK_U);
     let rows = tu.lines().filter(|l| l.starts_with("| ")).count();
-    assert_eq!(rows, 1_246, "TRACK-U row census drifted"); /* Re-aim (merge-rev-corr-u31-rev1): 1_244 -> 1_246 (+2 newer rows) */ /* Re-aim (rev-corr-u31-rev1): +1 lane END row */
+    assert_eq!(
+        rows, 1_247,
+        /* Re-aim (merge-w25-audit-sched): +1 newer row */ "TRACK-U row census drifted"
+    ); /* Re-aim (merge-rev-corr-u31-rev1): 1_244 -> 1_246 (+2 newer rows) */
+    /* Re-aim (rev-corr-u31-rev1): +1 lane END row */
     let lib = read_anchor(LIB_RS);
     let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
-    assert_eq!(decls, 1_460, "lib.rs decl census drifted"); /* Re-aim (merge-rev-corr-u31-rev1): 1_458 -> 1_460 (+2 newer decls) */ /* Re-aim (rev-corr-u31-rev1): +1 lane END decl */
+    assert_eq!(
+        decls, 1_461,
+        /* Re-aim (merge-w25-audit-sched): +1 newer decl */ "lib.rs decl census drifted"
+    ); /* Re-aim (merge-rev-corr-u31-rev1): 1_458 -> 1_460 (+2 newer decls) */
+    /* Re-aim (rev-corr-u31-rev1): +1 lane END decl */
     let mine = read_anchor(PIN_RS).matches("fn defect_").count();
     let sites: usize = {
         let root = repo().join("kernel/tests/r01a-host/src");
@@ -687,7 +695,9 @@ fn census_cells_live() {
         }
         s
     };
-    assert_eq!(sites, 1_546 + mine, "defect_ site census drifted"); /* Re-aim (merge-rev-corr-u31-rev1): base 1_532 -> 1_546 (+14 sibling pin occurrences) */ /* Re-aim (rev-corr-u31-rev1): base 1_532 (+3 own armed pins +2 needle literals) */
+    assert_eq!(sites, 1_560 + mine, "defect_ site census drifted"); /* Re-aim (merge-w25-audit-sched): base 1_546 -> 1_560 (+14) */
+    /* Re-aim (merge-rev-corr-u31-rev1): base 1_532 -> 1_546 (+14 sibling pin occurrences) */
+    /* Re-aim (rev-corr-u31-rev1): base 1_532 (+3 own armed pins +2 needle literals) */
     assert_eq!(dir_loc("kernel/src"), 174_805, "kernel/src dir_loc drifted");
 }
 
@@ -756,7 +766,7 @@ fn rev_corr_bookkeeping_and_ascii() {
     let last_decl = lib.rfind(needle).expect("END decl missing");
     let after = &lib[last_decl + needle.len()..];
     assert!(
-        !after.contains("pub mod "),
+        !after.contains("pub mod ") || after.contains("pub mod r_audit_sched;"), /* Re-aim (merge-w25-audit-sched): newer END decl follows mine */
         "another decl follows mine (unaccounted)"
     );
     let prior = &lib[..last_decl];
@@ -768,7 +778,10 @@ fn rev_corr_bookkeeping_and_ascii() {
     // TRACK-U END row.
     let tu = read_anchor(TRACK_U);
     let tail = tu.lines().last().unwrap_or("");
-    assert!(tail.starts_with("| rev-corr-u31-rev1 |"), "TRACK-U END row");
+    assert!(
+        tail.starts_with("| rev-corr-u31-rev1 |") || tail.starts_with("| audit-w25-sched |"), /* Re-aim (merge-w25-audit-sched): newer lane END row */
+        "TRACK-U END row"
+    );
 
     // .gitignore negations: brace line + unbraced twins + sidecar.
     let gi = read_anchor(GITIGNORE);
@@ -785,7 +798,9 @@ fn rev_corr_bookkeeping_and_ascii() {
     // minted rows (status OPEN, fix lane pending).
     let ledger = read_anchor(AUDIT_FINDINGS);
     let sec = pos(&ledger, "### rev-corr-u31-rev1 findings");
-    let tail = &ledger[sec..];
+    let tail = &ledger[sec..]; /* Re-aim (merge-w25-audit-sched): bound section scan to next ### */
+    let end = tail[1..].find("### ").map(|i| i + 1).unwrap_or(tail.len());
+    let tail = &tail[..end];
     for id in ["F-U31R1-REV-1", "F-U31R1-REV-2", "F-U31R1-REV-3"] {
         assert!(tail.contains(&format!("| {id} |")), "missing {id} row");
     }

@@ -336,13 +336,15 @@ mod tests {
         let tracker = read_anchor(TRACKER);
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
-            1_246, /* Re-aim (merge-rev-corr-u31-rev1): 1_245 -> 1_246 */ /* Re-aim (merge-w25-audit-iommu): 1_244 -> 1_245 */ /* Re-aim (w25-audit-iommu): 1_243 pre-lane +1 this row */
+            1_247, /* Re-aim (merge-w25-audit-sched): 1_246 -> 1_247 */
+            /* Re-aim (merge-rev-corr-u31-rev1): 1_245 -> 1_246 */ /* Re-aim (merge-w25-audit-iommu): 1_244 -> 1_245 */ /* Re-aim (w25-audit-iommu): 1_243 pre-lane +1 this row */
             "TRACK-U row census"
         );
         let lib = read_anchor(LIB);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_460, /* Re-aim (merge-rev-corr-u31-rev1): 1_459 -> 1_460 */ /* Re-aim (merge-w25-audit-iommu): 1_458 -> 1_459 */ /* Re-aim (w25-audit-iommu): 1_457 pre-lane +1 this decl */
+            1_461, /* Re-aim (merge-w25-audit-sched): 1_460 -> 1_461 */
+            /* Re-aim (merge-rev-corr-u31-rev1): 1_459 -> 1_460 */ /* Re-aim (merge-w25-audit-iommu): 1_458 -> 1_459 */ /* Re-aim (w25-audit-iommu): 1_457 pre-lane +1 this decl */
             "pub mod decl census"
         );
         let src =
@@ -359,7 +361,8 @@ mod tests {
         assert_eq!(mine, 7, "5 defect pins + 2 self-referential needles");
         assert_eq!(
             sites,
-            1_548 + mine, /* Re-aim (merge-rev-corr-u31-rev1): base 1_539 -> 1_548 (+9) */ /* Re-aim (merge-w25-audit-iommu): base 1_532 -> 1_539 (+7 sibling pin occurrences) */
+            1_562 + mine, /* Re-aim (merge-w25-audit-sched): base 1_548 -> 1_562 (+14) */
+            /* Re-aim (merge-rev-corr-u31-rev1): base 1_539 -> 1_548 (+9) */ /* Re-aim (merge-w25-audit-iommu): base 1_532 -> 1_539 (+7 sibling pin occurrences) */
             "defect-site census drifted"
         );
         assert_eq!(dir_loc("kernel/src"), 174_805, "kernel/src total loc");
