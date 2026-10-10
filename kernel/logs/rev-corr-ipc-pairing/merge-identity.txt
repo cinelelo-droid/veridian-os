@@ -1,0 +1,44 @@
+=== merge identity: parents ===
+95dfc054d1535d72b113f5fcd65aeae0c25af0d6 67da4698b4bd9603714c23ff6e68cee4937c44de 23c5b71513532df9a5461c1d379f7c4444a74759
+=== merge-base(LANE_TIP, FIRST_PARENT) ===
+a4e1f78b8301be2f5ea83862b033a3d8731ee0a3
+=== tip->merge kernel/src delta (EMPTY expected) ===
+(end -- empty above = clean)
+=== lane kernel/src delta vs merge-base (4 heal files) ===
+kernel/src/arch/x86_64/syscall.rs
+kernel/src/sched/mod.rs
+kernel/src/sched/tcb.rs
+kernel/src/syscall/mod.rs
+=== tip->merge full delta (26 files, all records surfaces) ===
+.gitignore
+TRACK-U-NATIVE-USERLAND.md
+docs/ring0/R0_14_TCB_STATEMENT.md
+docs/tracku/AUDIT_FINDINGS.md
+docs/tracku/AUDIT_SPACE_DOORS.md
+kernel/logs/audit-space-doors/census.txt
+kernel/logs/audit-space-doors/sites.txt
+kernel/logs/audit-space-doors/suite.log
+kernel/logs/solo-integration/audit-space-doors.cmd.txt
+kernel/tests/r01a-host/src/lib.rs
+kernel/tests/r01a-host/src/r_audit_ipc_threads.rs
+kernel/tests/r01a-host/src/r_audit_space_doors.rs
+kernel/tests/r01a-host/src/r_corr_w25_fix_cap_lifecycle_rev.rs
+kernel/tests/r01a-host/src/r_corr_w25_fix_vmx_worldswitch_rev.rs
+kernel/tests/r01a-host/src/r_corr_w25_ipc_doors.rs
+kernel/tests/r01a-host/src/r_corr_w25_ipc_pairing.rs
+kernel/tests/r01a-host/src/r_corr_w25_lsr_doccell.rs
+kernel/tests/r01a-host/src/r_fix_w25_ipc_threads.rs
+kernel/tests/r01a-host/src/r_rev_audit_ipc_threads.rs
+kernel/tests/r01a-host/src/r_rev_corr_pmm_cdt.rs
+kernel/tests/r01a-host/src/r_rev_fix_cap_lifecycle.rs
+kernel/tests/r01a-host/src/r_rev_fix_ipc_threads.rs
+kernel/tests/r01a-host/src/r_rev_fix_pmm_cdt.rs
+kernel/tests/r01a-host/src/r_rev_fix_vmx_worldswitch.rs
+kernel/tests/r01a-host/src/r_rev_w25_fix_loader_spawn.rs
+kernel/tests/r01a-host/src/r_u31.rs
+=== lane surfaces byte-identical lane->merge ===
+SAME docs/tracku/CORR_W25_IPC_PAIRING.md
+SAME docs/tracku/REV_AUDIT_IPC_THREADS.md
+SAME docs/tracku/REV_FIX_IPC_THREADS.md
+SAME kernel/logs/corr-w25-ipc-pairing
+SAME kernel/logs/solo-integration/corr-w25-ipc-pairing.cmd.txt

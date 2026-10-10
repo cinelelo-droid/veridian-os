@@ -1,0 +1,21 @@
+=== defect flips: subject pin defect asserts verbatim + green via real literals ===
+kernel/tests/r01a-host/src/r_rev_audit_ipc_threads.rs:645:    fn defect_m_itarev1_fastpath_reply_owed_gated() {
+kernel/tests/r01a-host/src/r_rev_fix_ipc_threads.rs:638:    fn defect_rev1_displaced_waiter_never_woken() {
+kernel/tests/r01a-host/src/r_rev_fix_ipc_threads.rs:655:    fn defect_rev2_fastpath_install_ungated() {
+kernel/tests/r01a-host/src/r_rev_fix_ipc_threads.rs:704:    fn defect_rev4_displaced_resolve_no_generation() {
+
+=== live literals the defect pins needle ===
+kernel/src/arch/x86_64/syscall.rs:658:        if !receiver_entry.tcb.reply_owed.is_none() {
+kernel/src/syscall/mod.rs:194:                if tcb.reply_owed.is_none() {
+kernel/src/syscall/mod.rs:243:        if tcb.reply_owed.is_none() {
+kernel/src/syscall/mod.rs:282:            if tcb.reply_thread == Some(server_idx) && tcb.generation == displaced_gen {
+kernel/src/syscall/mod.rs:294:            scheduler::unblock_thread_if_generation(idx, generation);
+kernel/src/syscall/mod.rs:1049:                    scheduler::unblock_thread_if_generation(receiver.idx, receiver.generation);
+kernel/src/syscall/mod.rs:1229:                            scheduler::unblock_thread_if_generation(sender_idx, sender.generation);
+kernel/src/syscall/mod.rs:1283:                            scheduler::unblock_thread_if_generation(sender_idx, sender.generation);
+
+=== ledger MERGED stamps at tip ===
+666:| F-ITA-REV-1 | M | the F-IT-2 heal covers only the slowpath: the `rax==33` SYS_CALL fastpath pa
+673:| F-IT-REV-1 | m | the displaced reply-waiter is torn but never woken: `resolve_displaced_reply_
+674:| F-IT-REV-2 | m | the universal "every reply_owed install rides gate_reply_owed" claim fails on
+676:| F-IT-REV-4 | m | `resolve_displaced_reply_debt` carries no generation check on the displaced i

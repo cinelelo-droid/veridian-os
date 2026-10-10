@@ -1,0 +1,95 @@
+=== F-ITA-REV-1/F-IT-REV-2: fastpath busy-debt gate (arch/x86_64/syscall.rs) ===
+598:        let mut cap_space = match crate::cap::space::CAP_SPACE.try_lock() {
+632:        let mut receiver_lock = match THREADS[receiver_idx].try_lock() {
+658:        if !receiver_entry.tcb.reply_owed.is_none() {
+688:        let mut q = match crate::sched::scheduler::CORE_QUEUES[cpu as usize].try_lock() {
+694:            .pop_recv_already_locked(receiver_idx, receiver_entry)
+702:        // try_lock only: current+receiver locks are already held, so a
+708:                if let Some(mut head_guard) = THREADS[head_idx].try_lock() {
+743:        receiver_entry.tcb.reply_owed = Some(current_idx);
+744:        receiver_entry.tcb.reply_owed_gen = current_entry.tcb.generation;
+776:        // (the in-queue helper's own try_lock would fail on the held
+913:        let mut client_lock = match THREADS[reply_idx].try_lock() {
+1000:        let mut cap_space = match crate::cap::space::CAP_SPACE.try_lock() {
+
+=== F-IT-REV-1: resolve collects + unblocks post-hold (syscall/mod.rs :278-296) ===
+    fn resolve_displaced_reply_debt(server_idx: usize, displaced: (usize, u64)) {
+        let (displaced_idx, displaced_gen) = displaced;
+        let mut woken = None;
+        scheduler::with_tcb_mut(displaced_idx, |tcb| {
+            if tcb.reply_thread == Some(server_idx) && tcb.generation == displaced_gen {
+                tcb.reply_thread = None;
+                tcb.ipc_deadline = 0;
+                if tcb.pending_ipc.is_none() {
+                    tcb.ipc_reply_lost = true;
+                }
+                if tcb.state == ThreadState::BlockedOnReceive {
+                    woken = Some((displaced_idx, tcb.generation));
+                }
+            }
+        });
+        if let Some((idx, generation)) = woken {
+            scheduler::unblock_thread_if_generation(idx, generation);
+        }
+    }
+
+=== unblock_thread_if_generation -> inner -> in-hold gen re-verify ===
+pub fn unblock_thread_if_generation(thread_idx: usize, generation: u64) {
+    unblock_thread_inner(thread_idx, Some(generation));
+}
+
+/// w25-sys2-atomicity (F-SYS2-5): stamp-checked unblock -- the
+/// refused-sender sweep dequeues by index and carries no
+/// generation, so the wake pins the per-incarnation
+/// `pending_send_error` stamp the sweep itself installed
+            // w25-ipc-signal-gen (F-TCB-DEEP-1): incarnation re-check
+            // under the hold that flips the state -- a slot
+            // recycled between the deferred mark and this wake is a
+            // different thread, and the stale wake drops in place.
+            if let Some(expected_gen) = expected_generation {
+                if entry.tcb.generation != expected_gen {
+                    break;
+                }
+            }
+            // w25-sys2-atomicity (F-SYS2-5): extra admit predicate
+            // (e.g. the refused-stamp re-check) rides the same hold
+            // -- a stale wake drops in place beside the gen check.
+            if !admit(&entry.tcb) {
+
+=== F-IT-REV-4: reply_owed_gen field + gate both arms + resolve re-verify ===
+379:    pub reply_owed_gen: u64,
+    fn gate_reply_owed(
+        tcb: &mut crate::sched::tcb::Tcb,
+        client_idx: usize,
+        client_gen: u64,
+    ) -> Option<(usize, u64)> {
+        if tcb.reply_owed.is_none() {
+            tcb.reply_owed = Some(client_idx);
+            tcb.reply_owed_gen = client_gen;
+            None
+        } else {
+            let prev = tcb.reply_owed.replace(client_idx);
+            let prev_gen = tcb.reply_owed_gen;
+            tcb.reply_owed_gen = client_gen;
+            match prev {
+                Some(i) if i == client_idx => None,
+                Some(i) => Some((i, prev_gen)),
+                None => None,
+            }
+        }
+=== install census: every .reply_owed = Some is stamped install or reply_idx restore ===
+kernel/src/arch/x86_64/syscall.rs:743:        receiver_entry.tcb.reply_owed = Some(current_idx);
+kernel/src/arch/x86_64/syscall.rs:1341:            current_entry.tcb.reply_owed = Some(next_client_idx);
+kernel/src/sched/mod.rs:444:        t.reply_owed = Some(slot);
+kernel/src/sched/mod.rs:545:            tcb.reply_owed = Some(me);
+kernel/src/syscall/mod.rs:195:                    tcb.reply_owed = Some(pending.sender_idx);
+kernel/src/syscall/mod.rs:244:            tcb.reply_owed = Some(client_idx);
+kernel/src/syscall/mod.rs:1321:                                tcb.reply_owed = Some(sender_idx);
+21
+=== reply_owed_gen confined to 4 machinery files ===
+kernel/src/arch/x86_64/syscall.rs
+kernel/src/sched/tcb.rs
+kernel/src/sched/mod.rs
+kernel/src/syscall/mod.rs
+=== reply_owed = None clears ===
+7

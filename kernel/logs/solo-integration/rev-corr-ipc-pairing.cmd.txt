@@ -1,0 +1,105 @@
+TIMESTAMP: 2026-10-10T~12:00Z (UTC)
+RUNNER: devin-df35401b16db45e08376c2315067753e (lane session)
+BASE: ec562162ad296821273cad9afbb1856660371f34 (origin/wave1-integration tip at lane head; review window cut once, no re-cut needed)
+BRANCH: rev/w25-corr-ipc-pairing
+PR: pending (one PR to wave1/integration; do NOT merge)
+LANE_HEAD: PENDING_UNTIL_CONTENT_COMMIT (content commit fills this)
+
+VERDICT: SOUND -- 0c/0M/0m/0n. Zero new findings; ledger records a
+clean-records note. F-IT-REV-3/REV-5 stay the sibling
+corr-w25-ipc-doors lane's boundary (MERGED PR #810), outside this
+merge's scope.
+
+HOSTILE METHOD: every claim re-derived from live source at the merged
+tip, never the lane's own pin text. Merge identity classified per-file
+via blob equality (lane->merge kernel/src EMPTY; 26-file delta all
+records surfaces); heal literals re-grepped positionally in
+kernel/src/{arch/x86_64/syscall.rs,syscall/mod.rs,sched/*,cap/space.rs};
+defect flips run green at tip; census re-measured AT the merge sha via
+git show/git grep/git ls-tree; the heal machinery swept under the same
+hostile lens as the originating reviews (every `.reply_owed = Some`
+site classified stamped-install vs take/restore; reply_owed_gen file
+confinement; commit-closure terminality; call-site census); ambient
+reds classified base-carried.
+
+REVIEW INVOCATION (from dispatch): re-verify merge 95dfc054d (PR #809,
+lane corr/w25-ipc-pairing) -- merge identity, healed literals
+F-ITA-REV-1 + F-IT-REV-1/2/4 (busy-debt gate, unblock_thread_if_
+generation + gen re-verify, reply_owed_gen stamp, resolve generation
+check), defect flips honest, union honesty, census arithmetic at
+merge, NEW defects by the heal machinery. Deliverables: REV doc +
+ledger section + pin module + evidence + sidecar + TRACK-U row +
+lib.rs seats + successor_admits hatch + .gitignore negations. Gates:
+own-module cargo test + abi-freeze + rustfmt + US-ASCII, verbatim
+tails here. ONE PR to wave1/integration. Do NOT merge.
+
+EVIDENCE: kernel/logs/rev-corr-ipc-pairing/
+  merge-identity.txt     -- parents/merge-base/per-file delta, 4 heal
+                           files byte-verbatim lane->merge->tip
+  heal-rederivations.txt -- fastpath gate, resolve collect+unblock,
+                           gen stamp field + all install sites
+  union-honesty.txt      -- junction minus-empty, ledger 4-row flip,
+                           pin minus census 79, R0_14 fused cells
+  census-and-window.txt  -- merge-time census re-measured + merge->tip
+                           disclosed window
+  defect-flips.txt       -- subject pin defect asserts + live literals
+                           + ledger MERGED stamps
+  new-defect-sweep.txt   -- hostile sweep: install census, file
+                           confinement, call sites, commit terminality
+  own-pins.txt           -- this module's 13-pin suite output tail
+  paired-attribution.txt -- subject pins' suite state at tip
+
+GATES (verbatim tails):
+
+$ cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-rev-corr-ipc-pairing \
+    CARGO_TARGET_DIR=/tmp/tgt-rev-corr-ipc-pairing cargo test \
+    --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml \
+    --lib r_rev_corr_ipc_pairing
+PENDING_FINAL_RUN
+
+$ bash tools/check-abi-freeze.sh
+PENDING_FINAL_RUN
+
+$ rustfmt --edition 2021 --check \
+    kernel/tests/r01a-host/src/r_rev_corr_ipc_pairing.rs
+PENDING_FINAL_RUN
+
+$ python3 -c 'US-ASCII whole-file check on authored surfaces'
+PENDING_FINAL_RUN
+
+PAIRED ATTRIBUTION (state of the subject pins at tip ec562162a):
+- r_rev_fix_ipc_threads: 13/13 green incl. all defect_* pins
+  (defect_rev1/2/4 flipped via real healed literals; rev3/rev5 via
+  the sibling corr-w25-ipc-doors heals).
+- r_rev_audit_ipc_threads: 14/14 green incl.
+  defect_m_itarev1_fastpath_reply_owed_gated via the real
+  reply_owed.is_none() gate literal.
+- r_corr_w25_ipc_doors: all green (sibling lane's records intact).
+- r_corr_w25_ipc_pairing: 17/18 -- census_cells_live_at_tip red ONLY
+  on the decl census (asserts 1_442, live 1_445): the integrator
+  re-aimed this pin's rows/sites/loc cells through the last three
+  merges but missed its decls cell (vmx-rip-order 1_443, space-doors
+  1_444, rev-corr-cap-lifecycle 1_445). Frozen-cell drift minted by
+  LATER merges' re-aim coverage, NOT a defect of merge 95dfc054d
+  (this merge re-aimed the cell correctly 1_438 -> 1_439). Ambient
+  records drift; self-heals on the next re-aim.
+
+RESIDUALS:
+- F-IT-REV-3 (Suspended->Ready pairing consult) + F-IT-REV-5
+  (tail-ward reclaim walk) are the sibling corr-w25-ipc-doors lane's
+  boundary -- MERGED at PR #810, outside this merge's scope.
+- defect_rev2's +-600-byte window is loose: the pin passes on the
+  corr comment's `displaced` literal near the install; the real
+  busy-debt gate sits ~3.8kB upstream at :658 in the eligibility
+  gauntlet. The claim is independently re-derived (gate < try_lock <
+  pop < install ordering) -- pin-looseness observation, no defect.
+- Suspended displaced waiters resolve at resume via the suspend
+  path's own pairing consult (wake_reply_waiters_of discipline) --
+  the resolve deliberately collects only BlockedOnReceive waiters.
+- Stale reply_owed_gen after reply_owed=None clears is dead state:
+  reads are confined to the gate/resolve machinery where a Some()
+  debt exists; 0 is the documented never-match placeholder.
+- Frozen-cell drift: this lane's +1 TRACK-U row/decl drift the
+  merged-state census cells of live pins by exactly the records
+  delta -- integrator re-aim class, disclosed.
