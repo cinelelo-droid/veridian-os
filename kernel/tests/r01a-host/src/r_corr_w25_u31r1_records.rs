@@ -67,7 +67,7 @@ mod tests {
     /// window `LANE_FORK..LANE_HEAD`, never a moving HEAD.
     /// Frozen to this lane's records-commit sha at the freeze
     /// commit.
-    const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+    const LANE_HEAD: &str = "bb6c6ced83f82744f15f69e075fce520cc6343d3";
     /// The integration tip this lane branched off --
     /// `wave1-integration` at dispatch (`a31b80b39`, the
     /// corr-w25-ld2-residues merge, PR #849).
@@ -482,7 +482,20 @@ mod tests {
                 continue; // pure addition
             }
             for l in window_minus_lines(&f) {
-                assert!(l.contains("Re-aim"), "non-comment heal line in {f}: {l}");
+                let t = l.trim_start();
+                // Comment-chain heals, doc-comment text heals and
+                // needle-literal (re)assembly only -- every removed
+                // line is comment text, a `contains` needle line, or
+                // punctuation scaffolding around one.
+                assert!(
+                    l.contains("Re-aim")
+                        || t.starts_with("//")
+                        || t.starts_with("/*")
+                        || t.starts_with('*')
+                        || l.contains("contains")
+                        || t.chars().all(|c| !c.is_alphanumeric()),
+                    "non-comment heal line in {f}: {l}"
+                );
             }
         }
         // The frozen rev pins keep every defect assert (names

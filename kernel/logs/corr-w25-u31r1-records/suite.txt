@@ -1,25 +1,15 @@
+
+warning: `r01a-host-invariants` (lib test) generated 1159 warnings (5 duplicates) (run `cargo fix --lib -p r01a-host-invariants --tests` to apply 220 suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.04s
+     Running unittests src/lib.rs (tgt-u31r1rec/debug/deps/r01a_host_invariants-81451e8bb74b7de2)
+
+running 6 tests
+test r_corr_w25_u31r1_records::tests::ledger_rows_assigned ... ok
+test r_corr_w25_u31r1_records::tests::healed_literal_rederivations ... ok
+test r_corr_w25_u31r1_records::tests::corr_bookkeeping ... ok
+test r_corr_w25_u31r1_records::tests::correction_window_scope ... ok
+test r_corr_w25_u31r1_records::tests::live_census_cells ... ok
 test r_corr_w25_u31r1_records::tests::ld2b_reaim_chains_cleaned ... ok
 
-failures:
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 15427 filtered out; finished in 0.33s
 
----- r_corr_w25_u31r1_records::tests::correction_window_scope stdout ----
-
-thread 'r_corr_w25_u31r1_records::tests::correction_window_scope' (17900) panicked at src/r_corr_w25_u31r1_records.rs:466:9:
-assertion `left != right` failed: freeze LANE_HEAD after the records commit
-  left: "PENDING_UNTIL_CONTENT_COMMIT"
- right: "PENDING_UNTIL_CONTENT_COMMIT"
-note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
-
----- r_corr_w25_u31r1_records::tests::corr_bookkeeping stdout ----
-
-thread 'r_corr_w25_u31r1_records::tests::corr_bookkeeping' (17899) panicked at src/r_corr_w25_u31r1_records.rs:648:13:
-gate evidence missing: kernel/logs/corr-w25-u31r1-records/rev-flip.txt
-
-
-failures:
-    r_corr_w25_u31r1_records::tests::corr_bookkeeping
-    r_corr_w25_u31r1_records::tests::correction_window_scope
-
-test result: FAILED. 4 passed; 2 failed; 0 ignored; 0 measured; 15427 filtered out; finished in 0.32s
-
-error: test failed, to rerun pass `--lib`
