@@ -1,0 +1,42 @@
+w25-audit-loader -- defect sites (verbatim literals at base a8940050c)
+
+F-LD2-1 (m) initramfs phys window, no provenance check:
+  kernel/src/loader/mod.rs:329-341 honest_len closure:
+    let len = size.checked_add(PAGE_SIZE - 1)? / PAGE_SIZE * PAGE_SIZE;
+    let phys_end = phys_start.checked_add(len)?;
+    let va_end = INITRAMFS_USER_VA.checked_add(len)?;
+    if phys_end <= (1u64 << 52) && va_end <= window_top { Some(len) } else { None }
+  kernel/src/loader/mod.rs:349-360 install legs:
+    let tar_flags = PageFlags::PRESENT | PageFlags::USER | PageFlags::NO_EXECUTE;
+    map_page(VirtAddr(INITRAMFS_USER_VA + mapped * PAGE_SIZE),
+             PhysAddr::new(phys_start + mapped * PAGE_SIZE), tar_flags)
+
+F-LD2-2 (n) no user-VA lower bound:
+  kernel/src/loader/elf.rs:271  if start_vaddr >= USER_SPACE_LIMIT {
+  kernel/src/loader/elf.rs:277  if end_vaddr > USER_SPACE_LIMIT {
+  kernel/src/loader/elf.rs:299  vaddr_overlaps_reserved covers only
+       TELEMETRY_USER_VA / INVENTORY_MAP_VADDR / INITRAMFS_USER_VA /
+       USER_STACK_TOPS bands / component stack band
+  kernel/src/loader/elf.rs:448  if header.e_entry >= USER_SPACE_LIMIT {
+
+F-LD2-3 (m) spawn call boundaries trust BootInfo geometry:
+  kernel/src/main.rs:1876-1881 (component-manifest leg):
+    let base = (start as u64).checked_add(mm::address::DIRECT_MAP_OFFSET)
+        .expect("[CM] initramfs physical address overflow");
+    let initramfs = unsafe { core::slice::from_raw_parts(base as *const u8, size as usize) };
+  kernel/src/main.rs:1958-1967 (legacy leg):
+    panic!("[KERN] initrd physical address overflow with direct map offset");
+    let initrd_data = unsafe { core::slice::from_raw_parts(direct_ptr, initrd_size as usize) };
+
+F-LD2-4 (n) install refusal orphans armed components:
+  kernel/src/component/consumer.rs:152-159:
+    if registry.is_some() { return Err(set); }
+    *registry = Some(set);
+  kernel/src/main.rs:1912-1914:
+    Err(_) => { kprintln!("[CM] component registry install refused") }
+
+F-LD2-5 (n) ustar prefix-blind name compare:
+  kernel/src/component/ustar.rs:69-74:
+    let name_len = header[0..100].iter().position(|&b| b == 0).unwrap_or(100);
+    if &header[0..name_len] == name.as_bytes() { if found.is_some() { return None; } ... }
+    (prefix field header[345..500] never consulted)

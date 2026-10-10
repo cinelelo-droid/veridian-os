@@ -749,13 +749,13 @@ fn census_cells_live() {
     let tu = read_anchor(TRACK_U);
     assert_eq!(
         tu.lines().filter(|l| l.starts_with("| ")).count(),
-        1_243, /* Re-aim (merge-corr-w25-u31-rev1): +1 END row */ /* Re-aim (merge-rev-corr-lsr-rev1): +3 rows (own + 2 newer lanes) */ /* Re-aim (rev-corr-lsr-rev1): +1 lane END row since pin-point */
+        1_244, /* Re-aim (merge-w25-audit-loader): +1 END row */ /* Re-aim (merge-corr-w25-u31-rev1): +1 END row */ /* Re-aim (merge-rev-corr-lsr-rev1): +3 rows (own + 2 newer lanes) */ /* Re-aim (rev-corr-lsr-rev1): +1 lane END row since pin-point */
         "TRACK-U `| ` row census drifted"
     );
     let lib = read_anchor(LIB_RS);
     assert_eq!(
         lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-        1_457, /* Re-aim (merge-corr-w25-u31-rev1): +1 END decl */ /* Re-aim (merge-rev-corr-lsr-rev1): +3 decls (own + 2 newer lanes) */ /* Re-aim (rev-corr-lsr-rev1): +1 lane END decl since pin-point */
+        1_458, /* Re-aim (merge-w25-audit-loader): +1 END decl */ /* Re-aim (merge-corr-w25-u31-rev1): +1 END decl */ /* Re-aim (merge-rev-corr-lsr-rev1): +3 decls (own + 2 newer lanes) */ /* Re-aim (rev-corr-lsr-rev1): +1 lane END decl since pin-point */
         "pub mod decl census drifted"
     );
     let mine = read_anchor(PIN_RS).matches("fn defect_").count();
@@ -773,7 +773,7 @@ fn census_cells_live() {
         }
         s
     };
-    assert_eq!(sites, 1_524 + mine, "defect_ site census drifted"); /* Re-aim (merge-rev-corr-lsr-rev1): base 1_506 -> 1_524 (+18 sibling pin occurrences) */
+    assert_eq!(sites, 1_531 + mine, /* Re-aim (merge-w25-audit-loader): base 1_524 -> 1_531 (+7) */ "defect_ site census drifted"); /* Re-aim (merge-rev-corr-lsr-rev1): base 1_506 -> 1_524 (+18 sibling pin occurrences) */
     assert_eq!(dir_loc("kernel/src"), 174_805, "kernel/src dir_loc drifted");
 }
 
@@ -855,7 +855,8 @@ fn rev_corr_bookkeeping_and_ascii() {
     let tu = read_anchor(TRACK_U);
     let tail = tu.lines().last().unwrap_or("");
     assert!( /* Re-aim (merge-corr-w25-u31-rev1): newer lane END row appended after mine */
-        tail.starts_with("| rev-corr-lsr-rev1 |") || tail.starts_with("| corr-w25-u31-rev1 |"),
+        tail.starts_with("| rev-corr-lsr-rev1 |") || tail.starts_with("| corr-w25-u31-rev1 |")
+            || tail.starts_with("| audit-w25-loader |"), /* Re-aim (merge-w25-audit-loader): newer lane END row */
         "TRACK-U END row"
     );
     assert!(
@@ -878,7 +879,14 @@ fn rev_corr_bookkeeping_and_ascii() {
     // new | F- rows minted -- SOUND).
     let ledger = read_anchor(AUDIT_FINDINGS);
     let sec = pos(&ledger, "### rev-corr-lsr-rev1 findings");
-    let tail = &ledger[sec..];
+    // Re-aim (merge-w25-audit-loader): bound the scan to this
+    // section -- newer sections mint their own finding rows.
+    let tail_full = &ledger[sec..];
+    let end = tail_full[1..]
+        .find("### ")
+        .map(|i| i + 1)
+        .unwrap_or(tail_full.len());
+    let tail = &tail_full[..end];
     assert!(tail.contains("Clean-records note"));
     assert!(
         !tail.lines().any(|l| l.starts_with("| F-")),

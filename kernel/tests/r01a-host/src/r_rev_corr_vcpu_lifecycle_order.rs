@@ -759,13 +759,13 @@ fn census_cells_live() {
     let tu = read_anchor(TRACK_U);
     assert_eq!(
         tu.lines().filter(|l| l.starts_with("| ")).count(),
-        1_243, /* Re-aim (merge-corr-w25-u31-rev1): +1 END row */ /* Re-aim (merge-rev-corr-lsr-rev1): +1 END row */ /* Re-aim (merge-rev-corr-space-doors): +1 END row */ /* Re-aim (merge-rev-corr-pmm-freedoc): +1 END row */ /* Re-aim (merge-rev-corr-vmx-rip-order): +1 END row */ /* Re-aim (merge-rev-corr-vcpu-lifecycle-order): +1 lane END row since pin-point */
+        1_244, /* Re-aim (merge-w25-audit-loader): +1 END row */ /* Re-aim (merge-corr-w25-u31-rev1): +1 END row */ /* Re-aim (merge-rev-corr-lsr-rev1): +1 END row */ /* Re-aim (merge-rev-corr-space-doors): +1 END row */ /* Re-aim (merge-rev-corr-pmm-freedoc): +1 END row */ /* Re-aim (merge-rev-corr-vmx-rip-order): +1 END row */ /* Re-aim (merge-rev-corr-vcpu-lifecycle-order): +1 lane END row since pin-point */
         "TRACK-U `| ` row census drifted"
     );
     let lib = read_anchor(LIB_RS);
     assert_eq!(
         lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-        1_457, /* Re-aim (merge-corr-w25-u31-rev1): +1 END decl */ /* Re-aim (merge-rev-corr-lsr-rev1): +1 END decl */ /* Re-aim (merge-rev-corr-space-doors): +1 END decl */ /* Re-aim (merge-rev-corr-pmm-freedoc): +1 END decl */ /* Re-aim (merge-rev-corr-vmx-rip-order): +1 END decl */ /* Re-aim (merge-rev-corr-vcpu-lifecycle-order): +1 lane END decl since pin-point */
+        1_458, /* Re-aim (merge-w25-audit-loader): +1 END decl */ /* Re-aim (merge-corr-w25-u31-rev1): +1 END decl */ /* Re-aim (merge-rev-corr-lsr-rev1): +1 END decl */ /* Re-aim (merge-rev-corr-space-doors): +1 END decl */ /* Re-aim (merge-rev-corr-pmm-freedoc): +1 END decl */ /* Re-aim (merge-rev-corr-vmx-rip-order): +1 END decl */ /* Re-aim (merge-rev-corr-vcpu-lifecycle-order): +1 lane END decl since pin-point */
         "pub mod decl census drifted"
     );
     let mine = read_anchor(PIN_RS).matches("fn defect_").count();
@@ -783,7 +783,7 @@ fn census_cells_live() {
         }
         s
     };
-    assert_eq!(sites, 1_523 + mine, /* Re-aim (merge-rev-corr-lsr-rev1): base 1_515 -> 1_523 (+8) */ /* Re-aim (merge-rev-corr-space-doors): base 1_508 -> 1_515 (+7) */ /* Re-aim (merge-rev-corr-pmm-freedoc): base 1_503 -> 1_508 (+5 r_rev_corr_pmm_freedoc pin occurrences) */ "defect_ site census drifted"); /* Re-aim (merge-rev-corr-vmx-rip-order): base 1_497 -> 1_503 (+6 r_rev_corr_vmx_rip_order pin occurrences) */
+    assert_eq!(sites, 1_530 + mine, /* Re-aim (merge-w25-audit-loader): base 1_523 -> 1_530 (+7) */ /* Re-aim (merge-rev-corr-lsr-rev1): base 1_515 -> 1_523 (+8) */ /* Re-aim (merge-rev-corr-space-doors): base 1_508 -> 1_515 (+7) */ /* Re-aim (merge-rev-corr-pmm-freedoc): base 1_503 -> 1_508 (+5 r_rev_corr_pmm_freedoc pin occurrences) */ "defect_ site census drifted"); /* Re-aim (merge-rev-corr-vmx-rip-order): base 1_497 -> 1_503 (+6 r_rev_corr_vmx_rip_order pin occurrences) */
     assert_eq!(dir_loc("kernel/src"), 174_805, "kernel/src dir_loc drifted");
 }
 
@@ -873,7 +873,8 @@ fn rev_corr_bookkeeping_and_ascii() {
             || tail.starts_with("| rev-corr-pmm-freedoc |")
             || tail.starts_with("| rev-corr-space-doors |")
             || tail.starts_with("| rev-corr-lsr-rev1 |")
-            || tail.starts_with("| corr-w25-u31-rev1 |"), /* Re-aim (merge-corr-w25-u31-rev1): newer lane END row */
+            || tail.starts_with("| corr-w25-u31-rev1 |")
+            || tail.starts_with("| audit-w25-loader |"), /* Re-aim (merge-w25-audit-loader): newer lane END row */
         "TRACK-U END row"
     );
     assert!(

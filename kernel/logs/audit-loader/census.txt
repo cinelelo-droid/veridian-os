@@ -1,0 +1,18 @@
+w25-audit-loader -- live census re-measured at lane base a8940050c
+(with this lane's own admits where noted)
+
+SCOPE (7 files, wc_loc recipe = '\n' count +1 unterminated):
+  kernel/src/loader/elf.rs                    466
+  kernel/src/loader/mod.rs                    477
+  kernel/src/loader/inventory.rs               89
+  kernel/src/loader/inventory_fill.rs         158
+  kernel/src/component/consumer.rs          1,806
+  kernel/src/component/ustar.rs               165
+  kernel/src/component/collection.rs          241
+  total                                     3,402
+
+TRACK-U '| ' rows (BASE+mine):                    1,242
+lib.rs 'pub mod ' decls (BASE+mine):              1,456
+'fn defect_' sites dir-wide (BASE+mine(7)):       1,531
+kernel/src dir_loc:                           174,805
+kernel/src/arch dir_loc:                       21,661

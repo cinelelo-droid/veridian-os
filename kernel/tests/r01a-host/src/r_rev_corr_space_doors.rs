@@ -1158,13 +1158,13 @@ mod r_rev_corr_space_doors {
         let tracker = read_anchor(TRACKER);
         let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
         assert_eq!(
-            rows, 1_243, /* Re-aim (merge-corr-w25-u31-rev1): 1_242 -> 1_243 */ /* Re-aim (merge-rev-corr-lsr-rev1): 1_241 -> 1_242 */ /* Re-aim (merge-rev-corr-space-doors): 1_238 -> 1_241 (+3 newer END rows incl. own) */
+            rows, 1_244, /* Re-aim (merge-w25-audit-loader): 1_243 -> 1_244 */ /* Re-aim (merge-corr-w25-u31-rev1): 1_242 -> 1_243 */ /* Re-aim (merge-rev-corr-lsr-rev1): 1_241 -> 1_242 */ /* Re-aim (merge-rev-corr-space-doors): 1_238 -> 1_241 (+3 newer END rows incl. own) */
             "TRACK-U row census drifted -- expected +1 rev-corr row over lane base 1_237"
         );
         let lib = read_anchor(LIB_RS);
         let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
         assert_eq!(
-            decls, 1_457, /* Re-aim (merge-corr-w25-u31-rev1): 1_456 -> 1_457 */ /* Re-aim (merge-rev-corr-lsr-rev1): 1_455 -> 1_456 */ /* Re-aim (merge-rev-corr-space-doors): 1_452 -> 1_455 (+3 newer END decls incl. own) */
+            decls, 1_458, /* Re-aim (merge-w25-audit-loader): 1_457 -> 1_458 */ /* Re-aim (merge-corr-w25-u31-rev1): 1_456 -> 1_457 */ /* Re-aim (merge-rev-corr-lsr-rev1): 1_455 -> 1_456 */ /* Re-aim (merge-rev-corr-space-doors): 1_452 -> 1_455 (+3 newer END decls incl. own) */
             "lib.rs decl census drifted -- expected +1 rev-corr decl over lane base 1_451"
         );
         let mut sites = 0usize;
@@ -1188,7 +1188,7 @@ mod r_rev_corr_space_doors {
              merge-time git-grep needle + its comment + the sites-loop \
              needle + the self-count needle + this assert's message literal"
         );
-        assert_eq!(sites, 1_525 + mine, /* Re-aim (merge-rev-corr-lsr-rev1): base 1_517 -> 1_525 (+8) */ /* Re-aim (merge-rev-corr-space-doors): base 1_497 -> 1_517 (+20 sibling pin occurrences) */ "defect-site census drifted");
+        assert_eq!(sites, 1_532 + mine, /* Re-aim (merge-w25-audit-loader): base 1_525 -> 1_532 (+7) */ /* Re-aim (merge-rev-corr-lsr-rev1): base 1_517 -> 1_525 (+8) */ /* Re-aim (merge-rev-corr-space-doors): base 1_497 -> 1_517 (+20 sibling pin occurrences) */ "defect-site census drifted");
         let loc = dir_loc(&repo_root().join("kernel/src"));
         assert_eq!(loc, 174_805, "kernel/src loc census drifted");
     }
@@ -1287,7 +1287,14 @@ mod r_rev_corr_space_doors {
         // SOUND lane: the section is a clean-records note -- no new
         // finding rows were minted by this review.
         let section_at = pos(&findings, "### rev-corr-space-doors findings");
-        let section = &findings[section_at..];
+        // Re-aim (merge-w25-audit-loader): bound the scan to this
+        // section -- newer sections mint their own finding rows.
+        let section_full = &findings[section_at..];
+        let end = section_full[1..]
+            .find("### ")
+            .map(|i| i + 1)
+            .unwrap_or(section_full.len());
+        let section = &section_full[..end];
         assert!(
             section.contains("SOUND") && !section.lines().any(|l| l.starts_with("| F-")),
             "ledger section must record the clean verdict with no new `| F-` rows"

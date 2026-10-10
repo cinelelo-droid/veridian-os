@@ -3748,3 +3748,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # corr-w25-u31-rev1 sidecar rides kernel/logs/
 # solo-integration/
 !kernel/logs/solo-integration/corr-w25-u31-rev1.cmd.txt
+!kernel/logs/audit-loader/**/*.{log,txt}
+!kernel/logs/audit-loader/**/*.log
+!kernel/logs/audit-loader/**/*.txt
+
+# solo-integration/
+!kernel/logs/solo-integration/audit-loader.cmd.txt

@@ -870,7 +870,8 @@ mod r_rev_corr_pmm_freedoc {
         let tracker = read_anchor(TRACKER);
         let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
         assert_eq!(
-            rows, 1_243, /* Re-aim (merge-corr-w25-u31-rev1): 1_242 -> 1_243 */
+            rows, 1_244, /* Re-aim (merge-w25-audit-loader): 1_243 -> 1_244 */
+            /* Re-aim (merge-corr-w25-u31-rev1): 1_242 -> 1_243 */
             /* Re-aim (merge-rev-corr-lsr-rev1): 1_241 -> 1_242 */
             /* Re-aim (merge-rev-corr-space-doors): 1_240 -> 1_241 */
             /* Re-aim (merge-rev-corr-pmm-freedoc): 1_239 -> 1_240 (own END row) */
@@ -882,7 +883,8 @@ mod r_rev_corr_pmm_freedoc {
         let lib = read_anchor(LIB_RS);
         let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
         assert_eq!(
-            decls, 1_457, /* Re-aim (merge-corr-w25-u31-rev1): 1_456 -> 1_457 */
+            decls, 1_458, /* Re-aim (merge-w25-audit-loader): 1_457 -> 1_458 */
+            /* Re-aim (merge-corr-w25-u31-rev1): 1_456 -> 1_457 */
             /* Re-aim (merge-rev-corr-lsr-rev1): 1_455 -> 1_456 */
             /* Re-aim (merge-rev-corr-space-doors): 1_454 -> 1_455 */
             /* Re-aim (merge-rev-corr-pmm-freedoc): 1_453 -> 1_454 (own END decl) */
@@ -916,8 +918,8 @@ mod r_rev_corr_pmm_freedoc {
          * (1_489 -> 1_498 class): 1_497 -> 1_506 tip. */
         assert_eq!(
             sites,
-            1_527 + mine,
-            /* Re-aim (merge-rev-corr-lsr-rev1): base 1_519 -> 1_527 (+8) */ /* Re-aim (merge-rev-corr-space-doors): base 1_512 -> 1_519 (+7) */
+            1_534 + mine,
+            /* Re-aim (merge-w25-audit-loader): base 1_527 -> 1_534 (+7) */ /* Re-aim (merge-rev-corr-lsr-rev1): base 1_519 -> 1_527 (+8) */ /* Re-aim (merge-rev-corr-space-doors): base 1_512 -> 1_519 (+7) */
             "defect-site census drifted"
         ); /* Re-aim (merge-rev-corr-pmm-freedoc): base 1_506 -> 1_512 (+6 r_rev_corr_vmx_rip_order pin occurrences) */
         let loc = dir_loc(&repo_root().join("kernel/src"));
