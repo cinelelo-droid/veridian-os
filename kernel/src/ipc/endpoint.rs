@@ -58,7 +58,60 @@ pub struct IpcEndpoint {
     /// across a dropped hold (the F-FE-2 window is gone by
     /// construction). Consumed first by every receive leg before the
     /// sender queue is consulted.
-    pending_fault: Option<FaultNotification>,
+    /// corr-w25-fix-fault-entry-rev (F-FER-6): the slot is a
+    /// `PendingFault` -- the single-slot boundary is deliberate and
+    /// now carries a displaced-record counter (see the type).
+    pending_fault: PendingFault,
+}
+
+/// corr-w25-fix-fault-entry-rev (F-FER-6): the pinned capacity of an
+/// endpoint's pending-fault record -- deliberately 1. The fault door
+/// is a one-way notify, so a bounded single slot is the documented
+/// design; raising this is a queue shape change, not a tuning knob
+/// (the receive legs' consult-first contract and the coalescing
+/// policy on `PendingFault::record` are written against the one
+/// slot).
+pub const PENDING_FAULT_CAPACITY: usize = 1;
+
+/// corr-w25-fix-fault-entry-rev (F-FER-6): the endpoint's recorded
+/// fault notification, a DELIBERATE single slot. A second
+/// `send_fault` before any receive coalesces -- the newest record is
+/// the live one (the displaced thread stays parked Faulted and its
+/// snapshot stays TCB-readable), and the displaced notification is
+/// counted on `overwritten` instead of silently dropped.
+pub struct PendingFault {
+    /// The live record -- newest wins.
+    slot: Option<FaultNotification>,
+    /// Records displaced before a receive consumed them -- the
+    /// overwrite counter that makes the deliberate coalescing
+    /// boundary observable.
+    pub overwritten: u64,
+}
+
+impl PendingFault {
+    /// Empty record (capacity `PENDING_FAULT_CAPACITY`).
+    pub const fn new() -> Self {
+        Self {
+            slot: None,
+            overwritten: 0,
+        }
+    }
+
+    /// Stamp the newest notification. A still-pending record is
+    /// displaced and counted -- the coalescing boundary is a counted
+    /// overwrite, never a silent one.
+    pub fn record(&mut self, fault: FaultNotification) {
+        if self.slot.is_some() {
+            self.overwritten += 1;
+        }
+        self.slot = Some(fault);
+    }
+
+    /// Consume the pending record -- the receive legs' consult-first
+    /// order is unchanged.
+    pub fn take(&mut self) -> Option<FaultNotification> {
+        self.slot.take()
+    }
 }
 
 /// fix-w25-fault-entry (F-FE-1): a recorded out-of-window fault
@@ -88,7 +141,7 @@ impl IpcEndpoint {
             #[cfg(feature = "pi-inheritance")]
             pi_counterpart: None,
             self_handle: ObjectHandle::NONE,
-            pending_fault: None,
+            pending_fault: PendingFault::new(),
         }
     }
 
@@ -1350,11 +1403,16 @@ impl IpcEndpoint {
             // and a second fault forward for the same endpoint simply
             // refreshes the record (the thread it names is already
             // parked Faulted — the newest notification is the live one).
+            // corr-w25-fix-fault-entry-rev (F-FER-6): the overwrite is
+            // deliberate and COUNTED -- `PendingFault::record` bumps
+            // `overwritten` when a still-unconsumed record is
+            // displaced, so a shared handler endpoint's coalescing is
+            // observable rather than silent.
             let (generation, sender_tid) = match *THREADS[sender_idx].lock() {
                 Some(ref entry) => (entry.tcb.generation, entry.tcb.tid),
                 None => (0, 0),
             };
-            self.pending_fault = Some(FaultNotification {
+            self.pending_fault.record(FaultNotification {
                 sender_idx,
                 generation,
                 sender_tid,

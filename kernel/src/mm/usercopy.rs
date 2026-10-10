@@ -243,8 +243,10 @@ pub fn copy_to_user(user_ptr: u64, src: &[u8]) -> Result<(), UserCopyError> {
     let mut error: u64 = 0;
     let len = src.len();
     let src_ptr = src.as_ptr();
-    // fix-w25-fault-entry (F-FE-9/F-FE-3): same arm-epoch and SMAP
-    // bracket contract as `copy_from_user`.
+    // fix-w25-fault-entry (F-FE-9) + corr-w25-fix-fault-entry-rev
+    // (F-FER-1): same arm-epoch contract AND same SMAP stac/clac
+    // bracket as `copy_from_user` -- the write door raises AC for the
+    // copy under SMAP now, exactly like the read door.
     let arm_epoch = USERCOPY_ARM_EPOCH.fetch_add(1, Ordering::Relaxed) + 1;
     let smap = u64::from(crate::arch::x86_64::context::smap_active());
 
@@ -286,6 +288,13 @@ pub fn copy_to_user(user_ptr: u64, src: &[u8]) -> Result<(), UserCopyError> {
             "mov rcx, {len}",
             "mov rsi, {src}",
             "mov rdi, {dst}",
+            // F-FER-1: raise AC for the copy under SMAP only -- the
+            // same bracket `copy_from_user` runs (a SMAP-less CPU
+            // would #UD on stac, so the gate stays).
+            "test {smap}, {smap}",
+            "jz 6f",
+            "stac",
+            "6:",
             "rep movsb",
 
             "2:",
@@ -301,6 +310,9 @@ pub fn copy_to_user(user_ptr: u64, src: &[u8]) -> Result<(), UserCopyError> {
             "mov qword ptr gs:[104], 0",
 
             "4:",
+            // F-FE-3/F-FER-1: drop AC on every exit -- normal (2f) and
+            // recovery (3f) alike converge here, so no path leaks
+            // AC=1 back into the kernel.
             "test {smap}, {smap}",
             "jz 7f",
             "clac",
