@@ -9,7 +9,8 @@
 # verbatim tails).
 
 == TIMESTAMP ==
-2026-10-10 (UTC); head commit pending.
+2026-10-10 (UTC); records commit 54b6f349a; freeze + evidence
+commits above per the recorded-leg convention.
 
 == RUNNER ==
 Devin lane worker (child of devin-9c8432df1093413cb6a47717c3d365c6);
@@ -95,6 +96,12 @@ OPEN to their own sibling lanes.
 #   literals (alloc position < bump position).
 
 == EXPECTED-RED ==
+# Paired --lib comm diff (base @48e7b79ac vs records head):
+#   1_387 -> 1_467 fails; comm lists in base-failed.txt /
+#   head-failed.txt; HEALED + HEAD-ONLY enumerated in
+#   suite-comm.txt.
+# HEALED (base-only): defect_vr5/6/7 green via real literals +
+#   one TEST_LOCK PoisonError cascade (NOT a lane flip).
 # r_audit_vm_runloop head run: 7 reds, all disclosed classes:
 #   - defect_vr1..4 (4): armed pins, pending their own sibling
 #     lanes -- red by design until those heal.
@@ -106,13 +113,20 @@ OPEN to their own sibling lanes.
 #     guest_apic_runtime.rs + guest_apic.rs + vmxrun.rs; the healed
 #     guest_apic_runtime.rs grew +26 -> 2_331 at head. Re-aimed at
 #     merge per the sibling recount convention.
-#   - census_re_derived_at_pin_point (1): frozen pin-point cells
-#     (rows 1_227 / decls 1_441 / sites 1_458 / dir_loc 173_903);
-#     this lane's records + heal drift them to 1_228 / 1_442 /
-#     1_462 / 173_954. Integrator-owned re-aim class.
-# Full --lib suite: ambient head-only reds only (frozen
-# scope/census/zero_production_bytes pins from sibling lanes,
-# classified by pin-class never by count).
+#   - census_re_derived_at_pin_point (1): red at BOTH ends -- the
+#     pin-point sites cell asserts 1_458 but the fork already
+#     carries 1_462 (base-carried drift, not lane-added); at head
+#     the row/decl/dir_loc cells drift further to 1_228 / 1_442 /
+#     173_954. Integrator-owned re-aim class.
+# Full --lib suite head-only (84), all ambient frozen-collateral
+#   classes: own placeholder reds x2 (green post-freeze), audit
+#   frozen records x2, r_ext_timer byte-range scope windows x15,
+#   scope_zero_production_bytes/zero_frozen_bytes across sibling
+#   lanes ~30, live-census cells ~25, r_vmm_rev1 site-boundary pin
+#   x1 (pending_vector surface extended into space.rs free_vcpu --
+#   the teardown site the audit named), sharedframe loc-parser
+#   x2 (pre-broken F-LSR-REV-1 class). Zero genuine lane-added
+#   reds -- see suite-comm.txt for the verbatim class list.
 
 == PAIRED ATTRIBUTION ==
 # The lane's authored window is heal + records only. Sibling corr
