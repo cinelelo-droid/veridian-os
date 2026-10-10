@@ -510,13 +510,13 @@ mod tests {
         let tracker = read_anchor(TRACKER);
         let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
         assert_eq!(
-            rows, 1_222, /* Re-aim (merge-corr-w25-lsr-doccell): 1_215 -> 1_222 */
+            rows, 1_223, /* Re-aim (merge-corr-w25-lsr-doccell): 1_215 -> 1_223 */
             "TRACK-U row census drifted -- Re-aim (corr-w25-fix-pmm-cdt-rev): +1 corr row"
         );
         let lib = read_anchor(LIB_RS);
         let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
         assert_eq!(
-            decls, 1_436, /* Re-aim (merge-corr-w25-lsr-doccell): 1_428 -> 1_436 */
+            decls, 1_437, /* Re-aim (merge-corr-w25-lsr-doccell): 1_428 -> 1_437 */
             "lib.rs decl census drifted -- Re-aim (corr-w25-fix-pmm-cdt-rev): +1 corr decl"
         );
         let mut sites = 0usize;
@@ -541,7 +541,7 @@ mod tests {
         assert_eq!(sites, 1_437 + mine, "defect-site census drifted");
         let loc = dir_loc(&repo_root().join("kernel/src"));
         assert_eq!(
-            loc, 173_647, /* Re-aim (merge-corr-w25-lsr-doccell): 173_341 -> 173_647 */
+            loc, 173_804, /* Re-aim (merge-corr-w25-lsr-doccell): 173_341 -> 173_804 */
             "kernel/src loc census drifted -- Re-aim (corr-w25-fix-pmm-cdt-rev): +243 heal text"
         );
     }

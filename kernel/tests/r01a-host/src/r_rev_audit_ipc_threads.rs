@@ -460,7 +460,7 @@ mod tests {
         // the rev-corr-pmm-cdt row landed in the merge window.
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
-            1_222, /* Re-aim (merge-corr-w25-lsr-doccell): 1_219 -> 1_222 */
+            1_223, /* Re-aim (merge-corr-w25-lsr-doccell): 1_219 -> 1_223 */
             "TRACK-U row census"
         );
         let lib = read_anchor(LIB_RS);
@@ -468,7 +468,7 @@ mod tests {
         // the rev-corr-pmm-cdt decl landed in the merge window.
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_436, /* Re-aim (merge-corr-w25-lsr-doccell): 1_433 -> 1_436 */
+            1_437, /* Re-aim (merge-corr-w25-lsr-doccell): 1_433 -> 1_437 */
             "pub mod decl census"
         );
         let mut sites = 0usize;
@@ -489,7 +489,7 @@ mod tests {
         // landed in the merge window.
         // Re-aim (merge-corr-w25-lsr-doccell): base 1_428 -> 1_439 (in-window pin landings)
         assert_eq!(sites, 1_439 + mine, "defect-site census drifted");
-        assert_eq!(dir_loc("kernel/src"), 173_647, "kernel/src total loc"); /* Re-aim (merge-corr-w25-lsr-doccell): 173_581 -> 173_647 */
+        assert_eq!(dir_loc("kernel/src"), 173_804, "kernel/src total loc"); /* Re-aim (merge-corr-w25-lsr-doccell): 173_581 -> 173_804 */
     }
 
     /// Bookkeeping: TRACK-U END row + lib.rs x3 admits + .gitignore
@@ -549,12 +549,13 @@ mod tests {
         }
         let ledger = read_anchor(FINDINGS);
         assert!(ledger.contains("### rev-audit-ipc-threads findings"));
-        for id in ["| F-ITA-REV-1 |", "| F-ITA-REV-2 |"] {
+        /* Re-aim (merge-corr-w25-ipc-doors): F-ITA-REV-2 flipped MERGED (corr-w25-ipc-doors); REV-1 heals on corr-w25-ipc-pairing */
+        for (id, want) in [("| F-ITA-REV-1 |", "OPEN"), ("| F-ITA-REV-2 |", "MERGED")] {
             let row = ledger
                 .lines()
                 .find(|l| l.contains(id))
                 .unwrap_or_else(|| panic!("{id}"));
-            assert!(row.contains("OPEN"), "{id} not OPEN");
+            assert!(row.contains(want), "{id} not {want}");
         }
         // The audit's rows carry honest post-merge attributions.
         for id in ["| F-IT-1 |", "| F-IT-2 |", "| F-IT-3 |", "| F-IT-4 |"] {

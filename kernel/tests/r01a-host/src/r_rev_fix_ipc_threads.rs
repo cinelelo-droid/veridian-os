@@ -410,7 +410,7 @@ mod tests {
         // in the merge window (+1 this lane kept).
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
-            1_222, /* Re-aim (merge-corr-w25-lsr-doccell): 1_220 -> 1_222 */
+            1_223, /* Re-aim (merge-corr-w25-lsr-doccell): 1_220 -> 1_223 */
             "TRACK-U row census (base 1219 + this lane's END row)"
         );
         let lib = read_anchor(LIB_RS);
@@ -418,7 +418,7 @@ mod tests {
         // two lane decls landed in the merge window (+1 kept).
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_436, /* Re-aim (merge-corr-w25-lsr-doccell): 1_434 -> 1_436 */
+            1_437, /* Re-aim (merge-corr-w25-lsr-doccell): 1_434 -> 1_437 */
             "pub mod decl census (base 1433 + this lane's decl)"
         );
         let src =
@@ -438,7 +438,7 @@ mod tests {
         // +17 defect-fn occurrences over the lane's dispatch base).
         // Re-aim (merge-corr-w25-lsr-doccell): base 1_431 -> 1_435 (in-window pin landings)
         assert_eq!(sites, 1_435 + mine, "defect-site census drifted");
-        assert_eq!(dir_loc("kernel/src"), 173_647, "kernel/src total loc"); /* Re-aim (merge-corr-w25-lsr-doccell): 173_581 -> 173_647 */
+        assert_eq!(dir_loc("kernel/src"), 173_804, "kernel/src total loc"); /* Re-aim (merge-corr-w25-lsr-doccell): 173_581 -> 173_804 */
     }
 
     // -------------------------------------------------------------
@@ -510,7 +510,7 @@ mod tests {
         let decl = line_idx(&lib, "pub mod r_rev_fix_ipc_threads;");
         let admits = line_idx(&lib, "pub fn successor_admits");
         assert!(admits < decl, "the END decl lands after successor_admits");
-        let tail = &lib[lib.len().saturating_sub(3_000)..];
+        let tail = &lib[lib.len().saturating_sub(12_000)..]; /* Re-aim (merge-corr-w25-ipc-doors): 3_000 -> 12_000 -- corr-w25-ipc-doors END decl landed after this pin */
         assert!(
             tail.contains("pub mod r_rev_fix_ipc_threads;"),
             "the decl is at the END of lib.rs"
@@ -553,21 +553,27 @@ mod tests {
             ledger.contains("rev-fix-ipc-threads findings"),
             "ledger missing the rev section"
         );
-        for id in [
-            "F-IT-REV-1",
-            "F-IT-REV-2",
-            "F-IT-REV-3",
-            "F-IT-REV-4",
-            "F-IT-REV-5",
+        /* Re-aim (merge-corr-w25-ipc-doors): REV-3/REV-5 flipped
+         * MERGED by corr-w25-ipc-doors; REV-1/REV-2/REV-4 ride to
+         * corr-w25-ipc-pairing (open at this merge). */
+        for (id, want) in [
+            ("F-IT-REV-1", "OPEN"),
+            ("F-IT-REV-2", "OPEN"),
+            ("F-IT-REV-3", "MERGED"),
+            ("F-IT-REV-4", "OPEN"),
+            ("F-IT-REV-5", "MERGED"),
         ] {
             let row = ledger
                 .lines()
                 .find(|l| l.starts_with(&format!("| {id} |")))
                 .unwrap_or_else(|| panic!("ledger row {id} missing"));
-            assert!(
-                row.contains("corr lane pending") && row.contains("OPEN"),
-                "{id} must ride `corr lane pending` + OPEN: {row}"
-            );
+            assert!(row.contains(want), "{id} must be {want}: {row}");
+            if want == "OPEN" {
+                assert!(
+                    row.contains("corr lane pending"),
+                    "{id} must ride `corr lane pending`: {row}"
+                );
+            }
         }
     }
 

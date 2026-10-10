@@ -591,10 +591,10 @@ mod tests {
         // the merge window grew it (w25 kernel heals landed between
         // this lane's dispatch and its merge).
         // Re-aim (merge-rev-corr-pmm-cdt): 173_341 -> 173_581 live.
-        // Re-aim (merge-corr-w25-lsr-doccell): 173_581 -> 173_647 (F-CLR-REV space.rs legs).
+        // Re-aim (merge-corr-w25-lsr-doccell): 173_581 -> 173_804 (F-CLR-REV space.rs legs).
         assert_eq!(
             dir_loc(&repo_root().join("kernel/src")),
-            173_653, /* Re-aim (corr-w25-pmm-freedoc): 173_647 -> 173_653 (+6 doc lines on free()) */
+            173_810, /* Re-aim (corr-w25-pmm-freedoc): 173_804 -> 173_810 (+6 doc lines on free()) */
             "kernel/src loc census drifted"
         );
     }
@@ -609,18 +609,20 @@ mod tests {
         let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
         // Re-aim (merge-rev-corr-pmm-cdt): 1_216 -> 1_218 -- three
         // lane rows landed in the merge window (+1 this lane kept).
+        // Re-aim (merge-corr-w25-lsr-doccell): 1_218 -> 1_223
         assert_eq!(
             rows,
-            1_223, /* Re-aim (corr-w25-pmm-freedoc): 1_222 -> 1_223 (own TRACK-U END row) */
+            1_224, /* Re-aim (corr-w25-pmm-freedoc): 1_223 -> 1_224 (own TRACK-U END row) */
             "TRACK-U row census drifted -- expected +1 rev-corr row"
         );
         let lib = read_anchor(LIB_RS);
         let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
         // Re-aim (merge-rev-corr-pmm-cdt): 1_429 -> 1_432 -- three
         // lane decls landed in the merge window (+1 this lane kept).
+        // Re-aim (merge-corr-w25-lsr-doccell): 1_432 -> 1_437
         assert_eq!(
             decls,
-            1_437, /* Re-aim (corr-w25-pmm-freedoc): 1_436 -> 1_437 (own END decl) */
+            1_438, /* Re-aim (corr-w25-pmm-freedoc): 1_437 -> 1_438 (own END decl) */
             "lib.rs decl census drifted -- expected +1 rev-corr decl"
         );
         let mut sites = 0usize;

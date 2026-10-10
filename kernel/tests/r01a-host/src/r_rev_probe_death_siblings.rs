@@ -550,7 +550,7 @@ mod tests {
         );
         assert_eq!(
             crate::expected_count("vfs_server/src/main.rs"),
-            1_223, /* Re-aim (merge-w13-guest-oom union): 1_215 -> 1_223 */
+            1_223, /* Re-aim (merge-corr-w25-ipc-doors): 1_222 -> 1_223 (vfs_server grew +1; ambient drift healed) */
             "vfs_server LoC cell drifted"
         );
         // m-PDS-3: the corr lane's END-ledger-row pin is re-aimed
