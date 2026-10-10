@@ -1,0 +1,70 @@
+corr-w25-fix-vspace-memory-rev -- gate receipts + verbatim tails
+
+lane:     corr-w25-fix-vspace-memory-rev
+branch:   corr/w25-fix-vspace-memory-rev
+base:     wave1/integration @ e048ebb81 (the rev-w25-fix-vspace-memory
+          merge, PR #786)
+worktree: /home/ubuntu/repos/veridian-os-corr-w25-fix-vspace-memory-rev
+LANE_HEAD: TBD-UNSET until the records commit lands (the pin's
+          lane-window pins freeze on A's sha at commit B)
+
+MISSION: heal the three OPEN findings F-VSM-REV-1..3 of merged
+PR #786 (rev-w25-fix-vspace-memory, doc
+docs/tracku/reviews/w25-fix-vspace-memory.md, ledger
+docs/tracku/AUDIT_FINDINGS.md rows).
+
+Production edits (confined to the granted six files):
+  kernel/src/mm/usercopy.rs      -- prior_arm quad incl. gs:[136],
+                                    epoch restored after gs:[16]
+  kernel/src/loader/mod.rs       -- initramfs rollback: `let _ =` ->
+                                    match + name + retry once
+  kernel/src/sched/scheduler.rs  -- delete_thread Err arm: name
+                                    frame + error + retry once
+  kernel/src/syscall/helpers.rs  -- release_provisioned_user_stack:
+                                    same contract
+  kernel/src/syscall/mod.rs      -- MAP_ANON rollback Err: name +
+                                    retry once + free-on-ack /
+                                    retain-on-wedge
+  kernel/src/mm/vmm.rs           -- DeferredTableReclaim; the walk
+                                    (unmap_page_no_flush_deferred)
+                                    collects, unmap_page frees only
+                                    post-ack / retains on
+                                    ShootdownFailed; map rollback legs
+                                    retain_unproven_unminted; the
+                                    same-signature unmap_page_no_flush
+                                    wrapper retains unconditionally
+                                    (kernel/src/pci/ecam.rs needed no
+                                    edit -- the signature is verbatim)
+
+Gates (verbatim):
+
+  cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> \
+    CARGO_TARGET_DIR=<isolated> \
+    cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml \
+      --lib r_corr_w25_fix_vspace_memory_rev
+  cargo test --lib r_rev_w25_fix_vspace_memory      # defect pins flip
+  cargo check -p veridian-kernel --target x86_64-unknown-none
+  bash tools/check-abi-freeze.sh
+  rustfmt --edition 2021 --check <pin file>
+  US-ASCII authored surfaces
+
+ABI amendment: the MAP_ANON rollback heal drifts
+`body SYS_VSPACE_MAP_ANON` (dispatch body text, zero wire drift) --
+a sec.13 record-class row in docs/ring0/ABI-FREEZE-1.0.md names it
+and conformance/abi-freeze-1.0.manifest.txt was rebaked through the
+gated `freeze_manifest.py --amend` path.
+
+PAIRED ATTRIBUTION: the rev pin's defect asserts are the healed
+states' own contracts -- this lane asserts the same literals
+host-side and proves the frozen surfaces (rev pin, audit pin, fix
+pin) are byte-identical inside LANE_FORK..LANE_HEAD. The only
+frozen-surface edit is the sanctioned census re-aim on the rev pin,
+riding the freeze commit tagged `Re-aim
+(corr-w25-fix-vspace-memory-rev)` outside the frozen window.
+
+== Gate tails ==
+
+(pasted verbatim at the evidence commit)
+
+Full logs: kernel/logs/corr-w25-fix-vspace-memory-rev/{suite.txt,
+rev-flip.txt, cargo-check.txt, abi-freeze.txt, fmt.txt}

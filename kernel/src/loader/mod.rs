@@ -378,8 +378,38 @@ pub fn spawn_user_process(
                     // than a refused one — roll the partial window
                     // back to the absent shape.
                     for i in 0..mapped {
-                        let _ = vspace
-                            .unmap_page(VirtAddr(INITRAMFS_USER_VA + i * PAGE_SIZE));
+                        // F-VSM-REV-2 (corr-w25-fix-vspace-memory-rev):
+                        // no silent `let _ =` -- name the frame + error,
+                        // re-drive the acknowledged shootdown once; a
+                        // persistent wedge stays mapped-and-loud.
+                        let rv = INITRAMFS_USER_VA + i * PAGE_SIZE;
+                        match vspace.unmap_page(VirtAddr(rv)) {
+                            Ok(_) => {}
+                            Err(crate::mm::vmm::UnmapError::ShootdownFailed(phys, e)) => {
+                                let retry = PageTableManager::retry_vspace_shootdown(
+                                    pml4_frame,
+                                    VirtAddr(rv),
+                                );
+                                serial_println!(
+                                    "[LOADER] initramfs rollback: frame {:#x} at {:#x} shootdown failed ({:?}); retry {}",
+                                    phys.as_u64(),
+                                    rv,
+                                    e,
+                                    if retry.is_ok() {
+                                        "acked"
+                                    } else {
+                                        "failed -- stays mapped, never freed"
+                                    }
+                                );
+                            }
+                            Err(err) => {
+                                serial_println!(
+                                    "[LOADER] initramfs rollback: unmap at {:#x} failed ({:?})",
+                                    rv,
+                                    err
+                                );
+                            }
+                        }
                     }
                     serial_println!(
                         "[LOADER] Initramfs map failed at page {} of {} -- window refused",

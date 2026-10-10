@@ -492,6 +492,74 @@ const MMIO_JOURNAL_LEAVES: usize = 4096;
 static MMIO_JOURNAL: Mutex<InstallJournal<MMIO_JOURNAL_TABLES, MMIO_JOURNAL_LEAVES>> =
     Mutex::new(InstallJournal::new());
 
+/// F-VSM-REV-3 (corr-w25-fix-vspace-memory-rev): table frames emptied
+/// on the unmap path are collected here, NOT freed. A reclaimed
+/// PT/PD/PDPT frame only rejoins the PMM after the acknowledged
+/// shootdown proves no remote CPU still consults its page-structure
+/// entries; on `ShootdownFailed` the entries stay cleared but the
+/// frames are RETAINED (leaked, never reissued unproven).
+/// Capacity is structural: one unmap can empty at most PT + PD + PDPT.
+pub(crate) struct DeferredTableReclaim {
+    frames: heapless::Vec<PhysAddr, 3>,
+}
+
+impl DeferredTableReclaim {
+    pub(crate) const fn new() -> Self {
+        Self {
+            frames: heapless::Vec::new(),
+        }
+    }
+
+    /// Queue an emptied table frame for post-acknowledgment reclaim.
+    /// Callers keep the F-VS-7 `.free(phys, 0)` call shape; over-
+    /// capacity retains loudly (the bound is structural, see above).
+    fn free(&mut self, phys: PhysAddr, _order: usize) {
+        if self.frames.push(phys).is_err() {
+            crate::serial_println!(
+                "[VMM] deferred table reclaim full -- frame {:#x} RETAINED",
+                phys.as_u64()
+            );
+        }
+    }
+
+    /// The queued frames, in collection order.
+    fn frames(&self) -> &[PhysAddr] {
+        &self.frames
+    }
+
+    /// Retain every queued frame: the shootdown they were deferred
+    /// behind did not complete, so remote consultation is unproven and
+    /// reissue is forbidden. Entries stay cleared; frames stay owned.
+    pub(crate) fn retain_unproven(&mut self, virt: VirtAddr) {
+        while let Some(phys) = self.frames.pop() {
+            crate::serial_println!(
+                "[VMM] unmap table reclaim: frame {:#x} at {:#x} RETAINED (shootdown unproven)",
+                phys.as_u64(),
+                virt.as_u64()
+            );
+        }
+    }
+
+    /// `map_*_page` rollback leg: drop the frames this install's
+    /// journal minted -- `rollback_install` restores their parent
+    /// entries or returns them to the PMM itself -- then retain the
+    /// rest (the failed shootdown leaves consultation unproven).
+    fn retain_unproven_unminted<const T: usize, const L: usize>(
+        &mut self,
+        virt: VirtAddr,
+        journal: &InstallJournal<T, L>,
+    ) {
+        let mut kept = heapless::Vec::<PhysAddr, 3>::new();
+        while let Some(phys) = self.frames.pop() {
+            if journal.tables.iter().all(|t| t.child_phys != phys) {
+                let _ = kept.push(phys);
+            }
+        }
+        self.frames = kept;
+        self.retain_unproven(virt);
+    }
+}
+
 /// Manages the kernel's page tables.
 pub struct PageTableManager {
     /// Physical address of the PML4 (CR3).
@@ -1159,8 +1227,14 @@ impl PageTableManager {
         ) {
             // F-VMM-2: clear the leaf, then unwind the tables the walk
             // created — the old `?`/clear path orphaned them.
-            let _ = self.unmap_page_no_flush(virt);
+            // F-VSM-REV-3: the unmap's reclaim candidates are deferred;
+            // frames this install's journal minted are the rollback's
+            // to free, the rest are RETAINED -- the failed shootdown
+            // leaves remote consultation unproven.
+            let mut deferred = DeferredTableReclaim::new();
+            let _ = self.unmap_page_no_flush_deferred(virt, &mut deferred);
             self.rollback_install(&journal);
+            deferred.retain_unproven_unminted(virt, &journal);
             // SAFETY: `invlpg [{}]` -- privileged op; operands/options declare the effects.
             unsafe {
                 core::arch::asm!("invlpg [{}]", in(reg) virt.as_u64(), options(nostack));
@@ -1228,8 +1302,13 @@ impl PageTableManager {
         ) {
             // F-VMM-2: clear the leaf, then unwind the tables the walk
             // created — the old `?`/clear path orphaned them.
-            let _ = self.unmap_page_no_flush(virt);
+            // F-VSM-REV-3: same deferred-reclaim contract as
+            // `map_huge_page` -- journal-minted frames are the
+            // rollback's, the rest are RETAINED unproven.
+            let mut deferred = DeferredTableReclaim::new();
+            let _ = self.unmap_page_no_flush_deferred(virt, &mut deferred);
             self.rollback_install(&journal);
+            deferred.retain_unproven_unminted(virt, &journal);
             // SAFETY: `invlpg [{}]` -- privileged op; operands/options declare the effects.
             unsafe {
                 core::arch::asm!("invlpg [{}]", in(reg) virt.as_u64(), options(nostack));
@@ -1275,7 +1354,16 @@ impl PageTableManager {
         table.entries.iter().any(|e| PageTable::pte_present(*e))
     }
 
-    pub(crate) fn unmap_page_no_flush(&mut self, virt: VirtAddr) -> Option<PhysAddr> {
+    /// F-VSM-REV-3 (corr-w25-fix-vspace-memory-rev): emptied table
+    /// frames are pushed onto `deferred`, never freed here -- the
+    /// caller's post-ack `pmm.lock().free` returns them to the PMM
+    /// after the acknowledged shootdown, or retains them when remote
+    /// consultation stays unproven.
+    pub(crate) fn unmap_page_no_flush_deferred(
+        &mut self,
+        virt: VirtAddr,
+        deferred: &mut DeferredTableReclaim,
+    ) -> Option<PhysAddr> {
         let pml4_idx = virt.pml4_index();
         let pdpt_idx = virt.pdpt_index();
         let pd_idx = virt.pd_index();
@@ -1302,14 +1390,10 @@ impl PageTableManager {
                 // every VSpace and must never be freed here.
                 if pml4_idx < 256 && !Self::table_has_present(pdpt) {
                     pml4.entries[pml4_idx] = 0;
-                    let pmm = &PMM;
-                    if let Err(e) = pmm.lock().free(pdpt_phys, 0) {
-                        crate::serial_println!(
-                            "[VMM] unmap table reclaim: free {} refused ({:?})",
-                            pdpt_phys,
-                            e
-                        );
-                    }
+                    // F-VSM-REV-3: deferred -- the caller's
+                    // `pmm.lock().free` returns it to the PMM after
+                    // the acknowledged shootdown.
+                    deferred.free(pdpt_phys, 0);
                 }
                 return Some(PageTable::pte_addr(pdpt_entry));
             }
@@ -1324,26 +1408,14 @@ impl PageTableManager {
             if PageTable::pte_huge(pd_entry) {
                 pd.entries[pd_idx] = 0;
                 // F-VS-7: reclaim emptied PD/PDPT upward (user half only).
+                // F-VSM-REV-3: the frames defer past the shootdown.
                 if pml4_idx < 256 {
-                    let pmm = &PMM;
                     if !Self::table_has_present(pd) {
                         pdpt.entries[pdpt_idx] = 0;
-                        if let Err(e) = pmm.lock().free(pd_phys, 0) {
-                            crate::serial_println!(
-                                "[VMM] unmap table reclaim: free {} refused ({:?})",
-                                pd_phys,
-                                e
-                            );
-                        }
+                        deferred.free(pd_phys, 0);
                         if !Self::table_has_present(pdpt) {
                             pml4.entries[pml4_idx] = 0;
-                            if let Err(e) = pmm.lock().free(pdpt_phys, 0) {
-                                crate::serial_println!(
-                                    "[VMM] unmap table reclaim: free {} refused ({:?})",
-                                    pdpt_phys,
-                                    e
-                                );
-                            }
+                            deferred.free(pdpt_phys, 0);
                         }
                     }
                 }
@@ -1364,34 +1436,20 @@ impl PageTableManager {
             // a live VSpace instead of charging them until destroy.
             // User half only: kernel-half tables are shared and this
             // same edit hold already serializes every PTE mutation.
+            // F-VSM-REV-3 (corr-w25-fix-vspace-memory-rev): the frames
+            // are collected into `deferred` -- freed only after the
+            // acknowledged shootdown, RETAINED on ShootdownFailed so a
+            // remote CPU's cached structure entry can never walk a
+            // reissued frame.
             if pml4_idx < 256 && !Self::table_has_present(pt) {
-                let pmm = &PMM;
                 pd.entries[pd_idx] = 0;
-                if let Err(e) = pmm.lock().free(pt_phys, 0) {
-                    crate::serial_println!(
-                        "[VMM] unmap table reclaim: free {} refused ({:?})",
-                        pt_phys,
-                        e
-                    );
-                }
+                deferred.free(pt_phys, 0);
                 if !Self::table_has_present(pd) {
                     pdpt.entries[pdpt_idx] = 0;
-                    if let Err(e) = pmm.lock().free(pd_phys, 0) {
-                        crate::serial_println!(
-                            "[VMM] unmap table reclaim: free {} refused ({:?})",
-                            pd_phys,
-                            e
-                        );
-                    }
+                    deferred.free(pd_phys, 0);
                     if !Self::table_has_present(pdpt) {
                         pml4.entries[pml4_idx] = 0;
-                        if let Err(e) = pmm.lock().free(pdpt_phys, 0) {
-                            crate::serial_println!(
-                                "[VMM] unmap table reclaim: free {} refused ({:?})",
-                                pdpt_phys,
-                                e
-                            );
-                        }
+                        deferred.free(pdpt_phys, 0);
                     }
                 }
             }
@@ -1408,8 +1466,9 @@ impl PageTableManager {
         crate::mm::tlb::r01d_vmm_edit_attempt(virt);
         let _page_table_edit = PAGE_TABLE_EDIT_LOCK.lock();
         crate::mm::tlb::r01d_vmm_edit_locked(virt);
+        let mut deferred = DeferredTableReclaim::new();
         let phys = self
-            .unmap_page_no_flush(virt)
+            .unmap_page_no_flush_deferred(virt, &mut deferred)
             .ok_or(UnmapError::NotMapped)?;
         // A timed-out shootdown forbids reclaim: propagate instead of
         // panicking — this path is reachable from syscalls and from
@@ -1417,13 +1476,49 @@ impl PageTableManager {
         // F-VS-2: the error names the cleared frame so callers can
         // retain it (pending mark / retry), never silently freed
         // unproven-remote.
-        super::tlb::flush_vspace_invalidations_batched(
+        match super::tlb::flush_vspace_invalidations_batched(
             self.pml4_phys,
             &[virt],
             super::tlb_protocol::ShootdownOperation::Unmap,
-        )
-        .map_err(|e| UnmapError::ShootdownFailed(phys, e))?;
-        Ok(phys)
+        ) {
+            Ok(()) => {
+                // F-VSM-REV-3 (corr-w25-fix-vspace-memory-rev): the
+                // acknowledged shootdown proves no remote CPU still
+                // consults the reclaimed table frames -- only now do
+                // they rejoin the PMM.
+                let mut pmm = PMM.lock();
+                for table_phys in deferred.frames() {
+                    if let Err(e) = pmm.free(*table_phys, 0) {
+                        crate::serial_println!(
+                            "[VMM] unmap table reclaim: free {} refused ({:?})",
+                            table_phys,
+                            e
+                        );
+                    }
+                }
+                Ok(phys)
+            }
+            Err(e) => {
+                // F-VSM-REV-3: entries stay cleared, frames RETAINED --
+                // never reissued while consultation is unproven.
+                deferred.retain_unproven(virt);
+                Err(UnmapError::ShootdownFailed(phys, e))
+            }
+        }
+    }
+
+    /// Unmap a single 4 KiB page without flushing the TLB or marking
+    /// stale, for callers with no deferred-reclaim sink. The walk's
+    /// emptied table frames are RETAINED unconditionally -- a caller on
+    /// this leg can never prove the shootdown, so the frames are never
+    /// reissued. (F-VSM-REV-3: retain is the safe default; the direct
+    /// kernel-half callers it serves collect nothing under the
+    /// `pml4_idx < 256` gate.)
+    pub(crate) fn unmap_page_no_flush(&mut self, virt: VirtAddr) -> Option<PhysAddr> {
+        let mut deferred = DeferredTableReclaim::new();
+        let phys = self.unmap_page_no_flush_deferred(virt, &mut deferred)?;
+        deferred.retain_unproven(virt);
+        Some(phys)
     }
 
     /// F-MEM-1-1: conditional unmap — clear the leaf at `virt` iff it

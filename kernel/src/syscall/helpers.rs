@@ -306,9 +306,34 @@ pub(super) fn release_provisioned_user_stack(
                     stack_va
                 );
             }
-            Err(err) => {
+            Err(crate::mm::vmm::UnmapError::ShootdownFailed(phys, e)) => {
                 // Shootdown unproven: the PTE is gone but stale translations
                 // may persist on another CPU — the frame must not be reused.
+                // F-VSM-REV-2 (corr-w25-fix-vspace-memory-rev): name the
+                // frame + error, re-drive the acknowledged shootdown
+                // once -- only a persistent wedge still retains it.
+                crate::serial_println!(
+                    "[SYSCALL] release_provisioned_user_stack: shootdown failed ({:?}) at {:#x} frame {:#x}; retrying once",
+                    e,
+                    stack_va,
+                    phys.as_u64()
+                );
+                match PageTableManager::retry_vspace_shootdown(
+                    vspace_root,
+                    VirtAddr::new(stack_va),
+                ) {
+                    Ok(()) => {}
+                    Err(e) => {
+                        crate::serial_println!(
+                            "[SYSCALL] release_provisioned_user_stack: stack frame {:#x} RETAINED ({:?}); frame NOT reclaimed",
+                            stack_phys.as_u64(),
+                            e
+                        );
+                        return;
+                    }
+                }
+            }
+            Err(err) => {
                 crate::serial_println!(
                     "[SYSCALL] release_provisioned_user_stack: shootdown failed ({:?}); frame NOT reclaimed",
                     err

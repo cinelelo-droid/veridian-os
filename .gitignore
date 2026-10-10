@@ -3322,3 +3322,10 @@ kernel/logs/w13-virtio-rng/**/target/
 # rev-w25-fix-vspace-memory sidecar rides kernel/logs/solo-integration/
 # (not the lane's own dir):
 !kernel/logs/solo-integration/rev-w25-fix-vspace-memory.cmd.txt
+
+# corr-w25-fix-vspace-memory-rev evidence + sidecar (brace + unbraced twins --
+# git 2.34.1 does not expand {log,txt} here, so both forms ride)
+!kernel/logs/corr-w25-fix-vspace-memory-rev/**/*.{log,txt}
+!kernel/logs/corr-w25-fix-vspace-memory-rev/**/*.log
+!kernel/logs/corr-w25-fix-vspace-memory-rev/**/*.txt
+!kernel/logs/solo-integration/corr-w25-fix-vspace-memory-rev.cmd.txt

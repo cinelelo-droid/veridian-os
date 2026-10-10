@@ -11895,6 +11895,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_fix_capspace_rev", /* Re-aim (corr-w25-fix-capspace-rev): corr pin mod admitted sorted */
         "r_corr_w25_fix_irq_ipi_rev", /* Re-aim (corr-w25-fix-irq-ipi-rev): corr pin mod admitted sorted */
         "r_corr_w25_fix_tlb_rev", /* Re-aim (corr-w25-fix-tlb-rev): corr pin mod admitted sorted */
+        "r_corr_w25_fix_vspace_memory_rev", /* Re-aim (corr-w25-fix-vspace-memory-rev): corr pin mod admitted sorted */
         "r_corr_w25_fix_vspace_ucv", /* Re-aim (corr-w25-fix-vspace-ucv): corr pin mod admitted sorted */
         "r_corr_w25_fork_exec", /* Re-aim (corr-w25-fork-exec): corr pin mod admitted sorted */
         "r_corr_w25_fspick", /* Re-aim (corr-w25-fspick): corr pin mod admitted sorted */
@@ -14144,6 +14145,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-vmm-destroy |", /* Re-aim (w25-vmm-destroy): this lane's ledger row admitted sorted */
         "| w25-vspace-memory |", /* Re-aim (fix-w25-vspace-memory): this lane's ledger row admitted sorted */
         "| rev-w25-fix-vspace-memory |", /* Re-aim (rev-w25-fix-vspace-memory): review ledger row admitted (pair-adjacent to the impl row) */
+        "| corr-w25-fix-vspace-memory-rev |", /* Re-aim (corr-w25-fix-vspace-memory-rev): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-vmx-ept |",       /* Re-aim (w25-vmx-ept): this lane's ledger row admitted sorted */
         "| w25-xattr |",         /* Re-aim (w25-xattr): this lane's ledger row admitted sorted */
         "| w25-xattr-rev |", /* Re-aim (rev-w25-xattr): review ledger row admitted sorted (pair-adjacent to the impl row) */
@@ -30280,3 +30282,14 @@ pub mod r_rev_w25_fix_fault_entry;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (rev-w25-fix-vspace-memory): this lane's END decl */
 pub mod r_rev_w25_fix_vspace_memory;
+
+// corr-w25-fix-vspace-memory-rev: corrective leg healing the three
+// OPEN review findings F-VSM-REV-1..3 (prior_arm epoch cell,
+// unmap-outcome discards, pre-shootdown table frees). Corr doc
+// docs/tracku/CORR_W25_FIX_VSPACE_MEMORY_REV.md; sidecar
+// kernel/logs/solo-integration/corr-w25-fix-vspace-memory-rev.cmd.txt;
+// evidence kernel/logs/corr-w25-fix-vspace-memory-rev/; TRACK-U +1
+// END row | corr-w25-fix-vspace-memory-rev |. Decl at END -- every
+// prior END-reaching reader carries the successor_admits hatch.
+/* Re-aim (corr-w25-fix-vspace-memory-rev): this lane's END decl */
+pub mod r_corr_w25_fix_vspace_memory_rev;

@@ -116,16 +116,24 @@ pub fn copy_from_user(user_ptr: u64, dst: &mut [u8]) -> Result<(), UserCopyError
     // the outer triple and clears it on exit; restoring `prior_arm`
     // after the asm re-arms the outer window instead of leaving the
     // outer rep movsb unguarded.
-    let mut prior_arm = (0u64, 0u64, 0u64);
+    // F-VSM-REV-1 (corr-w25-fix-vspace-memory-rev): the snapshot is a
+    // QUAD -- it carries gs:[136], the F-FE-9 arm epoch, alongside the
+    // triple. Without it a nested copy stamped its own epoch, restored
+    // the outer triple, and its own exit `disarm_stale_slots(E_self)`
+    // CAS-matched the still-E_self slot, clearing the just-restored
+    // outer arm on every same-CPU nested copy.
+    let mut prior_arm = (0u64, 0u64, 0u64, 0u64);
     // SAFETY: reads the same per-CPU gs cells the arm writes; pure reads.
     unsafe {
         core::arch::asm!(
             "mov {}, gs:[16]",
             "mov {}, gs:[96]",
             "mov {}, gs:[104]",
+            "mov {}, gs:[136]",
             out(reg) prior_arm.0,
             out(reg) prior_arm.1,
             out(reg) prior_arm.2,
+            out(reg) prior_arm.3,
             options(nostack, preserves_flags, readonly)
         );
     }
@@ -201,15 +209,23 @@ pub fn copy_from_user(user_ptr: u64, dst: &mut [u8]) -> Result<(), UserCopyError
             out("rcx") _, out("rsi") _, out("rdi") _,
         );
     }
-    // F-VS-5: restore the prior armed triple (0 for a top-level copy --
+    // F-VS-5: restore the prior armed window (0 for a top-level copy --
     // the disarm this copy already wrote). Covers both exit paths.
+    // F-VSM-REV-1 (corr-w25-fix-vspace-memory-rev): the epoch cell
+    // restores right after the recover cell -- epochs are strictly
+    // increasing, so the restored outer epoch can never CAS-match this
+    // copy's own `disarm_stale_slots(E_self)` sweep and the outer arm
+    // survives verbatim (restoring it early shrinks the window in
+    // which the slot still reads this copy's stale epoch).
     // SAFETY: writes the same per-CPU gs cells; pure stores.
     unsafe {
         core::arch::asm!(
             "mov gs:[16], {}",
+            "mov gs:[136], {}",
             "mov gs:[96], {}",
             "mov gs:[104], {}",
             in(reg) prior_arm.0,
+            in(reg) prior_arm.3,
             in(reg) prior_arm.1,
             in(reg) prior_arm.2,
             options(nostack, preserves_flags)
@@ -217,6 +233,8 @@ pub fn copy_from_user(user_ptr: u64, dst: &mut [u8]) -> Result<(), UserCopyError
     }
 
     // F-FE-9: clear any stale arm this copy left on a vacated CPU.
+    // The restored slot carries the outer epoch, never E_self, so
+    // this sweep can no longer match the just-restored arm.
     disarm_stale_slots(arm_epoch);
 
     if error != 0 {
@@ -251,16 +269,20 @@ pub fn copy_to_user(user_ptr: u64, src: &[u8]) -> Result<(), UserCopyError> {
     // F-VS-5 (fix-w25-vspace-memory): save the prior armed window --
     // see `copy_from_user`. A nested copy's disarm would otherwise
     // clear the outer arm; `prior_arm` is restored after the asm.
-    let mut prior_arm = (0u64, 0u64, 0u64);
+    // F-VSM-REV-1 (corr-w25-fix-vspace-memory-rev): the quad covers
+    // gs:[136] (the F-FE-9 arm epoch) -- see `copy_from_user`.
+    let mut prior_arm = (0u64, 0u64, 0u64, 0u64);
     // SAFETY: reads the same per-CPU gs cells the arm writes; pure reads.
     unsafe {
         core::arch::asm!(
             "mov {}, gs:[16]",
             "mov {}, gs:[96]",
             "mov {}, gs:[104]",
+            "mov {}, gs:[136]",
             out(reg) prior_arm.0,
             out(reg) prior_arm.1,
             out(reg) prior_arm.2,
+            out(reg) prior_arm.3,
             options(nostack, preserves_flags, readonly)
         );
     }
@@ -316,14 +338,19 @@ pub fn copy_to_user(user_ptr: u64, src: &[u8]) -> Result<(), UserCopyError> {
             out("rcx") _, out("rsi") _, out("rdi") _,
         );
     }
-    // F-VS-5: restore the prior armed triple (see `copy_from_user`).
+    // F-VS-5: restore the prior armed window (see `copy_from_user`).
+    // F-VSM-REV-1 (corr-w25-fix-vspace-memory-rev): the epoch cell
+    // restores right after the recover cell so the restored outer
+    // epoch can never CAS-match this copy's own sweep.
     // SAFETY: writes the same per-CPU gs cells; pure stores.
     unsafe {
         core::arch::asm!(
             "mov gs:[16], {}",
+            "mov gs:[136], {}",
             "mov gs:[96], {}",
             "mov gs:[104], {}",
             in(reg) prior_arm.0,
+            in(reg) prior_arm.3,
             in(reg) prior_arm.1,
             in(reg) prior_arm.2,
             options(nostack, preserves_flags)
@@ -331,6 +358,8 @@ pub fn copy_to_user(user_ptr: u64, src: &[u8]) -> Result<(), UserCopyError> {
     }
 
     // F-FE-9: clear any stale arm this copy left on a vacated CPU.
+    // The restored slot carries the outer epoch, never E_self, so
+    // this sweep can no longer match the just-restored arm.
     disarm_stale_slots(arm_epoch);
 
     if error != 0 {
