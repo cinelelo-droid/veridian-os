@@ -86,7 +86,7 @@ const SCHED_AFFINITY_MERGE: &str = "5dcf9b86fe019a8a5bc97f4340dce1ff368717b9";
 const INTEG_839: &str = "799ba63efeabd78b7ea3f3688ce96ad6c72ea665";
 
 const BASE: &str = "a83fd6f65d6ee53a7345252ac4342eece84fc343";
-const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+const LANE_HEAD: &str = "540f897fdaf6fff9c689902b3413a5ab9c5aef95";
 
 const GITIGNORE: &str = ".gitignore";
 const TRACK_U: &str = "TRACK-U-NATIVE-USERLAND.md";
