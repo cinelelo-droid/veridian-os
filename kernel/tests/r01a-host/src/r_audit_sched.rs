@@ -58,7 +58,7 @@ mod tests {
     /// The records-pin commit that fills this constant rides above it
     /// and is not counted as the lane's authored surface (mega2
     /// convention).
-    const LANE_HEAD: &str = "LANE_HEAD";
+    const LANE_HEAD: &str = "8d4e7906e312d25485c95d870e38fb398b0509f7";
 
     /// The sched/ census set (8 files) -- the recount runs over
     /// exactly this list, so the doc's totals are re-derivable and
