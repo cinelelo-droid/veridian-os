@@ -91,8 +91,17 @@ tcg-boot-smoke failure, so the matrix itself was live then; a
 full-fleet runner-side outage beginning ~01:45 is the consistent
 reading (org convention: integrator merges over the ambient wall;
 job log blobs are reclaimed org-wide, so per-job forensics are
-unavailable). This lane's named gates are green locally (below);
-kernel cargo check 0 errors; PR is mergeable with no conflicts.
+unavailable). Postscript: the fleet recovered by ~02:05 UTC -- the
+union-merge push's run executed fully and reports only the ambient
+tcg-boot-smoke failure (1 check), identical to every sibling PR;
+the wall classification stands. Post-union (fix-w25-cap-lifecycle
+#797 landed mid-lane): junction unions theirs-then-ours at
+.gitignore + lib.rs END decls; live census cells re-aimed tagged
+Re-aim (corr-w25-fix-vmx-worldswitch-rev) on all three pins (rows
+1213, decls 1426, sites base 1404+mine, kernel/src loc 173098);
+r_fix_w25_cap_lifecycle::fix_witness_surfaces is integrator-sanctioned
+expected-red (OPEN->MERGED ledger flip at 220b4f1c7). This lane's
+named gates are green locally (below); kernel cargo check 0 errors.
 
 ## GATES (verbatim tails)
 
