@@ -760,13 +760,13 @@ mod tests {
         let tracker = read_anchor(TRACKER);
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
-            1_248,
+            1_249, /* Re-aim (merge-corr-w25-io-irte): +1 row */
             "TRACK-U row census"
         );
         let lib = read_anchor(LIB_RS);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_462,
+            1_463, /* Re-aim (merge-corr-w25-io-irte): +1 decl */
             "pub mod decl census"
         );
         let src =
@@ -783,7 +783,11 @@ mod tests {
         let mine = read_anchor(SELF_RS).matches(&needle).count();
         assert_eq!(mine, 0, "a corr lane mints zero defect-site cells");
         assert_eq!(sites, 1_569 + mine, "defect-site census drifted");
-        assert_eq!(dir_loc("kernel/src"), 174_942, "kernel/src total loc");
+        assert_eq!(
+            dir_loc("kernel/src"),
+            175_000, /* Re-aim (merge-corr-w25-io-irte): 174_942 -> 175_000 */
+            "kernel/src total loc"
+        );
         assert_eq!(dir_loc("kernel/src/arch"), 21_661, "kernel/src/arch loc");
     }
 

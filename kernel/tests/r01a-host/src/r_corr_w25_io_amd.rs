@@ -459,8 +459,9 @@ mod tests {
             "frozen review pin carries this lane's re-aim tag"
         );
         // Ledger, bounded to the w25-audit-iommu section: my two
-        // rows carry this lane's assignee (OPEN or MERGED), the
-        // three sibling seats stay pending + OPEN.
+        // rows carry this lane's assignee (OPEN or MERGED); the
+        // three sibling seats carry the merged corr-w25-io-irte
+        // assignee at the union tip (OPEN-or-MERGED tolerant).
         let ledger = read_anchor(LEDGER);
         let sec = section(&ledger, "### w25-audit-iommu findings");
         for fid in ["F-IO-4", "F-IO-5"] {
@@ -480,7 +481,10 @@ mod tests {
                 .find(|l| l.starts_with(&format!("| {fid} |")))
                 .unwrap_or_else(|| panic!("ledger row missing: {fid}"));
             assert!(
-                row.contains("| fix lane pending |") && row.ends_with("| OPEN |"),
+                /* Re-aim (corr-w25-io-amd): pending|OPEN ->
+                   corr-w25-io-irte|MERGED at the union tip */
+                row.contains("| corr-w25-io-irte |")
+                    && (row.ends_with("| OPEN |") || row.ends_with("| MERGED |")),
                 "{fid} seat drifted: {row}"
             );
         }
@@ -662,13 +666,15 @@ mod tests {
         let tracker = read_anchor(TRACKER);
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
-            1_249, /* Re-aim (corr-w25-io-amd): 1_248 +1 own END row */
+            1_250, /* Re-aim (corr-w25-io-amd): 1_248 +io-irte+amd
+                      END rows at the union tip */
             "TRACK-U row census"
         );
         let lib = read_anchor(LIB_RS);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_463, /* Re-aim (corr-w25-io-amd): 1_462 +1 own END decl */
+            1_464, /* Re-aim (corr-w25-io-amd): 1_462 +io-irte+amd
+                      END decls at the union tip */
             "pub mod decl census"
         );
         let src =
@@ -687,7 +693,8 @@ mod tests {
         assert_eq!(sites, 1_569 + mine, "defect-site census drifted");
         assert_eq!(
             dir_loc("kernel/src"),
-            175_012, /* Re-aim (corr-w25-io-amd): 174_942 +70 heal legs */
+            175_070, /* Re-aim (corr-w25-io-amd): 174_942 +58 irte
+                        +70 amd heal legs at the union tip */
             "kernel/src total loc"
         );
         assert_eq!(dir_loc("kernel/src/arch"), 21_661, "kernel/src/arch loc");
@@ -705,8 +712,10 @@ mod tests {
             .find(|l| l.starts_with("| **IOMMU** |"))
             .expect("IOMMU row missing");
         for needle in [
-            "Re-aim (corr-w25-io-amd): 9,326 -> 9,396",
-            "9,396",
+            "Re-aim (merge-corr-w25-io-irte): 9,326 -> 9,384",
+            /* Re-aim (corr-w25-io-amd): union-fused on the irte cell */
+            "Re-aim (corr-w25-io-amd): 9,384 -> 9,454",
+            "9,454",
             "Re-aim (corr-w25-io-amd): 16 -> 18",
         ] {
             assert!(iommu_row.contains(needle), "IOMMU row missing {needle}");
@@ -716,8 +725,10 @@ mod tests {
             .find(|l| l.starts_with("| **total** |"))
             .expect("total row missing");
         for needle in [
-            "Re-aim (corr-w25-io-amd): 174,942 -> 175,012",
-            "**175,012**",
+            "Re-aim (merge-corr-w25-io-irte): 174,942 -> 175,000",
+            /* Re-aim (corr-w25-io-amd): union-fused on the irte cell */
+            "Re-aim (corr-w25-io-amd): 175,000 -> 175,070",
+            "**175,070**",
             "Re-aim (corr-w25-io-amd): 832 -> 834",
             "**834**",
         ] {
@@ -728,12 +739,12 @@ mod tests {
         // count, kernel/src unsafe recipe legs).
         assert_eq!(
             dir_loc("kernel/src/iommu"),
-            9_396,
+            9_454,
             "iommu/ live recount != re-aimed cell"
         );
         assert_eq!(
             dir_loc("kernel/src"),
-            175_012,
+            175_070,
             "kernel/src live recount != re-aimed cell"
         );
         let amd = read_anchor(IOMMU_AMD);
@@ -786,10 +797,14 @@ mod tests {
         assert!(lib.contains("\"r_corr_w25_io_amd\""), "MODS admit absent");
         assert!(lib.contains(&format!("\"| {ROW} |\"")), "ROWS admit absent");
         // Sorted MODS seat: r_corr_w25_inotify <
-        // r_corr_w25_io_amd < r_corr_w25_io_uring.
+        // r_corr_w25_io_amd < r_corr_w25_io_irte (the
+        // sibling merged in between; io_uring sits one
+        // seat further).
         let mine_idx = line_idx(&lib, "\"r_corr_w25_io_amd\"");
         let prev = line_idx(&lib, "\"r_corr_w25_inotify\"");
-        let next = line_idx(&lib, "\"r_corr_w25_io_uring\"");
+        /* Re-aim (corr-w25-io-amd): successor io_uring ->
+           io_irte at the union tip */
+        let next = line_idx(&lib, "\"r_corr_w25_io_irte\"");
         assert!(prev < mine_idx && mine_idx < next, "MODS insert not sorted");
         // Pair-adjacent ROWS: this lane's row lands inside the
         // 4-line window after SOME `| audit-iommu |` seat (the

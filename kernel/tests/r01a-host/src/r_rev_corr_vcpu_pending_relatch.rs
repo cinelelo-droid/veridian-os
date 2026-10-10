@@ -1018,7 +1018,11 @@ mod r_rev_corr_vcpu_pending_relatch {
         );
         assert_eq!(sites, 1_492 + mine, "defect-site census drifted");
         let loc = dir_loc(&repo_root().join("kernel/src"));
-        assert_eq!(loc, 174_942 /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_942 /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_805 -> 174_942 */ -> 174_942 */ /* Re-aim (merge-corr-w25-vcpu-lifecycle-order): 174_754 -> 174_942 /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_805 -> 174_942 */ (+51 lifecycle heals vm.rs/space.rs/guest_apic_runtime.rs, .rs-only) */, "kernel/src loc census drifted");
+        assert_eq!(
+            loc,
+            174_942, /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_942 /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_805 -> 174_942 */ -> 174_942 */ /* Re-aim (merge-corr-w25-vcpu-lifecycle-order): 174_754 -> 174_942 /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_805 -> 174_942 */ (+51 lifecycle heals vm.rs/space.rs/guest_apic_runtime.rs, .rs-only) */
+            "kernel/src loc census drifted"
+        );
     }
 
     /// Zero production bytes changed: this lane's authored window
@@ -1115,7 +1119,10 @@ mod r_rev_corr_vcpu_pending_relatch {
         // SOUND lane: the section is a clean-records note -- no new
         // finding rows were minted by this review.
         let section_at = pos(&findings, "### rev-corr-vcpu-pending-relatch findings");
-        let section = &findings[section_at..];
+        let tail = &findings[section_at..];
+        /* Re-aim (merge-corr-w25-io-irte): bound scan to own section -- newer sections mint `| F-` rows */
+        let end = tail[1..].find("### ").map(|i| i + 1).unwrap_or(tail.len());
+        let section = &tail[..end];
         assert!(
             section.contains("SOUND") && !section.lines().any(|l| l.starts_with("| F-")),
             "ledger section must record the clean verdict with no new `| F-` rows"

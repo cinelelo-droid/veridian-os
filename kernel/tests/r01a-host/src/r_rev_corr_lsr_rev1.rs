@@ -752,14 +752,16 @@ fn census_cells_live() {
     let tu = read_anchor(TRACK_U);
     assert_eq!(
         tu.lines().filter(|l| l.starts_with("| ")).count(),
-        1_248, /* Re-aim (merge-corr-w25-ld2-bootinfo): +1 row */ /* Re-aim (merge-w25-audit-sched): +1 END row */
+        1_249, /* Re-aim (merge-corr-w25-io-irte): +1 row */
+        /* Re-aim (merge-corr-w25-ld2-bootinfo): +1 row */ /* Re-aim (merge-w25-audit-sched): +1 END row */
         /* Re-aim (merge-rev-corr-u31-rev1): +1 END row */ /* Re-aim (merge-w25-audit-iommu): +1 END row */ /* Re-aim (merge-w25-audit-loader): +1 END row */ /* Re-aim (merge-corr-w25-u31-rev1): +1 END row */ /* Re-aim (merge-rev-corr-lsr-rev1): +3 rows (own + 2 newer lanes) */ /* Re-aim (rev-corr-lsr-rev1): +1 lane END row since pin-point */
         "TRACK-U `| ` row census drifted"
     );
     let lib = read_anchor(LIB_RS);
     assert_eq!(
         lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-        1_462, /* Re-aim (merge-corr-w25-ld2-bootinfo): +1 decl */ /* Re-aim (merge-w25-audit-sched): +1 END decl */
+        1_463, /* Re-aim (merge-corr-w25-io-irte): +1 decl */
+        /* Re-aim (merge-corr-w25-ld2-bootinfo): +1 decl */ /* Re-aim (merge-w25-audit-sched): +1 END decl */
         /* Re-aim (merge-rev-corr-u31-rev1): +1 END decl */ /* Re-aim (merge-w25-audit-iommu): +1 END decl */ /* Re-aim (merge-w25-audit-loader): +1 END decl */ /* Re-aim (merge-corr-w25-u31-rev1): +1 END decl */ /* Re-aim (merge-rev-corr-lsr-rev1): +3 decls (own + 2 newer lanes) */ /* Re-aim (rev-corr-lsr-rev1): +1 lane END decl since pin-point */
         "pub mod decl census drifted"
     );
@@ -784,7 +786,12 @@ fn census_cells_live() {
         /* Re-aim (merge-w25-audit-sched): base 1_547 -> 1_561 (+14) */ /* Re-aim (merge-rev-corr-u31-rev1): base 1_538 -> 1_547 (+9) */ /* Re-aim (merge-w25-audit-iommu): base 1_531 -> 1_538 (+7) */ /* Re-aim (merge-w25-audit-loader): base 1_524 -> 1_531 (+7) */
         "defect_ site census drifted"
     ); /* Re-aim (merge-rev-corr-lsr-rev1): base 1_506 -> 1_524 (+18 sibling pin occurrences) */
-    assert_eq!(dir_loc("kernel/src"), 174_942, /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_805 -> 174_942 */ "kernel/src dir_loc drifted");
+    assert_eq!(
+        dir_loc("kernel/src"),
+        174_942,
+        /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_805 -> 174_942 */
+        "kernel/src dir_loc drifted"
+    );
 }
 
 #[test]
@@ -875,7 +882,8 @@ fn rev_corr_bookkeeping_and_ascii() {
             || tail.starts_with("| audit-iommu |")
             || tail.starts_with("| rev-corr-u31-rev1 |")
             || tail.starts_with("| audit-w25-sched |")
-            || tail.starts_with("| corr-w25-ld2-bootinfo |"), /* Re-aim (merge-w25-audit-sched): newer lane END row */
+            || tail.starts_with("| corr-w25-ld2-bootinfo |")
+            || tail.starts_with("| corr-w25-io-irte |"), /* Re-aim (merge-corr-w25-io-irte): newer lane END row */
         "TRACK-U END row"
     );
     assert!(
