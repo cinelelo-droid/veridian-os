@@ -244,3 +244,23 @@ unmask interrupts mid-window.
 - VMSA.RAX/CPL/XCR0 slots stay zeroed by disclosure in
   `populate_hsave`'s own comment (:2142-2148) -- RIP/RSP are the
   dynamic pair that mattered, and they are covered.
+
+## Corrective addendum (corr-w25-fix-vmx-worldswitch-rev)
+
+Closure lane corr-w25-fix-vmx-worldswitch-rev (branch
+`corr/w25-fix-vmx-worldswitch-rev`, forked at the merge tip
+`5c06a0f99`) heals all three findings; the defect pins turn green
+at its tip.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-VWS-REV-1 | CLOSED | Host CR3 refreshed per entry on both backends: `vmx::configure_vmcs_execution_controls` (already called on every entry, pre-gate) now vmwrites `VMCS_HOST_CR3 = read_cr3()` per run, and `svm_vmrun_stub` writes VMSA.CR3 (0x550) from live `cr3` alongside the RIP/RSP pair. The door-check alternative was rejected: host CR3 must track the entering thread's vspace -- the same tables the door ran under -- so a divergent-vspace caller is a legitimate posture to serve, not refuse. |
+| F-VWS-REV-2 | CLOSED | Host XCR0/PKRU pinned around the guest window on both backends (pin, not intercept): `context.rs` gains gated `xcr0`/`xcr0_write`/`pkru`/`pkru_write` helpers (xsave CPUID+CR4.OSXSAVE gate for XCR0; CPUID.7:ECX[3] PKU + CR4.PKE gate for PKRU; `None` round-trips to a no-op on hosts without either). Both vmxrun.rs entry closures (vmlaunch + vmresume) and `svm_vcpu_run`'s `without_interrupts` window capture the host pair pre-entry, run the guest under the host-provisioned bound (the only mask the switch can lawfully produce), and restore the host pair first post-exit -- before the fxsave/fxrstor mirror and ahead of every `fpu_save`/`fpu_restore` consumer. No XSS model; guest-side xcr0/pkru programs are per-slice (bounded residual, disclosed). |
+| F-VWS-REV-3 | CLOSED | `svm_vmrun_stub` writes VMSA.RFLAGS (0x570) per entry from live flags with IF masked (`pushfq`/`pop rcx`/`and ecx, 0xfffffdff`), so the #VMEXIT host-RFLAGS restore always lands IF=0 and the post-STGI closure tail stays uninterruptible regardless of capture posture. The populate-time `svm_read_rflags()` write stays as the enable seed. |
+
+Defect pins: `defect_m_vws_rev1_host_cr3_snapshot_once`,
+`defect_m_vws_rev2_xcr0_pkru_crosses`,
+`defect_n_vws_rev3_vmsa_rflags_snapshot` -- all green at the corr
+tip. Ledger rows F-VWS-REV-1..3 stay OPEN for the integrator's
+MERGED flip. Evidence: `kernel/logs/corr-w25-fix-vmx-worldswitch-rev/`;
+sidecar `kernel/logs/solo-integration/corr-w25-fix-vmx-worldswitch-rev.cmd.txt`.

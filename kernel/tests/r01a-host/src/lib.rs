@@ -11899,6 +11899,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_fix_fault_entry_rev", /* Re-aim (corr-w25-fix-fault-entry-rev): corr pin mod admitted sorted */
         "r_corr_w25_fix_irq_ipi_rev", /* Re-aim (corr-w25-fix-irq-ipi-rev): corr pin mod admitted sorted */
         "r_corr_w25_fix_tlb_rev", /* Re-aim (corr-w25-fix-tlb-rev): corr pin mod admitted sorted */
+        "r_corr_w25_fix_vmx_worldswitch_rev", /* Re-aim (corr-w25-fix-vmx-worldswitch-rev): corr pin mod admitted sorted */
         "r_corr_w25_fix_vspace_memory_rev", /* Re-aim (corr-w25-fix-vspace-memory-rev): corr pin mod admitted sorted */
         "r_corr_w25_fix_vspace_ucv", /* Re-aim (corr-w25-fix-vspace-ucv): corr pin mod admitted sorted */
         "r_corr_w25_fork_exec", /* Re-aim (corr-w25-fork-exec): corr pin mod admitted sorted */
@@ -14165,6 +14166,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-vmx-ept |",       /* Re-aim (w25-vmx-ept): this lane's ledger row admitted sorted */
         "| w25-vmx-worldswitch |", /* Re-aim (fix-w25-vmx-worldswitch): this lane's ledger row admitted sorted */
         "| rev-w25-fix-vmx-worldswitch |", /* Re-aim (rev-w25-fix-vmx-worldswitch): review ledger row admitted (pair-adjacent to the impl row) */
+        "| corr-w25-fix-vmx-worldswitch-rev |", /* Re-aim (corr-w25-fix-vmx-worldswitch-rev): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-xattr |",         /* Re-aim (w25-xattr): this lane's ledger row admitted sorted */
         "| w25-xattr-rev |", /* Re-aim (rev-w25-xattr): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-xattr |", /* Re-aim (corr-w25-xattr): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -30442,3 +30444,17 @@ pub mod r_audit_cap_lifecycle;
 // successor_admits hatch.
 /* Re-aim (rev-w25-fix-vmx-worldswitch): this lane's END decl */
 pub mod r_rev_fix_vmx_worldswitch;
+
+// Lane corr-w25-fix-vmx-worldswitch-rev: corrective closing the
+// rev-w25-fix-vmx-worldswitch findings (merged PR #796 at fork
+// 5c06a0f99) -- heals F-VWS-REV-1 (host CR3 refreshed per entry on
+// both backends), F-VWS-REV-2 (host XCR0/PKRU pinned around the
+// guest window), F-VWS-REV-3 (VMSA.RFLAGS written per entry with
+// IF=0). Corr doc docs/tracku/CORR_W25_FIX_VMX_WORLDSWITCH_REV.md;
+// sidecar kernel/logs/solo-integration/corr-w25-fix-vmx-worldswitch-
+// rev.cmd.txt; evidence kernel/logs/corr-w25-fix-vmx-worldswitch-
+// rev/; TRACK-U +1 END row | corr-w25-fix-vmx-worldswitch-rev |.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (corr-w25-fix-vmx-worldswitch-rev): this lane's END decl */
+pub mod r_corr_w25_fix_vmx_worldswitch_rev;

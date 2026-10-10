@@ -3680,12 +3680,32 @@ fn svm_vcpu_run(
         // swap with `vmrun`/`#VMEXIT` on their own.
         let host_debug_regs = unsafe { svm::svm_save_debug_regs() };
         unsafe { svm::svm_restore_debug_regs(guest_debug_regs) };
+        // corr-w25-fix-vmx-worldswitch-rev (F-VWS-REV-2): host
+        // XCR0/PKRU pinned -- the guest runs under the
+        // host-provisioned pair and the host pair is restored first
+        // post-exit, so a guest xsetbv/wrpkru program never reaches
+        // the host xsave/xrstor consumers (context.rs fpu_save /
+        // fpu_restore run under live XCR0 at every thread switch).
+        let host_xcr0 = unsafe { crate::arch::x86_64::context::xcr0() };
+        let host_pkru = unsafe { crate::arch::x86_64::context::pkru() };
+        if let Some(mask) = host_xcr0 {
+            unsafe { crate::arch::x86_64::context::xcr0_write(mask) };
+        }
+        if let Some(value) = host_pkru {
+            unsafe { crate::arch::x86_64::context::pkru_write(value) };
+        }
         unsafe {
             core::arch::x86_64::_fxsave64(host_xstate.0.as_mut_ptr() as *mut u8);
             core::arch::x86_64::_fxrstor64(guest_xstate.0.as_ptr() as *const u8);
         }
         // SAFETY: callee contract -- `svm_vmrun_stub` asm entry; VMCB/frame state per the vmrun call convention.
         let status = unsafe { svm::svm_vmrun_stub(vmcb.phys(), hsave_pa, frame) };
+        if let Some(mask) = host_xcr0 {
+            unsafe { crate::arch::x86_64::context::xcr0_write(mask) };
+        }
+        if let Some(value) = host_pkru {
+            unsafe { crate::arch::x86_64::context::pkru_write(value) };
+        }
         unsafe {
             core::arch::x86_64::_fxsave64(guest_xstate.0.as_mut_ptr() as *mut u8);
             core::arch::x86_64::_fxrstor64(host_xstate.0.as_ptr() as *const u8);
