@@ -1,23 +1,18 @@
-cargo test --lib r_w25_audit_boot_handoff2  @ 084ba991b (+census re-aim)
-RUST_MIN_STACK=16777216, CARGO_TARGET_DIR=/tmp/bh2-target, cwd /tmp:
-
-running 16 tests
- audit_doc_exists_and_pins_sha ... ok
- findings_rows_present (7 rows F-BH2-1..7, F-BH2-3 dedup seat) ... ok
- lexical_spine_recount (1_042) ... ok
- defective_sites_verbatim_at_pin ... ok
- honest_negatives_hold ... ok
- census_re_derived_at_pin_point (1_255/1_469/1_583+9/175_270) ... ok
- window_diff_is_records_only ... ok
- lane_records_admitted ... ok
- added_files_ascii ... ok
- defect_bh2_1_bss_tail_unclaimed_unreserved ... FAILED (expected-red)
- defect_bh2_2_kernel_phys_range_stale_base ... FAILED (expected-red)
- defect_bh2_3_boot_tables_writable_executable ... FAILED (expected-red,
-   dedup seat of canonical A-BOOT-1-3)
- defect_bh2_4_claim_leaks_partial_candidate ... FAILED (expected-red)
- defect_bh2_5_reclaimable_never_reclaimed ... FAILED (expected-red)
- defect_bh2_6_load_file_unbounded_prealloc ... FAILED (expected-red)
- defect_bh2_7_boot_info_uninit_ref ... FAILED (expected-red)
-
-test result: FAILED. 9 passed; 7 failed (expected-red); 15368 filtered.
+test r_w25_audit_boot_handoff2::tests::added_files_ascii ... ok
+test r_w25_audit_boot_handoff2::tests::audit_doc_exists_and_pins_sha ... ok
+test r_w25_audit_boot_handoff2::tests::bh2_7_classifier_fixtures ... ok
+test r_w25_audit_boot_handoff2::tests::content_window_is_records_only ... ok
+test r_w25_audit_boot_handoff2::tests::defect_bh2_1_bss_tail_unclaimed_unreserved ... FAILED
+test r_w25_audit_boot_handoff2::tests::defect_bh2_2_kernel_phys_range_stale_base ... FAILED
+test r_w25_audit_boot_handoff2::tests::defect_bh2_3_boot_tables_writable_executable ... FAILED
+test r_w25_audit_boot_handoff2::tests::defect_bh2_4_claim_leaks_partial_candidate ... FAILED
+test r_w25_audit_boot_handoff2::tests::defect_bh2_5_reclaimable_never_reclaimed ... FAILED
+test r_w25_audit_boot_handoff2::tests::defect_bh2_6_load_file_unbounded_prealloc ... FAILED
+test r_w25_audit_boot_handoff2::tests::defect_bh2_7_boot_info_uninit_ref ... FAILED
+test r_w25_audit_boot_handoff2::tests::defective_sites_verbatim_at_pin ... ok
+test r_w25_audit_boot_handoff2::tests::findings_rows_present ... ok
+test r_w25_audit_boot_handoff2::tests::honest_negatives_hold ... ok
+test r_w25_audit_boot_handoff2::tests::lane_records_admitted ... ok
+test r_w25_audit_boot_handoff2::tests::lexical_spine_recount ... ok
+test r_w25_audit_boot_handoff2::tests::window_diff_is_records_only ... ok
+test r_w25_audit_boot_handoff2::tests::census_re_derived_at_pin_point ... ok
