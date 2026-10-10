@@ -1,0 +1,112 @@
+TIMESTAMP: 2026-10-10T23:10Z
+RUNNER: devin lane rev-corr-sched-nits (solo worktree /home/ubuntu/repos/veridian-os)
+BASE: f3609529793c853a6e98a98db7982d5805c02e19 (wave1-integration fused tip: merge 185e6acc2 corr-w25-sched-nits #851 + u31r1-records + rev-corr-affinity-wake + rev-corr-ld2-residues #856)
+BRANCH: rev/corr-sched-nits
+PR: (opened against wave1-integration; integrator merges)
+VERDICT: SOUND -- 0c/0M/0m/1n (one records finding minted: F-SN-REV-1)
+
+HOSTILE METHOD
+Records-only re-verification of merge 185e6acc2 (PR #851
+corr-w25-sched-nits; parents a31b80b39 integration /
+1f26404b4 lane tip; merge-base 7926c02b4 = rev-audit-sched
+merge). Every dispatch claim re-derived from git objects and
+live blobs -- never trusted from the records:
+
+- F-SCHED-15 heal re-derived: TAIL_START_TSC[cpu]
+  (scheduler.rs:2552) published at :2792 inside the
+  `if tail_start_tsc != 0` open-window gate, before the FIRST
+  `execute_switch(pending);` at :2799; close_switch_tail
+  (:6590-6612) consumes it (swap(0, AcqRel) :6596, rdtsc
+  delta, LAST_TAIL_US[cpu].store :6599, THREADS[old_idx]
+  .try_lock() -> tick_elapsed :6607); reached from the last
+  IRQ-time point pre-switch_to (:6760) AND the raw-APIC
+  `cpu >= 4` early exit (:6682-6683); no-pending else-arm
+  keeps the direct LAST_TAIL_US charge (:2811).
+- F-SCHED-16 heal re-derived: PICK_CONTENTION_RETRIES = 8
+  (:2172); pick arm `let mut contention_budget` retry =
+  try_lock + decrement + spin_loop + continue (:2192-2197);
+  steal twin `let mut steal_budget` identical (:6833,
+  :6844-6850); still-busy node after the bound defers via
+  the same `else break`-equivalent skip -- deferral
+  semantics unchanged, bound is a literal const.
+- F-SCHED-17 heal re-derived: pi_placement_priority :1442 /
+  pi_offer_chain :1469 / pi_release_at :1531 /
+  pi_move_donation :1572 acquire THREADS via try_lock only;
+  placement falls back to caller base priority
+  (unwrap_or(fallback)); section sweep
+  pi_placement_priority..drain_push_mailbox (:1627) holds
+  zero blocking `.lock()`.
+- F-SAS-REV-1 repair re-derived: defect_sched15 assert
+  re-authored against the first execute_switch(pending) --
+  `exec < store` want with Re-aim tag (r_audit_sched.rs
+  :307-329); at merge-base 7926c02b4 the store precedes the
+  exec so the assert flips RED -> FLIPPABLE BY CONSTRUCTION,
+  green at merge.
+- F-SAS-REV-2 repair re-derived: | F-SCHED-13 | row reads
+  `| corr-w25-sched-affinity-wake | MERGED |`, no `4201`
+  cite anywhere on the row.
+- Union byte-honesty: zero base-only content drops on
+  .gitignore/TRACK-U/lib.rs/w25-audit-sched.md on both merge
+  edges; CORR doc is lane-authored (absent at first parent)
+  with zero lane->merge drops; AUDIT_FINDINGS drops = only
+  superseded F-* OPEN->MERGED restatements; R0_14 drops all
+  `| `-prefixed `Re-aim (` census rows (disclosed class).
+- Integrator edits disclosed: merge message carries
+  `Integrator heals:` + `OPEN-or-MERGED` + `R0_14`; every
+  corr-pin `+` line is a Re-aim-tagged census cell, an
+  arg literal, or the OPEN-or-MERGED ledger relax.
+- defect_sched10..17 ALL GREEN in r_audit_sched (8/8);
+  defect_n_sasrev1/2 GREEN in r_rev_audit_sched;
+  defect_n_ssrrev1 GREEN.
+- Census re-derived at merge AND live: rows 1259/1262 (+1
+  mine = 1263), decls 1473/1476 (+1 mine = 1477), sites
+  1618/1629 (+1 mine = 1630), dir_loc 175459 unchanged,
+  sched 9382, unsafe 842.
+- Ledger canonical: F-SCHED-10..17 all MERGED;
+  F-SAS-REV-1/2 `| corr-w25-sched-nits | MERGED |`.
+- Sidecar provenance: corr-sched-nits.cmd.txt consistent
+  with kernel/logs/corr-w25-sched-nits/* (7 receipts incl.
+  abi-freeze.txt PASS).
+
+MINTED FINDING
+- F-SN-REV-1 (n): TRACK-U `| corr-w25-sched-nits |` row's
+  Re-aim cell records `R0_14 sched/ 9,242 -> 9,385 + total
+  175,270 -> 175,413` -- literals that never existed at any
+  rev. True values attested by the lane's own corr doc,
+  R0_14 comment chain (`9,242 -> 9,382`, `175,270 ->
+  175,410`) and corr pin 9_382 want; at the merge the fused
+  cells read 9,382/175,459 (verified live). Class (n)
+  records defect on a healable carrier (TRACK-U row cells,
+  F-U31R1-REV-2 precedent): authored by lane commit
+  40c0b2a74, byte-intact through the merge, undisclosed.
+  Armed defect_n_snrev1 in own pin asserts the healed
+  literals (expected-red until corrective).
+
+EVIDENCE (kernel/logs/rev-corr-sched-nits/)
+heal-rederived.txt   -- live literals for 15/16/17 + sasrev1/2
+audit-sched.txt      -- cargo test --lib audit_sched tail
+abi-freeze.txt       -- bash tools/check-abi-freeze.sh tail
+fmt.txt              -- rustfmt --edition 2021 --check own pin: clean
+markers.txt          -- authored-marker scan: 0
+us-ascii.txt         -- authored-surface ASCII audit: clean
+suite.txt            -- own pin suite tail (this run)
+
+GATES
+# cd /tmp && RUST_MIN_STACK=16777216 \
+#   R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+#   cargo test --manifest-path .../r01a-host/Cargo.toml \
+#   --lib r_rev_corr_sched_nits
+#  -> 19 green + 1 expected-red (defect_n_snrev1 armed on
+#     F-SN-REV-1, frozen in-window asserts on LANE_TIP +
+#     CORR_MERGE wrong literals + live `!contains` asserts)
+# cargo test --lib audit_sched -> defect_sched10..17 8/8
+#  GREEN, sasrev1/2 + ssrrev1 GREEN; 10 ambient reds all in
+#  disclosed classes: frozen-point census cells (successor-
+#  fused drift, re-aim class), armed-cell flips on healed
+#  literals, OPEN-want bookkeeping on MERGED rows, and the
+#  F-LD2B-REV-1 signature absent (healed by
+#  corr-u31r1-records; same expected-red-by-design class).
+# bash tools/check-abi-freeze.sh -> PASS (91/91 amendment-
+#  covered transitions; frozen surface identical)
+# rustfmt --edition 2021 own pin only -> clean
+# marker scan + US-ASCII on authored surfaces -> clean
