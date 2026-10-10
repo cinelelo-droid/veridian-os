@@ -3461,3 +3461,13 @@ kernel/logs/w13-virtio-rng/**/target/
 # rev-corr-vmx-ws sidecar rides kernel/logs/solo-integration/
 # (bare filename negation)
 !kernel/logs/solo-integration/rev-corr-vmx-ws.cmd.txt
+# rev-w25-fix-cap-lifecycle evidence dir (the hostile review of
+# the F-CL-1..6 heal merge rides kernel/logs/; braces first for
+# verbatim sibling convention, unbraced twins carry the real
+# negation on git 2.34.1):
+!kernel/logs/rev-w25-fix-cap-lifecycle/**/*.{log,txt}
+!kernel/logs/rev-w25-fix-cap-lifecycle/**/*.log
+!kernel/logs/rev-w25-fix-cap-lifecycle/**/*.txt
+# rev-w25-fix-cap-lifecycle sidecar rides kernel/logs/
+# solo-integration/ (bare filename negation)
+!kernel/logs/solo-integration/rev-w25-fix-cap-lifecycle.cmd.txt

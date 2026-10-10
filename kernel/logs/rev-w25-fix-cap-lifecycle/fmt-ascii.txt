@@ -1,0 +1,8 @@
+$ rustfmt --edition 2021 kernel/tests/r01a-host/src/r_rev_fix_cap_lifecycle.rs
+exit 0 (no diff beyond formatting)
+
+$ LC_ALL=C grep -n '[^ -~]' <each authored file>
+kernel/tests/r01a-host/src/r_rev_fix_cap_lifecycle.rs -- none
+docs/tracku/reviews/w25-fix-cap-lifecycle.md          -- none
+kernel/logs/solo-integration/rev-w25-fix-cap-lifecycle.cmd.txt -- none
+kernel/logs/rev-w25-fix-cap-lifecycle/*               -- none

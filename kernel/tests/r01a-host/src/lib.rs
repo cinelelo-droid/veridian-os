@@ -12203,6 +12203,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (rev-echo-gate-chain): review pin file admitted sorted.
         "r_rev_echo_gate_chain",
         "r_rev_exp_irq",   /* Re-aim (rev-exp-irq): review pin file admitted sorted */
+        "r_rev_fix_cap_lifecycle", /* Re-aim (rev-w25-fix-cap-lifecycle): review pin mod admitted sorted */
         "r_rev_fix_pmm_cdt", /* Re-aim (rev-fix-pmm-cdt): review pin mod admitted sorted */
         "r_rev_fix_vmx_worldswitch", /* Re-aim (rev-w25-fix-vmx-worldswitch): review pin mod admitted sorted */
         "r_rev_integrator_union", /* Re-aim (rev-integrator-union): review pin mod admitted sorted */
@@ -13356,6 +13357,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| ext-vmcs-state |",      /* Re-aim (ext-vmcs-state): sorted row admit */
         "| fabric-hygiene |", /* Re-aim (fabric-hygiene): this lane's ledger row admitted sorted */
         "| fix-cap-lifecycle |", /* Re-aim (fix-w25-cap-lifecycle): this lane's ledger row admitted sorted */
+        "| rev-w25-fix-cap-lifecycle |", /* Re-aim (rev-w25-fix-cap-lifecycle): review ledger row admitted (pair-adjacent to the impl row) */
         "| fix-ipc-threads |", /* Re-aim (fix-w25-ipc-threads): this lane's ledger row admitted sorted */
         "| fix-irq-ipi |", /* Re-aim (fix-irq-ipi): this lane's ledger row admitted sorted */
         "| rev-w25-fix-irq-ipi |", /* Re-aim (rev-w25-fix-irq-ipi): review ledger row admitted (pair-adjacent to the impl row) */
@@ -30551,3 +30553,24 @@ pub mod r_fix_w25_ipc_threads;
 // reader carries the successor_admits hatch.
 /* Re-aim (rev-corr-vmx-ws): this lane's END decl */
 pub mod r_rev_corr_vmx_ws;
+
+// Lane rev-w25-fix-cap-lifecycle: hostile independent verification
+// of the merged fix-w25-cap-lifecycle heals (F-CL-1..6) at
+// wave1/integration tip 628049c2c (merge 220b4f1c7, PR #797).
+// RECORD-ONLY -- zero kernel/src production bytes. All six heals
+// verify REAL; merge byte-honest (P2->M kernel/src delta empty,
+// union surfaces lose no parent line, ledger dedup kept one
+// attributed row per finding). VERDICT REVISE 0c/0M/2m/1n:
+// F-CLR-REV-1 five sibling derive-then-insert doors leak the
+// stamped CDT edge on insert refusal (sharedframe_derive also
+// strands the registry object); F-CLR-REV-2 the nested Tcb+WRITE
+// scan consults no liveness oracle (dead-edge zombie grant);
+// F-CLR-REV-3 report.events drops silently at its 256 bound.
+// Review doc docs/tracku/reviews/w25-fix-cap-lifecycle.md;
+// sidecar kernel/logs/solo-integration/rev-w25-fix-cap-lifecycle.
+// cmd.txt; evidence kernel/logs/rev-w25-fix-cap-lifecycle/;
+// TRACK-U +1 END row | rev-w25-fix-cap-lifecycle |. Decl at
+// END -- every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (rev-w25-fix-cap-lifecycle): this lane's END decl */
+pub mod r_rev_fix_cap_lifecycle;
