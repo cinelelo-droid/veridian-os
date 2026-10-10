@@ -1,18 +1,18 @@
 
 running 13 tests
-test r_rev_corr_pmm_cdt::tests::defect_flips_via_real_literals ... ok
 test r_rev_corr_pmm_cdt::tests::defect_n_pc_corr_rev1_free_doc_residual ... ok
 test r_rev_corr_pmm_cdt::tests::rev1_degraded_arms_gate_and_record ... ok
-test r_rev_corr_pmm_cdt::tests::defect_n_pc_corr_rev2_collateral_census_unreaimed ... ok
+test r_rev_corr_pmm_cdt::tests::defect_flips_via_real_literals ... ok
 test r_rev_corr_pmm_cdt::tests::rev1_extent_oracle_walks ... ok
+test r_rev_corr_pmm_cdt::tests::defect_n_pc_corr_rev2_collateral_census_unreaimed ... ok
 test r_rev_corr_pmm_cdt::tests::rev2_retain_before_row_and_unwinds ... ok
 test r_rev_corr_pmm_cdt::tests::window_diff_is_records_only ... ok
 test r_rev_corr_pmm_cdt::tests::merge_identity_and_window ... ok
-test r_rev_corr_pmm_cdt::tests::union_junctions_byte_honest ... ok
 test r_rev_corr_pmm_cdt::tests::rev_corr_bookkeeping_and_ascii ... ok
+test r_rev_corr_pmm_cdt::tests::union_junctions_byte_honest ... ok
 test r_rev_corr_pmm_cdt::tests::census_cells_live ... ok
 test r_rev_corr_pmm_cdt::tests::integrator_edits_disclosed_and_census_honest ... ok
 test r_rev_corr_pmm_cdt::tests::abi_freeze_gate_observed ... ok
 
-test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 14993 filtered out; finished in 28.11s
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 15002 filtered out; finished in 0.65s
 

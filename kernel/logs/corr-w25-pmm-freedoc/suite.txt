@@ -8,5 +8,5 @@ test r_corr_w25_pmm_freedoc::tests::corr_defect_pins_verbatim ... ok
 test r_corr_w25_pmm_freedoc::tests::corr_bookkeeping ... ok
 test r_corr_w25_pmm_freedoc::tests::live_census_cells ... ok
 
-test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 14999 filtered out; finished in 0.15s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 15008 filtered out; finished in 0.17s
 
