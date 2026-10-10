@@ -1,0 +1,6 @@
+== LIVE CENSUS at review tip ==
+TRACK-U rows: 1218
+lib.rs pub mod decls: 1432
+r01a-host/src 'fn defect_' sites (pre-own-file): 1420; own pin adds mine(3) -> 1423
+kernel/src dir_loc (newline convention): 173581 (lines() convention; test.rs non-UTF8 read lossy)
+audit spine dir_loc (audit re-count 21_868 claim): see audit pin lexical_spine_recount

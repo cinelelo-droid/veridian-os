@@ -1,0 +1,54 @@
+== F-IT-1: REAL at audit base 4ece2db3b ==
+-- base resume_thread_inner (no IPC consult; Ready mark direct) --
+        if entry.tcb.state != ThreadState::Suspended {
+            return Err("thread is not suspended");
+        }
+        // a-ipc-corr (F-IPC-1-1): a Suspended mark must always name a
+        // parked TCB -- if this index still owns its core's switch slot
+        // the mark was stamped inside the pre-block window and enqueuing
+        // it would schedule the same TCB index on two cores. Refuse.
+        if q.current == Some(thread_idx) {
+            return Err("suspended thread still owns its core's switch slot");
+        }
+        entry.tcb.state = ThreadState::Ready;
+        let pri = entry.tcb.priority as usize;
+        drop(thread);
+        push_ready_back_inner(&mut q, pri, thread_idx);
+        return Ok(());
+    }
+}
+-- base suspend commit-evidence gate (skips cancel when reply_thread stands) --
+                // `reply_thread` committed in the commit->unblock window
+                // must not be cancelled (its deposited caps stay
+                // installed; the consume side agrees by refusing).
+                if entry.tcb.pending_ipc.is_none() && entry.tcb.reply_thread.is_none() {
+                    entry.tcb.ipc_wait_cancelled = true;
+                }
+                entry.tcb.state = ThreadState::Suspended;
+                unlink_ipc_waiter = true;
+== HEALED at tip (8a5974105+ integrator) ==
+4109:        // phantom success while `reply_thread` keeps riding a
+4117:        if entry.tcb.reply_thread.is_some() {
+4118:            entry.tcb.reply_thread = None;
+4623:pub fn fault_reply_thread(
+4633:        fault_reply_thread_inner(
+4643:fn fault_reply_thread_inner(
+4696:        // fields die with its fault -- a stale `reply_thread` would
+4700:        entry.tcb.reply_thread = None;
+        // deadline is disarmed so it cannot poison a later wait.
+        // A standing `pending_ipc` IS the delivered reply -- the
+        // pairing dies with it but no loss flag fires.
+        if entry.tcb.reply_thread.is_some() {
+            entry.tcb.reply_thread = None;
+            entry.tcb.ipc_deadline = 0;
+            if entry.tcb.pending_ipc.is_none() {
+                entry.tcb.ipc_reply_lost = true;
+            }
+        }
+        entry.tcb.state = ThreadState::Ready;
+        let pri = entry.tcb.priority as usize;
+        drop(thread);
+        push_ready_back_inner(&mut q, pri, thread_idx);
+        return Ok(());
+    }
+}

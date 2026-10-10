@@ -3481,3 +3481,13 @@ kernel/logs/w13-virtio-rng/**/target/
 # (not the lane's own dir):
 !kernel/logs/solo-integration/rev-corr-pmm-cdt.cmd.txt
 
+# rev-audit-ipc-threads evidence dir (the hostile review of the
+# audit-ipc-threads audit + heal merges rides kernel/logs/; braces
+# first for verbatim sibling convention, unbraced twins carry the
+# real negation on git 2.34.1):
+!kernel/logs/rev-audit-ipc-threads/**/*.{log,txt}
+!kernel/logs/rev-audit-ipc-threads/**/*.log
+!kernel/logs/rev-audit-ipc-threads/**/*.txt
+# rev-audit-ipc-threads sidecar rides kernel/logs/
+# solo-integration/ (bare filename negation)
+!kernel/logs/solo-integration/rev-audit-ipc-threads.cmd.txt

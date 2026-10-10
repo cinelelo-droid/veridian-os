@@ -12190,6 +12190,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_registry_tidpin",
         // Re-aim (rev2-corr-echo-gate-defaults): re-review pin file admitted sorted.
         "r_rev2_corr_echo_gate_defaults",
+        "r_rev_audit_ipc_threads", /* Re-aim (rev-audit-ipc-threads): rev-of-audit pin mod admitted sorted */
         // Re-aim (cnode-gates-d1-rev-1): review pin file admitted sorted.
         "r_rev_cnode_gates_d1",
         "r_rev_corr_pmm_cdt", /* Re-aim (rev-corr-pmm-cdt): corr-review pin mod admitted sorted */
@@ -13075,6 +13076,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-ipc-endpoint |", /* Re-aim (audit-ipc-endpoint): this lane's ledger row admitted sorted */
         "| audit-ipc-endpoint-rev |", /* Re-aim (rev-w25-audit-ipc-endpoint): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| audit-ipc-threads |", /* Re-aim (w25-audit-ipc-threads): this lane's ledger row admitted sorted */
+        "| rev-audit-ipc-threads |", /* Re-aim (rev-audit-ipc-threads): review ledger row admitted pair-adjacent */
         "| audit-irq-ipi |", /* Re-aim (w25-audit-irq-ipi): this lane's ledger row admitted sorted */
         "| audit-kvcache-1 |",
         "| audit-leftover-1 |",
@@ -30594,3 +30596,30 @@ pub mod r_rev_fix_cap_lifecycle;
 /* Re-aim (rev-corr-pmm-cdt): this lane's END decl */
 pub mod r_rev_corr_pmm_cdt;
 
+
+// Lane rev-audit-ipc-threads: hostile re-verification of the
+// w25-audit-ipc-threads audit merge `628049c2c` (PR #798; parents
+// `343d318bf` integration / `9376b929d` lane tip; audit base
+// `4ece2db3b`, audit lane head `3beddc67e`) plus post-hoc
+// verification of the F-IT-1..4 heal merge `8a5974105` (PR #801).
+// RECORD-ONLY -- zero kernel/src production bytes. All four
+// findings verify REAL at audit base and HEALED at tip: resume
+// consult in resume_thread_inner; gate_reply_owed +
+// resolve_displaced_reply_debt on every mod.rs assign;
+// take_ipc_notified-before-take_pending_ipc on all three consume
+// sites; bounded prev_blocked reclaim on all three erased-entry
+// arms. Merge byte-honest (records-only P1->M; P2->M = union rows
+// + census re-aim only). VERDICT REVISE 0c/1M/1m/0n: F-ITA-REV-1
+// (M) arch/x86_64/syscall.rs:731 fastpath pairing still installs
+// reply_owed unconditionally (audit coverage named interrupts.rs
+// as the only arch surface; the rax==33 door was never walked);
+// F-ITA-REV-2 (m) scheduler.rs:1700-1702+:2047-2081 ready-queue
+// erased-entry head-stall -- the F-IT-4 class on the ready queue
+// (dead node stays queue.head, level masked, ready_count leaks).
+// Review doc docs/tracku/REV_AUDIT_IPC_THREADS.md; sidecar
+// kernel/logs/solo-integration/rev-audit-ipc-threads.cmd.txt;
+// evidence kernel/logs/rev-audit-ipc-threads/; TRACK-U +1 END row
+// | rev-audit-ipc-threads |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (rev-audit-ipc-threads): this lane's END decl */
+pub mod r_rev_audit_ipc_threads;
