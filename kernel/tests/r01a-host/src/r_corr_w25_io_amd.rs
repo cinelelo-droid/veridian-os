@@ -482,7 +482,7 @@ mod tests {
                 .unwrap_or_else(|| panic!("ledger row missing: {fid}"));
             assert!(
                 /* Re-aim (corr-w25-io-amd): pending|OPEN ->
-                   corr-w25-io-irte|MERGED at the union tip */
+                corr-w25-io-irte|MERGED at the union tip */
                 row.contains("| corr-w25-io-irte |")
                     && (row.ends_with("| OPEN |") || row.ends_with("| MERGED |")),
                 "{fid} seat drifted: {row}"
@@ -667,14 +667,14 @@ mod tests {
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
             1_250, /* Re-aim (corr-w25-io-amd): 1_248 +io-irte+amd
-                      END rows at the union tip */
+                   END rows at the union tip */
             "TRACK-U row census"
         );
         let lib = read_anchor(LIB_RS);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
             1_464, /* Re-aim (corr-w25-io-amd): 1_462 +io-irte+amd
-                      END decls at the union tip */
+                   END decls at the union tip */
             "pub mod decl census"
         );
         let src =
@@ -694,7 +694,7 @@ mod tests {
         assert_eq!(
             dir_loc("kernel/src"),
             175_070, /* Re-aim (corr-w25-io-amd): 174_942 +58 irte
-                        +70 amd heal legs at the union tip */
+                     +70 amd heal legs at the union tip */
             "kernel/src total loc"
         );
         assert_eq!(dir_loc("kernel/src/arch"), 21_661, "kernel/src/arch loc");
@@ -803,7 +803,7 @@ mod tests {
         let mine_idx = line_idx(&lib, "\"r_corr_w25_io_amd\"");
         let prev = line_idx(&lib, "\"r_corr_w25_inotify\"");
         /* Re-aim (corr-w25-io-amd): successor io_uring ->
-           io_irte at the union tip */
+        io_irte at the union tip */
         let next = line_idx(&lib, "\"r_corr_w25_io_irte\"");
         assert!(prev < mine_idx && mine_idx < next, "MODS insert not sorted");
         // Pair-adjacent ROWS: this lane's row lands inside the
