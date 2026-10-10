@@ -26,3 +26,10 @@ ascii ok: kernel/logs/audit-space-doors/sites.txt
 ascii ok: kernel/logs/audit-space-doors/census.txt
 ascii ok: kernel/logs/audit-space-doors/suite.log
 ascii ok: kernel/logs/solo-integration/audit-space-doors.cmd.txt
+
+=== post-merge re-run (origin/wave1-integration @ a4e1f78b8 fused, lane @ 1d742155e) ===
+cargo test --lib r_audit_space_doors: test result: FAILED. 9 passed; 6 failed (9 green + 6 defect_* expected-red; corr-w25-fix-cap-lifecycle-rev site-local heals did not flip F-SD windows)
+census re-aimed: rows 1224, decls 1438, sites 1450 (1442+8), dir_loc 173804, spine 17979
+bash tools/check-abi-freeze.sh: PASS (frozen surface identical to committed manifest; regen provenance verified)
+rustfmt --edition 2021 kernel/tests/r01a-host/src/r_audit_space_doors.rs: clean
+US-ASCII: all authored files clean

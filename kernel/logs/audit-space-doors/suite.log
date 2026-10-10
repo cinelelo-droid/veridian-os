@@ -1,20 +1,23 @@
-r_audit_space_doors suite (frozen LANE_HEAD 1f0c95a3a):
+w25-audit-space-doors -- r01a-host pin suite (post-merge re-run)
+merge: origin/wave1-integration @ a4e1f78b8 fused into lane @ 1d742155e
+cmd: cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=/tmp/r01a-sd-target cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib r_audit_space_doors
 
 running 15 tests
 test r_audit_space_doors::tests::added_files_ascii ... ok
 test r_audit_space_doors::tests::audit_doc_exists_and_pins_sha ... ok
-test r_audit_space_doors::tests::defect_sd6_unwind_legs_discard_reverts ... FAILED (expected-red)
-test r_audit_space_doors::tests::defect_sd1_pre_insert_arms_leak_stamped_edge ... FAILED (expected-red)
-test r_audit_space_doors::tests::defect_sd4_anchor_get_arm_skips_rollback ... FAILED (expected-red)
+test r_audit_space_doors::tests::defect_sd5_root_cspace_orphans_earlier_allocs ... FAILED
+test r_audit_space_doors::tests::defect_sd4_anchor_get_arm_skips_rollback ... FAILED
+test r_audit_space_doors::tests::defect_sd1_pre_insert_arms_leak_stamped_edge ... FAILED
+test r_audit_space_doors::tests::defect_sd3_widen_narrow_drains_absorb ... FAILED
+test r_audit_space_doors::tests::defect_sd6_unwind_legs_discard_reverts ... FAILED
+test r_audit_space_doors::tests::defect_sd2_map_refuse_drains_discard ... FAILED
 test r_audit_space_doors::tests::findings_rows_present ... ok
-test r_audit_space_doors::tests::defect_sd3_widen_narrow_drains_absorb ... FAILED (expected-red)
-test r_audit_space_doors::tests::defective_sites_verbatim_at_pin ... ok
-test r_audit_space_doors::tests::defect_sd5_root_cspace_orphans_earlier_allocs ... FAILED (expected-red)
-test r_audit_space_doors::tests::defect_sd2_map_refuse_drains_discard ... FAILED (expected-red)
 test r_audit_space_doors::tests::lexical_spine_recount ... ok
 test r_audit_space_doors::tests::window_diff_is_records_only ... ok
+test r_audit_space_doors::tests::defective_sites_verbatim_at_pin ... ok
 test r_audit_space_doors::tests::honest_negatives_hold ... ok
 test r_audit_space_doors::tests::lane_records_admitted ... ok
 test r_audit_space_doors::tests::census_re_derived_at_pin_point ... ok
 
-test result: 9 passed (records green); 6 expected-red defect pins armed; 14943 filtered out.
+test result: FAILED. 9 passed; 6 failed; 0 ignored; 0 measured; 15008 filtered out; finished in 0.14s
+(9 records pins green + 6 defect_* pins armed expected-red; corr-w25-fix-cap-lifecycle-rev heals were site-local to the five named F-CLR-REV-1 insert arms + F-CLR-REV-2 DFS oracle + F-CLR-REV-3 events_dropped -- none inside F-SD windows, all six defects remain live)

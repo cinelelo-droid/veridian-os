@@ -1,5 +1,6 @@
-TRACK-U rows (live, incl this lane): 1218
-lib.rs pub mod decls (live, incl this lane): 1432
-fn defect_ sites across kernel/tests/r01a-host/src (live, incl own 8): 1428
-kernel/src dir_loc (python lossy+unterminated convention): 173581
-scope spine kernel/src/cap/space.rs wc_loc: 17913
+w25-audit-space-doors census (live, post-merge re-aim @ 1d742155e)
+TRACK-U '| '-rows: 1224
+lib.rs 'pub mod ' decls: 1438
+'fn defect_' sites: 1450 (1442 baseline + 8 mine)
+dir_loc kernel/src: 173804
+space.rs spine: 17979 (17913 at audit base d298fd295 + 66 corr-w25-fix-cap-lifecycle-rev heal lines)
