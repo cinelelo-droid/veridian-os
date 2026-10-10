@@ -1,0 +1,132 @@
+LANE corr-w25-fix-vmx-worldswitch-rev -- corrective closing the
+three open findings of the merged hostile review
+rev-w25-fix-vmx-worldswitch (PR #796, merge tip 5c06a0f99).
+Production heals + corr pin module + records + evidence; ledger
+rows stay OPEN for the integrator flip.
+
+Naming: dispatch spelled the short stem `corr-fix-vmx-worldswitch-rev`
+/ `CORR_FIX_VMX_WORLDSWITCH_REV`; committed artifacts follow the
+sibling full-lane-name convention (corr doc
+`docs/tracku/CORR_W25_FIX_VMX_WORLDSWITCH_REV.md`, TRACK-U row
+`| corr-w25-fix-vmx-worldswitch-rev |`, evidence dir) except the pin
+module `r_corr_w25_fix_vmx_worldswitch_rev.rs` (the dispatch's gate
+filter names it).
+
+## TIMESTAMP
+2026-10-10 UTC
+
+## RUNNER
+Devin session devin-6220ff747038453d85b0b7a877dd327d (corr lane),
+worktree /home/ubuntu/repos/veridian-os-corr-w25-fix-vmx-worldswitch-rev
+on branch corr/w25-fix-vmx-worldswitch-rev.
+
+## BASE
+wave1/integration tip at dispatch = merge 5c06a0f99 (PR #796);
+lane fork 5c06a0f99; lane records/head commit a65e4f4dc61e (frozen
+as LANE_HEAD in the corr pin); freeze commit a2f1dae2b.
+
+## BRANCH
+corr/w25-fix-vmx-worldswitch-rev
+
+## PR
+(opened at lane end -- number in the PR record)
+
+## VERDICT
+HEALED -- F-VWS-REV-1..3 closed. Mechanisms:
+- F-VWS-REV-1 (m) CLOSED: refresh-per-entry host CR3 on both
+  backends -- vmx.rs configure_vmcs_execution_controls (already
+  per-entry, pre-gate) vmwrites VMCS_HOST_CR3 = read_cr3() every
+  run; svm.rs stub writes VMSA.CR3 (0x550) from live cr3 between
+  the RIP write and the host-VMSAVE. Door-check rejected: host CR3
+  must track the entering thread's vspace (the same tables the door
+  ran under) -- divergence is a legitimate posture to serve.
+- F-VWS-REV-2 (m) CLOSED: pin, not intercept -- context.rs gains
+  gated xcr0()/xcr0_write()/pkru()/pkru_write() (CPUID+CR4 gates;
+  None round-trips to no-op); both vmxrun.rs entry closures +
+  svm_vcpu_run capture the host pair pre-entry, run the guest under
+  the host-provisioned bound, restore post-exit before the fxsave
+  mirror. No XSS model.
+- F-VWS-REV-3 (n) CLOSED: the stub writes VMSA.RFLAGS (0x570) per
+  entry from live flags with IF masked (pushfq/pop rcx/and ecx,
+  0xfffffdff) -- #VMEXIT host restore always lands IF=0.
+
+## SCOPE
+kernel/src delta confined to the granted five-file heal:
+kernel/src/arch/x86_64/{context.rs,svm.rs,vmx.rs,vmxrun.rs} +
+kernel/src/vm.rs (asserted by corr_window_scope over the frozen
+LANE_FORK..LANE_HEAD window). Zero edits inside the window to
+r_rev_fix_vmx_worldswitch.rs / r_audit_vmx_worldswitch.rs /
+r_fix_w25_vmx_worldswitch.rs / AUDIT_FINDINGS.md. The only
+frozen-surface touch is the rev pin's sanctioned census re-aim
+(rows 1211->1212, decls 1424->1425, sites base 1398->1401,
+kernel/src loc 172843->173001), ridden in the freeze commit
+a2f1dae2b outside the diffed window; the rev pin's own assert
+messages name this lane for it.
+
+## FINDINGS CLOSED
+F-VWS-REV-1, F-VWS-REV-2, F-VWS-REV-3 -- ledger rows
+(docs/tracku/AUDIT_FINDINGS.md) keep status OPEN for the
+integrator's MERGED flip (zero ledger edits this lane -- rows were
+authored carrying this lane's assignee cell). Review doc closes by
+the append-only `## Corrective addendum
+(corr-w25-fix-vmx-worldswitch-rev)` section + CLOSED table.
+
+## EXPECTED-RED
+None carried forward: the review pin's three defect_* asserts
+(defect_m_vws_rev1_host_cr3_snapshot_once,
+defect_m_vws_rev2_xcr0_pkru_crosses,
+defect_n_vws_rev3_vmsa_rflags_snapshot) go GREEN at this tip
+(verified by the rev-flip run below). The corr pin's only
+pre-freeze/pre-sidecar reds were the LANE_HEAD=TBD-UNSET hatches
+and the sidecar-exists check -- both now satisfied.
+
+## PAIRED ATTRIBUTION
+ambient CI red wall rides all wave1 PRs (integrator merges over
+red); compare vs sibling PRs, not logs. This lane's named gates
+are green locally (below); kernel cargo check 0 errors.
+
+## GATES (verbatim tails)
+
+## TAIL: corr suite (cargo test --lib r_corr_w25_fix_vmx_worldswitch_rev)
+running 8 tests
+test r_corr_w25_fix_vmx_worldswitch_rev::tests::corr_rev3_vmsa_rflags_per_entry_if0 ... ok
+test r_corr_w25_fix_vmx_worldswitch_rev::tests::corr_rev1_host_cr3_refreshed_per_entry ... ok
+test r_corr_w25_fix_vmx_worldswitch_rev::tests::corr_rev2_xcr0_pkru_pinned_per_window ... ok
+test r_corr_w25_fix_vmx_worldswitch_rev::tests::review_doc_addendum ... ok
+test r_corr_w25_fix_vmx_worldswitch_rev::tests::corr_defect_pins_verbatim ... ok
+test r_corr_w25_fix_vmx_worldswitch_rev::tests::corr_window_scope ... ok
+test r_corr_w25_fix_vmx_worldswitch_rev::tests::corr_bookkeeping ... ok
+test r_corr_w25_fix_vmx_worldswitch_rev::tests::corr_census_cells_live ... ok
+test result: ok. 8 passed; 0 failed (final run post-sidecar; the
+pre-sidecar run showed only corr_bookkeeping red on `sidecar
+absent` -- this file is that sidecar)
+
+## TAIL: rev flip (cargo test --lib r_rev_fix_vmx_worldswitch)
+running 19 tests
+test r_rev_fix_vmx_worldswitch::tests::defect_m_vws_rev1_host_cr3_snapshot_once ... ok
+test r_rev_fix_vmx_worldswitch::tests::defect_m_vws_rev2_xcr0_pkru_crosses ... ok
+test r_rev_fix_vmx_worldswitch::tests::defect_n_vws_rev3_vmsa_rflags_snapshot ... ok
+test r_rev_fix_vmx_worldswitch::tests::census_cells_live_at_merge ... ok
+test r_rev_fix_vmx_worldswitch::tests::merge_identity_and_window ... ok
+test r_rev_fix_vmx_worldswitch::tests::integrator_heals_honest ... ok
+test r_rev_fix_vmx_worldswitch::tests::rev_bookkeeping ... ok
+(+ healed_vws1..vws10 + added_files_ascii -- all ok)
+test result: ok. 19 passed; 0 failed -- all three defect_* pins
+flipped green by this lane's heals.
+
+## TAIL: cargo check -p veridian-kernel --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.09s
+(0 errors; warnings pre-existing ambient)
+
+## TAIL: abi-freeze (bash tools/check-abi-freeze.sh)
+PASS: all 89 manifest-touching transition(s) since latest gated manifest commit 3bb2feb4a4e3 are amendment-covered
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+## TAIL: rustfmt --edition 2021 --check r_corr_w25_fix_vmx_worldswitch_rev.rs
+clean (exit 0, no diff)
+
+## TAIL: US-ASCII scan (authored surfaces)
+kernel/tests/r01a-host/src/r_corr_w25_fix_vmx_worldswitch_rev.rs non-ascii: 0
+docs/tracku/CORR_W25_FIX_VMX_WORLDSWITCH_REV.md non-ascii: 0
+docs/tracku/reviews/w25-fix-vmx-worldswitch.md non-ascii: 0
+sidecar itself: authored US-ASCII.
