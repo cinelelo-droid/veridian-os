@@ -60,7 +60,7 @@ mod tests {
     /// lane window `LANE_FORK..LANE_HEAD`, never a moving HEAD or
     /// a merge-base. Sentinel until the records commit lands,
     /// then frozen to its sha.
-    const LANE_HEAD: &str = "TBD-UNSET";
+    const LANE_HEAD: &str = "c339a791b44ec0e54d373c26f90245e598cddb1e";
     /// The integration tip this lane branched off --
     /// `wave1-integration` at dispatch (`5a3889006`, the
     /// w25-audit-loader merge tip).
