@@ -1,0 +1,161 @@
+# rev-corr-u31-rev1 -- RECORD-ONLY hostile re-verification of the
+# corr-w25-u31-rev1 merge 18501d4b9bb220d09c57e853e5c64eb28348812a
+# (PR #829) onto wave1-integration. Records-only lane: ZERO
+# kernel/src bytes. Worktree
+# /home/ubuntu/repos/veridian-os-rev-corr-u31-rev1 on branch
+# feat/rev-corr-u31-rev1 off origin/wave1-integration tip
+# 18501d4b9. Gate logs ride kernel/logs/rev-corr-u31-rev1/ (see that
+# dir for verbatim tails).
+#
+# TIMESTAMP: run began 2026-10-10 ~15:30 UTC (dispatch absent --
+# proceeded on the review doc + lane conventions; absence disclosed
+# in the review doc and TRACK-U row).
+# RUNNER: Devin session devin-9339d545fa85476c9b549ef9c1de6898
+# (child of architect session devin-9c8432df1093413cb6a47717c3d365c6).
+# BASE: 18501d4b9bb220d09c57e853e5c64eb28348812a (merged tip ==
+# reviewed merge == dispatch's wave1-integration tip).
+# BRANCH: feat/rev-corr-u31-rev1
+# PR: opened against wave1/integration; NOT merged by this lane.
+# VERDICT: SOUND -- 0c/0M/0m/3n
+#
+# HOSTILE METHOD:
+#   1. merge identity (rev-list --parents / merge-base / three
+#      kernel/src windows: P1->merge, merge->tip, lane-tip->merge)
+#   2. heal re-derivation at merged blobs (u31_recipe_at: files /
+#      nl_loc / unsafe{,fn,impl} / asm! counts at CORR_MERGE and
+#      MERGE_BASE) + armed-pin extraction via the defect pin's own
+#      parse (armed_loc_cell verbatim)
+#   3. union byte-honesty (minus_lines on junctions + ledger;
+#      plus-lines classification on the ledger)
+#   4. append-only check on the review doc (merge blob must be a
+#      byte-prefix extension of the base blob)
+#   5. integrator disclosure audit (ledger dedupe/MERGED, corr pin
+#      census re-aims + OPEN-or-MERGED want, reviewed-pin needle
+#      relaxation, sibling Re-aim tags, END successor hatches)
+#   6. census at merge exact (TRACK-U rows / lib.rs decls /
+#      fn defect_ sites / dir_loc / nl_loc from merge blobs)
+#   7. window records-only (every lane-tip->merge file confined to
+#      records surfaces; each ambient merge's own P1->merge window
+#      likewise)
+#   8. marker scan over every window delta file's merge blob
+#   9. ambient-reds predating audit (stale census literals
+#      identical at merge-base, per file)
+#  10. armed findings minted as defect_n_u31r1rev_* pins (red at
+#      mint by design)
+#
+# REVIEW INVOCATION:
+#   cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml
+#     --lib r_rev_corr_u31_rev1
+#   (full invocation env verbatim below under == gates ==)
+#
+# EVIDENCE:
+#   kernel/logs/rev-corr-u31-rev1/own-pins.log   -- pin suite tail
+#   kernel/logs/rev-corr-u31-rev1/ambient.log    -- paired ambient run
+#   kernel/logs/rev-corr-u31-rev1/abi-freeze.log -- gate receipt
+#   kernel/logs/rev-corr-u31-rev1/fmt.log        -- rustfmt check
+#   kernel/logs/rev-corr-u31-rev1/README.txt     -- log index
+#   (full-suite ambient sweep saved out-of-band:
+#    13,785 passed / 1,432 failed / 19 ignored at this lane's tree;
+#    failure set = expected-red census pins + armed defect pins +
+#    ambient feature-gated family, all pre-dating the window)
+#
+# GATES: see == gates == below + verbatim tails at == GATE TAILS ==.
+#
+# PAIRED ATTRIBUTION: the corr lane's own suite invocation
+#   `cargo test --lib r_corr_w25_u31_rev1` re-run here re-verifies
+#   the healed_literal + census surfaces at the merge; the reviewed
+#   pin `cargo test --lib r_rev_corr_vmx_rip_order` re-verifies the
+#   defect flip + relaxed bookkeeping want.
+#
+# RESIDUALS:
+#   - 3 armed defect_n_u31r1rev_* pins red at mint (the findings):
+#     F-U31R1-REV-1 sidecar sibling-census false attribution,
+#     F-U31R1-REV-2 swapped +51 vm.rs/guest_apic split (frozen-seeded),
+#     F-U31R1-REV-3 stale 1_235/1_449 lsr cite.
+#   - Frozen carriers of the swapped split (TRACK-U row, ledger row,
+#     review-doc addendum) stay ambient -- disclosed, unpinned.
+#   - abi-freeze ambient quirk inside the @240cc1078e09 amendment
+#     marker pre-dates the window (documented by the corr lane).
+
+== setup ==
+cd /home/ubuntu/repos/veridian-os
+git fetch origin
+git worktree add /home/ubuntu/repos/veridian-os-rev-corr-u31-rev1 \
+  -b feat/rev-corr-u31-rev1 18501d4b9
+cd /home/ubuntu/repos/veridian-os-rev-corr-u31-rev1
+
+== merge-identity facts (re-derived) ==
+git rev-list --parents -n1 18501d4b9
+# 18501d4b9bb220d09c57e853e5c64eb28348812a d74f8b9ee4976f9831aaeec6f7aa95fbca9c96ad 2f6140f935ac68cac5f762fbc19e34a98fb3f242
+git merge-base d74f8b9ee 2f6140f93
+# f2f7bed5a3c33a5122a74c3820024e61f80a621b
+git diff --numstat d74f8b9ee 18501d4b9 -- kernel/src
+# <empty>
+git diff --name-only 2f6140f93 18501d4b9 -- kernel/src
+# <empty>
+# window = 3 ambient rev-corr records merges: 31f3150a8 (rev-corr-
+# pmm-freedoc #826), a8940050c (rev-corr-space-doors #827),
+# d74f8b9ee (rev-corr-lsr-rev1 #828, = P1)
+
+== heal re-derivation at the merge ==
+# r_u31.rs tuple at merge: (250, 174_804, 834, 171) -- live recipe
+# re-derived from merge blobs: files=250, nl_loc=174,804,
+# unsafe{,fn,impl}=834, asm!=171. dir_loc (wc-l incl. unterminated
+# test.rs) = 174,805. At merge-base f2f7bed5a the cell read 174_753
+# against a byte-identical kernel/src -- stale by +51 (REAL).
+# armed-pin extraction (pos "(files, loc, unsafe_n, asm_n)" ->
+# "250," -> first digit run) lands 174_804 == nl_loc: defect flip
+# via the real literal.
+
+== records authored ==
+# pin kernel/tests/r01a-host/src/r_rev_corr_u31_rev1.rs (16 tests +
+# 1 asserted-const gate = 17 fns; 3 armed defect_*)
+# doc docs/tracku/REV_CORR_U31_REV1.md
+# TRACK-U +1 END row | rev-corr-u31-rev1 |
+# lib.rs x3: MODS seat r_rev_corr_space_doors < mine <
+#   r_rev_corr_vcpu_lifecycle_order; ROWS pair-adjacent after
+#   | corr-w25-u31-rev1 |; END decl + successor_admits comment block
+# .gitignore: brace line + 2 unbraced twins + sidecar negation
+# AUDIT_FINDINGS: ### rev-corr-u31-rev1 findings + | F-U31R1-REV-1/2/3 |
+
+== gates ==
+cd /tmp && RUST_MIN_STACK=16777216 \
+  R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-rev-corr-u31-rev1 \
+  CARGO_TARGET_DIR=/tmp/cargo-target-rev-corr-u31-rev1 \
+  cargo test --manifest-path \
+  /home/ubuntu/repos/veridian-os-rev-corr-u31-rev1/kernel/tests/r01a-host/Cargo.toml \
+  --lib r_rev_corr_u31_rev1
+bash tools/check-abi-freeze.sh
+rustfmt --edition 2021 --check kernel/tests/r01a-host/src/r_rev_corr_u31_rev1.rs
+
+== GATE TAILS ==
+# own-pins (pre-freeze tail, bootstrap state: window_diff red on
+# PENDING head + 3 armed findings -- by design at records commit):
+#   test result: FAILED. 13 passed; 4 failed; 0 ignored;
+#   15236 filtered out
+# own-pins (post-freeze tail at LANE_HEAD c8c196e57):
+#   failures: defect_n_u31r1rev_attrib_split_swapped +
+#   defect_n_u31r1rev_lsr_cite_stale +
+#   defect_n_u31r1rev_sidecar_sibling_census_claim (the 3 armed
+#   minted findings, red by design until the closing corrective)
+#   test result: FAILED. 14 passed; 3 failed; 0 ignored;
+#   15236 filtered out; finished in 4.77s
+# paired corr pin re-run (--lib r_corr_w25_u31_rev1):
+#   6 ok / 1 expected-red: live_census_cells -- the standard armed
+#   +1/+1 census drift at this lane's tip (integrator re-aims at
+#   merge); healed_literal + tuple_sweep + window + addendum all ok
+#   test result: FAILED. 6 passed; 1 failed; 0 ignored
+# paired reviewed pin re-run (--lib r_rev_corr_vmx_rip_order):
+#   13 ok / 1 expected-red: census_cells_live (same +1/+1 class);
+#   defect_flips_via_real_literals GREEN via the real literal
+#   test result: FAILED. 13 passed; 1 failed; 0 ignored
+# paired ambient run (--lib r_rev_w5_sharedframe_nested):
+#   9 ok / 3 ambient space.rs-drift reds (pre-dating the window,
+#   identical to the sibling lane's ambient class)
+#   test result: FAILED. 9 passed; 3 failed; 0 ignored
+# abi-freeze:
+#   tail: PASS: all 91 manifest-touching transition(s) since latest
+#   gated manifest commit 3bb2feb4a4e3 are amendment-covered
+#   PASS: frozen surface identical to committed manifest (regen
+#   provenance verified)
+# fmt: clean (no diff)
