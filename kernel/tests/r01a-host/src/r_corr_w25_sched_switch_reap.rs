@@ -553,7 +553,7 @@ mod r_corr_w25_sched_switch_reap {
         // fused-tip re-derive: 1_249 sibling tip (ld2-bootinfo +
         // io-irte END rows merged) + this lane's row.
         assert_eq!(
-            rows, 1_251,
+            rows, 1_252, /* Re-aim (merge-corr-w25-sched-affinity-wake): +1 row */
             /* Re-aim (merge-corr-w25-sched-switch-reap): fused-tip recount (1_250 +1) */
             "TRACK-U `| ` row census drifted"
         );
@@ -563,8 +563,8 @@ mod r_corr_w25_sched_switch_reap {
         // fused-tip re-derive: 1_463 sibling tip (two merged lane
         // decls) + this lane's decl.
         assert_eq!(
-            decls, 1_465,
-            /* Re-aim (merge-corr-w25-sched-switch-reap): fused-tip recount (1_464 +1) */
+            decls, 1_466,
+            /* Re-aim (merge-corr-w25-sched-affinity-wake): +1 decl */ /* Re-aim (merge-corr-w25-sched-switch-reap): fused-tip recount (1_464 +1) */
             "pub mod decl census drifted"
         );
         let src_dir = anchor_path("kernel/tests/r01a-host/src");
@@ -589,13 +589,17 @@ mod r_corr_w25_sched_switch_reap {
         // -- 175_000 sibling tip (iommu/loader heals merged) + 94
         // sched heal legs.
         assert_eq!(
-            loc, 175_164,
-            /* Re-aim (merge-corr-w25-sched-switch-reap): 175_070 +94 fused */
+            loc, 175_270,
+            /* Re-aim (merge-corr-w25-sched-affinity-wake): 175_164 +106 fused */ /* Re-aim (merge-corr-w25-sched-switch-reap): 175_070 +94 fused */
             "kernel/src dir_loc drifted"
         );
         let sched_loc = dir_loc(&anchor_path("kernel/src/sched"));
         // Re-aim (corr-w25-sched-switch-reap): 9_042 -> 9_136.
-        assert_eq!(sched_loc, 9_136, "kernel/src/sched dir_loc drifted");
+        assert_eq!(
+            sched_loc, 9_242,
+            /* Re-aim (merge-corr-w25-sched-affinity-wake): 9_136 +106 fused */
+            "kernel/src/sched dir_loc drifted"
+        );
     }
 
     /// Every authored file on this lane is US-ASCII, each line the

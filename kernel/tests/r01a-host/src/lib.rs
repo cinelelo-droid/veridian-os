@@ -11966,6 +11966,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_rseq", /* Re-aim (corr-w25-rseq): corr pin mod admitted sorted */
         "r_corr_w25_rtc_wallclock", /* Re-aim (corr-w25-rtc-wallclock): corr pin mod admitted sorted */
         "r_corr_w25_sched", /* Re-aim (corr-w25-sched): corr pin mod admitted sorted */
+        "r_corr_w25_sched_affinity_wake", /* Re-aim (corr-w25-sched-affinity-wake): corr pin mod admitted sorted */
         "r_corr_w25_sched_attr", /* Re-aim (corr-w25-sched-attr): corr pin mod admitted sorted */
         "r_corr_w25_sched_switch_reap", /* Re-aim (corr-w25-sched-switch-reap): this lane's pin mod admitted sorted */
         "r_corr_w25_scm_rights", /* Re-aim (corr-w25-scm-rights): corr pin mod admitted sorted */
@@ -12215,8 +12216,10 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (cnode-gates-d1-rev-1): review pin file admitted sorted.
         "r_rev_cnode_gates_d1",
         "r_rev_corr_cap_lifecycle_rev", /* Re-aim (rev-corr-cap-lifecycle-rev): corr-review pin mod admitted sorted */
+        "r_rev_corr_io_irte", /* Re-aim (rev-corr-io-irte): corr-review pin mod admitted sorted */
         "r_rev_corr_ipc_doors", /* Re-aim (rev-corr-ipc-doors): corr-review pin mod admitted sorted */
         "r_rev_corr_ipc_pairing", /* Re-aim (rev-corr-ipc-pairing): corr-review pin mod admitted sorted */
+        "r_rev_corr_io_amd", /* Re-aim (rev-corr-io-amd): corr-review pin mod admitted sorted */
         "r_rev_corr_lsr_doccell", /* Re-aim (rev-corr-lsr-doccell): corr-review pin mod admitted sorted */
         "r_rev_corr_lsr_rev1", /* Re-aim (rev-corr-lsr-rev1): corr-review pin mod admitted sorted */
         "r_rev_corr_pmm_cdt", /* Re-aim (rev-corr-pmm-cdt): corr-review pin mod admitted sorted */
@@ -13107,8 +13110,10 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-init-1 |",
         "| audit-iommu |", /* Re-aim (w25-audit-iommu): this lane's ledger row admitted sorted */
         "| corr-w25-io-irte |", /* Re-aim (corr-w25-io-irte): corr ledger row admitted pair-adjacent to the audit-iommu row */
+        "| rev-corr-io-irte |", /* Re-aim (rev-corr-io-irte): corr-review ledger row admitted pair-adjacent to the corr row */
 
         "| corr-w25-io-amd |", /* Re-aim (corr-w25-io-amd): corr ledger row admitted pair-adjacent */
+        "| rev-corr-io-amd |", /* Re-aim (rev-corr-io-amd): corr-review ledger row admitted pair-adjacent to the corr row */
         "| audit-iommu-1 |",
         "| audit-ipc-1 |",
         "| audit-ipc-endpoint |", /* Re-aim (audit-ipc-endpoint): this lane's ledger row admitted sorted */
@@ -13213,6 +13218,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-ld2-bootinfo |", /* Re-aim (corr-w25-ld2-bootinfo): corr ledger row admitted pair-adjacent to the audit row */
         "| audit-w25-sched |", /* Re-aim (audit-w25-sched): this lane's ledger row admitted sorted */
         "| corr-w25-sched-switch-reap |", /* Re-aim (corr-w25-sched-switch-reap): corr ledger row admitted pair-adjacent to the audit row */
+
+        "| corr-w25-sched-affinity-wake |", /* Re-aim (corr-w25-sched-affinity-wake): corr ledger row admitted pair-adjacent to the audit row */
         "| boot-r1-corr |",
         "| boot-rev-1 |",
         "| cap-r1-corr |",
@@ -31147,3 +31154,64 @@ pub mod r_corr_w25_sched_switch_reap;
 // END-reaching reader carries the
 /* Re-aim (w25-audit-boot-handoff2): this lane's END decl */
 pub mod r_w25_audit_boot_handoff2;
+
+
+// corr-w25-sched-affinity-wake: corrective leg healing the
+// w25-audit-sched F-SCHED-12/13/14 OPEN findings -- the
+// set_affinity_inner direct-write arm re-checks the snapshotted
+// state like its sibling Ready arm; Ready re-admissions ride
+// check_replenish's rollover edge instead of re-arming
+// remaining/period_start; resume/start/fault-reply remote
+// enqueues kick the destination cpu publish-then-IPI like
+// unblock_thread_inner_pred. F-SCHED-10/11/15/16/17 stay armed
+// for sibling lanes. Corr doc
+// docs/tracku/CORR_W25_SCHED_AFFINITY_WAKE.md; audit addendum in
+// docs/tracku/reviews/w25-audit-sched.md; sidecar
+// kernel/logs/solo-integration/corr-sched-affinity-wake.cmd.txt;
+// evidence kernel/logs/corr-w25-sched-affinity-wake/; TRACK-U
+// +1 END row | corr-w25-sched-affinity-wake |. Decl at END --
+// every prior END-reaching reader carries the successor_admits
+// hatch.
+/* Re-aim (corr-w25-sched-affinity-wake): this lane's END decl */
+pub mod r_corr_w25_sched_affinity_wake;
+
+
+// Lane rev-corr-io-amd: hostile record-only
+// re-verification of the corr-w25-io-amd merge
+// `b24960be1` (PR #836) -- F-IO-4 AMD-Vi mint
+// journal + F-IO-5 revoke-empty heals plus the
+// integrator follow-up `2b5683557`, reviewed at
+// merged tip `518bbb28e`. Review doc
+// docs/tracku/REV_CORR_IO_AMD.md; pin
+// r_rev_corr_io_amd; evidence
+// kernel/logs/rev-corr-io-amd/; sidecar
+// kernel/logs/solo-integration/rev-corr-io-amd.cmd.txt;
+// TRACK-U +1 END row | rev-corr-io-amd |. Decl at
+// END -- every prior END-reaching reader carries
+// the
+/* Re-aim (rev-corr-io-amd): this lane's END decl */
+pub mod r_rev_corr_io_amd;
+
+
+// Lane rev-corr-io-irte: hostile record-only re-verification of
+// the corr-w25-io-irte merge `284215d31` (PR #835; parents
+// `3a11400e5` ld2-bootinfo merge / `e97de199b` corr lane tip;
+// merge-base `c5fe9808c` = lane fork), reviewed at merged tip
+// `2fcdfc209`. VERDICT: SOUND -- 0c/0M/0m/1n. Merge identity
+// byte-clean (P1->M = intel_vtd.rs +19/-14 + iommu/mod.rs +58/-5;
+// L->M = the ld2-bootinfo loader/mod.rs + main.rs union graft,
+// blobs == P1); union junctions byte-honest; F-IO-1/2/3 heals
+// re-derived real (ecap_qi gate before IRE commit; if-let-Err
+// residue-logged release/attach teardowns; zero `let _ =`
+// discards); defect_io1/2/3 flips green via real literals;
+// disclosures honest (F-IO-1/2/3 MERGED, addendum CLOSED rows,
+// census exact at merge); merge->tip kernel/src fully
+// attributable to PRs #836/#837/#838; new finding F-U31-REV-2
+// (n, u31 tuple cells stale) armed expected-red. Review doc
+// docs/tracku/REV_CORR_IO_IRTE.md; sidecar
+// kernel/logs/solo-integration/rev-corr-io-irte.cmd.txt;
+// evidence kernel/logs/rev-corr-io-irte/; TRACK-U +1 END row
+// | rev-corr-io-irte |. Decl at END -- every prior END-reaching
+// reader carries the successor_admits hatch.
+/* Re-aim (rev-corr-io-irte): this lane's END decl */
+pub mod r_rev_corr_io_irte;

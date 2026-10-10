@@ -1,0 +1,24 @@
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/tmp/vos-fork-wt \
+    CARGO_TARGET_DIR=/tmp/vos-fork-target cargo test \
+    --manifest-path /tmp/vos-fork-wt/kernel/tests/r01a-host/Cargo.toml \
+    --lib r_audit_sched -- defect_sched
+# worktree /tmp/vos-fork-wt pinned at LANE_FORK 284215d31 (merge-corr-w25-io-irte tip)
+
+test r_audit_sched::tests::defect_sched13_wake_replenish_resets_period ... FAILED
+test r_audit_sched::tests::defect_sched12_affinity_stale_state ... FAILED
+test r_audit_sched::tests::defect_sched14_remote_enqueue_no_kick ... FAILED
+test r_audit_sched::tests::defect_sched10_remote_switch_on_caller_cpu ... FAILED
+test r_audit_sched::tests::defect_sched11_reaper_blocking_in_hardirq ... FAILED
+test r_audit_sched::tests::defect_sched15_switch_cost_outside_tail ... FAILED
+test r_audit_sched::tests::defect_sched16_contended_level_skip ... FAILED
+test r_audit_sched::tests::defect_sched17_pi_blocking_in_irq ... FAILED
+
+---- defect_sched13 stdout ----
+F-SCHED-13 OPEN: replenish still resets period_start
+---- defect_sched14 stdout ----
+F-SCHED-14 OPEN: fn resume_thread_inner( still enqueues remote without an IPI
+---- defect_sched12 stdout ----
+F-SCHED-12 OPEN: direct-write arm still skips the state re-check
+
+test result: FAILED. 23 passed; 11 failed; 0 ignored; 15280 filtered out
+(all three lane findings ARMED RED at fork; siblings armed as well)

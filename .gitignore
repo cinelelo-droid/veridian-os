@@ -3833,3 +3833,36 @@ kernel/logs/w13-virtio-rng/**/target/
 # audit-w25-boot-handoff2 sidecar rides kernel/logs/
 # solo-integration/
 !kernel/logs/solo-integration/audit-w25-boot-handoff2.cmd.txt
+
+
+# corr-w25-sched-affinity-wake gate logs ride kernel/logs/
+# corr-w25-sched-affinity-wake/ (brace line kept verbatim for the
+!kernel/logs/corr-w25-sched-affinity-wake/**/*.{log,txt}
+!kernel/logs/corr-w25-sched-affinity-wake/**/*.log
+!kernel/logs/corr-w25-sched-affinity-wake/**/*.txt
+# corr-w25-sched-affinity-wake sidecar rides kernel/logs/
+!kernel/logs/solo-integration/corr-sched-affinity-wake.cmd.txt
+
+
+# rev-corr-io-amd gate logs ride kernel/logs/
+# rev-corr-io-amd/ (brace line kept verbatim for the
+# dispatch; unbraced twins ride since git's own glob never
+# expands {log,txt}).
+!kernel/logs/rev-corr-io-amd/**/*.{log,txt}
+!kernel/logs/rev-corr-io-amd/**/*.log
+!kernel/logs/rev-corr-io-amd/**/*.txt
+# rev-corr-io-amd sidecar rides kernel/logs/
+# solo-integration/
+!kernel/logs/solo-integration/rev-corr-io-amd.cmd.txt
+
+
+# rev-corr-io-irte evidence dir (the hostile
+# re-verification of the corr-w25-io-irte merge; brace
+# line kept verbatim for the dispatch; unbraced twins
+# ride since git's own glob never expands {log,txt}).
+!kernel/logs/rev-corr-io-irte/**/*.{log,txt}
+!kernel/logs/rev-corr-io-irte/**/*.log
+!kernel/logs/rev-corr-io-irte/**/*.txt
+# rev-corr-io-irte sidecar rides kernel/logs/
+# solo-integration/
+!kernel/logs/solo-integration/rev-corr-io-irte.cmd.txt

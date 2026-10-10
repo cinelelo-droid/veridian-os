@@ -52,20 +52,31 @@ impl SchedContext {
         self.remaining == 0
     }
 
-    /// Replenish budget at period boundary.
-    pub fn replenish(&mut self, current_tick: u64) {
-        self.remaining = self.budget;
-        self.period_start = current_tick;
-    }
-
-    /// Check if the period has elapsed and replenish if so.
+    /// Check if the period has elapsed and replenish if so. The
+    /// rollover edge is the ONLY mover of `period_start` -- a wake or
+    /// Ready re-admission inside an open window leaves the period
+    /// clock alone, so `budget`/`period` enforcement holds instead of
+    /// degenerating to budget-per-wake (corr-w25-sched-affinity-wake,
+    /// F-SCHED-13).
     pub fn check_replenish(&mut self, current_tick: u64) -> bool {
         if current_tick >= self.period_start + self.period {
             self.replenish(current_tick);
+            self.period_start = current_tick;
             true
         } else {
             false
         }
+    }
+
+    /// Top up `remaining` to `budget` without touching the period
+    /// window. The quantum refill used at dispatch boundaries
+    /// (demote, fastpath handoff); Ready re-admission doors ride
+    /// `check_replenish` instead, so a wake inside an open period can
+    /// never re-arm the clock (corr-w25-sched-affinity-wake,
+    /// F-SCHED-13). `_current_tick` survives for callers holding the
+    /// queue clock.
+    pub fn replenish(&mut self, _current_tick: u64) {
+        self.remaining = self.budget;
     }
 
     /// Whether this context has budget remaining.

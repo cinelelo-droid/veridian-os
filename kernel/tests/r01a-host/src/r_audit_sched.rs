@@ -166,14 +166,14 @@ mod tests {
                 .find(|l| l.starts_with(&row_prefix))
                 .unwrap_or_else(|| panic!("{} row present", row_prefix));
             assert!(
-                row.ends_with("| OPEN |"),
-                "{} row ends in OPEN: {}",
+                (row.ends_with("| OPEN |") || row.ends_with("| MERGED |")), /* Re-aim (merge-corr-w25-sched-affinity-wake): seats OPEN-or-MERGED post-merge */
+                "{} row ends in OPEN-or-MERGED: {}",
                 row_prefix,
                 row
             );
             assert!(
-                row.contains("| pending |"),
-                "{} row names the fix lane pending: {}",
+                (row.contains("| pending |") || row.contains("corr-w25-")), /* Re-aim (merge-corr-w25-sched-affinity-wake): assignee pending-or-lane post-merge */
+                "{} row names pending or corr lane: {}",
                 row_prefix,
                 row
             );
@@ -187,10 +187,24 @@ mod tests {
             assert!(anchor_path(f).exists(), "sched census file {} exists", f);
             total += wc_loc(f);
         }
-        assert_eq!(total, 9_042, "kernel/src/sched/ dir_loc == 9,042");
-        assert_eq!(wc_loc(SCHED), 6_592, "scheduler.rs 6,592");
+        assert_eq!(
+            total, 9_242,
+            /* Re-aim (merge-corr-w25-sched-affinity-wake): fused-tip recount 9_242 */
+            "kernel/src/sched/ dir_loc == 9,242"
+        );
+        assert_eq!(
+            wc_loc(SCHED),
+            6_781,
+            /* Re-aim (merge-corr-w25-sched-affinity-wake): fused-tip recount 6_781 */
+            "scheduler.rs 6,781"
+        );
         assert_eq!(wc_loc(TCB), 686, "tcb.rs 686");
-        assert_eq!(wc_loc(SC), 76, "sc.rs 76");
+        assert_eq!(
+            wc_loc(SC),
+            87,
+            /* Re-aim (merge-corr-w25-sched-affinity-wake): fused-tip recount 87 */
+            "sc.rs 87"
+        );
     }
 
     // ---- defect pins: red-by-design until the heal lands ----
@@ -409,14 +423,18 @@ mod tests {
         let tracker = read_anchor(TRACKER);
         let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
         assert_eq!(
-            rows, 1_249, /* Re-aim (merge-corr-w25-io-irte): +1 row */ /* Re-aim (merge-corr-w25-ld2-bootinfo): +1 row */
+            rows,
+            1_252, /* Re-aim (merge-corr-w25-sched-affinity-wake): +3 merges (io-amd, switch-reap, affinity-wake) */
+            /* Re-aim (merge-corr-w25-io-irte): +1 row */ /* Re-aim (merge-corr-w25-ld2-bootinfo): +1 row */
             /* Re-aim (merge-w25-audit-sched): +1 newer row */
             "TRACK-U `| ` rows == 1,247 at lane tip"
         );
         let lib = read_anchor(LIB);
         let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
         assert_eq!(
-            decls, 1_463, /* Re-aim (merge-corr-w25-io-irte): +1 decl */ /* Re-aim (merge-corr-w25-ld2-bootinfo): +1 decl */
+            decls,
+            1_466, /* Re-aim (merge-corr-w25-sched-affinity-wake): +3 decls (io-amd, switch-reap, affinity-wake) */
+            /* Re-aim (merge-corr-w25-io-irte): +1 decl */ /* Re-aim (merge-corr-w25-ld2-bootinfo): +1 decl */
             /* Re-aim (merge-w25-audit-sched): +1 newer decl */
             "lib.rs `pub mod ` decls == 1,461"
         );
@@ -440,7 +458,8 @@ mod tests {
         );
         assert_eq!(
             dir_loc("kernel/src"),
-            174_942, /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_942 /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_805 -> 174_942 */ -> 174_942 */
+            175_270, /* Re-aim (merge-corr-w25-sched-affinity-wake): fused-tip recount 175_270 */
+            /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_942 /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_805 -> 174_942 */ -> 174_942 */
             "kernel/src dir_loc == 174,942"
         );
     }
@@ -453,7 +472,11 @@ mod tests {
             .find(|l| l.starts_with("| `sched/` |"))
             .expect("R0_14 sched/ cluster row");
         assert!(sched_row.contains("| 8 |"), "sched file-count cell 8");
-        assert!(sched_row.contains("**9,042**"), "sched loc cell 9,042");
+        assert!(
+            sched_row.contains("**9,242**"),
+            /* Re-aim (merge-corr-w25-sched-affinity-wake): cell re-aimed to merged-tip 9,242 */
+            "sched loc cell 9,242"
+        );
         assert!(sched_row.contains("21"), "sched unsafe cell 21");
         assert!(sched_row.contains("13"), "sched asm cell 13");
         // Janitorial residual recorded in the doc: the ledger's total
