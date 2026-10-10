@@ -151,7 +151,10 @@ fn method_body<'a>(text: &'a str, marker: &str) -> &'a str {
 #[test]
 fn audit_doc_exists_and_pins_sha() {
     let doc = read_anchor(DOC);
-    assert!(doc.contains("w25-audit-vm-lifecycle2"), "doc names its lane");
+    assert!(
+        doc.contains("w25-audit-vm-lifecycle2"),
+        "doc names its lane"
+    );
     assert!(
         doc.contains(BASE_SHORT),
         "doc pins the wave1/integration tip sha it audited"
@@ -173,9 +176,7 @@ fn findings_rows_present() {
         f.contains("### audit-w25-vm-lifecycle2"),
         "findings ledger carries the lane section"
     );
-    let section = &f[f
-        .find("### audit-w25-vm-lifecycle2")
-        .expect("lane section")..];
+    let section = &f[f.find("### audit-w25-vm-lifecycle2").expect("lane section")..];
     let rows: Vec<&str> = section
         .lines()
         .filter(|l| l.starts_with("| F-VL2-"))
@@ -262,10 +263,7 @@ fn census_cells_live() {
     let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
     assert_eq!(rows, 1_256 + 1, "TRACK-U `^| ` row count (this lane +1)");
     let lib = read_anchor(LIB);
-    let decls = lib
-        .lines()
-        .filter(|l| l.starts_with("pub mod "))
-        .count();
+    let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
     assert_eq!(decls, 1_470 + 1, "lib.rs `^pub mod ` decls (this lane +1)");
     let src_dir = repo_root().join("kernel/tests/r01a-host/src");
     let mut foreign_sites = 0usize;
@@ -279,10 +277,7 @@ fn census_cells_live() {
         let text = fs::read_to_string(e.path()).expect("pin file");
         let n = text.matches("fn defect_").count();
         if name == "r_w25_audit_vm_lifecycle2.rs" {
-            own_sites = text
-                .lines()
-                .filter(|l| l.starts_with("fn defect_"))
-                .count();
+            own_sites = text.lines().filter(|l| l.starts_with("fn defect_")).count();
         } else {
             foreign_sites += n;
         }
@@ -321,22 +316,11 @@ fn frozen_window_is_records_only() {
     let out = std::process::Command::new("git")
         .args(["-C"])
         .arg(&root)
-        .args([
-            "diff",
-            "--name-only",
-            &format!("{BASE}..{LANE_HEAD}"),
-        ])
+        .args(["diff", "--name-only", &format!("{BASE}..{LANE_HEAD}")])
         .output()
         .expect("git diff");
     let names = String::from_utf8_lossy(&out.stdout);
-    let allow = [
-        DOC,
-        FINDINGS,
-        TRACKER,
-        LIB,
-        GITIGNORE,
-        SELF_RS,
-    ];
+    let allow = [DOC, FINDINGS, TRACKER, LIB, GITIGNORE, SELF_RS];
     for line in names.lines() {
         let ok = allow.contains(&line)
             || line.starts_with("kernel/logs/w25-audit-vm-lifecycle2/")
@@ -389,9 +373,7 @@ fn no_conflict_markers_own_files() {
     for path in [DOC, FINDINGS, TRACKER, LIB, SELF_RS] {
         let text = read_anchor(path);
         for marker in ["<<<<<<<", "=======", ">>>>>>>", "|||||||"] {
-            let hit = text
-                .lines()
-                .any(|l| l.starts_with(marker));
+            let hit = text.lines().any(|l| l.starts_with(marker));
             assert!(!hit, "conflict marker {marker} in {path}");
         }
     }
