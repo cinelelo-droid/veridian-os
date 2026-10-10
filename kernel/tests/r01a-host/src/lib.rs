@@ -11925,6 +11925,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_keyctl", /* Re-aim (corr-w25-keyctl): corr pin mod admitted sorted */
         "r_corr_w25_landlock", /* Re-aim (corr-w25-landlock): corr pin mod admitted sorted */
         "r_corr_w25_lsr_doccell", /* Re-aim (corr-w25-lsr-doccell): corr pin mod admitted sorted */
+        "r_corr_w25_lsr_rev1", /* Re-aim (corr-w25-lsr-rev1): corr pin mod admitted sorted */
         "r_corr_w25_madvise", /* Re-aim (corr-w25-madvise): corr pin mod admitted sorted */
         "r_corr_w25_map_shadow_stack", /* Re-aim (corr-w25-map-shadow-stack): corr pin mod admitted sorted */
         "r_corr_w25_mega2_rev", /* Re-aim (corr-w25-mega2-rev): corr pin mod admitted sorted */
@@ -14038,6 +14039,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-loader-spawn-rev |", /* Re-aim (rev-w25-fix-loader-spawn): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-lsr-doccell |", /* Re-aim (corr-w25-lsr-doccell): corr ledger row admitted sorted (pair-adjacent to the review row) */
         "| rev-corr-lsr-doccell |", /* Re-aim (rev-corr-lsr-doccell): corr-review ledger row admitted pair-adjacent to the corr row */
+        "| corr-w25-lsr-rev1 |", /* Re-aim (corr-w25-lsr-rev1): corr ledger row admitted pair-adjacent to the lsr-doccell pair */
         "| w25-madvise |", /* Re-aim (w25-madvise): this lane's ledger row admitted sorted */
         /* Re-aim (corr-w25-madvise): pair moved to sorted position (F-W25MAD-REV-3) */
         "| w25-madvise-rev |", /* Re-aim (rev-w25-madvise): review ledger row admitted sorted (pair-adjacent to the impl row) */
@@ -30895,3 +30897,16 @@ pub mod r_rev_corr_vcpu_pending_relatch;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (corr-w25-vcpu-lifecycle-order): this lane's END decl */
 pub mod r_corr_w25_vcpu_lifecycle_order;
+// Lane corr-w25-lsr-rev1: corrective leg healing
+// F-LSR-REV-1 (rev-corr-lsr-doccell OPEN finding) -- the
+// R0_14 positional-cell contract restored: all four
+// strict-parsed LoC cells bare `N` (number leads, provenance
+// rides a later cell), documented in the section-3 preface.
+// Corr doc docs/tracku/CORR_W25_LSR_REV1.md; review addendum
+// in docs/tracku/REV_CORR_LSR_DOCCELL.md; sidecar
+// kernel/logs/solo-integration/corr-w25-lsr-rev1.cmd.txt;
+// evidence kernel/logs/corr-w25-lsr-rev1/; TRACK-U +1 END row
+// | corr-w25-lsr-rev1 |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (corr-w25-lsr-rev1): this lane's END decl */
+pub mod r_corr_w25_lsr_rev1;

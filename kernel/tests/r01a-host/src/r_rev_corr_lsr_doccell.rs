@@ -710,14 +710,14 @@ mod r_rev_corr_lsr_doccell {
         let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
         assert_eq!(
             rows,
-            1_236, /* Re-aim (merge-corr-w25-vcpu-lifecycle-order): 1_235 -> 1_236 */ /* Re-aim (merge-rev-corr-vcpu-pending-relatch): 1_234 -> 1_235 */ /* Re-aim (merge-rev-corr-ipc-doors): 1_233 -> 1_234 */ /* Re-aim (merge-rev-corr-lsr-doccell): 1_232 -> 1_233 (rev-corr-ipc-pairing row landed between lane measure and merge) */ /* Re-aim (rev-corr-lsr-doccell): 1_231 live + this lane's +1 END row */
+            1_237, /* Re-aim (merge-corr-w25-lsr-rev1): 1_236 -> 1_237 */ /* Re-aim (merge-corr-w25-vcpu-lifecycle-order): 1_235 -> 1_236 */ /* Re-aim (merge-rev-corr-vcpu-pending-relatch): 1_234 -> 1_235 */ /* Re-aim (merge-rev-corr-ipc-doors): 1_233 -> 1_234 */ /* Re-aim (merge-rev-corr-lsr-doccell): 1_232 -> 1_233 (rev-corr-ipc-pairing row landed between lane measure and merge) */ /* Re-aim (rev-corr-lsr-doccell): 1_231 live + this lane's +1 END row */
             "TRACK-U row census drifted -- expected +1 rev-corr row"
         );
         let lib = read_anchor(LIB_RS);
         let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
         assert_eq!(
             decls,
-            1_450, /* Re-aim (merge-corr-w25-vcpu-lifecycle-order): 1_449 -> 1_450 */ /* Re-aim (merge-rev-corr-vcpu-pending-relatch): 1_448 -> 1_449 */ /* Re-aim (merge-rev-corr-ipc-doors): 1_447 -> 1_448 */ /* Re-aim (merge-rev-corr-lsr-doccell): 1_446 -> 1_447 (rev-corr-ipc-pairing decl landed between lane measure and merge) */ /* Re-aim (rev-corr-lsr-doccell): 1_445 live + this lane's +1 END decl */
+            1_451, /* Re-aim (merge-corr-w25-lsr-rev1): 1_450 -> 1_451 */ /* Re-aim (merge-corr-w25-vcpu-lifecycle-order): 1_449 -> 1_450 */ /* Re-aim (merge-rev-corr-vcpu-pending-relatch): 1_448 -> 1_449 */ /* Re-aim (merge-rev-corr-ipc-doors): 1_447 -> 1_448 */ /* Re-aim (merge-rev-corr-lsr-doccell): 1_446 -> 1_447 (rev-corr-ipc-pairing decl landed between lane measure and merge) */ /* Re-aim (rev-corr-lsr-doccell): 1_445 live + this lane's +1 END decl */
             "lib.rs decl census drifted -- expected +1 rev-corr decl"
         );
         let mut sites = 0usize;
