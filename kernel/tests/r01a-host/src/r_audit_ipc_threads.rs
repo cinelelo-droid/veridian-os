@@ -334,13 +334,13 @@ mod tests {
         let tracker = read_anchor(TRACKER);
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
-            1_215,
+            1_222, /* Re-aim (merge-corr-w25-lsr-doccell): 1_215 -> 1_222 */
             "TRACK-U row census"
         );
         let lib = read_anchor(LIB);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_429,
+            1_436, /* Re-aim (merge-corr-w25-lsr-doccell): 1_429 -> 1_436 */
             "pub mod decl census"
         );
         let src =
@@ -355,8 +355,9 @@ mod tests {
         }
         let mine = read_anchor(SELF_RS).matches("fn defect_").count();
         assert_eq!(mine, 7, "4 defect pins + 3 self-referential needles");
-        assert_eq!(sites, 1_407 + mine, "defect-site census drifted");
-        assert_eq!(dir_loc("kernel/src"), 173_581, "kernel/src total loc");
+        // Re-aim (merge-corr-w25-lsr-doccell): base 1_407 -> 1_435 (in-window pin landings)
+        assert_eq!(sites, 1_435 + mine, "defect-site census drifted");
+        assert_eq!(dir_loc("kernel/src"), 173_647, "kernel/src total loc"); /* Re-aim (merge-corr-w25-lsr-doccell): 173_581 -> 173_647 (F-CLR-REV space.rs legs) */
     }
 
     /// Zero production bytes changed: the lane's authored window

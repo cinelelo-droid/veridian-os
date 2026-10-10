@@ -460,7 +460,7 @@ mod tests {
         // the rev-corr-pmm-cdt row landed in the merge window.
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
-            1_219,
+            1_222, /* Re-aim (merge-corr-w25-lsr-doccell): 1_219 -> 1_222 */
             "TRACK-U row census"
         );
         let lib = read_anchor(LIB_RS);
@@ -468,7 +468,7 @@ mod tests {
         // the rev-corr-pmm-cdt decl landed in the merge window.
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_433,
+            1_436, /* Re-aim (merge-corr-w25-lsr-doccell): 1_433 -> 1_436 */
             "pub mod decl census"
         );
         let mut sites = 0usize;
@@ -487,8 +487,9 @@ mod tests {
         // Re-aim (merge-rev-audit-ipc-threads): 1_420 -> 1_428 --
         // the rev-corr-pmm-cdt pin's eight defect-fn occurrences
         // landed in the merge window.
-        assert_eq!(sites, 1_428 + mine, "defect-site census drifted");
-        assert_eq!(dir_loc("kernel/src"), 173_581, "kernel/src total loc");
+        // Re-aim (merge-corr-w25-lsr-doccell): base 1_428 -> 1_439 (in-window pin landings)
+        assert_eq!(sites, 1_439 + mine, "defect-site census drifted");
+        assert_eq!(dir_loc("kernel/src"), 173_647, "kernel/src total loc"); /* Re-aim (merge-corr-w25-lsr-doccell): 173_581 -> 173_647 */
     }
 
     /// Bookkeeping: TRACK-U END row + lib.rs x3 admits + .gitignore

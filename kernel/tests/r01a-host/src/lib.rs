@@ -11920,6 +11920,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_kcmp", /* Re-aim (corr-w25-kcmp): corr pin mod admitted sorted */
         "r_corr_w25_keyctl", /* Re-aim (corr-w25-keyctl): corr pin mod admitted sorted */
         "r_corr_w25_landlock", /* Re-aim (corr-w25-landlock): corr pin mod admitted sorted */
+        "r_corr_w25_lsr_doccell", /* Re-aim (corr-w25-lsr-doccell): corr pin mod admitted sorted */
         "r_corr_w25_madvise", /* Re-aim (corr-w25-madvise): corr pin mod admitted sorted */
         "r_corr_w25_map_shadow_stack", /* Re-aim (corr-w25-map-shadow-stack): corr pin mod admitted sorted */
         "r_corr_w25_mega2_rev", /* Re-aim (corr-w25-mega2-rev): corr pin mod admitted sorted */
@@ -14008,6 +14009,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-loader-rev |", /* Re-aim (rev-w25-fix-loader): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-loader-spawn |", /* Re-aim (fix-w25-loader-spawn): this lane's ledger row admitted sorted */
         "| w25-loader-spawn-rev |", /* Re-aim (rev-w25-fix-loader-spawn): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| corr-w25-lsr-doccell |", /* Re-aim (corr-w25-lsr-doccell): corr ledger row admitted sorted (pair-adjacent to the review row) */
         "| w25-madvise |", /* Re-aim (w25-madvise): this lane's ledger row admitted sorted */
         /* Re-aim (corr-w25-madvise): pair moved to sorted position (F-W25MAD-REV-3) */
         "| w25-madvise-rev |", /* Re-aim (rev-w25-madvise): review ledger row admitted sorted (pair-adjacent to the impl row) */
@@ -30669,3 +30671,15 @@ pub mod r_rev_fix_ipc_threads;
 // successor_admits hatch.
 /* Re-aim (corr-w25-fix-cap-lifecycle-rev): this lane's END decl */
 pub mod r_corr_w25_fix_cap_lifecycle_rev;
+// Lane corr-w25-lsr-doccell: corrective leg healing the one OPEN
+// finding (F-LSR-1 records drift) of the rev-w25-fix-loader-spawn
+// hostile review (merged PR #779) -- R0_14 **total** LoC cell +
+// same-class census sweep re-derived to live dir_loc recount
+// 173,581/830/171 at wave1/integration tip d298fd295. Corr doc
+// docs/tracku/CORR_W25_LSR_DOCCELL.md; sidecar kernel/logs/
+// solo-integration/corr-w25-lsr-doccell.cmd.txt; evidence
+// kernel/logs/corr-w25-lsr-doccell/; TRACK-U +1 END row
+// | corr-w25-lsr-doccell |. Decl at END -- every prior END-reaching
+// reader carries the successor_admits hatch.
+/* Re-aim (corr-w25-lsr-doccell): this lane's END decl */
+pub mod r_corr_w25_lsr_doccell;

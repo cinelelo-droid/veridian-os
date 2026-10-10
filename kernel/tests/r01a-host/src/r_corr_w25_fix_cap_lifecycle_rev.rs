@@ -520,8 +520,10 @@ mod r_corr_w25_fix_cap_lifecycle_rev {
             "corr row must sit pair-adjacent after the rev row"
         );
         assert!(
-            lib.trim_end().ends_with(&format!("pub mod {mine};")),
-            "END decl must be {mine}"
+            lib.trim_end().ends_with(&format!("pub mod {mine};"))
+                /* Re-aim (merge-corr-w25-lsr-doccell): a later lane decl lands at END; successor_admits covers it */
+                || crate::successor_admits(lib.trim_end().lines().last().unwrap_or("").trim()),
+            "END decl must be {mine} or a successor-admitted later lane decl"
         );
         assert!(
             lib.contains(&format!("/* Re-aim ({MARK}): this lane's END decl */")),
@@ -568,12 +570,12 @@ mod r_corr_w25_fix_cap_lifecycle_rev {
         let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
         // Re-aim (corr-w25-fix-cap-lifecycle-rev): 1_217 at fork + 1 row.
         // Re-aim (merge-corr-w25-fix-cap-lifecycle-rev): 1_218 -> 1_221 live.
-        assert_eq!(rows, 1_221, "TRACK-U `| ` row census drifted");
+        assert_eq!(rows, 1_222, "TRACK-U `| ` row census drifted"); /* Re-aim (merge-corr-w25-lsr-doccell): 1_221 -> 1_222 */
         let lib = read_anchor(LIB_RS);
         let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
         // Re-aim (corr-w25-fix-cap-lifecycle-rev): 1_431 at fork + 1 decl.
         // Re-aim (merge-corr-w25-fix-cap-lifecycle-rev): 1_432 -> 1_435 live.
-        assert_eq!(decls, 1_435, "pub mod decl census drifted");
+        assert_eq!(decls, 1_436, "pub mod decl census drifted"); /* Re-aim (merge-corr-w25-lsr-doccell): 1_435 -> 1_436 */
         let src_dir = anchor_path("kernel/tests/r01a-host/src");
         let mut sites = 0usize;
         for entry in fs::read_dir(&src_dir).unwrap() {
@@ -594,7 +596,7 @@ mod r_corr_w25_fix_cap_lifecycle_rev {
         assert_eq!(mine, 0, "own pin must carry no defect_ fn sites");
         // Re-aim (merge-corr-w25-fix-cap-lifecycle-rev): 1_420 -> 1_438 --
         // three rev pins landed in the merge window (+18 defect-fn).
-        assert_eq!(sites, 1_438 + mine, "defect_ site census drifted");
+        assert_eq!(sites, 1_442 + mine, "defect_ site census drifted"); /* Re-aim (merge-corr-w25-lsr-doccell): base 1_438 -> 1_442 */
         let loc = dir_loc(&anchor_path("kernel/src"));
         // Re-aim (corr-w25-fix-cap-lifecycle-rev): 173_581 at fork
         // + 66 lines of heals in space.rs.

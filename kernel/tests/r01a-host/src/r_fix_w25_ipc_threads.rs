@@ -321,7 +321,7 @@ fn fix_witness_surfaces() {
     let ledger = read_rel(LEDGER);
     let rows: Vec<&str> = ledger
         .lines()
-        .filter(|l| l.starts_with("| F-IT-"))
+        .filter(|l| l.starts_with("| F-IT-") && !l.starts_with("| F-IT-REV")) /* Re-aim (merge-corr-w25-lsr-doccell): F-IT-REV-* rev rows are siblings, not this lane's four */
         .collect();
     assert_eq!(rows.len(), 4, "all four F-IT findings rows still exist");
     for row in rows {
@@ -409,13 +409,13 @@ fn fix_census_re_derived() {
     let tracker = read_rel(TRACKER);
     assert_eq!(
         tracker.lines().filter(|l| l.starts_with("| ")).count(),
-        1_215,
+        1_222, /* Re-aim (merge-corr-w25-lsr-doccell): 1_215 -> 1_222 */
         "TRACK-U row census at lane tip"
     );
     let lib = read_rel(LIB_RS);
     assert_eq!(
         lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-        1_429,
+        1_436, /* Re-aim (merge-corr-w25-lsr-doccell): 1_429 -> 1_436 */
         "pub mod declaration census at lane tip"
     );
     // Defect-site census: defect-pin function occurrences across the
@@ -434,8 +434,8 @@ fn fix_census_re_derived() {
                 .count();
         }
     }
-    assert_eq!(sites, 1_414, "defect-site census at lane tip");
-    assert_eq!(dir_loc("kernel/src"), 173_581, "kernel/src line census");
+    assert_eq!(sites, 1_442, "defect-site census at lane tip"); /* Re-aim (merge-corr-w25-lsr-doccell): 1_414 -> 1_442 */
+    assert_eq!(dir_loc("kernel/src"), 173_647, "kernel/src line census"); /* Re-aim (merge-corr-w25-lsr-doccell): 173_581 -> 173_647 */
     assert_eq!(wc_loc(SCHED_RS), 6_500, "scheduler.rs line census");
     assert_eq!(wc_loc(SYSMOD_RS), 9_815, "syscall/mod.rs line census");
     assert_eq!(wc_loc(ENDPOINT_RS), 1_647, "endpoint.rs line census");
@@ -493,7 +493,7 @@ fn fix_bookkeeping() {
         admits < decl,
         "the END decl lands after successor_admits (its hatch covers this label)"
     );
-    let tail = &lib[lib.len().saturating_sub(4_000)..];
+    let tail = &lib[lib.len().saturating_sub(12_000)..]; /* Re-aim (merge-corr-w25-lsr-doccell): window widened -- later lane decls appended at END */
     assert!(
         tail.contains("pub mod r_fix_w25_ipc_threads;"),
         "the decl is at the END of lib.rs"
