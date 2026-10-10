@@ -62,7 +62,7 @@ mod tests {
     /// literal lane window `LANE_FORK..LANE_HEAD`, never a
     /// moving HEAD or a merge-base. Frozen to this lane's
     /// records-commit sha at the freeze commit.
-    const LANE_HEAD: &str = "TBD-UNSET";
+    const LANE_HEAD: &str = "a65e4f4dc61e";
     /// The integration tip this lane branched off --
     /// `wave1/integration` at dispatch (`5c06a0f99`, the
     /// rev-w25-fix-vmx-worldswitch merge, PR #796).
