@@ -1,0 +1,42 @@
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<isolated> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib r_rev_fix_ipc_threads
+(verbatim tail, pre-freeze run -- window_is_records_only red until LANE_HEAD stamps)
+
+running 13 tests
+test r_rev_fix_ipc_threads::tests::added_files_ascii ... ok
+test r_rev_fix_ipc_threads::tests::defect_rev2_fastpath_install_ungated ... FAILED
+test r_rev_fix_ipc_threads::tests::defect_rev1_displaced_waiter_never_woken ... FAILED
+test r_rev_fix_ipc_threads::tests::defect_rev4_displaced_resolve_no_generation ... FAILED
+test r_rev_fix_ipc_threads::tests::defect_rev3_tcb_start_skips_pairing_consult ... FAILED
+test r_rev_fix_ipc_threads::tests::review_doc_discloses ... ok
+test r_rev_fix_ipc_threads::tests::window_is_records_only ... FAILED
+test r_rev_fix_ipc_threads::tests::defect_rev5_reclaim_single_erasure_only ... FAILED
+test r_rev_fix_ipc_threads::tests::healed_literals_re_derived ... ok
+test r_rev_fix_ipc_threads::tests::union_junctions_clean ... ok
+test r_rev_fix_ipc_threads::tests::records_admitted ... ok
+test r_rev_fix_ipc_threads::tests::merge_identity_re_derived ... ok
+test r_rev_fix_ipc_threads::tests::census_re_derived ... ok
+
+---- r_rev_fix_ipc_threads::tests::defect_rev2_fastpath_install_ungated stdout ----
+the fastpath install must ride a busy-slot gate like the slowpath
+---- r_rev_fix_ipc_threads::tests::defect_rev1_displaced_waiter_never_woken stdout ----
+the displaced waiter must be unblocked to consume its armed reply_lost
+---- r_rev_fix_ipc_threads::tests::defect_rev4_displaced_resolve_no_generation stdout ----
+the displaced-debt resolve must re-verify the occupant's generation
+---- r_rev_fix_ipc_threads::tests::defect_rev3_tcb_start_skips_pairing_consult stdout ----
+start_thread_inner must consult the IPC pairing before Ready
+---- r_rev_fix_ipc_threads::tests::defect_rev5_reclaim_single_erasure_only stdout ----
+kernel/src/ipc/endpoint.rs reclaim must skip dead links, not break at the first unbound node
+
+failures:
+    r_rev_fix_ipc_threads::tests::defect_rev1_displaced_waiter_never_woken
+    r_rev_fix_ipc_threads::tests::defect_rev2_fastpath_install_ungated
+    r_rev_fix_ipc_threads::tests::defect_rev3_tcb_start_skips_pairing_consult
+    r_rev_fix_ipc_threads::tests::defect_rev4_displaced_resolve_no_generation
+    r_rev_fix_ipc_threads::tests::defect_rev5_reclaim_single_erasure_only
+    r_rev_fix_ipc_threads::tests::window_is_records_only
+
+test result: FAILED. 7 passed; 6 failed; 0 ignored; 0 measured; 14916 filtered out; finished in 0.15s
+
+EXPECTED-RED: defect_rev1..rev5 assert the CORRECTED states of F-IT-REV-1..5
+(open findings; green when the corr lane lands). window_is_records_only goes
+green once LANE_HEAD stamps the freeze commit.

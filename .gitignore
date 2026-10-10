@@ -3451,3 +3451,14 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/fix-w25-ipc-threads/**/*.log
 !kernel/logs/fix-w25-ipc-threads/**/*.txt
 !kernel/logs/solo-integration/fix-w25-ipc-threads.cmd.txt
+
+# rev-fix-ipc-threads evidence dir (the hostile re-verification of
+# merge 8a5974105, PR #801); brace line kept verbatim for the
+# sibling convention, unbraced twins carry the real negation on
+# git 2.34.1:
+!kernel/logs/rev-fix-ipc-threads/**/*.{log,txt}
+!kernel/logs/rev-fix-ipc-threads/**/*.log
+!kernel/logs/rev-fix-ipc-threads/**/*.txt
+# rev-fix-ipc-threads sidecar rides kernel/logs/
+# solo-integration/ (bare filename negation)
+!kernel/logs/solo-integration/rev-fix-ipc-threads.cmd.txt

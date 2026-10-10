@@ -1,0 +1,49 @@
+=== merge under review ===
+8a59741050c55fc6fd8a3c1c2b67a680f4f2cc33 de7ecec04b3be2cc2257e97cb5bd1a89569bc4e4 b4270e704270e81818721c22ec04c9ec4b22f716 Merge fix-w25-ipc-threads (PR #801): F-IT-1..4 CLOSED. Verified: resume_thread_inner consults reply_thread/pending_ipc + arms ipc_reply_lost (F-IT-1); reply_owed installs ride gate_reply_owed is_none/replace + post-hold resolve_displaced_reply_debt (F-IT-2); take_ipc_notified now precedes take_pending_ipc in RECV_RESUME + both REPLY_RECV arms (F-IT-3); pop truncation arms reclaim tail-ward via bounded prev_blocked walk (F-IT-4). Junctions union byte-honest (3 files, 0 missing). Integrator heals disclosed: (1) TRACK-U stale-dup -- deleted pre-corr w25-futex-waitv row (kept post-corr F-W25FV-REV-corrected row); (2) fix row moved pair-adjacent after audit-ipc-threads; (3) censuses re-aimed live post-dedup (rows 1215, decls 1429, defects 1414, loc 173_581, audit scope 21_868). Fix pin 9/9 + audit pin 13/13 green (4 defect pins flipped via real literals). abi-freeze PASS (amendment-backed: SYS_RECV/NBRECV/CALL/REPLY_RECV body drift covered by sec.13 row). Ledger F-IT-1..4 MERGED.
+=== parents ===
+de7ecec04b3be2cc2257e97cb5bd1a89569bc4e4
+b4270e704270e81818721c22ec04c9ec4b22f716
+=== merge-base (first-parent, lane-tip) ===
+628049c2c3f58dfd149b8cff0b4f9fe1d30c51a7
+=== reviewed tip ===
+7e4a38cfff0d5d9439e01bab9427e5db5b2dd17f
+merge is ancestor of tip: yes
+=== tip->merge kernel/src delta (must be empty: surfaces byte-identical) ===
+kernel/src/arch/x86_64/context.rs
+kernel/src/arch/x86_64/svm.rs
+kernel/src/arch/x86_64/vmx.rs
+kernel/src/arch/x86_64/vmxrun.rs
+kernel/src/cap/space.rs
+kernel/src/mm/pmm.rs
+kernel/src/vm.rs
+[empty]
+kernel/src/arch/x86_64/context.rs
+kernel/src/arch/x86_64/svm.rs
+kernel/src/arch/x86_64/vmx.rs
+kernel/src/arch/x86_64/vmxrun.rs
+kernel/src/cap/space.rs
+kernel/src/mm/pmm.rs
+kernel/src/vm.rs
+=== first-parent->merge kernel/src delta ===
+kernel/src/ipc/endpoint.rs
+kernel/src/ipc/notification.rs
+kernel/src/sched/scheduler.rs
+kernel/src/syscall/mod.rs
+=== merge-base..first-parent kernel/src set (upstream union) ===
+kernel/src/arch/x86_64/context.rs
+kernel/src/arch/x86_64/svm.rs
+kernel/src/arch/x86_64/vmx.rs
+kernel/src/arch/x86_64/vmxrun.rs
+kernel/src/cap/space.rs
+kernel/src/mm/pmm.rs
+kernel/src/vm.rs
+=== declared heal surfaces: lane-tip vs merge blob hashes ===
+kernel/src/sched/scheduler.rs  lane=807fff98bb1f7e413552a88db7fa4cd575c500c5  merge=807fff98bb1f7e413552a88db7fa4cd575c500c5
+kernel/src/syscall/mod.rs  lane=9d6de37da231f55dda9ffe19d75798294587c67b  merge=9d6de37da231f55dda9ffe19d75798294587c67b
+kernel/src/ipc/endpoint.rs  lane=2b8c05f5524c506095335aea390240d93247fd9b  merge=2b8c05f5524c506095335aea390240d93247fd9b
+kernel/src/ipc/notification.rs  lane=23bda387ccc15e82dfdc4f6ee227885089822f00  merge=23bda387ccc15e82dfdc4f6ee227885089822f00
+=== carried files: first-parent vs merge blob hashes ===
+kernel/src/ipc/endpoint.rs  fp=790cc48191fc02845fb7afe60cad66c4a8569775  merge=2b8c05f5524c506095335aea390240d93247fd9b
+kernel/src/ipc/notification.rs  fp=e2dad2ccd639b4dd6a2fd9bf91d2d78774dabb8e  merge=23bda387ccc15e82dfdc4f6ee227885089822f00
+kernel/src/sched/scheduler.rs  fp=188636f146fc605cea3300907b52657d6a367a23  merge=807fff98bb1f7e413552a88db7fa4cd575c500c5
+kernel/src/syscall/mod.rs  fp=eed04ebc318f213d618e77ff08e0b922515a4a27  merge=9d6de37da231f55dda9ffe19d75798294587c67b
