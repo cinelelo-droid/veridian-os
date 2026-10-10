@@ -7,7 +7,7 @@
 //! (provision, run, pause, kick, detach, inject delivery epoch,
 //! teardown, flush masks), plus the guest-apic bus runtime and the
 //! vmx/vmxrun/svm handoff surfaces as re-verified healed seams.
-//! Verdict 0c / 0M / 0m / 3n. This module asserts the lane records
+//! Verdict 0c / 0M / 0m / 1n proven + 2 candidates. This module asserts the lane records
 //! exist, re-derives the pin-point censuses, pins defective sites
 //! verbatim, and carries `defect_vl2_*` pins asserting the HEALED
 //! shape of each finding -- those are red-by-design until a fix lane
@@ -160,7 +160,7 @@ fn audit_doc_exists_and_pins_sha() {
         "doc pins the wave1/integration tip sha it audited"
     );
     assert!(
-        doc.contains("0c / 0M / 0m / 3n"),
+        doc.contains("0c / 0M / 0m / 1n proven + 2 candidates"),
         "doc carries the verdict census"
     );
     assert!(
@@ -181,7 +181,7 @@ fn findings_rows_present() {
         .lines()
         .filter(|l| l.starts_with("| F-VL2-"))
         .collect();
-    assert_eq!(rows.len(), 3, "exactly F-VL2-1..3 rows");
+    assert_eq!(rows.len(), 1, "exactly the F-VL2-2 minted row");
     for r in &rows {
         assert!(
             r.ends_with("| OPEN |"),
@@ -203,17 +203,25 @@ fn lexical_recount() {
 }
 
 #[test]
-fn defect_vl2_1_svm_init_image_err_propagates() {
-    // F-VL2-1: `init_vcpu_delivery`'s SVM arm must not swallow the
-    // `set_guest_init_state` verdict -- a refused VMCB write reports
-    // Ok INIT while the architectural image is half-authored. Healed
-    // shape: the call propagates (`?`/`map_err`) or feeds the reset
-    // census `backend_errors`; the bare `let _ =` discard is gone.
+fn candidate_vl2_1_svm_init_err_discard_site() {
+    // C-VL2-1 (latent hardening gap, NOT a defect): the `let _ =`
+    // discard at the SVM INIT-image call is a dead-Err site today --
+    // every offset in the `set_guest_init_state` chain is a
+    // compile-time constant inside PAGE_SIZE, so `check_offset` /
+    // `field_ptr` cannot produce the Err it swallows. Witness keeps
+    // the site pinned verbatim until a hardening lane propagates it.
     let vm = strip_comments(&scope_text(VM_RS));
     let body = method_body(&vm, "fn init_vcpu_delivery(");
     assert!(
-        !body.contains("let _ = vmcb.set_guest_init_state()"),
-        "heal: the INIT-image VMCB write must propagate its verdict"
+        body.contains("let _ = vmcb.set_guest_init_state()"),
+        "site moved -- re-derive C-VL2-1 evidence before re-pinning"
+    );
+    // Honest reachability record: constant offsets only.
+    let svm = strip_comments(&scope_text(SVM_RS));
+    let init = method_body(&svm, "fn set_guest_init_state(");
+    assert!(
+        init.contains("VMCB_SAVE_CS"),
+        "INIT image still constant-offset authored"
     );
 }
 
@@ -242,17 +250,21 @@ fn defect_vl2_2_dest_consumed_only_by_deliverable_class() {
 }
 
 #[test]
-fn defect_vl2_3_pause_pending_cleared_at_epoch_boundary() {
-    // F-VL2-3: `reset_delivery_epoch` clears every delivery occupant
-    // but leaves `pause_pending` -- a pre-reset PAUSE survives the
-    // generation boundary and forces a pause-shaped first exit on the
-    // rebuilt VM. Healed shape: the latched loop also clears the
-    // flag (or an explicit cross-epoch comment names it deliberate).
+fn candidate_vl2_3_pause_pending_epoch_omission_site() {
+    // C-VL2-3 (contract-ambiguity candidate, NOT a defect): the
+    // epoch scrub enumerates delivery occupants only; `pause_pending`
+    // is a host control flag whose cross-epoch persistence has no
+    // normative verdict in W19 clause 5. Witness pins the omission
+    // until the contract decision lands (clear it, or document it).
     let vm = strip_comments(&scope_text(VM_RS));
     let body = method_body(&vm, "fn reset_delivery_epoch(");
     assert!(
-        body.contains("pause_pending = false"),
-        "heal: the epoch scrub covers the pause delivery flag"
+        !body.contains("pause_pending = false"),
+        "epoch scrub now covers pause_pending -- resolve C-VL2-3"
+    );
+    assert!(
+        body.contains("pending_vector.take()") && body.contains("staged_inject_tail.clear()"),
+        "delivery scrub still present as enumerated"
     );
 }
 
@@ -283,7 +295,7 @@ fn census_cells_live() {
         }
     }
     assert_eq!(foreign_sites, 1_603, "foreign defect_ sites census");
-    assert_eq!(own_sites, 3, "own defect_ sites census");
+    assert_eq!(own_sites, 1, "own defect_ sites census");
     // kernel/src dir_loc (records-only: unchanged by this lane).
     let kernel_src = repo_root().join("kernel/src");
     let mut dir_loc = 0usize;

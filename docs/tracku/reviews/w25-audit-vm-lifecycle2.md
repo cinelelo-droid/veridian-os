@@ -34,10 +34,10 @@ registry/MSI routes (sibling lane), scheduler/IOMMU interiors (read only as seam
 | Prior family | Status at base | Coverage overlap |
 |---|---|---|
 | F-VMX-01/02 (`6e33e93c5`) | MERGED-verified: `unmap_4k` runs `live_mutation_invept_gate` BEFORE the write; `emulate_cr0_write` reconciles fixed bits | EPT/NPT unmap + CR0 emulation -- re-verified, not re-minted |
-| F-VWS-1..10 + F-VWS-REV-1..3 + F-VWS-CORR-REV-1..4 | MERGED-verified (hsave populate, DR7/xstate/EFER/PAT/CR2/SYSENTER/VMSA.RFLAGS/CR3 per-entry writes); F-VWS-6 INIT image healed via `author_init_image`/`set_guest_init_state` | world-switch boundaries -- see F-VL2-1 for the one unhealed Err arm inside the F-VWS-6 heal |
+| F-VWS-1..10 + F-VWS-REV-1..3 + F-VWS-CORR-REV-1..4 | MERGED-verified (hsave populate, DR7/xstate/EFER/PAT/CR2/SYSENTER/VMSA.RFLAGS/CR3 per-entry writes); F-VWS-6 INIT image healed via `author_init_image`/`set_guest_init_state` | world-switch boundaries -- see C-VL2-1 for the one unhardened Err arm inside the F-VWS-6 heal (latent, unreachable) |
 | F-VXD-1..7 | MERGED-verified (exit_advances_rip decode table, WRMSR legality, NMI conflation) | dispatch table -- not re-audited for mints |
 | F-VR-1..7 (`0e082167d`, PR #822) | MERGED-verified: F-VR-5 slot-scoped designation scrub inside `free_vcpu`; F-VR-6 retires-before-write ordering; F-VR-7 provisioning order | vcpu lifecycle-order seam -- this lane's primary seam; heals confirmed live |
-| F-VR-2 (VINTR `let _ =` swallow) | MERGED-verified at :3754 class sites | same CLASS on a different site => F-VL2-1 |
+| F-VR-2 (VINTR `let _ =` swallow) | MERGED-verified at :3754 class sites | same CLASS pattern on a different site => C-VL2-1 (dead-Err as-written, so hardening gap not defect) |
 | F-SD-1..6 | MERGED-verified (`vcpu_create` derive-last + CDT revoke + slot rollback; `vm_derive_gmem` CDT-only unwind) | pre/post-insert unwinds |
 | F-VMM-1-1/1-2/1-4 | verified live (gpa canonical bounds, all-latch inject, usize cpu compare) | door gates |
 | F-DA-2/4/6, F-IRQ-7, F-INJ-4, F-W16NB-REV-1, W17, W19 | verified live (demote ordinals, reflection targeting, reset epoch transaction, designate channel, occupancy atomics, tail-dup census) | delivery machinery |
@@ -58,8 +58,8 @@ live-gen stamping, mutation ordering, rollback residue:
 | `gmem_map_range` :12582 | head-leaf arm select A-D1-9, contiguous-prefix commit, per-slot gates verbatim | CLEAN |
 | `gmem_unmap` :12763 | leaf-granule removal, interior-split preflight, INVEPT gate-before-write | CLEAN (F-VMX-01 healed) |
 | `vm_inject_interrupt` :12792 | all-latch atomic occupancy, demote/broadcast/designate/reflection partition | CLEAN + F-VL2-2 |
-| `vm_reset` :12985 | all-parked guard (active_vcpu scan, dying, kick, Parked), gen checked_add first, census | CLEAN + F-VL2-3 |
-| `vm_vcpu_init` :13122 | latch+dying+Parked+kick gates, wait_sipi phase, apic bus reset under latch | F-VL2-1 (SVM arm Err swallow inside `init_vcpu_delivery`) |
+| `vm_reset` :12985 | all-parked guard (active_vcpu scan, dying, kick, Parked), gen checked_add first, census | CLEAN + C-VL2-3 (candidate) |
+| `vm_vcpu_init` :13122 | latch+dying+Parked+kick gates, wait_sipi phase, apic bus reset under latch | C-VL2-1 (SVM arm `let _ =` Err discard inside `init_vcpu_delivery` -- unreachable as-written) |
 | `vm_set_msr_intercept` :13218 | flags band, fail-closed backend probe before model mutation | CLEAN |
 | `vm_set_io_intercept` :13244 | same shape | CLEAN |
 | `vcpu_run_prepare` :13272 | resolves objects + `active.set` -- NO dying/run_state gate here by design; `VcpuObject::run` :2260-2270 refuses dying+non-Parked under the latch | CLEAN (deferred gate verified) |
@@ -84,8 +84,8 @@ live-gen stamping, mutation ordering, rollback residue:
 | `inject_pending`/`inject_dest`/`take_inject_dest` :1609/:1617/:1629 | CLEAN as contract (F-VL2-2 is the cross-class edge) |
 | `inject_pending_demotable`/`inject_occupied`/`inject_demotable` :1651/:1660/:1690 | CLEAN (W17) |
 | `inject_interrupt_vcpu` :1718 | CLEAN (F-W16NB-REV-1 occupancy + demote ordinals) |
-| `reset_delivery_epoch` :1998 | F-VL2-3 (pause_pending survives the epoch boundary) |
-| `init_vcpu_delivery` :2054 | F-VL2-1 (SVM `let _ = set_guest_init_state`) |
+| `reset_delivery_epoch` :1998 | candidate C-VL2-3 (pause_pending persistence -- contract-ambiguity, see below) |
+| `init_vcpu_delivery` :2054 | C-VL2-1 (SVM `let _ = set_guest_init_state` -- latent hardening gap) |
 | `set_msr_intercept`/`set_io_intercept` :2113/:2159 | CLEAN (fail-closed before mutation) |
 | `take_staged_controls` :2219 | CLEAN |
 | `run` :2240 | CLEAN (dying/Parked/wait_sipi gates; kick consume honors staged delivery; A-36-1 currency only on entered_backend) |
@@ -113,13 +113,18 @@ ICR/EOI observe path. CLEAN.
 
 ## Findings
 
-Verdict: **0c / 0M / 0m / 3n** (+ 0 duplicates re-minted; all prior-family mechanisms re-verified live).
+Verdict: **0c / 0M / 0m / 1n proven + 2 candidates** (+ 0 duplicates re-minted; all prior-family mechanisms re-verified live).
 
 | ID | Sev | Site | Mechanism |
 |----|-----|------|-----------|
-| F-VL2-1 | n | `kernel/src/vm.rs:2090` (`init_vcpu_delivery` SVM arm) | `let _ = vmcb.set_guest_init_state();` swallows a refused VMCB write: `SYS_VM_VCPU_INIT` phase=0 returns `Ok` while the architectural INIT image is only partially authored (frame/xstate/debug_regs still re-seeded; the VMCB save area keeps whatever posture the guest left). Same F-VR-2 swallowed-`Vmcb`-Err class on the INIT site (F-VR-2 covered the VINTR bookkeeping sites at :3754-3755 and merged); the F-VWS-6 heal introduced this author call and kept the `let _ =` arm. Unproven trigger (host VMCB writes do not fail in the model; on silicon a refused write leaves a stale INIT posture). Minimal heal: propagate through `svm_err_to_vmm` like every neighboring VMCB write, or fold into the reset census `backend_errors`. |
-| F-VL2-2 | n | `kernel/src/vm.rs:1601-1602` (`Vm::inject_interrupt`) | `pending_dest = self.take_inject_dest()` runs unconditionally on EVERY commit class. A kick-designation meant for a >=32 commit is consumed by an intervening <32 (exception/reflection) commit that never applies `pending_dest` -- the designation is silently eaten and the following >=32 inject broadcasts to every latched vCPU instead of the intended target. The F-IRQ-7 contract says "the NEXT commit's destination", so this is the documented edge -- but the eat is silent (no census, no log). Minimal heal: gate `take_inject_dest` on `vector >= 32` so a sub-threshold commit cannot consume a designation it cannot honor. |
-| F-VL2-3 | n | `kernel/src/vm.rs:1998-2045` (`reset_delivery_epoch`) | The epoch scrub clears every delivery occupant (pending_vector/dest, staged head/code/tail/age, reported exception, pf_qual, last_exit_hlt) but leaves `pause_pending` -- a `SYS_VCPU_PAUSE` issued pre-reset survives the generation boundary; the reset vCPU passes the all-parked guard (run_state stays `Parked`), and its first post-reset entry consumes the stale pause at `vm.rs:2336`/`vmxrun.rs:307` -> immediate pause-shaped exit on a VM the VMM just rebuilt. INIT/SIPI surfaces (`wait_sipi`/`init_pending`) are epoch-orthogonal by contract; `pause_pending` is a delivery-side flag the contract's "every prior-epoch delivery occupant" enumeration misses. Minimal heal: clear `pause_pending` inside the latched loop (or document it as deliberate cross-epoch state). |
+| F-VL2-2 | n | `kernel/src/vm.rs:1594-1603` (`Vm::inject_interrupt`), consume `vm.rs:2416-2446` | **Proven, reachable via real door+helper source.** `SYS_VCPU_KICK` designates a slot in `inject_dest`; the contract names it the *next >=32* commit's destination (`vm.rs:1613-1615`, F-IRQ-7). `inject_interrupt` accepts ANY vector class on an empty latch (occupancy is `pending_vector`-only, :1595) and runs `pending_dest = self.take_inject_dest()` unconditionally (:1602) -- a <32 (exception-class) commit legally transfers the designation. In the ModelOnly run arm, `pending_own` for `pv < 32` is decided by staged/reported match alone (:2419-2427) -- `pending_dest` is not consulted; the `if pending_own` block clears BOTH `pending_vector` and `pending_dest` (:2440-2446), eating the designation silently. The next >=32 commit sees `pending_dest == None` and the `pending_own` fallback `!matches!(pending_dest, Some(d) if d != table_slot)` holds for every vCPU -> the directed vector broadcasts VM-wide instead of targeting. Demonstrated end-to-end: designate -> empty-latch <32 commit -> own-consume clears pending_dest -> >=32 broadcast. The VMX arm's `_` arm also clears `pending_dest` inside its take (vmxrun.rs:374-375) -- same exposure; the tail-full restore (:414-415) only covers the tail branch. Minimal heal: gate `take_inject_dest()` on `vector >= 32` in `inject_interrupt`, or skip the `pending_dest` clear for the <32 consume arm. |
+
+### Candidates -- latent hardening gap / contract-ambiguity (NOT minted as defects)
+
+| ID | Disposition | Site | Evidence |
+|----|-------------|------|----------|
+| C-VL2-1 | latent hardening gap (unreachable Err as-written) | `kernel/src/vm.rs:2090` `let _ = vmcb.set_guest_init_state();` | Whole call chain uses compile-time-constant VMCB offsets (`VMCB_SAVE_CS`, segment blocks, CR fields). Only Err producers are `check_offset` (end > PAGE_SIZE, svm.rs:1412-1421) and `field_ptr` (virt+offset overflow, svm.rs:1068-1073) -- both unreachable for the constant set, so the discarded `Result` cannot carry a real error today. The `let _ =` pattern still masks any FUTURE setter that gains a dynamic offset or a second fallible step, inconsistent with the file-wide propagate-or-census discipline (SVM reset leg folds failures into `backend_errors`; F-VR-2's class was a REACHABLE swallow). Heal = propagate via `svm_err_to_vmm` for uniformity -- hardening, not a current defect: no "INIT image half-authored" claim holds because the Err path is dead code. |
+| C-VL2-3 | contract-ambiguity candidate (needs normative decision) | `kernel/src/vm.rs:1998-2045` (`reset_delivery_epoch`), consume `vm.rs:2336-2338`, `vmxrun.rs:300-309` | W19 contract clause 5 (`docs/tracku/W19_VM_RESET_OP.md:78-88`) enumerates delivery surfaces only: pending_vector, staged_inject/code/tail/age, reported_exception, pf_qual, last_exit_hlt + backend armed surfaces. `pause_pending` is a HOST control flag staged by `SYS_VCPU_PAUSE` (`vm.rs:2658`), not a delivery occupant -- persistence across the epoch boundary is provable (a `Pause` on the first post-reset run, ModelOnly + VMX consume sites), but no normative text says RESET must cancel a pending pause; the omission may be deliberate cross-epoch state. Declared candidate: if the contract intends pause-cancel-on-reset, heal = clear `pause_pending` in the latched loop; else document the preservation. Not a demonstrated contract violation -- not minted. |
 
 Explicit non-findings (checked, not minted): `inject_dest` stickiness across refused commits is
 the documented designate->wake->commit contract (F-INJ-4); `free_vm` copying `run_cpu_mask` before
@@ -140,7 +145,7 @@ F-VWS-9/7/10 covered.
 
 ## Records
 
-- Ledger rows: `docs/tracku/AUDIT_FINDINGS.md` `### audit-w25-vm-lifecycle2 findings` (F-VL2-1..3, all OPEN / fix lane pending).
+- Ledger rows: `docs/tracku/AUDIT_FINDINGS.md` `### audit-w25-vm-lifecycle2 findings` (F-VL2-2 OPEN / fix lane pending; C-VL2-1 + C-VL2-3 documented here as latent-hardening / contract-ambiguity candidates, not minted).
 - Pin: `kernel/tests/r01a-host/src/r_w25_audit_vm_lifecycle2.rs` (green records pins + 3 expected-red `defect_vl2_*` healed-shape classifiers).
 - TRACK-U END row `| audit-w25-vm-lifecycle2 |`; lib.rs x3 admits; `.gitignore` negations;
   evidence `kernel/logs/w25-audit-vm-lifecycle2/`; sidecar `kernel/logs/solo-integration/w25-audit-vm-lifecycle2.cmd.txt`.
