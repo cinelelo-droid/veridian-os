@@ -12220,6 +12220,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_audit_sched", /* Re-aim (rev-audit-sched): rev-of-audit pin mod admitted sorted */
         // Re-aim (cnode-gates-d1-rev-1): review pin file admitted sorted.
         "r_rev_cnode_gates_d1",
+        "r_rev_corr_affinity_wake", /* Re-aim (rev-corr-affinity-wake): corr-review pin mod admitted sorted */
         "r_rev_corr_cap_lifecycle_rev", /* Re-aim (rev-corr-cap-lifecycle-rev): corr-review pin mod admitted sorted */
         "r_rev_corr_io_irte", /* Re-aim (rev-corr-io-irte): corr-review pin mod admitted sorted */
         "r_rev_corr_ipc_doors", /* Re-aim (rev-corr-ipc-doors): corr-review pin mod admitted sorted */
@@ -13230,6 +13231,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-corr-sched-switch-reap |", /* Re-aim (rev-corr-sched-switch-reap): corr-review ledger row admitted pair-adjacent to the corr row */
 
         "| corr-w25-sched-affinity-wake |", /* Re-aim (corr-w25-sched-affinity-wake): corr ledger row admitted pair-adjacent to the audit row */
+        "| rev-corr-affinity-wake |", /* Re-aim (rev-corr-affinity-wake): corr-review ledger row admitted pair-adjacent to the corr row */
         "| corr-w25-sched-nits |", /* Re-aim (corr-w25-sched-nits): corr ledger row admitted pair-adjacent to the audit row */
         "| boot-r1-corr |",
         "| boot-rev-1 |",
@@ -31365,6 +31367,23 @@ pub mod r_corr_w25_sched_nits;
 // carries the successor_admits hatch.
 /* Re-aim (corr-w25-u31r1-records): this lane's END decl */
 pub mod r_corr_w25_u31r1_records;
+
+// Lane rev-corr-affinity-wake: RECORD-ONLY hostile
+// re-verification of the corr-w25-sched-affinity-wake
+// merge 5dcf9b86f (PR #838; parents 518bbb28e /
+// cecdb99d0; merge-base 284215d31) + integrator heals
+// 2fcdfc209, reviewed at tip 185e6acc2. VERDICT: SOUND
+// -- 0c/0M/0m/0n, zero findings minted: F-SCHED-12/13/14
+// heals re-derived real, disclosures honest, unions
+// keep-both, markers empty. Rev doc
+// docs/tracku/REV_CORR_AFFINITY_WAKE.md; sidecar
+// kernel/logs/solo-integration/rev-corr-affinity-wake.cmd.txt;
+// evidence kernel/logs/rev-corr-affinity-wake/; TRACK-U +1
+// END row | rev-corr-affinity-wake |. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (rev-corr-affinity-wake): this lane's END decl */
+pub mod r_rev_corr_affinity_wake;
 
 // Lane corr-w25-syscall-boundary: corrective leg healing
 // F-SB2-1 + F-SB2-4 + F-SB2-3 (w25-audit-syscall-boundary2 OPEN

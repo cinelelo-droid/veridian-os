@@ -3912,6 +3912,14 @@ kernel/logs/w13-virtio-rng/**/target/
 # solo-integration/
 !kernel/logs/solo-integration/corr-u31r1-records.cmd.txt
 
+# rev-corr-affinity-wake: lane evidence + sidecar must stay
+# tracked (rev-corr lane; git 2.34.1 needs the
+# unbraced twins -- the brace form does not expand).
+!kernel/logs/rev-corr-affinity-wake/**/*.{log,txt}
+!kernel/logs/rev-corr-affinity-wake/**/*.log
+!kernel/logs/rev-corr-affinity-wake/**/*.txt
+!kernel/logs/solo-integration/rev-corr-affinity-wake.cmd.txt
+
 # corr-w25-syscall-boundary: lane evidence + sidecar must stay
 # tracked (production corrective lane; git 2.34.1 needs the
 # unbraced twins -- the brace form does not expand).
