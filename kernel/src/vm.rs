@@ -456,6 +456,17 @@ pub enum VcpuBackendState {
         /// (P29-R6) -- the register file the VMM reads and writes through
         /// the A-29-1 `SYS_VCPU_REGS` door.
         frame: crate::arch::x86_64::svm::SvmExitFrame,
+        /// fix-w25-vmx-worldswitch (F-VWS-3): the guest/host FXSAVE
+        /// images swapped around `svm_vmrun_stub` in the IRQ-off
+        /// window (the legacy pair -- the codebase has no XSAVE
+        /// feature bit yet).
+        guest_xstate: VcpuXstateImage,
+        host_xstate: VcpuXstateImage,
+        /// fix-w25-vmx-worldswitch (F-VWS-2): guest DR0-3/CR8 image --
+        /// VMCB-resident DR6/DR7 swap on `vmrun`/`#VMEXIT`, but
+        /// DR0-3 and CR8 stay live-register-only on AMD and get the
+        /// explicit pair inside the window.
+        guest_debug_regs: crate::arch::x86_64::svm::SvmDebugRegs,
     },
 }
 
@@ -2048,6 +2059,44 @@ impl VmObject {
         vcpu.last_exit_hlt = false;
         vcpu.wait_sipi = true;
         vcpu.init_pending = true;
+        // fix-w25-vmx-worldswitch (F-VWS-6): INIT must deliver the
+        // SDM INIT architectural state -- previously only the pending
+        // triple cleared, so the re-entered vCPU ran with whatever
+        // segment/CR posture the guest left. Author the INIT image
+        // into the backend door image now. The door's phase=1 (SIPI)
+        // carries no vector in this ABI, so the released vCPU lands
+        // in this parked INIT image; a vector-addressed SIPI entry
+        // (CS=vector<<4) is an ABI gap disclosed in the fix doc.
+        match &mut vcpu.backend_state {
+            #[cfg(feature = "hypervisor-vmx")]
+            VcpuBackendState::Vmx { vmcs, regs } => {
+                vmcs.sregs.author_init_image();
+                regs.author_init_image();
+            }
+            #[cfg(feature = "hypervisor-svm")]
+            VcpuBackendState::Svm {
+                vmcb,
+                frame,
+                guest_xstate,
+                guest_debug_regs,
+                ..
+            } => {
+                let _ = vmcb.set_guest_init_state();
+                *frame = crate::arch::x86_64::svm::SvmExitFrame::zeroed();
+                *guest_xstate = VcpuXstateImage::new();
+                *guest_debug_regs = crate::arch::x86_64::svm::SvmDebugRegs::guest_reset();
+            }
+            VcpuBackendState::ModelOnly { regs, sregs } => {
+                sregs.author_init_image();
+                for slot in regs.iter_mut() {
+                    *slot = 0;
+                }
+                regs[VcpuReg::Rip as usize] = 0xfff0;
+                regs[VcpuReg::Rflags as usize] = VM_GUEST_RFLAGS_RESERVED;
+            }
+            #[allow(unreachable_patterns)]
+            _ => {}
+        }
         census
     }
 
@@ -2414,9 +2463,25 @@ impl VcpuObject {
                     crate::arch::x86_64::vmxrun::vcpu_run(vcpu, vm, gmem, cpu, vmcs, regs)
                 }
                 #[cfg(feature = "hypervisor-svm")]
-                VcpuBackendState::Svm { vmcb, asid, frame } => {
-                    svm_vcpu_run(vcpu, vm, gmem, cpu, vmcb, *asid, frame)
-                }
+                VcpuBackendState::Svm {
+                    vmcb,
+                    asid,
+                    frame,
+                    guest_xstate,
+                    host_xstate,
+                    guest_debug_regs,
+                } => svm_vcpu_run(
+                    vcpu,
+                    vm,
+                    gmem,
+                    cpu,
+                    vmcb,
+                    *asid,
+                    frame,
+                    guest_xstate,
+                    host_xstate,
+                    guest_debug_regs,
+                ),
                 #[allow(unreachable_patterns)]
                 _ => Err(VmmError::BackendNotCompiled("no vcpu backend compiled")),
             }
@@ -2904,6 +2969,9 @@ pub(crate) fn provision_vcpu_state(vm: &mut VmObject) -> Result<VcpuBackendState
                 vmcb,
                 asid,
                 frame: crate::arch::x86_64::svm::SvmExitFrame::zeroed(),
+                guest_xstate: VcpuXstateImage::new(),
+                host_xstate: VcpuXstateImage::new(),
+                guest_debug_regs: crate::arch::x86_64::svm::SvmDebugRegs::guest_reset(),
             })
         }
         #[cfg(feature = "hypervisor-vmx")]
@@ -3438,6 +3506,9 @@ fn svm_vcpu_run(
     vmcb: &mut crate::arch::x86_64::svm::VmcbPage,
     asid: u32,
     frame: &mut crate::arch::x86_64::svm::SvmExitFrame,
+    guest_xstate: &mut VcpuXstateImage,
+    host_xstate: &mut VcpuXstateImage,
+    guest_debug_regs: &mut crate::arch::x86_64::svm::SvmDebugRegs,
 ) -> Result<VmExit, VmmError> {
     use crate::arch::x86_64::svm;
 
@@ -3602,8 +3673,25 @@ fn svm_vcpu_run(
         // No host/guest save-state switch has begun; no bus lock is held.
         // SAFETY: `sti;nop;cli` -- privileged ops inside the interrupts-off window; `options(nostack)` declares the effects.
         unsafe { core::arch::asm!("sti", "nop", "cli", options(nostack)); }
+        // fix-w25-vmx-worldswitch (F-VWS-2/3): the world switch --
+        // host DR0-3/CR8 + FXSAVE footprint stashed, the guest image
+        // installed, and mirrored back post-`vmrun`, all inside the
+        // same IRQ-off window. DR6/DR7 are VMCB-resident on AMD and
+        // swap with `vmrun`/`#VMEXIT` on their own.
+        let host_debug_regs = unsafe { svm::svm_save_debug_regs() };
+        unsafe { svm::svm_restore_debug_regs(guest_debug_regs) };
+        unsafe {
+            core::arch::x86_64::_fxsave64(host_xstate.0.as_mut_ptr() as *mut u8);
+            core::arch::x86_64::_fxrstor64(guest_xstate.0.as_ptr() as *const u8);
+        }
         // SAFETY: callee contract -- `svm_vmrun_stub` asm entry; VMCB/frame state per the vmrun call convention.
         let status = unsafe { svm::svm_vmrun_stub(vmcb.phys(), hsave_pa, frame) };
+        unsafe {
+            core::arch::x86_64::_fxsave64(guest_xstate.0.as_mut_ptr() as *mut u8);
+            core::arch::x86_64::_fxrstor64(host_xstate.0.as_ptr() as *const u8);
+        }
+        *guest_debug_regs = unsafe { svm::svm_save_debug_regs() };
+        unsafe { svm::svm_restore_debug_regs(&host_debug_regs) };
         (status, svm::lapic_exit_vector())
     });
     // Guest RAX lives in the VMCB save area post-exit; the frame's rax
@@ -3817,6 +3905,28 @@ impl VcpuReg {
 /// restore that block wholesale and VMX keeps no VMCS-resident GPR
 /// state; the three VMCS-resident fields (`rip`, `rsp`, `rflags`)
 /// mirror the last-applied state -- the run arm writes the trio into
+/// fix-w25-vmx-worldswitch (F-VWS-3): one 512-byte FXSAVE image,
+/// 16-aligned for `fxsave64`/`fxrstor64`, seeded to the architectural
+/// reset state (FCW=0x037f, MXCSR=0x1f80, MXCSR_MASK=0xffbf, x87
+/// tags all-empty). The codebase carries no XSAVE feature bit yet,
+/// so the world switch covers the legacy FXSAVE footprint;
+/// XCR0/PKRU state is a disclosed residual.
+#[repr(align(16))]
+#[derive(Debug)]
+pub struct VcpuXstateImage(pub [u64; 64]);
+
+impl VcpuXstateImage {
+    /// The architectural reset-state FXSAVE image.
+    pub const fn new() -> Self {
+        let mut image = [0u64; 64];
+        // bytes 0-1 FCW=0x037f; byte 4 abridged FTW=0 (all empty).
+        image[0] = 0x037f;
+        // bytes 24-31: MXCSR=0x1f80 | MXCSR_MASK=0xffbf.
+        image[3] = 0x1f80 | (0xffbfu64 << 32);
+        Self(image)
+    }
+}
+
 /// the VMCS before every entry and reads the post-exit truth back.
 /// `VcpuReg::Nrip` reads answer the parked `rip`: the arm's
 /// `advance_guest_rip` already folded the consumed instruction in, so
@@ -3838,6 +3948,15 @@ pub struct VmxRegsImage {
     pub rsp: u64,
     /// Door-visible RFLAGS -- applied to `GUEST_RFLAGS` at entry.
     pub rflags: u64,
+    /// fix-w25-vmx-worldswitch (F-VWS-2): guest DR0-3/DR6/CR8 image --
+    /// swapped with the live registers around every entry (DR7 stays
+    /// on the `GUEST_DR7` VMCS field path).
+    pub guest_debug_regs: crate::arch::x86_64::vmx::DebugRegs,
+    /// fix-w25-vmx-worldswitch (F-VWS-3): guest/host FXSAVE images
+    /// swapped around `vmlaunch_entry`/`vmresume_entry` in the run
+    /// arm's IRQ-off window.
+    pub guest_xstate: VcpuXstateImage,
+    pub host_xstate: VcpuXstateImage,
 }
 
 #[cfg(feature = "hypervisor-vmx")]
@@ -3845,14 +3964,32 @@ impl VmxRegsImage {
     /// The create image -- the literal-zero entry posture the W1 arm
     /// launched with (zero GPRs, `RIP = RSP = 0`, reserved-bit
     /// RFLAGS), so a vCPU that never saw a door write enters exactly
-    /// as before.
+    /// as before. The debug/xstate images come in at their reset
+    /// states -- a first entry runs on reset-equivalent xstate and
+    /// breakpoint posture either way.
     pub const fn new() -> Self {
         Self {
             frame: crate::arch::x86_64::vmx::VmExitFrame::zeroed(),
             rip: 0,
             rsp: 0,
             rflags: VM_GUEST_RFLAGS_RESERVED,
+            guest_debug_regs: crate::arch::x86_64::vmx::DebugRegs::guest_reset(),
+            guest_xstate: VcpuXstateImage::new(),
+            host_xstate: VcpuXstateImage::new(),
         }
+    }
+
+    /// fix-w25-vmx-worldswitch (F-VWS-6): the regs side of the SDM
+    /// INIT state -- reset-vector RIP (0xfff0), zeroed GPR frame,
+    /// reserved-bit RFLAGS, and the debug/xstate images back at
+    /// reset.
+    pub fn author_init_image(&mut self) {
+        self.frame = crate::arch::x86_64::vmx::VmExitFrame::zeroed();
+        self.rip = 0xfff0;
+        self.rsp = 0;
+        self.rflags = VM_GUEST_RFLAGS_RESERVED;
+        self.guest_debug_regs = crate::arch::x86_64::vmx::DebugRegs::guest_reset();
+        self.guest_xstate = VcpuXstateImage::new();
     }
 
     /// One door read -- `Nrip` answers the parked RIP (the run arm's
@@ -4038,6 +4175,51 @@ impl VcpuSregImage {
     /// Every field applied -- the post-configure posture.
     pub fn clear_dirty(&mut self) {
         self.dirty = 0;
+    }
+
+    /// fix-w25-vmx-worldswitch (F-VWS-6): the SDM INIT architectural
+    /// state authored into the door image -- CS at the reset vector
+    /// (sel=0xf000, base=0xffff0000), flat real-mode data segs,
+    /// CR0=0x60000010 (CD|NW|ET), CR4=0, EFER=0, DR6/DR7 reset.
+    /// LDTR takes the unusable posture rather than SDM's 0x0082: a
+    /// present LDT at sel=0 would decode the null GDT entry and fail
+    /// VM-entry checks, and null-selector LDTR is the honest
+    /// equivalent (KVM makes the same choice).
+    pub fn author_init_image(&mut self) {
+        const AR_LDTR_INIT: u64 = SREG_AR_UNUSABLE;
+        const INIT_SEGS: [[u64; 4]; 8] = [
+            [0x0000, 0, 0xffff, SREG_AR_DATA], // ES
+            [0xf000, 0xffff_0000, 0xffff, SREG_AR_CODE], // CS -- reset vector
+            [0x0000, 0, 0xffff, SREG_AR_DATA], // SS
+            [0x0000, 0, 0xffff, SREG_AR_DATA], // DS
+            [0x0000, 0, 0xffff, SREG_AR_DATA], // FS
+            [0x0000, 0, 0xffff, SREG_AR_DATA], // GS
+            [0x0000, 0, 0xffff, AR_LDTR_INIT], // LDTR
+            [0x0000, 0, 0xffff, SREG_AR_TR_BUSY], // TR
+        ];
+        for (seg, row) in INIT_SEGS.iter().enumerate() {
+            self.set(seg, row[0]);
+            self.set(8 + seg, row[1]);
+            self.set(16 + seg, row[2]);
+            self.set(24 + seg, row[3]);
+        }
+        // GDTR base=0 limit=0xffff; IDTR base=0 limit=0xffff;
+        // CR0=0x6000_0010, CR3=0, CR4=0, EFER=0.
+        for (idx, value) in [0u64, 0xffff, 0, 0xffff, 0x6000_0010, 0, 0, 0]
+            .iter()
+            .enumerate()
+        {
+            self.set(32 + idx, *value);
+        }
+        self.evolved.interruptibility = 0;
+        self.evolved.activity = 0;
+        self.evolved.pending_debug = 0;
+        self.evolved.dr7 = 0x400;
+        self.evolved.sysenter_cs = 0;
+        self.evolved.sysenter_esp = 0;
+        self.evolved.sysenter_eip = 0;
+        self.evolved.pat = 0x0007_0406_0007_0406;
+        self.evolved.debugctl = 0;
     }
 
     /// Post-exit sync -- the effective entered field lands verbatim

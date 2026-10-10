@@ -1,0 +1,7 @@
+# fix-w25-vmx-worldswitch -- gate sidecar
+# lane: fix/w25-vmx-worldswitch; base b0c7baadd (PR #788 audit merge tip)
+# heals F-VWS-1..10 of docs/tracku/AUDIT_VMX_WORLDSWITCH.md
+
+## gate tails (verbatim)
+
+(appended post-run below)

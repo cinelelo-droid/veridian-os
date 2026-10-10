@@ -12047,6 +12047,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_fix_w25_sched_smp", /* Re-aim (fix-w25-sched-smp): sorted module admit */
         "r_fix_w25_vmexit_dispatch", /* Re-aim (w25-fix-vmexit-dispatch): sorted module admit */
         "r_fix_w25_virtio_dev", /* Re-aim (w25-virtio-dev): sorted module admit */
+        "r_fix_w25_vmx_worldswitch", /* Re-aim (fix-w25-vmx-worldswitch): sorted module admit */
         "r_fix_w25_vspace_memory", /* Re-aim (fix-w25-vspace-memory): sorted module admit */
         "r_fp1",
         "r_fp1_corr",
@@ -14149,6 +14150,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-vspace-memory |", /* Re-aim (fix-w25-vspace-memory): this lane's ledger row admitted sorted */
         "| rev-w25-fix-vspace-memory |", /* Re-aim (rev-w25-fix-vspace-memory): review ledger row admitted (pair-adjacent to the impl row) */
         "| w25-vmx-ept |",       /* Re-aim (w25-vmx-ept): this lane's ledger row admitted sorted */
+        "| w25-vmx-worldswitch |", /* Re-aim (fix-w25-vmx-worldswitch): this lane's ledger row admitted sorted */
         "| w25-xattr |",         /* Re-aim (w25-xattr): this lane's ledger row admitted sorted */
         "| w25-xattr-rev |", /* Re-aim (rev-w25-xattr): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-xattr |", /* Re-aim (corr-w25-xattr): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -30309,3 +30311,17 @@ pub mod r_rev_w25_fix_vspace_memory;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (w25-audit-pmm-cdt): this lane's END decl */
 pub mod r_audit_pmm_cdt;
+
+// Lane fix-w25-vmx-worldswitch: heal leg for the
+// w25-audit-vmx-worldswitch findings F-VWS-1..10 (doc
+// docs/tracku/AUDIT_VMX_WORLDSWITCH.md; ledger
+// AUDIT_FINDINGS.md `### w25-audit-vmx-worldswitch` rows
+// reassigned to this lane, status stays OPEN). kernel/src
+// grant: vm.rs + arch/x86_64/{vmx,vmxrun,svm}.rs; FIX doc
+// docs/tracku/FIX_W25_VMX_WORLDSWITCH.md; sidecar
+// kernel/logs/solo-integration/fix-w25-vmx-worldswitch.cmd.txt;
+// evidence kernel/logs/fix-w25-vmx-worldswitch/; TRACK-U +1
+// END row | w25-vmx-worldswitch |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (fix-w25-vmx-worldswitch): this lane's END decl */
+pub mod r_fix_w25_vmx_worldswitch;
