@@ -221,7 +221,7 @@ Consolidated defect queue from the external static-audit agents (gpt6.1 sol), ve
 
 ## rev-w25-fix-loader-spawn findings (hostile re-verification of the F-LS fix chain; verdict CLEAN, all n)
 
-| F-LSR-1 | n | `docs/ring0/R0_14_TCB_STATEMENT.md` total cell reads 170,969 but live `dir_loc("kernel/src")` recount is 170,970 -- the fault-entry merge's re-aim under-counted by one (unterminated-file edge, same miss class as w25-audit-fault-entry's 169_157/169_158); the audit pin's own `dir_loc` 170,970 assert is live-true, so the doc cell is the stale side | docs/ring0/R0_14_TCB_STATEMENT.md **total** row | corr lane pending | OPEN |
+| F-LSR-1 | n | `docs/ring0/R0_14_TCB_STATEMENT.md` total cell reads 170,969 but live `dir_loc("kernel/src")` recount is 170,970 -- the fault-entry merge's re-aim under-counted by one (unterminated-file edge, same miss class as w25-audit-fault-entry's 169_157/169_158); the audit pin's own `dir_loc` 170,970 assert is live-true, so the doc cell is the stale side | docs/ring0/R0_14_TCB_STATEMENT.md **total** row | corr-w25-lsr-doccell | OPEN |
 
 ## Prior kernel-defect queue (closed)
 
