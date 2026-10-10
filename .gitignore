@@ -3387,3 +3387,12 @@ kernel/logs/w13-virtio-rng/**/target/
 # solo-integration/ (not the lane's own dir):
 !kernel/logs/solo-integration/rev-w25-audit-pmm-cdt.cmd.txt
 
+# Lane w25-audit-ipc-threads: evidence + sidecar; brace line kept
+# verbatim for the sibling convention, unbraced twins carry the
+# real negation on git 2.34.1:
+!kernel/logs/audit-ipc-threads/**/*.{log,txt}
+!kernel/logs/audit-ipc-threads/**/*.log
+!kernel/logs/audit-ipc-threads/**/*.txt
+# audit-ipc-threads sidecar rides kernel/logs/
+# solo-integration/ (bare filename negation)
+!kernel/logs/solo-integration/audit-ipc-threads.cmd.txt
