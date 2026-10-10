@@ -144,3 +144,11 @@ defect_n_vws_rev3_vmsa_rflags_snapshot) -- red until
 corr-w25-fix-vmx-worldswitch-rev.
 rustfmt --edition 2021 r_rev_fix_vmx_worldswitch.rs: clean (no diff).
 US-ASCII check on authored files: 3/3 ASCII-OK.
+
+## PAIRED ATTRIBUTION
+PR #796 CI: 1 failed check -- tcg-boot-smoke (job 114093616752).
+Ambient: the same single check fails identically on the under-review
+lane PR #792 (job 114084664170). This lane carries zero kernel/src
+production bytes (records-only), so a kernel boot smoke cannot be
+affected by the delta; job log blob already reclaimed. Classified
+ambient red, not lane-attributable.
