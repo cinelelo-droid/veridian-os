@@ -12776,6 +12776,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_ambient_inventory", /* Re-aim (w25-ambient-inventory): this lane's pin mod admitted sorted */
 
         "r_w25_aio", /* Re-aim (w25-aio): this lane's pin mod admitted sorted */
+        "r_w25_audit_vm_lifecycle2", /* Re-aim (w25-audit-vm-lifecycle2): this lane's pin mod admitted sorted */
         "r_w25_blk_write_path", /* Re-aim (w25-blk-write-path): this lane's pin mod admitted sorted */
         "r_w25_bpf", /* Re-aim (w25-bpf): this lane's pin mod admitted sorted */
         "r_w25_cachestat", /* Re-aim (w25-cachestat): this lane's pin mod admitted sorted */
@@ -13228,6 +13229,7 @@ pub fn successor_admits(label: &str) -> bool {
 
         "| corr-w25-sched-affinity-wake |", /* Re-aim (corr-w25-sched-affinity-wake): corr ledger row admitted pair-adjacent to the audit row */
         "| corr-w25-sched-nits |", /* Re-aim (corr-w25-sched-nits): corr ledger row admitted pair-adjacent to the audit row */
+        "| audit-w25-vm-lifecycle2 |", /* Re-aim (w25-audit-vm-lifecycle2): this lane's ledger row admitted sorted */
         "| boot-r1-corr |",
         "| boot-rev-1 |",
         "| cap-r1-corr |",
