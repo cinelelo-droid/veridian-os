@@ -305,16 +305,25 @@ mod tests {
     /// after the switch (or switch cost is accounted separately).
     #[test]
     fn defect_sched15_switch_cost_outside_tail() {
+        /* Re-aim (corr-w25-sched-nits, F-SAS-REV-1): the ordering
+           check is re-authored against the FIRST
+           `execute_switch(pending);` occurrence -- the prior
+           construction derived `exec` strictly past the store and
+           then required the store to sit past `exec`, unsatisfiable
+           in every code state (the pin could never flip; its
+           .expect arms panicked on every heal shape). A pin that can
+           never flip is itself the defect, so only this assert block
+           is re-aimed -- the function name, doc comment, and defect
+           wording stay verbatim. */
         let body = sched_body();
+        let exec = body
+            .find("execute_switch(pending);")
+            .expect("timer-tail execute_switch site");
         let store = body
             .find("LAST_TAIL_US[cpu].store(tail_us")
             .expect("tail store");
-        let exec = body[store..]
-            .find("execute_switch(pending);")
-            .map(|i| store + i)
-            .expect("execute_switch follows tail store");
         assert!(
-            store > exec,
+            exec < store,
             "F-SCHED-15 OPEN: tail charge still stored before the switch runs"
         );
     }
@@ -459,7 +468,7 @@ mod tests {
         assert_eq!(
             dir_loc("kernel/src"),
             175_270, /* Re-aim (merge-corr-w25-sched-affinity-wake): fused-tip recount 175_270 */
-            /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_942 /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_805 -> 174_942 */ -> 174_942 */
+            /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_805 -> 174_942 */
             "kernel/src dir_loc == 174,942"
         );
     }

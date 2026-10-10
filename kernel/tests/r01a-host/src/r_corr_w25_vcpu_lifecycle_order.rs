@@ -605,7 +605,7 @@ mod r_corr_w25_vcpu_lifecycle_order {
         // Re-aim (corr-w25-vcpu-lifecycle-order): 173_903 at fork +
         // 51 lines of heals across space.rs / guest_apic_runtime.rs /
         // vm.rs.
-        assert_eq!(loc, 174_942 /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_805 -> 174_942 */, /* Re-aim (merge-corr-w25-vcpu-lifecycle-order): 173_954 -> 174_942 /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_805 -> 174_942 */ (+851 kernel/src heals landed between fork and merge) */ "kernel/src dir_loc drifted");
+        assert_eq!(loc, 174_942 /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_805 -> 174_942 */, /* Re-aim (merge-corr-w25-vcpu-lifecycle-order): 173_954 -> 174_805 (+851 kernel/src heals landed between fork and merge) */ "kernel/src dir_loc drifted");
     }
 
     /// Every authored file on this lane is US-ASCII, and each line

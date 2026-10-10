@@ -1,7 +1,11 @@
 # corr-w25-u31-rev1 -- corrective leg closing F-U31-REV-1 (the one OPEN
 # finding of rev-corr-vmx-rip-order, the hostile review of the
 # lifecycle merge 0e082167d -- cap lifecycle depth: cap/space.rs +19,
-# vm.rs +26, vm/guest_apic_runtime.rs +6, .rs-only +51 LoC).
+# vm.rs +6, vm/guest_apic_runtime.rs +26, .rs-only +51 LoC).
+# Re-aim (corr-w25-u31r1-records): F-U31R1-REV-2 heal -- the +51
+# split carried swapped vm.rs/guest_apic_runtime.rs deltas here
+# verbatim from the frozen F-U31-REV-1 finding text; true numstat is
+# vm.rs +6 (+7/-1), vm/guest_apic_runtime.rs +26 (+29/-3).
 # Records-only edits; ZERO kernel/src production bytes. Worktree
 # /home/ubuntu/repos/veridian-os-corr-w25-u31-rev1 on branch
 # feat/corr-w25-u31-rev1 off origin/wave1-integration tip f2f7bed5a.
@@ -22,8 +26,9 @@ cd /home/ubuntu/repos/veridian-os-corr-w25-u31-rev1
 # grew that set +51 lines and its integrator re-aim chain (five
 # merges deep, first miss) skipped r_u31.rs:
 #   174_753  ->  174_804   (+51; re-aim comment carries the per-file
-#   breakdown cap/space.rs +19, vm.rs +26, vm/guest_apic_runtime.rs
-#   +6 and the chain-miss note).
+#   breakdown cap/space.rs +19, vm.rs +6, vm/guest_apic_runtime.rs
+#   +26 and the chain-miss note). Re-aim (corr-w25-u31r1-records):
+#   F-U31R1-REV-2 heal -- swapped per-file deltas corrected.
 # Live recount at f2f7bed5a: nl_loc == 174,804 (dir_loc, wc-style
 # +1-for-unterminated, == 174,805 -- a different recipe, already
 # correct in the sibling census pins). Full tuple re-derived:
@@ -43,8 +48,14 @@ cd /home/ubuntu/repos/veridian-os-corr-w25-u31-rev1
 #   every-lane class the integrator fuses at merge. This pin file
 #   carries ZERO `fn defect_` text (needle assembled) so the sites
 #   arm stays green at 1,512.
-# r_corr_w25_timerfd / r_corr_w25_udp_datagram live_census_cells --
-#   same class (each carries the identical census literals).
+# r_corr_w25_lsr_doccell / r_corr_w25_lsr_rev1 /
+#   r_corr_w25_pmm_freedoc live_census_cells -- same class (each
+#   carries the identical census literals). Re-aim
+#   (corr-w25-u31r1-records): F-U31R1-REV-1 heal -- this line named
+#   r_corr_w25_timerfd / r_corr_w25_udp_datagram, neither of which
+#   carries that fn nor any census literal; the true sibling
+#   carriers at lane fork f2f7bed5a are listed (verified by
+#   `grep -rn 'live_census_cells' kernel/tests/r01a-host/src/`).
 # r_rev_corr_vmx_rip_order::rev_corr_bookkeeping_and_ascii pins the
 #   minted row's `fix lane pending` placeholder + `| OPEN |` tail;
 #   this lane's sanctioned assignee flip (-> corr-w25-u31-rev1,
