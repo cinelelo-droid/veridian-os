@@ -3894,6 +3894,14 @@ kernel/logs/w13-virtio-rng/**/target/
 # solo-integration/
 !kernel/logs/solo-integration/corr-ld2-residues.cmd.txt
 
+# corr-w25-sched-nits: lane evidence + sidecar must stay
+# tracked (corr lane; git 2.34.1 needs the
+# unbraced twins -- the brace form does not expand).
+!kernel/logs/corr-w25-sched-nits/**/*.{log,txt}
+!kernel/logs/corr-w25-sched-nits/**/*.log
+!kernel/logs/corr-w25-sched-nits/**/*.txt
+!kernel/logs/solo-integration/corr-sched-nits.cmd.txt
+
 # corr-w25-syscall-boundary: lane evidence + sidecar must stay
 # tracked (production corrective lane; git 2.34.1 needs the
 # unbraced twins -- the brace form does not expand).

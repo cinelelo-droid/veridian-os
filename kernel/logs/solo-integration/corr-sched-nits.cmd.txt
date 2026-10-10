@@ -1,0 +1,159 @@
+# corr-w25-sched-nits -- corrective leg closing F-SCHED-15/16/17
+# (the last three OPEN findings minted by w25-audit-sched,
+# 1c/2M/2m/3n, report docs/tracku/reviews/w25-audit-sched.md)
+# plus the two rev-audit-sched records repairs F-SAS-REV-1/2
+# (### rev-audit-sched findings, minted at PR #847). F-SCHED-10..14
+# are already MERGED (corr-w25-sched-switch-reap #837 /
+# corr-w25-sched-affinity-wake #838) -- never regressed.
+# Production heals confined to kernel/src/sched/scheduler.rs; the
+# sole frozen-pin edit is the sanctioned defect_sched15 assert
+# re-author (F-SAS-REV-1, Re-aim-tagged); every other surface is
+# records. Worktree /home/ubuntu/repos/veridian-os on branch
+# corr/w25-sched-nits; lane forked on wave1-integration tip
+# 7926c02b4 (merge-rev-audit-sched tip). Gate logs ride
+# kernel/logs/corr-w25-sched-nits/ (verbatim tails).
+
+== setup ==
+cd /home/ubuntu/repos/veridian-os
+git checkout -b corr/w25-sched-nits 7926c02b4
+# heals applied to kernel/src/sched/scheduler.rs only
+
+== F-SCHED-15 heal (switch + reap inside the tail charge) ==
+# timer_tick publishes the open tail window's tail_start_tsc into
+# the new TAIL_START_TSC[cpu] before execute_switch(pending);
+# execute_switch closes the window via close_switch_tail(cpu,
+# old_idx) at the last IRQ-time point -- immediately pre-switch_to,
+# and on the raw-APIC cpu >= 4 early exit. The whole span (post-lock
+# tail + reap sweep + FPU flush + TSS/GS/CR3 writes + timer re-arm)
+# lands in LAST_TAIL_US and is tick_elapsed-charged to the OUTGOING
+# thread's TCB -- no more teardown cost landing in the next tick's
+# elapsed under the NEW incumbent. Publish/consume is a 0-armed
+# one-shot: every non-timer execute_switch entry sees
+# TAIL_START_TSC == 0 and takes the no-op path; the no-switch arm
+# keeps the pre-heal store verbatim (else if tail_start_tsc != 0);
+# the incumbent charge inside close_switch_tail is try_lock
+# (F-SCHED-4 non-blocking discipline, same as the tick's own).
+
+== F-SCHED-16 heal (bounded retry, no level abandonment) ==
+# pick_next_inner + handle_pull_task_ipi's steal scan retry a
+# contended THREADS[idx] consult through bounded
+# PICK_CONTENTION_RETRIES (8) -- try_lock + core::hint::spin_loop()
+# + continue -- instead of skipping the remainder of a priority
+# level on first contention (transient priority inversion). A
+# contended node's next pointer lives inside the locked TCB, so a
+# true skip-and-advance is impossible; the bounded retry is the
+# honest shape: remote holders always release inside the bound,
+# and a still-busy node after the bound ends that level's scan
+# exactly as before (defer-to-next-pass residual). Strictly
+# non-blocking: the budget is compile-time constant.
+
+== F-SCHED-17 heal (pi helpers ride try_lock) ==
+# pi_placement_priority / pi_offer_chain (donor + peer legs) /
+# pi_release_at / pi_move_donation all acquire THREADS via
+# try_lock, never a blocking lock: pi_placement_priority falls
+# back to the caller's base priority on contention; the chain
+# helpers return early. Donation records are bookkeeping
+# consulted at push/admission time only -- a deferred edge is
+# re-derived by the next PI event. The hardirq-reachable callers
+# (timer-IRQ purge loop, drain_expired_timer_events wake requeue,
+# unblock) can never spin on a preempted holder -- F-SCHED-4
+# class closed on the PI channel under pi-inheritance.
+# HONEST NEGATIVE: `cargo check --features pi-inheritance` carries
+# a PRE-EXISTING wiring break at base (sched/mod.rs:47 calls
+# pi_selftest::run() under `cfg(pi-inheritance)` while `mod
+# pi_selftest` is gated `all(pi-inheritance, bringup-self-tests)`)
+# -- unrelated to this heal, identical at LANE_FORK, out of scope.
+
+== F-SAS-REV-1 repair (the sanctioned frozen-pin re-aim) ==
+# r_audit_sched::defect_sched15_switch_cost_outside_tail: the
+# ordering check is re-authored against the FIRST
+# execute_switch(pending); -- `exec < store`. The prior
+# construction derived exec strictly past the store then required
+# the store past exec (unsatisfiable in every code state; the
+# .expect arms panicked on every heal shape). Only the assert
+# block changed -- fn name, doc comment, defect wording verbatim,
+# Re-aim-tagged at the block.
+
+== F-SAS-REV-2 repair (stale ledger cite) ==
+# docs/tracku/AUDIT_FINDINGS.md `| F-SCHED-13 |` site cell drops
+# `4201` (the resume arm carried zero sched_ctx call at pinned
+# base ac73c9c31; post-heal it calls check_replenish). Row shape
+# `| F-SCHED-13 | m | ... | corr-w25-sched-affinity-wake | MERGED |`
+# kept; the review doc prose cite stays verbatim (frozen).
+
+== baseline red (paired leg at fork 7926c02b4) ==
+# worktree /tmp/vos-fork-wt pinned at LANE_FORK 7926c02b4:
+# r_audit_sched defect_sched15/16/17: RED at fork (the tail store
+# still precedes the switch; the try_lock arm still breaks; the
+# pi placement window still blocking-locks THREADS). defect_n_sasrev1/2
+# RED at fork (the unflippable assert + the 4201 cite still live).
+# <see kernel/logs/corr-w25-sched-nits/audit-flip-base.txt>
+
+== head leg (lane head) ==
+# r_audit_sched defect_sched15/16/17: GREEN via real literals
+# (first execute_switch(pending); precedes first
+# LAST_TAIL_US[cpu].store(tail_us; continue inside both bounded-
+# retry arms; try_lock inside the pi placement window).
+# r_rev_audit_sched defect_n_sasrev1 + defect_n_sasrev2: GREEN via
+# the repairs (defective conjunction dropped; 4201 cite dropped).
+# own module r_corr_w25_sched_nits: GREEN (8 tests).
+# <see kernel/logs/corr-w25-sched-nits/audit-flip-head.txt>
+# <see kernel/logs/corr-w25-sched-nits/rev-flip.txt>
+# <see kernel/logs/corr-w25-sched-nits/suite.txt>
+
+== expected-red disclosure ==
+# r_rev_audit_sched::audit_defect_pins_flip_and_stay_armed -- its
+# armed-side cells on 15/16/17 (store < first / break-only arm /
+# .lock()-only pi window) flip red on the healed literals.
+# r_rev_audit_sched::bookkeeping_and_markers -- `pending | OPEN` /
+# `fix lane pending` wants on the five rows flip red on this
+# lane's assignee cells.
+# r_audit_sched::findings_rows_present / lexical_spine_recount /
+# census_re_derived_at_pin_point + smp_timer census cells + rev-pin
+# frozen-shape cells on the ONE touched assert -- integrator-owned
+# re-aim class (assignee flips + every-lane census wave + the
+# sanctioned assert edit).
+# r_rev_audit_sched::audit_defect_pins_flip_and_stay_armed armed
+# cells on 10..14 stay GREEN (no regression).
+
+== paired attribution ==
+# audit pin defect_sched15/16/17 flips ride REAL literals:
+# TAIL_START_TSC + close_switch_tail + the moved store
+# (F-SCHED-15); PICK_CONTENTION_RETRIES + spin_loop + continue
+# arms (F-SCHED-16); try_lock acquisitions in every pi_ helper
+# (F-SCHED-17). Sibling merges F-SCHED-10..14 never regressed
+# (remote_suspend_kick / IN_IRQ_SWITCH+DEFERRED_REAP /
+# affinity state re-check / check_replenish re-admissions /
+# enqueue kicks all verbatim at head).
+
+== gates ==
+# cargo check -p veridian-kernel: clean (594 ambient warnings,
+# none new -- dev profile Finished).
+# <see kernel/logs/corr-w25-sched-nits/cargo-check.txt>
+# bash tools/check-abi-freeze.sh: PASS (frozen surface identical,
+# all manifest-touching transitions amendment-covered).
+# <see kernel/logs/corr-w25-sched-nits/abi-freeze.txt>
+# rustfmt --edition 2021 own pin: clean.
+# <see kernel/logs/corr-w25-sched-nits/fmt.txt>
+# marker scan `^(<{7}|>{7}|\|{7})` over the lane window: empty.
+# US-ASCII on authored surfaces: clean (R0_14 line-level on the
+# two re-aimed rows; pre-existing non-ASCII carried elsewhere).
+
+== records ==
+# pin kernel/tests/r01a-host/src/r_corr_w25_sched_nits.rs
+#   (LANE_HEAD frozen to the records-commit sha at the freeze
+#   commit) + lib.rs x3 (sorted MODS seat r_corr_w25_sched_attr <
+#   it < r_corr_w25_sched_switch_reap + pair-adjacent ROWS inside
+#   the | audit-w25-sched | take(6) window + END decl + lane
+#   comment) + TRACK-U +1 END row | corr-w25-sched-nits | +
+#   AUDIT_FINDINGS.md five assignee cells -> this lane (status
+#   stays | OPEN |, integrator flips) + F-SCHED-13 site cell +
+#   review addendum + R0_14 sched/ 9,242 -> 9,382 + total
+#   175,270 -> 175,410 (unsafe carried 25 / 842; asm carried
+#   13 / 171) + .gitignore negations.
+
+== census (live at lane tip) ==
+# TRACK-U `| ` rows 1,257 -> 1,258 | `pub mod ` decls 1,471 ->
+# 1,472 | `fn defect_` sites 1,618 + 0 (this pin carries none)
+# | kernel/src dir_loc 175,270 -> 175,410 | sched/ dir_loc
+# 9,242 -> 9,382 | sched/ unsafe{ 25 carried | asm 13 carried.
