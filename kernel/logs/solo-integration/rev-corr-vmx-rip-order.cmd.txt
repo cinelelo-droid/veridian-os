@@ -24,10 +24,23 @@ EVIDENCE: kernel/logs/rev-corr-vmx-rip-order/{merge-identity.txt,
 union-census.txt,heal-rederivations.txt,paired-attribution.txt,
 own-pins.txt}
 
-GATES (verbatim tails at freeze commit):
-- cargo test --lib r_rev_corr_vmx_rip_order: PENDING
-- bash tools/check-abi-freeze.sh: PENDING
-- rustfmt --edition 2021 on own pin file: PENDING
+GATES:
+- cargo test --lib r_rev_corr_vmx_rip_order (from /tmp,
+  RUST_MIN_STACK=16777216
+  R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os):
+  13 passed incl. abi_freeze_gate_observed; 1 EXPECTED-RED
+  defect_n_u31rev1_u31_loc_cell_stale (armed F-U31-REV-1:
+  tuple 174_753 vs live 174_804); window_diff_is_records_only
+  green at freeze (LANE_HEAD filled).
+- bash tools/check-abi-freeze.sh:
+  PASS (bound proof @ 2b8d92b20bbd) (amendment-backed drift):
+  8 drifted row(s) covered by 1 new marker(s)
+  PASS: no manifest-touching commits since latest gated manifest
+  commit 2b8d92b20bbd -- provenance walk empty
+  PASS: frozen surface identical to committed manifest (regen
+  provenance verified)
+- rustfmt --edition 2021 kernel/tests/r01a-host/src/
+  r_rev_corr_vmx_rip_order.rs: clean, own pin file only
 
 PAIRED ATTRIBUTION: lane-tip->merge kernel/src = vm.rs only
 (pending-relatch graft); P1->merge = vmx.rs +11 / vmxrun.rs +22-5

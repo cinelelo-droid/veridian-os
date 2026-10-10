@@ -133,7 +133,7 @@ mod r_rev_corr_vmx_rip_order {
     /// Lane base == reviewed merged tip; LANE_HEAD is filled after
     /// the content commit (records surfaces land first).
     const BASE: &str = MERGED_TIP;
-    const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+    const LANE_HEAD: &str = "e8654bf393f80a8c187e4c34bfdf5d9ad2d17f09";
 
     /// wc-style line count under the merge26 convention: lossy
     /// decode, '\n' count +1 when the last line is unterminated.
