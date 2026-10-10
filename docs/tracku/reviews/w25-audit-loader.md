@@ -209,3 +209,27 @@ section is append-only.
 | F-LD2-3 | CLOSED | Both spawn call boundaries now bound the BootInfo geometry before any direct-map slice exists: `initrd_len` usize-converts the declared size and requires `start + len <= u64::MAX - DIRECT_MAP_OFFSET` (the physmap top), then the same `declared_ramdisk_window_base` provenance gate supplies the direct-map base. The component-manifest leg drops `.expect("[CM] initramfs physical address overflow")` -- a refused window parses as an empty archive and reaches the `[CM] rejected reason=cm-manifest-missing` arm (the absent shape) instead of panicking; the legacy leg drops `panic!("[KERN] initrd physical address overflow with direct map offset")` -- a refused initrd window prints `[KERN] WARNING: initrd phys window refused (untrusted geometry). System will idle.` and skips the spawn. Both `from_raw_parts` slices now span provenance-gated windows only; an inflated declared size can no longer extend the ustar/`load_elf` parse window into arbitrary phys. |
 
 Defect pins: `r_audit_loader2::defect_ld2_1` (PMM/reserved literal inside the `honest_len` window) and `r_audit_loader2::defect_ld2_3` (both BootInfo-geometry panic/expect literals and the unvalidated legacy slice gone) assert the healed state and are expected green at this lane's head (integrator re-verifies post-merge); `defect_ld2_2`/`defect_ld2_4`/`defect_ld2_5` stay armed red for the sibling corrective lane. The corr pin `r_corr_w25_ld2_bootinfo` re-derives the healed literals host-side (helper + honest_len provenance leg + both spawn-leg rewrites) and recounts the live census cells at its tip.
+
+## Corrective addendum (corr-w25-ld2-residues)
+
+Findings closed by the corrective lane `corr-w25-ld2-residues`
+(branched off the `wave1-integration` tip `bed02437b` that
+carries this review's merge). The findings above stand
+verbatim; this section is append-only.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-LD2-2 | CLOSED | `kernel/src/loader/elf.rs` gains `MIN_USER_VA: u64 = 0x400000` (:59) -- the user-VA floor every shipped userland image links at (each `*.ld` carries `. = 0x400000`) -- joined to both `load_elf` vaddr gates: a PT_LOAD start below the floor refuses (`if start_vaddr < MIN_USER_VA`, :281) before the ceiling check, and an `e_entry` below it refuses (`if header.e_entry < MIN_USER_VA`, :466) even inside a surviving PF_X byte range. The user NULL page can no longer be armed by a `p_vaddr = 0` segment, and `e_entry = 0` no longer passes every gate. |
+| F-LD2-4 | CLOSED | The `install_booted_components` refusal arm in `kernel/src/main.rs` now unwinds the armed residue instead of dropping it: `Err(returned)` runs `crate::component::consumer::rollback_spawned(&returned)` (:1945) -- the shared per-component `teardown_booted_component` loop every other consume path rides, promoted `pub(crate)` (consumer.rs:941) so the arm can reach it -- before printing `"[CM] component registry install refused"`. A refused install no longer leaves live+armed components orphaned from the registry. |
+| F-LD2-5 | CLOSED | `find_file` in `kernel/src/component/ustar.rs` consults the ustar prefix field inside the name-match arm: `let prefix_len = header[345..500].iter().position(|&b| b == 0).unwrap_or(155)` (:75) and the match requires `prefix_len == 0` (:80), so a member stored as `sub/manifest.vcmf` can neither alias a top-level `"manifest.vcmf"` lookup nor duplicate-count against a real top-level twin. The frozen `if &header[0..name_len] == name.as_bytes() {` compare stands verbatim. |
+
+Defect pins: `r_audit_loader2::defect_ld2_2` (MIN_USER_VA or
+`start_vaddr < ` present), `r_audit_loader2::defect_ld2_4` (the
++-500/+200 window around the refused literal carries
+`teardown`/`rollback` or no `Err(_) =>` drop arm) and
+`r_audit_loader2::defect_ld2_5` (`header[345` present) assert
+the healed state and are expected green at this lane's head
+(integrator re-verifies post-merge). The corr pin
+`r_corr_w25_ld2_residues` re-derives the healed literals
+host-side (floor gates + refusal-arm unwind + prefix consult)
+and recounts the live census cells at its tip.

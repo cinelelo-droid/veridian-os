@@ -11931,6 +11931,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_keyctl", /* Re-aim (corr-w25-keyctl): corr pin mod admitted sorted */
         "r_corr_w25_landlock", /* Re-aim (corr-w25-landlock): corr pin mod admitted sorted */
         "r_corr_w25_ld2_bootinfo", /* Re-aim (corr-w25-ld2-bootinfo): this lane's pin mod admitted sorted */
+        "r_corr_w25_ld2_residues", /* Re-aim (corr-w25-ld2-residues): this lane's pin mod admitted sorted */
         "r_corr_w25_lsr_doccell", /* Re-aim (corr-w25-lsr-doccell): corr pin mod admitted sorted */
         "r_corr_w25_lsr_rev1", /* Re-aim (corr-w25-lsr-rev1): corr pin mod admitted sorted */
         "r_corr_w25_madvise", /* Re-aim (corr-w25-madvise): corr pin mod admitted sorted */
@@ -13218,6 +13219,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-vspace-memory |", /* Re-aim (w25-audit-vspace-memory): this lane's ledger row admitted sorted */
         "| audit-w25-loader |", /* Re-aim (audit-w25-loader): this lane's ledger row admitted sorted */
         "| corr-w25-ld2-bootinfo |", /* Re-aim (corr-w25-ld2-bootinfo): corr ledger row admitted pair-adjacent to the audit row */
+        "| corr-w25-ld2-residues |", /* Re-aim (corr-w25-ld2-residues): corr ledger row admitted pair-adjacent to the audit row */
         "| rev-corr-ld2-bootinfo |", /* Re-aim (rev-corr-ld2-bootinfo): corr-review ledger row admitted pair-adjacent to the corr row */
         "| audit-w25-sched |", /* Re-aim (audit-w25-sched): this lane's ledger row admitted sorted */
         "| rev-audit-sched |", /* Re-aim (rev-audit-sched): rev-of-audit ledger row admitted pair-adjacent to the audit row */
@@ -31296,6 +31298,25 @@ pub mod r_rev_corr_ld2_bootinfo;
 // reader carries the successor_admits hatch.
 /* Re-aim (rev-audit-sched): this lane's END decl */
 pub mod r_rev_audit_sched;
+
+// corr-w25-ld2-residues: heal F-LD2-2 + F-LD2-4 +
+// F-LD2-5 (audit-w25-loader OPEN `n` findings --
+// MIN_USER_VA user-VA floor at both load_elf vaddr
+// gates, install_booted_components refusal arm
+// unwinds the armed BootSet via shared
+// rollback_spawned teardown, find_file consults the
+// ustar header[345..500] prefix inside the name
+// match). Corr doc
+// docs/tracku/CORR_W25_LD2_RESIDUES.md;
+// review addendum in docs/tracku/reviews/
+// w25-audit-loader.md;
+// sidecar kernel/logs/solo-integration/corr-ld2-residues.cmd.txt;
+// evidence kernel/logs/corr-w25-ld2-residues/; TRACK-U +1
+// END row | corr-w25-ld2-residues |. Decl at END -- every
+// prior END-reaching reader carries the successor_admits
+// hatch.
+/* Re-aim (corr-w25-ld2-residues): this lane's END decl */
+pub mod r_corr_w25_ld2_residues;
 
 // w25-audit-vm-lifecycle2: record-only audit of the VM lifecycle
 // boundary -- all SYS_VM_*/SYS_VCPU_* door arms + vm.rs lifecycle
