@@ -1,0 +1,32 @@
+warning: function `defect_M_w25enf_rev1_census_misbucket` should have a snake case name
+   --> src/r_rev_w25_enosys_frontier.rs:585:8
+    |
+585 |     fn defect_M_w25enf_rev1_census_misbucket() {
+    |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: convert the identifier to snake case: `defect_m_w25enf_rev1_census_misbucket`
+
+warning: `r01a-host-invariants` (lib test) generated 1159 warnings (5 duplicates) (run `cargo fix --lib -p r01a-host-invariants --tests` to apply 220 suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 22.08s
+     Running unittests src/lib.rs (/home/ubuntu/repos/veridian-os-rev-ld2/kernel/tests/r01a-host/target/debug/deps/r01a_host_invariants-bd1a365969a224f3)
+
+running 18 tests
+test r_rev_corr_ld2_residues::ld2_2_heal_rederived ... ok
+test r_rev_corr_ld2_residues::ld2_5_heal_rederived ... ok
+test r_rev_corr_ld2_residues::ld2_4_heal_rederived ... ok
+test r_rev_corr_ld2_residues::abi_freeze_gate_observed ... ok
+test r_rev_corr_ld2_residues::ledger_canonical_ld2_rows ... ok
+test r_rev_corr_ld2_residues::merge_identity_and_window ... ok
+test r_rev_corr_ld2_residues::review_doc_addendum_append_only ... ok
+test r_rev_corr_ld2_residues::sidecar_provenance_honest ... ok
+test r_rev_corr_ld2_residues::tracku_end_chronology ... ok
+test r_rev_corr_ld2_residues::r014_cells_live_true ... ok
+test r_rev_corr_ld2_residues::window_diff_is_records_only ... ok
+test r_rev_corr_ld2_residues::corr_lane_records_present ... ok
+test r_rev_corr_ld2_residues::heals_reached_merge_byte_intact ... ok
+test r_rev_corr_ld2_residues::rev_corr_bookkeeping_and_ascii ... ok
+test r_rev_corr_ld2_residues::markers_clean_window ... ok
+test r_rev_corr_ld2_residues::union_junctions_byte_honest ... ok
+test r_rev_corr_ld2_residues::census_cells_live ... ok
+test r_rev_corr_ld2_residues::census_at_merge_exact ... ok
+
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 15459 filtered out; finished in 3.79s
+
