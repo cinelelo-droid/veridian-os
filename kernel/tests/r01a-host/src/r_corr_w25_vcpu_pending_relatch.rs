@@ -68,7 +68,7 @@ mod r_corr_w25_vcpu_pending_relatch {
     const LIB_RS: &str = "kernel/tests/r01a-host/src/lib.rs";
     const GITIGNORE: &str = ".gitignore";
     const LEDGER: &str = "docs/tracku/AUDIT_FINDINGS.md";
-    const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+    const LANE_HEAD: &str = "eb79735e2";
     const LANE_FORK: &str = "48e7b79ac";
     const MARK: &str = "corr-w25-vcpu-pending-relatch";
     const ROW: &str = "corr-w25-vcpu-pending-relatch";
