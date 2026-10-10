@@ -11883,6 +11883,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_broker_dropbomb", /* Re-aim (corr-w25-broker-dropbomb): corr pin mod admitted sorted */
         "r_corr_w25_cachestat", /* Re-aim (corr-w25-cachestat): corr pin mod admitted sorted */
         "r_corr_w25_cap_prctl", /* Re-aim (corr-w25-cap-prctl): corr pin mod admitted sorted */
+        "r_corr_w25_cap_unwind", /* Re-aim (corr-w25-cap-unwind): corr pin mod admitted sorted */
         "r_corr_w25_chroot_pivot", /* Re-aim (corr-w25-chroot-pivot): corr pin mod admitted sorted */
         "r_corr_w25_close_range", /* Re-aim (corr-w25-close-range): corr pin mod admitted sorted */
         "r_corr_w25_copy_file_range", /* Re-aim (corr-w25-copy-file-range): corr pin mod admitted sorted */
@@ -13359,6 +13360,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w24-third-reset-bound |", /* Re-aim (corr-w24-third-reset-bound): corr ledger row admitted sorted */
         "| corr-w24-virtio-rng |", /* Re-aim (corr-w24-virtio-rng): corr ledger row admitted sorted */
         "| corr-w25-blk-write-path |", /* Re-aim (corr-w25-blk-write-path): corr ledger row admitted sorted */
+        "| corr-w25-cap-unwind |", /* Re-aim (corr-w25-cap-unwind): corr ledger row admitted sorted -- pair row | w25-audit-cap-unwind | arrives with PR #850 */
         "| corr-w25-epoll |", /* Re-aim (corr-w25-epoll): corr ledger row admitted sorted */
         "| corr-w25-eventfd |", /* Re-aim (corr-w25-eventfd): corr ledger row admitted sorted */
         "| corr-w25-exit-freeze |", /* Re-aim (corr-w25-exit-freeze): corr ledger row admitted sorted */
@@ -31315,3 +31317,14 @@ pub mod r_rev_audit_sched;
 // hatch.
 /* Re-aim (corr-w25-ld2-residues): this lane's END decl */
 pub mod r_corr_w25_ld2_residues;
+
+// Lane corr-w25-cap-unwind: corrective leg healing F-SB2-5 -- the
+// three post-mint interrupt_msi_bind refusal arms now free the
+// vector only under the release_msi_route else (true frees; false
+// retains the stale route's vector fail-closed; residue log kept).
+// Production: kernel/src/cap/space.rs only.
+// Evidence: kernel/logs/corr-cap-unwind/ + sidecar
+// kernel/logs/solo-integration/corr-cap-unwind.cmd.txt; TRACK-U +1
+// END row | corr-w25-cap-unwind |.
+/* Re-aim (corr-w25-cap-unwind): this lane's END decl */
+pub mod r_corr_w25_cap_unwind;

@@ -5555,8 +5555,9 @@ impl CapabilitySpace {
                     crate::serial_println!(
                         "[CAP] msi unwind residue: route release miss at vector={vector}"
                     );
+                } else {
+                    crate::syscall::msi_vector_free(vector);
                 }
-                crate::syscall::msi_vector_free(vector);
                 return Err(err);
             }
             // Mint: singleton encoding `(v << 16) | v` -- the cap IS the
@@ -5581,8 +5582,9 @@ impl CapabilitySpace {
                         crate::serial_println!(
                             "[CAP] msi unwind residue: route release miss at vector={vector}"
                         );
+                    } else {
+                        crate::syscall::msi_vector_free(vector);
                     }
-                    crate::syscall::msi_vector_free(vector);
                     return Err(MsiBindError::CapPlumbing(err));
                 }
             };
@@ -5600,8 +5602,9 @@ impl CapabilitySpace {
                     crate::serial_println!(
                         "[CAP] msi unwind residue: route release miss at vector={vector}"
                     );
+                } else {
+                    crate::syscall::msi_vector_free(vector);
                 }
-                crate::syscall::msi_vector_free(vector);
                 return Err(MsiBindError::CapPlumbing("MSI bind claim linkage failed"));
             }
             ownership::note_bound_cap_use(installed.cdt_node, installed.cdt_gen);
