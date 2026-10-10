@@ -1,0 +1,26 @@
+r_audit_cap_lifecycle gate suite -- verbatim test list tail
+cmd: cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=/tmp/w25-cl-target cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib r_audit_cap_lifecycle
+
+running 15 tests
+test r_audit_cap_lifecycle::tests::added_files_ascii ... FAILED
+test r_audit_cap_lifecycle::tests::audit_doc_exists_and_pins_sha ... ok
+test r_audit_cap_lifecycle::tests::defect_cl2_insert_derived_cdt_leak ... FAILED
+test r_audit_cap_lifecycle::tests::defect_cl3_empty_slot_corpse_insert ... FAILED
+test r_audit_cap_lifecycle::tests::defect_cl1_ioport_zombie_grants ... FAILED
+test r_audit_cap_lifecycle::tests::defect_cl5_toplevel_tcb_scan ... FAILED
+test r_audit_cap_lifecycle::tests::findings_rows_present ... ok
+test r_audit_cap_lifecycle::tests::defect_cl4_move_revoke_flat_decode ... FAILED
+test r_audit_cap_lifecycle::tests::defect_cl6_drain_truncation_silent ... FAILED
+test r_audit_cap_lifecycle::tests::lexical_spine_recount ... ok
+test r_audit_cap_lifecycle::tests::window_diff_is_records_only ... ok
+test r_audit_cap_lifecycle::tests::defective_sites_verbatim_at_pin ... ok
+test r_audit_cap_lifecycle::tests::honest_negatives_hold ... ok
+test r_audit_cap_lifecycle::tests::lane_records_admitted ... FAILED
+test r_audit_cap_lifecycle::tests::census_re_derived_at_pin_point ... ok
+
+test result: FAILED. 7 passed; 8 failed; 0 ignored; 0 measured; 14779 filtered out
+
+Expected reds: defect_cl1..defect_cl6 (assert healed states -- stay red
+until the fix lane lands) + added_files_ascii/lane_records_admitted on
+this run only (suite.log+sidecar not yet authored; final re-verify is
+9 pass / 6 defect red).
