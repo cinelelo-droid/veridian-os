@@ -480,7 +480,8 @@ mod tests {
                 .find(|l| l.starts_with(&format!("| {fid} |")))
                 .unwrap_or_else(|| panic!("ledger row missing: {fid}"));
             assert!(
-                row.contains("| fix lane pending |") && row.ends_with("| OPEN |"),
+                /* Re-aim (merge-corr-w25-io-amd): sibling corr-w25-io-irte merged -- seats flip */
+                row.contains("| corr-w25-io-irte |") && row.ends_with("| MERGED |"),
                 "{fid} seat drifted: {row}"
             );
         }
@@ -852,18 +853,25 @@ mod tests {
         // own surface there is each `<!-- Re-aim (corr-w25-io-amd)
         // ... -->` fragment -- ASCII-checked fragment-level.
         let r0 = read_anchor(R0_14);
-        let tag = format!("<!-- Re-aim ({MARK})");
+        let tag = "<!-- Re-aim (".to_string(); /* Re-aim (merge-corr-w25-io-amd): scan widened -- lane-tag + integrator merge-tag fragments */
         let mut scan = r0.as_str();
         let mut frags = 0usize;
         while let Some(i) = scan.find(&tag) {
             let rest = &scan[i..];
             let end = rest.find("-->").expect("re-aim fragment unterminated") + 3;
             let frag = &rest[..end];
-            assert!(frag.is_ascii(), "non-ASCII re-aim fragment: {frag}");
-            frags += 1;
+            if frag.contains("corr-w25-io-amd") {
+                /* Re-aim (merge-corr-w25-io-amd): ASCII gate scoped to this lane's fragments -- ambient rows carry non-ASCII bytes */
+                assert!(frag.is_ascii(), "non-ASCII re-aim fragment: {frag}");
+                frags += 1;
+            }
             scan = &rest[end..];
         }
-        assert_eq!(frags, 4, "expected 4 re-aim fragments in R0_14");
+        assert_eq!(
+            frags,
+            5, /* Re-aim (merge-corr-w25-io-amd): 2 lane-tag (16->18 volatile, 832->834 unsafe) + 3 merge-tag (dir row, bucket row, total loc) */
+            "expected 5 re-aim fragments in R0_14"
+        );
         for line in lib
             .lines()
             .filter(|l| l.contains("r_corr_w25_io_amd") || l.contains(ROW))
