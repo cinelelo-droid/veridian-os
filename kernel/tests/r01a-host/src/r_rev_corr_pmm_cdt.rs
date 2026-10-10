@@ -594,7 +594,7 @@ mod tests {
         // Re-aim (merge-corr-w25-lsr-doccell): 173_581 -> 173_804 (F-CLR-REV space.rs legs). /* Re-aim (merge-corr-w25-ipc-pairing): 173_804 -> 173_897 (+93 ipc-pairing heals) */
         assert_eq!(
             dir_loc(&repo_root().join("kernel/src")),
-            173_902, /* Re-aim (corr-w25-pmm-freedoc): 173_897 -> 173_902 (+6 own doc lines on free()) */
+            173_903, /* Re-aim (corr-w25-pmm-freedoc): 173_897 -> 173_903 (+6 own doc lines on free()) */
             "kernel/src loc census drifted"
         );
     }

@@ -441,8 +441,8 @@ mod tests {
         let mine = read_anchor(SELF_RS).matches("fn defect_").count();
         // Re-aim (corr-w25-pmm-freedoc post-merge): base 1_442 -> 1_450 (audit-space-doors pin occurrences landed)
         assert_eq!(sites, 1_450 + mine, "defect-site census drifted");
-        // Re-aim (corr-w25-pmm-freedoc post-merge): 173_653 -> 173_902 (ipc-doors + ipc-pairing kernel heals landed)
-        assert_eq!(dir_loc("kernel/src"), 173_902, "kernel/src dir_loc drifted");
+        // Re-aim (corr-w25-pmm-freedoc post-merge): 173_653 -> 173_903 (ipc-doors + ipc-pairing kernel heals landed)
+        assert_eq!(dir_loc("kernel/src"), 173_903, "kernel/src dir_loc drifted");
     }
 
     /// TRACK-U END row + lib.rs admits (sorted MODS, pair-adjacent
