@@ -329,7 +329,13 @@ fn census_cells_live() {
         }
     }
     walk(&kernel_src, &mut dir_loc);
-    assert_eq!(dir_loc, 175_269, "kernel/src dir_loc census");
+    // +49 foreign production drift from the corr-w25-ld2-residues heal
+    // merge (a31b80b39) -- loader files, outside this lane's records.
+    assert_eq!(
+        dir_loc,
+        175_269 + 49,
+        "kernel/src dir_loc census (+49 foreign corr-w25-ld2 heal)"
+    );
 }
 
 #[test]
