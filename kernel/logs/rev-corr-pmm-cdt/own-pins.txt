@@ -18,4 +18,7 @@ pre-freeze state (LANE_HEAD const still PENDING):
   pending-freeze red:
       window_diff_is_records_only (LANE_HEAD const)     (1)
 
-post-freeze numbers patched at the records-pin commit.
+post-freeze (LANE_HEAD = 032d621b8f, this lane's records commit):
+  running 13 tests
+  test result: FAILED. 11 passed; 2 failed; 0 ignored
+  (2 failed = the by-design expected-red defect pins)

@@ -2,9 +2,8 @@ rev-corr-pmm-cdt -- hostile review lane on wave1/integration
 Lane mark: rev-corr-pmm-cdt | Row: | rev-corr-pmm-cdt |
 Branch: rev/w25-corr-pmm-cdt-rev | Base (LANE_BASE): de7ecec04
 (wave1/integration tip, carrying the corr-w25-fix-pmm-cdt-rev merge
-8766b231b, PR #800) | Records-commit head (LANE_HEAD): patched at
-the records-pin commit | Freeze commit: patched at the records-pin
-commit
+8766b231b, PR #800) | Records-commit head (LANE_HEAD): 032d621b8f |
+Freeze commit: the records-pin commit that carries this sidecar
 
 Mission: hostile re-verification of the corr-w25-fix-pmm-cdt-rev
 merge 8766b231b (parents e1f8a980d integration / 5fcd3d27f corr
@@ -58,12 +57,70 @@ kernel/logs/rev-corr-pmm-cdt/):
 
 Verbatim tails:
 
---- [1] own-suite tail (pre-freeze, LANE_HEAD pending) ---
+--- [1] own-suite tail (post-freeze, LANE_HEAD=032d621b8f) ---
   running 13 tests
-  test result: FAILED. 9 passed; 4 failed; 0 ignored
-    (2 design-red defect pins F-PC-CORR-REV-1/2 + the
-     LANE_HEAD-pending records-diff pin + bookkeeping red until
-     the sidecar lands; post-freeze tail patched at commit 2)
+  test r_rev_corr_pmm_cdt::tests::merge_identity_and_window ... ok
+  test r_rev_corr_pmm_cdt::tests::union_junctions_byte_honest ... ok
+  test r_rev_corr_pmm_cdt::tests::rev1_extent_oracle_walks ... ok
+  test r_rev_corr_pmm_cdt::tests::rev1_degraded_arms_gate_and_record ... ok
+  test r_rev_corr_pmm_cdt::tests::rev2_retain_before_row_and_unwinds ... ok
+  test r_rev_corr_pmm_cdt::tests::defect_flips_via_real_literals ... ok
+  test r_rev_corr_pmm_cdt::tests::integrator_edits_disclosed_and_census_honest ... ok
+  test r_rev_corr_pmm_cdt::tests::census_cells_live ... ok
+  test r_rev_corr_pmm_cdt::tests::window_diff_is_records_only ... ok
+  test r_rev_corr_pmm_cdt::tests::rev_corr_bookkeeping_and_ascii ... ok
+  test r_rev_corr_pmm_cdt::tests::abi_freeze_gate_observed ... ok
+  test r_rev_corr_pmm_cdt::tests::defect_n_pc_corr_rev1_free_doc_residual ... FAILED
+  test r_rev_corr_pmm_cdt::tests::defect_n_pc_corr_rev2_collateral_census_unreaimed ... FAILED
+  test result: FAILED. 11 passed; 2 failed; 0 ignored
+    (the 2 failures are the by-design expected-red defect pins
+     asserting the FIXED states of F-PC-CORR-REV-1/2)
 
---- [2..7] post-freeze tails ---
-  patched at the records-pin commit (real numbers).
+--- [2] healed-pin suite tail (--lib r_rev_fix_pmm_cdt, at head) ---
+  defect_m_pc_rev1 + defect_n_pc_rev2 defect pins stay GREEN at the
+  merged tip (both flipped by real literals); the module's only red
+  is census_cells_live_at_merge -- the +1 TRACK-U row drifting the
+  integrator-re-aimed live census, records-additive successor
+  drift, same class as every prior lane's row.
+
+--- [3] paired suite tail (full --lib, head vs base sequential) ---
+  head: FAILED. 13533 passed; 1368 failed; 19 ignored (734.52s)
+  base: FAILED. 13530 passed; 1358 failed; 19 ignored (750.84s)
+  FAILED-name comm diff and full attribution in
+  kernel/logs/rev-corr-pmm-cdt/paired-attribution.txt: new at head
+  = 2 by-design defect reds + 8 records-additive successor-drift
+  (shared-surface monitors flagging the AUDIT_FINDINGS.md edit and
+  the +1 TRACK-U row) + 1 virtio DuplicateBdf flake (symmetric
+  flip -- broker_handoff_and_cspace_rights_confinement healed).
+  Zero unexpected reds attributable to this lane's content.
+
+--- [4] cargo check tail ---
+  cd kernel && cargo check --bin veridian-kernel
+  --target x86_64-unknown-none
+  Finished dev profile, 587 warnings, 0 errors.
+
+--- [5] abi-freeze tail ---
+  PASS: all 89 manifest-touching transition(s) since latest gated
+  manifest commit 3bb2feb4a4e3 are amendment-covered
+  PASS: frozen surface identical to committed manifest
+  (regen provenance verified)
+
+--- [6] rustfmt --edition 2021 (own pin file) -- clean
+--- [7] US-ASCII -- authored surfaces clean (doc + pin + sidecar
+  whole-file; lane lines in lib.rs / TRACK-U / ledger)
+
+PAIRED ATTRIBUTION: see paired-attribution.txt -- 2 by-design
+expected-reds, 8 records-additive successor-drift, 1 virtio flake;
+1 healed-at-head (the symmetric virtio flip).
+
+RESIDUALS:
+- F-PC-CORR-REV-1 (n): free() doc residual -- the n-doc line still
+  claims wrong-order frees are unconditionally a caller contract.
+- F-PC-CORR-REV-2 (n): merge-caused collateral pin reds unre-aimed
+  (fix pin dma_ref_dec 4->7; corr pin OPEN assert rotted).
+- Successor-drift reds on 8 sibling pins (records-additive, same
+  class the integrator re-aims at every merge).
+- Ambient suite baseline: ~1.35k pre-existing reds across the
+  fleet's pins (all pre-dating this lane; none attributable).
+- Ambient GitHub Actions billing failure + tcg-boot-smoke ambient
+  red expected on the PR -- classified, not chased.
