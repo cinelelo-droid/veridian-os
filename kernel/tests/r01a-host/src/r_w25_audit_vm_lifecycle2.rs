@@ -164,8 +164,8 @@ fn audit_doc_exists_and_pins_sha() {
         "doc carries the verdict census"
     );
     assert!(
-        doc.contains("F-VL2-3"),
-        "doc enumerates through the last finding"
+        doc.contains("F-VL2-2") && doc.contains("C-VL2-3"),
+        "doc enumerates the minted finding and the last candidate"
     );
 }
 
