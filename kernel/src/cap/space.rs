@@ -2629,13 +2629,16 @@ impl CapabilitySpace {
             return Err("destination slot already occupied");
         }
 
-        if let Some(live_gen) = live_gen {
-            // A release build refuses the stale stamp outright -- an
-            // inert cap installed silently would hide the caller bug
-            // the tripwire exists to catch.
-            if cap.object_gen != live_gen {
-                return Err("registry capability inserted with a stale generation stamp");
-            }
+        // F-CL-3: the tripwire covers the empty-slot arm too. The only
+        // generation a registry-typed cap may carry is the one the live
+        // object reports -- a slot that names a dead or absent object
+        // (`live_gen == None`) refuses the install outright, since a
+        // corpse cap would occupy the slot while resolving to nothing
+        // and block `destination_slot_is_empty` until swept. Non-registry
+        // caps carry no registry slot to name; their `GEN_NONE` stamp
+        // stays harmless as before.
+        if cap.cap_type.registry_table().is_some() && live_gen != Some(cap.object_gen) {
+            return Err("registry capability names no live object at the stamped generation");
         }
 
         // R0.5 policy (`shared/src/r05_vm_policy.rs`): EXECUTE is never a
@@ -2739,6 +2742,24 @@ impl CapabilitySpace {
     }
 
     pub(crate) fn lookup_slot_cap(&self, root_cnode_id: u64, cptr: u64) -> Option<Capability> {
+        self.lookup_slot_cap_coords(root_cnode_id, cptr, true)
+            .map(|(_, _, cap)| cap)
+    }
+
+    /// `lookup_slot_cap` plus the containing `(cnode_id, slot)` of the
+    /// terminal cap -- MOVE/REVOKE need the coordinates the plain walk
+    /// discards (F-CL-4: full cptr paths resolve through here so caps
+    /// parked in child CNodes are reachable by every verb). When
+    /// `require_live_object` is clear the terminal cap is returned even
+    /// if it names a dead/absent object -- REVOKE uses that arm since
+    /// revocation exists precisely to kill a live edge, whatever the
+    /// object it still names; the edge-liveness gate always applies.
+    fn lookup_slot_cap_coords(
+        &self,
+        root_cnode_id: u64,
+        cptr: u64,
+        require_live_object: bool,
+    ) -> Option<(u64, usize, Capability)> {
         let mut cnode_id = root_cnode_id;
         let mut bit_offset = 0u8;
 
@@ -2804,11 +2825,16 @@ impl CapabilitySpace {
             // derivation edge is revoked/recycled resolves exactly as if the
             // slot were empty. This keeps the public error surface unchanged
             // (the caller sees "no capability", never "stale capability").
-            if !self.cap_names_live_object(&cap) || !Self::cap_edge_valid(&cap) {
+            // F-CL-4: the live-object arm is gated by the caller -- REVOKE
+            // resolves a cap on its edge alone (revoking a live edge is the
+            // cleanup path for a cap naming a dead object).
+            let dead_cap = !Self::cap_edge_valid(&cap)
+                || (require_live_object && !self.cap_names_live_object(&cap));
+            if dead_cap {
                 return None;
             }
             if !Self::cptr_has_remaining_bits(cptr, bit_offset) {
-                return Some(cap);
+                return Some((cnode_id, slot, cap));
             }
             // F-CNODE-1-12: leftover cptr bits only ever descend through a
             // CNode -- against any other terminal they were silently
@@ -4075,7 +4101,15 @@ impl CapabilitySpace {
         let (node, edge_gen) = Self::derive_cdt_node(anchor_node, anchor_gen)?;
         cap.cdt_node = node;
         cap.cdt_gen = edge_gen;
-        self.insert_cap_slot(cnode_id, slot, cap.clone())?;
+        // F-CL-2: a refused install must unwind the derived edge -- the
+        // same rollback arm the retype/mint/copy/IPC-deposit sites carry
+        // (the cap arrives already stamped, so `insert_cap_slot`'s own
+        // minted_edge arm never reaches `node`). Until now the only
+        // thing collecting the leak was `device_claim`'s anchor cascade.
+        if let Err(err) = self.insert_cap_slot(cnode_id, slot, cap.clone()) {
+            CDT.lock().revoke(node);
+            return Err(err);
+        }
         Ok(cap)
     }
 
@@ -12714,34 +12748,23 @@ impl CapabilitySpace {
         dest_cnode_cptr: u64,
         dest_slot: usize,
     ) -> Result<bool, &'static str> {
-        let source_slot = usize::try_from(source_cptr).map_err(|_| "invalid source cptr")?;
-        let source_cap = {
-            let Some(root_cnode) = self.cnode(root_cnode_id) else {
-                return Err("invalid root CNode object");
-            };
-            if source_slot >= root_cnode.num_slots() {
-                return Err("source slot out of range");
-            }
-            let Some(cap) = root_cnode.get(source_slot) else {
-                return Err("source slot is empty");
-            };
-            if cap.cap_type == CapType::Null {
-                return Err("source capability is null");
-            }
-            // R0.8 §6: `Authority` is unconditionally non-delegable --
-            // MOVE does not consult GRANT, so the type check is explicit.
-            if cap.cap_type == CapType::Authority {
-                return Err("Authority capabilities are not delegable");
-            }
-            // F-CNODE-1-9: MOVE must not transport a corpse -- the source
-            // cap has to name a live object on a live derivation edge, the
-            // same liveness gates `cap_names_live_object` applies in the
-            // slot walk.
-            if !self.cap_names_live_object(&cap) || !Self::cap_edge_valid(&cap) {
-                return Err("source capability is stale or revoked");
-            }
-            cap
-        };
+        // F-CL-4: the source resolves through the full cptr walk, the
+        // same path COPY/MINT/RETYPE take -- a cap parked inside a child
+        // CNode is a legal MOVE source (the flat `usize` decode only
+        // ever reached top-level slots). `lookup_slot_cap_coords`
+        // applies the same live-object + live-edge gates the F-CNODE-1-9
+        // check enforced inline: MOVE never transports a corpse.
+        let (source_cnode_id, source_slot, source_cap) = self
+            .lookup_slot_cap_coords(root_cnode_id, source_cptr, true)
+            .ok_or("invalid source cptr")?;
+        if source_cap.cap_type == CapType::Null {
+            return Err("source capability is null");
+        }
+        // R0.8 §6: `Authority` is unconditionally non-delegable --
+        // MOVE does not consult GRANT, so the type check is explicit.
+        if source_cap.cap_type == CapType::Authority {
+            return Err("Authority capabilities are not delegable");
+        }
 
         let dest_cnode_cap = self.resolve_dest_cnode(root_cnode_id, dest_cnode_cptr)?;
         // R0.8 §1.4: MOVE is a delegation channel under the identical
@@ -12782,7 +12805,7 @@ impl CapabilitySpace {
         // the remove cannot fail here; the fallback keeps the verdict
         // derived from the cap that actually moved.
         let moved = self
-            .cnode_mut(root_cnode_id)
+            .cnode_mut(source_cnode_id)
             .and_then(|cn| cn.remove(source_slot));
         debug_assert!(moved.is_some());
         let moved_ioport = moved.unwrap_or(source_cap).cap_type == CapType::IoPort;
@@ -12812,10 +12835,20 @@ impl CapabilitySpace {
         root_cnode_id: u64,
     ) -> [Option<(u16, u16)>; crate::sched::tcb::MAX_IO_RANGES] {
         let mut ranges = [None; crate::sched::tcb::MAX_IO_RANGES];
+        // F-CL-1: a cap counts only while its delegation is alive -- the
+        // same liveness oracle `object_referenced` applies (live object
+        // AND a valid CDT edge, edge checked under one `CDT.lock()` for
+        // the whole scan). A dead-edge zombie cap grants nothing: until
+        // now every `recompute_ioport_ranges` re-derived `allowed_io_ranges`
+        // from it verbatim, so a killed delegation's grant stayed sticky.
+        let cdt = CDT.lock();
         if let Some(cnode) = self.cnode(root_cnode_id) {
             for slot_idx in 0..cnode.num_slots() {
                 if let Some(cap) = cnode.get(slot_idx) {
-                    if cap.cap_type == CapType::IoPort {
+                    if cap.cap_type == CapType::IoPort
+                        && self.cap_names_live_object(&cap)
+                        && Self::cap_edge_valid_with(&cap, &cdt)
+                    {
                         let start = (cap.object_ref & 0xFFFF) as u16;
                         let end = ((cap.object_ref >> 16) & 0xFFFF) as u16;
                         for i in 0..crate::sched::tcb::MAX_IO_RANGES {
@@ -12840,17 +12873,18 @@ impl CapabilitySpace {
         root_cnode_id: u64,
         target_cptr: u64,
     ) -> Result<(bool, usize), &'static str> {
-        let target_slot = usize::try_from(target_cptr).map_err(|_| "invalid target cptr")?;
+        // F-CL-4: the target resolves through the full cptr walk -- a
+        // delegated subtree anchored inside a child CNode is revocable
+        // here, not only top-level slots. The resolver's live-object arm
+        // is off (`require_live_object = false`): revocation is the
+        // cleanup path for a cap whose edge still lives whatever its
+        // object became, matching the old flat-index read exactly. The
+        // sweep below already removes the dead-edge cap wherever the
+        // resolved slot lives, nested or top-level.
+        let (_, _, cap) = self
+            .lookup_slot_cap_coords(root_cnode_id, target_cptr, false)
+            .ok_or("invalid target cptr")?;
         let (cdt_node, cdt_gen) = {
-            let Some(root_cnode) = self.cnode(root_cnode_id) else {
-                return Err("invalid root CNode object");
-            };
-            if target_slot >= root_cnode.num_slots() {
-                return Err("target slot out of range");
-            }
-            let Some(cap) = root_cnode.get(target_slot) else {
-                return Err("target slot is empty");
-            };
             if cap.cdt_node == CDT_NODE_NONE {
                 return Err("target capability has no CDT node");
             }
@@ -14464,45 +14498,86 @@ impl CapabilitySpace {
         if !self.slot_matches_handle(CapType::CNode, caller_root) {
             return false;
         }
-        let Some(root_cnode) = self.cnode(caller_root.id) else {
-            return false;
-        };
-        for slot_idx in 0..root_cnode.num_slots() {
-            if let Some(cap) = root_cnode.get(slot_idx) {
-                if cap.cap_type == CapType::Tcb && cap.has_right(CapRights::WRITE) {
-                    if let Some(tcb_obj) = self.tcb(cap.object_ref) {
-                        // a-tcb-corr (F-TCB-1-4): the probe revalidates
-                        // the bound record's incarnation -- a recycled
-                        // index's next thread never inherits the grant.
-                        if let Some((thread_idx, thread_gen)) = tcb_obj.bound_thread() {
-                            let bound =
-                                crate::sched::scheduler::with_tcb_mut(thread_idx, |tcb| {
-                                    if tcb.generation == thread_gen {
-                                        (tcb.vspace_root, tcb.vspace_generation)
-                                    } else {
-                                        (PhysAddr::ZERO, 0)
-                                    }
-                                })
-                                .unwrap_or((PhysAddr::ZERO, 0));
-                            // F-MEM-1-1 + F-MEM-REV-1-1: a bound TCB whose
-                            // stored (root, generation) no longer names a
-                            // live VSpace must not authorize the decode --
-                            // a recycled phys would otherwise inherit the
-                            // stale binding's grant. Generation-exact: the
-                            // grant survives only while the SAME
-                            // incarnation it was taken against is live.
-                            // The kernel's own root is exempt: spawn-door
-                            // threads bind against `active_pml4()` --
-                            // structurally alive, never registry-tracked,
-                            // and no mapping record can name it.
-                            if bound.0 == target_vspace
-                                && (crate::mm::vmm::vspace_is_registered_at(
-                                    target_vspace,
-                                    bound.1,
-                                ) || target_vspace == crate::mm::vmm::active_pml4())
-                            {
-                                return true;
+        // F-CL-5: the scan walks the caller's whole reachable cnode
+        // tree, not just top-level slots -- a Tcb+WRITE cap parked in a
+        // child CNode authorizes the same as a root-slot one. The walk
+        // is the `cspace_reaches_cnode` DFS shape verbatim (visited
+        // bitmap over the registry + `is_live_registered_root` domain
+        // boundary so a foreign root's subtree is never scanned),
+        // depth-bounded at `MAX_CSPACE_WALK_DEPTH` -- the same reach a
+        // nested cptr has through `resolve_dest_cnode`.
+        let mut visited = [0u64; MAX_REGISTRY_CNODES / 64];
+        let mut stack: heapless::Vec<(u64, u8), MAX_REGISTRY_CNODES> = heapless::Vec::new();
+        let seed = (caller_root.id - 1) as usize;
+        visited[seed / 64] |= 1u64 << (seed % 64);
+        if stack.push((caller_root.id, 0u8)).is_err() {
+            return false; // registry-bounded so unreachable -- fail closed
+        }
+        while let Some((cnode_id, depth)) = stack.pop() {
+            let Some(cnode) = self.cnode(cnode_id) else {
+                continue;
+            };
+            for slot_idx in 0..cnode.num_slots() {
+                if let Some(cap) = cnode.get(slot_idx) {
+                    if cap.cap_type == CapType::Tcb && cap.has_right(CapRights::WRITE) {
+                        if let Some(tcb_obj) = self.tcb(cap.object_ref) {
+                            // a-tcb-corr (F-TCB-1-4): the probe revalidates
+                            // the bound record's incarnation -- a recycled
+                            // index's next thread never inherits the grant.
+                            if let Some((thread_idx, thread_gen)) = tcb_obj.bound_thread() {
+                                let bound =
+                                    crate::sched::scheduler::with_tcb_mut(thread_idx, |tcb| {
+                                        if tcb.generation == thread_gen {
+                                            (tcb.vspace_root, tcb.vspace_generation)
+                                        } else {
+                                            (PhysAddr::ZERO, 0)
+                                        }
+                                    })
+                                    .unwrap_or((PhysAddr::ZERO, 0));
+                                // F-MEM-1-1 + F-MEM-REV-1-1: a bound TCB whose
+                                // stored (root, generation) no longer names a
+                                // live VSpace must not authorize the decode --
+                                // a recycled phys would otherwise inherit the
+                                // stale binding's grant. Generation-exact: the
+                                // grant survives only while the SAME
+                                // incarnation it was taken against is live.
+                                // The kernel's own root is exempt: spawn-door
+                                // threads bind against `active_pml4()` --
+                                // structurally alive, never registry-tracked,
+                                // and no mapping record can name it.
+                                if bound.0 == target_vspace
+                                    && (crate::mm::vmm::vspace_is_registered_at(
+                                        target_vspace,
+                                        bound.1,
+                                    ) || target_vspace == crate::mm::vmm::active_pml4())
+                                {
+                                    return true;
+                                }
                             }
+                        }
+                    }
+                    // Descend through a CNode cap exactly as
+                    // `cspace_reaches_cnode` does -- a cap naming another
+                    // registered root is a domain boundary (its subtree
+                    // belongs to its own CSpace), and depth is capped at
+                    // the cptr-walk bound.
+                    if depth < MAX_CSPACE_WALK_DEPTH as u8
+                        && cap.cap_type == CapType::CNode
+                    {
+                        let child = cap.object_ref;
+                        if child == 0 || child > MAX_REGISTRY_CNODES as u64 {
+                            continue;
+                        }
+                        if child != caller_root.id && self.is_live_registered_root(child) {
+                            continue; // domain boundary -- the subtree is not ours
+                        }
+                        let bit = (child - 1) as usize;
+                        if visited[bit / 64] & (1u64 << (bit % 64)) != 0 {
+                            continue;
+                        }
+                        visited[bit / 64] |= 1u64 << (bit % 64);
+                        if stack.push((child, depth + 1)).is_err() {
+                            return false; // unreachable (registry-sized) -- fail closed
                         }
                     }
                 }
@@ -16253,6 +16328,7 @@ impl CapabilitySpace {
                 // their parent anchor, so a foreign mint of a content
                 // cap survives the container's death.
                 if let Some(cnode) = self.cnodes[slot_idx].object.take() {
+                    let mut drain_dropped = 0usize;
                     let mut released: heapless::Vec<
                         (DeviceId, u32),
                         { ownership::MAX_DEVICE_BINDINGS },
@@ -16291,14 +16367,31 @@ impl CapabilitySpace {
                             // The deleted cap names a reclaim
                             // candidate: when it was the object's last
                             // cap, the object joins this cascade.
-                            let _ = drained.push((
-                                cap.cap_type,
-                                ObjectHandle {
-                                    id: cap.object_ref,
-                                    generation: cap.object_gen,
-                                },
-                            ));
+                            // F-CL-6: a push that fails at the 512 bound
+                            // is deferred work, never silent -- counted
+                            // in `drain_dropped` and folded into
+                            // `report.retained` below (the orphan sweep
+                            // still refinds every dropped candidate).
+                            if drained
+                                .push((
+                                    cap.cap_type,
+                                    ObjectHandle {
+                                        id: cap.object_ref,
+                                        generation: cap.object_gen,
+                                    },
+                                ))
+                                .is_err()
+                            {
+                                drain_dropped += 1;
+                            }
                         }
+                    }
+                    if drain_dropped != 0 {
+                        report.retained += drain_dropped;
+                        mark_orphan_work();
+                        crate::serial_println!(
+                            "[RECLAIM] CNode drain truncated {drain_dropped} reclaim candidates at the 512-cap bound"
+                        );
                     }
                     self.resolve_swept_claims(&released, &anchor_dead);
                     report.cnodes += 1;

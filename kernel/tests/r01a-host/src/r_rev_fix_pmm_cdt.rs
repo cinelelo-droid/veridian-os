@@ -510,14 +510,14 @@ mod tests {
         let tracker = read_anchor(TRACKER);
         let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
         assert_eq!(
-            rows, 1_210,
-            "TRACK-U row census drifted -- Re-aim (corr-w25-fix-pmm-cdt-rev): +1 corr row"
+            rows, 1_214,
+            "TRACK-U row census drifted -- Re-aim (corr-w25-fix-pmm-cdt-rev): +1 corr row over union tip"
         );
         let lib = read_anchor(LIB_RS);
         let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
         assert_eq!(
-            decls, 1_423,
-            "lib.rs decl census drifted -- Re-aim (corr-w25-fix-pmm-cdt-rev): +1 corr decl"
+            decls, 1_427,
+            "lib.rs decl census drifted -- Re-aim (corr-w25-fix-pmm-cdt-rev): +1 corr decl over union tip"
         );
         let mut sites = 0usize;
         let mut stack = vec![repo_root().join("kernel/tests/r01a-host/src")];
@@ -537,11 +537,15 @@ mod tests {
             mine, 5,
             "2 defect pins + 3 self-referential needles/comments in this file"
         );
-        assert_eq!(sites, 1_384 + mine, "defect-site census drifted");
+        assert_eq!(
+            sites,
+            1_406 + mine,
+            "defect-site census drifted -- Re-aim (corr-w25-fix-pmm-cdt-rev): union tip"
+        );
         let loc = dir_loc(&repo_root().join("kernel/src"));
         assert_eq!(
-            loc, 173_086,
-            "kernel/src loc census drifted -- Re-aim (corr-w25-fix-pmm-cdt-rev): +243 heal text"
+            loc, 173_183,
+            "kernel/src loc census drifted -- Re-aim (corr-w25-fix-pmm-cdt-rev): heal text over union tip"
         );
     }
 

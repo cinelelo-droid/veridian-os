@@ -11627,12 +11627,14 @@ pub fn successor_admits(label: &str) -> bool {
         "r42_rev",
         "r_arch_audit1",
         "r_audit_acpi_firmware", /* Re-aim (w25-audit-acpi-firmware): this lane's pin mod admitted sorted */
+        "r_audit_cap_lifecycle", /* Re-aim (w25-audit-cap-lifecycle): this lane's pin mod admitted sorted */
         "r_audit_capspace", /* Re-aim (w25-audit-capspace): this lane's pin mod admitted sorted */
         "r_audit_component_parser", /* Re-aim (w25-audit-component-parser): this lane's pin mod admitted sorted */
         "r_audit_door1", /* Re-aim (audit-door-1): this lane's pin mod admitted sorted */
         "r_audit_door2", /* Re-aim (audit-door-2): this lane's pin mod admitted sorted */
         "r_audit_fault_entry", /* Re-aim (w25-audit-fault-entry): this lane's pin mod admitted sorted */
         "r_audit_ipc_endpoint", /* Re-aim (audit-ipc-endpoint): this lane's pin mod admitted sorted */
+        "r_audit_ipc_threads", /* Re-aim (w25-audit-ipc-threads): this lane's pin mod admitted sorted */
         "r_audit_irq_ipi", /* Re-aim (w25-audit-irq-ipi): this lane's pin mod admitted sorted */
         "r_audit_loader", /* Re-aim (w25-audit-loader): this lane's pin mod admitted sorted */
         "r_audit_loader_spawn", /* Re-aim (w25-audit-loader-spawn): this lane's pin mod admitted sorted */
@@ -12039,6 +12041,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_fix_w25_acpi_firmware", /* Re-aim (w25-fix-acpi-firmware): sorted module admit */
         "r_fix_w25_ucv_aliasing", /* Re-aim (w25-ucv-aliasing): sorted module admit */
         "r_fix_w25_broker_dropbomb", /* Re-aim (w25-broker-dropbomb): sorted module admit */
+        "r_fix_w25_cap_lifecycle", /* Re-aim (fix-w25-cap-lifecycle): sorted module admit */
         "r_fix_w25_capspace", /* Re-aim (w25-capspace): sorted module admit */
         "r_fix_w25_component_parser", /* Re-aim (w25-fix-component-parser): sorted module admit */
         "r_fix_w25_loader", /* Re-aim (fix-w25-loader): sorted module admit */
@@ -12198,6 +12201,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_echo_gate_chain",
         "r_rev_exp_irq",   /* Re-aim (rev-exp-irq): review pin file admitted sorted */
         "r_rev_fix_pmm_cdt", /* Re-aim (rev-fix-pmm-cdt): review pin mod admitted sorted */
+        "r_rev_fix_vmx_worldswitch", /* Re-aim (rev-w25-fix-vmx-worldswitch): review pin mod admitted sorted */
         "r_rev_integrator_union", /* Re-aim (rev-integrator-union): review pin mod admitted sorted */
         "r_rev_ipc_fase0", /* Re-aim (rev-ipc-fase0): review pin mod admitted sorted */
         "r_rev_ipc_fase1", /* Re-aim (rev-ipc-fase1): review pin mod admitted sorted */
@@ -13046,6 +13050,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-arch-1 |",
         "| audit-boot-1 |",
         "| audit-cap-1 |",
+        "| audit-cap-lifecycle |", /* Re-aim (w25-audit-cap-lifecycle): this lane's ledger row admitted sorted */
         "| audit-class-1 |",
         "| audit-class-2 |",
         "| audit-class-3 |", /* Re-aim (audit-class-3): class audit row admitted sorted */
@@ -13064,6 +13069,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-ipc-1 |",
         "| audit-ipc-endpoint |", /* Re-aim (audit-ipc-endpoint): this lane's ledger row admitted sorted */
         "| audit-ipc-endpoint-rev |", /* Re-aim (rev-w25-audit-ipc-endpoint): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| audit-ipc-threads |", /* Re-aim (w25-audit-ipc-threads): this lane's ledger row admitted sorted */
         "| audit-irq-ipi |", /* Re-aim (w25-audit-irq-ipi): this lane's ledger row admitted sorted */
         "| audit-kvcache-1 |",
         "| audit-leftover-1 |",
@@ -13346,6 +13352,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| sweep-ext-virtq |", /* Re-aim (sweep-ext-virtq): pair-adjacent ROWS admit after the swept union */
         "| ext-vmcs-state |",      /* Re-aim (ext-vmcs-state): sorted row admit */
         "| fabric-hygiene |", /* Re-aim (fabric-hygiene): this lane's ledger row admitted sorted */
+        "| fix-cap-lifecycle |", /* Re-aim (fix-w25-cap-lifecycle): this lane's ledger row admitted sorted */
         "| fix-irq-ipi |", /* Re-aim (fix-irq-ipi): this lane's ledger row admitted sorted */
         "| rev-w25-fix-irq-ipi |", /* Re-aim (rev-w25-fix-irq-ipi): review ledger row admitted (pair-adjacent to the impl row) */
         "| corr-w25-fix-irq-ipi-rev |", /* Re-aim (corr-w25-fix-irq-ipi-rev): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -14163,6 +14170,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-fix-vspace-memory-rev |", /* Re-aim (corr-w25-fix-vspace-memory-rev): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-vmx-ept |",       /* Re-aim (w25-vmx-ept): this lane's ledger row admitted sorted */
         "| w25-vmx-worldswitch |", /* Re-aim (fix-w25-vmx-worldswitch): this lane's ledger row admitted sorted */
+        "| rev-w25-fix-vmx-worldswitch |", /* Re-aim (rev-w25-fix-vmx-worldswitch): review ledger row admitted (pair-adjacent to the impl row) */
         "| w25-xattr |",         /* Re-aim (w25-xattr): this lane's ledger row admitted sorted */
         "| w25-xattr-rev |", /* Re-aim (rev-w25-xattr): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-xattr |", /* Re-aim (corr-w25-xattr): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -30408,6 +30416,65 @@ pub mod r_rev_w25_audit_pmm_cdt;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (rev-fix-pmm-cdt): this lane's END decl */
 pub mod r_rev_fix_pmm_cdt;
+
+// Lane w25-audit-cap-lifecycle: record-only deep static audit of the
+// capability space lifecycle + object graph consistency (cap/** +
+// the RETYPE/CNODE_*/SIGNAL door arms) at wave1/integration tip
+// 8c70f7109 -- verdict 0c/0M/2m/4n, findings F-CL-1..6 (ioport zombie
+// grants, insert_derived_cap CDT leak, empty-slot corpse inserts,
+// MOVE/REVOKE flat decode, top-level-only TCB/vspace scan, drain
+// truncation). Audit doc docs/tracku/AUDIT_CAP_LIFECYCLE.md; sidecar
+// kernel/logs/solo-integration/audit-cap-lifecycle.cmd.txt; evidence
+// kernel/logs/audit-cap-lifecycle/; TRACK-U +1 END row
+// | audit-cap-lifecycle |. Decl at END -- every prior END-reaching
+// reader carries the successor_admits hatch.
+/* Re-aim (w25-audit-cap-lifecycle): this lane's END decl */
+pub mod r_audit_cap_lifecycle;
+
+// Lane rev-w25-fix-vmx-worldswitch: hostile independent verification
+// of the fix-w25-vmx-worldswitch merge 170961d5c (parents 886bf0321
+// integration / 0a8c8731d lane tip; lane base b0c7baadd), reviewed
+// at merged tip 170961d5c. RECORD-ONLY: re-derives all ten F-VWS
+// heals + merge byte-honesty; verdict REVISE 0c/0M/2m/1n
+// (F-VWS-REV-1 host CR3 snapshotted once per backend,
+// F-VWS-REV-2 live XCR0/PKRU still cross the switch under host
+// xsave_enabled_mask, F-VWS-REV-3 VMSA.RFLAGS enable-time
+// snapshot unmasks IRQs mid-window). Review doc
+// docs/tracku/reviews/w25-fix-vmx-worldswitch.md; sidecar
+// kernel/logs/solo-integration/rev-w25-fix-vmx-worldswitch.
+// cmd.txt; evidence kernel/logs/rev-w25-fix-vmx-worldswitch/;
+// TRACK-U +1 END row | rev-w25-fix-vmx-worldswitch |. Decl at
+// END -- every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (rev-w25-fix-vmx-worldswitch): this lane's END decl */
+pub mod r_rev_fix_vmx_worldswitch;
+
+// Lane fix-w25-cap-lifecycle: heal leg for audit-cap-lifecycle
+// findings F-CL-1..6 in kernel/src/cap/space.rs +
+// kernel/src/syscall/mod.rs door arms -- ioport zombie grants gated
+// on edge liveness, insert_derived_cap edge unwind on refusal,
+// insert_cap_slot empty-slot tripwire refusal, MOVE/REVOKE full-cptr
+// resolution via lookup_slot_cap_coords, TCB-write probe walking the
+// reachable tree (cspace_reaches_cnode DFS, MAX_CSPACE_WALK_DEPTH),
+// drain drops counted into report.retained. Fix doc
+// docs/tracku/FIX_W25_CAP_LIFECYCLE.md; sidecar
+// kernel/logs/solo-integration/fix-w25-cap-lifecycle.cmd.txt;
+// evidence kernel/logs/fix-w25-cap-lifecycle/; TRACK-U +1 END row
+// | fix-cap-lifecycle |. Decl at END -- every prior END-reaching
+// reader carries the successor_admits hatch.
+/* Re-aim (fix-w25-cap-lifecycle): this lane's END decl */
+pub mod r_fix_w25_cap_lifecycle;
+
+// Lane w25-audit-ipc-threads: record-only deep static audit of the
+// IPC + thread-lifecycle spine at wave1/integration tip 4ece2db3b.
+// ZERO kernel/src production bytes. Audit doc
+// docs/tracku/AUDIT_IPC_THREADS.md; sidecar
+// kernel/logs/solo-integration/audit-ipc-threads.cmd.txt; evidence
+// kernel/logs/audit-ipc-threads/; TRACK-U row | audit-ipc-threads |
+// at END. Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (w25-audit-ipc-threads): this lane's END decl */
+pub mod r_audit_ipc_threads;
 
 // Lane corr-w25-fix-pmm-cdt-rev: corrective leg healing the two
 // OPEN findings of merged PR #795 (review

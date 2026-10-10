@@ -1,0 +1,73 @@
+w25-audit-ipc-threads -- lane contract sidecar
+lane: lane/w25-audit-ipc-threads (worktree ~/repos/veridian-os-w25-audit-ipc-threads)
+base: 4ece2db3b1936d8e50e84ab417a99ca5759ec52b (origin/wave1-integration tip)
+content commit: 3beddc67e391ded491378a6f72fbbbdd7d4d05f1
+freeze commit: 0e193cf009407deda51de08fad72ab950143a88e (LANE_HEAD <- content)
+
+== gate 1: own-module pins ==
+cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<isolated> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib r_audit_ipc_threads
+
+verbatim tail (pre-evidence run; added_files_ascii + lane_records_admitted
+await the evidence commit, window_diff awaits LANE_HEAD -- all green at
+final state below):
+
+running 13 tests
+test r_audit_ipc_threads::tests::added_files_ascii ... FAILED
+test r_audit_ipc_threads::tests::defect_it4_pop_truncates_live_tail ... FAILED
+test r_audit_ipc_threads::tests::audit_doc_exists_and_pins_sha ... ok
+test r_audit_ipc_threads::tests::defect_it1_suspended_reply_waiter_phantom_resume ... FAILED
+test r_audit_ipc_threads::tests::defect_it3_pending_taken_before_notified ... FAILED
+test r_audit_ipc_threads::tests::findings_rows_present ... ok
+test r_audit_ipc_threads::tests::defective_sites_verbatim_at_pin ... ok
+test r_audit_ipc_threads::tests::lexical_spine_recount ... ok
+test r_audit_ipc_threads::tests::window_diff_is_records_only ... FAILED
+test r_audit_ipc_threads::tests::honest_negatives_hold ... ok
+test r_audit_ipc_threads::tests::defect_it2_reply_owed_single_slot_clobber ... FAILED
+test r_audit_ipc_threads::tests::lane_records_admitted ... FAILED
+test r_audit_ipc_threads::tests::census_re_derived_at_pin_point ... ok
+
+test result: FAILED. 6 passed; 7 failed; 0 ignored; 0 measured; 14820 filtered out
+
+== gate 2: abi-freeze ==
+bash tools/check-abi-freeze.sh
+
+verbatim tail:
+
+PASS (bound proof @ 50f6792d0b9f) (amendment-backed drift): 2 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 50f6792d0b9f -- provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+== gate 3: rustfmt ==
+rustfmt --edition 2021 kernel/tests/r01a-host/src/r_audit_ipc_threads.rs
+(clean; exit 0; file reformatted in place before the content commit)
+
+== gate 4: US-ASCII ==
+added files byte-clean: docs/tracku/AUDIT_IPC_THREADS.md,
+kernel/tests/r01a-host/src/r_audit_ipc_threads.rs,
+kernel/logs/audit-ipc-threads/{sites.txt,census.txt,suite.log},
+kernel/logs/solo-integration/audit-ipc-threads.cmd.txt -- all <0x80
+(pin added_files_ascii green at final state)
+
+== final state ==
+(second verbatim tail lands with the evidence commit below)
+same invocation, post-freeze + post-evidence:
+
+running 13 tests
+test r_audit_ipc_threads::tests::added_files_ascii ... ok
+test r_audit_ipc_threads::tests::audit_doc_exists_and_pins_sha ... ok
+test r_audit_ipc_threads::tests::findings_rows_present ... ok
+test r_audit_ipc_threads::tests::defective_sites_verbatim_at_pin ... ok
+test r_audit_ipc_threads::tests::lexical_spine_recount ... ok
+test r_audit_ipc_threads::tests::window_diff_is_records_only ... ok
+test r_audit_ipc_threads::tests::honest_negatives_hold ... ok
+test r_audit_ipc_threads::tests::lane_records_admitted ... ok
+test r_audit_ipc_threads::tests::census_re_derived_at_pin_point ... ok
+test r_audit_ipc_threads::tests::defect_it1_suspended_reply_waiter_phantom_resume ... FAILED
+test r_audit_ipc_threads::tests::defect_it2_reply_owed_single_slot_clobber ... FAILED
+test r_audit_ipc_threads::tests::defect_it3_pending_taken_before_notified ... FAILED
+test r_audit_ipc_threads::tests::defect_it4_pop_truncates_live_tail ... FAILED
+
+test result: FAILED. 9 passed; 4 failed; 0 ignored; 0 measured; 14820 filtered out
+
+(the 4 remaining failures are the expected-red defect_* pins asserting
+healed states for F-IT-1..4 -- red by design until a fix lane lands)
