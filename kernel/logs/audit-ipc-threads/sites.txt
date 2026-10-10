@@ -1,0 +1,40 @@
+w25-audit-ipc-threads defective sites pinned verbatim (green at pin)
+
+F-IT-1 (M) -- suspend+resume of a reply-waiting CALL client -> phantom
+rax success + leaked pairing:
+  kernel/src/sched/scheduler.rs:3978   if entry.tcb.pending_ipc.is_none() && entry.tcb.reply_thread.is_none() {
+  kernel/src/sched/scheduler.rs:4096-4110  resume_thread_inner: Suspended->Ready, no IPC consult
+  kernel/src/sched/scheduler.rs:3455-3470  wake_reply_waiters_of sweeps only BlockedOnReceive|Suspended
+  kernel/src/syscall/mod.rs:383-394    discard arm: ipc_reply_lost arm is Suspended-only
+  kernel/src/syscall/mod.rs:5277-5290  fallthrough: None => unsafe { core::ptr::read_volatile(&frame.rax) },
+
+F-IT-2 (M) -- reply_owed single-slot bare-index debt, unconditional
+overwrite by next pairing:
+  kernel/src/syscall/mod.rs:186        tcb.reply_owed = Some(pending.sender_idx)
+  kernel/src/syscall/mod.rs:596,613    tcb.reply_owed = Some(tx_idx)
+  kernel/src/syscall/mod.rs:1203,1821,5226,5336,5893,6245  tcb.reply_owed = Some(sender_idx)
+  kernel/src/syscall/mod.rs:345-349    reply leg: reply_owed.take()
+
+F-IT-3 (m) -- SYS_RECV resume takes pending_ipc destructively before
+take_ipc_notified:
+  kernel/src/syscall/mod.rs:1323-1338  take_pending_ipc at :1323; take_ipc_notified at :1338
+  kernel/src/sched/scheduler.rs:3403-3416  notified consume clears only ipc_notified + notification_bits
+
+F-IT-4 (m) -- pop-family truncation arm (erased entry -> head AND tail
+dropped, live tail orphaned + stale links):
+  kernel/src/ipc/endpoint.rs:547-549   pop_send (erased-entry else arm)
+  kernel/src/ipc/endpoint.rs:778-781   pop_recv (erased-entry else arm)
+  kernel/src/ipc/notification.rs:277-279  pop_wait (erased-entry else arm)
+  (skip/advance arms' head+tail writes -- endpoint.rs:573-575,590-591,
+  615-616,801-803,818-820,849-851,1024-1027,1051-1054,1134-1137,
+  1162-1165 -- are legit last-node empties, not the defect arm)
+
+Honest negatives verified (pinned green):
+  kernel/src/ipc/notification.rs:106-125  bound_endpoint_wait full gate
+  kernel/src/sched/scheduler.rs:3515-3565  commit_pending_ipc/commit_reply_link in-hold gen+state+!timed_out
+  kernel/src/sched/scheduler.rs:2722-2849  timer drain (deadline,wait_seq,generation) triple key + deferred q.current consult
+  kernel/src/sched/scheduler.rs:3203-3416  take_* consumes clear sibling flags + identity-gated unlink
+  kernel/src/sched/scheduler.rs:3888-4047  suspend refuses q.current pre-block window
+  kernel/src/ipc/endpoint.rs:561-568      foreign-bound arm sheds head cursor only
+  kernel/src/cap/space.rs:14479-14558      remove_thread_from_ipc_queues / purge_ipc_waiter
+  kernel/src/syscall/mod.rs:354-523        reply_leg in-hold pairing recheck + commit effect
