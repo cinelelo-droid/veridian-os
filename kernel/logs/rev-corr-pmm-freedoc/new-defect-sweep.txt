@@ -1,0 +1,24 @@
+== mechanism fn bodies byte-identical P1->M:
+pub fn free(: identical=False
+fn degraded_free_gate(: identical=False
+fn degraded_mark_alloc(: identical=False
+fn degraded_unmark(: identical=False
+fn recorded_order(: identical=False
+fn degraded_order_at(: identical=False
+
+== residue markers in live pmm.rs:
+none
+
+== scoped claim multiplicity:
+1
+== caller-contract + order co-occurrence kernel-wide:
+kernel/src/arch/x86_64/vmx.rs order_refs=0
+kernel/src/pci/ecam.rs order_refs=0
+kernel/src/mm/vmm.rs order_refs=0
+kernel/src/mm/pmm.rs order_refs=6
+
+== merge commit message:
+Merge corr-w25-pmm-freedoc (PR #813): heals F-PC-CORR-REV-1 (n) — free() doc residual re-aimed honest (decided-detector order verification; pre-finalize scope), +6 /// lines kernel/src/mm/pmm.rs. Integrator heals disclosed: union overlay on .gitignore/TRACK-U/lib.rs (MODS+ROWS seats re-seated to pin-pinned sorted/pair-adjacent positions + END decl); ledger flip F-PC-CORR-REV-1 -> MERGED; live census re-aims rows 1_226->1_227 + decls 1_440->1_441 across live-recount pins, sites bases -> 1_462-mine across 27 pins, dir_loc 173_897->173_903 across 17 pins incl u31 173_896->173_902; R0_14 fused mm/ 8,193->8,199 + total 173,897->173,903; lsr pin needles re-derived; rev-fix-pmm-cdt provenance 1_215/1_428 restored (dropped by audit merge); rev pin wants-table F-PC-CORR-REV-1 re-aimed MERGED; defect_n_pc_corr_rev1 healed green via real literals. abi-freeze PASS. Ledger 1,227 rows.
+
+Co-Authored-By: Devin AI <158243242+devin-ai-integration[bot]@users.noreply.github.com>
+

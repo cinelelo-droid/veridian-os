@@ -1,0 +1,32 @@
+== junctions minus-lines (content) BOTH directions:
+b33bba0180b35bf9c0e02e9d900f7bcbaccad80b..48e7b79aca0dbeec3974978f5a13b2b393089f5e .gitignore: 0
+b33bba0180b35bf9c0e02e9d900f7bcbaccad80b..48e7b79aca0dbeec3974978f5a13b2b393089f5e TRACK-U-NATIVE-USERLAND.md: 0
+b33bba0180b35bf9c0e02e9d900f7bcbaccad80b..48e7b79aca0dbeec3974978f5a13b2b393089f5e kernel/tests/r01a-host/src/lib.rs: 0
+654a6108a2e0d12b15abca4624badb69763cc987..48e7b79aca0dbeec3974978f5a13b2b393089f5e .gitignore: 0
+654a6108a2e0d12b15abca4624badb69763cc987..48e7b79aca0dbeec3974978f5a13b2b393089f5e TRACK-U-NATIVE-USERLAND.md: 0
+654a6108a2e0d12b15abca4624badb69763cc987..48e7b79aca0dbeec3974978f5a13b2b393089f5e kernel/tests/r01a-host/src/lib.rs: 0
+
+== ledger P1->M minus-lines:
+-| F-PC-CORR-REV-1 | n | the healed `free()` doc's
+count: 1
+
+== ledger P2->M minus-lines (all | F- rows, each re-stamped in +):
+-| F-PC-CORR-REV-1 | n | the healed `free()` doc's
+-| F-ITA-REV-1 | M | the F-IT-2 heal covers only t
+-| F-IT-REV-1 | m | the displaced reply-waiter is 
+-| F-IT-REV-2 | m | the universal "every reply_owe
+-| F-IT-REV-4 | m | `resolve_displaced_reply_debt`
+count: 5
+F-PC-CORR-REV-1 plus-lines: 1
+F-ITA-REV-1 plus-lines: 1
+F-IT-REV-1 plus-lines: 2
+F-IT-REV-2 plus-lines: 1
+F-IT-REV-4 plus-lines: 1
+
+== pin-file P1->M minus census:
+85
+
+== R0_14 P1->M minus-lines:
+2
+== CORR doc + REV doc P2->M quiet:
+QUIET byte-verbatim
