@@ -11969,6 +11969,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_sched", /* Re-aim (corr-w25-sched): corr pin mod admitted sorted */
         "r_corr_w25_sched_affinity_wake", /* Re-aim (corr-w25-sched-affinity-wake): corr pin mod admitted sorted */
         "r_corr_w25_sched_attr", /* Re-aim (corr-w25-sched-attr): corr pin mod admitted sorted */
+        "r_corr_w25_sched_nits", /* Re-aim (corr-w25-sched-nits): corr pin mod admitted sorted */
         "r_corr_w25_sched_switch_reap", /* Re-aim (corr-w25-sched-switch-reap): this lane's pin mod admitted sorted */
         "r_corr_w25_scm_rights", /* Re-aim (corr-w25-scm-rights): corr pin mod admitted sorted */
         "r_corr_w25_seccomp", /* Re-aim (corr-w25-seccomp): corr pin mod admitted sorted */
@@ -12775,7 +12776,6 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_ambient_inventory", /* Re-aim (w25-ambient-inventory): this lane's pin mod admitted sorted */
 
         "r_w25_aio", /* Re-aim (w25-aio): this lane's pin mod admitted sorted */
-        "r_w25_audit_vm_lifecycle2", /* Re-aim (w25-audit-vm-lifecycle2): this lane's pin mod admitted sorted */
         "r_w25_blk_write_path", /* Re-aim (w25-blk-write-path): this lane's pin mod admitted sorted */
         "r_w25_bpf", /* Re-aim (w25-bpf): this lane's pin mod admitted sorted */
         "r_w25_cachestat", /* Re-aim (w25-cachestat): this lane's pin mod admitted sorted */
@@ -13227,7 +13227,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-corr-sched-switch-reap |", /* Re-aim (rev-corr-sched-switch-reap): corr-review ledger row admitted pair-adjacent to the corr row */
 
         "| corr-w25-sched-affinity-wake |", /* Re-aim (corr-w25-sched-affinity-wake): corr ledger row admitted pair-adjacent to the audit row */
-        "| audit-w25-vm-lifecycle2 |", /* Re-aim (w25-audit-vm-lifecycle2): this lane's ledger row admitted sorted */
+        "| corr-w25-sched-nits |", /* Re-aim (corr-w25-sched-nits): corr ledger row admitted pair-adjacent to the audit row */
         "| boot-r1-corr |",
         "| boot-rev-1 |",
         "| cap-r1-corr |",
@@ -31318,12 +31318,31 @@ pub mod r_rev_audit_sched;
 /* Re-aim (corr-w25-ld2-residues): this lane's END decl */
 pub mod r_corr_w25_ld2_residues;
 
-// w25-audit-vm-lifecycle2: record-only audit of the VM lifecycle
-// boundary -- all SYS_VM_*/SYS_VCPU_* door arms + vm.rs lifecycle
-// machinery + guest-apic runtime + vmx/vmxrun/svm healed seams.
-// Verdict 0c/0M/0m/1n proven + 2 candidates: F-VL2-2 designation
-// consumed by wrong commit class (OPEN) + C-VL2-1 latent hardening
-// gap + C-VL2-3 contract-ambiguity candidate. Audit doc
+// Lane corr-w25-sched-nits: corrective leg healing the last
+// three w25-audit-sched OPEN findings F-SCHED-15/16/17 plus
+// the rev-audit-sched records repairs F-SAS-REV-1/2 (the
+// unflippable defect_sched15 assert + the stale 4201 ledger
+// cite). Heals: timer_tick publishes the open tail window's
+// start TSC into TAIL_START_TSC[cpu] and execute_switch closes
+// it via close_switch_tail at the last IRQ-time point (charged
+// to the OUTGOING thread); pick/steal contention scans retry
+// through PICK_CONTENTION_RETRIES instead of abandoning a
+// level; every pi_ helper rides try_lock on hardirq-reachable
+// paths. Corr doc docs/tracku/CORR_W25_SCHED_NITS.md; sidecar
+// kernel/logs/solo-integration/corr-sched-nits.cmd.txt;
+// evidence kernel/logs/corr-w25-sched-nits/; TRACK-U +1 END
+// row | corr-w25-sched-nits |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (corr-w25-sched-nits): this lane's END decl */
+pub mod r_corr_w25_sched_nits;
+
+// r_w25_audit_vm_lifecycle2 — w25-audit-vm-lifecycle2 lane pins:
+// records-only deep audit of the VM lifecycle boundary -- all
+// SYS_VM_*/SYS_VCPU_* door arms + vm.rs lifecycle machinery +
+// guest-apic runtime + vmx/vmxrun/svm healed seams. Verdict
+// 0c/0M/0m/1n proven + 2 candidates: F-VL2-2 designation consumed
+// by wrong commit class (OPEN) + C-VL2-1 latent hardening gap +
+// C-VL2-3 contract-ambiguity candidate. Audit doc
 // docs/tracku/reviews/w25-audit-vm-lifecycle2.md; sidecar
 // kernel/logs/solo-integration/w25-audit-vm-lifecycle2.cmd.txt;
 // evidence kernel/logs/w25-audit-vm-lifecycle2/; TRACK-U +1 END row

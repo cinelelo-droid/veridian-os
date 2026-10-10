@@ -1061,9 +1061,10 @@ pub(crate) fn push_ready_back_inner(q: &mut CoreQueue, pri: usize, idx: usize) {
     remove_from_ready_queues_inner(q, idx);
 
     // C2-D4 (feature `pi-inheritance`): placement consults the effective
-    // priority; the base-priority argument is only the fallback for a
-    // missing TCB. The TCB lock is free here — every call site drops it
-    // before requeueing.
+    // priority; the base-priority argument is also the fallback for a
+    // contended TCB -- the consult is a `try_lock`, never blocking,
+    // because this push is reachable inside hardirq (the timer IRQ's
+    // `drain_expired_timer_events` wake requeue).
     #[cfg(feature = "pi-inheritance")]
     let pri = pi_placement_priority(idx, pri);
 
@@ -1424,16 +1425,34 @@ fn priority_for_thread(thread_idx: usize) -> usize {
 // touch only the donor's and the peer's THREADS locks, inside the existing
 // event critical sections (D7): every helper below takes one TCB lock at a
 // time, so no new lock-order edges are created.
+//
+// corr-w25-sched-nits (F-SCHED-17): every acquisition below is a
+// `try_lock`, never a blocking `lock` -- the helpers are reachable
+// from hardirq-context callers (the timer IRQ's purge loop and the
+// `drain_expired_timer_events` wake requeue), where a blocking
+// acquisition can spin on a preempted holder forever (the F-SCHED-4
+// same-CPU deadlock class). A contended consult ends the leg early:
+// the donation edge stays stale until the next PI event re-derives
+// it -- bookkeeping only, bounded by the chain's own depth cap.
 
 /// D4: the placement input for `push_ready_back_inner` is the effective
 /// priority; the base-priority argument is only the fallback for a missing
 /// TCB.
 #[cfg(feature = "pi-inheritance")]
 fn pi_placement_priority(idx: usize, fallback: usize) -> usize {
+    // corr-w25-sched-nits (F-SCHED-17): `try_lock` -- reachable from
+    // `push_ready_back_inner` inside the timer IRQ's
+    // `drain_expired_timer_events` wake requeue; a contended slot
+    // falls back to the caller's base priority and the next push
+    // consults the effective priority again, so the deferral is
+    // bounded (never a spin on a preempted holder).
     THREADS[idx]
-        .lock()
-        .as_ref()
-        .map(|entry| entry.tcb.effective_priority as usize)
+        .try_lock()
+        .and_then(|guard| {
+            guard
+                .as_ref()
+                .map(|entry| entry.tcb.effective_priority as usize)
+        })
         .unwrap_or(fallback)
 }
 
@@ -1451,14 +1470,26 @@ fn pi_offer_chain(mut donor: usize, mut peer: usize, hops_done: usize) {
     let mut hops = hops_done;
     while donor != peer && crate::sched::pi::depth_open(hops) {
         let donor_eff = {
-            let guard = THREADS[donor].lock();
+            // corr-w25-sched-nits (F-SCHED-17): `try_lock` -- the
+            // offer/release callers are hardirq-reachable, so a
+            // contended slot ends the chain here instead of spinning
+            // on a preempted holder.
+            let Some(guard) = THREADS[donor].try_lock() else {
+                return;
+            };
             match guard.as_ref() {
                 Some(entry) if !entry.tcb.dying => entry.tcb.effective_priority,
                 _ => return,
             }
         };
         let (changed, onward) = {
-            let mut guard = THREADS[peer].lock();
+            // corr-w25-sched-nits (F-SCHED-17): `try_lock` -- same
+            // hardirq discipline; a dropped offer leaves the donation
+            // record stale until the next PI event re-derives it
+            // (bookkeeping only, never a correctness input).
+            let Some(mut guard) = THREADS[peer].try_lock() else {
+                return;
+            };
             match guard.as_mut() {
                 Some(entry) if !entry.tcb.dying => {
                     let old_effective = entry.tcb.effective_priority;
@@ -1499,7 +1530,13 @@ fn pi_offer_chain(mut donor: usize, mut peer: usize, hops_done: usize) {
 #[cfg(feature = "pi-inheritance")]
 pub(crate) fn pi_release_at(donor: usize, peer: usize, hops_done: usize) {
     let (changed, onward) = {
-        let mut guard = THREADS[peer].lock();
+        // corr-w25-sched-nits (F-SCHED-17): `try_lock` -- the release
+        // callers include the timer-IRQ purge loop; a contended peer
+        // keeps its stale record until the next PI event re-derives
+        // it (bookkeeping only, bounded by the depth cap).
+        let Some(mut guard) = THREADS[peer].try_lock() else {
+            return;
+        };
         match guard.as_mut() {
             Some(entry) => {
                 let old_effective = entry.tcb.effective_priority;
@@ -1534,7 +1571,14 @@ pub(crate) fn pi_release_at(donor: usize, peer: usize, hops_done: usize) {
 #[cfg(feature = "pi-inheritance")]
 pub(crate) fn pi_move_donation(donor: usize, new_peer: Option<usize>) {
     let old_peer = {
-        let mut guard = THREADS[donor].lock();
+        // corr-w25-sched-nits (F-SCHED-17): `try_lock` --
+        // `pi_release_donation`/`pi_note_reply_wait` callers run on
+        // hardirq-reachable paths (timer-IRQ purge, unblock); a
+        // contended donor keeps its edge until the next PI event
+        // re-derives it.
+        let Some(mut guard) = THREADS[donor].try_lock() else {
+            return;
+        };
         match guard.as_mut() {
             // a-tcb-corr (F-TCB-1-6 partial): a marked donor's edge is
             // never re-grafted — the full (idx,generation) graft
@@ -2118,15 +2162,38 @@ pub fn thread_idx_by_tid(tid: u64) -> Option<(usize, u64)> {
     None
 }
 
+/// corr-w25-sched-nits (F-SCHED-16): bounded retry budget for a
+/// contended TCB consult in the pick/steal scans. Each retry is one
+/// `try_lock` + `spin_loop`, so a scan is still strictly
+/// non-blocking inside hardirq (the F-SCHED-4 discipline); the bound
+/// only stretches how long transient (remote-held) contention is
+/// tolerated before the pre-heal defer-to-next-pass residual
+/// applies.
+const PICK_CONTENTION_RETRIES: usize = 8;
+
 fn pick_next_inner(q: &mut CoreQueue) -> usize {
+    // corr-w25-sched-nits (F-SCHED-16): a contended candidate is
+    // retried through a bounded budget instead of abandoning the
+    // whole priority level on first contention -- transient remote
+    // holds resolve inside the bound, so the remainder of the level
+    // is no longer skipped behind a lower-priority pick (the
+    // transient priority inversion). A node still busy after the
+    // bound ends this level's scan exactly as before; the pick
+    // defers to the next pass, never spins unboundedly.
     for pri in (0..NUM_PRIORITIES).rev() {
+        let mut contention_budget = PICK_CONTENTION_RETRIES;
         let mut curr = q.ready[pri].head;
         while let Some(idx) = curr {
             let (next, runnable) = {
                 let Some(thread) = THREADS[idx].try_lock() else {
                     // fix-w25-sched-smp (F-SCHED-4): a contended
-                    // candidate is skipped, never spun on inside the
-                    // timer IRQ -- the pick defers to the next pass.
+                    // candidate is never spun on inside the
+                    // timer IRQ -- bounded retries only.
+                    if contention_budget > 0 {
+                        contention_budget -= 1;
+                        core::hint::spin_loop();
+                        continue;
+                    }
                     break;
                 };
                 if let Some(ref entry) = *thread {
@@ -2474,6 +2541,17 @@ static LAST_TICK_TSC: [AtomicU64; CORE_QUEUE_COUNT] =
 static LAST_TAIL_US: [AtomicU64; CORE_QUEUE_COUNT] =
     [const { AtomicU64::new(0) }; CORE_QUEUE_COUNT];
 
+/// corr-w25-sched-nits (F-SCHED-15): the open tail window's start
+/// TSC, published by `timer_tick` only on a pending-switch pass and
+/// consumed inside `execute_switch` at the last IRQ-time point
+/// (pre-`switch_to`). The reap sweep + switch machinery then land
+/// INSIDE the measured tail -- charged to the outgoing thread --
+/// instead of escaping into the next tick's `elapsed` under the NEW
+/// incumbent's budget. `0` = no open window; every non-timer
+/// `execute_switch` entry sees it and skips the close.
+static TAIL_START_TSC: [AtomicU64; CORE_QUEUE_COUNT] =
+    [const { AtomicU64::new(0) }; CORE_QUEUE_COUNT];
+
 /// fix-w25-sched-smp (F-SCHED-7): resolved invariant-TSC frequency
 /// used to turn `LAST_TICK_TSC` deltas into microseconds. `0` means
 /// "not resolved yet"; `u64::MAX` means "no frequency source" (the
@@ -2703,7 +2781,24 @@ pub fn timer_tick(_tick: u64) {
     // source queue of any CPU, and must never nest unrelated run-queue locks.
     rollback_expired_migrations(migration_epoch);
 
-    if tail_start_tsc != 0 {
+    if let Some(pending) = pending {
+        if tail_start_tsc != 0 {
+            // corr-w25-sched-nits (F-SCHED-15): hand the open tail
+            // window to the switch path -- `execute_switch` closes it
+            // at the last IRQ-time point (pre-`switch_to`) and charges
+            // the OUTGOING thread, so the reap sweep + switch
+            // machinery can no longer escape the tail charge and land
+            // in the next tick's `elapsed` under the NEW incumbent.
+            TAIL_START_TSC[cpu].store(tail_start_tsc, Ordering::Release);
+        }
+        // corr-w25-sched-switch-reap (F-SCHED-11): this execute_switch
+        // runs inside the timer-IRQ tail -- mark the window so the
+        // reap sweep inside `clear_last_switched_out` defers its
+        // blocking-lock work to a non-IRQ pass.
+        IN_IRQ_SWITCH[cpu].store(true, Ordering::Release);
+        execute_switch(pending);
+        IN_IRQ_SWITCH[cpu].store(false, Ordering::Release);
+    } else if tail_start_tsc != 0 {
         // fix-w25-sched-smp (F-SCHED-7): the post-lock tail above ran
         // inside the next armed interval. Charge its measured span to
         // the thread it ran under (the current the tick snapshotted at
@@ -2723,16 +2818,6 @@ pub fn timer_tick(_tick: u64) {
                 }
             }
         }
-    }
-
-    if let Some(pending) = pending {
-        // corr-w25-sched-switch-reap (F-SCHED-11): this execute_switch
-        // runs inside the timer-IRQ tail -- mark the window so the
-        // reap sweep inside `clear_last_switched_out` defers its
-        // blocking-lock work to a non-IRQ pass.
-        IN_IRQ_SWITCH[cpu].store(true, Ordering::Release);
-        execute_switch(pending);
-        IN_IRQ_SWITCH[cpu].store(false, Ordering::Release);
     }
 }
 
@@ -6493,6 +6578,39 @@ pub extern "C" fn clear_last_switched_out() {
     }
 }
 
+/// corr-w25-sched-nits (F-SCHED-15): close the open timer-tail
+/// window at the last IRQ-time point of a switched tick. The reap
+/// sweep and the switch machinery above ran inside the armed
+/// interval, so the full span is published in `LAST_TAIL_US` and
+/// charged to the OUTGOING thread via `tick_elapsed` -- it can no
+/// longer leak into the next tick's `elapsed` charged to the NEW
+/// incumbent. No-op on every non-timer `execute_switch` entry:
+/// `timer_tick` publishes `TAIL_START_TSC` only on a pending-switch
+/// pass and the window is consumed exactly once per publication.
+fn close_switch_tail(cpu: usize, old_idx: usize) {
+    let tail_start = TAIL_START_TSC[cpu].swap(0, Ordering::AcqRel);
+    if tail_start == 0 {
+        return;
+    }
+    let tail_us = tsc_ticks_to_us(
+        crate::arch::x86_64::bootstrap_deadline::read_ordered_tsc()
+            .saturating_sub(tail_start),
+    );
+    LAST_TAIL_US[cpu].store(tail_us, Ordering::Release);
+    if tail_us == 0 {
+        return;
+    }
+    // fix-w25-sched-smp (F-SCHED-4) discipline kept: a contended TCB
+    // is never spun on inside hardirq -- the span is already
+    // published in `LAST_TAIL_US`, only the incumbent's budget
+    // charge defers to a later consult.
+    if let Some(mut threads) = THREADS[old_idx].try_lock() {
+        if let Some(ref mut entry) = *threads {
+            entry.sched_ctx.tick_elapsed(tail_us);
+        }
+    }
+}
+
 fn execute_switch(pending: PendingSwitch) {
     clear_last_switched_out();
     let cpu = crate::mm::tlb::current_cpu_index();
@@ -6562,6 +6680,7 @@ fn execute_switch(pending: PendingSwitch) {
     }
     // fix-w25-sched-smp (F-SCHED-9): raw-APIC-ID guard above the writes.
     if cpu >= 4 {
+        close_switch_tail(cpu, old_idx);
         return;
     }
     if pending.new_kernel_stack != 0 {
@@ -6633,6 +6752,12 @@ fn execute_switch(pending: PendingSwitch) {
             //    }
             //);
         }
+        // corr-w25-sched-nits (F-SCHED-15): the last IRQ-time point
+        // of the switched tick -- closing the tail here charges the
+        // reap sweep + every switch step above (FPU flush, TSS/GS/CR3
+        // writes, timer re-arm) to the outgoing thread instead of
+        // the next tick's NEW incumbent.
+        close_switch_tail(cpu, old_idx);
         // SAFETY: callee contract -- `switch_to` swaps between the two live Thread frame pointers.
         unsafe { crate::arch::Context::switch_to(old_ctx, new_ctx) };
 
@@ -6705,11 +6830,26 @@ pub fn handle_pull_task_ipi() {
         let mut candidate_gen = 0u64;
 
         for pri in 0..NUM_PRIORITIES {
+            let mut steal_budget = PICK_CONTENTION_RETRIES;
             let mut current_opt = q.ready[pri].head;
             while let Some(idx) = current_opt {
                 let mut valid = false;
                 let mut next = None;
-                if let Some(guard) = THREADS[idx].try_lock() {
+                // corr-w25-sched-nits (F-SCHED-16): same bounded retry
+                // as the pick scan -- first-hit contention no longer
+                // abandons the rest of a level (a contended node's
+                // `next` was unreadable, so the walk used to end
+                // here); a still-busy node after the bound ends the
+                // level exactly as before.
+                let Some(guard) = THREADS[idx].try_lock() else {
+                    if steal_budget > 0 {
+                        steal_budget -= 1;
+                        core::hint::spin_loop();
+                        continue;
+                    }
+                    break;
+                };
+                {
                     if let Some(entry) = guard.as_ref() {
                         next = entry.tcb.next_ready;
                         // F-20-1: a steal candidate must still be a
