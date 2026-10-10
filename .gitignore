@@ -3754,6 +3754,36 @@ kernel/logs/w13-virtio-rng/**/target/
 
 # solo-integration/
 !kernel/logs/solo-integration/audit-loader.cmd.txt
+
+# w25-audit-iommu gate logs ride kernel/logs/
+# audit-iommu/ (brace line kept verbatim for the
+# dispatch; unbraced twins ride since git's own glob never
+# expands {log,txt}).
+!kernel/logs/audit-iommu/**/*.{log,txt}
+!kernel/logs/audit-iommu/**/*.log
+!kernel/logs/audit-iommu/**/*.txt
+# w25-audit-iommu sidecar rides kernel/logs/
+# solo-integration/
+!kernel/logs/solo-integration/audit-iommu.cmd.txt
+
+# rev-corr-u31-rev1 gate logs ride kernel/logs/
+# rev-corr-u31-rev1/ (brace line kept verbatim for the
+# dispatch; unbraced twins ride since git's own glob never
+# expands {log,txt}).
+!kernel/logs/rev-corr-u31-rev1/**/*.{log,txt}
+!kernel/logs/rev-corr-u31-rev1/**/*.log
+!kernel/logs/rev-corr-u31-rev1/**/*.txt
+# rev-corr-u31-rev1 sidecar rides kernel/logs/
+# solo-integration/
+!kernel/logs/solo-integration/rev-corr-u31-rev1.cmd.txt
+# w25-audit-sched evidence: kernel/logs/audit-sched/; brace +
+# unbraced twins (git glob never expands {log,txt}).
+!kernel/logs/audit-sched/**/*.{log,txt}
+!kernel/logs/audit-sched/**/*.log
+!kernel/logs/audit-sched/**/*.txt
+# w25-audit-sched sidecar rides kernel/logs/solo-integration/
+!kernel/logs/solo-integration/audit-sched.cmd.txt
+
 # corr-w25-ld2-bootinfo gate logs ride kernel/logs/
 # corr-w25-ld2-bootinfo/ (brace line kept verbatim for the
 # dispatch; unbraced twins ride since git's own glob never

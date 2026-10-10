@@ -11633,6 +11633,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_door1", /* Re-aim (audit-door-1): this lane's pin mod admitted sorted */
         "r_audit_door2", /* Re-aim (audit-door-2): this lane's pin mod admitted sorted */
         "r_audit_fault_entry", /* Re-aim (w25-audit-fault-entry): this lane's pin mod admitted sorted */
+        "r_audit_iommu", /* Re-aim (w25-audit-iommu): this lane's pin mod admitted sorted */
         "r_audit_ipc_endpoint", /* Re-aim (audit-ipc-endpoint): this lane's pin mod admitted sorted */
         "r_audit_ipc_threads", /* Re-aim (w25-audit-ipc-threads): this lane's pin mod admitted sorted */
         "r_audit_irq_ipi", /* Re-aim (w25-audit-irq-ipi): this lane's pin mod admitted sorted */
@@ -11694,6 +11695,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_pmint", /* Re-aim (audit-pm-internals): this lane's mod admitted sorted */
         "r_audit_pmm_cdt", /* Re-aim (w25-audit-pmm-cdt): this lane's pin mod admitted sorted */
         "r_audit_registry2", /* Re-aim (audit-registry-2): this lane's mod admitted sorted */
+        "r_audit_sched", /* Re-aim (w25-audit-sched): this lane's pin mod admitted sorted */
         "r_audit_sched_smp_timer", /* Re-aim (w25-audit-sched-smp-timer): this lane's pin mod admitted sorted */
         "r_audit_shellsurf", /* Re-aim (audit-shell-surface): this lane's mod admitted sorted */
         "r_audit_space_doors", /* Re-aim (w25-audit-space-doors): this lane's pin mod admitted sorted */
@@ -12216,6 +12218,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_corr_pmm_cdt", /* Re-aim (rev-corr-pmm-cdt): corr-review pin mod admitted sorted */
         "r_rev_corr_pmm_freedoc", /* Re-aim (rev-corr-pmm-freedoc): corr-review pin mod admitted sorted */
         "r_rev_corr_space_doors", /* Re-aim (rev-corr-space-doors): corr-review pin mod admitted sorted */
+        "r_rev_corr_u31_rev1", /* Re-aim (rev-corr-u31-rev1): corr-review pin mod admitted sorted */
         "r_rev_corr_vcpu_lifecycle_order", /* Re-aim (rev-corr-vcpu-lifecycle-order): corr-review pin mod admitted sorted */
         "r_rev_corr_vcpu_pending_relatch", /* Re-aim (rev-corr-vcpu-pending-relatch): corr-review pin mod admitted sorted */
         "r_rev_corr_vmx_rip_order", /* Re-aim (rev-corr-vmx-rip-order): corr-review pin mod admitted sorted */
@@ -13097,6 +13100,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-fault-entry |", /* Re-aim (w25-audit-fault-entry): this lane's ledger row admitted sorted */
         "| audit-fp-1 |",
         "| audit-init-1 |",
+        "| audit-iommu |", /* Re-aim (w25-audit-iommu): this lane's ledger row admitted sorted */
         "| audit-iommu-1 |",
         "| audit-ipc-1 |",
         "| audit-ipc-endpoint |", /* Re-aim (audit-ipc-endpoint): this lane's ledger row admitted sorted */
@@ -13188,6 +13192,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-vmx-rip-order |", /* Re-aim (corr-w25-vmx-rip-order): corr ledger row admitted pair-adjacent to the audit row */ /* Re-aim (w25-audit-vm-runloop): this lane's ledger row admitted sorted */
         "| rev-corr-vmx-rip-order |", /* Re-aim (rev-corr-vmx-rip-order): corr-review ledger row admitted pair-adjacent to the corr row */
         "| corr-w25-u31-rev1 |", /* Re-aim (corr-w25-u31-rev1): corr ledger row admitted pair-adjacent to the vmx-rip-order review row */
+        "| rev-corr-u31-rev1 |", /* Re-aim (rev-corr-u31-rev1): rev-corr ledger row admitted pair-adjacent */
         "| audit-vm-runloop |", /* Re-aim (w25-audit-vm-runloop): this lane's ledger row admitted sorted */
         "| corr-w25-vcpu-lifecycle-order |", /* Re-aim (corr-w25-vcpu-lifecycle-order): corr ledger row admitted pair-adjacent to the audit row */
         "| rev-corr-vcpu-lifecycle-order |", /* Re-aim (rev-corr-vcpu-lifecycle-order): rev-corr ledger row admitted pair-adjacent */
@@ -13197,6 +13202,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-vspace-memory |", /* Re-aim (w25-audit-vspace-memory): this lane's ledger row admitted sorted */
         "| audit-w25-loader |", /* Re-aim (audit-w25-loader): this lane's ledger row admitted sorted */
         "| corr-w25-ld2-bootinfo |", /* Re-aim (corr-w25-ld2-bootinfo): corr ledger row admitted pair-adjacent to the audit row */
+        "| audit-w25-sched |", /* Re-aim (audit-w25-sched): this lane's ledger row admitted sorted */
         "| boot-r1-corr |",
         "| boot-rev-1 |",
         "| cap-r1-corr |",
@@ -31008,6 +31014,36 @@ pub mod r_rev_corr_lsr_rev1;
 pub mod r_corr_w25_u31_rev1;
 /* Re-aim (audit-w25-loader): this lane's END decl */
 pub mod r_audit_loader2;
+
+// w25-audit-iommu -- record-only hostile deep static audit of
+// kernel/src/iommu/ (VT-d DMA translation: domain setup, table
+// walks, attach/detach, invalidation ordering, DMA-domain cap
+// wiring) at wave1-integration tip 18501d4b9. Findings F-IO-1..5
+// recorded OPEN in docs/tracku/AUDIT_FINDINGS.md; audit doc
+// docs/tracku/AUDIT_IOMMU.md; evidence kernel/logs/audit-iommu/;
+// sidecar kernel/logs/solo-integration/audit-iommu.cmd.txt;
+// TRACK-U +1 END row | audit-iommu |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (w25-audit-iommu): this lane's END decl */
+pub mod r_audit_iommu;
+
+// rev-corr-u31-rev1: hostile re-verification of the corr-w25-u31-rev1
+// merge (PR #829, merge 18501d4b9) at merged tip 18501d4b9. Pin
+// r_rev_corr_u31_rev1; rev doc docs/tracku/REV_CORR_U31_REV1.md;
+// review doc docs/tracku/REV_CORR_VMX_RIP_ORDER.md; corr doc
+// docs/tracku/CORR_W25_U31_REV1.md; sidecar kernel/logs/
+// solo-integration/rev-corr-u31-rev1.cmd.txt; evidence
+// kernel/logs/rev-corr-u31-rev1/; TRACK-U +1 END row
+// | rev-corr-u31-rev1 |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (rev-corr-u31-rev1): this lane's END decl */
+pub mod r_rev_corr_u31_rev1;
+// w25-audit-sched records: docs/tracku/reviews/w25-audit-sched.md;
+// evidence kernel/logs/audit-sched/;
+// sidecar kernel/logs/solo-integration/audit-sched.cmd.txt;
+// TRACK-U +1 END row | audit-w25-sched |.
+/* Re-aim (w25-audit-sched): this lane's END decl */
+pub mod r_audit_sched;
 
 // Lane corr-w25-ld2-bootinfo: corrective leg healing
 // F-LD2-1 + F-LD2-3 (audit-w25-loader OPEN findings) --

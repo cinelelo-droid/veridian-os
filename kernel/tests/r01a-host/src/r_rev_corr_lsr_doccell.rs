@@ -709,15 +709,15 @@ mod r_rev_corr_lsr_doccell {
         let tracker = read_anchor(TRACKER);
         let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
         assert_eq!(
-            rows,
-            1_244, /* Re-aim (merge-w25-audit-loader): 1_243 -> 1_244 */ /* Re-aim (merge-corr-w25-u31-rev1): 1_242 -> 1_243 */ /* Re-aim (merge-rev-corr-lsr-rev1): 1_241 -> 1_242 */ /* Re-aim (merge-rev-corr-space-doors): 1_240 -> 1_241 */ /* Re-aim (merge-rev-corr-pmm-freedoc): 1_239 -> 1_240 */ /* Re-aim (merge-rev-corr-vmx-rip-order): 1_238 -> 1_239 */ /* Re-aim (merge-rev-corr-vcpu-lifecycle-order): 1_237 -> 1_238 */ /* Re-aim (merge-corr-w25-lsr-rev1): 1_236 -> 1_237 */ /* Re-aim (merge-corr-w25-vcpu-lifecycle-order): 1_235 -> 1_236 */ /* Re-aim (merge-rev-corr-vcpu-pending-relatch): 1_234 -> 1_235 */ /* Re-aim (merge-rev-corr-ipc-doors): 1_233 -> 1_234 */ /* Re-aim (merge-rev-corr-lsr-doccell): 1_232 -> 1_233 (rev-corr-ipc-pairing row landed between lane measure and merge) */ /* Re-aim (rev-corr-lsr-doccell): 1_231 live + this lane's +1 END row */
+            rows, 1_247, /* Re-aim (merge-w25-audit-sched): 1_246 -> 1_247 */
+            /* Re-aim (merge-rev-corr-u31-rev1): 1_245 -> 1_246 */ /* Re-aim (merge-w25-audit-iommu): 1_244 -> 1_245 */ /* Re-aim (merge-w25-audit-loader): 1_243 -> 1_244 */ /* Re-aim (merge-corr-w25-u31-rev1): 1_242 -> 1_243 */ /* Re-aim (merge-rev-corr-lsr-rev1): 1_241 -> 1_242 */ /* Re-aim (merge-rev-corr-space-doors): 1_240 -> 1_241 */ /* Re-aim (merge-rev-corr-pmm-freedoc): 1_239 -> 1_240 */ /* Re-aim (merge-rev-corr-vmx-rip-order): 1_238 -> 1_239 */ /* Re-aim (merge-rev-corr-vcpu-lifecycle-order): 1_237 -> 1_238 */ /* Re-aim (merge-corr-w25-lsr-rev1): 1_236 -> 1_237 */ /* Re-aim (merge-corr-w25-vcpu-lifecycle-order): 1_235 -> 1_236 */ /* Re-aim (merge-rev-corr-vcpu-pending-relatch): 1_234 -> 1_235 */ /* Re-aim (merge-rev-corr-ipc-doors): 1_233 -> 1_234 */ /* Re-aim (merge-rev-corr-lsr-doccell): 1_232 -> 1_233 (rev-corr-ipc-pairing row landed between lane measure and merge) */ /* Re-aim (rev-corr-lsr-doccell): 1_231 live + this lane's +1 END row */
             "TRACK-U row census drifted -- expected +1 rev-corr row"
         );
         let lib = read_anchor(LIB_RS);
         let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
         assert_eq!(
-            decls,
-            1_458, /* Re-aim (merge-w25-audit-loader): 1_457 -> 1_458 */ /* Re-aim (merge-corr-w25-u31-rev1): 1_456 -> 1_457 */ /* Re-aim (merge-rev-corr-lsr-rev1): 1_455 -> 1_456 */ /* Re-aim (merge-rev-corr-space-doors): 1_454 -> 1_455 */ /* Re-aim (merge-rev-corr-pmm-freedoc): 1_453 -> 1_454 */ /* Re-aim (merge-rev-corr-vmx-rip-order): 1_452 -> 1_453 */ /* Re-aim (merge-rev-corr-vcpu-lifecycle-order): 1_451 -> 1_452 */ /* Re-aim (merge-corr-w25-lsr-rev1): 1_450 -> 1_451 */ /* Re-aim (merge-corr-w25-vcpu-lifecycle-order): 1_449 -> 1_450 */ /* Re-aim (merge-rev-corr-vcpu-pending-relatch): 1_448 -> 1_449 */ /* Re-aim (merge-rev-corr-ipc-doors): 1_447 -> 1_448 */ /* Re-aim (merge-rev-corr-lsr-doccell): 1_446 -> 1_447 (rev-corr-ipc-pairing decl landed between lane measure and merge) */ /* Re-aim (rev-corr-lsr-doccell): 1_445 live + this lane's +1 END decl */
+            decls, 1_461, /* Re-aim (merge-w25-audit-sched): 1_460 -> 1_461 */
+            /* Re-aim (merge-rev-corr-u31-rev1): 1_459 -> 1_460 */ /* Re-aim (merge-w25-audit-iommu): 1_458 -> 1_459 */ /* Re-aim (merge-w25-audit-loader): 1_457 -> 1_458 */ /* Re-aim (merge-corr-w25-u31-rev1): 1_456 -> 1_457 */ /* Re-aim (merge-rev-corr-lsr-rev1): 1_455 -> 1_456 */ /* Re-aim (merge-rev-corr-space-doors): 1_454 -> 1_455 */ /* Re-aim (merge-rev-corr-pmm-freedoc): 1_453 -> 1_454 */ /* Re-aim (merge-rev-corr-vmx-rip-order): 1_452 -> 1_453 */ /* Re-aim (merge-rev-corr-vcpu-lifecycle-order): 1_451 -> 1_452 */ /* Re-aim (merge-corr-w25-lsr-rev1): 1_450 -> 1_451 */ /* Re-aim (merge-corr-w25-vcpu-lifecycle-order): 1_449 -> 1_450 */ /* Re-aim (merge-rev-corr-vcpu-pending-relatch): 1_448 -> 1_449 */ /* Re-aim (merge-rev-corr-ipc-doors): 1_447 -> 1_448 */ /* Re-aim (merge-rev-corr-lsr-doccell): 1_446 -> 1_447 (rev-corr-ipc-pairing decl landed between lane measure and merge) */ /* Re-aim (rev-corr-lsr-doccell): 1_445 live + this lane's +1 END decl */
             "lib.rs decl census drifted -- expected +1 rev-corr decl"
         );
         let mut sites = 0usize;
@@ -741,9 +741,22 @@ mod r_rev_corr_lsr_doccell {
              git-grep needle + the sites-loop needle + the self-count \
              needle + this assert's message literal + the defect pin"
         );
-        assert_eq!(sites, 1_531 + mine, /* Re-aim (merge-w25-audit-loader): base 1_524 -> 1_531 (+7) */ /* Re-aim (merge-rev-corr-lsr-rev1): base 1_516 -> 1_524 (+8) */ /* Re-aim (merge-rev-corr-space-doors): base 1_509 -> 1_516 (+7) */ /* Re-aim (merge-rev-corr-pmm-freedoc): base 1_504 -> 1_512 (+5+3 sibling delta absorbed) */ /* Re-aim (merge-rev-corr-vmx-rip-order): base 1_498 -> 1_504 (+6) */  "defect-site census drifted"); /* Re-aim (merge-rev-corr-vcpu-lifecycle-order): base 1_489 -> 1_498 (+9 r_rev_corr_vcpu_lifecycle_order pin occurrences) */ /* Re-aim (merge-rev-corr-vcpu-pending-relatch): base 1_484 -> 1_489 (+5 r_rev_corr_vcpu_pending_relatch pin occurrences) */ /* Re-aim (merge-rev-corr-ipc-doors): base 1_479 -> 1_484 (+5 r_rev_corr_ipc_doors pin occurrences) */ /* Re-aim (merge-rev-corr-lsr-doccell): base 1_473 -> 1_479 (+6 r_rev_corr_ipc_pairing pin occurrences landed between lane measure and merge) */ /* Re-aim (rev-corr-lsr-doccell): base measured live pre-lane */
+        assert_eq!(
+            sites,
+            1_561 + mine,
+            /* Re-aim (merge-w25-audit-sched): base 1_547 -> 1_561 (+14) */ /* Re-aim (merge-rev-corr-u31-rev1): base 1_538 -> 1_547 (+9) */ /* Re-aim (merge-w25-audit-iommu): base 1_531 -> 1_538 (+7) */ /* Re-aim (merge-w25-audit-loader): base 1_524 -> 1_531 (+7) */ /* Re-aim (merge-rev-corr-lsr-rev1): base 1_516 -> 1_524 (+8) */ /* Re-aim (merge-rev-corr-space-doors): base 1_509 -> 1_516 (+7) */ /* Re-aim (merge-rev-corr-pmm-freedoc): base 1_504 -> 1_512 (+5+3 sibling delta absorbed) */ /* Re-aim (merge-rev-corr-vmx-rip-order): base 1_498 -> 1_504 (+6) */
+            "defect-site census drifted"
+        ); /* Re-aim (merge-rev-corr-vcpu-lifecycle-order): base 1_489 -> 1_498 (+9 r_rev_corr_vcpu_lifecycle_order pin occurrences) */
+ /* Re-aim (merge-rev-corr-vcpu-pending-relatch): base 1_484 -> 1_489 (+5 r_rev_corr_vcpu_pending_relatch pin occurrences) */
+ /* Re-aim (merge-rev-corr-ipc-doors): base 1_479 -> 1_484 (+5 r_rev_corr_ipc_doors pin occurrences) */
+ /* Re-aim (merge-rev-corr-lsr-doccell): base 1_473 -> 1_479 (+6 r_rev_corr_ipc_pairing pin occurrences landed between lane measure and merge) */
+ /* Re-aim (rev-corr-lsr-doccell): base measured live pre-lane */
         let loc = dir_loc(&repo_root().join("kernel/src"));
-        assert_eq!(loc, 174_805 /* Re-aim (merge-corr-w25-vcpu-lifecycle-order): 174_754 -> 174_805 (+51 lifecycle heals vm.rs/space.rs/guest_apic_runtime.rs, .rs-only) */, "kernel/src loc census drifted");
+        assert_eq!(
+            loc,
+            174_805, /* Re-aim (merge-corr-w25-vcpu-lifecycle-order): 174_754 -> 174_805 (+51 lifecycle heals vm.rs/space.rs/guest_apic_runtime.rs, .rs-only) */
+            "kernel/src loc census drifted"
+        );
     }
 
     /// Zero production bytes changed: this lane's authored window
