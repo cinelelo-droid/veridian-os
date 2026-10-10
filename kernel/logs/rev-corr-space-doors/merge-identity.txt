@@ -1,0 +1,28 @@
+# merge-identity (reviewed merge 8f4e9c906, PR #816)
+parent b61fea65e90f3f97842efaded8bc13659602da29
+parent 792a32927deeadb36d75bbef22a55e2e7d03d795
+merge-base=aa2e667dc58d90c185a9b1c699b0d925f86252dc
+
+P1 -> merge kernel/src numstat:
+864	145	kernel/src/cap/space.rs
+
+LT -> merge kernel/src numstat:
+11	0	kernel/src/arch/x86_64/vmx.rs
+22	5	kernel/src/arch/x86_64/vmxrun.rs
+
+space.rs blob LT / M / tip:
+9e0f4fec084a0adf132f1d342bdb4586462fa151
+9e0f4fec084a0adf132f1d342bdb4586462fa151
+23c3fe0774760a83d8187dea0cfd8657dae2b8a6
+vmx.rs merge blob / P1 blob:
+ff16a3f291757ed64afd32d69f36932aa8c68338
+ff16a3f291757ed64afd32d69f36932aa8c68338
+vmxrun.rs merge blob / P1 blob:
+2b57a0735f49c74a13848b740f1fe3fd1418f7b4
+2b57a0735f49c74a13848b740f1fe3fd1418f7b4
+
+LT -> merge file count:
+50
+LT -> merge files outside records set (expected: 2 vmx carry):
+kernel/src/arch/x86_64/vmx.rs
+kernel/src/arch/x86_64/vmxrun.rs

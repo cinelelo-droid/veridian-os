@@ -1,0 +1,8 @@
+# window-attribution -- merge -> tip kernel/src
+19	0	kernel/src/cap/space.rs
+7	1	kernel/src/vm.rs
+29	3	kernel/src/vm/guest_apic_runtime.rs
+
+identical to NEXT_MERGE (PR #822) heal set -- NEXT_MERGE -> tip kernel/src lines:
+0
+(0 = merge->tip kernel/src fully attributable to PR #822; PR #823 touched no kernel/src file)

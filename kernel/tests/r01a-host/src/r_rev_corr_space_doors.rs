@@ -159,7 +159,7 @@ mod r_rev_corr_space_doors {
     /// Lane base == reviewed merged tip; LANE_HEAD is filled after
     /// the content commit (records surfaces land first).
     const BASE: &str = MERGED_TIP;
-    const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+    const LANE_HEAD: &str = "f8eb6b25d0f5b94dde60c5f18b577dc3b085d311";
 
     /// wc-style line count under the merge26 convention: lossy
     /// decode, '\n' count +1 when the last line is unterminated.

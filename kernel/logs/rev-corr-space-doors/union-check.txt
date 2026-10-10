@@ -1,0 +1,50 @@
+# union-check -- TRACK-U / lib.rs / AUDIT_FINDINGS at merge
+TRACK-U + rows (corr row pair-adjacent to audit row): 1
+lib.rs + lines touching corr_w25_space_doors/audit_space_doors: 1
+AUDIT_FINDINGS + lines corr-w25-space-doors/F-SD: 6
+
+minus-lines LT -> M per file (disclosed classes only):
+4  docs/ring0/R0_14_TCB_STATEMENT.md
+7  docs/tracku/AUDIT_FINDINGS.md
+5  kernel/src/arch/x86_64/vmxrun.rs
+1  kernel/tests/r01a-host/src/lib.rs
+1  kernel/tests/r01a-host/src/r_audit_acpi_firmware.rs
+1  kernel/tests/r01a-host/src/r_audit_cap_lifecycle.rs
+1  kernel/tests/r01a-host/src/r_audit_component_parser.rs
+1  kernel/tests/r01a-host/src/r_audit_fault_entry.rs
+4  kernel/tests/r01a-host/src/r_audit_ipc_threads.rs
+1  kernel/tests/r01a-host/src/r_audit_irq_ipi.rs
+1  kernel/tests/r01a-host/src/r_audit_loader_spawn.rs
+1  kernel/tests/r01a-host/src/r_audit_pci_config.rs
+1  kernel/tests/r01a-host/src/r_audit_pmm_cdt.rs
+1  kernel/tests/r01a-host/src/r_audit_sched_smp_timer.rs
+11  kernel/tests/r01a-host/src/r_audit_space_doors.rs
+6  kernel/tests/r01a-host/src/r_audit_vm_runloop.rs
+1  kernel/tests/r01a-host/src/r_audit_vmx_worldswitch.rs
+1  kernel/tests/r01a-host/src/r_audit_vspace_memory.rs
+4  kernel/tests/r01a-host/src/r_corr_w25_fix_cap_lifecycle_rev.rs
+3  kernel/tests/r01a-host/src/r_corr_w25_fix_vmx_worldswitch_rev.rs
+4  kernel/tests/r01a-host/src/r_corr_w25_ipc_doors.rs
+4  kernel/tests/r01a-host/src/r_corr_w25_ipc_pairing.rs
+11  kernel/tests/r01a-host/src/r_corr_w25_lsr_doccell.rs
+4  kernel/tests/r01a-host/src/r_corr_w25_pmm_freedoc.rs
+30  kernel/tests/r01a-host/src/r_corr_w25_space_doors.rs
+5  kernel/tests/r01a-host/src/r_corr_w25_vcpu_pending_relatch.rs
+3  kernel/tests/r01a-host/src/r_fix_w25_ipc_threads.rs
+1  kernel/tests/r01a-host/src/r_fix_w25_vspace_memory.rs
+4  kernel/tests/r01a-host/src/r_rev_audit_ipc_threads.rs
+4  kernel/tests/r01a-host/src/r_rev_corr_pmm_cdt.rs
+4  kernel/tests/r01a-host/src/r_rev_fix_cap_lifecycle.rs
+4  kernel/tests/r01a-host/src/r_rev_fix_ipc_threads.rs
+4  kernel/tests/r01a-host/src/r_rev_fix_pmm_cdt.rs
+3  kernel/tests/r01a-host/src/r_rev_fix_vmx_worldswitch.rs
+1  kernel/tests/r01a-host/src/r_rev_w25_fix_ipc_signal_wake.rs
+1  kernel/tests/r01a-host/src/r_rev_w25_fix_loader.rs
+4  kernel/tests/r01a-host/src/r_rev_w25_fix_loader_spawn.rs
+1  kernel/tests/r01a-host/src/r_rev_w25_fix_vspace_memory.rs
+2  kernel/tests/r01a-host/src/r_u31.rs
+
+sanctioned-edits sweep: audit pin MERGE_BASE..HEAD has zero untagged + runs (verified)
+bootstrap rollback completeness: armed.iter().rev() walks all 7 armed.push sites; untyped+cnode freed; 12 callsites
+rollback callsites:
+13
