@@ -62,7 +62,7 @@ mod tests {
     /// lane window `LANE_FORK..LANE_HEAD`, never a moving HEAD or a
     /// merge-base. Frozen to this lane's records-commit sha at the
     /// freeze commit.
-    const LANE_HEAD: &str = "TBD-UNSET";
+    const LANE_HEAD: &str = "5f0c47864d";
     /// The integration tip this lane branched off --
     /// `wave1/integration` at dispatch (`a4c1304d5`, already
     /// carrying the rev-fix-pmm-cdt merge, PR #795).
@@ -340,7 +340,10 @@ mod tests {
             body.contains("frame.dma_ref_count = frame.dma_ref_count.saturating_add(1)"),
             "retain lost its saturating shape"
         );
-        let lifecycle = pos(body, "DmaDomainLifecycle::Created");
+        let lifecycle = pos(
+            body,
+            "domain.lifecycle = crate::dma_domain::DmaDomainLifecycle::Active",
+        );
         assert!(push < lifecycle, "the lifecycle edge must follow the push");
         assert!(
             body.contains("mark_claim_active"),
