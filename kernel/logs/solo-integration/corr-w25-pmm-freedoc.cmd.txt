@@ -85,6 +85,6 @@ rustfmt --edition 2021 --check \
 #   tail: <see kernel/logs/corr-w25-pmm-freedoc/fmt.txt>
 
 == paired attribution ==
-# BASE=6845d383f HEAD=<content head>; the lane's authored window is
+# BASE=6845d383f HEAD=d51c6f6db1; the lane's authored window is
 # heal + records only. Sibling lanes in flight land on the same tip;
 # integrator unions at merge per convention.

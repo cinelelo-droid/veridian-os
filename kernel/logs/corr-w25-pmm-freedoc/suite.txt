@@ -1,0 +1,12 @@
+
+running 7 tests
+test r_corr_w25_pmm_freedoc::tests::healed_literal_rederivation ... ok
+test r_corr_w25_pmm_freedoc::tests::free_mechanism_rederivation ... ok
+test r_corr_w25_pmm_freedoc::tests::doc_heal_shape ... ok
+test r_corr_w25_pmm_freedoc::tests::review_doc_addendum ... ok
+test r_corr_w25_pmm_freedoc::tests::corr_defect_pins_verbatim ... ok
+test r_corr_w25_pmm_freedoc::tests::corr_bookkeeping ... ok
+test r_corr_w25_pmm_freedoc::tests::live_census_cells ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 14999 filtered out; finished in 0.15s
+

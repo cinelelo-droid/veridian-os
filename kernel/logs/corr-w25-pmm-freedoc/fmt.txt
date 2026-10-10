@@ -1,0 +1,2 @@
+rustfmt --edition 2021 --check kernel/tests/r01a-host/src/r_corr_w25_pmm_freedoc.rs
+exit=0
