@@ -176,11 +176,14 @@ fn sb2_3_orphan_docs_name_real_producer_and_verdict() {
 
 #[test]
 fn corr_scope_confined_to_abi_and_records() {
+    // The lane's own delta is measured against the merged integration
+    // tip it sits on (bed02437b = 4128429c8 + records-only #845), so the
+    // window names only this lane's files.
     let out = std::process::Command::new("git")
         .args([
             "diff",
             "--name-only",
-            "4128429c815de1c340fc09ccda81e1f3d194062c..HEAD",
+            "bed02437b5272121e0bd2ccb6c01b7ca654ed47a..HEAD",
         ])
         .current_dir(repo_root())
         .output()
