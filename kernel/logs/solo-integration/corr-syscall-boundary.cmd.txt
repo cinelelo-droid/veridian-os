@@ -1,0 +1,47 @@
+corr-w25-syscall-boundary — gate receipts (lane w25-audit-syscall-boundary2, corrective phase)
+Branch: devin/1791665375-w25-corr-syscall-boundary off wave1/integration tip 4128429c815de1c340fc09ccda81e1f3d194062c
+Scope: kernel/src/syscall/abi.rs ONLY (F-SB2-1 + F-SB2-3 + F-SB2-4); F-SB2-2 stays OPEN for its own phase. PR #841 (audit records: F-SB2-* ledger rows + defect pins) must land first.
+
+== own pin ==
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=/tmp/cargo-target-corr cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib r_corr_w25_syscall_boundary
+running 4 tests
+test r_corr_w25_syscall_boundary::sb2_3_orphan_docs_name_real_producer_and_verdict ... ok
+test r_corr_w25_syscall_boundary::sb2_1_reap_predicate_carries_route_and_handler_edge ... ok
+test r_corr_w25_syscall_boundary::sb2_4_vector_frees_verdict_gated_both_sites ... ok
+test r_corr_w25_syscall_boundary::corr_scope_confined_to_abi_and_records ... ok
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 15385 filtered out; finished in 0.00s
+
+== kernel check ==
+$ cargo check -p veridian-kernel
+rc=0 (594 warnings, all pre-existing; tail in cargo-check-default.log)
+$ cargo check -p veridian-kernel --features iommu-program
+rc=0 (tail in cargo-check-iommu.log)
+
+== abi freeze ==
+$ bash tools/check-abi-freeze.sh
+PASS (regen provenance @ 2b8d92b20bbd) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+PASS: all 91 manifest-touching transition(s) since latest gated manifest commit 3bb2feb4a4e3 are amendment-covered
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+== rustfmt ==
+$ rustfmt --edition 2021 --check kernel/tests/r01a-host/src/r_corr_w25_syscall_boundary.rs
+rc=0 (clean)
+
+== adjacent-pin attribution (head vs unmodified tip 4128429c8, detached worktree /tmp/veridian-tip-412) ==
+r_class2 filter: base 28p/11f, head 28p/11f — failed-name sets comm-identical both directions (0 head-only, 0 healed; the 11 are ambient fixture/defect reds, e.g. "MSI table index exceeds the function's declared vector count").
+r36_8: base 7p/2f, head 7p/2f — identical sets.
+r24_8b: head 6p/0f.
+'irq' filter: base 181p/15f, head 181p/15f — comm 0 both directions.
+Logs: adjacent-{base,head}-{class2,irq}.log, adjacent-head-r36.log in kernel/logs/corr-w25-syscall-boundary/.
+
+== window ==
+$ git diff --name-only 4128429c815de1c340fc09ccda81e1f3d194062c
+.gitignore / kernel/src/syscall/abi.rs / kernel/tests/r01a-host/src/lib.rs (+ untracked: r_corr_w25_syscall_boundary.rs, CORR doc, evidence, sidecar)
+Production delta confined to kernel/src/syscall/abi.rs (175-line prod-diff.patch in evidence).
+
+== CI note ==
+Same systemic pattern as PR #841: job logs BlobNotFound; CI causality unverified — do not treat checks as green.
+
+== deferred seams (verified at 4128429c8, NOT this PR) ==
+cap/space.rs :5554/5559, :5580/5585, :5599/5604 — `if !release_msi_route(&route){serial residue}` + unconditional msi_vector_free (F-SB2-5 pending; per-arm reachability honesty: msi_insert late-Err possibly unreachable under CAP_SPACE serialization; insert_derived_cap Err / ownership-bind CapacityFull / IEC-fail are the real candidates).
+cap/space.rs:5491 free on msi_bind_route Err vs iommu/mod.rs:1289..1296 band-only free after intel_vtd.rs:1542..1546 authored IRTE write + fence before iec_invalidate_irte `?` — IEC-fail post-write residue (dedupe vs F-IO-*/F-IOMMU-* pending).

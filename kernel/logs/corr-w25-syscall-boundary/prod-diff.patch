@@ -1,0 +1,175 @@
+diff --git a/kernel/src/syscall/abi.rs b/kernel/src/syscall/abi.rs
+index dc571685f..864aff8a8 100644
+--- a/kernel/src/syscall/abi.rs
++++ b/kernel/src/syscall/abi.rs
+@@ -1079,10 +1079,12 @@ pub(crate) const BOUND_INTERRUPTS_MAX: usize = 16;
+ pub static BOUND_INTERRUPTS: Mutex<[Option<BoundInterrupt>; BOUND_INTERRUPTS_MAX]> =
+     Mutex::new([const { None }; BOUND_INTERRUPTS_MAX]);
+ 
+-/// class2-r2 (R-CLASS2-CORR-1-2): routes the dead-notification ISR
+-/// sweep evicts but cannot release in interrupt context — release
+-/// needs `SMOKE_MANAGER.lock()`, un-takeable under IRQ. The sweep
+-/// parks each evicted route here; the two syscall-side release paths
++/// class2-r2 (R-CLASS2-CORR-1-2): routes the dead-notification evict
++/// sweep cannot release in place — release needs
++/// `SMOKE_MANAGER.lock()`, which the registry-adjacent hold must not
++/// take. The thread-side sweep in `drain_pending_irq_deliveries` parks
++/// each evicted route here (F-SB2-3: the sole producer — there is no
++/// ISR producer); the two syscall-side release paths
+ /// (`unbind_irq_lines_for_claim`, `reap_dead_bound_interrupts`) drain
+ /// it, so the band slot + authored IRTE + reserved vector return to
+ /// circulation on the next teardown/reap pass instead of leaking
+@@ -1114,22 +1116,20 @@ static ORPHANED_MSI_ROUTES_DROPPED: core::sync::atomic::AtomicU64 =
+ /// SMOKE_MANAGER/MSI_VECTORS, so the only cross-lock edge stays the
+ /// pre-existing `BOUND_INTERRUPTS → SMOKE_MANAGER` (reap's in-hold
+ /// release) plus `BOUND_INTERRUPTS → ORPHANED_MSI_ROUTES` nowhere —
+-/// the ISR pushes bare, after dropping the registry.
++/// the push site drops the registry guard before parking the route.
+ ///
+-/// ISR↔syscall edge (class2-r3, R-CLASS2-R2-1-3): the dead-notification
+-/// ISR pushes to this queue bare — `spin::Mutex` does not mask
+-/// interrupts, so an IRQ landing while the same CPU's syscall holds the
+-/// guard would spin with IF clear → same-CPU deadlock. The syscall side
+-/// therefore takes the guard inside
+-/// `arch::x86_64::interrupts::without_interrupts` (the `IOAPIC_LOCK`
+-/// precedent): the brief swap hold can never be preempted by the ISR
+-/// that wants it, leaving only bounded cross-CPU spins.
++/// F-SB2-3: the queue's sole producer is the thread-side evict sweep in
++/// `drain_pending_irq_deliveries` (its `orphan_msi_route` call) — there
++/// is no ISR producer. The IRQ-atomic swap hold is retained anyway:
++/// parking runs under the same `without_interrupts` shape as every
++/// `BOUND_INTERRUPTS`-adjacent hold, and the swap→release split keeps
++/// the guard's leaf ordering regardless of producer context.
+ pub static ORPHANED_MSI_ROUTES: Mutex<heapless::Vec<MsiRoute, ORPHANED_MSI_ROUTES_MAX>> =
+     Mutex::new(heapless::Vec::new());
+ 
+ /// class2-r2 (R-CLASS2-CORR-1-2): park an evicted route for deferred
+-/// release — the ISR sweep hands it here; `drain_orphaned_msi_routes`
+-/// frees it on the next syscall-side pass.
++/// release — the thread-side evict sweep hands it here;
++/// `drain_orphaned_msi_routes` frees it on the next syscall-side pass.
+ pub(crate) fn orphan_msi_route(route: MsiRoute) {
+     // The queue's capacity IS the registry's bound and a registered
+     // route is orphaned at most once (the evict gate) — a failed push
+@@ -1158,16 +1158,19 @@ pub(crate) fn orphaned_msi_routes_dropped() -> u64 {
+ /// authored IRTE unprogrammed (`release_msi_route` clears P under
+ /// SMOKE_MANAGER, covering a try-lock-failed quiesce), band slot freed
+ /// (owner tag cleared), reserved vector freed. The orphan guard is
+-/// dropped before the nested takes so the ISR push stays leaf; on the
+-/// syscall side the swap hold runs inside `without_interrupts` so the
+-/// ISR push can never spin against a same-CPU hold (class2-r3,
+-/// R-CLASS2-R2-1-3).
++/// dropped before the nested takes so the producer's leaf push stays
++/// leaf; on the syscall side the swap hold runs inside
++/// `without_interrupts`, matching the IRQ-atomic shape of every
++/// `BOUND_INTERRUPTS`-adjacent hold.
+ ///
+-/// class2-r3 (R-CLASS2-R2-1-1): `release_msi_route` returns the owner
+-/// verdict — `false` means the parked route is STALE (its band slot is
+-/// live for a different owner, i.e. a teardown+rebind re-minted it):
+-/// the re-minted binding owns both slot and vector, so the drain frees
+-/// neither.
++/// class2-r3 (R-CLASS2-R2-1-1): `release_msi_route` returns the release
++/// verdict — `false` means either the band slot's owner tag no longer
++/// matches (a teardown+rebind re-minted the slot, and the re-minted
++/// binding owns both slot and vector) or the IRTE unprogram reported
++/// failure (IEC-failure, the authored entry potentially still cached);
++/// in both cases the drain frees neither side and leaves the reserved
++/// vector allocated rather than hand it to the next allocation (F-SB2-4
++/// records where callers used to free anyway).
+ #[cfg(any(feature = "iommu-program", test))]
+ pub fn drain_orphaned_msi_routes() {
+     let mut parked = heapless::Vec::<MsiRoute, ORPHANED_MSI_ROUTES_MAX>::new();
+@@ -1466,8 +1469,17 @@ pub fn unbind_irq_lines_for_claim(
+             // path. `release_msi_route` is absent only where routes
+             // can never be minted (no program surface).
+             #[cfg(any(feature = "iommu-program", test))]
+-            let _released = crate::iommu::release_msi_route(&route);
+-            MSI_VECTORS.lock().free(route.vector);
++            let released = crate::iommu::release_msi_route(&route);
++            #[cfg(not(any(feature = "iommu-program", test)))]
++            let released = true;
++            // F-SB2-4: the vector free honours the release verdict —
++            // `false` means IEC-failure (IRTE potentially cached) or a
++            // re-minted slot owner, and freeing then would hand a live
++            // or un-reverted vector to the next allocation. Same gate
++            // as `drain_orphaned_msi_routes`.
++            if released {
++                MSI_VECTORS.lock().free(route.vector);
++            }
+         } else {
+             // The IOAPIC mask is bare-metal-only: the host harness does
+             // not mount `crate::arch`, so the MMIO call is gated on
+@@ -1478,7 +1490,7 @@ pub fn unbind_irq_lines_for_claim(
+         }
+         let _ = lines.push(bound.irq);
+     }
+-    // class2-r2 (R-CLASS2-CORR-1-2): also drain the ISR-orphaned
++    // class2-r2 (R-CLASS2-CORR-1-2): also drain the deferred-orphaned
+     // routes — claim teardown is one of the two release paths that
+     // consume the deferred queue.
+     #[cfg(any(feature = "iommu-program", test))]
+@@ -1539,10 +1551,25 @@ pub fn reap_dead_bound_interrupts() -> heapless::Vec<u16, 16> {
+         let mut evict = || {
+             let mut registry = BOUND_INTERRUPTS.lock();
+             for slot in registry.iter_mut() {
++                // F-SB2-1: the evict predicate must identify THIS
++                // binding's incarnation, not just its irq + notification
++                // — a teardown+rebind inside the snapshot→evict window
++                // re-mints the same `(irq, notification)` pair. `msi`
++                // distinguishes routes (the drain sweep's class2-r3
++                // comparator); for INTx (`msi == None` on both sides)
++                // the handler's `(cdt_node, cdt_gen)` edge tuple is the
++                // generational leg — a re-mint lands on a fresh CDT
++                // node. `Capability` has no `PartialEq`, so the
++                // comparison is over the Option-mapped tuple, which
++                // keeps `None` ≠ `Some(_)` and never lets a mint-window
++                // `None` match a different entry's `None`.
+                 let same_entry = slot.as_ref().map_or(false, |entry| {
+                     entry.irq == bound.irq
+                         && entry.notification.cdt_node == bound.notification.cdt_node
+                         && entry.notification.cdt_gen == bound.notification.cdt_gen
++                        && entry.msi == bound.msi
++                        && entry.handler.as_ref().map(|h| (h.cdt_node, h.cdt_gen))
++                            == bound.handler.as_ref().map(|h| (h.cdt_node, h.cdt_gen))
+                 });
+                 if same_entry {
+                     *slot = None;
+@@ -1550,12 +1577,19 @@ pub fn reap_dead_bound_interrupts() -> heapless::Vec<u16, 16> {
+                     // A-36-2: a dead notification releases the authored
+                     // route it rode on — same teardown as the claim sweep.
+                     if let Some(route) = bound.msi {
+-                        // The entry was still registered when this sweep
+-                        // evicted it — the band slot still carries this
+-                        // route's tag, so the owner verdict is `true`.
++                        // F-SB2-4: honour the release verdict — `false`
++                        // means IEC-failure (IRTE potentially cached) or
++                        // a band slot already re-minted to a different
++                        // owner inside the snapshot→evict window; in
++                        // both cases the vector is not ours to free.
++                        // Same gate as `drain_orphaned_msi_routes`.
+                         #[cfg(any(feature = "iommu-program", test))]
+-                        let _released = crate::iommu::release_msi_route(&route);
+-                        MSI_VECTORS.lock().free(route.vector);
++                        let released = crate::iommu::release_msi_route(&route);
++                        #[cfg(not(any(feature = "iommu-program", test)))]
++                        let released = true;
++                        if released {
++                            MSI_VECTORS.lock().free(route.vector);
++                        }
+                     }
+                 }
+             }
+@@ -1565,9 +1599,9 @@ pub fn reap_dead_bound_interrupts() -> heapless::Vec<u16, 16> {
+         #[cfg(not(target_os = "none"))]
+         evict();
+     }
+-    // class2-r2 (R-CLASS2-CORR-1-2): drain the ISR-orphaned routes
+-    // alongside the registry-held releases above — the sweep parks
+-    // what it cannot release in interrupt context.
++    // class2-r2 (R-CLASS2-CORR-1-2): drain the deferred-orphaned routes
++    // alongside the registry-held releases above — the evict sweep
++    // parks what it cannot release under its own hold.
+     #[cfg(any(feature = "iommu-program", test))]
+     drain_orphaned_msi_routes();
+     evicted
