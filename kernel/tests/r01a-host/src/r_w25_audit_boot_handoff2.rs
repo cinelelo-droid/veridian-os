@@ -57,7 +57,7 @@ mod tests {
     /// The records-pin commit that fills this constant rides above it
     /// and is not counted as the lane's authored surface (mega2
     /// convention).
-    const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+    const LANE_HEAD: &str = "4cfcf62df6a6580b4d312c96cd99e0c08b297910";
 
     /// The deep-walk census set (3 scope files) -- the recount runs
     /// over exactly this list, so the doc's totals are re-derivable
@@ -243,7 +243,9 @@ mod tests {
     #[test]
     fn defective_sites_verbatim_at_pin() {
         let m = read_anchor(BL_MAIN);
-        assert!(m.contains("PendingReservedSink::push(deposit_phys, deposit_phys + kernel_pages as u64 * 4096)"));
+        assert!(m.contains(
+            "PendingReservedSink::push(deposit_phys, deposit_phys + kernel_pages as u64 * 4096)"
+        ));
         let c = m.find("fn claim_deposit_span").expect("claim drifted");
         let w = &m[c..c + 4_000];
         assert!(
@@ -284,7 +286,11 @@ mod tests {
             assert!(m.contains(n), "honest-negative drifted: {n}");
         }
         let p = read_anchor(BL_PAGING);
-        for n in ["PT_FRAMES", "core::ptr::write_bytes", "fn setup_page_tables"] {
+        for n in [
+            "PT_FRAMES",
+            "core::ptr::write_bytes",
+            "fn setup_page_tables",
+        ] {
             assert!(p.contains(n), "honest-negative drifted: {n}");
         }
         let b = read_anchor(SH_BI);
@@ -308,11 +314,19 @@ mod tests {
             assert!(pmm.contains(n), "honest-negative drifted: {n}");
         }
         let v = read_anchor(K_VMM);
-        for n in ["DIRECT_MAP_PHYS_EXTENT", "fn setup_direct_map", "fn init_from_current"] {
+        for n in [
+            "DIRECT_MAP_PHYS_EXTENT",
+            "fn setup_direct_map",
+            "fn init_from_current",
+        ] {
             assert!(v.contains(n), "honest-negative drifted: {n}");
         }
         let k = read_anchor(K_MAIN);
-        for n in ["finalize_identity_teardown", "__bss_start", "DIRECT_MAP_OFFSET"] {
+        for n in [
+            "finalize_identity_teardown",
+            "__bss_start",
+            "DIRECT_MAP_OFFSET",
+        ] {
             assert!(k.contains(n), "honest-negative drifted: {n}");
         }
     }
@@ -353,7 +367,7 @@ mod tests {
         );
         assert_eq!(
             dir_loc("kernel/src"),
-            175_163, /* Re-aim (w25-audit-boot-handoff2): live at pin point */
+            175_164, /* Re-aim (w25-audit-boot-handoff2): live at pin point */
             "kernel/src total loc"
         );
     }
@@ -379,8 +393,7 @@ mod tests {
             assert!(
                 allowed.contains(&line)
                     || line.starts_with("kernel/logs/audit-w25-boot-handoff2/")
-                    || line
-                        == "kernel/logs/solo-integration/audit-w25-boot-handoff2.cmd.txt",
+                    || line == "kernel/logs/solo-integration/audit-w25-boot-handoff2.cmd.txt",
                 "production byte drifted into the audit window: {line}"
             );
         }
@@ -409,7 +422,9 @@ mod tests {
             .lines()
             .filter(|l| l.starts_with("pub mod "))
             .last()
-            .map(|l| l.trim() == "pub mod r_w25_audit_boot_handoff2;" || crate::successor_admits(l));
+            .map(|l| {
+                l.trim() == "pub mod r_w25_audit_boot_handoff2;" || crate::successor_admits(l)
+            });
         assert_eq!(
             last_decl,
             Some(true),
@@ -429,10 +444,7 @@ mod tests {
         assert!(ev.join("sites.txt").exists());
         assert!(ev.join("suite.log").exists());
         assert!(
-            anchor_path(
-                "kernel/logs/solo-integration/audit-w25-boot-handoff2.cmd.txt"
-            )
-            .exists(),
+            anchor_path("kernel/logs/solo-integration/audit-w25-boot-handoff2.cmd.txt").exists(),
             "sidecar missing"
         );
     }
