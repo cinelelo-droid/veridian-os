@@ -1,0 +1,26 @@
+=== paired-attribution.txt (rev-corr-io-irte) ===
+merge->tip kernel/src files:
+kernel/src/iommu/amd_vi.rs
+kernel/src/iommu/mod.rs
+kernel/src/sched/sc.rs
+kernel/src/sched/scheduler.rs
+--- per-merge P1->M attribution ---
+b24960be1e90465734a494d905cf1b13fdb92394:
+kernel/src/iommu/amd_vi.rs
+kernel/src/iommu/mod.rs
+518bbb28e76019568d74edc9d7b8cde8e99a052c:
+kernel/src/sched/scheduler.rs
+5dcf9b86fe019a8a5bc97f4340dce1ff368717b9:
+kernel/src/sched/sc.rs
+kernel/src/sched/scheduler.rs
+--- integrator commits 2b5683557/2fcdfc209 kernel/src delta: empty (records-only) ---
+0
+0
+intel_vtd blob merge==tip:
+3aa1124545cbbee1cbe441cd86606329d81edef4
+3aa1124545cbbee1cbe441cd86606329d81edef4
+mod.rs blob merge vs tip (F-IO-4/5 sibling heal landed via #836):
+13076455c7f868a84a1a2597a7d5a6faa12170f4
+b9e3024151d5089235c22ac3ee2838a5bf0b797f
+u31 tuple live at tip vs pinned (F-U31-REV-2): pinned (250,174_999,836,171); live:
+(250, 175269, 842, 171)

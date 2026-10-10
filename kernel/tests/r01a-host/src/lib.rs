@@ -12216,6 +12216,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (cnode-gates-d1-rev-1): review pin file admitted sorted.
         "r_rev_cnode_gates_d1",
         "r_rev_corr_cap_lifecycle_rev", /* Re-aim (rev-corr-cap-lifecycle-rev): corr-review pin mod admitted sorted */
+        "r_rev_corr_io_irte", /* Re-aim (rev-corr-io-irte): corr-review pin mod admitted sorted */
         "r_rev_corr_ipc_doors", /* Re-aim (rev-corr-ipc-doors): corr-review pin mod admitted sorted */
         "r_rev_corr_ipc_pairing", /* Re-aim (rev-corr-ipc-pairing): corr-review pin mod admitted sorted */
         "r_rev_corr_io_amd", /* Re-aim (rev-corr-io-amd): corr-review pin mod admitted sorted */
@@ -13109,6 +13110,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-init-1 |",
         "| audit-iommu |", /* Re-aim (w25-audit-iommu): this lane's ledger row admitted sorted */
         "| corr-w25-io-irte |", /* Re-aim (corr-w25-io-irte): corr ledger row admitted pair-adjacent to the audit-iommu row */
+        "| rev-corr-io-irte |", /* Re-aim (rev-corr-io-irte): corr-review ledger row admitted pair-adjacent to the corr row */
 
         "| corr-w25-io-amd |", /* Re-aim (corr-w25-io-amd): corr ledger row admitted pair-adjacent */
         "| rev-corr-io-amd |", /* Re-aim (rev-corr-io-amd): corr-review ledger row admitted pair-adjacent to the corr row */
@@ -31191,3 +31193,25 @@ pub mod r_rev_corr_io_amd;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (w25-audit-syscall-boundary2): this lane's END decl */
 pub mod r_w25_audit_syscall_boundary2;
+// Lane rev-corr-io-irte: hostile record-only re-verification of
+// the corr-w25-io-irte merge `284215d31` (PR #835; parents
+// `3a11400e5` ld2-bootinfo merge / `e97de199b` corr lane tip;
+// merge-base `c5fe9808c` = lane fork), reviewed at merged tip
+// `2fcdfc209`. VERDICT: SOUND -- 0c/0M/0m/1n. Merge identity
+// byte-clean (P1->M = intel_vtd.rs +19/-14 + iommu/mod.rs +58/-5;
+// L->M = the ld2-bootinfo loader/mod.rs + main.rs union graft,
+// blobs == P1); union junctions byte-honest; F-IO-1/2/3 heals
+// re-derived real (ecap_qi gate before IRE commit; if-let-Err
+// residue-logged release/attach teardowns; zero `let _ =`
+// discards); defect_io1/2/3 flips green via real literals;
+// disclosures honest (F-IO-1/2/3 MERGED, addendum CLOSED rows,
+// census exact at merge); merge->tip kernel/src fully
+// attributable to PRs #836/#837/#838; new finding F-U31-REV-2
+// (n, u31 tuple cells stale) armed expected-red. Review doc
+// docs/tracku/REV_CORR_IO_IRTE.md; sidecar
+// kernel/logs/solo-integration/rev-corr-io-irte.cmd.txt;
+// evidence kernel/logs/rev-corr-io-irte/; TRACK-U +1 END row
+// | rev-corr-io-irte |. Decl at END -- every prior END-reaching
+// reader carries the successor_admits hatch.
+/* Re-aim (rev-corr-io-irte): this lane's END decl */
+pub mod r_rev_corr_io_irte;

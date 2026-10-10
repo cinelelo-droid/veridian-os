@@ -3855,3 +3855,12 @@ kernel/logs/w13-virtio-rng/**/target/
 # w25-audit-syscall-boundary2 sidecar rides kernel/logs/
 # solo-integration/
 !kernel/logs/solo-integration/w25-audit-syscall-boundary2.cmd.txt
+# rev-corr-io-irte evidence dir (the hostile
+# re-verification of the corr-w25-io-irte merge; brace
+# line kept verbatim for the dispatch; unbraced twins
+# ride since git's own glob never expands {log,txt}).
+!kernel/logs/rev-corr-io-irte/**/*.{log,txt}
+!kernel/logs/rev-corr-io-irte/**/*.log
+!kernel/logs/rev-corr-io-irte/**/*.txt
+# rev-corr-io-irte sidecar rides kernel/logs/
+!kernel/logs/solo-integration/rev-corr-io-irte.cmd.txt
