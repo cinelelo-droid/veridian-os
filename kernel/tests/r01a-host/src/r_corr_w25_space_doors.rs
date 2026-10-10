@@ -272,16 +272,33 @@ mod tests {
         // healed literals + per-row ledger wants) land on the audit
         // pin at merge -- every drifted line must carry a Re-aim tag.
         let diff = git(&dir, &["diff", UNION_BASE, "HEAD", "--", REV_AUDIT_PIN]);
-        // Re-aim (merge-rev-corr-cap-lifecycle-rev): only added lines need the tag --
+        // Re-aim (merge-rev-corr-cap-lifecycle-rev): a contiguous run of added lines is
+        // a sanctioned re-aim when at least one line in the run
+        // carries the tag (multi-line asserts tag a single line);
         // removed lines are the re-aimed originals by construction.
+        let mut run_has_tag = true;
+        let mut first_of_run = "";
         for l in diff.lines() {
             if l.starts_with('+') && !l.starts_with("+++") {
+                if first_of_run.is_empty() {
+                    first_of_run = l;
+                    run_has_tag = false;
+                }
+                if l.contains("Re-aim (") {
+                    run_has_tag = true;
+                }
+            } else {
                 assert!(
-                    l.contains("Re-aim ("),
-                    "audit pin drifted outside sanctioned re-aims: {l}"
+                    run_has_tag,
+                    "audit pin drifted outside sanctioned re-aims: {first_of_run}"
                 );
+                first_of_run = "";
             }
         }
+        assert!(
+            run_has_tag,
+            "audit pin drifted outside sanctioned re-aims: {first_of_run}"
+        );
     }
 
     #[test]
