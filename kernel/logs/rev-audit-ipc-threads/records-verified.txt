@@ -1,0 +1,39 @@
+== records verified + misclassification check ==
+
+-- audit claim: pop_send_already_locked / pop_recv_already_locked take
+   live &mut ThreadEntry (erased case impossible) -- VERIFIED:
+1018:    pub fn pop_recv_already_locked(
+1128:    pub fn pop_send_already_locked(
+180:        if entry.tcb.dying {
+181:            entry.tcb.prev_blocked = None;
+182:            entry.tcb.next_blocked = None;
+183:            entry.tcb.blocked_on = None;
+192:        if entry.tcb.state == ThreadState::Suspended || entry.tcb.ipc_wait_cancelled {
+195:        entry.tcb.blocked_on = Some(BlockedOn::Endpoint(self.self_handle));
+
+-- audit claim: wake_reply_waiters_of is generation-pinned and only
+   touches BlockedOnReceive|Suspended -- VERIFIED:
+3:    // (idx, generation) pairs captured inside the slot hold -- the
+18:        // A reply-waiter is either live `BlockedOnReceive` (the
+19:        // queue-less reply wait) or `Suspended` -- suspend preserves
+27:                ThreadState::BlockedOnReceive | ThreadState::Suspended
+36:            if t.state == ThreadState::BlockedOnReceive {
+37:                let _ = woken.push((idx, t.generation));
+
+-- sched/mod.rs reply_owed assigns = self-test scaffolding (non-prod):
+444:        t.reply_owed = Some(slot);
+538:            tcb.reply_owed = Some(me);
+
+-- audit scope-table MISLABEL (part of F-ITA-REV-1): coverage table
+   claims 'arch/x86_64/interrupts.rs ~991' as the arch fastpath commit
+   surface; the real rax==33 CALL/REPLY fastpath door impl is
+   arch/x86_64/syscall.rs (1444 lines) and was never walked:
+41:(`arch/x86_64/interrupts.rs` ~991).
+276:| kernel/src/arch/x86_64/interrupts.rs | targeted | IPC fastpath commit site (~991) |
+
+-- misclassification check: audit severities re-graded independently --
+   F-IT-1 M: phantom success + leaked pairing + stranded debt -- M holds
+   F-IT-2 M: wrong-client reply delivery incl. deposited caps -- M holds
+   F-IT-3 m: ordering latent today (mutex by construction, unasserted) -- m holds
+   F-IT-4 m: conditioned reachability (mid-queue erase) -- m holds
+   no nit-classed row re-grades upward; no 'ruled' row found defective
