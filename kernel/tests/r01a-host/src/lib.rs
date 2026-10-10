@@ -12224,6 +12224,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_corr_lsr_rev1", /* Re-aim (rev-corr-lsr-rev1): corr-review pin mod admitted sorted */
         "r_rev_corr_pmm_cdt", /* Re-aim (rev-corr-pmm-cdt): corr-review pin mod admitted sorted */
         "r_rev_corr_pmm_freedoc", /* Re-aim (rev-corr-pmm-freedoc): corr-review pin mod admitted sorted */
+        "r_rev_corr_sched_switch_reap", /* Re-aim (rev-corr-sched-switch-reap): corr-review pin mod admitted sorted */
         "r_rev_corr_space_doors", /* Re-aim (rev-corr-space-doors): corr-review pin mod admitted sorted */
         "r_rev_corr_u31_rev1", /* Re-aim (rev-corr-u31-rev1): corr-review pin mod admitted sorted */
         "r_rev_corr_vcpu_lifecycle_order", /* Re-aim (rev-corr-vcpu-lifecycle-order): corr-review pin mod admitted sorted */
@@ -13217,6 +13218,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-ld2-bootinfo |", /* Re-aim (corr-w25-ld2-bootinfo): corr ledger row admitted pair-adjacent to the audit row */
         "| audit-w25-sched |", /* Re-aim (audit-w25-sched): this lane's ledger row admitted sorted */
         "| corr-w25-sched-switch-reap |", /* Re-aim (corr-w25-sched-switch-reap): corr ledger row admitted pair-adjacent to the audit row */
+        "| rev-corr-sched-switch-reap |", /* Re-aim (rev-corr-sched-switch-reap): corr-review ledger row admitted pair-adjacent to the corr row */
 
         "| corr-w25-sched-affinity-wake |", /* Re-aim (corr-w25-sched-affinity-wake): corr ledger row admitted pair-adjacent to the audit row */
         "| boot-r1-corr |",
@@ -31136,6 +31138,7 @@ pub mod r_corr_w25_io_amd;
 // evidence kernel/logs/corr-w25-sched-switch-reap/; TRACK-U
 // +1 END row | corr-w25-sched-switch-reap |. Decl at END --
 // every prior END-reaching reader carries the
+// successor_admits hatch.
 /* Re-aim (corr-w25-sched-switch-reap): this lane's END decl */
 pub mod r_corr_w25_sched_switch_reap;
 
@@ -31215,3 +31218,32 @@ pub mod r_w25_audit_syscall_boundary2;
 // reader carries the successor_admits hatch.
 /* Re-aim (rev-corr-io-irte): this lane's END decl */
 pub mod r_rev_corr_io_irte;
+
+// rev-corr-sched-switch-reap: RECORD-ONLY hostile re-verification
+// of the corr-w25-sched-switch-reap merge `518bbb28e` (PR #837;
+// parents `2b5683557` integration = corr-w25-io-amd integrator
+// follow-up / `08b406d11` corr lane tip; merge-base `284215d31` =
+// corr-w25-io-irte PR #835), reviewed at merged tip `518bbb28e`
+// from lane base `a83fd6f65`. VERDICT: SOUND -- 0c/0M/0m/3n.
+// Merge identity byte-clean (P1->M = scheduler.rs +97/-3;
+// L->M kernel/src = ambient io-amd pair, blobs == P1); union
+// junctions byte-honest except one comment-line casualty
+// (F-SSR-REV-3: the graft consumed the sched block's trailing
+// `// successor_admits hatch.` line, net 683->683); F-SCHED-10/11
+// heals re-derived real
+// (remote_suspend_kick deferral behind cpu == my_cpu + gated
+// send_preemption_ipi; IN_IRQ_SWITCH/DEFERRED_REAP reap gate in
+// clear_last_switched_out); defect_sched10/11 green via real
+// literals; disclosures honest (ledger 4 OPEN->MERGED re-stamps,
+// addendum CLOSED rows, census exact at merge); findings:
+// F-SSR-REV-1 (n, audit wants left red in-window, MERGED -- healed
+// by 5dcf9b86f) + F-SSR-REV-2 (n, R0_14 unsafe cells -4/-3,
+// OPEN) + F-SSR-REV-3 (n, END-comment hatch line, OPEN) armed
+// expected-red. Review doc
+// docs/tracku/REV_CORR_SCHED_SWITCH_REAP.md; sidecar
+// kernel/logs/solo-integration/rev-corr-sched-switch-reap.cmd.txt;
+// evidence kernel/logs/rev-corr-sched-switch-reap/; TRACK-U +1
+// END row | rev-corr-sched-switch-reap |. Decl at END -- every
+// prior END-reaching reader carries the successor_admits hatch.
+/* Re-aim (rev-corr-sched-switch-reap): this lane's END decl */
+pub mod r_rev_corr_sched_switch_reap;
