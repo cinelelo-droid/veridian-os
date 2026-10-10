@@ -78,7 +78,7 @@ mod tests {
     /// lane window `merge_base(LANE_FORK, LANE_HEAD)..LANE_HEAD`,
     /// never a moving HEAD. Frozen to this lane's records-commit
     /// sha at the freeze commit.
-    const LANE_HEAD: &str = "PENDING-RECORDS-COMMIT";
+    const LANE_HEAD: &str = "9865c4a08cf7ba232181754534e0ac5ef2072a9a";
     /// The integration tip the lane was forked on --
     /// `wave1-integration` = `284215d31` (the merge-corr-w25-io-irte
     /// tip, already carrying the w25-audit-sched merge).

@@ -116,6 +116,9 @@ never cited. Neither is a wake re-admission.
 
 ## Defect-pin flips (real literals, never edited asserts)
 
+All three findings are CLOSED at the lane head -- the armed
+defect pins' own parses now land on the healed literals:
+
 - `r_audit_sched::defect_sched12_affinity_stale_state` --
   baseline RED (the pin's own window found `is_migrating` but
   no `state` literal before the `assigned_cpu` store);
