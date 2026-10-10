@@ -1,21 +1,29 @@
 corr-w25-space-doors sidecar -- verbatim gate tails
 
-$ cargo test --lib r_audit_space_doors -- defect_sd
-defect_sd1_pre_insert_arms_leak_stamped_edge ... ok
-defect_sd2_map_refuse_drains_discard ... ok
-defect_sd3_widen_narrow_drains_absorb ... ok
-defect_sd4_anchor_get_arm_skips_rollback ... ok
-defect_sd5_root_cspace_orphans_earlier_allocs ... ok
-defect_sd6_unwind_legs_discard_reverts ... ok
-expected reds (integrator re-aim): defective_sites_verbatim_at_pin, lexical_spine_recount (17_979 frozen vs live), census_re_derived_at_pin_point (173_897 frozen vs live)
+$ cargo test --lib r_audit_space_doors
+test r_audit_space_doors::tests::defect_sd1_pre_insert_arms_leak_stamped_edge ... ok
+test r_audit_space_doors::tests::defect_sd2_map_refuse_drains_discard ... ok
+test r_audit_space_doors::tests::defect_sd3_widen_narrow_drains_absorb ... ok
+test r_audit_space_doors::tests::defect_sd4_anchor_get_arm_skips_rollback ... ok
+test r_audit_space_doors::tests::defect_sd5_root_cspace_orphans_earlier_allocs ... ok
+test r_audit_space_doors::tests::defect_sd6_unwind_legs_discard_reverts ... ok
+expected reds (integrator re-aim, frozen-pin snapshots):
+  defective_sites_verbatim_at_pin -- pin asserted the defective
+    literals existed at pin point; the heals removed them.
+  lexical_spine_recount -- frozen spine 17_979; live space.rs is
+    18_653+ after the heal machinery (integrator re-derives).
+  census_re_derived_at_pin_point -- frozen TRACK-U 1_225 /
+    kernel/src 173_897; live 1_226 / 174_616.
 
 $ cargo test --lib r_corr_w25_space_doors
-all 11 pins ok (post-commit state)
+test result: ok. 11 passed; 0 failed; 0 ignored; 15032 filtered out
 
 $ bash tools/check-abi-freeze.sh
-PASS
+PASS (bound proof @ 2b8d92b20bbd) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 2b8d92b20bbd -- provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
 
 $ cargo check -p veridian-kernel
-clean
+Finished dev profile -- clean (warnings are repo-pre-existing)
 
 $ rustfmt --edition 2021 kernel/tests/r01a-host/src/r_corr_w25_space_doors.rs
