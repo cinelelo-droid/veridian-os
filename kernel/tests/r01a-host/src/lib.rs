@@ -30774,10 +30774,10 @@ pub mod r_audit_vm_runloop;
 /* Re-aim (corr-w25-pmm-freedoc): this lane's END decl */
 pub mod r_corr_w25_pmm_freedoc;
 
-/* Re-aim (corr-w25-vcpu-pending-relatch): this lane's END decl --
-the corr pin for the audit-vm-runloop consumed-pending/not-relatched
-family (F-VR-2/3/4 in kernel/src/vm.rs) is appended END like every
-lane before it; the sorted MODS + ROWS seats above carry the
-admission, and the successor_admits hatch keeps the END-decl check
-honest when the next lane lands. */
+/* Re-aim (corr-w25-vcpu-pending-relatch): this lane's END decl */
+// The corr pin for the audit-vm-runloop consumed-pending/
+// not-relatched family (F-VR-2/3/4 in kernel/src/vm.rs) is appended
+// END like every lane before it; the sorted MODS + ROWS seats above
+// carry the admission, and the successor_admits hatch keeps the
+// END-decl check honest when the next lane lands.
 pub mod r_corr_w25_vcpu_pending_relatch;

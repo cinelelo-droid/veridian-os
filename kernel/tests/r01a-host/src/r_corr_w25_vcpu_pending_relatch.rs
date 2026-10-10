@@ -282,12 +282,14 @@ mod r_corr_w25_vcpu_pending_relatch {
         ] {
             assert!(run.contains(needle), "model-arm census missing: {needle}");
         }
-        // The arm still reports `Halt` and the consume of the staged
-        // slots still stands above the census.
-        assert!(run.contains("Ok(VmExit::Halt)"));
+        // The arm still reports `Halt` and the census precedes the
+        // arm's report (searched inside the arm tail, not the first
+        // `Halt` anywhere in `run`).
         let drop_site = pos(run, "W17_MODEL_DROP.fetch_add");
-        let halt = pos(run, "Ok(VmExit::Halt)");
-        assert!(drop_site < halt, "the census must precede the Halt report");
+        assert!(
+            run[drop_site..].contains("Ok(VmExit::Halt)"),
+            "the census must precede the ModelOnly arm's Halt report"
+        );
     }
 
     /// The audit pin surface stays byte-verbatim inside the frozen
