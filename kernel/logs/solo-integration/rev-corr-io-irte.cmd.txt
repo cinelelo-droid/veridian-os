@@ -3,7 +3,7 @@ TIMESTAMP: 2026-10-10T21:30Z
 RUNNER: devin session 001b76412ac4483d93d26000d8fd3eb2
 BASE: 2fcdfc2094a6be8e3670163d34f7918db88260ed (wave1-integration tip; reviewed merged tip)
 BRANCH: feat/rev-corr-io-irte
-PR: pending
+PR: #842 (base wave1-integration; integrator merges)
 VERDICT: SOUND -- 0c/0M/0m/1n (one new finding minted: F-U31-REV-2 OPEN)
 COMMITS: 7187f296e8f79773ae4858761e2eba8344eb0706 (content) +
 32569df95f50aaf168909b7a262b32427ce35912 (records pin: LANE_HEAD fill)
