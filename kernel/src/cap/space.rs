@@ -5991,71 +5991,73 @@ impl CapabilitySpace {
         }
 
         let domain_id = domain_cap.object_ref;
-        let domain = self
-            .dma_domain_object_mut(domain_id)
-            .ok_or(DmaDomainError::CapSpace("DmaDomain object missing"))?;
 
-        if !matches!(
-            domain.lifecycle,
-            crate::dma_domain::DmaDomainLifecycle::Created
-                | crate::dma_domain::DmaDomainLifecycle::Active
-        ) {
-            return Err(DmaDomainError::InvalidState(
-                "DmaDomain not in an active lifecycle",
-            ));
-        }
+        // F-PC-REV-2 (corr-w25-fix-pmm-cdt-rev): the domain borrow and
+        // the frame borrow cannot coexist (both go through `&mut
+        // self`), so the map now runs in two phases -- every fallible
+        // domain check under a first borrow, then the frame retain,
+        // then the row commit under a re-acquired domain borrow. No
+        // committed row can exist without retention: a retain Err
+        // leaves before any push, and the (unreachable-in-practice,
+        // `&mut self` admits no interleaving mutation) post-retain
+        // Err arms unwind the increment so neither ledger lies.
+        let claim_binding = {
+            let domain = self
+                .dma_domain_object_mut(domain_id)
+                .ok_or(DmaDomainError::CapSpace("DmaDomain object missing"))?;
 
-        // F-IOMMU-1-3 (audit-iommu-1): this door is bookkeeping-only -- it
-        // mints a `DmaDomainObject.mappings` claim record but installs
-        // no translation. On a domain bound to a hardware IOMMU DID
-        // (`iommu_domain.is_some()` -- stamped by
-        // `dma_domain_attach_device` after the hardware program
-        // succeeds, and never cleared) the two ledgers diverge by
-        // construction: this record could double-claim an IOVA the
-        // manager's `DmaDomain.mappings` already translates, and Ok
-        // would be a silent-success lie. Refuse the bound case; unbound
-        // domains keep the claim-ledger semantics the lifecycle/orphan
-        // machinery is built on. Unmap stays unrestricted -- draining a
-        // stale claim record is subtractive bookkeeping, never a live
-        // translation install.
-        if domain.iommu_domain.is_some() {
-            return Err(DmaDomainError::InvalidState(
-                "DmaDomain bound to a hardware IOMMU domain -- bookkeeping map refused",
-            ));
-        }
-
-        // R0.8 §4 / Phase 24.5c: a domain created under a claim's bound
-        // authority carries the claim's identity -- a successful map is
-        // delivered-cap use, the `Bound → Active` edge.
-        let claim_binding = domain.claim_binding;
-
-        // Reject overlapping IOVA ranges.
-        for mapping in domain.mappings.iter() {
-            let m_end = mapping.iova + mapping.len; // no overflow: both aligned
-            if iova < m_end && mapping.iova < end {
-                return Err(DmaDomainError::InvalidArgument("IOVA overlap"));
+            if !matches!(
+                domain.lifecycle,
+                crate::dma_domain::DmaDomainLifecycle::Created
+                    | crate::dma_domain::DmaDomainLifecycle::Active
+            ) {
+                return Err(DmaDomainError::InvalidState(
+                    "DmaDomain not in an active lifecycle",
+                ));
             }
-        }
 
-        if domain.mappings.is_full() {
-            return Err(DmaDomainError::RegistryFull("DmaDomain mapping table"));
-        }
+            // F-IOMMU-1-3 (audit-iommu-1): this door is bookkeeping-only -- it
+            // mints a `DmaDomainObject.mappings` claim record but installs
+            // no translation. On a domain bound to a hardware IOMMU DID
+            // (`iommu_domain.is_some()` -- stamped by
+            // `dma_domain_attach_device` after the hardware program
+            // succeeds, and never cleared) the two ledgers diverge by
+            // construction: this record could double-claim an IOVA the
+            // manager's `DmaDomain.mappings` already translates, and Ok
+            // would be a silent-success lie. Refuse the bound case; unbound
+            // domains keep the claim-ledger semantics the lifecycle/orphan
+            // machinery is built on. Unmap stays unrestricted -- draining a
+            // stale claim record is subtractive bookkeeping, never a live
+            // translation install.
+            if domain.iommu_domain.is_some() {
+                return Err(DmaDomainError::InvalidState(
+                    "DmaDomain bound to a hardware IOMMU domain -- bookkeeping map refused",
+                ));
+            }
 
-        let mapping = crate::dma_domain::DmaMapping {
-            iova,
-            frame_ref: frame_cap.object_ref,
-            len,
-            perms,
+            // R0.8 §4 / Phase 24.5c: a domain created under a claim's bound
+            // authority carries the claim's identity -- a successful map is
+            // delivered-cap use, the `Bound → Active` edge.
+            let claim_binding = domain.claim_binding;
+
+            // Reject overlapping IOVA ranges.
+            for mapping in domain.mappings.iter() {
+                let m_end = mapping.iova + mapping.len; // no overflow: both aligned
+                if iova < m_end && mapping.iova < end {
+                    return Err(DmaDomainError::InvalidArgument("IOVA overlap"));
+                }
+            }
+
+            if domain.mappings.is_full() {
+                return Err(DmaDomainError::RegistryFull("DmaDomain mapping table"));
+            }
+
+            claim_binding
         };
-        domain
-            .mappings
-            .push(mapping)
-            .map_err(|_| DmaDomainError::RegistryFull("DmaDomain mapping table"))?;
-        if domain.lifecycle == crate::dma_domain::DmaDomainLifecycle::Created {
-            domain.lifecycle = crate::dma_domain::DmaDomainLifecycle::Active;
-        }
 
-        // Retain the frame: increment the DMA reference count.
+        // Retain the frame BEFORE the row commits -- a frame-miss Err
+        // here strands only the would-be increment, never a committed
+        // mapping row (F-PC-REV-2).
         let frame = self
             .frame_object_mut(frame_cap.object_ref)
             .ok_or(DmaDomainError::CapSpace("Frame object missing"))?;
@@ -6071,6 +6073,44 @@ impl CapabilitySpace {
         // (>2^32 live refs to one frame); the only defended property
         // is never-wrap-in-one-step.
         frame.dma_ref_count = frame.dma_ref_count.saturating_add(1);
+
+        let domain = match self.dma_domain_object_mut(domain_id) {
+            Some(domain) => domain,
+            None => {
+                // Unreachable in practice -- `&mut self` admits no
+                // interleaving mutation -- but the retain must not
+                // strand if the resolve ever fails.
+                if let Some(frame) = self.frame_object_mut(frame_cap.object_ref) {
+                    Self::dma_ref_dec(frame, "dma_domain_map_retain_unwind");
+                }
+                return Err(DmaDomainError::CapSpace("DmaDomain object missing"));
+            }
+        };
+        if domain.mappings.is_full() {
+            // Same: unreachable after the phase-1 check; still, the
+            // retain is unwound so no phantom reference is stranded.
+            if let Some(frame) = self.frame_object_mut(frame_cap.object_ref) {
+                Self::dma_ref_dec(frame, "dma_domain_map_retain_unwind");
+            }
+            return Err(DmaDomainError::RegistryFull("DmaDomain mapping table"));
+        }
+
+        let mapping = crate::dma_domain::DmaMapping {
+            iova,
+            frame_ref: frame_cap.object_ref,
+            len,
+            perms,
+        };
+        let committed = domain.mappings.push(mapping);
+        if committed.is_err() {
+            if let Some(frame) = self.frame_object_mut(frame_cap.object_ref) {
+                Self::dma_ref_dec(frame, "dma_domain_map_retain_unwind");
+            }
+            return Err(DmaDomainError::RegistryFull("DmaDomain mapping table"));
+        }
+        if domain.lifecycle == crate::dma_domain::DmaDomainLifecycle::Created {
+            domain.lifecycle = crate::dma_domain::DmaDomainLifecycle::Active;
+        }
 
         // R0.8 §4 / Phase 24.5c: mark only after the mapping committed --
         // a failed map is not delivered-cap use.

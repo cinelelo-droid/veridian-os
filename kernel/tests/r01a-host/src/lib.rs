@@ -11897,6 +11897,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_fix_capspace_rev", /* Re-aim (corr-w25-fix-capspace-rev): corr pin mod admitted sorted */
         "r_corr_w25_fix_fault_entry_rev", /* Re-aim (corr-w25-fix-fault-entry-rev): corr pin mod admitted sorted */
         "r_corr_w25_fix_irq_ipi_rev", /* Re-aim (corr-w25-fix-irq-ipi-rev): corr pin mod admitted sorted */
+        "r_corr_w25_fix_pmm_cdt_rev", /* Re-aim (corr-w25-fix-pmm-cdt-rev): corr pin mod admitted sorted */
         "r_corr_w25_fix_tlb_rev", /* Re-aim (corr-w25-fix-tlb-rev): corr pin mod admitted sorted */
         "r_corr_w25_fix_vspace_memory_rev", /* Re-aim (corr-w25-fix-vspace-memory-rev): corr pin mod admitted sorted */
         "r_corr_w25_fix_vspace_ucv", /* Re-aim (corr-w25-fix-vspace-ucv): corr pin mod admitted sorted */
@@ -14042,6 +14043,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-pkeys |", /* Re-aim (corr-w25-pkeys): corr ledger row admitted pair-adjacent to the impl/rev rows */
         "| w25-pmm-cdt |", /* Re-aim (fix-w25-pmm-cdt): this lane's ledger row admitted sorted */
         "| rev-fix-pmm-cdt |", /* Re-aim (rev-fix-pmm-cdt): review ledger row admitted (pair-adjacent to the impl row) */
+        "| corr-fix-pmm-cdt-rev |", /* Re-aim (corr-w25-fix-pmm-cdt-rev): corr ledger row admitted pair-adjacent to the rev row */
         "| w25-posix-mq |", /* Re-aim (w25-posix-mq): this lane's ledger row admitted sorted */
         "| w25-posix-mq-rev |", /* Re-aim (rev-w25-posix-mq): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-posix-timer |", /* Re-aim (w25-posix-timer): this lane's ledger row admitted sorted */
@@ -30406,3 +30408,23 @@ pub mod r_rev_w25_audit_pmm_cdt;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (rev-fix-pmm-cdt): this lane's END decl */
 pub mod r_rev_fix_pmm_cdt;
+
+// Lane corr-w25-fix-pmm-cdt-rev: corrective leg healing the two
+// OPEN findings of merged PR #795 (review
+// docs/tracku/AUDIT_FIX_PMM_CDT_REV.md; ledger
+// docs/tracku/AUDIT_FINDINGS.md rows F-PC-REV-1/2 reassigned to
+// this lane, status stays OPEN). F-PC-REV-1 (m): the degraded
+// free() oracle is now extent-wide (free_list_contains_extent +
+// free_list_overlaps) AND order-proving (the bounded
+// degraded_orders record + degraded_free_gate -- unprovable frees
+// park, never push over live frames). F-PC-REV-2 (n):
+// dma_domain_map retains the frame BEFORE the mapping row
+// commits; post-retain Err arms unwind via dma_ref_dec.
+// Production edits confined to kernel/src/{mm/pmm,cap/space}.rs.
+// Corr doc docs/tracku/CORR_W25_FIX_PMM_CDT_REV.md; sidecar
+// kernel/logs/solo-integration/corr-fix-pmm-cdt-rev.cmd.txt;
+// evidence kernel/logs/corr-fix-pmm-cdt-rev/; TRACK-U +1 END row
+// | corr-fix-pmm-cdt-rev |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (corr-w25-fix-pmm-cdt-rev): this lane's END decl */
+pub mod r_corr_w25_fix_pmm_cdt_rev;

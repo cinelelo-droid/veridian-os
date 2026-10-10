@@ -251,3 +251,20 @@ cap.
 8. The :9219 install-arm `saturating_add`/`retention skipped`
    pair keeps the count honest; a commit without retention
    is now named -- F-PC-4's residual arm verified honest.
+
+## Corrective addendum (corr-w25-fix-pmm-cdt-rev)
+
+Lane `corr-w25-fix-pmm-cdt-rev` (branch `corr/w25-fix-pmm-cdt-rev`,
+off `wave1/integration` tip `a4c1304d5`) closed both findings. The
+defect asserts `defect_m_pc_rev1_uncovered_walk_is_base_only` and
+`defect_n_pc_rev2_map_row_before_retain` read green at the lane head.
+
+| Finding | Status | Heal |
+| --- | --- | --- |
+| F-PC-REV-1 | CLOSED | the degraded `free()` arms now run an extent-wide + order-proving oracle: `free_list_contains_extent` (whole extent inside ONE listed free block) and `free_list_overlaps` (partial overlap -> `DoubleFree`) plus the bounded `degraded_orders` record consulted by `degraded_free_gate` -- recorded base+order accepts, disagreement is `OrderMismatch`, unproven extents park (`Parked`, counted). Option (a) alone could never see live allocations in free lists; the recorded order is the smallest mechanism that lets the degraded arm disagree like `recorded_order` does. |
+| F-PC-REV-2 | CLOSED | `dma_domain_map` retains the frame (`frame_object_mut` + `dma_ref_count` saturating_add) BEFORE `mappings.push` -- domain checks run under a first borrow, the retain under the frame borrow, the commit under a re-acquired borrow; post-retain Err arms unwind via `Self::dma_ref_dec`. No committed row without retention. |
+
+Pin: `kernel/tests/r01a-host/src/r_corr_w25_fix_pmm_cdt_rev.rs`;
+sidecar `kernel/logs/solo-integration/corr-fix-pmm-cdt-rev.cmd.txt`;
+evidence `kernel/logs/corr-fix-pmm-cdt-rev/`; corr doc
+`docs/tracku/CORR_W25_FIX_PMM_CDT_REV.md`.

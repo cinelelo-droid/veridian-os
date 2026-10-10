@@ -164,6 +164,18 @@ pub struct BuddyAllocator {
     /// memory would corrupt the records every free check reads.
     detector_maps: [(u64, u64); MAX_MANAGED_RANGES],
     detector_maps_count: usize,
+    /// F-PC-REV-1 (corr-w25-fix-pmm-cdt-rev): (base, order) of each
+    /// live allocation the coverage map cannot see -- the degraded-mode
+    /// stand-in for the nibble order marks. The free lists alone
+    /// cannot prove an extent is a live block's base (they only know
+    /// what is free), so a degraded free consults this record: base
+    /// and order must match or the free is refused, and an unrecorded
+    /// extent is unprovable and parks.
+    degraded_orders: [(u64, u8); MAX_DEGRADED_ORDERS],
+    degraded_orders_count: usize,
+    /// Allocations in degraded context dropped because the record is
+    /// full -- their frees cannot be order-verified and will park.
+    degraded_orders_dropped: usize,
 }
 
 /// F-20-10: bound on recorded managed segments. Overflow disables the
@@ -175,6 +187,13 @@ const MAX_MANAGED_RANGES: usize = 64;
 /// allocated with unknown order (pre-finalize allocations, whose
 /// frees keep the unverified posture the detector already had).
 const ORDER_UNKNOWN_NIBBLE: u8 = 0xF;
+
+/// F-PC-REV-1 (corr-w25-fix-pmm-cdt-rev): bound on the degraded-order
+/// record -- (base, order) pairs for live allocations in segments the
+/// coverage map does not see. Bounded like `MAX_MANAGED_RANGES`; an
+/// allocation dropped on overflow keeps working, but its free cannot
+/// be order-verified and parks (`degraded_orders_dropped` counts them).
+const MAX_DEGRADED_ORDERS: usize = 256;
 
 /// A free block header stored in the first 8 bytes of a free page.
 /// Since the page is free, we can use it to store our linked list.
@@ -205,6 +224,9 @@ impl BuddyAllocator {
             parked_frees: 0,
             detector_maps: [(0, 0); MAX_MANAGED_RANGES],
             detector_maps_count: 0,
+            degraded_orders: [(0, 0); MAX_DEGRADED_ORDERS],
+            degraded_orders_count: 0,
+            degraded_orders_dropped: 0,
         }
     }
 
@@ -351,6 +373,9 @@ impl BuddyAllocator {
         self.alloc_map_words = 0;
         self.detector_maps = [(0, 0); MAX_MANAGED_RANGES];
         self.detector_maps_count = 0;
+        self.degraded_orders = [(0, 0); MAX_DEGRADED_ORDERS];
+        self.degraded_orders_count = 0;
+        self.degraded_orders_dropped = 0;
 
         // F-BOOT-1-3: phase-1 import covers only the identity window
         // [0, 4 GiB) — free-block headers there stay reachable while
@@ -690,6 +715,74 @@ impl BuddyAllocator {
         false
     }
 
+    /// F-PC-REV-1 (corr-w25-fix-pmm-cdt-rev): true iff the WHOLE extent
+    /// `[addr, addr+size)` sits inside ONE listed free block -- the
+    /// extent-wide double-free oracle the degraded arms need. The
+    /// base-page query `free_list_contains` cannot see a straddler
+    /// push or a partial overlap; requiring one containing block
+    /// refuses an extent whose tail spills past the free block that
+    /// covers its base. Same hop-bounded walk as `free_list_contains`;
+    /// a wrapped end fails closed (counts as contained -> refused).
+    pub fn free_list_contains_extent(&self, addr: u64, size: u64) -> bool {
+        let Some(end) = addr.checked_add(size) else {
+            return true;
+        };
+        for color in 0..self.num_colors {
+            for order in 0..MAX_ORDER {
+                let block_size = Self::block_size(order);
+                let mut head = self.free_lists[color][order];
+                let mut hops = 0usize;
+                while head != 0 {
+                    hops += 1;
+                    if hops > self.free_frames + 1 {
+                        return false; // corrupt list -- verify_reservations reports it
+                    }
+                    if addr >= head && end <= head + block_size {
+                        return true;
+                    }
+                    // SAFETY: `phys_to_ptr`/`alloc_map` name allocator-owned frames/bitmap words; index derives from the frame above.
+                    unsafe {
+                        head = (*Self::phys_to_ptr::<FreeBlock>(head)).next;
+                    }
+                }
+            }
+        }
+        false
+    }
+
+    /// F-PC-REV-1 (corr-w25-fix-pmm-cdt-rev): true iff `[addr,
+    /// addr+size)` overlaps ANY listed free block, fully or partially.
+    /// The nibble oracle's DoubleFree fires when any frame of the
+    /// extent reads free; this is the degraded-mode analogue -- a
+    /// partial overlap is a partially-already-freed extent and is
+    /// refused the same way. A wrapped end fails closed.
+    pub fn free_list_overlaps(&self, addr: u64, size: u64) -> bool {
+        let Some(end) = addr.checked_add(size) else {
+            return true;
+        };
+        for color in 0..self.num_colors {
+            for order in 0..MAX_ORDER {
+                let block_size = Self::block_size(order);
+                let mut head = self.free_lists[color][order];
+                let mut hops = 0usize;
+                while head != 0 {
+                    hops += 1;
+                    if hops > self.free_frames + 1 {
+                        return false; // corrupt list -- verify_reservations reports it
+                    }
+                    if addr < head + block_size && end > head {
+                        return true;
+                    }
+                    // SAFETY: `phys_to_ptr`/`alloc_map` name allocator-owned frames/bitmap words; index derives from the frame above.
+                    unsafe {
+                        head = (*Self::phys_to_ptr::<FreeBlock>(head)).next;
+                    }
+                }
+            }
+        }
+        false
+    }
+
     #[inline]
     fn get_color(&self, addr: u64) -> usize {
         ((addr >> PAGE_SHIFT) as usize) % self.num_colors
@@ -876,6 +969,107 @@ impl BuddyAllocator {
     fn recorded_order(&self, ci: usize, addr: u64) -> u8 {
         let seg_start = self.cover[ci].0;
         self.nibble_at(ci, (addr - seg_start) / PAGE_SIZE)
+    }
+
+    /// F-PC-REV-1 (corr-w25-fix-pmm-cdt-rev): the recorded `(base,
+    /// order)` of the live degraded-context allocation whose extent
+    /// contains `addr`. The record is the degraded stand-in for the
+    /// nibble order marks: an allocated block is exactly one recorded
+    /// extent, so at most one entry can contain an address.
+    fn degraded_order_at(&self, addr: u64) -> Option<(u64, usize)> {
+        self.degraded_orders[..self
+            .degraded_orders_count
+            .min(MAX_DEGRADED_ORDERS)]
+            .iter()
+            .find(|&&(base, ord)| {
+                addr >= base && addr < base + Self::block_size(ord as usize)
+            })
+            .map(|&(base, ord)| (base, ord as usize))
+    }
+
+    /// F-PC-REV-1: record a new live allocation's `(base, order)` when
+    /// the extent sits in degraded context (no cover entry, or an
+    /// entry whose map was never carved). Recording is gated on the
+    /// detector state being decided -- pre-finalize allocations keep
+    /// the nibble oracle's `ORDER_UNKNOWN_NIBBLE` posture (unverified
+    /// frees park in degraded context, checked normally in covered
+    /// segments) and never consume record rows. A covered extent needs
+    /// no row at all: the nibble map already records it. When the
+    /// record is full the allocation proceeds anyway -- its later free
+    /// cannot be proven and parks (`degraded_orders_dropped` counts).
+    fn degraded_mark_alloc(&mut self, addr: u64, order: usize) {
+        if self.alloc_map == 0 && !self.detector_disabled {
+            return;
+        }
+        if let Some(ci) = self.cover_index(addr, Self::block_size(order)) {
+            if self.cover[ci].2 != 0 {
+                return; // covered segment -- the nibble map records it
+            }
+        }
+        if let Some(i) = self.degraded_orders[..self
+            .degraded_orders_count
+            .min(MAX_DEGRADED_ORDERS)]
+            .iter()
+            .position(|&(b, _)| b == addr)
+        {
+            // Defensive upsert: a live record at this base is replaced
+            // rather than duplicated.
+            self.degraded_orders[i] = (addr, order as u8);
+            return;
+        }
+        if self.degraded_orders_count < MAX_DEGRADED_ORDERS {
+            self.degraded_orders[self.degraded_orders_count] = (addr, order as u8);
+            self.degraded_orders_count += 1;
+        } else {
+            self.degraded_orders_dropped += 1;
+            if self.degraded_orders_dropped == 1 {
+                crate::serial_println!(
+                    "[PMM] degraded-order record full -- further degraded-context allocations go unrecorded (their frees park)"
+                );
+            }
+        }
+    }
+
+    /// F-PC-REV-1: drop the record at base `addr` when a block leaves
+    /// the live set (freed). Unconditional: absent is a no-op.
+    fn degraded_unmark(&mut self, addr: u64) {
+        let count = self.degraded_orders_count.min(MAX_DEGRADED_ORDERS);
+        if let Some(i) = self.degraded_orders[..count]
+            .iter()
+            .position(|&(b, _)| b == addr)
+        {
+            self.degraded_orders[i] = self.degraded_orders[count - 1];
+            self.degraded_orders_count = count - 1;
+        }
+    }
+
+    /// F-PC-REV-1: the degraded arms' oracle, consulted after the
+    /// base-page/whole-extent free-list checks miss. A partial overlap
+    /// with ANY listed free block is a partially-already-freed
+    /// extent -- the nibble oracle's DoubleFree. Past that, only a
+    /// recorded `(base, order)` proves the extent IS a live block: a
+    /// recorded extent disagreed on base (interior-page free) or order
+    /// (wrong-order free) refuses, and an unrecorded extent parks --
+    /// named, counted, leak-bounded, never a silent push over what may
+    /// be a live allocation.
+    fn degraded_free_gate(&mut self, addr: u64, order: usize) -> Result<(), PmmError> {
+        if self.free_list_overlaps(addr, Self::block_size(order)) {
+            return Err(PmmError::DoubleFree);
+        }
+        match self.degraded_order_at(addr) {
+            Some((base, rec)) if base == addr && rec == order => Ok(()),
+            Some(_) => Err(PmmError::OrderMismatch),
+            None => {
+                self.parked_frees += 1;
+                crate::serial_println!(
+                    "[PMM] free parked (degraded record cannot prove base+order): {} order {} total {}",
+                    PhysAddr::new(addr),
+                    order,
+                    self.parked_frees,
+                );
+                Err(PmmError::Parked)
+            }
+        }
     }
 
     /// Remove `[base, base+size)` from the managed-segment list (splits
@@ -1087,6 +1281,9 @@ impl BuddyAllocator {
         // F-20-10: the returned block reads allocated; the split buddies
         // pushed above stay clear.
         self.mark_block(addr, order, true);
+        // F-PC-REV-1: extents in degraded context join the order
+        // record so a later free can be proven against it.
+        self.degraded_mark_alloc(addr, order);
         Some(PhysAddr::new(addr))
     }
 
@@ -1177,16 +1374,19 @@ impl BuddyAllocator {
                 {
                     return Err(PmmError::OrderMismatch);
                 }
-            } else if self.free_list_contains(addr.as_u64()) {
+            } else if self.free_list_contains(addr.as_u64())
+                || self.free_list_contains_extent(addr.as_u64(), size)
+            {
                 return Err(PmmError::DoubleFree);
+            } else {
+                self.degraded_free_gate(addr.as_u64(), order)?;
             }
         } else if self.free_list_contains(addr.as_u64()) {
-            // F-PC-1 (fix-w25-pmm-cdt): a managed-but-uncovered window
-            // runs the recorded free-list walk keyed on COVERAGE absence,
-            // not the global `detector_disabled` flag -- a partially
-            // carved machine checks frees the same way a disabled
-            // detector does, and only a truly foreign phys parks.
+            // F-PC-1 (fix-w25-pmm-cdt): coverage-absence keyed, never
+            // the global detector flag; F-PC-REV-1 gates below.
             return Err(PmmError::DoubleFree);
+        } else {
+            self.degraded_free_gate(addr.as_u64(), order)?;
         }
         // F-PC-5 (fix-w25-pmm-cdt): a free overlapping a carved
         // detector-map block is never accepted -- the map is the
@@ -1230,6 +1430,9 @@ impl BuddyAllocator {
         // F-20-10: the freed block's frames read free; the coalesced
         // buddy frames were already clear.
         self.mark_block(addr.as_u64(), order, false);
+        // F-PC-REV-1: the block leaves the live set, so its
+        // degraded-order record (if any) leaves too.
+        self.degraded_unmark(addr.as_u64());
         Ok(())
     }
 
