@@ -1,0 +1,79 @@
+TIMESTAMP: 2026-10-10T21:55Z
+RUNNER: Devin (rev-audit-sched lane)
+BASE: bed02437b5272121e0bd2ccb6c01b7ca654ed47a (wave1-integration tip)
+BRANCH: feat/rev-audit-sched
+PR: pending
+VERDICT: SOUND -- 0c/0M/0m/2n (records-only)
+
+HOSTILE METHOD:
+Re-derive everything from git objects, never the audit's prose.
+- Merge identity: git rev-list --parents -n1 c5fe9808c +
+  git merge-base c5fe9808c^1 c5fe9808c^2 == ac73c9c31 (audit base).
+- Edge honesty: git diff --name-only <edge> c5fe9808c -- kernel/src/
+  (empty both); every touched path is a records surface; junction
+  diffs walked for deleted content lines (zero); marker scan
+  ^(<{7}|>{7}|\|{7}) on diffs + merge blobs (empty).
+- Defect re-derivation: git show ac73c9c31:<file> blobs searched
+  for each finding's verbatim literals (all 8 present).
+- Heal re-derivation: live kernel/src/sched/*.rs searched for each
+  healed literal (F-SCHED-10/11 at 518bbb28e-class, F-SCHED-12/13/14
+  at 5dcf9b86f-class); OPEN 15/16/17 defect literals still live.
+- Pin honesty: r_audit_sched.rs defect asserts walked for
+  construction (flippable?) and real literals; defect_sched15's
+  assert found unflippable by construction -> F-SAS-REV-1.
+- Census: pin-point cells re-counted on blobs at merge and at last
+  re-aim 5dcf9b86f with the pin's own nl+tail recipe -- exact at
+  both; live reds confined to rows/decls/sites ambient drift.
+- Doc site cites walked one-by-one; F-SCHED-13's resume (~4201)
+  cite names an arm with zero sched_ctx call at base -> F-SAS-REV-2.
+
+REVIEW INVOCATION:
+Dispatch: lane rev-audit-sched -- hostile re-verification of the
+PR #832 merge (w25-audit-sched), records-only, branch
+feat/rev-audit-sched, commit prefix `rev-audit-sched:`.
+
+EVIDENCE:
+kernel/logs/rev-audit-sched/{merge-identity,base-verify,
+heal-verify,census-rederived,markers-clean,records-verified}.txt +
+suite.log (gate tail).
+
+GATES (verbatim tails):
+cd /tmp && RUST_MIN_STACK=16777216 \
+  R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+  cargo test --manifest-path \
+  /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml \
+  --lib r_rev_audit_sched
+bash tools/check-abi-freeze.sh
+rustfmt --edition 2021 kernel/tests/r01a-host/src/r_rev_audit_sched.rs
+(never cargo fmt, never lib.rs)
+Results:
+- cargo test --lib r_rev_audit_sched: 15 passed; 2 failed
+  (both the EXPECTED armed defect_n_* pins:
+  defect_n_sasrev1_sched15_order_assert_unflippable,
+  defect_n_sasrev2_sched13_resume_site_cite) -- suite.log tail.
+- bash tools/check-abi-freeze.sh: PASS -- "all 91
+  manifest-touching transition(s) since latest gated manifest
+  commit 3bb2feb4a4e3 are amendment-covered" + "frozen surface
+  identical to committed manifest (regen provenance verified)".
+- rustfmt --edition 2021 r_rev_audit_sched.rs: applied; no other
+  file touched by it.
+- US-ASCII check on authored surfaces: clean (asserted in-pin).
+
+PAIRED ATTRIBUTION:
+Ambient reds NOT re-minted: armed defect_sched15/16/17 (OPEN per
+ledger, corr lanes pending); audit-pin census cells red
+post-5dcf9b86f (integrator re-aim class, exact at that rev);
+r_audit_sched.rs:462 nested re-aim comment (F-LD2B-REV-1, OPEN);
+old-literal drift in r_sched_audit1/r_w25_sched/r_rev_w4_*;
+markers docs/tracku/reviews/w25-fchmodat2.md:152-158 (outside
+window); armed defect_n_ld2brev1 (F-LD2B-REV-1 OPEN upstream).
+Doc line-ref drift (~6307-6320, :2728/:2950, ~4201-resume is the
+F-SAS-REV-2 mint) -- real-literal re-derivations verified.
+
+RESIDUALS:
+F-SAS-REV-1 (n, OPEN, fix lane pending): defect_sched15's assert
+unflippable by construction.
+F-SAS-REV-2 (n, OPEN, fix lane pending): F-SCHED-13 resume ~4201
+site cite -- no sched_ctx call at base.
+F-SCHED-15/16/17 (n, OPEN, pending): kernel defects awaiting corr
+lanes (per the audit's own ledger).
