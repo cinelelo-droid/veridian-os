@@ -1,0 +1,60 @@
+---- r_audit_sched::tests::defect_sched10_remote_switch_on_caller_cpu stdout ----
+
+thread 'r_audit_sched::tests::defect_sched10_remote_switch_on_caller_cpu' (12496) panicked at src/r_audit_sched.rs:209:9:
+F-SCHED-10 OPEN: remote-Running suspend still switches on caller CPU
+
+---- r_audit_sched::tests::defect_sched14_remote_enqueue_no_kick stdout ----
+
+thread 'r_audit_sched::tests::defect_sched14_remote_enqueue_no_kick' (12500) panicked at src/r_audit_sched.rs:280:13:
+F-SCHED-14 OPEN: fn resume_thread_inner( still enqueues remote without an IPI
+
+---- r_audit_sched::tests::defect_sched15_switch_cost_outside_tail stdout ----
+
+thread 'r_audit_sched::tests::defect_sched15_switch_cost_outside_tail' (12501) panicked at src/r_audit_sched.rs:302:9:
+F-SCHED-15 OPEN: tail charge still stored before the switch runs
+
+---- r_audit_sched::tests::defect_sched16_contended_level_skip stdout ----
+
+thread 'r_audit_sched::tests::defect_sched16_contended_level_skip' (12502) panicked at src/r_audit_sched.rs:319:9:
+F-SCHED-16 OPEN: contended level still abandoned via break
+
+---- r_audit_sched::tests::defect_sched11_reaper_blocking_in_hardirq stdout ----
+
+thread 'r_audit_sched::tests::defect_sched11_reaper_blocking_in_hardirq' (12497) panicked at src/r_audit_sched.rs:225:9:
+F-SCHED-11 OPEN: reap sweep still reaches blocking CAP_SPACE from hardirq-reachable context
+
+---- r_audit_sched::tests::defect_sched17_pi_blocking_in_irq stdout ----
+
+thread 'r_audit_sched::tests::defect_sched17_pi_blocking_in_irq' (12503) panicked at src/r_audit_sched.rs:332:9:
+F-SCHED-17 OPEN: pi_placement_priority still blocking-locks THREADS
+
+---- r_audit_sched_smp_timer::tests::lexical_spine_recount stdout ----
+
+thread 'r_audit_sched_smp_timer::tests::lexical_spine_recount' (12526) panicked at src/r_audit_sched_smp_timer.rs:158:9:
+assertion `left == right` failed: scope line census drifted
+  left: 17699
+ right: 17209
+
+---- r_audit_sched_smp_timer::tests::census_re_derived_at_pin_point stdout ----
+
+thread 'r_audit_sched_smp_timer::tests::census_re_derived_at_pin_point' (12514) panicked at src/r_audit_sched_smp_timer.rs:361:9:
+assertion `left == right` failed: TRACK-U row census
+  left: 1246
+ right: 1196
+
+
+failures:
+    r_audit_sched::tests::defect_sched10_remote_switch_on_caller_cpu
+    r_audit_sched::tests::defect_sched11_reaper_blocking_in_hardirq
+    r_audit_sched::tests::defect_sched12_affinity_stale_state
+    r_audit_sched::tests::defect_sched13_wake_replenish_resets_period
+    r_audit_sched::tests::defect_sched14_remote_enqueue_no_kick
+    r_audit_sched::tests::defect_sched15_switch_cost_outside_tail
+    r_audit_sched::tests::defect_sched16_contended_level_skip
+    r_audit_sched::tests::defect_sched17_pi_blocking_in_irq
+    r_audit_sched_smp_timer::tests::census_re_derived_at_pin_point
+    r_audit_sched_smp_timer::tests::lexical_spine_recount
+
+test result: FAILED. 24 passed; 10 failed; 0 ignored; 0 measured; 15248 filtered out; finished in 0.16s
+
+error: test failed, to rerun pass `--lib`
