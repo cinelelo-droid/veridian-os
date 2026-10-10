@@ -71,7 +71,7 @@ mod r_corr_w25_fix_cap_lifecycle_rev {
     const LIB_RS: &str = "kernel/tests/r01a-host/src/lib.rs";
     const GITIGNORE: &str = ".gitignore";
     const LEDGER: &str = "docs/tracku/AUDIT_FINDINGS.md";
-    const LANE_HEAD: &str = "53e7d6051d";
+    const LANE_HEAD: &str = "3a208190e7";
     const LANE_FORK: &str = "d298fd295";
     const MARK: &str = "corr-w25-fix-cap-lifecycle-rev";
     const ROW: &str = "corr-w25-fix-cap-lifecycle-rev";
