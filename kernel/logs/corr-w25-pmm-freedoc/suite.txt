@@ -1,3 +1,5 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.04s
+     Running unittests src/lib.rs (tgt-pmm-freedoc/debug/deps/r01a_host_invariants-da447631841cb65c)
 
 running 7 tests
 test r_corr_w25_pmm_freedoc::tests::healed_literal_rederivation ... ok
@@ -8,5 +10,5 @@ test r_corr_w25_pmm_freedoc::tests::corr_defect_pins_verbatim ... ok
 test r_corr_w25_pmm_freedoc::tests::corr_bookkeeping ... ok
 test r_corr_w25_pmm_freedoc::tests::live_census_cells ... ok
 
-test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 15008 filtered out; finished in 0.17s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 15023 filtered out; finished in 0.14s
 

@@ -88,3 +88,15 @@ rustfmt --edition 2021 --check \
 # BASE=6845d383f HEAD=d51c6f6db1; the lane's authored window is
 # heal + records only. Sibling lanes in flight land on the same tip;
 # integrator unions at merge per convention.
+
+== post-merge (audit-space-doors) ==
+# wave1/integration moved (67da4698b, PR #811). Merged in; union
+# resolutions on TRACK-U/lib.rs (integrated entries first, own last).
+# Census re-derived at merged head: rev pin rows 1_225 / decls 1_439 /
+# sites base 1_446+mine / dir_loc 173_810; own pin 1_225 / 1_439 /
+# 1_450+mine / 173_810.
+# The audit merge's re-aims dropped the `1_215`/`1_428` provenance
+# literals from r_rev_fix_pmm_cdt.rs (fails at integration tip too);
+# restored as provenance comments (not Re-aim-tagged -- own pin's
+# verbatim assert forbids the tag on frozen set). Assert values left
+# at integration literals (integrator-owned re-aim class).
