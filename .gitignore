@@ -3616,7 +3616,6 @@ kernel/logs/w13-virtio-rng/**/target/
 # rev-corr-cap-lifecycle-rev sidecar rides kernel/logs/
 # solo-integration/ (bare filename negation)
 !kernel/logs/solo-integration/rev-corr-cap-lifecycle-rev.cmd.txt
-<<<<<<< HEAD
 
 
 # rev-corr-ipc-pairing evidence dir (the hostile

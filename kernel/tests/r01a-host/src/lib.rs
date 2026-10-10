@@ -12204,7 +12204,6 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (cnode-gates-d1-rev-1): review pin file admitted sorted.
         "r_rev_cnode_gates_d1",
         "r_rev_corr_cap_lifecycle_rev", /* Re-aim (rev-corr-cap-lifecycle-rev): corr-review pin mod admitted sorted */
-<<<<<<< HEAD
         "r_rev_corr_ipc_pairing", /* Re-aim (rev-corr-ipc-pairing): corr-review pin mod admitted sorted */
         "r_rev_corr_lsr_doccell", /* Re-aim (rev-corr-lsr-doccell): corr-review pin mod admitted sorted */
         "r_rev_corr_pmm_cdt", /* Re-aim (rev-corr-pmm-cdt): corr-review pin mod admitted sorted */
@@ -30836,7 +30835,6 @@ pub mod r_corr_w25_space_doors;
 // successor_admits hatch.
 /* Re-aim (rev-corr-cap-lifecycle-rev): this lane's END decl */
 pub mod r_rev_corr_cap_lifecycle_rev;
-<<<<<<< HEAD
 // Lane rev-corr-ipc-pairing: hostile record-only re-verification
 // of the corr-w25-ipc-pairing merge 95dfc054d (PR #809) healing
 // F-ITA-REV-1 + F-IT-REV-1/2/4 -- verdict SOUND 0c/0M/0m/0n, zero
