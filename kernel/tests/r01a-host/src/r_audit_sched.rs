@@ -408,10 +408,10 @@ mod tests {
     fn census_re_derived_at_pin_point() {
         let tracker = read_anchor(TRACKER);
         let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
-        assert_eq!(rows, 1_246, "TRACK-U `| ` rows == 1,246 at lane tip");
+        assert_eq!(rows, 1_247, "TRACK-U `| ` rows == 1,246 at lane tip");
         let lib = read_anchor(LIB);
         let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
-        assert_eq!(decls, 1_460, "lib.rs `pub mod ` decls == 1,460");
+        assert_eq!(decls, 1_461, "lib.rs `pub mod ` decls == 1,460");
         // `fn defect_` sites: base 1,546 + this pin's own matches
         // (fn defect_* names + needle literals inside asserts).
         let mut defect_sites = 0usize;
@@ -427,8 +427,8 @@ mod tests {
         let self_sites = read_anchor(SELF_RS).matches("fn defect_").count();
         assert_eq!(
             defect_sites - self_sites,
-            1_546,
-            "`fn defect_` sites == 1,546 base + this pin's own sites"
+            1_555,
+            "`fn defect_` sites == 1,555 base + this pin's own sites"
         );
         assert_eq!(
             dir_loc("kernel/src"),

@@ -1,0 +1,57 @@
+paired ambient run -- r_rev_w5_sharedframe_nested:: + the census cells of the two adjacent pins at this lane head.
+NOTE: census cells of r_corr_w25_u31_rev1 / r_rev_corr_vmx_rip_order are
+armed-red AT TIP only: this lane adds +1 TRACK-U row / +1 decl / +mine
+defect sites, so their merge-pinned census (1_243/1_457) drifts until
+the next integrator re-aims at merge (the standard armed-census
+mechanics every lane produces). The defect flips stay GREEN on the
+real literal (defect_flips_via_real_literals ok).
+The 3 w5sn space.rs-drift reds are ambient (space.rs byte-identical
+P1 == merge == tip).
+
+---- r_corr_w25_u31_rev1::tests::live_census_cells stdout ----
+
+thread 'r_corr_w25_u31_rev1::tests::live_census_cells' (126108) panicked at src/r_corr_w25_u31_rev1.rs:461:9:
+assertion `left == right` failed: TRACK-U row census drifted
+  left: 1244
+ right: 1243
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    r_corr_w25_u31_rev1::tests::live_census_cells
+
+test result: FAILED. 6 passed; 1 failed; 0 ignored; 0 measured; 15246 filtered out; finished in 0.21s
+
+error: test failed, to rerun pass `--lib`
+
+---- r_rev_corr_vmx_rip_order::r_rev_corr_vmx_rip_order::census_cells_live stdout ----
+
+thread 'r_rev_corr_vmx_rip_order::r_rev_corr_vmx_rip_order::census_cells_live' (126131) panicked at src/r_rev_corr_vmx_rip_order.rs:1012:9:
+assertion `left == right` failed: TRACK-U row census drifted -- expected +1 rev-corr row over base 1_237
+  left: 1244
+ right: 1243
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    r_rev_corr_vmx_rip_order::r_rev_corr_vmx_rip_order::census_cells_live
+
+test result: FAILED. 13 passed; 1 failed; 0 ignored; 0 measured; 15239 filtered out; finished in 25.57s
+
+error: test failed, to rerun pass `--lib`
+
+
+---- r_rev_w5_sharedframe_nested::tests::verified_l2_gmem_honestly_impossible stdout ----
+
+thread 'r_rev_w5_sharedframe_nested::tests::verified_l2_gmem_honestly_impossible' (129925) panicked at src/r_rev_w5_sharedframe_nested.rs:605:9:
+assertion failed: body.contains("slot_matches_handle(CapType::GuestMemory")
+
+
+failures:
+    r_rev_w5_sharedframe_nested::tests::defect_n_w5sn_rev3_source_miss_error_class
+    r_rev_w5_sharedframe_nested::tests::verified_derive_arm_source_shape
+    r_rev_w5_sharedframe_nested::tests::verified_l2_gmem_honestly_impossible
+
+test result: FAILED. 9 passed; 3 failed; 0 ignored; 0 measured; 15241 filtered out; finished in 0.02s
+
+error: test failed, to rerun pass `--lib`
