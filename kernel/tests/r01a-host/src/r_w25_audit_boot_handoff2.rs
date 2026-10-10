@@ -357,13 +357,13 @@ mod tests {
         let tracker = read_anchor(TRACKER);
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
-            1_252, /* Re-aim (w25-audit-boot-handoff2): 1_251 pre-lane +1 this row */
+            1_255, /* Re-aim (w25-audit-boot-handoff2): 1_251 pre-lane +1 this row +3 merged lanes */
             "TRACK-U row census"
         );
         let lib = read_anchor(LIB);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_466, /* Re-aim (w25-audit-boot-handoff2): 1_465 pre-lane +1 this decl */
+            1_469, /* Re-aim (w25-audit-boot-handoff2): 1_465 pre-lane +1 this decl +3 merged */
             "pub mod decl census"
         );
         let src =
@@ -380,12 +380,12 @@ mod tests {
         assert_eq!(mine, 9, "7 defect pins + 2 self-referential needles");
         assert_eq!(
             sites,
-            1_569 + mine, /* Re-aim (w25-audit-boot-handoff2): base 1_569 + this lane's pins */
+            1_583 + mine, /* Re-aim (w25-audit-boot-handoff2): live 1_583 (1_569 + merged lanes) + this lane's pins */
             "defect-site census drifted"
         );
         assert_eq!(
             dir_loc("kernel/src"),
-            175_164, /* Re-aim (w25-audit-boot-handoff2): live at pin point */
+            175_270, /* Re-aim (w25-audit-boot-handoff2): live at pin point post-merge */
             "kernel/src total loc"
         );
     }
