@@ -11637,6 +11637,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_ipc_threads", /* Re-aim (w25-audit-ipc-threads): this lane's pin mod admitted sorted */
         "r_audit_irq_ipi", /* Re-aim (w25-audit-irq-ipi): this lane's pin mod admitted sorted */
         "r_audit_loader", /* Re-aim (w25-audit-loader): this lane's pin mod admitted sorted */
+        "r_audit_loader2", /* Re-aim (audit-w25-loader): this lane's pin mod admitted sorted */
         "r_audit_loader_spawn", /* Re-aim (w25-audit-loader-spawn): this lane's pin mod admitted sorted */
         "r_audit_mega2", /* Re-aim (w25-audit-mega2): this lane's pin mod admitted sorted */
         "r_audit_merge1", /* Re-aim (audit-merge-1): merge-audit mod admitted sorted */
@@ -13190,6 +13191,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-vmm-1 |",
         "| audit-vmx-worldswitch |", /* Re-aim (w25-audit-vmx-worldswitch): this lane's ledger row admitted sorted */
         "| audit-vspace-memory |", /* Re-aim (w25-audit-vspace-memory): this lane's ledger row admitted sorted */
+        "| audit-w25-loader |", /* Re-aim (audit-w25-loader): this lane's ledger row admitted sorted */
         "| boot-r1-corr |",
         "| boot-rev-1 |",
         "| cap-r1-corr |",
@@ -30971,3 +30973,5 @@ pub mod r_rev_corr_pmm_freedoc;
 // reader carries the successor_admits hatch.
 /* Re-aim (rev-corr-space-doors): this lane's END decl */
 pub mod r_rev_corr_space_doors;
+/* Re-aim (audit-w25-loader): this lane's END decl */
+pub mod r_audit_loader2;

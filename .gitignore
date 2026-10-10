@@ -3726,3 +3726,9 @@ kernel/logs/w13-virtio-rng/**/target/
 
 # solo-integration/
 !kernel/logs/solo-integration/rev-corr-space-doors.cmd.txt
+!kernel/logs/audit-loader/**/*.{log,txt}
+!kernel/logs/audit-loader/**/*.log
+!kernel/logs/audit-loader/**/*.txt
+
+# solo-integration/
+!kernel/logs/solo-integration/audit-loader.cmd.txt
