@@ -11627,6 +11627,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r42_rev",
         "r_arch_audit1",
         "r_audit_acpi_firmware", /* Re-aim (w25-audit-acpi-firmware): this lane's pin mod admitted sorted */
+        "r_audit_cap_lifecycle", /* Re-aim (w25-audit-cap-lifecycle): this lane's pin mod admitted sorted */
         "r_audit_capspace", /* Re-aim (w25-audit-capspace): this lane's pin mod admitted sorted */
         "r_audit_component_parser", /* Re-aim (w25-audit-component-parser): this lane's pin mod admitted sorted */
         "r_audit_door1", /* Re-aim (audit-door-1): this lane's pin mod admitted sorted */
@@ -13041,6 +13042,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-arch-1 |",
         "| audit-boot-1 |",
         "| audit-cap-1 |",
+        "| audit-cap-lifecycle |", /* Re-aim (w25-audit-cap-lifecycle): this lane's ledger row admitted sorted */
         "| audit-class-1 |",
         "| audit-class-2 |",
         "| audit-class-3 |", /* Re-aim (audit-class-3): class audit row admitted sorted */
@@ -30341,3 +30343,17 @@ pub mod r_corr_w25_fix_fault_entry_rev;
 // prior END-reaching reader carries the successor_admits hatch.
 /* Re-aim (corr-w25-fix-vspace-memory-rev): this lane's END decl */
 pub mod r_corr_w25_fix_vspace_memory_rev;
+
+// Lane w25-audit-cap-lifecycle: record-only deep static audit of the
+// capability space lifecycle + object graph consistency (cap/** +
+// the RETYPE/CNODE_*/SIGNAL door arms) at wave1/integration tip
+// 8c70f7109 -- verdict 0c/0M/2m/4n, findings F-CL-1..6 (ioport zombie
+// grants, insert_derived_cap CDT leak, empty-slot corpse inserts,
+// MOVE/REVOKE flat decode, top-level-only TCB/vspace scan, drain
+// truncation). Audit doc docs/tracku/AUDIT_CAP_LIFECYCLE.md; sidecar
+// kernel/logs/solo-integration/audit-cap-lifecycle.cmd.txt; evidence
+// kernel/logs/audit-cap-lifecycle/; TRACK-U +1 END row
+// | audit-cap-lifecycle |. Decl at END -- every prior END-reaching
+// reader carries the successor_admits hatch.
+/* Re-aim (w25-audit-cap-lifecycle): this lane's END decl */
+pub mod r_audit_cap_lifecycle;
