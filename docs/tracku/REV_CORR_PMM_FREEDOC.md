@@ -22,8 +22,9 @@ re-derived; rev-fix-pmm-cdt provenance literals 1_215 -> 1_223 and
 1_428 -> 1_437 restored (the audit merge had dropped them); the
 subject pin's wants-table re-aimed OPEN -> MERGED. F-PC-CORR-REV-2
 stays integrator-owned (MERGED at merge-rev-corr-pmm-cdt).
-Reviewed at merged tip `73d9245318d0f20ad079f3e5d1c11b7b641e1ec7`
-(= this lane's base; re-cut once for PRs #819-#823). Subject review
+Reviewed at merged tip `dd92903766c8c8759d3f0f282091b05274f0806a`
+(lane forked at `73d924531`; re-cut twice -- PRs #819-#823 then the
+PR #824 sibling union, after which the tip values were re-measured). Subject review
 doc `docs/tracku/REV_CORR_PMM_CDT.md` (findings F-PC-CORR-REV-1/2 +
 corrective addendum); corr doc `docs/tracku/CORR_W25_PMM_FREEDOC.md`.
 Review pin `r_rev_corr_pmm_freedoc`; sidecar
@@ -203,24 +204,41 @@ Every disclosed cell re-measures exactly.
 
 ## Collateral reds at the tip (disclosed, not defects of the heal)
 
-Measured by suite runs at the review tip `73d924531` (verbatim
-tails in `kernel/logs/rev-corr-pmm-freedoc/`):
+Measured by suite runs at the review tip `dd9290376` -- post
+the PR #824 union (sibling rev-corr-vcpu-lifecycle-order) and
+this lane's records (+1 row / +1 decl / +5 `fn defect_`
+occurrences). The frozen-cell class is wider at this tip
+because every subject pin's last re-aim predates the newest
+records; verbatim tails in
+`kernel/logs/rev-corr-pmm-freedoc/`:
 
-- `r_rev_corr_pmm_cdt`: 12/13 -- `census_cells_live` red on the
-  rows (asserts 1_236, live 1_237) and decls (asserts 1_450, live
-  1_451) cells: the corr-w25-lsr-rev1 TRACK-U row + END decl
-  landed in PR #823 whose integrator re-aim skipped this pin.
-  BOTH defect pins stay green -- the heal under review holds.
-  Frozen-cell drift minted by a LATER merge's re-aim coverage,
-  NOT a defect of merge `48e7b79ac` (this merge re-aimed every
-  one of this pin's cells correctly at merge time). Classified
-  ambient; self-heals on the next re-aim.
+- `r_rev_corr_pmm_cdt`: 12/13 -- `census_cells_live` red on
+  rows (asserts 1_236, live 1_239) and decls (asserts 1_450,
+  live 1_453): re-aims through `merge-corr-w25-vcpu-lifecycle-order`
+  brought it to 1_236/1_450, then PRs #823+#824 and this lane's
+  records each added more rows/decls. BOTH defect pins stay
+  green -- the heal under review holds. Frozen-cell drift
+  minted by LATER merges' records, NOT a defect of merge
+  `48e7b79ac` (this merge re-aimed every one of this pin's
+  cells correctly at merge time). Classified ambient;
+  self-heals on the next re-aim.
 - `r_corr_w25_pmm_freedoc`: 6/7 -- `live_census_cells` red on
-  rows/decls/sites for the same reason (asserts 1_236/1_450/
-  1_493+mine vs live 1_237/1_451/1_497+mine; dir_loc cell green
-  at 174_805).
+  rows/decls/sites (asserts 1_236/1_450/1_493+mine vs live
+  1_239/1_453/1_511; dir_loc cell green at 174_805).
 - `r_rev_fix_pmm_cdt`: 13/14 -- `census_cells_live_at_merge`
-  red on rows (same class).
+  red on rows/decls (same class).
+- `r_corr_w25_lsr_rev1`: 6/7 -- `live_census_cells` red:
+  cells re-aimed by PR #824 to the 1_238/1_452 tip, then this
+  lane's records added +1/+1 (live 1_239/1_453; sites live
+  1_506+mine).
+- `r_rev_corr_lsr_doccell`: 9/10 -- `census_cells_live` red
+  on the sites cell (asserts 1_498+mine, live 1_511).
+- `r_rev_corr_vcpu_lifecycle_order`: 11/13 --
+  `census_cells_live` red (asserts rows 1_238, live 1_239) +
+  `rev_corr_bookkeeping_and_ascii` red (the union displaced
+  its TRACK-U-row/END-decl "last" seats when this lane's
+  records landed after theirs -- the disclosed keep-both
+  shape; self-heals on its next re-aim).
 - `r_fix_w25_pmm_cdt`: 11/11 green; `r_corr_w25_fix_pmm_cdt_rev`:
   7/7 green.
 - Ambient/base-carried reds unrelated to this merge: the armed

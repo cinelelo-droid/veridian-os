@@ -5,7 +5,8 @@
 //! corr-w25-pmm-freedoc merge `48e7b79ac` onto `wave1/integration`
 //! (parents `b33bba018` integration-side, `654a6108a` corr lane tip;
 //! merge-base `67da4698b` = the audit-space-doors merge, PR #811),
-//! reviewed at merged tip `73d924531` (= this lane's base). Subject
+//! reviewed at merged tip `dd9290376` (lane forked at `73d924531`;
+//! the PR #824 union re-aim re-measured the tip values). Subject
 //! heal: F-PC-CORR-REV-1 (n, the healed `free()` doc's residual line
 //! still claimed wrong-order frees are "not order-verified" and
 //! "remain a caller contract" UNCONDITIONALLY -- falsified for every
@@ -125,11 +126,15 @@ mod r_rev_corr_pmm_freedoc {
     const LANE_TIP: &str = "654a6108a2e0d12b15abca4624badb69763cc987";
     /// The frozen merge-base -- the audit-space-doors merge (PR #811).
     const MERGE_BASE: &str = "67da4698b4bd9603714c23ff6e68cee4937c44de";
-    /// The merged tip this re-verification ran at (= lane base).
-    const MERGED_TIP: &str = "73d9245318d0f20ad079f3e5d1c11b7b641e1ec7";
-    /// Lane base == reviewed merged tip; LANE_HEAD is filled after
-    /// the content commit (records surfaces land first).
-    const BASE: &str = MERGED_TIP;
+    /// The merged tip this re-verification ran at. Re-aim
+    /// (rev-corr-pmm-freedoc, union at dd9290376): the sibling
+    /// rev-corr-vcpu-lifecycle-order merge (PR #824) landed after
+    /// this lane's fork -- the review re-derived at the new tip.
+    const MERGED_TIP: &str = "dd92903766c8c8759d3f0f282091b05274f0806a";
+    /// Lane base == the merged tip the records were cut on; kept
+    /// literal across the union merge so the BASE..LANE_HEAD
+    /// window stays frozen records-only.
+    const BASE: &str = "73d9245318d0f20ad079f3e5d1c11b7b641e1ec7";
     const LANE_HEAD: &str = "a361e461dfccee78dcfeca6fe1133e21caa2a5f5";
 
     /// The lane's own kernel/src delta vs merge-base.
@@ -865,13 +870,19 @@ mod r_rev_corr_pmm_freedoc {
         let tracker = read_anchor(TRACKER);
         let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
         assert_eq!(
-            rows, 1_238, /* +1 rev-corr-pmm-freedoc row over base 1_237 */
+            rows,
+            1_239, /* +1 over tip 1_238 (incl. sibling PR #824's row);
+                    * Re-aim (rev-corr-pmm-freedoc, union at dd9290376):
+                    * 1_238 -> 1_239 */
             "TRACK-U row census drifted -- expected +1 rev-corr row"
         );
         let lib = read_anchor(LIB_RS);
         let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
         assert_eq!(
-            decls, 1_452, /* +1 r_rev_corr_pmm_freedoc decl over base 1_451 */
+            decls,
+            1_453, /* +1 over tip 1_452 (incl. sibling PR #824's decl);
+                    * Re-aim (rev-corr-pmm-freedoc, union at dd9290376):
+                    * 1_452 -> 1_453 */
             "lib.rs decl census drifted -- expected +1 rev-corr decl"
         );
         let mut sites = 0usize;
@@ -894,7 +905,10 @@ mod r_rev_corr_pmm_freedoc {
              re-verifier name + the sites-loop needle + the git-grep needle + \
              the self-count needle + this assert's message literal"
         );
-        assert_eq!(sites, 1_497 + mine, "defect-site census drifted");
+        /* Re-aim (rev-corr-pmm-freedoc, union at dd9290376):
+         * sibling PR #824 re-aimed the sites bases +9
+         * (1_489 -> 1_498 class): 1_497 -> 1_506 tip. */
+        assert_eq!(sites, 1_506 + mine, "defect-site census drifted");
         let loc = dir_loc(&repo_root().join("kernel/src"));
         assert_eq!(
             loc, 174_805,

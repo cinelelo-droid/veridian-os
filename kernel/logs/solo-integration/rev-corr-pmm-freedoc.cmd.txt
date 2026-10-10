@@ -1,6 +1,7 @@
 TIMESTAMP: 2026-10-10T13:0xZ (post-resume; original lane cut pre-#822/#823 re-aimed here)
 RUNNER: devin-2b23c8bdd22848b9b3c28f8c57a38af7 (lane rev-corr-pmm-freedoc, RECORD-ONLY hostile re-verification)
-BASE: 73d9245318d0f20ad079f3e5d1c11b7b641e1ec7 (= merged tip; wave1/integration after PRs #822+#823)
+BASE: 73d9245318d0f20ad079f3e5d1c11b7b641e1ec7 (lane fork; window origin kept literal)
+REVIEW_TIP: dd92903766c8c8759d3f0f282091b05274f0806a (merged tip after the PR #824 sibling union; tip values re-measured post-union)
 BRANCH: rev/w25-corr-pmm-freedoc (worktree /home/ubuntu/repos/veridian-os-rev-corr-pmm-freedoc)
 PR: one PR to wave1/integration (records-only; do-not-merge handled by integrator)
 VERDICT: SOUND -- 0c/0M/0m/0n findings minted on merge 48e7b79aca0dbeec3974978f5a13b2b393089f5e (PR #813)

@@ -3683,6 +3683,17 @@ kernel/logs/w13-virtio-rng/**/target/
 # solo-integration/
 !kernel/logs/solo-integration/corr-w25-lsr-rev1.cmd.txt
 
+# rev-corr-vcpu-lifecycle-order gate logs ride kernel/logs/
+# rev-corr-vcpu-lifecycle-order/ (brace line kept verbatim for
+# the dispatch; unbraced twins ride since git's own glob never
+# expands {log,txt}).
+!kernel/logs/rev-corr-vcpu-lifecycle-order/**/*.{log,txt}
+!kernel/logs/rev-corr-vcpu-lifecycle-order/**/*.log
+!kernel/logs/rev-corr-vcpu-lifecycle-order/**/*.txt
+# rev-corr-vcpu-lifecycle-order sidecar rides kernel/logs/
+# solo-integration/
+!kernel/logs/solo-integration/rev-corr-vcpu-lifecycle-order.cmd.txt
+
 # rev-corr-pmm-freedoc evidence dir (the hostile
 # re-verification of the corr-w25-pmm-freedoc merge rides
 # kernel/logs/; braces first for verbatim sibling
