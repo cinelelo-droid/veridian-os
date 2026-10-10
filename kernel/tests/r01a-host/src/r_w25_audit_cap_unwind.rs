@@ -96,7 +96,8 @@ mod tests {
 
     const ARM1_START: &str = "if let Err(err) = msi_insert {";
     const ARM1_END: &str = "return Err(err);";
-    const ARM2_START: &str = "Err(err) => {";
+    const ARM2_START: &str =
+        "Err(err) => {\n                    Self::unwind_msi_route(vector, claim_key);";
     const ARM2_END: &str = "return Err(MsiBindError::CapPlumbing(err));";
     const ARM3_START: &str =
         "if ownership::bind_cap(installed.cdt_node, installed.cdt_gen, device, bound_gen)";
