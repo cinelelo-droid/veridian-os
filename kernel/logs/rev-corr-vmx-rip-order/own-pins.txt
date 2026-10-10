@@ -1,0 +1,23 @@
+r_rev_corr_vmx_rip_order own-pins gate tail
+============================================
+
+Invocation (verbatim, run from /tmp):
+  RUST_MIN_STACK=16777216 \
+  R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+  cargo test \
+    --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml \
+    --lib r_rev_corr_vmx_rip_order
+
+Result at records-commit stage (LANE_HEAD pending):
+  12 passed; 2 failed; 0 ignored; 15158 filtered out
+  GREEN: merge_identity_and_window, union_junctions_byte_honest,
+         vr1_refold_heal_real, vr1_refold_sweep_sound,
+         defect_flips_via_real_literals, integrator_edits_disclosed,
+         census_honest_at_merge, marker_scan_window_empty,
+         merge_to_tip_window_disclosed, census_cells_live,
+         rev_corr_bookkeeping_and_ascii, abi_freeze_gate_observed
+  EXPECTED-RED: defect_n_u31rev1_u31_loc_cell_stale
+    (armed F-U31-REV-1: tuple loc cell 174_753 vs live 174_804)
+  TRANSIENT-RED: window_diff_is_records_only
+    (LANE_HEAD = PENDING_UNTIL_CONTENT_COMMIT until the
+    freeze commit fills it; flips green at freeze)

@@ -1,0 +1,62 @@
+== junction minus-lines lane-tip -> merge ==
+--- .gitignore
+-# solo-integration/
+--- TRACK-U-NATIVE-USERLAND.md
+--- kernel/tests/r01a-host/src/lib.rs
+-        "| audit-vm-runloop |", /* Re-aim (w25-audit-vm-run
+-        "| corr-w25-vmx-rip-order |", /* Re-aim (corr-w25-v
+--- docs/tracku/AUDIT_FINDINGS.md
+-| F-VR-1 | M | `sync_regs_from_vmcs` runs BEFORE `advance_g
+-| F-VR-2 | n | the SVM `VINTR` bookkeeping swallows `Vmcb` 
+-| F-VR-3 | n | the SVM arm consumes `init_pending`/`pause_p
+-| F-VR-4 | n | the ModelOnly arm consumes `staged_inject`/`
+--- docs/ring0/R0_14_TCB_STATEMENT.md
+-| `arch/` (incl. `x86_64/`, `x86_64/hypervisor/`) | 25 | <!
+-| top-level (`kernel/src/*.rs`) | 8 | <!-- Re-aim (merge-fi
+-| **total** | **250** | <!-- Re-aim (merge-corr-w25-cur-rev
+-| **arch total** | 25 files, <!-- Re-aim (merge-corr-w25-ip
+--- docs/tracku/AUDIT_VM_RUNLOOP.md
+-## Corrective addendum (corr-w25-vmx-rip-order)
+-| F-VR-1 | CLOSED | `regs.rip` re-folds from the post-retir
+== pin minus-line census ==
+17 kernel/tests/r01a-host/src/r_audit_vm_runloop.rs
+12 kernel/tests/r01a-host/src/r_corr_w25_lsr_doccell.rs
+8 kernel/tests/r01a-host/src/r_corr_w25_vmx_rip_order.rs
+5 kernel/tests/r01a-host/src/r_corr_w25_ipc_pairing.rs
+4 kernel/tests/r01a-host/src/r_rev_w25_fix_loader_spawn.rs
+4 kernel/tests/r01a-host/src/r_rev_fix_pmm_cdt.rs
+4 kernel/tests/r01a-host/src/r_rev_fix_ipc_threads.rs
+4 kernel/tests/r01a-host/src/r_rev_fix_cap_lifecycle.rs
+4 kernel/tests/r01a-host/src/r_rev_corr_pmm_cdt.rs
+4 kernel/tests/r01a-host/src/r_rev_audit_ipc_threads.rs
+4 kernel/tests/r01a-host/src/r_corr_w25_pmm_freedoc.rs
+4 kernel/tests/r01a-host/src/r_corr_w25_ipc_doors.rs
+4 kernel/tests/r01a-host/src/r_corr_w25_fix_cap_lifecycle_rev.rs
+4 kernel/tests/r01a-host/src/r_audit_space_doors.rs
+4 kernel/tests/r01a-host/src/r_audit_ipc_threads.rs
+3 kernel/tests/r01a-host/src/r_rev_fix_vmx_worldswitch.rs
+3 kernel/tests/r01a-host/src/r_fix_w25_ipc_threads.rs
+3 kernel/tests/r01a-host/src/r_corr_w25_fix_vmx_worldswitch_rev.rs
+2 kernel/tests/r01a-host/src/r_u31.rs
+2 kernel/tests/r01a-host/src/lib.rs
+1 kernel/tests/r01a-host/src/r_rev_w25_fix_vspace_memory.rs
+1 kernel/tests/r01a-host/src/r_rev_w25_fix_loader.rs
+1 kernel/tests/r01a-host/src/r_rev_w25_fix_ipc_signal_wake.rs
+1 kernel/tests/r01a-host/src/r_fix_w25_vspace_memory.rs
+1 kernel/tests/r01a-host/src/r_audit_vspace_memory.rs
+1 kernel/tests/r01a-host/src/r_audit_vmx_worldswitch.rs
+1 kernel/tests/r01a-host/src/r_audit_sched_smp_timer.rs
+1 kernel/tests/r01a-host/src/r_audit_pmm_cdt.rs
+1 kernel/tests/r01a-host/src/r_audit_pci_config.rs
+1 kernel/tests/r01a-host/src/r_audit_loader_spawn.rs
+1 kernel/tests/r01a-host/src/r_audit_irq_ipi.rs
+1 kernel/tests/r01a-host/src/r_audit_fault_entry.rs
+1 kernel/tests/r01a-host/src/r_audit_component_parser.rs
+1 kernel/tests/r01a-host/src/r_audit_cap_lifecycle.rs
+1 kernel/tests/r01a-host/src/r_audit_acpi_firmware.rs
+0 kernel/tests/r01a-host/src/r_corr_w25_vcpu_pending_relatch.rs
+== census AT merge b61fea65e ==
+1229
+1443
+1466
+AT MERGE: newline=174034 dir_loc=174035 unsafe=834

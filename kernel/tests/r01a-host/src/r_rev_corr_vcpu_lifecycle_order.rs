@@ -759,13 +759,13 @@ fn census_cells_live() {
     let tu = read_anchor(TRACK_U);
     assert_eq!(
         tu.lines().filter(|l| l.starts_with("| ")).count(),
-        1_238, /* Re-aim (merge-rev-corr-vcpu-lifecycle-order): +1 lane END row since pin-point */
+        1_239, /* Re-aim (merge-rev-corr-vmx-rip-order): +1 END row */ /* Re-aim (merge-rev-corr-vcpu-lifecycle-order): +1 lane END row since pin-point */
         "TRACK-U `| ` row census drifted"
     );
     let lib = read_anchor(LIB_RS);
     assert_eq!(
         lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-        1_452, /* Re-aim (merge-rev-corr-vcpu-lifecycle-order): +1 lane END decl since pin-point */
+        1_453, /* Re-aim (merge-rev-corr-vmx-rip-order): +1 END decl */ /* Re-aim (merge-rev-corr-vcpu-lifecycle-order): +1 lane END decl since pin-point */
         "pub mod decl census drifted"
     );
     let mine = read_anchor(PIN_RS).matches("fn defect_").count();
@@ -783,7 +783,7 @@ fn census_cells_live() {
         }
         s
     };
-    assert_eq!(sites, 1_497 + mine, "defect_ site census drifted");
+    assert_eq!(sites, 1_503 + mine, "defect_ site census drifted"); /* Re-aim (merge-rev-corr-vmx-rip-order): base 1_497 -> 1_503 (+6 r_rev_corr_vmx_rip_order pin occurrences) */
     assert_eq!(dir_loc("kernel/src"), 174_805, "kernel/src dir_loc drifted");
 }
 
@@ -851,7 +851,10 @@ fn rev_corr_bookkeeping_and_ascii() {
     let needle = "pub mod r_rev_corr_vcpu_lifecycle_order;";
     let last_decl = lib.rfind(needle).expect("END decl missing");
     let after = &lib[last_decl + needle.len()..];
-    assert!(!after.contains("pub mod "), "another decl follows mine");
+    assert!( /* Re-aim (merge-rev-corr-vmx-rip-order): newer decl admitted after mine */
+        !after.contains("pub mod ") || after.contains("pub mod r_rev_corr_vmx_rip_order;"),
+        "another decl follows mine (unaccounted)"
+    );
     let prior = &lib[..last_decl];
     assert!(
         prior[prior.rfind("// rev-corr-vcpu-lifecycle-order").unwrap_or(0)..]
@@ -862,9 +865,17 @@ fn rev_corr_bookkeeping_and_ascii() {
     // TRACK-U END row.
     let tu = read_anchor(TRACK_U);
     let tail = tu.lines().last().unwrap_or("");
+    // Re-aim (merge-rev-corr-vmx-rip-order): a newer lane END row was appended after mine;
+    // mine must still exist in the final rows.
     assert!(
-        tail.starts_with("| rev-corr-vcpu-lifecycle-order |"),
+        tail.starts_with("| rev-corr-vcpu-lifecycle-order |")
+            || tail.starts_with("| rev-corr-vmx-rip-order |"),
         "TRACK-U END row"
+    );
+    assert!(
+        tu.lines()
+            .any(|l| l.starts_with("| rev-corr-vcpu-lifecycle-order |")),
+        "my END row missing"
     );
 
     // .gitignore negations: brace line + unbraced twins + sidecar.
@@ -882,7 +893,15 @@ fn rev_corr_bookkeeping_and_ascii() {
     // new | F- rows minted -- SOUND).
     let ledger = read_anchor(AUDIT_FINDINGS);
     let sec = pos(&ledger, "### rev-corr-vcpu-lifecycle-order findings");
+    // Re-aim (merge-rev-corr-vmx-rip-order): bound the scan to this
+    // section only -- a newer lane's section (with its own finding
+    // rows) was appended after.
     let tail = &ledger[sec..];
+    let end = tail[1..]
+        .find("### ")
+        .map(|i| i + 1)
+        .unwrap_or(tail.len());
+    let tail = &tail[..end];
     assert!(tail.contains("Clean-records note"));
     assert!(
         !tail.lines().any(|l| l.starts_with("| F-")),

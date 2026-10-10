@@ -12212,6 +12212,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_corr_pmm_cdt", /* Re-aim (rev-corr-pmm-cdt): corr-review pin mod admitted sorted */
         "r_rev_corr_vcpu_lifecycle_order", /* Re-aim (rev-corr-vcpu-lifecycle-order): corr-review pin mod admitted sorted */
         "r_rev_corr_vcpu_pending_relatch", /* Re-aim (rev-corr-vcpu-pending-relatch): corr-review pin mod admitted sorted */
+        "r_rev_corr_vmx_rip_order", /* Re-aim (rev-corr-vmx-rip-order): corr-review pin mod admitted sorted */
         "r_rev_corr_vmx_ws", /* Re-aim (rev-corr-vmx-ws): rev-of-corr pin mod admitted sorted */
         "r_rev_door3_1", /* Re-aim (rev-door-3-1): review pin file admitted sorted */
         "r_rev_door_3_l1_1", /* Re-aim (rev-door-3-l1-1): re-review pin file admitted sorted */
@@ -13178,6 +13179,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-virt-1 |",
         "| audit-vm-runloop |",
         "| corr-w25-vmx-rip-order |", /* Re-aim (corr-w25-vmx-rip-order): corr ledger row admitted pair-adjacent to the audit row */ /* Re-aim (w25-audit-vm-runloop): this lane's ledger row admitted sorted */
+        "| rev-corr-vmx-rip-order |", /* Re-aim (rev-corr-vmx-rip-order): corr-review ledger row admitted pair-adjacent to the corr row */
         "| audit-vm-runloop |", /* Re-aim (w25-audit-vm-runloop): this lane's ledger row admitted sorted */
         "| corr-w25-vcpu-lifecycle-order |", /* Re-aim (corr-w25-vcpu-lifecycle-order): corr ledger row admitted pair-adjacent to the audit row */
         "| rev-corr-vcpu-lifecycle-order |", /* Re-aim (rev-corr-vcpu-lifecycle-order): rev-corr ledger row admitted pair-adjacent */
@@ -30923,3 +30925,17 @@ pub mod r_corr_w25_lsr_rev1;
 // | rev-corr-vcpu-lifecycle-order |. Decl at END -- every prior
 // END-reaching reader carries the successor_admits hatch.
 pub mod r_rev_corr_vcpu_lifecycle_order;
+
+// Lane rev-corr-vmx-rip-order: hostile re-verification of the
+// corr-w25-vmx-rip-order merge `b61fea65e` (PR #817, F-VR-1
+// post-advance rip re-fold heal); RECORD-ONLY -- zero kernel/src
+// bytes. Pin r_rev_corr_vmx_rip_order; review doc
+// docs/tracku/REV_CORR_VMX_RIP_ORDER.md; ledger section
+// `### rev-corr-vmx-rip-order findings` + F-U31-REV-1 row;
+// sidecar kernel/logs/solo-integration/
+// rev-corr-vmx-rip-order.cmd.txt; evidence
+// kernel/logs/rev-corr-vmx-rip-order/; TRACK-U +1 END row
+// | rev-corr-vmx-rip-order |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (rev-corr-vmx-rip-order): this lane's END decl */
+pub mod r_rev_corr_vmx_rip_order;
