@@ -67,11 +67,22 @@ pub fn find_file<'a>(archive: &'a [u8], name: &str) -> Option<&'a [u8]> {
         let typeflag = header[156];
         if typeflag == b'0' || typeflag == 0 {
             let name_len = header[0..100].iter().position(|&b| b == 0).unwrap_or(100);
+            // F-LD2-5: the ustar prefix field `header[345..500]` joins
+            // the match gate -- a member stored as `sub/<name>` carries
+            // the directory in the prefix field, so it must not alias
+            // (or duplicate-count against) a bare `<name>` lookup;
+            // only a prefix-free member is a top-level match.
+            let prefix_len = header[345..500]
+                .iter()
+                .position(|&b| b == 0)
+                .unwrap_or(155);
             if &header[0..name_len] == name.as_bytes() {
-                if found.is_some() {
-                    return None;
+                if prefix_len == 0 {
+                    if found.is_some() {
+                        return None;
+                    }
+                    found = Some(&archive[data_off..data_end]);
                 }
-                found = Some(&archive[data_off..data_end]);
             }
         }
         // Advance to the next header: data padded to a 512-byte boundary.
