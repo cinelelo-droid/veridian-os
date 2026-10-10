@@ -1,0 +1,45 @@
+
+warning: function `defect_M_w25enf_rev1_census_misbucket` should have a snake case name
+   --> src/r_rev_w25_enosys_frontier.rs:585:8
+    |
+585 |     fn defect_M_w25enf_rev1_census_misbucket() {
+    |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: convert the identifier to snake case: `defect_m_w25enf_rev1_census_misbucket`
+
+warning: `r01a-host-invariants` (lib test) generated 1126 warnings (5 duplicates) (run `cargo fix --lib -p r01a-host-invariants --tests` to apply 203 suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 31.79s
+     Running unittests src/lib.rs (corr-cap-life-target/debug/deps/r01a_host_invariants-40c8e88b9fbef0b6)
+
+running 15 tests
+test r_rev_fix_cap_lifecycle::tests::added_files_ascii ... ok
+test r_rev_fix_cap_lifecycle::tests::defect_m_clr_rev2_tcb_scan_no_edge_oracle ... ok
+test r_rev_fix_cap_lifecycle::tests::defect_n_clr_rev3_events_journal_silent ... ok
+test r_rev_fix_cap_lifecycle::tests::healed_cl2_derived_edge_revoked_on_err ... ok
+test r_rev_fix_cap_lifecycle::tests::healed_cl3_empty_slot_corpse_refused ... ok
+test r_rev_fix_cap_lifecycle::tests::healed_cl5_nested_tcb_scan ... ok
+test r_rev_fix_cap_lifecycle::tests::healed_cl1_ioport_zombie_gate ... ok
+test r_rev_fix_cap_lifecycle::tests::census_cells_live_at_merge ... FAILED
+test r_rev_fix_cap_lifecycle::tests::healed_cl4_move_revoke_full_cptr ... ok
+test r_rev_fix_cap_lifecycle::tests::healed_cl6_drain_counted_bounded ... ok
+test r_rev_fix_cap_lifecycle::tests::defect_m_clr_rev1_sibling_insert_leak ... ok
+test r_rev_fix_cap_lifecycle::tests::merge_identity_and_window ... ok
+test r_rev_fix_cap_lifecycle::tests::rev_bookkeeping ... ok
+test r_rev_fix_cap_lifecycle::tests::integrator_heals_honest ... ok
+test r_rev_fix_cap_lifecycle::tests::abi_freeze_gate_observed ... ok
+
+failures:
+
+---- r_rev_fix_cap_lifecycle::tests::census_cells_live_at_merge stdout ----
+
+thread 'r_rev_fix_cap_lifecycle::tests::census_cells_live_at_merge' (11838) panicked at src/r_rev_fix_cap_lifecycle.rs:568:9:
+assertion `left == right` failed: TRACK-U row census drifted -- Re-aim (corr): +1 corr row
+  left: 1218
+ right: 1217
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    r_rev_fix_cap_lifecycle::tests::census_cells_live_at_merge
+
+test result: FAILED. 14 passed; 1 failed; 0 ignored; 0 measured; 14937 filtered out; finished in 0.63s
+
+error: test failed, to rerun pass `--lib`
