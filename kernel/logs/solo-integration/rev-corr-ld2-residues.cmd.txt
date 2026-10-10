@@ -1,0 +1,105 @@
+TIMESTAMP: 2026-10-10T22:58Z
+RUNNER: devin lane rev-corr-ld2-residues (solo worktree /home/ubuntu/repos/veridian-os-rev-ld2)
+BASE: b28d9e34f9a97c3857c7d9b394f1719a72c9afd0 (wave1-integration fused tip: merge a31b80b39 + sched-nits #851 + u31r1-records #853 + rev-corr-affinity-wake #854)
+BRANCH: rev/corr-ld2-residues
+PR: (opened against wave1-integration; integrator merges)
+VERDICT: SOUND -- 0c/0M/0m/0n (zero findings minted)
+
+HOSTILE METHOD
+Records-only re-verification of merge a31b80b39 (PR #849
+corr-w25-ld2-residues; parents 7926c02b4 integration /
+26b362ac5 lane tip; merge-base bed02437b = the lane-fused
+tip). Every dispatch claim re-derived from git/objects and
+live blobs -- never trusted from the records:
+- F-LD2-2 heal re-derived: MIN_USER_VA (elf.rs:59) floors
+  both load_elf vaddr gates (:281 PT_LOAD start, :466
+  e_entry) strictly before the USER_SPACE_LIMIT ceilings.
+- F-LD2-4 heal re-derived: Err(returned) arm calls
+  consumer::rollback_spawned(&returned) (main.rs:1945)
+  before the refused print; rollback loop promoted exactly
+  pub(crate) (consumer.rs:941), teardown stays fn-private;
+  install-once Err(set) returns the WHOLE armed set.
+- F-LD2-5 heal re-derived: find_file requires
+  prefix_len == 0 inside the verbatim name-match arm
+  (ustar.rs:75-80) -- prefix-blind matching impossible.
+- Union byte-honesty: zero authored content drops on
+  .gitignore/TRACK-U/lib.rs/w25-audit-loader.md on both
+  merge edges; AUDIT_FINDINGS drops = only the 3 superseded
+  F-LD2-2/4/5 OPEN->MERGED status flips (disclosed).
+- Census re-derived at merge AND live: rows 1258/1261,
+  decls 1472/1475, sites 1618/1623, dir_loc 175319/175459,
+  arch 21661, loader 1300, component 18509, top-level 8358;
+  R0_14 chain entries match kernel/src numstat (+22/+14/+13
+  = +49).
+- Ledger canonical: F-LD2-1..5 each once, all MERGED.
+- Markers: zero authored conflict markers in the merge
+  diff and all reviewed blobs (8 textual '>>>>>>>' mentions
+  inside pin matcher strings/doc lines are not markers).
+
+REVIEW INVOCATION
+Dispatch (Devin Bot, lane rev-corr-ld2-residues): hostile
+re-verification of PR #849 at fused tip b28d9e34f.
+Rev doc: docs/tracku/reviews/rev-corr-ld2-residues.md
+Host pin: kernel/tests/r01a-host/src/r_rev_corr_ld2_residues.rs
+(18 tests; zero fn defect_ defs -- 0n).
+Records: TRACK-U +1 END row | rev-corr-ld2-residues |;
+lib.rs x3 (sorted MODS seat, pair-adjacent ROWS, END decl
++ lane comment); .gitignore negations for
+kernel/logs/rev-corr-ld2-residues/ + this sidecar.
+Frozen surfaces untouched: r_audit_loader2,
+r_corr_w25_ld2_residues, all other corr/rev pins, prior
+findings texts. Zero kernel/src bytes.
+
+EVIDENCE (kernel/logs/rev-corr-ld2-residues/)
+merge-identity.txt   -- parents/merge-base re-derived; P2->merge
+                       kernel/src delta empty; per-file sha256
+                       lane==merge on all 4 healed files.
+heal-rederived.txt   -- live literals for all three heals.
+union-drops.txt      -- dropped-line audit on every junction
+                       surface, both merge edges.
+census-counts.txt    -- rows/decls/sites recounts at merge + tip
+                       (pin recipes).
+dir-loc.txt          -- dir_loc recounts at merge + tip per dir.
+ledger-r014.txt      -- canonical F-LD2 rows, addendum sections,
+                       R0_14 cells + chain entries.
+markers.txt          -- authored-marker scan: 0.
+us-ascii.txt         -- authored-surface ASCII audit: 0.
+fmt.txt              -- rustfmt --check own pin: clean.
+suite-own.txt        -- own pin suite tail (green).
+suite-audit-loader2.txt -- defect_ld2_1..5 all green; 2 frozen
+                       census cells red (expected-red drift class).
+abi-freeze.txt       -- gate tail: PASS (1 ambient FAIL line on
+                       A-IPC5-1-ABSOLUTE-DEADLINE wording evidence,
+                       same as the corr lane's receipt).
+
+GATES (verbatim tails in the evidence files above)
+- cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-rev-ld2 \
+    cargo test --manifest-path \
+    /home/ubuntu/repos/veridian-os-rev-ld2/kernel/tests/r01a-host/Cargo.toml \
+    --lib r_rev_corr_ld2_residues  => 18 passed, 0 failed
+- cargo test --lib audit_loader2   => defect_ld2_1..5 ok;
+  12 passed / 2 failed -- census_re_derived_at_pin_point and
+  lexical_spine_recount are FROZEN-POINT cells red by design
+  (TRACK-U pinned 1249, live 1262; spine pinned 3490, live
+  3526) -- successor-fused drift, expected-red class.
+- bash tools/check-abi-freeze.sh   => PASS (frozen surface
+  identical to committed manifest; 91/91 transitions covered)
+- rustfmt --edition 2021 (own pin only) => clean
+- marker scan + US-ASCII            => clean
+
+PAIRED ATTRIBUTION
+Reviewed merge: PR #849 corr-w25-ld2-residues (corr lane;
+records commit 434f161e3 atop heals; integrator merge graft
+a31b80b39 by wave1-integration). This rev lane authored no
+kernel/src content; its window BASE..LANE_HEAD is records-only.
+
+RESIDUALS
+- One wording imprecision disclosed unminted: dispatch/doc
+  prose names `teardown_booted_component` promoted
+  pub(crate); the promoted symbol is `rollback_spawned`
+  (consumer.rs:941) -- the shared loop over the still-private
+  teardown. Mechanism substantively true; no record asserts
+  the wrong line or visibility. Below the minted-finding bar.
+- audit_loader2's two frozen census cells red by design
+  (successor-drift class; defect pins themselves all green).

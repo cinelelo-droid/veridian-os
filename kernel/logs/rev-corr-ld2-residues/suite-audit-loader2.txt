@@ -1,0 +1,30 @@
+14415 | ...   "recount:kernel_loc" => "161_421", /* Re-aim (sweep-w16-census): kernel/src recount 161_249 -> 161_421 at sweep tip; 248 fi...
+14415 | ...   "recount:kernel_loc" => "161_421", /* Re-aim (sweep-w16-census): kernel/src recount 161_249 -> 161_421 at sweep tip; 248 fi...
+14415 | ...   "recount:kernel_loc" => "161_421", /* Re-aim (sweep-w16-census): kernel/src recount 161_249 -> 161_421 at sweep tip; 248 fi...
+14415 | ...   "recount:kernel_loc" => "161_421", /* Re-aim (sweep-w16-census): kernel/src recount 161_249 -> 161_421 at sweep tip; 248 fi...
+14415 | ...   "recount:kernel_loc" => "161_421", /* Re-aim (sweep-w16-census): kernel/src recount 161_249 -> 161_421 at sweep tip; 248 fi...
+14415 | ...   "recount:kernel_loc" => "161_421", /* Re-aim (sweep-w16-census): kernel/src recount 161_249 -> 161_421 at sweep tip; 248 fi...
+14574 | ...   "init/src/loader.rs" => 5_486 /* heal (w25-heal-mechanical, AMBIENT_RED L761 L783 L798): census arm 5_402 -> 5_486 -- live ...
+14575 | ...   "init/src/loader.rs" => 5_486 /* heal (w25-heal-mechanical, AMBIENT_RED L761 L783 L798): census arm 5_402 -> 5_486 -- live ...
+14576 | ...   "init/src/loader.rs" => 5_486 /* heal (w25-heal-mechanical, AMBIENT_RED L761 L783 L798): census arm 5_402 -> 5_486 -- live ...
+warning: function `census_field_u64` is never used
+116 |     fn census_field_u64(line: &str, want: &str) -> Option<u64> {
+warning: function `defect_M_w25enf_rev1_census_misbucket` should have a snake case name
+585 |     fn defect_M_w25enf_rev1_census_misbucket() {
+    |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: convert the identifier to snake case: `defect_m_w25enf_rev1_census_misbucket`
+test r_audit_loader2::tests::defect_ld2_2_no_user_va_lower_bound ... ok
+test r_audit_loader2::tests::defect_ld2_5_ustar_prefix_blind ... ok
+test r_audit_loader2::tests::defect_ld2_1_initramfs_phys_no_provenance ... ok
+test r_audit_loader2::tests::defect_ld2_4_registry_refusal_orphans_armed ... ok
+test r_audit_loader2::tests::defect_ld2_3_spawn_bounds_trust_bootinfo ... ok
+test r_audit_loader2::tests::lexical_spine_recount ... FAILED
+test r_audit_loader2::tests::census_re_derived_at_pin_point ... FAILED
+---- r_audit_loader2::tests::lexical_spine_recount stdout ----
+thread 'r_audit_loader2::tests::lexical_spine_recount' (28349) panicked at src/r_audit_loader2.rs:150:9:
+assertion `left == right` failed: scope line census drifted
+---- r_audit_loader2::tests::census_re_derived_at_pin_point stdout ----
+thread 'r_audit_loader2::tests::census_re_derived_at_pin_point' (28339) panicked at src/r_audit_loader2.rs:325:9:
+assertion `left == right` failed: TRACK-U row census
+    r_audit_loader2::tests::census_re_derived_at_pin_point
+    r_audit_loader2::tests::lexical_spine_recount
+test result: FAILED. 12 passed; 2 failed; 0 ignored; 0 measured; 15463 filtered out; finished in 0.03s
