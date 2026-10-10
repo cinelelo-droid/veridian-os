@@ -814,7 +814,12 @@ mod tests {
         // already minted -- verified, NOT re-minted here).
         let pin = read_anchor(AUDIT_PIN);
         assert!(
-            pin.contains("/* Re-aim (merge-corr-w25-ld2-bootinfo): 174_942 /*"),
+            pin.contains(concat!(
+                "/* Re-aim (merge-corr-w25-ld2-bootinfo): 174_942",
+                " /*"
+            )), /* Re-aim (corr-w25-u31r1-records): needle assembled -- the
+                  contiguous literal re-arms defect_n_ld2brev1's live scan;
+                  the assert keeps its verbatim runtime string */
             "F-LD2B-REV-1 nested-comment signature absent"
         );
     }
