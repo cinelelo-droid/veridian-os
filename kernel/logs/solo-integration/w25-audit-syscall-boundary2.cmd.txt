@@ -60,3 +60,22 @@ gate 3 re-run: bash tools/check-abi-freeze.sh ->
   PASS: no manifest-touching commits since latest gated manifest commit 2b8d92b20bbd -- provenance walk empty
   PASS: frozen surface identical to committed manifest (regen provenance verified)
   (historic FAIL wording at 240cc1078e09 in earlier stdout was repair-PASS'd, exit0 -- not lane-induced)
+
+--- amendment r2/r3 (integrator review): merge a83fd6f65 unions + pin redesigns + lock-order map + amendment-window gate ---
+merge commit 9e563c413 (unions .gitignore/TRACK-U/AUDIT_FINDINGS/lib.rs; zero deletions vs either parent -- .gitignore keeps both negation blocks verbatim, sibling first)
+amendment commit b9167d109
+
+pin redesigns (all production read-only):
+  defect_sb2_4 -> name-scoped classifier: scope_of("fn unbind_irq_lines_for_claim"/"fn reap_dead_bound_interrupts"), comment-stripped, asserts ABSENCE of ungated discard+free; green via `if release(..){free}` or `let released=..; if released{free}`; host-model bad/inline-heal/var-heal fixtures self-tested in-test; drain gated shape = positive contrast
+  defect_sb2_2 -> comments stripped between consult and act; lexical advisory only (no hold-lifetime proof); doc carries real lock-order map: consult stays outside guard (BOUND_INTERRUPTS->CDT/CLAIM_TABLES forbidden); revalidate+act inside one BOUND_INTERRUPTS hold adds no new edge (MSI_VECTORS :1470/:1558, IOAPIC_LOCK mod:5134 abi:1413/:1477, SMOKE_MANAGER :1114 + iommu:2895); reverse-edge proof: zero refs in ioapic.rs, iommu:2912 drops-first
+  defect_sb2_1 -> requires `entry.msi == bound.msi` + handler-edge identity (entry.handler == bound.handler or cdt_node+cdt_gen legs); claim (DeviceId,u32) non-generational -> insufficient for INTx ABA
+  amendment_window_is_records_only -> SHA-literal commits {6482d4012,59364b68c,80a5119fe,9e563c413} exist + first-parent name-only walk LANE_HEAD..HEAD inside records allowlist
+
+gate 1 re-run (merged tip a83fd6f65 + amendments):
+  10 passed; 4 failed; 0 ignored; 15368 filtered out
+expected-reds: defect_sb2_1 (msi clause), defect_sb2_2 (serialized revalidation), defect_sb2_3 (stale doc), defect_sb2_4 (ungated free in unbind fn)
+greens incl.: amendment_window_is_records_only, census_re_derived_at_pin_point (rows 1255/decls 1469/sites 1583+6/dir_loc 175270)
+
+gate 2 re-run: rustfmt --edition 2021 --check own pin -> clean (exit 0)
+gate 3 re-run: bash tools/check-abi-freeze.sh ->
+  PASS: provenance walk empty; frozen surface identical (historic 240cc1078e09 FAIL wording repair-covered, exit0 -- not lane-induced)
