@@ -97,3 +97,16 @@ amendment_window endpoint now LITERAL LANE_HEAD..b9167d109 (no HEAD/range dynami
 .gitignore union: zero CONTENT lines lost vs either parent (blank/marker bytes only).
 CI 18/18 on fd143f698: production unchanged + local gates valid; root cause unverified (logs BlobNotFound systemic); #842 baseline shows only tcg-boot-smoke so ambient-dismiss not claimed.
 Paired full --lib: detached worktrees /tmp/veridian-head-fd143f698 + /tmp/veridian-base-a83fd6f65, recipe RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<iso> cargo test --lib (no filter); failed-set delta registered below when complete.
+
+--- paired full --lib (r4 requirement) ---
+Baseline detached worktree /tmp/veridian-base-a83fd6f65 @ a83fd6f65 ; head detached worktree /tmp/veridian-head-fd143f698 @ fd143f698
+Recipe (both): cwd=/tmp RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=/tmp/cargo-target-w25sb2-<side> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib   (NO name filter)
+base: 13879 passed / 1470 failed / 19 ignored (807.86s) ; head: 13878 passed / 1485 failed / 19 ignored (814.22s)
+Exact failed-set delta (comm -13/-23, sets extracted from FAILED lines):
+  head-only failures = 15: 4 own expected-reds defect_sb2_{1,2,3,4} + 11 sibling scope/census pins
+    (r05_vm_a1 x3, r_corr_{ext_smp,w25_acct,w25_ptrace,w25_syslog_kmsg,w25_unshare} scope pins,
+     r_rev_corr_io_irte census_cells_live, r_rev_w16_unsafe_docs bookkeeping, r_sweep_ext_virtq scope)
+    -> all records-space: sibling pins snapshot tip census/scope cells which this lane's own
+       admits/ledger rows legitimately increment; zero production bytes in the lane window.
+  healed-in-head = 0 ; missing-from-base = 0 ; 1455 base failures = pre-existing expected-reds
+  of other lanes, identical on both sides. No production-regression signature; no ambient claim.
