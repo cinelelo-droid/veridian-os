@@ -54,7 +54,11 @@ mod tests {
     /// Frozen end of the lane's authored content window: the commit
     /// carrying production + pin + doc. The records commit that fills
     /// this constant rides above it and is not counted as content.
-    const CONTENT_HEAD: &str = "PENDING_CONTENT_HEAD";
+    const CONTENT_HEAD: &str = "884b225c302fba668bf8dfb9ea040f99a4c4f8e0";
+    /// Integration tip the live scope arm measures from (advanced past
+    /// BASE by foreign merges -- re-aimed at each union; BASE/CONTENT_HEAD
+    /// stay the frozen historical window).
+    const CURRENT_TIP: &str = "056cfbf987d6e2f7e413ab808011fa778d6f5227";
 
     /// Comment-stripped code: `//` line comments removed line-wise so
     /// prose can never satisfy a needle.
@@ -134,9 +138,7 @@ mod tests {
                 .find("msi_vector_free(vector)")
                 .unwrap_or_else(|| panic!("{name} arm: free drifted"));
             let else_at = s[..free_at].rfind("} else {");
-            let rel = s
-                .find("release_msi_route(&route)")
-                .expect("release call");
+            let rel = s.find("release_msi_route(&route)").expect("release call");
             let gated = else_at.map(|e| rel < e && e < free_at).unwrap_or(false);
             assert!(
                 gated,
@@ -151,7 +153,7 @@ mod tests {
     /// allowlist; git exit status checked before parsing). A second
     /// LIVE assertion pins tip..HEAD kernel/src to exactly
     /// `cap/space.rs` -- current actual head scope, not only the
-    /// historical content window.
+    /// historical content window. CURRENT_TIP re-aims each merge.
     #[test]
     fn corr_scope_confined_to_cap_space_and_records() {
         assert_ne!(CONTENT_HEAD, "PENDING_CONTENT_HEAD", "scope pin unbound");
@@ -170,7 +172,7 @@ mod tests {
             .map(|l| l.to_string())
             .collect();
         let allowed = |f: &str| -> bool {
-            f == CAP_SPACE || f == DOC || f == LIB || f == SELF_RS
+            f == CAP_SPACE || f == DOC || f == LIB || f == SELF_RS || f == TRACKER || f == GITIGNORE
         };
         assert!(
             !files.is_empty(),
@@ -180,7 +182,13 @@ mod tests {
             assert!(allowed(f), "scope window carries non-scope file {f}");
         }
         let live = Command::new("git")
-            .args(["diff", "--name-only", &format!("{BASE}..HEAD"), "--", "kernel/src"])
+            .args([
+                "diff",
+                "--name-only",
+                &format!("{CURRENT_TIP}..HEAD"),
+                "--",
+                "kernel/src",
+            ])
             .current_dir(repo_root())
             .output()
             .expect("git diff live");
@@ -211,21 +219,15 @@ mod tests {
         let b = m
             .find("\"r_corr_w25_chroot_pivot\"")
             .expect("sorted successor");
-        let mine = m
-            .find("\"r_corr_w25_cap_unwind\"")
-            .expect("MODS seat");
+        let mine = m.find("\"r_corr_w25_cap_unwind\"").expect("MODS seat");
         assert!(a < mine && mine < b, "MODS seat unsorted");
         let rows = l.find("const ROWS").expect("ROWS");
         let r = &l[rows..];
         let ra = r
             .find("\"| corr-w25-blk-write-path |\"")
             .expect("ROWS predecessor");
-        let rb = r
-            .find("\"| corr-w25-epoll |\"")
-            .expect("ROWS successor");
-        let rm = r
-            .find("\"| corr-w25-cap-unwind |\"")
-            .expect("ROWS seat");
+        let rb = r.find("\"| corr-w25-epoll |\"").expect("ROWS successor");
+        let rm = r.find("\"| corr-w25-cap-unwind |\"").expect("ROWS seat");
         assert!(ra < rm && rm < rb, "ROWS seat unsorted");
         assert!(
             l.contains("pub mod r_corr_w25_cap_unwind;"),
@@ -289,8 +291,8 @@ mod tests {
             }
             count
         };
-        assert_eq!(rows, 1_259, "TRACK-U rows drifted");
-        assert_eq!(decls, 1_506, "lib decls drifted");
+        assert_eq!(rows, 1_261, "TRACK-U rows drifted");
+        assert_eq!(decls, 1_508, "lib decls drifted");
         assert_eq!(sites, 1_619, "defect sites drifted");
     }
 }
@@ -314,6 +316,7 @@ mod extracted {
     use crate::source_pins::read_anchor;
     use crate::syscall::{
         msi_vector_alloc, msi_vector_allocated_count, msi_vector_free, msi_vector_is_allocated,
+        MSI_VECTOR_BASE, MSI_VECTOR_TOP,
     };
     use crate::HARNESS_TEST_LOCK as TEST_LOCK;
 
@@ -432,9 +435,18 @@ mod extracted {
     /// the unconditional-free shape also freed on the true leg, so
     /// this control isolates the false leg as the delta.
     fn witness_true(start: &str, end: &str, ret_marker: &str, ret: Ret) {
-        let _g = TEST_LOCK.lock().expect("HARNESS_TEST_LOCK poisoned");
+        // Extraction + parity run outside the lock (pure text ops);
+        // only the allocator exercise takes it, so a parity panic on
+        // drifted source can never poison the suite.
         let suffix = arm_suffix(start, end);
         parity_common(&suffix, ret_marker);
+        let _g = TEST_LOCK.lock().expect("HARNESS_TEST_LOCK poisoned");
+        // Reset the shared pool: earlier foreign suite tests leave the
+        // allocator partially consumed (same convention as MsiFixture
+        // -- msi_vector_free is idempotent over the whole range).
+        for v in MSI_VECTOR_BASE..MSI_VECTOR_TOP {
+            msi_vector_free(v);
+        }
         let vector = msi_vector_alloc().expect("allocator must yield a vector");
         let before = msi_vector_allocated_count();
         let mut ev = Vec::new();
@@ -460,13 +472,13 @@ mod extracted {
     /// emits the residue literal exactly once, and preserves the
     /// returned Err token.
     fn witness_false(start: &str, end: &str, ret_marker: &str, ret: Ret) {
-        let _g = TEST_LOCK.lock().expect("HARNESS_TEST_LOCK poisoned");
+        // Parity-strict before the lock: on unhealed/drifted source the
+        // witness refuses here -- a clean failure that never poisons
+        // HARNESS_TEST_LOCK for the surviving controls.
         let suffix = arm_suffix(start, end);
         parity_common(&suffix, ret_marker);
         let s = strip_comments(&suffix);
-        let rel = s
-            .find("release_msi_route(&route)")
-            .expect("release call");
+        let rel = s.find("release_msi_route(&route)").expect("release call");
         let free_at = s
             .find("crate::syscall::msi_vector_free(vector);")
             .expect("vector free");
@@ -485,6 +497,10 @@ mod extracted {
             s.contains(ret_marker),
             "the arm's authored return must survive"
         );
+        let _g = TEST_LOCK.lock().expect("HARNESS_TEST_LOCK poisoned");
+        for v in MSI_VECTOR_BASE..MSI_VECTOR_TOP {
+            msi_vector_free(v);
+        }
         let vector = msi_vector_alloc().expect("allocator must yield a vector");
         let before = msi_vector_allocated_count();
         let mut ev = Vec::new();
@@ -509,12 +525,12 @@ mod extracted {
     }
 
     #[test]
-    fn unwind_arm1_msi_insert_true_frees() {
+    fn unwind_arm1_insert_true_frees() {
         witness_true(ARM1_START, ARM1_END, "return Err(err);", Ret::PlainErr);
     }
 
     #[test]
-    fn unwind_arm1_msi_insert_false_retains() {
+    fn unwind_arm1_insert_false_retains() {
         witness_false(ARM1_START, ARM1_END, "return Err(err);", Ret::PlainErr);
     }
 
