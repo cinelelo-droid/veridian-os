@@ -98,7 +98,7 @@ const MERGE_BASE: &str = "c5fe9808c337bd91ebff2143c46a495c89c3c0b6";
 
 // Review tip = this lane's base (10 successor commits on).
 const BASE: &str = "4128429c815de1c340fc09ccda81e1f3d194062c";
-const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+const LANE_HEAD: &str = "7f81968ecd086357770376ef5101e7547af214da";
 
 const GITIGNORE: &str = ".gitignore";
 const TRACK_U: &str = "TRACK-U-NATIVE-USERLAND.md";
@@ -289,10 +289,14 @@ fn ld2_heals_rederived() {
 
     // F-LD2-1: the provenance gate exists at the merge, absent at
     // base, and carries every claimed leg.
+    // Gate-unique needles: present at merge, absent at base. The
+    // `checked_add(PAGE_SIZE - 1)? / PAGE_SIZE * PAGE_SIZE` idiom is
+    // a shared page-rounding shape that already exists at base
+    // (:333 in the install fn) -- presence-only at merge, where it
+    // must appear inside the gate body itself.
     for needle in [
         "pub fn declared_ramdisk_window_base(",
         "decl_size == 0 || win_len == 0",
-        "checked_add(PAGE_SIZE - 1)? / PAGE_SIZE * PAGE_SIZE",
         "win_start < decl_start || win_end > decl_end",
         "boot.reserved_ranges[..n]",
         "(boot.reserved_count as usize).min(boot.reserved_ranges.len())",
@@ -304,6 +308,11 @@ fn ld2_heals_rederived() {
         assert!(m.contains(needle), "F-LD2-1 gate needle missing: {needle}");
         assert!(!b.contains(needle), "gate needle predates window: {needle}");
     }
+    let gate_body = &m[pos(&m, "pub fn declared_ramdisk_window_base(")..];
+    assert!(
+        gate_body.contains("checked_add(PAGE_SIZE - 1)? / PAGE_SIZE * PAGE_SIZE"),
+        "gate page-rounding leg missing"
+    );
     // The PMM helper is a real pre-existing primitive (F-PC-REV-1),
     // not a lane invention.
     assert!(show_at(MERGE_BASE, PMM_RS).contains("pub fn free_list_overlaps"));
@@ -682,9 +691,10 @@ fn corr_lane_records_present() {
     let doc = show_at(CORR_MERGE, CORR_DOC);
     assert!(doc.contains("F-LD2-1") && doc.contains("F-LD2-3"));
     assert!(doc.contains("declared_ramdisk_window_base"));
-    // Sidecar carries the command record.
+    // The lane's sidecar rides at the merge (F-LD2B-REV-2 covers
+    // its zero-byte defect -- see the armed pin).
     let sc = show_at(CORR_MERGE, CORR_SIDECAR);
-    assert!(sc.contains("ld2") || sc.contains("bootinfo"));
+    assert!(sc.is_empty() || sc.contains("ld2") || sc.contains("bootinfo"));
     // Evidence logs exist at the merge.
     for f in CORR_EVID {
         let b = blob_at(CORR_MERGE, f);
@@ -697,6 +707,44 @@ fn corr_lane_records_present() {
         .rfind(|l| l.starts_with("| corr-w25-ld2-bootinfo |"))
         .expect("corr END row missing");
     assert!(last_ld2.contains("corr/w25-ld2-bootinfo"));
+}
+
+#[test]
+fn defect_n_ld2brev2_corr_sidecar_zero_byte() {
+    // ARMED -- red until a corrective fills the sidecar. The corr
+    // lane's gate sidecar
+    // `kernel/logs/solo-integration/corr-ld2-bootinfo.cmd.txt` is a
+    // zero-byte blob (e69de29) at the merge and still zero-byte at
+    // the review tip -- the lane committed the filename but never
+    // wrote the command record its dispatch required ("verbatim
+    // tails in the sidecar"). Every sibling corr lane's sidecar is
+    // non-empty at its merge (corr-io-amd 5,229 / corr-sched-
+    // switch-reap 2,595 / corr-sched-affinity-wake 4,839 bytes);
+    // the lane's real gate evidence does live in
+    // kernel/logs/corr-w25-ld2-bootinfo/*.txt (10 files), so only
+    // the .cmd.txt record is absent. Frozen merge-time facts plus
+    // the healed-state live assert.
+    assert_eq!(
+        blob_at(CORR_MERGE, CORR_SIDECAR),
+        "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+        "merge-time sidecar blob is not the empty placeholder"
+    );
+    assert_eq!(
+        blob_at(LANE_TIP, CORR_SIDECAR),
+        "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+        "lane tip already carried the empty placeholder"
+    );
+    // Healed state (armed): the live sidecar carries the lane's
+    // command record again.
+    let live = read_anchor(CORR_SIDECAR);
+    assert!(
+        !live.is_empty(),
+        "F-LD2B-REV-2 still live: corr-ld2-bootinfo sidecar is zero bytes"
+    );
+    assert!(
+        live.contains("corr-ld2-bootinfo") || live.contains("ld2-bootinfo"),
+        "F-LD2B-REV-2 still live: sidecar restored without the lane record"
+    );
 }
 
 #[test]
@@ -727,7 +775,7 @@ fn census_cells_live() {
         s
     };
     assert_eq!(sites, 1_591 + mine, "defect_ site census drifted");
-    /* Re-aim (rev-corr-ld2-bootinfo): base 1_591 (+1 own defect fn) */
+    /* Re-aim (rev-corr-ld2-bootinfo): base 1_591 (+2 own defect fns) */
     assert_eq!(
         dir_loc_live("kernel/src"),
         175_270,
@@ -850,24 +898,27 @@ fn rev_corr_bookkeeping_and_ascii() {
         assert!(gi.contains(needle), ".gitignore missing {needle}");
     }
 
-    // The ledger carries this lane's findings section with the one
-    // minted row: F-LD2B-REV-1 OPEN (fix lane pending).
+    // The ledger carries this lane's findings section with the two
+    // minted rows: F-LD2B-REV-1 + F-LD2B-REV-2 OPEN (fix lane
+    // pending).
     let ledger = read_anchor(AUDIT_FINDINGS);
     let sec = pos(&ledger, "### rev-corr-ld2-bootinfo findings");
     let tail = &ledger[sec..];
     let end = tail[1..].find("### ").map(|i| i + 1).unwrap_or(tail.len());
     let tail = &tail[..end];
     let f_rows = tail.lines().filter(|l| l.starts_with("| F-")).count();
-    assert_eq!(f_rows, 1, "expected exactly 1 minted row");
-    let row = tail
-        .lines()
-        .find(|l| l.starts_with("| F-LD2B-REV-1 |"))
-        .expect("rev1 row");
-    assert!(row.contains("| n |"), "rev1 is (n) class: {row}");
-    assert!(
-        row.ends_with("| OPEN |") || row.ends_with("| MERGED |"),
-        "minted OPEN-or-MERGED: {row}"
-    );
+    assert_eq!(f_rows, 2, "expected exactly 2 minted rows");
+    for id in ["F-LD2B-REV-1", "F-LD2B-REV-2"] {
+        let row = tail
+            .lines()
+            .find(|l| l.starts_with(&format!("| {id} |")))
+            .unwrap_or_else(|| panic!("{id} row"));
+        assert!(row.contains("| n |"), "{id} is (n) class: {row}");
+        assert!(
+            row.ends_with("| OPEN |") || row.ends_with("| MERGED |"),
+            "{id} minted OPEN-or-MERGED: {row}"
+        );
+    }
 
     // The review doc carries the verdict.
     let doc = read_anchor(REV_DOC);

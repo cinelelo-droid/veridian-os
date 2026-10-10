@@ -31240,7 +31240,7 @@ pub mod r_rev_corr_sched_switch_reap;
 // `c5fe9808c` = lane-fused tip; single-parent integrator heal
 // `3a11400e5` on top), reviewed at merged tip `4128429c8` (10
 // successor commits on: PRs #835-#839 + #842/#843). VERDICT:
-// SOUND -- 0c/0M/0m/1n. P1->M kernel/src exactly {loader/mod.rs,
+// SOUND -- 0c/0M/0m/2n. P1->M kernel/src exactly {loader/mod.rs,
 // main.rs} (+137 net); L->M kernel/src EMPTY (lane fused the
 // tip); heal blobs byte-identical L==M. F-LD2-1 gate
 // `declared_ramdisk_window_base` :127-175 re-derived (declared-
@@ -31253,11 +31253,13 @@ pub mod r_rev_corr_sched_switch_reap;
 // defect_ld2_2/4/5 armed. Disclosures honest (F-LD2-1/3 MERGED,
 // addendum CLOSED rows + header intact, census exact at merge
 // rows 1_248 / decls 1_462 / sites 1_569 / dir_loc 174_942 /
-// u31 250,174_941,836,171 / loader 1_278). One finding:
+// u31 250,174_941,836,171 / loader 1_278). Two findings:
 // F-LD2B-REV-1 (n, heal commit's re-aim substitution corrupted
 // the comment chain across ~31 pins -- nested self-referential
-// entries + 27 falsified vcpu-lifecycle-order deltas; comment-
-// only, armed expected-red). Review doc
+// entries + 27 falsified vcpu-lifecycle-order deltas) +
+// F-LD2B-REV-2 (n, corr sidecar committed zero-byte at merge,
+// still empty at tip); comment/records-only, armed
+// expected-red. Review doc
 // docs/tracku/REV_CORR_LD2_BOOTINFO.md; sidecar
 // kernel/logs/solo-integration/rev-corr-ld2-bootinfo.cmd.txt;
 // evidence kernel/logs/rev-corr-ld2-bootinfo/; TRACK-U +1

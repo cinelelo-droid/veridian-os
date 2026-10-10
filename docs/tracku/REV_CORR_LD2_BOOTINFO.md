@@ -31,7 +31,7 @@ heals `4128429c8` (PR #843). Corr doc
 `kernel/logs/solo-integration/rev-corr-ld2-bootinfo.cmd.txt`;
 evidence `kernel/logs/rev-corr-ld2-bootinfo/`.
 
-## VERDICT: SOUND -- 0c/0M/0m/1n
+## VERDICT: SOUND -- 0c/0M/0m/2n
 
 Both claimed heals re-derive clean and are new in-window. The union
 is a real two-parent merge; its first-parent->merge kernel/src
@@ -43,10 +43,11 @@ single-parent integrator heal `3a11400e5` touched zero production
 bytes (kernel/tests pin re-aims + the AUDIT_FINDINGS flips only).
 Union junctions drop zero content lines on .gitignore and TRACK-U;
 the `^(<{7}|>{7}|\|{7})` marker scan is empty across every file the
-window touched. One (n) finding is minted on the merged records --
-the heal commit's re-aim substitution corrupted re-aim chain
-comments across ~31 pin files (F-LD2B-REV-1, comment-only, armed
-red until repaired).
+window touched. Two (n) findings are minted on the merged records
+-- the heal commit's re-aim substitution corrupted re-aim chain
+comments across ~31 pin files (F-LD2B-REV-1), and the corr lane's
+sidecar is a zero-byte placeholder (F-LD2B-REV-2); both
+comment/records-only, armed red until repaired.
 
 ### F-LD2-1 -- re-derived REAL
 
@@ -170,6 +171,20 @@ review tip. Recorded OPEN / fix lane pending; defect pin
 `defect_n_ld2brev1_reaim_chain_corrupted` armed red until a
 corrective repairs the chain comments.
 
+### Finding F-LD2B-REV-2 (n, OPEN)
+
+The corr lane's gate sidecar
+`kernel/logs/solo-integration/corr-ld2-bootinfo.cmd.txt` is a
+zero-byte blob (`e69de29`) at the merge -- committed by the lane's
+`99fcf5d98` records commit and never filled anywhere in history --
+and still zero-byte at the review tip. Sibling corr sidecars carry
+2.5-5.3 KB at their merges; the lane's real gate evidence lives
+under `kernel/logs/corr-w25-ld2-bootinfo/` (10 files), so the
+defect is confined to the .cmd.txt record itself. Recorded OPEN /
+fix lane pending; defect pin
+`defect_n_ld2brev2_corr_sidecar_zero_byte` armed red until a
+corrective writes the sidecar content.
+
 ### Ambient reds (frozen-literal drift, not findings)
 
 Armed `defect_ld2_2/4/5` reds expected by contract. Pin-point
@@ -185,8 +200,10 @@ Pre-existing conflict-marker damage in
 
 - `cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt>
   cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml
-  --lib r_rev_corr_ld2_bootinfo` -- 12/13 green;
-  `defect_n_ld2brev1_reaim_chain_corrupted` red as designed (armed).
+  --lib r_rev_corr_ld2_bootinfo` -- 12/14 green;
+  `defect_n_ld2brev1_reaim_chain_corrupted` +
+  `defect_n_ld2brev2_corr_sidecar_zero_byte` red as designed
+  (armed).
 - `bash tools/check-abi-freeze.sh` PASS (zero kernel/src bytes).
 - `rustfmt --edition 2021` on the pin file only; US-ASCII on all
   authored records.
