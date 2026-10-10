@@ -53,7 +53,7 @@ mod tests {
     /// lane window `LANE_FORK..LANE_HEAD`, never a moving HEAD or a
     /// merge-base. Frozen to this lane's records-commit sha at the
     /// freeze commit.
-    const LANE_HEAD: &str = "PENDING-RECORDS-COMMIT";
+    const LANE_HEAD: &str = "7b9fe3ca4";
     /// The integration tip this lane branched off --
     /// `wave1/integration` at dispatch (`038c3c489`, already
     /// carrying the rev-corr-lsr-doccell merge).
