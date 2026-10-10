@@ -3412,7 +3412,6 @@ kernel/logs/w13-virtio-rng/**/target/
 # rev-w25-fix-vmx-worldswitch sidecar rides kernel/logs/
 # solo-integration/ (bare filename negation)
 !kernel/logs/solo-integration/rev-w25-fix-vmx-worldswitch.cmd.txt
-
 # fix-w25-cap-lifecycle evidence + sidecar
 !kernel/logs/fix-w25-cap-lifecycle/**/*.{log,txt}
 !kernel/logs/fix-w25-cap-lifecycle/**/*.log
@@ -3427,6 +3426,16 @@ kernel/logs/w13-virtio-rng/**/target/
 # audit-ipc-threads sidecar rides kernel/logs/
 # solo-integration/ (bare filename negation)
 !kernel/logs/solo-integration/audit-ipc-threads.cmd.txt
+# corr-w25-fix-vmx-worldswitch-rev evidence dir (the corrective
+# closing the rev-w25-fix-vmx-worldswitch findings); brace line
+# kept verbatim for the sibling convention, unbraced twins carry
+# the real negation on git 2.34.1:
+!kernel/logs/corr-w25-fix-vmx-worldswitch-rev/**/*.{log,txt}
+!kernel/logs/corr-w25-fix-vmx-worldswitch-rev/**/*.log
+!kernel/logs/corr-w25-fix-vmx-worldswitch-rev/**/*.txt
+# corr-w25-fix-vmx-worldswitch-rev sidecar rides kernel/logs/
+# solo-integration/ (bare filename negation)
+!kernel/logs/solo-integration/corr-w25-fix-vmx-worldswitch-rev.cmd.txt
 
 # corr-fix-pmm-cdt-rev evidence + sidecar (brace + unbraced twins --
 # git 2.34.1 does not expand {log,txt} here, so both forms ride)

@@ -510,13 +510,13 @@ mod tests {
         let tracker = read_anchor(TRACKER);
         let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
         assert_eq!(
-            rows, 1_214,
+            rows, 1_215,
             "TRACK-U row census drifted -- Re-aim (corr-w25-fix-pmm-cdt-rev): +1 corr row over union tip"
         );
         let lib = read_anchor(LIB_RS);
         let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
         assert_eq!(
-            decls, 1_427,
+            decls, 1_428,
             "lib.rs decl census drifted -- Re-aim (corr-w25-fix-pmm-cdt-rev): +1 corr decl over union tip"
         );
         let mut sites = 0usize;
@@ -539,12 +539,12 @@ mod tests {
         );
         assert_eq!(
             sites,
-            1_406 + mine,
+            1_409 + mine,
             "defect-site census drifted -- Re-aim (corr-w25-fix-pmm-cdt-rev): union tip"
         );
         let loc = dir_loc(&repo_root().join("kernel/src"));
         assert_eq!(
-            loc, 173_183,
+            loc, 173_341,
             "kernel/src loc census drifted -- Re-aim (corr-w25-fix-pmm-cdt-rev): heal text over union tip"
         );
     }

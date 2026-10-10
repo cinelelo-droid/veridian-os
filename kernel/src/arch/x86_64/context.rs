@@ -434,6 +434,77 @@ unsafe fn xsave_enabled_mask() -> Option<u64> {
     }
 }
 
+/// corr-w25-fix-vmx-worldswitch-rev (F-VWS-REV-2): the live XCR0 the
+/// xsave consumers below run under -- the same probe
+/// `xsave_enabled_mask` applies (CPUID xsave + CR4.OSXSAVE), exposed so
+/// the world-switch windows can pin the host mask around a guest
+/// slice. `None` when xsave is not live; a guest `xsetbv` is equally
+/// dead there, so `None` round-trips to a no-op.
+#[inline]
+pub unsafe fn xcr0() -> Option<u64> {
+    unsafe { xsave_enabled_mask() }
+}
+
+/// Write XCR0 via `xsetbv` -- callers pass a mask captured under
+/// `xcr0()` (never an invented value), so the write is always
+/// hardware-consistent.
+#[inline]
+pub unsafe fn xcr0_write(mask: u64) {
+    unsafe {
+        core::arch::x86_64::_xsetbv(0, mask);
+    }
+}
+
+/// corr-w25-fix-vmx-worldswitch-rev (F-VWS-REV-2): the live PKRU when
+/// the host can lawfully touch it -- CPUID PKU support AND CR4.PKE
+/// armed (`rdpkru`/`wrpkru` #UD with PKE clear, and a PKE=0 host
+/// ignores the register entirely). `None` on either leg; a guest
+/// `wrpkru` program is then inert for every host consumer.
+#[inline]
+pub unsafe fn pkru() -> Option<u32> {
+    unsafe {
+        let res7 = core::arch::x86_64::__cpuid_count(7, 0);
+        if res7.ecx & (1 << 3) == 0 {
+            return None;
+        }
+        let mut cr4: u64;
+        core::arch::asm!("mov {}, cr4", out(reg) cr4, options(nomem, nostack));
+        if cr4 & (1 << 22) == 0 {
+            return None;
+        }
+        // `rdpkru` wants ecx=0 and answers EAX=PKRU, EDX=0.
+        let value: u32;
+        core::arch::asm!(
+            "rdpkru",
+            in("ecx") 0u32,
+            out("eax") value,
+            out("edx") _,
+            options(nomem, nostack),
+        );
+        Some(value)
+    }
+}
+
+/// Restore PKRU -- writes only under the same PKU+PKE gate `pkru()`
+/// applies, so a `None` capture round-trips to a no-op and the helper
+/// never faults on a PKE-clear host.
+#[inline]
+pub unsafe fn pkru_write(value: u32) {
+    unsafe {
+        if pkru().is_none() {
+            return;
+        }
+        // `wrpkru` takes EAX=value with ECX=EDX=0 (else #GP).
+        core::arch::asm!(
+            "wrpkru",
+            in("eax") value,
+            in("ecx") 0u32,
+            in("edx") 0u32,
+            options(nomem, nostack),
+        );
+    }
+}
+
 /// Save FPU state to buffer.
 #[inline]
 // SAFETY: contract -- `state` names a live FpuState save area under the FPU gate.
