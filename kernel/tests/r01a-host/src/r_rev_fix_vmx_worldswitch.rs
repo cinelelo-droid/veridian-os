@@ -609,13 +609,13 @@ mod tests {
         let tracker = read_anchor(TRACKER);
         let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
         assert_eq!(
-            rows, 1_211,
+            rows, 1_214,
             "TRACK-U row census drifted -- Re-aim (corr-w25-fix-vmx-worldswitch-rev): +1 corr row"
         );
         let lib = read_anchor(LIB_RS);
         let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
         assert_eq!(
-            decls, 1_424,
+            decls, 1_427,
             "lib.rs decl census drifted -- Re-aim (corr-w25-fix-vmx-worldswitch-rev): +1 corr decl"
         );
         let mut sites = 0usize;
@@ -636,10 +636,14 @@ mod tests {
             mine, 6,
             "3 defect pins + 3 self-referential needles/comments in this file"
         );
-        assert_eq!(sites, 1_398 + mine, "defect-site census drifted");
+        assert_eq!(
+            sites,
+            1_408 + mine,
+            "defect-site census drifted -- Re-aim (corr-w25-fix-vmx-worldswitch-rev): +3 corr pin sites + audit-ipc pin's 7 + fix-cap's 0"
+        );
         let loc = dir_loc(&repo_root().join("kernel/src"));
         assert_eq!(
-            loc, 172_843,
+            loc, 173_098,
             "kernel/src loc census drifted -- Re-aim (corr-w25-fix-vmx-worldswitch-rev): corr heal text"
         );
     }

@@ -39,6 +39,7 @@
 //!   the carrier exercises), post-launch edits are the named §9.5
 //!   bound (KI-6's record).
 
+use crate::arch::x86_64::context;
 use crate::arch::x86_64::vmx;
 use crate::vm::{
     GmemBackendState, GuestMemoryObject, VmBackendState, VmExit, VmmError, VmxExitRecord,
@@ -1042,9 +1043,28 @@ pub(crate) fn vcpu_run(
             vmx::write_cr2(guest_cr2.unwrap_or(0));
             let host_debug_regs = vmx::save_debug_regs();
             vmx::restore_debug_regs(&regs.guest_debug_regs);
+            // corr-w25-fix-vmx-worldswitch-rev (F-VWS-REV-2): host
+            // XCR0/PKRU pinned -- the guest runs under the
+            // host-provisioned pair and the host pair is restored
+            // first post-exit, so a guest xsetbv/wrpkru program never
+            // reaches the host xsave/xrstor consumers.
+            let host_xcr0 = context::xcr0();
+            let host_pkru = context::pkru();
+            if let Some(mask) = host_xcr0 {
+                context::xcr0_write(mask);
+            }
+            if let Some(value) = host_pkru {
+                context::pkru_write(value);
+            }
             vmx::fxsave_vcpu(regs.host_xstate.0.as_mut_ptr() as *mut u8);
             vmx::fxrstor_vcpu(regs.guest_xstate.0.as_ptr() as *const u8);
             let status = vmx::vmlaunch_entry(&regs.frame);
+            if let Some(mask) = host_xcr0 {
+                context::xcr0_write(mask);
+            }
+            if let Some(value) = host_pkru {
+                context::pkru_write(value);
+            }
             vmx::fxsave_vcpu(regs.guest_xstate.0.as_mut_ptr() as *mut u8);
             vmx::fxrstor_vcpu(regs.host_xstate.0.as_ptr() as *const u8);
             regs.guest_debug_regs = vmx::save_debug_regs();
@@ -1066,9 +1086,25 @@ pub(crate) fn vcpu_run(
             vmx::write_cr2(guest_cr2.unwrap_or(0));
             let host_debug_regs = vmx::save_debug_regs();
             vmx::restore_debug_regs(&regs.guest_debug_regs);
+            // corr-w25-fix-vmx-worldswitch-rev (F-VWS-REV-2): host
+            // XCR0/PKRU pinned -- same contract as the launch leg.
+            let host_xcr0 = context::xcr0();
+            let host_pkru = context::pkru();
+            if let Some(mask) = host_xcr0 {
+                context::xcr0_write(mask);
+            }
+            if let Some(value) = host_pkru {
+                context::pkru_write(value);
+            }
             vmx::fxsave_vcpu(regs.host_xstate.0.as_mut_ptr() as *mut u8);
             vmx::fxrstor_vcpu(regs.guest_xstate.0.as_ptr() as *const u8);
             let status = vmx::vmresume_entry(&regs.frame);
+            if let Some(mask) = host_xcr0 {
+                context::xcr0_write(mask);
+            }
+            if let Some(value) = host_pkru {
+                context::pkru_write(value);
+            }
             vmx::fxsave_vcpu(regs.guest_xstate.0.as_mut_ptr() as *mut u8);
             vmx::fxrstor_vcpu(regs.host_xstate.0.as_ptr() as *const u8);
             regs.guest_debug_regs = vmx::save_debug_regs();

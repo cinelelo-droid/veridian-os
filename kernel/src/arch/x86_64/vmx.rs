@@ -1755,6 +1755,15 @@ pub(crate) fn configure_vmcs_execution_controls(
         // fix-w25-vmx-worldswitch (F-VWS-7): unique per-VMCS VPID --
         // never the hardcoded 1, so tags never alias across VMCSs.
         vmwrite_checked(VMCS_VPID, vpid, "vpid")?;
+        // corr-w25-fix-vmx-worldswitch-rev (F-VWS-REV-1): the host CR3
+        // written inside the first_entry-only
+        // `configure_vmcs_host_state` ages out the moment the
+        // scheduler's per-thread `mov cr3, pending.new_vspace` arms a
+        // divergent-vspace caller -- this author runs EVERY entry, so
+        // one vmwrite keeps the exit-side host tables the caller's
+        // own (kernel-half maps are shared; the user half is the
+        // caller's).
+        vmwrite_checked(VMCS_HOST_CR3, read_cr3(), "host_cr3")?;
     }
     // W7 (linux-guest-init): this whole controls block is rewritten on
     // every resume, so the IA-32e entry-control bit `emulate_cr0_write`
@@ -2401,7 +2410,11 @@ pub(crate) unsafe fn restore_debug_regs(regs: &DebugRegs) {
 /// fix-w25-vmx-worldswitch (F-VWS-3): legacy FXSAVE into a 512-byte
 /// 16-aligned image -- the codebase carries no XSAVE feature bit
 /// yet, so the switch covers the FXSAVE footprint (x87/MMX/XMM0-15
-/// + MXCSR); XCR0/PKRU state is a disclosed residual.
+/// + MXCSR). corr-w25-fix-vmx-worldswitch-rev (F-VWS-REV-2): the
+/// XCR0/PKRU registers the footprint can't carry are pinned
+/// host-side by the run arm's windows (context::xcr0/pkru pair
+/// restored post-exit); guest-side programs stay per-slice -- a
+/// bounded residual, disclosed.
 pub(crate) unsafe fn fxsave_vcpu(image: *mut u8) {
     // SAFETY: `fxsave64` writes the 512-byte region `image` names -- alignment is a caller contract.
     unsafe {
