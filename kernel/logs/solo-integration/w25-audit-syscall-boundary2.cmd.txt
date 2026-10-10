@@ -38,3 +38,25 @@ targeted lane pin above plus window_diff_is_records_only (records-only
 window, no production bytes touched) is the honest gate for a
 records-only audit. Ambient failures in sibling lanes are not caused
 by this window.
+
+--- amendment r1 (integrator review): merge 799ba63ef unions + census re-aim + pin re-aims + F-SB2-4 mint + full coverage matrix ---
+merge commit 80a5119fe (unions .gitignore/TRACK-U/AUDIT_FINDINGS/lib.rs; zero lines dropped; TRACK-U 1254 rows)
+amendment commit 6482d4012 + verdict-needle fix
+
+gate 1 re-run (merged tip + amendment):
+  9 passed; 4 failed; 0 ignored; 15354 filtered out
+expected-reds (all four proved defects, asserting healed shapes):
+  defect_sb2_1_reap_evict_lacks_route_identity ... FAILED (comparator clause + INTx leg)
+  defect_sb2_2_irq_ack_consult_act_toctou ....... FAILED (serialized BOUND_INTERRUPTS revalidation)
+  defect_sb2_3_orphan_queue_doc_stale_isr_claim . FAILED (stale ISR producer doc)
+  defect_sb2_4_verdict_discard_vector_free ...... FAILED (2 discard sites, unconditional free)
+greens: audit_doc_exists_and_pins_sha, findings_rows_present,
+  defective_sites_verbatim_at_pin, honest_negatives_hold,
+  lexical_spine_recount, census_re_derived_at_pin_point,
+  window_diff_is_records_only, lane_records_admitted, added_files_ascii
+
+gate 2 re-run: rustfmt --edition 2021 --check own pin -> clean (exit 0)
+gate 3 re-run: bash tools/check-abi-freeze.sh ->
+  PASS: no manifest-touching commits since latest gated manifest commit 2b8d92b20bbd -- provenance walk empty
+  PASS: frozen surface identical to committed manifest (regen provenance verified)
+  (historic FAIL wording at 240cc1078e09 in earlier stdout was repair-PASS'd, exit0 -- not lane-induced)

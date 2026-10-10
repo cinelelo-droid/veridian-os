@@ -17,7 +17,7 @@
 //!     telemetry page, with shared/src/syscall_abi.rs as the selector/
 //!     error mirror -- 6 files, 13,980 lines deep-walked; cap/space,
 //!     sched, usercopy, iommu and vm callees traced read-only.
-//!   * Verdicts: 0c / 1M / 0m / 2n -- F-SB2-1 (M)
+//!   * Verdicts: 0c / 1M / 0m / 3n -- F-SB2-1 (M)
 //!     reap_dead_bound_interrupts' evict predicate drops the route
 //!     identity the class2-r3 heal added to the sibling drain sweep
 //!     (a snapshot->evict window kills a live re-minted binding and
@@ -107,7 +107,7 @@ mod tests {
         for needle in [
             "w25-audit-syscall-boundary2",
             "2fcdfc2094",
-            "0c / 1M / 0m / 2n",
+            "0c / 1M / 0m / 3n",
             "F-SB2-1",
             "F-SB2-3",
             "Honest negatives",
@@ -119,7 +119,7 @@ mod tests {
         }
     }
 
-    /// AUDIT_FINDINGS carries the lane section with all three rows
+    /// AUDIT_FINDINGS carries the lane section with all four rows
     /// recorded Status OPEN.
     #[test]
     fn findings_rows_present() {
