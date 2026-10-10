@@ -392,8 +392,9 @@ mod tests {
                 "{frozen} carries this lane's re-aim tag"
             );
         }
-        // The ledger rows carry this lane's assignee cell and stay
-        // OPEN for the integrator flip.
+        // The ledger rows carry this lane's assignee cell; the
+        // integrator flip landed at merge 8766b231b (F-PC-CORR-REV-2:
+        // this assert re-aimed OPEN -> MERGED at the merge consuming it).
         let ledger = read_anchor(LEDGER);
         for id in ["F-PC-REV-1", "F-PC-REV-2"] {
             let row = ledger
@@ -401,7 +402,7 @@ mod tests {
                 .find(|l| l.starts_with(&format!("| {id} |")))
                 .unwrap_or_else(|| panic!("{id} ledger row missing"));
             assert!(
-                row.contains(&format!("| {MARK} |")) && row.contains("OPEN"),
+                row.contains(&format!("| {MARK} |")) && row.contains("MERGED"),
                 "{id} row not updated in place: {row}"
             );
         }

@@ -1,0 +1,39 @@
+F-PC-REV-1 (m) heal re-derivation -- kernel/src/mm/pmm.rs @ 8766b231b
+=================================================================
+- free_list_contains_extent (pmm.rs:726): walks ALL colors
+  (0..self.num_colors) x ALL orders (0..MAX_ORDER) with the same
+  hop bound as the point query (hops > self.free_frames + 1 bails).
+  Hit condition: addr >= head && end <= head + block_size -- the
+  WHOLE extent must sit inside ONE listed free block. end comes
+  from addr.checked_add(size); a wrapped end returns true (fail
+  closed: a wrapped extent is "contained" only to force refusal).
+- free_list_overlaps (pmm.rs:759): same walk shape; hits on
+  addr < head + block_size && end > head (ANY partial overlap);
+  also checked_add + wrap -> true.
+- degraded_free_gate (free(), pmm.rs:~1380): BOTH coverage-missing
+  free() arms route through it:
+    arm A (no segment): if !contains && !overlaps -> refused;
+                     else degraded_free_gate called.
+    arm B (segment, uncovered block): same gate consult.
+  No uncovered path still point-queries only.
+- degraded_orders record: (base, order) pushed at
+  allocate_with_color when the allocation lands in a degraded
+  segment; removed per free once the gate ACCEPTS. Exact
+  base+order equality required for Free; mismatch -> OrderMismatch
+  (the frame is NOT freed); extent not covered by the record ->
+  Parked (frame NOT freed, not reissued). Capacity
+  MAX_DEGRADED_ORDERS=256: a full record drops the new entry,
+  bumps a `dropped` counter, and the gate refuses any extent that
+  is not in the record (fail closed, never silent overflow).
+
+F-PC-REV-2 (n) heal re-derivation -- kernel/src/cap/space.rs @ 8766b231b
+=====================================================================
+dma_domain_map (:5968-6156): ordering verified line-exact --
+frame_object_mut + dma_ref_count saturating_add retain at :6095,
+mappings.push(row) at :6138. Every post-retain Err arm unwinds
+through Self::dma_ref_dec (the floored dec with the floor
+diagnostic): domain re-resolve miss (:6115), is_full (:6126), and
+the row-build Err arm (:6133). No Err path between retain and
+push escapes without unwind. Live Self::dma_ref_dec( site census
+in space.rs = 7 (4 pre-existing + 3 unwind sites) -- which is why
+the fix pin's hard-coded 4 went merge-caused red (F-PC-CORR-REV-2).

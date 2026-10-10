@@ -3471,3 +3471,13 @@ kernel/logs/w13-virtio-rng/**/target/
 # rev-w25-fix-cap-lifecycle sidecar rides kernel/logs/
 # solo-integration/ (bare filename negation)
 !kernel/logs/solo-integration/rev-w25-fix-cap-lifecycle.cmd.txt
+
+# rev-corr-pmm-cdt evidence + sidecar (brace + unbraced twins --
+# git 2.34.1 does not expand {log,txt} here, so both forms ride)
+!kernel/logs/rev-corr-pmm-cdt/**/*.{log,txt}
+!kernel/logs/rev-corr-pmm-cdt/**/*.log
+!kernel/logs/rev-corr-pmm-cdt/**/*.txt
+# rev-corr-pmm-cdt sidecar rides kernel/logs/solo-integration/
+# (not the lane's own dir):
+!kernel/logs/solo-integration/rev-corr-pmm-cdt.cmd.txt
+
