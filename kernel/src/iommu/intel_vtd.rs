@@ -1156,8 +1156,10 @@ impl IrRegs for VtdRegs {
 /// SIRTP|IRE for the caller's later GCMD writes (desired-state
 /// register). `Ok(None)` means ECAP.IR=0: no register was written and
 /// the unit stays IR-absent, not failed — blocked domains don't need IR.
-/// `Err` means the sequence ran and failed; the unit likewise stays
-/// IR-absent and the §5.1 gate keeps refusing its devices.
+/// `Err` means the sequence ran and failed, OR the ECAP.QI capability
+/// gate refused first (F-IO-1: an IR-but-no-QI unit is refused before
+/// the table allocation and any register commit); the unit likewise
+/// stays IR-absent and the §5.1 gate keeps refusing its devices.
 #[cfg(feature = "iommu-program")]
 fn enable_unit_ir(
     manager: &mut IommuManager,
@@ -1193,6 +1195,21 @@ fn enable_unit_ir(
     if !caps.caps.interrupt_remap {
         return Ok(None);
     }
+    // M-2 (26.9): the queued-invalidation interface is required before
+    // any IRTE is programmed — IEC invalidations submit only through it.
+    // A unit with ECAP.IR but no ECAP.QI cannot flush stale interrupt
+    // routes at all, so IR stays absent rather than arming a unit whose
+    // IRTE writes could never reach the cache. F-IO-1 (corr-w25-io-irte):
+    // the refusal runs before the IRTE table allocation and any register
+    // commit — an IR-but-no-QI unit never arms hardware remapping at an
+    // orphaned all-zero table, and its pages are never minted.
+    if !ecap_qi(caps.ecap) {
+        crate::serial_println!(
+            "[IOMMU][VT-d] ECAP.QI=0 unit={} — cannot invalidate IEC; IR stays absent",
+            unit_index
+        );
+        return Err(IommuError::UnsafeToEnable);
+    }
     let size_sel =
         intel_ir::ir_table_size_sel(max_sid).ok_or(IommuError::UnsafeToEnable)?;
     let table = manager.allocate_table_block(
@@ -1208,18 +1225,6 @@ fn enable_unit_ir(
         IrEnableError::SirtpTimeout | IrEnableError::IreTimeout => IommuError::HardwareTimeout,
     })?;
 
-    // M-2 (26.9): the queued-invalidation interface is required before
-    // any IRTE is programmed — IEC invalidations submit only through it.
-    // A unit with ECAP.IR but no ECAP.QI cannot flush stale interrupt
-    // routes at all, so IR stays absent rather than arming a unit whose
-    // IRTE writes could never reach the cache.
-    if !ecap_qi(caps.ecap) {
-        crate::serial_println!(
-            "[IOMMU][VT-d] ECAP.QI=0 unit={} — cannot invalidate IEC; IR stays absent",
-            unit_index
-        );
-        return Err(IommuError::UnsafeToEnable);
-    }
     let queue_base = manager.allocate_table_page(IommuTableKind::IntelInvQueue)?;
     let status_base = manager.allocate_table_page(IommuTableKind::IntelInvStatus)?;
     regs.write64(VT_D_IQA_REG, encode_iqa(queue_base.as_u64(), 0));
