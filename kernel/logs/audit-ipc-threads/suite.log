@@ -1,0 +1,22 @@
+r_audit_ipc_threads own-module gate -- final state (post-freeze,
+post-evidence): 9 records pins green, 4 defect pins red-by-design.
+
+running 13 tests
+test r_audit_ipc_threads::tests::added_files_ascii ... ok
+test r_audit_ipc_threads::tests::audit_doc_exists_and_pins_sha ... ok
+test r_audit_ipc_threads::tests::findings_rows_present ... ok
+test r_audit_ipc_threads::tests::defective_sites_verbatim_at_pin ... ok
+test r_audit_ipc_threads::tests::lexical_spine_recount ... ok
+test r_audit_ipc_threads::tests::window_diff_is_records_only ... ok
+test r_audit_ipc_threads::tests::honest_negatives_hold ... ok
+test r_audit_ipc_threads::tests::lane_records_admitted ... ok
+test r_audit_ipc_threads::tests::census_re_derived_at_pin_point ... ok
+test r_audit_ipc_threads::tests::defect_it1_suspended_reply_waiter_phantom_resume ... FAILED
+test r_audit_ipc_threads::tests::defect_it2_reply_owed_single_slot_clobber ... FAILED
+test r_audit_ipc_threads::tests::defect_it3_pending_taken_before_notified ... FAILED
+test r_audit_ipc_threads::tests::defect_it4_pop_truncates_live_tail ... FAILED
+
+test result: FAILED. 9 passed; 4 failed; 0 ignored; 0 measured; 14820 filtered out
+
+(the 4 failures are the red-by-design defect pins asserting healed
+states for F-IT-1..4 -- they flip green only when a fix lane lands)

@@ -11634,6 +11634,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_door2", /* Re-aim (audit-door-2): this lane's pin mod admitted sorted */
         "r_audit_fault_entry", /* Re-aim (w25-audit-fault-entry): this lane's pin mod admitted sorted */
         "r_audit_ipc_endpoint", /* Re-aim (audit-ipc-endpoint): this lane's pin mod admitted sorted */
+        "r_audit_ipc_threads", /* Re-aim (w25-audit-ipc-threads): this lane's pin mod admitted sorted */
         "r_audit_irq_ipi", /* Re-aim (w25-audit-irq-ipi): this lane's pin mod admitted sorted */
         "r_audit_loader", /* Re-aim (w25-audit-loader): this lane's pin mod admitted sorted */
         "r_audit_loader_spawn", /* Re-aim (w25-audit-loader-spawn): this lane's pin mod admitted sorted */
@@ -13067,6 +13068,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-ipc-1 |",
         "| audit-ipc-endpoint |", /* Re-aim (audit-ipc-endpoint): this lane's ledger row admitted sorted */
         "| audit-ipc-endpoint-rev |", /* Re-aim (rev-w25-audit-ipc-endpoint): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| audit-ipc-threads |", /* Re-aim (w25-audit-ipc-threads): this lane's ledger row admitted sorted */
         "| audit-irq-ipi |", /* Re-aim (w25-audit-irq-ipi): this lane's ledger row admitted sorted */
         "| audit-kvcache-1 |",
         "| audit-leftover-1 |",
@@ -30460,3 +30462,14 @@ pub mod r_rev_fix_vmx_worldswitch;
 // reader carries the successor_admits hatch.
 /* Re-aim (fix-w25-cap-lifecycle): this lane's END decl */
 pub mod r_fix_w25_cap_lifecycle;
+
+// Lane w25-audit-ipc-threads: record-only deep static audit of the
+// IPC + thread-lifecycle spine at wave1/integration tip 4ece2db3b.
+// ZERO kernel/src production bytes. Audit doc
+// docs/tracku/AUDIT_IPC_THREADS.md; sidecar
+// kernel/logs/solo-integration/audit-ipc-threads.cmd.txt; evidence
+// kernel/logs/audit-ipc-threads/; TRACK-U row | audit-ipc-threads |
+// at END. Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (w25-audit-ipc-threads): this lane's END decl */
+pub mod r_audit_ipc_threads;
