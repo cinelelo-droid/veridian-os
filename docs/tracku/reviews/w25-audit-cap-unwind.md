@@ -43,16 +43,24 @@ return Err(..);
 `:5580/5585` (`insert_derived_cap` Err), `:5599/5604`
 (`ownership::bind_cap` Err).
 
-Post-F-IO-2, `release_msi_route` returning `false` covers **two**
-distinct cases: (a) owner-mismatch -- the band slot's stamped owner tag
-no longer matches (a teardown+rebind re-minted the slot): nothing is
-freed, the re-minted binding owns both slot and vector; and
-(b) unprogram/IEC-failure -- the callee freed the band slot but the
-authored IRTE is potentially still cached, and the vector stays
-reserved. In **both** cases freeing `vector` unconditionally hands a
-live-or-un-reverted vector back to the global allocator: under
-owner-mismatch the re-minted binding's vector is freed beneath it;
-under IEC-failure the vector is recycled beside a possibly-armed IRTE.
+`release_msi_route`'s `false` verdict covers **two** distinct cases:
+(a) owner-mismatch -- the band slot's stamped owner tag no longer
+matches (a teardown+rebind re-minted the slot): nothing is freed, the
+new owner keeps its slot and its own vector, and the stale route's
+`route.vector` stays reserved (this `false` path predates F-IO-2 --
+it already existed at `2227df6cf`, 2026-09-27); and
+(b) unprogram/IEC-failure -- ADDED by F-IO-2 (`9e561b689b`,
+2026-10-10): the callee freed the band slot but the authored IRTE is
+potentially still cached, and the vector stays reserved. In **both**
+cases the unconditional `msi_vector_free(vector)` frees the STALE
+route's own reserved vector back to the global allocator: under
+owner-mismatch the old vector (still associated with the state the
+callee refused to revert -- the caller holds no proof the old IRTE is
+invalid) is recycled while the callee's fail-closed contract kept it
+reserved; under IEC-failure the old vector is recycled beside a
+possibly-cached authored IRTE. (The re-minted binding's NEW vector is
+a different allocation and is not at stake here -- the hazard is the
+old vector the callee deliberately left reserved.)
 
 This is exactly the F-SB2-4 hazard class healed for the two `abi.rs`
 callers in PR #846 (`unbind_irq_lines_for_claim` +
@@ -69,16 +77,16 @@ same three arm sites (F-SD-6's `:5417/:5439/:5454`, now
 `:5554/:5580/:5599` after later growth). F-SD-6 -- MERGED via
 `corr-w25-space-doors` -- resolved the *observability* defect: the arms
 used to DISCARD the release result entirely (`let _ = release_msi_route`)
-and the heal swapped that for `if !release { serial residue }`. That
-was complete under the contract then in force. F-SB2-5 is the residual
-contract violation F-IO-2 introduced *afterwards*: `release_msi_route`
-only started returning a meaningful `false` verdict (owner-mismatch /
-IEC-failure with a possibly-cached authored IRTE) when F-IO-2 folded
-the unprogram result into the owner verdict -- so the still-
-unconditional `msi_vector_free` beside it became a live hazard the
-F-SD-6 heal never claimed to address (it logged the miss, it did not
-fail closed). F-SB2-5 does not reopen F-SD-6: observability stays
-resolved; what remains OPEN is the fail-closed vector contract.
+and the heal swapped that for `if !release { serial residue }` --
+the observability defect is resolved (MERGED, not reopened). F-SB2-5
+is the residual contract violation left beside it: `release_msi_route`
+already returned `false` on owner-mismatch before F-IO-2
+(`2227df6cf`), and F-IO-2 *extended* `false` to unprogram/IEC-failure
+with a possibly-cached authored IRTE (`9e561b689b`) -- so the still-
+unconditional `msi_vector_free` beside the residue log now sits on a
+materially wider hazard the F-SD-6 heal never claimed to address (it
+logged the miss, it did not fail closed). What remains OPEN is the
+fail-closed vector contract.
 
 **Distinct from F-SB2-4** (the two ABI callers), **F-IO-2** (the
 callee-side verdict contract itself), and class2-r2/r3 (the drain's
@@ -102,8 +110,10 @@ vs F-IO-*/F-IOMMU-* pending).
 The `false`-verdict leg inside any arm is NOT reachable on host without
 concurrency or an IEC-failure hook (none exists -- checked
 `kernel/src/iommu/intel_vtd.rs` + `mod.rs` test surface). It is covered
-lexically (healed-shape needle) plus a labeled source-extracted model
-proxy; no dynamic-IEC claim.
+lexically (healed-shape needle) plus a labeled abstract-contract
+proxy + source-site checks (it transcribes the arm contract on a
+release-bool parameter and needles the sites -- it executes no
+production/IEC path); no dynamic-IEC claim.
 
 ## Coverage matrix
 
@@ -136,7 +146,8 @@ proxy; no dynamic-IEC claim.
   the corrective lands; no `#[ignore]`, no assert relaxation.
 - Host true-release refusal tests are green controls (they prove the
   arm is *reached* and that `true` frees); the false-verdict retention
-  stays pinned by the lexical defect + labeled model proxy only.
+  stays pinned by the lexical defect + labeled abstract-contract
+  proxy only.
 
 ## Gates
 

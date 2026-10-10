@@ -29,7 +29,7 @@
 //!     that `true` frees; the `msi_insert` late-Err arm stays a
 //!     defensive/disclosed-theoretical arm under `SYS_INTERRUPT_MSI_BIND`'s
 //!     `CAP_SPACE` span; the false-verdict retention is pinned
-//!     lexically plus a labeled source-extracted model proxy -- no
+//!     lexically plus a labeled abstract-contract proxy + source-site checks -- no
 //!     dynamic-IEC claim on host.
 
 #[cfg(test)]
@@ -293,15 +293,16 @@ mod tests {
         );
     }
 
-    /// Labeled source-extracted model proxy (NO dynamic-IEC or host
-    /// false-verdict claim): the arm shape transcribed with the
+    /// Labeled abstract-contract proxy + source-site checks (NO
+    /// dynamic-IEC or host false-verdict claim): the arm contract
+    /// transcribed with the
     /// release result as a parameter -- the desired contract is
     /// release=true frees, release=false retains. The model is
     /// self-consistent (green); the production flip is owned by
     /// `defect_capunwind`'s lexical needles.
     #[test]
     fn capunwind_model_proxy_false_verdict_retains() {
-        // Source-extracted shape: residue on !release, free gated.
+        // Contract transcription: residue on !release, free gated.
         // mirrors `if !release { residue } else { free }` -- returns
         // whether the vector was freed.
         fn arm_model(release: bool) -> bool {
