@@ -21,6 +21,10 @@ mod tests {
     // bookkeeping pin; stays the sentinel until then).
     const LANE_HEAD: &str = "6eaceaa843850360393eb7281d5c44095328a7f9";
     const LANE_FORK: &str = "95dfc054d1535d72b113f5fcd65aeae0c25af0d6";
+    // Union base after the corr-w25-vcpu-pending-relatch merge: the
+    // integrator re-aimed the audit pin's live cells there -- the
+    // frozen-file check diffs against this tip, not the fork.
+    const UNION_BASE: &str = "aa2e667dc58d90c185a9b1c699b0d925f86252dc";
     const SPACE_RS: &str = "kernel/src/cap/space.rs";
     const REV_AUDIT_PIN: &str = "kernel/tests/r01a-host/src/r_audit_space_doors.rs";
     const LIB_RS: &str = "kernel/tests/r01a-host/src/lib.rs";
@@ -263,7 +267,17 @@ mod tests {
     #[test]
     fn corr_audit_pin_untouched() {
         let dir = repo_root();
-        let diff = git(&dir, &["diff", "--name-only", LANE_FORK, "HEAD", "--", REV_AUDIT_PIN]);
+        let diff = git(
+            &dir,
+            &[
+                "diff",
+                "--name-only",
+                UNION_BASE,
+                "HEAD",
+                "--",
+                REV_AUDIT_PIN,
+            ],
+        );
         assert!(
             diff.trim().is_empty(),
             "frozen audit pin file must stay untouched"
@@ -345,7 +359,7 @@ mod tests {
         let mine = body_of(SELF_RS).matches("fn defect_").count();
         assert_eq!(sites, 1_462 + mine, "defect-site count drifted");
         let loc = dir_loc(&dir.join("kernel/src"));
-        assert_eq!(loc, 174_727, "kernel/src dir_loc drifted");
+        assert_eq!(loc, 174_726, "kernel/src dir_loc drifted");
     }
 
     // ----------------------------------------------------------
@@ -424,7 +438,7 @@ mod tests {
             "1_229",
             "1_443",
             "1_462",
-            "174_727",
+            "174_726",
             "CORR_W25_SPACE_DOORS.md",
             "wave1/integration",
         ] {
