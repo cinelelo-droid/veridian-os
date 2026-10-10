@@ -409,14 +409,14 @@ fn fix_census_re_derived() {
     let tracker = read_rel(TRACKER);
     assert_eq!(
         tracker.lines().filter(|l| l.starts_with("| ")).count(),
-        1_225, /* Re-aim (merge-corr-w25-ipc-pairing): 1_224 -> 1_225 */
+        1_226, /* Re-aim (merge-corr-w25-ipc-pairing): 1_224 -> 1_225 */ /* Re-aim (merge-audit-vm-runloop): 1_225 -> 1_226 */
         /* Re-aim (merge-audit-space-doors): 1_223 -> 1_224 */
         "TRACK-U row census at lane tip"
     );
     let lib = read_rel(LIB_RS);
     assert_eq!(
         lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-        1_439, /* Re-aim (merge-corr-w25-ipc-pairing): 1_438 -> 1_439 */
+        1_440, /* Re-aim (merge-corr-w25-ipc-pairing): 1_438 -> 1_439 */ /* Re-aim (merge-audit-vm-runloop): 1_439 -> 1_440 */
         /* Re-aim (merge-audit-space-doors): 1_437 -> 1_438 */
         "pub mod declaration census at lane tip"
     );

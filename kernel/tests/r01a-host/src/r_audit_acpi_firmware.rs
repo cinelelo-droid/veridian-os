@@ -426,7 +426,7 @@ mod tests {
         let mine = read_anchor(SELF_RS).matches("fn defect_").count();
         assert_eq!(mine, 11, "8 defect pins + 3 self-referential needles");
         // Re-aim integrator post-#764: live sites + loc.
-        assert_eq!(sites, 1_305 + mine /* Re-aim integrator post-#776 */, "defect-site census drifted");
+        assert_eq!(sites, 1_447 + mine /* Re-aim (merge-audit-vm-runloop): base 1_305 -> 1_447 */ /* Re-aim integrator post-#776 */, "defect-site census drifted");
         assert_eq!(dir_loc("kernel/src"), 170_971 /* Re-aim integrator post-#778 */, "kernel/src total loc");
     }
 

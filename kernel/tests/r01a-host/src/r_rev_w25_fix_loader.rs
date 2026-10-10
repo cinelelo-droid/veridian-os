@@ -664,7 +664,7 @@ mod tests {
             }
         }
         let mine = read_anchor(SELF_RS).matches("fn defect_").count();
-        assert_eq!(sites, 1_179 + mine, "defect-site census drifted");
+        assert_eq!(sites, 1_454 + mine /* Re-aim (merge-audit-vm-runloop): base 1_179 -> 1_454 */, "defect-site census drifted");
         // kernel/src census anchors + the R0_14 total cell.
         assert_eq!(dir_loc("kernel/src"), 167_893, "kernel/src total loc");
         assert_eq!(dir_loc("kernel/src/arch"), 20_185, "arch loc");

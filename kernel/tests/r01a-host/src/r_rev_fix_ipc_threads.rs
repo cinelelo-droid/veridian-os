@@ -410,7 +410,7 @@ mod tests {
         // in the merge window (+1 this lane kept).
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
-            1_225, /* Re-aim (merge-corr-w25-ipc-pairing): 1_224 -> 1_225 */
+            1_226, /* Re-aim (merge-corr-w25-ipc-pairing): 1_224 -> 1_225 */ /* Re-aim (merge-audit-vm-runloop): 1_225 -> 1_226 */
             /* Re-aim (merge-audit-space-doors): 1_223 -> 1_224 */
             "TRACK-U row census (base 1219 + this lane's END row)"
         );
@@ -419,7 +419,7 @@ mod tests {
         // two lane decls landed in the merge window (+1 kept).
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_439, /* Re-aim (merge-corr-w25-ipc-pairing): 1_438 -> 1_439 */
+            1_440, /* Re-aim (merge-corr-w25-ipc-pairing): 1_438 -> 1_439 */ /* Re-aim (merge-audit-vm-runloop): 1_439 -> 1_440 */
             /* Re-aim (merge-audit-space-doors): 1_437 -> 1_438 */
             "pub mod decl census (base 1433 + this lane's decl)"
         );
@@ -439,7 +439,7 @@ mod tests {
         // live recount at merged tip (in-window pin landings net
         // +17 defect-fn occurrences over the lane's dispatch base).
         // Re-aim (merge-corr-w25-lsr-doccell): base 1_431 -> 1_435 (in-window pin landings)
-        assert_eq!(sites, 1_443 + mine, "defect-site census drifted"); /* Re-aim (merge-audit-space-doors): base 1_435 -> 1_443 */
+        assert_eq!(sites, 1_451 + mine /* Re-aim (merge-audit-vm-runloop): base 1_443 -> 1_451 */, "defect-site census drifted"); /* Re-aim (merge-audit-space-doors): base 1_435 -> 1_443 */
         assert_eq!(dir_loc("kernel/src"), 173_897, "kernel/src total loc"); /* Re-aim (merge-corr-w25-lsr-doccell): 173_581 -> 173_804 */
         /* Re-aim (merge-corr-w25-ipc-pairing): 173_804 -> 173_897 (+93 ipc-pairing heals) */
     }
