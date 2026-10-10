@@ -1,80 +1,127 @@
-f-vl2-2-inject-dest-gate — heal lane command log
-================================================
-Frozen BASE (tip at branch time): 7926c02b4cb20a3dd7487980437fcf5a100bf121
+f-vl2-2-inject-dest-gate — heal lane command log (receipts)
+============================================================
+Frozen refs (immutable):
+  BASE    = 7926c02b4cb20a3dd7487980437fcf5a100bf121  (tip at branch time)
+  CONTENT = 9c2c9f327e115ad4d35f3c700481dc27811e4d75  (first delivery, parent-frozen)
+  REV     = see git log -1 of this file's commit (r1 revision head)
+  current target tip at r1 time = 185e6acc2e4860c6407f970b102a93cb3b8fed83
+    (a31b80b39..185e6acc2 delta = kernel/src/sched/scheduler.rs ONLY;
+     vm.rs/cap/space.rs byte-identical -- frozen BASE stays valid)
+
 Branch: devin/1791684000-f-vl2-2-inject-dest-gate
-Production surface: kernel/src/vm.rs VmObject::inject_interrupt ONLY.
+Production surface: kernel/src/vm.rs VmObject::inject_interrupt ONLY
+(+13/-1; pending_dest consume gated to vector>=32).
 
 The defect (F-VL2-2, minted in PR #848 w25-audit-vm-lifecycle2):
-designate-kick latches `inject_dest`; the unconditional
-`pending_dest = self.take_inject_dest()` inside `inject_interrupt`
-consumed the designation on EVERY commit class, including <32
-exception-class commits that cannot deliver it. A <32 commit on an
-empty latch ate the hint; the next >=32 commit broadcast instead of
-targeting the designated slot.
+unconditional `pending_dest = self.take_inject_dest()` inside
+`inject_interrupt` consumed the designate-kick hint on EVERY commit
+class, including <32 commits that cannot deliver it; the next >=32
+commit then broadcast instead of targeting the designated slot.
 
-Heal: `pending_dest = if vector >= 32 { self.take_inject_dest() } else { None };`
-- >=32 commits consume the designation into pending_dest (unchanged).
-- <32 commits stage None and leave inject_dest latched.
-- take_inject_dest semantics, occupancy, latch shape, consume arms,
-  reset policy, door bodies: all untouched.
+Environment (literal, reproducible):
+  cd /tmp
+  RUST_MIN_STACK=16777216
+  R01A_HOST_REPO_ROOT=/tmp/vl2            (heal worktree, branch HEAD)
+  R01A_HOST_REPO_ROOT=/tmp/vl2-neg        (negative-control worktree:
+                                           BASE 7926c02b4 + uncommitted
+                                           pin copy; unconditional take)
+  R01A_HOST_REPO_ROOT=/tmp/vl2-tip-check  (bare tip worktree 7926c02b4)
+  CARGO_TARGET_DIR=/tmp/vl2-target | /tmp/vl2-neg-target | /tmp/vl2-tip-target
+  (isolated per worktree; cwd outside the repo checkout)
 
-Witnesses (r_f_vl2_2_inject_dest_gate.rs, real vcpu_kick +
-vm_inject_interrupt door bodies, ModelOnly fixtures, TEST_LOCK):
+Witness suite (serial + parallel modes):
+
+  cargo test --manifest-path /tmp/vl2/kernel/tests/r01a-host/Cargo.toml \
+    --lib r_f_vl2_2_inject_dest_gate -- --test-threads=1
+  -> test result: ok. 7 passed; 0 failed; 15416 filtered out
+
+  cargo test --manifest-path /tmp/vl2/kernel/tests/r01a-host/Cargo.toml \
+    --lib r_f_vl2_2_inject_dest_gate -- --test-threads=8
+  -> test result: ok. 7 passed; 0 failed; 15416 filtered out
+
+Exact test names (all in r_f_vl2_2_inject_dest_gate::tests):
   f_vl2_2_exception_commit_preserves_designation_then_delivers
   f_vl2_2_directed_commit_consumes_designation
   f_vl2_2_undesignated_commit_stays_broadcast
   f_vl2_2_occupied_refusal_preserves_surviving_hint
   f_vl2_2_threshold_31_preserves_32_consumes
   f_vl2_2_demotable_exception_keeps_latched_dest
-  f_vl2_2_consume_gated_on_deliverable_class (source pin)
+  f_vl2_2_consume_gated_on_deliverable_class   (source pin)
 
-Commands (cwd /tmp, RUST_MIN_STACK=16777216,
-R01A_HOST_REPO_ROOT=<wt>, CARGO_TARGET_DIR=<isolated>):
-  cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml \
-    --lib r_f_vl2_2_inject_dest_gate                       -> 7/7 PASS (head)
-  cargo test ... --lib r_f_vl2_2_inject_dest_gate \
-    -- --test-threads=1                                    -> serial same
-  per-test fresh process on negative-control WT /tmp/vl2-neg
-  (BASE 7926c02b4 = unconditional take, uncommitted):
-    exception_preserves FAIL :159 (pending_dest staged Some(0))
-    occupied_refusal     FAIL :253 (hint eaten at first <32 commit)
-    threshold_31_32      FAIL :285 (31 consumes on base)
-    consume_gated pin    FAIL :352 (gate absent on base)
-    directed_commit      PASS (control)
-    undesignated_bcast   PASS (control)
-    demotable_exception  PASS (control)
+Evidence class: real vcpu_kick + vm_inject_interrupt door bodies and
+real VmObject/VcpuObject latch cells on ModelOnly fixtures (2 real
+vCPUs; designation slot 1 via real kick cap). NOT executed: full
+syscall dispatch, run-arm consume (MODELED by `modeled_consume` with
+asserted preconditions), VMX/SVM/SMP/hardware delivery. The 31/32
+boundary is the gate's API classification (vector <32 vs >=32), not an
+architectural reserved-vector claim.
 
-Neighbor suites (fix head vs bare tip 7926c02b4, --test-threads=1):
-  r_vmm_corr                  11/11 pass
-  r_w25_vcpu_inject           14/14 pass
-  r_corr_w25_vcpu_inject       5/5  pass
-  r_w25_irq_delivery_fixes    8/1f  (irq7_designation_channel_wired
-                                   :322 — lexical record pin asserts
-                                   the healed literal; foreign owner
-                                   re-aims on integration)
-  r_w25_inj_fixes             2/5f  (f_inj_4 :234 real flip — record
-                                   pin detects the heal; :104
-                                   extractor + :329 scope fail
-                                   identically on base, preexisting)
-  r_w17_inject_starvation     8/1f  (frozen_consume :399 — identical
-                                   on base, preexisting)
-  r_rev_w17_inject_starvation 8/4f  (identical on base, preexisting)
-  r_w19_vm_reset_op          15/2f  (identical on base, preexisting)
-  r_rev_w19_vm_reset_op      12/1f  (review_bookkeeping :589 —
-                                   asserts no uncommitted production
-                                   bytes; self-heals post-commit)
-  r_ext_event_injection       2/15f (identical on base, preexisting)
-  r_deep_interrupt_audit      2/13f (identical on base, preexisting)
-  r_corr_w25_vcpu_lifecycle_order 6/3f (corr_window_scope :464 —
-                                   asserts untracked surfaces vs its
-                                   declared lane list; self-heals
-                                   post-commit)
+Negative control (worktree /tmp/vl2-neg = BASE 7926c02b4 with the
+unconditional take restored -- i.e. the unmodified base, plus an
+uncommitted copy of the pin file + its lib.rs decl; no mutation
+committed/pushed, no #[ignore], no weakened asserts):
 
-No full-host paired run: one-if heal; affected filters frozen and
-compared base-vs-head (above). Runtime door/SMP/hardware not claimed:
-witnesses run door bodies on host ModelOnly fixtures; the run-arm
-consume is replayed verbatim on the same latch cells.
+  cargo test --manifest-path /tmp/vl2-neg/kernel/tests/r01a-host/Cargo.toml \
+    --lib r_f_vl2_2_inject_dest_gate        (whole-filter run:
+    7 failed incl. TEST_LOCK poison cascades -- see per-test results)
+  per-test fresh process (precise verdicts; the shared
+  HARNESS_TEST_LOCK poisons all tests after one panic otherwise):
+  BIN=$(ls -t /tmp/vl2-neg-target/debug/deps/r01a_host_invariants-* | grep -v '\.d$' | head -1)
+  for each test t: $BIN r_f_vl2_2_inject_dest_gate::tests::$t --exact --test-threads=1
+    f_vl2_2_exception_commit_preserves_designation_then_delivers: FAILED
+      (panicked :176 -- <32 commit staged pending_dest=Some(1): the
+      unconditional take consumed the designation)
+    f_vl2_2_occupied_refusal_preserves_surviving_hint:             FAILED
+      (:270 -- hint eaten at the first <32 commit, not the refusal)
+    f_vl2_2_threshold_31_preserves_32_consumes:                    FAILED
+      (:302 -- 31 consumes the hint on base)
+    f_vl2_2_consume_gated_on_deliverable_class:                    FAILED
+      (gate absent on base)
+    f_vl2_2_directed_commit_consumes_designation:                  ok  (control)
+    f_vl2_2_undesignated_commit_stays_broadcast:                   ok  (control)
+    f_vl2_2_demotable_exception_keeps_latched_dest:                ok  (control)
 
-CI: backend suite runs 18/18 red on all current PRs with BlobNotFound
-job logs — cause UNKNOWN, not asserted ambient or preexisting; PR is
-not CI-green.
+Neighbor suites (fix head vs bare tip /tmp/vl2-tip-check, --test-threads=1):
+  r_vmm_corr                      11/11 pass   (both sides)
+  r_w25_vcpu_inject               14/14 pass   (head; base not rerun)
+  r_corr_w25_vcpu_inject           5/5  pass   (head; base not rerun)
+  r_w25_irq_delivery_fixes         8/1f  vs 9/9 base -- FLIP:
+      irq7_designation_channel_wired :322 asserts the healed literal
+      `self.irq_injection.pending_dest = self.take_inject_dest();`
+      verbatim -- foreign record pin detecting the heal; owner re-aims
+      on integration (pin untouched, disclosed).
+  r_w25_inj_fixes                  2/5f  both sides -- f_inj_4 moves
+      from the :104 extractor cascade (base) to its real :234 lexical
+      assert (head; same heal-detecting flip). :104 extractor +
+      :329 scope identical on base -- preexisting.
+  r_w17_inject_starvation          8/1f  identical base -- preexisting
+  r_rev_w17_inject_starvation      8/4f  identical base -- preexisting
+  r_w19_vm_reset_op               15/2f  identical base -- preexisting
+  r_rev_w19_vm_reset_op           12/1f -> 13/13 post-commit
+      (review_bookkeeping :589 asserts no uncommitted production
+      bytes; transient uncommitted-dirt, self-healed)
+  r_ext_event_injection            2/15f identical base -- preexisting
+  r_deep_interrupt_audit           2/13f identical base -- preexisting
+  r_corr_w25_vcpu_lifecycle_order  6/3f -> 7/2f post-commit
+      (corr_window_scope :464 asserts untracked surfaces vs its
+      declared lane list; transient, self-healed)
+
+Gates:
+  cargo check -p veridian-kernel                      -> Finished dev, warnings only (preexisting)
+  cargo check -p veridian-kernel --features iommu-program -> Finished dev, warnings only
+  rustfmt --edition 2021 --check r_f_vl2_2_inject_dest_gate.rs -> rc0
+  bash tools/check-abi-freeze.sh -> PASS (all 91 manifest-touching
+      transitions amendment-covered; frozen surface identical)
+  Production diff BASE..HEAD: kernel/src/vm.rs only (+13/-1)
+  Conflict markers ^<<<<<<<,^=======$,^>>>>>>>,^||||||| -> 0
+
+No full-host paired run: one-`if` heal; affected filters frozen and
+compared base-vs-head (above). Runtime door/SMP/hardware not claimed.
+
+CI: 18/18 jobs red incl. unrelated surfaces, all job logs BlobNotFound
+(cause UNKNOWN; not asserted ambient or preexisting; PR is not
+CI-green).
+
+Foreign pin inventory that detects this heal (owner re-aims):
+  r_w25_irq_delivery_fixes.rs:322 irq7_designation_channel_wired
+  r_w25_inj_fixes.rs:234        defect_f_inj_4_designation_commit_consumed
