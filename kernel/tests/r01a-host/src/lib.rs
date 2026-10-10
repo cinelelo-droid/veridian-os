@@ -12380,6 +12380,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_aio", /* Re-aim (rev-w25-aio): review pin mod admitted sorted */
         "r_rev_w25_audit_ipc_endpoint", /* Re-aim (rev-w25-audit-ipc-endpoint): review pin mod admitted sorted */
         "r_rev_w25_audit_mega2", /* Re-aim (rev-w25-audit-mega2): review pin mod admitted sorted */
+        "r_rev_w25_audit_pmm_cdt", /* Re-aim (rev-w25-audit-pmm-cdt): review pin mod admitted sorted */
         "r_rev_w25_blk_write_path", /* Re-aim (rev-w25-blk-write-path): review pin mod admitted sorted */
         "r_rev_w25_bpf", /* Re-aim (rev-w25-bpf): review pin mod admitted sorted */
         "r_rev_w25_broker_dropbomb", /* Re-aim (rev-w25-broker-dropbomb): review pin mod admitted sorted */
@@ -13122,6 +13123,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-pm-internals |", /* Re-aim (audit-pm-internals): this lane's ledger row admitted sorted */
         "| audit-plat-1 |",
         "| audit-pmm-cdt |", /* Re-aim (w25-audit-pmm-cdt): this lane's ledger row admitted sorted */
+        "| rev-w25-audit-pmm-cdt |", /* Re-aim (rev-w25-audit-pmm-cdt): review ledger row admitted pair-adjacent */
         "| audit-registry-2 |", /* Re-aim (audit-registry-2): this lane's ledger row admitted sorted */
         "| audit-sched-1 |",
         "| audit-sched-smp-timer |", /* Re-aim (w25-audit-sched-smp-timer): this lane's ledger row admitted sorted */
@@ -30373,3 +30375,16 @@ pub mod r_fix_w25_pmm_cdt;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (fix-w25-vmx-worldswitch): this lane's END decl */
 pub mod r_fix_w25_vmx_worldswitch;
+
+// Lane rev-w25-audit-pmm-cdt: hostile re-verification of merged PR
+// #787 (merge 9f220a464, parents e048ebb81/fe9e71048; audit lane
+// w25-audit-pmm-cdt at base 991a48ce9). RECORD-ONLY review -- zero
+// kernel/src production bytes. Review doc
+// docs/tracku/reviews/w25-audit-pmm-cdt.md; sidecar
+// kernel/logs/solo-integration/rev-w25-audit-pmm-cdt.cmd.txt;
+// evidence kernel/logs/rev-w25-audit-pmm-cdt/; TRACK-U row
+// | rev-w25-audit-pmm-cdt | seated pair-adjacent after
+// | audit-pmm-cdt |. Decl at END -- every prior END-reaching reader
+// carries the successor_admits hatch.
+/* Re-aim (rev-w25-audit-pmm-cdt): this lane's END decl */
+pub mod r_rev_w25_audit_pmm_cdt;

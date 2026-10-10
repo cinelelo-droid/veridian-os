@@ -132,7 +132,12 @@ mod tests {
             let row = format!("| F-PC-{n} |");
             let at = tail.find(&row).unwrap_or_else(|| panic!("missing {row}"));
             let line = tail[at..].lines().next().expect("row line");
-            assert!(line.ends_with("| OPEN |"), "F-PC-{n} row not OPEN: {line}");
+            // integrator heal: rows flipped OPEN -> MERGED (PR #791)
+            // when the fix landed; either honest state is admitted.
+            assert!(
+                line.ends_with("| OPEN |") || line.contains("| MERGED "),
+                "F-PC-{n} row neither OPEN nor MERGED: {line}"
+            );
         }
     }
 
@@ -142,7 +147,9 @@ mod tests {
     fn lexical_spine_recount() {
         let total: u64 = SCOPE.iter().map(|f| wc_loc(f)).sum();
         assert_eq!(SCOPE.len(), 9, "scope file count drifted");
-        assert_eq!(total, 31_532, "scope line census drifted");
+        // integrator heal: 31_692 = 31_532 + fix-w25-pmm-cdt (PR #791)
+        // heals inside this scope spine (pmm.rs + space.rs).
+        assert_eq!(total, 31_692, "scope line census drifted");
     }
 
     /// F-PC-1 (M): frees into a managed-but-uncovered segment
@@ -238,13 +245,16 @@ mod tests {
     #[test]
     fn defective_sites_verbatim_at_pin() {
         let p = read_anchor(PMM);
-        assert!(p.contains(
-            "} else if self.detector_disabled && self.free_list_contains(addr.as_u64()) {"
+        // integrator heal: the five defective literals are healed
+        // away by PR #791 (fix-w25-pmm-cdt) -- absent, not verbatim.
+        assert!(!p.contains(
+            "self.detector_disabled && self.free_list_contains(addr.as_u64())"
         ));
-        assert!(p.contains(".any(|&(s, e)| addr >= s && addr + size <= e)"));
-        assert!(p.contains(".position(|&(s, e, _)| addr >= s && addr + size <= e)"));
+        assert!(!p.contains(".any(|&(s, e)| addr >= s && addr + size <= e)"));
+        assert!(!p.contains(".position(|&(s, e, _)| addr >= s && addr + size <= e)"));
         assert!(p.contains("if self.remove_free(current_order, buddy) {"));
-        assert!(p.contains("current_addr = current_addr.min(buddy);"));
+        assert!(!p.contains("current_addr = current_addr.min(buddy);"));
+        assert!(p.contains("let merged = current_addr.min(buddy);"));
         assert!(p.contains("// No room to split: keep the segment whole."));
         assert!(p.contains(
             "pub fn free(&mut self, addr: PhysAddr, order: usize) -> Result<(), PmmError> {"
@@ -252,7 +262,10 @@ mod tests {
         assert!(p.contains("fn finalize_detector(&mut self) {"));
         assert!(p.contains("fn unmanage_range(&mut self, base: u64, size: u64) {"));
         let s = read_anchor(SPACE);
-        assert!(s.contains("frame.dma_ref_count = frame.dma_ref_count.saturating_sub(1);"));
+        // integrator heal: bare saturating decs are gone -- decs
+        // route through `dma_ref_dec` with a floor diagnostic (PR
+        // #791, F-PC-4); the saturating add arms are unchanged.
+        assert!(!s.contains("frame.dma_ref_count = frame.dma_ref_count.saturating_sub(1);"));
         assert!(s.contains("frame.dma_ref_count = frame.dma_ref_count.saturating_add(1);"));
         assert!(s.contains("fn retype_into_slot("));
         assert!(s.contains("fn revoke_cap_in_slot("));
@@ -328,13 +341,13 @@ mod tests {
         let tracker = read_anchor(TRACKER);
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
-            1_202,
+            1_208,
             "TRACK-U row census"
         );
         let lib = read_anchor(LIB);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_415,
+            1_421,
             "pub mod decl census"
         );
         let src =
@@ -349,8 +362,8 @@ mod tests {
         }
         let mine = read_anchor(SELF_RS).matches("fn defect_").count();
         assert_eq!(mine, 8, "5 defect pins + 3 self-referential needles");
-        assert_eq!(sites, 1_351 + mine, "defect-site census drifted");
-        assert_eq!(dir_loc("kernel/src"), 171_560, "kernel/src total loc");
+        assert_eq!(sites, 1_376 + mine, "defect-site census drifted");
+        assert_eq!(dir_loc("kernel/src"), 172_843, "kernel/src total loc");
     }
 
     /// Zero production bytes changed: the lane's authored window
