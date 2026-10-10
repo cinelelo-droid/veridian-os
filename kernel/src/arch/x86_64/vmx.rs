@@ -16,7 +16,7 @@ use crate::mm::address::{PhysAddr, DIRECT_MAP_OFFSET, PAGE_SIZE};
 use crate::mm::pmm::PMM;
 use crate::mm::tlb::current_cpu_index;
 use core::arch::asm;
-use core::sync::atomic::{AtomicU64, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use heapless::Vec;
 use spin::Mutex;
 
@@ -139,6 +139,17 @@ const SECONDARY_ENABLE_EPT: u32 = 1 << 1;
 const SECONDARY_ENABLE_VPID: u32 = 1 << 5;
 const SECONDARY_UNRESTRICTED_GUEST: u32 = 1 << 7;
 const VM_EXIT_HOST_ADDRESS_SPACE_SIZE: u32 = 1 << 9;
+// fix-w25-vmx-worldswitch (F-VWS-4): entry/exit MSR-load control
+// bits -- the door-authored guest EFER/PAT/DEBUGCTL shadows only
+// reach hardware through these; desired=0 left them authored in
+// the VMCS but never committed.
+const VM_EXIT_SAVE_IA32_PAT: u32 = 1 << 18;
+const VM_EXIT_LOAD_IA32_PAT: u32 = 1 << 19;
+const VM_EXIT_SAVE_IA32_EFER: u32 = 1 << 20;
+const VM_EXIT_LOAD_IA32_EFER: u32 = 1 << 21;
+const VM_ENTRY_LOAD_IA32_DEBUGCTL: u32 = 1 << 2;
+const VM_ENTRY_LOAD_IA32_PAT: u32 = 1 << 14;
+const VM_ENTRY_LOAD_IA32_EFER: u32 = 1 << 15;
 
 const EPT_CAP_4_LEVEL_WALK: u64 = 1 << 6;
 const EPT_CAP_MEMORY_TYPE_WB: u64 = 1 << 14;
@@ -262,6 +273,10 @@ const VMCS_GUEST_VMCS_LINK_POINTER: u64 = 0x2800;
 const VMCS_GUEST_DEBUGCTL: u64 = 0x2802;
 const VMCS_GUEST_PAT: u64 = 0x2804;
 pub(crate) const VMCS_GUEST_EFER: u64 = 0x2806;
+// fix-w25-vmx-worldswitch (F-VWS-4): the host MSR fields the new
+// exit-load bits commit -- authored from live host reads below.
+const VMCS_HOST_IA32_PAT: u64 = 0x2c00;
+const VMCS_HOST_IA32_EFER: u64 = 0x2c02;
 /// W4: guest PDPTR fields — the PAE page-table pointers the CPU loads
 /// at VM-entry. Under nested KVM the composed L2 runs PAE (the L0
 /// does not carry IA32e), so these must hold valid PDPE values or
@@ -416,6 +431,20 @@ pub struct Vmcs {
     /// the guest image at offset 0 and the host image at
     /// `W15_HOST_MSR_IMAGE_OFF`.
     msr_area: VmxRegion,
+    /// fix-w25-vmx-worldswitch (F-VWS-7): this VMCS's unique VPID
+    /// from the boot-time bump allocator.
+    vpid: u16,
+}
+
+/// fix-w25-vmx-worldswitch (F-VWS-7): per-VMCS VPID allocator -- a
+/// monotonic bump over the 16-bit tag space, never reused within a
+/// boot, so a retired VMCS's tag can never alias a fresh VMCS's and
+/// no INVVPID is owed on EPTP/VPID reuse. Saturation past 65,535
+/// VMCS allocations in one boot is outside this arm's envelope
+/// (page-backed objects, bounded far below).
+static NEXT_VPID: AtomicU64 = AtomicU64::new(0);
+fn vpid_alloc() -> u16 {
+    (NEXT_VPID.fetch_add(1, Ordering::Relaxed) + 1).min(0xffff) as u16
 }
 
 #[derive(Debug)]
@@ -674,12 +703,20 @@ impl Vmcs {
                 bitmap
             },
             msr_area: VmxRegion::new_zeroed("msr-swap")?,
+            vpid: vpid_alloc(),
         })
     }
 
     /// §9.6 physical address of the VMCS region (for `vmclear`).
     pub(crate) fn phys(&self) -> PhysAddr {
         self.region.phys
+    }
+
+    /// fix-w25-vmx-worldswitch (F-VWS-7): the unique VPID this VMCS
+    /// was allocated at create -- written to `VMCS_VPID` by the
+    /// execution-controls pass instead of the former hardcoded 1.
+    pub(crate) fn vpid(&self) -> u64 {
+        u64::from(self.vpid)
     }
 }
 
@@ -1545,9 +1582,30 @@ pub(crate) fn configure_vmcs_host_state(stack: &VmxRegion) -> Result<(), VmxErro
         vmwrite_checked(VMCS_HOST_TR_BASE, tr_base, "host_tr_base")?;
         vmwrite_checked(VMCS_HOST_GDTR_BASE, gdtr.base, "host_gdtr_base")?;
         vmwrite_checked(VMCS_HOST_IDTR_BASE, idtr.base, "host_idtr_base")?;
-        vmwrite_checked(VMCS_HOST_SYSENTER_CS, 0, "host_sysenter_cs")?;
-        vmwrite_checked(VMCS_HOST_SYSENTER_ESP, 0, "host_sysenter_esp")?;
-        vmwrite_checked(VMCS_HOST_SYSENTER_EIP, 0, "host_sysenter_eip")?;
+        // fix-w25-vmx-worldswitch (F-VWS-9): author the live host
+        // SYSENTER triple -- a 0 CS selector on exit would fault the
+        // first host sysenter gate. Guest sysenter values ride the
+        // W15 swap list either way.
+        vmwrite_checked(
+            VMCS_HOST_SYSENTER_CS,
+            read_msr(IA32_SYSENTER_CS),
+            "host_sysenter_cs",
+        )?;
+        vmwrite_checked(
+            VMCS_HOST_SYSENTER_ESP,
+            read_msr(IA32_SYSENTER_ESP),
+            "host_sysenter_esp",
+        )?;
+        vmwrite_checked(
+            VMCS_HOST_SYSENTER_EIP,
+            read_msr(IA32_SYSENTER_EIP),
+            "host_sysenter_eip",
+        )?;
+        // fix-w25-vmx-worldswitch (F-VWS-4): the exit-load bits armed
+        // below commit these fields on every exit -- write the live
+        // host values so the restore is the host's own state.
+        vmwrite_checked(VMCS_HOST_IA32_PAT, read_msr(IA32_PAT), "host_pat")?;
+        vmwrite_checked(VMCS_HOST_IA32_EFER, read_msr(IA32_EFER), "host_efer")?;
         vmwrite_checked(VMCS_HOST_RSP, host_rsp, "host_rsp")?;
         vmwrite_checked(VMCS_HOST_RIP, host_rip, "host_rip")?;
     }
@@ -1559,7 +1617,11 @@ pub(crate) fn configure_vmcs_host_state(stack: &VmxRegion) -> Result<(), VmxErro
     Ok(())
 }
 
-pub(crate) fn configure_vmcs_execution_controls(caps: VmxCapabilities, ept: &Ept) -> Result<(), VmxError> {
+pub(crate) fn configure_vmcs_execution_controls(
+    caps: VmxCapabilities,
+    ept: &Ept,
+    vpid: u64,
+) -> Result<(), VmxError> {
     let pin = adjust_control(
         "pinbased",
         control_msr(caps, IA32_VMX_TRUE_PINBASED_CTLS, IA32_VMX_PINBASED_CTLS),
@@ -1598,12 +1660,21 @@ pub(crate) fn configure_vmcs_execution_controls(caps: VmxCapabilities, ept: &Ept
     let exit = adjust_control(
         "vm-exit",
         control_msr(caps, IA32_VMX_TRUE_EXIT_CTLS, IA32_VMX_EXIT_CTLS),
-        VM_EXIT_HOST_ADDRESS_SPACE_SIZE,
+        VM_EXIT_HOST_ADDRESS_SPACE_SIZE
+            // fix-w25-vmx-worldswitch (F-VWS-4): commit the door's
+            // EFER/PAT shadows -- exit saves the guest values into
+            // the VMCS fields and loads the host fields back.
+            | VM_EXIT_SAVE_IA32_EFER
+            | VM_EXIT_LOAD_IA32_EFER
+            | VM_EXIT_SAVE_IA32_PAT
+            | VM_EXIT_LOAD_IA32_PAT,
     )?;
     let entry = adjust_control(
         "vm-entry",
         control_msr(caps, IA32_VMX_TRUE_ENTRY_CTLS, IA32_VMX_ENTRY_CTLS),
-        0,
+        // fix-w25-vmx-worldswitch (F-VWS-4): entry loads the guest
+        // EFER/PAT/DEBUGCTL door shadows into hardware.
+        VM_ENTRY_LOAD_IA32_EFER | VM_ENTRY_LOAD_IA32_PAT | VM_ENTRY_LOAD_IA32_DEBUGCTL,
     )?;
 
     // SAFETY: callee contract -- executing in VMX operation with a current VMCS.
@@ -1681,7 +1752,9 @@ pub(crate) fn configure_vmcs_execution_controls(caps: VmxCapabilities, ept: &Ept
         // compat-mode window before the far jump the CPU walks
         // PAE-format through the guest's 4-level tables and every
         // fetch page-faults (the real HW path TLB-hits).
-        vmwrite_checked(VMCS_VPID, 1, "vpid")?;
+        // fix-w25-vmx-worldswitch (F-VWS-7): unique per-VMCS VPID --
+        // never the hardcoded 1, so tags never alias across VMCSs.
+        vmwrite_checked(VMCS_VPID, vpid, "vpid")?;
     }
     // W7 (linux-guest-init): this whole controls block is rewritten on
     // every resume, so the IA-32e entry-control bit `emulate_cr0_write`
@@ -1791,6 +1864,12 @@ pub(crate) fn configure_vmcs_msr_swap(vmcs: &Vmcs) -> Result<(), VmxError> {
     Ok(())
 }
 
+/// fix-w25-vmx-worldswitch (F-VWS-10): debug opt-in gate for the
+/// per-exit serial record -- the handler runs in the IRQ-off window
+/// on the dedicated vmx stack, so the unconditional locked println
+/// serialized every CPU's diagnostic stream into exit latency.
+static VMX_EXIT_TRACE: AtomicBool = AtomicBool::new(false);
+
 // SAFETY: `no_mangle` -- the symbol name is the asm/firmware entry contract.
 #[unsafe(no_mangle)]
 /// #VMEXIT handler — `vmexit_stub`'s `{handler}` symbol. Reads the exit
@@ -1805,12 +1884,12 @@ pub extern "C" fn handle_vmexit(_frame: &mut VmExitFrame) -> VmExitAction {
     // restores the GPRs from this stash; VMX has no VMCS-resident GPR
     // state).
     *LAST_VMEXIT.lock() = Some((ctx, *_frame));
-    crate::serial_println!(
-        "[HYP] VM-exit reason={:#x} qual={:#x} rip={:#x} -> stop",
-        ctx.reason,
-        ctx.qualification,
-        ctx.guest_rip
-    );
+    // fix-w25-vmx-worldswitch (F-VWS-10): the per-exit serial record
+    // rides the debug gate now -- the reason-33 entry-failure dump
+    // below stays unconditional because it names the rejected field.
+    if VMX_EXIT_TRACE.load(Ordering::Relaxed) {
+        vmexit_trace(&ctx);
+    }
     // W7 (linux-guest-init): a nested entry failure reflects back as
     // reason 33 + bit31 — dump the VMCS fields the guest-state check
     // composes over so the failing one is named in the evidence.
@@ -2098,6 +2177,18 @@ struct DescriptorTablePointer {
 }
 
 // SAFETY: contract -- stores the descriptor table through a live local.
+/// fix-w25-vmx-worldswitch (F-VWS-10): the gated per-exit record --
+/// lives away from `handle_vmexit`'s head so the off-by-default
+/// posture is pin-checkable.
+fn vmexit_trace(ctx: &VmExitContext) {
+    crate::serial_println!(
+        "[HYP] VM-exit reason={:#x} qual={:#x} rip={:#x} -> stop",
+        ctx.reason,
+        ctx.qualification,
+        ctx.guest_rip
+    );
+}
+
 unsafe fn sgdt() -> DescriptorTablePointer {
     let mut ptr = DescriptorTablePointer { _limit: 0, base: 0 };
     // SAFETY: `sgdt [{}]` -- privileged op; operands/options declare the effects.
@@ -2186,6 +2277,143 @@ pub unsafe fn write_cr2(value: u64) {
     // SAFETY: `mov cr2, {}` -- privileged op; operands/options declare the effects.
     unsafe {
         asm!("mov cr2, {}", in(reg) value, options(nostack));
+    }
+}
+
+/// fix-w25-vmx-worldswitch (F-VWS-5): read the live CR2 -- the run
+/// arm saves the host's value and captures the guest's register
+/// state post-exit (a guest `mov cr2` has no intercept and lands on
+/// the live register).
+pub(crate) unsafe fn read_cr2() -> u64 {
+    let value: u64;
+    // SAFETY: `mov {}, cr2` -- privileged op; operands/options declare the effects.
+    unsafe {
+        asm!("mov {}, cr2", out(reg) value, options(nomem, nostack));
+    }
+    value
+}
+
+// fix-w25-vmx-worldswitch (F-VWS-2): DR0-DR3, DR6 and CR8 have no
+// VMCS field and no MOV-DR intercept -- they ride the live registers
+// straight through the world switch. DR7 is already covered by the
+// GUEST_DR7 VMCS field (entry loads it, exit resets to 0x400) and
+// DEBUGCTL is committed by the F-VWS-4 entry-load bit (exit clears
+// it architecturally); what remains is this explicit save/restore
+// pair swapped inside the run arm's IRQ-off window.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct DebugRegs {
+    pub dr0: u64,
+    pub dr1: u64,
+    pub dr2: u64,
+    pub dr3: u64,
+    pub dr6: u64,
+    pub cr8: u64,
+}
+
+impl DebugRegs {
+    /// Guest reset image: DR0-3=0, DR6=0xffff0ff0, CR8=0.
+    pub(crate) const fn guest_reset() -> Self {
+        Self {
+            dr0: 0,
+            dr1: 0,
+            dr2: 0,
+            dr3: 0,
+            dr6: 0xffff_0ff0,
+            cr8: 0,
+        }
+    }
+}
+
+macro_rules! dr_access {
+    ($read_fn:ident, $write_fn:ident, $dr:literal) => {
+        // SAFETY: contract -- privileged debug-register op in ring-0 context.
+        unsafe fn $read_fn() -> u64 {
+            let value: u64;
+            // SAFETY: `mov` DR -- privileged op; operands/options declare the effects.
+            unsafe {
+                asm!(concat!("mov {}, ", $dr), out(reg) value, options(nomem, nostack));
+            }
+            value
+        }
+        // SAFETY: contract -- privileged debug-register op in ring-0 context.
+        unsafe fn $write_fn(value: u64) {
+            // SAFETY: `mov` DR -- privileged op; operands/options declare the effects.
+            unsafe {
+                asm!(concat!("mov ", $dr, ", {}"), in(reg) value, options(nostack));
+            }
+        }
+    };
+}
+dr_access!(read_dr0, write_dr0, "dr0");
+dr_access!(read_dr1, write_dr1, "dr1");
+dr_access!(read_dr2, write_dr2, "dr2");
+dr_access!(read_dr3, write_dr3, "dr3");
+dr_access!(read_dr6, write_dr6, "dr6");
+
+// SAFETY: contract -- privileged task-priority-register op in ring-0 context.
+unsafe fn read_cr8() -> u64 {
+    let value: u64;
+    // SAFETY: `mov {}, cr8` -- privileged op; operands/options declare the effects.
+    unsafe {
+        asm!("mov {}, cr8", out(reg) value, options(nomem, nostack));
+    }
+    value
+}
+
+// SAFETY: contract -- privileged task-priority-register op in ring-0 context.
+unsafe fn write_cr8(value: u64) {
+    // SAFETY: `mov cr8, {}` -- privileged op; operands/options declare the effects.
+    unsafe {
+        asm!("mov cr8, {}", in(reg) value, options(nostack));
+    }
+}
+
+/// fix-w25-vmx-worldswitch (F-VWS-2): capture the live DR0-3/DR6/CR8
+/// set -- the host's pre-entry, the guest's post-exit.
+pub(crate) unsafe fn save_debug_regs() -> DebugRegs {
+    // SAFETY: callee contract -- privileged ops inside the run arm's IRQ-off window.
+    unsafe {
+        DebugRegs {
+            dr0: read_dr0(),
+            dr1: read_dr1(),
+            dr2: read_dr2(),
+            dr3: read_dr3(),
+            dr6: read_dr6(),
+            cr8: read_cr8(),
+        }
+    }
+}
+
+/// fix-w25-vmx-worldswitch (F-VWS-2): install a DR0-3/DR6/CR8 image
+/// -- the guest's pre-entry, the host's post-exit.
+pub(crate) unsafe fn restore_debug_regs(regs: &DebugRegs) {
+    // SAFETY: callee contract -- privileged ops inside the run arm's IRQ-off window.
+    unsafe {
+        write_dr0(regs.dr0);
+        write_dr1(regs.dr1);
+        write_dr2(regs.dr2);
+        write_dr3(regs.dr3);
+        write_dr6(regs.dr6);
+        write_cr8(regs.cr8);
+    }
+}
+
+/// fix-w25-vmx-worldswitch (F-VWS-3): legacy FXSAVE into a 512-byte
+/// 16-aligned image -- the codebase carries no XSAVE feature bit
+/// yet, so the switch covers the FXSAVE footprint (x87/MMX/XMM0-15
+/// + MXCSR); XCR0/PKRU state is a disclosed residual.
+pub(crate) unsafe fn fxsave_vcpu(image: *mut u8) {
+    // SAFETY: `fxsave64` writes the 512-byte region `image` names -- alignment is a caller contract.
+    unsafe {
+        asm!("fxsave64 [{}]", in(reg) image, options(nostack));
+    }
+}
+
+/// fix-w25-vmx-worldswitch (F-VWS-3): FXRSTOR mirror of `fxsave_vcpu`.
+pub(crate) unsafe fn fxrstor_vcpu(image: *const u8) {
+    // SAFETY: `fxrstor64` reads the 512-byte region `image` names -- alignment is a caller contract.
+    unsafe {
+        asm!("fxrstor64 [{}]", in(reg) image, options(nostack));
     }
 }
 

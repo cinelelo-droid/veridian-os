@@ -3367,3 +3367,13 @@ kernel/logs/w13-virtio-rng/**/target/
 # fix-w25-pmm-cdt sidecar rides kernel/logs/solo-integration/
 # (not the lane's own dir):
 !kernel/logs/solo-integration/fix-w25-pmm-cdt.cmd.txt
+
+# Lane fix-w25-vmx-worldswitch: evidence + sidecar; brace line kept
+# verbatim for the sibling convention, unbraced twins carry the
+# real negation on git 2.34.1:
+!kernel/logs/fix-w25-vmx-worldswitch/**/*.{log,txt}
+!kernel/logs/fix-w25-vmx-worldswitch/**/*.log
+!kernel/logs/fix-w25-vmx-worldswitch/**/*.txt
+# fix-w25-vmx-worldswitch sidecar rides kernel/logs/
+# solo-integration/ (bare filename negation)
+!kernel/logs/solo-integration/fix-w25-vmx-worldswitch.cmd.txt

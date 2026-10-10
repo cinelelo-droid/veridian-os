@@ -1,0 +1,23 @@
+# fix-w25-vmx-worldswitch -- paired-suite tail
+
+cargo test --lib r_fix_w25_vmx_worldswitch:
+test result: ok. 16 passed; 0 failed; 0 ignored;
+  14758 filtered out; finished in 0.09s
+
+cargo test --lib r_audit_vmx_worldswitch:
+16 passed; 3 failed (expected-red):
+- defective_sites_verbatim_at_pin (VM_EXIT_HOST_ADDRESS_
+  SPACE_SIZE, comma: desired word re-authored)
+- lexical_spine_recount (31,467 vs pinned 30,659)
+- census_re_derived_at_pin_point (TRACK-U 1,204 vs 1,203
+  + decl/defect/loc cells)
+defect_vws1..vws10 all green; honest_negatives_hold green;
+findings_rows_present green (rows stay OPEN).
+
+cargo check -p veridian-kernel --target x86_64-unknown-none:
+Finished dev profile (598 warnings baseline; 0 errors)
+--features guest-apic-bus superset: clean (0 errors)
+
+bash tools/check-abi-freeze.sh:
+PASS: all 88 manifest-touching transition(s) amendment-covered
+PASS: frozen surface identical to committed manifest

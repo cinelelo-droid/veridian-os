@@ -1,0 +1,12 @@
+# fix-w25-vmx-worldswitch -- healed-site census
+
+base b0c7baadd; lane head 902186326
+
+## production edit sites (file:line at lane tip)
+1862:    populate_hsave(hsave)?;
+446:fn vpid_alloc() -> u16 {
+1871:static VMX_EXIT_TRACE: AtomicBool = AtomicBool::new(false);
+1041:            let host_cr2 = vmx::read_cr2();
+1153:                (*vcpu).pause_pending = true;
+2073:                vmcs.sregs.author_init_image();
+463:        guest_xstate: VcpuXstateImage,

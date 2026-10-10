@@ -231,7 +231,7 @@ pub(crate) fn vcpu_run(
     // must `vmlaunch`, never `vmresume` (a launched VMCS resumes).
     let vmcs_clear = vmx::ensure_current_vmcs(vmcs)
         .map_err(|e| vmx_err_to_vmm(e, "vmcs load failed"))?;
-    vmx::configure_vmcs_execution_controls(caps, ept)
+    vmx::configure_vmcs_execution_controls(caps, ept, vmcs.vpid())
         .map_err(|e| vmx_err_to_vmm(e, "vmcs exec controls failed"))?;
     // W15 (syscall-delivery): the kernel-owned MSR machinery -- the
     // per-VMCS bitmap + swap lists live on the `Vmcs` itself, so the
@@ -1027,13 +1027,33 @@ pub(crate) fn vcpu_run(
     // entry -- lands with guest CR2 intact.
     // SAFETY: `vcpu` names the pinned live object per `vcpu_run`'s contract; `reported_pf_qual` read under the held latch.
     let guest_cr2 = unsafe { (*vcpu).reported_pf_qual };
+    // fix-w25-vmx-worldswitch (F-VWS-2/3/5): the IRQ-off window is
+    // now the full host-side world switch, not just the entry call --
+    // host CR2 saved and restored, DR0-3/DR6/CR8 swapped to the guest
+    // image and back (DR7 stays on the VMCS field path), and the
+    // FXSAVE footprint swapped to `guest_xstate`/`host_xstate`. The
+    // guest CR2 shadow is written every entry (INIT state is 0) and
+    // the live register captured back post-exit, which also tracks
+    // guest `mov cr2` writes.
     let status = if first_entry {
         // SAFETY: callee contract -- `vmlaunch_entry` asm entry; `frame` names the live exit image.
         crate::arch::x86_64::interrupts::without_interrupts(|| unsafe {
-            if let Some(cr2) = guest_cr2 {
-                vmx::write_cr2(cr2);
-            }
-            vmx::vmlaunch_entry(&regs.frame)
+            let host_cr2 = vmx::read_cr2();
+            vmx::write_cr2(guest_cr2.unwrap_or(0));
+            let host_debug_regs = vmx::save_debug_regs();
+            vmx::restore_debug_regs(&regs.guest_debug_regs);
+            vmx::fxsave_vcpu(regs.host_xstate.0.as_mut_ptr() as *mut u8);
+            vmx::fxrstor_vcpu(regs.guest_xstate.0.as_ptr() as *const u8);
+            let status = vmx::vmlaunch_entry(&regs.frame);
+            vmx::fxsave_vcpu(regs.guest_xstate.0.as_mut_ptr() as *mut u8);
+            vmx::fxrstor_vcpu(regs.host_xstate.0.as_ptr() as *const u8);
+            regs.guest_debug_regs = vmx::save_debug_regs();
+            vmx::restore_debug_regs(&host_debug_regs);
+            // F-VWS-5: the live register IS the guest's CR2 now --
+            // stash it before restoring the host's value.
+            (*vcpu).reported_pf_qual = Some(vmx::read_cr2());
+            vmx::write_cr2(host_cr2);
+            status
         })
     } else {
         // The resume program is the regs image's frame — synced to the
@@ -1042,10 +1062,20 @@ pub(crate) fn vcpu_run(
         // VMCS-resident GPR state.
         // SAFETY: callee contract -- `vmresume_entry` asm entry; `frame` names the live exit image.
         crate::arch::x86_64::interrupts::without_interrupts(|| unsafe {
-            if let Some(cr2) = guest_cr2 {
-                vmx::write_cr2(cr2);
-            }
-            vmx::vmresume_entry(&regs.frame)
+            let host_cr2 = vmx::read_cr2();
+            vmx::write_cr2(guest_cr2.unwrap_or(0));
+            let host_debug_regs = vmx::save_debug_regs();
+            vmx::restore_debug_regs(&regs.guest_debug_regs);
+            vmx::fxsave_vcpu(regs.host_xstate.0.as_mut_ptr() as *mut u8);
+            vmx::fxrstor_vcpu(regs.guest_xstate.0.as_ptr() as *const u8);
+            let status = vmx::vmresume_entry(&regs.frame);
+            vmx::fxsave_vcpu(regs.guest_xstate.0.as_mut_ptr() as *mut u8);
+            vmx::fxrstor_vcpu(regs.host_xstate.0.as_ptr() as *const u8);
+            regs.guest_debug_regs = vmx::save_debug_regs();
+            vmx::restore_debug_regs(&host_debug_regs);
+            (*vcpu).reported_pf_qual = Some(vmx::read_cr2());
+            vmx::write_cr2(host_cr2);
+            status
         })
     };
     crate::serial_println!("[HYP] VM-entry returned status={:#x}", status);
@@ -1105,6 +1135,22 @@ pub(crate) fn vcpu_run(
                     "[HYP] w17 relatch vec={:#x}",
                     intr_info & 0xff
                 );
+            }
+        }
+        // fix-w25-vmx-worldswitch (F-VWS-8): the consumed pendings
+        // lapse with the failed entry -- re-latch both so a retried
+        // run re-presents the INIT delivery and the pause fold
+        // instead of silently dropping them.
+        if init_pending {
+            // SAFETY: `vcpu` names the pinned live object per `vcpu_run`'s contract; `init_pending` write under the held latch.
+            unsafe {
+                (*vcpu).init_pending = true;
+            }
+        }
+        if pause_consumed {
+            // SAFETY: `vcpu` names the pinned live object per `vcpu_run`'s contract; `pause_pending` write under the held latch.
+            unsafe {
+                (*vcpu).pause_pending = true;
             }
         }
         return Err(VmmError::ProbeFailed("vmx entry failed"));
