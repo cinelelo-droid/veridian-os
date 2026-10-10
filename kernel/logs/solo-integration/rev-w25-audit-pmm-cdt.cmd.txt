@@ -57,3 +57,28 @@ $ US-ASCII scan of authored bytes (doc, pin, evidence, sidecar) + shared-hunk ad
 all clean (see lane_bookkeeping_and_ascii pin; audit pin's added_files_ascii also covers doc+pin)
 
 ZERO kernel/src production bytes authored. RECORD-ONLY lane.
+
+$ same command, post-evidence commit (final state)
+
+running 14 tests
+test r_rev_w25_audit_pmm_cdt::tests::audit_defect_pins_assert_healed_states ... ok
+test r_rev_w25_audit_pmm_cdt::tests::fpc2_membership_oracle_wraps ... ok
+test r_rev_w25_audit_pmm_cdt::tests::fpc1_uncovered_segment_gate_bypass ... ok
+test r_rev_w25_audit_pmm_cdt::tests::fpc3_cross_segment_coalesce ... ok
+test r_rev_w25_audit_pmm_cdt::tests::fpc5_unmanage_overflow_keeps_map_managed ... ok
+test r_rev_w25_audit_pmm_cdt::tests::fpc4_dma_ref_masked_imbalance ... ok
+test r_rev_w25_audit_pmm_cdt::tests::window_records_only ... ok
+test r_rev_w25_audit_pmm_cdt::tests::honest_negatives_reverified ... ok
+test r_rev_w25_audit_pmm_cdt::tests::audit_scope_spine_unchanged ... ok
+test r_rev_w25_audit_pmm_cdt::tests::merge_records_only_union ... ok
+test r_rev_w25_audit_pmm_cdt::tests::review_records_present ... ok
+test r_rev_w25_audit_pmm_cdt::tests::lane_bookkeeping_and_ascii ... ok
+test r_rev_w25_audit_pmm_cdt::tests::defect_n_pcrev1_audit_census_literals_drift ... FAILED
+test r_rev_w25_audit_pmm_cdt::tests::merge_census_disclosures_reverified ... ok
+
+failures:
+    defect_n_pcrev1_audit_census_literals_drift  (expected-red: F-PC-REV-1 records state)
+
+test result: FAILED. 13 passed; 1 failed; 0 ignored; 0 measured; 14769 filtered out
+
+COMMITS: 9f14e6285 content -> 57e2295f4 freeze -> cb086439c evidence -> this sidecar tail
