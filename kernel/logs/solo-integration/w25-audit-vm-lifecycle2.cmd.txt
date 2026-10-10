@@ -53,3 +53,78 @@
 #   root cause UNKNOWN (records-only diff touches no build inputs; not asserted
 #   ambient/preexisting). Raw logs kept byte-exact (trailing whitespace preserved);
 #   metadata/source diff checks exclude kernel/logs/*.
+#
+# ================= POST-REVIEW UPDATE (merge + corrections) =================
+#
+# [5] Independent-review factual corrections applied (commit abf337049):
+#   - Evidence class: all 13 own pins are source/lexical classifiers; the
+#     F-VL2-2 reachability chain is a static source-linked trace across
+#     door/state/helper sites, NOT a ModelOnly/door runtime execution.
+#     Doc/ledger/TRACK-U/sidecar wording corrected ("demonstrated
+#     end-to-end" -> "source-linked end-to-end trace").
+#   - Heal: the only proposed minimal heal is gating take_inject_dest()
+#     on `vector >= 32` inside inject_interrupt. The earlier alternative
+#     ("skip the <32-arm pending_dest clear") was removed as standalone
+#     insufficient: inject_dest.swap(NONE) already consumed the
+#     designation in the <32 commit, and the next >=32 commit overwrites
+#     pending_dest via take_inject_dest() -> None regardless.
+#   - Pin census wording: "3 expected-red defect_vl2_*" corrected to
+#     1 armed red (defect_vl2_2) + 2 green candidate site witnesses.
+#
+# [6] Merge of origin/wave1/integration 7926c02b4 (rev-audit-sched lane)
+#   into this branch -- UNION records-only (commit 4711d2326):
+#   - Conflicts confined to the 4 junction files: .gitignore,
+#     TRACK-U-NATIVE-USERLAND.md, docs/tracku/AUDIT_FINDINGS.md,
+#     kernel/tests/r01a-host/src/lib.rs. Resolved union: foreign tip
+#     content preserved + this lane's own appends/admits re-applied.
+#     Marker scan ^<<<<<<<,^=======,^>>>>>>>,^||||||| : zero hits in all 4.
+#   - MECHANICAL DEFECT DISCLOSED: an intermediate resolution pass
+#     truncated TRACK-U-NATIVE-USERLAND.md (2 lines) and
+#     docs/tracku/AUDIT_FINDINGS.md (11 lines) via a self-truncating
+#     open(f,'w').write(open(f).read()) bug; detected by
+#     census_cells_live failing (rows=1). Re-resolved from tip content +
+#     correct appends; merge commit amended to 4711d2326. All foreign
+#     rows/mods/negations verified present post-fix.
+#   - New frozen TARGET BASE for the current window: 7926c02b4.
+#     BASE bed02437b and the pre-merge pair (base bed02437b vs head
+#     8b24dfb78) remain correctly-labeled HISTORICAL -- no rebase, and no
+#     zero-production claim is made against the historical BASE beyond
+#     the frozen_window pin's records-only verification of
+#     base..LANE_HEAD.
+#   - Census re-derived post-merge: TRACK-U `^| ` rows 1,258 (+1 foreign
+#     rev-audit-sched +1 own); `^pub mod ` decls 1,472 (+1+1); foreign
+#     `fn defect_` sites 1,618 (+15 foreign); kernel/src dir_loc 175,269
+#     (unchanged -- foreign lane records-only).
+#
+# [7] Pin robustness fix (per #846 requirement, folded into this lane):
+#   frozen_window_is_records_only now asserts git's exit status +
+#   reports stderr before parsing stdout -- a git failure can no longer
+#   pass vacuously as "records-only".
+#
+# [8] Pair-mode disclosure: the paired full --lib runs ran under cargo's
+#   DEFAULT thread count (no --test-threads override). The 2 base-only
+#   r05_vm_a1 TEST_LOCK harness-order entries in pair-comm are therefore
+#   an ordering inference, not isolated proof (matches parent repro:
+#   baseline family-serial run = 6 pass / 30 fail, non-isolated).
+#
+# [9] Post-merge targeted rerun (this head):
+#   cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/tmp/vl2
+#     CARGO_TARGET_DIR=/tmp/vl2-target cargo test --manifest-path
+#     /tmp/vl2/kernel/tests/r01a-host/Cargo.toml --lib r_w25_audit_vm_lifecycle2
+#   OBSERVED: 12 passed / 1 failed (defect_vl2_2 armed red-by-design)
+#     rc=101; 15416 filtered out. rustfmt --edition 2021 rc=0.
+#   Foreign filters affected by the union merge (rev-audit-sched):
+#   see r_rev_audit_sched rerun below.
+#   OBSERVED r_rev_audit_sched on merged head: 14 passed / 3 failed rc=101
+#     = 2 armed defect reds (defect_n_sasrev1_sched15_order_assert_unflippable
+#     + defect_n_sasrev2_sched13_resume_site_cite -- F-SAS-REV-1/2 OPEN by
+#     design, identical on bare tip 7926c02b4 = 15/2) + 1
+#     census_cells_live_at_tip tripped by this lane's +1 TRACK-U row
+#     (1258 vs pinned 1257 -- expected scope-census collateral; integrator
+#     re-aim, foreign pin untouched). Bare-tip comparison run:
+#     /tmp/vl2-tip-check @7926c02b4 -> 15 passed / 2 failed.
+#   Frozen-window check: git diff --name-only bed02437b..7926c02b4
+#     intersect own 16 records paths = junction files only (union merge);
+#     no production delta attributable to this lane.
+#
+# HEAD at sidecar update: 4711d2326 (merge) + post-merge records commit.

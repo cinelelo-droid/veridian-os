@@ -149,3 +149,14 @@ F-VWS-9/7/10 covered.
 - Pin: `kernel/tests/r01a-host/src/r_w25_audit_vm_lifecycle2.rs` (green records pins + 1 expected-red `defect_vl2_2` healed-shape classifier + 2 `candidate_vl2_*` site witnesses).
 - TRACK-U END row `| audit-w25-vm-lifecycle2 |`; lib.rs x3 admits; `.gitignore` negations;
   evidence `kernel/logs/w25-audit-vm-lifecycle2/`; sidecar `kernel/logs/solo-integration/w25-audit-vm-lifecycle2.cmd.txt`.
+- Frozen audit window: BASE `bed02437b` -> LANE_HEAD `f6c0be431` (records) --
+  historical, unchanged. Pre-merge paired-full gates run frozen base
+  `bed02437b` vs head `8b24dfb78` (historical pair, default threads --
+  no `--test-threads` override; R05-vm harness noise in that pair is an
+  ordering inference, not isolated proof).
+- Post-review merge: `origin/wave1/integration` `7926c02b4` (rev-audit-sched
+  lane) merged into this branch union records-only -- new frozen target base
+  for the current window is `7926c02b4`; no rebase, and no zero-production
+  claim is made against the historical BASE (the base..LANE_HEAD window is
+  verified records-only by `frozen_window_is_records_only`; the merged tree
+  adds only the foreign lane's own records files).
