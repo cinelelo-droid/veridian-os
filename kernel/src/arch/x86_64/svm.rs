@@ -1748,6 +1748,20 @@ pub(crate) unsafe fn svm_vmrun_stub(
             "mov [rax + 0x5d8], rsp",
             "lea rcx, [rip + 4f]",
             "mov [rax + 0x578], rcx",
+            // corr-w25-fix-vmx-worldswitch-rev (F-VWS-REV-1/3): two
+            // more per-entry fields join the dynamic set -- VMSA.CR3
+            // (0x550) tracks the caller's vspace (the scheduler's
+            // per-thread `mov cr3` makes the populate-time snapshot
+            // stale on a divergent SYS_VCPU_RUN) and VMSA.RFLAGS
+            // (0x570) takes live flags with IF masked, so a #VMEXIT
+            // can never unmask the post-STGI closure tail even if a
+            // future entry posture runs IF=1.
+            "mov rcx, cr3",
+            "mov [rax + 0x550], rcx",
+            "pushfq",
+            "pop rcx",
+            "and ecx, 0xfffffdff",
+            "mov [rax + 0x570], rcx",
             "mov rax, [rsp]",
             ".byte 0x0f, 0x01, 0xdb",
             "mov rax, [rsp + 16]",
@@ -2079,7 +2093,8 @@ fn vmsa_write_seg(virt: u64, offset: usize, segment: VmcbSegment) {
 /// Everything `vmsave` does not refresh is authored once here;
 /// VMSA.RIP/RSP stay dynamic -- `svm_vmrun_stub` rewrites them on
 /// every entry (the post-`vmrun` continuation and the stack it lands
-/// on).
+/// on), and corr-w25-fix-vmx-worldswitch-rev adds VMSA.CR3/RFLAGS to
+/// the same per-entry set (caller-vspace tables + IF-masked flags).
 fn populate_hsave(hsave: &SvmPage) -> Result<(), SvmError> {
     let virt = hsave.virt;
     let gdtr = unsafe { svm_sgdt() };
@@ -2139,13 +2154,16 @@ fn populate_hsave(hsave: &SvmPage) -> Result<(), SvmError> {
         vmsa_write_u64(virt, VMCB_G_SYSENTER_ESP, read_msr(IA32_SYSENTER_ESP));
         vmsa_write_u64(virt, VMCB_G_SYSENTER_EIP, read_msr(IA32_SYSENTER_EIP));
     }
-    // What stays zeroed and why: VMSA.RIP/RSP are rewritten inside
+    // What stays zeroed and why: VMSA.RIP/RSP (and CR3/RFLAGS since
+    // corr-w25-fix-vmx-worldswitch-rev) are rewritten inside
     // `svm_vmrun_stub` every entry; VMSA.RAX is host-side scratch the
     // frame already records; CPL=0 (kernel host) is what the zeroed
     // byte already says; and DR0-3 ride the explicit pair the vm.rs
     // arm added around the stub (F-VWS-2). XCR0 carries no
     // architected VMSA slot in this codebase's APM revision -- the
-    // FXSAVE pair covers the xstate surface it supports.
+    // FXSAVE pair covers the xstate surface it supports, and the
+    // vm.rs window pins host XCR0/PKRU around the guest slice
+    // (F-VWS-REV-2).
     Ok(())
 }
 
