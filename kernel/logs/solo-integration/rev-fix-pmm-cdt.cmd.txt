@@ -1,0 +1,81 @@
+rev-fix-pmm-cdt -- hostile review sidecar
+=========================================
+
+Lane: rev/w25-fix-pmm-cdt (record-only hostile re-verification of
+the fix-w25-pmm-cdt F-PC-1..5 heals merged in PR #791, merge
+886bf0321; parents 8c70f7109 integration-side / 240fd3b03 lane
+tip; fix lane base 9f220a464; audit base 991a48ce9).
+
+Reviewed at merged tip 886bf0321 = this lane's base. Verdict
+REVISE -- 0c/0M/1m/1n:
+  F-PC-REV-1 (m): degraded free() arms run a base-page-only
+  point query (free_list_contains(addr)); interior-page,
+  wrong-order, and coverage-straddler frees are accepted and
+  pushed -> allocate() reissues overlapping extents. Defect
+  pin defect_m_pc_rev1_uncovered_walk_is_base_only.
+  F-PC-REV-2 (n): dma_domain_map commits the mapping row
+  before the fallible frame retain; a frame-miss Err strands
+  a phantom row (wedged IOVA + spurious floor diagnostic).
+  Defect pin defect_n_pc_rev2_map_row_before_retain.
+
+Surfaces: docs/tracku/AUDIT_FIX_PMM_CDT_REV.md (verdict doc),
+docs/tracku/AUDIT_FINDINGS.md (F-PC-REV-1/-2 rows),
+kernel/tests/r01a-host/src/r_rev_fix_pmm_cdt.rs (pin),
+TRACK-U-NATIVE-USERLAND.md (+1 END row), lib.rs x3 (sorted
+MODS + pair-adjacent ROWS + END decl), .gitignore negations,
+kernel/logs/rev-fix-pmm-cdt/ (evidence).
+
+Zero kernel/src production bytes. US-ASCII authored.
+
+Gate runs
+---------
+
+1) cargo test --lib r_rev_fix_pmm_cdt (one --lib):
+   `cd /tmp && RUST_MIN_STACK=16777216 \
+     R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<isolated> \
+     cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml \
+     --lib r_rev_fix_pmm_cdt`
+
+   Pre-sidecar run (records incomplete -- sidecar itself was a
+   pending surface): `test result: FAILED. 10 passed; 4 failed;
+   0 ignored` with defect_m_pc_rev1_uncovered_walk_is_base_only
+   and defect_n_pc_rev2_map_row_before_retain expected-red plus
+   rev_bookkeeping/added_files_ascii red only on the missing
+   sidecar file.
+
+   Final run (sidecar committed): see tail below -- records
+   green, the two defect pins the only reds, each asserting
+   the FIXED state (red until corr-w25-fix-pmm-cdt-rev).
+
+   VERBATIM tail (final run):
+   test r_rev_fix_pmm_cdt::tests::healed_pc3_merge_confined_with_restore ... ok
+   test r_rev_fix_pmm_cdt::tests::added_files_ascii ... ok
+   test r_rev_fix_pmm_cdt::tests::healed_pc1_uncovered_fallback_is_a_real_walk ... ok
+   test r_rev_fix_pmm_cdt::tests::healed_pc2_membership_ends_checked ... ok
+   test r_rev_fix_pmm_cdt::tests::defect_m_pc_rev1_uncovered_walk_is_base_only ... FAILED
+   test r_rev_fix_pmm_cdt::tests::integrator_heals_honest ... ok
+   test r_rev_fix_pmm_cdt::tests::healed_pc5_detector_maps_never_freeable ... ok
+   test r_rev_fix_pmm_cdt::tests::defect_n_pc_rev2_map_row_before_retain ... FAILED
+   test r_rev_fix_pmm_cdt::tests::window_diff_is_records_only ... ok
+   test r_rev_fix_pmm_cdt::tests::healed_pc4_dec_before_remove_floor_named ... ok
+   test r_rev_fix_pmm_cdt::tests::merge_identity_and_window ... ok
+   test r_rev_fix_pmm_cdt::tests::rev_bookkeeping ... ok
+   test r_rev_fix_pmm_cdt::tests::census_cells_live_at_merge ... ok
+   test r_rev_fix_pmm_cdt::tests::abi_freeze_gate_observed ... ok
+   test result: FAILED. 12 passed; 2 failed; 0 ignored; 0 measured; 14790 filtered out
+   (the two reds are the expected-red defect pins asserting FIXED
+   states; every records pin green)
+
+2) abi-freeze gate `bash tools/check-abi-freeze.sh` at lane
+   head -- OBSERVED GREEN:
+
+   VERBATIM tail:
+   PASS (regen provenance @ db82be8c4de7): no surface drift (0 new marker(s) recorded)
+   PASS (regen provenance @ 50f6792d0b9f) (amendment-backed drift): 2 drifted row(s) covered by 1 new marker(s)
+   PASS: all 89 manifest-touching transition(s) since latest gated manifest commit 3bb2feb4a4e3 are amendment-covered
+   PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+3) rustfmt --edition 2021 own file: clean (no diff).
+
+4) US-ASCII: `grep -nP '[^\x00-\x7F]'` over authored surfaces
+   (pin + verdict doc + this sidecar): no matches.

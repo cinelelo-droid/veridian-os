@@ -12196,6 +12196,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (rev-echo-gate-chain): review pin file admitted sorted.
         "r_rev_echo_gate_chain",
         "r_rev_exp_irq",   /* Re-aim (rev-exp-irq): review pin file admitted sorted */
+        "r_rev_fix_pmm_cdt", /* Re-aim (rev-fix-pmm-cdt): review pin mod admitted sorted */
         "r_rev_integrator_union", /* Re-aim (rev-integrator-union): review pin mod admitted sorted */
         "r_rev_ipc_fase0", /* Re-aim (rev-ipc-fase0): review pin mod admitted sorted */
         "r_rev_ipc_fase1", /* Re-aim (rev-ipc-fase1): review pin mod admitted sorted */
@@ -14040,6 +14041,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-pkeys-rev |", /* Re-aim (rev-w25-pkeys): review ledger row admitted pair-adjacent to the impl row */
         "| corr-w25-pkeys |", /* Re-aim (corr-w25-pkeys): corr ledger row admitted pair-adjacent to the impl/rev rows */
         "| w25-pmm-cdt |", /* Re-aim (fix-w25-pmm-cdt): this lane's ledger row admitted sorted */
+        "| rev-fix-pmm-cdt |", /* Re-aim (rev-fix-pmm-cdt): review ledger row admitted (pair-adjacent to the impl row) */
         "| w25-posix-mq |", /* Re-aim (w25-posix-mq): this lane's ledger row admitted sorted */
         "| w25-posix-mq-rev |", /* Re-aim (rev-w25-posix-mq): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-posix-timer |", /* Re-aim (w25-posix-timer): this lane's ledger row admitted sorted */
@@ -30388,3 +30390,19 @@ pub mod r_fix_w25_vmx_worldswitch;
 // carries the successor_admits hatch.
 /* Re-aim (rev-w25-audit-pmm-cdt): this lane's END decl */
 pub mod r_rev_w25_audit_pmm_cdt;
+
+// Lane rev-fix-pmm-cdt: hostile independent re-verification
+// of the merged F-PC-1..5 heal chain (PR #791 merge
+// `886bf0321`; audit docs/tracku/AUDIT_PMM_CDT.md; fix doc
+// docs/tracku/FIX_W25_PMM_CDT.md). Verdict REVISE --
+// 0c/0M/1m/1n: the F-PC-1 fallback oracle is a point query
+// on the freed block's base page (F-PC-REV-1) and
+// dma_domain_map commits its row before the fallible retain
+// (F-PC-REV-2). Review doc
+// docs/tracku/AUDIT_FIX_PMM_CDT_REV.md; sidecar
+// kernel/logs/solo-integration/rev-fix-pmm-cdt.cmd.txt;
+// evidence kernel/logs/rev-fix-pmm-cdt/; TRACK-U +1 END row
+// | rev-fix-pmm-cdt |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (rev-fix-pmm-cdt): this lane's END decl */
+pub mod r_rev_fix_pmm_cdt;
