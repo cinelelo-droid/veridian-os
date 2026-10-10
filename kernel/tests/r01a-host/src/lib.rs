@@ -11983,6 +11983,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_vcpu_inject", /* Re-aim (corr-w25-vcpu-inject): corr pin mod admitted sorted */
         "r_corr_w25_vfs_links", /* Re-aim (corr-w25-vfs-links): corr pin mod admitted sorted */
         "r_corr_w25_virtio_dev_rev", /* Re-aim (corr-w25-virtio-dev-rev): corr pin mod admitted sorted */
+        "r_corr_w25_vmx_rip_order", /* Re-aim (corr-w25-vmx-rip-order): corr pin mod admitted sorted */
         "r_corr_w25_xattr", /* Re-aim (corr-w25-xattr): corr pin mod admitted sorted */
         "r_d3_audit1",
         "r_d3_corr",
@@ -13165,6 +13166,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-vfscore-1 |",
         "| audit-virt-1 |",
         "| audit-vm-runloop |", /* Re-aim (w25-audit-vm-runloop): this lane's ledger row admitted sorted */
+        "| corr-w25-vmx-rip-order |", /* Re-aim (corr-w25-vmx-rip-order): corr ledger row admitted pair-adjacent to the audit row */
         "| audit-vmexit-dispatch |", /* Re-aim (w25-audit-vmexit-dispatch): this lane's ledger row admitted sorted */
         "| audit-vmm-1 |",
         "| audit-vmx-worldswitch |", /* Re-aim (w25-audit-vmx-worldswitch): this lane's ledger row admitted sorted */
@@ -30771,3 +30773,17 @@ pub mod r_audit_vm_runloop;
 // reader carries the successor_admits hatch.
 /* Re-aim (corr-w25-pmm-freedoc): this lane's END decl */
 pub mod r_corr_w25_pmm_freedoc;
+
+// corr-w25-vmx-rip-order: heal F-VR-1 -- the parked `regs.rip`
+// re-folds from the post-retire VMCS_GUEST_RIP via
+// `vmx::read_guest_rip()` immediately after the advance (F-VXD-6
+// sync-before-retire ordering kept). Pin
+// r_corr_w25_vmx_rip_order; corr doc
+// docs/tracku/CORR_W25_VMX_RIP_ORDER.md; audit addendum
+// docs/tracku/AUDIT_VM_RUNLOOP.md; sidecar kernel/logs/
+// solo-integration/corr-w25-vmx-rip-order.cmd.txt; evidence
+// kernel/logs/corr-w25-vmx-rip-order/; TRACK-U +1 END row
+// | corr-w25-vmx-rip-order |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (corr-w25-vmx-rip-order): this lane's END decl */
+pub mod r_corr_w25_vmx_rip_order;

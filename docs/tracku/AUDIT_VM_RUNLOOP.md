@@ -184,3 +184,9 @@
 - `rustfmt --edition 2021` on the authored pin module
 - US-ASCII on authored files
 - verbatim tails in `kernel/logs/solo-integration/audit-vm-runloop.cmd.txt`
+
+## Corrective addendum (corr-w25-vmx-rip-order)
+
+| id | status | closure |
+|----|--------|---------|
+| F-VR-1 | CLOSED | `regs.rip` re-folds from the post-retire `VMCS_GUEST_RIP` via new `vmx::read_guest_rip()`, landed immediately after the advance and before the HLT/`Pause` early return (`vmxrun.rs:1519-1520`, helper `vmx.rs:2109-2112`); the trio sync keeps its pre-retire position (F-VXD-6 ordering intact -- `rsp`/`rflags` are never written by the retire) so the parked image now answers the next instruction on `VcpuReg::Nrip` reads and the next entry's unconditional `apply_regs_to_vmcs` restores it instead of rewinding the guest onto the exited instruction. Defect pin `defect_vr1_parked_rip_is_post_advance` flips green via `run[adv..].contains("regs.rip")`. SVM arm boundary checked: `svm_vcpu_run` commits `vmcb.set_guest_rip(next)` (NRIP/EXITINFO2-sourced) inside its own exit fold and the VMCB persists between runs -- no parked-image reapply exists on that arm, so the ordering defect is VMX-arm-specific (named, not healed). |
