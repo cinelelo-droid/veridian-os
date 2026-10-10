@@ -1,0 +1,5 @@
+r05_vm_a1::tests::vm_create_success_records_grant_and_derives_cdt_child
+r05_vm_a2::tests::gmem_map_unmap_fail_closed_after_cdt_revoke
+r_audit_loader2::tests::defect_ld2_2_no_user_va_lower_bound
+r_audit_loader2::tests::defect_ld2_4_registry_refusal_orphans_armed
+r_audit_loader2::tests::defect_ld2_5_ustar_prefix_blind
