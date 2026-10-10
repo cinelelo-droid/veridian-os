@@ -3765,3 +3765,10 @@ kernel/logs/w13-virtio-rng/**/target/
 # w25-audit-iommu sidecar rides kernel/logs/
 # solo-integration/
 !kernel/logs/solo-integration/audit-iommu.cmd.txt
+# w25-audit-sched evidence: kernel/logs/audit-sched/; brace +
+# unbraced twins (git glob never expands {log,txt}).
+!kernel/logs/audit-sched/**/*.{log,txt}
+!kernel/logs/audit-sched/**/*.log
+!kernel/logs/audit-sched/**/*.txt
+# w25-audit-sched sidecar rides kernel/logs/solo-integration/
+!kernel/logs/solo-integration/audit-sched.cmd.txt

@@ -11695,6 +11695,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_pmint", /* Re-aim (audit-pm-internals): this lane's mod admitted sorted */
         "r_audit_pmm_cdt", /* Re-aim (w25-audit-pmm-cdt): this lane's pin mod admitted sorted */
         "r_audit_registry2", /* Re-aim (audit-registry-2): this lane's mod admitted sorted */
+        "r_audit_sched", /* Re-aim (w25-audit-sched): this lane's pin mod admitted sorted */
         "r_audit_sched_smp_timer", /* Re-aim (w25-audit-sched-smp-timer): this lane's pin mod admitted sorted */
         "r_audit_shellsurf", /* Re-aim (audit-shell-surface): this lane's mod admitted sorted */
         "r_audit_space_doors", /* Re-aim (w25-audit-space-doors): this lane's pin mod admitted sorted */
@@ -13197,6 +13198,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-vmx-worldswitch |", /* Re-aim (w25-audit-vmx-worldswitch): this lane's ledger row admitted sorted */
         "| audit-vspace-memory |", /* Re-aim (w25-audit-vspace-memory): this lane's ledger row admitted sorted */
         "| audit-w25-loader |", /* Re-aim (audit-w25-loader): this lane's ledger row admitted sorted */
+        "| audit-w25-sched |", /* Re-aim (audit-w25-sched): this lane's ledger row admitted sorted */
         "| boot-r1-corr |",
         "| boot-rev-1 |",
         "| cap-r1-corr |",
@@ -31020,3 +31022,9 @@ pub mod r_audit_loader2;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (w25-audit-iommu): this lane's END decl */
 pub mod r_audit_iommu;
+// w25-audit-sched records: docs/tracku/reviews/w25-audit-sched.md;
+// evidence kernel/logs/audit-sched/;
+// sidecar kernel/logs/solo-integration/audit-sched.cmd.txt;
+// TRACK-U +1 END row | audit-w25-sched |.
+/* Re-aim (w25-audit-sched): this lane's END decl */
+pub mod r_audit_sched;
