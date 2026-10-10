@@ -1010,13 +1010,13 @@ mod r_rev_corr_vmx_rip_order {
         let tracker = read_anchor(TRACKER);
         let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
         assert_eq!(
-            rows, 1_242, /* Re-aim (merge-rev-corr-lsr-rev1): 1_241 -> 1_242 */ /* Re-aim (merge-rev-corr-space-doors): 1_240 -> 1_241 */ /* Re-aim (merge-rev-corr-pmm-freedoc): 1_239 -> 1_240 */ /* Re-aim (merge-rev-corr-vmx-rip-order): 1_238 -> 1_239 (own END row) */
+            rows, 1_243, /* Re-aim (merge-corr-w25-u31-rev1): 1_242 -> 1_243 */ /* Re-aim (merge-rev-corr-lsr-rev1): 1_241 -> 1_242 */ /* Re-aim (merge-rev-corr-space-doors): 1_240 -> 1_241 */ /* Re-aim (merge-rev-corr-pmm-freedoc): 1_239 -> 1_240 */ /* Re-aim (merge-rev-corr-vmx-rip-order): 1_238 -> 1_239 (own END row) */
             "TRACK-U row census drifted -- expected +1 rev-corr row over base 1_237"
         );
         let lib = read_anchor(LIB_RS);
         let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
         assert_eq!(
-            decls, 1_456, /* Re-aim (merge-rev-corr-lsr-rev1): 1_455 -> 1_456 */ /* Re-aim (merge-rev-corr-space-doors): 1_454 -> 1_455 */ /* Re-aim (merge-rev-corr-pmm-freedoc): 1_453 -> 1_454 */ /* Re-aim (merge-rev-corr-vmx-rip-order): 1_452 -> 1_453 (own END decl) */
+            decls, 1_457, /* Re-aim (merge-corr-w25-u31-rev1): 1_456 -> 1_457 */ /* Re-aim (merge-rev-corr-lsr-rev1): 1_455 -> 1_456 */ /* Re-aim (merge-rev-corr-space-doors): 1_454 -> 1_455 */ /* Re-aim (merge-rev-corr-pmm-freedoc): 1_453 -> 1_454 */ /* Re-aim (merge-rev-corr-vmx-rip-order): 1_452 -> 1_453 (own END decl) */
             "lib.rs decl census drifted -- expected +1 rev-corr decl over base 1_450"
         );
         let mut sites = 0usize;
@@ -1158,8 +1158,11 @@ mod r_rev_corr_vmx_rip_order {
         );
         assert!(
             f_rows[0].contains("F-U31-REV-1")
-                && f_rows[0].contains("fix lane pending")
-                && f_rows[0].ends_with("| OPEN |"),
+                && ( /* Re-aim (merge-corr-w25-u31-rev1): assignee+status evolve in place */
+                    (f_rows[0].contains("fix lane pending") && f_rows[0].ends_with("| OPEN |"))
+                        || (f_rows[0].contains("corr-w25-u31-rev1")
+                            && (f_rows[0].ends_with("| OPEN |") || f_rows[0].ends_with("| MERGED |")))
+                ),
             "F-U31-REV-1 row malformed: {}",
             f_rows[0]
         );

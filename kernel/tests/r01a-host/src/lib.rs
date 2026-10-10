@@ -11977,6 +11977,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_tcp_listen", /* Re-aim (corr-w25-tcp-listen): corr pin mod admitted sorted */
         "r_corr_w25_timer_genkey", /* Re-aim (corr-w25-timer-genkey): corr pin mod admitted sorted */
         "r_corr_w25_timerfd", /* Re-aim (corr-w25-timerfd): corr pin mod admitted sorted */
+        "r_corr_w25_u31_rev1", /* Re-aim (corr-w25-u31-rev1): corr pin mod admitted sorted */
         "r_corr_w25_udp_datagram", /* Re-aim (corr-w25-udp-datagram): corr pin mod admitted sorted */
         "r_corr_w25_unix_socket", /* Re-aim (corr-w25-unix-socket): corr pin mod admitted sorted */
         "r_corr_w25_unshare", /* Re-aim (corr-w25-unshare): corr pin mod admitted sorted */
@@ -13184,6 +13185,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-vm-runloop |",
         "| corr-w25-vmx-rip-order |", /* Re-aim (corr-w25-vmx-rip-order): corr ledger row admitted pair-adjacent to the audit row */ /* Re-aim (w25-audit-vm-runloop): this lane's ledger row admitted sorted */
         "| rev-corr-vmx-rip-order |", /* Re-aim (rev-corr-vmx-rip-order): corr-review ledger row admitted pair-adjacent to the corr row */
+        "| corr-w25-u31-rev1 |", /* Re-aim (corr-w25-u31-rev1): corr ledger row admitted pair-adjacent to the vmx-rip-order review row */
         "| audit-vm-runloop |", /* Re-aim (w25-audit-vm-runloop): this lane's ledger row admitted sorted */
         "| corr-w25-vcpu-lifecycle-order |", /* Re-aim (corr-w25-vcpu-lifecycle-order): corr ledger row admitted pair-adjacent to the audit row */
         "| rev-corr-vcpu-lifecycle-order |", /* Re-aim (rev-corr-vcpu-lifecycle-order): rev-corr ledger row admitted pair-adjacent */
@@ -30985,3 +30987,18 @@ pub mod r_rev_corr_space_doors;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (rev-corr-lsr-rev1): this lane's END decl */
 pub mod r_rev_corr_lsr_rev1;
+
+// Lane corr-w25-u31-rev1: corrective leg healing
+// F-U31-REV-1 (rev-corr-vmx-rip-order OPEN finding) -- the
+// r_u31 census tuple loc cell re-aimed to the live
+// newline-byte recipe (174_753 -> 174_804, the +51
+// lifecycle-merge debt the five-merge re-aim chain missed on
+// this one file); files/unsafe/asm cells honest negatives.
+// Corr doc docs/tracku/CORR_W25_U31_REV1.md; review addendum
+// in docs/tracku/REV_CORR_VMX_RIP_ORDER.md; sidecar
+// kernel/logs/solo-integration/corr-w25-u31-rev1.cmd.txt;
+// evidence kernel/logs/corr-w25-u31-rev1/; TRACK-U +1 END row
+// | corr-w25-u31-rev1 |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (corr-w25-u31-rev1): this lane's END decl */
+pub mod r_corr_w25_u31_rev1;

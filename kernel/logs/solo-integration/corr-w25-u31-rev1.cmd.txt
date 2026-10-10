@@ -1,0 +1,85 @@
+# corr-w25-u31-rev1 -- corrective leg closing F-U31-REV-1 (the one OPEN
+# finding of rev-corr-vmx-rip-order, the hostile review of the
+# lifecycle merge 0e082167d -- cap lifecycle depth: cap/space.rs +19,
+# vm.rs +26, vm/guest_apic_runtime.rs +6, .rs-only +51 LoC).
+# Records-only edits; ZERO kernel/src production bytes. Worktree
+# /home/ubuntu/repos/veridian-os-corr-w25-u31-rev1 on branch
+# feat/corr-w25-u31-rev1 off origin/wave1-integration tip f2f7bed5a.
+# Gate logs ride kernel/logs/corr-w25-u31-rev1/ (see that dir for
+# verbatim tails).
+
+== setup ==
+cd /home/ubuntu/repos/veridian-os
+git fetch origin
+git worktree add /home/ubuntu/repos/veridian-os-corr-w25-u31-rev1 \
+  -b feat/corr-w25-u31-rev1 f2f7bed5a
+cd /home/ubuntu/repos/veridian-os-corr-w25-u31-rev1
+
+== F-U31-REV-1 heal (the stale tuple loc cell; real literal restored) ==
+# kernel/tests/r01a-host/src/r_u31.rs -- the u31_lib_end_and_recount
+# tuple's loc cell rides the nl_loc recipe (pure `\n`-byte count
+# across the kernel/src recipe set). The lifecycle merge 0e082167d
+# grew that set +51 lines and its integrator re-aim chain (five
+# merges deep, first miss) skipped r_u31.rs:
+#   174_753  ->  174_804   (+51; re-aim comment carries the per-file
+#   breakdown cap/space.rs +19, vm.rs +26, vm/guest_apic_runtime.rs
+#   +6 and the chain-miss note).
+# Live recount at f2f7bed5a: nl_loc == 174,804 (dir_loc, wc-style
+# +1-for-unterminated, == 174,805 -- a different recipe, already
+# correct in the sibling census pins). Full tuple re-derived:
+# (files, loc, unsafe_n, asm_n) == (250, 174804, 834, 171).
+
+== baseline red (worktree /tmp/u31base @ f2f7bed5a, pre-heal cell) ==
+# defect_n_u31rev1_u31_loc_cell_stale: FAILED -- panicked that the
+# pinned loc cell 174_753 != live nl_loc 174,804 (armed parse on
+# r_u31.rs's tuple window).
+# <see kernel/logs/corr-w25-u31-rev1/rev-flip.txt for verbatim tails>
+
+== ambient reds at the lane tip (not this lane's findings) ==
+# r_rev_corr_vmx_rip_order::census_cells_live asserts literals
+#   rows 1_239 / decls 1_453 / sites 1_512+mine(0) -- this lane's
+#   mandatory +1 TRACK-U END row (rows -> 1,240) and +1 pub mod END
+#   decl (decls -> 1,454) re-aim it ambient-red: the documented
+#   every-lane class the integrator fuses at merge. This pin file
+#   carries ZERO `fn defect_` text (needle assembled) so the sites
+#   arm stays green at 1,512.
+# r_corr_w25_timerfd / r_corr_w25_udp_datagram live_census_cells --
+#   same class (each carries the identical census literals).
+# r_rev_corr_vmx_rip_order::rev_corr_bookkeeping_and_ascii pins the
+#   minted row's `fix lane pending` placeholder + `| OPEN |` tail;
+#   this lane's sanctioned assignee flip (-> corr-w25-u31-rev1,
+#   OPEN kept -- the convention every corr pin asserts) reddens that
+#   frozen needle at lane tip. Integrator re-aim at merge regardless
+#   (OPEN->MERGED): same frozen-literal class as census_cells_live.
+
+== gates ==
+cd /tmp && RUST_MIN_STACK=16777216 \
+  R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-corr-w25-u31-rev1 \
+  CARGO_TARGET_DIR=/tmp/tgt-u31rev1 \
+  cargo test --manifest-path \
+  /home/ubuntu/repos/veridian-os-corr-w25-u31-rev1/kernel/tests/r01a-host/Cargo.toml \
+  --lib r_corr_w25_u31_rev1
+#   tail: <see kernel/logs/corr-w25-u31-rev1/suite.txt>
+cd /tmp && RUST_MIN_STACK=16777216 \
+  R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-corr-w25-u31-rev1 \
+  CARGO_TARGET_DIR=/tmp/tgt-u31rev1 \
+  cargo test --manifest-path \
+  /home/ubuntu/repos/veridian-os-corr-w25-u31-rev1/kernel/tests/r01a-host/Cargo.toml \
+  --lib r_rev_corr_vmx_rip_order
+#   tail: defect_n_u31rev1_u31_loc_cell_stale GREEN via real
+#   literals (pinned 174_804 == live nl_loc 174,804);
+#   census_cells_live re-aim class disclosed above.
+#   <see kernel/logs/corr-w25-u31-rev1/rev-flip.txt>
+cd /tmp && RUST_MIN_STACK=16777216 \
+  R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-corr-w25-u31-rev1 \
+  CARGO_TARGET_DIR=/tmp/tgt-u31rev1 \
+  cargo test --manifest-path \
+  /home/ubuntu/repos/veridian-os-corr-w25-u31-rev1/kernel/tests/r01a-host/Cargo.toml \
+  --lib r_u31
+#   tail: u31_lib_end_and_recount GREEN via real literals.
+bash tools/check-abi-freeze.sh
+#   tail: PASS <see kernel/logs/corr-w25-u31-rev1/abi-freeze.txt>
+rustfmt --edition 2021 --check \
+  kernel/tests/r01a-host/src/r_corr_w25_u31_rev1.rs
+#   tail: clean; US-ASCII 0 non-ascii bytes
+#   <see kernel/logs/corr-w25-u31-rev1/fmt.txt>

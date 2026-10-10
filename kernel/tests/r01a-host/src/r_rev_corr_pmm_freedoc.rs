@@ -870,7 +870,8 @@ mod r_rev_corr_pmm_freedoc {
         let tracker = read_anchor(TRACKER);
         let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
         assert_eq!(
-            rows, 1_242, /* Re-aim (merge-rev-corr-lsr-rev1): 1_241 -> 1_242 */
+            rows, 1_243, /* Re-aim (merge-corr-w25-u31-rev1): 1_242 -> 1_243 */
+            /* Re-aim (merge-rev-corr-lsr-rev1): 1_241 -> 1_242 */
             /* Re-aim (merge-rev-corr-space-doors): 1_240 -> 1_241 */
             /* Re-aim (merge-rev-corr-pmm-freedoc): 1_239 -> 1_240 (own END row) */
             /* +1 over tip 1_238 (incl. sibling PR #824's row);
@@ -881,7 +882,8 @@ mod r_rev_corr_pmm_freedoc {
         let lib = read_anchor(LIB_RS);
         let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
         assert_eq!(
-            decls, 1_456, /* Re-aim (merge-rev-corr-lsr-rev1): 1_455 -> 1_456 */
+            decls, 1_457, /* Re-aim (merge-corr-w25-u31-rev1): 1_456 -> 1_457 */
+            /* Re-aim (merge-rev-corr-lsr-rev1): 1_455 -> 1_456 */
             /* Re-aim (merge-rev-corr-space-doors): 1_454 -> 1_455 */
             /* Re-aim (merge-rev-corr-pmm-freedoc): 1_453 -> 1_454 (own END decl) */
             /* +1 over tip 1_452 (incl. sibling PR #824's decl);

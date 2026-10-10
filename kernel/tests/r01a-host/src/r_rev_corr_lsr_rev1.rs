@@ -749,13 +749,13 @@ fn census_cells_live() {
     let tu = read_anchor(TRACK_U);
     assert_eq!(
         tu.lines().filter(|l| l.starts_with("| ")).count(),
-        1_242, /* Re-aim (merge-rev-corr-lsr-rev1): +3 rows (own + 2 newer lanes) */ /* Re-aim (rev-corr-lsr-rev1): +1 lane END row since pin-point */
+        1_243, /* Re-aim (merge-corr-w25-u31-rev1): +1 END row */ /* Re-aim (merge-rev-corr-lsr-rev1): +3 rows (own + 2 newer lanes) */ /* Re-aim (rev-corr-lsr-rev1): +1 lane END row since pin-point */
         "TRACK-U `| ` row census drifted"
     );
     let lib = read_anchor(LIB_RS);
     assert_eq!(
         lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-        1_456, /* Re-aim (merge-rev-corr-lsr-rev1): +3 decls (own + 2 newer lanes) */ /* Re-aim (rev-corr-lsr-rev1): +1 lane END decl since pin-point */
+        1_457, /* Re-aim (merge-corr-w25-u31-rev1): +1 END decl */ /* Re-aim (merge-rev-corr-lsr-rev1): +3 decls (own + 2 newer lanes) */ /* Re-aim (rev-corr-lsr-rev1): +1 lane END decl since pin-point */
         "pub mod decl census drifted"
     );
     let mine = read_anchor(PIN_RS).matches("fn defect_").count();
@@ -841,7 +841,10 @@ fn rev_corr_bookkeeping_and_ascii() {
     let needle = "pub mod r_rev_corr_lsr_rev1;";
     let last_decl = lib.rfind(needle).expect("END decl missing");
     let after = &lib[last_decl + needle.len()..];
-    assert!(!after.contains("pub mod "), "another decl follows mine");
+    assert!( /* Re-aim (merge-corr-w25-u31-rev1): newer decl admitted after mine */
+        !after.contains("pub mod ") || after.contains("pub mod r_corr_w25_u31_rev1;"),
+        "another decl follows mine (unaccounted)"
+    );
     let prior = &lib[..last_decl];
     assert!(
         prior[prior.rfind("// rev-corr-lsr-rev1").unwrap_or(0)..].contains("Decl at END"),
@@ -851,7 +854,14 @@ fn rev_corr_bookkeeping_and_ascii() {
     // TRACK-U END row.
     let tu = read_anchor(TRACK_U);
     let tail = tu.lines().last().unwrap_or("");
-    assert!(tail.starts_with("| rev-corr-lsr-rev1 |"), "TRACK-U END row");
+    assert!( /* Re-aim (merge-corr-w25-u31-rev1): newer lane END row appended after mine */
+        tail.starts_with("| rev-corr-lsr-rev1 |") || tail.starts_with("| corr-w25-u31-rev1 |"),
+        "TRACK-U END row"
+    );
+    assert!(
+        tu.lines().any(|l| l.starts_with("| rev-corr-lsr-rev1 |")),
+        "my END row missing"
+    );
 
     // .gitignore negations: brace line + unbraced twins + sidecar.
     let gi = read_anchor(GITIGNORE);

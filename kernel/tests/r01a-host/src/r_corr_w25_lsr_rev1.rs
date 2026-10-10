@@ -383,12 +383,12 @@ mod tests {
             .lines()
             .filter(|l| l.starts_with("| "))
             .count();
-        assert_eq!(rows, 1_242, /* Re-aim (merge-rev-corr-lsr-rev1): +1 END row */ /* Re-aim (merge-rev-corr-space-doors): +1 END row */ /* Re-aim (merge-rev-corr-pmm-freedoc): +1 END row */ /* Re-aim (merge-rev-corr-vmx-rip-order): +1 END row */ "TRACK-U row census drifted"); /* Re-aim (merge-rev-corr-vcpu-lifecycle-order): 1_237 -> 1_238 (+1 lane END row) */ /* Re-aim (merge-corr-w25-lsr-rev1): 1_235 -> 1_237 (+2 lane END rows since pin-point) */
+        assert_eq!(rows, 1_243, /* Re-aim (merge-corr-w25-u31-rev1): +1 END row */ /* Re-aim (merge-rev-corr-lsr-rev1): +1 END row */ /* Re-aim (merge-rev-corr-space-doors): +1 END row */ /* Re-aim (merge-rev-corr-pmm-freedoc): +1 END row */ /* Re-aim (merge-rev-corr-vmx-rip-order): +1 END row */ "TRACK-U row census drifted"); /* Re-aim (merge-rev-corr-vcpu-lifecycle-order): 1_237 -> 1_238 (+1 lane END row) */ /* Re-aim (merge-corr-w25-lsr-rev1): 1_235 -> 1_237 (+2 lane END rows since pin-point) */
         let decls = read_anchor(LIB_RS)
             .lines()
             .filter(|l| l.starts_with("pub mod "))
             .count();
-        assert_eq!(decls, 1_456, /* Re-aim (merge-rev-corr-lsr-rev1): +1 END decl */ /* Re-aim (merge-rev-corr-space-doors): +1 END decl */ /* Re-aim (merge-rev-corr-pmm-freedoc): +1 END decl */ /* Re-aim (merge-rev-corr-vmx-rip-order): +1 END decl */ "lib.rs decl census drifted"); /* Re-aim (merge-rev-corr-vcpu-lifecycle-order): 1_451 -> 1_452 (+1 lane END decl) */ /* Re-aim (merge-corr-w25-lsr-rev1): 1_449 -> 1_451 (+2 lane END decls since pin-point) */
+        assert_eq!(decls, 1_457, /* Re-aim (merge-corr-w25-u31-rev1): +1 END decl */ /* Re-aim (merge-rev-corr-lsr-rev1): +1 END decl */ /* Re-aim (merge-rev-corr-space-doors): +1 END decl */ /* Re-aim (merge-rev-corr-pmm-freedoc): +1 END decl */ /* Re-aim (merge-rev-corr-vmx-rip-order): +1 END decl */ "lib.rs decl census drifted"); /* Re-aim (merge-rev-corr-vcpu-lifecycle-order): 1_451 -> 1_452 (+1 lane END decl) */ /* Re-aim (merge-corr-w25-lsr-rev1): 1_449 -> 1_451 (+2 lane END decls since pin-point) */
         let needle = ["fn ", "defect_"].concat();
         let mut sites = 0usize;
         for e in std::fs::read_dir(anchor_path("kernel/tests/r01a-host/src")).unwrap() {
