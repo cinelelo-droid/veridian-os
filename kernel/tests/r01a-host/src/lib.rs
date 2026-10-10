@@ -11629,6 +11629,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_acpi_firmware", /* Re-aim (w25-audit-acpi-firmware): this lane's pin mod admitted sorted */
         "r_audit_cap_lifecycle", /* Re-aim (w25-audit-cap-lifecycle): this lane's pin mod admitted sorted */
         "r_audit_capspace", /* Re-aim (w25-audit-capspace): this lane's pin mod admitted sorted */
+        "r_audit_component", /* Re-aim (w25-audit-component): this lane's pin mod admitted sorted */
         "r_audit_component_parser", /* Re-aim (w25-audit-component-parser): this lane's pin mod admitted sorted */
         "r_audit_door1", /* Re-aim (audit-door-1): this lane's pin mod admitted sorted */
         "r_audit_door2", /* Re-aim (audit-door-2): this lane's pin mod admitted sorted */
@@ -12232,6 +12233,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_corr_lsr_rev1", /* Re-aim (rev-corr-lsr-rev1): corr-review pin mod admitted sorted */
         "r_rev_corr_pmm_cdt", /* Re-aim (rev-corr-pmm-cdt): corr-review pin mod admitted sorted */
         "r_rev_corr_pmm_freedoc", /* Re-aim (rev-corr-pmm-freedoc): corr-review pin mod admitted sorted */
+        "r_rev_corr_sched_nits", /* Re-aim (rev-corr-sched-nits): corr-review pin mod admitted sorted */
         "r_rev_corr_sched_switch_reap", /* Re-aim (rev-corr-sched-switch-reap): corr-review pin mod admitted sorted */
         "r_rev_corr_space_doors", /* Re-aim (rev-corr-space-doors): corr-review pin mod admitted sorted */
         "r_rev_corr_u31_rev1", /* Re-aim (rev-corr-u31-rev1): corr-review pin mod admitted sorted */
@@ -13109,6 +13111,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-comp-1 |",
         "| audit-conformance-1 |", /* Re-aim (audit-conformance-1): the conformance audit row admitted at END */
         "| audit-component-parser |", /* Re-aim (w25-audit-component-parser): this lane's ledger row admitted sorted */
+        "| w25-audit-component |", /* Re-aim (w25-audit-component): this lane's ledger row admitted pair-adjacent to the audit-component-parser row */
         "| audit-d3-1 |",
         "| audit-door-1 |", /* Re-aim (audit-door-1): this lane's ledger row admitted sorted */
         "| audit-door-2 |", /* Re-aim (audit-door-2): this lane's ledger row admitted sorted */
@@ -13235,6 +13238,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-sched-affinity-wake |", /* Re-aim (corr-w25-sched-affinity-wake): corr ledger row admitted pair-adjacent to the audit row */
         "| rev-corr-affinity-wake |", /* Re-aim (rev-corr-affinity-wake): corr-review ledger row admitted pair-adjacent to the corr row */
         "| corr-w25-sched-nits |", /* Re-aim (corr-w25-sched-nits): corr ledger row admitted pair-adjacent to the audit row */
+        "| rev-corr-sched-nits |", /* Re-aim (rev-corr-sched-nits): corr-review ledger row admitted pair-adjacent to the corr row */
         "| boot-r1-corr |",
         "| boot-rev-1 |",
         "| cap-r1-corr |",
@@ -31404,18 +31408,35 @@ pub mod r_rev_corr_affinity_wake;
 /* Re-aim (rev-corr-ld2-residues): this lane's END decl */
 pub mod r_rev_corr_ld2_residues;
 
-// Lane corr-w25-syscall-boundary: corrective leg healing
-// F-SB2-1 + F-SB2-4 + F-SB2-3 (w25-audit-syscall-boundary2 OPEN
-// findings; F-SB2-2 stays OPEN for its own phase) on
-// kernel/src/syscall/abi.rs only -- reap same_entry gains
-// `entry.msi == bound.msi` + the Option-mapped handler
-// (cdt_node, cdt_gen) edge tuple; both vector frees gate on
-// the release verdict; ORPHANED_MSI_ROUTES docs name the
-// thread-side evict sweep. Review doc
-// docs/tracku/CORR_W25_SYSCALL_BOUNDARY.md; sidecar
-// kernel/logs/solo-integration/corr-syscall-boundary.cmd.txt;
-// evidence kernel/logs/corr-w25-syscall-boundary/; TRACK-U +1
-// END row | corr-w25-syscall-boundary |. Decl at END -- every
-// prior END-reaching reader carries the successor_admits hatch.
-/* Re-aim (corr-w25-syscall-boundary): this lane's END decl */
-pub mod r_corr_w25_syscall_boundary;
+// Lane rev-corr-sched-nits: RECORD-ONLY hostile
+// re-verification of the corr-w25-sched-nits merge
+// 185e6acc2 (PR #851; parents a31b80b39 / 1f26404b4;
+// merge-base 7926c02b4 = rev-audit-sched merge),
+// reviewed at fused tip f36095297. VERDICT: SOUND --
+// 0c/0M/0m/1n. F-SCHED-15/16/17 heals re-derived real
+// (TAIL_START_TSC publish + close_switch_tail at the
+// last IRQ-time points, bounded PICK_CONTENTION_RETRIES
+// retry, pi helpers try_lock-only), F-SAS-REV-1/2
+// repairs verified, unions keep-both, markers empty.
+// One finding minted: F-SN-REV-1 (TRACK-U R0_14 cell
+// wrong literals 9,385/175,413 vs true 9,382/175,410;
+// defect pin armed). Rev doc
+// docs/tracku/reviews/rev-corr-sched-nits.md; sidecar
+// kernel/logs/solo-integration/rev-corr-sched-nits.cmd.txt;
+// evidence kernel/logs/rev-corr-sched-nits/; TRACK-U +1
+// END row | rev-corr-sched-nits |. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (rev-corr-sched-nits): this lane's END decl */
+pub mod r_rev_corr_sched_nits;
+
+// Lane w25-audit-component: record-only deep hostile static audit of
+// the component lifecycle surface at tip f36095297 -- verdict
+// 0c/0M/0m/5n (F-CMP-1..5). Doc docs/tracku/AUDIT_COMPONENT.md;
+// findings rows under `### w25-audit-component` in
+// docs/tracku/AUDIT_FINDINGS.md; evidence
+// kernel/logs/w25-audit-component/; TRACK-U +1 END row
+// | w25-audit-component |. Decl at END -- every prior END-reaching
+// reader carries the successor_admits hatch.
+/* Re-aim (w25-audit-component): this lane's END decl */
+pub mod r_audit_component;
