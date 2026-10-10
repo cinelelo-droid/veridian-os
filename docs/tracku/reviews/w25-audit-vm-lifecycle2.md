@@ -117,7 +117,7 @@ Verdict: **0c / 0M / 0m / 1n proven + 2 candidates** (+ 0 duplicates re-minted; 
 
 | ID | Sev | Site | Mechanism |
 |----|-----|------|-----------|
-| F-VL2-2 | n | `kernel/src/vm.rs:1594-1603` (`Vm::inject_interrupt`), consume `vm.rs:2416-2446` | **Proven, reachable via real door+helper source.** `SYS_VCPU_KICK` designates a slot in `inject_dest`; the contract names it the *next >=32* commit's destination (`vm.rs:1613-1615`, F-IRQ-7). `inject_interrupt` accepts ANY vector class on an empty latch (occupancy is `pending_vector`-only, :1595) and runs `pending_dest = self.take_inject_dest()` unconditionally (:1602) -- a <32 (exception-class) commit legally transfers the designation. In the ModelOnly run arm, `pending_own` for `pv < 32` is decided by staged/reported match alone (:2419-2427) -- `pending_dest` is not consulted; the `if pending_own` block clears BOTH `pending_vector` and `pending_dest` (:2440-2446), eating the designation silently. The next >=32 commit sees `pending_dest == None` and the `pending_own` fallback `!matches!(pending_dest, Some(d) if d != table_slot)` holds for every vCPU -> the directed vector broadcasts VM-wide instead of targeting. Demonstrated end-to-end: designate -> empty-latch <32 commit -> own-consume clears pending_dest -> >=32 broadcast. The VMX arm's `_` arm also clears `pending_dest` inside its take (vmxrun.rs:374-375) -- same exposure; the tail-full restore (:414-415) only covers the tail branch. Minimal heal: gate `take_inject_dest()` on `vector >= 32` in `inject_interrupt`, or skip the `pending_dest` clear for the <32 consume arm. |
+| F-VL2-2 | n | `kernel/src/vm.rs:1594-1603` (`Vm::inject_interrupt`), consume `vm.rs:2416-2446` | **Proven, reachable via real door+helper source.** `SYS_VCPU_KICK` designates a slot in `inject_dest`; the contract names it the *next >=32* commit's destination (`vm.rs:1613-1615`, F-IRQ-7). `inject_interrupt` accepts ANY vector class on an empty latch (occupancy is `pending_vector`-only, :1595) and runs `pending_dest = self.take_inject_dest()` unconditionally (:1602) -- a <32 (exception-class) commit legally transfers the designation. In the ModelOnly run arm, `pending_own` for `pv < 32` is decided by staged/reported match alone (:2419-2427) -- `pending_dest` is not consulted; the `if pending_own` block clears BOTH `pending_vector` and `pending_dest` (:2440-2446), eating the designation silently. The next >=32 commit sees `pending_dest == None` and the `pending_own` fallback `!matches!(pending_dest, Some(d) if d != table_slot)` holds for every vCPU -> the directed vector broadcasts VM-wide instead of targeting. Source-linked end-to-end trace (all door/state/helper sites verified in base code; not a runtime execution): designate -> empty-latch <32 commit -> own-consume clears pending_dest -> >=32 broadcast. The VMX arm's `_` arm also clears `pending_dest` inside its take (vmxrun.rs:374-375) -- same exposure; the tail-full restore (:414-415) only covers the tail branch. Minimal heal: gate `take_inject_dest()` on `vector >= 32` in `inject_interrupt` -- skipping the `pending_dest` clear for the <32 consume arm ALONE does NOT heal (the next >=32 commit overwrites `pending_dest = take_inject_dest() -> None` anyway). |
 
 ### Candidates -- latent hardening gap / contract-ambiguity (NOT minted as defects)
 
@@ -136,7 +136,7 @@ F-VWS-9/7/10 covered.
 
 ## Limitations
 
-- ModelOnly seam proven on host; VMX/SVM/SMP dynamic behavior is hardware-unproven (host-gated
+- All 13 pins are source/lexical classifiers -- the F-VL2-2 trace is static source-linked (door+helper sites verified in code), NOT a ModelOnly/door runtime execution; VMX/SVM/SMP dynamic behavior is hardware-unproven (host-gated
   legs honestly disclosed; nothing here claims silicon verification).
 - All defect pins are lexical source-order classifiers over stripped comments, not dynamic proofs.
 - `sleeping()`'s deliverability predicate and the bus `peek` are single-CPU-model; cross-CPU ICR
@@ -146,6 +146,6 @@ F-VWS-9/7/10 covered.
 ## Records
 
 - Ledger rows: `docs/tracku/AUDIT_FINDINGS.md` `### audit-w25-vm-lifecycle2 findings` (F-VL2-2 OPEN / fix lane pending; C-VL2-1 + C-VL2-3 documented here as latent-hardening / contract-ambiguity candidates, not minted).
-- Pin: `kernel/tests/r01a-host/src/r_w25_audit_vm_lifecycle2.rs` (green records pins + 3 expected-red `defect_vl2_*` healed-shape classifiers).
+- Pin: `kernel/tests/r01a-host/src/r_w25_audit_vm_lifecycle2.rs` (green records pins + 1 expected-red `defect_vl2_2` healed-shape classifier + 2 `candidate_vl2_*` site witnesses).
 - TRACK-U END row `| audit-w25-vm-lifecycle2 |`; lib.rs x3 admits; `.gitignore` negations;
   evidence `kernel/logs/w25-audit-vm-lifecycle2/`; sidecar `kernel/logs/solo-integration/w25-audit-vm-lifecycle2.cmd.txt`.

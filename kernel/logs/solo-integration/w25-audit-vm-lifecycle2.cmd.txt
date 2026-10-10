@@ -12,8 +12,10 @@
 #   doc, AUDIT_FINDINGS section, TRACK-U END row, lib.rs x3, pin, .gitignore, evidence, sidecar.
 #
 # FINDINGS: F-VL2-2 minted (n, OPEN): vm.rs:1602 unconditional take_inject_dest
-#   eats a designate-kick designation on a legal <32 commit; ModelOnly own-consume
-#   clears pending_dest (vm.rs:2440-2446) -> next >=32 broadcast. Candidates (not
+#   eats a designate-kick designation on a legal <32 commit; own-consume clears
+#   pending_dest (vm.rs:2440-2446) -> next >=32 broadcast. Evidence class: static
+#   source-linked trace (door/state/helper sites verified in code) -- NOT a
+#   ModelOnly door runtime execution; all 13 pins are lexical classifiers. Candidates (not
 #   minted): C-VL2-1 let _ = vmcb.set_guest_init_state() (latent hardening gap --
 #   all offsets constant, Err unreachable); C-VL2-3 pause_pending survives
 #   reset_delivery_epoch (contract-ambiguity: W19 clause 5 lists delivery surfaces).
