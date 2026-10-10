@@ -382,3 +382,27 @@ then F-IO-4 (mechanical port of the Intel journal), F-IO-5 last
 ## Corrective addendum (reserved)
 
 Reserved for the corrective lane that flips `defect_io*` green.
+
+## Corrective addendum (corr-w25-io-amd)
+
+Findings closed by the corrective lane `corr-w25-io-amd`
+(branched off the `wave1-integration` tip `3a11400e5` that carries
+this review's merge). The findings above stand verbatim; this
+section is append-only.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-IO-4 | CLOSED | `amd_vi.rs` carries the mint journal the healed Intel twin (`intel_vtd.rs:744-758,856-931`) defined: `page_table_leaf` now stamps `record.parent_slot = entry_ptr as usize` into the freshly minted page's `PreparedTablePage` record immediately after `write_volatile` links it (:289-301), and `map_domain_range` snapshots `journal_start = manager.table_pages.len()` before the page loop (:385) so its failure arm -- after the existing prefix teardown through `unmap_domain_range` -- rewinds the attempt's minted intermediates deepest-first (:420-447): each stamped record whose page scans all-zero detaches from its parent slot (`write_volatile(parent_slot, 0)`) and returns to the PMM via `free_table_page`; a non-empty table (a sibling branch survives) stays, as do records minted before `journal_start`. No owned-empty table page can strand against the 32-record `table_pages` ceiling after an aborted map. |
+| F-IO-5 | CLOSED | `revoke_domain_mappings` now reports a real drained domain truthfully (kernel/src/iommu/mod.rs:1987-1994): the `snapshot.is_empty()` arm returns `Ok(0)` -- the `self.domain(domain)?` probe one statement above already proved the domain exists, so an empty mapping set is a successful no-op drain (zero ranges revoked), and only a genuinely absent domain still surfaces `DomainNotFound` through that probe. Callers distinguishing gone-vs-drained (the held drain's `has_mappings` gate, `virtio::handoff::revoke_device`) now read the distinction honestly. |
+
+Defect pins: `r_audit_iommu::defect_io4_amd_map_unwind_no_journal`
+(`parent_slot` inside the `page_table_leaf` window + `journal_start`
+inside the `map_domain_range` window) and
+`r_audit_iommu::defect_io5_revoke_empty_reports_absent` (no
+`DomainNotFound` inside the `snapshot.is_empty()` arm) assert the
+healed state and are expected green at this lane's head (integrator
+re-verifies post-merge); `defect_io1`/`defect_io2`/`defect_io3` stay
+armed red for the sibling corrective lane. The corr pin
+`r_corr_w25_io_amd` re-derives the healed state host-side (the
+journal/rewind shape re-read from source plus a model-level unwind
+leg) and recounts the live census cells at its tip.

@@ -685,7 +685,7 @@ impl IommuManager {
             DmaDomainState::GuestCandidate => {}
         }
         // F-IOMMU-1-13 (audit-iommu-1): drain by record, not by
-        // authority presence — a subtractive op is always safe, and a
+        // authority presence -- a subtractive op is always safe, and a
         // capless-but-mapped domain's own teardown must never wedge on
         // the very gate meant to refuse the install side.
         // F-DMA-2 (audit-dma): the exact-match record consult runs
@@ -854,7 +854,7 @@ impl IommuManager {
 
     /// w9-iommu-nested-shadow: `unmap_fl` — the first-level twin of
     /// `unmap_iova`. F-IOMMU-1-13 verbatim: drain by record, not by
-    /// capability or authority presence — a subtractive op is always
+    /// capability or authority presence -- a subtractive op is always
     /// safe, and a record planted when coverage was capable must still
     /// drain if the device-set later re-points at a non-capable unit.
     /// Keyed on `(gpa, len)` — the same claim tuple every door-side
@@ -1985,7 +1985,12 @@ impl IommuManager {
             .map(|m| (m.iova.0, m.len))
             .collect();
         if snapshot.is_empty() {
-            return Err(IommuError::DomainNotFound);
+            // F-IO-5 (audit-iommu): the domain exists -- the
+            // `self.domain(domain)?` probe above already proved
+            // presence -- so an empty mapping set is a truthful
+            // no-op drain (zero ranges revoked), not the absence
+            // variant callers distinguish gone-vs-drained through.
+            return Ok(0);
         }
         for &(iova, len) in snapshot.iter() {
             // F-39-2-A: the retired record carries its own hpa — the
