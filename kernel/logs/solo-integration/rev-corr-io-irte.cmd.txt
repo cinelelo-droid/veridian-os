@@ -1,0 +1,56 @@
+# rev-corr-io-irte -- lane sidecar
+TIMESTAMP: 2026-10-10T21:30Z
+RUNNER: devin session 001b76412ac4483d93d26000d8fd3eb2
+BASE: 2fcdfc2094a6be8e3670163d34f7918db88260ed (wave1-integration tip; reviewed merged tip)
+BRANCH: feat/rev-corr-io-irte
+PR: #842 (base wave1-integration; integrator merges)
+VERDICT: SOUND -- 0c/0M/0m/1n (one new finding minted: F-U31-REV-2 OPEN)
+COMMITS: 7187f296e8f79773ae4858761e2eba8344eb0706 (content) +
+32569df95f50aaf168909b7a262b32427ce35912 (records pin: LANE_HEAD fill)
+SCOPE: docs/tracku/REV_CORR_IO_IRTE.md +
+kernel/tests/r01a-host/src/r_rev_corr_io_irte.rs + lib.rs x3 +
+TRACK-U +1 END row + AUDIT_FINDINGS.md section + .gitignore
+negations + kernel/logs/rev-corr-io-irte/ + this sidecar --
+zero kernel/src production bytes.
+
+HOSTILE METHOD: re-derive every claim from live tree + git object
+store; never trust the merge's own prose. Merge identity via
+rev-parse/merge-base/numstat on 284215d31; heal re-derivation via
+positional literals in intel_vtd.rs/iommu/mod.rs at tip; union
+byte-honesty via minus-line census lane-tip->merge; census cells
+re-measured AT the merge commit via git ls-tree/derived measures
+at sha; merge->tip window per-merge attribution; marker scan over
+all merge-delta paths; live census cells pinned at lane head.
+
+REVIEW INVOCATION: hostile re-verification of corr-w25-io-irte
+merge 284215d31 (PR #835; parents 3a11400e5 / e97de199b;
+merge-base c5fe9808c) at tip 2fcdfc209. Subject doc
+AUDIT_IOMMU.md; corr doc CORR_W25_IO_IRTE.md.
+
+EVIDENCE: kernel/logs/rev-corr-io-irte/{merge-identity.txt,
+union-census.txt,heal-rederivations.txt,paired-attribution.txt,
+own-pins.txt}
+
+GATES:
+- cargo test --lib r_rev_corr_io_irte (from /tmp,
+  RUST_MIN_STACK=16777216
+  R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os
+  CARGO_TARGET_DIR=/tmp/target-rev-io-irte,
+  --manifest-path .../kernel/tests/r01a-host/Cargo.toml):
+  TEST-TAIL:
+  running 14 tests ... test result: FAILED. 13 passed; 1 failed;
+  0 ignored; 0 measured; 15338 filtered out
+  # the single red is design-shaped: defect_n_u31rev2_u31_cells_stale
+  # (the armed defect pin for F-U31-REV-2) fails by construction --
+  # it flips green when the corrective lane re-aims the r_u31
+  # tuple cells.
+- tools/check-abi-freeze.sh:
+  ABI-TAIL:
+  PASS (bound proof @ 2b8d92b20bbd) (amendment-backed drift):
+  8 drifted row(s) covered by 1 new marker(s)
+  PASS: no manifest-touching commits since latest gated manifest
+  commit 2b8d92b20bbd -- provenance walk empty
+  PASS: frozen surface identical to committed manifest (regen
+  provenance verified)
+- rustfmt --edition 2021 on r_rev_corr_io_irte.rs: exit 0
+- US-ASCII on every authored surface: PASS
