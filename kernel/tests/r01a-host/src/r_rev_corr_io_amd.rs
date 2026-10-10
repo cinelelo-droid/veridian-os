@@ -111,7 +111,7 @@ mod r_rev_corr_io_amd {
     const MERGED_TIP: &str = "518bbb28e76019568d74edc9d7b8cde8e99a052c";
     /// Lane base == the merged tip the records were cut on.
     const BASE: &str = "518bbb28e76019568d74edc9d7b8cde8e99a052c";
-    const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+    const LANE_HEAD: &str = "c0b151d8230b113cbcb532bf0275453eb2902ee2";
 
     /// The lane's own kernel/src delta vs merge-base.
     const HEAL_FILES: &[&str] = &["kernel/src/iommu/amd_vi.rs", "kernel/src/iommu/mod.rs"];
