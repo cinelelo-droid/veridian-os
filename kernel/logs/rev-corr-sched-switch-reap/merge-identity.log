@@ -1,0 +1,17 @@
+=== merge identity: 518bbb28e76019568d74edc9d7b8cde8e99a052c ===
+518bbb28e76019568d74edc9d7b8cde8e99a052c
+parents: 2b56835573d531e227e45db82c261330f573e024 08b406d1107eb496ea64e37f2c54c75579d98a53
+subject: Merge corr-w25-sched-switch-reap (PR #837): heals F-SCHED-10 remote-CPU switch + F-SCHED-11 reaper blocking in hardirq. Integrator heals disclosed: union dedupe (TRACK-U rows restored to 1_251, R0_14 iommu/sched/total dups resolved, .gitignore markers), ledger F-SCHED-10/11 MERGED, census fused-tip re-aims (rows 1_251, decls 1_465, sites 1_569, dir_loc 175_164, sched/ 9_136, unsafe 835), lane pin re-aims (OPEN->MERGED seats, census literals). Pins: corr 8/8, defect_sched10/11 green, abi_gates 14/14.
+=== merge-base(2b56835573d531e227e45db82c261330f573e024,08b406d1107eb496ea64e37f2c54c75579d98a53) ===
+284215d31a55ea7090b9567ab5dc74281de64adc
+=== P1->M kernel/src numstat ===
+97	3	kernel/src/sched/scheduler.rs
+=== L->M kernel/src name-status ===
+M	kernel/src/iommu/amd_vi.rs
+M	kernel/src/iommu/mod.rs
+=== M->BASE kernel/src name-status ===
+M	kernel/src/sched/sc.rs
+M	kernel/src/sched/scheduler.rs
+=== first-parent chain L..P ===
+b24960be1e90465734a494d905cf1b13fdb92394
+2b56835573d531e227e45db82c261330f573e024

@@ -1,0 +1,123 @@
+# rev-corr-sched-switch-reap -- lane sidecar
+TIMESTAMP: 2026-10-11T00:40Z
+RUNNER: devin session b9198b8d0cb64249930b4307c69dc830
+BASE: a83fd6f65d6ee53a7345252ac4342eece84fc343 (wave1-integration
+tip; reviewed merged tip 518bbb28e is 3 successor merges back)
+BRANCH: feat/rev-corr-sched-switch-reap
+PR: wave1-integration (integrator merges)
+VERDICT: SOUND -- 0c/0M/0m/3n (three findings minted:
+F-SSR-REV-1 MERGED minted-healed, F-SSR-REV-2 OPEN,
+F-SSR-REV-3 OPEN)
+COMMITS: 540f897fdaf6fff9c689902b3413a5ab9c5aef95 (content) +
+records pin freeze (LANE_HEAD = the content commit; this
+sidecar + evidence dir ride the freeze commit).
+SCOPE: docs/tracku/REV_CORR_SCHED_SWITCH_REAP.md +
+kernel/tests/r01a-host/src/r_rev_corr_sched_switch_reap.rs +
+lib.rs x3 (sorted MODS + pair-adjacent ROWS + END decl) +
+TRACK-U +1 END row + AUDIT_FINDINGS.md section (3 rows) +
+.gitignore negations + kernel/logs/rev-corr-sched-switch-reap/ +
+this sidecar -- zero kernel/src production bytes.
+
+HOSTILE METHOD: re-derive every claim from live tree + git
+object store; never trust the merge's own prose. Merge identity
+via rev-parse/merge-base/numstat on 518bbb28e (P1=2b5683557,
+P2=08b406d11, merge-base 284215d31); heal re-derivation via
+positional literals in sched/scheduler.rs at base vs merge
+(remote_suspend_kick + IN_IRQ_SWITCH/DEFERRED_REAP); union
+byte-honesty via minus-line census lane-tip->merge on every
+junction (.gitignore/TRACK-U/lib.rs) -- caught one comment-line
+casualty (F-SSR-REV-3); ledger removals via minus-lines on
+AUDIT_FINDINGS; review doc append-only via starts_with; census
+cells re-measured AT the merge commit via git ls-tree/blob
+derived measures at sha (rows/decls/sites/dir_loc/nl_loc/
+unsafe/asm); ambient reds proven to predate the window;
+merge->tip kernel/src attributed to successor merges
+#838/#839/#842; first-parent chain inside window = exactly the
+io-amd merge + records-only integrator follow-up; live census
+cells pinned at lane head; own window asserted records-only.
+
+REVIEW INVOCATION: hostile re-verification of corr-w25-sched-
+switch-reap merge 518bbb28e (PR #837; parents 2b5683557
+integration / 08b406d11 lane tip; merge-base 284215d31 =
+corr-w25-io-irte PR #835) at lane base a83fd6f65. Subject doc
+docs/tracku/reviews/w25-audit-sched.md; corr doc
+docs/tracku/CORR_W25_SCHED_SWITCH_REAP.md. Dispatch file
+/home/ubuntu/dispatch/rev-corr-sched-switch-reap.txt absent on
+the runner -- proceeded per memory-sanctioned convention, noted
+here.
+
+EVIDENCE: kernel/logs/rev-corr-sched-switch-reap/{merge-
+identity.log,union-junctions.log,heals-rederived.log,
+census.log}
+
+FINDINGS:
+- F-SSR-REV-1 (n, MERGED at mint): r_audit_sched's
+  findings_rows_present wanted | OPEN | + | pending | and
+  lexical_spine_recount wanted sched 9_042 while the merge
+  flipped F-SCHED-10/11 to | MERGED | and moved sched/ to
+  9,136 -- the re-aim wave skipped the audit pin
+  (byte-identical base<->merge). Healed by 5dcf9b86f's
+  janitorial (OPEN-or-MERGED + 9_242 fused), verified at base.
+- F-SSR-REV-2 (n, OPEN): R0_14 unsafe cells delta-chained -4/-3
+  (total **835** vs live 839 at merge, **838** vs 842 at base;
+  sched 22 vs 25) -- honest deltas on a never-recounted chain;
+  armed pin red until a corrective re-derives the cells.
+- F-SSR-REV-3 (n, OPEN): lib.rs union casualty -- grafting the
+  io-amd END comment consumed the lane block's trailing
+  `// successor_admits hatch.` line (+1 graft / -1 sched nets
+  the hatch count 683->683, hiding the drop); still absent at
+  tip; armed pin red until the line is restored.
+- Covered upstream, not re-minted: r_u31 tuple miss at merge
+  (174_999/836 vs live 175_163/839) = F-U31-REV-2 (MERGED).
+
+PAIRED ATTRIBUTION:
+- HEAD (540f897fd + freeze): own module 17 tests -- 13 green +
+  REV-1 minted-healed green + 2 armed-red defect pins failing
+  by construction + sidecar-dependent pins (green once this
+  file exists).
+- BASE (a83fd6f65 clean worktree): same module filter collects
+  0 tests -- the module does not exist at base; records-only
+  lane, zero interference.
+
+GATES:
+- cargo test --lib r_rev_corr_sched_switch_reap (from /tmp,
+  RUST_MIN_STACK=16777216
+  R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-rev-corr-
+  sched-switch-reap CARGO_TARGET_DIR=/tmp/ct-rev-ssr,
+  --manifest-path .../kernel/tests/r01a-host/Cargo.toml):
+  TEST-TAIL (frozen head, final):
+  running 17 tests ... test result: FAILED. 15 passed; 2
+  failed; 0 ignored; 0 measured; 15368 filtered out
+  # the two reds are design-shaped armed defect pins:
+  # defect_n_ssrrev2_r014_unsafe_cells_undercount_live (armed
+  # F-SSR-REV-2) + defect_n_ssrrev3_lib_rs_end_comment_line_
+  # consumed (armed F-SSR-REV-3) -- they fail by construction
+  # and flip green when a corrective heals the cells/comment.
+  # Pre-sidecar run was 13/4 (the two sidecar-dependent pins
+  # green once this file + its abi receipt existed).
+- tools/check-abi-freeze.sh:
+  ABI-TAIL:
+  PASS (regen provenance @ db82be8c4de7): no surface drift
+  (0 new marker(s) recorded)
+  PASS (regen provenance @ 50f6792d0b9f) (amendment-backed
+  drift): 2 drifted row(s) covered by 1 new marker(s)
+  PASS (regen provenance @ b4270e704270) (amendment-backed
+  drift): 8 drifted row(s) covered by 1 new marker(s)
+  PASS (regen provenance @ 2b8d92b20bbd) (amendment-backed
+  drift): 8 drifted row(s) covered by 1 new marker(s)
+  PASS: all 91 manifest-touching transition(s) since latest
+  gated manifest commit 3bb2feb4a4e3 are amendment-covered
+  PASS: frozen surface identical to committed manifest (regen
+  provenance verified)
+- rustfmt --edition 2021 --check on
+  kernel/tests/r01a-host/src/r_rev_corr_sched_switch_reap.rs:
+  exit 0 (FMT_CLEAN)
+- US-ASCII on every authored surface: PASS
+- marker scan (lane-tip->merge, authored surfaces): zero
+  diff3/union markers on authored bytes.
+
+RESIDUALS / AMBIENT (not findings): tcg-boot-smoke CI leg is
+ambient-red repo-wide (pre-existing, unrelated); r_corr_w25_
+sched_switch_reap fused census literals recount true at merge
+(1_251/1_465/175_164); | pending | remains on F-SCHED-15/16/17
+audit-pin rows per the sibling-lane contract.
