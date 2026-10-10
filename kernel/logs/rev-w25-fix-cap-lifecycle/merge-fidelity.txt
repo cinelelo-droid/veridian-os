@@ -1,0 +1,36 @@
+rev-w25-fix-cap-lifecycle merge-fidelity re-derivation
+======================================================
+reviewed tip   : 628049c2c3f58dfd149b8cff0b4f9fe1d30c51a7
+merge          : 220b4f1c7 (PR #797)
+first parent   : 5c06a0f994093d7559b8f454679a2be5d46f07d2  (integration)
+second parent  : 2452f0c4a4d784a13081dabd2f617748a908d682  (lane tip = 2452f0c4a)
+
+$ git diff --name-only 2452f0c4a 220b4f1c7 -- kernel/src
+<empty>  (every heal byte grafted verbatim; zero integrator
+          production edits)
+
+$ git diff --name-only 220b4f1c7^1 220b4f1c7 -- TRACK-U-NATIVE-USERLAND.md kernel/tests/r01a-host/src/lib.rs .gitignore
+deletions: none -- union surfaces lose no first-parent line
+(the earlier "1" per file was the --- header in grep -c)
+
+$ git diff 220b4f1c7^1 220b4f1c7 -- docs/tracku/AUDIT_FINDINGS.md (- lines)
+six rows removed = the 'fix lane pending' stale-dup F-CL rows;
+the lane's attributed rows (| fix-w25-cap-lifecycle |) kept --
+the merge message's declared 'ledger stale-dup dedup' integrator
+heal, honored verbatim.
+
+fix pin module diff vs lane tip = ONLY census literal re-aim
+(1_211->1_212 rows / 1_424->1_425 decls / 1_398->1_404 defects)
+inside assert_eq! cells -- merge message 'census re-aim' honored.
+
+marker sweep: no ^<<<<<<< / ^>>>>>>> / ^======= in
+kernel/src/cap/space.rs, kernel/src/syscall/mod.rs,
+TRACK-U, lib.rs, AUDIT_FINDINGS, .gitignore.
+
+defect pins flipped green via real literals at tip:
+r_audit_cap_lifecycle defect_cl1..6 all PASS (heal text, not
+pin-shaped); the module's four red pins are pin-point/census
+drift owned by the audit lane's conventions (ambient red wall).
+fix module reads 9 green + 2 red at tip (its own census +
+witness pins drifted by the merge: rows 1212->1213, ledger
+OPEN->MERGED -- integrator-owned re-aim class).
