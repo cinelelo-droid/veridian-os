@@ -3358,3 +3358,12 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/corr-w25-fix-vspace-memory-rev/**/*.log
 !kernel/logs/corr-w25-fix-vspace-memory-rev/**/*.txt
 !kernel/logs/solo-integration/corr-w25-fix-vspace-memory-rev.cmd.txt
+# Lane fix-w25-pmm-cdt: evidence + sidecar; brace line kept
+# verbatim for the sibling convention, unbraced twins carry the
+# real negation on git 2.34.1:
+!kernel/logs/fix-w25-pmm-cdt/**/*.{log,txt}
+!kernel/logs/fix-w25-pmm-cdt/**/*.log
+!kernel/logs/fix-w25-pmm-cdt/**/*.txt
+# fix-w25-pmm-cdt sidecar rides kernel/logs/solo-integration/
+# (not the lane's own dir):
+!kernel/logs/solo-integration/fix-w25-pmm-cdt.cmd.txt

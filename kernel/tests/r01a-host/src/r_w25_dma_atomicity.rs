@@ -335,11 +335,14 @@ mod tests {
         let door = fn_segment(&src, "pub(crate) fn dma_domain_unmap(");
         let p_iova = door.find("crate::iommu::unmap_domain_iova(").unwrap();
         let p_fl = door.find("crate::iommu::unmap_domain_fl(").unwrap();
+        // Re-aim (fix-w25-pmm-cdt, F-PC-4): the decrement is now
+        // `Self::dma_ref_dec` and lands BEFORE the record remove --
+        // the frame pin releases, then the row retires.
         let p_rm = door.find("domain.mappings.remove(idx)").unwrap();
-        let p_ref = door.find("frame.dma_ref_count.saturating_sub(1)").unwrap();
+        let p_ref = door.find("Self::dma_ref_dec(").unwrap();
         assert!(
-            p_fl > p_iova && p_rm > p_fl && p_ref > p_rm,
-            "dma_domain_unmap ordering broke: iova {p_iova} fl {p_fl} rm {p_rm} ref {p_ref}"
+            p_fl > p_iova && p_ref > p_fl && p_rm > p_ref,
+            "dma_domain_unmap ordering broke: iova {p_iova} fl {p_fl} ref {p_ref} rm {p_rm}"
         );
         assert!(
             !door.contains("let _ = crate::iommu::unmap_domain"),
@@ -353,10 +356,12 @@ mod tests {
         let p_drained = drop.find("let mut drained = true").unwrap();
         let p_res = drop.find("shared dma drop residue:").unwrap();
         let p_keep = drop.find("if !drained {").unwrap();
+        // Re-aim (fix-w25-pmm-cdt, F-PC-4): dec-then-remove -- the
+        // frame pin releases before the ledger row retires.
         let p_rm2 = drop.find("domain.mappings.remove(idx)").unwrap();
-        let p_ref2 = drop.find("frame.dma_ref_count.saturating_sub(1)").unwrap();
-        assert!(p_drained > p_pos && p_res > p_drained && p_keep > p_res && p_rm2 > p_keep && p_ref2 > p_rm2,
-            "drop_shared_dma_record ordering broke: pos {p_pos} drained {p_drained} res {p_res} keep {p_keep} rm {p_rm2} ref {p_ref2}");
+        let p_ref2 = drop.find("Self::dma_ref_dec(").unwrap();
+        assert!(p_drained > p_pos && p_res > p_drained && p_keep > p_res && p_ref2 > p_keep && p_rm2 > p_ref2,
+            "drop_shared_dma_record ordering broke: pos {p_pos} drained {p_drained} res {p_res} keep {p_keep} ref {p_ref2} rm {p_rm2}");
         assert!(
             !drop.contains("let _ = crate::iommu::unmap_domain"),
             "a discarded drain result survives in drop_shared_dma_record"

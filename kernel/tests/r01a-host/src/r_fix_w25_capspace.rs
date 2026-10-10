@@ -297,10 +297,11 @@ mod tests {
     /// Every `dma_ref_count` increment saturates explicitly
     /// (`saturating_add(1)` at all three sites: `dma_domain_map`,
     /// `dma_retain_phys_range`, `sharedframe_map`); the asymmetric
-    /// `checked_add(1).unwrap_or(u32::MAX)` literal is gone; the
-    /// four `saturating_sub(1)` decrement sites stand; the
-    /// retention-safe invariant is documented at the audit-cited
-    /// site.
+    /// `checked_add(1).unwrap_or(u32::MAX)` literal is gone;
+    /// Re-aim (fix-w25-pmm-cdt, F-PC-4): the four decrement sites
+    /// route through `dma_ref_dec`'s floor diagnostic -- no bare
+    /// `saturating_sub(1)` remains; the retention-safe invariant is
+    /// documented at the audit-cited site.
     #[test]
     fn fix_cs3_dma_refcount_saturating_symmetry() {
         let space = read_anchor(SPACE_RS);
@@ -315,12 +316,19 @@ mod tests {
             3,
             "expected exactly three saturating increment sites"
         );
+        // Re-aim (fix-w25-pmm-cdt, F-PC-4): the bare saturating_sub
+        // decs are gone -- every decrement routes through dma_ref_dec.
         assert_eq!(
             space
                 .matches("frame.dma_ref_count = frame.dma_ref_count.saturating_sub(1);")
                 .count(),
+            0,
+            "a bare saturating_sub decrement site drifted back"
+        );
+        assert_eq!(
+            space.matches("Self::dma_ref_dec(").count(),
             4,
-            "a saturating decrement site drifted"
+            "dma_ref_dec site census drifted"
         );
         assert!(
             space.contains("F-CS-3: saturate, never wrap"),
