@@ -408,7 +408,7 @@ fn census_re_derived_at_pin_point() {
     let tracker = read_anchor(TRACKER);
     let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
     assert_eq!(
-        rows, 1_229, /* Re-aim (merge-corr-w25-vmx-rip-order): 1_228 -> 1_229 */
+        rows, 1_230, /* Re-aim (merge-corr-w25-space-doors): 1_229 -> 1_230 */ /* Re-aim (merge-corr-w25-vmx-rip-order): 1_228 -> 1_229 */
         /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 1_227 -> 1_228 */
         /* audit-vm-runloop: +1 END row over merged tip 1,224 */
         "TRACK-U row census drifted"
@@ -417,7 +417,7 @@ fn census_re_derived_at_pin_point() {
     let lib = read_anchor(LIB);
     let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
     assert_eq!(
-        decls, 1_443, /* Re-aim (merge-corr-w25-vmx-rip-order): 1_442 -> 1_443 */
+        decls, 1_444, /* Re-aim (merge-corr-w25-space-doors): 1_443 -> 1_444 */ /* Re-aim (merge-corr-w25-vmx-rip-order): 1_442 -> 1_443 */
         /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 1_441 -> 1_442 */
         /* audit-vm-runloop: +1 END decl over merged tip 1,438 */
         "pub mod decl census drifted"
@@ -443,7 +443,7 @@ fn census_re_derived_at_pin_point() {
     let src = dir_loc(&repo_root().join("kernel/src"));
     assert_eq!(
         src,
-        174_035, /* Re-aim (merge-corr-w25-vmx-rip-order): 174_007 -> 174_035 (+28 vmx/vmxrun rip-order heals) */
+        174_754, /* Re-aim (merge-corr-w25-vmx-rip-order): 174_007 -> 174_035 (+28 vmx/vmxrun rip-order heals) */ /* Re-aim (merge-corr-w25-space-doors): 174_035 -> 174_754 (+719 cap/space.rs door-arm heals, .rs-only) */
         /* Re-aim (merge-audit-vm-runloop): 173_804 -> 173_897 (corr-w25-ipc-pairing landed +93) */
         /* Re-aim (merge-corr-w25-pmm-freedoc): 173_897 -> 173_903 (+6 pmm.rs free() doc heal) */ /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 173_903 -> 174_007 (+104 vm.rs pending-relatch heals) */
         /* audit-vm-runloop: zero kernel/src bytes; corr-w25-ipc-doors landed +223 */

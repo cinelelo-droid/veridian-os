@@ -687,7 +687,7 @@ mod tests {
             mine, 6,
             "3 defect pins + 3 self-referential needles/comments in this file"
         );
-        assert_eq!(sites, 1_460 + mine /* Re-aim (merge-corr-w25-vmx-rip-order): base 1_456 -> 1_460 */ /* Re-aim (merge-corr-w25-pmm-freedoc): base 1_452 -> 1_456 */ /* Re-aim (merge-audit-vm-runloop): base 1_345 -> 1_452 */, "defect-site census drifted");
+        assert_eq!(sites, 1_462 + mine /* Re-aim (merge-corr-w25-space-doors): base 1_460 -> 1_462 */ /* Re-aim (merge-corr-w25-vmx-rip-order): base 1_456 -> 1_460 */ /* Re-aim (merge-corr-w25-pmm-freedoc): base 1_452 -> 1_456 */ /* Re-aim (merge-audit-vm-runloop): base 1_345 -> 1_452 */, "defect-site census drifted");
         let loc = dir_loc(&repo_root().join("kernel/src"));
         assert_eq!(
             loc, 171_800,

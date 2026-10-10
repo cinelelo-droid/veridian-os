@@ -577,7 +577,7 @@ mod tests {
             // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
             (
                 250,
-                174_034, /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 173_902 -> 174_006 (+104 vm.rs pending-relatch heals) */ /* Re-aim (merge-corr-w25-pmm-freedoc): 173_896 -> 173_902 (+6 pmm.rs free() doc heal) */ /* Re-aim (merge-corr-w25-ipc-pairing): 173_803 -> 173_896 (+93 ipc-pairing heals) */ /* Re-aim (merge-corr-w25-vmx-rip-order): 174_006 -> 174_034 (+28 vmx/vmxrun rip-order heals) */
+                174_753, /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 173_902 -> 174_006 (+104 vm.rs pending-relatch heals) */ /* Re-aim (merge-corr-w25-pmm-freedoc): 173_896 -> 173_902 (+6 pmm.rs free() doc heal) */ /* Re-aim (merge-corr-w25-ipc-pairing): 173_803 -> 173_896 (+93 ipc-pairing heals) */ /* Re-aim (merge-corr-w25-vmx-rip-order): 174_006 -> 174_034 (+28 vmx/vmxrun rip-order heals) */ /* Re-aim (merge-corr-w25-space-doors): 174_034 -> 174_753 (+719 cap/space.rs door-arm heals, .rs-only) */
                 /* Re-aim (merge-corr-w25-ipc-doors): 173_646 -> 173_803 (+157 ipc-doors heals) */
                 /* Re-aim (merge-corr-w25-lsr-doccell): 166_284 -> 173_646 (live recount, this recipe counts newline bytes only) */
                 /* Re-aim (sweep-w16-census): kernel/src LoC -> 161_421 at sweep tip */
