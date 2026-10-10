@@ -19,5 +19,7 @@ r_w25_audit_syscall_boundary2::tests::defect_sb2_2_irq_ack_consult_act_toctou
 r_w25_audit_syscall_boundary2::tests::defect_sb2_3_orphan_queue_doc_stale_isr_claim
 r_w25_audit_syscall_boundary2::tests::defect_sb2_4_verdict_discard_vector_free
 
+NOTE: r05_vm_a1 x3 are TEST_LOCK PoisonError harness contamination (order-dependent), not scope/census -- serial repro identical 5p/3f on base+head. Buckets: 4 own + 8 records + 3 harness.
+
 == healed-in-head set (comm -23 base head) ==
 (empty)

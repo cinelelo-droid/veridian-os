@@ -106,8 +106,14 @@ Exact failed-set delta (comm -13/-23, sets extracted from FAILED lines):
   head-only failures = 15: 4 own expected-reds defect_sb2_{1,2,3,4} + 11 sibling scope/census pins
     (r05_vm_a1 x3, r_corr_{ext_smp,w25_acct,w25_ptrace,w25_syslog_kmsg,w25_unshare} scope pins,
      r_rev_corr_io_irte census_cells_live, r_rev_w16_unsafe_docs bookkeeping, r_sweep_ext_virtq scope)
-    -> all records-space: sibling pins snapshot tip census/scope cells which this lane's own
-       admits/ledger rows legitimately increment; zero production bytes in the lane window.
+    -> bucket decomposition (parent-corrected): 4 own expected-reds + 8 records
+       (sibling scope/census pins whose tip bookkeeping cells this lane's records
+       increment) + 3 harness-poison (r05_vm_a1 TEST_LOCK PoisonError, order-
+       dependent under parallelism -- parent serial repro on the same flags/cwd:
+       base a83fd6f65 and head 7fd4b2575 both 5 pass / 3 fail, identical set,
+       rc101, 0.01-0.02s; parallel head run poisons a DIFFERENT set -> harness
+       contamination evidence, not a VM production regression; the full-run root
+       cause is not claimed exact). Zero production bytes in the lane window.
   healed-in-head = 0 ; missing-from-base = 0 ; common = 1470 base failures = pre-existing expected-reds
   of other lanes, identical on both sides: common = 1470 (healed 0 => every base failure persists).
   No production-regression signature; no ambient claim.
