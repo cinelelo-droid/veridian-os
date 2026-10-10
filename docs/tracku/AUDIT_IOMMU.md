@@ -382,3 +382,36 @@ then F-IO-4 (mechanical port of the Intel journal), F-IO-5 last
 ## Corrective addendum (reserved)
 
 Reserved for the corrective lane that flips `defect_io*` green.
+
+## Corrective addendum (corr-w25-io-irte)
+
+Corrective lane `corr-w25-io-irte` at `wave1/integration` tip
+`c5fe9808c` closing three of the five findings; the audit pin's
+asserts were never edited -- each armed `defect_io*` pin flips
+green via the real literals. F-IO-4/5 stay OPEN for the next
+corrective lane (their defect pins stay armed red).
+
+| finding | status | heal |
+|---------|--------|------|
+| F-IO-1 | CLOSED | `enable_unit_ir`: the `if !ecap_qi(caps.ecap)` refusal now sits between the `interrupt_remap` early-`Ok(None)` and `ir_table_size_sel`/`allocate_table_block`/`IrEnable::begin`/`machine.run(regs)` -- `Err(UnsafeToEnable)` before any register commit; the IRTE table is never allocated, the unit never arms, its pages are never minted (intel_vtd.rs). |
+| F-IO-2 | CLOSED | `release_msi_route`: `if let Err(err) = intel_vtd::unprogram_msi_irte(..)` folds the hardware-revert verdict into the owner verdict -- serial-logs `route release residue`, frees the band slot for the self-healing re-mint, returns `false` so the caller refuses the vector free (fail closed). `-> bool`, owner-check ordering and the happy-path free are verbatim (mod.rs). |
+| F-IO-3 | CLOSED | `attach_gate_program_irte`'s verdict-refused arm + `unprogram_irte_for_attach`'s tail: `if let Err(err) = intel_vtd::unprogram_device_irte(..)` serial-logs `gate refusal residue` / `attach unwind residue` like `unprogram_irte_under_lease`; zero `let _ =` discards of it remain (mod.rs). |
+
+Defect-pin flips: `defect_io1_qi_gate_after_ire_commit`,
+`defect_io2_release_discards_revert`,
+`defect_io3_attach_teardown_discards` all flip GREEN at the lane
+head via the healed literals. Frozen-shape cells stay
+integrator-owned expected-reds: `defective_sites_verbatim_at_pin`
+(the pin-time defected order + `let _ =` literals),
+`lexical_spine_recount` (scope census 9,326 -> 9,384, +58 heal
+lines), `census_re_derived_at_pin_point` (rows 1,247 -> 1,248,
+decls 1,461 -> 1,462, kernel/src dir_loc 174,805 -> 174,863);
+sibling `r34_6::gate_created_slot_still_tears_down_on_refusal`
+flattened `let _ =` literals join the same re-aim class. Ledger
+rows F-IO-1/2/3 carry assignee `corr-w25-io-irte`, status stays
+`| OPEN |` for the integrator flip; F-IO-4/5 keep
+`fix lane pending`. Same-class sweep: 18 `let _ =` sites across
+mod.rs/intel_vtd.rs/amd_vi.rs, zero on the unprogram/iec family.
+Corr doc `docs/tracku/CORR_W25_IO_IRTE.md`; evidence
+`kernel/logs/corr-w25-io-irte/` + sidecar
+`kernel/logs/solo-integration/corr-w25-io-irte.cmd.txt`.

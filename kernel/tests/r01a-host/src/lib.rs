@@ -11919,6 +11919,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_handle_at", /* Re-aim (corr-w25-handle-at): corr pin mod admitted sorted */
         "r_corr_w25_heal_ambient20_rev", /* Re-aim (corr-w25-heal-ambient20-rev): corr pin mod admitted sorted */
         "r_corr_w25_inotify", /* Re-aim (corr-w25-inotify): corr pin mod admitted sorted */
+        "r_corr_w25_io_irte", /* Re-aim (corr-w25-io-irte): corr pin mod admitted sorted */
         "r_corr_w25_io_uring", /* Re-aim (corr-w25-io-uring): corr pin mod admitted sorted */
         "r_corr_w25_ipc_doors", /* Re-aim (corr-w25-ipc-doors): corr pin mod admitted sorted */
         "r_corr_w25_ipc_pairing", /* Re-aim (corr-w25-ipc-pairing): corr pin mod admitted sorted */
@@ -13100,6 +13101,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-fp-1 |",
         "| audit-init-1 |",
         "| audit-iommu |", /* Re-aim (w25-audit-iommu): this lane's ledger row admitted sorted */
+        "| corr-w25-io-irte |", /* Re-aim (corr-w25-io-irte): corr ledger row admitted pair-adjacent to the audit-iommu row */
         "| audit-iommu-1 |",
         "| audit-ipc-1 |",
         "| audit-ipc-endpoint |", /* Re-aim (audit-ipc-endpoint): this lane's ledger row admitted sorted */
@@ -31042,3 +31044,20 @@ pub mod r_rev_corr_u31_rev1;
 // TRACK-U +1 END row | audit-w25-sched |.
 /* Re-aim (w25-audit-sched): this lane's END decl */
 pub mod r_audit_sched;
+
+// Lane corr-w25-io-irte: corrective leg healing F-IO-1/2/3 of the
+// w25-audit-iommu OPEN findings -- the ECAP.QI capability gate
+// hoisted above the IRTE-table allocation + SIRTP/IRE commit in
+// enable_unit_ir; release_msi_route folds unprogram_msi_irte's
+// revert result into the owner verdict (residue serial-logged,
+// fail closed); the attach_gate/unwind IRTE teardown arms classify
+// unprogram_device_irte results like the under-lease sibling.
+// F-IO-4/5 stay armed for the next lane. Corr doc
+// docs/tracku/CORR_W25_IO_IRTE.md; audit addendum in
+// docs/tracku/AUDIT_IOMMU.md; sidecar
+// kernel/logs/solo-integration/corr-w25-io-irte.cmd.txt; evidence
+// kernel/logs/corr-w25-io-irte/; TRACK-U +1 END row
+// | corr-w25-io-irte |. Decl at END -- every prior END-reaching
+// reader carries the successor_admits hatch.
+/* Re-aim (corr-w25-io-irte): this lane's END decl */
+pub mod r_corr_w25_io_irte;
