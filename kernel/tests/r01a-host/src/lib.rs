@@ -12220,6 +12220,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_corr_ipc_doors", /* Re-aim (rev-corr-ipc-doors): corr-review pin mod admitted sorted */
         "r_rev_corr_ipc_pairing", /* Re-aim (rev-corr-ipc-pairing): corr-review pin mod admitted sorted */
         "r_rev_corr_io_amd", /* Re-aim (rev-corr-io-amd): corr-review pin mod admitted sorted */
+        "r_rev_corr_ld2_bootinfo", /* Re-aim (rev-corr-ld2-bootinfo): corr-review pin mod admitted sorted */
         "r_rev_corr_lsr_doccell", /* Re-aim (rev-corr-lsr-doccell): corr-review pin mod admitted sorted */
         "r_rev_corr_lsr_rev1", /* Re-aim (rev-corr-lsr-rev1): corr-review pin mod admitted sorted */
         "r_rev_corr_pmm_cdt", /* Re-aim (rev-corr-pmm-cdt): corr-review pin mod admitted sorted */
@@ -13216,6 +13217,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-vspace-memory |", /* Re-aim (w25-audit-vspace-memory): this lane's ledger row admitted sorted */
         "| audit-w25-loader |", /* Re-aim (audit-w25-loader): this lane's ledger row admitted sorted */
         "| corr-w25-ld2-bootinfo |", /* Re-aim (corr-w25-ld2-bootinfo): corr ledger row admitted pair-adjacent to the audit row */
+        "| rev-corr-ld2-bootinfo |", /* Re-aim (rev-corr-ld2-bootinfo): corr-review ledger row admitted pair-adjacent to the corr row */
         "| audit-w25-sched |", /* Re-aim (audit-w25-sched): this lane's ledger row admitted sorted */
         "| corr-w25-sched-switch-reap |", /* Re-aim (corr-w25-sched-switch-reap): corr ledger row admitted pair-adjacent to the audit row */
         "| rev-corr-sched-switch-reap |", /* Re-aim (rev-corr-sched-switch-reap): corr-review ledger row admitted pair-adjacent to the corr row */
@@ -31247,3 +31249,39 @@ pub mod r_rev_corr_io_irte;
 // prior END-reaching reader carries the successor_admits hatch.
 /* Re-aim (rev-corr-sched-switch-reap): this lane's END decl */
 pub mod r_rev_corr_sched_switch_reap;
+
+
+// rev-corr-ld2-bootinfo: RECORD-ONLY hostile re-verification of
+// the corr-w25-ld2-bootinfo merge `3a11400e5` (PR #834; union
+// graft `1615a85c6` parents `c5fe9808c` integration = audit-w25-
+// sched merge / `8d72771f9` corr lane tip; merge-base
+// `c5fe9808c` = lane-fused tip; single-parent integrator heal
+// `3a11400e5` on top), reviewed at merged tip `4128429c8` (10
+// successor commits on: PRs #835-#839 + #842/#843). VERDICT:
+// SOUND -- 0c/0M/0m/2n. P1->M kernel/src exactly {loader/mod.rs,
+// main.rs} (+137 net); L->M kernel/src EMPTY (lane fused the
+// tip); heal blobs byte-identical L==M. F-LD2-1 gate
+// `declared_ramdisk_window_base` :127-175 re-derived (declared-
+// window containment + union-coverage over reserved_ranges
+// [..reserved_count] + kernel-image disjoint + PMM free-list
+// disjoint + inside honest_len's closure before P|U|NX); F-LD2-3
+// `initrd_len` usize-convert + `end <= u64::MAX - DIRECT_MAP_
+// OFFSET` + shared gate in both legs; expect/panic literals
+// gone tree-wide. defect_ld2_1/3 green via real literals;
+// defect_ld2_2/4/5 armed. Disclosures honest (F-LD2-1/3 MERGED,
+// addendum CLOSED rows + header intact, census exact at merge
+// rows 1_248 / decls 1_462 / sites 1_569 / dir_loc 174_942 /
+// u31 250,174_941,836,171 / loader 1_278). Two findings:
+// F-LD2B-REV-1 (n, heal commit's re-aim substitution corrupted
+// the comment chain across ~31 pins -- nested self-referential
+// entries + 27 falsified vcpu-lifecycle-order deltas) +
+// F-LD2B-REV-2 (n, corr sidecar committed zero-byte at merge,
+// still empty at tip); comment/records-only, armed
+// expected-red. Review doc
+// docs/tracku/REV_CORR_LD2_BOOTINFO.md; sidecar
+// kernel/logs/solo-integration/rev-corr-ld2-bootinfo.cmd.txt;
+// evidence kernel/logs/rev-corr-ld2-bootinfo/; TRACK-U +1
+// END row | rev-corr-ld2-bootinfo |. Decl at END -- every
+// prior END-reaching reader carries the successor_admits hatch.
+/* Re-aim (rev-corr-ld2-bootinfo): this lane's END decl */
+pub mod r_rev_corr_ld2_bootinfo;
