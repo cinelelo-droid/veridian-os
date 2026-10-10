@@ -1,0 +1,66 @@
+== F-VR-2 positional re-derivation at tip (038c3c489) ==
+vm.rs:3858  vmcb.set_int_vector(0).map_err(svm_err_to_vmm)?;
+vm.rs:3859  vmcb.set_int_control(0).map_err(svm_err_to_vmm)?;
+inside `if raw_exitcode == VM_SVM_EXIT_VINTR` leg (:3848), ahead of the
+mid-flight kick consume (F-VXD-3 ordering untouched).
+file-wide: 'let _ = vmcb.set_int_vector(0);' 0 hits; 'let _ = vmcb.set_int_control(0);' 0 hits
+0
+
+== F-VR-3 positional re-derivation ==
+2067:        vcpu.init_pending = true;
+2658:        unsafe { (*vcpu).pause_pending = true; }
+3602:    struct SvmEntryRelatch {
+3608:    impl Drop for SvmEntryRelatch {
+3614:                        (*self.vcpu).init_pending = true;
+3617:                        (*self.vcpu).pause_pending = true;
+3623:    let mut relatch = SvmEntryRelatch {
+3636:        relatch.init = true;
+3723:    relatch.pause = pause_consumed;
+3819:    if raw_exitcode != VM_SVM_EXIT_INVALID {
+3820:        relatch.armed = false;
+3843:        if raw_exitcode == VM_SVM_EXIT_INVALID {
+
+leg map inside svm_vcpu_run (guard :3623, entry svm_vmrun_stub :3792,
+exitcode read :3811, disarm-on-real :3819, INVALID early Err :3843,
+Kick :3877 / Pause :3915 / Exception :3918 / tail Ok :3923):
+  pre-guard Errs :3575-3591 (nothing consumed yet)
+  in-window Err  :3749 NMI refusal -> armed relatch (pre-entry, correct)
+  '?' read legs  :3809/:3811 -- ambiguous post-entry -> conservative
+                 relatch (a re-presented pending is the fail-safe over
+                 a lost door-committed delivery)
+  exitcode != INVALID -> disarm :3819-3821 -> every later leg and
+                 return (Kick/Pause/Exception/Halt/tail) consumes
+                 honestly -- entry ran
+  exitcode == INVALID -> guard stays armed for every reachable leg
+                 (the :3843 early Err AND the late legs it can still
+                 reach -- a latched kick's Kick return, the tail
+                 svm_exitcode_to_vmexit fold under feature-off/no-claim)
+                 -> relatch, correct: the entry never ran
+  no 'let _ =' anywhere inside fn body; consume sites only :3634/:3722
+F-VWS-8 parity: vmxrun.rs:1179-1191 relatches init_pending+pause_pending
+  verbatim on the entry-fail leg (SVM heal generalizes via Drop).
+
+== F-VR-4 positional re-derivation ==
+vm.rs:1576  static W17_MODEL_DROP: AtomicU64 = AtomicU64::new(0);
+ModelOnly arm (Ok(VmExit::Halt)) consume+drain :2452-2503:
+383:    /// `staged_inject_tail` elements discarded (summed over vCPUs).
+525:    /// `staged_inject` head or a queued `staged_inject_tail`
+701:    pub staged_inject_tail: heapless::Vec<(u8, Option<u32>), 4>,
+710:    /// that demotes a stuck vector to `staged_inject_tail` so it can
+1683:    /// `staged_inject_tail` instead of starving behind it: real
+1746:                            .staged_inject_tail
+1770:                                    .staged_inject_tail
+1774:                                vcpu.staged_inject_tail.push(demoted).is_ok()
+1814:                    .staged_inject_tail
+1818:                    let _ = vcpu.staged_inject_tail.remove(pos);
+1882:                            .staged_inject_tail
+1906:                                    .staged_inject_tail
+1910:                                vcpu.staged_inject_tail.push(demoted).is_ok()
+1950:                    .staged_inject_tail
+1954:                    let _ = vcpu.staged_inject_tail.remove(pos);
+file-wide: 'let _ = (staged_inject, staged_msr, staged_io, pending_vector);' 0 hits
+pending_own gate: shared latch consumed only when the pending is this
+vcpu's (:2440-2452); pending_vector counts into 'dropped' only when
+actually consumed -- honest.
+W17_MODEL_DROP is write-only census + bounded serial log (n<8) -- same
+contract as W17_DEMOTED/W17_DEMOTE_DROP/W17_TAIL_DUP (no reader anywhere).

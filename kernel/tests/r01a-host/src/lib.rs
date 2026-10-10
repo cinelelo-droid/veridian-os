@@ -12208,6 +12208,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_corr_ipc_pairing", /* Re-aim (rev-corr-ipc-pairing): corr-review pin mod admitted sorted */
         "r_rev_corr_lsr_doccell", /* Re-aim (rev-corr-lsr-doccell): corr-review pin mod admitted sorted */
         "r_rev_corr_pmm_cdt", /* Re-aim (rev-corr-pmm-cdt): corr-review pin mod admitted sorted */
+        "r_rev_corr_vcpu_pending_relatch", /* Re-aim (rev-corr-vcpu-pending-relatch): corr-review pin mod admitted sorted */
         "r_rev_corr_vmx_ws", /* Re-aim (rev-corr-vmx-ws): rev-of-corr pin mod admitted sorted */
         "r_rev_door3_1", /* Re-aim (rev-door-3-1): review pin file admitted sorted */
         "r_rev_door_3_l1_1", /* Re-aim (rev-door-3-l1-1): re-review pin file admitted sorted */
@@ -13336,6 +13337,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-unix-socket |", /* Re-aim (corr-w25-unix-socket): corr ledger row admitted sorted */
         "| corr-w25-vcpu-inject |", /* Re-aim (corr-w25-vcpu-inject): corr ledger row admitted sorted */
         "| corr-w25-vcpu-pending-relatch |", /* Re-aim (corr-w25-vcpu-pending-relatch): corr ledger row admitted sorted */
+        "| rev-corr-vcpu-pending-relatch |", /* Re-aim (rev-corr-vcpu-pending-relatch): rev-corr ledger row admitted pair-adjacent */
         "| deep-interrupt-audit |", /* Re-aim (deep-interrupt-audit): audit row admitted sorted */
         "| door-3 |",    /* Re-aim (door-3): this lane's ledger row admitted sorted */
         "| door-3-l1 |", /* Re-aim (door-3-l1): this lane's ledger row admitted sorted */
@@ -30863,3 +30865,17 @@ pub mod r_rev_corr_lsr_doccell;
 // successor_admits hatch.
 /* Re-aim (rev-corr-ipc-doors): this lane's END decl */
 pub mod r_rev_corr_ipc_doors;
+
+// Lane rev-corr-vcpu-pending-relatch -- RECORD-ONLY hostile
+// re-verification of the corr-w25-vcpu-pending-relatch merge
+// aa2e667dc (PR #815) healing F-VR-2 + F-VR-3 + F-VR-4 --
+// verdict SOUND 0c/0M/0m/0n, zero new findings (clean-records
+// ledger note). Review doc
+// docs/tracku/REV_CORR_VCPU_PENDING_RELATCH.md; sidecar
+// kernel/logs/solo-integration/rev-corr-vcpu-pending-relatch.cmd.
+// txt; evidence kernel/logs/rev-corr-vcpu-pending-relatch/;
+// TRACK-U +1 END row | rev-corr-vcpu-pending-relatch |. Decl at
+// END -- every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (rev-corr-vcpu-pending-relatch): this lane's END decl */
+pub mod r_rev_corr_vcpu_pending_relatch;
