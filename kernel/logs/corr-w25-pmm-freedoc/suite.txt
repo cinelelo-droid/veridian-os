@@ -1,14 +1,14 @@
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.04s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.05s
      Running unittests src/lib.rs (tgt-pmm-freedoc/debug/deps/r01a_host_invariants-da447631841cb65c)
 
 running 7 tests
-test r_corr_w25_pmm_freedoc::tests::healed_literal_rederivation ... ok
 test r_corr_w25_pmm_freedoc::tests::free_mechanism_rederivation ... ok
+test r_corr_w25_pmm_freedoc::tests::healed_literal_rederivation ... ok
 test r_corr_w25_pmm_freedoc::tests::doc_heal_shape ... ok
 test r_corr_w25_pmm_freedoc::tests::review_doc_addendum ... ok
 test r_corr_w25_pmm_freedoc::tests::corr_defect_pins_verbatim ... ok
-test r_corr_w25_pmm_freedoc::tests::corr_bookkeeping ... ok
 test r_corr_w25_pmm_freedoc::tests::live_census_cells ... ok
+test r_corr_w25_pmm_freedoc::tests::corr_bookkeeping ... ok
 
-test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 15032 filtered out; finished in 0.16s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 15048 filtered out; finished in 0.16s
 

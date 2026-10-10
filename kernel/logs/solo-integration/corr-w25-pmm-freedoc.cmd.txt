@@ -109,3 +109,12 @@ rustfmt --edition 2021 --check \
 # 1_440 / 1_450+mine / 173_903. rev-fix pin provenance comments kept
 # (integrator re-aimed its live cells; assert values left at
 # integration literals -- integrator-owned ambient class).
+
+== post-merge #3 (audit-vm-runloop) ==
+# wave1/integration moved (b33bba018, PR #812, record-only audit).
+# Merged in; union resolutions on .gitignore/TRACK-U/lib.rs
+# (integrated entries first, own last). Census re-derived at merged
+# head: rev pin rows 1_227 / decls 1_441 / sites 1_454+mine /
+# dir_loc 173_903; own pin 1_227 / 1_441 / 1_458+mine / 173_903.
+# rev-fix pin provenance comments kept (assert values left at
+# integration literals -- integrator-owned ambient class).
