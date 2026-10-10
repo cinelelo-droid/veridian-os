@@ -69,7 +69,7 @@ const SPACE_DOORS_REV_MERGE: &str = "a8940050c5e25242b6093ee74ecd889d9b3b3fdc";
 const LSR_REV1_REV_MERGE: &str = "d74f8b9ee4976f9831aaeec6f7aa95fbca9c96ad"; // = FIRST_PARENT
 
 const BASE: &str = "18501d4b9bb220d09c57e853e5c64eb28348812a";
-const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+const LANE_HEAD: &str = "c8c196e57954663d33eff38e1534143512535fa6";
 
 const GITIGNORE: &str = ".gitignore";
 const TRACK_U: &str = "TRACK-U-NATIVE-USERLAND.md";

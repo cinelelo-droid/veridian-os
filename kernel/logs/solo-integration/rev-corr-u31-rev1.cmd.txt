@@ -130,15 +130,29 @@ rustfmt --edition 2021 --check kernel/tests/r01a-host/src/r_rev_corr_u31_rev1.rs
 
 == GATE TAILS ==
 # own-pins (pre-freeze tail, bootstrap state: window_diff red on
-# PENDING head + 3 armed findings + sidecar-absent bookkeeping --
-# all by design at records-commit time):
-#   <filled at content commit>
-# own-pins (post-freeze tail):
-#   <filled at LANE_HEAD commit>
-# paired corr pin re-run:
-#   <filled at content commit>
-# paired reviewed pin re-run:
-#   <filled at content commit>
+# PENDING head + 3 armed findings -- by design at records commit):
+#   test result: FAILED. 13 passed; 4 failed; 0 ignored;
+#   15236 filtered out
+# own-pins (post-freeze tail at LANE_HEAD c8c196e57):
+#   failures: defect_n_u31r1rev_attrib_split_swapped +
+#   defect_n_u31r1rev_lsr_cite_stale +
+#   defect_n_u31r1rev_sidecar_sibling_census_claim (the 3 armed
+#   minted findings, red by design until the closing corrective)
+#   test result: FAILED. 14 passed; 3 failed; 0 ignored;
+#   15236 filtered out; finished in 4.77s
+# paired corr pin re-run (--lib r_corr_w25_u31_rev1):
+#   6 ok / 1 expected-red: live_census_cells -- the standard armed
+#   +1/+1 census drift at this lane's tip (integrator re-aims at
+#   merge); healed_literal + tuple_sweep + window + addendum all ok
+#   test result: FAILED. 6 passed; 1 failed; 0 ignored
+# paired reviewed pin re-run (--lib r_rev_corr_vmx_rip_order):
+#   13 ok / 1 expected-red: census_cells_live (same +1/+1 class);
+#   defect_flips_via_real_literals GREEN via the real literal
+#   test result: FAILED. 13 passed; 1 failed; 0 ignored
+# paired ambient run (--lib r_rev_w5_sharedframe_nested):
+#   9 ok / 3 ambient space.rs-drift reds (pre-dating the window,
+#   identical to the sibling lane's ambient class)
+#   test result: FAILED. 9 passed; 3 failed; 0 ignored
 # abi-freeze:
 #   tail: PASS: all 91 manifest-touching transition(s) since latest
 #   gated manifest commit 3bb2feb4a4e3 are amendment-covered
