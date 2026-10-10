@@ -1,0 +1,8 @@
+w25-audit-cap-unwind sidecar -- records-only audit lane
+base bed02437b (wave1-integration tip), CONTENT_HEAD bf6034c6c, records commit 0a0fd66961c7a90f2cef9d6e90265b2176ae9e38
+host: cd /home/ubuntu && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<iso> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib r_w25_audit_cap_unwind -- --test-threads=1
+result: 10 pass / 1 fail (defect_capunwind armed expected-red)
+reachability: reach_insert_derived_cap_cdt_exhaustion + reach_bind_cap_capacity_exceeded GREEN (arms 2/3 dynamically reached, vector freed on true release)
+negative control: pending separate-worktree check
+gates: cargo check default/virtio/iommu-program rc0; abi-freeze PASS; own-pin rustfmt rc0; own files US-ASCII
+CI: 18/18 fails, BlobNotFound logs -- cause UNVERIFIED (same on every push incl. base lanes)
