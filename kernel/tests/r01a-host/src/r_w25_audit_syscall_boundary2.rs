@@ -130,7 +130,7 @@ mod tests {
         );
         let sec = f.find("### w25-audit-syscall-boundary2").expect("section");
         let tail = &f[sec..];
-        for n in 1..=3 {
+        for n in 1..=4 {
             let row = format!("| F-SB2-{n} |");
             let at = tail.find(&row).unwrap_or_else(|| panic!("missing {row}"));
             let line = tail[at..].lines().next().expect("row line");
@@ -170,20 +170,38 @@ mod tests {
         let w = &s[f..s.len().min(f + 9_000)];
         let p = w.find("let same_entry").expect("predicate drifted");
         let end = w[p..].find("if same_entry").expect("use drifted");
-        let pred = &w[p..p + end];
+        // Comments stripped: a `msi` mention in prose must not satisfy
+        // the pin -- the healed shape is the production comparator
+        // clause itself, plus a handler/claim identity leg closing the
+        // INTx re-mint residual (`msi == None` on both sides cannot
+        // distinguish A' from A there).
+        let stripped: String = w[p..p + end]
+            .lines()
+            .map(|l| l.split("//").next().unwrap_or(""))
+            .collect::<Vec<_>>()
+            .join("\n");
         assert!(
-            pred.contains("msi"),
-            "F-SB2-1 healed: the reap evict predicate carries route identity"
+            stripped.contains("entry.msi == bound.msi"),
+            "F-SB2-1 healed: the reap evict predicate carries the msi comparator clause"
+        );
+        assert!(
+            stripped.contains("handler") || stripped.contains("claim"),
+            "F-SB2-1 healed: the predicate pins handler/claim identity (INTx ABA residual)"
         );
     }
 
     /// F-SB2-2 (n): both SYS_IRQ_ACK arms snapshot the binding under
     /// one `without_interrupts` consult, then run the authority check
     /// and the act (`msi_rearm` / `ioapic::unmask`) outside the hold
-    /// -- a teardown + rebind in the gap lets a stale consult re-arm
-    /// a recycled vector or unmask a now-unbound line. Healed shape:
-    /// the authority check + act run inside an IRQ-atomic span (the
-    /// nearest `without_interrupts` opens after the binding unwrap).
+    /// -- a teardown + rebind in the gap lets a stale consult act on a
+    /// recycled vector or a now-unbound line. `without_interrupts`
+    /// alone is NOT the heal: IF=0 only serializes the local CPU, so
+    /// cross-CPU teardown still lands between consult and act. The
+    /// healed shape is a serialized re-validation of the registry
+    /// entry's identity under `BOUND_INTERRUPTS` fused with the act
+    /// (the same guard that serializes mint/evict). `msi_rearm` is
+    /// only `MSI_VECTORS.lock().is_allocated(vector)` -- it writes no
+    /// hardware, so a "re-arm vector" narration is wrong.
     #[test]
     fn defect_sb2_2_irq_ack_consult_act_toctou() {
         let s = read_anchor(SYSCALL_MOD);
@@ -191,21 +209,51 @@ mod tests {
         let mut sites = 0usize;
         while let Some(off) = s[at..].find("abi::irq_ack_allowed(&bound, &interrupt_cap)") {
             let call = at + off;
-            let w = &s[call.saturating_sub(1_600)..call];
-            let atomic = w
-                .rfind("without_interrupts")
-                .expect("atomic consult drifted");
-            let unwrap = w
-                .rfind("let Some(bound) = bound else")
-                .expect("unwrap drifted");
+            let span = &s[call..s.len().min(call + 800)];
+            let act = span
+                .find("msi_rearm(")
+                .or_else(|| span.find("unmask("))
+                .expect("act drifted");
+            let between = &span[..act];
             assert!(
-                atomic > unwrap,
-                "F-SB2-2 healed: the authority check runs inside the IRQ-atomic hold"
+                between.contains("BOUND_INTERRUPTS"),
+                "F-SB2-2 healed: binding identity re-validated under the registry guard fused with the act"
             );
             sites += 1;
             at = call + 1;
         }
         assert_eq!(sites, 2, "SYS_IRQ_ACK ack sites drifted");
+    }
+
+    /// F-SB2-4 (n): the F-IO-2 hardware-revert verdict is folded into
+    /// `release_msi_route`'s return -- `false` on owner-loss AND on
+    /// IEC-failure (band slot still freed, authored IRTE potentially
+    /// cached). Two downstream callers discard it: the claim-teardown
+    /// sweep (`let _released` :1469) and the dead-binding reap
+    /// (:1557), each then freeing the vector unconditionally -- a
+    /// rebind can re-mint the vector while the stale IRTE still
+    /// delivers into it. The sibling drain gates the free on the
+    /// verdict (:1181-1183) -- owner-safe is not hardware-revert-safe.
+    /// Healed shape: the `MSI_VECTORS.free` is gated on the release
+    /// verdict at both sites.
+    #[test]
+    fn defect_sb2_4_verdict_discard_vector_free() {
+        let s = read_anchor(SYSCALL_ABI);
+        let mut at = 0usize;
+        let mut sites = 0usize;
+        while let Some(off) =
+            s[at..].find("let _released = crate::iommu::release_msi_route(&route);")
+        {
+            let p = at + off;
+            let w = &s[p..s.len().min(p + 200)];
+            assert!(
+                !w.contains("MSI_VECTORS.lock().free(route.vector)"),
+                "F-SB2-4 healed: the vector free is gated on the release verdict"
+            );
+            sites += 1;
+            at = p + 1;
+        }
+        assert_eq!(sites, 2, "verdict-discard sites drifted");
     }
 
     /// F-SB2-3 (n): `ORPHANED_MSI_ROUTES`'s doc claims "the ISR pushes
@@ -236,14 +284,23 @@ mod tests {
         let pred = &w[p..p + end];
         assert!(pred.contains("entry.irq == bound.irq"));
         assert!(pred.contains("entry.notification.cdt_gen == bound.notification.cdt_gen"));
+        let stripped: String = pred
+            .lines()
+            .map(|l| l.split("//").next().unwrap_or(""))
+            .collect::<Vec<_>>()
+            .join("\n");
         assert!(
-            !pred.contains("msi"),
+            !stripped.contains("msi"),
             "pin-time defect: the reap predicate lacks route identity"
         );
+        assert!(!stripped.contains("handler") && !stripped.contains("claim"));
         // The sibling sweep was already healed -- pin the contrast.
         assert!(a.contains("reg.msi == entry.msi"));
         assert!(a.contains("queued.msi == entry.msi"));
         assert!(a.contains("ISR pushes to this queue bare"));
+        // F-SB2-2 verbatim: consult under without_interrupts, hold
+        // dropped at the unwrap, authority+act outside -- and no
+        // BOUND_INTERRUPTS re-validation between the check and the act.
         let m = read_anchor(SYSCALL_MOD);
         let call = m
             .find("abi::irq_ack_allowed(&bound, &interrupt_cap)")
@@ -255,6 +312,20 @@ mod tests {
             unwrap > atomic,
             "pin-time defect: the authority check runs after the hold dropped"
         );
+        let span = &m[call..call + 800];
+        let act = span
+            .find("msi_rearm(")
+            .or_else(|| span.find("unmask("))
+            .expect("act");
+        assert!(!span[..act].contains("BOUND_INTERRUPTS"));
+        // F-SB2-4 verbatim: two verdict-discard sites, each with the
+        // unconditional free adjacent; the drain sibling gates it.
+        assert_eq!(
+            a.matches("let _released = crate::iommu::release_msi_route(&route);")
+                .count(),
+            2
+        );
+        assert!(a.contains("if crate::iommu::release_msi_route(&route) {"));
     }
 
     /// Verified-clean surfaces pinned green -- if a future lane moves
@@ -337,7 +408,7 @@ mod tests {
             }
         }
         let mine = read_anchor(SELF_RS).matches("fn defect_").count();
-        assert_eq!(mine, 5, "3 defect pins + 2 self-referential needles");
+        assert_eq!(mine, 6, "4 defect pins + 2 self-referential needles");
         assert_eq!(
             sites,
             1_577 + mine, /* Re-aim (w25-audit-syscall-boundary2) merge-799ba63ef: merged tip 1_577 (+8 sibling pins) live */

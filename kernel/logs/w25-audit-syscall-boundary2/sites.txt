@@ -22,3 +22,17 @@ F-SB2-3 (n) kernel/src/syscall/abi.rs:1108-1126
   post-F-EXPIRQ-REV-3 the ISR only queues PendingIrqDelivery;
   orphan_msi_route's sole caller is drain_pending_irq_deliveries
   (:1406), thread context. Stale contract.
+
+F-SB2-4 (n) kernel/src/syscall/abi.rs:1469-1470 + :1557-1558
+  verdict-discard sites (amendment mint after integrator review r1):
+    #[cfg(any(feature = "iommu-program", test))]
+    let _released = crate::iommu::release_msi_route(&route);
+    MSI_VECTORS.lock().free(route.vector);
+  x2 identical shape (claim-teardown sweep :1469, reap evict :1557).
+  Producer contract post-F-IO-2 (kernel/src/iommu/mod.rs:1338-1375):
+  release returns false on owner-loss AND IEC-failure (band freed,
+  IRTE possibly cached, residue logged); callers must refuse the
+  vector free. Only the drain gates it (:1181-1183):
+    if crate::iommu::release_msi_route(&route) {
+        MSI_VECTORS.lock().free(route.vector);
+    }

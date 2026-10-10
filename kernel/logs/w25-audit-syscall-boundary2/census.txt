@@ -10,9 +10,12 @@ scope (6 files): kernel/src/syscall/{abi,helpers,mod,r01b3_trace,telemetry}.rs +
 dispatcher arms: ~94 selector arms SYS_YIELD(0)..SYS_VM_VCPU_INIT(94) + '_' catch-all
 kernel/shared SYS_* selector tables: identical (104 consts each, diff empty)
 pin-time live recounts:
-  TRACK-U '| ' rows: 1252 pre-lane -> 1253 (+1 this row)
-  lib.rs 'pub mod ' decls: 1466 -> 1467 (+1 this decl)
-  'fn defect_' sites under kernel/tests/r01a-host/src: 1577 + mine(5) = 1582 (merged tip +8)
+  TRACK-U '| ' rows: 1253 at merged tip 799ba63ef -> 1254 (+1 this row)
+  lib.rs 'pub mod ' decls: 1467 at merged tip -> 1468 (+1 this decl)
+  'fn defect_' sites under kernel/tests/r01a-host/src: 1577 + mine(6) = 1583 (merged tip +8; +1 F-SB2-4 pin in amendment)
   kernel/src dir_loc: 175270
   kernel/src/sched dir_loc: 9242
-verdict: 0c/1M/0m/2n
+verdict: 0c/1M/0m/3n
+amendment (integrator review r1): merged 799ba63ef (unions only), census re-aimed,
+  F-SB2-2 re-aimed to serialized-revalidation heal + msi_rearm=is_allocated,
+  F-SB2-4 minted (verdict-discard callers), F-SB2-1 pin comment-stripped + INTx leg
