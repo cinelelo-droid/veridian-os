@@ -51,6 +51,13 @@ const PF_W: u32 = 2;
 /// kernel-half PML4 slots. Exclusive bound: a vaddr `>=` this refuses.
 const USER_SPACE_LIMIT: u64 = USER_CANONICAL_TOP + 1;
 
+/// F-LD2-2: the user-VA floor -- `[0, MIN_USER_VA)` is the low guard
+/// band that stays unmapped (the conventional empty NULL/near-null
+/// region; every shipped userland image links at `0x400000`). A
+/// PT_LOAD or entry inside it arms fail-silent low pages -- a userland
+/// null deref must fault, never land on a mapped page.
+const MIN_USER_VA: u64 = 0x400000;
+
 /// F-LO-1-3: true iff the page band `[start_page, end_page)` collides
 /// with any VA window the loader reserves over (roottask path:
 /// telemetry/inventory/stacks mapped first, initramfs mapped after the
@@ -268,6 +275,13 @@ pub fn load_elf(
             // Without this, a malicious ELF could map segments into the
             // kernel's upper-half address space, overlapping kernel mappings.
             let start_vaddr = phdr.p_vaddr;
+            // F-LD2-2: the floor joins the ceiling -- a segment below
+            // the user-VA floor maps the NULL/near-null band (a
+            // `p_vaddr = 0` PT_LOAD arms the user NULL page).
+            if start_vaddr < MIN_USER_VA {
+                serial_println!("[ELF] PT_LOAD vaddr below user-space floor");
+                return None;
+            }
             if start_vaddr >= USER_SPACE_LIMIT {
                 serial_println!("[ELF] PT_LOAD vaddr in kernel space");
                 return None;
@@ -445,6 +459,14 @@ pub fn load_elf(
     }
 
     // Validate entry point is in user space.
+    // F-LD2-2: the entry floor joins the ceiling -- an `e_entry` under
+    // MIN_USER_VA lands in the unmapped NULL band even when it sits
+    // inside a PF_X byte range (the exec-segment gate only proves the
+    // range, not that the low page should exist).
+    if header.e_entry < MIN_USER_VA {
+        serial_println!("[ELF] Entry point below user-space floor");
+        return None;
+    }
     if header.e_entry >= USER_SPACE_LIMIT {
         serial_println!("[ELF] Entry point in kernel space");
         return None;
