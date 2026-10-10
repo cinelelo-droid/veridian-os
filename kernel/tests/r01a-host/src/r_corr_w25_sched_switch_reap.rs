@@ -70,7 +70,7 @@ mod r_corr_w25_sched_switch_reap {
     const GITIGNORE: &str = ".gitignore";
     const LEDGER: &str = "docs/tracku/AUDIT_FINDINGS.md";
     const R0_14: &str = "docs/ring0/R0_14_TCB_STATEMENT.md";
-    const LANE_HEAD: &str = "TBD-UNSET";
+    const LANE_HEAD: &str = "91c597e16b793669b0ad0645a11a7103c5d5d449";
     const LANE_FORK: &str = "c5fe9808c337bd91ebff2143c46a495c89c3c0b6";
     const MARK: &str = "corr-w25-sched-switch-reap";
     const ROW: &str = "corr-w25-sched-switch-reap";
