@@ -149,7 +149,7 @@ mod r_rev_corr_io_irte {
     /// Lane base == reviewed merged tip; LANE_HEAD is filled after
     /// the content commit (records surfaces land first).
     const BASE: &str = MERGED_TIP;
-    const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+    const LANE_HEAD: &str = "7187f296e8f79773ae4858761e2eba8344eb0706";
 
     /// wc-style line count under the merge26 convention: lossy
     /// decode, '\n' count +1 when the last line is unterminated.
