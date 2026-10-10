@@ -393,14 +393,14 @@ fn census_re_derived_at_pin_point() {
     let tracker = read_anchor(TRACKER);
     let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
     assert_eq!(
-        rows, 1_224, /* audit-vm-runloop: +1 END row over merged tip 1,223 */
+        rows, 1_225, /* audit-vm-runloop: +1 END row over merged tip 1,224 */
         "TRACK-U row census drifted"
     );
 
     let lib = read_anchor(LIB);
     let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
     assert_eq!(
-        decls, 1_438, /* audit-vm-runloop: +1 END decl over merged tip 1,437 */
+        decls, 1_439, /* audit-vm-runloop: +1 END decl over merged tip 1,438 */
         "pub mod decl census drifted"
     );
 
@@ -415,7 +415,7 @@ fn census_re_derived_at_pin_point() {
     }
     assert_eq!(
         defect_sites,
-        1_450, /* audit-vm-runloop: +7 defect_* fns + this module's own census literal over merged tip 1,442 */
+        1_458, /* audit-vm-runloop: +7 defect_* fns + this module's own census literal over merged tip 1,450 */
         "defect-site census drifted"
     );
 

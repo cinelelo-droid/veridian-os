@@ -24,10 +24,10 @@ consumer sites enumerated + read at site:
   kernel/src/syscall/helpers.rs     (structure verified -- no VM-specific helpers)
   vmm_smoke/src/main.rs             (vcpu_run re-issue callsite -- no door SET_RIP between exits)
 
-census at pin point (re-aimed at merged tip a4e1f78b8; includes this lane's own admits):
-  TRACK-U rows        1,224
-  pub mod decls       1,438
-  defect sites        1,450  (fn defect_ raw matches across kernel/tests/r01a-host/src)
+census at pin point (re-aimed at merged tip 67da4698b; includes this lane's own admits):
+  TRACK-U rows        1,225
+  pub mod decls       1,439
+  defect sites        1,458  (fn defect_ raw matches across kernel/tests/r01a-host/src)
   kernel/src loc      173,804
 
 findings: F-VR-1..7 -- verdict 0c/1M/2m/4n

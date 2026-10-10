@@ -609,13 +609,13 @@ mod tests {
         let tracker = read_anchor(TRACKER);
         let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
         assert_eq!(
-            rows, 1_223, /* Re-aim (merge-corr-w25-lsr-doccell): 1_214 -> 1_223 */
+            rows, 1_224, /* Re-aim (merge-audit-space-doors): 1_223 -> 1_224 */
             "TRACK-U row census drifted -- Re-aim (corr-w25-fix-vmx-worldswitch-rev): +1 corr row"
         );
         let lib = read_anchor(LIB_RS);
         let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
         assert_eq!(
-            decls, 1_437, /* Re-aim (merge-corr-w25-lsr-doccell): 1_427 -> 1_437 */
+            decls, 1_438, /* Re-aim (merge-audit-space-doors): 1_437 -> 1_438 */
             "lib.rs decl census drifted -- Re-aim (corr-w25-fix-vmx-worldswitch-rev): +1 corr decl"
         );
         let mut sites = 0usize;
@@ -638,7 +638,7 @@ mod tests {
         );
         assert_eq!(
             sites,
-            1_436 + mine, /* Re-aim (merge-corr-w25-ipc-doors): base holds 1_436 (lsr had set 1_437 in error field); decls-only drift */
+            1_444 + mine, /* Re-aim (merge-audit-space-doors): base 1_436 -> 1_444 (+8 audit-space-doors sites) */
             "defect-site census drifted -- Re-aim (corr-w25-fix-vmx-worldswitch-rev): +3 corr pin sites + audit-ipc pin's 7 + fix-cap's 0"
         );
         let loc = dir_loc(&repo_root().join("kernel/src"));
