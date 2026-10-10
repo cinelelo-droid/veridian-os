@@ -461,7 +461,7 @@ mod tests {
     }
 
     /// LIVE census cells at the lane head: TRACK-U `| ` rows,
-    /// `pub mod ` decls, `fn defect_` occurrences across the suite
+    /// `pub mod ` decls, the defect-site fn census across the suite
     /// (this file carries ZERO such text -- the census needle is
     /// assembled), and kernel/src `dir_loc` (+58 heal lines on the
     /// resumed tip's 174,805).
@@ -525,14 +525,23 @@ mod tests {
             !fm.contains("let_=intel_vtd::unprogram_device_irte"),
             "a flattened teardown discard survived"
         );
+        // Three classified sites at the lane head: the pre-existing
+        // unprogram_irte_under_lease arm (plain `manager`) plus the
+        // two healed attach sites (`&mut manager`).
         assert_eq!(
             fm.matches("ifletErr(err)=intel_vtd::unprogram_device_irte")
+                .count(),
+            3,
+            "classified teardown census drifted"
+        );
+        assert_eq!(
+            fm.matches("ifletErr(err)=intel_vtd::unprogram_device_irte(&mutmanager")
                 .count(),
             2,
             "classified attach teardown sites drifted"
         );
         assert!(fm.contains("if!lease.slot_preexisted(){ifletErr(err)=intel_vtd::unprogram_device_irte(&mutmanager,unit_index,bdf){crate::serial_println!"));
-        assert!(fm.contains("return;}ifletErr(err)=intel_vtd::unprogram_device_irte(&mutmanager,unit_index,bdf){crate::serial_println!"));
+        assert!(fm.contains("ifletErr(err)=intel_vtd::unprogram_device_irte(&mutmanager,unit_index,bdf){crate::serial_println!(\"[IOMMU][VT-d]attachunwindresidue"));
         // The frozen needles themselves are still in the sibling /
         // audit pins -- expected-red, never edited.
         let r34 = read_anchor(R34_6_PIN);
