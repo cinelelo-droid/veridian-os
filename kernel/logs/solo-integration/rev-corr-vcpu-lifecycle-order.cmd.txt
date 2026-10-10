@@ -70,5 +70,21 @@ PAIRED ATTRIBUTION:
 
 RESIDUALS: none.
 
-== GATE TAILS (patched after commit) ==
-PENDING
+== GATE TAILS ==
+cargo test --lib r_rev_corr_vcpu_lifecycle_order:
+  test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured;
+  15151 filtered out; finished in 4.04s
+
+bash tools/check-abi-freeze.sh:
+  PASS (regen provenance @ 50f6792d0b9f): 2 drifted row(s) covered
+  PASS (regen provenance @ b4270e704270): 8 drifted row(s) covered
+  PASS (regen provenance @ 2b8d92b20bbd): 8 drifted row(s) covered
+  PASS: all 91 manifest-touching transition(s) amendment-covered
+  PASS: frozen surface identical to committed manifest
+
+paired module: cargo test --lib r_audit_vm_runloop = 16/16 green
+(defect_vr5/6/7 flip via real literals; verified in-lane).
+full --lib sweep at head: 13,724 pass / 1,408 fail -- every failure
+an armed ambient defect pin (defect_n_lsrrev1 family + old-literal /
+spine drift families listed under ambient reds); zero failures
+attributable to this lane's window.
