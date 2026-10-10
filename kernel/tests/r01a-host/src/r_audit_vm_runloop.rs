@@ -434,7 +434,7 @@ fn census_re_derived_at_pin_point() {
     }
     assert_eq!(
         defect_sites,
-        1_466, /* Re-aim (merge-corr-w25-vmx-rip-order): 1_462 -> 1_466 (+4 r_corr_w25_vmx_rip_order pin occurrences) */
+        1_473, /* Re-aim (merge-rev-corr-cap-lifecycle-rev): 1_466 -> 1_473 (+2 r_corr_w25_space_doors +5 r_rev_corr_cap_lifecycle_rev pin occurrences) */ /* Re-aim (merge-corr-w25-vmx-rip-order): 1_462 -> 1_466 (+4 r_corr_w25_vmx_rip_order pin occurrences) */
         /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 1_458 -> 1_462 (+4 r_corr_w25_vcpu_pending_relatch pin occurrences) */
         /* audit-vm-runloop: +7 defect_* fns + this module's own census literal over merged tip 1,450 */
         "defect-site census drifted"
