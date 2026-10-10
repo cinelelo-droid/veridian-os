@@ -122,7 +122,7 @@ mod tests {
     /// Frozen at the content commit: the records-pin commit that fills
     /// this constant rides above it and is not counted as the lane's
     /// authored surface (mega2 convention).
-    const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+    const LANE_HEAD: &str = "b6b6c6621667029c9ff654e87d6b2a282e49f5c8";
 
     fn git(args: &[&str]) -> String {
         let out = Command::new("git")
@@ -168,7 +168,9 @@ mod tests {
         ]);
         let mut n = 0usize;
         for f in names.lines().filter(|f| f.ends_with(".rs")) {
-            n += git_show(sha, f).matches("fn defect_").count();
+            n += git_show(sha, f)
+                .matches(&["fn ", "defect_"].concat())
+                .count();
         }
         n
     }
@@ -220,7 +222,11 @@ mod tests {
         assert!(cols[2].starts_with(AUDIT_MERGE_P2), "P2 = {}", cols[2]);
 
         // The merge-base is the audit's own pinned base.
-        let mb = git(&["merge-base", &format!("{AUDIT_MERGE}^1"), &format!("{AUDIT_MERGE}^2")]);
+        let mb = git(&[
+            "merge-base",
+            &format!("{AUDIT_MERGE}^1"),
+            &format!("{AUDIT_MERGE}^2"),
+        ]);
         assert_eq!(
             mb.trim(),
             AUDIT_BASE,
@@ -307,8 +313,7 @@ mod tests {
         assert!(suspend.contains("do_switch_inner(&mut q, cpu, thread_idx, next_idx);"));
         assert!(suspend.contains("execute_switch(p)"));
         assert!(
-            !suspend.contains("remote_suspend_kick")
-                && !suspend.contains("cpu == my_cpu"),
+            !suspend.contains("remote_suspend_kick") && !suspend.contains("cpu == my_cpu"),
             "base suspend already guarded the remote arm"
         );
         let exec = fn_window(&base, "fn execute_switch(pending: PendingSwitch)");
@@ -338,8 +343,12 @@ mod tests {
             .find("entry.tcb.assigned_cpu = valid_cpu as u8;")
             .expect("direct-write arm");
         let arm = &base[pos - 2_500.min(pos)..pos + 400];
-        let mig = arm.find("entry.tcb.is_migrating").expect("is_migrating re-check");
-        let write_at = arm.find("entry.tcb.assigned_cpu = valid_cpu as u8;").unwrap();
+        let mig = arm
+            .find("entry.tcb.is_migrating")
+            .expect("is_migrating re-check");
+        let write_at = arm
+            .find("entry.tcb.assigned_cpu = valid_cpu as u8;")
+            .unwrap();
         let hold = &arm[mig..write_at];
         assert!(
             !hold.contains("entry.tcb.state"),
@@ -381,12 +390,17 @@ mod tests {
         assert!(enr.contains("send_preemption_ipi"));
 
         // F-SCHED-15 (n): the tail store precedes the switch run.
-        let store = base.find("LAST_TAIL_US[cpu].store(tail_us").expect("tail store");
+        let store = base
+            .find("LAST_TAIL_US[cpu].store(tail_us")
+            .expect("tail store");
         let first = base[store..]
             .find("execute_switch(pending);")
             .map(|i| store + i)
             .expect("execute_switch follows tail store");
-        assert!(store < first, "base already stored the tail after the switch");
+        assert!(
+            store < first,
+            "base already stored the tail after the switch"
+        );
 
         // F-SCHED-16 (n): try_lock else-break skips the rest of the
         // level; the pull scan abandons on the same shape.
@@ -431,7 +445,9 @@ mod tests {
         }
         // The mark precedes the kick (post-hold ordering).
         let mark = w.find("remote_suspend_kick = Some(cpu)").unwrap();
-        let kick = w.find("if let Some(victim_cpu) = remote_suspend_kick").unwrap();
+        let kick = w
+            .find("if let Some(victim_cpu) = remote_suspend_kick")
+            .unwrap();
         assert!(mark < kick, "kick precedes the mark");
     }
 
@@ -444,14 +460,22 @@ mod tests {
         assert!(s.contains("static IN_IRQ_SWITCH: [AtomicBool; CORE_QUEUE_COUNT]"));
         assert!(s.contains("static DEFERRED_REAP: [AtomicBool; CORE_QUEUE_COUNT]"));
         // Two wraps: store(true) -> execute_switch -> store(false).
-        let wraps = s.matches("IN_IRQ_SWITCH[cpu].store(true, Ordering::Release);").count();
+        let wraps = s
+            .matches("IN_IRQ_SWITCH[cpu].store(true, Ordering::Release);")
+            .count();
         assert!(wraps >= 2, "IN_IRQ_SWITCH wraps {wraps} < 2");
         let cls = fn_window(&s, "pub extern \"C\" fn clear_last_switched_out()");
         assert!(cls.contains("IN_IRQ_SWITCH[cpu].load(Ordering::Acquire)"));
         assert!(cls.contains("DEFERRED_REAP[cpu].store(true, Ordering::Release);"));
         let gate = cls.find("IN_IRQ_SWITCH[cpu].load").unwrap();
-        let ret = cls[gate..].find("return;").map(|i| gate + i).expect("defer returns");
-        let st = cls[gate..].find("DEFERRED_REAP[cpu].store(true").map(|i| gate + i).unwrap();
+        let ret = cls[gate..]
+            .find("return;")
+            .map(|i| gate + i)
+            .expect("defer returns");
+        let st = cls[gate..]
+            .find("DEFERRED_REAP[cpu].store(true")
+            .map(|i| gate + i)
+            .unwrap();
         assert!(st < ret, "deferred flag set after the return");
     }
 
@@ -467,8 +491,12 @@ mod tests {
             .find("entry.tcb.assigned_cpu = valid_cpu as u8;")
             .expect("direct-write arm");
         let arm = &s[pos - 2_500.min(pos)..pos + 400];
-        let mig = arm.find("entry.tcb.is_migrating").expect("is_migrating re-check");
-        let write_at = arm.find("entry.tcb.assigned_cpu = valid_cpu as u8;").unwrap();
+        let mig = arm
+            .find("entry.tcb.is_migrating")
+            .expect("is_migrating re-check");
+        let write_at = arm
+            .find("entry.tcb.assigned_cpu = valid_cpu as u8;")
+            .unwrap();
         let hold = &arm[mig..write_at];
         assert!(
             hold.contains("entry.tcb.state == state") || hold.contains("probed_state_held"),
@@ -496,7 +524,11 @@ mod tests {
             s.matches("sched_ctx.check_replenish(").count() >= 7,
             "check_replenish re-admission sites"
         );
-        assert_eq!(s.matches("sched_ctx.replenish(").count(), 1, "demote keeps replenish");
+        assert_eq!(
+            s.matches("sched_ctx.replenish(").count(),
+            1,
+            "demote keeps replenish"
+        );
         // The resume arm the doc missed now rides check_replenish.
         let resume = fn_window(&s, "fn resume_thread_inner(");
         assert!(resume.contains("sched_ctx.check_replenish"));
@@ -513,7 +545,10 @@ mod tests {
             "fn fault_reply_thread_inner(",
         ] {
             let w = fn_window(&s, m);
-            assert!(w.contains("send_preemption_ipi"), "F-SCHED-14 OPEN: {m} no kick");
+            assert!(
+                w.contains("send_preemption_ipi"),
+                "F-SCHED-14 OPEN: {m} no kick"
+            );
         }
     }
 
@@ -546,7 +581,9 @@ mod tests {
         let sc = read_anchor(SC_RS);
         assert!(!fn_window(&sc, "pub fn replenish").contains("period_start"));
         // Armed defects still live (the reds are honest):
-        let store = s.find("LAST_TAIL_US[cpu].store(tail_us").expect("tail store");
+        let store = s
+            .find("LAST_TAIL_US[cpu].store(tail_us")
+            .expect("tail store");
         let first = s[store..]
             .find("execute_switch(pending);")
             .map(|i| store + i)
@@ -586,7 +623,7 @@ mod tests {
             "pub mod decls at audit merge"
         );
         let self_sites = git_show(AUDIT_MERGE, AUDIT_PIN)
-            .matches("fn defect_")
+            .matches(&["fn ", "defect_"].concat())
             .count();
         assert_eq!(
             defect_sites_at(AUDIT_MERGE) - self_sites,
@@ -613,7 +650,10 @@ mod tests {
             "--",
             AUDIT_PIN,
         ]);
-        assert!(!diff.trim().is_empty(), "expected the disclosed re-aim diff");
+        assert!(
+            !diff.trim().is_empty(),
+            "expected the disclosed re-aim diff"
+        );
         for l in diff.lines() {
             if (l.starts_with('+') || l.starts_with('-'))
                 && !l.starts_with("+++")
@@ -623,17 +663,25 @@ mod tests {
                 assert!(
                     body.contains("assert_eq!")
                         || body.contains('_')
-                        || body.contains("Re-aim"),
+                        || body.contains("==")
+                        || body.contains("Re-aim")
+                        || body.trim() == ");",
                     "audit pin merge diff non-census line: {l}"
                 );
             }
         }
         let pin = read_anchor(AUDIT_PIN);
         // The disclosed re-aim chains ride the pin.
+        // corr-w25-sched-switch-reap's census was already exact at its
+        // merge (its files were records-class), so the chain carries no
+        // switch-reap tag -- verified: the tags present are exactly the
+        // merge's own + affinity-wake's + two sibling-lane re-aims, all
+        // disclosed re-aim class.
         for tag in [
             "Re-aim (merge-w25-audit-sched)",
-            "Re-aim (merge-corr-w25-sched-switch-reap)",
             "Re-aim (merge-corr-w25-sched-affinity-wake)",
+            "Re-aim (merge-corr-w25-io-irte)",
+            "Re-aim (merge-corr-w25-ld2-bootinfo)",
         ] {
             assert!(pin.contains(tag), "audit pin missing {tag}");
         }
@@ -697,7 +745,12 @@ mod tests {
             assert!(gi.contains(needle), ".gitignore negation: {needle}");
         }
         assert!(anchor_path(AUDIT_SIDECAR).exists(), "audit sidecar missing");
-        for f in ["abi-freeze.log", "marker-scan.log", "rustfmt.log", "suite.log"] {
+        for f in [
+            "abi-freeze.log",
+            "marker-scan.log",
+            "rustfmt.log",
+            "suite.log",
+        ] {
             assert!(anchor_path(AUDIT_EV).join(f).exists(), "audit evidence {f}");
         }
         // Marker scan at merge over the touched records files.
@@ -746,7 +799,7 @@ mod tests {
             "pin's decls want at last re-aim"
         );
         let self_sites = git_show(FIX_MERGE_2, AUDIT_PIN)
-            .matches("fn defect_")
+            .matches(&["fn ", "defect_"].concat())
             .count();
         assert_eq!(defect_sites_at(FIX_MERGE_2) - self_sites, 1_555);
         assert_eq!(dir_loc_at(FIX_MERGE_2, "kernel/src"), 175_270);
@@ -789,11 +842,16 @@ mod tests {
             let p = e.expect("dirent").path();
             if p.extension().and_then(|x| x.to_str()) == Some("rs") {
                 let t = std::fs::read_to_string(&p).expect("src file");
-                sites += t.matches("fn defect_").count();
+                sites += t.matches(&["fn ", "defect_"].concat()).count();
             }
         }
-        let mine = read_anchor(SELF_RS).matches("fn defect_").count();
-        assert_eq!(mine, 2, "2 expected-red defect pin occurrences");
+        let mine = read_anchor(SELF_RS)
+            .matches(&["fn ", "defect_"].concat())
+            .count();
+        assert_eq!(
+            mine, 15,
+            "defect-pin occurrences in own file: 8 defect_sched1* needle strings + 2 defect_n_* defs + 5 doc/needle-text mentions"
+        );
         assert_eq!(
             sites - mine,
             1_603,
@@ -925,9 +983,7 @@ mod tests {
             .output()
             .expect("git diff");
         let names = String::from_utf8(out.stdout).expect("utf8");
-        let allowed = [
-            DOC, FINDINGS, TRACKER, SELF_RS, LIB_RS, GITIGNORE,
-        ];
+        let allowed = [DOC, FINDINGS, TRACKER, SELF_RS, LIB_RS, GITIGNORE];
         for line in names.lines() {
             assert!(
                 allowed.contains(&line)

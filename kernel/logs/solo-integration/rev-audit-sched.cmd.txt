@@ -1,4 +1,4 @@
-TIMESTAMP: 2026-10-10T21:xx:xxZ
+TIMESTAMP: 2026-10-10T21:55Z
 RUNNER: Devin (rev-audit-sched lane)
 BASE: bed02437b5272121e0bd2ccb6c01b7ca654ed47a (wave1-integration tip)
 BRANCH: feat/rev-audit-sched
@@ -46,7 +46,18 @@ cd /tmp && RUST_MIN_STACK=16777216 \
 bash tools/check-abi-freeze.sh
 rustfmt --edition 2021 kernel/tests/r01a-host/src/r_rev_audit_sched.rs
 (never cargo fmt, never lib.rs)
-Results: see suite.log + abi-freeze tail below -- filled at freeze.
+Results:
+- cargo test --lib r_rev_audit_sched: 15 passed; 2 failed
+  (both the EXPECTED armed defect_n_* pins:
+  defect_n_sasrev1_sched15_order_assert_unflippable,
+  defect_n_sasrev2_sched13_resume_site_cite) -- suite.log tail.
+- bash tools/check-abi-freeze.sh: PASS -- "all 91
+  manifest-touching transition(s) since latest gated manifest
+  commit 3bb2feb4a4e3 are amendment-covered" + "frozen surface
+  identical to committed manifest (regen provenance verified)".
+- rustfmt --edition 2021 r_rev_audit_sched.rs: applied; no other
+  file touched by it.
+- US-ASCII check on authored surfaces: clean (asserted in-pin).
 
 PAIRED ATTRIBUTION:
 Ambient reds NOT re-minted: armed defect_sched15/16/17 (OPEN per
