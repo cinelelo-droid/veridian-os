@@ -1,0 +1,30 @@
+
+---- r_audit_vm_runloop::defect_vr5_teardown_scrubs_inject_designation stdout ----
+
+thread 'r_audit_vm_runloop::defect_vr5_teardown_scrubs_inject_designation' (13390) panicked at src/r_audit_vm_runloop.rs:230:5:
+heal: teardown scrubs or re-keys the inject designation
+
+---- r_audit_vm_runloop::defective_sites_verbatim_at_pin stdout ----
+
+thread 'r_audit_vm_runloop::defective_sites_verbatim_at_pin' (13393) panicked at src/r_audit_vm_runloop.rs:286:5:
+assertion failed: vm.contains("let _ = vmcb.set_int_vector(0);\n        let _ = vmcb.set_int_control(0);")
+
+---- r_audit_vm_runloop::census_re_derived_at_pin_point stdout ----
+
+thread 'r_audit_vm_runloop::census_re_derived_at_pin_point' (13385) panicked at src/r_audit_vm_runloop.rs:395:5:
+assertion `left == right` failed: TRACK-U row census drifted
+  left: 1228
+ right: 1227
+
+
+failures:
+    r_audit_vm_runloop::census_re_derived_at_pin_point
+    r_audit_vm_runloop::defect_vr1_parked_rip_is_post_advance
+    r_audit_vm_runloop::defect_vr5_teardown_scrubs_inject_designation
+    r_audit_vm_runloop::defect_vr6_observe_commits_after_last_fallible
+    r_audit_vm_runloop::defect_vr7_asid_commits_after_provision
+    r_audit_vm_runloop::defective_sites_verbatim_at_pin
+
+test result: FAILED. 10 passed; 6 failed; 0 ignored; 0 measured; 15048 filtered out; finished in 0.02s
+
+error: test failed, to rerun pass `--lib`

@@ -570,14 +570,14 @@ mod r_corr_w25_fix_cap_lifecycle_rev {
         let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
         // Re-aim (corr-w25-fix-cap-lifecycle-rev): 1_217 at fork + 1 row.
         // Re-aim (merge-corr-w25-fix-cap-lifecycle-rev): 1_218 -> 1_221 live.
-        assert_eq!(rows, 1_227, /* Re-aim (merge-corr-w25-pmm-freedoc): 1_226 -> 1_227 */ "TRACK-U `| ` row census drifted"); /* Re-aim (merge-audit-space-doors): 1_223 -> 1_224 */
+        assert_eq!(rows, 1_228, /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 1_227 -> 1_228 */ /* Re-aim (merge-corr-w25-pmm-freedoc): 1_226 -> 1_227 */ "TRACK-U `| ` row census drifted"); /* Re-aim (merge-audit-space-doors): 1_223 -> 1_224 */
  /* Re-aim (merge-corr-w25-ipc-pairing): 1_224 -> 1_225 */
         /* Re-aim (merge-corr-w25-lsr-doccell): 1_221 -> 1_223 */
         let lib = read_anchor(LIB_RS);
         let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
         // Re-aim (corr-w25-fix-cap-lifecycle-rev): 1_431 at fork + 1 decl.
         // Re-aim (merge-corr-w25-fix-cap-lifecycle-rev): 1_432 -> 1_435 live.
-        assert_eq!(decls, 1_441, /* Re-aim (merge-corr-w25-pmm-freedoc): 1_440 -> 1_441 */ "pub mod decl census drifted"); /* Re-aim (merge-audit-space-doors): 1_437 -> 1_438 */
+        assert_eq!(decls, 1_442, /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 1_441 -> 1_442 */ /* Re-aim (merge-corr-w25-pmm-freedoc): 1_440 -> 1_441 */ "pub mod decl census drifted"); /* Re-aim (merge-audit-space-doors): 1_437 -> 1_438 */
  /* Re-aim (merge-corr-w25-ipc-pairing): 1_438 -> 1_439 */
         /* Re-aim (merge-corr-w25-lsr-doccell): 1_435 -> 1_437 */
         let src_dir = anchor_path("kernel/tests/r01a-host/src");
@@ -605,7 +605,7 @@ mod r_corr_w25_fix_cap_lifecycle_rev {
         let loc = dir_loc(&anchor_path("kernel/src"));
         // Re-aim (corr-w25-fix-cap-lifecycle-rev): 173_581 at fork
         // + 66 lines of heals in space.rs.
-        assert_eq!(loc, 173_903, "kernel/src dir_loc drifted"); /* Re-aim (merge-corr-w25-pmm-freedoc): 173_897 -> 173_903 (+6 pmm.rs free() doc heal) */
+        assert_eq!(loc, 174_007, "kernel/src dir_loc drifted"); /* Re-aim (merge-corr-w25-pmm-freedoc): 173_897 -> 173_903 (+6 pmm.rs free() doc heal) */ /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 173_903 -> 174_007 (+104 vm.rs pending-relatch heals) */
     }
 
     /// Every authored file on this lane is US-ASCII, and each line

@@ -11981,6 +11981,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_untyped_rev", /* Re-aim (integrator post-#764): seat restored -- union-eaten in the merge window */
         "r_corr_w25_userfaultfd", /* Re-aim (corr-w25-userfaultfd): corr pin mod admitted sorted */
         "r_corr_w25_vcpu_inject", /* Re-aim (corr-w25-vcpu-inject): corr pin mod admitted sorted */
+        "r_corr_w25_vcpu_pending_relatch", /* Re-aim (corr-w25-vcpu-pending-relatch): corr pin mod admitted sorted */
         "r_corr_w25_vfs_links", /* Re-aim (corr-w25-vfs-links): corr pin mod admitted sorted */
         "r_corr_w25_virtio_dev_rev", /* Re-aim (corr-w25-virtio-dev-rev): corr pin mod admitted sorted */
         "r_corr_w25_xattr", /* Re-aim (corr-w25-xattr): corr pin mod admitted sorted */
@@ -13326,6 +13327,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-udp-datagram |", /* Re-aim (corr-w25-udp-datagram): corr ledger row admitted sorted */
         "| corr-w25-unix-socket |", /* Re-aim (corr-w25-unix-socket): corr ledger row admitted sorted */
         "| corr-w25-vcpu-inject |", /* Re-aim (corr-w25-vcpu-inject): corr ledger row admitted sorted */
+        "| corr-w25-vcpu-pending-relatch |", /* Re-aim (corr-w25-vcpu-pending-relatch): corr ledger row admitted sorted */
         "| deep-interrupt-audit |", /* Re-aim (deep-interrupt-audit): audit row admitted sorted */
         "| door-3 |",    /* Re-aim (door-3): this lane's ledger row admitted sorted */
         "| door-3-l1 |", /* Re-aim (door-3-l1): this lane's ledger row admitted sorted */
@@ -30771,3 +30773,11 @@ pub mod r_audit_vm_runloop;
 // reader carries the successor_admits hatch.
 /* Re-aim (corr-w25-pmm-freedoc): this lane's END decl */
 pub mod r_corr_w25_pmm_freedoc;
+
+/* Re-aim (corr-w25-vcpu-pending-relatch): this lane's END decl */
+// The corr pin for the audit-vm-runloop consumed-pending/
+// not-relatched family (F-VR-2/3/4 in kernel/src/vm.rs) is appended
+// END like every lane before it; the sorted MODS + ROWS seats above
+// carry the admission, and the successor_admits hatch keeps the
+// END-decl check honest when the next lane lands.
+pub mod r_corr_w25_vcpu_pending_relatch;

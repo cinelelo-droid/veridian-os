@@ -184,3 +184,18 @@
 - `rustfmt --edition 2021` on the authored pin module
 - US-ASCII on authored files
 - verbatim tails in `kernel/logs/solo-integration/audit-vm-runloop.cmd.txt`
+
+## Corrective addendum (corr-w25-vcpu-pending-relatch)
+
+Lane `corr-w25-vcpu-pending-relatch` (branch
+`feat/corr-w25-vcpu-pending-relatch`, fork `48e7b79ac`) healed the
+consumed-pending/not-relatched family below in `kernel/src/vm.rs`;
+corr doc `docs/tracku/CORR_W25_VCPU_PENDING_RELATCH.md`, pin
+`r_corr_w25_vcpu_pending_relatch`. Rows here close the findings;
+the review text above stays verbatim.
+
+| id | status | closure |
+|----|--------|---------|
+| F-VR-2 | CLOSED | the VINTR bookkeeping's `let _ =` swallow is gone file-wide -- `vmcb.set_int_vector(0)`/`set_int_control(0)` map through `svm_err_to_vmm` inside the VINTR leg ahead of the kick consume; defect `defect_vr2_svm_vintr_bookkeeping_checked` flips green on the real literals |
+| F-VR-3 | CLOSED | `SvmEntryRelatch` (Drop guard armed at the first consume) relatches `init_pending`/`pause_pending` on every post-consume `?` Err leg and on `VM_SVM_EXIT_INVALID`; any other exit code disarms it -- the F-VWS-8 shape the VMX arm writes verbatim; defect `defect_vr3_svm_relatches_entry_pendings` flips green on `init_pending = true`/`pause_pending = true` inside `fn svm_vcpu_run` |
+| F-VR-4 | CLOSED | the ModelOnly arm's `let _ = (...)` discard is gone file-wide -- the staged slots (incl. `staged_inject_tail` + `staged_inject_code`/`staged_inject_age`, previously never consumed) drain into the new `W17_MODEL_DROP` census; defect `defect_vr4_model_arm_accounts_consumed_inject` flips green on the real literal |

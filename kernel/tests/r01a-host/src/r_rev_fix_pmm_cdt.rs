@@ -510,14 +510,14 @@ mod tests {
         let tracker = read_anchor(TRACKER);
         let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
         assert_eq!(
-            rows, 1_227, /* Re-aim (merge-corr-w25-pmm-freedoc): 1_226 -> 1_227 */ /* Re-aim (merge-corr-w25-ipc-pairing): 1_224 -> 1_225 */ /* Provenance restored by corr-w25-pmm-freedoc: 1_215 -> 1_223 (merge-corr-w25-lsr-doccell), dropped by the audit merge */
+            rows, 1_228, /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 1_227 -> 1_228 */ /* Re-aim (merge-corr-w25-pmm-freedoc): 1_226 -> 1_227 */ /* Re-aim (merge-corr-w25-ipc-pairing): 1_224 -> 1_225 */ /* Provenance restored by corr-w25-pmm-freedoc: 1_215 -> 1_223 (merge-corr-w25-lsr-doccell), dropped by the audit merge */
             /* Re-aim (merge-audit-space-doors): 1_223 -> 1_224 */
             "TRACK-U row census drifted -- Re-aim (corr-w25-fix-pmm-cdt-rev): +1 corr row"
         );
         let lib = read_anchor(LIB_RS);
         let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
         assert_eq!(
-            decls, 1_441, /* Re-aim (merge-corr-w25-pmm-freedoc): 1_440 -> 1_441 */ /* Re-aim (merge-corr-w25-ipc-pairing): 1_438 -> 1_439 */ /* Provenance restored by corr-w25-pmm-freedoc: 1_428 -> 1_437 (merge-corr-w25-lsr-doccell), dropped by the audit merge */
+            decls, 1_442, /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 1_441 -> 1_442 */ /* Re-aim (merge-corr-w25-pmm-freedoc): 1_440 -> 1_441 */ /* Re-aim (merge-corr-w25-ipc-pairing): 1_438 -> 1_439 */ /* Provenance restored by corr-w25-pmm-freedoc: 1_428 -> 1_437 (merge-corr-w25-lsr-doccell), dropped by the audit merge */
             /* Re-aim (merge-audit-space-doors): 1_437 -> 1_438 */
             "lib.rs decl census drifted -- Re-aim (corr-w25-fix-pmm-cdt-rev): +1 corr decl"
         );
@@ -544,7 +544,7 @@ mod tests {
         let loc = dir_loc(&repo_root().join("kernel/src"));
         assert_eq!(
             loc,
-            173_903, /* Re-aim (merge-corr-w25-lsr-doccell): 173_341 -> 173_804 *//* Re-aim (merge-corr-w25-ipc-pairing): 173_804 -> 173_897 */ /* Re-aim (merge-corr-w25-pmm-freedoc): 173_897 -> 173_903 (+6 pmm.rs free() doc heal) */
+            174_007, /* Re-aim (merge-corr-w25-lsr-doccell): 173_341 -> 173_804 *//* Re-aim (merge-corr-w25-ipc-pairing): 173_804 -> 173_897 */ /* Re-aim (merge-corr-w25-pmm-freedoc): 173_897 -> 173_903 (+6 pmm.rs free() doc heal) */ /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 173_903 -> 174_007 (+104 vm.rs pending-relatch heals) */
             "kernel/src loc census drifted -- Re-aim (corr-w25-fix-pmm-cdt-rev): +243 heal text"
         );
     }

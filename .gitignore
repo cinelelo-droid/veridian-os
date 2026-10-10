@@ -3576,3 +3576,13 @@ kernel/logs/w13-virtio-rng/**/target/
 # corr-w25-pmm-freedoc sidecar rides kernel/logs/
 # solo-integration/
 !kernel/logs/solo-integration/corr-w25-pmm-freedoc.cmd.txt
+# corr-w25-vcpu-pending-relatch gate logs ride kernel/logs/
+# corr-w25-vcpu-pending-relatch/ (brace line kept verbatim for the
+# dispatch; unbraced twins ride since git's own glob never
+# expands {log,txt}).
+!kernel/logs/corr-w25-vcpu-pending-relatch/**/*.{log,txt}
+!kernel/logs/corr-w25-vcpu-pending-relatch/**/*.log
+!kernel/logs/corr-w25-vcpu-pending-relatch/**/*.txt
+# corr-w25-vcpu-pending-relatch sidecar rides kernel/logs/
+# solo-integration/
+!kernel/logs/solo-integration/corr-w25-vcpu-pending-relatch.cmd.txt
