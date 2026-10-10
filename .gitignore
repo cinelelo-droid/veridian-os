@@ -3502,3 +3502,13 @@ kernel/logs/w13-virtio-rng/**/target/
 # rev-fix-ipc-threads sidecar rides kernel/logs/
 # solo-integration/ (bare filename negation)
 !kernel/logs/solo-integration/rev-fix-ipc-threads.cmd.txt
+# corr-w25-fix-cap-lifecycle-rev evidence dir (the corrective leg
+# for the cap-lifecycle review rides kernel/logs/; braces first
+# for verbatim sibling convention, unbraced twins carry the real
+# negation on git 2.34.1):
+!kernel/logs/corr-w25-fix-cap-lifecycle-rev/**/*.{log,txt}
+!kernel/logs/corr-w25-fix-cap-lifecycle-rev/**/*.log
+!kernel/logs/corr-w25-fix-cap-lifecycle-rev/**/*.txt
+# corr-w25-fix-cap-lifecycle-rev sidecar rides kernel/logs/
+# solo-integration/ (bare filename negation)
+!kernel/logs/solo-integration/corr-w25-fix-cap-lifecycle-rev.cmd.txt

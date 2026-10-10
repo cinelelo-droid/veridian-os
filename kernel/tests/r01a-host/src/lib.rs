@@ -11896,6 +11896,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_file_mmap", /* Re-aim (corr-w25-file-mmap): corr pin mod admitted sorted */
         "r_corr_w25_fileio_persist", /* Re-aim (corr-w25-fileio-persist): corr pin mod admitted sorted */
         "r_corr_w25_fifo_pipe", /* Re-aim (corr-w25-fifo-pipe): corr pin mod admitted sorted */
+        "r_corr_w25_fix_cap_lifecycle_rev", /* Re-aim (corr-w25-fix-cap-lifecycle-rev): corr pin mod admitted sorted */
         "r_corr_w25_fix_capspace_rev", /* Re-aim (corr-w25-fix-capspace-rev): corr pin mod admitted sorted */
         "r_corr_w25_fix_fault_entry_rev", /* Re-aim (corr-w25-fix-fault-entry-rev): corr pin mod admitted sorted */
         "r_corr_w25_fix_irq_ipi_rev", /* Re-aim (corr-w25-fix-irq-ipi-rev): corr pin mod admitted sorted */
@@ -13362,6 +13363,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| fabric-hygiene |", /* Re-aim (fabric-hygiene): this lane's ledger row admitted sorted */
         "| fix-cap-lifecycle |", /* Re-aim (fix-w25-cap-lifecycle): this lane's ledger row admitted sorted */
         "| rev-w25-fix-cap-lifecycle |", /* Re-aim (rev-w25-fix-cap-lifecycle): review ledger row admitted (pair-adjacent to the impl row) */
+        "| corr-w25-fix-cap-lifecycle-rev |", /* Re-aim (corr-w25-fix-cap-lifecycle-rev): corr ledger row admitted (pair-adjacent to the rev row) */
         "| fix-ipc-threads |", /* Re-aim (fix-w25-ipc-threads): this lane's ledger row admitted sorted */
         "| rev-fix-ipc-threads |", /* Re-aim (rev-fix-ipc-threads): review ledger row admitted (pair-adjacent to the impl row) */
         "| fix-irq-ipi |", /* Re-aim (fix-irq-ipi): this lane's ledger row admitted sorted */
@@ -30644,3 +30646,26 @@ pub mod r_rev_audit_ipc_threads;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (rev-fix-ipc-threads): this lane's END decl */
 pub mod r_rev_fix_ipc_threads;
+
+// Lane corr-w25-fix-cap-lifecycle-rev: the corrective leg for
+// rev-w25-fix-cap-lifecycle. Heals F-CLR-REV-1..3 inside
+// kernel/src/cap/space.rs: the five sibling derive-then-insert
+// doors (vm_create / dma_domain_create / vcpu_create /
+// vm_derive_gmem / sharedframe_derive) now revoke the stamped
+// CDT edge on insert refusal (sharedframe_derive also rolls back
+// its freshly allocated SharedFrame registry object); the nested
+// caller_has_tcb_write_cap_for_vspace DFS gates the Tcb+WRITE
+// match AND the CNode descent on cap_names_live_object +
+// cap_edge_valid (per-cap CDT lock, never CDT -> latch); and the
+// DestroyCspaceReport journal names its 256-bound truncation via
+// events_dropped instead of eight silent `let _ =` pushes. The 3
+// defect pins in r_rev_fix_cap_lifecycle flip green on real
+// literals (asserts verbatim). Corr doc
+// docs/tracku/CORR_W25_FIX_CAP_LIFECYCLE_REV.md; sidecar
+// kernel/logs/solo-integration/corr-w25-fix-cap-lifecycle-rev.
+// cmd.txt; evidence kernel/logs/corr-w25-fix-cap-lifecycle-rev/;
+// TRACK-U +1 END row | corr-w25-fix-cap-lifecycle-rev |. Decl at
+// END -- every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (corr-w25-fix-cap-lifecycle-rev): this lane's END decl */
+pub mod r_corr_w25_fix_cap_lifecycle_rev;
