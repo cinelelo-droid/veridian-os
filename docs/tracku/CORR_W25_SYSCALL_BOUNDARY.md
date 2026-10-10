@@ -152,7 +152,9 @@ No runtime change to the drain; `without_interrupts` retained.
   the stale vector (count 2→1) while both bindings still evict and the
   re-minted route releases `true`. Fixtures reuse the class2 machinery
   (`test_install_iommu_unit`, `test_reset_iommu_manager`, CDT/claim/
-  door-MCFG installs) under `HARNESS_TEST_LOCK` with full reset; the
+  door-MCFG installs) under `HARNESS_TEST_LOCK`, resetting the surfaces
+  the pin touches (see `MsiFixture` for the list and the declared
+  `BOOT_INFO` re-seed limit — not a full restore); the
   `None`-msi INTx leg is untouched (IOAPIC path is `target_os` gated).
 - Adjacent pins (`r_class2*`, `r24_8b`, `r36_8`, `irq` filter): failure
   sets byte-identical to the unmodified tip `4128429c8` (paired

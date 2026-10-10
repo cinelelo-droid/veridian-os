@@ -238,8 +238,11 @@ fn corr_scope_confined_to_abi_and_records() {
 // verdict; no dynamic-IEC claim is made on host) must leave the
 // vector allocated. The allocator is the real `MSI_VECTORS`
 // (`msi_vector_allocated_count`/`is_allocated` before and after),
-// and the fixture resets every shared surface under
-// `HARNESS_TEST_LOCK`. INTx bindings carry `msi == None` and take the
+// and the fixture resets the surfaces it touches (ownership, claim
+// tree, registry, orphan queue, MSI vector pool, CDT, iommu manager,
+// door MCFG) under `HARNESS_TEST_LOCK`; `BOOT_INFO` is re-seeded by
+// the next fixture rather than restored (declared on `MsiFixture`).
+// INTx bindings carry `msi == None` and take the
 // IOAPIC leg -- untouched by this heal, asserted by the evicted-lines
 // shape staying irq-valued.
 #[cfg(test)]
@@ -350,12 +353,12 @@ mod behavior {
         crate::pci::ecam::install_door_mcfg(&crate::acpi::mcfg::McfgTable { entries });
     }
 
-    /// Resets every shared surface this pin touches, on entry and
-    /// exit: ownership, claim device tree, registry, orphan queue,
-    /// the real MSI vector pool, CDT, iommu manager, and the door
-    /// MCFG. Honest limit: `BOOT_INFO` is re-seeded per `claim_space`
-    /// and left installed on drop (the sibling harness convention --
-    /// no pre-existing value exists to restore under this suite).
+    /// Resets the surfaces this pin touches, on entry and exit:
+    /// ownership, claim device tree, registry, orphan queue, the real
+    /// MSI vector pool, CDT, iommu manager, and the door MCFG.
+    /// Honest limit: `BOOT_INFO` is re-seeded per `claim_space` and
+    /// left installed on drop (the sibling harness convention -- no
+    /// pre-existing value exists to restore under this suite).
     struct MsiFixture;
     impl MsiFixture {
         fn setup() -> Self {
