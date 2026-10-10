@@ -1,0 +1,457 @@
+//! r_w25_audit_boot_handoff2 -- lane w25-audit-boot-handoff2
+//! (branch w25-audit-boot-handoff2): the record-only deep static
+//! audit of the boot->kernel handoff pinned at the lane's frozen
+//! base `518bbb28e76019568d74edc9d7b8cde8e99a052c` (the
+//! wave1/integration SHA pinned at dispatch; the audited SHA is the
+//! pinned base itself, the window above it is records-only).
+//!
+//!   * Scope: bootloader/src/main.rs (681 loc) +
+//!     bootloader/src/paging.rs (126) + shared/src/boot_info.rs (235)
+//!     -- 1,042 lines deep-walked; kernel early BootInfo consumers
+//!     (main `_start`, mm::{mod,pmm,vmm} reservation/direct-map
+//!     setup) read as read-only supporting traces.
+//!   * Verdicts: 0c / 1M / 1m / 4n -- F-BH2-1 (M) the `.bss` tail of
+//!     the relocated kernel deposit is never claimed nor reserved:
+//!     the boot-PT window maps `kernel_size + stack + 64MiB` of phys
+//!     while the claim/reserved span covers file bytes only, so the
+//!     kernel's `.bss` zeroes onto CONVENTIONAL pages the PMM then
+//!     imports free (live `.bss` frames double-owned); F-BH2-2 (n)
+//!     `kernel_phys_range` still anchors at 0x200000 and now
+//!     reserves a foreign span; F-BH2-3 (m) every boot-table entry
+//!     is `PRESENT|WRITABLE|HUGE` with no `NO_EXECUTE` -- kernel
+//!     `.text` stays writable+executable in the adopted CR3 and
+//!     0..1GiB stays a W+X identity alias; n-class F-BH2-4
+//!     (partially-claimed deposit pages never freed on a failed
+//!     candidate), F-BH2-5 (`BootloaderReclaimable` is never
+//!     reclaimed), F-BH2-6 (`load_file` preallocates on
+//!     firmware-reported size with no bound).
+//!   * Findings F-BH2-1..6 in
+//!     `docs/tracku/reviews/w25-audit-boot-handoff2.md` +
+//!     `docs/tracku/AUDIT_FINDINGS.md` `### w25-audit-boot-handoff2`;
+//!     `| audit-w25-boot-handoff2 |` is the TRACK-U END row; the
+//!     contract sidecar
+//!     `kernel/logs/solo-integration/audit-w25-boot-handoff2.cmd.txt`
+//!     rides the lane window. The six expected-red defect_bh2* test
+//!     fns pin each finding's healed shape; the defect-site needle
+//!     appears only inside them plus the census counter below.
+
+#[cfg(test)]
+mod tests {
+    use crate::source_pins::{anchor_path, read_anchor, repo_root};
+    use std::process::Command;
+
+    const DOC: &str = "docs/tracku/reviews/w25-audit-boot-handoff2.md";
+    const FINDINGS: &str = "docs/tracku/AUDIT_FINDINGS.md";
+    const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
+    const LIB: &str = "kernel/tests/r01a-host/src/lib.rs";
+    const GITIGNORE: &str = ".gitignore";
+    const SELF_RS: &str = "kernel/tests/r01a-host/src/r_w25_audit_boot_handoff2.rs";
+    const BL_MAIN: &str = "bootloader/src/main.rs";
+    const BL_PAGING: &str = "bootloader/src/paging.rs";
+    const SH_BI: &str = "shared/src/boot_info.rs";
+    const K_MAIN: &str = "kernel/src/main.rs";
+    const K_PMM: &str = "kernel/src/mm/pmm.rs";
+    const K_VMM: &str = "kernel/src/mm/vmm.rs";
+    const BASE: &str = "518bbb28e76019568d74edc9d7b8cde8e99a052c";
+    /// Frozen end of the lane's authored window: the content commit.
+    /// The records-pin commit that fills this constant rides above it
+    /// and is not counted as the lane's authored surface (mega2
+    /// convention).
+    const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+
+    /// The deep-walk census set (3 scope files) -- the recount runs
+    /// over exactly this list, so the doc's totals are re-derivable
+    /// and the coverage claim is self-verifying.
+    const SCOPE: &[&str] = &[BL_MAIN, BL_PAGING, SH_BI];
+
+    /// wc-style line count under the merge26 convention: lossy
+    /// decode, `'\n'` count +1 when the last line is unterminated.
+    fn wc_loc(rel: &str) -> u64 {
+        let b = std::fs::read(repo_root().join(rel)).unwrap_or_else(|e| panic!("read {rel}: {e}"));
+        let t = String::from_utf8_lossy(&b);
+        t.matches('\n').count() as u64 + u64::from(!t.is_empty() && !t.ends_with('\n'))
+    }
+
+    fn dir_loc(dir: &str) -> u64 {
+        let mut total = 0u64;
+        let mut stack = vec![repo_root().join(dir)];
+        while let Some(d) = stack.pop() {
+            for e in std::fs::read_dir(&d).expect("dir") {
+                let p = e.expect("dirent").path();
+                if p.is_dir() {
+                    stack.push(p);
+                } else if p.extension().and_then(|x| x.to_str()) == Some("rs") {
+                    let rel = p
+                        .strip_prefix(repo_root())
+                        .expect("under root")
+                        .to_string_lossy()
+                        .to_string();
+                    total += wc_loc(&rel);
+                }
+            }
+        }
+        total
+    }
+
+    #[test]
+    fn audit_doc_exists_and_pins_sha() {
+        let d = read_anchor(DOC);
+        for needle in [
+            "w25-audit-boot-handoff2",
+            "518bbb28",
+            "0c / 1M / 1m / 4n",
+            "F-BH2-1",
+            "F-BH2-6",
+            "Honest negatives",
+            "1,042",
+            "## Gates",
+        ] {
+            assert!(d.contains(needle), "review doc missing {needle}");
+        }
+    }
+
+    /// AUDIT_FINDINGS carries the lane section with all six rows
+    /// recorded Status OPEN.
+    #[test]
+    fn findings_rows_present() {
+        let f = read_anchor(FINDINGS);
+        assert!(
+            f.contains("### w25-audit-boot-handoff2"),
+            "AUDIT_FINDINGS missing ### w25-audit-boot-handoff2"
+        );
+        let sec = f.find("### w25-audit-boot-handoff2").expect("section");
+        let tail = &f[sec..];
+        for n in 1..=6 {
+            let row = format!("| F-BH2-{n} |");
+            let at = tail.find(&row).unwrap_or_else(|| panic!("missing {row}"));
+            let line = tail[at..].lines().next().expect("row line");
+            let want = "| OPEN |";
+            assert!(
+                line.ends_with(want) || line.ends_with("| MERGED |"),
+                "F-BH2-{n} row not {want}/MERGED: {line}"
+            );
+        }
+    }
+
+    /// Lexical recount over the 3-file spine matches the doc's
+    /// coverage claims; drift flips this pin red.
+    #[test]
+    fn lexical_spine_recount() {
+        let total: u64 = SCOPE.iter().map(|f| wc_loc(f)).sum();
+        assert_eq!(SCOPE.len(), 3, "scope file count drifted");
+        assert_eq!(total, 1_042, "scope line census drifted");
+    }
+
+    /// F-BH2-1 (M): the `.bss` tail is unclaimed and unreserved --
+    /// the deposit `PendingReservedSink::push` covers only
+    /// `kernel_pages` (file bytes) while `setup_page_tables` maps
+    /// `kernel_size + KERNEL_STACK_SIZE + 64MiB` of phys; `_start`'s
+    /// BSS-zero then writes to CONVENTIONAL pages the PMM imports
+    /// free. Healed shape: the claimed/reserved deposit span covers
+    /// the whole mapped window (or the claim is sized to the full
+    /// virtual image incl. `.bss`) -- the file-bytes-only span is
+    /// gone.
+    #[test]
+    fn defect_bh2_1_bss_tail_unclaimed_unreserved() {
+        let s = read_anchor(BL_MAIN);
+        assert!(
+            !s.contains("deposit_phys + kernel_pages as u64 * 4096"),
+            "F-BH2-1 healed: the deposit reserved span covers the whole mapped window"
+        );
+    }
+
+    /// F-BH2-2 (n): `kernel_phys_range` hardcodes
+    /// `kernel_start_phys = 0x200000` -- under a relocated deposit it
+    /// reserves a foreign window and logs a false kernel start.
+    /// Healed shape: the base derives from
+    /// `boot_info.kernel_phys_start` (no literal base remains).
+    #[test]
+    fn defect_bh2_2_kernel_phys_range_stale_base() {
+        let s = read_anchor(K_PMM);
+        let f = s.find("fn kernel_phys_range").expect("fn drifted");
+        let w = &s[f..s.len().min(f + 3_000)];
+        assert!(
+            !w.contains("0x200000"),
+            "F-BH2-2 healed: kernel_phys_range derives from boot_info.kernel_phys_start"
+        );
+    }
+
+    /// F-BH2-3 (m): every boot-table entry is
+    /// `PRESENT | WRITABLE | HUGE_PAGE` -- no `NO_EXECUTE` anywhere,
+    /// so the adopted CR3 keeps kernel `.text` writable+executable
+    /// and 0..1GiB a W+X identity alias; the kernel's own
+    /// `map_page_install` would panic on that shape. Healed shape:
+    /// NX (bit 63) on writable mappings / WRITABLE dropped from
+    /// executable pages.
+    #[test]
+    fn defect_bh2_3_boot_tables_writable_executable() {
+        let s = read_anchor(BL_PAGING);
+        assert!(
+            s.contains("NO_EXECUTE")
+                || s.contains("EXECUTE_DISABLE")
+                || s.contains("1u64 << 63")
+                || s.contains("1 << 63"),
+            "F-BH2-3 healed: boot page tables set NX on writable mappings"
+        );
+    }
+
+    /// F-BH2-4 (n): `claim_deposit_span` abandons partially-claimed
+    /// pages on a failed candidate -- they stay LOADER_DATA forever,
+    /// never freed nor recorded. Healed shape: the candidate's
+    /// claims are rolled back with `free_pages`.
+    #[test]
+    fn defect_bh2_4_claim_leaks_partial_candidate() {
+        let s = read_anchor(BL_MAIN);
+        let f = s.find("fn claim_deposit_span").expect("fn drifted");
+        let w = &s[f..s.len().min(f + 4_000)];
+        assert!(
+            w.contains("free_pages"),
+            "F-BH2-4 healed: failed candidates free their claimed pages"
+        );
+    }
+
+    /// F-BH2-5 (n): `BootloaderReclaimable` regions are pushed into
+    /// reservations like `Reserved` and never imported into the free
+    /// pool -- every BOOT_SERVICES_* page is withheld for the
+    /// kernel's lifetime. Healed shape: a reclaim pass imports the
+    /// reclaimable windows after the direct map is live.
+    #[test]
+    fn defect_bh2_5_reclaimable_never_reclaimed() {
+        let p = read_anchor(K_PMM);
+        assert!(
+            p.contains("reclaim_boot"),
+            "F-BH2-5 healed: a reclaim pass imports BootloaderReclaimable windows"
+        );
+    }
+
+    /// F-BH2-6 (n): `load_file` preallocates `vec![0u8; file_size]`
+    /// straight from firmware-reported SFS metadata with no sanity
+    /// bound. Healed shape: `file_size` is bounded before the
+    /// preallocation (cap or streaming read).
+    #[test]
+    fn defect_bh2_6_load_file_unbounded_prealloc() {
+        let s = read_anchor(BL_MAIN);
+        let f = s.find("fn load_file").expect("fn drifted");
+        let w = &s[f..s.len().min(f + 4_000)];
+        assert!(
+            !w.contains("vec![0u8; file_size]"),
+            "F-BH2-6 healed: file_size is bounded before preallocating"
+        );
+    }
+
+    /// The defected shapes, verbatim at pin time (green).
+    #[test]
+    fn defective_sites_verbatim_at_pin() {
+        let m = read_anchor(BL_MAIN);
+        assert!(m.contains("PendingReservedSink::push(deposit_phys, deposit_phys + kernel_pages as u64 * 4096)"));
+        let c = m.find("fn claim_deposit_span").expect("claim drifted");
+        let w = &m[c..c + 4_000];
+        assert!(
+            !w.contains("free_pages"),
+            "pin-time defect: failed candidates keep their claims"
+        );
+        let l = m.find("fn load_file").expect("load_file drifted");
+        let wl = &m[l..l + 4_000];
+        assert!(wl.contains("alloc::vec![0u8; file_size]"));
+        let p = read_anchor(BL_PAGING);
+        assert!(p.contains("phys_addr | PRESENT | WRITABLE | HUGE_PAGE"));
+        assert!(
+            !p.contains("NO_EXECUTE"),
+            "pin-time defect: no NX in boot tables"
+        );
+        let pmm = read_anchor(K_PMM);
+        assert!(pmm.contains("let kernel_start_phys = 0x200000u64;"));
+        assert!(pmm.contains("r.kind != veridian_shared::boot_info::MemoryRegionKind::Usable"));
+    }
+
+    /// Verified-clean surfaces pinned green -- if a future lane moves
+    /// any of these the honest-negative list in the doc must move too.
+    #[test]
+    fn honest_negatives_hold() {
+        let m = read_anchor(BL_MAIN);
+        for n in [
+            "fn claim_deposit_span",
+            "fn map_window_free",
+            "AllocateType::Address(phys)",
+            "for handle in handles.iter()",
+            "data.truncate(read)",
+            "< MAX_MEMORY_MAP_ENTRIES",
+            "saturating_sub(4096)",
+            "MemoryType::BOOT_SERVICES_CODE",
+            "PendingReservedSink::push",
+            "boot_info.add_reserved",
+        ] {
+            assert!(m.contains(n), "honest-negative drifted: {n}");
+        }
+        let p = read_anchor(BL_PAGING);
+        for n in ["PT_FRAMES", "core::ptr::write_bytes", "fn setup_page_tables"] {
+            assert!(p.contains(n), "honest-negative drifted: {n}");
+        }
+        let b = read_anchor(SH_BI);
+        for n in [
+            "core::cmp::min",
+            "pub fn regions",
+            "pub fn add_region",
+            "pub fn add_reserved",
+            "pub fn is_valid",
+            "MAX_MEMORY_MAP_ENTRIES",
+        ] {
+            assert!(b.contains(n), "honest-negative drifted: {n}");
+        }
+        let pmm = read_anchor(K_PMM);
+        for n in [
+            "fn collect_reservations",
+            "fn verify_reservations",
+            "fn import_above_identity_window",
+            "checked_add",
+        ] {
+            assert!(pmm.contains(n), "honest-negative drifted: {n}");
+        }
+        let v = read_anchor(K_VMM);
+        for n in ["DIRECT_MAP_PHYS_EXTENT", "fn setup_direct_map", "fn init_from_current"] {
+            assert!(v.contains(n), "honest-negative drifted: {n}");
+        }
+        let k = read_anchor(K_MAIN);
+        for n in ["finalize_identity_teardown", "__bss_start", "DIRECT_MAP_OFFSET"] {
+            assert!(k.contains(n), "honest-negative drifted: {n}");
+        }
+    }
+
+    /// The census numbers re-derived live at the pin point -- the
+    /// asserted equals the live recount including this lane's own
+    /// admits (+1 row, +1 decl, +this file's defect sites).
+    #[test]
+    fn census_re_derived_at_pin_point() {
+        let tracker = read_anchor(TRACKER);
+        assert_eq!(
+            tracker.lines().filter(|l| l.starts_with("| ")).count(),
+            1_252, /* Re-aim (w25-audit-boot-handoff2): 1_251 pre-lane +1 this row */
+            "TRACK-U row census"
+        );
+        let lib = read_anchor(LIB);
+        assert_eq!(
+            lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
+            1_466, /* Re-aim (w25-audit-boot-handoff2): 1_465 pre-lane +1 this decl */
+            "pub mod decl census"
+        );
+        let src =
+            std::fs::read_dir(repo_root().join("kernel/tests/r01a-host/src")).expect("src dir");
+        let mut sites = 0usize;
+        for e in src {
+            let p = e.expect("dirent").path();
+            if p.extension().and_then(|x| x.to_str()) == Some("rs") {
+                let t = std::fs::read_to_string(&p).expect("src file");
+                sites += t.matches("fn defect_").count();
+            }
+        }
+        let mine = read_anchor(SELF_RS).matches("fn defect_").count();
+        assert_eq!(mine, 8, "6 defect pins + 2 self-referential needles");
+        assert_eq!(
+            sites,
+            1_569 + mine, /* Re-aim (w25-audit-boot-handoff2): base 1_569 + this lane's pins */
+            "defect-site census drifted"
+        );
+        assert_eq!(
+            dir_loc("kernel/src"),
+            175_163, /* Re-aim (w25-audit-boot-handoff2): live at pin point */
+            "kernel/src total loc"
+        );
+    }
+
+    /// Zero production bytes changed: the lane's authored window
+    /// BASE..LANE_HEAD is confined to record surfaces (docs + tracker
+    /// + pin + lib.rs + .gitignore + evidence + sidecar).
+    #[test]
+    fn window_diff_is_records_only() {
+        assert_ne!(
+            LANE_HEAD, "PENDING_UNTIL_CONTENT_COMMIT",
+            "records-pin commit must fill LANE_HEAD"
+        );
+        let root = repo_root();
+        let out = Command::new("git")
+            .args(["diff", "--name-only", BASE, LANE_HEAD])
+            .current_dir(&root)
+            .output()
+            .expect("git diff");
+        let names = String::from_utf8(out.stdout).expect("utf8");
+        let allowed = [DOC, FINDINGS, TRACKER, SELF_RS, LIB, GITIGNORE];
+        for line in names.lines() {
+            assert!(
+                allowed.contains(&line)
+                    || line.starts_with("kernel/logs/audit-w25-boot-handoff2/")
+                    || line
+                        == "kernel/logs/solo-integration/audit-w25-boot-handoff2.cmd.txt",
+                "production byte drifted into the audit window: {line}"
+            );
+        }
+    }
+
+    /// Bookkeeping: TRACK-U END row + lib.rs x3 admits + .gitignore
+    /// negations + evidence files; END asserts hatch on any successor
+    /// landing.
+    #[test]
+    fn lane_records_admitted() {
+        let track = read_anchor(TRACKER);
+        assert!(
+            track.contains("| audit-w25-boot-handoff2 |"),
+            "TRACK-U missing | audit-w25-boot-handoff2 | END row"
+        );
+        let lib = read_anchor(LIB);
+        assert!(
+            lib.contains("\"r_w25_audit_boot_handoff2\""),
+            "lib.rs MODS missing r_w25_audit_boot_handoff2"
+        );
+        assert!(
+            lib.contains("pub mod r_w25_audit_boot_handoff2;"),
+            "lib.rs missing END decl pub mod r_w25_audit_boot_handoff2;"
+        );
+        let last_decl = lib
+            .lines()
+            .filter(|l| l.starts_with("pub mod "))
+            .last()
+            .map(|l| l.trim() == "pub mod r_w25_audit_boot_handoff2;" || crate::successor_admits(l));
+        assert_eq!(
+            last_decl,
+            Some(true),
+            "lib.rs last pub mod is neither this lane's decl nor a legal successor"
+        );
+        let gi = read_anchor(GITIGNORE);
+        for n in [
+            "!kernel/logs/audit-w25-boot-handoff2/**/*.{log,txt}",
+            "!kernel/logs/audit-w25-boot-handoff2/**/*.log",
+            "!kernel/logs/audit-w25-boot-handoff2/**/*.txt",
+            "!kernel/logs/solo-integration/audit-w25-boot-handoff2.cmd.txt",
+        ] {
+            assert!(gi.contains(n), ".gitignore missing {n}");
+        }
+        let ev = anchor_path("kernel/logs/audit-w25-boot-handoff2");
+        assert!(ev.join("census.txt").exists());
+        assert!(ev.join("sites.txt").exists());
+        assert!(ev.join("suite.log").exists());
+        assert!(
+            anchor_path(
+                "kernel/logs/solo-integration/audit-w25-boot-handoff2.cmd.txt"
+            )
+            .exists(),
+            "sidecar missing"
+        );
+    }
+
+    /// US-ASCII on every file this lane adds (doc, pin, evidence,
+    /// sidecar) -- the record contract is byte-clean.
+    #[test]
+    fn added_files_ascii() {
+        for rel in [
+            DOC,
+            SELF_RS,
+            "kernel/logs/audit-w25-boot-handoff2/census.txt",
+            "kernel/logs/audit-w25-boot-handoff2/sites.txt",
+            "kernel/logs/audit-w25-boot-handoff2/suite.log",
+            "kernel/logs/solo-integration/audit-w25-boot-handoff2.cmd.txt",
+        ] {
+            let b =
+                std::fs::read(repo_root().join(rel)).unwrap_or_else(|e| panic!("read {rel}: {e}"));
+            assert!(b.iter().all(|&c| c < 0x80), "non-ASCII byte in {rel}");
+        }
+    }
+}
