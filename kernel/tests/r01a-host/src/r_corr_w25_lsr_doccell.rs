@@ -48,7 +48,7 @@ mod tests {
     /// lane window `LANE_FORK..LANE_HEAD`, never a moving HEAD or a
     /// merge-base. Frozen to this lane's records-commit sha at the
     /// freeze commit.
-    const LANE_HEAD: &str = "TBD-UNSET";
+    const LANE_HEAD: &str = "19b1341a46";
     /// The integration tip this lane branched off --
     /// `wave1/integration` at dispatch (`d298fd295`, already
     /// carrying the rev-w25-fix-loader-spawn merge, PR #779).
@@ -247,7 +247,7 @@ mod tests {
         let sec = &r0[r0.find("## 3.").unwrap()..r0.find("## 4.").unwrap()];
         let mut sum = 0u64;
         for l in sec.lines() {
-            if !(l.starts_with("| `") || l.starts_with("| top-level")) || l.contains("total") {
+            if !(l.starts_with("| `") || l.starts_with("| top-level")) {
                 continue;
             }
             let cells: Vec<&str> = l.split('|').collect();
