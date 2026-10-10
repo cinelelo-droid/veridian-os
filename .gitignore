@@ -3427,3 +3427,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # audit-ipc-threads sidecar rides kernel/logs/
 # solo-integration/ (bare filename negation)
 !kernel/logs/solo-integration/audit-ipc-threads.cmd.txt
+# fix-w25-ipc-threads evidence + sidecar
+!kernel/logs/fix-w25-ipc-threads/**/*.{log,txt}
+!kernel/logs/fix-w25-ipc-threads/**/*.log
+!kernel/logs/fix-w25-ipc-threads/**/*.txt
+!kernel/logs/solo-integration/fix-w25-ipc-threads.cmd.txt

@@ -274,9 +274,38 @@ impl Notification {
                         entry.tcb.generation,
                     )
                 } else {
-                    self.head = None;
-                    self.tail = None;
-                    return None;
+                    // fix-w25-ipc-threads (F-IT-4): the head's ThreadEntry
+                    // is erased -- its `next_blocked` is unreadable, so
+                    // the old arm guessed the queue empty and orphaned
+                    // every live node behind it. Reclaim instead:
+                    // bound-walk `prev_blocked` backward from the tail
+                    // cursor; the deepest live bound node becomes the
+                    // new head and the tail cursor keeps naming the
+                    // live tail. Only when nothing bound is reachable
+                    // do both cursors die -- honest truncation, no
+                    // orphaning.
+                    let mut new_head = None;
+                    let mut cur = self.tail;
+                    for _ in 0..MAX_THREADS {
+                        let Some(c) = cur else { break };
+                        let (prev, bound) = THREADS[c]
+                            .lock()
+                            .as_ref()
+                            .map(|e| {
+                                (e.tcb.prev_blocked, self.is_bound_here(e.tcb.blocked_on))
+                            })
+                            .unwrap_or((None, false));
+                        if !bound {
+                            break;
+                        }
+                        new_head = Some(c);
+                        cur = prev;
+                    }
+                    self.head = new_head;
+                    if new_head.is_none() {
+                        self.tail = None;
+                    }
+                    continue;
                 };
 
             // a-sch-corr (F-SCH-1-2b): a stale/relocated link (bound to

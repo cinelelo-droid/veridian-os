@@ -12031,6 +12031,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_fix_cap_destroy", /* Re-aim (w25-cap-destroy): this lane's mod admitted sorted */
         "r_fix_loader_harden", /* Re-aim (w25-loader-harden): this lane's mod admitted sorted */
         "r_fix_w25_ipc_signal_wake", /* Re-aim (w25-fix-ipc-signal-wake): sorted module admit */
+        "r_fix_w25_ipc_threads", /* Re-aim (fix-w25-ipc-threads): sorted module admit */
         "r_fix_w25_irq_ipi", /* Re-aim (fix-irq-ipi): this lane's pin mod admitted sorted */
         "r_fix_w25_irq_kick_wedge", /* Re-aim (irq-kick-wedge-fix): sorted module admit */
         "r_fix_w25_sys2_atomicity", /* Re-aim (w25-sys2-atomicity): this lane's mod admitted sorted */
@@ -13352,6 +13353,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| ext-vmcs-state |",      /* Re-aim (ext-vmcs-state): sorted row admit */
         "| fabric-hygiene |", /* Re-aim (fabric-hygiene): this lane's ledger row admitted sorted */
         "| fix-cap-lifecycle |", /* Re-aim (fix-w25-cap-lifecycle): this lane's ledger row admitted sorted */
+        "| fix-ipc-threads |", /* Re-aim (fix-w25-ipc-threads): this lane's ledger row admitted sorted */
         "| fix-irq-ipi |", /* Re-aim (fix-irq-ipi): this lane's ledger row admitted sorted */
         "| rev-w25-fix-irq-ipi |", /* Re-aim (rev-w25-fix-irq-ipi): review ledger row admitted (pair-adjacent to the impl row) */
         "| corr-w25-fix-irq-ipi-rev |", /* Re-aim (corr-w25-fix-irq-ipi-rev): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -30473,3 +30475,24 @@ pub mod r_fix_w25_cap_lifecycle;
 // successor_admits hatch.
 /* Re-aim (w25-audit-ipc-threads): this lane's END decl */
 pub mod r_audit_ipc_threads;
+
+// Lane fix-w25-ipc-threads: heal leg for audit-ipc-threads
+// findings F-IT-1..4 in kernel/src/sched/scheduler.rs +
+// kernel/src/syscall/mod.rs + kernel/src/ipc/{endpoint,
+// notification}.rs -- resume_thread_inner consults the standing
+// IPC pairing (dead reply_thread tears, ipc_reply_lost resolves
+// the resumed consume, ipc_deadline disarmed; a standing
+// pending_ipc wins); every reply_owed assign arms through the
+// reply_owed.is_none() gate (gate_reply_owed + post-hold
+// resolve_displaced_reply_debt); the RECV_RESUME window consults
+// take_ipc_notified before the destructive take_pending_ipc
+// (SYS_RECV + both SYS_REPLY_RECV siblings); the pop-family
+// erased-entry arms reclaim by bounded prev_blocked tail-ward
+// walk instead of truncating both cursors. Fix doc
+// docs/tracku/FIX_W25_IPC_THREADS.md; sidecar
+// kernel/logs/solo-integration/fix-w25-ipc-threads.cmd.txt;
+// evidence kernel/logs/fix-w25-ipc-threads/; TRACK-U +1 END row
+// | fix-ipc-threads |. Decl at END -- every prior END-reaching
+// reader carries the successor_admits hatch.
+/* Re-aim (fix-w25-ipc-threads): this lane's END decl */
+pub mod r_fix_w25_ipc_threads;

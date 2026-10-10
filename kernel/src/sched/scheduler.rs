@@ -4103,6 +4103,24 @@ fn resume_thread_inner(
         if q.current == Some(thread_idx) {
             return Err("suspended thread still owns its core's switch slot");
         }
+        // fix-w25-ipc-threads (F-IT-1): a suspended reply-waiter
+        // resumes into its SYS_CALL consume chain with no flag
+        // armed -- the door would return the raw saved rax as a
+        // phantom success while `reply_thread` keeps riding a
+        // Running thread. Resolve the residue under the same hold,
+        // the same shape the reply leg's Suspended discard arm
+        // carries: the pairing dies, the reply-lost arm reports
+        // SYS_ERR_IPC_REPLY_LOST on the consume, and the stale
+        // deadline is disarmed so it cannot poison a later wait.
+        // A standing `pending_ipc` IS the delivered reply -- the
+        // pairing dies with it but no loss flag fires.
+        if entry.tcb.reply_thread.is_some() {
+            entry.tcb.reply_thread = None;
+            entry.tcb.ipc_deadline = 0;
+            if entry.tcb.pending_ipc.is_none() {
+                entry.tcb.ipc_reply_lost = true;
+            }
+        }
         entry.tcb.state = ThreadState::Ready;
         let pri = entry.tcb.priority as usize;
         drop(thread);
