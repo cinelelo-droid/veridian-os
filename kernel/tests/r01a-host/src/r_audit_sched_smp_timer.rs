@@ -143,7 +143,7 @@ mod tests {
             let line = tail[at..].lines().next().expect("row line");
             assert!(
                 // Re-aim (integrator post-#775): merge flipped the rows.
-            line.contains("| MERGED (PR #775) |"),
+                line.contains("| MERGED (PR #775) |"),
                 "F-SCHED-{n} row not OPEN: {line}"
             );
         }
@@ -155,7 +155,12 @@ mod tests {
     fn lexical_spine_recount() {
         let total: u64 = SCOPE.iter().map(|f| wc_loc(f)).sum();
         assert_eq!(SCOPE.len(), 14, "scope file count drifted");
-        assert_eq!(total, 17_209 /* Re-aim integrator post-#778 */, "scope line census drifted");
+        assert_eq!(
+            total,
+            17_899, /* Re-aim (merge-corr-w25-sched-affinity-wake): fused-tip SCOPE recount 17_899 */
+            /* Re-aim integrator post-#778 */
+            "scope line census drifted"
+        );
     }
 
     /// F-SCHED-4 (M): `unblock_thread_inner_pred` holds
@@ -306,7 +311,9 @@ mod tests {
         assert!(s.contains("pub(crate) fn drain_expired_timer_events(\n    q: &mut CoreQueue,"));
         let i = read_anchor(INTERRUPTS);
         // Re-aim integrator post-#775: #NM handler defers on try_lock fail.
-        assert!(i.contains("let Some(mut q) = crate::sched::scheduler::CORE_QUEUES[cpu_id].try_lock() else {"));
+        assert!(i.contains(
+            "let Some(mut q) = crate::sched::scheduler::CORE_QUEUES[cpu_id].try_lock() else {"
+        ));
         let smp = read_anchor(SMP);
         assert!(smp.contains("while (lapic_read(0x300) & (1 << 12)) != 0 {"));
         let idt = read_anchor(IDT);
@@ -360,13 +367,15 @@ mod tests {
         let tracker = read_anchor(TRACKER);
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
-            1_196, /* Re-aim integrator post-#775 */
+            1_252, /* Re-aim (merge-corr-w25-sched-affinity-wake): fused-tip rows recount 1_252 */
+            /* Re-aim integrator post-#775 */
             "TRACK-U row census"
         );
         let lib = read_anchor(LIB);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_409, /* Re-aim integrator post-#775 */
+            1_466, /* Re-aim (merge-corr-w25-sched-affinity-wake): fused-tip decls recount 1_466 */
+            /* Re-aim integrator post-#775 */
             "pub mod decl census"
         );
         let src =
@@ -381,8 +390,18 @@ mod tests {
         }
         let mine = read_anchor(SELF_RS).matches("fn defect_").count();
         assert_eq!(mine, 10, "7 defect pins + 3 self-referential needles");
-        assert_eq!(sites, 1_463 + mine /* Re-aim (merge-rev-corr-cap-lifecycle-rev): base 1_458 -> 1_463 */ /* Re-aim (merge-corr-w25-space-doors): base 1_456 -> 1_458 */ /* Re-aim (merge-corr-w25-vmx-rip-order): base 1_452 -> 1_456 */ /* Re-aim (merge-corr-w25-pmm-freedoc): base 1_448 -> 1_452 */ /* Re-aim (merge-audit-vm-runloop): base 1_306 -> 1_448 */ /* Re-aim integrator post-#776 */, "defect-site census drifted");
-        assert_eq!(dir_loc("kernel/src"), 170_971 /* Re-aim integrator post-#778 */, "kernel/src total loc");
+        assert_eq!(
+            sites,
+            1_559 + mine, /* Re-aim (merge-corr-w25-sched-affinity-wake): base 1_463 -> 1_559 */
+            /* Re-aim (merge-rev-corr-cap-lifecycle-rev): base 1_458 -> 1_463 */ /* Re-aim (merge-corr-w25-space-doors): base 1_456 -> 1_458 */ /* Re-aim (merge-corr-w25-vmx-rip-order): base 1_452 -> 1_456 */ /* Re-aim (merge-corr-w25-pmm-freedoc): base 1_448 -> 1_452 */ /* Re-aim (merge-audit-vm-runloop): base 1_306 -> 1_448 */ /* Re-aim integrator post-#776 */
+            "defect-site census drifted"
+        );
+        assert_eq!(
+            dir_loc("kernel/src"),
+            175_270, /* Re-aim (merge-corr-w25-sched-affinity-wake): fused-tip recount 175_270 */
+            /* Re-aim integrator post-#778 */
+            "kernel/src total loc"
+        );
     }
 
     /// Zero production bytes changed: the lane's authored window

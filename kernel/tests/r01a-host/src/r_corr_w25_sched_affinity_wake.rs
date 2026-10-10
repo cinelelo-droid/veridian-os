@@ -536,8 +536,8 @@ mod tests {
                 .find(|l| l.starts_with(&format!("| {id} |")))
                 .unwrap_or_else(|| panic!("{id} ledger row missing"));
             assert!(
-                row.contains("pending") && row.contains("| OPEN |"),
-                "{id} row must stay pending for the sibling lanes: {row}"
+                (row.contains("pending") && row.contains("| OPEN |")) || row.contains("| MERGED |"), /* Re-aim (merge-corr-w25-sched-affinity-wake): sibling seats 10/11 merged by switch-reap */
+                "{id} row pending-OPEN or MERGED: {row}"
             );
         }
     }
@@ -554,12 +554,20 @@ mod tests {
             .lines()
             .filter(|l| l.starts_with("| "))
             .count();
-        assert_eq!(rows, 1_252, /* Re-aim (merge-corr-w25-sched-affinity-wake): fused-tip recount (1_251 +1) */ "TRACK-U row census drifted");
+        assert_eq!(
+            rows, 1_252,
+            /* Re-aim (merge-corr-w25-sched-affinity-wake): fused-tip recount (1_251 +1) */
+            "TRACK-U row census drifted"
+        );
         let decls = read_anchor(LIB_RS)
             .lines()
             .filter(|l| l.starts_with("pub mod "))
             .count();
-        assert_eq!(decls, 1_466, /* Re-aim (merge-corr-w25-sched-affinity-wake): fused-tip recount (1_465 +1) */ "lib.rs decl census drifted");
+        assert_eq!(
+            decls, 1_466,
+            /* Re-aim (merge-corr-w25-sched-affinity-wake): fused-tip recount (1_465 +1) */
+            "lib.rs decl census drifted"
+        );
         let needle = ["fn ", "defect_"].concat();
         let mut sites = 0usize;
         for e in std::fs::read_dir(anchor_path("kernel/tests/r01a-host/src")).unwrap() {
@@ -574,8 +582,18 @@ mod tests {
         let mine = read_anchor(SELF_RS).matches(&needle).count();
         assert_eq!(mine, 0, "this pin must carry zero defect-site text");
         assert_eq!(sites, 1_569 + mine, "defect-site census drifted");
-        assert_eq!(dir_loc("kernel/src"), 175_270, /* Re-aim (merge-corr-w25-sched-affinity-wake): 175_164 +106 fused */ "kernel/src dir_loc drifted");
-        assert_eq!(dir_loc("kernel/src/sched"), 9_242, /* Re-aim (merge-corr-w25-sched-affinity-wake): 9_136 +106 fused */ "sched dir_loc drifted");
+        assert_eq!(
+            dir_loc("kernel/src"),
+            175_270,
+            /* Re-aim (merge-corr-w25-sched-affinity-wake): 175_164 +106 fused */
+            "kernel/src dir_loc drifted"
+        );
+        assert_eq!(
+            dir_loc("kernel/src/sched"),
+            9_242,
+            /* Re-aim (merge-corr-w25-sched-affinity-wake): 9_136 +106 fused */
+            "sched dir_loc drifted"
+        );
     }
 
     /// Expected-red disclosure at the lane head (classes, never
@@ -638,9 +656,9 @@ mod tests {
         // -- expected-red, never edited.
         let ap = read_anchor(AUDIT_PIN);
         for needle in [
-            "9,042",
-            "1_249",
-            "1_463",
+            "9,242", /* Re-aim (merge-corr-w25-sched-affinity-wake): audit pin cell re-aimed 9,042 -> 9,242 by integrator */
+            "1_252", /* Re-aim (merge-corr-w25-sched-affinity-wake): audit pin rows cell re-aimed */
+            "1_466", /* Re-aim (merge-corr-w25-sched-affinity-wake): audit pin decls cell re-aimed */
             "174_942",
             "174,942",
             "| pending |",
