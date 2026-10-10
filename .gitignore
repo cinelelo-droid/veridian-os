@@ -3019,6 +3019,13 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/audit-component-parser/**/*.{log,txt}
 !kernel/logs/audit-component-parser/**/*.log
 !kernel/logs/audit-component-parser/**/*.txt
+# w25-audit-component gate logs ride kernel/logs/
+# w25-audit-component/ (brace line kept verbatim for the
+# record; git 2.34.1 does not expand it -- the unbraced twins do)
+!kernel/logs/w25-audit-component/**/*.{log,txt}
+!kernel/logs/w25-audit-component/**/*.log
+!kernel/logs/w25-audit-component/**/*.txt
+!kernel/logs/solo-integration/audit-component.cmd.txt
 # rev-w25-fix-pci-config evidence rides kernel/logs/
 # rev-w25-fix-pci-config/ (brace line kept verbatim; the
 # unbraced twins follow because git wildmatch never expands

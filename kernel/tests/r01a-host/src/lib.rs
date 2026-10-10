@@ -11629,6 +11629,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_acpi_firmware", /* Re-aim (w25-audit-acpi-firmware): this lane's pin mod admitted sorted */
         "r_audit_cap_lifecycle", /* Re-aim (w25-audit-cap-lifecycle): this lane's pin mod admitted sorted */
         "r_audit_capspace", /* Re-aim (w25-audit-capspace): this lane's pin mod admitted sorted */
+        "r_audit_component", /* Re-aim (w25-audit-component): this lane's pin mod admitted sorted */
         "r_audit_component_parser", /* Re-aim (w25-audit-component-parser): this lane's pin mod admitted sorted */
         "r_audit_door1", /* Re-aim (audit-door-1): this lane's pin mod admitted sorted */
         "r_audit_door2", /* Re-aim (audit-door-2): this lane's pin mod admitted sorted */
@@ -13108,6 +13109,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-comp-1 |",
         "| audit-conformance-1 |", /* Re-aim (audit-conformance-1): the conformance audit row admitted at END */
         "| audit-component-parser |", /* Re-aim (w25-audit-component-parser): this lane's ledger row admitted sorted */
+        "| w25-audit-component |", /* Re-aim (w25-audit-component): this lane's ledger row admitted pair-adjacent to the audit-component-parser row */
         "| audit-d3-1 |",
         "| audit-door-1 |", /* Re-aim (audit-door-1): this lane's ledger row admitted sorted */
         "| audit-door-2 |", /* Re-aim (audit-door-2): this lane's ledger row admitted sorted */
@@ -31401,3 +31403,14 @@ pub mod r_rev_corr_affinity_wake;
 // successor_admits hatch.
 /* Re-aim (rev-corr-ld2-residues): this lane's END decl */
 pub mod r_rev_corr_ld2_residues;
+
+// Lane w25-audit-component: record-only deep hostile static audit of
+// the component lifecycle surface at tip f36095297 -- verdict
+// 0c/0M/0m/5n (F-CMP-1..5). Doc docs/tracku/AUDIT_COMPONENT.md;
+// findings rows under `### w25-audit-component` in
+// docs/tracku/AUDIT_FINDINGS.md; evidence
+// kernel/logs/w25-audit-component/; TRACK-U +1 END row
+// | w25-audit-component |. Decl at END -- every prior END-reaching
+// reader carries the successor_admits hatch.
+/* Re-aim (w25-audit-component): this lane's END decl */
+pub mod r_audit_component;

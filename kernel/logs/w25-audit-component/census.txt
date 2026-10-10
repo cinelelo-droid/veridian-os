@@ -1,0 +1,3 @@
+scope spine (7 files, wc_loc convention): consumer.rs 1809, revision_delta.rs 1001, validator.rs 575, lifecycle/mod.rs 354, collection.rs 241, policy/mod.rs 205, ustar.rs 176 => total 4_361
+census at pin: TRACK-U rows 1_263 | pub mod decls 1_477 | fn defect_ sites 1_629 + 6 (own) | kernel/src dir_loc 175_459 | arch 21_661
+base: f36095297 | verdict: 0c/0M/0m/5n | findings F-CMP-1..5 all OPEN
