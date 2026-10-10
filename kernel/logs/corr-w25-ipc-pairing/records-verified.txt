@@ -1,0 +1,7 @@
+audit doc addendum heading: 1
+audit doc F-ITA-REV-1 CLOSED: 1
+fix doc addendum heading: 1
+fix doc CLOSED rows: 3
+ledger assignee corr-w25-ipc-pairing: 4
+frozen pins untouched (git diff --name-only LANE_FORK -- pins):
+(empty -- untouched)

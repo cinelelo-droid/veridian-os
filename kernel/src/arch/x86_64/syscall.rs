@@ -650,6 +650,15 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
             return 0;
         }
 
+        // corr-w25-ipc-pairing (F-ITA-REV-1 / F-IT-REV-2): a standing
+        // reply_owed debt needs the slowpath's gate + displaced-debt
+        // resolve — this leg cannot take a third THREADS lock or run
+        // a post-hold resolve, so a busy debt defers to the slowpath
+        // CALL arm; the install below then lands on a free slot.
+        if !receiver_entry.tcb.reply_owed.is_none() {
+            return 0;
+        }
+
         // IPC-FASE1: a bound receiver's declared window + buffer
         // out-block are slowpath machinery — the fastpath writes
         // registers only.
@@ -728,7 +737,11 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
             crate::sched::scheduler::LAST_SWITCHED_OUT[cpu] = Some(current_idx);
         }
         current_entry.tcb.reply_thread = Some(receiver_idx);
+        // corr-w25-ipc-pairing: gated above — a busy debt defers its
+        // displaced resolve to the slowpath gate, so this slot is free
+        // here. The stamp records the caller's generation (F-IT-REV-4).
         receiver_entry.tcb.reply_owed = Some(current_idx);
+        receiver_entry.tcb.reply_owed_gen = current_entry.tcb.generation;
         // C2-D3 (feature `pi-inheritance`): the caller now reply-waits on the
         // receiver — record the donation on the already-held entries. The
         // receiver is being made runnable, so it is never a mid-chain donor
@@ -1326,6 +1339,9 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
         if next_is_call {
             next_client_entry.tcb.state = ThreadState::BlockedOnReceive;
             current_entry.tcb.reply_owed = Some(next_client_idx);
+            // corr-w25-ipc-pairing (F-IT-REV-4): stamp the chained
+            // client's generation alongside the install.
+            current_entry.tcb.reply_owed_gen = next_client_entry.tcb.generation;
             next_client_entry.tcb.reply_thread = Some(current_idx);
         } else {
             next_client_entry.tcb.state = ThreadState::Ready;

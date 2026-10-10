@@ -442,6 +442,7 @@ fn test_ipc_commit_window_recheck() {
         t.pending_ipc = Some(pending);
         t.reply_thread = Some(slot);
         t.reply_owed = Some(slot);
+        t.reply_owed_gen = probe_gen;
         t.pending_send_error = Some(u64::MAX);
     });
     assert!(scheduler::take_ipc_timeout(), "seeded timeout must report");
@@ -502,6 +503,12 @@ fn test_ipc_deposit_commit_atomicity() {
         .unwrap()
         .tcb
         .generation;
+    let me_gen = scheduler::THREADS[me]
+        .lock()
+        .as_ref()
+        .unwrap()
+        .tcb
+        .generation;
     // The probe deposits into its own CSpace root — wire it at the
     // self-test thread's live root so the deposit has a real target.
     {
@@ -536,6 +543,7 @@ fn test_ipc_deposit_commit_atomicity() {
         |tcb, cap_slots, cap_count| {
             committed = true;
             tcb.reply_owed = Some(me);
+            tcb.reply_owed_gen = me_gen;
             tcb.set_pending_ipc(tcb::PendingIpc {
                 sender_idx: me,
                 is_call: false,

@@ -1,0 +1,89 @@
+# corr-w25-ipc-pairing sidecar -- verbatim gate tails.
+# Worktree ~/repos/veridian-os-corr-w25-ipc-pairing, branch
+# corr/w25-ipc-pairing off wave1/integration tip 7024cf132 (PR #806).
+
+==TIMESTAMP== 2026-10-10 UTC
+==RUNNER== devin session devin-bcdfdfcb406349ccb13178feae090734
+==BRANCH== corr/w25-ipc-pairing
+==VERDICT== heals landed; 9/9 own pins green; defect pins flipped GREEN via real literals
+
+==SCOPE== kernel/src heals for F-ITA-REV-1 + F-IT-REV-{1,2,4}
+(F-IT-REV-3 / F-IT-REV-5 ride other lanes; F-ITA-REV-2 rides
+corr-w25-fix-cap-lifecycle-rev)
+
+==FINDINGS CLOSED==
+F-ITA-REV-1 | CLOSED -- fastpath busy-debt gate (is_none bail before
+  pop_recv_already_locked; busy debt defers to slowpath gate+resolve)
+F-IT-REV-2 | CLOSED -- same defect (audit+fix reviews agree)
+F-IT-REV-1 | CLOSED -- resolve collects torn BlockedOnReceive waiter
+  in-hold, unblocks post-hold via unblock_thread_if_generation
+F-IT-REV-4 | CLOSED -- Tcb.reply_owed_gen stamp; gate reports
+  (idx, gen); resolve re-verifies generation; same-idx re-pair
+  reports no displacement
+
+==EXPECTED-RED (frozen-pin disclosures at lane head)==
+r_rev_audit_ipc_threads:
+  defect_m_itarev2_ready_queue_erased_reclaim -- F-ITA-REV-2 belongs
+    to corr-w25-fix-cap-lifecycle-rev (assignee running; unchanged)
+  census_cells_live_at_tip -- live drift: TRACK-U rows 1221 vs
+    frozen 1219 (rev-fix + this lane's rows landed since)
+r_rev_fix_ipc_threads:
+  defect_rev3_tcb_start_skips_pairing_consult -- F-IT-REV-3, out of
+    scope (other lane)
+  defect_rev5_reclaim_single_erasure_only -- F-IT-REV-5, out of
+    scope (other lane)
+  census_re_derived -- live drift (rows/sites/dir_loc moved by the
+    heal + this lane's records)
+  records_admitted -- the frozen pin asserts `corr lane pending` on
+    all five F-IT-REV rows; this lane's assignee flip to
+    corr-w25-ipc-pairing on REV-1/2/4 is the documented corrective
+    step (integrator re-aims the snapshot pin at merge); REV-3/REV-5
+    keep `corr lane pending`
+
+==PAIRED ATTRIBUTION==
+F-ITA-REV-1 == F-IT-REV-2: one defect reported by two hostile
+reviews (audit pin defect_m_itarev1 + fix pin defect_rev2 both
+flipped GREEN by the single arch gate).
+
+==GATES (verbatim tails)==
+
+$ cargo test --lib r_corr_w25_ipc_pairing
+running 9 tests
+test r_corr_w25_ipc_pairing::tests::corr_fitarev1_fitrev2_fastpath_install_gated ... ok
+test r_corr_w25_ipc_pairing::tests::corr_fitrev1_displaced_waiter_woken ... ok
+test r_corr_w25_ipc_pairing::tests::corr_fitrev4_debt_generation_stamped ... ok
+test r_corr_w25_ipc_pairing::tests::corr_gate_discipline_kept ... ok
+test r_corr_w25_ipc_pairing::tests::corr_defect_pins_verbatim ... ok
+test r_corr_w25_ipc_pairing::tests::corr_review_docs_append_only ... ok
+test r_corr_w25_ipc_pairing::tests::corr_window_scope ... ok
+test r_corr_w25_ipc_pairing::tests::corr_bookkeeping ... ok
+test r_corr_w25_ipc_pairing::tests::census_cells_live_at_tip ... ok
+test result: ok. 9 passed; 0 failed
+
+$ cargo test --lib r_rev_audit_ipc_threads
+test r_rev_audit_ipc_threads::tests::defect_m_itarev1_fastpath_reply_owed_gated ... ok
+test result: FAILED. 12 passed; 2 failed (expected-red: itarev2 + census)
+
+$ cargo test --lib r_rev_fix_ipc_threads
+test r_rev_fix_ipc_threads::tests::defect_rev1_displaced_waiter_never_woken ... ok
+test r_rev_fix_ipc_threads::tests::defect_rev2_fastpath_install_ungated ... ok
+test r_rev_fix_ipc_threads::tests::defect_rev4_displaced_resolve_no_generation ... ok
+test result: FAILED. 9 passed; 4 failed (expected-red: rev3, rev5,
+  census_re_derived, records_admitted)
+
+$ bash tools/check-abi-freeze.sh
+PASS (bound proof @ b4270e704270) (amendment-backed drift): 8 drifted
+row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit
+PASS: frozen surface identical to committed manifest (regen
+  provenance verified)
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+Finished `dev` profile [unoptimized + debuginfo] target(s)
+
+$ rustfmt --edition 2021 kernel/tests/r01a-host/src/r_corr_w25_ipc_pairing.rs
+OK (never cargo fmt -- workspace-wide drift)
+
+==CENSUS at lane head==
+TRACK-U rows 1221 | pub mod decls 1435 | defect sites 1438
+kernel/src dir_loc 173674

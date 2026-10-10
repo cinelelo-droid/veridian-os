@@ -545,16 +545,15 @@ mod r_corr_w25_ipc_doors {
             "corr row must sit pair-adjacent after the rev row"
         );
         /* Re-aim (merge-audit-space-doors): END decl check rides the
-           successor_admits hatch like the END row check above -- the
-           audit-space-doors lane appended its decl after this lane's. */
+        successor_admits hatch like the END row check above -- the
+        audit-space-doors lane appended its decl after this lane's. */
         let last_decl = lib
             .lines()
             .rev()
             .find(|l| l.starts_with("pub mod "))
             .expect("last decl");
         assert!(
-            last_decl.trim() == format!("pub mod {mine};")
-                || successor_admits(last_decl),
+            last_decl.trim() == format!("pub mod {mine};") || successor_admits(last_decl),
             "END decl must be {mine} or a successor, got {last_decl}"
         );
         assert!(
@@ -601,11 +600,13 @@ mod r_corr_w25_ipc_doors {
         let tracker = read_anchor(TRACKER);
         let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
         // Re-aim (corr-w25-ipc-doors): 1_221 at fork + 1 row.
-        assert_eq!(rows, 1_224, "TRACK-U `| ` row census drifted"); /* Re-aim (merge-audit-space-doors): 1_223 -> 1_224 */
+        assert_eq!(rows, 1_225, "TRACK-U `| ` row census drifted"); /* Re-aim (merge-corr-w25-ipc-pairing): 1_224 -> 1_225 */
+ /* Re-aim (merge-audit-space-doors): 1_223 -> 1_224 */
         let lib = read_anchor(LIB_RS);
         let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
         // Re-aim (corr-w25-ipc-doors): 1_435 at fork + 1 decl.
-        assert_eq!(decls, 1_438, "pub mod decl census drifted"); /* Re-aim (merge-audit-space-doors): 1_437 -> 1_438 */
+        assert_eq!(decls, 1_439, "pub mod decl census drifted"); /* Re-aim (merge-corr-w25-ipc-pairing): 1_438 -> 1_439 */
+ /* Re-aim (merge-audit-space-doors): 1_437 -> 1_438 */
         let src_dir = anchor_path("kernel/tests/r01a-host/src");
         let mut sites = 0usize;
         for entry in fs::read_dir(&src_dir).unwrap() {
@@ -626,9 +627,9 @@ mod r_corr_w25_ipc_doors {
         assert_eq!(sites, 1_450 + mine, "defect_ site census drifted"); /* Re-aim (merge-audit-space-doors): base 1_442 -> 1_450 */
         /* Re-aim (merge-corr-w25-ipc-doors): base 1_438 -> 1_442 */
         let loc = dir_loc(&anchor_path("kernel/src"));
-        // Re-aim (corr-w25-ipc-doors): 173_804 at fork + 157 lines
+        // Re-aim (corr-w25-ipc-doors): 173_897 at fork + 157 lines
         // of heals across scheduler.rs/endpoint.rs/notification.rs.
-        assert_eq!(loc, 173_804, "kernel/src dir_loc drifted");
+        assert_eq!(loc, 173_897, "kernel/src dir_loc drifted");
     }
 
     /// Every authored file on this lane is US-ASCII, and each line
