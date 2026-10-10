@@ -6867,9 +6867,44 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                                 );
                             }
                         }
-                        Err(_) => crate::serial_println!(
-                                "[SYSCALL] SYS_VSPACE_MAP_ANON: rollback unmap failed at {:#x}",
-                                rv
+                        Err(crate::mm::vmm::UnmapError::ShootdownFailed(phys, e)) => {
+                            // F-VSM-REV-2 (corr-w25-fix-vspace-memory-rev):
+                            // name the frame + error, re-drive the
+                            // acknowledged shootdown once; only a
+                            // persistent wedge keeps the page mapped
+                            // (the frame is then RETAINED, never freed
+                            // unproven).
+                            crate::serial_println!(
+                                "[SYSCALL] SYS_VSPACE_MAP_ANON: rollback unmap failed at {:#x} frame {:#x} ({:?}); retrying shootdown",
+                                rv,
+                                phys.as_u64(),
+                                e
+                            );
+                            match PageTableManager::retry_vspace_shootdown(
+                                caller_root,
+                                VirtAddr::new(rv),
+                            ) {
+                                Ok(()) => {
+                                    if let Err(err) = crate::mm::pmm::PMM.lock().free(phys, 0) {
+                                        crate::serial_println!(
+                                            "[SYSCALL] SYS_VSPACE_MAP_ANON: rollback free refused: {} {:?}",
+                                            phys.as_u64(),
+                                            err
+                                        );
+                                    }
+                                }
+                                Err(e) => crate::serial_println!(
+                                    "[SYSCALL] SYS_VSPACE_MAP_ANON: rollback retry at {:#x} failed ({:?}); frame {:#x} RETAINED",
+                                    rv,
+                                    e,
+                                    phys.as_u64()
+                                ),
+                            }
+                        }
+                        Err(err) => crate::serial_println!(
+                                "[SYSCALL] SYS_VSPACE_MAP_ANON: rollback unmap failed at {:#x} ({:?})",
+                                rv,
+                                err
                             ),
                         }
                     }

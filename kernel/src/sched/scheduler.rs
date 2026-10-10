@@ -5391,10 +5391,36 @@ fn delete_thread_impl_inner(
                                     stack_va
                                 );
                             }
-                            Err(err) => {
+                            Err(crate::mm::vmm::UnmapError::ShootdownFailed(phys, e)) => {
                                 // PTE removed but the shootdown is unproven on some
                                 // CPU: the R0.1D contract forbids reclaiming the
                                 // frame. Leak it rather than risk reuse.
+                                // F-VSM-REV-2 (corr-w25-fix-vspace-memory-rev):
+                                // name the frame + error, re-drive the
+                                // acknowledged shootdown once -- only a
+                                // persistent wedge still retains the frame.
+                                crate::serial_println!(
+                                    "[SCHED] delete_thread: stack shootdown failed ({:?}) at {:#x} frame {:#x}; retrying once",
+                                    e,
+                                    stack_va,
+                                    phys.as_u64()
+                                );
+                                match PageTableManager::retry_vspace_shootdown(
+                                    vspace_root,
+                                    VirtAddr::new(stack_va),
+                                ) {
+                                    Ok(()) => {}
+                                    Err(e) => {
+                                        crate::serial_println!(
+                                            "[SCHED] delete_thread: stack frame {:#x} RETAINED ({:?}); stack frame NOT reclaimed",
+                                            stack_phys.as_u64(),
+                                            e
+                                        );
+                                        return Ok(());
+                                    }
+                                }
+                            }
+                            Err(err) => {
                                 crate::serial_println!(
                                     "[SCHED] delete_thread: stack shootdown failed ({:?}); stack frame NOT reclaimed",
                                     err

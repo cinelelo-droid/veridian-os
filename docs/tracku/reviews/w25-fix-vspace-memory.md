@@ -345,3 +345,26 @@ MODS seat `r_rev_w25_fix_untyped_retype` < `r_rev_w25_fix_vspace_memory`
 hatch; `.gitignore` negations for `kernel/logs/rev-w25-fix-vspace-memory/`
 (brace + unbraced twins) plus the sidecar path. Zero kernel/src
 production bytes -- review, not patch.
+
+## Corrective addendum (corr-w25-fix-vspace-memory-rev)
+
+Corrective leg `corr-w25-fix-vspace-memory-rev` (branch
+`corr/w25-fix-vspace-memory-rev`, PR base `wave1/integration`,
+branched off `e048ebb81`) healed all three open findings. The
+findings above stay verbatim; this addendum only records the
+closures. Corr doc `docs/tracku/CORR_W25_FIX_VSPACE_MEMORY_REV.md`;
+pin `kernel/tests/r01a-host/src/r_corr_w25_fix_vspace_memory_rev.rs`;
+evidence `kernel/logs/corr-w25-fix-vspace-memory-rev/`.
+
+| Finding | Sev | Disposition | Closure |
+| --- | --- | --- | --- |
+| F-VSM-REV-1 | CLOSED | prior_arm is a quad carrying gs:[136]; the restore writes the epoch cell right after the recover cell, so a nested copy's own `disarm_stale_slots(E_self)` can never CAS-match the restored outer arm | `defect_m_vsm_rev1_prior_arm_misses_epoch` green at lane head |
+| F-VSM-REV-2 | CLOSED | all four uncovered unmap-Err sites (initramfs rollback, delete_thread, release_provisioned_user_stack, MAP_ANON rollback) destructure ShootdownFailed to name frame + error and re-drive `retry_vspace_shootdown` once; persistent wedge retains loudly | `defect_n_vsm_rev2_unmap_outcome_discards` green at lane head |
+| F-VSM-REV-3 | CLOSED | the walk `unmap_page_no_flush_deferred` collects emptied PT/PD/PDPT frames into `DeferredTableReclaim`; `unmap_page` frees them only after the acknowledged batched shootdown returns Ok and RETAINS them on ShootdownFailed; map rollback legs retain non-journal-minted candidates; the same-signature `unmap_page_no_flush` wrapper retains unconditionally | `defect_m_vsm_rev3_table_free_before_shootdown` green at lane head |
+
+Ledger rows updated in place (assignee `corr pending` ->
+`corr-w25-fix-vspace-memory-rev`, status stays OPEN for the
+integrator flip). Zero edits to the review pin, the audit pin, and
+the fix pin inside the lane window; the review pin's census cells
+drift +1 row / +1 decl / +loc at this lane's head and are re-aimed on
+the freeze commit.

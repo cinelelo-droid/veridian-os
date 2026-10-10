@@ -659,10 +659,16 @@ mod tests {
     fn census_cells_live_at_merge() {
         let tracker = read_anchor(TRACKER);
         let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
-        assert_eq!(rows, 1_201, "TRACK-U row census drifted");
+        assert_eq!(
+            rows, 1_202,
+            "TRACK-U row census drifted -- Re-aim (corr-w25-fix-vspace-memory-rev): +1 corr row"
+        );
         let lib = read_anchor(LIB_RS);
         let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
-        assert_eq!(decls, 1_414, "lib.rs decl census drifted");
+        assert_eq!(
+            decls, 1_415,
+            "lib.rs decl census drifted -- Re-aim (corr-w25-fix-vspace-memory-rev): +1 corr decl"
+        );
         let mut sites = 0usize;
         let mut stack = vec![repo_root().join("kernel/tests/r01a-host/src")];
         while let Some(d) = stack.pop() {
@@ -683,7 +689,10 @@ mod tests {
         );
         assert_eq!(sites, 1_345 + mine, "defect-site census drifted");
         let loc = dir_loc(&repo_root().join("kernel/src"));
-        assert_eq!(loc, 171_560, "kernel/src loc census drifted");
+        assert_eq!(
+            loc, 171_800,
+            "kernel/src loc census drifted -- Re-aim (corr-w25-fix-vspace-memory-rev): +240 heal text"
+        );
     }
 
     /// This review's own bookkeeping: sorted MODS admit + pair-adjacent
