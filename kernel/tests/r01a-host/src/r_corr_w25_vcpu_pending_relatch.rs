@@ -325,7 +325,8 @@ mod r_corr_w25_vcpu_pending_relatch {
         }
         // The family members outside this lane's dispatch stay
         // `fix lane pending`.
-        for f in ["F-VR-1", "F-VR-5", "F-VR-6", "F-VR-7"] {
+        // Re-aim (merge-corr-w25-vmx-rip-order): F-VR-1 healed+flipped by corr-w25-vmx-rip-order.
+        for f in ["F-VR-5", "F-VR-6", "F-VR-7"] {
             let row = ledger_row(&ledger, f);
             assert!(
                 row.contains("fix lane pending"),
@@ -557,11 +558,11 @@ mod r_corr_w25_vcpu_pending_relatch {
         let tracker = read_anchor(TRACKER);
         let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
         // Re-aim (corr-w25-vcpu-pending-relatch): 1_227 at fork + 1 row.
-        assert_eq!(rows, 1_228, "TRACK-U `| ` row census drifted");
+        assert_eq!(rows, 1_229, /* Re-aim (merge-corr-w25-vmx-rip-order): 1_228 -> 1_229 */ "TRACK-U `| ` row census drifted");
         let lib = read_anchor(LIB_RS);
         let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
         // Re-aim (corr-w25-vcpu-pending-relatch): 1_441 at fork + 1 decl.
-        assert_eq!(decls, 1_442, "pub mod decl census drifted");
+        assert_eq!(decls, 1_443, /* Re-aim (merge-corr-w25-vmx-rip-order): 1_442 -> 1_443 */ "pub mod decl census drifted");
         let src_dir = anchor_path("kernel/tests/r01a-host/src");
         let mut sites = 0usize;
         for entry in fs::read_dir(&src_dir).unwrap() {
@@ -579,11 +580,11 @@ mod r_corr_w25_vcpu_pending_relatch {
         // Re-aim (corr-w25-vcpu-pending-relatch): fork total 1_462,
         // plus this module's own count which must stay zero.
         assert_eq!(mine, 0, "own pin must carry no defect_ fn sites");
-        assert_eq!(sites, 1_462 + mine, "defect_ site census drifted");
+        assert_eq!(sites, 1_466 + mine /* Re-aim (merge-corr-w25-vmx-rip-order): base 1_462 -> 1_466 */, "defect_ site census drifted");
         let loc = dir_loc(&anchor_path("kernel/src"));
         // Re-aim (corr-w25-vcpu-pending-relatch): 173_903 at fork +
         // 104 net lines of heals across vm.rs.
-        assert_eq!(loc, 174_007, "kernel/src dir_loc drifted");
+        assert_eq!(loc, 174_035, "kernel/src dir_loc drifted"); /* Re-aim (merge-corr-w25-vmx-rip-order): 174_007 -> 174_035 (+28 vmx/vmxrun rip-order heals) */
     }
 
     /// Every authored file on this lane is US-ASCII, and each line

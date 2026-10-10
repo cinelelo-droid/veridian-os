@@ -702,13 +702,13 @@ mod r_rev_corr_cap_lifecycle_rev {
         let tracker = read_anchor(TRACKER);
         let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
         assert_eq!(
-            rows, 1_229, /* Re-aim (rev-corr-cap-lifecycle-rev post-merge): 1_228 + 1 corr-w25-vcpu-pending-relatch row */
+            rows, 1_230, /* Re-aim (rev-corr-cap-lifecycle-rev post-merge-2): +1 corr-w25-vmx-rip-order row */
             "TRACK-U row census drifted -- expected +1 rev-corr row"
         );
         let lib = read_anchor(LIB_RS);
         let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
         assert_eq!(
-            decls, 1_443, /* Re-aim (rev-corr-cap-lifecycle-rev post-merge): 1_442 + 1 corr-w25-vcpu-pending-relatch decl */
+            decls, 1_444, /* Re-aim (rev-corr-cap-lifecycle-rev post-merge-2): +1 corr-w25-vmx-rip-order decl */
             "lib.rs decl census drifted -- expected +1 rev-corr decl"
         );
         let mut sites = 0usize;
@@ -731,11 +731,13 @@ mod r_rev_corr_cap_lifecycle_rev {
              re-verifier name + the sites-loop needle + the git-grep needle \
              + the self-count needle + this assert's message literal"
         );
-        assert_eq!(sites, 1_462 + mine, "defect-site census drifted");
+        // Re-aim (rev-corr-cap-lifecycle-rev post-merge-2): site base
+        // 1_462 -> 1_466 across corr-w25-vcpu-pending-relatch + corr-w25-vmx-rip-order.
+        assert_eq!(sites, 1_466 + mine, "defect-site census drifted");
         let loc = dir_loc(&repo_root().join("kernel/src"));
-        // Re-aim (rev-corr-cap-lifecycle-rev post-merge): 173_903 +
-        // corr-w25-vcpu-pending-relatch's +104 vm.rs lines.
-        assert_eq!(loc, 174_007, "kernel/src loc census drifted");
+        // Re-aim (rev-corr-cap-lifecycle-rev post-merge-2): 174_007 +
+        // corr-w25-vmx-rip-order's +28 kernel/src lines.
+        assert_eq!(loc, 174_035, "kernel/src loc census drifted");
     }
 
     /// Zero production bytes changed: this lane's authored window
