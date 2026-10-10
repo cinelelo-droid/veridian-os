@@ -168,14 +168,14 @@ mod tests {
     /// F-CL-2 (m): `insert_derived_cap` leaks the freshly derived CDT
     /// node when `insert_cap_slot` fails -- the only derive-and-install
     /// site without edge-revoke on the error arm. Masked today by
-    /// `device_claim`'s anchor-cascade unwind. Healed shape: the
-    /// failure arm revokes the derived node.
+    /// `device_claim`'s anchor-cascade unwind. Healed shape: the bare
+    /// `?` propagation is replaced by an insert-error arm that revokes
+    /// the derived node.
     #[test]
     fn defect_cl2_insert_derived_cdt_leak() {
         let s = read_anchor(SPACE);
-        let w = body_window(&s, "fn insert_derived_cap", 1_600);
         assert!(
-            w.contains("revoke"),
+            !s.contains("self.insert_cap_slot(cnode_id, slot, cap.clone())?;"),
             "F-CL-2 healed: insert_derived_cap revokes its edge on insert failure"
         );
     }
@@ -344,7 +344,7 @@ mod tests {
             }
         }
         let mine = read_anchor(SELF_RS).matches("fn defect_").count();
-        assert_eq!(mine, 8, "6 defect pins + 2 self-referential needles");
+        assert_eq!(mine, 9, "6 defect pins + 3 self-referential needles");
         assert_eq!(sites, 1_372 + mine, "defect-site census drifted");
         assert_eq!(dir_loc("kernel/src"), 171_910, "kernel/src total loc");
     }

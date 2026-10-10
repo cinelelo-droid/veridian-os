@@ -1,0 +1,18 @@
+scope spine (9 files, wc_loc convention -- \n count +1 for unterminated tail):
+kernel/src/cap/capability.rs        685
+kernel/src/cap/cdt.rs               532
+kernel/src/cap/cnode.rs             248
+kernel/src/cap/ipc_test.rs           33
+kernel/src/cap/mod.rs               179
+kernel/src/cap/space.rs           17720
+kernel/src/cap/transfer_policy.rs     9
+kernel/src/cap/untyped.rs           255
+kernel/src/syscall/mod.rs          9674
+TOTAL                             29335
+
+kernel/src dir_loc (all .rs, recursive): 171910
+TRACK-U `| ` rows at pin point:          1206
+lib.rs `pub mod ` decls at pin point:    1419
+`fn defect_` occurrences at pin point:   1380 (1372 base + 8 this file)
+BASE    = 8c70f7109c94e408bd2d8c2dcc48098ad8c35f59
+LANE_HEAD (content commit) = 9375c4c0077c62ba466b3b33698359ccf0d98a41
