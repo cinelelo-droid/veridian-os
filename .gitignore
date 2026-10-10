@@ -3908,3 +3908,13 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/corr-w25-sched-nits/**/*.log
 !kernel/logs/corr-w25-sched-nits/**/*.txt
 !kernel/logs/solo-integration/corr-sched-nits.cmd.txt
+# corr-w25-u31r1-records: lane evidence + sidecar must stay
+# committable (brace line kept verbatim for the records; git
+# 2.34.1 does not expand {log,txt} so the unbraced twins carry
+# the load).
+!kernel/logs/corr-w25-u31r1-records/**/*.{log,txt}
+!kernel/logs/corr-w25-u31r1-records/**/*.log
+!kernel/logs/corr-w25-u31r1-records/**/*.txt
+# corr-w25-u31r1-records sidecar rides kernel/logs/
+# solo-integration/
+!kernel/logs/solo-integration/corr-u31r1-records.cmd.txt
