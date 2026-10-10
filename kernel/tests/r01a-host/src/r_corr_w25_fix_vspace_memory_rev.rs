@@ -60,9 +60,9 @@ mod tests {
     const SELF_RS: &str = "kernel/tests/r01a-host/src/r_corr_w25_fix_vspace_memory_rev.rs";
     /// The corr lane's own content head -- pins diff the
     /// literal lane window `LANE_FORK..LANE_HEAD`, never a
-    /// moving HEAD or a merge-base. Sentinel until the
-    /// records commit lands, then frozen to its sha.
-    const LANE_HEAD: &str = "TBD-UNSET";
+    /// moving HEAD or a merge-base. Frozen to this lane's records-commit sha at the
+    /// freeze commit.
+    const LANE_HEAD: &str = "50f6792d0b9f";
     /// The integration tip this lane branched off --
     /// `wave1/integration` at dispatch (`e048ebb81`, the
     /// rev-w25-fix-vspace-memory merge, PR #786).
