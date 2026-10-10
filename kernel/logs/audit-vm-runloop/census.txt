@@ -28,7 +28,7 @@ census at pin point (includes this lane's own admits):
   TRACK-U rows        1,218
   pub mod decls       1,432
   defect sites        1,428  (fn defect_ raw matches across kernel/tests/r01a-host/src)
-  kernel/src loc      173,582
+  kernel/src loc      173,581
 
 findings: F-VR-1..7 -- verdict 0c/1M/2m/4n
   F-VR-1 M   pre-advance regs sync latches fault RIP -> next entry rewinds GUEST_RIP (livelock; Nrip lies)

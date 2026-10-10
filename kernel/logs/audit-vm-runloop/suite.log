@@ -1,1 +1,37 @@
-PENDING_UNTIL_GATE_COMMIT -- own-module suite tail is captured into this file by the lane's second commit.
+=== own-module suite @ lane head (freeze commit) ===
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<worktree> CARGO_TARGET_DIR=/tmp/tg-vmrunloop cargo test --manifest-path <worktree>/kernel/tests/r01a-host/Cargo.toml --lib r_audit_vm_runloop
+
+running 16 tests
+test r_audit_vm_runloop::audit_doc_exists_and_pins_sha ... ok
+test r_audit_vm_runloop::added_files_ascii ... ok
+test r_audit_vm_runloop::defect_vr6_observe_commits_after_last_fallible ... FAILED
+test r_audit_vm_runloop::defect_vr4_model_arm_accounts_consumed_inject ... FAILED
+test r_audit_vm_runloop::defect_vr1_parked_rip_is_post_advance ... FAILED
+test r_audit_vm_runloop::defect_vr2_svm_vintr_bookkeeping_checked ... FAILED
+test r_audit_vm_runloop::defect_vr3_svm_relatches_entry_pendings ... FAILED
+test r_audit_vm_runloop::defect_vr7_asid_commits_after_provision ... FAILED
+test r_audit_vm_runloop::findings_rows_present ... ok
+test r_audit_vm_runloop::lexical_recount ... ok
+test r_audit_vm_runloop::defect_vr5_teardown_scrubs_inject_designation ... FAILED
+test r_audit_vm_runloop::window_diff_is_records_only ... ok
+test r_audit_vm_runloop::defective_sites_verbatim_at_pin ... ok
+test r_audit_vm_runloop::honest_negatives_hold ... ok
+test r_audit_vm_runloop::lane_records_admitted ... ok
+test r_audit_vm_runloop::census_re_derived_at_pin_point ... ok
+
+failures:
+
+---- r_audit_vm_runloop::defect_vr6_observe_commits_after_last_fallible stdout ----
+
+thread 'r_audit_vm_runloop::defect_vr6_observe_commits_after_last_fallible' (6848) panicked at src/r_audit_vm_runloop.rs:245:5:
+heal: side-effects commit after (or atomically with) the RIP write
+
+---- r_audit_vm_runloop::defect_vr4_model_arm_accounts_consumed_inject stdout ----
+
+thread 'r_audit_vm_runloop::defect_vr4_model_arm_accounts_consumed_inject' (6846) panicked at src/r_audit_vm_runloop.rs:216:5:
+heal: the model arm counts or preserves consumed inject state
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+test result: FAILED. 9 passed; 7 failed; 0 ignored; 0 measured; 14943 filtered out
+9 green record pins + 7 red-by-design defect_* pins asserting healed states (expected-red until a fix lane lands -- lane contract).

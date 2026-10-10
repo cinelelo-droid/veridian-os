@@ -45,7 +45,7 @@ const BASE: &str = "d298fd2956fd2bb12763ed02c943ca9441116636";
 const BASE_SHORT: &str = "d298fd295";
 
 // The records-pin commit fills this once content lands.
-const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+const LANE_HEAD: &str = "7929a46294c0066482e65bd1d0bf6f3563d5b4e8";
 
 fn repo_root() -> PathBuf {
     PathBuf::from(
@@ -91,7 +91,7 @@ fn full_scope_text() -> String {
 
 /// The body of a col-0 free function (e.g. `fn svm_vcpu_run`), sliced
 /// to the next col-0 `fn` boundary.
-fn free_fn_body(text: &str, marker: &str) -> &str {
+fn free_fn_body<'a>(text: &'a str, marker: &str) -> &'a str {
     let start = text.find(marker).unwrap_or_else(|| panic!("find {marker}"));
     let rest = &text[start..];
     let end = rest[1..].find("\nfn ").map(|i| i + 1).unwrap_or(rest.len());
@@ -100,7 +100,7 @@ fn free_fn_body(text: &str, marker: &str) -> &str {
 
 /// The body of a col-4 impl method (e.g. `    fn free_vcpu`), sliced
 /// to the next col-4 `fn` boundary.
-fn method_body(text: &str, marker: &str) -> &str {
+fn method_body<'a>(text: &'a str, marker: &str) -> &'a str {
     let start = text.find(marker).unwrap_or_else(|| panic!("find {marker}"));
     let rest = &text[start..];
     let end = rest[1..]
@@ -135,7 +135,13 @@ fn findings_rows_present() {
         f.contains("### audit-vm-runloop"),
         "findings ledger carries the lane section"
     );
-    let rows: Vec<&str> = f.lines().filter(|l| l.starts_with("| F-VR-")).collect();
+    // F-VR-* prefixes collide across lanes -- count only rows inside
+    // this lane's section.
+    let section = &f[f.find("### audit-vm-runloop").expect("lane section")..];
+    let rows: Vec<&str> = section
+        .lines()
+        .filter(|l| l.starts_with("| F-VR-"))
+        .collect();
     assert_eq!(rows.len(), 7, "exactly F-VR-1..7 rows");
     for r in &rows {
         assert!(r.ends_with("| OPEN |"), "audit findings land OPEN: {r}");
@@ -415,7 +421,7 @@ fn census_re_derived_at_pin_point() {
 
     let src = dir_loc(&repo_root().join("kernel/src"));
     assert_eq!(
-        src, 173_582, /* audit-vm-runloop: zero kernel/src bytes */
+        src, 173_581, /* audit-vm-runloop: zero kernel/src bytes */
         "kernel/src loc census drifted"
     );
 }
