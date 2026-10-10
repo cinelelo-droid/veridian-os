@@ -9,12 +9,10 @@ $ python3 -c 'assert all(b<128 for b in open("<file>","rb").read())' on r_rev_co
 # ascii PASS on all authored surfaces
 
 TEST-TAIL:
-test result: FAILED. 12 passed; 2 failed; 0 ignored; 0 measured; 15338 filtered out
-# the 2 reds are design-shaped: defect_n_u31rev2_u31_cells_stale (armed defect
-# pin for F-U31-REV-2, flips green when the corrective lane re-aims r_u31) +
-# window_diff_is_records_only while LANE_HEAD is still the PENDING sentinel;
-# after the records-pin commit fills LANE_HEAD the suite reads 13 passed +
-# 1 expected-red defect pin.
+test result: FAILED. 13 passed; 1 failed; 0 ignored; 0 measured; 15338 filtered out
+# the single red is design-shaped: defect_n_u31rev2_u31_cells_stale (the armed
+# defect pin for F-U31-REV-2) fails by construction -- it flips green when the
+# corrective lane re-aims the r_u31 tuple cells.
 
 ABI-TAIL:
 PASS (bound proof @ 2b8d92b20bbd) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
