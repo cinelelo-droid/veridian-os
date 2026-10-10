@@ -123,3 +123,6 @@ The fd143f698 pair above ran PRE-R4 (R4 = records-only pin/doc/sidecar edits; pr
 to the R4 head 7fd4b2575). It is labeled pre-R4, not a "full pair final" run. The R4-validated targeted
 check is the separate 10 pass / 4 expected-red run on this pin. Full raw logs preserved: paired-{base,head}-full.log,
 provenance: paired-provenance.txt.
+
+--- tip refresh merge aa0ddb956 (tip 4128429c8, #843 records-only) ---
+Union merge, no rebase; zero content lines lost vs either parent on .gitignore/TRACK-U/AUDIT_FINDINGS/lib.rs (comm both directions); zero anchored conflict markers; kernel/src+shared+libveridian byte-identical to tip (diff empty). Frozen BASE..LANE_HEAD 2fcdfc2094..174b56b2c + amendment-end b9167d109 literal preserved. Census re-aimed: rows 1_256/decls 1_470/sites 1_591+mine(6)/dir_loc 175_270. Pair fd143f698-vs-a83fd6f65 remains labeled pre-R4/pre-merge; no new full run (records-only).

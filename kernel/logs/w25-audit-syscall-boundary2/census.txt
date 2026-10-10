@@ -21,3 +21,5 @@ amendment (integrator review r1): merged 799ba63ef (unions only), census re-aime
   F-SB2-4 minted (verdict-discard callers), F-SB2-1 pin comment-stripped + INTx leg
 
 Amendment note (integrator review round 2/3): base tip a83fd6f65 union-merged (9e563c413); cells re-aimed above (rows 1_255, decls 1_469, sites 1_583+mine(6)). kernel/src dir_loc 175_270 unchanged (tip merge was records-only: kernel/src diff empty vs both parents).
+
+merge-4128429c8 re-aim: rows 1_256 / decls 1_470 / sites 1_591+mine(6) / kernel/src dir_loc 175_270 (pin-computed) (live at merged tip, prod byte-identical)
