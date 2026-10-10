@@ -12198,6 +12198,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_echo_gate_chain",
         "r_rev_exp_irq",   /* Re-aim (rev-exp-irq): review pin file admitted sorted */
         "r_rev_fix_pmm_cdt", /* Re-aim (rev-fix-pmm-cdt): review pin mod admitted sorted */
+        "r_rev_fix_vmx_worldswitch", /* Re-aim (rev-w25-fix-vmx-worldswitch): review pin mod admitted sorted */
         "r_rev_integrator_union", /* Re-aim (rev-integrator-union): review pin mod admitted sorted */
         "r_rev_ipc_fase0", /* Re-aim (rev-ipc-fase0): review pin mod admitted sorted */
         "r_rev_ipc_fase1", /* Re-aim (rev-ipc-fase1): review pin mod admitted sorted */
@@ -14163,6 +14164,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-fix-vspace-memory-rev |", /* Re-aim (corr-w25-fix-vspace-memory-rev): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-vmx-ept |",       /* Re-aim (w25-vmx-ept): this lane's ledger row admitted sorted */
         "| w25-vmx-worldswitch |", /* Re-aim (fix-w25-vmx-worldswitch): this lane's ledger row admitted sorted */
+        "| rev-w25-fix-vmx-worldswitch |", /* Re-aim (rev-w25-fix-vmx-worldswitch): review ledger row admitted (pair-adjacent to the impl row) */
         "| w25-xattr |",         /* Re-aim (w25-xattr): this lane's ledger row admitted sorted */
         "| w25-xattr-rev |", /* Re-aim (rev-w25-xattr): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-xattr |", /* Re-aim (corr-w25-xattr): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -30422,3 +30424,21 @@ pub mod r_rev_fix_pmm_cdt;
 // reader carries the successor_admits hatch.
 /* Re-aim (w25-audit-cap-lifecycle): this lane's END decl */
 pub mod r_audit_cap_lifecycle;
+
+// Lane rev-w25-fix-vmx-worldswitch: hostile independent verification
+// of the fix-w25-vmx-worldswitch merge 170961d5c (parents 886bf0321
+// integration / 0a8c8731d lane tip; lane base b0c7baadd), reviewed
+// at merged tip 170961d5c. RECORD-ONLY: re-derives all ten F-VWS
+// heals + merge byte-honesty; verdict REVISE 0c/0M/2m/1n
+// (F-VWS-REV-1 host CR3 snapshotted once per backend,
+// F-VWS-REV-2 live XCR0/PKRU still cross the switch under host
+// xsave_enabled_mask, F-VWS-REV-3 VMSA.RFLAGS enable-time
+// snapshot unmasks IRQs mid-window). Review doc
+// docs/tracku/reviews/w25-fix-vmx-worldswitch.md; sidecar
+// kernel/logs/solo-integration/rev-w25-fix-vmx-worldswitch.
+// cmd.txt; evidence kernel/logs/rev-w25-fix-vmx-worldswitch/;
+// TRACK-U +1 END row | rev-w25-fix-vmx-worldswitch |. Decl at
+// END -- every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (rev-w25-fix-vmx-worldswitch): this lane's END decl */
+pub mod r_rev_fix_vmx_worldswitch;

@@ -1,0 +1,154 @@
+LANE rev-w25-fix-vmx-worldswitch -- hostile re-verification of the
+merged fix-w25-vmx-worldswitch heal chain (PR #792). RECORD-ONLY:
+verdict doc + pin module + evidence + ledger rows; zero kernel/src
+production bytes.
+
+Naming: dispatch spelled the short stem `rev-fix-vmx-worldswitch` /
+`AUDIT_FIX_VMX_WORLDSWITCH_REV`; committed artifacts follow the
+sibling full-lane-name convention everywhere except the pin module
+`r_rev_fix_vmx_worldswitch.rs` (the dispatch's gate filter names it).
+
+## TIMESTAMP
+2026-10-10 UTC
+
+## RUNNER
+Devin session devin-4079a67b2b1445efa0f96d6dec8dae2e (rev lane),
+worktree /home/ubuntu/repos/veridian-os-rev-vmx-worldswitch on
+branch rev/w25-fix-vmx-worldswitch.
+
+## BASE
+wave1/integration tip under review = merge 170961d5c (PR #792);
+parents 886bf0321 (integration) + 0a8c8731d (lane tip);
+merge-base / lane base b0c7baadd; lane heal commit 902186326.
+
+## BRANCH
+rev/w25-fix-vmx-worldswitch
+
+## PR
+(opened at lane end -- number in the PR record)
+
+## VERDICT
+REVISE -- 0c/0M/2m/1n. All ten heals verify REAL at merged tip.
+Findings queued to corr-w25-fix-vmx-worldswitch-rev:
+- F-VWS-REV-1 (m): host CR3 snapshotted once per backend
+  (SVM VMSA.CR3 at populate_hsave; VMX VMCS_HOST_CR3 inside
+  first_entry-gated configure_vmcs_host_state) while caller CR3
+  varies per thread -- a divergent-vspace SYS_VCPU_RUN exits onto
+  the captured tables.
+- F-VWS-REV-2 (m): live XCR0/PKRU still cross the switch -- the
+  fxsave mirror covers the FXSAVE footprint only, no
+  xsetbv/wrpkru intercept is armed, and host fpu_save/fpu_restore
+  run xsave64/xrstor64 under live XCR0 (xsave_enabled_mask,
+  context.rs) at every thread switch -- the F-VWS-3(c) leg with a
+  real host consumer.
+- F-VWS-REV-3 (n): VMSA.RFLAGS is the enable-time snapshot
+  (populate_hsave once; VMSAVE does not cover RFLAGS) -- an IF=1
+  capture unmasks interrupts inside svm_vcpu_run's
+  without_interrupts window on every #VMEXIT (no VMX twin:
+  VM-exit forces RFLAGS := 0x2).
+
+## HOSTILE METHOD
+Every heal re-derived from the merged tree (git objects + live
+sources), never from the lane's own docs. Per finding: located the
+claimed mechanism in the merged sources, verified it actually
+executes where claimed (call sites, gates, ordering), and probed
+the audit's named failure mode against the healed shape. Beyond
+the checklist: merge byte-honesty diff (all tip->merge kernel/src
+deltas attributed to the integration side), second save/restore
+path hunt (no unwindowed callers of vmlaunch_entry/vmresume_entry/
+svm_vmrun_stub), exit-path skip hunt (mirror order straight-line
+inside one without_interrupts closure per backend), stale-VMCS
+door-arm check (vmcs_clear + control re-authoring every entry),
+cross-build-feature drift check (SVM default-deny IOPM/MSRPM vs
+VMX intercept posture; ModelOnly verbatim image), and committed
+conflict-marker scan on declared surfaces.
+
+## REVIEW INVOCATION
+Dispatch: "HOSTILE REVIEW lane rev-w25-fix-vmx-worldswitch ...
+adversarial re-verification of the F-VWS-1..10 heals merged in
+PR #792 ... Verify each heal is REAL, not asserted" with the
+per-finding checks and attack surfaces listed in the review doc.
+
+## EVIDENCE
+kernel/logs/rev-w25-fix-vmx-worldswitch/ -- per-gate verbatim
+tails + window excerpts.
+
+## GATES
+(verbatim tails appended below after run -- see TAIL: lines)
+
+## PAIRED ATTRIBUTION
+Ambient/foreign failures in the wider r01a-host suite are
+unrelated lane bookkeeping flips (census literal drift in foreign
+pins); this lane's own pins are green except the three
+expected-red defect_* pins (F-VWS-REV-1..3).
+
+## RESIDUALS
+- Host DR7 image destroyed on every VMX exit (hardware resets
+  DR7=0x400; no host DR7 consumer exists; guest side rides the
+  VMCS GUEST_DR7 field) -- waived.
+- In-window narrow exposure: guest DR/xstate images live on host
+  registers for ~a dozen instructions inside each IRQ-off window;
+  a guest breakpoint would need a blind host-VA guess -- waived.
+- FXSAVE-only xstate footprint (AVX+/XFEATURE upper state) and
+  the SIPI-vector door-ABI gap -- disclosed in the fix doc.
+- VPID allocator saturation shares VPID 0xffff at the cap --
+  page-bounded envelope, disclosed -- waived.
+- `let _ = vmcb.set_guest_init_state()` drops a Result: every
+  write inside is a constant in-range VMCB offset, provably
+  non-failing -- waived.
+- defect_* pins stay expected-red until corr-w25-fix-vmx-worldswitch-rev.
+
+## TAIL: own pin run (r_rev_fix_vmx_worldswitch)
+test r_rev_fix_vmx_worldswitch::tests::census_cells_live_at_merge ... ok
+test r_rev_fix_vmx_worldswitch::tests::abi_freeze_gate_observed ... ok
+
+failures:
+
+---- r_rev_fix_vmx_worldswitch::tests::defect_n_vws_rev3_vmsa_rflags_snapshot stdout ----
+
+thread 'r_rev_fix_vmx_worldswitch::tests::defect_n_vws_rev3_vmsa_rflags_snapshot' (14153) panicked at src/r_rev_fix_vmx_worldswitch.rs:819:9:
+F-VWS-REV-3 unhealed: VMSA.RFLAGS stays the enable-time snapshot -- an IF=1 capture unmasks interrupts inside the without_interrupts window on every #VMEXIT
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- r_rev_fix_vmx_worldswitch::tests::defect_m_vws_rev1_host_cr3_snapshot_once stdout ----
+
+thread 'r_rev_fix_vmx_worldswitch::tests::defect_m_vws_rev1_host_cr3_snapshot_once' (14151) panicked at src/r_rev_fix_vmx_worldswitch.rs:737:9:
+F-VWS-REV-1 unhealed (VMX leg): VMCS_HOST_CR3 is written only inside the first_entry-gated configure_vmcs_host_state -- a divergent-vspace caller exits onto the captured tables
+
+---- r_rev_fix_vmx_worldswitch::tests::defect_m_vws_rev2_xcr0_pkru_crosses stdout ----
+
+thread 'r_rev_fix_vmx_worldswitch::tests::defect_m_vws_rev2_xcr0_pkru_crosses' (14152) panicked at src/r_rev_fix_vmx_worldswitch.rs:778:9:
+F-VWS-REV-2 unhealed: no XCR0/PKRU leg in either switch window -- a guest xsetbv/wrpkru still rides live registers into host xsave_enabled_mask() consumers
+
+
+failures:
+    r_rev_fix_vmx_worldswitch::tests::defect_m_vws_rev1_host_cr3_snapshot_once
+    r_rev_fix_vmx_worldswitch::tests::defect_m_vws_rev2_xcr0_pkru_crosses
+    r_rev_fix_vmx_worldswitch::tests::defect_n_vws_rev3_vmsa_rflags_snapshot
+
+test result: FAILED. 16 passed; 3 failed; 0 ignored; 0 measured; 14806 filtered out; finished in 0.65s
+
+error: test failed, to rerun pass `--lib`
+
+## TAIL: abi-freeze (bash tools/check-abi-freeze.sh)
+PASS (bound proof @ 50f6792d0b9f) (amendment-backed drift): 2 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 50f6792d0b9f -- provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+## TAIL: gates
+cargo test --lib r_rev_fix_vmx_worldswitch: 16 passed / 3 failed --
+the 3 failures are the expected-red defect_* pins asserting FIXED
+states (defect_m_vws_rev1_host_cr3_snapshot_once,
+defect_m_vws_rev2_xcr0_pkru_crosses,
+defect_n_vws_rev3_vmsa_rflags_snapshot) -- red until
+corr-w25-fix-vmx-worldswitch-rev.
+rustfmt --edition 2021 r_rev_fix_vmx_worldswitch.rs: clean (no diff).
+US-ASCII check on authored files: 3/3 ASCII-OK.
+
+## PAIRED ATTRIBUTION
+PR #796 CI: 1 failed check -- tcg-boot-smoke (job 114093616752).
+Ambient: the same single check fails identically on the under-review
+lane PR #792 (job 114084664170). This lane carries zero kernel/src
+production bytes (records-only), so a kernel boot smoke cannot be
+affected by the delta; job log blob already reclaimed. Classified
+ambient red, not lane-attributable.

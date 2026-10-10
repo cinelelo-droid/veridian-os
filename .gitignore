@@ -3402,3 +3402,13 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/audit-cap-lifecycle/**/*.log
 !kernel/logs/audit-cap-lifecycle/**/*.txt
 !kernel/logs/solo-integration/audit-cap-lifecycle.cmd.txt
+# rev-w25-fix-vmx-worldswitch evidence dir (the hostile review of
+# the merged fix-w25-vmx-worldswitch lane); brace line kept
+# verbatim for the sibling convention, unbraced twins carry the
+# real negation on git 2.34.1:
+!kernel/logs/rev-w25-fix-vmx-worldswitch/**/*.{log,txt}
+!kernel/logs/rev-w25-fix-vmx-worldswitch/**/*.log
+!kernel/logs/rev-w25-fix-vmx-worldswitch/**/*.txt
+# rev-w25-fix-vmx-worldswitch sidecar rides kernel/logs/
+# solo-integration/ (bare filename negation)
+!kernel/logs/solo-integration/rev-w25-fix-vmx-worldswitch.cmd.txt
