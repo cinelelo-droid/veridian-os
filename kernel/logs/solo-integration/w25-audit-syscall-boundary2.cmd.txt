@@ -79,3 +79,13 @@ greens incl.: amendment_window_is_records_only, census_re_derived_at_pin_point (
 gate 2 re-run: rustfmt --edition 2021 --check own pin -> clean (exit 0)
 gate 3 re-run: bash tools/check-abi-freeze.sh ->
   PASS: provenance walk empty; frozen surface identical (historic 240cc1078e09 FAIL wording repair-covered, exit0 -- not lane-induced)
+
+--- CI observation (final head 3a2d08bb4) ---
+oracle git_view_pr: Mergeable (no conflicts) after merge 9e563c413.
+Post-push run: all 18 checks failed incl. host-suite/freeze-guard/abi-freeze/check(*). Job logs unavailable via tool (BlobNotFound on every job id) -- cause not provable.
+Local disproof of lane causation where checkable:
+  kernel/src + shared/src + libveridian byte-identical to base tip a83fd6f65 (git diff empty) -> check (veridian-kernel,*) cannot be lane-induced
+  host pin suite compiled + ran: 10 pass / 4 expected-red on this head -> lib.rs union resolution is syntactically + semantically sound
+  tools/check-abi-freeze.sh PASS on this head (exit 0)
+Siblings #838/#839/#842 show only tcg-boot-smoke failed (their runs predate this run); tcg-boot-smoke fails identically on the base PR itself.
+Pattern (every job in one run) + zero logs points at run-level/infra failure, disclosed unproven; re-trigger by a maintainer would settle it.
