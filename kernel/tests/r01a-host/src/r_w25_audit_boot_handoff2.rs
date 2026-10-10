@@ -16,7 +16,8 @@
 //!     PMM double-ownership only where tail bytes are `Usable` and
 //!     outside the stale `[2MiB,44MiB]` reserve; F-BH2-2 (n)
 //!     `kernel_phys_range` hardcodes 0x200000 so a relocated image
-//!     reserves a foreign span; F-BH2-3 is a DEDUP of canonical
+//!     is a surplus/deficit vs a relocated base (may overlap real
+//!     image); F-BH2-3 is a DEDUP of canonical
 //!     A-BOOT-1-3 (leaf PTEs `WRITABLE` no-NX, pd_extra alias,
 //!     min(512), PT_FRAMES stash, +64MiB slack) kept as a dedup
 //!     seat; n-class F-BH2-4 (`claim_deposit_span` leaks
@@ -58,6 +59,8 @@ mod tests {
     /// and is not counted as the lane's authored surface (mega2
     /// convention).
     const LANE_HEAD: &str = "4cfcf62df6a6580b4d312c96cd99e0c08b297910";
+    const MERGE_HEAD: &str = "bb7daf1032064b209908796766d8f81af72bd78b";
+    const CONTENT_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
 
     /// The deep-walk census set (3 scope files) -- the recount runs
     /// over exactly this list, so the doc's totals are re-derivable
@@ -144,6 +147,9 @@ mod tests {
     }
 
     /// F-BH2-1 (M): the mapped-window tail is unclaimed and unreserved --
+    /// only the `[__bss_start,__bss_end)` subrange is BSS-active
+    /// (live-zeroed pre-PMM); the rest is still `Usable`-imported
+    /// free and writable-aliased in the adopted boot-PT window.
     /// the deposit `PendingReservedSink::push` covers only
     /// `kernel_pages` (file bytes) while `setup_page_tables` maps
     /// `kernel_size + KERNEL_STACK_SIZE + 64MiB` of phys; `_start`'s
@@ -162,8 +168,9 @@ mod tests {
     }
 
     /// F-BH2-2 (n): `kernel_phys_range` hardcodes
-    /// `kernel_start_phys = 0x200000` -- under a relocated deposit it
-    /// reserves a foreign window and logs a false kernel start.
+    /// `kernel_start_phys = 0x200000` -- the reserve is
+    /// `[2MiB, 2MiB + link-span)`, a surplus/deficit vs a relocated
+    /// base (may overlap real image bytes), plus a false log.
     /// Healed shape: the base derives from
     /// `boot_info.kernel_phys_start` (no literal base remains).
     #[test]
@@ -239,21 +246,6 @@ mod tests {
         assert!(
             !w.contains("vec![0u8; file_size]"),
             "F-BH2-6 healed: file_size is bounded before preallocating"
-        );
-    }
-
-    /// F-BH2-7 (m): `&mut BootInfo` over uninitialized LOADER_DATA
-    /// pages is UB (enum/Option discriminants read as arbitrary
-    /// bytes). Healed shape: construction goes through
-    /// `MaybeUninit`/`addr_of_mut!` field-by-field init or the pages
-    /// are zeroed before the reference is formed -- the raw
-    /// `&mut *(... *mut BootInfo)` literal is gone.
-    #[test]
-    fn defect_bh2_7_boot_info_uninit_ref() {
-        let s = read_anchor(BL_MAIN);
-        assert!(
-            !s.contains("&mut *(boot_info_phys as *mut BootInfo)"),
-            "F-BH2-7 healed: BootInfo initialized via MaybeUninit/zeroing before &mut"
         );
     }
 
@@ -390,6 +382,123 @@ mod tests {
         );
     }
 
+    /// Lexical source-order classifier (comments stripped): a
+    /// `&mut *(` ... `*mut BootInfo)` reference-forming site is
+    /// "init-guarded" iff an init token appears earlier in the same
+    /// enclosing function window -- `write_bytes`, `MaybeUninit`,
+    /// `&raw mut`, `addr_of_mut`, `ptr::write`, or a `.write(` /
+    /// `write(BootInfo` raw store. Any initless site keeps the
+    /// defect open. Limitations: lexical only, no borrow-model or
+    /// dynamic proof; a rename without init still counts.
+    fn strip_comments(src: &str) -> String {
+        let mut out = String::with_capacity(src.len());
+        let mut chars = src.chars().peekable();
+        while let Some(c) = chars.next() {
+            match c {
+                '/' if chars.peek() == Some(&'/') => {
+                    for c2 in chars.by_ref() {
+                        if c2 == '\n' {
+                            out.push('\n');
+                            break;
+                        }
+                    }
+                }
+                '/' if chars.peek() == Some(&'*') => {
+                    chars.next();
+                    let mut prev = ' ';
+                    for c2 in chars.by_ref() {
+                        if prev == '*' && c2 == '/' {
+                            break;
+                        }
+                        prev = c2;
+                    }
+                }
+                _ => out.push(c),
+            }
+        }
+        out
+    }
+
+    fn fn_windows(src: &str) -> Vec<&str> {
+        let mut wins = Vec::new();
+        let mut off = 0usize;
+        while let Some(f) = src[off..].find("fn ") {
+            let start = off + f;
+            let end = src[start..]
+                .find("\n}")
+                .map(|e| start + e)
+                .unwrap_or(src.len());
+            wins.push(&src[start..end]);
+            off = end;
+        }
+        wins
+    }
+
+    const INIT_TOKENS: [&str; 6] = [
+        "write_bytes",
+        "MaybeUninit",
+        "&raw mut",
+        "addr_of_mut",
+        "ptr::write",
+        "write(BootInfo",
+    ];
+
+    fn uninit_boot_info_refs(src: &str) -> usize {
+        let stripped = strip_comments(src);
+        let mut bad = 0usize;
+        for w in fn_windows(&stripped) {
+            let mut at = 0usize;
+            while let Some(m) = w[at..].find("*mut BootInfo)") {
+                let site = at + m;
+                let head = &w[..site];
+                // find the `&mut *(` that opens this ref formation
+                let open = head.rfind("&mut *(").unwrap_or(site);
+                let guarded = INIT_TOKENS.iter().any(|t| head[..open].contains(t))
+                    || w[..open].contains(".write(");
+                if !guarded {
+                    bad += 1;
+                }
+                at = site + 1;
+            }
+        }
+        bad
+    }
+
+    /// F-BH2-7 (m): `&mut BootInfo` over uninitialized LOADER_DATA
+    /// pages is UB (enum/Option discriminants). Healed shape: every
+    /// `*mut BootInfo` ref formation is init-guarded in source order
+    /// -- MaybeUninit/addr_of_mut field-by-field, `.write(BootInfo
+    /// {..})`, or zeroing `write_bytes` before the literal.
+    #[test]
+    fn defect_bh2_7_boot_info_uninit_ref() {
+        let s = read_anchor(BL_MAIN);
+        assert_eq!(
+            uninit_boot_info_refs(&s),
+            0,
+            "F-BH2-7 healed: BootInfo initialized via MaybeUninit/zeroing before &mut"
+        );
+    }
+
+    /// Classifier fixtures -- green today by construction (they pin
+    /// the classifier, not production): raw &mut rejected,
+    /// zero-init accepted, MaybeUninit/raw-write accepted,
+    /// rename-without-init rejected.
+    #[test]
+    fn bh2_7_classifier_fixtures() {
+        let bad = "fn f() { let b = unsafe { &mut *(p as *mut BootInfo) }; }";
+        assert_eq!(uninit_boot_info_refs(bad), 1, "raw ref accepted");
+        let zeroed = "fn f() { unsafe { core::ptr::write_bytes(p as *mut u8, 0, 4096) }; let b = unsafe { &mut *(p as *mut BootInfo) }; }";
+        assert_eq!(uninit_boot_info_refs(zeroed), 0, "zero-init rejected");
+        let mu = "fn f() { let b = unsafe { (*(&raw mut *(p as *mut BootInfo))).write(BootInfo::default()) }; }";
+        assert_eq!(
+            uninit_boot_info_refs(mu),
+            0,
+            "MaybeUninit/raw-write rejected"
+        );
+        let renamed = "fn f() { let q = p; let b = unsafe { &mut *(q as *mut BootInfo) }; }";
+        assert_eq!(uninit_boot_info_refs(renamed), 1, "rename accepted");
+    }
+
     /// Zero production bytes changed: the lane's authored window
     /// BASE..LANE_HEAD is confined to record surfaces (docs + tracker
     /// + pin + lib.rs + .gitignore + evidence + sidecar).
@@ -413,6 +522,36 @@ mod tests {
                     || line.starts_with("kernel/logs/audit-w25-boot-handoff2/")
                     || line == "kernel/logs/solo-integration/audit-w25-boot-handoff2.cmd.txt",
                 "production byte drifted into the audit window: {line}"
+            );
+        }
+    }
+
+    /// Post-review amendment window: the merge commit
+    /// MERGE_HEAD..CONTENT_HEAD carries only this lane's own record
+    /// surfaces (same whitelist as the BASE..LANE_HEAD window);
+    /// foreign rows/mods may be edited by union resolution but no
+    /// production byte may drift in. CONTENT_HEAD is frozen by a
+    /// follow-up const-only commit once the content commit lands.
+    #[test]
+    fn content_window_is_records_only() {
+        assert_ne!(
+            CONTENT_HEAD, "PENDING_UNTIL_CONTENT_COMMIT",
+            "content commit must fill CONTENT_HEAD"
+        );
+        let root = repo_root();
+        let out = Command::new("git")
+            .args(["diff", "--name-only", MERGE_HEAD, CONTENT_HEAD])
+            .current_dir(&root)
+            .output()
+            .expect("git diff");
+        let names = String::from_utf8(out.stdout).expect("utf8");
+        let allowed = [DOC, FINDINGS, TRACKER, SELF_RS, LIB, GITIGNORE];
+        for line in names.lines() {
+            assert!(
+                allowed.contains(&line)
+                    || line.starts_with("kernel/logs/audit-w25-boot-handoff2/")
+                    || line == "kernel/logs/solo-integration/audit-w25-boot-handoff2.cmd.txt",
+                "production byte drifted into the amendment window: {line}"
             );
         }
     }
