@@ -132,7 +132,7 @@ mod r_rev_corr_vcpu_pending_relatch {
     /// Lane base == reviewed merged tip; LANE_HEAD is filled after
     /// the content commit (records surfaces land first).
     const BASE: &str = MERGED_TIP;
-    const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+    const LANE_HEAD: &str = "2e8f5250afacc303d525cdf2e716e95392d816a6";
 
     /// wc-style line count under the merge26 convention: lossy
     /// decode, '\n' count +1 when the last line is unterminated.
@@ -810,32 +810,31 @@ mod r_rev_corr_vcpu_pending_relatch {
     #[test]
     fn integrator_edits_disclosed_and_census_honest() {
         let ledger = read_anchor(LEDGER);
+        // The F-VR-* ids are reused by an older virtio-dev family
+        // (rows stamped MERGED PR #738); the audit-vm-runloop family
+        // is disambiguated by its site cells (kernel/src/vm.rs et al)
+        // and lane assignees.
         for id in ["F-VR-2", "F-VR-3", "F-VR-4"] {
-            let row = ledger
-                .lines()
-                .find(|l| l.starts_with(&format!("| {id} |")))
-                .unwrap_or_else(|| panic!("{id} ledger row missing"));
             assert!(
-                row.contains("corr-w25-vcpu-pending-relatch") && row.contains("MERGED"),
-                "{id} row not stamped by this merge: {row}"
+                ledger.lines().any(|l| l.starts_with(&format!("| {id} |"))
+                    && l.contains("corr-w25-vcpu-pending-relatch")
+                    && l.contains("kernel/src/vm.rs")
+                    && l.contains("MERGED")),
+                "{id} row not stamped by this merge"
             );
         }
-        let vr1 = ledger
-            .lines()
-            .find(|l| l.starts_with("| F-VR-1 |"))
-            .expect("F-VR-1 row");
         assert!(
-            vr1.contains("corr-w25-vmx-rip-order") && vr1.contains("MERGED"),
-            "F-VR-1 row not stamped by its own lane: {vr1}"
+            ledger.lines().any(|l| l.starts_with("| F-VR-1 |")
+                && l.contains("corr-w25-vmx-rip-order")
+                && l.contains("MERGED")),
+            "F-VR-1 row not stamped by its own lane"
         );
         for id in ["F-VR-5", "F-VR-6", "F-VR-7"] {
-            let row = ledger
-                .lines()
-                .find(|l| l.starts_with(&format!("| {id} |")))
-                .unwrap_or_else(|| panic!("{id} ledger row missing"));
             assert!(
-                row.contains("OPEN") && row.contains("fix lane pending"),
-                "{id} row not armed pending its own lane: {row}"
+                ledger.lines().any(|l| l.starts_with(&format!("| {id} |"))
+                    && l.contains("fix lane pending")
+                    && l.contains("OPEN")),
+                "{id} row not armed pending its own lane"
             );
         }
         // The audit doc's corrective addendum closes the three rows.
@@ -895,7 +894,7 @@ mod r_rev_corr_vcpu_pending_relatch {
         );
         // The merge-time R0_14 top-level fused cell re-measures: the
         // kernel/src top-level .rs files' wc-loc sums to 8,290.
-        let top = git(&["ls-tree", "--name-only", CORR_MERGE, "kernel/src"]);
+        let top = git(&["ls-tree", "--name-only", CORR_MERGE, "kernel/src/"]);
         let mut top_loc = 0usize;
         for f in top.lines().filter(|f| f.ends_with(".rs")) {
             let body = git(&["show", &format!("{CORR_MERGE}:{f}")]);

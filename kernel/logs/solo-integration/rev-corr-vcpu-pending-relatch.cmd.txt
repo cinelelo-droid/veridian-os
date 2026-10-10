@@ -1,0 +1,118 @@
+TIMESTAMP: 2026-10-10T~13:05Z (UTC)
+RUNNER: devin-862e56369ade46c5a52861bd6324b465 (lane session)
+BASE: 038c3c489b64c362a1adb74768ade7386989d702 (origin/wave1-integration tip at lane head; slash and dash refs agree)
+BRANCH: rev/w25-corr-vcpu-pending-relatch
+PR: pending (one PR to wave1/integration; do NOT merge)
+LANE_HEAD: 2e8f5250afacc303d525cdf2e716e95392d816a6 (content commit; freeze follows)
+
+VERDICT: SOUND -- 0c/0M/0m/0n. Zero new findings; ledger records a
+clean-records note. F-VR-5/6/7 stay OPEN under their own corr lane
+(audit-vm-runloop family), outside this merge's scope.
+
+HOSTILE METHOD: every claim re-derived from live source at the merged
+tip, never the lane's own pin text. Merge identity classified per-file
+via blob equality (P2 == M == TIP on vm.rs; P1->merge kernel/src
+numstat exactly +108/-4); heal literals re-grepped positionally in
+kernel/src/vm.rs; defect flips run green at tip; census re-measured
+AT the merge sha via git show/git grep/git ls-tree per-file walks;
+the heal machinery swept under the same hostile lens (Drop-guard leg
+map: every armed leg precedes the entry or cannot prove it ran --
+the ambiguous exitcode/VMCB `?` reads :3809/:3811 and every reachable
+leg under VM_SVM_EXIT_INVALID incl. the :3843 early Err, a latched
+kick's Kick return, the HLT+pause fold, the efer_gp Exception, the
+tail fold; every disarmed leg follows a proven real exit; the guard
+writes only `= true` so no double-consume within a run); ambient
+reds bisected to the disclosed drift classes.
+
+REVIEW INVOCATION (from dispatch): re-verify merge aa2e667dc (PR #815,
+lane corr/w25-vcpu-pending-relatch) -- merge identity, healed literals
+F-VR-2/3/4, defect flips honest, union honesty, census arithmetic at
+merge, NEW defects by the heal machinery. Deliverables: REV doc +
+ledger section + pin module + evidence + sidecar + TRACK-U row +
+lib.rs seats + successor_admits hatch + .gitignore negations.
+Gates: own-module cargo test + abi-freeze + rustfmt + US-ASCII,
+verbatim tails here. ONE PR to wave1/integration. Do NOT merge.
+
+EVIDENCE: kernel/logs/rev-corr-vcpu-pending-relatch/
+  merge-identity.txt     -- parents/merge-base/per-file delta, vm.rs
+                           byte-identical P2->M->TIP, merge->tip
+                           attribution
+  heal-rederivations.txt -- VINTR checked clears, SvmEntryRelatch
+                           Drop guard + leg map, ModelOnly arm drain
+                           into W17_MODEL_DROP
+  union-census.txt       -- junction/ledger/R0_14/pin minus-lines +
+                           merge-time census re-measure
+  paired-attribution.txt -- corr/audit pin state at tip + drift-class
+                           attribution
+  own-pins.txt           -- this module's suite output tail
+
+GATES (verbatim tails):
+
+$ cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<iso> cargo test \
+    --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml \
+    --lib r_rev_corr_vcpu_pending_relatch
+warning: `r01a-host-invariants` (lib test) generated 1150 warnings (5 duplicates) (run `cargo fix --lib -p r01a-host-invariants --tests` to apply 219 suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 22.37s
+     Running unittests src/lib.rs (/home/ubuntu/r01a-target-revcpu/debug/deps/r01a_host_invariants-fbc9cecd14a23e48)
+
+running 13 tests
+test r_rev_corr_vcpu_pending_relatch::r_rev_corr_vcpu_pending_relatch::svm_relatch_leg_map_sound ... ok
+test r_rev_corr_vcpu_pending_relatch::r_rev_corr_vcpu_pending_relatch::defect_flips_via_real_literals ... ok
+test r_rev_corr_vcpu_pending_relatch::r_rev_corr_vcpu_pending_relatch::vr2_vintr_clears_propagate ... ok
+test r_rev_corr_vcpu_pending_relatch::r_rev_corr_vcpu_pending_relatch::vr3_svm_entry_relatch_guard ... ok
+test r_rev_corr_vcpu_pending_relatch::r_rev_corr_vcpu_pending_relatch::vr4_model_arm_census_drains ... ok
+test r_rev_corr_vcpu_pending_relatch::r_rev_corr_vcpu_pending_relatch::merge_to_tip_window_disclosed ... ok
+test r_rev_corr_vcpu_pending_relatch::r_rev_corr_vcpu_pending_relatch::window_diff_is_records_only ... ok
+test r_rev_corr_vcpu_pending_relatch::r_rev_corr_vcpu_pending_relatch::merge_identity_and_window ... ok
+test r_rev_corr_vcpu_pending_relatch::r_rev_corr_vcpu_pending_relatch::rev_corr_bookkeeping_and_ascii ... ok
+test r_rev_corr_vcpu_pending_relatch::r_rev_corr_vcpu_pending_relatch::union_junctions_byte_honest ... ok
+test r_rev_corr_vcpu_pending_relatch::r_rev_corr_vcpu_pending_relatch::census_cells_live ... ok
+test r_rev_corr_vcpu_pending_relatch::r_rev_corr_vcpu_pending_relatch::integrator_edits_disclosed_and_census_honest ... ok
+test r_rev_corr_vcpu_pending_relatch::r_rev_corr_vcpu_pending_relatch::abi_freeze_gate_observed ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 15129 filtered out; finished in 0.69s
+
+$ bash tools/check-abi-freeze.sh
+PASS (bound proof @ 2b8d92b20bbd) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 2b8d92b20bbd -- provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+$ rustfmt --edition 2021 kernel/tests/r01a-host/src/r_rev_corr_vcpu_pending_relatch.rs
+(clean -- no diff emitted on the authored file)
+
+ascii ok (r_rev_corr_vcpu_pending_relatch.rs,
+REV_CORR_VCPU_PENDING_RELATCH.md, this sidecar; lane lines in
+lib.rs/TRACK-U/ledger ASCII)
+
+PAIRED ATTRIBUTION (state of the subject pins at tip 038c3c489):
+- r_corr_w25_vcpu_pending_relatch: 9/9 green at tip.
+- r_audit_vm_runloop: 13/16 -- defect_vr5/vr6/vr7 armed-red by
+  design (OPEN, corr lane pending each); defect_vr2/vr3/vr4 green
+  via the healed literals this merge landed; defect_vr1 green via
+  the LATER corr-w25-vmx-rip-order merge b61fea65e (PR #817) -- the
+  reviewed merge's "defect_vr_1 armed" disclosure was time-true at
+  aa2e667dc and flipped ambiently after it.
+
+RESIDUALS:
+- F-VR-5/6/7 (OPEN, corr lane pending) ledger the audit-vm-runloop
+  consumed-pending family -- outside this merge's scope, not a new
+  finding.
+- The Drop guard's leg map is sound: under a non-INVALID exitcode
+  every post-entry `?` leg and return is disarmed (entry ran, the
+  consume is honest); under INVALID every reachable leg relatches
+  (the entry never ran). The pre-disarm `?` read legs :3809/:3811
+  relatch conservatively -- a re-presented pending is the fail-safe
+  direction over a lost door-committed delivery.
+- W17_MODEL_DROP is write-only census + a bounded serial trace
+  (n < 8) -- the same contract as W17_DEMOTED/W17_DEMOTE_DROP/
+  W17_TAIL_DUP (no reader anywhere); the model backend has no
+  delivery path, so consume-and-count is the honest shape.
+- The two `let _ = vcpu.staged_inject_tail.remove(pos)` remnants
+  (:1818, :1954) discard the REMOVED duplicate itself -- the dedup
+  action, counted via W17_TAIL_DUP -- not the uncounted-discard
+  shape F-VR-4 minted.
+- Frozen-cell drift: this lane's +1 TRACK-U row/decl and +5
+  defect-site occurrences drift the merged-state census cells of
+  live pins by exactly the records delta -- integrator re-aim
+  class, disclosed.
