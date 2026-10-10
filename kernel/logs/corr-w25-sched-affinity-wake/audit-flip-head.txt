@@ -1,0 +1,30 @@
+test r_audit_sched::tests::defect_sched13_wake_replenish_resets_period ... ok
+test r_audit_sched::tests::defect_sched12_affinity_stale_state ... ok
+test r_audit_sched::tests::defect_sched10_remote_switch_on_caller_cpu ... FAILED
+test r_audit_sched::tests::defect_sched15_switch_cost_outside_tail ... FAILED
+test r_audit_sched::tests::defect_sched16_contended_level_skip ... FAILED
+test r_audit_sched::tests::defect_sched11_reaper_blocking_in_hardirq ... FAILED
+test r_audit_sched::tests::defect_sched17_pi_blocking_in_irq ... FAILED
+test r_audit_sched::tests::findings_rows_present ... FAILED
+test r_audit_sched::tests::defect_sched14_remote_enqueue_no_kick ... ok
+test r_audit_sched_smp_timer::tests::defect_sched4_irq_side_still_blocking ... ok
+test r_audit_sched_smp_timer::tests::defect_sched5_nm_handler_blocking_lock ... ok
+test r_audit_sched_smp_timer::tests::defect_sched4_unblock_hold_not_irq_atomic ... ok
+test r_audit_sched_smp_timer::tests::defect_sched6_ipi_sent_under_target_queue_hold ... ok
+test r_audit_sched_smp_timer::tests::defect_sched8_pull_enqueue_drop_uncounted ... ok
+test r_audit_sched_smp_timer::tests::defect_sched7_programmed_interval_charge ... ok
+test r_audit_sched_smp_timer::tests::defect_sched9_post_commit_early_return ... ok
+test r_audit_sched_smp_timer::tests::findings_rows_present ... ok
+---- r_audit_sched::tests::defect_sched10_remote_switch_on_caller_cpu stdout ----
+thread 'r_audit_sched::tests::defect_sched10_remote_switch_on_caller_cpu' (18647) panicked at src/r_audit_sched.rs:209:9:
+---- r_audit_sched::tests::defect_sched15_switch_cost_outside_tail stdout ----
+thread 'r_audit_sched::tests::defect_sched15_switch_cost_outside_tail' (18652) panicked at src/r_audit_sched.rs:302:9:
+---- r_audit_sched::tests::defect_sched16_contended_level_skip stdout ----
+thread 'r_audit_sched::tests::defect_sched16_contended_level_skip' (18653) panicked at src/r_audit_sched.rs:319:9:
+---- r_audit_sched::tests::defect_sched11_reaper_blocking_in_hardirq stdout ----
+thread 'r_audit_sched::tests::defect_sched11_reaper_blocking_in_hardirq' (18648) panicked at src/r_audit_sched.rs:225:9:
+---- r_audit_sched::tests::defect_sched17_pi_blocking_in_irq stdout ----
+thread 'r_audit_sched::tests::defect_sched17_pi_blocking_in_irq' (18654) panicked at src/r_audit_sched.rs:332:9:
+---- r_audit_sched::tests::findings_rows_present stdout ----
+thread 'r_audit_sched::tests::findings_rows_present' (18656) panicked at src/r_audit_sched.rs:174:13:
+    r_audit_sched::tests::defect_sched10_remote_switch_on_caller_cpu
