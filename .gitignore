@@ -3792,7 +3792,6 @@ kernel/logs/w13-virtio-rng/**/target/
 # corr-w25-ld2-bootinfo sidecar rides kernel/logs/
 # solo-integration/
 !kernel/logs/solo-integration/corr-ld2-bootinfo.cmd.txt
-<<<<<<< HEAD
 
 # corr-w25-io-irte gate logs ride kernel/logs/
 # corr-w25-io-irte/ (brace line kept verbatim for the
@@ -3804,17 +3803,23 @@ kernel/logs/w13-virtio-rng/**/target/
 # corr-w25-io-irte sidecar rides kernel/logs/
 # solo-integration/
 !kernel/logs/solo-integration/corr-w25-io-irte.cmd.txt
-||||||| 3a11400e5
-=======
+
 
 # corr-w25-io-amd gate logs ride kernel/logs/
 # corr-w25-io-amd/ (brace line kept verbatim for the
-# dispatch; unbraced twins ride since git's own glob never
-# expands {log,txt}).
 !kernel/logs/corr-w25-io-amd/**/*.{log,txt}
 !kernel/logs/corr-w25-io-amd/**/*.log
 !kernel/logs/corr-w25-io-amd/**/*.txt
 # corr-w25-io-amd sidecar rides kernel/logs/
-# solo-integration/
 !kernel/logs/solo-integration/corr-io-amd.cmd.txt
->>>>>>> origin/corr/w25-io-amd
+
+# corr-w25-sched-switch-reap gate logs ride kernel/logs/
+# corr-w25-sched-switch-reap/ (brace line kept verbatim for the
+# dispatch; unbraced twins ride since git's own glob never
+# expands {log,txt}).
+!kernel/logs/corr-w25-sched-switch-reap/**/*.{log,txt}
+!kernel/logs/corr-w25-sched-switch-reap/**/*.log
+!kernel/logs/corr-w25-sched-switch-reap/**/*.txt
+# corr-w25-sched-switch-reap sidecar rides kernel/logs/
+# solo-integration/
+!kernel/logs/solo-integration/corr-sched-switch-reap.cmd.txt

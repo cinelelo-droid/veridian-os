@@ -1,0 +1,88 @@
+## module gate: --lib r_audit_sched (per-test lines below)
+## expected: sched10+sched11 GREEN; sched12-17 armed RED; findings_rows/spine/census/r0_14 ambient red (sanctioned assignee flip + re-aim class)
+
+test r_audit_sched::tests::defect_sched13_wake_replenish_resets_period ... FAILED
+test r_audit_sched::tests::audit_doc_exists_and_pins_sha ... ok
+test r_audit_sched::tests::defect_sched10_remote_switch_on_caller_cpu ... ok
+test r_audit_sched::tests::defect_sched16_contended_level_skip ... FAILED
+test r_audit_sched::tests::defect_sched15_switch_cost_outside_tail ... FAILED
+test r_audit_sched::tests::defect_sched12_affinity_stale_state ... FAILED
+test r_audit_sched::tests::defect_sched14_remote_enqueue_no_kick ... FAILED
+test r_audit_sched::tests::defect_sched11_reaper_blocking_in_hardirq ... ok
+test r_audit_sched::tests::defect_sched17_pi_blocking_in_irq ... FAILED
+test r_audit_sched::tests::findings_rows_present ... FAILED
+test r_audit_sched::tests::lexical_spine_recount ... FAILED
+test r_audit_sched::tests::r0_14_sched_cluster_cells ... FAILED
+test r_audit_sched_smp_timer::tests::added_files_ascii ... ok
+test r_audit_sched_smp_timer::tests::audit_doc_exists_and_pins_sha ... ok
+test r_audit_sched_smp_timer::tests::defect_sched4_irq_side_still_blocking ... ok
+test r_audit_sched::tests::honest_negatives_hold ... ok
+test r_audit_sched_smp_timer::tests::defect_sched5_nm_handler_blocking_lock ... ok
+test r_audit_sched_smp_timer::tests::defect_sched6_ipi_sent_under_target_queue_hold ... ok
+test r_audit_sched_smp_timer::tests::defect_sched4_unblock_hold_not_irq_atomic ... ok
+test r_audit_sched_smp_timer::tests::defect_sched8_pull_enqueue_drop_uncounted ... ok
+test r_audit_sched::tests::census_re_derived_at_pin_point ... FAILED
+test r_audit_sched::tests::window_diff_is_records_only ... ok
+test r_audit_sched::tests::defective_sites_verbatim_at_pin ... ok
+test r_audit_sched_smp_timer::tests::defect_sched7_programmed_interval_charge ... ok
+test r_audit_sched_smp_timer::tests::defect_sched9_post_commit_early_return ... ok
+test r_audit_sched_smp_timer::tests::findings_rows_present ... ok
+test r_audit_sched_smp_timer::tests::defective_sites_verbatim_at_pin ... ok
+test r_audit_sched_smp_timer::tests::honest_negatives_hold ... ok
+test r_audit_sched_smp_timer::tests::lexical_spine_recount ... FAILED
+test r_audit_sched_smp_timer::tests::census_re_derived_at_pin_point ... FAILED
+test r_audit_sched_smp_timer::tests::window_diff_is_records_only ... ok
+test r_audit_sched::tests::added_files_ascii_and_marker_free ... ok
+test r_audit_sched::tests::lane_records_admitted ... ok
+test r_audit_sched_smp_timer::tests::lane_records_admitted ... ok
+
+F-SCHED-12 OPEN: direct-write arm still skips the state re-check
+
+---- r_audit_sched::tests::defect_sched14_remote_enqueue_no_kick stdout ----
+
+thread 'r_audit_sched::tests::defect_sched14_remote_enqueue_no_kick' (17007) panicked at src/r_audit_sched.rs:280:13:
+F-SCHED-14 OPEN: fn resume_thread_inner( still enqueues remote without an IPI
+
+---- r_audit_sched::tests::r0_14_sched_cluster_cells stdout ----
+
+thread 'r_audit_sched::tests::r0_14_sched_cluster_cells' (17016) panicked at src/r_audit_sched.rs:456:9:
+sched loc cell 9,042
+
+---- r_audit_sched::tests::lexical_spine_recount stdout ----
+
+thread 'r_audit_sched::tests::lexical_spine_recount' (17015) panicked at src/r_audit_sched.rs:190:9:
+assertion `left == right` failed: kernel/src/sched/ dir_loc == 9,042
+  left: 9136
+ right: 9042
+
+---- r_audit_sched::tests::census_re_derived_at_pin_point stdout ----
+
+thread 'r_audit_sched::tests::census_re_derived_at_pin_point' (17002) panicked at src/r_audit_sched.rs:411:9:
+assertion `left == right` failed: TRACK-U `| ` rows == 1,247 at lane tip
+  left: 1248
+ right: 1247
+
+---- r_audit_sched_smp_timer::tests::lexical_spine_recount stdout ----
+
+thread 'r_audit_sched_smp_timer::tests::lexical_spine_recount' (17033) panicked at src/r_audit_sched_smp_timer.rs:158:9:
+assertion `left == right` failed: scope line census drifted
+  left: 17793
+ right: 17209
+
+---- r_audit_sched_smp_timer::tests::census_re_derived_at_pin_point stdout ----
+
+thread 'r_audit_sched_smp_timer::tests::census_re_derived_at_pin_point' (17021) panicked at src/r_audit_sched_smp_timer.rs:361:9:
+assertion `left == right` failed: TRACK-U row census
+  left: 1248
+ right: 1196
+
+
+failures:
+    r_audit_sched::tests::census_re_derived_at_pin_point
+    r_audit_sched::tests::defect_sched12_affinity_stale_state
+    r_audit_sched::tests::defect_sched13_wake_replenish_resets_period
+    r_audit_sched::tests::defect_sched14_remote_enqueue_no_kick
+    r_audit_sched::tests::defect_sched15_switch_cost_outside_tail
+    r_audit_sched::tests::defect_sched16_contended_level_skip
+    r_audit_sched::tests::defect_sched17_pi_blocking_in_irq
+    r_audit_sched::tests::findings_rows_present

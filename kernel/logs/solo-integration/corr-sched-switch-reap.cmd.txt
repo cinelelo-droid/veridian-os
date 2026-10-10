@@ -1,0 +1,28 @@
+# corr-w25-sched-switch-reap gate commands (verbatim tails)
+#
+# own pin suite (8/8 ok):
+cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-corr-sched-switch-reap CARGO_TARGET_DIR=/tmp/cargo-target-r01a-corr-sched cargo test --manifest-path /home/ubuntu/repos/veridian-os-corr-sched-switch-reap/kernel/tests/r01a-host/Cargo.toml --lib r_corr_w25_sched_switch_reap
+#
+# paired suite head (13763 ok / 1525 FAILED ambient):
+cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-corr-sched-switch-reap CARGO_TARGET_DIR=/tmp/cargo-target-r01a-corr-sched cargo test --manifest-path /home/ubuntu/repos/veridian-os-corr-sched-switch-reap/kernel/tests/r01a-host/Cargo.toml --lib
+#
+# paired suite base (worktree /tmp/veridian-base-sched @ LANE_FORK c5fe9808c):
+cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/tmp/veridian-base-sched CARGO_TARGET_DIR=/tmp/cargo-target-r01a-base-sched cargo test --manifest-path /tmp/veridian-base-sched/kernel/tests/r01a-host/Cargo.toml --lib
+#
+# defect flips (base FAILED -> head ok): r_audit_sched::tests::defect_sched10_remote_switch_on_caller_cpu, defect_sched11_reaper_blocking_in_hardirq
+# head-only: 74 ambient re-aim class (sibling-lane scope_zero_production_bytes / census / spine re-derives; disclosed in docs/tracku/CORR_W25_SCHED_SWITCH_REAP.md)
+#
+# cargo check:
+cd /home/ubuntu/repos/veridian-os-corr-sched-switch-reap/kernel && cargo check -p veridian-kernel
+#
+# abi freeze:
+cd /home/ubuntu/repos/veridian-os-corr-sched-switch-reap && bash tools/check-abi-freeze.sh
+#
+# rustfmt (own pin only; scheduler.rs ambient drift disclosed):
+rustfmt --edition 2021 kernel/tests/r01a-host/src/r_corr_w25_sched_switch_reap.rs
+
+## post-merge resolution (origin/wave1-integration 284215d31 fused: #834 ld2-bootinfo, #835 io-irte)
+# conflicts: .gitignore / TRACK-U / R0_14 / lib.rs -- unioned, newest-first; sched R0_14 row kept (mine), iommu/loader rows theirs
+# re-derived census cells at fused tip: TRACK-U rows 1_250, pub mod decls 1_464, defect sites 1_569+0, kernel/src dir_loc 175_094, sched/ 9_136, unsafe total 833 / sched 22
+# r_audit_sched post-merge: defect_sched10 + defect_sched11 ok; sched12-17 armed FAILED; ambient re-aim class unchanged (findings_rows/spine/census/r0_14)
+cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-corr-sched-switch-reap CARGO_TARGET_DIR=/tmp/cargo-target-r01a-corr-sched cargo test --manifest-path /home/ubuntu/repos/veridian-os-corr-sched-switch-reap/kernel/tests/r01a-host/Cargo.toml --lib r_corr_w25_sched_switch_reap

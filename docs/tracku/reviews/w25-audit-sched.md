@@ -56,3 +56,17 @@ The tail-charge span is measured and stored (~2706-2716) BEFORE `execute_switch(
 ## Census (re-measured at lane tip)
 
 TRACK-U `| ` rows 1,245 -> 1,246 (mine) | `pub mod ` decls 1,459 -> 1,460 | `fn defect_` sites 1,546 + this pin's own sites | `kernel/src` dir_loc 174,805 | sched/ dir_loc 9,042 / unsafe 21 / asm 13 | pin `kernel/tests/r01a-host/src/r_audit_sched.rs` | gates: paired suite + `bash tools/check-abi-freeze.sh` + `rustfmt --edition 2021` own pin + marker scan -- verbatim tails in `kernel/logs/solo-integration/audit-sched.cmd.txt`.
+
+## Corrective addendum (corr-w25-sched-switch-reap)
+
+Findings closed by the corrective lane `corr-w25-sched-switch-reap`
+(branched off the `wave1-integration` tip `c5fe9808c` that carries
+this review's merge). The findings above stand verbatim; this
+section is append-only.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-SCHED-10 | CLOSED | `suspend_thread`'s `Running` arm now splits on `cpu == current_cpu_index()` (:4092-4109): the local arm keeps the pre-heal shape verbatim (pick + `do_switch_inner` + `execute_switch` here); the remote arm only marks the victim `Suspended` under the victim's own queue hold and records `remote_suspend_kick`, then post-hold sends `send_preemption_ipi` to the victim core when `cpu_online` (:4140-4162). The victim's vec250 arm / next unconditional reschedule runs `reschedule_current_inner` on ITS cpu -- its `do_switch_inner`/`execute_switch` bank ITS registers into ITS `switch_ctx`, ending the cross-core banking and the same-idx-live-on-two-cores shape. The mark is the source of truth, the IPI the delivery hint (F-SCHED-4 deferred-retry discipline): a contended victim queue defers to the victim's next tick/drain. |
+| F-SCHED-11 | CLOSED | `IN_IRQ_SWITCH` + `DEFERRED_REAP` per-CPU markers (:6085-6094) gate `clear_last_switched_out`'s pending-exit sweep (:6308-6312): when the sweep is reached on a hardirq-reachable `execute_switch` entry (the two wraps mark the timer-IRQ tail :2733-2735 and the vec250 yield-IPI arm :2959-2961), the blocking CAP_SPACE/THREADS/VMM work in `reap_exited_thread` -> `delete_thread_reaping` is skipped and the deferred flag latched; the record table retries forever by design so the next non-IRQ pass drains the backlog. The F-SCHED-4 preempted-holder deadlock class is now closed on the reap channel. |
+
+Defect pins: `r_audit_sched::defect_sched10_remote_switch_on_caller_cpu` (the `cpu == my_cpu` consult inside the `Running` arm) and `r_audit_sched::defect_sched11_reaper_blocking_in_hardirq` (`DEFERRED_REAP` inside the `clear_last_switched_out` window) assert the healed state and are green at this lane's head (integrator re-verifies post-merge); `defect_sched12`/`defect_sched13`/`defect_sched14`/`defect_sched15`/`defect_sched16`/`defect_sched17` stay armed red for the sibling corrective lanes. The corr pin `r_corr_w25_sched_switch_reap` re-derives the healed literals host-side (remote arm's Suspended-mark + kick + victim-cpu comment, both IN_IRQ_SWITCH wrap sites, the sweep's defer gate) and recounts the live census cells at its tip.
