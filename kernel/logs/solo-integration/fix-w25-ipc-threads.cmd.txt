@@ -1,0 +1,161 @@
+TIMESTAMP: 2026-10-10T02:30Z
+RUNNER: devin session devin-9fdfcdaa26bc4f74b4c0f83d6a4fc407
+LANE: fix-w25-ipc-threads
+BRANCH: fix/w25-ipc-threads
+FORK (merge-base with wave1/integration): 628049c2c3f58dfd149b8cff0b4f9fe1d30c51a7
+LANE_HEAD (content commit A, frozen in commit B): 47e54e4119f2d90be0aa639dc8e69210994a679f
+
+Mission: heal F-IT-1..4 of audit-ipc-threads
+(docs/tracku/AUDIT_IPC_THREADS.md; ledger rows
+docs/tracku/AUDIT_FINDINGS.md reassigned to this lane, OPEN).
+Scope: kernel/src/sched/scheduler.rs + kernel/src/syscall/mod.rs +
+kernel/src/ipc/{endpoint,notification}.rs (sched/mod.rs granted,
+untouched). Audit pin kernel/tests/r01a-host/src/r_audit_ipc_threads.rs
+NOT edited.
+
+== 1. own pins (frozen state, after commit B)
+
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> \
+    CARGO_TARGET_DIR=<isolated> cargo test \
+    --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml \
+    --lib r_fix_w25_ipc_threads
+
+verbatim tail (pre-sidecar run -- fix_bookkeeping goes green once
+this file lands; every other pin green at frozen state):
+
+    running 9 tests
+    test r_fix_w25_ipc_threads::fix_bookkeeping ... FAILED
+    test r_fix_w25_ipc_threads::fix_doc_discloses ... ok
+    test r_fix_w25_ipc_threads::fix_window_scope ... FAILED
+    test r_fix_w25_ipc_threads::fix_witness_surfaces ... FAILED
+    test r_fix_w25_ipc_threads::fix_it3_notified_consult_before_take ... ok
+    test r_fix_w25_ipc_threads::fix_it1_resume_consults_ipc_pairing ... ok
+    test r_fix_w25_ipc_threads::fix_it4_pop_keeps_tail_cursor ... ok
+    test r_fix_w25_ipc_threads::fix_it2_reply_owed_busy_gate ... ok
+    test r_fix_w25_ipc_threads::fix_census_re_derived ... ok
+
+(the three failures are the expected LANE_HEAD-frozen gates -- TBD-UNSET
+at pre-freeze; fix_bookkeeping re-fails on the missing sidecar file.
+Final committed-state tail in
+kernel/logs/fix-w25-ipc-threads/suite.txt)
+
+== 2. audit module re-run (defect pins flip green; re-aims expected-red)
+
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> \
+    CARGO_TARGET_DIR=<isolated> cargo test \
+    --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml \
+    --lib r_audit_ipc_threads
+
+verbatim tail:
+
+    test result: FAILED. 11 passed; 2 failed; 0 ignored; 0 measured;
+    14888 filtered out; finished in 0.03s
+
+    green: defect_it1_suspended_reply_waiter_phantom_resume,
+    defect_it2_reply_owed_single_slot_clobber,
+    defect_it3_pending_taken_before_notified,
+    defect_it4_pop_truncates_live_tail -- the four defect pins assert
+    healed literals and flip green on the production heals alone.
+
+    expected-red (integrator re-aims post-merge -- documented in
+    docs/tracku/FIX_W25_IPC_THREADS.md):
+    * lexical_spine_recount          -- scope line census drifted
+      21,628 -> 21,868 with the healed bodies.
+    * census_re_derived_at_pin_point -- TRACK-U rows re-derive 1,213 ->
+      1,214 and pub mod decls 1,426 -> 1,427 at this tip (the fix pin
+      asserts the live values).
+
+    also green: defective_sites_verbatim_at_pin (every pinned literal
+    survives -- the reply_owed = Some(...) installs live inside the
+    gate's is_none arms; the head/tail=None writes remain on the legit
+    last-node empties and on the reclaim arm's own all-dead tail write),
+    honest_negatives_hold, findings_rows_present,
+    window_diff_is_records_only, lane_records_admitted,
+    audit_doc_exists_and_pins_sha, added_files_ascii.
+
+== 3. cargo check legs
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 19.23s
+$ cargo check -p veridian-kernel --target x86_64-unknown-none \
+    --features pci-program
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 20.00s
+(tails: kernel/logs/fix-w25-ipc-threads/cargo-check{,-pci}.txt; 583/1047
+warnings is the integration ambient -- zero errors, no new warnings
+attributable to the heals)
+
+== 4. abi-freeze
+
+$ bash tools/check-abi-freeze.sh
+    PASS: all 89 manifest-touching transition(s) since latest gated
+    manifest commit 3bb2feb4a4e3 are amendment-covered
+    PASS: frozen surface identical to committed manifest (regen
+    provenance verified)
+-- dispatch body sha256 drift on SYS_RECV + SYS_NBRECV + SYS_CALL +
+SYS_REPLY_RECV only (the heals reorder/gate inside those arms; zero
+wire drift -- same args, same success/refusal shapes, same error
+alphabet). Covered by the sec.8 record-class sec.13 row appended to
+docs/ring0/ABI-FREEZE-1.0.md; manifest rebaked via the gated
+`python3 tools/freeze_manifest.py --amend` path.
+(full log: kernel/logs/fix-w25-ipc-threads/abi-freeze.txt)
+
+== 5. rustfmt --edition 2021 (authored file)
+
+$ rustfmt --edition 2021 --check \
+    kernel/tests/r01a-host/src/r_fix_w25_ipc_threads.rs
+    PASS: no diff
+(the touched kernel/src files are not rustfmt-clean upstream of this
+lane -- pre-existing drift untouched; heal style mimics surrounding
+code)
+
+== 6. US-ASCII on authored files
+
+pin module, FIX doc, this sidecar, evidence files -- all US-ASCII
+(asserted by fix_bookkeeping/fix_doc_discloses; em-dash written as
+`--`, section refs as `sec.`).
+
+== 7. heals (production literals asserted by the fix pins)
+
+F-IT-1 (M) sched/scheduler.rs resume_thread_inner -- before the Ready
+    mark: `if entry.tcb.reply_thread.is_some() {` tears the pairing
+    (`reply_thread = None`), disarms `ipc_deadline`, and arms
+    `ipc_reply_lost = true` only when `pending_ipc.is_none()` (a
+    standing pending IS the delivered reply). The resumed SYS_CALL
+    consume resolves SYS_ERR_IPC_REPLY_LOST instead of the raw saved
+    rax phantom.
+F-IT-2 (M) syscall/mod.rs -- `gate_reply_owed` (`reply_owed.is_none()`
+    install / `reply_owed.replace` on a busy slot) at every assign
+    site + `resolve_displaced_reply_debt` post-hold (the reply leg's
+    discard-arm shape: identity-gated tear + reply-lost arm +
+    deadline disarm). Commit-hold closure sites stash the displaced
+    index and resolve after the hold -- no nested THREADS pair. The
+    verbatim `tcb.reply_owed = Some(pending.sender_idx)` /
+    `Some(sender_idx)` installs live inside the gate's is_none arms.
+F-IT-3 (m) syscall/mod.rs RECV_RESUME -- `take_ipc_notified` consult
+    precedes `take_pending_ipc` (same reorder on both SYS_REPLY_RECV
+    sibling arms); a standing pending survives when the signal class
+    wins.
+F-IT-4 (m) ipc/endpoint.rs pop_send + pop_recv, ipc/notification.rs
+    pop_wait -- the erased-entry arms reclaim by bounded
+    `prev_blocked` tail-ward walk (`for _ in 0..MAX_THREADS`,
+    `is_bound_here`-gated): the deepest live bound node becomes the
+    new head, the tail cursor keeps naming the live tail; both
+    cursors die only when nothing bound is reachable.
+
+== 8. records surfaces (commit A, frozen window)
+
+kernel/src: sched/scheduler.rs + syscall/mod.rs + ipc/endpoint.rs +
+ipc/notification.rs ONLY (fix_window_scope pins the exact delta).
+Records: pin module + lib.rs (sorted MODS seat
+r_fix_w25_ipc_signal_wake < it < r_fix_w25_irq_ipi; sorted ROWS
+`| fix-ipc-threads |` between `| fix-cap-lifecycle |` and
+`| fix-irq-ipi |`; END decl after r_audit_ipc_threads under the
+successor_admits hatch) + TRACK-U +1 END row pair-adjacent after
+`| audit-ipc-threads |` + AUDIT_FINDINGS four rows reassigned
+`| fix-w25-ipc-threads |` (OPEN) + FIX doc + .gitignore negations
+(brace + unbraced twins, one negation per line) + ABI freeze sec.13
+record row + manifest rebake (conformance/abi-freeze-1.0.manifest.txt).
+
+Witness surfaces untouched: kernel/tests/r01a-host/src/r_audit_ipc_
+threads.rs + docs/tracku/AUDIT_IPC_THREADS.md carry zero lane bytes
+(fix_witness_surfaces pins it against the frozen window).

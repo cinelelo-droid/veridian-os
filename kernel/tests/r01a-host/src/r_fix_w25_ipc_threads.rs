@@ -392,6 +392,8 @@ fn fix_window_scope() {
             || *n == LEDGER
             || *n == FIX_DOC
             || *n == SIDECAR
+            || *n == "docs/ring0/ABI-FREEZE-1.0.md"
+            || *n == "conformance/abi-freeze-1.0.manifest.txt"
             || n.starts_with(&format!("{EVIDENCE_DIR}/"));
         assert!(declared, "undeclared surface touched: {n}");
     }
