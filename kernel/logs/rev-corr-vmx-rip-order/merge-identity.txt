@@ -1,0 +1,28 @@
+== rev-list --parents -n1 b61fea65e90f3f97842efaded8bc13659602da29 ==
+b61fea65e90f3f97842efaded8bc13659602da29 aa2e667dc58d90c185a9b1c699b0d925f86252dc 6a782c8196a9d53167548f92939520027b93a94e
+== merge-base aa2e667dc 6a782c819 ==
+48e7b79aca0dbeec3974978f5a13b2b393089f5e
+== diff --numstat aa2e667dc b61fea65e -- kernel/src/ ==
+11	0	kernel/src/arch/x86_64/vmx.rs
+22	5	kernel/src/arch/x86_64/vmxrun.rs
+== diff --name-only 6a782c819 b61fea65e -- kernel/src/ ==
+kernel/src/vm.rs
+== heal blobs: lane-tip == merge == tip ==
+ff16a3f291757ed64afd32d69f36932aa8c68338
+2b57a0735f49c74a13848b740f1fe3fd1418f7b4
+ff16a3f291757ed64afd32d69f36932aa8c68338
+2b57a0735f49c74a13848b740f1fe3fd1418f7b4
+ff16a3f291757ed64afd32d69f36932aa8c68338
+2b57a0735f49c74a13848b740f1fe3fd1418f7b4
+== lane-tip->merge full delta file census ==
+49
+      1 GRAFT kernel/logs/corr-w25-vcpu-pending-relatch/abi-freeze.txt
+      1 GRAFT kernel/logs/corr-w25-vcpu-pending-relatch/cargo-check.txt
+      1 GRAFT kernel/logs/corr-w25-vcpu-pending-relatch/defect-flip.txt
+      1 GRAFT kernel/logs/corr-w25-vcpu-pending-relatch/fmt.txt
+      1 GRAFT kernel/logs/corr-w25-vcpu-pending-relatch/suite.txt
+      1 GRAFT kernel/logs/solo-integration/corr-w25-vcpu-pending-relatch.cmd.txt
+      1 GRAFT kernel/src/vm.rs
+      1 RECORDS .gitignore
+      1 RECORDS TRACK-U-NATIVE-USERLAND.md
+      1 RECORDS docs/ring0/R0_14_TCB_STATEMENT.md

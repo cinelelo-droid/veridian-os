@@ -1,0 +1,27 @@
+== merge->tip kernel/src window ==
+kernel/src/cap/space.rs
+kernel/src/vm.rs
+kernel/src/vm/guest_apic_runtime.rs
+== attribution: space-doors 8f4e9c906 P1->M ==
+kernel/src/cap/space.rs
+== attribution: lifecycle 0e082167d P1->M ==
+kernel/src/cap/space.rs
+kernel/src/vm.rs
+kernel/src/vm/guest_apic_runtime.rs
+== janitorial tip 775edf04b kernel/src delta (empty = records-only) ==
+== merges in window b61fea65e..HEAD ==
+0e082167d 84e66d4dd0f0aba501c6c28d92471d198d90b828 8d5534900e99944aed03bb7c619d8c0784f857b0 Merge corr-w25-vcp
+752a62eaa 038c3c489b64c362a1adb74768ade7386989d702 31d213ce2ba00a9e18a9ce652146c034b14eea41 Merge rev-corr-vcp
+a8bfd1e56 84bae04f6ea69e98343f83e4fa3fe5a2b1a2b0fc 2cce7ce8ace85ba4c1a717aec7664bf07b1dfee1 Merge rev-corr-ipc
+c5615051f 784f427e7f9843fa9c13bfcee3fa6738bb21df87 27dd9a2fc0ef2a9122e726e1d02710f472e15015 Merge rev-corr-lsr
+668bcc896 ec562162ad296821273cad9afbb1856660371f34 6c702f28eb7d6f9122efce0e6d930e5b15ef03b4 Merge rev-corr-ipc
+3c7c61c7b 8f4e9c9069b1dc97174f155cc1b3d3e3cf652397 a5ff86c26abdb45c88059529814fe6aae0d729ce Merge rev-corr-cap
+8f4e9c906 b61fea65e90f3f97842efaded8bc13659602da29 792a32927deeadb36d75bbef22a55e2e7d03d795 Merge corr-w25-spa
+a5ff86c26 75a9363b39b444c7c56c35c7ae77e8773897da55 b61fea65e90f3f97842efaded8bc13659602da29 Merge remote-track
+2989b7f89 41ae95499a05ef6d6ea2785f2b8a8559f5e8084e aa2e667dc58d90c185a9b1c699b0d925f86252dc Merge remote-track
+75a9363b3 7b065d6db8aae42fc93379cd5b776d0da2c3f6c8 aa2e667dc58d90c185a9b1c699b0d925f86252dc Merge remote-track
+== u31 stale-cell evidence: pinned vs live ==
+580:                174_753, /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 17
+find: ‘cat’ terminated by signal 13
+live newline recipe at tip: 0
+live=174804 pinned=174_753 delta=51
