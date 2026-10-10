@@ -410,7 +410,7 @@ mod tests {
         // in the merge window (+1 this lane kept).
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
-            1_231, /* Re-aim (merge-rev-corr-cap-lifecycle-rev): 1_230 -> 1_231 */ /* Re-aim (merge-corr-w25-space-doors): 1_229 -> 1_230 */ /* Re-aim (merge-corr-w25-vmx-rip-order): 1_228 -> 1_229 */ /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 1_227 -> 1_228 */ /* Re-aim (merge-corr-w25-pmm-freedoc): 1_226 -> 1_227 */ /* Re-aim (merge-corr-w25-ipc-pairing): 1_224 -> 1_225 */ /* Re-aim (merge-audit-vm-runloop): 1_225 -> 1_226 */
+            1_232, /* Re-aim (merge-rev-corr-ipc-pairing): 1_231 -> 1_232 */ /* Re-aim (merge-rev-corr-cap-lifecycle-rev): 1_230 -> 1_231 */ /* Re-aim (merge-corr-w25-space-doors): 1_229 -> 1_230 */ /* Re-aim (merge-corr-w25-vmx-rip-order): 1_228 -> 1_229 */ /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 1_227 -> 1_228 */ /* Re-aim (merge-corr-w25-pmm-freedoc): 1_226 -> 1_227 */ /* Re-aim (merge-corr-w25-ipc-pairing): 1_224 -> 1_225 */ /* Re-aim (merge-audit-vm-runloop): 1_225 -> 1_226 */
             /* Re-aim (merge-audit-space-doors): 1_223 -> 1_224 */
             "TRACK-U row census (base 1219 + this lane's END row)"
         );
@@ -419,7 +419,7 @@ mod tests {
         // two lane decls landed in the merge window (+1 kept).
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_445, /* Re-aim (merge-rev-corr-cap-lifecycle-rev): 1_444 -> 1_445 */ /* Re-aim (merge-corr-w25-space-doors): 1_443 -> 1_444 */ /* Re-aim (merge-corr-w25-vmx-rip-order): 1_442 -> 1_443 */ /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 1_441 -> 1_442 */ /* Re-aim (merge-corr-w25-pmm-freedoc): 1_440 -> 1_441 */ /* Re-aim (merge-corr-w25-ipc-pairing): 1_438 -> 1_439 */ /* Re-aim (merge-audit-vm-runloop): 1_439 -> 1_440 */
+            1_446, /* Re-aim (merge-rev-corr-ipc-pairing): 1_445 -> 1_446 */ /* Re-aim (merge-rev-corr-cap-lifecycle-rev): 1_444 -> 1_445 */ /* Re-aim (merge-corr-w25-space-doors): 1_443 -> 1_444 */ /* Re-aim (merge-corr-w25-vmx-rip-order): 1_442 -> 1_443 */ /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 1_441 -> 1_442 */ /* Re-aim (merge-corr-w25-pmm-freedoc): 1_440 -> 1_441 */ /* Re-aim (merge-corr-w25-ipc-pairing): 1_438 -> 1_439 */ /* Re-aim (merge-audit-vm-runloop): 1_439 -> 1_440 */
             /* Re-aim (merge-audit-space-doors): 1_437 -> 1_438 */
             "pub mod decl census (base 1433 + this lane's decl)"
         );
@@ -439,7 +439,7 @@ mod tests {
         // live recount at merged tip (in-window pin landings net
         // +17 defect-fn occurrences over the lane's dispatch base).
         // Re-aim (merge-corr-w25-lsr-doccell): base 1_431 -> 1_435 (in-window pin landings)
-        assert_eq!(sites, 1_466 + mine /* Re-aim (merge-rev-corr-cap-lifecycle-rev): base 1_461 -> 1_466 */ /* Re-aim (merge-corr-w25-space-doors): base 1_459 -> 1_461 */ /* Re-aim (merge-corr-w25-vmx-rip-order): base 1_455 -> 1_459 */ /* Re-aim (merge-corr-w25-pmm-freedoc): base 1_451 -> 1_455 */ /* Re-aim (merge-audit-vm-runloop): base 1_443 -> 1_451 */, "defect-site census drifted"); /* Re-aim (merge-audit-space-doors): base 1_435 -> 1_443 */
+        assert_eq!(sites, 1_472 + mine /* Re-aim (merge-rev-corr-ipc-pairing): base 1_466 -> 1_472 (+6 r_rev_corr_ipc_pairing pin occurrences) */ /* Re-aim (merge-rev-corr-cap-lifecycle-rev): base 1_461 -> 1_466 */ /* Re-aim (merge-corr-w25-space-doors): base 1_459 -> 1_461 */ /* Re-aim (merge-corr-w25-vmx-rip-order): base 1_455 -> 1_459 */ /* Re-aim (merge-corr-w25-pmm-freedoc): base 1_451 -> 1_455 */ /* Re-aim (merge-audit-vm-runloop): base 1_443 -> 1_451 */, "defect-site census drifted"); /* Re-aim (merge-audit-space-doors): base 1_435 -> 1_443 */
         assert_eq!(dir_loc("kernel/src"), 174_754, "kernel/src total loc"); /* Re-aim (merge-corr-w25-lsr-doccell): 173_581 -> 173_804 */ /* Re-aim (merge-corr-w25-pmm-freedoc): 173_897 -> 173_903 (+6 pmm.rs free() doc heal) */ /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 173_903 -> 174_007 (+104 vm.rs pending-relatch heals) */ /* Re-aim (merge-corr-w25-vmx-rip-order): 174_007 -> 174_035 (+28 vmx/vmxrun rip-order heals) */ /* Re-aim (merge-corr-w25-space-doors): 174_035 -> 174_754 (+719 cap/space.rs door-arm heals, .rs-only) */
         /* Re-aim (merge-corr-w25-ipc-pairing): 173_804 -> 173_897 (+93 ipc-pairing heals) */
     }

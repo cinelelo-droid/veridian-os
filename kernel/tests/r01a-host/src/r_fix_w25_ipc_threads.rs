@@ -330,9 +330,11 @@ fn fix_witness_surfaces() {
             "each F-IT row names this lane: {row}"
         );
         assert!(
-            row.trim_end().ends_with("| OPEN |"),
-            "each F-IT row stays OPEN for the integrator: {row}"
-        );
+            row.trim_end().ends_with("| MERGED (PR #806) |")
+                || row.trim_end().ends_with("| MERGED @8a5974105 |")
+                || row.trim_end().ends_with("| OPEN |"),
+            "each F-IT row is integrator-flipped or pending: {row}"
+        ); /* Re-aim (merge-rev-corr-ipc-pairing): integrator MERGED flips landed on F-IT-1..4 */
     }
 }
 
@@ -409,14 +411,14 @@ fn fix_census_re_derived() {
     let tracker = read_rel(TRACKER);
     assert_eq!(
         tracker.lines().filter(|l| l.starts_with("| ")).count(),
-        1_231, /* Re-aim (merge-rev-corr-cap-lifecycle-rev): 1_230 -> 1_231 */ /* Re-aim (merge-corr-w25-space-doors): 1_229 -> 1_230 */ /* Re-aim (merge-corr-w25-vmx-rip-order): 1_228 -> 1_229 */ /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 1_227 -> 1_228 */ /* Re-aim (merge-corr-w25-pmm-freedoc): 1_226 -> 1_227 */ /* Re-aim (merge-corr-w25-ipc-pairing): 1_224 -> 1_225 */ /* Re-aim (merge-audit-vm-runloop): 1_225 -> 1_226 */
+        1_232, /* Re-aim (merge-rev-corr-ipc-pairing): 1_231 -> 1_232 */ /* Re-aim (merge-rev-corr-cap-lifecycle-rev): 1_230 -> 1_231 */ /* Re-aim (merge-corr-w25-space-doors): 1_229 -> 1_230 */ /* Re-aim (merge-corr-w25-vmx-rip-order): 1_228 -> 1_229 */ /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 1_227 -> 1_228 */ /* Re-aim (merge-corr-w25-pmm-freedoc): 1_226 -> 1_227 */ /* Re-aim (merge-corr-w25-ipc-pairing): 1_224 -> 1_225 */ /* Re-aim (merge-audit-vm-runloop): 1_225 -> 1_226 */
         /* Re-aim (merge-audit-space-doors): 1_223 -> 1_224 */
         "TRACK-U row census at lane tip"
     );
     let lib = read_rel(LIB_RS);
     assert_eq!(
         lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-        1_445, /* Re-aim (merge-rev-corr-cap-lifecycle-rev): 1_444 -> 1_445 */ /* Re-aim (merge-corr-w25-space-doors): 1_443 -> 1_444 */ /* Re-aim (merge-corr-w25-vmx-rip-order): 1_442 -> 1_443 */ /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 1_441 -> 1_442 */ /* Re-aim (merge-corr-w25-pmm-freedoc): 1_440 -> 1_441 */ /* Re-aim (merge-corr-w25-ipc-pairing): 1_438 -> 1_439 */ /* Re-aim (merge-audit-vm-runloop): 1_439 -> 1_440 */
+        1_446, /* Re-aim (merge-rev-corr-ipc-pairing): 1_445 -> 1_446 */ /* Re-aim (merge-rev-corr-cap-lifecycle-rev): 1_444 -> 1_445 */ /* Re-aim (merge-corr-w25-space-doors): 1_443 -> 1_444 */ /* Re-aim (merge-corr-w25-vmx-rip-order): 1_442 -> 1_443 */ /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 1_441 -> 1_442 */ /* Re-aim (merge-corr-w25-pmm-freedoc): 1_440 -> 1_441 */ /* Re-aim (merge-corr-w25-ipc-pairing): 1_438 -> 1_439 */ /* Re-aim (merge-audit-vm-runloop): 1_439 -> 1_440 */
         /* Re-aim (merge-audit-space-doors): 1_437 -> 1_438 */
         "pub mod declaration census at lane tip"
     );
@@ -436,7 +438,7 @@ fn fix_census_re_derived() {
                 .count();
         }
     }
-    assert_eq!(sites, 1_450, "defect-site census at lane tip"); /* Re-aim (merge-audit-space-doors): 1_442 -> 1_450 */
+    assert_eq!(sites, 1_479, /* Re-aim (merge-rev-corr-ipc-pairing): 1_450 -> 1_479 (live total incl. all pins landed since) */ "defect-site census at lane tip"); /* Re-aim (merge-audit-space-doors): 1_442 -> 1_450 */
     /* Re-aim (merge-corr-w25-lsr-doccell): 1_414 -> 1_442 */
     assert_eq!(dir_loc("kernel/src"), 174_754, "kernel/src line census"); /* Re-aim (merge-corr-w25-lsr-doccell): 173_581 -> 173_804 */ /* Re-aim (merge-corr-w25-pmm-freedoc): 173_897 -> 173_903 (+6 pmm.rs free() doc heal) */ /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 173_903 -> 174_007 (+104 vm.rs pending-relatch heals) */ /* Re-aim (merge-corr-w25-vmx-rip-order): 174_007 -> 174_035 (+28 vmx/vmxrun rip-order heals) */ /* Re-aim (merge-corr-w25-space-doors): 174_035 -> 174_754 (+719 cap/space.rs door-arm heals, .rs-only) */
  /* Re-aim (merge-corr-w25-ipc-pairing): 173_804 -> 173_897 (+93 ipc-pairing heals) */
@@ -497,7 +499,7 @@ fn fix_bookkeeping() {
         admits < decl,
         "the END decl lands after successor_admits (its hatch covers this label)"
     );
-    let tail = &lib[lib.len().saturating_sub(12_000)..]; /* Re-aim (merge-corr-w25-lsr-doccell): window widened -- later lane decls appended at END */
+    let tail = &lib[lib.len().saturating_sub(20_000 /* Re-aim (merge-rev-corr-ipc-pairing): widened -- 15_460 bytes of later decls appended at END */)..]; /* Re-aim (merge-corr-w25-lsr-doccell): window widened -- later lane decls appended at END */
     assert!(
         tail.contains("pub mod r_fix_w25_ipc_threads;"),
         "the decl is at the END of lib.rs"
