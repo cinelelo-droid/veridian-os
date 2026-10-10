@@ -69,9 +69,14 @@ git merge origin/wave1-integration  # 420d50ccd, c5fe9808c in
 #   (9_326 -> 9_384), census_re_derived_at_pin_point (rows 1_247 ->
 #   1_248, decls 1_461 -> 1_462, dir_loc 174_805 -> 174_863; sites
 #   arm stays green 1_569 = 1_562+7, this file adds 0),
-#   r34_6::gate_created_slot_still_tears_down_on_refusal (flattened
+#   r34_6::gate_created_slot_still_tears_down_on_refusal and
+#   r34_6::gate_and_unwind_carry_the_lease_provenance (flattened
 #   `let_=intel_vtd::unprogram_device_irte` literals -- the calls
 #   survive as `ifletErr(err)=` proof).
+# Ambient (pre-existing at c5fe9808c, verified in the base leg):
+#   r34_6::door_conditions_the_unstamp_on_released_held (syscall
+#   literal in cap/space.rs + syscall/mod.rs -- surfaces this lane
+#   never touched).
 # Ambient every-lane class: sibling live-census pins drift by the
 #   mandatory +1 TRACK-U row / +1 pub mod decl.
 
@@ -100,3 +105,23 @@ cargo check -p veridian-kernel --target x86_64-unknown-none \
   --features iommu-program
 bash tools/check-abi-freeze.sh
 rustfmt --edition 2021 kernel/tests/r01a-host/src/r_corr_w25_io_irte.rs
+
+# -- verbatim tails ------------------------------------------------
+# r_corr_w25_io_irte (head): 7/7 GREEN
+#   test result: ok. 7 passed; 0 failed; 15299 filtered out
+# r_audit_iommu (head): defect_io1/2/3 ok (flipped via real
+#   literals); defect_io4/5 + defective_sites_verbatim_at_pin +
+#   lexical_spine_recount + census_re_derived_at_pin_point FAILED
+#   (armed / frozen-literal re-aim classes)
+# r_audit_iommu::tests::defect (base c5fe9808c): all 5 FAILED --
+#   defects present at resume tip (paired red leg)
+# r34_6 (head): 3 FAILED -- gate_created_slot_still_tears_down_
+#   on_refusal + gate_and_unwind_carry_the_lease_provenance
+#   (flattened let_= re-aim) + door_conditions_the_unstamp_on_
+#   released_held (ambient); 7 passed
+# r34_6 (base): 1 FAILED -- door_conditions... only (ambient)
+# bash tools/check-abi-freeze.sh: PASS (frozen surface identical,
+#   91 amendment-covered transitions)
+# cargo check -p veridian-kernel --target x86_64-unknown-none
+#   --features iommu-program: exit 0
+# rustfmt --edition 2021 --check r_corr_w25_io_irte.rs: clean

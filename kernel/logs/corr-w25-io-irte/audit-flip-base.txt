@@ -1,0 +1,30 @@
+F-IO-2 healed: release_msi_route propagates or logs the revert result
+
+---- r_audit_iommu::tests::defect_io1_qi_gate_after_ire_commit stdout ----
+
+thread 'r_audit_iommu::tests::defect_io1_qi_gate_after_ire_commit' (12915) panicked at src/r_audit_iommu.rs:174:9:
+F-IO-1 healed: the ECAP.QI guard precedes the SIRTP/IRE commit
+
+---- r_audit_iommu::tests::defect_io3_attach_teardown_discards stdout ----
+
+thread 'r_audit_iommu::tests::defect_io3_attach_teardown_discards' (12917) panicked at src/r_audit_iommu.rs:206:9:
+assertion `left == right` failed: F-IO-3 healed: attach teardown arms classify the unprogram result
+  left: 2
+ right: 0
+
+---- r_audit_iommu::tests::defect_io5_revoke_empty_reports_absent stdout ----
+
+thread 'r_audit_iommu::tests::defect_io5_revoke_empty_reports_absent' (12919) panicked at src/r_audit_iommu.rs:249:9:
+F-IO-5 healed: the empty-mappings arm no longer reports DomainNotFound
+
+
+failures:
+    r_audit_iommu::tests::defect_io1_qi_gate_after_ire_commit
+    r_audit_iommu::tests::defect_io2_release_discards_revert
+    r_audit_iommu::tests::defect_io3_attach_teardown_discards
+    r_audit_iommu::tests::defect_io4_amd_map_unwind_no_journal
+    r_audit_iommu::tests::defect_io5_revoke_empty_reports_absent
+
+test result: FAILED. 1 passed; 5 failed; 0 ignored; 0 measured; 15293 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--lib`

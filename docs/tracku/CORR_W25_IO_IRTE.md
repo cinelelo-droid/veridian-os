@@ -139,16 +139,22 @@ capacity-bounded. None is an unprogram/invalidation verdict.
   classified (`ifletErr(err)=intel_vtd::unprogram_device_irte`
   flattened proof in-suite), only the discarded-result shape is
   gone -- same integrator re-aim class.
+- `r34_6::gate_and_unwind_carry_the_lease_provenance` -- its
+  `teardown` pos-needle is the same flattened
+  `let_=intel_vtd::unprogram_device_irte` literal, so the
+  ordering assert re-aims red with it; every other needle
+  (`GateIrteLease::capture`, `program_device_irte`,
+  `if!lease.slot_preexisted(){`, `IRTEpreservedbdf={}`) still
+  resolves inside the healed arms -- same class.
+- `r34_6::door_conditions_the_unstamp_on_released_held` --
+  AMBIENT red at the resume tip c5fe9808c itself (its
+  `dma_map_and_record` syscall literal in cap/space.rs /
+  syscall/mod.rs predates this lane; verified red in the
+  paired base leg). Not this lane's finding, untouched.
 - Sibling live-census pins across the suite (rows/decls literal
   cells in every lane's census tests) drift by the documented
   every-lane +1/+1 class -- integrator-owned, never this lane's
   finding.
-- `r34_6::gate_and_unwind_carry_the_lease_provenance` stays
-  GREEN: its pos-needles (`GateIrteLease::capture`,
-  `program_device_irte`, `if!lease.slot_preexisted(){`,
-  `unprogram_device_irte(&mutmanager,unit_index,bdf)`,
-  `IRTEpreservedbdf={}`) all still resolve inside the healed
-  arms.
 
 ## Bookkeeping
 
@@ -188,7 +194,10 @@ capacity-bounded. None is an unprogram/invalidation verdict.
 - `cargo test --lib r_audit_iommu` -- paired legs: defect_io1/2/3
   RED at the resume tip, GREEN at head via real literals;
   io4/5 + frozen-shape cells expected-red.
-- `cargo test --lib r34_6` -- teardown-literal re-aim class.
+- `cargo test --lib r34_6` -- paired legs: base 1 red
+  (`door_conditions...`, ambient), head 3 reds
+  (+ `gate_created_slot...` + `gate_and_unwind...`, the
+  flattened-`let_=` re-aim class).
 - `bash tools/check-abi-freeze.sh`
 - `cargo check -p veridian-kernel --target x86_64-unknown-none
   --features iommu-program` -- clean (0 errors).

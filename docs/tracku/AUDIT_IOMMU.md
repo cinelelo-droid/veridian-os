@@ -406,8 +406,11 @@ integrator-owned expected-reds: `defective_sites_verbatim_at_pin`
 `lexical_spine_recount` (scope census 9,326 -> 9,384, +58 heal
 lines), `census_re_derived_at_pin_point` (rows 1,247 -> 1,248,
 decls 1,461 -> 1,462, kernel/src dir_loc 174,805 -> 174,863);
-sibling `r34_6::gate_created_slot_still_tears_down_on_refusal`
-flattened `let _ =` literals join the same re-aim class. Ledger
+sibling `r34_6::{gate_created_slot_still_tears_down_on_refusal,
+gate_and_unwind_carry_the_lease_provenance}` flattened
+`let _ =` literals join the same re-aim class
+(`r34_6::door_conditions_the_unstamp_on_released_held` is an
+ambient red already present at c5fe9808c, predating the lane). Ledger
 rows F-IO-1/2/3 carry assignee `corr-w25-io-irte`, status stays
 `| OPEN |` for the integrator flip; F-IO-4/5 keep
 `fix lane pending`. Same-class sweep: 18 `let _ =` sites across

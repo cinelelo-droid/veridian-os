@@ -543,7 +543,12 @@ mod tests {
         assert!(fm.contains("if!lease.slot_preexisted(){ifletErr(err)=intel_vtd::unprogram_device_irte(&mutmanager,unit_index,bdf){crate::serial_println!"));
         assert!(fm.contains("ifletErr(err)=intel_vtd::unprogram_device_irte(&mutmanager,unit_index,bdf){crate::serial_println!(\"[IOMMU][VT-d]attachunwindresidue"));
         // The frozen needles themselves are still in the sibling /
-        // audit pins -- expected-red, never edited.
+        // audit pins -- expected-red, never edited. The sibling
+        // r34_6 reds are
+        // {gate_created_slot_still_tears_down_on_refusal,
+        // gate_and_unwind_carry_the_lease_provenance}; the third
+        // r34_6 red (door_conditions_the_unstamp_on_released_held)
+        // is ambient -- it was already red at c5fe9808c.
         let r34 = read_anchor(R34_6_PIN);
         assert!(r34.contains("let_=intel_vtd::unprogram_device_irte"));
         let ap = read_anchor(AUDIT_PIN);
