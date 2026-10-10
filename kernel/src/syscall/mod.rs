@@ -3754,7 +3754,9 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
             }
         }
         SYS_CNODE_MOVE => {
-            // RDI = source cap CPtr (root CNode slot)
+            // RDI = source cap CPtr -- a full cptr path since F-CL-4:
+            // a cap parked in a child CNode is a legal MOVE source
+            // (was: flat root CNode slot index only)
             // RSI = destination CNode CPtr
             // RDX = destination slot index
             let dest_slot = match usize::try_from(frame.rdx) {
@@ -3804,7 +3806,9 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
             // G-19-1 / R-20-1: post-spawn this keeps claim + enqueue only —
             // the reclaim thread runs the body + revalidation.
             crate::cap::space::drain_pending_reclaim_via_thread();
-            // RDI = target cap CPtr (root CNode slot)
+            // RDI = target cap CPtr -- a full cptr path since F-CL-4:
+            // a delegated subtree anchored inside a child CNode is
+            // revocable (was: flat root CNode slot index only)
             let root = match current_cspace_root() {
                 Ok(cap) => cap,
                 Err(err) => {
