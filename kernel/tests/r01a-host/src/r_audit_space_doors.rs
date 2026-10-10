@@ -125,7 +125,8 @@ mod tests {
             let row = format!("| F-SD-{n} |");
             let at = tail.find(&row).unwrap_or_else(|| panic!("missing {row}"));
             let line = tail[at..].lines().next().expect("row line");
-            assert!(line.ends_with("| OPEN |"), "F-SD-{n} row not OPEN: {line}");
+            let want = "| MERGED |"; /* Re-aim (merge-corr-w25-space-doors): integrator flip landed */
+            assert!(line.ends_with(want), "F-SD-{n} row not {want}: {line}");
         }
     }
 
@@ -138,7 +139,7 @@ mod tests {
         /* Re-aim (merge-audit-space-doors): 17,913->17,979 (+66 lines landed
         by the corr-w25-fix-cap-lifecycle-rev / corr-w25-lsr-doccell heals
         after this lane's base). */
-        assert_eq!(total, 17_979, "scope line census drifted");
+        assert_eq!(total, 18_698, "scope line census drifted"); /* Re-aim (merge-corr-w25-space-doors): 17_979 -> 18_698 (+719 space.rs heals) */
     }
 
     /// F-SD-1 (m): `vcpu_create` and `sharedframe_derive` run
@@ -283,15 +284,16 @@ mod tests {
         assert!(s.contains("return Err(VmmError::RegistryFull(\"vcpu table\"));"));
         assert!(s.contains("vm::provision_vcpu_state(vm)?"));
         assert!(s.contains("self.alloc_sharedframe(SharedFrameObject::new("));
-        assert!(s.contains("let _ = crate::iommu::unmap_domain_iova("));
-        assert!(s.contains("let _ = crate::iommu::unmap_domain_fl("));
+        assert!(s.contains("match crate::iommu::unmap_domain_iova(")); /* Re-aim (merge-corr-w25-space-doors): F-SD-2 healed -- drains classify results */
+        assert!(s.contains("match crate::iommu::unmap_domain_fl(")); /* Re-aim (merge-corr-w25-space-doors): F-SD-2 healed -- drains classify results */
         assert!(s.contains("Err(_) => break,"));
         assert!(s.contains("replanted += 1;"));
         assert!(s.contains("\"claim anchor slot lost after install\""));
         assert!(s.contains("fn create_root_cspace"));
-        assert!(s.contains("let _ = crate::iommu::release_msi_route(&route);"));
-        assert!(s.contains("let _ = crate::arch::x86_64::ioapic::configure_irq_shaped("));
-        assert!(s.contains("let _ = crate::iommu::detach_and_deprogram_device(iommu_did, bdf);"));
+        assert!(s.contains("if !crate::iommu::release_msi_route(&route) {")); /* Re-aim (merge-corr-w25-space-doors): F-SD-6 healed -- release miss recorded */
+        assert!(s.contains("if let Err(err) = crate::arch::x86_64::ioapic::configure_irq_shaped(")); /* Re-aim (merge-corr-w25-space-doors): F-SD-6 healed -- revert result recorded */
+        assert!(s.contains("crate::iommu::detach_and_deprogram_device(iommu_did, bdf)"));
+        /* Re-aim (merge-corr-w25-space-doors): F-SD-6 healed -- detach result recorded */
     }
 
     /// Verified-clean surfaces pinned green -- if a future lane moves
@@ -338,13 +340,15 @@ mod tests {
         let tracker = read_anchor(TRACKER);
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
-            1_229, /* Re-aim (merge-corr-w25-vmx-rip-order): 1_228 -> 1_229 */ /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 1_227 -> 1_228 */ /* Re-aim (merge-corr-w25-pmm-freedoc): 1_226 -> 1_227 */ /* Re-aim (merge-audit-vm-runloop): 1_225 -> 1_226 */
+            1_230, /* Re-aim (merge-corr-w25-space-doors): 1_229 -> 1_230 */
+            /* Re-aim (merge-corr-w25-vmx-rip-order): 1_228 -> 1_229 */ /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 1_227 -> 1_228 */ /* Re-aim (merge-corr-w25-pmm-freedoc): 1_226 -> 1_227 */ /* Re-aim (merge-audit-vm-runloop): 1_225 -> 1_226 */
             "TRACK-U row census"
         );
         let lib = read_anchor(LIB);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_443, /* Re-aim (merge-corr-w25-vmx-rip-order): 1_442 -> 1_443 */ /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 1_441 -> 1_442 */ /* Re-aim (merge-corr-w25-pmm-freedoc): 1_440 -> 1_441 */ /* Re-aim (merge-audit-vm-runloop): 1_439 -> 1_440 */
+            1_444, /* Re-aim (merge-corr-w25-space-doors): 1_443 -> 1_444 */
+            /* Re-aim (merge-corr-w25-vmx-rip-order): 1_442 -> 1_443 */ /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 1_441 -> 1_442 */ /* Re-aim (merge-corr-w25-pmm-freedoc): 1_440 -> 1_441 */ /* Re-aim (merge-audit-vm-runloop): 1_439 -> 1_440 */
             "pub mod decl census"
         );
         let src =
@@ -359,8 +363,15 @@ mod tests {
         }
         let mine = read_anchor(SELF_RS).matches("fn defect_").count();
         assert_eq!(mine, 8, "6 defect pins + 2 self-referential needles");
-        assert_eq!(sites, 1_458 + mine /* Re-aim (merge-corr-w25-vmx-rip-order): base 1_454 -> 1_458 */ /* Re-aim (merge-corr-w25-pmm-freedoc): base 1_450 -> 1_454 */ /* Re-aim (merge-audit-vm-runloop): base 1_442 -> 1_450 */, "defect-site census drifted");
-        assert_eq!(dir_loc("kernel/src"), 174_035, "kernel/src total loc"); /* Re-aim (merge-corr-w25-pmm-freedoc): 173_897 -> 173_903 (+6 pmm.rs free() doc heal) */ /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 173_903 -> 174_007 (+104 vm.rs pending-relatch heals) */ /* Re-aim (merge-corr-w25-vmx-rip-order): 174_007 -> 174_035 (+28 vmx/vmxrun rip-order heals) */
+        assert_eq!(
+            sites,
+            1_460 + mine, /* Re-aim (merge-corr-w25-space-doors): base 1_458 -> 1_460 (+2 r_corr_w25_space_doors pin occurrences) */ /* Re-aim (merge-corr-w25-vmx-rip-order): base 1_454 -> 1_458 */ /* Re-aim (merge-corr-w25-pmm-freedoc): base 1_450 -> 1_454 */ /* Re-aim (merge-audit-vm-runloop): base 1_442 -> 1_450 */
+            "defect-site census drifted"
+        );
+        assert_eq!(dir_loc("kernel/src"), 174_754, "kernel/src total loc"); /* Re-aim (merge-corr-w25-space-doors): 174_035 -> 174_754 (+719 cap/space.rs door-arm heals, .rs-only) */
+        /* Re-aim (merge-corr-w25-pmm-freedoc): 173_897 -> 173_903 (+6 pmm.rs free() doc heal) */
+        /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 173_903 -> 174_007 (+104 vm.rs pending-relatch heals) */
+        /* Re-aim (merge-corr-w25-vmx-rip-order): 174_007 -> 174_035 (+28 vmx/vmxrun rip-order heals) */
     }
 
     /// Zero production bytes changed: the lane's authored window

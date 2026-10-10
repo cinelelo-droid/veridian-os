@@ -600,12 +600,12 @@ mod r_corr_w25_ipc_doors {
         let tracker = read_anchor(TRACKER);
         let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
         // Re-aim (corr-w25-ipc-doors): 1_221 at fork + 1 row.
-        assert_eq!(rows, 1_229, /* Re-aim (merge-corr-w25-vmx-rip-order): 1_228 -> 1_229 */ /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 1_227 -> 1_228 */ /* Re-aim (merge-corr-w25-pmm-freedoc): 1_226 -> 1_227 */ "TRACK-U `| ` row census drifted"); /* Re-aim (merge-corr-w25-ipc-pairing): 1_224 -> 1_225 */
+        assert_eq!(rows, 1_230, /* Re-aim (merge-corr-w25-space-doors): 1_229 -> 1_230 */ /* Re-aim (merge-corr-w25-vmx-rip-order): 1_228 -> 1_229 */ /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 1_227 -> 1_228 */ /* Re-aim (merge-corr-w25-pmm-freedoc): 1_226 -> 1_227 */ "TRACK-U `| ` row census drifted"); /* Re-aim (merge-corr-w25-ipc-pairing): 1_224 -> 1_225 */
  /* Re-aim (merge-audit-space-doors): 1_223 -> 1_224 */
         let lib = read_anchor(LIB_RS);
         let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
         // Re-aim (corr-w25-ipc-doors): 1_435 at fork + 1 decl.
-        assert_eq!(decls, 1_443, /* Re-aim (merge-corr-w25-vmx-rip-order): 1_442 -> 1_443 */ /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 1_441 -> 1_442 */ /* Re-aim (merge-corr-w25-pmm-freedoc): 1_440 -> 1_441 */ "pub mod decl census drifted"); /* Re-aim (merge-corr-w25-ipc-pairing): 1_438 -> 1_439 */
+        assert_eq!(decls, 1_444, /* Re-aim (merge-corr-w25-space-doors): 1_443 -> 1_444 */ /* Re-aim (merge-corr-w25-vmx-rip-order): 1_442 -> 1_443 */ /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 1_441 -> 1_442 */ /* Re-aim (merge-corr-w25-pmm-freedoc): 1_440 -> 1_441 */ "pub mod decl census drifted"); /* Re-aim (merge-corr-w25-ipc-pairing): 1_438 -> 1_439 */
  /* Re-aim (merge-audit-space-doors): 1_437 -> 1_438 */
         let src_dir = anchor_path("kernel/tests/r01a-host/src");
         let mut sites = 0usize;
@@ -624,12 +624,12 @@ mod r_corr_w25_ipc_doors {
         // Re-aim (corr-w25-ipc-doors): fork total 1_438, plus this
         // module's own count which must stay zero.
         assert_eq!(mine, 0, "own pin must carry no defect_ fn sites");
-        assert_eq!(sites, 1_466 + mine /* Re-aim (merge-corr-w25-vmx-rip-order): base 1_462 -> 1_466 */ /* Re-aim (merge-corr-w25-pmm-freedoc): base 1_458 -> 1_462 */ /* Re-aim (merge-audit-vm-runloop): base 1_450 -> 1_458 */, "defect_ site census drifted"); /* Re-aim (merge-audit-space-doors): base 1_442 -> 1_450 */
+        assert_eq!(sites, 1_468 + mine /* Re-aim (merge-corr-w25-space-doors): base 1_466 -> 1_468 */ /* Re-aim (merge-corr-w25-vmx-rip-order): base 1_462 -> 1_466 */ /* Re-aim (merge-corr-w25-pmm-freedoc): base 1_458 -> 1_462 */ /* Re-aim (merge-audit-vm-runloop): base 1_450 -> 1_458 */, "defect_ site census drifted"); /* Re-aim (merge-audit-space-doors): base 1_442 -> 1_450 */
         /* Re-aim (merge-corr-w25-ipc-doors): base 1_438 -> 1_442 */
         let loc = dir_loc(&anchor_path("kernel/src"));
         // Re-aim (corr-w25-ipc-doors): 173_897 at fork + 157 lines
         // of heals across scheduler.rs/endpoint.rs/notification.rs.
-        assert_eq!(loc, 174_035, "kernel/src dir_loc drifted"); /* Re-aim (merge-corr-w25-pmm-freedoc): 173_897 -> 173_903 (+6 pmm.rs free() doc heal) */ /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 173_903 -> 174_007 (+104 vm.rs pending-relatch heals) */ /* Re-aim (merge-corr-w25-vmx-rip-order): 174_007 -> 174_035 (+28 vmx/vmxrun rip-order heals) */
+        assert_eq!(loc, 174_754, "kernel/src dir_loc drifted"); /* Re-aim (merge-corr-w25-pmm-freedoc): 173_897 -> 173_903 (+6 pmm.rs free() doc heal) */ /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 173_903 -> 174_007 (+104 vm.rs pending-relatch heals) */ /* Re-aim (merge-corr-w25-vmx-rip-order): 174_007 -> 174_035 (+28 vmx/vmxrun rip-order heals) */ /* Re-aim (merge-corr-w25-space-doors): 174_035 -> 174_754 (+719 cap/space.rs door-arm heals, .rs-only) */
     }
 
     /// Every authored file on this lane is US-ASCII, and each line

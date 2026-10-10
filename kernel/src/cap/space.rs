@@ -2972,20 +2972,56 @@ impl CapabilitySpace {
         let root_cnode_id = root_handle.id;
         let root_cap = Capability::for_object(CapType::CNode, CapRights::ALL, root_handle);
 
-        self.insert_cap_slot(root_cnode_id, ROOT_SELF_SLOT, root_cap.clone())?;
+        // F-SD-5 (corr-w25-space-doors): the bootstrap chain commits
+        // all-or-nothing. Every `?` leg used to bail mid-sequence,
+        // leaving earlier installed caps, minted registry objects, and
+        // PMM blocks unreferenced under a dead root. The chain now
+        // records what it commits -- `armed` holds every slot already
+        // carrying a cap, `owned` every minted untyped (its PMM block,
+        // order, and registry id) -- and `rollback_bootstrap_chain`
+        // unwinds the lot before any Err returns, leaving zero
+        // observable partial state (the register_root_profile refuse
+        // idiom above, verbatim).
+        let mut armed: heapless::Vec<usize, 80> = heapless::Vec::new();
+        let mut owned: heapless::Vec<(crate::mm::address::PhysAddr, usize, u64), 80> =
+            heapless::Vec::new();
 
-        let ut_base = crate::mm::pmm::PMM
+        if let Err(err) = self.insert_cap_slot(root_cnode_id, ROOT_SELF_SLOT, root_cap.clone()) {
+            self.rollback_bootstrap_chain(root_cnode_id, &armed, &owned);
+            return Err(err);
+        }
+        let _ = armed.push(ROOT_SELF_SLOT);
+
+        let ut_base = match crate::mm::pmm::PMM
             .lock()
             .allocate(BOOTSTRAP_UNTYPED_ORDER)
-            .ok_or("failed to allocate bootstrap untyped memory")?;
+        {
+            Some(base) => base,
+            None => {
+                self.rollback_bootstrap_chain(root_cnode_id, &armed, &owned);
+                return Err("failed to allocate bootstrap untyped memory");
+            }
+        };
         let ut_size_bits = (12 + BOOTSTRAP_UNTYPED_ORDER) as u8;
-        let ut_handle = self.alloc_untyped(UntypedMemory::new_owned(
+        let ut_handle = match self.alloc_untyped(UntypedMemory::new_owned(
             ut_base,
             ut_size_bits,
             BOOTSTRAP_UNTYPED_ORDER as u8,
-        ))?;
+        )) {
+            Ok(handle) => handle,
+            Err(err) => {
+                let _ = crate::mm::pmm::PMM.lock().free(ut_base, BOOTSTRAP_UNTYPED_ORDER);
+                self.rollback_bootstrap_chain(root_cnode_id, &armed, &owned);
+                return Err(err);
+            }
+        };
+        let _ = owned.push((ut_base, BOOTSTRAP_UNTYPED_ORDER, ut_handle.id));
         let ut_cap = Capability::for_object(CapType::Untyped, CapRights::ALL, ut_handle);
-        self.insert_cap_slot(root_cnode_id, ROOT_UNTYPED_SLOT, ut_cap)?;
+        if let Err(err) = self.insert_cap_slot(root_cnode_id, ROOT_UNTYPED_SLOT, ut_cap) {
+            self.rollback_bootstrap_chain(root_cnode_id, &armed, &owned);
+            return Err(err);
+        }
+        let _ = armed.push(ROOT_UNTYPED_SLOT);
 
         // ADR-0005: Minimal roots stop here -- authority beyond the self
         // CNode and one bootstrap Untyped must arrive by explicit grant.
@@ -2997,19 +3033,41 @@ impl CapabilitySpace {
         // This keeps the generic bootstrap Untyped available for endpoints,
         // CNodes, TCBs, and loader-owned objects without requiring a PMM block
         // larger than the current 4 MiB buddy maximum.
-        let frame_ut_base = crate::mm::pmm::PMM
+        let frame_ut_base = match crate::mm::pmm::PMM
             .lock()
             .allocate(FRAME_UNTYPED_ORDER)
-            .ok_or("failed to allocate frame untyped memory")?;
+        {
+            Some(base) => base,
+            None => {
+                self.rollback_bootstrap_chain(root_cnode_id, &armed, &owned);
+                return Err("failed to allocate frame untyped memory");
+            }
+        };
         let frame_ut_size_bits = (12 + FRAME_UNTYPED_ORDER) as u8;
-        let frame_ut_handle = self.alloc_untyped(UntypedMemory::new_owned(
+        let frame_ut_handle = match self.alloc_untyped(UntypedMemory::new_owned(
             frame_ut_base,
             frame_ut_size_bits,
             FRAME_UNTYPED_ORDER as u8,
-        ))?;
+        )) {
+            Ok(handle) => handle,
+            Err(err) => {
+                let _ = crate::mm::pmm::PMM
+                    .lock()
+                    .free(frame_ut_base, FRAME_UNTYPED_ORDER);
+                self.rollback_bootstrap_chain(root_cnode_id, &armed, &owned);
+                return Err(err);
+            }
+        };
+        let _ = owned.push((frame_ut_base, FRAME_UNTYPED_ORDER, frame_ut_handle.id));
         let frame_ut_cap =
             Capability::for_object(CapType::Untyped, CapRights::ALL, frame_ut_handle);
-        self.insert_cap_slot(root_cnode_id, ROOT_FRAME_UNTYPED_SLOT, frame_ut_cap)?;
+        if let Err(err) =
+            self.insert_cap_slot(root_cnode_id, ROOT_FRAME_UNTYPED_SLOT, frame_ut_cap)
+        {
+            self.rollback_bootstrap_chain(root_cnode_id, &armed, &owned);
+            return Err(err);
+        }
+        let _ = armed.push(ROOT_FRAME_UNTYPED_SLOT);
 
         // ADR-0005 memory-grant pool: buddy-safe 4 MiB untypeds the
         // loader uses to pre-provision child heaps, worker stacks, and
@@ -3029,27 +3087,53 @@ impl CapabilitySpace {
                 );
                 break;
             };
-            let handle = self.alloc_untyped(UntypedMemory::new_owned(
+            let handle = match self.alloc_untyped(UntypedMemory::new_owned(
                 base,
                 frame_ut_size_bits,
                 FRAME_UNTYPED_ORDER as u8,
-            ))?;
+            )) {
+                Ok(handle) => handle,
+                Err(err) => {
+                    let _ = crate::mm::pmm::PMM.lock().free(base, FRAME_UNTYPED_ORDER);
+                    self.rollback_bootstrap_chain(root_cnode_id, &armed, &owned);
+                    return Err(err);
+                }
+            };
+            let _ = owned.push((base, FRAME_UNTYPED_ORDER, handle.id));
             let cap = Capability::for_object(CapType::Untyped, CapRights::ALL, handle);
-            self.insert_cap_slot(root_cnode_id, slot as usize, cap)?;
+            if let Err(err) = self.insert_cap_slot(root_cnode_id, slot as usize, cap) {
+                self.rollback_bootstrap_chain(root_cnode_id, &armed, &owned);
+                return Err(err);
+            }
+            let _ = armed.push(slot as usize);
             carved += 1;
         }
 
         // Insert global IoPort capability (allows ports 0..65535)
         let ioport_cap = Capability::new(CapType::IoPort, CapRights::ALL, 0xFFFF0000u64);
-        self.insert_cap_slot(root_cnode_id, ROOT_IOPORT_SLOT, ioport_cap)?;
+        if let Err(err) = self.insert_cap_slot(root_cnode_id, ROOT_IOPORT_SLOT, ioport_cap) {
+            self.rollback_bootstrap_chain(root_cnode_id, &armed, &owned);
+            return Err(err);
+        }
+        let _ = armed.push(ROOT_IOPORT_SLOT);
 
         // Insert global Interrupt capability (allows IRQs 0..255)
         let interrupt_cap = Capability::new(CapType::Interrupt, CapRights::ALL, 0xFF0000u64);
-        self.insert_cap_slot(root_cnode_id, ROOT_INTERRUPT_SLOT, interrupt_cap)?;
+        if let Err(err) =
+            self.insert_cap_slot(root_cnode_id, ROOT_INTERRUPT_SLOT, interrupt_cap)
+        {
+            self.rollback_bootstrap_chain(root_cnode_id, &armed, &owned);
+            return Err(err);
+        }
+        let _ = armed.push(ROOT_INTERRUPT_SLOT);
 
         // Insert global Policy manager capability
         let policy_cap = Capability::new(CapType::Policy, CapRights::ALL, 0);
-        self.insert_cap_slot(root_cnode_id, ROOT_POLICY_SLOT, policy_cap)?;
+        if let Err(err) = self.insert_cap_slot(root_cnode_id, ROOT_POLICY_SLOT, policy_cap) {
+            self.rollback_bootstrap_chain(root_cnode_id, &armed, &owned);
+            return Err(err);
+        }
+        let _ = armed.push(ROOT_POLICY_SLOT);
 
         // Expose a Reserved/MMIO physical region as Untyped at slot 20
         let mut found_reserved = false;
@@ -3178,6 +3262,37 @@ impl CapabilitySpace {
         }
 
         Ok(root_cap)
+    }
+
+    /// F-SD-5 helper (corr-w25-space-doors): unwind
+    /// `create_root_cspace`'s bootstrap chain after a mid-sequence
+    /// refuse. `armed` names every slot already carrying a cap --
+    /// revoked in reverse so the CDT edge goes with the cap; `owned`
+    /// names every minted untyped -- its registry slot clears and its
+    /// PMM block returns to the buddy (generations stay burned, never
+    /// rolled back); the root CNode slot itself clears last. The
+    /// caller's `armed`/`owned` vecs are consulted by shared
+    /// reference -- nothing the unwind frees can out-reference what
+    /// stays.
+    fn rollback_bootstrap_chain(
+        &mut self,
+        root_cnode_id: u64,
+        armed: &[usize],
+        owned: &[(crate::mm::address::PhysAddr, usize, u64)],
+    ) {
+        for &slot in armed.iter().rev() {
+            let _ = self.revoke_cap_in_slot(root_cnode_id, slot as u64);
+        }
+        for &(base, order, ut_id) in owned.iter() {
+            self.untypeds[(ut_id - 1) as usize].object = None;
+            if let Err(err) = crate::mm::pmm::PMM.lock().free(base, order) {
+                crate::serial_println!(
+                    "[CAP] bootstrap rollback residue: pmm free {err:?} at {:#x}",
+                    base.as_u64()
+                );
+            }
+        }
+        self.cnodes[(root_cnode_id - 1) as usize].object = None;
     }
 
     /// F-20-2: the root and source arguments are generation-exact
@@ -4511,12 +4626,22 @@ impl CapabilitySpace {
         {
             return Err(ClaimError::CapPlumbing(err));
         }
-        let anchor = self
+        // F-SD-4 (corr-w25-space-doors): the post-install re-read used
+        // to discard the verify-vs-install skew -- a missing read-back
+        // meant the anchor never landed as verified, yet the stamped
+        // cap stayed installed and unreferenced. The miss arm now
+        // erases it before refusing, like every sibling unwind below.
+        let anchor = match self
             .cnode(caller_root.object_ref)
             .and_then(|cnode| cnode.get(anchor_slot))
-            .ok_or(ClaimError::CapPlumbing(
-                "claim anchor slot lost after install",
-            ))?;
+        {
+            Some(cap) => cap,
+            None => {
+                let err = ClaimError::CapPlumbing("claim anchor slot lost after install");
+                let _ = self.revoke_cap_in_slot(caller_root.object_ref, anchor_slot as u64);
+                return Err(err);
+            }
+        };
         let (anchor_node, anchor_gen) = (anchor.cdt_node, anchor.cdt_gen);
 
         // 10. Install -- any failure unwinds through the anchor's own
@@ -5085,12 +5210,20 @@ impl CapabilitySpace {
         // the program leg (the host harness mounts no ioapic).
         #[cfg(target_os = "none")]
         {
-            let _ = crate::arch::x86_64::ioapic::configure_irq_shaped(
+            // F-SD-6 (corr-w25-space-doors): the RTE revert result was
+            // discarded -- a failed revert leaves the vector armed
+            // behind a refused bind, so record it like the sibling
+            // unwind arms do.
+            if let Err(err) = crate::arch::x86_64::ioapic::configure_irq_shaped(
                 line,
                 (line + 32) as u8,
                 true,
                 crate::arch::x86_64::ioapic::RteShape::fixed(0),
-            );
+            ) {
+                crate::serial_println!(
+                    "[CAP] irq unwind residue: rte revert {err} at line={line}"
+                );
+            }
         }
     }
 
@@ -5414,7 +5547,15 @@ impl CapabilitySpace {
                 r
             };
             if let Err(err) = msi_insert {
-                let _ = crate::iommu::release_msi_route(&route);
+                // F-SD-6 (corr-w25-space-doors): the route-release
+                // result was discarded -- a missed release leaves the
+                // IRTE armed behind a refused bind, so record it like
+                // the sibling unwind arms do.
+                if !crate::iommu::release_msi_route(&route) {
+                    crate::serial_println!(
+                        "[CAP] msi unwind residue: route release miss at vector={vector}"
+                    );
+                }
                 crate::syscall::msi_vector_free(vector);
                 return Err(err);
             }
@@ -5436,7 +5577,11 @@ impl CapabilitySpace {
                 Ok(cap) => cap,
                 Err(err) => {
                     Self::unwind_msi_route(vector, claim_key);
-                    let _ = crate::iommu::release_msi_route(&route);
+                    if !crate::iommu::release_msi_route(&route) {
+                        crate::serial_println!(
+                            "[CAP] msi unwind residue: route release miss at vector={vector}"
+                        );
+                    }
                     crate::syscall::msi_vector_free(vector);
                     return Err(MsiBindError::CapPlumbing(err));
                 }
@@ -5451,7 +5596,11 @@ impl CapabilitySpace {
                 }
                 CDT.lock().revoke(installed.cdt_node);
                 Self::unwind_msi_route(vector, claim_key);
-                let _ = crate::iommu::release_msi_route(&route);
+                if !crate::iommu::release_msi_route(&route) {
+                    crate::serial_println!(
+                        "[CAP] msi unwind residue: route release miss at vector={vector}"
+                    );
+                }
                 crate::syscall::msi_vector_free(vector);
                 return Err(MsiBindError::CapPlumbing("MSI bind claim linkage failed"));
             }
@@ -7542,7 +7691,17 @@ impl CapabilitySpace {
                 // `unprogram_irte_for_attach` is the backstop for partial
                 // states where no assignment exists for detach to match --
                 // the lease keeps it provenance-gated (M-34-1).
-                let _ = crate::iommu::detach_and_deprogram_device(iommu_did, bdf);
+                // F-SD-6 (corr-w25-space-doors): the detach result was
+                // discarded -- a failed revert leaves the context
+                // programmed behind a refused attach, so record it
+                // like the sibling unwind arms do.
+                if let Err(detach_err) =
+                    crate::iommu::detach_and_deprogram_device(iommu_did, bdf)
+                {
+                    crate::serial_println!(
+                        "[CAP] dma attach residue: detach {detach_err:?} at bdf={bdf:?}"
+                    );
+                }
                 crate::iommu::unprogram_irte_for_attach(irte_lease);
                 // m-34-1: a released-then-failed attach parks the device
                 // in the blocked domain; the handoff entry still stamped
@@ -7578,7 +7737,17 @@ impl CapabilitySpace {
                 Ok::<(), DmaDomainError>(())
             })(domain);
             if let Err(err) = recorded {
-                let _ = crate::iommu::detach_and_deprogram_device(iommu_did, bdf);
+                // F-SD-6 (corr-w25-space-doors): the detach result was
+                // discarded -- a failed revert leaves the context
+                // programmed behind a refused commit, so record it
+                // like the sibling unwind arms do.
+                if let Err(detach_err) =
+                    crate::iommu::detach_and_deprogram_device(iommu_did, bdf)
+                {
+                    crate::serial_println!(
+                        "[CAP] dma attach residue: detach {detach_err:?} at bdf={bdf:?}"
+                    );
+                }
                 unwind_issuance(device_id, domain_token);
                 return Err(err);
             }
@@ -8063,8 +8232,11 @@ impl CapabilitySpace {
         let vm_id = vm_cap.object_ref;
         // All fallible checks before any registry/table mutation: free
         // table slot, provision the execution context (Vmcs /
-        // VmcbPage+ASID -- allocation failure leaves nothing behind), and
-        // derive the CDT child node (§1.4) up front.
+        // VmcbPage+ASID -- allocation failure leaves nothing behind).
+        // F-SD-1 (corr-w25-space-doors): the CDT child node (§1.4)
+        // derives LAST, immediately before the install -- the
+        // RegistryFull/provision/alloc arms below can no longer leak a
+        // stamped edge (the F-CLR-REV-1 mechanism on the pre-insert arms).
         let table_slot = {
             let vm = self.vm_object(vm_id).ok_or(VmmError::VmNotFound)?;
             vm.vcpu_table
@@ -8072,8 +8244,6 @@ impl CapabilitySpace {
                 .position(Option::is_none)
                 .ok_or(VmmError::VcpuTableFull)?
         };
-        let (cdt_node, cdt_gen) =
-            Self::derive_cdt_node(vm_cap.cdt_node, vm_cap.cdt_gen).map_err(VmmError::CapSpace)?;
         // Registry capacity first: a failed alloc after provisioning would
         // consume an ASID with no object to retire it.
         if !self.vcpus.iter().any(|s| s.object.is_none()) {
@@ -8108,6 +8278,19 @@ impl CapabilitySpace {
         })?;
         let vcpu_id = vcpu_handle.id;
 
+        // F-SD-1 (corr-w25-space-doors): the CDT child derives after
+        // every fallible arm above. A derive refusal frees the allocated
+        // registry object exactly like the insert arm below -- the
+        // dropped object retires the provisioned pages via Drop.
+        let (cdt_node, cdt_gen) = match Self::derive_cdt_node(vm_cap.cdt_node, vm_cap.cdt_gen)
+            .map_err(VmmError::CapSpace)
+        {
+            Ok(edge) => edge,
+            Err(err) => {
+                self.vcpus[(vcpu_id - 1) as usize].object = None;
+                return Err(err);
+            }
+        };
         // A-19-4 (§3.8): the first Vcpu cap never exceeds the Vm cap's
         // rights.
         let mut vcpu_cap = Capability::for_object(
@@ -8420,6 +8603,91 @@ impl CapabilitySpace {
         gpa_base: u64,
         len_pages: u64,
     ) -> Result<(), VmmError> {
+        // F-SD-1 (corr-w25-space-doors): the authority prologue moved
+        // into `sharedframe_derive_check` so the install sequence --
+        // alloc, THEN the CDT derive, THEN the slot insert -- sits
+        // contiguous under the door: no fallible arm stands between
+        // the stamped edge and the slot, and a derive refusal frees
+        // the allocated registry object exactly like the insert arm
+        // below (the edge names the parent cap only, so it needs no
+        // object handle). A-D1-6: on the nested leg the edge hangs
+        // off the parent window cap -- revocation of the parent
+        // window sweeps every window derived from it.
+        let (root_cnode_id, src_cap, gmem_handle, parent_handle, dest_cnode_cap) = self
+            .sharedframe_derive_check(
+                root_cnode,
+                src_cptr,
+                dest_cnode_cptr,
+                dest_slot,
+                gpa_base,
+                len_pages,
+            )?;
+        let _ = root_cnode_id;
+        let handle = self
+            .alloc_sharedframe(SharedFrameObject::new(
+                gmem_handle.id,
+                gmem_handle.generation,
+                gpa_base,
+                len_pages as u32,
+                root_cnode,
+                parent_handle,
+            ))
+            .map_err(VmmError::CapSpace)?;
+        let (cdt_node, cdt_gen) = match Self::derive_cdt_node(src_cap.cdt_node, src_cap.cdt_gen)
+            .map_err(VmmError::CapSpace)
+        {
+            Ok(edge) => edge,
+            Err(err) => {
+                self.shared_frames[(handle.id - 1) as usize].object = None;
+                return Err(err);
+            }
+        };
+        let mut sf_cap = Capability::for_object(
+            CapType::SharedFrame,
+            created_cap_rights(CapType::SharedFrame, src_cap.rights),
+            handle,
+        );
+        sf_cap.cdt_node = cdt_node;
+        sf_cap.cdt_gen = cdt_gen;
+        if let Err(err) = self
+            .insert_cap_slot(dest_cnode_cap.object_ref, dest_slot, sf_cap)
+            .map_err(VmmError::CapSpace)
+        {
+            // F-CLR-REV-1: the derived edge AND the window object minted
+            // for this derive both unwind -- the sibling doors' registry
+            // rollback shape (`shared_frames` had no rollback at all).
+            CDT.lock().revoke(cdt_node);
+            self.shared_frames[(handle.id - 1) as usize].object = None;
+            return Err(err);
+        }
+        Ok(())
+    }
+
+    /// F-SD-1 helper (corr-w25-space-doors): `sharedframe_derive`'s
+    /// authority prologue, extracted verbatim -- same checks, same
+    /// order -- so the door's install sequence stands contiguous and
+    /// every Err leg the prologue refuses sees neither a stamped edge
+    /// nor an allocated object. Returns the validated inputs the
+    /// install tail consumes: `(root cnode id, src cap, bound gmem
+    /// handle, parent window handle, dest cnode cap)`.
+    fn sharedframe_derive_check(
+        &mut self,
+        root_cnode: ObjectHandle,
+        src_cptr: u64,
+        dest_cnode_cptr: u64,
+        dest_slot: usize,
+        gpa_base: u64,
+        len_pages: u64,
+    ) -> Result<
+        (
+            u64,
+            Capability,
+            ObjectHandle,
+            Option<ObjectHandle>,
+            Capability,
+        ),
+        VmmError,
+    > {
         if !self.slot_matches_handle(CapType::CNode, root_cnode) {
             return Err(VmmError::CapSpace("CSpace root is dead or recycled"));
         }
@@ -8526,45 +8794,13 @@ impl CapabilitySpace {
             .map_err(VmmError::CapSpace)?;
         self.destination_slot_is_empty(dest_cnode_cap.object_ref, dest_slot)
             .map_err(VmmError::CapSpace)?;
-
-        // The CDT edge is derived before the registry object is
-        // stamped -- a failed edge derive refuses the door with nothing
-        // committed (the edge names the parent cap only, so it needs
-        // no object handle). A-D1-6: on the nested leg the edge hangs
-        // off the parent window cap -- revocation of the parent window
-        // sweeps every window derived from it.
-        let (cdt_node, cdt_gen) = Self::derive_cdt_node(src_cap.cdt_node, src_cap.cdt_gen)
-            .map_err(VmmError::CapSpace)?;
-
-        let handle = self
-            .alloc_sharedframe(SharedFrameObject::new(
-                gmem_handle.id,
-                gmem_handle.generation,
-                gpa_base,
-                len_pages as u32,
-                root_cnode,
-                parent_handle,
-            ))
-            .map_err(VmmError::CapSpace)?;
-        let mut sf_cap = Capability::for_object(
-            CapType::SharedFrame,
-            created_cap_rights(CapType::SharedFrame, src_cap.rights),
-            handle,
-        );
-        sf_cap.cdt_node = cdt_node;
-        sf_cap.cdt_gen = cdt_gen;
-        if let Err(err) = self
-            .insert_cap_slot(dest_cnode_cap.object_ref, dest_slot, sf_cap)
-            .map_err(VmmError::CapSpace)
-        {
-            // F-CLR-REV-1: the derived edge AND the window object minted
-            // for this derive both unwind -- the sibling doors' registry
-            // rollback shape (`shared_frames` had no rollback at all).
-            CDT.lock().revoke(cdt_node);
-            self.shared_frames[(handle.id - 1) as usize].object = None;
-            return Err(err);
-        }
-        Ok(())
+        Ok((
+            root_cnode_id,
+            src_cap,
+            gmem_handle,
+            parent_handle,
+            dest_cnode_cap,
+        ))
     }
 
     /// A-D1-1 `SYS_SHAREDFRAME_MAP` -- install one page of the window into
@@ -9111,14 +9347,29 @@ impl CapabilitySpace {
                                 Err(_) => break,
                             }
                         }
-                        // A half-planted range is drained
-                        // best-effort -- nothing stays mapped
-                        // unrecorded.
-                        let _ = crate::iommu::unmap_domain_iova(
+                        // A half-planted range is drained -- a real
+                        // drain failure is named, never discarded
+                        // (F-SD-2, corr-w25-space-doors): the refuse
+                        // below returns Err either way, so the residue
+                        // print is the disclosure channel for a zombie
+                        // row (the F-DMA-4 error classification
+                        // verbatim; the claim row never commits on this
+                        // arm, so there is no ledger row to keep
+                        // drain-pending).
+                        match crate::iommu::unmap_domain_iova(
                             did,
                             crate::iommu::Iova(gpa),
                             leaf_size,
-                        );
+                        ) {
+                            Ok(_)
+                            | Err(crate::iommu::IommuError::UnsupportedMapping)
+                            | Err(crate::iommu::IommuError::DomainNotFound) => {}
+                            Err(err) => {
+                                crate::serial_println!(
+                                    "[CAP] sharedframe_map slpt drain residue: {err:?} at iova={gpa:#x}"
+                                );
+                            }
+                        }
                         false
                     })
                     .unwrap_or(false);
@@ -9200,18 +9451,39 @@ impl CapabilitySpace {
                                 Err(_) => break,
                             }
                         }
-                        // A half-planted pair is drained best-effort --
-                        // nothing stays recorded without its twin.
-                        let _ = crate::iommu::unmap_domain_fl(
+                        // A half-planted pair is drained -- both twins,
+                        // each result classified and named (F-SD-2,
+                        // corr-w25-space-doors): a live row beside a
+                        // refused claim prints residue rather than
+                        // absorbing the failure.
+                        match crate::iommu::unmap_domain_fl(
                             did,
                             crate::iommu::Gpa(gpa),
                             leaf_size,
-                        );
-                        let _ = crate::iommu::unmap_domain_iova(
+                        ) {
+                            Ok(_)
+                            | Err(crate::iommu::IommuError::UnsupportedMapping)
+                            | Err(crate::iommu::IommuError::DomainNotFound) => {}
+                            Err(err) => {
+                                crate::serial_println!(
+                                    "[CAP] sharedframe_map fl drain residue: {err:?} at gpa={gpa:#x}"
+                                );
+                            }
+                        }
+                        match crate::iommu::unmap_domain_iova(
                             did,
                             crate::iommu::Iova(gpa),
                             leaf_size,
-                        );
+                        ) {
+                            Ok(_)
+                            | Err(crate::iommu::IommuError::UnsupportedMapping)
+                            | Err(crate::iommu::IommuError::DomainNotFound) => {}
+                            Err(err) => {
+                                crate::serial_println!(
+                                    "[CAP] sharedframe_map slpt drain residue: {err:?} at iova={gpa:#x}"
+                                );
+                            }
+                        }
                         false
                     })
                     .unwrap_or(false);
@@ -9293,11 +9565,24 @@ impl CapabilitySpace {
                         .dma_domain_object(domain_handle.id)
                         .and_then(|d| d.iommu_domain)
                     {
-                        let _ = crate::iommu::unmap_domain_iova(
+                        // F-SD-2 (corr-w25-space-doors): the drain
+                        // result is classified and named -- a failed
+                        // drain leaves a live row the ledger never
+                        // recorded, which must print, not absorb.
+                        match crate::iommu::unmap_domain_iova(
                             crate::iommu::DmaDomainId(did),
                             crate::iommu::Iova(gpa),
                             leaf_size,
-                        );
+                        ) {
+                            Ok(_)
+                            | Err(crate::iommu::IommuError::UnsupportedMapping)
+                            | Err(crate::iommu::IommuError::DomainNotFound) => {}
+                            Err(err) => {
+                                crate::serial_println!(
+                                    "[CAP] sharedframe_map slpt drain residue: {err:?} at iova={gpa:#x}"
+                                );
+                            }
+                        }
                     }
                 }
                 // w9-iommu-nested-shadow: the FL twin drains on the same
@@ -9309,11 +9594,20 @@ impl CapabilitySpace {
                         .dma_domain_object(domain_handle.id)
                         .and_then(|d| d.iommu_domain)
                     {
-                        let _ = crate::iommu::unmap_domain_fl(
+                        match crate::iommu::unmap_domain_fl(
                             crate::iommu::DmaDomainId(did),
                             crate::iommu::Gpa(gpa),
                             leaf_size,
-                        );
+                        ) {
+                            Ok(_)
+                            | Err(crate::iommu::IommuError::UnsupportedMapping)
+                            | Err(crate::iommu::IommuError::DomainNotFound) => {}
+                            Err(err) => {
+                                crate::serial_println!(
+                                    "[CAP] sharedframe_map fl drain residue: {err:?} at gpa={gpa:#x}"
+                                );
+                            }
+                        }
                     }
                 }
                 return Err(VmmError::InvalidMapping(
@@ -10612,6 +10906,16 @@ impl CapabilitySpace {
                 })
                 .unwrap_or((false, None));
             let _ = (row_found, stamped_did);
+            // F-SD-3 (corr-w25-space-doors): the ledger row restamped
+            // to the widened word BEFORE the hardware twins moved --
+            // a leg that cannot complete restores the OLD word on the
+            // ledger row and the install mirror, so the mid-window
+            // restamp never out-grants the row a device actually
+            // carries. `moved` latches off on the first failed leg; a
+            // later leg then maintains the OLD word (`eff_perms`) so
+            // both twins agree with the row.
+            #[allow(unused_mut)]
+            let mut moved = row_found;
             #[cfg(all(feature = "iommu-program", not(test)))]
             if row_found {
                 if let Some(did) = stamped_did {
@@ -10631,37 +10935,121 @@ impl CapabilitySpace {
                         // ledger row, and the re-plant lands in the
                         // same hold so a device never observes a
                         // widened row the ledger does not carry.
-                        let _ = crate::iommu::unmap_domain_iova(
+                        // F-SD-3: a refused drain keeps the ledger's
+                        // OLD word; a refused re-plant restores the
+                        // old word and best-effort re-plants the old
+                        // tuple -- record, ledger, and twin never
+                        // straddle.
+                        let drained = match crate::iommu::unmap_domain_iova(
                             did,
                             crate::iommu::Iova(old_row.iova),
                             old_row.len,
-                        );
-                        if let Some(hpa) = self
-                            .frame_object_at(m.frame)
-                            .map(|f| f.phys_base().as_u64())
-                        {
-                            for member in members.iter().flatten() {
-                                match crate::iommu::map_domain_iova(
-                                    unpack_dma_device_bdf(*member),
-                                    did,
-                                    crate::iommu::Iova(old_row.iova),
-                                    crate::iommu::Hpa(hpa),
-                                    old_row.len,
-                                    crate::iommu::DmaPerms {
-                                        read: (new_row_perms
-                                            & crate::dma_domain::DMA_PERM_READ)
-                                            != 0,
-                                        write: (new_row_perms
-                                            & crate::dma_domain::DMA_PERM_WRITE)
-                                            != 0,
-                                    },
-                                ) {
-                                    Ok(()) => break,
-                                    Err(crate::iommu::IommuError::PermissionDenied) => {
-                                        continue
+                        ) {
+                            Ok(_)
+                            | Err(crate::iommu::IommuError::UnsupportedMapping)
+                            | Err(crate::iommu::IommuError::DomainNotFound) => true,
+                            Err(err) => {
+                                crate::serial_println!(
+                                    "[CAP] dma widen residue: slpt drain {err:?} at iova={:#x}",
+                                    old_row.iova
+                                );
+                                false
+                            }
+                        };
+                        if !drained {
+                            self.restore_shared_dma_word(
+                                sf_id,
+                                domain_handle,
+                                m,
+                                m.map_flags,
+                                old_row,
+                            );
+                            moved = false;
+                        } else {
+                            let mut plant_failed = false;
+                            if let Some(hpa) = self
+                                .frame_object_at(m.frame)
+                                .map(|f| f.phys_base().as_u64())
+                            {
+                                for member in members.iter().flatten() {
+                                    match crate::iommu::map_domain_iova(
+                                        unpack_dma_device_bdf(*member),
+                                        did,
+                                        crate::iommu::Iova(old_row.iova),
+                                        crate::iommu::Hpa(hpa),
+                                        old_row.len,
+                                        crate::iommu::DmaPerms {
+                                            read: (new_row_perms
+                                                & crate::dma_domain::DMA_PERM_READ)
+                                                != 0,
+                                            write: (new_row_perms
+                                                & crate::dma_domain::DMA_PERM_WRITE)
+                                                != 0,
+                                        },
+                                    ) {
+                                        Ok(()) => break,
+                                        Err(crate::iommu::IommuError::PermissionDenied) => {
+                                            continue
+                                        }
+                                        Err(err) => {
+                                            crate::serial_println!(
+                                                "[CAP] dma widen residue: slpt replant {err:?} at iova={:#x}",
+                                                old_row.iova
+                                            );
+                                            plant_failed = true;
+                                            break;
+                                        }
                                     }
-                                    Err(_) => break,
                                 }
+                            }
+                            if plant_failed {
+                                self.restore_shared_dma_word(
+                                    sf_id,
+                                    domain_handle,
+                                    m,
+                                    m.map_flags,
+                                    old_row,
+                                );
+                                // The drain landed but the widened
+                                // re-plant did not -- best-effort
+                                // re-plant the OLD word through the
+                                // recorded device-set so the twin
+                                // agrees with the restored row.
+                                if let Some(hpa) = self
+                                    .frame_object_at(m.frame)
+                                    .map(|f| f.phys_base().as_u64())
+                                {
+                                    for member in members.iter().flatten() {
+                                        match crate::iommu::map_domain_iova(
+                                            unpack_dma_device_bdf(*member),
+                                            did,
+                                            crate::iommu::Iova(old_row.iova),
+                                            crate::iommu::Hpa(hpa),
+                                            old_row.len,
+                                            crate::iommu::DmaPerms {
+                                                read: (old_row.perms
+                                                    & crate::dma_domain::DMA_PERM_READ)
+                                                    != 0,
+                                                write: (old_row.perms
+                                                    & crate::dma_domain::DMA_PERM_WRITE)
+                                                    != 0,
+                                            },
+                                        ) {
+                                            Ok(()) => break,
+                                            Err(crate::iommu::IommuError::PermissionDenied) => {
+                                                continue
+                                            }
+                                            Err(err) => {
+                                                crate::serial_println!(
+                                                    "[CAP] dma widen residue: slpt restore {err:?} at iova={:#x}",
+                                                    old_row.iova
+                                                );
+                                                break;
+                                            }
+                                        }
+                                    }
+                                }
+                                moved = false;
                             }
                         }
                     }
@@ -10688,12 +11076,43 @@ impl CapabilitySpace {
                         .map(|sf| sf.dma_programmed_devices())
                         .unwrap_or([None; MAX_DMA_PROGRAMMED_DEVICES]);
                     if members.iter().any(|member| member.is_some()) {
-                        let _ = crate::iommu::unmap_domain_fl(
+                        // F-SD-3: the word this leg maintains -- the
+                        // widened word only while every earlier leg
+                        // moved; after a failed leg the FL twin keeps
+                        // (or returns to) the OLD word so both twins
+                        // agree with the row.
+                        let eff_perms = if moved {
+                            new_row_perms
+                        } else {
+                            old_row.perms
+                        };
+                        let drained = match crate::iommu::unmap_domain_fl(
                             did,
                             crate::iommu::Gpa(old_row.iova),
                             old_row.len,
-                        );
-                        if crate::iommu::domain_fl_capable(did) {
+                        ) {
+                            Ok(_)
+                            | Err(crate::iommu::IommuError::UnsupportedMapping)
+                            | Err(crate::iommu::IommuError::DomainNotFound) => true,
+                            Err(err) => {
+                                crate::serial_println!(
+                                    "[CAP] dma widen residue: fl drain {err:?} at gpa={:#x}",
+                                    old_row.iova
+                                );
+                                false
+                            }
+                        };
+                        if !drained {
+                            self.restore_shared_dma_word(
+                                sf_id,
+                                domain_handle,
+                                m,
+                                m.map_flags,
+                                old_row,
+                            );
+                            moved = false;
+                        } else if crate::iommu::domain_fl_capable(did) {
+                            let mut plant_failed = false;
                             for member in members.iter().flatten() {
                                 match crate::iommu::map_domain_fl(
                                     unpack_dma_device_bdf(*member),
@@ -10702,10 +11121,10 @@ impl CapabilitySpace {
                                     crate::iommu::Gpa(old_row.iova),
                                     old_row.len,
                                     crate::iommu::DmaPerms {
-                                        read: (new_row_perms
+                                        read: (eff_perms
                                             & crate::dma_domain::DMA_PERM_READ)
                                             != 0,
-                                        write: (new_row_perms
+                                        write: (eff_perms
                                             & crate::dma_domain::DMA_PERM_WRITE)
                                             != 0,
                                     },
@@ -10714,14 +11133,101 @@ impl CapabilitySpace {
                                     Err(crate::iommu::IommuError::PermissionDenied) => {
                                         continue
                                     }
-                                    Err(_) => break,
+                                    Err(err) => {
+                                        crate::serial_println!(
+                                            "[CAP] dma widen residue: fl replant {err:?} at gpa={:#x}",
+                                            old_row.iova
+                                        );
+                                        plant_failed = true;
+                                        break;
+                                    }
+                                }
+                            }
+                            if plant_failed {
+                                self.restore_shared_dma_word(
+                                    sf_id,
+                                    domain_handle,
+                                    m,
+                                    m.map_flags,
+                                    old_row,
+                                );
+                                moved = false;
+                                // Re-plant the OLD word on the FL
+                                // twin -- and on the SLPT twin, which
+                                // may have planted the widened word
+                                // before this leg refused.
+                                if crate::iommu::domain_fl_capable(did) {
+                                    for member in members.iter().flatten() {
+                                        match crate::iommu::map_domain_fl(
+                                            unpack_dma_device_bdf(*member),
+                                            did,
+                                            crate::iommu::Gva(m.user_vaddr),
+                                            crate::iommu::Gpa(old_row.iova),
+                                            old_row.len,
+                                            crate::iommu::DmaPerms {
+                                                read: (old_row.perms
+                                                    & crate::dma_domain::DMA_PERM_READ)
+                                                    != 0,
+                                                write: (old_row.perms
+                                                    & crate::dma_domain::DMA_PERM_WRITE)
+                                                    != 0,
+                                            },
+                                        ) {
+                                            Ok(()) => break,
+                                            Err(crate::iommu::IommuError::PermissionDenied) => {
+                                                continue
+                                            }
+                                            Err(err) => {
+                                                crate::serial_println!(
+                                                    "[CAP] dma widen residue: fl restore {err:?} at gpa={:#x}",
+                                                    old_row.iova
+                                                );
+                                                break;
+                                            }
+                                        }
+                                    }
+                                }
+                                #[cfg(all(feature = "iommu-program", not(test)))]
+                                if let Some(hpa) = self
+                                    .frame_object_at(m.frame)
+                                    .map(|f| f.phys_base().as_u64())
+                                {
+                                    for member in members.iter().flatten() {
+                                        match crate::iommu::map_domain_iova(
+                                            unpack_dma_device_bdf(*member),
+                                            did,
+                                            crate::iommu::Iova(old_row.iova),
+                                            crate::iommu::Hpa(hpa),
+                                            old_row.len,
+                                            crate::iommu::DmaPerms {
+                                                read: (old_row.perms
+                                                    & crate::dma_domain::DMA_PERM_READ)
+                                                    != 0,
+                                                write: (old_row.perms
+                                                    & crate::dma_domain::DMA_PERM_WRITE)
+                                                    != 0,
+                                            },
+                                        ) {
+                                            Ok(()) => break,
+                                            Err(crate::iommu::IommuError::PermissionDenied) => {
+                                                continue
+                                            }
+                                            Err(err) => {
+                                                crate::serial_println!(
+                                                    "[CAP] dma widen residue: slpt restore {err:?} at iova={:#x}",
+                                                    old_row.iova
+                                                );
+                                                break;
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
                 }
             }
-            if row_found {
+            if row_found && moved {
                 replanted += 1;
             }
         }
@@ -11673,6 +12179,41 @@ impl CapabilitySpace {
     /// row never re-widens; a `0` result was already drained (row +
     /// record + twin) by the caller's drop leg, so the helper never
     /// re-plants a removed grant.
+    /// F-SD-3 helper (corr-w25-space-doors): restore a restamped claim
+    /// row and its install mirror to the word the hardware twin
+    /// actually carries. `sharedframe_dma_widen` and
+    /// `narrow_shared_dma_claim` restamp the ledger row (and the
+    /// install's `SharedDmaInstall` mirror) BEFORE the drain/replant
+    /// legs run; a leg that cannot complete calls this so the row and
+    /// the mirror restate the OLD word -- record, ledger, and twin
+    /// never straddle. `lookup_flags` is the install record's CURRENT
+    /// `map_flags` word (`m.map_flags` mid-widen, `new_flags`
+    /// mid-narrow, since the caller re-keys the record first) -- the
+    /// perms update keys on the tuple the record already carries.
+    /// Compiled exactly when at least one hardware leg exists.
+    #[cfg(any(feature = "iommu-program", test))]
+    fn restore_shared_dma_word(
+        &mut self,
+        sf_id: u64,
+        domain_handle: ObjectHandle,
+        install: SharedInstall,
+        lookup_flags: u64,
+        old_row: crate::dma_domain::DmaMapping,
+    ) {
+        if let Some(domain) = self.dma_domain_object_mut(domain_handle.id) {
+            if let Some(row) = domain.mappings.iter_mut().find(|row| {
+                row.iova == old_row.iova
+                    && row.len == old_row.len
+                    && row.frame_ref == old_row.frame_ref
+            }) {
+                row.perms = old_row.perms;
+            }
+        }
+        if let Some(sf) = self.sharedframe_object_mut(sf_id) {
+            sf.update_install_dma_perms(install, lookup_flags, old_row.perms);
+        }
+    }
+
     fn narrow_shared_dma_claim(&mut self, sf_id: u64, m: SharedInstall, new_flags: u64) {
         let Some(dma) = m.dma else { return };
         // The twin mirrors the install's own rights word, not the
@@ -11726,6 +12267,14 @@ impl CapabilitySpace {
         // closed verbatim. Every recorded member failing leaves the
         // row drained (the detached case verbatim).
         let _ = stamped_did;
+        // F-SD-3 (corr-w25-space-doors): the claim row and the install
+        // mirror restamped to the narrowed word BEFORE the twins moved
+        // -- a leg that cannot complete restores the OLD word on both
+        // (`restore_shared_dma_word`), and `moved` latches off so a
+        // later leg maintains the OLD word (`eff_perms`): record,
+        // ledger, and twin never straddle.
+        #[allow(unused)]
+        let mut moved = true;
         #[cfg(all(feature = "iommu-program", not(test)))]
         if let Some(did) = stamped_did {
             let members = self
@@ -11734,31 +12283,100 @@ impl CapabilitySpace {
                 .unwrap_or([None; MAX_DMA_PROGRAMMED_DEVICES]);
             if members.iter().any(|member| member.is_some()) {
                 let did = crate::iommu::DmaDomainId(did);
-                let _ = crate::iommu::unmap_domain_iova(
+                let drained = match crate::iommu::unmap_domain_iova(
                     did,
                     crate::iommu::Iova(dma.mapping.iova),
                     dma.mapping.len,
-                );
-                if let Some(hpa) = self
-                    .frame_object_at(m.frame)
-                    .map(|f| f.phys_base().as_u64())
-                {
-                    for member in members.iter().flatten() {
-                        match crate::iommu::map_domain_iova(
-                            unpack_dma_device_bdf(*member),
-                            did,
-                            crate::iommu::Iova(dma.mapping.iova),
-                            crate::iommu::Hpa(hpa),
-                            dma.mapping.len,
-                            crate::iommu::DmaPerms {
-                                read: true,
-                                write: (perms & crate::dma_domain::DMA_PERM_WRITE) != 0,
-                            },
-                        ) {
-                            Ok(()) => break,
-                            Err(crate::iommu::IommuError::PermissionDenied) => continue,
-                            Err(_) => break,
+                ) {
+                    Ok(_)
+                    | Err(crate::iommu::IommuError::UnsupportedMapping)
+                    | Err(crate::iommu::IommuError::DomainNotFound) => true,
+                    Err(err) => {
+                        crate::serial_println!(
+                            "[CAP] dma narrow residue: slpt drain {err:?} at iova={:#x}",
+                            dma.mapping.iova
+                        );
+                        false
+                    }
+                };
+                if !drained {
+                    self.restore_shared_dma_word(sf_id, dma.domain, m, new_flags, dma.mapping);
+                    moved = false;
+                } else {
+                    let mut plant_failed = false;
+                    if let Some(hpa) = self
+                        .frame_object_at(m.frame)
+                        .map(|f| f.phys_base().as_u64())
+                    {
+                        for member in members.iter().flatten() {
+                            match crate::iommu::map_domain_iova(
+                                unpack_dma_device_bdf(*member),
+                                did,
+                                crate::iommu::Iova(dma.mapping.iova),
+                                crate::iommu::Hpa(hpa),
+                                dma.mapping.len,
+                                crate::iommu::DmaPerms {
+                                    read: true,
+                                    write: (perms & crate::dma_domain::DMA_PERM_WRITE) != 0,
+                                },
+                            ) {
+                                Ok(()) => break,
+                                Err(crate::iommu::IommuError::PermissionDenied) => continue,
+                                Err(err) => {
+                                    crate::serial_println!(
+                                        "[CAP] dma narrow residue: slpt replant {err:?} at iova={:#x}",
+                                        dma.mapping.iova
+                                    );
+                                    plant_failed = true;
+                                    break;
+                                }
+                            }
                         }
+                    }
+                    if plant_failed {
+                        self.restore_shared_dma_word(
+                            sf_id,
+                            dma.domain,
+                            m,
+                            new_flags,
+                            dma.mapping,
+                        );
+                        // Best-effort re-plant the OLD word through
+                        // the recorded device-set so the twin agrees
+                        // with the restored row.
+                        if let Some(hpa) = self
+                            .frame_object_at(m.frame)
+                            .map(|f| f.phys_base().as_u64())
+                        {
+                            for member in members.iter().flatten() {
+                                match crate::iommu::map_domain_iova(
+                                    unpack_dma_device_bdf(*member),
+                                    did,
+                                    crate::iommu::Iova(dma.mapping.iova),
+                                    crate::iommu::Hpa(hpa),
+                                    dma.mapping.len,
+                                    crate::iommu::DmaPerms {
+                                        read: (dma.mapping.perms
+                                            & crate::dma_domain::DMA_PERM_READ)
+                                            != 0,
+                                        write: (dma.mapping.perms
+                                            & crate::dma_domain::DMA_PERM_WRITE)
+                                            != 0,
+                                    },
+                                ) {
+                                    Ok(()) => break,
+                                    Err(crate::iommu::IommuError::PermissionDenied) => continue,
+                                    Err(err) => {
+                                        crate::serial_println!(
+                                            "[CAP] dma narrow residue: slpt restore {err:?} at iova={:#x}",
+                                            dma.mapping.iova
+                                        );
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                        moved = false;
                     }
                 }
             }
@@ -11780,12 +12398,31 @@ impl CapabilitySpace {
                 .map(|sf| sf.dma_programmed_devices())
                 .unwrap_or([None; MAX_DMA_PROGRAMMED_DEVICES]);
             if members.iter().any(|member| member.is_some()) {
-                let _ = crate::iommu::unmap_domain_fl(
+                // F-SD-3: the narrowed word only while every earlier
+                // leg moved; after a failure the FL twin keeps the OLD
+                // word so both twins agree with the restored row.
+                let eff_perms = if moved { perms } else { dma.mapping.perms };
+                let drained = match crate::iommu::unmap_domain_fl(
                     did,
                     crate::iommu::Gpa(dma.mapping.iova),
                     dma.mapping.len,
-                );
-                if crate::iommu::domain_fl_capable(did) {
+                ) {
+                    Ok(_)
+                    | Err(crate::iommu::IommuError::UnsupportedMapping)
+                    | Err(crate::iommu::IommuError::DomainNotFound) => true,
+                    Err(err) => {
+                        crate::serial_println!(
+                            "[CAP] dma narrow residue: fl drain {err:?} at gpa={:#x}",
+                            dma.mapping.iova
+                        );
+                        false
+                    }
+                };
+                if !drained {
+                    self.restore_shared_dma_word(sf_id, dma.domain, m, new_flags, dma.mapping);
+                    moved = false;
+                } else if crate::iommu::domain_fl_capable(did) {
+                    let mut plant_failed = false;
                     for member in members.iter().flatten() {
                         match crate::iommu::map_domain_fl(
                             unpack_dma_device_bdf(*member),
@@ -11795,12 +12432,94 @@ impl CapabilitySpace {
                             dma.mapping.len,
                             crate::iommu::DmaPerms {
                                 read: true,
-                                write: (perms & crate::dma_domain::DMA_PERM_WRITE) != 0,
+                                write: (eff_perms & crate::dma_domain::DMA_PERM_WRITE) != 0,
                             },
                         ) {
                             Ok(()) => break,
                             Err(crate::iommu::IommuError::PermissionDenied) => continue,
-                            Err(_) => break,
+                            Err(err) => {
+                                crate::serial_println!(
+                                    "[CAP] dma narrow residue: fl replant {err:?} at gpa={:#x}",
+                                    dma.mapping.iova
+                                );
+                                plant_failed = true;
+                                break;
+                            }
+                        }
+                    }
+                    if plant_failed {
+                        self.restore_shared_dma_word(
+                            sf_id,
+                            dma.domain,
+                            m,
+                            new_flags,
+                            dma.mapping,
+                        );
+                        moved = false;
+                        // Re-plant the OLD word on the FL twin -- and
+                        // on the SLPT twin, which may have planted the
+                        // narrowed word before this leg refused.
+                        if crate::iommu::domain_fl_capable(did) {
+                            for member in members.iter().flatten() {
+                                match crate::iommu::map_domain_fl(
+                                    unpack_dma_device_bdf(*member),
+                                    did,
+                                    crate::iommu::Gva(m.user_vaddr),
+                                    crate::iommu::Gpa(dma.mapping.iova),
+                                    dma.mapping.len,
+                                    crate::iommu::DmaPerms {
+                                        read: (dma.mapping.perms
+                                            & crate::dma_domain::DMA_PERM_READ)
+                                            != 0,
+                                        write: (dma.mapping.perms
+                                            & crate::dma_domain::DMA_PERM_WRITE)
+                                            != 0,
+                                    },
+                                ) {
+                                    Ok(()) => break,
+                                    Err(crate::iommu::IommuError::PermissionDenied) => continue,
+                                    Err(err) => {
+                                        crate::serial_println!(
+                                            "[CAP] dma narrow residue: fl restore {err:?} at gpa={:#x}",
+                                            dma.mapping.iova
+                                        );
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                        #[cfg(all(feature = "iommu-program", not(test)))]
+                        if let Some(hpa) = self
+                            .frame_object_at(m.frame)
+                            .map(|f| f.phys_base().as_u64())
+                        {
+                            for member in members.iter().flatten() {
+                                match crate::iommu::map_domain_iova(
+                                    unpack_dma_device_bdf(*member),
+                                    did,
+                                    crate::iommu::Iova(dma.mapping.iova),
+                                    crate::iommu::Hpa(hpa),
+                                    dma.mapping.len,
+                                    crate::iommu::DmaPerms {
+                                        read: (dma.mapping.perms
+                                            & crate::dma_domain::DMA_PERM_READ)
+                                            != 0,
+                                        write: (dma.mapping.perms
+                                            & crate::dma_domain::DMA_PERM_WRITE)
+                                            != 0,
+                                    },
+                                ) {
+                                    Ok(()) => break,
+                                    Err(crate::iommu::IommuError::PermissionDenied) => continue,
+                                    Err(err) => {
+                                        crate::serial_println!(
+                                            "[CAP] dma narrow residue: slpt restore {err:?} at iova={:#x}",
+                                            dma.mapping.iova
+                                        );
+                                        break;
+                                    }
+                                }
+                            }
                         }
                     }
                 }

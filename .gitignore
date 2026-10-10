@@ -3595,3 +3595,11 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/corr-w25-vmx-rip-order/**/*.txt
 # corr-w25-vmx-rip-order sidecar rides kernel/logs/
 !kernel/logs/solo-integration/corr-w25-vmx-rip-order.cmd.txt
+
+# corr-w25-space-doors evidence rides kernel/logs/
+!kernel/logs/corr-w25-space-doors/**/*.{log,txt}
+!kernel/logs/corr-w25-space-doors/**/*.log
+!kernel/logs/corr-w25-space-doors/**/*.txt
+# corr-w25-space-doors sidecar rides kernel/logs/
+# solo-integration/ (bare filename negation)
+!kernel/logs/solo-integration/corr-w25-space-doors.cmd.txt

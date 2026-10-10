@@ -1,0 +1,2 @@
+corr-w25-space-doors own pins
+== cargo test --lib r_corr_w25_space_doors (committed-state run; see suite.log) ==

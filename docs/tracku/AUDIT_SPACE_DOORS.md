@@ -387,3 +387,23 @@ than reproduced.
 * US-ASCII check on all authored files
 * Verbatim tails in `kernel/logs/solo-integration/audit-space-doors.cmd.txt`;
   evidence in `kernel/logs/audit-space-doors/`.
+
+## Corrective addendum (corr-w25-space-doors)
+
+All six findings healed on branch `corr/w25-space-doors` (PR to
+`wave1/integration`; heals narrated in `docs/tracku/CORR_W25_SPACE_DOORS.md`).
+
+| Finding | Status | Defect pin |
+| --- | --- | --- |
+| F-SD-1 | CLOSED | `defect_sd1_pre_insert_arms_leak_stamped_edge` |
+| F-SD-2 | CLOSED | `defect_sd2_map_refuse_drains_discard` |
+| F-SD-3 | CLOSED | `defect_sd3_widen_narrow_drains_absorb` |
+| F-SD-4 | CLOSED | `defect_sd4_anchor_get_arm_skips_rollback` |
+| F-SD-5 | CLOSED | `defect_sd5_root_cspace_orphans_earlier_allocs` |
+| F-SD-6 | CLOSED | `defect_sd6_unwind_legs_discard_reverts` |
+
+Expected-red pins at the corr merge: `defective_sites_verbatim_at_pin`
+(the pin-time snapshot of the defective literals -- they no longer
+exist), `lexical_spine_recount` and `census_re_derived_at_pin_point`
+(live census cells -- the integrator re-aims them at the union head).
+Frozen pin file untouched; see `docs/tracku/CORR_W25_SPACE_DOORS.md`.
