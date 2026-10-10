@@ -12204,6 +12204,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (cnode-gates-d1-rev-1): review pin file admitted sorted.
         "r_rev_cnode_gates_d1",
         "r_rev_corr_cap_lifecycle_rev", /* Re-aim (rev-corr-cap-lifecycle-rev): corr-review pin mod admitted sorted */
+        "r_rev_corr_ipc_pairing", /* Re-aim (rev-corr-ipc-pairing): corr-review pin mod admitted sorted */
         "r_rev_corr_pmm_cdt", /* Re-aim (rev-corr-pmm-cdt): corr-review pin mod admitted sorted */
         "r_rev_corr_vmx_ws", /* Re-aim (rev-corr-vmx-ws): rev-of-corr pin mod admitted sorted */
         "r_rev_door3_1", /* Re-aim (rev-door-3-1): review pin file admitted sorted */
@@ -13384,6 +13385,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-fix-ipc-threads |", /* Re-aim (rev-fix-ipc-threads): review ledger row admitted (pair-adjacent to the impl row) */
         "| corr-w25-ipc-doors |", /* Re-aim (corr-w25-ipc-doors): corr ledger row admitted (pair-adjacent to the rev row) */
         "| corr-w25-ipc-pairing |", /* Re-aim (corr-w25-ipc-pairing): corr ledger row admitted (pair-adjacent to the rev row) */
+        "| rev-corr-ipc-pairing |", /* Re-aim (rev-corr-ipc-pairing): corr-review ledger row admitted (pair-adjacent to the corr row) */
         "| fix-irq-ipi |", /* Re-aim (fix-irq-ipi): this lane's ledger row admitted sorted */
         "| rev-w25-fix-irq-ipi |", /* Re-aim (rev-w25-fix-irq-ipi): review ledger row admitted (pair-adjacent to the impl row) */
         "| corr-w25-fix-irq-ipi-rev |", /* Re-aim (corr-w25-fix-irq-ipi-rev): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -30831,3 +30833,14 @@ pub mod r_corr_w25_space_doors;
 // successor_admits hatch.
 /* Re-aim (rev-corr-cap-lifecycle-rev): this lane's END decl */
 pub mod r_rev_corr_cap_lifecycle_rev;
+// Lane rev-corr-ipc-pairing: hostile record-only re-verification
+// of the corr-w25-ipc-pairing merge 95dfc054d (PR #809) healing
+// F-ITA-REV-1 + F-IT-REV-1/2/4 -- verdict SOUND 0c/0M/0m/0n, zero
+// new findings (clean-records ledger note). Review doc
+// docs/tracku/REV_CORR_IPC_PAIRING.md; sidecar
+// kernel/logs/solo-integration/rev-corr-ipc-pairing.cmd.txt;
+// evidence kernel/logs/rev-corr-ipc-pairing/; TRACK-U +1 END row
+// | rev-corr-ipc-pairing |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (rev-corr-ipc-pairing): this lane's END decl */
+pub mod r_rev_corr_ipc_pairing;

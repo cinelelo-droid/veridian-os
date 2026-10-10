@@ -1,0 +1,37 @@
+=== junction minus-lines tip->merge (.gitignore/TRACK-U/lib.rs): all empty ===
+-- .gitignore
+0
+-- TRACK-U-NATIVE-USERLAND.md
+0
+-- kernel/tests/r01a-host/src/lib.rs
+0
+=== ledger minus-lines (exactly 4 re-resolved | F- rows) ===
+-| F-ITA-REV-1 | M | the F-IT-2 heal cov
+-| F-IT-REV-1 | m | the displaced reply-
+-| F-IT-REV-2 | m | the universal "every
+-| F-IT-REV-4 | m | `resolve_displaced_r
+=== corr pin minus-lines (4 disclosed re-aims) ===
+-            1_224,
+-            1_438,
+-        assert_eq!(sites, 1_442 + mine, "defect-site census drifted");
+-            assert!(row.contains("OPEN"), "{id} not OPEN");
+=== pin-file minus census: 79 across the delta, all re-aim classes ===
+12 kernel/tests/r01a-host/src/r_corr_w25_lsr_doccell.rs
+10 kernel/tests/r01a-host/src/r_rev_fix_ipc_threads.rs
+7 kernel/tests/r01a-host/src/r_corr_w25_ipc_doors.rs
+6 kernel/tests/r01a-host/src/r_rev_audit_ipc_threads.rs
+5 kernel/tests/r01a-host/src/r_rev_corr_pmm_cdt.rs
+5 kernel/tests/r01a-host/src/r_fix_w25_ipc_threads.rs
+5 kernel/tests/r01a-host/src/r_audit_ipc_threads.rs
+4 kernel/tests/r01a-host/src/r_rev_w25_fix_loader_spawn.rs
+4 kernel/tests/r01a-host/src/r_rev_fix_vmx_worldswitch.rs
+4 kernel/tests/r01a-host/src/r_rev_fix_pmm_cdt.rs
+4 kernel/tests/r01a-host/src/r_rev_fix_cap_lifecycle.rs
+4 kernel/tests/r01a-host/src/r_corr_w25_ipc_pairing.rs
+4 kernel/tests/r01a-host/src/r_corr_w25_fix_vmx_worldswitch_rev.rs
+4 kernel/tests/r01a-host/src/r_corr_w25_fix_cap_lifecycle_rev.rs
+1 kernel/tests/r01a-host/src/r_u31.rs
+0 kernel/tests/r01a-host/src/r_audit_space_doors.rs
+0 kernel/tests/r01a-host/src/lib.rs
+=== R0_14 minus-lines (5 fused table cells) ===
+5
