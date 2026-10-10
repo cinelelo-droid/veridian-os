@@ -73,8 +73,10 @@ mod tests {
         git(&["merge-base", a, b]).trim().to_string()
     }
 
+    /// The literal lane window `LANE_FORK..LANE_HEAD` -- never a
+    /// moving HEAD (the records-pin patch commits after LANE_HEAD).
     fn diff_names(base: &str, paths: &[&str]) -> Vec<String> {
-        let mut args = vec!["diff", "--name-only", base, "HEAD"];
+        let mut args = vec!["diff", "--name-only", base, LANE_HEAD];
         if !paths.is_empty() {
             args.push("--");
             args.extend_from_slice(paths);
@@ -412,7 +414,7 @@ mod tests {
     #[test]
     fn corr_window_scope() {
         assert_ne!(
-            LANE_HEAD, "2b8d92b20bbde9215ed8caf0f86464c5d1ae2f1c",
+            LANE_HEAD, "PENDING_UNTIL_CONTENT_COMMIT",
             "records-pin commit must fill LANE_HEAD"
         );
         assert!(
