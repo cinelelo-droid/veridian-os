@@ -3693,3 +3693,14 @@ kernel/logs/w13-virtio-rng/**/target/
 # rev-corr-vcpu-lifecycle-order sidecar rides kernel/logs/
 # solo-integration/
 !kernel/logs/solo-integration/rev-corr-vcpu-lifecycle-order.cmd.txt
+
+# rev-corr-lsr-rev1 gate logs ride kernel/logs/
+# rev-corr-lsr-rev1/ (brace line kept verbatim for
+# the dispatch; unbraced twins ride since git's own glob never
+# expands {log,txt}).
+!kernel/logs/rev-corr-lsr-rev1/**/*.{log,txt}
+!kernel/logs/rev-corr-lsr-rev1/**/*.log
+!kernel/logs/rev-corr-lsr-rev1/**/*.txt
+# rev-corr-lsr-rev1 sidecar rides kernel/logs/
+# solo-integration/
+!kernel/logs/solo-integration/rev-corr-lsr-rev1.cmd.txt
