@@ -77,7 +77,7 @@ mod r_corr_w25_vcpu_lifecycle_order {
     const GITIGNORE: &str = ".gitignore";
     const LEDGER: &str = "docs/tracku/AUDIT_FINDINGS.md";
     const LEDGER_SECTION: &str = "### audit-vm-runloop";
-    const LANE_HEAD: &str = "0000000000000000000000000000000000000000";
+    const LANE_HEAD: &str = "294403d92";
     const LANE_FORK: &str = "48e7b79ac";
     const MARK: &str = "corr-w25-vcpu-lifecycle-order";
     const ROW: &str = "corr-w25-vcpu-lifecycle-order";
