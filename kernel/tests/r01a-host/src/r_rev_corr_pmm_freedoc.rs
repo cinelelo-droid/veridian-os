@@ -870,8 +870,8 @@ mod r_rev_corr_pmm_freedoc {
         let tracker = read_anchor(TRACKER);
         let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
         assert_eq!(
-            rows,
-            1_240, /* Re-aim (merge-rev-corr-pmm-freedoc): 1_239 -> 1_240 (own END row) */
+            rows, 1_241, /* Re-aim (merge-rev-corr-space-doors): 1_240 -> 1_241 */
+            /* Re-aim (merge-rev-corr-pmm-freedoc): 1_239 -> 1_240 (own END row) */
             /* +1 over tip 1_238 (incl. sibling PR #824's row);
              * Re-aim (rev-corr-pmm-freedoc, union at dd9290376):
              * 1_238 -> 1_239 */
@@ -880,8 +880,8 @@ mod r_rev_corr_pmm_freedoc {
         let lib = read_anchor(LIB_RS);
         let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
         assert_eq!(
-            decls,
-            1_454, /* Re-aim (merge-rev-corr-pmm-freedoc): 1_453 -> 1_454 (own END decl) */
+            decls, 1_455, /* Re-aim (merge-rev-corr-space-doors): 1_454 -> 1_455 */
+            /* Re-aim (merge-rev-corr-pmm-freedoc): 1_453 -> 1_454 (own END decl) */
             /* +1 over tip 1_452 (incl. sibling PR #824's decl);
              * Re-aim (rev-corr-pmm-freedoc, union at dd9290376):
              * 1_452 -> 1_453 */
@@ -910,7 +910,12 @@ mod r_rev_corr_pmm_freedoc {
         /* Re-aim (rev-corr-pmm-freedoc, union at dd9290376):
          * sibling PR #824 re-aimed the sites bases +9
          * (1_489 -> 1_498 class): 1_497 -> 1_506 tip. */
-        assert_eq!(sites, 1_512 + mine, "defect-site census drifted"); /* Re-aim (merge-rev-corr-pmm-freedoc): base 1_506 -> 1_512 (+6 r_rev_corr_vmx_rip_order pin occurrences) */
+        assert_eq!(
+            sites,
+            1_519 + mine,
+            /* Re-aim (merge-rev-corr-space-doors): base 1_512 -> 1_519 (+7) */
+            "defect-site census drifted"
+        ); /* Re-aim (merge-rev-corr-pmm-freedoc): base 1_506 -> 1_512 (+6 r_rev_corr_vmx_rip_order pin occurrences) */
         let loc = dir_loc(&repo_root().join("kernel/src"));
         assert_eq!(
             loc, 174_805,

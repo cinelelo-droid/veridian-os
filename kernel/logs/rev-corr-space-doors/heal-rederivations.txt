@@ -1,0 +1,52 @@
+# heal-rederivations -- positional literals at merged tip 73d924531
+2956:    fn create_root_cspace(
+3277:    fn rollback_bootstrap_chain(
+4360:    pub(crate) fn device_claim(
+8208:    pub(crate) fn vcpu_create(
+8597:    pub(crate) fn sharedframe_derive(
+8673:    fn sharedframe_derive_check(
+8836:    pub(crate) fn sharedframe_map(
+10749:    pub(crate) fn sharedframe_dma_widen(
+12195:    fn restore_shared_dma_word(
+12217:    fn narrow_shared_dma_claim(&mut self, sf_id: u64, m: SharedInstall, new_flags: u64) {
+
+F-SD-1 derive-last (vcpu_create):
+8285:        let (cdt_node, cdt_gen) = match Self::derive_cdt_node(vm_cap.cdt_node, vm_cap.cdt_gen)
+8362:            Self::derive_cdt_node(vm_cap.cdt_node, vm_cap.cdt_gen).map_err(VmmError::CapSpace)?;
+F-SD-2 drain classification counts:
+5
+6389:            match crate::iommu::unmap_domain_iova(
+6402:            match crate::iommu::unmap_domain_fl(
+9359:                        match crate::iommu::unmap_domain_iova(
+9459:                        match crate::iommu::unmap_domain_fl(
+9473:                        match crate::iommu::unmap_domain_iova(
+9572:                        match crate::iommu::unmap_domain_iova(
+9597:                        match crate::iommu::unmap_domain_fl(
+10542:                    match crate::iommu::unmap_domain_iova(
+10557:                    match crate::iommu::unmap_domain_fl(
+10705:                    match crate::iommu::unmap_domain_fl(
+10943:                        let drained = match crate::iommu::unmap_domain_iova(
+11089:                        let drained = match crate::iommu::unmap_domain_fl(
+12008:                match crate::iommu::unmap_domain_iova(
+12029:                match crate::iommu::unmap_domain_fl(
+12286:                let drained = match crate::iommu::unmap_domain_iova(
+12405:                let drained = match crate::iommu::unmap_domain_fl(
+F-SD-3 restore/narrow:
+10
+10918:            let mut moved = row_found;
+11084:                        let eff_perms = if moved {
+11231:                replanted += 1;
+12277:        let mut moved = true;
+12404:                let eff_perms = if moved { perms } else { dma.mapping.perms };
+F-SD-4 anchor revokes:
+4
+F-SD-5 bootstrap rollback:
+3283:        for &slot in armed.iter().rev() {
+3290:                    "[CAP] bootstrap rollback residue: pmm free {err:?} at {:#x}",
+F-SD-6 unwind residue:
+5224:                    "[CAP] irq unwind residue: rte revert {err} at line={line}"
+5556:                        "[CAP] msi unwind residue: route release miss at vector={vector}"
+5582:                            "[CAP] msi unwind residue: route release miss at vector={vector}"
+5601:                        "[CAP] msi unwind residue: route release miss at vector={vector}"
+7702:                        "[CAP] dma attach residue: detach {detach_err:?} at bdf={bdf:?}"
+7748:                        "[CAP] dma attach residue: detach {detach_err:?} at bdf={bdf:?}"

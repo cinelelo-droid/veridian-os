@@ -3716,3 +3716,13 @@ kernel/logs/w13-virtio-rng/**/target/
 # rev-corr-pmm-freedoc sidecar rides kernel/logs/
 # solo-integration/ (bare filename negation)
 !kernel/logs/solo-integration/rev-corr-pmm-freedoc.cmd.txt
+
+# rev-corr-space-doors: hostile re-verification evidence +
+# sidecar (unbraced twins ride along -- git 2.34.1 does not
+# expand the {log,txt} brace on negations).
+!kernel/logs/rev-corr-space-doors/**/*.{log,txt}
+!kernel/logs/rev-corr-space-doors/**/*.log
+!kernel/logs/rev-corr-space-doors/**/*.txt
+
+# solo-integration/
+!kernel/logs/solo-integration/rev-corr-space-doors.cmd.txt

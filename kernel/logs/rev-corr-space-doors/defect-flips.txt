@@ -1,0 +1,24 @@
+# defect-flips -- audit pin at tip
+154:    fn defect_sd1_pre_insert_arms_leak_stamped_edge() {
+179:    fn defect_sd2_map_refuse_drains_discard() {
+202:    fn defect_sd3_widen_narrow_drains_absorb() {
+225:    fn defect_sd4_anchor_get_arm_skips_rollback() {
+243:    fn defect_sd5_root_cspace_orphans_earlier_allocs() {
+263:    fn defect_sd6_unwind_legs_discard_reverts() {
+128:            let want = "| MERGED |"; /* Re-aim (merge-corr-w25-space-doors): integrator flip landed */
+
+healed literals needled by the flips:
+32://!     ok_or arm skips the anchor rollback; create_root_cspace's
+142:        assert_eq!(total, 18_698, "scope line census drifted"); /* Re-aim (merge-corr-w25-space-doors): 17_979 -> 18_698 (+719 space.rs heals) */
+225:    fn defect_sd4_anchor_get_arm_skips_rollback() {
+232:            w.contains("revoke_cap_in_slot"),
+240:    /// and freed by nothing. Healed shape: a rollback arm frees the
+250:            w.contains("revoke_cap_in_slot") || w.contains("rollback"),
+257:    /// `interrupt_msi_bind` unwind arms' `release_msi_route`, and
+258:    /// `dma_domain_attach_device`'s `detach_and_deprogram_device`
+270:            !s.contains("let _ = crate::iommu::release_msi_route"),
+274:            !s.contains("let _ = crate::iommu::detach_and_deprogram_device"),
+283:        assert!(s.contains("Self::derive_cdt_node(vm_cap.cdt_node, vm_cap.cdt_gen)"));
+287:        assert!(s.contains("match crate::iommu::unmap_domain_iova(")); /* Re-aim (merge-corr-w25-space-doors): F-SD-2 healed -- drains classify results */
+288:        assert!(s.contains("match crate::iommu::unmap_domain_fl(")); /* Re-aim (merge-corr-w25-space-doors): F-SD-2 healed -- drains classify results */
+293:        assert!(s.contains("if !crate::iommu::release_msi_route(&route) {")); /* Re-aim (merge-corr-w25-space-doors): F-SD-6 healed -- release miss recorded */
