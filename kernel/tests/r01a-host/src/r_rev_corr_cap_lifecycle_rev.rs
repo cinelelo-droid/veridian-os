@@ -110,7 +110,7 @@ mod r_rev_corr_cap_lifecycle_rev {
     /// Lane base == reviewed merged tip; LANE_HEAD is filled after
     /// the content commit (records surfaces land first).
     const BASE: &str = MERGED_TIP;
-    const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+    const LANE_HEAD: &str = "61dcc8cbb5517dfa84e02ac382de63cbb26ddcea";
 
     /// wc-style line count under the merge26 convention: lossy
     /// decode, '\n' count +1 when the last line is unterminated.
