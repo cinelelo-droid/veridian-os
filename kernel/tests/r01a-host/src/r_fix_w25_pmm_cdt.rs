@@ -67,7 +67,7 @@ mod tests {
     /// lane window `BASE..LANE_HEAD`, never a moving HEAD.
     /// Filled by the freeze commit that follows the content
     /// commit (mega2 convention).
-    const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+    const LANE_HEAD: &str = "d0e7b9c8e3fbb871492146108374328a3893ac89";
     const BASE: &str = "9f220a464cefb1eea630ecaa435ed9c26b651041";
     const LANE: &str = "w25-pmm-cdt";
     const PMM: &str = "kernel/src/mm/pmm.rs";
