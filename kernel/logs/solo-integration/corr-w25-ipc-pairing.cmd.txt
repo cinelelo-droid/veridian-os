@@ -87,3 +87,37 @@ OK (never cargo fmt -- workspace-wide drift)
 ==CENSUS at lane head==
 TRACK-U rows 1221 | pub mod decls 1435 | defect sites 1438
 kernel/src dir_loc 173674
+
+=== union #1 (corr-w25-ipc-doors, PR #810, base a4e1f78b8) ===
+- merge 23c5b7151: union resolves .gitignore/TRACK-U/AUDIT_FINDINGS/
+  REV_AUDIT/REV_FIX/lib.rs; kernel/src union clean (their heals
+  scheduler.rs+endpoint.rs+notification.rs, ours arch syscall +
+  syscall/mod + sched/mod + tcb -- disjoint surfaces).
+- pin re-aim union #1: census rows 1_221->1_224, decls 1_435->1_438,
+  sites 1_438->1_442, dir_loc 173_674->173_897; ROWS pair-adjacent
+  re-seated doors+1.
+- gates on union #1: r_corr_w25_ipc_pairing 9/9 green;
+  r_rev_fix_ipc_threads 11/13 (all 5 defect pins green; expected-red
+  records_admitted + census_re_derived); r_rev_audit_ipc_threads
+  12/14 (both defect pins green; expected-red census +
+  lane_bookkeeping); cargo check kernel x86_64-unknown-none clean;
+  abi-freeze PASS (union manifest covers both drifts).
+
+=== union #2 (w25-audit-space-doors, PR #811, base 67da4698b) ===
+- merge 2eee5b7a2: union resolves TRACK-U (+audit row, pairing stays
+  END), AUDIT_FINDINGS (+### w25-audit-space-doors section, our rows
+  untouched), lib.rs END decls (theirs then ours last); MODS/ROWS
+  sorted inserts auto-merged.
+- pin re-aim union #2: census rows 1_224->1_225, decls 1_438->1_439,
+  sites 1_442->1_450, dir_loc 173_897 held.
+- gates on union #2: r_corr_w25_ipc_pairing 9/9 green.
+
+=== tcg-boot-smoke CI note ===
+- PR CI run tcg-boot-smoke FAIL -> reproduced locally on this box:
+  BOTH this branch AND the unmodified base tip 7024cf132 wedge at
+  `[uart] claimed by 19` -> `veridian> ` never appears -> BOOT-FAIL
+  on timeout. Pre-existing on wave1/integration, not caused here.
+- CI platform note: all 18 checks on the union pushes report failed
+  with zero fetchable logs (BlobNotFound on every job incl. jobs
+  that cannot touch kernel code) -- check runner/reporting outage,
+  not a code-level failure. Local gates above stand.
