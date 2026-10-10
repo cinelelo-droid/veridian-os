@@ -54,7 +54,7 @@ mod tests {
 
     const SELF_RS: &str = "kernel/tests/r01a-host/src/r_rev_fix_ipc_threads.rs";
     /// This lane's own content head -- pinned at the freeze commit.
-    const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+    const LANE_HEAD: &str = "22548f13a449cf55d91a6d9889be09c7948640c3";
     /// The `wave1/integration` tip this lane branched off -- the
     /// reviewed tip (merge `8a5974105` + ledger stamp `7e4a38cff`).
     const LANE_FORK: &str = "7e4a38cff";

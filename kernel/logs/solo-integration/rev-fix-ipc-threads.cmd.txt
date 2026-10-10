@@ -11,7 +11,7 @@ test r_rev_fix_ipc_threads::tests::defect_rev1_displaced_waiter_never_woken ... 
 test r_rev_fix_ipc_threads::tests::defect_rev4_displaced_resolve_no_generation ... FAILED
 test r_rev_fix_ipc_threads::tests::defect_rev3_tcb_start_skips_pairing_consult ... FAILED
 test r_rev_fix_ipc_threads::tests::review_doc_discloses ... ok
-test r_rev_fix_ipc_threads::tests::window_is_records_only ... FAILED
+test r_rev_fix_ipc_threads::tests::window_is_records_only ... ok
 test r_rev_fix_ipc_threads::tests::defect_rev5_reclaim_single_erasure_only ... FAILED
 test r_rev_fix_ipc_threads::tests::healed_literals_re_derived ... ok
 test r_rev_fix_ipc_threads::tests::union_junctions_clean ... ok
@@ -24,10 +24,9 @@ failures:
     r_rev_fix_ipc_threads::tests::defect_rev3_tcb_start_skips_pairing_consult
     r_rev_fix_ipc_threads::tests::defect_rev4_displaced_resolve_no_generation
     r_rev_fix_ipc_threads::tests::defect_rev5_reclaim_single_erasure_only
-    r_rev_fix_ipc_threads::tests::window_is_records_only
-test result: FAILED. 7 passed; 6 failed; 0 ignored; 0 measured; 14916 filtered out; finished in 0.15s
+test result: FAILED. 8 passed; 5 failed; 0 ignored; 0 measured; 14916 filtered out; finished in 0.15s
 (defect_rev1..rev5 = EXPECTED-RED: each asserts the corrected state of one
-open F-IT-REV-* finding; window_is_records_only red until LANE_HEAD freeze)
+open F-IT-REV-* finding; post-freeze run at LANE_HEAD-stamped tip)
 
 $ bash tools/check-abi-freeze.sh
 PASS (bound proof @ b4270e704270) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
