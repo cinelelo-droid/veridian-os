@@ -130,7 +130,7 @@ mod r_rev_corr_pmm_freedoc {
     /// Lane base == reviewed merged tip; LANE_HEAD is filled after
     /// the content commit (records surfaces land first).
     const BASE: &str = MERGED_TIP;
-    const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+    const LANE_HEAD: &str = "a361e461dfccee78dcfeca6fe1133e21caa2a5f5";
 
     /// The lane's own kernel/src delta vs merge-base.
     const HEAL_FILES: &[&str] = &["kernel/src/mm/pmm.rs"];
