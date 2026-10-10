@@ -23,3 +23,10 @@ kernel/src dir_loc:                       172843
 TRACK-U `| ` rows:                        1209
 lib.rs `pub mod ` decls:                  1422
 `fn defect_` occurrences:                 1393 (1384 others + 9 this file)
+
+-- merged-tip re-aim 2 (wave1/integration merged into lane at a4c1304d5,
+  rev-w25-fix-pmm-cdt landed):
+TRACK-U `| ` rows:                        1210 (+1 rev row)
+lib.rs `pub mod ` decls:                  1423 (+1 rev decl)
+`fn defect_` occurrences:                 1398 (1389 others + 9 this file)
+kernel/src dir_loc / scope:               unchanged (172843 / 29395 -- rev is records-only)

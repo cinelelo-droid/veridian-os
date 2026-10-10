@@ -325,13 +325,13 @@ mod tests {
         let tracker = read_anchor(TRACKER);
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
-            1_209,
+            1_210,
             "TRACK-U row census"
         );
         let lib = read_anchor(LIB);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_422,
+            1_423,
             "pub mod decl census"
         );
         let src =
@@ -346,7 +346,7 @@ mod tests {
         }
         let mine = read_anchor(SELF_RS).matches("fn defect_").count();
         assert_eq!(mine, 9, "6 defect pins + 3 self-referential needles");
-        assert_eq!(sites, 1_384 + mine, "defect-site census drifted");
+        assert_eq!(sites, 1_389 + mine, "defect-site census drifted");
         assert_eq!(dir_loc("kernel/src"), 172_843, "kernel/src total loc");
     }
 
