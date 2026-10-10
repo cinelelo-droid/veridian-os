@@ -17,7 +17,7 @@ use std::path::Path;
 use std::process::Command;
 
 const SELF_RS: &str = "kernel/tests/r01a-host/src/r_fix_w25_cap_lifecycle.rs";
-const LANE_HEAD: &str = "TBD-UNSET"; // frozen in the freeze commit
+const LANE_HEAD: &str = "eb38b88a8e051add0a4674000214e55a29872bf4"; // frozen in the freeze commit
 const LANE_FORK: &str = "5a0163443";
 const SPACE_RS: &str = "kernel/src/cap/space.rs";
 const SYSMOD_RS: &str = "kernel/src/syscall/mod.rs";
