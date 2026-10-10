@@ -1,4 +1,4 @@
-TRACK-U | rows: 1_226
-lib.rs pub mod decls: 1_440
-fn defect_ sites: 1_450 + mine(2 self-needles) = 1_452 live
-kernel/src dir_loc: 174_616
+TRACK-U | rows: 1_229
+lib.rs pub mod decls: 1_443
+fn defect_ sites: 1_462 + mine(2 self-needles) = 1_452 live
+kernel/src dir_loc: 174_727

@@ -329,10 +329,10 @@ mod tests {
         let dir = repo_root();
         let track = body_of(TRACKER);
         let rows = track.lines().filter(|l| l.starts_with("| ")).count();
-        assert_eq!(rows, 1_226, "TRACK-U `| ` rows drifted");
+        assert_eq!(rows, 1_229, "TRACK-U `| ` rows drifted");
         let lib = body_of(LIB_RS);
         let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
-        assert_eq!(decls, 1_440, "lib.rs `pub mod ` decls drifted");
+        assert_eq!(decls, 1_443, "lib.rs `pub mod ` decls drifted");
         let mut sites = 0usize;
         for ent in walkdir(&dir.join("kernel/tests/r01a-host/src")) {
             if ent.extension().is_some_and(|e| e == "rs") {
@@ -343,9 +343,9 @@ mod tests {
             }
         }
         let mine = body_of(SELF_RS).matches("fn defect_").count();
-        assert_eq!(sites, 1_450 + mine, "defect-site count drifted");
+        assert_eq!(sites, 1_462 + mine, "defect-site count drifted");
         let loc = dir_loc(&dir.join("kernel/src"));
-        assert_eq!(loc, 174_616, "kernel/src dir_loc drifted");
+        assert_eq!(loc, 174_727, "kernel/src dir_loc drifted");
     }
 
     // ----------------------------------------------------------
@@ -421,10 +421,10 @@ mod tests {
         }
         let row = tracker_row(&track, "| corr-w25-space-doors |");
         for h in [
-            "1_226",
-            "1_440",
-            "1_450",
-            "174_616",
+            "1_229",
+            "1_443",
+            "1_462",
+            "174_727",
             "CORR_W25_SPACE_DOORS.md",
             "wave1/integration",
         ] {

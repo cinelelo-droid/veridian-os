@@ -819,14 +819,14 @@ fn reaim_fidelity_and_census_at_tip() {
         .lines()
         .filter(|l| l.starts_with("| "))
         .count();
-    assert_eq!(rows, 1_225, "TRACK-U row census drifted"); /* Re-aim (merge-audit-space-doors): 1_223 -> 1_224 */
+    assert_eq!(rows, 1_228, /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 1_227 -> 1_228 */ /* Re-aim (merge-corr-w25-pmm-freedoc): 1_226 -> 1_227 */ "TRACK-U row census drifted"); /* Re-aim (merge-audit-space-doors): 1_223 -> 1_224 */
  /* Re-aim (merge-corr-w25-ipc-pairing): 1_224 -> 1_225 */
     /* Re-aim (merge-corr-w25-lsr-doccell): 1_198 -> 1_223 */
     let decls = read_anchor(LIB_RS)
         .lines()
         .filter(|l| l.starts_with("pub mod "))
         .count();
-    assert_eq!(decls, 1_439, "lib.rs decl census drifted"); /* Re-aim (merge-audit-space-doors): 1_437 -> 1_438 */
+    assert_eq!(decls, 1_442, /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 1_441 -> 1_442 */ /* Re-aim (merge-corr-w25-pmm-freedoc): 1_440 -> 1_441 */ "lib.rs decl census drifted"); /* Re-aim (merge-audit-space-doors): 1_437 -> 1_438 */
  /* Re-aim (merge-corr-w25-ipc-pairing): 1_438 -> 1_439 */
     /* Re-aim (merge-corr-w25-lsr-doccell): 1_411 -> 1_437 */
     let mut sites = 0usize;
@@ -841,8 +841,8 @@ fn reaim_fidelity_and_census_at_tip() {
     }
     let mine = read_anchor(SELF_RS).matches("fn defect_").count();
     // Re-aim (merge-corr-w25-lsr-doccell): base 1_322 -> 1_428 (in-window pin landings)
-    assert_eq!(sites, 1_436 + mine, "defect-site census drifted"); /* Re-aim (merge-audit-space-doors): base 1_428 -> 1_436 */
-    assert_eq!(dir_loc("kernel/src"), 173_897, "kernel/src dir_loc drifted"); /* Re-aim (merge-corr-w25-ipc-pairing): 173_804 -> 173_897 */
+    assert_eq!(sites, 1_448 + mine /* Re-aim (merge-corr-w25-pmm-freedoc): base 1_444 -> 1_448 */ /* Re-aim (merge-audit-vm-runloop): base 1_436 -> 1_444 */, "defect-site census drifted"); /* Re-aim (merge-audit-space-doors): base 1_428 -> 1_436 */
+    assert_eq!(dir_loc("kernel/src"), 174_007, "kernel/src dir_loc drifted"); /* Re-aim (merge-corr-w25-ipc-pairing): 173_804 -> 173_897 */ /* Re-aim (merge-corr-w25-pmm-freedoc): 173_897 -> 173_903 (+6 pmm.rs free() doc heal) */ /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 173_903 -> 174_007 (+104 vm.rs pending-relatch heals) */
     /* Re-aim (merge-corr-w25-lsr-doccell): 171_493 -> 173_804 */
 }
 

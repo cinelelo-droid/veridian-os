@@ -11701,6 +11701,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_userlandrt", /* Re-aim (audit-userland-rt): this lane's mod admitted sorted */
         "r_audit_vfssrv", /* Re-aim (audit-vfs-server): this lane's mod admitted sorted */
         "r_audit_virtio_dev", /* Re-aim (audit-virtio-dev): this lane's mod admitted sorted */
+        "r_audit_vm_runloop", /* Re-aim (w25-audit-vm-runloop): this lane's pin mod admitted sorted */
         "r_audit_vmexit_dispatch", /* Re-aim (w25-audit-vmexit-dispatch): this lane's pin mod admitted sorted */
         "r_audit_vmx_worldswitch", /* Re-aim (w25-audit-vmx-worldswitch): this lane's pin mod admitted sorted */
         "r_audit_vspace_memory", /* Re-aim (w25-audit-vspace-memory): this lane's pin mod admitted sorted */
@@ -11942,6 +11943,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_physdeny_swallow", /* Re-aim (corr-w25-physdeny-swallow): corr pin mod admitted sorted */
         "r_corr_w25_pidfd", /* Re-aim (corr-w25-pidfd): corr pin mod admitted sorted */
         "r_corr_w25_pkeys", /* Re-aim (corr-w25-pkeys): corr pin mod admitted sorted */
+        "r_corr_w25_pmm_freedoc", /* Re-aim (corr-w25-pmm-freedoc): corr pin mod admitted sorted */
         "r_corr_w25_posix_mq", /* Re-aim (corr-w25-posix-mq): corr pin mod admitted sorted */
         "r_corr_w25_posix_timer", /* Re-aim (corr-w25-posix-timer): corr pin mod admitted sorted */
         "r_corr_w25_ppoll", /* Re-aim (corr-w25-ppoll): corr pin mod admitted sorted */
@@ -11980,6 +11982,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_untyped_rev", /* Re-aim (integrator post-#764): seat restored -- union-eaten in the merge window */
         "r_corr_w25_userfaultfd", /* Re-aim (corr-w25-userfaultfd): corr pin mod admitted sorted */
         "r_corr_w25_vcpu_inject", /* Re-aim (corr-w25-vcpu-inject): corr pin mod admitted sorted */
+        "r_corr_w25_vcpu_pending_relatch", /* Re-aim (corr-w25-vcpu-pending-relatch): corr pin mod admitted sorted */
         "r_corr_w25_vfs_links", /* Re-aim (corr-w25-vfs-links): corr pin mod admitted sorted */
         "r_corr_w25_virtio_dev_rev", /* Re-aim (corr-w25-virtio-dev-rev): corr pin mod admitted sorted */
         "r_corr_w25_xattr", /* Re-aim (corr-w25-xattr): corr pin mod admitted sorted */
@@ -13164,6 +13167,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-vfs-server |", /* Re-aim (audit-vfs-server): this lane's ledger row admitted sorted */
         "| audit-vfscore-1 |",
         "| audit-virt-1 |",
+        "| audit-vm-runloop |", /* Re-aim (w25-audit-vm-runloop): this lane's ledger row admitted sorted */
         "| audit-vmexit-dispatch |", /* Re-aim (w25-audit-vmexit-dispatch): this lane's ledger row admitted sorted */
         "| audit-vmm-1 |",
         "| audit-vmx-worldswitch |", /* Re-aim (w25-audit-vmx-worldswitch): this lane's ledger row admitted sorted */
@@ -13325,6 +13329,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-udp-datagram |", /* Re-aim (corr-w25-udp-datagram): corr ledger row admitted sorted */
         "| corr-w25-unix-socket |", /* Re-aim (corr-w25-unix-socket): corr ledger row admitted sorted */
         "| corr-w25-vcpu-inject |", /* Re-aim (corr-w25-vcpu-inject): corr ledger row admitted sorted */
+        "| corr-w25-vcpu-pending-relatch |", /* Re-aim (corr-w25-vcpu-pending-relatch): corr ledger row admitted sorted */
         "| deep-interrupt-audit |", /* Re-aim (deep-interrupt-audit): audit row admitted sorted */
         "| door-3 |",    /* Re-aim (door-3): this lane's ledger row admitted sorted */
         "| door-3-l1 |", /* Re-aim (door-3-l1): this lane's ledger row admitted sorted */
@@ -14075,6 +14080,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-fix-pmm-cdt |", /* Re-aim (rev-fix-pmm-cdt): review ledger row admitted (pair-adjacent to the impl row) */
         "| corr-fix-pmm-cdt-rev |", /* Re-aim (corr-w25-fix-pmm-cdt-rev): corr ledger row admitted pair-adjacent to the rev row */
         "| rev-corr-pmm-cdt |", /* Re-aim (rev-corr-pmm-cdt): corr-review ledger row admitted pair-adjacent to the corr row */
+        "| corr-w25-pmm-freedoc |", /* Re-aim (corr-w25-pmm-freedoc): corr ledger row admitted pair-adjacent to the rev row */
         "| w25-posix-mq |", /* Re-aim (w25-posix-mq): this lane's ledger row admitted sorted */
         "| w25-posix-mq-rev |", /* Re-aim (rev-w25-posix-mq): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-posix-timer |", /* Re-aim (w25-posix-timer): this lane's ledger row admitted sorted */
@@ -30740,6 +30746,43 @@ pub mod r_audit_space_doors;
 // prior END-reaching reader carries the successor_admits hatch.
 /* Re-aim (corr-w25-ipc-pairing): this lane's END decl */
 pub mod r_corr_w25_ipc_pairing;
+
+// Lane w25-audit-vm-runloop: record-only deep static audit of the VMM
+// run-loop + instruction-emulation interior and the SYS_VM_*/SYS_VCPU_*
+// door arms (vm.rs + vm/** run/inject folds on all three backends,
+// vmxrun.rs exit fold, guest_apic_runtime commit path, syscall +
+// cap/space door helpers) at wave1/integration tip d298fd295. Verdict
+// 0c/1M/2m/4n -- F-VR-1..7 recorded OPEN; headline: the pre-advance
+// regs sync latches the fault RIP so the next entry's unconditional
+// apply rewinds GUEST_RIP (every arm-advanced instruction re-executes
+// forever on the VMX arm -- F-VXD-6-heal regression, boundary named).
+// Audit doc docs/tracku/AUDIT_VM_RUNLOOP.md; sidecar
+// kernel/logs/solo-integration/audit-vm-runloop.cmd.txt; evidence
+// kernel/logs/audit-vm-runloop/; TRACK-U +1 END row
+// | audit-vm-runloop |. Decl at END -- every prior END-reaching
+// reader carries the successor_admits hatch.
+/* Re-aim (w25-audit-vm-runloop): this lane's END decl */
+pub mod r_audit_vm_runloop;
+
+// corr-w25-pmm-freedoc: heal F-PC-CORR-REV-1 -- the `free()` doc
+// residual re-aimed honest (decided-detector order verification;
+// pre-finalize scope). Pin r_corr_w25_pmm_freedoc; corr doc
+// docs/tracku/CORR_W25_PMM_FREEDOC.md; review addendum
+// docs/tracku/REV_CORR_PMM_CDT.md; sidecar kernel/logs/
+// solo-integration/corr-w25-pmm-freedoc.cmd.txt; evidence
+// kernel/logs/corr-w25-pmm-freedoc/; TRACK-U +1 END row
+// | corr-w25-pmm-freedoc |. Decl at END -- every prior END-reaching
+// reader carries the successor_admits hatch.
+/* Re-aim (corr-w25-pmm-freedoc): this lane's END decl */
+pub mod r_corr_w25_pmm_freedoc;
+
+/* Re-aim (corr-w25-vcpu-pending-relatch): this lane's END decl */
+// The corr pin for the audit-vm-runloop consumed-pending/
+// not-relatched family (F-VR-2/3/4 in kernel/src/vm.rs) is appended
+// END like every lane before it; the sorted MODS + ROWS seats above
+// carry the admission, and the successor_admits hatch keeps the
+// END-decl check honest when the next lane lands.
+pub mod r_corr_w25_vcpu_pending_relatch;
 
 // Lane corr-w25-space-doors: corrective heal of F-SD-1..6 (the
 // w25-audit-space-doors findings on the space.rs door arms). Kernel
