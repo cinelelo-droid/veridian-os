@@ -387,13 +387,13 @@ mod tests {
         let tracker = read_anchor(TRACKER);
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
-            1_255, /* Re-aim (w25-audit-boot-handoff2): 1_251 pre-lane +1 this row +3 merged lanes */
+            1_256, /* Re-aim (w25-audit-boot-handoff2): live post-merge-412 (F-SSR +1 row) */
             "TRACK-U row census"
         );
         let lib = read_anchor(LIB);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_469, /* Re-aim (w25-audit-boot-handoff2): 1_465 pre-lane +1 this decl +3 merged */
+            1_470, /* Re-aim (w25-audit-boot-handoff2): live post-merge-412 (+1 F-SSR decl) */
             "pub mod decl census"
         );
         let src =
@@ -410,7 +410,7 @@ mod tests {
         assert_eq!(mine, 9, "7 defect pins + 2 self-referential needles");
         assert_eq!(
             sites,
-            1_583 + mine, /* Re-aim (w25-audit-boot-handoff2): live 1_583 (1_569 + merged lanes) + this lane's pins */
+            1_591 + mine, /* Re-aim (w25-audit-boot-handoff2): live 1_591 foreign post-merge-412 + this lane's pins */
             "defect-site census drifted"
         );
         assert_eq!(

@@ -4,8 +4,15 @@
 # LANE_HEAD (records commit)  : 4cfcf62df6a6580b4d312c96cd99e0c08b297910
 # MERGE_HEAD (tip union)      : bb7daf1032064b209908796766d8f81af72bd78b
 # CONTENT_HEAD (amendment)    : b0a59237dacd1707d1b5c3a7fce5a955a0b8d4cb
-# Final head                  : cb2e63051 -> <final> (CONTENT_HEAD frozen at d77da65d;
-#   F-BH2-6 classifier + fixtures landed post-pair; pin-only, defect set unchanged)
+# Prev own audit head         : 13f2e3055 (frozen)
+# Audit-phase merge           : 4128429c8 (wave1/integration tip, F-SSR #843)
+#   merged via union on this branch as 0d5468ecf; a83..412 confirmed
+#   records-only (0 non-records files); zero foreign-row edits.
+# Pair note: the full --lib pair below is PRE-merge a83..56dd
+#   (historical, honest); no post-412 pair rerun since 412's delta is
+#   records-only. Own census re-aimed post-merge: rows 1_256 /
+#   decls 1_470 / foreign defect-sites 1_591 / kernel/src loc 175_270.
+# Final head                  : <this commit>
 
 ## 1. Targeted lane suite -- COMPLETED (rc=0 on records asserts; defect asserts expected-red)
    cd /tmp && RUST_MIN_STACK=16777216 \
