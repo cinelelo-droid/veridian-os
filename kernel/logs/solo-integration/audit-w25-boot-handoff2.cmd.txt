@@ -38,13 +38,12 @@
    head : 13879 passed / 1488 failed / 19 ignored -- 823.89s -- rc=101
    Raw outputs: kernel/logs/audit-w25-boot-handoff2/pair-{base,head}.full-lib.log
    Failed-name sets: pair-{base,head}.failed-set.txt (1471 / 1488 names)
-   Exact comm (sorted unique FAILED names):
-     new-in-head = 17  (pair-diff.new-in-head.txt):
+   Exact comm (sorted unique FAILED names) -- REVISED buckets after
+   parent review of raw logs (pair-diff.new-in-head.txt unchanged):
+     new-in-head = 17:
        - 7  own expected-red defect pins  defect_bh2_1..7
-       - 10 foreign census-collateral pins (own-local asserts red on the
-         lane's rows/mods landing; integrator-owned, not re-aimed):
-         r05_vm_a1::vcpu_create_requires_vm_write_and_links_table,
-         r05_vm_a2::gmem_map_rejects_missing_gmem_write,
+       - 8  foreign scope/census records pins (own-local asserts red on
+         the lane's rows/mods landing; integrator-owned, not re-aimed):
          r_corr_ext_smp_pins::corr_scope_declared_surfaces,
          r_corr_w25_acct::corr_scope_records_and_declared_surfaces_only,
          r_corr_w25_ptrace::corr_scope_persona_and_records_only,
@@ -53,15 +52,34 @@
          r_rev_corr_io_irte::r_rev_corr_io_irte::census_cells_live,
          r_rev_w16_unsafe_docs::bookkeeping,
          r_sweep_ext_virtq::t::scope_declared_surfaces
+       - 2  HARNESS-POISON cascades, not functional failures:
+         r05_vm_a1::vcpu_create_requires_vm_write_and_links_table,
+         r05_vm_a2::gmem_map_rejects_missing_gmem_write
+         -- both die on TEST_LOCK.lock().unwrap() PoisonError before any
+         functional code (r05_vm_a1 panic site :276, r05_vm_a2 :136);
+         sibling SERIAL evidence: base a83fd6f65 passes 3, head fails
+         the same unregistered-fixture assert then poisons -- same
+         cascade, zero production VM delta on either side.
      healed/base-red-head-green = 0 (pair-diff.healed.txt, empty)
-     unexpected new reds = 0
-   No "ambient new fails" claim: every head-only red is either an own
-   defect pin or a foreign drift assert; nothing unexplained.
+   Honest accounting: the pair carries harness contamination
+   (TEST_LOCK poison) -- the 2 cascades are not "unexpected" new
+   fails and not lane-attributable; unexplained functional deltas = 0.
 
 ## 5. CI (PR #840) -- 18/18 jobs failed incl. unrelated surfaces;
    git_ci_job_logs returns BlobNotFound for every job.
    ROOT CAUSE UNVERIFIED -- CI failed, cannot diagnose logs; not ready.
    No workflow/security/policy edits were made to chase it.
+
+## 5b. Records maintenance
+   - TRACK-U foreign-row restoration: an earlier own count edit had
+     collateralised "12 tests"->"16 tests" on rows
+     | rev-corr-cap-lifecycle-rev | and | rev-corr-lsr-rev1 |;
+     restored to the exact a83fd6f65 text (keyed row edit only) --
+     TRACK-U vs a83 now differs by exactly the own | audit-w25-boot-handoff2 |
+     row (19 tests). No other foreign row touched; LANE_HEAD untouched.
+   - Raw pair logs carry the harness's own trailing whitespace;
+     preserved byte-exact by design (no sanitisation for green).
+     Metadata/source diff checks exclude kernel/logs/*.
 
 ## 6. Not run / not claimed:
    - .bss size of the CURRENT kernel artifact not measured (no on-box
