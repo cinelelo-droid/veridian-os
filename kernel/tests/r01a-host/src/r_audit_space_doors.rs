@@ -292,8 +292,8 @@ mod tests {
         assert!(s.contains("fn create_root_cspace"));
         assert!(s.contains("if !crate::iommu::release_msi_route(&route) {")); /* Re-aim (merge-corr-w25-space-doors): F-SD-6 healed -- release miss recorded */
         assert!(s.contains("if let Err(err) = crate::arch::x86_64::ioapic::configure_irq_shaped(")); /* Re-aim (merge-corr-w25-space-doors): F-SD-6 healed -- revert result recorded */
-        assert!(s.contains("crate::iommu::detach_and_deprogram_device(iommu_did, bdf)"));
-        /* Re-aim (merge-corr-w25-space-doors): F-SD-6 healed -- detach result recorded */
+        // Re-aim (merge-corr-w25-space-doors): F-SD-6 healed -- detach result recorded
+        assert!(s.contains("crate::iommu::detach_and_deprogram_device(iommu_did, bdf)")); /* Re-aim (merge-corr-w25-space-doors): detach needle re-pointed at healed literal */
     }
 
     /// Verified-clean surfaces pinned green -- if a future lane moves
