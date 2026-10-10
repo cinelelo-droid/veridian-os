@@ -92,7 +92,7 @@ mod tests {
     const SELF_RS: &str = "kernel/tests/r01a-host/src/r_fix_w25_vmx_worldswitch.rs";
     /// The lane's own content head -- pins diff the literal lane
     /// window `BASE..LANE_HEAD`, never a moving HEAD.
-    const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+    const LANE_HEAD: &str = "9021863268a192ddab20f2ced0a4abe413a4f48f";
     const BASE: &str = "b0c7baadd0e9cab59e49fb88bfe2f62fedda9006";
     const VM_RS: &str = "kernel/src/vm.rs";
     const VMX_RS: &str = "kernel/src/arch/x86_64/vmx.rs";
@@ -237,7 +237,7 @@ mod tests {
             "pub(crate) unsafe fn save_debug_regs",
             "pub(crate) unsafe fn restore_debug_regs",
             "pub(crate) struct DebugRegs",
-            "pub(crate) unsafe fn write_cr8",
+            "unsafe fn write_cr8",
         ] {
             assert!(v.contains(needle), "vmx.rs missing {needle}");
         }

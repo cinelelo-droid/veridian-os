@@ -2,6 +2,15 @@
 # lane: fix/w25-vmx-worldswitch; base b0c7baadd (PR #788 audit merge tip)
 # heals F-VWS-1..10 of docs/tracku/AUDIT_VMX_WORLDSWITCH.md
 
-## gate tails (verbatim)
+## gate tails (verbatim, recorded post-LANE_HEAD commit)
 
-(appended post-run below)
+cargo test --lib r_fix_w25_vmx_worldswitch -> ok. 16 passed; 0 failed
+cargo test --lib r_audit_vmx_worldswitch -> 16 passed; 3 failed
+  expected-red: defective_sites_verbatim_at_pin /
+  lexical_spine_recount / census_re_derived_at_pin_point
+  (integrator re-aim cells; defect_vws1..10 all green)
+cargo check -p veridian-kernel --target x86_64-unknown-none -> clean
+cargo check --features guest-apic-bus -> clean
+bash tools/check-abi-freeze.sh -> PASS x3
+rustfmt --edition 2021 r_fix_w25_vmx_worldswitch.rs -> applied
+US-ASCII authored: 0 non-ASCII additions over all surfaces
