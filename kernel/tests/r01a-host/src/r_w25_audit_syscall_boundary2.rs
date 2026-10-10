@@ -317,13 +317,13 @@ mod tests {
         let tracker = read_anchor(TRACKER);
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
-            1_253, /* Re-aim (w25-audit-syscall-boundary2): 1_252 pre-lane +1 this row */
+            1_254, /* Re-aim (w25-audit-syscall-boundary2) merge-799ba63ef: 1_253 at merged tip +1 this row */
             "TRACK-U row census"
         );
         let lib = read_anchor(LIB);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_467, /* Re-aim (w25-audit-syscall-boundary2): 1_466 pre-lane +1 this decl */
+            1_468, /* Re-aim (w25-audit-syscall-boundary2) merge-799ba63ef: 1_467 at merged tip +1 this decl */
             "pub mod decl census"
         );
         let src =
@@ -340,7 +340,7 @@ mod tests {
         assert_eq!(mine, 5, "3 defect pins + 2 self-referential needles");
         assert_eq!(
             sites,
-            1_569 + mine, /* Re-aim (w25-audit-syscall-boundary2): base 1_569 live at pin time */
+            1_577 + mine, /* Re-aim (w25-audit-syscall-boundary2) merge-799ba63ef: merged tip 1_577 (+8 sibling pins) live */
             "defect-site census drifted"
         );
         assert_eq!(
