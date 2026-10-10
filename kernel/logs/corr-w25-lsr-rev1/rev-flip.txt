@@ -39,3 +39,21 @@ running 1 test
 test r_rev_corr_lsr_doccell::r_rev_corr_lsr_doccell::defect_n_lsrrev1_r014_positional_cells_regressed ... ok
 
 test result: ok. 1 passed; 0 failed
+
+== post-heal suite tails (lane head, LANE_HEAD-frozen) ==
+
+$ cargo test --lib r_rev_w5_sharedframe_nested
+test r_rev_w5_sharedframe_nested::tests::defect_n_w5sn_rev1_r014_cluster_census ... ok
+test result: FAILED. 9 passed; 3 failed (ambient space.rs-drift:
+defect_n_w5sn_rev3_source_miss_error_class -- missing
+`lookup_slot_cap(root_cnode_id, src_cptr)`;
+verified_derive_arm_source_shape;
+verified_l2_gmem_honestly_impossible -- identical at lane fork,
+zero kernel/src bytes touched by this lane)
+
+$ cargo test --lib r_rev_corr_lsr_doccell
+test r_rev_corr_lsr_doccell::r_rev_corr_lsr_doccell::defect_n_lsrrev1_r014_positional_cells_regressed ... ok
+test result: FAILED. 9 passed; 1 failed (census_cells_live
+TRACK-U rows arm: left 1235 / right 1234 -- this lane's mandatory
++1 END row; the documented every-lane re-aim class the
+integrator fuses at merge)
