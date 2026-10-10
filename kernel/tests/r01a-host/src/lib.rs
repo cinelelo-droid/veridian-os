@@ -12217,6 +12217,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_corr_cap_lifecycle_rev", /* Re-aim (rev-corr-cap-lifecycle-rev): corr-review pin mod admitted sorted */
         "r_rev_corr_ipc_doors", /* Re-aim (rev-corr-ipc-doors): corr-review pin mod admitted sorted */
         "r_rev_corr_ipc_pairing", /* Re-aim (rev-corr-ipc-pairing): corr-review pin mod admitted sorted */
+        "r_rev_corr_io_amd", /* Re-aim (rev-corr-io-amd): corr-review pin mod admitted sorted */
         "r_rev_corr_lsr_doccell", /* Re-aim (rev-corr-lsr-doccell): corr-review pin mod admitted sorted */
         "r_rev_corr_lsr_rev1", /* Re-aim (rev-corr-lsr-rev1): corr-review pin mod admitted sorted */
         "r_rev_corr_pmm_cdt", /* Re-aim (rev-corr-pmm-cdt): corr-review pin mod admitted sorted */
@@ -13108,6 +13109,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-io-irte |", /* Re-aim (corr-w25-io-irte): corr ledger row admitted pair-adjacent to the audit-iommu row */
 
         "| corr-w25-io-amd |", /* Re-aim (corr-w25-io-amd): corr ledger row admitted pair-adjacent */
+        "| rev-corr-io-amd |", /* Re-aim (rev-corr-io-amd): corr-review ledger row admitted pair-adjacent to the corr row */
         "| audit-iommu-1 |",
         "| audit-ipc-1 |",
         "| audit-ipc-endpoint |", /* Re-aim (audit-ipc-endpoint): this lane's ledger row admitted sorted */
@@ -31129,3 +31131,19 @@ pub mod r_corr_w25_io_amd;
 // every prior END-reaching reader carries the
 /* Re-aim (corr-w25-sched-switch-reap): this lane's END decl */
 pub mod r_corr_w25_sched_switch_reap;
+
+// Lane rev-corr-io-amd: hostile record-only
+// re-verification of the corr-w25-io-amd merge
+// `b24960be1` (PR #836) -- F-IO-4 AMD-Vi mint
+// journal + F-IO-5 revoke-empty heals plus the
+// integrator follow-up `2b5683557`, reviewed at
+// merged tip `518bbb28e`. Review doc
+// docs/tracku/REV_CORR_IO_AMD.md; pin
+// r_rev_corr_io_amd; evidence
+// kernel/logs/rev-corr-io-amd/; sidecar
+// kernel/logs/solo-integration/rev-corr-io-amd.cmd.txt;
+// TRACK-U +1 END row | rev-corr-io-amd |. Decl at
+// END -- every prior END-reaching reader carries
+// the
+/* Re-aim (rev-corr-io-amd): this lane's END decl */
+pub mod r_rev_corr_io_amd;

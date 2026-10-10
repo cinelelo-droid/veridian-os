@@ -1,0 +1,25 @@
+# rev-corr-io-amd: hostile record-only re-verification of the
+# corr-w25-io-amd merge `b24960be1` (PR #836) + integrator follow-up
+# `2b5683557`, reviewed at merged tip `518bbb28e`.
+# All commands run from /tmp (suite target dir) with:
+export RUST_MIN_STACK=16777216
+export R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os
+
+# Pin suite (this lane's):
+cargo test --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib r_rev_corr_io_amd
+# expected: 15 passed / 1 failed -- defect_n_ioamd_rev2_u31_tuple_cell_stale
+# is armed red until a corrective lane re-aims r_u31.rs's tuple loc cell.
+
+# Sibling suites (pair-adjacent):
+cargo test --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib r_corr_w25_io_amd
+cargo test --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib r_audit_iommu
+cargo test --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib r_audit_sched
+
+# ABI freeze gate:
+bash tools/check-abi-freeze.sh
+
+# Format gate (own pin only):
+rustfmt --edition 2021 --check kernel/tests/r01a-host/src/r_rev_corr_io_amd.rs
+
+# US-ASCII gate (authored files):
+LC_ALL=C grep -nP '[^\x00-\x7F]' kernel/tests/r01a-host/src/r_rev_corr_io_amd.rs docs/tracku/REV_CORR_IO_AMD.md
