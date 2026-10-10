@@ -1,0 +1,21 @@
+== subject pin defect asserts verbatim:
+510:    fn defect_flips_via_real_literals() {
+852:    fn defect_n_pc_corr_rev1_free_doc_residual() {
+885:    fn defect_n_pc_corr_rev2_collateral_census_unreaimed() {
+
+== rev1 predicate re-derived on live paragraph:
+unconditional=False scoped=True -> assert !unconditional && scoped holds: True
+
+== rev2 literals:
+239:        // Re-aim (merge-rev-corr-pmm-cdt, F-PC-CORR-REV-2): 4 -> 7 --
+live Self::dma_ref_dec( count in space.rs: 7
+
+== wants-table at merge:
+746:        for (id, status) in [("F-PC-CORR-REV-1", "MERGED"), ("F-PC-CORR-REV-2", "MERGED")] { /* Re-aim (merge-corr-w25-pmm-freedoc): integrator flip landed */
+
+== ledger rows at merge + tip:
+| F-PC-CORR-REV-1 | n | the healed `free()` doc's residual line still claims wro
+| F-PC-CORR-REV-2 | n | merge-caused collateral pin reds unre-aimed at the merge
+| F-PC-CORR-REV-1 | n | the healed `free()` doc's residual line still claims wro
+| F-PC-CORR-REV-2 | n | merge-caused collateral pin reds unre-aimed at the merge
+Clean-records note: no new findings minted. Merge identity byte-clean -- two-par

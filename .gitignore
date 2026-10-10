@@ -3705,6 +3705,39 @@ kernel/logs/w13-virtio-rng/**/target/
 # solo-integration/ (bare filename negation)
 !kernel/logs/solo-integration/rev-corr-vmx-rip-order.cmd.txt
 
+# rev-corr-pmm-freedoc evidence dir (the hostile
+# re-verification of the corr-w25-pmm-freedoc merge rides
+# kernel/logs/; braces first for verbatim sibling
+# convention, unbraced twins carry the real negation on git
+# 2.34.1):
+!kernel/logs/rev-corr-pmm-freedoc/**/*.{log,txt}
+!kernel/logs/rev-corr-pmm-freedoc/**/*.log
+!kernel/logs/rev-corr-pmm-freedoc/**/*.txt
+# rev-corr-pmm-freedoc sidecar rides kernel/logs/
+# solo-integration/ (bare filename negation)
+!kernel/logs/solo-integration/rev-corr-pmm-freedoc.cmd.txt
+
+# rev-corr-space-doors: hostile re-verification evidence +
+# sidecar (unbraced twins ride along -- git 2.34.1 does not
+# expand the {log,txt} brace on negations).
+!kernel/logs/rev-corr-space-doors/**/*.{log,txt}
+!kernel/logs/rev-corr-space-doors/**/*.log
+!kernel/logs/rev-corr-space-doors/**/*.txt
+
+# solo-integration/
+!kernel/logs/solo-integration/rev-corr-space-doors.cmd.txt
+
+# rev-corr-lsr-rev1 gate logs ride kernel/logs/
+# rev-corr-lsr-rev1/ (brace line kept verbatim for
+# the dispatch; unbraced twins ride since git's own glob never
+# expands {log,txt}).
+!kernel/logs/rev-corr-lsr-rev1/**/*.{log,txt}
+!kernel/logs/rev-corr-lsr-rev1/**/*.log
+!kernel/logs/rev-corr-lsr-rev1/**/*.txt
+# rev-corr-lsr-rev1 sidecar rides kernel/logs/
+# solo-integration/
+!kernel/logs/solo-integration/rev-corr-lsr-rev1.cmd.txt
+
 # corr-w25-u31-rev1 gate logs ride kernel/logs/
 # corr-w25-u31-rev1/ (brace line kept verbatim for the
 # dispatch; unbraced twins ride since git's own glob never

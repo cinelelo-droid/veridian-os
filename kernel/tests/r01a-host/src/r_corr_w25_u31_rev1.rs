@@ -457,12 +457,20 @@ mod tests {
             .lines()
             .filter(|l| l.starts_with("| "))
             .count();
-        assert_eq!(rows, 1_240, "TRACK-U row census drifted");
+        assert_eq!(
+            rows, 1_243,
+            /* Re-aim (corr-w25-u31-rev1, union re-measure at merge d74f8b9ee): 1_240 -> 1_243 (+3 sibling rev lanes' END rows) */
+            "TRACK-U row census drifted"
+        );
         let decls = read_anchor(LIB_RS)
             .lines()
             .filter(|l| l.starts_with("pub mod "))
             .count();
-        assert_eq!(decls, 1_454, "lib.rs decl census drifted");
+        assert_eq!(
+            decls, 1_457,
+            /* Re-aim (corr-w25-u31-rev1, union re-measure at merge d74f8b9ee): 1_454 -> 1_457 (+3 sibling rev lanes' END decls) */
+            "lib.rs decl census drifted"
+        );
         let needle = ["fn ", "defect_"].concat();
         let mut sites = 0usize;
         for e in std::fs::read_dir(anchor_path("kernel/tests/r01a-host/src")).unwrap() {
@@ -476,7 +484,12 @@ mod tests {
         }
         let mine = read_anchor(SELF_RS).matches(&needle).count();
         assert_eq!(mine, 0, "this pin must carry zero defect-site text");
-        assert_eq!(sites, 1_512 + mine, "defect-site census drifted");
+        assert_eq!(
+            sites,
+            1_532 + mine,
+            /* Re-aim (corr-w25-u31-rev1, union re-measure at merge d74f8b9ee): base 1_512 -> 1_532 (+20 sibling rev-pin defect sites) */
+            "defect-site census drifted"
+        );
         assert_eq!(dir_loc("kernel/src"), 174_805, "kernel/src dir_loc drifted");
     }
 

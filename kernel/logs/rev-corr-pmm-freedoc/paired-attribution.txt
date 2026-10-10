@@ -1,0 +1,37 @@
+PAIRED ATTRIBUTION -- ambient red pins at merged tip dd9290376
+(post PR #824 union + this lane's records; suite tails measured):
+
+r_rev_corr_pmm_cdt::census_cells_live -- RED (ambient), suite 12/13
+  rows assert 1_236 vs live 1_239; decls 1_450 vs live 1_453
+  (re-aims through merge-corr-w25-vcpu-lifecycle-order brought it
+   to 1_236/1_450; PRs #823+#824 + my records added more)
+  defect pins BOTH green.
+
+r_corr_w25_pmm_freedoc::live_census_cells -- RED (ambient), 6/7
+  1_236/1_450/1_493+mine vs live 1_239/1_453/1_511
+  dir_loc cell green (174_805).
+
+r_rev_fix_pmm_cdt::census_cells_live_at_merge -- RED (ambient), 13/14
+  rows/decls same class.
+
+r_corr_w25_lsr_rev1::live_census_cells -- RED (ambient), 6/7
+  cells re-aimed by PR #824 to the pre-mine tip (1_238/1_452);
+  live 1_239/1_453 after my +1/+1 records (sites 1_506+mine live).
+
+r_rev_corr_lsr_doccell::census_cells_live -- RED (ambient), 9/10
+  sites cell asserts 1_498+mine, live 1_511.
+
+r_rev_corr_vcpu_lifecycle_order::census_cells_live -- RED, 11/13
+  asserts rows 1_238, live 1_239 (my END row).
+  + rev_corr_bookkeeping_and_ascii -- RED (ambient union
+  displacement: this lane's records took the TRACK-U END-row
+  and lib.rs END-decl last seats per the keep-both convention;
+  self-heals on its next re-aim).
+
+Green: r_fix_w25_pmm_cdt 11/11, r_corr_w25_fix_pmm_cdt_rev 7/7,
+abi-freeze PASS.
+
+Classification: frozen-cell drift minted by post-merge lanes'
+records/re-aim coverage -- NOT a defect of merge 48e7b79ac;
+self-heals on the next re-aim sweep. Same class documented by
+rev-corr-ipc-pairing on the corr pin's decls cell.

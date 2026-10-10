@@ -1,0 +1,28 @@
+== rev-list --parents -n1 48e7b79aca0dbeec3974978f5a13b2b393089f5e
+48e7b79aca0dbeec3974978f5a13b2b393089f5e b33bba0180b35bf9c0e02e9d900f7bcbaccad80b 654a6108a2e0d12b15abca4624badb69763cc987
+
+== merge-base 654a6108a2e0d12b15abca4624badb69763cc987 b33bba0180b35bf9c0e02e9d900f7bcbaccad80b
+67da4698b4bd9603714c23ff6e68cee4937c44de
+
+== is-ancestor M/MERGE_BASE/TIP of HEAD
+48e7b79aca0dbeec3974978f5a13b2b393089f5e OK
+67da4698b4bd9603714c23ff6e68cee4937c44de OK
+73d9245318d0f20ad079f3e5d1c11b7b641e1ec7 OK
+
+== lane kernel/src delta vs merge-base (67da4698b4bd9603714c23ff6e68cee4937c44de..654a6108a2e0d12b15abca4624badb69763cc987):
+kernel/src/mm/pmm.rs
+
+== P1->M kernel/src delta:
+kernel/src/mm/pmm.rs
+
+== P2->M kernel/src delta:
+kernel/src/arch/x86_64/syscall.rs
+kernel/src/sched/mod.rs
+kernel/src/sched/tcb.rs
+kernel/src/syscall/mod.rs
+
+== pmm.rs P2->M quiet:
+QUIET (byte-verbatim)
+
+== P2->M delta file census: 62
+(no OUTSIDE-SET lines = all 62 confined)

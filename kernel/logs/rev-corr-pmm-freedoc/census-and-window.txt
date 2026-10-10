@@ -1,0 +1,30 @@
+== census re-measured AT merge 48e7b79aca0dbeec3974978f5a13b2b393089f5e (git show/grep/ls-tree):
+TRACK-U rows: 1227
+lib.rs decls: 1441
+defect sites: 1462
+dir_loc wc_loc: 173903 | nl-only: 173902
+R0_14 fused cells at merge:
+**173,903**
+**8,199**
+rev-fix provenance at merge:
+2
+
+== merge->tip kernel/src window:
+kernel/src/arch/x86_64/vmx.rs
+kernel/src/arch/x86_64/vmxrun.rs
+kernel/src/cap/space.rs
+kernel/src/vm.rs
+kernel/src/vm/guest_apic_runtime.rs
+pmm.rs M->tip quiet: yes
+
+== live tip census (73d9245318d0f20ad079f3e5d1c11b7b641e1ec7 + lane records):
+TRACK-U rows: 1238
+lib.rs decls: 1452
+
+== post-union live tip census (dd9290376 + lane records):
+TRACK-U rows: 1239
+lib.rs decls: 1453
+fn defect_ sites: 1511 (tip 1506 + mine 5)
+dir_loc wc_loc: 174805 (nl-only 174804) -- kernel/src unchanged by PR #824
+merge->tip kernel/src at dd9290376: same disclosed 5-file set
+(vmx, vmxrun, cap/space, vm, guest_apic_runtime); 73d924531..dd9290376 ksrc EMPTY
