@@ -203,7 +203,7 @@ mod tests {
         let r0 = read_anchor(R0_14);
         // Healed cells -- every one named in the corr doc.
         for needle in [
-            "**174,754**", /* Re-aim (merge-corr-w25-space-doors): doc total cell +719 */
+            "**174,805**", /* Re-aim (merge-corr-w25-vcpu-lifecycle-order): doc total cell +51 */ /* Re-aim (merge-corr-w25-space-doors): doc total cell +719 */
             /* Re-aim (merge-corr-w25-vmx-rip-order): doc cell fused +28 */ /* Re-aim (merge-corr-w25-vcpu-pending-relatch): doc cell fused +104 */
             /* Re-aim (merge-corr-w25-pmm-freedoc): doc cell fused +6 pmm doc heal */
             /* Re-aim (merge-corr-w25-ipc-pairing): doc cell fused +93 */
@@ -578,7 +578,7 @@ mod tests {
         }
         // The healed bold literals are unique -- no stale twin
         // shadows the live cell.
-        assert_eq!(r0.matches("**174,754**").count(), 1); /* Re-aim (merge-corr-w25-space-doors): healed bold tracks fused cell */
+        assert_eq!(r0.matches("**174,805**").count(), 1); /* Re-aim (merge-corr-w25-vcpu-lifecycle-order): healed bold tracks fused cell */ /* Re-aim (merge-corr-w25-space-doors): healed bold tracks fused cell */
         /* Re-aim (merge-corr-w25-vmx-rip-order): healed bold tracks fused cell */
         /* Re-aim (merge-corr-w25-vcpu-pending-relatch): healed bold tracks fused cell */
         /* Re-aim (merge-corr-w25-pmm-freedoc): healed bold tracks fused cell */

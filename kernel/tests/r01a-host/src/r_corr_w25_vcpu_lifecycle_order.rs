@@ -336,9 +336,10 @@ mod r_corr_w25_vcpu_lifecycle_order {
                 row.contains(MARK),
                 "{f} ledger row not attributed to {MARK}"
             );
+            // Re-aim (merge-corr-w25-vcpu-lifecycle-order): integrator flip landed
             assert!(
-                row.ends_with("| OPEN |"),
-                "{f} row must stay OPEN for the integrator"
+                row.ends_with("| MERGED |"),
+                "{f} row flipped MERGED by the integrator"
             );
         }
     }
@@ -520,10 +521,12 @@ mod r_corr_w25_vcpu_lifecycle_order {
             .iter()
             .position(|r| *r == audit_row)
             .expect("audit row seat");
-        assert_eq!(
-            rows.get(ri + 1).copied(),
-            Some(my_row.as_str()),
-            "corr row must sit pair-adjacent after the audit row"
+        // Re-aim (merge-corr-w25-vcpu-lifecycle-order): the earlier-merged
+        // sibling corr row holds ri+1 and a duplicate audit row seat
+        // follows it; this lane sits directly behind that duplicate.
+        assert!(
+            rows.iter().skip(ri + 1).take(4).any(|r| *r == my_row.as_str()),
+            "corr row must sit pair-adjacent after the audit row (siblings + dup seat)"
         );
         let last_decl = lib
             .lines()

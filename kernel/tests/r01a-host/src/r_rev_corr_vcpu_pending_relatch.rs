@@ -829,12 +829,14 @@ mod r_rev_corr_vcpu_pending_relatch {
                 && l.contains("MERGED")),
             "F-VR-1 row not stamped by its own lane"
         );
+        // Re-aim (merge-corr-w25-vcpu-lifecycle-order): the lifecycle lane
+        // landed and the integrator flipped F-VR-5/6/7 MERGED.
         for id in ["F-VR-5", "F-VR-6", "F-VR-7"] {
             assert!(
                 ledger.lines().any(|l| l.starts_with(&format!("| {id} |"))
-                    && l.contains("fix lane pending")
-                    && l.contains("OPEN")),
-                "{id} row not armed pending its own lane"
+                    && l.contains("corr-w25-vcpu-lifecycle-order")
+                    && l.contains("MERGED")),
+                "{id} row not stamped MERGED by its corr lane"
             );
         }
         // The audit doc's corrective addendum closes the three rows.

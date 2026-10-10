@@ -145,7 +145,8 @@ fn findings_rows_present() {
     assert_eq!(rows.len(), 7, "exactly F-VR-1..7 rows");
     for r in &rows {
         let id = r.split('|').nth(1).unwrap().trim();
-        let want = if ["F-VR-1", "F-VR-2", "F-VR-3", "F-VR-4"].contains(&id) {
+        // Re-aim (merge-corr-w25-vcpu-lifecycle-order): F-VR-5/6/7 flips landed
+        let want = if ["F-VR-1", "F-VR-2", "F-VR-3", "F-VR-4", "F-VR-5", "F-VR-6", "F-VR-7"].contains(&id) {
             /* Re-aim (merge-corr-w25-vmx-rip-order): F-VR-1 flip landed */
             "| MERGED |" /* Re-aim (merge-corr-w25-vcpu-pending-relatch): corr flips landed */
         } else {
@@ -160,7 +161,7 @@ fn lexical_recount() {
     // Deep-walk census re-derived at the pin point.
     let total: usize = SCOPE.iter().map(|p| wc_loc(&scope_text(p))).sum();
     assert_eq!(SCOPE.len(), 3);
-    assert_eq!(total, 2_322, "deep-walk census drifted"); /* Re-aim (merge-corr-w25-vmx-rip-order): 2_305 -> 2_322 (vmxrun +17 heal) */
+    assert_eq!(total, 2_348, "deep-walk census drifted"); /* Re-aim (merge-corr-w25-vcpu-lifecycle-order): 2_322 -> 2_348 (lifecycle heals across scope) */ /* Re-aim (merge-corr-w25-vmx-rip-order): 2_305 -> 2_322 (vmxrun +17 heal) */
 }
 
 #[test]
@@ -316,22 +317,32 @@ fn defective_sites_verbatim_at_pin() {
 
     // F-VR-5: teardown clears the table slot + bus bits and touches
     // no irq_injection cell.
+    // Re-aim (merge-corr-w25-vcpu-lifecycle-order): F-VR-5 healed -- the
+    // teardown now scrubs the dying slot's inject designation
+    // (healed evidence, not defect verbatim).
     let fv = method_body(&space, "fn free_vcpu(");
     assert!(fv.contains("vm.vcpu_table[table_slot] = None;"));
     assert!(fv.contains("bus.populated &= !(1 << table_slot);"));
     assert!(fv.contains("bus.reset_target(table_slot);"));
-    assert!(!fv.contains("inject_dest") && !fv.contains("pending_dest"));
+    assert!(fv.contains("inject_dest.compare_exchange"));
+    assert!(fv.contains("pending_dest == Some(table_slot)"));
 
     // F-VR-6: side-effects commit under the lock; the RIP write is
     // the propagating step after drop(bus).
-    assert!(obs.contains(
+    // Re-aim (merge-corr-w25-vcpu-lifecycle-order): F-VR-6 healed -- the
+    // fallible reg_write runs before the shadow commits (healed
+    // evidence, not defect verbatim).
+    assert!(obs.contains("v.reg_write(VcpuReg::Rip, next)?;"));
+    assert!(!obs.contains(
         "drop(bus);\n    if complete {\n        if let Some(next) = next {\n            v.reg_write(VcpuReg::Rip, next)?;"
     ));
 
     // F-VR-7: the ASID counter bumps before the fallible alloc.
+    // Re-aim (merge-corr-w25-vcpu-lifecycle-order): F-VR-7 healed -- the
+    // bump now lands after the fallible legs succeed.
     let alloc = vm.find("VmcbPage::new_zeroed()").unwrap();
     let bump = vm.find("*next_asid += 1").unwrap();
-    assert!(bump < alloc, "pin: the bump precedes the alloc");
+    assert!(alloc < bump, "pin: the alloc precedes the bump");
 }
 
 #[test]
