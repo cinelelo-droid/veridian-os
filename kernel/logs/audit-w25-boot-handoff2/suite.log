@@ -1,0 +1,23 @@
+cargo test --lib r_w25_audit_boot_handoff2 (first committed run,
+RUST_MIN_STACK=16777216, CARGO_TARGET_DIR=/tmp/bh2-target, cwd /tmp):
+
+running 15 tests
+ audit_doc_exists_and_pins_sha ... ok
+ lexical_spine_recount ... ok
+ findings_rows_present ... ok
+ honest_negatives_hold ... ok
+ defective_sites_verbatim_at_pin ... ok
+ census_re_derived_at_pin_point ... ok
+ window_diff_is_records_only ... ok
+ defect_bh2_1_bss_tail_unclaimed_unreserved ... FAILED (expected-red, OPEN)
+ defect_bh2_2_kernel_phys_range_stale_base ... FAILED (expected-red, OPEN)
+ defect_bh2_3_boot_tables_writable_executable ... FAILED (expected-red, OPEN)
+ defect_bh2_4_claim_leaks_partial_candidate ... FAILED (expected-red, OPEN)
+ defect_bh2_5_reclaimable_never_reclaimed ... FAILED (expected-red, OPEN)
+ defect_bh2_6_load_file_unbounded_prealloc ... FAILED (expected-red, OPEN)
+ added_files_ascii ... FAILED (em-dash/arrow bytes; healed -> ASCII doc)
+ lane_records_admitted ... FAILED (suite.log absent pre-evidence; heals
+   on this evidence commit)
+
+test result: 7 ok + 6 expected-red defect pins + 2 bookkeeping
+self-heals; 15,331 filtered out.
