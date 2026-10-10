@@ -1,0 +1,16 @@
+## defect pin flips (r_audit_loader2 at lane tip, suite-module.txt)
+test r_audit_loader2::tests::defect_ld2_1_initramfs_phys_no_provenance ... ok
+test r_audit_loader2::tests::defect_ld2_2_no_user_va_lower_bound ... FAILED
+test r_audit_loader2::tests::defect_ld2_3_spawn_bounds_trust_bootinfo ... ok
+test r_audit_loader2::tests::defect_ld2_4_registry_refusal_orphans_armed ... FAILED
+test r_audit_loader2::tests::defect_ld2_5_ustar_prefix_blind ... FAILED
+
+## own pin r_corr_w25_ld2_bootinfo (standalone rerun after evidence landed)
+8/8 ok -- see suite-head.txt grep r_corr_w25_ld2_bootinfo::tests
+
+## paired-suite deltas
+base-only.txt : defect_ld2_1 + defect_ld2_3 (armed at base, healed at head)
+head-only.txt : ambient re-aim class (sibling scope/census/bookkeeping pins invalidated
+                by +137 kernel/src, TRACK-U row 1,245, R0_14 cells, loader spine 1,278)
+                + corr_bookkeeping transient (evidence landed after that suite start;
+                rerun green -- whole-file ASCII + all surface asserts pass)

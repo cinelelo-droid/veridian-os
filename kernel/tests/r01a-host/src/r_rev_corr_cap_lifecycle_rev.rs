@@ -756,7 +756,7 @@ mod r_rev_corr_cap_lifecycle_rev {
         let loc = dir_loc(&repo_root().join("kernel/src"));
         // Re-aim (rev-corr-cap-lifecycle-rev post-merge-2): 174_007 +
         // corr-w25-vmx-rip-order's +28 kernel/src lines.
-        assert_eq!(loc, 174_805 /* Re-aim (merge-corr-w25-vcpu-lifecycle-order): 174_754 -> 174_805 (+51 lifecycle heals vm.rs/space.rs/guest_apic_runtime.rs, .rs-only) */, "kernel/src loc census drifted"); /* Re-aim (merge-rev-corr-cap-lifecycle-rev): 174_035 -> 174_754 (+719 cap/space.rs F-SD heals) */
+        assert_eq!(loc, 174_942 /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_942 /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_805 -> 174_942 */ -> 174_942 */ /* Re-aim (merge-corr-w25-vcpu-lifecycle-order): 174_754 -> 174_942 /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_805 -> 174_942 */ (+51 lifecycle heals vm.rs/space.rs/guest_apic_runtime.rs, .rs-only) */, "kernel/src loc census drifted"); /* Re-aim (merge-rev-corr-cap-lifecycle-rev): 174_035 -> 174_754 (+719 cap/space.rs F-SD heals) */
     }
 
     /// Zero production bytes changed: this lane's authored window

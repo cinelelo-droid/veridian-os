@@ -548,12 +548,16 @@ mod r_corr_w25_sched_switch_reap {
     fn corr_census_cells_live() {
         let tracker = read_anchor(TRACKER);
         let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
-        // Re-aim (corr-w25-sched-switch-reap): 1_247 at fork + 1 row.
-        assert_eq!(rows, 1_248, "TRACK-U `| ` row census drifted");
+        // Re-aim (corr-w25-sched-switch-reap): 1_247 at fork + 1 row;
+        // fused-tip re-derive: 1_249 sibling tip (ld2-bootinfo +
+        // io-irte END rows merged) + this lane's row.
+        assert_eq!(rows, 1_250, "TRACK-U `| ` row census drifted");
         let lib = read_anchor(LIB_RS);
         let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
-        // Re-aim (corr-w25-sched-switch-reap): 1_461 at fork + 1 decl.
-        assert_eq!(decls, 1_462, "pub mod decl census drifted");
+        // Re-aim (corr-w25-sched-switch-reap): 1_461 at fork + 1 decl;
+        // fused-tip re-derive: 1_463 sibling tip (two merged lane
+        // decls) + this lane's decl.
+        assert_eq!(decls, 1_464, "pub mod decl census drifted");
         let src_dir = anchor_path("kernel/tests/r01a-host/src");
         let needle = ["f", "n", " ", "d", "e", "f", "e", "c", "t", "_"].concat();
         let mut sites = 0usize;
@@ -572,7 +576,10 @@ mod r_corr_w25_sched_switch_reap {
         let loc = dir_loc(&anchor_path("kernel/src"));
         // Re-aim (corr-w25-sched-switch-reap): 174_805 at fork +
         // 94 lines of heals in scheduler.rs.
-        assert_eq!(loc, 174_899, "kernel/src dir_loc drifted");
+        // Re-aim (corr-w25-sched-switch-reap): fused-tip re-derive
+        // -- 175_000 sibling tip (iommu/loader heals merged) + 94
+        // sched heal legs.
+        assert_eq!(loc, 175_094, "kernel/src dir_loc drifted");
         let sched_loc = dir_loc(&anchor_path("kernel/src/sched"));
         // Re-aim (corr-w25-sched-switch-reap): 9_042 -> 9_136.
         assert_eq!(sched_loc, 9_136, "kernel/src/sched dir_loc drifted");

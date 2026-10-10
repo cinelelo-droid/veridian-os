@@ -1205,7 +1205,6 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/rev-w25-acct/)
 !kernel/logs/rev-w25-acct/**/*.log
 !kernel/logs/rev-w25-acct/**/*.txt
-!kernel/logs/corr-w25-ptrace/**/*.txt
 
 # audit-merge-36 lane evidence dir (the paired base/head
 # suite logs + sorted FAILED lists + verification
@@ -2471,7 +2470,6 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/solo-integration/w25-mempolicy-home.cmd.txt
 # unignored; explicit negation per the lane brief's "+2
 # negations + your solo-integration sidecar" convention.
-!kernel/logs/solo-integration/w25-fspick.cmd.txt
 # rev-w25-fspick evidence dir (elf-remeasure + carrier/
 # strace recounts + host-reprobe + scope-audit) under
 # kernel/logs/rev-w25-fspick/.
@@ -3783,6 +3781,29 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/audit-sched/**/*.txt
 # w25-audit-sched sidecar rides kernel/logs/solo-integration/
 !kernel/logs/solo-integration/audit-sched.cmd.txt
+
+# corr-w25-ld2-bootinfo gate logs ride kernel/logs/
+# corr-w25-ld2-bootinfo/ (brace line kept verbatim for the
+# dispatch; unbraced twins ride since git's own glob never
+# expands {log,txt}).
+!kernel/logs/corr-w25-ld2-bootinfo/**/*.{log,txt}
+!kernel/logs/corr-w25-ld2-bootinfo/**/*.log
+!kernel/logs/corr-w25-ld2-bootinfo/**/*.txt
+# corr-w25-ld2-bootinfo sidecar rides kernel/logs/
+# solo-integration/
+!kernel/logs/solo-integration/corr-ld2-bootinfo.cmd.txt
+
+# corr-w25-io-irte gate logs ride kernel/logs/
+# corr-w25-io-irte/ (brace line kept verbatim for the
+# dispatch; unbraced twins ride since git's own glob never
+# expands {log,txt}).
+!kernel/logs/corr-w25-io-irte/**/*.{log,txt}
+!kernel/logs/corr-w25-io-irte/**/*.log
+!kernel/logs/corr-w25-io-irte/**/*.txt
+# corr-w25-io-irte sidecar rides kernel/logs/
+# solo-integration/
+!kernel/logs/solo-integration/corr-w25-io-irte.cmd.txt
+
 # corr-w25-sched-switch-reap gate logs ride kernel/logs/
 # corr-w25-sched-switch-reap/ (brace line kept verbatim for the
 # dispatch; unbraced twins ride since git's own glob never

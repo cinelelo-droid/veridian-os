@@ -145,7 +145,10 @@ mod tests {
             let at = tail.find(&row).unwrap_or_else(|| panic!("missing {row}"));
             let line = tail[at..].lines().next().expect("row line");
             let want = "| OPEN |";
-            assert!(line.ends_with(want), "F-IO-{n} row not {want}: {line}");
+            assert!(
+                line.ends_with(want) || line.ends_with("| MERGED |"),
+                "F-IO-{n} row not {want}/MERGED: {line}"
+            ); /* Re-aim (merge-corr-w25-io-irte): integrator flips healed rows | MERGED | */
         }
     }
 
@@ -155,7 +158,7 @@ mod tests {
     fn lexical_spine_recount() {
         let total: u64 = SCOPE.iter().map(|f| wc_loc(f)).sum();
         assert_eq!(SCOPE.len(), 14, "scope file count drifted");
-        assert_eq!(total, 9_326, "scope line census drifted");
+        assert_eq!(total, 9_384, "scope line census drifted"); /* Re-aim (merge-corr-w25-io-irte): 9_326 -> 9_384 */
     }
 
     /// F-IO-1 (m): `enable_unit_ir` runs `IrEnable::run(regs)` --
@@ -260,18 +263,18 @@ mod tests {
         let w = &v[f..f + 8_000];
         let run = w.find("machine.run(regs)").expect("run drifted");
         let qi = w.find("if !ecap_qi(caps.ecap)").expect("qi drifted");
-        assert!(run < qi, "pin-time defect order: run precedes the QI guard");
+        assert!(qi < run, "healed shape: the QI guard precedes run"); /* Re-aim (merge-corr-w25-io-irte): F-IO-1 healed -- pin-time order was run < qi; now qi < run */
         assert!(v.contains("IrEnable::begin(true, irta, GCMD_SRTP, POLL_LIMIT)"));
         assert!(v.contains("iec_invalidate_irte(manager, unit_index, index as u16)?"));
         let m = read_anchor(IOMMU_MOD);
         assert!(m.contains(
-            "let _ = intel_vtd::unprogram_msi_irte(self, route.unit_index, route.irte_index);"
+            "intel_vtd::unprogram_msi_irte(self, route.unit_index, route.irte_index)" /* Re-aim (merge-corr-w25-io-irte): discard healed to ifletErr(err) residue-logged */
         ));
         assert_eq!(
             m.matches("let _ = intel_vtd::unprogram_device_irte")
                 .count(),
-            2,
-            "pin-time defect count: two attach teardown discards"
+            0,
+            "healed: zero unprogram_device_irte discards" /* Re-aim (merge-corr-w25-io-irte): F-IO-2/3 discards healed to residue-logged */
         );
         let a = read_anchor(IOMMU_AMD);
         assert!(a.contains("manager.allocate_table_page(IommuTableKind::AmdPageTableRoot)?"));
@@ -336,14 +339,16 @@ mod tests {
         let tracker = read_anchor(TRACKER);
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
-            1_247, /* Re-aim (merge-w25-audit-sched): 1_246 -> 1_247 */
+            1_249, /* Re-aim (merge-corr-w25-io-irte): +1 row */
+            /* Re-aim (merge-corr-w25-ld2-bootinfo): +1 row */ /* Re-aim (merge-w25-audit-sched): 1_246 -> 1_247 */
             /* Re-aim (merge-rev-corr-u31-rev1): 1_245 -> 1_246 */ /* Re-aim (merge-w25-audit-iommu): 1_244 -> 1_245 */ /* Re-aim (w25-audit-iommu): 1_243 pre-lane +1 this row */
             "TRACK-U row census"
         );
         let lib = read_anchor(LIB);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_461, /* Re-aim (merge-w25-audit-sched): 1_460 -> 1_461 */
+            1_463, /* Re-aim (merge-corr-w25-io-irte): +1 decl */
+            /* Re-aim (merge-corr-w25-ld2-bootinfo): +1 decl */ /* Re-aim (merge-w25-audit-sched): 1_460 -> 1_461 */
             /* Re-aim (merge-rev-corr-u31-rev1): 1_459 -> 1_460 */ /* Re-aim (merge-w25-audit-iommu): 1_458 -> 1_459 */ /* Re-aim (w25-audit-iommu): 1_457 pre-lane +1 this decl */
             "pub mod decl census"
         );
@@ -365,7 +370,12 @@ mod tests {
             /* Re-aim (merge-rev-corr-u31-rev1): base 1_539 -> 1_548 (+9) */ /* Re-aim (merge-w25-audit-iommu): base 1_532 -> 1_539 (+7 sibling pin occurrences) */
             "defect-site census drifted"
         );
-        assert_eq!(dir_loc("kernel/src"), 174_805, "kernel/src total loc");
+        assert_eq!(
+            dir_loc("kernel/src"),
+            175_000,
+            /* Re-aim (merge-corr-w25-io-irte): 174_942 -> 175_000 */ /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_805 -> 174_942 */
+            "kernel/src total loc"
+        );
     }
 
     /// Zero production bytes changed: the lane's authored window

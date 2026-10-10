@@ -236,10 +236,16 @@ mod tests {
 
         let gate_start = pos(&flat_src, "fnattach_gate_program_irte(");
         let gate_tail = &flat_src[gate_start..];
-        let capture = pos(gate_tail, "GateIrteLease::capture(&manager.units[unit_index].ir,bdf)");
-        let program = pos(gate_tail, "intel_vtd::program_device_irte(&mutmanager,bdf)?");
+        let capture = pos(
+            gate_tail,
+            "GateIrteLease::capture(&manager.units[unit_index].ir,bdf)",
+        );
+        let program = pos(
+            gate_tail,
+            "intel_vtd::program_device_irte(&mutmanager,bdf)?",
+        );
         let guarded = pos(gate_tail, "if!lease.slot_preexisted(){");
-        let teardown = pos(gate_tail, "let_=intel_vtd::unprogram_device_irte");
+        let teardown = pos(gate_tail, "ifletErr(err)=intel_vtd::unprogram_device_irte") /* Re-aim (merge-corr-w25-io-irte): let_= discard -> ifletErr(err)= residue-logged teardown */;
         assert!(
             capture < program && program < guarded && guarded < teardown,
             "gate order: lease capture → program → refusal arm teardown \
@@ -250,7 +256,10 @@ mod tests {
         let unwind_tail = &flat_src[unwind_start..];
         let skip = pos(unwind_tail, "iflease.slot_preexisted(){");
         let marker = pos(unwind_tail, "IRTEpreservedbdf={}");
-        let clear = pos(unwind_tail, "intel_vtd::unprogram_device_irte(&mutmanager,unit_index,bdf)");
+        let clear = pos(
+            unwind_tail,
+            "intel_vtd::unprogram_device_irte(&mutmanager,unit_index,bdf)",
+        );
         assert!(
             skip < marker && marker < clear,
             "unwind preserves a pre-existing slot before any teardown"
@@ -271,7 +280,7 @@ mod tests {
         let gate_end = pos(gate_tail, "fnunprogram_irte_for_attach(");
         let gate_body = &gate_tail[..gate_end];
         assert!(
-            gate_body.contains("if!lease.slot_preexisted(){let_=intel_vtd::unprogram_device_irte(&mutmanager,unit_index,bdf);}Err(IommuError::UnsafeToEnable)"),
+            gate_body.contains("if!lease.slot_preexisted(){ifletErr(err)=intel_vtd::unprogram_device_irte(&mutmanager,unit_index,bdf){crate::serial_println!(") /* Re-aim (merge-corr-w25-io-irte): refusal arm now logs teardown residue before Err(UnsafeToEnable) */,
             "the gate's refusal arm still tears down a slot the gate created"
         );
         let unwind_tail = &gate_tail[gate_end..];
@@ -279,7 +288,7 @@ mod tests {
         let unwind_body = &unwind_tail[..detach_fn];
         assert!(
             unwind_body.contains(
-                "return;}let_=intel_vtd::unprogram_device_irte(&mutmanager,unit_index,bdf);"
+                "ifletErr(err)=intel_vtd::unprogram_device_irte(&mutmanager,unit_index,bdf){crate::serial_println!(\"[IOMMU][VT-d]attachunwindresidue" /* Re-aim (merge-corr-w25-io-irte): unwind else leg logs teardown residue (comments sit between return; and ifletErr) */
             ),
             "the unwind's else leg still drops a gate-created IRTE"
         );
@@ -293,7 +302,9 @@ mod tests {
         let src = read_anchor(SPACE_RS);
         let flat_src = flat(&src);
         assert_eq!(
-            flat_src.matches("unprogram_irte_for_attach(irte_lease)").count(),
+            flat_src
+                .matches("unprogram_irte_for_attach(irte_lease)")
+                .count(),
             3,
             "all three post-gate unwind sites consume the lease"
         );
@@ -332,10 +343,7 @@ mod tests {
         // — program-only, so seeded on the shared table here).
         {
             let mut table = VIRTIO_DEVICES.lock();
-            table[handle as usize]
-                .as_mut()
-                .expect("entry")
-                .iommu_domain = Some(DmaDomainId(5));
+            table[handle as usize].as_mut().expect("entry").iommu_domain = Some(DmaDomainId(5));
         }
         assert_eq!(
             with_entry(handle, |e| e.iommu_domain),
@@ -383,7 +391,7 @@ mod tests {
         let syscall_src = read_anchor(SYSCALL_MOD);
         let flat_sys = flat(&syscall_src);
         assert!(
-            flat_sys.contains("with_entry(handle,|e|{(e.iommu_domain,e.bdf)}){Some((Some(d),b))=>(d,b),_=>returnu64::MAX"),
+            flat_sys.contains("with_entry(handle,|e|{(e.iommu_domain,e.bdf,e.window.is_some())}){Some((Some(d),b,live))=>(d,b,live),_=>returnu64::MAX") /* Re-aim (merge-corr-w25-io-irte): entry read now carries window_live in the same hold */,
             "dma_map_and_record refuses on a cleared iommu_domain (m-35-2: stamp+bdf in one hold)"
         );
     }
@@ -419,7 +427,9 @@ mod tests {
         // The reclaimed record carries the NEW authority (the retired
         // issuance's attachment token is dead — rebind).
         assert_eq!(
-            manager.domains[first.0 as usize].authority.map(|a| a.attachment_token()),
+            manager.domains[first.0 as usize]
+                .authority
+                .map(|a| a.attachment_token()),
             Some(authority(1, 2).attachment_token()),
             "the orphan rebinds the fresh authority"
         );
@@ -480,7 +490,10 @@ mod tests {
         let helper = pos(&flat_src, "fnunwind_issuance(");
         let body = &flat_src[helper..];
         let comment = pos(body, "n-34-4:");
-        let call = pos(body, "let_=broker.clear_dma_attachment(device_id,domain_token);");
+        let call = pos(
+            body,
+            "let_=broker.clear_dma_attachment(device_id,domain_token);",
+        );
         assert!(
             comment < call,
             "the n-34-4 invariant comment precedes the `let _ =` it describes"

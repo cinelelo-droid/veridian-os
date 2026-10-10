@@ -195,3 +195,17 @@ the first loader audit (PR #733), so this wave lands as pin
 `r_audit_loader2`, doc `w25-audit-loader`, findings tag `F-LD2-N`,
 ledger section `### audit-w25-loader findings`, TRACK-U row
 `| audit-w25-loader |`, evidence `kernel/logs/audit-loader/`.
+
+## Corrective addendum (corr-w25-ld2-bootinfo)
+
+Findings closed by the corrective lane `corr-w25-ld2-bootinfo`
+(branched off the `wave1-integration` tip `5a3889006` that carries
+this review's merge). The findings above stand verbatim; this
+section is append-only.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-LD2-1 | CLOSED | `loader/mod.rs` gains `declared_ramdisk_window_base` (:127-175): the BootInfo-declared `(start, size)` pair must hold a page-aligned declared span that (a) sits entirely inside the bootloader's explicit `reserved_ranges` allocation journal (union-coverage walk over `reserved_count` entries), (b) is disjoint from the declared kernel-image span, and (c) is disjoint from every frame the PMM free pool can still issue (`PMM.lock().free_list_overlaps`). `honest_len` now requires the gate inside its closure before the map leg installs `PRESENT|USER|NO_EXECUTE` into the SystemManager vspace -- a BootInfo-declared phys range overlapping PMM-managed or kernel-resident memory is refused the same absent-initramfs 0/0 shape a malformed one gets, rather than aliased user-readable. The `(1u64 << 52)` phys bound is retained as the arithmetic leg inside the same gate. |
+| F-LD2-3 | CLOSED | Both spawn call boundaries now bound the BootInfo geometry before any direct-map slice exists: `initrd_len` usize-converts the declared size and requires `start + len <= u64::MAX - DIRECT_MAP_OFFSET` (the physmap top), then the same `declared_ramdisk_window_base` provenance gate supplies the direct-map base. The component-manifest leg drops `.expect("[CM] initramfs physical address overflow")` -- a refused window parses as an empty archive and reaches the `[CM] rejected reason=cm-manifest-missing` arm (the absent shape) instead of panicking; the legacy leg drops `panic!("[KERN] initrd physical address overflow with direct map offset")` -- a refused initrd window prints `[KERN] WARNING: initrd phys window refused (untrusted geometry). System will idle.` and skips the spawn. Both `from_raw_parts` slices now span provenance-gated windows only; an inflated declared size can no longer extend the ustar/`load_elf` parse window into arbitrary phys. |
+
+Defect pins: `r_audit_loader2::defect_ld2_1` (PMM/reserved literal inside the `honest_len` window) and `r_audit_loader2::defect_ld2_3` (both BootInfo-geometry panic/expect literals and the unvalidated legacy slice gone) assert the healed state and are expected green at this lane's head (integrator re-verifies post-merge); `defect_ld2_2`/`defect_ld2_4`/`defect_ld2_5` stay armed red for the sibling corrective lane. The corr pin `r_corr_w25_ld2_bootinfo` re-derives the healed literals host-side (helper + honest_len provenance leg + both spawn-leg rewrites) and recounts the live census cells at its tip.
