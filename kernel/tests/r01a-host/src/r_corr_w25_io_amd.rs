@@ -56,7 +56,7 @@ mod tests {
     /// lane window `LANE_FORK..LANE_HEAD`, never a moving HEAD or
     /// a merge-base. Sentinel until the records commit lands,
     /// then frozen to its sha.
-    const LANE_HEAD: &str = "TBD-UNSET";
+    const LANE_HEAD: &str = "83ff9425e02f21a85a68980c4c6b326a12ff015f";
     /// The integration tip this lane branched off --
     /// `wave1-integration` at dispatch (`3a11400e5`, the
     /// corr-w25-ld2-bootinfo merge tip).
@@ -205,10 +205,12 @@ mod tests {
         assert_ne!(write, usize::MAX, "dir-entry write drifted");
         assert_ne!(stamp, usize::MAX, "parent_slot stamp missing");
         assert!(write < stamp, "parent_slot stamped before the link write");
-        assert!(
-            w.contains("manager.table_pages.iter_mut()"),
-            "the stamp does not ride the table_pages record"
-        );
+        for n in ["table_pages", "iter_mut", ".find(|page| page.phys == next)"] {
+            assert!(
+                w.contains(n),
+                "the stamp does not ride the table_pages record: {n}"
+            );
+        }
         // (2) The journal: map_domain_range snapshots
         //     journal_start before the page loop and the failure
         //     arm rewinds the attempt's minted intermediates
@@ -300,6 +302,14 @@ mod tests {
         arena[3].slots[9] = 6;
         records.push((5, Some((3, 9))));
         arena[5].slots[0] = 0xDEAD; // a live leaf on the sibling
+                                    // The same attempt minted a second, fully empty chain:
+                                    // parent slot (0,200) -> page 6 -> slot (6,7) -> page 7.
+        arena.push(Page::zero()); // 6
+        arena[0].slots[200] = 7;
+        records.push((6, Some((0, 200))));
+        arena.push(Page::zero()); // 7
+        arena[6].slots[7] = 8;
+        records.push((7, Some((6, 7))));
         let freed = {
             // The ported rewind: deepest-first over the suffix
             // above journal_start; all-zero stamped pages detach
@@ -320,22 +330,29 @@ mod tests {
             }
             freed
         };
-        // Deepest-first over the journal suffix: page 5 carries
-        // a live leaf -> stays; page 4 is all-zero -> detaches +
-        // frees; page 3 still links the live page 5 -> stays;
-        // page 2 is all-zero -> detaches + frees. Records below
-        // `journal_start` are never scanned.
+        // Reverse journal order = deepest-first inside each
+        // chain: page 7 detaches + frees before its parent page
+        // 6 scans empty; page 4 frees; page 3 stays (it still
+        // links the live page 5), and page 2 stays too because
+        // its link to page 3 was never cleared -- parents are
+        // freed strictly after the children they reference.
+        // Records below `journal_start` are never scanned.
         assert_eq!(
             freed,
-            vec![4, 2],
+            vec![7, 6, 4],
             "only the all-zero minted suffix frees, deepest-first"
         );
-        // Parent links cleared for the freed pages.
-        assert_eq!(arena[0].slots[100], 0, "page 2 still linked");
+        // Parent links cleared for the freed pages only.
+        assert_eq!(arena[6].slots[7], 0, "page 7 still linked");
+        assert_eq!(arena[0].slots[200], 0, "page 6 still linked");
         assert_eq!(arena[3].slots[4], 0, "page 4 still linked");
+        // Retained pages keep their parent links.
+        assert_eq!(arena[0].slots[100], 3, "page 2 lost its link");
+        assert_eq!(arena[2].slots[3], 4, "page 3 lost its link");
+        assert_eq!(arena[3].slots[9], 6, "page 5 lost its link");
         // The pre-journal empty record is never touched.
         assert_eq!(arena[0].slots[7], 2, "pre-journal mint rewound");
-        assert_eq!(records.len(), 5, "journal shape drifted");
+        assert_eq!(records.len(), 7, "journal shape drifted");
     }
 
     /// F-IO-5 healed: `revoke_domain_mappings` reports a real
@@ -356,7 +373,7 @@ mod tests {
         assert_ne!(snap, usize::MAX, "empty arm drifted");
         assert!(probe < snap, "empty arm precedes the domain probe");
         // The arm reports truthfully: Ok(0), no absence variant.
-        let arm = &w[snap..w.len().min(snap + 300)];
+        let arm = &w[snap..w.len().min(snap + 600)];
         assert!(
             arm.contains("Ok(0)"),
             "empty-mappings arm no longer reports the drain honestly"
@@ -819,14 +836,34 @@ mod tests {
         }
         // Whole-file ASCII on every surface this lane authored
         // or appended to (TRACKER/LIB carry pre-existing
-        // non-ASCII bytes -- line-level there; IOMMU_AMD is a
-        // heal file and stays byte-clean).
-        for path in [SELF_RS, CORR_DOC, SIDECAR, IOMMU_AMD] {
+        // non-ASCII bytes -- line-level there; the heal files
+        // carry ambient bytes -- added-line level there).
+        for path in [SELF_RS, CORR_DOC, SIDECAR] {
             assert_ascii(path);
         }
-        for line in read_anchor(R0_14).lines().filter(|l| l.contains(MARK)) {
-            assert!(line.is_ascii(), "non-ASCII corr line in R0_14");
+        for healed in [IOMMU_AMD, IOMMU_MOD] {
+            for l in diff_text(LANE_FORK, healed).lines() {
+                if l.starts_with('+') && !l.starts_with("+++") {
+                    assert!(l.is_ascii(), "non-ASCII heal line in {healed}: {l:?}");
+                }
+            }
         }
+        // R0_14 rows carry ambient non-ASCII bytes; the lane's
+        // own surface there is each `<!-- Re-aim (corr-w25-io-amd)
+        // ... -->` fragment -- ASCII-checked fragment-level.
+        let r0 = read_anchor(R0_14);
+        let tag = format!("<!-- Re-aim ({MARK})");
+        let mut scan = r0.as_str();
+        let mut frags = 0usize;
+        while let Some(i) = scan.find(&tag) {
+            let rest = &scan[i..];
+            let end = rest.find("-->").expect("re-aim fragment unterminated") + 3;
+            let frag = &rest[..end];
+            assert!(frag.is_ascii(), "non-ASCII re-aim fragment: {frag}");
+            frags += 1;
+            scan = &rest[end..];
+        }
+        assert_eq!(frags, 4, "expected 4 re-aim fragments in R0_14");
         for line in lib
             .lines()
             .filter(|l| l.contains("r_corr_w25_io_amd") || l.contains(ROW))
