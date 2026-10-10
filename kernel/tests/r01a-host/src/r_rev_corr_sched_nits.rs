@@ -991,8 +991,11 @@ fn rev_corr_bookkeeping_and_ascii() {
         "findings section missing"
     );
     let row = ledger_row(&ledger, "F-SN-REV-1");
+    // Re-aim: status-normalized tail -- the integrator may cure the finding
+    // integrator-side and stamp MERGED; accept either tail.
     assert!(
-        row.ends_with("| rev-corr-sched-nits | OPEN |"),
+        row.ends_with("| rev-corr-sched-nits | OPEN |")
+            || row.ends_with("| rev-corr-sched-nits | MERGED |"),
         "minted row tail drifted: {row}"
     );
 
