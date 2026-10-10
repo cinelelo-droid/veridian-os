@@ -60,7 +60,7 @@ mod tests {
     /// convention).
     const LANE_HEAD: &str = "4cfcf62df6a6580b4d312c96cd99e0c08b297910";
     const MERGE_HEAD: &str = "bb7daf1032064b209908796766d8f81af72bd78b";
-    const CONTENT_HEAD: &str = "b0a59237dacd1707d1b5c3a7fce5a955a0b8d4cb";
+    const CONTENT_HEAD: &str = "d77da65d5d0ba47a8738684436977503b348c599";
 
     /// The deep-walk census set (3 scope files) -- the recount runs
     /// over exactly this list, so the doc's totals are re-derivable
