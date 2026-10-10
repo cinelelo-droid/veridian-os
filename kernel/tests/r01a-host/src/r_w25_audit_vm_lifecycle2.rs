@@ -108,15 +108,43 @@ fn strip_comments(text: &str) -> String {
     out
 }
 
+/// Whether a source line opens a col-4 impl method: `    fn` or a
+/// visibility/qualifier-prefixed `fn` (`pub`, `pub(crate)`, `unsafe`,
+/// `const`, `async`, combos). Plain `\n    fn ` misses the prefixed
+/// forms and over-slices into sibling methods.
+fn is_fn_decl(line: &str) -> bool {
+    let t = line.trim_start();
+    if line.len() - t.len() != 4 {
+        return false;
+    }
+    for pre in ["pub(crate) ", "pub ", "unsafe ", "const ", "async "] {
+        if let Some(rest) = t.strip_prefix(pre) {
+            return is_fn_decl_of(rest);
+        }
+    }
+    is_fn_decl_of(t)
+}
+fn is_fn_decl_of(t: &str) -> bool {
+    let t = t.strip_prefix("unsafe ").unwrap_or(t);
+    let t = t.strip_prefix("const ").unwrap_or(t);
+    let t = t.strip_prefix("async ").unwrap_or(t);
+    t.starts_with("fn ")
+}
+
 /// The body of a col-4 impl method (e.g. `    fn inject_interrupt`),
-/// sliced to the next col-4 `fn` boundary.
+/// sliced to the next col-4 fn decl of any qualifier.
 fn method_body<'a>(text: &'a str, marker: &str) -> &'a str {
     let start = text.find(marker).unwrap_or_else(|| panic!("find {marker}"));
     let rest = &text[start..];
-    let end = rest[1..]
-        .find("\n    fn ")
-        .map(|i| i + 1)
-        .unwrap_or(rest.len());
+    let mut end = rest.len();
+    let mut off = 1usize;
+    for line in rest[1..].lines() {
+        if is_fn_decl(line) {
+            end = off;
+            break;
+        }
+        off += line.len() + 1;
+    }
     &rest[..end]
 }
 
@@ -251,7 +279,10 @@ fn census_cells_live() {
         let text = fs::read_to_string(e.path()).expect("pin file");
         let n = text.matches("fn defect_").count();
         if name == "r_w25_audit_vm_lifecycle2.rs" {
-            own_sites = n;
+            own_sites = text
+                .lines()
+                .filter(|l| l.starts_with("fn defect_"))
+                .count();
         } else {
             foreign_sites += n;
         }
@@ -268,7 +299,13 @@ fn census_cells_live() {
             if p.is_dir() {
                 walk(&p, acc);
             } else if p.extension().is_some_and(|x| x == "rs") {
-                *acc += fs::read_to_string(&p).expect("rs").lines().count();
+                // Newline-byte count == `wc -l` (the census method);
+                // .lines() would add one for unterminated EOF tails.
+                *acc += fs::read(&p)
+                    .expect("rs")
+                    .iter()
+                    .filter(|b| **b == b'\n')
+                    .count();
             }
         }
     }
