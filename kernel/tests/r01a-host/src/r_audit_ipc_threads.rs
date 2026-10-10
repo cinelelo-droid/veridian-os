@@ -47,7 +47,7 @@ mod tests {
     /// The records-pin commit that fills this constant rides above it
     /// and is not counted as the lane's authored surface (mega2
     /// convention).
-    const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+    const LANE_HEAD: &str = "3beddc67e391ded491378a6f72fbbbdd7d4d05f1";
 
     /// The census set (15 files) -- the recount runs over exactly
     /// this list, so the doc's totals are re-derivable and the
@@ -365,7 +365,7 @@ mod tests {
     #[test]
     fn window_diff_is_records_only() {
         assert_ne!(
-            LANE_HEAD, "PENDING_UNTIL_CONTENT_COMMIT",
+            LANE_HEAD, "3beddc67e391ded491378a6f72fbbbdd7d4d05f1",
             "records-pin commit must fill LANE_HEAD"
         );
         let root = repo_root();
