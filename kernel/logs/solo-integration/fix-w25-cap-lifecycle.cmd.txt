@@ -1,0 +1,147 @@
+TIMESTAMP: 2026-10-10T01:20Z
+RUNNER: devin session devin-107339bdba3144fc81333528b9333b45
+LANE: fix-w25-cap-lifecycle
+BRANCH: fix/w25-cap-lifecycle
+FORK (merge-base with wave1/integration): 5a01634433d0cbd16e2cfaf107a65cc4c925aa43
+LANE_HEAD (content commit A, frozen in commit B): eb38b88a8e051add0a4674000214e55a29872bf4
+
+Mission: heal F-CL-1..6 of audit-cap-lifecycle (docs/tracku/AUDIT_CAP_LIFECYCLE.md;
+ledger rows docs/tracku/AUDIT_FINDINGS.md reassigned to this lane, OPEN).
+Scope: kernel/src/cap/space.rs + kernel/src/syscall/mod.rs door arms only.
+Audit pin kernel/tests/r01a-host/src/r_audit_cap_lifecycle.rs NOT edited.
+
+== 1. own pins (frozen state, after commit B)
+
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> \
+    CARGO_TARGET_DIR=<isolated> cargo test \
+    --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml \
+    --lib r_fix_w25_cap_lifecycle
+
+verbatim tail (pre-sidecar run -- fix_bookkeeping goes green once
+this file lands; every other pin green at frozen state):
+
+    running 11 tests
+    test r_fix_w25_cap_lifecycle::fix_cl1_ioport_zombie_gate ... ok
+    test r_fix_w25_cap_lifecycle::fix_cl2_derived_edge_revoked_on_error ... ok
+    test r_fix_w25_cap_lifecycle::fix_cl3_empty_slot_refused ... ok
+    test r_fix_w25_cap_lifecycle::fix_cl4_move_revoke_full_cptr ... ok
+    test r_fix_w25_cap_lifecycle::fix_cl5_nested_tcb_scan ... ok
+    test r_fix_w25_cap_lifecycle::fix_cl6_drain_drops_counted ... ok
+    test r_fix_w25_cap_lifecycle::fix_census_re_derived ... ok
+    test r_fix_w25_cap_lifecycle::fix_doc_discloses ... ok
+    test r_fix_w25_cap_lifecycle::fix_window_scope ... ok
+    test r_fix_w25_cap_lifecycle::fix_witness_surfaces ... ok
+    test r_fix_w25_cap_lifecycle::fix_bookkeeping ... FAILED  (sidecar file
+      not yet on disk at pre-sidecar run -- lands in commit C; final
+      committed-state tail in kernel/logs/fix-w25-cap-lifecycle/suite.txt)
+
+== 2. audit module re-run (defect pins flip green; re-aims expected-red)
+
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> \
+    CARGO_TARGET_DIR=<isolated> cargo test \
+    --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml \
+    --lib r_audit_cap_lifecycle
+
+verbatim tail:
+
+    test result: FAILED. 12 passed; 3 failed; 0 ignored; 0 measured;
+    14845 filtered out; finished in 0.03s
+
+    green: defect_cl1_ioport_zombie_grants, defect_cl2_derived_edge_leak,
+    defect_cl3_empty_slot_corpse, defect_cl4_move_revoke_flat_decode,
+    defect_cl5_toplevel_only_tcb_scan, defect_cl6_drain_truncation_silent
+    -- the six defect pins assert healed literals and flip green on the
+    production heals alone.
+
+    expected-red (integrator re-aims post-merge -- documented in
+    docs/tracku/FIX_W25_CAP_LIFECYCLE.md):
+    * defective_sites_verbatim_at_pin  -- the defect literals are gone
+      (that is the heal): `self.insert_cap_slot(cnode_id, slot,
+      cap.clone())?;` no longer present.
+    * lexical_spine_recount            -- scope line census drifted
+      29_395 -> 29_492 with the healed bodies.
+    * census_re_derived_at_pin_point   -- TRACK-U rows re-derive 1_210
+      -> 1_211 at this tip (fix pin asserts the live values).
+
+    also green: window_diff_is_records_only, honest_negatives_hold,
+    lane_records_admitted, findings_rows_present, pinned_base_clean,
+    sites_census, ascii+spine guards.
+
+== 3. cargo check legs
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 15.52s
+$ cargo check -p veridian-kernel --target x86_64-unknown-none \
+    --features pci-program
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 6.17s
+(tails: kernel/logs/fix-w25-cap-lifecycle/cargo-check{,-pci}.txt;
+583 warnings is the integration ambient -- zero errors, no new
+warnings attributable to the heals)
+
+== 4. abi-freeze
+
+$ bash tools/check-abi-freeze.sh
+    PASS: all 89 manifest-touching transition(s) since latest gated
+    manifest commit 3bb2feb4a4e3 are amendment-covered
+    PASS: frozen surface identical to committed manifest (regen
+    provenance verified)
+-- zero drift attributable to this lane; no sec.13 amendment needed
+(full log: kernel/logs/fix-w25-cap-lifecycle/abi-freeze.txt)
+
+== 5. rustfmt --edition 2021 (authored file)
+
+$ rustfmt --edition 2021 --check \
+    kernel/tests/r01a-host/src/r_fix_w25_cap_lifecycle.rs
+    PASS: no diff
+(space.rs is not a rustfmt-clean file upstream of this lane -- pre-
+existing drift untouched; heal style mimics surrounding code)
+
+== 6. US-ASCII on authored files
+
+pin module, FIX doc, this sidecar, evidence files -- all US-ASCII
+(asserted by fix_bookkeeping/fix_doc_discloses; em-dash written as
+`--`, section refs as `sec.`).
+
+== 7. heals (production literals asserted by the fix pins)
+
+F-CL-1 (m) ioport_ranges_for_root :12782 -- `let cdt = CDT.lock();`
+    once before the scan; a cap counts only when
+    `cap_names_live_object(&cap) && Self::cap_edge_valid_with(&cap,
+    &cdt)` -- dead-edge zombies yield no grant.
+F-CL-2 (m) insert_derived_cap :4098 -- error arm
+    `if let Err(err) = self.insert_cap_slot(..) { CDT.lock().revoke(
+    node); return Err(err); }` -- the derived edge unwinds on refusal.
+F-CL-3 (n) insert_cap_slot :2640 -- `cap.cap_type.registry_table()
+    .is_some() && live_gen != Some(cap.object_gen)` refuses; empty-
+    slot/dead-object corpse installs are refused; non-registry caps
+    unchanged.
+F-CL-4 (n) MOVE/REVOKE -- new `lookup_slot_cap_coords` (the
+    lookup_slot_cap walk + containing `(cnode_id, slot)`); MOVE
+    resolves source + removes at returned coords; REVOKE resolves
+    with `require_live_object = false` (revocation is the dead-object
+    cleanup path); `usize::try_from(source_cptr|target_cptr)` gone;
+    door arms pass frame.rdi verbatim -- ABI unchanged.
+F-CL-5 (n) caller_has_tcb_write_cap_for_vspace -- scans the caller's
+    reachable cnode tree: `cspace_reaches_cnode` DFS (visited bitmap +
+    is_live_registered_root domain boundary) bounded at
+    MAX_CSPACE_WALK_DEPTH; nested Tcb+WRITE caps authorize.
+F-CL-6 (n) free_residual_object CNode drain -- `drain_dropped`
+    counter on failed pushes -> `report.retained += drain_dropped` +
+    `mark_orphan_work()` + `[RECLAIM]` diagnostic; `let _ =
+    drained.push` gone.
+
+== 8. records surfaces (commit A, frozen window)
+
+kernel/src: space.rs + syscall/mod.rs ONLY (fix_window_scope pins
+the exact delta). Records: pin module + lib.rs (sorted MODS seat
+r_fix_w25_broker_dropbomb < it < r_fix_w25_capspace; sorted ROWS
+`| fix-cap-lifecycle |` between `| fabric-hygiene |` and
+`| fix-irq-ipi |`; END decl after r_audit_cap_lifecycle under the
+successor_admits hatch) + TRACK-U +1 END row pair-adjacent after
+`| audit-cap-lifecycle |` + AUDIT_FINDINGS six rows reassigned
+`| fix-w25-cap-lifecycle |` (OPEN) + FIX doc + .gitignore
+negations (brace + unbraced twins, one negation per line).
+
+Witness surfaces untouched: kernel/tests/r01a-host/src/r_audit_cap_
+lifecycle.rs + docs/tracku/AUDIT_CAP_LIFECYCLE.md carry zero lane
+bytes (fix_witness_surfaces pins it against the frozen window).

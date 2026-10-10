@@ -3412,3 +3412,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # rev-w25-fix-vmx-worldswitch sidecar rides kernel/logs/
 # solo-integration/ (bare filename negation)
 !kernel/logs/solo-integration/rev-w25-fix-vmx-worldswitch.cmd.txt
+
+# fix-w25-cap-lifecycle evidence + sidecar
+!kernel/logs/fix-w25-cap-lifecycle/**/*.{log,txt}
+!kernel/logs/fix-w25-cap-lifecycle/**/*.log
+!kernel/logs/fix-w25-cap-lifecycle/**/*.txt
+!kernel/logs/solo-integration/fix-w25-cap-lifecycle.cmd.txt
