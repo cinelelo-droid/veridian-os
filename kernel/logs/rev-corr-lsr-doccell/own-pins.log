@@ -1,0 +1,45 @@
+   --> src/r_rev_w25_process_madvise.rs:742:8
+742 |     fn defect_F_w25mv_rev1_done_line_counter_count() {
+   --> src/r_rev_w25_process_madvise.rs:774:8
+774 |     fn defect_F_w25mv_rev2_clause_frame_unanchored() {
+   --> src/r_rev_w25_epoll_pwait2.rs:756:8
+756 |     fn defect_F_w25pw_rev1_cnt_mark_ok1_overclaim() {
+   --> src/r_rev_w25_epoll_pwait2.rs:778:8
+778 |     fn defect_F_w25pw_rev2_wait4_envelope_undisclosed() {
+   --> src/r_rev_w25_mempolicy_home.rs:661:8
+661 |     fn defect_F_w25mh_rev1_stale_graft_narrative() {
+   --> src/r_rev_w25_mempolicy_home.rs:702:8
+702 |     fn defect_F_w25mh_rev2_prc_wire_seat() {
+   --> src/r_rev_w25_enosys_frontier.rs:585:8
+585 |     fn defect_M_w25enf_rev1_census_misbucket() {
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.03s
+     Running unittests src/lib.rs (r01a-rev-lsr-doccell/debug/deps/r01a_host_invariants-60509c979091ad06)
+running 10 tests
+test r_rev_corr_lsr_doccell::r_rev_corr_lsr_doccell::merge_to_tip_window_disclosed ... ok
+test r_rev_corr_lsr_doccell::r_rev_corr_lsr_doccell::defect_n_lsrrev1_r014_positional_cells_regressed ... FAILED
+test r_rev_corr_lsr_doccell::r_rev_corr_lsr_doccell::window_diff_is_records_only ... FAILED
+test r_rev_corr_lsr_doccell::r_rev_corr_lsr_doccell::merge_identity_and_window ... ok
+test r_rev_corr_lsr_doccell::r_rev_corr_lsr_doccell::rev_corr_bookkeeping_and_ascii ... FAILED
+test r_rev_corr_lsr_doccell::r_rev_corr_lsr_doccell::union_junctions_byte_honest ... ok
+test r_rev_corr_lsr_doccell::r_rev_corr_lsr_doccell::census_cells_live ... ok
+test r_rev_corr_lsr_doccell::r_rev_corr_lsr_doccell::defect_flips_green_at_merge ... ok
+test r_rev_corr_lsr_doccell::r_rev_corr_lsr_doccell::census_at_merge ... ok
+test r_rev_corr_lsr_doccell::r_rev_corr_lsr_doccell::healed_literals_at_merge ... ok
+failures:
+---- r_rev_corr_lsr_doccell::r_rev_corr_lsr_doccell::defect_n_lsrrev1_r014_positional_cells_regressed stdout ----
+thread 'r_rev_corr_lsr_doccell::r_rev_corr_lsr_doccell::defect_n_lsrrev1_r014_positional_cells_regressed' (18831) panicked at src/r_rev_corr_lsr_doccell.rs:926:9:
+F-LSR-REV-1: positional-cell contract regressed: ["cap/ cell not strict-parsable: invalid digit found in string on \" <!-- Re-aim (merge-corr-w25-space-doors): 19,920 -> 20,639 (+719 cap/space.rs F-SD door-arm heals) --> 20,639 \"", "syscall/ cell not strict-parsable: invalid digit found in string on \" <!-- Re-aim (merge-corr-w25-ipc-pairing): 12,343 -> 12,400 (+57 syscall/mod.rs displaced-waiter/gen machinery) --> 12,400 \""]
+---- r_rev_corr_lsr_doccell::r_rev_corr_lsr_doccell::window_diff_is_records_only stdout ----
+thread 'r_rev_corr_lsr_doccell::r_rev_corr_lsr_doccell::window_diff_is_records_only' (18850) panicked at src/r_rev_corr_lsr_doccell.rs:755:9:
+assertion `left != right` failed: records-pin commit must fill LANE_HEAD
+  left: "PENDING_UNTIL_CONTENT_COMMIT"
+ right: "PENDING_UNTIL_CONTENT_COMMIT"
+---- r_rev_corr_lsr_doccell::r_rev_corr_lsr_doccell::rev_corr_bookkeeping_and_ascii stdout ----
+thread 'r_rev_corr_lsr_doccell::r_rev_corr_lsr_doccell::rev_corr_bookkeeping_and_ascii' (18838) panicked at src/r_rev_corr_lsr_doccell.rs:852:13:
+lane surface missing: kernel/logs/solo-integration/rev-corr-lsr-doccell.cmd.txt
+failures:
+    r_rev_corr_lsr_doccell::r_rev_corr_lsr_doccell::defect_n_lsrrev1_r014_positional_cells_regressed
+    r_rev_corr_lsr_doccell::r_rev_corr_lsr_doccell::rev_corr_bookkeeping_and_ascii
+    r_rev_corr_lsr_doccell::r_rev_corr_lsr_doccell::window_diff_is_records_only
+test result: FAILED. 7 passed; 3 failed; 0 ignored; 0 measured; 15094 filtered out; finished in 0.87s
+error: test failed, to rerun pass `--lib`

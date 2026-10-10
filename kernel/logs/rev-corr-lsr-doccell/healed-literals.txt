@@ -1,0 +1,46 @@
+rev-corr-lsr-doccell -- healed literals re-derived at merge 6845d383f
+
+Method: doc cells parsed from `git show 6845d383f:docs/ring0/R0_14_TCB_STATEMENT.md`
+section-3 table; live recounts via per-file `git show` + wc_loc
+(newline count + 1 for unterminated tail) at the merge sha.
+Nothing taken from the corr lane's own pin text or the merge message.
+
+row          files  doc cell  live@merge  verdict
+arch/          25    21,617    21,617      OK
+mm/            10     8,193     8,193      OK
+syscall/        5    12,343    12,343      OK (bare cell)
+iommu/         14     9,326     9,326      OK
+sched/          8     8,930     8,930      OK
+loader/         4     1,190     1,190      OK (bare cell)
+acpi/           9     3,154     3,154      OK
+cap/            8    19,920    19,920      OK (bare cell)
+virtio/        35    15,354    15,354      OK
+pci/            5     1,342     1,342      OK
+ipc/            5     2,440     2,440      OK
+platform/      55    42,794    42,794      OK
+component/     58    18,495    18,495      OK (bare cell)
+vm/             1       363       363      OK (adjoined row;
+                                            vm/guest_apic_runtime.rs)
+top-level       8     8,186     8,186      OK
+--------------------------------------------------
+sum of cells = 173,647 == live dir_loc kernel/src at merge = 173,647  OK
+
+Disclosed +66 fusion (lane tip -> merge):
+  cap/     19,854 -> 19,920   (integrator Re-aim provenance comment carried)
+  **total** 173,581 -> 173,647 (idem)
+
+Four positionally-parsed cells (downstream loc_cell parsers):
+  loader/ 1,190, component/ 18,495, cap/ 19,920, syscall/ 12,343
+  all BARE numerics at merge -- the contract the corr lane restored.
+  At the review tip, loader/ + component/ remain bare; cap/ + syscall/
+  are comment-first (post-merge integrator re-aims PRs #809/#816) --
+  see defect-flips.txt / F-LSR-REV-1.
+
+Census at merge 6845d383f (git show / git grep, never carried):
+  TRACK-U `| ` rows ............ 1,222   (merge message: "rows 1222")
+  lib.rs `pub mod ` decls ...... 1,436   (merge message: "decls 1436")
+  `fn defect_` sites ........... 1,442
+  kernel/src dir_loc ........... 173,647 (merge message: "173_647")
+  u31 recipe tuple ............. (250, 173_646, 830, 171) with the
+    disclosed "counts newline bytes only" note -- differs from wc_loc
+    by exactly the unterminated test.rs tail.
