@@ -1354,13 +1354,16 @@ pub(crate) fn vcpu_run(
             );
         }
     }
-    // W4: fold the exit's GPR stash and the post-advance trio back
+    // W4: fold the exit's GPR stash and the VMCS-resident trio back
     // into the regs-door image — a `Parked` door read observes the
     // parked state and the next entry restores it verbatim.
     // w25-fix-vmexit-dispatch (F-VXD-6): the sync runs BEFORE the
     // retire now -- every fallible emulation below lands before the
     // instruction commits, so a propagated failure re-faults cleanly
     // instead of reporting a run error after retirement.
+    // corr-w25-vmx-rip-order (F-VR-1): `rip` is the only trio field
+    // the retire writes -- it re-folds below from the post-advance
+    // VMCS truth, so the parked image still IS the next instruction.
     vmx::sync_regs_from_vmcs(regs, &frame)
         .map_err(|e| vmx_err_to_vmm(e, "vmcs regs sync failed"))?;
 
@@ -1493,14 +1496,28 @@ pub(crate) fn vcpu_run(
     }
 
     // w25-fix-vmexit-dispatch (F-VXD-6): the retire is the LAST
-    // fallible step of the fold -- every emulation above committed or
-    // refused before this point, so a failure here leaves the guest
-    // re-faulting at the same RIP with no partial commit to misread.
-    // The advance's own `Err` propagates rather than being swallowed.
+    // fallible emulation of the fold -- every emulation above
+    // committed or refused before this point, so a failure here
+    // leaves the guest re-faulting at the same RIP with no partial
+    // commit to misread. The advance's own `Err` propagates rather
+    // than being swallowed. (The rip re-fold immediately below is the
+    // commit's own read-back, kept adjacent to the retire.)
     if !entry_failed && !w21_efer_gp && exit_advances_rip(ctx.basic_reason) {
         vmx::advance_guest_rip()
             .map_err(|e| vmx_err_to_vmm(e, "guest rip advance failed"))?;
     }
+    // corr-w25-vmx-rip-order (F-VR-1): re-fold `regs.rip` from the
+    // post-retire VMCS truth -- the trio sync above latched the fault
+    // RIP before the retire (F-VXD-6 ordering kept), so the next
+    // entry's unconditional `apply_regs_to_vmcs` would rewind
+    // `VMCS_GUEST_RIP` onto the instruction that just exited and every
+    // arm-advanced instruction would re-execute forever. `rsp` and
+    // `rflags` need no re-fold -- the retire writes `VMCS_GUEST_RIP`
+    // only; a non-advancing exit simply re-reads the field the sync
+    // parked. This runs before the HLT/Pause early return, an
+    // arm-advanced exit that would otherwise skip the re-fold.
+    regs.rip = vmx::read_guest_rip()
+        .map_err(|e| vmx_err_to_vmm(e, "vmcs rip re-fold failed"))?;
     if ctx.basic_reason == crate::vm::VM_VMX_EXIT_REASON_HLT && pause_consumed {
         return Ok(VmExit::Pause);
     }

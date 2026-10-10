@@ -420,7 +420,7 @@ mod tests {
             .count();
         // Re-aim (corr-w25-pmm-freedoc post-merge): 1_223 -> 1_225 (ipc-doors + audit-space-doors rows landed)
         assert_eq!(
-            rows, 1_228,
+            rows, 1_229, /* Re-aim (merge-corr-w25-vmx-rip-order): 1_228 -> 1_229 */
             /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 1_227 -> 1_228 */
             "TRACK-U row census drifted"
         ); /* Re-aim (merge-corr-w25-pmm-freedoc): 1_225 -> 1_227 */
@@ -430,7 +430,7 @@ mod tests {
             .count();
         // Re-aim (corr-w25-pmm-freedoc post-merge): 1_437 -> 1_439 (ipc-doors + audit-space-doors decls landed)
         assert_eq!(
-            decls, 1_442,
+            decls, 1_443, /* Re-aim (merge-corr-w25-vmx-rip-order): 1_442 -> 1_443 */
             /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 1_441 -> 1_442 */
             "lib.rs decl census drifted"
         ); /* Re-aim (merge-corr-w25-pmm-freedoc): 1_439 -> 1_441 */
@@ -449,9 +449,9 @@ mod tests {
         }
         let mine = read_anchor(SELF_RS).matches("fn defect_").count();
         // Re-aim (corr-w25-pmm-freedoc post-merge): base 1_442 -> 1_450 (audit-space-doors pin occurrences landed)
-        assert_eq!(sites, 1_458 + mine, "defect-site census drifted"); /* Re-aim (merge-corr-w25-pmm-freedoc): base 1_450 -> 1_458 */
+        assert_eq!(sites, 1_462 + mine /* Re-aim (merge-corr-w25-vmx-rip-order): base 1_458 -> 1_462 */, "defect-site census drifted"); /* Re-aim (merge-corr-w25-pmm-freedoc): base 1_450 -> 1_458 */
         // Re-aim (corr-w25-pmm-freedoc post-merge): 173_653 -> 173_810 (ipc-doors kernel heals landed)
-        assert_eq!(dir_loc("kernel/src"), 174_007, "kernel/src dir_loc drifted");
+        assert_eq!(dir_loc("kernel/src"), 174_035, "kernel/src dir_loc drifted"); /* Re-aim (merge-corr-w25-vmx-rip-order): 174_007 -> 174_035 (+28 vmx/vmxrun rip-order heals) */
         /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 173_903 -> 174_007 (+104 vm.rs pending-relatch heals) */
         /* Re-aim (merge-corr-w25-pmm-freedoc): 173_810 -> 173_903 (ipc-pairing +93; this lane free() doc heal +6 net) */
     }
