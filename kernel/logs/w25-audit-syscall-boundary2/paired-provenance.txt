@@ -1,0 +1,13 @@
+paired full --lib provenance (PRE-R4 pair: head = fd143f698, prod tree identical to tip; R4 own targeted check = 10+4 separate)
+worktrees: /tmp/veridian-head-fd143f698 @ fd143f698fa3ab9dafe69f79c324f49f893197a9 ; /tmp/veridian-base-a83fd6f65 @ a83fd6f65
+HEAD literals at run start: head-worktree fd143f698fa3ab9dafe69f79c324f49f893197a9 ; base-worktree a83fd6f65 (integration tip merged at 9e563c413)
+HEAD literals at run end: unchanged (detached, no writes to repo; kernel/src+shared+libveridian byte-identical between the two)
+toolchain: rust-toolchain pin = rustc 1.100.0-nightly (5db7f4be8 2026-09-01)
+commands (cwd=/tmp, outside any cargo config workspace):
+  RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=/tmp/cargo-target-w25sb2-<side> \
+    cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib > <side>-full-lib.log 2>&1
+exit codes: head rc=101 (test failures) ; base rc=101 (test failures)
+results: base 13879 passed / 1470 failed / 19 ignored (807.86s) ; head 13878 passed / 1485 failed / 19 ignored (814.22s)
+exact set math: common(base fails still failing on head) = 1470 ; healed-in-head = 0 ; head-only = 15
+  = 4 own expected-reds defect_sb2_{1..4} + 11 sibling scope/census pins (records-space drift)
+raw outputs: paired-base-full.log, paired-head-full.log (this dir); failed sets: paired-{base,head}-failed.set; delta: paired-delta.txt
