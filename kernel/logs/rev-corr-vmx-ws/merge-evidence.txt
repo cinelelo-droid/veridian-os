@@ -1,0 +1,87 @@
+=== rev-list --parents -n1 51848a8ff ===
+51848a8ffdb866828ef4a61bcbd12c13bb3cea91 628049c2c3f58dfd149b8cff0b4f9fe1d30c51a7 aede3a654d4230eb62eb760634dbeabb5a969d2b
+
+=== merge-base aede3a654 628049c2c ===
+343d318bfe1708160bb059a70ac80f6ac267e0bb
+
+=== merge-base --is-ancestor a65e4f4dc61e 51848a8ff ===
+TRUE (lane head in merged ancestry)
+
+=== git diff --name-only aede3a654..51848a8ff ===
+.gitignore
+TRACK-U-NATIVE-USERLAND.md
+docs/tracku/AUDIT_FINDINGS.md
+docs/tracku/AUDIT_IPC_THREADS.md
+kernel/logs/audit-ipc-threads/census.txt
+kernel/logs/audit-ipc-threads/sites.txt
+kernel/logs/audit-ipc-threads/suite.log
+kernel/logs/solo-integration/audit-ipc-threads.cmd.txt
+kernel/tests/r01a-host/src/lib.rs
+kernel/tests/r01a-host/src/r_audit_ipc_threads.rs
+kernel/tests/r01a-host/src/r_corr_w25_fix_vmx_worldswitch_rev.rs
+kernel/tests/r01a-host/src/r_rev_fix_vmx_worldswitch.rs
+
+=== git diff --name-only aede3a654..51848a8ff -- kernel/src/ ===
+(empty = zero kernel/src graft)
+
+=== git diff --name-only 343d318bf..628049c2c -- kernel/src/ ===
+(empty = no integration-side kernel content either)
+
+=== byte-identity: git diff --quiet aede3a654 51848a8ff -- <declared surfaces> ===
+IDENTICAL kernel/src/arch/x86_64/svm.rs
+IDENTICAL kernel/src/arch/x86_64/vmx.rs
+IDENTICAL kernel/src/arch/x86_64/vmxrun.rs
+IDENTICAL kernel/src/vm.rs
+IDENTICAL kernel/src/arch/x86_64/context.rs
+IDENTICAL docs/tracku/CORR_W25_FIX_VMX_WORLDSWITCH_REV.md
+IDENTICAL docs/tracku/reviews/w25-fix-vmx-worldswitch.md
+DRIFTED   kernel/tests/r01a-host/src/r_corr_w25_fix_vmx_worldswitch_rev.rs
+IDENTICAL kernel/logs/solo-integration/corr-w25-fix-vmx-worldswitch-rev.cmd.txt
+IDENTICAL kernel/logs/corr-w25-fix-vmx-worldswitch-rev/suite.txt
+IDENTICAL kernel/logs/corr-w25-fix-vmx-worldswitch-rev/rev-flip.txt
+IDENTICAL kernel/logs/corr-w25-fix-vmx-worldswitch-rev/cargo-check.txt
+IDENTICAL kernel/logs/corr-w25-fix-vmx-worldswitch-rev/abi-freeze.txt
+IDENTICAL kernel/logs/corr-w25-fix-vmx-worldswitch-rev/fmt.txt
+
+=== pin-file merge diffs confined to census literals ===
+  -        assert_eq!(rows, 1_212, "TRACK-U row census drifted");
+  +        assert_eq!(rows, 1_214, "TRACK-U row census drifted");
+  -        assert_eq!(decls, 1_425, "lib.rs decl census drifted");
+  +        assert_eq!(decls, 1_427, "lib.rs decl census drifted");
+  -            1_404 + mine,
+  -            "defect-site census drifted: base 1398 + rev pin's 6 + this pin's"
+  +            1_411 + mine,
+  +            "defect-site census drifted: base 1398 + rev pin's 6 + audit-ipc pin's 7 + this pin's"
+  -        assert_eq!(loc, 173_001, "kernel/src loc census drifted");
+  +        assert_eq!(loc, 173_098, "kernel/src loc census drifted");
+  -            rows, 1_212,
+  +            rows, 1_214,
+  -            decls, 1_425,
+  +            decls, 1_427,
+  -            1_401 + mine,
+  -            "defect-site census drifted -- Re-aim (corr-w25-fix-vmx-worldswitch-rev): +3 corr pin sites"
+  +            1_408 + mine,
+  +            "defect-site census drifted -- Re-aim (corr-w25-fix-vmx-worldswitch-rev): +3 corr pin sites + audit-ipc pin's 7 + fix-cap's 0"
+  -            loc, 173_001,
+  +            loc, 173_098,
+
+=== census cells recomputed AT MERGE 51848a8ff ===
+TRACK-U | rows: 1214
+pub mod decls: 1427
+fn defect_ sites: 1414
+kernel/src dir_loc: computed via git archive = 173098
+
+=== union checks at merge (anchored) ===
+TRACK-U | corr-w25-fix-vmx-worldswitch-rev |: 1 row(s)
+TRACK-U | audit-ipc-threads |: 1 row(s)
+TRACK-U | rev-w25-fix-vmx-worldswitch |: 1 row(s)
+ledger F-VWS-REV rows at merge (integrator flip writes MERGED @PENDING;
+e1f8a980d stamps the sha post-merge):
+| corr-w25-fix-vmx-worldswitch-rev | MERGED @PENDING |
+| corr-w25-fix-vmx-worldswitch-rev | MERGED @PENDING |
+| corr-w25-fix-vmx-worldswitch-rev | MERGED @PENDING |
+live tip (e1f8a980d stamped):
+| corr-w25-fix-vmx-worldswitch-rev | MERGED @51848a8ff |
+| corr-w25-fix-vmx-worldswitch-rev | MERGED @51848a8ff |
+| corr-w25-fix-vmx-worldswitch-rev | MERGED @51848a8ff |
+addendum headings: 1
