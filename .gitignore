@@ -3748,3 +3748,14 @@ kernel/logs/w13-virtio-rng/**/target/
 # corr-w25-u31-rev1 sidecar rides kernel/logs/
 # solo-integration/
 !kernel/logs/solo-integration/corr-w25-u31-rev1.cmd.txt
+
+# w25-audit-iommu gate logs ride kernel/logs/
+# audit-iommu/ (brace line kept verbatim for the
+# dispatch; unbraced twins ride since git's own glob never
+# expands {log,txt}).
+!kernel/logs/audit-iommu/**/*.{log,txt}
+!kernel/logs/audit-iommu/**/*.log
+!kernel/logs/audit-iommu/**/*.txt
+# w25-audit-iommu sidecar rides kernel/logs/
+# solo-integration/
+!kernel/logs/solo-integration/audit-iommu.cmd.txt
