@@ -19,3 +19,5 @@ verdict: 0c/1M/0m/3n
 amendment (integrator review r1): merged 799ba63ef (unions only), census re-aimed,
   F-SB2-2 re-aimed to serialized-revalidation heal + msi_rearm=is_allocated,
   F-SB2-4 minted (verdict-discard callers), F-SB2-1 pin comment-stripped + INTx leg
+
+Amendment note (integrator review round 2/3): base tip a83fd6f65 union-merged (9e563c413); cells re-aimed above (rows 1_255, decls 1_469, sites 1_583+mine(6)). kernel/src dir_loc 175_270 unchanged (tip merge was records-only: kernel/src diff empty vs both parents).

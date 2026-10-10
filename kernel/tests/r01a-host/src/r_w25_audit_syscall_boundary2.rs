@@ -28,10 +28,14 @@
 //!   * Findings F-SB2-1..3 in
 //!     `docs/tracku/reviews/w25-audit-syscall-boundary2.md` +
 //!     `docs/tracku/AUDIT_FINDINGS.md`
-//!     `### w25-audit-syscall-boundary2`; the TRACK-U END row is
+//!     `### w25-audit-syscall-boundary2`; F-SB2-4 (n): the release
+//!     verdict (false on IEC-failure post-F-IO-2) is discarded by the
+//!     claim-teardown sweep + the dead-binding reap, both freeing the
+//!     vector unconditionally while only the drain gates it. The
+//!     TRACK-U END row is
 //!     `| w25-audit-syscall-boundary2 |`; the contract sidecar
 //!     `kernel/logs/solo-integration/w25-audit-syscall-boundary2.cmd.txt`
-//!     rides the lane window. The three expected-red defect_sb2_*
+//!     rides the lane window. The four expected-red defect_sb2_*
 //!     test fns pin each finding's healed shape; the defect-site
 //!     needle appears only inside them plus the census counter
 //!     below.
@@ -160,7 +164,15 @@ mod tests {
     /// owner verdict fails so its IRTE stays armed, and the
     /// unconditional vector free releases a vector plausibly recycled
     /// to the new binding. Healed shape: the reap's `same_entry`
-    /// carries the route identity like the drain's does.
+    /// carries the route identity like the drain's does, PLUS a real
+    /// handler incarnation for the INTx residual: `BoundInterrupt.claim`
+    /// is only a `(DeviceId, u32)` tag -- the same live claim can re-mint
+    /// a binding after the dead one's teardown, so `entry.claim ==
+    /// bound.claim` cannot close the ABA. `handler` IS generational: it
+    /// stores the bound Interrupt `Capability` (cdt_node + cdt_gen), and
+    /// a re-mint lands on a fresh CDT node, so `entry.handler ==
+    /// bound.handler` (or an equivalent cdt-node/gen leg) distinguishes
+    /// A' from A on INTx where `msi == None` on both sides.
     #[test]
     fn defect_sb2_1_reap_evict_lacks_route_identity() {
         let s = read_anchor(SYSCALL_ABI);
@@ -170,11 +182,8 @@ mod tests {
         let w = &s[f..s.len().min(f + 9_000)];
         let p = w.find("let same_entry").expect("predicate drifted");
         let end = w[p..].find("if same_entry").expect("use drifted");
-        // Comments stripped: a `msi` mention in prose must not satisfy
-        // the pin -- the healed shape is the production comparator
-        // clause itself, plus a handler/claim identity leg closing the
-        // INTx re-mint residual (`msi == None` on both sides cannot
-        // distinguish A' from A there).
+        // Comments stripped: prose must not satisfy the pin -- the
+        // healed shape is the production comparator clause itself.
         let stripped: String = w[p..p + end]
             .lines()
             .map(|l| l.split("//").next().unwrap_or(""))
@@ -184,9 +193,16 @@ mod tests {
             stripped.contains("entry.msi == bound.msi"),
             "F-SB2-1 healed: the reap evict predicate carries the msi comparator clause"
         );
+        // INTx residual: claim is a non-generational (DeviceId,u32) tag;
+        // only the handler edge (a Capability: cdt_node+cdt_gen, fresh
+        // CDT node per re-mint) discriminates a re-minted binding.
+        let handler_identity = stripped.contains("entry.handler == bound.handler")
+            || (stripped.contains("handler")
+                && stripped.contains("cdt_node")
+                && stripped.matches("cdt_gen").count() >= 2);
         assert!(
-            stripped.contains("handler") || stripped.contains("claim"),
-            "F-SB2-1 healed: the predicate pins handler/claim identity (INTx ABA residual)"
+            handler_identity,
+            "F-SB2-1 healed: the predicate pins the handler edge identity (claim-only cannot close the INTx ABA)"
         );
     }
 
@@ -214,7 +230,16 @@ mod tests {
                 .find("msi_rearm(")
                 .or_else(|| span.find("unmask("))
                 .expect("act drifted");
-            let between = &span[..act];
+            // Comments stripped: a BOUND_INTERRUPTS mention in prose is
+            // not the guard. This pin is a lexical advisory only -- it
+            // proves the guard token appears in code between consult and
+            // act, NOT that the guard is held continuously through the
+            // act (no lifetime proof; see the doc's lock-order map).
+            let between: String = span[..act]
+                .lines()
+                .map(|l| l.split("//").next().unwrap_or(""))
+                .collect::<Vec<_>>()
+                .join("\n");
             assert!(
                 between.contains("BOUND_INTERRUPTS"),
                 "F-SB2-2 healed: binding identity re-validated under the registry guard fused with the act"
@@ -234,26 +259,134 @@ mod tests {
     /// rebind can re-mint the vector while the stale IRTE still
     /// delivers into it. The sibling drain gates the free on the
     /// verdict (:1181-1183) -- owner-safe is not hardware-revert-safe.
-    /// Healed shape: the `MSI_VECTORS.free` is gated on the release
-    /// verdict at both sites.
+    /// Healed shape: every `MSI_VECTORS.free(route.vector)` inside the
+    /// two named caller scopes is gated on the release verdict. The
+    /// classifier below runs over each function's own comment-stripped
+    /// scope (located by name, brace-matched) and asserts the ABSENCE
+    /// of the defective unconditional discard+free -- a normal heal
+    /// (`if release_msi_route(&route) { .. free .. }` or `let released =
+    /// ..; if released { .. free .. }`) flips it green; the pin does
+    /// not count defect sites to go green.
+    fn strip_line_comments(src: &str) -> String {
+        src.lines()
+            .map(|l| l.split("//").next().unwrap_or(""))
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    fn scope_of<'a>(stripped: &'a str, name: &str) -> &'a str {
+        let f = stripped
+            .find(name)
+            .unwrap_or_else(|| panic!("{name} drifted"));
+        let open = stripped[f..].find('{').expect("fn body") + f;
+        let mut depth = 0usize;
+        let mut end = stripped.len();
+        for (i, c) in stripped[open..].char_indices() {
+            match c {
+                '{' => depth += 1,
+                '}' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        end = open + i + 1;
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        &stripped[open..end]
+    }
+
+    /// Pure lexical classifier (static shape only, no runtime proof):
+    /// is the free at `free_pos` gated by the release verdict? Accepts
+    /// `if <path>release_msi_route(&route) {` inline or `let <id> =`
+    /// + `if <id>` where `<id>` is a real binding (not the `_released`
+    /// discard). Anything else is defective.
+    fn verdict_gated(scope: &str, free_pos: usize) -> bool {
+        let w = &scope[free_pos.saturating_sub(600)..free_pos];
+        let Some(rel) = w.rfind("release_msi_route(&route)") else {
+            return false;
+        };
+        let (before, after) = (&w[..rel], &w[rel..]);
+        let stmt_start = before
+            .rfind(|c| c == ';' || c == '{' || c == '}')
+            .map(|i| i + 1)
+            .unwrap_or(0);
+        let stmt = before[stmt_start..].trim();
+        if after.starts_with("release_msi_route(&route) {") && stmt.starts_with("if") {
+            return true;
+        }
+        if let Some(eq) = stmt.rfind('=') {
+            if let Some(id) = stmt[..eq].trim().strip_prefix("let") {
+                let id = id.trim().trim_start_matches("mut ").trim();
+                if !id.is_empty()
+                    && !id.starts_with('_')
+                    && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+                    && after.contains(&format!("if {id}"))
+                {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
     #[test]
     fn defect_sb2_4_verdict_discard_vector_free() {
         let s = read_anchor(SYSCALL_ABI);
-        let mut at = 0usize;
-        let mut sites = 0usize;
-        while let Some(off) =
-            s[at..].find("let _released = crate::iommu::release_msi_route(&route);")
-        {
-            let p = at + off;
-            let w = &s[p..s.len().min(p + 200)];
-            assert!(
-                !w.contains("MSI_VECTORS.lock().free(route.vector)"),
-                "F-SB2-4 healed: the vector free is gated on the release verdict"
+        let stripped = strip_line_comments(&s);
+        // Classifier self-test on host-model fixtures (NOT production
+        // patches): the current bad shape is defective; both normal
+        // heal shapes are gated.
+        let bad = "{ let _released = crate::iommu::release_msi_route(&route);\
+                  MSI_VECTORS.lock().free(route.vector); }";
+        let heal_inline = "{ if crate::iommu::release_msi_route(&route) {\
+                            MSI_VECTORS.lock().free(route.vector); } }";
+        let heal_var = "{ let released = crate::iommu::release_msi_route(&route);\
+                        if released { MSI_VECTORS.lock().free(route.vector); } }";
+        for (label, fx, want) in [
+            ("bad", bad, false),
+            ("heal_inline", heal_inline, true),
+            ("heal_var", heal_var, true),
+        ] {
+            let pos = fx
+                .find("MSI_VECTORS.lock().free(route.vector)")
+                .expect("fx");
+            assert_eq!(
+                verdict_gated(fx, pos),
+                want,
+                "classifier mislabelled {label} fixture"
             );
-            sites += 1;
-            at = p + 1;
         }
-        assert_eq!(sites, 2, "verdict-discard sites drifted");
+        // Production: locate BOTH caller scopes by name; every vector
+        // free inside must be verdict-gated. The sibling drain's gated
+        // shape rides as the positive contrast.
+        for name in [
+            "fn unbind_irq_lines_for_claim",
+            "fn reap_dead_bound_interrupts",
+        ] {
+            let scope = scope_of(&stripped, name);
+            let mut frees = 0usize;
+            let mut at = 0usize;
+            while let Some(off) = scope[at..].find("MSI_VECTORS.lock().free(route.vector)") {
+                let p = at + off;
+                assert!(
+                    verdict_gated(scope, p),
+                    "F-SB2-4 healed: the vector free in {name} is gated on the release verdict"
+                );
+                frees += 1;
+                at = p + 1;
+            }
+            assert!(frees >= 1, "{name} lost its MSI free site");
+        }
+        let drain = scope_of(&stripped, "fn drain_orphaned_msi_routes");
+        let dp = drain
+            .find("MSI_VECTORS.lock().free(route.vector)")
+            .expect("drain free drifted");
+        assert!(
+            verdict_gated(drain, dp),
+            "drain's gated free shape changed -- contrast leg drifted"
+        );
     }
 
     /// F-SB2-3 (n): `ORPHANED_MSI_ROUTES`'s doc claims "the ISR pushes
@@ -293,7 +426,10 @@ mod tests {
             !stripped.contains("msi"),
             "pin-time defect: the reap predicate lacks route identity"
         );
-        assert!(!stripped.contains("handler") && !stripped.contains("claim"));
+        assert!(
+            !stripped.contains("handler") && !stripped.contains("claim"),
+            "pin-time defect: no handler-edge/claim leg in the predicate"
+        );
         // The sibling sweep was already healed -- pin the contrast.
         assert!(a.contains("reg.msi == entry.msi"));
         assert!(a.contains("queued.msi == entry.msi"));
@@ -388,13 +524,13 @@ mod tests {
         let tracker = read_anchor(TRACKER);
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
-            1_254, /* Re-aim (w25-audit-syscall-boundary2) merge-799ba63ef: 1_253 at merged tip +1 this row */
+            1_255, /* Re-aim (w25-audit-syscall-boundary2) merge-a83fd6f65: 1_254 at merged tip +1 this row */
             "TRACK-U row census"
         );
         let lib = read_anchor(LIB);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_468, /* Re-aim (w25-audit-syscall-boundary2) merge-799ba63ef: 1_467 at merged tip +1 this decl */
+            1_469, /* Re-aim (w25-audit-syscall-boundary2) merge-a83fd6f65: 1_468 at merged tip +1 this decl */
             "pub mod decl census"
         );
         let src =
@@ -411,7 +547,7 @@ mod tests {
         assert_eq!(mine, 6, "4 defect pins + 2 self-referential needles");
         assert_eq!(
             sites,
-            1_577 + mine, /* Re-aim (w25-audit-syscall-boundary2) merge-799ba63ef: merged tip 1_577 (+8 sibling pins) live */
+            1_583 + mine, /* Re-aim (w25-audit-syscall-boundary2) merge-a83fd6f65: merged tip 1_583 (+6 sibling pins) live */
             "defect-site census drifted"
         );
         assert_eq!(
@@ -498,6 +634,58 @@ mod tests {
                 .exists(),
             "sidecar missing"
         );
+    }
+
+    /// Amendment window (post-LANE_HEAD own commits): every file the
+    /// lane authored after the frozen window stays inside the same
+    /// records allowlist -- walked first-parent so merged upstream
+    /// commits and union merges are excluded by construction.
+    /// Amendment commit SHAs pinned literally below must exist.
+    #[test]
+    fn amendment_window_is_records_only() {
+        let root = repo_root();
+        for sha in [
+            "6482d40121feeda815377775963dd8e0bf867f1c", // amendment r1 (pin re-aims, F-SB2-4 mint, coverage matrix)
+            "59364b68ceaba9230bd3ecd1d1b2d632a3608d69", // verdict needle + evidence refresh
+            "9e563c4132cc6b34d95e956d4152994c27b11f8a", // merge wave1/integration a83fd6f65 (unions)
+            "80a5119fe18aa1174191d500394e7975035a8f41", // merge wave1/integration 799ba63ef (unions)
+        ] {
+            let out = Command::new("git")
+                .args(["cat-file", "-t", sha])
+                .current_dir(&root)
+                .output()
+                .expect("git cat-file");
+            assert_eq!(
+                String::from_utf8_lossy(&out.stdout).trim(),
+                "commit",
+                "amendment SHA {sha} missing"
+            );
+        }
+        let out = Command::new("git")
+            .args([
+                "log",
+                "--first-parent",
+                "--no-merges",
+                "--name-only",
+                "--format=",
+                &format!("{LANE_HEAD}..HEAD"),
+            ])
+            .current_dir(&root)
+            .output()
+            .expect("git log");
+        let names = String::from_utf8(out.stdout).expect("utf8");
+        let allowed = [DOC, FINDINGS, TRACKER, SELF_RS, LIB, GITIGNORE];
+        let mut n = 0usize;
+        for line in names.lines().filter(|l| !l.is_empty()) {
+            n += 1;
+            assert!(
+                allowed.contains(&line)
+                    || line.starts_with("kernel/logs/w25-audit-syscall-boundary2/")
+                    || line == "kernel/logs/solo-integration/w25-audit-syscall-boundary2.cmd.txt",
+                "post-LANE_HEAD own commit touched non-records path: {line}"
+            );
+        }
+        assert!(n > 0, "amendment window empty -- pin would vacuous-pass");
     }
 
     /// US-ASCII on every file this lane adds (doc, pin, evidence,
