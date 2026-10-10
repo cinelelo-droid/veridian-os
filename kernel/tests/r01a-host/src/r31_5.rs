@@ -28,15 +28,15 @@
 
 #[cfg(test)]
 mod tests {
-    use crate::vmm_vb1 as vb1;
     use crate::vbridge_contract as vb;
+    use crate::vmm_vb1 as vb1;
     use std::collections::BTreeMap;
     use vb1::codec::{
         dir_legal, flow, response_op, try_decode, Decode, Event, FeedReport, Flow, Role, TagTable,
     };
     use vb1::connector::{CState, Connector};
     use vb1::contract as vb2;
-    use vb1::pipe::{Q, Wire};
+    use vb1::pipe::{Wire, Q};
     use vb1::session::{AState, Accepter, Session};
 
     const WIRE: usize = 8192;
@@ -101,10 +101,7 @@ mod tests {
         assert_eq!(h.op, vb::VB_OP_ERR);
         assert_eq!(h.tag, tag, "ERR echoes the violating frame's tag");
         assert_eq!(u32::from_le_bytes(p[0..4].try_into().unwrap()), code);
-        assert_eq!(
-            u16::from_le_bytes(p[4..6].try_into().unwrap()),
-            orig_class
-        );
+        assert_eq!(u16::from_le_bytes(p[4..6].try_into().unwrap()), orig_class);
         assert_eq!(u16::from_le_bytes(p[6..8].try_into().unwrap()), orig_op);
     }
 
@@ -230,17 +227,10 @@ mod tests {
         }
         for &(konst, lit, min) in func {
             assert_eq!(konst, lit);
-            assert_eq!(
-                vb::op_min_payload(vb::VB_CLASS_FUNC, konst),
-                Some(min),
-            );
+            assert_eq!(vb::op_min_payload(vb::VB_CLASS_FUNC, konst), Some(min),);
             assert!(vb::VB_OPS_V1.contains(&(vb::VB_CLASS_FUNC, konst)));
         }
-        assert_eq!(
-            vb::VB_OPS_V1.len(),
-            15,
-            "closed v1 table: 13 CTL + 2 FUNC"
-        );
+        assert_eq!(vb::VB_OPS_V1.len(), 15, "closed v1 table: 13 CTL + 2 FUNC");
         // Holes are holes: op 0 and past-the-end are undefined per class.
         for op in [0u16, 0x000E, 0xFFFF] {
             assert_eq!(vb::op_min_payload(vb::VB_CLASS_CTL, op), None);
@@ -329,9 +319,7 @@ mod tests {
             let line = doc
                 .lines()
                 .find(|l| l.contains(&format!("`{name}` (0x{code:04X})")))
-                .unwrap_or_else(|| {
-                    panic!("doc §5 row for {name} at {code:#06x} missing")
-                });
+                .unwrap_or_else(|| panic!("doc §5 row for {name} at {code:#06x} missing"));
             assert!(
                 line.contains(&format!("| {min} |")),
                 "doc §5 row for {name} must carry min payload {min}"
@@ -346,21 +334,91 @@ mod tests {
     fn op_shape_tables_match_contract() {
         // (op, class, request?, inbound-legal at A, at C, answer op).
         let rows: &[(u16, u16, bool, bool, bool, u16)] = &[
-            (vb::VB_OP_HELLO, vb::VB_CLASS_CTL, true, true, false, vb::VB_OP_HELLO_ACK),
+            (
+                vb::VB_OP_HELLO,
+                vb::VB_CLASS_CTL,
+                true,
+                true,
+                false,
+                vb::VB_OP_HELLO_ACK,
+            ),
             (vb::VB_OP_HELLO_ACK, vb::VB_CLASS_CTL, false, false, true, 0),
-            (vb::VB_OP_EXPORT, vb::VB_CLASS_CTL, true, true, false, vb::VB_OP_EXPORT_ACK),
-            (vb::VB_OP_EXPORT_ACK, vb::VB_CLASS_CTL, false, false, true, 0),
-            (vb::VB_OP_ATTACH, vb::VB_CLASS_CTL, true, false, true, vb::VB_OP_ATTACH_ACK),
-            (vb::VB_OP_ATTACH_ACK, vb::VB_CLASS_CTL, false, true, false, 0),
-            (vb::VB_OP_DETACH, vb::VB_CLASS_CTL, true, true, true, vb::VB_OP_DETACH_ACK),
+            (
+                vb::VB_OP_EXPORT,
+                vb::VB_CLASS_CTL,
+                true,
+                true,
+                false,
+                vb::VB_OP_EXPORT_ACK,
+            ),
+            (
+                vb::VB_OP_EXPORT_ACK,
+                vb::VB_CLASS_CTL,
+                false,
+                false,
+                true,
+                0,
+            ),
+            (
+                vb::VB_OP_ATTACH,
+                vb::VB_CLASS_CTL,
+                true,
+                false,
+                true,
+                vb::VB_OP_ATTACH_ACK,
+            ),
+            (
+                vb::VB_OP_ATTACH_ACK,
+                vb::VB_CLASS_CTL,
+                false,
+                true,
+                false,
+                0,
+            ),
+            (
+                vb::VB_OP_DETACH,
+                vb::VB_CLASS_CTL,
+                true,
+                true,
+                true,
+                vb::VB_OP_DETACH_ACK,
+            ),
             (vb::VB_OP_DETACH_ACK, vb::VB_CLASS_CTL, false, true, true, 0),
-            (vb::VB_OP_BYE, vb::VB_CLASS_CTL, true, true, true, vb::VB_OP_BYE_ACK),
+            (
+                vb::VB_OP_BYE,
+                vb::VB_CLASS_CTL,
+                true,
+                true,
+                true,
+                vb::VB_OP_BYE_ACK,
+            ),
             (vb::VB_OP_BYE_ACK, vb::VB_CLASS_CTL, false, true, true, 0),
             (vb::VB_OP_ERR, vb::VB_CLASS_CTL, false, true, true, 0),
-            (vb::VB_OP_PING, vb::VB_CLASS_CTL, true, true, true, vb::VB_OP_PONG),
+            (
+                vb::VB_OP_PING,
+                vb::VB_CLASS_CTL,
+                true,
+                true,
+                true,
+                vb::VB_OP_PONG,
+            ),
             (vb::VB_OP_PONG, vb::VB_CLASS_CTL, false, true, true, 0),
-            (vb::VB_OP_FUNC_REQ, vb::VB_CLASS_FUNC, true, false, true, vb::VB_OP_FUNC_RESP),
-            (vb::VB_OP_FUNC_RESP, vb::VB_CLASS_FUNC, false, true, false, 0),
+            (
+                vb::VB_OP_FUNC_REQ,
+                vb::VB_CLASS_FUNC,
+                true,
+                false,
+                true,
+                vb::VB_OP_FUNC_RESP,
+            ),
+            (
+                vb::VB_OP_FUNC_RESP,
+                vb::VB_CLASS_FUNC,
+                false,
+                true,
+                false,
+                0,
+            ),
         ];
         for &(op, class, req, at_a, at_c, answer) in rows {
             assert_eq!(
@@ -368,8 +426,16 @@ mod tests {
                 Some(if req { Flow::Request } else { Flow::Response }),
                 "flow({class},{op:#06x})"
             );
-            assert_eq!(dir_legal(Role::Accepter, class, op), at_a, "dir@A op {op:#06x}");
-            assert_eq!(dir_legal(Role::Connector, class, op), at_c, "dir@C op {op:#06x}");
+            assert_eq!(
+                dir_legal(Role::Accepter, class, op),
+                at_a,
+                "dir@A op {op:#06x}"
+            );
+            assert_eq!(
+                dir_legal(Role::Connector, class, op),
+                at_c,
+                "dir@C op {op:#06x}"
+            );
             if req {
                 assert_eq!(response_op(class, op), answer, "answered-by op {op:#06x}");
             }
@@ -401,7 +467,13 @@ mod tests {
             &wframe(vb::VB_CLASS_FUNC, vb::VB_OP_FUNC_RESP, 7, &[0u8; 8]),
         );
         assert!(rep.closed);
-        expect_err(&out, vb::VB_ERR_BAD_STATE, vb::VB_CLASS_FUNC, vb::VB_OP_FUNC_RESP, 7);
+        expect_err(
+            &out,
+            vb::VB_ERR_BAD_STATE,
+            vb::VB_CLASS_FUNC,
+            vb::VB_OP_FUNC_RESP,
+            7,
+        );
         assert_eq!(s.state(), AState::Closed);
         // Membership precedes state (§7 order): an unknown op pre-HELLO
         // is UNKNOWN_OP, not BAD_STATE.
@@ -416,10 +488,21 @@ mod tests {
     fn second_hello_is_bad_state() {
         let mut s = Session::new(0);
         open_session(&mut s);
-        let hello = wframe(vb::VB_CLASS_CTL, vb::VB_OP_HELLO, 2, &[1, 0, 1, 0, 0, 0, 0, 0]);
+        let hello = wframe(
+            vb::VB_CLASS_CTL,
+            vb::VB_OP_HELLO,
+            2,
+            &[1, 0, 1, 0, 0, 0, 0, 0],
+        );
         let (rep, out) = feed(&mut s, &hello);
         assert!(!rep.closed);
-        expect_err(&out, vb::VB_ERR_BAD_STATE, vb::VB_CLASS_CTL, vb::VB_OP_HELLO, 2);
+        expect_err(
+            &out,
+            vb::VB_ERR_BAD_STATE,
+            vb::VB_CLASS_CTL,
+            vb::VB_OP_HELLO,
+            2,
+        );
         assert_eq!(s.state(), AState::Open);
     }
 
@@ -432,13 +515,25 @@ mod tests {
         s.send_bye(vb::VB_BYE_SHUTDOWN).unwrap();
         assert_eq!(s.state(), AState::Closing);
         // A PING after our BYE: post-BYE op → BAD_STATE, stays Closing.
-        let (rep, out) = feed(&mut s, &wframe(vb::VB_CLASS_CTL, vb::VB_OP_PING, 9, &[0; 8]));
+        let (rep, out) = feed(
+            &mut s,
+            &wframe(vb::VB_CLASS_CTL, vb::VB_OP_PING, 9, &[0; 8]),
+        );
         assert!(!rep.closed);
-        expect_err(&out, vb::VB_ERR_BAD_STATE, vb::VB_CLASS_CTL, vb::VB_OP_PING, 9);
+        expect_err(
+            &out,
+            vb::VB_ERR_BAD_STATE,
+            vb::VB_CLASS_CTL,
+            vb::VB_OP_PING,
+            9,
+        );
         assert_eq!(s.state(), AState::Closing);
         // A crossed BYE (peer also tearing down): BYE_ACK then close —
         // §3.5's teardown composes.
-        let (rep, out) = feed(&mut s, &wframe(vb::VB_CLASS_CTL, vb::VB_OP_BYE, 8, &[1, 0, 0, 0]));
+        let (rep, out) = feed(
+            &mut s,
+            &wframe(vb::VB_CLASS_CTL, vb::VB_OP_BYE, 8, &[1, 0, 0, 0]),
+        );
         assert!(rep.closed);
         let fr = parse_all(&out);
         assert_eq!(fr[0].0.op, vb::VB_OP_BYE_ACK);
@@ -507,10 +602,21 @@ mod tests {
     #[test]
     fn hello_version_negotiation_is_typed() {
         let mut s = Session::new(0);
-        let bad = wframe(vb::VB_CLASS_CTL, vb::VB_OP_HELLO, 3, &[2, 0, 9, 0, 0, 0, 0, 0]);
+        let bad = wframe(
+            vb::VB_CLASS_CTL,
+            vb::VB_OP_HELLO,
+            3,
+            &[2, 0, 9, 0, 0, 0, 0, 0],
+        );
         let (rep, out) = feed(&mut s, &bad);
         assert!(rep.closed, "version refusal closes the stream");
-        expect_err(&out, vb::VB_ERR_UNSUPPORTED_VERSION, vb::VB_CLASS_CTL, vb::VB_OP_HELLO, 3);
+        expect_err(
+            &out,
+            vb::VB_ERR_UNSUPPORTED_VERSION,
+            vb::VB_CLASS_CTL,
+            vb::VB_OP_HELLO,
+            3,
+        );
         assert_eq!(s.state(), AState::Closed);
 
         let mut s = Session::new(0);
@@ -569,9 +675,18 @@ mod tests {
     fn tag_zero_on_request_is_malformed() {
         let mut s = Session::new(0);
         open_session(&mut s);
-        let (rep, out) = feed(&mut s, &wframe(vb::VB_CLASS_CTL, vb::VB_OP_PING, 0, &[0; 8]));
+        let (rep, out) = feed(
+            &mut s,
+            &wframe(vb::VB_CLASS_CTL, vb::VB_OP_PING, 0, &[0; 8]),
+        );
         assert!(!rep.closed);
-        expect_err(&out, vb::VB_ERR_MALFORMED, vb::VB_CLASS_CTL, vb::VB_OP_PING, vb::VB_TAG_NONE);
+        expect_err(
+            &out,
+            vb::VB_ERR_MALFORMED,
+            vb::VB_CLASS_CTL,
+            vb::VB_OP_PING,
+            vb::VB_TAG_NONE,
+        );
     }
 
     /// A response whose tag matches nothing in flight is REQ_UNKNOWN —
@@ -582,9 +697,18 @@ mod tests {
     fn unmatched_response_tag_is_req_unknown_then_close() {
         let mut s = Session::new(0);
         open_session(&mut s);
-        let (rep, out) = feed(&mut s, &wframe(vb::VB_CLASS_CTL, vb::VB_OP_PONG, 99, &[0; 8]));
+        let (rep, out) = feed(
+            &mut s,
+            &wframe(vb::VB_CLASS_CTL, vb::VB_OP_PONG, 99, &[0; 8]),
+        );
         assert!(rep.closed);
-        expect_err(&out, vb::VB_ERR_REQ_UNKNOWN, vb::VB_CLASS_CTL, vb::VB_OP_PONG, 99);
+        expect_err(
+            &out,
+            vb::VB_ERR_REQ_UNKNOWN,
+            vb::VB_CLASS_CTL,
+            vb::VB_OP_PONG,
+            99,
+        );
 
         // An ERR with an unmatched nonzero tag: violation, but ERRs
         // never answer ERRs — close with no emit.
@@ -606,7 +730,12 @@ mod tests {
         open_session(&mut s);
         let (rep, out) = feed(
             &mut s,
-            &wframe(vb::VB_CLASS_CTL, vb::VB_OP_ERR, 0, &[4, 0, 0, 0, 0, 0, 3, 0]),
+            &wframe(
+                vb::VB_CLASS_CTL,
+                vb::VB_OP_ERR,
+                0,
+                &[4, 0, 0, 0, 0, 0, 3, 0],
+            ),
         );
         assert!(!rep.closed);
         assert!(out.is_empty());
@@ -637,9 +766,18 @@ mod tests {
         let fr = parse_all(&out);
         let export_id = u32::from_le_bytes(fr[0].1[0..4].try_into().unwrap());
         let e = s.send_attach(export_id).unwrap();
-        let (rep, out) = feed(&mut s, &wframe(vb::VB_CLASS_CTL, vb::VB_OP_PONG, e.tag, &[0; 8]));
+        let (rep, out) = feed(
+            &mut s,
+            &wframe(vb::VB_CLASS_CTL, vb::VB_OP_PONG, e.tag, &[0; 8]),
+        );
         assert!(rep.closed);
-        expect_err(&out, vb::VB_ERR_BAD_STATE, vb::VB_CLASS_CTL, vb::VB_OP_PONG, e.tag);
+        expect_err(
+            &out,
+            vb::VB_ERR_BAD_STATE,
+            vb::VB_CLASS_CTL,
+            vb::VB_OP_PONG,
+            e.tag,
+        );
     }
 
     /// The in-flight window bounds inbound requests: the connector's
@@ -659,7 +797,10 @@ mod tests {
             let t = 1000 + i;
             let mut pay = [0u8; 8];
             pay[..4].copy_from_slice(&fh.to_le_bytes());
-            let (rep, out) = feedc(&mut c, &wframe(vb::VB_CLASS_FUNC, vb::VB_OP_FUNC_REQ, t, &pay));
+            let (rep, out) = feedc(
+                &mut c,
+                &wframe(vb::VB_CLASS_FUNC, vb::VB_OP_FUNC_REQ, t, &pay),
+            );
             assert!(!rep.closed);
             assert!(out.is_empty(), "deferred: no RESP yet");
         }
@@ -684,7 +825,13 @@ mod tests {
             &mut c,
             &wframe(vb::VB_CLASS_FUNC, vb::VB_OP_FUNC_REQ, 1000, &pay),
         );
-        expect_err(&out, vb::VB_ERR_BAD_STATE, vb::VB_CLASS_FUNC, vb::VB_OP_FUNC_REQ, 1000);
+        expect_err(
+            &out,
+            vb::VB_ERR_BAD_STATE,
+            vb::VB_CLASS_FUNC,
+            vb::VB_OP_FUNC_REQ,
+            1000,
+        );
     }
 
     /// The accepter's own outbound window is equally bounded: 64
@@ -719,10 +866,21 @@ mod tests {
         let ping = s.send_ping(0xDEAD_BEEF_CAFE).unwrap();
         let (rep, out) = feed(
             &mut s,
-            &wframe(vb::VB_CLASS_CTL, vb::VB_OP_PONG, ping.tag, &9u64.to_le_bytes()),
+            &wframe(
+                vb::VB_CLASS_CTL,
+                vb::VB_OP_PONG,
+                ping.tag,
+                &9u64.to_le_bytes(),
+            ),
         );
         assert!(rep.closed);
-        expect_err(&out, vb::VB_ERR_MALFORMED, vb::VB_CLASS_CTL, vb::VB_OP_PONG, ping.tag);
+        expect_err(
+            &out,
+            vb::VB_ERR_MALFORMED,
+            vb::VB_CLASS_CTL,
+            vb::VB_OP_PONG,
+            ping.tag,
+        );
 
         let mut s = Session::new(0);
         open_session(&mut s);
@@ -738,9 +896,9 @@ mod tests {
         );
         assert!(!rep.closed);
         let evs = drain(&mut s);
-        assert!(evs.iter().any(
-            |e| matches!(e, Event::Pong { nonce } if *nonce == 0xDEAD_BEEF_CAFE)
-        ));
+        assert!(evs
+            .iter()
+            .any(|e| matches!(e, Event::Pong { nonce } if *nonce == 0xDEAD_BEEF_CAFE)));
         assert_eq!(s.inflight(), 0, "the PING's tag is resolved");
     }
 
@@ -816,9 +974,9 @@ mod tests {
             .write_to(&mut w.a_out);
         w.pump(&mut s, &mut c);
         let aev = drain(&mut s);
-        assert!(aev.iter().any(
-            |e| matches!(e, Event::Pong { nonce } if *nonce == 0x1111_2222_3333_4444)
-        ));
+        assert!(aev
+            .iter()
+            .any(|e| matches!(e, Event::Pong { nonce } if *nonce == 0x1111_2222_3333_4444)));
 
         // DETACH → DETACH_ACK; the fh dies at both ends.
         s.send_detach(fh).unwrap().write_to(&mut w.a_out);
@@ -854,9 +1012,18 @@ mod tests {
 
         // Local surface: attach/detach/func_req naming unknown ids are
         // typed local refusals, never emitted.
-        assert_eq!(s.send_attach(42).map(|_| ()), Err(vb::VB_ERR_FUNCTION_UNKNOWN));
-        assert_eq!(s.send_detach(42).map(|_| ()), Err(vb::VB_ERR_FUNCTION_UNKNOWN));
-        assert_eq!(s.send_func_req(42, 0, &[]).map(|_| ()), Err(vb::VB_ERR_FUNCTION_UNKNOWN));
+        assert_eq!(
+            s.send_attach(42).map(|_| ()),
+            Err(vb::VB_ERR_FUNCTION_UNKNOWN)
+        );
+        assert_eq!(
+            s.send_detach(42).map(|_| ()),
+            Err(vb::VB_ERR_FUNCTION_UNKNOWN)
+        );
+        assert_eq!(
+            s.send_func_req(42, 0, &[]).map(|_| ()),
+            Err(vb::VB_ERR_FUNCTION_UNKNOWN)
+        );
 
         // Wire surface at the connector: ATTACH on a never-exported id.
         let (rep, out) = feedc(
@@ -864,7 +1031,13 @@ mod tests {
             &wframe(vb::VB_CLASS_CTL, vb::VB_OP_ATTACH, 5, &[9, 0, 0, 0]),
         );
         assert!(!rep.closed);
-        expect_err(&out, vb::VB_ERR_FUNCTION_UNKNOWN, vb::VB_CLASS_CTL, vb::VB_OP_ATTACH, 5);
+        expect_err(
+            &out,
+            vb::VB_ERR_FUNCTION_UNKNOWN,
+            vb::VB_CLASS_CTL,
+            vb::VB_OP_ATTACH,
+            5,
+        );
 
         // Attach a real export, detach it peer-side, probe the dead fh.
         let (_eid, fh) = attach_live(&mut s, &mut c, &mut w, b"blk");
@@ -888,7 +1061,13 @@ mod tests {
             &mut c,
             &wframe(vb::VB_CLASS_CTL, vb::VB_OP_DETACH, 8, &fh.to_le_bytes()),
         );
-        expect_err(&out, vb::VB_ERR_FUNCTION_UNKNOWN, vb::VB_CLASS_CTL, vb::VB_OP_DETACH, 8);
+        expect_err(
+            &out,
+            vb::VB_ERR_FUNCTION_UNKNOWN,
+            vb::VB_CLASS_CTL,
+            vb::VB_OP_DETACH,
+            8,
+        );
     }
 
     /// DQ-VB-2: a busy function declines attachment → FUNCTION_BUSY;
@@ -934,29 +1113,63 @@ mod tests {
             p.extend_from_slice(&1u16.to_le_bytes());
             p.push(b'x');
             let (_r, out) = feed(&mut s, &wframe(vb::VB_CLASS_CTL, vb::VB_OP_EXPORT, 1, &p));
-            expect_err(&out, vb::VB_ERR_UNKNOWN_OP, vb::VB_CLASS_CTL, vb::VB_OP_EXPORT, 1);
+            expect_err(
+                &out,
+                vb::VB_ERR_UNKNOWN_OP,
+                vb::VB_CLASS_CTL,
+                vb::VB_OP_EXPORT,
+                1,
+            );
         }
         // name_len ≠ payload tail → MALFORMED.
         let (_r, out) = feed(
             &mut s,
             &wframe(vb::VB_CLASS_CTL, vb::VB_OP_EXPORT, 1, &[1, 0, 9, 0, b'x']),
         );
-        expect_err(&out, vb::VB_ERR_MALFORMED, vb::VB_CLASS_CTL, vb::VB_OP_EXPORT, 1);
+        expect_err(
+            &out,
+            vb::VB_ERR_MALFORMED,
+            vb::VB_CLASS_CTL,
+            vb::VB_OP_EXPORT,
+            1,
+        );
         // name_len past VB_NAME_MAX → MALFORMED.
         let mut p = vec![1u8, 0, 33, 0];
         p.extend(std::iter::repeat_n(b'x', 33));
         let (_r, out) = feed(&mut s, &wframe(vb::VB_CLASS_CTL, vb::VB_OP_EXPORT, 1, &p));
-        expect_err(&out, vb::VB_ERR_MALFORMED, vb::VB_CLASS_CTL, vb::VB_OP_EXPORT, 1);
+        expect_err(
+            &out,
+            vb::VB_ERR_MALFORMED,
+            vb::VB_CLASS_CTL,
+            vb::VB_OP_EXPORT,
+            1,
+        );
         // Legal export, then the same live name again → BAD_STATE.
         let (_r, _o) = feed(
             &mut s,
-            &wframe(vb::VB_CLASS_CTL, vb::VB_OP_EXPORT, 1, &[1, 0, 3, 0, b'b', b'l', b'k']),
+            &wframe(
+                vb::VB_CLASS_CTL,
+                vb::VB_OP_EXPORT,
+                1,
+                &[1, 0, 3, 0, b'b', b'l', b'k'],
+            ),
         );
         let (_r, out) = feed(
             &mut s,
-            &wframe(vb::VB_CLASS_CTL, vb::VB_OP_EXPORT, 2, &[1, 0, 3, 0, b'b', b'l', b'k']),
+            &wframe(
+                vb::VB_CLASS_CTL,
+                vb::VB_OP_EXPORT,
+                2,
+                &[1, 0, 3, 0, b'b', b'l', b'k'],
+            ),
         );
-        expect_err(&out, vb::VB_ERR_BAD_STATE, vb::VB_CLASS_CTL, vb::VB_OP_EXPORT, 2);
+        expect_err(
+            &out,
+            vb::VB_ERR_BAD_STATE,
+            vb::VB_CLASS_CTL,
+            vb::VB_OP_EXPORT,
+            2,
+        );
     }
 
     /// §3.3/§3.6 epoch semantics: HELLO_ACK carries the bumped counter;
@@ -975,7 +1188,12 @@ mod tests {
         // Live objects under epoch 1.
         let (_r, out) = feed(
             &mut s,
-            &wframe(vb::VB_CLASS_CTL, vb::VB_OP_EXPORT, 1, &[1, 0, 3, 0, b'b', b'l', b'k']),
+            &wframe(
+                vb::VB_CLASS_CTL,
+                vb::VB_OP_EXPORT,
+                1,
+                &[1, 0, 3, 0, b'b', b'l', b'k'],
+            ),
         );
         let eid = u32::from_le_bytes(parse_all(&out)[0].1[0..4].try_into().unwrap());
         s.close();
@@ -1014,7 +1232,13 @@ mod tests {
         );
         let (rep, out) = feedc(&mut c, &ack_stale);
         assert!(rep.closed);
-        expect_err(&out, vb::VB_ERR_BAD_STATE, vb::VB_CLASS_CTL, vb::VB_OP_HELLO_ACK, hello2.tag);
+        expect_err(
+            &out,
+            vb::VB_ERR_BAD_STATE,
+            vb::VB_CLASS_CTL,
+            vb::VB_OP_HELLO_ACK,
+            hello2.tag,
+        );
     }
 
     /// §3.6's local surface: an in-flight request abandoned by epoch
@@ -1044,7 +1268,10 @@ mod tests {
         let mut seen: BTreeMap<u32, &'static str> = BTreeMap::new();
         // 1 MALFORMED — short payload.
         let mut s = Session::new(0);
-        let (_r, out) = feed(&mut s, &wframe(vb::VB_CLASS_CTL, vb::VB_OP_PING, 1, &[0; 3]));
+        let (_r, out) = feed(
+            &mut s,
+            &wframe(vb::VB_CLASS_CTL, vb::VB_OP_PING, 1, &[0; 3]),
+        );
         let fr = parse_all(&out);
         seen.insert(
             u32::from_le_bytes(fr[0].1[0..4].try_into().unwrap()),
@@ -1054,7 +1281,12 @@ mod tests {
         let mut s = Session::new(0);
         let (_r, out) = feed(
             &mut s,
-            &wframe(vb::VB_CLASS_CTL, vb::VB_OP_HELLO, 1, &[5, 0, 9, 0, 0, 0, 0, 0]),
+            &wframe(
+                vb::VB_CLASS_CTL,
+                vb::VB_OP_HELLO,
+                1,
+                &[5, 0, 9, 0, 0, 0, 0, 0],
+            ),
         );
         seen.insert(
             u32::from_le_bytes(parse_all(&out)[0].1[0..4].try_into().unwrap()),
@@ -1079,7 +1311,12 @@ mod tests {
         open_session(&mut s);
         let (_r, out) = feed(
             &mut s,
-            &wframe(vb::VB_CLASS_CTL, vb::VB_OP_HELLO, 9, &[1, 0, 1, 0, 0, 0, 0, 0]),
+            &wframe(
+                vb::VB_CLASS_CTL,
+                vb::VB_OP_HELLO,
+                9,
+                &[1, 0, 1, 0, 0, 0, 0, 0],
+            ),
         );
         seen.insert(
             u32::from_le_bytes(parse_all(&out)[0].1[0..4].try_into().unwrap()),
@@ -1132,7 +1369,10 @@ mod tests {
         // 9 REQ_UNKNOWN — unmatched PONG.
         let mut s = Session::new(0);
         open_session(&mut s);
-        let (_r, out) = feed(&mut s, &wframe(vb::VB_CLASS_CTL, vb::VB_OP_PONG, 64, &[0; 8]));
+        let (_r, out) = feed(
+            &mut s,
+            &wframe(vb::VB_CLASS_CTL, vb::VB_OP_PONG, 64, &[0; 8]),
+        );
         seen.insert(
             u32::from_le_bytes(parse_all(&out)[0].1[0..4].try_into().unwrap()),
             "REQ_UNKNOWN",
@@ -1142,10 +1382,7 @@ mod tests {
         for i in 0..vb::VB_MAX_INFLIGHT {
             t.add(i + 1, vb::VB_OP_PING, 0).unwrap();
         }
-        assert_eq!(
-            t.add(999, vb::VB_OP_PING, 0),
-            Err(vb::VB_ERR_INFLIGHT_FULL)
-        );
+        assert_eq!(t.add(999, vb::VB_OP_PING, 0), Err(vb::VB_ERR_INFLIGHT_FULL));
         seen.insert(vb::VB_ERR_INFLIGHT_FULL, "INFLIGHT_FULL");
         // 11 FAULT — the abandoned-request surface.
         let mut s = Session::new(0);
@@ -1209,8 +1446,7 @@ mod tests {
             match rng.below(3) {
                 0 if n >= vb::VB_HDR_LEN as usize => {
                     buf[..4].copy_from_slice(&vb::VB_MAGIC.to_le_bytes());
-                    buf[4..8]
-                        .copy_from_slice(&(rng.below(200) as u32).to_le_bytes());
+                    buf[4..8].copy_from_slice(&(rng.below(200) as u32).to_le_bytes());
                 }
                 1 if n >= vb::VB_HDR_LEN as usize => {
                     buf[..4].copy_from_slice(&vb::VB_MAGIC.to_le_bytes());

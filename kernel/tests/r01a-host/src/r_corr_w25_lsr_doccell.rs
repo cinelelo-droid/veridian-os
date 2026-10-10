@@ -168,7 +168,7 @@ mod tests {
         let live = dir_loc("kernel/src");
         assert_eq!(
             live,
-            173_647, /* Re-aim (merge-corr-w25-lsr-doccell): 173_581 -> 173_647 (F-CLR-REV space.rs legs) */
+            173_804, /* Re-aim (merge-corr-w25-lsr-doccell): 173_581 -> 173_804 (F-CLR-REV space.rs legs) */
             "dir_loc recipe drifted vs this lane's census"
         );
         let want = bold_comma(live);
@@ -200,7 +200,8 @@ mod tests {
         let r0 = read_anchor(R0_14);
         // Healed cells -- every one named in the corr doc.
         for needle in [
-            "**173,647**", /* Re-aim (merge-corr-w25-lsr-doccell): doc cell fused +66 */
+            "**173,804**", /* Re-aim (merge-corr-w25-ipc-doors): doc cell fused +157 */
+            /* Re-aim (merge-corr-w25-lsr-doccell): doc cell fused +66 */
             "**830**",
             "**171**",
             "**21,617**",
@@ -210,13 +211,13 @@ mod tests {
             "**80**",
             "12,343",
             "**53**",
-            "**8,930**",
+            "**9,022**", /* Re-aim (merge-corr-w25-ipc-doors): sched/ cell fused +92 */
             "1,190",
             "**13**",
             "19,920", /* Re-aim (merge-corr-w25-lsr-doccell): cap/ cell fused +66 */
             "15,354",
             "1,342",
-            "**2,440**",
+            "**2,505**", /* Re-aim (merge-corr-w25-ipc-doors): ipc/ cell fused +65 */
             "42,794",
             "18,495",
             "**8,186**",
@@ -256,7 +257,7 @@ mod tests {
             let digits: String = loc_cell.chars().filter(|c| c.is_ascii_digit()).collect();
             sum += digits.parse::<u64>().expect("loc cell numeric");
         }
-        assert_eq!(sum, 173_647, "cluster LoC cells no longer sum to the total"); /* Re-aim (merge-corr-w25-lsr-doccell): 173_581 -> 173_647 */
+        assert_eq!(sum, 173_804, "cluster LoC cells no longer sum to the total"); /* Re-aim (merge-corr-w25-lsr-doccell): 173_581 -> 173_804 */
         // Honest-negatives verified live-true at tip: framebuffer's
         // lone unsafe impl at :110 and the virtio/transport 7.
         let fb = read_anchor("kernel/src/framebuffer.rs");
@@ -366,12 +367,12 @@ mod tests {
             .lines()
             .filter(|l| l.starts_with("| "))
             .count();
-        assert_eq!(rows, 1_222, "TRACK-U row census drifted"); /* Re-aim (merge-corr-w25-lsr-doccell): 1_218 -> 1_222 */
+        assert_eq!(rows, 1_223, "TRACK-U row census drifted"); /* Re-aim (merge-corr-w25-lsr-doccell): 1_218 -> 1_223 */
         let decls = read_anchor(LIB_RS)
             .lines()
             .filter(|l| l.starts_with("pub mod "))
             .count();
-        assert_eq!(decls, 1_436, "lib.rs decl census drifted"); /* Re-aim (merge-corr-w25-lsr-doccell): 1_432 -> 1_436 */
+        assert_eq!(decls, 1_437, "lib.rs decl census drifted"); /* Re-aim (merge-corr-w25-lsr-doccell): 1_432 -> 1_437 */
         let mut sites = 0usize;
         for e in std::fs::read_dir(anchor_path("kernel/tests/r01a-host/src")).unwrap() {
             let p = e.unwrap().path();
@@ -385,8 +386,8 @@ mod tests {
         let mine = read_anchor(SELF_RS).matches("fn defect_").count();
         // Re-aim (merge-corr-w25-lsr-doccell): base 1_420 -> 1_438 (in-window pin landings)
         assert_eq!(sites, 1_438 + mine, "defect-site census drifted");
-        assert_eq!(dir_loc("kernel/src"), 173_647, "kernel/src dir_loc drifted");
-        /* Re-aim (merge-corr-w25-lsr-doccell): 173_581 -> 173_647 */
+        assert_eq!(dir_loc("kernel/src"), 173_804, "kernel/src dir_loc drifted");
+        /* Re-aim (merge-corr-w25-lsr-doccell): 173_581 -> 173_804 */
     }
 
     /// TRACK-U END row + lib.rs admits (sorted MODS, pair-adjacent
@@ -532,6 +533,7 @@ mod tests {
         }
         // The healed bold literals are unique -- no stale twin
         // shadows the live cell.
-        assert_eq!(r0.matches("**173,647**").count(), 1); /* Re-aim (merge-corr-w25-lsr-doccell): healed bold tracks fused cell */
+        assert_eq!(r0.matches("**173,804**").count(), 1); /* Re-aim (merge-corr-w25-ipc-doors): healed bold tracks fused cell */
+        /* Re-aim (merge-corr-w25-lsr-doccell): healed bold tracks fused cell */
     }
 }

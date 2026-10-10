@@ -522,10 +522,10 @@ mod tests {
     fn corr_census_cells_live() {
         let tracker = read_anchor(TRACKER);
         let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
-        assert_eq!(rows, 1_222, "TRACK-U row census drifted"); /* Re-aim (merge-corr-w25-lsr-doccell): 1_214 -> 1_222 */
+        assert_eq!(rows, 1_223, "TRACK-U row census drifted"); /* Re-aim (merge-corr-w25-lsr-doccell): 1_214 -> 1_223 */
         let lib = read_anchor(LIB_RS);
         let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
-        assert_eq!(decls, 1_436, "lib.rs decl census drifted"); /* Re-aim (merge-corr-w25-lsr-doccell): 1_427 -> 1_436 */
+        assert_eq!(decls, 1_437, "lib.rs decl census drifted"); /* Re-aim (merge-corr-w25-lsr-doccell): 1_427 -> 1_437 */
         let mut sites = 0usize;
         let mut stack = vec![repo_root().join("kernel/tests/r01a-host/src")];
         while let Some(d) = stack.pop() {
@@ -547,7 +547,7 @@ mod tests {
             "defect-site census drifted: base 1398 + rev pin's 6 + audit-ipc pin's 7 + this pin's"
         );
         let loc = dir_loc(&repo_root().join("kernel/src"));
-        assert_eq!(loc, 173_647, "kernel/src loc census drifted"); /* Re-aim (merge-corr-w25-lsr-doccell): 173_098 -> 173_647 */
+        assert_eq!(loc, 173_804, "kernel/src loc census drifted"); /* Re-aim (merge-corr-w25-lsr-doccell): 173_098 -> 173_804 */
     }
 
     /// TRACK-U END row + lib.rs admits (sorted MODS, pair-adjacent

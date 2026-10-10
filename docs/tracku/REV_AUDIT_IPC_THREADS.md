@@ -220,3 +220,21 @@ no graft. Record-only, union byte-honest. Receipts:
   hatch).
 - Live census at pin: TRACK-U rows 1,218; `pub mod` decls 1,432;
   r01a-host `fn defect_` sites 1,420 + this file's own; kernel/src loc 173,581.
+
+## Corrective addendum (corr-w25-ipc-doors)
+
+Lane `corr-w25-ipc-doors` (branch `corr/w25-ipc-doors`, off
+`wave1/integration` tip `49c272388`) closed this doc's owned door
+finding (F-ITA-REV-1 belongs to sibling lane
+`corr-w25-ipc-pairing`). The defect assert
+`defect_m_itarev2_ready_queue_erased_reclaim` reads green at the
+lane head -- every assert verbatim, flipped on real literals.
+
+| Finding | Status | Heal |
+| --- | --- | --- |
+| F-ITA-REV-2 | CLOSED | `remove_from_ready_queues_inner`'s erased-entry arm no longer early-returns: the dead node's queue position is recovered by inversion -- a table scan finds the live predecessor (`next_ready` names the dead index) and successor (`prev_ready` names it), the level comes from the neighbour's `ready_pri` with `ready[l].head`/`tail` cursor coverage for the sole-member edge; each neighbour link is re-verified to still name the dead index before the splice, head/tail re-point, `ready_count` decrements. `pick_next_inner` can no longer mask an entire priority level on a stale `queue.head`. Defect pin: `defect_m_itarev2_ready_queue_erased_reclaim`. |
+
+Pin: `kernel/tests/r01a-host/src/r_corr_w25_ipc_doors.rs`;
+sidecar `kernel/logs/solo-integration/corr-w25-ipc-doors.cmd.txt`;
+evidence `kernel/logs/corr-w25-ipc-doors/`; corr doc
+`docs/tracku/CORR_W25_IPC_DOORS.md`.

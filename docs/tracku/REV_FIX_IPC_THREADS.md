@@ -176,3 +176,23 @@ suite.txt (this pin module's run), audit-fix-modules.txt
 `kernel/tests/r01a-host/src/r_rev_fix_ipc_threads.rs`
 (green re-derivations + 5 expected-red defect pins
 asserting the corrected states).
+
+## Corrective addendum (corr-w25-ipc-doors)
+
+Lane `corr-w25-ipc-doors` (branch `corr/w25-ipc-doors`, off
+`wave1/integration` tip `49c272388`) closed this doc's two owned
+door findings (F-IT-REV-1/2/4 belong to sibling lane
+`corr-w25-ipc-pairing`). The defect asserts
+`defect_rev3_tcb_start_skips_pairing_consult` and
+`defect_rev5_reclaim_single_erasure_only` read green at the lane
+head -- every assert verbatim, flipped on real literals.
+
+| Finding | Status | Heal |
+| --- | --- | --- |
+| F-IT-REV-3 | CLOSED | `start_thread_inner` runs the same pairing consult `resume_thread_inner` carries: placed after the Inactive/Suspended admission check and before the Ready mark, a standing `reply_thread` pairing dies under the hold, `ipc_deadline` disarms, and `ipc_reply_lost` arms when no `pending_ipc` stands (a standing pending IS the delivered reply -- no loss flag). The last ungated Suspended->Ready door is closed; the consume tail can no longer read the saved syscall number as word0 on a Running thread still paired. Defect pin: `defect_rev3_tcb_start_skips_pairing_consult`. |
+| F-IT-REV-5 | CLOSED | the F-IT-4 tail-ward reclaim walk in both endpoint queues (send + recv) and `pop_wait` (notification) no longer breaks at the first erased/foreign node: `bound_pred_here(c)` re-derives the predecessor by inversion from live bound members' `next_blocked` (never writing through a foreign-bound node's links), and the walk steps to the re-derived predecessor until it bottoms at the deepest live bound node -- bounded by the existing `0..MAX_THREADS` loop. Defect pin: `defect_rev5_reclaim_single_erasure_only`. |
+
+Pin: `kernel/tests/r01a-host/src/r_corr_w25_ipc_doors.rs`;
+sidecar `kernel/logs/solo-integration/corr-w25-ipc-doors.cmd.txt`;
+evidence `kernel/logs/corr-w25-ipc-doors/`; corr doc
+`docs/tracku/CORR_W25_IPC_DOORS.md`.
