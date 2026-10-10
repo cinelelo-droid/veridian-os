@@ -31136,6 +31136,7 @@ pub mod r_corr_w25_io_amd;
 // evidence kernel/logs/corr-w25-sched-switch-reap/; TRACK-U
 // +1 END row | corr-w25-sched-switch-reap |. Decl at END --
 // every prior END-reaching reader carries the
+// successor_admits hatch.
 /* Re-aim (corr-w25-sched-switch-reap): this lane's END decl */
 pub mod r_corr_w25_sched_switch_reap;
 

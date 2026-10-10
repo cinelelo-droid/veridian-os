@@ -998,8 +998,15 @@ fn rev_corr_bookkeeping_and_ascii() {
             .find(|l| l.starts_with(&format!("| {id} |")))
             .unwrap_or_else(|| panic!("{tag} row"));
         assert!(row.contains("| n |"), "{id} is (n) class: {row}");
-        assert!(row.ends_with("| OPEN |"), "{id} mint OPEN: {row}");
-        assert!(row.contains("| fix lane pending |"), "{id} assignee: {row}");
+        assert!(
+            row.ends_with("| OPEN |") || row.ends_with("| MERGED |"), /* Re-aim (merge-rev-corr-sched-switch-reap integrator): heals merged at merge */
+            "{id} mint OPEN-or-MERGED: {row}"
+        );
+        assert!(
+            row.contains("| fix lane pending |")
+                || row.contains("| merge-rev-corr-sched-switch-reap integrator |"),
+            "{id} assignee: {row}"
+        );
     }
 
     // The review doc carries the verdict.
