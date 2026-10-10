@@ -68,7 +68,7 @@ mod tests {
     /// lane window `merge_base(LANE_FORK, LANE_HEAD)..LANE_HEAD`,
     /// never a moving HEAD. Frozen to this lane's records-commit
     /// sha at the freeze commit.
-    const LANE_HEAD: &str = "PENDING-RECORDS-COMMIT";
+    const LANE_HEAD: &str = "39513fc900c7b5446bb61d81275d321f2be7c9e4";
     /// The integration tip the lane was resumed on --
     /// `wave1/integration` = `c5fe9808c` (already carrying the
     /// w25-audit-iommu merge, plus rev-corr-u31-rev1 and
