@@ -12231,6 +12231,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_corr_lsr_rev1", /* Re-aim (rev-corr-lsr-rev1): corr-review pin mod admitted sorted */
         "r_rev_corr_pmm_cdt", /* Re-aim (rev-corr-pmm-cdt): corr-review pin mod admitted sorted */
         "r_rev_corr_pmm_freedoc", /* Re-aim (rev-corr-pmm-freedoc): corr-review pin mod admitted sorted */
+        "r_rev_corr_sched_nits", /* Re-aim (rev-corr-sched-nits): corr-review pin mod admitted sorted */
         "r_rev_corr_sched_switch_reap", /* Re-aim (rev-corr-sched-switch-reap): corr-review pin mod admitted sorted */
         "r_rev_corr_space_doors", /* Re-aim (rev-corr-space-doors): corr-review pin mod admitted sorted */
         "r_rev_corr_u31_rev1", /* Re-aim (rev-corr-u31-rev1): corr-review pin mod admitted sorted */
@@ -13234,6 +13235,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-sched-affinity-wake |", /* Re-aim (corr-w25-sched-affinity-wake): corr ledger row admitted pair-adjacent to the audit row */
         "| rev-corr-affinity-wake |", /* Re-aim (rev-corr-affinity-wake): corr-review ledger row admitted pair-adjacent to the corr row */
         "| corr-w25-sched-nits |", /* Re-aim (corr-w25-sched-nits): corr ledger row admitted pair-adjacent to the audit row */
+        "| rev-corr-sched-nits |", /* Re-aim (rev-corr-sched-nits): corr-review ledger row admitted pair-adjacent to the corr row */
         "| boot-r1-corr |",
         "| boot-rev-1 |",
         "| cap-r1-corr |",
@@ -31401,3 +31403,25 @@ pub mod r_rev_corr_affinity_wake;
 // successor_admits hatch.
 /* Re-aim (rev-corr-ld2-residues): this lane's END decl */
 pub mod r_rev_corr_ld2_residues;
+
+// Lane rev-corr-sched-nits: RECORD-ONLY hostile
+// re-verification of the corr-w25-sched-nits merge
+// 185e6acc2 (PR #851; parents a31b80b39 / 1f26404b4;
+// merge-base 7926c02b4 = rev-audit-sched merge),
+// reviewed at fused tip f36095297. VERDICT: SOUND --
+// 0c/0M/0m/1n. F-SCHED-15/16/17 heals re-derived real
+// (TAIL_START_TSC publish + close_switch_tail at the
+// last IRQ-time points, bounded PICK_CONTENTION_RETRIES
+// retry, pi helpers try_lock-only), F-SAS-REV-1/2
+// repairs verified, unions keep-both, markers empty.
+// One finding minted: F-SN-REV-1 (TRACK-U R0_14 cell
+// wrong literals 9,385/175,413 vs true 9,382/175,410;
+// defect pin armed). Rev doc
+// docs/tracku/reviews/rev-corr-sched-nits.md; sidecar
+// kernel/logs/solo-integration/rev-corr-sched-nits.cmd.txt;
+// evidence kernel/logs/rev-corr-sched-nits/; TRACK-U +1
+// END row | rev-corr-sched-nits |. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (rev-corr-sched-nits): this lane's END decl */
+pub mod r_rev_corr_sched_nits;
