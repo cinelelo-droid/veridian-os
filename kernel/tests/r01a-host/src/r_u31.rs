@@ -577,7 +577,8 @@ mod tests {
             // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
             (
                 250,
-                173_803, /* Re-aim (merge-corr-w25-ipc-doors): 173_646 -> 173_803 (+157 ipc-doors heals) */
+                173_896, /* Re-aim (merge-corr-w25-ipc-pairing): 173_803 -> 173_896 (+93 ipc-pairing heals) */
+                /* Re-aim (merge-corr-w25-ipc-doors): 173_646 -> 173_803 (+157 ipc-doors heals) */
                 /* Re-aim (merge-corr-w25-lsr-doccell): 166_284 -> 173_646 (live recount, this recipe counts newline bytes only) */
                 /* Re-aim (sweep-w16-census): kernel/src LoC -> 161_421 at sweep tip */
                 /* Re-aim (merge-w13-guest-oom union): 160_188 -> 161_091 */

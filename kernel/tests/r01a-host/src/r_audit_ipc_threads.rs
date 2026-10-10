@@ -146,7 +146,8 @@ mod tests {
     fn lexical_spine_recount() {
         let total: u64 = SCOPE.iter().map(|f| wc_loc(f)).sum();
         assert_eq!(SCOPE.len(), 15, "scope file count drifted");
-        assert_eq!(total, 22_025, "scope line census drifted"); /* Re-aim (merge-corr-w25-ipc-doors): 21_868 -> 22_025 (+157 sched/endpoint/notification heals) */
+        assert_eq!(total, 22_102, "scope line census drifted"); /* Re-aim (merge-corr-w25-ipc-pairing): 22_025 -> 22_102 (+77 sched/tcb/syscall heals) */
+        /* Re-aim (merge-corr-w25-ipc-doors): 21_868 -> 22_025 (+157 sched/endpoint/notification heals) */
     }
 
     /// F-IT-1 (M): a suspended-then-resumed reply-waiting CALL client
@@ -334,13 +335,15 @@ mod tests {
         let tracker = read_anchor(TRACKER);
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
-            1_224, /* Re-aim (merge-audit-space-doors): 1_223 -> 1_224 */
+            1_225, /* Re-aim (merge-corr-w25-ipc-pairing): 1_224 -> 1_225 */
+            /* Re-aim (merge-audit-space-doors): 1_223 -> 1_224 */
             "TRACK-U row census"
         );
         let lib = read_anchor(LIB);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_438, /* Re-aim (merge-audit-space-doors): 1_437 -> 1_438 */
+            1_439, /* Re-aim (merge-corr-w25-ipc-pairing): 1_438 -> 1_439 */
+            /* Re-aim (merge-audit-space-doors): 1_437 -> 1_438 */
             "pub mod decl census"
         );
         let src =
@@ -357,7 +360,8 @@ mod tests {
         assert_eq!(mine, 7, "4 defect pins + 3 self-referential needles");
         // Re-aim (merge-corr-w25-lsr-doccell): base 1_407 -> 1_435 (in-window pin landings)
         assert_eq!(sites, 1_443 + mine, "defect-site census drifted"); /* Re-aim (merge-audit-space-doors): base 1_435 -> 1_443 (+8 audit-space-doors sites) */
-        assert_eq!(dir_loc("kernel/src"), 173_804, "kernel/src total loc"); /* Re-aim (merge-corr-w25-lsr-doccell): 173_581 -> 173_804 (F-CLR-REV space.rs legs) */
+        assert_eq!(dir_loc("kernel/src"), 173_897, "kernel/src total loc"); /* Re-aim (merge-corr-w25-lsr-doccell): 173_581 -> 173_804 (F-CLR-REV space.rs legs) */
+        /* Re-aim (merge-corr-w25-ipc-pairing): 173_804 -> 173_897 (+93 ipc-pairing heals) */
     }
 
     /// Zero production bytes changed: the lane's authored window

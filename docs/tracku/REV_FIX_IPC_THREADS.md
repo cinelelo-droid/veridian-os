@@ -196,3 +196,14 @@ Pin: `kernel/tests/r01a-host/src/r_corr_w25_ipc_doors.rs`;
 sidecar `kernel/logs/solo-integration/corr-w25-ipc-doors.cmd.txt`;
 evidence `kernel/logs/corr-w25-ipc-doors/`; corr doc
 `docs/tracku/CORR_W25_IPC_DOORS.md`.
+
+## Corrective addendum (corr-w25-ipc-pairing)
+
+| id | status | closure |
+|----|--------|---------|
+| F-IT-REV-1 | CLOSED | `resolve_displaced_reply_debt` (kernel/src/syscall/mod.rs) now collects a torn `BlockedOnReceive` waiter in-hold and unblocks it post-hold via `scheduler::unblock_thread_if_generation` -- the `wake_reply_waiters_of` (scheduler.rs:3433-3480) collect/unblock discipline -- so an armed `ipc_reply_lost` or a standing `pending_ipc` is actually delivered. All nine call sites inherit (`idx` now binds the stamped displaced pair). |
+| F-IT-REV-2 | CLOSED | same heal as F-ITA-REV-1 (one defect, two reviews): the fastpath CALL arm's install is gated by a busy-debt bail deferring to the slowpath gate + resolve; see `REV_AUDIT_IPC_THREADS.md` corrective addendum. |
+| F-IT-REV-4 | CLOSED | debts are generation-stamped: new `Tcb.reply_owed_gen` carries the client's `tcb.generation` at every install (gate_reply_owed, the pair_pending_call + SYS_RECV inline gates, the fastpath install and its chained next-client install, the self-test seeds). The gate returns the displaced `(idx, gen)` pair; the resolve re-verifies `tcb.generation == displaced_gen` under the same `reply_thread == Some(server_idx)` identity check before tearing, so a slot reincarnated since the debt was stamped (e.g. reborn as the new caller on a pair-first arm) keeps its live pairing. A debt already naming the installing client reports no displacement -- a same-idx re-pair refreshes the stamp only. |
+
+Defect pins: `defect_rev1_displaced_waiter_never_woken` / `defect_rev2_fastpath_install_ungated` / `defect_rev4_displaced_resolve_no_generation` (this file's pin) flipped GREEN; `defect_m_itarev1_fastpath_reply_owed_gated` (r_rev_audit_ipc_threads.rs) flipped GREEN by the same F-IT-REV-2/F-ITA-REV-1 heal. Heal commit `41f47b0fa` on `corr/w25-ipc-pairing`; corr doc `docs/tracku/CORR_W25_IPC_PAIRING.md`.
+

@@ -3512,6 +3512,17 @@ kernel/logs/w13-virtio-rng/**/target/
 # rev-fix-ipc-threads sidecar rides kernel/logs/
 # solo-integration/ (bare filename negation)
 !kernel/logs/solo-integration/rev-fix-ipc-threads.cmd.txt
+
+# corr-w25-ipc-pairing evidence dir; brace line kept verbatim for
+# the sibling convention, unbraced twins carry the real negation
+# on git 2.34.1:
+!kernel/logs/corr-w25-ipc-pairing/**/*.{log,txt}
+!kernel/logs/corr-w25-ipc-pairing/**/*.log
+!kernel/logs/corr-w25-ipc-pairing/**/*.txt
+# corr-w25-ipc-pairing sidecar rides kernel/logs/
+# solo-integration/ (bare filename negation)
+!kernel/logs/solo-integration/corr-w25-ipc-pairing.cmd.txt
+
 # corr-w25-fix-cap-lifecycle-rev evidence dir (the corrective leg
 # for the cap-lifecycle review rides kernel/logs/; braces first
 # for verbatim sibling convention, unbraced twins carry the real
@@ -3543,3 +3554,4 @@ kernel/logs/w13-virtio-rng/**/target/
 # corr-w25-ipc-doors sidecar rides kernel/logs/
 # solo-integration/ (bare filename negation)
 !kernel/logs/solo-integration/corr-w25-ipc-doors.cmd.txt
+

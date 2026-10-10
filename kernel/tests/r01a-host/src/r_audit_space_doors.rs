@@ -136,8 +136,8 @@ mod tests {
         let total: u64 = SCOPE.iter().map(|f| wc_loc(f)).sum();
         assert_eq!(SCOPE.len(), 1, "scope file count drifted");
         /* Re-aim (merge-audit-space-doors): 17,913->17,979 (+66 lines landed
-           by the corr-w25-fix-cap-lifecycle-rev / corr-w25-lsr-doccell heals
-           after this lane's base). */
+        by the corr-w25-fix-cap-lifecycle-rev / corr-w25-lsr-doccell heals
+        after this lane's base). */
         assert_eq!(total, 17_979, "scope line census drifted");
     }
 
@@ -333,16 +333,18 @@ mod tests {
         /* Re-aim (merge-audit-space-doors): rows 1,218->1,224 (+5 rev/corr
         merges +1 this lane), decls 1,432->1,438, sites base 1,420->1,442,
         kernel/src 173,581->173,804 -- live recount at integration tip. */
+        /* Re-aim (merge-corr-w25-ipc-pairing): rows->1,225, decls->1,439,
+        kernel/src->173,897 (+93 ipc-pairing heals). */
         let tracker = read_anchor(TRACKER);
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
-            1_224,
+            1_225,
             "TRACK-U row census"
         );
         let lib = read_anchor(LIB);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_438,
+            1_439,
             "pub mod decl census"
         );
         let src =
@@ -358,7 +360,7 @@ mod tests {
         let mine = read_anchor(SELF_RS).matches("fn defect_").count();
         assert_eq!(mine, 8, "6 defect pins + 2 self-referential needles");
         assert_eq!(sites, 1_442 + mine, "defect-site census drifted");
-        assert_eq!(dir_loc("kernel/src"), 173_804, "kernel/src total loc");
+        assert_eq!(dir_loc("kernel/src"), 173_897, "kernel/src total loc");
     }
 
     /// Zero production bytes changed: the lane's authored window
