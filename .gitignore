@@ -3803,3 +3803,14 @@ kernel/logs/w13-virtio-rng/**/target/
 # corr-w25-io-irte sidecar rides kernel/logs/
 # solo-integration/
 !kernel/logs/solo-integration/corr-w25-io-irte.cmd.txt
+
+# corr-w25-sched-affinity-wake gate logs ride kernel/logs/
+# corr-w25-sched-affinity-wake/ (brace line kept verbatim for the
+# dispatch; unbraced twins ride since git's own glob never
+# expands {log,txt}).
+!kernel/logs/corr-w25-sched-affinity-wake/**/*.{log,txt}
+!kernel/logs/corr-w25-sched-affinity-wake/**/*.log
+!kernel/logs/corr-w25-sched-affinity-wake/**/*.txt
+# corr-w25-sched-affinity-wake sidecar rides kernel/logs/
+# solo-integration/
+!kernel/logs/solo-integration/corr-sched-affinity-wake.cmd.txt

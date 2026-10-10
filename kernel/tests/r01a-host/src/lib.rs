@@ -11964,6 +11964,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_rseq", /* Re-aim (corr-w25-rseq): corr pin mod admitted sorted */
         "r_corr_w25_rtc_wallclock", /* Re-aim (corr-w25-rtc-wallclock): corr pin mod admitted sorted */
         "r_corr_w25_sched", /* Re-aim (corr-w25-sched): corr pin mod admitted sorted */
+        "r_corr_w25_sched_affinity_wake", /* Re-aim (corr-w25-sched-affinity-wake): corr pin mod admitted sorted */
         "r_corr_w25_sched_attr", /* Re-aim (corr-w25-sched-attr): corr pin mod admitted sorted */
         "r_corr_w25_scm_rights", /* Re-aim (corr-w25-scm-rights): corr pin mod admitted sorted */
         "r_corr_w25_seccomp", /* Re-aim (corr-w25-seccomp): corr pin mod admitted sorted */
@@ -13205,6 +13206,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-w25-loader |", /* Re-aim (audit-w25-loader): this lane's ledger row admitted sorted */
         "| corr-w25-ld2-bootinfo |", /* Re-aim (corr-w25-ld2-bootinfo): corr ledger row admitted pair-adjacent to the audit row */
         "| audit-w25-sched |", /* Re-aim (audit-w25-sched): this lane's ledger row admitted sorted */
+        "| corr-w25-sched-affinity-wake |", /* Re-aim (corr-w25-sched-affinity-wake): corr ledger row admitted pair-adjacent to the audit row */
         "| boot-r1-corr |",
         "| boot-rev-1 |",
         "| cap-r1-corr |",
@@ -31082,3 +31084,22 @@ pub mod r_corr_w25_ld2_bootinfo;
 // reader carries the successor_admits hatch.
 /* Re-aim (corr-w25-io-irte): this lane's END decl */
 pub mod r_corr_w25_io_irte;
+
+// corr-w25-sched-affinity-wake: corrective leg healing the
+// w25-audit-sched F-SCHED-12/13/14 OPEN findings -- the
+// set_affinity_inner direct-write arm re-checks the snapshotted
+// state like its sibling Ready arm; Ready re-admissions ride
+// check_replenish's rollover edge instead of re-arming
+// remaining/period_start; resume/start/fault-reply remote
+// enqueues kick the destination cpu publish-then-IPI like
+// unblock_thread_inner_pred. F-SCHED-10/11/15/16/17 stay armed
+// for sibling lanes. Corr doc
+// docs/tracku/CORR_W25_SCHED_AFFINITY_WAKE.md; audit addendum in
+// docs/tracku/reviews/w25-audit-sched.md; sidecar
+// kernel/logs/solo-integration/corr-sched-affinity-wake.cmd.txt;
+// evidence kernel/logs/corr-w25-sched-affinity-wake/; TRACK-U
+// +1 END row | corr-w25-sched-affinity-wake |. Decl at END --
+// every prior END-reaching reader carries the successor_admits
+// hatch.
+/* Re-aim (corr-w25-sched-affinity-wake): this lane's END decl */
+pub mod r_corr_w25_sched_affinity_wake;

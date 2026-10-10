@@ -1,0 +1,4 @@
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<repo> cargo test \
+    --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml \
+    --lib r_corr_w25_sched_affinity_wake
+# pre-freeze placeholder -- refreshed verbatim at the freeze commit

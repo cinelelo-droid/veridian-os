@@ -3727,7 +3727,8 @@ fn unblock_thread_inner_pred(
                 | ThreadState::BlockedOnNotification
                 | ThreadState::BlockedOnReclaim => {
                     entry.tcb.state = ThreadState::Ready;
-                    entry.sched_ctx.replenish(q.local_ticks);
+                    // corr-w25-sched-affinity-wake (F-SCHED-13): rollover edge
+                    entry.sched_ctx.check_replenish(q.local_ticks);
                     let pri = entry.tcb.priority as usize;
                     drop(thread);
                     push_ready_back_inner(&mut q, pri, thread_idx);
@@ -4196,9 +4197,34 @@ fn resume_thread_inner(
             }
         }
         entry.tcb.state = ThreadState::Ready;
+        // corr-w25-sched-affinity-wake (F-SCHED-13): same door as the
+        // unblock arm -- a resume inside an open budget period keeps
+        // `remaining`/`period_start`; only the rollover edge tops up.
+        entry.sched_ctx.check_replenish(q.local_ticks);
         let pri = entry.tcb.priority as usize;
         drop(thread);
         push_ready_back_inner(&mut q, pri, thread_idx);
+        // corr-w25-sched-affinity-wake (F-SCHED-14): publish-then-kick
+        // -- the same shape unblock's remote arm carries. The Ready
+        // node is linked before the IPI, so a halted destination picks
+        // it now instead of stranding it runnable-but-undelivered
+        // until an unrelated IRQ lands.
+        drop(q);
+        let my_cpu = crate::mm::tlb::current_cpu_index();
+        if cpu != my_cpu
+            && veridian_shared::sched_gate::cpu_online(
+                crate::mm::tlb::online_cpus_mask(),
+                cpu,
+            )
+        {
+            // SAFETY: callee contract -- IPI via the mapped LAPIC window.
+            unsafe {
+                crate::arch::x86_64::smp::send_preemption_ipi(
+                    crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId::try_new(cpu as u8)
+                        .expect("scheduler target must be a logical CPU"),
+                );
+            }
+        }
         return Ok(());
     }
 }
@@ -4367,6 +4393,22 @@ fn set_affinity_inner(
                     // mailbox.
                     if entry.tcb.is_migrating {
                         return Err("cannot reassign a thread with a migration in flight");
+                    }
+                    // corr-w25-sched-affinity-wake (F-SCHED-12): the
+                    // probe-bound state+placement re-check the sibling
+                    // Ready arm carries. A resume, start or fault-reply
+                    // landing inside the probe->mutation window
+                    // re-queues this TCB on the probed cpu, and a bare
+                    // `assigned_cpu` write here would leave a live
+                    // Ready node spliced onto that queue -- picked,
+                    // then demoted to idle by do_switch_inner's
+                    // migrated arm: a permanently lost runnable thread.
+                    // Any drift refuses; the caller retries the probe.
+                    let probed_state_held = entry.tcb.state == state
+                        && entry.tcb.assigned_cpu as usize == current_cpu
+                        && !entry.tcb.dying;
+                    if !probed_state_held {
+                        return Err("thread state changed during affinity write");
                     }
                     entry.tcb.affinity_mask = affinity_mask;
                     entry.tcb.assigned_cpu = valid_cpu as u8;
@@ -4698,12 +4740,33 @@ fn start_thread_inner(
         }
 
         entry.tcb.state = ThreadState::Ready;
-        entry.sched_ctx.replenish(q.local_ticks);
+        // corr-w25-sched-affinity-wake (F-SCHED-13): a start inside an
+        // open budget period must not reset `remaining`/`period_start`
+        // -- top up only at the rollover edge.
+        entry.sched_ctx.check_replenish(q.local_ticks);
         let pri = entry.tcb.priority as usize;
         drop(thread);
         push_ready_back_inner(&mut q, pri, thread_idx);
         drop(q);
         r01e_trace_tcb("TCB_ENQUEUE", thread_idx);
+        // corr-w25-sched-affinity-wake (F-SCHED-14): publish-then-kick
+        // -- a started thread queued on a halted remote core is picked
+        // on the IPI, not at the next unrelated IRQ.
+        let my_cpu = crate::mm::tlb::current_cpu_index();
+        if cpu != my_cpu
+            && veridian_shared::sched_gate::cpu_online(
+                crate::mm::tlb::online_cpus_mask(),
+                cpu,
+            )
+        {
+            // SAFETY: callee contract -- IPI via the mapped LAPIC window.
+            unsafe {
+                crate::arch::x86_64::smp::send_preemption_ipi(
+                    crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId::try_new(cpu as u8)
+                        .expect("scheduler target must be a logical CPU"),
+                );
+            }
+        }
         return Ok(());
     }
 }
@@ -4819,7 +4882,10 @@ fn fault_reply_thread_inner(
                 // Resume policy: retry current context
                 entry.tcb.fault_snapshot = None;
                 entry.tcb.state = ThreadState::Ready;
-                entry.sched_ctx.replenish(q.local_ticks);
+                // corr-w25-sched-affinity-wake (F-SCHED-13): the
+                // re-admission rides the rollover edge -- an open
+                // budget window keeps `remaining`/`period_start`.
+                entry.sched_ctx.check_replenish(q.local_ticks);
                 Some(entry.tcb.priority)
             }
             2 => {
@@ -4852,7 +4918,10 @@ fn fault_reply_thread_inner(
                 entry.tcb.ipc_notified = false;
                 entry.tcb.fault_snapshot = None;
                 entry.tcb.state = ThreadState::Ready;
-                entry.sched_ctx.replenish(q.local_ticks);
+                // corr-w25-sched-affinity-wake (F-SCHED-13): the
+                // re-admission rides the rollover edge -- an open
+                // budget window keeps `remaining`/`period_start`.
+                entry.sched_ctx.check_replenish(q.local_ticks);
                 Some(entry.tcb.priority)
             }
             3 => {
@@ -4902,7 +4971,10 @@ fn fault_reply_thread_inner(
                 entry.tcb.ipc_notified = false;
                 entry.tcb.fault_snapshot = None;
                 entry.tcb.state = ThreadState::Ready;
-                entry.sched_ctx.replenish(q.local_ticks);
+                // corr-w25-sched-affinity-wake (F-SCHED-13): the
+                // re-admission rides the rollover edge -- an open
+                // budget window keeps `remaining`/`period_start`.
+                entry.sched_ctx.check_replenish(q.local_ticks);
                 Some(entry.tcb.priority)
             }
             _ => return Err("invalid fault reply action"),
@@ -4919,6 +4991,29 @@ fn fault_reply_thread_inner(
             push_ready_back_inner(&mut q, priority as usize, thread_idx);
         }
         drop(q);
+        // corr-w25-sched-affinity-wake (F-SCHED-14): publish-then-kick
+        // -- a resumed/restarted faultee queued remote wakes the halted
+        // destination on the IPI, not at the next unrelated IRQ. Only
+        // when the action actually re-queued (action 0 parks Inactive).
+        if ready_priority.is_some() {
+            let my_cpu = crate::mm::tlb::current_cpu_index();
+            if cpu != my_cpu
+                && veridian_shared::sched_gate::cpu_online(
+                    crate::mm::tlb::online_cpus_mask(),
+                    cpu,
+                )
+            {
+                // SAFETY: callee contract -- IPI via the mapped LAPIC window.
+                unsafe {
+                    crate::arch::x86_64::smp::send_preemption_ipi(
+                        crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId::try_new(
+                            cpu as u8,
+                        )
+                        .expect("scheduler target must be a logical CPU"),
+                    );
+                }
+            }
+        }
         wake_reply_waiters_of(thread_idx);
         return Ok(());
     }
