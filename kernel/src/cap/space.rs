@@ -17585,6 +17585,25 @@ impl CapabilitySpace {
                         bus.reset_target(table_slot);
                     }
             }
+            // F-VR-5 (corr-w25-vcpu-lifecycle-order): the inject
+            // designation cells key on `table_slot`, not the vCPU
+            // identity, so a slot reuse inherits them -- scrub the
+            // dead slot's designate and drain a pending latch
+            // committed to it (the `reset_delivery_epoch` scrub,
+            // narrowed to the dying slot). A `pending_dest` left
+            // naming a dead slot both mis-delivers to the slot's
+            // next occupant and wedges the shared latch into
+            // `InjectOccupied` until `SYS_VM_RESET`.
+            let _ = vm.irq_injection.inject_dest.compare_exchange(
+                table_slot as u8,
+                crate::vm::INJECT_DEST_NONE,
+                Ordering::AcqRel,
+                Ordering::Acquire,
+            );
+            if vm.irq_injection.pending_dest == Some(table_slot) {
+                vm.irq_injection.pending_dest = None;
+                vm.irq_injection.pending_vector = None;
+            }
         }
 
         self.vcpus[(vcpu_id - 1) as usize].object = None;

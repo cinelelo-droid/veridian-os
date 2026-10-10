@@ -184,3 +184,33 @@
 - `rustfmt --edition 2021` on the authored pin module
 - US-ASCII on authored files
 - verbatim tails in `kernel/logs/solo-integration/audit-vm-runloop.cmd.txt`
+
+## Corrective addendum (corr-w25-vcpu-lifecycle-order)
+
+Lane `corr-w25-vcpu-lifecycle-order`, branch
+`feat/corr-w25-vcpu-lifecycle-order`, branched off the
+`wave1-integration` tip `48e7b79ac` (which already carries this
+audit merge -- PR #812). Heals F-VR-5, F-VR-6, F-VR-7 -- the
+lifecycle/commit-order family -- with real literals inside
+`kernel/src`; F-VR-1..4 remain OPEN to their own sibling lanes.
+Defect pins: `defect_vr5_teardown_scrubs_inject_designation`,
+`defect_vr6_observe_commits_after_last_fallible`,
+`defect_vr7_asid_commits_after_provision` in
+`kernel/tests/r01a-host/src/r_audit_vm_runloop.rs` -- all three
+flip green on the healed literals, never edited asserts. The
+frozen pins that record the defective pin-point state
+(`lexical_recount`, `defective_sites_verbatim_at_pin`,
+`census_re_derived_at_pin_point`) go red at this lane's head --
+the standard frozen-collateral class the integrator re-derives at
+merge, verbatim-red disclosed in the sidecar.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-VR-5 | CLOSED | `free_vcpu` (kernel/src/cap/space.rs) now scrubs the dying slot's designation: `inject_dest` compare-exchanged back to `INJECT_DEST_NONE` when it names `table_slot`, and a `pending_dest == Some(table_slot)` latch drains `pending_vector` + `pending_dest` together (the `reset_delivery_epoch` scrub narrowed to the dying slot) -- a slot-reused vCPU inherits nothing and a dead-slot pending can no longer wedge the shared latch `InjectOccupied`. Pin `defect_vr5_teardown_scrubs_inject_designation` green: `fn free_vcpu(` body carries `inject_dest`/`pending_dest`/`irq_injection`. |
+| F-VR-6 | CLOSED | `guest_apic_runtime::observe` (kernel/src/vm/guest_apic_runtime.rs) now runs the complete arms' only fallible step -- `v.reg_write(VcpuReg::Rip, next)?` -- inside the bus-lock critical section BEFORE the shadow side-effects commit: a `retires` match computes completion without mutating (EOI always; ICR-low exactly when `send` would Deliver, decided on the read-only `targets` surface plus the legality predicate), so a refused `set_guest_rip` propagates with every LAPIC state untouched -- the F-VD-2 effect-before-retire ordering the fix direction named. Pin `defect_vr6_observe_commits_after_last_fallible` green: the banned `drop(bus); if complete { if let Some(next) = next { v.reg_write(...) }` ordering is gone. |
+| F-VR-7 | CLOSED | `provision_vcpu_state` (kernel/src/vm.rs) now bumps `*next_asid` only after `VmcbPage::new_zeroed()`, `set_asid`, and `set_guest_boot_real_mode` have all succeeded -- a refused `SYS_VCPU_CREATE` leaves the bounded ASID pool untouched (the F-CLR-REV-1 registry-preflight shape, one level down). Pin `defect_vr7_asid_commits_after_provision` green: `VmcbPage::new_zeroed()` precedes `*next_asid += 1`. |
+
+Corr doc `docs/tracku/CORR_W25_VCPU_LIFECYCLE_ORDER.md`; corr pin
+`kernel/tests/r01a-host/src/r_corr_w25_vcpu_lifecycle_order.rs`;
+sidecar `kernel/logs/solo-integration/corr-w25-vcpu-lifecycle-order.cmd.txt`;
+gate logs `kernel/logs/corr-w25-vcpu-lifecycle-order/`.
