@@ -1,0 +1,40 @@
+w25-audit-vm-runloop -- pin-point censuses (re-derived at HEAD of lane)
+BASE = d298fd2956fd2bb12763ed02c943ca9441116636 (wave1/integration tip, merge of rev-w25-fix-cap-lifecycle PR #802)
+
+deep-walk scope (every line read): 3 files / 2,305 lines
+  kernel/src/vm/guest_apic_runtime.rs               363
+  kernel/src/guest_apic.rs                          315
+  kernel/src/arch/x86_64/vmxrun.rs                1,627
+
+consumer sites enumerated + read at site:
+  kernel/src/vm.rs                  (~3.9k of 4,601 lines: object/latch scaffolding, encode,
+                                     gmem map/unmap/consult doors, inject machinery, run incl.
+                                     ModelOnly + both dispatches + observe wrap, pause/kick/detach,
+                                     provision paths, reset_delivery_epoch/init_vcpu_delivery,
+                                     SVM arm + NRIP fold + exit table, reg/sreg doors)
+  kernel/src/arch/x86_64/vmx.rs     (advance_guest_rip, apply/sync regs+sregs, emulate_cr0_write/
+                                     emulate_cr4_write, efer_wrmsr_illegal, sreg_effective,
+                                     configure_vmcs_guest_state, adjust_control)
+  kernel/src/arch/x86_64/svm.rs     (svm_vmrun_stub asm + invariant, ensure_bsp_host_svm,
+                                     populate_hsave, VmcbPage doors incl. efer_wrmsr_illegal /
+                                     set_guest_rip / set_hlt_intercept, lapic_exit_vector, maps)
+  kernel/src/syscall/mod.rs         (every VM door arm 7837-8159, 8229-8274, 8918-8949)
+  kernel/src/cap/space.rs           (vcpu_create 8028-8183, vm_inject_interrupt 12039-12138,
+                                     vm_reset/vm_vcpu_init 12232-12462, free_vcpu teardown 17495-17543)
+  kernel/src/syscall/helpers.rs     (structure verified -- no VM-specific helpers)
+  vmm_smoke/src/main.rs             (vcpu_run re-issue callsite -- no door SET_RIP between exits)
+
+census at pin point (includes this lane's own admits):
+  TRACK-U rows        1,218
+  pub mod decls       1,432
+  defect sites        1,428  (fn defect_ raw matches across kernel/tests/r01a-host/src)
+  kernel/src loc      173,582
+
+findings: F-VR-1..7 -- verdict 0c/1M/2m/4n
+  F-VR-1 M   pre-advance regs sync latches fault RIP -> next entry rewinds GUEST_RIP (livelock; Nrip lies)
+  F-VR-2 n   SVM VINTR bookkeeping swallows set_int_* Err -> delivered V_IRQ re-injects
+  F-VR-3 n   SVM arm consumes init_pending/pause_pending with no refused-entry relatch
+  F-VR-4 n   ModelOnly arm consumes staged inject/pending machinery then discards uncounted
+  F-VR-5 m   inject_dest/pending_dest/pending_vector never scrubbed at vcpu teardown (wedge + stale designation)
+  F-VR-6 m   observe commits eoi()/send() before the only fallible step (double side-effects on retry)
+  F-VR-7 n   provision_vcpu_state bumps next_asid before fallible VMCB alloc (bounded ASID leak)

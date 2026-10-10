@@ -3471,3 +3471,14 @@ kernel/logs/w13-virtio-rng/**/target/
 # rev-w25-fix-cap-lifecycle sidecar rides kernel/logs/
 # solo-integration/ (bare filename negation)
 !kernel/logs/solo-integration/rev-w25-fix-cap-lifecycle.cmd.txt
+
+# w25-audit-vm-runloop evidence dir (record-only audit of the VMM
+# run-loop + instruction-emulation interior and the SYS_VM door
+# arms); brace line kept verbatim for the sibling convention,
+# unbraced twins carry the real negation on git 2.34.1:
+!kernel/logs/audit-vm-runloop/**/*.{log,txt}
+!kernel/logs/audit-vm-runloop/**/*.log
+!kernel/logs/audit-vm-runloop/**/*.txt
+# w25-audit-vm-runloop sidecar rides kernel/logs/
+# solo-integration/ (bare filename negation)
+!kernel/logs/solo-integration/audit-vm-runloop.cmd.txt

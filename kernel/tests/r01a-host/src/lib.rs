@@ -11700,6 +11700,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_userlandrt", /* Re-aim (audit-userland-rt): this lane's mod admitted sorted */
         "r_audit_vfssrv", /* Re-aim (audit-vfs-server): this lane's mod admitted sorted */
         "r_audit_virtio_dev", /* Re-aim (audit-virtio-dev): this lane's mod admitted sorted */
+        "r_audit_vm_runloop", /* Re-aim (w25-audit-vm-runloop): this lane's pin mod admitted sorted */
         "r_audit_vmexit_dispatch", /* Re-aim (w25-audit-vmexit-dispatch): this lane's pin mod admitted sorted */
         "r_audit_vmx_worldswitch", /* Re-aim (w25-audit-vmx-worldswitch): this lane's pin mod admitted sorted */
         "r_audit_vspace_memory", /* Re-aim (w25-audit-vspace-memory): this lane's pin mod admitted sorted */
@@ -13152,6 +13153,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-vfs-server |", /* Re-aim (audit-vfs-server): this lane's ledger row admitted sorted */
         "| audit-vfscore-1 |",
         "| audit-virt-1 |",
+        "| audit-vm-runloop |", /* Re-aim (w25-audit-vm-runloop): this lane's ledger row admitted sorted */
         "| audit-vmexit-dispatch |", /* Re-aim (w25-audit-vmexit-dispatch): this lane's ledger row admitted sorted */
         "| audit-vmm-1 |",
         "| audit-vmx-worldswitch |", /* Re-aim (w25-audit-vmx-worldswitch): this lane's ledger row admitted sorted */
@@ -30574,3 +30576,20 @@ pub mod r_rev_corr_vmx_ws;
 // successor_admits hatch.
 /* Re-aim (rev-w25-fix-cap-lifecycle): this lane's END decl */
 pub mod r_rev_fix_cap_lifecycle;
+
+// Lane w25-audit-vm-runloop: record-only deep static audit of the VMM
+// run-loop + instruction-emulation interior and the SYS_VM_*/SYS_VCPU_*
+// door arms (vm.rs + vm/** run/inject folds on all three backends,
+// vmxrun.rs exit fold, guest_apic_runtime commit path, syscall +
+// cap/space door helpers) at wave1/integration tip d298fd295. Verdict
+// 0c/1M/2m/4n -- F-VR-1..7 recorded OPEN; headline: the pre-advance
+// regs sync latches the fault RIP so the next entry's unconditional
+// apply rewinds GUEST_RIP (every arm-advanced instruction re-executes
+// forever on the VMX arm -- F-VXD-6-heal regression, boundary named).
+// Audit doc docs/tracku/AUDIT_VM_RUNLOOP.md; sidecar
+// kernel/logs/solo-integration/audit-vm-runloop.cmd.txt; evidence
+// kernel/logs/audit-vm-runloop/; TRACK-U +1 END row
+// | audit-vm-runloop |. Decl at END -- every prior END-reaching
+// reader carries the successor_admits hatch.
+/* Re-aim (w25-audit-vm-runloop): this lane's END decl */
+pub mod r_audit_vm_runloop;
