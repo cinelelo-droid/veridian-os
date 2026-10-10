@@ -459,7 +459,7 @@ mod tests {
         assert_eq!(
             dir_loc("kernel/src"),
             175_270, /* Re-aim (merge-corr-w25-sched-affinity-wake): fused-tip recount 175_270 */
-            /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_942 /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_805 -> 174_942 */ -> 174_942 */
+            /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_805 -> 174_942 */
             "kernel/src dir_loc == 174,942"
         );
     }
