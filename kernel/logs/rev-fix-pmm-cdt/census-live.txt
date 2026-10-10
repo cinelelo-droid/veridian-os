@@ -1,0 +1,5 @@
+census @ lane head:
+TRACK-U '| ' rows = 1207
+lib.rs 'pub mod ' decls = 1420
+defect sites (.rs) = 1382
+dir_loc kernel/src (.rs) = 172035

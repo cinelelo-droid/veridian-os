@@ -1,0 +1,53 @@
+F-PC-2 verify: checked_add ends
+
+    /// `true` when `[addr, addr + size)` lies wholly inside one managed
+    /// segment — the `NotOwned` membership oracle. A real buddy block can
+    /// never straddle two segments or a hole, so whole-block-in-one-
+    /// segment is the exact membership test.
+    fn range_managed(&self, addr: u64, size: u64) -> bool {
+        // F-PC-2 (fix-w25-pmm-cdt): the membership end is checked -- a
+        // wrapped `addr + size` can never satisfy "inside one segment"
+        // and refuses instead of indexing wildly.
+        let Some(end) = addr.checked_add(size) else {
+            return false;
+        };
+        self.managed[..self.managed_count.min(MAX_MANAGED_RANGES)]
+            .iter()
+            .any(|&(s, e)| addr >= s && end <= e)
+    }
+
+    /// F-VS-10: which coverage entry holds `[addr, addr+size)`?
+    /// Coverage is recorded at import-segment granularity, so a
+    /// segment split by `unmanage_range` keeps its map. F-PC-2
+    /// (fix-w25-pmm-cdt): a wrapped end has no coverage entry --
+    /// returning None here routes the free to the recorded free-list
+    /// walk (F-PC-1) instead of reading the nibble space wildly.
+    fn cover_index(&self, addr: u64, size: u64) -> Option<usize> {
+        let Some(end) = addr.checked_add(size) else {
+            return None;
+        };
+        self.cover[..self.cover_count.min(MAX_MANAGED_RANGES)]
+            .iter()
+            .position(|&(s, e, _)| addr >= s && end <= e)
+    }
+
+    /// F-VS-4: read the recorded nibble for frame `f` inside coverage
+    /// entry `ci` (0=free, order+1=allocated, 15=unknown order).
+    fn nibble_at(&self, ci: usize, f: u64) -> u8 {
+        let (_, _, map) = self.cover[ci];
+        let byte = f / 2;
+        // SAFETY: `map` names the carved detector array for this
+    /// carved detector-map block? Map pages are never freeable -- a
+    /// stray free of map memory is refused even when `unmanage_range`
+    /// could not split it out of the managed oracle (managed-list
+    /// overflow), and even when the coverage map itself is absent.
+    fn detector_map_overlaps(&self, addr: u64, size: u64) -> bool {
+        let Some(end) = addr.checked_add(size) else {
+            // A wrapped window cannot prove it clears the maps.
+            return true;
+        };
+        self.detector_maps[..self.detector_maps_count.min(MAX_MANAGED_RANGES)]
+            .iter()
+            .any(|&(s, e)| addr < e && end > s)
+    }
+
