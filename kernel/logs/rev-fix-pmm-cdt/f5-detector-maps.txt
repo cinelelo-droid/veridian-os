@@ -1,0 +1,58 @@
+F-PC-5 verify: bounded never-freeable table
+
+    /// carved detector-map block? Map pages are never freeable -- a
+    /// stray free of map memory is refused even when `unmanage_range`
+    /// could not split it out of the managed oracle (managed-list
+    /// overflow), and even when the coverage map itself is absent.
+    fn detector_map_overlaps(&self, addr: u64, size: u64) -> bool {
+        let Some(end) = addr.checked_add(size) else {
+            // A wrapped window cannot prove it clears the maps.
+            return true;
+        };
+        self.detector_maps[..self.detector_maps_count.min(MAX_MANAGED_RANGES)]
+            .iter()
+            .any(|&(s, e)| addr < e && end > s)
+    }
+
+            unsafe {
+                core::ptr::write_bytes(Self::phys_to_ptr::<u8>(map), 0xFF, bytes);
+            }
+            self.cover[seg] = (s, e, map);
+            self.cover_count = self.cover_count.max(seg + 1);
+            // The map's own pages are PMM-internal: take the WHOLE
+            // carved block (incl. any order tail) out of the
+            // membership oracle so freeing one is `NotOwned`.
+            self.unmanage_range(map, Self::block_size(ord));
+            // F-PC-5: record the carved block in the protected set --
+            // even when the split above cannot run (managed list full)
+            // the map pages stay unfreeable via detector_map_overlaps.
+            if self.detector_maps_count < MAX_MANAGED_RANGES {
+                self.detector_maps[self.detector_maps_count] = (map, map + Self::block_size(ord));
+                self.detector_maps_count += 1;
+            }
+            carved += 1;
+        }
+            // detector does, and only a truly foreign phys parks.
+            return Err(PmmError::DoubleFree);
+        }
+        // F-PC-5 (fix-w25-pmm-cdt): a free overlapping a carved
+        // detector-map block is never accepted -- the map is the
+        // evidence every check above reads; freeing it corrupts the
+        // detector itself.
+        if self.detector_map_overlaps(addr.as_u64(), size) {
+            return Err(PmmError::NotOwned);
+                    self.managed[self.managed_count] = (end, e);
+                    self.managed_count += 1;
+                } else {
+                    // No room to split: keep the segment whole. The map
+                    // pages stay inside the managed oracle -- but the
+                    // detector-map protected set still refuses every
+                    // free that overlaps them (F-PC-5), so the map can
+                    // never be freed and self-corrupted.
+                    crate::serial_println!("[PMM] F-20-10: managed list full; detector-map pages stay protected");
+                }
+                return;
+            }
+        }
+    }
+
