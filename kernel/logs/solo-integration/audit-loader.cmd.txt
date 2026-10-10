@@ -1,1 +1,57 @@
-w25-audit-loader lane contract sidecar -- gates run at freeze commit
+# w25-audit-loader lane -- contract sidecar
+# Repo: cinelelo-droid/veridian-os; worktree: /home/ubuntu/repos/veridian-os-audit-loader
+# Branch: feat/audit-loader; base: wave1-integration tip a8940050c
+# RECORD-ONLY audit lane: zero kernel/src production bytes.
+
+## Gates (run at freeze commit)
+
+1) cargo gate:
+   cd /tmp && RUST_MIN_STACK=16777216 \
+     R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-audit-loader \
+     CARGO_TARGET_DIR=/tmp/audit-loader-target \
+     cargo test --manifest-path /home/ubuntu/repos/veridian-os-audit-loader/kernel/tests/r01a-host/Cargo.toml \
+     --lib r_audit_loader2
+
+   tail:
+     running 14 tests
+     test result: FAILED. 9 passed; 5 failed; 0 ignored; 0 measured; 15217 filtered out
+     -- the 5 failures are the expected-red defect_* pins asserting the
+        healed shape (they flip green when the fix lane lands):
+        defect_ld2_1_initramfs_phys_no_provenance
+        defect_ld2_2_no_user_va_lower_bound
+        defect_ld2_3_spawn_bounds_trust_bootinfo
+        defect_ld2_4_registry_refusal_orphans_armed
+        defect_ld2_5_ustar_prefix_blind
+     -- 9 green: audit_doc_exists_and_pins_sha, findings_rows_present,
+        lexical_spine_recount, defective_sites_verbatim_at_pin,
+        honest_negatives_hold, census_re_derived_at_pin_point,
+        window_diff_is_records_only, lane_records_admitted,
+        added_files_ascii
+
+2) abi freeze:
+   bash tools/check-abi-freeze.sh
+   tail:
+     PASS: all 91 manifest-touching transition(s) since latest gated
+           manifest commit 3bb2feb4a4e3 are amendment-covered
+     PASS: frozen surface identical to committed manifest (regen
+           provenance verified)
+
+3) rustfmt --edition 2021 kernel/tests/r01a-host/src/r_audit_loader2.rs
+
+4) marker scan '^(<{7}|>{7}|\|{7})' on touched files: 0 matches
+
+5) US-ASCII check on authored files (doc/pin/evidence/sidecar): 0
+   non-ASCII bytes
+
+## Commits
+   A: content (records: doc, ledger section, TRACK-U END row, lib.rs
+      x3 admits, .gitignore negations, pin w/ LANE_HEAD=PENDING,
+      evidence stubs)
+   B: freeze -- LANE_HEAD := sha(A)
+   C: evidence + sidecar fill
+
+## Naming deviation (disclosed)
+   r_audit_loader / w25-loader / ## w25-audit-loader findings occupied
+   by PR #733 -> this wave: r_audit_loader2 / w25-audit-loader.md /
+   ### audit-w25-loader findings / | audit-w25-loader | /
+   kernel/logs/audit-loader/
