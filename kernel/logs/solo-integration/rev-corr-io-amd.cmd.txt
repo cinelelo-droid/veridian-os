@@ -1,0 +1,180 @@
+# rev-corr-io-amd -- RECORD-ONLY hostile re-verification of the
+# corr-w25-io-amd merge b24960be1e90465734a494d905cf1b13fdb92394
+# (PR #836) + integrator follow-up 2b5683557 onto wave1-integration,
+# reviewed at merged tip 518bbb28e (PR #837). Records-only lane:
+# ZERO kernel/src bytes. Worktree /home/ubuntu/repos/veridian-os on
+# branch feat/rev-corr-io-amd off origin/wave1-integration tip
+# 518bbb28e. Gate logs ride kernel/logs/rev-corr-io-amd/ (verbatim
+# tails there).
+#
+# TIMESTAMP: run 2026-10-10 ~19:00 UTC.
+# RUNNER: Devin session devin-90d9a477ae44484f9868b8266e002416
+# (child of architect session devin-9c8432df1093413cb6a47717c3d365c6;
+# dispatch brief /home/ubuntu/dispatch/rev-corr-io-amd.txt lives on
+# the parent's machine and is not readable here -- proceeded on the
+# lane conventions + the parent session's reconstructed intent; the
+# absence is disclosed in the review doc + TRACK-U row).
+# BASE: 518bbb28e76019568d74edc9d7b8cde8e99a052c (merged tip == lane
+# base == reviewed tip; window carries corr-w25-sched-switch-reap
+# PR #837).
+# BRANCH: feat/rev-corr-io-amd
+# PR: opened against wave1-integration; NOT merged by this lane.
+# VERDICT: SOUND -- 0c/0M/0m/2n
+#
+# HOSTILE METHOD:
+#   1. merge identity (rev-list --parents / merge-base / three
+#      kernel/src windows: P1->merge +8/-3 mod.rs, lane-tip->merge
+#      verbatim amd_vi.rs, merge->tip = only sched/scheduler.rs)
+#   2. heal re-derivation at merged AND tip blobs (F-IO-4 mint
+#      journal: parent_slot stamp post-write_volatile, journal_start
+#      fence, deepest-first rewind with parent_slot==0 skip, 512-slot
+#      all-zero scan, zero-detach write_volatile, free_table_page,
+#      flush_domain; F-IO-5: domain-probe then snapshot.is_empty()
+#      -> Ok(0) arm; intel twin re-derived on the int heal set)
+#   3. union byte-honesty (minus_lines on junctions + ledger +
+#      TRACK-U; .gitignore P2->M removals confined to the disclosed
+#      dedupe-of-dup class, each still present at merge)
+#   4. addendum-only check on AUDIT_IOMMU.md (zero minus lines)
+#   5. integrator disclosure audit (ledger dedupe/MERGED re-stamps,
+#      census-at-merge exact: rows 1_249->1_119->1_250->1_251, decls
+#      1_464, sites 1_569, dir_loc 175_070 / nl 175_069, R0_14
+#      IOMMU dup 1->2->1 resolved to fused **9,454** row)
+#   6. census re-derivation at merge and at tip from blobs
+#   7. window records-only (every lane-tip->merge file confined to
+#      records surfaces or the int heal set; 41-file census)
+#   8. marker scan over every window delta file's merge blob
+#   9. armed findings minted as defect_n_ioamd_rev* pins (rev2 red
+#      at mint by design)
+#
+# REVIEW INVOCATION:
+#   cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml
+#     --lib r_rev_corr_io_amd
+#   (full invocation env verbatim below under == gates ==)
+#
+# EVIDENCE:
+#   kernel/logs/rev-corr-io-amd/r_rev_corr_io_amd.tail.txt
+#   kernel/logs/rev-corr-io-amd/r_rev_corr_io_amd.post-freeze.tail.txt
+#   kernel/logs/rev-corr-io-amd/r_corr_w25_io_amd.tail.txt  (paired)
+#   kernel/logs/rev-corr-io-amd/r_audit_iommu.tail.txt      (paired)
+#   kernel/logs/rev-corr-io-amd/r_audit_sched.tail.txt      (paired)
+#   kernel/logs/rev-corr-io-amd/r_audit_sched_smp_timer.tail.txt
+#   kernel/logs/rev-corr-io-amd/check-abi-freeze.tail.txt
+#   kernel/logs/rev-corr-io-amd/rustfmt.tail.txt
+#   kernel/logs/rev-corr-io-amd/us-ascii.tail.txt
+#   kernel/logs/rev-corr-io-amd/git-status.tail.txt
+#   kernel/logs/rev-corr-io-amd/git-diff-stat.tail.txt
+#
+# PAIRED ATTRIBUTION: the corr lane's own suite `cargo test --lib
+#   r_corr_w25_io_amd` re-run here re-verifies the healed-literal +
+#   census surfaces; `cargo test --lib r_audit_iommu` re-verifies the
+#   audit pin's defect_io1..5 flips + verbatim-at-pin legs;
+#   `cargo test --lib r_audit_sched{,_smp_timer}` re-verifies the
+#   sched ambient class.
+#
+# RESIDUALS:
+#   - defect_n_ioamd_rev2_u31_tuple_cell_stale armed red at mint
+#     (F-IOAMD-REV-2 OPEN: r_u31.rs tuple loc cell 174_999 vs live
+#     nl recipe 175,069 at merge / 175,163 at tip; second chain
+#     miss after F-U31-REV-1).
+#   - F-IOAMD-REV-1 minted healed (MERGED): .gitignore diff3 block
+#     :3795-3820 at merge, survived dedupe follow-up, removed by
+#     518bbb28e's union; defect_n_ioamd_rev1_* green at mint.
+#   - Ambient reds at tip (frozen-literal drift, not findings):
+#     r_audit_iommu verbatim-at-pin amd legs + 9_384 spine + 1_249
+#     census; r_corr_w25_io_amd 1_250 / **175,070** cells;
+#     r_audit_sched findings_rows OPEN want vs MERGED + drift;
+#     w25-fchmodat2 doc + kernel/logs carrier markers.
+
+== setup ==
+cd /home/ubuntu/repos/veridian-os
+git fetch origin
+git checkout -b feat/rev-corr-io-amd 518bbb28e76019568d74edc9d7b8cde8e99a052c
+
+== merge-identity facts (re-derived) ==
+git rev-list --parents -n1 b24960be1
+# b24960be1e90465734a494d905cf1b13fdb92394 284215d31a55ea7090b9567ab5dc74281de64adc f26632c97f678c313e10b92969fc7c3c067b47bc
+git merge-base 284215d31 f26632c97
+# 3a11400e50c3f230cb0fd0c81769eb7773034727
+git diff --numstat 3a11400e5 f26632c97 -- kernel/src
+# 65  0  kernel/src/iommu/amd_vi.rs
+# 8   3  kernel/src/iommu/mod.rs
+git diff --numstat 284215d31 b24960be1 -- kernel/src
+# 65  0  kernel/src/iommu/amd_vi.rs
+# 8   3  kernel/src/iommu/mod.rs
+git diff --name-only f26632c97 b24960be1 -- kernel/src
+# kernel/src/iommu/intel_vtd.rs
+# kernel/src/iommu/mod.rs
+git diff --name-only b24960be1 518bbb28e -- kernel/src
+# kernel/src/sched/scheduler.rs
+git diff --name-only f26632c97 b24960be1 | wc -l
+# 41
+
+== heal re-derivation at the merge (and tip; blobs identical) ==
+# amd_vi.rs:289-301 `record.parent_slot = entry_ptr as usize` stamp
+#   inside page_table_leaf post `core::ptr::write_volatile(entry_ptr,
+#   encoded)` via `.iter_mut().find(|page| page.phys == next)`;
+#   :385 `let journal_start = manager.table_pages.len();`;
+#   :420-447 rewind `while index > journal_start` + parent_slot==0
+#   skip + 512-slot all-zero scan + `core::ptr::write_volatile(
+#   record.parent_slot as *mut u64, 0)` + `free_table_page(record.
+#   phys)` + `flush_domain(manager, None)`.
+# mod.rs:2015-2021 `self.domain(domain)?` probe then
+#   `snapshot.is_empty()` arm `return Ok(0);`; zero
+#   `let _ = intel_vtd::unprogram_device_irte` discards; the two
+#   ifletErr residue sites at :2648/:2840.
+# intel twin intel_vtd.rs P1==M==tip byte-identical.
+
+== records authored ==
+# pin kernel/tests/r01a-host/src/r_rev_corr_io_amd.rs (16 tests)
+# doc docs/tracku/REV_CORR_IO_AMD.md
+# TRACK-U +1 END row | rev-corr-io-amd |
+# lib.rs x3: MODS seat r_rev_corr_ipc_pairing < r_rev_corr_io_amd <
+#   r_rev_corr_lsr_doccell; ROWS pair-adjacent after
+#   | corr-w25-io-amd |; END decl + successor_admits comment block
+# .gitignore: brace line + 2 unbraced twins + sidecar negation
+# AUDIT_FINDINGS: ### rev-corr-io-amd findings +
+#   | F-IOAMD-REV-1 | (MERGED, healed by 518bbb28e union) +
+#   | F-IOAMD-REV-2 | (OPEN, fix lane pending)
+
+== gates ==
+cd /tmp
+RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+  cargo test --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml \
+  --lib r_rev_corr_io_amd
+# 15 passed / 1 failed (defect_n_ioamd_rev2_u31_tuple_cell_stale
+# armed red at mint -- F-IOAMD-REV-2 OPEN by design)
+RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+  cargo test --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml \
+  --lib r_corr_w25_io_amd
+# 7 passed / 2 failed (ambient: live_census_cells 1_250 vs 1_251,
+# corr_r0_14_cells **175,070** -- frozen-literal drift minted by
+# PR #837's fused re-aim)
+RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+  cargo test --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml \
+  --lib r_audit_iommu
+# 11 passed / 3 failed (ambient: verbatim-at-pin amd legs, spine
+# 9_384 vs live 9,454, census 1_249 vs 1_251)
+RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+  cargo test --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml \
+  --lib r_audit_sched
+# ambient: census/spine/r0_14 drift + findings_rows OPEN want vs
+# MERGED rows; sched10/11 legs green
+RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+  cargo test --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml \
+  --lib r_audit_sched_smp_timer
+# 14 passed / 2 failed (ambient: census + spine drift)
+bash tools/check-abi-freeze.sh
+# PASS (bound proof @ 2b8d92b20bbd) (amendment-backed drift):
+#   8 drifted row(s) covered by 1 new marker(s)
+# PASS: no manifest-touching commits since latest gated manifest
+#   commit 2b8d92b20bbd -- provenance walk empty
+# PASS: frozen surface identical to committed manifest (regen
+#   provenance verified)
+rustfmt --edition 2021 --check kernel/tests/r01a-host/src/r_rev_corr_io_amd.rs
+# clean
+LC_ALL=C grep -nP '[^\x00-\x7F]' docs/tracku/REV_CORR_IO_AMD.md \
+  kernel/tests/r01a-host/src/r_rev_corr_io_amd.rs
+# clean
+
+== GATE TAILS ==
+# verbatim tails in kernel/logs/rev-corr-io-amd/ -- see README.txt

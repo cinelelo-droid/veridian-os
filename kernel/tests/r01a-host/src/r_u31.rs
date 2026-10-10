@@ -577,7 +577,8 @@ mod tests {
             // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
             (
                 250,
-                174_999, /* Re-aim (merge-corr-w25-io-irte): 174_941 -> 174_999 (+58 iommu heal legs) */
+                175_269, /* Re-aim (merge-rev-corr-io-amd integrator): F-IOAMD-REV-2 -- cell stale since io-irte; live nl recipe 175_269 (io-amd +70 + sched +199 net fused) */
+                /* Re-aim (merge-corr-w25-io-irte): 174_941 -> 174_999 (+58 iommu heal legs) */
                 /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_804 -> 174_941 (+137 loader/bootinfo heals, .rs-only) */ /* Re-aim (corr-w25-u31-rev1): 174_753 -> 174_804 (+51 lifecycle-merge heals cap/space.rs +19, vm.rs +26, vm/guest_apic_runtime.rs +6, .rs-only -- the merge 0e082167d re-aim chain missed this file; F-U31-REV-1 heal) */ /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 173_902 -> 174_006 (+104 vm.rs pending-relatch heals) */ /* Re-aim (merge-corr-w25-pmm-freedoc): 173_896 -> 173_902 (+6 pmm.rs free() doc heal) */ /* Re-aim (merge-corr-w25-ipc-pairing): 173_803 -> 173_896 (+93 ipc-pairing heals) */ /* Re-aim (merge-corr-w25-vmx-rip-order): 174_006 -> 174_034 (+28 vmx/vmxrun rip-order heals) */ /* Re-aim (merge-corr-w25-space-doors): 174_034 -> 174_753 (+719 cap/space.rs door-arm heals, .rs-only) */
                 /* Re-aim (merge-corr-w25-ipc-doors): 173_646 -> 173_803 (+157 ipc-doors heals) */
                 /* Re-aim (merge-corr-w25-lsr-doccell): 166_284 -> 173_646 (live recount, this recipe counts newline bytes only) */
