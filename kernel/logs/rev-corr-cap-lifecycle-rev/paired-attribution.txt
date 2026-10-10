@@ -1,0 +1,21 @@
+== paired attribution: rev pin + corr pin suite at tip 48e7b79ac ==
+cargo test --lib -- 'r_rev_fix_cap_lifecycle::' 'r_corr_w25_fix_cap_lifecycle_rev::'
+result: 21 passed; 3 failed (frozen-cell drift class -- this lane's +1
+TRACK-U row drifts the merged-state census cells of r_rev_fix_cap_lifecycle
+and r_corr_w25_fix_cap_lifecycle_rev, and REV_CORR_CAP_LIFECYCLE.md trips the
+corr pin's window scope -- the integrator re-aims on merge, as every merge).
+All heal/defect pins GREEN verbatim:
+  r_rev_fix_cap_lifecycle defect pins (real literals):
+    defect_m_clr_rev1_sibling_insert_leak ... ok
+    defect_m_clr_rev2_tcb_scan_no_edge_oracle ... ok
+    defect_n_clr_rev3_events_journal_silent ... ok
+  r_corr_w25_fix_cap_lifecycle_rev heal re-derivations:
+    corr_rev1_sibling_insert_unwinds ... ok
+    corr_rev2_scan_edge_oracle ... ok
+    corr_rev3_events_journal_counted ... ok
+    + integrator_heals_honest + merge_identity + union pins ... ok
+
+== ambient r05_vm_a1 bisect (NOT merge-caused) ==
+P1 7024cf132: vm_create_rejects_every_non_authority_shape FAILS identically
+  ('registry capability names no live object at the stamped generation') +
+  PoisonError cascades -- predates the merge (pre-existing harness pin).

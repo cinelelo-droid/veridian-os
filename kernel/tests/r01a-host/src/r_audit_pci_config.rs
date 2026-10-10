@@ -347,7 +347,7 @@ mod tests {
             }
         }
         let mine = read_anchor(SELF_RS).matches("fn defect_").count();
-        assert_eq!(sites, 1_464 + mine /* Re-aim (merge-corr-w25-space-doors): base 1_462 -> 1_464 */ /* Re-aim (merge-corr-w25-vmx-rip-order): base 1_458 -> 1_462 */ /* Re-aim (merge-corr-w25-pmm-freedoc): base 1_454 -> 1_458 */ /* Re-aim (merge-audit-vm-runloop): base 1_179 -> 1_454 */, "defect-site census drifted");
+        assert_eq!(sites, 1_469 + mine /* Re-aim (merge-rev-corr-cap-lifecycle-rev): base 1_464 -> 1_469 */ /* Re-aim (merge-corr-w25-space-doors): base 1_462 -> 1_464 */ /* Re-aim (merge-corr-w25-vmx-rip-order): base 1_458 -> 1_462 */ /* Re-aim (merge-corr-w25-pmm-freedoc): base 1_454 -> 1_458 */ /* Re-aim (merge-audit-vm-runloop): base 1_179 -> 1_454 */, "defect-site census drifted");
         assert_eq!(dir_loc("kernel/src"), 167_893, "kernel/src total loc");
         assert_eq!(dir_loc("kernel/src/arch"), 20_185, "arch loc");
         assert_eq!(dir_loc("kernel/src/mm"), 6_804, "mm loc");

@@ -178,7 +178,7 @@ mod tests {
                 26, /* Re-aim (merge-w4-bzimage-consumer): +2 unsafe */
                 11, /* Re-aim (merge-w4-bzimage-consumer): +1 asm */
             ),
-            (PMM, 1_230, 16, 0),
+            (PMM, 1_231, /* Re-aim (merge-rev-corr-cap-lifecycle-rev): 1_230 -> 1_231 */ 16, 0),
             (TLB, 968, 20, 4),
             (USERCOPY, 352, 3, 2),
             (USER_RANGE, 24, 0, 0),

@@ -460,7 +460,7 @@ mod tests {
         // the rev-corr-pmm-cdt row landed in the merge window.
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
-            1_230, /* Re-aim (merge-corr-w25-space-doors): 1_229 -> 1_230 */ /* Re-aim (merge-corr-w25-vmx-rip-order): 1_228 -> 1_229 */ /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 1_227 -> 1_228 */ /* Re-aim (merge-corr-w25-pmm-freedoc): 1_226 -> 1_227 */ /* Re-aim (merge-corr-w25-ipc-pairing): 1_224 -> 1_225 */ /* Re-aim (merge-audit-vm-runloop): 1_225 -> 1_226 */
+            1_231, /* Re-aim (merge-rev-corr-cap-lifecycle-rev): 1_230 -> 1_231 */ /* Re-aim (merge-corr-w25-space-doors): 1_229 -> 1_230 */ /* Re-aim (merge-corr-w25-vmx-rip-order): 1_228 -> 1_229 */ /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 1_227 -> 1_228 */ /* Re-aim (merge-corr-w25-pmm-freedoc): 1_226 -> 1_227 */ /* Re-aim (merge-corr-w25-ipc-pairing): 1_224 -> 1_225 */ /* Re-aim (merge-audit-vm-runloop): 1_225 -> 1_226 */
             /* Re-aim (merge-audit-space-doors): 1_223 -> 1_224 */
             "TRACK-U row census"
         );
@@ -469,7 +469,7 @@ mod tests {
         // the rev-corr-pmm-cdt decl landed in the merge window.
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_444, /* Re-aim (merge-corr-w25-space-doors): 1_443 -> 1_444 */ /* Re-aim (merge-corr-w25-vmx-rip-order): 1_442 -> 1_443 */ /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 1_441 -> 1_442 */ /* Re-aim (merge-corr-w25-pmm-freedoc): 1_440 -> 1_441 */ /* Re-aim (merge-corr-w25-ipc-pairing): 1_438 -> 1_439 */ /* Re-aim (merge-audit-vm-runloop): 1_439 -> 1_440 */
+            1_445, /* Re-aim (merge-rev-corr-cap-lifecycle-rev): 1_444 -> 1_445 */ /* Re-aim (merge-corr-w25-space-doors): 1_443 -> 1_444 */ /* Re-aim (merge-corr-w25-vmx-rip-order): 1_442 -> 1_443 */ /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 1_441 -> 1_442 */ /* Re-aim (merge-corr-w25-pmm-freedoc): 1_440 -> 1_441 */ /* Re-aim (merge-corr-w25-ipc-pairing): 1_438 -> 1_439 */ /* Re-aim (merge-audit-vm-runloop): 1_439 -> 1_440 */
             /* Re-aim (merge-audit-space-doors): 1_437 -> 1_438 */
             "pub mod decl census"
         );
@@ -490,7 +490,7 @@ mod tests {
         // the rev-corr-pmm-cdt pin's eight defect-fn occurrences
         // landed in the merge window.
         // Re-aim (merge-corr-w25-lsr-doccell): base 1_428 -> 1_439 (in-window pin landings)
-        assert_eq!(sites, 1_465 + mine /* Re-aim (merge-corr-w25-space-doors): base 1_463 -> 1_465 */ /* Re-aim (merge-corr-w25-vmx-rip-order): base 1_459 -> 1_463 */ /* Re-aim (merge-corr-w25-pmm-freedoc): base 1_455 -> 1_459 */ /* Re-aim (merge-audit-vm-runloop): base 1_447 -> 1_455 */, "defect-site census drifted"); /* Re-aim (merge-audit-space-doors): base 1_439 -> 1_447 */
+        assert_eq!(sites, 1_470 + mine /* Re-aim (merge-rev-corr-cap-lifecycle-rev): base 1_465 -> 1_470 */ /* Re-aim (merge-corr-w25-space-doors): base 1_463 -> 1_465 */ /* Re-aim (merge-corr-w25-vmx-rip-order): base 1_459 -> 1_463 */ /* Re-aim (merge-corr-w25-pmm-freedoc): base 1_455 -> 1_459 */ /* Re-aim (merge-audit-vm-runloop): base 1_447 -> 1_455 */, "defect-site census drifted"); /* Re-aim (merge-audit-space-doors): base 1_439 -> 1_447 */
         assert_eq!(dir_loc("kernel/src"), 174_754, "kernel/src total loc"); /* Re-aim (merge-corr-w25-lsr-doccell): 173_581 -> 173_804 */ /* Re-aim (merge-corr-w25-pmm-freedoc): 173_897 -> 173_903 (+6 pmm.rs free() doc heal) */ /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 173_903 -> 174_007 (+104 vm.rs pending-relatch heals) */ /* Re-aim (merge-corr-w25-vmx-rip-order): 174_007 -> 174_035 (+28 vmx/vmxrun rip-order heals) */ /* Re-aim (merge-corr-w25-space-doors): 174_035 -> 174_754 (+719 cap/space.rs door-arm heals, .rs-only) */
         /* Re-aim (merge-corr-w25-ipc-pairing): 173_804 -> 173_897 (+93 ipc-pairing heals) */
     }

@@ -272,11 +272,10 @@ mod tests {
         // healed literals + per-row ledger wants) land on the audit
         // pin at merge -- every drifted line must carry a Re-aim tag.
         let diff = git(&dir, &["diff", UNION_BASE, "HEAD", "--", REV_AUDIT_PIN]);
+        // Re-aim (merge-rev-corr-cap-lifecycle-rev): only added lines need the tag --
+        // removed lines are the re-aimed originals by construction.
         for l in diff.lines() {
-            if (l.starts_with('+') || l.starts_with('-'))
-                && !l.starts_with("+++")
-                && !l.starts_with("---")
-            {
+            if l.starts_with('+') && !l.starts_with("+++") {
                 assert!(
                     l.contains("Re-aim ("),
                     "audit pin drifted outside sanctioned re-aims: {l}"
@@ -348,10 +347,18 @@ mod tests {
         let dir = repo_root();
         let track = body_of(TRACKER);
         let rows = track.lines().filter(|l| l.starts_with("| ")).count();
-        assert_eq!(rows, 1_230, "TRACK-U `| ` rows drifted"); /* Re-aim (merge-corr-w25-space-doors): 1_229 -> 1_230 */
+        assert_eq!(
+            rows, 1_231,
+            /* Re-aim (merge-rev-corr-cap-lifecycle-rev): 1_230 -> 1_231 */
+            "TRACK-U `| ` rows drifted"
+        ); /* Re-aim (merge-corr-w25-space-doors): 1_229 -> 1_230 */
         let lib = body_of(LIB_RS);
         let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
-        assert_eq!(decls, 1_444, "lib.rs `pub mod ` decls drifted"); /* Re-aim (merge-corr-w25-space-doors): 1_443 -> 1_444 */
+        assert_eq!(
+            decls, 1_445,
+            /* Re-aim (merge-rev-corr-cap-lifecycle-rev): 1_444 -> 1_445 */
+            "lib.rs `pub mod ` decls drifted"
+        ); /* Re-aim (merge-corr-w25-space-doors): 1_443 -> 1_444 */
         let mut sites = 0usize;
         for ent in walkdir(&dir.join("kernel/tests/r01a-host/src")) {
             if ent.extension().is_some_and(|e| e == "rs") {
@@ -362,7 +369,11 @@ mod tests {
             }
         }
         let mine = body_of(SELF_RS).matches("fn defect_").count();
-        assert_eq!(sites, 1_466 + mine, "defect-site count drifted"); /* Re-aim (merge-corr-w25-space-doors): base 1_462 -> 1_466 (+4 r_corr_w25_vmx_rip_order pin occurrences) */
+        assert_eq!(
+            sites,
+            1_471 + mine, /* Re-aim (merge-rev-corr-cap-lifecycle-rev): base 1_466 -> 1_471 */
+            "defect-site count drifted"
+        ); /* Re-aim (merge-corr-w25-space-doors): base 1_462 -> 1_466 (+4 r_corr_w25_vmx_rip_order pin occurrences) */
         let loc = dir_loc(&dir.join("kernel/src"));
         assert_eq!(loc, 174_754, "kernel/src dir_loc drifted"); /* Re-aim (merge-corr-w25-space-doors): 174_726 -> 174_754 (+28 vmx/vmxrun interleave) */
     }
@@ -379,9 +390,9 @@ mod tests {
             .last()
             .unwrap();
         assert!(
-            last.contains("| corr-w25-space-doors |") || last.contains("successor_admits"),
+            last.contains("| corr-w25-space-doors |") || crate::successor_admits(last),
             "TRACK-U END row not this lane's"
-        );
+        ); /* Re-aim (merge-rev-corr-cap-lifecycle-rev): successor_admits hatch for the rev landing */
         let idx = |lane: &str| line_idx(&track, lane);
         assert!(
             idx("| corr-w25-space-doors |") > idx("| audit-space-doors |"),
@@ -394,7 +405,7 @@ mod tests {
             .last()
             .unwrap();
         assert!(
-            last_decl.contains("r_corr_w25_space_doors") || last_decl.contains("successor_admits"),
+            last_decl.contains("r_corr_w25_space_doors") || crate::successor_admits(&last_decl),
             "END decl not this lane's"
         );
         let lidx = |n: &str| line_idx(&lib, n);

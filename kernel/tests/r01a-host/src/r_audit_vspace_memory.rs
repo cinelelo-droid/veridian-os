@@ -438,7 +438,7 @@ mod tests {
         }
         let mine = read_anchor(SELF_RS).matches("fn defect_").count();
         assert_eq!(mine, 13, "10 defect pins + 3 self-referential needles");
-        assert_eq!(sites, 1_455 + mine /* Re-aim (merge-corr-w25-space-doors): base 1_453 -> 1_455 */ /* Re-aim (merge-corr-w25-vmx-rip-order): base 1_449 -> 1_453 */ /* Re-aim (merge-corr-w25-pmm-freedoc): base 1_445 -> 1_449 */ /* Re-aim (merge-audit-vm-runloop): base 1_306 -> 1_445 */ /* Re-aim integrator post-#777 */, "defect-site census drifted");
+        assert_eq!(sites, 1_460 + mine /* Re-aim (merge-rev-corr-cap-lifecycle-rev): base 1_455 -> 1_460 */ /* Re-aim (merge-corr-w25-space-doors): base 1_453 -> 1_455 */ /* Re-aim (merge-corr-w25-vmx-rip-order): base 1_449 -> 1_453 */ /* Re-aim (merge-corr-w25-pmm-freedoc): base 1_445 -> 1_449 */ /* Re-aim (merge-audit-vm-runloop): base 1_306 -> 1_445 */ /* Re-aim integrator post-#777 */, "defect-site census drifted");
         assert_eq!(dir_loc("kernel/src"), 170_971 /* Re-aim integrator post-#778 */, "kernel/src total loc");
     }
 
