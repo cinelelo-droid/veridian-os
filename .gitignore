@@ -3446,3 +3446,13 @@ kernel/logs/w13-virtio-rng/**/target/
 # (not the lane's own dir):
 !kernel/logs/solo-integration/corr-fix-pmm-cdt-rev.cmd.txt
 
+# rev-corr-vmx-ws evidence dir (the hostile re-verification of the
+# corr-w25-fix-vmx-worldswitch-rev merge); brace line kept verbatim
+# for the sibling convention, unbraced twins carry the real
+# negation on git 2.34.1:
+!kernel/logs/rev-corr-vmx-ws/**/*.{log,txt}
+!kernel/logs/rev-corr-vmx-ws/**/*.log
+!kernel/logs/rev-corr-vmx-ws/**/*.txt
+# rev-corr-vmx-ws sidecar rides kernel/logs/solo-integration/
+# (bare filename negation)
+!kernel/logs/solo-integration/rev-corr-vmx-ws.cmd.txt

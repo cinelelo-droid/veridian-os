@@ -12191,6 +12191,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev2_corr_echo_gate_defaults",
         // Re-aim (cnode-gates-d1-rev-1): review pin file admitted sorted.
         "r_rev_cnode_gates_d1",
+        "r_rev_corr_vmx_ws", /* Re-aim (rev-corr-vmx-ws): rev-of-corr pin mod admitted sorted */
         "r_rev_door3_1", /* Re-aim (rev-door-3-1): review pin file admitted sorted */
         "r_rev_door_3_l1_1", /* Re-aim (rev-door-3-l1-1): re-review pin file admitted sorted */
         "r_rev_door_3_l2_1", /* Re-aim (rev-door-3-l2-1): re-review pin file admitted sorted */
@@ -14173,6 +14174,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-vmx-worldswitch |", /* Re-aim (fix-w25-vmx-worldswitch): this lane's ledger row admitted sorted */
         "| rev-w25-fix-vmx-worldswitch |", /* Re-aim (rev-w25-fix-vmx-worldswitch): review ledger row admitted (pair-adjacent to the impl row) */
         "| corr-w25-fix-vmx-worldswitch-rev |", /* Re-aim (corr-w25-fix-vmx-worldswitch-rev): corr ledger row admitted (pair-adjacent to the rev row) */
+        "| rev-corr-vmx-ws |", /* Re-aim (rev-corr-vmx-ws): rev-of-corr ledger row admitted (pair-adjacent to the corr row) */
         "| w25-xattr |",         /* Re-aim (w25-xattr): this lane's ledger row admitted sorted */
         "| w25-xattr-rev |", /* Re-aim (rev-w25-xattr): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-xattr |", /* Re-aim (corr-w25-xattr): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -30510,3 +30512,19 @@ pub mod r_corr_w25_fix_vmx_worldswitch_rev;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (corr-w25-fix-pmm-cdt-rev): this lane's END decl */
 pub mod r_corr_w25_fix_pmm_cdt_rev;
+
+// Lane rev-corr-vmx-ws (dispatch `rev-w25-corr-vmx-worldswitch-rev`):
+// hostile re-verification of the corr-w25-fix-vmx-worldswitch-rev
+// merge `51848a8ff` (PR #799; parents `628049c2c` integration /
+// `aede3a654` lane tip). All three heals verified REAL on the
+// merged bytes (per-entry VMCS_HOST_CR3 refresh pre-first_entry;
+// per-entry VMSA.CR3 0x550 + masked VMSA.RFLAGS 0x570 stub writes;
+// gated XCR0/PKRU capture + first-post-exit restore on all three
+// windows). Verdict SOUND 0c/0M/0m/3n/1nn -- no corr lane needed.
+// Review doc docs/tracku/REV_CORR_VMX_WORLDSWITCH.md; sidecar
+// kernel/logs/solo-integration/rev-corr-vmx-ws.cmd.txt; evidence
+// kernel/logs/rev-corr-vmx-ws/; TRACK-U +1 END row
+// | rev-corr-vmx-ws |. Decl at END -- every prior END-reaching
+// reader carries the successor_admits hatch.
+/* Re-aim (rev-corr-vmx-ws): this lane's END decl */
+pub mod r_rev_corr_vmx_ws;
