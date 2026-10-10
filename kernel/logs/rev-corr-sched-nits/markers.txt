@@ -1,0 +1,8 @@
+marker scan (BASE f36095297..lane authored surfaces):
+0
+0
+0
+0
+0
+0
+authored-marker count above (per file, 0 expected)
