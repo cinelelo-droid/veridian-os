@@ -135,8 +135,8 @@ mod tests {
             let at = tail.find(&row).unwrap_or_else(|| panic!("missing {row}"));
             let line = tail[at..].lines().next().expect("row line");
             assert!(
-                line.ends_with("| OPEN |"),
-                "F-LD2-{n} row not | OPEN |: {line}"
+                line.ends_with("| OPEN |") || line.ends_with("| MERGED |"), /* Re-aim (merge-corr-w25-ld2-bootinfo): healed rows stamp MERGED */
+                "F-LD2-{n} row not OPEN-or-MERGED: {line}"
             );
         }
     }
@@ -147,7 +147,7 @@ mod tests {
     fn lexical_spine_recount() {
         let total: u64 = SCOPE.iter().map(|f| wc_loc(f)).sum();
         assert_eq!(SCOPE.len(), 7, "scope file count drifted");
-        assert_eq!(total, 3_402, "scope line census drifted");
+        assert_eq!(total, 3_490, /* Re-aim (merge-corr-w25-ld2-bootinfo): 3_402 -> 3_490 (+88 loader heals) */ "scope line census drifted");
     }
 
     /// F-LD2-1 (m): `honest_len` bounds the initramfs phys window by
@@ -324,14 +324,14 @@ mod tests {
         let tracker = read_anchor(TRACKER);
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
-            1_247, /* Re-aim (merge-w25-audit-sched): 1_246 -> 1_247 */
+            1_248, /* Re-aim (merge-corr-w25-ld2-bootinfo): +1 row */ /* Re-aim (merge-w25-audit-sched): 1_246 -> 1_247 */
             /* Re-aim (merge-rev-corr-u31-rev1): 1_245 -> 1_246 */ /* Re-aim (merge-w25-audit-iommu): 1_244 -> 1_245 */ /* Re-aim (merge-w25-audit-loader): 1_242 -> 1_244 (+2 rows incl. own) */
             "TRACK-U row census"
         );
         let lib = read_anchor(LIB);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_461, /* Re-aim (merge-w25-audit-sched): 1_460 -> 1_461 */
+            1_462, /* Re-aim (merge-corr-w25-ld2-bootinfo): +1 decl */ /* Re-aim (merge-w25-audit-sched): 1_460 -> 1_461 */
             /* Re-aim (merge-rev-corr-u31-rev1): 1_459 -> 1_460 */ /* Re-aim (merge-w25-audit-iommu): 1_458 -> 1_459 */ /* Re-aim (merge-w25-audit-loader): 1_456 -> 1_458 (+2 decls incl. own) */
             "pub mod decl census"
         );
@@ -353,7 +353,7 @@ mod tests {
             /* Re-aim (merge-w25-audit-sched): base 1_548 -> 1_562 (+14) */ /* Re-aim (merge-rev-corr-u31-rev1): base 1_539 -> 1_548 (+9) */ /* Re-aim (merge-w25-audit-iommu): base 1_532 -> 1_539 (+7) */ /* Re-aim (merge-w25-audit-loader): base 1_524 -> 1_532 (+8 r_rev_corr_lsr_rev1 pin occurrences) */
             "defect-site census drifted"
         );
-        assert_eq!(dir_loc("kernel/src"), 174_805, "kernel/src total loc");
+        assert_eq!(dir_loc("kernel/src"), 174_942, /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_942 /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_805 -> 174_942 */ -> 174_942 */ "kernel/src total loc");
         assert_eq!(dir_loc("kernel/src/arch"), 21_661, "kernel/src/arch loc");
     }
 

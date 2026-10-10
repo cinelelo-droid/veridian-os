@@ -1013,14 +1013,14 @@ mod r_rev_corr_vmx_rip_order {
         let tracker = read_anchor(TRACKER);
         let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
         assert_eq!(
-            rows, 1_247, /* Re-aim (merge-w25-audit-sched): 1_246 -> 1_247 */
+            rows, 1_248, /* Re-aim (merge-corr-w25-ld2-bootinfo): +1 row */ /* Re-aim (merge-w25-audit-sched): 1_246 -> 1_247 */
             /* Re-aim (merge-rev-corr-u31-rev1): 1_245 -> 1_246 */ /* Re-aim (merge-w25-audit-iommu): 1_244 -> 1_245 */ /* Re-aim (merge-w25-audit-loader): 1_243 -> 1_244 */ /* Re-aim (merge-corr-w25-u31-rev1): 1_242 -> 1_243 */ /* Re-aim (merge-rev-corr-lsr-rev1): 1_241 -> 1_242 */ /* Re-aim (merge-rev-corr-space-doors): 1_240 -> 1_241 */ /* Re-aim (merge-rev-corr-pmm-freedoc): 1_239 -> 1_240 */ /* Re-aim (merge-rev-corr-vmx-rip-order): 1_238 -> 1_239 (own END row) */
             "TRACK-U row census drifted -- expected +1 rev-corr row over base 1_237"
         );
         let lib = read_anchor(LIB_RS);
         let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
         assert_eq!(
-            decls, 1_461, /* Re-aim (merge-w25-audit-sched): 1_460 -> 1_461 */
+            decls, 1_462, /* Re-aim (merge-corr-w25-ld2-bootinfo): +1 decl */ /* Re-aim (merge-w25-audit-sched): 1_460 -> 1_461 */
             /* Re-aim (merge-rev-corr-u31-rev1): 1_459 -> 1_460 */ /* Re-aim (merge-w25-audit-iommu): 1_458 -> 1_459 */ /* Re-aim (merge-w25-audit-loader): 1_457 -> 1_458 */ /* Re-aim (merge-corr-w25-u31-rev1): 1_456 -> 1_457 */ /* Re-aim (merge-rev-corr-lsr-rev1): 1_455 -> 1_456 */ /* Re-aim (merge-rev-corr-space-doors): 1_454 -> 1_455 */ /* Re-aim (merge-rev-corr-pmm-freedoc): 1_453 -> 1_454 */ /* Re-aim (merge-rev-corr-vmx-rip-order): 1_452 -> 1_453 (own END decl) */
             "lib.rs decl census drifted -- expected +1 rev-corr decl over base 1_450"
         );
@@ -1052,7 +1052,7 @@ mod r_rev_corr_vmx_rip_order {
             "defect-site census drifted"
         );
         let loc = dir_loc(&repo_root().join("kernel/src"));
-        assert_eq!(loc, 174_805, "kernel/src loc census drifted");
+        assert_eq!(loc, 174_942, /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_942 /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_805 -> 174_942 */ -> 174_942 */ "kernel/src loc census drifted");
     }
 
     /// Zero production bytes changed: this lane's authored window

@@ -836,7 +836,7 @@ mod r_rev_corr_ipc_doors {
         );
         assert_eq!(sites, 1_492 + mine, /* Re-aim (merge-rev-corr-vcpu-pending-relatch): base 1_487 -> 1_492 (+5 r_rev_corr_vcpu_pending_relatch pin occurrences) */ /* Re-aim (merge-rev-corr-ipc-doors): base 1_473 -> 1_487 (+8 lsr-doccell +6 ipc-pairing pin occurrences landed between lane measure and merge) */ "defect-site census drifted");
         let loc = dir_loc(&repo_root().join("kernel/src"));
-        assert_eq!(loc, 174_805 /* Re-aim (merge-corr-w25-vcpu-lifecycle-order): 174_754 -> 174_805 (+51 lifecycle heals vm.rs/space.rs/guest_apic_runtime.rs, .rs-only) */, "kernel/src loc census drifted");
+        assert_eq!(loc, 174_942 /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_942 /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_805 -> 174_942 */ -> 174_942 */ /* Re-aim (merge-corr-w25-vcpu-lifecycle-order): 174_754 -> 174_942 /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_805 -> 174_942 */ (+51 lifecycle heals vm.rs/space.rs/guest_apic_runtime.rs, .rs-only) */, "kernel/src loc census drifted");
     }
 
     /// Zero production bytes changed: this lane's authored window

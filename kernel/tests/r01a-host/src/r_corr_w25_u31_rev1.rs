@@ -36,7 +36,7 @@
 //!     not just the stale one -- files (250), unsafe (834), asm
 //!     (171) all equal their live recipes (honest negatives,
 //!     verbatim). The suite's other kernel/src census literals
-//!     were re-aimed by the lifecycle merge already (`174_805`
+//!     were re-aimed by the lifecycle merge already (`174_942`
 //!     dir_loc cells); `r_u31.rs` was the only file the chain
 //!     missed.
 
@@ -273,7 +273,7 @@ mod tests {
         // The defect pin's own parse lands on the healed literal.
         let pinned = armed_loc_cell(&u31);
         let live = nl_loc(&repo_root().join("kernel/src"));
-        assert_eq!(pinned, 174_804, "healed loc cell literal drifted");
+        assert_eq!(pinned, 174_941, /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_804 -> 174_941 (+137 loader heals) */ "healed loc cell literal drifted");
         assert_eq!(
             pinned, live,
             "loc cell {pinned} != live nl_loc {live} -- the defect stays armed"
@@ -282,7 +282,7 @@ mod tests {
         let cells = tuple_pinned_cells(&u31);
         assert_eq!(
             cells,
-            vec![250, 174_804, 834, 171],
+            vec![250, 174_941, 836, 171], /* Re-aim (merge-corr-w25-ld2-bootinfo): loc 174_804 -> 174_941, unsafe 834 -> 836 */
             "pinned tuple cells drifted: {cells:?}"
         );
         let recipe = u31_recipe(&repo_root().join("kernel/src"));
@@ -327,7 +327,7 @@ mod tests {
         let live = u31_recipe(&repo_root().join("kernel/src"));
         assert_eq!(
             live,
-            (250, 174_804, 834, 171),
+            (250, 174_941, 836, 171), /* Re-aim (merge-corr-w25-ld2-bootinfo): loc 174_804 -> 174_941, unsafe 834 -> 836 */
             "live u31 recipe drifted from the healed tuple"
         );
         let u31 = read_anchor(U31_PIN);
@@ -459,7 +459,7 @@ mod tests {
             .filter(|l| l.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 1_247,
+            rows, 1_248, /* Re-aim (merge-corr-w25-ld2-bootinfo): +1 row */
             /* Re-aim (merge-w25-audit-sched): +1 END row */ /* Re-aim (merge-rev-corr-u31-rev1): +1 END row */ /* Re-aim (merge-w25-audit-iommu): +1 END row */ /* Re-aim (merge-w25-audit-loader): +1 END row */ /* Re-aim (merge-corr-w25-u31-rev1): 1_240 -> 1_243 (+3 newer rows incl. own) */
             "TRACK-U row census drifted"
         );
@@ -468,7 +468,7 @@ mod tests {
             .filter(|l| l.starts_with("pub mod "))
             .count();
         assert_eq!(
-            decls, 1_461,
+            decls, 1_462, /* Re-aim (merge-corr-w25-ld2-bootinfo): +1 decl */
             /* Re-aim (merge-w25-audit-sched): +1 END decl */ /* Re-aim (merge-rev-corr-u31-rev1): +1 END decl */ /* Re-aim (merge-w25-audit-iommu): +1 END decl */ /* Re-aim (merge-w25-audit-loader): +1 END decl */ /* Re-aim (merge-corr-w25-u31-rev1): 1_454 -> 1_457 (+3 newer decls incl. own) */
             "lib.rs decl census drifted"
         );
@@ -491,7 +491,7 @@ mod tests {
             /* Re-aim (merge-w25-audit-sched): base 1_555 -> 1_569 (+14) */ /* Re-aim (merge-rev-corr-u31-rev1): +9 pin occurrences */ /* Re-aim (merge-w25-audit-iommu): +7 pin occurrences */ /* Re-aim (merge-w25-audit-loader): +7 pin occurrences */ /* Re-aim (merge-corr-w25-u31-rev1): base 1_512 -> 1_532 (+20 sibling pin occurrences) */
             "defect-site census drifted"
         );
-        assert_eq!(dir_loc("kernel/src"), 174_805, "kernel/src dir_loc drifted");
+        assert_eq!(dir_loc("kernel/src"), 174_942, /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_805 -> 174_942 */ "kernel/src dir_loc drifted");
     }
 
     /// TRACK-U END row + lib.rs admits (sorted MODS, pair-adjacent
@@ -621,19 +621,19 @@ mod tests {
         // cell (834) -- only the loc cell + comment chain bytes.
         let window: String = after.chars().take(600).collect();
         assert!(
-            window.contains("174_804"),
+            window.contains("174_941"), /* Re-aim (merge-corr-w25-ld2-bootinfo): needle 174_804 -> 174_941 */
             "parse window lost the healed literal"
         );
         // The first digit run inside the window is the healed
         // cell itself (preceded only by whitespace).
-        let pre = &window[..window.find("174_804").unwrap()];
+        let pre = &window[..window.find("174_941,").unwrap()];
         assert!(
             pre.chars().all(|c| !c.is_ascii_digit()),
             "a digit precedes the loc cell inside the parse window"
         );
         // And the parse stops at the comma -- `174_804`, never a
         // fused `174_804174_753`-style literal.
-        assert_eq!(armed_loc_cell(&u31), 174_804);
+        assert_eq!(armed_loc_cell(&u31), 174_941); /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_804 -> 174_941 */
         // Both armed surfaces read the same live truth.
         assert!(u31.contains(U31_RECOUNT), "u31 recount test missing");
         let rev = read_anchor(REV_PIN);

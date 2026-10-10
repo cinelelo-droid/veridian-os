@@ -1018,7 +1018,7 @@ mod r_rev_corr_vcpu_pending_relatch {
         );
         assert_eq!(sites, 1_492 + mine, "defect-site census drifted");
         let loc = dir_loc(&repo_root().join("kernel/src"));
-        assert_eq!(loc, 174_805 /* Re-aim (merge-corr-w25-vcpu-lifecycle-order): 174_754 -> 174_805 (+51 lifecycle heals vm.rs/space.rs/guest_apic_runtime.rs, .rs-only) */, "kernel/src loc census drifted");
+        assert_eq!(loc, 174_942 /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_942 /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_805 -> 174_942 */ -> 174_942 */ /* Re-aim (merge-corr-w25-vcpu-lifecycle-order): 174_754 -> 174_942 /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_805 -> 174_942 */ (+51 lifecycle heals vm.rs/space.rs/guest_apic_runtime.rs, .rs-only) */, "kernel/src loc census drifted");
     }
 
     /// Zero production bytes changed: this lane's authored window

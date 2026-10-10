@@ -870,7 +870,8 @@ mod r_rev_corr_pmm_freedoc {
         let tracker = read_anchor(TRACKER);
         let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
         assert_eq!(
-            rows, 1_247, /* Re-aim (merge-w25-audit-sched): 1_246 -> 1_247 */
+            rows, 1_248, /* Re-aim (merge-corr-w25-ld2-bootinfo): +1 row */
+            /* Re-aim (merge-w25-audit-sched): 1_246 -> 1_247 */
             /* Re-aim (merge-rev-corr-u31-rev1): 1_245 -> 1_246 */
             /* Re-aim (merge-w25-audit-iommu): 1_244 -> 1_245 */
             /* Re-aim (merge-w25-audit-loader): 1_243 -> 1_244 */
@@ -886,7 +887,8 @@ mod r_rev_corr_pmm_freedoc {
         let lib = read_anchor(LIB_RS);
         let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
         assert_eq!(
-            decls, 1_461, /* Re-aim (merge-w25-audit-sched): 1_460 -> 1_461 */
+            decls, 1_462, /* Re-aim (merge-corr-w25-ld2-bootinfo): +1 decl */
+            /* Re-aim (merge-w25-audit-sched): 1_460 -> 1_461 */
             /* Re-aim (merge-rev-corr-u31-rev1): 1_459 -> 1_460 */
             /* Re-aim (merge-w25-audit-iommu): 1_458 -> 1_459 */
             /* Re-aim (merge-w25-audit-loader): 1_457 -> 1_458 */
@@ -930,7 +932,8 @@ mod r_rev_corr_pmm_freedoc {
         ); /* Re-aim (merge-rev-corr-pmm-freedoc): base 1_506 -> 1_512 (+6 r_rev_corr_vmx_rip_order pin occurrences) */
         let loc = dir_loc(&repo_root().join("kernel/src"));
         assert_eq!(
-            loc, 174_805,
+            loc,
+            174_942, /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_942 /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_805 -> 174_942 */ -> 174_942 */
             "kernel/src loc census drifted (record-only lane)"
         );
     }

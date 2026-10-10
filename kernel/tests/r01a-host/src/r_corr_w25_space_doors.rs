@@ -392,7 +392,7 @@ mod tests {
             "defect-site count drifted"
         ); /* Re-aim (merge-corr-w25-space-doors): base 1_462 -> 1_466 (+4 r_corr_w25_vmx_rip_order pin occurrences) */
         let loc = dir_loc(&dir.join("kernel/src"));
-        assert_eq!(loc, 174_805 /* Re-aim (merge-corr-w25-vcpu-lifecycle-order): 174_754 -> 174_805 (+51 lifecycle heals vm.rs/space.rs/guest_apic_runtime.rs, .rs-only) */, "kernel/src dir_loc drifted"); /* Re-aim (merge-corr-w25-space-doors): 174_726 -> 174_754 (+28 vmx/vmxrun interleave) */
+        assert_eq!(loc, 174_942 /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_942 /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_805 -> 174_942 */ -> 174_942 */ /* Re-aim (merge-corr-w25-vcpu-lifecycle-order): 174_754 -> 174_942 /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_805 -> 174_942 */ (+51 lifecycle heals vm.rs/space.rs/guest_apic_runtime.rs, .rs-only) */, "kernel/src dir_loc drifted"); /* Re-aim (merge-corr-w25-space-doors): 174_726 -> 174_754 (+28 vmx/vmxrun interleave) */
     }
 
     // ----------------------------------------------------------

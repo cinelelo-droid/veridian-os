@@ -182,7 +182,7 @@ mod tests {
     /// The four positionally-parsed clusters: (doc name,
     /// kernel/src dir, healed bare literal).
     const POSITIONAL: [(&str, &str, u64); 4] = [
-        ("loader", "kernel/src/loader", 1_190),
+        ("loader", "kernel/src/loader", 1_278), /* Re-aim (merge-corr-w25-ld2-bootinfo): 1_190 -> 1_278 (+88 heals) */
         ("component", "kernel/src/component", 18_495),
         ("cap", "kernel/src/cap", 20_658), /* Re-aim (merge-corr-w25-lsr-rev1): 20_639 -> 20_658 (+19 space.rs lifecycle heal landed between pin-point and merge) */
         ("syscall", "kernel/src/syscall", 12_400),
@@ -384,7 +384,7 @@ mod tests {
             .filter(|l| l.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 1_247,
+            rows, 1_248, /* Re-aim (merge-corr-w25-ld2-bootinfo): +1 row */
             /* Re-aim (merge-w25-audit-sched): +1 END row */ /* Re-aim (merge-rev-corr-u31-rev1): +1 END row */ /* Re-aim (merge-w25-audit-iommu): +1 END row */ /* Re-aim (merge-w25-audit-loader): +1 END row */ /* Re-aim (merge-corr-w25-u31-rev1): +1 END row */ /* Re-aim (merge-rev-corr-lsr-rev1): +1 END row */ /* Re-aim (merge-rev-corr-space-doors): +1 END row */ /* Re-aim (merge-rev-corr-pmm-freedoc): +1 END row */ /* Re-aim (merge-rev-corr-vmx-rip-order): +1 END row */
             "TRACK-U row census drifted"
         ); /* Re-aim (merge-rev-corr-vcpu-lifecycle-order): 1_237 -> 1_238 (+1 lane END row) */
@@ -394,7 +394,7 @@ mod tests {
             .filter(|l| l.starts_with("pub mod "))
             .count();
         assert_eq!(
-            decls, 1_461,
+            decls, 1_462, /* Re-aim (merge-corr-w25-ld2-bootinfo): +1 decl */
             /* Re-aim (merge-w25-audit-sched): +1 END decl */ /* Re-aim (merge-rev-corr-u31-rev1): +1 END decl */ /* Re-aim (merge-w25-audit-iommu): +1 END decl */ /* Re-aim (merge-w25-audit-loader): +1 END decl */ /* Re-aim (merge-corr-w25-u31-rev1): +1 END decl */ /* Re-aim (merge-rev-corr-lsr-rev1): +1 END decl */ /* Re-aim (merge-rev-corr-space-doors): +1 END decl */ /* Re-aim (merge-rev-corr-pmm-freedoc): +1 END decl */ /* Re-aim (merge-rev-corr-vmx-rip-order): +1 END decl */
             "lib.rs decl census drifted"
         ); /* Re-aim (merge-rev-corr-vcpu-lifecycle-order): 1_451 -> 1_452 (+1 lane END decl) */
@@ -419,7 +419,7 @@ mod tests {
             "defect-site census drifted"
         ); /* Re-aim (merge-rev-corr-vcpu-lifecycle-order): base 1_497 -> 1_506 (+9 r_rev_corr_vcpu_lifecycle_order pin occurrences) */
  /* Re-aim (merge-corr-w25-lsr-rev1): base 1_492 -> 1_497 (+5 sibling pin files) */
-        assert_eq!(dir_loc("kernel/src"), 174_805, "kernel/src dir_loc drifted");
+        assert_eq!(dir_loc("kernel/src"), 174_942, /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_805 -> 174_942 */ "kernel/src dir_loc drifted");
         /* Re-aim (merge-corr-w25-lsr-rev1): 174_754 -> 174_805 (+51 lifecycle heals) */
     }
 
