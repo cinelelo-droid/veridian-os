@@ -1,0 +1,45 @@
+    |
+585 |     fn defect_M_w25enf_rev1_census_misbucket() {
+    |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: convert the identifier to snake case: `defect_m_w25enf_rev1_census_misbucket`
+
+warning: `r01a-host-invariants` (lib test) generated 1160 warnings (5 duplicates) (run `cargo fix --lib -p r01a-host-invariants --tests` to apply 220 suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.03s
+     Running unittests src/lib.rs (/home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/target/debug/deps/r01a_host_invariants-81451e8bb74b7de2)
+
+running 20 tests
+test r_rev_corr_sched_nits::audit_doc_addendum_consistent ... ok
+test r_rev_corr_sched_nits::ledger_canonical_sched_rows ... ok
+test r_rev_corr_sched_nits::abi_freeze_gate_observed ... ok
+test r_rev_corr_sched_nits::integrator_edits_disclosed ... ok
+test r_rev_corr_sched_nits::merge_identity_and_window ... ok
+test r_rev_corr_sched_nits::corr_records_provenance ... ok
+test r_rev_corr_sched_nits::sasrev1_repair_flippable ... ok
+test r_rev_corr_sched_nits::sched15_heal_rederived ... ok
+test r_rev_corr_sched_nits::sched16_heal_rederived ... ok
+test r_rev_corr_sched_nits::sasrev2_repair_row_clean ... ok
+test r_rev_corr_sched_nits::sched17_heal_rederived ... ok
+test r_rev_corr_sched_nits::tracku_end_chronology ... ok
+test r_rev_corr_sched_nits::window_diff_is_records_only ... ok
+test r_rev_corr_sched_nits::rev_corr_bookkeeping_and_ascii ... ok
+test r_rev_corr_sched_nits::defect_n_snrev1_tracku_r014_cell_wrong_literals ... FAILED
+test r_rev_corr_sched_nits::census_cells_live ... ok
+test r_rev_corr_sched_nits::markers_clean_window ... ok
+test r_rev_corr_sched_nits::r014_cells_live_true ... ok
+test r_rev_corr_sched_nits::union_junctions_byte_honest ... ok
+test r_rev_corr_sched_nits::census_at_merge_exact ... ok
+
+failures:
+
+---- r_rev_corr_sched_nits::defect_n_snrev1_tracku_r014_cell_wrong_literals stdout ----
+
+thread 'r_rev_corr_sched_nits::defect_n_snrev1_tracku_r014_cell_wrong_literals' (21549) panicked at src/r_rev_corr_sched_nits.rs:1079:5:
+F-SN-REV-1 OPEN: sched cell still claims 9,385 vs true 9,382
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    r_rev_corr_sched_nits::defect_n_snrev1_tracku_r014_cell_wrong_literals
+
+test result: FAILED. 19 passed; 1 failed; 0 ignored; 0 measured; 15477 filtered out; finished in 3.75s
+
+error: test failed, to rerun pass `--lib`
