@@ -1,6 +1,7 @@
 w25-audit-cap-unwind sidecar -- records-only audit lane
 base bed02437b (wave1-integration tip), CONTENT_HEAD 75031d210, head 4e2d0436a65b898d830c5dfe68d99adc71df79a1
-merged tip 7926c02b4 (rev-audit-sched records): union merge, zero lines lost both directions, zero kernel/src
+merged tips 7926c02b4 (rev-audit-sched) + a31b80b39 (corr-w25-ld2-residues): union merges, zero lines lost both directions, zero kernel/src edits
+head after r2: 05f4425b4cdc60cd54dae3cec3b96129af300437; census re-aimed rows 1259/decls 1506/sites 1620
 r1 fact corrections: owner-mismatch false predates F-IO-2 (2227df6cf; F-IO-2 9e561b689b extended false to IEC/unprogram); unconditional free recycles the STALE route's own reserved vector (new owner's vector is a different allocation); proxy labeled abstract-contract proxy + source-site checks
 host: cd /home/ubuntu && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<iso> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib r_w25_audit_cap_unwind -- --test-threads=1
 result @HEAD: 10 pass / 1 fail (defect_capunwind armed expected-red -- flips green on heal)
