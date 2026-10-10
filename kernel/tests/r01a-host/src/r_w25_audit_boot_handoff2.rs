@@ -238,7 +238,6 @@ mod tests {
     /// straight from firmware-reported SFS metadata with no sanity
     /// bound. Healed shape: `file_size` is bounded before the
     /// preallocation (cap or streaming read).
-    #[test]
     /// F-BH2-6 classifier (lexical, source-order): the `vec![0u8;
     /// file_size]` prealloc is guarded iff a bound on `file_size`
     /// appears BEFORE it in the same `fn load_file` window --
@@ -263,6 +262,7 @@ mod tests {
         }
     }
 
+    #[test]
     fn defect_bh2_6_load_file_unbounded_prealloc() {
         let s = read_anchor(BL_MAIN);
         assert!(
