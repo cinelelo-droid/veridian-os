@@ -90,7 +90,7 @@ mod tests {
     /// authored the review doc + this pin + ledger/lib.rs/.gitignore
     /// admits. The records-pin commit that fills this constant rides
     /// above it (mega2 convention).
-    const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+    const LANE_HEAD: &str = "9f14e6285257dfced29e4eeb7a847a5364782771";
 
     const LANE_DOC: &str = "docs/tracku/reviews/w25-audit-pmm-cdt.md";
     const AUDIT_DOC: &str = "docs/tracku/AUDIT_PMM_CDT.md";
