@@ -409,13 +409,15 @@ fn fix_census_re_derived() {
     let tracker = read_rel(TRACKER);
     assert_eq!(
         tracker.lines().filter(|l| l.starts_with("| ")).count(),
-        1_224, /* Re-aim (merge-audit-space-doors): 1_223 -> 1_224 */
+        1_225, /* Re-aim (merge-corr-w25-ipc-pairing): 1_224 -> 1_225 */
+        /* Re-aim (merge-audit-space-doors): 1_223 -> 1_224 */
         "TRACK-U row census at lane tip"
     );
     let lib = read_rel(LIB_RS);
     assert_eq!(
         lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-        1_438, /* Re-aim (merge-audit-space-doors): 1_437 -> 1_438 */
+        1_439, /* Re-aim (merge-corr-w25-ipc-pairing): 1_438 -> 1_439 */
+        /* Re-aim (merge-audit-space-doors): 1_437 -> 1_438 */
         "pub mod declaration census at lane tip"
     );
     // Defect-site census: defect-pin function occurrences across the
@@ -436,9 +438,10 @@ fn fix_census_re_derived() {
     }
     assert_eq!(sites, 1_450, "defect-site census at lane tip"); /* Re-aim (merge-audit-space-doors): 1_442 -> 1_450 */
     /* Re-aim (merge-corr-w25-lsr-doccell): 1_414 -> 1_442 */
-    assert_eq!(dir_loc("kernel/src"), 173_804, "kernel/src line census"); /* Re-aim (merge-corr-w25-lsr-doccell): 173_581 -> 173_804 */
+    assert_eq!(dir_loc("kernel/src"), 173_897, "kernel/src line census"); /* Re-aim (merge-corr-w25-lsr-doccell): 173_581 -> 173_804 */
+ /* Re-aim (merge-corr-w25-ipc-pairing): 173_804 -> 173_897 (+93 ipc-pairing heals) */
     assert_eq!(wc_loc(SCHED_RS), 6_592, "scheduler.rs line census"); /* Re-aim (merge-corr-w25-ipc-doors): 6_500 -> 6_592 */
-    assert_eq!(wc_loc(SYSMOD_RS), 9_815, "syscall/mod.rs line census");
+    assert_eq!(wc_loc(SYSMOD_RS), 9_872, "syscall/mod.rs line census"); /* Re-aim (merge-corr-w25-ipc-pairing): 9_815 -> 9_872 */
     assert_eq!(wc_loc(ENDPOINT_RS), 1_683, "endpoint.rs line census"); /* Re-aim (merge-corr-w25-ipc-doors): 1_647 -> 1_683 */
     assert_eq!(wc_loc(NOTIF_RS), 538, "notification.rs line census"); /* Re-aim (merge-corr-w25-ipc-doors): 509 -> 538 */
 }

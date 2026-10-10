@@ -591,10 +591,10 @@ mod tests {
         // the merge window grew it (w25 kernel heals landed between
         // this lane's dispatch and its merge).
         // Re-aim (merge-rev-corr-pmm-cdt): 173_341 -> 173_581 live.
-        // Re-aim (merge-corr-w25-lsr-doccell): 173_581 -> 173_804 (F-CLR-REV space.rs legs).
+        // Re-aim (merge-corr-w25-lsr-doccell): 173_581 -> 173_804 (F-CLR-REV space.rs legs). /* Re-aim (merge-corr-w25-ipc-pairing): 173_804 -> 173_897 (+93 ipc-pairing heals) */
         assert_eq!(
             dir_loc(&repo_root().join("kernel/src")),
-            173_804,
+            173_897,
             "kernel/src loc census drifted"
         );
     }
@@ -610,7 +610,8 @@ mod tests {
         // Re-aim (merge-rev-corr-pmm-cdt): 1_216 -> 1_218 -- three
         // lane rows landed in the merge window (+1 this lane kept).
         assert_eq!(
-            rows, 1_224, /* Re-aim (merge-audit-space-doors): 1_223 -> 1_224 */
+            rows, 1_225, /* Re-aim (merge-corr-w25-ipc-pairing): 1_224 -> 1_225 */
+            /* Re-aim (merge-audit-space-doors): 1_223 -> 1_224 */
             "TRACK-U row census drifted -- expected +1 rev-corr row"
         );
         let lib = read_anchor(LIB_RS);
@@ -618,7 +619,8 @@ mod tests {
         // Re-aim (merge-rev-corr-pmm-cdt): 1_429 -> 1_432 -- three
         // lane decls landed in the merge window (+1 this lane kept).
         assert_eq!(
-            decls, 1_438, /* Re-aim (merge-audit-space-doors): 1_437 -> 1_438 */
+            decls, 1_439, /* Re-aim (merge-corr-w25-ipc-pairing): 1_438 -> 1_439 */
+            /* Re-aim (merge-audit-space-doors): 1_437 -> 1_438 */
             "lib.rs decl census drifted -- expected +1 rev-corr decl"
         );
         let mut sites = 0usize;

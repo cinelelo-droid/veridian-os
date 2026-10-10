@@ -367,6 +367,17 @@ pub struct Tcb {
     /// nested wait so the reply still reaches the original client.
     pub reply_owed: Option<usize>,
 
+    /// corr-w25-ipc-pairing (F-IT-REV-4): the generation stamp of the
+    /// client `reply_owed` currently names, captured at install from
+    /// the same `tcb.generation` machinery every other IPC pairing
+    /// consults. A displaced debt resolves only while the displaced
+    /// slot still holds the stamped incarnation — a slot reincarnated
+    /// since the debt was taken (e.g. reborn as the new caller on a
+    /// pair-first arm) is not the debt's waiter. Written with every
+    /// `reply_owed` install; 0 is the never-match placeholder
+    /// (`NEXT_GENERATION` starts at 1).
+    pub reply_owed_gen: u64,
+
     /// C2 priority inheritance (PLAN-PHASE11 11.1, feature `pi-inheritance`).
     /// Effective priority: `max(priority, donated)` — the base `priority`
     /// field is NEVER mutated by PI (D1). Consulted only by ready-queue
@@ -560,6 +571,7 @@ impl Tcb {
             syscall_frame: 0,
             reply_thread: None,
             reply_owed: None,
+            reply_owed_gen: 0,
             #[cfg(feature = "pi-inheritance")]
             effective_priority: 128,
             #[cfg(feature = "pi-inheritance")]

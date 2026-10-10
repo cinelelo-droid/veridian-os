@@ -410,7 +410,8 @@ mod tests {
         // in the merge window (+1 this lane kept).
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
-            1_224, /* Re-aim (merge-audit-space-doors): 1_223 -> 1_224 */
+            1_225, /* Re-aim (merge-corr-w25-ipc-pairing): 1_224 -> 1_225 */
+            /* Re-aim (merge-audit-space-doors): 1_223 -> 1_224 */
             "TRACK-U row census (base 1219 + this lane's END row)"
         );
         let lib = read_anchor(LIB_RS);
@@ -418,7 +419,8 @@ mod tests {
         // two lane decls landed in the merge window (+1 kept).
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_438, /* Re-aim (merge-audit-space-doors): 1_437 -> 1_438 */
+            1_439, /* Re-aim (merge-corr-w25-ipc-pairing): 1_438 -> 1_439 */
+            /* Re-aim (merge-audit-space-doors): 1_437 -> 1_438 */
             "pub mod decl census (base 1433 + this lane's decl)"
         );
         let src =
@@ -438,7 +440,8 @@ mod tests {
         // +17 defect-fn occurrences over the lane's dispatch base).
         // Re-aim (merge-corr-w25-lsr-doccell): base 1_431 -> 1_435 (in-window pin landings)
         assert_eq!(sites, 1_443 + mine, "defect-site census drifted"); /* Re-aim (merge-audit-space-doors): base 1_435 -> 1_443 */
-        assert_eq!(dir_loc("kernel/src"), 173_804, "kernel/src total loc"); /* Re-aim (merge-corr-w25-lsr-doccell): 173_581 -> 173_804 */
+        assert_eq!(dir_loc("kernel/src"), 173_897, "kernel/src total loc"); /* Re-aim (merge-corr-w25-lsr-doccell): 173_581 -> 173_804 */
+        /* Re-aim (merge-corr-w25-ipc-pairing): 173_804 -> 173_897 (+93 ipc-pairing heals) */
     }
 
     // -------------------------------------------------------------
@@ -553,14 +556,15 @@ mod tests {
             ledger.contains("rev-fix-ipc-threads findings"),
             "ledger missing the rev section"
         );
-        /* Re-aim (merge-corr-w25-ipc-doors): REV-3/REV-5 flipped
-         * MERGED by corr-w25-ipc-doors; REV-1/REV-2/REV-4 ride to
-         * corr-w25-ipc-pairing (open at this merge). */
+        /* Re-aim (merge-corr-w25-ipc-pairing): REV-1/REV-2/REV-4
+         * flipped MERGED by corr-w25-ipc-pairing (with F-ITA-REV-1).
+         * Re-aim (merge-corr-w25-ipc-doors): REV-3/REV-5 flipped
+         * MERGED by corr-w25-ipc-doors. */
         for (id, want) in [
-            ("F-IT-REV-1", "OPEN"),
-            ("F-IT-REV-2", "OPEN"),
+            ("F-IT-REV-1", "MERGED"),
+            ("F-IT-REV-2", "MERGED"),
             ("F-IT-REV-3", "MERGED"),
-            ("F-IT-REV-4", "OPEN"),
+            ("F-IT-REV-4", "MERGED"),
             ("F-IT-REV-5", "MERGED"),
         ] {
             let row = ledger

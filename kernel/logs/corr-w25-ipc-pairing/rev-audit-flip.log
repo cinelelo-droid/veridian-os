@@ -1,0 +1,18 @@
+test r_rev_audit_ipc_threads::tests::defect_m_itarev1_fastpath_reply_owed_gated ... ok
+test r_rev_audit_ipc_threads::tests::defect_m_itarev2_ready_queue_erased_reclaim ... FAILED
+test r_rev_audit_ipc_threads::tests::audit_defect_pins_flipped_green ... ok
+test r_rev_audit_ipc_threads::tests::healed_it1_resume_consults_pairing ... ok
+test r_rev_audit_ipc_threads::tests::healed_it3_notified_before_pending_all_sites ... ok
+test r_rev_audit_ipc_threads::tests::healed_it4_erased_entry_reclaim_all_pops ... ok
+test r_rev_audit_ipc_threads::tests::misclassification_check_holds ... ok
+test r_rev_audit_ipc_threads::tests::residual_sweep_negative ... ok
+test r_rev_audit_ipc_threads::tests::healed_it2_gate_reply_owed_everywhere ... ok
+test r_rev_audit_ipc_threads::tests::census_cells_live_at_tip ... FAILED
+test r_rev_audit_ipc_threads::tests::window_records_only ... ok
+test r_rev_audit_ipc_threads::tests::defects_real_at_audit_base ... ok
+test r_rev_audit_ipc_threads::tests::lane_bookkeeping_and_ascii ... ok
+test r_rev_audit_ipc_threads::tests::merge_identity_and_window ... ok
+thread 'r_rev_audit_ipc_threads::tests::defect_m_itarev2_ready_queue_erased_reclaim' (11259) panicked at src/r_rev_audit_ipc_threads.rs:667:9:
+thread 'r_rev_audit_ipc_threads::tests::census_cells_live_at_tip' (11257) panicked at src/r_rev_audit_ipc_threads.rs:461:9:
+assertion `left == right` failed: TRACK-U row census
+test result: FAILED. 12 passed; 2 failed; 0 ignored; 0 measured; 14978 filtered out; finished in 0.06s
