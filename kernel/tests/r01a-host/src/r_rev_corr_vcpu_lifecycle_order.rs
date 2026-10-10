@@ -759,13 +759,13 @@ fn census_cells_live() {
     let tu = read_anchor(TRACK_U);
     assert_eq!(
         tu.lines().filter(|l| l.starts_with("| ")).count(),
-        1_239, /* Re-aim (merge-rev-corr-vmx-rip-order): +1 END row */ /* Re-aim (merge-rev-corr-vcpu-lifecycle-order): +1 lane END row since pin-point */
+        1_240, /* Re-aim (merge-rev-corr-pmm-freedoc): +1 END row */ /* Re-aim (merge-rev-corr-vmx-rip-order): +1 END row */ /* Re-aim (merge-rev-corr-vcpu-lifecycle-order): +1 lane END row since pin-point */
         "TRACK-U `| ` row census drifted"
     );
     let lib = read_anchor(LIB_RS);
     assert_eq!(
         lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-        1_453, /* Re-aim (merge-rev-corr-vmx-rip-order): +1 END decl */ /* Re-aim (merge-rev-corr-vcpu-lifecycle-order): +1 lane END decl since pin-point */
+        1_454, /* Re-aim (merge-rev-corr-pmm-freedoc): +1 END decl */ /* Re-aim (merge-rev-corr-vmx-rip-order): +1 END decl */ /* Re-aim (merge-rev-corr-vcpu-lifecycle-order): +1 lane END decl since pin-point */
         "pub mod decl census drifted"
     );
     let mine = read_anchor(PIN_RS).matches("fn defect_").count();
@@ -783,7 +783,7 @@ fn census_cells_live() {
         }
         s
     };
-    assert_eq!(sites, 1_503 + mine, "defect_ site census drifted"); /* Re-aim (merge-rev-corr-vmx-rip-order): base 1_497 -> 1_503 (+6 r_rev_corr_vmx_rip_order pin occurrences) */
+    assert_eq!(sites, 1_508 + mine, /* Re-aim (merge-rev-corr-pmm-freedoc): base 1_503 -> 1_508 (+5 r_rev_corr_pmm_freedoc pin occurrences) */ "defect_ site census drifted"); /* Re-aim (merge-rev-corr-vmx-rip-order): base 1_497 -> 1_503 (+6 r_rev_corr_vmx_rip_order pin occurrences) */
     assert_eq!(dir_loc("kernel/src"), 174_805, "kernel/src dir_loc drifted");
 }
 
@@ -827,7 +827,7 @@ fn rev_corr_bookkeeping_and_ascii() {
         .iter()
         .position(|m| *m == "r_rev_corr_vcpu_lifecycle_order")
         .expect("MODS seat");
-    assert_eq!(mods[i - 1], "r_rev_corr_pmm_cdt");
+    assert_eq!(mods[i - 1], "r_rev_corr_pmm_freedoc"); /* Re-aim (merge-rev-corr-pmm-freedoc): newer pin admitted sorted between pmm_cdt and mine */
     assert_eq!(mods[i + 1], "r_rev_corr_vcpu_pending_relatch");
 
     // ROWS pair-adjacent after the corr row.
@@ -869,7 +869,8 @@ fn rev_corr_bookkeeping_and_ascii() {
     // mine must still exist in the final rows.
     assert!(
         tail.starts_with("| rev-corr-vcpu-lifecycle-order |")
-            || tail.starts_with("| rev-corr-vmx-rip-order |"),
+            || tail.starts_with("| rev-corr-vmx-rip-order |")
+            || tail.starts_with("| rev-corr-pmm-freedoc |"), /* Re-aim (merge-rev-corr-pmm-freedoc): newer lane END row */
         "TRACK-U END row"
     );
     assert!(

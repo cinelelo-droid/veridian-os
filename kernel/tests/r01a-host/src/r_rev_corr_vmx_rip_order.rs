@@ -1010,13 +1010,13 @@ mod r_rev_corr_vmx_rip_order {
         let tracker = read_anchor(TRACKER);
         let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
         assert_eq!(
-            rows, 1_239, /* Re-aim (merge-rev-corr-vmx-rip-order): 1_238 -> 1_239 (own END row) */
+            rows, 1_240, /* Re-aim (merge-rev-corr-pmm-freedoc): 1_239 -> 1_240 */ /* Re-aim (merge-rev-corr-vmx-rip-order): 1_238 -> 1_239 (own END row) */
             "TRACK-U row census drifted -- expected +1 rev-corr row over base 1_237"
         );
         let lib = read_anchor(LIB_RS);
         let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
         assert_eq!(
-            decls, 1_453, /* Re-aim (merge-rev-corr-vmx-rip-order): 1_452 -> 1_453 (own END decl) */
+            decls, 1_454, /* Re-aim (merge-rev-corr-pmm-freedoc): 1_453 -> 1_454 */ /* Re-aim (merge-rev-corr-vmx-rip-order): 1_452 -> 1_453 (own END decl) */
             "lib.rs decl census drifted -- expected +1 rev-corr decl over base 1_450"
         );
         let mut sites = 0usize;
@@ -1040,7 +1040,7 @@ mod r_rev_corr_vmx_rip_order {
              + the self-count needle + the defect_n_u31rev1 fn name + this \
              assert's message literal"
         );
-        assert_eq!(sites, 1_506 + mine, /* Re-aim (merge-rev-corr-vmx-rip-order): base 1_497 -> 1_506 (+9 r_rev_corr_vcpu_lifecycle_order pin occurrences) */ "defect-site census drifted");
+        assert_eq!(sites, 1_511 + mine, /* Re-aim (merge-rev-corr-pmm-freedoc): base 1_506 -> 1_511 (+5 r_rev_corr_pmm_freedoc pin occurrences) */ /* Re-aim (merge-rev-corr-vmx-rip-order): base 1_497 -> 1_506 (+9 r_rev_corr_vcpu_lifecycle_order pin occurrences) */ "defect-site census drifted");
         let loc = dir_loc(&repo_root().join("kernel/src"));
         assert_eq!(loc, 174_805, "kernel/src loc census drifted");
     }

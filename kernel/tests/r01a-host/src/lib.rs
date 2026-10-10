@@ -12210,6 +12210,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_corr_ipc_pairing", /* Re-aim (rev-corr-ipc-pairing): corr-review pin mod admitted sorted */
         "r_rev_corr_lsr_doccell", /* Re-aim (rev-corr-lsr-doccell): corr-review pin mod admitted sorted */
         "r_rev_corr_pmm_cdt", /* Re-aim (rev-corr-pmm-cdt): corr-review pin mod admitted sorted */
+        "r_rev_corr_pmm_freedoc", /* Re-aim (rev-corr-pmm-freedoc): corr-review pin mod admitted sorted */
         "r_rev_corr_vcpu_lifecycle_order", /* Re-aim (rev-corr-vcpu-lifecycle-order): corr-review pin mod admitted sorted */
         "r_rev_corr_vcpu_pending_relatch", /* Re-aim (rev-corr-vcpu-pending-relatch): corr-review pin mod admitted sorted */
         "r_rev_corr_vmx_rip_order", /* Re-aim (rev-corr-vmx-rip-order): corr-review pin mod admitted sorted */
@@ -14102,6 +14103,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-fix-pmm-cdt-rev |", /* Re-aim (corr-w25-fix-pmm-cdt-rev): corr ledger row admitted pair-adjacent to the rev row */
         "| rev-corr-pmm-cdt |", /* Re-aim (rev-corr-pmm-cdt): corr-review ledger row admitted pair-adjacent to the corr row */
         "| corr-w25-pmm-freedoc |", /* Re-aim (corr-w25-pmm-freedoc): corr ledger row admitted pair-adjacent to the rev row */
+        "| rev-corr-pmm-freedoc |", /* Re-aim (rev-corr-pmm-freedoc): corr-review ledger row admitted pair-adjacent to the corr row */
         "| w25-posix-mq |", /* Re-aim (w25-posix-mq): this lane's ledger row admitted sorted */
         "| w25-posix-mq-rev |", /* Re-aim (rev-w25-posix-mq): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-posix-timer |", /* Re-aim (w25-posix-timer): this lane's ledger row admitted sorted */
@@ -30939,3 +30941,18 @@ pub mod r_rev_corr_vcpu_lifecycle_order;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (rev-corr-vmx-rip-order): this lane's END decl */
 pub mod r_rev_corr_vmx_rip_order;
+// Lane rev-corr-pmm-freedoc: record-only hostile
+// re-verification of the corr-w25-pmm-freedoc merge
+// `48e7b79ac` (PR #813) at merged tip `dd9290376` --
+// the free() doc residual heal re-derived REAL
+// (decided-detector scope; pre-finalize caller contract),
+// VERDICT SOUND 0c/0M/0m/0n. Review doc
+// docs/tracku/REV_CORR_PMM_FREEDOC.md; ledger section
+// docs/tracku/AUDIT_FINDINGS.md `### rev-corr-pmm-freedoc
+// findings`; sidecar kernel/logs/solo-integration/
+// rev-corr-pmm-freedoc.cmd.txt; evidence kernel/logs/
+// rev-corr-pmm-freedoc/; TRACK-U +1 END row
+// | rev-corr-pmm-freedoc |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (rev-corr-pmm-freedoc): this lane's END decl */
+pub mod r_rev_corr_pmm_freedoc;

@@ -1,0 +1,55 @@
+== P1->M pmm.rs delta (doc-only heal):
+diff --git a/kernel/src/mm/pmm.rs b/kernel/src/mm/pmm.rs
+index 685f28cb4..7f8d41b6e 100644
+--- a/kernel/src/mm/pmm.rs
++++ b/kernel/src/mm/pmm.rs
+@@ -1316,9 +1316,15 @@ impl BuddyAllocator {
+     /// `parked_frees`, logged — a named, leak-bounded outcome, never a
+     /// silent skip and never a halt.
+     ///
+-    /// Residual: a free with the right base but the WRONG order is not
+-    /// order-verified (the checks track allocation/membership, not
+-    /// allocation order) — order mismatches remain a caller contract.
++    /// Residual: a free with the right base but the WRONG order IS
++    /// order-verified wherever the detector has decided -- the
++    /// covered arm answers `recorded_order` -> `OrderMismatch`, and
++    /// `degraded_free_gate` checks the extent against the
++    /// `degraded_orders` record (disagree -> `OrderMismatch`,
++    /// unproven -> `Parked`). The unverified posture survives only
++    /// for pre-finalize allocations (`ORDER_UNKNOWN_NIBBLE`, no
++    /// `degraded_orders` record kept): order mismatches remain a
++    /// caller contract for them alone.
+     /// And the leak bound is honest: every parked block is lost until
+     /// reboot; `parked_frees` is the observability channel for it.
+     pub fn free(&mut self, addr: PhysAddr, order: usize) -> Result<(), PmmError> {
+
+== changed-line census: +9 / -3 / non-/// changed: 0
+
+== live Residual paragraph at tip (kernel/src/mm/pmm.rs :1319-1327):
+    /// Residual: a free with the right base but the WRONG order IS
+    /// order-verified wherever the detector has decided -- the
+    /// covered arm answers `recorded_order` -> `OrderMismatch`, and
+    /// `degraded_free_gate` checks the extent against the
+    /// `degraded_orders` record (disagree -> `OrderMismatch`,
+    /// unproven -> `Parked`). The unverified posture survives only
+    /// for pre-finalize allocations (`ORDER_UNKNOWN_NIBBLE`, no
+    /// `degraded_orders` record kept): order mismatches remain a
+    /// caller contract for them alone.
+
+== mechanism sites at tip:
+189:const ORDER_UNKNOWN_NIBBLE: u8 = 0xF;
+196:const MAX_DEGRADED_ORDERS: usize = 256;
+969:    fn recorded_order(&self, ci: usize, addr: u64) -> u8 {
+979:    fn degraded_order_at(&self, addr: u64) -> Option<(u64, usize)> {
+1000:    fn degraded_mark_alloc(&mut self, addr: u64, order: usize) {
+1001:        if self.alloc_map == 0 && !self.detector_disabled {
+1035:    fn degraded_unmark(&mut self, addr: u64) {
+1055:    fn degraded_free_gate(&mut self, addr: u64, order: usize) -> Result<(), PmmError> {
+1063:                self.parked_frees += 1;
+1343:        if self.alloc_map == 0 && !self.detector_disabled {
+1353:                self.parked_frees += 1;
+1378:                if recorded_order != ORDER_UNKNOWN_NIBBLE
+1379:                    && recorded_order as usize != order + 1
+
+== stale wording absent:
+none (healed)

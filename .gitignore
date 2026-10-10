@@ -3704,3 +3704,15 @@ kernel/logs/w13-virtio-rng/**/target/
 # rev-corr-vmx-rip-order sidecar rides kernel/logs/
 # solo-integration/ (bare filename negation)
 !kernel/logs/solo-integration/rev-corr-vmx-rip-order.cmd.txt
+
+# rev-corr-pmm-freedoc evidence dir (the hostile
+# re-verification of the corr-w25-pmm-freedoc merge rides
+# kernel/logs/; braces first for verbatim sibling
+# convention, unbraced twins carry the real negation on git
+# 2.34.1):
+!kernel/logs/rev-corr-pmm-freedoc/**/*.{log,txt}
+!kernel/logs/rev-corr-pmm-freedoc/**/*.log
+!kernel/logs/rev-corr-pmm-freedoc/**/*.txt
+# rev-corr-pmm-freedoc sidecar rides kernel/logs/
+# solo-integration/ (bare filename negation)
+!kernel/logs/solo-integration/rev-corr-pmm-freedoc.cmd.txt

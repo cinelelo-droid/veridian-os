@@ -1,0 +1,19 @@
+own pin module r_rev_corr_pmm_freedoc -- final gate tail:
+
+running 14 tests
+test r_rev_corr_pmm_freedoc::r_rev_corr_pmm_freedoc::lane_surfaces_present ... ok
+test r_rev_corr_pmm_freedoc::r_rev_corr_pmm_freedoc::healed_literal_rederivation ... ok
+test r_rev_corr_pmm_freedoc::r_rev_corr_pmm_freedoc::free_mechanism_rederivation ... ok
+test r_rev_corr_pmm_freedoc::r_rev_corr_pmm_freedoc::defect_flips_via_real_literals ... ok
+test r_rev_corr_pmm_freedoc::r_rev_corr_pmm_freedoc::doc_heal_lands_doc_only ... ok
+test r_rev_corr_pmm_freedoc::r_rev_corr_pmm_freedoc::merge_to_tip_window_disclosed ... ok
+test r_rev_corr_pmm_freedoc::r_rev_corr_pmm_freedoc::window_diff_is_records_only ... ok
+test r_rev_corr_pmm_freedoc::r_rev_corr_pmm_freedoc::merge_identity_and_window ... ok
+test r_rev_corr_pmm_freedoc::r_rev_corr_pmm_freedoc::new_defect_sweep_clean ... ok
+test r_rev_corr_pmm_freedoc::r_rev_corr_pmm_freedoc::rev_corr_bookkeeping_and_ascii ... ok
+test r_rev_corr_pmm_freedoc::r_rev_corr_pmm_freedoc::census_cells_live ... ok
+test r_rev_corr_pmm_freedoc::r_rev_corr_pmm_freedoc::union_junctions_byte_honest ... ok
+test r_rev_corr_pmm_freedoc::r_rev_corr_pmm_freedoc::integrator_edits_disclosed_and_census_honest ... ok
+test r_rev_corr_pmm_freedoc::r_rev_corr_pmm_freedoc::abi_freeze_gate_observed ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 15158 filtered out; finished in 0.68s
