@@ -934,8 +934,11 @@ fn teardown_booted_component(booted: &BootedComponent) {
 /// Every already-spawned component in the `BootSet` unwinds through
 /// the same per-component teardown — the rollback loop lives in
 /// exactly this one place.
+/// F-LD2-4 note (corr-w25-ld2-residues): `pub(crate)` so the
+/// `install_booted_components` refusal arm in `main` can unwind the
+/// armed set it gets back instead of dropping it orphaned.
 #[cfg(all(target_os = "none", feature = "component-manifest"))]
-fn rollback_spawned(set: &BootSet) {
+pub(crate) fn rollback_spawned(set: &BootSet) {
     for booted in set.components.iter() {
         teardown_booted_component(booted);
     }
