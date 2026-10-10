@@ -566,13 +566,13 @@ mod tests {
         let tracker = read_anchor(TRACKER);
         let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
         assert_eq!(
-            rows, 1_223, /* Re-aim (merge-corr-w25-lsr-doccell): 1_221 -> 1_223 */
+            rows, 1_224, /* Re-aim (merge-audit-space-doors): 1_223 -> 1_224 */
             "TRACK-U row census drifted -- Re-aim (corr): +1 corr row"
         );
         let lib = read_anchor(LIB_RS);
         let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
         assert_eq!(
-            decls, 1_437, /* Re-aim (merge-corr-w25-lsr-doccell): 1_435 -> 1_437 */
+            decls, 1_438, /* Re-aim (merge-audit-space-doors): 1_437 -> 1_438 */
             "lib.rs decl census drifted -- Re-aim (corr): +1 corr decl"
         );
         let mut sites = 0usize;
@@ -597,7 +597,7 @@ mod tests {
         // rev pin landings in the merge window (pmm-cdt 8, audit-ipc 3,
         // fix-ipc 7) net +18 defect-fn occurrences over the rev lane base.
         // Re-aim (merge-corr-w25-lsr-doccell): base 1_432 -> 1_437 (corr-w25-lsr-doccell pin landed)
-        assert_eq!(sites, 1_436 + mine, "defect-site census drifted"); /* Re-aim (merge-corr-w25-ipc-doors): base holds 1_436 -- only decls drifted */
+        assert_eq!(sites, 1_444 + mine, "defect-site census drifted"); /* Re-aim (merge-audit-space-doors): base 1_436 -> 1_444 */
         let loc = dir_loc(&repo_root().join("kernel/src"));
         assert_eq!(
             loc, 173_804,

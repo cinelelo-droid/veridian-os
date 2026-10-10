@@ -544,9 +544,18 @@ mod r_corr_w25_ipc_doors {
             Some(my_row.as_str()),
             "corr row must sit pair-adjacent after the rev row"
         );
+        /* Re-aim (merge-audit-space-doors): END decl check rides the
+           successor_admits hatch like the END row check above -- the
+           audit-space-doors lane appended its decl after this lane's. */
+        let last_decl = lib
+            .lines()
+            .rev()
+            .find(|l| l.starts_with("pub mod "))
+            .expect("last decl");
         assert!(
-            lib.trim_end().ends_with(&format!("pub mod {mine};")),
-            "END decl must be {mine}"
+            last_decl.trim() == format!("pub mod {mine};")
+                || successor_admits(last_decl),
+            "END decl must be {mine} or a successor, got {last_decl}"
         );
         assert!(
             lib.contains(&format!("/* Re-aim ({MARK}): this lane's END decl */")),
@@ -592,11 +601,11 @@ mod r_corr_w25_ipc_doors {
         let tracker = read_anchor(TRACKER);
         let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
         // Re-aim (corr-w25-ipc-doors): 1_221 at fork + 1 row.
-        assert_eq!(rows, 1_223, "TRACK-U `| ` row census drifted");
+        assert_eq!(rows, 1_224, "TRACK-U `| ` row census drifted"); /* Re-aim (merge-audit-space-doors): 1_223 -> 1_224 */
         let lib = read_anchor(LIB_RS);
         let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
         // Re-aim (corr-w25-ipc-doors): 1_435 at fork + 1 decl.
-        assert_eq!(decls, 1_437, "pub mod decl census drifted");
+        assert_eq!(decls, 1_438, "pub mod decl census drifted"); /* Re-aim (merge-audit-space-doors): 1_437 -> 1_438 */
         let src_dir = anchor_path("kernel/tests/r01a-host/src");
         let mut sites = 0usize;
         for entry in fs::read_dir(&src_dir).unwrap() {
@@ -614,7 +623,8 @@ mod r_corr_w25_ipc_doors {
         // Re-aim (corr-w25-ipc-doors): fork total 1_438, plus this
         // module's own count which must stay zero.
         assert_eq!(mine, 0, "own pin must carry no defect_ fn sites");
-        assert_eq!(sites, 1_442 + mine, "defect_ site census drifted"); /* Re-aim (merge-corr-w25-ipc-doors): base 1_438 -> 1_442 */
+        assert_eq!(sites, 1_450 + mine, "defect_ site census drifted"); /* Re-aim (merge-audit-space-doors): base 1_442 -> 1_450 */
+        /* Re-aim (merge-corr-w25-ipc-doors): base 1_438 -> 1_442 */
         let loc = dir_loc(&anchor_path("kernel/src"));
         // Re-aim (corr-w25-ipc-doors): 173_804 at fork + 157 lines
         // of heals across scheduler.rs/endpoint.rs/notification.rs.

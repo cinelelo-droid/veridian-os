@@ -367,12 +367,14 @@ mod tests {
             .lines()
             .filter(|l| l.starts_with("| "))
             .count();
-        assert_eq!(rows, 1_223, "TRACK-U row census drifted"); /* Re-aim (merge-corr-w25-lsr-doccell): 1_218 -> 1_223 */
+        assert_eq!(rows, 1_224, "TRACK-U row census drifted"); /* Re-aim (merge-audit-space-doors): 1_223 -> 1_224 */
+        /* Re-aim (merge-corr-w25-lsr-doccell): 1_218 -> 1_223 */
         let decls = read_anchor(LIB_RS)
             .lines()
             .filter(|l| l.starts_with("pub mod "))
             .count();
-        assert_eq!(decls, 1_437, "lib.rs decl census drifted"); /* Re-aim (merge-corr-w25-lsr-doccell): 1_432 -> 1_437 */
+        assert_eq!(decls, 1_438, "lib.rs decl census drifted"); /* Re-aim (merge-audit-space-doors): 1_437 -> 1_438 */
+        /* Re-aim (merge-corr-w25-lsr-doccell): 1_432 -> 1_437 */
         let mut sites = 0usize;
         for e in std::fs::read_dir(anchor_path("kernel/tests/r01a-host/src")).unwrap() {
             let p = e.unwrap().path();
@@ -385,7 +387,7 @@ mod tests {
         }
         let mine = read_anchor(SELF_RS).matches("fn defect_").count();
         // Re-aim (merge-corr-w25-lsr-doccell): base 1_420 -> 1_438 (in-window pin landings)
-        assert_eq!(sites, 1_438 + mine, "defect-site census drifted");
+        assert_eq!(sites, 1_446 + mine, "defect-site census drifted"); /* Re-aim (merge-audit-space-doors): base 1_438 -> 1_446 */
         assert_eq!(dir_loc("kernel/src"), 173_804, "kernel/src dir_loc drifted");
         /* Re-aim (merge-corr-w25-lsr-doccell): 173_581 -> 173_804 */
     }

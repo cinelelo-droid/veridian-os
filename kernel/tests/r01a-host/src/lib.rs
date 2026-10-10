@@ -11695,6 +11695,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_registry2", /* Re-aim (audit-registry-2): this lane's mod admitted sorted */
         "r_audit_sched_smp_timer", /* Re-aim (w25-audit-sched-smp-timer): this lane's pin mod admitted sorted */
         "r_audit_shellsurf", /* Re-aim (audit-shell-surface): this lane's mod admitted sorted */
+        "r_audit_space_doors", /* Re-aim (w25-audit-space-doors): this lane's pin mod admitted sorted */
         "r_audit_tlb_liveness", /* Re-aim (w25-audit-tlb-liveness): this lane's pin mod admitted sorted */
         "r_audit_untyped_retype", /* Re-aim (w25-audit-untyped-retype): this lane's pin mod admitted sorted */
         "r_audit_userlandrt", /* Re-aim (audit-userland-rt): this lane's mod admitted sorted */
@@ -13149,6 +13150,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-shared-1 |",
         "| audit-shell-1 |",
         "| audit-shell-surface |", /* Re-aim (audit-shell-surface): this lane's row admitted sorted */
+        "| audit-space-doors |", /* Re-aim (w25-audit-space-doors): this lane's ledger row admitted sorted */
         "| audit-syscall-1 |",
         "| audit-tcb-1 |",
         "| audit-tlb-liveness |", /* Re-aim (w25-audit-tlb-liveness): this lane's row admitted sorted */
@@ -30707,3 +30709,15 @@ pub mod r_corr_w25_lsr_doccell;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (corr-w25-ipc-doors): this lane's END decl */
 pub mod r_corr_w25_ipc_doors;
+
+// Lane w25-audit-space-doors: record-only deep static audit of
+// the door-facing interior of kernel/src/cap/space.rs at base
+// d298fd2956. Audit doc docs/tracku/AUDIT_SPACE_DOORS.md;
+// findings F-SD-1..6 OPEN in docs/tracku/AUDIT_FINDINGS.md
+// (0c/0M/3m/3n); sidecar kernel/logs/solo-integration/
+// audit-space-doors.cmd.txt; evidence kernel/logs/
+// audit-space-doors/; TRACK-U +1 END row | audit-space-doors |.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (w25-audit-space-doors): this lane's END decl */
+pub mod r_audit_space_doors;
