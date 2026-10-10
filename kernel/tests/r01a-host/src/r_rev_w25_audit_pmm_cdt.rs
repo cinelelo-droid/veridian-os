@@ -480,10 +480,9 @@ mod tests {
             !w.contains("range_managed") && !w.contains("cover_index"),
             "coalesce window has no segment consult (F-PC-3 live)"
         );
-        let fp = p.find("pub fn free(").expect("free drifted");
-        let wf = &p[fp..p.len().min(fp + 3_000)];
+        let w2 = &p[f..p.len().min(f + 1_400)];
         assert!(
-            wf.contains("self.push_free(current_order, current_addr)"),
+            w2.contains("self.push_free(current_order, current_addr)"),
             "straddler publish site"
         );
         // The segment oracle contract the straddler violates.
