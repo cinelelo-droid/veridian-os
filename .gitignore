@@ -3436,3 +3436,13 @@ kernel/logs/w13-virtio-rng/**/target/
 # corr-w25-fix-vmx-worldswitch-rev sidecar rides kernel/logs/
 # solo-integration/ (bare filename negation)
 !kernel/logs/solo-integration/corr-w25-fix-vmx-worldswitch-rev.cmd.txt
+
+# corr-fix-pmm-cdt-rev evidence + sidecar (brace + unbraced twins --
+# git 2.34.1 does not expand {log,txt} here, so both forms ride)
+!kernel/logs/corr-fix-pmm-cdt-rev/**/*.{log,txt}
+!kernel/logs/corr-fix-pmm-cdt-rev/**/*.log
+!kernel/logs/corr-fix-pmm-cdt-rev/**/*.txt
+# corr-fix-pmm-cdt-rev sidecar rides kernel/logs/solo-integration/
+# (not the lane's own dir):
+!kernel/logs/solo-integration/corr-fix-pmm-cdt-rev.cmd.txt
+
