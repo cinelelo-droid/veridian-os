@@ -125,12 +125,30 @@ mod tests {
     /// vCPU's `staged_inject`/`staged_inject_tail` and the Vm latch's
     /// `pending_vector`/`pending_dest`. This is NOT a run execution;
     /// it models one completed delivery epoch so the next commit sees
-    /// post-delivery latch state. Preconditions are asserted first:
-    /// the single known vector must sit on every populated slot's
-    /// staged head and no tail element may exist (no extra FIFO).
-    fn modeled_consume(space: &mut CapabilitySpace, vm_id: u64, expected: u8) {
+    /// post-delivery latch state. Every precondition is asserted before
+    /// any mutation: the single known vector must sit on every
+    /// populated slot's staged head with no tail elements (no extra
+    /// FIFO), the Vm latch must carry that same vector with NO latched
+    /// destination, and `hint` names the surviving `inject_dest` the
+    /// caller expects (the preserve/threshold callers pass the kicked
+    /// slot the <32 commit must not have eaten).
+    fn modeled_consume(space: &mut CapabilitySpace, vm_id: u64, expected: u8, hint: Option<usize>) {
         let vcpu_ids: Vec<u64> = {
             let vm = space.vm_object(vm_id).expect("vm");
+            assert_eq!(
+                vm.irq_injection.pending_vector,
+                Some(expected),
+                "modeled consume precondition: pending_vector must be the delivered vector"
+            );
+            assert_eq!(
+                vm.irq_injection.pending_dest, None,
+                "modeled consume precondition: <32 commit latches no destination"
+            );
+            assert_eq!(
+                vm.inject_dest(),
+                hint,
+                "modeled consume precondition: surviving designation"
+            );
             vm.vcpu_table.iter().flatten().copied().collect()
         };
         assert!(
@@ -197,8 +215,10 @@ mod tests {
         assert_eq!(vcpu_staged(&mut space, vm_id, 0).0, Some(6));
         assert_eq!(vcpu_staged(&mut space, vm_id, 1).0, Some(6));
 
-        // Modeled consume of the delivered exception epoch.
-        modeled_consume(&mut space, vm_id, 6);
+        // Modeled consume of the delivered exception epoch: asserts the
+        // latch carries 6 with no destination and the designation still
+        // lives, then clears the same cells the run arm clears.
+        modeled_consume(&mut space, vm_id, 6, Some(1));
         assert_eq!(space.vm_object(vm_id).unwrap().inject_dest(), Some(1));
 
         // The next >=32 commit stages ONLY the designated slot and
@@ -321,7 +341,7 @@ mod tests {
         let vm = space.vm_object(vm_id).unwrap();
         assert_eq!(vm.irq_injection.pending_dest, None);
         assert_eq!(vm.inject_dest(), Some(1), "31 must preserve the hint");
-        modeled_consume(&mut space, vm_id, 31);
+        modeled_consume(&mut space, vm_id, 31, Some(1));
 
         // Vector 32 -- the smallest >=32 class value -- consumes it
         // and stages only the designated slot.
