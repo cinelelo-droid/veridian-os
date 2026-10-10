@@ -3920,10 +3920,10 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/rev-corr-affinity-wake/**/*.txt
 !kernel/logs/solo-integration/rev-corr-affinity-wake.cmd.txt
 
-# corr-w25-syscall-boundary: lane evidence + sidecar must stay
-# tracked (production corrective lane; git 2.34.1 needs the
+# rev-corr-ld2-residues: lane evidence + sidecar must stay
+# tracked (rev lane; git 2.34.1 needs the
 # unbraced twins -- the brace form does not expand).
-!kernel/logs/corr-w25-syscall-boundary/**/*.{log,txt}
-!kernel/logs/corr-w25-syscall-boundary/**/*.log
-!kernel/logs/corr-w25-syscall-boundary/**/*.txt
-!kernel/logs/solo-integration/corr-syscall-boundary.cmd.txt
+!kernel/logs/rev-corr-ld2-residues/**/*.{log,txt}
+!kernel/logs/rev-corr-ld2-residues/**/*.log
+!kernel/logs/rev-corr-ld2-residues/**/*.txt
+!kernel/logs/solo-integration/rev-corr-ld2-residues.cmd.txt

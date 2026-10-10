@@ -1,0 +1,9 @@
+=== dir_loc recounts (nl + 1 per unterminated tail, .rs only, lossy) ===
+a31b80b39e7a3d80f65b352caf2df994f93df392 kernel/src = 175319
+a31b80b39e7a3d80f65b352caf2df994f93df392 kernel/src/loader = 1300
+a31b80b39e7a3d80f65b352caf2df994f93df392 kernel/src/component = 18509
+a31b80b39e7a3d80f65b352caf2df994f93df392 kernel/src/arch = 21661
+b28d9e34f9a97c3857c7d9b394f1719a72c9afd0 kernel/src = 175459
+b28d9e34f9a97c3857c7d9b394f1719a72c9afd0 kernel/src/loader = 1300
+b28d9e34f9a97c3857c7d9b394f1719a72c9afd0 kernel/src/component = 18509
+b28d9e34f9a97c3857c7d9b394f1719a72c9afd0 kernel/src/arch = 21661

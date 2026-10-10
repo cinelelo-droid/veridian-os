@@ -1,0 +1,37 @@
+=== F-LD2-2 heal literals LIVE at tip (kernel/src/loader/elf.rs) ===
+52:const USER_SPACE_LIMIT: u64 = USER_CANONICAL_TOP + 1;
+54:/// F-LD2-2: the user-VA floor -- `[0, MIN_USER_VA)` is the low guard
+59:const MIN_USER_VA: u64 = 0x400000;
+281:            if start_vaddr < MIN_USER_VA {
+285:            if start_vaddr >= USER_SPACE_LIMIT {
+291:            if end_vaddr > USER_SPACE_LIMIT {
+463:    // MIN_USER_VA lands in the unmapped NULL band even when it sits
+466:    if header.e_entry < MIN_USER_VA {
+470:    if header.e_entry >= USER_SPACE_LIMIT {
+
+=== F-LD2-4 heal literals LIVE at tip ===
+kernel/src/main.rs:1945:                                            crate::component::consumer::rollback_spawned(
+kernel/src/component/consumer.rs:154:    if registry.is_some() {
+kernel/src/component/consumer.rs:155:        return Err(set);
+kernel/src/component/consumer.rs:157:    *registry = Some(set);
+kernel/src/component/consumer.rs:911:fn teardown_booted_component(booted: &BootedComponent) {
+kernel/src/component/consumer.rs:941:pub(crate) fn rollback_spawned(set: &BootSet) {
+kernel/src/component/consumer.rs:1126:                    rollback_spawned(&set);
+kernel/src/component/consumer.rs:1131:                rollback_spawned(&set);
+
+=== F-LD2-5 heal literals LIVE at tip (kernel/src/component/ustar.rs) ===
+            // F-LD2-5: the ustar prefix field `header[345..500]` joins
+            // the match gate -- a member stored as `sub/<name>` carries
+            // the directory in the prefix field, so it must not alias
+            // (or duplicate-count against) a bare `<name>` lookup;
+            // only a prefix-free member is a top-level match.
+            let prefix_len = header[345..500]
+                .iter()
+                .position(|&b| b == 0)
+                .unwrap_or(155);
+            if &header[0..name_len] == name.as_bytes() {
+                if prefix_len == 0 {
+                    if found.is_some() {
+                        return None;
+                    }
+                    found = Some(&archive[data_off..data_end]);

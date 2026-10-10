@@ -12227,6 +12227,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_corr_ipc_pairing", /* Re-aim (rev-corr-ipc-pairing): corr-review pin mod admitted sorted */
         "r_rev_corr_io_amd", /* Re-aim (rev-corr-io-amd): corr-review pin mod admitted sorted */
         "r_rev_corr_ld2_bootinfo", /* Re-aim (rev-corr-ld2-bootinfo): corr-review pin mod admitted sorted */
+        "r_rev_corr_ld2_residues", /* Re-aim (rev-corr-ld2-residues): corr-review pin mod admitted sorted */
         "r_rev_corr_lsr_doccell", /* Re-aim (rev-corr-lsr-doccell): corr-review pin mod admitted sorted */
         "r_rev_corr_lsr_rev1", /* Re-aim (rev-corr-lsr-rev1): corr-review pin mod admitted sorted */
         "r_rev_corr_pmm_cdt", /* Re-aim (rev-corr-pmm-cdt): corr-review pin mod admitted sorted */
@@ -13224,6 +13225,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-w25-loader |", /* Re-aim (audit-w25-loader): this lane's ledger row admitted sorted */
         "| corr-w25-ld2-bootinfo |", /* Re-aim (corr-w25-ld2-bootinfo): corr ledger row admitted pair-adjacent to the audit row */
         "| corr-w25-ld2-residues |", /* Re-aim (corr-w25-ld2-residues): corr ledger row admitted pair-adjacent to the audit row */
+        "| rev-corr-ld2-residues |", /* Re-aim (rev-corr-ld2-residues): corr-review ledger row admitted pair-adjacent to the corr row */
         "| rev-corr-ld2-bootinfo |", /* Re-aim (rev-corr-ld2-bootinfo): corr-review ledger row admitted pair-adjacent to the corr row */
         "| audit-w25-sched |", /* Re-aim (audit-w25-sched): this lane's ledger row admitted sorted */
         "| rev-audit-sched |", /* Re-aim (rev-audit-sched): rev-of-audit ledger row admitted pair-adjacent to the audit row */
@@ -31385,18 +31387,19 @@ pub mod r_corr_w25_u31r1_records;
 /* Re-aim (rev-corr-affinity-wake): this lane's END decl */
 pub mod r_rev_corr_affinity_wake;
 
-// Lane corr-w25-syscall-boundary: corrective leg healing
-// F-SB2-1 + F-SB2-4 + F-SB2-3 (w25-audit-syscall-boundary2 OPEN
-// findings; F-SB2-2 stays OPEN for its own phase) on
-// kernel/src/syscall/abi.rs only -- reap same_entry gains
-// `entry.msi == bound.msi` + the Option-mapped handler
-// (cdt_node, cdt_gen) edge tuple; both vector frees gate on
-// the release verdict; ORPHANED_MSI_ROUTES docs name the
-// thread-side evict sweep. Review doc
-// docs/tracku/CORR_W25_SYSCALL_BOUNDARY.md; sidecar
-// kernel/logs/solo-integration/corr-syscall-boundary.cmd.txt;
-// evidence kernel/logs/corr-w25-syscall-boundary/; TRACK-U +1
-// END row | corr-w25-syscall-boundary |. Decl at END -- every
-// prior END-reaching reader carries the successor_admits hatch.
-/* Re-aim (corr-w25-syscall-boundary): this lane's END decl */
-pub mod r_corr_w25_syscall_boundary;
+// Lane rev-corr-ld2-residues: RECORD-ONLY hostile
+// re-verification of the corr-w25-ld2-residues merge
+// a31b80b39 (PR #849; parents 7926c02b4 / 26b362ac5;
+// merge-base bed02437b), reviewed at fused tip b28d9e34f.
+// VERDICT: SOUND -- 0c/0M/0m/0n, zero findings minted:
+// F-LD2-2/4/5 heals re-derived real (MIN_USER_VA floor on
+// both gates, rollback_spawned unwind in the refusal arm,
+// ustar prefix gate), unions keep-both, markers empty.
+// Rev doc docs/tracku/reviews/rev-corr-ld2-residues.md;
+// sidecar kernel/logs/solo-integration/rev-corr-ld2-residues.cmd.txt;
+// evidence kernel/logs/rev-corr-ld2-residues/; TRACK-U +1
+// END row | rev-corr-ld2-residues |. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (rev-corr-ld2-residues): this lane's END decl */
+pub mod r_rev_corr_ld2_residues;
