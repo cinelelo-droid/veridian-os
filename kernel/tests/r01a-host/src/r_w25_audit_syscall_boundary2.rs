@@ -169,10 +169,13 @@ mod tests {
     /// is only a `(DeviceId, u32)` tag -- the same live claim can re-mint
     /// a binding after the dead one's teardown, so `entry.claim ==
     /// bound.claim` cannot close the ABA. `handler` IS generational: it
-    /// stores the bound Interrupt `Capability` (cdt_node + cdt_gen), and
-    /// a re-mint lands on a fresh CDT node, so `entry.handler ==
-    /// bound.handler` (or an equivalent cdt-node/gen leg) distinguishes
-    /// A' from A on INTx where `msi == None` on both sides.
+    /// stores the bound Interrupt `Capability` -- `cdt_node` + `cdt_gen`
+    /// -- and a re-mint lands on a fresh CDT node, so comparing the
+    /// Option-mapped `(cdt_node, cdt_gen)` tuple distinguishes A' from A
+    /// on INTx where `msi == None` on both sides. (`Capability` derives
+    /// `Clone` only -- no `PartialEq`, so `entry.handler ==
+    /// bound.handler` cannot be the comparator; the heal must name the
+    /// edge tuple.)
     #[test]
     fn defect_sb2_1_reap_evict_lacks_route_identity() {
         let s = read_anchor(SYSCALL_ABI);
@@ -194,15 +197,17 @@ mod tests {
             "F-SB2-1 healed: the reap evict predicate carries the msi comparator clause"
         );
         // INTx residual: claim is a non-generational (DeviceId,u32) tag;
-        // only the handler edge (a Capability: cdt_node+cdt_gen, fresh
-        // CDT node per re-mint) discriminates a re-minted binding.
-        let handler_identity = stripped.contains("entry.handler == bound.handler")
-            || (stripped.contains("handler")
-                && stripped.contains("cdt_node")
-                && stripped.matches("cdt_gen").count() >= 2);
+        // only the handler EDGE tuple discriminates a re-minted binding.
+        // `Capability` has no `PartialEq`, so the healed comparator is a
+        // `(cdt_node, cdt_gen)`-legged handler compare -- the baseline
+        // predicate already spends two cdt_node + two cdt_gen on the
+        // notification leg, so a handler leg lifts each count to >=3.
+        let handler_identity = stripped.contains("handler")
+            && stripped.matches("cdt_node").count() >= 3
+            && stripped.matches("cdt_gen").count() >= 3;
         assert!(
             handler_identity,
-            "F-SB2-1 healed: the predicate pins the handler edge identity (claim-only cannot close the INTx ABA)"
+            "F-SB2-1 healed: the predicate pins the handler edge tuple (cdt_node,cdt_gen); claim-only cannot close the INTx ABA"
         );
     }
 
@@ -639,14 +644,21 @@ mod tests {
     /// Amendment window (post-LANE_HEAD own commits): every file the
     /// lane authored after the frozen window stays inside the same
     /// records allowlist -- walked first-parent so merged upstream
-    /// commits and union merges are excluded by construction.
+    /// commits and union merges are excluded by construction, and the
+    /// range endpoint is a LITERAL SHA (never HEAD/a moving range, so
+    /// future integration merges cannot incriminate upstream product
+    /// commits here). The endpoint is the r2/r3 content commit; the
+    /// pin-marker and evidence commits that ride above it are the same
+    /// records allowlist by construction and are named in the doc.
     /// Amendment commit SHAs pinned literally below must exist.
+    const AMEND_END: &str = "b9167d10903de03f8c1673aad20f8afb95ca578a";
     #[test]
     fn amendment_window_is_records_only() {
         let root = repo_root();
         for sha in [
             "6482d40121feeda815377775963dd8e0bf867f1c", // amendment r1 (pin re-aims, F-SB2-4 mint, coverage matrix)
             "59364b68ceaba9230bd3ecd1d1b2d632a3608d69", // verdict needle + evidence refresh
+            "b9167d10903de03f8c1673aad20f8afb95ca578a", // amendment r2/r3 (endpoint literal)
             "9e563c4132cc6b34d95e956d4152994c27b11f8a", // merge wave1/integration a83fd6f65 (unions)
             "80a5119fe18aa1174191d500394e7975035a8f41", // merge wave1/integration 799ba63ef (unions)
         ] {
@@ -668,7 +680,7 @@ mod tests {
                 "--no-merges",
                 "--name-only",
                 "--format=",
-                &format!("{LANE_HEAD}..HEAD"),
+                &format!("{LANE_HEAD}..{AMEND_END}"),
             ])
             .current_dir(&root)
             .output()

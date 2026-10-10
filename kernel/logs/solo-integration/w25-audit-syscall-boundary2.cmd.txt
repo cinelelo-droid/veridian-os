@@ -84,8 +84,16 @@ gate 3 re-run: bash tools/check-abi-freeze.sh ->
 oracle git_view_pr: Mergeable (no conflicts) after merge 9e563c413.
 Post-push run: all 18 checks failed incl. host-suite/freeze-guard/abi-freeze/check(*). Job logs unavailable via tool (BlobNotFound on every job id) -- cause not provable.
 Local disproof of lane causation where checkable:
-  kernel/src + shared/src + libveridian byte-identical to base tip a83fd6f65 (git diff empty) -> check (veridian-kernel,*) cannot be lane-induced
+  kernel/src + shared/src + libveridian byte-identical to base tip a83fd6f65 (git diff empty) -> production unchanged; local compile+suite+abi-freeze valid; no CI root-cause proof available (logs BlobNotFound)
   host pin suite compiled + ran: 10 pass / 4 expected-red on this head -> lib.rs union resolution is syntactically + semantically sound
   tools/check-abi-freeze.sh PASS on this head (exit 0)
 Siblings #838/#839/#842 show only tcg-boot-smoke failed (their runs predate this run); tcg-boot-smoke fails identically on the base PR itself.
 Pattern (every job in one run) + zero logs points at run-level/infra failure, disclosed unproven; re-trigger by a maintainer would settle it.
+
+--- amendment r4 precisions (integrator review) ---
+SB2-1: `entry.handler == bound.handler` impossible -- `Capability` derives Clone only (capability.rs:385, no PartialEq); pin/doc now require the Option-mapped `(cdt_node,cdt_gen)` edge tuple on `handler` (>=3 cdt_node/cdt_gen legs vs 2 notification legs). claim=(DeviceId,u32) stays proven-insufficient.
+Lock map corrected to guard lifetimes: BOUND->MSI_VECTORS ONLY reap :1558 (claim free :1470 post-drop, drain :1182 out-of-hold); BOUND->IOAPIC_LOCK via bind registry_hold -> configure_irq_shaped (mod.rs:5134 / ioapic.rs:149-185); masks :1413/:1477 post-drop; BOUND->SMOKE_MANAGER via in-hold release_msi_route :1557.
+amendment_window endpoint now LITERAL LANE_HEAD..b9167d109 (no HEAD/range dynamics); pin-marker+evidence commits above it named in doc, same records allowlist.
+.gitignore union: zero CONTENT lines lost vs either parent (blank/marker bytes only).
+CI 18/18 on fd143f698: production unchanged + local gates valid; root cause unverified (logs BlobNotFound systemic); #842 baseline shows only tcg-boot-smoke so ambient-dismiss not claimed.
+Paired full --lib: detached worktrees /tmp/veridian-head-fd143f698 + /tmp/veridian-base-a83fd6f65, recipe RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<iso> cargo test --lib (no filter); failed-set delta registered below when complete.
