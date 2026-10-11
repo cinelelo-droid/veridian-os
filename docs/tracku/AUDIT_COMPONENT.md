@@ -78,12 +78,12 @@ arm (`BOOTED_COMPONENT_REGISTRY` appears inside
 
 ### F-CMP-3 (n) -- ustar header checksum + pax headers unhandled
 
-`find_file` gates on the ustar magic only (ustar.rs:56-58
+`find_file` gates on the ustar magic only (ustar.rs:127-136
 `header[257..263] != USTAR_MAGIC`); the POSIX header checksum field
 (bytes 148-156) is never consulted, so a corrupted/garbage header
 field that preserves the magic is trusted as written. Typeflags
 'x'/'g' (pax extended headers) are skipped as non-files
-(:121-125): a member whose true name lives in a pax extension
+(:145-192): a member whose true name lives in a pax extension
 binds under its truncated 100-byte `header[0..100]` name -- a
 name-mangling divergence reachable on attacker-adjacent initramfs
 bytes. Contained downstream (pin-hash gates executable identity;
@@ -92,6 +92,12 @@ collection parse bounds the manifest), hence n.
 Healed shape: the checksum field is verified (`header[148` or
 `checksum` appears in `find_file`), or pax members are refused
 explicitly.
+
+<!-- Re-aim (corr-w25-acrev): F-AC-REV-1 -- this section's cites
+were re-pointed to the healed live positions: the magic gate +
+POSIX checksum consult at ustar.rs:127-136, the typeflag dispatch
+(pax 'x'/'g' consumed via `pax_path_override`) + member binding +
+advance loop at ustar.rs:145-192. -->
 
 ### F-CMP-4 (n) -- BootSet has no Drop guard
 
@@ -110,15 +116,21 @@ install/rollback).
 ### F-CMP-5 (n) -- diagnostic-class drift at two new sites
 
 `validate_component_count(0)` returns `ManifestTruncated`
-(validator.rs:159-162) for a structurally complete empty manifest --
+(validator.rs:167-170) for a structurally complete empty manifest --
 the wrong class (the arm is production-dead anyway: collection.rs:55
 rejects `count == 0` as `CountOverflow` first). A 4-5 byte frame is
-refused `BadMagic` rather than a truncation class (collection.rs:96-97
+refused `BadMagic` rather than a truncation class (collection.rs:103-108
 `bytes.len() < 6 || bytes[0..4] != MANIFEST_MAGIC`). Same F-CP-3
 diagnostic-flattening class at sites the parser lane did not cover.
 
 Healed shape: the count==0 arm is removed or reclassed, and the
 short-frame arm reports a truncation class.
+
+<!-- Re-aim (corr-w25-acrev): F-AC-REV-1 -- this section's cites
+were re-pointed to the healed live positions: the count==0 arm at
+validator.rs:167-170, the split frame gate (`bytes.len() < 6` ->
+`ManifestTruncated` ahead of the magic compare -> `BadMagic`) at
+collection.rs:103-108. -->
 
 ## Honest negatives (verified, not findings)
 

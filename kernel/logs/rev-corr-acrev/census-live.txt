@@ -1,0 +1,12 @@
+=== live census at fork HEAD ===
+12e6bcd7c358806a4dc894be0540974b9dd9e613
+TRACK-U | rows:
+1272
+lib.rs pub mod decls:
+1486
+fn defect_ sites:
+1664
+kernel/src dir_loc (.rs: wc -l +1 iff non-empty w/o trailing nl):
+175763
+kernel/src/arch dir_loc:
+21661

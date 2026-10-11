@@ -278,3 +278,26 @@ census reds.
 - marker scan `^(<{7}|>{7}|\|{7})` empty over the reviewed window
   diff and this lane's authored files
 - US-ASCII on all authored files
+
+## Corrective addendum (corr-w25-acrev)
+
+Corrective records lane `corr-w25-acrev` at `wave1-integration`
+tip `3f52ba61b` closed all three minted findings; the armed pins
+`defect_n_acrev1_stale_site_cites`,
+`defect_n_acrev2_reaim_comment_misattribution`, and
+`defect_n_acrev3_pin_heal_coverage_gap` flip green via real
+record edits.
+Per-finding closures:
+
+| ID | Heal | Status |
+|----|------|--------|
+| F-AC-REV-1 | CLOSED | The stale site cites were re-derived live and re-pointed: F-CMP-3's ledger Site cell + audit doc cites + sites receipt now read `ustar.rs:127-136` (magic gate + POSIX checksum consult `header[148..156]`) + `:145-192` (typeflag dispatch: pax 'x'/'g' consumed via `pax_path_override`, '0' member gate, member_name binding, advance loop) and `validator.rs:167-170` + `collection.rs:103-108` (split frame gate `bytes.len() < 6` -> `ManifestTruncated` ahead of the magic compare -> `BadMagic`) -- the corr-w25-component heal had moved the sites past the positions this review verified at its own fork; each healed cell carries an in-place `Re-aim (corr-w25-acrev)` tag. |
+| F-AC-REV-2 | CLOSED | The three census re-aim comments in `r_audit_component.rs` corrected to the honest +1/+1/+1 fused delta via rev-corr-sched-nits alone (rev-corr-ld2-residues already sat inside pinned base f36095297; corr-w25-sched-nits' END rewrite was the net-0 F-SN-REV-1 cure); the constants 1_264/1_478/1_630 verified byte-exact, kept verbatim. |
+| F-AC-REV-3 | CLOSED | `defect_cmp_3_ustar_checksum_pax` now also discharges on an explicit pax consult (`b'x'`/`pax_path_override`) so a literal-preserving pax refusal flips it; `defect_cmp_5_diagnostic_class_drift` extended to consult COLLECTION's split gate (`if bytes.len() < 6` -> `ManifestError::ManifestTruncated` ahead of `bytes[0..4] != MANIFEST_MAGIC` -> `BadMagic`). Both green via real landed literals. |
+
+Discipline kept: zero `kernel/src` edits; finding texts verbatim;
+`r_rev_audit_component.rs` and every other frozen pin untouched.
+Corr doc `docs/tracku/CORR_W25_ACREV.md`; pin
+`kernel/tests/r01a-host/src/r_corr_w25_acrev.rs`; sidecar
+`kernel/logs/solo-integration/corr-acrev.cmd.txt`; evidence
+`kernel/logs/corr-w25-acrev/`.

@@ -1,0 +1,57 @@
+TIMESTAMP: 2026-10-11T08:20:00Z (UTC)
+LANE: corr-cvrev -- corrective records leg closing F-CV-REV-1
+BASE: wave1-integration tip b2d2c0c808ddc1a3e10a0d24abb37598de0b3385
+  (integrator re-aim for #865/#866 successors on top of merge
+  9fac81416 = PR #867 rev-corr-virtio)
+CONTENT COMMIT: 234a022336431f9ca5d8cc167b54aa2709f6f056 (LANE_HEAD)
+SCOPE: heal F-CV-REV-1 (n) -- r_audit_virtio.rs census re-aim
+  comment claimed "+10 defect sites fused" -- honest
+  decomposition +9 fused unreaimed at lane fork + 1 self-authored
+  (the comment's own backticked `fn defect_` needle, occurrences
+  7 -> 8). Comment-only heal: needle KEPT (count stays 8),
+  constant 1_654 byte-exact, every defect_vio_* body verbatim.
+
+GATES
+  $ cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+      cargo test --manifest-path \
+      /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml \
+      --lib r_corr_cvrev
+    -> 6 green (healed_comment_honest + armed_pin_flips_via_heal +
+       corr_window_scope + ledger_wants + live_census_cells +
+       corr_bookkeeping)
+  $ cargo test --lib r_rev_corr_virtio
+    -> 10 green + defect_n_cvrev1 GREEN via the real literal +
+       2 expected reds: census_cells_live_at_tip (+1/+1
+       successor-admit drift from this lane's own END row/decl --
+       integrator re-aim class) + lane_records_admitted (armed-side
+       "| OPEN |" want on F-CV-REV-1 born-red by design after the
+       flip, same class as the F-AC-REV-* OPEN wants in
+       r_rev_audit_component).
+  $ cargo test --lib r_audit_virtio
+    -> 20 passed / 2 failed -- defect_vio1..6 all GREEN;
+       census_re_derived_at_pin_point red by the disclosed
+       post-freeze fusion drift (ambient; identical class to the
+       reviewed lane's own receipt) +
+       r_audit_virtio_dev::lexical_recount_matches_doc red
+       (61_927 vs 60_771, pre-existing, zero window bytes).
+  $ bash tools/check-abi-freeze.sh -> PASS (frozen surface
+    identical to committed manifest; no manifest-touching commits)
+  $ rustfmt --edition 2021 kernel/tests/r01a-host/src/r_corr_cvrev.rs -> clean
+  $ marker scan "^(<{7}|>{7}|={7}|\|{7})" on the lane window diff +
+    authored surfaces -> 0
+  $ US-ASCII on authored files -> 0 non-ASCII bytes (shared
+    carriers carry pre-existing non-ASCII; authored cells
+    line-level ASCII clean)
+
+DISCIPLINE
+  Frozen surfaces verbatim: r_rev_corr_virtio.rs and every other
+  pin untouched, finding texts verbatim, zero kernel/src bytes.
+  Window = the records commit only (audit-pin comment block +
+  ledger row flip + TRACK-U END row + lib.rs x3 admits +
+  .gitignore block + corr doc + review-doc addendum + own pin).
+
+RESIDUALS
+  none -- F-CV-REV-1 | corr-cvrev | MERGED |; the two rev-pin
+  reds are disclosed successor-admit / armed-side-cell classes,
+  not lane defects.
