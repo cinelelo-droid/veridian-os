@@ -12229,6 +12229,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (rev2-corr-echo-gate-defaults): re-review pin file admitted sorted.
         "r_rev2_corr_echo_gate_defaults",
         "r_rev_audit_arch", /* Re-aim (rev-audit-arch): rev-of-audit pin mod admitted sorted */
+        "r_rev_audit_cap2", /* Re-aim (rev-audit-cap2): rev-of-audit pin mod admitted sorted */
         "r_rev_audit_component", /* Re-aim (rev-audit-component): rev-of-audit pin mod admitted sorted */
         "r_rev_audit_ipc_threads", /* Re-aim (rev-audit-ipc-threads): rev-of-audit pin mod admitted sorted */
         "r_rev_audit_platform", /* Re-aim (rev-audit-platform): rev-of-audit pin mod admitted sorted */
@@ -13974,6 +13975,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-audit-arch |", /* Re-aim (rev-audit-arch): review ledger row admitted post-chain after the corr row */
         "| corr-w25-cap2 |", /* Re-aim (corr-w25-cap2): corr ledger row admitted pair-adjacent to the audit row */
         "| rev-corr-arch |", /* Re-aim (rev-corr-arch): corr-review ledger row admitted post-chain at the arch-chain segment end */
+        "| rev-audit-cap2 |", /* Re-aim (rev-audit-cap2): review ledger row admitted post-chain at the chain segment end (rev-corr-cap2 not yet landed -- END seat) */
         "| w25-audit-capspace |", /* Re-aim (w25-audit-capspace): this lane's ledger row admitted sorted */
         "| w25-audit-loader |", /* Re-aim (w25-audit-loader): this lane's ledger row admitted sorted */
         "| w25-audit-mega2 |", /* Re-aim (w25-audit-mega2): this lane's ledger row admitted sorted */
@@ -31809,18 +31811,26 @@ pub mod r_corr_w25_cap2;
 // carries the successor_admits hatch.
 /* Re-aim (rev-corr-arch): this lane's END decl */
 pub mod r_rev_corr_arch;
-// Lane corr-w25-syscall-boundary: corrective leg healing
-// F-SB2-1 + F-SB2-4 + F-SB2-3 (w25-audit-syscall-boundary2 OPEN
-// findings; F-SB2-2 stays OPEN for its own phase) on
-// kernel/src/syscall/abi.rs only -- reap same_entry gains
-// `entry.msi == bound.msi` + the Option-mapped handler
-// (cdt_node, cdt_gen) edge tuple; both vector frees gate on
-// the release verdict; ORPHANED_MSI_ROUTES docs name the
-// thread-side evict sweep. Review doc
-// docs/tracku/CORR_W25_SYSCALL_BOUNDARY.md; sidecar
-// kernel/logs/solo-integration/corr-syscall-boundary.cmd.txt;
-// evidence kernel/logs/corr-w25-syscall-boundary/; TRACK-U +1
-// END row | corr-w25-syscall-boundary |. Decl at END -- every
-// prior END-reaching reader carries the successor_admits hatch.
-/* Re-aim (corr-w25-syscall-boundary): this lane's END decl */
-pub mod r_corr_w25_syscall_boundary;
+
+// Lane rev-audit-cap2: RECORD-ONLY hostile re-verification of the
+// w25-audit-cap2 merge (PR #876, merge 36f352764) at fused tip
+// b299b6275 (PR #880). Merge identity byte-clean; both F-CAP2
+// defect texts re-derived REAL on the pre-heal blob; both heals
+// byte-real live; both armed pins fn-verbatim lane->merge->tip and
+// GREEN via real literals; union keep-both zero-drop on the four
+// junctions both directions; census recounts exact at merge
+// (1_282/1_496/1_690/175_826/21_661) and fork (1_286/1_500/1_692/
+// 176_005/21_725). Two findings minted: F-A2R-REV-1 (n) -- the #880
+// re-aim wave skipped the cap2-era census cells (six pins live-red
+// on the stale 1_285/1_499/1_691 triple) and F-A2R-REV-2 (n) -- the
+// #879 union tail-glue re-seated the F-CAP2 rows inside the
+// rev-audit-arch table, orphaning the cap2 section header.
+// Doc docs/tracku/reviews/rev-audit-cap2.md; evidence
+// kernel/logs/rev-audit-cap2/; sidecar
+// kernel/logs/solo-integration/rev-audit-cap2.cmd.txt; TRACK-U
+// +1 END row | rev-audit-cap2 | seated post-chain at the chain
+// segment end (rev-corr-cap2 not yet landed -- END seat).
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (rev-audit-cap2): this lane's END decl */
+pub mod r_rev_audit_cap2;

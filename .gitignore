@@ -4106,9 +4106,8 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/rev-corr-arch/**/*.log
 !kernel/logs/rev-corr-arch/**/*.txt
 !kernel/logs/solo-integration/rev-corr-arch.cmd.txt
-# corr-w25-syscall-boundary: lane evidence + sidecar must stay
-# tracked (production corrective lane; git 2.34.1 needs the
-!kernel/logs/corr-w25-syscall-boundary/**/*.{log,txt}
-!kernel/logs/corr-w25-syscall-boundary/**/*.log
-!kernel/logs/corr-w25-syscall-boundary/**/*.txt
-!kernel/logs/solo-integration/corr-syscall-boundary.cmd.txt
+# rev-audit-cap2: lane evidence + sidecar must stay
+!kernel/logs/rev-audit-cap2/**/*.{log,txt}
+!kernel/logs/rev-audit-cap2/**/*.log
+!kernel/logs/rev-audit-cap2/**/*.txt
+!kernel/logs/solo-integration/rev-audit-cap2.cmd.txt
