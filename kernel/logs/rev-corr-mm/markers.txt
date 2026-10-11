@@ -1,0 +1,20 @@
+== marker scan: added col-0 markers in merge diff 17eb2f7e7..505584e2c
+  none
+== git diff --check 17eb2f7e7 505584e2c (excluding kernel/logs verbatim receipts)
+  clean
+== stray ====== provenance (col-0, junction files)
+  .gitignore ====== line no: 4126:======
+  AUDIT_FINDINGS ====== line no: 992:======
+1
+0
+0
+
+== birth: merge 17eb2f7e7 diff adds +====== on both files
+18:+======
+  .gitignore: born at 17eb2f7e7
+9:+======
+  AUDIT_FINDINGS: born at 17eb2f7e7
+== not added by THIS merge (17eb2f7e7..505584e2c):
+0
+  0 adds -- carried verbatim
+== current sites: .gitignore:4126 AUDIT_FINDINGS.md:992
