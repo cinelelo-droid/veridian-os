@@ -255,7 +255,7 @@ mod tests {
         assert!(dir.contains("device.interrupt_source_synthetic()"));
         assert!(dir.contains("IrqNotDeclared"));
         // The claim-mint path mints Interrupt only from authored
-        // LegacyIsaLine irq_sources — the fabricated field cannot
+        // LegacyIsaLine irq_sources -- the fabricated field cannot
         // mint a cap; the bound named in the report holds.
         assert!(cs.contains("for source in resources.irq_sources()"));
         assert!(cs.contains("InterruptSource::LegacyIsaLine { line }"));
@@ -607,10 +607,11 @@ mod tests {
         // (unverified) primary — the F-PLAT-1-2 invariant applied
         // to the third declared-source consumer.
         assert!(dir.contains("interrupt_source_synthetic()"));
-        // Re-aim (a-plat-corr): the check also refuses a synthetic
+        // Re-aim (corr-w25-platform): F-PLT-2 widened the declared set --
+        // deliver_irq now scans non-synthetic `irq_sources()` entries.
         assert!(
-            !dir.contains("irq_sources"),
-            "deliver_irq now scans irq_sources — pin re-aim needed"
+            dir.contains("irq_sources"),
+            "deliver_irq no longer scans irq_sources -- heal regressed"
         );
         let st = read_anchor(SELFTEST);
         assert!(count_occurrences(&st, "deliver_mmio(") >= 2);

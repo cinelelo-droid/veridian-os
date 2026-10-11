@@ -155,9 +155,12 @@ fn lexical_spine_recount() {
     // boundary files plus the whole platform tree.
     let spine: usize = SCOPE.iter().map(|p| wc_loc(&scope_text(p))).sum();
     assert_eq!(SCOPE.len(), 13);
-    assert_eq!(spine, 7_146, "spine census drifted");
+    // Re-aim (corr-w25-platform): heals grew broker.rs, error.rs and
+    // ownership.rs -- live spine re-derived post-heal.
+    assert_eq!(spine, 7_202, "spine census drifted");
     let platform = dir_loc(&repo_root().join("kernel/src/platform"));
-    assert_eq!(platform, 42_794, "platform dir_loc census drifted");
+    // Re-aim (corr-w25-platform): live platform dir_loc post-heal.
+    assert_eq!(platform, 42_850, "platform dir_loc census drifted");
 }
 
 #[test]
@@ -248,21 +251,22 @@ fn defective_sites_verbatim_at_pin() {
     let broker = scope_text(BROKER_RS);
     let ownership = scope_text(OWNERSHIP_RS);
 
-    // F-PLT-1: deliver_mmio's whole body has no declared-window consult.
+    // Re-aim (corr-w25-platform): the heals landed; the site cells now
+    // pin the healed shapes verbatim.
+    // F-PLT-1: deliver_mmio consults the declared mmio_windows().
     let mmio = region(&broker, "pub fn deliver_mmio(", "pub fn deliver_irq(");
-    assert!(!mmio.contains("mmio_windows"));
-    assert!(!mmio.contains("resources()"));
+    assert!(mmio.contains("mmio_windows"));
+    assert!(mmio.contains("resources()"));
     assert!(mmio.contains("if base % 4096 != 0 || length == 0 || length % 4096 != 0"));
+    assert!(mmio.contains("BrokerError::MmioNotDeclared"));
     assert!(mmio.contains("BrokerError::MmioRangeConflict"));
 
-    // F-PLT-2: the IRQ gate is primary-only.
+    // F-PLT-2: the IRQ gate consults the declared irq_sources() set.
     let irq = region(&broker, "pub fn deliver_irq(", "pub fn bind_driver");
-    assert!(
-        irq.contains("device.interrupt_source_synthetic() || device.interrupt_source() != source")
-    );
-    assert!(!irq.contains("irq_sources"));
+    assert!(irq.contains("device.interrupt_source_synthetic()"));
+    assert!(irq.contains("irq_sources"));
 
-    // F-PLT-3: the commit block precedes the fallible bump, and the
+    // F-PLT-3: the fallible bump precedes the commit block, and the
     // scrub sits after it.
     let revoke = region(
         &broker,
@@ -275,16 +279,17 @@ fn defective_sites_verbatim_at_pin() {
         .expect("state commit");
     let bump = revoke.find("checked_add(1)").expect("epoch bump");
     let scrub = revoke.find("let mut retained = 0;").expect("mmio scrub");
-    assert!(commit < bump && bump < scrub);
+    assert!(bump < commit && commit < scrub);
 
-    // F-PLT-4: the wholesale unwind, verbatim.
+    // F-PLT-4: the unwind is scoped to this call's insertions.
     let rebind = region(&ownership, "pub fn rebind(", "pub fn unbind(");
-    assert!(rebind.contains("let _ = self.unbind(child_node, child_gen);"));
-    assert!(!rebind.contains("bindings_of(child_node"));
+    assert!(!rebind.contains("let _ = self.unbind(child_node, child_gen);"));
+    assert!(!rebind.contains("unbind(child_node"));
 
-    // F-PLT-5: the silent discard, verbatim.
+    // F-PLT-5: the overflow arm is never a silent discard.
     let release = region(&broker, "pub fn release_provisioned", "fn retire_session");
-    assert!(release.contains("let _ = self.attachment_epoch[index].checked_add(1).map(|e| {"));
+    assert!(!release.contains("let _ = self.attachment_epoch[index].checked_add(1)"));
+    assert!(release.contains("debug_assert!"));
 }
 
 #[test]
@@ -349,12 +354,14 @@ fn census_re_derived_at_pin_point() {
     let tracker = read_anchor(TRACKER);
     let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
     // 1_275 at fork + 1 this lane's END row.
-    assert_eq!(rows, 1_276, "TRACK-U row census drifted");
+    // Re-aim (corr-w25-platform): +1 corr-w25-platform END row.
+    assert_eq!(rows, 1_277, "TRACK-U row census drifted");
 
     let lib = read_anchor(LIB);
     let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
     // 1_489 at fork + 1 this lane's END decl.
-    assert_eq!(decls, 1_490, "pub mod decl census drifted");
+    // Re-aim (corr-w25-platform): +1 `pub mod r_corr_w25_platform;` END decl.
+    assert_eq!(decls, 1_491, "pub mod decl census drifted");
 
     let tests_dir = repo_root().join("kernel/tests/r01a-host/src");
     let needle = concat!("fn ", "defect_");
@@ -368,11 +375,14 @@ fn census_re_derived_at_pin_point() {
     }
     // 1_676 at fork + 5 self-authored (this pin's five defect_plt* fns;
     // the census needle is assembled via concat! so it adds zero).
+    // Re-aim (corr-w25-platform): the corr pin uses the same concat!
+    // needle, so it still adds zero defect sites.
     assert_eq!(defect_sites, 1_681, "defect-site census drifted");
 
     let src = dir_loc(&repo_root().join("kernel/src"));
-    // Record-only lane: zero kernel/src bytes in the window.
-    assert_eq!(src, 175_763, "kernel/src loc census drifted");
+    // Re-aim (corr-w25-platform): heals grew broker.rs, error.rs,
+    // ownership.rs and boot_selftest.rs -- live kernel/src loc.
+    assert_eq!(src, 175_826, "kernel/src loc census drifted");
 }
 
 #[test]
