@@ -137,3 +137,19 @@ Heal: `checked_add` fail-closed or expect-gated on all three sites.
 - Census re-aims in the pin: TRACK-U rows 1_288 (+1), `pub mod`
   decls 1_502 (+1), `fn defect_` sites 1_699 (+5 self), kernel/src
   dir_loc 176_005 (unchanged -- record-only), mm dir_loc 8_199.
+
+## Corrective addendum (corr-w25-mm)
+
+Closed by lane `corr-w25-mm` (branch `corr/w25-mm`, forked at
+`wave1-integration` tip `6182be939`); heals landed byte-real in
+`kernel/src/mm/` and the five armed `defect_mm*` pins flip GREEN
+via real literals. The frozen findings text above stays verbatim;
+this addendum is append-only.
+
+| id | status | closure |
+|----|--------|---------|
+| F-MM-1 | CLOSED | `PhysFrame::from_number` (`kernel/src/mm/frame.rs`) computes the frame start via `n.checked_mul(PAGE_SIZE)` gated on the 52-bit physical space (`Some(v) if v <= 0x000F_FFFF_FFFF_FFFF`) and panics on refusal -- a huge frame number can no longer alias a low physical page. |
+| F-MM-2 | CLOSED | `VirtAddr::to_phys` and `PhysAddr::to_virt` (`kernel/src/mm/address.rs`) reuse the file's own `checked_to_phys`/`checked_to_virt` and panic honestly on refusal -- the documented "Panics" contract is now real; no unchecked `DIRECT_MAP_OFFSET` arithmetic remains. |
+| F-MM-3 | CLOSED | `send_tlb_shootdown_ipi_apic` and `send_tlb_shootdown_ipi` (non-topology arm, `kernel/src/mm/tlb.rs`) return `Result<(), TlbShootdownError>`; the `icr_wait_idle` timeout propagates `Err(UnsupportedCpu)` like the topology arm, and the TLB_INDEX_TO_APIC call site faults the request (`ShootdownState::Faulted` + `r01d_trace`) instead of proceeding to `WaitingForAcks`. |
+| F-MM-4 | CLOSED | `unquarantine_tlb_cpu` (`kernel/src/mm/tlb.rs`) clears `QUARANTINED_TLB_CPUS` only under a still-ONLINE re-check after the flush, and re-arms the quarantine record + returns `false` when a `mark_tlb_cpu_offline` is observed mid-window -- the terminal-for-boot eviction contract stands. |
+| F-MM-5 | CLOSED | `PhysAddr::align_up`/`align_up_to` and `VirtAddr::align_up` (`kernel/src/mm/address.rs`) add the round-up bias via `self.0.checked_add(...)` and panic honestly on refusal -- the wrap-to-0 class is closed (the R-INIT-REV-1-1 convention applied). |

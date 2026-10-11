@@ -82,9 +82,15 @@ impl PhysAddr {
     }
 
     /// Align the address up to the nearest page boundary.
+    /// Refuses the wrap honestly: an address within `PAGE_SIZE - 1` of
+    /// u64::MAX would round up to 0 (or a low page) under an unchecked
+    /// add, silently aliasing the aligned bound to low memory (F-MM-5).
     #[inline]
     pub const fn align_up(self) -> Self {
-        Self((self.0 + PAGE_SIZE - 1) & !(PAGE_SIZE - 1))
+        match self.0.checked_add(PAGE_SIZE - 1) {
+            Some(v) => Self(v & !(PAGE_SIZE - 1)),
+            None => panic!("PhysAddr::align_up: round-up overflows the address space"),
+        }
     }
 
     /// Align down to an arbitrary alignment.
@@ -94,9 +100,13 @@ impl PhysAddr {
     }
 
     /// Align up to an arbitrary alignment.
+    /// Same wrap refusal as `align_up` (F-MM-5).
     #[inline]
     pub const fn align_up_to(self, align: u64) -> Self {
-        Self((self.0 + align - 1) & !(align - 1))
+        match self.0.checked_add(align - 1) {
+            Some(v) => Self(v & !(align - 1)),
+            None => panic!("PhysAddr::align_up_to: round-up overflows the address space"),
+        }
     }
 
     /// Offset within a 4 KiB page.
@@ -107,9 +117,16 @@ impl PhysAddr {
 
     /// Convert to a virtual address via the Direct Physical Map.
     /// This only works after the Direct Physical Map is established by the VMM.
+    /// Panics if the addition overflows: an unchecked add wraps past
+    /// u64::MAX into a non-canonical low address that is NOT this
+    /// physical address's direct-map location (F-MM-2) -- the checked
+    /// form `checked_to_virt` is the file's own convention.
     #[inline]
     pub const fn to_virt(self) -> VirtAddr {
-        VirtAddr::new_unchecked(self.0 + DIRECT_MAP_OFFSET)
+        match self.checked_to_virt() {
+            Some(v) => v,
+            None => panic!("PhysAddr::to_virt: physical address overflows the direct map"),
+        }
     }
 
     /// Same as `to_virt`, but rejects addresses that would overflow the
@@ -254,9 +271,14 @@ impl VirtAddr {
     }
 
     /// Align the address up to the nearest page boundary.
+    /// Refuses the wrap honestly: an address within `PAGE_SIZE - 1` of
+    /// u64::MAX would round up to 0 under an unchecked add (F-MM-5).
     #[inline]
     pub const fn align_up(self) -> Self {
-        Self::new((self.0 + PAGE_SIZE - 1) & !(PAGE_SIZE - 1))
+        match self.0.checked_add(PAGE_SIZE - 1) {
+            Some(v) => Self::new(v & !(PAGE_SIZE - 1)),
+            None => panic!("VirtAddr::align_up: round-up overflows the address space"),
+        }
     }
 
     /// PML4 index (bits 39–47) — selects entry in the top-level page table.
@@ -291,9 +313,16 @@ impl VirtAddr {
 
     /// Convert from a Direct Physical Map address back to physical.
     /// Panics if the address is not within the direct map region.
+    /// The panic is now real: the subtraction is checked (F-MM-2), so
+    /// a VA below the direct-map base faults here instead of wrapping
+    /// to a plausible low physical address -- the `checked_to_phys`
+    /// convention, gated at the door.
     #[inline]
     pub const fn to_phys(self) -> PhysAddr {
-        PhysAddr::new(self.0 - DIRECT_MAP_OFFSET)
+        match self.checked_to_phys() {
+            Some(v) => v,
+            None => panic!("VirtAddr::to_phys: address below the direct map base"),
+        }
     }
 
     /// Same as `to_phys`, but returns `None` instead of panicking.  Useful
