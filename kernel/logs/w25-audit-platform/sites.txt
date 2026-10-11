@@ -6,18 +6,18 @@ F-PLT-1 (M) kernel/src/platform/broker/broker.rs:365 -- deliver_mmio
   Heal: consult the record's declared mmio_windows (and/or phys_deny);
   refuse undeclared ranges (MmioNotDeclared-class error).
 
-F-PLT-2 (m) kernel/src/platform/broker/broker.rs:440 -- deliver_irq gate:
+F-PLT-2 (m) kernel/src/platform/broker/broker.rs:447 -- deliver_irq gate:
       "if device.interrupt_source_synthetic() || device.interrupt_source() != source {"
   primary-only; declared `irq_sources()` entries never consulted.
   Heal: accept a non-synthetic irq_sources() entry.
 
 F-PLT-3 (m) kernel/src/platform/broker/broker.rs:588-616 -- revoke_device:
-      self.states[index] = DeviceLifecycle::Revoked;      // :588 commit
-      self.issued_dma[index] = false;                     // :589
-      self.issued_irq[index] = false;                     // :590
-      self.attachment_issued[index] = false;              // :591
-      self.attachment_domain[index] = None;               // :592
-      self.attachment_epoch[index] = match self.attachment_epoch[index].checked_add(1) { // :598 fallible
+      self.states[index] = DeviceLifecycle::Revoked;      // :590 commit
+      self.issued_dma[index] = false;                     // :591
+      self.issued_irq[index] = false;                     // :592
+      self.attachment_issued[index] = false;              // :593
+      self.attachment_domain[index] = None;               // :594
+      self.attachment_epoch[index] = match self.attachment_epoch[index].checked_add(1) { // :599 fallible
       ...                                                 // Err -> early return
       let mut retained = 0;                               // :606 scrub never reached on Err
   Heal: compute next_epoch (and scrub) before any field commit.

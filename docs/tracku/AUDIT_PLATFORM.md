@@ -55,7 +55,7 @@ diverges from its siblings' declared contract.
 | ID | Sev | Finding | Site | Fix lane | Status |
 |----|-----|---------|------|----------|--------|
 | F-PLT-1 | M | `deliver_mmio` grants any page-aligned non-overlapping physical range -- the device's declared `mmio_windows()` and the join's `phys_deny` list are never consulted (broker.rs never mentions `mmio_windows`/`resources()`); sibling `deliver_irq` enforces `IrqNotDeclared`. Any Provisioned/Bound/Active device can be issued an MMIOGrant over kernel RAM, firmware regions, or another device's declared-but-ungranted BAR -- broker-validated authority over undeclared phys. | `kernel/src/platform/broker/broker.rs:365` | fix lane pending | OPEN |
-| F-PLT-2 | m | `deliver_irq`'s declared-source gate consults only the record's primary `interrupt_source()` -- sources declared in `resources().irq_sources()` (the `LegacyIsaLine{gsi}` the DMAR join authors onto endpoints) are declared-but-undeliverable; MSI-graduated endpoints keep primary `PciMsi`, so an authored ISA line can never satisfy `device.interrupt_source() == source`. | `kernel/src/platform/broker/broker.rs:440` | fix lane pending | OPEN |
+| F-PLT-2 | m | `deliver_irq`'s declared-source gate consults only the record's primary `interrupt_source()` -- sources declared in `resources().irq_sources()` (the `LegacyIsaLine{gsi}` the DMAR join authors onto endpoints) are declared-but-undeliverable; MSI-graduated endpoints keep primary `PciMsi`, so an authored ISA line can never satisfy `device.interrupt_source() == source`. | `kernel/src/platform/broker/broker.rs:447` <!-- Re-aim (merge-rev-audit-platform integrator): re-point :440 -> :447 (F-AP-REV-1) --> | fix lane pending | OPEN |
 | F-PLT-3 | m | `revoke_device` commits `states[index] = Revoked` and clears `issued_dma/issued_irq/attachment_issued/attachment_domain` BEFORE the fallible `attachment_epoch.checked_add(1)` -- on `u64::MAX` it returns `Err(DeviceCapacityExceeded)` with the revocation already committed and the `issued_mmio` scrub loop never reached (revoked device's rows stay attributed, still blocking the 64-slot table). Sibling `clear_dma_attachment` computes the bump first ("Fallible first: the epoch bump must succeed before any clear commits"). | `kernel/src/platform/broker/broker.rs:588` | fix lane pending | OPEN |
 | F-PLT-4 | m | `DeviceBindingTable::rebind`'s defensive unwind calls `unbind(child_node, child_gen)` which drops EVERY binding on the child edge -- the "child edge is fresh" precondition is a comment, not a gate; on a non-fresh child a mid-loop `bind` failure (exact-duplicate) destroys bindings the operation never touched. | `kernel/src/platform/ownership.rs:559` | fix lane pending | OPEN |
 | F-PLT-5 | n | `release_provisioned`'s F-9 epoch bump is `let _ = self.attachment_epoch[index].checked_add(1).map(...)` -- silently discards exhaustion where every sibling door reports `DeviceCapacityExceeded` typed; "every clearing door advances it" is silently violable on this door. | `kernel/src/platform/broker/broker.rs:648` | fix lane pending | OPEN |
@@ -73,7 +73,7 @@ consulted -- is never read, and `phys_deny` itself is never consulted at
 grant time. `grep mmio_windows kernel/src/platform/broker/broker.rs` is
 empty. The sibling IRQ door's declared-evidence check
 (`device.interrupt_source_synthetic() || device.interrupt_source() != source
--> IrqNotDeclared`, broker.rs:439-441) has no MMIO counterpart: a
+-> IrqNotDeclared`, broker.rs:447-449 <!-- Re-aim (merge-rev-audit-platform integrator): re-point gate cite :439-441 -> :447-449 (F-AP-REV-1) -->) has no MMIO counterpart: a
 Provisioned/Bound/Active device asking for `[0x1000, 0x2000)` --
 kernel-owned RAM -- receives a broker-validated `MMIOGrant` naming it
 the device's region. Healed shape: `deliver_mmio` binds the granted
@@ -83,7 +83,7 @@ error like `IrqNotDeclared`.
 
 ### F-PLT-2 (m) -- `deliver_irq` consults only the primary source
 
-`kernel/src/platform/broker/broker.rs:440` -- the gate reads
+`kernel/src/platform/broker/broker.rs:447` <!-- Re-aim (merge-rev-audit-platform integrator): re-point :440 -> :447 (F-AP-REV-1) --> -- the gate reads
 `device.interrupt_source_synthetic() || device.interrupt_source() != source`.
 `author_irq_source` appends declared evidence to
 `resources().irq_sources()` (device_tree.rs:396), not the primary -- the
@@ -98,8 +98,8 @@ non-synthetic `irq_sources()` entries, not only the primary.
 
 `kernel/src/platform/broker/broker.rs:588-616` -- `states[index] =
 DeviceLifecycle::Revoked;`, `issued_dma/issued_irq/attachment_issued =
-false`, `attachment_domain = None` commit at :588-592; the
-`attachment_epoch[index].checked_add(1)` at :598-604 is fallible -- on
+false`, `attachment_domain = None` commit at :590-594 <!-- Re-aim (merge-rev-audit-platform integrator): re-point :588-592 -> :590-594 (F-AP-REV-1) -->; the
+`attachment_epoch[index].checked_add(1)` at :599-604 is fallible <!-- Re-aim (merge-rev-audit-platform integrator): re-point :588-592/:598-604 -> :590-594/:599-604 (F-AP-REV-1) --> -- on
 `None` the door returns `Err(DeviceCapacityExceeded)` (a failed-looking
 revoke that already revoked), and the `issued_mmio` scrub at :606-616
 is never reached: the revoked device's rows stay attributed to
