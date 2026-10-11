@@ -691,7 +691,7 @@ mod tests {
             175_070, /* Re-aim (merge-corr-w25-io-amd): fused-tip recount (175_000 +70) */
             "kernel/src total loc"
         );
-        assert_eq!(dir_loc("kernel/src/arch"), 21_661, "kernel/src/arch loc");
+        assert_eq!(dir_loc("kernel/src/arch"), 21_725, "kernel/src/arch loc") /* Re-aim (integrator, PR #877 merge): +64 arch heals */;
     }
 
     /// The R0_14 live-binding cells this lane re-aimed: the

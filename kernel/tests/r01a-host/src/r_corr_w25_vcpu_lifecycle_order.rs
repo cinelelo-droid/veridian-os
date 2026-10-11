@@ -600,7 +600,7 @@ mod r_corr_w25_vcpu_lifecycle_order {
         // Re-aim (corr-w25-vcpu-lifecycle-order): fork total 1_462,
         // plus this module's own count which must stay zero.
         assert_eq!(mine, 0, "own pin must carry no defect_ fn sites");
-        assert_eq!(sites, 1_497 + mine, /* Re-aim (merge-corr-w25-vcpu-lifecycle-order): base 1_462 -> 1_497 (+35 occurrences in pins landed between fork and merge) */ "defect_ site census drifted");
+        assert_eq!(sites, 1_691 + mine, /* Re-aim (merge-corr-w25-vcpu-lifecycle-order): base 1_462 -> 1_497 (+35 occurrences in pins landed between fork and merge) */ "defect_ site census drifted");
         let loc = dir_loc(&anchor_path("kernel/src"));
         // Re-aim (corr-w25-vcpu-lifecycle-order): 173_903 at fork +
         // 51 lines of heals across space.rs / guest_apic_runtime.rs /

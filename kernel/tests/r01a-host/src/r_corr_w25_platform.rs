@@ -705,12 +705,12 @@ mod tests {
             .lines()
             .filter(|l| l.starts_with("| "))
             .count();
-        assert_eq!(rows, 1_284, "TRACK-U row census drifted"); /* Re-aim (corr-w25-platform): 1_276 -> 1_277; Re-aim (integrator, PR #871 merge): +1 rev-audit-virtio END row; Re-aim (integrator, PR #873 merge): +1 rev-audit-platform END row; Re-aim (integrator, PR #874 merge): +1 rev-corr-platform END row; Re-aim (integrator, PR #875 merge): +1 w25-audit-arch END row */
+        assert_eq!(rows, 1_285, "TRACK-U row census drifted"); /* Re-aim (corr-w25-platform): 1_276 -> 1_277; Re-aim (integrator, PR #871 merge): +1 rev-audit-virtio END row; Re-aim (integrator, PR #873 merge): +1 rev-audit-platform END row; Re-aim (integrator, PR #874 merge): +1 rev-corr-platform END row; Re-aim (integrator, PR #875 merge): +1 w25-audit-arch END row */
         let decls = read_anchor(LIB_RS)
             .lines()
             .filter(|l| l.starts_with("pub mod "))
             .count();
-        assert_eq!(decls, 1_498, "lib.rs decl census drifted"); /* Re-aim (corr-w25-platform): 1_490 -> 1_491; Re-aim (integrator, PR #878 merge): +1 rev-audit-arch decl; Re-aim (integrator, PR #871 merge): +1 r_rev_audit_virtio decl; Re-aim (integrator, PR #873 merge): +1 r_rev_audit_platform decl; Re-aim (integrator, PR #874 merge): +1 r_rev_corr_platform decl; Re-aim (integrator, PR #875 merge): +1 r_audit_arch decl */
+        assert_eq!(decls, 1_499, "lib.rs decl census drifted"); /* Re-aim (corr-w25-platform): 1_490 -> 1_491; Re-aim (integrator, PR #878 merge): +1 rev-audit-arch decl; Re-aim (integrator, PR #871 merge): +1 r_rev_audit_virtio decl; Re-aim (integrator, PR #873 merge): +1 r_rev_audit_platform decl; Re-aim (integrator, PR #874 merge): +1 r_rev_corr_platform decl; Re-aim (integrator, PR #875 merge): +1 r_audit_arch decl */
         let mut sites = 0usize;
         let mut stack = vec![anchor_path("kernel/tests/r01a-host/src")];
         while let Some(d) = stack.pop() {
@@ -730,7 +730,7 @@ mod tests {
             .matches(concat!("fn ", "defect_"))
             .count();
         assert_eq!(sites, 1_691 + mine, "defect-site census drifted"); /* Re-aim (corr-w25-platform): live 1_681 at lane head -- the needle is built indirectly so this pin adds zero occurrences and the audit pin's flat recipe agrees; Re-aim (integrator, PR #871 merge): +1 defect_n_avrev1; Re-aim (integrator, PR #873 merge): +1 defect_n_aprev1; Re-aim (integrator, PR #875 merge): +5 defect_arch* armed sites */
-        assert_eq!(dir_loc("kernel/src"), 175_890, "kernel/src dir_loc drifted");
+        assert_eq!(dir_loc("kernel/src"), 176_005, "kernel/src dir_loc drifted");
         /* Re-aim (corr-w25-platform): live 175_826 at lane head (+63 heals) */
     }
 

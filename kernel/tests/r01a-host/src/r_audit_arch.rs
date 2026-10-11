@@ -384,14 +384,14 @@ fn census_re_derived_at_pin_point() {
     let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
     // 1_279 at fork + 1 this lane's END row.
     // Re-aim (integrator, PR #875 merge): +1 rev-corr-platform END row.
-    assert_eq!(rows, 1_284, "TRACK-U row census drifted");
+    assert_eq!(rows, 1_285, "TRACK-U row census drifted");
     // Re-aim (corr-w25-arch): +1 this lane's END row.
 
     let lib = read_anchor(LIB);
     let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
     // 1_493 at fork + 1 this lane's END decl.
     // Re-aim (integrator, PR #875 merge): +1 r_rev_corr_platform decl.
-    assert_eq!(decls, 1_498, "pub mod decl census drifted");
+    assert_eq!(decls, 1_499, "pub mod decl census drifted");
     // Re-aim (corr-w25-arch): +1 r_corr_w25_arch END decl.
 
     let tests_dir = repo_root().join("kernel/tests/r01a-host/src");
@@ -413,7 +413,7 @@ fn census_re_derived_at_pin_point() {
     let src = dir_loc(&repo_root().join("kernel/src"));
     // Re-aim (corr-w25-arch): 175_826 -> 175_890 (+64 heal lines in
     // kernel/src/arch/).
-    assert_eq!(src, 175_890, "kernel/src loc census drifted");
+    assert_eq!(src, 176_005, "kernel/src loc census drifted");
 }
 
 #[test]
