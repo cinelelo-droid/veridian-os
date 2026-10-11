@@ -166,3 +166,36 @@ emulation -- disjoint surface.
 * TRACK-U +1 END row `| w25-audit-virtio |`; lib.rs x3 admits;
   `.gitignore` negations for `kernel/logs/w25-audit-virtio/` + sidecar
   `kernel/logs/solo-integration/audit-virtio.cmd.txt`.
+
+## Corrective addendum (corr-w25-virtio)
+
+Corrective leg `corr-w25-virtio` (branch `corr/w25-virtio`, fork
+`wave1-integration` tip `bd3ec54e3`) healed all six OPEN findings.
+Ledger rows flipped `| fix lane pending | OPEN |` ->
+`| corr-w25-virtio | MERGED |`; corr doc
+`docs/tracku/CORR_W25_VIRTIO.md`; sidecar
+`kernel/logs/solo-integration/corr-virtio.cmd.txt`.
+
+| id | status | closure |
+|----|--------|---------|
+| F-VIO-1 | CLOSED | `teardown_device` writes `table[idx] = None` after the field retire -- the revoked device's slot returns to the free pool; a re-register of that BDF no longer hits `DuplicateBdf` on a tombstone, and the table can no longer exhaust after 4 cumulative lifecycles (`kernel/src/virtio/handoff.rs`). |
+| F-VIO-2 | CLOSED | `mint_device_capability` sets `entry.handed_off = true` under the same `VIRTIO_DEVICES` lock hold that checks it -- the check/set is atomic; `mark_handed_off` stays as the post-install re-assert for the cap/space.rs bind and claim callers (its write was already idempotent). |
+| F-VIO-3 | CLOSED | `parse_capabilities` now skips a `PCI_CAP_ID_VNDR` cap whose `cap_len < 16` via `continue` -- a legal short non-virtio vendor cap no longer fails enumeration. The walk link is walked before the cap is parsed (`cur`/`self_loop`), so `continue` still makes progress and the self-loop break keeps its post-parse position. |
+| F-VIO-4 | CLOSED | packed `walk_indirect` carries the split walker's guards: `IndirectAddressMisaligned` on a non-16-byte-aligned `table_addr` and `IndirectEntryCountTooLarge` when `table_len / 16 > MAX_INDIRECT_ENTRIES` -- both ahead of the whole-span `validate_range`. |
+| F-VIO-5 | CLOSED | `compute_notify_offset` rejects `queue_notify_off * mult >= notify.length` -- the doorbell can no longer be steered outside the notify cap's declared region (still inside the BAR grant downstream via `checked_mmio_addr`). |
+| F-VIO-6 | CLOSED | `teardown_device` clears `window`/`handed_off` before the slot free; the cfg-gated `iommu_domain`/`fault_observed` stamps retire with the dropped entry -- no dormant state survives the lifecycle. |
+
+Defect pins: all six `defect_vio_*` pins in
+`kernel/tests/r01a-host/src/r_audit_virtio.rs` flip GREEN via real
+healed literals (verified by `cargo test --lib r_audit_virtio`). The
+pin's non-defect records cells ride sanctioned `Re-aim
+(corr-w25-virtio)` updates only: `defective_sites_verbatim_at_pin`
+re-anchored to the healed literals, `lexical_spine_recount` +
+`census_re_derived_at_pin_point` re-derived at the lane head
+(spine 8_687 / virtio 15_433 / kernel/src 175_537 / TRACK-U rows
+1_267 / `pub mod ` decls 1_481 / `fn defect_` sites 1_654). Defect
+fn bodies are byte-verbatim; no other corr/rev/audit pin file was
+touched. Residual disclosed: a bind that fails between the (now
+atomic) mint claim and `mark_handed_off` leaves the latch set until
+device teardown -- the audit's own prescribed shape, bounded by the
+F-VIO-1 slot free which retires the stamp with the entry.
