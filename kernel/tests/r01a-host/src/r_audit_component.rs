@@ -188,10 +188,19 @@ mod tests {
     #[test]
     fn defect_cmp_3_ustar_checksum_pax() {
         let s = read_anchor(USTAR);
+        // Re-aim (corr-w25-acrev): F-AC-REV-3 -- the arm now also
+        // discharges on an explicit pax consult: a `b'x'`/`b'g'`
+        // typeflag arm or a `pax_path_override` consult flips the
+        // pin even with the literal typeflag gate kept. The landed
+        // heal: `header_checksum` verifies the POSIX sum over
+        // `header[148..156]` and pax 'x'/'g' `path=` records
+        // resolve member names via `pax_path_override`.
         assert!(
             s.contains("header[148")
                 || s.contains("checksum")
-                || !s.contains("typeflag == b'0' || typeflag == 0"),
+                || !s.contains("typeflag == b'0' || typeflag == 0")
+                || s.contains("b'x'")
+                || s.contains("pax_path_override"),
             "F-CMP-3 healed: header integrity is verified or pax members are refused"
         );
     }
@@ -223,9 +232,26 @@ mod tests {
             .find("fn validate_component_count")
             .expect("count validator drifted");
         let w = &v[f..v.len().min(f + 400)];
+        // Re-aim (corr-w25-acrev): F-AC-REV-3 -- the assert now
+        // also consults COLLECTION: the finding spans two sites, so
+        // the collection.rs short-frame arm must carry the healed
+        // split gate (`bytes.len() < 6` -> `ManifestTruncated`
+        // ahead of the magic compare -> `BadMagic`) for the pin to
+        // flip; a site-1-only heal no longer greens it early.
+        let c = read_anchor(COLLECTION);
+        let b = c
+            .find("let bytes = &file[start..end];")
+            .expect("frame arm drifted");
+        let w2 = &c[b..c.len().min(b + 1_200)];
+        let short = w2.find("if bytes.len() < 6 {").unwrap_or(usize::MAX);
+        let magic = w2
+            .find("if bytes[0..4] != MANIFEST_MAGIC {")
+            .unwrap_or(usize::MAX);
         assert!(
-            !w.contains("ManifestTruncated"),
-            "F-CMP-5 healed: the count==0 arm no longer reports truncation"
+            !w.contains("ManifestTruncated")
+                && short < magic
+                && w2[short.min(w2.len())..].contains("ManifestError::ManifestTruncated"),
+            "F-CMP-5 healed: count==0 reclassed and the short frame reports truncation"
         );
     }
 
@@ -293,15 +319,23 @@ mod tests {
     #[test]
     fn census_re_derived_at_pin_point() {
         let tracker = read_anchor(TRACKER);
-        // Re-aim (integrator): rev-corr-ld2-residues + rev-corr-sched-nits
-        // END rows fused after this lane's fork -> +2 live.
+        // Re-aim (integrator): rev-corr-sched-nits' END row fused
+        // after this lane's fork -> +1 live.
+        // Re-aim (corr-w25-acrev): F-AC-REV-2 -- attribution
+        // corrected; the honest authored->merge delta is +1 via
+        // rev-corr-sched-nits alone (rev-corr-ld2-residues already
+        // sat inside pinned base f36095297; corr-w25-sched-nits'
+        // END rewrite was the net-0 F-SN-REV-1 cure inside the
+        // integration leg).
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
             1_264,
             "TRACK-U row census"
         );
         let lib = read_anchor(LIB);
-        // Re-aim (integrator): same two fused END decls -> +2 live.
+        // Re-aim (integrator): the same fused END decl -> +1 live.
+        // Re-aim (corr-w25-acrev): F-AC-REV-2 -- single fused leg,
+        // single decl.
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
             1_478,
@@ -319,7 +353,11 @@ mod tests {
         }
         let mine = read_anchor(SELF_RS).matches("fn defect_").count();
         assert_eq!(mine, 7, "5 defect pins + 2 self-referential needles");
-                // Re-aim (integrator): +7 defect sites fused after fork (rev lanes).
+                // Re-aim (integrator): rev-corr-sched-nits' pin file
+                // fused after fork -> +1 defect site.
+                // Re-aim (corr-w25-acrev): F-AC-REV-2 -- the honest
+                // fused delta is +1 via rev-corr-sched-nits alone;
+                // no ld2-residues leg fused (already inside base).
         assert_eq!(sites, 1_630 + mine, "defect-site census drifted");
         assert_eq!(dir_loc("kernel/src"), 175_459, "kernel/src total loc");
         assert_eq!(dir_loc("kernel/src/arch"), 21_661, "kernel/src/arch loc");
