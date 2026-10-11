@@ -1,0 +1,30 @@
+
+warning: `r01a-host-invariants` (lib test) generated 1160 warnings (5 duplicates) (run `cargo fix --lib -p r01a-host-invariants --tests` to apply 220 suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s
+     Running unittests src/lib.rs (/home/ubuntu/repos/veridian-os-rev-corr-component/kernel/tests/r01a-host/target/debug/deps/r01a_host_invariants-3161b5cb54618d18)
+
+running 21 tests
+test r_rev_corr_component::r_rev_corr_component::f_cmp_1_kahn_launch_order ... ok
+test r_rev_corr_component::r_rev_corr_component::f_cmp_2_registry_retire ... ok
+test r_rev_corr_component::r_rev_corr_component::cmp_defects_green_via_real_literals ... ok
+test r_rev_corr_component::r_rev_corr_component::f_cmp_4_bootset_drop_guard ... ok
+test r_rev_corr_component::r_rev_corr_component::f_cmp_3_checksum_pax ... ok
+test r_rev_corr_component::r_rev_corr_component::f_cmp_5_diagnostic_classes ... ok
+test r_rev_corr_component::r_rev_corr_component::f_ac_rev_3_under_cover_confirmed ... ok
+test r_rev_corr_component::r_rev_corr_component::ledger_canonical ... ok
+test r_rev_corr_component::r_rev_corr_component::merge_identity_and_window ... ok
+test r_rev_corr_component::r_rev_corr_component::corr_lane_records_present ... ok
+test r_rev_corr_component::r_rev_corr_component::heals_reached_merge_byte_intact ... ok
+test r_rev_corr_component::r_rev_corr_component::tracku_end_chronology ... ok
+test r_rev_corr_component::r_rev_corr_component::census_cells_live ... ok
+test r_rev_corr_component::r_rev_corr_component::window_diff_is_records_only ... ok
+test r_rev_corr_component::r_rev_corr_component::sidecar_provenance_honest ... ok
+test r_rev_corr_component::r_rev_corr_component::markers_clean_window ... ok
+test r_rev_corr_component::r_rev_corr_component::rev_corr_bookkeeping_and_ascii ... ok
+test r_rev_corr_component::r_rev_corr_component::union_junctions_byte_honest ... ok
+test r_rev_corr_component::r_rev_corr_component::census_drift_attribution ... ok
+test r_rev_corr_component::r_rev_corr_component::census_at_merge_exact ... ok
+test r_rev_corr_component::r_rev_corr_component::abi_freeze_gate_observed ... ok
+
+test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 15584 filtered out; finished in 27.93s
+

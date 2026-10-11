@@ -1,0 +1,23 @@
+# rev-corr-virtio census receipts (wc recipe: \n count +1 unterminated tail)
+
+| census cell | audit pin point f36095297 | lane fork bd3ec54e | lane head 348486770 | merge 92e985dd4 | review tip eb0ea6805 | + own admits |
+| TRACK-U `| ` rows        | 1_262 | 1_266 | 1_267 | 1_268 | 1_270 | 1_271 |
+| lib.rs `pub mod ` decls  | 1_476 | 1_480 | 1_481 | 1_482 | 1_484 | 1_485 |
+| `fn defect_` sites       | 1_629 | 1_653 | 1_654 | 1_654 | 1_664 | 1_664+mine(12) |
+| kernel/src dir_loc (.rs) | 175_459 | 175_459 | 175_538 | 175_763 | 175_763 | 175_763 |
+| kernel/src/virtio loc    | - | - | 15_433 | 15_433 | 15_433 | 15_433 |
+| 8-file lexical spine     | - | - | 8_687 | 8_687 | 8_687 | 8_687 |
+| kernel/src/arch loc      | - | - | - | - | 21_661 | 21_661 |
+
+Audit-pin re-aims asserted: rows 1_267 / decls 1_481 / sites 1_654 /
+dir_loc 175_538 / spine 8_687 / virtio 15_433 -- ALL EXACT at the lane
+head (P2 blob recounts). The rows/decls/dir_loc cells drifted +1/+1/+225
+at the merge via the corr-w25-component leg (fused 06:29:20 UTC, ~5.5h
+after the lane froze) -- the disclosed successor-admit class, scoped
+"at the lane head" by the lane's own doc + addendum.
+
+Defect-site composition proof (F-CV-REV-1): live sites at the lane
+fork = 1_653 vs the asserted 1_644 -> +9 unreaimed fused; the audit
+pin's own `fn defect_` occurrences went 7 -> 8 between fork and lane
+head -> +1 self-authored inside the re-aim comment itself. "+10 fused"
+overclaims by one.
