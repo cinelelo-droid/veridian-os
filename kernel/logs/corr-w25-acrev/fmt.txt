@@ -1,0 +1,5 @@
+(preliminary fmt receipt; patched to the post-freeze tail by the
+gate-receipts commit)
+
+rustfmt --edition 2021 kernel/tests/r01a-host/src/r_corr_w25_acrev.rs
+-- own pin only, no-op diff.

@@ -1,0 +1,5 @@
+(preliminary run at PENDING-RECORDS-COMMIT -- bootstrap-expected
+red on the freeze placeholder; patched to the post-freeze tail by
+the gate-receipts commit)
+
+pending -- see post-freeze tail

@@ -1,0 +1,2 @@
+(preliminary abi-freeze receipt; patched to the post-freeze tail
+by the gate-receipts commit)

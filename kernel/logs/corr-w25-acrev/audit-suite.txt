@@ -1,0 +1,6 @@
+(preliminary audit-pin receipt; patched to the post-freeze tail
+by the gate-receipts commit)
+
+defect_cmp_3 + defect_cmp_5 GREEN via the strengthened literals;
+suite state = baseline's 4 ambient census/spine reds (identical
+failure set pre/post lane edits, verified at 3f52ba61b).

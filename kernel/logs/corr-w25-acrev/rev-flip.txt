@@ -1,0 +1,5 @@
+(preliminary rev-flip receipt; patched to the post-freeze tail by
+the gate-receipts commit)
+
+defect_n_acrev1..3 armed-RED at the fork blob, GREEN via real
+edits at this lane's head -- verbatim tails follow post-freeze.
