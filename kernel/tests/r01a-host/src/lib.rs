@@ -11704,6 +11704,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_untyped_retype", /* Re-aim (w25-audit-untyped-retype): this lane's pin mod admitted sorted */
         "r_audit_userlandrt", /* Re-aim (audit-userland-rt): this lane's mod admitted sorted */
         "r_audit_vfssrv", /* Re-aim (audit-vfs-server): this lane's mod admitted sorted */
+        "r_audit_virtio", /* Re-aim (w25-audit-virtio): this lane's pin mod admitted sorted */
         "r_audit_virtio_dev", /* Re-aim (audit-virtio-dev): this lane's mod admitted sorted */
         "r_audit_vm_runloop", /* Re-aim (w25-audit-vm-runloop): this lane's pin mod admitted sorted */
         "r_audit_vmexit_dispatch", /* Re-aim (w25-audit-vmexit-dispatch): this lane's pin mod admitted sorted */
@@ -13945,6 +13946,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-audit-mega2 |", /* Re-aim (w25-audit-mega2): this lane's ledger row admitted sorted */
         "| corr-w25-audit-mega2 |", /* Re-aim (corr-w25-audit-mega2): corr ledger row admitted pair-adjacent to the audit row */
         "| w25-audit-mega2-rev |", /* Re-aim (rev-w25-audit-mega2): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-audit-virtio |", /* Re-aim (w25-audit-virtio): this lane's ledger row admitted sorted */
         "| w25-audit-virtio-dev |", /* Re-aim (w25-audit-virtio-dev): this lane's ledger row admitted sorted */
         "| corr-w25-mega2-rev |", /* Re-aim (corr-w25-mega2-rev): corr ledger row admitted pair-adjacent to the rev row */
         "| w25-blk-write-path |", /* Re-aim (w25-blk-write-path): this lane's ledger row admitted sorted */
@@ -31440,20 +31442,12 @@ pub mod r_rev_corr_sched_nits;
 // reader carries the successor_admits hatch.
 /* Re-aim (w25-audit-component): this lane's END decl */
 pub mod r_audit_component;
-
-
-// LANE w25-audit-cap-unwind -- records-only hostile audit of
-// `interrupt_msi_bind`'s three unwind arms in kernel/src/cap/space.rs
-// at frozen base `bed02437b` (branch
-// devin/1791669034-w25-audit-cap-unwind): F-SB2-5 (n) OPEN --
-// `if !release_msi_route(&route) { residue }` then UNCONDITIONAL
-// `msi_vector_free(vector)` at :5554/:5580/:5599; the residual
-// fail-closed contract F-IO-2 introduced after F-SD-6's
-// observability heal (MERGED, not reopened). Verdict 0c/0M/0m/1n.
-// Doc docs/tracku/reviews/w25-audit-cap-unwind.md; sidecar
-// kernel/logs/solo-integration/audit-cap-unwind.cmd.txt; evidence
-// kernel/logs/audit-cap-unwind/; TRACK-U +1 END row
-// | w25-audit-cap-unwind |. Decl at END -- every prior
-// END-reaching reader carries the successor_admits hatch.
-/* Re-aim (w25-audit-cap-unwind): this lane's END decl */
-pub mod r_w25_audit_cap_unwind;
+// w25-audit-virtio: deep hostile static audit of kernel/src/virtio/
+// (15_354 loc, never deep-audited) -- driver/DMA-shared ring memory as
+// untrusted input; findings F-VIO-1..6 (1M/3m/2n) in AUDIT_FINDINGS.md;
+// doc docs/tracku/AUDIT_VIRTIO.md; evidence kernel/logs/w25-audit-virtio/;
+// sidecar kernel/logs/solo-integration/audit-virtio.cmd.txt; TRACK-U +1
+// END row | w25-audit-virtio |. Decl at END -- every prior END-reaching
+// reader carries the successor_admits hatch.
+/* Re-aim (w25-audit-virtio): this lane's END decl */
+pub mod r_audit_virtio;
