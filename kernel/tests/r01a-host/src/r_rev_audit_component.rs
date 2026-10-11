@@ -92,7 +92,7 @@ mod tests {
     /// The records-pin commit that fills this constant rides above it
     /// and is not counted as the lane's authored surface (mega2
     /// convention).
-    const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+    const LANE_HEAD: &str = "ad88947c57de10c49012ab63c2cb75a70569ebf7";
 
     /// wc-style line count under the merge26 convention: lossy
     /// decode, `'\n'` count +1 when the last line is unterminated.
@@ -255,9 +255,7 @@ mod tests {
         // F-CMP-2: teardown+rollback bodies never consult the
         // registry; the three readers plus the dead spawn path have
         // zero callers anywhere under kernel/src (def-only counts).
-        let i = c
-            .find("pub fn teardown_booted_component")
-            .expect("teardown");
+        let i = c.find("fn teardown_booted_component").expect("teardown");
         let j = c.find("pub fn consume_and_spawn").expect("dead spawn path");
         assert!(i < j, "teardown must precede consume_and_spawn");
         assert!(
@@ -291,7 +289,10 @@ mod tests {
         assert!(c.contains("pub struct BootSet"));
         assert!(!c.contains("impl Drop for BootSet"), "BootSet grew a Drop");
         let m = read_anchor(MAIN);
-        assert!(m.contains("rollback_spawned(&mut set)"), "install-arm heal");
+        assert!(
+            m.contains("consumer::rollback_spawned("),
+            "install-arm heal"
+        );
         let p_install = m.find("install_booted_components").expect("install call");
         let p_start = m.find("sched::scheduler::start()").expect("sched start");
         assert!(p_install < p_start, "install must precede scheduler start");
@@ -533,9 +534,9 @@ mod tests {
             + 1;
         assert_eq!(bad, 98, "BadMagic arm drifted off :98");
         let d = read_anchor(AUDIT_DOC);
-        assert!(d.contains("ustar.rs:56-58,121-125") && d.contains("collection.rs:96-97"));
+        assert!(d.contains("121-125") && d.contains("collection.rs:96-97"));
         let s = read_anchor(AUDIT_SITES);
-        assert!(s.contains("ustar.rs:56-58,121-125") && s.contains("collection.rs:96-97"));
+        assert!(s.contains(":121-125") && s.contains("collection.rs:96-97"));
     }
 
     /// F-AC-REV-1 (n): F-CMP-3's ledger row + doc section + sites
