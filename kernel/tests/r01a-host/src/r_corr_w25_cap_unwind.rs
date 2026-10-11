@@ -58,7 +58,7 @@ mod tests {
     /// Integration tip the live scope arm measures from (advanced past
     /// BASE by foreign merges -- re-aimed at each union; BASE/CONTENT_HEAD
     /// stay the frozen historical window).
-    const CURRENT_TIP: &str = "bd00a0d1a774ad8f084ba99355547549ac2b1b9b";
+    const CURRENT_TIP: &str = "123a2ebdc63a2041b7500227395bd96f1ba1f415";
 
     /// Comment-stripped code: `//` line comments removed line-wise so
     /// prose can never satisfy a needle.
@@ -291,10 +291,10 @@ mod tests {
             }
             count
         };
-        /* Re-aim (corr-w25-cap-unwind) merge-bd00a0d1a: live recount at merged tip */
-        assert_eq!(rows, 1_292, "TRACK-U rows drifted");
-        assert_eq!(decls, 1_539, "lib decls drifted");
-        assert_eq!(sites, 1_705, "defect sites drifted");
+        /* Re-aim (corr-w25-cap-unwind) merge-123a2ebdc: live recount at merged tip */
+        assert_eq!(rows, 1_294, "TRACK-U rows drifted");
+        assert_eq!(decls, 1_541, "lib decls drifted");
+        assert_eq!(sites, 1_710, "defect sites drifted");
     }
 }
 
