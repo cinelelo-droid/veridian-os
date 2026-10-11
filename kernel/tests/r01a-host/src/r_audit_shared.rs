@@ -51,7 +51,7 @@ const SCOPE: &[(&str, usize)] = &[
 
 const BASE: &str = "1ad94f093cdda038c662b34c0a27783f7c370a70";
 const BASE_SHORT: &str = "1ad94f093";
-const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+const LANE_HEAD: &str = "43af4b36d697b7f355e78ed042cbff4434d2c67e";
 
 fn repo_root() -> PathBuf {
     PathBuf::from(
