@@ -11702,6 +11702,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_registry2", /* Re-aim (audit-registry-2): this lane's mod admitted sorted */
         "r_audit_sched", /* Re-aim (w25-audit-sched): this lane's pin mod admitted sorted */
         "r_audit_sched_smp_timer", /* Re-aim (w25-audit-sched-smp-timer): this lane's pin mod admitted sorted */
+        "r_audit_shared", /* Re-aim (w25-audit-shared): this lane's pin mod admitted sorted */
         "r_audit_shellsurf", /* Re-aim (audit-shell-surface): this lane's mod admitted sorted */
         "r_audit_space_doors", /* Re-aim (w25-audit-space-doors): this lane's pin mod admitted sorted */
         "r_audit_tlb_liveness", /* Re-aim (w25-audit-tlb-liveness): this lane's pin mod admitted sorted */
@@ -13995,6 +13996,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-platform |", /* Re-aim (corr-w25-platform): corr ledger row admitted pair-adjacent to the audit row */
         "| rev-audit-platform |", /* Re-aim (rev-audit-platform): rev-of-audit ledger row admitted pair-adjacent to the audit row */
         "| rev-corr-platform |", /* Re-aim (rev-corr-platform): review ledger row admitted pair-adjacent to the corr row */
+        "| w25-audit-shared |", /* Re-aim (w25-audit-shared): this lane's ledger row admitted sorted */
         "| w25-audit-virtio |", /* Re-aim (w25-audit-virtio): this lane's ledger row admitted sorted */
         "| corr-w25-virtio |", /* Re-aim (corr-w25-virtio): corr ledger row admitted pair-adjacent to the audit row */
         "| rev-corr-virtio |", /* Re-aim (rev-corr-virtio): review ledger row admitted pair-adjacent to the corr row */
@@ -31855,6 +31857,15 @@ pub mod r_rev_audit_cap2;
 // every prior END-reaching reader carries the successor_admits hatch.
 /* Re-aim (w25-audit-mm): this lane's END decl */
 pub mod r_audit_mm;
+
+// LANE w25-audit-shared -- hostile deep static audit of shared/src/
+// (20 files / 10_610 loc) minting F-SHR-1..5 (0c/0M/2m/3n): records
+// docs/tracku/AUDIT_SHARED.md + kernel/logs/w25-audit-shared/; sidecar
+// kernel/logs/solo-integration/w25-audit-shared.cmd.txt; TRACK-U
+// +1 END row | w25-audit-shared | seated sorted in ROWS. Decl at END --
+// every prior END-reaching reader carries the successor_admits hatch.
+/* Re-aim (w25-audit-shared): this lane's END decl */
+pub mod r_audit_shared;
 
 // rev-corr-cap2: RECORDS-ONLY hostile re-verification of the
 // corr-w25-cap2 merge 1f154357b (PR #879; parents 21b33d7a9 +
