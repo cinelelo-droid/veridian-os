@@ -9225,4 +9225,3 @@ test r_corr_w25_syscall_boundary::sb2_4_vector_frees_verdict_gated_both_sites ..
 test r_corr_w25_syscall_boundary::corr_scope_confined_to_abi_and_records ... ok
 
 test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 15385 filtered out; finished in 0.00s
-

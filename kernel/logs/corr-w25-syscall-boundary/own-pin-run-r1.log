@@ -17,4 +17,3 @@ test r_corr_w25_syscall_boundary::behavior::sb2_4_reap_true_release_frees_vector
 test r_corr_w25_syscall_boundary::behavior::sb2_4_unbind_false_release_retains_vector ... ok
 
 test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 15399 filtered out; finished in 0.02s
-
