@@ -164,9 +164,11 @@ fn lexical_spine_recount() {
     // read cold are the whole mm subtree.
     let spine: usize = SCOPE.iter().map(|p| wc_loc(&scope_text(p))).sum();
     assert_eq!(SCOPE.len(), 10);
-    assert_eq!(spine, 8_199, "spine census drifted");
+    // Re-aim (corr-w25-mm): +68 heal lines inside mm.
+    assert_eq!(spine, 8_267, "spine census drifted");
     let mm = dir_loc(&repo_root().join("kernel/src/mm"));
-    assert_eq!(mm, 8_199, "mm dir_loc census drifted");
+    // Re-aim (corr-w25-mm): +68 heal lines inside mm.
+    assert_eq!(mm, 8_267, "mm dir_loc census drifted");
 }
 
 #[test]
@@ -283,34 +285,45 @@ fn defective_sites_verbatim_at_pin() {
     let addr = scope_text(ADDRESS_RS);
     let tlb = scope_text(TLB_RS);
 
-    // F-MM-1: the unchecked frame-number multiply feeding the
-    // 52-bit-truncating PhysAddr::new.
-    assert!(frame.contains("start: PhysAddr::new(n * PAGE_SIZE),"));
+    // F-MM-1 (Re-aim, corr-w25-mm): the checked frame-number
+    // multiply feeding the 52-bit-gated PhysAddr::new.
+    assert!(frame.contains("n.checked_mul(PAGE_SIZE)"));
+    assert!(frame.contains("Some(v) if v <= 0x000F_FFFF_FFFF_FFFF => v"));
+    assert!(frame.contains("start: PhysAddr::new(start),"));
 
-    // F-MM-2: both unchecked direct-map conversions.
-    assert!(addr.contains("VirtAddr::new_unchecked(self.0 + DIRECT_MAP_OFFSET)"));
-    assert!(addr.contains("PhysAddr::new(self.0 - DIRECT_MAP_OFFSET)"));
+    // F-MM-2 (Re-aim, corr-w25-mm): both direct-map conversions
+    // reuse the checked forms.
+    assert!(addr.contains("match self.checked_to_virt() {"));
+    assert!(addr.contains("match self.checked_to_phys() {"));
 
-    // F-MM-3: the bare-return swallow inside the default-build IPI
-    // send and the void call site that proceeds to WaitingForAcks.
+    // F-MM-3 (Re-aim, corr-w25-mm): the typed propagate inside the
+    // default-build IPI send and the call literal that now faults
+    // the request on a dropped send.
     let arm = region(
         &tlb,
         "unsafe fn send_tlb_shootdown_ipi_apic",
         "lapic.add(0x310 / 4)",
     );
     assert!(arm.contains("if !crate::arch::x86_64::smp::icr_wait_idle() {"));
-    assert!(arm.contains("return;"));
+    assert!(arm.contains("return Err(TlbShootdownError::UnsupportedCpu);"));
     assert!(tlb.contains("send_tlb_shootdown_ipi(TLB_INDEX_TO_APIC[cpu].load(Ordering::Acquire))"));
 
-    // F-MM-4: the ONLINE-then-clear ordering and the mark's two RMW
-    // legs the clear can erase.
+    // F-MM-4 (Re-aim, corr-w25-mm): the ONLINE-set..flush ordering
+    // with the gated clear + post-clear re-check re-arm, and the
+    // mark's two RMW legs the clear must never erase.
     let u = region(
         &tlb,
         "pub fn unquarantine_tlb_cpu",
         "pub fn maybe_reonboard_tlb_cpu",
     );
     assert!(u.contains("ONLINE_TLB_CPUS.fetch_or(bit, Ordering::AcqRel);"));
-    assert!(u.contains("QUARANTINED_TLB_CPUS.fetch_and(!bit, Ordering::AcqRel);\n    true"));
+    assert_eq!(
+        u.matches("if ONLINE_TLB_CPUS.load(Ordering::Acquire) & bit == 0 {")
+            .count(),
+        2
+    );
+    assert!(u.contains("QUARANTINED_TLB_CPUS.fetch_and(!bit, Ordering::AcqRel);"));
+    assert!(u.contains("QUARANTINED_TLB_CPUS.fetch_or(bit, Ordering::AcqRel);"));
     let m = region(
         &tlb,
         "pub fn mark_tlb_cpu_offline",
@@ -319,10 +332,12 @@ fn defective_sites_verbatim_at_pin() {
     assert!(m.contains("QUARANTINED_TLB_CPUS.fetch_or(bit, Ordering::AcqRel);"));
     assert!(m.contains("ONLINE_TLB_CPUS.fetch_and(!bit, Ordering::AcqRel);"));
 
-    // F-MM-5: all three unchecked align-up adds.
-    assert!(addr.contains("Self((self.0 + PAGE_SIZE - 1) & !(PAGE_SIZE - 1))"));
-    assert!(addr.contains("Self((self.0 + align - 1) & !(align - 1))"));
-    assert!(addr.contains("Self::new((self.0 + PAGE_SIZE - 1) & !(PAGE_SIZE - 1))"));
+    // F-MM-5 (Re-aim, corr-w25-mm): all three align-up adds checked.
+    assert_eq!(addr.matches("self.0.checked_add(PAGE_SIZE - 1)").count(), 2);
+    assert!(addr.contains("self.0.checked_add(align - 1)"));
+    assert!(addr.contains("Some(v) => Self(v & !(PAGE_SIZE - 1)),"));
+    assert!(addr.contains("Some(v) => Self(v & !(align - 1)),"));
+    assert!(addr.contains("Some(v) => Self::new(v & !(PAGE_SIZE - 1)),"));
 }
 
 #[test]
@@ -362,13 +377,15 @@ fn census_re_derived_at_pin_point() {
     let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
     // 1_287 at fork + 1 this lane's END row.
     // Re-aim (w25-audit-mm): +1 this lane's END row.
-    assert_eq!(rows, 1_288, "TRACK-U row census drifted");
+    // Re-aim (corr-w25-mm): +1 corr END row.
+    assert_eq!(rows, 1_289, "TRACK-U row census drifted");
 
     let lib = read_anchor(LIB);
     let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
     // 1_501 at fork + 1 this lane's END decl.
     // Re-aim (w25-audit-mm): +1 r_audit_mm END decl.
-    assert_eq!(decls, 1_502, "pub mod decl census drifted");
+    // Re-aim (corr-w25-mm): +1 r_corr_w25_mm END decl.
+    assert_eq!(decls, 1_503, "pub mod decl census drifted");
 
     let tests_dir = repo_root().join("kernel/tests/r01a-host/src");
     let needle = concat!("fn ", "defect_");
@@ -387,7 +404,8 @@ fn census_re_derived_at_pin_point() {
 
     let src = dir_loc(&repo_root().join("kernel/src"));
     // Record-only lane: kernel/src untouched.
-    assert_eq!(src, 176_005, "kernel/src loc census drifted");
+    // Re-aim (corr-w25-mm): +68 heal lines inside kernel/src.
+    assert_eq!(src, 176_073, "kernel/src loc census drifted");
 }
 
 #[test]

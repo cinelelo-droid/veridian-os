@@ -60,7 +60,7 @@ mod tests {
     /// lane window `LANE_FORK..LANE_HEAD`, never a moving HEAD or a
     /// merge-base. Frozen to this lane's records-commit sha at the
     /// freeze commit.
-    const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+    const LANE_HEAD: &str = "8847dd807";
     /// The integration tip this lane branched off --
     /// `wave1-integration` at dispatch (`6182be939`, the
     /// w25-audit-mm merge / PR #882).
