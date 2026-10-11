@@ -50,8 +50,9 @@ DISCIPLINE
   texts, kernel/src -- zero edits. Window = the records commit
   only (own pin + review doc + TRACK-U END row + lib.rs x3
   admits + .gitignore block + sidecar + evidence).
-  This file contributes ZERO `fn defect_` occurrences (the
-  census needle is assembled via concat!).
+  The lane's pin contributes ZERO counted defect-site
+  occurrences (its census needle is assembled via concat!;
+  docs/sidecar/TRACK-U sit outside the src/*.rs census scope).
 
 RESIDUALS
   none for the reviewed surfaces -- F-CV-REV-1 reads

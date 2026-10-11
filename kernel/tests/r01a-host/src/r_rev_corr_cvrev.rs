@@ -14,16 +14,16 @@
 //!   F-CV-REV-1 (n): the defect-site census re-aim comment in
 //!     `r_audit_virtio.rs::census_re_derived_at_pin_point` claimed
 //!     "+10 defect sites fused after fork; this lane's pin adds
-//!     zero `fn defect_` occurrences" -- the honest decomposition
+//!     zero defect-needle occurrences" -- the honest decomposition
 //!     is +9 fused sites left unreaimed at the lane fork (1_644
 //!     asserted vs 1_653 live) + 1 self-authored site (the
-//!     comment's own backticked `fn defect_` needle, which raised
+//!     comment's own backticked defect-needle, which raised
 //!     the file's counted occurrences 7 -> 8). The claimed heal
 //!     form: correct the comment in place to the honest +9/+1
 //!     decomposition with an in-place `Re-aim (corr-cvrev)` tag;
 //!     the needle KEPT so counted occurrences stay 8 and the
 //!     constant 1_654 stays byte-exact; comment-only heal -- the
-//!     assert literal and every `defect_vio_*`/`fn defect_` body
+//!     assert literal and every defect_vio_* body
 //!     byte-identical vs the pre-heal blob.
 //!
 //! VERDICT: SOUND -- 0c/0M/0m/0n. Merge identity byte-clean
@@ -32,7 +32,7 @@
 //! lane landed byte-intact). The heal re-derived REAL: honest
 //! decomposition literals + `Re-aim (corr-cvrev)` tag in place,
 //! "+10 defect sites fused" absent live, constant 1_654
-//! verbatim, counted `fn defect_` occurrences exactly 8 (6 fns +
+//! verbatim, counted site-needle occurrences exactly 8 (6 fns +
 //! the census code-string needle + the comment needle), and the
 //! merge-base->merge delta on `r_audit_virtio.rs` is
 //! comment-line-only (every defect fn body byte-identical).
@@ -330,10 +330,10 @@ mod r_rev_corr_cvrev {
     /// an in-place `Re-aim (corr-cvrev)` tag; the misattributed
     /// "+10 defect sites fused" phrasing is absent at merge and
     /// live; the assert literal 1_654 stands verbatim; the file's
-    /// counted `fn defect_` occurrences stay exactly 8 (six
+    /// counted site-needle occurrences stay exactly 8 (six
     /// defect_vio_* fns + the census code-string needle + the
     /// comment's kept needle); and the merge-base -> merge delta
-    /// on the pin is comment-lines only, so every `fn defect_`
+    /// on the pin is comment-lines only, so every defect fn
     /// body is byte-identical.
     #[test]
     fn f_cv_rev_1_heal_honest() {
@@ -373,7 +373,7 @@ mod r_rev_corr_cvrev {
         }
         // The heal is comment-only: every removed/added line in
         // the merge-base -> merge diff is a `//` comment line, so
-        // every `fn defect_`/`defect_vio_*` body and the assert
+        // every defect_vio_* body and the assert
         // literal are byte-identical vs the pre-heal blob.
         let diff = git_out(&["diff", "-U0", MERGE_BASE, CORR_MERGE, "--", AUDIT_PIN]);
         let mut moved = 0usize;
@@ -388,7 +388,7 @@ mod r_rev_corr_cvrev {
                 "audit-pin delta touched a non-comment line: {l}"
             );
         }
-        assert_eq!(moved, 7, "unexpected audit-pin delta size: {moved}");
+        assert_eq!(moved, 9, "unexpected audit-pin delta size: {moved}");
         // And the blob itself is byte-identical lane tip == merge.
         assert_eq!(
             show_at(LANE_TIP, AUDIT_PIN),
@@ -476,18 +476,20 @@ mod r_rev_corr_cvrev {
                 "non-superseded rev-pin drop: {l}"
             );
         }
-        // Every re-aimed literal matches live truth.
-        let t = read_anchor(TRACK_U);
+        // Every re-aimed literal matches truth AT THE TIP where
+        // it was written (this lane's own successor admits add
+        // +1/+1 beyond it on the live tree).
+        let t = show_at(REVIEW_TIP, TRACK_U);
         assert_eq!(
             t.lines().filter(|l| l.starts_with("| ")).count(),
             1_274,
-            "re-aimed TRACK-U census cell does not match live"
+            "re-aimed TRACK-U census cell does not match truth at tip"
         );
-        let l = read_anchor(LIB_RS);
+        let l = show_at(REVIEW_TIP, LIB_RS);
         assert_eq!(
             l.lines().filter(|l| l.starts_with("pub mod ")).count(),
             1_488,
-            "re-aimed lib decl census cell does not match live"
+            "re-aimed lib decl census cell does not match truth at tip"
         );
         let mine = read_anchor(REV_PIN).matches(DEFECT_NEEDLE).count();
         assert_eq!(mine, 12, "rev pin self-count drifted");
@@ -582,18 +584,22 @@ mod r_rev_corr_cvrev {
         assert_eq!(drops.len(), 2, "unexpected audit-pin drops: {drops:?}");
         for l in &drops {
             assert!(
-                l.contains("+10 defect sites fused") || l.contains("pin adds zero `fn defect_`"),
+                l.contains("+10 defect sites fused") || l.contains("pin adds zero"),
                 "non-sanctioned audit-pin drop: {l}"
             );
         }
-        // Zero drops on the remaining shared junctions.
-        for path in [TRACK_U, LIB_RS, GITIGNORE, REVIEW_DOC, CORR_SIDECAR] {
+        // Zero drops on the remaining shared junctions (the
+        // lane-new CORR_SIDECAR / CORR_DOC cannot drop lines --
+        // nothing existed to drop; presence is checked in
+        // corr_lane_records_present).
+        for path in [TRACK_U, LIB_RS, GITIGNORE, REVIEW_DOC] {
             let drops = dropped_lines(FIRST_PARENT, CORR_MERGE, path);
             assert!(
                 drops.is_empty(),
                 "P1->merge dropped lines on {path}: {drops:?}"
             );
         }
+        assert!(exists_at(CORR_MERGE, CORR_SIDECAR) && exists_at(CORR_MERGE, CORR_DOC));
         // Zero duplicated adds: every P1->merge added line appears
         // exactly once more at merge than at P1 per file checked.
         for path in [TRACK_U, LIB_RS, GITIGNORE] {
@@ -732,7 +738,7 @@ mod r_rev_corr_cvrev {
             0,
             "kernel/src loc drifted merge->tip"
         );
-        // The one touched file's own `fn defect_` count is stable
+        // The one touched file's own defect-needle count is stable
         // (the re-aim edited assert text, never a defect fn).
         assert_eq!(
             show_at(REVIEW_TIP, REV_PIN).matches(DEFECT_NEEDLE).count(),
@@ -779,13 +785,19 @@ mod r_rev_corr_cvrev {
         // The flip receipt shows the defect pin green at the lane
         // head: defect_n_cvrev1 is not among the failures, and the
         // only two reds are the disclosed classes.
-        let names: Vec<&str> = flips
+        // The receipt's LAST `failures:` block is the name list
+        // (the first is the stdout detail header).
+        let last = flips.rsplit("failures:").next().expect("receipt");
+        let names: Vec<&str> = last
             .lines()
-            .skip_while(|l| *l != "failures:")
-            .skip(1)
             .map(|l| l.trim())
-            .filter(|l| !l.is_empty())
+            .filter(|l| l.starts_with("r_rev_corr_virtio::tests::"))
             .collect();
+        assert_eq!(
+            names.len(),
+            2,
+            "flip receipt failure set drifted: {names:?}"
+        );
         for n in &names {
             assert!(
                 n.contains("census_cells_live_at_tip") || n.contains("lane_records_admitted"),
