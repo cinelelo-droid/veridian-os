@@ -11693,6 +11693,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_merge38", /* Re-aim (audit-merge-38): this lane's pin mod admitted sorted */
         "r_audit_merge39", /* Re-aim (audit-merge-39): this lane's pin mod admitted sorted */
         "r_audit_merge40", /* Re-aim (audit-merge-40): this lane's pin mod admitted sorted */
+        "r_audit_mm", /* Re-aim (w25-audit-mm): this lane's pin mod admitted sorted */
         "r_audit_pci_config", /* Re-aim (w25-audit-pci-config): this lane's pin mod admitted sorted */
         "r_audit_pio_effects", /* Re-aim (w25-audit-pio-effects): this lane's pin mod admitted sorted */
         "r_audit_platform", /* Re-aim (w25-audit-platform): this lane's pin mod admitted sorted */
@@ -13979,6 +13980,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-audit-mega2 |", /* Re-aim (w25-audit-mega2): this lane's ledger row admitted sorted */
         "| corr-w25-audit-mega2 |", /* Re-aim (corr-w25-audit-mega2): corr ledger row admitted pair-adjacent to the audit row */
         "| w25-audit-mega2-rev |", /* Re-aim (rev-w25-audit-mega2): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-audit-mm |", /* Re-aim (w25-audit-mm): this lane's ledger row admitted sorted */
         "| w25-audit-platform |", /* Re-aim (w25-audit-platform): this lane's ledger row admitted sorted */
         "| corr-w25-platform |", /* Re-aim (corr-w25-platform): corr ledger row admitted pair-adjacent to the audit row */
         "| rev-audit-platform |", /* Re-aim (rev-audit-platform): rev-of-audit ledger row admitted pair-adjacent to the audit row */
@@ -31832,3 +31834,11 @@ pub mod r_rev_corr_arch;
 // successor_admits hatch.
 /* Re-aim (rev-audit-cap2): this lane's END decl */
 pub mod r_rev_audit_cap2;
+// LANE w25-audit-mm -- hostile deep static audit of kernel/src/mm/
+// (10 files / 8_199 loc) minting F-MM-1..5 (0c/0M/3m/2n): records
+// docs/tracku/AUDIT_MM.md + kernel/logs/w25-audit-mm/; sidecar
+// kernel/logs/solo-integration/w25-audit-mm.cmd.txt; TRACK-U
+// +1 END row | w25-audit-mm | seated sorted in ROWS. Decl at END --
+// every prior END-reaching reader carries the successor_admits hatch.
+/* Re-aim (w25-audit-mm): this lane's END decl */
+pub mod r_audit_mm;
