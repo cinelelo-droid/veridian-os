@@ -1,0 +1,19 @@
+
+running 14 tests
+test r_audit_shared::audit_doc_exists_and_pins_sha ... ok
+test r_audit_shared::defect_bootinfo_region_span ... ok
+test r_audit_shared::defect_d3_pull_stage_bound ... ok
+test r_audit_shared::defect_ddenv_chunk_guard ... ok
+test r_audit_shared::defect_ddenv_slot_sentinel ... ok
+test r_audit_shared::defect_negotiate_inverted_window ... ok
+test r_audit_shared::added_files_ascii ... ok
+test r_audit_shared::defective_sites_verbatim_at_pin ... ok
+test r_audit_shared::lexical_spine_recount ... ok
+test r_audit_shared::window_diff_is_records_only ... ok
+test r_audit_shared::findings_rows_present ... ok
+test r_audit_shared::honest_negatives_hold ... ok
+test r_audit_shared::lane_records_admitted ... ok
+test r_audit_shared::census_re_derived_at_pin_point ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 15915 filtered out; finished in 0.15s
+
