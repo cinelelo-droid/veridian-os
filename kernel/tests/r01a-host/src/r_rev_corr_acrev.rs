@@ -91,7 +91,9 @@ mod r_rev_corr_acrev {
     const REVIEW_TIP: &str = "12e6bcd7c358806a4dc894be0540974b9dd9e613";
     /// This lane's records commit; the window diff below is
     /// REVIEW_TIP..LANE_HEAD so later base drift stays outside.
-    const LANE_HEAD: &str = "PENDING-RECORDS-COMMIT";
+    /// The records commit carrying this pin + the review doc + the
+    /// ledger row + the gitignore negations (frozen after it lands).
+    const LANE_HEAD: &str = "d21298bb36ebdca5c4c46e91f089c3864f730727";
     /// Provenance anchors for the F-AC-REV-2 attribution check.
     const LD2_RESIDUES_MERGE: &str = "f3609529793c853a6e98a98db7982d5805c02e19";
     const SCHED_NITS_CORR_MERGE: &str = "185e6acc2e4860c6407f970b102a93cb3b8fed83";
