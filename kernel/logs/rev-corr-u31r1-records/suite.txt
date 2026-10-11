@@ -1,0 +1,32 @@
+== rev-corr-u31r1-records gate receipts @ records commit ==
+cmd: cargo test --lib r_rev_corr_u31r1_records
+test r_rev_corr_u31r1_records::r_rev_corr_u31r1_records::f_ld2b_rev1_chains_restored ... ok
+test r_rev_corr_u31r1_records::r_rev_corr_u31r1_records::abi_freeze_gate_observed ... ok
+
+failures:
+
+---- r_rev_corr_u31r1_records::r_rev_corr_u31r1_records::defect_n_u31r1rrev1_sidecar_fourth_carrier stdout ----
+
+thread 'r_rev_corr_u31r1_records::r_rev_corr_u31r1_records::defect_n_u31r1rrev1_sidecar_fourth_carrier' (81241) panicked at src/r_rev_corr_u31r1_records.rs:687:13:
+sidecar ambient-reds block must name true carrier r_corr_w25_vmx_rip_order (F-U31R1R-REV-1: the '(already named in the line above)' claim is false -- the line above names the distinct rev pin r_rev_corr_vmx_rip_order under census_cells_live)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- r_rev_corr_u31r1_records::r_rev_corr_u31r1_records::defect_n_u31r1rrev2_copy_count_overclaimed stdout ----
+
+thread 'r_rev_corr_u31r1_records::r_rev_corr_u31r1_records::defect_n_u31r1rrev2_copy_count_overclaimed' (81242) panicked at src/r_rev_corr_u31r1_records.rs:731:9:
+REV-2 heal list still miscounts the r_u31.rs copies
+
+---- r_rev_corr_u31r1_records::r_rev_corr_u31r1_records::window_diff_is_records_only stdout ----
+
+thread 'r_rev_corr_u31r1_records::r_rev_corr_u31r1_records::window_diff_is_records_only' (81384) panicked at src/r_rev_corr_u31r1_records.rs:1097:9:
+LANE_HEAD must be frozen to the records commit
+
+
+failures:
+    r_rev_corr_u31r1_records::r_rev_corr_u31r1_records::defect_n_u31r1rrev1_sidecar_fourth_carrier
+    r_rev_corr_u31r1_records::r_rev_corr_u31r1_records::defect_n_u31r1rrev2_copy_count_overclaimed
+    r_rev_corr_u31r1_records::r_rev_corr_u31r1_records::window_diff_is_records_only
+
+test result: FAILED. 17 passed; 3 failed; 0 ignored; 0 measured; 15511 filtered out; finished in 26.56s
+
+error: test failed, to rerun pass `--lib`
