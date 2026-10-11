@@ -105,15 +105,21 @@ pub(crate) fn create_broker_mmio_grant() -> crate::platform::broker::MMIOGrant {
     let id = DeviceId::platform(0, 4);
     let mut manifest = PlatformManifest::new();
     manifest
-        .register_device(PlatformDevice::new(
-            id,
-            DeviceType::Generic(0),
-            DeviceCapabilities::from_bits(0),
-            InterruptSource::PciMsi {
-                bdf: PciBdf::new(0, 0, 4, 0).unwrap(),
-                message: 0,
-            },
-        ))
+        .register_device(
+            PlatformDevice::new(
+                id,
+                DeviceType::Generic(0),
+                DeviceCapabilities::from_bits(0),
+                InterruptSource::PciMsi {
+                    bdf: PciBdf::new(0, 0, 4, 0).unwrap(),
+                    message: 0,
+                },
+            )
+            // F-PLT-1: `deliver_mmio` requires a declared window --
+            // the mock BAR4 grant region is the device's declared MMIO.
+            .try_with_mmio_window(0xFEB0_0000, 0x4000)
+            .unwrap(),
+        )
         .unwrap();
     let mut broker = DeviceBroker::new(&manifest);
     let session = broker.provision_device::<16>(id).unwrap();
