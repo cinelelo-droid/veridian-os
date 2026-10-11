@@ -736,13 +736,13 @@ mod r_rev_audit_platform {
         let tu = read_anchor(TRACK_U);
         assert_eq!(
             tu.lines().filter(|l| l.starts_with("| ")).count(),
-            1_282, /* Re-aim (rev-audit-platform): fork 1_277 + my END row; Re-aim (integrator, PR #872 merge): +1 corr-w25-platform END row */
+            1_283, /* Re-aim (rev-audit-platform): fork 1_277 + my END row; Re-aim (integrator, PR #872 merge): +1 corr-w25-platform END row */
             "TRACK-U row census drifted"
         );
         let lib = read_anchor(LIB_RS);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_496, /* Re-aim (rev-audit-platform): fork 1_491 + my END decl; Re-aim (integrator, PR #872 merge): +1 r_corr_w25_platform decl */
+            1_497, /* Re-aim (rev-audit-platform): fork 1_491 + my END decl; Re-aim (integrator, PR #872 merge): +1 r_corr_w25_platform decl */
             "lib.rs decl census drifted"
         );
         let src_dir = repo().join("kernel/tests/r01a-host/src");
@@ -763,7 +763,7 @@ mod r_rev_audit_platform {
             1_689, /* Re-aim (rev-audit-platform): fork 1_682; +1 armed pin; Re-aim (integrator, PR #875 merge): +5 defect_arch* armed sites */
             "defect-site census drifted"
         );
-        assert_eq!(dir_loc("kernel/src"), 175_826, "kernel/src dir_loc drifted"); /* Re-aim (integrator, PR #872 merge): +62 platform heals */
+        assert_eq!(dir_loc("kernel/src"), 175_890, "kernel/src dir_loc drifted"); /* Re-aim (integrator, PR #872 merge): +62 platform heals; Re-aim (integrator, PR #877 merge): +64 arch heals */
         assert_eq!(
             dir_loc("kernel/src/platform"),
             42_850, /* Re-aim (integrator, PR #872 merge): +56 platform heals */

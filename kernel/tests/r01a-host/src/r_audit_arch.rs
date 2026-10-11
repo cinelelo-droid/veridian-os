@@ -168,9 +168,13 @@ fn lexical_spine_recount() {
     // read cold plus the whole arch tree.
     let spine: usize = SCOPE.iter().map(|p| wc_loc(&scope_text(p))).sum();
     assert_eq!(SCOPE.len(), 11);
-    assert_eq!(spine, 5_055, "spine census drifted");
+    // Re-aim (corr-w25-arch): 5_055 -> 5_064 (+9 pkru max_leaf gate,
+    // context.rs -- the only spine file a heal touched).
+    assert_eq!(spine, 5_064, "spine census drifted");
     let arch = dir_loc(&repo_root().join("kernel/src/arch"));
-    assert_eq!(arch, 21_661, "arch dir_loc census drifted");
+    // Re-aim (corr-w25-arch): 21_661 -> 21_725 (+64 across the five
+    // F-ARCH heals: vmx/vmxrun/smp/context/hpet_temp_enable).
+    assert_eq!(arch, 21_725, "arch dir_loc census drifted");
 }
 
 #[test]
@@ -277,21 +281,36 @@ fn defective_sites_verbatim_at_pin() {
     let ctx = scope_text(CONTEXT_RS);
     let hpet = scope_text(HPET_TEMP_RS);
 
-    // F-ARCH-1: the saturating clamp stands at the pin point.
-    let alloc = region(&vmx, "fn vpid_alloc(", "pub struct EptPerms");
-    assert!(alloc.contains("NEXT_VPID.fetch_add(1, Ordering::Relaxed) + 1"));
-    assert!(alloc.contains(".min(0xffff) as u16"));
+    // Re-aim (corr-w25-arch): the HEALED site shapes now stand
+    // verbatim at this lane's head -- the five defect literals the
+    // pin point recorded were retired by the real kernel heals.
 
-    // F-ARCH-2: the discard + unconditional shadow clear stand.
+    // F-ARCH-1: the bump refuses on tag-space exhaustion instead of
+    // clamping -- Option return + the 0xffff boundary refusal + the
+    // typed VpidTagSpaceExhausted arm at Vmcs::new.
+    let alloc = region(&vmx, "fn vpid_alloc(", "pub struct EptPerms");
+    assert!(alloc.contains("fn vpid_alloc() -> Option<u16>"));
+    assert!(alloc.contains("NEXT_VPID.fetch_add(1, Ordering::Relaxed)"));
+    assert!(alloc.contains("if next >= 0xffff {"));
+    assert!(alloc.contains("Some((next + 1) as u16)"));
+    assert!(!alloc.contains(".min(0xffff)"));
+    assert!(vmx.contains("VpidTagSpaceExhausted"));
+    assert!(vmx.contains("vpid: vpid_alloc().ok_or(VmxError::VpidTagSpaceExhausted)?,"));
+
+    // F-ARCH-2: the 0x4824 write propagates typed (the sibling
+    // convention); the shadow clear follows its success.
     let arm = region(
         &run,
         "let halted = unsafe { (*vcpu).last_exit_hlt };",
         "let deliverable",
     );
-    assert!(arm.contains("let _ = vmx::vmwrite_field(0x4824, guest_intst & !0x7);"));
+    assert!(arm.contains("vmx::vmwrite_field(0x4824, guest_intst & !0x7)"));
+    assert!(arm.contains("vmx_err_to_vmm(e, \"halt-swallow intst clear\")"));
     assert!(arm.contains("intst = guest_intst & !0x7;"));
+    assert!(!arm.contains("let _ = vmx::vmwrite_field(0x4824"));
 
-    // F-ARCH-3: the unbounded PIT-ch2 poll stands.
+    // F-ARCH-3: the PIT-ch2 poll is bounded like icr_wait_idle and
+    // the timeout is counted + logged, 0 sentinel kept.
     let cal = region(
         &smp,
         "pub fn calibrate_lapic_timer()",
@@ -299,20 +318,30 @@ fn defective_sites_verbatim_at_pin() {
     );
     assert!(cal.contains("while (inb(0x61) & 0x20) == 0 {"));
     assert!(cal.contains("core::hint::spin_loop();"));
+    assert!(cal.contains("spins >= ICR_DELIVERY_SPIN_LIMIT"));
+    assert!(cal.contains("PIT_CH2_TIMEOUTS"));
+    assert!(smp.contains("static PIT_CH2_TIMEOUTS: core::sync::atomic::AtomicU64"));
 
-    // F-ARCH-4: the ungated leaf-7 probe stands in pkru(); the
-    // sibling's gate stands in init_fpu.
+    // F-ARCH-4: the leaf-7 probe is gated on the basic max leaf in
+    // pkru(); the sibling's gate still stands in init_fpu.
     let pk = region(&ctx, "pub unsafe fn pkru(", "let mut cr4");
+    assert!(pk.contains("let max_leaf = core::arch::x86_64::__cpuid(0).eax;"));
+    assert!(pk.contains("if max_leaf < 7 {"));
     assert!(pk.contains("__cpuid_count(7, 0)"));
     assert!(pk.contains("res7.ecx & (1 << 3)"));
     let fpu = region(&ctx, "fn init_fpu(", "pub unsafe fn pkru(");
     assert!(fpu.contains("max_leaf >= 7"));
 
-    // F-ARCH-5: both bounded-trace discards stand.
-    assert!(hpet.contains("let _ = self.stores.push((offset, value));"));
-    assert!(hpet.contains("let _ = timer_cfgs.push(0);"));
+    // F-ARCH-5: both bounded-trace pushes count refused entries
+    // instead of discarding them.
+    assert!(!hpet.contains("let _ = self.stores.push((offset, value));"));
+    assert!(!hpet.contains("let _ = timer_cfgs.push(0);"));
     assert!(hpet.contains("stores: heapless::Vec<(u64, u64), 8>"));
     assert!(hpet.contains("timer_cfgs: heapless::Vec<u64, 32>"));
+    assert!(hpet.contains("pub timer_cfgs_dropped: u64,"));
+    assert!(hpet.contains("pub stores_dropped: u64,"));
+    assert!(hpet.contains("self.stores_dropped += 1;"));
+    assert!(hpet.contains("timer_cfgs_dropped += 1;"));
 }
 
 #[test]
@@ -355,13 +384,15 @@ fn census_re_derived_at_pin_point() {
     let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
     // 1_279 at fork + 1 this lane's END row.
     // Re-aim (integrator, PR #875 merge): +1 rev-corr-platform END row.
-    assert_eq!(rows, 1_282, "TRACK-U row census drifted");
+    assert_eq!(rows, 1_283, "TRACK-U row census drifted");
+    // Re-aim (corr-w25-arch): +1 this lane's END row.
 
     let lib = read_anchor(LIB);
     let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
     // 1_493 at fork + 1 this lane's END decl.
     // Re-aim (integrator, PR #875 merge): +1 r_rev_corr_platform decl.
-    assert_eq!(decls, 1_496, "pub mod decl census drifted");
+    assert_eq!(decls, 1_497, "pub mod decl census drifted");
+    // Re-aim (corr-w25-arch): +1 r_corr_w25_arch END decl.
 
     let tests_dir = repo_root().join("kernel/tests/r01a-host/src");
     let needle = concat!("fn ", "defect_");
@@ -376,9 +407,13 @@ fn census_re_derived_at_pin_point() {
     // 1_683 at fork + 5 self-authored (this pin's five defect_arch*
     // fns; the census needle is assembled via concat! so it adds zero).
     assert_eq!(defect_sites, 1_690, "defect-site census drifted");
+    // corr-w25-arch adds zero (its verifies are named corr_defect_*).
+    assert_eq!(defect_sites, 1_690, "defect-site census drifted");
 
     let src = dir_loc(&repo_root().join("kernel/src"));
-    assert_eq!(src, 175_826, "kernel/src loc census drifted");
+    // Re-aim (corr-w25-arch): 175_826 -> 175_890 (+64 heal lines in
+    // kernel/src/arch/).
+    assert_eq!(src, 175_890, "kernel/src loc census drifted");
 }
 
 #[test]
