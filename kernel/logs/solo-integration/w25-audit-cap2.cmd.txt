@@ -1,0 +1,33 @@
+TIMESTAMP  2026-10-11 (UTC)
+RUNNER     devin-97de467728d6461297d28d5bb82f016e (lane w25-audit-cap2)
+BASE       feb8f9ce8bfcc39df772abf5f4e8aeb8f960e984 (wave1-integration tip at fork)
+BRANCH     audit/w25-cap2
+PR         pending (base wave1-integration; integrator merges)
+VERDICT    0c/1M/0m/1n -- F-CAP2-1 (M) narrowed-bound page-record vs leaf demotion;
+           F-CAP2-2 (n) cap_owns_phys wrap-unsafe untyped range
+
+METHOD     second-pass hostile deep static audit, record-only (zero kernel/src
+           bytes). Cold line-read of the cap record machinery the
+           cap-lifecycle/space-doors/capspace passes did not own; every
+           candidate re-verified against the blob before minting; defect
+           pins assert the HEALED shape and are flippable by construction.
+SCOPE      kernel/src/cap/{cdt,space,untyped,transfer_policy,capability,mod}
+           spine 20_377 loc; cap subtree 20_658 loc (+cnode.rs, ipc_test.rs
+           read for census completeness)
+FINDINGS   F-CAP2-1 (M) space.rs:627-634,11306-11322,11360-11364,11518-11520,
+           11600-11606 -- bound ledger page-keyed vs leaf-scope demotion;
+           unmap+reinstall inside demoted extent escapes the persisted
+           bound (chain arm identical). F-CAP2-2 (n) space.rs:6589-6597 --
+           wrap-unsafe end compare vs :6444 wrapping_sub convention.
+
+EVIDENCE   kernel/logs/w25-audit-cap2/{census.txt,sites.txt,suite.log}
+GATES
+[1] suite    cargo test --lib r_audit_cap2 -> 9 green + 2 expected-red
+[2] abi      tools/check-abi-freeze.sh -> PASS
+[3] fmt      rustfmt --edition 2021 r_audit_cap2.rs -> clean
+[4] markers  ^<{7}|^>{7}|^\|{7} over lane files -> no hits
+[5] ascii    authored files all bytes <= 0x7F
+
+PAIRED ATTRIBUTION  none (audit lane; integrator merges this PR)
+RESIDUALS    F-CAP2-1/F-CAP2-2 rows stay OPEN, assignee "fix lane pending";
+             armed defect pins red-by-design until a corrective lane lands.
