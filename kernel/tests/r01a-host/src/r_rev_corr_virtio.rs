@@ -691,9 +691,9 @@ mod tests {
     #[test]
     fn census_cells_live_at_tip() {
         let t = read_anchor(TRACKER);
-        assert_eq!(tracker_rows(&t), 1_271, "TRACK-U row census drifted");
+        assert_eq!(tracker_rows(&t), 1_273, /* Re-aim (integrator, PR #867 merge): fork 1_271 + #865 rev-corr-component + #866 rev-corr-acrev */ "TRACK-U row census drifted");
         let l = read_anchor(LIB);
-        assert_eq!(lib_decls(&l), 1_485, "pub mod decl census drifted");
+        assert_eq!(lib_decls(&l), 1_487, /* Re-aim (integrator, PR #867 merge): fork 1_485 + #865 r_rev_corr_component + #866 r_rev_corr_acrev */ "pub mod decl census drifted");
         let mine = read_anchor(SELF_RS).matches("fn defect_").count();
         assert_eq!(mine, 12, "1 defect pin + 1 verify fn + 10 self needles");
         let sites = count_in_dir("kernel/tests/r01a-host/src", "fn defect_");
