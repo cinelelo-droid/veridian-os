@@ -4119,3 +4119,8 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/rev-audit-cap2/**/*.log
 !kernel/logs/rev-audit-cap2/**/*.txt
 !kernel/logs/solo-integration/rev-audit-cap2.cmd.txt
+# w25-audit-mm: lane evidence + sidecar must stay
+!kernel/logs/w25-audit-mm/**/*.{log,txt}
+!kernel/logs/w25-audit-mm/**/*.log
+!kernel/logs/w25-audit-mm/**/*.txt
+!kernel/logs/solo-integration/w25-audit-mm.cmd.txt
