@@ -317,11 +317,14 @@ mod tests {
             "generation gate lost its disarm-first shape"
         );
         // (d) the epoch-overflow arm -- the door F-PU-5 was filed
-        // on: checked_add(1) matched, Some(epoch) commits, None
+        // on: checked_add(1) matched, Some(epoch) binds, None
         // disarms then returns.
+        // Re-aim (corr-w25-platform): F-PLT-3 made the bump
+        // fallible-first -- `next_epoch` binds before any field
+        // commit; the `None` arm still disarms before returning.
         assert!(
             code.contains(
-                "self.attachment_epoch[index]=matchself.attachment_epoch[index]\
+                "letnext_epoch=matchself.attachment_epoch[index]\
                  .checked_add(1){Some(epoch)=>epoch,\
                  None=>{session.bomb.defuse();returnErr(BrokerError::DeviceCapacityExceeded);}};"
             ),
@@ -537,8 +540,11 @@ mod tests {
         );
         // Ordering premise: the Revoked write precedes the epoch
         // arm inside the span (the disclosed ordering).
+        // Re-aim (corr-w25-platform): F-PLT-3 computes `next_epoch`
+        // before any field commit -- the epoch *commit* the residual
+        // orders against is the post-write `=next_epoch` store.
         let state_write = pos(&code, "self.states[index]=DeviceLifecycle::Revoked;");
-        let epoch_arm = pos(&code, "self.attachment_epoch[index]=match");
+        let epoch_arm = pos(&code, "self.attachment_epoch[index]=next_epoch;");
         assert!(
             state_write < epoch_arm,
             "ordering drifted: the state write no longer precedes the \
