@@ -1,0 +1,31 @@
+# rev-audit-platform -- gate receipt (verbatim tails of the actual
+# runs; refreshed to final output before the records-pin commit).
+#
+# 1. lane suite:
+#    cd /tmp && RUST_MIN_STACK=16777216 \
+#      R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-rev-audit-platform \
+#      cargo test --manifest-path \
+#      /home/ubuntu/repos/veridian-os-rev-audit-platform/kernel/tests/r01a-host/Cargo.toml \
+#      --lib r_rev_audit_platform
+#    -> see kernel/logs/rev-audit-platform/suite.log
+#
+# 2. ABI freeze:
+#    cd /home/ubuntu/repos/veridian-os-rev-audit-platform && \
+#      bash tools/check-abi-freeze.sh
+#    -> tail pasted below
+#
+# 3. rustfmt --edition 2021 --check (own pin only):
+#    rustfmt --edition 2021 --check \
+#      kernel/tests/r01a-host/src/r_rev_audit_platform.rs
+#
+# 4. marker scan (conflict markers over the lane diff) + US-ASCII
+#    scan of authored files.
+#
+# Armed-RED disclosure: defect_n_aprev1_broker_cites_miss_literals
+# is EXPECTED RED until a records-fix lane re-points the cited
+# windows (F-AP-REV-1, OPEN).
+#
+# window_diff_is_records_only is EXPECTED RED pre-freeze (LANE_HEAD
+# placeholder until the records commit lands).
+#
+# ---- verbatim tails appended after gate runs ----
