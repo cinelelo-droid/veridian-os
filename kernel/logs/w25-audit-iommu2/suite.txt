@@ -1,0 +1,31 @@
+w25-audit-iommu2 host pin gate -- verbatim tail
+cmd: cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<iso> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib r_audit_iommu2
+
+final run (post LANE_HEAD pin 7a964c082):
+running 14 tests
+test r_audit_iommu2::audit_doc_exists_and_pins_sha ... ok
+test r_audit_iommu2::added_files_ascii ... ok
+test r_audit_iommu2::honest_negatives_hold ... ok
+test r_audit_iommu2::findings_rows_present ... ok
+test r_audit_iommu2::defective_sites_verbatim_at_pin ... ok
+test r_audit_iommu2::lexical_spine_recount ... ok
+test r_audit_iommu2::window_diff_is_records_only ... ok
+test r_audit_iommu2::lane_records_admitted ... ok
+test r_audit_iommu2::census_re_derived_at_pin_point ... ok
+test r_audit_iommu2::defect_iommu2_1_qi_status_shared_marker_aliased ... FAILED (armed red: fixed MARKER present)
+test r_audit_iommu2::defect_iommu2_2_leaf_bit0_is_read_not_present ... FAILED (armed red: 'leaf & 1' sites present)
+test r_audit_iommu2::defect_iommu2_3_orphan_gate_ignores_fl_ledger ... FAILED (armed red: fl_mappings.is_empty() absent)
+test r_audit_iommu2::defect_iommu2_4_revoke_fl_drain_wrong_key_swallowed ... FAILED (armed red: wrong-key drain present)
+test r_audit_iommu2::defect_iommu2_5_program_irte_err_escapes_teardown ... FAILED (armed red: 2 bare-? sites)
+
+test result: FAILED. 9 passed; 5 failed (the five armed defect pins, red-by-design)
+
+post-merge re-run (after union merge of origin/wave1-integration @ 123a2ebdc into branch):
+running 14 tests
+  8 green: audit_doc_exists_and_pins_sha, added_files_ascii, honest_negatives_hold,
+           findings_rows_present, defective_sites_verbatim_at_pin, lexical_spine_recount,
+           window_diff_is_records_only, lane_records_admitted
+  5 armed-red by design: defect_iommu2_1..5 (heal literals still absent)
+  1 expected-red (integrator-owned drift): census_re_derived_at_pin_point --
+    TRACK-U rows live 1_294 vs pinned 1_292 (+| rev-audit-mm | +| w25-audit-shared |
+    landed post-pin); classified in sidecar, not chased (frozen-literal census contract)

@@ -11637,6 +11637,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_door2", /* Re-aim (audit-door-2): this lane's pin mod admitted sorted */
         "r_audit_fault_entry", /* Re-aim (w25-audit-fault-entry): this lane's pin mod admitted sorted */
         "r_audit_iommu", /* Re-aim (w25-audit-iommu): this lane's pin mod admitted sorted */
+        "r_audit_iommu2", /* Re-aim (w25-audit-iommu2): this lane's pin mod admitted sorted */
         "r_audit_ipc_endpoint", /* Re-aim (audit-ipc-endpoint): this lane's pin mod admitted sorted */
         "r_audit_ipc_threads", /* Re-aim (w25-audit-ipc-threads): this lane's pin mod admitted sorted */
         "r_audit_irq_ipi", /* Re-aim (w25-audit-irq-ipi): this lane's pin mod admitted sorted */
@@ -13984,6 +13985,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-audit-cap2 |", /* Re-aim (rev-audit-cap2): review ledger row admitted post-chain at the chain segment end (rev-corr-cap2 not yet landed -- END seat) */
         "| rev-corr-cap2 |", /* Re-aim (rev-corr-cap2): corr-review ledger row admitted post-chain at the cap2-chain segment end */
         "| w25-audit-capspace |", /* Re-aim (w25-audit-capspace): this lane's ledger row admitted sorted */
+        "| w25-audit-iommu2 |", /* Re-aim (w25-audit-iommu2): this lane's ledger row admitted sorted */
         "| w25-audit-loader |", /* Re-aim (w25-audit-loader): this lane's ledger row admitted sorted */
         "| w25-audit-mega2 |", /* Re-aim (w25-audit-mega2): this lane's ledger row admitted sorted */
         "| corr-w25-audit-mega2 |", /* Re-aim (corr-w25-audit-mega2): corr ledger row admitted pair-adjacent to the audit row */
@@ -31934,6 +31936,18 @@ pub mod r_rev_corr_mm;
 // successor_admits hatch.
 /* Re-aim (rev-audit-mm): this lane's END decl */
 pub mod r_rev_audit_mm;
+
+// w25-audit-iommu2 -- record-only hostile deep static audit of
+// kernel/src/iommu/ (second pass; 14 files / 9_454 loc) at
+// wave1-integration tip bd00a0d1a, minting F-IOM2-1..5
+// (0c/0M/1m/4n): records docs/tracku/AUDIT_IOMMU2.md +
+// kernel/logs/w25-audit-iommu2/; sidecar
+// kernel/logs/solo-integration/w25-audit-iommu2.cmd.txt; TRACK-U
+// +1 END row | w25-audit-iommu2 | seated sorted in ROWS. Decl at
+// END -- every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (w25-audit-iommu2): this lane's END decl */
+pub mod r_audit_iommu2;
 
 // r_w25_audit_vm_lifecycle2 — w25-audit-vm-lifecycle2 lane pins:
 // docs/tracku/reviews/w25-audit-vm-lifecycle2.md; sidecar
