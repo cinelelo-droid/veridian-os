@@ -1,1 +1,35 @@
-[placeholder -- final gate output lands post-freeze]
+w25-audit-mm suite -- host pin gate (recorded post-freeze)
+
+cmd: cd /tmp && RUST_MIN_STACK=16777216 \
+  R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-w25-audit-mm \
+  CARGO_TARGET_DIR=/tmp/cargo-target-w25-audit-mm \
+  cargo test --manifest-path \
+  /home/ubuntu/repos/veridian-os-w25-audit-mm/kernel/tests/r01a-host/Cargo.toml \
+  --lib r_audit_mm
+
+ACTUAL RESULTS (this lane's run):
+running 14 tests
+  ok    r_audit_mm::audit_doc_exists_and_pins_sha
+  ok    r_audit_mm::findings_rows_present
+  ok    r_audit_mm::lexical_spine_recount
+  ok    r_audit_mm::defective_sites_verbatim_at_pin
+  ok    r_audit_mm::honest_negatives_hold
+  ok    r_audit_mm::census_re_derived_at_pin_point
+  ok    r_audit_mm::window_diff_is_records_only
+  ok    r_audit_mm::lane_records_admitted
+  ok    r_audit_mm::added_files_ascii
+  FAIL  r_audit_mm::defect_mm1_frame_number_mul_wraps
+        -- heal: the frame-number multiply is checked, not a wrapping `n * PAGE_SIZE`
+  FAIL  r_audit_mm::defect_mm2_dm_convert_unchecked_arith
+        -- heal: VirtAddr::to_phys subtracts the direct-map base checked
+  FAIL  r_audit_mm::defect_mm3_ipi_send_drop_swallowed
+        -- heal: the icr_wait_idle drop propagates an error, not a bare return
+  FAIL  r_audit_mm::defect_mm4_unquarantine_neutralizes_eviction
+        -- heal: the quarantine clear is gated on the CPU still being online
+  FAIL  r_audit_mm::defect_mm5_align_up_wraps_to_zero
+        -- heal: align_up rounds up with a checked add
+
+test result: FAILED (by design). 9 passed; 5 failed; 0 ignored;
+0 measured; 15833 filtered out; finished in 0.17s
+(the 5 failures are exactly the armed defect pins -- red by design
+until a fix lane lands the healed literals)
