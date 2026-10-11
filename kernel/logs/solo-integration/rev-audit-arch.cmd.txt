@@ -39,20 +39,28 @@ GATES (verbatim receipts):
      cargo test --manifest-path \
      /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml \
      --lib r_rev_audit_arch
-   -> see kernel/logs/rev-audit-arch/suite.txt
+   -> running 15 tests: 14 passed, 1 failed -- the armed-RED pin
+      defect_n_aar1_arch_records_precision (BY DESIGN: asserts the
+      corrected records and flips green only when a records-fix
+      lane re-points the three F-AAR-1 claims).
+      kernel/logs/rev-audit-arch/suite.txt
 2) bash tools/check-abi-freeze.sh
-   -> PASS (exit 0); see kernel/logs/rev-audit-arch/abi-freeze.txt.
-      One mid-walk FAIL line inside the provenance walk
-      (amendment marker at 240cc1078e09 cites evidence that does
-      not resolve) is a pre-existing upstream nit outside the
-      reviewed surfaces; the walk's final verdict is PASS.
+   -> PASS (exit 0): "all 91 manifest-touching transition(s) ...
+      amendment-covered; frozen surface identical to committed
+      manifest". One mid-walk FAIL line inside the provenance
+      walk (amendment marker at 240cc1078e09 cites evidence that
+      does not resolve) is a pre-existing upstream nit outside
+      the reviewed surfaces; the walk's final verdict is PASS.
+      kernel/logs/rev-audit-arch/abi-freeze.txt
 3) rustfmt --edition 2021 --check own pin
-   -> see kernel/logs/rev-audit-arch/fmt.txt
+   -> PASS (clean). kernel/logs/rev-audit-arch/fmt.txt
 4) marker scan (conflict-marker lines) on both merge edges +
    reviewed blobs
-   -> all zero; see kernel/logs/rev-audit-arch/markers.txt
+   -> all zero. kernel/logs/rev-audit-arch/markers.txt
 5) US-ASCII on authored surfaces
-   -> see kernel/logs/rev-audit-arch/us-ascii.txt
+   -> whole-file ASCII on pin + doc + sidecar; authored-line scope
+      clean on the four shared surfaces.
+      kernel/logs/rev-audit-arch/us-ascii.txt
 
 PAIRED ATTRIBUTION: this review pairs with w25-audit-arch
 (audit, PR #875) and corr-w25-arch (heal, PR #877); its own row
