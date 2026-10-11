@@ -529,13 +529,13 @@ mod tests {
         let tracker = read_anchor(TRACKER);
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
-            1_286, /* Re-aim (w25-audit-syscall-boundary2) merge-42d94b9db: live recount at merged tip */
+            1_287, /* Re-aim (w25-audit-syscall-boundary2) merge-21b33d7a9: live recount at merged tip */
             "TRACK-U row census"
         );
         let lib = read_anchor(LIB);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_498, /* Re-aim (w25-audit-syscall-boundary2) merge-42d94b9db: live recount at merged tip */
+            1_499, /* Re-aim (w25-audit-syscall-boundary2) merge-21b33d7a9: live recount at merged tip */
             "pub mod decl census"
         );
         let src =
@@ -552,13 +552,13 @@ mod tests {
         assert_eq!(mine, 6, "4 defect pins + 2 self-referential needles");
         assert_eq!(
             sites,
-            1_690 + mine, /* Re-aim (w25-audit-syscall-boundary2) merge-42d94b9db: merged tip live */
+            1_690 + mine, /* Re-aim (w25-audit-syscall-boundary2) merge-21b33d7a9: merged tip live */
             "defect-site census drifted"
         );
         assert_eq!(
             dir_loc("kernel/src"),
             175_890,
-            /* Re-aim (w25-audit-syscall-boundary2) merge-42d94b9db: live recount at merged tip */
+            /* Re-aim (w25-audit-syscall-boundary2) merge-21b33d7a9: live recount at merged tip */
             "kernel/src total loc"
         );
     }
