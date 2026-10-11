@@ -355,13 +355,15 @@ fn census_re_derived_at_pin_point() {
     let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
     // 1_275 at fork + 1 this lane's END row.
     // Re-aim (corr-w25-platform): +1 corr-w25-platform END row.
-    assert_eq!(rows, 1_277, "TRACK-U row census drifted");
+    // Re-aim (integrator, PR #871 merge): +1 rev-audit-virtio END row.
+    assert_eq!(rows, 1_278, "TRACK-U row census drifted");
 
     let lib = read_anchor(LIB);
     let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
     // 1_489 at fork + 1 this lane's END decl.
     // Re-aim (corr-w25-platform): +1 `pub mod r_corr_w25_platform;` END decl.
-    assert_eq!(decls, 1_491, "pub mod decl census drifted");
+    // Re-aim (integrator, PR #871 merge): +1 `pub mod r_rev_audit_virtio;` decl.
+    assert_eq!(decls, 1_492, "pub mod decl census drifted");
 
     let tests_dir = repo_root().join("kernel/tests/r01a-host/src");
     let needle = concat!("fn ", "defect_");
@@ -377,7 +379,8 @@ fn census_re_derived_at_pin_point() {
     // the census needle is assembled via concat! so it adds zero).
     // Re-aim (corr-w25-platform): the corr pin uses the same concat!
     // needle, so it still adds zero defect sites.
-    assert_eq!(defect_sites, 1_681, "defect-site census drifted");
+    // Re-aim (integrator, PR #871 merge): +1 defect_n_avrev1 armed site.
+    assert_eq!(defect_sites, 1_682, "defect-site census drifted");
 
     let src = dir_loc(&repo_root().join("kernel/src"));
     // Re-aim (corr-w25-platform): heals grew broker.rs, error.rs,

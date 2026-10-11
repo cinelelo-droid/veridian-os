@@ -694,12 +694,12 @@ mod tests {
             .lines()
             .filter(|l| l.starts_with("| "))
             .count();
-        assert_eq!(rows, 1_277, "TRACK-U row census drifted"); /* Re-aim (corr-w25-platform): 1_276 -> 1_277 */
+        assert_eq!(rows, 1_278, "TRACK-U row census drifted"); /* Re-aim (corr-w25-platform): 1_276 -> 1_277; Re-aim (integrator, PR #871 merge): +1 rev-audit-virtio END row */
         let decls = read_anchor(LIB_RS)
             .lines()
             .filter(|l| l.starts_with("pub mod "))
             .count();
-        assert_eq!(decls, 1_491, "lib.rs decl census drifted"); /* Re-aim (corr-w25-platform): 1_490 -> 1_491 */
+        assert_eq!(decls, 1_492, "lib.rs decl census drifted"); /* Re-aim (corr-w25-platform): 1_490 -> 1_491; Re-aim (integrator, PR #871 merge): +1 r_rev_audit_virtio decl */
         let mut sites = 0usize;
         let mut stack = vec![anchor_path("kernel/tests/r01a-host/src")];
         while let Some(d) = stack.pop() {
@@ -718,7 +718,7 @@ mod tests {
         let mine = read_anchor(SELF_RS)
             .matches(concat!("fn ", "defect_"))
             .count();
-        assert_eq!(sites, 1_681 + mine, "defect-site census drifted"); /* Re-aim (corr-w25-platform): live 1_681 at lane head -- the needle is built indirectly so this pin adds zero occurrences and the audit pin's flat recipe agrees */
+        assert_eq!(sites, 1_682 + mine, "defect-site census drifted"); /* Re-aim (corr-w25-platform): live 1_681 at lane head -- the needle is built indirectly so this pin adds zero occurrences and the audit pin's flat recipe agrees; Re-aim (integrator, PR #871 merge): +1 defect_n_avrev1 */
         assert_eq!(dir_loc("kernel/src"), 175_826, "kernel/src dir_loc drifted");
         /* Re-aim (corr-w25-platform): live 175_826 at lane head (+63 heals) */
     }
