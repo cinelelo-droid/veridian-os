@@ -1,0 +1,27 @@
+== reviewed-pin companion gate (ambient census class disclosed) ==
+cmd: cargo test --lib r_corr_w25_u31r1_records
+running 6 tests
+test r_corr_w25_u31r1_records::tests::live_census_cells ... FAILED
+test r_corr_w25_u31r1_records::tests::ledger_rows_assigned ... ok
+test r_corr_w25_u31r1_records::tests::healed_literal_rederivations ... ok
+test r_corr_w25_u31r1_records::tests::corr_bookkeeping ... ok
+test r_corr_w25_u31r1_records::tests::correction_window_scope ... ok
+test r_corr_w25_u31r1_records::tests::ld2b_reaim_chains_cleaned ... ok
+
+failures:
+
+---- r_corr_w25_u31r1_records::tests::live_census_cells stdout ----
+
+thread 'r_corr_w25_u31r1_records::tests::live_census_cells' (87853) panicked at src/r_corr_w25_u31r1_records.rs:525:9:
+assertion `left == right` failed: TRACK-U row census drifted
+  left: 1265
+ right: 1260
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    r_corr_w25_u31r1_records::tests::live_census_cells
+
+test result: FAILED. 5 passed; 1 failed; 0 ignored; 0 measured; 15525 filtered out; finished in 0.33s
+
+error: test failed, to rerun pass `--lib`

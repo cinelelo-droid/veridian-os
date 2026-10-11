@@ -49,7 +49,8 @@ cd /home/ubuntu/repos/veridian-os-corr-w25-u31-rev1
 #   carries ZERO `fn defect_` text (needle assembled) so the sites
 #   arm stays green at 1,512.
 # r_corr_w25_lsr_doccell / r_corr_w25_lsr_rev1 /
-#   r_corr_w25_pmm_freedoc live_census_cells -- same class (each
+#   r_corr_w25_pmm_freedoc / r_corr_w25_vmx_rip_order
+#   live_census_cells -- same class (each
 #   carries the identical census literals). Re-aim
 #   (corr-w25-u31r1-records): F-U31R1-REV-1 heal -- this line named
 #   r_corr_w25_timerfd / r_corr_w25_udp_datagram, neither of which
