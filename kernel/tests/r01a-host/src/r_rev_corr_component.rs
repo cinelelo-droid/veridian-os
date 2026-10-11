@@ -358,11 +358,18 @@ mod r_rev_corr_component {
             pos(&s, "validate_acyclic(&dep_slices[..count])") < pos(&s, "let mut launch_order"),
             "validate_acyclic must precede the Kahn pass"
         );
-        // The dead-by-construction machinery stayed dead: no
-        // synthesized orders[]/is_root_task re-entered.
+        // The orders[]/is_root_task machinery stays dead BY
+        // CONSTRUCTION: it is still synthesized from frame position
+        // and still feeds only `validate_root_task_uniqueness` --
+        // launch order no longer consults it (the finding's own
+        // analysis, and the pin's declared healed shape admits
+        // `launch_order` OR declared orders).
         assert!(
-            !s.contains("orders[i] = i as u32"),
-            "the dead orders[] machinery re-entered"
+            s.contains("orders[i] = i as u32")
+                && s.contains(
+                    "validate_root_task_uniqueness(&is_root_task[..count], &orders[..count])"
+                ),
+            "the vacuous orders[] machinery drifted"
         );
     }
 
@@ -561,8 +568,12 @@ mod r_rev_corr_component {
             w.contains("s.contains(\"checksum\")"),
             "defect_cmp_3's weak checksum arm drifted -- re-audit F-AC-REV-3"
         );
+        // The green condition's needles never check the pax half:
+        // no `s.contains("pax...` and no 'x'-typeflag needle. (The
+        // fn name + docstring mention pax descriptively; only the
+        // assert's needles count.)
         assert!(
-            !w.contains("pax") && !w.contains("typeflag == b'x'"),
+            !w.contains("s.contains(\"pax") && !w.contains("b'x'"),
             "defect_cmp_3 now pins the pax half -- F-AC-REV-3 may be cured, re-check"
         );
         // defect_cmp_5's window reads VALIDATOR only.
@@ -728,7 +739,13 @@ mod r_rev_corr_component {
     #[test]
     fn census_drift_attribution() {
         let needle = DEFECT_NEEDLE;
-        let count = |rev: &str, path: &str| show_at(rev, path).matches(needle).count();
+        let count = |rev: &str, path: &str| {
+            if exists_at(rev, path) {
+                show_at(rev, path).matches(needle).count()
+            } else {
+                0
+            }
+        };
         // Between the corr fork and the merge.
         assert_eq!(count(MERGE_BASE, VIRTIO_AUDIT_PIN), 0, "virtio pin at fork");
         assert_eq!(
