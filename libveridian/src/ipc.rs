@@ -13,6 +13,23 @@ pub const OP_PROCESS: u64 = 3;
 /// owner the probe independently proves dead.
 pub const OP_NOTIFY_EXIT: u64 = 4;
 
+/// e2e-shell-lifecycle (F-E2E-SH-1): the shared confirmed-dead
+/// oracle — `words[1]` names a tid the caller believes dead. Doors
+/// and providers whose leases die with their holder (the pm door's
+/// bound epoch, the vfs/tmpfs session tables) consult this op
+/// because their own cspace holds no cross-root liveness authority:
+/// the registry's init-minted `REGISTRY_PROBE_TCB_SLOT` bind is the
+/// only oracle that survives the rights ceiling. Reply status: 0 =
+/// proven dead (the caller may reap the lease it names), 7
+/// (LEASE_OWNER_LIVE) = live or unproven — callers keep the lease on
+/// any non-zero word. Caller class: the sender must own a live
+/// registry row (the published services — pm/vfs/tmpfs/console — are
+/// exactly the domains holding foreign-owned leases); a badged
+/// mint or an anonymous badge-0 caller is refused NOTIFY_DENIED.
+/// The probe re-proves death registry-side on every call — a caller
+/// hint is never trusted.
+pub const OP_PROBE_DEATH: u64 = 5;
+
 /// door2-r1-corr (F-R-DOOR2-REV1-1): optional REGISTER extension
 /// word — `words[5]`, valid when the declared `info.length >= 6`,
 /// claims a resolve scope for the registered row. A nonzero scope

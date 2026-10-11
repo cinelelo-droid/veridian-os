@@ -12034,6 +12034,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_door_8",     /* Re-aim (door-8): this lane's pin mod admitted sorted */
         "r_door_8_r1",  /* Re-aim (door-8-r1): this lane's pin mod admitted sorted */
         "r_door_contract", /* Re-aim (door-contract): this lane's pin mod admitted sorted */
+        "r_e2e_shell_lifecycle", /* Re-aim (e2e-shell-lifecycle): this lane's mod admitted sorted */
         "r_echo_bounds", /* Re-aim (echo-bounds): this lane's mod admitted sorted */
         "r_echo_envp_argc0", /* Re-aim (echo-envp-argc0): this lane's mod admitted sorted */
         "r_echo_readback_r1",
@@ -13450,6 +13451,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| door2-r1-rev-1 |",  /* Re-aim (door2-r1-rev-1): this lane's ledger row admitted sorted */
         "| door2-rev-1 |",     /* Re-aim (door2-rev-1): this lane's ledger row admitted sorted */
         "| door-contract |",   /* Re-aim (door-contract): this lane's ledger row admitted sorted */
+        "| e2e-shell-lifecycle |", /* Re-aim (e2e-shell-lifecycle): this lane's ledger row admitted sorted */
         "| evid-r1-corr |",
         "| evid-rev-1 |",
         "| exit-status-r1-rev-1 |", /* Re-aim (exit-status-r1-rev-1): this lane's ledger row admitted sorted */
@@ -31957,3 +31959,23 @@ pub mod r_audit_iommu2;
 // successor_admits hatch.
 /* Re-aim (corr-w25-shared): this lane's END decl */
 pub mod r_corr_w25_shared;
+// Lane e2e-shell-lifecycle: Native Alpha functional push -- stress
+// the interactive shell + process lifecycle harder than the scripted
+// smoke (spawn/kill cycles, concurrent bands, full-pool admission +
+// recovery, tmpfs write/ls/cat loops, dead-holder service leases,
+// typed refusals, burst dispatch, quit+respawn), then HEAL the real
+// usability defects: F-E2E-SH-1 (dead-holder leases wedge the pm door
+// epoch + both D3 session tables forever -- the registry's
+// tcb_bind_thread oracle exposed as OP_PROBE_DEATH and swept at the
+// HELLO admission edges) + F-E2E-SH-2 (the n-U-2 UART claim mutes
+/// domain SYS_PRINT traffic along with kernel debug prints, blinding
+// the whole interactive session whenever the console owns COM1 -- the
+// SYS_PRINT path now rides the unheld domain path). Doc
+// docs/tracku/E2E_SHELL_LIFECYCLE.md; evidence
+// kernel/logs/e2e-shell-lifecycle/; sidecar
+// kernel/logs/solo-integration/e2e-shell-lifecycle.cmd.txt; TRACK-U
+// +1 END row | e2e-shell-lifecycle | seated sorted in ROWS. Decl at
+// END -- every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (e2e-shell-lifecycle): this lane's END decl */
+pub mod r_e2e_shell_lifecycle;

@@ -36,6 +36,7 @@
 use core::panic::PanicInfo;
 
 use libveridian::ddenv::DDENV_MAP_VADDR;
+use libveridian::ipc::OP_PROBE_DEATH;
 use libveridian::syscalls::{cnode_revoke, print};
 use veridian_shared::d3_contract::{
     d3_vfs_err, d3_vfs_val, d3_wire_name_ok, D3_BULK_MAX, D3_OP_ACK, D3_OP_CHUNK,
@@ -56,7 +57,8 @@ use veridian_shared::slot_layout::{
     DOMAIN_SERVICE_REGISTRY_SLOT, DOMAIN_SERVICE_SELF_ENDPOINT_SLOT,
 };
 use userland_rt::{
-    corroborate_ddenv_zero, entry_rdi, halt, park, print_dec, print_hex, recv_out, reply_one,
+    call_words_deadline, corroborate_ddenv_zero, entry_rdi, halt, park, print_dec,
+    print_hex, recv_out, reply_one, IPC_REPLY_TIMEOUT_US,
 };
 use userland_rt::d3_len::d3_wire_len_ok;
 
@@ -194,6 +196,26 @@ fn short_args(op: u64) -> u64 {
     d3_vfs_err(D3_VFS_ERR_MALFORMED)
 }
 
+/// e2e-shell-lifecycle (F-E2E-SH-1): this domain's confirmed-dead
+/// oracle — an `OP_PROBE_DEATH` consult on the registry endpoint
+/// the domain already owns (badge-0, row-owning). The registry
+/// re-proves death with its init-minted scratch-TCB bind and
+/// replies status word0 == 0 only when the tid is proven dead;
+/// every other word — live, unproven, a refusal, a deadline lapse
+/// — keeps the lease. Deadline-armed like the lookup legs: a busy
+/// registry must not wedge the serve loop.
+const PROBE_DEATH_TIMEOUT_US: u64 = IPC_REPLY_TIMEOUT_US;
+fn registry_probe_dead(tid: u64) -> bool {
+    if tid == 0 {
+        return false;
+    }
+    call_words_deadline(
+        DOMAIN_SERVICE_REGISTRY_SLOT,
+        &[OP_PROBE_DEATH, tid, 0, 0, 0, 0, 0, 0],
+        PROBE_DEATH_TIMEOUT_US,
+    ) == 0
+}
+
 fn serve(door: u64) -> ! {
     let mut out = [0u64; 16];
     let mut w0 = recv_out(door, &mut out, 0);
@@ -221,21 +243,51 @@ fn serve(door: u64) -> ! {
             D3_VFS_HELLO => {
                 match sess.bind(tid) {
                     Ok(_) => D3_OP_ACK,
-                    Err(code) => {
-                        // corr/probe-death-siblings (F-AVS-1 sibling,
-                        // A-AVS-14): the dead-holder sweep is retired —
-                        // its liveness oracle was a TCB bind on an
-                        // R|W|G scratch, which fails every foreign tid
-                        // on AUTHORITY (the kernel's cross-root REVOKE
-                        // gate), never on death, so a full table
-                        // reaped LIVE sessions. The wire carries no
-                        // confirmed-dead oracle for a foreign tid —
-                        // nothing reaps without proof: a dead holder's
-                        // slot is reclaimed only by its own
-                        // D3_OP_CLOSE; the leaked slot is safer than
-                        // reaping the living.
-                        err_marker(w0, "sessions-full");
-                        d3_vfs_err(code)
+                    Err(_code) => {
+                        // e2e-shell-lifecycle (F-E2E-SH-1): the
+                        // admission sweep, re-armed with the SOUND
+                        // oracle — the corr/probe-death-siblings
+                        // retirement held because no confirmed-dead
+                        // oracle for a foreign tid existed; the
+                        // registry's OP_PROBE_DEATH is one now (it
+                        // re-proves death registry-side, so a live
+                        // or unproven holder can never fall here).
+                        // On a full table every bound holder is
+                        // probed; each proven-dead slot is released
+                        // exactly as its own D3_OP_CLOSE would
+                        // (fds + stage) and journalled `session
+                        // reaped`, then the bind retries once. A
+                        // table that is honestly full still earns
+                        // the typed sessions-full.
+                        for i in 0..D3_VFS_MAX_SESSIONS {
+                            let Some(dead_tid) = sess.bound_tid(i) else {
+                                continue;
+                            };
+                            if !registry_probe_dead(dead_tid) {
+                                continue;
+                            }
+                            if let Some(closed) = sess.release(i) {
+                                let tfds = unsafe { &mut *(&raw mut TFDS) };
+                                for h in 0..D3_VFS_MAX_FDS {
+                                    if closed.fds[h] != 0 {
+                                        tfds[i][h] = None;
+                                    }
+                                }
+                            }
+                            unsafe {
+                                (&mut *(&raw mut SESS_STAGE))[i].fill(0);
+                            }
+                            print("[TMPFS] session reaped tid=");
+                            print_hex(dead_tid);
+                            print("\n");
+                        }
+                        match sess.bind(tid) {
+                            Ok(_) => D3_OP_ACK,
+                            Err(code) => {
+                                err_marker(w0, "sessions-full");
+                                d3_vfs_err(code)
+                            }
+                        }
                     }
                 }
             }
