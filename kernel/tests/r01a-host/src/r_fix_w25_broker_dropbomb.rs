@@ -182,9 +182,12 @@ mod tests {
     #[test]
     fn fix_pu5_epoch_arm_disarms() {
         let code = revoke_code();
+        // Re-aim (corr-w25-platform): F-PLT-3 made the bump
+        // fallible-first -- `next_epoch` binds before any field
+        // commit; the `None` arm still disarms before returning.
         assert!(
             code.contains(
-                "self.attachment_epoch[index]=matchself.attachment_epoch[index].checked_add(1){Some(epoch)=>epoch,None=>{session.bomb.defuse();returnErr(BrokerError::DeviceCapacityExceeded);}};"
+                "letnext_epoch=matchself.attachment_epoch[index].checked_add(1){Some(epoch)=>epoch,None=>{session.bomb.defuse();returnErr(BrokerError::DeviceCapacityExceeded);}};"
             ),
             "the epoch-overflow arm is not defuse-then-return shaped"
         );
