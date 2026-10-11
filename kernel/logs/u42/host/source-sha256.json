@@ -1,0 +1,15 @@
+{
+  "tmpfs/src/storage.rs": "c88e4d601c95bfff3af3d714e853436643edb75a7d6e8d101f1cc0e3949b28d2",
+  "tmpfs/src/main.rs": "833d2802c7859fb78884fd2ce511c112b326e89231c7ff4d8f06708b1b7e6106",
+  "shell/src/main.rs": "f02eab71265f27c5f902531392f95651a7fd571df8789082d0a41d1e210413e5",
+  "shared/src/d3_contract.rs": "01433b7f591e73b60a6e11d5b985882d05718b8fdc20a708dffa1a1c0bff5ce4",
+  "shared/src/d3_session.rs": "581defaafd85c85b55de3dba0589b45e1349f139fe66de0f49fc595d44d4c6b6",
+  "shared/src/syscall_abi.rs": "e8cab150c90e3c89afa3a63e202fd44dad0b747c5c45bc3313d5bf766c265997",
+  "userland_rt/src/lib.rs": "46dddacb1574fd8ac254768a92cbbc9debf70bdbeaa78f84b21129a0e55beec0",
+  "userland_rt/src/d3_len.rs": "bf3c631978c062600ffe1141383c33c9583bef4159ab554453afaf2f9242d746",
+  "libveridian/src/ipc.rs": "7536e2d964080dcdbc1e03172b59d9b92d195a39d13a2a266ca9a9d1e71f2663",
+  "shared/src/slot_layout.rs": "208ed3cb0307b6e9d0a0ca6154f8402f76305d798076c386667b304d9d8407a6",
+  "tools/check-u42-host.py": "6d3d92329a8bd7d271a66a4d0a0b0c564747bf4e1a4836c5bfaa2b586e1989c3",
+  "tools/check-u41-host.py": "5465ae64a22ac8fe795f46d19401bd44c645246595a9a2cfadf0e2cfd71d46a2",
+  "kernel/tests/r01a-host/fixtures/u42_tmpfs.rs.in": "00792353b5a1a43be5a914f882627c673384037da04a3a7742d669f70dd8a4bd"
+}

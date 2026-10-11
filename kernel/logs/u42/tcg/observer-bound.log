@@ -1,0 +1,15 @@
+Traceback (most recent call last):
+  File "/workspace/veridian-os/tools/run-u42-tcg.py", line 78, in <module>
+    base.main(build_image=build, drive=exercise, lane="U42", description=__doc__, validate_image=validate)
+  File "/workspace/veridian-os/tools/run-u41-tcg.py", line 274, in main
+    drive(session, report["commands"])
+  File "/workspace/veridian-os/tools/run-u42-tcg.py", line 54, in exercise
+    command("mounts", r"RAM arena rw \(64KiB, 8 files, shared 4KiB pages\)")
+  File "/workspace/veridian-os/tools/run-u42-tcg.py", line 48, in command
+    response = session.command(text)
+               ^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/veridian-os/tools/run-u41-tcg.py", line 142, in command
+    self.expect(bytes([byte]), offset, 30)
+  File "/workspace/veridian-os/tools/run-u41-tcg.py", line 122, in expect
+    raise TimeoutError(f"console bound waiting for {marker!r}, offset={start}, bytes={len(self.data)}")
+TimeoutError: console bound waiting for b'm', offset=124175, bytes=124175

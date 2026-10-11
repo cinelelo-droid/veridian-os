@@ -1,0 +1,17 @@
+
+running 13 tests
+test tests::empty_files_reserve_no_data_pages ... ok
+test tests::empty_write_is_a_noop_and_eof_reads_keep_the_output_tail ... ok
+test tests::files_remain_isolated_when_extents_are_fragmented ... ok
+test tests::global_exhaustion_is_distinct_from_a_file_size_refusal ... ok
+test tests::growth_needing_two_pages_with_only_one_free_changes_nothing ... ok
+test tests::invalid_slot_and_overflow_never_mutate_data ... ok
+test tests::mixed_operations_match_an_independent_byte_vector_model ... ok
+test tests::one_file_can_grow_beyond_the_old_eight_kib_limit ... ok
+test tests::one_file_can_use_the_whole_arena_but_no_more ... ok
+test tests::overwrite_at_full_capacity_needs_no_free_page ... ok
+test tests::release_of_one_file_preserves_all_other_owners ... ok
+test tests::release_scrubs_whole_pages_before_reuse ... ok
+test tests::sparse_write_refuses_before_allocating ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s

@@ -1,0 +1,24 @@
+{
+  "base": "aa2a268ebe23863c8561737b72e52495211a77c7",
+  "content_commit": "9ae7479f1daeee0db89e2fae2721b165076e9a74",
+  "behavioral_tests_passed": 31,
+  "focused_regressions_passed": 157,
+  "observer_tests_passed": 4,
+  "controller_tests_overlap": 13,
+  "gates": {
+    "default_check": 0,
+    "featured_check": 0,
+    "abi": 0
+  },
+  "native_image_shell_demand": 96,
+  "native_image_tmpfs_demand": 36,
+  "tmpfs_band": [
+    1140,
+    1199
+  ],
+  "tmpfs_data_bytes": 65536,
+  "additional_arena_metadata_bytes_x86_64": 200,
+  "tcg_verdict": "BOUND",
+  "tcg_completed_filesystem_commands": 0,
+  "phase_kernel_shared_runtime_manifest_diff": ""
+}

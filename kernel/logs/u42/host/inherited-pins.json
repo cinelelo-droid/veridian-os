@@ -1,0 +1,23 @@
+{
+  "base": "aa2a268ebe23863c8561737b72e52495211a77c7",
+  "base_source_archive": "/workspace/scratch/u42-base-source",
+  "method": "same initial U42 compiled pin binary re-rooted onto base sources, exact inherited failure names only; not a separate base crate compilation",
+  "baseline_exit": 101,
+  "inherited_failures": [
+    "r_lo_audit1::tests::census_counts_and_constants",
+    "r_lo_audit1::tests::conformant_note_anchors",
+    "r_lo_audit1::tests::f_lo_1_1_user_space_limit_aliases_kernel_half",
+    "r_lo_audit1::tests::f_lo_1_2_rwx_segment_reaches_panic",
+    "r_lo_audit1::tests::f_lo_1_3_reserved_va_collision_clobber",
+    "r_lo_audit1::tests::f_lo_1_4_capacity_check_after_side_effects",
+    "r_lo_audit1::tests::f_lo_1_5_to_7_strictness_nits",
+    "r_lo_audit1::tests::kernel_src_recount_cell",
+    "r_lo_audit1::tests::ledger_row_at_end_and_sidecar_fields",
+    "r_urt_audit1::tests::census_counts_and_constants",
+    "r_urt_audit1::tests::kernel_src_recount_cell",
+    "r_urt_audit1::tests::ledger_row_at_end_and_sidecar_fields",
+    "r_vfs2_rev1::tests::kernel_src_zero_drift_recount"
+  ],
+  "new_source_pin_failure": "r_vfs2_rev1::tests::evasion_write_reach_bound_at_serve_time",
+  "phase_kernel_diff": ""
+}
