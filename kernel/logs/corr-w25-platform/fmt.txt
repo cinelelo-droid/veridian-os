@@ -5,8 +5,8 @@ clean (own pin file only; production heal files left to the repo's
 existing style)
 
 $ git diff c65a3bfff..HEAD | grep -cE '^\+.*(<<<<<<<|=======|>>>>>>>)'
-1  -- the single hit is this file's own grep pattern literal;
-   no conflict markers in the lane window
+2  -- both hits are this lane's own grep pattern literals
+   (fmt.txt + sidecar); no conflict markers in the lane window
 
 $ git diff c65a3bfff..HEAD | grep -cP '^\+.*[^\x00-\x7F]'
 0  -- zero non-ASCII bytes added by this lane (US-ASCII on every
