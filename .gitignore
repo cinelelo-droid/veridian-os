@@ -4054,7 +4054,11 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/corr-w25-platform/**/*.log
 !kernel/logs/corr-w25-platform/**/*.txt
 !kernel/logs/solo-integration/corr-platform.cmd.txt
-!kernel/logs/corr-cap-unwind/**/*.{log,txt}
-!kernel/logs/corr-cap-unwind/**/*.log
-!kernel/logs/corr-cap-unwind/**/*.txt
-!kernel/logs/solo-integration/corr-cap-unwind.cmd.txt
+
+# rev-audit-platform: lane evidence + sidecar must stay
+# tracked (rev lane; git 2.34.1 needs the
+# unbraced twins -- the brace form does not expand).
+!kernel/logs/rev-audit-platform/**/*.{log,txt}
+!kernel/logs/rev-audit-platform/**/*.log
+!kernel/logs/rev-audit-platform/**/*.txt
+!kernel/logs/solo-integration/rev-audit-platform.cmd.txt
