@@ -224,6 +224,13 @@ fn con_line(con: u64, line: &str) {
 // `file: empty`) stay unmarked.
 static mut CMD_FAILED: bool = false;
 
+/// e2e-platform: the terminator byte that ended the previous
+/// `con_read_line` -- a terminal that sends `\r\n` (or the rarer
+/// `\n\r`) for Enter must not dispatch a second empty line on the
+/// pair's tail. Recorded on every line-ending byte; consulted only
+/// while a fresh line is still empty.
+static mut LAST_TERM: u8 = 0;
+
 /// Record the current command failed — the chain runner clears this
 /// before each segment and reads it after `dispatch` returns.
 #[inline(never)]
@@ -299,6 +306,12 @@ fn con_read_line(con: u64, buf: &mut [u8]) -> usize {
     // disarms: enough backspaces recover the line under the cap.
     let mut over = false;
     let mut err_streak = 0u32;
+    // e2e-platform: `esc` swallows the tail of an ESC-initiated key
+    // report (CSI `ESC [`, SS3 `ESC O` -- arrows, Home/End/Del,
+    // F-keys) so a terminal's keys never land as line bytes. The
+    // console's rx echo already suppressed the same bytes from the
+    // wire; here they only drop out of the buffer.
+    let mut esc = 0u8;
     loop {
         let byte = match con_read(con) {
             ConRead::Byte(b) => {
@@ -328,6 +341,37 @@ fn con_read_line(con: u64, buf: &mut [u8]) -> usize {
                 continue;
             }
         };
+        // e2e-platform: state legs ahead of the byte match.
+        if esc != 0 {
+            // Inside a key report: CSI/SS3 runs to its final byte
+            // (0x40..=0x7e); a second ESC re-arms.
+            esc = if esc == 1 {
+                if byte == 0x1b {
+                    1
+                } else if byte == b'[' || byte == b'O' {
+                    2
+                } else {
+                    0
+                }
+            } else if (0x40..=0x7e).contains(&byte) {
+                0
+            } else {
+                2
+            };
+            continue;
+        }
+        // The tail of a `\r\n`/`\n\r` pair ends no second line --
+        // swallow it once while the fresh line is still empty.
+        if len == 0 {
+            let tail = unsafe { LAST_TERM };
+            if (tail == b'\r' && byte == b'\n') || (tail == b'\n' && byte == b'\r') {
+                unsafe { LAST_TERM = 0 };
+                continue;
+            }
+        }
+        if byte == b'\r' || byte == b'\n' {
+            unsafe { LAST_TERM = byte };
+        }
         match byte {
             b'\r' | b'\n' => {
                 if over {
@@ -342,6 +386,37 @@ fn con_read_line(con: u64, buf: &mut [u8]) -> usize {
                     over = false;
                     let _ = con_write(con, b"\x08 \x08");
                 }
+            }
+            // e2e-platform: the interactive legs a cooked tty
+            // carries -- abort, kill-line, repaint, and the ESC arm
+            // for key-report sequences.
+            0x03 => {
+                // ^C -- abort the line on the refusal verdict; the
+                // caller re-prompts (the over-cap Enter's shape).
+                let _ = con_write(con, b"^C\r\n");
+                return usize::MAX;
+            }
+            0x15 => {
+                // ^U -- kill the buffered text, echo-erasing each
+                // stored byte like backspace does.
+                while len > 0 {
+                    len -= 1;
+                    over = false;
+                    let _ = con_write(con, b"\x08 \x08");
+                }
+            }
+            0x0c => {
+                // ^L -- clear + redraw the prompt and partial line.
+                let _ = con_write(con, b"\x1b[2J\x1b[H");
+                let _ = con_write(con, PROMPT);
+                if len > 0 {
+                    let _ = con_write(con, &buf[..len]);
+                }
+            }
+            0x1b => {
+                // ESC -- head of a CSI/SS3 key report; the state leg
+                // above swallows the sequence's remaining bytes.
+                esc = 1;
             }
             0x20..=0x7e => {
                 if len < buf.len() {
