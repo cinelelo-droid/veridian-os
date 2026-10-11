@@ -12237,6 +12237,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_corr_sched_switch_reap", /* Re-aim (rev-corr-sched-switch-reap): corr-review pin mod admitted sorted */
         "r_rev_corr_space_doors", /* Re-aim (rev-corr-space-doors): corr-review pin mod admitted sorted */
         "r_rev_corr_u31_rev1", /* Re-aim (rev-corr-u31-rev1): corr-review pin mod admitted sorted */
+        "r_rev_corr_u31r1_records", /* Re-aim (rev-corr-u31r1-records): corr-review pin mod admitted sorted */
         "r_rev_corr_vcpu_lifecycle_order", /* Re-aim (rev-corr-vcpu-lifecycle-order): corr-review pin mod admitted sorted */
         "r_rev_corr_vcpu_pending_relatch", /* Re-aim (rev-corr-vcpu-pending-relatch): corr-review pin mod admitted sorted */
         "r_rev_corr_vmx_rip_order", /* Re-aim (rev-corr-vmx-rip-order): corr-review pin mod admitted sorted */
@@ -13218,6 +13219,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-u31-rev1 |", /* Re-aim (corr-w25-u31-rev1): corr ledger row admitted pair-adjacent to the vmx-rip-order review row */
         "| rev-corr-u31-rev1 |", /* Re-aim (rev-corr-u31-rev1): rev-corr ledger row admitted pair-adjacent */
         "| corr-w25-u31r1-records |", /* Re-aim (corr-w25-u31r1-records): corr ledger row admitted pair-adjacent to the u31-rev1 review row */
+        "| rev-corr-u31r1-records |", /* Re-aim (rev-corr-u31r1-records): corr-review ledger row admitted pair-adjacent to the corr row */
         "| audit-vm-runloop |", /* Re-aim (w25-audit-vm-runloop): this lane's ledger row admitted sorted */
         "| corr-w25-vcpu-lifecycle-order |", /* Re-aim (corr-w25-vcpu-lifecycle-order): corr ledger row admitted pair-adjacent to the audit row */
         "| rev-corr-vcpu-lifecycle-order |", /* Re-aim (rev-corr-vcpu-lifecycle-order): rev-corr ledger row admitted pair-adjacent */
@@ -31440,6 +31442,7 @@ pub mod r_rev_corr_sched_nits;
 // reader carries the successor_admits hatch.
 /* Re-aim (w25-audit-component): this lane's END decl */
 pub mod r_audit_component;
+
 // w25-audit-virtio: deep hostile static audit of kernel/src/virtio/
 // (15_354 loc, never deep-audited) -- driver/DMA-shared ring memory as
 // untrusted input; findings F-VIO-1..6 (1M/3m/2n) in AUDIT_FINDINGS.md;
@@ -31449,3 +31452,18 @@ pub mod r_audit_component;
 // reader carries the successor_admits hatch.
 /* Re-aim (w25-audit-virtio): this lane's END decl */
 pub mod r_audit_virtio;
+
+// Lane rev-corr-u31r1-records: RECORD-ONLY hostile re-verification of
+// the corr-w25-u31r1-records merge 056cfbf98 (PR #853; parents
+// 185e6acc2 / 68290bd54; merge-base a31b80b39), reviewed at fused tip
+// f69a382c6. VERDICT: SOUND -- 0c/0M/0m/2n, two findings minted on the
+// corrective's own records (F-U31R1R-REV-1 fourth-carrier coverage
+// claim false; F-U31R1R-REV-2 "both copies" overclaim). Rev doc
+// docs/tracku/reviews/rev-corr-u31r1-records.md; sidecar
+// kernel/logs/solo-integration/rev-corr-u31r1-records.cmd.txt;
+// evidence kernel/logs/rev-corr-u31r1-records/; TRACK-U +1
+// END row | rev-corr-u31r1-records |. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (rev-corr-u31r1-records): this lane's END decl */
+pub mod r_rev_corr_u31r1_records;
