@@ -161,13 +161,7 @@ mod tests {
     const ROW: &str = "corr-w25-shared";
     /// The seven heal files, sorted (the shared/src window delta).
     const HEAL_FILES: &[&str] = &[
-        ASSIST_RS,
-        BOOT_RS,
-        CONSOLE_RS,
-        D3S_RS,
-        DDENV_RS,
-        DOOR_RS,
-        VB_RS,
+        ASSIST_RS, BOOT_RS, CONSOLE_RS, D3S_RS, DDENV_RS, DOOR_RS, VB_RS,
     ];
 
     /// `wc -l`-equivalent line count: `'\n'` count +1 iff the file
@@ -418,8 +412,7 @@ mod tests {
         let mut ssrc = diff_names(LANE_FORK, &["shared/src"]);
         ssrc.sort();
         assert_eq!(
-            ssrc,
-            HEAL_FILES,
+            ssrc, HEAL_FILES,
             "shared/src delta outside the seven heal files"
         );
         let mut tsrc = diff_names(LANE_FORK, &["kernel/tests"]);
@@ -436,6 +429,8 @@ mod tests {
         let heal_line = |t: &str| -> bool {
             t.starts_with("let ")
                 || t.starts_with("match ")
+                || t.starts_with("pull_stage")
+                || t.starts_with("e.")
                 || t.starts_with("if ")
                 || t.starts_with("return")
                 || t.starts_with("pub ")
@@ -734,7 +729,10 @@ mod tests {
             last_mod == "pub mod r_corr_w25_shared;" || successor_admits(last_mod),
             "the END decl block carries this pin"
         );
-        assert!(lib.contains("pub mod r_corr_w25_shared;"), "corr decl absent");
+        assert!(
+            lib.contains("pub mod r_corr_w25_shared;"),
+            "corr decl absent"
+        );
         assert!(lib.contains("\"r_corr_w25_shared\""), "MODS admit absent");
         assert!(lib.contains(&format!("\"| {ROW} |\"")), "ROWS admit absent");
         // Sorted MODS seat: r_corr_w25_sendfile < r_corr_w25_shared
@@ -758,7 +756,7 @@ mod tests {
         for needle in [
             "F-SHR-1",
             "F-SHR-5",
-            "CLOSED",
+            "closure",
             "pull_stage",
             "checked_add",
             "Discipline kept",

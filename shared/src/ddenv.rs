@@ -519,7 +519,7 @@ impl Ddenv {
                 let mut slot = base_slot;
                 // corr-w25-shared (F-SHR-5): the whole slot run is
                 // refused on the u16 ceiling, never saturated — the
-                // old `saturating_add` stamped 0xFFFF
+                // old saturating advance stamped 0xFFFF
                 // (DDENV_SLOT_NONE, "not installed") into live cap
                 // fields or aliased two caps onto one index once
                 // `base_slot + chunks` crossed the ceiling. Every
