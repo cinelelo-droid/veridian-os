@@ -1,0 +1,74 @@
+rev-audit-arch -- hostile records-only re-verification sidecar
+
+TIMESTAMP: 2026-10-11 (UTC)
+RUNNER: Devin lane session (rev/audit-arch)
+BASE: 42d94b9dbed537552eb73a31fb5f7c46bbb604fe (fused tip; the
+  corr-w25-arch merge itself, PR #877)
+BRANCH: rev/audit-arch
+PR: to wave1-integration (integrator merges; this lane does not
+  merge its own PR)
+VERDICT: SOUND -- 0c/0M/0m/1n
+
+HOSTILE METHOD: every claim re-derived from git objects and live
+blobs, never trusted from the records. Merge identity via
+rev-list --parents + merge-base; union honesty via zero-drop
+dropped-line scans on the four junctions in both directions;
+defect literals via git show at the pre-heal blob 0fb12701d;
+healed literals via live worktree reads post-#877; census cells
+recounted live at base/lane-tip/merge/fork/head.
+
+REVIEW INVOCATION (from dispatch):
+  1. merge identity: parents/merge-base of b3ecdc7b8; P2->merge
+     added-line survival; union junctions keep-both.
+  2. F-ARCH-1..5 REAL at the pre-heal blob (cite windows enclose
+     the quoted literal).
+  3. defect_arch1..5 fn bodies byte-verbatim fork -> merge; armed
+     pins GREEN live post-#877 via real literals.
+  4. integrator re-aim wave: census cells honest at the review
+     tip, recounted at this fork.
+  5. mint findings for dishonesty (nit class = F-AAR-N; mint, do
+     not fix).
+
+EVIDENCE: kernel/logs/rev-audit-arch/ -- merge-identity.txt,
+defects-preheal.txt, heals-live.txt, union.txt, census.txt,
+markers.txt, abi-freeze.txt, suite.txt, fmt.txt, us-ascii.txt.
+
+GATES (verbatim receipts):
+1) cd /tmp && RUST_MIN_STACK=16777216 \
+     R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+     cargo test --manifest-path \
+     /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml \
+     --lib r_rev_audit_arch
+   -> running 15 tests: 14 passed, 1 failed -- the armed-RED pin
+      defect_n_aar1_arch_records_precision (BY DESIGN: asserts the
+      corrected records and flips green only when a records-fix
+      lane re-points the three F-AAR-1 claims).
+      kernel/logs/rev-audit-arch/suite.txt
+2) bash tools/check-abi-freeze.sh
+   -> PASS (exit 0): "all 91 manifest-touching transition(s) ...
+      amendment-covered; frozen surface identical to committed
+      manifest". One mid-walk FAIL line inside the provenance
+      walk (amendment marker at 240cc1078e09 cites evidence that
+      does not resolve) is a pre-existing upstream nit outside
+      the reviewed surfaces; the walk's final verdict is PASS.
+      kernel/logs/rev-audit-arch/abi-freeze.txt
+3) rustfmt --edition 2021 --check own pin
+   -> PASS (clean). kernel/logs/rev-audit-arch/fmt.txt
+4) marker scan (conflict-marker lines) on both merge edges +
+   reviewed blobs
+   -> all zero. kernel/logs/rev-audit-arch/markers.txt
+5) US-ASCII on authored surfaces
+   -> whole-file ASCII on pin + doc + sidecar; authored-line scope
+      clean on the four shared surfaces.
+      kernel/logs/rev-audit-arch/us-ascii.txt
+
+PAIRED ATTRIBUTION: this review pairs with w25-audit-arch
+(audit, PR #875) and corr-w25-arch (heal, PR #877); its own row
+seats post-chain after the corr row in TRACK-U and ROWS.
+
+RESIDUALS: ambient red cells r_audit_arch::
+census_re_derived_at_pin_point + lane_records_admitted drift by
+this lane's own admits (+1 row / +1 decl / +1 site) -- pure
+successor-drift, integrator-owned re-aim class. Armed pin
+defect_n_aar1_arch_records_precision stays red until a
+records-fix lane re-points the three F-AAR-1 claims.
