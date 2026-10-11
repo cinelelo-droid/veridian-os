@@ -11887,6 +11887,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_cap_prctl", /* Re-aim (corr-w25-cap-prctl): corr pin mod admitted sorted */
         "r_corr_w25_chroot_pivot", /* Re-aim (corr-w25-chroot-pivot): corr pin mod admitted sorted */
         "r_corr_w25_close_range", /* Re-aim (corr-w25-close-range): corr pin mod admitted sorted */
+        "r_corr_w25_component", /* Re-aim (corr-w25-component): corr pin mod admitted sorted */
         "r_corr_w25_copy_file_range", /* Re-aim (corr-w25-copy-file-range): corr pin mod admitted sorted */
         "r_corr_w25_corr_vu", /* Re-aim (corr-w25-corr-vu): corr pin mod admitted sorted */
         "r_corr_w25_cur_rev", /* Re-aim (corr-w25-cur-rev): corr pin mod admitted sorted */
@@ -13113,6 +13114,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-conformance-1 |", /* Re-aim (audit-conformance-1): the conformance audit row admitted at END */
         "| audit-component-parser |", /* Re-aim (w25-audit-component-parser): this lane's ledger row admitted sorted */
         "| w25-audit-component |", /* Re-aim (w25-audit-component): this lane's ledger row admitted pair-adjacent to the audit-component-parser row */
+        "| corr-w25-component |", /* Re-aim (corr-w25-component): this lane's ledger row admitted pair-adjacent to the w25-audit-component row */
         "| audit-d3-1 |",
         "| audit-door-1 |", /* Re-aim (audit-door-1): this lane's ledger row admitted sorted */
         "| audit-door-2 |", /* Re-aim (audit-door-2): this lane's ledger row admitted sorted */
@@ -31467,3 +31469,15 @@ pub mod r_audit_virtio;
 // successor_admits hatch.
 /* Re-aim (rev-corr-u31r1-records): this lane's END decl */
 pub mod r_rev_corr_u31r1_records;
+
+// Lane corr-w25-component: corrective leg healing F-CMP-1..5
+// (w25-audit-component OPEN findings) at tip f69a382c6 --
+// dependency-derived launch order, registry retire on
+// teardown, ustar checksum + pax overrides, BootSet Drop
+// guard, diagnostic-class repairs. Doc
+// docs/tracku/CORR_W25_COMPONENT.md; evidence
+// kernel/logs/corr-w25-component/; TRACK-U +1 END row
+// | corr-w25-component |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (corr-w25-component): this lane's END decl */
+pub mod r_corr_w25_component;
