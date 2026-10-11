@@ -1,0 +1,17 @@
+r_audit_mm at rev fork 17eb2f7e7 (+ lane records): 8 ok / 6 failed -- the five defect_mm* pins are honestly ARMED-RED (defect literals still live; heal 505584e2c is post-fork) and census_re_derived_at_pin_point drifts 1290-vs-1288 rows because rev-corr-cap2 (+1) and this lane (+1) landed END rows after the audit pin census point. Ambient, expected.
+
+test r_audit_mm::defect_mm5_align_up_wraps_to_zero ... FAILED
+test r_audit_mm::defect_mm1_frame_number_mul_wraps ... FAILED
+test r_audit_mm::defect_mm4_unquarantine_neutralizes_eviction ... FAILED
+test r_audit_mm::defect_mm2_dm_convert_unchecked_arith ... FAILED
+test r_audit_mm::defect_mm3_ipi_send_drop_swallowed ... FAILED
+test r_audit_mm::defective_sites_verbatim_at_pin ... ok
+test r_audit_mm::honest_negatives_hold ... ok
+test r_audit_mm::audit_doc_exists_and_pins_sha ... ok
+test r_audit_mm::added_files_ascii ... ok
+test r_audit_mm::findings_rows_present ... ok
+test r_audit_mm::lexical_spine_recount ... ok
+test r_audit_mm::window_diff_is_records_only ... ok
+test r_audit_mm::census_re_derived_at_pin_point ... FAILED
+test r_audit_mm::lane_records_admitted ... ok
+test result: FAILED. 8 passed; 6 failed; 0 ignored; 0 measured; 15866 filtered out; finished in 0.02s
