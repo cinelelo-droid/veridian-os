@@ -11958,6 +11958,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_physdeny_swallow", /* Re-aim (corr-w25-physdeny-swallow): corr pin mod admitted sorted */
         "r_corr_w25_pidfd", /* Re-aim (corr-w25-pidfd): corr pin mod admitted sorted */
         "r_corr_w25_pkeys", /* Re-aim (corr-w25-pkeys): corr pin mod admitted sorted */
+        "r_corr_w25_platform", /* Re-aim (corr-w25-platform): corr pin mod admitted sorted */
         "r_corr_w25_pmm_freedoc", /* Re-aim (corr-w25-pmm-freedoc): corr pin mod admitted sorted */
         "r_corr_w25_posix_mq", /* Re-aim (corr-w25-posix-mq): corr pin mod admitted sorted */
         "r_corr_w25_posix_timer", /* Re-aim (corr-w25-posix-timer): corr pin mod admitted sorted */
@@ -13965,6 +13966,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-audit-mega2 |", /* Re-aim (corr-w25-audit-mega2): corr ledger row admitted pair-adjacent to the audit row */
         "| w25-audit-mega2-rev |", /* Re-aim (rev-w25-audit-mega2): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-audit-platform |", /* Re-aim (w25-audit-platform): this lane's ledger row admitted sorted */
+        "| corr-w25-platform |", /* Re-aim (corr-w25-platform): corr ledger row admitted pair-adjacent to the audit row */
         "| w25-audit-virtio |", /* Re-aim (w25-audit-virtio): this lane's ledger row admitted sorted */
         "| corr-w25-virtio |", /* Re-aim (corr-w25-virtio): corr ledger row admitted pair-adjacent to the audit row */
         "| rev-corr-virtio |", /* Re-aim (rev-corr-virtio): review ledger row admitted pair-adjacent to the corr row */
@@ -31652,18 +31654,15 @@ pub mod r_audit_platform;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (rev-audit-virtio): this lane's END decl */
 pub mod r_rev_audit_virtio;
-// LANE w25-audit-cap-unwind -- records-only hostile audit of
-// `interrupt_msi_bind`'s three unwind arms in kernel/src/cap/space.rs
-// at frozen base `bed02437b` (branch
-// devin/1791669034-w25-audit-cap-unwind): F-SB2-5 (n) OPEN --
-// `if !release_msi_route(&route) { residue }` then UNCONDITIONAL
-// `msi_vector_free(vector)` at :5554/:5580/:5599; the residual
-// fail-closed contract F-IO-2 introduced after F-SD-6's
-// observability heal (MERGED, not reopened). Verdict 0c/0M/0m/1n.
-// Doc docs/tracku/reviews/w25-audit-cap-unwind.md; sidecar
-// kernel/logs/solo-integration/audit-cap-unwind.cmd.txt; evidence
-// kernel/logs/audit-cap-unwind/; TRACK-U +1 END row
-// | w25-audit-cap-unwind |. Decl at END -- every prior
-// END-reaching reader carries the successor_admits hatch.
-/* Re-aim (w25-audit-cap-unwind): this lane's END decl */
-pub mod r_w25_audit_cap_unwind;
+
+// corr-w25-platform: corrective leg of the w25-audit-platform deep
+// hostile static audit of kernel/src/platform/ -- heals findings
+// F-PLT-1..5 (1M/3m/1n) minted in AUDIT_FINDINGS.md; doc
+// docs/tracku/CORR_W25_PLATFORM.md; evidence
+// kernel/logs/corr-w25-platform/; sidecar
+// kernel/logs/solo-integration/corr-platform.cmd.txt; TRACK-U +1 END
+// row | corr-w25-platform | appended after the audit row. Decl at END
+// -- every prior END-reaching reader carries the successor_admits
+// hatch.
+/* Re-aim (corr-w25-platform): this lane's END decl */
+pub mod r_corr_w25_platform;

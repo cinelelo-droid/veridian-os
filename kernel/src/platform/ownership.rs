@@ -551,14 +551,34 @@ impl DeviceBindingTable {
         if self.free_slots() < parent_bindings.len() {
             return Err(PlatformError::DeviceCapacityExceeded);
         }
+        let mut inserted: heapless::Vec<(DeviceId, u32), MAX_DEVICE_BINDINGS> =
+            heapless::Vec::new();
         for (device, claim_gen) in parent_bindings.iter().copied() {
             if self.bind(child_node, child_gen, device, claim_gen).is_err() {
-                // Unreachable after the capacity preflight (the child
-                // edge is fresh, so no exact duplicate is possible) —
-                // unwind defensively so a partial set never stands.
-                let _ = self.unbind(child_node, child_gen);
+                // Unreachable after the capacity preflight -- unwind
+                // defensively, but only the entries THIS call inserted
+                // (F-PLT-4): a wholesale unbind of the edge would also
+                // drop pre-existing bindings the operation never
+                // touched, so the partial set is scoped by identity.
+                for entry in self.records.iter_mut() {
+                    let ours = entry
+                        .as_ref()
+                        .map(|record| {
+                            record.cdt_node == child_node
+                                && record.cdt_gen == child_gen
+                                && inserted.iter().any(|&(d, g)| {
+                                    d == record.device && g == record.claim_gen
+                                })
+                        })
+                        .unwrap_or(false);
+                    if ours {
+                        *entry = None;
+                        self.count -= 1;
+                    }
+                }
                 return Err(PlatformError::DeviceCapacityExceeded);
             }
+            let _ = inserted.push((device, claim_gen));
         }
         Ok(())
     }
