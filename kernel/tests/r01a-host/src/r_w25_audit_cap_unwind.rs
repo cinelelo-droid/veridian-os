@@ -390,8 +390,9 @@ mod tests {
             }
             count
         };
-        assert_eq!(rows, 1_290, "TRACK-U rows drifted");
-        assert_eq!(decls, 1_537, "lib decls drifted");
+        /* Re-aim (w25-audit-cap-unwind) merge-505584e2c: live recount at merged tip */
+        assert_eq!(rows, 1_291, "TRACK-U rows drifted");
+        assert_eq!(decls, 1_538, "lib decls drifted");
         assert_eq!(sites, 1_704, "defect sites drifted");
     }
 }
