@@ -1,0 +1,43 @@
+# rev-corr-platform heal re-derivation on live blobs (729a8830c)
+
+## F-PLT-1: mmio_windows coverage gate + MmioNotDeclared
+39:            .mmio_windows()
+40:            .any(|window| base >= window.phys() && end <= window.end());
+42:            return Err(BrokerError::MmioNotDeclared);
+22:    MmioNotDeclared,
+
+## F-PLT-2: irq_sources non-synthetic scan
+25:        // A synthetic primary (the DMAR join's unverified `PciMsi{bdf,0}`
+28:        // wider than the primary -- `resources().irq_sources()` carries
+29:        // the join's authored non-synthetic entries (e.g. the endpoint's
+31:        let declared = (!device.interrupt_source_synthetic()
+35:                .irq_sources()
+36:                .any(|entry| !entry.synthetic() && entry.source() == source);
+
+## F-PLT-3: compute-then-commit ordering
+33:        let next_epoch = match self.attachment_epoch[index].checked_add(1) {
+40:        self.states[index] = DeviceLifecycle::Revoked;
+45:        self.attachment_epoch[index] = next_epoch;
+46:        let mut retained = 0;
+
+## F-PLT-4: inserted-scoped unwind
+15:        let mut inserted: heapless::Vec<(DeviceId, u32), MAX_DEVICE_BINDINGS> =
+28:                            record.cdt_node == child_node
+29:                                && record.cdt_gen == child_gen
+30:                                && inserted.iter().any(|&(d, g)| {
+42:            let _ = inserted.push((device, claim_gen));
+
+## F-PLT-5: debug assert + saturating store
+18:                let next_epoch = self.attachment_epoch[index].checked_add(1);
+19:                debug_assert!(next_epoch.is_some(), "attachment epoch exhausted");
+20:                self.attachment_epoch[index] = next_epoch.unwrap_or(u64::MAX);
+
+## fixtures declare windows
+kernel/src/virtio/boot_selftest.rs:4
+kernel/tests/r01a-host/src/virtio_tests/handoff.rs:1
+kernel/tests/r01a-host/src/phase2_tests/broker_delivery.rs:6
+
+## defect fn bodies sha-identical base/merge/tip
+bf980bc3e235c8f92fd9c90a3ed31c62779980128263fc5de529961e965ef8c1  -
+bf980bc3e235c8f92fd9c90a3ed31c62779980128263fc5de529961e965ef8c1  -
+bf980bc3e235c8f92fd9c90a3ed31c62779980128263fc5de529961e965ef8c1  -

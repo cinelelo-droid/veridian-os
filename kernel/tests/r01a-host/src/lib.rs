@@ -12244,6 +12244,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_corr_ld2_residues", /* Re-aim (rev-corr-ld2-residues): corr-review pin mod admitted sorted */
         "r_rev_corr_lsr_doccell", /* Re-aim (rev-corr-lsr-doccell): corr-review pin mod admitted sorted */
         "r_rev_corr_lsr_rev1", /* Re-aim (rev-corr-lsr-rev1): corr-review pin mod admitted sorted */
+        "r_rev_corr_platform", /* Re-aim (rev-corr-platform): corr-review pin mod admitted sorted */
         "r_rev_corr_pmm_cdt", /* Re-aim (rev-corr-pmm-cdt): corr-review pin mod admitted sorted */
         "r_rev_corr_pmm_freedoc", /* Re-aim (rev-corr-pmm-freedoc): corr-review pin mod admitted sorted */
         "r_rev_corr_sched_nits", /* Re-aim (rev-corr-sched-nits): corr-review pin mod admitted sorted */
@@ -13969,6 +13970,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-audit-platform |", /* Re-aim (w25-audit-platform): this lane's ledger row admitted sorted */
         "| corr-w25-platform |", /* Re-aim (corr-w25-platform): corr ledger row admitted pair-adjacent to the audit row */
         "| rev-audit-platform |", /* Re-aim (rev-audit-platform): rev-of-audit ledger row admitted pair-adjacent to the audit row */
+        "| rev-corr-platform |", /* Re-aim (rev-corr-platform): review ledger row admitted pair-adjacent to the corr row */
         "| w25-audit-virtio |", /* Re-aim (w25-audit-virtio): this lane's ledger row admitted sorted */
         "| corr-w25-virtio |", /* Re-aim (corr-w25-virtio): corr ledger row admitted pair-adjacent to the audit row */
         "| rev-corr-virtio |", /* Re-aim (rev-corr-virtio): review ledger row admitted pair-adjacent to the corr row */
@@ -31687,18 +31689,19 @@ pub mod r_corr_w25_platform;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (rev-audit-platform): this lane's END decl */
 pub mod r_rev_audit_platform;
-// Lane corr-w25-syscall-boundary: corrective leg healing
-// F-SB2-1 + F-SB2-4 + F-SB2-3 (w25-audit-syscall-boundary2 OPEN
-// findings; F-SB2-2 stays OPEN for its own phase) on
-// kernel/src/syscall/abi.rs only -- reap same_entry gains
-// `entry.msi == bound.msi` + the Option-mapped handler
-// (cdt_node, cdt_gen) edge tuple; both vector frees gate on
-// the release verdict; ORPHANED_MSI_ROUTES docs name the
-// thread-side evict sweep. Review doc
-// docs/tracku/CORR_W25_SYSCALL_BOUNDARY.md; sidecar
-// kernel/logs/solo-integration/corr-syscall-boundary.cmd.txt;
-// evidence kernel/logs/corr-w25-syscall-boundary/; TRACK-U +1
-// END row | corr-w25-syscall-boundary |. Decl at END -- every
-// prior END-reaching reader carries the successor_admits hatch.
-/* Re-aim (corr-w25-syscall-boundary): this lane's END decl */
-pub mod r_corr_w25_syscall_boundary;
+// Lane rev-corr-platform: hostile records-only re-verification of
+// the corr-w25-platform merge eee9276e5 (PR #872) at fused tip
+// 729a8830c -- VERDICT SOUND 0c/0M/0m/0n. All five F-PLT defect
+// texts re-derived REAL at the pre-heal blob; all five heals
+// re-derived REAL on live literals; five defect_plt* pins GREEN,
+// fn bodies verbatim base -> merge -> tip; union keep-both with
+// every drop a classified supersession; census exact at merge,
+// drift ambient +0; integrator re-aim wave honest. Zero findings
+// minted. Doc docs/tracku/reviews/rev-corr-platform.md; evidence
+// kernel/logs/rev-corr-platform/; sidecar
+// kernel/logs/solo-integration/rev-corr-platform.cmd.txt; TRACK-U
+// +1 END row | rev-corr-platform | seated pair-adjacent after the
+// corr row. Decl at END -- every prior END-reaching reader
+// carries the successor_admits hatch.
+/* Re-aim (rev-corr-platform): this lane's END decl */
+pub mod r_rev_corr_platform;

@@ -1,0 +1,69 @@
+# rev-corr-platform merge-identity re-derivation
+
+$ git rev-list --parents -n 1 eee9276e5
+eee9276e529f0b6df57113104efcc388d95cdd7e d24262f6d7f6e774205858c14d33f9c33d57f132 5f693b70e1695e4518ad5d0f8f664f7b30bb93b8
+
+$ git merge-base d24262f6d 5f693b70e
+c65a3bfff7265283d65d4d2fdf69696f2b5d10af
+
+$ git merge-base --is-ancestor c65a3bfff d24262f6d && echo true
+true
+$ git merge-base --is-ancestor c65a3bfff 5f693b70e && echo true
+true
+$ git merge-base --is-ancestor 528d0e43f 5f693b70e && echo true
+true
+
+$ git diff --name-only 5f693b70e eee9276e5   # P2->merge
+.gitignore
+TRACK-U-NATIVE-USERLAND.md
+docs/tracku/AUDIT_FINDINGS.md
+docs/tracku/AUDIT_VIRTIO.md
+docs/tracku/REV_AUDIT_VIRTIO.md
+kernel/logs/rev-audit-virtio/abi-freeze.txt
+kernel/logs/rev-audit-virtio/census.txt
+kernel/logs/rev-audit-virtio/fmt.txt
+kernel/logs/rev-audit-virtio/heals.txt
+kernel/logs/rev-audit-virtio/markers.txt
+kernel/logs/rev-audit-virtio/sites.txt
+kernel/logs/rev-audit-virtio/suite.log
+kernel/logs/rev-audit-virtio/union.txt
+kernel/logs/rev-audit-virtio/us-ascii.txt
+kernel/logs/solo-integration/rev-audit-virtio.cmd.txt
+kernel/tests/r01a-host/src/lib.rs
+kernel/tests/r01a-host/src/r_corr_cvrev.rs
+kernel/tests/r01a-host/src/r_rev_audit_virtio.rs
+kernel/tests/r01a-host/src/r_rev_corr_cvrev.rs
+kernel/tests/r01a-host/src/r_rev_corr_virtio.rs
+
+$ git diff --name-only d24262f6d eee9276e5   # P1->merge
+.gitignore
+TRACK-U-NATIVE-USERLAND.md
+docs/tracku/AUDIT_FINDINGS.md
+docs/tracku/AUDIT_PLATFORM.md
+docs/tracku/CORR_W25_PLATFORM.md
+kernel/logs/corr-w25-platform/abi-freeze.txt
+kernel/logs/corr-w25-platform/defect-flip.txt
+kernel/logs/corr-w25-platform/fmt.txt
+kernel/logs/corr-w25-platform/suite.txt
+kernel/logs/solo-integration/corr-platform.cmd.txt
+kernel/src/platform/broker/broker.rs
+kernel/src/platform/broker/error.rs
+kernel/src/platform/ownership.rs
+kernel/src/virtio/boot_selftest.rs
+kernel/tests/r01a-host/src/lib.rs
+kernel/tests/r01a-host/src/phase2_tests/broker_delivery.rs
+kernel/tests/r01a-host/src/r_audit_platform.rs
+kernel/tests/r01a-host/src/r_comp_audit1.rs
+kernel/tests/r01a-host/src/r_corr_w25_platform.rs
+kernel/tests/r01a-host/src/r_fix_w25_broker_dropbomb.rs
+kernel/tests/r01a-host/src/r_plat_audit1.rs
+kernel/tests/r01a-host/src/r_plat_rev1.rs
+kernel/tests/r01a-host/src/r_plat_wire_rev1.rs
+kernel/tests/r01a-host/src/r_rev_w25_broker_dropbomb.rs
+kernel/tests/r01a-host/src/virtio_tests/handoff.rs
+
+$ git diff --name-only c65a3bfff 5f693b70e -- kernel/src   # lane kernel/src window
+kernel/src/platform/broker/broker.rs
+kernel/src/platform/broker/error.rs
+kernel/src/platform/ownership.rs
+kernel/src/virtio/boot_selftest.rs
