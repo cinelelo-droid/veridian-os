@@ -1,0 +1,3 @@
+| F- rows at merge: 368
+glued mid-line row-starts at merge: 0
+| F- rows live: 374

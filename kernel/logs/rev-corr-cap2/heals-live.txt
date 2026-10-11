@@ -1,0 +1,10 @@
+612:    pub leaf_pages: u32,
+641:    pub leaf_pages: u32,
+11306:            if b.owner == owner && gpa.wrapping_sub(b.gpa) < b.leaf_pages as u64 * 4096 {
+11410:                    && (b.gpa.wrapping_sub(gpa) < leaf_pages * 4096
+11411:                        || gpa.wrapping_sub(b.gpa) < b.leaf_pages as u64 * 4096)
+11710:                if extents_full || fresh > free {
+11716:                    if !self.narrow_bound_record(owner, g, l, word) {
+6610:                if p.wrapping_sub(base) < untyped.size() {
+pre-heal needles live count: 0
+healed literals at merge blob: 5

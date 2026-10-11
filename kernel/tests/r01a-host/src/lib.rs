@@ -12241,6 +12241,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_corr_acrev", /* Re-aim (rev-corr-acrev): corr-review pin mod admitted sorted */
         "r_rev_corr_affinity_wake", /* Re-aim (rev-corr-affinity-wake): corr-review pin mod admitted sorted */
         "r_rev_corr_arch", /* Re-aim (rev-corr-arch): corr-review pin mod admitted sorted */
+        "r_rev_corr_cap2", /* Re-aim (rev-corr-cap2): corr-review pin mod admitted sorted */
         "r_rev_corr_cap_lifecycle_rev", /* Re-aim (rev-corr-cap-lifecycle-rev): corr-review pin mod admitted sorted */
         "r_rev_corr_component", /* Re-aim (rev-corr-component): corr-review pin mod admitted sorted */
         "r_rev_corr_cvrev", /* Re-aim (rev-corr-cvrev): corr-review pin mod admitted sorted */
@@ -13977,6 +13978,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-cap2 |", /* Re-aim (corr-w25-cap2): corr ledger row admitted pair-adjacent to the audit row */
         "| rev-corr-arch |", /* Re-aim (rev-corr-arch): corr-review ledger row admitted post-chain at the arch-chain segment end */
         "| rev-audit-cap2 |", /* Re-aim (rev-audit-cap2): review ledger row admitted post-chain at the chain segment end (rev-corr-cap2 not yet landed -- END seat) */
+        "| rev-corr-cap2 |", /* Re-aim (rev-corr-cap2): corr-review ledger row admitted post-chain at the cap2-chain segment end */
         "| w25-audit-capspace |", /* Re-aim (w25-audit-capspace): this lane's ledger row admitted sorted */
         "| w25-audit-loader |", /* Re-aim (w25-audit-loader): this lane's ledger row admitted sorted */
         "| w25-audit-mega2 |", /* Re-aim (w25-audit-mega2): this lane's ledger row admitted sorted */
@@ -31783,6 +31785,7 @@ pub mod r_rev_audit_arch;
 // kernel/logs/solo-integration/corr-w25-cap2.cmd.txt; TRACK-U
 // +1 END row | corr-w25-cap2 | pair-adjacent to the audit row.
 // Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch.
 /* Re-aim (corr-w25-cap2): this lane's END decl */
 pub mod r_corr_w25_cap2;
 
@@ -31854,3 +31857,14 @@ pub mod r_audit_mm;
 // END row | corr-w25-cap-unwind |.
 /* Re-aim (corr-w25-cap-unwind): this lane's END decl */
 pub mod r_corr_w25_cap_unwind;
+// rev-corr-cap2: RECORDS-ONLY hostile re-verification of the
+// corr-w25-cap2 merge 1f154357b (PR #879; parents 21b33d7a9 +
+// e0b0fc662, merge-base 36f352764) at fused tip c7c29dac9
+// (post-#880/#881). Doc docs/tracku/reviews/rev-corr-cap2.md;
+// evidence kernel/logs/rev-corr-cap2/; sidecar
+// kernel/logs/solo-integration/rev-corr-cap2.cmd.txt; TRACK-U
+// +1 END row | rev-corr-cap2 | seated post-chain at the
+// cap2-chain segment end. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (rev-corr-cap2): this lane's END decl */
+pub mod r_rev_corr_cap2;
