@@ -1,0 +1,37 @@
+rev-corr-arch merge identity (re-derived from git objects)
+
+merge        42d94b9dbed537552eb73a31fb5f7c46bbb604fe   (PR #877 corr-w25-arch)
+P1           36f3527649725ae527f5c763b9a70a3ef771387b   (integration tip, cap2 merge #876 on top)
+P2           88b573e9cffa1bb886476e81df650c17ee9a80b4   (corr lane tip)
+merge-base   b3ecdc7b8a577d6f169c800eea406ffa85ac0216   (= w25-audit-arch merge #875 = lane fork)
+fork (REVIEW_TIP) 1f154357ba07dfe0981398e56300174572acefce (PR #879 corr-w25-cap2)
+
+rev-list --parents -n 1 42d94b9db -> two parents, P1 then P2. graft.
+merge-base(P1,P2) -> b3ecdc7b8 (proper ancestor of P1 via #876: real 3-way union).
+merge-base --is-ancestor b3ecdc7b8 36f352764 -> true.
+merge-base --is-ancestor 42d94b9db HEAD -> true.
+
+lane window b3ecdc7b8..88b573e9c (diff --name-only, sorted, 18 files):
+.gitignore
+TRACK-U-NATIVE-USERLAND.md
+docs/tracku/AUDIT_ARCH.md
+docs/tracku/AUDIT_FINDINGS.md
+docs/tracku/CORR_W25_ARCH.md
+kernel/logs/corr-w25-arch/abi-freeze.txt
+kernel/logs/corr-w25-arch/defect-flip.txt
+kernel/logs/corr-w25-arch/fmt.txt
+kernel/logs/corr-w25-arch/suite.txt
+kernel/logs/solo-integration/corr-w25-arch.cmd.txt
+kernel/src/arch/x86_64/context.rs
+kernel/src/arch/x86_64/hpet_temp_enable.rs
+kernel/src/arch/x86_64/smp.rs
+kernel/src/arch/x86_64/vmx.rs
+kernel/src/arch/x86_64/vmxrun.rs
+kernel/tests/r01a-host/src/lib.rs
+kernel/tests/r01a-host/src/r_audit_arch.rs
+kernel/tests/r01a-host/src/r_corr_w25_arch.rs
+
+kernel/src on merge edges:
+P1->merge   (empty)
+P2->merge   (empty)
+lane window -> exactly the 5 heal files above.
