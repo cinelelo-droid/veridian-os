@@ -11890,6 +11890,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_bpf", /* Re-aim (corr-w25-bpf): corr pin mod admitted sorted */
         "r_corr_w25_broker_dropbomb", /* Re-aim (corr-w25-broker-dropbomb): corr pin mod admitted sorted */
         "r_corr_w25_cachestat", /* Re-aim (corr-w25-cachestat): corr pin mod admitted sorted */
+        "r_corr_w25_cap2", /* Re-aim (corr-w25-cap2): corr pin mod admitted sorted */
         "r_corr_w25_cap_prctl", /* Re-aim (corr-w25-cap-prctl): corr pin mod admitted sorted */
         "r_corr_w25_chroot_pivot", /* Re-aim (corr-w25-chroot-pivot): corr pin mod admitted sorted */
         "r_corr_w25_close_range", /* Re-aim (corr-w25-close-range): corr pin mod admitted sorted */
@@ -13968,6 +13969,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-audit-cap2 |", /* Re-aim (w25-audit-cap2): this lane's ledger row admitted sorted */
         "| corr-w25-arch |", /* Re-aim (corr-w25-arch): corr ledger row admitted pair-adjacent to the audit row */
         "| rev-audit-arch |", /* Re-aim (rev-audit-arch): review ledger row admitted post-chain after the corr row */
+        "| corr-w25-cap2 |", /* Re-aim (corr-w25-cap2): corr ledger row admitted pair-adjacent to the audit row */
         "| w25-audit-capspace |", /* Re-aim (w25-audit-capspace): this lane's ledger row admitted sorted */
         "| w25-audit-loader |", /* Re-aim (w25-audit-loader): this lane's ledger row admitted sorted */
         "| w25-audit-mega2 |", /* Re-aim (w25-audit-mega2): this lane's ledger row admitted sorted */
@@ -31766,3 +31768,12 @@ pub mod r_corr_w25_arch;
 // successor_admits hatch.
 /* Re-aim (rev-audit-arch): this lane's END decl */
 pub mod r_rev_audit_arch;
+// F-CAP2-1 + F-CAP2-2 heal verifier for the w25-audit-cap2
+// findings (extent-keyed narrowed bounds + wrap-safe cap_owns_phys)
+// at fused tip 36f352764. Doc docs/tracku/CORR_W25_CAP2.md; evidence
+// kernel/logs/corr-w25-cap2/; sidecar
+// kernel/logs/solo-integration/corr-w25-cap2.cmd.txt; TRACK-U
+// +1 END row | corr-w25-cap2 | pair-adjacent to the audit row.
+// Decl at END -- every prior END-reaching reader carries the
+/* Re-aim (corr-w25-cap2): this lane's END decl */
+pub mod r_corr_w25_cap2;

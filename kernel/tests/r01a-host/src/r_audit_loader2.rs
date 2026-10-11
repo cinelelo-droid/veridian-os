@@ -354,7 +354,7 @@ mod tests {
             "defect-site census drifted"
         );
         assert_eq!(dir_loc("kernel/src"), 174_942, /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_805 -> 174_942 */ "kernel/src total loc");
-        assert_eq!(dir_loc("kernel/src/arch"), 21_661, "kernel/src/arch loc");
+        assert_eq!(dir_loc("kernel/src/arch"), 21_725, "kernel/src/arch loc") /* Re-aim (integrator, PR #877 merge): +64 arch heals */;
     }
 
     /// Zero production bytes changed: the lane's authored window

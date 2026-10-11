@@ -360,7 +360,7 @@ mod tests {
                 // no ld2-residues leg fused (already inside base).
         assert_eq!(sites, 1_630 + mine, "defect-site census drifted");
         assert_eq!(dir_loc("kernel/src"), 175_459, "kernel/src total loc");
-        assert_eq!(dir_loc("kernel/src/arch"), 21_661, "kernel/src/arch loc");
+        assert_eq!(dir_loc("kernel/src/arch"), 21_725, "kernel/src/arch loc") /* Re-aim (integrator, PR #877 merge): +64 arch heals */;
     }
 
     /// Zero production bytes changed: the lane's authored window
