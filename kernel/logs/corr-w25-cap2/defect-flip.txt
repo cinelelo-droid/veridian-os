@@ -1,0 +1,7 @@
+
+running 2 tests
+test r_audit_cap2::defect_cap2_2_cap_owns_phys_wrap_safe_range ... ok
+test r_audit_cap2::defect_cap2_1_narrowed_bound_records_leaf_extent ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 15772 filtered out; finished in 0.00s
+
