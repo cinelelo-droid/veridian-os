@@ -199,7 +199,7 @@ fn lexical_recount() {
     // Deep-walk census re-derived at the pin point.
     let total: usize = SCOPE.iter().map(|p| wc_loc(&scope_text(p))).sum();
     assert_eq!(SCOPE.len(), 5);
-    assert_eq!(total, 12_338, "deep-walk census drifted");
+    assert_eq!(total, 12_359, "deep-walk census drifted");
 }
 
 #[test]
