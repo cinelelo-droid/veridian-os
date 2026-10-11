@@ -188,3 +188,26 @@ F-CMP-3 (ustar checksum/pax), F-CMP-5 (diagnostic classes).
 - `rustfmt --edition 2021` on `kernel/tests/r01a-host/src/r_audit_component.rs` only
 - marker scan `^(<{7}|>{7}|\|{7})` empty over the window
 - US-ASCII on all added files
+
+## Corrective addendum (corr-w25-component)
+
+Lane `corr-w25-component` healed all five `n` findings at the
+audit merge tip `f69a382c6`; the armed `defect_cmp_1..5` pins
+flip green via real literals. Per-finding closures:
+
+| ID | Heal | Status |
+|----|------|--------|
+| F-CMP-1 | CLOSED | Dependency-derived launch order: a deterministic Kahn pass over `dep_slices` emits `launch_order` and the spawn loop installs `resolved[idx]` in that order -- declared dependencies spawn first; dep-free manifests emit frame order identically. `orders`/`is_root_task` stay verbatim as the shared validators' declared inputs. |
+| F-CMP-2 | CLOSED | `teardown_booted_component` retires the registry entry under the mutex by full-record match + `swap_remove` -- stale handles can no longer alias recycled slots; no lock held by teardown callers, so no self-deadlock. |
+| F-CMP-3 | CLOSED | `find_file` verifies the POSIX header checksum (`header[148..156]` as-space-adjusted byte sum) on every member and consumes pax 'x'/'g' `path=` overrides -- 'x' binds the next member, 'g' every later member; malformed record sets refuse the archive. |
+| F-CMP-4 | CLOSED | `impl Drop for BootSet` re-runs `rollback_spawned` while `armed` stands (Cell flag cleared by the explicit unwind) -- a dropped armed set unwinds once, never twice, never orphans. |
+| F-CMP-5 | CLOSED | `validate_component_count(0)` refuses `CountOverflow` (count class, matching collection.rs:55); the collection frame gate splits `bytes.len() < 6` -> `ManifestTruncated` from the magic compare -> `BadMagic`. |
+
+Frozen-surface discipline: zero edits to this doc's findings,
+the `r_audit_component`/`r_audit_component_parser` pins, prior
+finding texts, or sibling evidence dirs; ambient census drift
+(R0_14 component/ + total cells, pin-time census cells, the
+`unwind_spawn(` leg census, RIGHTS_ALL/`vacuous BY DESIGN`
+narrative literals, successor-admit ledger rows) is the
+disclosed class recorded in `kernel/logs/solo-integration/
+corr-component.cmd.txt`, not re-aimed.

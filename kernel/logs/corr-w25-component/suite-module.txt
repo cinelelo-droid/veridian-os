@@ -1,0 +1,80 @@
+585 |     fn defect_M_w25enf_rev1_census_misbucket() {
+    |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: convert the identifier to snake case: `defect_m_w25enf_rev1_census_misbucket`
+
+warning: `r01a-host-invariants` (lib test) generated 1160 warnings (5 duplicates) (run `cargo fix --lib -p r01a-host-invariants --tests` to apply 220 suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.09s
+     Running unittests src/lib.rs (cargo-target-corr-component/debug/deps/r01a_host_invariants-81451e8bb74b7de2)
+
+running 30 tests
+test r_audit_component::tests::audit_doc_exists_and_pins_sha ... ok
+test r_audit_component::tests::defect_cmp_5_diagnostic_class_drift ... ok
+test r_audit_component::tests::defect_cmp_4_bootset_no_drop_guard ... ok
+test r_audit_component::tests::added_files_ascii ... ok
+test r_audit_component::tests::findings_rows_present ... ok
+test r_audit_component::tests::defect_cmp_3_ustar_checksum_pax ... ok
+test r_audit_component::tests::defect_cmp_1_order_machinery_dead ... ok
+test r_audit_component::tests::defect_cmp_2_registry_no_retire ... ok
+test r_audit_component::tests::honest_negatives_hold ... ok
+test r_audit_component::tests::defective_sites_verbatim_at_pin ... ok
+test r_audit_component_parser::tests::added_files_ascii ... ok
+test r_audit_component_parser::tests::defect_cp1_rights_gate_vacuous ... ok
+test r_audit_component::tests::lexical_spine_recount ... FAILED
+test r_audit_component_parser::tests::defect_cp3_truncated_flattening_and_dead_gate ... ok
+test r_audit_component_parser::tests::audit_doc_exists_and_pins_sha ... ok
+test r_audit_component_parser::tests::defect_cp2_internal_invariant_input_reachable ... ok
+test r_audit_component_parser::tests::defect_cp4_declared_surface_dropped ... ok
+test r_audit_component::tests::census_re_derived_at_pin_point ... FAILED
+test r_audit_component_parser::tests::defect_cp6_rights_map_ignores_qualifiers ... ok
+test r_audit_component_parser::tests::defect_cp7_ustar_early_eoa ... ok
+test r_audit_component_parser::tests::defect_cp5_aggregate_validators_unwired ... ok
+test r_audit_component_parser::tests::defective_sites_verbatim_at_pin ... ok
+test r_audit_component::tests::window_diff_is_records_only ... ok
+test r_audit_component_parser::tests::findings_rows_present ... ok
+test r_audit_component_parser::tests::census_re_derived_at_pin_point ... FAILED
+test r_audit_component_parser::tests::honest_negatives_hold ... ok
+test r_audit_component_parser::tests::lexical_spine_recount ... FAILED
+test r_audit_component_parser::tests::window_diff_is_records_only ... ok
+test r_audit_component_parser::tests::lane_records_admitted ... ok
+test r_audit_component::tests::lane_records_admitted ... ok
+
+failures:
+
+---- r_audit_component::tests::lexical_spine_recount stdout ----
+
+thread 'r_audit_component::tests::lexical_spine_recount' (21826) panicked at src/r_audit_component.rs:145:9:
+assertion `left == right` failed: scope line census drifted
+  left: 4586
+ right: 4361
+
+---- r_audit_component::tests::census_re_derived_at_pin_point stdout ----
+
+thread 'r_audit_component::tests::census_re_derived_at_pin_point' (21816) panicked at src/r_audit_component.rs:298:9:
+assertion `left == right` failed: TRACK-U row census
+  left: 1265
+ right: 1264
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- r_audit_component_parser::tests::census_re_derived_at_pin_point stdout ----
+
+thread 'r_audit_component_parser::tests::census_re_derived_at_pin_point' (21830) panicked at src/r_audit_component_parser.rs:418:9:
+assertion `left == right` failed: TRACK-U row census
+  left: 1265
+ right: 1196
+
+---- r_audit_component_parser::tests::lexical_spine_recount stdout ----
+
+thread 'r_audit_component_parser::tests::lexical_spine_recount' (21844) panicked at src/r_audit_component_parser.rs:190:9:
+assertion `left == right` failed: scope census lines (doc claims 12,346)
+  left: 13027
+ right: 12702
+
+
+failures:
+    r_audit_component::tests::census_re_derived_at_pin_point
+    r_audit_component::tests::lexical_spine_recount
+    r_audit_component_parser::tests::census_re_derived_at_pin_point
+    r_audit_component_parser::tests::lexical_spine_recount
+
+test result: FAILED. 26 passed; 4 failed; 0 ignored; 0 measured; 15496 filtered out; finished in 0.09s
+
+error: test failed, to rerun pass `--lib`
