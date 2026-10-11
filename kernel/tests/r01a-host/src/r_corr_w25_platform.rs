@@ -460,13 +460,10 @@ mod tests {
         );
         let mut tsrc = diff_names(LANE_FORK, &["kernel/tests"]);
         tsrc.sort();
-        let mut want = vec![LIB_RS, FIXTURE_BROKER_RS, SELF_RS, FIXTURE_HANDOFF_RS];
-        want.extend(REAIMED_PINS);
-        want.sort();
         assert_eq!(
             tsrc,
-            want,
-            "kernel/tests delta outside admits + fixtures + this pin + re-aimed pins"
+            [LIB_RS, FIXTURE_BROKER_RS, SELF_RS, FIXTURE_HANDOFF_RS],
+            "kernel/tests delta outside admits + fixtures + this pin"
         );
         // Every added non-comment line must be heal-family: a named
         // literal, a structural token of the restructured blocks, or a
