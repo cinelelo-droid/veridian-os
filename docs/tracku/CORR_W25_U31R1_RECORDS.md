@@ -22,8 +22,7 @@ sibling attribution.
 the u31-rev1 lane fork `f2f7bed5a`, verified by
 `grep -rn 'live_census_cells' kernel/tests/r01a-host/src/`:
 `r_corr_w25_lsr_doccell` / `r_corr_w25_lsr_rev1` /
-`r_corr_w25_pmm_freedoc` (`r_corr_w25_vmx_rip_order` was already
-named in the line above). Carries `Re-aim
+`r_corr_w25_pmm_freedoc` / `r_corr_w25_vmx_rip_order`. Carries `Re-aim
 (corr-w25-u31r1-records)` provenance.
 
 ### F-U31R1-REV-2 (n) -- swapped +51 per-file attribution
@@ -49,9 +48,9 @@ text and propagated into every downstream record.
   -- in-place correction.
 - `kernel/tests/r01a-host/src/r_u31.rs` -- the
   `Re-aim (corr-w25-u31-rev1)` comment's split corrected in
-  place in both copies (the comment chain and the tuple's
-  comment block); no new comment bytes added so the armed parse
-  window is unmoved.
+  the single swapped copy it carried at the lane fork (one
+  chain entry remained verbatim); no new comment bytes added
+  so the armed parse window is unmoved.
 - `docs/tracku/REV_CORR_VMX_RIP_ORDER.md` corrective addendum
   -- the CLOSED row's `/ vm.rs +6 / vm/guest_apic_runtime.rs
   +26` restored (the addendum is healable; the findings table

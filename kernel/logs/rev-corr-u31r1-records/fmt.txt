@@ -1,0 +1,2 @@
+rustfmt --edition 2021 kernel/tests/r01a-host/src/r_rev_corr_u31r1_records.rs
+clean
