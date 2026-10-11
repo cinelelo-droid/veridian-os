@@ -1220,8 +1220,8 @@ mod tests {
             "rec.irq_lines[..irq_n]",
             "entry.mmio_count = mmio_n as u8;",
             "entry.irq_count = irq_n as u8;",
-            "slot = slot.saturating_add(chunk_count);",
-            "slot = slot.saturating_add(1);",
+            "slot.checked_add(chunk_count)", /* Re-aim (corr-w25-shared): checked refuse-whole run */
+            "slot.checked_add(1)", /* Re-aim (corr-w25-shared): checked refuse-whole run */
         ] {
             assert!(dd.contains(needle), "corroborate lost `{needle}`");
         }

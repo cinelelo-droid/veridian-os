@@ -31,6 +31,12 @@ pub struct D3Session {
     /// Provider-opaque fd tokens this session opened (sessions own
     /// their handles — ops on a foreign token are `bad-handle`).
     pub fds: [u64; D3_VFS_MAX_FDS],
+    /// corr-w25-shared (F-SHR-3): the session's own staged-pull byte
+    /// bound — the provider's per-session stage size (in-tree
+    /// `D3_BULK_MAX`; a provider mounting a smaller stage lowers the
+    /// field at bind). `arm_pull` clamps to this bound, never to the
+    /// wire's bulk band by name.
+    pub pull_stage: u64,
     /// Staged-pull byte length armed on this session (0 = lapsed).
     pub pull_len: u64,
     /// Next byte offset the pull serves.
@@ -42,6 +48,7 @@ impl D3Session {
         Self {
             tid: 0,
             fds: [0; D3_VFS_MAX_FDS],
+            pull_stage: D3_BULK_MAX as u64,
             pull_len: 0,
             pull_off: 0,
         }
@@ -142,14 +149,18 @@ impl D3SessionTable {
     }
 
     /// Arm the pull after a `D3_OP_CHUNK` reply: `len` staged bytes,
-    /// clamped to the stage band (`D3_BULK_MAX` — every in-tree arm
-    /// already clamps, so the bound only fires on a provider bug; the
-    /// serve side slices `stage[off..off+8]` trusting `pull_len ≤
-    /// stage.len()` — a-d3-corr/F-D3-A-5 moved the convention INTO
-    /// the table so it can never be violated).
+    /// clamped to the session's own stage bound (`pull_stage` — the
+    /// provider's per-session stage, in-tree `D3_BULK_MAX`; a provider
+    /// mounting a smaller stage lowers the field at bind, so an arm
+    /// can never leave `pull_len` above the real stage). The serve
+    /// side slices `stage[off..off + take]` with `take = min(8,
+    /// pull_len - off)` trusting `pull_len ≤ pull_stage` — the
+    /// a-d3-corr/F-D3-A-5 in-table convention, re-bound by
+    /// corr-w25-shared/F-SHR-3 to the bound the session actually
+    /// carries.
     pub fn arm_pull(&mut self, idx: usize, len: u64) {
         if let Some(s) = &mut self.sessions[idx] {
-            s.pull_len = len.min(D3_BULK_MAX as u64);
+            s.pull_len = len.min(s.pull_stage);
             s.pull_off = 0;
         }
     }
@@ -164,13 +175,17 @@ impl D3SessionTable {
     }
 
     /// Pull state for `D3_OP_NEXT`: `Some((off, len))` while staged
-    /// bytes remain — the server serves `stage[off..off+8]` and
-    /// advances `off`; `None` (or off ≥ len) means DONE.
+    /// bytes remain — the server serves `stage[off..off + take]` with
+    /// `take = min(8, pull_len - off)`; `None` (or off ≥ len) means
+    /// DONE. corr-w25-shared (F-SHR-3): the cursor advances by `take`,
+    /// never a flat word — a non-8-aligned arm serves its tail as a
+    /// partial word and `pull_off` lands exactly on `pull_len`, so no
+    /// serve can reach stale stage bytes past the armed bound.
     pub fn pull_next(&mut self, idx: usize) -> Option<(u64, u64)> {
         let s = self.sessions[idx].as_mut()?;
         if s.pull_off < s.pull_len {
             let off = s.pull_off;
-            s.pull_off += 8;
+            s.pull_off += 8.min(s.pull_len - s.pull_off);
             Some((off, s.pull_len))
         } else {
             s.pull_len = 0;

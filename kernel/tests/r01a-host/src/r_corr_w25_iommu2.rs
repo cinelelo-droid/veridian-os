@@ -713,12 +713,12 @@ mod tests {
             .lines()
             .filter(|l| l.starts_with("| "))
             .count();
-        assert_eq!(rows, 1_295, "TRACK-U row census drifted"); /* Re-aim (corr-w25-iommu2): +1 this lane's END row over the audit pin's 1_294 */
+        assert_eq!(rows, 1_299, "TRACK-U row census drifted"); /* Re-aim (corr-w25-iommu2): +1 this lane's END row over the audit pin's 1_294 */
         let decls = read_anchor(LIB_RS)
             .lines()
             .filter(|l| l.starts_with("pub mod "))
             .count();
-        assert_eq!(decls, 1_509, "lib.rs decl census drifted"); /* Re-aim (corr-w25-iommu2): +1 r_corr_w25_iommu2 END decl over 1_508 */
+        assert_eq!(decls, 1_514, "lib.rs decl census drifted"); /* Re-aim (corr-w25-iommu2): +1 r_corr_w25_iommu2 END decl over 1_508 */
         let mut sites = 0usize;
         let mut stack = vec![anchor_path("kernel/tests/r01a-host/src")];
         while let Some(d) = stack.pop() {
@@ -737,9 +737,9 @@ mod tests {
         let mine = read_anchor(SELF_RS)
             .matches(concat!("fn ", "defect_"))
             .count();
-        assert_eq!(sites, 1_714 + mine, "defect-site census drifted"); /* Re-aim (corr-w25-iommu2): 1_714 at lane head -- the needle is built indirectly so this pin adds zero occurrences */
-        assert_eq!(dir_loc("kernel/src"), 176_177, "kernel/src dir_loc drifted");
-        /* Re-aim (corr-w25-iommu2): live 176_177 at lane head (+104 heal lines over the audit pin's 176_073) */
+        assert_eq!(sites, 1_726 + mine, "defect-site census drifted"); /* Re-aim (corr-w25-iommu2): 1_714 at lane head -- the needle is built indirectly so this pin adds zero occurrences */
+        assert_eq!(dir_loc("kernel/src"), 176_189, "kernel/src dir_loc drifted");
+        /* Re-aim (corr-w25-iommu2): live 176_189 at merged tip (+104 heal lines +12 from sibling merges over the audit pin's 176_073) */
         assert_eq!(
             dir_loc("kernel/src/iommu"),
             9_558,

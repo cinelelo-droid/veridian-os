@@ -223,3 +223,15 @@ bail, or resolve fails the record), not saturate into the sentinel.
   R01A_HOST_REPO_ROOT=<clone> CARGO_TARGET_DIR=/tmp/cargo-target-<you>
   cargo test --manifest-path <clone>/kernel/tests/r01a-host/Cargo.toml
   --lib r_audit_shared` (9 green + 5 expected-red defect_* pins).
+
+## Corrective addendum (corr-w25-shared)
+
+| id | status | closure |
+| --- | --- | --- |
+| F-SHR-1 | CLOSED | `client_min > client_max` (resp. `peer_min > peer_max`) refusal landed on all four negotiators -- assist_contract.rs:535, door_contract.rs:281, console_contract.rs:224, vbridge_contract.rs:299 -- the F-PMINT-4 `spawn_negotiate_version` gate verbatim; `assist_negotiate_version(2, 1)` is now `None`. |
+| F-SHR-2 | CLOSED | `BootInfo::is_valid` walks the covered entries: `memory_map.entries[..entry_count].iter().all(|r| r.size != 0 && r.start.checked_add(r.size).is_some())` + `reserved_ranges[..reserved_count].iter().all(|&(start, end)| end > start)` at boot_info.rs:242-247. |
+| F-SHR-3 | CLOSED | `pull_next` advances `pull_off += 8.min(pull_len - pull_off)` (lands exactly on pull_len; partial tail word, never stale bytes); `arm_pull` clamps `len.min(s.pull_stage)` to the new per-session `pull_stage` field (default `D3_BULK_MAX`, the provider's real stage bound -- a smaller-stage provider lowers it at bind). |
+| F-SHR-4 | CLOSED | `iomem_chunk_size_bits` asserts `phys % 4096 == 0` (panic refusal, never a mis-chunked floor); `window_chunk_count` runs `phys.checked_add(cursor)` + `cursor.checked_add(1u64 << bits)` -- both walks refuse the wrap. |
+| F-SHR-5 | CLOSED | `corroborate`'s slot run is `checked_add`-guarded end to end with `slot == DDENV_SLOT_NONE` refused before every write; a run crossing the ceiling bails refuse-whole (zeroed counts), never saturates into the sentinel. |
+
+Defect pins: `defect_negotiate_inverted_window`, `defect_bootinfo_region_span`, `defect_d3_pull_stage_bound`, `defect_ddenv_chunk_guard`, `defect_ddenv_slot_sentinel` in `kernel/tests/r01a-host/src/r_audit_shared.rs` all flip GREEN via real literals (never weakened). Eight sibling pins whose needles named the healed-away literals carry sanctioned `Re-aim (corr-w25-shared)` re-anchors: r_d3_corr, r_d3_audit1, r_vfs_audit1, r_audit_vfssrv (the `D3_BULK_MAX` arm literal) and r_shared_corr, r_shared_audit1, r38_rev, r_m38_2 (the saturating slot run).

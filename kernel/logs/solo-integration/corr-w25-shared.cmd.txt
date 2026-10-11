@@ -1,0 +1,18 @@
+=== TIMESTAMP ===
+2026-10-11T21:02:19Z
+=== RUNNER ===
+devin-session corr/w25-shared (corrective leg; heal in shared/src only; never merge own PR)
+=== BRANCH ===
+corr/w25-shared off wave1-integration 123a2ebdc
+=== VERDICT ===
+all five OPEN findings healed; defect_* pins flip GREEN via real literals
+=== SCOPE ===
+shared/src only: assist_contract, boot_info, console_contract, d3_session, ddenv, door_contract, vbridge_contract (+99 loc)
+=== FINDINGS CLOSED ===
+F-SHR-1 inverted-window refusal x4; F-SHR-2 is_valid per-entry spans; F-SHR-3 pull_stage arm + partial-word pull_next; F-SHR-4 checked chunk walks + phys%4096 gate; F-SHR-5 checked refuse-whole slot run
+=== EXPECTED-RED ===
+none lane-authored; sibling pins re-anchored under Re-aim (corr-w25-shared) tags
+=== PAIRED ATTRIBUTION ===
+paired audit pin r_audit_shared re-aimed (SCOPE cells, census, verbatim re-anchor); 8 sibling pins re-anchored
+=== GATES ===
+cargo check -p veridian-shared: clean; host pin gate tails in kernel/logs/corr-w25-shared/suite.txt + defect-flip.txt

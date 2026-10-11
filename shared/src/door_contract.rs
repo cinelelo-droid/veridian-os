@@ -275,7 +275,10 @@ pub const fn door_negotiate_version(
     serve_min: u64,
     serve_max: u64,
 ) -> Option<u64> {
-    if serve_max < client_min || client_max < serve_min {
+    // corr-w25-shared (F-SHR-1): an inverted client window is empty
+    // too — refuse it like spawn_negotiate_version's F-PMINT-4 gate
+    // rather than bind below the client's declared floor.
+    if client_min > client_max || serve_max < client_min || client_max < serve_min {
         return None;
     }
     Some(if client_max < serve_max {

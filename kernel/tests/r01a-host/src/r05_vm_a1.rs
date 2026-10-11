@@ -28,6 +28,8 @@ mod tests {
     use crate::cap::capability::{CapRights, CapType, Capability, CDT_NODE_NONE};
     use crate::cap::cdt::CDT;
     use crate::cap::space::CapabilitySpace;
+    use crate::cap::untyped::UntypedMemory;
+    use crate::mm::address::PhysAddr;
     use crate::platform::device_tree::AuthorityGrantClass;
     use crate::vm::{self, GmemBackendState, VmBackendState, VmmBackend, VmmError};
 
@@ -124,10 +126,32 @@ mod tests {
         let _g = TEST_LOCK.lock().unwrap();
         let (mut space, root, _dest) = fresh_space();
 
-        // The insert funnel rejects a Vm-family cap carrying EXECUTE.
-        let bad = Capability::new(CapType::Vm, CapRights::VM_FAMILY | CapRights::EXECUTE, 1);
+        // A Vm-family cap carrying EXECUTE is refused at the insert
+        // funnel. F-CL-3/R-19-1 orders the registry tripwire first: a
+        // forged cap naming a dead object (GEN_NONE stamp) dies on the
+        // generation check before the policy arms run.
+        let stale = Capability::new(CapType::Vm, CapRights::VM_FAMILY | CapRights::EXECUTE, 99);
         let err = space
-            .test_insert_cap(root, 5, bad)
+            .test_insert_cap(root, 5, stale)
+            .expect_err("stale-ref forged cap must be rejected");
+        assert!(err.contains("registry"));
+
+        // Reaching the EXECUTE arm requires a live target: stamp the
+        // forged cap with the registry generation of a real Vm object
+        // and the refusal lands on the policy text.
+        install_authority(&mut space, root, 4);
+        assert_eq!(model_vm_create(&mut space, root, dest_cptr(4), 6), Ok(2));
+        let live = space.test_slot_cap(2, 6).expect("live vm cap");
+        let handle = space
+            .test_handle_for(CapType::Vm, live.object_ref)
+            .expect("live Vm handle");
+        let bad = Capability::for_object(
+            CapType::Vm,
+            CapRights::VM_FAMILY | CapRights::EXECUTE,
+            handle,
+        );
+        let err = space
+            .test_insert_cap(root, 7, bad)
             .expect_err("EXECUTE must be rejected on Vm-family caps");
         assert!(err.contains("EXECUTE"));
 
@@ -150,9 +174,18 @@ mod tests {
             Err(VmmError::NoAuthority)
         );
 
-        // Wrong type entirely (Untyped).
+        // Wrong type entirely (Untyped) -- a real registry object,
+        // generation-stamped, so the cap resolves live and the refusal
+        // comes from the authority predicate, not the tripwire.
+        let ut = space
+            .alloc_untyped(UntypedMemory::new_owned(PhysAddr::new(0x4000_0000), 12, 0))
+            .expect("untyped object");
         space
-            .test_insert_cap(2, 9, Capability::new(CapType::Untyped, CapRights::ALL, 1))
+            .test_insert_cap(
+                2,
+                9,
+                Capability::for_object(CapType::Untyped, CapRights::ALL, ut),
+            )
             .unwrap();
         assert_eq!(
             model_vm_create(&mut space, root, dest_cptr(9), 3),
@@ -191,11 +224,7 @@ mod tests {
         // does not authorize `SYS_VM_CREATE` (row 50 is VM_HOSTING-only;
         // object_ref 2 = DeviceDma).
         space
-            .test_insert_cap(
-                2,
-                12,
-                Capability::new(CapType::Authority, CapRights::RW, 2),
-            )
+            .test_insert_cap(2, 12, Capability::new(CapType::Authority, CapRights::RW, 2))
             .unwrap();
         assert_eq!(
             model_vm_create(&mut space, root, dest_cptr(12), 3),
@@ -216,12 +245,12 @@ mod tests {
         ));
 
         // A `Vm` cap is `SYS_DMA_DOMAIN_CREATE` authority (row 60),
-        // never `SYS_VM_CREATE` authority.
-        space
-            .test_insert_cap(2, 14, Capability::new(CapType::Vm, CapRights::VM_FAMILY, 1))
-            .unwrap();
+        // never `SYS_VM_CREATE` authority -- tested with a real,
+        // registry-live Vm object minted under a genuine grant.
+        install_authority(&mut space, root, 4);
+        assert_eq!(model_vm_create(&mut space, root, dest_cptr(4), 5), Ok(2));
         assert_eq!(
-            model_vm_create(&mut space, root, dest_cptr(14), 3),
+            model_vm_create(&mut space, root, dest_cptr(5), 6),
             Err(VmmError::NoAuthority)
         );
     }
@@ -234,7 +263,10 @@ mod tests {
         let auth_cap = space.test_slot_cap(2, 4).expect("authority cap");
         assert_eq!(auth_cap.cap_type, CapType::Authority);
         // Grant class VM_HOSTING = 1, fixed R|W (R0.8 §6 / R0_E1 row 18).
-        assert_eq!(auth_cap.object_ref, AuthorityGrantClass::VmHosting.as_u8() as u64);
+        assert_eq!(
+            auth_cap.object_ref,
+            AuthorityGrantClass::VmHosting.as_u8() as u64
+        );
         assert_eq!(auth_cap.rights, CapRights::RW);
         assert_ne!(auth_cap.cdt_node, CDT_NODE_NONE);
 
@@ -289,7 +321,10 @@ mod tests {
         ));
 
         // Success: table index 0, Vcpu cap is a CDT child of the Vm cap.
-        assert_eq!(space.vcpu_create(crate::cnode_h(&space, root), dest_cptr(5), 2, 7), Ok(0));
+        assert_eq!(
+            space.vcpu_create(crate::cnode_h(&space, root), dest_cptr(5), 2, 7),
+            Ok(0)
+        );
         let vcpu_cap = space.test_slot_cap(2, 7).expect("vcpu cap");
         assert_eq!(vcpu_cap.cap_type, CapType::Vcpu);
         {
@@ -320,7 +355,14 @@ mod tests {
 
         // A Vm cap minted without GRANT cannot derive the GuestMemory cap.
         space
-            .test_mint_cap(root, dest_cptr(5), 2, 6, CapRights::READ | CapRights::WRITE, 0)
+            .test_mint_cap(
+                root,
+                dest_cptr(5),
+                2,
+                6,
+                CapRights::READ | CapRights::WRITE,
+                0,
+            )
             .expect("mint no-grant vm cap");
         assert!(matches!(
             space.vm_derive_gmem(crate::cnode_h(&space, root), dest_cptr(6), 2, 8),
@@ -350,7 +392,10 @@ mod tests {
         let (mut space, root, _dest) = fresh_space();
         install_authority(&mut space, root, 4);
         assert_eq!(model_vm_create(&mut space, root, dest_cptr(4), 5), Ok(2));
-        assert_eq!(space.vcpu_create(crate::cnode_h(&space, root), dest_cptr(5), 2, 7), Ok(0));
+        assert_eq!(
+            space.vcpu_create(crate::cnode_h(&space, root), dest_cptr(5), 2, 7),
+            Ok(0)
+        );
         space
             .vm_derive_gmem(crate::cnode_h(&space, root), dest_cptr(5), 2, 8)
             .expect("derive gmem");
