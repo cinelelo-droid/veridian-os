@@ -58,7 +58,7 @@ mod tests {
     /// Integration tip the live scope arm measures from (advanced past
     /// BASE by foreign merges -- re-aimed at each union; BASE/CONTENT_HEAD
     /// stay the frozen historical window).
-    const CURRENT_TIP: &str = "01b2439a622cba45d84dadfee45ca7d5f4515701";
+    const CURRENT_TIP: &str = "b459db3e6f099d5ac88fd34e124af0ee7e73dd57";
 
     /// Comment-stripped code: `//` line comments removed line-wise so
     /// prose can never satisfy a needle.
@@ -291,8 +291,8 @@ mod tests {
             }
             count
         };
-        assert_eq!(rows, 1_275, "TRACK-U rows drifted");
-        assert_eq!(decls, 1_522, "lib decls drifted");
+        assert_eq!(rows, 1_276, "TRACK-U rows drifted");
+        assert_eq!(decls, 1_523, "lib decls drifted");
         assert_eq!(sites, 1_677, "defect sites drifted");
     }
 }
@@ -304,10 +304,13 @@ mod extracted {
     //! residue log on `false` / vector free policy -> returned Err)
     //! is extracted verbatim from `cap/space.rs`, parity-checked, and
     //! -- the honest part -- its FREE POLICY is DECODED from the
-    //! extracted bytes themselves: `decode_policy` recognizes exactly
-    //! two normalized templates (the gated `} else { free }` heal and
-    //! the unconditional `} free` defect shape; anything else refuses
-    //! to decode rather than passing vacuously). `run_suffix` then
+    //! extracted bytes themselves: `decode_policy` compares the
+    //! ENTIRE comment-stripped, whitespace-normalized suffix against
+    //! exactly two complete templates (the gated `} else { free }`
+    //! heal and the unconditional `} free` defect shape -- single
+    //! release/serial/free, exact braces, authored return marker);
+    //! anything else, including an extra trailing free, refuses to
+    //! decode rather than passing vacuously). `run_suffix` then
     //! executes the DECODED policy under a controlled release-verdict
     //! parameter -- the free leg runs the REAL `MSI_VECTORS` allocator
     //! so retention/free is observable, the serial emission lands on
@@ -411,12 +414,17 @@ mod extracted {
         Ungated,
     }
 
-    /// Decode the free policy from the extracted suffix bytes.
-    /// Recognizes EXACTLY the two normalized templates below (release
-    /// call -> residue literal -> gated-else or unconditional free);
-    /// any other shape refuses to decode -- the pin can never silently
-    /// pass on a drifted or rewritten arm.
-    fn decode_policy(suffix: &str) -> Policy {
+    /// Decode the free policy from the extracted suffix bytes. STRICT
+    /// over the WHOLE suffix: after comment-stripping and
+    /// whitespace-normalizing, the extracted text must equal EXACTLY
+    /// one of the two complete templates below -- a single release
+    /// call, the single residue literal, exact braces, a single
+    /// vector free, and the arm's own normalized return marker. An
+    /// extra free anywhere (e.g. gated shape PLUS a trailing
+    /// unconditional `msi_vector_free`), a moved free, a drifted
+    /// return, or any foreign line refuses to decode rather than
+    /// passing vacuously.
+    fn decode_policy(suffix: &str, ret_tail: &str) -> Policy {
         let flat = strip_comments(suffix)
             .split_whitespace()
             .collect::<Vec<_>>()
@@ -425,21 +433,38 @@ mod extracted {
         const FREE: &str = "crate::syscall::msi_vector_free(vector);";
         const SER: &str =
             "crate::serial_println!( \"[CAP] msi unwind residue: route release miss at vector={vector}\" );";
-        let rel = flat
-            .find(REL)
-            .expect("arm suffix lost the release gate call");
-        let free = flat.find(FREE).expect("arm suffix lost the vector free");
-        let between = flat[rel + REL.len()..free].trim();
-        if between == format!("{SER} }} else {{") {
+        let gated = format!("{REL} {SER} }} else {{ {FREE} }} {ret_tail}");
+        let ungated = format!("{REL} {SER} }} {FREE} {ret_tail}");
+        if flat == gated {
             Policy::Gated
-        } else if between == format!("{SER} }}") {
+        } else if flat == ungated {
             Policy::Ungated
         } else {
             panic!(
                 "unrecognized arm suffix shape -- refusing to decode \
-                 (expected the gated or unconditional residue template)"
+                 (expected exactly the gated or unconditional template: \
+                 single release/serial/free, exact braces, authored \
+                 return marker)"
             )
         }
+    }
+
+    /// Drift strictness: a gated-looking suffix carrying an EXTRA
+    /// unconditional free after the closing `else` -- the residual
+    /// F-SB2-5 shape masked under a heal prefix -- must REFUSE to
+    /// decode instead of passing as `Gated`. Runs outside
+    /// HARNESS_TEST_LOCK (pure text ops).
+    #[test]
+    #[should_panic(expected = "unrecognized arm suffix shape")]
+    fn decode_extra_unconditional_free_refused() {
+        let fake = "if !crate::iommu::release_msi_route(&route) {
+             crate::serial_println!( \"[CAP] msi unwind residue: route release miss at vector={vector}\" );
+             } else {
+             crate::syscall::msi_vector_free(vector);
+             }
+             crate::syscall::msi_vector_free(vector);
+             return Err(err);";
+        let _ = decode_policy(fake, "return Err(err);");
     }
 
     /// Executes the policy DECODED from the extracted suffix under the
@@ -495,7 +520,7 @@ mod extracted {
         parity_common(&suffix, ret_marker);
         // Decode the free policy from the extracted bytes -- the
         // witness then EXECUTES whatever the source actually says.
-        let policy = decode_policy(&suffix);
+        let policy = decode_policy(&suffix, ret_marker);
         let _g = TEST_LOCK.lock().expect("HARNESS_TEST_LOCK poisoned");
         // Reset the shared pool: earlier foreign suite tests leave the
         // allocator partially consumed (same convention as MsiFixture
@@ -542,7 +567,7 @@ mod extracted {
         // text ops); a drift panic can never poison the suite.
         let suffix = arm_suffix(start, end);
         parity_common(&suffix, ret_marker);
-        let policy = decode_policy(&suffix);
+        let policy = decode_policy(&suffix, ret_marker);
         let _g = TEST_LOCK.lock().expect("HARNESS_TEST_LOCK poisoned");
         for v in MSI_VECTOR_BASE..MSI_VECTOR_TOP {
             msi_vector_free(v);

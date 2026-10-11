@@ -4,7 +4,9 @@ Branch devin/1791670500-w25-corr-cap-unwind, frozen
 BASE=a31b80b39e7a3d80f65b352caf2df994f93df392 / frozen
 CONTENT_HEAD=884b225c302fba668bf8dfb9ea040f99a4c4f8e0 (heal + pin + doc +
 lib/TRACK-U/.gitignore admits). Live scope arm CURRENT_TIP re-aimed at each
-union merge (b28d9e34f9a97c3857c7d9b394f1719a72c9afd0 at this tail).
+union merge (b459db3e6f099d5ac88fd34e124af0ee7e73dd57 at this tail;
+the b28d9e34f9a97c3857c7d9b394f1719a72c9afd0 paragraph below stays the
+historical paired-suite slice).
 
 Production: kernel/src/cap/space.rs ONLY -- the three post-mint
 interrupt_msi_bind refusal arms (:5554/:5580/:5599 at BASE). Each keeps the
@@ -32,12 +34,13 @@ Host gate (verbatim):
 
 Selected terminal lines (serial run at merged 01b2439a6 head):
 
-  test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 15649
-  filtered out; finished in ...s
-  (12/12 also green under --test-threads=8; strict .expect lock, no poison)
+  test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 15666
+  filtered out; finished in 0.19s
+  (13/13 -- the strict decode adds decode_extra_unconditional_free_refused;
+  also green under --test-threads=8; strict .expect lock, no poison)
 
 RUST_MIN_STACK>=8MiB required (lib.rs stack floor); cwd outside the repo
-(E0152). Result: 12 passed / 0 failed.
+(E0152). Result: 13 passed / 0 failed.
 
   mod tests        4: corr_arms_healed (per-arm else leg, comment-stripped),
                      corr_scope_confined_to_cap_space_and_records
@@ -47,11 +50,15 @@ RUST_MIN_STACK>=8MiB required (lib.rs stack floor); cwd outside the repo
   mod extracted    6: unwind_arm{1,2,3}_{insert,insert_derived_cap,bind_cap}
                      x {true_frees,false_retains} -- source-decoded contract
                      proxy: extracted authored suffix + parity + drift
-                     refusal, decode_policy recognizes exactly the two
-                     normalized templates (gated / unconditional), run_suffix
-                     executes the DECODED policy, free leg = REAL
-                     msi_vector_free, Ev trace asserts the exact authored
-                     serial literal once + returned Err token
+                     refusal, decode_policy compares the ENTIRE normalized
+                     suffix against the two complete templates (gated /
+                     unconditional; single release/serial/free, exact
+                     braces, authored return marker -- an extra trailing
+                     free refuses to decode), run_suffix executes the
+                     DECODED policy, free leg = REAL msi_vector_free,
+                     Ev trace asserts the exact authored serial literal
+                     once + returned Err token; +1 strictness unit
+                     (decode_extra_unconditional_free_refused)
   mod reachability 2: reach_insert_derived_cap_cdt_exhaustion +
                      reach_bind_cap_capacity_exceeded (real-caller true-leg
                      refusal exercises ported from the audit pin)
@@ -61,8 +68,14 @@ Negative control (uncommitted, separate worktree /tmp/veridian-capu-corr-mut
 unconditional free, current pin file copied in): FAILS
 unwind_arm{1,2,3}_*_false_retains + corr_arms_healed (heal absent) --
 plus census_cells_live + corr_scope_* which read worktree state
-(mutation HEAD predates the tip merges: stale census + live arm sees
-foreign kernel/src deltas). The three false-retention witnesses now fail
+(mutation worktree detached at content commit 884b225c3 with the
+current pin file copied in; literal invocation:
+  cd /home/ubuntu && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=/tmp/veridian-capu-corr-mut \
+    CARGO_TARGET_DIR=/tmp/veridian-corr-target-mut \
+    cargo test --manifest-path /tmp/veridian-capu-corr-mut/kernel/tests/r01a-host/Cargo.toml \
+    --lib r_corr_w25_cap_unwind -- --test-threads=1
+Result: 7 passed / 6 failed. The three false-retention witnesses fail
 "false release must RETAIN the stale route's vector fail-closed" -- the
 decoded Ungated policy executes the real free and is_allocated catches
 it; NOT a "heal absent" lexical bail. corr_arms_healed (lexical pin) +

@@ -73,9 +73,12 @@ proven by the native-caller tests.
   unwind-suffix witnesses: each arm's authored suffix is extracted verbatim
   from `cap/space.rs` and parity-checked (drift refuses the test), then the
   free policy is DECODED from the extracted bytes: `decode_policy`
-  recognizes exactly the two whitespace-normalized templates -- the gated
-  `} else { free }` heal shape and the unconditional `} free` defect shape --
-  and refuses anything unknown. `run_suffix` executes the decoded policy,
+  compares the ENTIRE comment-stripped, whitespace-normalized suffix
+  against exactly the two complete templates -- the gated `} else { free }`
+  heal and the unconditional `} free` defect shape (single
+  release/serial/free, exact braces, authored return marker) -- and
+  refuses anything else, including an extra trailing unconditional
+  free that would mask the defect under a heal prefix. `run_suffix` executes the decoded policy,
   so on unhealed source the false witnesses still reach the REAL
   `MSI_VECTORS` free and fail on `is_allocated` -- a true negative-behavior
   witness, never a "heal absent" bail and never a hard-coded cure. The
