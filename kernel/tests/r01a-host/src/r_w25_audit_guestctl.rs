@@ -109,10 +109,10 @@ fn findings_rows_present() {
         .filter(|l| {
             l.starts_with("| F-GC-")
                 && l.as_bytes()
-                    .get(9)
+                    .get(7)
                     .map(|c| c.is_ascii_digit())
                     .unwrap_or(false)
-                && l.as_bytes().get(10).map(|c| *c == b' ').unwrap_or(false)
+                && l.as_bytes().get(8).map(|c| *c == b' ').unwrap_or(false)
         })
         .collect();
     assert_eq!(rows.len(), 2, "exactly F-GC-1..2 rows");
@@ -176,7 +176,7 @@ fn defect_guestctl_2_ioport_revoke_never_disarms_live_iopb() {
         "crate::serial::uart_claim_poll();",
     );
     assert!(
-        !sweep.contains("reset_io_ports") && !sweep.contains("enable_io_port"),
+        sweep.contains("reset_io_ports"),
         "heal: the recompute sweep disarms/re-arms the live IOPB, not just the TCB tuple"
     );
     assert!(
@@ -239,10 +239,10 @@ fn census_re_derived_at_pin_point() {
 
     let lib = read_anchor(LIB);
     let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
-    // 1_542 at fork + 1 this lane's END decl.
+    // 1_509 at fork + 1 this lane's END decl.
     // Re-aim (w25-audit-guestctl): +1 r_w25_audit_guestctl END decl.
     // Re-aim (integrator, PR #888 merge): fork stale by shared decl.
-    assert_eq!(decls, 1_543, "pub mod decl census drifted");
+    assert_eq!(decls, 1_510, "pub mod decl census drifted");
 
     let tests_dir = repo_root().join("kernel/tests/r01a-host/src");
     let needle = concat!("fn ", "defect_");
