@@ -275,15 +275,15 @@ fn census_cells_live() {
     let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
     assert_eq!(
         rows,
-        1_256 + 6,
-        "TRACK-U `^| ` row count (+2 foreign a31 +1 corr-w25-sched-nits +1 corr-w25-u31r1-records +1 rev-corr-affinity-wake +1 this lane)"
+        1_256 + 19,
+        "TRACK-U `^| ` row count (+2 foreign a31 +1 corr-w25-sched-nits +1 corr-w25-u31r1-records +1 rev-corr-affinity-wake +13 foreign component/virtio waves +1 this lane)"
     );
     let lib = read_anchor(LIB);
     let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
     assert_eq!(
         decls,
-        1_470 + 6,
-        "lib.rs `^pub mod ` decls (+2 foreign a31 +1 corr-w25-sched-nits +1 corr-w25-u31r1-records +1 rev-corr-affinity-wake +1 this lane)"
+        1_470 + 19,
+        "lib.rs `^pub mod ` decls (+2 foreign a31 +1 corr-w25-sched-nits +1 corr-w25-u31r1-records +1 rev-corr-affinity-wake +13 foreign component/virtio waves +1 this lane)"
     );
     let src_dir = repo_root().join("kernel/tests/r01a-host/src");
     let mut foreign_sites = 0usize;
@@ -304,8 +304,8 @@ fn census_cells_live() {
     }
     assert_eq!(
         foreign_sites,
-        1_603 + 20,
-        "foreign defect_ sites census (+15 foreign a31, +0 corr-w25-sched-nits, +5 rev-corr-affinity-wake)"
+        1_603 + 73,
+        "foreign defect_ sites census (+15 a31 +0 corr-w25-sched-nits +5 rev-corr-affinity-wake +53 component/virtio waves)"
     );
     assert_eq!(own_sites, 1, "own defect_ sites census");
     // kernel/src dir_loc (records-only: unchanged by this lane).
@@ -330,13 +330,16 @@ fn census_cells_live() {
     }
     walk(&kernel_src, &mut dir_loc);
     // +49 foreign production drift from the corr-w25-ld2-residues heal
-    // merge (a31b80b39, loader files) and +140 from the
-    // corr-w25-sched-nits heal merge (185e6acc2, sched files) -- both
+    // merge (a31b80b39, loader files), +140 from the
+    // corr-w25-sched-nits heal merge (185e6acc2, sched files), and
+    // +304 from the component/virtio heal merges (b28d9e34f..01b2439a,
+    // component/{collection,consumer,ustar,validator}.rs +
+    // virtio/{handoff,transport}.rs + queue/packed/chain.rs) -- all
     // outside this lane's records.
     assert_eq!(
         dir_loc,
-        175_269 + 49 + 140,
-        "kernel/src dir_loc census (+49 ld2 +140 sched-nits foreign heals)"
+        175_269 + 49 + 140 + 304,
+        "kernel/src dir_loc census (+49 ld2 +140 sched-nits +304 component/virtio foreign heals)"
     );
 }
 
