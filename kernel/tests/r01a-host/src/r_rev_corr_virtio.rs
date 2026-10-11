@@ -90,7 +90,7 @@ mod tests {
     /// The records-pin commit that fills this constant rides above it
     /// and is not counted as the lane's authored surface (mega2
     /// convention).
-    const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+    const LANE_HEAD: &str = "be4e738a44d21615799e3f5f5dcfcfe1b043c07b";
 
     /// The eight spine files of the audit's lexical_spine_recount.
     const SPINE: &[&str] = &[
