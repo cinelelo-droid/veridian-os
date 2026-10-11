@@ -11627,6 +11627,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r42_rev",
         "r_arch_audit1",
         "r_audit_acpi_firmware", /* Re-aim (w25-audit-acpi-firmware): this lane's pin mod admitted sorted */
+        "r_audit_arch", /* Re-aim (w25-audit-arch): this lane's pin mod admitted sorted */
         "r_audit_cap_lifecycle", /* Re-aim (w25-audit-cap-lifecycle): this lane's pin mod admitted sorted */
         "r_audit_capspace", /* Re-aim (w25-audit-capspace): this lane's pin mod admitted sorted */
         "r_audit_component", /* Re-aim (w25-audit-component): this lane's pin mod admitted sorted */
@@ -13962,6 +13963,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-arch-diag |", /* Re-aim (w25-arch-diag): this lane's ledger row admitted sorted */
         "| w25-aio |", /* Re-aim (w25-aio): this lane's ledger row admitted sorted */
         "| w25-aio-rev |", /* Re-aim (rev-w25-aio): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-audit-arch |", /* Re-aim (w25-audit-arch): this lane's ledger row admitted sorted */
         "| w25-audit-capspace |", /* Re-aim (w25-audit-capspace): this lane's ledger row admitted sorted */
         "| w25-audit-loader |", /* Re-aim (w25-audit-loader): this lane's ledger row admitted sorted */
         "| w25-audit-mega2 |", /* Re-aim (w25-audit-mega2): this lane's ledger row admitted sorted */
@@ -31705,18 +31707,18 @@ pub mod r_rev_audit_platform;
 // carries the successor_admits hatch.
 /* Re-aim (rev-corr-platform): this lane's END decl */
 pub mod r_rev_corr_platform;
-// Lane corr-w25-syscall-boundary: corrective leg healing
-// F-SB2-1 + F-SB2-4 + F-SB2-3 (w25-audit-syscall-boundary2 OPEN
-// findings; F-SB2-2 stays OPEN for its own phase) on
-// kernel/src/syscall/abi.rs only -- reap same_entry gains
-// `entry.msi == bound.msi` + the Option-mapped handler
-// (cdt_node, cdt_gen) edge tuple; both vector frees gate on
-// the release verdict; ORPHANED_MSI_ROUTES docs name the
-// thread-side evict sweep. Review doc
-// docs/tracku/CORR_W25_SYSCALL_BOUNDARY.md; sidecar
-// kernel/logs/solo-integration/corr-syscall-boundary.cmd.txt;
-// evidence kernel/logs/corr-w25-syscall-boundary/; TRACK-U +1
-// END row | corr-w25-syscall-boundary |. Decl at END -- every
-// prior END-reaching reader carries the successor_admits hatch.
-/* Re-aim (corr-w25-syscall-boundary): this lane's END decl */
-pub mod r_corr_w25_syscall_boundary;
+
+// w25-audit-arch: deep hostile static audit of kernel/src/arch/
+// (x86_64 platform internals -- vmx/svm entry arms, idt, lapic,
+// paging-adjacent EPT/NPT, cpu init, syscall entry asm-adjacent
+// code; 21_661 loc) at fused tip 0fb12701d. RECORD-ONLY lane --
+// verdict 0c/0M/3m/2n, five OPEN findings F-ARCH-1..5 (vpid
+// clamp reissue; discarded vmwrite + shadow divergence; unbounded
+// PIT-ch2 poll; ungated pkru leaf-7 probe; silent bounded-trace
+// truncation). Doc docs/tracku/AUDIT_ARCH.md; evidence
+// kernel/logs/w25-audit-arch/; sidecar
+// kernel/logs/solo-integration/w25-audit-arch.cmd.txt; TRACK-U
+// +1 END row | w25-audit-arch |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (w25-audit-arch): this lane's END decl */
+pub mod r_audit_arch;
