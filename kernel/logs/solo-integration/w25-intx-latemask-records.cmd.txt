@@ -2,7 +2,7 @@ TIMESTAMP: 2026-10-11T21:35Z
 RUNNER: devin-2d5787fcfb834fc2b5e5fbffc2ac295c (lane w25-intx-latemask-records; orchestrator devin-62b6b4f314d64f1591b1db0fa6d5ea69)
 BRANCH: devin/1791752988-w25-intx-latemask-records
 BASE_SHA: df9d1096319cfc7ffc7aa3a05033d7133fa36784 (origin/wave1-integration tip at lane start)
-LANE_HEAD_SHA: PENDING_UNTIL_CONTENT_COMMIT
+LANE_HEAD_SHA: fce09d9c697c2958106fd8ba2e8ec8499e08e478 (records content commit pinned in the pin's LANE_HEAD; HEAD above it carries only pin head-fill + evidence refresh + this sidecar)
 PR_BASE: wave1-integration
 VERDICT: records-only mint -- 1 finding minted OPEN (F-IRQ-11, m); zero production bytes
 SCOPE: docs/tracku/AUDIT_INTX_LATEMASK.md; docs/tracku/AUDIT_FINDINGS.md (+1 section, +1 row); TRACK-U-NATIVE-USERLAND.md (+1 END row); kernel/tests/r01a-host/src/lib.rs (x3 admits: sorted MODS + sorted ROWS + END decl); kernel/tests/r01a-host/src/r_w25_intx_latemask_records.rs (new pin); .gitignore (negations + unbraced twins); kernel/logs/w25-intx-latemask-records/; this sidecar.
@@ -10,7 +10,7 @@ CANDIDATE: orchestrator-verified post-reap caller-side INTx mask window -- 9 lit
 DEDUP: every IRQ/INTx/interrupt ledger row re-verified -- F-IRQ-1 (distinct, lock discipline), F-IRQ-6 (closest neighbor, ISR-side), F-IRQ-2..10 + F-IIRQ-REV-1..3 (unrelated), F-IE-1 (same shape, IPC site), F-CL-1/F-SD-6 (distinct), F-PCI-6/F-SCHED-11/F-TLB-* (unrelated). Non-ledger records: F-EXPIRQ-REV-2/3/5 + F-EXP-REV-3 (reap's own scope, code-tag family), class2-r3/R-CLASS2-R2-1-1 (adjacent -- closes stale entry-at-evict, not post-return caller mask), ORPHANED_MSI_ROUTES (MSI-only), F-SB2-2 (absent from tree -- recorded per dossier, distinct per description). Verdict: no row names the caller-side post-reap mask window; minted F-IRQ-11 (next free in F-IRQ family).
 DEVIATIONS: none from the brief. Doc seated flat at docs/tracku/AUDIT_INTX_LATEMASK.md (w25-audit-* convention prevails over reviews/ for audit docs). Pin fns armed_*/pin_* per brief (never defect_*) -> defect-site census +0.
 GATES:
-- suite: cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/tmp/w25-intx-latemask CARGO_TARGET_DIR=/tmp/cargo-target-w25-intx-latemask cargo test --manifest-path /tmp/w25-intx-latemask/kernel/tests/r01a-host/Cargo.toml --lib r_w25_intx_latemask_records -- --test-threads=4  -> PENDING (recorded in suite.txt verbatim)
+- suite: cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/tmp/w25-intx-latemask CARGO_TARGET_DIR=/tmp/cargo-target-w25-intx-latemask cargo test --manifest-path /tmp/w25-intx-latemask/kernel/tests/r01a-host/Cargo.toml --lib r_w25_intx_latemask_records -- --test-threads=4  -> 9 passed; 2 failed -- exactly the 2 armed pins, red-by-design (recorded in suite.txt verbatim)
 - expected-red by design: armed_f_irq_11_door_caller_legs_reconsult_or_inhold + armed_f_irq_11_drain_leg_reconsults_or_inhold (healed-shape asserts; red until a fix lane lands)
 - marker scan ^<<<<<<< | ^=======$ | ^>>>>>>> | ^||||||| + ^======$ 6-eq remnants: 0 hits (markers.txt)
 - US-ASCII authored files + added lines: CLEAN (us-ascii.txt)

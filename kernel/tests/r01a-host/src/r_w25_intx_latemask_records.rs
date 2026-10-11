@@ -34,7 +34,7 @@ const BASE: &str = "df9d1096319cfc7ffc7aa3a05033d7133fa36784";
 const BASE_SHORT: &str = "df9d10963";
 
 /// This lane's records commit -- filled by the lane's own commit.
-const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+const LANE_HEAD: &str = "fce09d9c697c2958106fd8ba2e8ec8499e08e478";
 
 fn repo_root() -> PathBuf {
     PathBuf::from(std::env::var("R01A_HOST_REPO_ROOT").expect("R01A_HOST_REPO_ROOT"))
@@ -183,7 +183,11 @@ fn pin_mask_surface_census_at_fork() {
         "ioapic::mask(bound.irq)",
     );
     assert!(space.contains("crate::syscall::unbind_irq_lines_for_claim"));
-    let kill = region_after(&space, "fn kill_claim_edges(", "unbind_irq_lines_for_claim");
+    let kill = region_after(
+        &space,
+        "fn kill_claim_edges(",
+        "unbind_irq_lines_for_claim(*device, claim_gen)",
+    );
     assert!(
         kill.contains("unbind_irq_lines_for_claim(*device, claim_gen)"),
         "sole caller is kill_claim_edges inside the CAP-held sweep"
