@@ -1020,7 +1020,7 @@ mod tests {
         names.sort();
         assert_eq!(
             names,
-            [GITIGNORE, AUDIT_DOC, LEDGER, CORR_DOC, TRACKER],
+            [GITIGNORE, TRACKER, AUDIT_DOC, LEDGER, CORR_DOC],
             "records surface drifted: {names:?}"
         );
     }
@@ -1223,12 +1223,16 @@ mod tests {
         ] {
             assert!(gi.contains(needle), ".gitignore missing {needle}");
         }
-        // Marker scan on the authored surfaces.
+        // Marker scan on the authored surfaces (line-anchored, the
+        // gate's own shape).
         for path in [SELF_RS, CORR_DOC, AUDIT_DOC, SIDECAR] {
             let body = read_anchor(path);
-            for mark in ["<<<<<<<", ">>>>>>>", "|||||||"] {
-                assert!(!body.contains(mark), "merge marker in {path}");
-            }
+            assert!(
+                !body.lines().any(|l| {
+                    l.starts_with("<<<<<<<") || l.starts_with(">>>>>>>") || l.starts_with("|||||||")
+                }),
+                "merge marker in {path}"
+            );
         }
         // Whole-file ASCII on every surface this lane authored or
         // appended to (TRACKER/LIB carry pre-existing non-ASCII
