@@ -100,6 +100,11 @@ pub const IOMEM_CHUNK_SIZE_BITS: [u8; 3] = [30, 21, 12];
 /// page-long (`MmioWindow`'s contract), so the `12` fallback is the
 /// floor, not an error path.
 pub const fn iomem_chunk_size_bits(phys: u64, remaining: u64) -> u8 {
+    // corr-w25-shared (F-SHR-4): a phys off the 4 KiB grid is
+    // refused, not floored — the `12` fallback was only ever honest
+    // under `window_mintable`'s alignment gate, which in-crate
+    // callers run first. On the pub boundary the fn defends itself.
+    assert!(phys % 4096 == 0, "iomem_chunk_size_bits: phys off the 4KiB grid");
     let mut i = 0usize;
     while i < IOMEM_CHUNK_SIZE_BITS.len() {
         let bits = IOMEM_CHUNK_SIZE_BITS[i];
@@ -118,9 +123,20 @@ pub const fn window_chunk_count(phys: u64, len: u64) -> u64 {
     let mut count = 0u64;
     let mut cursor = 0u64;
     while cursor < len {
-        let bits = iomem_chunk_size_bits(phys + cursor, len - cursor);
+        // corr-w25-shared (F-SHR-4): the walk's own bound is checked —
+        // `phys + cursor` wrapped unchecked before, so a raw record
+        // span at the u64 edge minted a wrapped count. The cursor
+        // advance is checked too: it can never leave the walk's grid.
+        let at = match phys.checked_add(cursor) {
+            Some(v) => v,
+            None => panic!("window_chunk_count: phys + cursor wraps"),
+        };
+        let bits = iomem_chunk_size_bits(at, len - cursor);
         count += 1;
-        cursor += 1u64 << bits;
+        cursor = match cursor.checked_add(1u64 << bits) {
+            Some(v) => v,
+            None => panic!("window_chunk_count: cursor wraps"),
+        };
     }
     count
 }
@@ -501,6 +517,19 @@ impl Ddenv {
                 entry.mmio_count = mmio_n as u8;
                 entry.irq_count = irq_n as u8;
                 let mut slot = base_slot;
+                // corr-w25-shared (F-SHR-5): the whole slot run is
+                // refused on the u16 ceiling, never saturated — the
+                // old `saturating_add` stamped 0xFFFF
+                // (DDENV_SLOT_NONE, "not installed") into live cap
+                // fields or aliased two caps onto one index once
+                // `base_slot + chunks` crossed the ceiling. Every
+                // step is checked; a run that cannot land whole
+                // installs nothing (the entry keeps EMPTY's
+                // none-sentinel fields under zeroed counts).
+                let refuse = |e: &mut DdenvDevice| {
+                    e.mmio_count = 0;
+                    e.irq_count = 0;
+                };
                 for (j, window) in rec.mmio[..mmio_n].iter().enumerate() {
                     // A-38-1: the claim installs one IoMem cap per
                     // admitted CHUNK of the window — the entry's
@@ -509,6 +538,10 @@ impl Ddenv {
                     // lands after the whole run.
                     let chunks = window_chunk_count(window.phys, window.len);
                     let chunk_count = u16::try_from(chunks).unwrap_or(u16::MAX);
+                    if slot == DDENV_SLOT_NONE {
+                        refuse(entry);
+                        return;
+                    }
                     entry.mmio[j] = DdenvMmio {
                         phys_base: window.phys,
                         len: window.len,
@@ -516,24 +549,43 @@ impl Ddenv {
                         chunk_count,
                         _reserved: [0; 4],
                     };
-                    slot = slot.saturating_add(chunk_count);
+                    let Some(next) = slot.checked_add(chunk_count) else {
+                        refuse(entry);
+                        return;
+                    };
+                    slot = next;
                 }
                 for (k, &line) in rec.irq_lines[..irq_n].iter().enumerate() {
+                    if slot == DDENV_SLOT_NONE {
+                        refuse(entry);
+                        return;
+                    }
                     entry.irq[k] = DdenvIrq {
                         line,
                         cap_slot: slot,
                         _reserved: 0,
                     };
-                    // a-shared-corr (F-SHARED-1-7): saturate like the
-                    // chunk run above — a slot program that already
-                    // reached `u16::MAX` stays there (== DDENV_SLOT_NONE,
-                    // "not installed") instead of wrapping into a small
-                    // aliased slot.
-                    slot = slot.saturating_add(1);
+                    let Some(next) = slot.checked_add(1) else {
+                        refuse(entry);
+                        return;
+                    };
+                    slot = next;
                 }
                 if rec.has_dma_scope != 0 {
+                    if slot == DDENV_SLOT_NONE {
+                        refuse(entry);
+                        return;
+                    }
                     entry.dma_authority_slot = slot;
-                    slot = slot.saturating_add(1);
+                    let Some(next) = slot.checked_add(1) else {
+                        refuse(entry);
+                        return;
+                    };
+                    slot = next;
+                }
+                if slot == DDENV_SLOT_NONE {
+                    refuse(entry);
+                    return;
                 }
                 entry.handle_slot = slot;
             }

@@ -11988,6 +11988,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_scm_rights", /* Re-aim (corr-w25-scm-rights): corr pin mod admitted sorted */
         "r_corr_w25_seccomp", /* Re-aim (corr-w25-seccomp): corr pin mod admitted sorted */
         "r_corr_w25_sendfile", /* Re-aim (corr-w25-sendfile): corr pin mod admitted sorted */
+        "r_corr_w25_shared", /* Re-aim (corr-w25-shared): corr pin mod admitted sorted */
         "r_corr_w25_signal_delivery", /* Re-aim (corr-w25-signal-delivery): corr pin mod admitted sorted */
         "r_corr_w25_signalfd", /* Re-aim (corr-w25-signalfd): corr pin mod admitted sorted */
         "r_corr_w25_space_doors", /* Re-aim (corr-w25-space-doors): corr pin mod admitted sorted */
@@ -13995,6 +13996,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-audit-platform |", /* Re-aim (rev-audit-platform): rev-of-audit ledger row admitted pair-adjacent to the audit row */
         "| rev-corr-platform |", /* Re-aim (rev-corr-platform): review ledger row admitted pair-adjacent to the corr row */
         "| w25-audit-shared |", /* Re-aim (w25-audit-shared): this lane's ledger row admitted sorted */
+        "| corr-w25-shared |", /* Re-aim (corr-w25-shared): corr ledger row admitted pair-adjacent to the audit row */
         "| w25-audit-virtio |", /* Re-aim (w25-audit-virtio): this lane's ledger row admitted sorted */
         "| corr-w25-virtio |", /* Re-aim (corr-w25-virtio): corr ledger row admitted pair-adjacent to the audit row */
         "| rev-corr-virtio |", /* Re-aim (rev-corr-virtio): review ledger row admitted pair-adjacent to the corr row */
@@ -31926,3 +31928,18 @@ pub mod r_rev_corr_mm;
 // successor_admits hatch.
 /* Re-aim (rev-audit-mm): this lane's END decl */
 pub mod r_rev_audit_mm;
+// Lane corr-w25-shared: corrective leg healing all five findings
+// minted by the w25-audit-shared deep hostile audit of shared/src/
+// (the kernel<->user trust-boundary crate) -- inverted-window
+// refusal on the four negotiators (F-SHR-1), per-entry span checks
+// on BootInfo::is_valid (F-SHR-2), pull_stage-bound arm + partial-
+// word pull_next (F-SHR-3), checked chunk walks + alignment gate
+// (F-SHR-4), refuse-whole slot run (F-SHR-5). Doc
+// docs/tracku/CORR_W25_SHARED.md; evidence
+// kernel/logs/corr-w25-shared/; sidecar
+// kernel/logs/solo-integration/corr-w25-shared.cmd.txt; TRACK-U
+// +1 END row | corr-w25-shared | pair-adjacent to the audit row.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (corr-w25-shared): this lane's END decl */
+pub mod r_corr_w25_shared;
