@@ -705,12 +705,12 @@ mod tests {
             .lines()
             .filter(|l| l.starts_with("| "))
             .count();
-        assert_eq!(rows, 1_279, "TRACK-U row census drifted"); /* Re-aim (corr-w25-platform): 1_276 -> 1_277; Re-aim (integrator, PR #871 merge): +1 rev-audit-virtio END row; Re-aim (integrator, PR #873 merge): +1 rev-audit-platform END row */
+        assert_eq!(rows, 1_280, "TRACK-U row census drifted"); /* Re-aim (corr-w25-platform): 1_276 -> 1_277; Re-aim (integrator, PR #871 merge): +1 rev-audit-virtio END row; Re-aim (integrator, PR #873 merge): +1 rev-audit-platform END row; Re-aim (integrator, PR #874 merge): +1 rev-corr-platform END row */
         let decls = read_anchor(LIB_RS)
             .lines()
             .filter(|l| l.starts_with("pub mod "))
             .count();
-        assert_eq!(decls, 1_493, "lib.rs decl census drifted"); /* Re-aim (corr-w25-platform): 1_490 -> 1_491; Re-aim (integrator, PR #871 merge): +1 r_rev_audit_virtio decl; Re-aim (integrator, PR #873 merge): +1 r_rev_audit_platform decl */
+        assert_eq!(decls, 1_494, "lib.rs decl census drifted"); /* Re-aim (corr-w25-platform): 1_490 -> 1_491; Re-aim (integrator, PR #871 merge): +1 r_rev_audit_virtio decl; Re-aim (integrator, PR #873 merge): +1 r_rev_audit_platform decl; Re-aim (integrator, PR #874 merge): +1 r_rev_corr_platform decl */
         let mut sites = 0usize;
         let mut stack = vec![anchor_path("kernel/tests/r01a-host/src")];
         while let Some(d) = stack.pop() {

@@ -4070,3 +4070,8 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/rev-audit-platform/**/*.log
 !kernel/logs/rev-audit-platform/**/*.txt
 !kernel/logs/solo-integration/rev-audit-platform.cmd.txt
+# rev-corr-platform: lane evidence + sidecar must stay
+!kernel/logs/rev-corr-platform/**/*.{log,txt}
+!kernel/logs/rev-corr-platform/**/*.log
+!kernel/logs/rev-corr-platform/**/*.txt
+!kernel/logs/solo-integration/rev-corr-platform.cmd.txt
