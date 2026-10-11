@@ -1,0 +1,26 @@
+rev-audit-mm sidecar -- verbatim gate tails
+
+[1] host pin gate:
+    cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-rev-audit-mm \
+      CARGO_TARGET_DIR=/tmp/cargo-target-rev-audit-mm \
+      cargo test --manifest-path \
+      /home/ubuntu/repos/veridian-os-rev-audit-mm/kernel/tests/r01a-host/Cargo.toml \
+      --lib r_rev_audit_mm
+    tail: PENDING (filled after the run below)
+
+[2] audit pin recorded (defect_mm1..5 armed-red at this fork):
+    same env, --lib r_audit_mm
+    tail: PENDING
+
+[3] rustfmt --edition 2021 kernel/tests/r01a-host/src/r_rev_audit_mm.rs
+    PENDING
+
+[4] marker scan ^<{7}|^>{7}|^\|{7} over authored lane files
+    PENDING
+
+[5] US-ASCII byte scan over authored files
+    PENDING
+
+[6] bash tools/check-abi-freeze.sh
+    PENDING
