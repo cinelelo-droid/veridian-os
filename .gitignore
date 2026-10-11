@@ -4022,3 +4022,7 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/corr-cvrev/**/*.log
 !kernel/logs/corr-cvrev/**/*.txt
 !kernel/logs/solo-integration/corr-cvrev.cmd.txt
+!kernel/logs/corr-cap-unwind/**/*.{log,txt}
+!kernel/logs/corr-cap-unwind/**/*.log
+!kernel/logs/corr-cap-unwind/**/*.txt
+!kernel/logs/solo-integration/corr-cap-unwind.cmd.txt

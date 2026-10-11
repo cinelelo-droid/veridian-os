@@ -69,16 +69,24 @@ proven by the native-caller tests.
   frozen `BASE..CONTENT_HEAD` scope pin confined to `cap/space.rs` + own
   pin/doc/lib admits (git exit status gated) + live tip->HEAD kernel/src
   assertion; bookkeeping/records admits; live census cells.
-- `mod extracted` -- executable source-extracted unwind-suffix witnesses: each
-  arm's authored suffix is extracted verbatim from `cap/space.rs` and
-  parity-checked (drift refuses the test), then a 1:1 transcription executes
-  under adapters -- the release verdict is a controlled parameter (no natural
-  IEC-false hook exists on host; no new IOMMU test hook, no fake-hardware
-  claim), the free leg runs the REAL `MSI_VECTORS` allocator, and an event
-  trace asserts the serial emission (exact authored literal, exactly once) and
-  the returned Err token. Three false-retention witnesses + three true-release
-  controls. NOT a dynamic-IEC run and NOT a production-caller SMP run; the two
-  native-caller tests exercise the true leg only.
+- `mod extracted` -- source-decoded contract proxy for the three
+  unwind-suffix witnesses: each arm's authored suffix is extracted verbatim
+  from `cap/space.rs` and parity-checked (drift refuses the test), then the
+  free policy is DECODED from the extracted bytes: `decode_policy`
+  recognizes exactly the two whitespace-normalized templates -- the gated
+  `} else { free }` heal shape and the unconditional `} free` defect shape --
+  and refuses anything unknown. `run_suffix` executes the decoded policy,
+  so on unhealed source the false witnesses still reach the REAL
+  `MSI_VECTORS` free and fail on `is_allocated` -- a true negative-behavior
+  witness, never a "heal absent" bail and never a hard-coded cure. The
+  release verdict stays a controlled parameter (no natural IEC-false hook
+  exists on host; no new IOMMU test hook, no fake-hardware claim) and an
+  Ev trace asserts the serial emission (exact authored literal, exactly
+  once) and the returned Err token. Three false-retention witnesses +
+  three true-release controls. Labeled precisely: a source-decoded
+  contract proxy under adapters -- NOT a production-caller run, NOT a
+  dynamic-IEC/unprogram run, NOT hardware; the two native-caller tests
+  exercise the true leg only.
 - `mod reachability` -- real-caller tests carried over from the audit pin
   unchanged: CDT exhaustion reaches arm 2 and `MAX_DEVICE_BINDINGS` (256)
   capacity reaches arm 3 through the actual `interrupt_msi_bind` door; `true`

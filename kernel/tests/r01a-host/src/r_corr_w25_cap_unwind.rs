@@ -58,7 +58,7 @@ mod tests {
     /// Integration tip the live scope arm measures from (advanced past
     /// BASE by foreign merges -- re-aimed at each union; BASE/CONTENT_HEAD
     /// stay the frozen historical window).
-    const CURRENT_TIP: &str = "3f52ba61b7f47e87a8af894d2fc3da9473b57bc5";
+    const CURRENT_TIP: &str = "01b2439a622cba45d84dadfee45ca7d5f4515701";
 
     /// Comment-stripped code: `//` line comments removed line-wise so
     /// prose can never satisfy a needle.
@@ -291,28 +291,34 @@ mod tests {
             }
             count
         };
-        assert_eq!(rows, 1_271, "TRACK-U rows drifted");
-        assert_eq!(decls, 1_517, "lib decls drifted");
-        assert_eq!(sites, 1_665, "defect sites drifted");
+        assert_eq!(rows, 1_275, "TRACK-U rows drifted");
+        assert_eq!(decls, 1_522, "lib decls drifted");
+        assert_eq!(sites, 1_677, "defect sites drifted");
     }
 }
 
 #[cfg(test)]
 mod extracted {
-    //! Executable source-extracted unwind-suffix witnesses. Each arm's
-    //! authored suffix (release verdict -> residue log on `false` /
-    //! vector free on `true` -> returned Err) is extracted verbatim
-    //! from `cap/space.rs` and parity-checked (a drifted arm refuses
-    //! the test rather than passing vacuously). The release verdict
-    //! itself is a controlled parameter -- host has no natural
-    //! IEC-false hook and this pin adds none -- while the free leg
-    //! executes against the REAL `MSI_VECTORS` allocator so the
-    //! retention/free is observable, the serial emission lands on an
-    //! event trace carrying the exact authored literal, and the
+    //! Source-decoded contract proxy for the three unwind-suffix
+    //! witnesses. Each arm's authored suffix (release verdict ->
+    //! residue log on `false` / vector free policy -> returned Err)
+    //! is extracted verbatim from `cap/space.rs`, parity-checked, and
+    //! -- the honest part -- its FREE POLICY is DECODED from the
+    //! extracted bytes themselves: `decode_policy` recognizes exactly
+    //! two normalized templates (the gated `} else { free }` heal and
+    //! the unconditional `} free` defect shape; anything else refuses
+    //! to decode rather than passing vacuously). `run_suffix` then
+    //! executes the DECODED policy under a controlled release-verdict
+    //! parameter -- the free leg runs the REAL `MSI_VECTORS` allocator
+    //! so retention/free is observable, the serial emission lands on
+    //! an event trace carrying the exact authored literal, and the
     //! returned token mirrors the arm's authored `return Err(..)`.
-    //! Labeled precisely: an executable transcription of the
-    //! extracted production suffix under adapters -- NOT a dynamic
-    //! IEC run and NOT a production-caller SMP run.
+    //! On unhealed source the false witnesses decode `Ungated`,
+    //! execute the real free, and fail on `is_allocated` -- a true
+    //! negative-behaviour witness, not a "heal absent" lexical bail.
+    //! Labeled precisely: a source-decoded contract proxy under
+    //! adapters -- NOT a production-caller run, NOT a dynamic
+    //! IEC/unprogram run, NOT hardware.
     use crate::source_pins::read_anchor;
     use crate::syscall::{
         msi_vector_alloc, msi_vector_allocated_count, msi_vector_free, msi_vector_is_allocated,
@@ -394,16 +400,63 @@ mod extracted {
         FreeVector(u16),
     }
 
-    /// 1:1 transcription of the authored suffix:
-    ///   `if !crate::iommu::release_msi_route(&route) { <serial> }`
-    ///   `else { crate::syscall::msi_vector_free(vector); }`
-    ///   `return <arm Err>;`
-    /// `released` is the controlled release-verdict parameter; the
-    /// free leg runs the real allocator.
-    fn run_suffix(ret: Ret, released: bool, vector: u16, ev: &mut Vec<Ev>) -> Ret {
+    /// Free policy decoded from the arm's own extracted bytes.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    enum Policy {
+        /// `} else { msi_vector_free(vector); }` -- the F-SB2-5 heal:
+        /// the free is gated on `release == true`.
+        Gated,
+        /// `} msi_vector_free(vector);` -- the defect shape: the free
+        /// sits after the residue `if` block and fires unconditionally.
+        Ungated,
+    }
+
+    /// Decode the free policy from the extracted suffix bytes.
+    /// Recognizes EXACTLY the two normalized templates below (release
+    /// call -> residue literal -> gated-else or unconditional free);
+    /// any other shape refuses to decode -- the pin can never silently
+    /// pass on a drifted or rewritten arm.
+    fn decode_policy(suffix: &str) -> Policy {
+        let flat = strip_comments(suffix)
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        const REL: &str = "if !crate::iommu::release_msi_route(&route) {";
+        const FREE: &str = "crate::syscall::msi_vector_free(vector);";
+        const SER: &str =
+            "crate::serial_println!( \"[CAP] msi unwind residue: route release miss at vector={vector}\" );";
+        let rel = flat
+            .find(REL)
+            .expect("arm suffix lost the release gate call");
+        let free = flat.find(FREE).expect("arm suffix lost the vector free");
+        let between = flat[rel + REL.len()..free].trim();
+        if between == format!("{SER} }} else {{") {
+            Policy::Gated
+        } else if between == format!("{SER} }}") {
+            Policy::Ungated
+        } else {
+            panic!(
+                "unrecognized arm suffix shape -- refusing to decode \
+                 (expected the gated or unconditional residue template)"
+            )
+        }
+    }
+
+    /// Executes the policy DECODED from the extracted suffix under the
+    /// controlled release-verdict parameter:
+    ///   `if !released { <serial literal> }` fires in both templates;
+    ///   `Gated` frees only on `released`, `Ungated` frees always.
+    /// The free leg runs the real allocator; the caller's authored
+    /// Err token is returned verbatim.
+    fn run_suffix(policy: Policy, ret: Ret, released: bool, vector: u16, ev: &mut Vec<Ev>) -> Ret {
         if !released {
             ev.push(Ev::Serial(RESIDUE));
-        } else {
+        }
+        let do_free = match policy {
+            Policy::Gated => released,
+            Policy::Ungated => true,
+        };
+        if do_free {
             msi_vector_free(vector);
             ev.push(Ev::FreeVector(vector));
         }
@@ -440,6 +493,9 @@ mod extracted {
         // drifted source can never poison the suite.
         let suffix = arm_suffix(start, end);
         parity_common(&suffix, ret_marker);
+        // Decode the free policy from the extracted bytes -- the
+        // witness then EXECUTES whatever the source actually says.
+        let policy = decode_policy(&suffix);
         let _g = TEST_LOCK.lock().expect("HARNESS_TEST_LOCK poisoned");
         // Reset the shared pool: earlier foreign suite tests leave the
         // allocator partially consumed (same convention as MsiFixture
@@ -450,53 +506,43 @@ mod extracted {
         let vector = msi_vector_alloc().expect("allocator must yield a vector");
         let before = msi_vector_allocated_count();
         let mut ev = Vec::new();
-        let r = run_suffix(ret, true, vector, &mut ev);
+        let r = run_suffix(policy, ret, true, vector, &mut ev);
+        let still_allocated = msi_vector_is_allocated(vector);
+        let after = msi_vector_allocated_count();
+        msi_vector_free(vector);
+        drop(_g);
+        // Assert only after the guard is released: a failing verdict
+        // must never poison HARNESS_TEST_LOCK for the other tests.
         assert!(
-            !msi_vector_is_allocated(vector),
+            !still_allocated,
             "true release must return the vector to the allocator"
         );
         assert_eq!(
-            msi_vector_allocated_count(),
+            after,
             before - 1,
             "true release must decrement the allocation count"
         );
         assert_eq!(ev, vec![Ev::FreeVector(vector)], "no residue on true");
         assert_eq!(r, ret, "the arm's authored Err token must survive");
-        msi_vector_free(vector);
-        drop(_g);
     }
 
-    /// False-release witness: parity-strict (the healed `else` shape
-    /// IS the witness's source requirement -- drift refuses), then the
-    /// transcription retains the stale route's vector fail-closed,
-    /// emits the residue literal exactly once, and preserves the
-    /// returned Err token.
+    /// False-release witness: the suffix is extracted and its free
+    /// policy DECODED from the source bytes (both the gated heal and
+    /// the unconditional defect shape decode; drift refuses), then
+    /// `run_suffix` executes the decoded policy against the real
+    /// allocator. On healed source the vector is retained fail-closed
+    /// and the residue literal fires exactly once; on the unhealed
+    /// unconditional-free source the decoded `Ungated` policy still
+    /// executes the REAL free, so `is_allocated` fails on the RETAIN
+    /// assertion below -- the defect's observable behaviour, not a
+    /// lexical "heal absent" bail. The returned Err token must
+    /// survive either way.
     fn witness_false(start: &str, end: &str, ret_marker: &str, ret: Ret) {
-        // Parity-strict before the lock: on unhealed/drifted source the
-        // witness refuses here -- a clean failure that never poisons
-        // HARNESS_TEST_LOCK for the surviving controls.
+        // Extraction, parity, and decode run outside the lock (pure
+        // text ops); a drift panic can never poison the suite.
         let suffix = arm_suffix(start, end);
         parity_common(&suffix, ret_marker);
-        let s = strip_comments(&suffix);
-        let rel = s.find("release_msi_route(&route)").expect("release call");
-        let free_at = s
-            .find("crate::syscall::msi_vector_free(vector);")
-            .expect("vector free");
-        let else_at = s[..free_at]
-            .rfind("} else {")
-            .expect("F-SB2-5 heal absent: the free must sit under the release else");
-        assert!(
-            rel < else_at && else_at < free_at,
-            "the free must be inside the release else"
-        );
-        assert!(
-            s.contains(RESIDUE),
-            "the residue literal must survive verbatim"
-        );
-        assert!(
-            s.contains(ret_marker),
-            "the arm's authored return must survive"
-        );
+        let policy = decode_policy(&suffix);
         let _g = TEST_LOCK.lock().expect("HARNESS_TEST_LOCK poisoned");
         for v in MSI_VECTOR_BASE..MSI_VECTOR_TOP {
             msi_vector_free(v);
@@ -504,14 +550,22 @@ mod extracted {
         let vector = msi_vector_alloc().expect("allocator must yield a vector");
         let before = msi_vector_allocated_count();
         let mut ev = Vec::new();
-        let r = run_suffix(ret, false, vector, &mut ev);
+        let r = run_suffix(policy, ret, false, vector, &mut ev);
+        let still_allocated = msi_vector_is_allocated(vector);
+        let after = msi_vector_allocated_count();
+        msi_vector_free(vector);
+        drop(_g);
+        // Assert only after the guard is released: on the unhealed
+        // unconditional-free source the decoded `Ungated` policy has
+        // already executed the real free -- these assertions fail on
+        // the OBSERVED behaviour, never on "heal absent" text, and the
+        // panic cannot poison the lock for the surviving controls.
         assert!(
-            msi_vector_is_allocated(vector),
+            still_allocated,
             "false release must RETAIN the stale route's vector fail-closed"
         );
         assert_eq!(
-            msi_vector_allocated_count(),
-            before,
+            after, before,
             "false release must not touch the allocation count"
         );
         assert_eq!(
@@ -520,8 +574,6 @@ mod extracted {
             "the residue log must fire exactly once with the authored literal"
         );
         assert_eq!(r, ret, "the arm's authored Err token must survive");
-        msi_vector_free(vector);
-        drop(_g);
     }
 
     #[test]
