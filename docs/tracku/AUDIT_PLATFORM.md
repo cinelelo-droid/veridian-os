@@ -162,3 +162,32 @@ invariant.
 receipt: greens green + armed defect reds). Sidecar
 `kernel/logs/solo-integration/w25-audit-platform.cmd.txt` carries the
 gate receipts verbatim.
+
+## Corrective addendum (corr-w25-platform)
+
+Lane `corr/w25-platform` (PR to `wave1-integration`, open -- do not
+merge) heals all five findings. Every armed `defect_pltN_*` assert in
+`kernel/tests/r01a-host/src/r_audit_platform.rs` now holds against the
+healed tree.
+
+| id | status | closure |
+|----|--------|---------|
+| F-PLT-1 | CLOSED | `deliver_mmio` resolves the manifest device and requires some declared `mmio_windows()` window to cover `[base, end)` -- `BrokerError::MmioNotDeclared` otherwise (new error variant, the MMIO counterpart of `IrqNotDeclared`). Broker fixtures, the virtio handoff grant and both boot-selftest manifests declare the exercised windows via `try_with_mmio_window`. |
+| F-PLT-2 | CLOSED | `deliver_irq` accepts a non-synthetic primary OR any non-synthetic `resources().irq_sources()` entry whose `source() == source` -- the join's authored `LegacyIsaLine{gsi}` is deliverable. |
+| F-PLT-3 | CLOSED | `revoke_device` computes `next_epoch` via `checked_add(1)` (defuse + `DeviceCapacityExceeded` on overflow) BEFORE the `Revoked` commit + issued-flag clears -- the `clear_dma_attachment` compute-then-commit convention, so a refused revoke commits nothing and the `issued_mmio` scrub is never skipped on the error arm. |
+| F-PLT-4 | CLOSED | `rebind`'s unwind drops only the entries the call itself inserted (tracked in a `heapless::Vec` of `(device, claim_gen)` pushed per `bind`), never the child edge's whole binding set. |
+| F-PLT-5 | CLOSED | `release_provisioned`'s overflow arm is `debug_assert!`-visible with a saturating `u64::MAX` store -- the epoch can never rewind; no bare `let _ =` discard remains. |
+
+Defect pins: `defect_plt1_deliver_mmio_undeclared_windows`,
+`defect_plt2_deliver_irq_ignores_declared_list`,
+`defect_plt3_revoke_commits_before_epoch_bump`,
+`defect_plt4_rebind_unwind_over_scopes`,
+`defect_plt5_release_swallows_epoch_overflow` -- all GREEN at the lane
+head. The verbatim/census record cells were re-aimed to the healed
+literals under `// Re-aim (corr-w25-platform)` tags; defect fn bodies
+stay byte-verbatim. Ledger rows F-PLT-1..5 flipped
+`| fix lane pending | OPEN |` -> `| corr-w25-platform | MERGED |` by
+the integrator convention (assignee + status cells only). Evidence:
+`kernel/logs/corr-w25-platform/`; sidecar
+`kernel/logs/solo-integration/corr-platform.cmd.txt`; host pin
+`kernel/tests/r01a-host/src/r_corr_w25_platform.rs`.
