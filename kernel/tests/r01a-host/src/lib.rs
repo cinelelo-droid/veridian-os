@@ -10359,6 +10359,13 @@ pub mod r_g16;
 // the unwind residue typing, the cpu bound, the SVM pause fold, the
 // probed LAPIC base, the SAFETY comments + intercept r-m-w, and the
 // report/ledger-row-END/sidecar fields.
+// r_f_vl2_2_inject_dest_gate — F-VL2-2 heal witnesses (fix lane
+// f-vl2-2-inject-dest-gate): inject_interrupt consumes the
+// designate-kick hint only on a >=32 commit. Behavioral pins run the
+// real vcpu_kick + vm_inject_interrupt door bodies through ModelOnly
+// fixtures (preservation chain, threshold 31/32, occupied refusal,
+// W17 demotable neighbor); one source pin records the healed shape.
+pub mod r_f_vl2_2_inject_dest_gate;
 pub mod r_vmm_corr;
 // r_tcb_audit1 — audit-tcb-1 lane pins: report shape + verdict cells
 // (0c/3M/4m/0n), the generation-producer census (1/1/4), the `dying`

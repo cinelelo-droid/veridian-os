@@ -1599,7 +1599,19 @@ impl VmObject {
         // F-IRQ-7 (corr-w25-irq-delivery-fixes): the designation a
         // designate-kick left rides the committed latch -- the run arm's
         // consume filters `pending_dest` against `table_slot`.
-        self.irq_injection.pending_dest = self.take_inject_dest();
+        // F-VL2-2 (w25-audit-vm-lifecycle2): only a >=32 commit may
+        // consume the designation -- a <32 (exception-class) commit
+        // cannot deliver it, and taking it here would clear
+        // `inject_dest`, so the next >=32 commit would broadcast
+        // instead of targeting the designated slot. The <32 commit
+        // still replaces `pending_dest` (the latch was empty), so it
+        // stages `None`; the designation survives for the deliverable
+        // class that can actually consume it.
+        self.irq_injection.pending_dest = if vector >= 32 {
+            self.take_inject_dest()
+        } else {
+            None
+        };
         Ok(())
     }
 
