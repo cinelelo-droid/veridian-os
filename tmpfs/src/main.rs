@@ -9,9 +9,9 @@
 //! this door, bare path → `vfs`).
 //!
 //! The arena is honest and statically bounded: `TMPFS_MAX_FILES` = 8
-//! files, each a dedicated `TMPFS_FILE_CAP` = 8KiB slice of the
-//! `TMPFS_ARENA_BYTES` = 64KiB arena — total data demand is
-//! structural, never a runtime allocation. Recorded bounds for
+//! files sharing the `TMPFS_ARENA_BYTES` = 64KiB arena in 4KiB
+//! pages (U42). One file may use the whole pool; data demand is
+//! structural, never a heap allocation. Recorded bounds for
 //! disposition: 64KiB bss inside this domain's own address space,
 //! ~1 spawned-domain of CDT headroom under the full fabric (the U5
 //! edge — anything bigger is the architect's call, not a quiet bump).
@@ -22,9 +22,9 @@
 //!   * `WRITE fd len d0..d4` — ≤40 bytes at the fd's cursor;
 //!     cursor < len overwrite-extends, cursor == len appends,
 //!     cursor > len is `malformed` (no sparse files).
-//!   * Per-file overflow is `file-too-large`; a ninth CREATE is
-//!     `too-many-files`; `no-space` stays reserved for a shared-pool
-//!     allocator if one is ever wanted.
+//!   * A file past 64KiB is `file-too-large`; a ninth CREATE is
+//!     `too-many-files`; growth without enough free pages is
+//!     `no-space`, with no byte/allocation/cursor change for that WRITE.
 //!   * `DELETE name` frees the slot — open fds on a deleted file
 //!     resolve to `bad-handle` (the slot's `used` flag gates them).
 //!   * `SEEK` clamps into 0..=len (position may sit at len for
@@ -32,6 +32,8 @@
 
 #![no_std]
 #![no_main]
+
+mod storage;
 
 use core::panic::PanicInfo;
 
@@ -44,6 +46,7 @@ use veridian_shared::d3_contract::{
     D3_VFS_DELETE, D3_VFS_DIRENT_WORDS,
     D3_VFS_ERR_BAD_HANDLE,
     D3_VFS_ERR_FILE_TOO_LARGE, D3_VFS_ERR_IO, D3_VFS_ERR_MALFORMED, D3_VFS_ERR_NO_SESSION,
+    D3_VFS_ERR_NO_SPACE,
     D3_VFS_ERR_NOT_FOUND, D3_VFS_ERR_PERMISSION, D3_VFS_ERR_TOO_MANY_FDS,
     D3_VFS_ERR_TOO_MANY_FILES,
     D3_VFS_ERR_UNKNOWN_OP, D3_VFS_HELLO, D3_VFS_LS, D3_VFS_MAX_FDS, D3_VFS_MAX_SESSIONS,
@@ -74,9 +77,9 @@ userland_rt::domain_entry!();
 const TMPFS_ARENA_BYTES: usize = 64 * 1024;
 /// File count bound — the ninth CREATE is `too-many-files`.
 const TMPFS_MAX_FILES: usize = 8;
-/// Per-file bound — a dedicated slice, so total demand is structural:
-/// 8 × 8KiB = 64KiB exactly.
-const TMPFS_FILE_CAP: usize = TMPFS_ARENA_BYTES / TMPFS_MAX_FILES;
+/// U42 per-file limit: the whole pool, subject to shared free pages.
+/// Eight files still compete for exactly 64KiB of resident data.
+const TMPFS_FILE_CAP: usize = TMPFS_ARENA_BYTES;
 /// One request carries ≤5 data words (d0..d4).
 const TMPFS_WRITE_CAP: usize = D3_VFS_WRITE_DATA_WORDS * 8;
 
@@ -110,8 +113,10 @@ const EMPTY_FILE: TFile = TFile {
 };
 
 static mut FILES: [TFile; TMPFS_MAX_FILES] = [EMPTY_FILE; TMPFS_MAX_FILES];
-static mut ARENA: [[u8; TMPFS_FILE_CAP]; TMPFS_MAX_FILES] =
-    [[0; TMPFS_FILE_CAP]; TMPFS_MAX_FILES];
+static mut ARENA: storage::Arena = storage::Arena::new();
+const _: () = assert!(
+    TMPFS_ARENA_BYTES == storage::ARENA_BYTES && TMPFS_MAX_FILES == storage::FILES
+);
 
 /// Per-fd cursor + file binding — `TFDS[s][h]` is session s's fd h.
 #[derive(Clone, Copy)]
@@ -158,7 +163,7 @@ pub extern "C" fn rust_entry() -> ! {
     print_dec(TMPFS_MAX_FILES as u64);
     print(" cap=");
     print_dec(TMPFS_FILE_CAP as u64);
-    print("\n");
+    print(" storage=shared-pages page=4096 pages=16\n");
 
     // The registered name publishes only behind a serving door.
     if !userland_rt::register_service(
@@ -419,10 +424,14 @@ fn serve_op(sess: &mut D3SessionTable, idx: usize, op: u64, out: &[u64; 16]) -> 
                 // extent BEFORE truncating — otherwise the pre-truncate
                 // tail survives the truncate AND the later DELETE (whose
                 // fill covers only the post-truncate `len`), leaving
-                // remanent bytes in the arena row.
+                // remanent bytes in the arena row. U42 releases and
+                // scrubs every mapped page before resetting metadata.
                 Some(f) => {
                     let arena = unsafe { &mut *(&raw mut ARENA) };
-                    arena[f][..files[f].len as usize].fill(0);
+                    if arena.release(f).is_err() {
+                        err_marker(op, "storage-inconsistent");
+                        return d3_vfs_err(D3_VFS_ERR_IO);
+                    }
                     files[f].len = 0;
                     // tmpfs-exec (Wave B ruling 5): a truncate-recreate
                     // re-mints the file's attrs at 0 — otherwise any
@@ -495,10 +504,15 @@ fn serve_op(sess: &mut D3SessionTable, idx: usize, op: u64, out: &[u64; 16]) -> 
             if n > 0 {
                 let stages = unsafe { &mut *(&raw mut SESS_STAGE) };
                 let arena = unsafe { &*(&raw const ARENA) };
-                stages[idx][..n as usize].copy_from_slice(
-                    &arena[tf.file as usize]
-                        [tf.cursor as usize..(tf.cursor + n) as usize],
-                );
+                if arena.read(
+                    tf.file as usize,
+                    tf.cursor as usize,
+                    &mut stages[idx][..n as usize],
+                ) != Ok(n as usize)
+                {
+                    err_marker(op, "storage-inconsistent");
+                    return d3_vfs_err(D3_VFS_ERR_IO);
+                }
             }
             let tfds = unsafe { &mut *(&raw mut TFDS) };
             if let Some(t) = tfds[idx][out[5] as usize].as_mut() {
@@ -530,10 +544,15 @@ fn serve_op(sess: &mut D3SessionTable, idx: usize, op: u64, out: &[u64; 16]) -> 
             if n > 0 {
                 let stages = unsafe { &mut *(&raw mut SESS_STAGE) };
                 let arena = unsafe { &*(&raw const ARENA) };
-                stages[idx][..n as usize].copy_from_slice(
-                    &arena[tf.file as usize]
-                        [tf.cursor as usize..(tf.cursor + n) as usize],
-                );
+                if arena.read(
+                    tf.file as usize,
+                    tf.cursor as usize,
+                    &mut stages[idx][..n as usize],
+                ) != Ok(n as usize)
+                {
+                    err_marker(op, "storage-inconsistent");
+                    return d3_vfs_err(D3_VFS_ERR_IO);
+                }
             }
             let tfds = unsafe { &mut *(&raw mut TFDS) };
             if let Some(t) = tfds[idx][out[5] as usize].as_mut() {
@@ -570,8 +589,25 @@ fn serve_op(sess: &mut D3SessionTable, idx: usize, op: u64, out: &[u64; 16]) -> 
                 data[i * 8..i * 8 + 8].copy_from_slice(&word.to_le_bytes());
             }
             let arena = unsafe { &mut *(&raw mut ARENA) };
-            arena[tf.file as usize][tf.cursor as usize..(tf.cursor + len) as usize]
-                .copy_from_slice(&data[..len as usize]);
+            if arena.len(tf.file as usize) != Ok(file.len as usize) {
+                err_marker(op, "storage-inconsistent");
+                return d3_vfs_err(D3_VFS_ERR_IO);
+            }
+            if let Err(error) = arena.write(
+                tf.file as usize,
+                tf.cursor as usize,
+                &data[..len as usize],
+            ) {
+                let (tag, code) = match error {
+                    storage::Error::NoSpace => ("no-space", D3_VFS_ERR_NO_SPACE),
+                    storage::Error::FileTooLarge => {
+                        ("file-too-large", D3_VFS_ERR_FILE_TOO_LARGE)
+                    },
+                    _ => ("storage-inconsistent", D3_VFS_ERR_IO),
+                };
+                err_marker(op, tag);
+                return d3_vfs_err(code);
+            }
             file.len = core::cmp::max(file.len, tf.cursor + len);
             let tfds = unsafe { &mut *(&raw mut TFDS) };
             if let Some(t) = tfds[idx][out[5] as usize].as_mut() {
@@ -693,12 +729,15 @@ fn serve_op(sess: &mut D3SessionTable, idx: usize, op: u64, out: &[u64; 16]) -> 
                 Some(f) => {
                     let files = unsafe { &mut *(&raw mut FILES) };
                     // class3-corr (F-C3B-2): erase the file's resident
-                    // arena span before freeing the slot — a bounded
-                    // `len`-sized fill on a rare control op, no write-
+                    // pages before freeing the slot - U42 scrubs each
+                    // owned 4KiB page, including tail padding; no write-
                     // posture change; a later slot reuse can't surface
                     // the freed bytes.
                     let arena = unsafe { &mut *(&raw mut ARENA) };
-                    arena[f][..files[f].len as usize].fill(0);
+                    if arena.release(f).is_err() {
+                        err_marker(op, "storage-inconsistent");
+                        return d3_vfs_err(D3_VFS_ERR_IO);
+                    }
                     files[f].used = false;
                     files[f].len = 0;
                     files[f].name_len = 0;

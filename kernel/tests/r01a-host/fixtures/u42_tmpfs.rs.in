@@ -1,0 +1,192 @@
+// Host boundary only: direct dispatch with pre-bound real sessions.
+// Production tables/dispatcher/copy/pull implementations are verbatim.
+static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn err_marker(_op: u64, _reason: &str) {}
+
+fn call_words(ep: u64, words: &[u64]) -> u64 {
+    let mut out = [0; 16];
+    out[2] = words.len() as u64;
+    out[4..4 + words.len()].copy_from_slice(words);
+    unsafe { serve_op(&mut *(&raw mut SESS), ep as usize - 1, words[0], &out) }
+}
+
+fn reset() -> std::sync::MutexGuard<'static, ()> {
+    let lock = LOCK.lock().unwrap();
+    unsafe {
+        FILES = [EMPTY_FILE; TMPFS_MAX_FILES];
+        ARENA = storage::Arena::new();
+        TFDS = [[None; D3_VFS_MAX_FDS]; D3_VFS_MAX_SESSIONS];
+        SESS = D3SessionTable::new();
+        SESS_STAGE = [[0; D3_BULK_MAX]; D3_VFS_MAX_SESSIONS];
+        for tid in 1..=D3_VFS_MAX_SESSIONS as u64 {
+            assert_eq!((&mut *(&raw mut SESS)).bind(tid), Ok(tid as usize - 1));
+        }
+    }
+    lock
+}
+
+fn create(ep: u64, name: &str, data: &[u8]) -> u64 {
+    let fd = fs_create(ep, name).unwrap();
+    assert_eq!(fs_write_all(ep, fd, data), Ok(data.len() as u64));
+    fd
+}
+
+fn read_file(ep: u64, name: &str) -> Vec<u8> {
+    let (len, _) = fs_stat_typed(ep, name).unwrap();
+    let fd = fs_open_name(ep, name).unwrap();
+    let mut result = Vec::new();
+    while result.len() < len as usize {
+        let mut buf = [0; D3_BULK_MAX];
+        let want = (len as usize - result.len()).min(buf.len());
+        assert!(vfs_read_bulk(ep, fd, want as u64, &mut buf).unwrap() >= want as u64);
+        result.extend_from_slice(&buf[..want]);
+    }
+    fs_close_fd(ep, fd);
+    result
+}
+
+#[test]
+fn native_large_file_roundtrips_in_real_bulk_windows() {
+    let _lock = reset();
+    let bytes = vec![b'Z'; 12_345];
+    let fd = create(1, "large", &bytes);
+    fs_close_fd(1, fd);
+    assert_eq!(fs_stat_typed(1, "large"), Ok((12_345, D3_VFS_TYPE_FILE)));
+    assert_eq!(read_file(1, "large"), bytes);
+}
+
+#[test]
+fn native_copy_over_eight_kib_uses_the_actual_client_and_provider() {
+    let _lock = reset();
+    let bytes = vec![b'Y'; 12_345];
+    let fd = create(1, "source", &bytes);
+    fs_close_fd(1, fd);
+    assert!(matches!(fs_copy(1, "source", 1, "dest"), CopyVerdict::Copied(12_345)));
+    assert_eq!(read_file(1, "source"), bytes);
+    assert_eq!(read_file(1, "dest"), bytes);
+    assert!(unsafe { (&*(&raw const TFDS))[0].iter().all(Option::is_none) });
+}
+
+#[test]
+fn native_copy_exhaustion_deletes_partial_destination_and_preserves_source() {
+    let _lock = reset();
+    let bytes = vec![b'Q'; 48 * 1024];
+    let fd = create(1, "source", &bytes);
+    fs_close_fd(1, fd);
+    assert!(matches!(fs_copy(1, "source", 1, "partial"), CopyVerdict::Err(D3_VFS_ERR_NO_SPACE)));
+    assert_eq!(fs_stat_typed(1, "partial"), Err(d3_vfs_err(D3_VFS_ERR_NOT_FOUND)));
+    assert_eq!(read_file(1, "source"), bytes);
+    let fd = create(1, "reclaimed", &vec![b'R'; 16 * 1024]);
+    fs_close_fd(1, fd);
+}
+
+#[test]
+fn native_copy_never_clobbers_an_existing_destination() {
+    let _lock = reset();
+    let fd = create(1, "source", &vec![b'Y'; 9000]); fs_close_fd(1, fd);
+    let fd = create(1, "dest", b"original"); fs_close_fd(1, fd);
+    assert!(matches!(fs_copy(1, "source", 1, "dest"), CopyVerdict::Exists));
+    assert_eq!(read_file(1, "dest"), b"original");
+}
+
+#[test]
+fn native_no_space_preserves_cursor_and_all_data_then_retry_can_succeed() {
+    let _lock = reset();
+    let fd = create(1, "a", &vec![b'A'; 4095]);
+    let other = create(1, "b", &vec![b'B'; 15 * 4096]);
+    let before = unsafe { (&*(&raw const ARENA)).clone() };
+    assert_eq!(fs_write_all(1, fd, &[b'C'; 40]), Err(d3_vfs_err(D3_VFS_ERR_NO_SPACE)));
+    assert!(unsafe { &*(&raw const ARENA) } == &before);
+    assert_eq!(unsafe { (&*(&raw const TFDS))[0][fd as usize].unwrap().cursor }, 4095);
+    assert_eq!(fs_stat_typed(1, "a"), Ok((4095, D3_VFS_TYPE_FILE)));
+    fs_delete(1, "b").unwrap(); fs_close_fd(1, other);
+    assert_eq!(fs_write_all(1, fd, &[b'C'; 40]), Ok(40));
+    fs_close_fd(1, fd);
+    assert_eq!(read_file(1, "a"), [vec![b'A'; 4095], vec![b'C'; 40]].concat());
+}
+
+#[test]
+fn native_whole_arena_file_has_a_typed_size_limit() {
+    let _lock = reset();
+    let fd = create(1, "full", &vec![b'F'; 64 * 1024]);
+    assert_eq!(fs_write_all(1, fd, b"x"), Err(d3_vfs_err(D3_VFS_ERR_FILE_TOO_LARGE)));
+    fs_close_fd(1, fd);
+    assert_eq!(fs_stat_typed(1, "full"), Ok((65_536, D3_VFS_TYPE_FILE)));
+}
+
+#[test]
+fn native_truncate_reclaims_pages_and_resets_execute_grant() {
+    let _lock = reset();
+    let fd = create(1, "full", &vec![b'F'; 64 * 1024]); fs_close_fd(1, fd);
+    let mut grant = [0; 8]; grant[0] = D3_VFS_ATTR;
+    grant[1..5].copy_from_slice(&ServiceName::from_str("full").into_words());
+    grant[5] = D3_VFS_ATTR_EXEC; grant[6] = D3_VFS_ATTR_EXEC;
+    assert_eq!(call_words(1, &grant), d3_vfs_val(D3_OP_ACK, D3_VFS_ATTR_EXEC));
+    let fd = fs_create(1, "full").unwrap(); fs_close_fd(1, fd);
+    assert_eq!(fs_stat_typed(1, "full"), Ok((0, D3_VFS_TYPE_FILE)));
+    grant[5] = 0; grant[6] = 0;
+    assert_eq!(call_words(1, &grant), d3_vfs_val(D3_OP_ACK, 0));
+    let fd = create(1, "other", &vec![b'O'; 64 * 1024]); fs_close_fd(1, fd);
+}
+
+#[test]
+fn native_delete_and_recreate_reject_the_stale_generation() {
+    let _lock = reset();
+    let stale = create(1, "old", b"old-data");
+    fs_delete(1, "old").unwrap();
+    let new = create(1, "new", b"new-data");
+    assert_eq!(fs_write_all(1, stale, b"bad"), Err(d3_vfs_err(D3_VFS_ERR_BAD_HANDLE)));
+    fs_close_fd(1, stale); fs_close_fd(1, new);
+    assert_eq!(read_file(1, "new"), b"new-data");
+}
+
+#[test]
+fn native_empty_files_consume_slots_but_no_arena_space() {
+    let _lock = reset();
+    for n in 0..8 { let fd = fs_create(1, &format!("f{n}")).unwrap(); fs_close_fd(1, fd); }
+    assert_eq!(fs_create(1, "ninth"), Err(d3_vfs_err(D3_VFS_ERR_TOO_MANY_FILES)));
+    let fd = fs_open_name(1, "f0").unwrap();
+    assert_eq!(fs_write_all(1, fd, &vec![b'X'; 64 * 1024]), Ok(65_536));
+    fs_close_fd(1, fd);
+}
+
+#[test]
+fn native_session_ownership_and_independent_cursors_survive_fragmentation() {
+    let _lock = reset();
+    let fd = create(1, "shared", &[b'S'; 4100]);
+    assert_eq!(call_words(2, &[D3_VFS_READ, fd, 8, 0, 0, 0, 0, 0]), d3_vfs_err(D3_VFS_ERR_BAD_HANDLE));
+    let other = fs_open_name(2, "shared").unwrap();
+    let mut data = [0; 8]; assert_eq!(vfs_read_bulk(2, other, 8, &mut data), Ok(8));
+    assert_eq!(data, [b'S'; 8]);
+    assert_eq!(unsafe { (&*(&raw const TFDS))[0][fd as usize].unwrap().cursor }, 4100);
+    assert_eq!(unsafe { (&*(&raw const TFDS))[1][other as usize].unwrap().cursor }, 8);
+}
+
+#[test]
+fn native_ls_reports_real_large_lengths() {
+    let _lock = reset();
+    let fd = create(1, "large", &vec![b'L'; 9000]); fs_close_fd(1, fd);
+    assert_eq!(call_words(1, &[D3_VFS_LS, 0, 0, 0, 0, 0, 0, 0]), D3_OP_CHUNK);
+    let words: Vec<_> = (0..6).map(|_| next_word(1)).collect();
+    assert_eq!(words[4], 9000); assert_eq!(words[5], D3_VFS_TYPE_FILE);
+    assert_eq!(next_word(1), D3_OP_DONE);
+}
+
+#[test]
+fn native_badged_execute_grant_refuses_before_lookup() {
+    let _lock = reset();
+    let mut out = [0; 16]; out[2] = 7; out[3] = 1; out[4] = D3_VFS_ATTR;
+    out[5..9].copy_from_slice(&ServiceName::from_str("missing").into_words());
+    out[9] = D3_VFS_ATTR_EXEC; out[10] = D3_VFS_ATTR_EXEC;
+    assert_eq!(unsafe { serve_op(&mut *(&raw mut SESS), 0, D3_VFS_ATTR, &out) }, d3_vfs_err(D3_VFS_ERR_PERMISSION));
+}
+
+#[test]
+fn native_zero_and_short_writes_remain_malformed() {
+    let _lock = reset();
+    let fd = fs_create(1, "empty").unwrap();
+    assert_eq!(call_words(1, &[D3_VFS_WRITE, fd, 0, 0, 0, 0, 0, 0]), d3_vfs_err(D3_VFS_ERR_MALFORMED));
+    assert_eq!(call_words(1, &[D3_VFS_WRITE, fd, 1]), d3_vfs_err(D3_VFS_ERR_MALFORMED));
+    assert_eq!(fs_stat_typed(1, "empty"), Ok((0, D3_VFS_TYPE_FILE)));
+}

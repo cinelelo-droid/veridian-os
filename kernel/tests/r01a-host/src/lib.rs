@@ -12682,7 +12682,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_u38", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_u39", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_u40",
-        "r_u41", /* Re-aim (u41): native process control */ /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_u41", /* Re-aim (u41): native process control */
+        "r_u42", /* Re-aim (u42): elastic tmpfs storage */ /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         /* Re-aim (u40) */
         "r_u4", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_u5", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -13073,7 +13074,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| U38 |",
         "| U39 |",
         "| U40 |",
-        "| U41 |", /* Re-aim (u41): native process control */ /* Re-aim (u40) */
+        "| U41 |", /* Re-aim (u41): native process control */
+        "| U42 |", /* Re-aim (u42): elastic tmpfs storage */ /* Re-aim (u40) */
         "| U4 |",
         "| U5 |",
         "| U6 |",
@@ -14447,6 +14449,7 @@ pub fn current_value(key: &str) -> &'static str {
         // stale row in a different shape never matches).
         "sizes_csv:assist_toolcall" => "shared/src/assist_toolcall.rs\") == crate::expected_count",
         "sizes_csv:toolcall" => "userland_rt/src/toolcall.rs\"), crate::expected_count",
+        "tmpfs:file_cap" => "TMPFS_FILE_CAP:usize=TMPFS_ARENA_BYTES;", /* Re-aim (u42): shared pool */
         // shell staging window (spawn_pool doc + u5_spawn const + loader span).
         "band:spawn_pool" => "1340..1436", /* Re-aim (u41): measured shell demand 96 */
         "limit:shell_stage" => "SHELL_STAGE_LIMIT: u64 = 1436", /* Re-aim (u41): measured shell demand 96 */
@@ -14658,6 +14661,7 @@ pub fn expected_count(path: &str) -> usize {
         // userland_rt/src module census pins every file's LoC.
         "userland_rt/src/lib.rs" => 1_319, // Re-aim (userland-rt-r1): +75 — F-AURT-1/3/4 + A-AURT-5/6/11 // Re-aim (ipc-fase5): +2 — absolute-instant derivation comment at the call_deadline_us r15 leg
         "userland_rt/src/d3_len.rs" => 46,
+        "tmpfs/src/main.rs" => 802, /* Re-aim (u42): measured main.rs count */
         "shell/src/main.rs" => 17_265, /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */ /* Re-aim (audit-merge-12): new census key — shell/src/main.rs LoC joins the central table at merged truth */ /* Re-aim (u41): measured main.rs count */
         // Re-aim (audit-vfs-server): new census key — the
         // vfs_server/src module census pins the crate's only
@@ -31946,3 +31950,7 @@ pub mod r_audit_iommu2;
 // U41 native process control; END successor admitted above.
 /* Re-aim (u41): implementation lane END decl */
 pub mod r_u41;
+
+// U42 elastic native RAM storage; END successor admitted above.
+/* Re-aim (u42): implementation lane END decl */
+pub mod r_u42;

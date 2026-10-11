@@ -233,8 +233,9 @@ mod tests {
     #[test]
     fn f_c3b2_delete_erases_arena() {
         let tmp = read_anchor(TMPFS);
+        let tmp = &tmp[tmp.find("D3_VFS_DELETE =>").unwrap()..];
         let fill = tmp
-            .find("arena[f][..files[f].len as usize].fill(0)")
+            .find("arena.release(f)")
             .expect("DELETE no longer erases the freed arena span");
         let clear = tmp.find("files[f].used = false").expect("DELETE arm moved");
         assert!(
@@ -348,3 +349,6 @@ mod tests {
          /* heal (w25-heal-derived, r_class3_corr::recount_cells_corrective_truth): 248 -> 250; 161421 -> 166284; 645 -> 732; 141 -> 144 -- live recount */ );
     }
 }
+
+// Re-aim (u42): release delegates full-page scrubbing and ownership
+// return to the actual storage.rs arena before file metadata changes.

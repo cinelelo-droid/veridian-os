@@ -219,13 +219,13 @@ mod tests {
     fn r2r3_verified_shapes_hold() {
         let t = read_anchor(TMPFS);
         assert_eq!(
-            t.matches("arena[f][..files[f].len as usize].fill(0);")
+            t.matches("arena.release(f)")
                 .count(),
             2
         );
         let arm = t.find("Existing name").unwrap();
         let fill = t[arm..]
-            .find("arena[f][..files[f].len as usize].fill(0);")
+            .find("arena.release(f)")
             .unwrap();
         let lenz = t[arm..].find("files[f].len = 0;").unwrap();
         assert!(fill < lenz);
@@ -289,3 +289,6 @@ mod tests {
         );
     }
 }
+
+// Re-aim (u42): release delegates full-page scrubbing and ownership
+// return to the actual storage.rs arena before file metadata changes.

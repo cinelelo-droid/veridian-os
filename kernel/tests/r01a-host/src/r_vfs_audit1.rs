@@ -529,7 +529,7 @@ mod tests {
         for needle in [
             "TMPFS_ARENA_BYTES:usize=64*1024;",
             "TMPFS_MAX_FILES:usize=8;",
-            "TMPFS_FILE_CAP:usize=TMPFS_ARENA_BYTES/TMPFS_MAX_FILES;",
+            crate::current_value("tmpfs:file_cap"),
             "TMPFS_WRITE_CAP:usize=D3_VFS_WRITE_DATA_WORDS*8;",
         ] {
             assert!(tmpf.contains(needle), "tmpfs bound value drifted: {needle}");
@@ -930,3 +930,6 @@ mod tests {
 // Re-aim (class-rev-corr-rev-1)
 // Re-aim (u35)
 // Re-aim (merge-corr-w9-native-halt-console): kernel/src recount fused — 248 files / 160_265 LoC / 637 unsafe / 141 asm!
+
+// Re-aim (u42): unchanged 64KiB/eight-file budget now uses shared
+// pages; per-file limit is the whole arena, with typed no-space.

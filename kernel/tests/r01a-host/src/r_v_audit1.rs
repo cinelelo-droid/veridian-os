@@ -785,7 +785,7 @@ mod tests {
         for needle in [
             "TMPFS_ARENA_BYTES:usize=64*1024;",
             "TMPFS_MAX_FILES:usize=8;",
-            "TMPFS_FILE_CAP:usize=TMPFS_ARENA_BYTES/TMPFS_MAX_FILES;",
+            crate::current_value("tmpfs:file_cap"),
             "tf.cursor+len>TMPFS_FILE_CAPasu64",
             "tf.cursor>file.len",
         ] {
@@ -901,3 +901,6 @@ mod tests {
 }
 // Re-aim (u34)
 // Re-aim (u35)
+
+// Re-aim (u42): unchanged 64KiB/eight-file budget now uses shared
+// pages; per-file limit is the whole arena, with typed no-space.
