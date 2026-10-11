@@ -3,7 +3,8 @@ RUNNER: Codex, second architect; Linux x86_64; nightly-2026-09-02
 BASE: origin/wave1/integration @ df9d1096319cfc7ffc7aa3a05033d7133fa36784
 BRANCH: feat/u41-native-userland
 COMMITS: 1d4251337799ad25c067175061042e080fb11123 track u41: add native process control and cooperative timing
-         plus the evidence-only commit carrying this record and the refresh finding
+         01d79b2bbf82e9e4b618755eccc6c350df445b64 track u41: record native validation and TCG receive frontier
+         plus the evidence-only freeze signoff record
 SCOPE: Ring-3 native shell process control and cooperative monotonic timing;
        existing native COM1 one-byte FIFO trigger; measured shell staging reserve;
        actual controller/adapter behavioral driver and existing pin re-aims;
@@ -65,7 +66,10 @@ GATES (actual output is retained; no full host-suite or native-command T pass):
   A1: ABI freeze PASS at content commit, unchanged frozen manifest/surface.
     ABI_FREEZE_REPLAY_BASE=df9d1096319cfc7ffc7aa3a05033d7133fa36784 bash tools/check-abi-freeze.sh
     log kernel/logs/u41/abi/content-head.log.
-    A post-records-commit guard is required immediately before push.
+    Post-records guard PASS at 01d79b2bbf82e9e4b618755eccc6c350df445b64.
+    Logs abi/records-head.log (explicit base) and abi/default-provenance.log
+    (default full provenance: all 91 manifest transitions amendment-covered).
+    Repeat the guard after this log-only signoff commit before push.
   Source discipline: git diff --check; own new Rust rustfmt --check;
     Python py_compile; one U41 END row + END module + sorted admissions;
     no fmt-all, no untracked unrelated files admitted. Passed.
@@ -111,7 +115,7 @@ INHERITED FINDINGS (reported, not repaired by this implementation lane):
     and integration-probe/abi-failure.log.
 
 EVIDENCE:
-  kernel/logs/u41/receipts.json SHA256 b3814686dd2bd44e1b0ed2bac23ffd6450dd936b2719f4f4fa2e4a473e94df8e
+  kernel/logs/u41/receipts.json SHA256 a9a4fe4739890b51f5cdf3296fc87b8aa1cef1b109ac0f5c7657531e648b7b44
   kernel/logs/u41/validation.json SHA256 ce0eb948a3c88ff49bcbdb5dcaacb97264c3bdc81a3dc56eb6dc02b673a02f1c
   Receipts separate raw/saved hashes, byte lengths and LF counts.
   Raw files remain intact in scratch; only saved textual logs normalize
