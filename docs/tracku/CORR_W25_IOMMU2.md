@@ -20,7 +20,7 @@ PR #888), healing the five OPEN findings minted by
 
 - Minimal production heals on `kernel/src/iommu/mod.rs`,
   `kernel/src/iommu/intel_vtd.rs` and
-  `kernel/src/iommu/intel_encoding.rs` (+103 lines net); no
+  `kernel/src/iommu/intel_encoding.rs` (+104 lines net); no
   speculative refactors; every heal is the shape the armed
   defect pin names (verified: all five `defect_iommu2_*` flip
   GREEN via real literals).
@@ -45,8 +45,8 @@ PR #888), healing the five OPEN findings minted by
   (corr-w25-iommu2)` in `docs/tracku/AUDIT_IOMMU2.md`.
 - Residual disclosed: ambient live-census cells asserting stale
   `dir_loc(kernel/src)` / `dir_loc(kernel/src/iommu)` counts in
-  sibling pins read stale under the heal (+103 kernel/src /
-  +103 iommu lines) -- per lane convention those ambient cells
+  sibling pins read stale under the heal (+104 kernel/src /
+  +104 iommu lines) -- per lane convention those ambient cells
   are re-aimed by the integrator's follow-up pass, not inside
   this lane's frozen window.
 

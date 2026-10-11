@@ -60,7 +60,7 @@ mod tests {
     /// lane window `LANE_FORK..LANE_HEAD`, never a moving HEAD or a
     /// merge-base. Frozen to this lane's records-commit sha at the
     /// freeze commit.
-    const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+    const LANE_HEAD: &str = "ab5fd174b";
     /// The integration tip this lane branched off --
     /// `wave1-integration` at dispatch (`df9d10963`, the
     /// w25-audit-iommu2 merge / PR #888).
@@ -413,11 +413,11 @@ mod tests {
         );
         assert!(m.contains("fn unprogram_irte_under_lease("));
         assert!(m.contains("if !lease.slot_preexisted() {"));
-        assert!(m.contains("if let Err(err) = unprogram_device_irte("));
+        assert!(m.contains("if let Err(err) = intel_vtd::unprogram_device_irte("));
         let prog = region(
             &vtd,
             "pub fn program_device_irte(",
-            "pub fn unprogram_device_irte(",
+            "pub(crate) fn unprogram_device_irte(",
         );
         let note = pos(&prog, "note_sid");
         let table = pos(&prog, "ir.table_ptr()");
@@ -439,7 +439,7 @@ mod tests {
         ksrc.sort();
         assert_eq!(
             ksrc,
-            [IOMMU_MOD, INTEL_ENCODING_RS, INTEL_VTD_RS],
+            [INTEL_ENCODING_RS, INTEL_VTD_RS, IOMMU_MOD],
             "kernel/src delta outside the three heal files"
         );
         let mut tsrc = diff_names(LANE_FORK, &["kernel/tests"]);
@@ -452,7 +452,11 @@ mod tests {
         // The records surfaces outside kernel/ are exactly the
         // declared set -- nothing else moved in the window (the
         // sidecar + evidence land above LANE_HEAD).
-        let mut all = diff_names(LANE_FORK, &[""]);
+        let mut all: Vec<String> =
+            git(&["diff", "--name-only", &format!("{LANE_FORK}..{LANE_HEAD}")])
+                .lines()
+                .map(|s| s.to_string())
+                .collect();
         all.sort();
         let allowed = [
             GITIGNORE,
@@ -499,6 +503,7 @@ mod tests {
                 || t.starts_with("QI_WAIT")
                 || t.starts_with("MARKER")
                 || t == ")"
+                || t == "),"
                 || t == ");"
                 || t == "}"
                 || t == "},"
@@ -733,13 +738,13 @@ mod tests {
             .matches(concat!("fn ", "defect_"))
             .count();
         assert_eq!(sites, 1_714 + mine, "defect-site census drifted"); /* Re-aim (corr-w25-iommu2): 1_714 at lane head -- the needle is built indirectly so this pin adds zero occurrences */
-        assert_eq!(dir_loc("kernel/src"), 176_176, "kernel/src dir_loc drifted");
-        /* Re-aim (corr-w25-iommu2): live 176_176 at lane head (+103 heal lines over the audit pin's 176_073) */
+        assert_eq!(dir_loc("kernel/src"), 176_177, "kernel/src dir_loc drifted");
+        /* Re-aim (corr-w25-iommu2): live 176_177 at lane head (+104 heal lines over the audit pin's 176_073) */
         assert_eq!(
             dir_loc("kernel/src/iommu"),
-            9_557,
+            9_558,
             "kernel/src/iommu dir_loc drifted"
-        ); /* Re-aim (corr-w25-iommu2): live 9_557 at lane head (+103 over the audit pin's 9_454) */
+        ); /* Re-aim (corr-w25-iommu2): live 9_558 at lane head (+104 over the audit pin's 9_454) */
     }
 
     /// TRACK-U END row + lib.rs admits (sorted MODS, pair-adjacent
