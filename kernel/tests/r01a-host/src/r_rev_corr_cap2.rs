@@ -90,7 +90,7 @@ mod r_rev_corr_cap2 {
     const REVIEW_TIP: &str = "c7c29dac9cce6f394798429ad782302931586b02";
     /// This lane's records commit; the window diff below is
     /// REVIEW_TIP..LANE_HEAD so later base drift stays outside.
-    const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+    const LANE_HEAD: &str = "4b32f9ba04a98d3b736cb1635d0715063c8073d7";
 
     const TRACK_U: &str = "TRACK-U-NATIVE-USERLAND.md";
     const LIB_RS: &str = "kernel/tests/r01a-host/src/lib.rs";
