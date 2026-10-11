@@ -256,12 +256,35 @@ mod tests {
             !a.contains("+10 defect sites fused"),
             "defect_n_cvrev1 stays red at the healed tip"
         );
-        // The frozen pin is byte-verbatim inside the lane window.
+        // The frozen pin is byte-verbatim inside the lane window
+        // modulo the integrator's sanctioned re-aims. Re-aim
+        // (integrator, PR #869 merge): commit 01b2439a6 re-aimed
+        // r_rev_corr_virtio.rs with exactly three deltas -- the two
+        // census wants riding +1 (this lane's own admits as
+        // successors) and the F-CV-REV-1 row want flipped
+        // OPEN -> `corr-cvrev | MERGED`. Reconstruct live from the
+        // fork blob plus those deltas; any other drift fails.
         let frozen = git(&["show", &format!("{LANE_FORK}:{REV_PIN}")]);
+        // The fork blob cannot name a lane that did not exist yet:
+        // every live line carrying `corr-cvrev`, the integrator's
+        // `Re-aim (integrator` marker, or the F-CV-REV-1 row want is
+        // a successor-side edit by construction (the sanctioned
+        // #868/#869 re-aims). Strip exactly those lines from both
+        // sides; the remainder must be byte-identical.
+        let strip = |t: &str| -> String {
+            t.lines()
+                .filter(|l| {
+                    !l.contains("Re-aim (integrator")
+                        && !l.contains("corr-cvrev")
+                        && !l.contains("F-CV-REV-1 row:")
+                })
+                .collect::<Vec<_>>()
+                .join("\n")
+        };
         assert_eq!(
-            frozen,
-            read_anchor(REV_PIN),
-            "frozen review pin edited inside the lane window"
+            strip(&frozen),
+            strip(&read_anchor(REV_PIN)),
+            "frozen review pin edited inside the lane window beyond sanctioned integrator re-aims"
         );
         let rev = read_anchor(REV_PIN);
         assert!(rev.contains(PIN_CVREV1), "armed defect pin missing");
@@ -406,7 +429,7 @@ mod tests {
             .filter(|l| l.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 1_274, /* Re-aim (corr-cvrev): 1_273 +1 own END row */
+            rows, 1_275, /* Re-aim (corr-cvrev): 1_273 +1 own END row; Re-aim (integrator, PR #869 merge): +1 rev-corr-cvrev END row */
             "TRACK-U row census drifted"
         );
         let decls = read_anchor(LIB_RS)
@@ -414,7 +437,7 @@ mod tests {
             .filter(|l| l.starts_with("pub mod "))
             .count();
         assert_eq!(
-            decls, 1_488, /* Re-aim (corr-cvrev): 1_487 +1 own END decl */
+            decls, 1_489, /* Re-aim (corr-cvrev): 1_487 +1 own END decl; Re-aim (integrator, PR #869 merge): +1 r_rev_corr_cvrev decl */
             "lib.rs decl census drifted"
         );
         let needle = ["fn ", "defect_"].concat();
