@@ -192,7 +192,7 @@ pin's non-defect records cells ride sanctioned `Re-aim
 (corr-w25-virtio)` updates only: `defective_sites_verbatim_at_pin`
 re-anchored to the healed literals, `lexical_spine_recount` +
 `census_re_derived_at_pin_point` re-derived at the lane head
-(spine 8_687 / virtio 15_433 / kernel/src 175_537 / TRACK-U rows
+(spine 8_687 / virtio 15_433 / kernel/src 175_538 / TRACK-U rows
 1_267 / `pub mod ` decls 1_481 / `fn defect_` sites 1_654). Defect
 fn bodies are byte-verbatim; no other corr/rev/audit pin file was
 touched. Residual disclosed: a bind that fails between the (now

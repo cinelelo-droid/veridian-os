@@ -418,7 +418,7 @@ mod tests {
         let wi = window(&packed, "fn walk_indirect", 8_000);
         let align = wi.find("IndirectAddressMisaligned").expect("align guard");
         let count = wi.find("IndirectEntryCountTooLarge").expect("count guard");
-        let span = wi.find("validate_range").expect("span validation");
+        let span = wi.find(".validate_range(").expect("span validation");
         assert!(
             align < span && count < span,
             "guards must precede the span check"
@@ -442,7 +442,7 @@ mod tests {
         );
         let rel = fn_body_at(
             &handoff,
-            handoff.find("pub fn release_handed_off(").unwrap(),
+            handoff.find("fn release_handed_off(").unwrap(),
         );
         assert!(
             rel.contains("e.handed_off = false;"),
@@ -709,8 +709,8 @@ mod tests {
             .matches(concat!("fn ", "defect_"))
             .count();
         assert_eq!(sites, 1_654 + mine, "defect-site census drifted"); /* Re-aim (corr-w25-virtio): live 1_654 at lane head -- the needle is built indirectly so this pin adds zero occurrences and the audit pin's flat recipe agrees */
-        assert_eq!(dir_loc("kernel/src"), 175_537, "kernel/src dir_loc drifted");
-        /* Re-aim (corr-w25-virtio): live 175_537 at lane head (+79 heals) */
+        assert_eq!(dir_loc("kernel/src"), 175_538, "kernel/src dir_loc drifted");
+        /* Re-aim (corr-w25-virtio): live 175_538 at lane head (+79 heals) */
     }
 
     /// TRACK-U END row + lib.rs admits (sorted MODS, pair-adjacent

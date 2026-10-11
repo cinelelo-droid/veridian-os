@@ -9,12 +9,12 @@ minted by `w25-audit-virtio` (PR #859, merge `a61d633ea`) on
 
 | id | severity | closure |
 |----|----------|---------|
-| F-VIO-1 | M | `teardown_device` clears the retired fields then writes `table[idx] = None` -- the revoked device's slot returns to the free pool (`kernel/src/virtio/handoff.rs`). A re-register of that BDF no longer hits `DuplicateBdf` on a tombstone, and the table can no longer reach permanent `TableFull` after `MAX_VIRTIO_DEVICES` cumulative lifecycles. Every remaining entry in the table is live-or-absent, so the unfiltered `DuplicateBdf` scan stays correct. |
-| F-VIO-2 | m | `mint_device_capability` takes the table lock mutably and sets `entry.handed_off = true` inside the same hold that checks `entry.handed_off` -- check+set is atomic, so two concurrent binds can no longer both mint `VirtioDevice` caps for one handle. `mark_handed_off` is kept verbatim as the post-install re-assert for the `cap/space.rs` bind (:4165) and claim (:4340) callers. |
-| F-VIO-3 | m | `parse_capabilities` skips a `PCI_CAP_ID_VNDR` cap with `cap_len < 16` via `continue` instead of `InvalidCapList` -- a conforming 3..15-byte non-virtio vendor cap no longer fails enumeration (`kernel/src/virtio/transport.rs`). The link is walked before the cap is parsed (`cur`/`self_loop`), so `continue` still advances and the self-loop break keeps its post-parse position; `hops < 48` remains the bound. |
-| F-VIO-4 | m | packed `walk_indirect` mirrors the split walker's two indirect-table guards ahead of the whole-span `validate_range` (`kernel/src/virtio/queue/packed/chain.rs`): `IndirectAddressMisaligned` when `table_addr` is not `PACKED_DESC_SIZE`-aligned, and `IndirectEntryCountTooLarge` when `table_len / 16 > MAX_INDIRECT_ENTRIES` (imported from `queue::chain`, 65_536). The ~4GiB-per-acquire validation window is closed. |
-| F-VIO-5 | n | `compute_notify_offset` rejects `queue_notify_off * mult >= notify.length` (`InvalidCapList`) -- a device-supplied notify offset can no longer steer the doorbell outside the notify cap's declared region (the BAR-grant bound downstream via `checked_mmio_addr` is unchanged). |
-| F-VIO-6 | n | `teardown_device` clears `window`/`handed_off` before the slot free; the cfg-gated `iommu_domain`/`fault_observed` fields retire with the dropped entry -- no dormant stamps survive on a tombstone (compounds F-VIO-1's closure). |
+| F-VIO-1 | M | CLOSED -- `teardown_device` clears the retired fields then writes `table[idx] = None` -- the revoked device's slot returns to the free pool (`kernel/src/virtio/handoff.rs`). A re-register of that BDF no longer hits `DuplicateBdf` on a tombstone, and the table can no longer reach permanent `TableFull` after `MAX_VIRTIO_DEVICES` cumulative lifecycles. Every remaining entry in the table is live-or-absent, so the unfiltered `DuplicateBdf` scan stays correct. |
+| F-VIO-2 | m | CLOSED -- `mint_device_capability` takes the table lock mutably and sets `entry.handed_off = true` inside the same hold that checks `entry.handed_off` -- check+set is atomic, so two concurrent binds can no longer both mint `VirtioDevice` caps for one handle. `mark_handed_off` is kept verbatim as the post-install re-assert for the `cap/space.rs` bind (:4165) and claim (:4340) callers. |
+| F-VIO-3 | m | CLOSED -- `parse_capabilities` skips a `PCI_CAP_ID_VNDR` cap with `cap_len < 16` via `continue` instead of `InvalidCapList` -- a conforming 3..15-byte non-virtio vendor cap no longer fails enumeration (`kernel/src/virtio/transport.rs`). The link is walked before the cap is parsed (`cur`/`self_loop`), so `continue` still advances and the self-loop break keeps its post-parse position; `hops < 48` remains the bound. |
+| F-VIO-4 | m | CLOSED -- packed `walk_indirect` mirrors the split walker's two indirect-table guards ahead of the whole-span `validate_range` (`kernel/src/virtio/queue/packed/chain.rs`): `IndirectAddressMisaligned` when `table_addr` is not `PACKED_DESC_SIZE`-aligned, and `IndirectEntryCountTooLarge` when `table_len / 16 > MAX_INDIRECT_ENTRIES` (imported from `queue::chain`, 65_536). The ~4GiB-per-acquire validation window is closed. |
+| F-VIO-5 | n | CLOSED -- `compute_notify_offset` rejects `queue_notify_off * mult >= notify.length` (`InvalidCapList`) -- a device-supplied notify offset can no longer steer the doorbell outside the notify cap's declared region (the BAR-grant bound downstream via `checked_mmio_addr` is unchanged). |
+| F-VIO-6 | n | CLOSED -- `teardown_device` clears `window`/`handed_off` before the slot free; the cfg-gated `iommu_domain`/`fault_observed` fields retire with the dropped entry -- no dormant stamps survive on a tombstone (compounds F-VIO-1's closure). |
 
 ## Discipline kept
 
@@ -28,7 +28,7 @@ minted by `w25-audit-virtio` (PR #859, merge `a61d633ea`) on
   record cells ride sanctioned `Re-aim (corr-w25-virtio)` updates:
   `defective_sites_verbatim_at_pin` re-anchored to the healed literals,
   `lexical_spine_recount` + `census_re_derived_at_pin_point`
-  re-derived live (spine 8_687 / virtio 15_433 / kernel/src 175_537 /
+  re-derived live (spine 8_687 / virtio 15_433 / kernel/src 175_538 /
   TRACK-U rows 1_267 / decls 1_481 / defect sites 1_654).
 - Ledger: the six `| F-VIO-* |` rows flipped
   `| fix lane pending | OPEN |` -> `| corr-w25-virtio | MERGED |`.

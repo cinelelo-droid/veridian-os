@@ -398,9 +398,9 @@ fn census_re_derived_at_pin_point() {
     assert_eq!(defect_sites, 1_654, "defect-site census drifted");
 
     let src = dir_loc(&repo_root().join("kernel/src"));
-    // Re-aim (corr-w25-virtio): 175_459 -> 175_537 (+78 = this lane's
-    // heals, ambient -1/+79 elsewhere in kernel/src).
-    assert_eq!(src, 175_537, "kernel/src loc census drifted");
+    // Re-aim (corr-w25-virtio): 175_459 -> 175_538 (+79 = this lane's
+    // heals).
+    assert_eq!(src, 175_538, "kernel/src loc census drifted");
 }
 
 #[test]
