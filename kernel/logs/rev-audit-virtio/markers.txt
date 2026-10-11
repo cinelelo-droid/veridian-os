@@ -1,0 +1,6 @@
+# rev-audit-virtio -- conflict-marker scan (clean)
+# git diff REVIEW_TIP..LANE_HEAD added lines: no +<<<<<<< / +||||||| /
+# +>>>>>>> / bare +======= on any lane-touched file.
+# Merge blobs at a61d633ea (TRACK-U, AUDIT_VIRTIO.md, r_audit_virtio.rs,
+# AUDIT_FINDINGS.md): zero marker lines.
+# suite: markers_clean_window GREEN.

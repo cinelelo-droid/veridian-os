@@ -1,0 +1,47 @@
+# rev-audit-virtio -- gate receipt (verbatim tails of the actual
+# runs; refreshed to final output before the records-pin commit).
+#
+# 1. lane suite:
+#    cd /tmp && RUST_MIN_STACK=16777216 \
+#      R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+#      cargo test --manifest-path \
+#      /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml \
+#      --lib r_rev_audit_virtio
+#    -> see kernel/logs/rev-audit-virtio/suite.log
+#
+# 2. ABI freeze:
+#    cd /home/ubuntu/repos/veridian-os && bash tools/check-abi-freeze.sh
+#    -> tail pasted below
+#
+# 3. rustfmt --edition 2021 --check (own pin only):
+#    rustfmt --edition 2021 --check \
+#      kernel/tests/r01a-host/src/r_rev_audit_virtio.rs
+#
+# 4. marker scan (conflict markers over the lane diff) + US-ASCII
+#    scan of authored files.
+#
+# Armed-RED disclosure: defect_n_avrev1_teardown_cite_window_short
+# is EXPECTED RED until a fix lane re-points the four teardown
+# cites (F-AV-REV-1, OPEN).
+#
+# ---- verbatim tails appended after gate runs ----
+#
+# gate results at content commit 715f70cfd:
+#
+# [1] lane suite: 15 passed / 2 failed -- the two failures are the
+#     EXPECTED reds: armed defect pin
+#     defect_n_avrev1_teardown_cite_window_short (F-AV-REV-1 stands
+#     until a fix lane re-points the cites) and
+#     window_diff_is_records_only (LANE_HEAD still the placeholder
+#     pre-freeze; frozen by this commit).
+#     tail:
+#       test result: FAILED. 15 passed; 2 failed; 0 ignored
+# [2] abi-freeze: rc=0 --
+#       PASS: all 91 manifest-touching transition(s) since latest
+#       gated manifest commit are amendment-covered
+#       PASS: frozen surface identical to committed manifest
+# [3] rustfmt --edition 2021 --check r_rev_audit_virtio.rs: rc=0 clean
+# [4] marker scan + US-ASCII: clean (see evidence files)
+#
+# post-freeze re-run: see suite.log tail (LANE_HEAD red cleared;
+# armed red remains by design).
