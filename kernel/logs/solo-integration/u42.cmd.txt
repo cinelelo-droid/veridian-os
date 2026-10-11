@@ -1,0 +1,119 @@
+TIMESTAMP: 2026-10-11T22:55:22+00:00
+RUNNER: Codex, second architect; Linux x86_64; nightly-2026-09-02
+BASE: origin/feat/u41-native-userland @ aa2a268ebe23863c8561737b72e52495211a77c7
+      underlying validated integration df9d1096319cfc7ffc7aa3a05033d7133fa36784
+BRANCH: feat/u42-elastic-tmpfs
+COMMITS: 9ae7479f1daeee0db89e2fae2721b165076e9a74 track u42: share native tmpfs pages and support larger files
+         plus the evidence-only run-record commit
+SCOPE: native Ring-3 tmpfs allocator and real READ/WRITE/CREATE/DELETE
+       binding; shell cp/mv ceiling + truthful mounts label; actual service,
+       client and storage behavior driver; current-source pin re-aims;
+       native image/session reproduction, one U42 END row, operator docs.
+
+DELIVERABLES:
+  Same eight file records and 65,536 data bytes; sixteen shared 4KiB pages.
+  One file may use 64KiB if other owners leave sufficient free pages.
+  Empty files consume a slot, no data page; tails round up to a full page.
+  Arena metadata +200 bytes on x86_64, all-zero native BSS constructor.
+  Atomic admission for one WRITE (<=40B): a refused growth changes no
+  bytes, length, page map or fd cursor. Full-pool overwrite stays legal.
+  Typed no-space (existing code 7) vs file-too-large vs too-many-files.
+  Full-page scrub before DELETE/truncate releases ownership, including
+  tail padding. Existing stale-fd generations/tombstones and exec grant
+  reset/boot-class-only ATTR write rules remain mechanically exercised.
+  cp/mv ceiling 64KiB, with existing failed-copy cleanup and source retention;
+  no multi-op atomic copy/rename guarantee. df/du retain logical-byte totals.
+  Native tmpfs release ELF: 31 PT_LOAD + 4 stack + 1 DDENV = 36 slots,
+  inside unchanged 1140..1199 (59 reserved; 23 headroom). U41 measured35.
+  Shell still 91 LOAD + 5 = 96 inside unchanged 1340..1436.
+
+GATES re-derived on the implemented content (logs retained):
+  H1: rustc --edition 2024 --test tmpfs/src/storage.rs
+      -o /workspace/scratch/u42-storage-tests
+      /workspace/scratch/u42-storage-tests --test-threads=1
+    13 pass, including 1,200-step independent byte-vector comparison.
+  H2: python3 tools/check-u42-host.py --output-dir /workspace/scratch/u42-native-host
+    31 pass: 13 storage + 13 real provider/copy-client tests + 5 session tests.
+    Actual dispatcher/tables, ServiceName, copy helpers and bounded runtime
+    bulk pull compile verbatim. Host call_words hook + pre-bound real sessions;
+    registry/HELLO transport/capabilities/hardware are outside this H fixture.
+    Host source hashes include the generator and its item extractor.
+  H3: 157 focused native fs/argv/control/source/release/permission regressions.
+    Exact argv/cwd/environment overrides: host/regression-command.json.
+    Neutral cwd /tmp; CARGO_INCREMENTAL=0; RUST_MIN_STACK=16777216;
+    R01A_HOST_REPO_ROOT=/workspace/veridian-os;
+    CARGO_TARGET_DIR=/workspace/scratch/map-retention-base-target.
+    Log host/regressions-157.log. Thirteen inherited failures explicitly excluded.
+    Thirteen storage cases overlap H1/H2/H3; do not add as distinct cases.
+  H4: python3 -m unittest discover -s tools -p test_u41_tcg.py -v
+    4 host observer tests pass after image/session hook refactor.
+    No native TCG inference from socket/ELF host tests.
+  C1: CARGO_TARGET_DIR=/workspace/scratch/veridian-kernel-target
+      cargo check -p veridian-kernel --target x86_64-unknown-none
+    exit0; build/default-check.log.
+  C2: same target dir; cargo check -p veridian-kernel -p veridian-shared
+      -p init -p libveridian -p vmm_smoke -p vfs_server -p assistant
+      -p userland_rt -p console -p shell -p tmpfs -p pm
+      --target x86_64-unknown-none
+      --features r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor-svm,hypervisor-vmx
+    exit0; build/featured-check.log. Existing compiler warnings remain.
+  C3: python3 tools/run-u42-tcg.py --run-root /workspace/scratch/u42-tcg
+      --target-dir /workspace/scratch/veridian-kernel-target --build-only
+    exit0; build/native-image.log. Native UEFI/kernel/init + 19 tar members;
+    optional assistant omitted. tmpfs and shell staging demands measured.
+  A1: bash tools/check-abi-freeze.sh
+    PASS during validation and again at content commit above;
+    abi/content-head.log: all91 manifest transitions amendment-covered,
+    frozen surface identical to committed manifest. Final guard before push.
+  Discipline: own new Rust rustfmt --check (storage.rs/r_u42.rs), Python
+    py_compile, new files ASCII, git diff --check, one END U42 row/module
+    with sorted admits, no fmt-all. Production input hashes match receipts.
+
+BOUNDARY / ACTUAL EMULATED OBSERVATION:
+  TCG -cpu max -smp1; native q35/intel-iommu/virtio-blk/COM1, no guest OS.
+  Reproduction command (exact actual QEMU argv in tcg/session.json):
+    LD_LIBRARY_PATH=/workspace/scratch/u41-qemu/usr/lib/x86_64-linux-gnu
+    python3 tools/run-u42-tcg.py --run-root /workspace/scratch/u42-tcg --skip-build
+      --qemu /workspace/scratch/u41-qemu/usr/bin/qemu-system-x86_64
+      --qemu-data-dir /workspace/scratch/u41-qemu/roms
+      --ovmf-code /workspace/scratch/u41-qemu/usr/share/OVMF/OVMF_CODE_4M.fd
+      --ovmf-vars /workspace/scratch/u41-qemu/usr/share/OVMF/OVMF_VARS_4M.fd
+      --icount 3 --timeout 90
+  Fixed shift3/sleep=on image reaches native U3WIRE and veridian> prompt.
+  First m of mounts sent; no echo within30s. No complete command sent or
+  completed; verdict BOUND. Read-only QMP status/cpus/registers/LAPIC retained.
+  Scripted large-file/copy/reclaim/truncate checks are prepared, not passed T.
+  Not run -- gated on observable serial RX/echo: filesystem-operation TCG pass.
+  Not run -- gated on appropriate runner/hardware: KVM/SMP/native-hardware.
+  No performance/inference claim; optional assistant/model session omitted.
+
+INHERITED GATES / PUBLICATION BASE:
+  Latest fetched wave1-integration 398b816a5175f19b7d9cf429d5619f26b0d4a203 checked at a
+  read-only detached worktree. ABI guard FAIL on upstream D3Session.pull_stage
+  without updated frozen manifest or amendment record; exact diff retained.
+  This phase stacks on published U41's validated base, preserving U41 behavior.
+  git pull --rebase origin feat/u41-native-userland: up to date after commit.
+  Newer integration requires the inherited freeze finding to be resolved.
+  Initial broad host selection154 pass/14 fail. One new source-needle failure
+  described retired direct indexing: re-aimed to actual arena.write arguments,
+  retaining payload/len/serve-time wire posture checks. Thirteen unrelated
+  failures also fail with the initial compiled pin binary re-rooted onto the
+  U41 base archive. Exact named comparison: host/inherited-pins.json +
+  host/inherited-baseline.log. No separate full baseline crate compilation.
+  Their assertions fail on unchanged kernel/ledger/SHELL witnesses; not fixed
+  in this native implementation lane. Full host suite is not claimed green.
+
+EVIDENCE:
+  kernel/logs/u42/receipts.json SHA256 236469db2e4d983a4d277728488806888b2571b022f9e78b48ad2c1559f54150
+  kernel/logs/u42/validation.json SHA256 a68c5db812138f1c81ee4c16162555c62ba7a9c1730037aa292697d0d14adf44
+  Raw files remain intact in scratch. Saved textual logs alone normalize
+  CRLF, trailing SP/TAB/CR and terminal blank lines; JSON byte-verbatim.
+  Receipts separate raw/saved SHA256, byte length and LF count. Console
+  observer checks ran on raw received bytes, before log normalization.
+
+never_touched:
+  kernel/src (Ring0), shared/ and frozen wire operations/types, libveridian/,
+  userland_rt/, init/loader slot reservations, pm/, console/, ABI manifest,
+  docs/ring0 normative corpus, native device drivers, disk-write policy,
+  old audit findings/reports, VMM/Linux/guest OS, model/inference, parked
+  table/direct-map retention work. No PR or merge; branch push only.
