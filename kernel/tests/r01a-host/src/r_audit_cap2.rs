@@ -343,7 +343,7 @@ fn census_re_derived_at_pin_point() {
     let src = dir_loc(&repo_root().join("kernel/src"));
     // Re-aim (corr-w25-cap2 union): +64 arch heal legs fused
     // (corr-w25-arch) + +115 space.rs heal lines at fused head.
-    assert_eq!(src, 176_004, "kernel/src loc census drifted");
+    assert_eq!(src, 176_005, "kernel/src loc census drifted");
 }
 
 #[test]

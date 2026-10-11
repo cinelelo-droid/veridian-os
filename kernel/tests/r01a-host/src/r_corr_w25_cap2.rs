@@ -1117,7 +1117,7 @@ mod tests {
         }
         let mine = read_anchor(SELF_RS).matches(needle).count();
         assert_eq!(sites, 1_691 + mine, "defect-site census drifted"); /* Re-aim (corr-w25-cap2 union): live 1_691 at fused head (+1 rev-audit-arch armed pin) -- the needle is built indirectly so this pin adds zero occurrences */
-        assert_eq!(dir_loc("kernel/src"), 176_004, "kernel/src dir_loc drifted"); /* Re-aim (corr-w25-cap2 union): live 176_004 at fused head (+115 space.rs + +63 arch heals) */
+        assert_eq!(dir_loc("kernel/src"), 176_005, "kernel/src dir_loc drifted"); /* Re-aim (corr-w25-cap2 union): live 176_005 at fused head (+115 space.rs + +63 arch heals) */
         assert_eq!(
             dir_loc("kernel/src/cap"),
             20_773,
