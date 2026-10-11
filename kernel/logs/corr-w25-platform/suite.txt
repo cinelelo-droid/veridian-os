@@ -1308,5 +1308,5 @@ test r_corr_w25_platform::tests::corr_bookkeeping ... ok
 test r_corr_w25_platform::tests::live_census_cells ... ok
 test r_corr_w25_platform::tests::frozen_surfaces_verbatim ... ok
 
-test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 15680 filtered out; finished in 0.16s
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 15680 filtered out; finished in 0.15s
 
