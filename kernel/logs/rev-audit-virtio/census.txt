@@ -1,0 +1,22 @@
+# rev-audit-virtio census receipt -- counts re-derived with the
+# pin's own conventions.
+#   rows   = TRACK-U lines starting "| "  (pin: .lines() filter)
+#   decls  = lib.rs lines starting "pub mod "
+#   sites  = grep -c 'fn defect_' kernel/tests/r01a-host/src/*.rs
+#   dir    = kernel/src* dir_loc (.rs-only, wc-convention)
+#
+# At fork c65a3bfff (pre-admits):
+#   rows   1276   decls 1490   sites 1681
+#   src    175763 virtio 15433 arch  21661
+#
+# Live after this lane's admits (content commit):
+#   rows   1277   (+1 TRACK-U END row | rev-audit-virtio |)
+#   decls  1491   (+1 pub mod r_rev_audit_virtio;)
+#   sites  1682   (+1 armed pin defect_n_avrev1_*; needle `fn defect_`
+#                    is assembled in the pin so it does not self-count)
+#   src    175763 virtio 15433 arch  21661  (records-only lane)
+#
+# Write-point cells verified by the suite:
+#   audit merge a61d633ea : 1265/1479/1644/175459/15354/8608-spine
+#   corr lane tip 34848677: 1267/1481/1654/175538/15433/8687-spine
+#   corr merge 92e985dd4  : 1268/1482/1654/175763 (ambient +1/+1/+225)
