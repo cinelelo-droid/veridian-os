@@ -12225,6 +12225,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_audit_sched", /* Re-aim (rev-audit-sched): rev-of-audit pin mod admitted sorted */
         // Re-aim (cnode-gates-d1-rev-1): review pin file admitted sorted.
         "r_rev_cnode_gates_d1",
+        "r_rev_corr_acrev", /* Re-aim (rev-corr-acrev): corr-review pin mod admitted sorted */
         "r_rev_corr_affinity_wake", /* Re-aim (rev-corr-affinity-wake): corr-review pin mod admitted sorted */
         "r_rev_corr_cap_lifecycle_rev", /* Re-aim (rev-corr-cap-lifecycle-rev): corr-review pin mod admitted sorted */
         "r_rev_corr_component", /* Re-aim (rev-corr-component): corr-review pin mod admitted sorted */
@@ -13122,6 +13123,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-corr-component |", /* Re-aim (rev-corr-component): corr-review ledger row admitted pair-adjacent to the corr row */
         "| rev-audit-component |", /* Re-aim (rev-audit-component): this lane's ledger row admitted pair-adjacent to the w25-audit-component row */
         "| corr-w25-acrev |", /* Re-aim (corr-w25-acrev): this lane's ledger row admitted pair-adjacent to the rev-audit-component row */
+        "| rev-corr-acrev |", /* Re-aim (rev-corr-acrev): corr-review ledger row admitted pair-adjacent to the corr row */
         "| audit-d3-1 |",
         "| audit-door-1 |", /* Re-aim (audit-door-1): this lane's ledger row admitted sorted */
         "| audit-door-2 |", /* Re-aim (audit-door-2): this lane's ledger row admitted sorted */
@@ -31555,3 +31557,17 @@ pub mod r_corr_w25_acrev;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (rev-corr-component): this lane's END decl */
 pub mod r_rev_corr_component;
+// Lane rev-corr-acrev: hostile records-only re-verification of
+// the corr-w25-acrev merge eb0ea6805 (PR #864) at fused tip
+// 12e6bcd7c -- VERDICT SOUND 0c/0M/0m/0n. All three heals
+// re-derived REAL live (cites live on rows/doc/sites, attribution
+// honest +1/+1/+1 via rev-corr-sched-nits vs git log, defect
+// fns strengthened); union trivial byte-exact; ledger canonical;
+// census drift successor-attributable; zero findings minted. Doc
+// docs/tracku/reviews/rev-corr-acrev.md; evidence
+// kernel/logs/rev-corr-acrev/; sidecar
+// kernel/logs/solo-integration/rev-corr-acrev.cmd.txt; TRACK-U
+// +1 END row | rev-corr-acrev |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (rev-corr-acrev): this lane's END decl */
+pub mod r_rev_corr_acrev;
