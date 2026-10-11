@@ -1,0 +1,6 @@
+US-ASCII scan over authored files (LC_ALL=C grep -nP '[^\x00-\x7F]'):
+r_rev_audit_mm.rs: 0 hits
+docs/tracku/reviews/rev-audit-mm.md: 0 hits
+kernel/logs/rev-audit-mm/*.txt: 0 hits
+sidecar: 0 hits
+AUDIT_FINDINGS.md my added section: 0 hits (pre-existing non-ASCII em-dashes in other sections only)

@@ -1,0 +1,13 @@
+bash tools/check-abi-freeze.sh -- verbatim FAIL lines + summary (ambient: none of the 5 uncovered-drift commits are this lane; lane touches zero ABI surfaces)
+
+FAIL (regen provenance @ 47580f02bc77): drifted rows are not named by any new amendment marker
+FAIL (regen provenance @ cb87203c6fa0): drifted rows are not named by any new amendment marker
+FAIL (regen provenance @ 8855d0f3fd5e): drifted rows are not named by any new amendment marker
+FAIL (regen provenance @ f4260c718296): amendment marker(s) cite evidence that does not resolve:
+FAIL (regen provenance @ f4260c718296): drifted rows are not named by any new amendment marker
+FAIL (regen provenance @ 5034c8e990b8): committed amendment/decision record was removed or rewritten:
+FAIL (regen provenance @ 240cc1078e09): amendment marker(s) cite evidence that does not resolve:
+FAIL: 5 of 127 manifest-touching commit(s) carry uncovered drift
+PASS (regen provenance @ b4270e704270) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 2b8d92b20bbd) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+FAIL: 5 of 127 manifest-touching commit(s) carry uncovered drift
