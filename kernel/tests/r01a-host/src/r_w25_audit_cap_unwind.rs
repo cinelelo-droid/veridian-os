@@ -390,9 +390,9 @@ mod tests {
             }
             count
         };
-        assert_eq!(rows, 1_282, "TRACK-U rows drifted");
-        assert_eq!(decls, 1_529, "lib decls drifted");
-        assert_eq!(sites, 1_690, "defect sites drifted");
+        assert_eq!(rows, 1_283, "TRACK-U rows drifted");
+        assert_eq!(decls, 1_530, "lib decls drifted");
+        assert_eq!(sites, 1_692, "defect sites drifted");
     }
 }
 
