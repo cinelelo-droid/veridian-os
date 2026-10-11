@@ -237,3 +237,27 @@ asserting the healed shapes; both flippable by construction).
 - `rustfmt --edition 2021 kernel/tests/r01a-host/src/r_audit_cap2.rs`
 - marker scan (`^<{7}|^>{7}|^\|{7}`) over lane files
 - US-ASCII byte scan over authored files
+
+## Corrective addendum (corr-w25-cap2)
+
+Lane `corr-w25-cap2` healed both findings at the fused
+`wave1-integration` tip `36f352764` (branch `corr/w25-cap2`, PR into
+`wave1-integration`); the armed `defect_cap2_1`/`defect_cap2_2` pins
+flip green via the real healed literals. Per-finding closures:
+
+| id | status | closure |
+|----|--------|---------|
+| F-CAP2-1 | CLOSED | `SharedNarrowBound` now carries the demoted leaf's `leaf_pages` extent (`[gpa, gpa + leaf_pages*4096)`); `narrow_bound_record` is extent-keyed `(owner, gpa, leaf_pages)` so two protects naming pages of one leaf intersect the same record; `sharedframe_protect` writes one bound record per distinct in-scope leaf -- the target's pending installs plus every live descendant's `sharedframe_page_installs` covering set, all keyed under the target window's handle, still records-first before any PTE or install record moves, with a fresh-record capacity pre-count preserving the honest refusal; `sharedframe_effective_bound` consults OVERLAP (`b.gpa.wrapping_sub(gpa) < leaf_pages*4096 || gpa.wrapping_sub(b.gpa) < b.leaf_pages as u64*4096`), so a sub-extent re-install inside a demoted leaf hits the bound both directions and `narrowed_bound_for` folds every covering extent demote-only. The demote-only gate, leaf-covering selection, descendant `m.map_flags & new_flags` word, capacity refusal literal, and `b.owner.id == obj_id` eviction all stand verbatim. |
+| F-CAP2-2 | CLOSED | `cap_owns_phys` untyped arm now reads `p.wrapping_sub(base) < untyped.size()` -- the file's own `frame_id_covering_phys` wrap-safe shape; a wrap-crossing untyped reports its pages owned and `size()`'s 0-saturation for `size_bits >= 64` matches the sibling arm's `size_bits < 64` guard. |
+
+Defect pins: `defect_cap2_1_narrowed_bound_records_leaf_extent` passes
+via `span_in_struct` (`pub leaf_pages: u32`) + `span_param`
+(`leaf_pages` on `narrow_bound_record`) + `single_page_call_gone`;
+`defect_cap2_2_cap_owns_phys_wrap_safe_range` passes via the
+`wrapping_sub` region check. Frozen-surface discipline: zero edits to
+this doc's findings, census, or evidence sections; the audit pin's
+`defective_sites_verbatim_at_pin`/`lexical_spine_recount`/
+`census_re_derived_at_pin_point` cells and the w5-family pins'
+narrowed-bound consult needles are re-aimed to the healed literals
+under `/* Re-aim (corr-w25-cap2): ... */` tags in the lane's freeze
+commit, never silently.

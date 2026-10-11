@@ -1,0 +1,12 @@
+== rustfmt --edition 2021 --check kernel/tests/r01a-host/src/r_corr_w25_cap2.rs ==
+EXIT: 0
+
+== re-aimed sibling pins ==
+r_audit_cap2.rs: 0
+r_w5_sharedframe_rights_narrowing.rs: 1
+r_corr_w5_sharedframe_rights_narrowing.rs: 0
+
+note: r_w5_sharedframe_rights_narrowing.rs was already fmt-dirty at
+the fork blob 36f352764 (upstream drift unrelated to this lane's
+one-line needle re-aim). space.rs carries pre-existing upstream fmt
+drift outside this lane's hunks.

@@ -612,24 +612,35 @@ pub(crate) struct SharedInstall {
     pub leaf_pages: u32,
 }
 
-/// A-D1-8: one window page's narrowed authority bound -- the demoted
+/// A-D1-8: one window extent's narrowed authority bound -- the demoted
 /// `FRAME_MAP_*` ceiling `SYS_SHAREDFRAME_PROTECT` records against the
-/// page it demotes. The ledger is the window's own authority record,
-/// not the install's: entries outlive the installs they demoted, so a
-/// page demoted then uninstalled still refuses a wider re-install, and
-/// a nested window's effective bound is the chain minimum over its own
-/// bound plus every live ancestor's (a rights-narrowing propagates
-/// down the derive chain without copying entries). Entries are keyed
-/// by the owner window's generation-exact handle -- the record dies
-/// with the window (`free_sharedframe` evicts them; a recycled slot's
-/// stale records can never consult-match anyway).
+/// demoted leaf's whole extent. The ledger is the window's own
+/// authority record, not the install's: entries outlive the installs
+/// they demoted, so a leaf demoted then uninstalled still refuses a
+/// wider re-install anywhere inside its extent, and a nested window's
+/// effective bound is the chain minimum over its own bounds plus every
+/// live ancestor's (a rights-narrowing propagates down the derive
+/// chain without copying entries). Entries are keyed by the owner
+/// window's generation-exact handle -- the record dies with the
+/// window (`free_sharedframe` evicts them; a recycled slot's stale
+/// records can never consult-match anyway).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct SharedNarrowBound {
     /// The window the bound belongs to -- generation-exact handle.
     pub owner: ObjectHandle,
-    /// The window page (absolute gpa) the bound covers.
+    /// First window page (absolute gpa) of the covered extent.
     pub gpa: u64,
-    /// The `FRAME_MAP_*` word installs at `gpa` must never exceed.
+    /// Pages the bound covers -- the demoted leaf's recorded span
+    /// (`SharedInstall::leaf_pages`): 1 for a 4 KiB leaf, 512 or
+    /// 262144 for a huge/1 GiB one. F-CAP2-1: the demote is
+    /// leaf-scoped wholesale, so the persisted bound names the
+    /// leaf's whole extent `[gpa, gpa + leaf_pages*4096)`, never
+    /// just the page the protect call happened to name -- a
+    /// sub-extent re-install inside the demoted leaf would
+    /// otherwise escape the recorded bound.
+    pub leaf_pages: u32,
+    /// The `FRAME_MAP_*` word installs over the extent must never
+    /// exceed.
     pub flags: u64,
 }
 
@@ -6590,7 +6601,13 @@ impl CapabilitySpace {
             if let Some(untyped) = slot.object.as_ref() {
                 let base = untyped.base.as_u64();
                 let p = phys.as_u64();
-                if p >= base && p < base + untyped.size() {
+                // F-CAP2-2: wrap-safe range predicate -- an untyped
+                // whose `[base, base + size)` crosses u64::MAX still
+                // reports its pages owned (the same shape
+                // `frame_id_covering_phys` carries); `size()` already
+                // saturates to 0 for `size_bits >= 64`, matching that
+                // arm's `size_bits < 64` guard.
+                if p.wrapping_sub(base) < untyped.size() {
                     return true;
                 }
             }
@@ -11279,12 +11296,23 @@ impl CapabilitySpace {
     /// A-D1-8: the narrowed bound a window carries at `gpa` -- the
     /// entry is keyed by the window's generation-exact handle, so a
     /// dead or recycled window's records can never consult-match.
+    /// F-CAP2-1: bounds are extent-keyed -- `gpa` is covered when it
+    /// lands inside a demoted leaf's recorded extent, and every
+    /// covering entry intersects into the result (demote-only fold).
     fn narrowed_bound_for(&self, owner: ObjectHandle, gpa: u64) -> Option<u64> {
-        self.shared_narrowed
-            .iter()
-            .flatten()
-            .find(|b| b.owner == owner && b.gpa == gpa)
-            .map(|b| b.flags)
+        let mut bound = crate::syscall::FRAME_MAP_KNOWN_BITS;
+        let mut hit = false;
+        for b in self.shared_narrowed.iter().flatten() {
+            if b.owner == owner && gpa.wrapping_sub(b.gpa) < b.leaf_pages as u64 * 4096 {
+                bound &= b.flags;
+                hit = true;
+            }
+        }
+        if hit {
+            Some(bound)
+        } else {
+            None
+        }
     }
 
     /// A-D1-8: the bound a window id reads as carrying at `gpa` --
@@ -11298,15 +11326,24 @@ impl CapabilitySpace {
         self.narrowed_bound_for(owner, gpa)
     }
 
-    /// A-D1-8: intersect `flags` into the window page's bound --
-    /// demote-only, never widens. A missing entry consumes a ledger
-    /// slot; `false` when the ledger is full and the page has none --
-    /// the caller refuses rather than leave an unrecorded demotion a
-    /// re-widening could escape through.
-    fn narrow_bound_record(&mut self, owner: ObjectHandle, gpa: u64, flags: u64) -> bool {
+    /// A-D1-8: intersect `flags` into the window extent's bound --
+    /// demote-only, never widens. F-CAP2-1: the record is keyed by the
+    /// demoted leaf's extent `(gpa, leaf_pages)`, so two protects
+    /// naming different pages of one leaf intersect the same record
+    /// rather than mint a second entry. A missing entry consumes a
+    /// ledger slot; `false` when the ledger is full and the extent has
+    /// none -- the caller refuses rather than leave an unrecorded
+    /// demotion a re-widening could escape through.
+    fn narrow_bound_record(
+        &mut self,
+        owner: ObjectHandle,
+        gpa: u64,
+        leaf_pages: u32,
+        flags: u64,
+    ) -> bool {
         for slot in self.shared_narrowed.iter_mut() {
             if let Some(b) = slot {
-                if b.owner == owner && b.gpa == gpa {
+                if b.owner == owner && b.gpa == gpa && b.leaf_pages == leaf_pages {
                     b.flags &= flags;
                     return true;
                 }
@@ -11314,7 +11351,12 @@ impl CapabilitySpace {
         }
         for slot in self.shared_narrowed.iter_mut() {
             if slot.is_none() {
-                *slot = Some(SharedNarrowBound { owner, gpa, flags });
+                *slot = Some(SharedNarrowBound {
+                    owner,
+                    gpa,
+                    leaf_pages,
+                    flags,
+                });
                 return true;
             }
         }
@@ -11329,11 +11371,15 @@ impl CapabilitySpace {
     /// page. Bounded by the registry table so a corrupted link can
     /// never spin. F-W5RN-REV-1: the consult is covering-leaf granular
     /// -- `leaf_pages` names the install's covered page count, and every
-    /// bound entry inside `[gpa, gpa + leaf_pages·4096)` intersects the
-    /// result, so a bound recorded at an interior page of a huge/1 GiB
-    /// extent constrains the leaf wholesale (a 4 KiB install covers
-    /// exactly its own page -- the per-page consult collapses back to
-    /// it).
+    /// bound entry whose extent intersects `[gpa, gpa +
+    /// leaf_pages*4096)` folds into the result; F-CAP2-1 keeps the same
+    /// consult working when the bound's own extent starts inside the
+    /// leaf (a sub-extent re-install inside a demoted leaf is consulted
+    /// too), so a bound recorded at an interior page of a huge/1 GiB
+    /// extent constrains the leaf wholesale and a bound recorded for a
+    /// whole leaf constrains any install inside it (a 4 KiB install
+    /// covers exactly its own page -- the per-page consult collapses
+    /// back to it).
     fn sharedframe_effective_bound(&self, sf_id: u64, gpa: u64, leaf_pages: u64) -> u64 {
         let mut bound = crate::syscall::FRAME_MAP_KNOWN_BITS;
         let mut current = Self::slot(&self.shared_frames, sf_id).map(|slot| ObjectHandle {
@@ -11350,15 +11396,20 @@ impl CapabilitySpace {
             let Some(sf) = self.sharedframe_object(h.id) else {
                 break;
             };
-            if let Some(b) = self.narrowed_bound_for(h, gpa) {
-                bound &= b;
-            }
-            // Interior pages of the covered extent consult the same
-            // ledger: an entry at any page inside the leaf constrains
-            // the whole install -- intersecting per covered page and
-            // intersecting the covered entries are the same word.
+            // F-CAP2-1: bounds name their demoted leaf's whole extent,
+            // so the consult is OVERLAP: an entry constrains the
+            // install when its extent intersects any page of the
+            // install's leaf -- a bound recorded for a covering leaf
+            // therefore bounds a sub-extent re-install inside it, and
+            // a bound at an interior page of a huge/1 GiB extent
+            // constrains the leaf wholesale (wrap-safe in both
+            // directions; a 4 KiB install collapses back to the
+            // per-page consult).
             for b in self.shared_narrowed.iter().flatten() {
-                if b.owner == h && b.gpa > gpa && b.gpa - gpa < leaf_pages * 4096 {
+                if b.owner == h
+                    && (b.gpa.wrapping_sub(gpa) < leaf_pages * 4096
+                        || gpa.wrapping_sub(b.gpa) < b.leaf_pages as u64 * 4096)
+                {
                     bound &= b.flags;
                 }
             }
@@ -11589,7 +11640,7 @@ impl CapabilitySpace {
                         ));
                     }
                 }
-                // A-D1-8: the narrowed ceiling lands on this window's
+                // A-D1-8: the narrowed ceilings land on this window's
                 // bound ledger BEFORE any PTE or install record moves --
                 // records-first, and the ledger is what makes the
                 // demotion persist past uninstalls (demote-only: a
@@ -11597,12 +11648,76 @@ impl CapabilitySpace {
                 // never widens it). A full ledger refuses rather than
                 // leave the demotion unrecorded -- the same honest-bound
                 // refusal shape the install walk carries.
-                let recorded =
-                    self.narrow_bound_record(sf_cap.object_handle(), gpa_base, new_flags);
-                if !recorded {
+                // F-CAP2-1: the demote covers every selected leaf
+                // WHOLESALE, so the persisted bounds name each demoted
+                // leaf's extent -- one record per distinct in-scope
+                // leaf (this window's plus every live descendant's),
+                // all keyed under this window's handle so the chain
+                // consult bounds every re-install inside a demoted
+                // extent (descendant installs demote to their own
+                // intersection word, which is the word their bound
+                // records carry). The fresh-record count is checked
+                // before the first write so a short ledger refuses
+                // with the tables untouched.
+                let mut extents: heapless::Vec<(u64, u32, u64), MAX_SHARED_NARROWED_BOUNDS> =
+                    heapless::Vec::new();
+                let mut extents_full = false;
+                for &m in pending.iter() {
+                    match extents
+                        .iter()
+                        .position(|&(g, l, _)| g == m.gpa && l == m.leaf_pages)
+                    {
+                        Some(i) => extents[i].2 &= new_flags,
+                        None => {
+                            if extents.push((m.gpa, m.leaf_pages, new_flags)).is_err() {
+                                extents_full = true;
+                            }
+                        }
+                    }
+                }
+                for h in descendants.iter() {
+                    for m in self.sharedframe_page_installs(h.id, gpa_base) {
+                        let flags = m.map_flags & new_flags;
+                        match extents
+                            .iter()
+                            .position(|&(g, l, _)| g == m.gpa && l == m.leaf_pages)
+                        {
+                            Some(i) => extents[i].2 &= flags,
+                            None => {
+                                if extents.push((m.gpa, m.leaf_pages, flags)).is_err() {
+                                    extents_full = true;
+                                }
+                            }
+                        }
+                    }
+                }
+                let owner = sf_cap.object_handle();
+                let fresh = extents
+                    .iter()
+                    .filter(|&&(g, l, _)| {
+                        !self
+                            .shared_narrowed
+                            .iter()
+                            .flatten()
+                            .any(|b| b.owner == owner && b.gpa == g && b.leaf_pages == l)
+                    })
+                    .count();
+                let free = self
+                    .shared_narrowed
+                    .iter()
+                    .filter(|s| s.is_none())
+                    .count();
+                if extents_full || fresh > free {
                     return Err(VmmError::InvalidMapping(
                         "shared-frame narrowed-bound record capacity reached",
                     ));
+                }
+                for &(g, l, word) in extents.iter() {
+                    if !self.narrow_bound_record(owner, g, l, word) {
+                        return Err(VmmError::InvalidMapping(
+                            "shared-frame narrowed-bound record capacity reached",
+                        ));
+                    }
                 }
             }
 
