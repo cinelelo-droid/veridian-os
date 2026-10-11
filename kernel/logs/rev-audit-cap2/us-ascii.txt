@@ -1,0 +1,21 @@
+US-ASCII scan of authored surfaces (lane rev-audit-cap2)
+======================================================
+kernel/tests/r01a-host/src/r_rev_audit_cap2.rs ASCII
+docs/tracku/reviews/rev-audit-cap2.md ASCII
+kernel/logs/solo-integration/rev-audit-cap2.cmd.txt ASCII
+kernel/logs/rev-audit-cap2/census.txt ASCII
+kernel/logs/rev-audit-cap2/defects-preheal.txt ASCII
+kernel/logs/rev-audit-cap2/heals-live.txt ASCII
+kernel/logs/rev-audit-cap2/ledger.txt ASCII
+kernel/logs/rev-audit-cap2/markers.txt ASCII
+kernel/logs/rev-audit-cap2/merge-identity.txt ASCII
+kernel/logs/rev-audit-cap2/pins-verbatim.txt ASCII
+kernel/logs/rev-audit-cap2/reaim-wave.txt ASCII
+kernel/logs/rev-audit-cap2/skipped-wave.txt ASCII
+kernel/logs/rev-audit-cap2/union.txt ASCII
+kernel/logs/rev-audit-cap2/us-ascii.txt ASCII
+TRACK-U-NATIVE-USERLAND.md authored lines w/ rev-audit-cap2: ASCII
+kernel/tests/r01a-host/src/lib.rs authored lines w/ rev-audit-cap2: ASCII
+.gitignore authored lines w/ rev-audit-cap2: ASCII
+docs/tracku/AUDIT_FINDINGS.md authored lines w/ F-A2R-REV: ASCII
+lib.rs lane comment block: ASCII
