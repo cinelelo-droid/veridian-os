@@ -1,0 +1,33 @@
+=== ioapic::mask( literal surfaces (7) ===
+kernel/src/arch/x86_64/idt.rs:233:                let _ = super::ioapic::mask(u16::from(irq));
+kernel/src/syscall/abi.rs:1413:                        let _ = crate::arch::x86_64::ioapic::mask(entry.irq);
+kernel/src/syscall/abi.rs:1477:            let _ = crate::arch::x86_64::ioapic::mask(bound.irq);
+kernel/src/syscall/mod.rs:3997:                    let _ = crate::arch::x86_64::ioapic::mask(dead_irq);
+kernel/src/syscall/mod.rs:5024:                    let _ = crate::arch::x86_64::ioapic::mask(dead_irq);
+kernel/src/syscall/mod.rs:8543:                    let _ = crate::arch::x86_64::ioapic::mask(dead_irq);
+kernel/src/syscall/mod.rs:8952:                    let _ = crate::arch::x86_64::ioapic::mask(dead_irq);
+
+=== configure_irq_shaped masked-program legs (2) ===
+5083:            if crate::arch::x86_64::ioapic::configure_irq_shaped(
+5228:            if let Err(err) = crate::arch::x86_64::ioapic::configure_irq_shaped(
+
+=== caller reap loops (4) ===
+3991:            for dead_irq in abi::reap_dead_bound_interrupts() {
+5018:            for dead_irq in abi::reap_dead_bound_interrupts() {
+8536:            for dead_irq in abi::reap_dead_bound_interrupts() {
+8945:            for dead_irq in abi::reap_dead_bound_interrupts() {
+
+=== guard contexts ===
+14015:        crate::syscall::unbind_irq_lines_for_claim(*device, claim_gen);
+kernel/src/cap/space.rs:1829:    crate::syscall::drain_pending_irq_deliveries();
+kernel/src/cap/space.rs:15697:    /// bind-time badge (`drain_pending_irq_deliveries`), the P37
+kernel/src/main.rs:2064:        syscall::drain_pending_irq_deliveries();
+kernel/src/sched/scheduler.rs:5827:        crate::syscall::drain_pending_irq_deliveries();
+kernel/src/sched/scheduler.rs:6272:/// inside hardirq a preempted IF=1 holder (`drain_pending_irq_deliveries`,
+kernel/src/syscall/mod.rs:62:    abi::drain_pending_irq_deliveries();
+kernel/src/syscall/mod.rs:9760:/// `abi::drain_pending_irq_deliveries` at syscall/reclaim/idle
+130:        let fmask = 0x47700;
+296:    smp::boot_aps();
+950:    /// `reap_dead_bound_interrupts` treats a recorded dead handler
+1086:/// (`unbind_irq_lines_for_claim`, `reap_dead_bound_interrupts`) drain
+1271:/// idle loops, and `reap_dead_bound_interrupts` -- syscall contexts run
