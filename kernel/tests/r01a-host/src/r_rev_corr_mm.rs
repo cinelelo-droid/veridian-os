@@ -96,7 +96,7 @@ mod r_rev_corr_mm {
     const MERGE_BASE: &str = "6182be9390834327863dc90997de0a155ec4679c";
     /// This lane's records commit; the window diff below is
     /// CORR_MERGE..LANE_HEAD so later base drift stays outside.
-    const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+    const LANE_HEAD: &str = "22c323800efbeb170dda02623ca5bc16ceaf5714";
 
     const TRACK_U: &str = "TRACK-U-NATIVE-USERLAND.md";
     const LIB_RS: &str = "kernel/tests/r01a-host/src/lib.rs";
