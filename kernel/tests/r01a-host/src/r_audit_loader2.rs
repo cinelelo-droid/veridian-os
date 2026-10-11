@@ -353,7 +353,7 @@ mod tests {
             /* Re-aim (merge-w25-audit-sched): base 1_548 -> 1_562 (+14) */ /* Re-aim (merge-rev-corr-u31-rev1): base 1_539 -> 1_548 (+9) */ /* Re-aim (merge-w25-audit-iommu): base 1_532 -> 1_539 (+7) */ /* Re-aim (merge-w25-audit-loader): base 1_524 -> 1_532 (+8 r_rev_corr_lsr_rev1 pin occurrences) */
             "defect-site census drifted"
         );
-        assert_eq!(dir_loc("kernel/src"), 174_942, /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_942 /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_805 -> 174_942 */ -> 174_942 */ "kernel/src total loc");
+        assert_eq!(dir_loc("kernel/src"), 174_942, /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_805 -> 174_942 */ "kernel/src total loc");
         assert_eq!(dir_loc("kernel/src/arch"), 21_661, "kernel/src/arch loc");
     }
 

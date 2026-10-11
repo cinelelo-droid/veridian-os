@@ -1,0 +1,15 @@
+w25-audit-component -- gate command record
+
+BASE f36095297 (wave1-integration tip at fork)
+
+1. cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os CARGO_TARGET_DIR=/tmp/cargo-target-w25-audit-component cargo test --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib r_audit_component
+   -> 20 passed / 10 failed; own-pin failures = 5 armed-RED defect_cmp_* (expected) + 3 artifact/commit-pending
+   -> ambient sibling reds disclosed: r_audit_component_parser lexical_spine_recount + census_re_derived_at_pin_point (stale census literals post-merge)
+
+2. bash tools/check-abi-freeze.sh -> PASS x3 (bound proof @ 2b8d92b20bbd; provenance walk empty; frozen surface identical)
+
+3. rustfmt --edition 2021 kernel/tests/r01a-host/src/r_audit_component.rs -> clean
+
+4. marker scan grep -nE '^(<{7}|>{7}|\|{7})' over window files -> empty
+
+5. US-ASCII: pin/doc/evidence/sidecar all bytes < 0x80 (asserted by added_files_ascii)

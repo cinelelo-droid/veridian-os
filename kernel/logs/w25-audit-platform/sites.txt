@@ -1,0 +1,36 @@
+w25-audit-platform -- defective sites verbatim at pin
+
+F-PLT-1 (M) kernel/src/platform/broker/broker.rs:365 -- deliver_mmio
+  door validates lifecycle + shape + broker-issued non-overlap only;
+  `mmio_windows`/`resources()` never appear in broker.rs (0 hits).
+  Heal: consult the record's declared mmio_windows (and/or phys_deny);
+  refuse undeclared ranges (MmioNotDeclared-class error).
+
+F-PLT-2 (m) kernel/src/platform/broker/broker.rs:447 -- deliver_irq gate:
+      "if device.interrupt_source_synthetic() || device.interrupt_source() != source {"
+  primary-only; declared `irq_sources()` entries never consulted.
+  Heal: accept a non-synthetic irq_sources() entry.
+
+F-PLT-3 (m) kernel/src/platform/broker/broker.rs:588-616 -- revoke_device:
+      self.states[index] = DeviceLifecycle::Revoked;      // :590 commit
+      self.issued_dma[index] = false;                     // :591
+      self.issued_irq[index] = false;                     // :592
+      self.attachment_issued[index] = false;              // :593
+      self.attachment_domain[index] = None;               // :594
+      self.attachment_epoch[index] = match self.attachment_epoch[index].checked_add(1) { // :599 fallible
+      ...                                                 // Err -> early return
+      let mut retained = 0;                               // :606 scrub never reached on Err
+  Heal: compute next_epoch (and scrub) before any field commit.
+
+F-PLT-4 (m) kernel/src/platform/ownership.rs:559 -- rebind unwind:
+      let _ = self.unbind(child_node, child_gen);
+  unbind drops EVERY binding on the child edge; "the child edge is
+  fresh" is a comment, not a gate.
+  Heal: gate on bindings_of(child_node, child_gen).is_empty() or
+  unwind only the inserted entries.
+
+F-PLT-5 (n) kernel/src/platform/broker/broker.rs:648 -- release_provisioned:
+      let _ = self.attachment_epoch[index].checked_add(1).map(|e| {
+  silent discard of epoch overflow where siblings type
+  DeviceCapacityExceeded.
+  Heal: overflow arm not a bare `let _ =`.
