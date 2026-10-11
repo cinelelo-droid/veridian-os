@@ -1,0 +1,31 @@
+w25-audit-cap2 census -- re-derived live at fork feb8f9ce8bfcc39df772abf5f4e8aeb8f960e984
+
+Audit base (wave1-integration tip): feb8f9ce8bfcc39df772abf5f4e8aeb8f960e984
+Branch: audit/w25-cap2 (created at the base above; fork == base)
+
+Scope spine (6 dispatched files, wc -l):
+  kernel/src/cap/cdt.rs               532
+  kernel/src/cap/space.rs           18717
+  kernel/src/cap/untyped.rs           255
+  kernel/src/cap/transfer_policy.rs     9
+  kernel/src/cap/capability.rs        685
+  kernel/src/cap/mod.rs               179
+  SPINE TOTAL                       20377
+
+Cap subtree dir_loc (all 8 .rs files incl. cnode.rs 248 + ipc_test.rs 33):
+  kernel/src/cap                    20658
+
+kernel/src dir_loc (wc_loc per .rs file, text.lines().count()): 175826
+  (dispatch estimate 175_826 -- matches; find -exec cat | wc -l gives
+  175_825 newlines + 1 unterminated tail = 175_826 by the pin's metric)
+
+Live census cells at pin point (post-admit):
+  TRACK-U "| " rows                         1281  (1280 at fork + 1 END row)
+  lib.rs "pub mod " decls                   1495  (1494 at fork + 1 END decl)
+  "fn defect_" sites (r01a-host/src)        1685  (1683 at fork + 2 defect_cap2* fns)
+  kernel/src loc                          175826  (records-only window -- unchanged)
+
+Defect fn census: this pin's two tests are the only "fn defect_" sites it
+adds -- references in comments carry no "fn " prefix; the needle itself is
+assembled via concat!("fn ", "defect_") so the pin file contributes zero
+self-hits.
