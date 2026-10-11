@@ -4150,3 +4150,10 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/rev-audit-mm/**/*.log
 !kernel/logs/rev-audit-mm/**/*.txt
 !kernel/logs/solo-integration/rev-audit-mm.cmd.txt
+# w25-audit-iommu2: lane evidence + sidecar must stay
+# tracked (audit lane; git 2.34.1 needs the
+# unbraced twins -- the brace form does not expand).
+!kernel/logs/w25-audit-iommu2/**/*.{log,txt}
+!kernel/logs/w25-audit-iommu2/**/*.log
+!kernel/logs/w25-audit-iommu2/**/*.txt
+!kernel/logs/solo-integration/w25-audit-iommu2.cmd.txt
