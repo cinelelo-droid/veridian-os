@@ -1160,6 +1160,7 @@ mod r_rev_corr_platform {
         assert!(
             label == "rev-corr-platform"
                 || label == "corr-w25-arch" // Re-aim (integrator, PR #877 merge): corr-w25-arch END row landed after this lane's
+                || label == "rev-audit-arch" // Re-aim (integrator, PR #878 merge): rev-audit-arch END row landed after this lane's
                 || label == "w25-audit-cap2" // Re-aim (integrator, PR #876 merge): w25-audit-cap2 END row landed after this lane's
                 || crate::successor_admits(label),
             "END row is neither this lane's nor a legal successor: {last}"
