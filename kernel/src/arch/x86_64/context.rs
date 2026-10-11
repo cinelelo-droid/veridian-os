@@ -463,6 +463,15 @@ pub unsafe fn xcr0_write(mask: u64) {
 #[inline]
 pub unsafe fn pkru() -> Option<u32> {
     unsafe {
+        // corr-w25-arch (F-ARCH-4): the leaf-7 probe runs only past
+        // the basic max-leaf boundary check `init_fpu` applies above
+        // (:387-388) -- a sub-leaf-7 CPU's query aliases leaf-0's
+        // vendor bytes into ecx (bit 3 is SET on `ntel`) and would
+        // false-positive the PKU-present gate.
+        let max_leaf = core::arch::x86_64::__cpuid(0).eax;
+        if max_leaf < 7 {
+            return None;
+        }
         let res7 = core::arch::x86_64::__cpuid_count(7, 0);
         if res7.ecx & (1 << 3) == 0 {
             return None;
