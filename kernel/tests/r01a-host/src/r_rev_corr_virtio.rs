@@ -691,13 +691,13 @@ mod tests {
     #[test]
     fn census_cells_live_at_tip() {
         let t = read_anchor(TRACKER);
-        assert_eq!(tracker_rows(&t), 1_278, /* Re-aim (integrator, PR #867 merge): fork 1_271 + #865 + #866; Re-aim (integrator, PR #868 merge): +1 corr-cvrev END row; Re-aim (integrator, PR #869 merge): +1 rev-corr-cvrev END row; Re-aim (integrator, PR #870 merge): +1 w25-audit-platform END row; Re-aim (integrator, PR #871 merge): +1 rev-audit-virtio END row; Re-aim (integrator, PR #872 merge): +1 corr-w25-platform END row */ "TRACK-U row census drifted");
+        assert_eq!(tracker_rows(&t), 1_279, /* Re-aim (integrator, PR #867 merge): fork 1_271 + #865 + #866; Re-aim (integrator, PR #868 merge): +1 corr-cvrev END row; Re-aim (integrator, PR #869 merge): +1 rev-corr-cvrev END row; Re-aim (integrator, PR #870 merge): +1 w25-audit-platform END row; Re-aim (integrator, PR #871 merge): +1 rev-audit-virtio END row; Re-aim (integrator, PR #872 merge): +1 corr-w25-platform END row; Re-aim (integrator, PR #873 merge): +1 rev-audit-platform END row */ "TRACK-U row census drifted");
         let l = read_anchor(LIB);
-        assert_eq!(lib_decls(&l), 1_492, /* Re-aim (integrator, PR #867 merge): fork 1_485 + #865 + #866; Re-aim (integrator, PR #868 merge): +1 r_corr_cvrev decl; Re-aim (integrator, PR #869 merge): +1 r_rev_corr_cvrev decl; Re-aim (integrator, PR #870 merge): +1 r_audit_platform decl; Re-aim (integrator, PR #871 merge): +1 r_rev_audit_virtio decl; Re-aim (integrator, PR #872 merge): +1 r_corr_w25_platform decl */ "pub mod decl census drifted");
+        assert_eq!(lib_decls(&l), 1_493, /* Re-aim (integrator, PR #867 merge): fork 1_485 + #865 + #866; Re-aim (integrator, PR #868 merge): +1 r_corr_cvrev decl; Re-aim (integrator, PR #869 merge): +1 r_rev_corr_cvrev decl; Re-aim (integrator, PR #870 merge): +1 r_audit_platform decl; Re-aim (integrator, PR #871 merge): +1 r_rev_audit_virtio decl; Re-aim (integrator, PR #872 merge): +1 r_corr_w25_platform decl; Re-aim (integrator, PR #873 merge): +1 r_rev_audit_platform decl */ "pub mod decl census drifted");
         let mine = read_anchor(SELF_RS).matches("fn defect_").count();
         assert_eq!(mine, 12, "1 defect pin + 1 verify fn + 10 self needles");
         let sites = count_in_dir("kernel/tests/r01a-host/src", "fn defect_");
-        assert_eq!(sites, 1_670 + mine, /* Re-aim (integrator, PR #870 merge): +5 r_audit_platform defect sites; Re-aim (integrator, PR #871 merge): +1 defect_n_avrev1 */ "defect-site census drifted");
+        assert_eq!(sites, 1_671 + mine, /* Re-aim (integrator, PR #870 merge): +5 r_audit_platform defect sites; Re-aim (integrator, PR #871 merge): +1 defect_n_avrev1; Re-aim (integrator, PR #873 merge): +1 defect_n_aprev1 */ "defect-site census drifted");
         assert_eq!(dir_loc("kernel/src"), 175_826, "kernel/src total loc"); /* Re-aim (integrator, PR #872 merge): +62 platform heals */
         assert_eq!(dir_loc("kernel/src/arch"), 21_661, "kernel/src/arch loc");
         assert!(

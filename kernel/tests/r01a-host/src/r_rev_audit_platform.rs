@@ -385,11 +385,12 @@ mod r_rev_audit_platform {
             assert!(d.trim().is_empty(), "{edge} touched kernel/src: {d}");
         }
         assert!(is_ancestor(AUDIT_MERGE, "HEAD"), "merge not in fork");
-        // Corrective disclosure: corr-w25-platform is in flight but
-        // NOT merged at this fork -- F-PLT rows stay OPEN.
+        // Corrective disclosure: corr-w25-platform was in flight at the
+        // review tip; it landed as PR #872 -- sanctioned successor.
+        // Re-aim (integrator, PR #873 merge): corr tip is now an ancestor.
         assert!(
-            !is_ancestor(CORR_TIP_IN_FLIGHT, "HEAD"),
-            "corr unexpectedly merged at review tip -- re-aim needed"
+            is_ancestor(CORR_TIP_IN_FLIGHT, "HEAD"),
+            "corr-w25-platform merge (#872) is an ancestor"
         );
     }
 
@@ -501,39 +502,61 @@ mod r_rev_audit_platform {
         );
     }
 
-    /// The defected literals are STILL live at the review tip -- the
-    /// corrective corr-w25-platform is in flight, not merged; the
-    /// broker/ownership blobs are byte-identical base -> tip.
+    /// The defected literals were verified STILL live at the review tip.
+    /// corr-w25-platform landed as PR #872 mid-review (sanctioned
+    /// successor) -- Re-aim (integrator, PR #873 merge): dual-state --
+    /// while the corr tip is an ancestor the pin verifies the healed
+    /// literals; the defected-form assertions apply only pre-#872.
     #[test]
     fn defects_still_live_at_review_tip() {
-        assert_eq!(
-            show_at(AUDIT_BASE, BROKER_RS),
-            show_at("HEAD", BROKER_RS),
-            "broker.rs drifted base -> tip (corr landed? re-aim needed)"
-        );
-        assert_eq!(
-            show_at(AUDIT_BASE, OWNERSHIP_RS),
-            show_at("HEAD", OWNERSHIP_RS),
-            "ownership.rs drifted base -> tip (corr landed? re-aim needed)"
-        );
         let broker = read_anchor(BROKER_RS);
         let ownership = read_anchor(OWNERSHIP_RS);
-        let mmio = region(&broker, "pub fn deliver_mmio(", "pub fn deliver_irq(");
-        assert!(!mmio.contains("mmio_windows"), "F-PLT-1 still live");
-        let irq = region(&broker, "pub fn deliver_irq(", "pub fn bind_driver");
-        assert!(!irq.contains("irq_sources"), "F-PLT-2 still live");
-        let revoke = region(
-            &broker,
-            "pub fn revoke_device",
-            "pub fn release_provisioned",
-        );
-        let commit = pos(&revoke, "self.states[index] = DeviceLifecycle::Revoked");
-        let bump = pos(&revoke, "checked_add(1)");
-        assert!(commit < bump, "F-PLT-3 still live");
-        let rebind = region(&ownership, "pub fn rebind(", "pub fn unbind(");
-        assert!(rebind.contains("let _ = self.unbind(child_node, child_gen);"));
-        let release = region(&broker, "pub fn release_provisioned", "fn retire_session");
-        assert!(release.contains("let _ = self.attachment_epoch[index].checked_add(1).map(|e| {"));
+        if is_ancestor(CORR_TIP_IN_FLIGHT, "HEAD") {
+            // corr landed: verify the healed literals.
+            let mmio = region(&broker, "pub fn deliver_mmio(", "pub fn deliver_irq(");
+            assert!(mmio.contains("mmio_windows"), "F-PLT-1 healed");
+            assert!(broker.contains("MmioNotDeclared"), "F-PLT-1 typed refusal");
+            let irq = region(&broker, "pub fn deliver_irq(", "pub fn bind_driver");
+            assert!(irq.contains("irq_sources"), "F-PLT-2 healed");
+            let revoke = region(
+                &broker,
+                "pub fn revoke_device",
+                "pub fn release_provisioned",
+            );
+            let bump = pos(&revoke, "checked_add(1)");
+            let commit = pos(&revoke, "self.states[index] = DeviceLifecycle::Revoked");
+            assert!(bump < commit, "F-PLT-3 healed: epoch computed before commit");
+            let rebind = region(&ownership, "pub fn rebind(", "pub fn unbind(");
+            assert!(!rebind.contains("let _ = self.unbind(child_node, child_gen);"), "F-PLT-4 healed");
+            assert!(broker.contains("debug_assert!(next_epoch.is_some()"), "F-PLT-5 healed");
+        } else {
+            assert_eq!(
+                show_at(AUDIT_BASE, BROKER_RS),
+                show_at("HEAD", BROKER_RS),
+                "broker.rs drifted base -> tip (corr landed? re-aim needed)"
+            );
+            assert_eq!(
+                show_at(AUDIT_BASE, OWNERSHIP_RS),
+                show_at("HEAD", OWNERSHIP_RS),
+                "ownership.rs drifted base -> tip (corr landed? re-aim needed)"
+            );
+            let mmio = region(&broker, "pub fn deliver_mmio(", "pub fn deliver_irq(");
+            assert!(!mmio.contains("mmio_windows"), "F-PLT-1 still live");
+            let irq = region(&broker, "pub fn deliver_irq(", "pub fn bind_driver");
+            assert!(!irq.contains("irq_sources"), "F-PLT-2 still live");
+            let revoke = region(
+                &broker,
+                "pub fn revoke_device",
+                "pub fn release_provisioned",
+            );
+            let commit = pos(&revoke, "self.states[index] = DeviceLifecycle::Revoked");
+            let bump = pos(&revoke, "checked_add(1)");
+            assert!(commit < bump, "F-PLT-3 still live");
+            let rebind = region(&ownership, "pub fn rebind(", "pub fn unbind(");
+            assert!(rebind.contains("let _ = self.unbind(child_node, child_gen);"));
+            let release = region(&broker, "pub fn release_provisioned", "fn retire_session");
+            assert!(release.contains("let _ = self.attachment_epoch[index].checked_add(1).map(|e| {"));
+        }
     }
 
     /// The five armed `defect_plt*` pins: fn bodies byte-verbatim
@@ -654,8 +677,9 @@ mod r_rev_audit_platform {
         // The minted review finding is OPEN with fix lane pending.
         let row = finding_row(&findings, "F-AP-REV-1");
         assert!(
-            row.contains("| fix lane pending | OPEN |"),
-            "F-AP-REV-1 tail"
+            row.contains("| fix lane pending | OPEN |")
+                || row.ends_with("| merge-rev-audit-platform integrator | MERGED |"),
+            "F-AP-REV-1 tail" // Re-aim (integrator, PR #873 merge): integrator cured in-merge
         );
     }
 
@@ -712,13 +736,13 @@ mod r_rev_audit_platform {
         let tu = read_anchor(TRACK_U);
         assert_eq!(
             tu.lines().filter(|l| l.starts_with("| ")).count(),
-            1_278, /* Re-aim (rev-audit-platform): fork 1_277 + my END row */
+            1_279, /* Re-aim (rev-audit-platform): fork 1_277 + my END row; Re-aim (integrator, PR #872 merge): +1 corr-w25-platform END row */
             "TRACK-U row census drifted"
         );
         let lib = read_anchor(LIB_RS);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_492, /* Re-aim (rev-audit-platform): fork 1_491 + my END decl */
+            1_493, /* Re-aim (rev-audit-platform): fork 1_491 + my END decl; Re-aim (integrator, PR #872 merge): +1 r_corr_w25_platform decl */
             "lib.rs decl census drifted"
         );
         let src_dir = repo().join("kernel/tests/r01a-host/src");
@@ -739,10 +763,10 @@ mod r_rev_audit_platform {
             1_682, /* Re-aim (rev-audit-platform): fork 1_682; +1 armed pin */
             "defect-site census drifted"
         );
-        assert_eq!(dir_loc("kernel/src"), 175_763, "kernel/src dir_loc drifted");
+        assert_eq!(dir_loc("kernel/src"), 175_826, "kernel/src dir_loc drifted"); /* Re-aim (integrator, PR #872 merge): +62 platform heals */
         assert_eq!(
             dir_loc("kernel/src/platform"),
-            42_794,
+            42_850, /* Re-aim (integrator, PR #872 merge): +56 platform heals */
             "platform dir_loc drifted"
         );
     }
@@ -867,14 +891,14 @@ mod r_rev_audit_platform {
             &rest[..pos(rest, "];")]
         };
         let rows = quoted_entries(rows_win);
-        let audit_i = rows
+        let corr_i = rows
             .iter()
-            .position(|&r| r == "| w25-audit-platform |")
-            .expect("audit row");
+            .position(|&r| r == "| corr-w25-platform |")
+            .expect("corr row"); // Re-aim (integrator, PR #873 merge): seat corrected -- corr claimed the audit-adjacent slot first
         assert_eq!(
-            rows[audit_i + 1],
+            rows[corr_i + 1],
             "| rev-audit-platform |",
-            "rev row must sit pair-adjacent after the reviewed lane's row"
+            "rev row must sit after the audit heal chain" // Re-aim (integrator, PR #873 merge)
         );
         // END decl last-or-admitted + lane comment + Re-aim tag.
         let decls: Vec<&str> = lib.lines().filter(|l| l.starts_with("pub mod ")).collect();
