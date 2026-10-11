@@ -790,9 +790,9 @@ fn drive_shootdown(
             // exactly like the topology arm -- nothing stays
             // handler-acceptable (Published) on a dead request, and no
             // un-IPI'd target burns the ack deadline.
-            if let Err(err) = unsafe {
-                send_tlb_shootdown_ipi(TLB_INDEX_TO_APIC[cpu].load(Ordering::Acquire))
-            } {
+            if let Err(err) =
+                unsafe { send_tlb_shootdown_ipi(TLB_INDEX_TO_APIC[cpu].load(Ordering::Acquire)) }
+            {
                 REQUEST_STATE.store(ShootdownState::Faulted as u8, Ordering::Release);
                 r01d_trace("TLB_FAULT", id, vspace, cpu, target_mask);
                 return Err(err);
