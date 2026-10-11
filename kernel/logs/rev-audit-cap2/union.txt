@@ -1,0 +1,40 @@
+union junction receipts (merge 36f352764)
+==========================================
+
+[P1->merge: pure-add junctions (no '-' lines outside replaced literals)]
+-- .gitignore: '-' lines:
+0
+-- TRACK-U-NATIVE-USERLAND.md: '-' lines:
+0
+-- docs/tracku/AUDIT_FINDINGS.md: '-' lines:
+0
+-- kernel/tests/r01a-host/src/lib.rs: '-' lines:
+0
+
+[P2->merge: lane-authored records byte-identical?]
+docs/tracku/AUDIT_CAP2.md lane=0543f6b5b3bc4a89 merge=0543f6b5b3bc4a89 IDENTICAL
+kernel/logs/solo-integration/w25-audit-cap2.cmd.txt lane=d2aba5362798b128 merge=d2aba5362798b128 IDENTICAL
+kernel/logs/w25-audit-cap2/census.txt lane=6c5a453580c8443a merge=6c5a453580c8443a IDENTICAL
+kernel/logs/w25-audit-cap2/sites.txt lane=f96c96ce0d96b099 merge=f96c96ce0d96b099 IDENTICAL
+kernel/logs/w25-audit-cap2/suite.log lane=df94edf9692f34e2 merge=df94edf9692f34e2 IDENTICAL
+
+[r_audit_cap2.rs P2->merge = integrator re-aim only (classified)]
+11
+
+[line-set drops both directions on junctions]
+-- .gitignore P1->merge dropped:
+0
+-- .gitignore P2->merge dropped:
+0
+-- TRACK-U-NATIVE-USERLAND.md P1->merge dropped:
+0
+-- TRACK-U-NATIVE-USERLAND.md P2->merge dropped:
+0
+-- kernel/tests/r01a-host/src/lib.rs P1->merge dropped:
+0
+-- kernel/tests/r01a-host/src/lib.rs P2->merge dropped:
+0
+-- docs/tracku/AUDIT_FINDINGS.md P1->merge dropped:
+0
+-- docs/tracku/AUDIT_FINDINGS.md P2->merge dropped:
+0
