@@ -31722,3 +31722,18 @@ pub mod r_rev_corr_platform;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (w25-audit-arch): this lane's END decl */
 pub mod r_audit_arch;
+// Lane corr-w25-syscall-boundary: corrective leg healing
+// F-SB2-1 + F-SB2-4 + F-SB2-3 (w25-audit-syscall-boundary2 OPEN
+// findings; F-SB2-2 stays OPEN for its own phase) on
+// kernel/src/syscall/abi.rs only -- reap same_entry gains
+// `entry.msi == bound.msi` + the Option-mapped handler
+// (cdt_node, cdt_gen) edge tuple; both vector frees gate on
+// the release verdict; ORPHANED_MSI_ROUTES docs name the
+// thread-side evict sweep. Review doc
+// docs/tracku/CORR_W25_SYSCALL_BOUNDARY.md; sidecar
+// kernel/logs/solo-integration/corr-syscall-boundary.cmd.txt;
+// evidence kernel/logs/corr-w25-syscall-boundary/; TRACK-U +1
+// END row | corr-w25-syscall-boundary |. Decl at END -- every
+// prior END-reaching reader carries the successor_admits hatch.
+/* Re-aim (corr-w25-syscall-boundary): this lane's END decl */
+pub mod r_corr_w25_syscall_boundary;
