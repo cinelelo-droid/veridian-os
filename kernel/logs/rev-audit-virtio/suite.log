@@ -9226,7 +9226,7 @@ warning: function `defect_M_w25enf_rev1_census_misbucket` should have a snake ca
     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: convert the identifier to snake case: `defect_m_w25enf_rev1_census_misbucket`
 
 warning: `r01a-host-invariants` (lib test) generated 1163 warnings (5 duplicates) (run `cargo fix --lib -p r01a-host-invariants --tests` to apply 221 suggestions)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 34.21s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 22.96s
      Running unittests src/lib.rs (/home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/target/debug/deps/r01a_host_invariants-81451e8bb74b7de2)
 
 running 17 tests
@@ -9234,14 +9234,14 @@ test r_rev_audit_virtio::r_rev_audit_virtio::f_cv_rev_1_confirmed_healed ... ok
 test r_rev_audit_virtio::r_rev_audit_virtio::heals_live_at_tip ... ok
 test r_rev_audit_virtio::r_rev_audit_virtio::defect_n_avrev1_teardown_cite_window_short ... FAILED
 test r_rev_audit_virtio::r_rev_audit_virtio::ledger_rows_canonical ... ok
-test r_rev_audit_virtio::r_rev_audit_virtio::findings_real_at_audit_base ... ok
 test r_rev_audit_virtio::r_rev_audit_virtio::merge_identity_and_window ... ok
+test r_rev_audit_virtio::r_rev_audit_virtio::findings_real_at_audit_base ... ok
 test r_rev_audit_virtio::r_rev_audit_virtio::tracku_end_chronology ... ok
 test r_rev_audit_virtio::r_rev_audit_virtio::rev_audit_bookkeeping_and_ascii ... ok
 test r_rev_audit_virtio::r_rev_audit_virtio::vio_pins_verbatim_and_green ... ok
-test r_rev_audit_virtio::r_rev_audit_virtio::window_diff_is_records_only ... FAILED
-test r_rev_audit_virtio::r_rev_audit_virtio::census_cells_live ... ok
+test r_rev_audit_virtio::r_rev_audit_virtio::window_diff_is_records_only ... ok
 test r_rev_audit_virtio::r_rev_audit_virtio::markers_clean_window ... ok
+test r_rev_audit_virtio::r_rev_audit_virtio::census_cells_live ... ok
 test r_rev_audit_virtio::r_rev_audit_virtio::union_honesty_junctions ... ok
 test r_rev_audit_virtio::r_rev_audit_virtio::ambient_cells_attributed ... ok
 test r_rev_audit_virtio::r_rev_audit_virtio::census_cells_at_audit_merge ... ok
@@ -9252,22 +9252,14 @@ failures:
 
 ---- r_rev_audit_virtio::r_rev_audit_virtio::defect_n_avrev1_teardown_cite_window_short stdout ----
 
-thread 'r_rev_audit_virtio::r_rev_audit_virtio::defect_n_avrev1_teardown_cite_window_short' (43729) panicked at src/r_rev_audit_virtio.rs:1047:13:
+thread 'r_rev_audit_virtio::r_rev_audit_virtio::defect_n_avrev1_teardown_cite_window_short' (57656) panicked at src/r_rev_audit_virtio.rs:1105:13:
 teardown cite handoff.rs:668-677 still misses the quoted `entry.armed_queue_idx = 0` write (base :678) -- F-AV-REV-1 stands
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
-
----- r_rev_audit_virtio::r_rev_audit_virtio::window_diff_is_records_only stdout ----
-
-thread 'r_rev_audit_virtio::r_rev_audit_virtio::window_diff_is_records_only' (43816) panicked at src/r_rev_audit_virtio.rs:863:9:
-assertion `left != right` failed: freeze LANE_HEAD after the records commit
-  left: "PENDING-RECORDS-COMMIT"
- right: "PENDING-RECORDS-COMMIT"
 
 
 failures:
     r_rev_audit_virtio::r_rev_audit_virtio::defect_n_avrev1_teardown_cite_window_short
-    r_rev_audit_virtio::r_rev_audit_virtio::window_diff_is_records_only
 
-test result: FAILED. 15 passed; 2 failed; 0 ignored; 0 measured; 15680 filtered out; finished in 29.51s
+test result: FAILED. 16 passed; 1 failed; 0 ignored; 0 measured; 15680 filtered out; finished in 24.07s
 
 error: test failed, to rerun pass `--lib`
