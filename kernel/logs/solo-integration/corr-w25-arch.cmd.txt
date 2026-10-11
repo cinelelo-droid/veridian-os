@@ -1,47 +1,51 @@
-corr-w25-arch command record -- verbatim gate tails
+# corr-w25-arch sidecar -- gate command tails (verbatim).
+# TIMESTAMP: 2026-10-11T13:35Z  RUNNER: Devin session (corr lane)
+# Worktree: /home/ubuntu/repos/veridian-os
+# Branch: corr/w25-arch ; BASE/fork: wave1-integration tip b3ecdc7b8
+# Records commit (LANE_HEAD): b568cc506 ; freeze+re-aim: ca4f16727 ;
+# evidence: 6981e7638 ; pin honesty fix + final suite: ce33b9c8b
+# SCOPE: kernel/src/arch/x86_64 heals (vmx/vmxrun/smp/context/
+# hpet_temp_enable) + records surfaces only.
 
-(1) own pin suite:
-    cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
-      cargo test --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml \
-      --lib r_corr_w25_arch
-    -> 8/8 GREEN at lane head (pre-evidence run 7/8, corr_bookkeeping red on
-       absent sidecar -- resolved by this commit).
-    tail: kernel/logs/corr-w25-arch/suite.txt
+== own pin suite ==
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os cargo test --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib r_corr_w25_arch
+-> kernel/logs/corr-w25-arch/suite.txt : 8/8 GREEN at lane head
+   (final run recorded post-evidence-commit).
 
-(2) defect-pin flips:
-    cargo test --lib defect_arch
-    -> defect_arch1..5 all GREEN via real healed literals (never weakened;
-       fn bodies byte-verbatim vs LANE_FORK blob, asserted by
-       frozen_surfaces_verbatim).
-    tail: kernel/logs/corr-w25-arch/defect-flip.txt
+== audit pin (defect flips) ==
+$ cargo test --lib defect_arch   (+ full --lib r_audit_arch filter)
+-> kernel/logs/corr-w25-arch/defect-flip.txt : defect_arch1..5
+   GREEN via real healed literals; defect fn bodies byte-verbatim
+   vs the LANE_FORK blob (asserted by frozen_surfaces_verbatim);
+   r_audit_arch suite 14/14 green post-heal incl. the re-aimed
+   verbatim + census record cells.
 
-(3) paired audit suite:
-    cargo test --lib r_audit_arch
-    -> 14/14 GREEN post-heal (all five defect pins + re-aimed
-       verbatim/census record cells).
+== ABI freeze ==
+$ bash tools/check-abi-freeze.sh
+-> kernel/logs/corr-w25-arch/abi-freeze.txt : PASS (amendment-
+   covered drift; frozen surface identical to committed manifest).
 
-(4) abi-freeze:
-    bash tools/check-abi-freeze.sh
-    -> PASS (frozen surface identical; all manifest-touching
-       transitions amendment-covered).
-    tail: kernel/logs/corr-w25-arch/abi-freeze.txt
+== format + markers + ASCII ==
+$ rustfmt --edition 2021 kernel/tests/r01a-host/src/r_corr_w25_arch.rs
+   --check -> clean
+marker scan on authored surfaces -> clean (pre-existing TRACK-U
+   corpus rows carry marker-shaped literals; this lane's row clean)
+US-ASCII: whole-file clean on r_corr_w25_arch.rs / CORR_W25_ARCH.md
+   / AUDIT_ARCH.md / corr-w25-arch.cmd.txt; line-level ascii on the
+   five flipped F-ARCH ledger rows, the TRACK-U END row, the lib.rs
+   corr lines.
+-> kernel/logs/corr-w25-arch/fmt.txt
 
-(5) fmt + marker scan + US-ASCII:
-    rustfmt --edition 2021 --check kernel/tests/r01a-host/src/r_corr_w25_arch.rs -> clean
-    marker scan on authored surfaces -> clean
-    whole-file ASCII clean on r_corr_w25_arch.rs / CORR_W25_ARCH.md /
-    AUDIT_ARCH.md; line-level ascii on ledger F-ARCH rows, TRACK-U
-    added row, lib.rs corr lines.
-    tail: kernel/logs/corr-w25-arch/fmt.txt
+== kernel compile ==
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+-> exit 0 (Finished dev profile; only pre-existing vendored-core
+   future-incompat notices).
 
-(6) kernel build sanity:
-    cargo check -p veridian-kernel --target x86_64-unknown-none
-    -> exit 0 (Finished dev profile; only pre-existing future-incompat
-       warnings on vendored core).
-
-Lane window: LANE_FORK=b3ecdc7b8 (wave1-integration tip, PR #875
-merge), LANE_HEAD=b568cc506 (content commit); freeze commit
-ca4f16727 carries the LANE_HEAD const + the sanctioned
-Re-aim (corr-w25-arch) edits in r_audit_arch.rs (healed-site
-verbatim re-anchor + live census record cells). This commit adds
-the gate evidence + this sidecar above LANE_HEAD.
+== full lib run ==
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os cargo test --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+-> sibling-pin live-census cells asserting pre-heal counts
+   (kernel/src dir_loc 175_826, arch 21_661, TRACK-U rows 1_281,
+   decls 1_495) read head-red under this lane's +64 heal lines and
+   +1/+1 admits -- the ambient class the integrator re-aims at
+   merge per lane convention; this lane's own cells and the paired
+   audit pin's re-aimed cells are green.
