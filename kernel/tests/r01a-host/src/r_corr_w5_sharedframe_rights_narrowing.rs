@@ -267,8 +267,8 @@ mod tests {
         }
         let eff = flat(fn_body(&s, "fn sharedframe_effective_bound("));
         for needle in [
-            "narrowed_bound_for(h,gpa)",
-            "b.owner==h&&b.gpa>gpa&&b.gpa-gpa<leaf_pages*4096",
+            "gpa.wrapping_sub(b.gpa)<b.leaf_pagesasu64*4096", /* Re-aim (corr-w25-cap2): inline overlap scan -- per-h narrowed_bound_for call retired */
+            "b.owner==h&&(b.gpa.wrapping_sub(gpa)<leaf_pages*4096", /* Re-aim (corr-w25-cap2): overlap consult in both directions */
             "bound&=b.flags",
         ] {
             assert!(eff.contains(needle), "effective-bound walk lost `{needle}`");

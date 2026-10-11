@@ -972,7 +972,7 @@ mod tests {
             175_684, /* fork 175_459 + 225 heal legs */
             "kernel/src total loc"
         );
-        assert_eq!(dir_loc("kernel/src/arch"), 21_661, "kernel/src/arch loc");
+        assert_eq!(dir_loc("kernel/src/arch"), 21_725, "kernel/src/arch loc") /* Re-aim (integrator, PR #877 merge): +64 arch heals */;
     }
 
     // === Lane bookkeeping: TRACK-U END row, lib.rs x3

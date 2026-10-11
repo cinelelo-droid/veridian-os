@@ -657,12 +657,12 @@ mod tests {
             .count();
         // Re-aim (integrator, PR #877 merge): +1 w25-audit-cap2 END row
     // landed between this lane's fork and its merge.
-    assert_eq!(rows, 1_284, "TRACK-U row census drifted"); /* Re-aim (corr-w25-arch): +1 this lane's END row */
+    assert_eq!(rows, 1_285, "TRACK-U row census drifted"); /* Re-aim (corr-w25-arch): +1 this lane's END row */
         let decls = read_anchor(LIB_RS)
             .lines()
             .filter(|l| l.starts_with("pub mod "))
             .count();
-        assert_eq!(decls, 1_498, "lib.rs decl census drifted"); /* Re-aim (corr-w25-arch): +1 r_corr_w25_arch END decl; Re-aim (integrator, PR #877 merge): +1 r_audit_cap2 decl; Re-aim (integrator, PR #878 merge): +1 rev-audit-arch decl */
+        assert_eq!(decls, 1_499, "lib.rs decl census drifted"); /* Re-aim (corr-w25-arch): +1 r_corr_w25_arch END decl; Re-aim (integrator, PR #877 merge): +1 r_audit_cap2 decl; Re-aim (integrator, PR #878 merge): +1 rev-audit-arch decl */
         let mut sites = 0usize;
         let mut stack = vec![anchor_path("kernel/tests/r01a-host/src")];
         while let Some(d) = stack.pop() {
@@ -682,7 +682,7 @@ mod tests {
             .matches(concat!("fn ", "defect_"))
             .count();
         assert_eq!(sites, 1_691 + mine, "defect-site census drifted"); /* Re-aim (corr-w25-arch): live 1_688 at lane head -- the needle is built indirectly so this pin adds zero occurrences; Re-aim (integrator, PR #877 merge): +2 defect_cap2* sites */
-        assert_eq!(dir_loc("kernel/src"), 175_890, "kernel/src dir_loc drifted");
+        assert_eq!(dir_loc("kernel/src"), 176_005, "kernel/src dir_loc drifted");
         /* Re-aim (corr-w25-arch): live 175_890 at lane head (+64 heals) */
         assert_eq!(
             dir_loc("kernel/src/arch"),

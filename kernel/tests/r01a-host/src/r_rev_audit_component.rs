@@ -652,7 +652,7 @@ mod tests {
         let sites = count_in_dir("kernel/tests/r01a-host/src", "fn defect_");
         assert_eq!(sites, 1_644 + mine, "defect-site census drifted");
         assert_eq!(dir_loc("kernel/src"), 175_459, "kernel/src total loc");
-        assert_eq!(dir_loc("kernel/src/arch"), 21_661, "kernel/src/arch loc");
+        assert_eq!(dir_loc("kernel/src/arch"), 21_725, "kernel/src/arch loc") /* Re-aim (integrator, PR #877 merge): +64 arch heals */;
         assert!(
             t.lines()
                 .last()
