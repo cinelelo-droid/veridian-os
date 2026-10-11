@@ -3942,3 +3942,11 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/rev-corr-sched-nits/**/*.log
 !kernel/logs/rev-corr-sched-nits/**/*.txt
 !kernel/logs/solo-integration/rev-corr-sched-nits.cmd.txt
+
+# w25-audit-virtio: lane evidence + sidecar must stay
+# tracked (audit lane; git 2.34.1 needs the
+# unbraced twins -- the brace form does not expand).
+!kernel/logs/w25-audit-virtio/**/*.{log,txt}
+!kernel/logs/w25-audit-virtio/**/*.log
+!kernel/logs/w25-audit-virtio/**/*.txt
+!kernel/logs/solo-integration/audit-virtio.cmd.txt
