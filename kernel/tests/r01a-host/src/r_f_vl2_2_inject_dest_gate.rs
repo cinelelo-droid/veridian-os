@@ -126,12 +126,15 @@ mod tests {
     /// `pending_vector`/`pending_dest`. This is NOT a run execution;
     /// it models one completed delivery epoch so the next commit sees
     /// post-delivery latch state. Every precondition is asserted before
-    /// any mutation: the single known vector must sit on every
-    /// populated slot's staged head with no tail elements (no extra
-    /// FIFO), the Vm latch must carry that same vector with NO latched
-    /// destination, and `hint` names the surviving `inject_dest` the
-    /// caller expects (the preserve/threshold callers pass the kicked
-    /// slot the <32 commit must not have eaten).
+    /// any mutation -- literally: Vm latch cells first (same vector
+    /// pending, NO latched destination, `hint` naming the surviving
+    /// `inject_dest` the caller expects -- the preserve/threshold
+    /// callers pass the kicked slot the <32 commit must not have
+    /// eaten), then a FIRST pass asserting every populated slot's
+    /// staged head carries the delivered vector with an empty tail
+    /// (single known vector, no extra FIFO), and only then a SECOND
+    /// pass clearing them all. Nothing is cleared until every
+    /// precondition on every cell has been checked.
     fn modeled_consume(space: &mut CapabilitySpace, vm_id: u64, expected: u8, hint: Option<usize>) {
         let vcpu_ids: Vec<u64> = {
             let vm = space.vm_object(vm_id).expect("vm");
@@ -155,8 +158,11 @@ mod tests {
             !vcpu_ids.is_empty(),
             "modeled consume needs populated vcpus"
         );
+        // Assert pass: every populated slot's staged head must carry
+        // the delivered vector and its tail must be empty BEFORE any
+        // cell is cleared.
         for vcpu_id in &vcpu_ids {
-            let vcpu = space.vcpu_object_mut(*vcpu_id).expect("vcpu");
+            let vcpu = space.vcpu_object(*vcpu_id).expect("vcpu");
             assert_eq!(
                 vcpu.staged_inject,
                 Some(expected),
@@ -166,6 +172,12 @@ mod tests {
                 vcpu.staged_inject_tail.is_empty(),
                 "modeled consume precondition: no tail elements (single known vector)"
             );
+        }
+        // Mutation pass: clear the cells the ModelOnly run arm clears
+        // (staged head + tail on the delivering vcpu -- here every
+        // slot delivered -- plus the Vm pending cells).
+        for vcpu_id in &vcpu_ids {
+            let vcpu = space.vcpu_object_mut(*vcpu_id).expect("vcpu");
             vcpu.staged_inject = None;
             vcpu.staged_inject_tail.clear();
         }

@@ -5,9 +5,14 @@ Frozen refs (immutable):
   CONTENT = 9c2c9f327e115ad4d35f3c700481dc27811e4d75  (first delivery, parent-frozen)
   R1      = a607a5bafc7a2cfe57146af50db3f04f0d09da26  (r1 review head: 2-vCPU
             fanout witnesses + modeled-consume seam + literal receipts)
-  R2      = see git log -1 of this file's commit (r1.5: modeled_consume
+  R2      = 85994fbf030b0f4357a5abff86193e521f3659c7  (r1.5: modeled_consume
             asserts pending_vector/pending_dest/inject_dest preconditions
             before any mutation; sidecar env lines are literal exports)
+  R3      = see git log -1 of this file's commit (r1.75: modeled_consume
+            split into assert-all-then-clear-all -- the 'every
+            precondition before any mutation' claim is now literal;
+            sidecar negative loop rewritten as literal shell with
+            panic lines from the R3-pin rerun on BASE)
   current target tip at r1 time = 185e6acc2e4860c6407f970b102a93cb3b8fed83
     (a31b80b39..185e6acc2 delta = kernel/src/sched/scheduler.rs ONLY;
      vm.rs/cap/space.rs byte-identical -- frozen BASE stays valid)
@@ -68,20 +73,34 @@ committed/pushed, no #[ignore], no weakened asserts):
 
   cargo test --manifest-path /tmp/vl2-neg/kernel/tests/r01a-host/Cargo.toml \
     --lib r_f_vl2_2_inject_dest_gate        (whole-filter run:
-    7 failed incl. TEST_LOCK poison cascades -- see per-test results)
-  per-test fresh process (precise verdicts; the shared
+    2 passed/5 failed incl. TEST_LOCK poison cascades after the first
+    panic -- see per-test results for precise verdicts)
+  per-test fresh process (literal loop as run; the shared
   HARNESS_TEST_LOCK poisons all tests after one panic otherwise):
-  BIN=$(ls -t /tmp/vl2-neg-target/debug/deps/r01a_host_invariants-* | grep -v '\.d$' | head -1)
-  for each test t: $BIN r_f_vl2_2_inject_dest_gate::tests::$t --exact --test-threads=1
+  export RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/tmp/vl2-neg \
+    CARGO_TARGET_DIR=/tmp/vl2-neg-target
+  for t in f_vl2_2_exception_commit_preserves_designation_then_delivers \
+           f_vl2_2_directed_commit_consumes_designation \
+           f_vl2_2_undesignated_commit_stays_broadcast \
+           f_vl2_2_occupied_refusal_preserves_surviving_hint \
+           f_vl2_2_threshold_31_preserves_32_consumes \
+           f_vl2_2_demotable_exception_keeps_latched_dest \
+           f_vl2_2_consume_gated_on_deliverable_class; do
+    cargo test --manifest-path /tmp/vl2-neg/kernel/tests/r01a-host/Cargo.toml \
+      --lib "r_f_vl2_2_inject_dest_gate::tests::$t" -- --exact
+  done
+  Results (R3 pin copied on BASE; panic lines are the R3 file's,
+  superseding the r0-pin's :176/:270/:302 historical lines):
     f_vl2_2_exception_commit_preserves_designation_then_delivers: FAILED
-      (panicked :176 -- <32 commit staged pending_dest=Some(1): the
-      unconditional take consumed the designation)
+      (panicked at src/r_f_vl2_2_inject_dest_gate.rs:218:9 -- <32
+      commit staged pending_dest=Some(1): the unconditional take
+      consumed the designation)
     f_vl2_2_occupied_refusal_preserves_surviving_hint:             FAILED
-      (:270 -- hint eaten at the first <32 commit, not the refusal)
+      (:322:9 -- hint eaten at the first <32 commit, not the refusal)
     f_vl2_2_threshold_31_preserves_32_consumes:                    FAILED
-      (:302 -- 31 consumes the hint on base)
+      (:354:9 -- 31 consumes the hint on base)
     f_vl2_2_consume_gated_on_deliverable_class:                    FAILED
-      (gate absent on base)
+      (:432:9 -- gate absent on base)
     f_vl2_2_directed_commit_consumes_designation:                  ok  (control)
     f_vl2_2_undesignated_commit_stays_broadcast:                   ok  (control)
     f_vl2_2_demotable_exception_keeps_latched_dest:                ok  (control)
