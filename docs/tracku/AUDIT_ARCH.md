@@ -3,7 +3,7 @@
 Lane `w25-audit-arch`, branch `audit/w25-arch`, fork `0fb12701d`
 (`wave1-integration` tip at fork; `origin/wave1-integration` and
 `origin/wave1/integration` identical). Audited subtree:
-`kernel/src/arch/` -- 21_661 loc across 23 `.rs` files at the fused
+`kernel/src/arch/` -- 21_661 loc across 25 `.rs` files at the fused <!-- Re-aim (merge-rev-audit-arch integrator) -->
 tip (x86_64 platform internals: vmx/svm entry arms, idt, lapic,
 paging-adjacent EPT/NPT tables, cpu init, syscall entry asm-adjacent
 code). Record-only: the lane's window commits zero `kernel/src`
@@ -60,7 +60,7 @@ documented invariants.
 
 ### F-ARCH-1 (m) -- vpid_alloc saturates into a live alias
 
-`kernel/src/arch/x86_64/vmx.rs:443-447`:
+`kernel/src/arch/x86_64/vmx.rs:443-448`: <!-- Re-aim (merge-rev-audit-arch integrator) -->
 
 ```rust
 static NEXT_VPID: AtomicU64 = AtomicU64::new(0);
@@ -165,7 +165,7 @@ let _ = timer_cfgs.push(0);                  // timer_cfgs: Vec<u64, 32>
 discards the push Result on every MMIO write; the constructor loops
 `for _ in 0..timer_count` discarding each `push(0)`. A protocol run
 issuing more than 8 writes, or a `timer_count > 32`, drops tail
-entries silently -- `store_trace()` (:341, consumed by the
+entries silently -- `store_trace()` (:340, consumed by the <!-- Re-aim (merge-rev-audit-arch integrator) -->
 sequence-verifier tests at :802-808) then reports a shortened
 write sequence and `timer_cfgs.get(idx)` falls back to `0`. The
 model's own bound makes the discard a fidelity hole rather than a
