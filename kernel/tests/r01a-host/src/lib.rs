@@ -12821,6 +12821,7 @@ pub fn successor_admits(label: &str) -> bool {
 
         "r_w25_aio", /* Re-aim (w25-aio): this lane's pin mod admitted sorted */
         "r_w25_audit_boot_handoff2", /* Re-aim (w25-audit-boot-handoff2): this lane's pin mod admitted sorted */
+        "r_w25_audit_guestctl", /* Re-aim (w25-audit-guestctl): this lane's pin mod admitted sorted */
         "r_w25_audit_vm_lifecycle2", /* Re-aim (w25-audit-vm-lifecycle2): this lane's pin mod admitted sorted */
         "r_w25_blk_write_path", /* Re-aim (w25-blk-write-path): this lane's pin mod admitted sorted */
         "r_w25_bpf", /* Re-aim (w25-bpf): this lane's pin mod admitted sorted */
@@ -13996,6 +13997,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-audit-cap2 |", /* Re-aim (rev-audit-cap2): review ledger row admitted post-chain at the chain segment end (rev-corr-cap2 not yet landed -- END seat) */
         "| rev-corr-cap2 |", /* Re-aim (rev-corr-cap2): corr-review ledger row admitted post-chain at the cap2-chain segment end */
         "| w25-audit-capspace |", /* Re-aim (w25-audit-capspace): this lane's ledger row admitted sorted */
+        "| w25-audit-guestctl |", /* Re-aim (w25-audit-guestctl): this lane's ledger row admitted sorted */
         "| w25-audit-iommu2 |", /* Re-aim (w25-audit-iommu2): this lane's ledger row admitted sorted */
         "| w25-audit-loader |", /* Re-aim (w25-audit-loader): this lane's ledger row admitted sorted */
         "| w25-audit-mega2 |", /* Re-aim (w25-audit-mega2): this lane's ledger row admitted sorted */
@@ -32024,3 +32026,16 @@ pub mod r_w25_audit_vm_lifecycle2;
 // reader carries the successor_admits hatch.
 /* Re-aim (w25-intx-latemask-records): this lane's END decl */
 pub mod r_w25_intx_latemask_records;
+
+// w25-audit-guestctl -- record-only hostile deep static audit of
+// kernel/src/syscall/ (5 files / 12_400 loc; RETARGETED from the
+// absent kernel/src/guest_control/ per disclosed retarget) at
+// wave1-integration tip 4c6f8e7aa, minting F-GC-1..2
+// (0c/0M/1m/1n): records docs/tracku/AUDIT_GUESTCTL.md +
+// kernel/logs/w25-audit-guestctl/; sidecar
+// kernel/logs/solo-integration/w25-audit-guestctl.cmd.txt; TRACK-U
+// +1 END row | w25-audit-guestctl | seated sorted in ROWS. Decl at
+// END -- every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (w25-audit-guestctl): this lane's END decl */
+pub mod r_w25_audit_guestctl;

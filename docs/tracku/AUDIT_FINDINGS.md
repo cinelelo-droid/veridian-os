@@ -1055,3 +1055,8 @@ Clean-records note: no new findings minted. Merge identity byte-clean -- two-par
 | ID | Sev | Finding | Site | Fix lane | Status |
 |----|-----|---------|------|----------|--------|
 | F-IRQ-11 | m | post-reap caller-side `ioapic::mask` legs run OUTSIDE `CAP_SPACE` and OUTSIDE `BOUND_INTERRUPTS` on 5 unscoped sites (drain dead-notif leg `if evicted` block + 4 door caller reap loops): evict->rebind->ACK-unmask lets the stale mask land on a live re-minted binding -- silent delivery loss until the next ACK; drain leg BSP-reachable today via IF=1 reclaim/idle preemption, the 4 door legs SMP-only; `unbind_irq_lines_for_claim` excluded (mask inside the caller's CAP hold, CAP-serialized) | kernel/src/syscall/abi.rs:1413 + kernel/src/syscall/mod.rs:3997,5024,8543,8952 | fix lane pending | OPEN |
+
+### w25-audit-guestctl findings
+
+| F-GC-1 | n | `PENDING_AFTER_SET` r01b3 trace event emitted TWICE per delivered SYS_SEND -- two adjacent identical `r01b3_trace::event` calls under `#[cfg(feature = "r01b-runtime-ipc")]`; trace consumers replay a phantom duplicate pending-set | kernel/src/syscall/mod.rs:1030-1040 | fix lane pending | OPEN |
+| F-GC-2 | m | IoPort revocation never disarms a live IOPB: `recompute_ioport_ranges` rewrites `allowed_io_ranges` under CAP_SPACE but the only `reset_io_ports()` disarm lives in the context-switch rebuild -- a revoked grant stays hardware-enabled until the victim's next switch (self-revoke until yield; remote-cpu victim for its inter-switch window) | kernel/src/syscall/mod.rs:9087-9108 + kernel/src/sched/scheduler.rs:2461-2467 + kernel/src/arch/x86_64/tss.rs:122-138 | fix lane pending | OPEN |
