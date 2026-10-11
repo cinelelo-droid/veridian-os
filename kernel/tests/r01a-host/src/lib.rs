@@ -11628,6 +11628,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_arch_audit1",
         "r_audit_acpi_firmware", /* Re-aim (w25-audit-acpi-firmware): this lane's pin mod admitted sorted */
         "r_audit_cap_lifecycle", /* Re-aim (w25-audit-cap-lifecycle): this lane's pin mod admitted sorted */
+        "r_audit_cap2", /* Re-aim (w25-audit-cap2): this lane's pin mod admitted sorted */
         "r_audit_capspace", /* Re-aim (w25-audit-capspace): this lane's pin mod admitted sorted */
         "r_audit_component", /* Re-aim (w25-audit-component): this lane's pin mod admitted sorted */
         "r_audit_component_parser", /* Re-aim (w25-audit-component-parser): this lane's pin mod admitted sorted */
@@ -13960,6 +13961,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-arch-diag |", /* Re-aim (w25-arch-diag): this lane's ledger row admitted sorted */
         "| w25-aio |", /* Re-aim (w25-aio): this lane's ledger row admitted sorted */
         "| w25-aio-rev |", /* Re-aim (rev-w25-aio): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-audit-cap2 |", /* Re-aim (w25-audit-cap2): this lane's ledger row admitted sorted */
         "| w25-audit-capspace |", /* Re-aim (w25-audit-capspace): this lane's ledger row admitted sorted */
         "| w25-audit-loader |", /* Re-aim (w25-audit-loader): this lane's ledger row admitted sorted */
         "| w25-audit-mega2 |", /* Re-aim (w25-audit-mega2): this lane's ledger row admitted sorted */
@@ -31703,3 +31705,7 @@ pub mod r_rev_audit_platform;
 // carries the successor_admits hatch.
 /* Re-aim (rev-corr-platform): this lane's END decl */
 pub mod r_rev_corr_platform;
+// +1 END row | w25-audit-cap2 | seated sorted in ROWS. Decl at END --
+// every prior END-reaching reader carries the successor_admits hatch.
+/* Re-aim (w25-audit-cap2): this lane's END decl */
+pub mod r_audit_cap2;

@@ -1,0 +1,76 @@
+w25-audit-cap2 -- verified sites ledger (all cites re-derived against the blob at feb8f9ce8)
+
+FINDINGS
+========
+F-CAP2-1 (M) -- narrowed-bound ledger page-scope vs demotion leaf-scope
+  kernel/src/cap/space.rs:627-634   SharedNarrowBound{owner,gpa,flags} -- one page, no extent
+  kernel/src/cap/space.rs:11306-11322 narrow_bound_record -- single-page write
+  kernel/src/cap/space.rs:11360-11364 effective_bound interior scan: b.gpa > gpa && b.gpa - gpa < leaf_pages * 4096
+  kernel/src/cap/space.rs:11518-11520 protect leaf-cover wholesale demote selection
+  kernel/src/cap/space.rs:11600-11606 single-page record call site
+  kernel/src/cap/space.rs:11396-11399 falsified invariant ("never re-widened through unmap+map")
+  kernel/src/cap/space.rs:11497    descendants never write bounds of their own
+  kernel/src/cap/space.rs:8947-8952 map-side bound consult (same hole for chain/descendant installs)
+  bypass: PROTECT(interior page of huge leaf) -> UNMAP -> MAP 4K at another page of the
+  demoted extent commits wider flags -- persisted demotion escaped.
+
+F-CAP2-2 (n) -- cap_owns_phys untyped arm wrap-unsafe end compare
+  kernel/src/cap/space.rs:6589-6597 p >= base && p < base + untyped.size() -- wraps at u64::MAX
+  kernel/src/cap/space.rs:6442-6446 wrap-safe sibling convention (wrapping_sub) already in-tree
+  kernel/src/cap/space.rs:16081    CAP_SPACE wrapper
+  kernel/src/mm/vmm.rs:2942,2965,2999,3210,3226,3251  ownership-gate callers (fail-open)
+
+HONEST NEGATIVES (verified, not reported)
+=========================================
+alloc_object/alloc_dma_domain        :2332-2480  GEN_RETIRED skip + checked_add + dead-arm witness
+root_profile/register_root_profile   :4174-4201  1-record-per-id, gen-exact consult, id-reuse evict
+claim decode                          :2255-2288  fail-closed non-contract bits
+bind_virtio_to_cnode_slot             :4092-4167  profile gate, exclusivity, full unwind
+insert_derived_cap                    :4208-4229  F-CL-2 edge revoke on insert refusal
+install_claim_slot                    :4235-4327  fresh-IoMem direct clear complete
+ORPHAN_STATE / mark_orphan_work       :1200-1300  CAS + epoch-conditional clear (NEW-3)
+enqueue_pending_reclaim               :1240-1300  id-keyed gen-replace + claimed-set check + capacity->orphan
+purge/unclaim_reclaim                 :1300-1400  zero-edge RECLAIM_WORK discipline
+kernel_quiesce_dma_domain_unlocked    :1440-1530  pre/post snapshot, attached->fail-closed
+drain_pending_reclaim                 :1625-1721  DRAINING guard, batch==queue bound, epoch re-arm
+hand_claims_to_thread                 :1756-1783  refused-push unclaim + orphan flag
+reclaim_thread_round                  :1814-1881  pop-guard drop before CAP_SPACE (no rank edge)
+claim_drain_entry                     :6702-6765  gen-exact, eligible/lifecycle gate, claimed-set
+complete_drain_entry                  :6774-6818  live_pre commit gate, byte-identical retain terminal
+claim_reclaim_batch                   :6827-6858  retain re-enqueue in-hold (E9), unclaim on overflow
+dma_domain_process_fault              :7042-7316  bounded log, saturating count, monotonic containment
+dma_detach_repoint_proven             :1597-1613  fail-closed under cfg(test)
+dma_retain_phys_range                 :6463-6499  per-object dedup + rollback on hole
+dma_release_phys_range                :6511-6539  symmetric walk, missing-frame logged
+cap_owns_phys                         :6581-6599  frame eq + untyped range (F-CAP2-2 arm)
+frame_id_covering_phys                :6438-6450  wrapping_sub convention
+resolve_ipc_send_caps                 :2855-2880  GRANT + non-null per cap, root usable
+ipc window doors                      :14480-14769 peek->fits->op atomic; refused head never reordered
+ipc_skip_refused_senders              :14652+     MAX_THREADS bound, dequeue-once
+signal_deliver_legs/consume           :15360-15911 triple re-consult + take_word once
+remove_thread_from_ipc_queues         :15360+     bounded blocked_on/full-table scan
+notification bind family              :15360-15700 gen-exact 1:1 pairings
+sharedframe_descendants               :11244-11277 fixpoint, capacity-proof (table-bound)
+narrowed_bound_for/shared_narrowed_bound :11282-11299 gen-exact owner keys
+narrow_bound_record                   :11306-11322 demote-only &= + full refusal
+sharedframe_effective_bound           :11337-11368 chain minimum, dead-ancestor break (F-CAP2-1 hole)
+sharedframe_protect                   :11414-11610 demote-only gate records-first (F-CAP2-1 hole)
+sharedframe_page_installs             :11760-11778 leaf-cover parity with protect selection
+sweep_shared_installs                 :11778+     gen-exact registration classify
+free_sharedframe                      :12534-12560 narrowed eviction by owner id
+gmem_map_range                        :12582-12760 checks-before-commit, prefix-run semantics
+destroy fixpoint/cascade sweep        :16700-17000 ranked, bounded drained/more, orphan flags
+process_exit_shared_sibling_gate      :17886-17919 gen-exact probe->delete
+rollback_bootstrap_chain              :3277-3293  reverse revoke + PMM return + root clear
+register_kernel_mmio_from_acpi        :229-300    bound 48 >= 33 worst sources (capacity-proof)
+packed_devices record                 :10188,10391 capacity pre-checks both sites
+ownership::*/swept-claim discards     :13856-13945 gen-exact claim resolution
+object_referenced/_valid              :18016+     bounded oracle scans (256 x slots)
+reclaim_pins                          :17583+     scheduler/vcpu/domain pins, bounded
+let _ = sweep                          ~78 sites   all capacity-proof / drift witnesses / logged
+cdt.rs (532)                           full       revoke post-order u16 worklists, phantom collapse
+untyped.rs (255)                       full       checked_mul/shl, aligned watermark, reset self-test
+capability.rs (685)                    full       mint intersect, badge subrange, authored mask
+transfer_policy.rs (9)                 full       destination_cnode_allows_insert
+mod.rs (179)                           full       init + self-tests only
+cnode.rs (248)                         full       pool alloc, coalescing free (F-CNODE-1-10)
