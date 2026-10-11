@@ -1,20 +1,16 @@
+warning: `r01a-host-invariants` (lib test) generated 1163 warnings (5 duplicates) (run `cargo fix --lib -p r01a-host-invariants --tests` to apply 221 suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 47.22s
+     Running unittests src/lib.rs (/home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/target/debug/deps/r01a_host_invariants-81451e8bb74b7de2)
+
+running 8 tests
+test r_corr_w25_arch::tests::ledger_row_wants ... ok
+test r_corr_w25_arch::tests::healed_literal_rederivation ... ok
+test r_corr_w25_arch::tests::healed_mechanism_rederivation ... ok
+test r_corr_w25_arch::tests::audit_doc_addendum ... ok
 test r_corr_w25_arch::tests::heal_scope_diff ... ok
 test r_corr_w25_arch::tests::frozen_surfaces_verbatim ... ok
-test r_corr_w25_arch::tests::corr_bookkeeping ... FAILED
+test r_corr_w25_arch::tests::corr_bookkeeping ... ok
 test r_corr_w25_arch::tests::live_census_cells ... ok
 
-failures:
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 15752 filtered out; finished in 0.23s
 
----- r_corr_w25_arch::tests::corr_bookkeeping stdout ----
-
-thread 'r_corr_w25_arch::tests::corr_bookkeeping' (18974) panicked at src/r_corr_w25_arch.rs:744:9:
-sidecar absent
-note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
-
-
-failures:
-    r_corr_w25_arch::tests::corr_bookkeeping
-
-test result: FAILED. 7 passed; 1 failed; 0 ignored; 0 measured; 15752 filtered out; finished in 0.27s
-
-error: test failed, to rerun pass `--lib`

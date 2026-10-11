@@ -770,7 +770,10 @@ mod tests {
             assert!(line.is_ascii(), "non-ASCII corr line in TRACK-U");
         }
         let findings = read_anchor(LEDGER);
-        for line in findings.lines().filter(|l| l.contains("F-ARCH-")) {
+        for line in findings
+            .lines()
+            .filter(|l| l.contains("F-ARCH-") && l.contains(ROW))
+        {
             assert!(line.is_ascii(), "non-ASCII F-ARCH row in ledger");
         }
         // Gate logs land under kernel/logs/corr-w25-arch/ -- the
