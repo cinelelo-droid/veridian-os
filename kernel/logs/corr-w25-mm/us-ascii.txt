@@ -1,0 +1,7 @@
+corr-w25-mm US-ASCII receipts -- zero non-ASCII bytes on every
+authored or appended surface this lane wrote:
+kernel/tests/r01a-host/src/r_corr_w25_mm.rs  (0)
+docs/tracku/CORR_W25_MM.md                   (0)
+docs/tracku/AUDIT_MM.md                      (0)
+line-level ASCII verified on the five flipped F-MM-* ledger rows,
+the TRACK-U END row, and the lib.rs MODS/ROWS/END-admit lines.
