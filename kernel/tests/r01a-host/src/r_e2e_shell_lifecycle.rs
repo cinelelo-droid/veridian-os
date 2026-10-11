@@ -51,7 +51,7 @@ mod tests {
 
     const SELF_RS: &str = "kernel/tests/r01a-host/src/r_e2e_shell_lifecycle.rs";
     const LANE_FORK: &str = "4c6f8e7aa";
-    const LANE_HEAD: &str = "PLACEHOLDER";
+    const LANE_HEAD: &str = "419d9e498";
     const IPC_RS: &str = "libveridian/src/ipc.rs";
     const REGISTRY_RS: &str = "registry/src/main.rs";
     const PM_DOOR_RS: &str = "pm/src/spawn_door.rs";
