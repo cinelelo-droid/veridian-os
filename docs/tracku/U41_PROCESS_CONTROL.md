@@ -174,6 +174,25 @@ measurement and an empty `kernel/src` diff are recorded. That unrelated
 pin is disclosed and excluded from the focused regression invocation;
 the full host suite is not claimed green.
 
+## Integration refresh finding
+
+Before publication, `git pull --rebase origin wave1/integration` moved
+the phase onto `8d91458c2a4bf1eec5aa3312fd975a87df4ee79b`. The same
+44 behavioral tests, 135 focused regressions, four observer tests,
+default/featured checks and native image build passed there. Its
+mandatory ABI guard failed: the upstream `D3Session` added `pull_stage`
+without an amendment marker or updated frozen manifest. The U41 delta
+against that base changes neither `shared/` nor the manifest, so the
+failure is inherited. The exact guard diff and probe provenance are in
+`kernel/logs/u41/integration-probe/`.
+
+That probe is retained locally as `feat/u41-integration-probe`; no TCG
+session was attempted on it. The published phase uses its original
+validated integration base `df9d1096319cfc7ffc7aa3a05033d7133fa36784`
+and unchanged implementation bytes. Its ABI guard passes. Integrating
+it onto the newer head requires the upstream freeze finding to be
+resolved through the project's amendment process.
+
 Required default/featured Cargo checks, the ABI freeze guard, focused
 regression results and final evidence hashes are recorded in
 `kernel/logs/solo-integration/u41.cmd.txt`.

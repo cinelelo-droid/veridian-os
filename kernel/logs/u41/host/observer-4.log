@@ -1,0 +1,9 @@
+test_a_previous_prompt_cannot_complete_the_next_command (test_u41_tcg.ObserverTests.test_a_previous_prompt_cannot_complete_the_next_command) ... ok
+test_expected_text_in_input_does_not_count_as_output (test_u41_tcg.ObserverTests.test_expected_text_in_input_does_not_count_as_output) ... ok
+test_only_bytes_after_echoed_newline_are_returned (test_u41_tcg.ObserverTests.test_only_bytes_after_echoed_newline_are_returned) ... ok
+test_staging_measures_unaligned_load_and_ignores_empty_segment (test_u41_tcg.ObserverTests.test_staging_measures_unaligned_load_and_ignores_empty_segment) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 0.002s
+
+OK

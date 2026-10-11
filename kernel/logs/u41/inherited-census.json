@@ -1,0 +1,16 @@
+{
+  "base": "df9d1096319cfc7ffc7aa3a05033d7133fa36784",
+  "base_kernel_census": [
+    250,
+    176072,
+    842,
+    171
+  ],
+  "stale_u40_expected": [
+    250,
+    166284,
+    732,
+    144
+  ],
+  "head_kernel_diff": ""
+}

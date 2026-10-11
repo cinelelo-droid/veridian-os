@@ -1,0 +1,18 @@
+FAIL: frozen surface drifted with NO amendment marker
+  An ABI amendment is required (ABI-FREEZE-1.0.md §8): add a row to the
+  §13 amendment record or a file under docs/ring0/decisions/ naming the
+  touched rows.
+--- /workspace/veridian-os/conformance/abi-freeze-1.0.manifest.txt	2026-10-11 20:58:47.561294215 +0000
++++ /tmp/tmp.McF7ki8vqX	2026-10-11 22:03:08.902190941 +0000
+@@ -981,7 +981,7 @@
+ [types shared/src/d3_session.rs]
+
+ [structs shared/src/d3_session.rs]
+-D3Session {tid: u64; fds: [u64; D3_VFS_MAX_FDS]; pull_len: u64; pull_off: u64}
++D3Session {tid: u64; fds: [u64; D3_VFS_MAX_FDS]; pull_stage: u64; pull_len: u64; pull_off: u64}
+ D3SessionTable {sessions: [Option<D3Session>; D3_VFS_MAX_SESSIONS]}
+
+ [enums shared/src/d3_session.rs]
+FAIL: committed manifest is stale or the surface drifted without an
+  amendment — bake landed markers through the gated regen path:
+  python3 tools/freeze_manifest.py --amend -o conformance/abi-freeze-1.0.manifest.txt

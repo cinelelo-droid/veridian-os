@@ -1,0 +1,42 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /workspace/scratch/u41-base-source/crates/microtensor-core/Cargo.toml
+workspace: /workspace/scratch/u41-base-source/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /workspace/scratch/u41-base-source/roottask/Cargo.toml
+workspace: /workspace/scratch/u41-base-source/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /workspace/scratch/u41-base-source/provider_svc/Cargo.toml
+workspace: /workspace/scratch/u41-base-source/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /workspace/scratch/u41-base-source/roottask_exit/Cargo.toml
+workspace: /workspace/scratch/u41-base-source/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /workspace/scratch/u41-base-source/ipc_timeout/Cargo.toml
+workspace: /workspace/scratch/u41-base-source/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /workspace/scratch/u41-base-source/ipc_copyout/Cargo.toml
+workspace: /workspace/scratch/u41-base-source/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /workspace/scratch/u41-base-source/vmm_smoke/Cargo.toml
+workspace: /workspace/scratch/u41-base-source/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /workspace/scratch/u41-base-source/tcg_driver/Cargo.toml
+workspace: /workspace/scratch/u41-base-source/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /workspace/scratch/u41-base-source/crates/e1000-claim-stub/Cargo.toml
+workspace: /workspace/scratch/u41-base-source/Cargo.toml
+   Compiling compiler_builtins v0.1.160 (/home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/compiler-builtins/compiler-builtins)
+   Compiling core v0.0.0 (/home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+   Compiling alloc v0.0.0 (/home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc)
+   Compiling scopeguard v1.2.0
+   Compiling lock_api v0.4.14
+   Compiling spinning_top v0.2.5
+   Compiling linked_list_allocator v0.10.6
+   Compiling veridian-shared v0.1.0 (/workspace/scratch/u41-base-source/shared)
+   Compiling libveridian v0.1.0 (/workspace/scratch/u41-base-source/libveridian)
+   Compiling userland_rt v0.1.0 (/workspace/scratch/u41-base-source/userland_rt)
+   Compiling pm v0.1.0 (/workspace/scratch/u41-base-source/pm)
+   Compiling shell v0.1.0 (/workspace/scratch/u41-base-source/shell)
+    Finished `release` profile [optimized] target(s) in 22.12s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
