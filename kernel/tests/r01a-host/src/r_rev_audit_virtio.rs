@@ -808,13 +808,13 @@ mod r_rev_audit_virtio {
         let tu = read_anchor(TRACK_U);
         assert_eq!(
             tu.lines().filter(|l| l.starts_with("| ")).count(),
-            1_280, /* Re-aim (rev-audit-virtio): fork 1_276 + my END row; Re-aim (integrator, PR #872 merge): +1 corr-w25-platform END row; Re-aim (integrator, PR #873 merge): +1 rev-audit-platform END row */
+            1_281, /* Re-aim (rev-audit-virtio): fork 1_276 + my END row; Re-aim (integrator, PR #872 merge): +1 corr-w25-platform END row; Re-aim (integrator, PR #873 merge): +1 rev-audit-platform END row */
             "TRACK-U row census drifted"
         );
         let lib = read_anchor(LIB_RS);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_494, /* Re-aim (rev-audit-virtio): fork 1_490 + my END decl; Re-aim (integrator, PR #872 merge): +1 r_corr_w25_platform decl; Re-aim (integrator, PR #873 merge): +1 r_rev_audit_platform decl */
+            1_495, /* Re-aim (rev-audit-virtio): fork 1_490 + my END decl; Re-aim (integrator, PR #872 merge): +1 r_corr_w25_platform decl; Re-aim (integrator, PR #873 merge): +1 r_rev_audit_platform decl */
             "lib.rs decl census drifted"
         );
         let src_dir = repo().join("kernel/tests/r01a-host/src");
@@ -832,7 +832,7 @@ mod r_rev_audit_virtio {
         assert_eq!(own, 1, "this pin carries exactly the one armed pin");
         assert_eq!(
             sites - own,
-            1_682, /* Re-aim (rev-audit-virtio): fork 1_681; +1 armed pin; Re-aim (integrator, PR #873 merge): +1 defect_n_aprev1 */
+            1_687, /* Re-aim (rev-audit-virtio): fork 1_681; +1 armed pin; Re-aim (integrator, PR #873 merge): +1 defect_n_aprev1; Re-aim (integrator, PR #875 merge): +5 defect_arch* */
             "defect-site census drifted"
         );
         assert_eq!(dir_loc("kernel/src"), 175_826, "kernel/src dir_loc drifted"); /* Re-aim (integrator, PR #872 merge): +62 platform heals */

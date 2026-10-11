@@ -1,0 +1,15 @@
+w25-audit-arch -- live census recounts at pin point (post-admit values)
+
+TRACK-U "| " rows:        1_280  (1_279 at fork 0fb12701d + 1 this lane's END row)
+pub mod decls in lib.rs:  1_494  (1_493 at fork + 1 this lane's END decl)
+fn defect_ sites (r01a-host/src/*.rs): 1_688 (1_683 at fork + 5 self-authored defect_arch*)
+kernel/src dir_loc (.lines() wc-style): 175_826
+  (find|xargs wc -l reports 175_825 -- +1 unterminated file, same +1 note as fork census)
+arch subtree dir_loc:    21_661  (23 .rs files under kernel/src/arch/)
+deep-walk spine:         5_055 loc / 11 files
+  arch/mod.rs 66, x86_64/mod.rs 304, context.rs 571, gdt.rs 281,
+  tss.rs 152, idt.rs 745, interrupts.rs 1089, ioapic.rs 243,
+  pic.rs 30, timer.rs 114, syscall.rs 1460
+
+base: 0fb12701d94725d5654d3f78526444bd5c9453ed
+  origin/wave1-integration == origin/wave1/integration == 0fb12701d (no divergence)
