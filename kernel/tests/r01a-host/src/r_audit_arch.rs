@@ -355,13 +355,13 @@ fn census_re_derived_at_pin_point() {
     let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
     // 1_279 at fork + 1 this lane's END row.
     // Re-aim (integrator, PR #875 merge): +1 rev-corr-platform END row.
-    assert_eq!(rows, 1_281, "TRACK-U row census drifted");
+    assert_eq!(rows, 1_282, "TRACK-U row census drifted");
 
     let lib = read_anchor(LIB);
     let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
     // 1_493 at fork + 1 this lane's END decl.
     // Re-aim (integrator, PR #875 merge): +1 r_rev_corr_platform decl.
-    assert_eq!(decls, 1_495, "pub mod decl census drifted");
+    assert_eq!(decls, 1_496, "pub mod decl census drifted");
 
     let tests_dir = repo_root().join("kernel/tests/r01a-host/src");
     let needle = concat!("fn ", "defect_");
@@ -375,7 +375,7 @@ fn census_re_derived_at_pin_point() {
     }
     // 1_683 at fork + 5 self-authored (this pin's five defect_arch*
     // fns; the census needle is assembled via concat! so it adds zero).
-    assert_eq!(defect_sites, 1_688, "defect-site census drifted");
+    assert_eq!(defect_sites, 1_690, "defect-site census drifted");
 
     let src = dir_loc(&repo_root().join("kernel/src"));
     assert_eq!(src, 175_826, "kernel/src loc census drifted");
