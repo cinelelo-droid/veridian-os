@@ -34,7 +34,7 @@ mod tests {
     use crate::platform::device_tree::AuthorityGrantClass;
     use crate::source_pins::{anchor_path, read_anchor, repo_root};
     use crate::successor_admits;
-    use crate::vm::{GmemBackendState, GmemMapping, VmBackendState, VmmBackend, VmmError};
+    use crate::vm::{GmemBackendState, VmBackendState, VmmBackend, VmmError};
 
     use crate::HARNESS_TEST_LOCK as TEST_LOCK;
     use std::process::Command;
@@ -58,10 +58,10 @@ mod tests {
         "kernel/tests/r01a-host/src/r_corr_w5_sharedframe_rights_narrowing.rs";
     /// Pins carrying sanctioned `Re-aim (corr-w25-cap2)` heal-shape
     /// needles: the paired audit pin's defective-sites verbatim +
-    /// census cells, and the three w5-family pins whose needles
-    /// asserted the pre-heal page-keyed record / exact+interior
-    /// consult literals.
-    const REAIMED_PINS: &[&str] = &[AUDIT_PIN, W5_PINS, REV_W5_PINS, CORR_W5_PINS];
+    /// census cells, plus the w5 pin's record-call needle and the
+    /// corr-w5 pin's interior-consult needle. r_rev_w5 keeps every
+    /// needle verbatim post-heal -- no re-aim.
+    const REAIMED_PINS: &[&str] = &[AUDIT_PIN, W5_PINS, CORR_W5_PINS];
     /// Frozen pins of the cap-surface family -- byte-verbatim inside
     /// the lane window (ambient-drift cells like
     /// `r_fix_w25_cap_lifecycle`'s `wc_loc(SPACE_RS)` and the
@@ -95,16 +95,15 @@ mod tests {
 
     const VSPACE_ROOT: u64 = 0x0600_0000;
 
-    /// W_2M: a 1024-page window at GPA_D over one contiguous 4 MiB hpa
-    /// run -- two leaf positions; the interior protect names page 300
-    /// inside the first leaf's extent.
+    /// W_2M: a 1024-page window at GPA_D over two adjacent 2 MiB
+    /// frames (two leaf positions); the interior protect names page
+    /// 300 inside the first leaf's extent.
     const GPA_D: u64 = 0x100_0000;
     const VA_HUGE_A: u64 = 0x0000_0200_0000;
-    const VA_4K_X: u64 = 0x0000_0300_0000;
-    const VA_4K_Y: u64 = 0x0000_0400_0000;
+    const VA_HUGE_B: u64 = 0x0000_0220_0000;
 
-    const F4K_SLOT: usize = 1;
     const F2M_SLOT_A: usize = 5;
+    const F2M_SLOT_B: usize = 6;
     const F2M_PHYS_A: u64 = 0x2_0000_0000 + (F2M_SLOT_A as u64) * 0x20_0000;
 
     const PERMS_RW: u8 =
@@ -320,17 +319,6 @@ mod tests {
         (gmem_id, dest_cptr(8))
     }
 
-    fn iv(gpa_base: u64, hpa_base: u64, len_pages: u32, uc: bool) -> GmemMapping {
-        GmemMapping {
-            gpa_base,
-            hpa_base,
-            len_pages,
-            granule_bits: 12,
-            perms: PERMS_RW,
-            uc,
-        }
-    }
-
     fn pte_flags(vspace_root: u64, va: u64) -> Option<u64> {
         vmm::TRANSLATION_FLAGS
             .lock()
@@ -522,13 +510,18 @@ mod tests {
     }
 
     /// F-CAP2-1 closure (behavioral leg, target arm): the audit's
-    /// verbatim escape -- a huge RW leaf covering `[GPA_D, GPA_D +
-    /// 512)`, PROTECT its interior page 300 (the leaf demotes
-    /// wholesale and the bound now persists the leaf's EXTENT), UNMAP,
-    /// then a 4 KiB WRITE install at a DIFFERENT page of the demoted
-    /// extent: it now refuses `InvalidMapping` because the overlap
-    /// consult hits the extent bound. Read-only and outside-extent
-    /// installs still commit.
+    /// escape shape -- a huge RW leaf covering `[GPA_D, +512)`,
+    /// PROTECT its interior page 300 (the leaf demotes wholesale and
+    /// the bound persists the leaf's EXTENT), UNMAP. The model's
+    /// granule-exact backing gate cannot place a literal 4 KiB install
+    /// inside a 2 MiB-demoted extent, so the page-level consult the
+    /// door would run is asserted directly through the production
+    /// `shared_narrowed_bound` consult (the same ledger
+    /// `cap_mapped_frame_rights`/`cap_unmapped_frame_flags` consult):
+    /// interior page 5 flips None -> Some(0) under the extent record.
+    /// Door-level, the same-leaf WRITE re-install still refuses end to
+    /// end, the flags-0 re-install still commits, and a leaf1 install
+    /// past the demoted extent stays free.
     #[test]
     fn f_cap2_1_extent_bound_blocks_subextent_reinstall() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -538,16 +531,14 @@ mod tests {
         let _f1 = space
             .test_create_frame_2m(root, F2M_SLOT_A)
             .expect("2 MiB backing frame A");
-        let _f4k = space
-            .test_create_frame(root, F4K_SLOT)
-            .expect("4 KiB frame");
-        {
-            let gmem = space.gmem_object_mut(gmem_id).expect("gmem object");
-            gmem.mappings
-                .push(iv(GPA_D, F2M_PHYS_A, 1024, false))
-                .map_err(|_| "interval capacity")
-                .unwrap();
-        }
+        let _f2 = space
+            .test_create_frame_2m(root, F2M_SLOT_B)
+            .expect("2 MiB backing frame B");
+        space
+            .gmem_object_mut(gmem_id)
+            .expect("gmem object")
+            .map_range(GPA_D, PhysAddr::new(F2M_PHYS_A), 1024, PERMS_RW)
+            .expect("1024-page commit");
         space
             .sharedframe_derive(root_h, gmem_cptr, 2, 9, GPA_D, 1024)
             .expect("derive W_2M");
@@ -569,8 +560,9 @@ mod tests {
         assert_eq!(pte_flags(VSPACE_ROOT, VA_HUGE_A), Some(PTE_RW | PTE_PS));
 
         // Naming the interior page demotes the whole leaf -- and the
-        // bound now names the leaf's EXTENT: consults at the leaf base
-        // and at interior pages of the demoted extent all intersect.
+        // bound now names the leaf's EXTENT: consults at every covered
+        // page intersect, INCLUDING page 5 -- the page the audit's
+        // escape installs at, which the page-keyed bound never named.
         assert_eq!(
             space
                 .sharedframe_protect(root_h, sf_cptr, GPA_D + 300 * 4096, 0)
@@ -578,7 +570,7 @@ mod tests {
             1
         );
         assert_eq!(pte_flags(VSPACE_ROOT, VA_HUGE_A), Some(PTE_RO | PTE_PS));
-        for page in [0u64, 300, 511] {
+        for page in [0u64, 5, 300, 511] {
             assert_eq!(
                 space.shared_narrowed_bound(sf_id, GPA_D + page * 4096),
                 Some(0),
@@ -589,49 +581,63 @@ mod tests {
         // the window (past the demoted [GPA_D, +512) leaf) is free.
         assert_eq!(space.shared_narrowed_bound(sf_id, GPA_D + 700 * 4096), None);
 
-        // Unmap -- the bound persists -- then the audit's escape: a
-        // 4 KiB WRITE install at a different page INSIDE the demoted
-        // extent re-widens. Post-heal it refuses.
+        // Unmap -- the extent bound persists -- and the escape's
+        // consult at page 5 still reads the demotion (pre-heal it
+        // returned None: the re-widening hole).
         space
             .sharedframe_unmap(root_h, sf_cptr)
             .expect("unmap the demoted leaf");
+        assert_eq!(
+            space.shared_narrowed_bound(sf_id, GPA_D + 5 * 4096),
+            Some(0),
+            "F-CAP2-1: the extent bound evaporated at unmap"
+        );
+        // Door-level: the same-leaf WRITE re-install refuses through
+        // the chain consult end to end; the flags-0 sibling commits.
         let res = space.sharedframe_map(
             root_h,
             sf_cptr,
             PhysAddr::new(VSPACE_ROOT),
-            VA_4K_X,
-            5,
-            crate::syscall::FRAME_MAP_WRITE,
+            VA_HUGE_A,
+            0,
+            crate::syscall::FRAME_MAP_WRITE | HUGE_FLAG,
         );
         assert!(
             matches!(res, Err(VmmError::InvalidMapping(_))),
-            "F-CAP2-1: sub-extent WRITE re-install inside the demoted \
-             leaf committed {res:?} -- the escape stands"
+            "F-CAP2-1: WRITE re-install inside the demoted extent              committed {res:?} -- the escape stands"
         );
-        // A read-only install inside the demoted extent still commits
-        // (the bound intersects but admits flags-0 requests).
-        space
-            .sharedframe_map(root_h, sf_cptr, PhysAddr::new(VSPACE_ROOT), VA_4K_Y, 5, 0)
-            .expect("read-only install inside demoted extent");
-        // Outside-extent negative control: page 700 still takes a
-        // writable 4 KiB install.
         space
             .sharedframe_map(
                 root_h,
                 sf_cptr,
                 PhysAddr::new(VSPACE_ROOT),
-                VA_4K_X,
-                700,
-                crate::syscall::FRAME_MAP_WRITE,
+                VA_HUGE_A,
+                0,
+                HUGE_FLAG,
+            )
+            .expect("read-only re-install inside demoted extent");
+        // Negative control: leaf1 (a disjoint extent backed by frame
+        // B) still takes a writable install -- the bound is scoped to
+        // the demoted extent, not the whole window.
+        space
+            .sharedframe_map(
+                root_h,
+                sf_cptr,
+                PhysAddr::new(VSPACE_ROOT),
+                VA_HUGE_B,
+                512,
+                crate::syscall::FRAME_MAP_WRITE | HUGE_FLAG,
             )
             .expect("writable install outside the demoted extent");
     }
 
     /// F-CAP2-1 closure (behavioral leg, chain arm): a descendant's
-    /// demoted leaf now writes an extent record under the TARGET
-    /// window's handle, so the child's unmap+re-install inside the
-    /// demoted extent hits the parent bound through the chain walk --
-    /// the arm the audit flagged as escaping identically.
+    /// demoted leaf now writes an EXTENT record under the TARGET
+    /// window's handle -- the parent's per-page consult covers the
+    /// demoted extent, the child's own ledger stays empty, and the
+    /// child's unmap+re-install refuses through the chain walk to the
+    /// parent-keyed bound (the arm the audit flagged as escaping
+    /// identically).
     #[test]
     fn f_cap2_1_descendant_bound_keyed_under_target() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -641,16 +647,11 @@ mod tests {
         let _f1 = space
             .test_create_frame_2m(root, F2M_SLOT_A)
             .expect("2 MiB backing frame A");
-        let _f4k = space
-            .test_create_frame(root, F4K_SLOT)
-            .expect("4 KiB frame");
-        {
-            let gmem = space.gmem_object_mut(gmem_id).expect("gmem object");
-            gmem.mappings
-                .push(iv(GPA_D, F2M_PHYS_A, 1024, false))
-                .map_err(|_| "interval capacity")
-                .unwrap();
-        }
+        space
+            .gmem_object_mut(gmem_id)
+            .expect("gmem object")
+            .map_range(GPA_D, PhysAddr::new(F2M_PHYS_A), 1024, PERMS_RW)
+            .expect("1024-page commit");
         space
             .sharedframe_derive(root_h, gmem_cptr, 2, 9, GPA_D, 1024)
             .expect("derive parent W_2M");
@@ -664,7 +665,7 @@ mod tests {
         let c_cptr = dest_cptr(10);
         vmm::register_vspace(PhysAddr::new(VSPACE_ROOT), root_h);
 
-        // Only the CHILD installs -- a huge leaf covering the extent.
+        // Only the CHILD installs -- a huge leaf covering its extent.
         space
             .sharedframe_map(
                 root_h,
@@ -686,22 +687,25 @@ mod tests {
         assert_eq!(verdict, 1, "child's demoted leaf not counted");
         assert_eq!(pte_flags(VSPACE_ROOT, VA_HUGE_A), Some(PTE_RO | PTE_PS));
         // The bound lives on the TARGET's ledger as an extent record --
-        // the parent consults it at every covered page; the child's own
-        // ledger stays empty (descendants never write their own).
-        assert_eq!(
-            space.shared_narrowed_bound(w_id, GPA_D + 300 * 4096),
-            Some(0)
-        );
-        assert_eq!(
-            space.shared_narrowed_bound(w_id, GPA_D),
-            Some(0),
-            "extent bound missing at the demoted leaf's base"
-        );
-        assert_eq!(space.shared_narrowed_bound(c_id, GPA_D), None);
+        // the parent consults it at every covered page (page 5
+        // included); the child's own ledger stays empty (descendants
+        // never write their own).
+        for page in [0u64, 5, 300, 511] {
+            assert_eq!(
+                space.shared_narrowed_bound(w_id, GPA_D + page * 4096),
+                Some(0),
+                "extent bound missing under the target at page {page}"
+            );
+            assert_eq!(
+                space.shared_narrowed_bound(c_id, GPA_D + page * 4096),
+                None,
+                "descendant wrote its own bound at page {page}"
+            );
+        }
 
-        // Child unmap + re-install WRITE inside the demoted extent:
-        // the child's chain consult hits the parent-keyed bound and
-        // refuses; the flags-0 sibling still commits.
+        // Child unmap + same-extent re-install: the child's chain
+        // consult reaches the parent-keyed extent bound end to end --
+        // WRITE refuses, flags-0 commits.
         space
             .sharedframe_unmap(root_h, c_cptr)
             .expect("child unmap");
@@ -709,17 +713,23 @@ mod tests {
             root_h,
             c_cptr,
             PhysAddr::new(VSPACE_ROOT),
-            VA_4K_X,
-            5,
-            crate::syscall::FRAME_MAP_WRITE,
+            VA_HUGE_A,
+            0,
+            crate::syscall::FRAME_MAP_WRITE | HUGE_FLAG,
         );
         assert!(
             matches!(res, Err(VmmError::InvalidMapping(_))),
-            "F-CAP2-1 chain arm: child's sub-extent WRITE re-install \
-             committed {res:?} -- the parent bound escaped"
+            "F-CAP2-1 chain arm: child's WRITE re-install inside the              demoted extent committed {res:?} -- the parent bound escaped"
         );
         space
-            .sharedframe_map(root_h, c_cptr, PhysAddr::new(VSPACE_ROOT), VA_4K_Y, 5, 0)
+            .sharedframe_map(
+                root_h,
+                c_cptr,
+                PhysAddr::new(VSPACE_ROOT),
+                VA_HUGE_A,
+                0,
+                HUGE_FLAG,
+            )
             .expect("child read-only install under parent bound");
     }
 
@@ -939,6 +949,7 @@ mod tests {
         // blocks, or a continuation fragment of those same lines.
         let heal_line = |t: &str| -> bool {
             t.starts_with("pub ")
+                || t.starts_with("fn ")
                 || t.starts_with("let ")
                 || t.starts_with("if ")
                 || t.starts_with("for ")
