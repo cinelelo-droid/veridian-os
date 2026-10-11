@@ -1,8 +1,17 @@
-host gate -- committed-state run at records commit (pre-freeze tail; re-run at freeze commit below)
+host gate -- committed-state run at freeze commit edcf60fd2..HEAD
 cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=/tmp/cargo-target-rev-audit-cap2 cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib r_rev_audit_cap2
 
-running 17 tests
-14 passed; 3 failed -- expected armed state at records commit:
-  FAILED defect_n_a2rrev1_census_reaim_wave_skipped  (ARMED-RED: 18 stale #879-era census literals live in the six skipped pins -- F-A2R-REV-1 stands)
-  FAILED defect_n_a2rrev2_ledger_cap2_section_disjoint  (ARMED-RED: cap2 header's table does not head F-CAP2-1 -- F-A2R-REV-2 stands)
-  FAILED window_diff_is_records_only  (LANE_HEAD freeze pending -- flips at the freeze commit)
+running 17 tests -- verbatim tail:
+test r_rev_audit_cap2::rev_audit_cap2::defect_n_a2rrev2_ledger_cap2_section_disjoint ... FAILED
+test r_rev_audit_cap2::rev_audit_cap2::defect_n_a2rrev1_census_reaim_wave_skipped ... FAILED
+(the other 15 tests ... ok; incl. window_diff_is_records_only ok post-freeze)
+
+failures:
+    defect_n_a2rrev1_census_reaim_wave_skipped -- ARMED-RED: 18 stale #879-era census literals live in the six skipped pins -- F-A2R-REV-1 stands
+    defect_n_a2rrev2_ledger_cap2_section_disjoint -- ARMED-RED: cap2 header's table does not head F-CAP2-1 (next F- row: | F-ARCH-1 | m | ...) -- F-A2R-REV-2 stands
+
+test result: FAILED. 15 passed; 2 failed; 0 ignored -- the two failures are
+exactly the armed defect pins on the two live minted findings; a records-fix
+lane flips them. Everything else (merge identity, pre-heal re-derivation,
+heals, verbatim pins, union, re-aim wave, census, markers, chronology,
+records-only window, bookkeeping, ascii, abi-freeze) GREEN.

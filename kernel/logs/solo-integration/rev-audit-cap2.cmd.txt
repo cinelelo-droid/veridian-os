@@ -51,3 +51,17 @@ GATES (verbatim tails appended at the freeze commit):
     --lib r_rev_audit_cap2
   bash tools/check-abi-freeze.sh
   rustfmt --edition 2021 kernel/tests/r01a-host/src/r_rev_audit_cap2.rs
+
+VERBATIM GATE TAILS (freeze commit):
+  cargo test --lib r_rev_audit_cap2:
+    test result: FAILED. 15 passed; 2 failed; 0 ignored; 0 measured;
+    15816 filtered out -- the two failures are the ARMED-RED pins
+    defect_n_a2rrev1_census_reaim_wave_skipped (18 stale census
+    literals) and defect_n_a2rrev2_ledger_cap2_section_disjoint
+    (cap2 header disjoint from its F-CAP2-1 row). By design: both
+    pin the two live minted findings.
+  bash tools/check-abi-freeze.sh:
+    PASS: all 91 manifest-touching transition(s) since latest gated
+    manifest commit 3bb2feb4a4e3 are amendment-covered
+    PASS: frozen surface identical to committed manifest
+  rustfmt --edition 2021 --check r_rev_audit_cap2.rs: clean (exit 0)
