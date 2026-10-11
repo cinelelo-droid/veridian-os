@@ -781,6 +781,36 @@
         "bytes": 4370,
         "lf_count": 91
       }
+    },
+    {
+      "raw_path": "/workspace/scratch/u41-abi-pre-push.log",
+      "saved_path": "kernel/logs/u41/abi/records-head.log",
+      "normalization": "CRLF to LF; strip trailing SP/TAB/CR; drop terminal blank lines",
+      "raw": {
+        "sha256": "2da580abe4b4c456c58257c794bf9fd17d1b2df2c71a391b40c9a3ffa6d65681",
+        "bytes": 213,
+        "lf_count": 2
+      },
+      "saved": {
+        "sha256": "2da580abe4b4c456c58257c794bf9fd17d1b2df2c71a391b40c9a3ffa6d65681",
+        "bytes": 213,
+        "lf_count": 2
+      }
+    },
+    {
+      "raw_path": "/workspace/scratch/u41-abi-default-pre-push.log",
+      "saved_path": "kernel/logs/u41/abi/default-provenance.log",
+      "normalization": "CRLF to LF; strip trailing SP/TAB/CR; drop terminal blank lines",
+      "raw": {
+        "sha256": "cc390b1109f177c8a3d7e21526f5bc4d7efac8a4b31bab35dd5d22887805fd63",
+        "bytes": 10226,
+        "lf_count": 97
+      },
+      "saved": {
+        "sha256": "cc390b1109f177c8a3d7e21526f5bc4d7efac8a4b31bab35dd5d22887805fd63",
+        "bytes": 10226,
+        "lf_count": 97
+      }
     }
   ]
 }
