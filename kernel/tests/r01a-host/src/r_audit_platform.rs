@@ -59,7 +59,7 @@ const BASE: &str = "b459db3e6f099d5ac88fd34e124af0ee7e73dd57";
 const BASE_SHORT: &str = "b459db3e6";
 
 // The records-pin commit fills this once content lands.
-const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+const LANE_HEAD: &str = "b32bd8179af0912d868892ba52c3cd2eac9514a8";
 
 fn repo_root() -> PathBuf {
     PathBuf::from(
