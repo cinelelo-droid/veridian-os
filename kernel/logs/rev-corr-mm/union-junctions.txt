@@ -1,0 +1,33 @@
+== union junction audit (line-set drops; merge = 505584e2c)
+-- .gitignore: lane->merge drops=0  P1->merge drops=0
+     third-party lines at merge: 0
+-- TRACK-U-NATIVE-USERLAND.md: lane->merge drops=0  P1->merge drops=0
+     third-party lines at merge: 0
+-- docs/tracku/AUDIT_FINDINGS.md: lane->merge drops=0  P1->merge drops=5
+     P1drop: | F-MM-1 | m | `PhysFrame::from_number` computes `n * PAGE_SIZE` unchecked: for `n > 2^52` the mu
+     P1drop: | F-MM-2 | m | `VirtAddr::to_phys`/`PhysAddr::to_virt` add/subtract `DIRECT_MAP_OFFSET` unchecked
+     P1drop: | F-MM-3 | m | default-build `send_tlb_shootdown_ipi_apic` drops a wedged-ICR send via bare `retu
+     third-party lines at merge: 0
+-- kernel/tests/r01a-host/src/lib.rs: lane->merge drops=0  P1->merge drops=0
+     third-party lines at merge: 0
+-- kernel/tests/r01a-host/src/r_audit_mm.rs: lane->merge drops=3  P1->merge drops=22
+     P1drop:     // 52-bit-truncating PhysAddr::new.
+     P1drop:     // F-MM-1: the unchecked frame-number multiply feeding the
+     P1drop:     // F-MM-2: both unchecked direct-map conversions.
+     third-party lines at merge: 6
+-- kernel/tests/r01a-host/src/r_corr_w25_mm.rs: lane->merge drops=3  P1->merge drops=0
+     third-party lines at merge: 3
+
+== merge-own edit lines (lines at merge absent from base+parent add-sets = the merge commit's own edits; all disclosed integrator re-aims):
+r_audit_mm.rs (6):
+    // Re-aim (integrator, PR #884 merge): +1 rev-corr-cap2 END decl.
+    // Re-aim (integrator, PR #884 merge): +1 rev-corr-cap2 successor row.
+    // Re-aim (integrator, PR #884 merge): +3 defect_n_c2rrev* sites (rev-corr-cap2 pin).
+    assert_eq!(decls, 1_504, "pub mod decl census drifted");
+    assert_eq!(defect_sites, 1_702, "defect-site census drifted");
+    assert_eq!(rows, 1_290, "TRACK-U row census drifted");
+r_corr_w25_mm.rs (3): re-aimed census asserts carrying joint Re-aim (corr-w25-mm)+(integrator, PR #884 merge) tags.
+AUDIT_FINDINGS.md P1->merge drops (5, sanctioned supersession): stale `| F-MM-* | fix lane pending | OPEN |` rows replaced by `| corr-w25-mm | MERGED |` re-stamps.
+r_audit_mm.rs drops: lane->merge = 3 stale census asserts (1_289/1_503/1_699); P1->merge = 22 retired pre-heal literals/comments.
+r_corr_w25_mm.rs drops: lane->merge = 3 stale census asserts.
+VERDICT: union = base U lane U P1 + disclosed merge-own re-aims; zero silent drops, zero true third-party lines.

@@ -1,0 +1,9 @@
+== merge identity (git rev-list --parents -n1 505584e2c)
+505584e2c2c5e2beceb0bb47cbd64a98a6162db3 17eb2f7e7d4807e541d3fef47678d3299c3b9fb8 e8f08ab62e2fd1d049c857f72b21fd99207f9199
+== merge-base 17eb2f7e7 e8f08ab62
+6182be9390834327863dc90997de0a155ec4679c
+== is-ancestor checks (exit 0 = true)
+merge-base ancestor of P1: true
+merge ancestor of HEAD: true
+== lane window CORR_MERGE..HEAD
+0
