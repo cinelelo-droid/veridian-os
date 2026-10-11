@@ -13970,6 +13970,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-platform |", /* Re-aim (corr-w25-platform): corr ledger row admitted pair-adjacent to the audit row */
         "| rev-audit-platform |", /* Re-aim (rev-audit-platform): rev-of-audit ledger row admitted pair-adjacent to the audit row */
         "| rev-corr-platform |", /* Re-aim (rev-corr-platform): review ledger row admitted pair-adjacent to the corr row */
+        "| w25-audit-syscall-boundary2 |", /* Re-aim (w25-audit-syscall-boundary2): this lane's ledger row admitted sorted */
         "| w25-audit-virtio |", /* Re-aim (w25-audit-virtio): this lane's ledger row admitted sorted */
         "| corr-w25-virtio |", /* Re-aim (corr-w25-virtio): corr ledger row admitted pair-adjacent to the audit row */
         "| rev-corr-virtio |", /* Re-aim (rev-corr-virtio): review ledger row admitted pair-adjacent to the corr row */
