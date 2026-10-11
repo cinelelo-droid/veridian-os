@@ -12217,6 +12217,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_registry_tidpin",
         // Re-aim (rev2-corr-echo-gate-defaults): re-review pin file admitted sorted.
         "r_rev2_corr_echo_gate_defaults",
+        "r_rev_audit_component", /* Re-aim (rev-audit-component): rev-of-audit pin mod admitted sorted */
         "r_rev_audit_ipc_threads", /* Re-aim (rev-audit-ipc-threads): rev-of-audit pin mod admitted sorted */
         "r_rev_audit_sched", /* Re-aim (rev-audit-sched): rev-of-audit pin mod admitted sorted */
         // Re-aim (cnode-gates-d1-rev-1): review pin file admitted sorted.
@@ -13112,6 +13113,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-conformance-1 |", /* Re-aim (audit-conformance-1): the conformance audit row admitted at END */
         "| audit-component-parser |", /* Re-aim (w25-audit-component-parser): this lane's ledger row admitted sorted */
         "| w25-audit-component |", /* Re-aim (w25-audit-component): this lane's ledger row admitted pair-adjacent to the audit-component-parser row */
+        "| rev-audit-component |", /* Re-aim (rev-audit-component): this lane's ledger row admitted pair-adjacent to the w25-audit-component row */
         "| audit-d3-1 |",
         "| audit-door-1 |", /* Re-aim (audit-door-1): this lane's ledger row admitted sorted */
         "| audit-door-2 |", /* Re-aim (audit-door-2): this lane's ledger row admitted sorted */
@@ -31449,3 +31451,13 @@ pub mod r_audit_component;
 // reader carries the successor_admits hatch.
 /* Re-aim (w25-audit-virtio): this lane's END decl */
 pub mod r_audit_virtio;
+// rev-audit-component: hostile records-only re-verification of the
+// w25-audit-component merge f69a382c6 (PR #858) at fused tip a61d633ea
+// -- findings F-AC-REV-1..3 (3n) in AUDIT_FINDINGS.md; doc
+// docs/tracku/reviews/rev-audit-component.md; evidence
+// kernel/logs/rev-audit-component/; sidecar
+// kernel/logs/solo-integration/rev-audit-component.cmd.txt; TRACK-U
+// +1 END row | rev-audit-component |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (rev-audit-component): this lane's END decl */
+pub mod r_rev_audit_component;
