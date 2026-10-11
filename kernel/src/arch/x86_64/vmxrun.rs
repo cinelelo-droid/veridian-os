@@ -609,8 +609,15 @@ pub(crate) fn vcpu_run(
                     // or a second NMI nests inside the first.
                     if guest_intst != u64::MAX {
                         // SAFETY: callee contract -- executing in VMX operation with the current VMCS; 0x4824 is the guest-interruptibility field.
+                        // corr-w25-arch (F-ARCH-2): the write's
+                        // refusal propagates like every sibling
+                        // vmwrite in this file and the local shadow
+                        // only clears on success -- a refused write
+                        // under a cleared shadow would diverge the
+                        // deliverability gate below from the VMCS.
                         unsafe {
-                            let _ = vmx::vmwrite_field(0x4824, guest_intst & !0x7);
+                            vmx::vmwrite_field(0x4824, guest_intst & !0x7)
+                                .map_err(|e| vmx_err_to_vmm(e, "halt-swallow intst clear"))?;
                         }
                         intst = guest_intst & !0x7;
                     }
