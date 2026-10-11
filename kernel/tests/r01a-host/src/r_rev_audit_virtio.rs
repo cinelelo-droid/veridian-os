@@ -102,7 +102,7 @@ mod r_rev_audit_virtio {
     const REVIEW_TIP: &str = "c65a3bfff7265283d65d4d2fdf69696f2b5d10af";
     /// This lane's records commit; the window diff below is
     /// REVIEW_TIP..LANE_HEAD so later base drift stays outside.
-    const LANE_HEAD: &str = "PENDING-RECORDS-COMMIT";
+    const LANE_HEAD: &str = "715f70cfd5fc0ad12db2963d63a29cd2e4cf090a";
 
     const TRACK_U: &str = "TRACK-U-NATIVE-USERLAND.md";
     const LIB_RS: &str = "kernel/tests/r01a-host/src/lib.rs";
