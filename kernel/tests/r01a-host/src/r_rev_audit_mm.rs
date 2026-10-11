@@ -470,29 +470,32 @@ mod rev_audit_mm {
     }
 
     /// The defects are still LIVE at this lane's fork (the heal
-    /// merge post-dates it): the same literals present on the live
-    /// worktree, so the armed pins stay honestly red here.
+    /// merge post-dates it): the same literals present at the
+    /// REVIEW_TIP blob, so the armed pins stay honestly red there.
+    /// Re-aim (rev-audit-mm): asserted at the fork BLOB -- the
+    /// worktree now carries the #884 heal via merge-in, so a
+    /// live-worktree read would see the healed files.
     #[test]
     fn mm_defects_live_at_my_fork() {
         defective_literals_present(
-            &read_anchor(FRAME_RS),
-            &read_anchor(ADDRESS_RS),
-            &read_anchor(TLB_RS),
+            &show_at(REVIEW_TIP, FRAME_RS),
+            &show_at(REVIEW_TIP, ADDRESS_RS),
+            &show_at(REVIEW_TIP, TLB_RS),
         );
-        // And the heal-specific forms are absent on this worktree
-        // (checked_sub already exists here as the checked_to_phys
+        // And the heal-specific forms are absent at the fork blob
+        // (checked_sub already exists there as the checked_to_phys
         // precedent -- the heal's OWN literals are what is absent).
-        let frame = read_anchor(FRAME_RS);
+        let frame = show_at(REVIEW_TIP, FRAME_RS);
         assert!(
             !frame.contains("n.checked_mul(PAGE_SIZE)"),
             "F-MM-1 heal shape present at my fork -- fork pin drifted"
         );
-        let addr = read_anchor(ADDRESS_RS);
+        let addr = show_at(REVIEW_TIP, ADDRESS_RS);
         assert!(
             !addr.contains("self.checked_to_phys()"),
             "F-MM-2 to_phys delegation present at my fork"
         );
-        let tlb = read_anchor(TLB_RS);
+        let tlb = show_at(REVIEW_TIP, TLB_RS);
         assert!(
             tlb.contains("pub unsafe fn send_tlb_shootdown_ipi(apic_id: u8) {"),
             "F-MM-3 pre-heal void signature missing at my fork"
@@ -587,7 +590,10 @@ mod rev_audit_mm {
     fn audit_pin_verbatim_armed_honestly_red() {
         let lane = show_at(AUDIT_LANE_TIP, AUDIT_PIN);
         let merge = show_at(AUDIT_MERGE, AUDIT_PIN);
-        let live = read_anchor(AUDIT_PIN);
+        // Re-aim (rev-audit-mm): the third verbatim point is the fork
+        // blob REVIEW_TIP -- the live worktree carries corr-w25-mm's
+        // flipped pin via the #884 merge-in.
+        let live = show_at(REVIEW_TIP, AUDIT_PIN);
         for f in DEFECT_FNS {
             let a = fn_span(&lane, f).to_string();
             assert_eq!(a, fn_span(&merge, f), "{f}: lane->merge not verbatim");
@@ -693,19 +699,31 @@ mod rev_audit_mm {
         }
         // The minted F-MM-1..5 rows: exactly once each, standalone,
         // `| fix lane pending | OPEN |` at this lane's head -- the
-        // corr-w25-mm MERGED flip landed post-fork (ambient).
+        // corr-w25-mm MERGED flip landed post-fork and now sits on
+        // the live file via the #884 merge-in (disclosed below).
+        let minted = show_at(LANE_HEAD, AUDIT_FINDINGS);
         for n in ["1", "2", "3", "4", "5"] {
-            let rows: Vec<&str> = findings
+            let rows: Vec<&str> = minted
                 .lines()
                 .filter(|l| l.starts_with(&format!("| F-MM-{n} |")))
                 .collect();
-            assert_eq!(rows.len(), 1, "F-MM-{n} row not exactly once");
+            assert_eq!(rows.len(), 1, "F-MM-{n} row not exactly once at LANE_HEAD");
             let row = rows[0];
             assert!(
                 row.contains("| fix lane pending |"),
                 "F-MM-{n} not pending: {row}"
             );
             assert!(row.ends_with("| OPEN |"), "F-MM-{n} not OPEN: {row}");
+            // Ambient post-fork state on the live file: the heal
+            // lane's flip is `| corr-w25-mm | MERGED |`.
+            let live_row = findings
+                .lines()
+                .find(|l| l.starts_with(&format!("| F-MM-{n} |")))
+                .expect("live F-MM row");
+            assert!(
+                live_row.contains("| corr-w25-mm |") && live_row.ends_with("| MERGED |"),
+                "F-MM-{n} live row not the disclosed corr flip: {live_row}"
+            );
         }
         // The section header heads its own rows (no F-A2R-REV-2
         // class disjoint): the first `| F-` row after the header is
@@ -725,9 +743,14 @@ mod rev_audit_mm {
         );
         let tu = read_anchor(TRACK_U);
         assert_eq!(
-            tu.lines().filter(|l| l.starts_with("| ")).count(),
+            rows_at(LANE_HEAD),
             1_290, /* Re-aim (rev-audit-mm): fork 1_289 + my END row */
-            "TRACK-U row census drifted"
+            "TRACK-U row census at LANE_HEAD drifted"
+        );
+        assert_eq!(
+            tu.lines().filter(|l| l.starts_with("| ")).count(),
+            1_291, /* Re-aim (rev-audit-mm): 1_290 at LANE_HEAD + corr-w25-mm END row via the #884 merge-in */
+            "TRACK-U live row census drifted"
         );
     }
 
@@ -739,7 +762,7 @@ mod rev_audit_mm {
         let lib = read_anchor(LIB_RS);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_504, /* Re-aim (rev-audit-mm): fork 1_503 + my END decl */
+            1_505, /* Re-aim (rev-audit-mm): 1_504 at LANE_HEAD + r_corr_w25_mm END decl via the #884 merge-in */
             "lib.rs decl census drifted"
         );
         let src_dir = repo().join("kernel/tests/r01a-host/src");
@@ -760,7 +783,11 @@ mod rev_audit_mm {
             1_702, /* Re-aim (rev-audit-mm): fork sites; own adds zero */
             "defect-site census drifted"
         );
-        assert_eq!(dir_loc("kernel/src"), 176_005, "kernel/src dir_loc drifted");
+        assert_eq!(
+            dir_loc("kernel/src"),
+            176_073, /* Re-aim (rev-audit-mm): fork 176_005 + 68 healed mm lines via the #884 merge-in */
+            "kernel/src dir_loc drifted"
+        );
         assert_eq!(dir_loc("kernel/src/arch"), 21_725, "arch dir_loc drifted");
         assert_eq!(dir_loc("kernel/src/cap"), 20_773, "cap dir_loc drifted");
     }
@@ -879,9 +906,10 @@ mod rev_audit_mm {
             "MODS seat not sorted"
         );
         // Post-chain ROWS: this lane's row sits at the end of the
-        // mm chain segment -- directly after `| w25-audit-mm |`,
-        // the chain's only member at this fork (corr-w25-mm landed
-        // post-fork; the union interleaves it ahead of this row).
+        // mm chain segment. At this fork the audit row was the
+        // chain's only member; corr-w25-mm landed post-fork and the
+        // union interleaves it ahead of this row (audit -> corr ->
+        // rev, matching the platform-chain precedent).
         let rows_win = {
             let s = pos(&lib, "const ROWS");
             let rest = &lib[s..];
@@ -894,8 +922,13 @@ mod rev_audit_mm {
             .expect("w25-audit-mm row");
         assert_eq!(
             rows[mm_i + 1],
+            "| corr-w25-mm |",
+            "corr-w25-mm row must sit pair-adjacent to the audit row"
+        );
+        assert_eq!(
+            rows[mm_i + 2],
             "| rev-audit-mm |",
-            "rev-audit-mm row must sit post-chain directly after the audit row"
+            "rev-audit-mm row must sit post-chain after the corr row"
         );
         // END decl last-or-admitted + lane comment + Re-aim tag.
         let decls: Vec<&str> = lib.lines().filter(|l| l.starts_with("pub mod ")).collect();

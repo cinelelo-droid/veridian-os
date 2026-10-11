@@ -1,0 +1,16 @@
+rev-audit-mm merge-in resolution receipt -- origin/wave1-integration (505584e2c, PR #884 corr-w25-mm) merged into rev/audit-mm to clear the PR #886 junction conflict.
+
+Conflict surfaces: kernel/tests/r01a-host/src/lib.rs ONLY (TRACK-U / AUDIT_FINDINGS / .gitignore auto-merged clean).
+
+Union resolution (keep-both, chain order):
+  ROWS: "| w25-audit-mm |" -> "| corr-w25-mm |" -> "| rev-audit-mm |"  (audit -> corr -> rev; platform-chain precedent)
+  END decls: r_corr_w25_mm block (landed #884) then r_rev_audit_mm block (this PR) -- merge chronology.
+
+Pin re-aims (post-merge worktree drift; each tagged Re-aim (rev-audit-mm) inline):
+  mm_defects_live_at_my_fork: worktree reads -> show_at(REVIEW_TIP) -- fork state is a blob property; worktree now carries the heal.
+  audit_pin_verbatim_armed_honestly_red: third verbatim point live -> REVIEW_TIP blob (worktree pin is corr flipped).
+  ledger_rows_standalone_and_tracku_count: F-MM minted-state asserts -> show_at(LANE_HEAD) blob (live file now carries the corr-w25-mm MERGED flip, separately disclosed/asserted); TRACK-U live rows 1_290 -> 1_291 + rows_at(LANE_HEAD) == 1_290.
+  census_cells_live: decls 1_504 -> 1_505; kernel/src 176_005 -> 176_073 (+68 healed mm lines; mm 8_199 -> 8_267); sites 1_702 unchanged; arch 21_725 / cap 20_773 unchanged.
+  rev_audit_mm_bookkeeping_and_ascii: ROWS seat assert -> corr row at mm_i+1, mine at mm_i+2.
+
+Unchanged asserts: last TRACK-U row is | rev-audit-mm | (END, line 1737); LANE_HEAD still 5d7548a07e and ancestor of the merge commit; all blob-level assertions untouched.
