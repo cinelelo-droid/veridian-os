@@ -7,8 +7,7 @@ MERGE UNDER REVIEW: 98fcdc53a028ea7abe7e1805200603e1d7c92ee0
   parents b2d2c0c808ddc1a3e10a0d24abb37598de0b3385 (P1 =
   integration tip = merge-base, trivial union) /
   58fc8b1a710875142471a44f19ad6def55f93e33 (corr lane tip)
-CONTENT COMMIT: PENDING (LANE_HEAD frozen in the pin on the
-  freeze commit)
+CONTENT COMMIT: a72aadcd65f3455239649c69cc2d627c84590eaa (LANE_HEAD)
 SCOPE: re-verify the corr-cvrev heal of F-CV-REV-1 (n) -- the
   r_audit_virtio.rs census re-aim comment must now attest the
   honest +9 fused / +1 self-authored decomposition with an

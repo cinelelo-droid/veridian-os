@@ -89,7 +89,7 @@ mod r_rev_corr_cvrev {
     /// The records commit carrying this pin + the review doc +
     /// the gitignore negations + the TRACK-U row + the lib.rs
     /// admits (frozen after it lands).
-    const LANE_HEAD: &str = "PENDING-RECORDS-COMMIT";
+    const LANE_HEAD: &str = "a72aadcd65f3455239649c69cc2d627c84590eaa";
     const TRACK_U: &str = "TRACK-U-NATIVE-USERLAND.md";
     const LIB_RS: &str = "kernel/tests/r01a-host/src/lib.rs";
     const GITIGNORE: &str = ".gitignore";
@@ -365,7 +365,11 @@ mod r_rev_corr_cvrev {
                 "audit pin counted occurrences drifted at {tag}"
             );
             let fns = ["fn ", "defect_vio"].concat();
-            assert_eq!(ap.matches(&fns).count(), 6, "defect_vio_* set drifted at {tag}");
+            assert_eq!(
+                ap.matches(&fns).count(),
+                6,
+                "defect_vio_* set drifted at {tag}"
+            );
         }
         // The heal is comment-only: every removed/added line in
         // the merge-base -> merge diff is a `//` comment line, so
@@ -585,7 +589,10 @@ mod r_rev_corr_cvrev {
         // Zero drops on the remaining shared junctions.
         for path in [TRACK_U, LIB_RS, GITIGNORE, REVIEW_DOC, CORR_SIDECAR] {
             let drops = dropped_lines(FIRST_PARENT, CORR_MERGE, path);
-            assert!(drops.is_empty(), "P1->merge dropped lines on {path}: {drops:?}");
+            assert!(
+                drops.is_empty(),
+                "P1->merge dropped lines on {path}: {drops:?}"
+            );
         }
         // Zero duplicated adds: every P1->merge added line appears
         // exactly once more at merge than at P1 per file checked.
@@ -743,10 +750,7 @@ mod r_rev_corr_cvrev {
             sc.contains("b2d2c0c808ddc1a3e10a0d24abb37598de0b3385"),
             "sidecar BASE must name the lane fork"
         );
-        assert!(
-            sc.contains("corr-cvrev"),
-            "sidecar must name the lane"
-        );
+        assert!(sc.contains("corr-cvrev"), "sidecar must name the lane");
         assert!(
             sc.contains("234a022336431f9ca5d8cc167b54aa2709f6f056"),
             "sidecar must name the frozen records commit"
