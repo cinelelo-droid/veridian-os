@@ -11693,6 +11693,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_merge40", /* Re-aim (audit-merge-40): this lane's pin mod admitted sorted */
         "r_audit_pci_config", /* Re-aim (w25-audit-pci-config): this lane's pin mod admitted sorted */
         "r_audit_pio_effects", /* Re-aim (w25-audit-pio-effects): this lane's pin mod admitted sorted */
+        "r_audit_platform", /* Re-aim (w25-audit-platform): this lane's pin mod admitted sorted */
         "r_audit_pmint", /* Re-aim (audit-pm-internals): this lane's mod admitted sorted */
         "r_audit_pmm_cdt", /* Re-aim (w25-audit-pmm-cdt): this lane's pin mod admitted sorted */
         "r_audit_registry2", /* Re-aim (audit-registry-2): this lane's mod admitted sorted */
@@ -13962,6 +13963,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-audit-mega2 |", /* Re-aim (w25-audit-mega2): this lane's ledger row admitted sorted */
         "| corr-w25-audit-mega2 |", /* Re-aim (corr-w25-audit-mega2): corr ledger row admitted pair-adjacent to the audit row */
         "| w25-audit-mega2-rev |", /* Re-aim (rev-w25-audit-mega2): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-audit-platform |", /* Re-aim (w25-audit-platform): this lane's ledger row admitted sorted */
         "| w25-audit-virtio |", /* Re-aim (w25-audit-virtio): this lane's ledger row admitted sorted */
         "| corr-w25-virtio |", /* Re-aim (corr-w25-virtio): corr ledger row admitted pair-adjacent to the audit row */
         "| rev-corr-virtio |", /* Re-aim (rev-corr-virtio): review ledger row admitted pair-adjacent to the corr row */
@@ -31619,6 +31621,17 @@ pub mod r_corr_cvrev;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (rev-corr-cvrev): this lane's END decl */
 pub mod r_rev_corr_cvrev;
+
+// w25-audit-platform: deep hostile static audit of kernel/src/platform/
+// (42_794 loc, never deep-audited) -- adapters/, broker/, host-
+// integration boundary; findings F-PLT-1..5 (1M/3m/1n) in
+// AUDIT_FINDINGS.md; doc docs/tracku/AUDIT_PLATFORM.md; evidence
+// kernel/logs/w25-audit-platform/; sidecar
+// kernel/logs/solo-integration/w25-audit-platform.cmd.txt; TRACK-U +1
+// END row | w25-audit-platform |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (w25-audit-platform): this lane's END decl */
+pub mod r_audit_platform;
 
 // r_w25_audit_vm_lifecycle2 — w25-audit-vm-lifecycle2 lane pins:
 // docs/tracku/reviews/w25-audit-vm-lifecycle2.md; sidecar
