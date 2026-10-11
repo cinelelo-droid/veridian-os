@@ -11771,6 +11771,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_contrib4",
         // Re-aim (corr2-echo-gate-defaults): this lane's mod admitted sorted.
         "r_corr2_echo_gate_defaults",
+        "r_corr_cvrev", /* Re-aim (corr-cvrev): corr pin mod admitted sorted */
         "r_corr_deep_audit", /* Re-aim (corr-deep-audit): corr pin mod admitted sorted */
         "r_corr_deep_audit2", /* Re-aim (corr-deep-audit-2): corr pin mod admitted sorted */
         "r_corr_echo_gate_defaults", /* Re-aim (corr-echo-gate-defaults): this lane's pin mod admitted sorted */
@@ -11879,6 +11880,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w24_virtio_rng", /* Re-aim (corr-w24-virtio-rng): corr pin mod admitted sorted */
         "r_corr_w25_acct", /* Re-aim (corr-w25-acct): corr pin mod admitted sorted */
         "r_corr_w25_acfix_rev", /* Re-aim (corr-w25-acfix-rev): corr pin mod admitted sorted */
+        "r_corr_w25_acrev", /* Re-aim (corr-w25-acrev): corr pin mod admitted sorted */
         "r_corr_w25_audit_mega2", /* Re-aim (corr-w25-audit-mega2): corr pin mod admitted sorted */
         "r_corr_w25_blk_write_path", /* Re-aim (corr-w25-blk-write-path): corr pin mod admitted sorted */
         "r_corr_w25_bpf", /* Re-aim (corr-w25-bpf): corr pin mod admitted sorted */
@@ -12224,8 +12226,10 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_audit_sched", /* Re-aim (rev-audit-sched): rev-of-audit pin mod admitted sorted */
         // Re-aim (cnode-gates-d1-rev-1): review pin file admitted sorted.
         "r_rev_cnode_gates_d1",
+        "r_rev_corr_acrev", /* Re-aim (rev-corr-acrev): corr-review pin mod admitted sorted */
         "r_rev_corr_affinity_wake", /* Re-aim (rev-corr-affinity-wake): corr-review pin mod admitted sorted */
         "r_rev_corr_cap_lifecycle_rev", /* Re-aim (rev-corr-cap-lifecycle-rev): corr-review pin mod admitted sorted */
+        "r_rev_corr_component", /* Re-aim (rev-corr-component): corr-review pin mod admitted sorted */
         "r_rev_corr_io_irte", /* Re-aim (rev-corr-io-irte): corr-review pin mod admitted sorted */
         "r_rev_corr_ipc_doors", /* Re-aim (rev-corr-ipc-doors): corr-review pin mod admitted sorted */
         "r_rev_corr_ipc_pairing", /* Re-aim (rev-corr-ipc-pairing): corr-review pin mod admitted sorted */
@@ -12243,6 +12247,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_corr_u31r1_records", /* Re-aim (rev-corr-u31r1-records): corr-review pin mod admitted sorted */
         "r_rev_corr_vcpu_lifecycle_order", /* Re-aim (rev-corr-vcpu-lifecycle-order): corr-review pin mod admitted sorted */
         "r_rev_corr_vcpu_pending_relatch", /* Re-aim (rev-corr-vcpu-pending-relatch): corr-review pin mod admitted sorted */
+        "r_rev_corr_virtio", /* Re-aim (rev-corr-virtio): corr-review pin mod admitted sorted */
         "r_rev_corr_vmx_rip_order", /* Re-aim (rev-corr-vmx-rip-order): corr-review pin mod admitted sorted */
         "r_rev_corr_vmx_ws", /* Re-aim (rev-corr-vmx-ws): rev-of-corr pin mod admitted sorted */
         "r_rev_door3_1", /* Re-aim (rev-door-3-1): review pin file admitted sorted */
@@ -13118,7 +13123,10 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-component-parser |", /* Re-aim (w25-audit-component-parser): this lane's ledger row admitted sorted */
         "| w25-audit-component |", /* Re-aim (w25-audit-component): this lane's ledger row admitted pair-adjacent to the audit-component-parser row */
         "| corr-w25-component |", /* Re-aim (corr-w25-component): this lane's ledger row admitted pair-adjacent to the w25-audit-component row */
+        "| rev-corr-component |", /* Re-aim (rev-corr-component): corr-review ledger row admitted pair-adjacent to the corr row */
         "| rev-audit-component |", /* Re-aim (rev-audit-component): this lane's ledger row admitted pair-adjacent to the w25-audit-component row */
+        "| corr-w25-acrev |", /* Re-aim (corr-w25-acrev): this lane's ledger row admitted pair-adjacent to the rev-audit-component row */
+        "| rev-corr-acrev |", /* Re-aim (rev-corr-acrev): corr-review ledger row admitted pair-adjacent to the corr row */
         "| audit-d3-1 |",
         "| audit-door-1 |", /* Re-aim (audit-door-1): this lane's ledger row admitted sorted */
         "| audit-door-2 |", /* Re-aim (audit-door-2): this lane's ledger row admitted sorted */
@@ -13955,6 +13963,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-audit-syscall-boundary2 |", /* Re-aim (w25-audit-syscall-boundary2): this lane's ledger row admitted sorted */
         "| w25-audit-virtio |", /* Re-aim (w25-audit-virtio): this lane's ledger row admitted sorted */
         "| corr-w25-virtio |", /* Re-aim (corr-w25-virtio): corr ledger row admitted pair-adjacent to the audit row */
+        "| rev-corr-virtio |", /* Re-aim (rev-corr-virtio): review ledger row admitted pair-adjacent to the corr row */
+        "| corr-cvrev |", /* Re-aim (corr-cvrev): corr ledger row admitted pair-adjacent to the review row */
         "| w25-audit-virtio-dev |", /* Re-aim (w25-audit-virtio-dev): this lane's ledger row admitted sorted */
         "| corr-w25-mega2-rev |", /* Re-aim (corr-w25-mega2-rev): corr ledger row admitted pair-adjacent to the rev row */
         "| w25-blk-write-path |", /* Re-aim (w25-blk-write-path): this lane's ledger row admitted sorted */
@@ -31534,3 +31544,77 @@ pub mod r_corr_w25_virtio;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (rev-audit-component): this lane's END decl */
 pub mod r_rev_audit_component;
+// Lane corr-w25-acrev: corrective records leg healing F-AC-REV-1..3,
+// the three OPEN findings minted by rev-audit-component (PR #863,
+// merge 3f52ba61b). Heals: F-CMP-3/F-CMP-5 ledger Site cells + the
+// audit doc cite lines + the w25-audit-component sites receipt
+// re-pointed to the healed live positions (magic gate + checksum
+// consult ustar.rs:127-136, typeflag dispatch :145-192; count==0 arm
+// validator.rs:167-170, split frame gate collection.rs:103-108);
+// the integrator's misattributed fused-leg re-aim comments in
+// r_audit_component.rs corrected to the honest +1/+1/+1
+// rev-corr-sched-nits delta (constants 1_264/1_478/1_630 verbatim);
+// defect_cmp_3_ustar_checksum_pax + defect_cmp_5_diagnostic_class_drift
+// strengthened to cover the declared heals (b'x'/pax_path_override
+// consult; collection.rs split gate). defect_n_acrev1..3 flip GREEN
+// via real record edits. Corr doc docs/tracku/CORR_W25_ACREV.md;
+// addendum `## Corrective addendum (corr-w25-acrev)` in
+// docs/tracku/reviews/rev-audit-component.md; sidecar
+// kernel/logs/solo-integration/corr-acrev.cmd.txt; evidence
+// kernel/logs/corr-w25-acrev/; TRACK-U +1 END row | corr-w25-acrev |.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (corr-w25-acrev): this lane's END decl */
+pub mod r_corr_w25_acrev;
+// Lane rev-corr-component: hostile records-only re-verification of
+// the corr-w25-component merge 17d0026e8 (PR #861) at fused tip
+// 3f52ba61b -- VERDICT SOUND 0c/0M/0m/0n. All five heals re-derived
+// REAL live; unions keep-both; ledger canonical text-verbatim;
+// census drift successor-attributable; F-AC-REV-3 confirmed standing
+// (not re-minted); zero findings minted. Doc
+// docs/tracku/reviews/rev-corr-component.md; evidence
+// kernel/logs/rev-corr-component/; sidecar
+// kernel/logs/solo-integration/rev-corr-component.cmd.txt; TRACK-U
+// +1 END row | rev-corr-component |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (rev-corr-component): this lane's END decl */
+pub mod r_rev_corr_component;
+// Lane rev-corr-acrev: hostile records-only re-verification of
+// the corr-w25-acrev merge eb0ea6805 (PR #864) at fused tip
+// 12e6bcd7c -- VERDICT SOUND 0c/0M/0m/0n. All three heals
+// re-derived REAL live (cites live on rows/doc/sites, attribution
+// honest +1/+1/+1 via rev-corr-sched-nits vs git log, defect
+// fns strengthened); union trivial byte-exact; ledger canonical;
+// census drift successor-attributable; zero findings minted. Doc
+// docs/tracku/reviews/rev-corr-acrev.md; evidence
+// kernel/logs/rev-corr-acrev/; sidecar
+// kernel/logs/solo-integration/rev-corr-acrev.cmd.txt; TRACK-U
+// +1 END row | rev-corr-acrev |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (rev-corr-acrev): this lane's END decl */
+pub mod r_rev_corr_acrev;
+// rev-corr-virtio: hostile records-only re-verification of the
+// corr-w25-virtio merge 92e985dd4 (PR #862) at fused tip eb0ea6805
+// -- finding F-CV-REV-1 (1n) in AUDIT_FINDINGS.md; doc
+// docs/tracku/reviews/rev-corr-virtio.md; evidence
+// kernel/logs/rev-corr-virtio/; sidecar
+// kernel/logs/solo-integration/rev-corr-virtio.cmd.txt; TRACK-U
+// +1 END row | rev-corr-virtio |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (rev-corr-virtio): this lane's END decl */
+pub mod r_rev_corr_virtio;
+// Lane corr-cvrev: corrective records leg healing F-CV-REV-1 (the
+// single OPEN finding of the rev-corr-virtio re-verification) at
+// wave1-integration tip b2d2c0c80. Comment-only heal: the
+// defect-site census re-aim comment in r_audit_virtio.rs now
+// attests the honest +9 fused / +1 self-authored decomposition
+// (needle kept, counted occurrences 8; constant 1_654 verbatim);
+// defect_n_cvrev1 flips green via the real literal. Corr doc
+// docs/tracku/CORR_CVREV.md; addendum `## Corrective addendum
+// (corr-cvrev)` in docs/tracku/reviews/rev-corr-virtio.md;
+// sidecar kernel/logs/solo-integration/corr-cvrev.cmd.txt;
+// evidence kernel/logs/corr-cvrev/; TRACK-U +1 END row
+// | corr-cvrev |. Decl at END -- every prior END-reaching reader
+// carries the successor_admits hatch.
+/* Re-aim (corr-cvrev): this lane's END decl */
+pub mod r_corr_cvrev;

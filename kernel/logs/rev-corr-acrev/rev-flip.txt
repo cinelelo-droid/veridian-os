@@ -1,0 +1,30 @@
+
+thread 'r_rev_audit_component::tests::census_cells_live_at_tip' (15356) panicked at src/r_rev_audit_component.rs:647:9:
+assertion `left == right` failed: TRACK-U row census drifted
+  left: 1272
+ right: 1266
+
+---- r_rev_audit_component::tests::ledger_rows_verbatim_at_merge stdout ----
+
+thread 'r_rev_audit_component::tests::ledger_rows_verbatim_at_merge' (15363) panicked at src/r_rev_audit_component.rs:431:13:
+assertion `left == right` failed: F-CMP-1 row mutated in the live file
+  left: "| F-CMP-1 | n | Order/phase machinery dead by construction: `orders[i] = i as u32` is synthesized from frame position and `is_root_task[i]` from the abi role while `walk_collection` hard-rejects `root_index != 0`, so `RootTaskNotLowestOrder` is unreachable; the dependency adjacency built at :1063-1104 feeds `validate_acyclic` only -- declared dependency order never consults launch order (`for (_, elf, entry) in resolved` spawns in raw frame order at :1112). Unobservable today only because all threads arm pre-scheduler. | kernel/src/component/consumer.rs:1045-1054,1063-1135 + kernel/src/component/collection.rs:62-64 + kernel/src/component/validator.rs:193 | fix lane pending | OPEN |"
+ right: "| F-CMP-1 | n | Order/phase machinery dead by construction: `orders[i] = i as u32` is synthesized from frame position and `is_root_task[i]` from the abi role while `walk_collection` hard-rejects `root_index != 0`, so `RootTaskNotLowestOrder` is unreachable; the dependency adjacency built at :1063-1104 feeds `validate_acyclic` only -- declared dependency order never consults launch order (`for (_, elf, entry) in resolved` spawns in raw frame order at :1112). Unobservable today only because all threads arm pre-scheduler. | kernel/src/component/consumer.rs:1045-1054,1063-1135 + kernel/src/component/collection.rs:62-64 + kernel/src/component/validator.rs:193 | corr-w25-component | MERGED |"
+
+---- r_rev_audit_component::tests::lane_records_admitted stdout ----
+
+thread 'r_rev_audit_component::tests::lane_records_admitted' (15362) panicked at src/r_rev_audit_component.rs:712:13:
+F-AC-REV-1 row: | F-AC-REV-1 | n | Stale site cites in the minted record: F-CMP-3's ledger row + doc section + sites receipt cite `ustar.rs:56-58,121-125`, but :121-125 sits inside `mod tests` -- the typeflag skip the finding describes lives at :67-68 and the advance loop at :88-90. F-CMP-5's row + doc + sites cite `collection.rs:96-97` for the short-frame BadMagic arm; the arm is at :98-99. The mechanisms are real (verified live); only the cite lines are wrong -- a fix lane reading the record lands in test code / the wrong arm. | docs/tracku/AUDIT_FINDINGS.md F-CMP-3/F-CMP-5 rows + docs/tracku/AUDIT_COMPONENT.md + kernel/logs/w25-audit-component/sites.txt | corr-w25-acrev | MERGED |
+
+
+failures:
+    r_rev_audit_component::tests::armed_pins_stay_red
+    r_rev_audit_component::tests::audit_defects_real_at_fork
+    r_rev_audit_component::tests::census_cells_live_at_tip
+    r_rev_audit_component::tests::lane_records_admitted
+    r_rev_audit_component::tests::ledger_rows_verbatim_at_merge
+    r_rev_audit_component::tests::stale_cites_re_derived
+
+test result: FAILED. 9 passed; 6 failed; 0 ignored; 0 measured; 15616 filtered out; finished in 0.30s
+
+error: test failed, to rerun pass `--lib`

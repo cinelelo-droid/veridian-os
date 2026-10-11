@@ -3990,3 +3990,43 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/rev-audit-component/**/*.log
 !kernel/logs/rev-audit-component/**/*.txt
 !kernel/logs/solo-integration/rev-audit-component.cmd.txt
+
+# corr-w25-acrev: lane evidence + sidecar must stay
+# tracked (corr lane; git 2.34.1 needs the
+# unbraced twins -- the brace form does not expand).
+!kernel/logs/corr-w25-acrev/**/*.{log,txt}
+!kernel/logs/corr-w25-acrev/**/*.log
+!kernel/logs/corr-w25-acrev/**/*.txt
+!kernel/logs/solo-integration/corr-acrev.cmd.txt
+
+# rev-corr-component: lane evidence + sidecar must stay
+# tracked (rev lane; git 2.34.1 needs the
+# unbraced twins -- the brace form does not expand).
+!kernel/logs/rev-corr-component/**/*.{log,txt}
+!kernel/logs/rev-corr-component/**/*.log
+!kernel/logs/rev-corr-component/**/*.txt
+!kernel/logs/solo-integration/rev-corr-component.cmd.txt
+
+# rev-corr-acrev: lane evidence + sidecar must stay
+# tracked (rev-corr lane; git 2.34.1 needs the
+# unbraced twins -- the brace form does not expand).
+!kernel/logs/rev-corr-acrev/**/*.{log,txt}
+!kernel/logs/rev-corr-acrev/**/*.log
+!kernel/logs/rev-corr-acrev/**/*.txt
+!kernel/logs/solo-integration/rev-corr-acrev.cmd.txt
+
+# rev-corr-virtio: lane evidence + sidecar must stay
+# tracked (rev lane; git 2.34.1 needs the
+# unbraced twins -- the brace form does not expand).
+!kernel/logs/rev-corr-virtio/**/*.{log,txt}
+!kernel/logs/rev-corr-virtio/**/*.log
+!kernel/logs/rev-corr-virtio/**/*.txt
+!kernel/logs/solo-integration/rev-corr-virtio.cmd.txt
+
+# corr-cvrev: lane evidence + sidecar must stay
+# tracked (corr lane; git 2.34.1 needs the
+# unbraced twins -- the brace form does not expand).
+!kernel/logs/corr-cvrev/**/*.{log,txt}
+!kernel/logs/corr-cvrev/**/*.log
+!kernel/logs/corr-cvrev/**/*.txt
+!kernel/logs/solo-integration/corr-cvrev.cmd.txt

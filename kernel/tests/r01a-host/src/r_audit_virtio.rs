@@ -393,8 +393,13 @@ fn census_re_derived_at_pin_point() {
         }
     }
     // Re-aim (integrator): +8 defect sites fused after fork (rev/audit lanes).
-    // Re-aim (corr-w25-virtio): 1_644 -> 1_654 (+10 defect sites fused
-    // after fork; this lane's pin adds zero `fn defect_` occurrences).
+    // Re-aim (corr-w25-virtio): 1_644 -> 1_654 (+9 defect sites fused
+    // after fork left unreaimed at the lane fork, +1 self-authored:
+    // this comment's own backticked `fn defect_` needle raised this
+    // file's counted occurrences 7 -> 8; the lane's own pin adds zero
+    // via its concat! dodge).
+    // Re-aim (corr-cvrev): F-CV-REV-1 -- fused attribution corrected
+    // to the honest +9/+1 decomposition; constant 1_654 verbatim.
     assert_eq!(defect_sites, 1_654, "defect-site census drifted");
 
     let src = dir_loc(&repo_root().join("kernel/src"));
