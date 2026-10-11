@@ -12812,6 +12812,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_ambient_inventory", /* Re-aim (w25-ambient-inventory): this lane's pin mod admitted sorted */
 
         "r_w25_aio", /* Re-aim (w25-aio): this lane's pin mod admitted sorted */
+        "r_w25_audit_boot_handoff2", /* Re-aim (w25-audit-boot-handoff2): this lane's pin mod admitted sorted */
         "r_w25_blk_write_path", /* Re-aim (w25-blk-write-path): this lane's pin mod admitted sorted */
         "r_w25_bpf", /* Re-aim (w25-bpf): this lane's pin mod admitted sorted */
         "r_w25_cachestat", /* Re-aim (w25-cachestat): this lane's pin mod admitted sorted */
@@ -13261,6 +13262,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-vmm-1 |",
         "| audit-vmx-worldswitch |", /* Re-aim (w25-audit-vmx-worldswitch): this lane's ledger row admitted sorted */
         "| audit-vspace-memory |", /* Re-aim (w25-audit-vspace-memory): this lane's ledger row admitted sorted */
+        "| audit-w25-boot-handoff2 |", /* Re-aim (w25-audit-boot-handoff2): this lane's ledger row admitted sorted */
         "| audit-w25-loader |", /* Re-aim (audit-w25-loader): this lane's ledger row admitted sorted */
         "| corr-w25-ld2-bootinfo |", /* Re-aim (corr-w25-ld2-bootinfo): corr ledger row admitted pair-adjacent to the audit row */
         "| corr-w25-ld2-residues |", /* Re-aim (corr-w25-ld2-residues): corr ledger row admitted pair-adjacent to the audit row */
@@ -31219,6 +31221,23 @@ pub mod r_corr_w25_io_amd;
 // successor_admits hatch.
 /* Re-aim (corr-w25-sched-switch-reap): this lane's END decl */
 pub mod r_corr_w25_sched_switch_reap;
+
+// w25-audit-boot-handoff2: record-only deep audit of
+// bootloader/src/{main,paging}.rs + shared/src/boot_info.rs at
+// frozen base 518bbb28 (kernel early BootInfo consumers read-only
+// traces). Verdict 0c/1M/1m/4n new + 1 dedup -- F-BH2-1 (M)
+// deposit tail unclaimed/unreserved (BSS-active subrange
+// live-zeroed pre-PMM; Usable tail outside the stale
+// [2MiB,2MiB+span) reserve imported free + writable-aliased);
+// F-BH2-2 (n) kernel_phys_range stale 0x200000; F-BH2-3 dedup of A-BOOT-1-3; F-BH2-4/5/6 (n);
+// F-BH2-7 (m) &mut BootInfo over uninit pages is UB. Review doc
+// docs/tracku/reviews/w25-audit-boot-handoff2.md; sidecar
+// kernel/logs/solo-integration/audit-w25-boot-handoff2.cmd.txt;
+// evidence kernel/logs/audit-w25-boot-handoff2/; TRACK-U +1 END
+// row | audit-w25-boot-handoff2 |. Decl at END -- every prior
+// END-reaching reader carries the
+/* Re-aim (w25-audit-boot-handoff2): this lane's END decl */
+pub mod r_w25_audit_boot_handoff2;
 
 
 // corr-w25-sched-affinity-wake: corrective leg healing the

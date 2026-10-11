@@ -1,0 +1,41 @@
+F-BH2-1 (M) .bss tail unclaimed/unreserved:
+128:    let kernel_pages = (kernel_data.len() + 4095) / 4096;
+144:    PendingReservedSink::push(deposit_phys, deposit_phys + kernel_pages as u64 * 4096);
+411:    let span = kernel_pages as u64 * 4096;
+100:    let total_size = kernel_size + stack_size + 64 * 1024 * 1024;
+101:    let num_huge_pages = (total_size + (2 * 1024 * 1024 - 1)) / (2 * 1024 * 1024);
+103:    for i in 0..num_huge_pages.min(512) {
+1681:            static mut __bss_start: u8;
+1684:        let bss_start = &raw mut __bss_start;
+1687:        core::ptr::write_bytes(bss_start, 0, size);
+414:            let kernel_start_phys = 0x200000u64;
+
+F-BH2-3 (m) no-NX boot tables:
+71:    pml4[0] = pdpt_identity | PRESENT | WRITABLE;
+76:        pdpt[pdpt_idx as usize] = pd | PRESENT | WRITABLE;
+81:            pd_table[pd_idx as usize] = phys_addr | PRESENT | WRITABLE | HUGE_PAGE;
+87:    pml4[511] = pdpt_higher | PRESENT | WRITABLE;
+93:    pdpt_higher_table[pdpt_idx] = pd_kernel | PRESENT | WRITABLE;
+105:        pd_kernel_table[i as usize] = phys_addr | PRESENT | WRITABLE | HUGE_PAGE;
+117:        pdpt_higher_table[pdpt_idx + 1] = pd_extra | PRESENT | WRITABLE;
+121:            pd_extra_table[i as usize] = phys_addr | PRESENT | WRITABLE | HUGE_PAGE;
+
+F-BH2-4 (n) no free_pages in claim_deposit_span:
+(none -- pin-time defect)
+
+F-BH2-5 (n) reclaimable never reclaimed:
+347:                if region.kind != veridian_shared::boot_info::MemoryRegionKind::Usable {
+452:            if r.kind != veridian_shared::boot_info::MemoryRegionKind::Usable {
+488:            if region.kind != veridian_shared::boot_info::MemoryRegionKind::Usable {
+
+F-BH2-6 (n) unbounded prealloc:
+573:        let mut data = alloc::vec![0u8; file_size];
+
+-- F-BH2-7 receipts --
+main.rs:283 (uninit &mut BootInfo formation):
+283:    let boot_info = unsafe { &mut *(boot_info_phys as *mut BootInfo) };
+boot_info.rs validity-invariant fields: enum MemoryRegionKind
+repr(u32) :27; PixelFormat repr(u32); Option<FramebufferInfo>;
+Option<u64>; MemoryMap._padding :46 never producer-written.
+Kind conversion (main.rs:349-357): LOADER_DATA -> Reserved;
+BOOT_SERVICES_* -> BootloaderReclaimable.

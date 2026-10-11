@@ -1,0 +1,13 @@
+w25-audit-boot-handoff2 census @ frozen base 518bbb28e76019568d74edc9d7b8cde8e99a052c
+scope spine (production-read):
+  681 bootloader/src/main.rs
+  126 bootloader/src/paging.rs
+  235 shared/src/boot_info.rs
+ 1042 total
+read-only supporting traces:
+  2216 kernel/src/main.rs
+   512 kernel/src/mm/mod.rs
+  1653 kernel/src/mm/pmm.rs
+  3297 kernel/src/mm/vmm.rs
+  7678 total
+verdict: 0c / 1M / 1m / 4n -- F-BH2-1..6
