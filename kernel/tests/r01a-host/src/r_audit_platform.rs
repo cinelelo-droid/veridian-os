@@ -357,7 +357,8 @@ fn census_re_derived_at_pin_point() {
     // Re-aim (corr-w25-platform): +1 corr-w25-platform END row.
     // Re-aim (integrator, PR #871 merge): +1 rev-audit-virtio END row.
     // Re-aim (integrator, PR #873 merge): +1 rev-audit-platform END row.
-    assert_eq!(rows, 1_279, "TRACK-U row census drifted");
+    // Re-aim (integrator, PR #874 merge): +1 rev-corr-platform END row.
+    assert_eq!(rows, 1_280, "TRACK-U row census drifted");
 
     let lib = read_anchor(LIB);
     let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
@@ -365,7 +366,8 @@ fn census_re_derived_at_pin_point() {
     // Re-aim (corr-w25-platform): +1 `pub mod r_corr_w25_platform;` END decl.
     // Re-aim (integrator, PR #871 merge): +1 `pub mod r_rev_audit_virtio;` decl.
     // Re-aim (integrator, PR #873 merge): +1 `pub mod r_rev_audit_platform;` decl.
-    assert_eq!(decls, 1_493, "pub mod decl census drifted");
+    // Re-aim (integrator, PR #874 merge): +1 `pub mod r_rev_corr_platform;` decl.
+    assert_eq!(decls, 1_494, "pub mod decl census drifted");
 
     let tests_dir = repo_root().join("kernel/tests/r01a-host/src");
     let needle = concat!("fn ", "defect_");
