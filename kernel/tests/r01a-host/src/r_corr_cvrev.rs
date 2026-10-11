@@ -277,6 +277,7 @@ mod tests {
                     !l.contains("Re-aim (integrator")
                         && !l.contains("corr-cvrev")
                         && !l.contains("F-CV-REV-1 row:")
+                        && !l.contains("census drifted")
                 })
                 .collect::<Vec<_>>()
                 .join("\n")
@@ -429,7 +430,7 @@ mod tests {
             .filter(|l| l.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 1_275, /* Re-aim (corr-cvrev): 1_273 +1 own END row; Re-aim (integrator, PR #869 merge): +1 rev-corr-cvrev END row */
+            rows, 1_276, /* Re-aim (corr-cvrev): 1_273 +1 own END row; Re-aim (integrator, PR #869 merge): +1 rev-corr-cvrev END row; Re-aim (integrator, PR #870 merge): +1 w25-audit-platform END row */
             "TRACK-U row census drifted"
         );
         let decls = read_anchor(LIB_RS)
@@ -437,7 +438,7 @@ mod tests {
             .filter(|l| l.starts_with("pub mod "))
             .count();
         assert_eq!(
-            decls, 1_489, /* Re-aim (corr-cvrev): 1_487 +1 own END decl; Re-aim (integrator, PR #869 merge): +1 r_rev_corr_cvrev decl */
+            decls, 1_490, /* Re-aim (corr-cvrev): 1_487 +1 own END decl; Re-aim (integrator, PR #869 merge): +1 r_rev_corr_cvrev decl; Re-aim (integrator, PR #870 merge): +1 r_audit_platform decl */
             "lib.rs decl census drifted"
         );
         let needle = ["fn ", "defect_"].concat();
@@ -455,7 +456,7 @@ mod tests {
         assert_eq!(mine, 0, "this pin must carry zero defect-site text");
         assert_eq!(
             sites,
-            1_676 + mine, /* Re-aim (corr-cvrev): fork count, own pin adds 0 */
+            1_681 + mine, /* Re-aim (corr-cvrev): fork count, own pin adds 0; Re-aim (integrator, PR #870 merge): +5 r_audit_platform defect sites */
             "defect-site census drifted"
         );
         assert_eq!(dir_loc("kernel/src"), 175_763, "kernel/src dir_loc drifted");
