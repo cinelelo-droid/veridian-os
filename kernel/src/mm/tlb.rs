@@ -439,7 +439,20 @@ pub fn unquarantine_tlb_cpu(cpu: usize) -> bool {
         core::arch::asm!("mov {}, cr3", out(reg) cr3, options(nomem, nostack));
         core::arch::asm!("mov cr3, {}", in(reg) cr3, options(nostack));
     }
+    // corr-w25-mm (F-MM-4): the eviction record is terminal for the
+    // boot -- the clear is gated on the CPU still being ONLINE after
+    // the flush. A `mark_tlb_cpu_offline` whose ONLINE clear is
+    // observed here completed inside the ONLINE-set..flush window; its
+    // quarantine record, if our clear already ran, is re-set so the
+    // terminal eviction stands instead of being silently erased.
+    if ONLINE_TLB_CPUS.load(Ordering::Acquire) & bit == 0 {
+        return false;
+    }
     QUARANTINED_TLB_CPUS.fetch_and(!bit, Ordering::AcqRel);
+    if ONLINE_TLB_CPUS.load(Ordering::Acquire) & bit == 0 {
+        QUARANTINED_TLB_CPUS.fetch_or(bit, Ordering::AcqRel);
+        return false;
+    }
     true
 }
 
@@ -522,9 +535,13 @@ fn drain_stale_sweeps() {
 }
 
 /// Send a TLB shootdown IPI to an already-resolved xAPIC destination.
+/// A dropped send propagates typed like the logical-topology arm
+/// (F-MM-3): the caller faults the request instead of proceeding to
+/// `WaitingForAcks`, so a healthy remote that was never IPI'd is not
+/// quarantined as if dead.
 #[cfg(not(feature = "r02b-i1-logical-topology"))]
 // SAFETY: contract -- `apic_id`/`logical` names a live AP; LAPIC window mapped.
-unsafe fn send_tlb_shootdown_ipi_apic(apic_id: u8) {
+unsafe fn send_tlb_shootdown_ipi_apic(apic_id: u8) -> Result<(), TlbShootdownError> {
     // F-IRQ-2: the spin + ICR_HI -> ICR_LO pair runs IRQ-atomic like
     // every other post-boot send — a preempted send could otherwise
     // commit this send's HI with an ISR's LO (torn pair).
@@ -536,10 +553,13 @@ unsafe fn send_tlb_shootdown_ipi_apic(apic_id: u8) {
             // wait is bounded -- the shared `icr_wait_idle` budget, so a
             // wedged delivery bit drops the send (counted on
             // ICR_DELIVERY_TIMEOUTS) instead of parking this CPU at IF=0
-            // forever inside the without_interrupts hold. The shootdown's
-            // own ack wait then fails honestly as TimedOut.
+            // forever inside the without_interrupts hold.
+            // corr-w25-mm (F-MM-3): the drop now propagates typed -- the
+            // same send-failure variant the topology arm reports -- so the
+            // caller faults the shootdown rather than evicting a target
+            // that was never IPI'd.
             if !crate::arch::x86_64::smp::icr_wait_idle() {
-                return;
+                return Err(TlbShootdownError::UnsupportedCpu);
             }
             lapic.add(0x310 / 4).write_volatile((apic_id as u32) << 24);
             // F-IRQ-8: Fixed delivery needs the Level-Assert bit —
@@ -548,7 +568,8 @@ unsafe fn send_tlb_shootdown_ipi_apic(apic_id: u8) {
             // real APICs never deliver.
             lapic.add(0x300 / 4).write_volatile(0x0000_4000 | TLB_IPI_VECTOR);
         }
-    });
+        Ok(())
+    })
 }
 
 /// Send a shootdown to a logical CPU.  APIC identity is resolved only at the
@@ -564,9 +585,10 @@ pub unsafe fn send_tlb_shootdown_ipi(
 }
 
 /// Legacy raw-APIC shootdown API, unavailable when logical topology is active.
+/// Same send-failure contract as the logical-topology arm (F-MM-3).
 #[cfg(not(feature = "r02b-i1-logical-topology"))]
 // SAFETY: contract -- `apic_id`/`logical` names a live AP; LAPIC window mapped.
-pub unsafe fn send_tlb_shootdown_ipi(apic_id: u8) {
+pub unsafe fn send_tlb_shootdown_ipi(apic_id: u8) -> Result<(), TlbShootdownError> {
     // SAFETY: callee contract -- IPI via the mapped LAPIC window.
     unsafe { send_tlb_shootdown_ipi_apic(apic_id) }
 }
@@ -764,9 +786,17 @@ fn drive_shootdown(
             // F-TLB-8: `cpu` is the dense TLB index; the IPI needs the real
             // APIC id recorded at registration, not `cpu as u8` (which only
             // happened to be right when APIC ids were dense 0..3).
-            unsafe {
-                send_tlb_shootdown_ipi(TLB_INDEX_TO_APIC[cpu].load(Ordering::Acquire))
-            };
+            // corr-w25-mm (F-MM-3): a dropped send faults the request
+            // exactly like the topology arm -- nothing stays
+            // handler-acceptable (Published) on a dead request, and no
+            // un-IPI'd target burns the ack deadline.
+            if let Err(err) =
+                unsafe { send_tlb_shootdown_ipi(TLB_INDEX_TO_APIC[cpu].load(Ordering::Acquire)) }
+            {
+                REQUEST_STATE.store(ShootdownState::Faulted as u8, Ordering::Release);
+                r01d_trace("TLB_FAULT", id, vspace, cpu, target_mask);
+                return Err(err);
+            }
         }
     }
 

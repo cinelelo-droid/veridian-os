@@ -275,15 +275,15 @@ fn census_cells_live() {
     let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
     assert_eq!(
         rows,
-        1_256 + 34,
-        "TRACK-U `^| ` row count (+2 foreign a31 +1 corr-w25-sched-nits +1 corr-w25-u31r1-records +1 rev-corr-affinity-wake +16 foreign waves (component/virtio/cvrev/platform/avrev) +1 rev-audit-arch +1 corr-w25-cap2 +1 rev-corr-arch +1 rev-audit-cap2 +1 w25-audit-mm +1 rev-corr-cap2 +1 this lane)"
+        1_256 + 35,
+        "TRACK-U `^| ` row count (+2 foreign a31 +1 corr-w25-sched-nits +1 corr-w25-u31r1-records +1 rev-corr-affinity-wake +16 foreign waves (component/virtio/cvrev/platform/avrev) +1 rev-audit-arch +1 corr-w25-cap2 +1 rev-corr-arch +1 rev-audit-cap2 +1 w25-audit-mm +1 rev-corr-cap2 +1 corr-w25-mm +1 this lane)"
     );
     let lib = read_anchor(LIB);
     let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
     assert_eq!(
         decls,
-        1_470 + 34,
-        "lib.rs `^pub mod ` decls (+2 foreign a31 +1 corr-w25-sched-nits +1 corr-w25-u31r1-records +1 rev-corr-affinity-wake +16 foreign waves (component/virtio/cvrev/platform/avrev) +1 rev-audit-arch +1 corr-w25-cap2 +1 rev-corr-arch +1 rev-audit-cap2 +1 w25-audit-mm +1 rev-corr-cap2 +1 this lane)"
+        1_470 + 35,
+        "lib.rs `^pub mod ` decls (+2 foreign a31 +1 corr-w25-sched-nits +1 corr-w25-u31r1-records +1 rev-corr-affinity-wake +16 foreign waves (component/virtio/cvrev/platform/avrev) +1 rev-audit-arch +1 corr-w25-cap2 +1 rev-corr-arch +1 rev-audit-cap2 +1 w25-audit-mm +1 rev-corr-cap2 +1 corr-w25-mm +1 this lane)"
     );
     let src_dir = repo_root().join("kernel/tests/r01a-host/src");
     let mut foreign_sites = 0usize;
@@ -338,8 +338,8 @@ fn census_cells_live() {
     // outside this lane's records.
     assert_eq!(
         dir_loc,
-        175_269 + 49 + 140 + 304 + 63 + 64 + 115,
-        "kernel/src dir_loc census (+49 ld2 +140 sched-nits +304 component/virtio +115 corr-w25-cap2 space.rs foreign heals)"
+        175_269 + 49 + 140 + 304 + 63 + 64 + 115 + 68,
+        "kernel/src dir_loc census (+49 ld2 +140 sched-nits +304 component/virtio +115 corr-w25-cap2 space.rs +68 corr-w25-mm foreign heals)"
     );
 }
 

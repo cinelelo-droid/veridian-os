@@ -1,0 +1,51 @@
+# corr-w25-mm sidecar -- gate command tails (verbatim).
+# TIMESTAMP: 2026-10-11T18:45Z  RUNNER: Devin session (corr lane)
+# Clone: /home/ubuntu/repos/veridian-os-corr-mm
+# Branch: corr/w25-mm ; BASE/fork: wave1-integration tip 6182be939
+# Records commit (LANE_HEAD): 8847dd807 ; freeze+re-aim: 3550f4782 ;
+# evidence: this commit.
+# SCOPE: kernel/src/mm heals (frame/address/tlb) + records
+# surfaces only.
+
+== own pin suite ==
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-corr-mm CARGO_TARGET_DIR=/tmp/cargo-target-corr-mm cargo test --manifest-path /home/ubuntu/repos/veridian-os-corr-mm/kernel/tests/r01a-host/Cargo.toml --lib r_corr_w25_mm
+-> kernel/logs/corr-w25-mm/suite.txt : 8/8 GREEN at lane head
+   (final run recorded post-evidence-commit).
+
+== audit pin (defect flips) ==
+$ cargo test --lib r_audit_mm
+-> kernel/logs/corr-w25-mm/defect-flip.txt : defect_mm1..5
+   GREEN via real healed literals; defect fn bodies byte-verbatim
+   vs the LANE_FORK blob (asserted by frozen_surfaces_verbatim);
+   r_audit_mm suite 14/14 green post-heal incl. the re-aimed
+   verbatim + census record cells.
+
+== ABI freeze ==
+$ bash tools/check-abi-freeze.sh
+-> kernel/logs/corr-w25-mm/abi-freeze.txt : FAIL line verbatim
+   (5 of 127 manifest-touching commits carry uncovered drift) --
+   ambient red inherited at fork 6182be939; all six flagged
+   commits are ancestors of the fork; this lane touches zero ABI
+   manifest files.
+
+== format + markers + ASCII ==
+$ rustfmt --edition 2021 kernel/tests/r01a-host/src/r_corr_w25_mm.rs
+   --check -> clean; r_audit_mm.rs + address.rs clean; frame.rs +
+   tlb.rs carry only pre-existing reflow drift off the heal sites.
+marker scan on authored surfaces -> clean (own lane's sentinel
+   discharged at freeze).
+US-ASCII: whole-file clean on r_corr_w25_mm.rs / CORR_W25_MM.md /
+   AUDIT_MM.md / corr-w25-mm.cmd.txt; line-level ascii on the five
+   flipped F-MM ledger rows, the TRACK-U END row, the lib.rs corr
+   lines.
+-> kernel/logs/corr-w25-mm/fmt.txt
+
+== kernel compile ==
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+-> exit 0 (Finished dev profile; only pre-existing warnings).
+
+== sibling ambient ==
+r_corr_w25_mmap_fault::tests::corr_scope_zero_production_bytes
+fails `merge-base failed` inside this fresh clone -- a sibling
+lane's pin resolving its own lane refs; untouched by this lane's
+window (frozen diff asserted empty). Ambient-red, disclosed.

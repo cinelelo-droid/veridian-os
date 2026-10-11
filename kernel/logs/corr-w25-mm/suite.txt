@@ -1,0 +1,31 @@
+corr-w25-mm own-pin suite receipts.
+
+$ cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-corr-mm \
+    CARGO_TARGET_DIR=/tmp/cargo-target-corr-mm \
+    cargo test --manifest-path \
+    /home/ubuntu/repos/veridian-os-corr-mm/kernel/tests/r01a-host/Cargo.toml \
+    --lib r_corr_w25_mm
+
+Final run (post-evidence-commit):
+
+test r_corr_w25_mm::tests::audit_doc_addendum ... ok
+test r_corr_w25_mm::tests::corr_bookkeeping ... ok
+test r_corr_w25_mm::tests::frozen_surfaces_verbatim ... ok
+test r_corr_w25_mm::tests::heal_scope_diff ... ok
+test r_corr_w25_mm::tests::healed_literal_rederivation ... ok
+test r_corr_w25_mm::tests::healed_mechanism_rederivation ... ok
+test r_corr_w25_mm::tests::ledger_row_wants ... ok
+test r_corr_w25_mm::tests::live_census_cells ... ok
+
+test result: ok. 8 passed;
+0 failed. Filter run above shows the own-pin family green.
+
+Coverage: healed literals re-derived x5, mechanisms verbatim,
+frozen lane window (37 frozen pins diff-empty, defect_mm* fn
+bodies byte-verbatim vs LANE_FORK blob), kernel/src delta =
+exactly the three heal files, kernel/tests delta = lib.rs + own
+pin, ledger F-MM rows flipped MERGED, audit doc append-only
+addendum, live census cells (1_289 / 1_503 / 1_699 / 176_073 /
+8_267), TRACK-U pair-adjacent END row + lib.rs x3 + gitignore +
+sidecar + evidence + ASCII.
