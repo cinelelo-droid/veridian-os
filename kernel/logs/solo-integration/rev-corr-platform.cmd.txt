@@ -1,8 +1,8 @@
 # rev-corr-platform sidecar -- gate command tails (verbatim).
 # Worktree: /home/ubuntu/repos/veridian-os-rev-corr-platform
 # Branch: rev/corr-platform ; fork: wave1-integration tip 729a8830c
-# Records commit (LANE_HEAD): pending at first commit, frozen by a
-# follow-up `rev-corr-platform: freeze LANE_HEAD` commit.
+# Records commit (LANE_HEAD): 9303255988 (frozen by the
+# `rev-corr-platform: freeze LANE_HEAD` commit above it).
 
 == own pin suite ==
 $ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-rev-corr-platform cargo test --manifest-path /home/ubuntu/repos/veridian-os-rev-corr-platform/kernel/tests/r01a-host/Cargo.toml --lib r_rev_corr_platform

@@ -109,7 +109,7 @@ mod r_rev_corr_platform {
     /// The records commit carrying this pin + the review doc +
     /// the gitignore negations + the TRACK-U row + the lib.rs
     /// admits (frozen after it lands).
-    const LANE_HEAD: &str = "PENDING-RECORDS-COMMIT";
+    const LANE_HEAD: &str = "93032559887e13ffc14358bcd1398e0927831b0a";
     const TRACK_U: &str = "TRACK-U-NATIVE-USERLAND.md";
     const LIB_RS: &str = "kernel/tests/r01a-host/src/lib.rs";
     const GITIGNORE: &str = ".gitignore";
