@@ -1,0 +1,9 @@
+gate: abi freeze
+cmd: cd /home/ubuntu/repos/veridian-os && bash tools/check-abi-freeze.sh
+fork: 1f154357ba07dfe0981398e56300174572acefce (wave1-integration tip)
+result: exit 0 -- PASS
+
+verbatim tail:
+PASS (bound proof @ 2b8d92b20bbd) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 2b8d92b20bbd -- provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)

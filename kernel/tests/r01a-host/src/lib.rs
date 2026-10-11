@@ -12238,6 +12238,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_cnode_gates_d1",
         "r_rev_corr_acrev", /* Re-aim (rev-corr-acrev): corr-review pin mod admitted sorted */
         "r_rev_corr_affinity_wake", /* Re-aim (rev-corr-affinity-wake): corr-review pin mod admitted sorted */
+        "r_rev_corr_arch", /* Re-aim (rev-corr-arch): corr-review pin mod admitted sorted */
         "r_rev_corr_cap_lifecycle_rev", /* Re-aim (rev-corr-cap-lifecycle-rev): corr-review pin mod admitted sorted */
         "r_rev_corr_component", /* Re-aim (rev-corr-component): corr-review pin mod admitted sorted */
         "r_rev_corr_cvrev", /* Re-aim (rev-corr-cvrev): corr-review pin mod admitted sorted */
@@ -13972,6 +13973,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-arch |", /* Re-aim (corr-w25-arch): corr ledger row admitted pair-adjacent to the audit row */
         "| rev-audit-arch |", /* Re-aim (rev-audit-arch): review ledger row admitted post-chain after the corr row */
         "| corr-w25-cap2 |", /* Re-aim (corr-w25-cap2): corr ledger row admitted pair-adjacent to the audit row */
+        "| rev-corr-arch |", /* Re-aim (rev-corr-arch): corr-review ledger row admitted post-chain at the arch-chain segment end */
         "| w25-audit-capspace |", /* Re-aim (w25-audit-capspace): this lane's ledger row admitted sorted */
         "| w25-audit-loader |", /* Re-aim (w25-audit-loader): this lane's ledger row admitted sorted */
         "| w25-audit-mega2 |", /* Re-aim (w25-audit-mega2): this lane's ledger row admitted sorted */
@@ -31779,18 +31781,31 @@ pub mod r_rev_audit_arch;
 // Decl at END -- every prior END-reaching reader carries the
 /* Re-aim (corr-w25-cap2): this lane's END decl */
 pub mod r_corr_w25_cap2;
-// Lane corr-w25-syscall-boundary: corrective leg healing
-// F-SB2-1 + F-SB2-4 + F-SB2-3 (w25-audit-syscall-boundary2 OPEN
-// findings; F-SB2-2 stays OPEN for its own phase) on
-// kernel/src/syscall/abi.rs only -- reap same_entry gains
-// `entry.msi == bound.msi` + the Option-mapped handler
-// (cdt_node, cdt_gen) edge tuple; both vector frees gate on
-// the release verdict; ORPHANED_MSI_ROUTES docs name the
-// thread-side evict sweep. Review doc
-// docs/tracku/CORR_W25_SYSCALL_BOUNDARY.md; sidecar
-// kernel/logs/solo-integration/corr-syscall-boundary.cmd.txt;
-// evidence kernel/logs/corr-w25-syscall-boundary/; TRACK-U +1
-// END row | corr-w25-syscall-boundary |. Decl at END -- every
-// prior END-reaching reader carries the successor_admits hatch.
-/* Re-aim (corr-w25-syscall-boundary): this lane's END decl */
-pub mod r_corr_w25_syscall_boundary;
+
+// Lane rev-corr-arch: RECORD-ONLY hostile re-verification of the
+// corr-w25-arch merge 42d94b9db (PR #877; parents 36f352764
+// integration tip / 88b573e9c corr lane tip; merge-base b3ecdc7b8
+// = the w25-audit-arch merge itself, the corr lane's pinned fork,
+// a proper ancestor of P1 via w25-audit-cap2 #876 -- real
+// three-way union) at fused tip 1f154357b (the corr-w25-cap2
+// merge, PR #879; the five armed defect_arch* pins are GREEN
+// live). VERDICT: SOUND -- 0c/0M/0m/1n; all five F-ARCH heal
+// literals re-derived REAL at the merge blob and live; union
+// keep-both zero-drop on .gitignore/TRACK-U/lib.rs/AUDIT_FINDINGS
+// both directions; the audit pin's drops are exactly the
+// classified set (lane-retired pre-heal literals + stale census
+// values superseded by the integrator recount); eleven pure
+// authored surfaces byte-identical lane->merge; census cells
+// exact at merge (1_283/1_497/1_690/175_890/21_725/5_064) and
+// fork drift fully successor-attributable (+2/+2/+1/+115src =
+// #878+#879). One finding minted: F-CAAR-1 (n) union-born
+// duplicated `assert_eq!(defect_sites, ...)` consecutive in
+// census_re_derived_at_pin_point (:409/:411 live).
+// Doc docs/tracku/reviews/rev-corr-arch.md; evidence
+// kernel/logs/rev-corr-arch/; sidecar
+// kernel/logs/solo-integration/rev-corr-arch.cmd.txt; TRACK-U
+// +1 END row | rev-corr-arch | seated post-chain at the arch-chain
+// segment end. Decl at END -- every prior END-reaching reader
+// carries the successor_admits hatch.
+/* Re-aim (rev-corr-arch): this lane's END decl */
+pub mod r_rev_corr_arch;

@@ -1,0 +1,40 @@
+rev-corr-arch union-honesty receipts (P1=36f352764 P2=88b573e9c M=42d94b9db)
+
+clean junctions -- dropped_lines both directions = 0:
+  .gitignore  TRACK-U-NATIVE-USERLAND.md
+  kernel/tests/r01a-host/src/lib.rs  docs/tracku/AUDIT_FINDINGS.md
+
+byte-identical P2->merge (11 pure authored surfaces):
+  docs/tracku/AUDIT_ARCH.md
+  docs/tracku/CORR_W25_ARCH.md
+  kernel/logs/corr-w25-arch/{abi-freeze,defect-flip,fmt,suite}.txt
+  kernel/logs/solo-integration/corr-w25-arch.cmd.txt
+  kernel/src/arch/x86_64/{context,hpet_temp_enable,smp,vmx,vmxrun}.rs
+
+r_audit_arch.rs (union-resolved):
+  dropped P2->merge = exactly 3 lines, all stale census literals:
+    assert_eq!(rows, 1_282, "TRACK-U row census drifted");
+    assert_eq!(decls, 1_496, "pub mod decl census drifted");
+    assert_eq!(defect_sites, 1_688, "defect-site census drifted");
+  dropped P1->merge = 17 lines, all classified:
+    15 lane-retired lines (members of BASE->P2 removed set:
+      spine 5_055 / arch 21_661 / src 175_826 stale cells +
+      the pre-heal defect literal asserts/comments the lane rewrote)
+    + the same two stale census lines both parents carried.
+  dup birth: 1x assert_eq!(defect_sites, at each parent,
+             2x consecutive at merge -> F-CAAR-1.
+
+r_corr_w25_arch.rs (new on P2): merge edits = tagged re-aim wave only:
+  + // Re-aim (integrator, PR #877 merge): +1 w25-audit-cap2 END row
+  rows 1_282 -> 1_283 / decls 1_496 -> 1_497 / sites 1_688+mine -> 1_690+mine
+  pair-seat admit for interleaved | w25-audit-cap2 |:
+    my_row == audit_row_idx + 1
+    || (next_row.contains("| w25-audit-cap2 |") && my_row == audit_row_idx + 2)
+
+9 sibling pins re-aim wave (r_audit_cap2, r_audit_platform, r_corr_cvrev,
+r_corr_w25_platform, r_rev_audit_platform, r_rev_audit_virtio,
+r_rev_corr_cvrev, r_rev_corr_platform, r_rev_corr_virtio):
+  every + line carries a Re-aim tag / recounted literal
+    (1_283|1_497|1_690|175_890|21_725) / disclosed admit token;
+  every - line is a stale literal (1_282|1_496|1_688|175_826|21_661)
+    or a replaced admit line. 0 unclassified.
