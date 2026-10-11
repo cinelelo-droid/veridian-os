@@ -1023,3 +1023,9 @@ Clean-records note: no new findings minted. Merge identity byte-clean -- two-par
 | F-IOM2-3 | n | `create_authorized_domain` orphan-reclaim gate checks `mappings.is_empty()` but never `fl_mappings.is_empty()` -- stale first-level claims transplant into a reclaimed fresh authority | kernel/src/iommu/mod.rs:944-952 | fix lane pending | OPEN |
 | F-IOM2-4 | n | `revoke_domain_mappings` FL drain feeds the SL `(iova,len)` snapshot into gpa-keyed `unmap_fl` and `let _ =`-swallows every result -- the documented (gpa,len) twins drain can never fire | kernel/src/iommu/mod.rs:2037-2040 (+ :879) | fix lane pending | OPEN |
 | F-IOM2-5 | n | bare `?` on `program_device_irte` in both attach gates escapes every provenance-gated teardown -- a post-note_sid failure leaves the gate-created sid claim + written IRTE surviving a refused attach | kernel/src/iommu/mod.rs:2573-2577,2783-2786 (+ intel_vtd.rs:1419-1441) | fix lane pending | OPEN |
+
+### w25-intx-latemask-records findings (orchestrator-verified candidate -> records-only mint at `wave1-integration` tip `df9d10963`; 1 finding minted OPEN; every IRQ/INTx/interrupt ledger row + non-ledger record re-verified -- no row names the caller-side post-reap mask window)
+
+| ID | Sev | Finding | Site | Fix lane | Status |
+|----|-----|---------|------|----------|--------|
+| F-IRQ-11 | m | post-reap caller-side `ioapic::mask` legs run OUTSIDE `CAP_SPACE` and OUTSIDE `BOUND_INTERRUPTS` on 5 unscoped sites (drain dead-notif leg `if evicted` block + 4 door caller reap loops): evict->rebind->ACK-unmask lets the stale mask land on a live re-minted binding -- silent delivery loss until the next ACK; drain leg BSP-reachable today via IF=1 reclaim/idle preemption, the 4 door legs SMP-only; `unbind_irq_lines_for_claim` excluded (mask inside the caller's CAP hold, CAP-serialized) | kernel/src/syscall/abi.rs:1413 + kernel/src/syscall/mod.rs:3997,5024,8543,8952 | fix lane pending | OPEN |

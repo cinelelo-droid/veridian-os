@@ -12852,6 +12852,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_heal_derived", /* Re-aim (w25-heal-derived): this lane's pin mod admitted sorted */
         "r_w25_inj_fixes", /* Re-aim (w25-inj-fixes): this lane's pin mod admitted sorted */
         "r_w25_inotify", /* Re-aim (w25-inotify): this lane's pin mod admitted sorted */
+        "r_w25_intx_latemask_records", /* Re-aim (w25-intx-latemask-records): this lane's pin mod admitted sorted */
         "r_w25_io_uring", /* Re-aim (w25-io-uring): this lane's pin mod admitted sorted */
         "r_w25_iommu2_fixes", /* Re-aim (w25-iommu2-fixes): this lane's pin mod admitted sorted */
         "r_w25_ipv6", /* Re-aim (w25-ipv6): this lane's pin mod admitted sorted */
@@ -14126,6 +14127,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-inotify-rev |", /* Re-aim (rev-w25-inotify): review ledger row admitted sorted */
         "| w25-integrator-union-rev |", /* Re-aim (rev-integrator-union): review ledger row admitted sorted */
         "| w25-integrator-union-corr |", /* Re-aim (corr-integrator-union): corr ledger row admitted sorted, pair-adjacent to the review row; F-UNION-REV-4 repack note -- this lane's heal reseated the broken impl->rev->corr triads (w25-bpf/itimer/perf-event/sched/sendfile/signalfd/futex) adjacent + dedup'd the duplicate `| w25-signalfd |` impl row; zero row loss otherwise */
+        "| w25-intx-latemask-records |", /* Re-aim (w25-intx-latemask-records): this lane's ledger row admitted sorted */
         "| w25-io-uring |", /* Re-aim (w25-io-uring): this lane's ledger row admitted sorted */
         "| w25-io-uring-rev |", /* Re-aim (rev-w25-io-uring): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-io-uring |", /* Re-aim (corr-w25-io-uring): corr ledger row admitted sorted (pair-adjacent to the review row) */
@@ -31940,3 +31942,25 @@ pub mod r_rev_audit_mm;
 // successor_admits hatch.
 /* Re-aim (w25-audit-iommu2): this lane's END decl */
 pub mod r_audit_iommu2;
+
+// w25-intx-latemask-records -- RECORDS-ONLY mint of the
+// orchestrator-verified post-reap caller-side INTx mask
+// candidate (F-IRQ-11, m): 9 literal mask surfaces
+// re-verified at wave1-integration tip df9d10963 (7
+// ioapic::mask sites + 2 configure_irq_shaped in-hold
+// program legs; 5 unscoped-racy, 1 CAP-serialized, 1 ISR
+// out-of-class), dedup vs every IRQ/INTx/interrupt ledger
+// row re-derived (no row names the caller-side post-reap
+// mask window), contra-trace + reach split ModelOnly /
+// feature-real / hardware-unproven. Records
+// docs/tracku/AUDIT_INTX_LATEMASK.md +
+// kernel/logs/w25-intx-latemask-records/; sidecar
+// kernel/logs/solo-integration/w25-intx-latemask-records.cmd.txt;
+// TRACK-U +1 END row | w25-intx-latemask-records | seated
+// sorted in ROWS. Two armed_* pins (armed_*/pin_* naming,
+// never defect_*) assert the healed shape -- BOUND
+// re-consult or in-hold mask -- red by design until a fix
+// lane lands. Decl at END -- every prior END-reaching
+// reader carries the successor_admits hatch.
+/* Re-aim (w25-intx-latemask-records): this lane's END decl */
+pub mod r_w25_intx_latemask_records;
