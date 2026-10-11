@@ -12253,6 +12253,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_corr_ld2_residues", /* Re-aim (rev-corr-ld2-residues): corr-review pin mod admitted sorted */
         "r_rev_corr_lsr_doccell", /* Re-aim (rev-corr-lsr-doccell): corr-review pin mod admitted sorted */
         "r_rev_corr_lsr_rev1", /* Re-aim (rev-corr-lsr-rev1): corr-review pin mod admitted sorted */
+        "r_rev_corr_mm", /* Re-aim (rev-corr-mm): corr-review pin mod admitted sorted */
         "r_rev_corr_platform", /* Re-aim (rev-corr-platform): corr-review pin mod admitted sorted */
         "r_rev_corr_pmm_cdt", /* Re-aim (rev-corr-pmm-cdt): corr-review pin mod admitted sorted */
         "r_rev_corr_pmm_freedoc", /* Re-aim (rev-corr-pmm-freedoc): corr-review pin mod admitted sorted */
@@ -13985,6 +13986,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-audit-mega2-rev |", /* Re-aim (rev-w25-audit-mega2): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-audit-mm |", /* Re-aim (w25-audit-mm): this lane's ledger row admitted sorted */
         "| corr-w25-mm |", /* Re-aim (corr-w25-mm): corr ledger row admitted pair-adjacent to the audit row */
+        "| rev-corr-mm |", /* Re-aim (rev-corr-mm): review ledger row admitted pair-adjacent to the corr row */
         "| w25-audit-platform |", /* Re-aim (w25-audit-platform): this lane's ledger row admitted sorted */
         "| corr-w25-platform |", /* Re-aim (corr-w25-platform): corr ledger row admitted pair-adjacent to the audit row */
         "| rev-audit-platform |", /* Re-aim (rev-audit-platform): rev-of-audit ledger row admitted pair-adjacent to the audit row */
@@ -31878,3 +31880,22 @@ pub mod r_rev_corr_cap2;
 // successor_admits hatch.
 /* Re-aim (corr-w25-mm): this lane's END decl */
 pub mod r_corr_w25_mm;
+
+// rev-corr-mm: hostile records-only re-verification of merge
+// 505584e2c (PR #884 corr-w25-mm) -- heals F-MM-1..5 real,
+// records intact, junction union clean modulo the two n-class
+// scars charged below: verdict SOUND 0c/0M/0m/2n.
+// F-CMR-REV-1 (n): stray `======` diff3 remnants at
+// .gitignore:4126 + AUDIT_FINDINGS.md:992 (born at merge
+// 17eb2f7e7 / PR #883's union, carried verbatim). F-CMR-REV-2
+// (n): TRACK-U `| corr-w25-mm |` row claims "9 tests" vs 8
+// real `#[test]` fns. Two armed defect_n_cmrr* pins assert the
+// cured state. Doc docs/tracku/reviews/rev-corr-mm.md; ledger
+// rows `| F-CMR-REV-* | fix lane pending | OPEN |`; evidence
+// kernel/logs/rev-corr-mm/; sidecar
+// kernel/logs/solo-integration/rev-corr-mm.cmd.txt; TRACK-U
+// +1 END row | rev-corr-mm | pair-adjacent to the corr row.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (rev-corr-mm): this lane's END decl */
+pub mod r_rev_corr_mm;
