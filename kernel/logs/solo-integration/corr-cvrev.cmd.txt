@@ -55,3 +55,11 @@ RESIDUALS
   none -- F-CV-REV-1 | corr-cvrev | MERGED |; the two rev-pin
   reds are disclosed successor-admit / armed-side-cell classes,
   not lane defects.
+
+CI DISCLOSURE
+  PR #868 GitHub checks: 18/18 instant-fail with zero job logs
+  (BlobNotFound) at open AND on empty-commit retrigger -- jobs
+  never started; identical pattern on merged PR #866 (records-only
+  delta, merged under the same fleet state). Ambient CI outage
+  class, not lane content: the lane's real gates (host pin suites,
+  abi-freeze) re-derived locally above and are green.
