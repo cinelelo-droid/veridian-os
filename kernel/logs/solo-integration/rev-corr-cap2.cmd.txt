@@ -1,0 +1,59 @@
+rev-corr-cap2 -- RECORDS-ONLY hostile re-verification of the
+corr-w25-cap2 merge 1f154357b (PR #879) into wave1-integration.
+Reviewed at fused tip c7c29dac9 (post-#880/#881 records-only
+landings; the heals stay LIVE). Verdict: REVISE -- 0c/0M/0m/3n.
+
+Lane contract: records only -- zero kernel/src/** bytes, never a
+code heal. Findings minted: F-C2R-REV-1 (n, .gitignore corr block
+comment tail eaten by identical-twin dedup; OPEN), F-C2R-REV-2 (n,
+lib.rs r_corr_w25_cap2 END-decl comment lost the
+`successor_admits hatch.` line; OPEN), F-C2R-REV-3 (n, F-CAP2-1/2
+MERGED rows misfiled under ### rev-audit-arch findings; same
+defect as F-A2R-REV-2, cured by the #881 integrator landing --
+minted MERGED-at-mint).
+
+=== gates (verbatim tails) ===
+
+$ cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=<worktree> \
+    CARGO_TARGET_DIR=/tmp/cargo-target-rev-corr-cap2 \
+    cargo test --manifest-path \
+    <worktree>/kernel/tests/r01a-host/Cargo.toml \
+    --lib r_rev_corr_cap2
+<own-suite-tail-pending-freeze>
+
+$ git diff --check 21b33d7a9 1f154357b | wc -l
+0
+$ git diff --check e0b0fc662 1f154357b | wc -l
+0
+$ git diff --check c7c29dac9 HEAD | wc -l
+0
+
+$ for f in .gitignore TRACK-U-NATIVE-USERLAND.md \
+    docs/tracku/AUDIT_FINDINGS.md \
+    kernel/tests/r01a-host/src/lib.rs \
+    kernel/tests/r01a-host/src/r_audit_cap2.rs \
+    kernel/tests/r01a-host/src/r_rev_corr_cap2.rs \
+    docs/tracku/reviews/rev-corr-cap2.md; do \
+    grep -c '^<<<<<<<\|^>>>>>>>\|^|||||||' "$f"; done
+0 0 0 0 0 0 0
+
+$ LC_ALL=C grep -nP '[^\x00-\x7F]' \
+    kernel/tests/r01a-host/src/r_rev_corr_cap2.rs \
+    docs/tracku/reviews/rev-corr-cap2.md \
+    kernel/logs/solo-integration/rev-corr-cap2.cmd.txt \
+    kernel/logs/rev-corr-cap2/ | wc -l
+<us-ascii-count-pending>
+
+$ bash tools/check-abi-freeze.sh
+<abi-freeze-tail-pending>
+
+$ rustfmt --edition 2021 --check \
+    kernel/tests/r01a-host/src/r_rev_corr_cap2.rs
+(exit 0 -- own pin formatted)
+
+Adjacent suites at fork (re-run own target dir):
+  r_corr_w25_cap2: 11 passed; 0 failed
+  r_audit_cap2:    11 passed; 0 failed
+  r_rev_audit_arch: 15 passed; 0 failed
+  r_rev_corr_platform: 18 passed; 0 failed
