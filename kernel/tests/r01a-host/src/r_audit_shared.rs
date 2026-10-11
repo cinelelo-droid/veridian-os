@@ -34,17 +34,17 @@ const SCOPE: &[(&str, usize)] = &[
     ("shared/src/g3_contract.rs", 105),
     ("shared/src/pm_pack.rs", 105),
     ("shared/src/r06_iommu_policy.rs", 136),
-    ("shared/src/boot_info.rs", 235),
-    ("shared/src/d3_session.rs", 244),
-    ("shared/src/door_contract.rs", 324),
-    ("shared/src/console_contract.rs", 334),
-    ("shared/src/vbridge_contract.rs", 354),
+    ("shared/src/boot_info.rs", 249), /* Re-aim (corr-w25-shared): +14 heal lines */
+    ("shared/src/d3_session.rs", 259), /* Re-aim (corr-w25-shared): +15 heal lines */
+    ("shared/src/door_contract.rs", 327), /* Re-aim (corr-w25-shared): +3 heal lines */
+    ("shared/src/console_contract.rs", 340), /* Re-aim (corr-w25-shared): +6 heal lines */
+    ("shared/src/vbridge_contract.rs", 357), /* Re-aim (corr-w25-shared): +3 heal lines */
     ("shared/src/slot_layout.rs", 364),
     ("shared/src/inventory.rs", 389),
     ("shared/src/d3_contract.rs", 507),
     ("shared/src/spawn_contract.rs", 600),
-    ("shared/src/assist_contract.rs", 690),
-    ("shared/src/ddenv.rs", 700),
+    ("shared/src/assist_contract.rs", 696), /* Re-aim (corr-w25-shared): +6 heal lines */
+    ("shared/src/ddenv.rs", 752), /* Re-aim (corr-w25-shared): +52 heal lines */
     ("shared/src/syscall_abi.rs", 1580),
     ("shared/src/assist_toolcall.rs", 3660),
 ];
@@ -140,7 +140,8 @@ fn lexical_spine_recount() {
         assert_eq!(wc_loc(&text), *loc, "{path} loc drifted");
         total += wc_loc(&text);
     }
-    assert_eq!(total, 10_610, "shared/src loc total drifted");
+    // Re-aim (corr-w25-shared): +99 heal lines inside shared/src.
+    assert_eq!(total, 10_709, "shared/src loc total drifted");
 }
 
 // ------------------------------------------------------------------
@@ -295,31 +296,42 @@ fn defective_sites_verbatim_at_pin() {
     let d3s = scope_text(D3S_RS);
     let ddenv = scope_text(DDENV_RS);
 
-    // F-SHR-1: the four inverted-window-blind bound checks.
-    assert!(
-        assist.contains("if client_max < ASSIST_VERSION_MIN || client_min > ASSIST_VERSION_MAX {")
-    );
-    assert!(door.contains("if serve_max < client_min || client_max < serve_min {"));
-    assert!(console
-        .contains("if client_max < CONSOLE_VERSION_MIN || client_min > CONSOLE_VERSION_MAX {"));
-    assert!(vb.contains("if peer_max < VB_VERSION_MIN || peer_min > VB_VERSION_MAX {"));
-    // and the spawn precedent carrying the refusal since F-PMINT-4.
+    // F-SHR-1 (Re-aim, corr-w25-shared): all four negotiators carry
+    // the inverted-window refusal folded into the bounds check; the
+    // spawn precedent still names the gate's origin.
+    assert!(assist.contains("if client_min > client_max"));
+    assert!(door.contains("if client_min > client_max"));
+    assert!(console.contains("if client_min > client_max"));
+    assert!(vb.contains("if peer_min > peer_max"));
     assert!(spawn.contains("if client_min > client_max"));
 
-    // F-SHR-2: is_valid checks counts, never covered entry spans.
-    assert!(boot.contains("self.memory_map.entry_count <= MAX_MEMORY_MAP_ENTRIES as u32"));
-    assert!(boot.contains("(self.reserved_count as usize) <= self.reserved_ranges.len()"));
+    // F-SHR-2 (Re-aim, corr-w25-shared): is_valid walks the covered
+    // entries -- nonzero checked spans + strictly-increasing
+    // reserved pairs.
+    assert!(boot.contains("self.memory_map.entries[..self.memory_map.entry_count as usize]"));
+    assert!(boot.contains("self.reserved_ranges[..self.reserved_count as usize]"));
+    assert!(boot.contains("r.size != 0 && r.start.checked_add(r.size).is_some()"));
+    assert!(boot.contains("end > start"));
 
-    // F-SHR-3: the universal bulk clamp + the unconditional 8-advance.
-    assert!(d3s.contains("s.pull_len = len.min(D3_BULK_MAX as u64);"));
-    assert!(d3s.contains("s.pull_off += 8;"));
-    assert!(d3s.contains("stage[off..off+8]"));
+    // F-SHR-3 (Re-aim, corr-w25-shared): the arm clamps to the
+    // session's own `pull_stage` field; the cursor advances by the
+    // partial word, landing exactly on pull_len.
+    assert!(d3s.contains("s.pull_len = len.min(s.pull_stage);"));
+    assert!(d3s.contains("s.pull_off += 8.min(s.pull_len - s.pull_off);"));
+    assert!(d3s.contains("pull_stage: D3_BULK_MAX as u64,"));
 
-    // F-SHR-4: the unchecked add inside the chunk walk.
-    assert!(ddenv.contains("iomem_chunk_size_bits(phys + cursor, len - cursor)"));
+    // F-SHR-4 (Re-aim, corr-w25-shared): both walks check the add;
+    // the granule picker asserts the 4KiB grid.
+    assert!(ddenv.contains("phys.checked_add(cursor)"));
+    assert!(ddenv.contains("cursor.checked_add(1u64 << bits)"));
+    assert!(ddenv.contains("phys % 4096 == 0"));
 
-    // F-SHR-5: the saturating slot run writing cap fields.
-    assert!(ddenv.contains("slot = slot.saturating_add(chunk_count);"));
+    // F-SHR-5 (Re-aim, corr-w25-shared): the slot run is checked end
+    // to end -- the sentinel is refused before every write and the
+    // run bails refuse-whole on the ceiling.
+    assert!(ddenv.contains("slot.checked_add(chunk_count)"));
+    assert!(ddenv.contains("slot.checked_add(1)"));
+    assert!(ddenv.contains("slot == DDENV_SLOT_NONE"));
     assert!(ddenv.contains("cap_slot: slot,"));
 }
 
@@ -377,13 +389,15 @@ fn census_re_derived_at_pin_point() {
     let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
     // 1_292 at fork + 1 this lane's END row.
     // Re-aim (w25-audit-shared): +1 this lane's END row.
-    assert_eq!(rows, 1_293, "TRACK-U row census drifted");
+    // Re-aim (corr-w25-shared): +1 corr END row.
+    assert_eq!(rows, 1_294, "TRACK-U row census drifted");
 
     let lib = read_anchor(LIB);
     let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
     // 1_506 at fork + 1 this lane's END decl.
     // Re-aim (w25-audit-shared): +1 r_audit_shared END decl.
-    assert_eq!(decls, 1_507, "pub mod decl census drifted");
+    // Re-aim (corr-w25-shared): +1 r_corr_w25_shared END decl.
+    assert_eq!(decls, 1_508, "pub mod decl census drifted");
 
     let tests_dir = repo_root().join("kernel/tests/r01a-host/src");
     let needle = concat!("fn ", "defect_");
@@ -406,8 +420,9 @@ fn census_re_derived_at_pin_point() {
     assert_eq!(src, 176_073, "kernel/src loc census drifted");
 
     // The audited scope itself, as a second dir_loc cell.
+    // Re-aim (corr-w25-shared): +99 heal lines inside shared/src.
     let shared = dir_loc(&repo_root().join("shared/src"));
-    assert_eq!(shared, 10_610, "shared/src loc census drifted");
+    assert_eq!(shared, 10_709, "shared/src loc census drifted");
 }
 
 #[test]

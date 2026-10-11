@@ -382,7 +382,7 @@ mod tests {
     fn notes_arm_bound_and_tail_pad() {
         let sess = flat(&read_anchor(D3_SESSION));
         assert!(
-            sess.contains("s.pull_len=len.min(D3_BULK_MAXasu64);"),
+            sess.contains("s.pull_len=len.min(s.pull_stage);") /* Re-aim (corr-w25-shared): the in-table clamp moved to the session pull_stage bound */,
             "arm_pull lost the table-internal bound"
         );
         // The table's own armed bound actually enforces: model it
