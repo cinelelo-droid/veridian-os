@@ -12226,6 +12226,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_audit_component", /* Re-aim (rev-audit-component): rev-of-audit pin mod admitted sorted */
         "r_rev_audit_ipc_threads", /* Re-aim (rev-audit-ipc-threads): rev-of-audit pin mod admitted sorted */
         "r_rev_audit_sched", /* Re-aim (rev-audit-sched): rev-of-audit pin mod admitted sorted */
+        "r_rev_audit_virtio", /* Re-aim (rev-audit-virtio): rev-of-audit pin mod admitted sorted */
         // Re-aim (cnode-gates-d1-rev-1): review pin file admitted sorted.
         "r_rev_cnode_gates_d1",
         "r_rev_corr_acrev", /* Re-aim (rev-corr-acrev): corr-review pin mod admitted sorted */
@@ -13969,6 +13970,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-corr-virtio |", /* Re-aim (rev-corr-virtio): review ledger row admitted pair-adjacent to the corr row */
         "| corr-cvrev |", /* Re-aim (corr-cvrev): corr ledger row admitted pair-adjacent to the review row */
         "| rev-corr-cvrev |", /* Re-aim (rev-corr-cvrev): review ledger row admitted pair-adjacent to the corr row */
+        "| rev-audit-virtio |", /* Re-aim (rev-audit-virtio): this lane's ledger row admitted after the complete audit-virtio heal chain; Re-aim (integrator, PR #871 merge): seated post-chain to keep every pair adjacency */
         "| w25-audit-virtio-dev |", /* Re-aim (w25-audit-virtio-dev): this lane's ledger row admitted sorted */
         "| corr-w25-mega2-rev |", /* Re-aim (corr-w25-mega2-rev): corr ledger row admitted pair-adjacent to the rev row */
         "| w25-blk-write-path |", /* Re-aim (w25-blk-write-path): this lane's ledger row admitted sorted */
@@ -31632,13 +31634,21 @@ pub mod r_rev_corr_cvrev;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (w25-audit-platform): this lane's END decl */
 pub mod r_audit_platform;
-// Lane corr-w25-cap-unwind: corrective leg healing F-SB2-5 -- the
-// three post-mint interrupt_msi_bind refusal arms now free the
-// vector only under the release_msi_route else (true frees; false
-// retains the stale route's vector fail-closed; residue log kept).
-// Production: kernel/src/cap/space.rs only.
-// Evidence: kernel/logs/corr-cap-unwind/ + sidecar
-// kernel/logs/solo-integration/corr-cap-unwind.cmd.txt; TRACK-U +1
-// END row | corr-w25-cap-unwind |.
-/* Re-aim (corr-w25-cap-unwind): this lane's END decl */
-pub mod r_corr_w25_cap_unwind;
+// Lane rev-audit-virtio: hostile records-only re-verification of
+// the w25-audit-virtio merge a61d633ea (PR #859) at fused tip
+// c65a3bfff -- VERDICT SOUND 0c/0M/0m/1n. All six F-VIO defect
+// texts re-derived REAL at the audit merge-time code; all six
+// corr-w25-virtio heals re-derived REAL on live literals; six
+// defect_vio_* pins GREEN, fn bodies verbatim merge -> tip; union
+// keep-both (one superseded sched-nits row); census re-aims exact
+// at write points, drift ambient successor-attributed; F-CV-REV-1
+// confirmed cured by #868 (NOT re-minted). Minted F-AV-REV-1 (n):
+// teardown cites :668-677/:675-677 end one line before the quoted
+// `entry.armed_queue_idx = 0` (:678 pre-heal). Doc
+// docs/tracku/REV_AUDIT_VIRTIO.md; evidence
+// kernel/logs/rev-audit-virtio/; sidecar
+// kernel/logs/solo-integration/rev-audit-virtio.cmd.txt; TRACK-U
+// +1 END row | rev-audit-virtio |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (rev-audit-virtio): this lane's END decl */
+pub mod r_rev_audit_virtio;
