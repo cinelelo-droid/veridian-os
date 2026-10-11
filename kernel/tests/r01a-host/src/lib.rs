@@ -11888,6 +11888,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_cap_unwind", /* Re-aim (corr-w25-cap-unwind): corr pin mod admitted sorted */
         "r_corr_w25_chroot_pivot", /* Re-aim (corr-w25-chroot-pivot): corr pin mod admitted sorted */
         "r_corr_w25_close_range", /* Re-aim (corr-w25-close-range): corr pin mod admitted sorted */
+        "r_corr_w25_component", /* Re-aim (corr-w25-component): corr pin mod admitted sorted */
         "r_corr_w25_copy_file_range", /* Re-aim (corr-w25-copy-file-range): corr pin mod admitted sorted */
         "r_corr_w25_corr_vu", /* Re-aim (corr-w25-corr-vu): corr pin mod admitted sorted */
         "r_corr_w25_cur_rev", /* Re-aim (corr-w25-cur-rev): corr pin mod admitted sorted */
@@ -12002,6 +12003,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_vcpu_lifecycle_order", /* Re-aim (corr-w25-vcpu-lifecycle-order): corr pin mod admitted sorted */
         "r_corr_w25_vcpu_pending_relatch", /* Re-aim (corr-w25-vcpu-pending-relatch): corr pin mod admitted sorted */
         "r_corr_w25_vfs_links", /* Re-aim (corr-w25-vfs-links): corr pin mod admitted sorted */
+        "r_corr_w25_virtio", /* Re-aim (corr-w25-virtio): corr pin mod admitted sorted */
         "r_corr_w25_virtio_dev_rev", /* Re-aim (corr-w25-virtio-dev-rev): corr pin mod admitted sorted */
         "r_corr_w25_vmx_rip_order", /* Re-aim (corr-w25-vmx-rip-order): corr pin mod admitted sorted */
         "r_corr_w25_xattr", /* Re-aim (corr-w25-xattr): corr pin mod admitted sorted */
@@ -12218,6 +12220,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_registry_tidpin",
         // Re-aim (rev2-corr-echo-gate-defaults): re-review pin file admitted sorted.
         "r_rev2_corr_echo_gate_defaults",
+        "r_rev_audit_component", /* Re-aim (rev-audit-component): rev-of-audit pin mod admitted sorted */
         "r_rev_audit_ipc_threads", /* Re-aim (rev-audit-ipc-threads): rev-of-audit pin mod admitted sorted */
         "r_rev_audit_sched", /* Re-aim (rev-audit-sched): rev-of-audit pin mod admitted sorted */
         // Re-aim (cnode-gates-d1-rev-1): review pin file admitted sorted.
@@ -13114,6 +13117,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-conformance-1 |", /* Re-aim (audit-conformance-1): the conformance audit row admitted at END */
         "| audit-component-parser |", /* Re-aim (w25-audit-component-parser): this lane's ledger row admitted sorted */
         "| w25-audit-component |", /* Re-aim (w25-audit-component): this lane's ledger row admitted pair-adjacent to the audit-component-parser row */
+        "| corr-w25-component |", /* Re-aim (corr-w25-component): this lane's ledger row admitted pair-adjacent to the w25-audit-component row */
+        "| rev-audit-component |", /* Re-aim (rev-audit-component): this lane's ledger row admitted pair-adjacent to the w25-audit-component row */
         "| audit-d3-1 |",
         "| audit-door-1 |", /* Re-aim (audit-door-1): this lane's ledger row admitted sorted */
         "| audit-door-2 |", /* Re-aim (audit-door-2): this lane's ledger row admitted sorted */
@@ -13949,6 +13954,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-audit-mega2 |", /* Re-aim (corr-w25-audit-mega2): corr ledger row admitted pair-adjacent to the audit row */
         "| w25-audit-mega2-rev |", /* Re-aim (rev-w25-audit-mega2): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-audit-virtio |", /* Re-aim (w25-audit-virtio): this lane's ledger row admitted sorted */
+        "| corr-w25-virtio |", /* Re-aim (corr-w25-virtio): corr ledger row admitted pair-adjacent to the audit row */
         "| w25-audit-virtio-dev |", /* Re-aim (w25-audit-virtio-dev): this lane's ledger row admitted sorted */
         "| corr-w25-mega2-rev |", /* Re-aim (corr-w25-mega2-rev): corr ledger row admitted pair-adjacent to the rev row */
         "| w25-blk-write-path |", /* Re-aim (w25-blk-write-path): this lane's ledger row admitted sorted */
@@ -31470,14 +31476,45 @@ pub mod r_audit_virtio;
 /* Re-aim (rev-corr-u31r1-records): this lane's END decl */
 pub mod r_rev_corr_u31r1_records;
 
+// Lane corr-w25-component: corrective leg healing F-CMP-1..5
+// (w25-audit-component OPEN findings) at tip f69a382c6 --
+// dependency-derived launch order, registry retire on
+// teardown, ustar checksum + pax overrides, BootSet Drop
+// guard, diagnostic-class repairs. Doc
+// docs/tracku/CORR_W25_COMPONENT.md; evidence
+// kernel/logs/corr-w25-component/; TRACK-U +1 END row
+// | corr-w25-component |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (corr-w25-component): this lane's END decl */
+pub mod r_corr_w25_component;
 
-// Lane corr-w25-cap-unwind: corrective leg healing F-SB2-5 -- the
-// three post-mint interrupt_msi_bind refusal arms now free the
-// vector only under the release_msi_route else (true frees; false
-// retains the stale route's vector fail-closed; residue log kept).
-// Production: kernel/src/cap/space.rs only.
-// Evidence: kernel/logs/corr-cap-unwind/ + sidecar
-// kernel/logs/solo-integration/corr-cap-unwind.cmd.txt; TRACK-U +1
-// END row | corr-w25-cap-unwind |.
-/* Re-aim (corr-w25-cap-unwind): this lane's END decl */
-pub mod r_corr_w25_cap_unwind;
+// Lane corr-w25-virtio: corrective leg healing F-VIO-1..6, the six
+// OPEN findings minted by w25-audit-virtio (PR #859, merge a61d633ea)
+// on kernel/src/virtio/. Heals: teardown_device frees the slot
+// (F-VIO-1 tombstone) and clears the dormant handed_off/window stamps
+// (F-VIO-6); mint_device_capability claims the mint-once latch under
+// the same table-lock hold that checks it (F-VIO-2); parse_capabilities
+// skips a 3..15-byte vendor cap instead of erroring, with the cap-walk
+// link advanced before the parse so `continue` makes progress
+// (F-VIO-3); packed walk_indirect gains the split walker's 16-byte
+// alignment + MAX_INDIRECT_ENTRIES guards (F-VIO-4); compute_notify_offset
+// bounds the doorbell by the notify cap's declared length (F-VIO-5).
+// All six defect_vio_* pins flip GREEN via real literals. Corr doc
+// docs/tracku/CORR_W25_VIRTIO.md; addendum `## Corrective addendum
+// (corr-w25-virtio)` in docs/tracku/AUDIT_VIRTIO.md; sidecar
+// kernel/logs/solo-integration/corr-virtio.cmd.txt; evidence
+// kernel/logs/corr-w25-virtio/; TRACK-U +1 END row | corr-w25-virtio |.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (corr-w25-virtio): this lane's END decl */
+pub mod r_corr_w25_virtio;
+// rev-audit-component: hostile records-only re-verification of the
+// w25-audit-component merge f69a382c6 (PR #858) at fused tip a61d633ea
+// -- findings F-AC-REV-1..3 (3n) in AUDIT_FINDINGS.md; doc
+// docs/tracku/reviews/rev-audit-component.md; evidence
+// kernel/logs/rev-audit-component/; sidecar
+// kernel/logs/solo-integration/rev-audit-component.cmd.txt; TRACK-U
+// +1 END row | rev-audit-component |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (rev-audit-component): this lane's END decl */
+pub mod r_rev_audit_component;
