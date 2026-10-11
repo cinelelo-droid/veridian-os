@@ -1,0 +1,10 @@
+=== census at merge a31b80b39e7a3d80f65b352caf2df994f93df392 (pin recipes) ===
+TRACK-U rows (lines '^| '):        1258
+lib.rs decls (lines '^pub mod '):  1472
+fn defect_ sites (occurrences):    1618
+
+=== census LIVE at b28d9e34f9a97c3857c7d9b394f1719a72c9afd0 ===
+TRACK-U rows:                      1261
+lib.rs decls:                      1475
+fn defect_ sites:                  1623
+top-level kernel/src/*.rs dir_loc: 8358

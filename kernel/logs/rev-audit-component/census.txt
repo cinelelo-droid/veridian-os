@@ -1,0 +1,24 @@
+census receipts -- rev-audit-component
+
+== END-row / decl / site census across authored-tip, merge, live-tip ==
+rev                rows    decls    sites
+65e79b619          1263     1477     1636
+f69a382c6          1264     1478     1637
+a61d633ea          1265     1479     1644
+worktree: rows=1266 decls=1480 sites=1654 (incl. this lane's own +1 row/+1 decl/+10 site-literals)
+
+== re-aim delta: authored->merge = +1/+1/+1 (sched-nits only); named ld2-residues leg already inside base f36095297 ==
+| corr-w25-ld2-residues |
+| rev-corr-ld2-residues |
+r_rev_corr_ld2_residues.rs present at base
+1
+
+== kernel/src loc ==
+kernel/src dir_loc: 175458
+kernel/src/arch dir_loc: 21661
+
+== zero-caller sweep (kernel/src, want def-only counts) ==
+booted_component_by_name: 1
+booted_component_by_thread: 1
+booted_component_count: 1
+consume_and_spawn(: 1

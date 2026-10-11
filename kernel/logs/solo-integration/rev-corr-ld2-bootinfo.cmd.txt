@@ -1,0 +1,64 @@
+# rev-corr-ld2-bootinfo -- lane sidecar
+TIMESTAMP: 2026-10-11T01:20Z
+RUNNER: devin session da213dadf4de40c19ce2440880fdbc9b
+BASE: 4128429c815de1c340fc09ccda81e1f3d194062c (wave1-integration
+tip; reviewed merge 3a11400e5 is 10 first-parent commits back)
+BRANCH: feat/rev-corr-ld2-bootinfo
+PR: wave1-integration (integrator merges)
+VERDICT: SOUND -- 0c/0M/0m/1n (one finding minted:
+F-LD2B-REV-1 OPEN -- heal commit's dir_loc re-aim
+substitution corrupted re-aim chain comments across ~31 pin
+files: nested self-referential entries + falsified
+vcpu-lifecycle-order deltas; comment-only)
+COMMITS: <content sha> + records pin freeze (LANE_HEAD = the
+content commit; this sidecar + evidence dir ride the freeze
+commit).
+SCOPE: docs/tracku/REV_CORR_LD2_BOOTINFO.md +
+kernel/tests/r01a-host/src/r_rev_corr_ld2_bootinfo.rs +
+lib.rs x3 (sorted MODS + pair-adjacent ROWS + END decl) +
+TRACK-U +1 END row + AUDIT_FINDINGS.md section (1 row) +
+.gitignore negations + kernel/logs/rev-corr-ld2-bootinfo/ +
+this sidecar -- zero kernel/src production bytes.
+
+HOSTILE METHOD: re-derive every claim from live tree + git
+object store; never trust the merge's own prose. Merge identity
+via rev-list --parents (union 1615a85c6 2-parent + heal
+3a11400e5 1-parent) + merge-base + name-only/numstat on the
+window; heal re-derivation via positional literals in
+loader/mod.rs (declared_ramdisk_window_base legs +
+honest_len closure gate) and main.rs (initrd_len + u64::MAX -
+DIRECT_MAP_OFFSET bound + gate call, expect/panic literals
+gone tree-wide); union byte-honesty via minus-line census
+lane-tip->merge on .gitignore/TRACK-U + marker scan
+^(<{7}|>{7}|\|{7}) across the window; ledger removals via
+minus-lines on AUDIT_FINDINGS; review doc append-only via
+starts_with; census re-derived from blobs at the merge rev
+(rows/decls/sites/dir_loc/nl/u31 recipe/loader/arch).
+
+GATES:
+cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+  cargo test --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml \
+  --lib r_rev_corr_ld2_bootinfo
+bash tools/check-abi-freeze.sh
+rustfmt --edition 2021 kernel/tests/r01a-host/src/r_rev_corr_ld2_bootinfo.rs
+
+GATE RESULTS: see below (appended after run).
+
+== cargo test --lib r_rev_corr_ld2_bootinfo (tail)
+running 14 tests
+12 passed; 2 failed -- the two armed defect_n_* pins red as
+designed (F-LD2B-REV-1 re-aim chain corruption still live;
+F-LD2B-REV-2 corr sidecar still zero-byte). Every identity,
+heal-rederivation, disclosure, census and bookkeeping assert
+green.
+
+== bash tools/check-abi-freeze.sh (tail)
+PASS (bound proof @ 2b8d92b20bbd) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 2b8d92b20bbd -- provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+== rustfmt --edition 2021 (own pin file only): clean, no diff.
+== US-ASCII: pin + REV doc + sidecar + authored junction lines all clean.
+== COMMITS: 303107bb940864d51f0952619a4f1cd110509faa (content,
+   LANE_HEAD) + this freeze commit (LANE_HEAD const + sidecar
+   gate tails).

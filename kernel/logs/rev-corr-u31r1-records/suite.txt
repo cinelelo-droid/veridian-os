@@ -1,0 +1,30 @@
+== rev-corr-u31r1-records gate receipts @ records commit a84b88fd1 ==
+cmd: cargo test --lib r_rev_corr_u31r1_records
+result: 18 passed + 2 armed defect_n reds (F-U31R1R-REV-1/2, expected at mint) + 0 unexpected
+
+verbatim tail:
+test r_rev_corr_u31r1_records::r_rev_corr_u31r1_records::defect_n_u31r1rrev1_sidecar_fourth_carrier ... FAILED
+test r_rev_corr_u31r1_records::r_rev_corr_u31r1_records::defect_n_u31r1rrev2_copy_count_overclaimed ... FAILED
+test r_rev_corr_u31r1_records::r_rev_corr_u31r1_records::f_u31r1_rev2_frozen_texts_verbatim ... ok
+test r_rev_corr_u31r1_records::r_rev_corr_u31r1_records::f_u31r1_rev1_healed_carriers_real ... ok
+test r_rev_corr_u31r1_records::r_rev_corr_u31r1_records::f_u31r1_rev3_cite_fork_true ... ok
+test r_rev_corr_u31r1_records::r_rev_corr_u31r1_records::corr_lane_records_present ... ok
+test r_rev_corr_u31r1_records::r_rev_corr_u31r1_records::ledger_canonical ... ok
+test r_rev_corr_u31r1_records::r_rev_corr_u31r1_records::merge_identity_and_window ... ok
+test r_rev_corr_u31r1_records::r_rev_corr_u31r1_records::heals_reached_merge_byte_intact ... ok
+test r_rev_corr_u31r1_records::r_rev_corr_u31r1_records::sidecar_provenance_honest ... ok
+test r_rev_corr_u31r1_records::r_rev_corr_u31r1_records::tracku_end_chronology ... ok
+test r_rev_corr_u31r1_records::r_rev_corr_u31r1_records::census_cells_live ... ok
+test r_rev_corr_u31r1_records::r_rev_corr_u31r1_records::window_diff_is_records_only ... ok
+test r_rev_corr_u31r1_records::r_rev_corr_u31r1_records::rev_corr_bookkeeping_and_ascii ... ok
+test r_rev_corr_u31r1_records::r_rev_corr_u31r1_records::markers_clean_window ... ok
+test r_rev_corr_u31r1_records::r_rev_corr_u31r1_records::f_u31r1_rev2_true_split_every_carrier ... ok
+test r_rev_corr_u31r1_records::r_rev_corr_u31r1_records::union_junctions_byte_honest ... ok
+test r_rev_corr_u31r1_records::r_rev_corr_u31r1_records::census_at_merge_exact ... ok
+test r_rev_corr_u31r1_records::r_rev_corr_u31r1_records::f_ld2b_rev1_chains_restored ... ok
+test r_rev_corr_u31r1_records::r_rev_corr_u31r1_records::abi_freeze_gate_observed ... ok
+failures:
+failures:
+    r_rev_corr_u31r1_records::r_rev_corr_u31r1_records::defect_n_u31r1rrev1_sidecar_fourth_carrier
+    r_rev_corr_u31r1_records::r_rev_corr_u31r1_records::defect_n_u31r1rrev2_copy_count_overclaimed
+test result: FAILED. 18 passed; 2 failed; 0 ignored; 0 measured; 15511 filtered out; finished in 30.81s

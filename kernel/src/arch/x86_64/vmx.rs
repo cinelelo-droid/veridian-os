@@ -369,6 +369,9 @@ pub enum VmxError {
     NonBootstrapCpu(usize),
     BadEptMapping,
     GuestMemoryOutOfRange,
+    /// corr-w25-arch (F-ARCH-1): the per-VMCS VPID bump ran out of
+    /// the 16-bit tag space -- a refusal, never a re-issued tag.
+    VpidTagSpaceExhausted,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -439,12 +442,23 @@ pub struct Vmcs {
 /// fix-w25-vmx-worldswitch (F-VWS-7): per-VMCS VPID allocator -- a
 /// monotonic bump over the 16-bit tag space, never reused within a
 /// boot, so a retired VMCS's tag can never alias a fresh VMCS's and
-/// no INVVPID is owed on EPTP/VPID reuse. Saturation past 65,535
-/// VMCS allocations in one boot is outside this arm's envelope
-/// (page-backed objects, bounded far below).
+/// no INVVPID is owed on EPTP/VPID reuse.
+/// corr-w25-arch (F-ARCH-1): once the tag space is exhausted the
+/// bump REFUSES instead of clamping -- a clamp would re-issue the
+/// last tag `0xffff` for every allocation past the space and
+/// silently alias a retired VMCS's tag with a live one, voiding
+/// the no-INVVPID contract. `None` once the bump reaches past the
+/// space's last tag (the counter keeps climbing, so every later
+/// call refuses too).
 static NEXT_VPID: AtomicU64 = AtomicU64::new(0);
-fn vpid_alloc() -> u16 {
-    (NEXT_VPID.fetch_add(1, Ordering::Relaxed) + 1).min(0xffff) as u16
+fn vpid_alloc() -> Option<u16> {
+    let next = NEXT_VPID.fetch_add(1, Ordering::Relaxed);
+    // The issued tag is `next + 1`; `next == 0xffff` is the first
+    // bump whose successor leaves the 16-bit tag space.
+    if next >= 0xffff {
+        return None;
+    }
+    Some((next + 1) as u16)
 }
 
 #[derive(Debug)]
@@ -703,7 +717,7 @@ impl Vmcs {
                 bitmap
             },
             msr_area: VmxRegion::new_zeroed("msr-swap")?,
-            vpid: vpid_alloc(),
+            vpid: vpid_alloc().ok_or(VmxError::VpidTagSpaceExhausted)?,
         })
     }
 

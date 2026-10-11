@@ -1,0 +1,2 @@
+565	477	kernel/src/loader/mod.rs
+78	29	kernel/src/main.rs

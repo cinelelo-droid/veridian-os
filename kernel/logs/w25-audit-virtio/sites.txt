@@ -1,0 +1,11 @@
+w25-audit-virtio -- audited surface kernel/src/virtio/ (15_354 loc)
+fork base: f3609529793c853a6e98a98db7982d5805c02e19 (wave1-integration tip)
+
+F-VIO-1 (M) kernel/src/virtio/handoff.rs:201-208 register slot scan + DuplicateBdf(no .active filter); :668-677 teardown_device never writes table[idx] = None
+F-VIO-2 (m) kernel/src/virtio/handoff.rs:304-329 mint reads entry.handed_off; :331-338 mark_handed_off sets it in a second lock hold
+F-VIO-3 (m) kernel/src/virtio/transport.rs:166-172 cap_len < 16 -> InvalidCapList on ANY VNDR cap (legal non-virtio vendor caps abort enum)
+F-VIO-4 (m) kernel/src/virtio/queue/packed/chain.rs:832-854 walk_indirect: no entries cap (vs queue/chain.rs:26 MAX_INDIRECT_ENTRIES=65_536, :1533) + no 16B alignment (vs :1529 IndirectAddressMisaligned); ~4GiB validate_range per acquire
+F-VIO-5 (n) kernel/src/virtio/transport.rs:239-257 compute_notify_offset bounded by bar_len only, never notify.length
+F-VIO-6 (n) kernel/src/virtio/handoff.rs:668-677 teardown leaves iommu_domain/window/handed_off stamps
+
+Honest negatives (verified live): visited_test_set + ChainLongerThanQueue + WorkLimit + table_entries bounds; avail pending>q -> AvailOverrun; head>=q -> HeadOutOfBounds; shadow next_used never trusts guest used.idx; used_len <= writable_bytes; InFlightBusy + CompletionMismatch; packed probe->PublicationMismatch; publish_head_used secondaries-first; BitClearForbidden / DeviceOwnedBitSetByDriver / FailedCombinedWithProgression; RenegotiationForbidden; queue_reset_bound requires VIRTIO_F_RING_RESET+binding+split; cap walk hops<48 + checked_mmio_addr bar_len bounds.

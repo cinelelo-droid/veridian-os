@@ -1931,7 +1931,20 @@ pub extern "C" fn _start(boot_info: &'static BootInfo) -> ! {
                                         Ok(()) => {
                                             kprintln!("[CM] booted {} component(s)", booted)
                                         }
-                                        Err(_) => {
+                                        Err(returned) => {
+                                            // F-LD2-4: a refused
+                                            // install hands the BootSet
+                                            // back still live+armed but
+                                            // absent from the registry --
+                                            // roll every component back
+                                            // through the shared
+                                            // teardown rather than
+                                            // dropping armed residue
+                                            // the registry can never
+                                            // reach.
+                                            crate::component::consumer::rollback_spawned(
+                                                &returned,
+                                            );
                                             kprintln!("[CM] component registry install refused")
                                         }
                                     }

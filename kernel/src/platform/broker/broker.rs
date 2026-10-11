@@ -388,6 +388,24 @@ impl<'a> DeviceBroker<'a> {
             return Err(BrokerError::InvalidMmioRange);
         }
 
+        let device = self
+            .manifest
+            .devices()
+            .find(|dev| dev.id() == id)
+            .ok_or(BrokerError::UnknownDevice)?;
+        // F-PLT-1 (S6/INV-SYM): the granted range must lie inside a
+        // window the manifest declares for this device -- the MMIO
+        // counterpart of `IrqNotDeclared`. An undeclared physical range
+        // (kernel RAM, firmware regions, another device's
+        // declared-but-ungranted BAR) never reaches a provider.
+        let declared = device
+            .resources()
+            .mmio_windows()
+            .any(|window| base >= window.phys() && end <= window.end());
+        if !declared {
+            return Err(BrokerError::MmioNotDeclared);
+        }
+
         for i in 0..self.issued_mmio_count {
             let (owner, b, l) = self.issued_mmio[i];
             if owner == Some(id) {
@@ -443,8 +461,17 @@ impl<'a> DeviceBroker<'a> {
             .ok_or(BrokerError::UnknownDevice)?;
         // A synthetic primary (the DMAR join's unverified `PciMsi{bdf,0}`
         // placeholder) declares nothing — only verified evidence can
-        // satisfy the declared-source check.
-        if device.interrupt_source_synthetic() || device.interrupt_source() != source {
+        // satisfy the declared-source check. F-PLT-2: the declared set is
+        // wider than the primary -- `resources().irq_sources()` carries
+        // the join's authored non-synthetic entries (e.g. the endpoint's
+        // `LegacyIsaLine{gsi}`), which are declared and deliverable.
+        let declared = (!device.interrupt_source_synthetic()
+            && device.interrupt_source() == source)
+            || device
+                .resources()
+                .irq_sources()
+                .any(|entry| !entry.synthetic() && entry.source() == source);
+        if !declared {
             return Err(BrokerError::IrqNotDeclared);
         }
 
@@ -587,22 +614,25 @@ impl<'a> DeviceBroker<'a> {
             session.bomb.defuse();
             return Err(BrokerError::ResourceGrantMismatch);
         }
-        self.states[index] = DeviceLifecycle::Revoked;
-        self.issued_dma[index] = false;
-        self.issued_irq[index] = false;
-        self.attachment_issued[index] = false;
-        self.attachment_domain[index] = None;
         // F-9: the revoked device's attachment epoch advances — a token
         // minted before revocation can never equal a later one.
-        // F-PU-5: the overflow arm is also an error return -- disarm
-        // before returning.
-        self.attachment_epoch[index] = match self.attachment_epoch[index].checked_add(1) {
+        // F-PLT-3 / F-PU-5: fallible first (the `clear_dma_attachment`
+        // convention) -- the epoch bump must succeed before any field
+        // commits, and the overflow arm is also an error return: disarm
+        // before returning so a refused revoke commits nothing.
+        let next_epoch = match self.attachment_epoch[index].checked_add(1) {
             Some(epoch) => epoch,
             None => {
                 session.bomb.defuse();
                 return Err(BrokerError::DeviceCapacityExceeded);
             }
         };
+        self.states[index] = DeviceLifecycle::Revoked;
+        self.issued_dma[index] = false;
+        self.issued_irq[index] = false;
+        self.attachment_issued[index] = false;
+        self.attachment_domain[index] = None;
+        self.attachment_epoch[index] = next_epoch;
         let mut retained = 0;
         for read in 0..self.issued_mmio_count {
             if self.issued_mmio[read].0 != Some(session.id) {
@@ -644,10 +674,12 @@ impl<'a> DeviceBroker<'a> {
                 self.attachment_issued[index] = false;
                 self.attachment_domain[index] = None;
                 // F-9: ending the provisioning cycle retires the
-                // attachment epoch as well.
-                let _ = self.attachment_epoch[index].checked_add(1).map(|e| {
-                    self.attachment_epoch[index] = e;
-                });
+                // attachment epoch as well. F-PLT-5: the overflow arm is
+                // never a silent discard -- debug-visible, with a
+                // saturating store so the epoch can never rewind.
+                let next_epoch = self.attachment_epoch[index].checked_add(1);
+                debug_assert!(next_epoch.is_some(), "attachment epoch exhausted");
+                self.attachment_epoch[index] = next_epoch.unwrap_or(u64::MAX);
                 let mut retained = 0;
                 for read in 0..self.issued_mmio_count {
                     if self.issued_mmio[read].0 != Some(session.id) {

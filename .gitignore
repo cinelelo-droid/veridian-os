@@ -3019,6 +3019,13 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/audit-component-parser/**/*.{log,txt}
 !kernel/logs/audit-component-parser/**/*.log
 !kernel/logs/audit-component-parser/**/*.txt
+# w25-audit-component gate logs ride kernel/logs/
+# w25-audit-component/ (brace line kept verbatim for the
+# record; git 2.34.1 does not expand it -- the unbraced twins do)
+!kernel/logs/w25-audit-component/**/*.{log,txt}
+!kernel/logs/w25-audit-component/**/*.log
+!kernel/logs/w25-audit-component/**/*.txt
+!kernel/logs/solo-integration/audit-component.cmd.txt
 # rev-w25-fix-pci-config evidence rides kernel/logs/
 # rev-w25-fix-pci-config/ (brace line kept verbatim; the
 # unbraced twins follow because git wildmatch never expands
@@ -3874,3 +3881,220 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/rev-corr-sched-switch-reap/**/*.log
 !kernel/logs/rev-corr-sched-switch-reap/**/*.txt
 !kernel/logs/solo-integration/rev-corr-sched-switch-reap.cmd.txt
+
+# rev-corr-ld2-bootinfo: lane evidence + sidecar must stay
+# tracked (record-only rev-corr lane; git 2.34.1 needs the
+# unbraced twins -- the brace form does not expand).
+!kernel/logs/rev-corr-ld2-bootinfo/**/*.{log,txt}
+!kernel/logs/rev-corr-ld2-bootinfo/**/*.log
+!kernel/logs/rev-corr-ld2-bootinfo/**/*.txt
+!kernel/logs/solo-integration/rev-corr-ld2-bootinfo.cmd.txt
+
+
+# rev-audit-sched: lane evidence + sidecar must stay
+# tracked (record-only rev-of-audit lane; git 2.34.1 needs the
+# unbraced twins -- the brace form does not expand).
+!kernel/logs/rev-audit-sched/**/*.{log,txt}
+!kernel/logs/rev-audit-sched/**/*.log
+!kernel/logs/rev-audit-sched/**/*.txt
+!kernel/logs/solo-integration/rev-audit-sched.cmd.txt
+
+
+# corr-w25-ld2-residues gate logs ride kernel/logs/
+# corr-w25-ld2-residues/ (brace line kept verbatim for the
+# dispatch; unbraced twins ride since git's own glob never
+# expands {log,txt}).
+!kernel/logs/corr-w25-ld2-residues/**/*.{log,txt}
+!kernel/logs/corr-w25-ld2-residues/**/*.log
+!kernel/logs/corr-w25-ld2-residues/**/*.txt
+# corr-w25-ld2-residues sidecar rides kernel/logs/
+# solo-integration/
+!kernel/logs/solo-integration/corr-ld2-residues.cmd.txt
+
+# corr-w25-sched-nits: lane evidence + sidecar must stay
+# tracked (corr lane; git 2.34.1 needs the
+# unbraced twins -- the brace form does not expand).
+!kernel/logs/corr-w25-sched-nits/**/*.{log,txt}
+!kernel/logs/corr-w25-sched-nits/**/*.log
+!kernel/logs/corr-w25-sched-nits/**/*.txt
+!kernel/logs/solo-integration/corr-sched-nits.cmd.txt
+# corr-w25-u31r1-records: lane evidence + sidecar must stay
+# committable (brace line kept verbatim for the records; git
+# 2.34.1 does not expand {log,txt} so the unbraced twins carry
+# the load).
+!kernel/logs/corr-w25-u31r1-records/**/*.{log,txt}
+!kernel/logs/corr-w25-u31r1-records/**/*.log
+!kernel/logs/corr-w25-u31r1-records/**/*.txt
+# corr-w25-u31r1-records sidecar rides kernel/logs/
+# solo-integration/
+!kernel/logs/solo-integration/corr-u31r1-records.cmd.txt
+
+# rev-corr-affinity-wake: lane evidence + sidecar must stay
+# tracked (rev-corr lane; git 2.34.1 needs the
+# unbraced twins -- the brace form does not expand).
+!kernel/logs/rev-corr-affinity-wake/**/*.{log,txt}
+!kernel/logs/rev-corr-affinity-wake/**/*.log
+!kernel/logs/rev-corr-affinity-wake/**/*.txt
+!kernel/logs/solo-integration/rev-corr-affinity-wake.cmd.txt
+
+# rev-corr-ld2-residues: lane evidence + sidecar must stay
+# tracked (rev lane; git 2.34.1 needs the
+# unbraced twins -- the brace form does not expand).
+!kernel/logs/rev-corr-ld2-residues/**/*.{log,txt}
+!kernel/logs/rev-corr-ld2-residues/**/*.log
+!kernel/logs/rev-corr-ld2-residues/**/*.txt
+!kernel/logs/solo-integration/rev-corr-ld2-residues.cmd.txt
+
+# rev-corr-sched-nits: lane evidence + sidecar must stay
+# tracked (rev-corr lane; git 2.34.1 needs the
+# unbraced twins -- the brace form does not expand).
+!kernel/logs/rev-corr-sched-nits/**/*.{log,txt}
+!kernel/logs/rev-corr-sched-nits/**/*.log
+!kernel/logs/rev-corr-sched-nits/**/*.txt
+!kernel/logs/solo-integration/rev-corr-sched-nits.cmd.txt
+
+# w25-audit-virtio: lane evidence + sidecar must stay
+# tracked (audit lane; git 2.34.1 needs the
+# unbraced twins -- the brace form does not expand).
+!kernel/logs/w25-audit-virtio/**/*.{log,txt}
+!kernel/logs/w25-audit-virtio/**/*.log
+!kernel/logs/w25-audit-virtio/**/*.txt
+!kernel/logs/solo-integration/audit-virtio.cmd.txt
+
+# rev-corr-u31r1-records: lane evidence + sidecar must stay
+# tracked (rev lane; git 2.34.1 needs the
+# unbraced twins -- the brace form does not expand).
+!kernel/logs/rev-corr-u31r1-records/**/*.{log,txt}
+!kernel/logs/rev-corr-u31r1-records/**/*.log
+!kernel/logs/rev-corr-u31r1-records/**/*.txt
+!kernel/logs/solo-integration/rev-corr-u31r1-records.cmd.txt
+
+# corr-w25-component: lane evidence + sidecar must stay
+# tracked (corr lane; git 2.34.1 needs the
+# unbraced twins -- the brace form does not expand).
+!kernel/logs/corr-w25-component/**/*.{log,txt}
+!kernel/logs/corr-w25-component/**/*.log
+!kernel/logs/corr-w25-component/**/*.txt
+!kernel/logs/solo-integration/corr-component.cmd.txt
+
+# corr-w25-virtio: lane evidence + sidecar must stay
+# tracked (corr lane; git 2.34.1 needs the
+# unbraced twins -- the brace form does not expand).
+!kernel/logs/corr-w25-virtio/**/*.{log,txt}
+!kernel/logs/corr-w25-virtio/**/*.log
+!kernel/logs/corr-w25-virtio/**/*.txt
+!kernel/logs/solo-integration/corr-virtio.cmd.txt
+
+# rev-audit-component: lane evidence + sidecar must stay
+# tracked (rev lane; git 2.34.1 needs the
+# unbraced twins -- the brace form does not expand).
+!kernel/logs/rev-audit-component/**/*.{log,txt}
+!kernel/logs/rev-audit-component/**/*.log
+!kernel/logs/rev-audit-component/**/*.txt
+!kernel/logs/solo-integration/rev-audit-component.cmd.txt
+
+# corr-w25-acrev: lane evidence + sidecar must stay
+# tracked (corr lane; git 2.34.1 needs the
+# unbraced twins -- the brace form does not expand).
+!kernel/logs/corr-w25-acrev/**/*.{log,txt}
+!kernel/logs/corr-w25-acrev/**/*.log
+!kernel/logs/corr-w25-acrev/**/*.txt
+!kernel/logs/solo-integration/corr-acrev.cmd.txt
+
+# rev-corr-component: lane evidence + sidecar must stay
+# tracked (rev lane; git 2.34.1 needs the
+# unbraced twins -- the brace form does not expand).
+!kernel/logs/rev-corr-component/**/*.{log,txt}
+!kernel/logs/rev-corr-component/**/*.log
+!kernel/logs/rev-corr-component/**/*.txt
+!kernel/logs/solo-integration/rev-corr-component.cmd.txt
+
+# rev-corr-acrev: lane evidence + sidecar must stay
+# tracked (rev-corr lane; git 2.34.1 needs the
+# unbraced twins -- the brace form does not expand).
+!kernel/logs/rev-corr-acrev/**/*.{log,txt}
+!kernel/logs/rev-corr-acrev/**/*.log
+!kernel/logs/rev-corr-acrev/**/*.txt
+!kernel/logs/solo-integration/rev-corr-acrev.cmd.txt
+
+# rev-corr-virtio: lane evidence + sidecar must stay
+# tracked (rev lane; git 2.34.1 needs the
+# unbraced twins -- the brace form does not expand).
+!kernel/logs/rev-corr-virtio/**/*.{log,txt}
+!kernel/logs/rev-corr-virtio/**/*.log
+!kernel/logs/rev-corr-virtio/**/*.txt
+!kernel/logs/solo-integration/rev-corr-virtio.cmd.txt
+
+# corr-cvrev: lane evidence + sidecar must stay
+# tracked (corr lane; git 2.34.1 needs the
+# unbraced twins -- the brace form does not expand).
+!kernel/logs/corr-cvrev/**/*.{log,txt}
+!kernel/logs/corr-cvrev/**/*.log
+!kernel/logs/corr-cvrev/**/*.txt
+!kernel/logs/solo-integration/corr-cvrev.cmd.txt
+
+# rev-corr-cvrev: lane evidence + sidecar must stay
+# tracked (rev lane; git 2.34.1 needs the
+# unbraced twins -- the brace form does not expand).
+!kernel/logs/rev-corr-cvrev/**/*.{log,txt}
+!kernel/logs/rev-corr-cvrev/**/*.log
+!kernel/logs/rev-corr-cvrev/**/*.txt
+!kernel/logs/solo-integration/rev-corr-cvrev.cmd.txt
+
+# w25-audit-platform: lane evidence + sidecar must stay
+# tracked (audit lane; git 2.34.1 needs the
+# unbraced twins -- the brace form does not expand).
+!kernel/logs/w25-audit-platform/**/*.{log,txt}
+!kernel/logs/w25-audit-platform/**/*.log
+!kernel/logs/w25-audit-platform/**/*.txt
+!kernel/logs/solo-integration/w25-audit-platform.cmd.txt
+
+# rev-audit-virtio: lane evidence + sidecar must stay
+# tracked (rev lane; git 2.34.1 needs the
+# unbraced twins -- the brace form does not expand).
+!kernel/logs/rev-audit-virtio/**/*.{log,txt}
+!kernel/logs/rev-audit-virtio/**/*.log
+!kernel/logs/rev-audit-virtio/**/*.txt
+!kernel/logs/solo-integration/rev-audit-virtio.cmd.txt
+
+# corr-w25-platform: lane evidence + sidecar must stay
+# tracked (corr lane; git 2.34.1 needs the
+# unbraced twins -- the brace form does not expand).
+!kernel/logs/corr-w25-platform/**/*.{log,txt}
+!kernel/logs/corr-w25-platform/**/*.log
+!kernel/logs/corr-w25-platform/**/*.txt
+!kernel/logs/solo-integration/corr-platform.cmd.txt
+
+# rev-audit-platform: lane evidence + sidecar must stay
+# tracked (rev lane; git 2.34.1 needs the
+# unbraced twins -- the brace form does not expand).
+!kernel/logs/rev-audit-platform/**/*.{log,txt}
+!kernel/logs/rev-audit-platform/**/*.log
+!kernel/logs/rev-audit-platform/**/*.txt
+!kernel/logs/solo-integration/rev-audit-platform.cmd.txt
+# rev-corr-platform: lane evidence + sidecar must stay
+!kernel/logs/rev-corr-platform/**/*.{log,txt}
+!kernel/logs/rev-corr-platform/**/*.log
+!kernel/logs/rev-corr-platform/**/*.txt
+!kernel/logs/solo-integration/rev-corr-platform.cmd.txt
+
+# w25-audit-arch: lane evidence + sidecar must stay
+# tracked (audit lane; git 2.34.1 needs the
+# unbraced twins -- the brace form does not expand).
+!kernel/logs/w25-audit-arch/**/*.{log,txt}
+!kernel/logs/w25-audit-arch/**/*.log
+!kernel/logs/w25-audit-arch/**/*.txt
+!kernel/logs/solo-integration/w25-audit-arch.cmd.txt
+# w25-audit-cap2: lane evidence + sidecar must stay
+!kernel/logs/w25-audit-cap2/**/*.{log,txt}
+!kernel/logs/w25-audit-cap2/**/*.log
+!kernel/logs/w25-audit-cap2/**/*.txt
+!kernel/logs/solo-integration/w25-audit-cap2.cmd.txt
+
+# corr-w25-arch: lane evidence + sidecar must stay
+# tracked (corr lane; git 2.34.1 needs the
+# unbraced twins -- the brace form does not expand).
+!kernel/logs/corr-w25-arch/**/*.{log,txt}
+!kernel/logs/corr-w25-arch/**/*.log
+!kernel/logs/corr-w25-arch/**/*.txt
+!kernel/logs/solo-integration/corr-w25-arch.cmd.txt

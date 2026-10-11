@@ -1,0 +1,18 @@
+rev-audit-platform -- census cells re-derived (git blobs at rev)
+
+merge 605c10c86 (audit pin's asserted cells):
+  TRACK-U '| ' rows: 1276
+  lib.rs 'pub mod ' decls: 1490
+  'fn defect_' sites (kernel/tests/r01a-host/src/*.rs): 1681
+  kernel/src dir_loc (.rs-only, lines()): 175763 (dir walk)
+  kernel/src/platform dir_loc: 42794
+  13-file spine: 7146
+
+review tip d24262f6d (this lane's fork, pre-admits):
+  TRACK-U rows: 1277 (+1 = rev-audit-virtio END row)
+  pub mod decls: 1491 (+1 = rev-audit-virtio END decl)
+  defect sites: 1682 (+1 = defect_n_avrev1 armed pin)
+  kernel/src: 175763 / platform: 42794 / spine: 7146 (byte-stable)
+
+this lane's head (post-admits):
+  TRACK-U rows: 1278 / decls: 1492 / sites: 1683 (+1 armed pin)

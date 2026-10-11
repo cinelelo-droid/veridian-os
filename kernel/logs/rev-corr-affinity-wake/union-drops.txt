@@ -1,0 +1,15 @@
+=== TRACK-U-NATIVE-USERLAND.md base-only dropped lines ===
+=== TRACK-U-NATIVE-USERLAND.md lane-only dropped lines ===
+=== .gitignore base-only dropped lines ===
+=== .gitignore lane-only dropped lines ===
+=== kernel/tests/r01a-host/src/lib.rs base-only dropped lines ===
+=== kernel/tests/r01a-host/src/lib.rs lane-only dropped lines ===
+=== docs/tracku/reviews/w25-audit-sched.md base-only dropped lines ===
+=== docs/tracku/reviews/w25-audit-sched.md lane-only dropped lines ===
+=== docs/tracku/AUDIT_FINDINGS.md base-only dropped lines ===
+=== docs/tracku/AUDIT_FINDINGS.md lane-only dropped lines ===
+| F-IO-4 | m | AMD-Vi map path keeps no mint journal (F-DMA-5 twin unhealed): `page_table_leaf` never stamps `parent_slot` and `map_domain_range`'s failure arm never rewinds minted intermediate tables -- each aborted map strands owned-empty table pages against the 32-record `table_pages` ceiling and the PMM | kernel/src/iommu/amd_vi.rs:266-280,361-410 (twin intel_vtd.rs:744-758,856-931) | fix lane pending | OPEN |
+| F-IO-5 | n | revoke_domain_mappings reports an empty-mappings domain as `DomainNotFound` -- `self.domain(domain)?` one line above proved the domain exists; "nothing to revoke" collapses into the absence variant, and the public wrapper exposes the lie to any caller distinguishing gone vs drained | kernel/src/iommu/mod.rs:1985-1989 | fix lane pending | OPEN |
+| F-SCHED-12 | M | `set_affinity_inner` direct-write arm re-checks `generation`/`is_migrating` but not `state` (unlike its sibling Ready arm :4293): a concurrent resume/start between probe and mutation leaves a live Ready node on the probed cpu's queue with `assigned_cpu` moved -- `do_switch_inner`'s migrated arm demotes it to idle after `pick_next_inner` already spliced it: permanently lost runnable thread | kernel/src/sched/scheduler.rs:4244-4256,4353-4379,2355-2360 | corr-w25-sched-affinity-wake | OPEN |
+| F-SCHED-13 | m | `sched_ctx.replenish(local_ticks)` on every Ready re-admission resets `remaining` AND `period_start`, so `check_replenish`'s period never elapses for a thread that blocks and wakes: budget/period degenerates to budget-per-wake (budget<period IPC ping-pong runs unboundedly) | kernel/src/sched/scheduler.rs:3730,4201,4701,2222 + kernel/src/sched/sc.rs:56-68 | corr-w25-sched-affinity-wake | OPEN |
+| F-SCHED-14 | m | `resume_thread_inner`/`start_thread_inner`/`fault_reply_thread_inner` push onto the destination cpu's queue with no preemption IPI (contrast `unblock_thread_inner_pred`/`enqueue_remote_ready` which kick) -- runnable thread strands on a halted remote core with masked LAPIC until an unrelated IRQ lands | kernel/src/sched/scheduler.rs:4198-4202,4700-4704,4918-4919 vs 3747-3754,1122-1133 | corr-w25-sched-affinity-wake | OPEN |

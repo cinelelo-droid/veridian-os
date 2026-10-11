@@ -1,0 +1,34 @@
+w25-audit-cap2 -- gate receipts (verbatim tails; re-run log)
+
+[1] r_audit_cap2 host suite
+    cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+      cargo test --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml \
+      --lib r_audit_cap2
+    expected: 9 green (records/census/defective-sites/honest-negatives)
+              + 2 expected-red armed defect pins
+              (defect_cap2_1_narrowed_bound_records_leaf_extent,
+               defect_cap2_2_cap_owns_phys_wrap_safe_range -- assert the
+               HEALED shape; red by design until a fix lane lands)
+
+[2] tools/check-abi-freeze.sh        PASS (record-only window; zero kernel/src bytes)
+
+[3] rustfmt --edition 2021 kernel/tests/r01a-host/src/r_audit_cap2.rs
+    PASS (run pre-commit; file is fmt-clean)
+
+[4] marker scan  ^<{7}|^>{7}|^\|{7}  over lane files: no hits
+
+[5] US-ASCII byte scan over authored files (AUDIT_CAP2.md + r_audit_cap2.rs):
+    all bytes <= 0x7F (em-dashes written as --)
+
+== ACTUAL RESULTS (this lane's run) ==
+[1] 9 passed / 2 failed (expected-red defect pins only):
+    FAILED r_audit_cap2::defect_cap2_1_narrowed_bound_records_leaf_extent
+           -- heal: the persisted bound must name the demoted leaf's extent
+    FAILED r_audit_cap2::defect_cap2_2_cap_owns_phys_wrap_safe_range
+           -- heal: cap_owns_phys untyped arm uses the wrapping_sub predicate
+    all 9 record/green tests ok; test result: FAILED (by design) --
+    "2 failed, 9 passed, 15738 filtered out"
+[2] abi-freeze output tail: "PASS: frozen surface identical to committed
+    manifest (regen provenance verified)"
+[4] marker scan: 0 hits
+[5] non-ASCII file count over authored files: 0

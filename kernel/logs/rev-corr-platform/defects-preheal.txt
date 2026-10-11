@@ -1,0 +1,18 @@
+# rev-corr-platform F-PLT defect re-derivation at pre-heal blob c65a3bfff
+
+## F-PLT-1: deliver_mmio door lacks mmio_windows
+$ git show c65a3bfff:kernel/src/platform/broker/broker.rs | sed -n "/pub fn deliver_mmio/,/pub fn deliver_irq/p" | grep -c mmio_windows
+0
+
+## F-PLT-2: deliver_irq primary-only gate
+28:        if device.interrupt_source_synthetic() || device.interrupt_source() != source {
+
+## F-PLT-3: revoke commits Revoked before the epoch match
+27:        self.states[index] = DeviceLifecycle::Revoked;
+36:        self.attachment_epoch[index] = match self.attachment_epoch[index].checked_add(1) {
+
+## F-PLT-4: rebind unbind-all unwind
+20:                let _ = self.unbind(child_node, child_gen);
+
+## F-PLT-5: release bare-discard epoch bump
+16:                let _ = self.attachment_epoch[index].checked_add(1).map(|e| {
