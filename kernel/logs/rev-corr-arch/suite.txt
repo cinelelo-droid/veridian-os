@@ -1,0 +1,23 @@
+gate: own-pin suite
+cmd: cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os cargo test --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib r_rev_corr_arch
+result (pre-freeze run, LANE_HEAD=PENDING-RECORDS-COMMIT):
+  running 19 tests
+  17 passed; 2 failed
+  failures (both expected at this stage):
+    defect_n_caar1_census_assert_duplicated -- ARMED-RED by design:
+      asserts exactly 1 `assert_eq!(defect_sites,` occurrence in
+      census_re_derived_at_pin_point; the union-born duplicate
+      (2 occurrences, born at merge 42d94b9db) keeps it red until a
+      fix lane dedupes. F-CAAR-1 stands.
+    window_diff_is_records_only -- pending LANE_HEAD freeze:
+      the pin requires LANE_HEAD != "PENDING-RECORDS-COMMIT";
+      resolved by records-commit sha at commit 2, then re-run.
+  all other 17 tests green, including:
+    merge_identity_and_window, lane_records_reached_merge_intact,
+    union_honesty_junctions, healed_literals_at_merge_blob,
+    heals_verified_live_at_fork, arch_pins_verbatim_armed_flippable_green,
+    integrator_reaim_wave_classified, corr_pin_merge_edits_classified,
+    f_arch_ledger_dedupe, rows_pair_seat_and_addendum_admit,
+    census_cells_at_corr_merge, ambient_cells_attributed,
+    census_cells_live, markers_clean_window, tracku_end_chronology,
+    rev_corr_bookkeeping_and_ascii, abi_freeze_gate_observed.

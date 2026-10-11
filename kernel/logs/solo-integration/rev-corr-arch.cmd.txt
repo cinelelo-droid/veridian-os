@@ -1,0 +1,58 @@
+TIMESTAMP: 2026-10-11 (UTC)
+RUNNER: Devin session (lane rev-corr-arch)
+BASE: wave1-integration @ 1f154357ba07dfe0981398e56300174572acefce (PR #879 tip)
+BRANCH: rev/corr-arch
+PR: to wave1-integration (integrator merges -- this lane does NOT merge)
+
+VERDICT: SOUND -- 0c/0M/0m/1n on merge 42d94b9db (PR #877, corr-w25-arch).
+Minted: F-CAAR-1 (n) union-born duplicated assert_eq!(defect_sites,...)
+in r_audit_arch::census_re_derived_at_pin_point (:409/:411 live).
+
+HOSTILE METHOD:
+- merge identity re-derived from rev-list --parents + merge-base;
+  P2->merge added-line survival via whole-file set difference;
+  union junctions keep-both verified both directions; every drop a
+  classified supersession (lane-retired or stale census literal).
+- all five F-ARCH heal literals re-derived at the merge blob AND on
+  the live worktree (Option<u16>+VpidTagSpaceExhausted /
+  vmx_err_to_vmm+gated clear / ICR bound+PIT_CH2_TIMEOUTS+0 sentinel
+  / max_leaf>=7 gate / dropped-counters); defect_arch1..5 fn bodies
+  byte-verbatim merge->tip, GREEN live.
+- integrator re-aim wave audited: census cells recounted live at
+  fork (1_285/1_499/1_691/176_005/21_725/5_064), merge cells
+  recounted at blob (1_283/1_497/1_690/175_890/21_725/5_064);
+  F-ARCH ledger dedupe verified (exactly 5 MERGED rows, no stale
+  OPEN copies); ROWS pair-seat admit evaluated at merge and live;
+  audit_doc_addendum line-wise marked admit (3 marked lines).
+- records-only: zero kernel/src bytes in this lane's window.
+
+REVIEW INVOCATION:
+parent dispatch: "Lane: rev-corr-arch -- hostile records-only
+re-verification of the corr-w25-arch merge (PR #877, merge
+42d94b9db) at fused tip 21b33d7a9" -- tip advanced to 1f154357b
+(PR #879) before records commit; fork re-based, census recounted.
+
+EVIDENCE: kernel/logs/rev-corr-arch/
+  merge-identity.txt  heals-live.txt  union.txt  reaim-wave.txt
+  census.txt  markers.txt  us-ascii.txt  suite.txt  abi-freeze.txt
+  fmt.txt
+
+GATES (verbatim tails appended at the freeze commit):
+  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+    cargo test --manifest-path \
+    /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml \
+    --lib r_rev_corr_arch
+  bash tools/check-abi-freeze.sh
+  rustfmt --edition 2021 kernel/tests/r01a-host/src/r_rev_corr_arch.rs
+  marker scan (conflict markers) + US-ASCII
+
+PAIRED ATTRIBUTION: review of corrective leg corr-w25-arch (PR #877)
+closing F-ARCH-1..5 minted by w25-audit-arch (PR #875); sibling
+rev-audit-arch (PR #878) reviewed the audit merge; successor
+corr-w25-cap2 (PR #879) fused at this fork.
+
+RESIDUALS:
+- F-CAAR-1 OPEN (fix lane pending): dedupe the census assert.
+- Ambient: #879 wave's foreign-pin census re-values land untagged
+  (values honest) -- flagged for the cap2 review chain.

@@ -1,0 +1,21 @@
+rev-corr-arch census cells (re-derived; .lines()/wc_loc convention:
+'\n' count + 1 for unterminated files)
+
+cell                        base b3ecdc7b8   merge 42d94b9db   fork 1f154357b
+TRACK-U "| " rows                 1_281           1_283           1_285
+lib.rs "pub mod " decls           1_495           1_497           1_499
+fn defect_ sites                  1_688           1_690           1_691
+kernel/src dir_loc (.rs)        175_826         175_890         176_005
+kernel/src/arch dir_loc          21_661          21_725          21_725
+audit spine (11 files)            5_055           5_064           5_064
+
+base->merge: +2 rows (w25-audit-cap2 + corr-w25-arch END rows)
+             +2 decls (r_audit_cap2 + r_corr_w25_arch)
+             +2 sites (defect_cap2_1/defect_cap2_2)
+             +64 src/arch (five heals; +9 = context.rs pkru = spine delta)
+merge->fork: +2 rows (rev-audit-arch + corr-w25-cap2 END rows)
+             +2 decls (r_rev_audit_arch + r_corr_w25_cap2)
+             +1 site  (defect_n_aar1 armed pin; corr-w25-cap2 adds 0)
+             +115 src (cap/space.rs heals #879), +0 arch, +0 spine
+at this lane's head: rows 1_286 / decls 1_500 / sites 1_691+own(=1)
+                     src 176_005 / arch 21_725 / spine 5_064
