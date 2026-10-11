@@ -1,0 +1,8 @@
+marker scan over lane-authored surfaces only
+(pin + doc + gitignore block + TRACK-U tail row)
+docs/tracku/AUDIT_IOMMU2.md:0
+kernel/tests/r01a-host/src/r_audit_iommu2.rs:0
+.gitignore:0
+0
+0
+result: zero committed conflict markers in authored files

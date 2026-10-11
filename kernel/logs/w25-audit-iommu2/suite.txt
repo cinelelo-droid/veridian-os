@@ -1,0 +1,7 @@
+w25-audit-iommu2 host pin gate -- verbatim tail
+cmd: cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<iso> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib r_audit_iommu2
+
+first run (pre-commit, LANE_HEAD pending):
+  3 passed; 11 failed (5 armed defect pins red-by-design + 6 bookkeeping pre-commit misses)
+  green: audit_doc_exists_and_pins_sha, lexical_spine_recount, added_files_ascii
+  armed-red by design: defect_iommu2_1..5

@@ -1,0 +1,15 @@
+w25-audit-iommu2 sidecar -- gate command + verbatim tails
+
+[gate] cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-w25-audit-iommu2 CARGO_TARGET_DIR=/tmp/cargo-target-w25-audit-iommu2 cargo test --manifest-path /home/ubuntu/repos/veridian-os-w25-audit-iommu2/kernel/tests/r01a-host/Cargo.toml --lib r_audit_iommu2
+
+[fmt] rustfmt --edition 2021 --check kernel/tests/r01a-host/src/r_audit_iommu2.rs
+result: clean (after one pass)
+
+[us-ascii] authored files scan
+docs/tracku/AUDIT_IOMMU2.md non-ascii: none
+kernel/tests/r01a-host/src/r_audit_iommu2.rs non-ascii: none
+
+[markers] conflict-marker scan over authored surfaces -> 0 hits
+
+[first gate run tail] 3 passed; 11 failed -- 5 armed defect pins red-by-design
+  + 6 pre-commit bookkeeping misses resolved by the records commit
