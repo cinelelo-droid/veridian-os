@@ -235,14 +235,16 @@ fn census_re_derived_at_pin_point() {
     // Re-aim (w25-audit-guestctl): +1 this lane's END row.
     // Re-aim (integrator, PR #888 merge): fork count was stale by the
     // w25-audit-shared END row landed between pin-point and merge.
-    assert_eq!(rows, 1_296, "TRACK-U row census drifted");
+    /* Re-aim (merge wave1-integration tip: +3 foreign rows corr-w25-shared + w25-intx-latemask-records + w25-audit-boot-handoff2/vm-lifecycle2 cohort): 1_296 -> 1_299 */
+    assert_eq!(rows, 1_299, "TRACK-U row census drifted");
 
     let lib = read_anchor(LIB);
     let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
     // 1_509 at fork + 1 this lane's END decl.
     // Re-aim (w25-audit-guestctl): +1 r_w25_audit_guestctl END decl.
     // Re-aim (integrator, PR #888 merge): fork stale by shared decl.
-    assert_eq!(decls, 1_510, "pub mod decl census drifted");
+    /* Re-aim (merge wave1-integration tip: +4 foreign decls): 1_510 -> 1_514 */
+    assert_eq!(decls, 1_514, "pub mod decl census drifted");
 
     let tests_dir = repo_root().join("kernel/tests/r01a-host/src");
     let needle = concat!("fn ", "defect_");
@@ -258,11 +260,13 @@ fn census_re_derived_at_pin_point() {
     // fns; the census needle is assembled via concat! so it adds zero).
     // Re-aim (w25-audit-guestctl): +2 defect_guestctl_* sites.
     // Re-aim (integrator, PR #888 merge): fork stale by shared's 5.
-    assert_eq!(defect_sites, 1_716, "defect-site census drifted");
+    /* Re-aim (merge wave1-integration tip: +10 foreign defect_ sites): 1_716 -> 1_726 */
+    assert_eq!(defect_sites, 1_726, "defect-site census drifted");
 
     let src = dir_loc(&repo_root().join("kernel/src"));
     // Record-only lane: kernel/src untouched.
-    assert_eq!(src, 176_073, "kernel/src loc census drifted");
+    /* Re-aim (merge wave1-integration tip: #852 F-VL2-2 heal on vm.rs +11): 176_073 -> 176_084 */
+    assert_eq!(src, 176_084, "kernel/src loc census drifted");
 }
 
 #[test]
