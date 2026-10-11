@@ -2,8 +2,15 @@ TIMESTAMP: 2026-10-10T23:55Z
 RUNNER: devin lane rev-corr-u31r1-records (solo worktree /home/ubuntu/repos/veridian-os)
 BASE: f69a382c6f63b5c50c6588445302c43fe6c76bd0 (wave1-integration fused tip: rev-corr-sched-nits #857 + w25-audit-component #858 fused since the reviewed merge)
 BRANCH: rev/corr-u31r1-records
+LANE_HEAD: a84b88fd1 (records commit; +1 freeze commit on top)
 PR: (opened against wave1-integration; integrator merges)
 VERDICT: SOUND -- 0c/0M/0m/2n (two records findings minted on the corrective's own records: F-U31R1R-REV-1, F-U31R1R-REV-2)
+SUITE: 20 tests -- 18 green + 2 armed defect_n reds at mint
+       (defect_n_u31r1rrev1_sidecar_fourth_carrier,
+        defect_n_u31r1rrev2_copy_count_overclaimed);
+       reviewed pin corr_w25_u31r1_records: 5 green +
+       live_census_cells ambient-red (frozen literals vs
+       successor drift -- disclosed every-lane class)
 
 scope  : records-only re-verification of corr-w25-u31r1-records
 merge  : 056cfbf987d6e2f7e413ab808011fa778d6f5227 (PR #853)
