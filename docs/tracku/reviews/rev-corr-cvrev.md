@@ -157,10 +157,13 @@ unrelated F-VXD-* family -- outside this merge's window.)
 - `r_audit_virtio_dev::lexical_recount_matches_doc` --
   ambient-red (61_927 vs 60_771, pre-existing, zero window
   bytes).
-- `r_rev_corr_virtio::census_cells_live_at_tip` will ride the
-  usual +1/+1 successor-admit drift from THIS lane's own END
-  row/decl admits once they land -- integrator re-aim class, not
-  a defect.
+- `r_rev_corr_virtio::census_cells_live_at_tip` and
+  `r_corr_cvrev::live_census_cells` ride the usual +1/+1
+  successor-admit drift from THIS lane's own END row/decl
+  admits once they land (live 1_275/1_489 vs asserted
+  1_274/1_488) -- integrator re-aim class, not a defect;
+  verified red on this lane's working tree with 11/4 greens
+  respectively.
 
 ## Zero findings
 
