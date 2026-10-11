@@ -1,0 +1,1 @@
+[placeholder -- final gate output lands post-freeze]
