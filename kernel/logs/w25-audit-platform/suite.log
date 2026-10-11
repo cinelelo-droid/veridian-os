@@ -1,0 +1,24 @@
+w25-audit-platform -- suite receipt
+cmd: cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os cargo test --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib r_audit_platform
+
+Result: 7 green / 7 red (2 records reds resolve at commit/freeze)
+
+GREEN (pass as designed):
+  audit_doc_exists_and_pins_sha
+  findings_rows_present
+  lexical_spine_recount          (13 spine files, 7_146 loc; platform 42_794)
+  defective_sites_verbatim_at_pin
+  honest_negatives_hold
+  census_re_derived_at_pin_point (rows 1_276 / decls 1_490 / sites 1_681 / src 175_763)
+  added_files_ascii
+
+ARMED-RED defect pins (red at mint by design -- assert the HEALED shape):
+  defect_plt1_deliver_mmio_undeclared_windows     FAILED: heal: deliver_mmio consults the device's declared mmio_windows
+  defect_plt2_deliver_irq_ignores_declared_list   FAILED: heal: deliver_irq consults the record's declared irq_sources
+  defect_plt3_revoke_commits_before_epoch_bump    FAILED: heal: the fallible epoch bump is computed before the field commits
+  defect_plt4_rebind_unwind_over_scopes           FAILED: heal: rebind gates on an empty child edge or scopes its unwind
+  defect_plt5_release_swallows_epoch_overflow     FAILED: heal: the epoch overflow arm is not silently discarded
+
+RECORDS reds resolving at commit:
+  lane_records_admitted  -- suite.log written this file
+  window_diff_is_records_only -- LANE_HEAD placeholder resolves at the records-pin freeze commit
