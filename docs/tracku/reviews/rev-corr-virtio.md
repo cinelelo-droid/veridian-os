@@ -234,3 +234,25 @@ constants, and `census_re_derived_at_pin_point` constants +
 - marker scan `^(<{7}|>{7}|={7}|\|{7})` empty over the reviewed
   window diff and this lane's authored files
 - US-ASCII on all authored files
+
+## Corrective addendum (corr-cvrev)
+
+Corrective records lane `corr-cvrev` at `wave1-integration` tip
+`b2d2c0c80` closed the one minted finding; the armed pin
+`defect_n_cvrev1_reaim_comment_overclaims_fused` flips green via
+a real record edit (the healed comment no longer carries the
+`+10 defect sites fused` claim).
+Per-finding closures:
+
+| ID | Heal | Status |
+|----|------|--------|
+| F-CV-REV-1 | CLOSED | The defect-site census re-aim comment in `r_audit_virtio.rs::census_re_derived_at_pin_point` now attests the honest decomposition -- `1_644 -> 1_654` = +9 defect sites fused after fork left unreaimed at the lane fork + 1 self-authored site (the comment's own backticked `fn defect_` needle, which raised this file's counted occurrences 7 -> 8; the corr-w25-virtio lane's own pin adds zero via its concat! dodge). The asserted constant 1_654 stays byte-exact; the comment still carries its single needle so the audit pin's counted occurrences stay 8 and the defect-site census still closes. Each healed line carries an in-place `Re-aim (corr-cvrev)` tag. |
+
+Discipline kept: comment-only heal inside the frozen-surface pin;
+the assert literal 1_654 and every `defect_vio_*`/`fn defect_`
+body byte-identical; zero `kernel/src` edits; the finding text
+verbatim; `r_rev_corr_virtio.rs` and every other frozen pin
+untouched. Corr doc `docs/tracku/CORR_CVREV.md`; pin
+`kernel/tests/r01a-host/src/r_corr_cvrev.rs`; sidecar
+`kernel/logs/solo-integration/corr-cvrev.cmd.txt`; evidence
+`kernel/logs/corr-cvrev/`.

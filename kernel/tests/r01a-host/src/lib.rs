@@ -11771,6 +11771,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_contrib4",
         // Re-aim (corr2-echo-gate-defaults): this lane's mod admitted sorted.
         "r_corr2_echo_gate_defaults",
+        "r_corr_cvrev", /* Re-aim (corr-cvrev): corr pin mod admitted sorted */
         "r_corr_deep_audit", /* Re-aim (corr-deep-audit): corr pin mod admitted sorted */
         "r_corr_deep_audit2", /* Re-aim (corr-deep-audit-2): corr pin mod admitted sorted */
         "r_corr_echo_gate_defaults", /* Re-aim (corr-echo-gate-defaults): this lane's pin mod admitted sorted */
@@ -13961,6 +13962,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-audit-virtio |", /* Re-aim (w25-audit-virtio): this lane's ledger row admitted sorted */
         "| corr-w25-virtio |", /* Re-aim (corr-w25-virtio): corr ledger row admitted pair-adjacent to the audit row */
         "| rev-corr-virtio |", /* Re-aim (rev-corr-virtio): review ledger row admitted pair-adjacent to the corr row */
+        "| corr-cvrev |", /* Re-aim (corr-cvrev): corr ledger row admitted pair-adjacent to the review row */
         "| w25-audit-virtio-dev |", /* Re-aim (w25-audit-virtio-dev): this lane's ledger row admitted sorted */
         "| corr-w25-mega2-rev |", /* Re-aim (corr-w25-mega2-rev): corr ledger row admitted pair-adjacent to the rev row */
         "| w25-blk-write-path |", /* Re-aim (w25-blk-write-path): this lane's ledger row admitted sorted */
@@ -31583,3 +31585,18 @@ pub mod r_rev_corr_acrev;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (rev-corr-virtio): this lane's END decl */
 pub mod r_rev_corr_virtio;
+// Lane corr-cvrev: corrective records leg healing F-CV-REV-1 (the
+// single OPEN finding of the rev-corr-virtio re-verification) at
+// wave1-integration tip b2d2c0c80. Comment-only heal: the
+// defect-site census re-aim comment in r_audit_virtio.rs now
+// attests the honest +9 fused / +1 self-authored decomposition
+// (needle kept, counted occurrences 8; constant 1_654 verbatim);
+// defect_n_cvrev1 flips green via the real literal. Corr doc
+// docs/tracku/CORR_CVREV.md; addendum `## Corrective addendum
+// (corr-cvrev)` in docs/tracku/reviews/rev-corr-virtio.md;
+// sidecar kernel/logs/solo-integration/corr-cvrev.cmd.txt;
+// evidence kernel/logs/corr-cvrev/; TRACK-U +1 END row
+// | corr-cvrev |. Decl at END -- every prior END-reaching reader
+// carries the successor_admits hatch.
+/* Re-aim (corr-cvrev): this lane's END decl */
+pub mod r_corr_cvrev;
