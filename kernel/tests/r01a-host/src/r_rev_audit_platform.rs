@@ -93,7 +93,7 @@ mod r_rev_audit_platform {
     const REVIEW_TIP: &str = "d24262f6d7f6e774205858c14d33f9c33d57f132";
     /// This lane's records commit; the window diff below is
     /// REVIEW_TIP..LANE_HEAD so later base drift stays outside.
-    const LANE_HEAD: &str = "PENDING-RECORDS-COMMIT";
+    const LANE_HEAD: &str = "b65ff2175";
 
     const TRACK_U: &str = "TRACK-U-NATIVE-USERLAND.md";
     const LIB_RS: &str = "kernel/tests/r01a-host/src/lib.rs";
@@ -820,7 +820,8 @@ mod r_rev_audit_platform {
     #[test]
     fn window_diff_is_records_only() {
         assert_ne!(
-            LANE_HEAD, "PENDING-RECORDS-COMMIT",
+            LANE_HEAD,
+            "PENDING-RECORDS-COMMIT",
             "freeze LANE_HEAD after the records commit"
         );
         let names = git_out(&["diff", "--name-only", REVIEW_TIP, LANE_HEAD]);
