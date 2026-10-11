@@ -12813,6 +12813,7 @@ pub fn successor_admits(label: &str) -> bool {
 
         "r_w25_aio", /* Re-aim (w25-aio): this lane's pin mod admitted sorted */
         "r_w25_audit_boot_handoff2", /* Re-aim (w25-audit-boot-handoff2): this lane's pin mod admitted sorted */
+        "r_w25_audit_vm_lifecycle2", /* Re-aim (w25-audit-vm-lifecycle2): this lane's pin mod admitted sorted */
         "r_w25_blk_write_path", /* Re-aim (w25-blk-write-path): this lane's pin mod admitted sorted */
         "r_w25_bpf", /* Re-aim (w25-bpf): this lane's pin mod admitted sorted */
         "r_w25_cachestat", /* Re-aim (w25-cachestat): this lane's pin mod admitted sorted */
@@ -13269,6 +13270,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-corr-ld2-residues |", /* Re-aim (rev-corr-ld2-residues): corr-review ledger row admitted pair-adjacent to the corr row */
         "| rev-corr-ld2-bootinfo |", /* Re-aim (rev-corr-ld2-bootinfo): corr-review ledger row admitted pair-adjacent to the corr row */
         "| audit-w25-sched |", /* Re-aim (audit-w25-sched): this lane's ledger row admitted sorted */
+        "| audit-w25-vm-lifecycle2 |", /* Re-aim (w25-audit-vm-lifecycle2): this lane's ledger row admitted sorted */
         "| rev-audit-sched |", /* Re-aim (rev-audit-sched): rev-of-audit ledger row admitted pair-adjacent to the audit row */
         "| corr-w25-sched-switch-reap |", /* Re-aim (corr-w25-sched-switch-reap): corr ledger row admitted pair-adjacent to the audit row */
         "| rev-corr-sched-switch-reap |", /* Re-aim (rev-corr-sched-switch-reap): corr-review ledger row admitted pair-adjacent to the corr row */
@@ -31807,6 +31809,7 @@ pub mod r_corr_w25_arch;
 // successor_admits hatch.
 /* Re-aim (rev-audit-arch): this lane's END decl */
 pub mod r_rev_audit_arch;
+
 // F-CAP2-1 + F-CAP2-2 heal verifier for the w25-audit-cap2
 // findings (extent-keyed narrowed bounds + wrap-safe cap_owns_phys)
 // at fused tip 36f352764. Doc docs/tracku/CORR_W25_CAP2.md; evidence
@@ -31868,6 +31871,7 @@ pub mod r_rev_corr_arch;
 // successor_admits hatch.
 /* Re-aim (rev-audit-cap2): this lane's END decl */
 pub mod r_rev_audit_cap2;
+
 // LANE w25-audit-mm -- hostile deep static audit of kernel/src/mm/
 // (10 files / 8_199 loc) minting F-MM-1..5 (0c/0M/3m/2n): records
 // docs/tracku/AUDIT_MM.md + kernel/logs/w25-audit-mm/; sidecar
@@ -31876,6 +31880,7 @@ pub mod r_rev_audit_cap2;
 // every prior END-reaching reader carries the successor_admits hatch.
 /* Re-aim (w25-audit-mm): this lane's END decl */
 pub mod r_audit_mm;
+
 // LANE w25-audit-shared -- hostile deep static audit of shared/src/
 // (20 files / 10_610 loc) minting F-SHR-1..5 (0c/0M/2m/3n): records
 // docs/tracku/AUDIT_SHARED.md + kernel/logs/w25-audit-shared/; sidecar
@@ -31884,6 +31889,7 @@ pub mod r_audit_mm;
 // every prior END-reaching reader carries the successor_admits hatch.
 /* Re-aim (w25-audit-shared): this lane's END decl */
 pub mod r_audit_shared;
+
 // rev-corr-cap2: RECORDS-ONLY hostile re-verification of the
 // corr-w25-cap2 merge 1f154357b (PR #879; parents 21b33d7a9 +
 // e0b0fc662, merge-base 36f352764) at fused tip c7c29dac9
@@ -31895,6 +31901,7 @@ pub mod r_audit_shared;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (rev-corr-cap2): this lane's END decl */
 pub mod r_rev_corr_cap2;
+
 // Lane corr-w25-mm: corrective leg healing all five findings
 // minted by w25-audit-mm (PR #882, merge 6182be939) at fused
 // tip 6182be939. Heals byte-real in kernel/src/mm/: F-MM-1
@@ -31934,6 +31941,7 @@ pub mod r_corr_w25_mm;
 // successor_admits hatch.
 /* Re-aim (rev-corr-mm): this lane's END decl */
 pub mod r_rev_corr_mm;
+
 // Lane rev-audit-mm: RECORDS-ONLY hostile re-verification of the
 // w25-audit-mm merge 6182be939 (PR #882; parents c7c29dac9 +
 // bf22f25da, merge-base c7c29dac9 == P1 exactly -- degenerate
@@ -31976,3 +31984,12 @@ pub mod r_audit_iommu2;
 // successor_admits hatch.
 /* Re-aim (corr-w25-shared): this lane's END decl */
 pub mod r_corr_w25_shared;
+
+// r_w25_audit_vm_lifecycle2 — w25-audit-vm-lifecycle2 lane pins:
+// docs/tracku/reviews/w25-audit-vm-lifecycle2.md; sidecar
+// kernel/logs/solo-integration/w25-audit-vm-lifecycle2.cmd.txt;
+// evidence kernel/logs/w25-audit-vm-lifecycle2/; TRACK-U +1 END row
+// | audit-w25-vm-lifecycle2 |. Decl at END -- every prior
+// lane decl preserved.
+/* Re-aim (w25-audit-vm-lifecycle2): this lane's END decl */
+pub mod r_w25_audit_vm_lifecycle2;
