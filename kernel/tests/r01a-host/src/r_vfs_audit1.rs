@@ -552,7 +552,7 @@ mod tests {
         }
         let sess = flat(&read_anchor(D3_SESS));
         for needle in [
-            "s.pull_len=len.min(D3_BULK_MAXasu64)",
+            "s.pull_len=len.min(s.pull_stage);", /* Re-aim (corr-w25-shared): session pull_stage bound */
             "s.fds.contains(&fd)",
             "Err(D3_VFS_ERR_TOO_MANY_FDS)",
         ] {
@@ -622,7 +622,7 @@ mod tests {
         // F-D3-A-5 class: the stage bound is inside the table.
         let sess = flat(&read_anchor(D3_SESS));
         assert!(
-            sess.contains("s.pull_len=len.min(D3_BULK_MAXasu64);"),
+            sess.contains("s.pull_len=len.min(s.pull_stage);") /* Re-aim (corr-w25-shared): session pull_stage bound */,
             "arm_pull lost the in-table clamp"
         );
         // The kernel still zero-fills undelivered words (the

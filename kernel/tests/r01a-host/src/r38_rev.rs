@@ -83,7 +83,7 @@ mod tests {
         // the corroborate writer consumes the same enumerator
         assert!(
             ddenv.contains("let chunks = window_chunk_count(window.phys, window.len);")
-                && ddenv.contains("slot = slot.saturating_add(chunk_count);"),
+                && ddenv.contains("slot.checked_add(chunk_count)") /* Re-aim (corr-w25-shared): checked refuse-whole run */,
             "DDENV corroborate must walk the shared enumerator"
         );
         // the claim plan walks it too — the same decomposition mints

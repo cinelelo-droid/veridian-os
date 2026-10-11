@@ -299,13 +299,15 @@ fn pin_census_cells_live() {
     let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
     // 1_294 at fork + 1 this lane's END row.
     // Re-aim (w25-intx-latemask-records): +1 this lane's END row.
-    assert_eq!(rows, 1_295, "TRACK-U row census drifted");
+    /* Re-aim (merge 4c6f8e7aa..0185c8641: +3 foreign rows corr-w25-shared + w25-audit-boot-handoff2 + audit-w25-vm-lifecycle2): 1_295 -> 1_298 */
+    assert_eq!(rows, 1_298, "TRACK-U row census drifted");
 
     let lib = read_anchor(LIB);
     let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
     // 1_508 at fork + 1 this lane's END decl.
     // Re-aim (w25-intx-latemask-records): +1 r_w25_intx_latemask_records.
-    assert_eq!(decls, 1_509, "pub mod decl census drifted");
+    /* Re-aim (merge 4c6f8e7aa..0185c8641: +4 foreign decls r_corr_w25_shared + r_w25_audit_boot_handoff2 + r_f_vl2_2_inject_dest_gate + r_w25_audit_vm_lifecycle2): 1_509 -> 1_513 */
+    assert_eq!(decls, 1_513, "pub mod decl census drifted");
 
     let tests_dir = repo_root().join("kernel/tests/r01a-host/src");
     let needle = concat!("fn ", "defect_");
@@ -321,11 +323,13 @@ fn pin_census_cells_live() {
     // never defect_*; the census needle is assembled via concat! so this
     // file adds zero textual sites.
     // Re-aim (w25-intx-latemask-records): +0 (armed_*/pin_* naming).
-    assert_eq!(defect_sites, 1_714, "defect-site census drifted");
+    /* Re-aim (merge 4c6f8e7aa..0185c8641: +12 foreign defect_ sites): 1_714 -> 1_726 */
+    assert_eq!(defect_sites, 1_726, "defect-site census drifted");
 
     let src = dir_loc(&repo_root().join("kernel/src"));
     // Record-only lane: kernel/src untouched.
-    assert_eq!(src, 176_073, "kernel/src loc census drifted");
+    /* Re-aim (merge 4c6f8e7aa..0185c8641: +11 kernel/src loc from the #852 F-VL2-2 heal on vm.rs): 176_073 -> 176_084 */
+    assert_eq!(src, 176_084, "kernel/src loc census drifted");
 }
 
 #[test]

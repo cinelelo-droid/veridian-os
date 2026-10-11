@@ -1,0 +1,28 @@
+dir_loc recounts (dir_loc recipe: '\n' count +1 iff non-empty && no trailing NL)
+kernel/src = 176073 (unchanged -- heal in shared/src only)
+shared/src = 10709 (+99 heals; 10_610 at pin point)
+
+per-file live loc:
+28 shared/src/lib.rs
+66 shared/src/component_abi.rs
+86 shared/src/sched_gate.rs
+103 shared/src/r05_vm_policy.rs
+105 shared/src/g3_contract.rs
+105 shared/src/pm_pack.rs
+136 shared/src/r06_iommu_policy.rs
+249 shared/src/boot_info.rs
+259 shared/src/d3_session.rs
+327 shared/src/door_contract.rs
+340 shared/src/console_contract.rs
+357 shared/src/vbridge_contract.rs
+364 shared/src/slot_layout.rs
+389 shared/src/inventory.rs
+507 shared/src/d3_contract.rs
+600 shared/src/spawn_contract.rs
+696 shared/src/assist_contract.rs
+752 shared/src/ddenv.rs
+1580 shared/src/syscall_abi.rs
+3660 shared/src/assist_toolcall.rs
+TRACK-U '| ' rows = 1294 (+1 corr END row)
+lib.rs 'pub mod ' decls = 1508 (+1 r_corr_w25_shared END decl)
+defect_* sites = 1709 (assembled needle adds zero)

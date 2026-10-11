@@ -231,5 +231,19 @@ impl BootInfo {
                 }
                 None => true,
             }
+            // corr-w25-shared (F-SHR-2): the covered entries are
+            // checked too — a magic-valid handoff may not publish
+            // wrapping, empty, or inverted spans to the PMM. Every
+            // covered MemoryRegion carries a nonzero size and a
+            // non-wrapping `start + size`; every covered reserved
+            // pair is strictly increasing (`end > start`, the
+            // writer-side rule re-asserted on the read path). Both
+            // slices ride the count bounds proven above.
+            && self.memory_map.entries[..self.memory_map.entry_count as usize]
+                .iter()
+                .all(|r| r.size != 0 && r.start.checked_add(r.size).is_some())
+            && self.reserved_ranges[..self.reserved_count as usize]
+                .iter()
+                .all(|&(start, end)| end > start)
     }
 }

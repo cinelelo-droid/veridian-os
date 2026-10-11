@@ -368,11 +368,11 @@ mod tests {
         let dd = read_anchor(DDENV);
         assert!(!dd.contains("slot += 1;"), "the wrapping bump survived");
         assert_eq!(
-            dd.matches("slot = slot.saturating_add(1);").count(),
+            dd.matches("slot.checked_add(1)").count(), /* Re-aim (corr-w25-shared): checked refuse-whole run */
             2,
             "both irq-line and dma-scope bumps must saturate"
         );
-        assert!(dd.contains("slot = slot.saturating_add(chunk_count);"));
+        assert!(dd.contains("slot.checked_add(chunk_count)")); /* Re-aim (corr-w25-shared): checked refuse-whole run */
         // Edge probe on the mounted const semantics: u16::MAX is the
         // wire's SLOT_NONE — a saturating program never wraps past it.
         use crate::ddenv::DDENV_SLOT_NONE;
