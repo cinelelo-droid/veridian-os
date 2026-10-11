@@ -788,7 +788,7 @@ mod tests {
             175_000, /* Re-aim (merge-corr-w25-io-irte): 174_942 -> 175_000 */
             "kernel/src total loc"
         );
-        assert_eq!(dir_loc("kernel/src/arch"), 21_661, "kernel/src/arch loc");
+        assert_eq!(dir_loc("kernel/src/arch"), 21_725, "kernel/src/arch loc") /* Re-aim (integrator, PR #877 merge): +64 arch heals */;
     }
 
     // === Lane bookkeeping: TRACK-U END row, lib.rs x3

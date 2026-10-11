@@ -1161,6 +1161,7 @@ mod r_rev_corr_platform {
             label == "rev-corr-platform"
                 || label == "corr-w25-arch" // Re-aim (integrator, PR #877 merge): corr-w25-arch END row landed after this lane's
                 || label == "rev-audit-arch" // Re-aim (integrator, PR #878 merge): rev-audit-arch END row landed after this lane's
+                || label == "corr-w25-cap2" // Re-aim (integrator, PR #879 merge): corr-w25-cap2 END row landed after this lane's
                 || label == "w25-audit-cap2" // Re-aim (integrator, PR #876 merge): w25-audit-cap2 END row landed after this lane's
                 || crate::successor_admits(label),
             "END row is neither this lane's nor a legal successor: {last}"
@@ -1191,7 +1192,7 @@ mod r_rev_corr_platform {
             0,
             "this pin contributes defect-needle occurrences"
         );
-        assert_eq!(dir_loc("kernel/src"), 175_890, "kernel/src dir_loc live"); /* Re-aim (integrator, PR #877 merge): +64 arch heals */
+        assert_eq!(dir_loc("kernel/src"), 176_005, "kernel/src dir_loc live"); /* Re-aim (integrator, PR #877 merge): +64 arch heals */
         assert_eq!(
             dir_loc("kernel/src/platform"),
             42_850,
