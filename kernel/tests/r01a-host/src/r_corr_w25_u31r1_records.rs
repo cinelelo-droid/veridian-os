@@ -8,8 +8,8 @@
 //!     the attribution now names the true sibling carriers at
 //!     the u31-rev1 lane fork `f2f7bed5a` --
 //!     `r_corr_w25_lsr_doccell` / `r_corr_w25_lsr_rev1` /
-//!     `r_corr_w25_pmm_freedoc` (r_corr_w25_vmx_rip_order was
-//!     already named in the line above) -- with this lane's
+//!     `r_corr_w25_pmm_freedoc` / `r_corr_w25_vmx_rip_order`
+//!     -- with this lane's
 //!     `Re-aim (corr-w25-u31r1-records)` provenance.
 //!
 //!  F-U31R1-REV-2 (n) -- the records' +51 per-file attribution
@@ -19,7 +19,7 @@
 //!     4,711 nl and wc-l) and vm/guest_apic_runtime.rs +26
 //!     (numstat +29/-3; 363 -> 389). HEAL: every healable
 //!     carrier -- corr doc (x2), sidecar (x2), TRACK-U row cell,
-//!     `r_u31.rs` Re-aim comment (x2), the corrective addendum
+//!     `r_u31.rs` Re-aim comment (x1 swapped copy), the corrective addendum
 //!     in `docs/tracku/REV_CORR_VMX_RIP_ORDER.md`, and the
 //!     r_corr_w25_u31_rev1 doc comment -- now reads the true
 //!     split. The frozen F-U31-REV-1 finding text and the
