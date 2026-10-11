@@ -11936,6 +11936,7 @@ pub fn successor_admits(label: &str) -> bool {
 
         "r_corr_w25_io_amd", /* Re-aim (corr-w25-io-amd): corr pin mod admitted sorted */
         "r_corr_w25_io_uring", /* Re-aim (corr-w25-io-uring): corr pin mod admitted sorted */
+        "r_corr_w25_iommu2", /* Re-aim (corr-w25-iommu2): corr pin mod admitted sorted */
         "r_corr_w25_ipc_doors", /* Re-aim (corr-w25-ipc-doors): corr pin mod admitted sorted */
         "r_corr_w25_ipc_pairing", /* Re-aim (corr-w25-ipc-pairing): corr pin mod admitted sorted */
         "r_corr_w25_ipv6", /* Re-aim (corr-w25-ipv6): corr pin mod admitted sorted */
@@ -13984,6 +13985,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-corr-cap2 |", /* Re-aim (rev-corr-cap2): corr-review ledger row admitted post-chain at the cap2-chain segment end */
         "| w25-audit-capspace |", /* Re-aim (w25-audit-capspace): this lane's ledger row admitted sorted */
         "| w25-audit-iommu2 |", /* Re-aim (w25-audit-iommu2): this lane's ledger row admitted sorted */
+        "| corr-w25-iommu2 |", /* Re-aim (corr-w25-iommu2): pair-adjacent corr ledger row admitted */
         "| w25-audit-loader |", /* Re-aim (w25-audit-loader): this lane's ledger row admitted sorted */
         "| w25-audit-mega2 |", /* Re-aim (w25-audit-mega2): this lane's ledger row admitted sorted */
         "| corr-w25-audit-mega2 |", /* Re-aim (corr-w25-audit-mega2): corr ledger row admitted pair-adjacent to the audit row */
@@ -31940,3 +31942,18 @@ pub mod r_rev_audit_mm;
 // successor_admits hatch.
 /* Re-aim (w25-audit-iommu2): this lane's END decl */
 pub mod r_audit_iommu2;
+
+// corr-w25-iommu2 -- the corrective leg of w25-audit-iommu2:
+// heals F-IOM2-1..5 byte-real in kernel/src/iommu/ (per-submission
+// unique QI wait marker, leaf presence via the architected R|W
+// perm mask, orphan gate demands empty FL ledger, FL drain keyed
+// on its own (gpa,len) claims with surfaced verdicts, both attach
+// gates scope program_device_irte Err behind the provenance-gated
+// teardown). Records docs/tracku/CORR_W25_IOMMU2.md +
+// kernel/logs/corr-w25-iommu2/; sidecar
+// kernel/logs/solo-integration/corr-w25-iommu2.cmd.txt; TRACK-U
+// +1 END row | corr-w25-iommu2 | seated pair-adjacent after
+// | w25-audit-iommu2 | in ROWS. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (corr-w25-iommu2): this lane's END decl */
+pub mod r_corr_w25_iommu2;

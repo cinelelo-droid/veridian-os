@@ -332,3 +332,21 @@ family -- flagged once, not double-minted).
   design (armed against the healed literals).
 - rustfmt --edition 2021 on the pin file only; US-ASCII over authored files; marker
   scan clean. Verbatim tails in the sidecar.
+
+
+## Corrective addendum (corr-w25-iommu2)
+
+Closed by lane `corr-w25-iommu2` (branch `corr/w25-iommu2`,
+forked at `wave1-integration` tip `df9d10963`); heals landed
+byte-real in `kernel/src/iommu/` and the five armed
+`defect_iommu2_*` pins flip GREEN via real literals. The frozen
+findings text above stays verbatim; this addendum is
+append-only.
+
+| id | status | closure |
+|----|--------|---------|
+| F-IOM2-1 | CLOSED | `qi_submit_sync` (`kernel/src/iommu/intel_vtd.rs`) polls for a per-submission-unique marker: `qi_wait_marker()` OR-s the nonzero template byte (`const MARKER = 0x51_00_0000`) with a strictly-increasing ticket from `QI_WAIT_TICKET` (`fetch_add` low 24 bits). A straggler wait-completion from a timed-out submission can still land in the re-armed status dword, but it carries its own already-issued marker, never the live `let MARKER` this poll matches -- the shared-dword alias is closed. |
+| F-IOM2-2 | CLOSED | `verify_domain_translation`, `verify_iova_translation` and the revoke post-walk leak proof (`kernel/src/iommu/mod.rs`) test presence via the architected perm mask `leaf & 0x3` (Intel SLPT R|W; a superset of AMD's P bit, whose leaves are always written P=1) -- a write-only SLPT_RW leaf is no longer misjudged absent, and the encoder comments in `intel_encoding.rs` now state the R|W present rule. |
+| F-IOM2-3 | CLOSED | `create_authorized_domain`'s orphan-reclaim gate (`kernel/src/iommu/mod.rs`) demands `domain.fl_mappings.is_empty()` alongside `mappings.is_empty()` -- stale first-level claims can no longer transplant into a reclaimed fresh authority. |
+| F-IOM2-4 | CLOSED | `revoke_domain_mappings` (`kernel/src/iommu/mod.rs`) drains the FL ledger's OWN `(gpa,len)` claim tuples via `fl_snapshot`, serial-logging every miss / refusal / residue count like the map-unwind siblings (the `let _ =` discard and the iova-keyed feed are gone); the drain precedes the SL-empty early return so an FL-only domain still drains. |
+| F-IOM2-5 | CLOSED | both attach gates (`attach_and_program_device`, `attach_gate_program_irte` in `kernel/src/iommu/mod.rs`) bind the `program_device_irte` Err inside `if let Err(err)` and run `unprogram_irte_under_lease` -- the provenance-gated teardown (slot-preexistence) -- before propagating, so a post-note_sid failure no longer leaves a gate-created sid claim + written IRTE surviving a refused attach. |
