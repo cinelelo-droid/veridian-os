@@ -4118,6 +4118,11 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/w25-audit-mm/**/*.log
 !kernel/logs/w25-audit-mm/**/*.txt
 !kernel/logs/solo-integration/w25-audit-mm.cmd.txt
+# w25-audit-shared: lane evidence + sidecar must stay
+!kernel/logs/w25-audit-shared/**/*.{log,txt}
+!kernel/logs/w25-audit-shared/**/*.log
+!kernel/logs/w25-audit-shared/**/*.txt
+!kernel/logs/solo-integration/w25-audit-shared.cmd.txt
 # corr-w25-mm: lane evidence + sidecar must stay
 !kernel/logs/corr-w25-mm/**/*.{log,txt}
 !kernel/logs/corr-w25-mm/**/*.log
