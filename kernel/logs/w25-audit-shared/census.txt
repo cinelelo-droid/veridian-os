@@ -1,0 +1,6 @@
+# w25-audit-shared census re-derived at pin point (fork + own admits)
+TRACK-U rows (^| ): 1293 -- 1_292 fork + 1 own END row
+lib.rs pub mod decls: 1540 -- 1_539 fork + 1 own END decl
+fn defect_ sites (kernel/tests/r01a-host/src): 1709 -- 1_704 fork + 5 own defect_* fns
+dir_loc kernel/src: 176072
+dir_loc shared/src: 10610
