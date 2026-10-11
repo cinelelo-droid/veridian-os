@@ -477,6 +477,7 @@ mod tests {
                 || t.starts_with("*entry")
                 || t.starts_with("for entry")
                 || t.starts_with("return Err(")
+                || t.starts_with("Err(BrokerError::")
                 || t.starts_with("self.")
                 || t.starts_with("session.bomb.defuse")
                 || t.starts_with("Some(")

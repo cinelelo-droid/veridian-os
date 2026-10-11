@@ -555,7 +555,7 @@ impl DeviceBindingTable {
             heapless::Vec::new();
         for (device, claim_gen) in parent_bindings.iter().copied() {
             if self.bind(child_node, child_gen, device, claim_gen).is_err() {
-                // Unreachable after the capacity preflight — unwind
+                // Unreachable after the capacity preflight -- unwind
                 // defensively, but only the entries THIS call inserted
                 // (F-PLT-4): a wholesale unbind of the edge would also
                 // drop pre-existing bindings the operation never

@@ -463,7 +463,7 @@ pub fn register_claim_facing_virtio(mcfg_entries: &[McfgEntry], topology: &PciTo
             declared_irq,
         )
         // plat-wire / F-PLAT-REV-1-1: same fabricated `PciMsi{_,0}`
-        // primary — the synthetic witness marks it as no capability
+        // primary -- the synthetic witness marks it as no capability
         // evidence stands behind it.
         .with_synthetic_interrupt_source()
         .try_with_mmio_window(bar_phys, bar_len) else {
