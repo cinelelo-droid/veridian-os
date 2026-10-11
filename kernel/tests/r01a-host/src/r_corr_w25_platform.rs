@@ -160,7 +160,6 @@ mod tests {
         "kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs",
         "kernel/tests/r01a-host/src/r_rev_w10_ddenv.rs",
         "kernel/tests/r01a-host/src/r_rev_w25_audit_pmm_cdt.rs",
-        "kernel/tests/r01a-host/src/r_rev_w25_broker_dropbomb.rs",
         "kernel/tests/r01a-host/src/r_rev_w25_fix_pci_config.rs",
         "kernel/tests/r01a-host/src/r_shared_audit1.rs",
         "kernel/tests/r01a-host/src/r_virt_audit1.rs",
