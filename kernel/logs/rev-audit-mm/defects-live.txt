@@ -1,0 +1,25 @@
+rev-audit-mm -- defects still LIVE at this lane's fork 17eb2f7e7
+(corr-w25-mm landed post-fork at 505584e2c; on this worktree the pins stay armed-red)
+
+-- live worktree literals (fork state):
+57:            start: PhysAddr::new(n * PAGE_SIZE),
+112:        VirtAddr::new_unchecked(self.0 + DIRECT_MAP_OFFSET)
+296:        PhysAddr::new(self.0 - DIRECT_MAP_OFFSET)
+541:            if !crate::arch::x86_64::smp::icr_wait_idle() {
+360:        return;
+487:            return;
+507:        return;
+768:                send_tlb_shootdown_ipi(TLB_INDEX_TO_APIC[cpu].load(Ordering::Acquire))
+442:    QUARANTINED_TLB_CPUS.fetch_and(!bit, Ordering::AcqRel);
+87:        Self((self.0 + PAGE_SIZE - 1) & !(PAGE_SIZE - 1))
+99:        Self((self.0 + align - 1) & !(align - 1))
+259:        Self::new((self.0 + PAGE_SIZE - 1) & !(PAGE_SIZE - 1))
+
+-- pre-heal fn shape at fork:
+569:pub unsafe fn send_tlb_shootdown_ipi(apic_id: u8) {
+
+-- heal-specific literals absent at fork (0 each):
+  n.checked_mul(PAGE_SIZE): 0
+  self.checked_to_phys(): 0
+  send_tlb_shootdown_ipi(apic_id: u8) -> Result: 0
+(checked_sub(DIRECT_MAP_OFFSET) exists x1 at fork as the checked_to_phys precedent -- not the heal's own literal)
