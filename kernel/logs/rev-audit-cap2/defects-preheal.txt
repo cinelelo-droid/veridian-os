@@ -1,0 +1,67 @@
+F-CAP2 defect re-derivations on the PRE-HEAL blob 36f352764 (merge = pre-heal)
+============================================================================
+
+[SharedNarrowBound struct :627-634 -- {owner,gpa,flags} only, no extent]
+pub(crate) struct SharedNarrowBound {
+    /// The window the bound belongs to -- generation-exact handle.
+    pub owner: ObjectHandle,
+    /// The window page (absolute gpa) the bound covers.
+    pub gpa: u64,
+    /// The `FRAME_MAP_*` word installs at `gpa` must never exceed.
+    pub flags: u64,
+}
+
+[narrow_bound_record sig + single call site]
+11306:    fn narrow_bound_record(&mut self, owner: ObjectHandle, gpa: u64, flags: u64) -> bool {
+11601:                    self.narrow_bound_record(sf_cap.object_handle(), gpa_base, new_flags);
+
+[demote selection :11516-11521 leaf-covering]
+                        // WHOLESALE -- leaf granularity is the only
+                        // honest shape for a served leaf.
+                        if (m.gpa == gpa_base
+                            || (m.gpa < gpa_base
+                                && gpa_base - m.gpa < m.leaf_pages as u64 * 4096))
+                            && pending.push(*m).is_err()
+
+[persist ONE bound :11599-11606]
+                // refusal shape the install walk carries.
+                let recorded =
+                    self.narrow_bound_record(sf_cap.object_handle(), gpa_base, new_flags);
+                if !recorded {
+                    return Err(VmmError::InvalidMapping(
+                        "shared-frame narrowed-bound record capacity reached",
+                    ));
+                }
+
+[effective_bound consult :11360-11363]
+            for b in self.shared_narrowed.iter().flatten() {
+                if b.owner == h && b.gpa > gpa && b.gpa - gpa < leaf_pages * 4096 {
+                    bound &= b.flags;
+                }
+
+[invariant comment :11396-11399]
+    /// widening refusal source. The narrowed word lands on the
+    /// target's bound ledger records-first, and `SYS_SHAREDFRAME_MAP`
+    /// consults the chain minimum so the demotion can never be
+    /// re-widened through unmap+map or a narrower mint.
+
+[cap_owns_phys untyped arm :6591-6594]
+                let base = untyped.base.as_u64();
+                let p = phys.as_u64();
+                if p >= base && p < base + untyped.size() {
+                    return true;
+
+[frame_id_covering_phys wrap-safe :6442-6446]
+                slot.object.as_ref().is_some_and(|frame| {
+                    frame.size_bits < 64
+                        && phys.wrapping_sub(frame.phys_base.as_u64())
+                            < (1u64 << frame.size_bits)
+                })
+
+descendants write no bounds (:11497 area):
+        // whole call with the chain's tables untouched. A descendant's
+        // installs demote to `map_flags & new_flags` -- demote-only by
+        // construction, so the gate never applies to them and they
+        // never write bounds of their own.
+        for (sf_id, is_target) in core::iter::once((sf_id, true))
+            .chain(descendants.iter().map(|h| (h.id, false)))
