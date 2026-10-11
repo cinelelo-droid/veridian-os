@@ -78,14 +78,15 @@ mod tests {
     const AUDIT_PIN: &str = "kernel/tests/r01a-host/src/r_audit_platform.rs";
     /// Third-party pins carrying sanctioned `Re-aim
     /// (corr-w25-platform)` heal-shape needles: `r_plat_rev1` +
-    /// `r_comp_audit1` assert the flattened pre-heal `deliver_irq`
-    /// gate; `r_plat_audit1` asserted `!irq_sources` (its own
-    /// message pre-authorized the re-aim).
+    /// `r_comp_audit1` + `r_plat_wire_rev1` assert the flattened
+    /// pre-heal `deliver_irq` gate; `r_plat_audit1` asserted
+    /// `!irq_sources` (its own message pre-authorized the re-aim).
     const REAIMED_PINS: &[&str] = &[
         AUDIT_PIN,
         "kernel/tests/r01a-host/src/r_comp_audit1.rs",
         "kernel/tests/r01a-host/src/r_plat_audit1.rs",
         "kernel/tests/r01a-host/src/r_plat_rev1.rs",
+        "kernel/tests/r01a-host/src/r_plat_wire_rev1.rs",
     ];
     /// Frozen pins of the platform surface family -- byte-verbatim
     /// inside the lane window.
@@ -153,7 +154,6 @@ mod tests {
         "kernel/tests/r01a-host/src/r_plat_wire2.rs",
         "kernel/tests/r01a-host/src/r_plat_wire2_rev.rs",
         "kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs",
-        "kernel/tests/r01a-host/src/r_plat_wire_rev1.rs",
         "kernel/tests/r01a-host/src/r_rev_w10_ddenv.rs",
         "kernel/tests/r01a-host/src/r_rev_w25_audit_pmm_cdt.rs",
         "kernel/tests/r01a-host/src/r_rev_w25_broker_dropbomb.rs",
@@ -549,7 +549,7 @@ mod tests {
 
     /// The frozen lane window: zero edits to every frozen pin file,
     /// this lane's `Re-aim (corr-w25-platform)` tag appears in no pin
-    /// but the four sanctioned re-aim targets, and the five defect fns
+    /// but the five sanctioned re-aim targets, and the five defect fns
     /// stay armed.
     #[test]
     fn frozen_surfaces_verbatim() {
@@ -569,7 +569,7 @@ mod tests {
         }
         // The only frozen-surface edits this lane makes are the
         // sanctioned re-aims -- the paired audit pin's live-census +
-        // healed-site record cells and the three third-party pins
+        // healed-site record cells and the four third-party pins
         // whose needles asserted the pre-heal `deliver_irq` gate.
         // They ride commits above LANE_HEAD, so the window diff above
         // stays empty and the tag stays off every other pin.

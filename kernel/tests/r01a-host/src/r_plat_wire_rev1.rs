@@ -429,8 +429,11 @@ mod tests {
         assert!(isa.contains("!device.interrupt_source_synthetic()"));
         assert!(isa.contains("line != 0"));
         let br = read_anchor(BROKER);
+        // Re-aim (corr-w25-platform): F-PLT-2 widened the gate to the
+        // declared `irq_sources()` set -- a non-synthetic authored entry
+        // (e.g. `LegacyIsaLine{gsi}`) is now deliverable.
         assert!(flat(&br).contains(
-            "ifdevice.interrupt_source_synthetic()||device.interrupt_source()!=source{returnErr(BrokerError::IrqNotDeclared);}"
+            "letdeclared=(!device.interrupt_source_synthetic()&&device.interrupt_source()==source)||device.resources().irq_sources().any(|entry|!entry.synthetic()&&entry.source()==source);if!declared{returnErr(BrokerError::IrqNotDeclared);}"
         ));
         let inv = read_anchor(INVFILL);
         assert!(inv.contains("if !source.synthetic()"));
