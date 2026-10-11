@@ -98,7 +98,7 @@ mod r_rev_audit_arch {
     const REVIEW_TIP: &str = "42d94b9dbed537552eb73a31fb5f7c46bbb604fe";
     /// This lane's records commit; the window diff below is
     /// REVIEW_TIP..LANE_HEAD so later base drift stays outside.
-    const LANE_HEAD: &str = "PENDING-RECORDS-COMMIT";
+    const LANE_HEAD: &str = "06d75f5215fc8b1ff305c36d2d6ee75390b90a15";
 
     const TRACK_U: &str = "TRACK-U-NATIVE-USERLAND.md";
     const LIB_RS: &str = "kernel/tests/r01a-host/src/lib.rs";
