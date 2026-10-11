@@ -275,15 +275,15 @@ fn census_cells_live() {
     let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
     assert_eq!(
         rows,
-        1_256 + 31,
-        "TRACK-U `^| ` row count (+2 foreign a31 +1 corr-w25-sched-nits +1 corr-w25-u31r1-records +1 rev-corr-affinity-wake +16 foreign waves (component/virtio/cvrev/platform/avrev) +1 rev-audit-arch +1 corr-w25-cap2 +1 rev-corr-arch +1 this lane)"
+        1_256 + 32,
+        "TRACK-U `^| ` row count (+2 foreign a31 +1 corr-w25-sched-nits +1 corr-w25-u31r1-records +1 rev-corr-affinity-wake +16 foreign waves (component/virtio/cvrev/platform/avrev) +1 rev-audit-arch +1 corr-w25-cap2 +1 rev-corr-arch +1 rev-audit-cap2 +1 this lane)"
     );
     let lib = read_anchor(LIB);
     let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
     assert_eq!(
         decls,
-        1_470 + 31,
-        "lib.rs `^pub mod ` decls (+2 foreign a31 +1 corr-w25-sched-nits +1 corr-w25-u31r1-records +1 rev-corr-affinity-wake +16 foreign waves (component/virtio/cvrev/platform/avrev) +1 rev-audit-arch +1 corr-w25-cap2 +1 rev-corr-arch +1 this lane)"
+        1_470 + 32,
+        "lib.rs `^pub mod ` decls (+2 foreign a31 +1 corr-w25-sched-nits +1 corr-w25-u31r1-records +1 rev-corr-affinity-wake +16 foreign waves (component/virtio/cvrev/platform/avrev) +1 rev-audit-arch +1 corr-w25-cap2 +1 rev-corr-arch +1 rev-audit-cap2 +1 this lane)"
     );
     let src_dir = repo_root().join("kernel/tests/r01a-host/src");
     let mut foreign_sites = 0usize;
@@ -304,8 +304,8 @@ fn census_cells_live() {
     }
     assert_eq!(
         foreign_sites,
-        1_603 + 89,
-        "foreign defect_ sites census (+15 a31 +0 corr-w25-sched-nits +5 rev-corr-affinity-wake +53 component/virtio waves +1 rev-audit-arch +1 rev-corr-arch)"
+        1_603 + 91,
+        "foreign defect_ sites census (+15 a31 +0 corr-w25-sched-nits +5 rev-corr-affinity-wake +53 component/virtio waves +1 rev-audit-arch +1 rev-corr-arch +2 rev-audit-cap2)"
     );
     assert_eq!(own_sites, 1, "own defect_ sites census");
     // kernel/src dir_loc (records-only: unchanged by this lane).

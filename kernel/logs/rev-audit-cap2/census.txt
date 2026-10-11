@@ -1,0 +1,6 @@
+census recounts (rust lines() recipe: \n count + unterminated-tail)
+==================================================================
+merge: rows=1282 decls=1496 sites=1690 kernel/src=175826 arch=21661
+tip pre-records: rows=1286 decls=1500 sites=1692 kernel/src=176005 arch=21725
+
+at records commit: rows 1286+1 (this lane's END row), decls 1500+1, sites 1692+2 (two armed pins)

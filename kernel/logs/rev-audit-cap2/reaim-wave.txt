@@ -1,0 +1,61 @@
+re-aim wave classification at merge 36f352764 (P1->merge foreign-pin diffs)
+==========================================================================
+== r_audit_arch ==
+-    assert_eq!(rows, 1_281, "TRACK-U row census drifted");
++    assert_eq!(rows, 1_282, "TRACK-U row census drifted");
+-    assert_eq!(decls, 1_495, "pub mod decl census drifted");
++    assert_eq!(decls, 1_496, "pub mod decl census drifted");
+-    assert_eq!(defect_sites, 1_688, "defect-site census drifted");
++    assert_eq!(defect_sites, 1_690, "defect-site census drifted");
+== r_audit_platform ==
+-    assert_eq!(rows, 1_281, "TRACK-U row census drifted");
++    assert_eq!(rows, 1_282, "TRACK-U row census drifted");
+-    assert_eq!(decls, 1_495, "pub mod decl census drifted");
++    assert_eq!(decls, 1_496, "pub mod decl census drifted");
+-    assert_eq!(defect_sites, 1_688, "defect-site census drifted");
++    assert_eq!(defect_sites, 1_690, "defect-site census drifted");
+== r_corr_cvrev ==
+-            rows, 1_281, /* Re-aim (corr-cvrev): 1_273 +1 own END row; Re-aim (
++            rows, 1_282, /* Re-aim (corr-cvrev): 1_273 +1 own END row; Re-aim (
+-            decls, 1_495, /* Re-aim (corr-cvrev): 1_487 +1 own END decl; Re-aim
++            decls, 1_496, /* Re-aim (corr-cvrev): 1_487 +1 own END decl; Re-aim
+-            1_688 + mine, /* Re-aim (corr-cvrev): fork count, own pin adds 0; R
++            1_690 + mine, /* Re-aim (corr-cvrev): fork count, own pin adds 0; R
+== r_corr_w25_platform ==
+-        assert_eq!(rows, 1_281, "TRACK-U row census drifted"); /* Re-aim (corr-
++        assert_eq!(rows, 1_282, "TRACK-U row census drifted"); /* Re-aim (corr-
+-        assert_eq!(decls, 1_495, "lib.rs decl census drifted"); /* Re-aim (corr
++        assert_eq!(decls, 1_496, "lib.rs decl census drifted"); /* Re-aim (corr
+-        assert_eq!(sites, 1_688 + mine, "defect-site census drifted"); /* Re-ai
++        assert_eq!(sites, 1_690 + mine, "defect-site census drifted"); /* Re-ai
+== r_rev_audit_platform ==
+-            1_281, /* Re-aim (rev-audit-platform): fork 1_277 + my END row; Re-
++            1_282, /* Re-aim (rev-audit-platform): fork 1_277 + my END row; Re-
+-            1_495, /* Re-aim (rev-audit-platform): fork 1_491 + my END decl; Re
++            1_496, /* Re-aim (rev-audit-platform): fork 1_491 + my END decl; Re
+-            1_687, /* Re-aim (rev-audit-platform): fork 1_682; +1 armed pin; Re
++            1_689, /* Re-aim (rev-audit-platform): fork 1_682; +1 armed pin; Re
+== r_rev_audit_virtio ==
+-            1_281, /* Re-aim (rev-audit-virtio): fork 1_276 + my END row; Re-ai
++            1_282, /* Re-aim (rev-audit-virtio): fork 1_276 + my END row; Re-ai
+-            1_495, /* Re-aim (rev-audit-virtio): fork 1_490 + my END decl; Re-a
++            1_496, /* Re-aim (rev-audit-virtio): fork 1_490 + my END decl; Re-a
+-            1_687, /* Re-aim (rev-audit-virtio): fork 1_681; +1 armed pin; Re-a
++            1_689, /* Re-aim (rev-audit-virtio): fork 1_681; +1 armed pin; Re-a
+== r_rev_corr_cvrev ==
+-            1_281, /* Re-aim (rev-corr-cvrev): fork 1_274 + my END row; Re-aim 
++            1_282, /* Re-aim (rev-corr-cvrev): fork 1_274 + my END row; Re-aim 
+-            1_495, /* Re-aim (rev-corr-cvrev): fork 1_488 + my END decl; Re-aim
++            1_496, /* Re-aim (rev-corr-cvrev): fork 1_488 + my END decl; Re-aim
+-            1_688, /* Re-aim (rev-corr-cvrev): fork 1_676; this lane adds zero;
++            1_690, /* Re-aim (rev-corr-cvrev): fork 1_676; this lane adds zero;
+== r_rev_corr_virtio ==
+-        assert_eq!(tracker_rows(&t), 1_281, /* Re-aim (integrator, PR #867 merg
++        assert_eq!(tracker_rows(&t), 1_282, /* Re-aim (integrator, PR #867 merg
+-        assert_eq!(lib_decls(&l), 1_495, /* Re-aim (integrator, PR #867 merge):
++        assert_eq!(lib_decls(&l), 1_496, /* Re-aim (integrator, PR #867 merge):
+-        assert_eq!(sites, 1_676 + mine, /* Re-aim (integrator, PR #870 merge): 
++        assert_eq!(sites, 1_678 + mine, /* Re-aim (integrator, PR #870 merge): 
+
+all +/- lines on foreign pins are census literal re-values or retained
+Re-aim comment chains (no code-shape change); uncovered: 0
