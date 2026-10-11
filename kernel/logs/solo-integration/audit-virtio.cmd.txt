@@ -1,0 +1,14 @@
+w25-audit-virtio -- lane command + gate receipts
+BASE=f3609529793c853a6e98a98db7982d5805c02e19 (wave1-integration tip at fork)
+LANE_HEAD=SEE_COMMIT_2 (records-pin commit fills the literal + this line)
+
+GATE 1 (suite):
+cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-audit-virtio cargo test --manifest-path /home/ubuntu/repos/veridian-os-audit-virtio/kernel/tests/r01a-host/Cargo.toml --lib r_audit_virtio
+verbatim tail (pre-C1):
+  14 passed; failed = defect_vio1..6 (armed-RED by design, heal literals absent at base) + window_diff_is_records_only (PENDING) + r_audit_virtio_dev::lexical_recount_matches_doc (AMBIENT sibling drift 61927 vs 60771 -- not this window).
+test result: FAILED. 14 passed; 8 failed; 0 ignored; 15470 filtered out
+
+GATE 2 (abi freeze): bash tools/check-abi-freeze.sh -> see tail below.
+GATE 3: rustfmt --edition 2021 kernel/tests/r01a-host/src/r_audit_virtio.rs (own file only) -> clean.
+GATE 4: marker scan ^(<{7}|>{7}|\|{7}) across window diff -> empty.
+GATE 5: US-ASCII: authored files (AUDIT_VIRTIO.md, r_audit_virtio.rs, evidence, this sidecar) all bytes <= 0x7F.
