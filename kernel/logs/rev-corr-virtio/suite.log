@@ -29,3 +29,6 @@ failures are census_re_derived_at_pin_point (disclosed post-freeze
 component-fusion drift, ambient class) and
 r_audit_virtio_dev::lexical_recount_matches_doc (ambient 61_927 vs
 60_771, pre-existing at fork).
+
+Final state at freeze (LANE_HEAD be4e738a4): 11 green + 1 armed-RED
+defect pin -- verified, matches the expected state above.
