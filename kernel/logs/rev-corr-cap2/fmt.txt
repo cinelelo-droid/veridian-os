@@ -1,0 +1,2 @@
+rustfmt --edition 2021 --check kernel/tests/r01a-host/src/r_rev_corr_cap2.rs
+(clean)
