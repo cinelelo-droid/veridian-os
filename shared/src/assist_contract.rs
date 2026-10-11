@@ -529,7 +529,13 @@ pub const fn assist_negotiate_version(client_min: u16, client_max: u16) -> Optio
     if client_min == 0 {
         return None;
     }
-    if client_max < ASSIST_VERSION_MIN || client_min > ASSIST_VERSION_MAX {
+    // corr-w25-shared (F-SHR-1): an inverted client window is empty
+    // too — refuse it like spawn_negotiate_version's F-PMINT-4 gate
+    // rather than bind below the client's declared floor.
+    if client_min > client_max
+        || client_max < ASSIST_VERSION_MIN
+        || client_min > ASSIST_VERSION_MAX
+    {
         return None;
     }
     if client_max < ASSIST_VERSION_MAX {

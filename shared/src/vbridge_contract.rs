@@ -293,7 +293,10 @@ pub const fn validate_frame(h: &VbHeader) -> Result<(), u32> {
 /// `None` is answered `VB_ERR_UNSUPPORTED_VERSION` + close — an unknown
 /// version is a typed refusal, never a silent fallback.
 pub const fn negotiate_version(peer_min: u16, peer_max: u16) -> Option<u16> {
-    if peer_max < VB_VERSION_MIN || peer_min > VB_VERSION_MAX {
+    // corr-w25-shared (F-SHR-1): an inverted peer window is empty
+    // too — refuse it like spawn_negotiate_version's F-PMINT-4 gate
+    // rather than bind below the peer's declared floor.
+    if peer_min > peer_max || peer_max < VB_VERSION_MIN || peer_min > VB_VERSION_MAX {
         return None;
     }
     if peer_max < VB_VERSION_MAX {

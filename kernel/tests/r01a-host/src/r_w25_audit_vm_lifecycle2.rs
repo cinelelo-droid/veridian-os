@@ -275,15 +275,15 @@ fn census_cells_live() {
     let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
     assert_eq!(
         rows,
-        1_256 + 39,
-        "TRACK-U `^| ` row count (+2 foreign a31 +1 corr-w25-sched-nits +1 corr-w25-u31r1-records +1 rev-corr-affinity-wake +16 foreign waves (component/virtio/cvrev/platform/avrev) +1 rev-audit-arch +1 corr-w25-cap2 +1 rev-corr-arch +1 rev-audit-cap2 +1 w25-audit-mm +1 rev-corr-cap2 +1 corr-w25-mm +1 rev-corr-mm +1 rev-audit-mm +1 w25-audit-shared +1 w25-audit-iommu2 +1 this lane)"
+        1_256 + 40,
+        "TRACK-U `^| ` row count (+2 foreign a31 +1 corr-w25-sched-nits +1 corr-w25-u31r1-records +1 rev-corr-affinity-wake +16 foreign waves (component/virtio/cvrev/platform/avrev) +1 rev-audit-arch +1 corr-w25-cap2 +1 rev-corr-arch +1 rev-audit-cap2 +1 w25-audit-mm +1 rev-corr-cap2 +1 corr-w25-mm +1 rev-corr-mm +1 rev-audit-mm +1 w25-audit-shared +1 w25-audit-iommu2 +1 corr-w25-shared +1 this lane)"
     );
     let lib = read_anchor(LIB);
     let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
     assert_eq!(
         decls,
-        1_470 + 39,
-        "lib.rs `^pub mod ` decls (+2 foreign a31 +1 corr-w25-sched-nits +1 corr-w25-u31r1-records +1 rev-corr-affinity-wake +16 foreign waves (component/virtio/cvrev/platform/avrev) +1 rev-audit-arch +1 corr-w25-cap2 +1 rev-corr-arch +1 rev-audit-cap2 +1 w25-audit-mm +1 rev-corr-cap2 +1 corr-w25-mm +1 rev-corr-mm +1 rev-audit-mm +1 w25-audit-shared +1 w25-audit-iommu2 +1 this lane)"
+        1_470 + 40,
+        "lib.rs `^pub mod ` decls (+2 foreign a31 +1 corr-w25-sched-nits +1 corr-w25-u31r1-records +1 rev-corr-affinity-wake +16 foreign waves (component/virtio/cvrev/platform/avrev) +1 rev-audit-arch +1 corr-w25-cap2 +1 rev-corr-arch +1 rev-audit-cap2 +1 w25-audit-mm +1 rev-corr-cap2 +1 corr-w25-mm +1 rev-corr-mm +1 rev-audit-mm +1 w25-audit-shared +1 w25-audit-iommu2 +1 corr-w25-shared +1 this lane)"
     );
     let src_dir = repo_root().join("kernel/tests/r01a-host/src");
     let mut foreign_sites = 0usize;

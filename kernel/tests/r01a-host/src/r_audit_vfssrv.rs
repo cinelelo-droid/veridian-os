@@ -281,7 +281,7 @@ mod tests {
             "pub fn bound_tid(&self, idx: usize) -> Option<u64>",
             "pub fn owns_fd(&self, idx: usize, fd: u64) -> bool",
             "s.pull_off < s.pull_len",
-            "len.min(D3_BULK_MAX as u64)",
+            "len.min(s.pull_stage)", /* Re-aim (corr-w25-shared): session pull_stage bound */
         ] {
             assert!(d3s.contains(needle), "d3_session drifted: {needle}");
         }
