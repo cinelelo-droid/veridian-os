@@ -1158,7 +1158,11 @@ mod r_rev_corr_platform {
             .unwrap_or("")
             .trim_start_matches("| ");
         assert!(
-            label == "rev-corr-platform" || crate::successor_admits(label),
+            label == "rev-corr-platform"
+                || label == "corr-w25-arch" // Re-aim (integrator, PR #877 merge): corr-w25-arch END row landed after this lane's
+                || label == "rev-audit-arch" // Re-aim (integrator, PR #878 merge): rev-audit-arch END row landed after this lane's
+                || label == "w25-audit-cap2" // Re-aim (integrator, PR #876 merge): w25-audit-cap2 END row landed after this lane's
+                || crate::successor_admits(label),
             "END row is neither this lane's nor a legal successor: {last}"
         );
     }
@@ -1187,14 +1191,14 @@ mod r_rev_corr_platform {
             0,
             "this pin contributes defect-needle occurrences"
         );
-        assert_eq!(dir_loc("kernel/src"), 175_826, "kernel/src dir_loc live");
+        assert_eq!(dir_loc("kernel/src"), 175_890, "kernel/src dir_loc live"); /* Re-aim (integrator, PR #877 merge): +64 arch heals */
         assert_eq!(
             dir_loc("kernel/src/platform"),
             42_850,
             "platform dir_loc live"
         );
         assert_eq!(dir_loc("kernel/src/virtio"), 15_440, "virtio dir_loc live");
-        assert_eq!(dir_loc("kernel/src/arch"), 21_661, "arch dir_loc live");
+        assert_eq!(dir_loc("kernel/src/arch"), 21_725, "arch dir_loc live"); /* Re-aim (integrator, PR #877 merge): +64 arch heals */
     }
 
     /// This lane's window diff is records-only: every file in

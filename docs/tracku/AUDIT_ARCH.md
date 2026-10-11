@@ -3,7 +3,7 @@
 Lane `w25-audit-arch`, branch `audit/w25-arch`, fork `0fb12701d`
 (`wave1-integration` tip at fork; `origin/wave1-integration` and
 `origin/wave1/integration` identical). Audited subtree:
-`kernel/src/arch/` -- 21_661 loc across 23 `.rs` files at the fused
+`kernel/src/arch/` -- 21_661 loc across 25 `.rs` files at the fused <!-- Re-aim (merge-rev-audit-arch integrator) -->
 tip (x86_64 platform internals: vmx/svm entry arms, idt, lapic,
 paging-adjacent EPT/NPT tables, cpu init, syscall entry asm-adjacent
 code). Record-only: the lane's window commits zero `kernel/src`
@@ -60,7 +60,7 @@ documented invariants.
 
 ### F-ARCH-1 (m) -- vpid_alloc saturates into a live alias
 
-`kernel/src/arch/x86_64/vmx.rs:443-447`:
+`kernel/src/arch/x86_64/vmx.rs:443-448`: <!-- Re-aim (merge-rev-audit-arch integrator) -->
 
 ```rust
 static NEXT_VPID: AtomicU64 = AtomicU64::new(0);
@@ -165,7 +165,7 @@ let _ = timer_cfgs.push(0);                  // timer_cfgs: Vec<u64, 32>
 discards the push Result on every MMIO write; the constructor loops
 `for _ in 0..timer_count` discarding each `push(0)`. A protocol run
 issuing more than 8 writes, or a `timer_count > 32`, drops tail
-entries silently -- `store_trace()` (:341, consumed by the
+entries silently -- `store_trace()` (:340, consumed by the <!-- Re-aim (merge-rev-audit-arch integrator) -->
 sequence-verifier tests at :802-808) then reports a shortened
 write sequence and `timer_cfgs.get(idx)` falls back to `0`. The
 model's own bound makes the discard a fidelity hole rather than a
@@ -191,3 +191,33 @@ Re-derived live at this lane's pin point (post-admit values):
 pin point), `sites.txt` (defective sites verbatim + honest
 negatives), `suite.log` (own-module gate run). Sidecar gate receipt:
 `kernel/logs/solo-integration/w25-audit-arch.cmd.txt`.
+
+## Corrective addendum (corr-w25-arch)
+
+Lane `corr/w25-arch` (PR to `wave1-integration`, open -- do not
+merge) heals all five findings. Every armed `defect_archN_*` assert
+in `kernel/tests/r01a-host/src/r_audit_arch.rs` now holds against
+the healed tree.
+
+| id | status | closure |
+|----|--------|---------|
+| F-ARCH-1 | CLOSED | `vpid_alloc` returns `Option<u16>` and REFUSES once the bump reaches past the 16-bit tag space (`next >= 0xffff` -> `None`); `0xffff` issues exactly once. `Vmcs::new` maps the refusal to typed `VmxError::VpidTagSpaceExhausted` (new error variant) -- a retired VMCS's tag can never alias a live one. |
+| F-ARCH-2 | CLOSED | The halt-swallow arm's `vmwrite_field(0x4824, ...)` propagates typed via `vmx_err_to_vmm` like every sibling call in the file, and the local `intst` shadow clears only after the write succeeds -- the deliverability gate can no longer compute on a shadow diverged from the VMCS. |
+| F-ARCH-3 | CLOSED | `calibrate_lapic_timer`'s PIT channel-2 OUT poll is bounded at `ICR_DELIVERY_SPIN_LIMIT` (the `icr_wait_idle` idiom): a timeout increments `PIT_CH2_TIMEOUTS`, logs the drop, and leaves `LAPIC_TICKS_10MS` at its 0 sentinel so `setup_local_timer` refuses observably instead of the BSP hanging silently. |
+| F-ARCH-4 | CLOSED | `pkru()` runs the same `__cpuid(0)` / `max_leaf >= 7` gate `init_fpu` applies at :387-388 before the leaf-7 query -- a sub-leaf-7 CPU's aliased leaf-0 bytes can no longer false-positive the PKU-present check. |
+| F-ARCH-5 | CLOSED | `FakeHpetRegs` counts entries the bounded traces refuse in `timer_cfgs_dropped` / `stores_dropped` -- `store_trace()` and `timer_cfgs.get` consumers can distinguish a truncated sequence from a complete one; no `let _ =` discard remains on either push. |
+
+Defect pins: `defect_arch1_vpid_clamp_reissues_tag`,
+`defect_arch2_vmwrite_shadow_unconditional`,
+`defect_arch3_pit_poll_unbounded`,
+`defect_arch4_pkru_leaf7_ungated`,
+`defect_arch5_hpet_trace_push_discard` -- all GREEN at the lane
+head. The verbatim-site and census record cells were re-aimed to
+the healed literals under `// Re-aim (corr-w25-arch)` tags; defect
+fn bodies stay byte-verbatim. Ledger rows F-ARCH-1..5 flipped
+`| fix lane pending | OPEN |` -> `| corr-w25-arch | MERGED |`
+in-lane (assignee + status cells only). Evidence:
+`kernel/logs/corr-w25-arch/`; sidecar
+`kernel/logs/solo-integration/corr-w25-arch.cmd.txt`; host pin
+`kernel/tests/r01a-host/src/r_corr_w25_arch.rs`; corr doc
+`docs/tracku/CORR_W25_ARCH.md`.

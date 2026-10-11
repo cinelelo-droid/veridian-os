@@ -1094,12 +1094,12 @@ mod tests {
             .lines()
             .filter(|l| l.starts_with("| "))
             .count();
-        assert_eq!(rows, 1_283, "TRACK-U row census drifted"); /* Re-aim (corr-w25-cap2): 1_282 at fork +1 this lane's END row */
+        assert_eq!(rows, 1_285, "TRACK-U row census drifted"); /* Re-aim (corr-w25-cap2 union): 1_282 at fork +2 fused rows (corr-w25-arch, rev-audit-arch) +1 this lane's END row */
         let decls = read_anchor(LIB_RS)
             .lines()
             .filter(|l| l.starts_with("pub mod "))
             .count();
-        assert_eq!(decls, 1_497, "lib.rs decl census drifted"); /* Re-aim (corr-w25-cap2): 1_496 at fork +1 this lane's END decl */
+        assert_eq!(decls, 1_499, "lib.rs decl census drifted"); /* Re-aim (corr-w25-cap2 union): 1_496 at fork +2 fused decls +1 this lane's END decl */
         let tests_dir = repo_root().join("kernel/tests/r01a-host/src");
         let needle = concat!("fn ", "defect_");
         let mut sites = 0usize;
@@ -1116,8 +1116,8 @@ mod tests {
             }
         }
         let mine = read_anchor(SELF_RS).matches(needle).count();
-        assert_eq!(sites, 1_690 + mine, "defect-site census drifted"); /* Re-aim (corr-w25-cap2): live 1_690 at lane head -- the needle is built indirectly so this pin adds zero occurrences */
-        assert_eq!(dir_loc("kernel/src"), 175_941, "kernel/src dir_loc drifted"); /* Re-aim (corr-w25-cap2): live 175_941 at lane head (+115 heals) */
+        assert_eq!(sites, 1_691 + mine, "defect-site census drifted"); /* Re-aim (corr-w25-cap2 union): live 1_691 at fused head (+1 rev-audit-arch armed pin) -- the needle is built indirectly so this pin adds zero occurrences */
+        assert_eq!(dir_loc("kernel/src"), 176_004, "kernel/src dir_loc drifted"); /* Re-aim (corr-w25-cap2 union): live 176_004 at fused head (+115 space.rs + +63 arch heals) */
         assert_eq!(
             dir_loc("kernel/src/cap"),
             20_773,

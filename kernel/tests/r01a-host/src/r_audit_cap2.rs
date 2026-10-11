@@ -312,15 +312,17 @@ fn census_re_derived_at_pin_point() {
     // 1_280 at fork + 1 this lane's END row.
     // Re-aim (integrator, PR #876 merge): +1 rev-corr-platform END row
     // landed between this lane's fork and its merge.
-    // Re-aim (corr-w25-cap2): +1 corr-w25-cap2 END row.
-    assert_eq!(rows, 1_283, "TRACK-U row census drifted");
+    // Re-aim (corr-w25-cap2 union): +2 rows at fused head
+    // (corr-w25-arch + rev-audit-arch) +1 this lane's END row.
+    assert_eq!(rows, 1_285, "TRACK-U row census drifted");
 
     let lib = read_anchor(LIB);
     let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
     // 1_494 at fork + 1 this lane's END decl.
     // Re-aim (integrator, PR #876 merge): +1 r_rev_corr_platform decl.
-    // Re-aim (corr-w25-cap2): +1 r_corr_w25_cap2 decl.
-    assert_eq!(decls, 1_497, "pub mod decl census drifted");
+    // Re-aim (corr-w25-cap2 union): +2 decls at fused head
+    // (r_corr_w25_arch + r_rev_audit_arch) +1 r_corr_w25_cap2 decl.
+    assert_eq!(decls, 1_499, "pub mod decl census drifted");
 
     let tests_dir = repo_root().join("kernel/tests/r01a-host/src");
     let needle = concat!("fn ", "defect_");
@@ -336,11 +338,12 @@ fn census_re_derived_at_pin_point() {
     // the census needle is assembled via concat! so it adds zero).
     // Re-aim (integrator, PR #876 merge): +5 defect_arch* armed sites
     // landed by #875 between this lane's fork and its merge.
-    assert_eq!(defect_sites, 1_690, "defect-site census drifted");
+    assert_eq!(defect_sites, 1_691, "defect-site census drifted");
 
     let src = dir_loc(&repo_root().join("kernel/src"));
-    // Re-aim (corr-w25-cap2): +115 heal lines inside space.rs.
-    assert_eq!(src, 175_941, "kernel/src loc census drifted");
+    // Re-aim (corr-w25-cap2 union): +64 arch heal legs fused
+    // (corr-w25-arch) + +115 space.rs heal lines at fused head.
+    assert_eq!(src, 176_004, "kernel/src loc census drifted");
 }
 
 #[test]

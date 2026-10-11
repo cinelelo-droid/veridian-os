@@ -251,6 +251,12 @@ pub struct FakeHpetRegs {
     pub width: CounterWidth,
     pub timer_cfgs: heapless::Vec<u64, 32>,
     pub stores: heapless::Vec<(u64, u64), 8>,
+    /// corr-w25-arch (F-ARCH-5): entries the bounded traces refuse
+    /// are counted, never silently dropped -- `store_trace()` /
+    /// `timer_cfgs.get` consumers can distinguish a truncated
+    /// sequence from a complete one.
+    pub timer_cfgs_dropped: u64,
+    pub stores_dropped: u64,
     pub ignore_enable_write: bool,
     pub ignore_restore_write: bool,
     pub force_enable_readback: Option<u64>,
@@ -264,8 +270,11 @@ pub struct FakeHpetRegs {
 impl FakeHpetRegs {
     pub fn new_disabled(width: CounterWidth, timer_count: u8, config: u64) -> Self {
         let mut timer_cfgs = heapless::Vec::new();
+        let mut timer_cfgs_dropped = 0u64;
         for _ in 0..timer_count {
-            let _ = timer_cfgs.push(0);
+            if timer_cfgs.push(0).is_err() {
+                timer_cfgs_dropped += 1;
+            }
         }
         Self {
             config,
@@ -273,6 +282,8 @@ impl FakeHpetRegs {
             width,
             timer_cfgs,
             stores: heapless::Vec::new(),
+            timer_cfgs_dropped,
+            stores_dropped: 0,
             ignore_enable_write: false,
             ignore_restore_write: false,
             force_enable_readback: None,
@@ -307,7 +318,9 @@ impl FakeHpetRegs {
     }
 
     pub fn write_u64(&mut self, offset: u64, value: u64) {
-        let _ = self.stores.push((offset, value));
+        if self.stores.push((offset, value)).is_err() {
+            self.stores_dropped += 1;
+        }
         if offset != REG_GENERAL_CONFIGURATION {
             return;
         }
