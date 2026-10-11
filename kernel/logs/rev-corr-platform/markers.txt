@@ -1,0 +1,17 @@
+# rev-corr-platform marker scan (window edges + junction blobs)
+
+$ git diff d24262f6d eee9276e5 | grep -cE '^\+(<{7}|>{7}|\|{7}|={7}$)'
+0
+$ git diff 5f693b70e eee9276e5 | grep -cE '^\+(<{7}|>{7}|\|{7}|={7}$)'
+0
+$ git diff eee9276e5 729a8830c | grep -cE '^\+(<{7}|>{7}|\|{7}|={7}$)'
+0
+
+## junction blobs at merge (grep -cE '^(<{7}|>{7}|\|{7})')
+.gitignore : 0
+TRACK-U-NATIVE-USERLAND.md : 0
+kernel/tests/r01a-host/src/lib.rs : 0
+docs/tracku/AUDIT_FINDINGS.md : 0
+kernel/tests/r01a-host/src/r_audit_platform.rs : 0
+kernel/tests/r01a-host/src/r_corr_w25_platform.rs : 0
+docs/tracku/CORR_W25_PLATFORM.md : 0
