@@ -1,0 +1,13 @@
+corr-w25-mm format receipts.
+
+$ rustfmt --edition 2021 kernel/tests/r01a-host/src/r_corr_w25_mm.rs
+  -> clean (own pin only; never cargo fmt -- the workspace is not
+  rustfmt-clean by contract).
+$ rustfmt --edition 2021 --check kernel/tests/r01a-host/src/r_audit_mm.rs
+  -> clean.
+$ rustfmt --edition 2021 --check kernel/src/mm/address.rs -> clean.
+$ rustfmt --edition 2021 --check kernel/src/mm/frame.rs ->
+  1 pre-existing use-order diff at line 3 (untouched by this lane).
+$ rustfmt --edition 2021 --check kernel/src/mm/tlb.rs ->
+  pre-existing reflow drift only; zero diffs on this lane's heal
+  sites (send arm, call site, unquarantine gates).
