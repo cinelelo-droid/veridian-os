@@ -808,13 +808,13 @@ mod r_rev_audit_virtio {
         let tu = read_anchor(TRACK_U);
         assert_eq!(
             tu.lines().filter(|l| l.starts_with("| ")).count(),
-            1_277, /* Re-aim (rev-audit-virtio): fork 1_276 + my END row */
+            1_278, /* Re-aim (rev-audit-virtio): fork 1_276 + my END row; Re-aim (integrator, PR #872 merge): +1 corr-w25-platform END row */
             "TRACK-U row census drifted"
         );
         let lib = read_anchor(LIB_RS);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_491, /* Re-aim (rev-audit-virtio): fork 1_490 + my END decl */
+            1_492, /* Re-aim (rev-audit-virtio): fork 1_490 + my END decl; Re-aim (integrator, PR #872 merge): +1 r_corr_w25_platform decl */
             "lib.rs decl census drifted"
         );
         let src_dir = repo().join("kernel/tests/r01a-host/src");
@@ -835,11 +835,11 @@ mod r_rev_audit_virtio {
             1_681, /* Re-aim (rev-audit-virtio): fork 1_681; +1 armed pin */
             "defect-site census drifted"
         );
-        assert_eq!(dir_loc("kernel/src"), 175_763, "kernel/src dir_loc drifted");
+        assert_eq!(dir_loc("kernel/src"), 175_826, "kernel/src dir_loc drifted"); /* Re-aim (integrator, PR #872 merge): +62 platform heals */
         assert_eq!(
             dir_loc("kernel/src/virtio"),
-            15_433,
-            "virtio dir_loc drifted"
+            15_440,
+            "virtio dir_loc drifted" // Re-aim (integrator, PR #872 merge): +7 boot_selftest.rs heal
         );
         assert_eq!(dir_loc("kernel/src/arch"), 21_661, "arch dir_loc drifted");
     }
