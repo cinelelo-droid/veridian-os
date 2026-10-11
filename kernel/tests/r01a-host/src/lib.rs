@@ -12226,6 +12226,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_cnode_gates_d1",
         "r_rev_corr_affinity_wake", /* Re-aim (rev-corr-affinity-wake): corr-review pin mod admitted sorted */
         "r_rev_corr_cap_lifecycle_rev", /* Re-aim (rev-corr-cap-lifecycle-rev): corr-review pin mod admitted sorted */
+        "r_rev_corr_component", /* Re-aim (rev-corr-component): corr-review pin mod admitted sorted */
         "r_rev_corr_io_irte", /* Re-aim (rev-corr-io-irte): corr-review pin mod admitted sorted */
         "r_rev_corr_ipc_doors", /* Re-aim (rev-corr-ipc-doors): corr-review pin mod admitted sorted */
         "r_rev_corr_ipc_pairing", /* Re-aim (rev-corr-ipc-pairing): corr-review pin mod admitted sorted */
@@ -13117,6 +13118,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-component-parser |", /* Re-aim (w25-audit-component-parser): this lane's ledger row admitted sorted */
         "| w25-audit-component |", /* Re-aim (w25-audit-component): this lane's ledger row admitted pair-adjacent to the audit-component-parser row */
         "| corr-w25-component |", /* Re-aim (corr-w25-component): this lane's ledger row admitted pair-adjacent to the w25-audit-component row */
+        "| rev-corr-component |", /* Re-aim (rev-corr-component): corr-review ledger row admitted pair-adjacent to the corr row */
         "| rev-audit-component |", /* Re-aim (rev-audit-component): this lane's ledger row admitted pair-adjacent to the w25-audit-component row */
         "| audit-d3-1 |",
         "| audit-door-1 |", /* Re-aim (audit-door-1): this lane's ledger row admitted sorted */
@@ -31516,3 +31518,16 @@ pub mod r_corr_w25_virtio;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (rev-audit-component): this lane's END decl */
 pub mod r_rev_audit_component;
+// Lane rev-corr-component: hostile records-only re-verification of
+// the corr-w25-component merge 17d0026e8 (PR #861) at fused tip
+// 3f52ba61b -- VERDICT SOUND 0c/0M/0m/0n. All five heals re-derived
+// REAL live; unions keep-both; ledger canonical text-verbatim;
+// census drift successor-attributable; F-AC-REV-3 confirmed standing
+// (not re-minted); zero findings minted. Doc
+// docs/tracku/reviews/rev-corr-component.md; evidence
+// kernel/logs/rev-corr-component/; sidecar
+// kernel/logs/solo-integration/rev-corr-component.cmd.txt; TRACK-U
+// +1 END row | rev-corr-component |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (rev-corr-component): this lane's END decl */
+pub mod r_rev_corr_component;

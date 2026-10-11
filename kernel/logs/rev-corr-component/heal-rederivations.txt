@@ -1,0 +1,80 @@
+## heal re-derivations -- live kernel/src/component/ at 3f52ba61b
+
+== F-CMP-1: Kahn launch_order (consumer.rs) ==
+1155:    crate::component::validator::validate_acyclic(&dep_slices[..count])?;
+1162:    // so the pass always emits all `count` indices; the `DependencyCycle`
+1166:    let mut launch_order = [0usize; MAX_COMPONENTS];
+1169:        let mut indegree = [0usize; MAX_COMPONENTS];
+1170:        let mut emitted = [false; MAX_COMPONENTS];
+1172:            for &dep in dep_slices[i] {
+1181:                if !emitted[i] && indegree[i] == 0 {
+1187:                return Err(ManifestError::DependencyCycle);
+1193:                if !emitted[j] && dep_slices[j].contains(&pick) {
+1194:                    indegree[j] -= 1;
+1208:    for &idx in launch_order[..order_len].iter() {
+1209:        let (_, elf, entry) = resolved[idx].clone();
+
+== F-CMP-2: registry retire (consumer.rs teardown) ==
+    // (name, abi, handles, domain) tuple identifies this very
+    // incarnation. Callers of the teardown never hold the registry
+    // mutex, so this consult cannot self-deadlock.
+    {
+        let mut registry = BOOTED_COMPONENT_REGISTRY.lock();
+        if let Some(set) = registry.as_mut() {
+            if let Some(at) = set.components.iter().position(|c| c == booted) {
+                set.components.swap_remove(at);
+            }
+        }
+    }
+}
+
+
+== F-CMP-3: checksum + pax (ustar.rs) ==
+36:pub(crate) fn header_checksum(header: &[u8]) -> u64 {
+69:fn pax_path_override(payload: &[u8]) -> Option<Option<&[u8]>> {
+127:        if &header[257..263] != USTAR_MAGIC {
+134:        if parse_octal(&header[148..156])? != checksum {
+137:        let size = parse_octal(&header[124..136])? as usize;
+151:                pax_next = override_path;
+153:                pax_global = override_path;
+158:            let pending = pax_next.take();
+176:                let member_name: &[u8] = match pending.or(pax_global) {
+181:                    if prefix_len == 0 {
+182:                        if found.is_some() {
+191:        let padded = (size + 511) & !511;
+
+== F-CMP-4: Drop for BootSet (consumer.rs) ==
+/// `let _ =` or a non-propagating `if let Ok`).
+#[cfg(all(target_os = "none", feature = "component-manifest"))]
+impl Drop for BootSet {
+    fn drop(&mut self) {
+        if self.armed.get() {
+            rollback_spawned(self);
+        }
+    }
+}
+130:    armed: Cell<bool>,
+138:            armed: Cell::new(true),
+995:    set.armed.set(false);
+
+== F-CMP-5: diagnostic classes ==
+/// in its own right.
+pub fn validate_component_count(count: usize) -> Result<(), ManifestError> {
+    if count == 0 {
+        return Err(ManifestError::CountOverflow);
+    }
+    if count > MAX_COMPONENTS {
+        return Err(ManifestError::CountOverflow);
+    }
+        let bytes = &file[start..end];
+        // F-CMP-5: a frame shorter than the manifest header is a
+        // truncation, not bad magic -- the combined gate
+        // `bytes.len() < 6 || bytes[0..4] != MANIFEST_MAGIC` kept the
+        // mislabel; the short frame now refuses as ManifestTruncated
+        // before the magic compare runs.
+        if bytes.len() < 6 {
+            return Err(ManifestError::ManifestTruncated);
+        }
+        if bytes[0..4] != MANIFEST_MAGIC {
+            return Err(ManifestError::BadMagic);
+        }
