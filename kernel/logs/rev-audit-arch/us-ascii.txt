@@ -1,0 +1,11 @@
+rev-audit-arch -- US-ASCII check on authored surfaces
+
+OK ascii kernel/tests/r01a-host/src/r_rev_audit_arch.rs
+OK ascii docs/tracku/reviews/rev-audit-arch.md
+OK ascii kernel/logs/solo-integration/rev-audit-arch.cmd.txt
+
+authored lines on shared surfaces:
+  TRACK-U-NATIVE-USERLAND.md: 1 authored lines, 0 non-ascii
+  kernel/tests/r01a-host/src/lib.rs: 9 authored lines, 0 non-ascii
+  .gitignore: 5 authored lines, 0 non-ascii
+  docs/tracku/AUDIT_FINDINGS.md: 2 authored lines, 0 non-ascii

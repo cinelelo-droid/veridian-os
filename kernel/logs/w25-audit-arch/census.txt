@@ -5,7 +5,7 @@ pub mod decls in lib.rs:  1_494  (1_493 at fork + 1 this lane's END decl)
 fn defect_ sites (r01a-host/src/*.rs): 1_688 (1_683 at fork + 5 self-authored defect_arch*)
 kernel/src dir_loc (.lines() wc-style): 175_826
   (find|xargs wc -l reports 175_825 -- +1 unterminated file, same +1 note as fork census)
-arch subtree dir_loc:    21_661  (23 .rs files under kernel/src/arch/)
+arch subtree dir_loc:    21_661  (25 .rs files under kernel/src/arch/)  -- Re-aim (merge-rev-audit-arch integrator)
 deep-walk spine:         5_055 loc / 11 files
   arch/mod.rs 66, x86_64/mod.rs 304, context.rs 571, gdt.rs 281,
   tss.rs 152, idt.rs 745, interrupts.rs 1089, ioapic.rs 243,
