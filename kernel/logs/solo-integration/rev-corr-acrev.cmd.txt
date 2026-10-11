@@ -1,0 +1,81 @@
+# rev-corr-acrev sidecar -- hostile re-verification of the
+# corr-w25-acrev merge eb0ea6805 (PR #864) at fused tip 12e6bcd7c.
+# Every command below was run from this worktree or /tmp as noted;
+# verbatim output tails live in kernel/logs/rev-corr-acrev/.
+
+WT=/home/ubuntu/repos/veridian-os-rev-corr-acrev
+
+## 1. merge identity
+cd $WT
+git rev-list --parents -n 1 eb0ea680516271b73952cec5a71da1d1ab3b4d8b
+# -> eb0ea6805162... 3f52ba61b7f4... 0c0e1764ad8a...
+git merge-base 3f52ba61b7f47e87a8af894d2fc3da9473b57bc5 0c0e1764ad8acba2fc3756698976a4141fc8dce4
+# -> 3f52ba61b7f47e87a8af894d2fc3da9473b57bc5 (P1 itself; trivial union)
+git merge-base --is-ancestor 3f52ba61b7f47e87a8af894d2fc3da9473b57bc5 0c0e1764ad8acba2fc3756698976a4141fc8dce4; echo $?
+# -> 0 (P1 ancestor of P2)
+git diff --name-only 0c0e1764ad8acba2fc3756698976a4141fc8dce4 eb0ea680516271b73952cec5a71da1d1ab3b4d8b
+# -> EMPTY (P2 -> merge byte-intact, whole tree)
+git diff --name-only 3f52ba61b7f47e87a8af894d2fc3da9473b57bc5 eb0ea680516271b73952cec5a71da1d1ab3b4d8b
+# -> .gitignore, TRACK-U-NATIVE-USERLAND.md, AUDIT_COMPONENT.md,
+#    AUDIT_FINDINGS.md, CORR_W25_ACREV.md, rev-audit-component.md,
+#    5x kernel/logs/corr-w25-acrev/*, corr-acrev.cmd.txt, sites.txt,
+#    lib.rs, r_audit_component.rs, r_corr_w25_acrev.rs  (16 files)
+git diff --name-only 3f52ba61b 0c0e1764a -- kernel/src | wc -l
+# -> 0 (lane window records-only)
+
+## 2. heal re-derivations (live at fork)
+sed -n '127,136p' kernel/src/component/ustar.rs   # magic gate + checksum consult
+sed -n '145,153p' kernel/src/component/ustar.rs   # pax typeflag dispatch / pax_path_override
+sed -n '159,192p' kernel/src/component/ustar.rs   # member gate, member_name, advance
+sed -n '167,170p' kernel/src/component/validator.rs # count==0 -> CountOverflow
+sed -n '103,108p' kernel/src/component/collection.rs # len<6 -> ManifestTruncated ahead of magic -> BadMagic
+grep -n 'Re-aim (corr-w25-acrev)' docs/tracku/AUDIT_FINDINGS.md docs/tracku/AUDIT_COMPONENT.md kernel/logs/w25-audit-component/sites.txt
+# -> F-CMP-3 row :872, F-CMP-5 row :874 (in-cell marker); doc cite blocks; sites.txt lines 3,5
+grep -n 'ustar.rs:127-136,145-192\|validator.rs:167-170' docs/tracku/AUDIT_FINDINGS.md docs/tracku/AUDIT_COMPONENT.md kernel/logs/w25-audit-component/sites.txt
+# -> all three surfaces carry the healed positions
+
+## 3. attribution provenance
+git merge-base --is-ancestor f3609529793c853a6e98a98db7982d5805c02e19 f69a382c6...; echo $?
+# ld2-residues merge IS the audit pin's BASE literal
+git merge-base --is-ancestor 185e6acc2 f3609529793c853a6e98a98db7982d5805c02e19; echo $?
+# -> 0 (corr-sched-nits inside the pinned base; net-0 cure)
+git log --merges --first-parent --format=%H f3609529793c853a6e98a98db7982d5805c02e19..f69a382c6
+# -> only 8907de820 (rev-corr-sched-nits) fused in window; its pin
+#    contributes exactly 1 fn defect_ site -> honest +1/+1/+1
+
+## 4. union drops (receipt union-drops.txt)
+for f in TRACK-U-NATIVE-USERLAND.md kernel/tests/r01a-host/src/lib.rs .gitignore docs/tracku/AUDIT_FINDINGS.md docs/tracku/AUDIT_COMPONENT.md kernel/logs/w25-audit-component/sites.txt; do git diff 3f52ba61b eb0ea6805 -- $f | grep -c '^-[^-]'; done
+# -> 0 0 0 5 4 2 ; every drop is a stale cite/OPEN row superseded by the heal
+for f in TRACK-U-NATIVE-USERLAND.md kernel/tests/r01a-host/src/lib.rs .gitignore docs/tracku/AUDIT_FINDINGS.md; do git diff 0c0e1764a eb0ea6805 -- $f | grep -c '^-[^-]'; done
+# -> 0 0 0 0
+
+## 5. census (receipt census-live.txt)
+grep -c '^| ' TRACK-U-NATIVE-USERLAND.md            # 1272 live (1271 + this row)
+grep -c '^pub mod ' kernel/tests/r01a-host/src/lib.rs # 1486 live (1485 + this decl)
+grep -rh 'fn defect_' kernel/tests/r01a-host/src/ | wc -l # 1664
+# kernel/src dir_loc wc-l+1-iff recipe -> 175763 ; arch -> 21661
+# at merge eb0ea6805 (git show): 1270 / 1484 / 1664 / 175763 / 21661
+
+## 6. ledger hygiene
+grep -n 'F-AC-REV-[123]' docs/tracku/AUDIT_FINDINGS.md
+# -> :902-904 all read '| corr-w25-acrev | MERGED |'; no OPEN residual
+grep -n 'fix lane pending' docs/tracku/AUDIT_FINDINGS.md
+# -> 8 pre-existing F-VXD-* cells only, outside this window
+
+## 7. gates
+cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=$WT cargo test --manifest-path $WT/kernel/tests/r01a-host/Cargo.toml --lib r_rev_corr_acrev
+# -> own suite GREEN (receipt suite.txt)
+cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=$WT cargo test --manifest-path $WT/kernel/tests/r01a-host/Cargo.toml --lib r_audit_component
+# -> defect_cmp_3/cmp_5 GREEN via strengthened literals; 4 ambient census/lexical reds (receipt audit-suite.txt)
+cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=$WT cargo test --manifest-path $WT/kernel/tests/r01a-host/Cargo.toml --lib r_rev_audit_component
+# -> defect_n_acrev1..3 GREEN; 6 disclosed reds (receipt rev-flip.txt)
+cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=$WT cargo test --manifest-path $WT/kernel/tests/r01a-host/Cargo.toml --lib r_corr_w25_acrev
+# -> 7/8 GREEN; live_census_cells red on +2 successor admits (receipt corr-suite.txt)
+cd $WT && bash tools/check-abi-freeze.sh
+# -> PASS (receipt abi-freeze.txt)
+rustfmt --edition 2021 --check kernel/tests/r01a-host/src/r_rev_corr_acrev.rs
+# -> clean (receipt fmt.txt)
+grep -rnE '^(<{7}|>{7}|\|{7})' <authored surfaces>
+# -> empty (receipt markers.txt)
+LC_ALL=C grep -cP '[^\x00-\x7F]' <authored files>
+# -> 0/0 (receipt ascii.txt)

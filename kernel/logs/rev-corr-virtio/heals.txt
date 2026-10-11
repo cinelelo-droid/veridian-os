@@ -1,0 +1,39 @@
+# rev-corr-virtio heal re-derivations (live tree at eb0ea6805;
+# kernel/src byte-identical merge -> tip on the virtio files)
+
+F-VIO-1 (M) handoff.rs:655 teardown_device -> `table[idx] = None;` :686
+  after the clears; DuplicateBdf scan `table.iter().flatten().any(|e|
+  e.bdf == bdf)` :201; `if slot.is_none()` reuse arm :205. HEALED.
+F-VIO-2 (m) handoff.rs mint_device_capability :311 `let mut table =
+  VIRTIO_DEVICES.lock()`; :320 `if entry.handed_off` check -> :332
+  `entry.handed_off = true;` set, SAME hold; mark_handed_off :346
+  `e.handed_off = true;` verbatim re-assert. HEALED.
+F-VIO-3 (m) transport.rs:164 `let next_ptr` bound, :171 `cap_ptr =
+  next_ptr` advanced BEFORE the :173 VNDR parse arm; :181-182
+  `if cap_len < 16 { continue; }`; :239 `if self_loop { break }` after
+  the arm; `hops < 48` bound :161. HEALED.
+F-VIO-4 (m) packed/chain.rs:42 `use crate::virtio::queue::chain::
+  MAX_INDIRECT_ENTRIES;`; `require_aligned_to(PACKED_DESC_SIZE)` ->
+  IndirectAddressMisaligned :869 (enum arm :135);
+  `entries_u64 > MAX_INDIRECT_ENTRIES` -> IndirectEntryCountTooLarge
+  :876 (enum arm :141); both before `.validate_range(` :888;
+  PACKED_DESC_SIZE=16, MAX_INDIRECT_ENTRIES=65_536 (chain.rs:26);
+  split guards chain.rs:1530-1534 verbatim. HEALED.
+F-VIO-5 (n) transport.rs:259-261 `rel = (queue_notify_off as u64)
+  .checked_mul(mult as u64)`; :267-268 `rel >= u64::from(
+  notify.length)` -> InvalidCapList; `checked_mmio_addr(
+  notify_bar_base, notify_offset, 2, bar_len)` :438 downstream.
+  HEALED.
+F-VIO-6 (n) handoff.rs:682-683 `entry.window = None;` +
+  `entry.handed_off = false;` before `table[idx] = None;` :686;
+  cfg-gated iommu_domain (:56) / fault_observed (:70) retire with the
+  dropped entry. HEALED.
+
+defect_vio1..6 fn bodies byte-verbatim bd3ec54e -> live: ALL 6
+IDENTICAL (verified via col-0 fn-body extraction on both blobs).
+
+Suite receipt at tip: cargo test --lib r_audit_virtio -> 6/6
+defect_vio_* GREEN + all non-census pins green; census_re_derived
+_at_pin_point red by the disclosed component-fusion drift (ambient
+class); r_audit_virtio_dev::lexical_recount_matches_doc red
+(ambient 61_927 vs 60_771, pre-existing).

@@ -156,9 +156,17 @@ pub fn validate_component_name(name: &[u8]) -> Result<(), ManifestError> {
 }
 
 /// Validate component count is within `MAX_COMPONENTS`.
+///
+/// F-CMP-5: a zero count refuses as `CountOverflow` -- an empty
+/// component set violates the collection grammar's minimum arity,
+/// which is a count-class rejection, not a truncation. The arm stays
+/// live for non-collection callers: the consume path's `resolved`
+/// can never be empty, but this validator is a shared preflight gate,
+/// not a collection-local fast path, so it refuses the invalid input
+/// in its own right.
 pub fn validate_component_count(count: usize) -> Result<(), ManifestError> {
     if count == 0 {
-        return Err(ManifestError::ManifestTruncated);
+        return Err(ManifestError::CountOverflow);
     }
     if count > MAX_COMPONENTS {
         return Err(ManifestError::CountOverflow);
@@ -427,7 +435,7 @@ mod tests {
 
     #[test]
     fn validate_component_count_rejects_zero() {
-        assert_eq!(validate_component_count(0), Err(ManifestError::ManifestTruncated));
+        assert_eq!(validate_component_count(0), Err(ManifestError::CountOverflow));
     }
 
     #[test]

@@ -1,0 +1,74 @@
+TIMESTAMP: 2026-10-11 ~07:5x UTC (session clock; lane records commit be4e738a4)
+RUNNER: devin session devin-13d6d0f981564949aed3c99d5b91c620 (rev-corr-virtio lane dispatch)
+BASE: eb0ea680516271b73952cec5a71da1d1ab3b4d8b (wave1-integration fused tip at fork)
+BRANCH: rev/corr-virtio (worktree /home/ubuntu/repos/veridian-os-rev-corr-virtio)
+PR: pending -- opened to wave1-integration (integrator merges, lane never merges its own)
+VERDICT: SOUND -- 0c/0M/0m/1n
+
+HOSTILE METHOD
+  Merge 92e985dd4 (PR #862, corr-w25-virtio healing F-VIO-1..6) re-verified
+  byte-for-byte at fused tip eb0ea6805: every heal re-read on live
+  kernel/src/virtio literals (P1->M heal files blob-identical to P2;
+  zero kernel/src drift merge -> tip), merge identity + union
+  keep-both re-derived from git objects, audit-pin re-aims re-counted
+  on lane-head and merge blobs, defect_vio* fn bodies extracted and
+  compared byte-verbatim bd3ec54e -> live, module suite executed at tip.
+
+REVIEW INVOCATION
+  Lane dispatch (Devin Bot): verify duties (a)-(f) F-VIO-1..6 heal
+  re-derivations + union-honesty vs both parents + audit-pin re-aim
+  honesty + census-cell integrity + ledger hygiene + mint F-CV-REV-N.
+  Records: own pin r_rev_corr_virtio.rs + review doc + TRACK-U END row
+  + lib.rs x3 + .gitignore negations + ledger section + this sidecar.
+  Frozen surfaces untouched: defect pins, other pins, finding texts,
+  kernel/src (zero bytes authored there -- verified by
+  window_diff_is_records_only).
+
+EVIDENCE (kernel/logs/rev-corr-virtio/)
+  union.txt    -- parents/merge-base, junction minus-line sweeps,
+                 invented-lines sweep (0), P2->M empty diffs on carried
+                 blobs, blob-identity of the 3 heal files, END chronology
+  census.txt   -- recounts at pin point / fork / lane head / merge /
+                 review tip for all six census cells + the defect-site
+                 composition proof (7 -> 8 self-needle)
+  heals.txt    -- the six F-VIO heal re-derivations on live literals +
+                 the byte-verbatim fn-body audit + module suite receipt
+  suite.log    -- own-pin passes incl. the two assertion fixes found
+                 by the first run (name filter; END-row slice)
+  markers.txt  -- zero conflict-marker receipts
+  us-ascii.txt -- US-ASCII on all authored files + added lines
+  abi-freeze.txt -- abi-freeze gate receipt
+  fmt.txt      -- rustfmt --edition 2021 own-pin receipt
+
+GATES
+  $ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib r_rev_corr_virtio
+    -> 11 green + 1 armed-RED defect pin (defect_n_cvrev1 armed by design)
+  $ cargo test --lib r_audit_virtio  (at review tip eb0ea6805)
+    -> 20 passed / 2 failed; defect_vio1..6 all GREEN via real literals;
+       census_re_derived_at_pin_point red by disclosed post-freeze
+       component-fusion drift (ambient class); r_audit_virtio_dev
+       ::lexical_recount_matches_doc ambient red (61_927 vs 60_771,
+       pre-existing).
+  $ bash tools/check-abi-freeze.sh -> PASS (ambient FAIL note inside the
+    walk for decision A-IPC5-1-ABSOLUTE-DEADLINE.md at 240cc1078e09 --
+    pre-existing, identical to the reviewed lane's own disclosure)
+  $ rustfmt --edition 2021 kernel/tests/r01a-host/src/r_rev_corr_virtio.rs -> clean
+  $ marker scan "^(<{7}|>{7}|={7}|\|{7})" on authored + carried surfaces -> 0
+  $ US-ASCII on all authored files -> 0 non-ASCII bytes
+
+PAIRED ATTRIBUTION
+  corr-w25-component fused +1 END row / +1 END decl / +0 defect sites /
+  +225 kernel/src loc into merge 92e985dd4 at 06:29:20 UTC, ~5.5h after
+  the reviewed lane froze (01:12:28 UTC) and 76s before its merge
+  (06:30:36 UTC) -- the born-red census cells on the audit pin are the
+  disclosed successor-admit class (the lane's doc + addendum scope the
+  values "at the lane head"; constants verified exact on the P2 blob).
+
+RESIDUALS
+  F-CV-REV-1 (n, OPEN, fix lane pending): the defect-site census re-aim
+  comment claims "+10 defect sites fused after fork" -- honest
+  decomposition is +9 unreaimed fused + 1 self-authored by the comment's
+  own backticked needle (audit-pin occurrences 7 -> 8). Constant exact
+  at merge; attribution false. defect_n_cvrev1_reaim_comment_
+  overclaims_fused armed-RED until the comment is corrected (or the
+  needle dodged).
