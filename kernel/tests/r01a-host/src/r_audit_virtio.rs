@@ -154,9 +154,12 @@ fn lexical_spine_recount() {
     // spine files plus the whole virtio tree.
     let spine: usize = SCOPE.iter().map(|p| wc_loc(&scope_text(p))).sum();
     assert_eq!(SCOPE.len(), 8);
-    assert_eq!(spine, 8_608, "spine census drifted");
+    // Re-aim (corr-w25-virtio): 8_608 -> 8_687 (+79 = the F-VIO-1..6
+    // heals on handoff.rs/transport.rs/packed/chain.rs).
+    assert_eq!(spine, 8_687, "spine census drifted");
     let virtio = dir_loc(&repo_root().join("kernel/src/virtio"));
-    assert_eq!(virtio, 15_354, "virtio dir_loc census drifted");
+    // Re-aim (corr-w25-virtio): 15_354 -> 15_433 (same +79).
+    assert_eq!(virtio, 15_433, "virtio dir_loc census drifted");
 }
 
 #[test]
@@ -258,48 +261,61 @@ fn defective_sites_verbatim_at_pin() {
 
     // F-VIO-1: no `table[idx] = None` anywhere in handoff.rs -- the
     // slot can never return to free; DuplicateBdf matches tombstones.
-    assert!(!handoff.contains("table[idx] = None"));
+    // Re-aim (corr-w25-virtio): healed -- teardown now frees the slot
+    // via `table[idx] = None`; assert the healed literals.
+    assert!(handoff.contains("table[idx] = None"));
     assert!(handoff.contains("table.iter().flatten().any(|e| e.bdf == bdf)"));
     assert!(handoff.contains("if slot.is_none()"));
 
     // F-VIO-2: mint checks handed_off but the write lives in the
     // separately-locked mark_handed_off.
+    // Re-aim (corr-w25-virtio): healed -- the mint region now sets the
+    // latch under the same lock hold; mark_handed_off stays verbatim
+    // as the post-install re-assert.
     let mint = region(
         &handoff,
         "pub fn mint_device_capability(",
         "pub fn mark_handed_off(",
     );
     assert!(mint.contains("entry.handed_off"));
-    assert!(!mint.contains("handed_off = true"));
+    assert!(mint.contains("handed_off = true"));
     assert!(handoff.contains("e.handed_off = true;"));
 
     // F-VIO-3: the cap_len guard rejects rather than skips.
+    // Re-aim (corr-w25-virtio): healed -- the short-cap arm now
+    // continues the walk.
     assert!(transport.contains(
-        "if cap_len < 16 {\n                    return Err(TransportError::InvalidCapList);"
+        "if cap_len < 16 {\n                    continue"
     ));
 
     // F-VIO-4: packed indirect walk -- entries derived from an
     // uncapped u32 table_len, no alignment/count guards; split carries
     // both (the contrast that makes the defect visible).
+    // Re-aim (corr-w25-virtio): healed -- packed now carries the two
+    // guards too (Misaligned + EntryCount variants).
     assert!(packed.contains("let entries = (table_len / (PACKED_DESC_SIZE as u32)) as usize;"));
-    assert!(!packed.contains("Misaligned"));
-    assert!(!packed.contains("EntryCount"));
+    assert!(packed.contains("Misaligned"));
+    assert!(packed.contains("EntryCount"));
     assert!(split.contains("pub const MAX_INDIRECT_ENTRIES: u32 = 65_536;"));
     assert!(split.contains("IndirectAddressMisaligned"));
     assert!(split.contains("IndirectEntryCountTooLarge"));
 
     // F-VIO-5: notify offset consults notify.offset + qno * mult, and
     // no notify.length bound.
+    // Re-aim (corr-w25-virtio): healed -- the doorbell is now bounded
+    // by the cap's declared notify length.
     let cno = window(&transport, "pub fn compute_notify_offset(", 2_000);
     assert!(cno.contains("queue_notify_off as u64"));
-    assert!(!cno.contains("notify.length"));
+    assert!(cno.contains("notify.length"));
 
     // F-VIO-6: teardown retires the live surface but never the stamps.
+    // Re-aim (corr-w25-virtio): healed -- window/handed_off are
+    // cleared before the free and the whole entry is dropped.
     let td = region(&handoff, "fn teardown_device(", "fn is_device_active(");
     assert!(td.contains("entry.active = false;"));
     assert!(td.contains("entry.queue_armed = false;"));
-    assert!(!td.contains("handed_off"));
-    assert!(!td.contains("window = None"));
+    assert!(td.contains("window = None"));
+    assert!(td.contains("handed_off = false"));
 }
 
 #[test]
@@ -356,12 +372,16 @@ fn census_re_derived_at_pin_point() {
     let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
     // Re-aim (integrator): rev-corr-sched-nits + w25-audit-component END
     // rows fused after fork -> +2 live.
-    assert_eq!(rows, 1_265, "TRACK-U row census drifted");
+    // Re-aim (corr-w25-virtio): 1_265 -> 1_267 (+1 fused
+    // rev-corr-u31r1-records row, +1 this lane's END row).
+    assert_eq!(rows, 1_267, "TRACK-U row census drifted");
 
     let lib = read_anchor(LIB);
     let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
     // Re-aim (integrator): same two fused END decls -> +2 live.
-    assert_eq!(decls, 1_479, "pub mod decl census drifted");
+    // Re-aim (corr-w25-virtio): 1_479 -> 1_481 (+1 fused
+    // rev-corr-u31r1-records decl, +1 this lane's END decl).
+    assert_eq!(decls, 1_481, "pub mod decl census drifted");
 
     let tests_dir = repo_root().join("kernel/tests/r01a-host/src");
     let mut defect_sites = 0usize;
@@ -373,10 +393,14 @@ fn census_re_derived_at_pin_point() {
         }
     }
     // Re-aim (integrator): +8 defect sites fused after fork (rev/audit lanes).
-    assert_eq!(defect_sites, 1_644, "defect-site census drifted");
+    // Re-aim (corr-w25-virtio): 1_644 -> 1_654 (+10 defect sites fused
+    // after fork; this lane's pin adds zero `fn defect_` occurrences).
+    assert_eq!(defect_sites, 1_654, "defect-site census drifted");
 
     let src = dir_loc(&repo_root().join("kernel/src"));
-    assert_eq!(src, 175_459, "kernel/src loc census drifted");
+    // Re-aim (corr-w25-virtio): 175_459 -> 175_537 (+78 = this lane's
+    // heals, ambient -1/+79 elsewhere in kernel/src).
+    assert_eq!(src, 175_537, "kernel/src loc census drifted");
 }
 
 #[test]
