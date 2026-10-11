@@ -695,6 +695,12 @@ fn r02a1_note(logical: u8, apic_id: u32, stage: R02a1Stage) {
 /// Calibrated Local APIC ticks in 10ms.
 static LAPIC_TICKS_10MS: AtomicU32 = AtomicU32::new(0);
 
+/// corr-w25-arch (F-ARCH-3): timeout census for the bounded PIT
+/// channel-2 OUT poll in `calibrate_lapic_timer` -- a dead/missing
+/// PIT counts and logs here instead of wedging the BSP silently.
+static PIT_CH2_TIMEOUTS: core::sync::atomic::AtomicU64 =
+    core::sync::atomic::AtomicU64::new(0);
+
 #[inline]
 // SAFETY: contract -- `port`/`val` name an implemented I/O port; ring-0 op on declared operands.
 unsafe fn outb(port: u16, val: u8) {
@@ -733,9 +739,24 @@ pub fn calibrate_lapic_timer() {
         lapic_write(0x3E0, 0x03); // Divide by 16
         lapic_write(0x380, 0xFFFFFFFF); // Initial count
 
-        // Poll PIT Channel 2 until OUT2 status (bit 5) goes high
+        // Poll PIT Channel 2 until OUT2 status (bit 5) goes high --
+        // corr-w25-arch (F-ARCH-3): bounded like `icr_wait_idle`
+        // (ICR_DELIVERY_SPIN_LIMIT); a dead/missing PIT must not
+        // wedge the BSP here forever. On timeout LAPIC_TICKS_10MS
+        // keeps its 0 sentinel so `setup_local_timer` refuses
+        // observably, and the drop is counted + logged.
+        let mut spins = 0u32;
         while (inb(0x61) & 0x20) == 0 {
             core::hint::spin_loop();
+            spins = spins.wrapping_add(1);
+            if spins >= ICR_DELIVERY_SPIN_LIMIT {
+                PIT_CH2_TIMEOUTS.fetch_add(1, Ordering::Relaxed);
+                crate::serial_println!(
+                    "[SMP] PIT ch2 OUT never raised: lapic calibration dropped total={}",
+                    PIT_CH2_TIMEOUTS.load(Ordering::Relaxed)
+                );
+                return;
+            }
         }
 
         let current = lapic_read(0x390);

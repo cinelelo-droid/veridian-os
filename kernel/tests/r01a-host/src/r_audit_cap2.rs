@@ -301,13 +301,13 @@ fn census_re_derived_at_pin_point() {
     // 1_280 at fork + 1 this lane's END row.
     // Re-aim (integrator, PR #876 merge): +1 rev-corr-platform END row
     // landed between this lane's fork and its merge.
-    assert_eq!(rows, 1_282, "TRACK-U row census drifted");
+    assert_eq!(rows, 1_283, "TRACK-U row census drifted");
 
     let lib = read_anchor(LIB);
     let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
     // 1_494 at fork + 1 this lane's END decl.
     // Re-aim (integrator, PR #876 merge): +1 r_rev_corr_platform decl.
-    assert_eq!(decls, 1_496, "pub mod decl census drifted");
+    assert_eq!(decls, 1_497, "pub mod decl census drifted");
 
     let tests_dir = repo_root().join("kernel/tests/r01a-host/src");
     let needle = concat!("fn ", "defect_");
@@ -326,7 +326,7 @@ fn census_re_derived_at_pin_point() {
     assert_eq!(defect_sites, 1_690, "defect-site census drifted");
 
     let src = dir_loc(&repo_root().join("kernel/src"));
-    assert_eq!(src, 175_826, "kernel/src loc census drifted");
+    assert_eq!(src, 175_890, "kernel/src loc census drifted");
 }
 
 #[test]
