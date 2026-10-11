@@ -1,0 +1,34 @@
+ledger tail-glue + standalone rows (tip b299b6275)
+==================================================
+^| F- rows total: 369
+| F- mid-line (glued) occurrences: 13
+
+cap2 section disjoint at tip (lines 943-961):
+943: 
+944: | ID | Sev | Finding | Site | Fix lane | Status |
+945: |----|-----|---------|------|----------|--------|
+946: ### w25-audit-cap2 findings (second-pass hostile deep static audit of 
+947: | F-ARCH-1 | m | `vpid_alloc` clamps the bump to `0xffff` instead of r
+948: | F-ARCH-2 | m | The halt-swallow arm discards `vmwrite_field(0x4824, 
+949: | F-ARCH-3 | m | `calibrate_lapic_timer` spins unbounded on PIT ch2 OU
+950: | F-ARCH-4 | n | `pkru()` probes CPUID leaf 7 without the `max_leaf >=
+951: | F-ARCH-5 | n | HPET model silently truncates bounded traces: `let _ 
+952: 
+953: ### rev-audit-arch findings (hostile records-only re-verification of m
+954: 
+955: Merge identity byte-clean -- two-parent graft (`feb8f9ce8` integration
+956: 
+957: | ID | Sev | Finding | Site | Fix lane | Status |
+958: |----|-----|---------|------|----------|--------|
+959: | F-AAR-1 | n | records-precision defects on the arch-audit surfaces -
+960: | F-CAP2-1 | M | `sharedframe_protect` demotes every install whose lea
+961: | F-CAP2-2 | n | `cap_owns_phys` untyped arm uses wrap-unsafe end comp
+962: 
+
+history: #879 (corr-w25-cap2) moved F-CAP2 rows to file END when flipping
+to MERGED -- the '### w25-audit-cap2 findings' header stayed orphaned
+inside the arch table; F-CAP2-1/2 render inside '### rev-audit-arch findings'.
+lane's own edit was in-place (merge-base->lane diff = 6 lines, rows flipped
+verbatim at original positions); the re-seat is union-born.
+
+F-IOAMD-REV-2 row: standalone, MERGED, line 814

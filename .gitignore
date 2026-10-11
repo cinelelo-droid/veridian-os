@@ -4106,7 +4106,8 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/rev-corr-arch/**/*.log
 !kernel/logs/rev-corr-arch/**/*.txt
 !kernel/logs/solo-integration/rev-corr-arch.cmd.txt
-!kernel/logs/corr-cap-unwind/**/*.{log,txt}
-!kernel/logs/corr-cap-unwind/**/*.log
-!kernel/logs/corr-cap-unwind/**/*.txt
-!kernel/logs/solo-integration/corr-cap-unwind.cmd.txt
+# rev-audit-cap2: lane evidence + sidecar must stay
+!kernel/logs/rev-audit-cap2/**/*.{log,txt}
+!kernel/logs/rev-audit-cap2/**/*.log
+!kernel/logs/rev-audit-cap2/**/*.txt
+!kernel/logs/solo-integration/rev-audit-cap2.cmd.txt

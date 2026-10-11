@@ -1,0 +1,13 @@
+defect pin fn-body sha verbatim lane->merge->tip
+==============================================
+defect_cap2_1_narrowed_bound_records_leaf_extent
+  36f352764^2: 0580d1a2c3258b2f9112ee3cc156ccd67f514eda9bc4e980879f689304af5b3d  -
+  36f352764: 0580d1a2c3258b2f9112ee3cc156ccd67f514eda9bc4e980879f689304af5b3d  -
+  b299b6275: 0580d1a2c3258b2f9112ee3cc156ccd67f514eda9bc4e980879f689304af5b3d  -
+defect_cap2_2_cap_owns_phys_wrap_safe_range
+  36f352764^2: 41fc2f826517487b474ae99b4509711343e06e697f6c5cbc09fd1142e4e5e499  -
+  36f352764: 41fc2f826517487b474ae99b4509711343e06e697f6c5cbc09fd1142e4e5e499  -
+  b299b6275: 41fc2f826517487b474ae99b4509711343e06e697f6c5cbc09fd1142e4e5e499  -
+
+armed shape: both assert the HEALED form (span field/extent param/consult or wrap-safe range);
+red at merge (heals absent on the 36f352764 blob), GREEN live via real literals.

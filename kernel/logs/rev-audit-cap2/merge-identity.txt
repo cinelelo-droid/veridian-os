@@ -1,0 +1,59 @@
+rev-audit-cap2 merge identity receipts (merge 36f352764 = PR #876)
+================================================================
+
+rev-list --parents -n 1 36f352764:
+36f3527649725ae527f5c763b9a70a3ef771387b b3ecdc7b8a577d6f169c800eea406ffa85ac0216 7e79420adb64f69e4414c1c8dbdbf2cbfea2fe04
+
+merge-base P1 P2:
+feb8f9ce8bfcc39df772abf5f4e8aeb8f960e984
+
+P1 (integration tip): b3ecdc7b8a577d6f169c800eea406ffa85ac0216
+P2 (audit lane tip):  7e79420adb64f69e4414c1c8dbdbf2cbfea2fe04
+
+merge-base is proper ancestor of P1: YES
+audit lane pinned BASE const = feb8f9ce8bfcc39df772abf5f4e8aeb8f960e984 (r_audit_cap2.rs:41) == merge-base
+
+merge^1..merge name-status:
+M	.gitignore
+M	TRACK-U-NATIVE-USERLAND.md
+A	docs/tracku/AUDIT_CAP2.md
+M	docs/tracku/AUDIT_FINDINGS.md
+A	kernel/logs/solo-integration/w25-audit-cap2.cmd.txt
+A	kernel/logs/w25-audit-cap2/census.txt
+A	kernel/logs/w25-audit-cap2/sites.txt
+A	kernel/logs/w25-audit-cap2/suite.log
+M	kernel/tests/r01a-host/src/lib.rs
+M	kernel/tests/r01a-host/src/r_audit_arch.rs
+A	kernel/tests/r01a-host/src/r_audit_cap2.rs
+M	kernel/tests/r01a-host/src/r_audit_platform.rs
+M	kernel/tests/r01a-host/src/r_corr_cvrev.rs
+M	kernel/tests/r01a-host/src/r_corr_w25_platform.rs
+M	kernel/tests/r01a-host/src/r_rev_audit_platform.rs
+M	kernel/tests/r01a-host/src/r_rev_audit_virtio.rs
+M	kernel/tests/r01a-host/src/r_rev_corr_cvrev.rs
+M	kernel/tests/r01a-host/src/r_rev_corr_virtio.rs
+
+merge^2..merge name-status:
+M	.gitignore
+M	TRACK-U-NATIVE-USERLAND.md
+A	docs/tracku/AUDIT_ARCH.md
+M	docs/tracku/AUDIT_FINDINGS.md
+A	kernel/logs/solo-integration/w25-audit-arch.cmd.txt
+A	kernel/logs/w25-audit-arch/census.txt
+A	kernel/logs/w25-audit-arch/sites.txt
+A	kernel/logs/w25-audit-arch/suite.log
+M	kernel/tests/r01a-host/src/lib.rs
+A	kernel/tests/r01a-host/src/r_audit_arch.rs
+M	kernel/tests/r01a-host/src/r_audit_cap2.rs
+M	kernel/tests/r01a-host/src/r_audit_platform.rs
+M	kernel/tests/r01a-host/src/r_corr_cvrev.rs
+M	kernel/tests/r01a-host/src/r_corr_w25_platform.rs
+M	kernel/tests/r01a-host/src/r_rev_audit_platform.rs
+M	kernel/tests/r01a-host/src/r_rev_audit_virtio.rs
+M	kernel/tests/r01a-host/src/r_rev_corr_cvrev.rs
+M	kernel/tests/r01a-host/src/r_rev_corr_virtio.rs
+
+kernel/src delta on either merge edge:
+0
+0
+merge + ancestors of fork HEAD: YES
