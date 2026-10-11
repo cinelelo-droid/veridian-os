@@ -415,7 +415,7 @@ mod tests {
         );
         assert_eq!(
             dir_loc("kernel/src"),
-            175_889, /* Re-aim (w25-audit-boot-handoff2): live at pin point post-merge-42 */
+            175_890, /* Re-aim (w25-audit-boot-handoff2): live at pin point post-merge-42 (wc_loc incl. unterminated tails) */
             "kernel/src total loc"
         );
     }
