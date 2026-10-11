@@ -403,7 +403,7 @@ fn census_re_derived_at_pin_point() {
 
     // Record-only lane: kernel/src untouched.
     let src = dir_loc(&repo_root().join("kernel/src"));
-    assert_eq!(src, 176_072, "kernel/src loc census drifted");
+    assert_eq!(src, 176_073, "kernel/src loc census drifted");
 
     // The audited scope itself, as a second dir_loc cell.
     let shared = dir_loc(&repo_root().join("shared/src"));

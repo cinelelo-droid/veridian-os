@@ -1,0 +1,33 @@
+w25-audit-shared -- hostile deep static audit of shared/src/ (the
+kernel<->user trust-boundary crate; 20 files / 10_610 loc) at
+origin/wave1-integration tip 1ad94f093. Verdict 0c/0M/2m/3n; mints
+F-SHR-1..5. Record-only lane: zero kernel/src + zero shared/src bytes
+in the window diff.
+
+[1] host pin gate
+    cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-w25-audit-shared \
+      CARGO_TARGET_DIR=/tmp/cargo-target-w25-audit-shared \
+      cargo test --manifest-path /home/ubuntu/repos/veridian-os-w25-audit-shared/kernel/tests/r01a-host/Cargo.toml \
+      --lib r_audit_shared
+    result: 9 green + 5 expected-RED defect_* pins (armed, asserting
+    healed-form literals -- they flip green only when a heal lane
+    lands the literal). Development iterations fixed two census
+    literals (pub mod decl = 1_507 starts_with semantics; kernel/src
+    dir_loc = 176_073 lines() semantics -- kernel/src/test.rs has no
+    trailing newline) and the LANE_HEAD hatch (PENDING -> records
+    commit sha, two-commit flow).
+
+[2] rustfmt --edition 2021 kernel/tests/r01a-host/src/r_audit_shared.rs
+    PASS (own file only; lib.rs/TRACK-U untouched by fmt)
+
+[3] marker scan (^<{7}|^>{7}|^\|{7}) over authored files: 0 hits
+    (see kernel/logs/w25-audit-shared/markers.txt)
+
+[4] US-ASCII scan over authored files: r_audit_shared.rs +
+    AUDIT_SHARED.md all bytes <= 0x7F
+    (see kernel/logs/w25-audit-shared/us-ascii.txt)
+
+[5] verbatim gate tails -- see kernel/logs/w25-audit-shared/suite.txt
+    (full suite output tail), census.txt (live re-derivation),
+    sites.txt (verbatim defective-site captures).
