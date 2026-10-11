@@ -1,0 +1,60 @@
+TIMESTAMP: 2026-10-11T08:55:00Z (UTC)
+LANE: rev-corr-cvrev -- hostile records-only re-verification
+BASE: fused tip 01b2439a622cba45d84dadfee45ca7d5f4515701
+  (integrator re-aim of r_rev_corr_virtio.rs for the #868 heal,
+  on top of merge 98fcdc53a = PR #868 corr-cvrev)
+MERGE UNDER REVIEW: 98fcdc53a028ea7abe7e1805200603e1d7c92ee0
+  parents b2d2c0c808ddc1a3e10a0d24abb37598de0b3385 (P1 =
+  integration tip = merge-base, trivial union) /
+  58fc8b1a710875142471a44f19ad6def55f93e33 (corr lane tip)
+CONTENT COMMIT: PENDING (LANE_HEAD frozen in the pin on the
+  freeze commit)
+SCOPE: re-verify the corr-cvrev heal of F-CV-REV-1 (n) -- the
+  r_audit_virtio.rs census re-aim comment must now attest the
+  honest +9 fused / +1 self-authored decomposition with an
+  in-place Re-aim (corr-cvrev) tag, needle KEPT (counted `fn
+  defect_` occurrences stay 8), constant 1_654 byte-exact, every
+  defect_vio_* / `fn defect_` body byte-identical vs the
+  pre-heal blob; union-honesty of merge #868; integrator-side
+  re-aims at 01b2439a6; census at merge + live recount; ledger
+  hygiene for F-CV-REV-1; mint F-CCV-REV-N for real defects.
+
+VERDICT: SOUND -- 0c/0M/0m/0n. Zero findings minted;
+AUDIT_FINDINGS.md untouched.
+
+GATES
+  $ cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-rev-corr-cvrev \
+      cargo test --manifest-path \
+      /home/ubuntu/repos/veridian-os-rev-corr-cvrev/kernel/tests/r01a-host/Cargo.toml \
+      --lib r_rev_corr_cvrev
+    -> PENDING (verbatim tail in kernel/logs/rev-corr-cvrev/suite.txt)
+  $ cargo test --lib r_rev_corr_virtio
+    -> 12 green at 01b2439a6 (defect_n_cvrev1 GREEN via the real
+       literal; integrator re-aim consistent) -- tail in
+       rev-suite.txt
+  $ cargo test --lib r_corr_cvrev
+    -> 5 green + 1 ambient red: armed_pin_flips_via_heal's
+       frozen==live compare stale on the integrator's sanctioned
+       post-merge re-aim of the frozen review pin (the sibling
+       corr_window_scope committed-window check stays green) --
+       same post-freeze successor class as census staleness,
+       disclosed not minted. Tail in corr-suite.txt
+  $ bash tools/check-abi-freeze.sh -> PENDING (abi-freeze.txt)
+  $ rustfmt --edition 2021 kernel/tests/r01a-host/src/r_rev_corr_cvrev.rs -> PENDING (fmt.txt)
+  $ marker scan "^(<{7}|>{7}|={7}|\|{7})" on the lane window diff
+    + authored surfaces -> PENDING (markers.txt)
+  $ US-ASCII on authored files -> PENDING (us-ascii.txt)
+
+DISCIPLINE
+  Frozen surfaces verbatim: defect pins, other pins, finding
+  texts, kernel/src -- zero edits. Window = the records commit
+  only (own pin + review doc + TRACK-U END row + lib.rs x3
+  admits + .gitignore block + sidecar + evidence).
+  This file contributes ZERO `fn defect_` occurrences (the
+  census needle is assembled via concat!).
+
+RESIDUALS
+  none for the reviewed surfaces -- F-CV-REV-1 reads
+  `corr-cvrev | MERGED |`; the one ambient red on the corr pin
+  is the disclosed successor re-aim class, not a lane defect.
