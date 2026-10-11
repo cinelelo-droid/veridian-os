@@ -1,0 +1,10 @@
+{
+  "shell/src/process.rs": "b503fbc57e102448459a36e3958680863b2dd44b4bd3d53462deef350c4940e5",
+  "shell/src/process_native.rs": "afe1a50a1aab3cd4e0182a29627b75d61963297d943d35511311277598c47fdf",
+  "shared/src/spawn_contract.rs": "0988b69f3271e86ed8ba11be72a14649d3703c66f3c3743098877cd716b0bd6d",
+  "shared/src/syscall_abi.rs": "e8cab150c90e3c89afa3a63e202fd44dad0b747c5c45bc3313d5bf766c265997",
+  "shared/src/slot_layout.rs": "208ed3cb0307b6e9d0a0ca6154f8402f76305d798076c386667b304d9d8407a6",
+  "userland_rt/src/lib.rs": "46dddacb1574fd8ac254768a92cbbc9debf70bdbeaa78f84b21129a0e55beec0",
+  "console/src/main.rs": "18237b7c8aaf30be7f072f8f441e2ce2821e3a00bae41c58da797639391b42a9",
+  "kernel/tests/r01a-host/fixtures/u41_native.rs.in": "53fbed0fb74fbcf37b9a5897cb648f86da488e0716735cdad69f6e18bbbfb610"
+}

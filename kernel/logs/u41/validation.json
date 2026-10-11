@@ -1,0 +1,69 @@
+{
+  "branch": "feat/u41-native-userland",
+  "base": "df9d1096319cfc7ffc7aa3a05033d7133fa36784",
+  "content_commit": "1d4251337799ad25c067175061042e080fb11123",
+  "content_tree": "8bed4114dea2618db9d9710ae2c33dcae0bdb40c",
+  "implementation_and_pin_sha256": {
+    ".gitignore": "ab955a427a3db14871ada5b880b4ecd95a240ee6620dcc7a05e8f2e702214816",
+    "TRACK-U-NATIVE-USERLAND.md": "58fb2dbeab6efcdc2940d0b3eefaec92538a69e57a339c64c4d235ea4b400f4f",
+    "console/src/main.rs": "18237b7c8aaf30be7f072f8f441e2ce2821e3a00bae41c58da797639391b42a9",
+    "docs/README.md": "a224b12128d5040135f97c4df4698d9d5a0d6def17e12b64fd723bc24f3fb2db",
+    "init/src/loader.rs": "b85ad0de3981775f8933424a084fee42049d6f8e0dc50aeb9cb8bf23db42b4b0",
+    "kernel/tests/r01a-host/src/lib.rs": "b309ff9b0bc0fd873df9e43f13971b836f803766fd2a7a2157ad66d042b3d0eb",
+    "kernel/tests/r01a-host/src/r29_5.rs": "3437595fc2ff16021dcfcef5ed639775d6790b9411b62cc357e7e801c3e10869",
+    "kernel/tests/r01a-host/src/r36_2.rs": "72cdbfade8b5135a10a9b51b53f9869756715995b7e3c9235f33d3afb35cc127",
+    "kernel/tests/r01a-host/src/r_rev_shell_envp_1.rs": "8deca4bca981e6e7d97abb3015997927216b4bef754c05a9520d9f2c41b3fdb7",
+    "kernel/tests/r01a-host/src/r_rev_shell_envp_r1_1.rs": "3818d2c4ec80b3239da8f52890fb21ee660f6840e14c754c628ae36885e4bf69",
+    "kernel/tests/r01a-host/src/r_rev_shell_envp_r2_1.rs": "5652d19901aceaadf561921f11e8b0b341ffcc9364cefc9c12347ce8756c4ba9",
+    "kernel/tests/r01a-host/src/r_shell_envp.rs": "d71d982587c5f95cd8e383bcb577f17dfdce96dc01a9174fc9d7a8e5288f28a2",
+    "kernel/tests/r01a-host/src/r_shell_envp_r1.rs": "b49d8c9822aeedda3ae26efbaa8bd0b07400216ffff99fe3a0fcf8ea0f75f8ea",
+    "kernel/tests/r01a-host/src/r_shell_envp_r2.rs": "eaf5002d67521bdd441a1c3348613b04bcd4b9192c87c43cbb95ea9a50ca5c54",
+    "kernel/tests/r01a-host/src/r_u22.rs": "2abae6fd04176935e1feaf47dba804e0123f8849de2ca41bd8af1f579504d64b",
+    "kernel/tests/r01a-host/src/r_u31.rs": "5fe13db1528c5a13f2cf6b17f4c811d11cb82bf7510720c89e244c2450af80b7",
+    "kernel/tests/r01a-host/src/r_u33.rs": "49ffd5d6d708f1ba94c435a88af29460a85e70bb9077bd668fa39a572cefc38e",
+    "kernel/tests/r01a-host/src/r_u34.rs": "3143493a75e6c0235681c1f2a234d721a676bf4c982713cfd8a1e76b863d6d26",
+    "kernel/tests/r01a-host/src/r_u35.rs": "80b21b79e419189b3ad79a0a857fbe7872e243078078bc5e0493a7c9ce0f7a87",
+    "kernel/tests/r01a-host/src/r_u36.rs": "490275c30e164a72c927e543851a184968f078938ee1541064e3219548b33721",
+    "kernel/tests/r01a-host/src/r_u37.rs": "829f7f97a84e0a41d749bf8c17f2629853cd96fb3b5768674d984695ac63ae80",
+    "kernel/tests/r01a-host/src/r_u38.rs": "6966da04d24d069daa9efc39c6ab3a6e4a78d6c46dc4d47afff416108afe8a32",
+    "kernel/tests/r01a-host/src/r_u39.rs": "98c42593fb2be4ce3a9256f9d95f7ea7ca40df7c25cf306fd210c158a162277f",
+    "kernel/tests/r01a-host/src/r_u40.rs": "d74b7eb7a810acf4e7977f9937507d052be6ddfc040e7e9711fdf59b661aa4f7",
+    "kernel/tests/r01a-host/src/r_urt_corr.rs": "98683f161563cba4821cf331807742485f786c1427630b611883b8c4ae7513c6",
+    "kernel/tests/r01a-host/src/r_urt_r1_corr.rs": "08a9d14a41c2d38a572b06bdc60aeff9d0885b30ec9a6c449de2fb77d08e6051",
+    "kernel/tests/r01a-host/src/r_urt_rev1.rs": "934bb6b0e8f1bb25240dae2d65a6026cb92a2650e133dbeb42400c87b8240740",
+    "kernel/tests/r01a-host/src/u5_spawn.rs": "56c6815e5e246f329016385042cc42ca701dc5314cf10792571f55baf64e0960",
+    "pm/src/spawn_pool.rs": "5391f9617ad891ef10125d5b15e1fd087f2ab4c1954f551dfde4d9813e71f1b5",
+    "shell/src/main.rs": "71789e908dd6d7da331a2ec18459d1995b0863877d5e003b52e26b8ee68d0ee4",
+    "kernel/tests/r01a-host/fixtures/u41_native.rs.in": "53fbed0fb74fbcf37b9a5897cb648f86da488e0716735cdad69f6e18bbbfb610",
+    "kernel/tests/r01a-host/src/r_u41.rs": "7e6877798d1ecdc744465b16b95f67b8473f3395a57a92c11b361793cba3fffe",
+    "shell/src/process.rs": "b503fbc57e102448459a36e3958680863b2dd44b4bd3d53462deef350c4940e5",
+    "shell/src/process_native.rs": "afe1a50a1aab3cd4e0182a29627b75d61963297d943d35511311277598c47fdf",
+    "tools/check-u41-host.py": "5465ae64a22ac8fe795f46d19401bd44c645246595a9a2cfadf0e2cfd71d46a2",
+    "tools/run-u41-tcg.py": "96d481e73668de482ded489166bd9990162d05e554967c5c20203684e343b6a1",
+    "tools/test_u41_tcg.py": "21ac7edd237d0b60ca84e1f6dfbb30eea8686ab83161b3925103ba39f132befe"
+  },
+  "native_host": {
+    "passed": 44,
+    "mode": "actual controller/adapter; host parent-helper hooks"
+  },
+  "focused_host": {
+    "passed": 135,
+    "excluded": "r_u40::tests::u40_kernel_recount",
+    "full_suite_claim": false
+  },
+  "observer_host": {
+    "passed": 4,
+    "tcg_evidence": false
+  },
+  "checks": {
+    "default_check": 0,
+    "featured_check": 0,
+    "abi": 0
+  },
+  "native_image": "tcg/fixed3-final/image.json",
+  "tcg_completed_new_commands": 0,
+  "tcg_verdict": "BOUND",
+  "latest_integration_probe": "integration-probe/provenance.json",
+  "phase_kernel_diff": "",
+  "phase_shared_abi_runtime_manifest_diff": ""
+}

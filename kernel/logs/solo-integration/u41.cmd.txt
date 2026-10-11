@@ -1,0 +1,125 @@
+TIMESTAMP: 2026-10-11T22:08:52+00:00
+RUNNER: Codex, second architect; Linux x86_64; nightly-2026-09-02
+BASE: origin/wave1/integration @ df9d1096319cfc7ffc7aa3a05033d7133fa36784
+BRANCH: feat/u41-native-userland
+COMMITS: 1d4251337799ad25c067175061042e080fb11123 track u41: add native process control and cooperative timing
+         plus the evidence-only commit carrying this record and the refresh finding
+SCOPE: Ring-3 native shell process control and cooperative monotonic timing;
+       existing native COM1 one-byte FIFO trigger; measured shell staging reserve;
+       actual controller/adapter behavioral driver and existing pin re-aims;
+       native image/session runner, operator documentation, one END ledger row.
+
+DELIVERABLES:
+  run --background <name> [args...] (+ --bare), jobs [-c],
+  wait [-t DURATION] <pid|%job>, timeout DURATION <name> [args...],
+  sleep DURATION, uptime. Eight owned records, monotonic nonreused IDs.
+  One native RUN/RUNV argv/exported-env implementation (cmd_run_mode).
+  Existing pm STATUS/KILL authority; each sample closes/revokes its epoch.
+  No live-child eviction, no ambiguous KILL retry, actual terminal codes.
+  0..60s exact-us durations, yielding, fixed checked deadlines,
+  1<<20 total polls, 1<<16 non-progress polls, 1s KILL confirmation.
+  Existing COM1 FIFO trigger 0xC7 -> 0x07; RX/echo frontier remains observed.
+  Native agent.ld shell: 91 PT_LOAD pages + 4 stack + 1 DDENV = 96;
+  reserve 1340..1436, unchanged next floor 1500, 64 slots headroom.
+
+GATES (actual output is retained; no full host-suite or native-command T pass):
+  H1: 44 behavioral/adapter/codec/UART-hook tests passed.
+    . "$HOME/.cargo/env"
+    python3 tools/check-u41-host.py --output-dir /workspace/scratch/u41-host-drive-final
+    log kernel/logs/u41/host/native-44.log; host/source-sha256.json.
+    Parent helper and separate spawn-staging hooks are disclosed in the fixture.
+  H2: 135 focused native/regression/review/staging tests passed.
+    From /tmp after sourcing cargo/env:
+    CARGO_INCREMENTAL=0 RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/workspace/veridian-os
+    CARGO_TARGET_DIR=/workspace/scratch/map-retention-base-target
+    cargo test --manifest-path /workspace/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib --
+      r_u41:: r_u40:: r_user_elf_args:: u5_spawn:: r_pm_wait:: r_shell_envp::
+      r_shell_envp_r1:: r_shell_envp_r2:: r_spawn_runv:: r_rev_shell_envp_1::
+      r_rev_shell_envp_r1_1:: r_rev_shell_envp_r2_1:: staging_band
+      shell_stage_span_relocated_to_freed_band f_urt_rev_1_1_span_cell_and_freed_band
+      f_urt_rev_1_2_stage_limit_1405_and_prose f_urt_rev_1_2_u5_spawn_merged_band_pinned
+      u22_band_free_of_sibling_minters u34_zero_wire_staging --test-threads=1
+      --skip r_u40::tests::u40_kernel_recount
+    log kernel/logs/u41/host/regressions-135.log.
+    These include 21 controller tests also in H1; counts are not distinct totals.
+  H3: 4 host observer tests passed (socket echo ordering + ELF page geometry).
+    python3 -m unittest discover -s tools -p test_u41_tcg.py -v
+    log kernel/logs/u41/host/observer-4.log; no TCG inference from host hooks.
+  C1: default kernel check exit 0, re-derived at content commit above.
+    CARGO_TARGET_DIR=/workspace/scratch/veridian-kernel-target
+    cargo check -p veridian-kernel --target x86_64-unknown-none
+    log kernel/logs/u41/build/default-head-check.log.
+  C2: featured composition check exit 0, re-derived at content commit above.
+    Same CARGO_TARGET_DIR; cargo check -p veridian-kernel -p veridian-shared
+      -p init -p libveridian -p vmm_smoke -p vfs_server -p assistant
+      -p userland_rt -p console -p shell -p tmpfs -p pm
+      --target x86_64-unknown-none
+      --features r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor-svm,hypervisor-vmx
+    log kernel/logs/u41/build/featured-head-check.log.
+    Inherited warnings remain; both checks finished successfully.
+  C3: real UEFI/kernel/init/native image release build exit 0.
+    python3 tools/run-u41-tcg.py --run-root /workspace/scratch/u41-tcg-clock3
+      --target-dir /workspace/scratch/veridian-kernel-target --build-only
+    log kernel/logs/u41/build/native-image.log; image manifest/hash receipts.
+    19 tar members; optional assistant intentionally omitted.
+  A1: ABI freeze PASS at content commit, unchanged frozen manifest/surface.
+    ABI_FREEZE_REPLAY_BASE=df9d1096319cfc7ffc7aa3a05033d7133fa36784 bash tools/check-abi-freeze.sh
+    log kernel/logs/u41/abi/content-head.log.
+    A post-records-commit guard is required immediately before push.
+  Source discipline: git diff --check; own new Rust rustfmt --check;
+    Python py_compile; one U41 END row + END module + sorted admissions;
+    no fmt-all, no untracked unrelated files admitted. Passed.
+
+NATIVE EMULATION OBSERVATIONS:
+  TCG -cpu max -smp 1, native UEFI + virtio-blk + COM1, no guest OS.
+  Reproduction command (actual QEMU argv is retained in session.json):
+    LD_LIBRARY_PATH=/workspace/scratch/u41-qemu/usr/lib/x86_64-linux-gnu
+    python3 tools/run-u41-tcg.py --run-root /workspace/scratch/u41-tcg-clock3
+      --skip-build --qemu /workspace/scratch/u41-qemu/usr/bin/qemu-system-x86_64
+      --qemu-data-dir /workspace/scratch/u41-qemu/roms
+      --ovmf-code /workspace/scratch/u41-qemu/usr/share/OVMF/OVMF_CODE_4M.fd
+      --ovmf-vars /workspace/scratch/u41-qemu/usr/share/OVMF/OVMF_VARS_4M.fd
+      --icount 3 --timeout 90
+  Fixed instruction clock reaches native U3WIRE and veridian> prompt.
+  First 'u' of uptime sent; no echo within the 30-second observer bound.
+  No complete U41 command sent/completed; session verdict BOUND, not PASS.
+  Default-clock original-base and historical-head images both stop before
+  U3WIRE/prompt; read-only QMP shows CPL0 HLT and exhausted LAPIC count.
+  Baseline init/shell/pm were independently rebuilt from the base archive;
+  kernel and bootloader hashes match the historical head comparison.
+  Auto-clock old-console snapshot reaches prompt then same RX/echo bound;
+  auto-clock final console also has a pre-console PIT calibration bound.
+  Every image/session keeps its own hashes and exact argv. No causal claim.
+  Not run -- gated on observable serial RX/echo: new-command TCG verdicts.
+  Not run -- gated on appropriate runner/hardware: KVM/SMP/native-hardware.
+  No performance or inference claim; assistant/model session omitted.
+
+INHERITED FINDINGS (reported, not repaired by this implementation lane):
+  U40 kernel-census pin expects (250,166284,732,144), but the original
+  base and published phase measure (250,176072,842,171). Empty kernel diff.
+  One pin explicitly skipped in H2; full host suite not claimed green.
+  Before push, git pull --rebase origin wave1/integration was executed.
+  Refreshed base 8d91458c2a4bf1eec5aa3312fd975a87df4ee79b:
+    same 44/135/4 host executions + default/featured/image builds PASS;
+    ABI guard FAIL on upstream D3Session.pull_stage without amendment or
+    manifest regeneration. U41 changes zero shared/manifest bytes there.
+  Probe retained as local feat/u41-integration-probe at
+    2b17fb3d5984722ea389a7595c969a3bdeea990e, not pushed; no TCG attempt.
+  Published branch restored to original validated content commit above.
+  Newer-head integration requires the inherited freeze finding to be resolved.
+  Exact guard diff + empty phase shared delta: integration-probe/provenance.json
+    and integration-probe/abi-failure.log.
+
+EVIDENCE:
+  kernel/logs/u41/receipts.json SHA256 b3814686dd2bd44e1b0ed2bac23ffd6450dd936b2719f4f4fa2e4a473e94df8e
+  kernel/logs/u41/validation.json SHA256 ce0eb948a3c88ff49bcbdb5dcaacb97264c3bdc81a3dc56eb6dc02b673a02f1c
+  Receipts separate raw/saved hashes, byte lengths and LF counts.
+  Raw files remain intact in scratch; only saved textual logs normalize
+  CRLF, trailing SP/TAB/CR and terminal blank lines. JSON byte-verbatim.
+  Native source/image SHA values match the published implementation bytes.
+
+never_touched:
+  kernel/src (Ring 0), shared/ and frozen wire operations/types, libveridian/,
+  userland_rt/, ABI manifest, docs/ring0 normative text, VMM/Linux/guest OS,
+  new native device drivers, disk-write policy, model/inference, old audit
+  finding reports, parked table/direct-map retention work. No PR or merge.
