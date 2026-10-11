@@ -4126,6 +4126,11 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/audit-cap-unwind/**/*.txt
 # w25-audit-cap-unwind sidecar rides kernel/logs/
 !kernel/logs/solo-integration/audit-cap-unwind.cmd.txt
+# w25-audit-shared: lane evidence + sidecar must stay
+!kernel/logs/w25-audit-shared/**/*.{log,txt}
+!kernel/logs/w25-audit-shared/**/*.log
+!kernel/logs/w25-audit-shared/**/*.txt
+!kernel/logs/solo-integration/w25-audit-shared.cmd.txt
 # corr-w25-mm: lane evidence + sidecar must stay
 !kernel/logs/corr-w25-mm/**/*.{log,txt}
 !kernel/logs/corr-w25-mm/**/*.log
@@ -4146,3 +4151,10 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/rev-corr-mm/**/*.log
 !kernel/logs/rev-corr-mm/**/*.txt
 !kernel/logs/solo-integration/rev-corr-mm.cmd.txt
+# rev-audit-mm: lane evidence + sidecar must stay
+# tracked (rev lane; git 2.34.1 needs the
+# unbraced twins -- the brace form does not expand).
+!kernel/logs/rev-audit-mm/**/*.{log,txt}
+!kernel/logs/rev-audit-mm/**/*.log
+!kernel/logs/rev-audit-mm/**/*.txt
+!kernel/logs/solo-integration/rev-audit-mm.cmd.txt

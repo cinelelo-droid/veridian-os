@@ -1,0 +1,9 @@
+rev-audit-mm -- armed defect fn bodies verbatim lane -> merge -> fork
+
+SAME  sha256:b28e0ebb7bb45b0c  heal-assert:yes  defect_mm1_frame_number_mul_wraps
+SAME  sha256:e6f1946bfa02fbc6  heal-assert:yes  defect_mm2_dm_convert_unchecked_arith
+SAME  sha256:7cbda62237eda8ff  heal-assert:yes  defect_mm3_ipi_send_drop_swallowed
+SAME  sha256:2e46bce5b86de007  heal-assert:yes  defect_mm4_unquarantine_neutralizes_eviction
+SAME  sha256:0bc4b4c09c683be3  heal-assert:yes  defect_mm5_align_up_wraps_to_zero
+
+all five bodies byte-verbatim across lane/merge/fork; each asserts the healed shape -> honestly red at mint, flippable-green at #884

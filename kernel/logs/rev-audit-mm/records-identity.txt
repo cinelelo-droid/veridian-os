@@ -1,0 +1,11 @@
+rev-audit-mm -- records byte-identity lane tip -> merge (sha256 pairs)
+
+SAME  a143290e3abe2dc80f9ae272e61d78fe91cd2be8128d91467f40d6a2bdd89ad2  docs/tracku/AUDIT_MM.md
+SAME  9fbf4dc20f55bcdb16f9c609eeae5d45f42df021433c85f9c13d6551f348eaf4  kernel/tests/r01a-host/src/r_audit_mm.rs
+SAME  063b24af0f87f882ae2f4dc7b8434264af74718bb2371b71d5c5ae842da0fb26  kernel/logs/w25-audit-mm/census.txt
+SAME  fa6ef5237f571c9bf3bd54c16e41dc535d16da4df4963ca964f1cc4e15c66f81  kernel/logs/w25-audit-mm/fmt.txt
+SAME  12e5850a499b421ca00d69ba4dabe333857d61b7542e985e9c231086d70c5064  kernel/logs/w25-audit-mm/markers.txt
+SAME  2ed4eda5168186b0cd488d80921daffc27724eed265836fd97fcbe669f58998a  kernel/logs/w25-audit-mm/sites.txt
+SAME  827675dd69bdc03d75c940469607de5f32fdd3304d11bbd51a2845a76fb6c274  kernel/logs/w25-audit-mm/suite.txt
+SAME  58992e7c3dd4371f3b9ec928103fbfafecddaa63c88ea58834bee1a5760c4a3e  kernel/logs/w25-audit-mm/us-ascii.txt
+SAME  682810cf4c250489d4a8758840136d9ba3c2afeb9edace69c6eef730ea883e19  kernel/logs/solo-integration/w25-audit-mm.cmd.txt
