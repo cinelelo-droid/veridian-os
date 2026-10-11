@@ -406,8 +406,9 @@ fn census_re_derived_at_pin_point() {
     }
     // 1_683 at fork + 5 self-authored (this pin's five defect_arch*
     // fns; the census needle is assembled via concat! so it adds zero).
-    assert_eq!(defect_sites, 1_691, "defect-site census drifted");
     // corr-w25-arch adds zero (its verifies are named corr_defect_*).
+    // Re-aim (merge-rev-corr-arch integrator, F-CAAR-1): union-born
+    // duplicate assert deduped to one.
     assert_eq!(defect_sites, 1_691, "defect-site census drifted");
 
     let src = dir_loc(&repo_root().join("kernel/src"));
