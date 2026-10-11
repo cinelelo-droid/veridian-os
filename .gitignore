@@ -4054,3 +4054,7 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/corr-w25-platform/**/*.log
 !kernel/logs/corr-w25-platform/**/*.txt
 !kernel/logs/solo-integration/corr-platform.cmd.txt
+!kernel/logs/corr-cap-unwind/**/*.{log,txt}
+!kernel/logs/corr-cap-unwind/**/*.log
+!kernel/logs/corr-cap-unwind/**/*.txt
+!kernel/logs/solo-integration/corr-cap-unwind.cmd.txt
