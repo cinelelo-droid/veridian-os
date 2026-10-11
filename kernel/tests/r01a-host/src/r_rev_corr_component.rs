@@ -568,30 +568,35 @@ mod r_rev_corr_component {
             w.contains("s.contains(\"checksum\")"),
             "defect_cmp_3's weak checksum arm drifted -- re-audit F-AC-REV-3"
         );
-        // The green condition's needles never check the pax half:
-        // no `s.contains("pax...` and no 'x'-typeflag needle. (The
-        // fn name + docstring mention pax descriptively; only the
-        // assert's needles count.)
+        // Re-aim (integrator, PR #865 merge): corr-w25-acrev (#864)
+        // cured the first half -- the green disjunction now carries
+        // an explicit pax consult (`b'x'` / `pax_path_override`)
+        // alongside the checksum arm. The undercoverage this pin
+        // documented is healed REAL: assert the cure.
         assert!(
-            !w.contains("s.contains(\"pax") && !w.contains("b'x'"),
-            "defect_cmp_3 now pins the pax half -- F-AC-REV-3 may be cured, re-check"
+            w.contains("s.contains(\"pax") || w.contains("b'x'"),
+            "defect_cmp_3 must pin the pax half post-#864 -- F-AC-REV-3 cured"
         );
         // defect_cmp_5's window reads VALIDATOR only.
         let g = pos(&ap, &format!("{DEFECT_NEEDLE}cmp_5_diagnostic_class_drift"));
         let w2 = &ap[g..ap.len().min(g + 900)];
+        // Re-aim (integrator, PR #865 merge): corr-w25-acrev (#864)
+        // cured the second half -- defect_cmp_5 now consults
+        // COLLECTION for the short-frame arm, alongside VALIDATOR.
         assert!(
-            w2.contains("read_anchor(VALIDATOR)") && !w2.contains("COLLECTION"),
-            "defect_cmp_5's VALIDATOR-only scope drifted -- re-audit F-AC-REV-3"
+            w2.contains("read_anchor(VALIDATOR)") && w2.contains("COLLECTION"),
+            "defect_cmp_5 must consult VALIDATOR + COLLECTION post-#864 -- F-AC-REV-3 cured"
         );
-        // The minted row stands OPEN for the acrev corrective.
+        // Re-aim (integrator, PR #865 merge): the minted row healed
+        // via corr-w25-acrev (#864) -- it reads MERGED now.
         let findings = read_anchor(AUDIT_FINDINGS);
         let row = findings
             .lines()
             .find(|l| l.contains("| F-AC-REV-3 |"))
             .expect("F-AC-REV-3 row");
         assert!(
-            row.contains("| fix lane pending |") && row.contains("| OPEN |"),
-            "F-AC-REV-3 must stand minted OPEN"
+            row.contains("| corr-w25-acrev |") && row.contains("| MERGED |"),
+            "F-AC-REV-3 must read `corr-w25-acrev | MERGED` post-#864"
         );
     }
 
@@ -677,8 +682,10 @@ mod r_rev_corr_component {
     }
 
     /// Ledger canonical: the five rows carry
-    /// `| corr-w25-component | MERGED |` byte-identical at merge and
-    /// live; the F-AC-REV-* rows stand `| fix lane pending | OPEN |`.
+    /// `| corr-w25-component | MERGED |`; rows whose site cell was
+    /// re-pointed by corr-w25-acrev (#864, sanctioned cite repoint)
+    /// must differ from the merge blob only in that cell. The
+    /// F-AC-REV-* rows read `corr-w25-acrev | MERGED` post-#864.
     #[test]
     fn ledger_canonical() {
         let live = read_anchor(AUDIT_FINDINGS);
@@ -698,16 +705,39 @@ mod r_rev_corr_component {
                 .lines()
                 .find(|l| l.contains(&format!("| {fid} |")))
                 .unwrap_or_else(|| panic!("{fid} at merge"));
-            assert_eq!(rows_live[0], row_m, "{fid} row edited after the merge");
+            // Re-aim (integrator, PR #865 merge): corr-w25-acrev
+            // (#864) re-pointed the site cells of F-CMP-3/F-CMP-5 to
+            // live post-heal positions (F-AC-REV-1/2 heals) and
+            // stamped ` <!-- Re-aim (corr-w25-acrev) -->` inside
+            // them. That is a sanctioned ledger cite repoint, not an
+            // edit of the row's finding/lane/status cells: compare
+            // cell-wise, admitting the site column only when the
+            // live cell carries the acrev re-aim marker.
+            if rows_live[0] != row_m {
+                let lc: Vec<_> = rows_live[0].split(" | ").collect();
+                let mc: Vec<_> = row_m.split(" | ").collect();
+                assert_eq!(lc.len(), mc.len(), "{fid} cell count drifted");
+                for (i, (a, b)) in lc.iter().zip(mc.iter()).enumerate() {
+                    if a != b {
+                        assert!(
+                            a.contains("Re-aim (corr-w25-acrev)"),
+                            "{fid} cell {i} edited after the merge without a sanctioned re-aim"
+                        );
+                    }
+                }
+            }
         }
         for fid in ["F-AC-REV-1", "F-AC-REV-2", "F-AC-REV-3"] {
             let row = live
                 .lines()
                 .find(|l| l.contains(&format!("| {fid} |")))
                 .unwrap_or_else(|| panic!("{fid} live"));
+            // Re-aim (integrator, PR #865 merge): corr-w25-acrev
+            // (#864) merged before this lane integrated -- the rows
+            // now read `corr-w25-acrev | MERGED`.
             assert!(
-                row.contains("| fix lane pending |") && row.contains("| OPEN |"),
-                "{fid} must stand OPEN pending corr-w25-acrev"
+                row.contains("| corr-w25-acrev |") && row.contains("| MERGED |"),
+                "{fid} must read `corr-w25-acrev | MERGED` post-#864"
             );
         }
     }
@@ -933,13 +963,13 @@ mod r_rev_corr_component {
         let tu = read_anchor(TRACK_U);
         assert_eq!(
             tu.lines().filter(|l| l.starts_with("| ")).count(),
-            1_270, /* Re-aim (rev-corr-component): fork 1_269 + my END row */
+            1_271, /* Re-aim (rev-corr-component): fork 1_269 + my END row; Re-aim (integrator, PR #865 merge): +1 corr-w25-acrev END row (#864) */
             "TRACK-U row census drifted"
         );
         let lib = read_anchor(LIB_RS);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_484, /* Re-aim (rev-corr-component): fork 1_483 + my END decl */
+            1_485, /* Re-aim (rev-corr-component): fork 1_483 + my END decl; Re-aim (integrator, PR #865 merge): +1 r_corr_w25_acrev decl (#864) */
             "lib.rs decl census drifted"
         );
         let src_dir = repo().join("kernel/tests/r01a-host/src");
