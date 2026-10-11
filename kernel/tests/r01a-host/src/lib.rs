@@ -11953,6 +11953,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_memfd_secret", /* Re-aim (corr-w25-memfd-secret): corr pin mod admitted sorted */
         "r_corr_w25_mempolicy", /* Re-aim (corr-w25-mempolicy): corr pin mod admitted sorted */
         "r_corr_w25_mempolicy_home", /* Re-aim (corr-w25-mempolicy-home): corr pin mod admitted sorted */
+        "r_corr_w25_mm", /* Re-aim (corr-w25-mm): corr pin mod admitted sorted */
         "r_corr_w25_mmap_fault", /* Re-aim (corr-w25-mmap-fault): corr pin mod admitted sorted */
         "r_corr_w25_mremap", /* Re-aim (corr-w25-mremap): corr pin mod admitted sorted */
         "r_corr_w25_mount_api", /* Re-aim (corr-w25-mount-api): corr pin mod admitted sorted */
@@ -13985,6 +13986,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-audit-mega2 |", /* Re-aim (corr-w25-audit-mega2): corr ledger row admitted pair-adjacent to the audit row */
         "| w25-audit-mega2-rev |", /* Re-aim (rev-w25-audit-mega2): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-audit-mm |", /* Re-aim (w25-audit-mm): this lane's ledger row admitted sorted */
+        "| corr-w25-mm |", /* Re-aim (corr-w25-mm): corr ledger row admitted pair-adjacent to the audit row */
         "| w25-audit-platform |", /* Re-aim (w25-audit-platform): this lane's ledger row admitted sorted */
         "| corr-w25-platform |", /* Re-aim (corr-w25-platform): corr ledger row admitted pair-adjacent to the audit row */
         "| rev-audit-platform |", /* Re-aim (rev-audit-platform): rev-of-audit ledger row admitted pair-adjacent to the audit row */
@@ -31873,3 +31875,23 @@ pub mod r_w25_audit_cap_unwind;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (rev-corr-cap2): this lane's END decl */
 pub mod r_rev_corr_cap2;
+// Lane corr-w25-mm: corrective leg healing all five findings
+// minted by w25-audit-mm (PR #882, merge 6182be939) at fused
+// tip 6182be939. Heals byte-real in kernel/src/mm/: F-MM-1
+// checked_mul+52-bit gate on from_number; F-MM-2
+// checked_to_virt/checked_to_phys reuse on both direct-map
+// conversions; F-MM-3 Result<(), TlbShootdownError>
+// propagation on the non-topology IPI send + faulted call site;
+// F-MM-4 ONLINE-gated quarantine clear + post-clear re-arm in
+// unquarantine_tlb_cpu; F-MM-5 checked_add on the three
+// align-up sites. All five defect_mm* pins flip GREEN via real
+// literals. Doc docs/tracku/CORR_W25_MM.md; audit doc append-only
+// `## Corrective addendum (corr-w25-mm)`; ledger rows
+// `| corr-w25-mm | MERGED |`; evidence
+// kernel/logs/corr-w25-mm/; sidecar
+// kernel/logs/solo-integration/corr-w25-mm.cmd.txt; TRACK-U
+// +1 END row | corr-w25-mm | pair-adjacent to the audit row.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (corr-w25-mm): this lane's END decl */
+pub mod r_corr_w25_mm;
