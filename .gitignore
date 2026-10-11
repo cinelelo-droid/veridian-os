@@ -4157,3 +4157,10 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/w25-audit-iommu2/**/*.log
 !kernel/logs/w25-audit-iommu2/**/*.txt
 !kernel/logs/solo-integration/w25-audit-iommu2.cmd.txt
+# corr-w25-shared: lane evidence + sidecar must stay committable
+# (the brace line is dispatch-verbatim; git 2.34.1 does not expand
+# {log,txt} inside negations -- the unbraced twins carry it).
+!kernel/logs/corr-w25-shared/**/*.{log,txt}
+!kernel/logs/corr-w25-shared/**/*.log
+!kernel/logs/corr-w25-shared/**/*.txt
+!kernel/logs/solo-integration/corr-w25-shared.cmd.txt

@@ -535,8 +535,8 @@ mod tests {
             "rec.has_dma_scope!=0",
             "min(DDENV_MAX_MMIO)",
             "min(DDENV_MAX_IRQ)",
-            "slot.saturating_add(chunk_count)",
-            "slot.saturating_add(1)",
+            "slot.checked_add(chunk_count)", /* Re-aim (corr-w25-shared): checked refuse-whole run */
+            "slot.checked_add(1)", /* Re-aim (corr-w25-shared): checked refuse-whole run */
             "u16::try_from(chunks).unwrap_or(u16::MAX)",
             "DDENV_SLOT_NONE:u16=0xFFFF",
             "DDENV_VERSION:u32=3", // Re-aim (spawn-runv): v3 carries DdenvArgs
