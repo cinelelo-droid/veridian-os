@@ -58,10 +58,12 @@ mod tests {
         "kernel/tests/r01a-host/src/r_corr_w5_sharedframe_rights_narrowing.rs";
     /// Pins carrying sanctioned `Re-aim (corr-w25-cap2)` heal-shape
     /// needles: the paired audit pin's defective-sites verbatim +
-    /// census cells, plus the w5 pin's record-call needle and the
-    /// corr-w5 pin's interior-consult needle. r_rev_w5 keeps every
-    /// needle verbatim post-heal -- no re-aim.
-    const REAIMED_PINS: &[&str] = &[AUDIT_PIN, W5_PINS, CORR_W5_PINS];
+    /// census cells, plus the w5 pin's record-call needle, the
+    /// corr-w5 pin's interior-consult needle, and the rev-w5 pin's
+    /// effective-bound consult needle (all re-aimed at the healed
+    /// inline overlap scan -- the per-h `narrowed_bound_for` call
+    /// in `sharedframe_effective_bound` is retired).
+    const REAIMED_PINS: &[&str] = &[AUDIT_PIN, W5_PINS, REV_W5_PINS, CORR_W5_PINS];
     /// Frozen pins of the cap-surface family -- byte-verbatim inside
     /// the lane window (ambient-drift cells like
     /// `r_fix_w25_cap_lifecycle`'s `wc_loc(SPACE_RS)` and the
