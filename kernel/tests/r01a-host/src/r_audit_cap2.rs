@@ -138,9 +138,11 @@ fn lexical_spine_recount() {
     // cap files plus the whole cap subtree.
     let spine: usize = SCOPE.iter().map(|p| wc_loc(&scope_text(p))).sum();
     assert_eq!(SCOPE.len(), 6);
-    assert_eq!(spine, 20_377, "spine census drifted");
+    // Re-aim (corr-w25-cap2): +115 heal lines inside space.rs.
+    assert_eq!(spine, 20_492, "spine census drifted");
     let cap = dir_loc(&repo_root().join("kernel/src/cap"));
-    assert_eq!(cap, 20_658, "cap subtree dir_loc census drifted");
+    // Re-aim (corr-w25-cap2): cap subtree tracks the same +115 heal.
+    assert_eq!(cap, 20_773, "cap subtree dir_loc census drifted");
 }
 
 #[test]
@@ -225,27 +227,36 @@ fn defective_sites_verbatim_at_pin() {
     );
     assert!(sb.contains("pub owner: ObjectHandle"));
     assert!(sb.contains("pub gpa: u64"));
+    // Re-aim (corr-w25-cap2): the bound names the demoted leaf's
+    // extent -- this re-derivation now cites the healed literals.
+    assert!(sb.contains("pub leaf_pages: u32"));
     assert!(sb.contains("pub flags: u64"));
     let protect = region(
         &space,
         "pub(crate) fn sharedframe_protect",
         "fn sharedframe_page_installs",
     );
-    assert!(protect.contains("narrow_bound_record(sf_cap.object_handle(), gpa_base, new_flags)"));
+    // Re-aim (corr-w25-cap2): one extent-keyed record per in-scope
+    // leaf replaces the single-page call site.
+    assert!(protect.contains("narrow_bound_record(owner, g, l, word)"));
     assert!(protect.contains("gpa_base - m.gpa < m.leaf_pages as u64 * 4096"));
     let consult = region(
         &space,
         "fn sharedframe_effective_bound",
         "/// A-D1-4 `SYS_SHAREDFRAME_PROTECT`",
     );
-    assert!(consult.contains("b.gpa > gpa && b.gpa - gpa < leaf_pages * 4096"));
-    // F-CAP2-2: wrap-unsafe end compare on the untyped arm.
+    // Re-aim (corr-w25-cap2): the consult is overlap in both
+    // directions, wrap-safe.
+    assert!(consult.contains("b.gpa.wrapping_sub(gpa) < leaf_pages * 4096"));
+    assert!(consult.contains("gpa.wrapping_sub(b.gpa) < b.leaf_pages as u64 * 4096"));
+    // F-CAP2-2: wrap-safe range predicate on the untyped arm.
     let f = region(
         &space,
         "pub(crate) fn cap_owns_phys",
         "/// NEW-1: release the park-gate",
     );
-    assert!(f.contains("p < base + untyped.size()"));
+    // Re-aim (corr-w25-cap2): healed form.
+    assert!(f.contains("p.wrapping_sub(base) < untyped.size()"));
 }
 
 #[test]
@@ -301,13 +312,15 @@ fn census_re_derived_at_pin_point() {
     // 1_280 at fork + 1 this lane's END row.
     // Re-aim (integrator, PR #876 merge): +1 rev-corr-platform END row
     // landed between this lane's fork and its merge.
-    assert_eq!(rows, 1_282, "TRACK-U row census drifted");
+    // Re-aim (corr-w25-cap2): +1 corr-w25-cap2 END row.
+    assert_eq!(rows, 1_283, "TRACK-U row census drifted");
 
     let lib = read_anchor(LIB);
     let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
     // 1_494 at fork + 1 this lane's END decl.
     // Re-aim (integrator, PR #876 merge): +1 r_rev_corr_platform decl.
-    assert_eq!(decls, 1_496, "pub mod decl census drifted");
+    // Re-aim (corr-w25-cap2): +1 r_corr_w25_cap2 decl.
+    assert_eq!(decls, 1_497, "pub mod decl census drifted");
 
     let tests_dir = repo_root().join("kernel/tests/r01a-host/src");
     let needle = concat!("fn ", "defect_");
@@ -326,7 +339,8 @@ fn census_re_derived_at_pin_point() {
     assert_eq!(defect_sites, 1_690, "defect-site census drifted");
 
     let src = dir_loc(&repo_root().join("kernel/src"));
-    assert_eq!(src, 175_826, "kernel/src loc census drifted");
+    // Re-aim (corr-w25-cap2): +115 heal lines inside space.rs.
+    assert_eq!(src, 175_941, "kernel/src loc census drifted");
 }
 
 #[test]
