@@ -4111,11 +4111,8 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/rev-audit-cap2/**/*.log
 !kernel/logs/rev-audit-cap2/**/*.txt
 !kernel/logs/solo-integration/rev-audit-cap2.cmd.txt
-# w25-audit-cap-unwind gate logs ride kernel/logs/
-# audit-cap-unwind/ (brace line kept verbatim for the
-# ledger union; unbraced twins follow)
-!kernel/logs/audit-cap-unwind/**/*.{log,txt}
-!kernel/logs/audit-cap-unwind/**/*.log
-!kernel/logs/audit-cap-unwind/**/*.txt
-# w25-audit-cap-unwind sidecar rides kernel/logs/
-!kernel/logs/solo-integration/audit-cap-unwind.cmd.txt
+# w25-audit-mm: lane evidence + sidecar must stay
+!kernel/logs/w25-audit-mm/**/*.{log,txt}
+!kernel/logs/w25-audit-mm/**/*.log
+!kernel/logs/w25-audit-mm/**/*.txt
+!kernel/logs/solo-integration/w25-audit-mm.cmd.txt
