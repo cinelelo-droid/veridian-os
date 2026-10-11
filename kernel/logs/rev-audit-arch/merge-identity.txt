@@ -1,0 +1,36 @@
+rev-audit-arch -- merge identity re-derivation
+
+merge under review: b3ecdc7b8a577d6f169c800eea406ffa85ac0216 (PR #875)
+review fork:      42d94b9dbed537552eb73a31fb5f7c46bbb604fe (fused tip, post-#877)
+
+$ git rev-list --parents -n 1 b3ecdc7b8
+b3ecdc7b8a577d6f169c800eea406ffa85ac0216 feb8f9ce8bfcc39df772abf5f4e8aeb8f960e984 a0170f6b927fe9304bd43a8481037b5733ff61c6
+
+$ git merge-base feb8f9ce8 a0170f6b9
+0fb12701d94725d5654d3f78526444bd5c9453ed
+== AUDIT_BASE 0fb12701d (the audit's pinned fork)
+
+$ git merge-base --is-ancestor 0fb12701d feb8f9ce8 && echo proper-ancestor-of-P1
+proper-ancestor-of-P1: real three-way union
+
+lane window (BASE..P2) -- the ten records surfaces:
+.gitignore
+TRACK-U-NATIVE-USERLAND.md
+docs/tracku/AUDIT_ARCH.md
+docs/tracku/AUDIT_FINDINGS.md
+kernel/logs/solo-integration/w25-audit-arch.cmd.txt
+kernel/logs/w25-audit-arch/census.txt
+kernel/logs/w25-audit-arch/sites.txt
+kernel/logs/w25-audit-arch/suite.log
+kernel/tests/r01a-host/src/lib.rs
+kernel/tests/r01a-host/src/r_audit_arch.rs
+
+kernel/src bytes on either edge:
+P1->merge kernel/src files: 0
+P2->merge kernel/src files: 0
+base->P2 kernel/src files:  0
+
+$ git merge-base --is-ancestor b3ecdc7b8 HEAD && echo merge-in-fork
+merge-in-fork: yes
+$ git merge-base --is-ancestor 42d94b9db HEAD && echo corr-merge-in-fork
+corr-merge-in-fork: yes
