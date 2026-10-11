@@ -20,7 +20,22 @@ $ cd /tmp && RUST_MIN_STACK=16777216 \
     cargo test --manifest-path \
     <worktree>/kernel/tests/r01a-host/Cargo.toml \
     --lib r_rev_corr_cap2
-<own-suite-tail-pending-freeze>
+running 17 tests
+  15 ok -- merge_identity_and_drift, heal_f_cap2_1/2_byte_real,
+  corr_lane_records_present, integrator_reaims_honest,
+  union_junctions_line_sets, ledger_rows_standalone,
+  tracku_rows_and_markers, armed_pins_flippable_green_real_literals,
+  census_cells_live, window_diff_is_records_only,
+  rev_corr_bookkeeping, evidence_receipts_present, us_ascii_authored,
+  defect_n_c2rrev3_ledger_rows_misfiled (green via #881 cure)
+  2 FAILED expected-red --
+  defect_n_c2rrev1_gitignore_comment_tail_eaten
+  ("corr-w25-cap2 .gitignore block still lacks the tracked-comment
+  tail -- F-C2R-REV-1 stands") and
+  defect_n_c2rrev2_librs_hatch_comment_eaten
+  ("r_corr_w25_cap2 END-decl comment still truncated at \"carries
+  the\" -- F-C2R-REV-2 stands")
+test result: FAILED. 15 passed; 2 failed (the armed defect pins)
 
 $ git diff --check 21b33d7a9 1f154357b | wc -l
 0
