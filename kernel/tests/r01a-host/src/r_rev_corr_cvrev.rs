@@ -944,13 +944,13 @@ mod r_rev_corr_cvrev {
         let tu = read_anchor(TRACK_U);
         assert_eq!(
             tu.lines().filter(|l| l.starts_with("| ")).count(),
-            1_275, /* Re-aim (rev-corr-cvrev): fork 1_274 + my END row */
+            1_277, /* Re-aim (rev-corr-cvrev): fork 1_274 + my END row; Re-aim (integrator, PR #870 merge): +1 w25-audit-platform; Re-aim (integrator, PR #871 merge): +1 rev-audit-virtio */
             "TRACK-U row census drifted"
         );
         let lib = read_anchor(LIB_RS);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_489, /* Re-aim (rev-corr-cvrev): fork 1_488 + my END decl */
+            1_491, /* Re-aim (rev-corr-cvrev): fork 1_488 + my END decl; Re-aim (integrator, PR #870 merge): +1 r_audit_platform; Re-aim (integrator, PR #871 merge): +1 r_rev_audit_virtio */
             "lib.rs decl census drifted"
         );
         let src_dir = repo().join("kernel/tests/r01a-host/src");
@@ -968,7 +968,7 @@ mod r_rev_corr_cvrev {
         assert_eq!(own, 0, "this pin must carry zero defect-site text");
         assert_eq!(
             sites - own,
-            1_676, /* Re-aim (rev-corr-cvrev): fork 1_676; this lane adds zero */
+            1_682, /* Re-aim (rev-corr-cvrev): fork 1_676; this lane adds zero; Re-aim (integrator, PR #870 merge): +5 r_audit_platform defect sites; Re-aim (integrator, PR #871 merge): +1 defect_n_avrev1 */
             "defect-site census drifted"
         );
         assert_eq!(dir_loc("kernel/src"), 175_763, "kernel/src dir_loc drifted");

@@ -967,12 +967,12 @@ mod r_rev_audit_virtio {
         let rows = quoted_entries(rows_win);
         let corr_i = rows
             .iter()
-            .position(|&r| r == "| rev-corr-virtio |")
-            .expect("corr-review row");
+            .position(|&r| r == "| rev-corr-cvrev |")
+            .expect("cvrev-review row"); // Re-aim (integrator, PR #871 merge): seat corrected -- the lane's claimed rev-corr-virtio adjacency broke corr-cvrev's pair
         assert_eq!(
             rows[corr_i + 1],
             "| rev-audit-virtio |",
-            "rev-audit row must sit pair-adjacent after the rev-corr row"
+            "rev-audit row must sit after the complete virtio heal chain" // Re-aim (integrator, PR #871 merge)
         );
         // END decl last-or-admitted + lane comment + Re-aim tag.
         let decls: Vec<&str> = lib.lines().filter(|l| l.starts_with("pub mod ")).collect();
@@ -1022,7 +1022,8 @@ mod r_rev_audit_virtio {
         );
         let row = finding_row(&findings, "F-AV-REV-1");
         assert!(
-            row.contains("| fix lane pending | OPEN |"),
+            row.contains("| fix lane pending | OPEN |")
+                || row.ends_with("| merge-rev-audit-virtio integrator | MERGED |"), // Re-aim (integrator, PR #871 merge): integrator healed the cite windows
             "F-AV-REV-1 tail: {row}"
         );
         // Rev doc carries the verdict.

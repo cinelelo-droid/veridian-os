@@ -13966,9 +13966,9 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-audit-virtio |", /* Re-aim (w25-audit-virtio): this lane's ledger row admitted sorted */
         "| corr-w25-virtio |", /* Re-aim (corr-w25-virtio): corr ledger row admitted pair-adjacent to the audit row */
         "| rev-corr-virtio |", /* Re-aim (rev-corr-virtio): review ledger row admitted pair-adjacent to the corr row */
-        "| rev-audit-virtio |", /* Re-aim (rev-audit-virtio): this lane's ledger row admitted pair-adjacent to the rev-corr-virtio row */
         "| corr-cvrev |", /* Re-aim (corr-cvrev): corr ledger row admitted pair-adjacent to the review row */
         "| rev-corr-cvrev |", /* Re-aim (rev-corr-cvrev): review ledger row admitted pair-adjacent to the corr row */
+        "| rev-audit-virtio |", /* Re-aim (rev-audit-virtio): this lane's ledger row admitted after the complete audit-virtio heal chain; Re-aim (integrator, PR #871 merge): seated post-chain to keep every pair adjacency */
         "| w25-audit-virtio-dev |", /* Re-aim (w25-audit-virtio-dev): this lane's ledger row admitted sorted */
         "| corr-w25-mega2-rev |", /* Re-aim (corr-w25-mega2-rev): corr ledger row admitted pair-adjacent to the rev row */
         "| w25-blk-write-path |", /* Re-aim (w25-blk-write-path): this lane's ledger row admitted sorted */
