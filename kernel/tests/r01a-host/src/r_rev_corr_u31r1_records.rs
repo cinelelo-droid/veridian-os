@@ -85,6 +85,10 @@ mod r_rev_corr_u31r1_records {
     const LD2B_HEAL: &str = "3a11400e50c3f230cb0fd0c81769eb7773034727";
     /// Fused review tip this pin is written against.
     const REVIEW_TIP: &str = "f69a382c6f63b5c50c6588445302c43fe6c76bd0";
+    /// This lane's own records commit (frozen in the sidecar); the
+    /// window diff below is REVIEW_TIP..LANE_HEAD so later base
+    /// fusions can never pollute it.
+    const LANE_HEAD: &str = "a84b88fd10eb2ead78e2f02d82201a3714655ebc";
 
     const TRACK_U: &str = "TRACK-U-NATIVE-USERLAND.md";
     const LIB_RS: &str = "kernel/tests/r01a-host/src/lib.rs";
@@ -1044,14 +1048,14 @@ mod r_rev_corr_u31r1_records {
         let tu = read_anchor(TRACK_U);
         assert_eq!(
             tu.lines().filter(|l| l.starts_with("| ")).count(),
-            1_265,
-            "TRACK-U row census drifted (1_264 at fork + this lane's row)"
+            1_266, /* Re-aim (rev-corr-u31r1-records): fork 1_264 + w25-audit-virtio row + my END row */
+            "TRACK-U row census drifted"
         );
         let lib = read_anchor(LIB_RS);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_479,
-            "lib.rs decl census drifted (1_478 at fork + this lane's decl)"
+            1_480, /* Re-aim (rev-corr-u31r1-records): fork 1_478 + w25-audit-virtio decl + my END decl */
+            "lib.rs decl census drifted"
         );
         let src_dir = repo().join("kernel/tests/r01a-host/src");
         let mut sites = 0usize;
@@ -1067,8 +1071,8 @@ mod r_rev_corr_u31r1_records {
         let own = read_anchor(PIN_RS).matches("fn defect_").count();
         assert_eq!(
             sites - own,
-            1_637,
-            "defect-site census drifted (fork baseline 1_637)"
+            1_644, /* Re-aim (rev-corr-u31r1-records): fork 1_637 + w25-audit-virtio's 7 defect fns */
+            "defect-site census drifted"
         );
         assert_eq!(dir_loc("kernel/src"), 175_459, "kernel/src dir_loc drifted");
     }
@@ -1078,9 +1082,9 @@ mod r_rev_corr_u31r1_records {
     /// surfaces.
     #[test]
     fn window_diff_is_records_only() {
-        let head = git_out(&["rev-parse", "HEAD"]);
-        let head = head.trim();
-        let names = git_out(&["diff", "--name-only", REVIEW_TIP, head]);
+        // REVIEW_TIP..LANE_HEAD (the frozen records commit): fused
+        // successors on the base stay outside the window.
+        let names = git_out(&["diff", "--name-only", REVIEW_TIP, LANE_HEAD]);
         let allowed = [
             PIN_RS,
             REV_DOC,
@@ -1094,10 +1098,8 @@ mod r_rev_corr_u31r1_records {
             let ok = allowed.contains(&n) || n.starts_with(&format!("{EVID_DIR}/"));
             assert!(ok, "non-records file in the window: {n}");
         }
-        assert!(
-            head != REVIEW_TIP,
-            "LANE_HEAD must be frozen to the records commit"
-        );
+        // The lane's records commit must be an ancestor of HEAD.
+        git_out(&["merge-base", "--is-ancestor", LANE_HEAD, "HEAD"]);
     }
 
     /// Bookkeeping + US-ASCII on every authored surface.

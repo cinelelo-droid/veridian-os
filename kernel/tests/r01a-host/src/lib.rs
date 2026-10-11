@@ -11704,6 +11704,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_untyped_retype", /* Re-aim (w25-audit-untyped-retype): this lane's pin mod admitted sorted */
         "r_audit_userlandrt", /* Re-aim (audit-userland-rt): this lane's mod admitted sorted */
         "r_audit_vfssrv", /* Re-aim (audit-vfs-server): this lane's mod admitted sorted */
+        "r_audit_virtio", /* Re-aim (w25-audit-virtio): this lane's pin mod admitted sorted */
         "r_audit_virtio_dev", /* Re-aim (audit-virtio-dev): this lane's mod admitted sorted */
         "r_audit_vm_runloop", /* Re-aim (w25-audit-vm-runloop): this lane's pin mod admitted sorted */
         "r_audit_vmexit_dispatch", /* Re-aim (w25-audit-vmexit-dispatch): this lane's pin mod admitted sorted */
@@ -13945,6 +13946,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-audit-mega2 |", /* Re-aim (w25-audit-mega2): this lane's ledger row admitted sorted */
         "| corr-w25-audit-mega2 |", /* Re-aim (corr-w25-audit-mega2): corr ledger row admitted pair-adjacent to the audit row */
         "| w25-audit-mega2-rev |", /* Re-aim (rev-w25-audit-mega2): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-audit-virtio |", /* Re-aim (w25-audit-virtio): this lane's ledger row admitted sorted */
         "| w25-audit-virtio-dev |", /* Re-aim (w25-audit-virtio-dev): this lane's ledger row admitted sorted */
         "| corr-w25-mega2-rev |", /* Re-aim (corr-w25-mega2-rev): corr ledger row admitted pair-adjacent to the rev row */
         "| w25-blk-write-path |", /* Re-aim (w25-blk-write-path): this lane's ledger row admitted sorted */
@@ -31440,6 +31442,16 @@ pub mod r_rev_corr_sched_nits;
 // reader carries the successor_admits hatch.
 /* Re-aim (w25-audit-component): this lane's END decl */
 pub mod r_audit_component;
+
+// w25-audit-virtio: deep hostile static audit of kernel/src/virtio/
+// (15_354 loc, never deep-audited) -- driver/DMA-shared ring memory as
+// untrusted input; findings F-VIO-1..6 (1M/3m/2n) in AUDIT_FINDINGS.md;
+// doc docs/tracku/AUDIT_VIRTIO.md; evidence kernel/logs/w25-audit-virtio/;
+// sidecar kernel/logs/solo-integration/audit-virtio.cmd.txt; TRACK-U +1
+// END row | w25-audit-virtio |. Decl at END -- every prior END-reaching
+// reader carries the successor_admits hatch.
+/* Re-aim (w25-audit-virtio): this lane's END decl */
+pub mod r_audit_virtio;
 
 // Lane rev-corr-u31r1-records: RECORD-ONLY hostile re-verification of
 // the corr-w25-u31r1-records merge 056cfbf98 (PR #853; parents
