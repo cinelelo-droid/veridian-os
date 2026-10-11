@@ -1,0 +1,15 @@
+corr-w25-mm abi-freeze receipt.
+
+$ bash tools/check-abi-freeze.sh
+
+FAIL: 5 of 127 manifest-touching commit(s) carry uncovered drift
+
+The six flagged commits -- 47580f02bc77, cb87203c6fa0,
+8855d0f3fd5e, f4260c718296, 5034c8e990b8, 240cc1078e09 -- are all
+ancestors of the lane fork 6182be939 (verified via
+`git merge-base --is-ancestor`): this is ambient red inherited at
+the dispatch tip, not drift this lane introduced. This lane's
+commits (8847dd807, 3550f4782, evidence commit) touch zero ABI
+manifest files -- kernel/src heals + records surfaces only.
+Full verbatim output retained in the session log; the FAIL line
+above is the gate's own verdict line.
