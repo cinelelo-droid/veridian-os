@@ -12244,6 +12244,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_corr_u31r1_records", /* Re-aim (rev-corr-u31r1-records): corr-review pin mod admitted sorted */
         "r_rev_corr_vcpu_lifecycle_order", /* Re-aim (rev-corr-vcpu-lifecycle-order): corr-review pin mod admitted sorted */
         "r_rev_corr_vcpu_pending_relatch", /* Re-aim (rev-corr-vcpu-pending-relatch): corr-review pin mod admitted sorted */
+        "r_rev_corr_virtio", /* Re-aim (rev-corr-virtio): corr-review pin mod admitted sorted */
         "r_rev_corr_vmx_rip_order", /* Re-aim (rev-corr-vmx-rip-order): corr-review pin mod admitted sorted */
         "r_rev_corr_vmx_ws", /* Re-aim (rev-corr-vmx-ws): rev-of-corr pin mod admitted sorted */
         "r_rev_door3_1", /* Re-aim (rev-door-3-1): review pin file admitted sorted */
@@ -13955,6 +13956,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-audit-mega2-rev |", /* Re-aim (rev-w25-audit-mega2): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-audit-virtio |", /* Re-aim (w25-audit-virtio): this lane's ledger row admitted sorted */
         "| corr-w25-virtio |", /* Re-aim (corr-w25-virtio): corr ledger row admitted pair-adjacent to the audit row */
+        "| rev-corr-virtio |", /* Re-aim (rev-corr-virtio): review ledger row admitted pair-adjacent to the corr row */
         "| w25-audit-virtio-dev |", /* Re-aim (w25-audit-virtio-dev): this lane's ledger row admitted sorted */
         "| corr-w25-mega2-rev |", /* Re-aim (corr-w25-mega2-rev): corr ledger row admitted pair-adjacent to the rev row */
         "| w25-blk-write-path |", /* Re-aim (w25-blk-write-path): this lane's ledger row admitted sorted */
@@ -31540,3 +31542,13 @@ pub mod r_rev_audit_component;
 // successor_admits hatch.
 /* Re-aim (corr-w25-acrev): this lane's END decl */
 pub mod r_corr_w25_acrev;
+// rev-corr-virtio: hostile records-only re-verification of the
+// corr-w25-virtio merge 92e985dd4 (PR #862) at fused tip eb0ea6805
+// -- finding F-CV-REV-1 (1n) in AUDIT_FINDINGS.md; doc
+// docs/tracku/reviews/rev-corr-virtio.md; evidence
+// kernel/logs/rev-corr-virtio/; sidecar
+// kernel/logs/solo-integration/rev-corr-virtio.cmd.txt; TRACK-U
+// +1 END row | rev-corr-virtio |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (rev-corr-virtio): this lane's END decl */
+pub mod r_rev_corr_virtio;

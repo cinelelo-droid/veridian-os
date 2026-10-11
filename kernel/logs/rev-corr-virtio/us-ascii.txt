@@ -1,0 +1,18 @@
+# rev-corr-virtio US-ASCII receipts
+
+Non-ASCII byte counts on this lane's authored files (all 0):
+  docs/tracku/reviews/rev-corr-virtio.md   0
+  kernel/tests/r01a-host/src/r_rev_corr_virtio.rs   0
+  kernel/logs/rev-corr-virtio/union.txt    0
+  kernel/logs/rev-corr-virtio/census.txt   0
+  kernel/logs/rev-corr-virtio/heals.txt    0
+  kernel/logs/rev-corr-virtio/suite.log    0
+  kernel/logs/rev-corr-virtio/markers.txt  0
+  kernel/logs/rev-corr-virtio/us-ascii.txt 0
+  kernel/logs/rev-corr-virtio/abi-freeze.txt 0
+  kernel/logs/rev-corr-virtio/fmt.txt      0
+  kernel/logs/solo-integration/rev-corr-virtio.cmd.txt 0
+
+Added-line ASCII on the paired-side surfaces (TRACK-U row, lib.rs
+seats, .gitignore block, AUDIT_FINDINGS section): 0 non-ASCII +lines
+(pre-existing non-ASCII on sibling lines untouched).
