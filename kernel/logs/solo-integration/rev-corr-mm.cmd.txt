@@ -1,0 +1,21 @@
+TIMESTAMP: 2026-10-11T19:55:00Z
+RUNNER: devin (rev-corr-mm)
+BRANCH: rev/corr-mm
+MERGE_UNDER_REVIEW: 505584e2c2c5e2beceb0bb47cbd64a98a6162db3 (PR #884 corr-w25-mm)
+PARENTS: 17eb2f7e7 (integration tip) + e8f08ab62 (corr lane tip)
+MERGE_BASE: 6182be939 (w25-audit-mm merge, PR #882 -- lane's pinned fork, ancestor of P1)
+VERDICT: SOUND -- 0c/0M/0m/2n
+SCOPE: records-only; zero kernel/src/** edits in the lane window
+FINDINGS:
+  F-CMR-REV-1 | n | stray ====== col-0 remnants .gitignore:4126 + AUDIT_FINDINGS.md:992 (born at merge 17eb2f7e7 / PR #883 union; carried verbatim; inert) | fix lane pending | OPEN
+  F-CMR-REV-2 | n | TRACK-U | corr-w25-mm | row claims "9 tests" vs 8 real #[test] fns (13/13 = 8 own + 5 substring-matched r_corr_w25_mmap_fault) | fix lane pending | OPEN
+PAIRED: w25-audit-mm (audit) <- corr-w25-mm (corrective) <- rev-corr-mm (this re-verify)
+GATES (verbatim tails):
+  cargo test --lib r_corr_w25_mm : 13/13 (8 own + 5 substring-matched r_corr_w25_mmap_fault)
+  cargo test --lib r_audit_mm    : 14/14 (defect_mm1..5 all green via real literals)
+  cargo check -p veridian-kernel --target x86_64-unknown-none : exit 0
+  tools/check-abi-freeze.sh : PASS at merge 505584e2c
+  cargo test --lib r_rev_corr_mm : 17 green + 2 expected-red armed defect_n_cmrr*
+  rustfmt --edition 2021 own pin only : clean
+  marker scan : zero added col-0 markers in merge diff; git diff --check clean outside kernel/logs verbatim receipts
+  US-ASCII : authored files whole-file ASCII; lane-added lines ASCII
