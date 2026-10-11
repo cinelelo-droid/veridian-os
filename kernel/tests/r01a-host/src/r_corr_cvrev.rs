@@ -279,6 +279,7 @@ mod tests {
                         && !l.contains("F-CV-REV-1 row:")
                         && !l.contains("census drifted")
                         && !l.contains("row mutated")
+                        && !l.contains("total loc")
                 })
                 .collect::<Vec<_>>()
                 .join("\n")
@@ -431,7 +432,7 @@ mod tests {
             .filter(|l| l.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 1_277, /* Re-aim (corr-cvrev): 1_273 +1 own END row; Re-aim (integrator, PR #869 merge): +1 rev-corr-cvrev END row; Re-aim (integrator, PR #870 merge): +1 w25-audit-platform END row; Re-aim (integrator, PR #871 merge): +1 rev-audit-virtio END row */
+            rows, 1_278, /* Re-aim (corr-cvrev): 1_273 +1 own END row; Re-aim (integrator, PR #869 merge): +1 rev-corr-cvrev END row; Re-aim (integrator, PR #870 merge): +1 w25-audit-platform END row; Re-aim (integrator, PR #871 merge): +1 rev-audit-virtio END row; Re-aim (integrator, PR #872 merge): +1 corr-w25-platform END row */
             "TRACK-U row census drifted"
         );
         let decls = read_anchor(LIB_RS)
@@ -439,7 +440,7 @@ mod tests {
             .filter(|l| l.starts_with("pub mod "))
             .count();
         assert_eq!(
-            decls, 1_491, /* Re-aim (corr-cvrev): 1_487 +1 own END decl; Re-aim (integrator, PR #869 merge): +1 r_rev_corr_cvrev decl; Re-aim (integrator, PR #870 merge): +1 r_audit_platform decl; Re-aim (integrator, PR #871 merge): +1 r_rev_audit_virtio decl */
+            decls, 1_492, /* Re-aim (corr-cvrev): 1_487 +1 own END decl; Re-aim (integrator, PR #869 merge): +1 r_rev_corr_cvrev decl; Re-aim (integrator, PR #870 merge): +1 r_audit_platform decl; Re-aim (integrator, PR #871 merge): +1 r_rev_audit_virtio decl; Re-aim (integrator, PR #872 merge): +1 r_corr_w25_platform decl */
             "lib.rs decl census drifted"
         );
         let needle = ["fn ", "defect_"].concat();
@@ -460,7 +461,7 @@ mod tests {
             1_682 + mine, /* Re-aim (corr-cvrev): fork count, own pin adds 0; Re-aim (integrator, PR #870 merge): +5 r_audit_platform defect sites; Re-aim (integrator, PR #871 merge): +1 defect_n_avrev1 */
             "defect-site census drifted"
         );
-        assert_eq!(dir_loc("kernel/src"), 175_763, "kernel/src dir_loc drifted");
+        assert_eq!(dir_loc("kernel/src"), 175_826, "kernel/src dir_loc drifted"); /* Re-aim (integrator, PR #872 merge): +62 platform heals */
         assert_eq!(
             dir_loc("kernel/src/arch"),
             21_661,
