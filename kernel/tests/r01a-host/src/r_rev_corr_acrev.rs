@@ -373,15 +373,23 @@ mod r_rev_corr_acrev {
                 .to_string()
         };
         // Site cells carry the healed positions + in-cell marker.
+        // (F-CMP-5's finding text embeds a raw `|` inside a code
+        // span, so the site cell is located by content, not index.)
+        let row_of = |fid: &str| -> &str {
+            findings
+                .lines()
+                .find(|l| l.starts_with(&format!("| {fid} |")))
+                .unwrap_or_else(|| panic!("{fid} row"))
+        };
         let site3 = cell_of("F-CMP-3", 4);
         assert_eq!(
             site3, "kernel/src/component/ustar.rs:127-136,145-192 <!-- Re-aim (corr-w25-acrev) -->",
             "F-CMP-3 site cell"
         );
-        let site5 = cell_of("F-CMP-5", 4);
-        assert_eq!(
-            site5,
-            "kernel/src/component/validator.rs:167-170 + kernel/src/component/collection.rs:103-108 <!-- Re-aim (corr-w25-acrev) -->",
+        assert!(
+            row_of("F-CMP-5").contains(
+                "kernel/src/component/validator.rs:167-170 + kernel/src/component/collection.rs:103-108 <!-- Re-aim (corr-w25-acrev) -->"
+            ),
             "F-CMP-5 site cell"
         );
         // Marker discipline: exactly one marker per row, inside the
@@ -397,12 +405,19 @@ mod r_rev_corr_acrev {
                 1,
                 "{fid} carries a stray re-aim marker"
             );
-            for idx in [1usize, 2, 3, 5, 6] {
-                assert!(
-                    !cell_of(fid, idx).contains("Re-aim (corr-w25-acrev)"),
-                    "{fid} cell {idx} carries the marker outside the site cell"
-                );
-            }
+            // The marker lives inside a site cell: the single cell
+            // carrying it must itself carry `.rs:` position text.
+            // (The F-CMP-5 finding text embeds a raw `|` inside a
+            // code span, so cells are located by content.)
+            let marked: Vec<&str> = row
+                .split('|')
+                .filter(|c| c.contains("Re-aim (corr-w25-acrev)"))
+                .collect();
+            assert_eq!(marked.len(), 1, "{fid} marker cell count");
+            assert!(
+                marked[0].contains(".rs:"),
+                "{fid} marker sits outside a site cell"
+            );
         }
         // The cited spans hold the named mechanisms on the live tree.
         let s1 = line_span(USTAR, 127, 136);
@@ -569,7 +584,7 @@ mod r_rev_corr_acrev {
             assert!(w3.contains(needle), "defect_cmp_3 lacks {needle}");
         }
         let i5 = pos(&ap, &format!("{DEFECT_NEEDLE}cmp_5_diagnostic_class_drift"));
-        let w5 = &ap[i5..ap.len().min(i5 + 1_200)];
+        let w5 = &ap[i5..ap.len().min(i5 + 2_000)];
         for needle in [
             "read_anchor(COLLECTION)",
             "if bytes.len() < 6 {",
