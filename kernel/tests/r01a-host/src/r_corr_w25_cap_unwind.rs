@@ -58,7 +58,7 @@ mod tests {
     /// Integration tip the live scope arm measures from (advanced past
     /// BASE by foreign merges -- re-aimed at each union; BASE/CONTENT_HEAD
     /// stay the frozen historical window).
-    const CURRENT_TIP: &str = "b459db3e6f099d5ac88fd34e124af0ee7e73dd57";
+    const CURRENT_TIP: &str = "c65a3bfff7265283d65d4d2fdf69696f2b5d10af";
 
     /// Comment-stripped code: `//` line comments removed line-wise so
     /// prose can never satisfy a needle.
@@ -291,9 +291,9 @@ mod tests {
             }
             count
         };
-        assert_eq!(rows, 1_276, "TRACK-U rows drifted");
-        assert_eq!(decls, 1_523, "lib decls drifted");
-        assert_eq!(sites, 1_677, "defect sites drifted");
+        assert_eq!(rows, 1_277, "TRACK-U rows drifted");
+        assert_eq!(decls, 1_524, "lib decls drifted");
+        assert_eq!(sites, 1_682, "defect sites drifted");
     }
 }
 
