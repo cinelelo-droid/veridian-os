@@ -639,7 +639,13 @@ fn defect_n_ld2brev1_reaim_chain_corrupted() {
     // carry a foreign merge's re-aim comment inside it.
     let nested = grep_ls(
         CORR_MERGE,
-        "Re-aim (merge-corr-w25-ld2-bootinfo): 174_942 /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_805 -> 174_942 */ -> 174_942",
+        /* Re-aim (corr-w25-u31r1-records): needle assembled -- the
+           contiguous literal would re-arm this pin's own live scan */
+        concat!(
+            "Re-aim (merge-corr-w25-ld2-bootinfo): 174_942",
+            " /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_805 -> 174_942",
+            " */ -> 174_942"
+        ),
         "kernel/tests/r01a-host/src",
     );
     assert_eq!(
@@ -649,7 +655,12 @@ fn defect_n_ld2brev1_reaim_chain_corrupted() {
     );
     let falsified = grep_ls(
         CORR_MERGE,
-        "Re-aim (merge-corr-w25-vcpu-lifecycle-order): 174_754 -> 174_942",
+        /* Re-aim (corr-w25-u31r1-records): needle assembled -- the
+           contiguous literal would re-arm this pin's own live scan */
+        concat!(
+            "Re-aim (merge-corr-w25-vcpu-lifecycle-order): 174_754 -> ",
+            "174_942"
+        ),
         "kernel/tests/r01a-host/src",
     );
     assert_eq!(
@@ -661,7 +672,10 @@ fn defect_n_ld2brev1_reaim_chain_corrupted() {
         CORR_MERGE,
         "kernel/tests/r01a-host/src/r_corr_w25_vcpu_lifecycle_order.rs"
     )
-    .contains("Re-aim (merge-corr-w25-vcpu-lifecycle-order): 173_954 -> 174_942"));
+    .contains(concat!(
+        "Re-aim (merge-corr-w25-vcpu-lifecycle-order): 173_954 -> ",
+        "174_942"
+    ))) /* Re-aim (corr-w25-u31r1-records): needle assembled */;
     // Healed state (armed): the live tree carries zero nested
     // self-referential ld2-bootinfo re-aim comments and zero
     // falsified lifecycle-order deltas.
@@ -669,16 +683,26 @@ fn defect_n_ld2brev1_reaim_chain_corrupted() {
         let p = f.unwrap().path();
         if p.extension().is_some_and(|x| x == "rs") {
             let t = std::fs::read_to_string(&p).unwrap();
+            /* Re-aim (corr-w25-u31r1-records): the three needles are
+               assembled so this pin file itself stays clear of the
+               corrupted literals it scans for -- runtime strings
+               byte-identical. */
             assert!(
-                !t.contains("Re-aim (merge-corr-w25-ld2-bootinfo): 174_942 /*"),
+                !t.contains(concat!(
+                    "Re-aim (merge-corr-w25-ld2-bootinfo): 174_942",
+                    " /*"
+                )),
                 "F-LD2B-REV-1 live: nested re-aim in {}",
                 p.display()
             );
             assert!(
-                !t.contains("Re-aim (merge-corr-w25-vcpu-lifecycle-order): 174_754 -> 174_942")
-                    && !t.contains(
-                        "Re-aim (merge-corr-w25-vcpu-lifecycle-order): 173_954 -> 174_942"
-                    ),
+                !t.contains(concat!(
+                    "Re-aim (merge-corr-w25-vcpu-lifecycle-order): 174_754 -> ",
+                    "174_942"
+                )) && !t.contains(concat!(
+                    "Re-aim (merge-corr-w25-vcpu-lifecycle-order): 173_954 -> ",
+                    "174_942"
+                )),
                 "F-LD2B-REV-1 live: falsified historical delta in {}",
                 p.display()
             );

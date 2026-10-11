@@ -1,0 +1,19 @@
+=== marker scan over merge diff + reviewed blobs ===
+diff merge-base->merge marker lines:
+8
+tip authored markers in reviewed surfaces:
+kernel/src/loader/elf.rs: 0
+kernel/src/main.rs: 0
+kernel/src/component/consumer.rs: 0
+kernel/src/component/ustar.rs: 0
+docs/tracku/reviews/w25-audit-loader.md: 0
+docs/tracku/AUDIT_FINDINGS.md: 0
+TRACK-U-NATIVE-USERLAND.md: 0
+.gitignore: 0
+kernel/tests/r01a-host/src/lib.rs: 0
+=== AUTHORED conflict markers (marker at col0 of added/kept lines) ===
+added marker lines in merge diff:
+0
+(textual '>>>>>>>' mentions inside pin strings/doc lines are NOT authored markers; checked separately:
+8
+mentions incl. non-col0)

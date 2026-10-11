@@ -1,0 +1,22 @@
+## module gate: --lib r_audit_loader2 at lane head (full run in suite-module.txt)
+## expected: defect_ld2_1..5 GREEN; census_re_derived + lexical_spine ambient red (frozen pin-point re-aim class, integrator-owned)
+
+test r_audit_loader2::tests::added_files_ascii ... ok
+test r_audit_loader2::tests::audit_doc_exists_and_pins_sha ... ok
+test r_audit_loader2::tests::census_re_derived_at_pin_point ... FAILED
+test r_audit_loader2::tests::defect_ld2_1_initramfs_phys_no_provenance ... ok
+test r_audit_loader2::tests::defect_ld2_2_no_user_va_lower_bound ... ok
+test r_audit_loader2::tests::defect_ld2_3_spawn_bounds_trust_bootinfo ... ok
+test r_audit_loader2::tests::defect_ld2_4_registry_refusal_orphans_armed ... ok
+test r_audit_loader2::tests::defect_ld2_5_ustar_prefix_blind ... ok
+test r_audit_loader2::tests::defective_sites_verbatim_at_pin ... ok
+test r_audit_loader2::tests::findings_rows_present ... ok
+test r_audit_loader2::tests::honest_negatives_hold ... ok
+test r_audit_loader2::tests::lane_records_admitted ... ok
+test r_audit_loader2::tests::lexical_spine_recount ... FAILED
+test r_audit_loader2::tests::window_diff_is_records_only ... ok
+
+## paired base<->head sweep (suite-base.txt vs suite-head.txt)
+base-only.txt : defect_ld2_2 + defect_ld2_4 + defect_ld2_5 armed RED at base bed02437b, GREEN at head -- flips are heal-caused
+                (+2 ambient r05_vm_* flakes failing only at base)
+head-only.txt : ambient re-aim class only -- lexical_spine_recount + sibling/rev live-census + foreign window-scope pins invalidated by this lane's records delta (+1 row / +1 decl / +49 dir_loc net + append-only review addendum); zero failures attributable to the heals

@@ -1,0 +1,30 @@
+
+thread 'r_rev_corr_ld2_bootinfo::census_cells_live' (17944) panicked at src/r_rev_corr_ld2_bootinfo.rs:783:5:
+assertion `left == right` failed: TRACK-U row census drifted
+  left: 1259
+ right: 1256
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- r_rev_corr_ld2_bootinfo::rev_corr_bookkeeping_and_ascii stdout ----
+
+thread 'r_rev_corr_ld2_bootinfo::rev_corr_bookkeeping_and_ascii' (17976) panicked at src/r_rev_corr_ld2_bootinfo.rs:886:5:
+assertion `left == right` failed: rev-corr row must sit pair-adjacent after the corr row
+  left: "| corr-w25-ld2-residues |"
+ right: "| rev-corr-ld2-bootinfo |"
+
+---- r_rev_corr_ld2_bootinfo::review_doc_addendum_append_only stdout ----
+
+thread 'r_rev_corr_ld2_bootinfo::review_doc_addendum_append_only' (18000) panicked at src/r_rev_corr_ld2_bootinfo.rs:477:5:
+assertion `left == right` failed
+  left: 2
+ right: 1
+
+
+failures:
+    r_rev_corr_ld2_bootinfo::census_cells_live
+    r_rev_corr_ld2_bootinfo::rev_corr_bookkeeping_and_ascii
+    r_rev_corr_ld2_bootinfo::review_doc_addendum_append_only
+
+test result: FAILED. 11 passed; 3 failed; 0 ignored; 0 measured; 15419 filtered out; finished in 4.92s
+
+error: test failed, to rerun pass `--lib`

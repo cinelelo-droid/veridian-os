@@ -1052,7 +1052,7 @@ mod r_rev_corr_vmx_rip_order {
             "defect-site census drifted"
         );
         let loc = dir_loc(&repo_root().join("kernel/src"));
-        assert_eq!(loc, 174_942, /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_942 /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_805 -> 174_942 */ -> 174_942 */ "kernel/src loc census drifted");
+        assert_eq!(loc, 174_942, /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_805 -> 174_942 */ "kernel/src loc census drifted");
     }
 
     /// Zero production bytes changed: this lane's authored window
