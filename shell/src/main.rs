@@ -1955,13 +1955,13 @@ fn cmd_rm(con: u64, name: Option<&str>) {
 // exit arm; a cross-provider copy holds one epoch per provider (the
 // filereader shape — both providers' sessions coexist).
 
-/// `cp`/`mv` copy bound — the write provider's own per-file bound,
-/// verified in-repo: tmpfs's `TMPFS_FILE_CAP` = 64 KiB arena / 8 slots
-/// = 8192 (tmpfs/src/main.rs); the blk provider never accepts a write
-/// (ro), so tmpfs's bound is the copy bound. `STAT` reports the
-/// source's real length first and a source past the bound refuses
-/// BEFORE dst is created — never a silent truncated copy.
-const COPY_MAX_BYTES: u64 = 8192;
+/// `cp`/`mv` copy bound - U42's shared tmpfs arena limit.
+/// One file may use 64 KiB, competing with the other seven files
+/// for free 4 KiB pages. The blk provider still refuses writes.
+/// STAT reports the source's real length first; a source past the
+/// limit refuses BEFORE dst is created. A page shortage is typed
+/// no-space, with failed-copy cleanup preserving the source.
+const COPY_MAX_BYTES: u64 = 64 * 1024;
 /// `grep` pattern bound in bytes — the refusal is typed before any
 /// door is opened.
 const GREP_PAT_MAX: usize = 64;
@@ -3725,7 +3725,7 @@ const FIND_PAT_MAX: usize = 32;
 /// tmpfs's declared slot geometry for `df` — the wire exposes no
 /// capacity op, so `df` reports the provider's own in-repo constants
 /// (tmpfs/src/main.rs: `TMPFS_MAX_FILES`=8, `TMPFS_ARENA_BYTES`=
-/// 64KiB — the `mounts` line's "64KiB, 8x8KiB" source) and marks the
+/// 64KiB - U42 shares 4KiB pages across these eight files) and marks the
 /// blk provider's capacity not-applicable (ro image).
 const DF_TMPFS_SLOTS: u64 = 8;
 /// The tmpfs arena in bytes — `TMPFS_ARENA_BYTES` verbatim.
@@ -13923,7 +13923,7 @@ fn cmd_mounts(con: u64) {
     if t != u64::MAX {
         if vfs_hello(t) {
             vfs_bye(t, None);
-            con_line(con, "registered - RAM arena rw (64KiB, 8x8KiB)");
+            con_line(con, "registered - RAM arena rw (64KiB, 8 files, shared 4KiB pages)");
         } else {
             con_line(con, "registered, epoch busy");
         }

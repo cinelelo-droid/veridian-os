@@ -209,8 +209,8 @@ def diagnose(path):
     return result
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+def main(*, build_image=build, drive=exercise, lane="U41", description=None, validate_image=None):
+    parser = argparse.ArgumentParser(description=description or __doc__)
     parser.add_argument("--run-root", required=True)
     parser.add_argument("--target-dir", default=os.environ.get("CARGO_TARGET_DIR", str(ROOT / "target")))
     parser.add_argument("--qemu", default="qemu-system-x86_64")
@@ -228,17 +228,19 @@ def main():
     run = Path(args.run_root).resolve()
     run.mkdir(parents=True, exist_ok=True)
     if not args.skip_build:
-        build(args, run)
+        build_image(args, run)
     if args.build_only:
-        print(f"U41 image built: {run}", flush=True)
+        print(f"{lane} image built: {run}", flush=True)
         return
     image = json.loads((run / "image.json").read_text())
+    if validate_image is not None:
+        validate_image(image, run)
     for path, expected in image["sha256"].items():
         if hashlib.sha256((run / path).read_bytes()).hexdigest() != expected:
             raise ValueError(f"staged image drift: {path}")
     for path, expected in image["source_sha256"].items():
         if hashlib.sha256((ROOT / path).read_bytes()).hexdigest() != expected:
-            raise ValueError(f"U41 source changed since image build: {path}")
+            raise ValueError(f"{lane} source changed since image build: {path}")
     sock_path = run / "com1.sock"
     if sock_path.exists():
         raise ValueError(f"serial socket already exists: {sock_path}")
@@ -269,7 +271,7 @@ def main():
             sock.sendall(b"\n")  # observed console WRITE means the RX service is armed
             session.expect(b"veridian> ", 0, args.timeout)
             report["commands"] = []
-            exercise(session, report["commands"])
+            drive(session, report["commands"])
             report["verdict"] = "PASS"
     except Exception as error:
         report["error"] = f"{type(error).__name__}: {error}"
@@ -287,7 +289,7 @@ def main():
                 process.wait()
         report["qemu_returncode"] = None if process is None else process.returncode
         (run / "session.json").write_text(json.dumps(report, indent=2) + "\n")
-    print(f"U41 native TCG session PASS: {run}", flush=True)
+    print(f"{lane} native TCG session PASS: {run}", flush=True)
 
 
 if __name__ == "__main__":

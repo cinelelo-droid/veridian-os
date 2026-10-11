@@ -4254,3 +4254,6 @@ kernel/logs/w13-virtio-rng/**/target/
 
 # U41 native process-control build/host/TCG bound evidence.
 !kernel/logs/u41/**/*.log
+
+# U42 elastic native RAM filesystem evidence.
+!kernel/logs/u42/**/*.log

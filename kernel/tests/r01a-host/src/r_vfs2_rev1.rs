@@ -252,7 +252,7 @@ mod tests {
         // creation (the refused write-side censor A-VFS2-2).
         for needle in [
             "letmutdata=[0u8;40];",
-            "arena[tf.fileasusize][tf.cursorasusize..(tf.cursor+len)asusize]",
+            "arena.write(tf.fileasusize,tf.cursorasusize,&data[..lenasusize],)",
             "file.len=core::cmp::max(file.len,tf.cursor+len);",
         ] {
             assert!(tmp.contains(needle), "tmpfs WRITE arm changed — {needle}");
@@ -1091,3 +1091,6 @@ mod tests {
 // Re-aim (rev class-rrc-rev-c)
 // Re-aim (a-class-rrc-rev-corr)
 // Re-aim (u35)
+
+// Re-aim (u42): WRITE stores through the actual shared-page arena;
+// the 40-byte payload and serve-time wire-length posture stay pinned.

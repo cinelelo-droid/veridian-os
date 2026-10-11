@@ -15,6 +15,9 @@ what it is and who it's for.
 - [tracku/U41_PROCESS_CONTROL.md](tracku/U41_PROCESS_CONTROL.md) -
   native background jobs, bounded wait/timeout, sleep and scheduler
   uptime, with the implementation's measured validation boundary.
+- [tracku/U42_ELASTIC_TMPFS.md](tracku/U42_ELASTIC_TMPFS.md) - native
+  RAM files sharing a bounded arena, large-file copy, typed no-space
+  and page reuse, with host/build evidence and the emulation boundary.
 - [PUBLICATION-1.md](PUBLICATION-1.md) — the 1.0 publication ledger:
   what the publication contains and what it does not claim. For readers
   of the release.

@@ -345,14 +345,17 @@ mod tests {
         for token in [
             "constTMPFS_ARENA_BYTES:usize=64*1024;",
             "constTMPFS_MAX_FILES:usize=8;",
-            "constTMPFS_FILE_CAP:usize=TMPFS_ARENA_BYTES/TMPFS_MAX_FILES;",
+            crate::current_value("tmpfs:file_cap"),
             "constTMPFS_WRITE_CAP:usize=D3_VFS_WRITE_DATA_WORDS*8;",
-            "[[u8;TMPFS_FILE_CAP];TMPFS_MAX_FILES]",
+            "staticmutARENA:storage::Arena=storage::Arena::new()",
         ] {
             assert!(src.contains(token), "tmpfs missing {token}");
         }
-        // The arithmetic the banner prints: 8 × 8KiB = 64KiB.
-        assert_eq!(8 * 8192, 64 * 1024);
+        // Re-aim (u42): sixteen shared 4KiB pages remain 64KiB.
+        assert_eq!(16 * 4096, 64 * 1024);
+        let storage = flat(&read_anchor("tmpfs/src/storage.rs"));
+        assert!(storage.contains("bytes:[u8;ARENA_BYTES]"));
+        assert!(storage.contains("returnErr(Error::NoSpace)"));
     }
 
     /// tmpfs serves the whole v2 surface: the typed refusals the TCG
@@ -423,3 +426,6 @@ mod tests {
         }
     }
 }
+
+// Re-aim (u42): unchanged 64KiB/eight-file budget now uses shared
+// pages; per-file limit is the whole arena, with typed no-space.

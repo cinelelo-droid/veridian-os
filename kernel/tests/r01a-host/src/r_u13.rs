@@ -150,7 +150,7 @@ mod tests {
     fn u13_bounds_declared_and_honest() {
         let shell = read_anchor(SHELL_MAIN);
         let f = flat(&shell);
-        assert!(f.contains("COPY_MAX_BYTES:u64=8192"));
+        assert!(f.contains("COPY_MAX_BYTES:u64=64*1024"));
         assert!(f.contains("GREP_PAT_MAX:usize=64"));
         assert!(f.contains("GREP_ROW_MAX:u32=16"));
         let tmpfs = read_anchor(TMPFS_MAIN);
@@ -158,13 +158,13 @@ mod tests {
         for tok in [
             "TMPFS_ARENA_BYTES:usize=64*1024",
             "TMPFS_MAX_FILES:usize=8",
-            "TMPFS_FILE_CAP:usize=TMPFS_ARENA_BYTES/TMPFS_MAX_FILES",
+            crate::current_value("tmpfs:file_cap"),
         ] {
             assert!(tf.contains(tok), "tmpfs bound anchor missing: {tok}");
         }
         assert_eq!(
-            64 * 1024 / 8,
-            8192,
+            64 * 1024,
+            65_536,
             "COPY_MAX_BYTES is TMPFS_FILE_CAP verbatim"
         );
     }
@@ -423,3 +423,6 @@ mod tests {
 }
 // Re-aim (u34)
 // Re-aim (u35)
+
+// Re-aim (u42): unchanged 64KiB/eight-file budget now uses shared
+// pages; per-file limit is the whole arena, with typed no-space.

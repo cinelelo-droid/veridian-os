@@ -144,7 +144,7 @@ mod tests {
         let i = tmp.find("D3_VFS_DELETE =>").unwrap();
         let body = &tmp[i..(i + 2000).min(tmp.len())];
         let fill = body
-            .find("arena[f][..files[f].len as usize].fill(0)")
+            .find("arena.release(f)")
             .unwrap();
         let free = body.find("files[f].used = false").unwrap();
         assert!(fill < free, "arena erase must precede slot release");
@@ -238,7 +238,7 @@ mod tests {
         // Re-aim (merge class3-r1-corr): CREATE-existing now scrubs the
         // resident extent before truncating (R-CLASS3-2 closed).
         assert!(
-            tail.contains("arena[f][..files[f].len as usize].fill(0)")
+            tail.contains("arena.release(f)")
                 && tail.contains("files[f].len = 0"),
             "CREATE-existing must scrub the live extent before truncating"
         );
@@ -333,3 +333,6 @@ mod tests {
         assert!(successor_admits("| class3-rev-1 |"));
     }
 }
+
+// Re-aim (u42): release delegates full-page scrubbing and ownership
+// return to the actual storage.rs arena before file metadata changes.
