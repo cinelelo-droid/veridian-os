@@ -9,7 +9,7 @@
 
 == own pin suite ==
 $ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-corr-mm CARGO_TARGET_DIR=/tmp/cargo-target-corr-mm cargo test --manifest-path /home/ubuntu/repos/veridian-os-corr-mm/kernel/tests/r01a-host/Cargo.toml --lib r_corr_w25_mm
--> kernel/logs/corr-w25-mm/suite.txt : 9/9 GREEN at lane head
+-> kernel/logs/corr-w25-mm/suite.txt : 8/8 GREEN at lane head
    (final run recorded post-evidence-commit).
 
 == audit pin (defect flips) ==
