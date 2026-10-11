@@ -31728,3 +31728,13 @@ pub mod r_audit_arch;
 // every prior END-reaching reader carries the successor_admits hatch.
 /* Re-aim (w25-audit-cap2): this lane's END decl */
 pub mod r_audit_cap2;
+// Lane corr-w25-cap-unwind: corrective leg healing F-SB2-5 -- the
+// three post-mint interrupt_msi_bind refusal arms now free the
+// vector only under the release_msi_route else (true frees; false
+// retains the stale route's vector fail-closed; residue log kept).
+// Production: kernel/src/cap/space.rs only.
+// Evidence: kernel/logs/corr-cap-unwind/ + sidecar
+// kernel/logs/solo-integration/corr-cap-unwind.cmd.txt; TRACK-U +1
+// END row | corr-w25-cap-unwind |.
+/* Re-aim (corr-w25-cap-unwind): this lane's END decl */
+pub mod r_corr_w25_cap_unwind;
