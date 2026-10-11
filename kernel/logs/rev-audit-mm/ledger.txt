@@ -1,0 +1,26 @@
+rev-audit-mm -- ledger receipts
+
+-- F-MM-1..5 rows standalone at this lane's head (each exactly once, | fix lane pending | OPEN |):
+987:| F-MM-1 | m | `PhysFrame::from_number` computes `n * PAGE_SIZE` unchecked: for `n > 2^52` the m
+988:| F-MM-2 | m | `VirtAddr::to_phys`/`PhysAddr::to_virt` add/subtract `DIRECT_MAP_OFFSET` unchecke
+989:| F-MM-3 | m | default-build `send_tlb_shootdown_ipi_apic` drops a wedged-ICR send via bare `ret
+990:| F-MM-4 | n | `unquarantine_tlb_cpu` sets ONLINE (:432) then clears QUARANTINED unconditionally
+991:| F-MM-5 | n | `PhysAddr::align_up`/`align_up_to` and `VirtAddr::align_up` add `self.0 + PAGE_SI
+
+count: 5
+
+-- glued-row scan (mid-line | F-ID | cells):
+0 glued rows
+-- section header heads own rows:
+983:### w25-audit-mm findings (hostile deep static audit of kernel/src/mm/ -- buddy allocator + coverage detector, address/frame primitives, VSpace/page-table machinery, vspace registry, usercopy door, TLB shootdown protocol; 8_199 loc at fork `c7c29dac9`; verdict 0c/0M/3m/2n)
+
+-- TRACK-U count at head:
+1289
+(fork 1_289 + this lane's END row = 1_290)
+
+-- ambient: F-MM rows at heal tip 505584e2c:
+| corr-w25-mm | MERGED |
+| corr-w25-mm | MERGED |
+| corr-w25-mm | MERGED |
+| corr-w25-mm | MERGED |
+| corr-w25-mm | MERGED |

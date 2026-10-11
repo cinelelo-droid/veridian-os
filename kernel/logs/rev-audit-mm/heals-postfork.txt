@@ -1,0 +1,30 @@
+rev-audit-mm -- heals byte-real at post-fork tip 505584e2c2c5e2beceb0bb47cbd64a98a6162db3 (PR #884 corr-w25-mm)
+
+-- pre-heal needles absent at heal tip (all 0):
+  n \* PAGE_SIZE: 0
+  self.0 - DIRECT_MAP_OFFSET: 0
+  self.0 + DIRECT_MAP_OFFSET: 0
+  self.0 + PAGE_SIZE - 1: 0
+  self.0 + align - 1: 0
+
+-- healed literals present at heal tip:
+61:        let start = match n.checked_mul(PAGE_SIZE) {
+137:        match self.0.checked_add(DIRECT_MAP_OFFSET) {
+332:        match self.0.checked_sub(DIRECT_MAP_OFFSET) {
+321:                return Err(TlbShootdownError::UnsupportedCpu);
+544:unsafe fn send_tlb_shootdown_ipi_apic(apic_id: u8) -> Result<(), TlbShootdownError> {
+562:                return Err(TlbShootdownError::UnsupportedCpu);
+591:pub unsafe fn send_tlb_shootdown_ipi(apic_id: u8) -> Result<(), TlbShootdownError> {
+        return false;
+    }
+    QUARANTINED_TLB_CPUS.fetch_and(!bit, Ordering::AcqRel);
+    if ONLINE_TLB_CPUS.load(Ordering::Acquire) & bit == 0 {
+        QUARANTINED_TLB_CPUS.fetch_or(bit, Ordering::AcqRel);
+        return false;
+    }
+    true
+}
+
+90:        match self.0.checked_add(PAGE_SIZE - 1) {
+106:        match self.0.checked_add(align - 1) {
+278:        match self.0.checked_add(PAGE_SIZE - 1) {

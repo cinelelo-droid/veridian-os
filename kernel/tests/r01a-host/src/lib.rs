@@ -11703,6 +11703,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_registry2", /* Re-aim (audit-registry-2): this lane's mod admitted sorted */
         "r_audit_sched", /* Re-aim (w25-audit-sched): this lane's pin mod admitted sorted */
         "r_audit_sched_smp_timer", /* Re-aim (w25-audit-sched-smp-timer): this lane's pin mod admitted sorted */
+        "r_audit_shared", /* Re-aim (w25-audit-shared): this lane's pin mod admitted sorted */
         "r_audit_shellsurf", /* Re-aim (audit-shell-surface): this lane's mod admitted sorted */
         "r_audit_space_doors", /* Re-aim (w25-audit-space-doors): this lane's pin mod admitted sorted */
         "r_audit_tlb_liveness", /* Re-aim (w25-audit-tlb-liveness): this lane's pin mod admitted sorted */
@@ -12234,6 +12235,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_audit_cap2", /* Re-aim (rev-audit-cap2): rev-of-audit pin mod admitted sorted */
         "r_rev_audit_component", /* Re-aim (rev-audit-component): rev-of-audit pin mod admitted sorted */
         "r_rev_audit_ipc_threads", /* Re-aim (rev-audit-ipc-threads): rev-of-audit pin mod admitted sorted */
+        "r_rev_audit_mm", /* Re-aim (rev-audit-mm): rev-of-audit pin mod admitted sorted */
         "r_rev_audit_platform", /* Re-aim (rev-audit-platform): rev-of-audit pin mod admitted sorted */
         "r_rev_audit_sched", /* Re-aim (rev-audit-sched): rev-of-audit pin mod admitted sorted */
         "r_rev_audit_virtio", /* Re-aim (rev-audit-virtio): rev-of-audit pin mod admitted sorted */
@@ -13987,12 +13989,14 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-audit-mega2 |", /* Re-aim (corr-w25-audit-mega2): corr ledger row admitted pair-adjacent to the audit row */
         "| w25-audit-mega2-rev |", /* Re-aim (rev-w25-audit-mega2): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-audit-mm |", /* Re-aim (w25-audit-mm): this lane's ledger row admitted sorted */
+        "| rev-audit-mm |", /* Re-aim (rev-audit-mm): review ledger row admitted pair-adjacent to the audit row (post-chain; corr-w25-mm landed post-fork) */
         "| corr-w25-mm |", /* Re-aim (corr-w25-mm): corr ledger row admitted pair-adjacent to the audit row */
         "| rev-corr-mm |", /* Re-aim (rev-corr-mm): review ledger row admitted pair-adjacent to the corr row */
         "| w25-audit-platform |", /* Re-aim (w25-audit-platform): this lane's ledger row admitted sorted */
         "| corr-w25-platform |", /* Re-aim (corr-w25-platform): corr ledger row admitted pair-adjacent to the audit row */
         "| rev-audit-platform |", /* Re-aim (rev-audit-platform): rev-of-audit ledger row admitted pair-adjacent to the audit row */
         "| rev-corr-platform |", /* Re-aim (rev-corr-platform): review ledger row admitted pair-adjacent to the corr row */
+        "| w25-audit-shared |", /* Re-aim (w25-audit-shared): this lane's ledger row admitted sorted */
         "| w25-audit-virtio |", /* Re-aim (w25-audit-virtio): this lane's ledger row admitted sorted */
         "| corr-w25-virtio |", /* Re-aim (corr-w25-virtio): corr ledger row admitted pair-adjacent to the audit row */
         "| rev-corr-virtio |", /* Re-aim (rev-corr-virtio): review ledger row admitted pair-adjacent to the corr row */
@@ -31851,6 +31855,14 @@ pub mod r_rev_audit_cap2;
 // every prior END-reaching reader carries the successor_admits hatch.
 /* Re-aim (w25-audit-mm): this lane's END decl */
 pub mod r_audit_mm;
+// LANE w25-audit-shared -- hostile deep static audit of shared/src/
+// (20 files / 10_610 loc) minting F-SHR-1..5 (0c/0M/2m/3n): records
+// docs/tracku/AUDIT_SHARED.md + kernel/logs/w25-audit-shared/; sidecar
+// kernel/logs/solo-integration/w25-audit-shared.cmd.txt; TRACK-U
+// +1 END row | w25-audit-shared | seated sorted in ROWS. Decl at END --
+// every prior END-reaching reader carries the successor_admits hatch.
+/* Re-aim (w25-audit-shared): this lane's END decl */
+pub mod r_audit_shared;
 // rev-corr-cap2: RECORDS-ONLY hostile re-verification of the
 // corr-w25-cap2 merge 1f154357b (PR #879; parents 21b33d7a9 +
 // e0b0fc662, merge-base 36f352764) at fused tip c7c29dac9
@@ -31901,6 +31913,21 @@ pub mod r_corr_w25_mm;
 // successor_admits hatch.
 /* Re-aim (rev-corr-mm): this lane's END decl */
 pub mod r_rev_corr_mm;
+// Lane rev-audit-mm: RECORDS-ONLY hostile re-verification of the
+// w25-audit-mm merge 6182be939 (PR #882; parents c7c29dac9 +
+// bf22f25da, merge-base c7c29dac9 == P1 exactly -- degenerate
+// union, merge tree byte-identical to P2) at fused tip 17eb2f7e7
+// (post-#883; corr-w25-mm landed post-fork at 505584e2c, heals
+// disclosed ambiently). Verdict SOUND -- 0c/0M/0m/0n. Doc
+// docs/tracku/reviews/rev-audit-mm.md; evidence
+// kernel/logs/rev-audit-mm/; sidecar
+// kernel/logs/solo-integration/rev-audit-mm.cmd.txt; TRACK-U
+// +1 END row | rev-audit-mm | seated post-chain (the mm chain's
+// only member at this fork is the audit row). Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (rev-audit-mm): this lane's END decl */
+pub mod r_rev_audit_mm;
 
 // w25-audit-iommu2 -- record-only hostile deep static audit of
 // kernel/src/iommu/ (second pass; 14 files / 9_454 loc) at
