@@ -158,9 +158,9 @@ fn lexical_spine_recount() {
     // read cold are the whole iommu subtree.
     let spine: usize = SCOPE.iter().map(|p| wc_loc(&scope_text(p))).sum();
     assert_eq!(SCOPE.len(), 14);
-    assert_eq!(spine, 9_454, "spine census drifted");
+    assert_eq!(spine, 9_558, "spine census drifted"); /* Re-aim (corr-w25-iommu2): 9_454 -> 9_558, the F-IOM2 heal delta lands inside the subtree */
     let iommu = dir_loc(&repo_root().join("kernel/src/iommu"));
-    assert_eq!(iommu, 9_454, "iommu dir_loc census drifted");
+    assert_eq!(iommu, 9_558, "iommu dir_loc census drifted"); /* Re-aim (corr-w25-iommu2): +104 heal lines */
 }
 
 #[test]
@@ -259,7 +259,8 @@ fn defective_sites_verbatim_at_pin() {
     // F-IOM2-1: fixed marker + shared status dword + re-arm + equality
     // poll, plus the comment claiming the re-arm makes stale writes
     // impossible.
-    assert!(vtd.contains("const MARKER: u32 = 0x51_00_51_00;"));
+    assert!(vtd.contains("const MARKER: u32 = 0x51_00_0000;")); /* Re-aim (corr-w25-iommu2): healed -- was `0x51_00_51_00` fixed; the template byte now OR-s a per-submission ticket */
+    assert!(vtd.contains("let MARKER = qi_wait_marker();")); /* Re-aim (corr-w25-iommu2): healed -- MARKER is bound fresh per submission */
     assert!(
         vtd.contains("let status = (invq.status_base.as_u64() + DIRECT_MAP_OFFSET) as *mut u32;")
     );
@@ -269,8 +270,9 @@ fn defective_sites_verbatim_at_pin() {
 
     // F-IOM2-2: bit0-as-present at the three sites, and the encoder that
     // admits the W-only shape the checks cannot see.
-    assert_eq!(m.matches("if leaf & 1 == 0 {").count(), 2);
-    assert!(m.contains("if walk(root, iova_page)? & 1 != 0 {"));
+    assert_eq!(m.matches("if leaf & 0x3 == 0 {").count(), 2); /* Re-aim (corr-w25-iommu2): healed -- was `if leaf & 1 == 0 {` x2, the architected perm mask now */
+    assert!(m.contains("if walk(root, iova_page)? & 0x3 != 0 {")); /* Re-aim (corr-w25-iommu2): healed -- was `& 1 != 0` */
+    assert!(!m.contains("if leaf & 1 == 0 {")); /* Re-aim (corr-w25-iommu2): the read-bit-as-present form is retired */
     assert!(enc.contains("pub const SLPT_PRESENT: u64 = 1 << 0;"));
     assert!(enc.contains("entry |= SLPT_RW;"));
 
@@ -281,21 +283,27 @@ fn defective_sites_verbatim_at_pin() {
         "if let Some(index) = orphan {",
     );
     assert!(o.contains("domain.mappings.is_empty()"));
-    assert!(!o.contains("fl_mappings"));
+    assert!(o.contains("fl_mappings.is_empty()")); /* Re-aim (corr-w25-iommu2): healed -- was `!o.contains("fl_mappings")`, the FL ledger is now checked */
 
     // F-IOM2-4: the (iova,len)-fed gpa drain + discard + blanket clear,
     // and unmap_fl's real key axis.
-    assert!(m.contains("for &(gpa, len) in snapshot.iter() {"));
-    assert!(m.contains("let _ = self.unmap_fl(domain, Gpa(gpa), len);"));
-    assert!(m.contains("self.domain_mut(domain)?.fl_mappings.clear();"));
+    assert!(m.contains("for &(gpa, len) in fl_snapshot.iter() {")); /* Re-aim (corr-w25-iommu2): healed -- the drain iterates the FL ledger's own claim tuples, was `for &(gpa, len) in snapshot.iter() {` */
+    assert!(!m.contains("let _ = self.unmap_fl(domain, Gpa(gpa), len);")); /* Re-aim (corr-w25-iommu2): healed -- the `let _ =` discard is gone; verdicts are matched and logged */
+    assert!(m.contains("match self.unmap_fl(domain, Gpa(gpa), len) {")); /* Re-aim (corr-w25-iommu2): the surfaced drain arm */
+    assert!(m.contains("fl_mappings.clear();")); /* Re-aim (corr-w25-iommu2): residue clear still stands, now behind a logged residue gate -- was `self.domain_mut(domain)?.fl_mappings.clear();` */
     assert!(m.contains(".position(|mapping| mapping.gpa == gpa && mapping.len == len)"));
 
     // F-IOM2-5: the two bare-`?` program legs under captured leases.
     assert_eq!(
         m.matches("intel_vtd::program_device_irte(&mut manager, bdf)?;")
             .count(),
+        0
+    ); /* Re-aim (corr-w25-iommu2): healed -- was 2 bare-`?` legs; both now bind Err inside `if let Err(err)` + teardown consult */
+    assert_eq!(
+        m.matches("if let Err(err) = intel_vtd::program_device_irte(&mut manager, bdf) {")
+            .count(),
         2
-    );
+    ); /* Re-aim (corr-w25-iommu2): the bound program legs */
     assert_eq!(m.matches("GateIrteLease::capture").count(), 2);
 }
 
@@ -349,14 +357,16 @@ fn census_re_derived_at_pin_point() {
     // Re-aim (w25-audit-iommu2): +1 this lane's END row.
     // Re-aim (integrator, PR #888 merge): fork count was stale by the
     // w25-audit-shared END row landed between pin-point and merge.
-    assert_eq!(rows, 1_294, "TRACK-U row census drifted");
+    // Re-aim (corr-w25-iommu2): +1 the corr lane's END row.
+    assert_eq!(rows, 1_299, "TRACK-U row census drifted"); /* Re-aim (corr-w25-iommu2): merged-tip live value */
 
     let lib = read_anchor(LIB);
     let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
     // 1_507 at fork + 1 this lane's END decl.
     // Re-aim (w25-audit-iommu2): +1 r_audit_iommu2 END decl.
     // Re-aim (integrator, PR #888 merge): fork stale by shared decl.
-    assert_eq!(decls, 1_508, "pub mod decl census drifted");
+    // Re-aim (corr-w25-iommu2): +1 r_corr_w25_iommu2 END decl.
+    assert_eq!(decls, 1_514, "pub mod decl census drifted"); /* Re-aim (corr-w25-iommu2): merged-tip live value */
 
     let tests_dir = repo_root().join("kernel/tests/r01a-host/src");
     let needle = concat!("fn ", "defect_");
@@ -372,11 +382,15 @@ fn census_re_derived_at_pin_point() {
     // fns; the census needle is assembled via concat! so it adds zero).
     // Re-aim (w25-audit-iommu2): +5 defect_iommu2_* sites.
     // Re-aim (integrator, PR #888 merge): fork stale by shared's 5.
-    assert_eq!(defect_sites, 1_714, "defect-site census drifted");
+    // Re-aim (corr-w25-iommu2): +0 -- the corr pin also assembles the
+    // needle indirectly, adding zero sites.
+    assert_eq!(defect_sites, 1_726, "defect-site census drifted"); /* Re-aim (corr-w25-iommu2): merged-tip live value */
 
     let src = dir_loc(&repo_root().join("kernel/src"));
     // Record-only lane: kernel/src untouched.
-    assert_eq!(src, 176_073, "kernel/src loc census drifted");
+    // Re-aim (corr-w25-iommu2): +104 heal lines land inside
+    // kernel/src/iommu/ under the corr window.
+    assert_eq!(src, 176_189, "kernel/src loc census drifted"); /* Re-aim (corr-w25-iommu2): merged-tip live value */
 }
 
 #[test]

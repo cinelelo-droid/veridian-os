@@ -668,11 +668,12 @@ pub const fn encode_scalable_context_entry(
 
 // ---------------------------------------------------------------------------
 // Second-level page-table entries (SLPT, §9.8) — 64-bit.
-// R(bit0)/W(bit1)/X(bit2); R is the "present" bit for any translation.
+// R(bit0)/W(bit1)/X(bit2); an entry is "present" when the perm mask
+// R|W is nonzero — a write-only leaf (W alone) translates (F-IOM2-2).
 // ---------------------------------------------------------------------------
 
-/// Read permission — also serves as present (an entry with R=0,W=0,X=0 is
-/// invalid regardless of other bits).
+/// Read permission — an entry with R=0,W=0,X=0 is invalid regardless
+/// of other bits.
 pub const SLPT_PRESENT: u64 = 1 << 0;
 /// Write permission.
 pub const SLPT_RW: u64 = 1 << 1;

@@ -1,0 +1,94 @@
+# corr-w25-iommu2 sidecar -- commands + verbatim gate tails
+#
+# Corrective leg of w25-audit-iommu2 (merge df9d10963, PR #888).
+# Heals F-IOM2-1..5 byte-real in kernel/src/iommu/; flips the
+# five armed defect_iommu2_* pins GREEN via real literals;
+# records pin r_corr_w25_iommu2.rs + TRACK-U row + lib.rs x3 +
+# ledger flips + audit-doc addendum + this evidence.
+
+## Setup
+
+    worktree: /home/ubuntu/repos/veridian-os-corr-w25-iommu2
+    branch:   corr/w25-iommu2
+    fork:     df9d10963 (origin/wave1-integration tip)
+    head:     <tip> -- heals 0deca2634 / records ab5fd174b /
+              freeze 0d0f9ec18 / evidence this commit
+    LANE_FORK = "df9d10963" / LANE_HEAD = "ab5fd174b"
+    CARGO_TARGET_DIR outside the worktree (/tmp/cargo-target-iom2)
+
+## Heals (each verified by its defect pin's GREEN)
+
+F-IOM2-1 (m) -- qi_submit_sync polled the shared status dword
+for fixed MARKER=0x51_00_51_00; a straggler wait-completion
+satisfied the next poll early. Healed: qi_wait_marker() issues
+(const MARKER=0x51_00_0000) | QI_WAIT_TICKET.fetch_add(1)
+per submission; the straggler's stale marker can never equal
+the live one. r26_10's QI-spine needles stand verbatim:
+`const MARKER: u32 = 0x` nonzero, `encode_qi_wait_sw(.., MARKER)`,
+`write_volatile(status, 0)`, `Err(HardwareTimeout)`.
+
+F-IOM2-2 (n) -- `leaf & 1` tested Read-as-present at
+mod.rs:2050/3181/3247; write-only SLPT_RW leaves invisible.
+Healed: `leaf & 0x3` architected perm mask at all three
+sites; intel_encoding.rs comment corrected to the R|W rule.
+
+F-IOM2-3 (n) -- orphan-reclaim gate ignored fl_mappings.
+Healed: `&& domain.fl_mappings.is_empty()` in the predicate.
+
+F-IOM2-4 (n) -- FL drain fed the SL (iova,len) snapshot into
+gpa-keyed unmap_fl with `let _ =` swallow. Healed:
+fl_snapshot of the ledger's own (gpa,len) tuples; match on
+unmap_fl serial-logs miss/refusal; residue gate logs +
+clears; drain precedes the SL-empty early return.
+
+F-IOM2-5 (n) -- bare `?` on program_device_irte escaped the
+lease teardown in both attach gates. Healed: `if let Err(err)`
+binds the failure; unprogram_irte_under_lease runs the
+provenance-gated consult before the refusal propagates.
+
+## Baseline / head
+
+Baseline at LANE_FORK (df9d10963): the five defect_iommu2_*
+pins RED by design (armed against healed literals).
+Head: all five GREEN via real literals (14/14 audit-pin
+tests ok incl. census re-aims); corr pin 8/8 once this
+sidecar + evidence landed (the sidecar-absent cell is the
+bootstrap-expected red before the sidecar commit).
+
+## Expected reds (disclosed classes)
+
+- corr_bookkeeping "sidecar absent" before this file lands
+  (bootstrap cell; green at this commit).
+- Ambient sibling pins asserting stale dir_loc census cells
+  (kernel/src 176_073 / iommu 9_454) read stale under the
+  +104-line heal -- integrator re-aim class, like prior lanes.
+
+## Gates
+
+    cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<iso> \
+      cargo test --manifest-path \
+      <wt>/kernel/tests/r01a-host/Cargo.toml \
+      --lib r_corr_w25_iommu2
+
+    test result: ok. 8 passed; 0 failed
+
+    cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<iso> \
+      cargo test --manifest-path \
+      <wt>/kernel/tests/r01a-host/Cargo.toml \
+      --lib r_audit_iommu2
+
+    test result: ok. 14 passed; 0 failed -- defect_iommu2_1..5
+    all GREEN via real literals (verbatim tail:
+    kernel/logs/corr-w25-iommu2/defect-flip.txt)
+
+    cargo check -p veridian-kernel --target \
+      x86_64-unknown-none --features iommu-program
+    exit 0
+
+    bash tools/check-abi-freeze.sh
+    PASS (verbatim tail: kernel/logs/corr-w25-iommu2/abi-freeze.txt)
+
+    rustfmt --edition 2021 --check r_corr_w25_iommu2.rs
+    exit 0 (verbatim tail: kernel/logs/corr-w25-iommu2/fmt.txt)

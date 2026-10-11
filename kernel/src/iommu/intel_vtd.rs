@@ -1,7 +1,7 @@
 //! Intel VT-d backend discovery from DMAR.
 
 #[cfg(feature = "iommu-program")]
-use core::sync::atomic::{Ordering, fence};
+use core::sync::atomic::{AtomicU32, Ordering, fence};
 
 use crate::acpi::dmar::{
     DMAR_SCOPE_TYPE_BRIDGE, DMAR_SCOPE_TYPE_ENDPOINT, DeviceScope, DmarTable,
@@ -1284,6 +1284,34 @@ fn enable_unit_ir(
 /// next-fetch index — not a software tail. Every submission drains
 /// fully before returning, so on entry IQH == IQT == next free slot.
 /// Indices wrap at `QI_QUEUE_ENTRIES`.
+///
+/// Per-submission wait-completion ticket (F-IOM2-1): strictly
+/// increasing, so a straggler wait-completion carrying an
+/// already-issued marker can never equal the live one. Only the low
+/// 24 bits — the issued marker's high byte is the nonzero template
+/// `MARKER` below; a colliding straggler would have to survive 16M
+/// submissions inside a synchronously-drained queue.
+#[cfg(feature = "iommu-program")]
+static QI_WAIT_TICKET: AtomicU32 = AtomicU32::new(0);
+
+/// The next per-submission wait-completion ticket.
+#[cfg(feature = "iommu-program")]
+fn qi_wait_ticket() -> u32 {
+    QI_WAIT_TICKET.fetch_add(1, Ordering::Relaxed) & 0x00FF_FFFF
+}
+
+/// The issued wait-completion marker for this submission: the nonzero
+/// template byte OR-ed with a strictly-increasing ticket -- a straggler
+/// wait-completion can only carry an already-issued marker, never the
+/// live one (F-IOM2-1).
+#[cfg(feature = "iommu-program")]
+fn qi_wait_marker() -> u32 {
+    // The marker's nonzero template -- the high byte keeps every issued
+    // marker distinct from the re-armed 0 (a 0 read means "pending").
+    const MARKER: u32 = 0x51_00_0000;
+    MARKER | qi_wait_ticket()
+}
+
 #[cfg(feature = "iommu-program")]
 fn qi_submit_sync(
     regs: &VtdRegs,
@@ -1291,17 +1319,25 @@ fn qi_submit_sync(
     descs: &[(u64, u64)],
 ) -> Result<(), IommuError> {
     const MASK: usize = QI_QUEUE_ENTRIES - 1;
-    // A fixed nonzero marker is safe: the status dword is re-armed to 0
-    // before every submission, so a completed write can never alias a
-    // pre-armed read (a 0 marker could).
-    const MARKER: u32 = 0x51_00_51_00;
+    // F-IOM2-1 (corr-w25-iommu2): MARKER is a per-submission-unique
+    // value bound fresh for this submission -- a straggler
+    // wait-completion from a prior TIMED-OUT submission can still land
+    // in the re-armed status dword, but it carries the straggler's own
+    // already-issued marker, never this one (the fixed
+    // `const MARKER = 0x51_00_51_00` let it satisfy the next poll
+    // early, returning Ok before this submission's own descriptors
+    // drained).
+    #[allow(non_snake_case)]
+    let MARKER = qi_wait_marker();
     // F-IOMMU-1-11 (audit-iommu-1): the descriptor bound is a typed
     // refusal, not debug-only — a batch that would wrap the queue
     // refuses before any slot is written. On a later timeout the next
     // submission re-reads IQH as its write position (the queue is
     // stateless): a skewed head lands naturally mid-ring, the stale
     // in-flight descriptors are never re-issued, and the re-armed
-    // status dword can never alias a stale completion write.
+    // status dword can never alias a stale completion write *under
+    // the per-submission marker* — the straggler write is observable
+    // but un-matchable.
     debug_assert!(descs.len() + 1 < QI_QUEUE_ENTRIES);
     if descs.len() + 1 >= QI_QUEUE_ENTRIES {
         return Err(IommuError::CapacityFull);
