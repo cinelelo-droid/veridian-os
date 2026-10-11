@@ -69,7 +69,14 @@ Records produced by this lane
 
 Gates (verbatim tails in kernel/logs/rev-corr-component/)
 --------------------------------------------------------
-pending evidence commit:
+suite.txt:   cargo test --lib r_rev_corr_component ->
+             21 passed; 0 failed; 15584 filtered out (27.93s)
+abi-freeze.txt: bash tools/check-abi-freeze.sh -> PASS (all rows:
+             regen provenance + amendment-backed drift + frozen
+             surface identical)
+fmt.txt:     rustfmt --edition 2021 --check own pin -> exit 0 clean
+markers.txt: 0 real conflict markers on either merge edge
+census.txt:  merge/live cells + per-file site attribution receipts
 
   cd /tmp && RUST_MIN_STACK=16777216 \
     R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-rev-corr-component \
