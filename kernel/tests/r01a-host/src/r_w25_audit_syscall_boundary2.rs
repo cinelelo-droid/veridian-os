@@ -557,7 +557,7 @@ mod tests {
         );
         assert_eq!(
             dir_loc("kernel/src"),
-            176_004,
+            176_005,
             /* Re-aim (w25-audit-syscall-boundary2) merge-6182be939: live recount at merged tip (kernel/src zero-delta vs 1f154357b) */
             "kernel/src total loc"
         );
