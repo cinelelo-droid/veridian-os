@@ -4116,3 +4116,7 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/w25-audit-mm/**/*.log
 !kernel/logs/w25-audit-mm/**/*.txt
 !kernel/logs/solo-integration/w25-audit-mm.cmd.txt
+!kernel/logs/corr-cap-unwind/**/*.{log,txt}
+!kernel/logs/corr-cap-unwind/**/*.log
+!kernel/logs/corr-cap-unwind/**/*.txt
+!kernel/logs/solo-integration/corr-cap-unwind.cmd.txt
