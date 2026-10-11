@@ -275,14 +275,14 @@ fn census_cells_live() {
     let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
     assert_eq!(
         rows,
-        1_256 + 22,
+        1_256 + 23,
         "TRACK-U `^| ` row count (+2 foreign a31 +1 corr-w25-sched-nits +1 corr-w25-u31r1-records +1 rev-corr-affinity-wake +16 foreign waves (component/virtio/cvrev/platform/avrev) +1 this lane)"
     );
     let lib = read_anchor(LIB);
     let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
     assert_eq!(
         decls,
-        1_470 + 22,
+        1_470 + 23,
         "lib.rs `^pub mod ` decls (+2 foreign a31 +1 corr-w25-sched-nits +1 corr-w25-u31r1-records +1 rev-corr-affinity-wake +16 foreign waves (component/virtio/cvrev/platform/avrev) +1 this lane)"
     );
     let src_dir = repo_root().join("kernel/tests/r01a-host/src");
@@ -338,7 +338,7 @@ fn census_cells_live() {
     // outside this lane's records.
     assert_eq!(
         dir_loc,
-        175_269 + 49 + 140 + 304,
+        175_269 + 49 + 140 + 304 + 63,
         "kernel/src dir_loc census (+49 ld2 +140 sched-nits +304 component/virtio foreign heals)"
     );
 }
