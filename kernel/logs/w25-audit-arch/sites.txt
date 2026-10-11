@@ -1,6 +1,6 @@
 w25-audit-arch -- defective sites verbatim at pin point + honest negatives
 
-F-ARCH-1 (m) kernel/src/arch/x86_64/vmx.rs:446-447
+F-ARCH-1 (m) kernel/src/arch/x86_64/vmx.rs:446-448  -- Re-aim (merge-rev-audit-arch integrator)
     fn vpid_alloc() -> u16 {
         (NEXT_VPID.fetch_add(1, Ordering::Relaxed) + 1).min(0xffff) as u16
     }
