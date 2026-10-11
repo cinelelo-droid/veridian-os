@@ -28,3 +28,23 @@ lib.rs 'pub mod ' decls: 1506 (incl +1 this lane)
 kernel/src dir_loc: 176072
 kernel/src/iommu dir_loc: 9454
 scope files: 14
+
+== post-merge resolution (PR #888 vs wave1-integration @ 123a2ebdc) ==
+base moved post-fork: #886 rev-audit-mm + #887 w25-audit-shared landed.
+4 conflicts, all sibling-lane append collisions, resolved chronological union
+(upstream blocks first, mine appended): .gitignore negation blocks,
+TRACK-U END rows, AUDIT_FINDINGS sections, lib.rs END decls.
+Zero marker remnants (ambient markers in old rows are documented finding
+surfaces -- F-VU-REV-2, F-IOAMD-REV-1 quotes, untouched).
+MODS/ROWS seats verified sorted post-merge.
+
+== post-merge gate re-run ==
+same command -- verdict: 8 green + 6 red
+  green x8: doc/sha, findings rows, lexical spine, verbatim sites,
+            honest negatives, records-only window, records admitted, us-ascii
+  armed-red x5: defect_iommu2_1..5 (armed by design; heals absent at tip)
+  expected-red x1: census_re_derived_at_pin_point -- TRACK-U row cell
+    drifted 1_292 -> 1_294 (two sibling END rows landed post-pin;
+    integrator-owned frozen-literal drift, per the census contract --
+    classified, not chased). decls/sites cells would read 1_508/1_7xx
+    similarly; kernel/src + iommu dir_loc unchanged (no kernel bytes landed).
