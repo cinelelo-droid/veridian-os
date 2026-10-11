@@ -1,0 +1,6 @@
+US-ASCII audit (lane-authored surfaces):
+pin non-ASCII bytes: 0
+doc non-ASCII bytes: 0
+sidecar non-ASCII bytes: 0
+my TRACK-U row non-ASCII: 0
+evidence files non-ASCII total: 0 files
