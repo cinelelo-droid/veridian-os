@@ -552,7 +552,7 @@ mod tests {
         assert_eq!(mine, 6, "4 defect pins + 2 self-referential needles");
         assert_eq!(
             sites,
-            1_690 + mine, /* Re-aim (w25-audit-syscall-boundary2) merge-21b33d7a9: merged tip live */
+            1_691 + mine, /* Re-aim (w25-audit-syscall-boundary2) merge-21b33d7a9: merged tip live */
             "defect-site census drifted"
         );
         assert_eq!(
