@@ -19,7 +19,7 @@
 //!     DDENV`), every band disjoint, and the whole region clear of
 //!     the surveyed neighbours — the agent frame bands' contiguous
 //!     claim bound at the vmm 3888 stage base (the shell window sits
-//!     at 1340..1434 since the U.20 relocation (grown +10 at U.30's
+//!     at 1340..1436 after U41's measured demand 96 (grown +10 at U.30's
 //!     demand 70 — Re-aim (u29) — +3 more at U.33's
 //!     demand 78 — Re-aim (u33) — +1 at the merged U.32
 //!     demand 82 — Re-aim (u32) — +1 at U.35's demand 83
@@ -188,7 +188,7 @@ mod tests {
         // the agent bands is the vmm stage base at 3888 now, per
         // `agent_frame_budget`) and ends inside
         // the radix bound it is fenced by.
-        const SHELL_STAGE_LIMIT: u64 = 1434; // Re-aim (u40): loader.rs shell.elf stage_span.limit at merged demand 94 — Re-aim (u39): loader.rs shell.elf stage_span.limit at merged demand 91
+        const SHELL_STAGE_LIMIT: u64 = 1436; /* Re-aim (u41): measured shell demand 96 */ // Re-aim (u40): loader.rs shell.elf stage_span.limit at merged demand 94 — Re-aim (u39): loader.rs shell.elf stage_span.limit at merged demand 91
         const INIT_ROOT_SLOTS_BOUND: u64 = 4096; // loader.rs INIT_ROOT_SLOTS
         assert!(SPAWN_POOL_BASE > *AGENT_MEM_UNTYPED_SLOTS.iter().max().unwrap());
         assert!(SPAWN_POOL_BASE >= SHELL_STAGE_LIMIT);

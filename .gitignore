@@ -4251,3 +4251,6 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/corr-e2e-plt6/**/*.log
 !kernel/logs/corr-e2e-plt6/**/*.txt
 !kernel/logs/solo-integration/corr-e2e-plt6.cmd.txt
+
+# U41 native process-control build/host/TCG bound evidence.
+!kernel/logs/u41/**/*.log

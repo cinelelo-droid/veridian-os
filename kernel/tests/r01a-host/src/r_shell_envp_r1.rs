@@ -149,7 +149,7 @@ mod tests {
     #[test]
     fn staging_filters_unmarked_slots() {
         let shell = read_anchor(SHELL);
-        let body = fn_body(&shell, "fn cmd_run");
+        let body = fn_body(&shell, "fn cmd_run_mode");
         assert_in_order(
             body,
             &[
@@ -257,3 +257,6 @@ mod tests {
         );
     }
 }
+
+// Re-aim (u41): the same RUNV/argv/exported-env staging lives in
+// cmd_run_mode; cmd_run forwards through the native policy wrapper.

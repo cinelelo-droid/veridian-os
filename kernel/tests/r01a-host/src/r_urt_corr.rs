@@ -559,7 +559,7 @@ mod tests {
         let src = flat(&read_anchor(INIT_LOADER));
         assert_eq!(
             // Re-aim (u33)
-            src.matches("stage_span:SlotSpan{base:1340,limit:1434,}") // Re-aim (u33) // Re-aim (u39) // Re-aim (u40)
+            src.matches(crate::current_value("span:slot")) // Re-aim (u33) // Re-aim (u39) // Re-aim (u40)
                 .count(),
             1,
             "shell stage span must be [1340,1431) exactly once"
@@ -628,3 +628,6 @@ mod tests {
 // Re-aim (g22-r2-corr)
 // Re-aim (a-class-rrc-rev-corr)
 // Re-aim (u38): the sed lane's wave re-aimed this pin (stage-span/consume/ledger cells re-derived to merged truth).
+
+// Re-aim (u41): staging assertions follow the single measured shell band
+// in current_value; historical lane measures remain in their comments.

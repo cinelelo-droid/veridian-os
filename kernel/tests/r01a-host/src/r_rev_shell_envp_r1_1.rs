@@ -174,7 +174,7 @@ mod tests {
     #[test]
     fn staging_exported_only_clip_before_door() {
         let shell = read_anchor(SHELL);
-        let body = fn_body(&shell, "fn cmd_run");
+        let body = fn_body(&shell, "fn cmd_run_mode");
         assert_in_order(
             body,
             &[
@@ -306,7 +306,7 @@ mod tests {
     #[test]
     fn defect_run_argv_charset_past_door() {
         let shell = read_anchor(SHELL);
-        let body = fn_body(&shell, "fn cmd_run");
+        let body = fn_body(&shell, "fn cmd_run_mode");
         // The name/token path must carry the wire gate before the
         // door opens — the envp leg's own remedy.
         assert_in_order(body, &["u19_val_wire", "let Some(ep) = pm_open()"]);
@@ -419,3 +419,6 @@ mod tests {
         );
     }
 }
+
+// Re-aim (u41): inspect the unchanged staging guards in cmd_run_mode,
+// reached by cmd_run through the native foreground/background wrapper.

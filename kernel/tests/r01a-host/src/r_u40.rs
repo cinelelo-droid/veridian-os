@@ -337,19 +337,19 @@ mod tests {
         let loader = flat(&read_anchor(LOADER));
         assert_eq!(
             loader
-                .matches("stage_span:SlotSpan{base:1340,limit:1434,}")
+                .matches(crate::current_value("span:slot"))
                 .count(),
             1,
             "shell stage span must be [1340,1434) exactly once"
         );
         let pool = read_anchor(SPAWN_POOL);
         assert!(
-            pool.contains("1340..1434"),
+            pool.contains(crate::current_value("band:spawn_pool")),
             "spawn_pool band doc missing 1434"
         );
         let u5 = read_anchor(U5_SPAWN);
         assert!(
-            u5.contains("SHELL_STAGE_LIMIT: u64 = 1434"),
+            u5.contains(crate::current_value("limit:shell_stage")),
             "u5_spawn band pin missing 1434"
         );
     }
@@ -656,3 +656,6 @@ mod tests {
          /* heal (w25-heal-derived, r_u40::u40_kernel_recount): 248 -> 250; 161421 -> 166284; 645 -> 732; 141 -> 144 -- live recount */ );
     }
 }
+
+// Re-aim (u41): staging assertions follow the single measured shell band
+// in current_value; historical lane measures remain in their comments.

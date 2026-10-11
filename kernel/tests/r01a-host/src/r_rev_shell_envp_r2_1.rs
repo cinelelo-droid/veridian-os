@@ -78,7 +78,7 @@ mod tests {
     #[test]
     fn name_gate_pre_bound_pre_door() {
         let shell = read_anchor(SHELL);
-        let body = fn_body(&shell, "fn cmd_run");
+        let body = fn_body(&shell, "fn cmd_run_mode");
         assert_in_order(
             body,
             &[
@@ -98,7 +98,7 @@ mod tests {
     #[test]
     fn argv_gate_pre_clip_exactly_two_sites() {
         let shell = read_anchor(SHELL);
-        let body = fn_body(&shell, "fn cmd_run");
+        let body = fn_body(&shell, "fn cmd_run_mode");
         let span = &body[body
             .find("for tok in tail.split(' ')")
             .expect("argv loop gone")
@@ -124,7 +124,7 @@ mod tests {
     #[test]
     fn every_run_refusal_pre_door() {
         let shell = read_anchor(SHELL);
-        let body = fn_body(&shell, "fn cmd_run");
+        let body = fn_body(&shell, "fn cmd_run_mode");
         assert_in_order(
             body,
             &[
@@ -200,7 +200,7 @@ mod tests {
             expand.contains("if c <= b' '"),
             "the $( ) fold lost its <=space leg"
         );
-        let body = fn_body(&shell, "fn cmd_run");
+        let body = fn_body(&shell, "fn cmd_run_mode");
         assert!(
             body.contains("tail.split(' ')"),
             "argv split must stay space-only-visible"
@@ -216,7 +216,7 @@ mod tests {
         let shell = read_anchor(SHELL);
         let assign = fn_body(&shell, "fn u19_assign");
         assert!(assign.contains("refuse_line(con, \": bad byte\")"));
-        let body = fn_body(&shell, "fn cmd_run");
+        let body = fn_body(&shell, "fn cmd_run_mode");
         assert!(body.contains("refuse_line(con, \"run: bad byte\")"));
     }
 
@@ -302,16 +302,16 @@ mod tests {
         F-SS-1..5 closures + n-notes. */
         assert_eq!(
             shell.lines().count(),
-            17_230, /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */
+            crate::expected_count(SHELL), /* Re-aim (u41): central measured shell count */
             "SHELL LoC drifted"
         );
         assert_eq!(
             crate::current_value("census:SHELL"),
-            "(SHELL, 17230)" /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */
+            &format!("(SHELL, {})", crate::expected_count(SHELL)) /* Re-aim (u41): central measured shell count */
         );
         assert_eq!(
             crate::current_value("census:SHELL_k"),
-            "17_230" /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */
+            &format!("{}_{:03}", crate::expected_count(SHELL) / 1000, crate::expected_count(SHELL) % 1000) /* Re-aim (u41): central measured shell count */
         );
         let corr = read_anchor(CORR_PINS);
         assert!(corr.contains("fn census_cells_at_post_fix_truth"));
@@ -380,3 +380,6 @@ mod tests {
         );
     }
 }
+
+// Re-aim (u41): inspect the unchanged staging guards in cmd_run_mode,
+// reached by cmd_run through the native foreground/background wrapper.

@@ -339,7 +339,7 @@ mod tests {
         let loader = read_anchor(INIT_LOADER);
         let fl = flat(&loader);
         assert_eq!(
-            fl.matches("stage_span:SlotSpan{base:1340,limit:1434,}")
+            fl.matches(crate::current_value("span:slot"))
                 .count(), // Re-aim (u39) // Re-aim (u40)
             1,
             "shell stage span must be [1340,1431) exactly once"
@@ -1383,3 +1383,6 @@ mod tests {
 // Re-aim (u35)            "pub mod r_g22_r3_corr;",  // Re-aim (g22-r3-corr)
 
 // Re-aim (merge-corr-w9-native-halt-console): kernel/src recount fused — 248 files / 160_265 LoC / 637 unsafe / 141 asm!
+
+// Re-aim (u41): staging assertions follow the single measured shell band
+// in current_value; historical lane measures remain in their comments.

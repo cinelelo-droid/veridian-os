@@ -120,7 +120,9 @@ fn uart_init() {
     outb(UART_BASE + UART_DATA, 0x01); // divisor low — 115200
     outb(UART_BASE + UART_IER, 0x00); // divisor high
     outb(UART_BASE + UART_LCR, 0x03); // 8N1, DLAB off
-    outb(UART_BASE + UART_FCR, 0xC7); // FIFO on, RX+TX cleared, 14-byte trigger
+    // U41: interactive input must wake on one character. A 14-byte
+    // trigger makes short commands depend on the UART timeout clock.
+    outb(UART_BASE + UART_FCR, 0x07); // FIFO on, RX+TX cleared, one-byte trigger
     outb(UART_BASE + UART_MCR, 0x0B); // DTR + RTS + OUT2
     outb(UART_BASE + UART_IER, 0x01); // data-ready IRQ on
 }

@@ -264,9 +264,9 @@ mod tests {
         // Re-aim (u33)
         assert!(
             u5.contains("SHELL_STAGE_LIMIT: u64 = 1431")
-                || u5.contains("SHELL_STAGE_LIMIT: u64 = 1434")
+                || u5.contains(crate::current_value("limit:shell_stage"))
         ); // Re-aim (u39) // Re-aim (u33): demand 78 // Re-aim (u40): demand 94
-        assert!(u5.contains("1340..1431") || u5.contains("1340..1434")); // Re-aim (u33) // Re-aim (u39) // Re-aim (u40)
+        assert!(u5.contains("1340..1431") || u5.contains(crate::current_value("band:spawn_pool"))); // Re-aim (u33) // Re-aim (u39) // Re-aim (u40)
                                                                          // The stale prose the review filed — "bound at the 3700
                                                                          // stage base" / "abutting the shell's relocated staging
                                                                          // window" — is gone; only historical "U8-vintage"/
@@ -298,7 +298,7 @@ mod tests {
         let loader = flat(&read_anchor(INIT_LOADER));
         assert_eq!(
             loader
-                .matches("stage_span:SlotSpan{base:1340,limit:1434,}")
+                .matches(crate::current_value("span:slot"))
                 .count(), // Re-aim (u33) // Re-aim (u39) // Re-aim (u40)
             1,
             "shell stage span must be [1340,1431) exactly once"
@@ -330,7 +330,7 @@ mod tests {
             "1340..1409",
             "1340..1431",
             "1340..1427", /* Re-aim (u39): window edge now 1431 */
-            "1340..1434", /* Re-aim (u40): window edge now 1434 */
+            crate::current_value("band:spawn_pool"), /* Re-aim (u40): window edge now 1434 */
         ] {
             // Re-aim (u33): chain doc extended
             assert!(tail.contains(tok), "chain doc missing {tok}");
@@ -790,3 +790,6 @@ mod tests {
 // Re-aim (rev class-rrc-rev-c)
 // Re-aim (a-class-rrc-rev-corr)
 // Re-aim (u35)
+
+// Re-aim (u41): staging assertions follow the single measured shell band
+// in current_value; historical lane measures remain in their comments.

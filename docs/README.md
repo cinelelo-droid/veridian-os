@@ -12,6 +12,9 @@ what it is and who it's for.
 - [USERLAND.md](USERLAND.md) — the native userland surface: the
   service domains, the shell commands, the spawnable programs. For
   anyone driving the booted session.
+- [tracku/U41_PROCESS_CONTROL.md](tracku/U41_PROCESS_CONTROL.md) -
+  native background jobs, bounded wait/timeout, sleep and scheduler
+  uptime, with the implementation's measured validation boundary.
 - [PUBLICATION-1.md](PUBLICATION-1.md) — the 1.0 publication ledger:
   what the publication contains and what it does not claim. For readers
   of the release.

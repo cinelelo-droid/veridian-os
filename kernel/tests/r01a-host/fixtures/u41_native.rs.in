@@ -1,0 +1,267 @@
+//! Host syscall/console boundary for the actual process_native.rs.
+//! The build driver imports real contracts and extracts real rt pull
+//! items. Existing parent helpers (IPC/epoch/clock/console/spawn
+//! dispatch) are host hooks; STATUS/KILL/control code runs unchanged.
+
+extern crate self as libveridian;
+extern crate self as veridian_shared;
+
+use std::cell::RefCell;
+use std::collections::VecDeque;
+use process::{Backend, Deadline, Error, Kill, State};
+use sc as spawn_contract;
+use syscall_abi::is_lapse_word;
+
+#[derive(Default)]
+struct Host {
+    replies: VecDeque<u64>,
+    ops: Vec<(u64, u64)>,
+    opened: usize,
+    closed: usize,
+    absent: bool,
+    now: u64,
+    step: u64,
+    output: String,
+    failed: bool,
+    spawn: Option<(String, &'static str)>,
+    uart_writes: Vec<(u16, u8)>,
+}
+thread_local! { static HOST: RefCell<Host> = RefCell::new(Host::default()); }
+
+fn reset(replies: impl IntoIterator<Item = u64>) {
+    HOST.with(|host| *host.borrow_mut() = Host {
+        replies: replies.into_iter().collect(), now: 100, step: 10, ..Host::default()
+    });
+}
+fn pm_open() -> Option<u64> {
+    HOST.with(|host| {
+        let mut host = host.borrow_mut();
+        if host.absent { None } else { host.opened += 1; Some(10) }
+    })
+}
+fn pm_close(ep: u64) {
+    assert_eq!(ep, 10);
+    HOST.with(|host| host.borrow_mut().closed += 1);
+}
+fn call_words(ep: u64, words: &[u64]) -> u64 {
+    assert_eq!(ep, 10);
+    HOST.with(|host| {
+        let mut host = host.borrow_mut();
+        host.ops.push((words[0], words[1]));
+        host.replies.pop_front().expect("unexpected extra IPC")
+    })
+}
+fn pm_next(ep: u64) -> u64 { call_words(ep, &[sc::SPAWN_OP_NEXT, 0]) }
+fn yield_now() {
+    HOST.with(|host| { let mut host = host.borrow_mut(); host.now += host.step; });
+}
+pub mod syscalls {
+    pub fn sched_now_us() -> u64 { super::HOST.with(|host| host.borrow().now) }
+}
+fn fail() { HOST.with(|host| host.borrow_mut().failed = true); }
+fn con_write(_: u64, bytes: &[u8]) -> bool {
+    HOST.with(|host| host.borrow_mut().output.push_str(std::str::from_utf8(bytes).unwrap()));
+    true
+}
+fn con_line(con: u64, text: &str) { con_write(con, text.as_bytes()); con_write(con, b"\r\n"); }
+fn refuse_line(con: u64, text: &str) { fail(); con_line(con, text); }
+fn pm_err_tag(con: u64, code: u64) { fail(); con_write(con, format!("pm-error-{code}").as_bytes()); }
+fn push_str(out: &mut [u8], n: usize, bytes: &[u8]) -> usize {
+    out[n..n+bytes.len()].copy_from_slice(bytes); n+bytes.len()
+}
+fn push_dec(out: &mut [u8], n: usize, value: u64) -> usize { push_str(out, n, value.to_string().as_bytes()) }
+fn build_dec_tail(out: &mut [u8], prefix: &[u8], value: u64) -> usize {
+    let n = push_str(out, 0, prefix); push_dec(out, n, value)
+}
+fn parse_pid(arg: Option<&[u8]>) -> Option<u64> {
+    let bytes = arg?;
+    if bytes.is_empty() || !bytes.iter().all(u8::is_ascii_digit) { return None; }
+    std::str::from_utf8(bytes).ok()?.parse().ok()
+}
+fn cmd_run_mode(_: u64, arg: Option<&str>, mode: process_native::RunMode) {
+    let name = match mode {
+        process_native::RunMode::Foreground => "foreground",
+        process_native::RunMode::Background => "background",
+        process_native::RunMode::Timed(_) => "timed",
+    };
+    HOST.with(|host| host.borrow_mut().spawn = Some((arg.unwrap_or("").into(), name)));
+}
+fn status_row(pid: u64, state: u64, code: u32) -> Vec<u64> {
+    vec![sc::spawn_reply(sc::SPAWN_OP_ACK, 1), pid, state | ((code as u64) << 32),
+         0, 0, 0, 0, sc::SPAWN_OP_DONE]
+}
+fn epochs(count: usize) {
+    HOST.with(|host| {
+        let host = host.borrow();
+        assert_eq!((host.opened, host.closed), (count, count));
+        assert!(host.replies.is_empty(), "not all expected IPC replies consumed");
+    });
+}
+
+#[test]
+fn adapter_status_preserves_terminal_classes_and_closes_each_epoch() {
+    for (wire, code, expected) in [(sc::SPAWN_STATE_LIVE, 0, State::Live),
+        (sc::SPAWN_STATE_EXITED, 7, State::Exited(7)),
+        (sc::SPAWN_STATE_KILLED, 9, State::Killed(9)),
+        (sc::SPAWN_STATE_FAULTED, 13, State::Faulted(13))] {
+        reset(status_row(42, wire, code));
+        assert_eq!(process_native::Native.status(42), Ok(expected));
+        epochs(1);
+        HOST.with(|host| assert_eq!(host.borrow().ops[0], (sc::SPAWN_OP_STATUS, 42)));
+    }
+}
+#[test]
+fn adapter_status_refusal_and_lapse_close_the_epoch() {
+    for (reply, error) in [(sc::spawn_reply(sc::SPAWN_OP_ERR, 9), Error::Refused(9)),
+        (u64::MAX, Error::Wire), (syscall_abi::LAPSE_BAND_FLOOR, Error::Wire)] {
+        reset([reply]);
+        assert_eq!(process_native::Native.status(42), Err(error)); epochs(1);
+    }
+}
+#[test]
+fn adapter_rejects_wrong_ack_count_before_pull() {
+    for reply in [sc::spawn_reply(sc::SPAWN_OP_ACK, 0), sc::spawn_reply(sc::SPAWN_OP_ACK, 2), sc::SPAWN_OP_DONE] {
+        reset([reply]); assert_eq!(process_native::Native.status(42), Err(Error::Wire)); epochs(1);
+    }
+}
+#[test]
+fn adapter_rejects_a_row_for_another_pid_or_unknown_state() {
+    for replies in [status_row(43, sc::SPAWN_STATE_LIVE, 0), status_row(42, 999, 0)] {
+        reset(replies); assert_eq!(process_native::Native.status(42), Err(Error::Wire)); epochs(1);
+    }
+}
+#[test]
+fn adapter_rejects_a_live_row_with_a_terminal_code() {
+    reset(status_row(42, sc::SPAWN_STATE_LIVE, 7));
+    assert_eq!(process_native::Native.status(42), Err(Error::Wire)); epochs(1);
+}
+#[test]
+fn adapter_short_pull_and_lapsed_pull_are_not_process_states() {
+    for tail in [sc::SPAWN_OP_DONE, u64::MAX] {
+        reset([sc::spawn_reply(sc::SPAWN_OP_ACK, 1), 42, tail]);
+        assert_eq!(process_native::Native.status(42), Err(Error::Wire)); epochs(1);
+    }
+}
+#[test]
+fn adapter_extra_pull_word_refuses_without_retry() {
+    let mut replies = status_row(42, sc::SPAWN_STATE_EXITED, 0); replies.pop(); replies.push(1234);
+    reset(replies); assert_eq!(process_native::Native.status(42), Err(Error::Wire)); epochs(1);
+}
+#[test]
+fn adapter_bare_sentinel_collision_refuses_and_closes() {
+    reset([sc::spawn_reply(sc::SPAWN_OP_ACK, 1), sc::SPAWN_OP_DONE]);
+    assert_eq!(process_native::Native.status(sc::SPAWN_OP_DONE), Err(Error::Wire)); epochs(1);
+}
+#[test]
+fn adapter_absent_service_does_not_issue_any_ipc() {
+    reset([]); HOST.with(|host| host.borrow_mut().absent = true);
+    assert_eq!(process_native::Native.status(42), Err(Error::ServiceAbsent));
+    assert_eq!(process_native::Native.kill(42), Err(Error::ServiceAbsent)); epochs(0);
+}
+#[test]
+fn adapter_kill_ack_must_name_the_requested_pid() {
+    for (reply, expected) in [(sc::spawn_reply(sc::SPAWN_OP_ACK, 42), Ok(Kill::Acknowledged)),
+        (sc::spawn_reply(sc::SPAWN_OP_ACK, 43), Err(Error::Wire)),
+        (sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_ALREADY_EXITED), Ok(Kill::AlreadyTerminal)),
+        (sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_NO_SUCH_PID), Err(Error::Refused(sc::SPAWN_ERR_NO_SUCH_PID))),
+        (u64::MAX, Err(Error::Wire))] {
+        reset([reply]); assert_eq!(process_native::Native.kill(42), expected); epochs(1);
+        HOST.with(|host| assert_eq!(host.borrow().ops, [(sc::SPAWN_OP_KILL, 42)]));
+    }
+}
+#[test]
+fn adapter_delay_and_uptime_use_the_published_clock_without_pm() {
+    reset([]); process_native::cmd_sleep(0, Some("0.000025"));
+    process_native::cmd_uptime(0, None);
+    HOST.with(|host| {
+        let host=host.borrow(); assert_eq!(host.now, 130);
+        assert_eq!(host.output, "uptime 130 us (scheduler monotonic)\r\n"); assert!(!host.failed);
+    }); epochs(0);
+}
+#[test]
+fn adapter_invalid_duration_or_job_refuses_before_ipc() {
+    for command in ["bad", "61s", "0.1us"] {
+        reset([]); process_native::cmd_sleep(0, Some(command));
+        HOST.with(|host| assert!(host.borrow().failed)); epochs(0);
+    }
+    reset([]); process_native::cmd_wait(0, Some("-t 0 %9999"));
+    HOST.with(|host| assert!(host.borrow().output.contains("no such job"))); epochs(0);
+}
+#[test]
+fn adapter_background_flag_matches_a_word_not_a_name_prefix() {
+    for (arg, expected_arg, mode) in [("--background hello x", "hello x", "background"),
+        ("--backgroundish", "--backgroundish", "foreground"),
+        ("hello --background", "hello --background", "foreground"),
+        ("--background --bare echo", "--bare echo", "background")] {
+        reset([]); process_native::cmd_run(0, Some(arg));
+        HOST.with(|host| assert_eq!(host.borrow().spawn, Some((expected_arg.into(), mode)))); epochs(0);
+    }
+}
+#[test]
+fn adapter_timeout_validates_before_entering_spawn_path() {
+    for arg in ["-1 hello", "61s hello", "1ms", "1ms --background hello", "1ms   "] {
+        reset([]); process_native::cmd_timeout(0, Some(arg));
+        HOST.with(|host| { let host=host.borrow(); assert!(host.failed); assert!(host.spawn.is_none()); }); epochs(0);
+    }
+    reset([]); process_native::cmd_timeout(0, Some("1ms bye 7"));
+    HOST.with(|host| assert_eq!(host.borrow().spawn, Some(("bye 7".into(), "timed"))));
+}
+#[test]
+fn adapter_timeout_confirms_kill_via_three_separate_epochs() {
+    let replies = status_row(42, sc::SPAWN_STATE_LIVE, 0).into_iter()
+        .chain([sc::spawn_reply(sc::SPAWN_OP_ACK, 42)])
+        .chain(status_row(42, sc::SPAWN_STATE_KILLED, 9));
+    reset(replies); process_native::finish_timeout(0, 42, Deadline::new(100, 0).unwrap());
+    epochs(3);
+    HOST.with(|host| {
+        let host=host.borrow(); assert!(host.failed);
+        assert!(host.output.contains("kill acknowledged"));
+        assert!(host.output.contains("timeout pid=42 killed code=9"));
+        assert_eq!(host.ops.iter().filter(|op| op.0==sc::SPAWN_OP_KILL).count(), 1);
+    });
+}
+#[test]
+fn adapter_timeout_exit_race_reports_the_actual_exit() {
+    let replies = status_row(42, sc::SPAWN_STATE_LIVE, 0).into_iter()
+        .chain([sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_ALREADY_EXITED)])
+        .chain(status_row(42, sc::SPAWN_STATE_EXITED, 0));
+    reset(replies); process_native::finish_timeout(0, 42, Deadline::new(100, 0).unwrap()); epochs(3);
+    HOST.with(|host| { let host=host.borrow(); assert!(!host.failed); assert_eq!(host.output, "timeout pid=42 exited code=0\r\n"); });
+}
+#[test]
+fn adapter_ambiguous_kill_closes_and_never_retries_or_invents_death() {
+    reset(status_row(42, sc::SPAWN_STATE_LIVE, 0).into_iter().chain([u64::MAX]));
+    process_native::finish_timeout(0, 42, Deadline::new(100, 0).unwrap()); epochs(2);
+    HOST.with(|host| {
+        let host=host.borrow(); assert!(host.failed);
+        assert!(!host.output.contains("killed code="));
+        assert_eq!(host.ops.iter().filter(|op| op.0==sc::SPAWN_OP_KILL).count(), 1);
+    });
+}
+#[test]
+fn adapter_jobs_keep_live_ownership_then_clear_a_proven_terminal_record() {
+    reset([]); process_native::record_background(0, 42, b"hello");
+    HOST.with(|host| assert!(host.borrow().output.contains("job %1 pid=42 background")));
+    reset(status_row(42, sc::SPAWN_STATE_LIVE, 0));
+    process_native::cmd_wait(0, Some("-t 0 %1")); epochs(1);
+    HOST.with(|host| { let host=host.borrow(); assert!(host.failed); assert!(host.output.contains("child remains live")); });
+    reset([u64::MAX]); process_native::cmd_jobs(0, Some("-c")); epochs(1);
+    HOST.with(|host| { let host=host.borrow(); assert!(host.failed); assert!(host.output.contains("unavailable")); assert!(host.output.contains("cleared=0")); });
+    reset(status_row(42, sc::SPAWN_STATE_KILLED, 9)); process_native::cmd_jobs(0, Some("-c")); epochs(1);
+    HOST.with(|host| { let host=host.borrow(); assert!(host.output.contains("job pid=42 killed code=9")); assert!(host.output.contains("cleared=1")); });
+    reset([]); process_native::cmd_jobs(0, None); epochs(0);
+    HOST.with(|host| assert_eq!(host.borrow().output, "jobs: none\r\n"));
+}
+
+#[test]
+fn console_uart_initialization_enables_one_byte_rx_without_timeout_dependency() {
+    reset([]);
+    uart::initialize();
+    HOST.with(|host| {
+        let host = host.borrow();
+        assert_eq!(host.uart_writes.first(), Some(&(0x3f9, 0)));
+        assert!(host.uart_writes.contains(&(0x3fa, 0x07)));
+        assert!(!host.uart_writes.contains(&(0x3fa, 0xc7)));
+        assert_eq!(host.uart_writes.last(), Some(&(0x3f9, 1)));
+    });
+}
