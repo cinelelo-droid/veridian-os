@@ -3620,6 +3620,8 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
     // carried the merged demand to 94 (89 PT_LOAD + 4 stack
     // + DDENV) — the band lands at 1340..1434, still inside
     // the same surveyed-free span (66 slots of headroom).
+    // U41 adds process control: demand 96 (91 PT_LOAD + 4 stack
+    // + DDENV), band 1340..1436 with 64 slots of headroom.
     // The agent
     // bands' contiguous claim is
     // unfenced by it — every agent base ≥1500 sits above it and
@@ -3635,9 +3637,11 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         cnode_slot: 935,
         tcb_slot: 936,
         anchor_base: 943,
+        // Re-aim (u41): measured agent.ld release ELF: 91 PT_LOAD
+        // pages + 4 stack + 1 DDENV = 96; next floor stays 1500.
         stage_span: SlotSpan {
             base: 1340,
-            limit: 1434,
+            limit: 1436,
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,

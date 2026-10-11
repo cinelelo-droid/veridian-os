@@ -96,7 +96,7 @@ mod tests {
     #[test]
     fn run_stages_envp_from_shell_var_table() {
         let shell = read_anchor(SHELL);
-        let body = fn_body(&shell, "fn cmd_run");
+        let body = fn_body(&shell, "fn cmd_run_mode");
         for tok in [
             "SHELL_VAR_NAMES",
             "SHELL_VAR_VALS",
@@ -134,7 +134,7 @@ mod tests {
     #[test]
     fn envp_bounds_refuse_before_door_open() {
         let shell = read_anchor(SHELL);
-        let body = fn_body(&shell, "fn cmd_run");
+        let body = fn_body(&shell, "fn cmd_run_mode");
         assert!(body.contains("envc >= sc::SPAWN_ENVP_MAX"));
         assert!(body.contains("n + 1 + v >= sc::SPAWN_ARG_BYTES"));
         assert!(body.contains("run: envp exceeds the contract bounds (8 entries, 32 bytes each)"));
@@ -159,7 +159,7 @@ mod tests {
     #[test]
     fn envp_entry_shape_holds_by_construction() {
         let shell = read_anchor(SHELL);
-        let body = fn_body(&shell, "fn cmd_run");
+        let body = fn_body(&shell, "fn cmd_run_mode");
         // The `=` lands at index n where n = nlens[i] ≥ 1 (empty slots
         // skip before staging).
         assert_in_order(
@@ -279,3 +279,6 @@ mod tests {
         );
     }
 }
+
+// Re-aim (u41): the same RUNV/argv/exported-env staging lives in
+// cmd_run_mode; cmd_run forwards through the native policy wrapper.

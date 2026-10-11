@@ -77,7 +77,7 @@ mod tests {
     #[test]
     fn run_name_gated_pre_bound_pre_door() {
         let shell = read_anchor(SHELL);
-        let body = fn_body(&shell, "fn cmd_run");
+        let body = fn_body(&shell, "fn cmd_run_mode");
         assert_in_order(
             body,
             &[
@@ -96,7 +96,7 @@ mod tests {
     #[test]
     fn run_argv_tokens_gated_pre_clip() {
         let shell = read_anchor(SHELL);
-        let body = fn_body(&shell, "fn cmd_run");
+        let body = fn_body(&shell, "fn cmd_run_mode");
         let span = &body[body
             .find("for tok in tail.split(' ')")
             .expect("argv loop gone")
@@ -124,7 +124,7 @@ mod tests {
     #[test]
     fn run_refusals_all_pre_door() {
         let shell = read_anchor(SHELL);
-        let body = fn_body(&shell, "fn cmd_run");
+        let body = fn_body(&shell, "fn cmd_run_mode");
         assert_in_order(
             body,
             &[
@@ -186,7 +186,7 @@ mod tests {
     #[test]
     fn envp_staging_and_wire_unchanged() {
         let shell = read_anchor(SHELL);
-        let body = fn_body(&shell, "fn cmd_run");
+        let body = fn_body(&shell, "fn cmd_run_mode");
         assert_in_order(
             body,
             &[
@@ -207,16 +207,16 @@ mod tests {
         let shell = read_anchor(SHELL);
         assert_eq!(
             shell.lines().count(),
-            17_230, /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */
+            crate::expected_count(SHELL), /* Re-aim (u41): measured shell count */
             "SHELL LoC drifted"
         );
         assert_eq!(
             crate::current_value("census:SHELL"),
-            "(SHELL, 17230)" /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */
+            &format!("(SHELL, {})", crate::expected_count(SHELL)) /* Re-aim (u41): measured shell count */
         ); /* Re-aim (shell-surface-r1-corr): +205 — F-SS-1..5 closures + n-notes */
         assert_eq!(
             crate::current_value("census:SHELL_k"),
-            "17_230" /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */
+            &format!("{}_{:03}", crate::expected_count(SHELL) / 1000, crate::expected_count(SHELL) % 1000) /* Re-aim (u41): central measured count */
         ); /* Re-aim (shell-surface-r1-corr) */
     }
 
@@ -297,3 +297,6 @@ mod tests {
         );
     }
 }
+
+// Re-aim (u41): the same RUNV/argv/exported-env staging lives in
+// cmd_run_mode; cmd_run forwards through the native policy wrapper.

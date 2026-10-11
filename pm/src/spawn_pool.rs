@@ -12,7 +12,7 @@
 //! agents claim `500 + idx*1000`-wide bands, agent-memory untypeds
 //! sit at `1040..=1058` (shared/syscall_abi `AGENT_MEM_UNTYPED_SLOTS`),
 //! the console band ends below them, the shell's staging band sits at
-//! `1340..1434` (the U.20 relocation grown fourteen
+//! `1340..1436` (the U.20 relocation grown fourteen
 //!     slots at U.30's demand 75, three more at U.33's
 //!     demand 78, four at U.31+U.32's merged 82, one at U.35's
 //!     demand 83, one at the g23+g22-r2-corr merged 84, one at
@@ -398,3 +398,6 @@ const _: () = {
         i += 1;
     }
 };
+
+// Re-aim (u41): shell demand 96 = 91 PT_LOAD + 4 stack + 1 DDENV;
+// its reserved band is 1340..1436, below the unchanged pool floor 1500.

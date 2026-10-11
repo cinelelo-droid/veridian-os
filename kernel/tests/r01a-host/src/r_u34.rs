@@ -269,7 +269,7 @@ mod tests {
         let loader = flat(&read_anchor("init/src/loader.rs"));
         assert_eq!(
             loader
-                .matches("stage_span:SlotSpan{base:1340,limit:1434,")
+                .matches(crate::current_value("span:slot").trim_end_matches("}"))
                 .count(), // Re-aim (u39) // Re-aim (u40)
             1,
             "shell stage span must be [1340,1431) exactly once (demand 87)"
@@ -439,7 +439,7 @@ mod tests {
                 "kernel/tests/r01a-host/src/r_urt_r1_corr.rs",
                 "Re-aim (u34)",
             ),
-            ("kernel/tests/r01a-host/src/u5_spawn.rs", "1434"), /* Re-aim (u39) */ /* Re-aim (u40) */
+            ("kernel/tests/r01a-host/src/u5_spawn.rs", crate::current_value("limit:shell_stage")), /* Re-aim (u41): current measured band */
         ] {
             let src = read_anchor(file);
             assert!(src.contains(needle), "{file} missing `{needle}`");
@@ -450,3 +450,6 @@ mod tests {
 }
 // Re-aim (class-rev-corr-rev-1)
 // Re-aim (u35)
+
+// Re-aim (u41): staging assertions follow the single measured shell band
+// in current_value; historical lane measures remain in their comments.

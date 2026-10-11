@@ -4157,3 +4157,6 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/w25-audit-iommu2/**/*.log
 !kernel/logs/w25-audit-iommu2/**/*.txt
 !kernel/logs/solo-integration/w25-audit-iommu2.cmd.txt
+
+# U41 native process-control build/host/TCG bound evidence.
+!kernel/logs/u41/**/*.log

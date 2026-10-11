@@ -226,7 +226,7 @@ mod tests {
                 .matches("stage_span:SlotSpan{base:1340,limit:1431,}" /* Re-aim (u39) */)
                 .count()
                 + loader
-                    .matches("stage_span:SlotSpan{base:1340,limit:1434,}")
+                    .matches(crate::current_value("span:slot"))
                     .count(), /* Re-aim (u40) */
             1,
             "shell stage span must be [1340,1431) exactly once"
@@ -539,3 +539,6 @@ mod tests {
     // Re-aim (class-rev-corr-rev-1)
     // Re-aim (class-rev-corr-rev-1)
 }
+
+// Re-aim (u41): staging assertions follow the single measured shell band
+// in current_value; historical lane measures remain in their comments.

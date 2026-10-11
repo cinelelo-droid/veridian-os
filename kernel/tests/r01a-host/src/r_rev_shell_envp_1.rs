@@ -98,7 +98,7 @@ mod tests {
     #[test]
     fn envp_bounds_triple_gated() {
         let shell = read_anchor(SHELL);
-        let body = fn_body(&shell, "fn cmd_run");
+        let body = fn_body(&shell, "fn cmd_run_mode");
         assert!(body.contains("envc >= sc::SPAWN_ENVP_MAX"));
         assert!(body.contains("n + 1 + v >= sc::SPAWN_ARG_BYTES"));
 
@@ -165,7 +165,7 @@ mod tests {
     #[test]
     fn bare_run_envc_zero_intact() {
         let shell = read_anchor(SHELL);
-        let body = fn_body(&shell, "fn cmd_run");
+        let body = fn_body(&shell, "fn cmd_run_mode");
         assert_in_order(body, &["let mut envc = 0usize;", "&envp[..envc]"]);
         let door = read_anchor(DOOR);
         let runv_d = fn_body(&door, "fn op_runv");
@@ -186,7 +186,7 @@ mod tests {
     #[test]
     fn envp_eq_position_by_construction() {
         let shell = read_anchor(SHELL);
-        let body = fn_body(&shell, "fn cmd_run");
+        let body = fn_body(&shell, "fn cmd_run_mode");
         assert_in_order(
             body,
             &[
@@ -250,7 +250,7 @@ mod tests {
         // The `for` var bypasses u19_assign — its own pre-store gate.
         assert!(shell.contains("u23_refuse(con, b\"for\", \": bad byte\")"));
         // cmd_run's comment now records the bind-time gate.
-        let body = fn_body(&shell, "fn cmd_run");
+        let body = fn_body(&shell, "fn cmd_run_mode");
         assert!(
             body.contains("gated to the wire alphabet at bind time"), // Re-aim (shell-envp-r1)
             "cmd_run's staging comment must record the bind-time gate"
@@ -267,7 +267,7 @@ mod tests {
     #[test]
     fn defect_charset_refusal_past_door() {
         let shell = read_anchor(SHELL);
-        let body = fn_body(&shell, "fn cmd_run");
+        let body = fn_body(&shell, "fn cmd_run_mode");
         // Staging-to-open order: clip check, then pm_open — the
         // bounds refusal is genuinely refuse-before-door.
         assert_in_order(
@@ -320,7 +320,7 @@ mod tests {
         assert!(shell.contains("const SHELL_VARS_MAX: usize = 16;"));
         let sc = read_anchor(CONTRACT);
         assert!(sc.contains("pub const SPAWN_ENVP_MAX: usize = 8;"));
-        let body = fn_body(&shell, "fn cmd_run");
+        let body = fn_body(&shell, "fn cmd_run_mode");
         // The export filter sits between the live-slot check and the
         // staged pack — unmarked slots skip before they can compete.
         assert_in_order(
@@ -428,3 +428,6 @@ mod tests {
         );
     }
 }
+
+// Re-aim (u41): inspect the unchanged staging guards in cmd_run_mode,
+// reached by cmd_run through the native foreground/background wrapper.

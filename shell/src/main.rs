@@ -33,6 +33,9 @@
 #![no_std]
 #![no_main]
 
+mod process;
+mod process_native;
+
 use core::panic::PanicInfo;
 use libveridian::ddenv::DDENV_MAP_VADDR;
 use libveridian::ipc::ServiceName;
@@ -550,6 +553,18 @@ fn push_dec_lim(buf: &mut [u8], n: usize, v: u64, clip: &mut bool) -> usize {
 /// shell-local under the POSIX split.
 #[inline(never)]
 fn cmd_run(con: u64, arg: Option<&str>) {
+    process_native::cmd_run(con, arg);
+}
+
+/// U41 keeps RUN/RUNV argument and exported-environment staging in one
+/// place. Background and timed runs change only the post-spawn policy.
+#[inline(never)]
+fn cmd_run_mode(con: u64, arg: Option<&str>, mode: process_native::RunMode) {
+    if matches!(&mode, process_native::RunMode::Background)
+        && !process_native::background_capacity(con)
+    {
+        return;
+    }
     let Some(arg) = arg else {
         refuse_line(con, "run <name> [args...] - spawn user-<name>.elf through the pm door");
         return;
@@ -680,7 +695,19 @@ fn cmd_run(con: u64, arg: Option<&str>) {
         // same bound epoch reads the child's terminal class and its
         // kernel-carried code; a still-live child at the poll bound
         // reports `running`, never a fabricated exit.
-        pm_wait_report(con, ep, payload);
+        match mode {
+            process_native::RunMode::Foreground => pm_wait_report(con, ep, payload),
+            process_native::RunMode::Background => {
+                process_native::record_background(con, payload, name.as_bytes());
+            }
+            process_native::RunMode::Timed(deadline) => {
+                // Close before waiting: children and other requesters can
+                // bind pm between the controller's fresh STATUS epochs.
+                pm_close(ep);
+                process_native::finish_timeout(con, payload, deadline);
+                return;
+            }
+        }
     } else {
         con_write(con, b"run ");
         con_write(con, name.as_bytes());
@@ -13731,6 +13758,9 @@ fn cmd_help(con: u64) {
     con_line(con, "  paste [-d LIST] <a> <b> / split [-l N] <file> [prefix] - side-by-side merge / tmp: chunk fan (<=8)");
     con_line(con, "  fmt [-w N] [name] / seq [FIRST [INC]] LAST / yes [STR] - reflow/i64 sequence/capped repeat (pipe-able: fmt)");
     con_line(con, "  mktemp [TEMPLATE] / time <cmd...> / uname [-a] - unique tmp: name / tick-delta / identity row");
+    con_line(con, "  run --background <name> [args...] / jobs [-c] - native background jobs (8 records)");
+    con_line(con, "  wait [-t DURATION] <pid|%job> / timeout DURATION <name> [args...] - bounded pm lifecycle");
+    con_line(con, "  sleep DURATION / uptime - cooperative delay / monotonic scheduler uptime (us/ms/s/m, <=60s)");
     con_line(con, "  set/export NAME=VAL, unset NAME, env - shell vars ($NAME ${N} $? $$)");
     con_line(con, "  $(cmd) - command substitution: splice cmd's output into the line (<=4KiB, one level)");
     con_line(con, "  $((expr)) / expr E / let n=e - i64 arithmetic on ONE evaluator: + - * / % ( ) cmp && || (arith:<tag> refusals)");
@@ -14076,6 +14106,11 @@ fn dispatch(con: u64, line: &[u8]) -> bool {
             cmd_tool(con, arg.and_then(|r| core::str::from_utf8(r).ok()), false, true)
         }
         "run" => cmd_run(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
+        "jobs" => process_native::cmd_jobs(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
+        "wait" => process_native::cmd_wait(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
+        "timeout" => process_native::cmd_timeout(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
+        "sleep" => process_native::cmd_sleep(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
+        "uptime" => process_native::cmd_uptime(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "kill" => cmd_kill(con, arg),
         "status" => cmd_status(con, arg),
         "ps" | "domains" => cmd_ps(con),

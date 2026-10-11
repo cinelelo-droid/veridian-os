@@ -330,7 +330,7 @@ mod tests {
         // the invariant this pin guards.
         assert_eq!(
             loader
-                .matches("stage_span:SlotSpan{base:1340,limit:1434,}")
+                .matches(crate::current_value("span:slot"))
                 .count(), // Re-aim (u33): demand 78 // Re-aim (u39) // Re-aim (u40)
             1,
             "shell stage span must be [1340,1431) exactly once"
@@ -832,3 +832,6 @@ mod tests {
 // Re-aim (rev class-rrc-rev-c)
 // Re-aim (a-class-rrc-rev-corr)
 // Re-aim (u35)
+
+// Re-aim (u41): staging assertions follow the single measured shell band
+// in current_value; historical lane measures remain in their comments.

@@ -445,7 +445,7 @@ mod tests {
             "anchor_base:899",
             "anchor_base:943",
             "stage_span:SlotSpan{base:910,limit:934,}",
-            "stage_span:SlotSpan{base:1340,limit:1434,}", // Re-aim (u35): the window grew +1 at demand 83 // Re-aim (u39): demand 91 grew +4 // Re-aim (u40)
+            crate::current_value("span:slot"), // Re-aim (u35): the window grew +1 at demand 83 // Re-aim (u39): demand 91 grew +4 // Re-aim (u40)
             "anchor_base:1138",
             "stage_span:SlotSpan{base:1140,limit:1199,}",
             // Re-aim (wave-a-c1): the bootcheck spec's declared cells.
@@ -461,3 +461,6 @@ mod tests {
     }
 }
 // Re-aim (u38): the sed lane's wave re-aimed this pin (stage-span/consume/ledger cells re-derived to merged truth).
+
+// Re-aim (u41): staging assertions follow the single measured shell band
+// in current_value; historical lane measures remain in their comments.

@@ -12681,7 +12681,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_u37", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_u38", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_u39", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
-        "r_u40", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_u40",
+        "r_u41", /* Re-aim (u41): native process control */ /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         /* Re-aim (u40) */
         "r_u4", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_u5", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -13071,7 +13072,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| U37 |",
         "| U38 |",
         "| U39 |",
-        "| U40 |", /* Re-aim (u40) */
+        "| U40 |",
+        "| U41 |", /* Re-aim (u41): native process control */ /* Re-aim (u40) */
         "| U4 |",
         "| U5 |",
         "| U6 |",
@@ -14431,13 +14433,13 @@ pub fn current_value(key: &str) -> &'static str {
         // r_llm_r1_rev / r_llm_r2_corr / r_u29 quoted size list.
         "sizes:successors_q" => "\"95\", \"88\", \"86\", \"83\", \"82\", \"79\", \"89\", \"91\", \"78\"",
         // r_urt_audit1 census cells.
-        "census:SHELL" => "(SHELL, 17230)" /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */, // Re-aim (merge succ-table): 16,616 -> 16,640 at merged tip // Re-aim (tmpfs-exec): 16,640 -> 16,768 (ATTR door op + chmod gate) // Re-aim (spawn-runv): +18 run verb rides RUNV // Re-aim (merge spawn-runv): 16,768 + 18 -> 16,786 merged // Re-aim (pm-wait): +71 — run waits (pm_wait_report verdict) + row word-1 code split // Re-aim (shell-envp): +45 — run stages envp from the SHELL_VAR table // Re-aim (shell-envp-r1): +85 — export mark + bind-time charset gate // Re-aim (shell-envp-r2): +20 — run name/argv wire gate + u19_list mark // Re-aim (shell-surface-r1-corr): +205 — F-SS-1..5 closures + n-notes
+        "census:SHELL" => "(SHELL, 17265)" /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */, // Re-aim (merge succ-table): 16,616 -> 16,640 at merged tip // Re-aim (tmpfs-exec): 16,640 -> 16,768 (ATTR door op + chmod gate) // Re-aim (spawn-runv): +18 run verb rides RUNV // Re-aim (merge spawn-runv): 16,768 + 18 -> 16,786 merged // Re-aim (pm-wait): +71 — run waits (pm_wait_report verdict) + row word-1 code split // Re-aim (shell-envp): +45 — run stages envp from the SHELL_VAR table // Re-aim (shell-envp-r1): +85 — export mark + bind-time charset gate // Re-aim (shell-envp-r2): +20 — run name/argv wire gate + u19_list mark // Re-aim (shell-surface-r1-corr): +205 — F-SS-1..5 closures + n-notes /* Re-aim (u41): measured main.rs count */
 
 
         "census:ASTOOL" => "(ASTOOL, 3660)", // Re-aim (merge succ-table): 3,643 -> 3,660
         "census:TOOLCALL" => "(TOOLCALL, 3966usize)", // Re-aim (userland-rt-r1): 3,948 -> 3,966 (F-AURT-2 masked decode) // Re-aim (merge succ-table): 3,943 -> 3,948
         // Underscored thousand-separated twin of census:SHELL.
-        "census:SHELL_k" => "17_230" /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */, // Re-aim (merge succ-table) // Re-aim (tmpfs-exec): 16,640 -> 16,768 // Re-aim (merge spawn-runv): -> 16,786 // Re-aim (pm-wait): -> 16_857 // Re-aim (shell-envp): 16_857 -> 16_902 // Re-aim (shell-envp-r1): 16_902 -> 16_987 // Re-aim (shell-envp-r2): 16_987 -> 17_007 // Re-aim (shell-surface-r1-corr): 17_007 -> 17_212 — F-SS-1..5 closures + n-notes
+        "census:SHELL_k" => "17_265" /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */, // Re-aim (merge succ-table) // Re-aim (tmpfs-exec): 16,640 -> 16,768 // Re-aim (merge spawn-runv): -> 16,786 // Re-aim (pm-wait): -> 16_857 // Re-aim (shell-envp): 16_857 -> 16_902 // Re-aim (shell-envp-r1): 16_902 -> 16_987 // Re-aim (shell-envp-r2): 16_987 -> 17_007 // Re-aim (shell-surface-r1-corr): 17_007 -> 17_212 — F-SS-1..5 closures + n-notes /* Re-aim (u41): measured main.rs count */
 
 
         // r_llm_audit1 count() census cells (live form `count("path") == N`
@@ -14446,13 +14448,13 @@ pub fn current_value(key: &str) -> &'static str {
         "sizes_csv:assist_toolcall" => "shared/src/assist_toolcall.rs\") == crate::expected_count",
         "sizes_csv:toolcall" => "userland_rt/src/toolcall.rs\"), crate::expected_count",
         // shell staging window (spawn_pool doc + u5_spawn const + loader span).
-        "band:spawn_pool" => "1340..1434",
-        "limit:shell_stage" => "SHELL_STAGE_LIMIT: u64 = 1434",
-        "span:flat" => "base:1340,limit:1434",
-        "span:flat_spaced" => "base: 1340, limit: 1434",
-        "span:slot" => "stage_span:SlotSpan{base:1340,limit:1434,}",
-        "span:limit_flat" => "limit:1434,",
-        "span:limit_sp" => "limit: 1434",
+        "band:spawn_pool" => "1340..1436", /* Re-aim (u41): measured shell demand 96 */
+        "limit:shell_stage" => "SHELL_STAGE_LIMIT: u64 = 1436", /* Re-aim (u41): measured shell demand 96 */
+        "span:flat" => "base:1340,limit:1436", /* Re-aim (u41): measured shell demand 96 */
+        "span:flat_spaced" => "base: 1340, limit: 1436", /* Re-aim (u41): measured shell demand 96 */
+        "span:slot" => "stage_span:SlotSpan{base:1340,limit:1436,}", /* Re-aim (u41): measured shell demand 96 */
+        "span:limit_flat" => "limit:1436,", /* Re-aim (u41): measured shell demand 96 */
+        "span:limit_sp" => "limit: 1436", /* Re-aim (u41): measured shell demand 96 */
         // verb decls.
         "verbs:tool_decl" => "pub const TOOL_VERBS: [&str; 23]",
         "verbs:u21_consume" => "const U21_CONSUME: [&[u8]; 21]",
@@ -14656,7 +14658,7 @@ pub fn expected_count(path: &str) -> usize {
         // userland_rt/src module census pins every file's LoC.
         "userland_rt/src/lib.rs" => 1_319, // Re-aim (userland-rt-r1): +75 — F-AURT-1/3/4 + A-AURT-5/6/11 // Re-aim (ipc-fase5): +2 — absolute-instant derivation comment at the call_deadline_us r15 leg
         "userland_rt/src/d3_len.rs" => 46,
-        "shell/src/main.rs" => 17_230, /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */ /* Re-aim (audit-merge-12): new census key — shell/src/main.rs LoC joins the central table at merged truth */
+        "shell/src/main.rs" => 17_265, /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */ /* Re-aim (audit-merge-12): new census key — shell/src/main.rs LoC joins the central table at merged truth */ /* Re-aim (u41): measured main.rs count */
         // Re-aim (audit-vfs-server): new census key — the
         // vfs_server/src module census pins the crate's only
         // source file at its audited LoC.
@@ -31940,3 +31942,7 @@ pub mod r_rev_audit_mm;
 // successor_admits hatch.
 /* Re-aim (w25-audit-iommu2): this lane's END decl */
 pub mod r_audit_iommu2;
+
+// U41 native process control; END successor admitted above.
+/* Re-aim (u41): implementation lane END decl */
+pub mod r_u41;
