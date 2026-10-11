@@ -1,6 +1,6 @@
 w25-audit-virtio -- lane command + gate receipts
 BASE=f3609529793c853a6e98a98db7982d5805c02e19 (wave1-integration tip at fork)
-LANE_HEAD=SEE_COMMIT_2 (records-pin commit fills the literal + this line)
+LANE_HEAD=15104523513d3424ad1e249391dd8c3f3d8aaff8 (C1 content commit; C2 = this records-pin commit)
 
 GATE 1 (suite):
 cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-audit-virtio cargo test --manifest-path /home/ubuntu/repos/veridian-os-audit-virtio/kernel/tests/r01a-host/Cargo.toml --lib r_audit_virtio
