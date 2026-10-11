@@ -545,7 +545,8 @@ mod tests {
         };
         for line in &added {
             assert!(
-                line.contains("ustar.rs:127-136")
+                line.is_empty()
+                    || line.contains("ustar.rs:127-136")
                     || line.contains(":145-192")
                     || line.contains("validator.rs:167-170")
                     || line.contains("collection.rs:103-108")

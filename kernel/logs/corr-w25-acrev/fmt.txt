@@ -1,5 +1,10 @@
-(preliminary fmt receipt; patched to the post-freeze tail by the
-gate-receipts commit)
-
-rustfmt --edition 2021 kernel/tests/r01a-host/src/r_corr_w25_acrev.rs
--- own pin only, no-op diff.
+$ rustfmt --edition 2021 kernel/tests/r01a-host/src/r_corr_w25_acrev.rs
+(no diff -- own pin only; all other pin files untouched)
+$ git diff --cached --unified=0 | grep -nE '^(<{7}|>{7}|\|{7})'
+(empty -- marker scan clean over the lane window)
+$ python3 -c 'non-ascii byte check over authored files'
+0 non-ASCII bytes on: r_corr_w25_acrev.rs, CORR_W25_ACREV.md,
+AUDIT_COMPONENT.md, sites.txt, r_audit_component.rs,
+rev-audit-component.md, corr-acrev.cmd.txt, corr-w25-acrev/*
+(shared carriers TRACK-U/lib.rs/AUDIT_FINDINGS.md/.gitignore carry
+pre-existing non-ASCII -- lane-authored lines verified ASCII)

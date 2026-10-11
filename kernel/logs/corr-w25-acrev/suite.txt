@@ -1,5 +1,17 @@
-(preliminary run at PENDING-RECORDS-COMMIT -- bootstrap-expected
-red on the freeze placeholder; patched to the post-freeze tail by
-the gate-receipts commit)
+$ cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+    cargo test --manifest-path \
+    /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml \
+    --lib r_corr_w25_acrev
 
-pending -- see post-freeze tail
+running 8 tests
+test r_corr_w25_acrev::tests::honest_attribution_comments ... ok
+test r_corr_w25_acrev::tests::strengthened_defect_fns_cover_declared_heals ... ok
+test r_corr_w25_acrev::tests::healed_cites_live_on_records ... ok
+test r_corr_w25_acrev::tests::armed_pins_flip_via_heal ... ok
+test r_corr_w25_acrev::tests::ledger_wants ... ok
+test r_corr_w25_acrev::tests::corr_window_scope ... ok
+test r_corr_w25_acrev::tests::corr_bookkeeping ... ok
+test r_corr_w25_acrev::tests::live_census_cells ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 15584 filtered out; finished in 0.17s
