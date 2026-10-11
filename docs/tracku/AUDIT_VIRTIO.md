@@ -31,7 +31,7 @@ address/access modules plus `boot_selftest.rs`.
 `handoff::register_device` (handoff.rs:201-208) allocates only into
 `slot.is_none()` cells and refuses `DuplicateBdf` for ANY entry matched
 by `table.iter().flatten().any(|e| e.bdf == bdf)` -- the scan does not
-filter `e.active`. `teardown_device` (handoff.rs:675-677) retires the
+filter `e.active`. `teardown_device` (handoff.rs:675-678) retires the
 entry in place (`entry.active = false; queue_armed = false;
 queue_notify_offset = None; armed_queue_idx = 0`) but never writes the
 slot back to `None`.
@@ -92,7 +92,7 @@ device's own grant; also feeds the revoke fault-probe doorbell -> n.
 ### F-VIO-6 (n) -- `teardown_device` leaves stale stamps on the tombstone
 
 Alongside F-VIO-1: `teardown_device` leaves `iommu_domain`, `window`,
-and `handed_off` untouched on the never-freed entry (handoff.rs:675-677).
+and `handed_off` untouched on the never-freed entry (handoff.rs:675-678).
 All current readers gate on `active` so they are dormant -- but the
 stamps compound the tombstone problem and invite future-edit hazards
 -> n (records-level).
