@@ -93,7 +93,7 @@ mod r_rev_corr_component {
     const REVIEW_TIP: &str = "3f52ba61b7f47e87a8af894d2fc3da9473b57bc5";
     /// This lane's records commit; the window diff below is
     /// REVIEW_TIP..LANE_HEAD so later base drift stays outside.
-    const LANE_HEAD: &str = "0000000000000000000000000000000000000000";
+    const LANE_HEAD: &str = "6733d368425491cc7645fc45fce66f38dee993d6";
     const TRACK_U: &str = "TRACK-U-NATIVE-USERLAND.md";
     const LIB_RS: &str = "kernel/tests/r01a-host/src/lib.rs";
     const GITIGNORE: &str = ".gitignore";
