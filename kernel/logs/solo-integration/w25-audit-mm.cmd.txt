@@ -1,0 +1,20 @@
+w25-audit-mm sidecar -- verbatim gate tails
+
+[1] host pin gate:
+    cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-w25-audit-mm \
+      CARGO_TARGET_DIR=/tmp/cargo-target-w25-audit-mm \
+      cargo test --manifest-path \
+      /home/ubuntu/repos/veridian-os-w25-audit-mm/kernel/tests/r01a-host/Cargo.toml \
+      --lib r_audit_mm
+    tail: "test result: FAILED. 9 passed; 5 failed; 0 ignored;
+      0 measured; 15833 filtered out" -- the five failures are exactly
+      the armed defect_mm1..5 pins (red by design, assert healed shape)
+
+[2] rustfmt --edition 2021 kernel/tests/r01a-host/src/r_audit_mm.rs
+    PASS -- fmt-clean pre-commit (own file only)
+
+[3] marker scan ^<{7}|^>{7}|^\|{7} over authored lane files: 0 hits
+
+[4] US-ASCII byte scan over authored files (AUDIT_MM.md + r_audit_mm.rs):
+    all bytes <= 0x7F (em-dashes written as --)
