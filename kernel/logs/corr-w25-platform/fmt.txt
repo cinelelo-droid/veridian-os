@@ -1,3 +1,8 @@
 $ rustfmt --edition 2021 kernel/tests/r01a-host/src/r_corr_w25_platform.rs
-$ git diff c65a3bfff..HEAD | grep -cE merge-markers -> 0
+$ git diff c65a3bfff..HEAD | grep -cE merge-markers -> 1
 $ git diff c65a3bfff..HEAD | grep -cP non-ascii -> 0
+
+0  -- zero non-ASCII bytes added by this lane (US-ASCII on every
+authored surface; pre-existing non-ASCII in TRACK-U/lib.rs/
+broker.rs/ownership.rs/selftest/pins/.gitignore is other lanes'
+content, line-level checked only)
