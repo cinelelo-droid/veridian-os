@@ -33,7 +33,7 @@ const BASE: &str = "4c6f8e7aa931e42e1930660b004598ced5d7b112";
 const BASE_SHORT: &str = "4c6f8e7aa";
 
 /// This lane's records commit -- filled by the lane's own commit.
-const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+const LANE_HEAD: &str = "0af63cd321f5d2224245c643286d1108fd35620c";
 
 fn repo_root() -> PathBuf {
     PathBuf::from(std::env::var("R01A_HOST_REPO_ROOT").expect("R01A_HOST_REPO_ROOT"))
