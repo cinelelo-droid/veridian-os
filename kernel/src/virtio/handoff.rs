@@ -300,17 +300,20 @@ pub fn clear_iommu_domain_for_bdf(bdf: Bdf) -> bool {
 /// installs it through `CapabilitySpace::insert_cap_slot`, which stamps
 /// a CDT root edge so the installed cap participates in Phase-A revoke
 /// (an edge-less insert would be revocable-immune). Mint-once is claimed
-/// only after a successful install via [`mark_handed_off`].
+/// atomically here — the latch is set under the same table-lock hold
+/// that checks it (corr-w25-virtio, F-VIO-2: a concurrent mint can no
+/// longer observe `handed_off == false` and mint a duplicate cap).
+/// [`mark_handed_off`] re-asserts the latch after the caller's install.
 pub fn mint_device_capability(
     device_handle: u64,
     rights: CapRights,
 ) -> Result<Capability, HandoffError> {
-    let table = VIRTIO_DEVICES.lock();
+    let mut table = VIRTIO_DEVICES.lock();
     let idx = device_handle as usize;
     if idx >= MAX_VIRTIO_DEVICES {
         return Err(HandoffError::DeviceNotFound);
     }
-    let entry = table[idx].as_ref().ok_or(HandoffError::DeviceNotFound)?;
+    let entry = table[idx].as_mut().ok_or(HandoffError::DeviceNotFound)?;
     if !entry.active {
         return Err(HandoffError::DeviceInactive);
     }
@@ -323,11 +326,18 @@ pub fn mint_device_capability(
         return Err(HandoffError::InvalidRights);
     }
 
+    // F-VIO-2: claim the mint-once latch before releasing the lock —
+    // check and set share one hold, so the window in which a second
+    // mint could observe the latch unset is closed.
+    entry.handed_off = true;
+
     Ok(Capability::new(CapType::VirtioDevice, rights, device_handle))
 }
 
-/// Claim the mint-once latch — call only after the constructed cap is
-/// installed in a CNode through `insert_cap_slot`.
+/// Re-assert the mint-once latch — call only after the constructed cap
+/// is installed in a CNode through `insert_cap_slot`. The latch itself
+/// is claimed at mint time (F-VIO-2); this post-install write keeps the
+/// stamped contract for the bind/claim callers verbatim.
 pub fn mark_handed_off(device_handle: u64) {
     let mut table = VIRTIO_DEVICES.lock();
     let idx = device_handle as usize;
@@ -676,6 +686,17 @@ fn teardown_device(device_handle: u64) -> Result<(), HandoffError> {
     entry.queue_armed = false;
     entry.queue_notify_offset = None;
     entry.armed_queue_idx = 0;
+    // corr-w25-virtio (F-VIO-6): the dormant stamps must not survive
+    // the lifecycle -- clear them before the slot is freed (the
+    // cfg-gated `iommu_domain`/`fault_observed` fields retire with the
+    // dropped entry below).
+    entry.window = None;
+    entry.handed_off = false;
+    // corr-w25-virtio (F-VIO-1): a revoked device returns its slot to
+    // the free pool -- the tombstone no longer poisons `DuplicateBdf`
+    // nor counts against `TableFull`, so a revoked BDF can be
+    // re-registered.
+    table[idx] = None;
     reset_result?;
     Ok(())
 }

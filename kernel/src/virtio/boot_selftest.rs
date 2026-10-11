@@ -155,7 +155,12 @@ pub fn run_boot_test(mcfg_entries: &[McfgEntry], topology: &PciTopology) {
             // `PciMsi{_,0}` primary is a fabrication — no config-space
             // capability evidence stands behind it, so it carries the
             // synthetic witness like the DMAR join's placeholder.
-            .with_synthetic_interrupt_source(),
+            .with_synthetic_interrupt_source()
+            // F-PLT-1: `deliver_mmio` binds the grant to a declared
+            // `mmio_windows()` entry -- the cfg-dump BAR the selftest
+            // probed IS this device's declared MMIO window.
+            .try_with_mmio_window(bar_phys, 0x1_0000)
+            .expect("[PHASE4] broker manifest mmio window invalid"),
         )
         .expect("[PHASE4] broker manifest register failed");
     let mut broker = crate::platform::broker::DeviceBroker::new(&broker_manifest);
@@ -448,21 +453,23 @@ pub fn register_claim_facing_virtio(mcfg_entries: &[McfgEntry], topology: &PciTo
             bdf: pci_bdf,
             message: 0,
         };
-        if broker_manifest
-            .register_device(
-                crate::platform::device_tree::PlatformDevice::new(
-                    broker_device_id,
-                    crate::platform::device_tree::DeviceType::Generic(0),
-                    crate::platform::attributes::DeviceCapabilities::from_bits(0),
-                    declared_irq,
-                )
-                // plat-wire / F-PLAT-REV-1-1: same fabricated
-                // `PciMsi{_,0}` primary — the synthetic witness marks
-                // it as no capability evidence stands behind it.
-                .with_synthetic_interrupt_source(),
-            )
-            .is_err()
-        {
+        // F-PLT-1: `deliver_mmio` binds the grant to a declared window
+        // -- the tree record's authored MMIO window above the cfg BAR
+        // is the extent this manifest declares for the device.
+        let Ok(broker_device) = crate::platform::device_tree::PlatformDevice::new(
+            broker_device_id,
+            crate::platform::device_tree::DeviceType::Generic(0),
+            crate::platform::attributes::DeviceCapabilities::from_bits(0),
+            declared_irq,
+        )
+        // plat-wire / F-PLAT-REV-1-1: same fabricated `PciMsi{_,0}`
+        // primary -- the synthetic witness marks it as no capability
+        // evidence stands behind it.
+        .with_synthetic_interrupt_source()
+        .try_with_mmio_window(bar_phys, bar_len) else {
+            continue;
+        };
+        if broker_manifest.register_device(broker_device).is_err() {
             continue;
         }
         let mut broker = crate::platform::broker::DeviceBroker::new(&broker_manifest);

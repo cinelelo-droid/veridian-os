@@ -1,0 +1,15 @@
+us-ascii audit -- authored surfaces (rev-audit-component)
+docs/tracku/reviews/rev-audit-component.md: 0 non-ascii
+kernel/tests/r01a-host/src/r_rev_audit_component.rs: 0 non-ascii
+kernel/logs/solo-integration/rev-audit-component.cmd.txt: 0 non-ascii
+kernel/logs/rev-audit-component/abi-freeze.txt: 0 non-ascii
+kernel/logs/rev-audit-component/audit-component.txt: 0 non-ascii
+kernel/logs/rev-audit-component/census.txt: 0 non-ascii
+kernel/logs/rev-audit-component/fmt.txt: 0 non-ascii
+kernel/logs/rev-audit-component/markers.txt: 0 non-ascii
+kernel/logs/rev-audit-component/union.txt: 0 non-ascii
+kernel/logs/rev-audit-component/us-ascii.txt: 0 non-ascii
+-- junction-file authored-line check (lane-added lines only) --
+lib.rs own lines: 0 non-ascii
+TRACK-U own row: 0 non-ascii
+AUDIT_FINDINGS own section: 0 non-ascii

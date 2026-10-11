@@ -185,8 +185,11 @@ mod tests {
         assert!(body.contains(".irq_sources()"));
         let br = read_anchor(BROKER);
         let dir = fn_body(&br, "pub fn deliver_irq(");
+        // Re-aim (corr-w25-platform): F-PLT-2 widened the gate to the
+        // declared `irq_sources()` set -- a non-synthetic authored entry
+        // (e.g. `LegacyIsaLine{gsi}`) is now deliverable.
         assert!(flat(&dir).contains(
-            "ifdevice.interrupt_source_synthetic()||device.interrupt_source()!=source{returnErr(BrokerError::IrqNotDeclared);}"
+            "letdeclared=(!device.interrupt_source_synthetic()&&device.interrupt_source()==source)||device.resources().irq_sources().any(|entry|!entry.synthetic()&&entry.source()==source);if!declared{returnErr(BrokerError::IrqNotDeclared);}"
         ));
     }
 

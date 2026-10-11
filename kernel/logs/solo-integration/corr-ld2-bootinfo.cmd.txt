@@ -1,0 +1,24 @@
+TIMESTAMP: 2026-10-10T21:00Z (re-authored by integrator at merge-rev-corr-ld2-bootinfo -- the lane committed this file as a zero-byte placeholder (blob e69de29); F-LD2B-REV-2 heal reconstructs the record from the lane's gate evidence in kernel/logs/corr-w25-ld2-bootinfo/)
+RUNNER: devin (lane corr-w25-ld2-bootinfo; integrator re-author)
+BASE: c5fe9808c
+BRANCH: corr/w25-ld2-bootinfo
+COMMITS: c339a791b (records: F-LD2-1 + F-LD2-3 heal, pin module, corr doc, review addendum, ledger cells, R0_14 cells, TRACK-U, seats) -> e1f578e7f (freeze LANE_HEAD c339a791b) -> 99fcf5d98 (gate evidence + sidecar attempt: paired suites, module flip tails, abi-freeze/cargo-check/fmt PASS, ASCII normalization) -> 03f844899 (merge wave1-integration) -> 8d72771f9 (live census cells re-aimed at union-merge tip: rows 1,245->1,248 / decls 1,459->1,462 / sites 1,539->1,569)
+SCOPE: kernel/src/loader/mod.rs + kernel/src/main.rs (heal legs); records = pin r_corr_w25_ld2_bootinfo + CORR_W25_LD2_BOOTINFO.md + addendum in w25-audit-loader.md + AUDIT_FINDINGS + TRACK-U + lib.rs + R0_14 cells; zero defect_* pins authored
+
+GATES (verbatim tails reconstructed -- lane receipts live in kernel/logs/corr-w25-ld2-bootinfo/{abi-freeze,cargo-check,defect-flips,fmt,head-only,module-gates,suite-base,suite-head,suite-module,base-only}.txt):
+
+1. own pin suite (head): cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<iso> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib r_corr_w25_ld2_bootinfo -- suite-head.txt carries the verbatim green tail at lane head.
+
+2. paired defect flips: r_audit_loader2 defect_ld2_1 + defect_ld2_3 green via real literals at lane head (defect-flips.txt); defect_ld2_2/4/5 stay armed red by design (sibling lane corr-w25-ld2-residues).
+
+3. module pair gates (base-only / head-only / suite-base / suite-module): paired r_audit_loader2 runs across base<->head verifying the flips are heal-caused, not pin edits -- module-gates.txt.
+
+4. cargo check: cargo check -p veridian-kernel (+ --features component-manifest --target x86_64-unknown-none) -- cargo-check.txt.
+
+5. abi freeze: bash tools/check-abi-freeze.sh -- abi-freeze.txt (PASS, frozen surface identical to committed manifest).
+
+6. fmt: rustfmt --edition 2021 on the own pin file only -- fmt.txt.
+
+7. US-ASCII on authored records -- recorded in suite tails.
+
+PR: https://github.com/cinelelo-droid/veridian-os/pull/834 (merged 3a11400e5). This re-authored record is integrator work on merge-rev-corr-ld2-bootinfo (#845), disclosed in AUDIT_FINDINGS.md F-LD2B-REV-2 -> MERGED.

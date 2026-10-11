@@ -56,6 +56,7 @@ use crate::component::types::{
     NetworkOperation, NetworkScope, ServiceOperation,
 };
 use crate::component::validator::{MAX_COMPONENTS, ManifestError};
+use core::cell::Cell;
 
 // F-16 rights bits — mirror `crate::cap::capability::CapRights` bit layout.
 // The component module is self-contained and does not depend on `crate::cap`;
@@ -113,10 +114,20 @@ pub struct BootedComponent {
 
 /// Result of a successful `consume()` call: the complete set of spawned
 /// components ready for the scheduler.
+///
+/// F-CMP-4: `armed` starts set and clears only when `rollback_spawned`
+/// unwinds the set -- the `Drop` guard below re-runs the shared teardown
+/// for a set dropped while still armed, so the F-LD2-4
+/// live+armed+orphaned class can never re-enter through a plain drop.
+/// The flag is interior-mutable because `rollback_spawned`'s call sites
+/// (the `install_booted_components` refusal arm) hold `&BootSet`.
 #[derive(Debug, PartialEq, Eq)]
 pub struct BootSet {
     /// Fixed-capacity array of booted components.
     pub components: HVec<BootedComponent, MAX_COMPONENTS>,
+    /// Whether this set's components are still armed (live). Cleared by
+    /// `rollback_spawned`; read by the `Drop` guard.
+    armed: Cell<bool>,
 }
 
 impl BootSet {
@@ -124,6 +135,7 @@ impl BootSet {
     pub fn new() -> Self {
         Self {
             components: HVec::new(),
+            armed: Cell::new(true),
         }
     }
 
@@ -135,6 +147,24 @@ impl BootSet {
     /// Whether the boot set is empty.
     pub fn is_empty(&self) -> bool {
         self.components.is_empty()
+    }
+}
+
+/// F-CMP-4: a dropped `BootSet` rolls its still-armed components back
+/// through the shared teardown -- the F-LD2-4 unwind generalizes from
+/// the install-refusal arm to the type itself, so a set dropped without
+/// an explicit unwind (a future arm between consume and install, the
+/// dead `consume_and_spawn` caller) can never re-enter the
+/// live+armed+orphaned class. `rollback_spawned` disarms the set, so an
+/// explicit unwind followed by a drop never tears the same handles down
+/// twice (the teardown doors are idempotent anyway -- every door is
+/// `let _ =` or a non-propagating `if let Ok`).
+#[cfg(all(target_os = "none", feature = "component-manifest"))]
+impl Drop for BootSet {
+    fn drop(&mut self) {
+        if self.armed.get() {
+            rollback_spawned(self);
+        }
     }
 }
 
@@ -929,16 +959,40 @@ fn teardown_booted_component(booted: &BootedComponent) {
         vspace_phys,
         crate::mm::vmm::vspace_generation_of(vspace_phys),
     );
+    // F-CMP-2: retire the component's registry entry on teardown -- the
+    // install previously kept every destroyed component readable, so
+    // the dead readers (`booted_component_by_name`,
+    // `booted_component_by_thread`, `booted_component_count`) returned
+    // stale thread/vspace/cspace handles that could alias recycled
+    // slots. The match is on the FULL record: a recycled `thread_idx`
+    // alone can name a different live component, but the exact
+    // (name, abi, handles, domain) tuple identifies this very
+    // incarnation. Callers of the teardown never hold the registry
+    // mutex, so this consult cannot self-deadlock.
+    {
+        let mut registry = BOOTED_COMPONENT_REGISTRY.lock();
+        if let Some(set) = registry.as_mut() {
+            if let Some(at) = set.components.iter().position(|c| c == booted) {
+                set.components.swap_remove(at);
+            }
+        }
+    }
 }
 
 /// Every already-spawned component in the `BootSet` unwinds through
 /// the same per-component teardown — the rollback loop lives in
 /// exactly this one place.
+/// F-LD2-4 note (corr-w25-ld2-residues): `pub(crate)` so the
+/// `install_booted_components` refusal arm in `main` can unwind the
+/// armed set it gets back instead of dropping it orphaned.
 #[cfg(all(target_os = "none", feature = "component-manifest"))]
-fn rollback_spawned(set: &BootSet) {
+pub(crate) fn rollback_spawned(set: &BootSet) {
     for booted in set.components.iter() {
         teardown_booted_component(booted);
     }
+    // F-CMP-4: the unwind disarms the set -- a `Drop` after this point
+    // is a no-op, so the guard never re-runs the same teardown.
+    set.armed.set(false);
 }
 
 /// Consume the embedded manifest and spawn the declared component set
@@ -1100,13 +1154,59 @@ pub fn consume_collection_and_spawn(
     }
     crate::component::validator::validate_acyclic(&dep_slices[..count])?;
 
+    // F-CMP-1: derive the launch order from the dependency adjacency --
+    // a deterministic Kahn pass (smallest ready index first) over the
+    // `dep_slices` graph, so a component's declared dependencies always
+    // spawn before it instead of in raw frame order. `validate_acyclic`
+    // already proved the graph a DAG with every resolved target < count,
+    // so the pass always emits all `count` indices; the `DependencyCycle`
+    // arm below is a defense-in-depth sentinel for a graph state the
+    // gate cannot leave behind. A dep-free manifest emits frame order --
+    // identical behavior for today's real manifests.
+    let mut launch_order = [0usize; MAX_COMPONENTS];
+    let mut order_len = 0usize;
+    {
+        let mut indegree = [0usize; MAX_COMPONENTS];
+        let mut emitted = [false; MAX_COMPONENTS];
+        for i in 0..count {
+            for &dep in dep_slices[i] {
+                if dep < count {
+                    indegree[i] += 1;
+                }
+            }
+        }
+        for _ in 0..count {
+            let mut pick = count;
+            for i in 0..count {
+                if !emitted[i] && indegree[i] == 0 {
+                    pick = i;
+                    break;
+                }
+            }
+            if pick == count {
+                return Err(ManifestError::DependencyCycle);
+            }
+            emitted[pick] = true;
+            launch_order[order_len] = pick;
+            order_len += 1;
+            for j in 0..count {
+                if !emitted[j] && dep_slices[j].contains(&pick) {
+                    indegree[j] -= 1;
+                }
+            }
+        }
+    }
+
     // SPAWN phase: every frame is validated and resolved; install them.
     // A spawn-TIME failure (PMM OOM, ELF load failure) rolls back every
     // already-spawned component with the A1/A2 teardown primitives —
     // closing the 7.1 atomicity residual: delete thread -> destroy CSpace
     // -> destroy VSpace, the same ordering SYS_PROCESS_EXIT uses.
     let mut set = BootSet::new();
-    for (_, elf, entry) in resolved {
+    // Re-aim (corr-w25-component): `for (_, elf, entry) in resolved` ->
+    // the dependency-derived `launch_order` above.
+    for &idx in launch_order[..order_len].iter() {
+        let (_, elf, entry) = resolved[idx].clone();
         match spawn::spawn_component(elf, &entry) {
             Ok(booted) => {
                 // comp-r1-corr (F-COMP-REV-1-3): a push failure is no
@@ -1225,6 +1325,12 @@ mod tests {
         header[124..124 + size_field.len()].copy_from_slice(size_field.as_bytes());
         header[156] = b'0';
         header[257..263].copy_from_slice(b"ustar\0");
+        // F-CMP-3: the test member carries a real POSIX header checksum
+        // -- six octal digits, NUL, space -- matching what the ustar
+        // parser now verifies.
+        let checksum = crate::component::ustar::header_checksum(&header);
+        let checksum_field = format!("{:06o}\0 ", checksum);
+        header[148..148 + checksum_field.len()].copy_from_slice(checksum_field.as_bytes());
         tar.extend_from_slice(&header);
         tar.extend_from_slice(data);
         let pad = (512 - (data.len() % 512)) % 512;

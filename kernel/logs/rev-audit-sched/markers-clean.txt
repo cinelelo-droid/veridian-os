@@ -1,0 +1,7 @@
+=== marker scan ^(<{7}|>{7}|\|{7}) over merge window ===
+--- added marker lines in P1->M diff ---
+0
+--- added marker lines in P2->M diff ---
+0
+--- marker lines inside merge blobs of touched files ---
+total=0

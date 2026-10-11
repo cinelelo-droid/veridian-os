@@ -162,28 +162,38 @@ impl VirtioPciDevice {
             hops += 1;
             let cap_id = config_space[cap_ptr];
             let next_ptr = config_space[cap_ptr + 1] as usize;
+            // The link is walked BEFORE the cap is parsed so that a
+            // `continue` inside the parse still makes progress
+            // (corr-w25-virtio, F-VIO-3): a skipped vendor cap must not
+            // wedge the walk on this entry.
+            let self_loop = next_ptr == cap_ptr;
+            let cur = cap_ptr;
+            cap_ptr = next_ptr;
 
-            if cap_id == PCI_CAP_ID_VNDR && cap_ptr + 16 <= config_space.len() {
-                let cap_len = config_space[cap_ptr + 2];
-                // A virtio vendor cap declares the full 16-byte layout it
-                // carries — a shorter `cap_len` is malformed, never "read
-                // past the declared fields anyway" (F-VIRT-1-8).
+            if cap_id == PCI_CAP_ID_VNDR && cur + 16 <= config_space.len() {
+                let cap_len = config_space[cur + 2];
+                // A 3..15-byte vendor cap is legal PCI -- it simply is
+                // not virtio (`cfg_type` is the discriminator), so it is
+                // skipped and the walk continues (corr-w25-virtio,
+                // F-VIO-3): only a >=16-byte cap can carry the virtio
+                // layout, which is still never "read past the declared
+                // fields anyway" (F-VIRT-1-8).
                 if cap_len < 16 {
-                    return Err(TransportError::InvalidCapList);
+                    continue;
                 }
-                let cfg_type_raw = config_space[cap_ptr + 3];
-                let bar = config_space[cap_ptr + 4];
+                let cfg_type_raw = config_space[cur + 3];
+                let bar = config_space[cur + 4];
                 let offset = u32::from_le_bytes([
-                    config_space[cap_ptr + 8],
-                    config_space[cap_ptr + 9],
-                    config_space[cap_ptr + 10],
-                    config_space[cap_ptr + 11],
+                    config_space[cur + 8],
+                    config_space[cur + 9],
+                    config_space[cur + 10],
+                    config_space[cur + 11],
                 ]);
                 let length = u32::from_le_bytes([
-                    config_space[cap_ptr + 12],
-                    config_space[cap_ptr + 13],
-                    config_space[cap_ptr + 14],
-                    config_space[cap_ptr + 15],
+                    config_space[cur + 12],
+                    config_space[cur + 13],
+                    config_space[cur + 14],
+                    config_space[cur + 15],
                 ]);
 
                 // The notify multiplier is present only when the declared
@@ -193,13 +203,13 @@ impl VirtioPciDevice {
                 // doorbell onto queue 0's offset (F-VIRT-1-8).
                 let notify_off_multiplier = if cfg_type_raw == 2
                     && cap_len >= 20
-                    && cap_ptr + 20 <= config_space.len()
+                    && cur + 20 <= config_space.len()
                 {
                     Some(u32::from_le_bytes([
-                        config_space[cap_ptr + 16],
-                        config_space[cap_ptr + 17],
-                        config_space[cap_ptr + 18],
-                        config_space[cap_ptr + 19],
+                        config_space[cur + 16],
+                        config_space[cur + 17],
+                        config_space[cur + 18],
+                        config_space[cur + 19],
                     ]))
                 } else {
                     None
@@ -226,10 +236,9 @@ impl VirtioPciDevice {
                 }
             }
 
-            if next_ptr == cap_ptr {
+            if self_loop {
                 break;
             }
-            cap_ptr = next_ptr;
         }
 
         Ok(())
@@ -247,12 +256,19 @@ impl VirtioPciDevice {
         let mult = notify
             .notify_off_multiplier
             .ok_or(TransportError::MissingNotifyCfg)?;
+        let rel = (queue_notify_off as u64)
+            .checked_mul(mult as u64)
+            .ok_or(TransportError::DeviceError)?;
+        // corr-w25-virtio (F-VIO-5): the device-supplied
+        // `queue_notify_off` must land the doorbell inside the notify
+        // cap's own declared `length` -- not merely inside the granted
+        // BAR -- or it steers doorbell writes across the BAR into
+        // unrelated config regions.
+        if rel >= u64::from(notify.length) {
+            return Err(TransportError::InvalidCapList);
+        }
         let offset = (notify.offset as u64)
-            .checked_add(
-                (queue_notify_off as u64)
-                    .checked_mul(mult as u64)
-                    .ok_or(TransportError::DeviceError)?,
-            )
+            .checked_add(rel)
             .ok_or(TransportError::DeviceError)?;
         Ok((notify.bar, offset))
     }

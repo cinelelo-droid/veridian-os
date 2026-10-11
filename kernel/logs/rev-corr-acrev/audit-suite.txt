@@ -1,0 +1,30 @@
+
+thread 'r_audit_component_parser::tests::lexical_spine_recount' (15290) panicked at src/r_audit_component_parser.rs:190:9:
+assertion `left == right` failed: scope census lines (doc claims 12,346)
+  left: 13027
+ right: 12702
+
+---- r_audit_component_parser::tests::census_re_derived_at_pin_point stdout ----
+
+thread 'r_audit_component_parser::tests::census_re_derived_at_pin_point' (15278) panicked at src/r_audit_component_parser.rs:418:9:
+assertion `left == right` failed: TRACK-U row census
+  left: 1272
+ right: 1196
+
+---- r_audit_component::tests::census_re_derived_at_pin_point stdout ----
+
+thread 'r_audit_component::tests::census_re_derived_at_pin_point' (15263) panicked at src/r_audit_component.rs:330:9:
+assertion `left == right` failed: TRACK-U row census
+  left: 1272
+ right: 1264
+
+
+failures:
+    r_audit_component::tests::census_re_derived_at_pin_point
+    r_audit_component::tests::lexical_spine_recount
+    r_audit_component_parser::tests::census_re_derived_at_pin_point
+    r_audit_component_parser::tests::lexical_spine_recount
+
+test result: FAILED. 26 passed; 4 failed; 0 ignored; 0 measured; 15601 filtered out; finished in 0.03s
+
+error: test failed, to rerun pass `--lib`

@@ -1,0 +1,28 @@
+## defect pin flips (r_audit_component at lane head, suite-module.txt)
+## command: cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib r_audit_component
+test r_audit_component::tests::defect_cmp_1_order_machinery_dead ... ok
+test r_audit_component::tests::defect_cmp_2_registry_no_retire ... ok
+test r_audit_component::tests::defect_cmp_3_ustar_checksum_pax ... ok
+test r_audit_component::tests::defect_cmp_4_bootset_no_drop_guard ... ok
+test r_audit_component::tests::defect_cmp_5_diagnostic_class_drift ... ok
+
+## at base f69a382c6 (armed-RED, temp worktree run)
+## command: cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/tmp/vo-base-cmp CARGO_TARGET_DIR=/tmp/cargo-target-cmp-base cargo test --manifest-path /tmp/vo-base-cmp/kernel/tests/r01a-host/Cargo.toml --lib r_audit_component::tests::defect_cmp
+test r_audit_component::tests::defect_cmp_1_order_machinery_dead ... FAILED
+test r_audit_component::tests::defect_cmp_2_registry_no_retire ... FAILED
+test r_audit_component::tests::defect_cmp_3_ustar_checksum_pax ... FAILED
+test r_audit_component::tests::defect_cmp_4_bootset_no_drop_guard ... FAILED
+test r_audit_component::tests::defect_cmp_5_diagnostic_class_drift ... FAILED
+
+## verbatim panic tails at base:
+## F-CMP-1 healed: launch order is dependency-derived or orders are declared
+## F-CMP-2 healed: teardown/rollback retires the registry entry
+## F-CMP-3 healed: header integrity is verified or pax members are refused
+## F-CMP-4 healed: BootSet drop-guards its armed components
+## F-CMP-5 healed: the count==0 arm no longer reports truncation
+
+## ambient reds at head (disclosed class -- pin-time census cells drift on any heal lane):
+##   r_audit_component::census_re_derived_at_pin_point (TRACK-U rows 1265 vs 1264)
+##   r_audit_component::lexical_spine_recount (scope 4586 vs 4361)
+##   r_audit_component_parser::census_re_derived_at_pin_point (rows 1265 vs 1196)
+##   r_audit_component_parser::lexical_spine_recount (scope 13027 vs 12702)

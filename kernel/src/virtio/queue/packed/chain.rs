@@ -39,6 +39,7 @@ use super::scratch::{
     PackedBufferDirection, PackedChainScratch, PackedDescriptorTableKind, PackedIntervalSlot,
     PackedScratchArea, PackedValidatedDescriptor,
 };
+use crate::virtio::queue::chain::MAX_INDIRECT_ENTRIES;
 use crate::virtio::queue::format::{QueueFormat, require_packed_format};
 
 use super::state::{
@@ -128,6 +129,20 @@ pub enum PackedChainError {
         index: u16,
         /// Length.
         length: u32,
+    },
+    /// Indirect table address is not 16-byte aligned (mirrors the split
+    /// walker's `IndirectAddressMisaligned`).
+    IndirectAddressMisaligned {
+        /// Outer ring offset.
+        index: u16,
+    },
+    /// Indirect table entry count exceeds `MAX_INDIRECT_ENTRIES`
+    /// (mirrors the split walker's `IndirectEntryCountTooLarge`).
+    IndirectEntryCountTooLarge {
+        /// Outer ring offset.
+        index: u16,
+        /// Declared entry count (saturated at `u32::MAX`).
+        count: u32,
     },
     /// Indirect table range overflowed.
     IndirectRangeOverflow {
@@ -257,6 +272,13 @@ impl fmt::Display for PackedChainError {
                     "packed indirect table {index} length {length} not a multiple of 16"
                 )
             }
+            Self::IndirectAddressMisaligned { index } => {
+                write!(f, "packed indirect table {index} address misaligned")
+            }
+            Self::IndirectEntryCountTooLarge { index, count } => write!(
+                f,
+                "packed indirect table {index} entry count {count} too large"
+            ),
             Self::IndirectRangeOverflow { index } => {
                 write!(f, "packed indirect table {index} range overflow")
             }
@@ -836,6 +858,26 @@ impl ActivePackedQueue {
             return Err(PackedChainError::IndirectLengthNotMultiple {
                 index: outer_index,
                 length: table_len,
+            });
+        }
+        // corr-w25-virtio (F-VIO-4): the split walker's two indirect-table
+        // guards were missing here -- the table address must be
+        // 16-byte aligned, and the declared entry count must not exceed
+        // `MAX_INDIRECT_ENTRIES`, or the whole declared span (up to
+        // ~4GiB) is handed to `validate_range` on every acquire attempt.
+        if table_addr
+            .require_aligned_to(PACKED_DESC_SIZE)
+            .is_err()
+        {
+            return Err(PackedChainError::IndirectAddressMisaligned {
+                index: outer_index,
+            });
+        }
+        let entries_u64 = u64::from(table_len) / PACKED_DESC_SIZE;
+        if entries_u64 > u64::from(MAX_INDIRECT_ENTRIES) {
+            return Err(PackedChainError::IndirectEntryCountTooLarge {
+                index: outer_index,
+                count: entries_u64.min(u64::from(u32::MAX)) as u32,
             });
         }
         let table_len_u64 = u64::from(table_len);

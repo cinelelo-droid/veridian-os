@@ -1,0 +1,42 @@
+rev-audit-platform -- defective sites re-derived at merge-time blobs
+(git show <rev>:<path>; never trusted from the records)
+
+merge 605c10c86 / base+fork b459db3e6 (kernel/src identical base->tip)
+
+F-PLT-1 broker.rs:365
+365:    pub fn deliver_mmio(
+  mmio_windows/phys_deny hits in broker.rs at base: 0
+
+F-PLT-2 broker.rs gate (real :447-448; cites :440/:439-441 -- F-AP-REV-1)
+        if device.interrupt_source_synthetic() || device.interrupt_source() != source {
+            return Err(BrokerError::IrqNotDeclared);
+  declared-list append site device_tree.rs:396:
+        self.irq_sources[self.irq_count] = DeclaredInterruptSource::new(source, synthetic);
+
+F-PLT-3 broker.rs commits+bump+scrub (real :590-616; sites annotated :588..:592,:598 -- F-AP-REV-1)
+        self.states[index] = DeviceLifecycle::Revoked;
+        self.issued_dma[index] = false;
+        self.issued_irq[index] = false;
+        self.attachment_issued[index] = false;
+        self.attachment_domain[index] = None;
+        // F-9: the revoked device's attachment epoch advances — a token
+        // minted before revocation can never equal a later one.
+        // F-PU-5: the overflow arm is also an error return -- disarm
+        // before returning.
+        self.attachment_epoch[index] = match self.attachment_epoch[index].checked_add(1) {
+            Some(epoch) => epoch,
+            None => {
+                session.bomb.defuse();
+                return Err(BrokerError::DeviceCapacityExceeded);
+            }
+        };
+        let mut retained = 0;
+        for read in 0..self.issued_mmio_count {
+
+F-PLT-4 ownership.rs:559
+                let _ = self.unbind(child_node, child_gen);
+
+F-PLT-5 broker.rs:648-650
+                let _ = self.attachment_epoch[index].checked_add(1).map(|e| {
+                    self.attachment_epoch[index] = e;
+                });

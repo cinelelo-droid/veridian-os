@@ -1,0 +1,88 @@
+# corr-w25-u31r1-records -- records-only corrective leg healing
+# F-U31R1-REV-1 + F-U31R1-REV-2 + F-U31R1-REV-3 (rev-corr-u31-rev1
+# OPEN findings, all n-severity records nits on healable
+# surfaces) + F-LD2B-REV-1 (rev-corr-ld2-bootinfo finding minted
+# at PR #845). ZERO kernel/src production bytes.
+# TIMESTAMP: 2026-10-10 UTC
+# RUNNER: devin session (lane corr-w25-u31r1-records)
+# BRANCH: corr/w25-u31r1-records off origin/wave1-integration
+#   tip a31b80b39 (corr-w25-ld2-residues merge, PR #849)
+# VERDICT: heals applied on healable surfaces only; frozen
+#   carriers verbatim + disclosed ambient
+# SCOPE: records/docs/sidecar edits ONLY -- kernel/src delta
+#   expected zero (pinned in r_corr_w25_u31r1_records)
+
+== setup ==
+cd /home/ubuntu/repos/veridian-os
+git fetch origin
+git checkout -b corr/w25-u31r1-records a31b80b39
+
+== F-LD2B-REV-1 heal (corrupted 174_805 re-aim comment chains) ==
+# Merge-time footprint re-derived at 3a11400e5: 31 files nested
+# (`174_942 /* <self> */ -> 174_942`), 24 files falsified
+# (`174_754 -> 174_942`), 1 variant (`173_954 -> 174_942` in
+# r_corr_w25_vcpu_lifecycle_order). Heal: single-level
+# `174_805 -> 174_942` and true `-> 174_805` deltas restored on
+# all 31 comment carriers; needle literals in
+# r_rev_corr_ld2_bootinfo + r_rev_audit_sched concat-assembled
+# (runtime strings byte-identical). Live scan: zero corrupted
+# substrings in kernel/tests/r01a-host/src/*.rs.
+# defect_n_ld2brev1 flips GREEN via the repairs;
+# defect_n_ld2brev2 stays green.
+
+== F-U31R1-REV-1 heal (false live_census_cells attribution) ==
+# corr-w25-u31-rev1.cmd.txt ambient-reds named
+# r_corr_w25_timerfd / r_corr_w25_udp_datagram -- neither
+# carries the fn. Corrected to the true fork carriers
+# (grep -rn 'live_census_cells' kernel/tests/r01a-host/src/ at
+# f2f7bed5a): r_corr_w25_lsr_doccell / r_corr_w25_lsr_rev1 /
+# r_corr_w25_pmm_freedoc.
+
+== F-U31R1-REV-2 heal (swapped +51 split) ==
+# True numstat (git diff --numstat 0e082167d^1 0e082167d):
+#   cap/space.rs +19/-0, vm.rs +7/-1 (net +6),
+#   vm/guest_apic_runtime.rs +29/-3 (net +26).
+# Healed carriers: corr doc x2, sidecar x2, TRACK-U row cell,
+# r_u31.rs Re-aim comment x2 (in place -- armed parse window
+# unmoved), rev-doc addendum row, corr pin doc comment.
+# Frozen copies verbatim: F-U31-REV-1 finding text +
+# AUDIT_FINDINGS finding cells -- disclosed ambient.
+
+== F-U31R1-REV-3 heal (stale lsr cite) ==
+# CORR_W25_U31_REV1.md cited `1_235 / decls 1_449`; corrected to
+# the fork-true `1_239 / 1_453` (lsr pin cells at f2f7bed5a,
+# live-true, green at base).
+
+== expected-red / ambient disclosures (not this lane's findings) ==
+# - r_rev_audit_sched's nested-signature presence assert flips
+#   ambient-red via the chain heal (integrator re-aim class).
+# - r_rev_corr_u31_rev1's defect_n_u31r1rev_* asserts document
+#   merge-time blobs -- stay armed-red until integrator re-aim.
+# - r_rev_corr_ld2_bootinfo census_cells_live /
+#   rev_corr_bookkeeping_and_ascii /
+#   review_doc_addendum_append_only were ambient-red at fork
+#   (3 fails at baseline); this lane's +1/+1 census drift is the
+#   documented every-lane class.
+# - Frozen-carrier verbatim copies of the swap + false
+#   attribution remain by design (disclosed in the corr doc).
+
+== paired attribution ==
+# Own pin r_corr_w25_u31r1_records pins: healed-literal
+# re-derivations + ld2b chain cleanup (merge footprint 31/24/1,
+# live zero-needle scan) + ledger rows assigned (OPEN kept) +
+# window scope (zero kernel/src; comment/needle-only .rs heals;
+# frozen texts verbatim) + LIVE census cells (rows 1_259 /
+# decls 1_473 / sites 1_618+0 / dir_loc 175_319) + records +
+# bookkeeping + US-ASCII.
+
+== gates ==
+cd /tmp && RUST_MIN_STACK=16777216 \
+  R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+  cargo test --manifest-path \
+  /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml \
+  --lib r_corr_w25_u31r1_records
+cargo test --lib rev_corr_ld2_bootinfo
+bash tools/check-abi-freeze.sh
+rustfmt --edition 2021 --check own pin file
+marker scan + US-ASCII on authored surfaces
+# <see kernel/logs/corr-w25-u31r1-records/ for verbatim tails>

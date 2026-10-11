@@ -16,7 +16,7 @@ cell read `174_753` while the live newline-byte recipe measured
 174,804 at the review tip `73d924531` (and still does at this
 lane's fork `f2f7bed5a`): the `corr-w25-vcpu-lifecycle-order`
 merge `0e082167d` grew kernel/src +51 (cap/space.rs +19, vm.rs
-+26, vm/guest_apic_runtime.rs +6) and neither the merge nor its
++6, vm/guest_apic_runtime.rs +26) and neither the merge nor its
 janitorial re-aim pass touched `kernel/tests/r01a-host/src/r_u31.rs`
 -- the first miss in an unbroken five-merge re-aim chain
 (space-doors / vmx-rip-order / ipc-pairing / pmm-freedoc /
@@ -32,7 +32,13 @@ newline-only recipe (`nl_loc` = 174,804, not the `wc_loc`+edge
 
 `kernel/tests/r01a-host/src/r_u31.rs` tuple loc cell (line ~580):
 `174_753` -> `174_804`, carrying
-`/* Re-aim (corr-w25-u31-rev1): 174_753 -> 174_804 (+51 lifecycle-merge heals cap/space.rs +19, vm.rs +26, vm/guest_apic_runtime.rs +6, .rs-only -- the merge 0e082167d re-aim chain missed this file; F-U31-REV-1 heal) */`
+`/* Re-aim (corr-w25-u31-rev1): 174_753 -> 174_804 (+51 lifecycle-merge heals cap/space.rs +19, vm.rs +6, vm/guest_apic_runtime.rs +26, .rs-only -- the merge 0e082167d re-aim chain missed this file; F-U31-REV-1 heal) */`
+
+*Re-aim (corr-w25-u31r1-records): F-U31R1-REV-2 heal -- the +51
+per-file split was carried swapped here verbatim from the frozen
+F-U31-REV-1 finding text; the true merge deltas are vm.rs +6
+(numstat +7/-1; 4,705 -> 4,711 nl and wc-l) and
+vm/guest_apic_runtime.rs +26 (numstat +29/-3; 363 -> 389).*
 provenance, prepended newest-first in the cell's existing re-aim
 comment chain. The lane's r_u31.rs delta is exactly one line
 each way -- no second literal moved.
@@ -81,10 +87,14 @@ not re-touched.
   kernel/src bytes.
 - Sibling live-census pins across the suite (rows/decls literal
   cells, e.g. `r_corr_w25_lsr_rev1::live_census_cells` at rows
-  1_235 / decls 1_449, `r_corr_w25_vmx_rip_order`, the audit /
+  1_239 / decls 1_453, `r_corr_w25_vmx_rip_order`, the audit /
   rev / fix census family) are red at base identically or made
   redder by the same +1/+1 class -- integrator-owned
   expected-reds, never this lane's findings.
+  *(Re-aim (corr-w25-u31r1-records): F-U31R1-REV-3 heal -- the
+  cited literals `1_235` and `1_449` never existed in the
+  window; the pin's true cells at the lane fork `f2f7bed5a` are
+  `1_239 / 1_453`, live-true and green at base.)*
 - `r_rev_corr_vmx_rip_order::rev_corr_bookkeeping_and_ascii`
   pins the minted row's `fix lane pending` placeholder and its
   `| OPEN |` tail verbatim. This lane's sanctioned assignee
