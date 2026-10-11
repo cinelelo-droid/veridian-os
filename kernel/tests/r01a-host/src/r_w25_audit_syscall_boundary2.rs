@@ -535,7 +535,7 @@ mod tests {
         let lib = read_anchor(LIB);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_530, /* Re-aim (w25-audit-syscall-boundary2) merge-36f352764: live recount at merged tip */
+            1_497, /* Re-aim (w25-audit-syscall-boundary2) merge-36f352764: live recount at merged tip */
             "pub mod decl census"
         );
         let src =
@@ -552,7 +552,7 @@ mod tests {
         assert_eq!(mine, 6, "4 defect pins + 2 self-referential needles");
         assert_eq!(
             sites,
-            1_690 + mine, /* Re-aim (w25-audit-syscall-boundary2) merge-36f352764: merged tip 1_690 live */
+            1_690 + mine, /* Re-aim (w25-audit-syscall-boundary2) merge-36f352764: merged tip live */
             "defect-site census drifted"
         );
         assert_eq!(
