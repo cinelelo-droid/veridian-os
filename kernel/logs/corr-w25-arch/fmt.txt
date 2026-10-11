@@ -1,0 +1,20 @@
+# fmt -- own pin
+rustfmt --edition 2021 --check kernel/tests/r01a-host/src/r_corr_w25_arch.rs -> clean (exit 0)
+
+# marker scan -- authored surfaces
+kernel/tests/r01a-host/src/r_corr_w25_arch.rs: clean
+docs/tracku/CORR_W25_ARCH.md: clean
+docs/tracku/AUDIT_ARCH.md: clean
+docs/tracku/AUDIT_FINDINGS.md: clean
+.gitignore: clean
+TRACK-U added row: clean
+lib.rs added lines: clean
+
+# US-ASCII -- authored/appended surfaces
+kernel/tests/r01a-host/src/r_corr_w25_arch.rs: 0 non-ascii bytes
+docs/tracku/CORR_W25_ARCH.md: 0 non-ascii bytes
+docs/tracku/AUDIT_ARCH.md: 0 non-ascii bytes
+docs/tracku/AUDIT_FINDINGS.md: 78 non-ascii bytes
+.gitignore: 27 non-ascii bytes
+TRACK-U added row: 0 non-ascii
+lib.rs corr lines: all ascii

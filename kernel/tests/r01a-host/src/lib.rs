@@ -11884,6 +11884,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_acct", /* Re-aim (corr-w25-acct): corr pin mod admitted sorted */
         "r_corr_w25_acfix_rev", /* Re-aim (corr-w25-acfix-rev): corr pin mod admitted sorted */
         "r_corr_w25_acrev", /* Re-aim (corr-w25-acrev): corr pin mod admitted sorted */
+        "r_corr_w25_arch", /* Re-aim (corr-w25-arch): corr pin mod admitted sorted */
         "r_corr_w25_audit_mega2", /* Re-aim (corr-w25-audit-mega2): corr pin mod admitted sorted */
         "r_corr_w25_blk_write_path", /* Re-aim (corr-w25-blk-write-path): corr pin mod admitted sorted */
         "r_corr_w25_bpf", /* Re-aim (corr-w25-bpf): corr pin mod admitted sorted */
@@ -13964,6 +13965,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-aio-rev |", /* Re-aim (rev-w25-aio): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-audit-arch |", /* Re-aim (w25-audit-arch): this lane's ledger row admitted sorted */
         "| w25-audit-cap2 |", /* Re-aim (w25-audit-cap2): this lane's ledger row admitted sorted */
+        "| corr-w25-arch |", /* Re-aim (corr-w25-arch): corr ledger row admitted pair-adjacent to the audit row */
         "| w25-audit-capspace |", /* Re-aim (w25-audit-capspace): this lane's ledger row admitted sorted */
         "| w25-audit-loader |", /* Re-aim (w25-audit-loader): this lane's ledger row admitted sorted */
         "| w25-audit-mega2 |", /* Re-aim (w25-audit-mega2): this lane's ledger row admitted sorted */
@@ -31726,3 +31728,16 @@ pub mod r_audit_arch;
 // every prior END-reaching reader carries the successor_admits hatch.
 /* Re-aim (w25-audit-cap2): this lane's END decl */
 pub mod r_audit_cap2;
+
+// LANE corr-w25-arch -- the corrective leg closing all five
+// w25-audit-arch findings (F-ARCH-1..5) on kernel/src/arch/:
+// vpid_alloc tag-space refusal + VpidTagSpaceExhausted; typed
+// halt-swallow vmwrite propagation; bounded PIT-ch2 poll +
+// PIT_CH2_TIMEOUTS; pkru max_leaf >= 7 gate; HPET bounded-trace
+// drop counters. Own pin kernel/tests/r01a-host/src/
+// r_corr_w25_arch.rs; corr doc docs/tracku/CORR_W25_ARCH.md;
+// audit doc addendum ## Corrective addendum (corr-w25-arch);
+// evidence kernel/logs/corr-w25-arch/; sidecar
+// kernel/logs/solo-integration/corr-w25-arch.cmd.txt.
+/* Re-aim (corr-w25-arch): this lane's END decl */
+pub mod r_corr_w25_arch;
