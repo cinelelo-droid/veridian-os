@@ -1,0 +1,75 @@
+LANE: corr-e2e-plt6 (corrective; functional track)
+TIMESTAMP: 2026-10-12 UTC
+RUNNER: Devin lane session devin-c13e5a0b04b0429ab9b2ef91163a2298
+BASE: 34fbad1e8 (origin/wave1-integration tip after rebase; forked at eb58579ff)
+BRANCH: corr/e2e-plt6
+PR: base wave1-integration (ONE PR, never self-merged)
+
+RUN (verbatim):
+  bash tools/run-userland-tcg.sh --log kernel/logs/corr-e2e-plt6/pre-heal-boot --esp /tmp/esp-corr-plt6 --repeat 1 --timeout 1500
+  bash tools/run-userland-tcg.sh --log kernel/logs/corr-e2e-plt6/post-heal-boot --esp /tmp/esp-corr-plt6 --repeat 5 --timeout 1500 --e2e-vfs
+
+STORY: F-E2E-PLT-6 -- the late-boot IPC livelock the e2e-platform lane
+documented (storm of `IPC_TIMEOUT_LAPSED deadline==now` +
+`SYS_REPLY_RECV: reply target 9 not waiting` + `op=-1 unknown-op`
+retries starving the single vCPU inside the domain spawn sweep;
+`veridian> ` may never print; stall position wanders).
+
+  Root cause -- two-layer defect, same family as F-E2E-VFS-3:
+
+    (a) GENERATOR (healed upstream, adopted at rebase):
+        libveridian/src/syscalls.rs `ipc_deadline_after(budget_us)`
+        derived `sched_now_us().saturating_add(budget_us)`
+        unconditionally; `budget_us == 0` ("block on reply" -- every
+        `recv_out(door, out, 0)` and PULL_TIMEOUT_US=0 pull) minted a
+        BORN-EXPIRED absolute instant. The send leg committed, the
+        arm gate lapsed on entry (IPC_TIMEOUT_LAPSED deadline==now),
+        and the torn request left a refused `u64::MAX` word parked on
+        the provider door. Upstream heal (PR #894, F-E2E-VFS-3):
+        `if budget_us == 0 { 0 } else { sched_now_us()
+        .saturating_add(budget_us) }` -- the r15 == 0 forever
+        sentinel. Adopted verbatim at this lane's rebase onto
+        34fbad1e8.
+
+    (b) AMPLIFIER (this lane's residual hardening):
+        crates/virtio-blk-driver/src/main.rs `reply_recv_word` --
+        the torn-wake `u64::MAX` left on the door by a lapsed request
+        was returned verbatim by the reply-bound wait and then
+        DISPATCHED as an opcode word -> `op=-1 unknown-op` at the
+        provider, and the caller retried the same request forever --
+        the storm amplifier. The loop now consumes the wake:
+        `while veridian_shared::syscall_abi::is_lapse_word(ret) ||
+        out[2] == 0 { out[2] = 0; ret = recv_words(ep, out);
+        yield_now(); }` -- `recv_words` re-issues the blocking
+        SYS_RECV (r15 = 0), so the consume re-parks correctly; a
+        lapse word or an empty wake can never reach the op decode.
+        The byte-frozen reply+recv asm block above it is untouched.
+
+  Evidence (kernel/logs/corr-e2e-plt6/):
+    pre-heal-boot.log      -- wedge capture at eb58579ff: post-claim
+                             stall inside the sweep, host CPU pegged.
+    post-heal-boot.r*.log  -- post-heal boots at 34fbad1e8 under
+                             --e2e-vfs; signature lines counted at
+                             zero across every iteration that ran
+                             (IPC_TIMEOUT_LAPSED /
+                             "not waiting for server" /
+                             "op=0xffffffffffffffff" / op=-1 /
+                             "FAIL reason=mount").
+    upstream-only-boot.log -- diagnostic boot with the consume
+                             reverted (kept untracked; zero signature
+                             lines as well -- the generator was dead
+                             upstream already).
+
+  Note on the wandering stall: several post-heal iterations halted
+  silently BEFORE init's first print (idle guest at
+  "[SCHED] Scheduler started"). The same halt reproduced once on a
+  guest image carrying the unmodified upstream driver, and never
+  printed a single F-E2E-PLT-6 signature line -- it is a distinct
+  (pre-existing, nondeterministic) boot-halt class, not the IPC
+  storm this finding tracks.
+
+GATE: host pin gate for the lane's record module.
+
+PIN MODULE: kernel/tests/r01a-host/src/r_corr_e2e_plt6.rs
+DOC: docs/tracku/CORR_E2E_PLT6.md
+FINDING FLIP: docs/tracku/AUDIT_FINDINGS.md | F-E2E-PLT-6 | corr-e2e-plt6 | MERGED |

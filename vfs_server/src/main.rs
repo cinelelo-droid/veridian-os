@@ -893,8 +893,18 @@ fn serve_op(
 
 /// SYS_REPLY_RECV: reply `word` to the bound caller and block for the
 /// next message — returns the next request's word0, `out` its words.
+///
+/// F-E2E-PLT-6 consume (same hardening as the blk provider's
+/// reply_recv_word): a lapse-band return (a refused reply leg or a
+/// torn queue pop) or an empty landing (a bare scheduler wake --
+/// `out[2] == 0`, rax the preserved syscall number) is NEVER a
+/// delivered request. Feeding it to the op dispatch mints
+/// `ERR op=-1 unknown-op` traffic per torn call -- the storm's
+/// amplifier on this door (the reply target the storm starved was
+/// idx=9, this server). Consume-and-re-block on the plain recv leg;
+/// the reply side already settled.
 fn reply_one(ep: u64, word: u64, out: &mut [u64; 16]) -> u64 {
-    let ret: u64;
+    let mut ret: u64;
     unsafe {
         core::arch::asm!(
             "syscall",
@@ -913,6 +923,11 @@ fn reply_one(ep: u64, word: u64, out: &mut [u64; 16]) -> u64 {
             out("r11") _,
             options(nostack)
         );
+    }
+    while is_lapse_word(ret) || out[2] == 0 {
+        out[2] = 0;
+        ret = userland_rt::recv_out(ep, out, 0);
+        yield_now();
     }
     ret
 }

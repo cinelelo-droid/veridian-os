@@ -47,6 +47,7 @@ mod tests {
 
     const LIBVERIDIAN: &str = "libveridian/src/syscalls.rs";
     const VBLK: &str = "crates/virtio-blk-driver/src/main.rs";
+    const VFS: &str = "vfs_server/src/main.rs";
     const SYSCALL_MOD: &str = "kernel/src/syscall/mod.rs";
     const DOC: &str = "docs/tracku/CORR_E2E_PLT6.md";
     const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
@@ -128,7 +129,9 @@ mod tests {
     /// empty landing is consumed on the plain recv leg -- `op=-1
     /// unknown-op` can no longer be minted from a torn wake. The
     /// `w0 = reply_recv_word(door, reply, &mut out);` call-site literal
-    /// stays verbatim (r27_4).
+    /// stays verbatim (r27_4). The vfs server's `reply_one` gets the
+    /// same consume via `userland_rt::recv_out` -- idx=9 was the
+    /// storm's reply target.
     #[test]
     fn healed_reply_recv_consume() {
         let v = flat(&read_anchor(VBLK));
@@ -141,13 +144,18 @@ mod tests {
                 "virtio-blk-driver lost `{needle}` -- the torn-wake consume must stand"
             );
         }
+        let s = flat(&read_anchor(VFS));
+        assert!(
+            s.contains("whileis_lapse_word(ret)||out[2]==0{out[2]=0;ret=userland_rt::recv_out(ep,out,0);yield_now();}"),
+            "vfs_server reply_one lost the torn-wake consume -- idx=9's door must filter non-deliveries"
+        );
     }
 
     // ---------------------------------------------------------------
     // Census -- the touched files' line cells are LIVE at the heal.
     // ---------------------------------------------------------------
 
-    /// Exact LoC of the two healed files at lane tip; the r_audit_door2
+    /// Exact LoC of the healed files at lane tip; the r_audit_door2
     /// scope cell carries the same re-aimed syscalls count.
     #[test]
     fn census_cells_live() {
@@ -162,6 +170,12 @@ mod tests {
             vblk.lines().count(),
             2650,
             "crates/virtio-blk-driver/src/main.rs line census drifted"
+        );
+        let vfs = read_anchor(VFS);
+        assert_eq!(
+            vfs.lines().count(),
+            1238,
+            "vfs_server/src/main.rs line census drifted"
         );
         let audit = read_anchor("kernel/tests/r01a-host/src/r_audit_door2.rs");
         assert!(
@@ -293,13 +307,15 @@ mod tests {
         }
     }
 
-    /// The lane's re-aim markers -- lib.rs x3 (MODS + ROWS + END decl
-    /// comment) plus the r_audit_door2 census-cell re-aim.
+    /// The lane's re-aim markers -- lib.rs x4 (MODS + ROWS + END decl
+    /// comment + the vfs_server census cell), r_audit_door2's syscalls
+    /// cells x2, r_audit_door1's vfs_server cell x1.
     #[test]
     fn reaim_census() {
         let expected: &[(&str, usize)] = &[
-            ("kernel/tests/r01a-host/src/lib.rs", 3),
+            ("kernel/tests/r01a-host/src/lib.rs", 4),
             ("kernel/tests/r01a-host/src/r_audit_door2.rs", 2),
+            ("kernel/tests/r01a-host/src/r_audit_door1.rs", 1),
         ];
         for (path, n) in expected {
             let text = read_anchor(path);

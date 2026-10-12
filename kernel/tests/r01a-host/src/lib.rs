@@ -14687,7 +14687,7 @@ pub fn expected_count(path: &str) -> usize {
         // Re-aim (audit-vfs-server): new census key — the
         // vfs_server/src module census pins the crate's only
         // source file at its audited LoC.
-        "vfs_server/src/main.rs" => 1_223  /* Re-aim (merge-w13-guest-oom union): 1_215 -> 1_223 */, // Re-aim (corr-vfs-reap): -26 — F-AVS-1 sweep retired + F-AVS-2/3 repairs
+        "vfs_server/src/main.rs" => 1_238  /* Re-aim (merge-w13-guest-oom union): 1_215 -> 1_223 */, // Re-aim (corr-vfs-reap): -26 — F-AVS-1 sweep retired + F-AVS-2/3 repairs /* Re-aim (corr-e2e-plt6): 1_223 -> 1_238 — F-E2E-PLT-6 reply_one torn-wake consume */
         // Re-aim (user-elf-args): new census key — the argv/envp
         // consumer template's LoC (the lane's r_user_elf_args census).
         "user/echo/src/main.rs" => 149, /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */ // Re-aim (corr-user-elf-args-r1): argc=0 fails loud. (absorbed: 112)

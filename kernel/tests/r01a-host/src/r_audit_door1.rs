@@ -277,8 +277,9 @@ mod tests {
                 794, /* Re-aim (corr-registry-2-r1): +114 — member_tid + janitor gate + F-ARG2-1 arm doc */ /* Re-aim (registry-tidpin): +119 — member field, member decode + tombstone member rule + pin gate */
             ), /* Re-aim (registry-lease): +135 — tombstone machinery + NOTIFY_EXIT arm + doc header */
             /* Re-aim (door2-r1-corr): +33 scope field + badge gate */ /* Re-aim (registry-lease-r1-corr): +29 — R-RL-2 consult-before-drain reorder + R-RL-4 probe precision */ /* Re-aim (registry-lease-r2-corr): +1 — R-RL2-R2 interleaved-pass doc-header wording */ /* Re-aim (merge pm-domain): r1/r2 corr doc rows ride the move */
-            ("vfs_server/src/main.rs", 1223), /* Re-aim (merge-w13-guest-oom union): 1215 -> 1223 at fused tip */ /* Re-aim (merge audit-door-1): +5 class-3 F-C3C-2 */
+            ("vfs_server/src/main.rs", 1238), /* Re-aim (merge-w13-guest-oom union): 1215 -> 1223 at fused tip */ /* Re-aim (merge audit-door-1): +5 class-3 F-C3C-2 */
                                               /* Re-aim (corr-vfs-reap): -26 — F-AVS-1 sweep retired + F-AVS-2/3 */
+                                              /* Re-aim (corr-e2e-plt6): +15 — F-E2E-PLT-6 reply_one torn-wake consume */
             (
                 "tmpfs/src/main.rs",
                 763, /* Re-aim (corr-probe-death-siblings): -43 — F-AVS-1 sibling HELLO sweep + probe arming retired */

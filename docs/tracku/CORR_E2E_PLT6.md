@@ -79,6 +79,13 @@ Two layers -- every frozen literal stands verbatim:
    `op=-1 unknown-op` ERR traffic is impossible; the reply side has
    already settled by construction. `w0 = reply_recv_word(door,
    reply, &mut out);` stands verbatim (r27_4).
+3. `vfs_server/src/main.rs` -- `reply_one` (the client-facing
+   reply-bound loop; idx=9 was the storm's `reply target`) gets the
+   same consume via `userland_rt::recv_out`: lapse-band returns and
+   empty landings re-block on the plain recv leg instead of reaching
+   the op dispatch, so a torn wake can no longer mint `unknown-op`
+   ERR traffic on this door either. Its frozen SYS_REPLY_RECV asm
+   block stands byte-identical.
 
 Bounded retries were already the caller-side contract
 (`PROVIDER_RETRIES`, `IPC_REPLY_TIMEOUT_US` armed legs); the heal
@@ -105,11 +112,11 @@ server-side, not a storm.
 
 | id | severity | closure |
 |----|----------|---------|
-| F-E2E-PLT-6 | M | CLOSED -- budget-0 IPC waits derive the `0` forever sentinel (`ipc_deadline_after`; the generator heal shipped upstream as F-E2E-VFS-3 / PR #894, adopted at this lane's rebase); this lane's residual hardening makes the blk provider's reply-bound loop consume lapse-band/empty wakes instead of dispatching them as ops, so `op=-1 unknown-op` ERR traffic is impossible. `| F-E2E-PLT-6 |` flipped `| corr-e2e-plt6 | MERGED |` in AUDIT_FINDINGS. |
+| F-E2E-PLT-6 | M | CLOSED -- budget-0 IPC waits derive the `0` forever sentinel (`ipc_deadline_after`; the generator heal shipped upstream as F-E2E-VFS-3 / PR #894, adopted at this lane's rebase); this lane's residual hardening makes the blk provider's reply-bound loop AND the vfs server's client-facing `reply_one` consume lapse-band/empty wakes instead of dispatching them as ops, so `op=-1 unknown-op` ERR traffic is impossible on either door. `| F-E2E-PLT-6 |` flipped `| corr-e2e-plt6 | MERGED |` in AUDIT_FINDINGS. |
 
 ## Discipline kept
 
-- Minimal production heals: two functions, one file each; no
+- Minimal production heals: two consume blocks, one file each; no
   speculative refactors.
 - Frozen surfaces verbatim: the r15 asm literals
   (`call_deadline_us`, `recv_out`, `send_words`, `send_one`,
