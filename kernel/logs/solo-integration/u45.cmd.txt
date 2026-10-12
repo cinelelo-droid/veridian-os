@@ -1,9 +1,121 @@
-TIMESTAMP: 2026-10-12
+TIMESTAMP: 2026-10-12T13:03:22.898826+00:00
 RUNNER: Codex, second architect; native implementation lane.
 BASE: published U44 36a5201e42da50f1a725f315fbdcf423eca2f62b;
   latest valid integration c1c46da607a1bdfb5a3d015860be15412c201089.
 BRANCH: feat/u45-native-program-io
-COMMITS: content and evidence commits recorded after final gates.
-SCOPE: Ring3 console OUTPUT without input ownership; native bounded
-  file-stream SDK and in-repo cat/cksum programs on the existing pack.
-  Full gate commands, results and TCG frontier recorded after validation.
+COMMITS: C1 d5fd3daab6cca5f3ab2d239a25d24a02b2d4a49c
+  track u45: add native file utilities and console output;
+  evidence/records commit follows. Published U41-U44 branches preserved.
+SCOPE: Ring3 console OUTPUT without acquiring an input epoch;
+  reusable bounded binary file-stream SDK; in-repo native cat and cksum
+  on the existing delegated pack, DDENV argv and exit status.
+
+GATES re-derived against final implementation:
+  H1: . "$HOME/.cargo/env"; python3 tools/check-u45-host.py
+    --output-dir /workspace/scratch/u45-host
+    --elf /workspace/scratch/u45-tcg/stage/user-bye.elf: exit0, 92/0.
+    Actual console dispatch and UART polling function, production SDK
+    codecs/native registry adapter, both program command bodies,
+    tmpfs storage/dispatch, block dispatch/VfsClient/BlockVfsTransport.
+    IPC, clock, port I/O and sectors are H hooks; no native capability
+    delivery, program creation or hardware claim from H.
+    29 U45 cases include all OUTPUT lengths, binary/control bytes,
+    declared extent, malformed/oversize lengths and cap revocation;
+    retained input ownership/RX and old-op exclusivity; UART fault
+    prefix, lost ACK/no duplicate, empty/oversize before lookup;
+    exact tagged read/count/tail/terminator/EOF checks, 64KiB,
+    53/55-byte lengths, fd/epoch cleanup and revoke refusal;
+    lookup status/cap-count validation, nested/concurrent Busy,
+    explicit HELLO refusal, ambiguous HELLO cleanup, deadlines,
+    actual cat/cksum command exit codes and typed errors, both providers.
+    Independent host POSIX cksum oracle covers six fixtures; native
+    program code does not call the host utility. The source, oracle,
+    native ELF and case-set receipts are in ../u45/host/.
+  H2: python3 tools/check-u43-host.py
+    --output-dir /workspace/scratch/u45-carried-host: exit0, 57/0.
+    H1/H2 share35 cases including four spawn-codec cases;
+    114 distinct cases, not149 unique cases.
+  H3: neutral cwd /tmp; exact argv/env in ../u45/host/regression-command.json:
+    RUST_MIN_STACK=16777216, CARGO_INCREMENTAL=0,
+    R01A_HOST_REPO_ROOT=/workspace/veridian-os,
+    CARGO_TARGET_DIR=/workspace/scratch/map-retention-base-target,
+    cargo test --manifest-path .../kernel/tests/r01a-host/Cargo.toml --lib
+    -- <recorded filters, 29 skips, --test-threads=1>: exit0, 278/0.
+    Five U45 integration pins included. Initial unfiltered selection
+    277/30. One newly failing runtime LoC census retargeted 1319->1322
+    for three module exports; other active cells/reference witnesses
+    track that recount and the console OUTPUT arm. Prior audit reports
+    and evidence unchanged. Remaining29 failures reproduce with the
+    SAME preserved FINAL pin binary at current and pre-U45 roots,
+    29/29 each, not an independently compiled baseline crate.
+    Names, binary SHA/size, consulted export paths and logs retained.
+    Lean git archive of pre-U45 source includes prior sidecar anchors;
+    no absent source-anchor failure accepted as inherited evidence.
+    The wider selection adds runtime/UART/manifest regressions to the
+    U44 selection; its29 exclusions include U44's earlier16 exclusions.
+    Full-suite green NOT claimed.
+  H4: python3 tools/test_u41_tcg.py + tools/test_u43_tcg.py: exit0, 4+4.
+    Echo pacing uses the tested diagnostic filter; responses stay raw.
+  C1: cargo check -p veridian-kernel --target x86_64-unknown-none
+    --target-dir /workspace/scratch/veridian-kernel-target: exit0.
+  C2: cargo check -p veridian-kernel -p veridian-shared -p init
+    -p libveridian -p vmm_smoke -p vfs_server -p assistant -p userland_rt
+    -p console -p shell -p tmpfs
+    --features r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor-svm,hypervisor-vmx
+    --target-dir /workspace/scratch/veridian-kernel-target: exit0.
+    Existing warnings remain; no warning-free claim.
+  C3: python3 tools/run-u45-tcg.py --run-root /workspace/scratch/u45-tcg
+    --target-dir /workspace/scratch/veridian-kernel-target --build-only:
+    exit0; native release ELFs/UEFI/kernel +21 tar members, no assistant.
+    cat27832 bytes / cksum27920 bytes: each6 LOAD +4 stack +DDENV =11/29.
+    Actual 13-program pack sizing follows init's unchanged pack rule:
+    352768 tar bytes, 88/192 frames including header.
+    Console5 LOAD +5 =10/24 in910..934;
+    shell94+5=99/100 in1340..1440 (one spare),
+    tmpfs32+5=37/59 in1140..1199, VFS16+5=21/43 in600..643,
+    delegated pm29+5=34/128 in3760..3888. No init-band edit.
+  A1: python3 tools/freeze_manifest.py --amend -o
+    conformance/abi-freeze-1.0.manifest.txt: exit0, two additive const
+    rows, two new naming markers (ADR-0017 + section13).
+    console_op_known/name bodies recognize OUTPUT; their signatures
+    unchanged. Original committed markers, old ops/version/arrays,
+    syscall/register/struct/feature hashes unchanged.
+  A2: bash tools/check-abi-freeze.sh at C1: exit0; all99 manifest-touch
+    transitions covered. d5fd3daab6cc names this two-row amendment.
+  D1: own new Rust rustfmt checks, Python AST checks, ASCII,
+    git diff --check, source/image hash verification PASS.
+    All48 behavioral-source receipts and44 carried-source receipts
+    match. Zero authored delta vs pre-U45 in protected implementation
+    trees listed below. Parked table/direct-map-retention six/six unchanged.
+
+TCG:
+  QEMU10.0.13 local extraction, TCG/max/smp1/q35, icount shift3/sleep=on;
+  full argv/QMP state in ../u45/tcg/session.json. Boot bound180s.
+  Native UART prompt +help complete. Next command is the new
+  run cat blk:hello.txt, fully echoed and parsed [SHELL] cmd=run;
+  no following prompt within120s. Verdict BOUND, driver exit1.
+  Neither new utility completes; no new OUTPUT/file-stream traffic
+  established by this trace. No kernel cause assigned.
+  Source hashes and every built-image hash still match the tested tree.
+  session.json records pre-U45 HEAD with dirty=true; final content is
+  bound by matching source/image receipts and C1, not parent HEAD alone.
+  serial.b64 recovers all145029 raw UART bytes; readable serial.log
+  has separate raw/saved receipts. No KVM/HW/full T execution claim.
+
+DELIVERABLES:
+  Console output0x69 alongside exclusive input; native stream codecs
+  and registry/IPC adapter with process-local per-provider guard;
+  native cat/cksum packages, workspace/manifest/parser composition;
+  ADR-0017 + gated manifest; U45 doc/index + one END ledger/module;
+  production-body H driver and new-program-first TCG observer;
+  ../u45/validation.json and29 retained artifact receipts.
+  Terminal output only: no native stdin, process pipes or child-output
+  capture by shell redirection. Reads are bounded, not source snapshots.
+  Failed reads/output may leave prefixes; cleanup attempted, not rollback.
+
+NEVER_TOUCHED (this lane):
+  kernel/src, syscall/IRQ/TCB/memory mechanisms, init staging/delegation,
+  libveridian, pm, shell, tmpfs, vfs_server, registry, block driver/VFS core,
+  prior native program code, Linux/LDD, VRD1FS write policy,
+  parked table/direct-map-retention files, earlier audit reports/log receipts.
+  No device authority/untyped/EXEC grant, old branch overwrite, PR or merge.
