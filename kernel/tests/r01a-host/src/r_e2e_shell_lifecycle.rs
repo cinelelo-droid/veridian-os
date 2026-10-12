@@ -190,15 +190,17 @@ mod tests {
         // F-E2E-SH-4: a swallowed IRQ-4 edge (or no IRQ at all) leaves
         // the byte FIFO-resident — the READ arm drains hardware on
         // every ring miss before answering NONE, so input can never be
-        // lost to an IRQ delivery failure.
+        // lost to an IRQ delivery failure. (Site healed convergently:
+        // upstream F-E2E-VFS-1 landed the same drain arm; the merged
+        // shape is asserted here.)
         let console = flat(&read_anchor(CONSOLE_RS));
         assert_in_order(
             &console,
             &[
                 "CONSOLE_OP_READ=>matchrx_pop(){",
                 "Some(byte)=>cc::console_reply(cc::CONSOLE_OP_BYTE,byteasu32),",
-                "let_=uart_drain_rx();",
-                "cc::console_reply(cc::CONSOLE_OP_NONE,0)",
+                "None=>matchuart_drain_rx(){",
+                "0=>cc::console_reply(cc::CONSOLE_OP_NONE,0)",
             ],
         );
     }
