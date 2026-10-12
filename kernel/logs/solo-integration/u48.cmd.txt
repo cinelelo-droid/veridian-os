@@ -1,9 +1,11 @@
-TIMESTAMP: 2026-10-12T17:09:20.677463+00:00
+TIMESTAMP: 2026-10-12T17:26:21.028566+00:00
 RUNNER: Codex, second architect; native implementation lane.
 BASE: published U47 59acc3aad781c713202afe431757b2826a709d7b;
   latest valid integration c1c46da607a1bdfb5a3d015860be15412c201089.
 BRANCH: feat/u48-native-file-removal
-COMMITS: C1 content commit follows; curated evidence/records commit follows.
+COMMITS: C1 fbfa5c88c08d65cd93b157ede9c262b4a46b9671: native RAM-file removal and rm;
+  C1b 23e9ad7301fa1a17e435fe48cf528109aef45f7c: failed registry cleanup provenance;
+  curated evidence/records commit follows.
   Published U41-U47 feature branches preserved; no PR or merge.
 SCOPE: Ring3 canonical RAM-file removal and native rm, reusing existing
   sessions, storage, EXEC-lease/generation rules and console output.
@@ -11,13 +13,13 @@ SCOPE: Ring3 canonical RAM-file removal and native rm, reusing existing
 GATES:
   H1: . "$HOME/.cargo/env"; python3 tools/check-u48-host.py
     --output-dir /workspace/scratch/u48-host
-    --elf /workspace/scratch/u48-tcg/stage/user-bye.elf: exit0,177/0.
+    --elf /workspace/scratch/u48-tcg/stage/user-bye.elf: exit0,178/0.
     Actual RAM/block provider dispatch/storage, BlockVfsTransport/
     VfsClient, native SDK/codec, rm command body and carried U47
     creation/read/metadata/output/program behavior. Registry delivery,
     IPC, clock, UART ports and disk sectors are H hooks; no native
     child creation/capability delivery or hardware claim from H.
-    26 U48 cases cover complete64KiB scrub/reclamation/recreation,
+    27 U48 cases cover complete64KiB scrub/reclamation/recreation,
     sizes0/1/5/7/40/53/55/512/513/4095/4096/4097, names5/7 and32-byte
     names, legacy client/direct-provider name refusal, foreign stale
     handles after reuse, actual live EXEC lease BUSY then removal after
@@ -28,11 +30,15 @@ GATES:
     retaining primary error and known removed status, HELLO refusal/
     ambiguity, registry deposit cleanup, shared reader/writer guards,
     native usage/status/provenance, console ownership and output failure
-    after completed removal. Initial177/0; final177/0 also includes
-    an additional direct-provider legacy sentinel-name refusal assertion.
+    after completed removal. Initial177/0; added registry-revoke probe
+    reproduced177/1: before-mutation failures wrongly reported complete
+    cleanup after failed deposit revocation. SDK now attempts every revoke,
+    distinguishes LookupCleanup and keeps unavailable as the primary
+    creation/removal error with cleanup incomplete. Final178/0, including
+    direct-provider legacy sentinel-name refusal. Both trial logs retained.
   H2: python3 tools/check-u43-host.py
     --output-dir /workspace/scratch/u48-carried-host: exit0,57/0.
-    H1/H2 share35 cases:199 distinct, not234 unique cases.
+    H1/H2 share35 cases:200 distinct, not235 unique cases.
   H3: neutral cwd /tmp; exact command/env in ../u48/host/regression-command.json.
     RUST_MIN_STACK=16777216, CARGO_INCREMENTAL=0,
     R01A_HOST_REPO_ROOT=/workspace/veridian-os,
@@ -80,12 +86,15 @@ GATES:
     conformance/abi-freeze-1.0.manifest.txt: exit0, one new constant
     and two formal markers (ADR-0020+section13). Earlier markers and
     old constant/function/struct/syscall/register/feature rows unchanged.
-  A2: full bash tools/check-abi-freeze.sh at content commit pending;
-    final result added with curated evidence/records commit.
+  A2: full bash tools/check-abi-freeze.sh after C1b: exit0; all102
+    manifest-touch transitions amendment-covered; fbfa5c88c08d names
+    the one-row extension. Committed frozen surface identical.
   D1: own new Rust rustfmt, Python AST, ASCII, manifest grammar,
     git diff --check and source/image hashes checked. All63 behavioral
     and44 carried-source receipts match. Protected implementation delta
-    zero vs pre-U48; six parked table/direct-map-retention hashes unchanged.
+    zero vs pre-U48. Writer before_create provenance factory changed;
+    its data-operation body hash is unchanged. Six parked retention hashes
+    unchanged; the original kernel retention task remains parked.
 
 TCG:
   Local QEMU10.0.13, TCG/max/smp1/q35, icount shift3/sleep=on;
@@ -94,8 +103,10 @@ TCG:
   fully echoed and parsed [SHELL] cmd=run; no subsequent prompt within120s.
   Verdict BOUND, driver exit1. New program execution/removal-op traffic
   not established; no kernel cause assigned. No HW/KVM claim.
-  Session records pre-U48 parent HEAD dirty=true; content commit and
-  matching source/image hashes attest the tested final implementation.
+  Both original and post-cleanup-fix boots are BOUND at the new rm
+  command. Final session records C1 wire HEAD dirty=true while the SDK
+  fix was uncommitted; C1b and matching source/image hashes attest final
+  implementation. Both image/session/raw UART receipts retained.
   Exact raw UART preserved as serial.b64 with raw/saved receipts;
   readable serial.log separately normalizes CRLF/trailing whitespace.
   Full-arena reclamation, sentinel names and stale handle rejection
@@ -109,7 +120,9 @@ DELIVERABLES:
   existing exit/console output and typed diagnostics;
   workspace/manifest/parser composition, ADR-0020+gated manifest,
   U48 doc/index+one END ledger/module, production-body H and
-  new-program-first TCG tools; curated artifact/source/image receipts.
+  new-program-first TCG tools; ../u48/validation.json and40 artifact
+  receipts with separate raw/saved hashes. SDK lookup cleanup provenance
+  applies to both creation and removal without changing mutation wires.
   Block remains RO; legacy DELETE names/reply unchanged. No automatic
   restoration, metadata snapshot, continued pathname absence, recursive
   or multi-file transaction, directory support or persistent write.
@@ -119,7 +132,8 @@ DELIVERABLES:
 NEVER_TOUCHED (this lane):
   kernel/src, syscall/IRQ/TCB/memory mechanisms, init bands/delegation,
   libveridian, pm, shell, console, registry, block driver/VFS core,
-  existing program code, creation/generator/directory logic, Linux/LDD,
+  existing program code, creation data-operation body, generator/directory
+  logic, Linux/LDD,
   persistent write policy, prior audit reports/logs, parked retention files.
   No new device/spawn/untyped/EXEC authority, old branch overwrite,
   PR, merge, native stdin/process pipes or hardware claim.

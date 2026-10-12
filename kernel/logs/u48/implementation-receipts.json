@@ -1,0 +1,67 @@
+[
+  {
+    "path": "Cargo.toml",
+    "sha256": "43c29b6b55aa276f066535e84ba2fb1fa65869aaa1b4f52f87fbb79d657079ba",
+    "lines": 77
+  },
+  {
+    "path": "manifest/userland.toml",
+    "sha256": "1d377e1bfba331592e25db82121bd32b365eedf2a9b9c5dd32e2a1f765d506f8",
+    "lines": 246
+  },
+  {
+    "path": "tools/manifest.py",
+    "sha256": "fbd0366750e3f355706140a500a2e686b3d954f622e9bd3161e89bbafb4cde42",
+    "lines": 198
+  },
+  {
+    "path": "shared/src/d3_contract.rs",
+    "sha256": "e03243ff8200ddf8a86094f4504eca2ca18c870e1bed97c9979de7db71c15708",
+    "lines": 585
+  },
+  {
+    "path": "tmpfs/src/main.rs",
+    "sha256": "ebafb5d1952809e4833cc0d2c48878b3f38b65bfc811591d1883c606dd03f3c6",
+    "lines": 1002
+  },
+  {
+    "path": "vfs_server/src/main.rs",
+    "sha256": "d678923dcf08438b9f716f74f26db529c585dcb8eb102b996848e39c2eaba157",
+    "lines": 1378
+  },
+  {
+    "path": "userland_rt/src/lib.rs",
+    "sha256": "09f533467b4984cb506698f20e8b3efaad9f5ab6d3b11b0f5fdcab7115d43d51",
+    "lines": 1327
+  },
+  {
+    "path": "userland_rt/src/services.rs",
+    "sha256": "b502c96e69d8254fec6d6041378f70d1168d0f0aa5a5fa3df9dafcdf2b4af15b",
+    "lines": 124
+  },
+  {
+    "path": "userland_rt/src/streams.rs",
+    "sha256": "e95ed4e5a2059571d1e121bd1db4e5ab3bcc94b61be95790e964af2f216c6e95",
+    "lines": 278
+  },
+  {
+    "path": "userland_rt/src/removal.rs",
+    "sha256": "05b5dbd3f328e22f8142f438531f44b871a1e1c1308c59fcae0e1fd480ed0dfb",
+    "lines": 135
+  },
+  {
+    "path": "user/rm/src/main.rs",
+    "sha256": "372dd30ce13c6e139c39e87d85d78a1b66fccd6e39d7d44f233957cd1fc14d33",
+    "lines": 49
+  },
+  {
+    "path": "user/rm/Cargo.toml",
+    "sha256": "78d0fa920e0e9fe592da36637b25ae0a8f3b7a713df006ec7321ff1415db9f4e",
+    "lines": 10
+  },
+  {
+    "path": "userland_rt/src/writer.rs",
+    "sha256": "a411940bffa35e7073ab7ec0349220014b207399649fd7a8a8d2fb64a62ef85a",
+    "lines": 169
+  }
+]
