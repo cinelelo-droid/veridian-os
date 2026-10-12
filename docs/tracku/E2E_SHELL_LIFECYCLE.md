@@ -151,11 +151,18 @@ it).
 
 `kernel/logs/e2e-shell-lifecycle/` -- the healed run's session log
 + scan excerpts. Before/after: the pre-heal boot at the base tip
-timed out blind at 1500s (exit=124, all chains failed); the healed
-boot reaches `[SHELL] prompt up` and drives the full staged session
-to `[SHELL] parked`, emitting `[VFS] session reaped tid=` /
-`[TMPFS] session reaped tid=` / `[SPAWN] pm epoch reclaimed
-dead-tid=` at the designed points.
+timed out blind at 1500s (exit=124, all chains failed); healed5
+reaches `[SHELL] prompt up` (first interactive session at this tip)
+with the epoch chain closing cleanly (`read byte=0xa` via the READ
+drain, `close ack`, `console hello ack ver=1`, `tmpfs epoch bound`).
+Residual (documented, not healed): the guest halted seconds after
+the first injected dispatch — post-claim kernel prints ride the
+held ring by design so the fatal leg is wire-blind; the signature
+matches upstream's OPEN F-E2E-VFS-5 (spawned-domain door cptrs
+intermittently resolve non-Endpoint). The Phase-8 demand-paging leg
+parks at `recv_word` — the fault forward never arrives under this
+QEMU route; `ipc_receive` arms r15=0 unbounded, so the VFS-3
+deadline class does not apply.
 
 ## Discipline kept
 
