@@ -2,7 +2,7 @@ TIMESTAMP: 2026-10-12 (UTC)
 LANE: corr/e2e-svc3 @ wave1-integration tip a653081bc (PR #895 merged)
 VERDICT: F-E2E-SVC-3 healed -- post-claim IRQ4 delivery restored
 SCOPE: kernel/src/cap/space.rs (cap_usable); init/src/loader.rs
-  (shell stage_span); tools/run-userland-tcg.sh (nxt + w)
+  (shell stage_span); tools/run-userland-tcg.sh (nxt + w + quit order)
 
 ROOT CAUSE (false dead-cap verdict, not cap-tree death):
 - cap_still_live -> CapabilitySpace::cap_usable computed its object
@@ -34,14 +34,28 @@ HEAL:
   inside the surveyed-free span, 65 slots headroom to 1500).
 - runner: nxt() restored (merged script called it ~40x but never
   defined it -- abort after `help`); w seeded from the `wait pid=`
-  wire count (`w: unbound variable` truncated sustained legs).
+  wire count (`w: unbound variable` truncated sustained legs);
+  premature honest-close `quit` removed (merge parked it before
+  the sustained block -- quit is a terminal park(), post-quit
+  legs never answer; the close's markers ride leg-32's quit).
 
 VERIFY:
-- RUN_ROOT=kernel/logs/corr-e2e-svc3/verify-r3b
+- RUN_ROOT=kernel/logs/corr-e2e-svc3/verify-r4
   tools/run-userland-tcg.sh --repeat 3 --timeout 900:
-  every iteration reaches `veridian> ` (22+ prompts, 0 reason=busy,
-  full scripted session incl. e2e sustained legs + reprompts).
-- tools/check-boot-smoke.sh: PASS at healed tip.
+  all 3 iterations reach `veridian> ` (30 prompts each, 0
+  reason=busy, full typed session incl. e2e legs), chains
+  AR!BV!GCP!X!T!S!D1!D2!D3!Y!F!H!K!BC!E2EO!, exit=0.
+- tools/check-boot-smoke.sh: FAIL at lane head -- honest: its
+  `run bye 7` argv gate needs multi-push RUNV whose ARG frames
+  arrive corrupted at the pm door (F-E2E-SVC-4, OPEN: phantom
+  delivery -- info.length=0, foreign sender_tid=27, words[0]=a
+  live syscall number 29=SYS_VSPACE_CREATE / 31=SYS_IOPORT_ENABLE
+  observed via instrumented reply decodes err-raw-16785155 and
+  err-raw-452992771; send-queue integrity in the SYS_REPLY_RECV
+  chain pop; regression eb06d217b green -> 0df461250 broken; same
+  umbrella as F-E2E-VFS-5's `run echo` leg decoded deeper), and a
+  flaky `pm absent`/`spawn absent` boot axis on smoke boots.
+  Smoke's own acceptance left un-re-keyed; follow-on lane.
 - Repro at tip a653081bc: wedge + busy storm + external timeout,
   no IRQ4 delivery (kernel/logs/corr-e2e-svc3/repro-base/).
 

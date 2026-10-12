@@ -225,6 +225,14 @@ mod tests {
         assert!(runner.contains("nxt_n=1"));
         assert!(runner.contains("w=$(grep -acF 'wait pid=' \"$iter_log\""));
         assert!(runner.contains("Re-aim (corr-e2e-svc3)"));
+
+        // The sustained legs precede the epoch's honest close: a
+        // single `quit` survives, at the post-storm close, and the
+        // parked markers ride it.
+        assert_eq!(runner.matches("printf 'quit\\n' >&8").count(), 1);
+        assert!(runner.contains("sustained legs"));
+        assert!(runner.contains("wait_marker \"$iter_log\" \"[SHELL] parked\""));
+        assert!(pos(&runner, "sustained legs") < pos(&runner, "post-storm park"));
     }
 
     /// The mechanisms each heal feeds stay verbatim: the

@@ -106,11 +106,34 @@ both healed so the acceptance surface runs end to end:
 ## Verification
 
 `tools/run-userland-tcg.sh` (default feature set,
-`--repeat 3 --timeout 900`), evidence `verify-r3/`: every iteration
-reaches `veridian> ` reproducibly -- `irq4 fired`, `rx drained`,
-`read byte` all present, no `reaping dead binding on IRQ 4`, the
-full scripted session runs (help/ls/cat/run legs + reprompts).
-`tools/check-boot-smoke.sh` passes at the healed tip.
+`--repeat 3 --timeout 900`), evidence `verify-r4/`: all 3
+iterations reach `veridian> ` reproducibly -- 30 prompts each,
+0 `reason=busy`, no `reaping dead binding on IRQ 4`, full typed
+sessions ending `exit=0` with chains
+`AR!BV!GCP!X!T!S!D1!D2!D3!Y!F!H!K!BC!E2EO!`. (Post-claim the
+wire evidence is door receipts, so `irq4 fired`/`rx drained`
+prints are not expected on this surface -- the defect's own
+wedge, the busy-storm, is gone.)
+
+`tools/check-boot-smoke.sh` does **not** pass at the lane head --
+recorded honestly, not re-keyed: (a) its `run bye 7` argv gate
+rides multi-push RUNV whose `SPAWN_OP_ARG` frames arrive
+corrupted at the pm door (`F-E2E-SVC-4`, minted OPEN in
+`docs/tracku/E2E_USERLAND_SERVICES.md` -- a phantom delivery:
+`info.length=0`, foreign `sender_tid`, `words[0]` = a live
+syscall number 29/31 observed; send-queue integrity in the
+`SYS_REPLY_RECV` chain pop, regression window
+`eb06d217b`..`0df461250`, same umbrella as F-E2E-VFS-5's
+`run echo` leg decoded deeper); and (b) a flaky
+`pm absent`/`spawn absent` boot axis on several consecutive
+smoke boots (pm never registers; `run *`/`ps` answer
+`pm: door absent or epoch busy`) -- unrooted, independent of
+the IRQ heal (runner boots registered pm every iteration).
+The runner's `wait_count ... || exit 0` cascade also truncates
+the post-echo legs once a sustained leg fails, so
+storm/dead-band/kill/quit-park coverage is incomplete while
+SVC-4 stands; both are follow-on work.
+
 `git diff --check` scoped clean; `tools/check-abi-freeze.sh` PASS;
 US-ASCII authored files; rustfmt on the authored pin only.
 

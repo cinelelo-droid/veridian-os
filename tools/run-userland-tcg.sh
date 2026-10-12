@@ -1287,10 +1287,11 @@ for ((i = 1; i <= repeat_n; i++)); do
             log "[inject] e2e-vfs-storage block done ($e2e_n legs)"
         fi
 
-        # 19) honest close — release the epoch, park (not shutdown).
-        printf 'quit\n' >&8;  log "[inject] sent: quit"
-        wait_marker "$iter_log" "console epoch released" "$(settle)" || true
-        wait_marker "$iter_log" "[SHELL] parked" "$(settle)" || true
+        # 19) prompt-advance into the sustained block -- the honest
+        #     close is terminal: a premature `quit` park()s the shell
+        #     and every post-quit leg dead-letters behind it. Re-aim
+        #     (corr-e2e-svc3): the epoch-release/parked markers ride
+        #     the post-storm `quit` at leg 32, not a leg-19 one.
         while [[ $(cmd_count "$iter_log") -lt 20 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
         # ══ e2e-userland-services sustained legs (cmds 21+) ══
         # Real-usage push past the scripted smoke: every roster
@@ -1450,8 +1451,12 @@ for ((i = 1; i <= repeat_n; i++)); do
         printf 'ls\n' >&8;  log "[inject] sent: ls (burst 5/5)"
         while [[ $(cmd_count "$iter_log") -lt 60 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
         # 32) honest close — release the epoch, park (not shutdown).
+        #     Epoch-release + parked markers ride THIS quit now that
+        #     leg 19 advances instead of parking ahead of the block.
         printf 'quit\n' >&8;  log "[inject] sent: quit (post-storm park)"
         wait_marker "$iter_log" "veridian> quit" "$deadline" || true
+        wait_marker "$iter_log" "console epoch released" "$deadline" || true
+        wait_marker "$iter_log" "[SHELL] parked" "$deadline" || true
         sleep 4
     ) &
     inject_pid=$!
