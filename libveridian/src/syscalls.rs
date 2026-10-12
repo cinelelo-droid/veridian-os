@@ -108,20 +108,22 @@ pub fn sched_now_us() -> u64 {
 /// published scheduler clock — the operand for a bounded IPC wait. Derive
 /// it ONCE outside a retry loop to bound the whole loop (re-derived per
 /// retry is the skew IPC-FASE5 exists to kill).
+///
+/// corr-e2e-vfs (F-E2E-VFS-3): a zero budget is the UNARMED contract —
+/// pre-fase5 callers passed 0 to block on the reply forever (the D3
+/// NEXT pull loops). Once R15 became an absolute instant, `now + 0`
+/// armed a born-expired deadline instead: every unarmed-intent pull
+/// lapsed on entry and no stream word ever landed. Map 0 back to the
+/// R15=0 (unbounded) operand; positive budgets are unchanged.
 #[inline(always)]
 pub fn ipc_deadline_after(budget_us: u64) -> u64 {
-    // F-E2E-SVC-1: a zero budget is the ABI's unarmed sentinel —
-    // `0 = forever` means "no deadline", not "now + 0". Converting
-    // it to `sched_now_us()` stamps an instant that has already
-    // lapsed by the time the kernel arms the wait, so every
-    // zero-budget call/recv (door polls, NEXT pulls) was born dead:
-    // the request still delivered but the reply was discarded on a
-    // target that had already timed out, wedging the vfs mount and
-    // every service that drained providers through unarmed pulls.
+    // F-E2E-SVC-1: zero budget stays the ABI's unarmed r15=0
+    // sentinel (independently healed as F-E2E-VFS-3 in e2e-vfs-storage).
     if budget_us == 0 {
-        return 0;
+        0
+    } else {
+        sched_now_us().saturating_add(budget_us)
     }
-    sched_now_us().saturating_add(budget_us)
 }
 
 /// Send an IPC message to an endpoint.

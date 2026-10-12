@@ -12043,7 +12043,9 @@ pub fn successor_admits(label: &str) -> bool {
         "r_door_8",     /* Re-aim (door-8): this lane's pin mod admitted sorted */
         "r_door_8_r1",  /* Re-aim (door-8-r1): this lane's pin mod admitted sorted */
         "r_door_contract", /* Re-aim (door-contract): this lane's pin mod admitted sorted */
+        "r_e2e_platform", /* Re-aim (e2e-platform): this lane's pin mod admitted sorted */
         "r_e2e_userland_services", /* Re-aim (e2e-userland-services): this lane's mod admitted sorted */
+        "r_e2e_vfs_storage", /* Re-aim (e2e-vfs-storage): this lane's pin mod admitted sorted */
         "r_echo_bounds", /* Re-aim (echo-bounds): this lane's mod admitted sorted */
         "r_echo_envp_argc0", /* Re-aim (echo-envp-argc0): this lane's mod admitted sorted */
         "r_echo_readback_r1",
@@ -13465,7 +13467,9 @@ pub fn successor_admits(label: &str) -> bool {
         "| door2-r1-rev-1 |",  /* Re-aim (door2-r1-rev-1): this lane's ledger row admitted sorted */
         "| door2-rev-1 |",     /* Re-aim (door2-rev-1): this lane's ledger row admitted sorted */
         "| door-contract |",   /* Re-aim (door-contract): this lane's ledger row admitted sorted */
+        "| e2e-platform |",   /* Re-aim (e2e-platform): this lane's ledger row admitted sorted */
         "| e2e-userland-services |", /* Re-aim (e2e-userland-services): this lane's ledger row admitted sorted */
+        "| e2e-vfs-storage |", /* Re-aim (e2e-vfs-storage): this lane's ledger row admitted sorted */
         "| evid-r1-corr |",
         "| evid-rev-1 |",
         "| exit-status-r1-rev-1 |", /* Re-aim (exit-status-r1-rev-1): this lane's ledger row admitted sorted */
@@ -32058,6 +32062,16 @@ pub mod r_w25_intx_latemask_records;
 // successor_admits hatch.
 /* Re-aim (w25-audit-guestctl): this lane's END decl */
 pub mod r_w25_audit_guestctl;
+
+// e2e-platform -- functional-development lane making the
+// boot->usable-session path robust and reproducible for a PERSON
+// (interactive serial, line discipline, typed diagnostics, epoch
+// starvation, scripted-boot gating, ESP/tar reproducibility) --
+// docs/tracku/E2E_PLATFORM.md. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (e2e-platform): this lane's END decl */
+pub mod r_e2e_platform;
+pub mod r_e2e_vfs_storage; /* Re-aim (e2e-vfs-storage): END decl; successor_admits hatch. */
 
 // e2e-userland-services -- functional-development lane over
 // wave1-integration tip b902f8b92: ran the init/spawned service

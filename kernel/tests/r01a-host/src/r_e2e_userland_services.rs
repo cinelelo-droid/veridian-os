@@ -81,9 +81,12 @@ mod tests {
             "F-E2E-SVC-1: the zero-budget early-return must exist"
         );
         assert!(
-            src.contains("return 0;"),
-            "F-E2E-SVC-1: zero budget must return the unarmed sentinel"
+            src.contains("return 0;") || src.contains("== 0 {\n        0"),
+            "F-E2E-SVC-1: zero budget must yield the unarmed sentinel"
         );
+        // The e2e-vfs-storage lane independently closed the same defect
+        // as F-E2E-VFS-3; this lane's marker documents the independent
+        // discovery on the claimed-COM1 evidence path.
         assert!(
             src.contains("F-E2E-SVC-1"),
             "the heal carries its finding marker"

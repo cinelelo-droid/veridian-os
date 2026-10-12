@@ -361,9 +361,19 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                                 spec.elf_name,
                                 spec.stage_span.base,
                             );
+                        } else {
+                            // e2e-platform: a refused spawn is a
+                            // typed verdict, not a silent skip -- the
+                            // [loader] denial immediately above
+                            // carries the reason.
+                            print("[init] domain '");
+                            print(spec.elf_name);
+                            print("' spawn refused (see [loader] reason)\n");
                         }
                     } else {
-                        print("[init] Validation FAIL: invalid driver-domain ELF.\n");
+                        print("[init] Validation FAIL: invalid driver-domain ELF '");
+                        print(spec.elf_name);
+                        print("'.\n");
                     }
                 }
             }
