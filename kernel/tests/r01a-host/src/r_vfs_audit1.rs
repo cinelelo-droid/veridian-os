@@ -478,7 +478,7 @@ mod tests {
         // write op is named exactly twice (import + the shared arm);
         // a real arm would add a third occurrence.
         assert!(
-            vfs.contains("D3_VFS_CREATE|D3_VFS_WRITE|D3_VFS_DELETE=>{")
+            vfs.contains("D3_VFS_CREATE|D3_VFS_CREATE_NEW|D3_VFS_WRITE|D3_VFS_DELETE=>{")
                 && vfs.contains("d3_vfs_err(D3_VFS_ERR_READ_ONLY)"),
             "vfs write trio lost the typed read-only refusal"
         );
@@ -486,9 +486,15 @@ mod tests {
             tmp.contains("D3_VFS_WRITE=>{") && tmp.contains("D3_VFS_DELETE=>{"),
             "tmpfs write arms missing"
         );
-        for op in ["D3_VFS_CREATE", "D3_VFS_WRITE", "D3_VFS_DELETE"] {
+        let op_source = read_anchor(VFS); // Preserve whitespace at identifier boundaries.
+        for op in ["D3_VFS_CREATE", "D3_VFS_CREATE_NEW", "D3_VFS_WRITE", "D3_VFS_DELETE"] {
             assert_eq!(
-                count(&vfs, op),
+                // Re-aim (u44): count complete identifiers, so CREATE
+                // cannot accidentally census CREATE_NEW as a second arm.
+                op_source.match_indices(op).filter(|(at, _)| {
+                    !op_source.as_bytes().get(at + op.len()).is_some_and(|b|
+                        b.is_ascii_alphanumeric() || *b == b'_')
+                }).count(),
                 // Re-aim (a-vfs-corr): +1 each — the F-VFS-1-1
                 // declared-length guard row names the op; the shared
                 // read-only arm stays the only REAL arm.
@@ -570,8 +576,8 @@ mod tests {
                 &vfs,
                 "out[5]>=D3_VFS_MAX_FDSasu64||!sess.owns_fd(idx,out[5]+1)"
             ),
-            3,
-            "vfs READ/BULK/SEEK arms lost the fd pre-bound"
+            4, // Re-aim (u44): FSTAT uses the same overflow-safe bound.
+            "vfs READ/BULK/SEEK/FSTAT arms lost the fd pre-bound"
         );
         assert_eq!(
             count(&vfs, "fdv>=D3_VFS_MAX_FDSasu64||!sess.owns_fd(idx,fdv+1)"),

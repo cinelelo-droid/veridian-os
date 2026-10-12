@@ -233,7 +233,7 @@ mod tests {
         // The read-only twin refuses the mutating ops — image state
         // is the only name/length mint it ever serves.
         assert!(
-            vfs.contains("D3_VFS_CREATE|D3_VFS_WRITE|D3_VFS_DELETE=>{err_marker(op,\"read-only\");d3_vfs_err(D3_VFS_ERR_READ_ONLY)}"),
+            vfs.contains("D3_VFS_CREATE|D3_VFS_CREATE_NEW|D3_VFS_WRITE|D3_VFS_DELETE=>{err_marker(op,\"read-only\");d3_vfs_err(D3_VFS_ERR_READ_ONLY)}"),
             "vfs_server's read-only refusal moved — re-census mutating arms"
         );
     }
@@ -262,7 +262,9 @@ mod tests {
         let write_arm = tmp
             .find("letmutdata=[0u8;40];")
             .expect("WRITE payload moved");
-        let arm_end = tmp
+        // Re-aim (u44): FSTAT also ACK-packs a size; bind the old
+        // WRITE witness to its own arm, not the first matching reply.
+        let arm_end = write_arm + tmp[write_arm..]
             .find("d3_vfs_val(D3_OP_ACK,len)")
             .expect("WRITE reply moved");
         assert!(
@@ -476,11 +478,11 @@ mod tests {
         // through D3_VFS_CREATE, which carries the name bound.
         let tmp = code(&read_anchor(TMPFS));
         assert!(
-            tmp.contains("D3_VFS_CREATE=>{letname=name_from_words(&out[5..9]);")
-                || tmp.contains("D3_VFS_CREATE=>{"),
+            tmp.contains("D3_VFS_CREATE|D3_VFS_CREATE_NEW=>{letname=name_from_words(&out[5..9]);")
+                || tmp.contains("D3_VFS_CREATE|D3_VFS_CREATE_NEW=>{"),
             "tmpfs CREATE arm moved — re-census the name gate"
         );
-        let create_arm = tmp.find("D3_VFS_CREATE=>{").expect("CREATE moved");
+        let create_arm = tmp.find("D3_VFS_CREATE|D3_VFS_CREATE_NEW=>{").expect("CREATE moved");
         assert!(
             tmp[create_arm..create_arm + 400].contains("d3_wire_name_ok(&name)"),
             "tmpfs CREATE lost the name gate — the transitively-safe claim broke"

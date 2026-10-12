@@ -309,7 +309,7 @@ mod tests {
         assert_in_order(
             &serve_op,
             &[
-                "ifop!=D3_OP_NEXT{",
+                "ifop!=D3_OP_NEXT&&op!=D3_VFS_NEXT_TAGGED{",
                 "sess.lapse_pull(idx)",
                 "D3_OP_NEXT=>{",
                 "sess.pull_next(idx)",
@@ -327,7 +327,7 @@ mod tests {
         assert_in_order(
             &serve_op,
             &[
-                "D3_VFS_CREATE|D3_VFS_WRITE|D3_VFS_DELETE=>{",
+                "D3_VFS_CREATE|D3_VFS_CREATE_NEW|D3_VFS_WRITE|D3_VFS_DELETE=>{",
                 "err_marker(op,\"read-only\")",
                 "d3_vfs_err(D3_VFS_ERR_READ_ONLY)",
             ],
@@ -366,7 +366,7 @@ mod tests {
     fn u6_tmpfs_serves_write_path_typed() {
         let src = flat(&read_anchor(TMPFS_MAIN));
         for token in [
-            "D3_VFS_CREATE=>{",
+            "D3_VFS_CREATE|D3_VFS_CREATE_NEW=>{",
             "D3_VFS_WRITE=>{",
             "D3_VFS_DELETE=>{",
             "err_marker(op,\"too-many-files\")",

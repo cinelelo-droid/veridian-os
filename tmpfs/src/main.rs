@@ -139,7 +139,11 @@ static mut TFDS: [[Option<TFd>; D3_VFS_MAX_FDS]; D3_VFS_MAX_SESSIONS] =
 /// A-U12-BULK raised each stage to `D3_BULK_MAX` so one
 /// `D3_VFS_READ_BULK` request stages the whole band (chunked READ
 /// still clamps to `D3_VFS_SESS_STAGE`).
+use veridian_vfs_proto::tagged_pull::TaggedPull;
+use veridian_shared::d3_contract::{D3_VFS_READ_TAGGED, D3_VFS_NEXT_TAGGED, D3_VFS_CREATE_NEW, D3_VFS_FSTAT, D3_VFS_ERR_EXISTS};
+
 static mut SESS: D3SessionTable = D3SessionTable::new();
+static mut TAGGED_PULL: [TaggedPull; D3_VFS_MAX_SESSIONS] = [TaggedPull::new(); D3_VFS_MAX_SESSIONS];
 static mut SESS_STAGE: [[u8; D3_BULK_MAX]; D3_VFS_MAX_SESSIONS] =
     [[0; D3_BULK_MAX]; D3_VFS_MAX_SESSIONS];
 
@@ -228,6 +232,7 @@ fn release_session(sess: &mut D3SessionTable, idx: usize) {
         unsafe {
             (&mut *(&raw mut TFDS))[idx].fill(None);
             (&mut *(&raw mut SESS_STAGE))[idx].fill(0);
+            (&mut *(&raw mut TAGGED_PULL))[idx].clear();
         }
     }
 }
@@ -396,8 +401,17 @@ fn file_exec_locked(f: usize) -> bool {
 }
 
 fn serve_op(sess: &mut D3SessionTable, idx: usize, op: u64, out: &[u64; 16]) -> u64 {
-    if op != D3_OP_NEXT {
+    let tagged = unsafe { &mut *(&raw mut TAGGED_PULL) };
+    if op != D3_OP_NEXT && op != D3_VFS_NEXT_TAGGED {
         sess.lapse_pull(idx);
+        tagged[idx].clear();
+    } else if (op == D3_OP_NEXT && tagged[idx].is_armed())
+        || (op == D3_VFS_NEXT_TAGGED && !tagged[idx].is_armed())
+        || out[2] < 1
+    {
+        sess.lapse_pull(idx);
+        tagged[idx].clear();
+        return d3_vfs_err(D3_VFS_ERR_MALFORMED);
     }
     match op {
         // a-vfs-corr/F-VFS-1-1: EVERY armed op arm declares its
@@ -416,6 +430,9 @@ fn serve_op(sess: &mut D3SessionTable, idx: usize, op: u64, out: &[u64; 16]) -> 
         D3_VFS_CREATE if out[2] < 5 => short_args(op),
         D3_VFS_READ if out[2] < 3 => short_args(op),
         D3_VFS_READ_BULK if out[2] < 3 => short_args(op),
+        D3_VFS_READ_TAGGED if out[2] < 3 => short_args(op),
+        D3_VFS_FSTAT if out[2] < 2 => short_args(op),
+        D3_VFS_CREATE_NEW if out[2] < 5 => short_args(op),
         D3_VFS_WRITE if out[2] < 8 => short_args(op),
         D3_VFS_CLOSE if out[2] < 2 => short_args(op),
         D3_VFS_LS if out[2] < 1 => short_args(op),
@@ -466,6 +483,22 @@ fn serve_op(sess: &mut D3SessionTable, idx: usize, op: u64, out: &[u64; 16]) -> 
             unsafe { (&mut *(&raw mut TFDS))[idx][out[5] as usize].as_mut().unwrap().cursor += n as u64; }
             d3_vfs_val(D3_OP_CHUNK, u32::from_le_bytes(data) as u64)
         }
+        D3_VFS_FSTAT => {
+            let Some(tf) = fd_get(sess, idx, out[5]) else {
+                return d3_vfs_err(D3_VFS_ERR_BAD_HANDLE);
+            };
+            let len = unsafe { (&*(&raw const FILES))[tf.file as usize].len };
+            if len > u32::MAX as u64 { return d3_vfs_err(D3_VFS_ERR_FILE_TOO_LARGE); }
+            d3_vfs_val(D3_OP_ACK, len)
+        }
+        D3_VFS_NEXT_TAGGED => {
+            let stages = unsafe { &*(&raw const SESS_STAGE) };
+            match tagged[idx].next(&stages[idx]) {
+                Ok(Some(data)) => d3_vfs_val(D3_OP_CHUNK, data as u64),
+                Ok(None) => D3_OP_DONE,
+                Err(()) => d3_vfs_err(D3_VFS_ERR_IO),
+            }
+        }
         D3_OP_NEXT => {
             let stages = unsafe { &*(&raw const SESS_STAGE) };
             match sess.pull_next(idx) {
@@ -500,7 +533,7 @@ fn serve_op(sess: &mut D3SessionTable, idx: usize, op: u64, out: &[u64; 16]) -> 
                 }
             }
         }
-        D3_VFS_CREATE => {
+        D3_VFS_CREATE | D3_VFS_CREATE_NEW => {
             let name = name_from_words(&out[5..9]);
             // A-V1-6: see OPEN — refuse interior-NUL wire names.
             if !d3_wire_name_ok(&name) {
@@ -511,6 +544,19 @@ fn serve_op(sess: &mut D3SessionTable, idx: usize, op: u64, out: &[u64; 16]) -> 
             if nlen == 0 {
                 err_marker(op, "malformed");
                 return d3_vfs_err(D3_VFS_ERR_MALFORMED);
+            }
+            if op == D3_VFS_CREATE_NEW {
+                if file_index(&name[..nlen]).is_some() {
+                    return d3_vfs_err(D3_VFS_ERR_EXISTS);
+                }
+                // Preflight both tables before claiming a file: an fd-full
+                // refusal must not leave an invisible empty destination.
+                let tfds = unsafe { &*(&raw const TFDS) };
+                if tfds[idx].iter().all(Option::is_some)
+                    || sess.sessions[idx].as_ref().unwrap().fds.iter().all(|&fd| fd != 0)
+                {
+                    return d3_vfs_err(D3_VFS_ERR_TOO_MANY_FDS);
+                }
             }
             let f = match file_index(&name[..nlen]) {
                 // Existing name → truncate in place (the amendment's
@@ -581,6 +627,7 @@ fn serve_op(sess: &mut D3SessionTable, idx: usize, op: u64, out: &[u64; 16]) -> 
                 },
             };
             match fd_alloc(sess, idx, f) {
+                Ok(h) if op == D3_VFS_CREATE_NEW => d3_vfs_val(D3_OP_ACK, h),
                 Ok(h) => h,
                 Err(code) => d3_vfs_err(code),
             }
@@ -627,7 +674,7 @@ fn serve_op(sess: &mut D3SessionTable, idx: usize, op: u64, out: &[u64; 16]) -> 
         // fd's own cursor advances, so a bulk read interleaved with
         // chunked reads on the same fd keeps one honest position.
         // `len` clamps to the band (READ's own rule), never a refusal.
-        D3_VFS_READ_BULK => {
+        D3_VFS_READ_BULK | D3_VFS_READ_TAGGED => {
             if out[6] == 0 {
                 err_marker(op, "short-args");
                 return d3_vfs_err(D3_VFS_ERR_MALFORMED);
@@ -658,8 +705,13 @@ fn serve_op(sess: &mut D3SessionTable, idx: usize, op: u64, out: &[u64; 16]) -> 
             if let Some(t) = tfds[idx][out[5] as usize].as_mut() {
                 t.cursor += n;
             }
-            sess.arm_pull(idx, n);
-            D3_OP_CHUNK
+            if op == D3_VFS_READ_TAGGED {
+                tagged[idx].arm(n as usize);
+                d3_vfs_val(D3_OP_CHUNK, n)
+            } else {
+                sess.arm_pull(idx, n);
+                D3_OP_CHUNK
+            }
         }
         D3_VFS_WRITE => {
             let len = out[6];

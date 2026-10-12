@@ -1,0 +1,348 @@
+// Host IPC/clock/sector hooks only. Both dispatchers and transfer code are native source.
+use veridian_vfs_proto::{BlockVfsTransport, ProcessId, VfsClient, VfsResult};
+type Reader = Box<dyn FnMut(u64, u64, &mut [u8]) -> VfsResult<()>>;
+type Writer = Box<dyn FnMut(u64, &[u8]) -> VfsResult<()>>;
+type DiskClient = VfsClient<BlockVfsTransport<Reader, Writer>>;
+
+fn disk(data: &[u8]) -> DiskClient {
+    let mut image = vec![0; 512 + data.len().div_ceil(512) * 512];
+    image[..8].copy_from_slice(b"VRD1FS\0\0");
+    image[8..12].copy_from_slice(&1u32.to_le_bytes());
+    image[16..23].copy_from_slice(b"src.elf");
+    image[80..88].copy_from_slice(&1u64.to_le_bytes());
+    image[88..96].copy_from_slice(&(data.len() as u64).to_le_bytes());
+    image[512..512 + data.len()].copy_from_slice(data);
+    let reader: Reader = Box::new(move |lba, count, out| {
+        assert_eq!(out.len(), count as usize * 512);
+        let from = lba as usize * 512;
+        out.copy_from_slice(&image[from..from + out.len()]);
+        Ok(())
+    });
+    let writer: Writer = Box::new(|_, _| panic!("RO service must never write disk sectors"));
+    VfsClient::new(ProcessId::new(7), BlockVfsTransport::new(reader, writer).unwrap())
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Fault { None, Race, ReadLapse, WriteShort, Count, Tail, EarlyDone, ExtraWord,
+    CreateLapse, Cleanup, GrantDenied, GrantLapseCleanup, Deadline, Grow, Shrink, Unknown }
+
+struct TransferDoor {
+    client: Option<DiskClient>,
+    sess: D3SessionTable,
+    fault: Fault,
+    fired: bool,
+    now: u64,
+    calls: Vec<(u64, Vec<u64>, u64)>,
+}
+
+impl TransferDoor {
+    fn new(data: Option<&[u8]>, fault: Fault) -> Self {
+        disk_provider::reset();
+        let mut sess = D3SessionTable::new();
+        sess.bind(100).unwrap(); sess.bind(101).unwrap();
+        Self { client: data.map(disk), sess, fault, fired: false, now: 0, calls: Vec::new() }
+    }
+    fn count(&self, op: u64) -> usize { self.calls.iter().filter(|c| c.1[0] == op).count() }
+}
+
+impl file_transfer::Door for TransferDoor {
+    fn now_us(&mut self) -> u64 { self.now }
+    fn call(&mut self, ep: u64, words: &[u64], timeout: u64) -> u64 {
+        assert!(timeout > 0 && timeout <= 1_000_000);
+        self.calls.push((ep, words.to_vec(), timeout));
+        let op = words[0];
+        if self.fault == Fault::Race && !self.fired && op == D3_VFS_CREATE_NEW {
+            self.fired = true;
+            let fd = create(2, "dst", b"race-winner"); fs_close_fd(2, fd);
+        }
+        if (self.fault == Fault::Cleanup || self.fault == Fault::GrantLapseCleanup) && op == D3_VFS_DELETE {
+            return d3_vfs_err(D3_VFS_ERR_IO);
+        }
+        if self.fault == Fault::Unknown && op == D3_VFS_READ_TAGGED { return d3_vfs_err(D3_VFS_ERR_UNKNOWN_OP); }
+        let mut reply = if ep == 100 {
+            disk_provider::dispatch(self.client.as_mut().unwrap(), &mut self.sess, 0, words)
+        } else if self.fault == Fault::GrantDenied && op == D3_VFS_ATTR {
+            let mut out = [0; 16]; out[2] = words.len() as u64; out[3] = 1;
+            out[4..4 + words.len()].copy_from_slice(words);
+            unsafe { serve_op(&mut *(&raw mut SESS), ep as usize - 1, op, &out) }
+        } else { call_words(ep, words) };
+        if self.fired { return reply; }
+        match (self.fault, op) {
+            (Fault::ReadLapse, D3_VFS_NEXT_TAGGED) => { self.fired = true; reply = u64::MAX; }
+            (Fault::WriteShort | Fault::Cleanup, D3_VFS_WRITE) => { self.fired = true; reply = D3_OP_ACK; }
+            (Fault::Count, D3_VFS_READ_TAGGED) => { self.fired = true; reply = d3_vfs_val(D3_OP_CHUNK, (reply >> 32) + 1); }
+            (Fault::Tail, D3_VFS_NEXT_TAGGED) => { self.fired = true; reply |= 0xFF << 56; }
+            (Fault::EarlyDone, D3_VFS_NEXT_TAGGED) => { self.fired = true; reply = D3_OP_DONE; }
+            (Fault::ExtraWord, D3_VFS_NEXT_TAGGED) if reply == D3_OP_DONE => { self.fired = true; reply = D3_OP_CHUNK; }
+            (Fault::CreateLapse, D3_VFS_CREATE_NEW) => { self.fired = true; reply = u64::MAX; }
+            (Fault::GrantLapseCleanup, D3_VFS_ATTR) => { self.fired = true; reply = u64::MAX; }
+            (Fault::Deadline, D3_VFS_NEXT_TAGGED) => { self.fired = true; self.now = 60_000_001; }
+            (Fault::Grow, D3_VFS_CREATE_NEW) => {
+                self.fired = true;
+                let fd = fs_open_name(2, "src").unwrap();
+                assert!(!fs_is_err(call_words(2, &[D3_VFS_SEEK, fd, D3_VFS_SEEK_END, 0])));
+                fs_write_all(2, fd, b"growth").unwrap(); fs_close_fd(2, fd);
+            }
+            (Fault::Shrink, D3_VFS_CREATE_NEW) => { self.fired = true; let fd = fs_create(2, "src").unwrap(); fs_close_fd(2, fd); }
+            _ => {}
+        }
+        reply
+    }
+}
+
+fn stored(name: &str) -> Option<Vec<u8>> {
+    let f = file_index(name.as_bytes())?;
+    let len = unsafe { (&*(&raw const FILES))[f].len as usize };
+    let mut result = vec![0; len];
+    assert_eq!(unsafe { &*(&raw const ARENA) }.read(f, 0, &mut result), Ok(len));
+    Some(result)
+}
+
+fn binary(len: usize) -> Vec<u8> {
+    let controls = [D3_OP_DONE, D3_OP_ERR, u64::MAX, u64::MAX - 63, 0xFFFF_FFFF_0000_0037, 0];
+    let mut result: Vec<_> = controls.iter().flat_map(|w| w.to_le_bytes()).cycle().take(len).collect();
+    for off in (1024..len).step_by(1024) {
+        let n = (len - off).min(256);
+        for i in 0..n { result[off + i] = i as u8; }
+    }
+    result
+}
+
+#[test]
+fn u44_disk_to_ram_preserves_binary_sentinels_and_all_tail_lengths() {
+    let _lock = reset();
+    for len in [0, 1, 2, 3, 4, 5, 7, 8, 53, 55, 511, 512, 513, 4095, 4096, 4097, 65_536] {
+        let bytes = binary(len);
+        let mut door = TransferDoor::new(Some(&bytes), Fault::None);
+        let verdict = file_transfer::copy(&mut door, 100, "src.elf", 1, "dst", false);
+        assert!(matches!(verdict, file_transfer::Verdict::Copied(n) if n == len as u64), "len={len}, verdict={verdict:?}");
+        assert_eq!(stored("dst"), Some(bytes));
+        assert_eq!(unsafe { (&*(&raw const FILES))[file_index(b"dst").unwrap()].attrs }, 0);
+        assert_eq!(door.count(D3_VFS_CREATE_NEW), 1);
+        assert_eq!(door.count(D3_VFS_ATTR), 0);
+        fs_delete(1, "dst").unwrap();
+    }
+}
+
+#[test]
+fn u44_ram_to_ram_uses_the_same_binary_engine() {
+    let _lock = reset(); let bytes = binary(12_347);
+    let fd = create(1, "src", &bytes); fs_close_fd(1, fd);
+    let mut door = TransferDoor::new(None, Fault::None);
+    assert!(matches!(file_transfer::copy(&mut door, 1, "src", 1, "dst", false), file_transfer::Verdict::Copied(12_347)));
+    assert_eq!(stored("src"), Some(bytes.clone())); assert_eq!(stored("dst"), Some(bytes));
+}
+
+#[test]
+fn u44_install_actual_native_elf_grants_only_after_complete_copy_and_close() {
+    let _lock = reset(); assert!(elf_image::validate(NATIVE_ELF, 24).is_ok());
+    let mut door = TransferDoor::new(Some(NATIVE_ELF), Fault::None);
+    assert!(matches!(file_transfer::copy(&mut door, 100, "src.elf", 1, "app", true), file_transfer::Verdict::Copied(n) if n == NATIVE_ELF.len() as u64));
+    assert_eq!(stored("app").unwrap(), NATIVE_ELF);
+    let grant = door.calls.iter().position(|c| c.1[0] == D3_VFS_ATTR).unwrap();
+    assert_eq!(door.calls[..grant].iter().filter(|c| c.1[0] == D3_VFS_CLOSE).count(), 2);
+    assert_eq!(grant + 1, door.calls.len());
+    assert_eq!(unsafe { (&*(&raw const FILES))[file_index(b"app").unwrap()].attrs }, D3_VFS_ATTR_EXEC);
+    assert_eq!(elf_image::validate(&stored("app").unwrap(), 24), elf_image::validate(NATIVE_ELF, 24));
+}
+
+#[test]
+fn u44_exclusive_create_refuses_existing_granted_file_without_any_mutation() {
+    let _lock = reset(); let fd = create(1, "dst", b"original"); fs_close_fd(1, fd);
+    let mut grant = [0; 8]; grant[0] = D3_VFS_ATTR; grant[1..5].copy_from_slice(&ServiceName::from_str("dst").into_words()); grant[5] = 1; grant[6] = 1;
+    call_words(1, &grant);
+    let before = unsafe { (&*(&raw const ARENA)).clone() };
+    let mut door = TransferDoor::new(Some(b"replacement"), Fault::None);
+    assert!(matches!(file_transfer::copy(&mut door, 100, "src.elf", 1, "dst", true), file_transfer::Verdict::Exists));
+    assert!(unsafe { &*(&raw const ARENA) } == &before);
+    assert_eq!(stored("dst").unwrap(), b"original");
+    assert_eq!(unsafe { (&*(&raw const FILES))[file_index(b"dst").unwrap()].attrs }, 1);
+    assert_eq!(door.count(D3_VFS_WRITE), 0); assert_eq!(door.count(D3_VFS_DELETE), 0);
+}
+
+#[test]
+fn u44_exclusive_create_full_fd_table_has_no_file_side_effect() {
+    let _lock = reset(); let fd = create(1, "src", b"s"); fs_close_fd(1, fd);
+    for _ in 0..8 { fs_open_name(1, "src").unwrap(); }
+    let mut request = [0; 8]; request[0] = D3_VFS_CREATE_NEW; request[1..5].copy_from_slice(&ServiceName::from_str("dst").into_words());
+    assert_eq!(call_words(1, &request), d3_vfs_err(D3_VFS_ERR_TOO_MANY_FDS));
+    assert!(stored("dst").is_none()); assert_eq!(stored("src").unwrap(), b"s");
+}
+
+#[test]
+fn u44_mixed_pull_modes_lapse_without_exposing_stale_stage() {
+    let _lock = reset(); let fd = create(1, "src", b"abcdefgh"); fs_close_fd(1, fd);
+    let fd = fs_open_name(1, "src").unwrap();
+    assert_eq!(call_words(1, &[D3_VFS_READ_TAGGED, fd, 5]), d3_vfs_val(D3_OP_CHUNK, 5));
+    assert_eq!(next_word(1), d3_vfs_err(D3_VFS_ERR_MALFORMED));
+    assert_eq!(call_words(1, &[D3_VFS_NEXT_TAGGED]), d3_vfs_err(D3_VFS_ERR_MALFORMED));
+    assert_eq!(call_words(1, &[D3_VFS_READ, fd, 3]), D3_OP_CHUNK);
+    assert_eq!(call_words(1, &[D3_VFS_NEXT_TAGGED]), d3_vfs_err(D3_VFS_ERR_MALFORMED));
+    assert_eq!(next_word(1), D3_OP_DONE);
+}
+
+#[test]
+fn u44_tagged_reads_are_session_bound_and_cursor_coherent() {
+    let _lock = reset(); let fd = create(1, "src", b"abcdefghi"); fs_close_fd(1, fd);
+    let fd = fs_open_name(1, "src").unwrap();
+    assert_eq!(call_words(2, &[D3_VFS_READ_TAGGED, fd, 5]), d3_vfs_err(D3_VFS_ERR_BAD_HANDLE));
+    assert_eq!(call_words(1, &[D3_VFS_READ_TAGGED, fd, 5]), d3_vfs_val(D3_OP_CHUNK, 5));
+    assert_eq!(call_words(1, &[D3_VFS_NEXT_TAGGED]), d3_vfs_val(D3_OP_CHUNK, u32::from_le_bytes(*b"abcd") as u64));
+    assert_eq!(call_words(1, &[D3_VFS_NEXT_TAGGED]), d3_vfs_val(D3_OP_CHUNK, b'e' as u64));
+    assert_eq!(call_words(1, &[D3_VFS_NEXT_TAGGED]), D3_OP_DONE);
+    assert_eq!(call_words(1, &[D3_VFS_NEXT_TAGGED]), D3_OP_DONE);
+    assert_eq!(call_words(1, &[D3_VFS_READ, fd, 4]), D3_OP_CHUNK);
+    assert_eq!(next_word(1), u32::from_le_bytes(*b"fghi") as u64);
+}
+
+#[test]
+fn u44_tagged_stage_is_private_per_requester_and_teardown_clears_it() {
+    let _lock = reset(); let fd = create(1, "a", b"alpha"); fs_close_fd(1, fd);
+    let fd = create(2, "b", b"bravo"); fs_close_fd(2, fd);
+    let a = fs_open_name(1, "a").unwrap(); let b = fs_open_name(2, "b").unwrap();
+    call_words(1, &[D3_VFS_READ_TAGGED, a, 5]); call_words(2, &[D3_VFS_READ_TAGGED, b, 5]);
+    assert_eq!(call_words(1, &[D3_VFS_NEXT_TAGGED]), d3_vfs_val(D3_OP_CHUNK, u32::from_le_bytes(*b"alph") as u64));
+    assert_eq!(call_words(2, &[D3_VFS_NEXT_TAGGED]), d3_vfs_val(D3_OP_CHUNK, u32::from_le_bytes(*b"brav") as u64));
+    unsafe { release_session(&mut *(&raw mut SESS), 0); assert!(!(&*(&raw const TAGGED_PULL))[0].is_armed()); assert!((&*(&raw const SESS_STAGE))[0].iter().all(|&b| b == 0)); }
+    assert_eq!(call_words(2, &[D3_VFS_NEXT_TAGGED]), d3_vfs_val(D3_OP_CHUNK, b'o' as u64));
+}
+
+#[test]
+fn u44_bad_read_frames_and_oversized_requests_obey_the_provider_bound() {
+    let _lock = reset(); let fd = create(1, "src", &binary(4100)); fs_close_fd(1, fd);
+    let fd = fs_open_name(1, "src").unwrap();
+    assert_eq!(call_words(1, &[D3_VFS_READ_TAGGED, fd]), d3_vfs_err(D3_VFS_ERR_MALFORMED));
+    assert_eq!(call_words(1, &[D3_VFS_READ_TAGGED, fd, 0]), d3_vfs_err(D3_VFS_ERR_MALFORMED));
+    assert_eq!(call_words(1, &[D3_VFS_READ_TAGGED, u64::MAX, 1]), d3_vfs_err(D3_VFS_ERR_BAD_HANDLE));
+    assert_eq!(call_words(1, &[D3_VFS_READ_TAGGED, fd, u64::MAX]), d3_vfs_val(D3_OP_CHUNK, 4096));
+}
+
+#[test]
+fn u44_malformed_transfer_names_refuse_before_any_call() {
+    let _lock = reset();
+    for name in ["", "a/b", "a\0b", "../x", "123456789012345678901234567890123"] {
+        let mut door = TransferDoor::new(None, Fault::None);
+        assert!(matches!(file_transfer::copy(&mut door, 1, name, 1, "dst", false), file_transfer::Verdict::Err(D3_VFS_ERR_MALFORMED)));
+        assert!(door.calls.is_empty());
+    }
+}
+
+#[test]
+fn u44_oversized_disk_source_refuses_before_creation() {
+    let _lock = reset(); let mut door = TransferDoor::new(Some(&vec![0; 65_537]), Fault::None);
+    assert!(matches!(file_transfer::copy(&mut door, 100, "src.elf", 1, "dst", false), file_transfer::Verdict::Err(D3_VFS_ERR_FILE_TOO_LARGE)));
+    assert_eq!(door.count(D3_VFS_CREATE_NEW), 0); assert!(stored("dst").is_none());
+}
+
+#[test]
+fn u44_copy_to_block_provider_is_read_only_and_source_remains() {
+    let _lock = reset(); let fd = create(1, "src", b"preserved"); fs_close_fd(1, fd);
+    let mut door = TransferDoor::new(Some(b"disk"), Fault::None);
+    assert!(matches!(file_transfer::copy(&mut door, 1, "src", 100, "new", false), file_transfer::Verdict::Err(D3_VFS_ERR_READ_ONLY)));
+    assert_eq!(stored("src").unwrap(), b"preserved");
+}
+
+#[test]
+fn u44_missing_source_never_creates_a_destination() {
+    let _lock = reset(); let mut door = TransferDoor::new(None, Fault::None);
+    assert!(matches!(file_transfer::copy(&mut door, 1, "missing", 1, "dst", false), file_transfer::Verdict::NoSuchFile));
+    assert_eq!(door.count(D3_VFS_CREATE_NEW), 0);
+}
+
+#[test]
+fn u44_read_write_wire_faults_delete_partial_copy_without_granting() {
+    let _lock = reset();
+    for fault in [Fault::ReadLapse, Fault::WriteShort, Fault::Count, Fault::Tail, Fault::EarlyDone, Fault::ExtraWord, Fault::Deadline, Fault::Unknown] {
+        let mut door = TransferDoor::new(Some(b"abc"), fault);
+        assert!(matches!(file_transfer::copy(&mut door, 100, "src.elf", 1, "dst", true), file_transfer::Verdict::Err(_)));
+        assert!(stored("dst").is_none()); assert_eq!(door.count(D3_VFS_ATTR), 0);
+        assert_eq!(door.count(D3_VFS_CREATE_NEW), 1); assert_eq!(door.count(D3_VFS_DELETE), 1);
+        if fault == Fault::ReadLapse { assert_eq!(door.count(D3_VFS_NEXT_TAGGED), 1); }
+    }
+}
+
+#[test]
+fn u44_cleanup_failure_reports_possible_partial_file_and_preserves_source() {
+    let _lock = reset(); let bytes = binary(1500); let fd = create(1, "src", &bytes); fs_close_fd(1, fd);
+    let mut door = TransferDoor::new(None, Fault::Cleanup);
+    assert!(matches!(file_transfer::copy(&mut door, 1, "src", 1, "dst", true), file_transfer::Verdict::Incomplete(D3_VFS_ERR_IO)));
+    assert_eq!(stored("src").unwrap(), bytes); assert!(stored("dst").is_some());
+    assert_eq!(unsafe { (&*(&raw const FILES))[file_index(b"dst").unwrap()].attrs }, 0);
+    assert_eq!(door.count(D3_VFS_ATTR), 0);
+}
+
+#[test]
+fn u44_unacknowledged_creation_is_never_deleted_by_name() {
+    let _lock = reset(); let mut door = TransferDoor::new(Some(b"abc"), Fault::CreateLapse);
+    assert!(matches!(file_transfer::copy(&mut door, 100, "src.elf", 1, "dst", true), file_transfer::Verdict::Incomplete(D3_VFS_ERR_IO)));
+    assert_eq!(stored("dst"), Some(vec![])); assert_eq!(door.count(D3_VFS_DELETE), 0); assert_eq!(door.count(D3_VFS_ATTR), 0);
+}
+
+#[test]
+fn u44_badged_grant_refusal_deletes_completed_installation() {
+    let _lock = reset(); let mut door = TransferDoor::new(Some(NATIVE_ELF), Fault::GrantDenied);
+    assert!(matches!(file_transfer::copy(&mut door, 100, "src.elf", 1, "app", true), file_transfer::Verdict::Err(D3_VFS_ERR_PERMISSION)));
+    assert!(stored("app").is_none()); assert_eq!(door.count(D3_VFS_ATTR), 1);
+}
+
+#[test]
+fn u44_ambiguous_grant_and_failed_delete_never_claim_rollback() {
+    let _lock = reset(); let mut door = TransferDoor::new(Some(NATIVE_ELF), Fault::GrantLapseCleanup);
+    assert!(matches!(file_transfer::copy(&mut door, 100, "src.elf", 1, "app", true), file_transfer::Verdict::Incomplete(D3_VFS_ERR_IO)));
+    assert_eq!(unsafe { (&*(&raw const FILES))[file_index(b"app").unwrap()].attrs }, 1);
+    assert_eq!(door.count(D3_VFS_ATTR), 1); assert_eq!(door.count(D3_VFS_DELETE), 1);
+}
+
+#[test]
+fn u44_changed_source_length_causes_refusal_without_grant() {
+    let _lock = reset();
+    for fault in [Fault::Grow, Fault::Shrink] {
+        let fd = create(1, "src", b"original"); fs_close_fd(1, fd);
+        let mut door = TransferDoor::new(None, fault);
+        assert!(matches!(file_transfer::copy(&mut door, 1, "src", 1, "dst", true), file_transfer::Verdict::Err(D3_VFS_ERR_IO)));
+        assert!(stored("src").is_some()); assert!(stored("dst").is_none()); assert_eq!(door.count(D3_VFS_ATTR), 0);
+        fs_delete(1, "src").unwrap();
+    }
+}
+
+#[test]
+fn u44_tagged_cursor_checks_capacity_and_scrubs_partial_tail() {
+    let mut cursor = TaggedPull::new(); cursor.arm(3);
+    assert_eq!(cursor.next(&[1, 2]), Err(())); assert!(!cursor.is_armed());
+    cursor.arm(3); assert_eq!(cursor.next(&[1, 2, 3, 255]), Ok(Some(0x00030201)));
+    assert_eq!(cursor.next(&[255; 4]), Ok(None)); cursor.clear();
+    assert_eq!(cursor.next(&[255; 4]), Err(()));
+}
+
+#[test]
+fn u44_competing_creation_wins_without_being_truncated_by_the_copy() {
+    let _lock = reset(); let mut door = TransferDoor::new(Some(b"replacement"), Fault::Race);
+    assert!(matches!(file_transfer::copy(&mut door, 100, "src.elf", 1, "dst", true), file_transfer::Verdict::Exists));
+    assert_eq!(stored("dst").unwrap(), b"race-winner");
+    assert_eq!(door.count(D3_VFS_WRITE), 0); assert_eq!(door.count(D3_VFS_DELETE), 0);
+    assert_eq!(door.count(D3_VFS_ATTR), 0);
+}
+
+#[test]
+fn u44_fstat_is_owned_generation_bound_and_does_not_advance_the_cursor() {
+    let _lock = reset(); let fd = create(1, "src", &binary(53)); fs_close_fd(1, fd);
+    let fd = fs_open_name(1, "src").unwrap();
+    assert_eq!(call_words(1, &[D3_VFS_FSTAT]), d3_vfs_err(D3_VFS_ERR_MALFORMED));
+    assert_eq!(call_words(2, &[D3_VFS_FSTAT, fd]), d3_vfs_err(D3_VFS_ERR_BAD_HANDLE));
+    assert_eq!(call_words(1, &[D3_VFS_FSTAT, u64::MAX]), d3_vfs_err(D3_VFS_ERR_BAD_HANDLE));
+    assert_eq!(call_words(1, &[D3_VFS_FSTAT, fd]), d3_vfs_val(D3_OP_ACK, 53));
+    assert_eq!(unsafe { (&*(&raw const TFDS))[0][fd as usize].unwrap().cursor }, 0);
+    fs_delete(2, "src").unwrap(); let other = create(2, "new", b"new"); fs_close_fd(2, other);
+    assert_eq!(call_words(1, &[D3_VFS_FSTAT, fd]), d3_vfs_err(D3_VFS_ERR_BAD_HANDLE));
+}
+
+#[test]
+fn u44_file_slot_exhaustion_does_not_overwrite_any_existing_entry() {
+    let _lock = reset();
+    for i in 0..8 { let fd = create(1, &format!("f{i}"), &[i as u8]); fs_close_fd(1, fd); }
+    let before = unsafe { (&*(&raw const ARENA)).clone() };
+    let mut door = TransferDoor::new(Some(b"new"), Fault::None);
+    assert!(matches!(file_transfer::copy(&mut door, 100, "src.elf", 1, "dst", false), file_transfer::Verdict::Err(D3_VFS_ERR_TOO_MANY_FILES)));
+    assert!(unsafe { &*(&raw const ARENA) } == &before);
+    assert!(stored("dst").is_none());
+}

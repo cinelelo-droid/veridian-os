@@ -131,7 +131,7 @@ mod tests {
         assert!(
             c.contains("D3_VFS_EXEC_OPEN: u64 = 0x4C")
                 && c.contains("D3_VFS_EXEC_READ: u64 = 0x4D")
-                && !c.contains("0x4E") && !c.contains("0x4F"),
+                && c.contains("D3_VFS_FSTAT: u64 = 0x51") && !c.contains("0x52") && !c.contains("0x53"),
             "D3 exec lease amendment no longer bounds the op band"
         );
     }

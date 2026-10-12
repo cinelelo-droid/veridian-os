@@ -36,6 +36,8 @@
 mod process;
 mod process_native;
 mod programs;
+mod file_transfer;
+mod file_transfer_native;
 
 use core::panic::PanicInfo;
 use libveridian::ddenv::DDENV_MAP_VADDR;
@@ -1275,6 +1277,7 @@ fn fs_err_tag(code: u64) -> &'static [u8] {
         12 => b"io",
         13 => b"permission",
         14 => b"busy",
+        15 => b"exists",
         _ => b"err",
     }
 }
@@ -1990,6 +1993,7 @@ enum CopyVerdict {
     NoSuchFile,
     Exists,
     Err(u64),
+    Incomplete(u64),
 }
 
 /// Two-operand split at the first space — the `write`-verb arg shape
@@ -2089,119 +2093,48 @@ fn fs_attr(ep: u64, name: &str, set_mask: u64, attrs: u64) -> Result<u64, u64> {
     if fs_is_err(r) { Err(r) } else { Ok(r >> 32) }
 }
 
-/// The cp/mv copy core — bulk-read `spath` on `sep`, CREATE+WRITE
-/// `dpath` on `dep` (`dep` may equal `sep` — a same-provider copy
-/// holds both fds on one session). Every fd the core opens is CLOSEd
-/// on every exit arm; the doors themselves are the caller's.
+/// Native tagged copy; callers own and release the service epochs.
 #[inline(never)]
 fn fs_copy(sep: u64, spath: &str, dep: u64, dpath: &str) -> CopyVerdict {
-    let sfd = match fs_open_name(sep, spath) {
-        Ok(fd) => fd,
-        Err(w) => {
-            return if d3_vfs_err_code(w)
-                == veridian_shared::d3_contract::D3_VFS_ERR_NOT_FOUND
-            {
-                CopyVerdict::NoSuchFile
-            } else {
-                CopyVerdict::Err(d3_vfs_err_code(w))
-            };
-        }
-    };
-    // The source's real length before dst is touched — a file that
-    // can't land whole refuses as the provider's own bound class.
-    let flen = match fs_stat_typed(sep, spath) {
-        Ok((n, _)) => n,
-        Err(w) => {
-            fs_close_fd(sep, sfd);
-            return CopyVerdict::Err(d3_vfs_err_code(w));
-        }
-    };
-    if flen > COPY_MAX_BYTES {
-        fs_close_fd(sep, sfd);
-        return CopyVerdict::Err(
-            veridian_shared::d3_contract::D3_VFS_ERR_FILE_TOO_LARGE,
-        );
-    }
-    // No clobber, ever: tmpfs's CREATE truncates an existing name in
-    // place, so the gate is this exists-check — `not-found` is the
-    // only verdict that proceeds.
-    match fs_stat_typed(dep, dpath) {
-        Ok(_) => {
-            fs_close_fd(sep, sfd);
-            return CopyVerdict::Exists;
-        }
-        Err(w) => {
-            if d3_vfs_err_code(w)
-                != veridian_shared::d3_contract::D3_VFS_ERR_NOT_FOUND
-            {
-                fs_close_fd(sep, sfd);
-                return CopyVerdict::Err(d3_vfs_err_code(w));
-            }
-        }
-    }
-    let dfd = match fs_create(dep, dpath) {
-        Ok(fd) => fd,
-        Err(w) => {
-            fs_close_fd(sep, sfd);
-            return CopyVerdict::Err(d3_vfs_err_code(w));
-        }
-    };
-    // The copy: bulk windows ≤`D3_BULK_MAX` at the src fd's cursor.
-    // The wire pads the pull's tail word to 8B, so each window writes
-    // exactly `want` of the STAT'd length — never the pad.
-    let mut buf = [0u8; D3_BULK_MAX];
-    let mut copied = 0u64;
-    let mut verdict = None;
-    while copied < flen {
-        let want = core::cmp::min(D3_BULK_MAX as u64, flen - copied);
-        let n = match userland_rt::vfs_read_bulk(sep, sfd, want, &mut buf) {
-            Ok(n) => n,
-            Err(code) => {
-                // A refused mid-copy read leaves the partial dst —
-                // same honesty class: delete it before the verdict.
-                let _ = fs_delete(dep, dpath);
-                verdict = Some(CopyVerdict::Err(code));
-                break;
-            }
-        };
-        if n < want {
-            // The file didn't deliver its STAT'd length — never a
-            // silent truncated copy: the partial dst is deleted and
-            // the verdict is the wire's io class.
-            let _ = fs_delete(dep, dpath);
-            verdict = Some(CopyVerdict::Err(
-                veridian_shared::d3_contract::D3_VFS_ERR_IO,
-            ));
-            break;
-        }
-        match fs_write_all(dep, dfd, &buf[..want as usize]) {
-            Ok(_) => copied += want,
-            Err(w) => {
-                // Same partial-dst honesty: a refused write mid-copy
-                // leaves the file's head — delete it too.
-                let _ = fs_delete(dep, dpath);
-                verdict = Some(CopyVerdict::Err(d3_vfs_err_code(w)));
-                break;
-            }
-        }
-    }
-    fs_close_fd(sep, sfd);
-    fs_close_fd(dep, dfd);
-    match verdict {
-        Some(v) => v,
-        None => CopyVerdict::Copied(copied),
+    fs_transfer(sep, spath, dep, dpath, false)
+}
+
+fn fs_transfer(sep: u64, spath: &str, dep: u64, dpath: &str, executable: bool) -> CopyVerdict {
+    match file_transfer_native::copy(sep, spath, dep, dpath, executable) {
+        file_transfer::Verdict::Copied(n) => CopyVerdict::Copied(n),
+        file_transfer::Verdict::NoSuchFile => CopyVerdict::NoSuchFile,
+        file_transfer::Verdict::Exists => CopyVerdict::Exists,
+        file_transfer::Verdict::Err(code) => CopyVerdict::Err(code),
+        file_transfer::Verdict::Incomplete(code) => CopyVerdict::Incomplete(code),
     }
 }
 
-/// `cp <src> <tmp:|blk:dst>` — copy a file: bulk-read src, create+write
+/// `cp <src> <tmp:|blk:dst>` — copy a file: tagged-read src, exclusive create+write
 /// dst. `cp: no-such-file` / `cp: exists` (no clobber, ever) / every
 /// other refusal is the wire's typed class.
 #[inline(never)]
 fn cmd_cp(con: u64, arg: Option<&str>) {
+    cmd_transfer(con, arg, false);
+}
+
+#[inline(never)]
+fn cmd_install(con: u64, arg: Option<&str>) {
+    cmd_transfer(con, arg, true);
+}
+
+/// install grants EXEC after a complete native transfer. Both forms refuse
+/// an existing destination; install only accepts an explicit tmp: destination.
+#[inline(never)]
+fn cmd_transfer(con: u64, arg: Option<&str>, executable: bool) {
+    let verb = if executable { "install" } else { "cp" };
     let Some((sname, dname)) = split_two(arg) else {
-        refuse_line(con, "usage: cp <src> <tmp:|blk:dst>");
+        refuse_line(con, if executable { "usage: install <src> <tmp:dst>" } else { "usage: cp <src> <tmp:|blk:dst>" });
         return;
     };
+    if executable && !dname.starts_with("tmp:") {
+        refuse_line(con, "install: use tmp:<file> as destination");
+        return;
+    }
     let (ssvc, spath) = resolve_ns(sname);
     let (dsvc, dpath) = resolve_ns(dname);
     if dsvc == "vfs" && !dname.starts_with("blk:") {
@@ -2213,11 +2146,13 @@ fn cmd_cp(con: u64, arg: Option<&str>) {
         || dpath.len() > VFS_NAME_CAP
         || dpath.is_empty()
     {
-        refuse_line(con, "cp: name exceeds the 32-byte wire bound");
+        con_write(con, verb.as_bytes());
+        refuse_line(con, ": name exceeds the 32-byte wire bound");
         return;
     }
     let Some(sep) = fs_open(ssvc) else {
-        con_write(con, b"cp: ");
+        con_write(con, verb.as_bytes());
+        con_write(con, b": ");
         con_write(con, ssvc.as_bytes());
         refuse_line(con, " not registered");
         return;
@@ -2228,7 +2163,8 @@ fn cmd_cp(con: u64, arg: Option<&str>) {
         match fs_open(dsvc) {
             Some(e) => e,
             None => {
-                con_write(con, b"cp: ");
+                con_write(con, verb.as_bytes());
+                con_write(con, b": ");
                 con_write(con, dsvc.as_bytes());
                 refuse_line(con, " not registered");
                 vfs_bye(sep, None);
@@ -2237,14 +2173,16 @@ fn cmd_cp(con: u64, arg: Option<&str>) {
             }
         }
     };
-    print("[SHELL] cp src=");
+    print("[SHELL] ");
+    print(verb);
+    print(" src=");
     print(sname);
     print(" dst=");
     print(dname);
     // a-urt-corr/F-URT-1-2: one '/'-name grammar — both wire args
     // take the same `u14_parent_check` the gated verbs carry.
-    if u14_parent_check(con, "cp", spath)
-        || u14_parent_check(con, "cp", dpath)
+    if u14_parent_check(con, verb, spath)
+        || u14_parent_check(con, verb, dpath)
     {
         vfs_bye(sep, None);
         let _ = cnode_revoke(sep);
@@ -2255,12 +2193,13 @@ fn cmd_cp(con: u64, arg: Option<&str>) {
         print("[SHELL] vfs epoch released\n");
         return;
     }
-    match fs_copy(sep, spath, dep, dpath) {
+    match fs_transfer(sep, spath, dep, dpath, executable) {
         CopyVerdict::Copied(n) => {
             print(" bytes=");
             print_dec(n);
             print("\n");
-            con_write(con, b"cp: copied ");
+            con_write(con, verb.as_bytes());
+            con_write(con, if executable { b": installed " } else { b": copied " });
             con_write(con, sname.as_bytes());
             con_write(con, b" -> ");
             con_write(con, dname.as_bytes());
@@ -2270,15 +2209,22 @@ fn cmd_cp(con: u64, arg: Option<&str>) {
         }
         CopyVerdict::NoSuchFile => {
             print(" verdict=no-such-file\n");
-            refuse_line(con, "cp: no-such-file");
+            con_write(con, verb.as_bytes());
+            refuse_line(con, ": no-such-file");
         }
         CopyVerdict::Exists => {
             print(" verdict=exists\n");
-            refuse_line(con, "cp: exists");
+            con_write(con, verb.as_bytes());
+            refuse_line(con, ": exists");
+        }
+        CopyVerdict::Incomplete(code) => {
+            con_write(con, verb.as_bytes());
+            refuse_line(con, ": partial-destination may remain");
+            u13_err(con, verb, code);
         }
         CopyVerdict::Err(code) => {
             print(" refused\n");
-            u13_err(con, "cp", code);
+            u13_err(con, verb, code);
         }
     }
     vfs_bye(sep, None);
@@ -2393,6 +2339,10 @@ fn cmd_mv(con: u64, arg: Option<&str>) {
         CopyVerdict::Exists => {
             print(" verdict=exists\n");
             refuse_line(con, "mv: exists");
+        }
+        CopyVerdict::Incomplete(code) => {
+            refuse_line(con, "mv: partial-destination may remain; source retained");
+            u13_err(con, "mv", code);
         }
         CopyVerdict::Err(code) => {
             print(" refused\n");
@@ -13827,7 +13777,7 @@ fn cmd_edit(con: u64, arg: Option<&str>) {
 
 // ── command table ─────────────────────────────────────────────────
 
-const HELP_TEXT: &str = "commands: help echo ls cat stat tail write append rm cp mv grep sort uniq du find df ask tool toolrep toolseq run kill status ps domains mounts hello quit mkdir touch chmod rmdir head wc diff cmp cut tr file true false : basename dirname sed set export env unset edit test [ if for while break continue source history od hexdump xxd strings case expr let eval shift read printf tee xargs trap getopts nl tac rev fold comm join paste split fmt seq yes mktemp time uname";
+const HELP_TEXT: &str = "commands: help echo ls cat stat tail write append rm cp mv grep sort uniq du find df ask tool toolrep toolseq run kill status ps domains mounts hello quit mkdir touch chmod rmdir head wc diff cmp cut tr file true false : basename dirname sed set export env unset edit test [ if for while break continue source history od hexdump xxd strings case expr let eval shift read printf tee xargs trap getopts nl tac rev fold comm join paste split fmt seq yes mktemp time uname install";
 
 fn cmd_help(con: u64) {
     con_line(con, HELP_TEXT);
@@ -14067,6 +14017,7 @@ fn dispatch(con: u64, line: &[u8]) -> bool {
         "append" => cmd_append(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "rm" => cmd_rm(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         // ─── U13 file-utility verbs (A-U13-UTILS) ───
+        "install" => cmd_install(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "cp" => cmd_cp(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "mv" => cmd_mv(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "grep" => cmd_grep(con, arg.and_then(|r| core::str::from_utf8(r).ok())),

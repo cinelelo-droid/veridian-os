@@ -325,6 +325,27 @@ pub const D3_VFS_EXEC_OPEN: u64 = 0x4C;
 /// bytes are never untagged pull words; binary sentinels stay data.
 pub const D3_VFS_EXEC_READ: u64 = 0x4D;
 
+/// U44: `[op, fd, len]` stages up to D3_BULK_MAX bytes, advances the
+/// ordinary fd cursor, and returns CHUNK | actual_byte_count << 32.
+/// Zero requested length is malformed. The pull uses NEXT_TAGGED,
+/// never raw NEXT. Existing READ/READ_BULK keep their raw wire.
+pub const D3_VFS_READ_TAGGED: u64 = 0x4E;
+/// `[op]`: CHUNK | u32_le_data << 32, with a zero-padded final tail;
+/// exact DONE after the count returned by READ_TAGGED. Mixed raw/tagged
+/// pulls refuse MALFORMED and abandon both cursors. Non-pull operations
+/// and epoch teardown abandon the tagged stage. No retry after a lapse.
+pub const D3_VFS_NEXT_TAGGED: u64 = 0x4F;
+/// `[op, name0..name3]`: atomically create and open an absent name,
+/// attributes zero, returning ACK | fd << 32. An existing name refuses
+/// EXISTS without truncation; fd exhaustion refuses before creation.
+/// Read-only providers refuse READ_ONLY. Legacy CREATE is unchanged.
+pub const D3_VFS_CREATE_NEW: u64 = 0x50;
+/// `[op, fd]`: size of the session-owned regular file, ACK | len << 32.
+/// Lengths beyond u32 refuse FILE_TOO_LARGE. Unlike the legacy named
+/// STAT pull, sizes 0x35 and 0x37 remain representable. Both native
+/// providers serve it; ownership and generation gates match READ.
+pub const D3_VFS_FSTAT: u64 = 0x51;
+
 /// v2 session bound — the per-tid session table on every vfs-band
 /// provider. Chosen against the CDT-arena headroom U.5 proved tight:
 /// covers shell + a spawned program + assistant + one spare.
@@ -439,6 +460,8 @@ pub const D3_VFS_ERR_IO: u64 = 12;
 pub const D3_VFS_ERR_PERMISSION: u64 = 13;
 /// A file mutation refused because an exec read lease owns its content.
 pub const D3_VFS_ERR_BUSY: u64 = 14;
+/// CREATE_NEW found an existing name; its content and attributes remain.
+pub const D3_VFS_ERR_EXISTS: u64 = 15;
 
 /// A-V1-6 (a-v1-corr): the wire-name bound every name resolver
 /// enforces — a 32-byte name field must be NUL-padded: any nonzero

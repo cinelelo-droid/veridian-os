@@ -388,8 +388,10 @@ mod tests {
         assert!(wc.contains("D3_VFS_ERR_IO"));
         assert!(!wc.contains("Ok(0) => break"));
         // The five sibling legs carry the convention.
-        let fscopy = fn_body(&shell, "fn fs_copy(");
-        assert!(fscopy.contains("n < want"));
+        // Re-aim (u44): the tagged reader rejects every count mismatch.
+        let transfer = read_anchor("shell/src/file_transfer.rs");
+        assert!(transfer.contains("reply >> 32 != want as u64"));
+        assert!(transfer.contains("D3_VFS_ERR_IO"));
         let grep = fn_body(&shell, "fn cmd_grep(");
         assert!(grep.contains("n < want"));
         let scan = fn_body(&shell, "fn scan_lines(");
@@ -419,7 +421,7 @@ mod tests {
             assert!(shell.contains(&needle), "expected gated verb {verb}");
         }
         // cp/mv gate both wire args.
-        for sig in ["fn cmd_cp(", "fn cmd_mv("] {
+        for sig in ["fn cmd_transfer(", "fn cmd_mv("] {
             let body = flat(fn_body(&shell, sig));
             assert!(
                 body.contains("u14_parent_check(con,") && body.contains(",dpath)"),
@@ -546,7 +548,7 @@ mod tests {
             "fn cmd_write(",
             "fn cmd_append(",
             "fn cmd_rm(",
-            "fn cmd_cp(",
+            "fn cmd_transfer(",
             "fn cmd_mv(",
             "fn cmd_mkdir(",
             "fn cmd_touch(",

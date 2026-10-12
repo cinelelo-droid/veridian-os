@@ -283,7 +283,7 @@ mod tests {
         let contract = read_anchor(CONTRACT);
         assert_eq!(dc::D3_VFS_READ_BULK, 0x4A);
         assert!(
-            contract.contains("D3_VFS_ATTR: u64 = 0x4B") && contract.contains("D3_VFS_EXEC_READ: u64 = 0x4D") && !contract.contains("0x4E"), /* Re-aim (u43): additive exec-lease amendment, original client ops unchanged */
+            contract.contains("D3_VFS_ATTR: u64 = 0x4B") && contract.contains("D3_VFS_EXEC_READ: u64 = 0x4D") && contract.contains("D3_VFS_FSTAT: u64 = 0x51") && !contract.contains("0x52"), /* Re-aim (u44): additive binary-transfer amendment, original client ops unchanged */
             "U15 must not mint a wire op — client-side verbs only"
         );
         let _ = f;

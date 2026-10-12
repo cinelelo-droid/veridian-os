@@ -81,6 +81,8 @@
 
 #![no_std]
 
+pub mod tagged_pull;
+
 pub mod block_transport;
 pub mod client;
 pub mod error;

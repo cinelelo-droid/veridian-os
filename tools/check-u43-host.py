@@ -65,7 +65,7 @@ def main():
     hashes = json.loads((output / "source-sha256.json").read_text())
     hashes.update({p: hashlib.sha256((ROOT / p).read_bytes()).hexdigest() for p in inputs})
     (output / "source-sha256.json").write_text(json.dumps(hashes, indent=2) + "\n")
-    subprocess.run(["rustc", "--edition=2024", "--test", str(driver), "-o", str(output / "native-tests")], check=True)
+    subprocess.run(["rustc", "--edition=2024", "--test", str(driver), "-o", str(output / "native-tests"), "--extern", f"veridian_vfs_proto={output / 'libveridian_vfs_proto.rlib'}"], check=True)
     subprocess.run([str(output / "native-tests"), "--test-threads=1"], check=True)
 
 

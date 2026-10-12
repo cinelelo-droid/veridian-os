@@ -19,6 +19,7 @@ fn reset() -> std::sync::MutexGuard<'static, ()> {
         TFDS = [[None; D3_VFS_MAX_FDS]; D3_VFS_MAX_SESSIONS];
         SESS = D3SessionTable::new();
         SESS_STAGE = [[0; D3_BULK_MAX]; D3_VFS_MAX_SESSIONS];
+        TAGGED_PULL = [TaggedPull::new(); D3_VFS_MAX_SESSIONS];
         for tid in 1..=D3_VFS_MAX_SESSIONS as u64 {
             assert_eq!((&mut *(&raw mut SESS)).bind(tid), Ok(tid as usize - 1));
         }

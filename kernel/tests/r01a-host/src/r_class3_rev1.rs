@@ -228,8 +228,8 @@ mod tests {
     #[test]
     fn r_class3_2_create_truncate_leaves_tail() {
         let tmp = read_anchor(TMPFS);
-        let i = tmp.find("D3_VFS_CREATE =>").unwrap();
-        let body = &tmp[i..(i + 3000).min(tmp.len())];
+        let i = tmp.find("D3_VFS_CREATE | D3_VFS_CREATE_NEW =>").unwrap();
+        let body = &tmp[i..(i + 4000).min(tmp.len())];
         let trunc = body
             .find("Existing name")
             .or_else(|| body.find("Some(f) => {"))

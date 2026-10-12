@@ -442,7 +442,11 @@ fn register_vfs(s: ServiceSlots) {
 /// (CREATE/WRITE/DELETE) are the typed `read-only` refusal here — the
 /// blk-backed mount stays RO forever; the RAM provider is the write
 /// path (R-U-4).
+use veridian_vfs_proto::tagged_pull::TaggedPull;
+use veridian_shared::d3_contract::{D3_VFS_READ_TAGGED, D3_VFS_NEXT_TAGGED, D3_VFS_CREATE_NEW, D3_VFS_FSTAT, D3_VFS_ERR_FILE_TOO_LARGE};
+
 static mut SESS: D3SessionTable = D3SessionTable::new();
+static mut TAGGED_PULL: [TaggedPull; D3_VFS_MAX_SESSIONS] = [TaggedPull::new(); D3_VFS_MAX_SESSIONS];
 static mut SESS_STAGE: [[u8; D3_BULK_MAX]; D3_VFS_MAX_SESSIONS] =
     [[0; D3_BULK_MAX]; D3_VFS_MAX_SESSIONS];
 
@@ -557,6 +561,7 @@ fn serve(
                             }
                             unsafe {
                                 (&mut *(&raw mut SESS_STAGE))[i].fill(0);
+                                (&mut *(&raw mut TAGGED_PULL))[i].clear();
                             }
                             print("[VFS] session reaped tid=");
                             print_num(dead_tid);
@@ -598,6 +603,7 @@ fn serve(
                     // session's reads survives the boundary.
                     unsafe {
                         (&mut *(&raw mut SESS_STAGE))[idx].fill(0);
+                        (&mut *(&raw mut TAGGED_PULL))[idx].clear();
                     }
                 }
                 D3_OP_ACK
@@ -628,8 +634,17 @@ fn serve_op(
     op: u64,
     out: &[u64; 16],
 ) -> u64 {
-    if op != D3_OP_NEXT {
+    let tagged = unsafe { &mut *(&raw mut TAGGED_PULL) };
+    if op != D3_OP_NEXT && op != D3_VFS_NEXT_TAGGED {
         sess.lapse_pull(idx);
+        tagged[idx].clear();
+    } else if (op == D3_OP_NEXT && tagged[idx].is_armed())
+        || (op == D3_VFS_NEXT_TAGGED && !tagged[idx].is_armed())
+        || out[2] < 1
+    {
+        sess.lapse_pull(idx);
+        tagged[idx].clear();
+        return d3_vfs_err(D3_VFS_ERR_MALFORMED);
     }
     match op {
         // a-vfs-corr/F-VFS-1-1: EVERY armed op arm declares its
@@ -647,6 +662,9 @@ fn serve_op(
         D3_VFS_OPEN if out[2] < 5 => short_args(op),
         D3_VFS_READ if out[2] < 3 => short_args(op),
         D3_VFS_READ_BULK if out[2] < 3 => short_args(op),
+        D3_VFS_READ_TAGGED if out[2] < 3 => short_args(op),
+        D3_VFS_FSTAT if out[2] < 2 => short_args(op),
+        D3_VFS_CREATE_NEW if out[2] < 5 => short_args(op),
         D3_VFS_CLOSE if out[2] < 2 => short_args(op),
         D3_VFS_LS if out[2] < 1 => short_args(op),
         D3_VFS_STAT if out[2] < 5 => short_args(op),
@@ -654,6 +672,24 @@ fn serve_op(
         D3_VFS_CREATE if out[2] < 5 => short_args(op),
         D3_VFS_WRITE if out[2] < 8 => short_args(op),
         D3_VFS_DELETE if out[2] < 5 => short_args(op),
+        D3_VFS_FSTAT => {
+            if out[5] >= D3_VFS_MAX_FDS as u64 || !sess.owns_fd(idx, out[5] + 1) {
+                return d3_vfs_err(D3_VFS_ERR_BAD_HANDLE);
+            }
+            match client.stat(FileDescriptor::new(out[5] as i32)) {
+                Ok(stat) if stat.size <= u32::MAX as u64 => d3_vfs_val(D3_OP_ACK, stat.size),
+                Ok(_) => d3_vfs_err(D3_VFS_ERR_FILE_TOO_LARGE),
+                Err(_) => d3_vfs_err(D3_VFS_ERR_BAD_HANDLE),
+            }
+        }
+        D3_VFS_NEXT_TAGGED => {
+            let stages = unsafe { &*(&raw const SESS_STAGE) };
+            match tagged[idx].next(&stages[idx]) {
+                Ok(Some(data)) => d3_vfs_val(D3_OP_CHUNK, data as u64),
+                Ok(None) => D3_OP_DONE,
+                Err(()) => d3_vfs_err(D3_VFS_ERR_IO),
+            }
+        }
         D3_OP_NEXT => {
             let stages = unsafe { &*(&raw const SESS_STAGE) };
             match sess.pull_next(idx) {
@@ -749,7 +785,7 @@ fn serve_op(
         // chunked op's, so a bulk read interleaved with chunked reads
         // on the same fd keeps one honest position. `len` clamps to
         // the band (READ's own rule), never a refusal.
-        D3_VFS_READ_BULK => {
+        D3_VFS_READ_BULK | D3_VFS_READ_TAGGED => {
             if out[6] == 0 {
                 err_marker(op, "short-args");
                 return d3_vfs_err(D3_VFS_ERR_MALFORMED);
@@ -767,8 +803,16 @@ fn serve_op(
                 client.read(fd, BufferRef::new(stage.as_mut_ptr() as u64, len as u32));
             match read {
                 Ok(bytes) => {
-                    sess.arm_pull(idx, bytes as u64);
-                    D3_OP_CHUNK
+                    if bytes as usize > len {
+                        return d3_vfs_err(D3_VFS_ERR_IO);
+                    }
+                    if op == D3_VFS_READ_TAGGED {
+                        tagged[idx].arm(bytes as usize);
+                        d3_vfs_val(D3_OP_CHUNK, bytes as u64)
+                    } else {
+                        sess.arm_pull(idx, bytes as u64);
+                        D3_OP_CHUNK
+                    }
                 }
                 Err(_) => {
                     err_marker(op, "read-failed");
@@ -931,7 +975,7 @@ fn serve_op(
         }
         // R-U-4: the blk-backed provider stays read-only forever — the
         // write-path ops are a typed refusal on the wire, never silent.
-        D3_VFS_CREATE | D3_VFS_WRITE | D3_VFS_DELETE => {
+        D3_VFS_CREATE | D3_VFS_CREATE_NEW | D3_VFS_WRITE | D3_VFS_DELETE => {
             err_marker(op, "read-only");
             d3_vfs_err(D3_VFS_ERR_READ_ONLY)
         }

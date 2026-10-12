@@ -46,7 +46,7 @@ def main():
                                   "fd_alloc", "fd_get", "file_exec_locked", "serve_op"])
     shell_items = "\n\n".join(item(shell, "fn " + name + "(") for name in
                               ["fs_is_err", "fs_open_name", "fs_create", "fs_write_all",
-                               "fs_delete", "fs_close_fd", "fs_stat_typed", "fs_copy"])
+                               "fs_delete", "fs_close_fd", "fs_stat_typed", "fs_copy", "fs_transfer"])
     runtime_items = "\n\n".join(item(runtime, declaration) for declaration in
                                 ["pub enum PullWord", "pub enum PullDrain", "pub fn d3_pull_word(",
                                  "pub fn pull_bounded(", "pub fn next_word(",
@@ -54,6 +54,19 @@ def main():
     name_items = re.search(r"pub const REGISTER_MEMBER_NAME_BYTES:.*?;", ipc).group() + "\n"
     name_items += "pub struct ServiceName(pub [u8; 32]);\n" + item(ipc, "impl ServiceName")
     bound = re.search(r"^const COPY_MAX_BYTES:.*?;", shell, re.M).group()
+    transfer = "shell/src/file_transfer.rs"
+    adapter = "shell/src/file_transfer_native.rs"
+    core = list((ROOT / "crates/veridian-vfs-core/src").rglob("*.rs"))
+    inputs += [transfer, adapter] + [str(p.relative_to(ROOT)) for p in core]
+    modules += "\n" + f"#[path = {json.dumps(str(ROOT / transfer))}] pub mod file_transfer;"
+    adapter_source = (ROOT / adapter).read_text().replace("//!", "//")
+    adapter_source = adapter_source.replace("use libveridian::syscalls::sched_now_us;", "use crate::host_sched_now_us as sched_now_us;")
+    adapter_source = adapter_source.replace("use userland_rt::call_words_deadline;", "use crate::host_call_deadline as call_words_deadline;")
+    modules += "\nmod file_transfer_native {\n" + adapter_source + "\n}\n"
+    modules += "fn host_sched_now_us() -> u64 { 0 }\nfn host_call_deadline(ep:u64, words:&[u64], timeout:u64) -> u64 { assert!(timeout > 0 && timeout <= 1_000_000); call_words(ep, words) }\n"
+    library = output / "libveridian_vfs_proto.rlib"
+    subprocess.run(["rustc", "--edition=2021", "--crate-name", "veridian_vfs_proto", "--crate-type=rlib",
+                    str(ROOT / "crates/veridian-vfs-core/src/lib.rs"), "-o", str(library)], check=True)
     driver = output / "native.rs"
     driver.write_text("#![allow(dead_code)]\nextern crate self as veridian_shared;\n" + modules +
                       "\nuse d3_contract::*;\nuse d3_session::D3SessionTable;\n"
@@ -61,12 +74,12 @@ def main():
                       tables + "\n" + provider_items + "\n" + name_items + "\n" + bound + "\n" +
                       item(shell, "enum CopyVerdict") + "\n" + shell_items + "\n" + runtime_items +
                       "\nmod userland_rt { pub use super::vfs_read_bulk; }\n" +
-                      (ROOT / inputs[-1]).read_text())
+                      (ROOT / inputs[12]).read_text())
     hashes = {path: hashlib.sha256((ROOT / path).read_bytes()).hexdigest() for path in inputs}
     (output / "source-sha256.json").write_text(json.dumps(hashes, indent=2) + "\n")
     if args.emit_only:
         return
-    subprocess.run(["rustc", "--edition=2024", "--test", str(driver), "-o", str(output / "native-tests")], check=True)
+    subprocess.run(["rustc", "--edition=2024", "--test", str(driver), "-o", str(output / "native-tests"), "--extern", f"veridian_vfs_proto={library}"], check=True)
     subprocess.run([str(output / "native-tests"), "--test-threads=1"], check=True)
 
 

@@ -291,8 +291,8 @@ mod tests {
         assert_eq!(
             vfs.matches("D3_VFS_MAX_FDSasu64||!sess.owns_fd(idx,out[5]+1)")
                 .count(),
-            3,
-            "vfs's fd-bound owns_fd arms moved (READ/READ_BULK/SEEK)"
+            4, // Re-aim (u44): additive descriptor FSTAT shares the bound.
+            "vfs's fd-bound owns_fd arms moved (READ/READ_BULK/SEEK/FSTAT)"
         );
         assert!(
             vfs.contains("fdv>=D3_VFS_MAX_FDSasu64||!sess.owns_fd(idx,fdv+1)"),

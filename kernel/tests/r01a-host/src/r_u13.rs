@@ -109,10 +109,12 @@ mod tests {
     #[test]
     fn u13_refusal_classes_verbatim() {
         let shell = read_anchor(SHELL_MAIN);
-        let cp = flat(fn_body(&shell, "fn cmd_cp"));
+        // Re-aim (u44): cp wrapper shares the production install/copy body.
+        assert!(flat(fn_body(&shell, "fn cmd_cp")).contains("cmd_transfer(con,arg,false)"));
+        let cp = flat(fn_body(&shell, "fn cmd_transfer"));
         for tok in [
-            "cp:no-such-file",
-            "cp:exists",
+            ":no-such-file",
+            ":exists",
             "cp:barenamesareread-path",
             "nameexceedsthe32-bytewirebound",
         ] {
@@ -169,42 +171,30 @@ mod tests {
         );
     }
 
-    /// The no-clobber invariant is structural: the dst STAT exists-
-    /// check precedes CREATE inside `fs_copy`, `not-found` is the
-    /// only verdict that proceeds, and a short src read (file didn't
-    /// deliver its STAT'd length) deletes the partial dst before the
-    /// io verdict.
+    /// Re-aim (u44): exclusive creation replaces STAT-then-CREATE; count
+    /// mismatches refuse and trigger destination cleanup. Behavioral cases
+    /// execute both real providers through tools/check-u44-host.py.
     #[test]
     fn u13_no_clobber_and_short_copy() {
         let shell = read_anchor(SHELL_MAIN);
-        let f = flat(&shell);
-        let body = flat(fn_body(&shell, "fn fs_copy"));
-        assert_in_order(
-            &body,
-            &[
-                "fs_open_name(sep,spath)",
-                "fs_stat_typed(sep,spath)",
-                "COPY_MAX_BYTES",
-                "fs_stat_typed(dep,dpath)",
-                "CopyVerdict::Exists",
-                "D3_VFS_ERR_NOT_FOUND",
-                "fs_create(dep,dpath)",
-                "vfs_read_bulk(sep,sfd,want",
-                "fs_delete(dep,dpath)",
-                "fs_write_all(dep,dfd",
-            ],
-        );
-        assert!(
-            body.contains("n<want"),
-            "the short-read arm must fire on a staged pull < want"
-        );
-        // The fs_stat twin keeps the first word's typed verdict —
-        // `not-found` distinguishable from every other refusal.
+        assert!(flat(fn_body(&shell, "fn fs_copy")).contains("fs_transfer(sep,spath,dep,dpath,false)"));
+        let transfer = read_anchor("shell/src/file_transfer.rs");
+        let body = flat(fn_body(&transfer, "pub fn copy"));
+        assert_in_order(&body, &[
+            "calls.reply(sep,&open)", "D3_VFS_FSTAT", "iflen>MAX_BYTES",
+            "calls.call(dep,&create)", "created=true", "calls.read(sep,fd",
+            "calls.write(dep", "D3_VFS_DELETE",
+        ]);
+        assert!(body.contains("D3_VFS_ERR_EXISTS"));
+        let read = flat(fn_body(&transfer, "fn read("));
+        assert!(read.contains("reply>>32!=wantasu64"));
+        assert!(read.contains("D3_VFS_ERR_IO"));
+        let provider = read_anchor(TMPFS_MAIN);
+        let at = provider.find("if op == D3_VFS_CREATE_NEW").unwrap();
+        let create = flat(&provider[at..provider[at..].find("D3_VFS_READ =>").unwrap() + at]);
+        assert_in_order(&create, &["file_index(&name[..nlen]).is_some()", "D3_VFS_ERR_EXISTS", "letf=matchfile_index", "fd_alloc(sess,idx,f)"]);
         let st = flat(fn_body(&shell, "fn fs_stat_typed"));
-        assert_in_order(
-            &st,
-            &["D3_VFS_STAT", "fs_is_err(r)", "Err(r)", "D3_OP_CHUNK"],
-        );
+        assert_in_order(&st, &["D3_VFS_STAT", "fs_is_err(r)", "Err(r)", "D3_OP_CHUNK"]);
     }
 
     /// mv's end-state honesty: the src DELETE runs only after a
@@ -235,45 +225,38 @@ mod tests {
     fn u13_doors_per_command() {
         let shell = read_anchor(SHELL_MAIN);
         let f = flat(&shell);
-        for sig in ["fn cmd_cp", "fn cmd_mv", "fn cmd_grep"] {
+        for sig in ["fn cmd_transfer", "fn cmd_mv", "fn cmd_grep"] {
             let body = flat(fn_body(&shell, sig));
             for tok in ["fs_open(", "vfs_bye(", "cnode_revoke("] {
                 assert!(body.contains(tok), "{sig} missing `{tok}`");
             }
         }
-        let cp = flat(fn_body(&shell, "fn cmd_cp"));
+        // Re-aim (u44): cp wrapper shares the production install/copy body.
+        assert!(flat(fn_body(&shell, "fn cmd_cp")).contains("cmd_transfer(con,arg,false)"));
+        let cp = flat(fn_body(&shell, "fn cmd_transfer"));
         assert!(
             cp.contains("dep!=sep"),
             "cross-provider copies close the second epoch too"
         );
     }
 
-    /// Zero wire changes: the verbs compose existing D3 ops —
-    /// `vfs_read_bulk` + OPEN/STAT/CREATE/WRITE/DELETE — and the
-    /// contract's vfs band still tops out at `D3_VFS_READ_BULK`=0x4A
-    /// (no 0x4B minted anywhere).
+    /// Re-aim (u44): original opcodes remain and copy now rides the named
+    /// additive binary amendment. grep keeps its original bulk path.
     #[test]
     fn u13_zero_wire_changes() {
         let shell = read_anchor(SHELL_MAIN);
-        let f = flat(&shell);
-        let body = flat(fn_body(&shell, "fn fs_copy"));
-        for tok in [
-            "userland_rt::vfs_read_bulk",
-            "fs_open_name",
-            "fs_stat_typed",
-            "fs_create",
-            "fs_write_all",
-        ] {
-            assert!(body.contains(tok), "fs_copy missing `{tok}`");
+        assert!(flat(fn_body(&shell, "fn fs_copy")).contains("fs_transfer(sep,spath,dep,dpath,false)"));
+        assert!(flat(fn_body(&shell, "fn fs_transfer")).contains("file_transfer_native::copy"));
+        let transfer = read_anchor("shell/src/file_transfer.rs");
+        for tok in ["D3_VFS_READ_TAGGED", "D3_VFS_CREATE_NEW", "D3_VFS_FSTAT", "D3_VFS_WRITE"] {
+            assert!(transfer.contains(tok));
         }
-        let grep = flat(fn_body(&shell, "fn cmd_grep"));
-        assert!(grep.contains("userland_rt::vfs_read_bulk"));
-        let contract = read_anchor(CONTRACT);
+        assert!(flat(fn_body(&shell, "fn cmd_grep")).contains("userland_rt::vfs_read_bulk"));
         assert_eq!(dc::D3_VFS_READ_BULK, 0x4A);
-        assert!(
-            contract.contains("D3_VFS_ATTR: u64 = 0x4B") && contract.contains("D3_VFS_EXEC_READ: u64 = 0x4D") && !contract.contains("0x4E"), /* Re-aim (u43): additive exec-lease amendment, original client ops unchanged */
-            "U13 must not mint a wire op — client-side verbs only"
-        );
+        let contract = read_anchor(CONTRACT);
+        assert!(contract.contains("D3_VFS_ATTR: u64 = 0x4B")
+            && contract.contains("D3_VFS_FSTAT: u64 = 0x51") && !contract.contains("0x52"));
+        assert!(read_anchor("docs/ring0/decisions/ADR-0016-NATIVE-BINARY-TRANSFER.md").contains("section 13 additive wire amendment"));
     }
 
     /// The is_err idiom (A-G1-2): typed replies are decoded via
@@ -292,8 +275,9 @@ mod tests {
         }
         let st = flat(fn_body(&shell, "fn fs_stat_typed"));
         assert!(st.contains("fs_is_err("));
-        let cp = flat(fn_body(&shell, "fn fs_copy"));
-        assert!(cp.contains("d3_vfs_err_code"));
+        let transfer = read_anchor("shell/src/file_transfer.rs");
+        assert!(transfer.contains("d3_vfs_err_reply(word)"));
+        assert!(transfer.contains("d3_vfs_err_code(word)"));
     }
 
     /// `grep`'s decode class is the Utf8Sink shape ported local:
