@@ -126,6 +126,27 @@ caller — `ret == u64::MAX` IS the pass (`✓ declared-device retype
 refused without ownership`), a mint now fails the leg as a gate
 regression. The claimed arm stays for a SystemManager executor.
 
+### F-E2E-SH-4 (M) -- console RX is single-edge fragile and the evidence client holds the session hostage
+
+Observed live (healed3, post-SH-3): the injected LF never raised
+IRQ-4 (`[CONSOLE] irq4 fired` never printed — `rx_thread` drains the
+UART FIFO only on the IRQ notification). The byte stayed FIFO-resident
+forever while the console's in-domain evidence client polled
+`CONSOLE_OP_READ` `1<<22` times inside its own session epoch — every
+shell `HELLO` answered `ERR op=0x60 reason=busy` for the whole poll
+window (TCG-hours), and `[SHELL] prompt up` never came.
+
+Heal: the READ arm drains the hardware FIFO on every ring miss
+before answering NONE — the provider already owns COM1's ioport, so a
+missed edge can no longer lose input; the scripted byte surfaces on
+the next poll and the epoch closes.
+
+Known residual (not healed, documented): bootcheck's Phase-8
+demand-paging leg still parks at `recv_word` — the #PF forward to
+its fault endpoint never arrives under this QEMU route (the leg is
+gauntlet-local; the interactive session proceeds independently of
+it).
+
 ## Evidence
 
 `kernel/logs/e2e-shell-lifecycle/` -- the healed run's session log
@@ -139,9 +160,10 @@ dead-tid=` at the designed points.
 ## Discipline kept
 
 - Heal sites: kernel/src/serial.rs + syscall/mod.rs (F-E2E-SH-2),
-  libveridian/src/ipc.rs + registry + pm + vfs + tmpfs (F-E2E-SH-1).
-- Ledger: three `| F-E2E-SH-* |` rows minted `| corr-e2e-shell |
-  MERGED |` -- three defects actually hit in-guest, no speculative
+  libveridian/src/ipc.rs + registry + pm + vfs + tmpfs (F-E2E-SH-1),
+  console/src/main.rs READ arm (F-E2E-SH-4).
+- Ledger: four `| F-E2E-SH-* |` rows minted `| corr-e2e-shell |
+  MERGED |` -- four defects actually hit in-guest, no speculative
   findings; usability nits fixed silently inside scope.
 - F-E2E-SH-3 heal site: bootcheck/src/gauntlet.rs (Part-4 leg).
 - Records: pin `r_e2e_shell_lifecycle` + this doc + TRACK-U END row +

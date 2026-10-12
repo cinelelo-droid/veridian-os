@@ -60,6 +60,7 @@ mod tests {
     const SCRIPT: &str = "tools/run-e2e-shell-lifecycle.sh";
     const GAUNTLET_RS: &str = "bootcheck/src/gauntlet.rs";
     const CAP_SPACE_RS: &str = "kernel/src/cap/space.rs";
+    const CONSOLE_RS: &str = "console/src/main.rs";
     const DOC: &str = "docs/tracku/E2E_SHELL_LIFECYCLE.md";
     const SIDECAR: &str = "kernel/logs/solo-integration/e2e-shell-lifecycle.cmd.txt";
     const EVID_DIR: &str = "kernel/logs/e2e-shell-lifecycle";
@@ -182,6 +183,24 @@ mod tests {
         // The kernel-side gate that produces the refusal.
         let space = flat(&read_anchor(CAP_SPACE_RS));
         assert!(space.contains("IoMemretypeoveradeclareddevicewindowrequiresownership"));
+    }
+
+    #[test]
+    fn console_read_drain_leg() {
+        // F-E2E-SH-4: a swallowed IRQ-4 edge (or no IRQ at all) leaves
+        // the byte FIFO-resident — the READ arm drains hardware on
+        // every ring miss before answering NONE, so input can never be
+        // lost to an IRQ delivery failure.
+        let console = flat(&read_anchor(CONSOLE_RS));
+        assert_in_order(
+            &console,
+            &[
+                "CONSOLE_OP_READ=>matchrx_pop(){",
+                "Some(byte)=>cc::console_reply(cc::CONSOLE_OP_BYTE,byteasu32),",
+                "let_=uart_drain_rx();",
+                "cc::console_reply(cc::CONSOLE_OP_NONE,0)",
+            ],
+        );
     }
 
     #[test]

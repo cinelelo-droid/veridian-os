@@ -28,19 +28,18 @@ use core::panic::PanicInfo;
 use core::sync::atomic::{AtomicUsize, Ordering};
 use libveridian::ddenv::DDENV_MAP_VADDR;
 use libveridian::syscalls::{
-    cnode_revoke, interrupt_bind, ioport_enable, irq_ack, print, signal, tcb_configure,
-    tcb_create, tcb_start, wait, yield_now,
+    cnode_revoke, interrupt_bind, ioport_enable, irq_ack, print, signal, tcb_configure, tcb_create,
+    tcb_start, wait, yield_now,
 };
 use libveridian::types::MessageRegisters;
+use userland_rt::{
+    call_deadline, corroborate_ddenv_zero, entry_rdi, halt, park, print_dec, print_hex, recv_out,
+    reply_one,
+};
 use veridian_shared::console_contract as cc;
 use veridian_shared::slot_layout::{
-    DOMAIN_SERVICE_IRQ_NOTIF_SLOT, DOMAIN_SERVICE_PROVIDER_TCB_SLOT,
-    DOMAIN_SERVICE_REGISTRY_SLOT, DOMAIN_SERVICE_REQ_NOTIF_SLOT,
-    DOMAIN_SERVICE_SELF_ENDPOINT_SLOT,
-};
-use userland_rt::{
-    call_deadline, corroborate_ddenv_zero, entry_rdi, halt, park, print_dec, print_hex,
-    recv_out, reply_one,
+    DOMAIN_SERVICE_IRQ_NOTIF_SLOT, DOMAIN_SERVICE_PROVIDER_TCB_SLOT, DOMAIN_SERVICE_REGISTRY_SLOT,
+    DOMAIN_SERVICE_REQ_NOTIF_SLOT, DOMAIN_SERVICE_SELF_ENDPOINT_SLOT,
 };
 
 #[panic_handler]
@@ -275,10 +274,7 @@ fn dispatch(
             }
             if ver_min > ver_max {
                 err_marker(w[0], "unsupported-version");
-                return cc::console_reply(
-                    cc::CONSOLE_OP_ERR,
-                    cc::CONSOLE_ERR_UNSUPPORTED_VERSION,
-                );
+                return cc::console_reply(cc::CONSOLE_OP_ERR, cc::CONSOLE_ERR_UNSUPPORTED_VERSION);
             }
             if *session_open && sender_tid != *session_tid {
                 err_marker(w[0], "busy");
@@ -286,10 +282,7 @@ fn dispatch(
             }
             let Some(ver) = cc::console_negotiate_version(ver_min, ver_max) else {
                 err_marker(w[0], "unsupported-version");
-                return cc::console_reply(
-                    cc::CONSOLE_OP_ERR,
-                    cc::CONSOLE_ERR_UNSUPPORTED_VERSION,
-                );
+                return cc::console_reply(cc::CONSOLE_OP_ERR, cc::CONSOLE_ERR_UNSUPPORTED_VERSION);
             };
             let _ = cc::console_negotiate_features(w[2] as u32);
             *session_open = true;
@@ -331,7 +324,21 @@ fn dispatch(
         }
         cc::CONSOLE_OP_READ => match rx_pop() {
             Some(byte) => cc::console_reply(cc::CONSOLE_OP_BYTE, byte as u32),
-            None => cc::console_reply(cc::CONSOLE_OP_NONE, 0),
+            None => {
+                // F-E2E-SH-4: IRQ-4's edge can be swallowed before the
+                // rx worker's arm completes (masked-line transition) or
+                // never arrive at all under this QEMU/IOAPIC route —
+                // either way the byte stays FIFO-resident with no
+                // pending edge and the rx ring reads empty forever.
+                // The provider owns COM1's ioport, so drain opportun-
+                // istically on every read miss: an IRQ-driven system
+                // must never lose input to a delivery failure.
+                let _ = uart_drain_rx();
+                match rx_pop() {
+                    Some(byte) => cc::console_reply(cc::CONSOLE_OP_BYTE, byte as u32),
+                    None => cc::console_reply(cc::CONSOLE_OP_NONE, 0),
+                }
+            }
         },
         cc::CONSOLE_OP_FLUSH => {
             let mut spins = 0u32;
@@ -528,7 +535,9 @@ pub extern "C" fn rust_entry() -> ! {
             print_hex(byte as u64);
             print("\n");
         }
-        None => { print("[CONSOLE] read none\n"); },
+        None => {
+            print("[CONSOLE] read none\n");
+        }
     }
 
     // CLOSE: release the epoch for future clients.
