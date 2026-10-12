@@ -100,6 +100,32 @@ its stated semantics); domain traffic -- the wire's own protocol --
 flows. Verified live post-heal: `[uart] claimed by 19` prints and
 `[CONSOLE]`/shell markers keep flowing past it.
 
+### F-E2E-SH-3 (M) -- the Part-4 gauntlet leg expects a mint it can never perform
+
+Observed live: once F-E2E-SH-2 unmuted the wire, every boot reached
+`[init] --- Phase 7 (Part 4): IoMem & MMIO Guarding ---`, printed
+`[init] ERROR: Retyping MMIO to IoMem failed!`, and went dead-air
+(the gauntlet's `return false` parks bootcheck; the session never
+forms). The kernel-side wire shows the gate's own verdict:
+`[SYSCALL] SYS_RETYPE: IoMem retype over a declared device window
+requires ownership`.
+
+Root cause: the leg moved from init.elf to bootcheck.elf carrying a
+stale success expectation. The slot-20 reserved page is declared
+unconditionally by `author_declared_resources` (ns=1, id=2,
+Generic(0x20)), and R0.8 §1.3 gates its retype on ownership.
+bootcheck's scratch `INVENTORY_MAP_VADDR` is zeroed by construction
+(`provision_inventory_scratch`) and its root carries no
+SystemManager profile, so the claim arm is unreachable — the retype
+must fail closed for this caller, and `return false` wedged every
+boot before the shell. The wedge was masked for ~2 weeks by the
+F-E2E-SH-2 mute (no boot ever printed this far).
+
+Heal: the leg asserts the contract-correct verdict for a non-owner
+caller — `ret == u64::MAX` IS the pass (`✓ declared-device retype
+refused without ownership`), a mint now fails the leg as a gate
+regression. The claimed arm stays for a SystemManager executor.
+
 ## Evidence
 
 `kernel/logs/e2e-shell-lifecycle/` -- the healed run's session log
@@ -114,9 +140,10 @@ dead-tid=` at the designed points.
 
 - Heal sites: kernel/src/serial.rs + syscall/mod.rs (F-E2E-SH-2),
   libveridian/src/ipc.rs + registry + pm + vfs + tmpfs (F-E2E-SH-1).
-- Ledger: two `| F-E2E-SH-* |` rows minted `| corr-e2e-shell |
-  MERGED |` -- both defects actually hit in-guest, no speculative
+- Ledger: three `| F-E2E-SH-* |` rows minted `| corr-e2e-shell |
+  MERGED |` -- three defects actually hit in-guest, no speculative
   findings; usability nits fixed silently inside scope.
+- F-E2E-SH-3 heal site: bootcheck/src/gauntlet.rs (Part-4 leg).
 - Records: pin `r_e2e_shell_lifecycle` + this doc + TRACK-U END row +
   lib.rs x3 + .gitignore negations + sidecar + evidence dir.
 

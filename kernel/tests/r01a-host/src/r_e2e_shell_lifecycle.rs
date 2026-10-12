@@ -58,6 +58,8 @@ mod tests {
     const VFS_RS: &str = "vfs_server/src/main.rs";
     const TMPFS_RS: &str = "tmpfs/src/main.rs";
     const SCRIPT: &str = "tools/run-e2e-shell-lifecycle.sh";
+    const GAUNTLET_RS: &str = "bootcheck/src/gauntlet.rs";
+    const CAP_SPACE_RS: &str = "kernel/src/cap/space.rs";
     const DOC: &str = "docs/tracku/E2E_SHELL_LIFECYCLE.md";
     const SIDECAR: &str = "kernel/logs/solo-integration/e2e-shell-lifecycle.cmd.txt";
     const EVID_DIR: &str = "kernel/logs/e2e-shell-lifecycle";
@@ -156,6 +158,30 @@ mod tests {
                 "sessions-full",
             ],
         );
+    }
+
+    #[test]
+    fn gauntlet_owned_window_leg() {
+        // F-E2E-SH-3: the Part-4 leg moved to bootcheck — a domain
+        // whose scratch inventory is zeroed and whose root carries no
+        // SystemManager profile. The claimed arm is unreachable; the
+        // contract-correct verdict is the ownership gate's fail-closed
+        // refusal, and the leg must assert it rather than demand the
+        // mint it can never perform.
+        let gauntlet = flat(&read_anchor(GAUNTLET_RS));
+        assert_in_order(
+            &gauntlet,
+            &[
+                "letmutrecord_claimed=false;",
+                "record_claimed=true;",
+                "if!record_claimed{",
+                "unowneddeclared-windowretypeminted",
+                "declared-deviceretyperefusedwithoutownership",
+            ],
+        );
+        // The kernel-side gate that produces the refusal.
+        let space = flat(&read_anchor(CAP_SPACE_RS));
+        assert!(space.contains("IoMemretypeoveradeclareddevicewindowrequiresownership"));
     }
 
     #[test]

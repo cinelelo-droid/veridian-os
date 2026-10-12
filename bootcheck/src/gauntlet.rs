@@ -2640,7 +2640,7 @@ fn validate_iomem() -> bool {
     }
     print("[init] ✓ MMIO to Frame rejected correctly\n");
 
-    // 3. Positive Retype: MMIO Untyped (slot 20) -> IoMem (slot 22)
+    // 3. Declared-window retype: MMIO Untyped (slot 20) -> IoMem (slot 22)
     //
     // R0.8 §1.3 (24.6b wiring): when the published inventory declares
     // the slot-20 reserved page as a device record (ns=1, id=2,
@@ -2649,7 +2649,19 @@ fn validate_iomem() -> bool {
     // own root first (IoMem@460, handle@461; anchor@462) and releases
     // it via anchor-revoke after the map check. Profiles that publish
     // no such record keep the direct retype path unchanged.
+    //
+    // F-E2E-SH-3 (e2e-shell-lifecycle): this gauntlet moved from
+    // init.elf to bootcheck.elf, whose scratch INVENTORY_MAP_VADDR is
+    // zeroed by construction and whose root carries no SystemManager
+    // profile — the claim arm is unreachable here. The kernel-side
+    // tree still declares the record unconditionally
+    // (`author_declared_resources`), so for THIS caller the
+    // contract-correct verdict is the ownership gate's fail-closed
+    // refusal: an unowned declared window must never mint, and a
+    // mint would mean the gate regressed. The claimed arm below
+    // stays for the day this leg ever runs inside the SystemManager.
     let mut reserved_claim_anchor = 0u64;
+    let mut record_claimed = false;
     {
         let inventory = unsafe { &*(INVENTORY_MAP_VADDR as *const InventoryPage) };
         if inventory.magic == INVENTORY_MAGIC
@@ -2665,7 +2677,10 @@ fn validate_iomem() -> bool {
                 CLAIM_ACCESS_EXCLUSIVE as u64,
                 462,
             ) {
-                Ok(_) => reserved_claim_anchor = 462,
+                Ok(_) => {
+                    reserved_claim_anchor = 462;
+                    record_claimed = true;
+                }
                 Err(_) => {
                     print("[init] ERROR: reserved-page device claim failed\n");
                     return false;
@@ -2674,6 +2689,19 @@ fn validate_iomem() -> bool {
         }
     }
     let ret = unsafe { syscall(SYS_RETYPE, 20, 22, CAP_TYPE_IOMEM, 12, 1) };
+    if !record_claimed {
+        // Non-owner arm (the only reachable arm in bootcheck): the
+        // declared-window retype must fail closed. A mint would mean
+        // the ownership gate regressed; the gate's refusal consumes
+        // nothing, so there is no cap to map or revoke.
+        if ret != u64::MAX {
+            print("[init] ERROR: unowned declared-window retype minted a cap!\n");
+            return false;
+        }
+        print("[init] ✓ declared-device retype refused without ownership\n");
+        print("[init] Phase 7 Part 4 successful!\n");
+        return true;
+    }
     if ret == u64::MAX {
         print("[init] ERROR: Retyping MMIO to IoMem failed!\n");
         return false;

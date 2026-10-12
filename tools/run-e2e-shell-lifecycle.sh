@@ -411,6 +411,10 @@ CHAIN_A=(
 # ordering member.
 CHAIN_BC=(
     "[bootcheck] up"
+    # F-E2E-SH-3 regression marker: the Part-4 leg's non-owner arm —
+    # a declared-window retype by a caller that holds no ownership
+    # must refuse; the healed leg asserts exactly that verdict.
+    "[init] ✓ declared-device retype refused without ownership"
 )
 CHAIN_R=(
     "[init] Found and spawning 'registry.elf' (Naming Server)..."
