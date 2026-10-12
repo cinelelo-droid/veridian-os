@@ -1,0 +1,33 @@
+e2e-shell-lifecycle — command + gate record
+
+Lane script:
+  tools/run-e2e-shell-lifecycle.sh --run-root <dir> [--skip-build] --timeout <s>
+
+Wraps:
+  tools/run-userland-tcg.sh --run-root <dir>
+  QEMU 6.2: -accel tcg -cpu max -machine q35 -smp 1 -m 256M, OVMF 4M
+  COM1 chardev pipe: inject to ${serial}.in, drain to the session log.
+  Every send gates on `[SHELL] cmd=` markers — never wall-clock.
+
+Host pin gate (verbatim):
+  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-e2e \
+    CARGO_TARGET_DIR=/tmp/cargo-target-e2e \
+    cargo test --manifest-path \
+      /home/ubuntu/repos/veridian-os-e2e/kernel/tests/r01a-host/Cargo.toml \
+      --lib r_e2e_shell_lifecycle
+
+Package check gate:
+  CARGO_TARGET_DIR=/tmp/cargo-target-e2e \
+    cargo check -p veridian-kernel --target x86_64-unknown-none
+  CARGO_TARGET_DIR=/tmp/cargo-target-e2e cargo check -p pm -p registry \
+    -p vfs_server -p tmpfs -p libveridian --target x86_64-unknown-none
+
+Healed-defect wire literals:
+  [SPAWN] pm epoch reclaimed dead-tid=    (pm door epoch, F-E2E-SH-1)
+  [VFS] session reaped tid=               (vfs D3 table, F-E2E-SH-1)
+  [TMPFS] session reaped tid=             (tmpfs D3 table, F-E2E-SH-1)
+  [uart] claimed by <tid> then continued  (SYS_PRINT domain path, F-E2E-SH-2)
+  domain output — pre-heal boots went silent post-claim.
+
+Evidence: kernel/logs/e2e-shell-lifecycle/

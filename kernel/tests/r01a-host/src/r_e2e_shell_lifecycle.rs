@@ -115,7 +115,7 @@ mod tests {
                 "bound_tid!=0",
                 "bound_tid!=sender",
                 "registry_probe_dead(bound_tid)",
-                "[SPAWN] pm epoch reclaimed dead-tid=",
+                "[SPAWN]pmepochreclaimeddead-tid=",
                 "bound_tid=0;",
                 "bound_name=None;",
                 "pull.lapse();",
@@ -133,11 +133,12 @@ mod tests {
         assert_in_order(
             &vfs,
             &[
-                "registry_probe_dead(sess.bound_tid(i))",
+                "sess.bound_tid(i)",
+                "registry_probe_dead(dead_tid)",
                 "sess.release(i)",
                 "client.close(FileDescriptor::new(",
-                "SESS_STAGE[i].fill(0)",
-                "[VFS] session reaped tid=",
+                "SESS_STAGE))[i].fill(0)",
+                "[VFS]sessionreapedtid=",
                 "sessions-full",
             ],
         );
@@ -146,11 +147,12 @@ mod tests {
         assert_in_order(
             &tmpfs,
             &[
-                "registry_probe_dead(sess.bound_tid(i))",
+                "sess.bound_tid(i)",
+                "registry_probe_dead(dead_tid)",
                 "sess.release(i)",
-                "TFDS[i][h]=None",
-                "SESS_STAGE[i].fill(0)",
-                "[TMPFS] session reaped tid=",
+                "tfds[i][h]=None",
+                "SESS_STAGE))[i].fill(0)",
+                "[TMPFS]sessionreapedtid=",
                 "sessions-full",
             ],
         );
@@ -175,13 +177,16 @@ mod tests {
             "E2E-BURST-OK",
             "[SHELL] parked",
             "session reaped",
-            "pm epoch reclaimed",
+            "epoch reclaimed",
         ] {
             assert!(script.contains(leg), "script missing leg literal {leg}");
         }
         let meta = std::fs::metadata(anchor_path(SCRIPT)).expect("script meta");
         use std::os::unix::fs::PermissionsExt;
-        assert!(meta.permissions().mode() & 0o111 != 0, "script not executable");
+        assert!(
+            meta.permissions().mode() & 0o111 != 0,
+            "script not executable"
+        );
     }
 
     #[test]
@@ -212,6 +217,7 @@ mod tests {
             .expect("evidence dir")
             .count();
         assert!(n > 0, "evidence dir empty");
-        assert!(successor_admits("r_e2e_shell_lifecycle"));
+        assert!(successor_admits("| e2e-shell-lifecycle |"));
+        assert!(successor_admits("pub mod r_e2e_shell_lifecycle;"));
     }
 }

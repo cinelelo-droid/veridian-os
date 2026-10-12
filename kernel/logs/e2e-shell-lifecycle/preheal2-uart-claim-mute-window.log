@@ -1,0 +1,16 @@
+[loader] Spawning driver domain 'tmpfs.elf'...
+[VMM] Created new VSpace: PML4 at 0xfe35000, kernel entries copied from 0xe05a000
+[SCHED] Created managed user thread "tcb-child" idx=13, stack_top=0xffffffff80b620a0
+[D2] write+readback: PASS bytes equal
+[D3] multisector stream: PASS bytes=768 ops=1
+[D3] domain service role on claim handle
+[SCHED] Created managed user thread "tcb-child" idx=14, stack_top=0xffffffff80b820a0
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffd3000, top 0x7ffefffd4000
+[D3] provider thread started
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+
+[uart] claimed by 17
+U3WIRE
+
+[#GP DEBUG] rip=0x0000000000407f86 cs=0x0000000000000023 err=0x0000000000000000 rsp=0x00007ffefffc3fe0
