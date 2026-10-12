@@ -1,0 +1,1 @@
+US-ASCII gate: every byte in docs/tracku/AUDIT_GUESTCTL.md + kernel/tests/r01a-host/src/r_w25_audit_guestctl.rs + kernel/logs/w25-audit-guestctl/* <= 0x7F -- PASS

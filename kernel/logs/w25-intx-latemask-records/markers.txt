@@ -1,0 +1,2 @@
+Marker scan ^<<<<<<< | ^=======$ | ^>>>>>>> | ^||||||| plus ^======$ (6-eq remnant).
+TOTAL marker hits: 0 -> CLEAN

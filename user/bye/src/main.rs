@@ -17,7 +17,7 @@ use core::panic::PanicInfo;
 
 use libveridian::ddenv::DDENV_MAP_VADDR;
 use libveridian::syscalls::{exit, print, thread_arg0};
-use userland_rt::{corroborate_ddenv_zero, ddenv_args, entry_rdi, park, print_dec, print_hex};
+use userland_rt::{corroborate_ddenv_zero, ddenv_args, entry_rdi, print_dec, print_hex};
 use veridian_shared::slot_layout::DOMAIN_SERVICE_REGISTRY_SLOT;
 
 /// A claims-free spec declares no device requests — the panic path is
@@ -47,11 +47,11 @@ pub extern "C" fn rust_entry() -> ! {
         print_hex(arg0);
         print("\n");
         print("[BYE] FAIL reason=not-a-domain-spawn\n");
-        park();
+        exit(1);
     }
     if !corroborate_ddenv_zero(rdi) {
         print("[BYE] FAIL reason=ddenv-not-claims-free\n");
-        park();
+        exit(1);
     }
 
     let blk = userland_rt::lookup_service(DOMAIN_SERVICE_REGISTRY_SLOT, "blk", 64);

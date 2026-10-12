@@ -3830,6 +3830,16 @@ kernel/logs/w13-virtio-rng/**/target/
 # corr-w25-sched-switch-reap sidecar rides kernel/logs/
 # solo-integration/
 !kernel/logs/solo-integration/corr-sched-switch-reap.cmd.txt
+# audit-w25-boot-handoff2 gate logs ride kernel/logs/
+# audit-w25-boot-handoff2/ (brace line kept verbatim for the
+# dispatch; unbraced twins ride since git's own glob never
+# expands {log,txt}).
+!kernel/logs/audit-w25-boot-handoff2/**/*.{log,txt}
+!kernel/logs/audit-w25-boot-handoff2/**/*.log
+!kernel/logs/audit-w25-boot-handoff2/**/*.txt
+# audit-w25-boot-handoff2 sidecar rides kernel/logs/
+# solo-integration/
+!kernel/logs/solo-integration/audit-w25-boot-handoff2.cmd.txt
 
 
 # corr-w25-sched-affinity-wake gate logs ride kernel/logs/
@@ -3900,6 +3910,13 @@ kernel/logs/w13-virtio-rng/**/target/
 # corr-w25-ld2-residues sidecar rides kernel/logs/
 # solo-integration/
 !kernel/logs/solo-integration/corr-ld2-residues.cmd.txt
+
+# w25-audit-vm-lifecycle2 evidence (braced + unbraced twins -- the
+# brace form does not expand).
+!kernel/logs/w25-audit-vm-lifecycle2/**/*.{log,txt}
+!kernel/logs/w25-audit-vm-lifecycle2/**/*.log
+!kernel/logs/w25-audit-vm-lifecycle2/**/*.txt
+!kernel/logs/solo-integration/w25-audit-vm-lifecycle2.cmd.txt
 
 # corr-w25-sched-nits: lane evidence + sidecar must stay
 # tracked (corr lane; git 2.34.1 needs the
@@ -4157,6 +4174,13 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/w25-audit-iommu2/**/*.log
 !kernel/logs/w25-audit-iommu2/**/*.txt
 !kernel/logs/solo-integration/w25-audit-iommu2.cmd.txt
+# corr-w25-iommu2: lane evidence + sidecar must stay
+# tracked (corr lane; git 2.34.1 needs the
+# unbraced twins -- the brace form does not expand).
+!kernel/logs/corr-w25-iommu2/**/*.{log,txt}
+!kernel/logs/corr-w25-iommu2/**/*.log
+!kernel/logs/corr-w25-iommu2/**/*.txt
+!kernel/logs/solo-integration/corr-w25-iommu2.cmd.txt
 # corr-w25-shared: lane evidence + sidecar must stay committable
 # (the brace line is dispatch-verbatim; git 2.34.1 does not expand
 # {log,txt} inside negations -- the unbraced twins carry it).
@@ -4164,6 +4188,41 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/corr-w25-shared/**/*.log
 !kernel/logs/corr-w25-shared/**/*.txt
 !kernel/logs/solo-integration/corr-w25-shared.cmd.txt
+# w25-intx-latemask-records: lane evidence + sidecar must stay
+# tracked (records lane; git 2.34.1 needs the
+# unbraced twins -- the brace form does not expand).
+!kernel/logs/w25-intx-latemask-records/**/*.{log,txt}
+!kernel/logs/w25-intx-latemask-records/**/*.log
+!kernel/logs/w25-intx-latemask-records/**/*.txt
+!kernel/logs/solo-integration/w25-intx-latemask-records.cmd.txt
+# w25-audit-guestctl: lane evidence + sidecar must stay
+# tracked (audit lane; git 2.34.1 needs the
+# unbraced twins -- the brace form does not expand).
+!kernel/logs/w25-audit-guestctl/**/*.{log,txt}
+!kernel/logs/w25-audit-guestctl/**/*.log
+!kernel/logs/w25-audit-guestctl/**/*.txt
+!kernel/logs/solo-integration/w25-audit-guestctl.cmd.txt
+# e2e-userland-services: lane evidence + sidecar must stay
+# tracked (functional-development lane; git 2.34.1 needs the
+# unbraced twins -- the brace form does not expand).
+!kernel/logs/e2e-userland-services/**/*.{log,txt}
+!kernel/logs/e2e-userland-services/**/*.log
+!kernel/logs/e2e-userland-services/**/*.txt
+!kernel/logs/solo-integration/e2e-userland-services.cmd.txt
+# e2e-platform: lane evidence + sidecar must stay
+# tracked (functional lane; git 2.34.1 needs the
+# unbraced twins -- the brace form does not expand).
+!kernel/logs/e2e-platform/**/*.{log,txt}
+!kernel/logs/e2e-platform/**/*.log
+!kernel/logs/e2e-platform/**/*.txt
+!kernel/logs/solo-integration/e2e-platform.cmd.txt
+# e2e-vfs-storage: lane evidence + sidecar must stay
+# tracked (functional lane; git 2.34.1 needs the
+# unbraced twins -- the brace form does not expand).
+!kernel/logs/e2e-vfs-storage/**/*.{log,txt}
+!kernel/logs/e2e-vfs-storage/**/*.log
+!kernel/logs/e2e-vfs-storage/**/*.txt
+!kernel/logs/solo-integration/e2e-vfs-storage.cmd.txt
 # e2e-shell-lifecycle: lane evidence + sidecar must stay committable
 # (the brace line is dispatch-verbatim; git 2.34.1 does not expand
 # {log,txt} inside negations -- the unbraced twins carry it).

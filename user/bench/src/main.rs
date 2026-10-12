@@ -22,7 +22,7 @@ use core::panic::PanicInfo;
 use libveridian::ddenv::DDENV_MAP_VADDR;
 use libveridian::syscalls::{print, process_exit, thread_arg0};
 use userland_rt::{
-    corroborate_ddenv_zero, entry_rdi, park, print_dec, print_hex,
+    corroborate_ddenv_zero, entry_rdi, print_dec, print_hex,
 };
 
 #[panic_handler]
@@ -89,11 +89,11 @@ pub extern "C" fn rust_entry() -> ! {
         print(" arg0=");
         print_hex(arg0);
         print("\n");
-        park();
+        process_exit();
     }
     if !corroborate_ddenv_zero(rdi) {
         print("[BENCH] FAIL reason=ddenv-not-claims-free\n");
-        park();
+        process_exit();
     }
     print("[BENCH] domain-arm corroborated\n");
 

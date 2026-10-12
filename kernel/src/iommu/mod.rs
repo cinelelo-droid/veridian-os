@@ -944,6 +944,11 @@ impl IommuManager {
         let orphan = self.domains.iter().position(|domain| {
             domain.state == DmaDomainState::GuestCandidate
                 && domain.mappings.is_empty()
+                // F-IOM2-3 (corr-w25-iommu2): the reclaim gate also
+                // demands an empty FL claim ledger -- stale
+                // first-level claims must not transplant into a
+                // reclaimed fresh authority.
+                && domain.fl_mappings.is_empty()
                 && domain
                     .authority
                     .map(|bound| bound.domain_token() == authority.domain_token())
@@ -2012,6 +2017,49 @@ impl IommuManager {
             .iter()
             .map(|m| (m.iova.0, m.len))
             .collect();
+        // w9-iommu-nested-shadow: the shadowed first-level ledger dies
+        // with its domain -- drain-by-record on the FL ledger's OWN
+        // `(gpa, len)` claim tuples. F-IOM2-4 (corr-w25-iommu2): the
+        // drain used to feed the SL `(iova, len)` snapshot into the
+        // gpa-keyed `unmap_fl` and `let _ =`-swallow every verdict, so
+        // the documented twins drain could never fire and
+        // `fl_mappings.clear()` masked the misses. This leg precedes
+        // the SL-empty early return -- an FL-only domain still drains;
+        // misses and refusals surface on serial like the map-unwind
+        // siblings, and the residue clear below is logged, never a
+        // silent mask.
+        let fl_snapshot: heapless::Vec<(u64, u64), 8> = self
+            .domain(domain)?
+            .fl_mappings
+            .iter()
+            .map(|m| (m.gpa.0, m.len))
+            .collect();
+        for &(gpa, len) in fl_snapshot.iter() {
+            match self.unmap_fl(domain, Gpa(gpa), len) {
+                Ok(Some(_)) => {}
+                Ok(None) => crate::serial_println!(
+                    "[IOMMU] revoke FL drain miss gpa={:#x} len={:#x}",
+                    gpa,
+                    len
+                ),
+                Err(err) => crate::serial_println!(
+                    "[IOMMU] revoke FL drain refused gpa={:#x} len={:#x} err={:?}",
+                    gpa,
+                    len,
+                    err
+                ),
+            }
+        }
+        {
+            let domain_ref = self.domain_mut(domain)?;
+            if !domain_ref.fl_mappings.is_empty() {
+                crate::serial_println!(
+                    "[IOMMU] revoke FL drain residue count={}",
+                    domain_ref.fl_mappings.len()
+                );
+                domain_ref.fl_mappings.clear();
+            }
+        }
         if snapshot.is_empty() {
             // F-IO-5 (audit-iommu): the domain exists -- the
             // `self.domain(domain)?` probe above already proved
@@ -2030,15 +2078,6 @@ impl IommuManager {
             self.flush_iotlb_domain(domain)?;
         }
 
-        // w9-iommu-nested-shadow: the shadowed first-level ledger dies
-        // with its domain — drain-by-record `(gpa, len)` twins for
-        // every revoked claim, then any residue (a record can outlive
-        // its SL twin when the gva axis aliased).
-        for &(gpa, len) in snapshot.iter() {
-            let _ = self.unmap_fl(domain, Gpa(gpa), len);
-        }
-        self.domain_mut(domain)?.fl_mappings.clear();
-
         // Post-unmap fail-closed proof: no former leaf may still be present.
         let root = self
             .domain(domain)?
@@ -2047,7 +2086,12 @@ impl IommuManager {
         for &(iova, len) in snapshot.iter() {
             for page in 0..(len / PAGE_SIZE) {
                 let iova_page = self::bounds::page_address(iova, page, PAGE_SIZE)?;
-                if walk(root, iova_page)? & 1 != 0 {
+                // F-IOM2-2 (corr-w25-iommu2): "present" is the
+                // architected perm mask, not the Read bit alone -- a
+                // write-only leaf (SLPT_RW) still armed is a real
+                // leak. `& 0x3` covers Intel SLPT R|W; AMD leaves are
+                // always written P=1 so the superset is exact there.
+                if walk(root, iova_page)? & 0x3 != 0 {
                     crate::serial_println!("[IOMMU] revoke leak iova={:#x}", iova_page);
                     return Err(IommuError::ProgramGuardFailed);
                 }
@@ -2570,7 +2614,15 @@ pub fn attach_and_program_device(
         && manager.units[unit_index].ir.is_enabled()
     {
         let lease = GateIrteLease::capture(&manager.units[unit_index].ir, bdf);
-        intel_vtd::program_device_irte(&mut manager, bdf)?;
+        if let Err(err) = intel_vtd::program_device_irte(&mut manager, bdf) {
+            // F-IOM2-5 (corr-w25-iommu2): a post-note_sid failure
+            // (IEC timeout) escapes with the gate-created sid claim +
+            // written IRTE live -- run the same provenance-gated
+            // teardown consult the attach_device arm runs before the
+            // refusal propagates.
+            unprogram_irte_under_lease(&mut manager, unit_index, Some(lease), bdf);
+            return Err(err);
+        }
         Some(lease)
     } else {
         None
@@ -2783,7 +2835,14 @@ pub fn attach_gate_program_irte(
     // M-34-1 provenance: capture BEFORE program — `program_device_irte`'s
     // `note_sid` would erase the pre-existing-slot distinction.
     let lease = GateIrteLease::capture(&manager.units[unit_index].ir, bdf);
-    intel_vtd::program_device_irte(&mut manager, bdf)?;
+    if let Err(err) = intel_vtd::program_device_irte(&mut manager, bdf) {
+        // F-IOM2-5 (corr-w25-iommu2): same teardown as the
+        // verdict-refused arm below -- a post-note_sid failure must
+        // not leave the gate-created sid claim + written IRTE
+        // surviving a refused attach.
+        unprogram_irte_under_lease(&mut manager, unit_index, Some(lease), bdf);
+        return Err(err);
+    }
     let sid = intel_encoding::vtd_source_id(bdf.bus, bdf.device, bdf.function);
     match manager.units[unit_index].ir.attach_verdict(sid) {
         Ok(()) => Ok(lease),
@@ -3178,7 +3237,11 @@ pub fn verify_domain_translation(domain: DmaDomainId) -> Result<(), IommuError> 
             let iova_page = self::bounds::page_address(*iova_base, page, PAGE_SIZE)?;
             let expect = self::bounds::page_address(*hpa_base, page, PAGE_SIZE)?;
             let leaf = walk(root, iova_page)?;
-            if leaf & 1 == 0 {
+            // F-IOM2-2 (corr-w25-iommu2): "present" is the architected
+            // perm mask, not the Read bit -- a write-only leaf
+            // (SLPT_RW alone) misjudged absent here. `& 0x3` covers
+            // Intel SLPT R|W and is a superset of AMD's P bit.
+            if leaf & 0x3 == 0 {
                 crate::serial_println!("[IOMMU] readback absent iova={:#x}", iova_page);
                 return Err(IommuError::ProgramGuardFailed);
             }
@@ -3244,7 +3307,11 @@ pub fn verify_iova_translation(
     let mut iova_page = first;
     loop {
         let leaf = walk(iova_page)?;
-        if leaf & 1 == 0 {
+        // F-IOM2-2 (corr-w25-iommu2): "present" is the architected
+        // perm mask, not the Read bit -- a write-only leaf (SLPT_RW
+        // alone) misjudged absent here. `& 0x3` covers Intel SLPT R|W
+        // and is a superset of AMD's P bit.
+        if leaf & 0x3 == 0 {
             crate::serial_println!(
                 "[IOMMU] verify queue-iova FAIL reason=leaf-absent iova={:#x}",
                 iova_page

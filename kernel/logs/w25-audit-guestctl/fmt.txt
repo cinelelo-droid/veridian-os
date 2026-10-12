@@ -1,0 +1,1 @@
+rustfmt --edition 2021 kernel/tests/r01a-host/src/r_w25_audit_guestctl.rs -- clean (own pin only)

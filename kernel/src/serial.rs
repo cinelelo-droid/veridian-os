@@ -121,7 +121,17 @@ impl fmt::Write for SerialPort {
         // prints must not interleave on the owner's wire. The
         // unclaimed arm is the byte-identical path of record (the TCG
         // evidence channel): straight to TX via `write_string`.
-        if UART_CLAIMED.load(Ordering::Acquire) {
+        // corr-e2e-vfs (F-E2E-VFS-2): `uart-claim-mirror` keeps the
+        // claim transition markers (`[uart] claimed|released`) but
+        // never diverts the locked path — a permanent COM1 holder
+        // (the console domain) would otherwise strand every
+        // post-claim SYS_PRINT marker in the held ring forever and
+        // blind scripted TCG evidence (no release ever fires). The
+        // feature is build-opted by the scripted runner only; the
+        // default build keeps the n-U-2 diversion verbatim.
+        if UART_CLAIMED.load(Ordering::Acquire)
+            && !cfg!(feature = "uart-claim-mirror")
+        {
             UART_HELD.lock().push_str(s);
         } else {
             self.write_string(s);

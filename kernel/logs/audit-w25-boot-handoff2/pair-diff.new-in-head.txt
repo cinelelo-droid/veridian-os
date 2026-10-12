@@ -1,0 +1,17 @@
+r05_vm_a1::tests::vcpu_create_requires_vm_write_and_links_table
+r05_vm_a2::tests::gmem_map_rejects_missing_gmem_write
+r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces
+r_corr_w25_acct::tests::corr_scope_records_and_declared_surfaces_only
+r_corr_w25_ptrace::tests::corr_scope_persona_and_records_only
+r_corr_w25_syslog_kmsg::tests::corr_scope_census_machinery_only
+r_corr_w25_unshare::tests::corr_scope_declared_surfaces
+r_rev_corr_io_irte::r_rev_corr_io_irte::census_cells_live
+r_rev_w16_unsafe_docs::tests::bookkeeping
+r_sweep_ext_virtq::tests::t::scope_declared_surfaces
+r_w25_audit_boot_handoff2::tests::defect_bh2_1_bss_tail_unclaimed_unreserved
+r_w25_audit_boot_handoff2::tests::defect_bh2_2_kernel_phys_range_stale_base
+r_w25_audit_boot_handoff2::tests::defect_bh2_3_boot_tables_writable_executable
+r_w25_audit_boot_handoff2::tests::defect_bh2_4_claim_leaks_partial_candidate
+r_w25_audit_boot_handoff2::tests::defect_bh2_5_reclaimable_never_reclaimed
+r_w25_audit_boot_handoff2::tests::defect_bh2_6_load_file_unbounded_prealloc
+r_w25_audit_boot_handoff2::tests::defect_bh2_7_boot_info_uninit_ref

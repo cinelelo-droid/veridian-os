@@ -1,0 +1,17 @@
+SUITE (dispatch-verbatim; cd /tmp mandatory):
+cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/tmp/w25-audit-guestctl CARGO_TARGET_DIR=/tmp/cargo-target-w25-audit-guestctl cargo test --manifest-path /tmp/w25-audit-guestctl/kernel/tests/r01a-host/Cargo.toml --lib r_w25_audit_guestctl -- --test-threads=4
+first pass: 7 ok / 4 failed at authoring (defect_1 red-by-design + 3 authoring bugs since fixed); final tail below -- 9 green + 2 expected-red.
+FINAL RUN tail:
+running 11 tests
+ audit_doc_exists_and_pins_sha ... ok
+ added_files_ascii ... ok
+ defective_sites_verbatim_at_pin ... ok
+ findings_rows_present ... ok
+ honest_negatives_hold ... ok
+ lexical_spine_recount ... ok
+ window_diff_is_records_only ... ok
+ lane_records_admitted ... ok
+ census_re_derived_at_pin_point ... ok
+ defect_guestctl_1_pending_after_set_emitted_twice ... FAILED (expected-red: literal count 2 vs healed 1)
+ defect_guestctl_2_ioport_revoke_never_disarms_live_iopb ... FAILED (expected-red: sweep lacks reset_io_ports)
+9 passed; 2 failed (both armed defect pins, red-by-design)

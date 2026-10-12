@@ -143,6 +143,70 @@ fn uart_write_byte(byte: u8) -> bool {
 /// ~87µs on the wire; the bound covers a full FIFO drain with margin.
 const TX_SPIN_BOUND: u32 = 1 << 16;
 
+/// e2e-platform: the interactive echo policy -- the wire mirrors
+/// what a cooked tty would show for one drained byte.
+///   - `\r`/`\n` echo as exactly one CRLF pair: a terminal's Enter
+///     must drop the cursor to a fresh line, not just column 0, and
+///     the `\n` of a `\r\n` pair must not double the break;
+///   - bytes of an ESC-initiated sequence (CSI `ESC [`, SS3 `ESC O`
+///     -- arrow keys, Home/End/Del, F-keys) never echo: a real
+///     terminal would run them as cursor/screen commands and desync
+///     the display from the line the shell edits. The bytes still
+///     enter the ring; the line discipline drops the same sequence;
+///   - every other byte echoes verbatim -- the erase accounting the
+///     line discipline runs (`\x08 \x08` per backspace) stays 1:1.
+static mut ECHO_TERM: u8 = 0; // last line-terminator byte echoed
+static mut ECHO_ESC: u8 = 0; // 0: none, 1: ESC seen, 2: in CSI/SS3
+
+fn rx_echo(byte: u8) {
+    unsafe {
+        if ECHO_ESC != 0 {
+            ECHO_ESC = match ECHO_ESC {
+                1 => {
+                    if byte == 0x1b {
+                        1
+                    } else if byte == b'[' || byte == b'O' {
+                        2
+                    } else {
+                        0
+                    }
+                }
+                _ => {
+                    if (0x40..=0x7e).contains(&byte) {
+                        0
+                    } else {
+                        2
+                    }
+                }
+            };
+            return;
+        }
+        if byte == 0x1b {
+            ECHO_ESC = 1;
+            return;
+        }
+        match byte {
+            b'\r' => {
+                let _ = uart_write_byte(b'\r');
+                let _ = uart_write_byte(b'\n');
+                ECHO_TERM = b'\r';
+            }
+            b'\n' => {
+                if ECHO_TERM == b'\r' {
+                    ECHO_TERM = 0;
+                } else {
+                    let _ = uart_write_byte(b'\r');
+                    let _ = uart_write_byte(b'\n');
+                }
+            }
+            _ => {
+                ECHO_TERM = 0;
+                let _ = uart_write_byte(byte); // echo -- the wire sees the byte come back
+            }
+        }
+    }
+}
+
 /// Drain the RX FIFO into the ring + echo each byte back on the wire.
 /// Returns the drained count.
 fn uart_drain_rx() -> u32 {
@@ -150,7 +214,7 @@ fn uart_drain_rx() -> u32 {
     while inb(UART_BASE + UART_LSR) & LSR_DR != 0 {
         let byte = inb(UART_BASE + UART_DATA);
         rx_push(byte);
-        let _ = uart_write_byte(byte); // echo — the wire sees the byte come back
+        rx_echo(byte);
         n += 1;
         print("[CONSOLE] rx byte=0x");
         print_hex(byte as u64);
@@ -233,6 +297,26 @@ extern "C" fn provider_server() -> ! {
         let reply = dispatch(out[0], &w, &mut out, &mut session_open, &mut session_tid);
         w0 = reply_one(door, reply, &mut out);
     }
+}
+
+/// One door WRITE call carrying `bytes` (<=48 payload bytes on the
+/// v1 register form). Returns whether the op ACKed. Milestone and
+/// banner writes both ride this so post-claim liveness is wire-visible.
+fn door_write(door: u64, out: &mut libveridian::types::RecvOutput, bytes: &[u8]) -> bool {
+    let mut msg = MessageRegisters::new();
+    msg.words[0] = cc::CONSOLE_OP_WRITE;
+    msg.words[1] = bytes.len() as u64;
+    let mut payload = [0u64; 6];
+    unsafe {
+        core::ptr::copy_nonoverlapping(
+            bytes.as_ptr(),
+            payload.as_mut_ptr().cast::<u8>(),
+            bytes.len(),
+        );
+    }
+    msg.words[2..8].copy_from_slice(&payload);
+    msg.info.length = 8;
+    call_deadline(door, &msg, out) == cc::console_reply(cc::CONSOLE_OP_ACK, bytes.len() as u32)
 }
 
 fn err_marker(op: u64, reason: &str) {
@@ -324,21 +408,24 @@ fn dispatch(
         }
         cc::CONSOLE_OP_READ => match rx_pop() {
             Some(byte) => cc::console_reply(cc::CONSOLE_OP_BYTE, byte as u32),
-            None => {
-                // F-E2E-SH-4: IRQ-4's edge can be swallowed before the
-                // rx worker's arm completes (masked-line transition) or
-                // never arrive at all under this QEMU/IOAPIC route —
-                // either way the byte stays FIFO-resident with no
-                // pending edge and the rx ring reads empty forever.
-                // The provider owns COM1's ioport, so drain opportun-
-                // istically on every read miss: an IRQ-driven system
-                // must never lose input to a delivery failure.
-                let _ = uart_drain_rx();
-                match rx_pop() {
-                    Some(byte) => cc::console_reply(cc::CONSOLE_OP_BYTE, byte as u32),
+            // corr-e2e-vfs (F-E2E-VFS-1): an rx byte whose IRQ
+            // arrival is masked/retired before the rx worker's
+            // drain sits in the UART FIFO forever — `rx_pop` alone
+            // reports NONE and the polling client holds the console
+            // epoch for its full bound (shell HELLOs busy meanwhile
+            // — a boot wedge). Drain the hardware FIFO
+            // opportunistically on an empty ring so the byte is
+            // observed on the next poll instead of never.
+            None => match uart_drain_rx() {
+                0 => cc::console_reply(cc::CONSOLE_OP_NONE, 0),
+                _ => match rx_pop() {
+                    Some(byte) => {
+                        cc::console_reply(cc::CONSOLE_OP_BYTE, byte as u32)
+                    }
                     None => cc::console_reply(cc::CONSOLE_OP_NONE, 0),
-                }
-            }
+                },
+            },
+
         },
         cc::CONSOLE_OP_FLUSH => {
             let mut spins = 0u32;
@@ -401,7 +488,14 @@ extern "C" fn rx_thread() -> ! {
 
 /// Bounded READ poll window for the scripted-byte leg — the byte's
 /// IRQ leg needs a few scheduler rounds to land in the ring.
-const READ_POLL_BOUND: u32 = 1 << 22;
+/// e2e-platform: the poll HOLDS the door epoch while it runs, so its
+/// cost is paid by the shell's HELLO -- under TCG one door
+/// call_deadline is tens of us and the old 4M bound meant minutes of
+/// epoch-busy before the first `veridian> ` could ever print. 32K
+/// calls still span orders of magnitude more scheduler rounds than a
+/// scripted byte needs, and free the epoch in seconds when no byte
+/// arrives -- the boot->prompt handover, not just the scripted leg.
+const READ_POLL_BOUND: u32 = 1 << 15;
 
 #[unsafe(no_mangle)]
 pub extern "C" fn rust_entry() -> ! {
@@ -479,24 +573,19 @@ pub extern "C" fn rust_entry() -> ! {
     }
     print("[CONSOLE] hello ack ver=1\n");
 
+    // e2e-platform: post-claim the held ring mutes `print!`, so the
+    // client's liveness milestones ride the door WRITE op itself --
+    // U3H after HELLO, U3P after FLUSH, U3C after CLOSE. A stalled
+    // sequence shows exactly which call wedged instead of a silent
+    // hang (the epoch stays owned while the client is alive).
+    if !door_write(door, &mut out, b"U3H") {
+        print("[CONSOLE] FAIL reason=write\n");
+        park();
+    }
+
     // WRITE: the wire banner — the bytes land on COM1 verbatim.
     let banner = b"U3WIRE\r\n";
-    let mut msg = MessageRegisters::new();
-    msg.words[0] = cc::CONSOLE_OP_WRITE;
-    msg.words[1] = banner.len() as u64;
-    let mut payload = [0u64; 6];
-    unsafe {
-        core::ptr::copy_nonoverlapping(
-            banner.as_ptr(),
-            payload.as_mut_ptr().cast::<u8>(),
-            banner.len(),
-        );
-    }
-    msg.words[2..8].copy_from_slice(&payload);
-    msg.info.length = 8;
-    if call_deadline(door, &msg, &mut out)
-        != cc::console_reply(cc::CONSOLE_OP_ACK, banner.len() as u32)
-    {
+    if !door_write(door, &mut out, banner) {
         print("[CONSOLE] FAIL reason=write\n");
         park();
     }
@@ -513,6 +602,7 @@ pub extern "C" fn rust_entry() -> ! {
         park();
     }
     print("[CONSOLE] flush ack\n");
+    let _ = door_write(door, &mut out, b"U3P");
 
     // READ: byte-or-none — the scripted serial byte arrives over the
     // IRQ leg during this poll window.
@@ -540,7 +630,9 @@ pub extern "C" fn rust_entry() -> ! {
         }
     }
 
-    // CLOSE: release the epoch for future clients.
+    // CLOSE: release the epoch for future clients. U3C marks the
+    // close-imminent point (a WRITE after CLOSE would hit no-hello).
+    let _ = door_write(door, &mut out, b"U3C");
     let mut msg = MessageRegisters::new();
     msg.words[0] = cc::CONSOLE_OP_CLOSE;
     msg.info.length = 2;

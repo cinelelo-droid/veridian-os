@@ -3997,7 +3997,11 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                     "[SYSCALL] SYS_CNODE_REVOKE: reaping dead binding on IRQ {}",
                     dead_irq
                 );
-                if dead_irq < crate::arch::x86_64::ioapic::MAX_IRQ_LINE {
+                // F-E2E-SVC-2: the line is shared across bindings — mask
+                // only once no live binding remains on it.
+                if dead_irq < crate::arch::x86_64::ioapic::MAX_IRQ_LINE
+                    && !abi::irq_line_still_bound(dead_irq)
+                {
                     let _ = crate::arch::x86_64::ioapic::mask(dead_irq);
                 }
             }
@@ -5024,7 +5028,11 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                     "[SYSCALL] SYS_INTERRUPT_BIND: reaping dead binding on IRQ {}",
                     dead_irq
                 );
-                if dead_irq < crate::arch::x86_64::ioapic::MAX_IRQ_LINE {
+                // F-E2E-SVC-2: the line is shared across bindings — mask
+                // only once no live binding remains on it.
+                if dead_irq < crate::arch::x86_64::ioapic::MAX_IRQ_LINE
+                    && !abi::irq_line_still_bound(dead_irq)
+                {
                     let _ = crate::arch::x86_64::ioapic::mask(dead_irq);
                 }
             }
@@ -8543,7 +8551,11 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                     dead_irq
                 );
                 #[cfg(target_os = "none")]
-                if dead_irq < crate::arch::x86_64::ioapic::MAX_IRQ_LINE {
+                // F-E2E-SVC-2: the line is shared across bindings — mask
+                // only once no live binding remains on it.
+                if dead_irq < crate::arch::x86_64::ioapic::MAX_IRQ_LINE
+                    && !abi::irq_line_still_bound(dead_irq)
+                {
                     let _ = crate::arch::x86_64::ioapic::mask(dead_irq);
                 }
             }
@@ -8952,7 +8964,11 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                     dead_irq
                 );
                 #[cfg(target_os = "none")]
-                if dead_irq < crate::arch::x86_64::ioapic::MAX_IRQ_LINE {
+                // F-E2E-SVC-2: the line is shared across bindings — mask
+                // only once no live binding remains on it.
+                if dead_irq < crate::arch::x86_64::ioapic::MAX_IRQ_LINE
+                    && !abi::irq_line_still_bound(dead_irq)
+                {
                     let _ = crate::arch::x86_64::ioapic::mask(dead_irq);
                 }
             }

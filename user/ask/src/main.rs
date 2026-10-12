@@ -60,7 +60,7 @@ use core::panic::PanicInfo;
 use libveridian::ddenv::DDENV_MAP_VADDR;
 use libveridian::syscalls::{print, process_exit, thread_arg0};
 use userland_rt::{
-    call_words, corroborate_ddenv_zero, entry_rdi, lookup_service, park, print_dec,
+    call_words, corroborate_ddenv_zero, entry_rdi, lookup_service, print_dec,
     print_hex, toolcall,
 };
 use veridian_shared::assist_contract as ac;
@@ -787,19 +787,22 @@ pub extern "C" fn rust_entry() -> ! {
         print_hex(rdi);
         print(" arg0=");
         print_hex(arg0);
-        print("\n");
-        park();
+        print("\n[ASK] exit\n");
+        process_exit();
     }
     if !corroborate_ddenv_zero(rdi) {
-        print("[ASK] FAIL reason=ddenv-not-claims-free\n");
-        park();
+        print("[ASK] FAIL reason=ddenv-not-claims-free\n[ASK] exit\n");
+        process_exit();
     }
     print("[ASK] domain-arm corroborated\n");
 
     let ep = lookup_service(REG, "assistant", 256);
     if ep == u64::MAX {
-        print("[ASK] FAIL reason=assistant-absent\n");
-        park();
+        // corr-e2e-vfs (F-E2E-VFS-4): a parked FAIL wedge -- the
+        // scripted `wait pid=` the same way fetch's did -- exit
+        // so the chain proceeds; the reason still logs honestly.
+        print("[ASK] FAIL reason=assistant-absent\n[ASK] exit\n");
+        process_exit();
     }
 
     // HELLO: window 1..2 + RESUME — the persisted transcript
