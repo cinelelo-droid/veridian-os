@@ -1,0 +1,126 @@
+TIMESTAMP: 2026-10-12T15:28:33.222600+00:00
+RUNNER: Codex, second architect; native implementation lane.
+BASE: published U46 be90c6494ff11426efb90e7d8bfd6b16d74e8cd5;
+  latest valid integration c1c46da607a1bdfb5a3d015860be15412c201089.
+BRANCH: feat/u47-native-file-creation
+COMMITS: C1 content commit follows; curated evidence/records commit follows.
+  Published U41-U46 feature branches preserved; no PR or merge.
+SCOPE: Ring3 exclusive RAM-file creation, ACK-tagged named handles,
+  reusable bounded writer and native genfile on the existing service fabric.
+
+GATES:
+  H1: . "$HOME/.cargo/env"; python3 tools/check-u47-host.py
+    --output-dir /workspace/scratch/u47-host
+    --elf /workspace/scratch/u47-tcg/stage/user-bye.elf: exit0, 151/0.
+    Both actual provider dispatch/storage bodies, real BlockVfsTransport/
+    VfsClient, native writer/reader, SDK adapter, genfile/cat/cksum bodies
+    plus carried metadata and file-transfer behavior. Registry delivery,
+    IPC, clock, UART ports and disk sectors are H hooks; no native
+    child creation/capability delivery or hardware claim from H.
+    31 U47 cases: binary boundary lengths0..65536, zero producer calls
+    for empty files, sentinel names5/7 and exact32-byte names, real block
+    reads of5/7, EXISTS preserves bytes/EXEC/foreign handles, canonical
+    padding/declared extent, full fd/file tables without hidden creation,
+    session ownership and delete/recreate generations, ambiguous CREATE
+    without guessing fd, lost/short WRITE ACK without retry, exact
+    producer extent, callback failure and acknowledged prefix, final
+    FSTAT size, RAM no-space after creation, cleanup/revoke failures,
+    deadlines before create/after producer, HELLO refusal/ambiguity,
+    shared guards, strict decimal parsing, independent GNU POSIX CRC,
+    pattern alignment, program usage/status and console ownership.
+    Initial129/22: full file-table refusal fixture expected NO_SPACE
+    instead of actual TOO_MANY_FILES; first failure poisoned shared lock.
+    Second142/9: the nominal32-byte test name was actually34 bytes;
+    corrected to32, following failures were poisoned-lock consequences.
+    Both trial logs retained. No provider behavior changed to satisfy
+    those wrong fixture expectations; readable fd/file-limit names added.
+  H2: python3 tools/check-u43-host.py
+    --output-dir /workspace/scratch/u47-carried-host: exit0, 57/0.
+    H1/H2 share35 cases: 173 distinct cases, not208 unique cases.
+  H3: /tmp neutral cwd; exact command/env in ../u47/host/regression-command.json.
+    RUST_MIN_STACK=16777216, CARGO_INCREMENTAL=0,
+    R01A_HOST_REPO_ROOT=/workspace/veridian-os,
+    CARGO_TARGET_DIR=/workspace/scratch/map-retention-base-target,
+    cargo test --manifest-path .../kernel/tests/r01a-host/Cargo.toml --lib
+    -- <recorded filters, 29 skips, --test-threads=1>: exit0, 288/0.
+    Five U47 integration pins included. Initial unfiltered283/34.
+    Five new source witnesses retargeted to the shared named operation
+    arms and conditional raw/tagged validators. Scrub-before-truncate,
+    typed refusals, canonical validation, exact global/per-branch old
+    name-gate counts and old block-RO arm remain positively checked.
+    Native runtime/provider LoC cells are1326/1000/1375; prior END pins
+    admit this explicitly registered successor. Audit reports/logs unchanged.
+    SAME preserved initial binary: pre-U47 roots fail29/pass5 of the34
+    initial cases. SAME preserved FINAL binary reproduces all29 remaining
+    failures at current and pre-U47 roots,29/29 each; no missing-anchor
+    result accepted as inherited. Not an independently compiled baseline
+    crate. Lean archive includes prior source/sidecar anchors; all export
+    paths, binary SHA/size, names and comparison logs retained.
+    Full-suite green NOT claimed; exclusions unchanged from U46.
+  H4: python3 tools/test_u41_tcg.py + tools/test_u43_tcg.py: exit0,4+4.
+    Tested pacing filter affects echo recognition; assertions use raw replies.
+  C1: cargo check -p veridian-kernel --target x86_64-unknown-none
+    --target-dir /workspace/scratch/veridian-kernel-target: exit0.
+  C2: featured cargo check of kernel/shared/init/libveridian/vmm_smoke/
+    vfs_server/assistant/userland_rt/console/shell/tmpfs: exit0.
+    Features r02b-i1-logical-topology,pci-program,iommu-program-confirm,
+    hypervisor-svm,hypervisor-vmx; exact argv in ../u47/build-results.json.
+    Existing warnings remain; no warning-free claim.
+  C3: native-target cargo check of SDK/providers/genfile/cat/cksum/ls/stat:
+    exit0; exact argv in build-results.json.
+  C4: python3 tools/run-u47-tcg.py --run-root /workspace/scratch/u47-tcg
+    --target-dir /workspace/scratch/veridian-kernel-target --build-only:
+    exit0, complete native image,26 roster members/24 tar members,
+    optional assistant absent. genfile19968 bytes:4 LOAD+4 stack+DDENV=9/29.
+    Entire16-program pack:406528 tar bytes,101/192 frames including header.
+    Console10/24 in910..934, shell99/100 in1340..1440 (one spare),
+    tmpfs38/59 in1140..1199, VFS22/43 in600..643, pm34/128 in3760..3888.
+    No init-band, allocation or authority changes.
+  A1: python3 tools/freeze_manifest.py --amend -o
+    conformance/abi-freeze-1.0.manifest.txt: exit0, two new const rows
+    and two formal markers (ADR-0019+section13). Earlier markers and
+    old constant/function/struct/syscall/register/feature rows unchanged.
+  A2: full bash tools/check-abi-freeze.sh at content commit pending;
+    final result and publication receipts added with the evidence commit.
+  D1: own new Rust rustfmt, Python AST, ASCII, manifest grammar,
+    git diff --check and source/image hashes checked. All59 behavioral
+    and44 carried-source receipts match. Protected implementation delta
+    zero vs pre-U47; six parked table/direct-map-retention hashes unchanged.
+
+TCG:
+  Local QEMU10.0.13, TCG/max/smp1/q35, icount shift3/sleep=on;
+  argv/QMP state in ../u47/tcg/session.json. Boot bound180s.
+  Native UART prompt and help complete. New run genfile tmp:7 53 fully
+  echoed and parsed [SHELL] cmd=run; no subsequent prompt within120s.
+  Verdict BOUND, driver exit1. New program execution and creation-op
+  traffic not established; no kernel cause assigned. No HW/KVM claim.
+  Session records pre-U47 parent HEAD dirty=true; content commit and
+  matching source/image hashes attest the tested final implementation.
+  Exact raw UART preserved as serial.b64 with raw/saved receipts;
+  readable serial.log separately normalizes CRLF/trailing whitespace.
+  Host names5/7, size53/55 and full64KiB creation are completed H cases,
+  not completed TCG cases.
+
+DELIVERABLES:
+  OPEN_NAMED54 / CREATE_NEW_NAMED55, ordinary session-owned descriptors;
+  exclusive RAM create with preflight fd/file admission, initial attrs0;
+  native guarded writer with exact40-byte-frame producer/ACK/FSTAT and
+  creation/acknowledged-prefix/cleanup provenance; reader uses named open;
+  native genfile, strict size/default binary/repeating argv pattern,
+  existing DDENV argv/exit/console; workspace/manifest/parser composition;
+  ADR-0019+gated manifest, U47 doc/index+one END ledger/module;
+  production-body H and new-program-first TCG tools; curated receipts.
+  API-only RAM writes; block remains RO. No auto DELETE/rollback/retry,
+  content transaction/snapshot/exclusive lease or EXEC grant. Another
+  caller can mutate partial files; exact final size is not a content hash.
+  Output failure can follow successful file creation and returns status1.
+  Legacy resolver/CREATE/CREATE_NEW names and reply/overwrite semantics
+  remain; native named SDK handles5/7, old shell name clients still refuse.
+
+NEVER_TOUCHED (this lane):
+  kernel/src, syscall/IRQ/TCB/memory mechanisms, init bands/delegation,
+  libveridian, pm, shell, console, registry, block driver/VFS core,
+  existing program code, Linux/LDD, persistent write policy, earlier
+  audit reports/log receipts, parked table/direct-map-retention files.
+  No new device/spawn/untyped/EXEC authority, old branch overwrite,
+  PR, merge, native stdin/process pipes or hardware claim.

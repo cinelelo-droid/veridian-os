@@ -98,7 +98,7 @@ pub fn path(path: &str) -> Result<(&'static str, [u8; 32]), Error> {
     } else {
         ("vfs", path)
     };
-    if leaf.is_empty() || leaf.len() > 32 {
+    if leaf.is_empty() || leaf.len() > 32 || leaf.as_bytes().contains(&0) {
         return Err(Error::Malformed);
     }
     let mut name = [0; 32];

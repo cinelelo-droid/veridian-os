@@ -617,14 +617,20 @@ mod tests {
         // A-V1-6: the interior-NUL gate precedes all 6 name ops.
         assert_eq!(
             count(&vfs, "if!d3_wire_name_ok(&name){"),
-            2,
+            1, /* U47: OPEN shares a conditional raw/tagged validator. */
             "vfs lost a d3_wire_name_ok gate"
         );
         assert_eq!(
             count(&flat(&read_anchor(TMPFS)), "if!d3_wire_name_ok(&name){"),
-            6, /* Re-aim (u43): EXEC_OPEN joins the five existing name gates */
+            4, /* U47: OPEN/CREATE retain raw validators in conditional arms. */
             "tmpfs lost a d3_wire_name_ok gate"
         );
+        let tmpfs = flat(&read_anchor(TMPFS));
+        for (src, plain, conditional, total) in [(&vfs, 1, 1, 2), (&tmpfs, 4, 2, 6)] {
+            assert_eq!(count(src, "if!d3_wire_name_ok(&name){"), plain);
+            assert_eq!(count(src, "else{d3_wire_name_ok(&name)}"), conditional);
+            assert_eq!(count(src, "d3_wire_name_ok(&name)"), total);
+        }
         // F-D3-A-5 class: the stage bound is inside the table.
         let sess = flat(&read_anchor(D3_SESS));
         assert!(

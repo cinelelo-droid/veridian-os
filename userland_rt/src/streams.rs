@@ -36,6 +36,11 @@ impl Error {
             Self::File(fs::D3_VFS_ERR_BAD_HANDLE) => "bad-handle",
             Self::File(fs::D3_VFS_ERR_SESSIONS_FULL) => "sessions-full",
             Self::File(fs::D3_VFS_ERR_UNKNOWN_OP) => "unknown-op",
+            Self::File(fs::D3_VFS_ERR_EXISTS) => "exists",
+            Self::File(fs::D3_VFS_ERR_NO_SPACE) => "no-space",
+            Self::File(fs::D3_VFS_ERR_READ_ONLY) => "read-only",
+            Self::File(fs::D3_VFS_ERR_TOO_MANY_FILES) => "too-many-files",
+            Self::File(fs::D3_VFS_ERR_TOO_MANY_FDS) => "too-many-fds",
             Self::File(_) => "filesystem",
             Self::Console(_) => "console",
         }
@@ -57,12 +62,12 @@ pub fn path(path: &str) -> Result<(&'static str, [u64; 4]), Error> {
     } else {
         ("vfs", path)
     };
-    if name.is_empty() || name.len() > 32 {
+    if name.is_empty() || name.len() > 32 || name.as_bytes().contains(&0) {
         return Err(Error::Malformed);
     }
     let mut bytes = [0; 32];
     bytes[..name.len()].copy_from_slice(name.as_bytes());
-    if !fs::d3_wire_name_ok(&bytes) {
+    if !fs::d3_tagged_name_ok(&bytes) {
         return Err(Error::Malformed);
     }
     let mut words = [0; 4];
@@ -128,7 +133,7 @@ pub fn read_file<T: Transport>(
             transport,
             ep,
             &[
-                fs::D3_VFS_OPEN,
+                fs::D3_VFS_OPEN_NAMED,
                 packed[0],
                 packed[1],
                 packed[2],
@@ -139,9 +144,10 @@ pub fn read_file<T: Transport>(
             ],
             end,
         )?)?;
-        if raw >= fs::D3_VFS_MAX_FDS as u64 {
+        if raw as u32 as u64 != fs::D3_OP_ACK || raw >> 32 >= fs::D3_VFS_MAX_FDS as u64 {
             return Err(Error::Protocol);
         }
+        let raw = raw >> 32;
         fd = Some(raw);
         let stat = file_reply(call(
             transport,

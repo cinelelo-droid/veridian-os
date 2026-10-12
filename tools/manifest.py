@@ -60,6 +60,7 @@ EXPECTED = {
     "cksum": "program",
     "ls": "program",
     "stat": "program",
+    "genfile": "program",
 }
 
 

@@ -367,7 +367,7 @@ mod tests {
             );
         }
         assert!(
-            ad2.contains("(\"userland_rt/src/lib.rs\", 1324)") /* Re-aim (u46): matching door2 native module-export census. */
+            ad2.contains("(\"userland_rt/src/lib.rs\", 1326)") /* Re-aim (u46): matching door2 native module-export census. */ // Re-aim (u47): two new native producer/program modules.
         );
         assert!(ad2.contains("(\"shell/src/main.rs\", 17230 /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */"));
 

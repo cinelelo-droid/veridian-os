@@ -29,6 +29,8 @@ pub mod services;
 pub mod file_apps;
 pub mod directory;
 pub mod directory_apps;
+pub mod writer;
+pub mod genfile;
 
 /// a-vfs2-corr/F-VFS-REV-1-M2: the serve-side length-word bound —
 /// `d3_wire_name_ok`'s refused set applied to dirent `byte_len` /

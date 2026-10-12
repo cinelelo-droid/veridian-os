@@ -485,25 +485,26 @@ mod tests {
             !bt.contains("d3_wire_name_ok"),
             "block_transport gained a wire-name bound — re-census"
         );
-        // Reach stays crafted-image-only: the mutating ops still
-        // refuse on the wire.
+        // Legacy raw metadata retains this crafted-image residual;
+        // U47 named OPEN is an explicitly tagged descriptor door.
+        // Mutating block ops still refuse on the wire.
         assert!(
             vfs.contains("D3_VFS_ERR_READ_ONLY"),
             "vfs_server's read-only refusal moved — the residual's reach changed"
         );
-        // tmpfs stays safe by transitivity: every tmpfs name mints
-        // through D3_VFS_CREATE, which carries the name bound.
+        // Legacy CREATE retains its raw-name bound. The U47 named
+        // exclusive form uses the canonical tagged-name validator.
         let tmp = code(&read_anchor(TMPFS));
         assert!(
-            tmp.contains("D3_VFS_CREATE|D3_VFS_CREATE_NEW=>{letname=name_from_words(&out[5..9]);")
-                || tmp.contains("D3_VFS_CREATE|D3_VFS_CREATE_NEW=>{"),
+            tmp.contains("D3_VFS_CREATE|D3_VFS_CREATE_NEW|D3_VFS_CREATE_NEW_NAMED=>{letname=name_from_words(&out[5..9]);"),
             "tmpfs CREATE arm moved — re-census the name gate"
         );
-        let create_arm = tmp.find("D3_VFS_CREATE|D3_VFS_CREATE_NEW=>{").expect("CREATE moved");
+        let create_arm = tmp.find("D3_VFS_CREATE|D3_VFS_CREATE_NEW|D3_VFS_CREATE_NEW_NAMED=>{").expect("CREATE moved");
         assert!(
             tmp[create_arm..create_arm + 400].contains("d3_wire_name_ok(&name)"),
             "tmpfs CREATE lost the name gate — the transitively-safe claim broke"
         );
+        assert!(tmp[create_arm..create_arm + 400].contains("d3_tagged_name_ok(&name)"));
     }
 
     /// The lane's own artifacts: the findings-filed report with

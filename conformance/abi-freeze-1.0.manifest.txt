@@ -940,6 +940,8 @@ D3_VFS_LS_TAGGED: u64 = 0x52
 D3_VFS_STAT_TAGGED: u64 = 0x53
 D3_VFS_METADATA_BYTES: usize = 56
 D3_VFS_METADATA_MAX: usize = 16
+D3_VFS_OPEN_NAMED: u64 = 0x54
+D3_VFS_CREATE_NEW_NAMED: u64 = 0x55
 D3_VFS_MAX_SESSIONS: usize = 4
 D3_VFS_MAX_FDS: usize = 8
 D3_VFS_SESS_STAGE: usize = 512
@@ -1783,6 +1785,7 @@ U43 tmpfs native execution | feat/u43-tmpfs-programs | Additive contract amendme
 U44 native binary transfer | feat/u44-binary-install | Additive contract amendment: shared/src/d3_contract.rs constants D3_VFS_READ_TAGGED, D3_VFS_NEXT_TAGGED, D3_VFS_CREATE_NEW, D3_VFS_FSTAT, D3_VFS_ERR_EXISTS. docs/ring0/decisions/ADR-0016-NATIVE-BINARY-TRANSFER.md records tagged payloads, exclusive creation, installation grants and bounded cleanup. No syscall/struct/body/feature drift; existing op values and shapes preserved.
 U45 native program output | feat/u45-native-program-io | Additive contract amendment: shared/src/console_contract.rs constants CONSOLE_OP_OUTPUT, CONSOLE_REQUEST_OPS_EXT; functions console_op_known, console_op_name recognize/name the extension with signatures unchanged. docs/ring0/decisions/ADR-0017-NATIVE-PROGRAM-OUTPUT.md records endpoint authority, unchanged input ownership, byte extents and bounded SDK cleanup. No syscall/struct/feature drift; original v1 values, arrays and epoch ops preserved.
 U46 native metadata snapshots | feat/u46-native-directory-api | Additive contract amendment: shared/src/d3_contract.rs constants D3_VFS_LS_TAGGED, D3_VFS_STAT_TAGGED, D3_VFS_METADATA_BYTES, D3_VFS_METADATA_MAX; function d3_tagged_name_ok. docs/ring0/decisions/ADR-0018-NATIVE-METADATA-SNAPSHOTS.md records canonical tagged names, complete request-local rows, EXEC metadata and bounded SDK cleanup. No old wire/function/struct/syscall/feature drift; existing version, raw metadata and name resolution preserved.
+U47 native file creation | feat/u47-native-file-creation | Additive contract amendment: shared/src/d3_contract.rs constants D3_VFS_OPEN_NAMED and D3_VFS_CREATE_NEW_NAMED. docs/ring0/decisions/ADR-0019-NATIVE-FILE-CREATION.md records canonical tagged named handles, absent-name creation, unchanged block write refusal and bounded producer/cleanup provenance. No old wire/function/struct/syscall/feature drift; legacy resolver restrictions and overwrite/reply semantics preserved.
 
 [decisions docs/ring0/decisions]
 A-23-1-CNODE-REVOKE-DEEP-CDT.md sha256:c45bf9603c277d0e
@@ -1832,3 +1835,4 @@ ADR-0015-TMPFS-NATIVE-EXEC.md sha256:611f29720e8d6594
 ADR-0016-NATIVE-BINARY-TRANSFER.md sha256:662d96a59b22c4af
 ADR-0017-NATIVE-PROGRAM-OUTPUT.md sha256:5b625593a6abb32e
 ADR-0018-NATIVE-METADATA-SNAPSHOTS.md sha256:b7879dcc349b4ced
+ADR-0019-NATIVE-FILE-CREATION.md sha256:94a1c480d17f93c6

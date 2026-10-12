@@ -12,6 +12,7 @@ members = [
     "user/bulkread", "user/fsbind", "user/fsprobe", "user/pmprobe", "user/echo",
     "user/cat", "user/cksum",
     "user/ls", "user/stat",
+    "user/genfile",
     "console",
     "shell",
     "tmpfs",

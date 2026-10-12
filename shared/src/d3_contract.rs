@@ -357,6 +357,15 @@ pub const D3_VFS_METADATA_BYTES: usize = 56;
 /// Complete listing bound. Providers refuse rather than truncate past it.
 pub const D3_VFS_METADATA_MAX: usize = 16;
 
+/// U47: `[op, name0..3]`, canonical tagged name, ACK | fd << 32.
+/// Normal session-owned handle, zero cursor; no EXEC lease or grant.
+/// Unlike legacy OPEN, names with raw-pull sentinel words are accepted.
+pub const D3_VFS_OPEN_NAMED: u64 = 0x54;
+/// U47: atomically create/open an absent canonical tagged name.
+/// ACK | fd << 32, initial size/attrs zero; EXISTS never truncates.
+/// File/fd exhaustion refuses before creation; the block VFS stays RO.
+pub const D3_VFS_CREATE_NEW_NAMED: u64 = 0x55;
+
 /// Canonical nonempty metadata name. Keep the existing name grammar,
 /// excluding the raw-u64 sentinel restriction: tagged bytes can name 5/7.
 /// This does not change legacy OPEN/STAT/CREATE or their accepted names.

@@ -142,6 +142,7 @@ static mut TFDS: [[Option<TFd>; D3_VFS_MAX_FDS]; D3_VFS_MAX_SESSIONS] =
 use veridian_vfs_proto::tagged_pull::TaggedPull;
 use veridian_shared::d3_contract::{D3_VFS_READ_TAGGED, D3_VFS_NEXT_TAGGED, D3_VFS_CREATE_NEW, D3_VFS_FSTAT, D3_VFS_ERR_EXISTS};
 use veridian_shared::d3_contract::{d3_tagged_name_ok, D3_VFS_LS_TAGGED, D3_VFS_STAT_TAGGED, D3_VFS_METADATA_BYTES, D3_VFS_METADATA_MAX};
+use veridian_shared::d3_contract::{D3_VFS_OPEN_NAMED, D3_VFS_CREATE_NEW_NAMED};
 
 static mut SESS: D3SessionTable = D3SessionTable::new();
 static mut TAGGED_PULL: [TaggedPull; D3_VFS_MAX_SESSIONS] = [TaggedPull::new(); D3_VFS_MAX_SESSIONS];
@@ -428,6 +429,8 @@ fn serve_op(sess: &mut D3SessionTable, idx: usize, op: u64, out: &[u64; 16]) -> 
         // `len == 0` must still refuse, a case `out[2]` can't cover.
         D3_OP_NEXT if out[2] < 1 => short_args(op),
         D3_VFS_OPEN if out[2] < 5 => short_args(op),
+        D3_VFS_OPEN_NAMED if out[2] < 5 => short_args(op),
+        D3_VFS_CREATE_NEW_NAMED if out[2] < 5 => short_args(op),
         D3_VFS_CREATE if out[2] < 5 => short_args(op),
         D3_VFS_READ if out[2] < 3 => short_args(op),
         D3_VFS_READ_BULK if out[2] < 3 => short_args(op),
@@ -517,16 +520,17 @@ fn serve_op(sess: &mut D3SessionTable, idx: usize, op: u64, out: &[u64; 16]) -> 
                 None => D3_OP_DONE,
             }
         }
-        D3_VFS_OPEN => {
+        D3_VFS_OPEN | D3_VFS_OPEN_NAMED => {
             let name = name_from_words(&out[5..9]);
             // A-V1-6: interior-NUL wire names refuse malformed —
             // `a\0x`/`a\0y` can never truncate onto `a`'s object.
-            if !d3_wire_name_ok(&name) {
+            if !(if op == D3_VFS_OPEN_NAMED { d3_tagged_name_ok(&name) } else { d3_wire_name_ok(&name) }) {
                 err_marker(op, "malformed");
                 return d3_vfs_err(D3_VFS_ERR_MALFORMED);
             }
             match file_index(&name[..name_len(&name)]) {
                 Some(f) => match fd_alloc(sess, idx, f) {
+                    Ok(h) if op == D3_VFS_OPEN_NAMED => d3_vfs_val(D3_OP_ACK, h),
                     Ok(h) => h,
                     Err(code) => d3_vfs_err(code),
                 },
@@ -536,10 +540,10 @@ fn serve_op(sess: &mut D3SessionTable, idx: usize, op: u64, out: &[u64; 16]) -> 
                 }
             }
         }
-        D3_VFS_CREATE | D3_VFS_CREATE_NEW => {
+        D3_VFS_CREATE | D3_VFS_CREATE_NEW | D3_VFS_CREATE_NEW_NAMED => {
             let name = name_from_words(&out[5..9]);
             // A-V1-6: see OPEN — refuse interior-NUL wire names.
-            if !d3_wire_name_ok(&name) {
+            if !(if op == D3_VFS_CREATE_NEW_NAMED { d3_tagged_name_ok(&name) } else { d3_wire_name_ok(&name) }) {
                 err_marker(op, "malformed");
                 return d3_vfs_err(D3_VFS_ERR_MALFORMED);
             }
@@ -548,7 +552,7 @@ fn serve_op(sess: &mut D3SessionTable, idx: usize, op: u64, out: &[u64; 16]) -> 
                 err_marker(op, "malformed");
                 return d3_vfs_err(D3_VFS_ERR_MALFORMED);
             }
-            if op == D3_VFS_CREATE_NEW {
+            if op != D3_VFS_CREATE {
                 if file_index(&name[..nlen]).is_some() {
                     return d3_vfs_err(D3_VFS_ERR_EXISTS);
                 }
@@ -630,7 +634,7 @@ fn serve_op(sess: &mut D3SessionTable, idx: usize, op: u64, out: &[u64; 16]) -> 
                 },
             };
             match fd_alloc(sess, idx, f) {
-                Ok(h) if op == D3_VFS_CREATE_NEW => d3_vfs_val(D3_OP_ACK, h),
+                Ok(h) if op != D3_VFS_CREATE => d3_vfs_val(D3_OP_ACK, h),
                 Ok(h) => h,
                 Err(code) => d3_vfs_err(code),
             }

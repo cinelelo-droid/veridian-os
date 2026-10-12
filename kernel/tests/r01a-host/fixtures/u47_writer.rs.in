@@ -1,0 +1,266 @@
+// Production providers, writer, adapter and command body; only boundaries hooked.
+use writer::Creation;
+fn named_request(op:u64,name:&str)->[u64;8] {
+    let mut w=[0;8];w[0]=op;w[1..5].copy_from_slice(&ServiceName::from_str(name).into_words());w
+}
+fn writer_clean() {
+    unsafe {assert!((&*(&raw const SESS)).find(100).is_none());assert!((&*(&raw const TFDS))[0].iter().all(Option::is_none));}
+}
+fn writer_read(name:&str)->Vec<u8> {
+    let mut bytes=Vec::new();services::read_file(name,|b| {bytes.extend_from_slice(b);Ok(())}).unwrap();bytes
+}
+
+#[test]
+fn u47_sdk_writes_and_reads_every_binary_frame_boundary_and_full_arena() {
+    let _lock=sdk_reset();
+    for len in [0,1,4,5,7,8,39,40,41,53,55,511,512,513,4095,4096,4097,65_536] {
+        let bytes=binary(len);assert_eq!(services::create_file("tmp:round",&bytes),Ok(len as u64));writer_clean();
+        assert_eq!(writer_read("tmp:round"),bytes);assert!(!services::stat_file("tmp:round").unwrap().executable());
+        fs_delete(2,"round").unwrap();
+    }
+    API.with(|s| assert!(s.borrow().calls.iter().all(|c| c.2>0&&c.2<=1_000_000)));
+}
+
+#[test]
+fn u47_zero_length_creates_empty_file_without_producer_or_write() {
+    let _lock=sdk_reset();assert_eq!(services::create_file_with("tmp:empty",0,|_,_| panic!()),Ok(0));
+    assert_eq!(services::stat_file("tmp:empty").unwrap().size(),0);writer_clean();
+    API.with(|s| assert!(!s.borrow().calls.iter().any(|c| c.1[0]==D3_VFS_WRITE)));
+}
+
+#[test]
+fn u47_new_names_roundtrip_legacy_sentinel_aliases_and_full_32_bytes() {
+    let _lock=sdk_reset();
+    for name in ["5","7","abcdefghijklmnopqrstuvwx12345678"] {
+        let path=format!("tmp:{name}");assert_eq!(services::create_file(&path,b"payload"),Ok(7));
+        assert_eq!(writer_read(&path),b"payload");assert_eq!(services::stat_file(&path).unwrap().name(),name.as_bytes());
+        if name=="5"||name=="7" {assert_eq!(fs_open_name(2,name),Err(d3_vfs_err(D3_VFS_ERR_MALFORMED)));}
+    }
+}
+
+#[test]
+fn u47_named_open_reads_real_block_names_5_and_7_without_writes() {
+    let _lock=sdk_reset();disk_provider::reset();SDK_DISK.with(|s| *s.borrow_mut()=Some((metadata_disk(&[("5",53),("7",55)]),D3SessionTable::new())));
+    for (name,len) in [("5",53),("7",55)] {assert_eq!(writer_read(&format!("blk:{name}")).len(),len);}
+}
+
+#[test]
+fn u47_existing_destination_preserves_bytes_exec_and_foreign_open_cursor() {
+    let _lock=sdk_reset();metadata_file("keep",b"original",true);let old=fs_open_name(2,"keep").unwrap();
+    let f=services::create_file("tmp:keep",b"replacement").unwrap_err();
+    assert_eq!(f.error,IoError::File(D3_VFS_ERR_EXISTS));assert_eq!(f.creation,Creation::NotCreated);assert_eq!(f.acknowledged,0);assert!(f.cleanup_complete);
+    assert_eq!(writer_read("tmp:keep"),b"original");assert!(services::stat_file("tmp:keep").unwrap().executable());
+    assert_eq!(call_words(2,&[D3_VFS_FSTAT,old]),d3_vfs_val(D3_OP_ACK,8));fs_close_fd(2,old);
+}
+
+#[test]
+fn u47_invalid_and_read_only_destinations_refuse_before_registry_lookup() {
+    let _lock=sdk_reset();
+    for name in ["tmp:","tmp:..","tmp:a/b","tmp:a\0","tmp:a\0b","tmp: a","tmp:a ","other:a"] {
+        assert_eq!(services::create_file(name,b"x").unwrap_err().error,IoError::Malformed);
+    }
+    for name in ["blk:a","a","blk:5"] {assert_eq!(services::create_file(name,b"x").unwrap_err().error,IoError::File(D3_VFS_ERR_READ_ONLY));}
+    assert_eq!(services::create_file_with("tmp:a",65_537,|_,_| panic!()).unwrap_err().error,IoError::TooLarge);
+    API.with(|s| assert!(s.borrow().lookups.is_empty()));
+}
+
+#[test]
+fn u47_provider_declared_name_extent_and_canonical_padding_are_checked() {
+    let _lock=sdk_reset();
+    for op in [D3_VFS_OPEN_NAMED,D3_VFS_CREATE_NEW_NAMED] {
+        let w=named_request(op,"a");let mut out=[0;16];out[4..12].copy_from_slice(&w);
+        for n in 0..5 {out[2]=n;assert_eq!(unsafe {serve_op(&mut *(&raw mut SESS),1,op,&out)},d3_vfs_err(D3_VFS_ERR_MALFORMED));}
+        assert_eq!(call_words(2,&named_request(op,"a\0b")),d3_vfs_err(D3_VFS_ERR_MALFORMED));
+    }
+    assert!(services::list_files("tmp:").unwrap().entries().is_empty());
+}
+
+#[test]
+fn u47_fd_exhaustion_and_file_exhaustion_do_not_create_hidden_names() {
+    let _lock=sdk_reset();metadata_file("one",b"x",false);
+    for _ in 0..8 {fs_open_name(2,"one").unwrap();}
+    assert_eq!(call_words(2,&named_request(D3_VFS_CREATE_NEW_NAMED,"hidden")),d3_vfs_err(D3_VFS_ERR_TOO_MANY_FDS));
+    assert_eq!(services::stat_file("tmp:hidden").err(),Some(IoError::File(D3_VFS_ERR_NOT_FOUND)));
+    for n in 1..8 {assert_eq!(services::create_file(&format!("tmp:f{n}"),b""),Ok(0));}
+    let f=services::create_file("tmp:overflow",b"").unwrap_err();assert_eq!(f.creation,Creation::NotCreated);assert_eq!(f.error,IoError::File(D3_VFS_ERR_TOO_MANY_FILES));writer_clean();
+}
+
+#[test]
+fn u47_new_handles_keep_session_ownership_and_generation_checks() {
+    let _lock=sdk_reset();let reply=call_words(2,&named_request(D3_VFS_CREATE_NEW_NAMED,"owned"));assert_eq!(reply as u32 as u64,D3_OP_ACK);let fd=reply>>32;
+    assert_eq!(call_words(3,&[D3_VFS_WRITE,fd,1,88,0,0,0,0]),d3_vfs_err(D3_VFS_ERR_BAD_HANDLE));
+    fs_delete(3,"owned").unwrap();let new=create(3,"owned",b"new");
+    assert_eq!(call_words(2,&[D3_VFS_WRITE,fd,1,88,0,0,0,0]),d3_vfs_err(D3_VFS_ERR_BAD_HANDLE));fs_close_fd(2,fd);fs_close_fd(3,new);
+    assert_eq!(writer_read("tmp:owned"),b"new");
+}
+
+#[test]
+fn u47_lost_create_reply_reports_possible_and_closes_epoch_without_guessing_fd() {
+    let _lock=sdk_reset();fault(D3_VFS_CREATE_NEW_NAMED,u64::MAX);
+    let f=services::create_file("tmp:maybe",b"data").unwrap_err();assert_eq!(f.error,IoError::Deadline);assert_eq!(f.creation,Creation::Possible);assert!(f.cleanup_complete);writer_clean();
+    API.with(|s| {let s=s.borrow();assert_eq!(s.calls.iter().filter(|c| c.1[0]==D3_VFS_CREATE_NEW_NAMED).count(),1);assert!(!s.calls.iter().any(|c| c.1[0]==D3_VFS_CLOSE||c.1[0]==D3_VFS_DELETE));});
+    assert_eq!(writer_read("tmp:maybe"),b"");
+}
+
+#[test]
+fn u47_malformed_create_reply_does_not_claim_noncreation_or_retry() {
+    let _lock=sdk_reset();fault(D3_VFS_CREATE_NEW_NAMED,d3_vfs_val(D3_OP_ACK,8));
+    let f=services::create_file("tmp:maybe",b"a").unwrap_err();assert_eq!(f.error,IoError::Protocol);assert_eq!(f.creation,Creation::Possible);writer_clean();
+    assert_eq!(writer_read("tmp:maybe"),b"");
+}
+
+#[test]
+fn u47_lost_write_ack_keeps_actual_partial_bytes_without_resending() {
+    let _lock=sdk_reset();fault(D3_VFS_WRITE,u64::MAX);
+    let bytes=binary(81);let f=services::create_file("tmp:partial",&bytes).unwrap_err();
+    assert_eq!(f.error,IoError::Deadline);assert_eq!(f.creation,Creation::Created);assert_eq!(f.acknowledged,0);assert!(f.cleanup_complete);writer_clean();
+    API.with(|s| assert_eq!(s.borrow().calls.iter().filter(|c| c.1[0]==D3_VFS_WRITE).count(),1));assert_eq!(writer_read("tmp:partial"),bytes[..40]);
+}
+
+#[test]
+fn u47_short_write_ack_is_protocol_error_with_preserved_destination() {
+    let _lock=sdk_reset();fault(D3_VFS_WRITE,d3_vfs_val(D3_OP_ACK,39));
+    let f=services::create_file("tmp:short",&[b'a';41]).unwrap_err();assert_eq!(f.error,IoError::Protocol);assert_eq!(f.acknowledged,0);writer_clean();
+    assert_eq!(writer_read("tmp:short"),[b'a';40]);
+}
+
+#[test]
+fn u47_exact_producer_extent_is_required_before_each_write() {
+    let _lock=sdk_reset();
+    for count in [0,39,41] {
+        let name=format!("tmp:short{count}");let f=services::create_file_with(&name,40,|_,_| Ok(count)).unwrap_err();
+        assert_eq!(f.error,IoError::Protocol);assert_eq!(f.creation,Creation::Created);assert_eq!(writer_read(&name),b"");
+    }
+    API.with(|s| assert!(!s.borrow().calls.iter().any(|c| c.1[0]==D3_VFS_WRITE)));
+}
+
+#[test]
+fn u47_callback_failure_preserves_acknowledged_prefix_and_releases_guard() {
+    let _lock=sdk_reset();let f=services::create_file_with("tmp:prefix",81,|at,b| {if at==40 {Err(IoError::Console(7))} else {b.fill(b'P');Ok(b.len())}}).unwrap_err();
+    assert_eq!(f.error,IoError::Console(7));assert_eq!(f.acknowledged,40);assert!(f.cleanup_complete);writer_clean();
+    assert_eq!(writer_read("tmp:prefix"),[b'P';40]);assert_eq!(services::create_file("tmp:next",b"ok"),Ok(2));
+}
+
+#[test]
+fn u47_final_fstat_must_match_exact_acknowledged_size() {
+    let _lock=sdk_reset();fault(D3_VFS_FSTAT,d3_vfs_val(D3_OP_ACK,2));
+    let f=services::create_file("tmp:done",b"abc").unwrap_err();assert_eq!(f.error,IoError::Protocol);assert_eq!(f.acknowledged,3);assert_eq!(f.creation,Creation::Created);writer_clean();
+    assert_eq!(writer_read("tmp:done"),b"abc");
+}
+
+#[test]
+fn u47_no_space_on_write_preserves_empty_created_file_and_other_contents() {
+    let _lock=sdk_reset();metadata_file("full",&vec![b'F';65_536],false);
+    let f=services::create_file("tmp:empty",b"x").unwrap_err();assert_eq!(f.error,IoError::File(D3_VFS_ERR_NO_SPACE));assert_eq!(f.creation,Creation::Created);assert_eq!(f.acknowledged,0);writer_clean();
+    assert_eq!(writer_read("tmp:empty"),b"");assert_eq!(writer_read("tmp:full"),vec![b'F';65_536]);
+}
+
+#[test]
+fn u47_cleanup_failure_turns_completed_transfer_into_failure() {
+    let _lock=sdk_reset();fault(D3_VFS_CLOSE,u64::MAX);
+    let f=services::create_file("tmp:done",b"abc").unwrap_err();assert_eq!(f.error,IoError::Cleanup);assert_eq!(f.acknowledged,3);assert!(!f.cleanup_complete);writer_clean();
+    API.with(|s| {let s=s.borrow();assert!(s.calls.iter().any(|c| c.1[0]==D3_OP_CLOSE));assert_eq!(s.revoked,[1]);});
+}
+
+#[test]
+fn u47_primary_failure_survives_revoke_failure_and_reports_both() {
+    let _lock=sdk_reset();API.with(|s| s.borrow_mut().revoke_fail=true);
+    let f=services::create_file_with("tmp:partial",1,|_,_| Err(IoError::Malformed)).unwrap_err();assert_eq!(f.error,IoError::Malformed);assert!(!f.cleanup_complete);assert_eq!(f.creation,Creation::Created);writer_clean();
+}
+
+#[test]
+fn u47_deadline_before_create_does_not_submit_or_mark_possible() {
+    let _lock=sdk_reset();API.with(|s| s.borrow_mut().step=60_000_000);
+    let f=services::create_file("tmp:absent",b"a").unwrap_err();assert_eq!(f.error,IoError::Deadline);assert_eq!(f.creation,Creation::NotCreated);writer_clean();
+    API.with(|s| assert!(!s.borrow().calls.iter().any(|c| c.1[0]==D3_VFS_CREATE_NEW_NAMED)));
+}
+
+#[test]
+fn u47_deadline_after_producer_stops_before_write_and_still_cleans() {
+    let _lock=sdk_reset();let f=services::create_file_with("tmp:late",1,|_,b| {b[0]=1;API.with(|s| s.borrow_mut().now=60_000_000);Ok(1)}).unwrap_err();
+    assert_eq!(f.error,IoError::Deadline);assert_eq!(f.creation,Creation::Created);writer_clean();
+    API.with(|s| assert!(!s.borrow().calls.iter().any(|c| c.1[0]==D3_VFS_WRITE)));
+}
+
+#[test]
+fn u47_explicit_hello_refusal_never_closes_another_callers_epoch() {
+    let _lock=sdk_reset();unsafe {(&mut *(&raw mut SESS)).bind(999).unwrap();}
+    let f=services::create_file("tmp:absent",b"x").unwrap_err();assert_eq!(f.error,IoError::File(D3_VFS_ERR_SESSIONS_FULL));assert_eq!(f.creation,Creation::NotCreated);
+    API.with(|s| assert!(s.borrow().calls.iter().all(|c| c.1[0]!=D3_OP_CLOSE)));unsafe {assert!((&*(&raw const SESS)).find(999).is_some());}
+}
+
+#[test]
+fn u47_ambiguous_hello_is_cleaned_without_attempting_create() {
+    let _lock=sdk_reset();fault(D3_VFS_HELLO,u64::MAX);let f=services::create_file("tmp:absent",b"x").unwrap_err();
+    assert_eq!(f.error,IoError::Deadline);assert_eq!(f.creation,Creation::NotCreated);writer_clean();
+    API.with(|s| assert_eq!(s.borrow().calls.iter().map(|c| c.1[0]).collect::<Vec<_>>(),[D3_VFS_HELLO,D3_OP_CLOSE]));
+}
+
+#[test]
+fn u47_writer_guard_blocks_nested_reads_metadata_and_creation_before_lookup() {
+    let _lock=sdk_reset();services::create_file_with("tmp:outer",1,|_,b| {
+        assert_eq!(services::read_file("tmp:outer",|_| Ok(())),Err(IoError::Busy));assert_eq!(services::list_files("tmp:").err(),Some(IoError::Busy));assert_eq!(services::stat_file("tmp:outer").err(),Some(IoError::Busy));
+        assert_eq!(services::create_file("tmp:inner",b"x").unwrap_err().error,IoError::Busy);b[0]=42;Ok(1)
+    }).unwrap();API.with(|s| assert_eq!(s.borrow().lookups,["tmpfs"]));
+}
+
+#[test]
+fn u47_reader_guard_also_blocks_writer_and_releases_after_read() {
+    let _lock=sdk_reset();sdk_file(b"a");services::read_file("tmp:src",|_| {assert_eq!(services::create_file("tmp:other",b"x").unwrap_err().error,IoError::Busy);Ok(())}).unwrap();
+    assert_eq!(services::create_file("tmp:other",b"x"),Ok(1));
+}
+
+#[test]
+fn u47_genfile_size_is_strict_decimal_bounded_without_overflow() {
+    let _lock=sdk_reset();for (text,n) in [("0",0),("00053",53),("65536",65_536)] {assert_eq!(genfile::size(text),Ok(n));}
+    for text in ["","-1","+1"," 1","1 ","1x"] {assert_eq!(genfile::size(text),Err(IoError::Malformed));}
+    for text in ["65537","18446744073709551616"] {assert_eq!(genfile::size(text),Err(IoError::TooLarge));}
+    assert_eq!(genfile::fill(u64::MAX,&mut [0],None),Err(IoError::TooLarge));
+}
+
+#[test]
+fn u47_genfile_default_binary_content_has_independent_posix_checksum() {
+    let _lock=sdk_reset();assert_eq!(genfile_program::run(&metadata_args("genfile",&["tmp:7","65536"])),0);assert_eq!(output(),b"genfile: created bytes=65536\r\n");
+    assert_eq!(writer_read("tmp:7"),POSIX_5.0);UART.with(|s| s.borrow_mut().bytes.clear());assert_eq!(cksum_program::run(&app_args("cksum",Some("tmp:7"))),0);
+    assert_eq!(output(),format!("{} 65536 tmp:7\r\n",POSIX_5.1).as_bytes());
+}
+
+#[test]
+fn u47_genfile_pattern_stays_aligned_across_write_frames_and_cat_named_open() {
+    let _lock=sdk_reset();assert_eq!(genfile_program::run(&metadata_args("genfile",&["tmp:5","53","abc"])),0);
+    assert_eq!(writer_read("tmp:5"),b"abc".iter().copied().cycle().take(53).collect::<Vec<_>>());UART.with(|s| s.borrow_mut().bytes.clear());
+    assert_eq!(cat_program::run(&app_args("cat",Some("tmp:5"))),0);assert_eq!(output().len(),53);
+    UART.with(|s| {let s=s.borrow();assert!(s.open);assert_eq!(s.owner,99);assert_eq!(s.rx_calls,0);});
+}
+
+#[test]
+fn u47_genfile_usage_and_existing_file_return_typed_nonzero_status() {
+    let _lock=sdk_reset();
+    for args in [&[][..],&["tmp:a"],&["tmp:a","-1"],&["tmp:a","65537"],&["tmp:a","1",""],&["tmp:a","1","x","extra"]] {assert_eq!(genfile_program::run(&metadata_args("genfile",args)),2);}
+    API.with(|s| assert!(s.borrow().lookups.iter().all(|s| s=="console")));
+    services::create_file("tmp:keep",b"old").unwrap();UART.with(|s| s.borrow_mut().bytes.clear());
+    assert_eq!(genfile_program::run(&metadata_args("genfile",&["tmp:keep","1"])),1);
+    assert_eq!(output(),b"genfile: err exists destination=not-created acknowledged=0 cleanup=complete\r\n");assert_eq!(writer_read("tmp:keep"),b"old");
+}
+
+#[test]
+fn u47_genfile_lost_write_reports_created_prefix_and_console_failure_is_nonzero() {
+    let _lock=sdk_reset();fault(D3_VFS_WRITE,u64::MAX);
+    assert_eq!(genfile_program::run(&metadata_args("genfile",&["tmp:partial","81"])),1);
+    assert_eq!(output(),b"genfile: err deadline destination=created acknowledged=0 cleanup=complete\r\n");assert_eq!(writer_read("tmp:partial").len(),40);
+    UART.with(|s| {let mut s=s.borrow_mut();s.fail_after=Some(s.bytes.len());});
+    assert_eq!(genfile_program::run(&metadata_args("genfile",&["tmp:complete","1"])),1);assert_eq!(writer_read("tmp:complete"),[0]);
+}
+
+#[test]
+fn u47_block_provider_named_create_refuses_read_only_after_extent_check() {
+    let _lock=sdk_reset();disk_provider::reset();let mut client=metadata_disk(&[("5",53)]);let mut table=D3SessionTable::new();let idx=table.bind(100).unwrap();
+    for op in [D3_VFS_OPEN_NAMED,D3_VFS_CREATE_NEW_NAMED] {
+        let w=named_request(op,"5");
+        for n in 1..5 {assert_eq!(disk_provider::dispatch(&mut client,&mut table,idx,&w[..n]),d3_vfs_err(D3_VFS_ERR_MALFORMED));}
+    }
+    assert_eq!(disk_provider::dispatch(&mut client,&mut table,idx,&named_request(D3_VFS_CREATE_NEW_NAMED,"new")),d3_vfs_err(D3_VFS_ERR_READ_ONLY));
+    assert_eq!(disk_provider::dispatch(&mut client,&mut table,idx,&named_request(D3_VFS_OPEN_NAMED,"missing")),d3_vfs_err(D3_VFS_ERR_NOT_FOUND));
+    for n in 0..8 {assert_eq!(disk_provider::dispatch(&mut client,&mut table,idx,&named_request(D3_VFS_OPEN_NAMED,"5")),d3_vfs_val(D3_OP_ACK,n));}
+    assert_eq!(disk_provider::dispatch(&mut client,&mut table,idx,&named_request(D3_VFS_OPEN_NAMED,"5")),d3_vfs_err(D3_VFS_ERR_TOO_MANY_FDS));
+}

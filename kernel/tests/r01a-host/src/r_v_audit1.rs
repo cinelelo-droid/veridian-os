@@ -518,9 +518,11 @@ mod tests {
         );
         assert_eq!(
             tmpfs.matches("!d3_wire_name_ok(&name)").count(),
-            6, /* Re-aim (u43): EXEC_OPEN joins the five existing name gates */
+            4, /* U47: OPEN/CREATE use conditional raw/tagged validators. */
             "tmpfs's wire-name bound sites moved (OPEN/CREATE/STAT/DELETE)"
         );
+        assert_eq!(tmpfs.matches("else{d3_wire_name_ok(&name)}").count(), 2);
+        assert_eq!(tmpfs.matches("d3_wire_name_ok(&name)").count(), 6);
         let vfs = flat(&read_anchor(VFS_SERVER));
         assert!(
             vfs.contains("name.iter().position(|&byte|byte==0).unwrap_or(32)"),
@@ -528,9 +530,11 @@ mod tests {
         );
         assert_eq!(
             vfs.matches("!d3_wire_name_ok(&name)").count(),
-            2,
+            1, /* U47: named OPEN shares a conditional validator. */
             "vfs's wire-name bound sites moved (OPEN/STAT)"
         );
+        assert_eq!(vfs.matches("else{d3_wire_name_ok(&name)}").count(), 1);
+        assert_eq!(vfs.matches("d3_wire_name_ok(&name)").count(), 2);
         let ipc = flat(&read_anchor(IPC));
         for needle in [
             "self.0.iter().position(|&c|c==0).unwrap_or(32)",

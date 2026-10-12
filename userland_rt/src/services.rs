@@ -1,5 +1,5 @@
 //! Native filesystem API. One SDK operation per provider per process;
-//! nested or concurrent reads/metadata requests refuse Busy before HELLO.
+//! nested or concurrent filesystem operations refuse Busy before HELLO.
 
 use crate::streams::{self, Error, Transport};
 use core::sync::atomic::{AtomicBool, Ordering};
@@ -91,4 +91,25 @@ pub fn stat_file(path: &str) -> Result<crate::directory::Entry, Error> {
     let (service, _) = crate::directory::path(path)?;
     let _guard = permit(service)?;
     crate::directory::stat(&mut Native, path)
+}
+
+/// Exclusively create a RAM file from a bounded producer. Failures carry
+/// creation/cleanup provenance; a partial destination can remain.
+pub fn create_file_with(
+    path: &str,
+    len: u64,
+    producer: impl FnMut(u64, &mut [u8]) -> Result<usize, Error>,
+) -> Result<u64, crate::writer::Failure> {
+    crate::writer::preflight(path, len).map_err(crate::writer::Failure::before_create)?;
+    let _guard = permit("tmpfs").map_err(crate::writer::Failure::before_create)?;
+    crate::writer::create(&mut Native, path, len, producer)
+}
+
+/// Exclusive byte-slice creation. Existing names are never replaced.
+pub fn create_file(path: &str, bytes: &[u8]) -> Result<u64, crate::writer::Failure> {
+    create_file_with(path, bytes.len() as u64, |at, buffer| {
+        let at = at as usize;
+        buffer.copy_from_slice(&bytes[at..at + buffer.len()]);
+        Ok(buffer.len())
+    })
 }

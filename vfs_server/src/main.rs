@@ -445,6 +445,7 @@ fn register_vfs(s: ServiceSlots) {
 use veridian_vfs_proto::tagged_pull::TaggedPull;
 use veridian_shared::d3_contract::{D3_VFS_READ_TAGGED, D3_VFS_NEXT_TAGGED, D3_VFS_CREATE_NEW, D3_VFS_FSTAT, D3_VFS_ERR_FILE_TOO_LARGE};
 use veridian_shared::d3_contract::{d3_tagged_name_ok, D3_VFS_LS_TAGGED, D3_VFS_STAT_TAGGED, D3_VFS_METADATA_BYTES, D3_VFS_METADATA_MAX};
+use veridian_shared::d3_contract::{D3_VFS_OPEN_NAMED, D3_VFS_CREATE_NEW_NAMED};
 
 static mut SESS: D3SessionTable = D3SessionTable::new();
 static mut TAGGED_PULL: [TaggedPull; D3_VFS_MAX_SESSIONS] = [TaggedPull::new(); D3_VFS_MAX_SESSIONS];
@@ -661,6 +662,8 @@ fn serve_op(
         // `len == 0` must still refuse, a case `out[2]` can't cover.
         D3_OP_NEXT if out[2] < 1 => short_args(op),
         D3_VFS_OPEN if out[2] < 5 => short_args(op),
+        D3_VFS_OPEN_NAMED if out[2] < 5 => short_args(op),
+        D3_VFS_CREATE_NEW_NAMED if out[2] < 5 => short_args(op),
         D3_VFS_READ if out[2] < 3 => short_args(op),
         D3_VFS_READ_BULK if out[2] < 3 => short_args(op),
         D3_VFS_READ_TAGGED if out[2] < 3 => short_args(op),
@@ -708,11 +711,11 @@ fn serve_op(
                 None => D3_OP_DONE,
             }
         }
-        D3_VFS_OPEN => {
+        D3_VFS_OPEN | D3_VFS_OPEN_NAMED => {
             let name = name_from_words(&out[5..9]);
             // A-V1-6: interior-NUL wire names refuse malformed —
             // `a\0x`/`a\0y` can never truncate onto `a`'s object.
-            if !d3_wire_name_ok(&name) {
+            if !(if op == D3_VFS_OPEN_NAMED { d3_tagged_name_ok(&name) } else { d3_wire_name_ok(&name) }) {
                 err_marker(op, "malformed");
                 return d3_vfs_err(D3_VFS_ERR_MALFORMED);
             }
@@ -736,6 +739,7 @@ fn serve_op(
                     d3_vfs_err(D3_VFS_ERR_TOO_MANY_FDS)
                 }
                 Ok(fd) => match sess.add_fd(idx, fd.0 as u64 + 1) {
+                    Ok(()) if op == D3_VFS_OPEN_NAMED => d3_vfs_val(D3_OP_ACK, fd.0 as u64),
                     Ok(()) => fd.0 as u64,
                     Err(code) => {
                         let _ = client.close(fd);
@@ -1016,6 +1020,7 @@ fn serve_op(
             err_marker(op, "read-only");
             d3_vfs_err(D3_VFS_ERR_READ_ONLY)
         }
+        D3_VFS_CREATE_NEW_NAMED => d3_vfs_err(D3_VFS_ERR_READ_ONLY),
         _ => {
             err_marker(op, "unknown-op");
             d3_vfs_err(D3_VFS_ERR_UNKNOWN_OP)

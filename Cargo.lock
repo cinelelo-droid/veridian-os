@@ -233,6 +233,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "genfile"
+version = "0.1.0"
+dependencies = [
+ "libveridian",
+ "userland_rt",
+]
+
+[[package]]
 name = "goblin"
 version = "0.8.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"

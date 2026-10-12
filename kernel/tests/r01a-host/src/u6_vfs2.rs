@@ -366,7 +366,7 @@ mod tests {
     fn u6_tmpfs_serves_write_path_typed() {
         let src = flat(&read_anchor(TMPFS_MAIN));
         for token in [
-            "D3_VFS_CREATE|D3_VFS_CREATE_NEW=>{",
+            "D3_VFS_CREATE|D3_VFS_CREATE_NEW|D3_VFS_CREATE_NEW_NAMED=>{",
             "D3_VFS_WRITE=>{",
             "D3_VFS_DELETE=>{",
             "err_marker(op,\"too-many-files\")",

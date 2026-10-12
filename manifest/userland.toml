@@ -228,3 +228,11 @@ elf = "user-stat.elf"
 package = "stat"
 run = "stat"
 note = "u46 native file size/type/EXEC metadata snapshot through the service fabric"
+
+[[member]]
+name = "genfile"
+kind = "program"
+elf = "user-genfile.elf"
+package = "genfile"
+run = "genfile"
+note = "u47 exclusive bounded RAM-file generation through the native service API"
