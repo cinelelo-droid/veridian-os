@@ -334,6 +334,7 @@ struct ArgStage {
     /// The RUNV-decoded program name (`name_len` bytes of `name`).
     name: [u8; 32],
     name_len: usize,
+    tmpfs: bool,
     /// The next `seq` the door expects — the in-order push cursor.
     next_seq: usize,
     armed: bool,
@@ -345,6 +346,7 @@ impl ArgStage {
             args: DdenvArgs::new(),
             name: [0; 32],
             name_len: 0,
+            tmpfs: false,
             next_seq: 0,
             armed: false,
         }
@@ -422,6 +424,35 @@ fn decode_name(words: &[u64; 8], out: &mut [u8; 32]) -> Option<usize> {
         }
     }
     out[..len].copy_from_slice(&field[..len]);
+    Some(len)
+}
+
+/// Runtime files use the D3 flat-name validator, plus pm's row
+/// sentinel bound. The old packaged-program charset is unchanged.
+fn decode_tmp_name(words: &[u64; 8], out: &mut [u8; 32]) -> Option<usize> {
+    for (i, word) in words[1..5].iter().enumerate() {
+        out[i * 8..i * 8 + 8].copy_from_slice(&word.to_le_bytes());
+    }
+    let len = out.iter().position(|&b| b == 0)?;
+    if len == 0 || len > sc::SPAWN_MAX_NAME_BYTES
+        || out[..len].iter().any(|b| !(0x20..=0x7e).contains(b))
+        || !veridian_shared::d3_contract::d3_wire_name_ok(out)
+        || words[1..5].iter().any(|&w| w == sc::SPAWN_OP_DONE || w == sc::SPAWN_OP_ERR || is_lapse_word(w))
+    {
+        return None;
+    }
+    // proc_table strips the conventional ELF suffix. Prove its actual
+    // prefixed name is also pull-safe before a child can be started.
+    let mut display = [0u8; 32];
+    display[..4].copy_from_slice(b"tmp:");
+    let row_len = if out[..len].ends_with(b".elf") { len - 4 } else { len };
+    display[4..4 + row_len].copy_from_slice(&out[..row_len]);
+    for bytes in display.chunks_exact(8) {
+        let word = u64::from_le_bytes(bytes.try_into().ok()?);
+        if word == sc::SPAWN_OP_DONE || word == sc::SPAWN_OP_ERR || is_lapse_word(word) {
+            return None;
+        }
+    }
     Some(len)
 }
 
@@ -701,6 +732,18 @@ fn spawn_named(
         Err(code) => return sc::spawn_reply(sc::SPAWN_OP_ERR, code),
     };
 
+    spawn_program(name, name_len, program, args, pool)
+}
+
+/// Shared native loader/pool/rollback leg for pack and tmpfs images.
+fn spawn_program(
+    name: &[u8],
+    name_len: usize,
+    program: &[u8],
+    args: Option<&DdenvArgs>,
+    pool: &mut SpawnPool,
+) -> u64 {
+
     let index = match pool.acquire() {
         Ok(i) => i,
         Err(spawn_pool::PoolRefusal::Exhausted) => {
@@ -789,6 +832,64 @@ fn spawn_named(
     sc::spawn_reply(sc::SPAWN_OP_ACK, pid)
 }
 
+#[repr(align(8))]
+struct RuntimeImage([u8; crate::tmpfs_exec::IMAGE_CAP]);
+static mut RUNTIME_IMAGE: RuntimeImage = RuntimeImage([0; crate::tmpfs_exec::IMAGE_CAP]);
+
+fn spawn_tmpfs_named(name: &[u8], args: Option<&DdenvArgs>, pool: &mut SpawnPool) -> u64 {
+    // Only the single pm door thread owns this aligned snapshot. It
+    // is scrubbed after both successful staging and every refusal.
+    let image = unsafe { &mut (*(&raw mut RUNTIME_IMAGE)).0 };
+    let result = (|| {
+        let mut door = crate::tmpfs_native::NativeDoor::open()?;
+        let len = crate::tmpfs_exec::read(&mut door, name, image)?;
+        let pages = crate::elf_image::validate(&image[..len], spawn_pool::SPAWNED_STAGE_SLOTS - 5)
+            .map_err(|e| match e {
+                crate::elf_image::Error::Malformed => sc::SPAWN_ERR_MALFORMED,
+                crate::elf_image::Error::TooLarge => sc::SPAWN_ERR_PROGRAM_TOO_LARGE,
+            })?;
+        if elf_demand_pages(&image[..len]) != Some(pages) {
+            return Err(sc::SPAWN_ERR_MALFORMED);
+        }
+        let mut display = [0; 32];
+        display[..4].copy_from_slice(b"tmp:");
+        display[4..4 + name.len()].copy_from_slice(name);
+        reap_dead_bands(pool);
+        Ok(spawn_program(&display, 4 + name.len(), &image[..len], args, pool))
+    })();
+    image.fill(0);
+    result.unwrap_or_else(|code| sc::spawn_reply(sc::SPAWN_OP_ERR, code))
+}
+
+fn op_run_tmp(words: &[u64; 8], pool: &mut SpawnPool) -> u64 {
+    let mut name = [0; 32];
+    let Some(len) = decode_tmp_name(words, &mut name) else {
+        return sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_MALFORMED);
+    };
+    if words[5..].iter().any(|&w| w != 0) {
+        return sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_MALFORMED);
+    }
+    spawn_tmpfs_named(&name[..len], None, pool)
+}
+
+fn op_tmpfs_request(out: &RecvOutput, stage: &mut ArgStage, pool: &mut SpawnPool,
+    epoch_ver: u64, sender: u64, bound_name: Option<&'static str>) -> u64 {
+    if pool.tid_is_spawned(sender) || !is_pm_spawn_client(bound_name) {
+        return sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_FORBIDDEN);
+    }
+    if epoch_ver < 4 {
+        return sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_UNSUPPORTED_VERSION);
+    }
+    if out.words[0] == sc::SPAWN_OP_RUN_TMP {
+        if out.length < 8 {
+            return sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_MALFORMED);
+        }
+        op_run_tmp(&out.words, pool)
+    } else {
+        op_runv(out, stage)
+    }
+}
+
 /// The RUN op — decode the name field, then the shared spawn leg
 /// (argv-less: the child's DDENV v3 page keeps the zeroed args
 /// block). Runs entirely inside the door thread, which owns `pool`.
@@ -808,6 +909,7 @@ fn op_run(words: &[u64; 8], pool: &mut SpawnPool) -> u64 {
 /// `ACK | (argc+envc)<<32` or the typed refusal verbatim; every
 /// refusal precedes the arm — never a partial stage.
 fn op_runv(out: &RecvOutput, stage: &mut ArgStage) -> u64 {
+    let tmpfs = out.words[0] == sc::SPAWN_OP_RUN_TMPV;
     // Header shape: complete at SPAWN_RUNV_WORDS, `w[7]` reserved-0.
     if (out.length as usize) < sc::SPAWN_RUNV_WORDS || out.words[7] != 0 {
         return sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_MALFORMED);
@@ -823,12 +925,14 @@ fn op_runv(out: &RecvOutput, stage: &mut ArgStage) -> u64 {
         return sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_MALFORMED);
     }
     let mut name = [0u8; 32];
-    let name_len = match decode_name(&out.words, &mut name) {
+    let name_len = match if tmpfs { decode_tmp_name(&out.words, &mut name) } else { decode_name(&out.words, &mut name) } {
         Some(n) => n,
         None => return sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_MALFORMED),
     };
-    if let Err(code) = program_preflight(&name[..name_len], name_len) {
-        return sc::spawn_reply(sc::SPAWN_OP_ERR, code);
+    if !tmpfs {
+        if let Err(code) = program_preflight(&name[..name_len], name_len) {
+            return sc::spawn_reply(sc::SPAWN_OP_ERR, code);
+        }
     }
     let mut args = DdenvArgs::new();
     args.argc = argc as u32;
@@ -836,6 +940,7 @@ fn op_runv(out: &RecvOutput, stage: &mut ArgStage) -> u64 {
     stage.args = args;
     stage.name = name;
     stage.name_len = name_len;
+    stage.tmpfs = tmpfs;
     stage.next_seq = 0;
     stage.armed = true;
     sc::spawn_reply(sc::SPAWN_OP_ACK, argc + envc)
@@ -891,7 +996,11 @@ fn op_arg(out: &RecvOutput, stage: &mut ArgStage, pool: &mut SpawnPool) -> u64 {
         return sc::spawn_reply(sc::SPAWN_OP_ACK, stage.next_seq as u64);
     }
     // The final entry commits — RUN's leg verbatim on the staged set.
-    let reply = spawn_named(&stage.name[..stage.name_len], stage.name_len, Some(&stage.args), pool);
+    let reply = if stage.tmpfs {
+        spawn_tmpfs_named(&stage.name[..stage.name_len], Some(&stage.args), pool)
+    } else {
+        spawn_named(&stage.name[..stage.name_len], stage.name_len, Some(&stage.args), pool)
+    };
     stage.lapse(); // the stage is consumed — committed or refused
     reply
 }
@@ -1245,6 +1354,10 @@ fn spawn_door_server_entry() -> ! {
                             {
                                 pull.lapse();
                                 sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_FORBIDDEN)
+                            }
+                            sc::SPAWN_OP_RUN_TMP | sc::SPAWN_OP_RUN_TMPV => {
+                                pull.lapse();
+                                op_tmpfs_request(&out, &mut stage, &mut pool, epoch_ver, sender, bound_name)
                             }
                             sc::SPAWN_OP_RUN => {
                                 pull.lapse();

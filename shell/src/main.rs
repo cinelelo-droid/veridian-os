@@ -35,6 +35,7 @@
 
 mod process;
 mod process_native;
+mod programs;
 
 use core::panic::PanicInfo;
 use libveridian::ddenv::DDENV_MAP_VADDR;
@@ -518,6 +519,10 @@ fn pm_err_tag_str(code: u64) -> &'static [u8] {
         sc::SPAWN_ERR_NOT_SPAWNED => b"not-spawned",
         sc::SPAWN_ERR_ALREADY_EXITED => b"already-exited",
         sc::SPAWN_ERR_KILL_FAILED => b"kill-failed",
+        sc::SPAWN_ERR_NOT_EXECUTABLE => b"not-executable",
+        sc::SPAWN_ERR_FS_UNAVAILABLE => b"filesystem-unavailable",
+        sc::SPAWN_ERR_FS_BUSY => b"filesystem-busy",
+        sc::SPAWN_ERR_FS_IO => b"filesystem-io",
         _ => b"err",
     }
 }
@@ -648,7 +653,7 @@ fn cmd_run_mode(con: u64, arg: Option<&str>, mode: process_native::RunMode) {
         return;
     }
     let Some(arg) = arg else {
-        refuse_line(con, "run <name> [args...] - spawn user-<name>.elf through the pm door");
+        refuse_line(con, "run <name|tmp:file> [args...] - spawn a native program through pm");
         return;
     };
     let arg = arg.trim();
@@ -678,7 +683,9 @@ fn cmd_run_mode(con: u64, arg: Option<&str>, mode: process_native::RunMode) {
         refuse_line(con, "run: bad byte");
         return;
     }
-    if name.is_empty() || name.len() > sc::SPAWN_MAX_NAME_BYTES {
+    let tmp_name = name.strip_prefix("tmp:");
+    let wire_name = tmp_name.unwrap_or(name);
+    if wire_name.is_empty() || wire_name.len() > sc::SPAWN_MAX_NAME_BYTES || (!bare && name.len() >= sc::SPAWN_ARG_BYTES) {
         refuse_line(con, "run: name exceeds the 28-byte member bound");
         return;
     }
@@ -755,7 +762,9 @@ fn cmd_run_mode(con: u64, arg: Option<&str>, mode: process_native::RunMode) {
         refuse_line(con, "pm: door absent or epoch busy");
         return;
     };
-    let reply = if bare {
+    let reply = if let Some(file) = tmp_name {
+        programs::run_tmpfs(ep, file, bare, &argv[..argc], &envp[..envc])
+    } else if bare {
         // `run --bare` — the v1 RUN arm: no ARG stage, the child
         // reads the honest argc=0/envc=0 record.
         libveridian::syscalls::spawn_run(ep, name)
@@ -1265,6 +1274,7 @@ fn fs_err_tag(code: u64) -> &'static [u8] {
         11 => b"file-too-large",
         12 => b"io",
         13 => b"permission",
+        14 => b"busy",
         _ => b"err",
     }
 }

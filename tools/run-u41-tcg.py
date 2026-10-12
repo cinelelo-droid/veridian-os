@@ -209,7 +209,7 @@ def diagnose(path):
     return result
 
 
-def main(*, build_image=build, drive=exercise, lane="U41", description=None, validate_image=None):
+def main(*, build_image=build, drive=exercise, lane="U41", description=None, validate_image=None, session_type=Session):
     parser = argparse.ArgumentParser(description=description or __doc__)
     parser.add_argument("--run-root", required=True)
     parser.add_argument("--target-dir", default=os.environ.get("CARGO_TARGET_DIR", str(ROOT / "target")))
@@ -266,7 +266,7 @@ def main(*, build_image=build, drive=exercise, lane="U41", description=None, val
                     if process.poll() is not None or time.monotonic() >= end:
                         raise RuntimeError("QEMU serial socket unavailable; see qemu.stderr.log")
                     time.sleep(0.05)
-            session = Session(sock, process, log)
+            session = session_type(sock, process, log)
             session.expect(b"U3WIRE", 0, args.timeout)
             sock.sendall(b"\n")  # observed console WRITE means the RX service is armed
             session.expect(b"veridian> ", 0, args.timeout)

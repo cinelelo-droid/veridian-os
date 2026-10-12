@@ -95,7 +95,7 @@
 //! (the domain spawn path's own preflight refused), `no-such-pid`
 //! (STATUS on an unregistered pid), `program-too-large` (ELF staging
 //! demand over the declared per-program bound).
-//! Freeze status: frozen at v3, window [1,3] — R0.12 (Phase 40.2,
+//! Freeze status: frozen at v4, window [1,4] — R0.12 (Phase 40.2,
 //! `docs/ring0/ABI-FREEZE-1.0.md` §7; the v2 and v3 amendments append
 //! under the contract's own convention).
 
@@ -126,11 +126,20 @@ pub const SPAWN_OP_RUNV: u64 = 0x7B;
 pub const SPAWN_OP_ARG: u64 = 0x7C;
 
 /// The single version this contract serves — v2 adds KILL/BUDGET,
-/// v3 adds RUNV/ARG; an epoch negotiated below an op's version
+/// v3 adds RUNV/ARG, v4 runtime tmpfs programs; an epoch below an op's version
 /// refuses it `unsupported-version`.
-pub const SPAWN_VERSION: u32 = 3;
+pub const SPAWN_VERSION: u32 = 4;
 pub const SPAWN_VERSION_MIN: u32 = 1;
-pub const SPAWN_VERSION_MAX: u32 = 3;
+pub const SPAWN_VERSION_MAX: u32 = 4;
+
+/// U43 v4: RUN/RUNV header shapes with a flat tmpfs file name.
+/// The same boot-client gate applies. RUN_TMPV defers file resolution
+/// to the final ARG: it executes the then-current granted snapshot.
+/// The provider lease prevents changes during the bounded read; pm
+/// validates the private ELF before any pool/object allocation.
+pub const SPAWN_OP_RUN_TMP: u64 = 0x7D;
+pub const SPAWN_OP_RUN_TMPV: u64 = 0x7E;
+pub const SPAWN_REQUEST_OPS_V4: [u64; 2] = [SPAWN_OP_RUN_TMP, SPAWN_OP_RUN_TMPV];
 
 /// VB1 negotiation — max-of-intersection, the assist/console rule
 /// verbatim. `None` is the empty window: the door replies
@@ -296,6 +305,17 @@ pub const SPAWN_ERR_PROC_TABLE_FULL: u64 = 15;
 /// rebinds a band TCB). The code stays reserved in the closed
 /// alphabet — never emitted, never reissued.
 pub const SPAWN_ERR_STALE_BINDING: u64 = 16;
+
+pub const SPAWN_ERR_NOT_EXECUTABLE: u64 = 17;
+pub const SPAWN_ERR_FS_UNAVAILABLE: u64 = 18;
+pub const SPAWN_ERR_FS_BUSY: u64 = 19;
+pub const SPAWN_ERR_FS_IO: u64 = 20;
+pub const SPAWN_ERR_CODES_V4: [u64; 4] = [
+    SPAWN_ERR_NOT_EXECUTABLE,
+    SPAWN_ERR_FS_UNAVAILABLE,
+    SPAWN_ERR_FS_BUSY,
+    SPAWN_ERR_FS_IO,
+];
 
 /// The service name the door registers under (`registry` OP_REGISTER).
 pub const SPAWN_SERVICE_NAME: &str = "pm";

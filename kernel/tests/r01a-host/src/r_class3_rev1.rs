@@ -234,12 +234,13 @@ mod tests {
             .find("Existing name")
             .or_else(|| body.find("Some(f) => {"))
             .expect("CREATE existing-name arm gone");
-        let tail = &body[trunc..(trunc + 900).min(body.len())];
+        // U43 adds the exec-lease refusal before the unchanged scrub.
+        let tail = &body[trunc..];
         // Re-aim (merge class3-r1-corr): CREATE-existing now scrubs the
         // resident extent before truncating (R-CLASS3-2 closed).
         assert!(
-            tail.contains("arena.release(f)")
-                && tail.contains("files[f].len = 0"),
+            tail.find("arena.release(f)").is_some_and(|erase|
+                tail.find("files[f].len = 0").is_some_and(|truncate| erase < truncate)),
             "CREATE-existing must scrub the live extent before truncating"
         );
     }

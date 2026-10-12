@@ -127,10 +127,12 @@ mod tests {
         for needle in ["`permission`", "`malformed`", "`not-found`", "badge"] {
             assert!(op_doc.contains(needle), "ATTR doc missing `{needle}`");
         }
-        // No op past the new top — the band stays contiguous.
+        // U43's formal additive exec-lease amendment extends the top.
         assert!(
-            !c.contains("0x4C") && !c.contains("0x4D"),
-            "d3_contract.rs minted an op past 0x4B"
+            c.contains("D3_VFS_EXEC_OPEN: u64 = 0x4C")
+                && c.contains("D3_VFS_EXEC_READ: u64 = 0x4D")
+                && !c.contains("0x4E") && !c.contains("0x4F"),
+            "D3 exec lease amendment no longer bounds the op band"
         );
     }
 

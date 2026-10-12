@@ -56,6 +56,7 @@ use veridian_shared::d3_contract::{
     D3_VFS_WRITE, D3_VFS_WRITE_DATA_WORDS,
 };
 use veridian_shared::d3_session::D3SessionTable;
+use veridian_shared::d3_contract::{D3_VFS_EXEC_OPEN, D3_VFS_EXEC_READ, D3_VFS_ERR_BUSY, D3_VFS_ATTR_EXEC};
 use veridian_shared::slot_layout::{
     DOMAIN_SERVICE_REGISTRY_SLOT, DOMAIN_SERVICE_SELF_ENDPOINT_SLOT,
 };
@@ -128,6 +129,7 @@ struct TFd {
     /// Generation snapshot at open — `fd_get` requires it to still
     /// match the slot's live generation (m-U2-2).
     generation: u32,
+    exec_lease: bool,
 }
 
 static mut TFDS: [[Option<TFd>; D3_VFS_MAX_FDS]; D3_VFS_MAX_SESSIONS] =
@@ -221,6 +223,15 @@ fn registry_probe_dead(tid: u64) -> bool {
     ) == 0
 }
 
+fn release_session(sess: &mut D3SessionTable, idx: usize) {
+    if sess.release(idx).is_some() {
+        unsafe {
+            (&mut *(&raw mut TFDS))[idx].fill(None);
+            (&mut *(&raw mut SESS_STAGE))[idx].fill(0);
+        }
+    }
+}
+
 fn serve(door: u64) -> ! {
     let mut out = [0u64; 16];
     let mut w0 = recv_out(door, &mut out, 0);
@@ -271,17 +282,7 @@ fn serve(door: u64) -> ! {
                             if !registry_probe_dead(dead_tid) {
                                 continue;
                             }
-                            if let Some(closed) = sess.release(i) {
-                                let tfds = unsafe { &mut *(&raw mut TFDS) };
-                                for h in 0..D3_VFS_MAX_FDS {
-                                    if closed.fds[h] != 0 {
-                                        tfds[i][h] = None;
-                                    }
-                                }
-                            }
-                            unsafe {
-                                (&mut *(&raw mut SESS_STAGE))[i].fill(0);
-                            }
+                            release_session(sess, i);
                             print("[TMPFS] session reaped tid=");
                             print_hex(dead_tid);
                             print("\n");
@@ -301,20 +302,10 @@ fn serve(door: u64) -> ! {
             D3_OP_CLOSE if out[2] < 1 => short_args(w0),
             D3_OP_CLOSE => {
                 if let Some(idx) = sess.find(tid) {
-                    if let Some(closed) = sess.release(idx) {
-                        let tfds = unsafe { &mut *(&raw mut TFDS) };
-                        for h in 0..D3_VFS_MAX_FDS {
-                            if closed.fds[h] != 0 {
-                                tfds[idx][h] = None;
-                            }
-                        }
-                    }
                     // A-V1-7 (m-U-6 parity with vfs): staged read
                     // bytes die with the epoch — the pull cursor is
                     // dead with the slot, so the stage is cleared.
-                    unsafe {
-                        (&mut *(&raw mut SESS_STAGE))[idx].fill(0);
-                    }
+                    release_session(sess, idx);
                 }
                 D3_OP_ACK
             }
@@ -363,6 +354,7 @@ fn fd_alloc(sess: &mut D3SessionTable, idx: usize, f: usize) -> Result<u64, u64>
                 file: f as u8,
                 cursor: 0,
                 generation,
+                exec_lease: false,
             });
             // Session slots record handle+1 so fd 0 stays a real fd
             // (0 is the table's empty sentinel).
@@ -391,6 +383,16 @@ fn fd_get(sess: &D3SessionTable, idx: usize, fd: u64) -> Option<TFd> {
     } else {
         None
     }
+}
+
+/// Locks are derived from live-generation handles, with no separate
+/// counter to drift on CLOSE or the existing dead-session sweep.
+fn file_exec_locked(f: usize) -> bool {
+    let generation = unsafe { (&*(&raw const FILES))[f].generation };
+    let tfds = unsafe { &*(&raw const TFDS) };
+    tfds.iter().flatten().flatten().any(|tf| {
+        tf.exec_lease && tf.file as usize == f && tf.generation == generation
+    })
 }
 
 fn serve_op(sess: &mut D3SessionTable, idx: usize, op: u64, out: &[u64; 16]) -> u64 {
@@ -422,6 +424,48 @@ fn serve_op(sess: &mut D3SessionTable, idx: usize, op: u64, out: &[u64; 16]) -> 
         D3_VFS_DELETE if out[2] < 5 => short_args(op),
         // tmpfs-exec: `[op, name0..3, set_mask, attrs]` — 7 words.
         D3_VFS_ATTR if out[2] < 7 => short_args(op),
+        D3_VFS_EXEC_OPEN if out[2] < 5 => short_args(op),
+        D3_VFS_EXEC_READ if out[2] < 2 => short_args(op),
+        D3_VFS_EXEC_OPEN => {
+            let name = name_from_words(&out[5..9]);
+            if !d3_wire_name_ok(&name) {
+                return d3_vfs_err(D3_VFS_ERR_MALFORMED);
+            }
+            let Some(f) = file_index(&name[..name_len(&name)]) else {
+                return d3_vfs_err(D3_VFS_ERR_NOT_FOUND);
+            };
+            if unsafe { (&*(&raw const FILES))[f].attrs } & D3_VFS_ATTR_EXEC == 0 {
+                return d3_vfs_err(D3_VFS_ERR_PERMISSION);
+            }
+            match fd_alloc(sess, idx, f) {
+                Ok(fd) => {
+                    unsafe {
+                        (&mut *(&raw mut TFDS))[idx][fd as usize].as_mut().unwrap().exec_lease = true;
+                    }
+                    d3_vfs_val(D3_OP_ACK, fd)
+                }
+                Err(code) => d3_vfs_err(code),
+            }
+        }
+        D3_VFS_EXEC_READ => {
+            let Some(tf) = fd_get(sess, idx, out[5]) else {
+                return d3_vfs_err(D3_VFS_ERR_BAD_HANDLE);
+            };
+            if !tf.exec_lease {
+                return d3_vfs_err(D3_VFS_ERR_PERMISSION);
+            }
+            let len = unsafe { (&*(&raw const FILES))[tf.file as usize].len };
+            if tf.cursor >= len {
+                return D3_OP_DONE;
+            }
+            let n = (len - tf.cursor).min(4) as usize;
+            let mut data = [0u8; 4];
+            if unsafe { &*(&raw const ARENA) }.read(tf.file as usize, tf.cursor as usize, &mut data[..n]) != Ok(n) {
+                return d3_vfs_err(D3_VFS_ERR_IO);
+            }
+            unsafe { (&mut *(&raw mut TFDS))[idx][out[5] as usize].as_mut().unwrap().cursor += n as u64; }
+            d3_vfs_val(D3_OP_CHUNK, u32::from_le_bytes(data) as u64)
+        }
         D3_OP_NEXT => {
             let stages = unsafe { &*(&raw const SESS_STAGE) };
             match sess.pull_next(idx) {
@@ -468,7 +512,6 @@ fn serve_op(sess: &mut D3SessionTable, idx: usize, op: u64, out: &[u64; 16]) -> 
                 err_marker(op, "malformed");
                 return d3_vfs_err(D3_VFS_ERR_MALFORMED);
             }
-            let files = unsafe { &mut *(&raw mut FILES) };
             let f = match file_index(&name[..nlen]) {
                 // Existing name → truncate in place (the amendment's
                 // recorded CREATE semantics).
@@ -479,6 +522,10 @@ fn serve_op(sess: &mut D3SessionTable, idx: usize, op: u64, out: &[u64; 16]) -> 
                 // remanent bytes in the arena row. U42 releases and
                 // scrubs every mapped page before resetting metadata.
                 Some(f) => {
+                    if file_exec_locked(f) {
+                        return d3_vfs_err(D3_VFS_ERR_BUSY);
+                    }
+                    let files = unsafe { &mut *(&raw mut FILES) };
                     let arena = unsafe { &mut *(&raw mut ARENA) };
                     if arena.release(f).is_err() {
                         err_marker(op, "storage-inconsistent");
@@ -503,11 +550,12 @@ fn serve_op(sess: &mut D3SessionTable, idx: usize, op: u64, out: &[u64; 16]) -> 
                 // ordinary slot bound carries (the slot is spent — a
                 // permanently failed re-admission, not a new wire
                 // code: the D3 alphabet is freeze-gated).
-                None => match files
+                None => match unsafe { &*(&raw const FILES) }
                     .iter()
                     .position(|e| !e.used && e.generation != u32::MAX)
                 {
                     Some(f) => {
+                        let files = unsafe { &mut *(&raw mut FILES) };
                         files[f].used = true;
                         files[f].name = name;
                         files[f].name_len = nlen as u8;
@@ -623,6 +671,9 @@ fn serve_op(sess: &mut D3SessionTable, idx: usize, op: u64, out: &[u64; 16]) -> 
                 err_marker(op, "bad-handle");
                 return d3_vfs_err(D3_VFS_ERR_BAD_HANDLE);
             };
+            if file_exec_locked(tf.file as usize) {
+                return d3_vfs_err(D3_VFS_ERR_BUSY);
+            }
             let files = unsafe { &mut *(&raw mut FILES) };
             let file = &mut files[tf.file as usize];
             if tf.cursor > file.len {
@@ -779,6 +830,9 @@ fn serve_op(sess: &mut D3SessionTable, idx: usize, op: u64, out: &[u64; 16]) -> 
             }
             match file_index(&name[..name_len(&name)]) {
                 Some(f) => {
+                    if file_exec_locked(f) {
+                        return d3_vfs_err(D3_VFS_ERR_BUSY);
+                    }
                     let files = unsafe { &mut *(&raw mut FILES) };
                     // class3-corr (F-C3B-2): erase the file's resident
                     // pages before freeing the slot - U42 scrubs each
@@ -832,6 +886,9 @@ fn serve_op(sess: &mut D3SessionTable, idx: usize, op: u64, out: &[u64; 16]) -> 
             }
             match file_index(&name[..name_len(&name)]) {
                 Some(f) => {
+                    if out[9] != 0 && file_exec_locked(f) {
+                        return d3_vfs_err(D3_VFS_ERR_BUSY);
+                    }
                     let files = unsafe { &mut *(&raw mut FILES) };
                     files[f].attrs =
                         (files[f].attrs & !out[9]) | (out[10] & out[9]);

@@ -55,6 +55,9 @@ mod runtime;
 mod spawn_door;
 mod spawn_pool;
 mod tar;
+mod elf_image;
+mod tmpfs_exec;
+mod tmpfs_native;
 
 #[panic_handler]
 fn panic_handler(_info: &PanicInfo) -> ! {

@@ -22,6 +22,7 @@ item = importlib.import_module("check-u41-host").item
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", required=True)
+    parser.add_argument("--emit-only", action="store_true", help="emit the production fixture without compiling")
     args = parser.parse_args()
     output = Path(args.output_dir).resolve()
     output.mkdir(parents=True, exist_ok=True)
@@ -41,8 +42,8 @@ def main():
                                           ("d3_len", inputs[7]), ("slot_layout", inputs[9])])
     tables = provider[provider.index("/// Data arena total"):provider.index("// \u2500\u2500 Bring-up")]
     provider_items = "\n\n".join(item(provider, "fn " + name + "(") for name in
-                                 ["short_args", "name_from_words", "name_len", "file_index",
-                                  "fd_alloc", "fd_get", "serve_op"])
+                                 ["short_args", "release_session", "name_from_words", "name_len", "file_index",
+                                  "fd_alloc", "fd_get", "file_exec_locked", "serve_op"])
     shell_items = "\n\n".join(item(shell, "fn " + name + "(") for name in
                               ["fs_is_err", "fs_open_name", "fs_create", "fs_write_all",
                                "fs_delete", "fs_close_fd", "fs_stat_typed", "fs_copy"])
@@ -63,6 +64,8 @@ def main():
                       (ROOT / inputs[-1]).read_text())
     hashes = {path: hashlib.sha256((ROOT / path).read_bytes()).hexdigest() for path in inputs}
     (output / "source-sha256.json").write_text(json.dumps(hashes, indent=2) + "\n")
+    if args.emit_only:
+        return
     subprocess.run(["rustc", "--edition=2024", "--test", str(driver), "-o", str(output / "native-tests")], check=True)
     subprocess.run([str(output / "native-tests"), "--test-threads=1"], check=True)
 

@@ -313,6 +313,18 @@ pub const D3_VFS_ATTR_EXEC: u64 = 1;
 /// bit lands by amendment, never by silent acceptance).
 pub const D3_VFS_ATTR_KNOWN: u64 = D3_VFS_ATTR_EXEC;
 
+/// U43 additive exec lease: `[op, name0..name3]`. tmpfs atomically
+/// checks ATTR_EXEC and opens a read-only handle; ACK carries fd.
+/// While any such handle owns the file generation, WRITE, truncate,
+/// DELETE and non-query ATTR refuse BUSY. CLOSE/epoch teardown/death
+/// cleanup release the lease. Existing OPEN and read ops keep their wire.
+pub const D3_VFS_EXEC_OPEN: u64 = 0x4C;
+/// `[op, exec_fd]`: advance up to four bytes and reply
+/// `D3_OP_CHUNK | u32_le_data << 32`, zero padded at the final tail.
+/// At EOF reply exact DONE. A normal fd refuses PERMISSION. Payload
+/// bytes are never untagged pull words; binary sentinels stay data.
+pub const D3_VFS_EXEC_READ: u64 = 0x4D;
+
 /// v2 session bound — the per-tid session table on every vfs-band
 /// provider. Chosen against the CDT-arena headroom U.5 proved tight:
 /// covers shell + a spawned program + assistant + one spare.
@@ -425,6 +437,8 @@ pub const D3_VFS_ERR_IO: u64 = 12;
 /// to set file attrs. tmpfs-exec ruling 5: the exec grant is a
 /// boot-class act, not an implication of write authority.
 pub const D3_VFS_ERR_PERMISSION: u64 = 13;
+/// A file mutation refused because an exec read lease owns its content.
+pub const D3_VFS_ERR_BUSY: u64 = 14;
 
 /// A-V1-6 (a-v1-corr): the wire-name bound every name resolver
 /// enforces — a 32-byte name field must be NUL-padded: any nonzero

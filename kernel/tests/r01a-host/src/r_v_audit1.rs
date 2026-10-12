@@ -518,7 +518,7 @@ mod tests {
         );
         assert_eq!(
             tmpfs.matches("!d3_wire_name_ok(&name)").count(),
-            5, /* Re-aim (tmpfs-exec): ATTR arm mounts the name bound */
+            6, /* Re-aim (u43): EXEC_OPEN joins the five existing name gates */
             "tmpfs's wire-name bound sites moved (OPEN/CREATE/STAT/DELETE)"
         );
         let vfs = flat(&read_anchor(VFS_SERVER));
@@ -609,8 +609,8 @@ mod tests {
             1,
             "vfs's teardown stage-clears moved (sweep + CLOSE)"
         );
-        // The tmpfs CLOSE arm itself now carries the fill between the
-        // op tag and the ACK — staged read bytes die with the epoch.
+        // U43 centralizes fd/stage teardown in release_session; both
+        // explicit CLOSE and the confirmed-dead sweep call that helper.
         let close_start = tmpfs.find("D3_OP_CLOSE=>{").expect("tmpfs CLOSE arm moved");
         let close_body = &tmpfs[close_start..];
         let ack_end = close_body
@@ -618,11 +618,12 @@ mod tests {
             .expect("tmpfs CLOSE lost its ACK");
         let close_arm = &close_body[..ack_end];
         assert!(
-            close_arm.contains(stage_fill),
-            "tmpfs CLOSE lost its stage-clear"
+            close_arm.contains("release_session(sess,idx);"),
+            "tmpfs CLOSE lost the common teardown"
         );
         assert!(
-            close_arm.contains("tfds[idx][h]=None;"),
+            tmpfs.contains("ifsess.release(idx).is_some(){unsafe{(&mut*(&rawmutTFDS))[idx].fill(None);")
+                && tmpfs.contains("(&mut*(&rawmutSESS_STAGE))[idx].fill(0);"),
             "tmpfs CLOSE's fd cleanup moved"
         );
     }

@@ -128,9 +128,9 @@ mod tests {
         // U8: the contract serves v2 (KILL/BUDGET amendment);
         // Track-U B1 (SPAWN-RUNV) moves it to v3 — the negotiation
         // window is [1,3].
-        assert_eq!(sc::SPAWN_VERSION, 3); // Re-aim (spawn-runv)
+        assert_eq!(sc::SPAWN_VERSION, 4); // Re-aim (spawn-runv)
         assert_eq!(sc::SPAWN_VERSION_MIN, 1);
-        assert_eq!(sc::SPAWN_VERSION_MAX, 3); // Re-aim (spawn-runv)
+        assert_eq!(sc::SPAWN_VERSION_MAX, 4); // Re-aim (spawn-runv)
     }
 
     // ── pool geometry ────────────────────────────────────────────

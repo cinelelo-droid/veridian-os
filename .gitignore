@@ -4257,3 +4257,6 @@ kernel/logs/w13-virtio-rng/**/target/
 
 # U42 elastic native RAM filesystem evidence.
 !kernel/logs/u42/**/*.log
+
+# U43 native tmpfs program build/host/TCG bound evidence.
+!kernel/logs/u43/**/*.log

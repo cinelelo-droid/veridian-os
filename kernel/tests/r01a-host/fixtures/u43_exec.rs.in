@@ -1,0 +1,297 @@
+// H boundary hooks: direct native provider dispatch; final object
+// allocation, registry transport and scheduler time are not emulated.
+static mut LOADED: Vec<(Vec<u8>, Vec<u8>, Option<DdenvArgs>)> = Vec::new();
+static mut PM_STAGE: ArgStage = ArgStage::new();
+static mut PM_POOL: SpawnPool = SpawnPool::new();
+
+fn exec_reset() -> std::sync::MutexGuard<'static, ()> {
+    let lock = reset();
+    unsafe {
+        LOADED = Vec::new(); PM_STAGE = ArgStage::new(); PM_POOL = SpawnPool::new();
+    }
+    lock
+}
+
+fn granted(name: &str, data: &[u8]) {
+    let fd = create(1, name, data); fs_close_fd(1, fd);
+    let mut words = [0; 8]; words[0] = D3_VFS_ATTR;
+    words[1..5].copy_from_slice(&ServiceName::from_str(name).into_words());
+    words[5] = D3_VFS_ATTR_EXEC; words[6] = D3_VFS_ATTR_EXEC;
+    assert_eq!(call_words(1, &words), d3_vfs_val(D3_OP_ACK, 1));
+}
+
+fn file_request(op: u64, name: &str) -> [u64; 8] {
+    let mut w = [0; 8]; w[0] = op;
+    w[1..5].copy_from_slice(&ServiceName::from_str(name).into_words()); w
+}
+
+fn put16(b: &mut [u8], at: usize, v: u16) { b[at..at+2].copy_from_slice(&v.to_le_bytes()); }
+fn put32(b: &mut [u8], at: usize, v: u32) { b[at..at+4].copy_from_slice(&v.to_le_bytes()); }
+fn put64(b: &mut [u8], at: usize, v: u64) { b[at..at+8].copy_from_slice(&v.to_le_bytes()); }
+fn sample_elf() -> Vec<u8> {
+    let mut b = vec![0; 4099]; b[..7].copy_from_slice(&[0x7f,b'E',b'L',b'F',2,1,1]);
+    put16(&mut b,16,2); put16(&mut b,18,62); put32(&mut b,20,1);
+    put64(&mut b,24,0x400000); put64(&mut b,32,64);
+    put16(&mut b,52,64); put16(&mut b,54,56); put16(&mut b,56,1);
+    put32(&mut b,64,1); put32(&mut b,68,5); put64(&mut b,72,4096);
+    put64(&mut b,80,0x400000); put64(&mut b,96,3); put64(&mut b,104,3); put64(&mut b,112,4096);
+    b[4096..].copy_from_slice(&[0x90,0x90,0xc3]); b
+}
+
+#[derive(Default)]
+struct TestDoor { now: u64, step: u64, fail_op: u64, nth: usize, seen: usize, reply: u64, calls: Vec<[u64;8]> }
+impl tmpfs_exec::Door for TestDoor {
+    fn now_us(&mut self) -> u64 { self.now }
+    fn call(&mut self, w: &[u64;8], timeout: u64) -> u64 {
+        assert!(timeout > 0 && timeout <= 1_000_000);
+        self.calls.push(*w); self.now = self.now.saturating_add(self.step);
+        let reply = unsafe {
+            let sess = &mut *(&raw mut SESS);
+            if w[0] == D3_VFS_HELLO { match sess.bind(4) { Ok(_) => D3_OP_ACK, Err(c) => d3_vfs_err(c) } }
+            else if w[0] == D3_OP_CLOSE {
+                if let Some(i) = sess.find(4) { release_session(sess,i); } D3_OP_ACK
+            } else {
+                let Some(i) = sess.find(4) else { return d3_vfs_err(D3_VFS_ERR_NO_SESSION); };
+                let mut out = [0;16]; out[2] = 8; out[4..12].copy_from_slice(w); serve_op(sess,i,w[0],&out)
+            }
+        };
+        if w[0] == self.fail_op {
+            self.seen += 1; if self.seen == self.nth { return self.reply; }
+        }
+        reply
+    }
+}
+
+mod tmpfs_native {
+    pub struct NativeDoor(super::TestDoor);
+    impl NativeDoor { pub fn open() -> Result<Self,u64> { Ok(Self(super::TestDoor::default())) } }
+    impl crate::tmpfs_exec::Door for NativeDoor {
+        fn now_us(&mut self) -> u64 { crate::tmpfs_exec::Door::now_us(&mut self.0) }
+        fn call(&mut self,w: &[u64;8],t: u64) -> u64 { crate::tmpfs_exec::Door::call(&mut self.0,w,t) }
+    }
+}
+fn reap_dead_bands(_: &mut SpawnPool) {}
+fn program_preflight(_: &[u8], _: usize) -> Result<&'static [u8],u64> { Err(sc::SPAWN_ERR_NO_SUCH_PROGRAM) }
+fn spawn_named(_: &[u8],_: usize,_: Option<&DdenvArgs>,_: &mut SpawnPool) -> u64 { sc::spawn_reply(sc::SPAWN_OP_ERR,sc::SPAWN_ERR_NO_SUCH_PROGRAM) }
+fn spawn_program(name: &[u8],n: usize,image: &[u8],args: Option<&DdenvArgs>,_: &mut SpawnPool) -> u64 {
+    unsafe { (&mut *(&raw mut LOADED)).push((name[..n].to_vec(),image.to_vec(),args.copied())); }
+    sc::spawn_reply(sc::SPAWN_OP_ACK,77)
+}
+fn pm_call(_: u64,w: &[u64;8]) -> u64 {
+    let mut out = RecvOutput::new(); out.length = 8; out.words = *w;
+    unsafe {
+        if w[0] == sc::SPAWN_OP_ARG { op_arg(&out,&mut *(&raw mut PM_STAGE),&mut *(&raw mut PM_POOL)) }
+        else { op_tmpfs_request(&out,&mut *(&raw mut PM_STAGE),&mut *(&raw mut PM_POOL),4,66,Some("shell")) }
+    }
+}
+
+#[test]
+fn u43_real_client_stages_args_env_and_private_snapshot_before_loader() {
+    let _lock = exec_reset(); let b = sample_elf(); granted("app.elf",&b);
+    assert_eq!(programs::run_tmpfs(1,"app.elf",false,&[b"tmp:app.elf",b"7"],&[b"K=V"]),sc::spawn_reply(sc::SPAWN_OP_ACK,77));
+    unsafe {
+        let rows = &*(&raw const LOADED); assert_eq!(rows.len(),1); assert_eq!(rows[0].0,b"tmp:app.elf"); assert_eq!(rows[0].1,b);
+        let a = rows[0].2.unwrap(); assert_eq!(a.arg(0),Some("tmp:app.elf")); assert_eq!(a.arg(1),Some("7")); assert_eq!(a.env(0),Some("K=V"));
+        assert!((&*(&raw const RUNTIME_IMAGE)).0.iter().all(|&b|b==0));
+        assert!(!(&*(&raw const PM_STAGE)).armed);
+    }
+    assert!(!file_exec_locked(0));
+}
+
+#[test]
+fn u43_bare_path_has_no_argument_block() {
+    let _lock = exec_reset(); granted("app",&sample_elf());
+    assert_eq!(programs::run_tmpfs(1,"app",true,&[],&[]),sc::spawn_reply(sc::SPAWN_OP_ACK,77));
+    assert!(unsafe { (&*(&raw const LOADED))[0].2.is_none() });
+}
+
+#[test]
+fn u43_write_does_not_authorize_native_execution() {
+    let _lock = exec_reset(); let fd = create(1,"app",&sample_elf()); fs_close_fd(1,fd);
+    assert_eq!(programs::run_tmpfs(1,"app",false,&[b"tmp:app"],&[]),sc::spawn_reply(sc::SPAWN_OP_ERR,sc::SPAWN_ERR_NOT_EXECUTABLE));
+    assert!(unsafe { (&*(&raw const LOADED)).is_empty() }); assert!(!file_exec_locked(0));
+}
+
+#[test]
+fn u43_missing_file_is_typed_and_never_reaches_loader() {
+    let _lock = exec_reset();
+    assert_eq!(programs::run_tmpfs(1,"missing",true,&[],&[]),sc::spawn_reply(sc::SPAWN_OP_ERR,sc::SPAWN_ERR_NO_SUCH_PROGRAM));
+    assert!(unsafe { (&*(&raw const LOADED)).is_empty() });
+}
+
+#[test]
+fn u43_authority_version_and_short_frame_gates_are_production_code() {
+    let _lock = exec_reset(); let mut pool=SpawnPool::new(); let mut stage=ArgStage::new();
+    let mut out=RecvOutput::new(); out.words=file_request(sc::SPAWN_OP_RUN_TMP,"app"); out.length=8;
+    for class in [None,Some("registry"),Some("tmpfs")] {
+        assert_eq!(op_tmpfs_request(&out,&mut stage,&mut pool,4,66,class),sc::spawn_reply(sc::SPAWN_OP_ERR,sc::SPAWN_ERR_FORBIDDEN));
+    }
+    let i=pool.acquire().unwrap(); pool.record_tid(i,66);
+    assert_eq!(op_tmpfs_request(&out,&mut stage,&mut pool,4,66,Some("shell")),sc::spawn_reply(sc::SPAWN_OP_ERR,sc::SPAWN_ERR_FORBIDDEN));
+    pool.release(i);
+    assert_eq!(op_tmpfs_request(&out,&mut stage,&mut pool,3,66,Some("shell")),sc::spawn_reply(sc::SPAWN_OP_ERR,sc::SPAWN_ERR_UNSUPPORTED_VERSION));
+    out.length=4;
+    assert_eq!(op_tmpfs_request(&out,&mut stage,&mut pool,4,66,Some("shell")),sc::spawn_reply(sc::SPAWN_OP_ERR,sc::SPAWN_ERR_MALFORMED));
+    assert!(unsafe { (&*(&raw const LOADED)).is_empty() });
+}
+
+#[test]
+fn u43_arg_commit_resolves_current_file_and_bad_sequence_lapses_stage() {
+    let _lock = exec_reset(); let mut stage=ArgStage::new(); let mut pool=SpawnPool::new();
+    let mut out=RecvOutput::new(); out.length=8; out.words=file_request(sc::SPAWN_OP_RUN_TMPV,"app"); out.words[5]=1;
+    assert_eq!(op_tmpfs_request(&out,&mut stage,&mut pool,4,66,Some("shell")),sc::spawn_reply(sc::SPAWN_OP_ACK,1));
+    assert!(unsafe { (&*(&raw const LOADED)).is_empty() }); granted("app",&sample_elf());
+    out.words=[0;8]; out.words[0]=sc::SPAWN_OP_ARG; out.words[1]=1;
+    assert_eq!(op_arg(&out,&mut stage,&mut pool),sc::spawn_reply(sc::SPAWN_OP_ERR,sc::SPAWN_ERR_MALFORMED)); assert!(!stage.armed);
+    assert_eq!(programs::run_tmpfs(1,"app",false,&[b"tmp:app"],&[]),sc::spawn_reply(sc::SPAWN_OP_ACK,77));
+}
+
+#[test]
+fn u43_client_rejects_oversized_args_before_arming() {
+    let _lock=exec_reset();
+    assert_eq!(programs::run_tmpfs(1,"app",false,&[&[b'A';32]],&[]),sc::spawn_reply(sc::SPAWN_OP_ERR,sc::SPAWN_ERR_MALFORMED));
+    assert!(!unsafe { (&*(&raw const PM_STAGE)).armed });
+}
+
+#[test]
+fn u43_lease_blocks_all_mutations_and_last_close_restores_them() {
+    let _lock=exec_reset(); granted("app",b"old-content"); let normal=fs_open_name(2,"app").unwrap();
+    let a=call_words(3,&file_request(D3_VFS_EXEC_OPEN,"app"))>>32;
+    let b=call_words(4,&file_request(D3_VFS_EXEC_OPEN,"app"))>>32;
+    assert_eq!(fs_write_all(2,normal,b"x"),Err(d3_vfs_err(D3_VFS_ERR_BUSY)));
+    assert_eq!(fs_create(1,"app"),Err(d3_vfs_err(D3_VFS_ERR_BUSY)));
+    assert_eq!(fs_delete(1,"app"),Err(d3_vfs_err(D3_VFS_ERR_BUSY)));
+    let mut attr=file_request(D3_VFS_ATTR,"app"); attr[5]=1;
+    assert_eq!(call_words(1,&attr),d3_vfs_err(D3_VFS_ERR_BUSY)); attr[5]=0;
+    assert_eq!(call_words(1,&attr),d3_vfs_val(D3_OP_ACK,1));
+    fs_close_fd(3,a); assert!(file_exec_locked(0)); fs_close_fd(4,b); assert!(!file_exec_locked(0));
+    assert_eq!(fs_write_all(2,normal,b"x"),Ok(1)); fs_close_fd(2,normal);
+    assert_eq!(read_file(1,"app"),b"xld-content");
+}
+
+#[test]
+fn u43_normal_open_cannot_read_tagged_exec_bytes_or_pin_mutations() {
+    let _lock=exec_reset(); granted("app",b"content"); let fd=fs_open_name(1,"app").unwrap();
+    assert_eq!(call_words(1,&[D3_VFS_EXEC_READ,fd,0,0,0,0,0,0]),d3_vfs_err(D3_VFS_ERR_PERMISSION));
+    assert!(!file_exec_locked(0)); fs_delete(2,"app").unwrap();
+    assert_eq!(call_words(1,&[D3_VFS_EXEC_READ,fd,0,0,0,0,0,0]),d3_vfs_err(D3_VFS_ERR_BAD_HANDLE));
+}
+
+#[test]
+fn u43_session_release_frees_leases_and_stale_fd_does_not_lock_reused_slot() {
+    let _lock=exec_reset(); granted("app",b"old");
+    call_words(3,&file_request(D3_VFS_EXEC_OPEN,"app")); assert!(file_exec_locked(0));
+    unsafe { release_session(&mut *(&raw mut SESS),2); }
+    assert!(!file_exec_locked(0)); fs_delete(1,"app").unwrap(); granted("new",b"new");
+    assert!(!file_exec_locked(0)); assert!(unsafe { (&*(&raw const TFDS))[2].iter().all(Option::is_none) });
+}
+
+#[test]
+fn u43_tagged_binary_read_preserves_every_old_sentinel_and_partial_tail() {
+    let _lock=exec_reset(); let mut bytes=Vec::new();
+    for w in [D3_OP_DONE,D3_OP_ERR,0,u64::MAX,u64::MAX-1,0xFFFF_FFFF_0000_0037] { bytes.extend_from_slice(&w.to_le_bytes()); }
+    bytes.extend_from_slice(b"end"); granted("blob",&bytes);
+    let mut image=vec![0xAA;tmpfs_exec::IMAGE_CAP]; let mut door=TestDoor::default();
+    assert_eq!(tmpfs_exec::read(&mut door,b"blob",&mut image),Ok(bytes.len()));
+    assert_eq!(&image[..bytes.len()],bytes); assert!(image[bytes.len()..].iter().all(|&b|b==0)); assert!(!file_exec_locked(0));
+}
+
+#[test]
+fn u43_whole_arena_binary_read_is_bounded_and_complete() {
+    let _lock=exec_reset(); let bytes:Vec<u8>=(0..65536).map(|i|(i*73)as u8).collect(); granted("blob",&bytes);
+    let mut image=vec![0;65536]; let mut door=TestDoor{step:100,..Default::default()};
+    assert_eq!(tmpfs_exec::read(&mut door,b"blob",&mut image),Ok(65536)); assert_eq!(image,bytes);
+    assert_eq!(door.calls.iter().filter(|w|w[0]==D3_VFS_EXEC_READ).count(),16385);
+}
+
+#[test]
+fn u43_ambiguous_read_aborts_without_retry_scrubs_and_releases() {
+    let _lock=exec_reset(); granted("blob",&sample_elf()); let mut image=vec![0xAA;65536];
+    let mut door=TestDoor{fail_op:D3_VFS_EXEC_READ,nth:2,reply:u64::MAX,..Default::default()};
+    assert_eq!(tmpfs_exec::read(&mut door,b"blob",&mut image),Err(sc::SPAWN_ERR_FS_IO));
+    assert_eq!(door.seen,2); assert!(image.iter().all(|&b|b==0)); assert!(!file_exec_locked(0));
+    assert_eq!(fs_create(1,"blob").map(|_|()),Ok(()));
+}
+
+#[test]
+fn u43_nonzero_tail_padding_and_overdelivery_are_wire_faults() {
+    let _lock=exec_reset(); granted("blob",b"abc");
+    for (nth,reply) in [(1,d3_vfs_val(D3_OP_CHUNK,0xFF636261)),(2,d3_vfs_val(D3_OP_CHUNK,0))] {
+        let mut door=TestDoor{fail_op:D3_VFS_EXEC_READ,nth,reply,..Default::default()}; let mut image=vec![0xAA;65536];
+        assert_eq!(tmpfs_exec::read(&mut door,b"blob",&mut image),Err(sc::SPAWN_ERR_FS_IO)); assert!(image.iter().all(|&b|b==0)); assert!(!file_exec_locked(0));
+    }
+}
+
+#[test]
+fn u43_total_read_deadline_and_cleanup_ack_loss_refuse_cleanly() {
+    let _lock=exec_reset(); granted("blob",&sample_elf());
+    for mut door in [TestDoor{step:5_000_000,..Default::default()},TestDoor{fail_op:D3_VFS_CLOSE,nth:1,reply:u64::MAX,..Default::default()}] {
+        let mut image=vec![0xAA;65536]; assert_eq!(tmpfs_exec::read(&mut door,b"blob",&mut image),Err(sc::SPAWN_ERR_FS_IO));
+        assert!(image.iter().all(|&b|b==0)); assert!(!file_exec_locked(0)); assert!(door.calls.len()<1100);
+    }
+}
+
+#[test]
+fn u43_invalid_elf_and_page_budget_refuse_before_loader_and_scrub() {
+    let _lock=exec_reset();
+    for (mut b,expected) in [(b"not ELF".to_vec(),sc::SPAWN_ERR_MALFORMED),(sample_elf(),sc::SPAWN_ERR_PROGRAM_TOO_LARGE)] {
+        if b.len()>100 { put64(&mut b,104,25*4096); }
+        granted("app",&b);
+        assert_eq!(programs::run_tmpfs(1,"app",true,&[],&[]),sc::spawn_reply(sc::SPAWN_OP_ERR,expected));
+        assert!(unsafe { (&*(&raw const LOADED)).is_empty() }); assert!(unsafe { (&*(&raw const RUNTIME_IMAGE)).0.iter().all(|&b|b==0) });
+        fs_delete(1,"app").unwrap();
+    }
+}
+
+#[test]
+fn u43_strict_elf_preflight_rejects_header_geometry_and_bad_entry() {
+    let _lock=exec_reset(); let b=sample_elf(); assert_eq!(elf_image::validate(&b,24),Ok(1));
+    for (at,value,width) in [(4,1,1),(5,2,1),(16,3,2),(18,3,2),(20,2,4),(24,0x400003,8),(32,u64::MAX,8),(32,65,8),(52,63,2),(54,55,2),(56,0,2),(56,17,2),(64,2,4),(64,3,4),(68,7,4),(68,4,4),(96,4,8),(104,u64::MAX,8),(112,3,8)] {
+        let mut bad=b.clone(); bad[at..at+width].copy_from_slice(&value.to_le_bytes()[..width]);
+        assert!(elf_image::validate(&bad,24).is_err(),"accepted mutation {at}/{value}/{width}");
+    }
+}
+
+#[test]
+fn u43_strict_elf_preflight_rejects_reserved_and_overlapping_pages() {
+    let _lock=exec_reset();
+    for va in [0,ddenv::DDENV_MAP_VADDR,0x7FFF_FFFF_0000-4096,0x7FFF_FF00_0000,0x8000_0000_0000,u64::MAX-1] {
+        let mut b=sample_elf(); put64(&mut b,80,va); put64(&mut b,24,va); assert!(elf_image::validate(&b,24).is_err(),"accepted {va:x}");
+    }
+    let mut b=sample_elf(); put16(&mut b,56,2); let ph=b[64..120].to_vec(); b[120..176].copy_from_slice(&ph);
+    assert_eq!(elf_image::validate(&b,24),Err(elf_image::Error::Malformed));
+}
+
+#[test]
+fn u43_static_zero_fill_and_exact_page_budget_are_accepted() {
+    let _lock=exec_reset(); let mut b=sample_elf(); put64(&mut b,104,24*4096);
+    assert_eq!(elf_image::validate(&b,24),Ok(24)); put64(&mut b,104,24*4096+1);
+    assert_eq!(elf_image::validate(&b,24),Err(elf_image::Error::TooLarge));
+}
+
+#[test]
+fn u43_version_four_preserves_old_negotiated_windows() {
+    assert_eq!(sc::spawn_negotiate_version(1,4),Some(4)); assert_eq!(sc::spawn_negotiate_version(1,3),Some(3));
+    assert_eq!(sc::spawn_negotiate_version(3,3),Some(3)); assert_eq!(sc::spawn_negotiate_version(5,9),None);
+    assert_eq!(sc::SPAWN_REQUEST_OPS_V1,[0x70,0x71,0x72,0x73,0x74,0x75]); assert_eq!(sc::SPAWN_REQUEST_OPS_V3,[0x7B,0x7C]);
+}
+
+#[test]
+fn u43_prefixed_proc_row_sentinels_and_dirty_names_refuse_before_loading() {
+    let _lock=exec_reset();
+    for name in ["abcdx","abcdw","abcdx.elf","bad/name","tmp:other",".."] {
+        let words=file_request(sc::SPAWN_OP_RUN_TMP,name); let mut out=[0;32];
+        assert_eq!(decode_tmp_name(&words,&mut out),None,"accepted {name}");
+    }
+    let mut words=file_request(sc::SPAWN_OP_RUN_TMP,"safe"); words[2]=1;
+    assert_eq!(decode_tmp_name(&words,&mut [0;32]),None);
+    assert!(unsafe { (&*(&raw const LOADED)).is_empty() });
+}
+
+#[test]
+fn u43_granted_empty_image_is_malformed_and_releases_the_lease() {
+    let _lock=exec_reset(); granted("empty",b"");
+    assert_eq!(programs::run_tmpfs(1,"empty",true,&[],&[]),sc::spawn_reply(sc::SPAWN_OP_ERR,sc::SPAWN_ERR_MALFORMED));
+    assert!(!file_exec_locked(0)); assert!(unsafe { (&*(&raw const LOADED)).is_empty() });
+    assert!(unsafe { (&*(&raw const RUNTIME_IMAGE)).0.iter().all(|&b|b==0) });
+}

@@ -930,6 +930,8 @@ D3_VFS_READ_BULK: u64 = 0x4A
 D3_VFS_ATTR: u64 = 0x4B
 D3_VFS_ATTR_EXEC: u64 = 1
 D3_VFS_ATTR_KNOWN: u64 = D3_VFS_ATTR_EXEC
+D3_VFS_EXEC_OPEN: u64 = 0x4C
+D3_VFS_EXEC_READ: u64 = 0x4D
 D3_VFS_MAX_SESSIONS: usize = 4
 D3_VFS_MAX_FDS: usize = 8
 D3_VFS_SESS_STAGE: usize = 512
@@ -957,6 +959,7 @@ D3_VFS_ERR_TOO_MANY_FDS: u64 = 10
 D3_VFS_ERR_FILE_TOO_LARGE: u64 = 11
 D3_VFS_ERR_IO: u64 = 12
 D3_VFS_ERR_PERMISSION: u64 = 13
+D3_VFS_ERR_BUSY: u64 = 14
 
 [types shared/src/d3_contract.rs]
 
@@ -1019,9 +1022,12 @@ SPAWN_OP_KILL: u64 = 0x79
 SPAWN_OP_BUDGET: u64 = 0x7A
 SPAWN_OP_RUNV: u64 = 0x7B
 SPAWN_OP_ARG: u64 = 0x7C
-SPAWN_VERSION: u32 = 3
+SPAWN_VERSION: u32 = 4
 SPAWN_VERSION_MIN: u32 = 1
-SPAWN_VERSION_MAX: u32 = 3
+SPAWN_VERSION_MAX: u32 = 4
+SPAWN_OP_RUN_TMP: u64 = 0x7D
+SPAWN_OP_RUN_TMPV: u64 = 0x7E
+SPAWN_REQUEST_OPS_V4: [u64; 2] = [SPAWN_OP_RUN_TMP, SPAWN_OP_RUN_TMPV]
 SPAWN_REQUEST_WORDS: usize = 8
 SPAWN_NAME_WORDS: usize = 4
 SPAWN_MAX_NAME_BYTES: usize = 28
@@ -1052,6 +1058,11 @@ SPAWN_ERR_KILL_FAILED: u64 = 13
 SPAWN_ERR_FORBIDDEN: u64 = 14
 SPAWN_ERR_PROC_TABLE_FULL: u64 = 15
 SPAWN_ERR_STALE_BINDING: u64 = 16
+SPAWN_ERR_NOT_EXECUTABLE: u64 = 17
+SPAWN_ERR_FS_UNAVAILABLE: u64 = 18
+SPAWN_ERR_FS_BUSY: u64 = 19
+SPAWN_ERR_FS_IO: u64 = 20
+SPAWN_ERR_CODES_V4: [u64; 4] = [ SPAWN_ERR_NOT_EXECUTABLE, SPAWN_ERR_FS_UNAVAILABLE, SPAWN_ERR_FS_BUSY, SPAWN_ERR_FS_IO, ]
 SPAWN_SERVICE_NAME: &str = "pm"
 SPAWN_REQUEST_OPS_V1: [u64; 6] = [ SPAWN_OP_HELLO, SPAWN_OP_RUN, SPAWN_OP_LIST, SPAWN_OP_STATUS, SPAWN_OP_NEXT, SPAWN_OP_CLOSE, ]
 SPAWN_REPLY_OPS_V1: [u64; 3] = [SPAWN_OP_ACK, SPAWN_OP_ERR, SPAWN_OP_DONE]
@@ -1756,6 +1767,7 @@ corr-w25-ipc-pairing (corr leg -- F-ITA-REV-1 + F-IT-REV-{1,2,4}, the rev-audit-
 corr-w25-shared (corr leg -- F-SHR-3 per-session staged-pull bound, heal landed via PR #889; docs/tracku/CORR_W25_SHARED.md) | corr/w25-shared | shared/src/d3_session.rs -- D3Session gains field pull_stage: u64 (init D3_BULK_MAX as u64); arm_pull clamps len.min(s.pull_stage) so a per-session staged bound caps the pull cursor instead of every armed pull defaulting to the global bulk max (F-SHR-3 over-serve heal). docs/ring0/ABI-FREEZE-1.0.md -- this sec.13 record row; conformance/abi-freeze-1.0.manifest.txt -- regenerated via the gated --amend path under this row (integrator bake: the heal landed without its freeze bookkeeping). No new syscall, no row move, no register-map or feature-matrix change | sec.8 additive contract-internal struct-field amendment -- one u64 field adjoined to the frozen D3Session struct: the wire ops are unchanged (same D3_VFS alphabet, same success/refusal shapes); the new bound tightens an existing internal cursor -- honest additive drift, now named + rebaked
 corr-e2e-svc3 (corr leg -- F-E2E-SVC-3 post-claim IRQ4 never delivers; docs/tracku/CORR_E2E_SVC3.md) | corr/e2e-svc3 | kernel/src/syscall/mod.rs -- body SYS_IRQ_CONTROL + body SYS_INTERRUPT_BIND + body SYS_INTERRUPT_MSI_BIND sha256 drift (dispatch body sha256 drift only): the SYS_IRQ_CONTROL slice carries reap_dead_bound_interrupts's cap_still_live consult, which resolves through CapabilitySpace::cap_usable -- whose object leg now reads cap_names_live_object(cap) instead of slot_matches_handle(cap.cap_type, cap.object_handle()) (the registry-slot matcher's None arm refused every non-registry CapType, so the minted CapType::Interrupt IrqHandler was born dead to the dead-binding reap and the first post-bind SYS_CNODE_REVOKE masked IRQ4 forever); the SYS_INTERRUPT_BIND + SYS_INTERRUPT_MSI_BIND body drift is the inherited F-E2E-SVC-2 heal landed unbaked at PR #895 (the IOAPIC-mask legs consult abi::irq_line_still_bound before masking so a shared line under a surviving co-binding is not left armed-but-never-firing). kernel/src/syscall/abi.rs -- fn irq_line_still_bound(irq: u16) -> bool adjoined (the F-E2E-SVC-2 consult; record-baked here, inherited unbaked at the merge). kernel/src/cap/space.rs -- the re-pointed cap_usable leg + its provenance comment (kernel-internal, unwatched). init/src/loader.rs -- shell stage_span 1340..1434 -> 1340..1435 (kernel-internal, unwatched). tools/run-userland-tcg.sh -- nxt helper restored + w verdict counter seeded (non-watched). docs/ring0/ABI-FREEZE-1.0.md -- this sec.13 record row; conformance/abi-freeze-1.0.manifest.txt -- regenerated via the gated --amend path under this row. docs/tracku/{CORR_E2E_SVC3,E2E_USERLAND_SERVICES}.md + docs/tracku/AUDIT_FINDINGS.md + kernel/logs/corr-e2e-svc3/ + kernel/logs/solo-integration/corr-e2e-svc3.cmd.txt + kernel/tests/r01a-host/src/r_corr_e2e_svc3.rs + lib.rs/TRACK-U/.gitignore admits (non-watched). No new syscall, no row move, no register-map or feature-matrix change | sec.8 record-class -- every served row's wire shape unchanged (same args, same success/refusal shapes and error alphabet on all doors); the change re-points a kernel-internal liveness predicate the door consults -- no wire-contract drift
 merge-e2e-shell-lifecycle (integrator leg -- F-E2E-SH-2 heal landed via PR #896; docs/tracku/E2E_SHELL_LIFECYCLE.md) | merge/e2e-shell-lifecycle | kernel/src/syscall/mod.rs -- body SYS_PRINT sha256 drift (dispatch body sha256 drift only): the SYS_PRINT arm now writes through the unheld print_domain path so domain-origin prints stay live while the console holds the COM1 claim (F-E2E-SH-2 -- the n-U-2 UART-claim divert muted all SYS_PRINT for the whole interactive session; kernel-origin prints still held). Wire contract unchanged -- same args (RDI=str_ptr, RSI=len<=4096), same success word 0, same refusal alphabet; only the arm body's write leg moved. kernel/src/serial.rs (print_domain/print_domain_byte) is kernel-internal, unwatched | sec.8 record-class -- domain-print routing hardening: the door's wire contract is unchanged; the drift is the one body text + this row and the manifest rebake
+U43 tmpfs native execution | feat/u43-tmpfs-programs | Additive contract amendment: shared/src/d3_contract.rs constants D3_VFS_EXEC_OPEN, D3_VFS_EXEC_READ, D3_VFS_ERR_BUSY; shared/src/spawn_contract.rs constants SPAWN_VERSION, SPAWN_VERSION_MAX, SPAWN_OP_RUN_TMP, SPAWN_OP_RUN_TMPV, SPAWN_REQUEST_OPS_V4, SPAWN_ERR_NOT_EXECUTABLE, SPAWN_ERR_FS_UNAVAILABLE, SPAWN_ERR_FS_BUSY, SPAWN_ERR_FS_IO, SPAWN_ERR_CODES_V4. docs/ring0/decisions/ADR-0015-TMPFS-NATIVE-EXEC.md records the grant, lease, binary transport and preflight bounds. No syscall/struct/feature drift; existing v1-v3 values/shapes preserved.
 
 [decisions docs/ring0/decisions]
 A-23-1-CNODE-REVOKE-DEEP-CDT.md sha256:c45bf9603c277d0e
@@ -1801,3 +1813,4 @@ ADR-0011-device-claim-and-authority.md sha256:8b0b0d97c5d9d061
 ADR-0012-ABI-FREEZE-WATCH-EXTENSION.md sha256:bc378224c04a36e5
 ADR-0013-EXIT-STATUS-CHANNEL.md sha256:631a63f2aec15128
 ADR-0014-D3-PULL-STAGE-FIELD.md sha256:2b91ae7ffcdef9f9
+ADR-0015-TMPFS-NATIVE-EXEC.md sha256:611f29720e8d6594

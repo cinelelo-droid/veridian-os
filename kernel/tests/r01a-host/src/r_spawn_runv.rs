@@ -65,9 +65,9 @@ mod tests {
             assert!(!sc::SPAWN_REQUEST_OPS_V1.contains(&op));
         }
         // The contract serves v3; the window floor stays 1.
-        assert_eq!(sc::SPAWN_VERSION, 3);
+        assert_eq!(sc::SPAWN_VERSION, 4);
         assert_eq!(sc::SPAWN_VERSION_MIN, 1);
-        assert_eq!(sc::SPAWN_VERSION_MAX, 3);
+        assert_eq!(sc::SPAWN_VERSION_MAX, 4);
         assert_eq!(sc::spawn_negotiate_version(1, 3), Some(3));
         assert_eq!(sc::spawn_negotiate_version(2, 2), Some(2));
         // The hard caps are named and bounded by the wire budget.

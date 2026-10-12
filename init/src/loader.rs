@@ -3643,10 +3643,10 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         tcb_slot: 936,
         anchor_base: 943,
         // Re-aim (u41): measured agent.ld release ELF: 91 PT_LOAD
-        // pages + 4 stack + 1 DDENV = 96; next floor stays 1500.
+        // U43 reserves 100 slots including native process/program growth; next floor stays 1500.
         stage_span: SlotSpan {
             base: 1340,
-            limit: 1436,
+            limit: 1440,
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,

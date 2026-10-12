@@ -616,7 +616,7 @@ mod tests {
         );
         assert_eq!(
             count(&flat(&read_anchor(TMPFS)), "if!d3_wire_name_ok(&name){"),
-            5, /* Re-aim (tmpfs-exec): ATTR arm mounts the name bound */
+            6, /* Re-aim (u43): EXEC_OPEN joins the five existing name gates */
             "tmpfs lost a d3_wire_name_ok gate"
         );
         // F-D3-A-5 class: the stage bound is inside the table.
@@ -806,11 +806,11 @@ mod tests {
             mark < add,
             "fd_alloc reordered — the mark-before-add precondition may be closed"
         );
-        // The position-based clear: `closed.fds[h] != 0` gates
-        // `tfds[idx][h] = None` — relies on the twin-first-free
-        // invariant, never reads the token value.
+        // U43 replaces positional teardown with a complete row clear
+        // in the shared explicit-CLOSE/confirmed-dead-sweep helper.
         assert!(
-            tmp.contains("forhin0..D3_VFS_MAX_FDS{ifclosed.fds[h]!=0{tfds[idx][h]=None;}}"),
+            tmp.contains("ifsess.release(idx).is_some(){unsafe{(&mut*(&rawmutTFDS))[idx].fill(None);")
+                && tmp.contains("release_session(sess,idx);"),
             "tmpfs OP_CLOSE fd clear moved"
         );
         // Re-aim (corr-probe-death-siblings): the reaper all-clear
