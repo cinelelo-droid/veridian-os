@@ -196,3 +196,19 @@ elf = "user-echo.elf"
 package = "echo"
 run = "echo"
 note = "user-elf-args — first Track-U argv/envp consumer: reads the pack-delivered DdenvArgs, prints argv[0]/argc/envp, exits argc"
+
+[[member]]
+name = "cat"
+kind = "program"
+elf = "user-cat.elf"
+package = "cat"
+run = "cat"
+note = "u45 native binary file-to-console stream; input epoch remains owned by shell"
+
+[[member]]
+name = "cksum"
+kind = "program"
+elf = "user-cksum.elf"
+package = "cksum"
+run = "cksum"
+note = "u45 native single-file POSIX CRC and byte count through the console service"

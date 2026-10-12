@@ -20,6 +20,7 @@ item = importlib.import_module("check-u41-host").item
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", required=True)
+    parser.add_argument("--emit-only", action="store_true")
     parser.add_argument("--elf", required=True, help="built, unmodified user-bye ELF")
     args = parser.parse_args()
     output = Path(args.output_dir).resolve()
@@ -52,6 +53,8 @@ def main():
     (output / "source-sha256.json").write_text(json.dumps(hashes, indent=2) + "\n")
     (output / "elf-receipt.json").write_text(json.dumps({"path": str(elf), "bytes": elf.stat().st_size,
         "sha256": hashlib.sha256(elf.read_bytes()).hexdigest()}, indent=2) + "\n")
+    if args.emit_only:
+        return
     subprocess.run(["rustc", "--edition=2024", "--test", str(driver), "-o", str(output / "native-tests"),
                     "--extern", f"veridian_vfs_proto={output / 'libveridian_vfs_proto.rlib'}"], check=True)
     subprocess.run([str(output / "native-tests"), "--test-threads=1"], check=True)

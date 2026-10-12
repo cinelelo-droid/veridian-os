@@ -17,6 +17,8 @@ what it is and who it's for.
   uptime, with the implementation's measured validation boundary.
 - [tracku/U44_BINARY_INSTALL.md](tracku/U44_BINARY_INSTALL.md) - native binary
   transfer, exclusive creation and explicit RAM installation.
+- [tracku/U45_NATIVE_PROGRAM_IO.md](tracku/U45_NATIVE_PROGRAM_IO.md) - native
+  terminal output, bounded file-stream SDK and cat/cksum programs.
 - [tracku/U43_TMPFS_PROGRAMS.md](tracku/U43_TMPFS_PROGRAMS.md) - native
   ELF execution from RAM with explicit permission and stable binary reads.
 - [tracku/U42_ELASTIC_TMPFS.md](tracku/U42_ELASTIC_TMPFS.md) - native

@@ -204,7 +204,7 @@ mod tests {
             // + the two classifiers re-flattened to the canonical
             // floor (F-SHARED-1-1).
             // Re-aim (a-vfs2-corr): d3_len.rs module landed.
-            (URT_LIB, 1319), /* Re-aim (sweep-w16-census): userland_rt lib.rs recount -> 1_319 at sweep tip */
+            (URT_LIB, 1322), /* Re-aim (u45): three native module exports; historical report unchanged. */
             // Re-aim (userland-rt-r1): +75 — register_service_scoped/boot_class + DoorHello::Rebound + call-trampoline alignment + A-AURT-5/6/11 (F-AURT-1/3/4 + nits) // Re-aim (door-3): +5 — spawn_pull_word exact-word classifier + doc // Re-aim (door-contract): +244 door server helpers (door_request/door_revoke_deposits/probe legs/DoorEpoch/DoorPull) // Re-aim (spawn-runv): +20 ddenv_args typed reader // Re-aim (pm-wait): +104 — SpawnWait + spawn_wait bounded STATUS readback
             // Re-aim (g22): the script arm + census rows landed (+193).
             // Re-aim (g20): the 'seq walk's repair arm + the

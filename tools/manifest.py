@@ -56,6 +56,8 @@ EXPECTED = {
     "fsprobe": "program",
     "pmprobe": "program",
     "echo": "program",
+    "cat": "program",
+    "cksum": "program",
 }
 
 

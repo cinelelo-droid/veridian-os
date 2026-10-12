@@ -367,7 +367,7 @@ mod tests {
             );
         }
         assert!(
-            ad2.contains("(\"userland_rt/src/lib.rs\", 1319)") /* Re-aim (sweep-w16-census): door2 ulrt cell -> 1319 at sweep tip */
+            ad2.contains("(\"userland_rt/src/lib.rs\", 1322)") /* Re-aim (u45): matching door2 native module-export census. */
         );
         assert!(ad2.contains("(\"shell/src/main.rs\", 17230 /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */"));
 

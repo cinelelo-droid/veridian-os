@@ -148,6 +148,16 @@ pub const CONSOLE_OP_BYTE: u64 = 0x67;
 /// Reply only: READ's none — the RX ring was empty.
 pub const CONSOLE_OP_NONE: u64 = 0x68;
 
+/// U45 stateless output: `[op, byte_len, data0..data5]`, 1..48 bytes.
+/// Any holder of this service endpoint may write without HELLO, including
+/// while another caller owns the input epoch. ACK carries written bytes.
+/// It never binds/closes an epoch, drains RX, or consumes input. A short
+/// declared payload is MALFORMED before UART access; TX faults may leave
+/// an emitted prefix. Clients must not retry an ambiguous append.
+pub const CONSOLE_OP_OUTPUT: u64 = 0x69;
+/// Additive requests beside the byte-stable original v1 request list.
+pub const CONSOLE_REQUEST_OPS_EXT: [u64; 1] = [CONSOLE_OP_OUTPUT];
+
 /// Every request-side op, in wire order.
 pub const CONSOLE_REQUEST_OPS_V1: [u64; 5] = [
     CONSOLE_OP_HELLO,
@@ -210,7 +220,7 @@ pub const fn console_reply_split(word: u64) -> (u64, u32) {
 /// Is `w[0]` a legal request op?
 #[inline]
 pub fn console_op_known(op: u64) -> bool {
-    CONSOLE_REQUEST_OPS_V1.contains(&op)
+    CONSOLE_REQUEST_OPS_V1.contains(&op) || CONSOLE_REQUEST_OPS_EXT.contains(&op)
 }
 
 /// Version negotiation, VB1's rule: the greatest version inside both
@@ -265,6 +275,7 @@ pub const fn console_err_name(code: u32) -> &'static str {
 /// Human-name for an op value.
 pub const fn console_op_name(op: u64) -> &'static str {
     match op {
+        CONSOLE_OP_OUTPUT => "OUTPUT",
         CONSOLE_OP_HELLO => "HELLO",
         CONSOLE_OP_WRITE => "WRITE",
         CONSOLE_OP_READ => "READ",

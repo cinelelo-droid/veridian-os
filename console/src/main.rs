@@ -347,6 +347,23 @@ fn dispatch(
         }
     }
     match w[0] {
+        cc::CONSOLE_OP_OUTPUT => {
+            let len = w[1];
+            if len == 0 || len > cc::CONSOLE_CHUNK_BYTES as u64
+                || out[2] < 2 + len.div_ceil(8)
+            {
+                return cc::console_reply(cc::CONSOLE_OP_ERR, cc::CONSOLE_ERR_MALFORMED);
+            }
+            // The input owner and RX state are untouched. Decode explicit
+            // little-endian bytes without sharing the legacy epoch write.
+            for i in 0..len as usize {
+                let byte = (w[2 + i / 8] >> (8 * (i % 8))) as u8;
+                if !uart_write_byte(byte) {
+                    return cc::console_reply(cc::CONSOLE_OP_ERR, cc::CONSOLE_ERR_FAULT);
+                }
+            }
+            cc::console_reply(cc::CONSOLE_OP_ACK, len as u32)
+        }
         cc::CONSOLE_OP_HELLO => {
             // w[1] = ver_min | ver_max<<32 — stray bits are shape
             // errors; an empty window is NOT a shape error, it is a

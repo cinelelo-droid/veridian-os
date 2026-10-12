@@ -308,7 +308,7 @@ mod tests {
             ), /* Re-aim (merge-w2-sharedframe-d1+sregs): 1838 + 59 sregs/sharedframe wrappers */
             /* Re-aim (merge-w2-vcpu-sregs-72): +59 SYS_VCPU_SREGS wrappers */ /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */
             /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
-            ("userland_rt/src/lib.rs", 1319), /* Re-aim (sweep-w16-census): userland_rt lib.rs recount -> 1_319 at sweep tip */
+            ("userland_rt/src/lib.rs", 1322), /* Re-aim (u45): three native stream/app module exports. */
             // Re-aim (userland-rt-r1): +75 — F-AURT-1/3/4 + nits // Re-aim (door-3): +5 — spawn_pull_word exact-word classifier + doc
             (
                 "shell/src/main.rs",

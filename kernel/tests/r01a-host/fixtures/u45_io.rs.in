@@ -1,0 +1,335 @@
+// IPC/registry/clock/port hooks; the SDK, programs and service bodies are production.
+use console_contract as cc;
+use streams::{Error as IoError, Transport};
+
+#[derive(Default)]
+struct UartState { bytes: Vec<u8>, input: std::collections::VecDeque<u8>, rx_calls: usize, fail_after: Option<usize>, open: bool, owner: u64 }
+struct ApiState {
+    now: u64, step: u64, fault_op: Option<u64>, fault_reply: u64, fired: bool,
+    lookups: Vec<String>, calls: Vec<(u64,[u64;8],u64)>, revoked: Vec<u64>,
+    deposits: u64, lookup_status: u64, revoke_fail: bool,
+}
+impl Default for ApiState {
+    fn default() -> Self { Self { now:0,step:0,fault_op:None,fault_reply:0,fired:false,lookups:Vec::new(),calls:Vec::new(),revoked:Vec::new(),deposits:1,lookup_status:0,revoke_fail:false } }
+}
+std::thread_local! {
+    static UART: std::cell::RefCell<UartState> = std::cell::RefCell::new(UartState::default());
+    static API: std::cell::RefCell<ApiState> = std::cell::RefCell::new(ApiState::default());
+    static SDK_DISK: std::cell::RefCell<Option<(DiskClient,D3SessionTable)>> = std::cell::RefCell::new(None);
+}
+
+pub fn api_now() -> u64 { API.with(|s| s.borrow().now) }
+pub fn api_revoke(ep:u64) -> u64 { API.with(|s| { let mut s=s.borrow_mut(); s.revoked.push(ep); if s.revoke_fail { u64::MAX } else { 0 } }) }
+
+pub fn call_deadline_us(reg:u64,msg:&types::MessageRegisters,out:&mut types::RecvOutput,timeout:u64)->u64 {
+    assert_eq!(reg,slot_layout::DOMAIN_SERVICE_REGISTRY_SLOT); assert_eq!(timeout,1_000_000);
+    assert_eq!(msg.words[0],ipc::OP_LOOKUP); assert_eq!(msg.info.length,5);
+    let name=name_from_words(&msg.words[1..5]); let len=name_len(&name);
+    let name=core::str::from_utf8(&name[..len]).unwrap();
+    API.with(|s| {
+        let mut s=s.borrow_mut(); s.lookups.push(name.into());
+        out.extra_caps_count=s.deposits;
+        out.cap_slots=[match name { "tmpfs"=>1,"console"=>200,"vfs"=>100,_=>0 },201,202];
+        s.lookup_status
+    })
+}
+
+pub fn call_words_deadline(ep:u64,words:&[u64;8],timeout:u64)->u64 {
+    assert!(timeout>0 && timeout<=1_000_000);
+    API.with(|s| { let mut s=s.borrow_mut(); s.calls.push((ep,*words,timeout)); s.now+=s.step; });
+    let reply=if ep==200 {
+        UART.with(|s| {
+            let s=s.borrow(); let (mut open,mut owner)=(s.open,s.owner); drop(s);
+            let mut out=[0;16]; out[2]=8; out[3]=99; // kernel badge: output does not alter authority
+            let r=terminal::dispatch(100,words,&mut out,&mut open,&mut owner);
+            UART.with(|s| { let mut s=s.borrow_mut(); s.open=open; s.owner=owner; }); r
+        })
+    } else if ep==100 {
+        SDK_DISK.with(|s| {
+            let mut s=s.borrow_mut(); let(client,table)=s.as_mut().unwrap();
+            match words[0] {
+                D3_VFS_HELLO => match table.bind(100) { Ok(_)=>D3_OP_ACK,Err(code)=>d3_vfs_err(code) },
+                D3_OP_CLOSE => {
+                    if let Some(idx)=table.find(100) {
+                        if let Some(closed)=table.release(idx) {
+                            for fd in closed.fds { if fd!=0 { client.close(veridian_vfs_proto::FileDescriptor::new(fd as i32-1)).unwrap(); } }
+                        }
+                    }
+                    D3_OP_ACK
+                }
+                _ => match table.find(100) { Some(idx)=>disk_provider::dispatch(client,table,idx,words),None=>d3_vfs_err(D3_VFS_ERR_NO_SESSION) },
+            }
+        })
+    } else {
+        let mut out=[0;16]; out[2]=8; out[3]=99; out[4..12].copy_from_slice(words);
+        unsafe {
+            let table=&mut *(&raw mut SESS);
+            match words[0] {
+                D3_VFS_HELLO => match table.bind(100) { Ok(_)=>D3_OP_ACK,Err(code)=>d3_vfs_err(code) },
+                D3_OP_CLOSE => { if let Some(idx)=table.find(100) { release_session(table,idx); } D3_OP_ACK },
+                _ => match table.find(100) { Some(idx)=>serve_op(table,idx,words[0],&out),None=>d3_vfs_err(D3_VFS_ERR_NO_SESSION) },
+            }
+        }
+    };
+    API.with(|s| { let mut s=s.borrow_mut(); if !s.fired && s.fault_op==Some(words[0]) { s.fired=true; s.fault_reply } else { reply } })
+}
+
+fn sdk_reset() -> std::sync::MutexGuard<'static,()> {
+    let lock=reset(); unsafe { release_session(&mut *(&raw mut SESS),0); }
+    UART.with(|s| *s.borrow_mut()=UartState { open:true,owner:99,input:[b'Q'].into(),..UartState::default() });
+    API.with(|s| *s.borrow_mut()=ApiState::default()); lock
+}
+fn sdk_file(data:&[u8]) { let fd=create(2,"src",data); fs_close_fd(2,fd); }
+fn output() -> Vec<u8> { UART.with(|s| s.borrow().bytes.clone()) }
+fn app_args(app:&str,path:Option<&str>) -> ddenv::DdenvArgs {
+    let mut args=ddenv::DdenvArgs::new(); args.argc=if path.is_some() { 2 } else { 1 };
+    args.argv[0][..app.len()].copy_from_slice(app.as_bytes());
+    if let Some(path)=path { args.argv[1][..path.len()].copy_from_slice(path.as_bytes()); }
+    args
+}
+fn fault(op:u64,reply:u64) { API.with(|s| { let mut s=s.borrow_mut(); s.fault_op=Some(op);s.fault_reply=reply; }); }
+
+#[test]
+fn u45_stateless_output_preserves_input_owner_and_rx_for_all_byte_lengths() {
+    let _lock=sdk_reset();
+    for len in 1..=48 { let bytes=binary(len); services::write_stdout(&bytes).unwrap(); }
+    UART.with(|s| { let s=s.borrow(); assert!(s.open);assert_eq!(s.owner,99);assert_eq!(s.input.front(),Some(&b'Q'));assert_eq!(s.rx_calls,0); });
+    let expected:Vec<u8>=(1..=48).flat_map(binary).collect(); assert_eq!(output(),expected);
+    API.with(|s| assert!(s.borrow().calls.iter().all(|c| c.1[0]==cc::CONSOLE_OP_OUTPUT)));
+}
+
+#[test]
+fn u45_output_also_works_without_any_open_input_epoch() {
+    let _lock=sdk_reset();UART.with(|s| s.borrow_mut().open=false);
+    services::write_stdout(b"hello\0world").unwrap();assert_eq!(output(),b"hello\0world");
+    UART.with(|s| assert!(!s.borrow().open));
+}
+
+#[test]
+fn u45_output_rejects_missing_declared_payload_before_tx_and_revokes_deposits() {
+    let _lock=sdk_reset();
+    for len in 1..=48 {
+        let mut words=[0;8];words[0]=cc::CONSOLE_OP_OUTPUT;words[1]=len;
+        for declared in 0..2+len.div_ceil(8) {
+            let mut out=[0;16];out[2]=declared;out[12]=3;out[13..16].copy_from_slice(&[301,302,303]);
+            let (mut open,mut owner)=(true,99);
+            assert_eq!(terminal::dispatch(100,&words,&mut out,&mut open,&mut owner),cc::console_reply(cc::CONSOLE_OP_ERR,cc::CONSOLE_ERR_MALFORMED));
+            assert!(open);assert_eq!(owner,99);
+        }
+    }
+    assert!(output().is_empty());API.with(|s| assert!(s.borrow().revoked.chunks(3).all(|c| c==[301,302,303])));
+}
+
+#[test]
+fn u45_output_length_zero_and_overflow_never_reach_uart() {
+    let _lock=sdk_reset();
+    for len in [0,49,u64::MAX] {
+        let mut w=[0;8];w[0]=cc::CONSOLE_OP_OUTPUT;w[1]=len;let mut out=[0;16];out[2]=8;
+        let(mut open,mut owner)=(true,99);
+        assert_eq!(terminal::dispatch(100,&w,&mut out,&mut open,&mut owner),cc::console_reply(cc::CONSOLE_OP_ERR,cc::CONSOLE_ERR_MALFORMED));
+    }
+    assert!(output().is_empty());
+}
+
+#[test]
+fn u45_old_input_ops_remain_owner_only_and_owner_can_continue_reading() {
+    let _lock=sdk_reset();services::write_stdout(b"child").unwrap();
+    let(mut open,mut owner)=(true,99);let mut out=[0;16];out[2]=8;
+    for op in [cc::CONSOLE_OP_READ,cc::CONSOLE_OP_WRITE,cc::CONSOLE_OP_CLOSE,cc::CONSOLE_OP_FLUSH,cc::CONSOLE_OP_HELLO] {
+        let mut w=[0;8];w[0]=op;w[1]=if op==cc::CONSOLE_OP_HELLO {1|(1<<32)} else {1};
+        assert_eq!(terminal::dispatch(100,&w,&mut out,&mut open,&mut owner),cc::console_reply(cc::CONSOLE_OP_ERR,cc::CONSOLE_ERR_BUSY));
+        assert!(open);assert_eq!(owner,99);
+    }
+    let mut w=[0;8];w[0]=cc::CONSOLE_OP_READ;
+    assert_eq!(terminal::dispatch(99,&w,&mut out,&mut open,&mut owner),cc::console_reply(cc::CONSOLE_OP_BYTE,b'Q' as u32));
+}
+
+#[test]
+fn u45_partial_uart_fault_is_typed_and_does_not_retry_or_poison_epoch() {
+    let _lock=sdk_reset();UART.with(|s| s.borrow_mut().fail_after=Some(3));
+    assert_eq!(services::write_stdout(b"abcdef"),Err(IoError::Console(cc::CONSOLE_ERR_FAULT)));
+    assert_eq!(output(),b"abc");API.with(|s| { let s=s.borrow();assert_eq!(s.calls.len(),1);assert_eq!(s.revoked,[200]); });
+    UART.with(|s| { let mut s=s.borrow_mut();assert!(s.open);assert_eq!(s.owner,99);s.fail_after=None; });
+    services::write_stdout(b"later").unwrap();assert_eq!(output(),b"abclater");
+}
+
+#[test]
+fn u45_lost_output_ack_keeps_emitted_prefix_without_resending() {
+    let _lock=sdk_reset();fault(cc::CONSOLE_OP_OUTPUT,u64::MAX);
+    assert_eq!(services::write_stdout(b"once"),Err(IoError::Deadline));assert_eq!(output(),b"once");
+    API.with(|s| assert_eq!(s.borrow().calls.len(),1));
+}
+
+#[test]
+fn u45_terminal_empty_write_is_a_noop_and_oversize_refuses_before_lookup() {
+    let _lock=sdk_reset();services::write_stdout(&[]).unwrap();
+    assert_eq!(services::write_stdout(&vec![0;65_537]),Err(IoError::TooLarge));
+    API.with(|s| assert!(s.borrow().lookups.is_empty()));
+}
+
+#[test]
+fn u45_native_sdk_roundtrips_binary_lengths_and_releases_every_epoch() {
+    let _lock=sdk_reset();
+    for len in [0,1,2,3,4,5,7,8,53,55,511,512,513,4097,65_536] {
+        sdk_file(&binary(len));let mut bytes=Vec::new();
+        assert_eq!(services::read_file("tmp:src",|chunk| {bytes.extend_from_slice(chunk);Ok(())}),Ok(len as u64));
+        assert_eq!(bytes,binary(len));unsafe { assert!((&*(&raw const SESS)).find(100).is_none()); }
+    }
+    API.with(|s| assert_eq!(s.borrow().revoked.iter().filter(|&&ep| ep==1).count(),15));
+}
+
+#[test]
+fn u45_cat_program_streams_arbitrary_bytes_through_console_and_exits_zero() {
+    let _lock=sdk_reset();let bytes=binary(12_347);sdk_file(&bytes);
+    assert_eq!(cat_program::run(&app_args("cat",Some("tmp:src"))),0);assert_eq!(output(),bytes);
+    UART.with(|s| assert_eq!(s.borrow().owner,99));
+}
+
+#[test]
+fn u45_cksum_program_matches_independent_posix_cksum_vectors() {
+    let _lock=sdk_reset();
+    for (bytes,crc) in [POSIX_0,POSIX_1,POSIX_2,POSIX_3,POSIX_4,POSIX_5] {
+        sdk_file(bytes);UART.with(|s| s.borrow_mut().bytes.clear());
+        assert_eq!(cksum_program::run(&app_args("cksum",Some("tmp:src"))),0);
+        assert_eq!(output(),format!("{crc} {} tmp:src\r\n",bytes.len()).as_bytes());
+    }
+}
+
+#[test]
+fn u45_program_usage_is_output_through_console_with_exit_two() {
+    let _lock=sdk_reset();assert_eq!(cat_program::run(&app_args("cat",None)),2);
+    assert!(output().starts_with(b"usage: run cat"));UART.with(|s| s.borrow_mut().bytes.clear());
+    assert_eq!(cksum_program::run(&ddenv::DdenvArgs::new()),2);assert!(output().starts_with(b"usage: run cksum"));
+    API.with(|s| assert!(s.borrow().lookups.iter().all(|n| n=="console")));
+}
+
+#[test]
+fn u45_missing_file_has_typed_error_and_nonzero_program_status() {
+    let _lock=sdk_reset();assert_eq!(cksum_program::run(&app_args("cksum",Some("tmp:missing"))),1);
+    assert_eq!(output(),b"cksum: err not-found\r\n");unsafe { assert!((&*(&raw const SESS)).find(100).is_none()); }
+}
+
+#[test]
+fn u45_binary_read_lapse_aborts_once_and_cleans_before_releasing_guard() {
+    let _lock=sdk_reset();sdk_file(b"abc");fault(D3_VFS_NEXT_TAGGED,u64::MAX);
+    assert_eq!(services::read_file("tmp:src",|_| panic!("no unacknowledged data")),Err(IoError::Deadline));
+    API.with(|s| {let s=s.borrow();assert_eq!(s.calls.iter().filter(|c| c.1[0]==D3_VFS_NEXT_TAGGED).count(),1);assert_eq!(s.revoked,[1]);});
+    let mut bytes=Vec::new();services::read_file("tmp:src",|c| {bytes.extend_from_slice(c);Ok(())}).unwrap();assert_eq!(bytes,b"abc");
+}
+
+#[test]
+fn u45_source_overdelivery_tail_and_wrong_terminators_are_not_success() {
+    let _lock=sdk_reset();sdk_file(b"abc");
+    for (op,reply) in [(D3_VFS_READ_TAGGED,d3_vfs_val(D3_OP_CHUNK,4)),(D3_VFS_NEXT_TAGGED,d3_vfs_val(D3_OP_CHUNK,0xFF636261)),(D3_VFS_NEXT_TAGGED,D3_OP_DONE)] {
+        fault(op,reply);assert_eq!(services::read_file("tmp:src",|_| panic!("bad window")),Err(IoError::Protocol));
+        API.with(|s| s.borrow_mut().fired=false);
+    }
+}
+
+#[test]
+fn u45_success_requires_cleanup_ack_and_cksum_never_prints_a_false_result() {
+    let _lock=sdk_reset();sdk_file(b"abc");fault(D3_VFS_CLOSE,u64::MAX);
+    assert_eq!(cksum_program::run(&app_args("cksum",Some("tmp:src"))),1);assert_eq!(output(),b"cksum: err cleanup\r\n");
+    unsafe { assert!((&*(&raw const SESS)).find(100).is_none()); }
+}
+
+#[test]
+fn u45_revoke_failure_is_not_a_successful_file_or_output_completion() {
+    let _lock=sdk_reset();sdk_file(b"abc");API.with(|s| s.borrow_mut().revoke_fail=true);
+    assert_eq!(services::read_file("tmp:src",|_| Ok(())),Err(IoError::Cleanup));
+    assert_eq!(services::write_stdout(b"visible"),Err(IoError::Cleanup));assert_eq!(output(),b"visible");
+}
+
+#[test]
+fn u45_rejected_registry_deposits_are_all_revoked_without_reading() {
+    let _lock=sdk_reset();API.with(|s| s.borrow_mut().deposits=3);
+    assert_eq!(services::read_file("tmp:src",|_| panic!()),Err(IoError::Unavailable));
+    API.with(|s| { let s=s.borrow();assert_eq!(s.revoked,[1,201,202]);assert!(s.calls.is_empty()); });
+}
+
+#[test]
+fn u45_registry_status_refusal_and_zero_cap_reply_are_not_accepted() {
+    let _lock=sdk_reset();API.with(|s| s.borrow_mut().lookup_status=1);
+    assert_eq!(services::write_stdout(b"no"),Err(IoError::Unavailable));assert!(output().is_empty());
+    API.with(|s| {let mut s=s.borrow_mut();s.lookup_status=0;s.deposits=0;});
+    assert_eq!(services::write_stdout(b"no"),Err(IoError::Unavailable));
+}
+
+#[test]
+fn u45_nested_same_provider_read_is_busy_without_closing_the_outer_epoch() {
+    let _lock=sdk_reset();sdk_file(&binary(513));let mut nested=false;
+    assert_eq!(services::read_file("tmp:src",|_| { assert_eq!(services::read_file("tmp:src",|_| Ok(())),Err(IoError::Busy));nested=true;Ok(()) }),Ok(513));
+    assert!(nested);API.with(|s| assert_eq!(s.borrow().lookups,["tmpfs"]));
+}
+
+#[test]
+fn u45_callback_failure_still_closes_file_epoch_and_releases_guard() {
+    let _lock=sdk_reset();sdk_file(&binary(1500));
+    assert_eq!(services::read_file("tmp:src",|_| Err(IoError::Console(7))),Err(IoError::Console(7)));
+    unsafe { assert!((&*(&raw const SESS)).find(100).is_none()); }
+    assert_eq!(services::read_file("tmp:src",|_| Ok(())),Ok(1500));
+}
+
+#[test]
+fn u45_total_read_budget_expires_and_cleanup_keeps_its_own_bounds() {
+    let _lock=sdk_reset();sdk_file(b"abc");API.with(|s| s.borrow_mut().step=20_000_000);
+    assert_eq!(services::read_file("tmp:src",|_| panic!()),Err(IoError::Deadline));
+    API.with(|s| {let s=s.borrow();assert!(!s.calls.iter().any(|c| c.1[0]==D3_VFS_READ_TAGGED));assert_eq!(s.revoked,[1]);});
+    unsafe { assert!((&*(&raw const SESS)).find(100).is_none()); }
+}
+
+#[test]
+fn u45_bad_paths_refuse_before_registry_or_terminal_access() {
+    let _lock=sdk_reset();
+    for path in ["","tmp:","a/b","tmp:..","a\0b","wrong:src","123456789012345678901234567890123"] { assert_eq!(services::read_file(path,|_| panic!()),Err(IoError::Malformed)); }
+    API.with(|s| assert!(s.borrow().lookups.is_empty()));
+}
+
+#[test]
+fn u45_cksum_detects_inconsistent_producer_count_before_output() {
+    let _lock=sdk_reset();assert_eq!(file_apps::cksum("src",|sink| {sink(b"abc")?;Ok(4)},|_| panic!()),Err(IoError::Protocol));
+}
+
+#[test]
+fn u45_posix_checksum_is_independent_of_stream_fragmentation() {
+    let _lock=sdk_reset();let(bytes,expected)=POSIX_2;
+    for size in [1,2,3,7,8,48,255,512] {
+        let mut line=Vec::new();let crc=file_apps::cksum("x",|sink| {for chunk in bytes.chunks(size) {sink(chunk)?;}Ok(bytes.len() as u64)},|c| {line.extend_from_slice(c);Ok(())}).unwrap();
+        assert_eq!(crc,expected);assert_eq!(line,format!("{expected} {} x\r\n",bytes.len()).as_bytes());
+    }
+}
+
+#[test]
+fn u45_native_reader_and_program_use_the_actual_block_provider() {
+    let _lock=sdk_reset();disk_provider::reset();
+    SDK_DISK.with(|s| *s.borrow_mut()=Some((disk(POSIX_2.0),D3SessionTable::new())));
+    assert_eq!(cksum_program::run(&app_args("cksum",Some("blk:src.elf"))),0);
+    assert_eq!(output(),format!("{} 256 blk:src.elf\r\n",POSIX_2.1).as_bytes());
+    UART.with(|s| s.borrow_mut().bytes.clear());
+    assert_eq!(cat_program::run(&app_args("cat",Some("src.elf"))),0);assert_eq!(output(),POSIX_2.0);
+}
+
+#[test]
+fn u45_explicit_hello_refusal_does_not_close_other_live_epochs() {
+    let _lock=sdk_reset();unsafe { (&mut *(&raw mut SESS)).bind(500).unwrap(); }
+    assert_eq!(services::read_file("tmp:src",|_| panic!()),Err(IoError::File(D3_VFS_ERR_SESSIONS_FULL)));
+    API.with(|s| {let s=s.borrow();assert_eq!(s.calls.len(),1);assert_eq!(s.calls[0].1[0],D3_VFS_HELLO);assert_eq!(s.revoked,[1]);});
+    unsafe {assert_eq!((&*(&raw const SESS)).bound(),4);}
+}
+
+#[test]
+fn u45_ambiguous_hello_attempt_is_closed_without_retry() {
+    let _lock=sdk_reset();fault(D3_VFS_HELLO,u64::MAX);
+    assert_eq!(services::read_file("tmp:src",|_| panic!()),Err(IoError::Deadline));
+    API.with(|s| {let s=s.borrow();assert_eq!(s.calls.iter().filter(|c| c.1[0]==D3_VFS_HELLO).count(),1);assert_eq!(s.calls.last().unwrap().1[0],D3_OP_CLOSE);});
+    unsafe {assert!((&*(&raw const SESS)).find(100).is_none());}
+}
+
+#[test]
+fn u45_atomic_guard_blocks_another_thread_before_any_service_request() {
+    let _lock=sdk_reset();sdk_file(b"abc");
+    services::read_file("tmp:src",|_| {
+        let result=std::thread::spawn(|| services::read_file("tmp:src",|_| Ok(()))).join().unwrap();
+        assert_eq!(result,Err(IoError::Busy));Ok(())
+    }).unwrap();
+}

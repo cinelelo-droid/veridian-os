@@ -12704,6 +12704,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_u42", /* Re-aim (u42): elastic tmpfs storage */ /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_u43", /* Re-aim (u43): native tmpfs programs */
         "r_u44", /* Re-aim (u44): native binary transfer */
+        "r_u45", /* Re-aim (u45): native program I/O */
         /* Re-aim (u40) */
         "r_u4", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_u5", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -13101,6 +13102,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| U42 |", /* Re-aim (u42): elastic tmpfs storage */ /* Re-aim (u40) */
         "| U43 |", /* Re-aim (u43): implementation END row */
         "| U44 |", /* Re-aim (u44): implementation END row */
+        "| U45 |", /* Re-aim (u45): implementation END row */
         "| U4 |",
         "| U5 |",
         "| U6 |",
@@ -14698,7 +14700,7 @@ pub fn expected_count(path: &str) -> usize {
         "pm/src/tar.rs" => 113,
         // Re-aim (audit-userland-rt): new census keys — the
         // userland_rt/src module census pins every file's LoC.
-        "userland_rt/src/lib.rs" => 1_319, // Re-aim (userland-rt-r1): +75 — F-AURT-1/3/4 + A-AURT-5/6/11 // Re-aim (ipc-fase5): +2 — absolute-instant derivation comment at the call_deadline_us r15 leg
+        "userland_rt/src/lib.rs" => 1_322, // Re-aim (u45): three native stream/app module exports. Re-aim (userland-rt-r1): +75 — F-AURT-1/3/4 + A-AURT-5/6/11 // Re-aim (ipc-fase5): +2 — absolute-instant derivation comment at the call_deadline_us r15 leg
         "userland_rt/src/d3_len.rs" => 46,
         "tmpfs/src/main.rs" => 963, /* Re-aim (u42): measured main.rs count */
         "shell/src/main.rs" => 17_315, /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */ /* Re-aim (audit-merge-12): new census key — shell/src/main.rs LoC joins the central table at merged truth */ /* Re-aim (u41): measured main.rs count */
@@ -32191,3 +32193,7 @@ pub mod r_u43;
 // U44 native binary transfer; END successor admitted above.
 /* Re-aim (u44): implementation lane END decl */
 pub mod r_u44;
+
+// U45 native terminal output and file utilities; END successor admitted above.
+/* Re-aim (u45): implementation lane END decl */
+pub mod r_u45;
