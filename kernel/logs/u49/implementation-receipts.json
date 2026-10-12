@@ -1,0 +1,109 @@
+{
+  "commit": "1916932b5b6edad4955b405497e66f6d12846a05",
+  "paths": {
+    "TRACK-U-NATIVE-USERLAND.md": {
+      "sha256": "00f20966a711f22bb0c666c2e2618e47aaee0f12696105094573bd477a3b3dc4",
+      "bytes": 4726100
+    },
+    "docs/README.md": {
+      "sha256": "ae6d1c8f7bcb1ffe109e9c7bcdadc256098b58c70816ceea71c09f33ef143cae",
+      "bytes": 6982
+    },
+    "docs/tracku/U49_BOUNDED_PROGRAM_LAUNCH.md": {
+      "sha256": "a004868993c10f5ff2173b1f7d1dfc589eabb7da8e485dea8a8a07d9419f5b58",
+      "bytes": 2059
+    },
+    "kernel/logs/solo-integration/u49.cmd.txt": {
+      "sha256": "a6bc51f32c2c1cf4600dcdc77d8ad93eac5b91ac1ee43e6e03e7c9b9fd1551cc",
+      "bytes": 816
+    },
+    "kernel/tests/r01a-host/fixtures/u49_launch.rs.in": {
+      "sha256": "d5093639158dd75f9239f7e9ad5bf9b0ed2dedb194e03da2840e172866166af5",
+      "bytes": 18175
+    },
+    "kernel/tests/r01a-host/src/lib.rs": {
+      "sha256": "871ba32800be62b15c15bc30225146cc2032382769c33dd40993d86b358ef93e",
+      "bytes": 1843742
+    },
+    "kernel/tests/r01a-host/src/r_audit_door1.rs": {
+      "sha256": "036ed53b3579343c37079ddbbfd7b0088978248732debc7cf12915ac8863142c",
+      "bytes": 25448
+    },
+    "kernel/tests/r01a-host/src/r_audit_door2.rs": {
+      "sha256": "4861b10d69d8f047a6623e88070d7e0141aadb1d8bf2bddd528acb5cd2d94cd6",
+      "bytes": 20647
+    },
+    "kernel/tests/r01a-host/src/r_audit_merge4.rs": {
+      "sha256": "92240f4a415ae7678c31bf77b71ac24a03bfcf129509cc8eda26b696130a7f5b",
+      "bytes": 36440
+    },
+    "kernel/tests/r01a-host/src/r_rev_shell_envp_1.rs": {
+      "sha256": "0b2fa48a33b32288e7c3cc3535b13acd04ba12f5927a83a0300d62778e2ccd6a",
+      "bytes": 19359
+    },
+    "kernel/tests/r01a-host/src/r_rev_shell_envp_r2_1.rs": {
+      "sha256": "a063a8458e3bee79c60a2e06cd217f7f082c9b4d26cfe290f7d094ea04826a40",
+      "bytes": 16148
+    },
+    "kernel/tests/r01a-host/src/r_rev_spawn_runv.rs": {
+      "sha256": "65ddd5d306f010ab3f0fa63969644df5ca5961f64631d95beb1ae6f230c1ab50",
+      "bytes": 17869
+    },
+    "kernel/tests/r01a-host/src/r_shell_envp.rs": {
+      "sha256": "7028a45fa074ad3d607db6b6e8fb84964f51587b60d064ffe989665bda36925d",
+      "bytes": 12942
+    },
+    "kernel/tests/r01a-host/src/r_shell_envp_r2.rs": {
+      "sha256": "a14ef04669e6bc89f949ef2883154e9b7d8e0b2ba954df44faf3d84d27299df9",
+      "bytes": 12499
+    },
+    "kernel/tests/r01a-host/src/r_spawn_runv.rs": {
+      "sha256": "6aeef1224e7934624ba6388fb7643cbdadccb94e4676da9a529f64c4fa41e828",
+      "bytes": 12323
+    },
+    "kernel/tests/r01a-host/src/r_u49.rs": {
+      "sha256": "54c58a0e8ae89ed8d600fe358ce8c1815cd0f3732b9fafec9bae9d57710977a7",
+      "bytes": 4191
+    },
+    "kernel/tests/r01a-host/src/r_urt_audit1.rs": {
+      "sha256": "bbc8b2e6a88ddb7b7bb899d82ecde91b0b41c2e00d615bde7bf083cb05bfc8da",
+      "bytes": 135456
+    },
+    "shell/src/main.rs": {
+      "sha256": "05f0b03b8400162d4869954a48c69447b05800609f3627a670be071e65eeb70c",
+      "bytes": 645069
+    },
+    "shell/src/process.rs": {
+      "sha256": "679876f6e2d5fdc9b8dcbfbea39af792d3f0b65d4e802df360698c5a87e567d9",
+      "bytes": 18448
+    },
+    "shell/src/process_native.rs": {
+      "sha256": "fe8cc8a8ac64be08029ccc85f2dcd4ef01af392f86bed3fd028a7e2a7c579c19",
+      "bytes": 13143
+    },
+    "shell/src/program_launch.rs": {
+      "sha256": "c22eb82ac7b595c3170e36280e25b73daad022b0a24e16ceabfb49adbd33231d",
+      "bytes": 5276
+    },
+    "tools/check-u41-host.py": {
+      "sha256": "cc75e2f8aca67e6291c6d619c9b3b96162dbc45d5f798ece8452132ccd88625a",
+      "bytes": 3062
+    },
+    "tools/check-u43-host.py": {
+      "sha256": "54c5ae586560c67869f8cb4438658b4ad9cf690de88513ac0234e2c03e022e7d",
+      "bytes": 4449
+    },
+    "tools/check-u49-host.py": {
+      "sha256": "49f0c09d5bbc056418760b8636a7eed0e8fb51e69e1708d59ad37bddd000cc95",
+      "bytes": 4287
+    },
+    "tools/run-u49-tcg.py": {
+      "sha256": "84a6bd32c37e40d5c27bab4d5fb609c58d548bc28e45375a419fbaf59f320782",
+      "bytes": 3002
+    },
+    "tools/test_u49_tcg.py": {
+      "sha256": "3c9c2609d6b10366dac479965d4c937bffddafc32e86ef2aa469438fce23e367",
+      "bytes": 1932
+    }
+  }
+}

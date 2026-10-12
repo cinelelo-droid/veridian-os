@@ -32,3 +32,16 @@ The [TCG driver](../../tools/run-u49-tcg.py) requires actual exit status or
 an explicit launch failure followed by prompt recovery, recording those
 as distinct outcomes. Evidence and execution bounds are recorded in the
 [sidecar](../../kernel/logs/solo-integration/u49.cmd.txt).
+
+Validation: 277 distinct production-body host cases and 358 selected
+regressions pass, with the same 29 inherited exclusions. Default/featured
+builds and the full ABI gate pass. The native image preserves the existing
+shell demand of 99/100 pages and all other staging/pack limits.
+
+TCG boot and help complete, but run bye 7 produces no following prompt
+within the 120-second observation bound. Child creation, entry into the
+bounded launch requests and prompt recovery are unconfirmed. This phase
+does not establish a fix for that native execution frontier. The image
+and host source receipts match the implementation commit; exact raw UART
+and both source-root comparisons are preserved in
+[validation receipts](../../kernel/logs/u49/validation.json).

@@ -1,0 +1,48 @@
+{
+  "passed_by_runner": {
+    "u49": 111,
+    "u41": 44,
+    "u48": 178
+  },
+  "distinct_cases": 277,
+  "intersections": {
+    "u49_u41": 21,
+    "u49_u48": 35,
+    "u41_u48": 0
+  },
+  "new_u49_cases": [
+    "u49_actual_command_background_records_only_confirmed_pid",
+    "u49_actual_command_bad_wire_byte_is_rejected_before_pm_open",
+    "u49_actual_command_bare_ignores_exported_env_and_uses_run",
+    "u49_actual_command_closes_partial_stage_after_header_lapse",
+    "u49_actual_command_does_not_wait_record_kill_or_retry_an_unconfirmed_pid",
+    "u49_actual_command_excess_exported_env_is_rejected_before_pm_open",
+    "u49_actual_command_expired_timed_launch_does_not_create_child",
+    "u49_actual_command_full_background_table_does_not_open_pm",
+    "u49_actual_command_passes_args_and_only_exported_environment",
+    "u49_actual_command_service_absence_is_not_a_launch_attempt",
+    "u49_actual_command_timed_launch_clips_to_original_deadline_and_closes_before_wait",
+    "u49_actual_command_tmpfs_uses_same_bounded_native_adapter",
+    "u49_already_expired_outer_deadline_does_not_send_header",
+    "u49_bare_packaged_has_one_committing_call_and_no_args",
+    "u49_bare_reply_loss_after_real_commit_reports_possible",
+    "u49_bare_tmpfs_has_one_committing_call_and_no_args",
+    "u49_header_count_is_not_a_pid",
+    "u49_invalid_input_matrix_never_opens_stage",
+    "u49_last_reply_loss_after_real_commit_reports_possible_without_retry",
+    "u49_lost_header_never_submits_args_or_claims_child",
+    "u49_lost_nonfinal_arg_never_submits_commit",
+    "u49_maximum_arguments_and_stalled_clock_still_bound_calls_to_seventeen",
+    "u49_missing_packaged_program_keeps_typed_refusal",
+    "u49_nonfinal_cursor_mismatch_is_not_a_pid",
+    "u49_outer_timeout_budget_is_not_restarted_after_discovery",
+    "u49_overflow_does_not_send_header",
+    "u49_packaged_staging_delivers_ordered_argv_env_once",
+    "u49_regressed_clock_stops_before_next_arg",
+    "u49_tmpfs_staging_uses_actual_exec_grant_snapshot_and_elf_preflight",
+    "u49_tmpfs_write_never_grants_execution_and_final_refusal_is_not_started",
+    "u49_total_budget_clips_last_rpc_and_stops_before_commit",
+    "u49_unknown_reply_class_is_uncertain_after_commit",
+    "u49_zero_pid_is_uncertain_after_commit"
+  ]
+}

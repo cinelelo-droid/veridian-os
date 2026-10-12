@@ -1,14 +1,122 @@
-TIMESTAMP: 2026-10-12T18:12:09.266720+00:00
+TIMESTAMP: 2026-10-12T18:16:20.999420+00:00
 RUNNER: Codex, second architect; native implementation lane.
-BASE: U48 8c7d1c837472f2b4b848005cc29b3fa8072415e7;
-  latest integration c1c46da607a1bdfb5a3d015860be15412c201089.
+BASE: published U48 8c7d1c837472f2b4b848005cc29b3fa8072415e7;
+  latest valid integration c1c46da607a1bdfb5a3d015860be15412c201089.
 BRANCH: feat/u49-bounded-program-launch
-COMMITS: implementation and curated evidence commits follow.
-SCOPE: Ring3 bounded launch staging after HELLO, explicit uncertain PID,
-  unchanged wire/syscalls/EXEC authority; no kernel or hardware claim.
+COMMITS: C1 1916932b5b6edad4955b405497e66f6d12846a05: bounded native launch staging and uncertainty;
+  curated evidence/records commit follows. Published U41-U48 preserved;
+  no PR or merge.
+SCOPE: Ring3 shell launch after HELLO; packaged/tmpfs RUN/RUNV/ARG
+  share one bounded codec. Wire, syscalls and EXEC authority unchanged.
 
-Implementation checkpoint: production-body H111/0, carried U41 H44/0,
-  carried native file lifecycle H178/0. Native image fits existing bands;
-  observer unit checks12/0. Default/featured cargo checks pass.
-  TCG boot/help complete; run bye 7 has no prompt within120s (BOUND).
-  Final regression, ABI, source comparison and curated receipts follow.
+GATES:
+  H1: . "$HOME/.cargo/env"; python3 -B tools/check-u49-host.py
+    --output-dir /workspace/scratch/u49-host: exit0,111/0.
+    57 carried real U43 provider/lease/ELF/staging cases,21 real process
+    controller cases and33 new launch/actual-shell-command cases.
+    Actual pm op_run/op_runv/op_arg/op_tmpfs_request, argument stages,
+    tmpfs permissions/leases/private snapshot/ELF preflight and shell
+    cmd_run_mode/native call/diagnostic bodies run as production code.
+    IPC, scheduler time, registry/capability delivery and final spawn are
+    H hooks. Packaged preflight/final loader accept one H fixture; tmpfs
+    uses the real reader/preflight. LOADED records are not native children.
+    Cases cover both packaged/tmpfs bare and staged paths, ordered argv/
+    envp, maximum16 ARG entries/17 calls with stationary clock, no IPC on
+    malformed input, exact count/cursor/nonzero PID, actual final commit
+    followed by lost/malformed reply with no retry, no fabricated job/wait/
+    kill target, partial-stage cleanup path, typed missing/not-executable
+    refusal, explicit EXEC grant, clock overflow/regression, five-second
+    budget clipping and the original timed deadline. Shell preflight,
+    exported-only env, background capacity, absence and close-before-wait
+    policy execute the actual command body. Clock/IPC hooks are not a
+    proof of native scheduler progress or capability cleanup success.
+  H2: python3 -B tools/check-u41-host.py --output-dir
+    /workspace/scratch/u49-u41-host: exit0,44/0.
+    python3 -B tools/check-u48-host.py --output-dir
+    /workspace/scratch/u49-carried-host --elf
+    /workspace/scratch/u49-tcg/stage/user-bye.elf: exit0,178/0.
+    The three runners share21 U49/U41 and35 U49/U48 cases;
+    277 distinct H cases, not333 unique cases. All49/9/63 source receipts
+    match current production inputs.
+  H3: neutral cwd /tmp; exact argv/env/filters29 exclusions in
+    ../u49/host/regression-command.json: exit0,358/0.
+    Includes the prior native/spawn/ABI/provider pins, five U49 pins and
+    all six selected shell environment implementation/review families.
+    Initial unfiltered344/43. SAME initial binary at pre-U49 anchors:
+    nine callee-witness failures pass the base;32 non-own failures
+    reproduce there without missing anchors. Nine witnesses retargeted
+    to the complete new program_launch invocation, retaining pre-door
+    alphabet/member/argv/exported-env bounds and one-caller census.
+    Three inherited env census/reaim failures repaired: measured shell
+    LoC17337, matching central plain/underscore cells and four satellites.
+    Two own initial witness mistakes corrected (header check expression
+    and the source file containing the permission-to-refusal mapping).
+    No new exclusions. SAME final binary at current/pre-U49 source roots:
+    all29 prior exclusions fail at both, no missing anchors accepted.
+    Not an independently compiled baseline crate or a full-suite pass.
+    Initial/final binary SHA/size recorded; extra325MiB copies not retained.
+    Lean archive paths and complete comparison outputs are retained.
+  H4: python3 -B tools/test_u41_tcg.py + tools/test_u43_tcg.py +
+    tools/test_u49_tcg.py: exit0,4+4+4. New observer checks distinguish
+    verified exit7 from a bounded diagnostic plus prompt recovery;
+    spawned-only output and missing recovery cannot pass. File lifecycle
+    runs only after actual child exit, never after a launch refusal.
+  C1: default native kernel cargo check: exit0.
+  C2: featured kernel/shared/init/libveridian/vmm_smoke/vfs_server/
+    assistant/userland_rt/console/shell/tmpfs cargo check: exit0.
+    Features r02b-i1-logical-topology,pci-program,iommu-program-confirm,
+    hypervisor-svm,hypervisor-vmx; exact argv in ../u49/build-results.json.
+    Existing warnings remain; no warning-free claim.
+  C3: native shell cargo check: exit0.
+  C4: python3 -B tools/run-u49-tcg.py --run-root /workspace/scratch/u49-tcg
+    --target-dir /workspace/scratch/veridian-kernel-target --build-only:
+    exit0. Complete native image; unchanged27 roster/25 tar entries,
+    assistant absent. Shell94 LOAD+4 stack+DDENV=99/100 in1340..1440;
+    console10/24, tmpfs38/59, VFS22/43, pm34/128. All program demands
+    fit existing29-page reserve. Delegated17-program pack427008 bytes,
+    106/192 frames including header. No band/delegation changes.
+  A1: full bash tools/check-abi-freeze.sh after C1: exit0,
+    all102 manifest-touch transitions amendment-covered; frozen surface
+    identical to committed manifest. No U49 amendment/manifest mutation.
+  D1: new Rust module/pins rustfmt, Python AST, source/image SHA receipts,
+    git diff --check and protected zero-delta check pass. All79 image
+    source receipts and built artifact hashes match. Kernel/init/pm/lib/
+    shared/runtime/providers/old programs/console implementation unchanged.
+    Six parked table-direct-map-retention hashes unchanged.
+
+TCG:
+  QEMU10.0.13, TCG/max/smp1/q35, icount shift3/sleep=on;
+  argv/read-only QMP state in ../u49/tcg/session.json. Boot bound180s,
+  per-command prompt bound120s. Native UART prompt and help complete.
+  run bye 7 fully echoed and parsed [SHELL] cmd=run; no following prompt
+  within120s. Verdict BOUND, driver exit1. No child exit7, launch failure
+  diagnostic, entry into bounded staging requests or prompt recovery is
+  established. The bounded codec does not resolve this native frontier.
+  QMP samples CPL0/RIPffffffff80093e70, R15=0 and APIC initial/current
+  count62496; this snapshot assigns no kernel cause. No HW/KVM claim.
+  Session HEAD is pre-U49 dirty=true; all image/production input hashes
+  match C1 content. Raw145381-byte UART retained verbatim as base64 plus
+  separately normalized readable serial; raw/saved receipts recorded.
+
+DELIVERABLES:
+  shell/program_launch codec with400ms RPC and5s staging budget after
+  HELLO, clipped to original timed deadline; validated header/count/cursor/
+  nonzero PID, bounded17 requests and explicit NotStarted/Possible effect;
+  common native shell adapter, exported-env/preflight preservation and
+  parent CLOSE/revoke path on all outcomes; U49 doc/index, one END row/
+  module with sorted successor admissions, host/TCG/observer tools;
+  ../u49/validation.json and curated raw/saved artifact receipts.
+  Five seconds does not bound discovery, HELLO, cleanup or child waiting.
+  Parent pm_close retains its existing best-effort behavior; cleanup
+  success is not claimed. A possible child has no confirmed PID and must
+  not be automatically retried, entered in jobs or targeted for a kill.
+  Legacy libveridian/U43 helpers remain for compatibility; shell launch
+  dispatch no longer uses their unbounded packaged-call path.
+
+NEVER_TOUCHED (this lane):
+  kernel/src, syscall/IRQ/TCB/memory mechanisms, init bands/delegation,
+  libveridian, pm, shared wires, userland_rt, console, registry, block/VFS
+  providers/core, existing programs, manifest/frozen surface, Linux/LDD,
+  persistent-write policy, prior audit reports/logs and parked retention.
+  No new device/spawn/untyped/EXEC authority, old branch overwrite,
+  PR, merge, native stdin/process pipes or hardware claim.
