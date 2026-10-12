@@ -1,0 +1,225 @@
+timestamp_start=2026-10-12T02:49:21+00:00
+manifest=manifest/userland.toml
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm,uart-claim-mirror
+init_features=blk-conf-profile
+smp=1
+timeout_s=1200
+repeat=1
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+iommu_device=intel-iommu,intremap=on
+serial_backend=-chardev pipe,id=com1,path=kernel/logs/corr-e2e-plt6/post-heal-boot-c.com1 (-serial chardev:com1); guest RX via kernel/logs/corr-e2e-plt6/post-heal-boot-c.com1.in (scripted inject), guest TX drained from kernel/logs/corr-e2e-plt6/post-heal-boot-c.com1.out
+script=LF for console evidence client at U3WIRE (post-claim wire: every gate reads door-visible bytes); then prompt-gated: help, ls, cat hello.txt, run fetch, run ask, run bench, ask 'Once upon a time' (shell-side ASSIST leg), ps, write tmp:hello.tmp + cat (verbatim), write blk:ro.tmp (read-only), run missing + run registry (no-such-program -- M-U-1a), cat nosuch.txt (not-found), run bye (exit -- reaped band), run filereader (second requester -- parks epochs-held), run hello (parks live -- 2/4 bands held; the U11 pool no longer fills), ps (live rows + bands used=), kill <pid-from-log> (killed band), ps (killed row beside still-parked), quit
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci + VRD1FS disk, COM1 pipe chardev)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=Intel(R) Xeon(R) Platinum 8375C CPU @ 2.90GHz
+load_avg= 02:49:21 up  2:45,  0 users,  load average: 1.45, 1.52, 1.40
+command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -chardev pipe,id=com1,path=kernel/logs/corr-e2e-plt6/post-heal-boot-c.com1 -serial chardev:com1 -monitor none -no-reboot -no-shutdown -device intel-iommu,intremap=on -drive format=raw,file=fat:rw:/tmp/esp-corr-plt6 -drive file=/tmp/u7-disks/u7_d1.120454.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/OVMF_VARS-u7.Z6ziTy.fd -display none
+note=TCG emulated-evidence for the Track U.10 'recognizable OS' milestone — 'one scripted serial boot reaches a live veridian> prompt and every surface command answers: help/ls/cat, the manifest's spawned demos (fetch/ask/bench), a shell-side ask answered with real tokens off the staged model, kill/ps lifecycle, write/cat on tmpfs, typed refusals' — not hardware, not a performance claim
+mode=scripted
+image_bootx64_sha256=b1d7637334bfafa4db343899dcf0f72ea24aaea6550db6eab3988d1b4bd1ab8b
+image_kernel_bin_sha256=1e75027eb8dfcd85835eb52e8b7fcebaa3c7b290493ff8b00e2b5b0d2f647de8
+image_init_elf_sha256=103f05359e479365ce21d67c6e6d4165ced985440521daeb2f019e31a6917f0f
+image_initramfs_sha256=bb2c04ebbfb18a1e7e6ed1b554f295e314f55e41f16b69e44268cc6719542d91
+image_d1_sha256=556012f2499e92a69cd3132e0f555932543fcbdac76d2a2e009498c06bd921ab
+iter1_chainA=present_in_order
+iter1_chainR=present_in_order
+iter1_chainB=present_in_order
+iter1_chainV=present_in_order
+iter1_chainG_marker_held_by_claim=[ASSIST] WGT_STAGED bytes=
+iter1_chainG_marker_held_by_claim=[ASSIST] ASSIST_REGISTERED name=assistant
+iter1_chainG_marker_held_by_claim=[ASSIST] serving door=97
+iter1_chainG_corroborator_missing=spawned ask pid=
+iter1_chainG=broken
+iter1_chainC=present_in_order
+iter1_chainP_empty_marker_list
+iter1_chainX_empty_marker_list
+iter1_chainT_empty_marker_list
+iter1_chainS_empty_marker_list
+iter1_chainD1_empty_marker_list
+iter1_chainD2_empty_marker_list
+iter1_chainD3_empty_marker_list
+iter1_chainY_empty_marker_list
+iter1_chainF_empty_marker_list
+iter1_chainH_empty_marker_list
+iter1_chainK_empty_marker_list
+iter1_chainE2E_marker_held_by_claim=[SHELL] write name=tmp:w1
+iter1_chainE2E_marker_held_by_claim=append name=tmp:w1
+iter1_chainE2E_marker_held_by_claim=wc name=tmp:w2
+iter1_chainE2E_marker_held_by_claim=wc name=tmp:big
+iter1_chainE2E_marker_held_by_claim=cat bulk_reads=
+iter1_chainE2E_marker_held_by_claim=not executable
+iter1_chainE2E_marker_held_by_claim=source_lines=
+iter1_chainE2E_marker_held_by_claim=[SPAWN] run bulkread -> band
+iter1_chainE2E_marker_held_by_claim=[BR] parked
+iter1_chainE2E_marker_held_by_claim=[FSBIND] exiting epochs-held
+iter1_chainE2E_marker_held_by_claim=[FSPROBE] done
+iter1_chainE2E_marker_held_by_claim=[SHELL] leg run-malformed: PASS
+iter1_chainE2E_marker_held_by_claim=[SHELL] leg run-no-such-program: PASS
+iter1_chainE2E_marker_held_by_claim=[SHELL] leg run-pool-exhausted: PASS
+iter1_chainE2E_marker_held_by_claim=[ECHO] alive
+iter1_chainE2E_marker_held_by_claim=[PMPROBE] alive
+iter1_chainE2E=broken(no door-visible corroborator declared)
+iter1_order_pair_ok=[D3] blk provider registered@1839 -> [VFS] blk provider endpoint ok@1901
+iter1_order_pair_ok=[D3] vfs registered@2039 -> [ASSIST] WGT_OPEN name=model.gguf@2075
+iter1_order_pair_held_by_claim=U3WIRE -> veridian>  (a@1946 b@held)
+iter1_order_pair_held_by_claim=veridian> run fetch -> spawned fetch pid= (a@held b@held)
+iter1_order_pair_held_by_claim=spawned fetch pid= -> wait pid= (a@held b@held)
+iter1_order_pair_held_by_claim=veridian> run ask -> spawned ask pid= (a@held b@held)
+iter1_order_pair_held_by_claim=veridian> run bench -> spawned bench pid= (a@held b@held)
+iter1_order_pair_held_by_claim=veridian> run bye -> spawned bye pid= (a@held b@held)
+iter1_order_pair_held_by_claim=veridian> run filereader -> spawned filereader pid= (a@held b@held)
+iter1_order_pair_held_by_claim=veridian> run hello -> spawned hello pid= (a@held b@held)
+iter1_order_pair_held_by_claim=veridian> kill -> killed pid= (a@held b@held)
+iter1_order_pair_held_by_claim=veridian> run echo e2e storm -> spawned echo pid= (a@held b@held)
+iter1_order_pair_held_by_claim=veridian> run bulkread -> spawned bulkread pid= (a@held b@held)
+iter1_order_pair_held_by_claim=E2E_STORM_BEGIN -> pool-exhausted (a@held b@held)
+iter1_order_pair_held_by_claim=pool-exhausted -> bands used=4/4 (a@held b@held)
+iter1_order_pair_held_by_claim=spawned ask pid= -> veridian> ask  (a@held b@held)
+iter1_order_pair_held_by_claim=[SHELL] write name=tmp:w1 -> append name=tmp:w1 (a@held b@held)
+iter1_order_pair_held_by_claim=[BR] parked -> [FSBIND] exiting epochs-held (a@held b@held)
+iter1_order_pair_held_by_claim=[FSBIND] exiting epochs-held -> [FSPROBE] done (a@held b@held)
+iter1_order_pair_held_by_claim=[SHELL] leg run-malformed: PASS -> [SHELL] leg run-no-such-program: PASS (a@held b@held)
+iter1_order_pair_held_by_claim=[SHELL] leg run-pool-exhausted: PASS -> [ECHO] alive (a@held b@held)
+iter1_order_pairs=all_honored
+iter1_fail_pattern=FAIL:2078:[ASSIST] WGT_FAIL reason=vfs-stat
+iter1_fail_pattern=spawn refused:1917:[init] domain 'shell.elf' spawn refused (see [loader] reason)
+iter1_fail_pattern=reason=fault:2103:[ASSIST] ERR op=0000000000000050 reason=fault
+iter1_fail_pattern=WGT_FAIL:2078:[ASSIST] WGT_FAIL reason=vfs-stat
+iter1_detail_missing=[SHELL] write name=tmp:hello.tmp bytes=8
+iter1_detail_missing=read-only
+iter1_detail_missing=tag=read-only
+iter1_detail_missing=[SHELL] ls ns=vfs
+iter1_detail_missing=[SHELL] ls ns=tmpfs
+iter1_detail_found=VERIDIAN-D1-FILE-CONTENT-0 hello from virtio-blk
+iter1_detail_missing=[FETCH] ns=vfs path=hello.txt bytes=56
+iter1_detail_missing=[ASK] sid=
+iter1_detail_missing=[ASK] emitted=
+iter1_detail_missing=[BENCH] iters=4096
+iter1_detail_missing=[SPAWN] run fetch -> band
+iter1_detail_missing=[SPAWN] run ask -> band
+iter1_detail_missing=[SPAWN] run bench -> band
+iter1_detail_missing=[SPAWN] run bye -> band
+iter1_detail_missing=[SPAWN] run filereader -> band
+iter1_detail_missing=[SPAWN] run hello -> band
+iter1_detail_missing=[BYE] exit
+iter1_detail_missing=[FR] bound vfs=
+iter1_detail_missing=[FR] parking epochs-held
+iter1_detail_missing=[SHELL] ask sid=
+iter1_detail_missing=[SHELL] ask done bytes=
+iter1_detail_missing=state=live
+iter1_detail_missing=killed pid=
+iter1_detail_missing=kill hello
+iter1_detail_missing=bands used=
+iter1_detail_missing=no-such-program
+iter1_detail_missing=not-found
+iter1_detail_missing=processes (pm door LIST):
+iter1_detail_missing=console epoch released
+iter1_detail_found=platform claim minted
+iter1_detail_missing=irq4 fired
+iter1_detail_missing=rx drained n=
+iter1_detail_missing=E2E_STORM_BEGIN
+iter1_detail_missing=pool-exhausted
+iter1_detail_missing=bands used=4/4
+iter1_detail_missing=[ECHO] argv[0]=
+iter1_detail_missing=[ECHO] envc=
+iter1_detail_missing=[ECHO] exit code=
+iter1_detail_missing=[BR] lookup vfs=
+iter1_detail_missing=[BR] bound vfs=
+iter1_detail_missing=[BR] parked
+iter1_detail_missing=[SPAWN] run echo -> band
+iter1_detail_missing=[SPAWN] run bulkread -> band
+iter1_detail_missing=[SPAWN] reaped band
+iter1_detail_missing=[SPAWN] killed band
+iter1_detail_missing=[BYE] exit code=7
+iter1_detail_missing=not-spawned
+iter1_detail_missing=no-such-pid
+iter1_detail_missing=already-exited
+iter1_detail_missing=kill bulkread
+iter1_detail_missing=kill filereader
+iter1_detail_found=U3WIRE
+iter1_detail_missing=veridian> 
+iter1_detail_missing=spawned fetch pid=
+iter1_detail_missing=spawned ask pid=
+iter1_detail_missing=spawned bench pid=
+iter1_detail_missing=spawned bye pid=
+iter1_detail_missing=spawned filereader pid=
+iter1_detail_missing=spawned hello pid=
+iter1_detail_missing=spawned echo pid=
+iter1_detail_missing=spawned bulkread pid=
+iter1_detail_missing=wait pid=
+iter1_detail_missing=exited code=7
+iter1_detail_missing=exited code=3
+iter1_detail_missing=exited code=1
+iter1_detail_missing= running
+iter1_detail_missing=live bootcheck
+iter1_detail_missing=live shell
+iter1_detail_missing=live tmpfs
+iter1_detail_missing=live pm
+iter1_fetch_exit_count=0
+iter1_ask_exit_count=0
+iter1_bench_exit_count=0
+iter1_fetch_ns_vfs_count=0
+iter1_ask_emitted_count=0
+iter1_bench_done_count=0
+iter1_spawned_run_count=0
+iter1_shell_ask_done_count=0
+iter1_hello_done_count=0
+iter1_killed_pid_count=0
+iter1_bands_used_count=0
+iter1_bye_exit_count=0
+iter1_fr_parking_count=0
+iter1_no_such_program_count=0
+iter1_read_only_err_count=0
+iter1_not_found_count=0
+iter1_ls_vfs_count=0
+iter1_ls_tmpfs_count=0
+iter1_shell_cmd_count=0
+iter1_prompt_count=0
+iter1_echo_exit_count=0
+iter1_br_parked_count=0
+iter1_reaped_band_count=0
+iter1_killed_band_count=0
+iter1_not_spawned_count=0
+iter1_no_such_pid_count=0
+iter1_already_exited_count=0
+iter1_storm_begin_count=0
+iter1_pool_exhausted_count=0
+iter1_status_cmd_count=0
+iter1_fr_alive_count=0
+iter1_wire_spawned_count=0
+iter1_wire_wait_count=0
+iter1_wire_running_count=0
+iter1_wire_exited_count=0
+iter1_wire_ask_echo_count=0
+iter1_wire_quit_echo_count=0
+iter1_gp_debug_count=2
+iter1_rx_byte_count=1
+iter1_busy_err_count=0
+iter1_prompt_lapsed_count=0
+iter1_manifest_member_count=21
+iter1_tar_member_count=23
+iter1_e2e_append_cmd_count=0
+iter1_e2e_write_cmd_count=0
+iter1_e2e_cat_cmd_count=0
+iter1_e2e_cat_bulk_reads=0
+iter1_e2e_too_many_files_count=0
+iter1_e2e_file_too_large_count=0
+iter1_e2e_malformed_leg_count=0
+iter1_e2e_no_such_program_leg_count=0
+iter1_e2e_pool_exhausted_leg_count=0
+iter1_e2e_leg_run_count=0
+iter1_e2e_not_executable_count=0
+iter1_e2e_source_lines_count=0
+iter1_e2e_sessions_full_count=0
+iter1_e2e_echo_alive_count=0
+iter1_e2e_br_parked_count=0
+iter1_e2e_fsbind_leak_count=0
+iter1_e2e_ls_count=0
+iter1_e2e_touch_made_count=0
+iter1_e2e_spawned_live_count=0
+iter1_exit_status=137
+iter1_timeout_status=not_timed_out
+iter1_marker_chains=BROKEN
+iter1_log_sha256=50f8e4534c3ad33d6412b5a1fef11607961132acf619fbbd22819617fa3dc68e
+timestamp_end=2026-10-12T02:50:31+00:00
+exit_status=1

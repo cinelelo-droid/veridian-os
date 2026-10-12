@@ -293,18 +293,18 @@ mod tests {
             ("registry/src/main.rs", 794), // Re-aim (corr-registry-2-r1): +114 — member_tid + janitor gate + F-ARG2-1 arm doc
             ("bootcheck/src/payload_registry.rs", 384),
             ("tmpfs/src/main.rs", 763), // Re-aim (corr-probe-death-siblings): -43 — F-AVS-1 sibling sweep + probe arming retired
-            ("shared/src/door_contract.rs", 324),
+            ("shared/src/door_contract.rs", 327), /* Re-aim (corr-e2e-plt6): upstream drift at a653081bc */
             ("shared/src/spawn_contract.rs", 600), // Re-aim (corr-probe-death-siblings): -4 — M-U2-1 + A-I1-1 paragraphs rewritten as RETIRED // Re-aim (pm-internals-r1-corr): +6 — F-PMINT-4 inverted-window refusal
             ("libveridian/src/ipc.rs", 190),
             (
                 "libveridian/src/syscalls.rs",
-                2261, /* Re-aim (sweep-w16-census): libveridian syscalls recount -> 2_261 */ /* Re-aim (merge-w13-guest-oom union): 2212 -> 2241 at fused tip */ /* Re-aim (merge-corr-w8-dma-bind-widen): +38 libveridian — linux-init chain */ /* Re-aim (merge-w7-sf-dma-unbind): +39 — unbind binding + reserved_in doc rows */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (w6-dma-bind-perms): +8 libveridian — bind_perms arg */ /* Re-aim (w5-sharedframe-nested): +3 libveridian — A-D1-6 src_cptr param + derive doc */ /* Re-aim (w4-sharedframe-1gib): +6 — A-D1-5 wrapper doc */ /* Re-aim (w3-sharedframe-2mib): +4 — A-D1-2 wrapper doc */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +59 lines — sregs const+wrapper, sharedframe doors+wrappers */
+                2331, /* Re-aim (corr-e2e-plt6): re-aimed through rebases -- upstream heals landed the 0-sentinel (F-E2E-VFS-3 then the identical F-E2E-SVC-1 at a653081bc, expression form); live recount at merged tip */ /* Re-aim (sweep-w16-census): libveridian syscalls recount -> 2_261 */ /* Re-aim (merge-w13-guest-oom union): 2212 -> 2241 at fused tip */ /* Re-aim (merge-corr-w8-dma-bind-widen): +38 libveridian — linux-init chain */ /* Re-aim (merge-w7-sf-dma-unbind): +39 — unbind binding + reserved_in doc rows */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (w6-dma-bind-perms): +8 libveridian — bind_perms arg */ /* Re-aim (w5-sharedframe-nested): +3 libveridian — A-D1-6 src_cptr param + derive doc */ /* Re-aim (w4-sharedframe-1gib): +6 — A-D1-5 wrapper doc */ /* Re-aim (w3-sharedframe-2mib): +4 — A-D1-2 wrapper doc */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +59 lines — sregs const+wrapper, sharedframe doors+wrappers */
             ), /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */
             /* Re-aim (w2-sharedframe-d1): +106 — A-D1-1 wrappers + PageFlags-aisle docs */
             /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
             (
                 "libveridian/src/syscalls.rs",
-                2261, /* Re-aim (sweep-w16-census): libveridian syscalls recount -> 2_261 */ /* Re-aim (merge-w13-guest-oom union): 2212 -> 2241 at fused tip */ /* Re-aim (merge-corr-w8-dma-bind-widen): +38 libveridian — linux-init chain */ /* Re-aim (merge-w7-sf-dma-unbind): +39 — unbind binding + reserved_in doc rows */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (w6-dma-bind-perms): +8 libveridian — bind_perms arg */ /* Re-aim (w5-sharedframe-nested): +3 libveridian — A-D1-6 src_cptr param + derive doc */ /* Re-aim (w4-sharedframe-1gib): +6 — A-D1-5 wrapper doc */ /* Re-aim (w3-sharedframe-2mib): +4 — A-D1-2 wrapper doc */
+                2331, /* Re-aim (corr-e2e-plt6): re-aimed through rebases -- upstream heals landed the 0-sentinel (F-E2E-VFS-3 then the identical F-E2E-SVC-1 at a653081bc, expression form); live recount at merged tip */ /* Re-aim (sweep-w16-census): libveridian syscalls recount -> 2_261 */ /* Re-aim (merge-w13-guest-oom union): 2212 -> 2241 at fused tip */ /* Re-aim (merge-corr-w8-dma-bind-widen): +38 libveridian — linux-init chain */ /* Re-aim (merge-w7-sf-dma-unbind): +39 — unbind binding + reserved_in doc rows */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (w6-dma-bind-perms): +8 libveridian — bind_perms arg */ /* Re-aim (w5-sharedframe-nested): +3 libveridian — A-D1-6 src_cptr param + derive doc */ /* Re-aim (w4-sharedframe-1gib): +6 — A-D1-5 wrapper doc */ /* Re-aim (w3-sharedframe-2mib): +4 — A-D1-2 wrapper doc */
             ), /* Re-aim (merge-w2-sharedframe-d1+sregs): 1838 + 59 sregs/sharedframe wrappers */
             /* Re-aim (merge-w2-vcpu-sregs-72): +59 SYS_VCPU_SREGS wrappers */ /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */
             /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
@@ -312,7 +312,7 @@ mod tests {
             // Re-aim (userland-rt-r1): +75 — F-AURT-1/3/4 + nits // Re-aim (door-3): +5 — spawn_pull_word exact-word classifier + doc
             (
                 "shell/src/main.rs",
-                17230, /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */ /* Re-aim (shell-surface-r1-corr): +205 — F-SS-1..5 closures + n-notes */ /* Re-aim (shell-envp-r1): +85 export mark + bind gate */ /* Re-aim (shell-envp-r2): +20 — run name/argv wire gate + u19_list mark */
+                17319, /* Re-aim (corr-e2e-plt6): upstream drift at a653081bc */ /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */ /* Re-aim (shell-surface-r1-corr): +205 — F-SS-1..5 closures + n-notes */ /* Re-aim (shell-envp-r1): +85 export mark + bind gate */ /* Re-aim (shell-envp-r2): +20 — run name/argv wire gate + u19_list mark */
             ), // Re-aim (shell-envp): +45 — run stages the envp table
         ] {
             let n = read_anchor(f).lines().count();

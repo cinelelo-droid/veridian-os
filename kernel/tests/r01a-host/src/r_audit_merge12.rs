@@ -288,7 +288,7 @@ mod tests {
         // expected_count cells at live truth — including the three the
         // corr/userland-rt-r1 lane re-derived and the rev lanes held.
         for (path, want) in [
-            ("init/src/main.rs", 466usize),
+            ("init/src/main.rs", 476usize /* Re-aim (corr-e2e-plt6): upstream drift at a653081bc */),
             (
                 "init/src/pm_delegation.rs",
                 784, /* Re-aim (sweep-w16-census): pm_delegation recount -> 784 at sweep tip */
