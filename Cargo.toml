@@ -13,6 +13,7 @@ members = [
     "user/cat", "user/cksum",
     "user/ls", "user/stat",
     "user/genfile",
+    "user/rm",
     "console",
     "shell",
     "tmpfs",

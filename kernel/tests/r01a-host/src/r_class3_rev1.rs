@@ -141,7 +141,8 @@ mod tests {
     #[test]
     fn f_c3b2_closed_delete_erase_order() {
         let tmp = read_anchor(TMPFS);
-        let i = tmp.find("D3_VFS_DELETE =>").unwrap();
+        // U48 named removal shares the same scrub-before-free arm.
+        let i = tmp.find("D3_VFS_DELETE | D3_VFS_DELETE_NAMED =>").unwrap();
         let body = &tmp[i..(i + 2000).min(tmp.len())];
         let fill = body
             .find("arena.release(f)")

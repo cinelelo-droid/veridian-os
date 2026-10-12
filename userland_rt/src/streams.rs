@@ -41,6 +41,7 @@ impl Error {
             Self::File(fs::D3_VFS_ERR_READ_ONLY) => "read-only",
             Self::File(fs::D3_VFS_ERR_TOO_MANY_FILES) => "too-many-files",
             Self::File(fs::D3_VFS_ERR_TOO_MANY_FDS) => "too-many-fds",
+            Self::File(fs::D3_VFS_ERR_BUSY) => "busy",
             Self::File(_) => "filesystem",
             Self::Console(_) => "console",
         }

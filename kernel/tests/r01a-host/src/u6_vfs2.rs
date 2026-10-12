@@ -368,7 +368,7 @@ mod tests {
         for token in [
             "D3_VFS_CREATE|D3_VFS_CREATE_NEW|D3_VFS_CREATE_NEW_NAMED=>{",
             "D3_VFS_WRITE=>{",
-            "D3_VFS_DELETE=>{",
+            "D3_VFS_DELETE|D3_VFS_DELETE_NAMED=>{",
             "err_marker(op,\"too-many-files\")",
             "d3_vfs_err(D3_VFS_ERR_TOO_MANY_FILES)",
             "err_marker(op,\"file-too-large\")",

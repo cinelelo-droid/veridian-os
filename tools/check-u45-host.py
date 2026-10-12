@@ -33,12 +33,12 @@ def main():
               "shared/src/spawn_contract.rs", "libveridian/src/types.rs", "libveridian/src/ipc.rs",
               "user/cat/src/main.rs", "user/cksum/src/main.rs", "userland_rt/src/directory.rs",
               "userland_rt/src/directory_apps.rs", "userland_rt/src/writer.rs",
-              "userland_rt/src/genfile.rs", "tools/check-u45-host.py",
+              "userland_rt/src/genfile.rs", "userland_rt/src/removal.rs", "tools/check-u45-host.py",
               "kernel/tests/r01a-host/fixtures/u45_io.rs.in"]
     for name, path in [("streams", inputs[0]), ("file_apps", inputs[2]), ("console_contract", inputs[4]),
                        ("spawn_contract", inputs[6]), ("types", inputs[7])]:
         source += f"\n#[path = {json.dumps(str(ROOT / path))}] pub mod {name};\n"
-    for name in ("directory", "directory_apps", "writer", "genfile"):
+    for name in ("directory", "directory_apps", "writer", "genfile", "removal"):
         source += f"\n#[path = {json.dumps(str(ROOT / ('userland_rt/src/' + name + '.rs')))}] pub mod {name};\n"
     ddenv = (ROOT / inputs[5]).read_text()
     constants = "\n".join(re.findall(r"^pub const DDENV_ARGS_\w+:.*?;", ddenv, re.M))

@@ -1,0 +1,219 @@
+// Real service/storage/SDK/program code; boundary hooks are inherited from U47.
+use removal::Removal;
+
+#[test]
+fn u48_full_arena_removal_scrubs_all_pages_and_reclaims_capacity() {
+    let _lock=sdk_reset();services::create_file("tmp:7",&vec![0xAD;65_536]).unwrap();
+    assert_eq!(services::remove_file("tmp:7"),Ok(()));writer_clean();
+    unsafe {assert!(&*(&raw const ARENA)==&storage::Arena::new());}
+    assert!(services::list_files("tmp:").unwrap().entries().is_empty());
+    assert_eq!(services::create_file("tmp:7",POSIX_5.0),Ok(65_536));assert_eq!(writer_read("tmp:7"),POSIX_5.0);
+}
+
+#[test]
+fn u48_remove_and_recreate_works_for_every_boundary_length_and_sentinel_name() {
+    let _lock=sdk_reset();
+    for name in ["5","7","abcdefghijklmnopqrstuvwx12345678"] {
+        let path=format!("tmp:{name}");
+        for len in [0,1,5,7,40,53,55,512,513,4095,4096,4097] {
+            services::create_file(&path,&binary(len)).unwrap();assert_eq!(services::remove_file(&path),Ok(()));
+            assert_eq!(services::stat_file(&path).err(),Some(IoError::File(D3_VFS_ERR_NOT_FOUND)));writer_clean();
+        }
+    }
+}
+
+#[test]
+fn u48_legacy_delete_names_stay_restricted_while_named_delete_is_usable() {
+    let _lock=sdk_reset();services::create_file("tmp:5",b"keep").unwrap();
+    assert_eq!(fs_delete(2,"5"),Err(d3_vfs_err(D3_VFS_ERR_MALFORMED)));assert_eq!(writer_read("tmp:5"),b"keep");
+    assert_eq!(call_words(2,&named_request(D3_VFS_DELETE,"5")),d3_vfs_err(D3_VFS_ERR_MALFORMED));
+    assert_eq!(services::remove_file("tmp:5"),Ok(()));
+}
+
+#[test]
+fn u48_deleted_foreign_handles_stay_invalid_after_same_name_recreation() {
+    let _lock=sdk_reset();services::create_file("tmp:7",b"old").unwrap();let fd=call_words(2,&named_request(D3_VFS_OPEN_NAMED,"7"))>>32;
+    services::remove_file("tmp:7").unwrap();services::create_file("tmp:7",b"new").unwrap();
+    for op in [D3_VFS_FSTAT,D3_VFS_READ_TAGGED] {assert_eq!(call_words(2,&[op,fd,1,0,0,0,0,0]),d3_vfs_err(D3_VFS_ERR_BAD_HANDLE));}
+    assert_eq!(call_words(2,&[D3_VFS_WRITE,fd,1,88,0,0,0,0]),d3_vfs_err(D3_VFS_ERR_BAD_HANDLE));
+    fs_close_fd(2,fd);assert_eq!(writer_read("tmp:7"),b"new");
+}
+
+#[test]
+fn u48_executable_file_is_busy_only_while_its_actual_exec_lease_is_live() {
+    let _lock=sdk_reset();metadata_file("app",b"program",true);
+    let reply=call_words(2,&named_request(D3_VFS_EXEC_OPEN,"app"));assert_eq!(reply as u32 as u64,D3_OP_ACK);let lease=reply>>32;
+    let f=services::remove_file("tmp:app").unwrap_err();assert_eq!(f.error,IoError::File(D3_VFS_ERR_BUSY));assert_eq!(f.removal,Removal::NotRemoved);assert!(f.cleanup_complete);
+    assert_eq!(writer_read("tmp:app"),b"program");assert!(services::stat_file("tmp:app").unwrap().executable());
+    fs_close_fd(2,lease);services::remove_file("tmp:app").unwrap();services::create_file("tmp:app",b"new").unwrap();
+    assert!(!services::stat_file("tmp:app").unwrap().executable());
+}
+
+#[test]
+fn u48_removal_needs_no_fd_and_works_when_every_file_and_foreign_fd_slot_is_full() {
+    let _lock=sdk_reset();for n in 0..8 {services::create_file(&format!("tmp:f{n}"),b"").unwrap();}
+    for _ in 0..8 {fs_open_name(2,"f0").unwrap();}
+    API.with(|s| s.borrow_mut().calls.clear());assert_eq!(services::remove_file("tmp:f0"),Ok(()));
+    API.with(|s| assert_eq!(s.borrow().calls.iter().map(|c| c.1[0]).collect::<Vec<_>>(),[D3_VFS_HELLO,D3_VFS_DELETE_NAMED,D3_OP_CLOSE]));
+    unsafe {assert!((&*(&raw const TFDS))[1].iter().all(Option::is_some));}
+    assert_eq!(services::create_file("tmp:reused",b"x"),Ok(1));
+}
+
+#[test]
+fn u48_missing_name_returns_not_removed_and_preserves_all_other_files() {
+    let _lock=sdk_reset();services::create_file("tmp:keep",b"keep").unwrap();let before=unsafe {(&*(&raw const ARENA)).clone()};
+    let f=services::remove_file("tmp:absent").unwrap_err();assert_eq!(f.error,IoError::File(D3_VFS_ERR_NOT_FOUND));assert_eq!(f.removal,Removal::NotRemoved);assert!(f.cleanup_complete);writer_clean();
+    unsafe {assert!(&*(&raw const ARENA)==&before);}assert_eq!(writer_read("tmp:keep"),b"keep");
+}
+
+#[test]
+fn u48_bad_paths_and_read_only_destinations_refuse_before_lookup() {
+    let _lock=sdk_reset();
+    for path in ["","tmp:","tmp:..","tmp:a/b","tmp:a\0","tmp:a\0b","tmp: a","tmp:a ","other:a"] {
+        let f=services::remove_file(path).unwrap_err();assert_eq!(f.error,IoError::Malformed);assert_eq!(f.removal,Removal::NotRemoved);
+    }
+    for path in ["file","blk:5","blk:file"] {assert_eq!(services::remove_file(path).unwrap_err().error,IoError::File(D3_VFS_ERR_READ_ONLY));}
+    API.with(|s| assert!(s.borrow().lookups.is_empty()));
+}
+
+#[test]
+fn u48_named_delete_checks_declared_extent_and_wire_padding_before_mutation() {
+    let _lock=sdk_reset();services::create_file("tmp:keep",b"x").unwrap();let w=named_request(D3_VFS_DELETE_NAMED,"keep");let mut out=[0;16];out[4..12].copy_from_slice(&w);
+    for n in 0..5 {out[2]=n;assert_eq!(unsafe {serve_op(&mut *(&raw mut SESS),1,w[0],&out)},d3_vfs_err(D3_VFS_ERR_MALFORMED));}
+    for name in ["keep\0bad","..","a/b"," a"] {assert_eq!(call_words(2,&named_request(D3_VFS_DELETE_NAMED,name)),d3_vfs_err(D3_VFS_ERR_MALFORMED));}
+    assert_eq!(writer_read("tmp:keep"),b"x");
+}
+
+#[test]
+fn u48_block_provider_checks_extent_and_keeps_named_delete_read_only() {
+    let _lock=sdk_reset();disk_provider::reset();let mut client=metadata_disk(&[("5",53)]);let mut table=D3SessionTable::new();let idx=table.bind(100).unwrap();let w=named_request(D3_VFS_DELETE_NAMED,"5");
+    for n in 1..5 {assert_eq!(disk_provider::dispatch(&mut client,&mut table,idx,&w[..n]),d3_vfs_err(D3_VFS_ERR_MALFORMED));}
+    assert_eq!(disk_provider::dispatch(&mut client,&mut table,idx,&w),d3_vfs_err(D3_VFS_ERR_READ_ONLY));
+    assert_eq!(disk_provider::dispatch(&mut client,&mut table,idx,&named_request(D3_VFS_STAT_TAGGED,"5")),d3_vfs_val(D3_OP_CHUNK,1));
+}
+
+#[test]
+fn u48_lost_removal_ack_reports_possible_and_never_retries() {
+    let _lock=sdk_reset();services::create_file("tmp:7",b"x").unwrap();API.with(|s| s.borrow_mut().calls.clear());fault(D3_VFS_DELETE_NAMED,u64::MAX);
+    let f=services::remove_file("tmp:7").unwrap_err();assert_eq!(f.error,IoError::Deadline);assert_eq!(f.removal,Removal::Possible);assert!(f.cleanup_complete);writer_clean();
+    API.with(|s| assert_eq!(s.borrow().calls.iter().filter(|c| c.1[0]==D3_VFS_DELETE_NAMED).count(),1));
+    assert_eq!(services::stat_file("tmp:7").err(),Some(IoError::File(D3_VFS_ERR_NOT_FOUND)));
+}
+
+#[test]
+fn u48_malformed_ack_is_ambiguous_even_when_the_actual_provider_removed() {
+    let _lock=sdk_reset();services::create_file("tmp:gone",b"x").unwrap();fault(D3_VFS_DELETE_NAMED,d3_vfs_val(D3_OP_ACK,1));
+    let f=services::remove_file("tmp:gone").unwrap_err();assert_eq!(f.error,IoError::Protocol);assert_eq!(f.removal,Removal::Possible);writer_clean();
+    assert_eq!(services::stat_file("tmp:gone").err(),Some(IoError::File(D3_VFS_ERR_NOT_FOUND)));
+}
+
+struct RemovalDoor { replace:bool, calls:Vec<u64>, overflow:bool }
+impl Transport for RemovalDoor {
+    fn now_us(&mut self)->u64 {if self.overflow {u64::MAX} else {api_now()}}
+    fn lookup(&mut self,service:&str,timeout:u64)->Result<u64,IoError> {assert_eq!(service,"tmpfs");assert_eq!(timeout,1_000_000);Ok(1)}
+    fn revoke(&mut self,ep:u64)->Result<(),IoError> {assert_eq!(api_revoke(ep),0);Ok(())}
+    fn call(&mut self,ep:u64,w:&[u64;8],timeout:u64)->u64 {
+        self.calls.push(w[0]);let reply=call_words_deadline(ep,w,timeout);
+        if self.replace&&w[0]==D3_VFS_DELETE_NAMED {let fd=create(2,"race",b"replacement");fs_close_fd(2,fd);u64::MAX} else {reply}
+    }
+}
+
+#[test]
+fn u48_lost_ack_with_foreign_recreation_never_deletes_the_replacement() {
+    let _lock=sdk_reset();services::create_file("tmp:race",b"old").unwrap();let mut door=RemovalDoor {replace:true,calls:Vec::new(),overflow:false};
+    let f=removal::remove(&mut door,"tmp:race").unwrap_err();assert_eq!(f.error,IoError::Deadline);assert_eq!(f.removal,Removal::Possible);
+    assert_eq!(door.calls,[D3_VFS_HELLO,D3_VFS_DELETE_NAMED,D3_OP_CLOSE]);assert_eq!(writer_read("tmp:race"),b"replacement");
+}
+
+#[test]
+fn u48_deadline_before_submission_leaves_the_file_and_reports_not_removed() {
+    let _lock=sdk_reset();services::create_file("tmp:keep",b"x").unwrap();API.with(|s| {let mut s=s.borrow_mut();s.now=0;s.step=60_000_000;s.calls.clear();});
+    let f=services::remove_file("tmp:keep").unwrap_err();assert_eq!(f.error,IoError::Deadline);assert_eq!(f.removal,Removal::NotRemoved);writer_clean();
+    API.with(|s| {let mut s=s.borrow_mut();assert!(!s.calls.iter().any(|c| c.1[0]==D3_VFS_DELETE_NAMED));s.now=0;s.step=0;});assert_eq!(writer_read("tmp:keep"),b"x");
+}
+
+#[test]
+fn u48_overflowed_total_deadline_refuses_without_any_ipc() {
+    let _lock=sdk_reset();let mut door=RemovalDoor {replace:false,calls:Vec::new(),overflow:true};
+    let f=removal::remove(&mut door,"tmp:keep").unwrap_err();assert_eq!(f.error,IoError::Deadline);assert_eq!(f.removal,Removal::NotRemoved);assert!(door.calls.is_empty());
+}
+
+#[test]
+fn u48_cleanup_failure_preserves_known_removed_provenance() {
+    let _lock=sdk_reset();services::create_file("tmp:gone",b"x").unwrap();fault(D3_OP_CLOSE,u64::MAX);
+    let f=services::remove_file("tmp:gone").unwrap_err();assert_eq!(f.error,IoError::Cleanup);assert_eq!(f.removal,Removal::Removed);assert!(!f.cleanup_complete);writer_clean();
+    assert_eq!(services::stat_file("tmp:gone").err(),Some(IoError::File(D3_VFS_ERR_NOT_FOUND)));
+}
+
+#[test]
+fn u48_primary_refusal_survives_revoke_failure_and_guard_is_released() {
+    let _lock=sdk_reset();API.with(|s| s.borrow_mut().revoke_fail=true);
+    let f=services::remove_file("tmp:absent").unwrap_err();assert_eq!(f.error,IoError::File(D3_VFS_ERR_NOT_FOUND));assert_eq!(f.removal,Removal::NotRemoved);assert!(!f.cleanup_complete);writer_clean();
+    API.with(|s| s.borrow_mut().revoke_fail=false);assert_eq!(services::create_file("tmp:next",b"x"),Ok(1));
+}
+
+#[test]
+fn u48_revoke_failure_after_ack_is_removed_with_incomplete_cleanup() {
+    let _lock=sdk_reset();services::create_file("tmp:gone",b"x").unwrap();API.with(|s| s.borrow_mut().revoke_fail=true);
+    let f=services::remove_file("tmp:gone").unwrap_err();assert_eq!(f.error,IoError::Cleanup);assert_eq!(f.removal,Removal::Removed);assert!(!f.cleanup_complete);writer_clean();
+}
+
+#[test]
+fn u48_explicit_hello_refusal_does_not_close_a_foreign_epoch_or_remove() {
+    let _lock=sdk_reset();metadata_file("keep",b"x",false);unsafe {(&mut *(&raw mut SESS)).bind(999).unwrap();}
+    let f=services::remove_file("tmp:keep").unwrap_err();assert_eq!(f.error,IoError::File(D3_VFS_ERR_SESSIONS_FULL));assert_eq!(f.removal,Removal::NotRemoved);
+    API.with(|s| assert_eq!(s.borrow().calls.iter().map(|c| c.1[0]).collect::<Vec<_>>(),[D3_VFS_HELLO]));
+    unsafe {assert!((&*(&raw const SESS)).find(999).is_some());}assert_eq!(read_file(2,"keep"),b"x");
+}
+
+#[test]
+fn u48_ambiguous_hello_cleans_epoch_without_attempting_removal() {
+    let _lock=sdk_reset();fault(D3_VFS_HELLO,u64::MAX);let f=services::remove_file("tmp:absent").unwrap_err();
+    assert_eq!(f.error,IoError::Deadline);assert_eq!(f.removal,Removal::NotRemoved);writer_clean();
+    API.with(|s| assert_eq!(s.borrow().calls.iter().map(|c| c.1[0]).collect::<Vec<_>>(),[D3_VFS_HELLO,D3_OP_CLOSE]));
+}
+
+#[test]
+fn u48_failed_lookup_reclaims_deposits_before_any_provider_ipc() {
+    let _lock=sdk_reset();API.with(|s| {let mut s=s.borrow_mut();s.deposits=3;s.lookup_status=u64::MAX;});
+    let f=services::remove_file("tmp:absent").unwrap_err();assert_eq!(f.error,IoError::Unavailable);assert_eq!(f.removal,Removal::NotRemoved);
+    API.with(|s| {let s=s.borrow();assert!(s.calls.is_empty());assert_eq!(s.revoked,[1,201,202]);});
+}
+
+#[test]
+fn u48_reader_and_writer_guards_block_nested_removal_before_lookup() {
+    let _lock=sdk_reset();services::create_file("tmp:keep",b"x").unwrap();
+    services::read_file("tmp:keep",|_| {let f=services::remove_file("tmp:keep").unwrap_err();assert_eq!(f.error,IoError::Busy);assert_eq!(f.removal,Removal::NotRemoved);Ok(())}).unwrap();
+    services::create_file_with("tmp:other",1,|_,b| {assert_eq!(services::remove_file("tmp:keep").unwrap_err().error,IoError::Busy);b[0]=42;Ok(1)}).unwrap();
+    assert_eq!(writer_read("tmp:keep"),b"x");assert_eq!(services::remove_file("tmp:keep"),Ok(()));
+}
+
+#[test]
+fn u48_rm_program_removes_sentinel_name_with_status_zero_and_keeps_input_owner() {
+    let _lock=sdk_reset();services::create_file("tmp:7",b"x").unwrap();assert_eq!(rm_program::run(&metadata_args("rm",&["tmp:7"])),0);assert_eq!(output(),b"rm: removed\r\n");
+    UART.with(|s| {let s=s.borrow();assert!(s.open);assert_eq!(s.owner,99);assert_eq!(s.rx_calls,0);assert_eq!(s.input.front(),Some(&b'Q'));});
+    assert_eq!(services::stat_file("tmp:7").err(),Some(IoError::File(D3_VFS_ERR_NOT_FOUND)));
+}
+
+#[test]
+fn u48_rm_bad_usage_missing_and_read_only_have_precise_native_status() {
+    let _lock=sdk_reset();for args in [&[][..],&["tmp:a","tmp:b"]] {assert_eq!(rm_program::run(&metadata_args("rm",args)),2);}
+    UART.with(|s| s.borrow_mut().bytes.clear());assert_eq!(rm_program::run(&metadata_args("rm",&["tmp:absent"])),1);
+    assert_eq!(output(),b"rm: err not-found removal=not-removed cleanup=complete\r\n");
+    UART.with(|s| s.borrow_mut().bytes.clear());assert_eq!(rm_program::run(&metadata_args("rm",&["blk:5"])),1);
+    assert_eq!(output(),b"rm: err read-only removal=not-removed cleanup=complete\r\n");
+}
+
+#[test]
+fn u48_rm_reports_ambiguous_removal_and_never_claims_restoration() {
+    let _lock=sdk_reset();services::create_file("tmp:gone",b"x").unwrap();fault(D3_VFS_DELETE_NAMED,u64::MAX);
+    assert_eq!(rm_program::run(&metadata_args("rm",&["tmp:gone"])),1);assert_eq!(output(),b"rm: err deadline removal=possible cleanup=complete\r\n");
+    writer_clean();assert_eq!(services::stat_file("tmp:gone").err(),Some(IoError::File(D3_VFS_ERR_NOT_FOUND)));
+}
+
+#[test]
+fn u48_rm_output_failure_returns_nonzero_after_a_completed_removal() {
+    let _lock=sdk_reset();services::create_file("tmp:gone",b"x").unwrap();UART.with(|s| s.borrow_mut().fail_after=Some(0));
+    assert_eq!(rm_program::run(&metadata_args("rm",&["tmp:gone"])),1);assert!(output().is_empty());writer_clean();
+    assert_eq!(services::stat_file("tmp:gone").err(),Some(IoError::File(D3_VFS_ERR_NOT_FOUND)));
+}

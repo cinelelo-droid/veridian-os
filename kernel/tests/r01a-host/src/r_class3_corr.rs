@@ -233,7 +233,8 @@ mod tests {
     #[test]
     fn f_c3b2_delete_erases_arena() {
         let tmp = read_anchor(TMPFS);
-        let tmp = &tmp[tmp.find("D3_VFS_DELETE =>").unwrap()..];
+        // U48 named removal shares the same scrub-before-free arm.
+        let tmp = &tmp[tmp.find("D3_VFS_DELETE | D3_VFS_DELETE_NAMED =>").unwrap()..];
         let fill = tmp
             .find("arena.release(f)")
             .expect("DELETE no longer erases the freed arena span");

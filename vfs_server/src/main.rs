@@ -446,6 +446,7 @@ use veridian_vfs_proto::tagged_pull::TaggedPull;
 use veridian_shared::d3_contract::{D3_VFS_READ_TAGGED, D3_VFS_NEXT_TAGGED, D3_VFS_CREATE_NEW, D3_VFS_FSTAT, D3_VFS_ERR_FILE_TOO_LARGE};
 use veridian_shared::d3_contract::{d3_tagged_name_ok, D3_VFS_LS_TAGGED, D3_VFS_STAT_TAGGED, D3_VFS_METADATA_BYTES, D3_VFS_METADATA_MAX};
 use veridian_shared::d3_contract::{D3_VFS_OPEN_NAMED, D3_VFS_CREATE_NEW_NAMED};
+use veridian_shared::d3_contract::D3_VFS_DELETE_NAMED;
 
 static mut SESS: D3SessionTable = D3SessionTable::new();
 static mut TAGGED_PULL: [TaggedPull; D3_VFS_MAX_SESSIONS] = [TaggedPull::new(); D3_VFS_MAX_SESSIONS];
@@ -678,6 +679,7 @@ fn serve_op(
         D3_VFS_CREATE if out[2] < 5 => short_args(op),
         D3_VFS_WRITE if out[2] < 8 => short_args(op),
         D3_VFS_DELETE if out[2] < 5 => short_args(op),
+        D3_VFS_DELETE_NAMED if out[2] < 5 => short_args(op),
         D3_VFS_FSTAT => {
             if out[5] >= D3_VFS_MAX_FDS as u64 || !sess.owns_fd(idx, out[5] + 1) {
                 return d3_vfs_err(D3_VFS_ERR_BAD_HANDLE);
@@ -1021,6 +1023,7 @@ fn serve_op(
             d3_vfs_err(D3_VFS_ERR_READ_ONLY)
         }
         D3_VFS_CREATE_NEW_NAMED => d3_vfs_err(D3_VFS_ERR_READ_ONLY),
+        D3_VFS_DELETE_NAMED => d3_vfs_err(D3_VFS_ERR_READ_ONLY),
         _ => {
             err_marker(op, "unknown-op");
             d3_vfs_err(D3_VFS_ERR_UNKNOWN_OP)

@@ -365,6 +365,10 @@ pub const D3_VFS_OPEN_NAMED: u64 = 0x54;
 /// ACK | fd << 32, initial size/attrs zero; EXISTS never truncates.
 /// File/fd exhaustion refuses before creation; the block VFS stays RO.
 pub const D3_VFS_CREATE_NEW_NAMED: u64 = 0x55;
+/// U48: `[op, name0..3]`, canonical tagged name, exact ACK on removal.
+/// RAM deletion shares existing EXEC-lease, generation and page-scrub rules.
+/// Typed refusals do not remove; the block VFS stays READ_ONLY.
+pub const D3_VFS_DELETE_NAMED: u64 = 0x56;
 
 /// Canonical nonempty metadata name. Keep the existing name grammar,
 /// excluding the raw-u64 sentinel restriction: tagged bytes can name 5/7.

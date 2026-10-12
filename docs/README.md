@@ -23,6 +23,8 @@ what it is and who it's for.
   tagged directory/metadata snapshots and native ls/stat programs.
 - [tracku/U47_NATIVE_FILE_CREATION.md](tracku/U47_NATIVE_FILE_CREATION.md) -
   exclusive RAM-file writer, named handles and native genfile program.
+- [tracku/U48_NATIVE_FILE_REMOVAL.md](tracku/U48_NATIVE_FILE_REMOVAL.md) -
+  canonical RAM-file removal, storage reuse and native rm program.
 - [tracku/U43_TMPFS_PROGRAMS.md](tracku/U43_TMPFS_PROGRAMS.md) - native
   ELF execution from RAM with explicit permission and stable binary reads.
 - [tracku/U42_ELASTIC_TMPFS.md](tracku/U42_ELASTIC_TMPFS.md) - native

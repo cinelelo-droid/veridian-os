@@ -236,3 +236,11 @@ elf = "user-genfile.elf"
 package = "genfile"
 run = "genfile"
 note = "u47 exclusive bounded RAM-file generation through the native service API"
+
+[[member]]
+name = "rm"
+kind = "program"
+elf = "user-rm.elf"
+package = "rm"
+run = "rm"
+note = "u48 canonical RAM-file removal with mutation and cleanup provenance"

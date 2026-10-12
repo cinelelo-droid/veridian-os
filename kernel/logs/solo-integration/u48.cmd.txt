@@ -1,0 +1,125 @@
+TIMESTAMP: 2026-10-12T17:09:20.677463+00:00
+RUNNER: Codex, second architect; native implementation lane.
+BASE: published U47 59acc3aad781c713202afe431757b2826a709d7b;
+  latest valid integration c1c46da607a1bdfb5a3d015860be15412c201089.
+BRANCH: feat/u48-native-file-removal
+COMMITS: C1 content commit follows; curated evidence/records commit follows.
+  Published U41-U47 feature branches preserved; no PR or merge.
+SCOPE: Ring3 canonical RAM-file removal and native rm, reusing existing
+  sessions, storage, EXEC-lease/generation rules and console output.
+
+GATES:
+  H1: . "$HOME/.cargo/env"; python3 tools/check-u48-host.py
+    --output-dir /workspace/scratch/u48-host
+    --elf /workspace/scratch/u48-tcg/stage/user-bye.elf: exit0,177/0.
+    Actual RAM/block provider dispatch/storage, BlockVfsTransport/
+    VfsClient, native SDK/codec, rm command body and carried U47
+    creation/read/metadata/output/program behavior. Registry delivery,
+    IPC, clock, UART ports and disk sectors are H hooks; no native
+    child creation/capability delivery or hardware claim from H.
+    26 U48 cases cover complete64KiB scrub/reclamation/recreation,
+    sizes0/1/5/7/40/53/55/512/513/4095/4096/4097, names5/7 and32-byte
+    names, legacy client/direct-provider name refusal, foreign stale
+    handles after reuse, actual live EXEC lease BUSY then removal after
+    lease CLOSE, full file/foreign-fd tables without new descriptor,
+    missing-name preservation, canonical padding/declared extent,
+    block RO, lost/malformed ACK, foreign recreation after lost ACK
+    without a second delete, deadlines/overflow, cleanup/revoke failure
+    retaining primary error and known removed status, HELLO refusal/
+    ambiguity, registry deposit cleanup, shared reader/writer guards,
+    native usage/status/provenance, console ownership and output failure
+    after completed removal. Initial177/0; final177/0 also includes
+    an additional direct-provider legacy sentinel-name refusal assertion.
+  H2: python3 tools/check-u43-host.py
+    --output-dir /workspace/scratch/u48-carried-host: exit0,57/0.
+    H1/H2 share35 cases:199 distinct, not234 unique cases.
+  H3: neutral cwd /tmp; exact command/env in ../u48/host/regression-command.json.
+    RUST_MIN_STACK=16777216, CARGO_INCREMENTAL=0,
+    R01A_HOST_REPO_ROOT=/workspace/veridian-os,
+    CARGO_TARGET_DIR=/workspace/scratch/map-retention-base-target,
+    cargo test --manifest-path .../kernel/tests/r01a-host/Cargo.toml --lib
+    -- <recorded filters,29 skips,--test-threads=1>: exit0,293/0.
+    Five U48 integration pins included. Initial unfiltered287/35.
+    Six new source witnesses retargeted to the combined legacy/named
+    deletion arm: two scrub-order checks, two strict name-gate censuses,
+    operation parity and typed write-surface presence. Scrub before
+    slot release, typed refusals and all six old raw validators remain
+    checked; three negated+three conditional sites, global/per-branch
+    census strict. Native runtime/provider LoC cells1327/1002/1378.
+    Prior END pins admit this explicitly registered successor; earlier
+    audit reports/logs remain unchanged.
+    SAME initial compiled binary against pre-U48 roots:29 fail/6 pass
+    among the35 initial failures. SAME FINAL compiled binary against
+    current/pre-U48 roots:29/29 remaining failures, no missing-anchor
+    result accepted as inherited. Not an independently compiled baseline
+    crate. Exclusions unchanged from U47; full-suite green NOT claimed.
+    Lean archive includes prior source/sidecar anchors; names, consulted
+    export paths, binary SHA/size and comparison logs retained. Extra
+    binary copies are not retained; initial hash recorded before its
+    Cargo output was replaced, final hash checked before/after both runs.
+  H4: python3 tools/test_u41_tcg.py + tools/test_u43_tcg.py: exit0,4+4.
+    Echo pacing uses the tested filter; assertions inspect raw responses.
+  C1: cargo check -p veridian-kernel --target x86_64-unknown-none
+    --target-dir /workspace/scratch/veridian-kernel-target: exit0.
+  C2: featured cargo check of kernel/shared/init/libveridian/vmm_smoke/
+    vfs_server/assistant/userland_rt/console/shell/tmpfs: exit0.
+    Features r02b-i1-logical-topology,pci-program,iommu-program-confirm,
+    hypervisor-svm,hypervisor-vmx; exact argv in ../u48/build-results.json.
+    Existing warnings remain; no warning-free claim.
+  C3: native-target cargo check of SDK/providers/genfile/cat/cksum/ls/stat/rm:
+    exit0; exact argv in build-results.json.
+  C4: python3 tools/run-u48-tcg.py --run-root /workspace/scratch/u48-tcg
+    --target-dir /workspace/scratch/veridian-kernel-target --build-only:
+    exit0, complete native image,27 roster members/25 tar members,
+    optional assistant absent. rm19720 bytes:4 LOAD+4 stack+DDENV=9/29.
+    Entire17-program pack:427008 tar bytes,106/192 frames including header.
+    Console10/24 in910..934, shell99/100 in1340..1440 (one spare),
+    tmpfs38/59 in1140..1199, VFS22/43 in600..643, pm34/128 in3760..3888.
+    No init-band, allocation or authority changes.
+  A1: python3 tools/freeze_manifest.py --amend -o
+    conformance/abi-freeze-1.0.manifest.txt: exit0, one new constant
+    and two formal markers (ADR-0020+section13). Earlier markers and
+    old constant/function/struct/syscall/register/feature rows unchanged.
+  A2: full bash tools/check-abi-freeze.sh at content commit pending;
+    final result added with curated evidence/records commit.
+  D1: own new Rust rustfmt, Python AST, ASCII, manifest grammar,
+    git diff --check and source/image hashes checked. All63 behavioral
+    and44 carried-source receipts match. Protected implementation delta
+    zero vs pre-U48; six parked table/direct-map-retention hashes unchanged.
+
+TCG:
+  Local QEMU10.0.13, TCG/max/smp1/q35, icount shift3/sleep=on;
+  argv/QMP state in ../u48/tcg/session.json. Boot bound180s.
+  Native UART prompt and help complete. New run rm tmp:u48-missing
+  fully echoed and parsed [SHELL] cmd=run; no subsequent prompt within120s.
+  Verdict BOUND, driver exit1. New program execution/removal-op traffic
+  not established; no kernel cause assigned. No HW/KVM claim.
+  Session records pre-U48 parent HEAD dirty=true; content commit and
+  matching source/image hashes attest the tested final implementation.
+  Exact raw UART preserved as serial.b64 with raw/saved receipts;
+  readable serial.log separately normalizes CRLF/trailing whitespace.
+  Full-arena reclamation, sentinel names and stale handle rejection
+  are completed H cases, not completed TCG lifecycle cases.
+
+DELIVERABLES:
+  DELETE_NAMED56, canonical names including5/7, exact ACK, shared RAM
+  scrub-before-free and live-generation descriptor/EXEC-lease rules;
+  bounded guarded services::remove_file with explicit mutation/cleanup
+  provenance and no ambiguous retries; native rm with DDENV argv,
+  existing exit/console output and typed diagnostics;
+  workspace/manifest/parser composition, ADR-0020+gated manifest,
+  U48 doc/index+one END ledger/module, production-body H and
+  new-program-first TCG tools; curated artifact/source/image receipts.
+  Block remains RO; legacy DELETE names/reply unchanged. No automatic
+  restoration, metadata snapshot, continued pathname absence, recursive
+  or multi-file transaction, directory support or persistent write.
+  Existing descriptors become invalid after deletion; no POSIX open-
+  unlink retention claim. Output failure can follow completed removal.
+
+NEVER_TOUCHED (this lane):
+  kernel/src, syscall/IRQ/TCB/memory mechanisms, init bands/delegation,
+  libveridian, pm, shell, console, registry, block driver/VFS core,
+  existing program code, creation/generator/directory logic, Linux/LDD,
+  persistent write policy, prior audit reports/logs, parked retention files.
+  No new device/spawn/untyped/EXEC authority, old branch overwrite,
+  PR, merge, native stdin/process pipes or hardware claim.

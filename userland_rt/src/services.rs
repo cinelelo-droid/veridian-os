@@ -113,3 +113,11 @@ pub fn create_file(path: &str, bytes: &[u8]) -> Result<u64, crate::writer::Failu
         Ok(buffer.len())
     })
 }
+
+/// Remove a canonical tmp: name. Failure reports whether the submitted
+/// removal is known, possible or refused; no ambiguous operation is retried.
+pub fn remove_file(path: &str) -> Result<(), crate::removal::Failure> {
+    crate::removal::preflight(path).map_err(crate::removal::Failure::before_remove)?;
+    let _guard = permit("tmpfs").map_err(crate::removal::Failure::before_remove)?;
+    crate::removal::remove(&mut Native, path)
+}

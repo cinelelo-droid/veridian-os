@@ -61,6 +61,7 @@ EXPECTED = {
     "ls": "program",
     "stat": "program",
     "genfile": "program",
+    "rm": "program",
 }
 
 

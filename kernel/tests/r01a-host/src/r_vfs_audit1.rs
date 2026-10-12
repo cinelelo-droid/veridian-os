@@ -483,7 +483,7 @@ mod tests {
             "vfs write trio lost the typed read-only refusal"
         );
         assert!(
-            tmp.contains("D3_VFS_WRITE=>{") && tmp.contains("D3_VFS_DELETE=>{"),
+            tmp.contains("D3_VFS_WRITE=>{") && tmp.contains("D3_VFS_DELETE|D3_VFS_DELETE_NAMED=>{"),
             "tmpfs write arms missing"
         );
         let op_source = read_anchor(VFS); // Preserve whitespace at identifier boundaries.
@@ -622,11 +622,11 @@ mod tests {
         );
         assert_eq!(
             count(&flat(&read_anchor(TMPFS)), "if!d3_wire_name_ok(&name){"),
-            4, /* U47: OPEN/CREATE retain raw validators in conditional arms. */
+            3, /* U48: OPEN/CREATE/DELETE retain raw validators in conditional arms. */
             "tmpfs lost a d3_wire_name_ok gate"
         );
         let tmpfs = flat(&read_anchor(TMPFS));
-        for (src, plain, conditional, total) in [(&vfs, 1, 1, 2), (&tmpfs, 4, 2, 6)] {
+        for (src, plain, conditional, total) in [(&vfs, 1, 1, 2), (&tmpfs, 3, 3, 6)] {
             assert_eq!(count(src, "if!d3_wire_name_ok(&name){"), plain);
             assert_eq!(count(src, "else{d3_wire_name_ok(&name)}"), conditional);
             assert_eq!(count(src, "d3_wire_name_ok(&name)"), total);
