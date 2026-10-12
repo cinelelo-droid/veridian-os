@@ -1,0 +1,23 @@
+timestamp_start=2026-10-12T02:51:53+00:00
+manifest=manifest/userland.toml
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
+init_features=blk-conf-profile
+smp=1
+timeout_s=900
+repeat=1
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+iommu_device=intel-iommu,intremap=on
+serial_backend=-chardev pipe,id=com1,path=kernel/logs/corr-e2e-svc3/diag-arg2/logs/track-u7-userland-tcg.com1 (-serial chardev:com1); guest RX via kernel/logs/corr-e2e-svc3/diag-arg2/logs/track-u7-userland-tcg.com1.in (scripted inject), guest TX drained from kernel/logs/corr-e2e-svc3/diag-arg2/logs/track-u7-userland-tcg.com1.out
+script=LF for console evidence client at U3WIRE (post-claim wire: every gate reads door-visible bytes); then prompt-gated: help, ls, cat hello.txt, run fetch, run ask, run bench, ask 'Once upon a time' (shell-side ASSIST leg), ps, write tmp:hello.tmp + cat (verbatim), write blk:ro.tmp (read-only), run missing + run registry (no-such-program -- M-U-1a), cat nosuch.txt (not-found), run bye (exit -- reaped band), run filereader (second requester -- parks epochs-held), run hello (parks live -- 2/4 bands held; the U11 pool no longer fills), ps (live rows + bands used=), kill <pid-from-log> (killed band), ps (killed row beside still-parked), quit
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci + VRD1FS disk, COM1 pipe chardev)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 02:51:53 up  1:44,  0 users,  load average: 1.25, 2.19, 2.63
+command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -chardev pipe,id=com1,path=kernel/logs/corr-e2e-svc3/diag-arg2/logs/track-u7-userland-tcg.com1 -serial chardev:com1 -monitor none -no-reboot -no-shutdown -device intel-iommu,intremap=on -drive format=raw,file=fat:rw:kernel/logs/corr-e2e-svc3/diag-arg2/esp -drive file=kernel/logs/corr-e2e-svc3/diag-arg2/disks/u7_d1.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=kernel/logs/corr-e2e-svc3/diag-arg2/ovmf/OVMF_VARS-u7.fd -display none
+note=TCG emulated-evidence for the Track U.10 'recognizable OS' milestone — 'one scripted serial boot reaches a live veridian> prompt and every surface command answers: help/ls/cat, the manifest's spawned demos (fetch/ask/bench), a shell-side ask answered with real tokens off the staged model, kill/ps lifecycle, write/cat on tmpfs, typed refusals' — not hardware, not a performance claim
+mode=scripted
+image_bootx64_sha256=3261ddb1ca0dcbacb3ce639bb1a4277d4f56f3b5ace1e52e560d3ebb87af8fd1
+image_kernel_bin_sha256=6fdd51fbaf38a767cf8fac6288132e08b6ea2286678a3cac65e8f35ec90a2b84
+image_init_elf_sha256=c5ed68d50c36aa7d7b795308a5fdca1a3e09617122bb933cee03dce4143b1235
+image_initramfs_sha256=d5e7c14c95c3acea3619ae50176dc623868772d8d38025c8e71a5daec92c404f
+image_d1_sha256=556012f2499e92a69cd3132e0f555932543fcbdac76d2a2e009498c06bd921ab

@@ -1062,16 +1062,15 @@ for ((i = 1; i <= repeat_n; i++)); do
             while [[ $(prompt_n) -lt $1 && $(date +%s) -lt $deadline ]]; do sleep 0.3; done
             [[ $(prompt_n) -ge $1 ]] || note_gate "reprompt-$1"
         }
-        # corr-e2e-lifecycle-soak (F-E2E-SOAK-1): `nxt` was invoked by
-        # every scripted U7 leg but never defined anywhere in the
-        # runner - in a clean environment the injector died with
-        # command-not-found right after `help` (bash set -e subshell).
-        # It survived only where a `nxt` function leaked in through an
-        # exported shell environment. Restore it as the prompt-gated
-        # inter-leg wait the legs assumed: one more `veridian> ` than
-        # currently seen (the send just landed; if the guest already
-        # reprompted the wait resolves immediately).
-        nxt() { next_prompt "$(( $(prompt_n) + 1 ))"; }
+        # Re-aim (corr-e2e-svc3): the inject chain calls `nxt` (~40
+        # sites) but the helper was never defined in the merged
+        # script -- bash aborted at the first `nxt` right after
+        # `help`, truncating every scripted session at tip. `nxt`
+        # is the auto-incremented form of `next_prompt`: count 1 is
+        # the unsolicited first prompt; each call waits for the
+        # reprompt that a completed command earns.
+        nxt_n=1
+        nxt() { nxt_n=$((nxt_n + 1)); next_prompt "$nxt_n"; }
         # 1) feed the console evidence client's READ poll the moment
         #    its last wire byte lands (U3WIRE); it then CLOSES the
         #    epoch and the shell's HELLO can bind.
@@ -1434,10 +1433,11 @@ for ((i = 1; i <= repeat_n; i++)); do
             log "[inject] e2e-lifecycle-soak block done ($soak_cycles cycles, $soak_pass pass)"
         fi
 
-        # 19) honest close — release the epoch, park (not shutdown).
-        printf 'quit\n' >&8;  log "[inject] sent: quit"
-        wait_marker "$iter_log" "console epoch released" "$(settle)" || true
-        wait_marker "$iter_log" "[SHELL] parked" "$(settle)" || true
+        # 19) prompt-advance into the sustained block -- the honest
+        #     close is terminal: a premature `quit` park()s the shell
+        #     and every post-quit leg dead-letters behind it. Re-aim
+        #     (corr-e2e-svc3): the epoch-release/parked markers ride
+        #     the post-storm `quit` at leg 32, not a leg-19 one.
         while [[ $(cmd_count "$iter_log") -lt 20 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
         # ══ e2e-userland-services sustained legs (cmds 21+) ══
         # Real-usage push past the scripted smoke: every roster
@@ -1449,6 +1449,11 @@ for ((i = 1; i <= repeat_n; i++)); do
         # receipt honest — a stale first marker can't stand in.
 
         # 19) repeat legs — same requester re-spawns under load.
+        #     Re-aim (corr-e2e-svc3): `w` counts the `wait pid=`
+        #     verdicts already on the wire — it was never seeded in
+        #     the merged script (`w: unbound variable` at the first
+        #     sustained leg truncated every post-`help` iteration).
+        w=$(grep -acF 'wait pid=' "$iter_log" 2>/dev/null || echo 0)
         printf 'run fetch\n' >&8;  log "[inject] sent: run fetch (e2e #2 — IPC round-trip repeat)"
         while [[ $(cmd_count "$iter_log") -lt 21 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
         w=$((w+1)); wait_count "$iter_log" "wait pid=" "$w" "$deadline" || exit 0
@@ -1592,8 +1597,12 @@ for ((i = 1; i <= repeat_n; i++)); do
         printf 'ls\n' >&8;  log "[inject] sent: ls (burst 5/5)"
         while [[ $(cmd_count "$iter_log") -lt 60 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
         # 32) honest close — release the epoch, park (not shutdown).
+        #     Epoch-release + parked markers ride THIS quit now that
+        #     leg 19 advances instead of parking ahead of the block.
         printf 'quit\n' >&8;  log "[inject] sent: quit (post-storm park)"
         wait_marker "$iter_log" "veridian> quit" "$deadline" || true
+        wait_marker "$iter_log" "console epoch released" "$deadline" || true
+        wait_marker "$iter_log" "[SHELL] parked" "$deadline" || true
         sleep 4
     ) &
     inject_pid=$!

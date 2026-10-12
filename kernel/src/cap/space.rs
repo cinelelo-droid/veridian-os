@@ -2610,9 +2610,22 @@ impl CapabilitySpace {
     /// `cap.object_gen`, and the cap's own CDT edge must still be valid.
     /// A stale or revoked cap is inert: it resolves NOTHING, never the
     /// recycled occupant of the slot.
+    ///
+    /// Re-aim (corr-e2e-svc3): the object leg is `cap_names_live_object`,
+    /// NOT `slot_matches_handle`. `slot_matches_handle` answers "does this
+    /// handle name a live REGISTRY slot" and refuses every non-registry
+    /// `CapType` (its `None => false` arm) — correct for its explicit-typed
+    /// callers (CNode/Untyped/Frame/DmaDomain roots) but wrong here:
+    /// `cap_usable` is consulted on ANY cap (F-EXPIRQ-REV-2's reap tests
+    /// the minted `Interrupt` IrqHandler, whose "object" is the packed
+    /// line singleton — no registry slot exists to match). For every
+    /// non-registry type the canonical verdict is `object_gen == GEN_NONE`,
+    /// which `cap_names_live_object` already encodes — the same predicate
+    /// `lookup_slot_cap_coords`'s live-object arm uses. For registry types
+    /// the two predicates are arm-identical, so this changes nothing for
+    /// the family that was never misjudged.
     pub(crate) fn cap_usable(&self, cap: &Capability) -> bool {
-        self.slot_matches_handle(cap.cap_type, cap.object_handle())
-            && Self::cap_edge_valid(cap)
+        self.cap_names_live_object(cap) && Self::cap_edge_valid(cap)
     }
 
     fn insert_cap_slot(

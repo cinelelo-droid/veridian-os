@@ -4223,7 +4223,6 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/e2e-vfs-storage/**/*.log
 !kernel/logs/e2e-vfs-storage/**/*.txt
 !kernel/logs/solo-integration/e2e-vfs-storage.cmd.txt
-<<<<<<< HEAD
 # e2e-shell-lifecycle: lane evidence + sidecar must stay committable
 # (the brace line is dispatch-verbatim; git 2.34.1 does not expand
 # {log,txt} inside negations -- the unbraced twins carry it).
@@ -4231,8 +4230,6 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/e2e-shell-lifecycle/**/*.log
 !kernel/logs/e2e-shell-lifecycle/**/*.txt
 !kernel/logs/solo-integration/e2e-shell-lifecycle.cmd.txt
-||||||| 34fbad1e8
-=======
 # e2e-lifecycle-soak: lane evidence + sidecar must stay
 # tracked (functional lane; git 2.34.1 needs the
 # unbraced twins -- the brace form does not expand).
@@ -4240,4 +4237,10 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/e2e-lifecycle-soak/**/*.log
 !kernel/logs/e2e-lifecycle-soak/**/*.txt
 !kernel/logs/solo-integration/e2e-lifecycle-soak.cmd.txt
->>>>>>> origin/devin/1791766271-e2e-lifecycle-soak
+# corr-e2e-svc3: lane evidence + sidecar must stay
+# tracked (corrective lane; git 2.34.1 needs the
+# unbraced twins -- the brace form does not expand).
+!kernel/logs/corr-e2e-svc3/**/*.{log,txt}
+!kernel/logs/corr-e2e-svc3/**/*.log
+!kernel/logs/corr-e2e-svc3/**/*.txt
+!kernel/logs/solo-integration/corr-e2e-svc3.cmd.txt
