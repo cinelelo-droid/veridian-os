@@ -39,7 +39,7 @@
     "stage/console.elf": "e500f11d57e10eda3183648a1a3da8d4fcee38067d920eac4e6b4075c8460483",
     "stage/pm.elf": "39e406d5755f655fac90fc28067d26a02bd83f3b091e10ee2c6005299da2f682",
     "stage/registry.elf": "575d897798e19028637ee52c42a941c43c492aa6b08302f04460f7b00c83b3f3",
-    "stage/shell.elf": "b4f221cdeb2f2e13c5a1980dd620d7f09d033263be2a3b33c4272090a6ae45fc",
+    "stage/shell.elf": "5aae70d269e96bb45be4b2cdfd21eb9b2520c38ea0778aa4eacb462fceb7dbb0",
     "stage/tmpfs.elf": "8138e9901fb37ec631fe66a4860704f436c6421759e68ef6495f9af13c33b5cd",
     "stage/user-ask.elf": "d8a792e2021b172c6fe1a73fc69c2c1df7cea8bed8f709316938620195ea3649",
     "stage/user-bench.elf": "a2beb62bfd0a7303e7c83a2d5063248b80adf5d7dd56618d57f928ba2301b208",
@@ -63,14 +63,14 @@
     "esp/EFI/BOOT/BOOTX64.EFI": "414a7fc9baed40e624ab8acadf82b0809f1d5528caf4b9192b6e511843eeae87",
     "esp/EFI/veridian/kernel.bin": "8e7e7938c44568017b9b2effe8af65b4fab48f1201d18af64854402d50cf5097",
     "esp/EFI/veridian/init.elf": "0d0842bbbca3e4794f7fa39dc129ade19b4ca48bd755534df0cb7ba12fc825e5",
-    "esp/EFI/veridian/initramfs.tar": "de6e9d046c7a35c9dd795d2027bce75248befb8c0682ac8c8a664525f2a4fb91",
+    "esp/EFI/veridian/initramfs.tar": "97b7c85411fe4247674e5301f46a040b4cca57ab5ed7206dfbd1a991835f56c2",
     "d1.img": "89622247ee2292ed658639182441b73a59b6da9795fd75ba7b37437058099cd5",
     "binary.bin": "2abcdd1a27c2bb5c6496a3ec840e288f9aea92a8d820c1dcc73e79978b9ce45d"
   },
   "source_sha256": {
     "shell/src/main.rs": "05f0b03b8400162d4869954a48c69447b05800609f3627a670be071e65eeb70c",
     "shell/src/process.rs": "679876f6e2d5fdc9b8dcbfbea39af792d3f0b65d4e802df360698c5a87e567d9",
-    "shell/src/process_native.rs": "fe8cc8a8ac64be08029ccc85f2dcd4ef01af392f86bed3fd028a7e2a7c579c19",
+    "shell/src/process_native.rs": "ac2a0ff44e134e7e8110a8f875b224a51ba8d67b9f1dd01787c3944985b851b0",
     "console/src/main.rs": "ca14c10895b5b614825056fac82d468a10f15194c936466339dee2462f275370",
     "init/src/loader.rs": "7bd369c940925892da41ab497e47515962255a25c67215a7cce6080e18fe1cb5",
     "pm/src/spawn_pool.rs": "5391f9617ad891ef10125d5b15e1fd087f2ab4c1954f551dfde4d9813e71f1b5",
@@ -145,8 +145,8 @@
     "user/rm/Cargo.toml": "78d0fa920e0e9fe592da36637b25ae0a8f3b7a713df006ec7321ff1415db9f4e",
     "user/rm/src/main.rs": "372dd30ce13c6e139c39e87d85d78a1b66fccd6e39d7d44f233957cd1fc14d33",
     "tools/run-u48-tcg.py": "d08079c94235bd4bdfa6c68b6397a8e59f29eaf86dccbf4241f74915d37771eb",
-    "shell/src/program_launch.rs": "c22eb82ac7b595c3170e36280e25b73daad022b0a24e16ceabfb49adbd33231d",
-    "tools/run-u49-tcg.py": "84a6bd32c37e40d5c27bab4d5fb609c58d548bc28e45375a419fbaf59f320782"
+    "shell/src/program_launch.rs": "c3055c5651473e52695ad6252e492eaa769fa468bafb60dc999d426daa56c82f",
+    "tools/run-u49-tcg.py": "707b24530f246b271adf8c2d85c8030f9ded3ee4e1cfe24b33ca5db0d34f4a91"
   },
   "lane": "U49",
   "runtime_elf_bytes": 18736,

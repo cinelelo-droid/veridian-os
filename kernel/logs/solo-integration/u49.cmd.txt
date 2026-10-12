@@ -4,16 +4,17 @@ BASE: published U48 8c7d1c837472f2b4b848005cc29b3fa8072415e7;
   latest valid integration c1c46da607a1bdfb5a3d015860be15412c201089.
 BRANCH: feat/u49-bounded-program-launch
 COMMITS: C1 1916932b5b6edad4955b405497e66f6d12846a05: bounded native launch staging and uncertainty;
-  curated evidence/records commit follows. Published U41-U48 preserved;
+  C1b 171e60eaba5e421ab460c41da6bdf64d33f48e44: distinguish IPC timeout from other transport lapses;
+  revised curated evidence/records commit follows. Published U41-U48 preserved;
   no PR or merge.
 SCOPE: Ring3 shell launch after HELLO; packaged/tmpfs RUN/RUNV/ARG
   share one bounded codec. Wire, syscalls and EXEC authority unchanged.
 
 GATES:
   H1: . "$HOME/.cargo/env"; python3 -B tools/check-u49-host.py
-    --output-dir /workspace/scratch/u49-host: exit0,111/0.
+    --output-dir /workspace/scratch/u49-host: exit0,113/0.
     57 carried real U43 provider/lease/ELF/staging cases,21 real process
-    controller cases and33 new launch/actual-shell-command cases.
+    controller cases and35 new launch/actual-shell-command cases.
     Actual pm op_run/op_runv/op_arg/op_tmpfs_request, argument stages,
     tmpfs permissions/leases/private snapshot/ELF preflight and shell
     cmd_run_mode/native call/diagnostic bodies run as production code.
@@ -28,7 +29,10 @@ GATES:
     refusal, explicit EXEC grant, clock overflow/regression, five-second
     budget clipping and the original timed deadline. Shell preflight,
     exported-only env, background capacity, absence and close-before-wait
-    policy execute the actual command body. Clock/IPC hooks are not a
+    policy execute the actual command body. A specific kernel timeout word
+    reports Deadline; other lapses report Transport, retaining Possible
+    after commit. Two new probes cover timeout and an immediate lost reply.
+    Clock/IPC hooks are not a
     proof of native scheduler progress or capability cleanup success.
   H2: python3 -B tools/check-u41-host.py --output-dir
     /workspace/scratch/u49-u41-host: exit0,44/0.
@@ -36,7 +40,7 @@ GATES:
     /workspace/scratch/u49-carried-host --elf
     /workspace/scratch/u49-tcg/stage/user-bye.elf: exit0,178/0.
     The three runners share21 U49/U41 and35 U49/U48 cases;
-    277 distinct H cases, not333 unique cases. All49/9/63 source receipts
+    279 distinct H cases, not335 unique cases. All49/9/63 source receipts
     match current production inputs.
   H3: neutral cwd /tmp; exact argv/env/filters29 exclusions in
     ../u49/host/regression-command.json: exit0,358/0.
@@ -57,7 +61,7 @@ GATES:
     Initial/final binary SHA/size recorded; extra325MiB copies not retained.
     Lean archive paths and complete comparison outputs are retained.
   H4: python3 -B tools/test_u41_tcg.py + tools/test_u43_tcg.py +
-    tools/test_u49_tcg.py: exit0,4+4+4. New observer checks distinguish
+    tools/test_u49_tcg.py: exit0,4+4+5. New observer checks distinguish
     verified exit7 from a bounded diagnostic plus prompt recovery;
     spawned-only output and missing recovery cannot pass. File lifecycle
     runs only after actual child exit, never after a launch refusal.
@@ -67,8 +71,9 @@ GATES:
     Features r02b-i1-logical-topology,pci-program,iommu-program-confirm,
     hypervisor-svm,hypervisor-vmx; exact argv in ../u49/build-results.json.
     Existing warnings remain; no warning-free claim.
-  C3: native shell cargo check: exit0.
-  C4: python3 -B tools/run-u49-tcg.py --run-root /workspace/scratch/u49-tcg
+  C3: native shell cargo check: exit0. After the diagnostic correction,
+    featured and native-shell checks pass again (exact argv retained).
+  C4: python3 -B tools/run-u49-tcg.py --run-root /workspace/scratch/u49-final-tcg
     --target-dir /workspace/scratch/veridian-kernel-target --build-only:
     exit0. Complete native image; unchanged27 roster/25 tar entries,
     assistant absent. Shell94 LOAD+4 stack+DDENV=99/100 in1340..1440;
@@ -94,9 +99,12 @@ TCG:
   established. The bounded codec does not resolve this native frontier.
   QMP samples CPL0/RIPffffffff80093e70, R15=0 and APIC initial/current
   count62496; this snapshot assigns no kernel cause. No HW/KVM claim.
-  Session HEAD is pre-U49 dirty=true; all image/production input hashes
-  match C1 content. Raw145381-byte UART retained verbatim as base64 plus
-  separately normalized readable serial; raw/saved receipts recorded.
+  Both initial and corrected native trials are BOUND. The final session
+  records C1b HEAD with dirty=false at launch; production/image source
+  receipts match the committed corrected implementation.
+  Initial pre-U49 dirty-tree trial and final C1b trial are retained
+  separately, with exact raw UART in base64 and readable normalized
+  serial. Final image/production source hashes match corrected content.
 
 DELIVERABLES:
   shell/program_launch codec with400ms RPC and5s staging budget after

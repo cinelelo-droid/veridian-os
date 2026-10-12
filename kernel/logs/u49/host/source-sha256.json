@@ -43,9 +43,9 @@
   "libveridian/src/types.rs": "1f3e36b9e2df745156d855b9de85fda046a1005b4b5ef3e12e6f46f696158507",
   "tools/check-u43-host.py": "54c5ae586560c67869f8cb4438658b4ad9cf690de88513ac0234e2c03e022e7d",
   "kernel/tests/r01a-host/fixtures/u43_exec.rs.in": "e039ba744441a7aaeaef73c0d4481592909a90645ec853c24c4e76a0e2f6c530",
-  "shell/src/program_launch.rs": "c22eb82ac7b595c3170e36280e25b73daad022b0a24e16ceabfb49adbd33231d",
+  "shell/src/program_launch.rs": "c3055c5651473e52695ad6252e492eaa769fa468bafb60dc999d426daa56c82f",
   "shell/src/process.rs": "679876f6e2d5fdc9b8dcbfbea39af792d3f0b65d4e802df360698c5a87e567d9",
-  "shell/src/process_native.rs": "fe8cc8a8ac64be08029ccc85f2dcd4ef01af392f86bed3fd028a7e2a7c579c19",
+  "shell/src/process_native.rs": "ac2a0ff44e134e7e8110a8f875b224a51ba8d67b9f1dd01787c3944985b851b0",
   "tools/check-u49-host.py": "49f0c09d5bbc056418760b8636a7eed0e8fb51e69e1708d59ad37bddd000cc95",
-  "kernel/tests/r01a-host/fixtures/u49_launch.rs.in": "d5093639158dd75f9239f7e9ad5bf9b0ed2dedb194e03da2840e172866166af5"
+  "kernel/tests/r01a-host/fixtures/u49_launch.rs.in": "94362dc91a18da27d6cba4f746dd73817b025c258ebe5437369060c977f06ed5"
 }

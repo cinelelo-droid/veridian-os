@@ -1,0 +1,40 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /workspace/veridian-os/crates/microtensor-core/Cargo.toml
+workspace: /workspace/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /workspace/veridian-os/roottask/Cargo.toml
+workspace: /workspace/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /workspace/veridian-os/provider_svc/Cargo.toml
+workspace: /workspace/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /workspace/veridian-os/roottask_exit/Cargo.toml
+workspace: /workspace/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /workspace/veridian-os/ipc_timeout/Cargo.toml
+workspace: /workspace/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /workspace/veridian-os/ipc_copyout/Cargo.toml
+workspace: /workspace/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /workspace/veridian-os/vmm_smoke/Cargo.toml
+workspace: /workspace/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /workspace/veridian-os/tcg_driver/Cargo.toml
+workspace: /workspace/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /workspace/veridian-os/crates/e1000-claim-stub/Cargo.toml
+workspace: /workspace/veridian-os/Cargo.toml
+    Checking shell v0.1.0 (/workspace/veridian-os/shell)
+warning: constant `COPY_MAX_BYTES` is never used
+    --> shell/src/main.rs:1999:7
+     |
+1999 | const COPY_MAX_BYTES: u64 = 64 * 1024;
+     |       ^^^^^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `shell` (bin "shell") generated 1 warning
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.92s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`

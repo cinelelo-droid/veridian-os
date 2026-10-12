@@ -1,0 +1,25 @@
+{
+  "commit": "171e60eaba5e421ab460c41da6bdf64d33f48e44",
+  "paths": {
+    "kernel/tests/r01a-host/fixtures/u49_launch.rs.in": {
+      "sha256": "94362dc91a18da27d6cba4f746dd73817b025c258ebe5437369060c977f06ed5",
+      "bytes": 18917
+    },
+    "shell/src/process_native.rs": {
+      "sha256": "ac2a0ff44e134e7e8110a8f875b224a51ba8d67b9f1dd01787c3944985b851b0",
+      "bytes": 13217
+    },
+    "shell/src/program_launch.rs": {
+      "sha256": "c3055c5651473e52695ad6252e492eaa769fa468bafb60dc999d426daa56c82f",
+      "bytes": 5460
+    },
+    "tools/run-u49-tcg.py": {
+      "sha256": "707b24530f246b271adf8c2d85c8030f9ded3ee4e1cfe24b33ca5db0d34f4a91",
+      "bytes": 3020
+    },
+    "tools/test_u49_tcg.py": {
+      "sha256": "16075c1ace41f8120cbc6dc016bceb8008eeadfa5b7c23d2fd0822f9786000b5",
+      "bytes": 2381
+    }
+  }
+}

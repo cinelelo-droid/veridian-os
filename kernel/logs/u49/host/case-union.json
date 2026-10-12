@@ -1,10 +1,10 @@
 {
   "passed_by_runner": {
-    "u49": 111,
+    "u49": 113,
     "u41": 44,
     "u48": 178
   },
-  "distinct_cases": 277,
+  "distinct_cases": 279,
   "intersections": {
     "u49_u41": 21,
     "u49_u48": 35,
@@ -27,6 +27,7 @@
     "u49_bare_packaged_has_one_committing_call_and_no_args",
     "u49_bare_reply_loss_after_real_commit_reports_possible",
     "u49_bare_tmpfs_has_one_committing_call_and_no_args",
+    "u49_fast_transport_failure_is_not_reported_as_elapsed_time",
     "u49_header_count_is_not_a_pid",
     "u49_invalid_input_matrix_never_opens_stage",
     "u49_last_reply_loss_after_real_commit_reports_possible_without_retry",
@@ -35,6 +36,7 @@
     "u49_maximum_arguments_and_stalled_clock_still_bound_calls_to_seventeen",
     "u49_missing_packaged_program_keeps_typed_refusal",
     "u49_nonfinal_cursor_mismatch_is_not_a_pid",
+    "u49_only_the_kernel_timeout_word_is_reported_as_a_deadline",
     "u49_outer_timeout_budget_is_not_restarted_after_discovery",
     "u49_overflow_does_not_send_header",
     "u49_packaged_staging_delivers_ordered_argv_env_once",

@@ -11,6 +11,7 @@ All argument/environment fields are validated before the first launch
 request. The codec checks the header count, each non-final ARG cursor and
 a nonzero final PID. It sends at most one header and sixteen ARG requests,
 even with a stationary clock, and refuses clock overflow/regression.
+A kernel IPC timeout is distinguished from other transport lapses.
 The shell's existing preflight and exported-variable policy remain.
 
 A failure before a committing request reports launch=not-started. A lost
@@ -33,7 +34,7 @@ an explicit launch failure followed by prompt recovery, recording those
 as distinct outcomes. Evidence and execution bounds are recorded in the
 [sidecar](../../kernel/logs/solo-integration/u49.cmd.txt).
 
-Validation: 277 distinct production-body host cases and 358 selected
+Validation: 279 distinct production-body host cases and 358 selected
 regressions pass, with the same 29 inherited exclusions. Default/featured
 builds and the full ABI gate pass. The native image preserves the existing
 shell demand of 99/100 pages and all other staging/pack limits.

@@ -9,7 +9,7 @@ warning: unused import: `super::vfs_read_bulk`
 warning: 1 warning emitted
 
 
-running 111 tests
+running 113 tests
 test d3_session::tests::bind_idempotent_same_tid ... ok
 test d3_session::tests::fd_ownership_and_bound ... ok
 test d3_session::tests::pull_arm_serve_lapse ... ok
@@ -104,6 +104,7 @@ test u49_already_expired_outer_deadline_does_not_send_header ... ok
 test u49_bare_packaged_has_one_committing_call_and_no_args ... ok
 test u49_bare_reply_loss_after_real_commit_reports_possible ... ok
 test u49_bare_tmpfs_has_one_committing_call_and_no_args ... ok
+test u49_fast_transport_failure_is_not_reported_as_elapsed_time ... ok
 test u49_header_count_is_not_a_pid ... ok
 test u49_invalid_input_matrix_never_opens_stage ... ok
 test u49_last_reply_loss_after_real_commit_reports_possible_without_retry ... ok
@@ -112,6 +113,7 @@ test u49_lost_nonfinal_arg_never_submits_commit ... ok
 test u49_maximum_arguments_and_stalled_clock_still_bound_calls_to_seventeen ... ok
 test u49_missing_packaged_program_keeps_typed_refusal ... ok
 test u49_nonfinal_cursor_mismatch_is_not_a_pid ... ok
+test u49_only_the_kernel_timeout_word_is_reported_as_a_deadline ... ok
 test u49_outer_timeout_budget_is_not_restarted_after_discovery ... ok
 test u49_overflow_does_not_send_header ... ok
 test u49_packaged_staging_delivers_ordered_argv_env_once ... ok
@@ -122,4 +124,4 @@ test u49_total_budget_clips_last_rpc_and_stops_before_commit ... ok
 test u49_unknown_reply_class_is_uncertain_after_commit ... ok
 test u49_zero_pid_is_uncertain_after_commit ... ok
 
-test result: ok. 111 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
+test result: ok. 113 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s

@@ -1,11 +1,11 @@
 {
   "shell/src/process.rs": "679876f6e2d5fdc9b8dcbfbea39af792d3f0b65d4e802df360698c5a87e567d9",
-  "shell/src/process_native.rs": "fe8cc8a8ac64be08029ccc85f2dcd4ef01af392f86bed3fd028a7e2a7c579c19",
+  "shell/src/process_native.rs": "ac2a0ff44e134e7e8110a8f875b224a51ba8d67b9f1dd01787c3944985b851b0",
   "shared/src/spawn_contract.rs": "0c4324bc79cdc86930b8f5035afd4193c33a6fc11a14a4a5611cf2ba62ff8a1d",
   "shared/src/syscall_abi.rs": "e8cab150c90e3c89afa3a63e202fd44dad0b747c5c45bc3313d5bf766c265997",
   "shared/src/slot_layout.rs": "208ed3cb0307b6e9d0a0ca6154f8402f76305d798076c386667b304d9d8407a6",
   "userland_rt/src/lib.rs": "09f533467b4984cb506698f20e8b3efaad9f5ab6d3b11b0f5fdcab7115d43d51",
   "console/src/main.rs": "ca14c10895b5b614825056fac82d468a10f15194c936466339dee2462f275370",
-  "shell/src/program_launch.rs": "c22eb82ac7b595c3170e36280e25b73daad022b0a24e16ceabfb49adbd33231d",
+  "shell/src/program_launch.rs": "c3055c5651473e52695ad6252e492eaa769fa468bafb60dc999d426daa56c82f",
   "kernel/tests/r01a-host/fixtures/u41_native.rs.in": "53fbed0fb74fbcf37b9a5897cb648f86da488e0716735cdad69f6e18bbbfb610"
 }

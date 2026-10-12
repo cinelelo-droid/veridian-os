@@ -26,7 +26,7 @@ workspace: /workspace/veridian-os/Cargo.toml
 warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
 package:   /workspace/veridian-os/crates/e1000-claim-stub/Cargo.toml
 workspace: /workspace/veridian-os/Cargo.toml
-    Finished `release` profile [optimized] target(s) in 0.11s
+    Finished `release` profile [optimized] target(s) in 0.14s
 warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
 note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
 ["cargo", "build", "-p", "veridian-kernel", "--target", "x86_64-unknown-none", "--release", "--features", "r02b-i1-logical-topology,pci-program,iommu-program-confirm"]
@@ -10232,7 +10232,7 @@ warning: associated items `new`, `reset_target`, `release_target`, `targets`, an
 
 For more information about this error, try `rustc --explain E0133`.
 warning: `veridian-kernel` (bin "veridian-kernel") generated 1056 warnings (run `cargo fix --bin "veridian-kernel" -p veridian-kernel` to apply 73 suggestions)
-    Finished `release` profile [optimized] target(s) in 0.14s
+    Finished `release` profile [optimized] target(s) in 0.12s
 warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
 note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
 ["cargo", "build", "-p", "init", "--target", "x86_64-unknown-none", "--release", "--features", "blk-conf-profile"]
@@ -10284,7 +10284,7 @@ warning: variant `Bytes` is never constructed
      = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
 
 warning: `init` (bin "init") generated 2 warnings
-    Finished `release` profile [optimized] target(s) in 0.13s
+    Finished `release` profile [optimized] target(s) in 0.09s
 warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
 note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
 ["cargo", "build", "-p", "registry", "--target", "x86_64-unknown-none", "--release"]
@@ -10315,7 +10315,7 @@ workspace: /workspace/veridian-os/Cargo.toml
 warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
 package:   /workspace/veridian-os/crates/e1000-claim-stub/Cargo.toml
 workspace: /workspace/veridian-os/Cargo.toml
-    Finished `release` profile [optimized] target(s) in 0.12s
+    Finished `release` profile [optimized] target(s) in 0.13s
 warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
 note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
 ["cargo", "build", "-p", "virtio-blk-driver", "--target", "x86_64-unknown-none", "--release", "--features", "storage-d1"]
@@ -10428,7 +10428,7 @@ warning: function `recv_msg_deadline` is never used
      |        ^^^^^^^^^^^^^^^^^
 
 warning: `virtio-blk-driver` (bin "virtio-blk-driver") generated 11 warnings
-    Finished `release` profile [optimized] target(s) in 0.09s
+    Finished `release` profile [optimized] target(s) in 0.12s
 warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
 note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
 ["cargo", "build", "-p", "vfs_server", "--target", "x86_64-unknown-none", "--release"]
@@ -10490,7 +10490,7 @@ workspace: /workspace/veridian-os/Cargo.toml
 warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
 package:   /workspace/veridian-os/crates/e1000-claim-stub/Cargo.toml
 workspace: /workspace/veridian-os/Cargo.toml
-    Finished `release` profile [optimized] target(s) in 0.08s
+    Finished `release` profile [optimized] target(s) in 0.09s
 warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
 note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
 ["cargo", "build", "-p", "console", "--target", "x86_64-unknown-none", "--release"]
@@ -10521,7 +10521,7 @@ workspace: /workspace/veridian-os/Cargo.toml
 warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
 package:   /workspace/veridian-os/crates/e1000-claim-stub/Cargo.toml
 workspace: /workspace/veridian-os/Cargo.toml
-    Finished `release` profile [optimized] target(s) in 0.08s
+    Finished `release` profile [optimized] target(s) in 0.09s
 warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
 note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
 ["cargo", "build", "-p", "shell", "--target", "x86_64-unknown-none", "--release"]
@@ -10562,7 +10562,7 @@ warning: constant `COPY_MAX_BYTES` is never used
      = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
 
 warning: `shell` (bin "shell") generated 1 warning
-    Finished `release` profile [optimized] target(s) in 3.87s
+    Finished `release` profile [optimized] target(s) in 3.52s
 warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
 note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
 ["cargo", "build", "-p", "bootcheck", "--target", "x86_64-unknown-none", "--release"]
@@ -10610,7 +10610,7 @@ warning: static `CONSOLE_FONT_DATA_RAW` is never used
    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
 
 warning: `bootcheck` (lib) generated 2 warnings (run `cargo fix --lib -p bootcheck` to apply 1 suggestion)
-    Finished `release` profile [optimized] target(s) in 0.09s
+    Finished `release` profile [optimized] target(s) in 0.08s
 warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
 note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
 ["cargo", "build", "-p", "pm", "--target", "x86_64-unknown-none", "--release"]
@@ -10641,7 +10641,7 @@ workspace: /workspace/veridian-os/Cargo.toml
 warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
 package:   /workspace/veridian-os/crates/e1000-claim-stub/Cargo.toml
 workspace: /workspace/veridian-os/Cargo.toml
-    Finished `release` profile [optimized] target(s) in 0.09s
+    Finished `release` profile [optimized] target(s) in 0.08s
 warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
 note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
 ["cargo", "build", "-p", "hello", "--target", "x86_64-unknown-none", "--release"]
@@ -10672,7 +10672,7 @@ workspace: /workspace/veridian-os/Cargo.toml
 warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
 package:   /workspace/veridian-os/crates/e1000-claim-stub/Cargo.toml
 workspace: /workspace/veridian-os/Cargo.toml
-    Finished `release` profile [optimized] target(s) in 0.09s
+    Finished `release` profile [optimized] target(s) in 0.08s
 warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
 note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
 ["cargo", "build", "-p", "bye", "--target", "x86_64-unknown-none", "--release"]
@@ -10703,7 +10703,7 @@ workspace: /workspace/veridian-os/Cargo.toml
 warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
 package:   /workspace/veridian-os/crates/e1000-claim-stub/Cargo.toml
 workspace: /workspace/veridian-os/Cargo.toml
-    Finished `release` profile [optimized] target(s) in 0.09s
+    Finished `release` profile [optimized] target(s) in 0.08s
 warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
 note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
 ["cargo", "build", "-p", "filereader", "--target", "x86_64-unknown-none", "--release"]
@@ -10734,7 +10734,7 @@ workspace: /workspace/veridian-os/Cargo.toml
 warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
 package:   /workspace/veridian-os/crates/e1000-claim-stub/Cargo.toml
 workspace: /workspace/veridian-os/Cargo.toml
-    Finished `release` profile [optimized] target(s) in 0.08s
+    Finished `release` profile [optimized] target(s) in 0.11s
 warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
 note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
 ["cargo", "build", "-p", "fetch", "--target", "x86_64-unknown-none", "--release"]
@@ -10796,7 +10796,7 @@ workspace: /workspace/veridian-os/Cargo.toml
 warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
 package:   /workspace/veridian-os/crates/e1000-claim-stub/Cargo.toml
 workspace: /workspace/veridian-os/Cargo.toml
-    Finished `release` profile [optimized] target(s) in 0.08s
+    Finished `release` profile [optimized] target(s) in 0.09s
 warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
 note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
 ["cargo", "build", "-p", "bench", "--target", "x86_64-unknown-none", "--release"]
@@ -10827,7 +10827,7 @@ workspace: /workspace/veridian-os/Cargo.toml
 warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
 package:   /workspace/veridian-os/crates/e1000-claim-stub/Cargo.toml
 workspace: /workspace/veridian-os/Cargo.toml
-    Finished `release` profile [optimized] target(s) in 0.08s
+    Finished `release` profile [optimized] target(s) in 0.11s
 warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
 note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
 ["cargo", "build", "-p", "bulkread", "--target", "x86_64-unknown-none", "--release"]
@@ -10858,7 +10858,7 @@ workspace: /workspace/veridian-os/Cargo.toml
 warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
 package:   /workspace/veridian-os/crates/e1000-claim-stub/Cargo.toml
 workspace: /workspace/veridian-os/Cargo.toml
-    Finished `release` profile [optimized] target(s) in 0.08s
+    Finished `release` profile [optimized] target(s) in 0.09s
 warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
 note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
 ["cargo", "build", "-p", "fsbind", "--target", "x86_64-unknown-none", "--release"]
@@ -10982,7 +10982,7 @@ workspace: /workspace/veridian-os/Cargo.toml
 warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
 package:   /workspace/veridian-os/crates/e1000-claim-stub/Cargo.toml
 workspace: /workspace/veridian-os/Cargo.toml
-    Finished `release` profile [optimized] target(s) in 0.10s
+    Finished `release` profile [optimized] target(s) in 0.08s
 warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
 note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
 ["cargo", "build", "-p", "cat", "--target", "x86_64-unknown-none", "--release"]
@@ -11171,7 +11171,7 @@ workspace: /workspace/veridian-os/Cargo.toml
     Finished `release` profile [optimized] target(s) in 0.08s
 warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
 note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
-path=/workspace/scratch/u49-tcg/d1.img
+path=/workspace/scratch/u49-final-tcg/d1.img
 bytes=8388608
 sha256=f2be37a426162ddc3f683a25dfddaa632388fade60165f101f7d6434fad99149
 file=hello.txt bytes=49 content_sha256=d9a868d7d4e9e6354db0d0865ddffcf6825c3e50ac50a320d6d60fee1cdfa3a4
