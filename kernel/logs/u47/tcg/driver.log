@@ -1,0 +1,16 @@
+Traceback (most recent call last):
+  File "/workspace/veridian-os/tools/run-u47-tcg.py", line 72, in <module>
+    base.main(build_image=build, drive=exercise, lane="U47", description=__doc__,
+  File "/workspace/veridian-os/tools/run-u41-tcg.py", line 274, in main
+    drive(session, report["commands"])
+  File "/workspace/veridian-os/tools/run-u47-tcg.py", line 58, in exercise
+    command("run genfile tmp:7 53", r"genfile: created bytes=53", 0)
+  File "/workspace/veridian-os/tools/run-u47-tcg.py", line 51, in command
+    response = session.command(text)
+               ^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/veridian-os/tools/run-u43-tcg.py", line 83, in command
+    prompt = self.expect(b"veridian> ", raw_start, 120)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/veridian-os/tools/run-u41-tcg.py", line 122, in expect
+    raise TimeoutError(f"console bound waiting for {marker!r}, offset={start}, bytes={len(self.data)}")
+TimeoutError: console bound waiting for b'veridian> ', offset=146010, bytes=146113

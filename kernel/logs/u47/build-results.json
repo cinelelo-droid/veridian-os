@@ -1,0 +1,91 @@
+[
+  {
+    "name": "default",
+    "argv": [
+      "cargo",
+      "check",
+      "-p",
+      "veridian-kernel",
+      "--target",
+      "x86_64-unknown-none",
+      "--target-dir",
+      "/workspace/scratch/veridian-kernel-target"
+    ],
+    "exit": 0
+  },
+  {
+    "name": "featured",
+    "argv": [
+      "cargo",
+      "check",
+      "-p",
+      "veridian-kernel",
+      "-p",
+      "veridian-shared",
+      "-p",
+      "init",
+      "-p",
+      "libveridian",
+      "-p",
+      "vmm_smoke",
+      "-p",
+      "vfs_server",
+      "-p",
+      "assistant",
+      "-p",
+      "userland_rt",
+      "-p",
+      "console",
+      "-p",
+      "shell",
+      "-p",
+      "tmpfs",
+      "--features",
+      "r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor-svm,hypervisor-vmx",
+      "--target-dir",
+      "/workspace/scratch/veridian-kernel-target"
+    ],
+    "exit": 0
+  },
+  {
+    "name": "native",
+    "argv": [
+      "cargo",
+      "check",
+      "-p",
+      "userland_rt",
+      "-p",
+      "tmpfs",
+      "-p",
+      "vfs_server",
+      "-p",
+      "genfile",
+      "-p",
+      "cat",
+      "-p",
+      "cksum",
+      "-p",
+      "ls",
+      "-p",
+      "stat",
+      "--target",
+      "x86_64-unknown-none",
+      "--target-dir",
+      "/workspace/scratch/veridian-kernel-target"
+    ],
+    "exit": 0
+  },
+  {
+    "name": "image",
+    "argv": [
+      "python3",
+      "tools/run-u47-tcg.py",
+      "--run-root",
+      "/workspace/scratch/u47-tcg",
+      "--target-dir",
+      "/workspace/scratch/veridian-kernel-target",
+      "--build-only"
+    ],
+    "exit": 0
+  }
+]

@@ -1,9 +1,11 @@
-TIMESTAMP: 2026-10-12T15:28:33.222600+00:00
+TIMESTAMP: 2026-10-12T15:30:35.338652+00:00
 RUNNER: Codex, second architect; native implementation lane.
 BASE: published U46 be90c6494ff11426efb90e7d8bfd6b16d74e8cd5;
   latest valid integration c1c46da607a1bdfb5a3d015860be15412c201089.
 BRANCH: feat/u47-native-file-creation
-COMMITS: C1 content commit follows; curated evidence/records commit follows.
+COMMITS: C1 6ae8d12fb398ce88911bce071ed3e9975204bea6
+  track u47: add native file creation and genfile;
+  curated evidence/records commit follows.
   Published U41-U46 feature branches preserved; no PR or merge.
 SCOPE: Ring3 exclusive RAM-file creation, ACK-tagged named handles,
   reusable bounded writer and native genfile on the existing service fabric.
@@ -80,8 +82,9 @@ GATES:
     conformance/abi-freeze-1.0.manifest.txt: exit0, two new const rows
     and two formal markers (ADR-0019+section13). Earlier markers and
     old constant/function/struct/syscall/register/feature rows unchanged.
-  A2: full bash tools/check-abi-freeze.sh at content commit pending;
-    final result and publication receipts added with the evidence commit.
+  A2: full bash tools/check-abi-freeze.sh at C1: exit0; all101 manifest-touch
+    transitions amendment-covered; 6ae8d12fb398 names the two-row extension.
+    Committed frozen surface identical; earlier gated provenance verified.
   D1: own new Rust rustfmt, Python AST, ASCII, manifest grammar,
     git diff --check and source/image hashes checked. All59 behavioral
     and44 carried-source receipts match. Protected implementation delta
@@ -109,7 +112,8 @@ DELIVERABLES:
   native genfile, strict size/default binary/repeating argv pattern,
   existing DDENV argv/exit/console; workspace/manifest/parser composition;
   ADR-0019+gated manifest, U47 doc/index+one END ledger/module;
-  production-body H and new-program-first TCG tools; curated receipts.
+  production-body H and new-program-first TCG tools; ../u47/validation.json
+  and35 retained artifact receipts with separate raw/saved hashes.
   API-only RAM writes; block remains RO. No auto DELETE/rollback/retry,
   content transaction/snapshot/exclusive lease or EXEC grant. Another
   caller can mutate partial files; exact final size is not a content hash.

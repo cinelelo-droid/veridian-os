@@ -1,0 +1,230 @@
+
+running 29 tests
+test r_lo_audit1::tests::census_counts_and_constants ... FAILED
+test r_lo_audit1::tests::conformant_note_anchors ... FAILED
+test r_lo_audit1::tests::f_lo_1_1_user_space_limit_aliases_kernel_half ... FAILED
+test r_lo_audit1::tests::f_lo_1_2_rwx_segment_reaches_panic ... FAILED
+test r_lo_audit1::tests::f_lo_1_3_reserved_va_collision_clobber ... FAILED
+test r_lo_audit1::tests::f_lo_1_4_capacity_check_after_side_effects ... FAILED
+test r_lo_audit1::tests::f_lo_1_5_to_7_strictness_nits ... FAILED
+test r_lo_audit1::tests::kernel_src_recount_cell ... FAILED
+test r_lo_audit1::tests::ledger_row_at_end_and_sidecar_fields ... FAILED
+test r_rev_spawn_runv_r1::tests::verified_stage_lifecycle_is_epoch_bound ... FAILED
+test r_spawn_runv_r1_corr::tests::stage_lapse_sites_all_sender_scoped ... FAILED
+test r_urt_audit1::tests::census_counts_and_constants ... FAILED
+test r_urt_audit1::tests::kernel_src_recount_cell ... FAILED
+test r_urt_audit1::tests::ledger_row_at_end_and_sidecar_fields ... FAILED
+test r_urt_corr::tests::f_urt_1_1_bulk_consumer_census_zero_delinquent ... FAILED
+test r_urt_corr::tests::f_urt_1_2_parent_check_uniform_all_verbs ... FAILED
+test r_urt_corr::tests::kernel_src_recount_unchanged_by_lane ... FAILED
+test r_urt_corr::tests::ledger_row_at_end_and_sidecar_fields ... FAILED
+test r_urt_r1_corr::tests::f_urt_rev_1_1_span_cell_and_freed_band ... FAILED
+test r_urt_r1_corr::tests::f_urt_rev_1_2_stage_limit_1405_and_prose ... FAILED
+test r_urt_r1_corr::tests::recount_cells_merged_truth ... FAILED
+test r_urt_r1_corr::tests::report_ledger_sidecar_and_last_mod ... FAILED
+test r_urt_rev1::tests::f_urt_1_2_uniform_name_grammar_census ... FAILED
+test r_urt_rev1::tests::f_urt_rev_1_2_u5_spawn_merged_band_pinned ... FAILED
+test r_urt_rev1::tests::recount_cells_merged_truth ... FAILED
+test r_urt_rev1::tests::report_ledger_sidecar_and_last_mod ... FAILED
+test r_v_audit1::tests::conformant_anchors_hold ... FAILED
+test r_vfs2_rev1::tests::kernel_src_zero_drift_recount ... FAILED
+test u7_demos::tests::u7_runner_is_manifest_driven_and_order_pinned ... FAILED
+
+failures:
+
+---- r_lo_audit1::tests::census_counts_and_constants stdout ----
+
+thread 'r_lo_audit1::tests::census_counts_and_constants' (98004) panicked at src/r_lo_audit1.rs:206:13:
+assertion `left == right` failed: kernel/src/loader/elf.rs LoC drift
+  left: 488
+ right: 427
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- r_lo_audit1::tests::conformant_note_anchors stdout ----
+
+thread 'r_lo_audit1::tests::conformant_note_anchors' (98005) panicked at src/r_lo_audit1.rs:708:9:
+assertion failed: elf.contains(".expect(\"Failed to allocate physical frame")
+
+---- r_lo_audit1::tests::f_lo_1_1_user_space_limit_aliases_kernel_half stdout ----
+
+thread 'r_lo_audit1::tests::f_lo_1_1_user_space_limit_aliases_kernel_half' (98006) panicked at src/r_lo_audit1.rs:295:9:
+assertion failed: body.contains("Split 2 MiB huge page into 512")
+
+---- r_lo_audit1::tests::f_lo_1_2_rwx_segment_reaches_panic stdout ----
+
+thread 'r_lo_audit1::tests::f_lo_1_2_rwx_segment_reaches_panic' (98007) panicked at src/r_lo_audit1.rs:368:9:
+assertion failed: load.contains(".expect(\"Failed to map ELF segment page\")")
+
+---- r_lo_audit1::tests::f_lo_1_3_reserved_va_collision_clobber stdout ----
+
+thread 'r_lo_audit1::tests::f_lo_1_3_reserved_va_collision_clobber' (98008) panicked at src/r_lo_audit1.rs:406:9:
+assertion failed: huge.contains("already mapped")
+
+---- r_lo_audit1::tests::f_lo_1_4_capacity_check_after_side_effects stdout ----
+
+thread 'r_lo_audit1::tests::f_lo_1_4_capacity_check_after_side_effects' (98009) panicked at src/r_lo_audit1.rs:436:14:
+map arm missing
+
+---- r_lo_audit1::tests::f_lo_1_5_to_7_strictness_nits stdout ----
+
+thread 'r_lo_audit1::tests::f_lo_1_5_to_7_strictness_nits' (98010) panicked at src/r_lo_audit1.rs:455:9:
+e_entry span check missing
+
+---- r_lo_audit1::tests::kernel_src_recount_cell stdout ----
+
+thread 'r_lo_audit1::tests::kernel_src_recount_cell' (98011) panicked at src/r_lo_audit1.rs:952:9:
+assertion `left == right` failed: kernel/src recount drifted
+  left: (250, 176295)
+ right: (250, 166284)
+
+---- r_lo_audit1::tests::ledger_row_at_end_and_sidecar_fields stdout ----
+
+thread 'r_lo_audit1::tests::ledger_row_at_end_and_sidecar_fields' (98012) panicked at src/r_lo_audit1.rs:769:17:
+ledger row after audit-leftover-1 not whitelisted: | w25-audit-tlb-liveness | `lane/w25-audit-tlb-liveness` | `w25-audit-tlb-liveness: TLB liveness bookkeeping audit (record-only)` | `docs/tracku/AUDIT_TLB_LIVENESS_W1.md` (evidence `kernel/logs/audit-tlb-liveness/` -- sites.txt + census.txt + suite.log; sidecar `kernel/logs/solo-integration/audit-tlb-liveness.cmd.txt`) -- RECORD-ONLY deep static audit of the TLB liveness bookkeeping state machine at `wave1/integration` tip `57d6da8c9` (3-file deep-walk census 1,250 lines: mm/{tlb,tlb_protocol,tlb_targets}.rs; consumer sites enumerated+read: vmm.rs 8 flush callers + destroy consult, syscall.rs sync + 3 pending publishes + unconditional fastpath CR3 write, idt.rs:229-237, scheduler.rs stale-consume/install-pair/online-mask gates, smp.rs registrations, mm/mod.rs BSP reg, pci/ecam.rs shared-half flush, contract doc R0_1D). **VERDICT 0C/0M/1m/7n.** Single-request protocol sound: completion unforgeable (strict mask equality + ACK_FOR_ID + REQUEST_ID re-check in acknowledge_local), stale/duplicate acks contained, pending-before-install/active-after union continuous (no same-CR3 elision on fastpath; PCID unused), destroy consult fail-closed on stale PENDING. All defects fail-closed (availability, never stale translations). F-TLB-1..8 recorded: m -- post-release `Completed` store (tlb.rs:382-383,:431-432) can clobber a successor's Published/IpisSent/WaitingForAcks -> remote handlers early-return -> guaranteed spurious TimedOut + caller rollback; n -- torn (state,id,mask) handler reads inject an out-of-mask bit into a successor's ACKNOWLEDGED_MASK (:541-576,:596-609); mid-loop send failure leaves REQUEST_STATE=Published non-terminal (:483); 8-slot registry vs 4-CPU online bound mismatch (slots 4..7 recordable-never-targetable, dead-slot PENDING blocks destroy forever; :21,:207-208,:235-245,:273-277 + tlb_targets.rs:4); ONLINE_TLB_CPUS set-only (no offline/quarantine) + fixed spin-count not a clock (:24,:78,:211); ShootdownModel diverges (ack-window Published-vs-WaitingForAcks, DuplicateAck, complete() gate, unused Faulted) (:20,:129-161); 256-entry tlb_stale sweep under caller's PAGE_TABLE_EDIT_LOCK (:385,:611-620); non-topology build indexes by raw APIC id assuming dense 0..3 (:202-204,:488). | host pins `kernel/tests/r01a-host/src/r_audit_tlb_liveness.rs` (+`pub mod r_audit_tlb_liveness;` at lib.rs END, sorted MODS seat r_audit_shellsurf < it < r_audit_untyped_retype + sorted ROWS `| audit-tlb-liveness |` after `| audit-tcb-1 |`) -- audit doc pins (sha + verdict + lane) + findings rows F-TLB-1..8 Status OPEN + lexical recount (1,250 lines / 3 files) + `defect_tlb*` x8 asserting healed shapes (red-by-design until a fix lane lands) + defective-site verbatim pins (green) + census re-derivation (TRACK-U rows 1,173 / pub mod decls 1,385 / defect sites 1,192 / kernel/src loc 168,443) + records-only window diff (BASE 57d6da8c9cbc..LANE_HEAD confined to declared records surfaces) + END-row bookkeeping with successor_admits hatches + US-ASCII on added files | Re-aim (w25-audit-tlb-liveness): TRACK-U +1 END row (this row); lib.rs x3 (sorted MODS + sorted ROWS + END decl + lane comment); `.gitignore` negations `!kernel/logs/audit-tlb-liveness/**/*.{log,txt}` (+unbraced twins) + `!kernel/logs/solo-integration/audit-tlb-liveness.cmd.txt`; audit doc + findings + row + pin + evidence + sidecar authored -- ZERO kernel/src/shared/init/vmm_smoke/tools bytes | gates: `cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<isolated> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib r_audit_tlb_liveness` (green pins + red-by-design defect pins per lane contract) + `bash tools/check-abi-freeze.sh` + rustfmt --edition 2021 own file + US-ASCII -- verbatim tails in the sidecar; PR base `wave1/integration` |
+
+---- r_rev_spawn_runv_r1::tests::verified_stage_lifecycle_is_epoch_bound stdout ----
+
+thread 'r_rev_spawn_runv_r1::tests::verified_stage_lifecycle_is_epoch_bound' (98013) panicked at src/r_rev_spawn_runv_r1.rs:161:9:
+retired reclaim journal returned
+
+---- r_spawn_runv_r1_corr::tests::stage_lapse_sites_all_sender_scoped stdout ----
+
+thread 'r_spawn_runv_r1_corr::tests::stage_lapse_sites_all_sender_scoped' (98014) panicked at src/r_spawn_runv_r1_corr.rs:74:9:
+retired reclaim journal returned
+
+---- r_urt_audit1::tests::census_counts_and_constants stdout ----
+
+thread 'r_urt_audit1::tests::census_counts_and_constants' (98015) panicked at src/r_urt_audit1.rs:293:13:
+assertion `left == right` failed: shared/src/assist_contract.rs LoC drift
+  left: 696
+ right: 690
+
+---- r_urt_audit1::tests::kernel_src_recount_cell stdout ----
+
+thread 'r_urt_audit1::tests::kernel_src_recount_cell' (98016) panicked at src/r_urt_audit1.rs:864:9:
+assertion `left == right` failed: kernel/src recount drifted
+  left: (250, 176295)
+ right: (250, 166284)
+
+---- r_urt_audit1::tests::ledger_row_at_end_and_sidecar_fields stdout ----
+
+thread 'r_urt_audit1::tests::ledger_row_at_end_and_sidecar_fields' (98017) panicked at src/r_urt_audit1.rs:656:17:
+ledger row after audit-urt-1 not whitelisted: | w25-audit-tlb-liveness | `lane/w25-audit-tlb-liveness` | `w25-audit-tlb-liveness: TLB liveness bookkeeping audit (record-only)` | `docs/tracku/AUDIT_TLB_LIVENESS_W1.md` (evidence `kernel/logs/audit-tlb-liveness/` -- sites.txt + census.txt + suite.log; sidecar `kernel/logs/solo-integration/audit-tlb-liveness.cmd.txt`) -- RECORD-ONLY deep static audit of the TLB liveness bookkeeping state machine at `wave1/integration` tip `57d6da8c9` (3-file deep-walk census 1,250 lines: mm/{tlb,tlb_protocol,tlb_targets}.rs; consumer sites enumerated+read: vmm.rs 8 flush callers + destroy consult, syscall.rs sync + 3 pending publishes + unconditional fastpath CR3 write, idt.rs:229-237, scheduler.rs stale-consume/install-pair/online-mask gates, smp.rs registrations, mm/mod.rs BSP reg, pci/ecam.rs shared-half flush, contract doc R0_1D). **VERDICT 0C/0M/1m/7n.** Single-request protocol sound: completion unforgeable (strict mask equality + ACK_FOR_ID + REQUEST_ID re-check in acknowledge_local), stale/duplicate acks contained, pending-before-install/active-after union continuous (no same-CR3 elision on fastpath; PCID unused), destroy consult fail-closed on stale PENDING. All defects fail-closed (availability, never stale translations). F-TLB-1..8 recorded: m -- post-release `Completed` store (tlb.rs:382-383,:431-432) can clobber a successor's Published/IpisSent/WaitingForAcks -> remote handlers early-return -> guaranteed spurious TimedOut + caller rollback; n -- torn (state,id,mask) handler reads inject an out-of-mask bit into a successor's ACKNOWLEDGED_MASK (:541-576,:596-609); mid-loop send failure leaves REQUEST_STATE=Published non-terminal (:483); 8-slot registry vs 4-CPU online bound mismatch (slots 4..7 recordable-never-targetable, dead-slot PENDING blocks destroy forever; :21,:207-208,:235-245,:273-277 + tlb_targets.rs:4); ONLINE_TLB_CPUS set-only (no offline/quarantine) + fixed spin-count not a clock (:24,:78,:211); ShootdownModel diverges (ack-window Published-vs-WaitingForAcks, DuplicateAck, complete() gate, unused Faulted) (:20,:129-161); 256-entry tlb_stale sweep under caller's PAGE_TABLE_EDIT_LOCK (:385,:611-620); non-topology build indexes by raw APIC id assuming dense 0..3 (:202-204,:488). | host pins `kernel/tests/r01a-host/src/r_audit_tlb_liveness.rs` (+`pub mod r_audit_tlb_liveness;` at lib.rs END, sorted MODS seat r_audit_shellsurf < it < r_audit_untyped_retype + sorted ROWS `| audit-tlb-liveness |` after `| audit-tcb-1 |`) -- audit doc pins (sha + verdict + lane) + findings rows F-TLB-1..8 Status OPEN + lexical recount (1,250 lines / 3 files) + `defect_tlb*` x8 asserting healed shapes (red-by-design until a fix lane lands) + defective-site verbatim pins (green) + census re-derivation (TRACK-U rows 1,173 / pub mod decls 1,385 / defect sites 1,192 / kernel/src loc 168,443) + records-only window diff (BASE 57d6da8c9cbc..LANE_HEAD confined to declared records surfaces) + END-row bookkeeping with successor_admits hatches + US-ASCII on added files | Re-aim (w25-audit-tlb-liveness): TRACK-U +1 END row (this row); lib.rs x3 (sorted MODS + sorted ROWS + END decl + lane comment); `.gitignore` negations `!kernel/logs/audit-tlb-liveness/**/*.{log,txt}` (+unbraced twins) + `!kernel/logs/solo-integration/audit-tlb-liveness.cmd.txt`; audit doc + findings + row + pin + evidence + sidecar authored -- ZERO kernel/src/shared/init/vmm_smoke/tools bytes | gates: `cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<isolated> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib r_audit_tlb_liveness` (green pins + red-by-design defect pins per lane contract) + `bash tools/check-abi-freeze.sh` + rustfmt --edition 2021 own file + US-ASCII -- verbatim tails in the sidecar; PR base `wave1/integration` |
+
+---- r_urt_corr::tests::f_urt_1_1_bulk_consumer_census_zero_delinquent stdout ----
+
+thread 'r_urt_corr::tests::f_urt_1_1_bulk_consumer_census_zero_delinquent' (98018) panicked at src/r_urt_corr.rs:119:13:
+fn fs_copy( lost the n < want arm
+
+---- r_urt_corr::tests::f_urt_1_2_parent_check_uniform_all_verbs stdout ----
+
+thread 'r_urt_corr::tests::f_urt_1_2_parent_check_uniform_all_verbs' (98019) panicked at src/r_urt_corr.rs:161:13:
+cp doesn't gate both args
+
+---- r_urt_corr::tests::kernel_src_recount_unchanged_by_lane stdout ----
+
+thread 'r_urt_corr::tests::kernel_src_recount_unchanged_by_lane' (98020) panicked at src/r_urt_corr.rs:600:9:
+assertion `left == right` failed: kernel/src recount drifted — the lane is userland-only
+  left: (250, 176295)
+ right: (250, 166284)
+
+---- r_urt_corr::tests::ledger_row_at_end_and_sidecar_fields stdout ----
+
+thread 'r_urt_corr::tests::ledger_row_at_end_and_sidecar_fields' (98021) panicked at src/r_urt_corr.rs:418:17:
+ledger row after a-urt-corr not whitelisted: | w25-audit-tlb-liveness | `lane/w25-audit-tlb-liveness` | `w25-audit-tlb-liveness: TLB liveness bookkeeping audit (record-only)` | `docs/tracku/AUDIT_TLB_LIVENESS_W1.md` (evidence `kernel/logs/audit-tlb-liveness/` -- sites.txt + census.txt + suite.log; sidecar `kernel/logs/solo-integration/audit-tlb-liveness.cmd.txt`) -- RECORD-ONLY deep static audit of the TLB liveness bookkeeping state machine at `wave1/integration` tip `57d6da8c9` (3-file deep-walk census 1,250 lines: mm/{tlb,tlb_protocol,tlb_targets}.rs; consumer sites enumerated+read: vmm.rs 8 flush callers + destroy consult, syscall.rs sync + 3 pending publishes + unconditional fastpath CR3 write, idt.rs:229-237, scheduler.rs stale-consume/install-pair/online-mask gates, smp.rs registrations, mm/mod.rs BSP reg, pci/ecam.rs shared-half flush, contract doc R0_1D). **VERDICT 0C/0M/1m/7n.** Single-request protocol sound: completion unforgeable (strict mask equality + ACK_FOR_ID + REQUEST_ID re-check in acknowledge_local), stale/duplicate acks contained, pending-before-install/active-after union continuous (no same-CR3 elision on fastpath; PCID unused), destroy consult fail-closed on stale PENDING. All defects fail-closed (availability, never stale translations). F-TLB-1..8 recorded: m -- post-release `Completed` store (tlb.rs:382-383,:431-432) can clobber a successor's Published/IpisSent/WaitingForAcks -> remote handlers early-return -> guaranteed spurious TimedOut + caller rollback; n -- torn (state,id,mask) handler reads inject an out-of-mask bit into a successor's ACKNOWLEDGED_MASK (:541-576,:596-609); mid-loop send failure leaves REQUEST_STATE=Published non-terminal (:483); 8-slot registry vs 4-CPU online bound mismatch (slots 4..7 recordable-never-targetable, dead-slot PENDING blocks destroy forever; :21,:207-208,:235-245,:273-277 + tlb_targets.rs:4); ONLINE_TLB_CPUS set-only (no offline/quarantine) + fixed spin-count not a clock (:24,:78,:211); ShootdownModel diverges (ack-window Published-vs-WaitingForAcks, DuplicateAck, complete() gate, unused Faulted) (:20,:129-161); 256-entry tlb_stale sweep under caller's PAGE_TABLE_EDIT_LOCK (:385,:611-620); non-topology build indexes by raw APIC id assuming dense 0..3 (:202-204,:488). | host pins `kernel/tests/r01a-host/src/r_audit_tlb_liveness.rs` (+`pub mod r_audit_tlb_liveness;` at lib.rs END, sorted MODS seat r_audit_shellsurf < it < r_audit_untyped_retype + sorted ROWS `| audit-tlb-liveness |` after `| audit-tcb-1 |`) -- audit doc pins (sha + verdict + lane) + findings rows F-TLB-1..8 Status OPEN + lexical recount (1,250 lines / 3 files) + `defect_tlb*` x8 asserting healed shapes (red-by-design until a fix lane lands) + defective-site verbatim pins (green) + census re-derivation (TRACK-U rows 1,173 / pub mod decls 1,385 / defect sites 1,192 / kernel/src loc 168,443) + records-only window diff (BASE 57d6da8c9cbc..LANE_HEAD confined to declared records surfaces) + END-row bookkeeping with successor_admits hatches + US-ASCII on added files | Re-aim (w25-audit-tlb-liveness): TRACK-U +1 END row (this row); lib.rs x3 (sorted MODS + sorted ROWS + END decl + lane comment); `.gitignore` negations `!kernel/logs/audit-tlb-liveness/**/*.{log,txt}` (+unbraced twins) + `!kernel/logs/solo-integration/audit-tlb-liveness.cmd.txt`; audit doc + findings + row + pin + evidence + sidecar authored -- ZERO kernel/src/shared/init/vmm_smoke/tools bytes | gates: `cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<isolated> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib r_audit_tlb_liveness` (green pins + red-by-design defect pins per lane contract) + `bash tools/check-abi-freeze.sh` + rustfmt --edition 2021 own file + US-ASCII -- verbatim tails in the sidecar; PR base `wave1/integration` |
+
+---- r_urt_r1_corr::tests::f_urt_rev_1_1_span_cell_and_freed_band stdout ----
+
+thread 'r_urt_r1_corr::tests::f_urt_rev_1_1_span_cell_and_freed_band' (98022) panicked at src/r_urt_r1_corr.rs:336:13:
+chain doc missing 1340..1440
+
+---- r_urt_r1_corr::tests::f_urt_rev_1_2_stage_limit_1405_and_prose stdout ----
+
+thread 'r_urt_r1_corr::tests::f_urt_rev_1_2_stage_limit_1405_and_prose' (98023) panicked at src/r_urt_r1_corr.rs:265:9:
+assertion failed: u5.contains("SHELL_STAGE_LIMIT: u64 = 1431") ||
+    u5.contains(crate::current_value("limit:shell_stage"))
+
+---- r_urt_r1_corr::tests::recount_cells_merged_truth stdout ----
+
+thread 'r_urt_r1_corr::tests::recount_cells_merged_truth' (98024) panicked at src/r_urt_r1_corr.rs:763:9:
+assertion `left == right` failed: kernel/src recount drifted off merged truth
+  left: (250, 176295, 845, 174)
+ right: (250, 166284, 732, 144)
+
+---- r_urt_r1_corr::tests::report_ledger_sidecar_and_last_mod stdout ----
+
+thread 'r_urt_r1_corr::tests::report_ledger_sidecar_and_last_mod' (98025) panicked at src/r_urt_r1_corr.rs:547:17:
+ledger row after urt-r1-corr not whitelisted: | w25-audit-tlb-liveness | `lane/w25-audit-tlb-liveness` | `w25-audit-tlb-liveness: TLB liveness bookkeeping audit (record-only)` | `docs/tracku/AUDIT_TLB_LIVENESS_W1.md` (evidence `kernel/logs/audit-tlb-liveness/` -- sites.txt + census.txt + suite.log; sidecar `kernel/logs/solo-integration/audit-tlb-liveness.cmd.txt`) -- RECORD-ONLY deep static audit of the TLB liveness bookkeeping state machine at `wave1/integration` tip `57d6da8c9` (3-file deep-walk census 1,250 lines: mm/{tlb,tlb_protocol,tlb_targets}.rs; consumer sites enumerated+read: vmm.rs 8 flush callers + destroy consult, syscall.rs sync + 3 pending publishes + unconditional fastpath CR3 write, idt.rs:229-237, scheduler.rs stale-consume/install-pair/online-mask gates, smp.rs registrations, mm/mod.rs BSP reg, pci/ecam.rs shared-half flush, contract doc R0_1D). **VERDICT 0C/0M/1m/7n.** Single-request protocol sound: completion unforgeable (strict mask equality + ACK_FOR_ID + REQUEST_ID re-check in acknowledge_local), stale/duplicate acks contained, pending-before-install/active-after union continuous (no same-CR3 elision on fastpath; PCID unused), destroy consult fail-closed on stale PENDING. All defects fail-closed (availability, never stale translations). F-TLB-1..8 recorded: m -- post-release `Completed` store (tlb.rs:382-383,:431-432) can clobber a successor's Published/IpisSent/WaitingForAcks -> remote handlers early-return -> guaranteed spurious TimedOut + caller rollback; n -- torn (state,id,mask) handler reads inject an out-of-mask bit into a successor's ACKNOWLEDGED_MASK (:541-576,:596-609); mid-loop send failure leaves REQUEST_STATE=Published non-terminal (:483); 8-slot registry vs 4-CPU online bound mismatch (slots 4..7 recordable-never-targetable, dead-slot PENDING blocks destroy forever; :21,:207-208,:235-245,:273-277 + tlb_targets.rs:4); ONLINE_TLB_CPUS set-only (no offline/quarantine) + fixed spin-count not a clock (:24,:78,:211); ShootdownModel diverges (ack-window Published-vs-WaitingForAcks, DuplicateAck, complete() gate, unused Faulted) (:20,:129-161); 256-entry tlb_stale sweep under caller's PAGE_TABLE_EDIT_LOCK (:385,:611-620); non-topology build indexes by raw APIC id assuming dense 0..3 (:202-204,:488). | host pins `kernel/tests/r01a-host/src/r_audit_tlb_liveness.rs` (+`pub mod r_audit_tlb_liveness;` at lib.rs END, sorted MODS seat r_audit_shellsurf < it < r_audit_untyped_retype + sorted ROWS `| audit-tlb-liveness |` after `| audit-tcb-1 |`) -- audit doc pins (sha + verdict + lane) + findings rows F-TLB-1..8 Status OPEN + lexical recount (1,250 lines / 3 files) + `defect_tlb*` x8 asserting healed shapes (red-by-design until a fix lane lands) + defective-site verbatim pins (green) + census re-derivation (TRACK-U rows 1,173 / pub mod decls 1,385 / defect sites 1,192 / kernel/src loc 168,443) + records-only window diff (BASE 57d6da8c9cbc..LANE_HEAD confined to declared records surfaces) + END-row bookkeeping with successor_admits hatches + US-ASCII on added files | Re-aim (w25-audit-tlb-liveness): TRACK-U +1 END row (this row); lib.rs x3 (sorted MODS + sorted ROWS + END decl + lane comment); `.gitignore` negations `!kernel/logs/audit-tlb-liveness/**/*.{log,txt}` (+unbraced twins) + `!kernel/logs/solo-integration/audit-tlb-liveness.cmd.txt`; audit doc + findings + row + pin + evidence + sidecar authored -- ZERO kernel/src/shared/init/vmm_smoke/tools bytes | gates: `cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<isolated> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib r_audit_tlb_liveness` (green pins + red-by-design defect pins per lane contract) + `bash tools/check-abi-freeze.sh` + rustfmt --edition 2021 own file + US-ASCII -- verbatim tails in the sidecar; PR base `wave1/integration` |
+
+---- r_urt_rev1::tests::f_urt_1_2_uniform_name_grammar_census stdout ----
+
+thread 'r_urt_rev1::tests::f_urt_1_2_uniform_name_grammar_census' (98026) panicked at src/r_urt_rev1.rs:168:13:
+fn cmd_cp( doesn't gate both wire args
+
+---- r_urt_rev1::tests::f_urt_rev_1_2_u5_spawn_merged_band_pinned stdout ----
+
+thread 'r_urt_rev1::tests::f_urt_rev_1_2_u5_spawn_merged_band_pinned' (98027) panicked at src/r_urt_rev1.rs:384:9:
+u5_spawn's shell-stage literal drifted off the merged band
+
+---- r_urt_rev1::tests::recount_cells_merged_truth stdout ----
+
+thread 'r_urt_rev1::tests::recount_cells_merged_truth' (98028) panicked at src/r_urt_rev1.rs:805:9:
+assertion `left == right` failed: kernel/src recount drifted off merged truth
+  left: (250, 176295, 845, 174)
+ right: (250, 166284, 732, 144)
+
+---- r_urt_rev1::tests::report_ledger_sidecar_and_last_mod stdout ----
+
+thread 'r_urt_rev1::tests::report_ledger_sidecar_and_last_mod' (98029) panicked at src/r_urt_rev1.rs:577:17:
+ledger row after urt-rev-1 not whitelisted: | w25-audit-tlb-liveness | `lane/w25-audit-tlb-liveness` | `w25-audit-tlb-liveness: TLB liveness bookkeeping audit (record-only)` | `docs/tracku/AUDIT_TLB_LIVENESS_W1.md` (evidence `kernel/logs/audit-tlb-liveness/` -- sites.txt + census.txt + suite.log; sidecar `kernel/logs/solo-integration/audit-tlb-liveness.cmd.txt`) -- RECORD-ONLY deep static audit of the TLB liveness bookkeeping state machine at `wave1/integration` tip `57d6da8c9` (3-file deep-walk census 1,250 lines: mm/{tlb,tlb_protocol,tlb_targets}.rs; consumer sites enumerated+read: vmm.rs 8 flush callers + destroy consult, syscall.rs sync + 3 pending publishes + unconditional fastpath CR3 write, idt.rs:229-237, scheduler.rs stale-consume/install-pair/online-mask gates, smp.rs registrations, mm/mod.rs BSP reg, pci/ecam.rs shared-half flush, contract doc R0_1D). **VERDICT 0C/0M/1m/7n.** Single-request protocol sound: completion unforgeable (strict mask equality + ACK_FOR_ID + REQUEST_ID re-check in acknowledge_local), stale/duplicate acks contained, pending-before-install/active-after union continuous (no same-CR3 elision on fastpath; PCID unused), destroy consult fail-closed on stale PENDING. All defects fail-closed (availability, never stale translations). F-TLB-1..8 recorded: m -- post-release `Completed` store (tlb.rs:382-383,:431-432) can clobber a successor's Published/IpisSent/WaitingForAcks -> remote handlers early-return -> guaranteed spurious TimedOut + caller rollback; n -- torn (state,id,mask) handler reads inject an out-of-mask bit into a successor's ACKNOWLEDGED_MASK (:541-576,:596-609); mid-loop send failure leaves REQUEST_STATE=Published non-terminal (:483); 8-slot registry vs 4-CPU online bound mismatch (slots 4..7 recordable-never-targetable, dead-slot PENDING blocks destroy forever; :21,:207-208,:235-245,:273-277 + tlb_targets.rs:4); ONLINE_TLB_CPUS set-only (no offline/quarantine) + fixed spin-count not a clock (:24,:78,:211); ShootdownModel diverges (ack-window Published-vs-WaitingForAcks, DuplicateAck, complete() gate, unused Faulted) (:20,:129-161); 256-entry tlb_stale sweep under caller's PAGE_TABLE_EDIT_LOCK (:385,:611-620); non-topology build indexes by raw APIC id assuming dense 0..3 (:202-204,:488). | host pins `kernel/tests/r01a-host/src/r_audit_tlb_liveness.rs` (+`pub mod r_audit_tlb_liveness;` at lib.rs END, sorted MODS seat r_audit_shellsurf < it < r_audit_untyped_retype + sorted ROWS `| audit-tlb-liveness |` after `| audit-tcb-1 |`) -- audit doc pins (sha + verdict + lane) + findings rows F-TLB-1..8 Status OPEN + lexical recount (1,250 lines / 3 files) + `defect_tlb*` x8 asserting healed shapes (red-by-design until a fix lane lands) + defective-site verbatim pins (green) + census re-derivation (TRACK-U rows 1,173 / pub mod decls 1,385 / defect sites 1,192 / kernel/src loc 168,443) + records-only window diff (BASE 57d6da8c9cbc..LANE_HEAD confined to declared records surfaces) + END-row bookkeeping with successor_admits hatches + US-ASCII on added files | Re-aim (w25-audit-tlb-liveness): TRACK-U +1 END row (this row); lib.rs x3 (sorted MODS + sorted ROWS + END decl + lane comment); `.gitignore` negations `!kernel/logs/audit-tlb-liveness/**/*.{log,txt}` (+unbraced twins) + `!kernel/logs/solo-integration/audit-tlb-liveness.cmd.txt`; audit doc + findings + row + pin + evidence + sidecar authored -- ZERO kernel/src/shared/init/vmm_smoke/tools bytes | gates: `cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<isolated> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib r_audit_tlb_liveness` (green pins + red-by-design defect pins per lane contract) + `bash tools/check-abi-freeze.sh` + rustfmt --edition 2021 own file + US-ASCII -- verbatim tails in the sidecar; PR base `wave1/integration` |
+
+---- r_v_audit1::tests::conformant_anchors_hold stdout ----
+
+thread 'r_v_audit1::tests::conformant_anchors_hold' (98030) panicked at src/r_v_audit1.rs:729:13:
+d3_session lost `s.pull_off+=8;`
+
+---- r_vfs2_rev1::tests::kernel_src_zero_drift_recount stdout ----
+
+thread 'r_vfs2_rev1::tests::kernel_src_zero_drift_recount' (98031) panicked at src/r_vfs2_rev1.rs:1059:9:
+assertion `left == right` failed: kernel/src recount drifted — this lane moves zero kernel/src bytes
+  left: (250, 176295, 845, 174)
+ right: (250, 166284, 732, 144)
+
+---- u7_demos::tests::u7_runner_is_manifest_driven_and_order_pinned stdout ----
+
+thread 'u7_demos::tests::u7_runner_is_manifest_driven_and_order_pinned' (98056) panicked at src/u7_demos.rs:341:36:
+runner is missing CHAIN_D1
+
+
+failures:
+    r_lo_audit1::tests::census_counts_and_constants
+    r_lo_audit1::tests::conformant_note_anchors
+    r_lo_audit1::tests::f_lo_1_1_user_space_limit_aliases_kernel_half
+    r_lo_audit1::tests::f_lo_1_2_rwx_segment_reaches_panic
+    r_lo_audit1::tests::f_lo_1_3_reserved_va_collision_clobber
+    r_lo_audit1::tests::f_lo_1_4_capacity_check_after_side_effects
+    r_lo_audit1::tests::f_lo_1_5_to_7_strictness_nits
+    r_lo_audit1::tests::kernel_src_recount_cell
+    r_lo_audit1::tests::ledger_row_at_end_and_sidecar_fields
+    r_rev_spawn_runv_r1::tests::verified_stage_lifecycle_is_epoch_bound
+    r_spawn_runv_r1_corr::tests::stage_lapse_sites_all_sender_scoped
+    r_urt_audit1::tests::census_counts_and_constants
+    r_urt_audit1::tests::kernel_src_recount_cell
+    r_urt_audit1::tests::ledger_row_at_end_and_sidecar_fields
+    r_urt_corr::tests::f_urt_1_1_bulk_consumer_census_zero_delinquent
+    r_urt_corr::tests::f_urt_1_2_parent_check_uniform_all_verbs
+    r_urt_corr::tests::kernel_src_recount_unchanged_by_lane
+    r_urt_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_urt_r1_corr::tests::f_urt_rev_1_1_span_cell_and_freed_band
+    r_urt_r1_corr::tests::f_urt_rev_1_2_stage_limit_1405_and_prose
+    r_urt_r1_corr::tests::recount_cells_merged_truth
+    r_urt_r1_corr::tests::report_ledger_sidecar_and_last_mod
+    r_urt_rev1::tests::f_urt_1_2_uniform_name_grammar_census
+    r_urt_rev1::tests::f_urt_rev_1_2_u5_spawn_merged_band_pinned
+    r_urt_rev1::tests::recount_cells_merged_truth
+    r_urt_rev1::tests::report_ledger_sidecar_and_last_mod
+    r_v_audit1::tests::conformant_anchors_hold
+    r_vfs2_rev1::tests::kernel_src_zero_drift_recount
+    u7_demos::tests::u7_runner_is_manifest_driven_and_order_pinned
+
+test result: FAILED. 0 passed; 29 failed; 0 ignored; 0 measured; 16089 filtered out; finished in 0.87s

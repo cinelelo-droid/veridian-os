@@ -1,0 +1,72 @@
+[
+  {
+    "path": "Cargo.toml",
+    "sha256": "d64ab329bec36c19cd48e04c1552541e9cbfe333fc4b0d7e6c060c92cd19bf39",
+    "lines": 76
+  },
+  {
+    "path": "manifest/userland.toml",
+    "sha256": "1788a10c8d3f866327cbaf2ea8a59b9ce9768961a6f3ae1fbf4a83b8f44e3cb1",
+    "lines": 238
+  },
+  {
+    "path": "tools/manifest.py",
+    "sha256": "3d2fa054f5c038123c8c0df551752ec12ef433ca8bf32d33a8c216e426fa2334",
+    "lines": 197
+  },
+  {
+    "path": "shared/src/d3_contract.rs",
+    "sha256": "17fb4b60d592f98ad60f64a31bf379c2b8eedba8021defa64d2a51a9cd831505",
+    "lines": 581
+  },
+  {
+    "path": "tmpfs/src/main.rs",
+    "sha256": "35dfdd7f3d39f8f9cb09a1201f53b1749c7f39c919c9e2b62b61a7f86726c915",
+    "lines": 1000
+  },
+  {
+    "path": "vfs_server/src/main.rs",
+    "sha256": "65ad7bd93ffd2c1cecc5c98838a702901b72d9dfed1051cf16a4deed14ac3906",
+    "lines": 1375
+  },
+  {
+    "path": "userland_rt/src/lib.rs",
+    "sha256": "0a33151d668944f37b3b0037912861e25a499ce2e7e153db29f5b80288200a1d",
+    "lines": 1326
+  },
+  {
+    "path": "userland_rt/src/services.rs",
+    "sha256": "452c006c604682cf20d7cad97bdf38eb3d642fce6bbbe36f057c6998e77fc477",
+    "lines": 115
+  },
+  {
+    "path": "userland_rt/src/streams.rs",
+    "sha256": "6f8c98542d285a219b6364fcf03f28f9c7d42a22cb0a480bb9d31b8c722d3462",
+    "lines": 275
+  },
+  {
+    "path": "userland_rt/src/directory.rs",
+    "sha256": "ceffe1ef97d59cdc48d833095f3d53b90e6303dccd0b642846330f2a4127af16",
+    "lines": 222
+  },
+  {
+    "path": "userland_rt/src/writer.rs",
+    "sha256": "96d26719ad1ca1ab4172568c7020e79d46a400c762d32d81ff22eec8ad29304c",
+    "lines": 165
+  },
+  {
+    "path": "userland_rt/src/genfile.rs",
+    "sha256": "182f54332a85cf84060bc149b96f9d03a31e2dec91c16e47912636b202779fcd",
+    "lines": 86
+  },
+  {
+    "path": "user/genfile/src/main.rs",
+    "sha256": "db8994cc0b1d252797bed68e4b2ecc2cc1678a02635ac7c56ce47df286856fe3",
+    "lines": 65
+  },
+  {
+    "path": "user/genfile/Cargo.toml",
+    "sha256": "c6d70d752561e7269386e968884fc80e5a5e9781837334f673d6bba3ebdfd4fe",
+    "lines": 10
+  }
+]
