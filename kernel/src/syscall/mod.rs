@@ -3823,11 +3823,15 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                     crate::serial_println!("[SYSCALL] SYS_PRINT: {}", err);
                     return u64::MAX;
                 }
+                // F-E2E-SH-2 (e2e-shell-lifecycle): domain output rides
+                // the unmuted path — SYS_PRINT bytes are the wire's own
+                // traffic; only kernel-origin prints may be held under
+                // a COM1 claim.
                 if let Ok(s) = core::str::from_utf8(chunk) {
-                    crate::serial_print!("{}", s);
+                    crate::serial::print_domain(s);
                 } else {
                     for &b in chunk.iter() {
-                        crate::serial_print!("{}", b as char);
+                        crate::serial::print_domain_byte(b);
                     }
                 }
                 #[cfg(feature = "r01e-tcb-pf-diagnostic")]

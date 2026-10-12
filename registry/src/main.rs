@@ -64,7 +64,8 @@
 
 use core::panic::PanicInfo;
 use libveridian::ipc::{
-    LookupRequest, OP_LOOKUP, OP_NOTIFY_EXIT, OP_REGISTER, RegisterRequest, ServiceName,
+    LookupRequest, OP_LOOKUP, OP_NOTIFY_EXIT, OP_PROBE_DEATH, OP_REGISTER, RegisterRequest,
+    ServiceName,
 };
 use libveridian::syscalls::{
     cnode_revoke, ipc_receive, ipc_reply_recv, print, tcb_bind_thread, thread_id,
@@ -307,6 +308,22 @@ impl Registry {
         self.member_owner(&member)
     }
 
+    /// e2e-shell-lifecycle (F-E2E-SH-1): the OP_PROBE_DEATH caller
+    /// gate — the sender must own a live (non-tombstoned) row.
+    /// Every published service (pm, vfs, tmpfs, console, assistant)
+    /// holds exactly one row, and a tombstoned owner reads as
+    /// `TOMBSTONE_TID` — kernel tids never recycle, so a dead
+    /// registrar's name can never impersonate it here. The gate
+    /// mirrors NOTIFY_EXIT's class rule without pinning one
+    /// janitor: probing is read-only on the table (the registry
+    /// re-proves the queried tid itself, and the m-WAVE4-3 fix makes
+    /// the scratch-TCB bind read-only on a live target too), so the
+    /// class stays the domains holding foreign-owned leases — not
+    /// every caller.
+    fn caller_owns_row(&self, tid: u64) -> bool {
+        (0..self.count).any(|i| self.services[i].2 == tid)
+    }
+
     // Re-aim (door2-r1-corr): returns the row's resolve scope beside
     // the cap so the OP_LOOKUP arm can refuse the mint to badged
     // callers — the caller-class gate lives at the arm, where the
@@ -414,6 +431,8 @@ pub extern "C" fn _start() -> ! {
             print("OP_LOOKUP\n");
         } else if msg.words[0] == OP_NOTIFY_EXIT {
             print("OP_NOTIFY_EXIT\n");
+        } else if msg.words[0] == OP_PROBE_DEATH {
+            print("OP_PROBE_DEATH\n");
         } else {
             print("UNKNOWN_OP\n");
         }
@@ -689,6 +708,38 @@ pub extern "C" fn _start() -> ! {
                                 registry.tombstone(i);
                             }
                         }
+                    }
+                }
+            }
+            OP_PROBE_DEATH => {
+                // e2e-shell-lifecycle (F-E2E-SH-1): the shared
+                // confirmed-dead oracle — doors/providers consult it
+                // when a lease's bound holder blocks admission (the
+                // pm door epoch's busy arm, the fs providers'
+                // sessions-full arm). `words[1]` is the queried tid
+                // — a hint, never trusted: the registry's own
+                // scratch-TCB probe re-proves death on every call,
+                // so a live-or-unproven tid always reads
+                // LEASE_OWNER_LIVE and nothing reaps without proof.
+                // Caller class: badge-0 AND the sender owns a live
+                // row — the published services are exactly the
+                // domains holding foreign-owned leases; a badged
+                // mint or an anonymous badge-0 caller is refused
+                // like NOTIFY_EXIT's class gate.
+                if out.badge != 0 {
+                    status = 9; // NOTIFY_DENIED — badged callers hold no probe authority
+                } else if !registry.caller_owns_row(out.sender_tid) {
+                    status = 9; // NOTIFY_DENIED — not a published lease-holder
+                } else {
+                    let dead_tid = msg.words[1];
+                    if dead_tid == 0 || dead_tid == TOMBSTONE_TID {
+                        status = 2; // BAD_REQUEST
+                    } else if !probe_armed
+                        || tcb_bind_thread(REGISTRY_PROBE_TCB_SLOT, dead_tid).is_ok()
+                    {
+                        status = 7; // LEASE_OWNER_LIVE — not proven dead
+                    } else {
+                        status = 0; // proven dead — the caller may reap
                     }
                 }
             }

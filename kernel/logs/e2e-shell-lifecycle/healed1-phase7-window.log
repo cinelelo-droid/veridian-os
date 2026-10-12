@@ -1,0 +1,71 @@
+[CONSOLE] ERR op=0000000000000060 reason=busy
+[init-tx] multi-process echo test OK
+[init] --- Phase 7 (Part 1): I/O Port & Interrupt Infrastructure ---
+[init-ioport] thread started. Triggering first GP fault on port 0x3f8...
+
+[#GP DEBUG] rip=0x0000000000407f86 cs=0x0000000000000023 err=0x0000000000000000 rsp=0x00007ffefffc3fe0
+[init] ✓ Thread GP faulted correctly on disabled port 0x3f8
+[D3] ERR op=0xffffffffffffffff reason=unknown-op
+U[init-ioport] wrote to 0x3f8 successfully! Triggering second GP fault on port 0x3f9...
+
+[#GP DEBUG] rip=0x0000000000407fb5 cs=0x0000000000000023 err=0x0000000000000000 rsp=0x00007ffefffc3fe0
+[init] ✓ Thread GP faulted correctly on disabled port 0x3f9
+[init] Bound IRQ 1 to notification. Awaiting interrupt notification...
+[CONSOLE] ERR op=0000000000000060 reason=busy
+[init-mock-irq] Helper thread started. Waiting to signal IRQ notification...
+[D3] ERR op=0xffffffffffffffff reason=unknown-op
+[CONSOLE] ERR op=0000000000000060 reason=busy
+[D3] ERR op=0xffffffffffffffff reason=unknown-op
+[CONSOLE] ERR op=0000000000000060 reason=busy
+[D3] ERR op=0xffffffffffffffff reason=unknown-op
+[CONSOLE] ERR op=0000000000000060 reason=busy
+[D3] ERR op=0xffffffffffffffff reason=unknown-op
+[CONSOLE] ERR op=0000000000000060 reason=busy
+[D3] ERR op=0xffffffffffffffff reason=unknown-op
+[CONSOLE] ERR op=0000000000000060 reason=busy
+[D3] ERR op=0xffffffffffffffff reason=unknown-op
+[CONSOLE] ERR op=0000000000000060 reason=busy
+[D3] ERR op=0xffffffffffffffff reason=unknown-op
+[CONSOLE] ERR op=0000000000000060 reason=busy
+[D3] ERR op=0xffffffffffffffff reason=unknown-op
+[CONSOLE] ERR op=0000000000000060 reason=busy
+[D3] ERR op=0xffffffffffffffff reason=unknown-op
+[CONSOLE] ERR op=0000000000000060 reason=busy
+[D3] ERR op=0xffffffffffffffff reason=unknown-op
+[CONSOLE] ERR op=0000000000000060 reason=busy
+[D3] ERR op=0xffffffffffffffff reason=unknown-op
+[CONSOLE] ERR op=0000000000000060 reason=busy
+[D3] ERR op=0xffffffffffffffff reason=unknown-op
+[CONSOLE] ERR op=0000000000000060 reason=busy
+[D3] ERR op=0xffffffffffffffff reason=unknown-op
+[VFS] mount retry
+[CONSOLE] ERR op=0000000000000060 reason=busy
+[CONSOLE] ERR op=0000000000000060 reason=busy
+[D3] ERR op=0xffffffffffffffff reason=unknown-op
+[CONSOLE] ERR op=0000000000000060 reason=busy
+[D3] ERR op=0xffffffffffffffff reason=unknown-op
+[CONSOLE] ERR op=0000000000000060 reason=busy
+[D3] ERR op=0xffffffffffffffff reason=unknown-op
+[init-mock-irq] Signaling CPTR_P7_IRQ_NOTIF with badge 0x55AA
+[init] ✓ Received interrupt notification with correct badge 0x55AA!
+[init] Phase 7 Part 1 successful!
+[init] --- Phase 7 (Part 2): Fastpath IPC ---
+[init] Client calling server via SYS_CALL...
+[CONSOLE] ERR op=0000000000000060 reason=busy
+[D3] ERR op=0xffffffffffffffff reason=unknown-op
+[init] ✓ Client received correct reply 0x55AA from server!
+[init] Measuring fastpath latency over 100 iterations...
+[init] Avg fastpath cycle count: 72015 cycles
+[init] Phase 7 Part 2 successful!
+[init] --- Phase 7 (Part 4): IoMem & MMIO Guarding ---
+[init] ✓ Usable RAM to IoMem rejected correctly
+[init] ✓ MMIO to Frame rejected correctly
+[init] ERROR: Retyping MMIO to IoMem failed!
+[CONSOLE] ERR op=0000000000000060 reason=busy
+[D3] ERR op=0xffffffffffffffff reason=unknown-op
+[CONSOLE] ERR op=0000000000000060 reason=busy
+[D3] ERR op=0xffffffffffffffff reason=unknown-op
+[CONSOLE] ERR op=0000000000000060 reason=busy
+[D3] ERR op=0xffffffffffffffff reason=unknown-op
+[CONSOLE] ERR op=0000000000000060 reason=busy
+[D3] ERR op=0xffffffffffffffff reason=unknown-op

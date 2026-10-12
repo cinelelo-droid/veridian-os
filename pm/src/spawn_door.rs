@@ -133,7 +133,7 @@
 
 use core::sync::atomic::{AtomicUsize, Ordering};
 
-use libveridian::ipc::{ServiceName, OP_NOTIFY_EXIT, OP_REGISTER};
+use libveridian::ipc::{ServiceName, OP_NOTIFY_EXIT, OP_PROBE_DEATH, OP_REGISTER};
 use libveridian::syscalls::{ipc_call, ipc_receive, ipc_reply_recv};
 use libveridian::types::{CapRights, CapType, Capability, MessageRegisters, RecvOutput};
 use veridian_shared::ddenv::DdenvArgs;
@@ -577,6 +577,52 @@ fn notify_registry_exit(tid: u64) {
         );
     }
     revoke_deposits(&out);
+}
+
+/// e2e-shell-lifecycle (F-E2E-SH-1): the door's confirmed-dead
+/// oracle — `OP_PROBE_DEATH` CALL to the registry carrying the
+/// suspect bound tid. The registry re-proves death with its own
+/// init-minted scratch-TCB bind (the only probe that survives the
+/// cross-root rights ceiling) and replies status 0 = proven dead;
+/// anything else — LEASE_OWNER_LIVE, a refusal, a lapse — keeps the
+/// lease. Deadline-armed like `notify_registry_exit`: a busy or
+/// dead registry must not wedge the serve loop, so the call wears
+/// the same REGISTRY_NOTIFY_DEADLINE_US budget and the reply's
+/// deposits are swept (m-U-1). Returns true only on the
+/// proven-dead verdict — the sole condition a foreign epoch may
+/// fall under.
+#[allow(unsafe_code)]
+fn registry_probe_dead(tid: u64) -> bool {
+    if tid == 0 {
+        return false;
+    }
+    let extra = [tid];
+    let mut out = RecvOutput::new();
+    let mut status: u64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_CALL => status,
+            in("rdi") PM_REGISTRY_ENDPOINT_SLOT,
+            in("rsi") OP_PROBE_DEATH,
+            inout("rdx") 0u64 => _,   // label
+            inout("r10") 1u64 => _,  // one extra word: the suspect tid
+            inout("r8") extra.as_ptr() as u64 => _,
+            inout("r9") 0u64 => _,
+            inout("r12") 0u64 => _,
+            inout("r13") 0u64 => _,
+            inout("r14") &mut out as *mut RecvOutput as u64 => _,
+            inout("r15") libveridian::syscalls::ipc_deadline_after(REGISTRY_NOTIFY_DEADLINE_US) => _,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags)
+        );
+    }
+    revoke_deposits(&out);
+    // rax carries the reply's word0 (0 = proven dead) or the lapse
+    // sentinel on timeout — anything but the proven-dead verdict
+    // keeps the holder's lease.
+    status == 0
 }
 
 // corr/probe-death-siblings (F-AVS-1 sibling, A-AVS-14):
@@ -1052,16 +1098,41 @@ fn spawn_door_server_entry() -> ! {
                     if out.words[2] != 0 || out.length < 3 || reserved != 0 {
                         sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_MALFORMED)
                     } else {
-                        // corr/probe-death-siblings: the M-U2-1
-                        // dead-epoch reclaim is retired — its "proven
-                        // dead" was the authority-blind scratch-TCB
-                        // bind, which read a LIVE bound holder dead
-                        // and handed its epoch to any colliding HELLO.
-                        // No confirmed-dead oracle exists for the
-                        // foreign bound tid on this wire, so a bound
-                        // epoch is released only by its holder's own
-                        // CLOSE: a dead holder's parked epoch leaks
-                        // (the leak is safer than reaping the living).
+                        // e2e-shell-lifecycle (F-E2E-SH-1): the
+                        // dead-epoch reclaim, re-armed with the
+                        // SOUND oracle — a colliding HELLO consults
+                        // `OP_PROBE_DEATH` on the bound tid before
+                        // refusing busy; the registry re-proves
+                        // death itself, so only a proven-dead
+                        // holder's epoch falls here and a live one
+                        // keeps its lease (the M-U2-1 reclaim shape
+                        // restored without the authority-blind
+                        // scratch-TCB probe that reaped the living).
+                        if bound_tid != 0
+                            && bound_tid != sender
+                            && registry_probe_dead(bound_tid)
+                        {
+                            print("[SPAWN] pm epoch reclaimed dead-tid=");
+                            let mut digits = [0u8; 20];
+                            let mut d = 20usize;
+                            let mut n = bound_tid;
+                            loop {
+                                d -= 1;
+                                digits[d] = b'0' + (n % 10) as u8;
+                                n /= 10;
+                                if n == 0 {
+                                    break;
+                                }
+                            }
+                            if let Ok(s) = core::str::from_utf8(&digits[d..]) {
+                                print(s);
+                            }
+                            print("\n");
+                            bound_tid = 0;
+                            bound_name = None;
+                            pull.lapse();
+                            stage.lapse();
+                        }
                         if bound_tid != 0 && bound_tid != sender {
                             sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_BUSY)
                         } else if let Some(ver) = sc::spawn_negotiate_version(

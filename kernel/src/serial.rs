@@ -443,3 +443,46 @@ macro_rules! serial_println {
     () => ($crate::serial_print!("\n"));
     ($($arg:tt)*) => ($crate::serial_print!("{}\n", format_args!($($arg)*)));
 }
+
+/// F-E2E-SH-2 (e2e-shell-lifecycle): the SYS_PRINT domain path — a
+/// domain's own output bytes are the wire's legitimate traffic (the
+/// interactive session's whole protocol rides SYS_PRINT), not kernel
+/// chatter on the claim-owner's wire. The n-U-2 divert holds
+/// kernel-origin prints while COM1 is claim-owned; domain output must
+/// keep flowing or the claim mutes the session it was written to
+/// protect — observed live: a boot at the dispatch base emitted
+/// `[uart] claimed by <console tid>` then went silent for a full
+/// 25-min QEMU timeout while the guest ran blind (the console holds
+/// COM1 by design, so the claim never releases). Same cli/lock/sti
+/// discipline as `serial_print!`, but `write_string` unconditional —
+/// straight to TX, never the held ring.
+pub fn print_domain(s: &str) {
+    let rflags: u64;
+    // SAFETY: `pushfq` -- privileged op; operands/options declare the effects.
+    unsafe {
+        core::arch::asm!("pushfq", "pop {}", out(reg) rflags, options(nomem, preserves_flags));
+    }
+    let was_enabled = (rflags & (1 << 9)) != 0;
+    if was_enabled {
+        // SAFETY: `cli` -- privileged op; operands/options declare the effects.
+        unsafe {
+            core::arch::asm!("cli", options(nomem, nostack, preserves_flags));
+        }
+    }
+    SERIAL.lock().write_string(s);
+    if was_enabled {
+        // SAFETY: `sti` -- privileged op; operands/options declare the effects.
+        unsafe {
+            core::arch::asm!("sti", options(nomem, nostack, preserves_flags));
+        }
+    }
+}
+
+/// F-E2E-SH-2: single-byte form of [`print_domain`] — the kernel is
+/// no_std/no_alloc, so the non-UTF8 fallback's per-char writes go
+/// through a stack `encode_utf8` scratch instead of `to_string`.
+pub fn print_domain_byte(b: u8) {
+    let mut buf = [0u8; 4];
+    let s = (b as char).encode_utf8(&mut buf);
+    print_domain(s);
+}

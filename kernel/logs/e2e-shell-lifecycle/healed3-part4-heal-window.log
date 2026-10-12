@@ -1,0 +1,25 @@
+[CONSOLE] ERR op=0000000000000060 reason=busy
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[CONSOLE] ERR op=0000000000000060 reason=busy
+[init-mock-irq] Signaling CPTR_P7_IRQ_NOTIF with badge 0x55AA
+[init] ✓ Received interrupt notification with correct badge 0x55AA!
+[init] Phase 7 Part 1 successful!
+[init] --- Phase 7 (Part 2): Fastpath IPC ---
+[init] Client calling server via SYS_CALL...
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[init] ✓ Client received correct reply 0x55AA from server!
+[init] Measuring fastpath latency over 100 iterations...
+[init] Avg fastpath cycle count: 61649 cycles
+[init] Phase 7 Part 2 successful!
+[init] --- Phase 7 (Part 4): IoMem & MMIO Guarding ---
+[init] ✓ Usable RAM to IoMem rejected correctly
+[init] ✓ MMIO to Frame rejected correctly
+[init] ✓ declared-device retype refused without ownership
+[init] Phase 7 Part 4 successful!
+[init] --- Phase 7 (Part 3): Telemetry & AI Control Plane ---
+[init] Telemetry page read OK: switches=159996, syscalls=233807
+[init] AI Daemon spawned successfully!
+[init] --- Phase 8: Demand Paging & VM Pager ---
+[init] Test thread started. Waiting for Page Fault...
