@@ -57,7 +57,7 @@ mod tests {
     /// lane window `LANE_FORK..LANE_HEAD`, never a moving HEAD or a
     /// merge-base. Frozen to this lane's records-commit sha at the
     /// freeze commit.
-    const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+    const LANE_HEAD: &str = "3d944516e";
     /// The integration tip this lane branched off --
     /// `wave1-integration` at dispatch (`a653081bc`, the PR #895
     /// e2e-userland-services merge that minted the finding).
@@ -308,7 +308,7 @@ mod tests {
         docs.sort();
         assert_eq!(
             docs,
-            [CORR_DOC, DEFECT_DOC, LEDGER],
+            [LEDGER, CORR_DOC, DEFECT_DOC],
             "docs/tracku delta outside the three records"
         );
         let mut top = diff_names(LANE_FORK, &[TRACKER, GITIGNORE]);
