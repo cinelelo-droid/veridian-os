@@ -35,3 +35,21 @@ targets.
 - `/tmp/e2e-run/healed2` is the prolonged run (skip-build, 5400s):
   session-marker harvest lands there; this file updates when it
   completes.
+
+## healed5 (2026-10-12) — F-E2E-SH-4 verified live
+
+`healed5-prompt-and-death-window.log`: the injected LF surfaced via the
+READ-arm drain fallback (`[CONSOLE] rx byte=0xa` — IRQ-4 never fired),
+the evidence client closed its epoch (`close ack`), the shell HELLOed
+in, and `[SHELL] prompt up` printed — first interactive session in the
+lane's history at this tip. Phase-7-Part-4 also passed again
+(`declared-device retype refused without ownership`).
+
+Residual signature observed: after `[inject] sent: help` the guest
+halted within seconds — QEMU exited with no further wire output.
+Post-claim kernel prints ride the held ring by design (n-U-2), so a
+fatal fault prints blind; the signature matches upstream's OPEN
+F-E2E-VFS-5 (spawned-domain door cptrs intermittently resolve
+non-Endpoint — `SYS_CALL unexpected-type` on a first dispatch path).
+The Phase-8 demand-paging leg also parks at `recv_word` (documented
+residual — fault forward never arrives under this QEMU route).
