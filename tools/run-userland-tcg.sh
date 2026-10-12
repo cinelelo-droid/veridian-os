@@ -72,6 +72,7 @@ interactive=0
 qemu_bin="qemu-system-x86_64"
 e2e_vfs=0
 e2e_soak=0
+e2e_ipc=0
 # e2e-lifecycle-soak: per-run cycle count, env-tunable. Set at top
 # level so the inject subshell and the census block share the value.
 soak_cycles="${E2E_SOAK_CYCLES:-20}"
@@ -125,6 +126,18 @@ Options:
                         `SOAK_CYCLE <n> PASS|FAIL` per cycle and a
                         final `SOAK_VERDICT` line; ends with the
                         pmprobe dead-epoch leg.
+  --e2e-ipc             e2e-ipc-multiproc lane: after the U7 session,
+                        drive the IPC surface with MULTIPLE live
+                        spawned domains at once - parked hello/
+                        bulkread bands holding concurrent door
+                        sessions, kill-one-of-many recovery, spawned
+                        + shell-side ask reply demultiplexing,
+                        fsbind dead-lease fanout swept under live
+                        holders, a LIVE pm-epoch hold (pmhold) that
+                        starves contending HELLOs then releases
+                        clean, and the pmprobe dead-epoch reclaim.
+                        Emits `IPC_LEG_<name> PASS|FAIL` per leg and
+                        a final `IPC_VERDICT` line.
   --skip-build          Reuse already-built ESP contents
   --debug               Debug build for kernel/init (default: release)
   --show-display        Do not pass -display none
@@ -156,6 +169,7 @@ while [[ $# -gt 0 ]]; do
         --run-root) run_root="${2:?}"; shift 2 ;;
         --e2e-vfs) e2e_vfs=1; shift ;;
         --e2e-soak) e2e_soak=1; shift ;;
+        --e2e-ipc) e2e_ipc=1; shift ;;
         --skip-build) skip_build=1; shift ;;
         --release) build_mode="release"; shift ;;
         --debug) build_mode="debug"; shift ;;
@@ -176,7 +190,7 @@ done
 # its first deadline. The scripted build opts the kernel into
 # `uart-claim-mirror`: transition markers still fire, the locked
 # print path stays on the wire.
-if [[ "$e2e_vfs" -eq 1 || "$e2e_soak" -eq 1 ]]; then
+if [[ "$e2e_vfs" -eq 1 || "$e2e_soak" -eq 1 || "$e2e_ipc" -eq 1 ]]; then
     case ",$kernel_features," in
         *,uart-claim-mirror,*) ;;
         *) kernel_features="$kernel_features,uart-claim-mirror" ;;
@@ -859,6 +873,36 @@ done
 CHAIN_SOAK+=("SOAK_VERDICT PASS $soak_cycles/$soak_cycles")
 ORDER_PAIRS_SOAK=(
     "SOAK_CYCLE $soak_cycles PASS|SOAK_VERDICT PASS"
+)
+# CHAIN_IPC / ORDER_PAIRS_IPC: the e2e-ipc-multiproc multiprocess
+# IPC block (--e2e-ipc). Ordered across the block: every leg's
+# verdict echo in leg order, with the door-visible markers each leg
+# mints between verdicts (spawn ACKs, the fsbind/fsprobe/pmhold
+# program tags, the typed busy refusal, the dead-epoch reclaim).
+# Chain members bind their first occurrence after the previous
+# member's line, so markers that also exist in the U7 smoke still
+# bind this block's own copies.
+CHAIN_IPC=(
+    "IPC_LEG_SESSIONS PASS"
+    "killed pid="
+    "IPC_LEG_KILLONE PASS"
+    "IPC_LEG_ASKDEMUX PASS"
+    "[FSBIND] exiting epochs-held"
+    "[FSPROBE] bound vfs="
+    "IPC_LEG_FSFANOUT PASS"
+    "[PMHOLD] epoch-held"
+    "pm: door absent or epoch busy"
+    "[PMHOLD] released"
+    "IPC_LEG_EPOCHHOLD PASS"
+    "[SPAWN] pm epoch reclaimed dead-tid="
+    "IPC_LEG_RECLAIM PASS"
+    "IPC_VERDICT PASS"
+)
+ORDER_PAIRS_IPC=(
+    "[PMHOLD] epoch-held|[PMHOLD] released"
+    "[FSBIND] exiting epochs-held|[FSPROBE] bound vfs="
+    "[PMHOLD] released|IPC_LEG_EPOCHHOLD PASS"
+    "[SPAWN] pm epoch reclaimed dead-tid=|IPC_LEG_RECLAIM PASS"
 )
 
 # e2e-platform -- post-claim resolution. Once `[uart] claimed by`
@@ -1596,6 +1640,222 @@ for ((i = 1; i <= repeat_n; i++)); do
         while [[ $(cmd_count "$iter_log") -lt 59 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
         printf 'ls\n' >&8;  log "[inject] sent: ls (burst 5/5)"
         while [[ $(cmd_count "$iter_log") -lt 60 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
+        # -- e2e-ipc-multiproc block: the IPC surface under MULTIPLE
+        # live spawned domains at once -- the paths a real
+        # multi-process user hits. Every send is prompt-gated
+        # (ipc_send); every leg's verdict rides an echoed marker into
+        # the scan's CHAIN_IPC. Legs:
+        #   I1 sessions: hello+hello+bulkread park to 4/4 live bands
+        #      beside filereader's epochs-held band -- shell `ls`/
+        #      `cat`/`ps` still served across requester tids.
+        #   I2 kill-one: kill one live hello of many; the rest keep
+        #      working; `run fetch` re-binds the reaped band.
+        #   I3 ask-demux: `run ask` (spawned ASSIST session) while the
+        #      shell's own `ask` runs -- reply demultiplexing: each
+        #      caller's pull lands its own sid's bytes, never the
+        #      sibling's.
+        #   I4 fs-fanout: fsbind x3 leave dead vfs+tmpfs leases under
+        #      live session holders; fsprobe's HELLO forces the
+        #      proven-dead sweep; the shell still serves.
+        #   I5 epoch-hold: pmhold binds the pm epoch LIVE for a
+        #      bounded window -- `ps`/`run`/`status` earn the typed
+        #      `pm: door absent or epoch busy` refusal while fs doors
+        #      stay unaffected; on its CLOSE the next HELLO binds
+        #      clean (a live release, never a reclaim).
+        #   I6 reclaim: pmprobe exits holding the epoch -- the next
+        #      colliding HELLO reclaims the proven-dead holder and
+        #      LIST returns.
+        #   I7 teardown: bounded [ASK] exit wait -> kill-all census ->
+        #      `IPC_VERDICT PASS n/6`.
+        if [[ "$e2e_ipc" -eq 1 ]]; then
+            ipc_send() { # ipc_send <line> -- send, then gate the next prompt
+                [[ $(date +%s) -lt $deadline ]] || return 0
+                local pc; pc=$(prompt_n)
+                printf '%s\n' "$1" >&8
+                log "[inject] sent: $1"
+                next_prompt "$((pc + 1))"
+            }
+            ipc_leg() { # ipc_leg <name> <bad> -- echo the leg verdict
+                if [[ -z "$2" ]]; then
+                    ipc_send "echo IPC_LEG_$1 PASS"
+                    ipc_pass=$((ipc_pass + 1))
+                else
+                    ipc_send "echo IPC_LEG_$1 FAIL"
+                    log "[inject] ipc leg $1 FAIL:$2"
+                fi
+            }
+            ipc_pass=0
+            # -- I1 concurrent door sessions -------------------------
+            # filereader (parked epochs-held since the U7 legs) +
+            # hello + hello + bulkread = 4/4 live bands, every one a
+            # separate spawned domain with its own reply channel; the
+            # shell's own requester sessions still serve `ls`/`cat`.
+            i_start=$(wc -l < "$iter_log" 2>/dev/null || echo 1)
+            ipc_send 'run hello'
+            ipc_send 'run hello'
+            ipc_send 'run bulkread'
+            ipc_send 'ps'
+            ipc_send 'ls'
+            ipc_send 'cat hello.txt'
+            i_win=$(tail -n +"$i_start" "$iter_log" 2>/dev/null || true)
+            i_bad=""
+            for want in 'spawned hello pid=' 'spawned bulkread pid=' \
+                'bands used=4/4' 'processes (pm door LIST):' \
+                'live hello' 'live bulkread' 'live filereader' \
+                'ns=vfs' 'hello from virtio-blk'; do
+                grep -aqF "$want" <<<"$i_win" || i_bad="$i_bad miss:$want"
+            done
+            [[ $(grep -aoE 'pid [0-9]+ live ' <<<"$i_win" | wc -l) -ge 4 ]] \
+                || i_bad="$i_bad live-rows<4"
+            ipc_leg SESSIONS "$i_bad"
+            # -- I2 kill-one-of-many ----------------------------------
+            # Kill the last-spawned hello while its twin + bulkread +
+            # filereader stay live; a `run fetch` then re-binds the
+            # reaped band and completes -- the survivors never missed
+            # a beat.
+            i_start=$(wc -l < "$iter_log" 2>/dev/null || echo 1)
+            ipc_pid=$(grep -aoE 'spawned hello pid=[0-9]+' "$iter_log" \
+                | tail -n1 | grep -oE '[0-9]+$' || true)
+            ipc_send "kill ${ipc_pid:-0}"
+            ipc_send 'ps'
+            ipc_send 'run fetch'
+            i_win=$(tail -n +"$i_start" "$iter_log" 2>/dev/null || true)
+            i_bad=""
+            [[ -n "$ipc_pid" ]] || i_bad="$i_bad no-kill-target"
+            for want in 'killed pid=' 'spawned fetch pid=' \
+                'wait pid=' 'exited code=' 'processes (pm door LIST):' \
+                'live hello'; do
+                grep -aqF "$want" <<<"$i_win" || i_bad="$i_bad miss:$want"
+            done
+            ipc_leg KILLONE "$i_bad"
+            # -- I3 ask/assistant reply demux --------------------------
+            # The spawned ask holds its own ASSIST session (sid A)
+            # while the shell's `ask` holds another (sid B): each
+            # caller's pull must land its own sid's generated bytes.
+            # A misroute starves one pull behind the sibling's reply --
+            # the markers never land inside the window and the leg
+            # records the gap.
+            i_start=$(wc -l < "$iter_log" 2>/dev/null || echo 1)
+            c0=$(grep -aoF '[ASK] emitted=' "$iter_log" | wc -l || echo 0)
+            c0="${c0:-0}"
+            ipc_send 'run ask'
+            ipc_send 'ask Once upon a time'
+            if [[ "$with_assistant" -eq 1 ]]; then
+                wait_count "$iter_log" '[ASK] emitted=' $((c0 + 1)) \
+                    "$(( $(date +%s) + 600 ))" || true
+            fi
+            i_win=$(tail -n +"$i_start" "$iter_log" 2>/dev/null || true)
+            i_bad=""
+            if [[ "$with_assistant" -eq 1 ]]; then
+                for want in 'spawned ask pid=' '[SHELL] ask done bytes=' \
+                    '[ASK] sid=' '[ASK] emitted='; do
+                    grep -aqF "$want" <<<"$i_win" || i_bad="$i_bad miss:$want"
+                done
+            else
+                grep -aqF 'assistant not registered' <<<"$i_win" \
+                    || i_bad="$i_bad miss:typed-absence"
+            fi
+            ipc_leg ASKDEMUX "$i_bad"
+            # -- I4 fsbind session fanout across pids ------------------
+            # Free a band (the second hello), then three fsbinds exit
+            # holding dead vfs+tmpfs leases across three pids. With
+            # filereader's live sessions the 4-slot tables reach
+            # sessions-full, so fsprobe's HELLO forces the
+            # proven-dead sweep -- `session reaped tid=` -- and binds
+            # clean. The shell's own sessions still serve `ls`.
+            i_start=$(wc -l < "$iter_log" 2>/dev/null || echo 1)
+            ipc_pid=$(grep -aoE 'spawned hello pid=[0-9]+' "$iter_log" \
+                | tail -n1 | grep -oE '[0-9]+$' || true)
+            ipc_send "kill ${ipc_pid:-0}"
+            ipc_send 'run fsbind'
+            ipc_send 'run fsbind'
+            ipc_send 'run fsbind'
+            ipc_send 'run fsprobe'
+            ipc_send 'ls'
+            i_win=$(tail -n +"$i_start" "$iter_log" 2>/dev/null || true)
+            i_bad=""
+            [[ $(grep -aoF '[FSBIND] exiting epochs-held' <<<"$i_win" \
+                | wc -l) -ge 3 ]] || i_bad="$i_bad fsbind<3"
+            for want in '[FSPROBE] bound vfs=' '[FSPROBE] done' \
+                'session reaped tid=' 'ns=vfs'; do
+                grep -aqF "$want" <<<"$i_win" || i_bad="$i_bad miss:$want"
+            done
+            ipc_leg FSFANOUT "$i_bad"
+            # -- I5 live pm-epoch hold ---------------------------------
+            # pmhold HELLOs the pm door and keeps the epoch LIVE for a
+            # bounded window: every contending client HELLO (`ps`,
+            # `run`, `status`) earns the typed busy refusal -- the
+            # sanctioned starvation edge -- while the fs doors keep
+            # serving. Its CLOSE frees the epoch: the next HELLO binds
+            # clean (no reclaim -- that is I6's dead-holder edge).
+            i_start=$(wc -l < "$iter_log" 2>/dev/null || echo 1)
+            ipc_send 'run pmhold'
+            wait_marker "$iter_log" '[PMHOLD] epoch-held' \
+                "$(( $(date +%s) + 90 ))" || true
+            ipc_send 'ps'
+            ipc_send 'run bye'
+            ipc_send 'ls'
+            ipc_send 'cat hello.txt'
+            wait_marker "$iter_log" '[PMHOLD] released' \
+                "$(( $(date +%s) + 90 ))" || true
+            ipc_send 'ps'
+            i_win=$(tail -n +"$i_start" "$iter_log" 2>/dev/null || true)
+            i_bad=""
+            for want in 'spawned pmhold pid=' '[PMHOLD] epoch-held' \
+                'pm: door absent or epoch busy' '[PMHOLD] released' \
+                'processes (pm door LIST):' 'ns=vfs'; do
+                grep -aqF "$want" <<<"$i_win" || i_bad="$i_bad miss:$want"
+            done
+            ipc_leg EPOCHHOLD "$i_bad"
+            # -- I6 dead-holder reclaim --------------------------------
+            # pmprobe binds the epoch then exits WITHOUT CLOSE; the
+            # next colliding HELLO consults the death oracle, reclaims
+            # the proven-dead holder (`pm epoch reclaimed dead-tid=`),
+            # and LIST returns -- never a busy-forever.
+            i_start=$(wc -l < "$iter_log" 2>/dev/null || echo 1)
+            ipc_send 'run pmprobe'
+            wait_marker "$iter_log" '[PMPROBE] exiting epoch-held' \
+                "$(( $(date +%s) + 90 ))" || true
+            ipc_send 'ps'
+            ipc_send 'ps'
+            i_win=$(tail -n +"$i_start" "$iter_log" 2>/dev/null || true)
+            i_bad=""
+            for want in 'spawned pmprobe pid=' \
+                'pm epoch reclaimed dead-tid=' \
+                'processes (pm door LIST):'; do
+                grep -aqF "$want" <<<"$i_win" || i_bad="$i_bad miss:$want"
+            done
+            ipc_leg RECLAIM "$i_bad"
+            # -- I7 teardown + verdict ---------------------------------
+            # Give the spawned ask a bounded window to finish, then
+            # the kill-all census: every live spawned pid >= 8 killed,
+            # a teardown LIST, the IPC_VERDICT tally.
+            if [[ "$with_assistant" -eq 1 ]]; then
+                wait_marker "$iter_log" '[ASK] exit' \
+                    "$(( $(date +%s) + 120 ))" || true
+            fi
+            ipc_send 'ps'
+            i_win=$(tail -n +"$i_start" "$iter_log" 2>/dev/null || true)
+            last_ps=$(grep -an 'processes (pm door LIST):' <<<"$i_win" \
+                | tail -n1 | cut -d: -f1 || true)
+            if [[ -n "$last_ps" ]]; then
+                for kp in $(tail -n +"$last_ps" <<<"$i_win" \
+                    | grep -aoE '  pid [0-9]+ live ' \
+                    | grep -oE '[0-9]+' | awk '$1 >= 8' | sort -un); do
+                    ipc_send "kill $kp"
+                done
+            fi
+            ipc_send 'ps'
+            if [[ "$ipc_pass" -eq 6 ]]; then
+                ipc_send "echo IPC_VERDICT PASS $ipc_pass/6"
+            else
+                ipc_send "echo IPC_VERDICT FAIL $ipc_pass/6"
+            fi
+            echo "iter${i}_ipc_legs_total=6" >> "$cmd_side"
+            echo "iter${i}_ipc_legs_passed=$ipc_pass" >> "$cmd_side"
+            log "[inject] e2e-ipc-multiproc block done ($ipc_pass/6 legs pass)"
+        fi
+
         # 32) honest close — release the epoch, park (not shutdown).
         #     Epoch-release + parked markers ride THIS quit now that
         #     leg 19 advances instead of parking ahead of the block.
@@ -1682,7 +1942,7 @@ for ((i = 1; i <= repeat_n; i++)); do
       END { if (pending != "") printf "%s\n", pending }
     ' "$iter_log" > "$scan_log"
 
-    a_ok=0; r_ok=0; b_ok=0; v_ok=0; g_ok=0; c_ok=0; p_ok=0; x_ok=0; t_ok=0; s_ok=0; d1_ok=0; d2_ok=0; d3_ok=0; h_ok=0; k_ok=0; y_ok=0; f_ok=0; o_ok=0; bc_ok=0; e2e_ok=0; soak_ok=0
+    a_ok=0; r_ok=0; b_ok=0; v_ok=0; g_ok=0; c_ok=0; p_ok=0; x_ok=0; t_ok=0; s_ok=0; d1_ok=0; d2_ok=0; d3_ok=0; h_ok=0; k_ok=0; y_ok=0; f_ok=0; o_ok=0; bc_ok=0; e2e_ok=0; soak_ok=0; ipc_ok=0
     scan_chain "A" "$i" "$scan_log" "${CHAIN_A[@]}" && a_ok=1 || true
     scan_chain "R" "$i" "$scan_log" "${CHAIN_R[@]}" && r_ok=1 || true
     scan_chain "B" "$i" "$scan_log" "${CHAIN_B[@]}" && b_ok=1 || true
@@ -1724,6 +1984,11 @@ for ((i = 1; i <= repeat_n; i++)); do
     else
         soak_ok=1
     fi
+    if [[ "$e2e_ipc" -eq 1 ]]; then
+        scan_chain "IPC" "$i" "$scan_log" "${CHAIN_IPC[@]}" && ipc_ok=1 || true
+    else
+        ipc_ok=1
+    fi
     o_ok=0
     for pair in "${ORDER_PAIRS[@]}"; do
         scan_order_pair "$i" "$scan_log" "$pair" || o_ok=1
@@ -1740,6 +2005,11 @@ for ((i = 1; i <= repeat_n; i++)); do
     fi
     if [[ "$e2e_soak" -eq 1 ]]; then
         for pair in "${ORDER_PAIRS_SOAK[@]}"; do
+            scan_order_pair "$i" "$scan_log" "$pair" || o_ok=1
+        done
+    fi
+    if [[ "$e2e_ipc" -eq 1 ]]; then
+        for pair in "${ORDER_PAIRS_IPC[@]}"; do
             scan_order_pair "$i" "$scan_log" "$pair" || o_ok=1
         done
     fi
@@ -1890,6 +2160,26 @@ for ((i = 1; i <= repeat_n; i++)); do
         echo "iter${i}_soak_pmprobe_alive_count=$(grep -acF '[PMPROBE] alive' "$scan_log" || true)" >> "$cmd_side"
         echo "iter${i}_soak_pm_door_absent_count=$(grep -acF 'pm: door absent' "$scan_log" || true)" >> "$cmd_side"
     fi
+    # e2e-ipc-multiproc census cells (--e2e-ipc only): the
+    # multiprocess surface's own counts -- per-leg verdict markers,
+    # concurrent spawn ACKs, the fsbind dead-lease fanout, the
+    # live-epoch hold + busy refusals, the dead-epoch reclaim.
+    if [[ "$e2e_ipc" -eq 1 ]]; then
+        echo "iter${i}_ipc_leg_pass_count=$(grep -acE 'IPC_LEG_[A-Z]+ PASS' "$scan_log" || true)" >> "$cmd_side"
+        echo "iter${i}_ipc_leg_fail_count=$(grep -acE 'IPC_LEG_[A-Z]+ FAIL' "$scan_log" || true)" >> "$cmd_side"
+        echo "iter${i}_ipc_verdict_line=$(grep -aoE 'IPC_VERDICT (PASS|FAIL) [0-9]+/6' "$scan_log" | head -n1 || true)" >> "$cmd_side"
+        echo "iter${i}_ipc_spawned_count=$(grep -acF 'spawned ' "$scan_log" || true)" >> "$cmd_side"
+        echo "iter${i}_ipc_live_rows_count=$(grep -acE '  pid [0-9]+ live ' "$scan_log" || true)" >> "$cmd_side"
+        echo "iter${i}_ipc_bands_44_count=$(grep -acF 'bands used=4/4' "$scan_log" || true)" >> "$cmd_side"
+        echo "iter${i}_ipc_fsbind_leak_count=$(grep -acF '[FSBIND] exiting epochs-held' "$scan_log" || true)" >> "$cmd_side"
+        echo "iter${i}_ipc_session_reaped_count=$(grep -acF 'session reaped tid=' "$scan_log" || true)" >> "$cmd_side"
+        echo "iter${i}_ipc_pmhold_held_count=$(grep -acF '[PMHOLD] epoch-held' "$scan_log" || true)" >> "$cmd_side"
+        echo "iter${i}_ipc_pmhold_released_count=$(grep -acF '[PMHOLD] released' "$scan_log" || true)" >> "$cmd_side"
+        echo "iter${i}_ipc_epoch_busy_count=$(grep -acF 'pm: door absent or epoch busy' "$scan_log" || true)" >> "$cmd_side"
+        echo "iter${i}_ipc_epoch_reclaimed_count=$(grep -acF 'pm epoch reclaimed dead-tid=' "$scan_log" || true)" >> "$cmd_side"
+        echo "iter${i}_ipc_shell_ask_done_count=$(grep -acF '[SHELL] ask done bytes=' "$scan_log" || true)" >> "$cmd_side"
+        echo "iter${i}_ipc_ask_emitted_count=$(grep -acF '[ASK] emitted=' "$scan_log" || true)" >> "$cmd_side"
+    fi
 
     {
         echo "iter${i}_exit_status=$status"
@@ -1898,7 +2188,7 @@ for ((i = 1; i <= repeat_n; i++)); do
         else
             echo "iter${i}_timeout_status=not_timed_out"
         fi
-        if [[ "$a_ok" -eq 1 && "$r_ok" -eq 1 && "$b_ok" -eq 1 && "$v_ok" -eq 1 && "$g_ok" -eq 1 && "$c_ok" -eq 1 && "$p_ok" -eq 1 && "$x_ok" -eq 1 && "$t_ok" -eq 1 && "$s_ok" -eq 1 && "$d1_ok" -eq 1 && "$d2_ok" -eq 1 && "$d3_ok" -eq 1 && "$y_ok" -eq 1 && "$f_ok" -eq 1 && "$h_ok" -eq 1 && "$k_ok" -eq 1 && "$bc_ok" -eq 1 && "$e2e_ok" -eq 1 && "$soak_ok" -eq 1 && "$o_ok" -eq 0 ]]; then
+        if [[ "$a_ok" -eq 1 && "$r_ok" -eq 1 && "$b_ok" -eq 1 && "$v_ok" -eq 1 && "$g_ok" -eq 1 && "$c_ok" -eq 1 && "$p_ok" -eq 1 && "$x_ok" -eq 1 && "$t_ok" -eq 1 && "$s_ok" -eq 1 && "$d1_ok" -eq 1 && "$d2_ok" -eq 1 && "$d3_ok" -eq 1 && "$y_ok" -eq 1 && "$f_ok" -eq 1 && "$h_ok" -eq 1 && "$k_ok" -eq 1 && "$bc_ok" -eq 1 && "$e2e_ok" -eq 1 && "$soak_ok" -eq 1 && "$ipc_ok" -eq 1 && "$o_ok" -eq 0 ]]; then
             echo "iter${i}_marker_chains=all_present_in_order"
         else
             echo "iter${i}_marker_chains=BROKEN"
@@ -1907,7 +2197,7 @@ for ((i = 1; i <= repeat_n; i++)); do
         echo "iter${i}_log_sha256=$(sha256sum "$iter_log" | awk '{print $1}')"
     } >> "$cmd_side"
 
-    log "[QEMU] iteration $i exit=$status chains=$([[ $a_ok -eq 1 ]] && echo -n A || echo -n 'A!')$([[ $r_ok -eq 1 ]] && echo -n R || echo -n 'R!')$([[ $b_ok -eq 1 ]] && echo -n B || echo -n 'B!')$([[ $v_ok -eq 1 ]] && echo -n V || echo -n 'V!')$([[ $g_ok -eq 1 ]] && echo -n G || echo -n 'G!')$([[ $c_ok -eq 1 ]] && echo -n C || echo -n 'C!')$([[ $p_ok -eq 1 ]] && echo -n P || echo -n 'P!')$([[ $x_ok -eq 1 ]] && echo -n X || echo -n 'X!')$([[ $t_ok -eq 1 ]] && echo -n T || echo -n 'T!')$([[ $s_ok -eq 1 ]] && echo -n S || echo -n 'S!')$([[ $d1_ok -eq 1 ]] && echo -n D1 || echo -n 'D1!')$([[ $d2_ok -eq 1 ]] && echo -n D2 || echo -n 'D2!')$([[ $d3_ok -eq 1 ]] && echo -n D3 || echo -n 'D3!')$([[ $y_ok -eq 1 ]] && echo -n Y || echo -n 'Y!')$([[ $f_ok -eq 1 ]] && echo -n F || echo -n 'F!')$([[ $h_ok -eq 1 ]] && echo -n H || echo -n 'H!')$([[ $k_ok -eq 1 ]] && echo -n K || echo -n 'K!')$([[ $bc_ok -eq 1 ]] && echo -n BC || echo -n 'BC!')$([[ $e2e_ok -eq 1 ]] && echo -n E2E || echo -n 'E2E!')$([[ $soak_ok -eq 1 ]] && echo -n SOAK || echo -n 'SOAK!')$([[ $o_ok -eq 0 ]] && echo -n O || echo -n 'O!') log_sha256=$(sha256sum "$iter_log" | awk '{print $1}')"
+    log "[QEMU] iteration $i exit=$status chains=$([[ $a_ok -eq 1 ]] && echo -n A || echo -n 'A!')$([[ $r_ok -eq 1 ]] && echo -n R || echo -n 'R!')$([[ $b_ok -eq 1 ]] && echo -n B || echo -n 'B!')$([[ $v_ok -eq 1 ]] && echo -n V || echo -n 'V!')$([[ $g_ok -eq 1 ]] && echo -n G || echo -n 'G!')$([[ $c_ok -eq 1 ]] && echo -n C || echo -n 'C!')$([[ $p_ok -eq 1 ]] && echo -n P || echo -n 'P!')$([[ $x_ok -eq 1 ]] && echo -n X || echo -n 'X!')$([[ $t_ok -eq 1 ]] && echo -n T || echo -n 'T!')$([[ $s_ok -eq 1 ]] && echo -n S || echo -n 'S!')$([[ $d1_ok -eq 1 ]] && echo -n D1 || echo -n 'D1!')$([[ $d2_ok -eq 1 ]] && echo -n D2 || echo -n 'D2!')$([[ $d3_ok -eq 1 ]] && echo -n D3 || echo -n 'D3!')$([[ $y_ok -eq 1 ]] && echo -n Y || echo -n 'Y!')$([[ $f_ok -eq 1 ]] && echo -n F || echo -n 'F!')$([[ $h_ok -eq 1 ]] && echo -n H || echo -n 'H!')$([[ $k_ok -eq 1 ]] && echo -n K || echo -n 'K!')$([[ $bc_ok -eq 1 ]] && echo -n BC || echo -n 'BC!')$([[ $e2e_ok -eq 1 ]] && echo -n E2E || echo -n 'E2E!')$([[ $soak_ok -eq 1 ]] && echo -n SOAK || echo -n 'SOAK!')$([[ $ipc_ok -eq 1 ]] && echo -n IPC || echo -n 'IPC!')$([[ $o_ok -eq 0 ]] && echo -n O || echo -n 'O!') log_sha256=$(sha256sum "$iter_log" | awk '{print $1}')"
     if [[ "$status" -ne 0 && "$status" -ne 124 && "$overall_status" -eq 0 ]]; then
         overall_status="$status"
     fi

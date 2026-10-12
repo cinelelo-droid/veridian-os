@@ -196,3 +196,11 @@ elf = "user-echo.elf"
 package = "echo"
 run = "echo"
 note = "user-elf-args — first Track-U argv/envp consumer: reads the pack-delivered DdenvArgs, prints argv[0]/argc/envp, exits argc"
+
+[[member]]
+name = "pmhold"
+kind = "program"
+elf = "user-pmhold.elf"
+package = "pmhold"
+run = "pmhold"
+note = "e2e-ipc-multiproc -- live pm-epoch holder: HELLO+bounded sched_now_us park+CLOSE; the contending-clients starvation leg"
