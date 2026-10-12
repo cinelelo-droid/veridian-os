@@ -1,8 +1,8 @@
-# AUDIT FINDINGS LEDGER — wave1/integration
+# AUDIT FINDINGS LEDGER -- wave1/integration
 
-Consolidated defect queue from the external static-audit agents (gpt6.1 sol), verified by the integrator against source. Status legend: `OPEN` (queued) / `IN-LANE` (fix lane dispatched) / `MERGED` (fix landed + pin green) / `BENIGN` (verified mechanism, benign-by-construction — kept as hardening note) / `CONDITIONAL` (real mechanism whose defect status is contract-dependent — needs an architect ruling before fixing).
+Consolidated defect queue from the external static-audit agents (gpt6.1 sol), verified by the integrator against source. Status legend: `OPEN` (queued) / `IN-LANE` (fix lane dispatched) / `MERGED` (fix landed + pin green) / `BENIGN` (verified mechanism, benign-by-construction -- kept as hardening note) / `CONDITIONAL` (real mechanism whose defect status is contract-dependent -- needs an architect ruling before fixing).
 
-## DMA / IOMMU (audit 2026-10-08, 6 findings — all verified)
+## DMA / IOMMU (audit 2026-10-08, 6 findings -- all verified)
 
 | ID | Sev | Finding | Site | Fix lane | Status |
 |----|-----|---------|------|----------|--------|
@@ -13,7 +13,7 @@ Consolidated defect queue from the external static-audit agents (gpt6.1 sol), ve
 | F-DMA-5 | P2 | SLPT intermediate tables leak on partial map failure (no journal rollback) | kernel/src/iommu/intel_vtd.rs:686-708,773-861 | w25-dma-record | MERGED @af8573251 (w25-dma-record) |
 | F-DMA-6 | P2 | record_window get_or_insert silently drops distinct second window, returns Ok | kernel/src/virtio/handoff.rs:352-364 | w25-dma-record | MERGED @af8573251 (w25-dma-record) |
 
-## VSpace / memory (audit 2026-10-08, 5 findings — all verified)
+## VSpace / memory (audit 2026-10-08, 5 findings -- all verified)
 
 | ID | Sev | Finding | Site | Fix lane | Status |
 |----|-----|---------|------|----------|--------|
@@ -23,7 +23,7 @@ Consolidated defect queue from the external static-audit agents (gpt6.1 sol), ve
 | F-VMM-4 | P1 | MMIO rollback clears new leaves but never restores prior leaf/attrs nor remote-invalidates | kernel/src/mm/vmm.rs:198-328 | w25-vmm-atomicity | MERGED @f9071a0f9 (w25-vmm-atomicity) |
 | F-VMM-5 | P2 | destroy_vspace tombstones before walk; mid-walk Err leaves unresumable partial reclaim (documented F-MEM-REV-1-5) | kernel/src/mm/vmm.rs:1987-2137 | fix queue (vmm-destroy) | MERGED @3a7a8488c |
 
-## Capabilities / CNode (audit 2026-10-08, 3 findings — all verified)
+## Capabilities / CNode (audit 2026-10-08, 3 findings -- all verified)
 
 | ID | Sev | Finding | Site | Fix lane | Status |
 |----|-----|---------|------|----------|--------|
@@ -31,13 +31,13 @@ Consolidated defect queue from the external static-audit agents (gpt6.1 sol), ve
 | F-CAP-2 | P1 | destroy traversal follows cap.object_ref without object_gen/CDT-edge validation | kernel/src/cap/space.rs:14824-14838 | w25-cap-destroy | MERGED @14e1b3d66 |
 | F-CAP-3 | P2 | cspace_reaches_cnode containment follows stale edges (documented conservative choice) | kernel/src/cap/space.rs:3399-3459 | w25-cap-destroy | MERGED @14e1b3d66 |
 
-## IPC / threads (audit 2026-10-08, 1 finding — verified)
+## IPC / threads (audit 2026-10-08, 1 finding -- verified)
 
 | ID | Sev | Finding | Site | Fix lane | Status |
 |----|-----|---------|------|----------|--------|
 | F-IPC-1 | P1 | notification delivery carries thread_idx only; generation dropped before write+wake | kernel/src/ipc/notification.rs:245-306,423-445; kernel/src/cap/space.rs:14049-14117; kernel/src/syscall/mod.rs:3684-3738 | w25-ipc-signal-gen | MERGED @af9a99a1d |
 
-## Scheduler / SMP / timer (audit 2026-10-08, 3 findings — verified)
+## Scheduler / SMP / timer (audit 2026-10-08, 3 findings -- verified)
 
 | ID | Sev | Finding | Site | Fix lane | Status |
 |----|-----|---------|------|----------|--------|
@@ -45,19 +45,19 @@ Consolidated defect queue from the external static-audit agents (gpt6.1 sol), ve
 | F-SCHED-2 | P2 | lock-fail timer rearm skips last_programmed_delay update; next tick charges stale elapsed | kernel/src/sched/scheduler.rs:2282-2322 | w25-sched-idle | MERGED @b18eb0a2f |
 | F-SCHED-3 | P2 | migration deadline measured in aggregate cross-CPU timer ticks (MIGRATION_EPOCH), not monotonic time | kernel/src/sched/scheduler.rs:471,1187-1193,2255-2270,1297-1350 | -- | BENIGN (ruling 2026-10-08): contract is a bounded-handoff budget, not real-time (in-source comment: 'not wall-clock time, no ABI meaning'); aggregate ticks only TIGHTEN the bound -- rollback earlier, never later; any CPU sweeps all expired migrations so a stalled source tick cannot strand a handoff. Hardening note: effective bound scales ~128/N_cpus; optional re-scale of MIGRATION_TIMEOUT_TICKS if CPU count grows |
 
-## Arch / exceptions (audit 2026-10-08, 3 findings — verified)
+## Arch / exceptions (audit 2026-10-08, 3 findings -- verified)
 
 | ID | Sev | Finding | Site | Fix lane | Status |
 |----|-----|---------|------|----------|--------|
-| F-ARCH-A1 | P1c | usercopy_redirect_target matches ANY CPU's armed window, no execution-context binding | kernel/src/arch/x86_64/interrupts.rs:305-330,388-402,471-488 | unassigned | BENIGN (recover_rip is constant 0x1000 on all CPUs; RIP gate confines matches to copy contexts — keep as hardening note) |
+| F-ARCH-A1 | P1c | usercopy_redirect_target matches ANY CPU's armed window, no execution-context binding | kernel/src/arch/x86_64/interrupts.rs:305-330,388-402,471-488 | unassigned | BENIGN (recover_rip is constant 0x1000 on all CPUs; RIP gate confines matches to copy contexts -- keep as hardening note) |
 | F-ARCH-A2 | P2 | #GP diagnostic stack dump dereferences rsp-derived addrs with only higher-half numeric check -> secondary exception | kernel/src/arch/x86_64/interrupts.rs:423-431 | w25-arch-diag | MERGED @c2a9b7380 |
 | F-ARCH-A3 | P2 | NMI/#DF handlers use normal serial_println (lock-held) -> diagnostic deadlock | kernel/src/arch/x86_64/interrupts.rs:78-84,229-249,572-577 | w25-arch-diag | MERGED @c2a9b7380 |
 
-## Boot / loader / spawn (audit 2026-10-08, 6 findings — verified)
+## Boot / loader / spawn (audit 2026-10-08, 6 findings -- verified)
 
 | ID | Sev | Finding | Site | Fix lane | Status |
 |----|-----|---------|------|----------|--------|
-| F-BOOT-1 | P1 | bootloader copies kernel over pages whose AllocateType::Address reservation failed | bootloader/src/main.rs:117-141 | w25-loader-harden | MERGED @27978c05b — REGRESSION healed: deposit was foreign-owned (242 ACPI_NVS + 533 BOOT_SVC_DATA), relocatable deposit merged @03fc8a1f0 + sibling-pin heals @d3a373a96 |
+| F-BOOT-1 | P1 | bootloader copies kernel over pages whose AllocateType::Address reservation failed | bootloader/src/main.rs:117-141 | w25-loader-harden | MERGED @27978c05b -- REGRESSION healed: deposit was foreign-owned (242 ACPI_NVS + 533 BOOT_SVC_DATA), relocatable deposit merged @03fc8a1f0 + sibling-pin heals @d3a373a96 |
 | F-ELF-1 | P1 | PT_LOAD unaligned p_vaddr: `page_vaddr - p_vaddr` underflows -> wrong bytes copied silently (or panic) | init/src/loader.rs:4287-4307 | w25-loader-harden | MERGED @27978c05b |
 | F-SPAWN-1 | P1 | PayloadStage::Failed still reaches tcb_start ("domain runs payload-less") | init/src/loader.rs:4812-4879 | w25-loader-harden | MERGED @27978c05b |
 | F-SPAWN-2 | P1 | spawn_unwind does not undo payload transfer / PAYLOAD_INFO_FRAME / PAYLOAD_HDR_FRAME slots | init/src/loader.rs:3737-3906 | w25-loader-harden | MERGED @27978c05b |
@@ -68,10 +68,10 @@ Consolidated defect queue from the external static-audit agents (gpt6.1 sol), ve
 
 | ID | Sev | Finding | Site | Fix lane | Status |
 |----|-----|---------|------|----------|--------|
-| F-VMX-01 | P1 | EPT/NPT unmap on live GuestMemory issues no INVEPT/invalidation — cached guest translations survive unmap | kernel/src/vm.rs:1360-1445 (caller, no flush); kernel/src/arch/x86_64/vmx.rs:877-985 (unmap_4k/unmap_leaf, no INVEPT); svm.rs:495/632 (NPT same class) | w25-vmx-ept | MERGED @6e33e93c5 |
+| F-VMX-01 | P1 | EPT/NPT unmap on live GuestMemory issues no INVEPT/invalidation -- cached guest translations survive unmap | kernel/src/vm.rs:1360-1445 (caller, no flush); kernel/src/arch/x86_64/vmx.rs:877-985 (unmap_4k/unmap_leaf, no INVEPT); svm.rs:495/632 (NPT same class) | w25-vmx-ept | MERGED @6e33e93c5 |
 | F-VMX-02 | P1 | emulate_cr0_write sets EFER.LMA from CR0.PG alone, no LME check -> architecturally illegal guest state | kernel/src/arch/x86_64/vmx.rs:2543-2552 | w25-vmx-ept | MERGED @6e33e93c5 |
 
-## VirtIO round-2 audit (verified — honest negative)
+## VirtIO round-2 audit (verified -- honest negative)
 
 | ID | Sev | Finding | Site | Fix lane | Status |
 |----|-----|---------|------|----------|--------|
@@ -92,7 +92,7 @@ Consolidated defect queue from the external static-audit agents (gpt6.1 sol), ve
 | F-OWN-01 | P1 | = F-DMA-4 (identical site + shared-teardown pattern at space.rs:10785-10808) | kernel/src/cap/space.rs:5685-5718,10785-10808 | w25-dma-atomicity | MERGED @715117087 (dup of F-DMA-4) |
 | PMM-note | P2 | PMM.free validates allocated-bit but not original allocation order; PTE/SLPT refs not PMM-tracked | kernel/src/mm/pmm.rs:975-1044 | unassigned | HARDENING NOTE |
 
-## IRQ / IPI round-2 (verified — all triangulation dups)
+## IRQ / IPI round-2 (verified -- all triangulation dups)
 
 | ID | Sev | Finding | Site | Fix lane | Status |
 |----|-----|---------|------|----------|--------|
@@ -100,7 +100,7 @@ Consolidated defect queue from the external static-audit agents (gpt6.1 sol), ve
 | F-INT-02 | P1 | = F-SCHED-2 | scheduler.rs:2290-2330 | w25-sched-idle | MERGED @b18eb0a2f |
 | F-INT-03 | P1 | = F-ARCH-A3 (+ MCE :572-577 same class, already in arch-diag brief) | interrupts.rs:78-84 | w25-arch-diag | MERGED @c2a9b7380 |
 
-## VFS core (round 2, verified — all in mock backend + server)
+## VFS core (round 2, verified -- all in mock backend + server)
 
 | ID | Sev | Finding | Site | Fix lane | Status |
 |----|-----|---------|------|----------|--------|
@@ -136,11 +136,11 @@ Consolidated defect queue from the external static-audit agents (gpt6.1 sol), ve
 | F-PU-2 | P1 | #GP/#PF handlers mutate InterruptFrame.rip via *const->*mut cast on a live shared &InterruptFrame -- stacked-borrows UB (the SAFETY comment claims byte-ownership, but the shared ref is live at the write) | kernel/src/arch/x86_64/interrupts.rs:437-438,513-514 | w25-ucv-aliasing | MERGED (PR #712 @4c1ac8792) |
 | F-PU-3 | P1 | usercopy_redirect_target scans ALL 4 CPUs' CPU_LOCAL recovery fields through a shared ref to `static mut` while copy routines publish recover_rip/start/end as 3 separate GS stores -- cross-core data race + torn-record read (the F-ARCH-1-6 comment documents WHY it scans all CPUs; the unsynchronized representation is the defect) | kernel/src/arch/x86_64/interrupts.rs:354-369 + kernel/src/mm/usercopy.rs:70-113,139-178 + kernel/src/arch/x86_64/syscall.rs:219-239 | w25-ucv-aliasing | MERGED (PR #712 @4c1ac8792) |
 | F-PU-4 | P1 | table_at manufactures &'static mut PageTable from a raw phys ptr for READ-ONLY inspect_page walks without PAGE_TABLE_EDIT_LOCK -- concurrent walks produce overlapping &mut to the same table (aliasing violation; reads-only but UB in the model) | kernel/src/mm/vmm.rs:582-591,1494,1506,1532,1558 | w25-ucv-aliasing | MERGED (PR #712 @4c1ac8792) |
-| F-PU-5 | P2 | broker revoke_device drops armed DropBomb session on find_index error -> panic instead of error return (mismatched-session path unverified) | kernel/src/platform/broker/broker.rs:563-586 + session.rs:38-43 | w25-broker-dropbomb | MERGED (PR #713) — ruling held: panic-on-error-arm is a defect regardless of reachability (F-SYS2-4 precedent); fix = disarm before every error return between arm and commit |
-| F-PU-6 | P2 | VMRESUME internal resume panics via vmresume_failed() (guest-to-invalid-VMCS transition unproven) | kernel/src/arch/x86_64/vmx.rs:1848-1915,1963-1972 | -- | CONDITIONAL-BENIGN (ruling 2026-10-08): panic after own VMCS write is an honest cannot-recover invariant; guest-corrupts-VMCS path unproven — kept as hardening note |
+| F-PU-5 | P2 | broker revoke_device drops armed DropBomb session on find_index error -> panic instead of error return (mismatched-session path unverified) | kernel/src/platform/broker/broker.rs:563-586 + session.rs:38-43 | w25-broker-dropbomb | MERGED (PR #713) -- ruling held: panic-on-error-arm is a defect regardless of reachability (F-SYS2-4 precedent); fix = disarm before every error return between arm and commit |
+| F-PU-6 | P2 | VMRESUME internal resume panics via vmresume_failed() (guest-to-invalid-VMCS transition unproven) | kernel/src/arch/x86_64/vmx.rs:1848-1915,1963-1972 | -- | CONDITIONAL-BENIGN (ruling 2026-10-08): panic after own VMCS write is an honest cannot-recover invariant; guest-corrupts-VMCS path unproven -- kept as hardening note |
 
 
-## Hostile-review defect pins — rev-w25-corr-vu (PR #717 merged @978a5a7e5)
+## Hostile-review defect pins -- rev-w25-corr-vu (PR #717 merged @978a5a7e5)
 
 | ID | Sev | Finding | Site | Fix lane | Status |
 |----|-----|---------|------|----------|--------|
@@ -148,7 +148,7 @@ Consolidated defect queue from the external static-audit agents (gpt6.1 sol), ve
 | F-CVU-REV-2 | n | alloc_zeroed_table:1791 `.expect` still door-reachable via telemetry map_page -> map_page_install -> alloc_table_journaled chain (F-SYS2-4 heal removed one caller, not the site) | kernel/src/mm/vmm.rs:1791 + map_page_install path | corr-w25-corr-vu | MERGED #722 |
 | F-CVU-REV-3 | n | usercopy confirm stabilizes recover only: same-fn disarm+rearm ABA tears bounds to (0,E) -> phantom [0,E) redirect window; needs triple-compare or seq/epoch cell | kernel/src/arch/x86_64/interrupts.rs usercopy_redirect_target + usercopy.rs | corr-w25-corr-vu | MERGED #722 |
 
-## Hostile-review defect pins — rev-w25-broker-dropbomb (PR #719 merged @74fc9e458)
+## Hostile-review defect pins -- rev-w25-broker-dropbomb (PR #719 merged @74fc9e458)
 
 | ID | Sev | Finding | Site | Fix lane | Status |
 |----|-----|---------|------|----------|--------|
@@ -225,7 +225,7 @@ Consolidated defect queue from the external static-audit agents (gpt6.1 sol), ve
 
 ## Prior kernel-defect queue (closed)
 
-F-CFG-8 (capability-scan bound) — MERGED @2dcf8d5df · F-INJ-2/3/4 (event injection) — MERGED @7db54d663 · F-ENUM-6 (x2APIC VERSION read-only) — MERGED @4e5512139 · F-TMR-6 — closed previously.
+F-CFG-8 (capability-scan bound) -- MERGED @2dcf8d5df · F-INJ-2/3/4 (event injection) -- MERGED @7db54d663 · F-ENUM-6 (x2APIC VERSION read-only) -- MERGED @4e5512139 · F-TMR-6 -- closed previously.
 
 ## Resolution protocol
 
@@ -1060,3 +1060,13 @@ Clean-records note: no new findings minted. Merge identity byte-clean -- two-par
 
 | F-GC-1 | n | `PENDING_AFTER_SET` r01b3 trace event emitted TWICE per delivered SYS_SEND -- two adjacent identical `r01b3_trace::event` calls under `#[cfg(feature = "r01b-runtime-ipc")]`; trace consumers replay a phantom duplicate pending-set | kernel/src/syscall/mod.rs:1030-1040 | fix lane pending | OPEN |
 | F-GC-2 | m | IoPort revocation never disarms a live IOPB: `recompute_ioport_ranges` rewrites `allowed_io_ranges` under CAP_SPACE but the only `reset_io_ports()` disarm lives in the context-switch rebuild -- a revoked grant stays hardware-enabled until the victim's next switch (self-revoke until yield; remote-cpu victim for its inter-switch window) | kernel/src/syscall/mod.rs:9087-9108 + kernel/src/sched/scheduler.rs:2461-2467 + kernel/src/arch/x86_64/tss.rs:122-138 | fix lane pending | OPEN |
+
+### e2e-vfs-storage findings (functional lane `e2e-vfs-storage` at `wave1-integration` tip `398b816a5`; sustained VFS + tmpfs + virtio-blk + program-execution exercise via `tools/run-userland-tcg.sh --e2e-vfs`; 4 healed defects minted MERGED-at-mint)
+
+| ID | Sev | Finding | Site | Fix lane | Status |
+|----|-----|---------|------|----------|--------|
+| F-E2E-VFS-1 | m | CONSOLE_OP_READ drained only the IRQ-fed rx ring -- an injected byte whose UART IRQ arrival was masked/retired sat in the hardware FIFO forever, so the in-domain evidence client's READ poll held the console epoch for its full 2^22 bound while the shell's HELLO spun `busy` (single-requester door): a boot wedge that stalled every scripted leg | console/src/main.rs (CONSOLE_OP_READ arm) | e2e-vfs-storage | corr-e2e-vfs | MERGED |
+| F-E2E-VFS-2 | m | n-U-2's claimed-UART held-ring diversion permanently gated ALL locked serial prints once the console domain took its permanent COM1 ioport grant (the claim never releases) -- every [SHELL]/[VFS]/SYS_PRINT marker was invisible for the rest of the boot and every marker-gated inject leg desynced | kernel/src/serial.rs (write_str gate) + kernel/Cargo.toml + tools/run-userland-tcg.sh | e2e-vfs-storage | corr-e2e-vfs | MERGED |
+| F-E2E-VFS-3 | M | ipc-fase5's absolute-R15 redefinition turned `ipc_deadline_after(0)` from "unbounded" into "deadline = now" -- every D3 NEXT pull armed a born-expired deadline and lapsed on entry (`IPC_TIMEOUT_LAPSED deadline==now`); no stream word ever landed: VFS mount could never complete (`FAIL reason=mount`), fetch fell to `read-empty`, and each lapsed call left a stale `-1` send delivered to the provider door | libveridian/src/syscalls.rs (ipc_deadline_after) | e2e-vfs-storage | corr-e2e-vfs | MERGED |
+| F-E2E-VFS-4 | n | every user-program FAIL arm `park()`ed the domain -- `wait pid=` never returned and the COM1 injection chain died behind a failed demo run (chain wedge, not the refusal itself); healed across fetch/ask/bench/bye -- hello + filereader park BY DESIGN (the live-band / epochs-held demos the pool cells depend on) | user/fetch/src/main.rs + user/ask/src/main.rs + user/bench/src/main.rs + user/bye/src/main.rs (FAIL arms) | e2e-vfs-storage | corr-e2e-vfs | MERGED |
+| F-E2E-VFS-5 | m | spawned-domain service cptrs intermittently resolve to non-Endpoint objects: `SYS_CALL: capability has unexpected type` fires on spawned programs' door calls (fetch's vfs OPEN -> `open err -1`, bulkread's blk-door `hello=0` + `ERR op=0x4a unknown-op`, `run echo` -> `ERR|SPAWN_ERR_UNKNOWN_OP` twice including a post-`kill` retry at 3/4 bands -- the pm door's own catchall saw a bad op word, consistent with a delivered `-1` phantom or a mangled cptr). Pre-dates this lane (present in every baseline run at tip); the umbrella needs cap-transfer/cspace forensics beyond the sustained-use pass | user/{fetch,bulkread}/src/main.rs door paths + pm/src/spawn_door.rs catchall | fix lane pending | OPEN |

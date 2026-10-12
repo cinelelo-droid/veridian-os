@@ -11,6 +11,12 @@ boot-trace = []
 bringup-self-tests = []
 r01s-alloc-storm = []
 r01b-runtime-ipc = []
+# corr-e2e-vfs (F-E2E-VFS-2): scripted-evidence mirror — the n-U-2
+# claimed-UART announce still fires but the locked print path is
+# never diverted into the held ring (a permanent COM1 holder would
+# strand every post-claim marker forever). Opted by the scripted
+# TCG runner only; default builds keep the diversion.
+uart-claim-mirror = []
 r01c1-diagnose = []
 r01c1-runtime-mpmc = []
 r01c2-smp-migration = []

@@ -30,7 +30,7 @@ use libveridian::ddenv::DDENV_MAP_VADDR;
 use libveridian::syscalls::{print, process_exit, thread_arg0};
 use userland_rt::{
     call_words, corroborate_ddenv_zero, d3_pull_word, ddenv_args, entry_rdi, lookup_service,
-    park, print_dec, print_hex, pull_bounded,
+    print_dec, print_hex, pull_bounded,
 };
 use veridian_shared::d3_contract::{
     d3_vfs_err_code, d3_vfs_err_reply, D3_OP_ACK, D3_OP_CHUNK, D3_OP_CLOSE, D3_OP_ERR,
@@ -156,12 +156,12 @@ pub extern "C" fn rust_entry() -> ! {
         print_hex(rdi);
         print(" arg0=");
         print_hex(arg0);
-        print("\n");
-        park();
+        print("\n[FETCH] exit\n");
+        process_exit();
     }
     if !corroborate_ddenv_zero(rdi) {
-        print("[FETCH] FAIL reason=ddenv-not-claims-free\n");
-        park();
+        print("[FETCH] FAIL reason=ddenv-not-claims-free\n[FETCH] exit\n");
+        process_exit();
     }
     print("[FETCH] domain-arm corroborated\n");
 
@@ -191,8 +191,8 @@ pub extern "C" fn rust_entry() -> ! {
         ep = lookup_service(REG, "tmpfs", 256);
         ns = "tmpfs";
         if ep == u64::MAX || !hello(ep) {
-            print("[FETCH] FAIL reason=provider-absent\n");
-            park();
+            print("[FETCH] FAIL reason=provider-absent\n[FETCH] exit\n");
+            process_exit();
         }
     }
 
@@ -200,8 +200,13 @@ pub extern "C" fn rust_entry() -> ! {
     let words = read_all(ep, path, &mut stage);
     if words == 0 {
         let _ = call_words(ep, &[D3_OP_CLOSE, 0, 0, 0, 0, 0, 0, 0]);
-        print("[FETCH] FAIL reason=read-empty\n");
-        park();
+        // corr-e2e-vfs (F-E2E-VFS-4): every FAIL arm used to park
+        // — the domain stayed live, the scripted `wait pid=` never
+        // returned, and the whole COM1 injection chain died behind a
+        // failed demo. A failed fetch still reports its reason
+        // honestly, but now exits so the chain proceeds.
+        print("[FETCH] FAIL reason=read-empty\n[FETCH] exit\n");
+        process_exit();
     }
     let _ = call_words(ep, &[D3_OP_CLOSE, 0, 0, 0, 0, 0, 0, 0]);
 

@@ -331,7 +331,23 @@ fn dispatch(
         }
         cc::CONSOLE_OP_READ => match rx_pop() {
             Some(byte) => cc::console_reply(cc::CONSOLE_OP_BYTE, byte as u32),
-            None => cc::console_reply(cc::CONSOLE_OP_NONE, 0),
+            // corr-e2e-vfs (F-E2E-VFS-1): an rx byte whose IRQ
+            // arrival is masked/retired before the rx worker's
+            // drain sits in the UART FIFO forever — `rx_pop` alone
+            // reports NONE and the polling client holds the console
+            // epoch for its full bound (shell HELLOs busy meanwhile
+            // — a boot wedge). Drain the hardware FIFO
+            // opportunistically on an empty ring so the byte is
+            // observed on the next poll instead of never.
+            None => match uart_drain_rx() {
+                0 => cc::console_reply(cc::CONSOLE_OP_NONE, 0),
+                _ => match rx_pop() {
+                    Some(byte) => {
+                        cc::console_reply(cc::CONSOLE_OP_BYTE, byte as u32)
+                    }
+                    None => cc::console_reply(cc::CONSOLE_OP_NONE, 0),
+                },
+            },
         },
         cc::CONSOLE_OP_FLUSH => {
             let mut spins = 0u32;

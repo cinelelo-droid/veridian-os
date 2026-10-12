@@ -981,7 +981,7 @@ const fn d3_wire_name_ok(name: &[u8; 32]) -> bool
 [types shared/src/d3_session.rs]
 
 [structs shared/src/d3_session.rs]
-D3Session {tid: u64; fds: [u64; D3_VFS_MAX_FDS]; pull_len: u64; pull_off: u64}
+D3Session {tid: u64; fds: [u64; D3_VFS_MAX_FDS]; pull_stage: u64; pull_len: u64; pull_off: u64}
 D3SessionTable {sessions: [Option<D3Session>; D3_VFS_MAX_SESSIONS]}
 
 [enums shared/src/d3_session.rs]
@@ -1796,3 +1796,4 @@ ADR-0010-CALL-REPLYRECV-WORD-PARITY.md sha256:30b614cd66d72f99
 ADR-0011-device-claim-and-authority.md sha256:8b0b0d97c5d9d061
 ADR-0012-ABI-FREEZE-WATCH-EXTENSION.md sha256:bc378224c04a36e5
 ADR-0013-EXIT-STATUS-CHANNEL.md sha256:631a63f2aec15128
+ADR-0014-D3-PULL-STAGE-FIELD.md sha256:2b91ae7ffcdef9f9
